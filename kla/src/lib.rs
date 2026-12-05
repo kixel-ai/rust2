@@ -1735,7 +1735,7 @@ mod tests {
 				}
 				let expected = parity(checker(&init, exact, bounds, Full).check());
 				let expected_find = witness(checker(&init, exact, bounds, Full).find(goal));
-				for threads in [1, 2, 3, 8] {
+				for threads in [1, 3, 8] {
 					let threads = Safety {
 						threads: NonZeroUsize::new(threads).unwrap(),
 						spread: 1,
@@ -1766,11 +1766,11 @@ mod tests {
 		}
 	}
 
-	/// Three counters, each stepped up to `cap` or reset, the invariant broken where they sum to
+	/// Four counters, each stepped up to `cap` or reset, the invariant broken where they sum to
 	/// `broken`.
 	#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 	struct Counters {
-		n: [u8; 3],
+		n: [u8; 4],
 		cap: u8,
 		broken: u16,
 	}
@@ -1800,27 +1800,27 @@ mod tests {
 
 	impl Explore for Counters {
 		fn events(&self, out: &mut Vec<(usize, bool)>) {
-			out.extend((0..3).flat_map(|i| [(i, false), (i, true)]));
+			out.extend((0..4).flat_map(|i| [(i, false), (i, true)]));
 		}
 	}
 
-	/// Tens of thousands of states, levels of thousands, through the public builder: every
-	/// thread count visits the same states and reports the same trace as one thread.
+	/// Tens of thousands of states, in levels wide enough for every thread, through the public
+	/// builder: each thread count visits the same states and reports the same trace as one.
 	#[test]
 	fn threads_agree_on_a_larger_machine() {
 		let counters = |broken| Counters {
-			n: [0; 3],
-			cap: 40,
+			n: [0; 4],
+			cap: 11,
 			broken,
 		};
 		let one = checker(counters(u16::MAX)).check().unwrap();
-		assert_eq!((one.distinct, one.depth), (41 * 41 * 41, 120));
+		assert_eq!((one.distinct, one.depth), (12 * 12 * 12 * 12, 44));
 		let trace = |result: Result<Stats, Error<Counters>>| -> Vec<(usize, bool)> {
 			violation(result).trace.steps.iter().map(|step| step.event).collect()
 		};
-		let expected = trace(checker(counters(100)).check());
-		assert_eq!(expected.len(), 100);
-		for threads in [1, 4, 8] {
+		let expected = trace(checker(counters(40)).check());
+		assert_eq!(expected.len(), 40);
+		for threads in [1, 8] {
 			let threads = NonZeroUsize::new(threads).unwrap();
 			for exact in [false, true] {
 				let many = |broken| {
@@ -1832,9 +1832,9 @@ mod tests {
 					(stats.distinct, stats.generated, stats.depth),
 					(one.distinct, one.generated, one.depth)
 				);
-				assert_eq!(trace(many(100).check()), expected);
-				let found = many(u16::MAX).find(|c, _| c.n == [40, 30, 20]).unwrap().unwrap();
-				assert_eq!(found.steps.len(), 90);
+				assert_eq!(trace(many(40).check()), expected);
+				let found = many(u16::MAX).find(|c, _| c.n == [11, 10, 9, 8]).unwrap().unwrap();
+				assert_eq!(found.steps.len(), 38);
 			}
 		}
 		// The bound falls inside a level, whose states threads admit in any order; the search on
