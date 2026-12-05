@@ -38,14 +38,14 @@ final class RangeU64 {
 final class ArrayU8x4 {
 	ArrayU8x4(List<int> bytes);
 	int operator [](int index);
-	typed.Uint8List toBytes();
+	typed$.Uint8List toBytes();
 	@override bool operator ==(Object other);
 	@override int get hashCode;
 	@override String toString();
 }
 final class Parcel {
 	final Mark mark;
-	final typed.Uint8List payload;
+	final typed$.Uint8List payload;
 	const Parcel({required this.mark, required this.payload});
 }
 final class Weighted {
@@ -66,7 +66,7 @@ final class CancellationError {
 }
 final class Packet {
 	final int seq;
-	final typed.Uint8List payload;
+	final typed$.Uint8List payload;
 	const Packet({required this.seq, required this.payload});
 }
 final class Hasher {
@@ -431,7 +431,7 @@ final class Peer {
 	Peer next(String name);
 }
 final class Shadowed {
-	final typed.Int32List other;
+	final typed$.Int32List other;
 	final int a;
 	final int b;
 	const Shadowed({required this.other, required this.a, required this.b});
@@ -440,16 +440,16 @@ final class Shadowed {
 	@override int get hashCode;
 }
 final class Numbers {
-	final typed.Uint16List u16s;
-	final typed.Uint32List u32s;
+	final typed$.Uint16List u16s;
+	final typed$.Uint32List u32s;
 	final List<U64> u64s;
-	final typed.Int8List i8s;
-	final typed.Int16List i16s;
-	final typed.Int32List i32s;
-	final typed.Int64List i64s;
-	final typed.Float32List f32s;
-	final typed.Float64List f64s;
-	final typed.Int32List? some;
+	final typed$.Int8List i8s;
+	final typed$.Int16List i16s;
+	final typed$.Int32List i32s;
+	final typed$.Int64List i64s;
+	final typed$.Float32List f32s;
+	final typed$.Float64List f64s;
+	final typed$.Int32List? some;
 	const Numbers({required this.u16s, required this.u32s, required this.u64s, required this.i8s, required this.i16s, required this.i32s, required this.i64s, required this.f32s, required this.f64s, required this.some});
 	String debug();
 	@override bool operator ==(Object other);
@@ -468,8 +468,8 @@ final class Measure {
 	factory Measure.new_(double value, bool negative);
 }
 final class LimitsBytes {
-	final typed.Uint8List low;
-	final typed.Uint8List high;
+	final typed$.Uint8List low;
+	final typed$.Uint8List high;
 	const LimitsBytes({required this.low, required this.high});
 	String debug();
 	@override bool operator ==(Object other);
@@ -809,11 +809,11 @@ sealed class Clash {
 	@override int get hashCode;
 	Point? point();
 	factory Clash.of(double value);
-	typed.Uint8List bytes();
+	typed$.Uint8List bytes();
 	Reading reading(int kotlin);
-	static List<typed.Uint32List> listed(typed.Uint32List java, Mut<int> kotlin);
+	static List<typed$.Uint32List> listed(typed$.Uint32List java, Mut<int> kotlin);
 	static Cancelable<Clash> after(Future<void> first, double kotlin);
-	typed.Uint8List joined(typed.Uint8List lent, typed.Uint8List owned, typed.Uint8List? maybe);
+	typed$.Uint8List joined(typed$.Uint8List lent, typed$.Uint8List owned, typed$.Uint8List? maybe);
 	Cancelable<String> tagged(String tag);
 	Stamp stamp(U64 kotlin);
 	Moment moment(U64 kotlin);
@@ -857,7 +857,7 @@ final class ClashNative extends Clash {
 	const ClashNative(this.$0);
 }
 final class ClashBytes extends Clash {
-	final typed.Uint8List $0;
+	final typed$.Uint8List $0;
 	const ClashBytes(this.$0);
 }
 final class ClashAny2 extends Clash {
@@ -961,7 +961,7 @@ sealed class Builtin {
 	@override int get hashCode;
 }
 final class BuiltinAny extends Builtin {
-	final typed.Int32List $0;
+	final typed$.Int32List $0;
 	const BuiltinAny(this.$0);
 }
 final class BuiltinBoolean extends Builtin {
@@ -1174,19 +1174,19 @@ final class Waiter extends _Object {
 	static Cancelable<void> pollFuture(Future<void> future);
 }
 final class Feed extends _Object {
-	Cancelable<typed.Uint8List?> next();
-	dasync.Stream<typed.Uint8List> asStream();
+	Cancelable<typed$.Uint8List?> next();
+	dasync$.Stream<typed$.Uint8List> asStream();
 }
 final class Countdown extends _Object {
 	factory Countdown(int from);
 	factory Countdown.told(int from, Log log);
 	Cancelable<int?> next();
-	dasync.Stream<int> asStream();
+	dasync$.Stream<int> asStream();
 }
 final class Retired extends _Object {
 	factory Retired(int from);
 	@Deprecated('count with `Countdown`') Cancelable<int?> next();
-	@Deprecated('count with `Countdown`') dasync.Stream<int> asStream();
+	@Deprecated('count with `Countdown`') dasync$.Stream<int> asStream();
 }
 final class Folio extends _Object {
 	int get pageGet;
@@ -1295,8 +1295,8 @@ final class Codecs extends _Object {
 	int ids();
 }
 final class Der extends _Object {
-	factory Der.fromSlice(typed.Uint8List bytes);
-	typed.Uint8List bytes();
+	factory Der.fromSlice(typed$.Uint8List bytes);
+	typed$.Uint8List bytes();
 }
 final class Verbosity extends _Object {
 	Level get levelGet;
@@ -1316,7 +1316,7 @@ final class Trail extends _Object {
 	List<Point> iter();
 	List<String> names();
 	List<Point> beyond(int x);
-	typed.Uint8List bytes();
+	typed$.Uint8List bytes();
 	List<Label> drain();
 }
 final class Worker extends _Object {
@@ -1447,19 +1447,19 @@ final class Channel extends _Object {
 	factory Channel.default_();
 	factory Channel();
 	void clear();
-	void send(typed.Uint8List payload);
-	Cancelable<typed.Uint8List> recv();
+	void send(typed$.Uint8List payload);
+	Cancelable<typed$.Uint8List> recv();
 	void notify(void Function() waker);
-	Cancelable<void> sendLater(typed.Uint8List payload);
+	Cancelable<void> sendLater(typed$.Uint8List payload);
 	Cancelable<String> tagged(String tag);
-	Cancelable<U64> itemized(typed.Uint32List? items);
-	Cancelable<typed.Uint8List> pollTake();
+	Cancelable<U64> itemized(typed$.Uint32List? items);
+	Cancelable<typed$.Uint8List> pollTake();
 	Cancelable<U64> pollMeasure(U64 extra);
 	void listen(void Function() cx);
-	Cancelable<(typed.Uint8List, U64)> recvSized();
-	Cancelable<typed.Uint8List> recvNonempty();
+	Cancelable<(typed$.Uint8List, U64)> recvSized();
+	Cancelable<typed$.Uint8List> recvNonempty();
 	Feed feed();
-	void sendFromThread(typed.Uint8List payload);
+	void sendFromThread(typed$.Uint8List payload);
 }
 final class Gap extends _Object {
 	String debug();
@@ -1493,9 +1493,9 @@ final class Message extends _Object {
 	Message clone();
 	Stamp? get stampGet;
 	void stampSet(Stamp? value);
-	typed.Uint8List get payloadGet;
-	void payloadSet(typed.Uint8List value);
-	factory Message(Stamp? stamp, typed.Uint8List payload);
+	typed$.Uint8List get payloadGet;
+	void payloadSet(typed$.Uint8List value);
+	factory Message(Stamp? stamp, typed$.Uint8List payload);
 	bool sent();
 }
 final class Node extends _Object {
@@ -1654,7 +1654,7 @@ final class ClashStore extends _Object {
 	int open();
 }
 final class ClashReader extends _Object {
-	factory ClashReader(typed.Uint8List bytes);
+	factory ClashReader(typed$.Uint8List bytes);
 	int readByte();
 	void unreadByte();
 	void wait(U64 ms);
@@ -1789,7 +1789,7 @@ abstract class Sensor {
 	void close();
 }
 abstract class Scan {
-	U64 scan(typed.Uint8List payload, typed.Uint8List? rest);
+	U64 scan(typed$.Uint8List payload, typed$.Uint8List? rest);
 	void close();
 }
 abstract class Beat {
@@ -1866,7 +1866,7 @@ Stage advance(Stage stage);
 (int, int) corner(bool unit);
 Cancelable<(int, int)> cornerLater();
 (int, int, int, U64)? spread(U64 n);
-(U64, U64)? find(typed.Uint8List haystack, typed.Uint8List needle);
+(U64, U64)? find(typed$.Uint8List haystack, typed$.Uint8List needle);
 List<(String, Shape, Point)> rows(List<Point> points);
 int port(String text);
 int span(int start, int end);
@@ -1874,8 +1874,8 @@ int span(int start, int end);
 (int?,)? doubled((int?,)? value);
 (String,)? title(bool formal);
 (String,)? named(String name);
-(typed.Uint8List,) lentBack((typed.Uint8List,) value);
-(typed.Uint8List,) boxedTuple(typed.Uint8List bytes);
+(typed$.Uint8List,) lentBack((typed$.Uint8List,) value);
+(typed$.Uint8List,) boxedTuple(typed$.Uint8List bytes);
 (int, String) swapped((String, int) pair);
 bool lasting(Draft draft);
 int stored(Receipt receipt);
@@ -1894,8 +1894,8 @@ U64 capacities44(Batch a, Batch b);
 U64 capacities42(Batch a, Batch2 b);
 U64 capacities24(Batch2 a, Batch b);
 U64 capacities22(Batch2 a, Batch2 b);
-Cancelable<typed.Uint32List> fill4(Batch batch, int v);
-Cancelable<typed.Uint32List> fill2(Batch2 batch, int v);
+Cancelable<typed$.Uint32List> fill4(Batch batch, int v);
+Cancelable<typed$.Uint32List> fill2(Batch2 batch, int v);
 RangeU64 widen(RangeU64 range, U64 by);
 U64 count(BoundsU64 range);
 BoundU64 end(U64 limit);
@@ -1909,11 +1909,11 @@ Ticket reissueLent(Ticket ticket, Ticket Function(Ticket) swap);
 Seat seat(Mark mark, int row);
 U64 admit((Counter, Mark, Seat, Choice) entry);
 U64 choose(Choice choice);
-U64 heft((Mark, typed.Uint8List) marked, Parcel lent, (Counter, typed.Uint8List) moved);
+U64 heft((Mark, typed$.Uint8List) marked, Parcel lent, (Counter, typed$.Uint8List) moved);
 U64 spend(Counter e, Counter it);
 bool isKept(Status status);
 void attempt(void Function() check);
-(typed.Uint8List, U64) tail(SeekableReader file, U64 len);
+(typed$.Uint8List, U64) tail(SeekableReader file, U64 len);
 U64 seekTo(SeekableReader file, U64 at);
 Cancelable<int?> halved(int n);
 Cancelable<int> yielded(int value);
@@ -1933,10 +1933,10 @@ Stamp stampAt(U64 millis);
 Moment shifted(Moment moment, Moment Function(Moment) shift);
 int jvmSum(JvmField field, JvmStatic method, OptIn opt);
 Clocked clockedAfter(Clocked clocked, U64 ticks);
-int emit(Log log, typed.Uint8List lines);
+int emit(Log log, typed$.Uint8List lines);
 int sensed(Sensor sensor);
 Cancelable<int> counted(int n, void Function(int) count);
-int filter(typed.Uint8List lines, bool Function(int, String) keep);
+int filter(typed$.Uint8List lines, bool Function(int, String) keep);
 Cancelable<bool> logLater(Log log);
 int logCounts(Log log, int level, Counter counter, List<Counter> more);
 bool onFirstThread();
@@ -1949,8 +1949,8 @@ Cancelable<int> localLater(int n);
 Cancelable<int> foundLater(int n);
 Cancelable<int> pollTripled(int n);
 U64 watch(Gauge gauge, U64 Function(Gauge) watch);
-typed.Uint8List tokenBytes(int id, int len);
-typed.Uint8List tokenSlice(int id, int len, int of);
+typed$.Uint8List tokenBytes(int id, int len);
+typed$.Uint8List tokenSlice(int id, int len, int of);
 Packet nextPacket(Packet packet);
 ArrayU8x4 fingerprint(String hex);
 int dropped();
@@ -1960,11 +1960,11 @@ int shift(int Function() by, int cBy);
 U64 walk(U64 steps, U64 Function(Cursor) visit);
 int each(int steps, void Function(int) visit);
 int peek(Tally tally, int Function(Tally) peek);
-U64 len(typed.Uint8List payload);
-String hex(typed.Uint8List payload);
-String timedHex(typed.Uint8List payload);
-String sampleHex(typed.Uint8List sample);
-String queuedHex(typed.Uint8List queued);
+U64 len(typed$.Uint8List payload);
+String hex(typed$.Uint8List payload);
+String timedHex(typed$.Uint8List payload);
+String sampleHex(typed$.Uint8List sample);
+String queuedHex(typed$.Uint8List queued);
 String tickName(Label tick);
 String rootedName(Label rooted);
 String storedText(String stored);
@@ -2005,7 +2005,7 @@ Area grow(Area area, int by);
 SlotU32 wide(int value);
 String? host(Url url);
 Url resolve(Url base, String path);
-typed.Uint16List ports(List<SocketAddr> addrs);
+typed$.Uint16List ports(List<SocketAddr> addrs);
 RustDuration doubledTtl(RustDuration ttl);
 PathBuf file(PathBuf dir, String name);
 PathBuf stray();
@@ -2015,19 +2015,19 @@ RustDuration? extended(RustDuration duration, RustDuration by);
 List<PathBuf?> parents(List<PathBuf> paths);
 List<String> words(String text);
 String sentence(List<String>? words);
-void putNumber(int value, Mut<typed.Uint8List> buf);
+void putNumber(int value, Mut<typed$.Uint8List> buf);
 RustDuration secondLater(RustDuration w235);
-int digit(Mut<typed.Uint8List> r);
-int pushCounted(Mut<(typed.Uint8List, int)> entry, int byte);
+int digit(Mut<typed$.Uint8List> r);
+int pushCounted(Mut<(typed$.Uint8List, int)> entry, int byte);
 void nudge(Mut<Point> point, int by);
 void nudgeBy(Mut<Point> point, Refusal refusal);
 TlsConfig secure(String alpn);
 String alpn(TlsConfig config);
 String alpnLent(TlsConfig config);
-TlsCert certify(typed.Uint8List der);
-Cancelable<U64> byteLen(typed.Uint8List bytes);
+TlsCert certify(typed$.Uint8List der);
+Cancelable<U64> byteLen(typed$.Uint8List bytes);
 U64 certLen(TlsCert cert);
-typed.Uint8List certDer(TlsCert cert);
+typed$.Uint8List certDer(TlsCert cert);
 U64 chainLen(List<TlsCert> chain);
 int verify(TlsCert cert);
 int parseCert(String text);
@@ -2045,35 +2045,35 @@ String unparsedMessage(StdNumParseIntError error);
 String unparsedKind(StdNumParseIntError error);
 int sumAll(List<int> items);
 U64 weighAllCounter(List<Counter> items);
-U64 offeredLen(List<typed.Uint8List> alpns);
+U64 offeredLen(List<typed$.Uint8List> alpns);
 String joinWords(List<String> words);
 TlsSession resume(String alpn, int seconds);
 U64 either(String? text);
 Cancelable<U64> eitherLater(String? text);
-typed.Uint8List prefixed(typed.Uint8List payload, typed.Uint8List? prefix);
-int sumLists(typed.Int32List a, typed.Int32List? b, typed.Int32List? c);
+typed$.Uint8List prefixed(typed$.Uint8List payload, typed$.Uint8List? prefix);
+int sumLists(typed$.Int32List a, typed$.Int32List? b, typed$.Int32List? c);
 int coordinates(Point? point);
-List<typed.Uint8List> chunks(typed.Uint8List bytes, U64 size);
+List<typed$.Uint8List> chunks(typed$.Uint8List bytes, U64 size);
 List<Counter> counters(List<String> names);
 U64 worth(List<Counter>? some, List<Counter> boxed);
 U64? heldCount((Counter,)? held);
 Counter? boxedCounter(String? name);
 String? boxedName(Counter? boxed);
 int less(int value, int value2);
-typed.Uint32List sums(List<typed.Uint32List> rows);
+typed$.Uint32List sums(List<typed$.Uint32List> rows);
 List<List<int>> least(List<List<int>> sets);
-(typed.Int32List, int) splitLast(typed.Int32List items);
-U64 sumU32(typed.Uint32List items);
-typed.Int64List doubledI64(typed.Int64List items);
-List<U64> visitChunks(typed.Uint8List payload, U64 size, U64 Function(typed.Uint8List?) visit);
-U64 scanned(Scan scan, typed.Uint8List payload);
-typed.Float64List boxedFloats(typed.Float64List items);
+(typed$.Int32List, int) splitLast(typed$.Int32List items);
+U64 sumU32(typed$.Uint32List items);
+typed$.Int64List doubledI64(typed$.Int64List items);
+List<U64> visitChunks(typed$.Uint8List payload, U64 size, U64 Function(typed$.Uint8List?) visit);
+U64 scanned(Scan scan, typed$.Uint8List payload);
+typed$.Float64List boxedFloats(typed$.Float64List items);
 Point summed(List<Point> points);
 RustDuration breadth(LimitsDuration limits);
-LimitsBytes byteLimits(typed.Uint8List low, typed.Uint8List high);
-typed.Uint8List joined(List<typed.Uint8List> parts);
+LimitsBytes byteLimits(typed$.Uint8List low, typed$.Uint8List high);
+typed$.Uint8List joined(List<typed$.Uint8List> parts);
 String? firstOf(List<String> items);
-U64 readLen(typed.Uint8List reader);
+U64 readLen(typed$.Uint8List reader);
 U64 longest(List<String> words);
 String encode(Json value);
 Json tagged(Json doc, String tag);
@@ -2086,13 +2086,13 @@ bool hasInstant(Instant? at);
 Level? louder(Level? filter);
 String spell(Level? filter);
 List<String> get greetings;
-typed.Uint32List get primes;
+typed$.Uint32List get primes;
 List<Counter> numbered(List<String> names);
 (SocketAddrV4, SocketAddrV6) nexts(SocketAddrV4 v4, SocketAddrV6 v6);
 (Ipv4Addr, Ipv6Addr) nextIps(Ipv4Addr v4, Ipv6Addr v6);
 IpAddr flip(IpAddr ip);
 String reasons(List<(Counter, Refusal)> pairs, (Counter, Refusal)? last);
-U64 excuse(typed.Uint8List note, (typed.Uint8List, Refusal) entry);
+U64 excuse(typed$.Uint8List note, (typed$.Uint8List, Refusal) entry);
 int relay(Log log, List<Refusal> refusals);
 int refuse(String reason);
 int jam(int n);
@@ -2112,7 +2112,7 @@ int same(double a, double b);
 int errno();
 bool assert_(bool holds);
 int offsetof(int field);
-(String, (int, int, int, U64)?, List<typed.Uint8List>) returnValues(Mut<Point> point, bool fail);
+(String, (int, int, int, U64)?, List<typed$.Uint8List>) returnValues(Mut<Point> point, bool fail);
 Counter returnMoved(Counter counter, bool fail);
 NonZeros nonZeros();
 String describeNonZeros(NonZeros nonZeros);
@@ -2134,7 +2134,7 @@ IpAddr sameIpAddr(IpAddr v);
 String unescaped(String text);
 Cancelable<String> unescapedLater(String text);
 Cancelable<String?> unescapedMaybe(String? text);
-typed.Uint8List unzeroed(typed.Uint8List bytes);
+typed$.Uint8List unzeroed(typed$.Uint8List bytes);
 int deprecated(int note);
 int deprecated_(int note);
 int all(int note);
@@ -2175,8 +2175,8 @@ ClashTone clashAudible(ClashTone tone);
 int clashNested(((int, int), int)? a, ((int, int, int),)? b);
 int clashAudioEncoderFinish();
 int clashAudioEncoderFinish_();
-int emitFromThread(Log log, typed.Uint8List lines);
-Cancelable<int> emitLater(Log log, typed.Uint8List lines);
+int emitFromThread(Log log, typed$.Uint8List lines);
+Cancelable<int> emitLater(Log log, typed$.Uint8List lines);
 void logReleased(Log log, String line);
 void releaseLogs();
 Cancelable<void> logOnDrop(Log log);
