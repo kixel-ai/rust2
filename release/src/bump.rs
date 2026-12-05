@@ -45,7 +45,7 @@ pub fn bump(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 	if release.is_empty() {
 		return Ok(plan);
 	}
-	apply(&workspace, &mut bumps, &release).with_context(|| {
+	apply(&workspace, index, &mut bumps, &release).with_context(|| {
 		format!(
 			"bump failed and left the tree as it is in {}: inspect it and keep any local data the hook moved, then restore it with `git reset --hard && git clean -fd`",
 			root.display()
@@ -54,7 +54,7 @@ pub fn bump(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 	Ok(plan)
 }
 
-fn apply(workspace: &Workspace, bumps: &mut Bumps, release: &[String]) -> Result<()> {
+fn apply(workspace: &Workspace, index: &Index, bumps: &mut Bumps, release: &[String]) -> Result<()> {
 	let edited = edit_manifests(workspace, bumps)?;
 	update_lock(workspace, bumps)?;
 	if edited && let Some(hook) = &workspace.config.post_bump {
@@ -65,6 +65,12 @@ fn apply(workspace: &Workspace, bumps: &mut Bumps, release: &[String]) -> Result
 	// local overlay rather than crates.io. The bump itself is uncommitted, hence `--allow-dirty`.
 	let mut cargo = cargo(workspace);
 	cargo.args(["package", "--locked", "--allow-dirty"]);
+	if let Some(url) = index.url().filter(|url| *url != crate::index::CRATES_IO) {
+		// Packaged for the registry it publishes to, as `publish` names it.
+		cargo
+			.args(["--registry", "rust2-release"])
+			.env("CARGO_REGISTRIES_RUST2_RELEASE_INDEX", format!("sparse+{url}"));
+	}
 	for name in release {
 		cargo.args(["-p", name]);
 	}
