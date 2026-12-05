@@ -64,6 +64,7 @@ struct Api {
 		unsafe extern "C" fn(Env, *mut c_void, usize, *const c_void, *mut c_void, *mut Value) -> Status,
 	create_reference: unsafe extern "C" fn(Env, Value, u32, *mut Ref) -> Status,
 	get_reference_value: unsafe extern "C" fn(Env, Ref, *mut Value) -> Status,
+	delete_reference: unsafe extern "C" fn(Env, Ref) -> Status,
 	call_function: unsafe extern "C" fn(Env, Value, Value, usize, *const Value, *mut Value) -> Status,
 	open_handle_scope: unsafe extern "C" fn(Env, *mut *mut c_void) -> Status,
 	close_handle_scope: unsafe extern "C" fn(Env, *mut c_void) -> Status,
@@ -171,6 +172,7 @@ fn resolve() -> Api {
 		create_external_arraybuffer: find!(c"napi_create_external_arraybuffer"),
 		create_reference: find!(c"napi_create_reference"),
 		get_reference_value: find!(c"napi_get_reference_value"),
+		delete_reference: find!(c"napi_delete_reference"),
 		call_function: find!(c"napi_call_function"),
 		open_handle_scope: find!(c"napi_open_handle_scope"),
 		close_handle_scope: find!(c"napi_close_handle_scope"),
@@ -1496,8 +1498,12 @@ impl Home {
 					rt::fail("node", "a worker panicked");
 				}
 			}
-			// Node deletes each reference with the environment.
-			self.imports.get().clear();
+			// Node only unlinks a reference the addon made as the environment goes, so each is
+			// deleted here, while the environment is still alive.
+			let env = *self.env.get();
+			for import in self.imports.get().drain(..) {
+				ok((api().delete_reference)(env, import), "an import's reference");
+			}
 			*self.table.get() = Table {
 				slots: Vec::new(),
 				free: Vec::new(),
@@ -2032,13 +2038,16 @@ unsafe extern "C" fn on_freed(_: Env, home: *mut c_void, _: *mut c_void) {
 /// The event loop's run of what other threads queued for `home`, as the thread-safe function
 /// calls it.
 unsafe extern "C" fn on_loop(env: Env, _: Value, home: *mut c_void, _: *mut c_void) {
-	// SAFETY: the thread-safe function holds its home until its finalizer, after which it
-	// calls nothing.
+	// A null environment is Node emptying the queue after the finalizer, which may have let
+	// go of the last hold of the home and already told each waiting call it was abandoned.
+	if env.is_null() {
+		return;
+	}
+	// SAFETY: the thread-safe function holds its home until its finalizer, before which it
+	// calls this only with an environment.
 	let home = unsafe { &*home.cast_const().cast::<Home>() };
-	// A null environment is the environment's teardown: what is queued never runs, so each
-	// call waiting on it is told it was abandoned.
-	// SAFETY: a non-null one calls on JavaScript's thread.
-	if env.is_null() || unsafe { *home.gone.get() } {
+	// SAFETY: a non-null environment calls on JavaScript's thread.
+	if unsafe { *home.gone.get() } {
 		home.exit();
 		return;
 	}
