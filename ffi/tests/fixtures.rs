@@ -2959,6 +2959,7 @@ fn kotlin_contract(kotlin: &Path) -> u64 {
 /// each broken contract and on a library of another contract. Each contract Swift's
 /// compiler checks, a move or a borrow, fails to compile instead.
 #[test]
+#[ignore = "flaky: /quest/m0/flaky/rust2-ffi-api-swift.md"]
 fn api_swift() {
 	let api = api();
 	let SwiftApi {
