@@ -215,7 +215,7 @@ impl Header<'_> {
 			poll = self.signature(&Sig::foreign_poll(Ty::Payload)),
 		));
 			self.line(format!(
-			"/** A payload future that polls future and produces an empty payload, whose data and free\n * are null: what passes a future of nothing to a function generic over its output. */\n{upper}_MUST_USE {p}_payload_future {p}_payload_future_of(std_foreign_future future);\n",
+			"/** A payload future that polls future, whose own data, once a poll is ready, is the payload,\n * released through its free and tagged with its poll: what passes a std_foreign_future that\n * holds its own outcome to a function generic over its output. */\n{upper}_MUST_USE {p}_payload_future {p}_payload_future_from(std_foreign_future future);\n",
 				upper = p.to_uppercase()
 		));
 		}
@@ -377,10 +377,7 @@ impl Header<'_> {
 				self.line(format!("bool {}(const {name} *self);", abi::join(&name, "borrowed")));
 			}
 			let t = object.traits;
-			let status = match abi.traits_status(i) {
-				true => ", std_status *status".to_string(),
-				false => String::new(),
-			};
+			let status = ", std_status *status";
 			if t.clone {
 				let clone = self.member(&ty, "Clone", &name, "clone");
 				self.line(format!("{upper}_MUST_USE {name} *{clone}(const {name} *self{status});"));

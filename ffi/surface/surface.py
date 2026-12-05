@@ -25,6 +25,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+# rust2-std's Swift package's source, which no export carries.
+STD_SWIFT = Path(__file__).resolve().parent.parent / "runtime" / "std.swift"
 # Rust2.Std's source, which every export's C# references rather than holds.
 STD_CSHARP = Path(__file__).resolve().parent.parent / "runtime" / "std.cs"
 
@@ -1058,9 +1060,13 @@ def files(export, std=None):
         if sources and lang == "dart":
             # rust2-std's Dart package, which every export's imports and exports, last.
             sources.append(DART_STD)
+        # rust2-std's Swift, Rust2Std, which every export's imports and re-exports, last.
+        if sources and lang == "swift":
+            sources.append(STD_SWIFT)
+        std_names = {DART_STD: "rust2_std/std.dart", STD_SWIFT: "Rust2Std/std.swift"}
         if sources:
             surfaces[name] = lambda sources=sources, outline=outline, label=label: joined(
-                sources, outline, label, lambda source: "rust2_std/std.dart" if source == DART_STD else source.name)
+                sources, outline, label, lambda source: std_names.get(source, source.name))
     if "csharp.cs" in surfaces:
         # Rust2.Std, the package every export's C# references, last, built with .NET 10's `NET`
         # and without, for .NET Standard 2.1.

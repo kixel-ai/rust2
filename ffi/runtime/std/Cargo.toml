@@ -1,10 +1,12 @@
 [package]
 name = "rust2-std"
 # `0.<ABI>.<patch>`, with `ABI` in lib.rs, so Cargo's compatible line, the 0.x minor version,
-# is the ABI: a change to the layout of what it shares between libraries, or a breaking change
-# to its Rust API, bumps both; any other change to the crate bumps the patch version, and the
-# release workflow publishes it.
-version = "0.1.6"
+# is the ABI. A change to the layout of what the crate shares between libraries, a breaking
+# change to what an export's binding relies on of its language's std package, or a breaking
+# change to its Rust API bumps the ABI once crates.io holds a version on its line, and any other
+# change bumps the patch once crates.io holds the version itself. Until then main changes it
+# freely, as the release workflow publishes only when a maintainer dispatches it.
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.87"
 description = "The runtime every rust2-ffi export's glue shares"

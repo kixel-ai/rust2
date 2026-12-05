@@ -1,26 +1,22 @@
 name: rust2-std
 
-# Publishes rust2-std, the runtime every rust2-ffi export's glue depends on, to crates.io
-# whenever main holds a version crates.io lacks (ffi/README.md, "The runtime crate"), and each
-# language's std package whenever main holds a version of it not yet released, which every
-# export's package of the language requires at least (ffi/release/README.md, "std packages").
-# Each package's version, in ffi/release/std.json, is its own, on the std ABI's line. crates.io,
+# Cuts a std release when a maintainer dispatches it on main, never on a merge, so main can
+# gather changes, a new ABI's breaking ones among them, under versions not yet released: it
+# publishes rust2-std, the runtime every rust2-ffi export's glue depends on, to crates.io if
+# main holds a version crates.io lacks (ffi/README.md, "The runtime crate"), and each language's
+# std package if main holds a version of it not yet released, which every export's package of
+# the language requires at least (ffi/release/README.md, "std packages"). Each package's
+# version, in ffi/release/std.json, is its own, on the std ABI's line. crates.io,
 # nuget.org for the C# package, npm for the web package, and PyPI for the Python one trust this
 # workflow in the `release` environment, which only main may deploy to, as the trusted
 # publisher, so no token is stored; Maven Central, which has no trusted publishing, takes the
 # environment's Portal token and signing key. ffi/release/std.py refuses a version crates.io holds with
-# other contents, and a change to abi.txt within one ABI number; `just ci` runs it too, so main
-# never holds such a version, and `package.py std --check` does the same for each package's
-# files. A package job skips a version already published. If publishing fails, re-run the failed
-# jobs. `@rust2/std`, which the exporter compiles, builds in a job apart from the one holding
+# other contents, and a change to abi.txt within an ABI number crates.io holds; `just ci` runs it
+# too, so main never holds such a version, and `package.py std --check` refuses a change to a
+# package's files under a version its registry, or its tag, already holds. A package job skips
+# a version already published. If publishing fails, re-run the failed jobs. `@rust2/std`, which the exporter compiles, builds in a job apart from the one holding
 # the release identity, so no build script or proc macro can mint it.
 on:
-  push:
-    branches: [main]
-    paths:
-      - ffi/runtime/std/**
-      - ffi/runtime/go/std/**
-      - ffi/release/std.json
   workflow_dispatch:
 
 permissions:
@@ -426,3 +422,68 @@ jobs:
           fi
           # Ask the module mirror for it, so the first export's consumer finds it there.
           curl --fail --silent --show-error --retry 5 --retry-all-errors "https://proxy.golang.org/$module/@v/${tag##*/}.info"
+
+  # Swift: the SwiftPM package Rust2Std, which every export's Swift package depends on by its
+  # repository, pushed there as the tag of the Swift package's own version, from which SwiftPM
+  # resolves it. The repository's token comes from a GitHub App installed on it, whose ID and
+  # key live in the `release` environment.
+  swift:
+    name: Publish rust2-std for Swift
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      MIRROR: kixel-ai/rust2-std-swift
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3
+        id: token
+        with:
+          client-id: ${{ secrets.STD_SWIFT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.STD_SWIFT_APP_PRIVATE_KEY }}
+          owner: kixel-ai
+          repositories: rust2-std-swift
+          permission-contents: write
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: |
+          version=$(python -I ffi/release/package.py std --version swift)
+          archive=$(python -I ffi/release/package.py std --language swift --out dist)
+          mkdir package
+          tar -xzf "$archive" -C package --strip-components=1
+          gh auth setup-git
+          git clone --quiet "https://github.com/$MIRROR.git" mirror
+          cd mirror
+          git config user.name "${GITHUB_ACTOR}"
+          git config user.email "${GITHUB_ACTOR_ID}+${GITHUB_ACTOR}@users.noreply.github.com"
+          if git rev-parse --quiet --verify "refs/tags/$version" > /dev/null; then
+            # Published, or a rerun after the push: the tag must hold exactly this package.
+            git checkout --quiet "$version"
+            diff -r --exclude=.git . ../package || { echo "::error::$MIRROR's $version holds another package"; exit 1; }
+            echo "$MIRROR holds $version"
+            exit 0
+          fi
+          git rm -r --quiet --ignore-unmatch .
+          cp -R ../package/. .
+          git add --all
+          # A rerun whose branch already holds this package, but no tag, commits nothing.
+          git diff --cached --quiet || git commit --quiet -m "rust2-std for Swift $version"
+          git tag "$version"
+          # main follows the newest version only: a rerun of an older one pushes just its tag.
+          newest=$(git tag --list | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          refs=("refs/tags/$version")
+          [[ "$newest" != "$version" ]] || refs+=(HEAD:refs/heads/main)
+          git push --quiet --atomic origin "${refs[@]}"

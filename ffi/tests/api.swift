@@ -75,18 +75,6 @@ func lend<R: ~Copyable>(_ text: String, _ body: (Swift.Span<UInt8>) throws -> R)
 	try Bytes(text.utf8).withSpan(body)
 }
 
-/// Check that `body` throws for the call `function` of a Refusal a move closed.
-func closed(_ function: String, _ body: () throws -> Void) {
-	do {
-		try body()
-		check(false, "\(function) of a closed Refusal throws")
-	} catch let e as CheckError {
-		check(e.function == function && e.message == "Refusal is closed", "\(function) threw \(e)")
-	} catch {
-		check(false, "\(function) threw \(error)")
-	}
-}
-
 /// The refusal `refuse` throws for `reason`: a class, since Swift throws it.
 func refusal(_ reason: String) -> Refusal {
 	do {
@@ -95,6 +83,15 @@ func refusal(_ reason: String) -> Refusal {
 		return refusal
 	} catch {}
 	fatalError("refuse returned")
+}
+
+/// A refusal whose handle a move into `reasons` closed.
+func closedRefusal() -> Refusal {
+	let kept = refusal("z")
+	var moved = UniqueArray<TupleCounterRefusal>()
+	moved.append(TupleCounterRefusal(Counter.new("c", 3), kept))
+	_ = try! reasons(moved, nil)
+	return kept
 }
 
 /// A path's bytes as Rust's `escape_ascii` prints them.
@@ -314,7 +311,7 @@ func readers() {
 	do {
 		print("sought \(try seekTo(&far, UInt64.max))")
 	} catch let e as IoError {
-		print("sought error \(try! e.description)")
+		print("sought error \(e)")
 	} catch {
 		check(false, "seekTo throws its io::Error's message")
 	}
@@ -446,8 +443,8 @@ func checks() {
 	check(clashErase_() == 2 && clashErase() == 1, "functions apart by a trailing underscore")
 	// Items whose Rust names end in `_`, so every C name joined to them keeps one `_`.
 	let notch = ClashNotch.new(3)
-	check(notch.count() == 3 && notch.clone() == notch && ClashNotch.default() < notch, "a class named with a trailing underscore")
-	check(notch.description == "notch 3" && notch.debugDescription == "Notch_ { count: 3 }", "a class named with a trailing underscore prints")
+	check(try! (notch.count() == 3 && notch.clone() == notch && ClashNotch.default() < notch), "a class named with a trailing underscore")
+	check(try! (notch.description == "notch 3" && notch.debugDescription == "Notch_ { count: 3 }"), "a class named with a trailing underscore prints")
 	check(clashNotches(2).count == 2, "a list of a class named with a trailing underscore")
 	check(clashShifted(1, .up(2)) == 3 && clashShifted(1, .down) == 0, "an enum named with a trailing underscore")
 	check(clashShifted(5, .tag(2)) == 3, "a variant named as the tag")
@@ -457,11 +454,11 @@ func checks() {
 	let described = ClashDescribed(description_: 1, debugDescription_: 2)
 	check(clashDescribed(described) == 12 && described.description == "12", "fields named as a trait's members")
 	// A static function and a method named alike.
-	check(ClashStore.count() == 7 && ClashStore.new(5).count() == 5, "a static function and a method named alike")
-	check(ClashStore.open().open() == 7, "a static constructor and a method named alike")
+	check(try! (ClashStore.count() == 7 && ClashStore.new(5).count() == 5), "a static function and a method named alike")
+	check(try! ClashStore.open().open() == 7, "a static constructor and a method named alike")
 	// Rust's `lend()` keeps its name beside the overload of `lend_` that leaves out `store`.
 	let lent = ClashStore.new(3)
-	check(clashLend() == 9 && clashLend_() == 0 && clashLend_(store: lent) == 4, "an overload apart from a function by a trailing underscore")
+	check(try! (clashLend() == 9 && clashLend_() == 0 && clashLend_(store: lent) == 4), "an overload apart from a function by a trailing underscore")
 
 	// Rust's seconds are a u64, past Int64's.
 	let rustMax = try! RustDuration(secs: .max, nanos: 999_999_999)
@@ -483,12 +480,9 @@ func checks() {
 				== "a refused: x, b refused: y",
 			"reasons moves a struct and a class out of a list and an option"
 		)
-		// A class a move closed throws for each later call, as a receiver or nested.
-		let kept = refusal("z")
-		var moved = UniqueArray<TupleCounterRefusal>()
-		moved.append(TupleCounterRefusal(Counter.new("c", 3), kept))
-		_ = try! reasons(moved, nil)
-		closed("api_Refusal_to_string") { _ = try kept.description }
+		// A class a move closed throws for each later call nesting it, and a protocol's
+		// member, which cannot throw, traps (the "witness" case).
+		let kept = closedRefusal()
 		var again = UniqueArray<TupleCounterRefusal>()
 		again.append(TupleCounterRefusal(Counter.new("d", 4), kept))
 		do {
@@ -506,7 +500,7 @@ func checks() {
 		mixed.append(TupleCounterRefusal(Counter.new("e", 5), live))
 		mixed.append(TupleCounterRefusal(Counter.new("f", 6), kept))
 		check((try? reasons(mixed, nil)) == nil, "api_reasons of a closed Refusal beside a live one throws")
-		check(try! live.description == "refused: live", "a refused call leaves the class it would move open")
+		check(live.description == "refused: live", "a refused call leaves the class it would move open")
 		// Nor does it keep a callback it gave before the throw.
 		let drops = Cell(0)
 		check((try? relay(DropLog(drops), [kept])) == nil, "api_relay of a closed Refusal throws")
@@ -583,7 +577,7 @@ func printTail(_ read: () throws -> (Bytes, UInt64)) {
 		let (bytes, at) = try read()
 		print("tail \(String(decoding: bytes, as: UTF8.self)) \(at)")
 	} catch let e as IoError {
-		print("tail error \(try! e.description)")
+		print("tail error \(e)")
 	} catch {
 		check(false, "tail throws its io::Error's message")
 	}
@@ -1021,6 +1015,132 @@ func futures() {
 	print("futures ok")
 }
 
+/// What a Swift future holds, which says when it is released, as
+/// `fixtures/api/examples/payloads.rs`'s `Countdown` says when it drops.
+final class Dropped: Sendable {
+	/// How many are alive, which a payload case waits to reach zero.
+	static let live = Cell(0)
+
+	let name: String
+
+	init(_ name: String) {
+		self.name = name
+		Dropped.live.value += 1
+	}
+
+	deinit {
+		print("drop \(name)")
+		Dropped.live.value -= 1
+	}
+}
+
+/// What a Swift future throws in place of its output.
+struct Boom: Swift.Error {}
+
+/// A Swift future of `output`, holding what says when it is released: once it ends, as a
+/// Rust future Rust drops once it is done. A Swift caller holds a closure it passes until
+/// the call returns, so the closure lets go of it itself.
+func countdown<T: Sendable>(_ name: String, _ output: T) -> @Sendable () async throws -> T {
+	let held = Cell<Dropped?>(Dropped(name))
+	return {
+		defer { held.value = nil }
+		return output
+	}
+}
+
+/// As `countdown`, but it throws `Boom`.
+func boom(_ name: String) -> @Sendable () async throws -> UInt32 {
+	let held = Cell<Dropped?>(Dropped(name))
+	return {
+		defer { held.value = nil }
+		throw Boom()
+	}
+}
+
+/// As `countdown`, but it ends only once its task is cancelled.
+func pending(_ name: String) -> @Sendable () async throws -> UInt32 {
+	let held = Cell<Dropped?>(Dropped(name))
+	return {
+		defer { held.value = nil }
+		try await Task.sleep(nanoseconds: 60_000_000_000)
+		return 0
+	}
+}
+
+/// What `within` makes of Swift futures, each line as `fixtures/api/examples/payloads.rs`
+/// prints it natively. Swift's futures run as tasks, which Rust's polls do not step, so
+/// how many polls an input takes is not Rust's to count: an input that is ready meets a
+/// deadline far off, and one that never is misses a deadline of none. Each case waits for
+/// its inputs' release before its line prints, since a cancelled task ends on an executor
+/// of its own.
+func payloads() {
+	let q = Queue()
+	func run(_ body: @escaping @Sendable () async throws -> String) {
+		let line = Cell<String?>(nil)
+		q.launch { line.value = try await body() }
+		// A cancelled input's task ends on its own executor, which releases what it held.
+		until {
+			q.drain()
+			return line.value != nil && Dropped.live.value == 0
+		}
+		print(line.value ?? "a payload case never ended")
+	}
+	@Sendable func timeout(_ error: Api.Error) -> String {
+		check(error == .overflow, "within fails only by its deadline")
+		return "timeout"
+	}
+	run {
+		do {
+			return "value ok \(try await within(1000, countdown("value", UInt32(7))))"
+		} catch let error as Api.Error {
+			return "value \(timeout(error))"
+		}
+	}
+	run {
+		do {
+			return "late ok \(try await within(0, pending("late")))"
+		} catch let error as Api.Error {
+			return "late \(timeout(error))"
+		}
+	}
+	run {
+		do {
+			return "text ok \(try await within(1000, countdown("text", "moved")))"
+		} catch let error as Api.Error {
+			return "text \(timeout(error))"
+		}
+	}
+	run {
+		do {
+			try await within(1000, countdown("unit", ()))
+			return "unit ok"
+		} catch let error as Api.Error {
+			return "unit \(timeout(error))"
+		}
+	}
+	run { "awaited ok \(try await awaited(countdown("awaited", UInt32(9))))" }
+	run {
+		try await awaited(countdown("awaited unit", ()))
+		return "awaited unit ok"
+	}
+	run { "nested ok \(try await awaited { try await awaited(countdown("nested", UInt32(4))) })" }
+	run { "sent ok \(try await awaitedSend(countdown("sent", UInt32(6))))" }
+	run { "both ok \(try await both(countdown("first", "dropped"), countdown("second", UInt32(5))))" }
+	// An input that throws: its error is the input's own, apart from the deadline's, which
+	// the call throws again.
+	for name in ["failed", "got"] {
+		run {
+			do {
+				return "\(name) ok \(try await within(1000, boom(name)))"
+			} catch let error as Api.Error {
+				return "\(name) \(timeout(error))"
+			} catch is Boom {
+				return "\(name) error boom"
+			}
+		}
+	}
+}
+
 /// Wait up to five seconds for `done`, which another thread makes true.
 func until(_ done: () -> Bool) {
 	let deadline = Date().addingTimeInterval(5)
@@ -1038,7 +1158,7 @@ func shared() {
 	let wrong = UnsafeMutablePointer<Int>.allocate(capacity: threads)
 	wrong.initialize(repeating: 0, count: threads)
 	DispatchQueue.concurrentPerform(iterations: threads) { t in
-		for _ in 0..<calls where gap.sum() != 10 || gap.clone().sum() != 10 {
+		for _ in 0..<calls where try! (gap.sum() != 10 || gap.clone().sum() != 10) {
 			wrong[t] += 1
 		}
 	}
@@ -1320,6 +1440,11 @@ func broken(_ which: String) {
 		} catch {
 			check(false, "a failed check throws a CheckError")
 		}
+	// A failed check in a protocol's member, `description` through interpolation, which
+	// cannot throw, so traps.
+	case "witness":
+		let kept = closedRefusal()
+		print("\(kept)")
 	default:
 		check(false, "no case \(which)")
 	}
@@ -1333,6 +1458,7 @@ struct Main {
 		case nil: transcript()
 		case "checks": checks()
 		case "futures": futures()
+		case "payloads": payloads()
 		case "owned": owned()
 		case "shared": shared()
 		case let which?: broken(which)

@@ -10,8 +10,6 @@ members = [
     "ffi/extract",
     "ffi/fixtures/*",
     "ffi/ir",
-    "go",
-    "go/fixtures/*",
     "ts",
     "ts/fixtures/bind",
     "ts/fixtures/census",

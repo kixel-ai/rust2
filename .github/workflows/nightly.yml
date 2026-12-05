@@ -37,10 +37,10 @@ jobs:
     uses: ./.github/workflows/unity.yml
     secrets: inherit
 
-  # The modules only their own diff selects, so a merge group's diff-scoped `just ci` can
-  # skip them; coverage runs every other module's checks and tests.
+  # The module only its own diff selects, so a merge group's diff-scoped `just ci` can
+  # skip it; coverage runs every other module's checks and tests.
   gate:
-    name: Gate (go, lean)
+    name: Gate (lean)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
 
@@ -53,7 +53,7 @@ jobs:
       - uses: ./.github/actions/nix
 
       - name: Gate
-        run: nix develop --command sh/dispatch.sh ci --only=go,lean
+        run: nix develop --command sh/dispatch.sh ci --only=lean
 
   # Each module's checks and tests under strace, every path of the checkout it reads
   # checked against what sh/dispatch.sh selects for a diff of that path, so the map a

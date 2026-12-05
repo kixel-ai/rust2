@@ -455,6 +455,18 @@ export declare function debug(self: ClashTag): string;
 export declare function eq(a: ClashTag, b: ClashTag): boolean;
 export declare function number(self: ClashTag): number;
 
+// ClashTank.ts
+import * as std from "@rust2/std";
+export type ClashTank = {
+    tag: "TOutput";
+    _0: number;
+} | {
+    tag: "Empty";
+};
+export declare function debug(self: ClashTank): string;
+export declare function eq(a: ClashTank, b: ClashTank): boolean;
+export declare function awaited<T>(future: Promise<T>): std.Call<T>;
+
 // ClashTone.ts
 export type ClashTone = {
     hz: number;
@@ -2330,14 +2342,15 @@ export declare function seekTo(file: std.Reader, at: std.u64): std.Result<std.u6
 export declare function halved(n: number): std.Call<number | undefined>;
 export declare function yielded(value: number): std.Call<number>;
 export declare function after(first: Promise<unknown>, value: number): std.Call<number>;
-export declare function awaited(future: Promise<unknown>): std.Call<void>;
-export declare function awaitedSend(future: Promise<unknown>): std.Call<void>;
-export declare function started(future: Promise<unknown>): std.Call<void>;
+export declare function awaited<T>(future: Promise<T>): std.Call<T>;
+export declare function awaitedSend<T>(future: Promise<T>): std.Call<T>;
+export declare function started<T>(future: Promise<T>): std.Call<T>;
 export declare function starts(): number;
-export declare function both(first: Promise<unknown>, second: Promise<unknown>): std.Call<void>;
+export declare function labeled<T>(label: string, future: Promise<T>): std.Call<T>;
+export declare function both<T>(first: Promise<unknown>, second: Promise<T>): std.Call<T>;
 export declare function consume(future: Promise<unknown>): std.Call<number>;
-export declare function within(polls: number, future: Promise<unknown>): std.Call<std.Result<undefined, Error_>>;
-export declare function withinAt(now: Stamp, deadline: Stamp, future: Promise<unknown>): std.Call<std.Result<undefined, Error_>>;
+export declare function within<T>(polls: number, future: Promise<T>): std.Call<std.Result<T, Error_>>;
+export declare function withinAt<T>(now: Stamp, deadline: Stamp, future: Promise<T>): std.Call<std.Result<T, Error_>>;
 export declare function past(at: Stamp, deadline: Stamp): std.Result<Stamp, Stamp>;
 export declare function odd(n: number): std.Result<number, number>;
 export declare function momentAt(ticks: std.u64, rate: std.u64): std.Result<Moment, string>;

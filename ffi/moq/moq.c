@@ -302,7 +302,7 @@ int main(void) {
 	/* A broadcast the origin routes is stamped with its path, which its info lends. */
 	moq_origin_Route *publication = NULL;
 	CHECK(moq_origin_Producer_route(origin, str("room/alice"), moq_origin_RouteOptions_default(), &publication, &err, NULL));
-	moq_broadcast_Producer *created = moq_origin_Route_broadcast(publication);
+	moq_broadcast_Producer *created = moq_origin_Route_broadcast(publication, NULL);
 	moq_origin_Route_free(publication);
 	moq_broadcast_Info *stamped = moq_broadcast_Producer_info(created, NULL);
 	moq_Path *path = moq_broadcast_Info_path_get(stamped, NULL);
@@ -380,7 +380,7 @@ int main(void) {
 	/* A truncated head is moq-mux's error. */
 	CHECK(!moq_mux_codec_opus_config((std_buf){.ptr = head, .len = 8}, &audio, &mux_err));
 	CHECK(mux_err != NULL);
-	std_buf message = moq_mux_Error_to_string(mux_err);
+	std_buf message = moq_mux_Error_to_string(mux_err, NULL);
 	CHECK(message.len > 0);
 	moq_buf_free(message);
 	moq_mux_Error_free(mux_err);
@@ -516,7 +516,7 @@ int main(void) {
 	moq_hang_Error *reserved = NULL;
 	CHECK(moq_Json_parse(str("1"), &app, &json_err));
 	CHECK(!moq_hang_catalog_Extra_set(sections, str("json"), app, &reserved, NULL));
-	CHECK(reserved != NULL && is(moq_hang_Error_to_string(reserved), "reserved catalog section: json"));
+	CHECK(reserved != NULL && is(moq_hang_Error_to_string(reserved, NULL), "reserved catalog section: json"));
 	moq_hang_Error_free(reserved);
 	moq_Json_free(app);
 	moq_hang_catalog_Extra_free(sections);
@@ -624,7 +624,7 @@ int main(void) {
 	moq_origin_Producer *served = moq_tokio_origin_spawn();
 	moq_origin_Route *live = NULL;
 	CHECK(moq_origin_Producer_route(served, str("live"), moq_origin_RouteOptions_default(), &live, &err, NULL));
-	moq_broadcast_Producer *live_broadcast = moq_origin_Route_broadcast(live);
+	moq_broadcast_Producer *live_broadcast = moq_origin_Route_broadcast(live, NULL);
 	moq_track_Producer *live_track = moq_broadcast_Producer_create_track(live_broadcast, str("video"), NULL, NULL);
 	CHECK(live_track != NULL);
 	moq_Timestamp live_key = moq_Timestamp_unscaled(0);
@@ -676,7 +676,7 @@ int main(void) {
 	moq_tokio_Client_free(once);
 	moq_origin_Producer_free(received);
 	CHECK(connection != NULL);
-	moq_tokio_Connecting_poll_established_future *establishing = moq_tokio_Connecting_poll_established(connection);
+	moq_tokio_Connecting_poll_established_future *establishing = moq_tokio_Connecting_poll_established(connection, NULL);
 	moq_tokio_Connecting_free(connection);
 	moq_tokio_Connection *established = NULL;
 	AWAIT(moq_tokio_Connecting_poll_established_poll(establishing, session_waker, &established, &tokio_err));

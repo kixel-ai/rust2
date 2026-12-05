@@ -549,7 +549,7 @@ function kit(): Record<string, unknown> {
 	const no = () => 0;
 	return {
 		...Object.fromEntries(
-			["pending", "bytes", "int", "char", "u64Halves", "i64Halves", "u128Words", "f32Bits", "f64Bits", "typedTag", "bytesCopy", "opaqueMade", "opaqueBytes", "isCancelled", "cancelCall", "cancelled", "ready"].map((k) => [k, no]),
+			["pending", "bytes", "int", "char", "u64Halves", "i64Halves", "u128Words", "f32Bits", "f64Bits", "typedTag", "bytesCopy", "opaqueMade", "opaqueBytes", "isCancelled", "cancelCall", "cancelled", "failed", "ready"].map((k) => [k, no]),
 		),
 		Uint8Array,
 		typedArrays: {},
@@ -592,6 +592,7 @@ const cases: Record<string, () => void | Promise<void>> = {
 	bytes: check.lent,
 	bounds: check.bounds,
 	checks: check.checks,
+	payloads: check.payloads,
 };
 
 async function main(): Promise<void> {
