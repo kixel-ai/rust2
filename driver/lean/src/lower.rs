@@ -3786,8 +3786,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 				"an enum's discriminant read as a value, as an `as` cast reads it, is not supported",
 			);
 		}
-		if let Some((op, a, b)) = self.checked.get(&local) {
-			let _ = (op, a, b);
+		if self.checked.contains_key(&local) {
 			return refuse(span, "an overflow flag read outside its assert is not supported");
 		}
 		let var = self.local_var[local.as_usize()].expect("value locals have variables");
@@ -3891,7 +3890,6 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 
 	/// A constant's value tree as a Lean value of type `ty`.
 	fn valtree(&mut self, ty: Ty<'tcx>, vt: ty::ValTree<'tcx>, span: Span) -> R<Ex> {
-		let tcx = self.cx.tcx;
 		let children = |v: ty::ValTree<'tcx>| -> Vec<(Ty<'tcx>, ty::ValTree<'tcx>)> {
 			match &*v {
 				ty::ValTreeKind::Branch(consts) => consts
@@ -3976,10 +3974,10 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 					let Some(((_, discr), rest)) = fields.split_first() else {
 						return refuse(span, "an enum constant without a variant");
 					};
-					(
-						VariantIdx::from_u32(discr.try_to_leaf().map_or(0, |l| l.to_u32())),
-						rest.to_vec(),
-					)
+					let Some(discr) = discr.try_to_leaf() else {
+						return refuse(span, "an enum constant whose variant is not a scalar");
+					};
+					(VariantIdx::from_u32(discr.to_u32()), rest.to_vec())
 				} else {
 					(VariantIdx::from_u32(0), fields)
 				};
@@ -3988,7 +3986,6 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 					.map(|(t, v)| self.valtree(t, v, span))
 					.collect::<R<Vec<_>>>()?;
 				let kind = AggregateKind::Adt(def.did(), variant, ty::GenericArgs::empty(), None, None);
-				let _ = tcx;
 				self.aggregate_values(&kind, values, ty, span)
 			}
 			_ => refuse(span, format!("a constant of type `{ty}` is not supported")),

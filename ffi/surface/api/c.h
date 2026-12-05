@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x20d5ea21d4052019ULL)
+#define API_CONTRACT ((uint64_t)0xac35b6891d4984d9ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -97,6 +97,7 @@ typedef struct api_Message api_Message;
 typedef struct api_Node api_Node;
 typedef struct api_Tally api_Tally;
 typedef struct api_Tallies api_Tallies;
+typedef struct api_Fudged api_Fudged;
 typedef struct api_Plain api_Plain;
 typedef struct api_Labeled api_Labeled;
 typedef struct api_Gauge api_Gauge;
@@ -690,6 +691,9 @@ typedef struct api_Regs {
 typedef struct api_Extent {
 	uint64_t opaque[2];
 } api_Extent;
+typedef struct api_Loose {
+	uint32_t opaque[2];
+} api_Loose;
 typedef struct api_Pair_Size_u8 {
 	api_Size left;
 	uint8_t right;
@@ -1394,6 +1398,10 @@ void api_Extent_start_set(api_Extent *self, uint64_t value);
 api_Extent api_Extent_new(uint64_t start, uint64_t len);
 uint64_t api_Extent_end(const api_Extent *self);
 uint64_t api_Extent_slide(api_Extent *self, uint64_t by);
+bool api_Loose_eq(const api_Loose *a, const api_Loose *b);
+API_MUST_USE std_buf api_Loose_debug(const api_Loose *self);
+api_Loose api_Loose_new(uint32_t n, uint32_t tag);
+uint32_t api_Loose_tag(const api_Loose *self);
 void api_Pair_Size_u8_free(api_Pair_Size_u8 *self);
 bool api_Pair_Size_u8_eq(const api_Pair_Size_u8 *a, const api_Pair_Size_u8 *b);
 API_MUST_USE std_buf api_Pair_Size_u8_debug(const api_Pair_Size_u8 *self);
@@ -2158,6 +2166,11 @@ API_MUST_USE api_Tallies *api_Tallies_default(void);
 API_MUST_USE api_Tallies *api_Tallies_new(void);
 API_MUST_USE api_Tally *api_Tallies_first(const api_Tallies *self, std_status *status);
 API_MUST_USE api_Meters *api_Tallies_meters(const api_Tallies *self, std_status *status);
+void api_Fudged_free(api_Fudged *self);
+API_MUST_USE api_Fudged *api_Fudged_clone(const api_Fudged *self);
+API_MUST_USE std_buf api_Fudged_debug(const api_Fudged *self);
+API_MUST_USE api_Fudged *api_Fudged_new(uint64_t n);
+uint64_t api_Fudged_n(const api_Fudged *self);
 void api_Plain_free(api_Plain *self);
 void api_Plain_drop(api_Plain *self, std_status *status);
 bool api_Plain_eq(const api_Plain *a, const api_Plain *b, std_status *status);

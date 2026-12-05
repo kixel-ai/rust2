@@ -22,14 +22,9 @@ fi
 
 cd "$(git rev-parse --show-toplevel)"
 
-# What every `just` reads as it loads the root justfile: each module's justfile, and
-# the manifest ts's reads its moq pin from.
-justs='(ffi|go|ts|driver|kla|release)/justfile$|ts/fixtures/model/Cargo\.toml$'
 # The nightly workspace's own files: its manifest, lockfile, toolchain, and nextest's config,
 # which every module on it reads. go, parked, still runs on its own diff only.
 nightly='Cargo\.(toml|lock)$|rust-toolchain\.toml$|\.config/nextest\.toml$'
-# Paths a module claims that every module reads too: kla's toolchain is the dev shell's stable.
-everyone='^kla/rust-toolchain\.toml$'
 # The impact map: a module runs when a changed path matches its pattern. An
 # empty pattern runs on every diff.
 declare -A scope=(
@@ -40,23 +35,23 @@ declare -A scope=(
     # dispatch's tests copy the root manifest, whose globbed members it reads.
     [sh]='^(sh/(dispatch|coverage)\.test\.py|Cargo\.toml$)'
     # The binding release builder's inputs and rust2-std, with the licenses it ships, and the std
-    # packages' files beside it (`runtime/std.h`, `std.hpp`, `std.py`, `rust2_std/`), whose versions it checks.
-    [package]='^(ffi/(release/|runtime/(std|rust2_std/))|LICENSE-)'
+    # packages' files beside it (`runtime/std.h`, `std.hpp`, `std.py`, `rust2_std/`, `go/std/`), whose versions it checks.
+    [package]='^(ffi/(release/|runtime/(std|go/std|rust2_std/))|LICENSE-)'
     # rust2-release, the workspace release planner, on the repo's stable toolchain.
-    [release]="^(release/|$justs)"
+    [release]='^release/'
     # The model checker, on the repo's stable toolchain.
-    [kla]="^(kla/|$justs)"
+    [kla]='^kla/'
     # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
     # front end.
-    [driver]="^(driver/|$nightly|$justs)"
+    [driver]="^(driver/|$nightly)"
     # Cargo fingerprints ffi's package files on a cold build, even release inputs and prose,
     # and `--std` packs the licenses.
-    [ffi]="^(LICENSE-|ffi/|driver/|$nightly|$justs)"
+    [ffi]="^(LICENSE-|ffi/|driver/|$nightly)"
     # The parked go translator runs on its own diff only; its shared inputs
     # (the driver, ts's toolchain and codec fixture) reach it in the nightly's
     # `just gate`, whose failure issue reports a break.
     [go]='^go/'
-    [ts]="^((ts|driver)/|$nightly|$justs)"
+    [ts]="^((ts|driver)/|$nightly)"
     # rust2-lean's comparisons enter the Lean shell, about 3.4 GB, so only rust2-lean's
     # own diff pays for it; the driver's front end, toolchain, and flake reach it in the
     # nightly's `just gate`, as they reach go.
@@ -70,7 +65,7 @@ modules=(lint quest sh package release kla driver ffi go ts lean)
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks: among them the quests, and prose no build or test reads. A crate's README is
 # not, since cargo looks for one, and neither are .gitignore and .gitattributes, which git reads.
-lints='^(quest/|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
+lints='^(quest/|sh/check-toolchains\.py$|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
 
 selected=()
 if [[ "$base" == --all ]]; then
@@ -123,10 +118,7 @@ else
     for module in "${modules[@]}"; do
         [[ -z "${scope[$module]}" ]] || claimed+="${claimed:+|}${scope[$module]}"
     done
-    shared=$({
-        grep -vE "$claimed" <<<"$changed"
-        grep -E "$everyone" <<<"$changed"
-    } | grep . || true)
+    shared=$(grep -vE "$claimed" <<<"$changed" | grep . || true)
     if [[ -n "$shared" ]]; then
         echo "$action: running everything but go and lean for $(paste -sd ' ' <<<"$shared")" >&2
         for module in "${modules[@]}"; do
@@ -153,8 +145,9 @@ else
             [[ -z "$globs" ]] || grep -E "^($globs)/[^/]+\$" <<<"$added"
             grep -E '^(driver|ffi|go|ts)/(.+/)?(build\.rs|README(\.md|\.txt)?|src/(lib|main)\.rs|(src/bin|tests|examples|benches)(/[^/]+(/main\.rs)?)?)$' <<<"$added"
         } | { if [[ -n "$standalone" ]]; then grep -vE "^($standalone)/"; else cat; fi; } | grep . || true)
-        # ffi and ts build the driver front end, not rust2-lean or rust2-pub beside it.
-        front=$(grep -vE '^driver/(lean|pub)/' <<<"$changed" || true)
+        # ffi and ts build the driver front end, without its Just recipes or the
+        # rust2-lean and rust2-pub tools beside it.
+        front=$(grep -vE '^driver/((lean|pub)/|justfile$)' <<<"$changed" || true)
         for module in "${modules[@]}"; do
             pattern=${scope[$module]}
             ours=$changed
@@ -182,6 +175,7 @@ check_lint() {
     shfmt -d "${scripts[@]}"
     taplo format --check
     nixfmt --check flake.nix
+    python3 -I sh/check-toolchains.py
     # The nightly workspace's manifests, every member's at once, which reads no source's types.
     cargo shear
     cargo sort --workspace --check --no-format
@@ -228,7 +222,7 @@ test_ffi_exports() {
     python3 -I ffi/surface/test_surface.py
     if [[ "$(uname -sm)" == "Linux x86_64" ]]; then
         # One invocation, so the export both read runs once: moq-c's checkout comes first.
-        just ffi::moq-c '' ffi::surface --check
+        just ffi moq-c '' surface --check
     else
         echo "test: the surface files are x86_64 Linux's exports, which the queue checks" >&2
         just ffi moq-c

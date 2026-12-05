@@ -17,7 +17,7 @@ mod step;
 #[path = "fixtures/transcript/mod.rs"]
 mod transcript;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env::consts::EXE_SUFFIX;
 use std::ffi::OsString;
 use std::fmt::Write as _;
@@ -1066,6 +1066,144 @@ fn two_exports_share_std() {
 	run(&mut cxx_command(&link, 17, true, &src, &out.join("both.o"), false));
 }
 
+/// Two exports' Kotlin in one JVM share the `rust2.std` package, which each writes alike:
+/// one export takes the `Bytes` the other lent, reading them through the library that made
+/// them, and returns them lent by its own. Each library frees the bytes it lent, though the
+/// second library to load registered the `Bytes` natives last: the first lends 66 MiB, past
+/// its 64 MiB budget, one MiB at a time, each freed before the next and lent, not copied, as
+/// only its own frees take bytes off its budget, and the second still lends after them all.
+#[test]
+fn two_exports_share_kotlin_std() {
+	let api = api();
+	let twin = package(
+		"twin",
+		&[(
+			"src/lib.rs",
+			"/// The bytes given, returned.\npub fn echo(bytes: Vec<u8>) -> Vec<u8> {\n\tbytes\n}\n\n\
+			/// `len` bytes of `byte`.\npub fn fill(byte: u8, len: u32) -> Vec<u8> {\n\tvec![byte; len as usize]\n}\n",
+		)],
+	);
+	let out = scratch_export(&twin, &[], &[]);
+	let glue = twin.join("glue");
+	run(cargo()
+		.args([
+			"build",
+			"--quiet",
+			"--locked",
+			"--features",
+			"kotlin",
+			"--manifest-path",
+		])
+		.arg(out.join("Cargo.toml"))
+		.arg("--target-dir")
+		.arg(&glue)
+		.env("RUSTFLAGS", "-D warnings"));
+	let std = |out: &Path| {
+		let dir = out.join("kotlin").join("rust2").join("std");
+		let mut files: Vec<_> = std::fs::read_dir(&dir)
+			.unwrap()
+			.map(|entry| {
+				let path = entry.unwrap().path();
+				(path.file_name().unwrap().to_owned(), std::fs::read(&path).unwrap())
+			})
+			.collect();
+		files.sort();
+		files
+	};
+	assert_eq!(
+		std(&api.out),
+		std(&out),
+		"the two exports write other rust2.std packages"
+	);
+	let dir = scratch().join("twin").join("kotlin");
+	let main = dir.join("main.kt");
+	step::write(&main, TWIN_KOTLIN);
+	let classes = dir.join("classes");
+	let jar = PathBuf::from(coroutines());
+	let sources = [
+		api.out.join("kotlin").join("api.kt"),
+		out.join("kotlin").join("twin.kt"),
+		// One copy of the package, as an app holds.
+		api.out.join("kotlin").join("rust2"),
+		main.clone(),
+	];
+	let reads: Vec<&Path> = sources.iter().map(PathBuf::as_path).chain([jar.as_path()]).collect();
+	Step {
+		stamp: &step::stamp(&classes),
+		reads: &reads,
+		writes: &[&classes],
+	}
+	.run(
+		Command::new("kotlinc")
+			.args(["-Werror", "-cp"])
+			.arg(&jar)
+			.args(&sources)
+			.arg("-d")
+			.arg(&classes),
+	);
+	let libs = std::env::join_paths([api.lib.as_path(), &glue.join("debug")]).unwrap();
+	run(Command::new("kotlin")
+		.arg("-J-Xcheck:jni")
+		.arg(format!("-Djava.library.path={}", libs.to_string_lossy()))
+		.arg("-cp")
+		.arg(std::env::join_paths([classes.as_path(), &jar]).unwrap())
+		.arg("MainKt"));
+}
+
+/// [`two_exports_share_kotlin_std`]'s program.
+const TWIN_KOTLIN: &str = r#"@file:OptIn(rust2.std.RuntimeApi::class)
+
+import rust2.std.Bytes
+
+fun check(ok: Boolean, what: String) {
+	if (!ok) throw IllegalStateException(what)
+}
+
+// Bytes Rust lent, not copied, which only bytes past 1 KiB are.
+fun lent(bytes: Bytes): Boolean = bytes.owner != 0L && bytes.owner != Bytes.DIRECT
+
+// Wait until the GC frees the api fixture's bytes, its drops reaching [n].
+fun collected(n: UInt, what: String) {
+	val deadline = System.nanoTime() + 10_000_000_000L
+	while (api.dropped() < n) {
+		check(System.nanoTime() < deadline, what)
+		Runtime.getRuntime().gc()
+		Thread.sleep(1)
+	}
+	check(api.dropped() == n, what)
+}
+
+// A MiB the api fixture's library lends, checked lent and read, none left reachable.
+fun lendOnce(round: Int) {
+	val bytes = api.tokenBytes(9u, (1 shl 20).toUInt())
+	check(lent(bytes), "the api fixture's library lends its MiB $round, freed or not")
+	check(bytes[(1 shl 20) - 1] == 9.toByte(), "a MiB the api fixture lent reads through the twin's natives")
+}
+
+fun shared() {
+	val made = api.tokenBytes(7u, 4096u)
+	check(lent(made), "the api fixture lends 4 KiB")
+	val echoed = twin.echo(made)
+	check(lent(echoed), "the twin lends back what it took")
+	check(echoed == made && echoed[4095] == 7.toByte(), "the twin takes the api fixture's bytes")
+	check(api.prefixed(echoed, null) == made, "the api fixture takes the twin's bytes")
+}
+
+fun main() {
+	// The api fixture's library loads first, so the twin's registers the Bytes natives last.
+	val before = api.dropped()
+	check(twin.fill(1u, 0u).size == 0, "the twin loads")
+	shared()
+	collected(before + 1u, "the GC frees the bytes the two exports shared")
+	for (round in 1..66) {
+		lendOnce(round)
+		collected(before + 1u + round.toUInt(), "the GC frees the MiB $round the api fixture lent")
+	}
+	val filled = twin.fill(3u, 2048u)
+	check(lent(filled) && filled[2047] == 3.toByte(), "the twin still lends once the api fixture's bytes are freed")
+}
+"#;
+
 /// `tests/api.cpp` at C++`standard`, with exceptions and RTTI off if `plain`: its transcript
 /// matches the native one, and each broken contract aborts with its message.
 fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
@@ -1967,7 +2105,7 @@ fn kotlin_classes(api: &Api) -> PathBuf {
 		stamp: &step::stamp(&classes),
 		reads: &[
 			&api.out.join("kotlin").join("api.kt"),
-			&api.out.join("kotlin").join("FastNative.kt"),
+			&api.out.join("kotlin").join("rust2"),
 			&manifest_dir().join("tests").join("api.kt"),
 			&script,
 			&manifest_dir().join("tests").join("protocol.kt"),
@@ -2338,7 +2476,7 @@ fn kotlinc(out: &Path, script: &Path, dest: &Path) -> Command {
 	let mut cmd = Command::new("kotlinc");
 	cmd.args(["-Werror", "-cp"])
 		.arg(coroutines())
-		// The generated Kotlin, `api.kt` and `FastNative.kt`.
+		// The generated Kotlin, `api.kt` and the `rust2.std` package beside it.
 		.arg(out.join("kotlin"))
 		.arg(manifest_dir().join("tests").join("api.kt"))
 		.arg(script)
@@ -5603,11 +5741,58 @@ fn go_contract(api: &Api, dir: &Path) {
 fn go_layout(api: &Api, module: &Path, main: &str) {
 	step::mirror(&api.out.join("go"), &module.join("export"));
 	go_library(&api.staticlib(), &module.join("export"));
+	// rust2-std's Go module as this checkout has it, which the module proxy may not hold yet,
+	// in the workspace the go command finds from the module and the export alike.
+	step::mirror(&go_std(), &module.join("std"));
 	step::write(&module.join("main.go"), main);
 	step::write(
 		&module.join("go.mod"),
 		"module apitest\n\ngo 1.24\n\nrequire api v0.0.0\n\nreplace api => ./export\n",
 	);
+	step::write(
+		&module.join("go.work"),
+		"go 1.24\n\nuse (\n\t.\n\t./export\n\t./std\n)\n",
+	);
+}
+
+/// rust2-std's Go module in this checkout.
+pub(crate) fn go_std() -> PathBuf {
+	manifest_dir().join("runtime/go/std")
+}
+
+/// The path of [`go_std`]'s module.
+pub(crate) fn go_std_module() -> String {
+	let go_mod = std::fs::read_to_string(go_std().join("go.mod")).unwrap();
+	go_mod
+		.lines()
+		.next()
+		.and_then(|line| line.strip_prefix("module "))
+		.unwrap()
+		.to_string()
+}
+
+/// A workspace of the Go module holding `dir` and this checkout's rust2-std module, which the
+/// module proxy may not hold yet, for `GOWORK`: in the scratch directory, so an export's own
+/// output holds no file it did not write.
+pub(crate) fn go_work(dir: &Path) -> PathBuf {
+	// Real, as the go command finds the module from its working directory.
+	let dir = dir.canonicalize().unwrap();
+	let module = dir.ancestors().find(|dir| dir.join("go.mod").is_file()).unwrap();
+	let name = module
+		.strip_prefix(scratch())
+		.unwrap_or(module)
+		.to_string_lossy()
+		.replace(['/', '\\', ':'], "_");
+	let work = scratch().join("go-work").join(name).with_extension("work");
+	step::write(
+		&work,
+		format!(
+			"go 1.24\n\nuse (\n\t{}\n\t{}\n)\n",
+			module.display(),
+			go_std().display()
+		),
+	);
+	work
 }
 
 /// Random sequences of the ownership protocol's steps through the Go, by
@@ -5691,16 +5876,52 @@ fn go_module() {
 	assert!(api.contains("\"example.com/app/sub/out/go/rt\""), "{api}");
 
 	// A go.mod in go/ itself makes it a module, as a release's is, which the export keeps
-	// as it is, above any other.
+	// as it is, above any other, but for the requirement of rust2-std's Go module, which its
+	// packages import, and which naming it in another directive is not.
 	let own = module.join("own");
-	let go_mod = "module example.com/own/v2 // a release\n\ngo 1.24\n";
+	let std = go_std_module();
+	let go_mod = format!(
+		"module example.com/own/v2 // a release\n\ngo 1.24\n\nreplace {std} => {}\n",
+		go_std().display()
+	);
 	let seed = module.join("own.mod");
-	step::write(&seed, go_mod);
+	step::write(&seed, &go_mod);
 	fresh_export(&own, Some(&seed));
-	assert_eq!(std::fs::read_to_string(own.join("go").join("go.mod")).unwrap(), go_mod);
+	let versions: BTreeMap<String, String> =
+		serde_json::from_str(&std::fs::read_to_string(manifest_dir().join("release/std.json")).unwrap()).unwrap();
+	assert_eq!(
+		std::fs::read_to_string(own.join("go").join("go.mod")).unwrap(),
+		format!("{go_mod}\nrequire {std} v{}\n", versions["go"])
+	);
 	let api = std::fs::read_to_string(own.join("go").join("api").join("api.go")).unwrap();
 	assert!(api.contains("\"example.com/own/v2/rt\""), "{api}");
 	vet(&own.join("go"));
+
+	// One in the export's own form, as the release builder writes it, takes this checkout's std
+	// requirement, but keeps a newer patch on its line, as a caller's pin of a fix; one requiring
+	// any other version is a caller's, kept as it is.
+	let (abi, _) = versions["go"].split_once('.').unwrap();
+	let ours = format!(
+		"module example.com/bare\n\ngo 1.24\n\nrequire {std} v{}\n",
+		versions["go"]
+	);
+	let newer = format!("module example.com/newer\n\ngo 1.24\n\nrequire {std} v{abi}.999.0\n");
+	let other = format!("module example.com/other\n\ngo 1.24\n\nrequire {std} v0.0.1\n");
+	for (name, seed, want) in [
+		("bare", "module example.com/bare\n\ngo 1.24\n", ours.as_str()),
+		("newer", newer.as_str(), newer.as_str()),
+		("other", other.as_str(), other.as_str()),
+	] {
+		let out = module.join(name);
+		let at = module.join(format!("{name}.mod"));
+		step::write(&at, seed);
+		fresh_export(&out, Some(&at));
+		assert_eq!(
+			std::fs::read_to_string(out.join("go").join("go.mod")).unwrap(),
+			want,
+			"{name}"
+		);
+	}
 }
 
 /// A crate named as the runtime, a Go keyword, or `main` is the Go package of that name and
@@ -6040,11 +6261,13 @@ fn unreached_types() {
 	assert_eq!(report.matches("not reachable").count(), 3, "{report}");
 }
 
-/// `go vet` over an export's `go/`, which the header beside it lets cgo check unlinked.
+/// `go vet` over an export's `go/`, which the header beside it lets cgo check unlinked, in a
+/// workspace with this checkout's rust2-std module.
 fn vet(go: &Path) {
 	run(Command::new("go")
 		.args(["vet", "./..."])
 		.current_dir(go)
+		.env("GOWORK", go_work(go))
 		.env("CGO_ENABLED", "1")
 		.env("GOFLAGS", "-buildvcs=false")
 		.env("GOTOOLCHAIN", "local"));
