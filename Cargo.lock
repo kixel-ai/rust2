@@ -1698,7 +1698,6 @@ version = "0.0.0"
 name = "rust2-extract"
 version = "0.0.0"
 dependencies = [
- "pulldown-cmark",
  "rust2-driver",
  "rust2-ir",
  "serde",

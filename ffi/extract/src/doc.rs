@@ -90,7 +90,7 @@ mod tests {
 			rust2_ir::doc::options().bits(),
 			rustc_resolve::rustdoc::main_body_opts().bits()
 		);
-		use pulldown_cmark::LinkType as Ours;
+		use rust2_ir::doc::pulldown_cmark::LinkType as Ours;
 		use rustc::LinkType as Theirs;
 		for (ours, theirs) in [
 			(Ours::Inline, Theirs::Inline),
@@ -120,7 +120,7 @@ mod tests {
 			"Line  \nbreak\\\nand *em* **strong** `code` [broken] [also broken][nowhere].",
 		];
 		for text in docs {
-			let ours: Vec<String> = pulldown_cmark::Parser::new_ext(text, rust2_ir::doc::options())
+			let ours: Vec<String> = rust2_ir::doc::pulldown_cmark::Parser::new_ext(text, rust2_ir::doc::options())
 				.into_offset_iter()
 				.map(|event| format!("{event:?}"))
 				.collect();

@@ -13,6 +13,8 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
+/// The pulldown-cmark docs parse with, which rust2-extract checks against rustc's.
+pub use pulldown_cmark;
 use pulldown_cmark::{BrokenLink, CodeBlockKind, CowStr, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
 
 use crate::ir::{Api, Constant, Function};

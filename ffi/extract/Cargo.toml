@@ -19,9 +19,5 @@ serde_json = "1.0.154"
 toml = "1.1.8"
 wasmparser = { version = "0.263.0", default-features = false, features = ["std"] }
 
-[dev-dependencies]
-# rust2-ir's, which its tests check parses as rustc's own does.
-pulldown-cmark = { version = "=0.11.3", default-features = false }
-
 [lints]
 workspace = true
