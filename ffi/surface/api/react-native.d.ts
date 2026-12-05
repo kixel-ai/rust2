@@ -717,6 +717,16 @@ export declare function nSet(self: Forged, value: std.u64): void;
 export declare function new$(n: std.u64): Forged;
 export { new$ as new };
 
+// Fudged.ts
+import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
+export type Fudged = rt.Handle<"Fudged">;
+export declare function debug(self: Fudged): string;
+export declare function clone(self: Fudged): Fudged;
+export declare function new$(n: std.u64): Fudged;
+export declare function n(self: Fudged): std.u64;
+export { new$ as new };
+
 // Gap.ts
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
@@ -1075,6 +1085,15 @@ export declare function eq(a: LongArray, b: LongArray): boolean;
 export declare function new$(low: std.u64, high: std.u64): LongArray;
 export declare function c(self: LongArray): std.u64;
 export declare function also(self: LongArray, f: (a0: std.u64) => void): void;
+export { new$ as new };
+
+// Loose.ts
+import * as rt from "./rt.ts";
+export type Loose = rt.Opaque<"Loose">;
+export declare function debug(self: Loose): string;
+export declare function eq(a: Loose, b: Loose): boolean;
+export declare function new$(n: number, tag: number): Loose;
+export declare function tag(self: Loose): number;
 export { new$ as new };
 
 // MacrosStreams.ts
