@@ -1034,7 +1034,7 @@ let token = 0;
 
 // #region web token
 /** A new token. */
-function next(): number {
+function fresh(): number {
 	return ++token;
 }
 // #endregion web token
@@ -1049,7 +1049,7 @@ function pends(_pending: boolean): void {}
 
 /** A token for `value`, which Rust frees through `free`, calling `drop` then. */
 export function give(value: unknown, drop?: () => void): number {
-	const t = next();
+	const t = fresh();
 	tokens.set(t, value);
 	relayed();
 	if (drop) drops.set(t, drop);
@@ -1066,7 +1066,7 @@ export function callbackPut(p: number, vtable: Addr, value: { close?(): void }):
 
 /** A token for `value`, forgotten once the running call returns. */
 export function lend(value: unknown): number {
-	const t = next();
+	const t = fresh();
 	tokens.set(t, value);
 	relayed();
 	lent.push(t);
@@ -1118,7 +1118,7 @@ const wakes = new Map<number, () => void>();
 
 /** Write at `dst` a waker Rust holds until it drops it, calling `wake` on a microtask. */
 export function wakerOf(dst: number, wake: () => void): void {
-	const t = next();
+	const t = fresh();
 	wakes.set(t, wake);
 	drops.set(t, () => wakes.delete(t));
 	putWaker(dst, t);

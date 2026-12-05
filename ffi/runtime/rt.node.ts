@@ -290,16 +290,16 @@ function pends(pending: boolean): void {
 /** How many tokens a block holds, as the addon's `TOKENS` hands them. */
 const TOKENS = 2 ** 20;
 /** The last token of the block the addon handed this environment last. */
-let last = 0;
+let blockEnd = 0;
 
 /**
  * A new token: the next of this environment's block, or the first of a new block the addon
  * hands it, so each token names the environment whose JavaScript Rust calls through it.
  */
-function next(): number {
-	if (token !== last) return ++token;
+function fresh(): number {
+	if (token !== blockEnd) return ++token;
 	token = w.$tokens() as number;
-	last = token + TOKENS - 1;
+	blockEnd = token + TOKENS - 1;
 	return token;
 }
 // #endregion node token
