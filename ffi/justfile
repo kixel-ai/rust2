@@ -142,7 +142,7 @@ macros:
 run *args:
     {{ if env("RUST2_STD", "") == "" { "unset RUST2_STD; " } else { "" } }}{{ exporter }} {{ args }}
 
-# Write surface/, each binding's API as its language renders it, from the api fixture's export and moq's stand-in's at the pinned moq revision: --check fails where a committed file differs instead, but for the api fixture's, which its test `api_surface` checks. The files are x86_64 Linux's exports, whose targets they name.
+# Write surface/ for the std packages, the api fixture and moq's stand-in at the pinned moq revision. --check compares the committed files, with api_surface checking the fixture. These exports name their x86_64 Linux targets.
 surface *flags: (moq-write "") (standin "" "web")
     #!/usr/bin/env bash
     set -euo pipefail
@@ -158,9 +158,13 @@ surface *flags: (moq-write "") (standin "" "web")
     # The api fixture's, from the export its tests make, which its test checks: written here.
     if [ "{{ flags }}" != --check ]; then UPDATE_EXPECT=1 {{ nextest }} api_surface; fi
     {{ exporter }} --manifest-path .work/moq-ffi-web/Cargo.toml --target wasm32-wasip1 --out target/surface/moq-web
-    python3 -I surface/surface.py {{ flags }} target/export/moq surface/moq
+    # The std packages every binding imports, whose declarations the bindings read.
+    rm -rf target/surface/std
+    {{ exporter }} --std target/surface/std
+    python3 -I surface/surface.py {{ flags }} target/surface/std surface/std
+    python3 -I surface/surface.py {{ flags }} --std target/surface/std target/export/moq surface/moq
     # Its other bindings are moq's on wasm32, which no one ships.
-    python3 -I surface/surface.py {{ flags }} target/surface/moq-web surface/moq-web web.d.ts
+    python3 -I surface/surface.py {{ flags }} --std target/surface/std target/surface/moq-web surface/moq-web web.d.ts
 
 # Census the stand-in facade into target/census/moq-ffi.md, from the pinned moq revision or a checkout.
 census checkout="": (standin checkout)
@@ -586,7 +590,7 @@ moq checkout="": (moq-export checkout)
     # .NET Standard 2.1.
     {{ quote(just_executable()) }} csharp exe target/moq-csharp/moq.dll "$out/csharp/moq.cs" moq/moq.cs
     LD_LIBRARY_PATH="$out/target/release" DYLD_LIBRARY_PATH="$out/target/release" dotnet target/moq-csharp/moq.dll
-    {{ quote(just_executable()) }} csharp unity target/moq-csharp/unity.dll "$out/csharp/moq.cs" tests/unity.cs
+    {{ quote(just_executable()) }} csharp unity target/moq-csharp/unity/unity.dll "$out/csharp/moq.cs" tests/unity.cs
     {{ quote(just_executable()) }} moq-react-native-run
     {{ quote(just_executable()) }} moq-node-run
 
@@ -722,6 +726,21 @@ go-module dir main:
         "$out/target/release/libmoq.a" "$dir/export/rt/$lib"
     cp {{ main }} "$dir/main.go"
     printf 'module moqtest\n\ngo 1.24\n\nrequire moq v0.0.0\n\nreplace moq => ./export\n' > "$dir/go.mod"
+    # rust2-std's Go module as this checkout has it, which the module proxy may not hold yet.
+    printf 'go 1.24\n\nuse (\n\t.\n\t./export\n\t%s\n)\n' "$PWD/runtime/go/std" > "$dir/go.work"
+
+# Install @rust2/std, as this rust2-ffi holds it, into <dir>'s node_modules as npm would, with a package.json beside it, through which Deno resolves it.
+[private]
+std-install dir:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    written=$(mktemp -d)
+    trap 'rm -rf "$written"' EXIT
+    {{ exporter }} --std "$written"
+    rm -rf {{ quote(dir) }}/node_modules/@rust2/std
+    mkdir -p {{ quote(dir) }}/node_modules/@rust2
+    cp -r "$written/web" {{ quote(dir) }}/node_modules/@rust2/std
+    [ -f {{ quote(dir) }}/package.json ] || printf '{ "type": "module", "private": true }\n' > {{ quote(dir) }}/package.json
 
 # Lay out target/bench-ts as the TypeScript benchmark beside target/export/moq-web's binding, as a caller imports it, and check it with tsc as api_web checks its script.
 [private]
@@ -732,6 +751,7 @@ ts-program:
     rm -rf "$dir"
     mkdir -p "$dir"
     cp -r target/export/moq-web/web "$dir/web"
+    {{ quote(just_executable()) }} std-install "$dir"
     cp moq/bench/export.ts moq/bench/browser.ts moq/bench/launch.ts "$dir/"
     printf '%s\n' '{"compilerOptions": {"strict": true, "noEmit": true, "noUnusedLocals": true, "noUnusedParameters": true,' \
         '"target": "es2024", "lib": ["es2024", "esnext.disposable", "dom"], "module": "esnext", "moduleResolution": "bundler",' \
@@ -772,6 +792,7 @@ node-program dir script:
     rm -rf "$dir"
     mkdir -p "$dir"
     cp -r target/export/moq/node "$dir/node"
+    {{ quote(just_executable()) }} std-install "$dir"
     cp {{ script }} "$dir/main.ts"
     printf '%s\n' '{"compilerOptions": {"strict": true, "noEmit": true, "noUnusedLocals": true, "noUnusedParameters": true,' \
         '"target": "es2024", "lib": ["es2024", "esnext.disposable", "dom"], "module": "esnext", "moduleResolution": "bundler",' \
@@ -790,6 +811,7 @@ rn-program dir script:
     rm -rf "$dir"
     mkdir -p "$dir"
     cp -r "$out/react-native" "$dir/react-native"
+    {{ quote(just_executable()) }} std-install "$dir"
     cp {{ script }} "$dir/main.ts"
     # What `load` reaches of React Native only where no host installed the module.
     printf '%s\n' 'export const TurboModuleRegistry = {' \
@@ -835,29 +857,34 @@ rn-program dir script:
         -o "$dir/host" "$hermes/build/lib/$hermesvm" "$hermes/build/jsi/libjsi.a" "$out/target/release/libmoq.a" "${native[@]}" \
         -Wl,-rpath,"$hermes/build/lib"
 
-# Compile C# <sources> into <out> with Roslyn, warnings as errors and every doc comment well-formed: as .NET 10 compiles an `exe`, which `dotnet <out>` runs, or a `library`, or as Unity compiles one, at C# 9 against .NET Standard 2.1, the dev shell's NETSTANDARD_REF.
+# Compile C# <sources> into <out> with Roslyn, warnings as errors and every doc comment well-formed: as .NET 10 compiles an `exe`, which `dotnet <out>` runs, or a `library`, or as Unity compiles one, at C# 9 against .NET Standard 2.1, the dev shell's NETSTANDARD_REF. Each references, and finds beside it, the runtime's `Rust2.Std.dll`, of `runtime/std.cs`, as the NuGet package builds it for its framework.
 [private]
 csharp kind out +sources:
     #!/usr/bin/env bash
     set -euo pipefail
     dotnet=$(dirname "$(realpath "$(command -v dotnet)")")
     csc=$(ls -d "$dotnet"/sdk/*/Roslyn/bincore/csc.dll | sort -V | tail -n 1)
+    net=$(ls -d "$dotnet"/packs/Microsoft.NETCore.App.Ref/*/ref/net10.0 | sort -V | tail -n 1)
+    standard=${NETSTANDARD_REF:?NETSTANDARD_REF is unset: run this in the dev shell}
     case "{{ kind }}" in
         exe | library)
-            refs=$(ls -d "$dotnet"/packs/Microsoft.NETCore.App.Ref/*/ref/net10.0 | sort -V | tail -n 1)
-            flags=(-target:{{ kind }} -warn:9999) ;;
+            refs=$net std=target/rust2-std/net10.0
+            flags=(-target:{{ kind }} -warn:9999) std_flags=(-define:NET) ;;
         unity)
-            refs=${NETSTANDARD_REF:?NETSTANDARD_REF is unset: run this in the dev shell}
-            flags=(-target:library -langversion:9 -define:UNITY_5_3_OR_NEWER) ;;
+            refs=$standard std=target/rust2-std/netstandard2.1
+            flags=(-target:library -langversion:9 -define:UNITY_5_3_OR_NEWER) std_flags=(-langversion:9) ;;
         *) echo "csharp: no kind {{ kind }}" >&2; exit 1 ;;
     esac
-    mkdir -p "$(dirname {{ quote(out) }})"
     references=()
     for dll in "$refs"/*.dll; do
         references+=("-r:$dll")
     done
+    mkdir -p "$std" "$(dirname {{ quote(out) }})"
+    dotnet exec "$csc" -nologo -noconfig -nostdlib -unsafe -nullable:enable -warnaserror -optimize -target:library "${std_flags[@]}" \
+        "${references[@]}" -out:"$std/Rust2.Std.dll" -doc:"$std/Rust2.Std.xml" runtime/std.cs
     dotnet exec "$csc" -nologo -noconfig -nostdlib -unsafe -nullable:enable -warnaserror -optimize "${flags[@]}" \
-        "${references[@]}" -out:{{ quote(out) }} -doc:{{ quote(without_extension(out) + ".xml") }} {{ sources }}
+        "${references[@]}" -r:"$std/Rust2.Std.dll" -out:{{ quote(out) }} -doc:{{ quote(without_extension(out) + ".xml") }} {{ sources }}
+    cp "$std/Rust2.Std.dll" "$(dirname {{ quote(out) }})/"
     if [ "{{ kind }}" = exe ]; then
         printf '%s\n' '{"runtimeOptions": {"tfm": "net10.0", "rollForward": "LatestPatch", "framework": {"name": "Microsoft.NETCore.App", "version": "10.0.0"}, "configProperties": {"System.Globalization.Invariant": true}}}' > "{{ without_extension(out) }}.runtimeconfig.json"
     fi
@@ -880,13 +907,15 @@ dart-program dir main:
         aarch64) arch=arm64 ;;
         *) arch=x64 ;;
     esac
-    printf '{"configVersion": 2, "packages": [{"name": "moq", "rootUri": "file://%s/dart/", "packageUri": "lib/"}]}\n' "$out" > "$dir/.dart_tool/package_config.json"
+    # rust2-std's Dart package as this checkout holds it, which the export imports.
+    printf '{"configVersion": 2, "packages": [{"name": "moq", "rootUri": "file://%s/dart/", "packageUri": "lib/"}, {"name": "rust2_std", "rootUri": "file://%s/runtime/rust2_std/", "packageUri": "./"}]}\n' "$out" "$PWD" > "$dir/.dart_tool/package_config.json"
     printf 'format-version: [1, 0, 0]\nnative-assets:\n  %s_%s:\n    "package:moq/moq.dart": [absolute, "%s"]\n' "{{ os() }}" "$arch" "$out/target/release/$lib" > "$dir/native_assets.yaml"
     dart analyze --fatal-infos "$dir"
     # pub.dev scores the library with the lints in tests/dart_lints.yaml, which the analyzer reads from the directory it analyzes.
     rm -rf "$dir-lint"
-    mkdir "$dir-lint"
+    mkdir -p "$dir-lint/.dart_tool"
     cp "$out"/dart/lib/*.dart "$dir-lint"
+    cp "$dir/.dart_tool/package_config.json" "$dir-lint/.dart_tool"
     cp tests/dart_lints.yaml "$dir-lint/analysis_options.yaml"
     dart analyze --fatal-infos "$dir-lint"
     sdk=$(dirname "$(dirname "$(realpath "$(command -v dart)")")")
@@ -1004,6 +1033,7 @@ caller-size rounds="5" checkout="": (standin checkout "web")
     cp moq/bench/launch.ts "$dir/"
     cp moq/bench/caller/*.ts "$dir/caller/"
     cp -r target/export/moq-web/web "$dir/caller/web"
+    {{ quote(just_executable()) }} std-install "$dir"
     printf '%s\n' '{"compilerOptions": {"strict": true, "noEmit": true, "noUnusedLocals": true, "noUnusedParameters": true,' \
         '"target": "es2024", "lib": ["es2024", "esnext.disposable", "dom"], "module": "esnext", "moduleResolution": "bundler",' \
         '"allowImportingTsExtensions": true, "verbatimModuleSyntax": true, "erasableSyntaxOnly": true, "skipLibCheck": true, "types": []},' \

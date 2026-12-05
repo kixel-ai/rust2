@@ -36,8 +36,9 @@ name: Release @NAME@ bindings
 # Serve the whole @NAME@-go artifact from a module proxy. It contains @GO_MODULE@ and its
 # per-target archive modules, each with its own .info, .mod, .zip, and list. On a
 # host you control, a go-import tag of type `mod` names it, but Go resolves a github.com path
-# by git alone, so its consumers set GOPROXY to the proxy. A git mirror holds no library
-# over GitHub's 100 MiB.
+# by git alone, so its consumers set GOPROXY to the proxy, then Go's default,
+# https://proxy.golang.org,direct, which serves rust2-std's Go module. A git mirror holds no
+# library over GitHub's 100 MiB.
 #
 # To release, push the tag @NAME@-v<version>, naming the crate's version. Without a tag, as
 # from a nightly's workflow_call, every job up to publication runs. If publishing fails, use
@@ -98,6 +99,23 @@ jobs:
               echo "::error::$(jq -r .name "$manifest")'s repository is '$url', not https://github.com/$GITHUB_REPOSITORY: set Cargo's repository to it."
               exit 1
             fi
+          done
+      # Each package takes as a peer the @rust2/std its rust2 generated it with, which rust2
+      # publishes, and the JSR package imports it from npm: a version npm serves is one any
+      # install, from npm or JSR, could resolve, so no registry takes this release before it.
+      - name: npm serves the @rust2 packages each takes
+        if: needs.build.outputs.web == 'true' || needs.build.outputs.react-native == 'true'
+        run: |
+          for manifest in npm/*/npm/package.json; do
+            peers=$(jq -r '.peerDependencies // {} | to_entries[] | select(.key | startswith("@rust2/")) | "\(.key)\t\(.value)"' "$manifest")
+            while IFS=$'\t' read -r dep range; do
+              [[ -n "$dep" ]] || continue
+              # A range no version meets prints nothing and exits 0.
+              if ! found=$(npm view "$dep@$range" version 2> /dev/null) || [[ -z "$found" ]]; then
+                echo "::error::npm serves no $dep@$range, which $(jq -r .name "$manifest") takes as a peer: rust2 publishes it first"
+                exit 1
+              fi
+            done <<< "$peers"
           done
 
   # Signs what the jobs below publish, before any of it is public, as this workflow's own

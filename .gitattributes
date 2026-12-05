@@ -3,5 +3,8 @@ driver/pub/tests/fixture/api/src/crlf.rs -text
 # The exporter embeds its runtime in every binding it writes, so a Windows checkout must
 # keep LF for the output, and its contract hash, to match every other host's.
 ffi/runtime/** text eol=lf
+# `package.py std --check` compares the npm record byte for byte with the base's blobs.
+ffi/release/std/** text eol=lf
+LICENSE-* text eol=lf
 # The Lean tests compare rust2-lean's LF output byte for byte with these.
 driver/lean/tests/fixture/** text eol=lf

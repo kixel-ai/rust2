@@ -260,8 +260,8 @@
                 # The tests run cargo on a fixture workspace: `just driver test` runs them.
                 doCheck = false;
               };
-          # The workspace release planner, on the repo's stable toolchain. It runs the
-          # caller's cargo, which matches the workspace it plans, and git and
+          # The workspace releaser, on the repo's stable toolchain. It runs the
+          # caller's cargo, which matches the workspace it releases, and git and
           # cargo-semver-checks from here if none.
           rust2-release =
             (pkgs.makeRustPlatform {
@@ -298,10 +298,12 @@
               {
                 pname = "rust2-ffi";
                 version = "0.0.0";
-                # With the front end it shares.
+                # With the front end it shares, and the licenses `--std` packs.
                 src = workspaceSrc [
                   ./ffi
                   ./driver
+                  ./LICENSE-MIT
+                  ./LICENSE-APACHE
                 ];
                 postPatch = workspaceStubs;
                 buildAndTestSubdir = "ffi";

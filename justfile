@@ -14,7 +14,7 @@ mod go 'go/justfile'
 # The model checker, its own workspace on moq's stable toolchain: `just kla <recipe>`.
 mod kla 'kla/justfile'
 
-# The workspace release planner, its own workspace on the repo's stable toolchain: `just release <recipe>`.
+# The workspace releaser, its own workspace on the repo's stable toolchain: `just release <recipe>`.
 mod release 'release/justfile'
 
 # The drivers' shared front end, in the nightly workspace: `just driver <recipe>`.

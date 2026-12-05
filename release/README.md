@@ -1,13 +1,16 @@
 # rust2-release
 
-A release planner for Rust workspaces, replacing release-plz. `rust2-release plan` reads git
-history, crates.io's sparse index, and each crate's published `.crate`, checks each changed
-library's API against the published one, and prints each publishable crate's next version and why.
-It never edits a manifest or publishes; the bumper and publisher build on its plan
-([epic](/quest/m1/release/README.md)).
+A releaser for Rust workspaces, replacing release-plz ([epic](/quest/m1/release/README.md)).
+`rust2-release plan` reads git history, crates.io's sparse index, and each crate's published
+`.crate`, checks each changed library's API against the published one, and prints each publishable
+crate's next version and why, without writing anything. [`bump`](#bump) applies that plan to the
+manifests and `Cargo.lock`, and [`publish`](#publish) uploads, tags, and releases a release commit's
+crates.
 
 ```bash
 rust2-release plan [--json] [--manifest-path PATH] [--index URL|DIR]
+rust2-release bump [--json] [--manifest-path PATH] [--index URL|DIR]
+rust2-release publish [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
 ```
 
 `--index` reads published versions and archives from another sparse index, or a directory in its
@@ -184,3 +187,58 @@ the pull request its subject names as `(#N)`. Planning stays credential-free, so
 pull request: the step that writes release notes or `MIGRATE.md` fetches each
 `pr`'s description for its `## Impact` section, or reads the commit's own body by `sha` when `pr`
 is null, as for a direct push or a cherry-pick.
+
+## `bump`
+
+`bump` refuses a working tree with anything to commit, untracked files included (ignored ones are
+fine), a pending merge, cherry-pick, revert, or rebase (an unfinished cherry-pick or revert
+sequence included), and a workspace without a committed `Cargo.lock`. It then plans, edits the
+tree to match, and prints the plan as `plan` does:
+
+- Each crate whose next version differs from its manifest's takes it in `[package] version`, or in
+  `[workspace.package] version` when every publishable crate inheriting it moves to the same
+  version (otherwise an error: give each its own).
+- Each path requirement on a bumped crate, in `[workspace.dependencies]` or any crate's normal,
+  dev, build, or target dependencies, published or not, moves to the new version only when it
+  rejects it, keeping its `=`, `~`, or `^`. A requirement still accepting it is left alone.
+- Manifest edits go through `toml_edit`, keeping formatting, comments, and table order.
+- `cargo update --workspace` then refreshes `Cargo.lock` for the members alone, in the exact form
+  `--locked` expects (Cargo may reorder same-named entries), and `bump` refuses the result if any
+  package outside the workspace changed its version, source, or checksum.
+- The `post-bump` hook, when manifests changed, runs from the workspace root.
+- `cargo package --locked --allow-dirty` then packages every crate to publish together, so an
+  unpublished sibling resolves from Cargo's local overlay rather than crates.io, and builds each.
+
+If any step fails, `bump` stops and leaves the tree as it is for inspection. Once anything worth
+keeping is saved (a hook may have moved local files), `git reset --hard && git clean -fd` in the
+repository's root restores it.
+`bump` never commits, and never writes a `CHANGELOG.md`.
+
+## `publish`
+
+`publish` releases the crates of one commit (`--commit`, default `HEAD`), checked out in a
+temporary worktree unless it is a clean `HEAD`. The batch is each `NAME@VERSION` given, as a
+release record lists it, each of which must be that crate's version at the commit; or else each
+publishable crate whose version there is not on the index, or whose archive on the index was
+packaged from that commit (its `.cargo_vcs_info.json`), or names none but is tagged there. Any
+other published version is another batch's. Crates go in dependency order (normal and build), each through three steps that
+a rerun resumes from:
+
+1. **Upload**: `cargo publish --locked`, then poll the index (backing off, up to 10 minutes) until
+   it lists the version. The token comes from crates.io Trusted Publishing: GitHub Actions' OIDC
+   token (`permissions: id-token: write`) for the registry's host, exchanged at
+   `/api/v1/trusted_publishing/tokens` and revoked after the upload. `CARGO_REGISTRY_TOKEN` is used
+   only for a crate's first version, before a trusted publisher can be configured for it.
+2. **Tag**: push `<crate>-v<version>` at the commit to `origin`, only once the index lists the
+   version, so tag-triggered workflows never ship a version that failed to publish.
+3. **Release**: create the tag's GitHub Release (`GITHUB_REPOSITORY`, `GITHUB_TOKEN`, and
+   `GITHUB_API_URL` when not github.com) unless it exists, its notes the `--notes` file's text, then
+   GitHub's generated notes since the crate's previous tag. A prerelease version makes a
+   prerelease, and no crate's release becomes the repository's Latest.
+
+Before the first upload it checks every credential, and refuses a member whose tag (on `origin`
+or local) or archive names another commit, a tag on the commit for a version published elsewhere,
+and an untagged version published from an earlier commit in its history: that batch resumes with
+`--commit` at its own commit, never by tagging a newer one. An untagged version published from a
+commit outside that history, or one the repository lacks, is skipped with a warning. Publishing needs an http(s) index whose `config.json` names its
+`api`; a non-crates.io one is passed to Cargo as the registry `rust2-release`.

@@ -2,7 +2,7 @@
 
 import * as rs from "../../rs.ts";
 import { out$u128, out$u64 } from "../../lib.ts";
-import { bounded as time_bounded } from "../../moq_net/model/time.ts";
+import { bounded as time_bounded, rescale } from "../../moq_net/model/time.ts";
 import type * as TimeOverflow from "../../moq_net/model/time.TimeOverflow.ts";
 import * as Timescale from "../../moq_net/model/time.Timescale.ts";
 
@@ -24,7 +24,8 @@ export function eq$cmp_PartialEq(self: Timestamp, other: Timestamp): boolean {
  * sources can be compared and converted without lossy detours through a single fixed scale.
  *
  * A scale-less track has no time: each frame's timestamp is [`Self::unscaled`], whose value
- * is its group's key. Anything that needs a scale ([`Self::convert`], `as_secs`, `as_millis`,
+ * is its group's key (`@moq/net`'s `Timestamp.unscaled` mirrors it, holding a key only through
+ * `2^53 - 1`). Anything that needs a scale ([`Self::convert`], `as_secs`, `as_millis`,
  * and so on) is [`TimeOverflow`] on one, and it orders against no scaled timestamp.
  *
  * # An instant, not a number
@@ -145,15 +146,11 @@ export function convert(self: Timestamp, newScale: Timescale.Timescale): rs.Resu
 		const scale: rs.u64 = _4.value;
 		const _8: rs.u64 = newScale._0;
 		if (!(typeof scale === "number" && typeof _8 === "number" ? scale === _8 : rs.u64Eq(scale, _8))) {
-			const _10: rs.u128 | undefined = rs.u128CheckedMul(rs.u128Cast(self.value), rs.u128Cast(newScale._0));
+			const _10: rs.u64 | undefined = rescale(self.value, scale, newScale._0);
 			if (_10 === undefined) {
 				return rs.Err({});
 			}
-			const _18: rs.u64 | undefined = time_bounded(rs.u128Div(_10, rs.u128Cast(scale)), { hi: 0x1fffffff, lo: 0xffffffff } as rs.u64);
-			if (_18 === undefined) {
-				return rs.Err({});
-			}
-			return rs.Ok({ value: _18, scale: newScale });
+			return rs.Ok({ value: _10, scale: newScale });
 		}
 		return rs.Ok(self);
 	}

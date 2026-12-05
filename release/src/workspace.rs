@@ -112,9 +112,17 @@ struct MetaTarget {
 	required_features: Vec<String>,
 }
 
-/// Run `cargo metadata --no-deps` with `args` and read every package it lists.
-pub fn metadata(args: &[&std::ffi::OsStr]) -> Result<(Vec<Crate>, PathBuf, PathBuf, Option<serde_json::Value>)> {
-	let output = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+/// Run `cargo metadata --no-deps` with `args` from `dir`, and read every package it lists.
+///
+/// `dir` picks the `.cargo/config.toml` and rustup toolchain override that apply, so it is the
+/// workspace's own directory even when the manifest lives elsewhere.
+pub fn metadata(
+	dir: &Path,
+	args: &[&std::ffi::OsStr],
+) -> Result<(Vec<Crate>, PathBuf, PathBuf, Option<serde_json::Value>)> {
+	let mut cargo = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+	cargo.current_dir(dir);
+	let output = cargo
 		.args(["metadata", "--no-deps", "--format-version", "1"])
 		.args(args)
 		.output()
@@ -217,11 +225,18 @@ struct MetaDep {
 impl Workspace {
 	/// Read the workspace at `manifest`, or the one around the current directory.
 	pub fn load(manifest: Option<&Path>) -> Result<Self> {
+		let manifest = manifest
+			.map(|m| std::fs::canonicalize(m).with_context(|| format!("reading {}", m.display())))
+			.transpose()?;
 		let mut args: Vec<&std::ffi::OsStr> = vec!["--locked".as_ref()];
-		if let Some(manifest) = manifest {
+		if let Some(manifest) = &manifest {
 			args.extend(["--manifest-path".as_ref(), manifest.as_os_str()]);
 		}
-		let (mut crates, root, target_dir, meta) = metadata(&args)?;
+		let dir = match manifest.as_deref().and_then(Path::parent) {
+			Some(dir) => dir.to_path_buf(),
+			None => std::env::current_dir()?,
+		};
+		let (mut crates, root, target_dir, meta) = metadata(&dir, &args)?;
 		// Git and cargo report resolved paths, so compare against resolved ones.
 		for krate in &mut crates {
 			krate.dir = std::fs::canonicalize(&krate.dir)?;
