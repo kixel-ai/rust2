@@ -20,10 +20,10 @@ gain with the remaining bottleneck measured.
   about 1.2 s of it first answers to some 13,100 mostly distinct trait questions. Each
   later pass takes about 0.16 s. Six of them only walk a few more types a signature named,
   so folding those types into the running pass could save about 1 CPU s, while keeping
-  the order the export lists them in.
+  the order the export lists them in. Not pursued, per the 2026-12-05 decision below.
   [Collection's passes](/bench/generation/README.md#collections-passes-and-what-a-no-change-export-spends)
 - **Cargo and mbx.** In an export with every dependency fresh, cargo took about 1.5 CPU s
-  and mbx about 1.1, as much as collection.
+  and mbx about 1.1, as much as collection. Not pursued, per the 2026-12-05 decision below.
 - **Stale metadata.** Settled in [#1334](https://github.com/kixel-ai/rust2/pull/1334):
   only the late check stays, as an early one saves at most the stale first compile, 2.3
   to 4.9 CPU s of a 31 to 35 s export after a comment-only edit.
@@ -69,8 +69,14 @@ Decisions that constrain the remaining work:
 - rust-lang/rust: [rust-lang/rust#151265](https://github.com/rust-lang/rust/issues/151265)
   (Relink, Don't Rebuild) lets a body edit leave the crates above it relinked instead of
   recompiled. Resume Dev C once it ships in the nightly `rust-toolchain.toml` pins; check
-  the issue's state and the nightly that carries its fix.
+  the issue's state and the nightly that carries its fix. [Relink](/quest/m3/relink.md)
+  found that every edit to an `async fn` body still changed the hash an early cutoff
+  keys on, and moq-net is mostly async, so measure a moq-net body edit before resuming.
 
 ## Closes
 
 - [#1296](https://github.com/kixel-ai/rust2/issues/1296)
+
+## Related
+
+- [Relink](/quest/m3/relink.md) - tracks the same upstream lever for the build-speed benchmark

@@ -397,15 +397,14 @@ recompiles.
 - **Collection's passes.** Timing each step of each of collection's 9 passes: the first took
   1.5 to 1.6 s, about 1.2 s of it the trait solver's first answers to some 13,100
   questions. Of the 14,700 that collection asks in all, about 11,900 stay distinct apart
-  from their typing environments, so sharing answers across environments would save about
-  2,400. Most ask whether a type is a `Future` (2,640), an `Iterator` (1,740), `Send`,
+  from their typing environments, against those 13,100 first answers. Most ask whether a type is a `Future` (2,640), an `Iterator` (1,740), `Send`,
   `Clone`, or `Copy`, or implements each trait an export derives. Each later pass took about
   0.21 s: 0.12 s inferring instances, 0.07 s defining, mostly mapping methods, and 0.015 s
   declaring. Of inference's 0.12 s, 0.055 s went to the types each signature spells, which
   compared every type a signature names, and each type inside it, to the foreign future,
   payload future, and payload types, building and interning all three anew at each
   comparison. Collection now builds them once ([`ffi/src/collect.rs`](../../ffi/src/collect.rs)),
-  and inference takes about 0.07 s of each later pass, 0.17 s of the first: about 0.5 s
+  and inference takes about 0.07 s of each later pass, 0.17 s of the first (was 0.24 s): about 0.5 s
   less per export. The export of moq is byte-identical, across all 3908 files. Alternating
   the two exporters five times each, at loads of 15 to 37: medians of 6.3 CPU s before and
   5.0 after, too noisy to state more than the steps' timings do.
