@@ -542,6 +542,9 @@ impl Owned {
 		Self {
 			stale: vec![
 				out.join("include").join(prefix),
+				// The shared std's C module, whose `module.modulemap` clang would otherwise
+				// find implicitly while building the export's own module.
+				out.join("include").join("rust2"),
 				out.join("go"),
 				out.join("web"),
 				out.join("src").join("web"),
