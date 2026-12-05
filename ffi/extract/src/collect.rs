@@ -273,7 +273,87 @@ struct Collector<'a, 'tcx> {
 	probing: std::cell::Cell<bool>,
 	/// The proofs of which calls are leaves.
 	leaves: crate::leaf::Leaves<'tcx>,
+	futures: Futures<'tcx>,
 	api: Api,
+}
+
+/// A type collection compares others to whatever their lifetimes.
+#[derive(Clone, Copy)]
+struct Known<'tcx> {
+	ty: Ty<'tcx>,
+	/// `ty` with its regions erased and anonymized, as [`Collector::same`] compares it.
+	erased: Ty<'tcx>,
+}
+
+/// The futures C implements and the payload one produces, which collection compares every
+/// type a signature names to, so it builds them once rather than at each comparison.
+#[derive(Clone, Copy)]
+struct Futures<'tcx> {
+	/// `Pin<Box<dyn Future<Output = ()> + Send>>`.
+	foreign: Option<Known<'tcx>>,
+	/// `Pin<Box<dyn Future<Output = Box<dyn Any + Send + Sync>> + Send>>`.
+	payload_future: Option<Known<'tcx>>,
+	/// `Box<dyn Any + Send + Sync>`: what a payload future produces, which the glue holds the
+	/// foreign side's payload in.
+	payload: Option<Known<'tcx>>,
+}
+
+impl<'tcx> Futures<'tcx> {
+	fn new(tcx: TyCtxt<'tcx>) -> Self {
+		// `Pin<Box<dyn Future<Output = output> + Send>>`.
+		let future_of = |output: Ty<'tcx>| {
+			let lang = tcx.lang_items();
+			let future =
+				ty::ExistentialTraitRef::new(tcx, lang.future_trait()?, ty::List::<ty::GenericArg<'tcx>>::empty());
+			let output = ty::ExistentialProjection::new(
+				tcx,
+				lang.future_output()?,
+				ty::List::<ty::GenericArg<'tcx>>::empty(),
+				output.into(),
+			);
+			let preds = tcx.mk_poly_existential_predicates(&[
+				ty::Binder::dummy(ty::ExistentialPredicate::Trait(future)),
+				ty::Binder::dummy(ty::ExistentialPredicate::Projection(output)),
+				ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Send)?)),
+			]);
+			let boxed = Ty::new_box(tcx, Ty::new_dynamic(tcx, preds, tcx.lifetimes.re_static));
+			Some(Ty::new_adt(
+				tcx,
+				tcx.adt_def(lang.pin_type()?),
+				tcx.mk_args(&[boxed.into()]),
+			))
+		};
+		let payload = (|| {
+			let any = ty::ExistentialTraitRef::new(
+				tcx,
+				tcx.get_diagnostic_item(rustc_span::Symbol::intern("Any"))?,
+				ty::List::<ty::GenericArg<'tcx>>::empty(),
+			);
+			let mut preds = [
+				ty::Binder::dummy(ty::ExistentialPredicate::Trait(any)),
+				ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Send)?)),
+				ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Sync)?)),
+			];
+			// In rustc's order, which sorts auto traits by their hash, which std's build decides.
+			preds.sort_by(|a, b| {
+				use rustc_middle::ty::ExistentialPredicateStableCmpExt as _;
+				a.skip_binder().stable_cmp(tcx, &b.skip_binder())
+			});
+			let preds = tcx.mk_poly_existential_predicates(&preds);
+			Some(Ty::new_box(tcx, Ty::new_dynamic(tcx, preds, tcx.lifetimes.re_static)))
+		})();
+		let known = |ty: Option<Ty<'tcx>>| {
+			ty.map(|ty| Known {
+				ty,
+				erased: tcx.erase_and_anonymize_regions(ty),
+			})
+		};
+		Self {
+			foreign: known(future_of(tcx.types.unit)),
+			payload_future: known(payload.and_then(future_of)),
+			payload: known(payload),
+		}
+	}
 }
 
 /// The trait solver's answers in collection, which passes over the same API ask again: each
@@ -439,6 +519,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 		keys.insert(krate, key);
 	}
 	let answers = Answers::default();
+	let futures = Futures::new(tcx);
 	let pass = |orphans: &rustc_data_structures::fx::FxHashSet<Key<'tcx>>, reach: &[DefId], barred: &[DefId]| {
 		let mut c = Collector {
 			spans,
@@ -490,6 +571,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 			erring: Default::default(),
 			probing: Default::default(),
 			leaves: crate::leaf::Leaves::new(tcx),
+			futures,
 			api: Api {
 				records: Vec::new(),
 				enums: Vec::new(),
@@ -4531,7 +4613,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 				}
 				// A boxed `Any` the bounds fix, which Rust may inspect, unlike a payload it only
 				// holds.
-				let payload = self.payload();
+				let payload = self.futures.payload;
 				let fixed = (self.generic_clauses(def_id).into_iter())
 					.filter_map(|clause| clause.as_projection_clause())
 					.map(|pred| pred.skip_binder())
@@ -5255,61 +5337,14 @@ impl<'tcx> Collector<'_, 'tcx> {
 
 	/// `Pin<Box<dyn Future<Output = ()> + Send>>`: what Rust takes a foreign future as.
 	fn foreign_future(&self) -> Option<Ty<'tcx>> {
-		self.foreign_future_of(self.tcx.types.unit)
+		self.futures.foreign.map(|known| known.ty)
 	}
 
 	/// `Pin<Box<dyn Future<Output = Box<dyn Any + Send + Sync>> + Send>>`: what Rust takes a
 	/// foreign future as where a type parameter leaves its output free, which it passes
 	/// through as the foreign side's payload.
 	fn payload_future(&self) -> Option<Ty<'tcx>> {
-		self.foreign_future_of(self.payload()?)
-	}
-
-	/// `Box<dyn Any + Send + Sync>`: what a [`Self::payload_future`] produces, which the glue
-	/// holds the foreign side's payload in.
-	fn payload(&self) -> Option<Ty<'tcx>> {
-		let tcx = self.tcx;
-		let any = ty::ExistentialTraitRef::new(
-			tcx,
-			tcx.get_diagnostic_item(rustc_span::Symbol::intern("Any"))?,
-			ty::List::<ty::GenericArg<'tcx>>::empty(),
-		);
-		let mut preds = [
-			ty::Binder::dummy(ty::ExistentialPredicate::Trait(any)),
-			ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Send)?)),
-			ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Sync)?)),
-		];
-		// In rustc's order, which sorts auto traits by their hash, which std's build decides.
-		preds.sort_by(|a, b| {
-			use rustc_middle::ty::ExistentialPredicateStableCmpExt as _;
-			a.skip_binder().stable_cmp(tcx, &b.skip_binder())
-		});
-		let preds = tcx.mk_poly_existential_predicates(&preds);
-		Some(Ty::new_box(tcx, Ty::new_dynamic(tcx, preds, tcx.lifetimes.re_static)))
-	}
-
-	/// `Pin<Box<dyn Future<Output = output> + Send>>`.
-	fn foreign_future_of(&self, output: Ty<'tcx>) -> Option<Ty<'tcx>> {
-		let tcx = self.tcx;
-		let lang = tcx.lang_items();
-		let future = ty::ExistentialTraitRef::new(tcx, lang.future_trait()?, ty::List::<ty::GenericArg<'tcx>>::empty());
-		let output = ty::ExistentialProjection::new(
-			tcx,
-			lang.future_output()?,
-			ty::List::<ty::GenericArg<'tcx>>::empty(),
-			output.into(),
-		);
-		let preds = tcx.mk_poly_existential_predicates(&[
-			ty::Binder::dummy(ty::ExistentialPredicate::Trait(future)),
-			ty::Binder::dummy(ty::ExistentialPredicate::Projection(output)),
-			ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Send)?)),
-		]);
-		let boxed = Ty::new_box(tcx, Ty::new_dynamic(tcx, preds, tcx.lifetimes.re_static));
-		Some(Ty::new_adt(
-			tcx,
-			tcx.adt_def(lang.pin_type()?),
-			tcx.mk_args(&[boxed.into()]),
-		))
+		self.futures.payload_future.map(|known| known.ty)
 	}
 
 	/// Whether `ty` is `Pin<&mut F>` of [`Self::foreign_future`], as a poll of a future
@@ -5318,20 +5353,18 @@ impl<'tcx> Collector<'_, 'tcx> {
 		let tcx = self.tcx;
 		matches!(ty.kind(), ty::Adt(adt, args)
 			if tcx.lang_items().pin_type() == Some(adt.did())
-				&& matches!(args.type_at(0).kind(), ty::Ref(_, inner, ty::Mutability::Mut) if self.same(self.foreign_future(), *inner)))
+				&& matches!(args.type_at(0).kind(), ty::Ref(_, inner, ty::Mutability::Mut) if self.same(self.futures.foreign, *inner)))
 	}
 
 	/// Whether `ty` is a future C implements, [`Self::foreign_future`] or
 	/// [`Self::payload_future`], whatever its lifetime.
 	fn is_foreign_future(&self, ty: Ty<'tcx>) -> bool {
-		self.same(self.foreign_future(), ty) || self.same(self.payload_future(), ty)
+		self.same(self.futures.foreign, ty) || self.same(self.futures.payload_future, ty)
 	}
 
 	/// Whether `ty` is `expected`, whatever their lifetimes.
-	fn same(&self, expected: Option<Ty<'tcx>>, ty: Ty<'tcx>) -> bool {
-		let tcx = self.tcx;
-		expected
-			.is_some_and(|expected| tcx.erase_and_anonymize_regions(expected) == tcx.erase_and_anonymize_regions(ty))
+	fn same(&self, expected: Option<Known<'tcx>>, ty: Ty<'tcx>) -> bool {
+		expected.is_some_and(|expected| self.tcx.erase_and_anonymize_regions(ty) == expected.erased)
 	}
 
 	/// Whether the future `def_id` returns produces what its future parameter `param`
@@ -6680,8 +6713,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 					}
 				} else if tcx.lang_items().pin_type() == Some(did) {
 					match pos {
-						Pos::Param if self.same(self.foreign_future(), ty) => Type::Future,
-						Pos::Param if self.same(self.payload_future(), ty) => Type::PayloadFuture(false),
+						Pos::Param if self.same(self.futures.foreign, ty) => Type::Future,
+						Pos::Param if self.same(self.futures.payload_future, ty) => Type::PayloadFuture(false),
 						_ => return Err(why("Pin", ty.to_string())),
 					}
 				} else if let Some(level) = self.level.filter(|l| l.level == did || l.filter == did) {
@@ -6723,7 +6756,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 					Type::Option(Box::new(inner))
 				} else if tcx.is_diagnostic_item(sym::Result, did) {
 					return Err(why("Result outside a return", ""));
-				} else if self.same(self.payload(), ty) {
+				} else if self.same(self.futures.payload, ty) {
 					match pos {
 						Pos::Return => Type::Payload,
 						_ => return Err(why("Box<dyn Any> but as a foreign future's output", ty.to_string())),
