@@ -1418,9 +1418,9 @@ impl Ticket {
 
 /// This thread's id for [`Object::borrow_local`]: the address of a thread local, which no
 /// other live thread shares and which is neither 0 nor a sentinel, and even, as a pin's
-/// count is odd. A worker Dart's or Node's runtime hands a call to takes the id of the
-/// thread it acts for, which meanwhile takes a stand-in id but in a job the worker waits on,
-/// so no two running threads share an id.
+/// count is odd. A worker a binding's runtime hands a call to takes the id of the thread it
+/// acts for, which meanwhile takes a stand-in id but in a job the worker waits on, so no two
+/// running threads share an id: Dart's and Node's here, and a C binding's through [`act`].
 pub fn thread() -> usize {
 	#[cfg(feature = "dart")]
 	if let Some(id) = crate::dart::acting() {
@@ -1430,8 +1430,54 @@ pub fn thread() -> usize {
 	if let Some(id) = crate::node::acting() {
 		return id;
 	}
-	thread_local!(static ID: u16 = const { 0 });
-	ID.with(|id| std::ptr::from_ref(id) as usize)
+	ID.with(|id| match id.get() {
+		0 => std::ptr::from_ref(id) as usize,
+		acting => acting,
+	})
+}
+
+thread_local!(
+	/// The id this thread acts as through [`act`], or 0 for its own, which is this.
+	static ID: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }
+);
+
+/// This thread's [`thread`] id, after which it acts as `id`, unless 0: a C binding's worker
+/// acts as the thread it runs a call for, which meanwhile acts as a stand-in, and each passes
+/// back what this returned once done. An `id` is one this returned, or the address of a
+/// 2-aligned value of the caller's that outlives every borrow taken under it. The binding's
+/// own thread acts as itself, as [`acts`] then says.
+pub fn act(id: usize) -> usize {
+	let was = thread();
+	if id != 0 {
+		ID.with(|cell| cell.set(id));
+	}
+	was
+}
+
+/// Whether this thread acts as an id through [`act`], even its own: a C binding's thread,
+/// or a worker acting for it, which frees a future that is not `Send` as its caller would on
+/// the future's own thread, waiting for its home to drop it.
+pub(crate) fn acts() -> bool {
+	ID.with(|id| id.get() != 0)
+}
+
+/// Wait until `done` if this thread is a home, running each job queued for it meanwhile,
+/// after handing `waiting` a waker whose wake, which whatever makes `done` true then calls,
+/// ends the wait: false at once if it is none, to wait as it would. A C binding's call into
+/// its language from a home waits so, as the language may call back into a value the home
+/// holds.
+pub fn wait(waiting: impl FnOnce(Waker), done: impl Fn() -> bool) -> bool {
+	struct Unpark(os::Thread);
+	impl std::task::Wake for Unpark {
+		fn wake(self: Arc<Self>) {
+			self.0.unpark();
+		}
+	}
+	if !Thread::homed() {
+		return false;
+	}
+	waiting(Waker::lower(std::task::Waker::from(Arc::new(Unpark(os::current())))));
+	Thread::serve_until(done)
 }
 
 /// A [`thread`] id no thread holds, for one that lent its own to a worker to act as

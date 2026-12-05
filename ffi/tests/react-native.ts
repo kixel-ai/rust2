@@ -5,20 +5,24 @@
 
 import * as api from "./react-native/index.ts";
 import * as check from "./api.ts";
+import * as Barrier from "./react-native/Barrier.ts";
 import * as Channel from "./react-native/Channel.ts";
 import * as Epilogue from "./react-native/Epilogue.ts";
+import type { Log } from "./react-native/Log.ts";
 import * as rt from "./react-native/rt.ts";
 import * as std from "@rust2/std";
 import * as Spawned from "./react-native/Spawned.ts";
+import * as Tally from "./react-native/Tally.ts";
 import { TurboModuleRegistry } from "react-native";
 
 declare const process: { argv: string[]; exit(code: number): never; stderr: { write(text: string): boolean } };
 
 /**
- * A thread that takes the runtime while the JavaScript thread waits in a call into Rust gives
- * it back before that call returns, even while its own JavaScript waits in a call into Rust:
- * two threads' JavaScript never interleaves. The spawned thread's task takes the runtime
- * during one of the JavaScript thread's short calls, then makes a long one of its own.
+ * A call into JavaScript another thread makes while the JavaScript thread waits in a call
+ * into Rust runs as that call serves it, and ends before the call returns, even while it
+ * waits in a call into Rust of its own: two threads' JavaScript never interleaves. The
+ * spawned thread's task runs during one of the JavaScript thread's short calls, then makes a
+ * long one of its own.
  */
 function interleaved(): void {
 	let inside = false;
@@ -35,6 +39,61 @@ function interleaved(): void {
 		if (inside) throw new Error("a call into Rust returned while another thread's JavaScript was in one");
 	}
 	Spawned.join(spawned);
+}
+
+/**
+ * A call made while Rust holds an implementation runs on a worker acting as the JavaScript
+ * thread, which meanwhile acts as another but in a call into JavaScript the worker waits on.
+ * The close the call's drop waits on reuses the tally the call borrows, as Rust's own drop
+ * would on its thread; a call into JavaScript another thread makes meanwhile is refused it,
+ * rather than racing the call.
+ */
+function reentered(): void {
+	const tally = Tally.new$();
+	const barrier = Barrier.new$();
+	let bumped = 0;
+	let overlapped = "";
+	let spawned: Spawned.Spawned | undefined;
+	const closing: Log = {
+		log: () => true,
+		close(): void {
+			bumped = Tally.bump(tally);
+			spawned = Spawned.new(() => {
+				try {
+					Tally.bump(tally);
+				} catch (e) {
+					overlapped = (e as Error).message;
+				}
+				Barrier.open(barrier);
+				return 0;
+			});
+		},
+	};
+	const held = Tally.holdDropping(tally, closing, barrier);
+	Spawned.join(spawned!);
+	if (bumped !== 1 || held !== 1) throw new Error(`a close the call waits on bumped ${bumped}, and the call saw ${held}`);
+	if (overlapped !== "api_Tally_bump: a handle is borrowed on another thread") {
+		throw new Error(`another thread's use of what the call borrows: ${overlapped || "passed"}`);
+	}
+	if (Tally.bump(tally) !== 2) throw new Error("the tally is not free once the call returns");
+	tally[Symbol.dispose]();
+	barrier[Symbol.dispose]();
+}
+
+/**
+ * Calls into Rust still pending as the runtime goes, whose polls were posted and never run,
+ * touch nothing of it once the host drops those posts after it is gone, as React Native's
+ * `CallInvoker` may: one never polled, and one woken after its first poll.
+ */
+async function abandoned(): Promise<void> {
+	const woken = Channel.new();
+	const fresh = Channel.new();
+	const first = Channel.recv(woken);
+	await new Promise<void>((resolve) => setTimeout(resolve, 0));
+	Channel.send(woken, Uint8Array.of(1));
+	const never = Channel.recv(fresh);
+	(globalThis as { kept?: unknown }).kept = [woken, fresh, first, never];
+	process.exit(0);
 }
 
 /**
@@ -464,6 +523,8 @@ function word(): void {
 const cases: Record<string, () => void | Promise<void>> = {
 	word,
 	interleaved,
+	reentered,
+	abandoned,
 	foreign,
 	sliced,
 	faked,

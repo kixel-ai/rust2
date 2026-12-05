@@ -2207,7 +2207,16 @@ impl Gen<'_> {
 		self.line(format!(
 			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_close_drain(handle: *const ::std::ffi::c_void) -> bool {{\n\trt::close_drain(handle)\n}}\n"
 		));
+		// React Native's, which the header leaves out: its JSI module runs a call on a worker of
+		// its own, acting as JavaScript's thread, while that thread serves the worker's calls
+		// into JavaScript.
+		self.line(format!(
+			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_thread_act(id: usize) -> usize {{\n\trt::act(id)\n}}\n"
+		));
 		if api.unsent() {
+			self.line(format!(
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_thread_wait(waiting: unsafe extern \"C\" fn(*mut ::std::ffi::c_void, rt::Waker), done: unsafe extern \"C\" fn(*mut ::std::ffi::c_void) -> bool, data: *mut ::std::ffi::c_void) -> bool {{\n\t// SAFETY: the binding's functions take `data` until `done` holds, which this waits for.\n\trt::wait(|wake| unsafe {{ waiting(data, wake) }}, || unsafe {{ done(data) }})\n}}\n"
+			));
 			self.line(format!(
 				"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_thread_drain() {{\n\trt::Thread::drain_here()\n}}\n"
 			));

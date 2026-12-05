@@ -4,8 +4,10 @@
 // `print`, `process`, and `TextDecoder` stand-ins, `process.cpuUsage` among them as Node's.
 // It runs one bundled script, exiting with its `process.exit` code, or 1 if it throws, never
 // exits, or leaves a promise rejected that Hermes's tracker reports, as React Native's does,
-// then destroys the runtime, as a reload does. With `--reload` first, it runs the script
-// again in a new runtime once the first exits cleanly.
+// then destroys the runtime, as a reload does, and only then what it posted and never ran,
+// as React Native's `CallInvoker` may. Each call into the runtime must be on the thread that
+// runs the script, its JavaScript thread, or the host aborts. With `--reload` first, it runs
+// the script again in a new runtime once the first exits cleanly.
 //
 // Build it with the module's `cpp/<prefix>_jsi.cpp`, defining RUST2_PREFIX_NS as its
 // namespace, RUST2_GLOBAL as its global, and RUST2_HEADER as its header's name.
@@ -20,11 +22,13 @@
 #include <mutex>
 #include <sstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <sys/resource.h>
 
 #include <hermes/hermes.h>
+#include <jsi/decorator.h>
 #include <jsi/jsi.h>
 
 #include RUST2_HEADER
@@ -57,6 +61,19 @@ void post(job_t job) {
 	jobs.push_back(std::move(job));
 	cv.notify_one();
 }
+
+// What every call into the runtime checks first: that it runs on the JavaScript thread, as
+// JSC's and a debug Hermes's checks of the stack's limit read another thread's stack wrong.
+struct on_js_thread {
+	std::thread::id js = std::this_thread::get_id();
+	void before() {
+		if (std::this_thread::get_id() != js) {
+			std::fputs("a call into the runtime ran off the JavaScript thread\n", stderr);
+			std::abort();
+		}
+	}
+	void after() {}
+};
 
 void fn(jsi::Runtime &rt, jsi::Object &on, const char *name, unsigned argc, jsi::HostFunctionType f) {
 	on.setProperty(rt, name, jsi::Function::createFromHostFunction(rt, jsi::PropNameID::forAscii(rt, name), argc, std::move(f)));
@@ -99,7 +116,10 @@ int run(const std::string &name, const std::string &src, const std::vector<std::
 		open = true;
 	}
 	auto config = hermes::vm::RuntimeConfig::Builder().withMicrotaskQueue(true).build();
-	std::unique_ptr<facebook::hermes::HermesRuntime> runtime = facebook::hermes::makeHermesRuntime(config);
+	std::unique_ptr<facebook::hermes::HermesRuntime> hermes = facebook::hermes::makeHermesRuntime(config);
+	on_js_thread check;
+	auto runtime = std::make_unique<jsi::WithRuntimeDecorator<on_js_thread>>(*hermes, check);
+	std::vector<job_t> dropped;
 	{
 		jsi::Runtime &rt = *runtime;
 		jsi::Object global = rt.global();
@@ -211,16 +231,16 @@ int run(const std::string &name, const std::string &src, const std::vector<std::
 				}
 			}
 		}
-		std::vector<job_t> dropped;
 		{
 			std::lock_guard<std::mutex> lock(mutex);
 			open = false;
 			dropped.swap(jobs);
 		}
-		dropped.clear();
 		timers.clear();
 	}
+	hermes.reset();
 	runtime.reset();
+	dropped.clear();
 	if (exit_code < 0) {
 		std::fprintf(stderr, "%s: the script never exited, with nothing left to run for 10 s\n", name.c_str());
 		return 1;
