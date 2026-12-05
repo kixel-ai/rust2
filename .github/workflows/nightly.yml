@@ -37,10 +37,10 @@ jobs:
     uses: ./.github/workflows/unity.yml
     secrets: inherit
 
-  # The full check over every module, catching what a merge group's diff-scoped
-  # `just ci` let into main.
+  # The module only its own diff selects, so a merge group's diff-scoped `just ci` can
+  # skip it; coverage runs every other module's checks and tests.
   gate:
-    name: Gate
+    name: Gate (lean)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
 
@@ -53,7 +53,7 @@ jobs:
       - uses: ./.github/actions/nix
 
       - name: Gate
-        run: nix develop --command just gate
+        run: nix develop --command sh/dispatch.sh ci --only=lean
 
   # Each module's checks and tests under strace, every path of the checkout it reads
   # checked against what sh/dispatch.sh selects for a diff of that path, so the map a
@@ -618,11 +618,16 @@ jobs:
             exit 1
           fi
 
-      # The binding benchmark's tables go in the run's summary: no threshold fails the job.
+      # One round, a smoke test of every program: no threshold fails the job, and its tables
+      # go in the run's summary.
       - name: Bench
         # Named, so a failing bench fails the pipe.
         shell: bash
-        run: nix develop .#bench --command just ffi bench | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          nix develop .#bench --command just ffi mbx-shim mir-sysroot
+          nix develop .#bench --command just ffi bench-build
+          nix develop .#bench --command just ffi rn-bench
+          nix develop .#bench --command just ffi bench-run 1 | tee -a "$GITHUB_STEP_SUMMARY"
 
   census:
     name: Census moq-net and kio

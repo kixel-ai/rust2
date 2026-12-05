@@ -37,6 +37,13 @@ pub(crate) fn runtime(key: &str) -> String {
 /// `<prefix>_std_abi()` against as it loads.
 pub(crate) const STD_ABI: u32 = std_abi(include_str!("../runtime/std/lib.rs"));
 
+/// The version `ffi/release/std.json` holds of rust2-std's package for `lang`.
+pub(crate) fn std_version(lang: &str) -> &'static str {
+	let versions: std::collections::HashMap<&str, &str> =
+		serde_json::from_str(include_str!("../release/std.json")).expect("std.json maps each language to its version");
+	versions[lang]
+}
+
 /// The number `source` declares as `pub const ABI: u32`, failing the build without one.
 const fn std_abi(source: &str) -> u32 {
 	const NEEDLE: &[u8] = b"\npub const ABI: u32 = ";
@@ -724,7 +731,7 @@ impl Crate<'_> {
 		features.sort();
 		let dependencies = format!(
 			"{} = {{ package = {:?}, path = {:?}, default-features = false, features = [{}] }}\n",
-			dependency(&facade.root()),
+			dependency(&facade.lib),
 			facade.name,
 			paths.to(&facade.dir)?,
 			features.join(", ")
@@ -944,7 +951,7 @@ impl Crate<'_> {
 			abi: self.abi,
 			packages: self.packages(),
 			contract,
-			dependency: dependency(&facade.root()),
+			dependency: dependency(&facade.lib),
 			lends: false,
 			holding: Cell::new(false),
 			on: On::ALL,
@@ -2347,7 +2354,7 @@ impl Gen<'_> {
 			self.function(function, None);
 		}
 		if !self.variants.is_empty() {
-			let variants = crate::kotlin::indent_by(&std::mem::take(&mut self.variants), 1);
+			let variants = crate::c::indent(&std::mem::take(&mut self.variants));
 			self.line(format!(
 				"/// Which variant each object that is an enum holds, for the Python glue, which raises an\n/// error's own subclass by it.\n#[cfg(any(feature = \"python\", feature = \"python-abi3t\"))]\npub(crate) mod variant {{\n\tuse super::*;\n\n{variants}}}\n"
 			));
@@ -3965,8 +3972,7 @@ fn wrap(status: Option<&str>, ret: &str, body: &str) -> String {
 		return body.to_string();
 	};
 	format!(
-		"let checked = (|| -> ::std::result::Result<{ret}, rt::Status> {{\n\t{body_ok}\n\t}})();\n\tmatch checked {{\n\t\tOk(v) => v,\n\t\tErr(s) => unsafe {{ rt::failed({status}, s, w) }},\n\t}}",
-		body_ok = ok_tail(body)
+		"let checked = (|| -> ::std::result::Result<{ret}, rt::Status> {{\n\tOk({{\n\t{body}\n\t}})\n\t}})();\n\tmatch checked {{\n\t\tOk(v) => v,\n\t\tErr(s) => unsafe {{ rt::failed({status}, s, w) }},\n\t}}"
 	)
 }
 
@@ -4023,11 +4029,6 @@ fn homed(name: &str, params: &[String], ret: &str, handles: &[(String, String)],
 		params.join(", "),
 		names(params)
 	)
-}
-
-/// `body`, statements then a value, with the value wrapped in `Ok`.
-fn ok_tail(body: &str) -> String {
-	format!("Ok({{\n\t{body}\n\t}})")
 }
 
 /// What a function returns, owned: each reference or `Cow` at its top, in a returned
@@ -4103,6 +4104,28 @@ fn go_module_resolves_missing_parent() {
 	);
 	assert!(!root.join("new").exists());
 	assert!(!root.join("bind").exists());
+	// One in the export's own form takes this checkout's std requirement, but keeps a newer
+	// patch on its line, as a caller's pin of a fix; one requiring any other version is a
+	// caller's, kept as it is.
+	let std = crate::go::std_module();
+	let ours = format!(
+		"module example.com/bare\n\ngo 1.24\n\nrequire {std} {}\n",
+		crate::go::std_version()
+	);
+	let newer = format!("module example.com/newer\n\ngo 1.24\n\nrequire {std} v{STD_ABI}.999.0\n");
+	let other = format!("module example.com/other\n\ngo 1.24\n\nrequire {std} v0.0.1\n");
+	for (seed, want) in [
+		("module example.com/bare\n\ngo 1.24\n", &ours),
+		(&newer, &newer),
+		(&other, &other),
+	] {
+		std::fs::create_dir_all(root.join("own/go")).unwrap();
+		std::fs::write(root.join("own/go/go.mod"), seed).unwrap();
+		assert_eq!(
+			go_module(&root.join("own"), "lock").unwrap().go_mod.as_ref(),
+			Some(want)
+		);
+	}
 	let baseline = root.join("baseline.json");
 	std::fs::write(&baseline, "{}").unwrap();
 	let generated = Output {

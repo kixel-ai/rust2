@@ -510,7 +510,7 @@ impl Callbacks for Export {
 			return Compilation::Stop;
 		}
 		let facade = collect::Facade {
-			root: self.facade.root(),
+			root: self.facade.lib.clone(),
 			package: &self.facade.name,
 			crates: &self.crates,
 			profile: &self.profile,
@@ -944,7 +944,7 @@ fn at(tcx: TyCtxt<'_>, span: Span) -> String {
 		.name
 		.display(rustc_span::RemapPathScopeComponents::DIAGNOSTICS)
 		.to_string();
-	let dir = std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default();
+	let dir = std::env::var("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR for the crate it compiles");
 	let name = match name.strip_prefix(&format!("{dir}/")) {
 		Some(rel) => rel.to_string(),
 		None => name,

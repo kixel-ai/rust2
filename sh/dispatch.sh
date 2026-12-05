@@ -50,10 +50,10 @@ declare -A scope=(
     [ts]="^((ts|driver)/|$nightly)"
     # rust2-lean's comparisons enter the Lean shell, about 3.4 GB, so only rust2-lean's
     # own diff pays for it; the driver's front end, toolchain, and flake reach it in the
-    # nightly's `just gate`.
+    # nightly's gate job.
     [lean]='^driver/lean/'
 )
-# The modules only their own diff, or `just gate`, selects.
+# The modules only their own diff, or the nightly's gate job, selects.
 own='^lean$'
 # Cheapest first, so within one run a lint fails before the builds start.
 modules=(lint quest sh package release kla driver ffi ts lean)

@@ -10,7 +10,8 @@ from pathlib import Path
 
 DISPATCH = Path(__file__).with_name("dispatch.sh").resolve()
 EVERYTHING = ["lint", "quest", "sh", "package", "release", "kla", "driver", "ffi", "ts", "lean"]
-# A shared input runs everything but lean, which only `just gate` and its own diff select.
+# A shared input runs everything but lean, which only the nightly's gate job and its own
+# diff select.
 SHARED = [m for m in EVERYTHING if m != "lean"]
 
 
