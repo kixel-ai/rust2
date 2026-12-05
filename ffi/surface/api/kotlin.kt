@@ -672,6 +672,16 @@ sealed class ClashChange {
 	data object Clear : ClashChange()
 	fun debug(): kotlin.String
 }
+sealed class ClashTank {
+	data class TOutput(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.UByte) : ClashTank() {
+		companion object {}
+	}
+	data object Empty : ClashTank()
+	fun debug(): kotlin.String
+	companion object {
+		@kotlin.jvm.JvmStatic suspend fun <T> awaited(future: suspend () -> T): T
+	}
+}
 sealed class ClashShift {
 	data class Up(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.UByte) : ClashShift() {
 		companion object {}

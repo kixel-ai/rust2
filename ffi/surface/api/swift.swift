@@ -939,6 +939,13 @@ public enum ClashChange: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: ClashChange, b: ClashChange) -> Swift.Bool
 }
+public enum ClashTank: Sendable, CustomDebugStringConvertible, Equatable {
+	case tOutput(Swift.UInt8)
+	case empty
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: ClashTank, b: ClashTank) -> Swift.Bool
+	@inlinable nonisolated(nonsending) public static func awaited<T: Sendable>(_ future: @escaping @Sendable () async throws -> T) async throws -> T
+}
 public enum ClashShift: Sendable, CustomDebugStringConvertible, Equatable {
 	case up(Swift.UInt8)
 	case down

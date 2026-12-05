@@ -1387,6 +1387,21 @@ namespace Api {
 		public static bool operator !=(ClashChange? a, ClashChange? b);
 		public string Debug();
 	}
+	public abstract unsafe partial class ClashTank : IEquatable<ClashTank> {
+		public sealed class TOutput : ClashTank {
+			public byte _0;
+			public TOutput(byte _0);
+		}
+		public sealed class Empty : ClashTank {
+		}
+		public bool Equals(ClashTank? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(ClashTank? a, ClashTank? b);
+		public static bool operator !=(ClashTank? a, ClashTank? b);
+		public string Debug();
+		public static ValueTask<TOutput_> Awaited<TOutput_>(Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
+	}
 	public abstract unsafe partial class ClashShift : IEquatable<ClashShift> {
 		public sealed class Up : ClashShift {
 			public byte _0;
@@ -2256,15 +2271,15 @@ namespace Api {
 		public static ValueTask<uint?> Halved(uint n, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> Yielded(uint value, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> After(Func<CancellationToken, Task> first, uint value, CancellationToken cancellationToken = default);
-		public static ValueTask<TOutput> Awaited<TOutput>(Func<CancellationToken, Task<TOutput>> future, CancellationToken cancellationToken = default);
-		public static ValueTask<TOutput> AwaitedSend<TOutput>(Func<CancellationToken, Task<TOutput>> future, CancellationToken cancellationToken = default);
-		public static ValueTask<TOutput> Started<TOutput>(Func<CancellationToken, Task<TOutput>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> Awaited<TOutput_>(Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> AwaitedSend<TOutput_>(Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> Started<TOutput_>(Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
 		public static uint Starts();
-		public static ValueTask<TOutput> Labeled<TOutput>(Str label, Func<CancellationToken, Task<TOutput>> future, CancellationToken cancellationToken = default);
-		public static ValueTask<TOutput> Both<TOutput>(Func<CancellationToken, Task> first, Func<CancellationToken, Task<TOutput>> second, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> Labeled<TOutput_>(Str label, Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> Both<TOutput_>(Func<CancellationToken, Task> first, Func<CancellationToken, Task<TOutput_>> second, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> Consume(Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
-		public static ValueTask<TOutput> Within<TOutput>(uint polls, Func<CancellationToken, Task<TOutput>> future, CancellationToken cancellationToken = default);
-		public static ValueTask<TOutput> WithinAt<TOutput>(Stamp now, Stamp deadline, Func<CancellationToken, Task<TOutput>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> Within<TOutput_>(uint polls, Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> WithinAt<TOutput_>(Stamp now, Stamp deadline, Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
 		public static Stamp Past(Stamp at, Stamp deadline);
 		public static uint Odd(uint n);
 		public static Moment MomentAt(ulong ticks, ulong rate);

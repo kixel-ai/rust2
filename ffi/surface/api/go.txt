@@ -68,6 +68,7 @@ func ClashShifted(at uint8, shift ClashShift) uint8
 func ClashSourceVtable_() unsafe.Pointer
 func ClashStoreCount() uint32
 func ClashStoreTake(ticket Ticket) uint32
+func ClashTankAwaited[T any](ctx context.Context, future func(context.Context) T) (T, error)
 func ClashUnderscoredNext(underscored ClashUnderscored, change ClashChange) (ClashUnderscored, ClashChange)
 func ClashUnderscored_(underscored ClashUnderscored, op ClashOp, change ClashChange) uint32
 func ClashWaited(source ClashSource) uint8
@@ -865,6 +866,19 @@ type ClashTagPrivate struct {
 func (self ClashTagPrivate) Equal(other ClashTag) bool
 func (self ClashTagPrivate) GoString() string
 func (self ClashTagPrivate) Number_() uint32
+type ClashTank interface {
+	GoString() string
+	Equal(other ClashTank) bool
+}
+type ClashTankEmpty struct {
+}
+func (self ClashTankEmpty) Equal(other ClashTank) bool
+func (self ClashTankEmpty) GoString() string
+type ClashTankTOutput struct {
+	V0 uint8
+}
+func (self ClashTankTOutput) Equal(other ClashTank) bool
+func (self ClashTankTOutput) GoString() string
 type ClashTone struct {
 	Hz uint16
 }

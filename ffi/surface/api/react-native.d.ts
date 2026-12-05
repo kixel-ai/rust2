@@ -447,6 +447,18 @@ export declare function debug(self: ClashTag): string;
 export declare function eq(a: ClashTag, b: ClashTag): boolean;
 export declare function number(self: ClashTag): number;
 
+// ClashTank.ts
+import * as std from "@rust2/std";
+export type ClashTank = {
+    tag: "TOutput";
+    _0: number;
+} | {
+    tag: "Empty";
+};
+export declare function debug(self: ClashTank): string;
+export declare function eq(a: ClashTank, b: ClashTank): boolean;
+export declare function awaited<T>(future: Promise<T>): std.Call<T>;
+
 // ClashTone.ts
 export type ClashTone = {
     hz: number;

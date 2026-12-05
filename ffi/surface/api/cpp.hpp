@@ -1607,6 +1607,11 @@ namespace api {
 	};
 	struct clash_Change_Clear {
 	};
+	struct clash_Tank_TOutput {
+		::std::uint8_t _0;
+	};
+	struct clash_Tank_Empty {
+	};
 	struct clash_Shift_Up {
 		::std::uint8_t _0;
 	};
@@ -1792,6 +1797,10 @@ namespace api {
 	inline bool operator==(const ::api::clash_Change &a_2, const ::api::clash_Change &b_);
 	inline bool operator!=(const ::api::clash_Change &a_2, const ::api::clash_Change &b_);
 	inline ::api::buf clash_Change_debug(const ::api::clash_Change &self);
+	inline bool operator==(const ::api::clash_Tank &a_2, const ::api::clash_Tank &b_);
+	inline bool operator!=(const ::api::clash_Tank &a_2, const ::api::clash_Tank &b_);
+	inline ::api::buf clash_Tank_debug(const ::api::clash_Tank &self);
+	template <class F0> inline ::api::clash_Tank_awaited_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> clash_Tank_awaited(F0 future_);
 	inline bool operator==(const ::api::clash_Shift_ &a_2, const ::api::clash_Shift_ &b_);
 	inline bool operator!=(const ::api::clash_Shift_ &a_2, const ::api::clash_Shift_ &b_);
 	inline ::api::buf clash_Shift_debug(const ::api::clash_Shift_ &self);
@@ -2522,12 +2531,16 @@ namespace api {
 	struct clash_Change_Set;
 	struct clash_Change_Clear;
 	using clash_Change = ::std::variant<clash_Change_Set, clash_Change_Clear>;
+	struct clash_Tank_TOutput;
+	struct clash_Tank_Empty;
+	using clash_Tank = ::std::variant<clash_Tank_TOutput, clash_Tank_Empty>;
 	struct clash_Shift_Up;
 	struct clash_Shift_Down;
 	struct clash_Shift_Tag;
 	using clash_Shift_ = ::std::variant<clash_Shift_Up, clash_Shift_Down, clash_Shift_Tag>;
 	using Clash_after_future = ::api::future<detail::Clash_after_future_op>;
 	using Clash_tagged_future = ::api::future<detail::Clash_tagged_future_op>;
+	template <class T, bool Throws = false> using clash_Tank_awaited_future = ::api::future<detail::clash_Tank_awaited_future_op<T, Throws>>;
 	using Waiter_poll_future_future = ::api::future<detail::Waiter_poll_future_future_op>;
 	using Feed_next_future = ::api::future<detail::Feed_next_future_op>;
 	using Countdown_next_future = ::api::future<detail::Countdown_next_future_op>;

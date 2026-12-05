@@ -447,6 +447,18 @@ export declare function debug(self: ClashTag): string;
 export declare function eq(a: ClashTag, b: ClashTag): boolean;
 export declare function number(self: ClashTag): number;
 
+// ClashTank.ts
+import * as std from "@rust2/std";
+export type ClashTank = {
+    tag: "TOutput";
+    _0: number;
+} | {
+    tag: "Empty";
+};
+export declare function debug(self: ClashTank): string;
+export declare function eq(a: ClashTank, b: ClashTank): boolean;
+export declare function awaited<T>(future: Promise<T>): std.Call<T>;
+
 // ClashTone.ts
 export type ClashTone = {
     hz: number;
@@ -2110,6 +2122,7 @@ import type { ClashOp } from "./ClashOp.ts";
 import type { ClashShift } from "./ClashShift.ts";
 import type { ClashSpan } from "./ClashSpan.ts";
 import type { ClashTag } from "./ClashTag.ts";
+import type { ClashTank } from "./ClashTank.ts";
 import type { ClashTone } from "./ClashTone.ts";
 import type { ClashTone_ } from "./ClashTone_.ts";
 import type { ClashUnderscored } from "./ClashUnderscored.ts";
@@ -2354,6 +2367,7 @@ export declare function p_awaited(f: number, w$: number): [boolean, unknown];
 export declare function p_awaited_send(f: number, w$: number): [boolean, unknown];
 export declare function p_both(f: number, w$: number): [boolean, unknown];
 export declare function p_byte_len(f: number, w$: number): [boolean, std.u64];
+export declare function p_clash_Tank_awaited(f: number, w$: number): [boolean, unknown];
 export declare function p_consume(f: number, w$: number): [boolean, number];
 export declare function p_corner_later(f: number, w$: number): [boolean, [number, number]];
 export declare function p_counted(f: number, w$: number): [boolean, std.Result<number, Error_>];
@@ -2686,6 +2700,7 @@ export declare function w_clash_Shift_(p: number, v: ClashShift): void;
 export declare function w_clash_Span(p: number, v: ClashSpan): void;
 export declare function w_clash_TONE(p: number, v: ClashTone_): void;
 export declare function w_clash_Tag(p: number, v: ClashTag): void;
+export declare function w_clash_Tank(p: number, v: ClashTank): void;
 export declare function w_clash_Tone(p: number, v: ClashTone): void;
 export declare function w_clash_Underscored(p: number, v: ClashUnderscored): void;
 export declare function w_macros_Streams(p: number, v: MacrosStreams): void;

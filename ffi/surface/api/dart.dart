@@ -1068,6 +1068,20 @@ final class ClashChangeSet extends ClashChange {
 final class ClashChangeClear extends ClashChange {
 	const ClashChangeClear();
 }
+sealed class ClashTank {
+	const ClashTank();
+	String debug();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	static Cancelable<T> awaited<T>(Future<T> future);
+}
+final class ClashTankTOutput extends ClashTank {
+	final int $0;
+	const ClashTankTOutput(this.$0);
+}
+final class ClashTankEmpty extends ClashTank {
+	const ClashTankEmpty();
+}
 sealed class ClashShift {
 	const ClashShift();
 	String debug();
