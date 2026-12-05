@@ -192,7 +192,7 @@ func lossy_(b []byte) string {
 }
 
 // hex128_ is v in lowercase hex, zero-padded to width digits.
-func hex128_(v rt.U128, width int) string {
+func hex128_(v std.U128, width int) string {
 	s := v.Big().Text(16)
 	return strings.Repeat("0", max(0, width-len(s))) + s
 }
@@ -272,7 +272,7 @@ pub(crate) fn emit(t: &Transcript) -> String {
 		e.reserved.insert(name.to_string());
 	}
 	for package in [
-		"fmt", "strings", "errors", "unicode", "utf8", "math", "context", "slices", "rt", "io",
+		"fmt", "strings", "errors", "unicode", "utf8", "math", "context", "slices", "rt", "std", "io",
 	] {
 		e.reserved.insert(package.to_string());
 	}
@@ -280,9 +280,16 @@ pub(crate) fn emit(t: &Transcript) -> String {
 		e.imports.insert(package.to_string());
 	}
 	e.rt();
+	e.rs_std();
 	let mut body = String::new();
 	e.steps(&t.steps, &mut body);
-	let imports: String = e.imports.iter().map(|i| format!("\t\"{i}\"\n")).collect();
+	// A path, quoted, or an import already named and quoted.
+	let imports: String = (e.imports.iter())
+		.map(|i| match i.contains('"') {
+			true => format!("\t{i}\n"),
+			false => format!("\t\"{i}\"\n"),
+		})
+		.collect();
 	format!(
 		"// Code generated from fixtures/api/examples/transcript.rs by tests/fixtures/transcript. DO NOT EDIT.\n\npackage main\n\nimport (\n{imports})\n\n// script runs the transcript through the generated Go.\nfunc script() {{\n{body}}}\n{PRELUDE}"
 	)
@@ -451,6 +458,13 @@ impl Emitter<'_> {
 	fn std(&mut self, path: &str) -> String {
 		self.imports.insert(path.to_string());
 		path.rsplit('/').next().unwrap().to_string()
+	}
+
+	/// rust2-std's package, which holds the types every export shares, imported.
+	fn rs_std(&mut self) -> String {
+		self.imports
+			.insert(format!("std \"{}\"", super::super::go_std_module()));
+		"std".to_string()
 	}
 
 	/// The runtime's package, imported.
@@ -871,10 +885,10 @@ impl Emitter<'_> {
 			Kind::Bool(b) => b.to_string(),
 			Kind::Int(n) => match &base {
 				Type::U128 => {
-					let rt = self.rt();
+					let std = self.rs_std();
 					let v = n.magnitude;
 					assert!(!n.negative, "a negative u128");
-					format!("{rt}.U128{{Hi: {:#x}, Lo: {:#x}}}", (v >> 64) as u64, v as u64)
+					format!("{std}.U128{{Hi: {:#x}, Lo: {:#x}}}", (v >> 64) as u64, v as u64)
 				}
 				Type::Int(int) | Type::NonZero(int) => format!("{}({n})", go_int(*int)),
 				ty => match unref(&e.ty).base() {
@@ -897,15 +911,15 @@ impl Emitter<'_> {
 					format!("[{n}]byte{{{}}}", items.join(", "))
 				}
 				_ => {
-					let rt = self.rt();
-					format!("{rt}.NewBytes([]byte({}))", bytes(b))
+					let std = self.rs_std();
+					format!("{std}.NewBytes([]byte({}))", bytes(b))
 				}
 			},
 			Kind::Duration(secs, nanos) => {
-				let rt = self.rt();
+				let std = self.rs_std();
 				match (secs, nanos) {
-					(0, 0) => format!("{rt}.Duration{{}}"),
-					_ => format!("must_({rt}.NewDuration({secs}, {nanos}))"),
+					(0, 0) => format!("{std}.Duration{{}}"),
+					_ => format!("must_({std}.NewDuration({secs}, {nanos}))"),
 				}
 			}
 			Kind::Socket(addr) => self.socket(addr, &base),
@@ -1216,26 +1230,26 @@ impl Emitter<'_> {
 	fn coerce(&mut self, v: &str, have: &Type, want: &Type) -> String {
 		match (unref(have).base(), want) {
 			(Type::SocketAddr(Family::V4), Type::SocketAddr(Family::Any)) => {
-				format!("{}.SocketAddrFromV4({v})", self.rt())
+				format!("{}.SocketAddrFromV4({v})", self.rs_std())
 			}
 			(Type::SocketAddr(Family::V6), Type::SocketAddr(Family::Any)) => {
-				format!("{}.SocketAddrFromV6({v})", self.rt())
+				format!("{}.SocketAddrFromV6({v})", self.rs_std())
 			}
-			(Type::IpAddr(Family::V4), Type::IpAddr(Family::Any)) => format!("{}.IpAddrFromV4({v})", self.rt()),
-			(Type::IpAddr(Family::V6), Type::IpAddr(Family::Any)) => format!("{}.IpAddrFromV6({v})", self.rt()),
-			(Type::Array(_), Type::Slice | Type::Vec | Type::Bytes) => format!("{}.NewBytes({v}[:])", self.rt()),
+			(Type::IpAddr(Family::V4), Type::IpAddr(Family::Any)) => format!("{}.IpAddrFromV4({v})", self.rs_std()),
+			(Type::IpAddr(Family::V6), Type::IpAddr(Family::Any)) => format!("{}.IpAddrFromV6({v})", self.rs_std()),
+			(Type::Array(_), Type::Slice | Type::Vec | Type::Bytes) => format!("{}.NewBytes({v}[:])", self.rs_std()),
 			_ => v.to_string(),
 		}
 	}
 
 	fn socket(&mut self, addr: &std::net::SocketAddr, want: &Type) -> String {
-		let rt = self.rt();
+		let std = self.rs_std();
 		let (value, family) = match addr {
 			std::net::SocketAddr::V4(a) => {
 				let ip: Vec<String> = a.ip().octets().iter().map(|o| o.to_string()).collect();
 				(
 					format!(
-						"{rt}.SocketAddrV4{{IP: {rt}.Ipv4Addr{{{}}}, Port: {}}}",
+						"{std}.SocketAddrV4{{IP: {std}.Ipv4Addr{{{}}}, Port: {}}}",
 						ip.join(", "),
 						a.port()
 					),
@@ -1246,7 +1260,7 @@ impl Emitter<'_> {
 				let ip: Vec<String> = a.ip().octets().iter().map(|o| o.to_string()).collect();
 				(
 					format!(
-						"{rt}.SocketAddrV6{{IP: {rt}.Ipv6Addr{{{}}}, Port: {}, FlowInfo: {}, ScopeID: {}}}",
+						"{std}.SocketAddrV6{{IP: {std}.Ipv6Addr{{{}}}, Port: {}, FlowInfo: {}, ScopeID: {}}}",
 						ip.join(", "),
 						a.port(),
 						a.flowinfo(),
@@ -1257,25 +1271,25 @@ impl Emitter<'_> {
 			}
 		};
 		match want {
-			Type::SocketAddr(Family::Any) => format!("{rt}.SocketAddrFrom{family}({value})"),
+			Type::SocketAddr(Family::Any) => format!("{std}.SocketAddrFrom{family}({value})"),
 			_ => value,
 		}
 	}
 
 	fn ip(&mut self, ip: &std::net::IpAddr, want: &Type) -> String {
-		let rt = self.rt();
+		let std = self.rs_std();
 		let (value, family) = match ip {
 			std::net::IpAddr::V4(ip) => {
 				let o: Vec<String> = ip.octets().iter().map(|o| o.to_string()).collect();
-				(format!("{rt}.Ipv4Addr{{{}}}", o.join(", ")), "V4")
+				(format!("{std}.Ipv4Addr{{{}}}", o.join(", ")), "V4")
 			}
 			std::net::IpAddr::V6(ip) => {
 				let o: Vec<String> = ip.octets().iter().map(|o| o.to_string()).collect();
-				(format!("{rt}.Ipv6Addr{{{}}}", o.join(", ")), "V6")
+				(format!("{std}.Ipv6Addr{{{}}}", o.join(", ")), "V6")
 			}
 		};
 		match want {
-			Type::IpAddr(Family::Any) => format!("{rt}.IpAddrFrom{family}({value})"),
+			Type::IpAddr(Family::Any) => format!("{std}.IpAddrFrom{family}({value})"),
 			_ => value,
 		}
 	}
@@ -1624,21 +1638,21 @@ impl Emitter<'_> {
 		match ty {
 			Type::Bool => "bool".to_string(),
 			Type::Int(int) | Type::NonZero(int) => go_int(*int).to_string(),
-			Type::U128 => format!("{}.U128", self.rt()),
+			Type::U128 => format!("{}.U128", self.rs_std()),
 			Type::F32 => "float32".to_string(),
 			Type::F64 => "float64".to_string(),
 			Type::Char => "rune".to_string(),
 			Type::Str | Type::String | Type::Path | Type::PathBuf => "string".to_string(),
-			Type::Slice | Type::Vec | Type::Bytes => format!("{}.Bytes", self.rt()),
+			Type::Slice | Type::Vec | Type::Bytes => format!("{}.Bytes", self.rs_std()),
 			Type::Array(n) => format!("[{n}]byte"),
-			Type::Duration => format!("{}.Duration", self.rt()),
+			Type::Duration => format!("{}.Duration", self.rs_std()),
 			Type::SocketAddr(family) => {
 				let name = match family {
 					Family::Any => "SocketAddr",
 					Family::V4 => "SocketAddrV4",
 					Family::V6 => "SocketAddrV6",
 				};
-				format!("{}.{name}", self.rt())
+				format!("{}.{name}", self.rs_std())
 			}
 			Type::IpAddr(family) => {
 				let name = match family {
@@ -1646,7 +1660,7 @@ impl Emitter<'_> {
 					Family::V4 => "Ipv4Addr",
 					Family::V6 => "Ipv6Addr",
 				};
-				format!("{}.{name}", self.rt())
+				format!("{}.{name}", self.rs_std())
 			}
 			Type::List(_, inner) => format!("[]{}", self.go(inner)),
 			Type::Option(inner) => match inner.base() {

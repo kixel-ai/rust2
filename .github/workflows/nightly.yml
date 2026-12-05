@@ -85,6 +85,29 @@ jobs:
           read -ra modules <<<"$MODULES"
           nix develop --command nix shell --inputs-from . nixpkgs#strace --command python3 -I sh/coverage.py "${modules[@]}"
 
+  driver-windows:
+    name: Driver tests (Windows MSVC)
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install just and nextest
+        uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+        with:
+          tool: just,cargo-nextest
+
+      # Run on the runner's MSVC host, with the nightly and components from rust-toolchain.toml.
+      - name: Test
+        shell: bash
+        run: |
+          rustc --version --verbose
+          just driver test
+
   ts:
     name: Packages
     runs-on: ubuntu-24.04-arm
@@ -390,7 +413,7 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
             # Both checks use the same export and static library.
-            just ffi::moq-cpp '' ffi::moq-swift
+            just ffi moq-cpp '' moq-swift
           else
             just ffi moq-cpp
           fi
@@ -633,7 +656,7 @@ jobs:
   # schedule, which runs main, gets the write token: a dispatch can run any branch.
   report:
     name: Report
-    needs: [bindings, unity, gate, coverage, ts, bench, ffi-api, ffi, ffi-shapes, ffi-corpus, ffi-web, ffi-sanitize, ffi-cpp, ffi-android, ffi-react-native-host, ffi-react-native-android, ffi-react-native-ios, ffi-bench, census]
+    needs: [bindings, unity, gate, coverage, driver-windows, ts, bench, ffi-api, ffi, ffi-shapes, ffi-corpus, ffi-web, ffi-sanitize, ffi-cpp, ffi-android, ffi-react-native-host, ffi-react-native-android, ffi-react-native-ios, ffi-bench, census]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

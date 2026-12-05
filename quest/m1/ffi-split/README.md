@@ -20,4 +20,3 @@ Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`):
 ## Related
 
 - [Ref and RefMut](/quest/m1/ffi-refs/README.md) - benefits from fast stable backend builds once split
-- [Decouple Nix dev shells and stable toolchain pin](/quest/m1/nix-toolchain-decoupling.md) - gives each split language crate a focused dev shell

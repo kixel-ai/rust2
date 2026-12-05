@@ -1,25 +1,36 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# Each module names its file, so loading this one lists no project's directory.
-
-# The TypeScript driver, in the nightly workspace: `just ts <recipe>`.
-mod ts 'ts/justfile'
-
-# The C exporter, in the nightly workspace: `just ffi <recipe>`.
-mod ffi 'ffi/justfile'
-
-# The model checker, its own workspace on moq's stable toolchain: `just kla <recipe>`.
-mod kla 'kla/justfile'
-
-# The workspace releaser, its own workspace on the repo's stable toolchain: `just release <recipe>`.
-mod release 'release/justfile'
-
-# The drivers' shared front end, in the nightly workspace: `just driver <recipe>`.
-mod driver 'driver/justfile'
-
 # List the available development commands.
 default:
     @just --list
+
+# Open only the requested justfile. Run from the caller's directory so the
+# project recipes can still resolve paths relative to it.
+
+# Run a TypeScript driver recipe.
+[no-cd, positional-arguments]
+ts *args:
+    @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "ts/justfile") }} "$@"
+
+# Run an FFI exporter recipe.
+[no-cd, positional-arguments]
+ffi *args:
+    @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "ffi/justfile") }} "$@"
+
+# Run a model checker recipe.
+[no-cd, positional-arguments]
+kla *args:
+    @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "kla/justfile") }} "$@"
+
+# Run a workspace release recipe.
+[no-cd, positional-arguments]
+release *args:
+    @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "release/justfile") }} "$@"
+
+# Run a compiler driver recipe.
+[no-cd, positional-arguments]
+driver *args:
+    @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "driver/justfile") }} "$@"
 
 # Lint what the branch changed since BASE: the merge group's base, or origin/main locally.
 check $BASE="":

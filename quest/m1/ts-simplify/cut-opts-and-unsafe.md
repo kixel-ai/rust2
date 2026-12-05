@@ -4,7 +4,7 @@
 
 Delete the CPU micro-optimization passes (`mir/fuse.rs`, `mir/scalar.rs`, `mir/encode.rs`, `mir/inline.rs`) and raw-pointer-dereference/union/`std::alloc`/copy-fixpoint analyses (`pointer.rs`'s deref/arithmetic/provenance machinery, `mir/origin.rs`, `copy.rs`'s whole-program fixpoint, `mir/alloc.rs`, `unions.rs`, `alloc.rs`), replacing them with a simple safe-Rust internal lowering (in-place mutation for `!Copy` structs/collections, recursive per-type deep copy for by-value `Copy` aggregates, `{ v }` boxes for address-taken locals, and object/key or element places for non-local `&mut` targets) that keeps all safe-Rust lowerings working (including enum narrowing in `mir/decided.rs` and one-element safe slice backing), refuses raw-pointer dereference/arithmetic, unions, and `std::alloc` loudly at their spans, and eliminates the `out$` `Uint8Array` memory retention leak and broken non-root calling conventions.
 
-Non-goals: pruning exotic `std` collections/runtime modules or wiring `@rust2/std` boundary `Ref<T>`/`RefMut<T>` (owned by [prune-std-and-boundary-ref](/quest/m2/ts-simplify/prune-std-and-boundary-ref.md)).
+Non-goals: pruning exotic `std` collections/runtime modules or wiring `@rust2/std` boundary `Ref<T>`/`RefMut<T>` (owned by [prune-std-and-boundary-ref](/quest/m1/ts-simplify/prune-std-and-boundary-ref.md)).
 
 ## Plan
 
