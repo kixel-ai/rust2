@@ -4,13 +4,14 @@ A releaser for Rust workspaces, replacing release-plz ([epic](/quest/m1/release/
 `rust2-release plan` reads git history, crates.io's sparse index, and each crate's published
 `.crate`, checks each changed library's API against the published one, and prints each publishable
 crate's next version and why, without writing anything. [`bump`](#bump) applies that plan to the
-manifests and `Cargo.lock`, and [`publish`](#publish) uploads, tags, and releases a release commit's
-crates.
+manifests and `Cargo.lock`, [`publish`](#publish) uploads, tags, and releases a release commit's
+crates, and [`run`](#run) drives all three as a release branch's one CI step.
 
 ```bash
 rust2-release plan [--json] [--manifest-path PATH] [--index URL|DIR]
 rust2-release bump [--json] [--manifest-path PATH] [--index URL|DIR]
 rust2-release publish [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
+rust2-release run --bot LOGIN [--dry-run] [--json] [--manifest-path PATH] [--index URL]
 ```
 
 `--index` reads published versions and archives from another sparse index, or a directory in its
@@ -139,6 +140,8 @@ None is needed. A workspace may add, in its root `Cargo.toml`:
 groups = { kuic = ["kuic", "kuic-sock", "kongest"], kio = ["kio", "kio-macros"] }
 # Run by the bumper after it edits manifests.
 post-bump = ["just", "rs", "cargo-nix"]
+# Run by `run` before a direct patch push and before publishing any batch.
+pre-release = ["quest", "check", "--release"]
 # An external API checker, for what rustdoc cannot see.
 check = ["just", "api-diff", "--json"]
 ```
@@ -248,3 +251,86 @@ and an untagged version published from an earlier commit in its history: that ba
 `--commit` at its own commit, never by tagging a newer one. An untagged version published from a
 commit outside that history, or one the repository lacks, is skipped with a warning. Publishing needs an http(s) index whose `config.json` names its
 `api`; a non-crates.io one is passed to Cargo as the registry `rust2-release`.
+
+## `run`
+
+`run` is the release branch's one entry point, such as `stable`'s, run by CI on each push to it.
+It releases the branch checked out at `HEAD` in three steps:
+
+1. **Finish recorded batches.** Each release commit carries `.rust2-release.json` at the
+   workspace root, the authoritative record of its batch:
+
+   ```json
+   {"base_sha": "<the branch commit it was planned from>", "gated": false,
+    "crates": [{"name": "moq-relay", "version": "0.17.19"}, {"name": "kuic", "version": "0.3.0", "bootstrap": true}]}
+   ```
+
+   `run` walks the branch's first-parent commits that changed the record, newest first, and
+   trusts one only when GitHub says the release itself made it:
+   - `gated: false`: a single-parent commit whose first parent is `base_sha`, authored by the
+     `--bot` account, that no pull request into the branch landed.
+   - `gated: true`: the merge commit (merge or squash) of a merged pull request into the branch
+     that the `--bot` account opened from `rust2-release/<branch>`, whose first parent is
+     `base_sha`. A Release PR merged after the branch moved is not trusted, and is planned anew.
+
+   An untrusted record is skipped with a warning; the plan from `HEAD` covers its changes, so a
+   promotion that edits the record or bumps by hand never skips the API checks. Each trusted
+   batch missing an upload, its tag at its own commit, its GitHub Release, or (for a `bootstrap`
+   crate) its trusted publisher is finished oldest first: the `pre-release` gate, then
+   [`publish`](#publish) at that commit with the record's members, then each `bootstrap` crate's
+   Trusted Publishing registration for this repository's workflow (`GITHUB_WORKFLOW_REF`), with
+   `CARGO_REGISTRY_TOKEN`, which needs crates.io's `trusted-publishing` scope. The walk stops at
+   the newest trusted batch already finished.
+2. **Plan and bump `HEAD`** in a scratch worktree (into the workspace's own target directory), as
+   [`bump`](#bump) does, then write the record of each crate whose next version is not published,
+   and commit both as `--bot` (its `noreply` email, so GitHub maps it to the account). A crate the
+   index lacks entirely is recorded as `bootstrap`. Nothing to release ends the run.
+3. **Release it.**
+   - Patch-only (`requires_gate` false): the `pre-release` gate, a plain push of the commit to the
+     branch (never forced: if the branch moved, the push fails and the next run plans from its new
+     head), the gate again, then [`publish`](#publish) at the commit. No pull request is opened.
+   - Gated: force-push the commit to `rust2-release/<branch>` and open a Release PR into the
+     branch, or update the open one. An open Release PR whose record matches the new one, same
+     base and batch, is left alone, so commits added to it (such as `MIGRATE.md`) stay. Its
+     description shows the plan and its breaks; only the record in the branch publishes. Merging
+     it lands the record, and the next run publishes the merge commit in step 1.
+
+`--dry-run` does all of it but pushing, opening or updating pull requests, and publishing, running
+the gate where a real run would. `--json` prints the plan from `HEAD` on stdout, for a step that
+writes `MIGRATE.md` onto the Release PR.
+
+`run` needs a branch checked out (not a detached `HEAD`) with its full history and tags, `origin`
+pushable by the bot, `GITHUB_REPOSITORY` and `GITHUB_TOKEN` (the bot's) once it reads or opens pull
+requests, and what [`publish`](#publish) needs. A minimal workflow:
+
+```yaml
+name: release
+on:
+  push:
+    branches: [stable]
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_KEY }}
+      - uses: actions/checkout@v5
+        with:
+          ref: stable
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+      - uses: dtolnay/rust-toolchain@stable
+      - run: nix run github:kixel-ai/rust2#release -- run --bot '${{ steps.app.outputs.app-slug }}[bot]'
+        env:
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+```
+
+The App must be a bypass actor of the branch's ruleset, so its patch commit lands without a pull
+request, and `concurrency` serializes runs so two never release one batch.

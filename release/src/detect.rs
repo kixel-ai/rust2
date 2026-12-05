@@ -7,13 +7,13 @@ use std::process::Command;
 
 use anyhow::{Context, Result, ensure};
 use semver::{Version, VersionReq};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::archive::{Baseline, generated};
 use crate::workspace::{Crate, Dep, Target};
 
 /// A commit touching the crate since its baseline.
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Commit {
 	pub sha: String,
 	pub subject: String,
