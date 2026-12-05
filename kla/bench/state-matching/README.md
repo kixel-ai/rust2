@@ -84,7 +84,7 @@ collision risk. [Choice of default](https://github.com/kixel-ai/rust2/pull/1234#
 ## Cyclic liveness
 
 The alternating bit workload reaches 810,000 distinct states through 12,744,000 steps, 112 inline
-bytes each plus four channel allocations. Its `Progress` property, that the first link's
+bytes each plus up to four channel allocations. Its `Progress` property, that the first link's
 receiver advances each time it waits, holds only after the liveness analysis prunes and
 re-splits components 20 times for a strongly fair class enabled but never taken, and drops 4
 that starve a weakly fair one: 21 Tarjan passes. Promising receives only weak fairness breaks it.

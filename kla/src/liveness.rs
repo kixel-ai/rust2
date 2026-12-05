@@ -108,9 +108,9 @@ impl<M: Fair> Checker<M> {
 	///
 	/// # Panics
 	///
-	/// If [`step`](crate::Machine::step) changes a machine it refuses an event in, or
-	/// [`fairness`](Fair::fairness) promises one class both weak and strong fairness on steps
-	/// between different states.
+	/// In a debug build, if [`step`](crate::Machine::step) changes a machine it refuses an event
+	/// in; or if [`fairness`](Fair::fairness) promises one class both weak and strong fairness
+	/// on steps between different states.
 	///
 	/// ```
 	/// use kla::{Disabled, Explore, Fair, Fairness, Machine, Property};
@@ -249,6 +249,10 @@ struct Graph<'p, M: Fair, K: Matching<M>> {
 impl<M: Fair, K: Matching<M>> Record<M, K> for Graph<'_, M, K> {
 	fn visit(&mut self, state: &M, probe: K::Probe, index: u32) -> bool {
 		self.index.insert(state, probe, index)
+	}
+
+	fn seen(&self, state: &M, probe: K::Probe) -> bool {
+		self.index.get(state, probe).is_some()
 	}
 
 	fn expand(&mut self, state: &M) {

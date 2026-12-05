@@ -348,7 +348,7 @@ impl<M: Explore> Checker<M> {
 	///
 	/// # Panics
 	///
-	/// If [`step`](Machine::step) changes a machine it refuses an event in.
+	/// In a debug build, if [`step`](Machine::step) changes a machine it refuses an event in.
 	pub fn check(self) -> Result<Stats, Error<M>> {
 		match self.search(true, |_, _| false) {
 			Search::Done(stats, _) => Ok(stats),
@@ -364,7 +364,7 @@ impl<M: Explore> Checker<M> {
 	///
 	/// # Panics
 	///
-	/// If [`step`](Machine::step) changes a machine it refuses an event in.
+	/// In a debug build, if [`step`](Machine::step) changes a machine it refuses an event in.
 	pub fn find(self, goal: impl Fn(&M, bool) -> bool) -> Result<Option<Trace<M>>, Exceeded<M>> {
 		match self.search(false, goal) {
 			Search::Found(trace) => Ok(Some(trace)),
@@ -403,6 +403,9 @@ trait Record<M: Machine, K: Matching<M>> {
 	/// new.
 	fn visit(&mut self, state: &M, probe: K::Probe, index: u32) -> bool;
 
+	/// Whether `state`, whose probe is `probe`, was visited, marking nothing.
+	fn seen(&self, state: &M, probe: K::Probe) -> bool;
+
 	/// The next state in index order is about to be expanded.
 	fn expand(&mut self, state: &M);
 
@@ -423,6 +426,10 @@ impl<M, K: Matching<M>> Default for Visited<M, K> {
 impl<M: Machine, K: Matching<M>> Record<M, K> for Visited<M, K> {
 	fn visit(&mut self, state: &M, probe: K::Probe, _: u32) -> bool {
 		self.0.insert(state, probe, ())
+	}
+
+	fn seen(&self, state: &M, probe: K::Probe) -> bool {
+		self.0.get(state, probe).is_some()
 	}
 
 	fn expand(&mut self, _: &M) {}
@@ -519,15 +526,20 @@ fn search<M: Explore, K: Matching<M>>(
 				panic!("more than 2^32 states");
 			};
 			let probe = K::probe(next);
-			if !record.visit(next, probe, child) {
-				record.step(&state, &event, next, probe);
-				continue;
-			}
 			let bound = match bounds {
 				Bounds { states: Some(n), .. } if stats.distinct >= n => Some(Bound::States(n)),
 				Bounds { depth: Some(d), .. } if stats.depth >= d => Some(Bound::Depth(d)),
 				_ => None,
 			};
+			// At a bound, only look `next` up, so a state past it never grows the table.
+			let new = match bound {
+				Some(_) => !record.seen(next, probe),
+				None => record.visit(next, probe, child),
+			};
+			if !new {
+				record.step(&state, &event, next, probe);
+				continue;
+			}
 			if let Some(bound) = bound {
 				passed = Some(Exceeded {
 					bound,
