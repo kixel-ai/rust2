@@ -17,11 +17,6 @@ ts *args:
 ffi *args:
     @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "ffi/justfile") }} "$@"
 
-# Run a Go translator recipe.
-[no-cd, positional-arguments]
-go *args:
-    @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "go/justfile") }} "$@"
-
 # Run a model checker recipe.
 [no-cd, positional-arguments]
 kla *args:
@@ -73,7 +68,6 @@ fix:
     cargo sort --no-format ffi/runtime/std
     just ts fix
     just ffi fix
-    just go fix
     just driver fix
     just kla fix
     just release fix
