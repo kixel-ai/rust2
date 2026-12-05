@@ -767,10 +767,10 @@ operations carry what the executor needs of its library's threads.
   would contend for; borrowed mutably by no export, through `&mut self`, a `&mut`
   parameter, or a closure lent one; and its clone owns no state that changes behind `&`.
   For that last, what a field reaches through an `Arc`, an `Rc`, or a shared reference,
-  the clone shares, and any other field must clone by a derived `Clone` or std's, with no
+  the clone shares, and any other field must clone by a built-in derived `Clone` or std's, with no
   `Drop` of its own, and hold only such values. So a `Mutex`, `OnceLock`, or atomic it
   owns, even behind a `Box`, keeps copies apart, as does a raw pointer, or a `Clone` or
-  `Drop` written by hand, which may count clones. std's `Clone` of a `Copy` type copies
+  `Drop` written by hand or by another macro, even one marked `#[automatically_derived]`, which may count clones. std's `Clone` of a `Copy` type copies
   it. The one difference: every C++ copy of a shared object is one Rust value, so
   `Arc::strong_count`, `Rc::strong_count`, or a weak count of what it holds counts one for
   all of them, where Rust's clones would count one each. Of moq's types, `path`, `timestamp`, and `url`
@@ -941,7 +941,7 @@ the rest cross encoded.
   `toString()`, `Debug` `debug()`, and `Default` a companion's `default()`. An **opaque
   value** is a class with an internal constructor, so only Rust makes one: of no more than
   8 bytes on every target, with no padding, fields of integers, `bool`s, and `char`s alone, nested or not, and a
-  derived or std `PartialEq`, a value class over a `Long`, compared by its bits, which
+  built-in derived or std `PartialEq`, a value class over a `Long`, compared by its bits, which
   allocates nothing unless Kotlin boxes it, as in a `List` or a nullable; otherwise a class of a `Long` for each 64-bit word of its bytes, which allocates
   nothing where the JIT sees it does not escape, whose `==` is Rust's, and whose `hashCode` is Rust's `Hash`, or 0
   without one, since none Kotlin computes agrees with its `==`. Either is shared by reference, so it never changes: a `&mut
@@ -1103,7 +1103,7 @@ so Rust may call Python back from any thread meanwhile. A leaf keeps it: a `&sel
 `&mut self` method, or a read or write of a `pub` field, of a `Send` object, taking and
 returning only scalars, whose body and each `Deref`'s on the way the export proves, from
 their MIR, run no code but std's and the glue's in a bounded number of steps, or a
-`PartialEq` or `Hash` derived, or std's, down to primitives. A leaf waits on no lock and
+`PartialEq` or `Hash` of a built-in derive, or std's, down to primitives. A leaf waits on no lock and
 calls no Python, so it cannot deadlock on the GIL (`Abi::leaf` in `src/abi.rs` gives the
 argument, and `src/leaf.rs` the proof). The proof reads the MIR of the profile the export
 checks, release by default, with every arithmetic overflow asserted, which a profile may
