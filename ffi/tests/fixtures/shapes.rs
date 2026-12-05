@@ -61,7 +61,7 @@ enum Shape {
 	Object(Box<Shape>),
 }
 
-/// Each variant of the IR's `Type` (`src/ir.rs`), and how the shapes cover it: the
+/// Each variant of the IR's `Type` (`ir/src/ir.rs`), and how the shapes cover it: the
 /// [`Shape`] that builds it, or why none does. A new variant fails [`ir_covered`] until it
 /// is named here.
 const COVERED: &[(&str, &str)] = &[
@@ -1249,7 +1249,7 @@ fn cfg_out(lib: &str, path: &str) -> String {
 
 /// Each variant of the IR's `Type`, from its source.
 fn ir_variants() -> Vec<String> {
-	let ir = std::fs::read_to_string(manifest_dir().join("src").join("ir.rs")).unwrap();
+	let ir = std::fs::read_to_string(manifest_dir().join("ir").join("src").join("ir.rs")).unwrap();
 	// The declaration whatever its visibility, which only the crate needs.
 	let body = ir.split_once("enum Type {").expect("ir.rs declares Type").1;
 	let body = &body[..body.find("\n}").unwrap()];

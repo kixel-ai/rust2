@@ -4111,7 +4111,7 @@ fn gates_constants_by_build_constraint() {
 			krate: "gated".into(),
 			outside: 1,
 		},
-		span: rustc_span::DUMMY_SP,
+		span: rust2_ir::SourceSpan::DUMMY,
 		on: crate::ir::On(on),
 		docs: String::new(),
 		deprecated: None,

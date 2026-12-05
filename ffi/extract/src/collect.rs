@@ -28,19 +28,15 @@ use rustc_trait_selection::infer::InferCtxtExt;
 use rustc_trait_selection::traits::ObligationCtxt;
 use rustc_trait_selection::traits::query::evaluate_obligation::InferCtxtExt as _;
 
+use rust2_ir::SourceSpan;
+use rust2_ir::help::{BOTH, DEEPER, NOT_INFERRED, UNHELD, UNMET};
+use rust2_ir::report::{Refusal, Report, Why};
+
 use crate::ir::{
 	Access, Api, Callback, Closure, Collection, Constant, Dyn, Enum, Family, Field, Function, Held, Home, Int, Jni,
 	Literal, Mutability, Object, On, Order, Param, Path, Read, Receiver, Record, Task, TaskKind, Traits, Type, Variant,
 };
-
-/// Why something is refused: a construct, ranked by the census, and what it names.
-#[derive(Clone, Debug)]
-pub(crate) struct Why {
-	pub(crate) construct: &'static str,
-	pub(crate) detail: String,
-	/// Where else the reason lies, and what is there.
-	pub(crate) note: Option<(Span, String)>,
-}
+use crate::span::Spans;
 
 /// Types of crates that are no export, by crate and path, each exported as an object where
 /// some crate builds with it, and named at the facade's root by its role: `url::Url` as
@@ -55,30 +51,6 @@ const FOREIGN: [(&str, &str, &str); 5] = [
 	("std", "io::ErrorKind", "IoErrorKind"),
 	("std", "io::Error", "IoError"),
 ];
-
-/// The construct of another crate's type named both by value and in an `Arc`, whose handle
-/// holds the `Arc`.
-pub(crate) const BOTH: &str = "another crate's type both by value and in an Arc";
-
-/// The construct of an instance nesting generic types deeper than any type the API spells.
-pub(crate) const DEEPER: &str = "instance deeper than any type the API spells";
-
-/// The construct of an instance inference missed: a bug in the exporter, not the crate.
-pub(crate) const NOT_INFERRED: &str = "instance not inferred";
-
-/// What C can never hold: left out and listed in the census rather than refused, since
-/// exporting it would need constructors or returns the crate has no use for.
-pub(crate) const UNHELD: [&str; 5] = [
-	"object no export returns",
-	"value no export returns",
-	"generic type no export instantiates",
-	"type C never holds",
-	UNMET,
-];
-
-/// The construct of a type parameter bounded by another crate's trait that no export
-/// implements and C cannot: no value C holds could be passed for it.
-const UNMET: &str = "bound no type C holds meets";
 
 /// The construct of a field lent from a `repr(packed)` struct, where it may lie unaligned.
 const UNALIGNED: &str = "lent unaligned field";
@@ -142,16 +114,6 @@ fn trait_unsafety(tcx: TyCtxt<'_>, def_id: DefId) -> Option<Why> {
 		})
 }
 
-/// An item the export refuses, with every reason found.
-pub(crate) struct Refusal {
-	/// Its path from its crate's root.
-	pub(crate) path: String,
-	/// What kind of item it is: `fn`, `method`, `struct`, ...
-	pub(crate) kind: &'static str,
-	pub(crate) span: Span,
-	pub(crate) why: Vec<Why>,
-}
-
 /// What collection found.
 pub(crate) struct Collected {
 	pub(crate) api: Api,
@@ -176,26 +138,6 @@ pub(crate) struct Facade<'a> {
 	/// The `CARGO_PROFILE_*` variables that may override the profile, by
 	/// [`crate::ir::Profile::vars`].
 	pub(crate) vars: &'a std::collections::BTreeMap<String, Option<String>>,
-}
-
-/// What collection found in the facade, by paths from its root.
-pub(crate) struct Report {
-	pub(crate) package: String,
-	/// The facade's root, the first segment of its items' paths in the IR.
-	pub(crate) root: String,
-	pub(crate) refusals: Vec<Refusal>,
-	/// Records and enums exported as objects, since a field does not map: the first.
-	pub(crate) opaque: Vec<(String, Why)>,
-	/// Traits no foreign implementation can implement, left out: the first reason.
-	pub(crate) traits: Vec<(String, Why)>,
-	/// `poll_x` methods that do not map, left out since `x` exports as a future.
-	pub(crate) twins: Vec<String>,
-	/// `#[doc(hidden)]` items, by path.
-	pub(crate) hidden: Vec<String>,
-	/// Items C can never hold or call, by path, and why.
-	pub(crate) unheld: Vec<(String, Why)>,
-	/// Type aliases, which export nothing of their own.
-	pub(crate) aliases: Vec<String>,
 }
 
 /// How an exported crate's type is exported, once decided.
@@ -247,6 +189,8 @@ struct Instantiation<'tcx> {
 
 struct Collector<'a, 'tcx> {
 	tcx: TyCtxt<'tcx>,
+	/// The session's spans, which hold each span the API does.
+	spans: &'a Spans<'a>,
 	/// The trait solver's answers, which every pass asks again.
 	answers: &'a Answers<'tcx>,
 	/// Each `pub` item and its shortest path, in the order the walk met them.
@@ -407,7 +351,7 @@ fn order(tcx: TyCtxt<'_>) -> Vec<CrateNum> {
 }
 
 /// Collect the facade's API.
-pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>) -> Collected {
+pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Spans<'_>) -> Collected {
 	// A type at a crate's root, by the crate's name and its own.
 	let root = |krate: &str, name: &str| {
 		let krate = *tcx.crates(()).iter().find(|&&k| tcx.crate_name(k).as_str() == krate)?;
@@ -497,6 +441,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>) -> Collected
 	let answers = Answers::default();
 	let pass = |orphans: &rustc_data_structures::fx::FxHashSet<Key<'tcx>>, reach: &[DefId], barred: &[DefId]| {
 		let mut c = Collector {
+			spans,
 			tcx,
 			answers: &answers,
 			items: Vec::new(),
@@ -624,6 +569,11 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>) -> Collected
 }
 
 impl<'tcx> Collector<'_, 'tcx> {
+	/// The API's handle on `span`.
+	fn source(&self, span: Span) -> SourceSpan {
+		self.spans.source(span)
+	}
+
 	/// What collection found, and `path` without the facade's root.
 	fn report(&mut self, path: &[String]) -> (&mut Report, String) {
 		(&mut self.report, path[1..].join("::"))
@@ -1561,6 +1511,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 	}
 
 	fn refuse(&mut self, path: &[String], kind: &'static str, span: Span, why: Vec<Why>) {
+		let span = self.source(span);
 		let (report, path) = self.report(path);
 		match why.iter().find(|why| UNHELD.contains(&why.construct)) {
 			Some(unheld) => report.unheld.push((path, unheld.clone())),
@@ -1783,7 +1734,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 		// Looked up only once a link is found: rustc keeps a module's resolutions only where
 		// one of its items' docs links.
 		let mut resolutions = None;
-		crate::doc::canonical(&raw_docs(tcx, def_id), |path, ns| {
+		rust2_ir::doc::canonical(&raw_docs(tcx, def_id), |dest| {
+			let (path, ns) = crate::doc::preprocess(dest);
 			let map = *resolutions.get_or_insert_with(|| match module.as_local() {
 				Some(local) => tcx
 					.resolutions(())
@@ -1791,7 +1743,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 					.get(&rustc_hir::def_id::LocalModId::new_unchecked(local)),
 				None => Some(tcx.doc_link_resolutions(rustc_hir::def_id::ModId::new_unchecked(module))),
 			});
-			self.link(def_id, map?, path, ns)
+			self.link(def_id, map?, &path, ns)
 		})
 	}
 
@@ -1885,7 +1837,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 		Some(
 			deprecation
 				.note
-				.map_or_else(String::new, |note| crate::doc::plain(note.as_str())),
+				.map_or_else(String::new, |note| rust2_ir::doc::plain(note.as_str())),
 		)
 	}
 
@@ -1934,7 +1886,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 		}
 		// Number each kind in item order, with placeholders filled in by `define`.
 		for (def_id, path) in self.items.clone() {
-			let span = tcx.def_span(def_id);
+			let span = self.source(tcx.def_span(def_id));
 			let docs = self.docs(def_id);
 			let deprecated = self.deprecated(def_id);
 			let home = self.home(def_id);
@@ -2098,7 +2050,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 				},
 				shown: vec![self.report.root.clone(), "Level".to_string()],
 				args: Vec::new(),
-				span: tcx.def_span(def_id),
+				span: self.source(tcx.def_span(def_id)),
 				on: On::ALL,
 				docs: "`tracing::Level`: how verbose a span or event is, from the least to the most.".to_string(),
 				deprecated: None,
@@ -2169,7 +2121,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 				shown: [&[self.report.root.clone()][..], &path].concat(),
 				path,
 				args: Vec::new(),
-				span,
+				span: self.source(span),
 				on: On::ALL,
 				docs,
 				deprecated: self.deprecated(def_id),
@@ -2214,7 +2166,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 				Function {
 					path: path(name),
 					shown: shown(name),
-					span,
+					span: self.source(span),
 					on: On::ALL,
 					docs: docs.to_string(),
 					deprecated: None,
@@ -2335,7 +2287,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 			},
 			shown: vec![self.report.root.clone(), role.to_string()],
 			args: Vec::new(),
-			span,
+			span: self.source(span),
 			on: On::ALL,
 			docs: docs.to_string(),
 			deprecated: None,
@@ -2393,7 +2345,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 			}
 			// No value is one, so it is a handle C never holds, which no C enum is.
 			DefKind::Enum if tcx.adt_def(def_id).variants().is_empty() => self.object(site),
-			DefKind::Enum => match wide(tcx, def_id) {
+			DefKind::Enum => match wide(tcx, self.spans, def_id) {
 				Some(why) => Decl::Refused(why),
 				None => Decl::Enum(0),
 			},
@@ -3148,7 +3100,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 					let accessor = |receiver, params, ok, set| Function {
 						path: [&site.path[..], std::slice::from_ref(&name)].concat(),
 						shown: shown.clone(),
-						span,
+						span: self.source(span),
 						on: On::ALL,
 						docs: self.docs(field.did),
 						deprecated: self.deprecated(field.did),
@@ -3249,7 +3201,12 @@ impl<'tcx> Collector<'_, 'tcx> {
 		let (mutated, kept): (Vec<Function>, Vec<Function>) =
 			(methods.into_iter()).partition(|m| m.receiver == Some(Receiver::Mut));
 		for m in mutated {
-			self.refuse(&m.shown, "method", m.span, vec![why("`&mut self` of a value", "")]);
+			self.refuse(
+				&m.shown,
+				"method",
+				self.spans.span(m.span),
+				vec![why("`&mut self` of a value", "")],
+			);
 		}
 		kept
 	}
@@ -3267,7 +3224,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 				(_, true) => "`&mut self` of a value beside a JNI value",
 				_ => "`&mut self` of a value returning a Result",
 			};
-			self.refuse(&m.shown, "method", m.span, vec![why(construct, "")]);
+			self.refuse(&m.shown, "method", self.spans.span(m.span), vec![why(construct, "")]);
 		}
 		kept
 	}
@@ -4252,7 +4209,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 		// What interning costs, which the caller cannot see from the parameter's type.
 		let mut docs = self.docs(def_id);
 		for param in params.iter().filter(|p| p.interned) {
-			docs = crate::doc::note(
+			docs = rust2_ir::doc::note(
 				&docs,
 				&format!(
 					"`{}` must live as long as the program, so each distinct value passed is copied once and never freed: memory grows with each distinct value.",
@@ -4271,7 +4228,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 			(true, Some(ok)) => Ok(Function {
 				path,
 				shown,
-				span: tcx.def_span(def_id),
+				span: self.source(tcx.def_span(def_id)),
 				on: On::ALL,
 				docs,
 				deprecated: self.deprecated(def_id),
@@ -4617,7 +4574,10 @@ impl<'tcx> Collector<'_, 'tcx> {
 				return Err(Why {
 					construct: "ambiguous conversion",
 					detail: x.to_string(),
-					note: Some((tcx.def_span(*imp), format!("`{y}` converts too, which C passes alike"))),
+					note: Some((
+						self.source(tcx.def_span(*imp)),
+						format!("`{y}` converts too, which C passes alike"),
+					)),
 				});
 			}
 		}
@@ -4752,7 +4712,10 @@ impl<'tcx> Collector<'_, 'tcx> {
 						return Err(Why {
 							construct: "growing conversion",
 							detail: root.to_string(),
-							note: Some((tcx.def_span(imp), "applies past the recursion limit".to_string())),
+							note: Some((
+								self.source(tcx.def_span(imp)),
+								"applies past the recursion limit".to_string(),
+							)),
 						});
 					}
 					if !targets.iter().any(|&(y, o, _)| (y, o) == (x, outlives)) {
@@ -5953,7 +5916,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 				let mut why = why("'static borrow", input.to_string());
 				why.note = self.region_span(def_id, region).map(|span| {
 					let note = format!("`{region}` is `'static`, as a handle outlives every call");
-					(span, note)
+					(self.source(span), note)
 				});
 				errs.push(why);
 			}
@@ -6365,7 +6328,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 						self.api.constants.push(Constant {
 							path,
 							home,
-							span,
+							span: self.source(span),
 							on: On::ALL,
 							docs: self.docs(def_id),
 							deprecated: self.deprecated(def_id),
@@ -6386,7 +6349,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 			Ok(ok) => Some(Function {
 				path: path.clone(),
 				shown: path,
-				span,
+				span: self.source(span),
 				on: On::ALL,
 				docs: self.docs(def_id),
 				deprecated: self.deprecated(def_id),
@@ -6882,7 +6845,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 								let mut why = why(NOT_INFERRED, name);
 								let note =
 									format!("`{}` exports only at the instances it infers", strip_args(tcx, did));
-								why.note = Some((tcx.def_span(did), note));
+								why.note = Some((self.source(tcx.def_span(did)), note));
 								return Err(why);
 							}
 							// One public in its own crate exports by that path, in the next pass.
@@ -6953,7 +6916,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 					false => format!("{} `{}`", left.construct, left.detail),
 				};
 				let note = format!("C cannot implement `{}`: {reason}", self.tcx.def_path_str(tr));
-				refusal.note = Some((self.tcx.def_span(tr), note));
+				refusal.note = Some((self.source(self.tcx.def_span(tr)), note));
 			}
 			_ => {}
 		}
@@ -7250,7 +7213,7 @@ fn int(ty: Ty<'_>) -> Option<Int> {
 /// Why a plain enum cannot cross as the C `int32_t` every plain enum crosses as, whatever
 /// its `repr`: its first discriminant outside `i32`. An unsigned one past `i128::MAX` wraps
 /// through [`signed`], so its bits decide.
-fn wide(tcx: TyCtxt<'_>, def_id: DefId) -> Option<Why> {
+fn wide(tcx: TyCtxt<'_>, spans: &Spans<'_>, def_id: DefId) -> Option<Why> {
 	let adt = tcx.adt_def(def_id);
 	if !adt.variants().iter().all(|v| v.fields.is_empty()) {
 		return None;
@@ -7268,7 +7231,10 @@ fn wide(tcx: TyCtxt<'_>, def_id: DefId) -> Option<Why> {
 			(!fits).then(|| Why {
 				construct: "discriminant outside `i32`",
 				detail: format!("{} = {value}", variant.name),
-				note: Some((tcx.def_span(variant.def_id), "has this discriminant".to_string())),
+				note: Some((
+					spans.source(tcx.def_span(variant.def_id)),
+					"has this discriminant".to_string(),
+				)),
 			})
 		})
 }

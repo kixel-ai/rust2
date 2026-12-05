@@ -23,7 +23,7 @@ use rustc_span::DUMMY_SP;
 /// the release profile's MIR inlining, measured on moq's stand-in, would add 13% to the
 /// export's CPU time and 17% to its peak memory for no leaf more. The MIR itself costs it
 /// about 9% and 5% (`bench/ffi/README.md`'s "The export's build cost").
-pub(crate) const FLAGS: [&str; 3] = ["-Zalways-encode-mir", "-Coverflow-checks=on", "-Zmir-opt-level=1"];
+pub const FLAGS: [&str; 3] = ["-Zalways-encode-mir", "-Coverflow-checks=on", "-Zmir-opt-level=1"];
 
 /// The proofs of a crate's leaves.
 pub(crate) struct Leaves<'tcx> {

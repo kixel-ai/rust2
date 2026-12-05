@@ -42,7 +42,7 @@ pub(crate) const HOOK: &str = include_str!("../runtime/hook.dart");
 /// The package's `pubspec.yaml`: `lib`, the library's prefix, as its name, at the facade's
 /// version, depending on what the hook imports and on rust2-std's Dart package; or why pub
 /// takes no package of that name.
-pub(crate) fn pubspec(facade: &crate::config::Package, lib: &str) -> Result<String, String> {
+pub(crate) fn pubspec(facade: &rust2_ir::Package, lib: &str) -> Result<String, String> {
 	package_name(lib)?;
 	// The SDK floor is the one whose build hooks are stable, 3.10.
 	Ok(format!(

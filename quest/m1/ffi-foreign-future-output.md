@@ -21,6 +21,6 @@ Decided 2026-12-04 (maintainer, `/quest-run`):
 
 Guidance:
 
-- The collector's future candidates (`choose` in `ffi/src/collect.rs`) can offer `Pin<Box<dyn Future<Output = T> + Send>>` for a bound that fixes the output. rust2-std's `ForeignOutput<C>` already lifts a typed slot after a ready poll.
+- The collector's future candidates (`choose` in `ffi/extract/src/collect.rs`) can offer `Pin<Box<dyn Future<Output = T> + Send>>` for a bound that fixes the output. rust2-std's `ForeignOutput<C>` already lifts a typed slot after a ready poll.
 - Foreign-to-Rust values today cover only closures' and callbacks' returns: scalars, `String`, and opaque values, with `String` errors. A concrete output needs the exporter's full value, object, record, list, and `Result` types, so each binding must lower them into Rust with ownership, cancellation, and error paths intact.
 - Prove `Result`, record, object, and primitive outputs with differential tests against native Rust in `ffi/fixtures/api` across every binding.
