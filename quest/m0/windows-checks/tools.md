@@ -14,7 +14,12 @@ On a Windows host with `mise`, `mise install` at the repository root gets every 
   - Node, TypeScript (`tsc`), esbuild, Deno, Bun and wasm-bindgen-cli 0.2.129.
   - Go, .NET SDK 10, a JDK with Kotlin and the two jars `ffiTools.kotlin` fetches, and Dart.
   - Swift only if [ffi-swift](/quest/m0/windows-checks/ffi-swift.md) finds a pinned Windows toolchain that works.
-  - Leave out nixfmt and Lean (neither has a native Windows build), and the Hermes build (a flake build). Dispatch refuses the lanes that need them.
+  - The inputs the dev shells pass outside `PATH`, set in the mise `[env]`:
+    - `NETSTANDARD_REF`, which the default C# fixture reads;
+    - `RUST2_CLANG`, which names Clang 23's `clang++` for the C wasm header and C++ lifetime checks;
+    - `RUST2_TS_SYSROOT`, the driver shells' MIR sysroot.
+    Where a test passes while its input is unset, as the TypeScript sysroot test does today, make it fail instead, so a missing input can never pass as coverage.
+  - Leave out nixfmt and Lean, which have no native Windows build. Dispatch refuses the lanes that need them.
 - **Drift lint**: give `flake.nix` an output listing each mirrored tool's version. Have `sh/check-toolchains.py`, which already compares the Rust pins, compare that output with the mise config too. Run it where Nix is, which includes the merge queue. On Windows, dispatch refuses it when `flake.lock`, `flake.nix` or the mise config changed.
 - Exclusions such as nixfmt and Lean live in that one lint as named exceptions with a reason, so each refusal has one source.
 - Document the Windows entry point (`mise exec -- quest gate just ci`) next to the Nix one in `CONTRIBUTING.md` and the root `AGENTS.md`.

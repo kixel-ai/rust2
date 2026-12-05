@@ -2,7 +2,7 @@
 
 ## Goal
 
-`api_node`, `api_node_protocol`, `api_web`, `api_web_package` and `api_web_protocol` pass in `just ffi test` on Windows under the [pinned](/quest/m0/windows-checks/tools.md) Node, Deno, Bun, TypeScript and esbuild. A gate-run lane that needs the flake's Hermes build (`api_react_native_host`) is a declared refusal, never a silent skip.
+`api_node`, `api_node_protocol`, `api_web`, `api_web_package` and `api_web_protocol` pass in `just ffi test` on Windows under the [pinned](/quest/m0/windows-checks/tools.md) Node, Deno, Bun, TypeScript and esbuild. `api_react_native_host` (Hermes) is out of scope: the default run ignores it, and only the `react-native-host` recipe selects it.
 
 ## Plan
 

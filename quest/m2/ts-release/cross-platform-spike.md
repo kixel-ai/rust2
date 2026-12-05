@@ -1,4 +1,4 @@
-# [M] Cross-platform rust2-ts verification, Windows fixes, and crabx dry-run spike
+# [M] Cross-platform rust2-ts verification, Windows launcher, and crabx dry-run spike
 
 ## Goal
 
