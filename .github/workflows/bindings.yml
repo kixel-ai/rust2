@@ -37,7 +37,7 @@ on:
         default: false
         type: boolean
       checkout-std:
-        description: Build the glue with the rust2-std of the caller's own checkout, ffi/runtime/std, which crates.io may not hold yet, in place of the published one, as rust2's own tests do
+        description: Build the glue with the rust2-std of the caller's own checkout, ffi/runtime/std, which crates.io may not hold yet, in place of the published one; for rust2's own tests, as no other checkout holds it
         default: false
         type: boolean
       c-check:
@@ -405,7 +405,7 @@ jobs:
           BASELINE: ${{ needs.facts.outputs.baseline }}
           GO_MODULE: ${{ inputs.go-module }}
           # Each build's own checkout's runtime, which the export names relative to itself, so
-          # both builds write the same manifest, and the sdist bundles it.
+          # both builds write the same manifest.
           RUST2_STD: ${{ inputs.checkout-std && format('{0}/source/ffi/runtime/std', github.workspace) || '' }}
         run: |
           read -ra targets <<< "$TARGETS"

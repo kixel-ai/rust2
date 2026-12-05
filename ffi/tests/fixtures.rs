@@ -5814,6 +5814,9 @@ fn export_is_relocatable() {
 			let path = entry.unwrap().path();
 			if path.is_file() {
 				step::write(&std.join(path.file_name().unwrap()), std::fs::read(&path).unwrap());
+			} else {
+				// Only cargo's own output: a module directory would need a recursive copy.
+				assert_eq!(path.file_name().unwrap(), "target", "rust2-std holds {}", path.display());
 			}
 		}
 		let checkout = checkout.canonicalize().unwrap();
