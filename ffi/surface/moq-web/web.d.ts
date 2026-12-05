@@ -12499,7 +12499,7 @@ type Foreign = {
 };
 export declare function futurePrepare(promise: Promise<unknown>, payload?: boolean): Foreign;
 export declare function futurePut(dst: number, f: Foreign): void;
-export declare function futureOf(dst: number, promise: Promise<unknown>, payload?: boolean): void;
+export declare function futureOf(dst: number, promise: Promise<unknown>): void;
 export declare function payloadGet(p: number): unknown;
 export declare function readyWith<T>(value: () => T): Call<T>;
 export declare function readerOf(dst: number, reader: Reader): void;
