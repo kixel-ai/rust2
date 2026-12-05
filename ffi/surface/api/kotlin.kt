@@ -312,6 +312,15 @@ class Extent internal constructor() {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(start: kotlin.ULong, len: kotlin.ULong): api.Extent
 	}
 }
+class Loose internal constructor() {
+	fun debug(): kotlin.String
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	@kotlin.jvm.JvmName("tag") fun tag(): kotlin.UInt
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(n: kotlin.UInt, tag: kotlin.UInt): api.Loose
+	}
+}
 data class PairSizeU8(val left: api.Size, @get:kotlin.jvm.JvmName("getRight") val right: kotlin.UByte) {
 	fun debug(): kotlin.String
 	fun swap(): api.PairU8Size
@@ -1357,6 +1366,15 @@ class Tallies internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Tallies
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Tallies
+	}
+}
+class Fudged internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun clone(): api.Fudged
+	@kotlin.jvm.JvmName("n") fun n(): kotlin.ULong
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(n: kotlin.ULong): api.Fudged
 	}
 }
 class Plain internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {

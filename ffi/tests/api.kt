@@ -412,6 +412,8 @@ fun checks() {
 	// One of 128 words is made with no constructor of a parameter each, and passed encoded.
 	val broad = Wide.new(ULong.MAX_VALUE)
 	check(broad.sum() == 8001uL - 1uL && broad == Wide.new(ULong.MAX_VALUE) && broad != Wide.new(0u), "a wide value crosses")
+	// A `PartialEq` merely claiming to be derived runs, not a comparison of bytes.
+	check(Loose.new(1u, 2u) == Loose.new(1u, 3u) && Loose.new(1u, 2u) != Loose.new(2u, 2u), "a forged equality runs Rust's")
 
 	Counter.new("two", 2u).use { two ->
 		check(two.offset(3u, 4u) == 36uL, "a method's parameters named handle and h are its own")

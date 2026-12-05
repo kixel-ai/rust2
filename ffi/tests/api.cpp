@@ -1109,6 +1109,12 @@ int lifetimes() {
 		check(std::move(a).into_level() == 2 && api::dropped() == before + 1, "the last copy moves out the value");
 	}
 
+	// A `Clone` merely claiming to be derived runs on a clone, as copies never share a handle.
+	{
+		api::Fudged a = api::Fudged::new_(1);
+		check(a.clone().n() == 2 && a.n() == 1, "a forged clone runs Rust's");
+	}
+
 	// A pending future borrows the value as though it held a copy: once the copy that made
 	// it goes, moving out of the last copy moves out a clone, as Rust moves out of a clone
 	// while a future borrows another.
