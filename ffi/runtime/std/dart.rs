@@ -31,7 +31,14 @@ struct Api {
 	isolate: unsafe extern "C" fn() -> *mut c_void,
 	finalizable: unsafe extern "C" fn(*mut c_void, *mut c_void, isize, Finalize) -> *mut c_void,
 	unfinalize: unsafe extern "C" fn(*mut c_void, *mut c_void),
+	native_port: unsafe extern "C" fn(*const c_char, Handler, bool) -> i64,
+	close_native_port: unsafe extern "C" fn(i64) -> bool,
+	send_port: unsafe extern "C" fn(i64) -> *mut c_void,
 }
+
+/// What a native port calls with each message posted to it, on a thread of Dart's pool:
+/// the port, then the message, a `Dart_CObject`.
+type Handler = unsafe extern "C" fn(i64, *mut c_void);
 
 /// What the garbage collector calls with a handle once the Dart object owning it is
 /// unreachable, with no current isolate: the isolate group's data, then the handle.
@@ -85,12 +92,24 @@ pub unsafe fn init(data: *const c_void) -> bool {
 			entry = unsafe { entry.add(1) };
 		}
 	};
-	let (Some(post), Some(isolate), Some(finalizable), Some(unfinalize)) = (
+	let (
+		Some(post),
+		Some(isolate),
+		Some(finalizable),
+		Some(unfinalize),
+		Some(native_port),
+		Some(close_native_port),
+		Some(send_port),
+	) = (
 		find(c"Dart_PostInteger"),
 		find(c"Dart_CurrentIsolate"),
 		find(c"Dart_NewFinalizableHandle"),
 		find(c"Dart_DeleteFinalizableHandle"),
-	) else {
+		find(c"Dart_NewNativePort"),
+		find(c"Dart_CloseNativePort"),
+		find(c"Dart_NewSendPort"),
+	)
+	else {
 		return false;
 	};
 	// SAFETY: Dart's API declares them so.
@@ -105,6 +124,13 @@ pub unsafe fn init(data: *const c_void) -> bool {
 			unfinalize: std::mem::transmute::<*const c_void, unsafe extern "C" fn(*mut c_void, *mut c_void)>(
 				unfinalize,
 			),
+			native_port: std::mem::transmute::<*const c_void, unsafe extern "C" fn(*const c_char, Handler, bool) -> i64>(
+				native_port,
+			),
+			close_native_port: std::mem::transmute::<*const c_void, unsafe extern "C" fn(i64) -> bool>(
+				close_native_port,
+			),
+			send_port: std::mem::transmute::<*const c_void, unsafe extern "C" fn(i64) -> *mut c_void>(send_port),
 		}
 	});
 	true
@@ -171,11 +197,15 @@ pub unsafe fn nursery(object: *mut c_void, len: usize) -> *mut *mut c_void {
 }
 
 /// An isolate: its port, and the calls into it other threads wait on. One lives for each
-/// isolate that loads the library, and is never freed, since nothing tells Rust an
-/// isolate exited.
+/// isolate that loads the library, and is never freed, since what Rust holds of the
+/// isolate, and a finalizer the garbage collector runs after it exited, may still use it.
 pub struct Home {
 	port: i64,
 	isolate: usize,
+	/// The native port the isolate's exit listener posts to, which [`exit`] closes.
+	exit: i64,
+	/// Whether the isolate exited: nothing queued then or later runs.
+	exited: AtomicBool,
 	/// What tells Dart, on its thread, that Rust dropped the implementation of a token.
 	dropped: unsafe extern "C" fn(i64),
 	/// How many relays Rust holds: the implementations, closures, and lent readers of the
@@ -194,14 +224,53 @@ pub struct Home {
 pub unsafe fn home(port: i64, dropped: unsafe extern "C" fn(i64)) -> &'static Home {
 	// SAFETY: the caller's contract.
 	let isolate = unsafe { (api().isolate)() } as usize;
-	Box::leak(Box::new(Home {
+	// SAFETY: Dart's API may be called from any thread, and `exited` takes any message.
+	let exit = unsafe { (api().native_port)(c"rust2-ffi isolate exit".as_ptr(), exited, false) };
+	if exit == 0 {
+		rt::fail("dart", "Dart made no native port");
+	}
+	let home = Box::leak(Box::new(Home {
 		port,
 		isolate,
+		exit,
+		exited: AtomicBool::new(false),
 		dropped,
 		relays: AtomicUsize::new(0),
 		tasks: Mutex::default(),
 		ready: Condvar::new(),
-	}))
+	}));
+	EXITS.lock().unwrap_or_else(|e| e.into_inner()).push(home);
+	home
+}
+
+/// The homes of isolates yet to exit, which [`exited`] finds by their exit's port.
+static EXITS: Mutex<Vec<&'static Home>> = Mutex::new(Vec::new());
+
+/// The send port of `home`'s exit, for the isolate to pass `Isolate.addOnExitListener`:
+/// once it exits, what is queued for it, and all queued later, is abandoned, and a call
+/// waiting on it fails rather than wait on.
+///
+/// # Safety
+/// Called from Dart in `home`'s isolate, which returns the handle to Dart.
+pub unsafe fn exit_port(home: &Home) -> *mut c_void {
+	// SAFETY: the caller's contract: in an isolate, inside a call's handle scope.
+	unsafe { (api().send_port)(home.exit) }
+}
+
+/// An exit listener's message, as its isolate exits.
+unsafe extern "C" fn exited(port: i64, _: *mut c_void) {
+	let home = {
+		let mut exits = EXITS.lock().unwrap_or_else(|e| e.into_inner());
+		let Some(at) = exits.iter().position(|home| home.exit == port) else {
+			return;
+		};
+		exits.swap_remove(at)
+	};
+	home.exited.store(true, Ordering::SeqCst);
+	home.abandon();
+	// SAFETY: the port is this home's, closed once; Dart defers its handler's deletion until
+	// this returns.
+	unsafe { (api().close_native_port)(port) };
 }
 
 /// What the isolate runs on its thread for another.
@@ -234,7 +303,23 @@ impl Home {
 	fn push(&self, task: Task) -> bool {
 		self.lock().push_back(task);
 		self.ready.notify_all();
+		// After the task is queued, so either this sees the exit or the exit's abandon sees
+		// the task.
+		if self.exited.load(Ordering::SeqCst) {
+			self.abandon();
+			return false;
+		}
 		self.post(RUN)
+	}
+
+	/// Drop each queued task unrun, a call's waiter told it was abandoned.
+	fn abandon(&self) {
+		let tasks = std::mem::take(&mut *self.lock());
+		for task in tasks {
+			if let Task::Call(job) = task {
+				job.finish();
+			}
+		}
 	}
 
 	/// Run `task` on the isolate's thread.
@@ -282,6 +367,10 @@ impl Home {
 			while !*done {
 				done = job.ran.wait(done).unwrap_or_else(|e| e.into_inner());
 			}
+		}
+		// A job done with its call still in it was abandoned unrun.
+		if job.run.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+			rt::fail(what, "the Dart isolate it calls into has exited");
 		}
 		// SAFETY: the job is done only once it ran.
 		unsafe { out.assume_init() }
@@ -479,6 +568,11 @@ impl Job {
 			unsafe { run.run() };
 			ACTING.set(was);
 		}
+		self.finish();
+	}
+
+	/// Wake the waiting thread: the job ran, or else was abandoned with its call in it.
+	fn finish(&self) {
 		*self.done.lock().unwrap_or_else(|e| e.into_inner()) = true;
 		self.ran.notify_all();
 		self.waiter.unpark();

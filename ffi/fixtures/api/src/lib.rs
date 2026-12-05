@@ -2590,6 +2590,28 @@ impl LogThread {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+/// Whether [`log_released`]'s threads may log, which [`release_logs`] sets.
+static RELEASED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(not(target_arch = "wasm32"))]
+/// Log `line` to `log` from a thread nothing joins, once [`release_logs`] runs: a call
+/// into the binding that no call from it waits on.
+pub fn log_released(log: Box<dyn Log>, line: String) {
+	std::thread::spawn(move || {
+		while !RELEASED.load(std::sync::atomic::Ordering::Acquire) {
+			std::thread::yield_now();
+		}
+		log.log(0, &line);
+	});
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+/// Let each [`log_released`] thread log: a leaf, which serves no call into the binding.
+pub fn release_logs() {
+	RELEASED.store(true, std::sync::atomic::Ordering::Release);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 /// A future that never finishes, whose drop logs a line to `log` on another thread it
 /// waits on.
 pub fn log_on_drop(log: Box<dyn Log>) -> impl Future<Output = ()> + use<> {
