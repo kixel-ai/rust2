@@ -5807,21 +5807,17 @@ fn export_is_relocatable() {
 	];
 	let export = |checkout: PathBuf| {
 		write_all(&checkout, &files);
-		// The checkout's own runtime, which moves with it, as each of CI's builds has its own.
-		let std = checkout.join("std");
-		std::fs::create_dir_all(&std).unwrap();
-		for entry in std::fs::read_dir(manifest_dir().join("runtime").join("std")).unwrap() {
-			let path = entry.unwrap().path();
-			if path.is_file() {
-				step::write(&std.join(path.file_name().unwrap()), std::fs::read(&path).unwrap());
-			} else {
-				// Only cargo's own output: a module directory would need a recursive copy.
-				assert_eq!(
-					path.file_name().unwrap(),
-					"target",
-					"rust2-std holds {}",
-					path.display()
-				);
+		// The checkout's own runtime, which moves with it, as each of CI's builds has its own:
+		// what cargo would publish of it, without build output. What cargo generates, such as
+		// Cargo.toml.orig, is on no disk.
+		let runtime = manifest_dir().join("runtime").join("std");
+		let listed = run(cargo()
+			.args(["package", "--list", "--allow-dirty", "--offline"])
+			.current_dir(&runtime));
+		for name in String::from_utf8(listed.stdout).unwrap().lines() {
+			let source = runtime.join(name);
+			if source.is_file() {
+				step::write(&checkout.join("std").join(name), std::fs::read(&source).unwrap());
 			}
 		}
 		let checkout = checkout.canonicalize().unwrap();
