@@ -2,8 +2,8 @@
 name = "rust2-std"
 # `0.<ABI>.<patch>`, with `ABI` in lib.rs, so Cargo's compatible line, the 0.x minor version,
 # is the ABI: a change to the layout of what it shares between libraries, or a breaking change
-# to its Rust API, bumps both; any other change to the crate bumps the patch version, and the
-# release workflow publishes it.
+# to its Rust API, bumps both; any other change to the crate bumps the patch version once
+# crates.io holds this one. std.yml publishes it when a maintainer dispatches a release.
 version = "0.1.5"
 edition = "2024"
 rust-version = "1.87"

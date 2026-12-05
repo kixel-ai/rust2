@@ -654,11 +654,12 @@ export, as does a facade whose lockfile pins a `rust2-std` the glue cannot use.
 The crate is its own workspace, with its own lockfile, on moq's stable toolchain rather
 than the exporter's nightly, so the build `just ci` lints is the one crates.io's users make.
 
-[`std.yml`](/.github/workflows/std.yml) publishes each version from `main` through crates.io's
-trusted publishing, once [`release/std.py`](release/std.py) finds it new. That script, which
-`just ci` runs too, refuses a version crates.io holds with other contents, a change since the
-merge base under the base's version, which crates.io may not hold yet, and a new one whose
-ABI number crates.io holds with another [`abi.txt`](runtime/std/abi.txt), the `#[repr(C)]`
+[`std.yml`](/.github/workflows/std.yml) publishes `main`'s version through crates.io's
+trusted publishing, once [`release/std.py`](release/std.py) finds it new, only when a
+maintainer dispatches it, so `main` gathers changes, a new ABI's among them, under a version
+crates.io lacks until then. That script, which `just ci` runs too, refuses a version crates.io
+holds with other contents, one older than the merge base's, and a new one whose ABI number
+crates.io holds with another [`abi.txt`](runtime/std/abi.txt), the `#[repr(C)]`
 items the crate defines, which `tests/abi.rs` checks against its source and its minor
 version against `ABI`. rust2's own exports, through `just` and the tests, build with the
 checkout's runtime, which crates.io may not hold yet: `RUST2_STD`, a path to it, patches it
@@ -1969,7 +1970,7 @@ to a call into another export's library throws, as that library cannot read the 
 the one that lent it; a copy crosses. Its version, `0.<ABI>.<patch>`, is its own, in
 [`release/std.json`](release/std.json), sharing only `0.<ABI>` with the runtime crate; a
 compatible change bumps the patch ([std packages](release/README.md#std-packages)).
-rust2 publishes each version once, from main, through
+rust2 publishes a version once, from main, when a maintainer dispatches
 [`std.yml`](/.github/workflows/std.yml); `rust2-ffi --std <dir>` writes it into
 `<dir>/web` as this rust2-ffi holds it, which rust2's own tests install into each binding's
 `node_modules`, as npm would, and the release builder packs beside a binding for its
