@@ -831,7 +831,7 @@ fn clone_only_copies<'tcx>(t: &super::Translator<'_, 'tcx>, env: TypingEnv<'tcx>
 				.ok()
 				.flatten()
 				.and_then(|instance| tcx.impl_of_assoc(instance.def_id()))
-				.is_some_and(|imp| tcx.is_automatically_derived(imp));
+				.is_some_and(|imp| rust2_driver::builtin_derived(tcx, imp));
 			derived
 				&& adt
 					.all_fields()
@@ -968,7 +968,7 @@ pub(crate) fn may_from_mir(tcx: TyCtxt<'_>, did: DefId) -> bool {
 	// A std error's or a `Utf8Chunk`'s derived `PartialEq`, which compares its fields.
 	if let ty::Adt(adt, _) = self_ty.kind()
 		&& Std::of(tcx, adt.did()).is_some_and(Std::record)
-		&& tcx.is_automatically_derived(imp)
+		&& rust2_driver::builtin_derived(tcx, imp)
 	{
 		return name == rustc_span::sym::eq;
 	}

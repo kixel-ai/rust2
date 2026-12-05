@@ -120,6 +120,7 @@ func Find(haystack p_std.Bytes, needle p_std.Bytes) *p_rt.Tuple2[uint, uint]
 func Fingerprint(hex string) ([4]byte, error)
 func FirstOf(items []string) (*string, error)
 func Flip(ip p_std.IpAddr) p_std.IpAddr
+func FoundLater(ctx context.Context, n uint32) (uint32, error)
 func GREETINGS() []string
 func Greet(name string, shape Shape) (string, error)
 func Grow(area *p_dep.Area, by uint32) (*p_dep.Area, error)

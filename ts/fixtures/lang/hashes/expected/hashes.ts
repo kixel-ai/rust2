@@ -6,6 +6,7 @@ import { thenSome$05ku0zn } from "./core/bool.ts";
 import { unwrapOr$04rqm9m as option_unwrapOr$04rqm9m, unwrapOr$1fr498u as option_unwrapOr$1fr498u } from "./core/option.ts";
 import { unwrapOr$0a3q6xs as result_unwrapOr$0a3q6xs } from "./core/result.ts";
 import { put, text } from "./harness.ts";
+import * as Alike from "./hashes.Alike.ts";
 import * as Bare from "./hashes.Bare.ts";
 import * as Build from "./hashes.Build.ts";
 import * as Counted from "./hashes.Counted.ts";
@@ -2315,6 +2316,23 @@ export function defaults(data: rs.ByteSlice, out: rs.ByteVec): void {
 	rs.byteVecExtendFromSlice(out, rs.byteVecSlice(((events2: rs.RefCell<rs.ByteVec>): rs.ByteVec => {
 		return rs.refCellReplace(events2, new rs.ByteVec());
 	})(EVENTS.get())));
+}
+
+/** A set of [`Alike`]s by each byte's low bit, which holds one at most, and its lookups. */
+export function marked(data: rs.ByteSlice, out: rs.ByteVec): void {
+	const _3: (a0: rs.u8) => Alike.Alike = (b: rs.u8): Alike.Alike => {
+		if (!((b & 1) === 0)) {
+			return "B" as Alike.Alike;
+		}
+		return "A" as Alike.Alike;
+	};
+	const _5: rs.Iter<Alike.Alike> = rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (_2: rs.u8): Alike.Alike => {
+		return _3(_2);
+	});
+	const set: rs.HashSet<Alike.Alike> = rs.hashExtendKeys(rs.hashNew(rs.hashing(Alike.hash$Hash_hash_DefaultHasher as (a0: Alike.Alike, a1: rs.Hasher) => undefined, Alike.eq$cmp_PartialEq, true)) as rs.HashSet<Alike.Alike>, _5, undefined, undefined, 469762048);
+	rs.byteVecPush(out, rs.hashLen(set) & 0xff);
+	rs.byteVecPush(out, rs.hashContains(set, "A" as Alike.Alike) ? 1 : 0);
+	rs.byteVecPush(out, rs.hashContains(set, "B" as Alike.Alike) ? 1 : 0);
 }
 
 //# sourceMappingURL=hashes.ts.map

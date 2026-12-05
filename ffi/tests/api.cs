@@ -745,6 +745,32 @@ static partial class Script
 		}
 		channel.Send(Utf8("after cancel"));
 		Check(_Text(await channel.Recv()) == "after cancel", "a cancelled recv loses nothing");
+		// A future whose error is an object: the handle its poll wrote, whose kind reads where
+		// it was caught and which Rust then takes back by value, disposing it.
+		Check(await Bounded(api.Lib.FoundLater(4).AsTask()) == 8, "a fallible future returns Ok");
+		try
+		{
+			await Bounded(api.Lib.FoundLater(0).AsTask());
+			Check(false, "a future fails with an object");
+		}
+		catch (api.IoErrorException e)
+		{
+			var missing = e.Error;
+			try
+			{
+				api.Lib.AttemptIo(0, "", false);
+				Check(false, "attempt_io fails");
+			}
+			catch (api.IoErrorException sync)
+			{
+				using (sync.Error)
+				{
+					Check(missing.Kind() == sync.Error.Kind() && missing.Kind().Debug() == "NotFound", "a future's object error reads its kind");
+				}
+			}
+			Check(api.Lib.FailureKind(missing).ToString() == "NotFound", "a future's object error goes back to Rust");
+			Check(missing.IsClosed, "a future's object error moved back is disposed");
+		}
 		var start = api.Moment.New(0, 1000) ?? throw _None();
 		// A cancel from another thread stops a future that wakes itself in every poll, which
 		// polls again at once on the thread that made it.
