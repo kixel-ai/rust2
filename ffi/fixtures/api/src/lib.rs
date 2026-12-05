@@ -5640,6 +5640,21 @@ pub mod clash {
 		Clear,
 	}
 
+	/// A tank with a variant named as C#'s type parameter of a call generic over its input's
+	/// output, which `awaited`, written inside the enum's class, names apart.
+	#[derive(Clone, Copy, Debug, PartialEq)]
+	pub enum Tank {
+		TOutput(u8),
+		Empty,
+	}
+
+	impl Tank {
+		/// What `future` produces, awaited.
+		pub async fn awaited<F: IntoFuture>(future: F) -> F::Output {
+			future.await
+		}
+	}
+
 	/// `underscored`'s fields as decimal digits, from `new_` up, after `op`'s and `change`'s,
 	/// to show each crossed to its own place.
 	pub fn underscored(underscored: Underscored, op: Op, change: Change) -> u32 {

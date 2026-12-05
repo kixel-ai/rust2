@@ -1908,7 +1908,7 @@ static constructor checks the package's std ABI as it does the library's
   Task<TOutput>>)` returning `ValueTask<TOutput>`: the payload holds the finished task, and
   the call returns its output or rethrows its exception, while the timeout's own error
   throws as any Rust error does. The type parameter takes a trailing `_` while an exported
-  type has its name. A payload from another binding, or of another output, aborts.
+  type or a data enum's variant class has its name. A payload from another binding, or of another output, aborts.
 - **Threads**: a value that is not `Send` throws when used on another thread than the one
   that made it, as Kotlin's does. A future that is not `Send` made from none lives on a home,
   so a wake on any thread polls it; one a value's method makes stays on that value's thread,

@@ -270,16 +270,10 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		|_| (String::new(), 0),
 		|name| TAKEN.contains(&name) || nonzero.contains(name) || name.ends_with("Exception"),
 	);
-	// The type parameter of a call generic over its input tasks' output, named apart from
-	// every exported type, which it would shadow.
-	let mut payload = "TOutput".to_string();
-	while classes.values().any(|c| *c == payload) {
-		payload.push('_');
-	}
 	let mut g = Gen {
 		abi,
 		classes,
-		payload,
+		payload: String::new(),
 		locked: BTreeMap::new(),
 		types: String::new(),
 		natives: String::new(),
@@ -311,6 +305,18 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		g.top.insert(name.clone(), "the runtime".to_string());
 	}
 	g.plan();
+	// The type parameter of a call generic over its input tasks' output, named apart from
+	// every exported type and every data enum's variant class, either of which it would
+	// shadow or be shadowed by.
+	let variants = (g.variant_names.iter().zip(&abi.api.enums))
+		.filter(|(_, e)| !e.plain())
+		.flat_map(|(names, _)| names);
+	let taken: BTreeSet<&String> = g.classes.values().chain(variants).collect();
+	let mut payload = "TOutput".to_string();
+	while taken.contains(&payload) {
+		payload.push('_');
+	}
+	g.payload = payload;
 	g.write();
 	let errors = g.errors.take();
 	if !errors.is_empty() {
@@ -376,6 +382,8 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t/// library throws before any is allocated, rather than leaking it.\n\
 		\tinternal static global::Rust2.Std.Ffi.CWaker Waker(Action wake) => global::Rust2.Std.Ffi.Waker(wake);\n\n\
 		\tinternal static global::Rust2.Std.Ffi.CForeignFuture Future(Func<CancellationToken, Task> run) => global::Rust2.Std.Ffi.Future(run);\n\n\
+		\tinternal static global::Rust2.Std.Ffi.CPayloadFuture PayloadFuture<T>(Func<CancellationToken, Task<T>> run) => global::Rust2.Std.Ffi.PayloadFuture(run);\n\n\
+		\tinternal static global::Rust2.Std.Ffi.CPayloadFuture DroppedFuture(Func<CancellationToken, Task> run) => global::Rust2.Std.Ffi.DroppedFuture(run);\n\n\
 		\tinternal static void* Give(object target) => global::Rust2.Std.Ffi.Give(target);\n\n",
 		std_abi = crate::glue::STD_ABI,
 	);
@@ -3119,8 +3127,8 @@ impl Member {
 /// whose output the call returns if `returned`, and Rust only drops otherwise.
 fn payload_future(returned: bool, e: &str) -> String {
 	match returned {
-		true => format!("global::Rust2.Std.Ffi.PayloadFuture({e})"),
-		false => format!("global::Rust2.Std.Ffi.DroppedFuture({e})"),
+		true => format!("Native.PayloadFuture({e})"),
+		false => format!("Native.DroppedFuture({e})"),
 	}
 }
 
