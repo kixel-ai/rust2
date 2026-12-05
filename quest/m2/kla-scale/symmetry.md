@@ -18,8 +18,8 @@ Implements the symmetry canonicalization step of [Scale kla for 100M-state CPU m
   - Because every queued state is a real concrete `Machine` value reached by concrete events from `init`, `step`, `events`, `transition`, `quiet`, and bounded trace replay all run unmodified with zero permutation tracking.
   - Compose cleanly with `.parallel()` / `.threads(n)` (requiring `F: Send + Sync` on parallel runs) and with `.exact()` (storing the canonical key for `Eq` comparison).
 - **Verification and documentation:**
-  - Differential tests on nontrivial symmetric state machines (such as multi-peer deduplication / message-exchange models modeled after `SubscribeDedup`) verifying state-space collapse, identical safety/find verdicts with and without `.canonical(...)`, valid replayed concrete counterexample traces when invariants break, and matching counts between 1-thread and parallel runs.
-  - Compile-fail doctest ensuring `.canonical(...).live(...)` does not compile, plus rustdoc explaining the equivariance precondition (the model's transitions and rules must be invariant under the chosen canonicalization).
+  - Differential tests on nontrivial symmetric state machines (such as multi-peer deduplication / message-exchange models modeled after `SubscribeDedup`) verifying state-space collapse, identical safety and symmetry-invariant `find` verdicts with and without `.canonical(...)`, valid replayed concrete counterexample traces when invariants break, and matching `(distinct, generated, depth)` counts between 1-thread and parallel runs.
+  - Compile-fail doctest ensuring `.canonical(...).live(...)` does not compile, plus rustdoc on both `.canonical(...)` and `find()` explaining the symmetry-invariance precondition: the model's `events()`, `step()`, `invariant()`, `transition()`, `quiet()`, and any `find()` goal must give the same answer for all states sharing a canonical key (otherwise retaining only one representative per equivalence class can miss a reachable witness or rule).
 
 ## Required
 
