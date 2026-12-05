@@ -17,7 +17,7 @@ mod step;
 #[path = "fixtures/transcript/mod.rs"]
 mod transcript;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env::consts::EXE_SUFFIX;
 use std::ffi::OsString;
 use std::fmt::Write as _;
@@ -5603,11 +5603,58 @@ fn go_contract(api: &Api, dir: &Path) {
 fn go_layout(api: &Api, module: &Path, main: &str) {
 	step::mirror(&api.out.join("go"), &module.join("export"));
 	go_library(&api.staticlib(), &module.join("export"));
+	// rust2-std's Go module as this checkout has it, which the module proxy may not hold yet,
+	// in the workspace the go command finds from the module and the export alike.
+	step::mirror(&go_std(), &module.join("std"));
 	step::write(&module.join("main.go"), main);
 	step::write(
 		&module.join("go.mod"),
 		"module apitest\n\ngo 1.24\n\nrequire api v0.0.0\n\nreplace api => ./export\n",
 	);
+	step::write(
+		&module.join("go.work"),
+		"go 1.24\n\nuse (\n\t.\n\t./export\n\t./std\n)\n",
+	);
+}
+
+/// rust2-std's Go module in this checkout.
+pub(crate) fn go_std() -> PathBuf {
+	manifest_dir().join("runtime/go/std")
+}
+
+/// The path of [`go_std`]'s module.
+pub(crate) fn go_std_module() -> String {
+	let go_mod = std::fs::read_to_string(go_std().join("go.mod")).unwrap();
+	go_mod
+		.lines()
+		.next()
+		.and_then(|line| line.strip_prefix("module "))
+		.unwrap()
+		.to_string()
+}
+
+/// A workspace of the Go module holding `dir` and this checkout's rust2-std module, which the
+/// module proxy may not hold yet, for `GOWORK`: in the scratch directory, so an export's own
+/// output holds no file it did not write.
+pub(crate) fn go_work(dir: &Path) -> PathBuf {
+	// Real, as the go command finds the module from its working directory.
+	let dir = dir.canonicalize().unwrap();
+	let module = dir.ancestors().find(|dir| dir.join("go.mod").is_file()).unwrap();
+	let name = module
+		.strip_prefix(scratch())
+		.unwrap_or(module)
+		.to_string_lossy()
+		.replace(['/', '\\', ':'], "_");
+	let work = scratch().join("go-work").join(name).with_extension("work");
+	step::write(
+		&work,
+		format!(
+			"go 1.24\n\nuse (\n\t{}\n\t{}\n)\n",
+			module.display(),
+			go_std().display()
+		),
+	);
+	work
 }
 
 /// Random sequences of the ownership protocol's steps through the Go, by
@@ -5691,16 +5738,52 @@ fn go_module() {
 	assert!(api.contains("\"example.com/app/sub/out/go/rt\""), "{api}");
 
 	// A go.mod in go/ itself makes it a module, as a release's is, which the export keeps
-	// as it is, above any other.
+	// as it is, above any other, but for the requirement of rust2-std's Go module, which its
+	// packages import, and which naming it in another directive is not.
 	let own = module.join("own");
-	let go_mod = "module example.com/own/v2 // a release\n\ngo 1.24\n";
+	let std = go_std_module();
+	let go_mod = format!(
+		"module example.com/own/v2 // a release\n\ngo 1.24\n\nreplace {std} => {}\n",
+		go_std().display()
+	);
 	let seed = module.join("own.mod");
-	step::write(&seed, go_mod);
+	step::write(&seed, &go_mod);
 	fresh_export(&own, Some(&seed));
-	assert_eq!(std::fs::read_to_string(own.join("go").join("go.mod")).unwrap(), go_mod);
+	let versions: BTreeMap<String, String> =
+		serde_json::from_str(&std::fs::read_to_string(manifest_dir().join("release/std.json")).unwrap()).unwrap();
+	assert_eq!(
+		std::fs::read_to_string(own.join("go").join("go.mod")).unwrap(),
+		format!("{go_mod}\nrequire {std} v{}\n", versions["go"])
+	);
 	let api = std::fs::read_to_string(own.join("go").join("api").join("api.go")).unwrap();
 	assert!(api.contains("\"example.com/own/v2/rt\""), "{api}");
 	vet(&own.join("go"));
+
+	// One in the export's own form, as the release builder writes it, takes this checkout's std
+	// requirement, but keeps a newer patch on its line, as a caller's pin of a fix; one requiring
+	// any other version is a caller's, kept as it is.
+	let (abi, _) = versions["go"].split_once('.').unwrap();
+	let ours = format!(
+		"module example.com/bare\n\ngo 1.24\n\nrequire {std} v{}\n",
+		versions["go"]
+	);
+	let newer = format!("module example.com/newer\n\ngo 1.24\n\nrequire {std} v{abi}.999.0\n");
+	let other = format!("module example.com/other\n\ngo 1.24\n\nrequire {std} v0.0.1\n");
+	for (name, seed, want) in [
+		("bare", "module example.com/bare\n\ngo 1.24\n", ours.as_str()),
+		("newer", newer.as_str(), newer.as_str()),
+		("other", other.as_str(), other.as_str()),
+	] {
+		let out = module.join(name);
+		let at = module.join(format!("{name}.mod"));
+		step::write(&at, seed);
+		fresh_export(&out, Some(&at));
+		assert_eq!(
+			std::fs::read_to_string(out.join("go").join("go.mod")).unwrap(),
+			want,
+			"{name}"
+		);
+	}
 }
 
 /// A crate named as the runtime, a Go keyword, or `main` is the Go package of that name and
@@ -6040,11 +6123,13 @@ fn unreached_types() {
 	assert_eq!(report.matches("not reachable").count(), 3, "{report}");
 }
 
-/// `go vet` over an export's `go/`, which the header beside it lets cgo check unlinked.
+/// `go vet` over an export's `go/`, which the header beside it lets cgo check unlinked, in a
+/// workspace with this checkout's rust2-std module.
 fn vet(go: &Path) {
 	run(Command::new("go")
 		.args(["vet", "./..."])
 		.current_dir(go)
+		.env("GOWORK", go_work(go))
 		.env("CGO_ENABLED", "1")
 		.env("GOFLAGS", "-buildvcs=false")
 		.env("GOTOOLCHAIN", "local"));
