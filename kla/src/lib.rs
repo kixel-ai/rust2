@@ -39,7 +39,7 @@
 //! fingerprint however wide, so all but the first go unchecked. A machine whose `Hash` skips
 //! such a field, or a run that wants no collision risk at all, asks for
 //! [`exact`](Checker::exact) matching: the checker then keeps a clone of every visited state
-//! and tells states apart by `Eq`, which on moq's largest model took 1.4 to 2.4 times the
+//! and tells states apart by `Eq`, which on moq's largest model took 1.4 to 2.8 times the
 //! memory and 1.4 to 1.9 times as long.
 //!
 //! ```
