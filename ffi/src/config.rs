@@ -17,12 +17,6 @@ pub(crate) struct Package {
 }
 
 impl Package {
-	/// The first segment of its items' paths in the IR, which the glue depends on it by:
-	/// its crate's name, as Rust code spells its paths.
-	pub(crate) fn root(&self) -> String {
-		self.lib.clone()
-	}
-
 	/// [`env::PACKAGE`]'s value.
 	pub(crate) fn line(&self) -> String {
 		format!("{}\t{}\t{}\t{}", self.name, self.lib, self.version, self.dir.display())
@@ -45,7 +39,7 @@ impl Package {
 
 /// The workspace and Cargo roots passed to the compiler.
 pub(crate) fn span_roots() -> Vec<PathBuf> {
-	let roots = std::env::var_os(env::ROOTS).unwrap_or_default();
+	let roots = std::env::var_os(env::ROOTS).expect("the CLI sets RUST2_FFI_ROOTS for the wrapper");
 	std::env::split_paths(&roots)
 		.filter(|path| !path.as_os_str().is_empty())
 		.collect()

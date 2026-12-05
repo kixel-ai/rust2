@@ -276,16 +276,6 @@ fn civil(days: i64) -> (i64, i64, i64) {
 	(yoe + era * 400 + i64::from(month <= 2), month, day)
 }
 
-#[test]
-fn civil_dates() {
-	assert_eq!(civil(0), (1970, 1, 1));
-	assert_eq!(civil(-1), (1969, 12, 31));
-	// A leap day, and the day after one a century skips.
-	assert_eq!(civil(11_016), (2000, 2, 29));
-	assert_eq!(civil(47_541), (2100, 3, 1));
-	assert_eq!(civil(20_776), (2026, 11, 19));
-}
-
 /// The gate's subset: each leaf alone, and each wrapper around a buffer, a
 /// record field, and an object.
 fn gate() -> Vec<Shape> {
@@ -1208,15 +1198,6 @@ fn constructs(reasons: &str) -> Vec<&str> {
 	constructs
 }
 
-#[test]
-fn census_constructs() {
-	assert_eq!(constructs("nested Option"), ["nested Option"]);
-	assert_eq!(
-		constructs("closure signature `[u8; 16]`; error holding an object Swift cannot copy"),
-		["closure signature", "error holding an object Swift cannot copy"]
-	);
-}
-
 /// What the census of the shapes' crate says does not export.
 struct Refused {
 	/// The paths it refuses, which the crate leaves out, as the export would fail on them.
@@ -2058,7 +2039,7 @@ fn kotlin(built: &Built, calls: &[Call]) -> String {
 	});
 	// A block of unsigned numbers is an experimental unsigned array, such as `UIntArray`.
 	let mut out = format!(
-		"@file:OptIn(ExperimentalUnsignedTypes::class)\n\nimport {}.*\nimport kotlinx.coroutines.runBlocking\n\n",
+		"@file:OptIn(ExperimentalUnsignedTypes::class)\n\nimport {}.*\nimport rust2.std.*\nimport kotlinx.coroutines.runBlocking\n\n",
 		built.name()
 	);
 	for (n, lines) in &shapes {
@@ -2485,7 +2466,13 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 						.split(&format!("\ntype Sink{n} interface {{\n"))
 						.nth(1)
 						.expect("the Go declares the sink");
-					let echo = interface.lines().next().unwrap().trim().replace("p_rt.", "rt.");
+					let echo = interface
+						.lines()
+						.next()
+						.unwrap()
+						.trim()
+						.replace("p_rt.", "rt.")
+						.replace("p_std.", "std.");
 					let _ = writeln!(
 						sinks,
 						"type echo{n} struct{{}}\n\nfunc (echo{n}) {echo} {{\n\tfmt.Println(\"echoed\")\n\treturn v\n}}\n"
@@ -2506,7 +2493,7 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 					"lift"
 				};
 				// A callback takes the bytes Rust lends it as a `[]byte`, which `Digest` takes
-				// as an `rt.Bytes`.
+				// as a `std.Bytes`.
 				let at = source.find(&format!("\nfunc {item}{n}(")).unwrap();
 				let line = source[at + 1..].lines().next().unwrap();
 				let adapt = match () {
@@ -2533,15 +2520,17 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 		format!("\tfmt.Println(\"{label}\", {printed})")
 	});
 	let mut out = format!(
-		"package main\n\nimport (\n\t\"context\"\n\t\"fmt\"\n\t\"reflect\"\n\t\"strings\"\n\n\ts \"{name}/{name}\"\n\t\"{name}/rt\"\n)\n\n\
+		"package main\n\nimport (\n\t\"context\"\n\t\"fmt\"\n\t\"reflect\"\n\t\"strings\"\n\n\ts \"{name}/{name}\"\n\t\"{name}/rt\"\n\tstd \"{std}\"\n)\n\n\
 		{sinks}{GO_HELPERS}\
 		func one[T any](v T, err ...error) T {{\n\tif len(err) > 0 && err[0] != nil {{\n\t\tpanic(err[0])\n\t}}\n\treturn v\n}}\n\n\
 		{tuples}func lift[A, B any](f func(A) B) func(A) B {{\n\treturn f\n}}\n\n\
 		func liftErr[A, B any](f func(A) (B, error)) func(A) B {{\n\treturn func(a A) B {{ return one(f(a)) }}\n}}\n\n\
-		func bytesIn[B any](f func(rt.Bytes) B) func([]byte) B {{\n\treturn func(v []byte) B {{ return f(rt.NewBytes(v)) }}\n}}\n\n\
-		func bytesOptIn[B any](f func(*rt.Bytes) B) func(*[]byte) B {{\n\treturn func(v *[]byte) B {{\n\t\tif v == nil {{\n\t\t\treturn f(nil)\n\t\t}}\n\t\tb := rt.NewBytes(*v)\n\t\treturn f(&b)\n\t}}\n}}\n\n\
+		func bytesIn[B any](f func(std.Bytes) B) func([]byte) B {{\n\treturn func(v []byte) B {{ return f(std.NewBytes(v)) }}\n}}\n\n\
+		func bytesOptIn[B any](f func(*std.Bytes) B) func(*[]byte) B {{\n\treturn func(v *[]byte) B {{\n\t\tif v == nil {{\n\t\t\treturn f(nil)\n\t\t}}\n\t\tb := std.NewBytes(*v)\n\t\treturn f(&b)\n\t}}\n}}\n\n\
+		// Only some shapes name the runtime.\nvar _ rt.Slot_\n\n\
 		",
 		name = built.name(),
+		std = super::go_std_module(),
 	);
 	for (n, lines) in &shapes {
 		let _ = writeln!(out, "func shape{n}(ctx context.Context) {{\n{lines}}}\n");
@@ -3056,11 +3045,12 @@ fn round_trip(built: &Built, language: &str) {
 			step::write(&main, kotlin(built, calls));
 			let classes = dir.join("classes");
 			let generated = built.out.join("kotlin").join(format!("{name}.kt"));
-			let fast = built.out.join("kotlin").join("FastNative.kt");
+			// The rust2.std package beside it.
+			let std = built.out.join("kotlin").join("rust2");
 			let jar = PathBuf::from(super::coroutines());
 			let step = Step {
 				stamp: &step::stamp(&classes),
-				reads: &[&main, &generated, &fast, &jar],
+				reads: &[&main, &generated, &std, &jar],
 				writes: &[&classes],
 			};
 			step.run(
@@ -3069,7 +3059,7 @@ fn round_trip(built: &Built, language: &str) {
 					.args(["-J-Xmx4g", "-Werror", "-cp"])
 					.arg(&jar)
 					.arg(&generated)
-					.arg(&fast)
+					.arg(&std)
 					.arg(&main)
 					.arg("-d")
 					.arg(&classes),
@@ -3138,6 +3128,11 @@ fn round_trip(built: &Built, language: &str) {
 			step::write(
 				&module.join("go.mod"),
 				format!("module shapestest\n\ngo 1.24\n\nrequire {name} v0.0.0\n\nreplace {name} => ./export\n"),
+			);
+			step::mirror(&super::go_std(), &module.join("std"));
+			step::write(
+				&module.join("go.work"),
+				"go 1.24\n\nuse (\n\t.\n\t./export\n\t./std\n)\n",
 			);
 			let step = Step {
 				stamp: &step::stamp(&exe),

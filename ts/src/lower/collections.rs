@@ -1258,7 +1258,7 @@ fn derived_eq<'tcx>(b: &Body<'_, '_, 'tcx>, ty: Ty<'tcx>) -> bool {
 		.ok()
 		.flatten()
 		.and_then(|instance| tcx.impl_of_assoc(instance.def_id()))
-		.is_some_and(|imp| tcx.is_automatically_derived(imp))
+		.is_some_and(|imp| rust2_driver::builtin_derived(tcx, imp))
 }
 
 /// The `Hasher` a hash collection of type `coll` hashes a key with, as the runtime's own
@@ -1739,7 +1739,7 @@ fn own_ord<'tcx>(
 					.ok()
 					.flatten()
 					.and_then(|instance| tcx.impl_of_assoc(instance.def_id()))
-					.is_some_and(|imp| tcx.is_automatically_derived(imp))
+					.is_some_and(|imp| rust2_driver::builtin_derived(tcx, imp))
 			};
 			!derived("Ord", "cmp", &[ty.into()])
 				|| !derived("PartialOrd", "partial_cmp", &[ty.into(), ty.into()])

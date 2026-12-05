@@ -2,6 +2,7 @@
 
 import * as rs from "./rs.ts";
 import { copy$clones_Kept, copy$clones_Logged, drop$Vec_clones_Logged, drop$array1_clones_Logged, drop$array2_clones_Kept, drop$array2_clones_Logged, drop$clones_Slot, drop$tuple2_Option_Vec_clones_Logged_Option_Vec_clones_Logged, drop$tuple2_Vec_array2_clones_Logged_array2_array2_clones_Logged, drop$tuple2_Vec_clones_Logged_Vec_Vec_clones_Logged, drop$tuple2_Vec_clones_Logged_Vec_clones_Logged, drop$tuple2_array2_array2_clones_Logged_array2_array2_clones_Logged, drop$tuple2_clones_Logged_String, drop$tuple2_tuple3_array2_clones_Logged_String_clones_Logged_clones_Pair, drop$tuple3_Option_array2_clones_Logged_Option_array2_clones_Logged_Option_array2_clones_Logged, drop$tuple3_Vec_Option_clones_Logged_Vec_Option_clones_Logged_Vec_tuple2_clones_Logged_String, drop$tuple3_Vec_Vec_clones_Logged_Vec_Vec_clones_Logged_Vec_Vec_clones_Logged, drop$tuple3_Vec_array2_clones_Logged_Vec_array2_clones_Logged_array2_clones_Logged, drop$tuple3_Vec_clones_Logged_Vec_clones_Logged_Vec_clones_Logged, drop$tuple3_array0_clones_Logged_array0_clones_Logged_array3_clones_Logged, drop$tuple3_array2_clones_Logged_String_clones_Logged, drop$tuple3_array3_clones_Logged_array3_clones_Logged_array3_clones_Logged, drop$tuple4_boxed_Box_slice_clones_Logged_boxed_Box_slice_clones_Logged_boxed_Box_slice_array1_clones_Logged_boxed_Box_slice_array1_clones_Logged, drop$tuple7_Vec_clones_Kept_Vec_clones_Kept_array1_array2_clones_Kept_Option_clones_Kept_array2_clones_Slot_collections_LinkedList_clones_Kept_collections_LinkedList_clones_Kept } from "./lib.ts";
+import * as Bumped from "./clones.Bumped.ts";
 import * as Countdown from "./clones.Countdown.ts";
 import * as Counted from "./clones.Counted.ts";
 import * as Fussy from "./clones.Fussy.ts";
@@ -11,7 +12,7 @@ import * as Pair from "./clones.Pair.ts";
 import * as Plan from "./clones.Plan.ts";
 import * as Slot from "./clones.Slot.ts";
 import { then$0ba40i0, then$1uqvqbl } from "./core/bool.ts";
-import { isSomeAnd$1s2u5lz, unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$1kvcy6m as option_map$1kvcy6m, mapOr$0ngwgbd as option_mapOr$0ngwgbd, mapOr$1ughiwf as option_mapOr$1ughiwf, mapOr$15gmqsv as option_mapOr$15gmqsv, mapOr$0vxw5sq as option_mapOr$0vxw5sq, mapOr$188iunt as option_mapOr$188iunt, clone$0bhdqd8 as option_clone$0bhdqd8, clone$1jx0028 as option_clone$1jx0028 } from "./core/option.ts";
+import { isSomeAnd$1s2u5lz, unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$1xvr8e5 as option_map$1xvr8e5, map$1kvcy6m as option_map$1kvcy6m, mapOr$0ngwgbd as option_mapOr$0ngwgbd, mapOr$1ughiwf as option_mapOr$1ughiwf, mapOr$15gmqsv as option_mapOr$15gmqsv, mapOr$0vxw5sq as option_mapOr$0vxw5sq, mapOr$188iunt as option_mapOr$188iunt, clone$0bhdqd8 as option_clone$0bhdqd8, clone$1jx0028 as option_clone$1jx0028 } from "./core/option.ts";
 
 /** Puts what was logged since the last flush, after a marker. */
 export function flush(log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
@@ -8594,6 +8595,39 @@ export function sources(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 	}
 	flush(log.value, out);
 	log[Symbol.dispose]();
+}
+
+/**
+ * Clones of [`Bumped`] through `Option<&T>::cloned` and `Iterator::cloned`, and of a `Vec`
+ * and an array of them, which call its `Clone` too: std copies in their place only a
+ * `TrivialClone`, which a hand-written `Clone` is not.
+ */
+export function marked(_1: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
+	const s = rs.byteSliceView(data);
+	let front = 0;
+	let back = s.length;
+	const v: rs.Vec<Bumped.Bumped> = rs.vecWithCapacity(back - front, 1);
+	while (!(front >= back)) {
+		const y: Bumped.Bumped = { _0: s[front++] };
+		v.items.push(y);
+	}
+	const values: rs.Vec<Bumped.Bumped> = v;
+	const _10: Bumped.Bumped | undefined = rs.sliceFirst(rs.sliceFrom(values.items));
+	rs.iterExtendBytes(out, rs.iterOption(option_map$1xvr8e5(_10 === undefined ? undefined : Bumped.clone$Clone(_10), (b2: Bumped.Bumped): rs.u8 => {
+		return b2._0;
+	})), undefined, true);
+	rs.iterExtendBytes(out, rs.iterMap(rs.iterMap(rs.iterSlice(values.items), Bumped.clone$Clone), (b3: Bumped.Bumped): rs.u8 => {
+		return b3._0;
+	}), undefined, true);
+	rs.iterExtendBytes(out, rs.iterMap(rs.iterSlice(rs.vecFrom(values.items.map(Bumped.clone$Clone)).items), (b4: Bumped.Bumped): rs.u8 => {
+		return b4._0;
+	}), undefined, true);
+	const _27: Bumped.Bumped = { _0: data.length & 0xff };
+	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap(Array.from({ length: 2 }, (): Bumped.Bumped => {
+		return _27;
+	}).map(Bumped.clone$Clone), (b5: Bumped.Bumped): rs.u8 => {
+		return b5._0;
+	})), undefined, true);
 }
 
 //# sourceMappingURL=clones.ts.map

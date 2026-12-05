@@ -58,19 +58,18 @@ Decisions that constrain the remaining work:
 - Decided with the maintainer on 2026-12-04: keep only the late stale-metadata check, and keep
   this quest open for collection's remaining passes, with Dev C waiting on upstream.
   [Decision](https://github.com/kixel-ai/rust2/pull/1334#issuecomment-7418104798)
+- Decided with the maintainer on 2026-12-05, in /quest-run: ✅ park this quest until
+  rust-lang/rust#151265 ships, after landing collection's shared future types, since what
+  remains here saves at most about 1 CPU s of a 30 s edit (rejected: folding reached types
+  into the running pass; looking into cargo's and mbx's overhead; deleting the quest).
+  [Decision](https://github.com/kixel-ai/rust2/pull/1373#issuecomment-7440238736)
 
 ## Waiting
 
-- Maintainer: Collection's later passes now take about 1.3 CPU s of an export, its first
-  pass is mostly the trait solver's first answers, and Dev C's recompiles wait on
-  rust-lang/rust#151265. What should this quest do next?
-  - Park until rust-lang/rust#151265 ships (Recommended) - what remains here saves at most
-    about 1 CPU s of a 30 s edit, and the upstream fix is the 100x lever
-  - Fold reached types into the running pass - up to about 1 CPU s per export, a large
-    restructure of collection that must keep the export's type order
-  - Look into cargo's and mbx's 2.6 CPU s in a fresh export - as large as collection, but
-    mostly in tools outside this repository
-  - Delete the quest - accept the current edit time and track only the upstream issue
+- rust-lang/rust: [rust-lang/rust#151265](https://github.com/rust-lang/rust/issues/151265)
+  (Relink, Don't Rebuild) lets a body edit leave the crates above it relinked instead of
+  recompiled. Resume Dev C once it ships in the nightly `rust-toolchain.toml` pins; check
+  the issue's state and the nightly that carries its fix.
 
 ## Closes
 

@@ -694,6 +694,38 @@ func futures() {
 		check(got.value == 7, "a wake during the poll polls again")
 	}
 
+	// A future whose error is an object, which pends twice before throwing the handle its
+	// poll wrote, whose kind reads where it was caught and which Rust then takes back by
+	// value, closing it.
+	do {
+		check(block { try await foundLater(4) } == 8, "a fallible future returns Ok")
+		let missing = block { () async -> IoError? in
+			do {
+				_ = try await foundLater(0)
+			} catch let e as IoError {
+				return e
+			} catch {}
+			return nil
+		}
+		check(missing != nil, "a future fails with an object")
+		do {
+			_ = try attemptIo(0, "", false)
+			check(false, "attemptIo fails")
+		} catch let sync as IoError {
+			check(try! missing!.kind() == (try! sync.kind()) && String(reflecting: try! missing!.kind()) == "NotFound", "a future's object error reads its kind")
+		} catch {
+			check(false, "attemptIo threw \(error)")
+		}
+		check(try! failureKind(missing!) == "NotFound", "a future's object error goes back to Rust")
+		do {
+			_ = try missing!.kind()
+			check(false, "a future's object error moved back is closed")
+		} catch is CheckError {}
+		catch {
+			check(false, "a moved object error threw \(error)")
+		}
+	}
+
 	// A value that is not Send stays on the thread that made it: a use elsewhere throws, and
 	// a release elsewhere drops it on its own thread at its next call. A future that is not
 	// Send made from none lives on a home, so any executor awaits it.
