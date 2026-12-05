@@ -1004,7 +1004,7 @@ fn route(token: usize) -> Route {
 	let block = token as u64 / TOKENS;
 	if let Some(home) = here() {
 		// SAFETY: on its JavaScript's thread.
-		if unsafe { home.blocks.get() }.contains(&block) {
+		if unsafe { home.blocks.get() }.binary_search(&block).is_ok() {
 			return Route::Here(home);
 		}
 	}
@@ -1213,6 +1213,17 @@ impl Out {
 		}
 	}
 
+	/// A call from the event loop's run that JavaScript refused, as its environment is torn
+	/// down, such as a worker terminated meanwhile: clear what the refusal left pending, and
+	/// abandon what is queued, and all queued later, rather than abort the process.
+	#[cold]
+	fn refused(&self) {
+		let mut e = null_mut();
+		// SAFETY: on JavaScript's thread.
+		unsafe { (api().get_and_clear_last_exception)(self.env, &mut e) };
+		self.home.exit();
+	}
+
 	/// What the call into JavaScript that failed threw, with its stack where it has one.
 	#[cold]
 	fn thrown(&self) -> String {
@@ -1362,7 +1373,7 @@ struct Home {
 	/// What the addon calls of JavaScript, by index: the runtime's, then the glue's.
 	imports: Js<Vec<Ref>>,
 	workers: Js<Workers>,
-	/// The blocks of tokens the addon handed the environment.
+	/// The blocks of tokens the addon handed the environment, ascending, as it hands them out.
 	blocks: Js<Vec<u64>>,
 	/// Whether a copy of the binding took the addon's imports.
 	initialized: Js<bool>,
@@ -1619,8 +1630,12 @@ impl Home {
 				// SAFETY: the caller's contract.
 				let out = unsafe { Out::new(self) };
 				let t = out.token(token as *mut c_void);
+				// A wake, waker drop, or free needs no result: one JavaScript refuses is
+				// abandoned. The binding's imports never throw, so a failure is a refusal.
 				// SAFETY: `out` made the value.
-				unsafe { out.invoke(import, &[t]) };
+				if unsafe { out.attempt(import, &[t]) }.is_err() {
+					out.refused();
+				}
 			}
 			Task::Drain => rt::Thread::drain_here(),
 		}
@@ -2062,16 +2077,16 @@ unsafe extern "C" fn on_loop(env: Env, _: Value, home: *mut c_void, _: *mut c_vo
 		// JavaScript refuses a call while its environment is torn down: what is queued, and
 		// all queued later, is abandoned, and a call waiting on it fails rather than wait on.
 		if out.attempt(6, &[entering]).is_err() {
-			let mut e = null_mut();
-			(api().get_and_clear_last_exception)(env, &mut e);
-			home.exit();
+			out.refused();
 			return;
 		}
 		// Only the tasks queued by now: each queued after `told` cleared tells the event loop
 		// again, so a steady producer can't hold this turn.
 		home.run_queued();
 		let leaving = out.int32(-1);
-		out.invoke(6, &[leaving]);
+		if out.attempt(6, &[leaving]).is_err() {
+			out.refused();
+		}
 	}
 }
 

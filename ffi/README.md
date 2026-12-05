@@ -2277,7 +2277,9 @@ target but wasm32's, whose layouts its TypeScript reads.
   worker's, gets its own scratch memory, handle table, imports, worker threads, and queue,
   which its exit frees. Its tokens come in blocks of 2^20 the addon hands it, never reused,
   so a token names its environment: a call or wake through it from any thread reaches that
-  environment's JavaScript thread, and a call once that environment exited fails. Each
+  environment's JavaScript thread, and a call once that environment exited fails, while a
+  wake, waker drop, or free reaching it as it exits, such as a terminated worker's, is
+  dropped. Each
   thread holds one live environment, and a second copy of the binding in one throws. A
   Rust value still in an exited environment's table leaks, since its drop may call into
   JavaScript that is gone.
