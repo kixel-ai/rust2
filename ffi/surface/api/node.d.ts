@@ -46,6 +46,14 @@ export type B = {
 export declare function debug(self: B): string;
 export declare function eq(a: B, b: B): boolean;
 
+// Barrier.ts
+import * as rt from "./rt.ts";
+export type Barrier = rt.Handle<"Barrier">;
+export declare function default$(): Barrier;
+export declare function new$(): Barrier;
+export declare function open(self: Barrier): void;
+export { default$ as default, new$ as new };
+
 // Batch.ts
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
@@ -1856,6 +1864,8 @@ export { default$ as default, new$ as new };
 // Tally.ts
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
+import type { Barrier } from "./Barrier.ts";
+import type { Log } from "./Log.ts";
 export type Tally = rt.Handle<"Tally">;
 export declare function debug(self: Tally): string;
 export declare function eq(a: Tally, b: Tally): boolean;
@@ -1863,6 +1873,7 @@ export declare function default$(): Tally;
 export declare function new$(): Tally;
 export declare function bump(self: Tally): number;
 export declare function bumpLater(self: Tally): std.Call<number>;
+export declare function holdDropping(self: Tally, log: Log, barrier: Barrier): number;
 export { default$ as default, new$ as new };
 
 // Ticket.ts
@@ -2214,6 +2225,7 @@ export declare function f_Level(c: number): Level;
 export declare function f_Shape(c: number): Shape;
 export declare function f_clash_Level(c: number): ClashLevel;
 export declare const k_Area: rt.Kind;
+export declare const k_Barrier: rt.Kind;
 export declare const k_Batch: rt.Kind;
 export declare const k_Batch_2: rt.Kind;
 export declare const k_Berth: rt.Kind;
@@ -3268,6 +3280,8 @@ export declare function clashAudioEncoderFinish(): number;
 export declare function clashAudioEncoderFinish_(): number;
 export declare function emitFromThread(log: Log, lines: Uint8Array | std.Bytes): number;
 export declare function emitLater(log: Log, lines: Uint8Array | std.Bytes): std.Call<number>;
+export declare function logReleased(log: Log, line: string): void;
+export declare function releaseLogs(): void;
 export declare function logOnDrop(log: Log): std.Call<void>;
 export declare function logWaker(log: Log): std.Waker;
 export declare function hook(f: () => void): void;

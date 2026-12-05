@@ -1509,6 +1509,7 @@ final class Tally extends _Object {
 	factory Tally();
 	int bump();
 	Cancelable<int> bumpLater();
+	int holdDropping(Log log, Barrier barrier);
 }
 final class Tallies extends _Object {
 	factory Tallies.default_();
@@ -1734,6 +1735,11 @@ final class Guarded extends _Object {
 	U64 count();
 	U64 steps();
 	int locals();
+}
+final class Barrier extends _Object {
+	factory Barrier.default_();
+	factory Barrier();
+	void open();
 }
 final class Hooked extends _Object {
 	String debug();
@@ -2157,6 +2163,8 @@ int clashAudioEncoderFinish();
 int clashAudioEncoderFinish_();
 int emitFromThread(Log log, typed.Uint8List lines);
 Cancelable<int> emitLater(Log log, typed.Uint8List lines);
+void logReleased(Log log, String line);
+void releaseLogs();
 Cancelable<void> logOnDrop(Log log);
 Waker logWaker(Log log);
 void hook(void Function() f);

@@ -1401,6 +1401,7 @@ public struct Tally: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new() -> Tally
 	@inlinable public func bump() throws -> Swift.UInt32
 	@inlinable nonisolated(nonsending) public func bumpLater() async throws -> Swift.UInt32
+	@inlinable public func holdDropping(_ log: any Log, _ barrier: borrowing Barrier) throws -> Swift.UInt32
 }
 public struct Tallies: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> Tallies
@@ -1626,6 +1627,11 @@ public struct Guarded: ~Copyable, @unchecked Sendable {
 	@inlinable public func count() throws -> Swift.UInt64
 	@inlinable public func steps() throws -> Swift.UInt64
 	@inlinable public func locals() throws -> Swift.UInt32
+}
+public struct Barrier: ~Copyable, @unchecked Sendable {
+	@inlinable public static func `default`() throws -> Barrier
+	@inlinable public static func new() throws -> Barrier
+	@inlinable public func `open`() throws
 }
 public struct Hooked: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -2051,6 +2057,8 @@ public let WORD: Swift.UInt
 @inlinable public func clashAudioEncoderFinish_() -> Swift.UInt8
 @inlinable public func emitFromThread(_ log: any Log, _ lines: Bytes) throws -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func emitLater(_ log: any Log, _ lines: Bytes) async throws -> Swift.UInt32
+@inlinable public func logReleased(_ log: any Log, _ line: Swift.String) throws
+@inlinable public func releaseLogs() throws
 @inlinable nonisolated(nonsending) public func logOnDrop(_ log: any Log) async throws
 @inlinable public func logWaker(_ log: any Log) throws -> @Sendable () -> Void
 @inlinable public func hook(_ f: @escaping @Sendable () -> Void) throws
