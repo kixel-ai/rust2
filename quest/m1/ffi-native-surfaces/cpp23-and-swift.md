@@ -27,4 +27,3 @@ Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`): ✅ target latest sta
 ## Required
 
 - [Ref and RefMut](/quest/m1/ffi-refs/references.md) - provides the `std_ref` ABI and `Ref`/`RefMut` baseline
-- [Always emit status on handle-taking functions](/quest/m1/ffi-status-stability.md) - settles which Swift functions can throw `CheckError`
