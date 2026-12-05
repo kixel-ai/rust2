@@ -17,7 +17,7 @@ use std::cell::{Cell, OnceCell};
 use std::mem::{ManuallyDrop, MaybeUninit};
 use std::panic::AssertUnwindSafe;
 
-use super::{Arc, AtomicBool, Mutex, MutexGuard, OnceLock, Ordering, StaticMutex, Status, fail, os};
+use super::{Arc, AtomicBool, Carry, Mutex, MutexGuard, OnceLock, Ordering, StaticMutex, Status, fail, os};
 
 /// A thread values that are not `Send` stay on.
 pub struct Thread {
@@ -111,6 +111,8 @@ struct Run {
 struct Done {
 	ran: AtomicBool,
 	waiter: os::Thread,
+	/// The status holder the call left, as its status reaches the waiting thread.
+	holder: Carry,
 }
 
 impl Job {
@@ -128,6 +130,7 @@ impl Job {
 				// SAFETY: as above; once `ran`, the waiter may return, so it is read first.
 				let done = unsafe { &*run.done };
 				let waiter = done.waiter.clone();
+				done.holder.keep();
 				done.ran.store(true, Ordering::Release);
 				waiter.unpark();
 			}
@@ -431,6 +434,7 @@ impl Thread {
 		let done = Done {
 			ran: AtomicBool::new(false),
 			waiter: os::current(),
+			holder: Carry::new(),
 		};
 		let run = Run {
 			call: invoker(&call),
@@ -455,6 +459,7 @@ impl Thread {
 				crate::node::waited();
 			}
 		}
+		done.holder.give();
 		// SAFETY: it ran, writing `out`.
 		unsafe { out.assume_init() }
 	}

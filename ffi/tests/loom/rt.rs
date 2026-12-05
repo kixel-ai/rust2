@@ -213,6 +213,20 @@ pub unsafe fn failed<R>(out: *mut i32, status: Status, what: &str) -> R {
 	}
 }
 
+/// The runtime's hand-back of a lent call's status holder, which no model reads: a check of
+/// a handle's borrow, the only one to name a holder, is not modeled here.
+pub struct Carry;
+
+impl Carry {
+	pub const fn new() -> Self {
+		Self
+	}
+
+	pub fn keep(&self) {}
+
+	pub fn give(&self) {}
+}
+
 loom::lazy_static! {
 	/// The runtime's one lock in a static, its idle homes, made anew each run as loom's
 	/// statics are.

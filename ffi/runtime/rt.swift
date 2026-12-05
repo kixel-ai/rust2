@@ -362,7 +362,7 @@ public struct NonZero<T: Swift.FixedWidthInteger & Sendable>: Hashable, Comparab
 /// lend ended, an item called on a library whose target lacks it, or a value Rust's type
 /// cannot hold given a runtime type's initializer, such as a zero given `NonZero`'s.
 public struct CheckError: Swift.Error, CustomStringConvertible, Sendable {
-	/// The function called, by its C name, or the runtime initializer.
+	/// The function called, by its Swift name, or the runtime initializer.
 	public let function: Swift.String
 	/// What broke.
 	public let message: Swift.String

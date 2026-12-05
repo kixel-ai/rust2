@@ -1501,10 +1501,12 @@ impl Home {
 	#[inline(never)]
 	unsafe fn serve_relays(&'static self, run: Run) {
 		let done = AtomicUsize::new(0);
+		let holder = rt::Carry::new();
 		let lent = Lent {
 			run,
 			done: &raw const done,
 			acting: rt::thread(),
+			holder: &raw const holder,
 		};
 		// SAFETY: the caller's contract; this waits below until the worker is done with `lent`.
 		unsafe { Worker::lend(&raw const lent) };
@@ -1528,6 +1530,7 @@ impl Home {
 				}
 				// SAFETY: on JavaScript's thread, whose nested calls each ended by now.
 				unsafe { WORKERS.get().depth -= 1 };
+				holder.give();
 				break;
 			}
 			if let Some(task) = self.pop() {
@@ -1640,6 +1643,8 @@ struct Lent {
 	run: Run,
 	done: *const AtomicUsize,
 	acting: usize,
+	/// The status holder `run` left, as its status reaches JavaScript's thread.
+	holder: *const rt::Carry,
 }
 
 impl Worker {
@@ -1693,7 +1698,12 @@ impl Worker {
 	fn park(self: Arc<Self>) {
 		loop {
 			// SAFETY: its lender waits until `done`, which this sets last.
-			let Lent { run, done, acting } = unsafe { self.next().read() };
+			let Lent {
+				run,
+				done,
+				acting,
+				holder,
+			} = unsafe { self.next().read() };
 			ACTING.set(acting);
 			// A panic here would leave JavaScript's thread waiting forever, so it aborts, as
 			// one through the C ABI would.
@@ -1702,6 +1712,8 @@ impl Worker {
 				rt::fail("node", "a call from JavaScript panicked");
 			}
 			ACTING.set(0);
+			// SAFETY: the lender is alive until `done`.
+			unsafe { (*holder).keep() };
 			// SAFETY: the lender is alive until this, after which this touches none of it.
 			unsafe { (*done).store(HOME.pushed.load(Ordering::SeqCst) + 1, Ordering::SeqCst) };
 			if HOME.parked.load(Ordering::SeqCst) {

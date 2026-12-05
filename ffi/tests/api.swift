@@ -537,7 +537,9 @@ func checks() {
 			check(false, "a lent ledger refuses a read")
 		} catch let e as CheckError {
 			check(
-				e.function == "api_Ledger_published" && e.message == "a handle is borrowed exclusively",
+				e.function == "Ledger.published"
+					&& e.message == "a handle is borrowed exclusively by the value Ledger.edit returned",
+
 				"a lent ledger threw \(e)"
 			)
 		} catch {

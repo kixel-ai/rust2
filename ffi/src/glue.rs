@@ -5,7 +5,7 @@
 //! never frees, and lowered into memory the caller frees. A handle is borrowed as the
 //! receiver or parameter is, or moved out of when taken by value.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::fmt::Write;
 use std::hash::Hasher;
@@ -953,6 +953,7 @@ impl Crate<'_> {
 			dependency: dependency(&facade.lib),
 			lends: false,
 			holding: Cell::new(false),
+			holder: RefCell::new(None),
 			on: On::ALL,
 			out: String::new(),
 			checking: Cell::new(false),
@@ -1399,6 +1400,9 @@ struct Gen<'a> {
 	/// Whether the value being lowered is what an exclusive lend returns, whose handle
 	/// holds the receiver's borrow `a_self_loan` holds.
 	holding: Cell<bool>,
+	/// The C function whose body this emits, which a borrow its call, future, or returned
+	/// value holds past a shared call names as its holder, or none.
+	holder: RefCell<Option<String>>,
 	/// The targets of the item being written, which compile what names its Rust types.
 	on: On,
 	out: String,
@@ -2205,7 +2209,7 @@ impl Gen<'_> {
 			proven.join(", ")
 		));
 		self.line(format!(
-			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_status_message(status: i32) -> *const ::std::ffi::c_char {{\n\trt::Status::text(status).as_ptr()\n}}\n"
+			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_status_message(status: i32) -> *const ::std::ffi::c_char {{\n\trt::Status::text(status).as_ptr()\n}}\n\n#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_status_holder() -> *const ::std::ffi::c_char {{\n\trt::status_holder_ptr()\n}}\n"
 		));
 
 		// Go's, Kotlin's, and C#'s, which the header leaves out, as `_drop_signal`.
@@ -3246,10 +3250,16 @@ impl Gen<'_> {
 				format!("unsafe {{ rt::Object::<{}>::peek({c}, w) }}", self.object_path(i)),
 			);
 		}
+		// A borrow that excludes writes past a shared call names the function holding it,
+		// for a check it refuses meanwhile to report.
+		let held = match (exclusive || future, &*self.holder.borrow()) {
+			(true, Some(holder)) => format!(".map(|b| b.held_by(c\"{holder}\"))"),
+			_ => String::new(),
+		};
 		(
 			binding,
 			self.checked(&format!(
-				"unsafe {{ rt::Object::<{}>::{borrow}({c}, w) }}",
+				"unsafe {{ rt::Object::<{}>::{borrow}({c}, w) }}{held}",
 				self.object_path(i)
 			)),
 		)
@@ -3318,7 +3328,10 @@ impl Gen<'_> {
 	/// An exported function, a method of `owner` if it has one: its C type, and its type.
 	fn function(&mut self, function: &Function, owner: Option<(&Ty, Type)>) {
 		let on = std::mem::replace(&mut self.on, function.on);
+		let name = self.abi.function_name(function, owner.as_ref().map(|(ty, _)| *ty));
+		*self.holder.borrow_mut() = Some(name);
 		self.function_on(function, owner);
+		*self.holder.borrow_mut() = None;
 		self.on = on;
 	}
 

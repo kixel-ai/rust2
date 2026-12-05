@@ -197,6 +197,28 @@ pub(crate) fn is_status(ty: &Ty) -> bool {
 	matches!(ty, Ty::Out(inner) if **inner == Ty::Status)
 }
 
+/// Whether a call of `function` may hold a handle's value past a shared borrow for the
+/// call, as `<prefix>_status_holder` then names it to a check that meets the borrow: a
+/// future it makes, a value it returns borrowing its receiver, or an exclusive borrow.
+pub(crate) fn holds(function: &Function) -> bool {
+	function.future
+		|| function.lends_mut
+		|| function.receiver == Some(Receiver::Mut)
+		|| (function.params.iter())
+			.any(|param| matches!(&param.ty, Type::Ref(Mutability::Mut, inner) if matches!(**inner, Type::Object(_))))
+}
+
+/// What holds a borrow a call of `function` took, which a binding names `name`, as its
+/// error for a check meeting the borrow says after "by": a future it made, the value it
+/// returned, or the call, still running.
+pub(crate) fn holder(function: &Function, name: &str) -> String {
+	match (function.future, function.lends_mut) {
+		(true, _) => format!("an unfinished future of {name}"),
+		(false, true) => format!("the value {name} returned"),
+		(false, false) => format!("a running call of {name}"),
+	}
+}
+
 /// The C side of an exported function.
 pub(crate) struct Export {
 	/// The function itself: for a future, the call that makes it.
@@ -310,7 +332,10 @@ pub(crate) const STATUSES: [(&str, &str); 7] = [
 	("borrowed", "another call or future borrows the value"),
 	("thread", "a value that is not Sync is borrowed on another thread"),
 	("lent", "a handle a call lent is borrowed exclusively or moved out"),
-	("outlived", "a handle lent from another outlived it"),
+	(
+		"outlived",
+		"a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since",
+	),
 	(
 		"not_send",
 		"a value that is not Send is used on another thread than the one that made it",
@@ -1020,7 +1045,7 @@ impl<'a> Abi<'a> {
 
 	/// A function's C name: a method's through its type's, then each argument of the
 	/// instance it is. A field's getter adds `_get`, and its setter `_set`.
-	fn function_name(&self, function: &Function, owner: Option<&Ty>) -> String {
+	pub(crate) fn function_name(&self, function: &Function, owner: Option<&Ty>) -> String {
 		// An item of the API it is, which outlives this, so its address names it.
 		let item = Item::Function(function as *const Function as usize);
 		self.renamed(item, || self.unrenamed_function(function, owner))
@@ -1799,6 +1824,7 @@ impl<'a> Abi<'a> {
 			"std_abi",
 			"status",
 			"status_message",
+			"status_holder",
 			"buf",
 			"buf_free",
 			"u128",
