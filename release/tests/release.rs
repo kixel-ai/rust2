@@ -672,6 +672,35 @@ struct State {
 	pulls: Vec<Value>,
 	/// Each crate's trusted publishers.
 	trust: BTreeMap<String, Vec<Value>>,
+	/// The GitHub environment the job's OIDC token names.
+	environment: Option<String>,
+}
+
+impl State {
+	/// The job's OIDC token, a JWT whose payload carries its environment claim.
+	fn jwt(&self) -> String {
+		let mut claims = json!({"repository": "o/r"});
+		if let Some(environment) = &self.environment {
+			claims["environment"] = environment.as_str().into();
+		}
+		format!("e30.{}.sig", base64url(claims.to_string().as_bytes()))
+	}
+}
+
+/// Unpadded base64url, written independently of the decoder under test.
+fn base64url(bytes: &[u8]) -> String {
+	const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+	let mut text = String::new();
+	for chunk in bytes.chunks(3) {
+		let n = chunk
+			.iter()
+			.enumerate()
+			.fold(0u32, |n, (i, b)| n | u32::from(*b) << (16 - 8 * i));
+		for i in 0..=chunk.len() {
+			text.push(ALPHABET[(n >> (18 - 6 * i) & 63) as usize] as char);
+		}
+	}
+	text
 }
 
 const FIRST_TOKEN: &str = "first-publish";
@@ -885,7 +914,7 @@ fn route(
 		("GET", "/oidc") => {
 			assert_eq!(auth, "Bearer bearer");
 			assert!(query.contains("api-version=2.0&audience=127.0.0.1"), "{query}");
-			ok(json!({"value": "jwt"}))
+			ok(json!({"value": state.jwt()}))
 		}
 		("POST", "/api/v1/trusted_publishing/tokens") => {
 			if state.refuse_exchange {
@@ -897,7 +926,7 @@ fn route(
 				);
 			}
 			let request: Value = serde_json::from_slice(body).unwrap();
-			assert_eq!(request, json!({"jwt": "jwt"}));
+			assert_eq!(request, json!({"jwt": state.jwt()}));
 			state.issued += 1;
 			let token = format!("trusted-{}", state.issued);
 			state.tokens.insert(token.clone());
@@ -983,10 +1012,11 @@ fn route(
 			let request: Value = serde_json::from_slice(body).unwrap();
 			let config = request["github_config"].clone();
 			let name = config["crate"].as_str().unwrap().to_string();
-			log(
-				&state,
-				format!("trust {name} {}", config["workflow_filename"].as_str().unwrap()),
-			);
+			let mut event = format!("trust {name} {}", config["workflow_filename"].as_str().unwrap());
+			if let Some(environment) = config["environment"].as_str() {
+				event = format!("{event} in {environment}");
+			}
+			log(&state, event);
 			state.trust.entry(name).or_default().push(config.clone());
 			ok(json!({"github_config": config}))
 		}
@@ -1015,12 +1045,15 @@ fn publishes_in_dependency_order_tagging_only_after_the_index_shows_each() {
 		[
 			"publish alpha 0.1.0 first",
 			"tag alpha-v0.1.0",
+			"trust alpha release.yml",
 			"release alpha-v0.1.0",
 			"publish beta 0.1.0 first",
 			"tag beta-v0.1.0",
+			"trust beta release.yml",
 			"release beta-v0.1.0",
 			"publish gamma 0.1.0 first",
 			"tag gamma-v0.1.0",
+			"trust gamma release.yml",
 			"release gamma-v0.1.0",
 		]
 	);
@@ -1122,8 +1155,12 @@ fn resumes_a_batch_at_its_own_commit() {
 	// and accepts a local annotated tag already on that commit.
 	fixture.git(&["tag", "-a", "-m", "by hand", "gamma-v0.1.0", &release]);
 	write(&fixture.log, "");
-	mock.publish(&fixture, &["--commit", &release], &[]).unwrap();
-	assert_eq!(fixture.events(), ["tag gamma-v0.1.0", "release gamma-v0.1.0"]);
+	let token = [("CARGO_REGISTRY_TOKEN", FIRST_TOKEN)];
+	mock.publish(&fixture, &["--commit", &release], &token).unwrap();
+	assert_eq!(
+		fixture.events(),
+		["tag gamma-v0.1.0", "trust gamma release.yml", "release gamma-v0.1.0"]
+	);
 	assert_eq!(fixture.remote_tags()["gamma-v0.1.0"], release);
 	assert_eq!(mock.uploads(), uploads);
 	assert_eq!(fixture.git(&["worktree", "list"]).lines().count(), 1);
@@ -1131,7 +1168,7 @@ fn resumes_a_batch_at_its_own_commit() {
 	// A lost GitHub Release is all a later rerun redoes.
 	mock.state.lock().unwrap().releases.remove("beta-v0.1.0");
 	write(&fixture.log, "");
-	mock.publish(&fixture, &["--commit", &release, "beta@0.1.0"], &[])
+	mock.publish(&fixture, &["--commit", &release, "beta@0.1.0"], &token)
 		.unwrap();
 	assert_eq!(fixture.events(), ["release beta-v0.1.0"]);
 	assert_eq!(mock.uploads(), uploads);
@@ -1177,6 +1214,72 @@ fn a_refused_token_uploads_and_tags_nothing() {
 	assert_eq!(mock.uploads(), uploads);
 	assert_eq!(fixture.remote_tags(), tags);
 	assert_eq!(fixture.events(), Vec::<String>::new());
+}
+
+#[test]
+fn a_first_release_registers_its_trusted_publisher_in_the_jobs_environment() {
+	let fixture = Fixture::chain();
+	let mock = Mock::start(&fixture);
+	let release = fixture.git(&["rev-parse", "HEAD"]).trim().to_string();
+	let trusted = |environment: Value| json!({"repository_owner": "o", "repository_name": "r", "workflow_filename": "release.yml", "environment": environment});
+	{
+		let mut state = mock.state.lock().unwrap();
+		state.environment = Some("publish".into());
+		// alpha trusts the workflow in any environment, which is not this job's exactly.
+		state.trust.insert("alpha".into(), vec![trusted(Value::Null)]);
+		state.trust.insert("beta".into(), vec![trusted("publish".into())]);
+	}
+	let token = ("CARGO_REGISTRY_TOKEN", FIRST_TOKEN);
+
+	// Without the workflow to trust, nothing uploads.
+	let mut env = mock.env();
+	env.retain(|(k, _)| k != "GITHUB_WORKFLOW_REF");
+	let mut env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+	env.push(token);
+	let err = fixture
+		.run(&["publish"], &format!("{}/index/", mock.url), &env)
+		.unwrap_err();
+	assert!(
+		err.contains(
+			"registering alpha-v0.1.0's trusted publisher, as a crate's first release, needs GITHUB_WORKFLOW_REF"
+		),
+		"{err}"
+	);
+	assert_eq!(mock.uploads(), 0);
+
+	// A hand run that dies before gamma's tag registers each crate it released.
+	write(&fixture.reject, "gamma\n");
+	mock.publish(&fixture, &[], &[token]).unwrap_err();
+	write(&fixture.reject, "");
+	assert_eq!(
+		fixture.events(),
+		[
+			"publish alpha 0.1.0 first",
+			"tag alpha-v0.1.0",
+			"trust alpha release.yml in publish",
+			"release alpha-v0.1.0",
+			"publish beta 0.1.0 first",
+			"tag beta-v0.1.0",
+			"release beta-v0.1.0",
+			"publish gamma 0.1.0 first",
+		]
+	);
+
+	// Resuming by hand registers gamma, already uploaded, before its GitHub Release.
+	write(&fixture.log, "");
+	mock.publish(&fixture, &["--commit", &release], &[token]).unwrap();
+	assert_eq!(
+		fixture.events(),
+		[
+			"tag gamma-v0.1.0",
+			"trust gamma release.yml in publish",
+			"release gamma-v0.1.0"
+		]
+	);
+	let state = mock.state.lock().unwrap();
+	assert_eq!(state.trust["alpha"].len(), 2);
+	assert_eq!(state.trust["beta"].len(), 1);
+	assert_eq!(state.trust["gamma"][0]["environment"], "publish");
 }
 
 #[test]
@@ -1359,8 +1462,9 @@ fn run_gates_a_first_release_and_publishes_the_merged_release_pr() {
 	let mock = Mock::start(&fixture);
 	let head = fixture.git(&["rev-parse", "HEAD"]).trim().to_string();
 	let token = [("CARGO_REGISTRY_TOKEN", FIRST_TOKEN)];
+	mock.state.lock().unwrap().environment = Some("publish".into());
 
-	// Never published, so the batch is gated and each crate bootstraps; nothing publishes yet.
+	// Never published, so the batch is gated; nothing publishes yet.
 	mock.run(&fixture, &token).unwrap();
 	assert_eq!(
 		fixture.events(),
@@ -1372,9 +1476,9 @@ fn run_gates_a_first_release_and_publishes_the_merged_release_pr() {
 	assert_eq!(
 		record(&fixture, "FETCH_HEAD"),
 		json!({"base_sha": head, "gated": true, "crates": [
-			{"name": "alpha", "version": "0.1.0", "bootstrap": true},
-			{"name": "beta", "version": "0.1.0", "bootstrap": true},
-			{"name": "gamma", "version": "0.1.0", "bootstrap": true},
+			{"name": "alpha", "version": "0.1.0"},
+			{"name": "beta", "version": "0.1.0"},
+			{"name": "gamma", "version": "0.1.0"},
 		]})
 	);
 
@@ -1390,7 +1494,8 @@ fn run_gates_a_first_release_and_publishes_the_merged_release_pr() {
 	assert_eq!(fixture.events(), Vec::<String>::new());
 
 	// The squash merge lands on the base it was planned from, so the next run publishes that
-	// exact commit, MIGRATE.md included, and registers each new crate's trusted publisher.
+	// exact commit, MIGRATE.md included, and registers each new crate's trusted publisher in the
+	// job's environment.
 	let landed = mock.merge(&fixture, true);
 	assert_eq!(fixture.git(&["show", &format!("{landed}:MIGRATE.md")]), "# Migrating\n");
 	mock.run(&fixture, &token).unwrap();
@@ -1400,15 +1505,15 @@ fn run_gates_a_first_release_and_publishes_the_merged_release_pr() {
 			"gate",
 			"publish alpha 0.1.0 first",
 			"tag alpha-v0.1.0",
-			"trust alpha release.yml",
+			"trust alpha release.yml in publish",
 			"release alpha-v0.1.0",
 			"publish beta 0.1.0 first",
 			"tag beta-v0.1.0",
-			"trust beta release.yml",
+			"trust beta release.yml in publish",
 			"release beta-v0.1.0",
 			"publish gamma 0.1.0 first",
 			"tag gamma-v0.1.0",
-			"trust gamma release.yml",
+			"trust gamma release.yml in publish",
 			"release gamma-v0.1.0",
 		]
 	);

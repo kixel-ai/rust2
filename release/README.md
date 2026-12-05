@@ -240,7 +240,13 @@ a rerun resumes from:
    only for a crate's first version, before a trusted publisher can be configured for it.
 2. **Tag**: push `<crate>-v<version>` at the commit to `origin`, only once the index lists the
    version, so tag-triggered workflows never ship a version that failed to publish.
-3. **Release**: create the tag's GitHub Release (`GITHUB_REPOSITORY`, `GITHUB_TOKEN`, and
+3. **Release**: for a crate whose only version on the index is this one, first register its crates.io
+   Trusted Publishing, unless an identical registration exists: this repository's workflow
+   (`GITHUB_REPOSITORY`, `GITHUB_WORKFLOW_REF`) in the job's GitHub environment, read from the
+   `environment` claim of its OIDC token (none when the job has no environment), with
+   `CARGO_REGISTRY_TOKEN`, which needs crates.io's `trusted-publishing` scope. A released crate so
+   always trusts the workflow, however the release ran, and a finished release needs no token once
+   it is revoked. Then create the tag's GitHub Release (`GITHUB_REPOSITORY`, `GITHUB_TOKEN`, and
    `GITHUB_API_URL` when not github.com) unless it exists, its notes the `--notes` file's text, then
    GitHub's generated notes since the crate's previous tag. A prerelease version makes a
    prerelease, and no crate's release becomes the repository's Latest.
@@ -262,7 +268,7 @@ It releases the branch checked out at `HEAD` in three steps:
 
    ```json
    {"base_sha": "<the branch commit it was planned from>", "gated": false,
-    "crates": [{"name": "moq-relay", "version": "0.17.19"}, {"name": "kuic", "version": "0.3.0", "bootstrap": true}]}
+    "crates": [{"name": "moq-relay", "version": "0.17.19"}, {"name": "kuic", "version": "0.3.0"}]}
    ```
 
    `run` walks the branch's first-parent commits that changed the record, newest first, and
@@ -277,14 +283,11 @@ It releases the branch checked out at `HEAD` in three steps:
    changes, so a promotion that edits the record or bumps by hand never skips the API checks.
    Each trusted batch missing an upload, its tag at its own commit, or its GitHub Release is
    finished oldest first: the `pre-release` gate, then [`publish`](#publish) at that commit with
-   the record's members. Before a `bootstrap` crate's GitHub Release, its Trusted Publishing is
-   registered for this repository's workflow (`GITHUB_WORKFLOW_REF`) with `CARGO_REGISTRY_TOKEN`,
-   which needs crates.io's `trusted-publishing` scope, so a finished batch needs no token once it
-   is revoked. The walk stops at the newest trusted batch already finished.
+   the record's members. The walk stops at the newest trusted batch already finished.
 2. **Plan and bump `HEAD`** in a scratch worktree (into the workspace's own target directory), as
    [`bump`](#bump) does, then write the record of each crate whose next version is not published,
-   and commit both as `--bot` (its `noreply` email, so GitHub maps it to the account). A crate the
-   index lacks entirely is recorded as `bootstrap`. Nothing to release ends the run.
+   and commit both as `--bot` (its `noreply` email, so GitHub maps it to the account). Nothing to
+   release ends the run.
 3. **Release it.**
    - Patch-only (`requires_gate` false): the `pre-release` gate, a plain push of the commit to the
      branch (never forced: if the branch moved, the push fails and the next run plans from its new

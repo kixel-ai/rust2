@@ -7,15 +7,15 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, ensure};
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::git::{self, git};
-use crate::github::{GitHub, agent, response};
+use crate::github::GitHub;
 use crate::index::Index;
-use crate::plan::{Kind, Plan};
+use crate::plan::Plan;
 use crate::publish;
 use crate::workspace::Workspace;
 
@@ -49,10 +49,6 @@ struct Record {
 struct Member {
 	name: String,
 	version: Version,
-	/// The registry lacks the crate, so it publishes with a token and then needs its Trusted
-	/// Publishing configuration registered.
-	#[serde(default, skip_serializing_if = "std::ops::Not::not")]
-	bootstrap: bool,
 }
 
 struct Run<'a> {
@@ -180,28 +176,12 @@ impl Run<'_> {
 			}
 			eprintln!("publishing {} at {sha}", batch.join(", "));
 			self.gate()?;
-			// A bootstrapped crate's trusted publisher is registered before its GitHub Release, so
-			// a finished batch needs no CARGO_REGISTRY_TOKEN to recognize once it is revoked.
-			let bootstrap: Vec<&str> = record
-				.crates
-				.iter()
-				.filter(|m| m.bootstrap)
-				.map(|m| m.name.as_str())
-				.collect();
-			let trust = (!bootstrap.is_empty())
-				.then(|| Trust::from_env(self.options.index))
-				.transpose()?;
-			let register = |name: &str| match &trust {
-				Some(trust) if bootstrap.contains(&name) => trust.register(name),
-				_ => Ok(()),
-			};
 			publish::publish(publish::Options {
 				manifest: self.options.manifest,
 				index: self.options.index,
 				commit: Some(&sha),
 				notes: None,
 				batch: &batch,
-				before_release: &register,
 			})?;
 			self.tags.take();
 		}
@@ -259,7 +239,7 @@ impl Run<'_> {
 	}
 
 	/// Whether every member of the batch at `sha` is on the index, tagged at `sha`, and released
-	/// on GitHub, which a bootstrapped crate is only once its trusted publisher is registered.
+	/// on GitHub, which a first release is only once its trusted publisher is registered.
 	fn finished(&self, sha: &str, record: &Record) -> Result<bool> {
 		for member in &record.crates {
 			let tag = format!("{}-v{}", member.name, member.version);
@@ -319,17 +299,15 @@ impl Run<'_> {
 		let output = bump.output().context("running rust2-release bump")?;
 		ensure!(output.status.success(), "bumping {head} failed");
 		let text = String::from_utf8(output.stdout).context("bump printed non-UTF-8")?;
-		let mut plan: Plan = serde_json::from_str(&text).context("parsing bump's plan")?;
+		let plan: Plan = serde_json::from_str(&text).context("parsing bump's plan")?;
 
 		let mut members = Vec::new();
 		for krate in plan.crates.iter().filter(|c| c.published.as_ref() != Some(&c.next)) {
 			members.push(Member {
 				name: krate.name.clone(),
 				version: Version::parse(&krate.next)?,
-				bootstrap: krate.kind == Kind::New && self.options.index.versions(&krate.name)?.is_empty(),
 			});
 		}
-		plan.bootstrap = members.iter().filter(|m| m.bootstrap).map(|m| m.name.clone()).collect();
 		if members.is_empty() {
 			eprintln!("nothing to release at {head}");
 			return Ok(text);
@@ -413,7 +391,6 @@ impl Run<'_> {
 				commit: Some(&sha),
 				notes: None,
 				batch: &batch,
-				before_release: &|_| Ok(()),
 			})?;
 			return Ok(text);
 		}
@@ -500,102 +477,4 @@ fn pull_body(branch: &str, head: &str, plan: &Plan) -> String {
 		body.push('\n');
 	}
 	body
-}
-
-/// crates.io Trusted Publishing configurations, managed with the first-publish token.
-struct Trust {
-	api: String,
-	token: String,
-	owner: String,
-	repo: String,
-	workflow: String,
-}
-
-impl Trust {
-	fn from_env(index: &Index) -> Result<Self> {
-		let api = index.api.clone().context("the index's config.json names no api")?;
-		let token = std::env::var("CARGO_REGISTRY_TOKEN")
-			.context("registering a first-published crate's trusted publisher needs CARGO_REGISTRY_TOKEN")?;
-		let repository = std::env::var("GITHUB_REPOSITORY").context("GITHUB_REPOSITORY (owner/name) is unset")?;
-		let (owner, repo) = repository
-			.split_once('/')
-			.with_context(|| format!("GITHUB_REPOSITORY {repository} is not owner/name"))?;
-		// `owner/repo/.github/workflows/release.yml@refs/heads/stable`.
-		let reference = std::env::var("GITHUB_WORKFLOW_REF")
-			.context("GITHUB_WORKFLOW_REF is unset, so the workflow to trust is unknown")?;
-		let workflow = reference
-			.split('@')
-			.next()
-			.and_then(|path| path.rsplit('/').next())
-			.filter(|file| !file.is_empty())
-			.with_context(|| format!("GITHUB_WORKFLOW_REF {reference} names no workflow file"))?;
-		Ok(Trust {
-			api,
-			token,
-			owner: owner.to_string(),
-			repo: repo.to_string(),
-			workflow: workflow.to_string(),
-		})
-	}
-
-	fn url(&self) -> String {
-		format!(
-			"{}/api/v1/trusted_publishing/github_configs",
-			self.api.trim_end_matches('/')
-		)
-	}
-
-	/// Whether `name` trusts this repository's workflow.
-	fn registered(&self, name: &str) -> Result<bool> {
-		let what = format!("listing {name}'s trusted publishers");
-		let (status, body) = response(
-			agent()
-				.get(&format!("{}?crate={name}", self.url()))
-				.header("Authorization", &self.token)
-				.call(),
-			&what,
-		)?;
-		ensure!(status == 200, "{what}: HTTP {status}: {body}");
-		let configs: Value = serde_json::from_str(&body).with_context(|| format!("parsing {what}"))?;
-		let Some(configs) = configs["github_configs"].as_array() else {
-			bail!("{what}: no github_configs in {body}");
-		};
-		Ok(configs.iter().any(|c| {
-			c["repository_owner"]
-				.as_str()
-				.is_some_and(|o| o.eq_ignore_ascii_case(&self.owner))
-				&& c["repository_name"]
-					.as_str()
-					.is_some_and(|r| r.eq_ignore_ascii_case(&self.repo))
-				&& c["workflow_filename"] == self.workflow.as_str()
-		}))
-	}
-
-	/// Trust this repository's workflow to publish `name` over OIDC, unless it already does.
-	fn register(&self, name: &str) -> Result<()> {
-		if self.registered(name)? {
-			return Ok(());
-		}
-		let what = format!("registering {name}'s trusted publisher");
-		let (status, body) = response(
-			agent()
-				.post(&self.url())
-				.header("Authorization", &self.token)
-				.header("Content-Type", "application/json")
-				.send(
-					json!({"github_config": {
-						"crate": name,
-						"repository_owner": self.owner,
-						"repository_name": self.repo,
-						"workflow_filename": self.workflow,
-						"environment": null,
-					}})
-					.to_string(),
-				),
-			&what,
-		)?;
-		ensure!((200..300).contains(&status), "{what}: HTTP {status}: {body}");
-		eprintln!("{name} now trusts {}/{}'s {}", self.owner, self.repo, self.workflow);
-		Ok(())
-	}
 }

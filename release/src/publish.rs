@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail, ensure};
 use semver::Version;
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::archive;
 use crate::git::{self, git};
@@ -32,8 +32,6 @@ pub struct Options<'a> {
 	pub notes: Option<&'a Path>,
 	/// The batch as `name@version`, as a release record lists it; empty derives it from the commit.
 	pub batch: &'a [String],
-	/// Run for each crate before its GitHub Release is created, so the Release marks it done.
-	pub before_release: &'a dyn Fn(&str) -> Result<()>,
 }
 
 /// One crate of the batch and what it still needs.
@@ -44,6 +42,10 @@ struct Step<'a> {
 	entries: Vec<Entry>,
 	upload: bool,
 	push_tag: bool,
+	/// Its only version on the index is this one, so it needs a trusted publisher registered.
+	first: bool,
+	/// Its GitHub Release is missing.
+	release: bool,
 }
 
 /// Publish every crate at the release commit whose version is not yet uploaded, tagged on that
@@ -157,6 +159,8 @@ pub fn publish(options: Options) -> Result<()> {
 		steps.push(Step {
 			upload: uploaded.is_none(),
 			push_tag: !tags.contains_key(&tag),
+			first: entries.iter().all(|e| e.vers == krate.version),
+			release: false,
 			krate,
 			tag,
 			entries,
@@ -169,10 +173,14 @@ pub fn publish(options: Options) -> Result<()> {
 
 	// Every credential is checked before the first upload, so a missing one stops nothing halfway.
 	let github = github::GitHub::from_env()?;
+	for step in &mut steps {
+		step.release = !github.release_exists(&step.tag)?;
+	}
 	let notes = options
 		.notes
 		.map(|p| std::fs::read_to_string(p).with_context(|| format!("reading {}", p.display())))
 		.transpose()?;
+	let oidc = Oidc::from_env();
 	let mut registry = None;
 	if steps.iter().any(|s| s.upload) {
 		let url = options
@@ -184,7 +192,6 @@ pub fn publish(options: Options) -> Result<()> {
 			.api
 			.clone()
 			.context("the index's config.json names no api to publish to")?;
-		let oidc = Oidc::from_env();
 		for step in steps.iter().filter(|s| s.upload) {
 			if step.entries.is_empty() {
 				ensure!(
@@ -203,9 +210,15 @@ pub fn publish(options: Options) -> Result<()> {
 		registry = Some(Registry {
 			url: url.to_string(),
 			api,
-			oidc,
+			oidc: oidc.as_ref(),
 		});
 	}
+	// A first release's GitHub Release waits on its trusted publisher, so a released crate never
+	// lacks one, however the release was run.
+	let trust = match steps.iter().find(|s| s.first && s.release) {
+		Some(step) => Some(Trust::from_env(options.index, oidc.as_ref(), &step.tag)?),
+		None => None,
+	};
 
 	let target_dir = here.target_dir;
 	for step in &steps {
@@ -235,8 +248,10 @@ pub fn publish(options: Options) -> Result<()> {
 			)
 			.with_context(|| format!("fetching tag {}", step.tag))?;
 		}
-		if !github.release_exists(&step.tag)? {
-			(options.before_release)(name)?;
+		if step.release {
+			if step.first {
+				trust.as_ref().expect("checked above").register(name)?;
+			}
 			// Notes span the crate's own previous release, not whichever crate released last.
 			let previous = step
 				.entries
@@ -352,10 +367,10 @@ fn wait_visible(index: &Index, step: &Step) -> Result<()> {
 }
 
 /// Where crates upload: the index and the web API it names.
-struct Registry {
+struct Registry<'a> {
 	url: String,
 	api: String,
-	oidc: Option<Oidc>,
+	oidc: Option<&'a Oidc>,
 }
 
 /// GitHub Actions' OIDC token endpoint, which `permissions: id-token: write` exposes.
@@ -373,29 +388,20 @@ impl Oidc {
 			bearer: std::env::var("ACTIONS_ID_TOKEN_REQUEST_TOKEN").ok()?,
 		})
 	}
-}
 
-impl Registry {
-	fn tokens(&self) -> String {
-		format!("{}/api/v1/trusted_publishing/tokens", self.api)
-	}
-
-	/// A short-lived token from Trusted Publishing: GitHub's OIDC token for the registry's host,
-	/// exchanged at the registry.
-	fn exchange(&self, oidc: &Oidc) -> Result<String> {
-		let agent = agent();
-		let audience = self
-			.api
+	/// The job's OIDC token for the host of the registry's `api`.
+	fn token(&self, api: &str) -> Result<String> {
+		let audience = api
 			.split_once("://")
-			.map_or(self.api.as_str(), |(_, rest)| rest)
+			.map_or(api, |(_, rest)| rest)
 			.split(['/', ':'])
 			.next()
 			.unwrap_or_default();
-		let separator = if oidc.url.contains('?') { '&' } else { '?' };
+		let separator = if self.url.contains('?') { '&' } else { '?' };
 		let (status, body) = response(
-			agent
-				.get(&format!("{}{separator}audience={audience}", oidc.url))
-				.header("Authorization", &format!("Bearer {}", oidc.bearer))
+			agent()
+				.get(&format!("{}{separator}audience={audience}", self.url))
+				.header("Authorization", &format!("Bearer {}", self.bearer))
 				.call(),
 			"requesting a GitHub Actions OIDC token",
 		)?;
@@ -408,11 +414,54 @@ impl Registry {
 			value: String,
 		}
 		let jwt: Jwt = serde_json::from_str(&body).context("parsing the OIDC token")?;
+		Ok(jwt.value)
+	}
+}
+
+/// A JWT's claims, unverified: GitHub issued it over TLS to the job's own bearer token.
+fn claims(jwt: &str) -> Result<Value> {
+	let payload = jwt.split('.').nth(1).context("the OIDC token is not a JWT")?;
+	let payload = base64url(payload).context("decoding the OIDC token's claims")?;
+	serde_json::from_slice(&payload).context("parsing the OIDC token's claims")
+}
+
+/// Decode unpadded base64url, as JWTs use.
+fn base64url(text: &str) -> Result<Vec<u8>> {
+	let (mut bytes, mut acc, mut bits) = (Vec::new(), 0u32, 0);
+	for c in text.bytes() {
+		let sextet = match c {
+			b'A'..=b'Z' => c - b'A',
+			b'a'..=b'z' => c - b'a' + 26,
+			b'0'..=b'9' => c - b'0' + 52,
+			b'-' => 62,
+			b'_' => 63,
+			_ => bail!("{:?} is not base64url", c as char),
+		};
+		acc = (acc << 6 | u32::from(sextet)) & 0xfff;
+		bits += 6;
+		if bits >= 8 {
+			bits -= 8;
+			bytes.push((acc >> bits) as u8);
+		}
+	}
+	ensure!(bits < 6, "base64url text of impossible length {}", text.len());
+	Ok(bytes)
+}
+
+impl Registry<'_> {
+	fn tokens(&self) -> String {
+		format!("{}/api/v1/trusted_publishing/tokens", self.api)
+	}
+
+	/// A short-lived token from Trusted Publishing: GitHub's OIDC token for the registry's host,
+	/// exchanged at the registry.
+	fn exchange(&self, oidc: &Oidc) -> Result<String> {
+		let jwt = oidc.token(&self.api)?;
 		let (status, body) = response(
-			agent
+			agent()
 				.post(&self.tokens())
 				.header("Content-Type", "application/json")
-				.send(json!({"jwt": jwt.value}).to_string()),
+				.send(json!({"jwt": jwt}).to_string()),
 			"exchanging the OIDC token",
 		)?;
 		ensure!(
@@ -475,5 +524,143 @@ impl Registry {
 		let status = status?;
 		ensure!(status.success(), "cargo publish {} failed", step.tag);
 		revoked
+	}
+}
+
+/// crates.io Trusted Publishing configurations, managed with the first-publish token.
+struct Trust {
+	api: String,
+	token: String,
+	owner: String,
+	repo: String,
+	workflow: String,
+	/// The job's GitHub environment, from its OIDC token, which a registration must name exactly.
+	environment: Option<String>,
+}
+
+impl Trust {
+	/// Everything registering needs, checked before any upload; `tag` names the first release.
+	fn from_env(index: &Index, oidc: Option<&Oidc>, tag: &str) -> Result<Self> {
+		let what = format!("registering {tag}'s trusted publisher, as a crate's first release,");
+		let api = index.api.clone().context("the index's config.json names no api")?;
+		let token =
+			std::env::var("CARGO_REGISTRY_TOKEN").with_context(|| format!("{what} needs CARGO_REGISTRY_TOKEN"))?;
+		let repository = std::env::var("GITHUB_REPOSITORY").context("GITHUB_REPOSITORY (owner/name) is unset")?;
+		let (owner, repo) = repository
+			.split_once('/')
+			.with_context(|| format!("GITHUB_REPOSITORY {repository} is not owner/name"))?;
+		// `owner/repo/.github/workflows/release.yml@refs/heads/stable`.
+		let reference = std::env::var("GITHUB_WORKFLOW_REF")
+			.with_context(|| format!("{what} needs GITHUB_WORKFLOW_REF, the workflow to trust"))?;
+		let workflow = reference
+			.split('@')
+			.next()
+			.and_then(|path| path.rsplit('/').next())
+			.filter(|file| !file.is_empty())
+			.with_context(|| format!("GITHUB_WORKFLOW_REF {reference} names no workflow file"))?;
+		let oidc = oidc.with_context(|| {
+			format!("{what} needs GitHub Actions OIDC (`permissions: id-token: write`) to learn the job's environment")
+		})?;
+		let claims = claims(&oidc.token(&api)?)?;
+		let environment = match &claims["environment"] {
+			Value::Null => None,
+			Value::String(name) => Some(name.clone()),
+			other => bail!("the OIDC token's environment claim is {other}, not a name"),
+		};
+		Ok(Trust {
+			api,
+			token,
+			owner: owner.to_string(),
+			repo: repo.to_string(),
+			workflow: workflow.to_string(),
+			environment,
+		})
+	}
+
+	fn url(&self) -> String {
+		format!(
+			"{}/api/v1/trusted_publishing/github_configs",
+			self.api.trim_end_matches('/')
+		)
+	}
+
+	/// Whether `name` trusts this repository's workflow in exactly this job's environment.
+	fn registered(&self, name: &str) -> Result<bool> {
+		let what = format!("listing {name}'s trusted publishers");
+		let (status, body) = response(
+			agent()
+				.get(&format!("{}?crate={name}", self.url()))
+				.header("Authorization", &self.token)
+				.call(),
+			&what,
+		)?;
+		ensure!(status == 200, "{what}: HTTP {status}: {body}");
+		let configs: Value = serde_json::from_str(&body).with_context(|| format!("parsing {what}"))?;
+		let Some(configs) = configs["github_configs"].as_array() else {
+			bail!("{what}: no github_configs in {body}");
+		};
+		Ok(configs.iter().any(|c| {
+			c["repository_owner"]
+				.as_str()
+				.is_some_and(|o| o.eq_ignore_ascii_case(&self.owner))
+				&& c["repository_name"]
+					.as_str()
+					.is_some_and(|r| r.eq_ignore_ascii_case(&self.repo))
+				&& c["workflow_filename"] == self.workflow.as_str()
+				&& c["environment"].as_str() == self.environment.as_deref()
+		}))
+	}
+
+	/// Trust this repository's workflow, in this job's environment, to publish `name` over OIDC,
+	/// unless it already does.
+	fn register(&self, name: &str) -> Result<()> {
+		if self.registered(name)? {
+			return Ok(());
+		}
+		let what = format!("registering {name}'s trusted publisher");
+		let (status, body) = response(
+			agent()
+				.post(&self.url())
+				.header("Authorization", &self.token)
+				.header("Content-Type", "application/json")
+				.send(
+					json!({"github_config": {
+						"crate": name,
+						"repository_owner": self.owner,
+						"repository_name": self.repo,
+						"workflow_filename": self.workflow,
+						"environment": self.environment,
+					}})
+					.to_string(),
+				),
+			&what,
+		)?;
+		ensure!((200..300).contains(&status), "{what}: HTTP {status}: {body}");
+		eprintln!(
+			"{name} now trusts {}/{}'s {} in {}",
+			self.owner,
+			self.repo,
+			self.workflow,
+			self.environment
+				.as_deref()
+				.map_or("any environment".to_string(), |e| format!("environment {e}"))
+		);
+		Ok(())
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::base64url;
+
+	#[test]
+	fn base64url_decodes_every_length() {
+		assert_eq!(base64url("").unwrap(), b"");
+		assert_eq!(base64url("Zg").unwrap(), b"f");
+		assert_eq!(base64url("Zm8").unwrap(), b"fo");
+		assert_eq!(base64url("Zm9v").unwrap(), b"foo");
+		assert_eq!(base64url("-_8").unwrap(), [0xfb, 0xff]);
+		assert!(base64url("Zm9vY").is_err());
+		assert!(base64url("Zm9v+").is_err());
 	}
 }
