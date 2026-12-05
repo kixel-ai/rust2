@@ -213,7 +213,9 @@ pub(crate) fn of(construct: &str) -> Option<&'static str> {
 		"JNI type other than a parameter's &mut Env or JObject" => {
 			"take only `&mut jni::Env` or `JObject` of jni's types, and as a parameter"
 		}
-		"callback bound" => "fix the refusal of the trait it names first, or take a concrete type",
+		"callback bound" | crate::collect::REFUSED_BOUND => {
+			"fix the refusal of the trait it names first, or take a concrete type"
+		}
 		"ambiguous conversion" => {
 			"convert from one of the sources, as `&str` and `String` are one value, not both a `String` and a `Vec<u8>`, which C passes alike"
 		}

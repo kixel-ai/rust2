@@ -80,6 +80,10 @@ pub(crate) const UNHELD: [&str; 5] = [
 /// implements and C cannot: no value C holds could be passed for it.
 const UNMET: &str = "bound no type C holds meets";
 
+/// The construct of a type parameter bounded by one of the crate's traits that C cannot
+/// implement and no exported type does.
+pub(crate) const REFUSED_BOUND: &str = "bound on a trait C cannot implement";
+
 /// The construct of a field lent from a `repr(packed)` struct, where it may lie unaligned.
 const UNALIGNED: &str = "lent unaligned field";
 const RACY: &str = "unaligned interior-mutable field";
@@ -4668,8 +4672,28 @@ impl<'tcx> Collector<'_, 'tcx> {
 					}
 				})
 			};
-			foreign && !met() || matches!(self.trait_decl(tr), Some(Decl::Refused(_)))
+			foreign && !met()
 		});
+		// One of the crate's own traits that C cannot implement, which no instance met: the
+		// function is refused with the trait's reason, rather than left out with no word.
+		let refused = (bounds.iter().map(|b| b.def_id())).find_map(|tr| match self.trait_decl(tr) {
+			Some(Decl::Refused(left)) => Some((tr, left)),
+			_ => None,
+		});
+		if let Some((tr, left)) = refused {
+			let reason = match left.detail.is_empty() {
+				true => left.construct.to_string(),
+				false => format!("{} `{}`", left.construct, left.detail),
+			};
+			return Err(Why {
+				construct: REFUSED_BOUND,
+				detail: names.join(" + "),
+				note: Some((
+					tcx.def_span(tr),
+					format!("C cannot implement `{}`: {reason}", tcx.def_path_str(tr)),
+				)),
+			});
+		}
 		match local[..] {
 			[_] => Err(why("callback bound", names.join(" + "))),
 			[] if unmet => Err(why(UNMET, names.join(" + "))),

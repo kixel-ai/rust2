@@ -1726,3 +1726,48 @@ impl Ledger {
 		self.seed
 	}
 }
+
+/// A maker of a value its own type names, which C cannot implement, and no type implements.
+pub trait Make {
+	type Value;
+	fn make(&self) -> Self::Value;
+}
+
+/// A maker C cannot pass: refused, not left out.
+pub fn plain<F: Make>(f: F) -> u32 {
+	drop(f);
+	1
+}
+
+/// A future C cannot pass, as it must also be a `Make`: refused, not left out.
+pub async fn made<F: std::future::Future + Make>(future: F) -> F::Value {
+	let value = future.make();
+	future.await;
+	value
+}
+
+/// A baker of a value its own type names, which C cannot implement, but `Oven` does.
+pub trait Bake {
+	type Value;
+	fn bake(&self) -> Self::Value;
+}
+
+pub struct Oven {
+	heat: u32,
+}
+
+impl Bake for Oven {
+	type Value = u32;
+	fn bake(&self) -> u32 {
+		self.heat
+	}
+}
+
+pub fn oven() -> Oven {
+	Oven { heat: 1 }
+}
+
+/// What a baker bakes, exported at `Oven`, which implements `Bake`.
+pub fn baked<F: Bake<Value = u32>>(f: F) -> u32 {
+	f.bake()
+}
