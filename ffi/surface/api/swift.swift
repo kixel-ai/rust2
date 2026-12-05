@@ -2008,7 +2008,7 @@ public enum SocketAddr: Hashable, Sendable {
 public struct RustDuration: Hashable, Comparable, Sendable {
 	public let secs: UInt64
 	public let nanos: UInt32
-	@inlinable public init(_c: std_duration)
+	@unsafe @inlinable public init(unsafeC c: std_duration)
 	@inlinable public init(secs: UInt64, nanos: UInt32) throws
 	@inlinable public static func seconds(_ secs: UInt64) -> RustDuration
 	@inlinable public static func milliseconds(_ millis: UInt64) -> RustDuration
@@ -2026,9 +2026,9 @@ public struct PathBuf: Hashable, Sendable, Swift.ExpressibleByStringLiteral {
 	@inlinable public var string: Swift.String? { get }
 }
 public struct Bytes: Hashable, Sendable, RandomAccessCollection {
-	public let _storage: Data
-	public let _owner: _BufOwner?
-	@inlinable public init(_storage storage: Data, owner: _BufOwner?)
+	@inlinable public init(owner: _BufOwner)
+	@unsafe @inlinable public var unsafeStorage: Data { get }
+	@unsafe @inlinable public var unsafeOwner: _BufOwner? { get }
 	@inlinable public init()
 	@inlinable public init(_ data: Data)
 	@inlinable public init(_ bytes: some Swift.Sequence<Swift.UInt8>)
@@ -2052,7 +2052,7 @@ public struct U128: Hashable, Comparable, Sendable, CustomStringConvertible {
 }
 public struct NonZero<T: Swift.FixedWidthInteger & Sendable>: Hashable, Comparable, Sendable, CustomStringConvertible {
 	public let value: T
-	@inlinable public init(_unchecked value: T)
+	@unsafe @inlinable public init(unsafeUnchecked value: T)
 	@inlinable public init(_ value: T) throws
 	@inlinable public static func < (a: NonZero, b: NonZero) -> Swift.Bool
 	@inlinable public var description: Swift.String { get }
@@ -2077,8 +2077,6 @@ extension SeekableReader {
 	@inlinable public mutating func seek(start offset: Swift.UInt64) throws -> Swift.UInt64
 }
 public final class _BufOwner: @unchecked Swift.Sendable {
-	public let buf: std_buf
-	@inlinable public init(_ buf: std_buf)
-	@inlinable public func holds(_ data: Data) -> Swift.Bool
-	@inlinable public func share(_ raw: UnsafeRawBufferPointer) -> std_buf
+	@unsafe @inlinable public init(unsafeBuf buf: std_buf)
+	@unsafe @inlinable public func unsafeShare(_ raw: UnsafeRawBufferPointer) -> std_buf
 }

@@ -1063,7 +1063,7 @@ fn std_swift_unsafe_bridge() {
 	};
 	let typecheck = |name: &str, mark: &str| {
 		let file = dir.join(name);
-		step::write(&file, &source(mark));
+		step::write(&file, source(mark));
 		let mut cmd = swiftc(&std_swift_dir(), 13);
 		cmd.args(["-swift-version", "6", "-parse-as-library", "-strict-memory-safety", "-typecheck"])
 			.arg("-I")
