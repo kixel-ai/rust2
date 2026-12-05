@@ -28,4 +28,4 @@ Evidence: `ts/src/lower/library.rs:834`'s `clone_only_copies`, from [kixel-ai/ru
 
 ## Related
 
-- [ffi variant](/quest/m0/ffi-automatically-derived.md) - the same fix in `ffi` ([kixel-ai/rust2#1370](https://github.com/kixel-ai/rust2/pull/1370))
+- ffi variant - the same fix in `ffi` ([kixel-ai/rust2#1370](https://github.com/kixel-ai/rust2/pull/1370))
