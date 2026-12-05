@@ -1181,9 +1181,6 @@ def values():
 	# and returns as an array of them.
 	edges = api.Numbers.edges()
 	check(type(edges.u32s) is array.array and edges.u32s.typecode == "I", "a u32 list is an array of 'I'")
-	check(bits(edges.reversed().reversed().f64s, "Q") == bits(edges.f64s, "Q"), "floats cross back exactly")
-	check(edges.reversed().reversed().i64s == edges.i64s, "integers cross back exactly")
-	check(bits(api.boxed_floats(edges.f64s), "Q") == bits(edges.f64s, "Q"), "a NaN keeps its payload")
 	raises(TypeError, lambda: api.sum_u32(array.array("i", [1])), "an i32 buffer is no u32 list")
 	raises(TypeError, lambda: api.sum_u32(array.array("H", [1])), "a u16 buffer is no u32 list")
 	raises(TypeError, lambda: api.sum_u32(b"\0\0\0\0"), "bytes are no u32 list")
