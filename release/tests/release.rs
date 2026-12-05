@@ -1338,9 +1338,10 @@ fn run_releases_a_hand_bumped_patch() {
 	fixture.publish_by_hand();
 	// Promoted from main already at 0.1.1, so the plan's next is the manifest's own version.
 	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(alpha): edge");
 	fixture.bump().unwrap();
 	assert!(fixture.read("alpha/Cargo.toml").contains("0.1.1"));
-	let head = fixture.commit("fix(alpha): edge");
+	let head = fixture.commit("chore: promote");
 
 	mock.run(&fixture, &[]).unwrap();
 	let release = origin_main(&fixture);
