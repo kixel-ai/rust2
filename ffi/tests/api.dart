@@ -678,6 +678,30 @@ Future<void> futures() async {
   await step();
   dropping.cancel();
   check(dropLog.lines == 1, "a cancel calls into the implementation its future's drop holds");
+
+  // A call made while Rust holds an implementation runs on a worker acting as the isolate's
+  // thread, which meanwhile acts as another: a close the call queues runs there, so its use
+  // of the tally the call still borrows is refused rather than racing the call.
+  final tally = api.Tally();
+  final barrier = api.Barrier();
+  Object? refused;
+  final closing = ClosingLog(() {
+    try {
+      tally.bump();
+    } on StateError catch (e) {
+      refused = e;
+    }
+    barrier.open();
+  });
+  check(tally.holdDropping(closing, barrier) == 0, 'a tally borrowed while a close it queued runs is untouched');
+  check(closing.closes == 1, 'the implementation was closed during the call');
+  check(
+    '$refused' == 'Bad state: api_Tally_bump: a handle is borrowed on another thread',
+    'a close using what its call borrows: $refused',
+  );
+  check(tally.bump() == 1, 'the tally is free once the call returns');
+  tally.close();
+  barrier.close();
   check(dropLog.closes == 1, 'a cancel closes the implementation its future held');
   await cancelled(dropping, 'a cancelled future that never finishes completes with Cancelled');
 

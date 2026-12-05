@@ -329,6 +329,10 @@ impl Home {
 			done: done.clone(),
 			acting,
 		});
+		// The worker is this thread now, so what this one runs meanwhile but a job the worker
+		// waits on, which acts as the worker, acts as another.
+		let stand = rt::Stand::default();
+		let was = ACTING.replace(stand.id());
 		let mut tasks = self.lock();
 		loop {
 			if let Some(task) = tasks.pop_front() {
@@ -343,6 +347,7 @@ impl Home {
 			}
 		}
 		drop(tasks);
+		ACTING.set(was);
 	}
 }
 
@@ -405,6 +410,7 @@ impl Worker {
 			if std::panic::catch_unwind(AssertUnwindSafe(|| unsafe { run.run() })).is_err() {
 				rt::fail("dart", "a call from Dart panicked");
 			}
+			ACTING.set(0);
 			let tasks = home.lock();
 			done.store(true, Ordering::Release);
 			drop(tasks);

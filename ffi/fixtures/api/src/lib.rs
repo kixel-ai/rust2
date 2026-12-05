@@ -2680,6 +2680,49 @@ impl Tally {
 	}
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+impl Tally {
+	/// Drops `log` while this tally stays borrowed, until `barrier` opens: a binding running
+	/// the call on a thread of its own closes `log` on the caller's meanwhile, which may
+	/// use this tally only as another thread, as the borrow still runs.
+	pub fn hold_dropping(&self, log: Box<dyn Log>, barrier: &Barrier) -> u32 {
+		drop(log);
+		barrier.wait();
+		self.count.get()
+	}
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+/// A barrier one call waits on until another opens it.
+#[derive(Default)]
+pub struct Barrier {
+	open: std::sync::Mutex<bool>,
+	opened: std::sync::Condvar,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Barrier {
+	pub fn new() -> Self {
+		Self::default()
+	}
+
+	/// Let each wait return.
+	pub fn open(&self) {
+		*self.open.lock().unwrap() = true;
+		self.opened.notify_all();
+	}
+
+	/// Wait until opened, failing loud rather than hanging if nothing does.
+	fn wait(&self) {
+		let open = self.open.lock().unwrap();
+		let (open, _) = self
+			.opened
+			.wait_timeout_while(open, std::time::Duration::from_secs(60), |open| !*open)
+			.unwrap();
+		assert!(*open, "the barrier opened");
+	}
+}
+
 /// Owns a tally it lends, and so is not `Sync` either: its handle lends on one thread at a
 /// time.
 #[derive(Default)]
