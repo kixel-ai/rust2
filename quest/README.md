@@ -9,10 +9,10 @@ grouped into milestones ordered by priority.
 
 m0 holds urgent fixes and what every run pays for. m1 is the work with a consumer
 waiting on it now: the exporter moq switches its bindings to,
+[ts-simplify](/quest/m1/ts-simplify/README.md) (promoted from m2 on 2026-12-04 so moq can evaluate the simplified DOM/orchestration translator first over `@rust2/std`),
 [removing CodSpeed](/quest/m1/codspeed/README.md) from moq, rind, and here, and
 [rust2-release](/quest/m1/release/README.md), the fast Rust workspace releaser replacing `release-plz`. m2 is research with a named
-consumer: rust2-wasm, moq's browser route, the TypeScript translator, and an experiment
-that has to beat it. m3 holds work that waits on evidence or has no consumer yet:
+consumer: rust2-wasm, moq's browser route for compute/`unsafe` crates and the gate baseline, the TypeScript translator gate that has to beat it, and [rust2-lean](/driver/lean/README.md). m3 holds work that waits on evidence or has no consumer yet:
 upstream's build-speed levers, which the [build-speed benchmark](/bench/build/README.md)
 measures, the translator's features that wait on [the gate](/quest/m2/wasm/README.md),
 the binding targets planned ahead of a consumer, and what waits on moq. m4 holds long-term

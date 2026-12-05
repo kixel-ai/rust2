@@ -1,5 +1,7 @@
 quest/** merge=quest
 driver/pub/tests/fixture/api/src/crlf.rs -text
+# The audit compares the content embedded from this file with an LF string literal.
+driver/pub/tests/fixture/app/src/payload.rs text eol=lf
 # The exporter embeds its runtime in every binding it writes, so a Windows checkout must
 # keep LF for the output, and its contract hash, to match every other host's.
 ffi/runtime/** text eol=lf

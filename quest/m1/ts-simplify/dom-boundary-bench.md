@@ -16,4 +16,4 @@ Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`): ✅ reframe the WASM 
 
 ## Required
 
-- [Prune exotic std mirrors in rust2-ts and share @rust2/std boundary Ref/RefMut types](/quest/m2/ts-simplify/prune-std-and-boundary-ref.md) - measures the simplified `rust2-ts` output over `@rust2/std`
+- [Prune exotic std mirrors in rust2-ts and share @rust2/std boundary Ref/RefMut types](/quest/m1/ts-simplify/prune-std-and-boundary-ref.md) - measures the simplified `rust2-ts` output over `@rust2/std`

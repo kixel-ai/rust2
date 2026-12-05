@@ -303,6 +303,13 @@ final class Extent {
 	U64 end();
 	(Extent, U64) slide(U64 by);
 }
+final class Loose {
+	String debug();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	factory Loose(int n, int tag);
+	int tag();
+}
 final class PairSizeU8 {
 	final Size left;
 	final int right;
@@ -1515,6 +1522,12 @@ final class Tallies extends _Object {
 	factory Tallies();
 	Tally first();
 	Meters meters();
+}
+final class Fudged extends _Object {
+	String debug();
+	Fudged clone();
+	factory Fudged(U64 n);
+	U64 n();
 }
 final class Plain extends _Object {
 	String debug();

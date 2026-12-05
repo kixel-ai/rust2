@@ -1,12 +1,15 @@
 //! `rust2-release`: plan, bump, and publish a Rust workspace's next release.
 
+mod api;
 mod archive;
 mod bump;
 mod detect;
+mod external;
 mod git;
 mod index;
 mod plan;
 mod publish;
+mod rustdoc;
 mod solve;
 mod workspace;
 
@@ -32,6 +35,9 @@ publish  upload, tag, and release each crate of the release commit not yet relea
                         each crate at the commit not yet released from it)";
 
 fn main() -> ExitCode {
+	if let Some(inner) = std::env::var_os(rustdoc::CAP_LINTS) {
+		rustdoc::cap_lints(inner);
+	}
 	match run(std::env::args().skip(1).collect()) {
 		Ok(()) => ExitCode::SUCCESS,
 		Err(e) => {
