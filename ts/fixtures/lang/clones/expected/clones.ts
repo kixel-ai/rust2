@@ -8597,7 +8597,11 @@ export function sources(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 	log[Symbol.dispose]();
 }
 
-/** Clones of [`Bumped`] through `Option<&T>::cloned` and `Iterator::cloned`. */
+/**
+ * Clones of [`Bumped`] through `Option<&T>::cloned` and `Iterator::cloned`, and of a `Vec`
+ * and an array of them, which call its `Clone` too: std copies in their place only a
+ * `TrivialClone`, which a hand-written `Clone` is not.
+ */
 export function marked(_1: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	const s = rs.byteSliceView(data);
 	let front = 0;
@@ -8615,6 +8619,15 @@ export function marked(_1: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	rs.iterExtendBytes(out, rs.iterMap(rs.iterMap(rs.iterSlice(values.items), Bumped.clone$Clone), (b3: Bumped.Bumped): rs.u8 => {
 		return b3._0;
 	}), undefined, true);
+	rs.iterExtendBytes(out, rs.iterMap(rs.iterSlice(rs.vecFrom(values.items.map(Bumped.clone$Clone)).items), (b4: Bumped.Bumped): rs.u8 => {
+		return b4._0;
+	}), undefined, true);
+	const _27: Bumped.Bumped = { _0: data.length & 0xff };
+	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap(Array.from({ length: 2 }, (): Bumped.Bumped => {
+		return _27;
+	}).map(Bumped.clone$Clone), (b5: Bumped.Bumped): rs.u8 => {
+		return b5._0;
+	})), undefined, true);
 }
 
 //# sourceMappingURL=clones.ts.map
