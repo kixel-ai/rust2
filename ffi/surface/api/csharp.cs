@@ -365,6 +365,16 @@ namespace Api {
 		public ulong End();
 		public ulong Slide(ulong by);
 	}
+	public unsafe partial struct Loose : IEquatable<Loose> {
+		public bool Equals(Loose other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(Loose a, Loose b);
+		public static bool operator !=(Loose a, Loose b);
+		public string Debug();
+		public static Loose New(uint n, uint tag);
+		public uint Tag();
+	}
 	public unsafe partial struct PairSizeU8 : IEquatable<PairSizeU8> {
 		public Size Left;
 		public byte Right;
@@ -1817,6 +1827,12 @@ namespace Api {
 		public Tally First();
 		public Meters Meters();
 	}
+	public sealed unsafe partial class Fudged : RustObject {
+		public Fudged Clone();
+		public string Debug();
+		public static Fudged New(ulong n);
+		public ulong N();
+	}
 	public sealed unsafe partial class Plain : RustObject, IEquatable<Plain> {
 		public bool Equals(Plain? other);
 		public override bool Equals(object? obj);
@@ -2269,6 +2285,7 @@ namespace Api {
 		public static uint BumpEither(Local? first, Local second);
 		public static ValueTask<Local> LocalAfter(CancellationToken cancellationToken = default);
 		public static ValueTask<uint> LocalLater(uint n, CancellationToken cancellationToken = default);
+		public static ValueTask<uint> FoundLater(uint n, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> PollTripled(uint n, CancellationToken cancellationToken = default);
 		public static ulong Watch(Gauge gauge, Func<Gauge, ulong> watch);
 		public static Bytes TokenBytes(uint id, uint len);

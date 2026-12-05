@@ -701,6 +701,37 @@ static void readers(void) {
 	}
 }
 
+/* A future whose error is an object: pending, then the handle its poll wrote, whose kind
+ * reads where it was caught and which Rust then takes back by value. */
+static bool io_future(void) {
+	std_waker waker = {.wake = wake, .drop = drop, .data = NULL};
+	uint32_t out = 0;
+	api_IoError *err = NULL;
+	api_found_later_future *found = api_found_later(4);
+	bool ok = api_found_later_poll(found, waker, &out, &err) == STD_POLL_PENDING;
+	while (ok && api_found_later_poll(found, waker, &out, &err) == STD_POLL_PENDING) {
+	}
+	ok = ok && out == 8 && err == NULL;
+	api_found_later_future_free(found);
+	found = api_found_later(0);
+	ok = ok && api_found_later_poll(found, waker, &out, &err) == STD_POLL_PENDING;
+	std_poll poll;
+	while ((poll = api_found_later_poll(found, waker, &out, &err)) == STD_POLL_PENDING) {
+	}
+	api_found_later_future_free(found);
+	if (poll != STD_POLL_ERROR || err == NULL) {
+		return false;
+	}
+	std_status status = 0;
+	api_IoErrorKind kind = api_IoError_kind(err, &status);
+	ok = ok && status == 0 && printed(api_IoErrorKind_debug(&kind), "NotFound");
+	ok = ok && printed(api_failure_kind(err, &status), "NotFound") && status == 0;
+	api_IoError_kind(err, &status);
+	ok = ok && status == STD_STATUS_MOVED;
+	api_IoError_free(err);
+	return ok;
+}
+
 /* A countdown's next count, polled until ready: false once it ends. */
 static bool countdown_next(api_Countdown *countdown, uint32_t *count) {
 	api_Countdown_next_future *next = api_Countdown_next(countdown, NULL);
@@ -1073,6 +1104,9 @@ static void checks(void) {
 
 	if (!foreign_futures()) {
 		tr_fail("foreign futures");
+	}
+	if (!io_future()) {
+		tr_fail("a future's object error");
 	}
 	if (!forwarding()) {
 		tr_fail("forwarding");

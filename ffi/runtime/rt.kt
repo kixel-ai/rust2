@@ -108,7 +108,7 @@ class __Writer {
 		}
 		val owner = v.owner
 		room(20)
-		if (owner != 0L && owner != __DIRECT) {
+		if (owner != 0L && owner != Bytes.DIRECT) {
 			b.putInt(LENT)
 			b.putLong(owner)
 			b.putInt(v.start)
@@ -116,7 +116,7 @@ class __Writer {
 			(kept ?: java.util.ArrayList<Any?>().also { kept = it }).add(v.held)
 			return
 		}
-		b.putInt(if (owner == __DIRECT) DIRECT else KOTLIN)
+		b.putInt(if (owner == Bytes.DIRECT) DIRECT else KOTLIN)
 		b.putInt(ref(v.held))
 		b.putInt(v.start)
 		b.putInt(v.size)
@@ -360,7 +360,7 @@ class __Reader(private val b: java.nio.ByteBuffer) {
 	/** Bytes Rust handed over, copied or lent by their owner, or null for none. */
 	fun owned(): Bytes? = when (val n = b.getInt()) {
 		-1 -> null
-		LENT -> Bytes(__Lent(b.getLong()), b.getInt())
+		LENT -> Bytes.lent(b.getLong(), lender, b.getInt())
 		else -> Bytes(ByteArray(n).also { b.get(it) })
 	}
 
@@ -390,7 +390,7 @@ class __Reader(private val b: java.nio.ByteBuffer) {
 	/** Its octets, the first highest. */
 	fun ipv4Addr(): Ipv4Addr = Ipv4Addr(java.lang.Integer.reverseBytes(b.getInt()).toUInt())
 
-	fun ipv6Addr(): Ipv6Addr = Ipv6Addr(java.lang.Long.reverseBytes(b.getLong()), java.lang.Long.reverseBytes(b.getLong()))
+	fun ipv6Addr(): Ipv6Addr = Ipv6Addr.of(java.lang.Long.reverseBytes(b.getLong()), java.lang.Long.reverseBytes(b.getLong()))
 
 	fun u128(): java.math.BigInteger {
 		val lo = b.getLong()
@@ -1009,28 +1009,6 @@ fun interface __Close {
 	fun close(raw: Long, closing: __Handle?)
 }
 
-/**
- * Rust's buffer, which [owner] holds, freed once the GC collects this. Each read passes it
- * to the JNI function reading the buffer, as JNI keeps an argument reachable until the call
- * returns, on every JVM and Android level.
- */
-class __Lent(internal val owner: Long) {
-	init {
-		__Free(this, owner)
-	}
-}
-
-private class __Free(lent: __Lent, private val owner: Long) : __Cleanup(lent) {
-	init {
-		track()
-	}
-
-	override fun collected() {
-		untrack()
-		__bytes_free(owner)
-	}
-}
-
 /** What precedes a lent buffer's owner and length where an encoded one's length would. */
 const val LENT = -2
 
@@ -1040,15 +1018,6 @@ const val KOTLIN = -3
 /** What precedes the place of a direct `ByteBuffer` in a writer's `refs`, where an encoded one's length would. */
 const val DIRECT = -5
 
-/** The owner a direct buffer's bytes cross a call with, which no buffer Rust lends has. */
-const val __DIRECT = -1L
-
-/** [buffer]'s array, shared, or for a read-only one a copy of its bytes from its position. */
-fun __heap(buffer: java.nio.ByteBuffer): ByteArray = when (buffer.hasArray()) {
-	true -> buffer.array()
-	false -> ByteArray(buffer.remaining()).also { buffer.duplicate().get(it) }
-}
-
 /** What marks Kotlin's text, which a writer's `refs` holds, where an encoded one's length would. */
 const val TEXT = -4
 
@@ -1056,7 +1025,7 @@ const val TEXT = -4
 fun owned(given: Any?): Bytes? = when (given) {
 	null -> null
 	is ByteArray -> Bytes(given)
-	else -> (given as kotlin.LongArray).let { Bytes(__Lent(it[0]), it[1].toInt()) }
+	else -> (given as kotlin.LongArray).let { Bytes.lent(it[0], lender, it[1].toInt()) }
 }
 
 /** Run [block] with the raw handle of [handle], or 0 for none, held until it returns. */

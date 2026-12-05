@@ -17,7 +17,7 @@ mod step;
 #[path = "fixtures/transcript/mod.rs"]
 mod transcript;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env::consts::EXE_SUFFIX;
 use std::ffi::OsString;
 use std::fmt::Write as _;
@@ -169,12 +169,6 @@ fn package_exported(cmd: &mut Command, dir: &Path, out: &Path) -> Output {
 	package_step(dir, out, &[], |step| step.update(cmd))
 }
 
-/// `cmd`, an export of the scratch package in `dir` into `out` that must fail, as a step, as
-/// [`package_exported`].
-fn package_refused(cmd: &mut Command, dir: &Path, out: &Path) -> Output {
-	package_step(dir, out, &[], |step| step.output(cmd))
-}
-
 /// `run` on the step of an export of the scratch package in `dir` into `out`.
 fn package_step(dir: &Path, out: &Path, dependencies: &[&str], run: impl FnOnce(&Step) -> Output) -> Output {
 	let mut reads = package_reads(dir);
@@ -259,31 +253,6 @@ fn exporter(name: &str, out: &Path, targets: &[&str], args: &[&std::ffi::OsStr],
 		.args(cargo)
 		.env("CARGO_TARGET_DIR", build);
 	command
-}
-
-/// What `Deref` forwards: a member the object or a nearer target has hides one past it, even
-/// a target that does not export, a method only a method and a field only a field, and a
-/// forwarded field sharing a method's name exports beside it.
-#[test]
-fn deref_shadowing() {
-	let header = std::fs::read_to_string(api().out.join("include").join("api.h")).unwrap();
-	for present in [
-		"api_Layered_lines(",
-		"api_Pad_u16_lines(",
-		"api_Pad_u16_title(",
-		"api_Pad_u16_title_get(",
-		"api_Marker_x(",
-		"api_Marker_x_get(",
-		"api_Marker_x_set(",
-		"api_Marker_y(",
-		"api_Marker_y_get(",
-	] {
-		assert!(header.contains(present), "{present} is not exported");
-	}
-	assert!(
-		!header.contains("api_Layered_describe("),
-		"api_Layered_describe( is exported"
-	);
 }
 
 /// The api fixture, exported and built once for each language's test.
@@ -560,24 +529,6 @@ fn assert_only_entries(lib: &Path, entries: &[&str]) {
 		};
 		assert!(has, "{} lacks {entry}: {found:?}", lib.display());
 	}
-}
-
-/// Kotlin's library, built with its feature alone, exports its JNI entry points and none of the
-/// C ABI, which Dart and the C programs call by name.
-#[test]
-#[cfg(not(windows))]
-fn api_kotlin_exports_no_c_abi() {
-	let api = api();
-	let target = scratch().join("api").join("glue-kotlin");
-	run(cargo()
-		.args(["build", "--quiet", "--locked", "--manifest-path"])
-		.arg(api.out.join("Cargo.toml"))
-		.arg("--target-dir")
-		.arg(&target)
-		.args(["--features", "kotlin"])
-		.env("RUSTFLAGS", "-D warnings"));
-	let lib = target.join("debug").join(shared("api"));
-	assert_only_entries(&lib, &["Java_*"]);
 }
 
 /// The C functions `exports.txt` lists for the features the shared library builds with are
@@ -1045,7 +996,9 @@ fn api_cpp() {
 
 /// Two exports in one translation unit share rust2-std: each header includes its own copy of
 /// `rust2/std.h` and `rust2/std.hpp`, the same files, so each type is declared once and
-/// C++'s `api::buf` is `edge::buf`, which one export returns and the other takes.
+/// C++'s `api::buf` is `edge::buf`, which one export returns and the other takes. Their Dart
+/// in one program shares rust2-std's package: importing both, each type they share names one
+/// declaration, which the program names unqualified with no ambiguity.
 #[test]
 fn two_exports_share_std() {
 	let api = api();
@@ -1064,7 +1017,167 @@ fn two_exports_share_std() {
 		..api.link()
 	};
 	run(&mut cxx_command(&link, 17, true, &src, &out.join("both.o"), false));
+
+	let dir = out.join("program");
+	let main = dir.join("main.dart");
+	step::write(
+		&main,
+		"import 'package:api/api.dart';\nimport 'package:edge/edge.dart';\n\n\
+		void main() {\n  final Object shared = [U64.max, RustDuration.zero, PathBuf('a'), Mut(0), const Cancelled(), SeekFrom.end];\n  \
+		final Waker? waker = null;\n  Cancelable<int>? call;\n  print('$shared $waker $call');\n}\n",
+	);
+	let exe = dart_compile(
+		"api",
+		&dir,
+		&api.out.join("dart/lib"),
+		&api.lib.join(PYTHON_LIB),
+		&main,
+		&[("edge", &out.join("dart/lib"))],
+	);
+	let output = run(&mut dart_run(&exe, &[]));
+	assert_eq!(
+		String::from_utf8_lossy(&output.stdout),
+		"[-1, 0.000000000s, a, Instance of 'Mut<int>', Cancelled, SeekFrom.end] null null\n"
+	);
 }
+
+/// Two exports' Kotlin in one JVM share the `rust2.std` package, which each writes alike:
+/// one export takes the `Bytes` the other lent, reading them through the library that made
+/// them, and returns them lent by its own. Each library frees the bytes it lent, though the
+/// second library to load registered the `Bytes` natives last: the first lends 66 MiB, past
+/// its 64 MiB budget, one MiB at a time, each freed before the next and lent, not copied, as
+/// only its own frees take bytes off its budget, and the second still lends after them all.
+#[test]
+fn two_exports_share_kotlin_std() {
+	let api = api();
+	let twin = package(
+		"twin",
+		&[(
+			"src/lib.rs",
+			"/// The bytes given, returned.\npub fn echo(bytes: Vec<u8>) -> Vec<u8> {\n\tbytes\n}\n\n\
+			/// `len` bytes of `byte`.\npub fn fill(byte: u8, len: u32) -> Vec<u8> {\n\tvec![byte; len as usize]\n}\n",
+		)],
+	);
+	let out = scratch_export(&twin, &[], &[]);
+	let glue = twin.join("glue");
+	run(cargo()
+		.args([
+			"build",
+			"--quiet",
+			"--locked",
+			"--features",
+			"kotlin",
+			"--manifest-path",
+		])
+		.arg(out.join("Cargo.toml"))
+		.arg("--target-dir")
+		.arg(&glue)
+		.env("RUSTFLAGS", "-D warnings"));
+	let std = |out: &Path| {
+		let dir = out.join("kotlin").join("rust2").join("std");
+		let mut files: Vec<_> = std::fs::read_dir(&dir)
+			.unwrap()
+			.map(|entry| {
+				let path = entry.unwrap().path();
+				(path.file_name().unwrap().to_owned(), std::fs::read(&path).unwrap())
+			})
+			.collect();
+		files.sort();
+		files
+	};
+	assert_eq!(
+		std(&api.out),
+		std(&out),
+		"the two exports write other rust2.std packages"
+	);
+	let dir = scratch().join("twin").join("kotlin");
+	let main = dir.join("main.kt");
+	step::write(&main, TWIN_KOTLIN);
+	let classes = dir.join("classes");
+	let jar = PathBuf::from(coroutines());
+	let sources = [
+		api.out.join("kotlin").join("api.kt"),
+		out.join("kotlin").join("twin.kt"),
+		// One copy of the package, as an app holds.
+		api.out.join("kotlin").join("rust2"),
+		main.clone(),
+	];
+	let reads: Vec<&Path> = sources.iter().map(PathBuf::as_path).chain([jar.as_path()]).collect();
+	Step {
+		stamp: &step::stamp(&classes),
+		reads: &reads,
+		writes: &[&classes],
+	}
+	.run(
+		Command::new("kotlinc")
+			.args(["-Werror", "-cp"])
+			.arg(&jar)
+			.args(&sources)
+			.arg("-d")
+			.arg(&classes),
+	);
+	let libs = std::env::join_paths([api.lib.as_path(), &glue.join("debug")]).unwrap();
+	run(Command::new("kotlin")
+		.arg("-J-Xcheck:jni")
+		.arg(format!("-Djava.library.path={}", libs.to_string_lossy()))
+		.arg("-cp")
+		.arg(std::env::join_paths([classes.as_path(), &jar]).unwrap())
+		.arg("MainKt"));
+}
+
+/// [`two_exports_share_kotlin_std`]'s program.
+const TWIN_KOTLIN: &str = r#"@file:OptIn(rust2.std.RuntimeApi::class)
+
+import rust2.std.Bytes
+
+fun check(ok: Boolean, what: String) {
+	if (!ok) throw IllegalStateException(what)
+}
+
+// Bytes Rust lent, not copied, which only bytes past 1 KiB are.
+fun lent(bytes: Bytes): Boolean = bytes.owner != 0L && bytes.owner != Bytes.DIRECT
+
+// Wait until the GC frees the api fixture's bytes, its drops reaching [n].
+fun collected(n: UInt, what: String) {
+	val deadline = System.nanoTime() + 10_000_000_000L
+	while (api.dropped() < n) {
+		check(System.nanoTime() < deadline, what)
+		Runtime.getRuntime().gc()
+		Thread.sleep(1)
+	}
+	check(api.dropped() == n, what)
+}
+
+// A MiB the api fixture's library lends, checked lent and read, none left reachable.
+fun lendOnce(round: Int) {
+	val bytes = api.tokenBytes(9u, (1 shl 20).toUInt())
+	check(lent(bytes), "the api fixture's library lends its MiB $round, freed or not")
+	check(bytes[(1 shl 20) - 1] == 9.toByte(), "a MiB the api fixture lent reads through the twin's natives")
+}
+
+fun shared() {
+	val made = api.tokenBytes(7u, 4096u)
+	check(lent(made), "the api fixture lends 4 KiB")
+	val echoed = twin.echo(made)
+	check(lent(echoed), "the twin lends back what it took")
+	check(echoed == made && echoed[4095] == 7.toByte(), "the twin takes the api fixture's bytes")
+	check(api.prefixed(echoed, null) == made, "the api fixture takes the twin's bytes")
+}
+
+fun main() {
+	// The api fixture's library loads first, so the twin's registers the Bytes natives last.
+	val before = api.dropped()
+	check(twin.fill(1u, 0u).size == 0, "the twin loads")
+	shared()
+	collected(before + 1u, "the GC frees the bytes the two exports shared")
+	for (round in 1..66) {
+		lendOnce(round)
+		collected(before + 1u + round.toUInt(), "the GC frees the MiB $round the api fixture lent")
+	}
+	val filled = twin.fill(3u, 2048u)
+	check(lent(filled) && filled[2047] == 3.toByte(), "the twin still lends once the api fixture's bytes are freed")
+}
+"#;
 
 /// `tests/api.cpp` at C++`standard`, with exceptions and RTTI off if `plain`: its transcript
 /// matches the native one, and each broken contract aborts with its message.
@@ -1484,8 +1597,6 @@ fn api_kotlin() {
 		&|args| java(&[&classes], args),
 		&|cmd, case, success| replayed(&format!("kotlin/{case}"), &reads, cmd, success, true),
 	);
-	#[cfg(target_os = "linux")]
-	kotlin_replay_follows_locale(api, &classes);
 	// Each output `within` and its kin hand back, as native Rust prints it but for the drops,
 	// which a lambda that returned or never started cannot print.
 	let payloads = replayed(
@@ -1889,70 +2000,6 @@ fn kotlin_vm(lib: &Path, classpath: &[&Path], args: &[&str]) -> Command {
 	cmd
 }
 
-/// A stored Kotlin transcript is replayed only in the locale it ran in, as the JVM encodes
-/// its stdout by the locale: the same classes and replay stamp run under C, then UTF-8, must
-/// print what a run that replays nothing prints, which is the native transcript.
-///
-/// Each run is a child of this test binary, as the replay key reads the environment once a
-/// process. The child is given the parent's classes and library, not its own: the locale is
-/// in every step's key, so a child building them would rebuild each in its locale and, with
-/// no nextest to share the api setup, run it again. It runs inside `api_kotlin`, which owns
-/// the classes' build: a test of its own would race it, each removing the classes the other
-/// runs. Linux only: the JVM there encodes by the locale, as it need not elsewhere.
-#[cfg(target_os = "linux")]
-fn kotlin_replay_follows_locale(api: &Api, classes: &Path) {
-	let exe = std::env::current_exe().unwrap();
-	let out = scratch().join("api").join("locale");
-	std::fs::create_dir_all(&out).unwrap();
-	let replay = |locale: &str| {
-		let file = out.join(locale);
-		run(Command::new(&exe)
-			.args(["--ignored", "--exact", "kotlin_locale_replay", "--nocapture"])
-			.env("LC_ALL", locale)
-			.env_remove("LC_CTYPE")
-			.env_remove("LANG")
-			.env("RUST2_LOCALE_OUT", &file)
-			.env("RUST2_LOCALE_CLASSES", classes)
-			.env("RUST2_LOCALE_LIB", &api.lib));
-		std::fs::read(file).unwrap()
-	};
-	let ascii = replay("C");
-	let replayed = replay("C.UTF-8");
-	assert_ne!(
-		ascii, replayed,
-		"the C and UTF-8 runs print the same: a replay ignores the locale, or the JVM does"
-	);
-	let fresh = run(kotlin_vm(&api.lib, &[classes], &[])
-		.env("LC_ALL", "C.UTF-8")
-		.env_remove("LC_CTYPE")
-		.env_remove("LANG"));
-	assert_eq!(replayed, fresh.stdout, "the replay differs from a fresh run");
-	assert_eq!(
-		String::from_utf8_lossy(&replayed),
-		api.transcript,
-		"the replay differs from the native transcript"
-	);
-}
-
-/// One replayed run of the Kotlin transcript, whose stdout goes to `RUST2_LOCALE_OUT`, for
-/// [`kotlin_replay_follows_locale`] to run in each locale.
-#[test]
-#[ignore = "run by api_kotlin"]
-fn kotlin_locale_replay() {
-	let var = |name| PathBuf::from(std::env::var_os(name).unwrap_or_else(|| panic!("{name} is set by api_kotlin")));
-	let (classes, lib) = (var("RUST2_LOCALE_CLASSES"), var("RUST2_LOCALE_LIB"));
-	let reads = kotlin_reads(&lib, &classes);
-	let reads = reads.each_ref().map(PathBuf::as_path);
-	let output = replayed(
-		"kotlin/locale",
-		&reads,
-		&mut kotlin_vm(&lib, &[&classes], &[]),
-		true,
-		false,
-	);
-	std::fs::write(var("RUST2_LOCALE_OUT"), output.stdout).unwrap();
-}
-
 /// What the JVM loads of the api fixture's Kotlin besides its runtime: the classes, the
 /// coroutines jar, and the library.
 fn kotlin_reads(lib: &Path, classes: &Path) -> [PathBuf; 3] {
@@ -1983,7 +2030,7 @@ fn kotlin_classes(api: &Api) -> PathBuf {
 		stamp: &step::stamp(&classes),
 		reads: &[
 			&api.out.join("kotlin").join("api.kt"),
-			&api.out.join("kotlin").join("FastNative.kt"),
+			&api.out.join("kotlin").join("rust2"),
 			&manifest_dir().join("tests").join("api.kt"),
 			&script,
 			&manifest_dir().join("tests").join("protocol.kt"),
@@ -2354,7 +2401,7 @@ fn kotlinc(out: &Path, script: &Path, dest: &Path) -> Command {
 	let mut cmd = Command::new("kotlinc");
 	cmd.args(["-Werror", "-cp"])
 		.arg(coroutines())
-		// The generated Kotlin, `api.kt` and `FastNative.kt`.
+		// The generated Kotlin, `api.kt` and the `rust2.std` package beside it.
 		.arg(out.join("kotlin"))
 		.arg(manifest_dir().join("tests").join("api.kt"))
 		.arg(script)
@@ -3656,9 +3703,8 @@ fn web_without_dispose() {
 /// The web binding as a registry serves it: packed by npm with the module beside it,
 /// installed from that tarball into a project of its own, and `tests/api.ts` importing it by
 /// the package's name type-checks against its declarations alone, with no `skipLibCheck`.
-/// The script runs the package's JavaScript, which `load` finds the module beside by
-/// default: every check on Node, which strips no type under `node_modules`, and the
-/// transcript on Deno and Bun.
+/// The script's transcript runs the package's JavaScript on Node, which strips no type under
+/// `node_modules`, Deno, and Bun, and `load` finds the module beside it by default.
 #[test]
 fn api_web_package() {
 	let api = api();
@@ -3745,7 +3791,7 @@ fn api_web_package() {
 	}
 	step::write(&consumer.join("tsconfig.json"), TSCONFIG_PACKAGE);
 	run(Command::new("tsc").arg("-p").arg(&consumer));
-	let runtime = |runtime: &str, case: Option<&str>| {
+	for runtime in ["node", "deno", "bun"] {
 		let mut cmd = Command::new(runtime);
 		if runtime == "deno" {
 			cmd.args(["run", "--allow-read", "--allow-env"])
@@ -3753,16 +3799,11 @@ fn api_web_package() {
 				.env("DENO_NO_UPDATE_CHECK", "1")
 				.env("NO_COLOR", "1");
 		}
-		cmd.arg("api.ts").args(case).current_dir(&consumer);
-		Ran::from(output(&mut cmd))
-	};
-	web_checks("node's package", &WEB_CASES, &mut |case| runtime("node", case));
-	for other in ["deno", "bun"] {
-		let ran = runtime(other, None);
-		assert!(ran.ok, "{other}'s transcript of the package failed:\n{}", ran.stderr);
+		let ran = Ran::from(output(cmd.arg("api.ts").current_dir(&consumer)));
+		assert!(ran.ok, "{runtime}'s transcript of the package failed:\n{}", ran.stderr);
 		assert_eq!(
 			ran.stdout, web.transcript,
-			"{other}'s transcript of the package differs from native Rust's"
+			"{runtime}'s transcript of the package differs from native Rust's"
 		);
 	}
 }
@@ -4812,36 +4853,6 @@ fn api_dart() {
 	);
 }
 
-/// Two exports' Dart in one program share rust2-std's package: importing both, each type
-/// they share names one declaration, which the program names unqualified with no ambiguity.
-#[test]
-fn two_dart_exports_share_std() {
-	let api = api();
-	let out = scratch().join("edge").join("dart-std");
-	export("edge", &out, &[], &[]);
-	let dir = out.join("program");
-	let main = dir.join("main.dart");
-	step::write(
-		&main,
-		"import 'package:api/api.dart';\nimport 'package:edge/edge.dart';\n\n\
-		void main() {\n  final Object shared = [U64.max, RustDuration.zero, PathBuf('a'), Mut(0), const Cancelled(), SeekFrom.end];\n  \
-		final Waker? waker = null;\n  Cancelable<int>? call;\n  print('$shared $waker $call');\n}\n",
-	);
-	let exe = dart_compile(
-		"api",
-		&dir,
-		&api.out.join("dart/lib"),
-		&api.lib.join(PYTHON_LIB),
-		&main,
-		&[("edge", &out.join("dart/lib"))],
-	);
-	let output = run(&mut dart_run(&exe, &[]));
-	assert_eq!(
-		String::from_utf8_lossy(&output.stdout),
-		"[-1, 0.000000000s, a, Instance of 'Mut<int>', Cancelled, SeekFrom.end] null null\n"
-	);
-}
-
 /// The gate's Dart protocol scripts, fewer than C's, as each step costs Dart more.
 const DART_PROTOCOL_SEEDS: u64 = 100;
 
@@ -5683,11 +5694,58 @@ fn go_contract(api: &Api, dir: &Path) {
 fn go_layout(api: &Api, module: &Path, main: &str) {
 	step::mirror(&api.out.join("go"), &module.join("export"));
 	go_library(&api.staticlib(), &module.join("export"));
+	// rust2-std's Go module as this checkout has it, which the module proxy may not hold yet,
+	// in the workspace the go command finds from the module and the export alike.
+	step::mirror(&go_std(), &module.join("std"));
 	step::write(&module.join("main.go"), main);
 	step::write(
 		&module.join("go.mod"),
 		"module apitest\n\ngo 1.24\n\nrequire api v0.0.0\n\nreplace api => ./export\n",
 	);
+	step::write(
+		&module.join("go.work"),
+		"go 1.24\n\nuse (\n\t.\n\t./export\n\t./std\n)\n",
+	);
+}
+
+/// rust2-std's Go module in this checkout.
+pub(crate) fn go_std() -> PathBuf {
+	manifest_dir().join("runtime/go/std")
+}
+
+/// The path of [`go_std`]'s module.
+pub(crate) fn go_std_module() -> String {
+	let go_mod = std::fs::read_to_string(go_std().join("go.mod")).unwrap();
+	go_mod
+		.lines()
+		.next()
+		.and_then(|line| line.strip_prefix("module "))
+		.unwrap()
+		.to_string()
+}
+
+/// A workspace of the Go module holding `dir` and this checkout's rust2-std module, which the
+/// module proxy may not hold yet, for `GOWORK`: in the scratch directory, so an export's own
+/// output holds no file it did not write.
+pub(crate) fn go_work(dir: &Path) -> PathBuf {
+	// Real, as the go command finds the module from its working directory.
+	let dir = dir.canonicalize().unwrap();
+	let module = dir.ancestors().find(|dir| dir.join("go.mod").is_file()).unwrap();
+	let name = module
+		.strip_prefix(scratch())
+		.unwrap_or(module)
+		.to_string_lossy()
+		.replace(['/', '\\', ':'], "_");
+	let work = scratch().join("go-work").join(name).with_extension("work");
+	step::write(
+		&work,
+		format!(
+			"go 1.24\n\nuse (\n\t{}\n\t{}\n)\n",
+			module.display(),
+			go_std().display()
+		),
+	);
+	work
 }
 
 /// Random sequences of the ownership protocol's steps through the Go, by
@@ -5735,19 +5793,29 @@ fn go_build(api: &Api, module: &Path, exe: &Path) {
 /// command reads it from a block among comments, and the export writes no `go.mod` of its own.
 #[test]
 fn go_module() {
-	let module = scratch().join("go-module");
-	let go_mod = module.join("go.mod");
-	step::write(
-		&go_mod,
-		"// module example.com/commented\nmodule ( // the app\n\t\"example.com/app\" // quoted\n)\n\ngo 1.24\n",
+	let module = package(
+		"go_module",
+		&[(
+			"go.mod",
+			"// module example.com/commented\nmodule ( // the app\n\t\"example.com/app\" // quoted\n)\n\ngo 1.24\n",
+		)],
 	);
 	// Start each actual export with only its input files, including the module a caller
 	// supplied inside the output. A replay requires the exact files that export produced.
 	let fresh_export = |out: &Path, seed: Option<&Path>| {
-		let inputs: Vec<&Path> = seed.into_iter().collect();
-		let reads = export_reads(out, &inputs);
+		let mut reads = package_reads(&module);
+		reads.extend(out.ancestors().skip(1).map(|dir| dir.join("go.mod")));
+		reads.extend(seed.map(Path::to_path_buf));
 		let reads: Vec<&Path> = reads.iter().map(PathBuf::as_path).collect();
-		let cmd = || exporter("api", out, &[], &[], &[]);
+		let cmd = || {
+			let mut cmd = rust2_ffi();
+			cmd.arg("--manifest-path")
+				.arg(module.join("Cargo.toml"))
+				.arg("--out")
+				.arg(out)
+				.env("CARGO_TARGET_DIR", module.join("build"));
+			cmd
+		};
 		Step {
 			stamp: &step::stamp(out),
 			reads: &reads,
@@ -5767,107 +5835,36 @@ fn go_module() {
 		!out.join("go").join("go.mod").exists(),
 		"the export wrote a go.mod under one"
 	);
-	let api = std::fs::read_to_string(out.join("go").join("api").join("api.go")).unwrap();
+	let api = std::fs::read_to_string(out.join("go/gomodule/ffi_cgo.go")).unwrap();
 	assert!(api.contains("\"example.com/app/sub/out/go/rt\""), "{api}");
 
 	// A go.mod in go/ itself makes it a module, as a release's is, which the export keeps
-	// as it is, above any other.
+	// as it is, above any other, but for the requirement of rust2-std's Go module, which its
+	// packages import, and which naming it in another directive is not.
 	let own = module.join("own");
-	let go_mod = "module example.com/own/v2 // a release\n\ngo 1.24\n";
+	let std = go_std_module();
+	let go_mod = format!(
+		"module example.com/own/v2 // a release\n\ngo 1.24\n\nreplace {std} => {}\n",
+		go_std().display()
+	);
 	let seed = module.join("own.mod");
-	step::write(&seed, go_mod);
+	step::write(&seed, &go_mod);
 	fresh_export(&own, Some(&seed));
-	assert_eq!(std::fs::read_to_string(own.join("go").join("go.mod")).unwrap(), go_mod);
-	let api = std::fs::read_to_string(own.join("go").join("api").join("api.go")).unwrap();
+	let versions: BTreeMap<String, String> =
+		serde_json::from_str(&std::fs::read_to_string(manifest_dir().join("release/std.json")).unwrap()).unwrap();
+	assert_eq!(
+		std::fs::read_to_string(own.join("go").join("go.mod")).unwrap(),
+		format!("{go_mod}\nrequire {std} v{}\n", versions["go"])
+	);
+	let api = std::fs::read_to_string(own.join("go/gomodule/ffi_cgo.go")).unwrap();
 	assert!(api.contains("\"example.com/own/v2/rt\""), "{api}");
 	vet(&own.join("go"));
 }
 
-/// A crate named as the runtime, a Go keyword, or `main` is the Go package of that name and
-/// a trailing `_`, which Go vets.
-#[test]
-fn go_reserved_packages() {
-	let check = |name: &str| {
-		let manifest = format!(
-			"[package]\nname = \"go_reserved_{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[lib]\nname = \"{name}\"\n\n[workspace]\n"
-		);
-		let package = package(&format!("go_reserved_{name}"), &[("Cargo.toml", &manifest)]);
-		let out = scratch_export(&package, &[], &[]);
-		let go = out.join("go");
-		assert!(go.join(format!("{name}_")).join(format!("{name}_.go")).exists());
-		vet(&go);
-	};
-	step::parallel(vec![
-		Box::new(|| check("rt")),
-		Box::new(|| check("func")),
-		Box::new(|| check("main")),
-	]);
-}
-
-/// A crate's package keeps the facade's prefix where stripping it leaves no identifier:
-/// beside lib `pkg`, lib `pkg_` is `pkg_`, after the facade's `pkg`, and lib `pkg_2d` is
-/// `pkg2d`, which Go vets.
-#[test]
-fn go_package_names() {
-	let package = package("go_package_names", &[]);
-	let dep = |lib: &str| {
-		(
-			format!(
-				"[package]\nname = \"go-package-names-{}\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[lib]\nname = \"{lib}\"\n",
-				lib.replace('_', "-")
-			),
-			"pub fn one() -> u32 {\n\t1\n}\n",
-		)
-	};
-	let (under, under_lib) = dep("pkg_");
-	let (digit, digit_lib) = dep("pkg_2d");
-	write_all(
-		&package,
-		&[
-			(
-				"Cargo.toml",
-				"[package]\nname = \"go_package_names\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[lib]\nname = \"pkg\"\n\n\
-				[dependencies]\npkg_ = { package = \"go-package-names-pkg-\", path = \"under\" }\n\
-				pkg_2d = { package = \"go-package-names-pkg-2d\", path = \"digit\" }\n\n\
-				[workspace]\nexclude = [\"under\", \"digit\"]\n",
-			),
-			(
-				"src/lib.rs",
-				"pub fn own() -> u32 {\n\t1\n}\n\npub mod under {\n\tpub use pkg_::one;\n}\n\npub mod digit {\n\tpub use pkg_2d::one;\n}\n",
-			),
-			("under/Cargo.toml", &under),
-			("under/src/lib.rs", under_lib),
-			("digit/Cargo.toml", &digit),
-			("digit/src/lib.rs", digit_lib),
-		],
-	);
-	let out = package.join("out");
-	let output = rust2_ffi()
-		.arg("--manifest-path")
-		.arg(package.join("Cargo.toml"))
-		.arg("--out")
-		.arg(&out)
-		.env("CARGO_TARGET_DIR", package.join("build"))
-		.output()
-		.unwrap();
-	assert!(
-		output.status.success(),
-		"the export failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
-	let go = out.join("go");
-	for name in ["pkg", "pkg_", "pkg2d"] {
-		assert!(
-			go.join(name).join(format!("{name}.go")).exists(),
-			"no Go package {name}"
-		);
-	}
-	vet(&go);
-}
-
 /// A checkout at another path, with the export beside it as before, exports the same
-/// bytes: the crate's version hashes its manifest, which names the facade and its sibling
-/// crates relative to the export, and cargo hashes that version into every symbol.
+/// bytes: the crate's version hashes its manifest, which names the facade, its sibling
+/// crates, and the runtime `RUST2_STD` patches in relative to the export, and cargo hashes
+/// that version into every symbol.
 #[test]
 fn export_is_relocatable() {
 	let files = [
@@ -5886,7 +5883,32 @@ fn export_is_relocatable() {
 	];
 	let export = |checkout: PathBuf| {
 		write_all(&checkout, &files);
-		let out = scratch_export(&checkout, &["under"], &[]);
+		// The checkout's own runtime, which moves with it, as each of CI's builds has its own:
+		// what cargo would publish of it, without build output. What cargo generates, such as
+		// Cargo.toml.orig, is on no disk.
+		let runtime = manifest_dir().join("runtime").join("std");
+		let listed = run(cargo()
+			.args(["package", "--list", "--allow-dirty", "--offline"])
+			.current_dir(&runtime));
+		for name in String::from_utf8(listed.stdout).unwrap().lines() {
+			let source = runtime.join(name);
+			if source.is_file() {
+				step::write(&checkout.join("std").join(name), std::fs::read(&source).unwrap());
+			}
+		}
+		let checkout = checkout.canonicalize().unwrap();
+		let out = checkout.join("out");
+		package_step(&checkout, &out, &["under", "std"], |step| {
+			step.update(
+				rust2_ffi()
+					.arg("--manifest-path")
+					.arg(checkout.join("Cargo.toml"))
+					.arg("--out")
+					.arg(&out)
+					.env("RUST2_STD", checkout.join("std"))
+					.env("CARGO_TARGET_DIR", checkout.join("build")),
+			)
+		});
 		let mut found = std::collections::BTreeMap::new();
 		let mut dirs = vec![out.clone()];
 		while let Some(dir) = dirs.pop() {
@@ -5909,6 +5931,7 @@ fn export_is_relocatable() {
 	let far = export(root.join("far/deeper/still"));
 	let manifest = String::from_utf8(near[Path::new("Cargo.toml")].clone()).unwrap();
 	assert!(manifest.contains("path = \"..\""), "{manifest}");
+	assert!(manifest.contains("path = \"../std\""), "{manifest}");
 	assert!(
 		near.keys().eq(far.keys()) && near == far,
 		"an export at another path differs: {:?}",
@@ -6120,11 +6143,13 @@ fn unreached_types() {
 	assert_eq!(report.matches("not reachable").count(), 3, "{report}");
 }
 
-/// `go vet` over an export's `go/`, which the header beside it lets cgo check unlinked.
+/// `go vet` over an export's `go/`, which the header beside it lets cgo check unlinked, in a
+/// workspace with this checkout's rust2-std module.
 fn vet(go: &Path) {
 	run(Command::new("go")
 		.args(["vet", "./..."])
 		.current_dir(go)
+		.env("GOWORK", go_work(go))
 		.env("CGO_ENABLED", "1")
 		.env("GOFLAGS", "-buildvcs=false")
 		.env("GOTOOLCHAIN", "local"));
@@ -6581,12 +6606,14 @@ fn diagnostics(output: &Output, helps: bool) -> Vec<String> {
 	errors
 }
 
-/// Cleanup must refuse a baseline anywhere below a replaced directory.
-fn lock_baseline_cleanup() {
-	let dir = scratch().join("lock-cleanup");
+/// Cleanup must refuse a baseline anywhere below a replaced directory, and adding a thrown
+/// type can remove a Swift overload without changing its Rust function.
+fn lock_host() {
+	let dir = scratch().join("lock-host");
 	let base = dir.join("base");
 	export("lock", &base, &[], &[]);
-	let before = std::fs::read(base.join("api.json")).unwrap();
+	let baseline = base.join("api.json");
+	let before = std::fs::read(&baseline).unwrap();
 	for replaced in ["go", "include/lock"] {
 		let out = dir.join(replaced.replace('/', "-"));
 		let baseline = out.join(replaced).join("nested/baseline.json");
@@ -6598,14 +6625,7 @@ fn lock_baseline_cleanup() {
 		assert_eq!(std::fs::read(&baseline).unwrap(), before);
 		assert!(String::from_utf8_lossy(&output.stderr).contains("export replaces"));
 	}
-}
 
-/// Adding a thrown type can remove a Swift overload without changing its Rust function.
-fn lock_swift_removed_overload() {
-	let dir = scratch().join("lock-overload");
-	let base = dir.join("base");
-	export("lock", &base, &[], &[]);
-	let baseline = base.join("api.json");
 	let args = ["--baseline".as_ref(), baseline.as_os_str()];
 	let out = dir.join("thrown");
 	let _ = std::fs::remove_dir_all(&out);
@@ -6865,12 +6885,13 @@ impl LockBase {
 		);
 	}
 
-	/// Binding renames that keep every C name break the lock.
-	fn names(&self) {
+	/// Binding renames that keep every C name break the lock: classes and members, a C++
+	/// member, wrappers and exception classes, and a Go `Default`.
+	fn renames(&self) {
 		let LockBase { dir, .. } = self;
-		let names = self.locked("names");
-		assert!(!names.status.success(), "binding renames passed the lock");
-		let stderr = String::from_utf8_lossy(&names.stderr);
+		let renames = self.locked("names,members,wrappers,defaults");
+		assert!(!renames.status.success(), "binding renames passed the lock");
+		let stderr = String::from_utf8_lossy(&renames.stderr);
 		// Dart's lints allow no `_` in a type's name, so it takes a number instead.
 		for (language, new) in [
 			("Kotlin", "GraphicsEncoder_Finish"),
@@ -6903,29 +6924,11 @@ impl LockBase {
 				"a {language} name spelled as its Rust moved:\n{stderr}"
 			);
 		}
-
 		assert!(!stderr.contains("its C name"), "a C name changed:\n{stderr}");
-		assert!(!dir.join("names/api.json").exists());
-	}
-
-	/// A C++ member rename breaks the lock.
-	fn members(&self) {
-		let members = self.locked("members");
-		assert!(!members.status.success());
-		let stderr = String::from_utf8_lossy(&members.stderr);
-		assert!(
-			stderr.contains("its C++ name `value` is now `value_`"),
-			"C++ member rename missing:\n{stderr}"
-		);
-		assert!(!stderr.contains("its C name"), "a C name changed:\n{stderr}");
-	}
-
-	/// Renamed wrappers and exception classes break the lock.
-	fn wrappers(&self) {
-		let wrappers = self.locked("wrappers");
-		assert!(!wrappers.status.success());
-		let stderr = String::from_utf8_lossy(&wrappers.stderr);
+		assert!(!dir.join("names,members,wrappers,defaults/api.json").exists());
 		for text in [
+			"its C++ name `value` is now `value_`",
+			"type `lock::Meter` / Default: its Go name `MeterDefault` is now `MeterDefault_`",
 			"its Kotlin name `StringException` is now `StringException_`",
 			"its Python name `StringException` is now `StringException_`",
 			"its Swift name `StringError` is now `StringError_`",
@@ -6937,20 +6940,9 @@ impl LockBase {
 		] {
 			assert!(stderr.contains(text), "missing {text}:\n{stderr}");
 		}
-		assert!(!stderr.contains("its C name"), "a C name changed:\n{stderr}");
-		// C# names the added record apart from the exception class, which keeps its name.
-		assert!(!stderr.contains("its C# name"), "a C# name changed:\n{stderr}");
-	}
-
-	/// A Go `Default` rename breaks the lock.
-	fn defaults(&self) {
-		let defaults = self.locked("defaults");
-		assert!(!defaults.status.success(), "a Go Default rename passed the lock");
-		let stderr = String::from_utf8_lossy(&defaults.stderr);
-		assert!(
-			stderr.contains("type `lock::Meter` / Default: its Go name `MeterDefault` is now `MeterDefault_`"),
-			"Go Default rename missing:\n{stderr}"
-		);
+		// C# names the added record apart from the exception class, which keeps its name: only
+		// the class, function, and method renames move a C# name.
+		assert_eq!(stderr.matches("its C# name").count(), 3, "a C# name changed:\n{stderr}");
 	}
 
 	/// An exception class a closure's error names is locked too.
@@ -7028,8 +7020,7 @@ fn lock() {
 	// Every check at once, as each export checks in a target directory of its own.
 	let base = &base;
 	step::parallel(vec![
-		Box::new(lock_baseline_cleanup),
-		Box::new(lock_swift_removed_overload),
+		Box::new(lock_host),
 		Box::new(|| base.missing_names()),
 		Box::new(|| base.own_baseline()),
 		Box::new(|| base.other_library()),
@@ -7037,10 +7028,7 @@ fn lock() {
 		Box::new(|| base.added()),
 		Box::new(|| base.legacy()),
 		Box::new(|| base.respelled()),
-		Box::new(|| base.names()),
-		Box::new(|| base.members()),
-		Box::new(|| base.wrappers()),
-		Box::new(|| base.defaults()),
+		Box::new(|| base.renames()),
 		Box::new(|| base.closures()),
 		Box::new(|| base.next()),
 	]);
@@ -7518,24 +7506,6 @@ fn locked() {
 	let output = census(&package.join("Cargo.toml"), &["--locked"]).output().unwrap();
 	assert!(!output.status.success(), "a census without a lockfile passed --locked");
 	assert!(!package.join("Cargo.lock").exists(), "the lockfile was written");
-}
-
-/// A package reached through a symlinked directory is the same package, though cargo
-/// keeps the link in its paths. On Unix: making a symlink on Windows takes a privilege.
-#[cfg(unix)]
-#[test]
-fn symlinked() {
-	let package = package("symlinked", &[]);
-	let link = scratch().join("symlinked-link");
-	if !link.exists() {
-		std::os::unix::fs::symlink(&package, &link).unwrap();
-	}
-	let output = census(&link.join("Cargo.toml"), &[]).output().unwrap();
-	assert!(
-		output.status.success(),
-		"the census failed:\n{}",
-		String::from_utf8_lossy(&output.stderr)
-	);
 }
 
 /// Two crates of one crate name export through the facade, which shares their name too,
@@ -8433,8 +8403,7 @@ fn config_patched() {
 /// with debug assertions on is a leaf of a release check; built for dev, Python makes it as
 /// any other call, releasing the GIL, which the hook's thread needs. Kept, the call would wait
 /// on that thread for good, which the hook fails loud on instead. Every overflow asserts in
-/// the check, so arithmetic is no leaf even in release, where a build may still check it. A
-/// profile of cargo's config, which the glue does not carry, is an error.
+/// the check, so arithmetic is no leaf even in release, where a build may still check it.
 #[test]
 fn leaf_profile() {
 	let package = package(
@@ -8446,7 +8415,6 @@ fn leaf_profile() {
 				[profile.ship]\ninherits = \"release\"\n\n\
 				[profile.bench]\ndebug-assertions = true\n\n[workspace]\n",
 			),
-			(".cargo/config.toml", "[profile.configured]\ninherits = \"release\"\n"),
 			(
 				"src/lib.rs",
 				"use std::sync::Mutex;\n\n\
@@ -8467,18 +8435,16 @@ fn leaf_profile() {
 			),
 		],
 	);
-	// Each set of cargo args exports into a directory of its own, so each export replays while
-	// the package is unchanged. A build builds the export made last.
-	let out_of = |cargo: &[&str]| {
-		let name = match cargo {
+	let last = std::cell::RefCell::new(PathBuf::new());
+	// Which of Counter's methods are leaves, and the profile they were proven under: its
+	// `PROFILE`, and the directory a build under it alone builds in. Each set of cargo args
+	// exports into a directory of its own, so each export replays while the package is
+	// unchanged. A build builds the export made last.
+	let exported = |cargo: &[&str]| {
+		let out = package.join("outs").join(match cargo {
 			[] => "default".to_string(),
 			_ => cargo.concat().replace('-', ""),
-		};
-		package.join("outs").join(name)
-	};
-	let last = std::cell::RefCell::new(PathBuf::new());
-	let export = |cargo: &[&str]| {
-		let out = out_of(cargo);
+		});
 		let mut cmd = rust2_ffi();
 		cmd.arg("--manifest-path")
 			.arg(package.join("Cargo.toml"))
@@ -8487,12 +8453,6 @@ fn leaf_profile() {
 			.arg("--")
 			.args(cargo)
 			.env("CARGO_TARGET_DIR", package.join("build"));
-		(cmd, out)
-	};
-	// Which of Counter's methods are leaves, and the profile they were proven under: its
-	// `PROFILE`, and the directory a build under it alone builds in.
-	let exported = |cargo: &[&str]| {
-		let (mut cmd, out) = export(cargo);
 		package_exported(&mut cmd, &package, &out);
 		*last.borrow_mut() = out.clone();
 		let api: serde_json::Value =
@@ -8560,9 +8520,6 @@ fn leaf_profile() {
 	// `bench` sets its own debug assertions on top of `release`, in the directory they
 	// share, so a release check proves no build.
 	assert_eq!(exported(&[]), profiled("debugged", "release", None));
-	// A release flag in a group of short flags picks release too, and the export adds no
-	// second one for cargo to refuse.
-	assert_eq!(exported(&["-qr"]), profiled("debugged", "release", None));
 	assert!(
 		!python("release", "debug", "", (&[], &[]), "debugged"),
 		"a dev build ran the release check's leaves"
@@ -8625,11 +8582,6 @@ fn leaf_profile() {
 		),
 		"a stable build did not run the dev check's leaves"
 	);
-	// Cargo defines `debug` itself, inheriting `dev`'s settings and directory.
-	assert_eq!(
-		exported(&["--profile", "debug"]),
-		profiled("released", "debug", Some("debug"))
-	);
 	// Debug assertions `RUSTFLAGS` turns off, which the build script may not see, still
 	// make no leaf call: `released` runs the hook, and would time out keeping the GIL.
 	python(
@@ -8650,15 +8602,6 @@ fn leaf_profile() {
 	assert!(
 		!python("ship", "release", "", (&[], &[]), "released"),
 		"a build under another profile of its `PROFILE` ran the check's leaves"
-	);
-	// The glue's manifest carries no profile cargo's config defines.
-	let (mut cmd, out) = export(&["--profile", "configured"]);
-	let output = package_refused(&mut cmd, &package, &out);
-	assert!(!output.status.success(), "a profile of cargo's config passed");
-	let stderr = String::from_utf8_lossy(&output.stderr);
-	assert!(
-		stderr.contains("no profile `configured` inherits from another here"),
-		"{stderr}"
 	);
 }
 

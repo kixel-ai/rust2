@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x6e564a3d5051d173ULL)
+#define API_CONTRACT ((uint64_t)0x891dcf6193b5ea48ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -39,7 +39,7 @@ typedef struct api_payload_future {
 	void (*free)(void *data);
 	void *data;
 } api_payload_future;
-API_MUST_USE api_payload_future api_payload_future_from(std_foreign_future future);
+API_MUST_USE api_payload_future api_payload_future_of(std_foreign_future future);
 typedef struct api_Board api_Board;
 typedef struct api_Tab api_Tab;
 typedef struct api_Receipt api_Receipt;
@@ -97,6 +97,7 @@ typedef struct api_Message api_Message;
 typedef struct api_Node api_Node;
 typedef struct api_Tally api_Tally;
 typedef struct api_Tallies api_Tallies;
+typedef struct api_Fudged api_Fudged;
 typedef struct api_Plain api_Plain;
 typedef struct api_Labeled api_Labeled;
 typedef struct api_Gauge api_Gauge;
@@ -690,6 +691,9 @@ typedef struct api_Regs {
 typedef struct api_Extent {
 	uint64_t opaque[2];
 } api_Extent;
+typedef struct api_Loose {
+	uint32_t opaque[2];
+} api_Loose;
 typedef struct api_Pair_Size_u8 {
 	api_Size left;
 	uint8_t right;
@@ -1394,6 +1398,10 @@ void api_Extent_start_set(api_Extent *self, uint64_t value);
 api_Extent api_Extent_new(uint64_t start, uint64_t len);
 uint64_t api_Extent_end(const api_Extent *self);
 uint64_t api_Extent_slide(api_Extent *self, uint64_t by);
+bool api_Loose_eq(const api_Loose *a, const api_Loose *b);
+API_MUST_USE std_buf api_Loose_debug(const api_Loose *self);
+api_Loose api_Loose_new(uint32_t n, uint32_t tag);
+uint32_t api_Loose_tag(const api_Loose *self);
 void api_Pair_Size_u8_free(api_Pair_Size_u8 *self);
 bool api_Pair_Size_u8_eq(const api_Pair_Size_u8 *a, const api_Pair_Size_u8 *b);
 API_MUST_USE std_buf api_Pair_Size_u8_debug(const api_Pair_Size_u8 *self);
@@ -2158,6 +2166,11 @@ API_MUST_USE api_Tallies *api_Tallies_default(void);
 API_MUST_USE api_Tallies *api_Tallies_new(void);
 API_MUST_USE api_Tally *api_Tallies_first(const api_Tallies *self, std_status *status);
 API_MUST_USE api_Meters *api_Tallies_meters(const api_Tallies *self, std_status *status);
+void api_Fudged_free(api_Fudged *self);
+API_MUST_USE api_Fudged *api_Fudged_clone(const api_Fudged *self);
+API_MUST_USE std_buf api_Fudged_debug(const api_Fudged *self);
+API_MUST_USE api_Fudged *api_Fudged_new(uint64_t n);
+uint64_t api_Fudged_n(const api_Fudged *self);
 void api_Plain_free(api_Plain *self);
 void api_Plain_drop(api_Plain *self, std_status *status);
 bool api_Plain_eq(const api_Plain *a, const api_Plain *b, std_status *status);
@@ -2493,11 +2506,6 @@ API_MUST_USE std_poll api_started_start(api_payload_future future_, api_payload 
 API_MUST_USE std_poll api_started_poll(api_started_future *future, std_waker waker, api_payload *out);
 void api_started_future_free(api_started_future *future);
 uint32_t api_starts(void);
-typedef struct api_labeled_future api_labeled_future;
-API_MUST_USE api_labeled_future *api_labeled(std_buf label, api_payload_future future_);
-API_MUST_USE std_poll api_labeled_start(std_buf label, api_payload_future future_, api_payload *out, api_labeled_future **future);
-API_MUST_USE std_poll api_labeled_poll(api_labeled_future *future, std_waker waker, api_payload *out);
-void api_labeled_future_free(api_labeled_future *future);
 typedef struct api_both_future api_both_future;
 API_MUST_USE api_both_future *api_both(api_payload_future first, api_payload_future second);
 API_MUST_USE std_poll api_both_start(api_payload_future first, api_payload_future second, api_payload *out, api_both_future **future);
@@ -2565,6 +2573,11 @@ API_MUST_USE std_poll api_local_later_poll(api_local_later_future *future, std_w
 void api_local_later_future_free(api_local_later_future *future);
 API_MUST_USE api_local_later_future *api_local_later_homed(uint32_t n);
 API_MUST_USE std_poll api_local_later_start_homed(uint32_t n, uint32_t *out, api_local_later_future **future);
+typedef struct api_found_later_future api_found_later_future;
+API_MUST_USE api_found_later_future *api_found_later(uint32_t n);
+API_MUST_USE std_poll api_found_later_start(uint32_t n, uint32_t *out, api_IoError **err, api_found_later_future **future);
+API_MUST_USE std_poll api_found_later_poll(api_found_later_future *future, std_waker waker, uint32_t *out, api_IoError **err);
+void api_found_later_future_free(api_found_later_future *future);
 typedef struct api_poll_tripled_future api_poll_tripled_future;
 API_MUST_USE api_poll_tripled_future *api_poll_tripled(uint32_t n);
 API_MUST_USE std_poll api_poll_tripled_start(uint32_t n, uint32_t *out, api_poll_tripled_future **future);

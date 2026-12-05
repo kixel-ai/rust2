@@ -142,7 +142,3 @@ bench checkout="" route="": (moq checkout)
     # rust2-ffi's export builds with the checkout's rust2-std, as ffi/justfile's do.
     RUST2_STD="$PWD/../ffi/runtime/std" bun bench/main.ts --rust2-ts ../target/release/rust2-ts --rust2-ffi ../target/release/rust2-ffi --moq "$src" --out target/bench \
         --native ../target/release/examples/bench --task-native ../target/release/examples/handoff "${route[@]}"
-
-# Run cargo on the pinned nightly.
-cargo *args:
-    cargo {{ args }}
