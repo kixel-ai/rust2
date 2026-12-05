@@ -62,6 +62,19 @@ async def streamed(feed: api.Feed) -> list[int]:
 	payloads: list[memoryview] = [payload async for payload in feed]
 	return [count async for count in api.Countdown.new(len(payloads))]
 
+
+# A function generic over its input future's output returns what the input produces.
+async def label(n: int) -> str:
+	return f"#{n}"
+
+
+async def generic() -> tuple[str, bytes, int]:
+	text: str = await api.within(3, label(1))
+	data: bytes = await api.awaited(asyncio.sleep(0, b"x"))
+	# The first input's output, whatever it is, Rust drops.
+	both: int = await api.both(label(2), api.awaited(asyncio.sleep(0, 5)))
+	return text, data, both
+
 # An error's variant is its own subclass, and a record a dataclass to `dataclasses`.
 try:
 	api.jam(0)

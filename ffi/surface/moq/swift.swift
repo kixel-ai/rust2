@@ -8453,8 +8453,8 @@ public let HANG_CATALOG_MAX_SAFE_INTEGER: Swift.UInt64
 @inlinable public func clockIntervalAt(_ start: ClockInstant, _ period: RustDuration) -> ClockInterval
 @inlinable nonisolated(nonsending) public func clockSleep(_ duration: RustDuration) async throws
 @inlinable nonisolated(nonsending) public func clockSleepUntil(_ at: ClockInstant) async throws
-@inlinable nonisolated(nonsending) public func clockTimeout(_ duration: RustDuration, _ future: @escaping @Sendable () async -> Void) async throws
-@inlinable nonisolated(nonsending) public func clockTimeoutAt(_ deadline: ClockInstant, _ future: @escaping @Sendable () async -> Void) async throws
+@inlinable nonisolated(nonsending) public func clockTimeout<T: Sendable>(_ duration: RustDuration, _ future: @escaping @Sendable () async throws -> T) async throws -> T
+@inlinable nonisolated(nonsending) public func clockTimeoutAt<T: Sendable>(_ deadline: ClockInstant, _ future: @escaping @Sendable () async throws -> T) async throws -> T
 @inlinable public func pathEscape(_ content: Swift.String) -> Swift.String
 @inlinable public func pathUnescape(_ segment: Swift.String) -> Swift.String
 @inlinable public var SERVERDEFAULTTIMEOUT: RustDuration { get }

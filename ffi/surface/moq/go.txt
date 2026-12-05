@@ -1240,8 +1240,8 @@ func ClockOrigin() (ClockInstant, ClockWall)
 func ClockSeed() uint64
 func ClockSleep(ctx context.Context, duration p_std.Duration) error
 func ClockSleepUntil(ctx context.Context, at ClockInstant) error
-func ClockTimeout(ctx context.Context, duration p_std.Duration, future func(context.Context)) error
-func ClockTimeoutAt(ctx context.Context, deadline ClockInstant, future func(context.Context)) error
+func ClockTimeout[T any](ctx context.Context, duration p_std.Duration, future func(context.Context) T) (T, error)
+func ClockTimeoutAt[T any](ctx context.Context, deadline ClockInstant, future func(context.Context) T) (T, error)
 func ClockWallMapTOLERANCE() p_std.Duration
 func WaiterPollFuture(ctx context.Context, future func(context.Context)) error
 
@@ -8704,12 +8704,15 @@ package rt // import "moq/rt"
 
 FUNCTIONS
 func GoCall_() unsafe.Pointer
+func GoPollPayload_() unsafe.Pointer
 func GoPoll_() unsafe.Pointer
 func GoRead_() unsafe.Pointer
 func GoRelease_() unsafe.Pointer
 func GoSeek_() unsafe.Pointer
 func LiftWaker_(p unsafe.Pointer) func()
 func On_(on uint64, what string)
+func PayloadOut_[T any](data, tag unsafe.Pointer) T
+func PayloadPollable_[T any](parent context.Context, run func(context.Context) T) io.Closer
 func Pollable_(parent context.Context, run func(context.Context)) io.Closer
 func Reader_(r io.ReadSeeker) any
 func Status_(status int32, what string) error

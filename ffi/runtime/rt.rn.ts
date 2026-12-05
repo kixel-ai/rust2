@@ -13,6 +13,7 @@ import {
 	i64Halves,
 	int,
 	None,
+	failed,
 	ready,
 	u64Halves,
 	type Call,
@@ -234,6 +235,7 @@ const kit = {
 	f64Bits,
 	pending,
 	ready,
+	failed,
 	cancelled: () => new Cancelled(),
 	isCancelled: (e: unknown) => e instanceof Cancelled,
 	cancelCall: (p: unknown) => {
