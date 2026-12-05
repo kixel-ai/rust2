@@ -1,5 +1,8 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
+# Python for Windows installs `python`; its `python3` is usually the Store's install stub.
+python := if os_family() == "windows" { "python" } else { "python3" }
+
 # List the available development commands.
 default:
     @just --list
@@ -47,7 +50,7 @@ ci-select $BASE="":
 # Open the PR promoting SHA (default: origin/main's tip) into release, or print it with --dry-run.
 [positional-arguments]
 cut *args:
-    python3 -I sh/cut.py "$@"
+    {{ python }} -I sh/cut.py "$@"
 
 # Lint and test every module.
 gate:
