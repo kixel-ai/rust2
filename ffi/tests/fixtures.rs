@@ -5782,8 +5782,9 @@ fn go_module() {
 }
 
 /// A checkout at another path, with the export beside it as before, exports the same
-/// bytes: the crate's version hashes its manifest, which names the facade and its sibling
-/// crates relative to the export, and cargo hashes that version into every symbol.
+/// bytes: the crate's version hashes its manifest, which names the facade, its sibling
+/// crates, and the runtime `RUST2_STD` patches in relative to the export, and cargo hashes
+/// that version into every symbol.
 #[test]
 fn export_is_relocatable() {
 	let files = [
@@ -5802,7 +5803,32 @@ fn export_is_relocatable() {
 	];
 	let export = |checkout: PathBuf| {
 		write_all(&checkout, &files);
-		let out = scratch_export(&checkout, &["under"], &[]);
+		// The checkout's own runtime, which moves with it, as each of CI's builds has its own:
+		// what cargo would publish of it, without build output. What cargo generates, such as
+		// Cargo.toml.orig, is on no disk.
+		let runtime = manifest_dir().join("runtime").join("std");
+		let listed = run(cargo()
+			.args(["package", "--list", "--allow-dirty", "--offline"])
+			.current_dir(&runtime));
+		for name in String::from_utf8(listed.stdout).unwrap().lines() {
+			let source = runtime.join(name);
+			if source.is_file() {
+				step::write(&checkout.join("std").join(name), std::fs::read(&source).unwrap());
+			}
+		}
+		let checkout = checkout.canonicalize().unwrap();
+		let out = checkout.join("out");
+		package_step(&checkout, &out, &["under", "std"], |step| {
+			step.update(
+				rust2_ffi()
+					.arg("--manifest-path")
+					.arg(checkout.join("Cargo.toml"))
+					.arg("--out")
+					.arg(&out)
+					.env("RUST2_STD", checkout.join("std"))
+					.env("CARGO_TARGET_DIR", checkout.join("build")),
+			)
+		});
 		let mut found = std::collections::BTreeMap::new();
 		let mut dirs = vec![out.clone()];
 		while let Some(dir) = dirs.pop() {
@@ -5825,6 +5851,7 @@ fn export_is_relocatable() {
 	let far = export(root.join("far/deeper/still"));
 	let manifest = String::from_utf8(near[Path::new("Cargo.toml")].clone()).unwrap();
 	assert!(manifest.contains("path = \"..\""), "{manifest}");
+	assert!(manifest.contains("path = \"../std\""), "{manifest}");
 	assert!(
 		near.keys().eq(far.keys()) && near == far,
 		"an export at another path differs: {:?}",

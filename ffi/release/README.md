@@ -83,8 +83,10 @@ The builder takes the crate's `Cargo.toml`, the `go-module` path, which without 
 export's own `<prefix>` that no proxy serves, and optional inputs the caller's tests own:
 `features` to ship, an `example` whose stdout is native Rust's transcript, and the
 `python-check`, `swift-check`, `c-check`, `go-check`, `kotlin-check`, `dart-check`, and
-`react-native-check` programs that must print it through the installed packages, and `reproduce`, which builds
-everything twice, from two checkouts. Without a check, a consumer only imports the module,
+`react-native-check` programs that must print it through the installed packages, `reproduce`, which builds
+everything twice, from two checkouts, and `checkout-std`, which builds the glue with the
+checkout's own `ffi/runtime/std` rather than the published `rust2-std`, as rust2's own tests
+do, since a branch that bumps it publishes only once it merges. Without a check, a consumer only imports the module,
 links a function of each C and C++ header, or loads the Kotlin library. A `c-check` is C
 or C++ by its extension. A `dart-check` prints through `print`, which a Flutter app on
 Android passes to its log, not through `stdout`. The Kotlin library takes `maven-group`,
