@@ -14,7 +14,7 @@ import (
 
 // ABI is the number of the std ABI this package is, which each export's runtime checks its
 // library against.
-const ABI = 1
+const ABI = 2
 
 // buf_ is C's std_buf, as Rust returns it: its bytes, and its owner, which frees them.
 type buf_ struct {

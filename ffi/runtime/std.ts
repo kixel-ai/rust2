@@ -331,8 +331,9 @@ let bytesCopyOf: (b: Bytes) => Uint8Array | undefined;
 
 /**
  * Bytes a call returns. `slice()` copies them into a `Uint8Array`, `at(i)` reads one, and
- * passed to a call into the library that returned them, they cross with no copy. Past a
- * length the binding picks, they are Rust's own buffer, lent in place, which disposing
+ * passed to a call into the library that returned them, they cross with no copy, and into
+ * another export's web or Node library, as a copy. Past a length the binding picks, they
+ * are Rust's own buffer, lent in place, which disposing
  * frees, as `using` does, or else the garbage collector; up to it, a copy, which reads and
  * disposes the same. A read after disposing throws. No view of Rust's buffer reaches a
  * caller: it would outlive the buffer, and write what other owners of the bytes read.
@@ -379,6 +380,11 @@ export class Bytes {
 		const from = clamp(start, 0, this.#length);
 		const to = Math.max(clamp(end, this.#length, this.#length), from);
 		if (this.#closed) throw new Error("Bytes is closed");
+		return this.#sliced(from, to);
+	}
+
+	// A copy of the bytes from `from` up to `to`, of bytes not yet disposed.
+	#sliced(from: number, to: number): Uint8Array<ArrayBuffer> {
 		if (this.#lender === undefined) {
 			// Copied by `U8` and `set` alone, which run no JavaScript, so no caller's code
 			// sees the copy's view.
@@ -422,8 +428,13 @@ export class Bytes {
 			// since closes nothing it reads.
 			if (hold && b.#closed) throw new Error("Bytes is closed");
 			if (b.#lender === undefined) return b.#copy;
-			// Another library's buffer, whose address means nothing to this one.
-			if (b.#lender !== lender) throw new Error("Bytes another library returned cannot cross into this one");
+			if (b.#lender !== lender) {
+				// Another library's buffer, whose address means nothing to this one, as another
+				// web instance's memory is not this one's: a copy, which no call holds, so
+				// disposed bytes throw even without `hold`. Its lender still frees the buffer.
+				if (b.#closed) throw new Error("Bytes is closed");
+				return b.#sliced(0, b.#length);
+			}
 			if (hold) b.#h++;
 			return b.#lent;
 		};
@@ -457,9 +468,10 @@ export function bytesFromCopy(copy: Uint8Array): Bytes {
 }
 
 /**
- * A binding runtime's only: what a call into `lender`'s library reads of `b`, a copy's view or
- * else what `lender` keeps of Rust's buffer, which throws if another lent it. With `hold`, it
- * throws if `b` is closed, and a lent buffer stays until [bytesRelease].
+ * A binding runtime's only: what a call into `lender`'s library reads of `b`: what `lender`
+ * keeps of Rust's buffer it lent, else a `Uint8Array`, a copy's view or a copy of the buffer
+ * another library lent. With `hold`, it throws if `b` is closed, and `lender`'s buffer stays
+ * until [bytesRelease].
  */
 export function bytesRead(b: Bytes, lender: Lender, hold: boolean): unknown {
 	return bytesReader(b, lender, hold);
@@ -470,10 +482,7 @@ export function bytesRelease(b: Bytes, lender: Lender): void {
 	bytesReleaser(b, lender);
 }
 
-/**
- * A binding runtime's only: whether `b` is Rust's buffer lent in place, whose [bytesRead] is
- * what its lender keeps, rather than a copy, whose read is a `Uint8Array`.
- */
+/** A binding runtime's only: whether `b` is Rust's buffer some library lent in place, rather than a copy. */
 export function bytesIsLent(b: Bytes): boolean {
 	return bytesLentOf(b);
 }

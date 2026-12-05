@@ -21,7 +21,7 @@ import (
 	"moq/kio"
 	"moq/net"
 
-	"rust2.kixel.ai/std"
+	"rust2.kixel.ai/std/v2"
 )
 
 const (
