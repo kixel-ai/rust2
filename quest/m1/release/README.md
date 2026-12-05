@@ -14,10 +14,9 @@ Non-goals: the `moq` cutover itself ([moq-dev/moq#10400](https://github.com/moq-
 `plan`, `bump`, `publish`, and `run` have landed; [release/README.md](/release/README.md) documents them, and this file's git history holds the design decided 2026-12-02 in `/quest-plan`.
 A leaf patch (`moq-relay`) already dry-runs cleanly through `run` on `moq`'s `release` branch.
 
-Candidate directions from #1395, to settle with the maintainer before building:
+Decided 2026-12-05 (agent, maintainer-authorized in `/quest-start`): ✅ `bump` packages and verifies each crate in dependency order against a staged directory source replacing the registry, named by `<target-dir>/package/.cargo/config.toml` so a build script's own Cargo reads it too (rejected: skipping verification for such crates and verifying after upload, which drops `bump`'s guarantee that what uploads builds from the packaged sources).
 
-- Verify each packaged crate in dependency order against a local registry holding its already-packaged siblings, so a nested `cargo metadata` resolves them too.
-- Skip verification only for crates whose build scripts need it, and verify them after upload instead.
+Implemented with a test in [PR #1421](https://github.com/kixel-ai/rust2/pull/1421); what remains is the done check on Linux in moq's dev shell, `rust2-release run --dry-run --json` on `moq`'s `release` branch with a probe patch to `moq-net`. On Windows, `bump` on that probe packages and verifies every planned crate, libmoq included, once `moq-gst` (GStreamer) is set unpublished.
 
 ## Closes
 

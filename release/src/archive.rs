@@ -142,7 +142,7 @@ pub fn fetch(index: &Index, cache: &Path, name: &str, entry: &Entry) -> Result<V
 
 /// Unpack a `.crate` whose entries all sit under `prefix/` into `dest`, refusing any entry
 /// that is not a plain file or directory or that would land outside `dest`.
-fn unpack(bytes: &[u8], prefix: &str, dest: &Path) -> Result<BTreeSet<String>> {
+pub fn unpack(bytes: &[u8], prefix: &str, dest: &Path) -> Result<BTreeSet<String>> {
 	let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(bytes));
 	let mut files = BTreeSet::new();
 	let mut total = 0u64;
