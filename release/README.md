@@ -2,9 +2,10 @@
 
 A releaser for Rust workspaces, replacing release-plz ([epic](/quest/m1/release/README.md)).
 `rust2-release plan` reads git history, crates.io's sparse index, and each crate's published
-`.crate`, and prints each publishable crate's next version and why, without writing anything.
-[`bump`](#bump) applies that plan to the manifests and `Cargo.lock`, and [`publish`](#publish)
-uploads, tags, and releases a release commit's crates.
+`.crate`, checks each changed library's API against the published one, and prints each publishable
+crate's next version and why, without writing anything. [`bump`](#bump) applies that plan to the
+manifests and `Cargo.lock`, and [`publish`](#publish) uploads, tags, and releases a release commit's
+crates.
 
 ```bash
 rust2-release plan [--json] [--manifest-path PATH] [--index URL|DIR]
@@ -72,6 +73,54 @@ layout with its own `config.json`. Planning never writes to the repository or it
   workspace crate it depends on, transitively, moves. A library whose requirements still accept its
   dependencies' next versions does not.
 
+- **API checks**: a publishable library that changed, needs a requirement raised, or depends
+  (transitively) on a workspace crate taking an incompatible bump is checked against its published
+  baseline, and any break floors it at an incompatible bump. A library dropped since its release
+  is a break; one added since is not. The checks run on rustdoc JSON from one `cargo doc` per
+  side, both run from the workspace root so they share its toolchain: the workspace's
+  (`--locked`, into its target directory), and the unpacked archives', whose members resolve each
+  other through `[patch.crates-io]` and whose lints are capped (into
+  `<target-dir>/rust2-release/baseline-target`; it resolves their dependencies from crates.io,
+  the one step that needs the network beyond the index). Each baseline's JSON and artifact
+  map are cached in `<target-dir>/rust2-release/rustdoc` by crate, version, archive checksum,
+  `rustc -vV`, and feature set, so the published side builds once per release. Both sides build
+  with every feature, except that a crate defining a private `_` feature builds alone with every
+  other feature, so neither its own private items nor feature unification with its siblings
+  reach the API.
+  - `cargo-semver-checks` (on `PATH`; the dev shell and the Nix package provide it) runs on the
+    checked crates, one per core at a time, as if the release were compatible, so each lint
+    needing an incompatible one is a break.
+  - **Features**, from each side's manifest, since rustdoc built with every feature cannot see
+    them: removing a public feature, or a public feature (`default` included) no longer enabling,
+    transitively, a public feature, dependency, or dependency feature it did, is a break. `x/f`
+    counts as enabling both `dep:x` and `x?/f`, so respelling an activation is no break.
+  - **Public dependencies**: each public item (reachable from the crate root through public items,
+    their signatures, fields, variants, and non-blanket impls), at each position of its signature,
+    maps the external crates it names to the exact package instance that built the artifact rustdoc
+    read, from `cargo doc`'s artifact messages, so renames, re-exports, features, and duplicate
+    versions need no inference. A version the published API exposed at a position stays when the
+    current API exposes a registry instance on its line there (a position that went, or no longer
+    names the package, is matched anywhere in the API). When the workspace's own member supplies the
+    item instead, the crate breaks once that member's next version leaves the line; when nothing
+    does, the crate breaks now, even if every type keeps its shape and path. Positions inside an
+    unordered list, a trait bound or a `where` predicate, are keyed by the trait's path and its
+    arguments' last path segments, or by the generic they bound, so reordering one, or respelling an
+    argument's module, moves nothing. Each direct requirement on an exposed registry package, paired
+    across the sides by name, rename, and target (or, with no such pair, against every current
+    declaration of the same rename, as when it moved to another target's table), breaks the crate
+    when it no longer accepts a SemVer line it accepted, whether or not that line has a release yet.
+    It need not be the declaration that supplies the exposed version, so a narrowed private alias
+    over-reports a major, which the Release PR gate then checks, while a removed declaration reports
+    nothing. Two narrower cases can still miss a break
+    ([#1352](https://github.com/kixel-ai/rust2/issues/1352)): bounds of one trait whose arguments
+    share last path segments (`Handle<inbound::Frame, _>` and `Handle<outbound::Frame, _>`) share a
+    key, so one moving its dependency can be masked by the other; and a declaration split across
+    target tables is compared against all of its rename's current declarations together, so another
+    target's wider range can cover a narrowed one.
+  - The baseline build caps its members' lints through a `RUSTC_WORKSPACE_WRAPPER` (this binary,
+    chaining the workspace wrapper the environment or Cargo configuration sets), so no rustflags
+    configuration can fail published code.
+
 All rules run in one fixed-point solver, so planning the plan's own result again changes nothing.
 A Release PR is needed (`requires_gate`) when any crate's next version is a minor, major, or
 incompatible jump over its published one, or a first release (`new`): crates.io Trusted
@@ -92,9 +141,24 @@ groups = { kuic = ["kuic", "kuic-sock", "kongest"], kio = ["kio", "kio-macros"] 
 post-bump = ["just", "rs", "cargo-nix"]
 # Gates a direct patch push and every publish.
 pre-release = ["quest", "check", "--release"]
-# An external semver checker.
+# An external API checker, for what rustdoc cannot see.
 check = ["just", "api-diff", "--json"]
 ```
+
+`check` runs once per plan from the workspace root, its stdin empty and its stderr passed through.
+It exits `0` whenever its analysis finished, breaks found included, and prints on stdout:
+
+```json
+[{"package": "moq-ffi", "bump": "major", "breaks": ["removed moq_session_close from the C API"]}]
+```
+
+`bump` is `none`, `patch`, `minor` (a compatible addition), or `major` (an incompatible change),
+and `breaks`, allowed only with `major`, lists what broke for the release notes. A `minor` or
+`patch` takes a patch, a `major` an incompatible bump. Any other exit, output that is not this
+JSON, or a package that is not a publishable workspace member fails the plan: a checker that exits
+nonzero on a break, as `just api-diff --deny` and `rust2-ffi --baseline` do, needs a mode or a
+wrapper that reports the break this way instead, so the break gates a Release PR rather than
+aborting the release.
 
 An unknown key, a group naming a crate that is not a published member or is in two groups, or a
 group whose members' manifests differ in `MAJOR.MINOR` is an error.
@@ -113,15 +177,22 @@ group whose members' manifests differ in `MAJOR.MINOR` is an error.
     "manifest_changes": [],
     "requirement_updates": [],
     "recheck": false,
+    "api_checked": true,
+    "breaks": [],
     "commits": [{"sha": "...", "subject": "fix(relay): ... (#6986)", "pr": 6986, "breaking": false}]
   }]
 }
 ```
 
 `kind` is `none`, `patch`, `minor`, `major`, or `new` (never published: the manifest's version
-publishes as is). `requirement_updates` lists `{dependency, req, version}`. Each commit's `pr` is
-the pull request its subject names as `(#N)`. Planning stays offline and credential-free, so it
-never reads a pull request: the step that writes release notes or `MIGRATE.md` fetches each
+publishes as is). `requirement_updates` lists `{dependency, req, version}`. `api_checked` says the
+API checks ran on the crate, and `breaks` lists each break they or `check` found as
+`{source, id, message, items}`: `source` is `cargo-semver-checks` (with the lint's `id`, its
+title as `message`, and each `items` entry naming an item and its file and line, relative to the
+crate), `feature`, `public-dependency`, `library` (the library target was removed), or
+`external`. Each commit's `pr` is
+the pull request its subject names as `(#N)`. Planning stays credential-free, so it never reads a
+pull request: the step that writes release notes or `MIGRATE.md` fetches each
 `pr`'s description for its `## Impact` section, or reads the commit's own body by `sha` when `pr`
 is null, as for a direct push or a cherry-pick.
 

@@ -170,7 +170,14 @@ impl Fixture {
 	}
 
 	fn run(&self) -> Result<Value, String> {
-		let output = Command::new(env!("CARGO_BIN_EXE_rust2-release"))
+		self.run_with(|_| {})
+	}
+
+	/// Plan with `setup` adjusting the command, such as its environment.
+	fn run_with(&self, setup: impl FnOnce(&mut Command)) -> Result<Value, String> {
+		let mut command = Command::new(env!("CARGO_BIN_EXE_rust2-release"));
+		setup(&mut command);
+		let output = command
 			.args(["plan", "--json", "--index"])
 			.arg(&self.index)
 			.arg("--manifest-path")
@@ -188,6 +195,16 @@ impl Fixture {
 		self.run().unwrap_or_else(|e| panic!("plan failed: {e}"))
 	}
 }
+
+fn executable(fixture: &Fixture, script: &str) {
+	let path = fixture.root.join(script);
+	let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+	std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+	std::fs::set_permissions(&path, permissions).unwrap();
+}
+
+/// An outer wrapper that probes whatever it wraps as a compiler first, as sccache does.
+const PROBE: &str = "#!/bin/sh\n\"$1\" -vV > /dev/null || exit 1\nexec \"$@\"\n";
 
 fn write(path: &Path, text: &str) {
 	std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -1267,6 +1284,441 @@ fn a_branch_from_before_a_move_does_not_hide_a_later_breaking_commit() {
 			("gamma", "0.1.1", "patch"),
 		],
 	);
+}
+
+/// Each `cargo-semver-checks` lint id in a crate's breaks.
+fn lints(plan: &Value, name: &str) -> Vec<String> {
+	krate(plan, name)["breaks"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.filter(|b| b["source"] == "cargo-semver-checks")
+		.map(|b| b["id"].as_str().unwrap().to_string())
+		.collect()
+}
+
+#[test]
+fn api_checks_tell_additions_from_breaks() {
+	let fixture = chain();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() {}\npub fn g() {}\n");
+	fixture.commit("feat(alpha): add g", "");
+	let plan = fixture.plan();
+	expect(
+		&plan,
+		&[
+			("alpha", "0.1.1", "patch"),
+			("beta", "0.1.0", "none"),
+			("gamma", "0.1.1", "patch"),
+		],
+	);
+	assert_eq!(krate(&plan, "alpha")["api_checked"], true);
+	assert_eq!(krate(&plan, "alpha")["breaks"], json!([]));
+	// A dependent of a compatible change is not checked.
+	assert_eq!(krate(&plan, "beta")["api_checked"], false);
+
+	// A removal the commits never called breaking still breaks callers.
+	fixture.edit("alpha/src/lib.rs", "pub fn g() {}\n");
+	fixture.commit("fix(alpha): drop f", "");
+	let plan = fixture.plan();
+	expect(
+		&plan,
+		&[
+			("alpha", "0.2.0", "minor"),
+			("beta", "0.1.1", "patch"),
+			("gamma", "0.1.1", "patch"),
+		],
+	);
+	assert_eq!(plan["requires_gate"], true);
+	let alpha = krate(&plan, "alpha");
+	assert_eq!(lints(&plan, "alpha"), ["function_missing"]);
+	assert_eq!(
+		alpha["breaks"][0]["items"],
+		json!(["function alpha::f, previously in file src/lib.rs:1"])
+	);
+	assert!(
+		alpha["reasons"]
+			.as_array()
+			.unwrap()
+			.contains(&json!("API: function_missing"))
+	);
+	// beta depends on the breaking alpha, so it is checked too, and exposes none of it.
+	let beta = krate(&plan, "beta");
+	assert_eq!(beta["api_checked"], true);
+	assert_eq!(beta["breaks"], json!([]));
+	assert_eq!(beta["recheck"], true);
+}
+
+#[test]
+fn feature_removed_from_default_breaks() {
+	let features = "[features]\ndefault = [\"client\"]\nclient = []\nserver = []\n";
+	let fixture = Fixture::new("", &[("auth", "0.3.1", features)]);
+	fixture.edit("auth/src/lib.rs", "#[cfg(feature = \"client\")]\npub fn client() {}\n");
+	fixture.commit("feat(auth): client", "");
+	fixture.publish();
+	// An all-features rustdoc build sees the same API; only the manifest shows the break.
+	let manifest = std::fs::read_to_string(fixture.root.join("auth/Cargo.toml")).unwrap();
+	fixture.edit(
+		"auth/Cargo.toml",
+		&manifest.replace("default = [\"client\"]", "default = []"),
+	);
+	fixture.commit("fix(auth): lighter defaults", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("auth", "0.4.0", "minor")]);
+	assert_eq!(
+		krate(&plan, "auth")["breaks"],
+		json!([{"source": "feature", "id": null, "message": "feature `default` no longer enables `client`", "items": []}])
+	);
+
+	// Dropping a public feature breaks too; dropping a private one does not.
+	fixture.edit("auth/Cargo.toml", &manifest.replace("server = []\n", ""));
+	fixture.commit("fix(auth): drop server", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("auth", "0.4.0", "minor")]);
+	assert_eq!(krate(&plan, "auth")["breaks"][0]["message"], "feature `server` removed");
+}
+
+#[test]
+fn exposed_dependency_break_breaks_only_its_exposers() {
+	let on_core = "[dependencies]\ncore-types = { path = \"../core-types\", version = \"0.1.0\" }\n";
+	let fixture = Fixture::new(
+		"",
+		&[
+			("core-types", "0.1.0", ""),
+			("exposing", "1.2.0", on_core),
+			("internal-use", "1.2.0", on_core),
+		],
+	);
+	fixture.edit("core-types/src/lib.rs", "pub struct Patterns;\npub fn f() {}\n");
+	fixture.edit(
+		"exposing/src/lib.rs",
+		"pub struct Grant {\n    pub patterns: core_types::Patterns,\n}\n",
+	);
+	fixture.edit(
+		"internal-use/src/lib.rs",
+		"pub fn grant() {\n    let _ = core_types::Patterns;\n}\n",
+	);
+	fixture.commit("feat: grants", "");
+	fixture.publish();
+
+	// A breaking release of core-types leaves Patterns' shape and path untouched.
+	fixture.edit(
+		"core-types/src/lib.rs",
+		"pub struct Patterns;\npub fn f() {}\npub fn g() {}\n",
+	);
+	fixture.commit("feat(core-types)!: new matching semantics", "");
+	let plan = fixture.plan();
+	expect(
+		&plan,
+		&[
+			("core-types", "0.2.0", "minor"),
+			("exposing", "2.0.0", "major"),
+			("internal-use", "1.2.1", "patch"),
+		],
+	);
+	let exposing = krate(&plan, "exposing");
+	assert_eq!(exposing["api_checked"], true);
+	assert_eq!(exposing["breaks"][0]["source"], "public-dependency");
+	assert!(
+		exposing["reasons"]
+			.as_array()
+			.unwrap()
+			.contains(&json!("exposes core-types 0.2.0"))
+	);
+	let internal = krate(&plan, "internal-use");
+	assert_eq!(internal["api_checked"], true);
+	assert_eq!(internal["breaks"], json!([]));
+}
+
+#[test]
+fn private_features_stay_out_of_the_api() {
+	let features = "[features]\n_test-hooks = []\npublic = []\n";
+	let fixture = Fixture::new("", &[("alpha", "0.1.0", features)]);
+	fixture.edit(
+		"alpha/src/lib.rs",
+		"pub fn f() {}\n#[cfg(feature = \"_test-hooks\")]\npub fn hook() {}\n#[cfg(feature = \"public\")]\npub fn public() {}\n",
+	);
+	fixture.commit("feat: hooks", "");
+	fixture.publish();
+	fixture.edit(
+		"alpha/src/lib.rs",
+		"pub fn f() {}\n#[cfg(feature = \"public\")]\npub fn public() {}\n",
+	);
+	fixture.commit("fix: drop the test hook", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.1.1", "patch")]);
+	assert_eq!(krate(&plan, "alpha")["api_checked"], true);
+
+	// The public feature's items still count.
+	fixture.edit("alpha/src/lib.rs", "pub fn f() {}\n");
+	fixture.commit("fix: drop public", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.2.0", "minor")]);
+	assert_eq!(lints(&plan, "alpha"), ["function_missing"]);
+}
+
+#[test]
+fn baseline_rustdoc_is_built_once() {
+	let fixture = chain();
+	fixture.edit("alpha/src/lib.rs", "pub fn g() {}\n");
+	fixture.commit("fix(alpha): rename f", "");
+	expect(
+		&fixture.plan(),
+		&[
+			("alpha", "0.2.0", "minor"),
+			("beta", "0.1.1", "patch"),
+			("gamma", "0.1.1", "patch"),
+		],
+	);
+	let cache = fixture.root.join("target/rust2-release/rustdoc");
+	let cached: Vec<PathBuf> = std::fs::read_dir(&cache)
+		.unwrap()
+		.map(|e| e.unwrap().path())
+		.filter(|p| {
+			let name = p.file_name().unwrap().to_str().unwrap();
+			name.starts_with("alpha-0.1.0-") && !name.ends_with(".artifacts.json")
+		})
+		.collect();
+	assert_eq!(cached.len(), 1, "{cached:?}");
+	// The next plan reads the cached baseline rather than rebuilding it: one that already
+	// lacks `f` hides the break.
+	std::fs::copy(fixture.root.join("target/doc/alpha.json"), &cached[0]).unwrap();
+	expect(
+		&fixture.plan(),
+		&[
+			("alpha", "0.1.1", "patch"),
+			("beta", "0.1.0", "none"),
+			("gamma", "0.1.1", "patch"),
+		],
+	);
+}
+
+#[test]
+fn check_command_reports_breaks_as_json() {
+	let fixture = Fixture::new(
+		"[workspace.metadata.release]\ncheck = [\"sh\", \"check.sh\"]\n",
+		&[("alpha", "0.1.0", ""), ("beta", "0.1.0", "")],
+	);
+	let report = |json: &str| {
+		fixture.edit("check.sh", &format!("echo checking >&2\ncat <<'END'\n{json}\nEND\n"));
+	};
+	report(r#"[]"#);
+	fixture.commit("chore: checker", "");
+	fixture.publish();
+	expect(
+		&fixture.plan(),
+		&[("alpha", "0.1.0", "none"), ("beta", "0.1.0", "none")],
+	);
+
+	// A break the checker finds gates the release rather than failing it.
+	report(
+		r#"[{"package": "alpha", "bump": "major", "breaks": ["removed moq_session_close from the C API"]}, {"package": "beta", "bump": "minor"}]"#,
+	);
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.2.0", "minor"), ("beta", "0.1.1", "patch")]);
+	assert_eq!(plan["requires_gate"], true);
+	assert_eq!(
+		krate(&plan, "alpha")["breaks"],
+		json!([{"source": "external", "id": null, "message": "removed moq_session_close from the C API", "items": []}])
+	);
+	assert_eq!(krate(&plan, "beta")["reasons"], json!(["check: minor"]));
+
+	report("## API diff\n- removed moq_session_close");
+	assert!(fixture.run().unwrap_err().contains("reading the check command"));
+	fixture.edit("check.sh", "echo '[]'\nexit 1\n");
+	assert!(fixture.run().unwrap_err().contains("it must exit 0"));
+	report(r#"[{"package": "nope", "bump": "none"}]"#);
+	assert!(
+		fixture
+			.run()
+			.unwrap_err()
+			.contains("names nope, which is not a published workspace crate")
+	);
+}
+
+#[test]
+fn exposure_follows_renames_and_reexports() {
+	let fixture = Fixture::new(
+		"",
+		&[
+			("core-types", "0.1.0", ""),
+			(
+				"renamed",
+				"0.3.0",
+				"[dependencies]\nct = { package = \"core-types\", path = \"../core-types\", version = \"0.1.0\" }\n",
+			),
+			(
+				"middle",
+				"0.5.0",
+				"[dependencies]\ncore-types = { path = \"../core-types\", version = \"0.1.0\" }\n",
+			),
+			(
+				"outer",
+				"0.7.0",
+				"[dependencies]\nmiddle = { path = \"../middle\", version = \"0.5.0\" }\n",
+			),
+		],
+	);
+	fixture.edit("core-types/src/lib.rs", "pub struct Patterns;\n");
+	fixture.edit("renamed/src/lib.rs", "pub fn grant(_: ct::Patterns) {}\n");
+	fixture.edit("middle/src/lib.rs", "pub use core_types::Patterns;\n");
+	// outer names core-types' type only through middle's re-export.
+	fixture.edit("outer/src/lib.rs", "pub fn grant(_: middle::Patterns) {}\n");
+	fixture.commit("feat: grants", "");
+	fixture.publish();
+
+	fixture.edit("core-types/src/lib.rs", "pub struct Patterns;\npub fn g() {}\n");
+	fixture.commit("feat(core-types)!: new matching semantics", "");
+	let plan = fixture.plan();
+	expect(
+		&plan,
+		&[
+			("core-types", "0.2.0", "minor"),
+			("middle", "0.6.0", "minor"),
+			("outer", "0.8.0", "minor"),
+			("renamed", "0.4.0", "minor"),
+		],
+	);
+	for name in ["middle", "outer", "renamed"] {
+		assert!(
+			krate(&plan, name)["reasons"]
+				.as_array()
+				.unwrap()
+				.contains(&json!("exposes core-types 0.2.0")),
+			"{name}: {plan:#}"
+		);
+	}
+}
+
+#[test]
+fn library_targets_added_and_removed() {
+	let fixture = Fixture::new("", &[("tool", "0.4.0", ""), ("both", "1.0.0", "")]);
+	std::fs::remove_file(fixture.root.join("tool/src/lib.rs")).unwrap();
+	fixture.edit("tool/src/main.rs", "fn main() {}\n");
+	fixture.edit("both/src/main.rs", "fn main() {}\n");
+	fixture.commit("feat: binaries", "");
+	fixture.publish();
+
+	// A binary gaining a library adds API; a crate losing its library breaks its callers.
+	fixture.edit("tool/src/lib.rs", "pub fn f() {}\n");
+	std::fs::remove_file(fixture.root.join("both/src/lib.rs")).unwrap();
+	fixture.commit("feat: move the library", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("both", "2.0.0", "major"), ("tool", "0.4.1", "patch")]);
+	assert_eq!(krate(&plan, "tool")["api_checked"], false);
+	assert_eq!(krate(&plan, "both")["breaks"][0]["source"], "library");
+}
+
+#[test]
+fn baseline_builds_under_target_rustflags_and_chatty_macros() {
+	let fixture = Fixture::new(
+		"",
+		&[
+			("noisy", "0.1.0", "[lib]\nproc-macro = true\n"),
+			(
+				"alpha",
+				"0.1.0",
+				"[dependencies]\nnoisy = { path = \"../noisy\", version = \"0.1.0\" }\n",
+			),
+			(
+				"beta",
+				"0.1.0",
+				"[dependencies]\nalpha = { path = \"../alpha\", version = \"0.1.0\" }\n",
+			),
+		],
+	);
+	// Target flags win over `build.rustflags`, and a proc macro prints among Cargo's messages.
+	fixture.edit(
+		".cargo/config.toml",
+		"[target.'cfg(all())']\nrustflags = [\"-D\", \"warnings\"]\n",
+	);
+	fixture.edit(
+		"noisy/src/lib.rs",
+		"#[proc_macro]\npub fn noisy(_: proc_macro::TokenStream) -> proc_macro::TokenStream {\n    println!(\"not a Cargo message\");\n    proc_macro::TokenStream::new()\n}\n",
+	);
+	// The published alpha warns, which the denied lints would fail as beta's dependency.
+	fixture.edit(
+		"alpha/src/lib.rs",
+		"noisy::noisy!();\npub fn f() {\n    let unused = 1;\n}\n",
+	);
+	fixture.edit("beta/src/lib.rs", "pub fn g() {\n    alpha::f()\n}\n");
+	fixture.commit("feat: init", "");
+	fixture.publish();
+	fixture.edit("alpha/src/lib.rs", "noisy::noisy!();\npub fn f() {}\n");
+	fixture.edit("beta/src/lib.rs", "pub fn g() {\n    alpha::f()\n}\npub fn h() {}\n");
+	fixture.commit("fix: quiet", "");
+	// Lints are capped through no other workspace wrapper, under an outer one that probes it.
+	fixture.edit("tools/probe", PROBE);
+	executable(&fixture, "tools/probe");
+	let probe = fixture.root.join("tools/probe");
+	let plan = fixture
+		.run_with(|command| {
+			command
+				.env_remove("RUSTC_WORKSPACE_WRAPPER")
+				.env("RUSTC_WRAPPER", &probe);
+		})
+		.unwrap_or_else(|e| panic!("plan failed: {e}"));
+	expect(
+		&plan,
+		&[
+			("alpha", "0.1.1", "patch"),
+			("beta", "0.1.1", "patch"),
+			("noisy", "0.1.0", "none"),
+		],
+	);
+	assert_eq!(krate(&plan, "beta")["api_checked"], true);
+}
+
+#[test]
+fn baseline_keeps_the_configured_workspace_wrapper() {
+	let cfg = "\n[lints.rust]\nunexpected_cfgs = { level = \"warn\", check-cfg = [\"cfg(fixture_wrapped)\"] }\n";
+	let fixture = Fixture::new(
+		"",
+		&[
+			("alpha", "0.1.0", cfg),
+			(
+				"beta",
+				"0.1.0",
+				"[dependencies]\nalpha = { path = \"../alpha\", version = \"0.1.0\" }\n",
+			),
+		],
+	);
+	// A configured workspace wrapper supplies a cfg the published alpha needs to compile, and an
+	// outer wrapper probes whatever it wraps as a compiler first, as sccache does.
+	fixture.edit(
+		".cargo/config.toml",
+		"[build]\nrustc-workspace-wrapper = \"tools/wrap\"\n",
+	);
+	fixture.edit(
+		"tools/wrap",
+		"#!/bin/sh\ncase \"$1\" in -*) exec rustc \"$@\" ;; esac\nexec \"$@\" --cfg fixture_wrapped\n",
+	);
+	fixture.edit("tools/probe", PROBE);
+	executable(&fixture, "tools/wrap");
+	executable(&fixture, "tools/probe");
+	fixture.edit(
+		"alpha/src/lib.rs",
+		"#[cfg(not(any(doc, fixture_wrapped)))]\ncompile_error!(\"built without the workspace wrapper\");\npub fn f() {}\n",
+	);
+	fixture.edit("beta/src/lib.rs", "pub fn g() {\n    alpha::f()\n}\n");
+	fixture.commit("feat: init", "");
+	fixture.publish();
+	fixture.edit(
+		"alpha/src/lib.rs",
+		"#[cfg(not(any(doc, fixture_wrapped)))]\ncompile_error!(\"built without the workspace wrapper\");\npub fn f() {}\npub fn g() {}\n",
+	);
+	fixture.edit("beta/src/lib.rs", "pub fn g() {\n    alpha::f()\n}\npub fn h() {}\n");
+	fixture.commit("fix: more", "");
+	let probe = fixture.root.join("tools/probe");
+	let plan = fixture
+		.run_with(|command| {
+			// The configuration's wrapper, not one from the environment, as the test runner sets.
+			command
+				.env_remove("RUSTC_WORKSPACE_WRAPPER")
+				.env("RUSTC_WRAPPER", &probe);
+		})
+		.unwrap_or_else(|e| panic!("plan failed: {e}"));
+	expect(&plan, &[("alpha", "0.1.1", "patch"), ("beta", "0.1.1", "patch")]);
+	assert_eq!(krate(&plan, "beta")["api_checked"], true);
 }
 
 /// Two independent crates, published.

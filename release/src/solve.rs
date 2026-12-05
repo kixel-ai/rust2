@@ -30,6 +30,11 @@ pub struct Input {
 	pub changed: bool,
 	/// A commit since `published` carries a conventional-commit breaking marker.
 	pub breaking: bool,
+	/// Levels an API check found, each with its reason.
+	pub floors: Vec<(Level, String)>,
+	/// Workspace dependencies whose items the published public API exposes, with the published
+	/// requirement on each: moving one outside it breaks this crate's callers.
+	pub exposes: Vec<(String, VersionReq)>,
 }
 
 /// A dependency requirement that rejects the dependency's planned version.
@@ -133,6 +138,31 @@ fn versions(inputs: &[Input], levels: &[Level]) -> Vec<Version> {
 	next
 }
 
+/// Each crate's workspace dependencies, transitively, by index.
+pub fn closure(inputs: &[Input]) -> Vec<BTreeSet<usize>> {
+	let index: BTreeMap<&str, usize> = inputs
+		.iter()
+		.enumerate()
+		.map(|(i, input)| (input.name.as_str(), i))
+		.collect();
+	(0..inputs.len())
+		.map(|start| {
+			let mut seen = BTreeSet::new();
+			let mut stack = vec![start];
+			while let Some(i) = stack.pop() {
+				for (dep, _) in &inputs[i].deps {
+					let j = index[dep.as_str()];
+					if seen.insert(j) {
+						stack.push(j);
+					}
+				}
+			}
+			seen.remove(&start);
+			seen
+		})
+		.collect()
+}
+
 /// Solve every crate's next version; the result is a fixed point, so solving it again changes nothing.
 pub fn solve(inputs: &[Input]) -> Vec<Output> {
 	let index: BTreeMap<&str, usize> = inputs
@@ -163,24 +193,12 @@ pub fn solve(inputs: &[Input]) -> Vec<Output> {
 		if input.breaking {
 			raise(&mut levels, &mut reasons, i, Level::Breaking, "breaking commit".into());
 		}
+		for (level, why) in &input.floors {
+			raise(&mut levels, &mut reasons, i, *level, why.clone());
+		}
 	}
 	// Each crate's workspace dependencies, transitively, for the artifact cascade.
-	let closure: Vec<BTreeSet<usize>> = (0..inputs.len())
-		.map(|start| {
-			let mut seen = BTreeSet::new();
-			let mut stack = vec![start];
-			while let Some(i) = stack.pop() {
-				for (dep, _) in &inputs[i].deps {
-					let j = index[dep.as_str()];
-					if seen.insert(j) {
-						stack.push(j);
-					}
-				}
-			}
-			seen.remove(&start);
-			seen
-		})
-		.collect();
+	let closure = closure(inputs);
 
 	loop {
 		let next = versions(inputs, &levels);
@@ -196,6 +214,18 @@ pub fn solve(inputs: &[Input]) -> Vec<Output> {
 						i,
 						Level::Patch,
 						format!("requirement on {dep}"),
+					);
+				}
+			}
+			for (dep, req) in &input.exposes {
+				let j = index[dep.as_str()];
+				if !req.matches(&next[j]) && levels[i] < Level::Breaking {
+					moved |= raise(
+						&mut levels,
+						&mut reasons,
+						i,
+						Level::Breaking,
+						format!("exposes {dep} {}", next[j]),
 					);
 				}
 			}
@@ -301,6 +331,8 @@ mod tests {
 			deps: Vec::new(),
 			changed: false,
 			breaking: false,
+			floors: Vec::new(),
+			exposes: Vec::new(),
 		}
 	}
 
@@ -345,6 +377,20 @@ mod tests {
 				published: Some(output.next.clone()),
 				changed: false,
 				breaking: false,
+				floors: Vec::new(),
+				exposes: input
+					.exposes
+					.iter()
+					.map(|(d, req)| {
+						let version = next[d.as_str()];
+						let req = if req.matches(version) {
+							req.clone()
+						} else {
+							VersionReq::parse(&version.to_string()).unwrap()
+						};
+						(d.clone(), req)
+					})
+					.collect(),
 				deps: input
 					.deps
 					.iter()
@@ -585,6 +631,32 @@ mod tests {
 		assert_eq!(outputs[0].reasons, ["first release"]);
 	}
 
+	#[test]
+	fn exposed_dependency_break_breaks_the_dependent() {
+		let mut core = lib("core", "0.1.3");
+		core.floors.push((Level::Breaking, "API break".into()));
+		let mut exposing = dep(lib("exposing", "1.2.0"), "core", "0.1");
+		exposing
+			.exposes
+			.push(("core".into(), VersionReq::parse("0.1").unwrap()));
+		let internal = dep(lib("internal", "1.2.0"), "core", "0.1");
+		let outputs = solve(&[core.clone(), exposing, internal]);
+		assert_eq!(outputs[0].next, v("0.2.0"));
+		assert_eq!(outputs[1].next, v("2.0.0"));
+		assert!(outputs[1].reasons.contains(&"exposes core 0.2.0".to_string()));
+		// Its requirement still needs raising and a re-check, but its API exposes nothing of core.
+		assert_eq!(outputs[2].next, v("1.2.1"));
+		assert!(outputs[2].recheck);
+		// A compatible move of an exposed dependency is no break.
+		let mut patched = lib("core", "0.1.3");
+		patched.changed = true;
+		let mut exposing = dep(lib("exposing", "1.2.0"), "core", "0.1");
+		exposing
+			.exposes
+			.push(("core".into(), VersionReq::parse("0.1").unwrap()));
+		expect(&[patched, exposing], &[("core", "0.1.4"), ("exposing", "1.2.0")]);
+	}
+
 	/// A tiny deterministic generator, so a failing seed reproduces.
 	struct Rng(u64);
 
@@ -638,7 +710,18 @@ mod tests {
 						_ => current.to_string(),
 					};
 					input.deps.push((format!("c{j}"), VersionReq::parse(&req).unwrap()));
+					// Its published API may expose the dependency at the line it was published against.
+					if let Some(published) = &dep.published
+						&& rng.below(2) == 0
+					{
+						input
+							.exposes
+							.push((format!("c{j}"), VersionReq::parse(&published.to_string()).unwrap()));
+					}
 				}
+			}
+			if rng.below(8) == 0 {
+				input.floors.push((Level::Breaking, "API break".into()));
 			}
 			inputs.push(input);
 		}
@@ -661,7 +744,9 @@ mod tests {
 				assert!(output.next >= input.current, "{input:?} -> {output:?}");
 				if let Some(published) = &input.published {
 					assert!(output.next >= *published);
-					if input.breaking {
+					let floored = input.floors.iter().any(|(l, _)| *l == Level::Breaking);
+					let exposed = input.exposes.iter().any(|(dep, req)| !req.matches(next[dep.as_str()]));
+					if input.breaking || floored || exposed {
 						assert!(incompatible(published, &output.next), "{input:?} -> {output:?}");
 					} else if input.changed {
 						assert!(output.next > *published);

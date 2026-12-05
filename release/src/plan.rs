@@ -7,10 +7,12 @@ use anyhow::{Context, Result, bail};
 use semver::Version;
 use serde::Serialize;
 
+use crate::api::{self, Break, Source};
 use crate::archive;
 use crate::detect::{Changes, Commit, Repo};
+use crate::external::{self, Bump};
 use crate::index::{self, Index};
-use crate::solve::{self, Input};
+use crate::solve::{self, Input, Level};
 use crate::workspace::Workspace;
 
 /// The release plan, as `plan --json` prints it.
@@ -48,6 +50,11 @@ pub struct CratePlan {
 	pub requirement_updates: Vec<RequirementUpdate>,
 	/// A workspace dependency left this crate's requirement, so its public API needs a semver re-check.
 	pub recheck: bool,
+	/// Its library API was checked against the published one, as a changed library or a
+	/// dependent of a breaking one.
+	pub api_checked: bool,
+	/// Each way `next` breaks callers of `published`, from the API checks and the check command.
+	pub breaks: Vec<Break>,
 	/// Commits touching the crate since `published`, newest first.
 	pub commits: Vec<Commit>,
 }
@@ -185,14 +192,117 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 			deps: workspace.edges(krate)?,
 			changed: changes.changed(),
 			breaking: changes.breaking(),
+			floors: Vec::new(),
+			exposes: Vec::new(),
 		});
 		details.push((entries, changes));
 	}
 
-	let outputs = solve::solve(&inputs);
+	let mut breaks: Vec<Vec<Break>> = vec![Vec::new(); inputs.len()];
+	if let Some(command) = &workspace.config.check {
+		for (package, finding) in external::run(command, &workspace.root)? {
+			let Some(i) = inputs.iter().position(|input| input.name == package) else {
+				bail!("the check command names {package}, which is not a published workspace crate");
+			};
+			let (level, bump) = match finding.bump {
+				Bump::None => continue,
+				Bump::Patch => (Level::Patch, "patch"),
+				Bump::Minor => (Level::Patch, "minor"),
+				Bump::Major => (Level::Breaking, "major"),
+			};
+			inputs[i].floors.push((level, format!("check: {bump}")));
+			breaks[i].extend(finding.breaks.into_iter().map(|message| Break {
+				source: Source::External,
+				id: None,
+				message,
+				items: Vec::new(),
+			}));
+		}
+	}
+
+	// Check each changed library's API, then each library depending on one that breaks, until
+	// no break reaches a crate not yet checked.
+	let deps = solve::closure(&inputs);
+	let mut checked = vec![false; inputs.len()];
+	let has_api = |krate: &crate::workspace::Crate| krate.targets.iter().any(|t| api::has_api(&t.kind));
+	// A library dropped since its release breaks every caller; one added breaks none.
+	for (i, krate) in crates.iter().enumerate() {
+		if let Some(base) = baselines.crates.get(&krate.name)
+			&& has_api(&base.krate)
+			&& !has_api(krate)
+		{
+			inputs[i].floors.push((Level::Breaking, "library removed".into()));
+			breaks[i].push(Break {
+				source: Source::Library,
+				id: None,
+				message: "the library target was removed".into(),
+				items: Vec::new(),
+			});
+		}
+	}
+	let outputs = loop {
+		let outputs = solve::solve(&inputs);
+		let breaking: Vec<bool> = inputs
+			.iter()
+			.zip(&outputs)
+			.map(|(input, output)| {
+				input
+					.published
+					.as_ref()
+					.is_some_and(|p| solve::incompatible(p, &output.next))
+			})
+			.collect();
+		let todo: Vec<usize> = (0..inputs.len())
+			.filter(|&i| {
+				!checked[i]
+					&& baselines.crates.get(&crates[i].name).is_some_and(|b| has_api(&b.krate))
+					&& has_api(crates[i])
+					&& (details[i].1.changed() || outputs[i].recheck || deps[i].iter().any(|&j| breaking[j]))
+			})
+			.collect();
+		if todo.is_empty() {
+			break outputs;
+		}
+		let selected: Vec<_> = todo.iter().map(|&i| crates[i]).collect();
+		let mut reports = api::check(&workspace, &baselines, &selected)?;
+		for i in todo {
+			checked[i] = true;
+			let report = reports.remove(&crates[i].name).expect("every checked crate reports");
+			for found in &report.breaks {
+				let why = match found.source {
+					Source::CargoSemverChecks => format!("API: {}", found.id.as_deref().unwrap_or_default()),
+					Source::Feature => "feature compatibility".into(),
+					Source::PublicDependency => "public dependency moved".into(),
+					Source::External => "check".into(),
+					Source::Library => "library removed".into(),
+				};
+				inputs[i].floors.push((Level::Breaking, why));
+			}
+			breaks[i].extend(report.breaks);
+			inputs[i].exposes = report.exposes;
+		}
+	};
+	for (input, crate_breaks) in inputs.iter().zip(&mut breaks) {
+		for (dep, req) in &input.exposes {
+			let next = &outputs[inputs.iter().position(|i| &i.name == dep).expect("a workspace crate")].next;
+			if !req.matches(next) {
+				crate_breaks.push(Break {
+					source: Source::PublicDependency,
+					id: None,
+					message: format!(
+						"public API exposes {dep}, whose next version {next} is outside the published API's {req}"
+					),
+					items: Vec::new(),
+				});
+			}
+		}
+	}
+
 	let mut plans = Vec::new();
 	let mut bootstrap = Vec::new();
-	for ((input, output), (entries, changes)) in inputs.into_iter().zip(outputs).zip(details) {
+	for ((((input, output), (entries, changes)), breaks), api_checked) in
+		inputs.into_iter().zip(outputs).zip(details).zip(breaks).zip(checked)
+	{
 		if entries.is_empty() {
 			bootstrap.push(input.name.clone());
 		}
@@ -235,6 +345,8 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 				})
 				.collect(),
 			recheck: output.recheck,
+			api_checked,
+			breaks,
 			commits: changes.commits,
 		});
 	}
