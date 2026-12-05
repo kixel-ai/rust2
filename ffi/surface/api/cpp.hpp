@@ -575,6 +575,7 @@ namespace api {
 		static ::api::Tally new_();
 		RUST2_FFI_CALLABLE ::std::uint32_t bump() const;
 		RUST2_FFI_CALLABLE ::api::Tally_bump_later_future bump_later() const;
+		RUST2_FFI_CALLABLE ::std::uint32_t hold_dropping(::std::unique_ptr<::api::Log> log, const ::api::Barrier &barrier) const;
 	};
 	class RUST2_FFI_CONSUMABLE Tallies {
 		RUST2_FFI_UNCONSUMED Tallies(Tallies &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -802,6 +803,13 @@ namespace api {
 		RUST2_FFI_CALLABLE ::std::uint64_t count() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t steps() const;
 		RUST2_FFI_CALLABLE ::std::uint32_t locals() const;
+	};
+	class RUST2_FFI_CONSUMABLE Barrier {
+		RUST2_FFI_UNCONSUMED Barrier(Barrier &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Barrier &operator=(Barrier &&other) noexcept = default;
+		static Barrier default_();
+		static ::api::Barrier new_();
+		RUST2_FFI_CALLABLE void open() const;
 	};
 	class RUST2_FFI_CONSUMABLE Hooked {
 		RUST2_FFI_UNCONSUMED Hooked(Hooked &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -1607,6 +1615,11 @@ namespace api {
 	};
 	struct clash_Change_Clear {
 	};
+	struct clash_Tank_TOutput {
+		::std::uint8_t _0;
+	};
+	struct clash_Tank_Empty {
+	};
 	struct clash_Shift_Up {
 		::std::uint8_t _0;
 	};
@@ -1792,6 +1805,10 @@ namespace api {
 	inline bool operator==(const ::api::clash_Change &a_2, const ::api::clash_Change &b_);
 	inline bool operator!=(const ::api::clash_Change &a_2, const ::api::clash_Change &b_);
 	inline ::api::buf clash_Change_debug(const ::api::clash_Change &self);
+	inline bool operator==(const ::api::clash_Tank &a_2, const ::api::clash_Tank &b_);
+	inline bool operator!=(const ::api::clash_Tank &a_2, const ::api::clash_Tank &b_);
+	inline ::api::buf clash_Tank_debug(const ::api::clash_Tank &self);
+	template <class F0> inline ::api::clash_Tank_awaited_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> clash_Tank_awaited(F0 future_);
 	inline bool operator==(const ::api::clash_Shift_ &a_2, const ::api::clash_Shift_ &b_);
 	inline bool operator!=(const ::api::clash_Shift_ &a_2, const ::api::clash_Shift_ &b_);
 	inline ::api::buf clash_Shift_debug(const ::api::clash_Shift_ &self);
@@ -1865,6 +1882,7 @@ namespace api {
 	template <class F0> inline ::api::awaited_send_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> awaited_send(F0 future_);
 	template <class F0> inline ::api::started_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> started(F0 future_);
 	inline ::std::uint32_t starts();
+	template <class F0> inline ::api::labeled_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> labeled(::api::input label, F0 future_);
 	template <class F0, class F1> inline ::api::both_future<::api::detail::payload_t<F1>, (::api::detail::payload_throws<F1>)> both(F0 first, F1 second);
 	template <class F0> inline ::api::consume_future consume(F0 future_);
 	template <class F0> inline ::api::within_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> within(::std::uint32_t polls, F0 future_);
@@ -2120,6 +2138,8 @@ namespace api {
 	inline ::std::uint8_t clash_audio_encoder_finish_();
 	inline ::std::uint32_t emit_from_thread(::std::unique_ptr<::api::Log> log, ::api::input lines);
 	inline ::api::emit_later_future emit_later(::std::unique_ptr<::api::Log> log, ::api::input lines);
+	inline void log_released(::std::unique_ptr<::api::Log> log, ::api::input line);
+	inline void release_logs();
 	inline ::api::log_on_drop_future log_on_drop(::std::unique_ptr<::api::Log> log);
 	inline ::api::waker log_waker(::std::unique_ptr<::api::Log> log);
 	template <class F0> inline void hook(F0 &&f);
@@ -2446,6 +2466,7 @@ namespace api {
 	class LogThread;
 	class Pinned;
 	class Guarded;
+	class Barrier;
 	class Hooked;
 	class Forged;
 	class Part;
@@ -2521,12 +2542,16 @@ namespace api {
 	struct clash_Change_Set;
 	struct clash_Change_Clear;
 	using clash_Change = ::std::variant<clash_Change_Set, clash_Change_Clear>;
+	struct clash_Tank_TOutput;
+	struct clash_Tank_Empty;
+	using clash_Tank = ::std::variant<clash_Tank_TOutput, clash_Tank_Empty>;
 	struct clash_Shift_Up;
 	struct clash_Shift_Down;
 	struct clash_Shift_Tag;
 	using clash_Shift_ = ::std::variant<clash_Shift_Up, clash_Shift_Down, clash_Shift_Tag>;
 	using Clash_after_future = ::api::future<detail::Clash_after_future_op>;
 	using Clash_tagged_future = ::api::future<detail::Clash_tagged_future_op>;
+	template <class T, bool Throws = false> using clash_Tank_awaited_future = ::api::future<detail::clash_Tank_awaited_future_op<T, Throws>>;
 	using Waiter_poll_future_future = ::api::future<detail::Waiter_poll_future_future_op>;
 	using Feed_next_future = ::api::future<detail::Feed_next_future_op>;
 	using Countdown_next_future = ::api::future<detail::Countdown_next_future_op>;
@@ -2559,6 +2584,7 @@ namespace api {
 	template <class T, bool Throws = false> using awaited_future = ::api::future<detail::awaited_future_op<T, Throws>>;
 	template <class T, bool Throws = false> using awaited_send_future = ::api::future<detail::awaited_send_future_op<T, Throws>>;
 	template <class T, bool Throws = false> using started_future = ::api::future<detail::started_future_op<T, Throws>>;
+	template <class T, bool Throws = false> using labeled_future = ::api::future<detail::labeled_future_op<T, Throws>>;
 	template <class T, bool Throws = false> using both_future = ::api::future<detail::both_future_op<T, Throws>>;
 	using consume_future = ::api::future<detail::consume_future_op>;
 	template <class T, bool Throws = false> using within_future = ::api::future<detail::within_future_op<T, Throws>>;

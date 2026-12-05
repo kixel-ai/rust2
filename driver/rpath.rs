@@ -1,5 +1,5 @@
 //! The build script of each binary that links rustc_driver: rust2-ffi, rust2-lean,
-//! rust2-pub, rust2-ts, and rust2-go. On Linux and macOS it embeds the sysroot's library
+//! rust2-pub, and rust2-ts. On Linux and macOS it embeds the sysroot's library
 //! directory so the binaries can run directly. macOS also drops `DYLD_*` variables across a
 //! SIP-protected shell, such as the one Cargo uses to start a rustc wrapper.
 

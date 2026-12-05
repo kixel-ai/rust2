@@ -40,6 +40,8 @@ exporter := if os_family() == "unix" { "unset CARGO; rust2_ffi=$(" + exporter_en
 # the tests start checks through the session's own RUSTC_WRAPPER, whichever cargo it runs.
 # Every recipe builds under clippy, since cargo rebuilds the workspace when its wrapper changes.
 nextest := clippy + " cargo nextest run --locked"
+# The exporter's crates, which cargo run from this directory would otherwise narrow to rust2-ffi.
+crates := "-p rust2-ffi -p rust2-extract -p rust2-ir"
 
 # The moq revision these recipes export by default. It is the exporter's own pin, apart from
 # the model fixture's in ts/fixtures/model/Cargo.toml, so bumping one does not wait on the other.
@@ -65,16 +67,16 @@ default:
 
 # Lint and format-check the exporter and its fixtures.
 check:
-    cargo clippy --locked --all-targets -- -D warnings
+    cargo clippy --locked {{ crates }} --all-targets -- -D warnings
     just lint
 
 # Everything `check` verifies besides the main workspace clippy compile, which `test` enforces in one pass.
 lint:
     {{ own }}cargo fmt --check $packages
 
-# Export each fixture, build it, and run its C test, enforcing clippy from the same compile.
+# Export each fixture, build it, and run its C test, and the unit tests of the crates the exporter is split into, enforcing clippy from the same compile.
 test *args:
-    {{ nextest }} {{ args }}
+    {{ nextest }} {{ crates }} {{ args }}
 
 # Round-trip every sampled type shape in every language, as the nightly does; the gate runs a subset.
 shapes:
@@ -130,7 +132,7 @@ sanitize:
 
 # Apply formatters without changing program behavior.
 fix:
-    cargo clippy --locked --fix --allow-staged --allow-dirty --all-targets
+    cargo clippy --locked --fix --allow-staged --allow-dirty {{ crates }} --all-targets
     {{ own }}cargo fmt $packages
 
 # Write src/macros.txt, the macros a C or C++ header may define, which a C or C++ name keeps apart from, from glibc's, musl's, and macOS's headers.
@@ -244,7 +246,7 @@ bench-build checkout="":
                 ;;
             swift)
                 "$just" swift-module -O
-                swiftc -O -warnings-as-errors $("$just" swift-target 15) -I target/swift -I target/swift-collections/build -I "$out/swift" -I "$hooks" moq/bench/export.swift target/swift/libMoq.a -L target/swift-collections/build -lBasicContainers -lInternalCollectionsUtilities -lSpanPreview "$out/target/release/libmoq.a" "$hooks/libhooks.a" -lpthread -ldl -lm -o target/bench-export-swift
+                swiftc -O -warnings-as-errors $("$just" swift-target 15) -I target/swift -I target/swift-collections/build -I target/swift-std -I "$out/swift" -I "$out/include/rust2" -I "$hooks" moq/bench/export.swift target/swift/libMoq.a -L target/swift-collections/build -lBasicContainers -lInternalCollectionsUtilities -lSpanPreview target/swift-std/libRust2Std.a "$out/target/release/libmoq.a" "$hooks/libhooks.a" -lpthread -ldl -lm -o target/bench-export-swift
                 ;;
         esac
     done
@@ -661,18 +663,36 @@ moq-swift-run build=moq_target:
     build={{ quote(build) }}
     read -ra native < "$build/moq-native"
     {{ quote(just_executable()) }} swift-module
-    swiftc -warnings-as-errors $({{ quote(just_executable()) }} swift-target 15) -parse-as-library -I target/swift -I target/swift-collections/build -I "$out/swift" moq/moq.swift target/swift/libMoq.a -L target/swift-collections/build -lBasicContainers -lInternalCollectionsUtilities -lSpanPreview "$build/release/libmoq.a" "${native[@]}" -o target/moq-swift-test
+    swiftc -warnings-as-errors $({{ quote(just_executable()) }} swift-target 15) -parse-as-library -I target/swift -I target/swift-collections/build -I target/swift-std -I "$out/swift" -I "$out/include/rust2" moq/moq.swift target/swift/libMoq.a -L target/swift-collections/build -lBasicContainers -lInternalCollectionsUtilities -lSpanPreview target/swift-std/libRust2Std.a "$build/release/libmoq.a" "${native[@]}" -o target/moq-swift-test
     target/moq-swift-test
 
 # Build target/export/moq's Swift as the module Moq in target/swift, at Swift 6's language mode. Its deployment target is the oldest its `Swift.Duration` allows.
 [private]
-swift-module *flags: swift-collections
+swift-module *flags: swift-collections swift-std
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/export/moq/swift
     rm -rf target/swift
     mkdir -p target/swift
-    swiftc -warnings-as-errors $({{ quote(just_executable()) }} swift-target 13) -swift-version 6 {{ flags }} -parse-as-library -module-name Moq -emit-module -emit-module-path target/swift/Moq.swiftmodule -emit-library -static -I "$out" -I target/swift-collections/build "$out/moq.swift" -o target/swift/libMoq.a
+    swiftc -warnings-as-errors $({{ quote(just_executable()) }} swift-target 13) -swift-version 6 {{ flags }} -parse-as-library -module-name Moq -emit-module -emit-module-path target/swift/Moq.swiftmodule -emit-library -static -I "$out" -I target/swift-collections/build -I target/swift-std -I "$out/../include/rust2" "$out/moq.swift" -o target/swift/libMoq.a
+
+# Build rust2-std's Swift, the module Rust2Std every export's Swift imports, from runtime/std.swift over std.h's clang module in runtime/, into target/swift-std: its module and static library, optimized, as a package resolved by version builds it. A consumer finds std.h's module beside the export's copy, its include/rust2.
+[private]
+swift-std:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    out=target/swift-std
+    # Built once for each source and compiler, each its own assignment so a failure stops here.
+    # macOS has shasum, not coreutils' sha256sum, outside the dev shell, as the nightly runs it.
+    if [ "$(uname)" = Darwin ]; then sha=(shasum -a 256); else sha=(sha256sum); fi
+    digest=$(cat runtime/std.swift runtime/std.h runtime/module.modulemap | "${sha[@]}")
+    compiler=$(swiftc --version 2>&1)
+    stamp="$digest $compiler"
+    [ "$(cat "$out/stamp" 2> /dev/null)" != "$stamp" ] || exit 0
+    rm -rf "$out"
+    mkdir -p "$out"
+    swiftc -warnings-as-errors $({{ quote(just_executable()) }} swift-target 13) -swift-version 6 -O -parse-as-library -module-name Rust2Std -emit-module -emit-module-path "$out/Rust2Std.swiftmodule" -emit-library -static -I runtime runtime/std.swift -o "$out/libRust2Std.a"
+    echo "$stamp" > "$out/stamp"
 
 # Build swift-collections' BasicContainers, which the generated Swift imports, and the modules it imports, at the pinned revision with Swift on PATH, into target/swift-collections/build: a module and a static library each, as its package's manifest for Swift 6.2 builds them.
 [private]

@@ -61,7 +61,7 @@ enum Shape {
 	Object(Box<Shape>),
 }
 
-/// Each variant of the IR's `Type` (`src/ir.rs`), and how the shapes cover it: the
+/// Each variant of the IR's `Type` (`ir/src/ir.rs`), and how the shapes cover it: the
 /// [`Shape`] that builds it, or why none does. A new variant fails [`ir_covered`] until it
 /// is named here.
 const COVERED: &[(&str, &str)] = &[
@@ -1249,7 +1249,7 @@ fn cfg_out(lib: &str, path: &str) -> String {
 
 /// Each variant of the IR's `Type`, from its source.
 fn ir_variants() -> Vec<String> {
-	let ir = std::fs::read_to_string(manifest_dir().join("src").join("ir.rs")).unwrap();
+	let ir = std::fs::read_to_string(manifest_dir().join("ir").join("src").join("ir.rs")).unwrap();
 	// The declaration whatever its visibility, which only the crate needs.
 	let body = ir.split_once("enum Type {").expect("ir.rs declares Type").1;
 	let body = &body[..body.find("\n}").unwrap()];
@@ -3089,7 +3089,7 @@ fn round_trip(built: &Built, language: &str) {
 			step::copy(&module.join(format!("{name}.swift")), &generated);
 			let source = std::fs::read_to_string(&generated).unwrap();
 			step::write(&main, swift(calls, &source));
-			let collections = super::swift_collections();
+			let collections = super::swift_libs();
 			let include = built.out.join("include");
 			let step = Step {
 				stamp: &step::stamp(&exe),
@@ -3099,6 +3099,7 @@ fn round_trip(built: &Built, language: &str) {
 					&module,
 					&include,
 					&super::collections_dir(),
+					&super::std_swift_dir(),
 					&built.staticlib(),
 				],
 				writes: &[&exe],

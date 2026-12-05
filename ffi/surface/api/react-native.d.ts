@@ -46,6 +46,14 @@ export type B = {
 export declare function debug(self: B): string;
 export declare function eq(a: B, b: B): boolean;
 
+// Barrier.ts
+import * as rt from "./rt.ts";
+export type Barrier = rt.Handle<"Barrier">;
+export declare function default$(): Barrier;
+export declare function new$(): Barrier;
+export declare function open(self: Barrier): void;
+export { default$ as default, new$ as new };
+
 // Batch.ts
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
@@ -446,6 +454,18 @@ export type ClashTag = {
 export declare function debug(self: ClashTag): string;
 export declare function eq(a: ClashTag, b: ClashTag): boolean;
 export declare function number(self: ClashTag): number;
+
+// ClashTank.ts
+import * as std from "@rust2/std";
+export type ClashTank = {
+    tag: "TOutput";
+    _0: number;
+} | {
+    tag: "Empty";
+};
+export declare function debug(self: ClashTank): string;
+export declare function eq(a: ClashTank, b: ClashTank): boolean;
+export declare function awaited<T>(future: Promise<T>): std.Call<T>;
 
 // ClashTone.ts
 export type ClashTone = {
@@ -1875,6 +1895,8 @@ export { default$ as default, new$ as new };
 // Tally.ts
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
+import type { Barrier } from "./Barrier.ts";
+import type { Log } from "./Log.ts";
 export type Tally = rt.Handle<"Tally">;
 export declare function debug(self: Tally): string;
 export declare function eq(a: Tally, b: Tally): boolean;
@@ -1882,6 +1904,7 @@ export declare function default$(): Tally;
 export declare function new$(): Tally;
 export declare function bump(self: Tally): number;
 export declare function bumpLater(self: Tally): std.Call<number>;
+export declare function holdDropping(self: Tally, log: Log, barrier: Barrier): number;
 export { default$ as default, new$ as new };
 
 // Ticket.ts
@@ -2319,14 +2342,15 @@ export declare function seekTo(file: std.Reader, at: std.u64): std.Result<std.u6
 export declare function halved(n: number): std.Call<number | undefined>;
 export declare function yielded(value: number): std.Call<number>;
 export declare function after(first: Promise<unknown>, value: number): std.Call<number>;
-export declare function awaited(future: Promise<unknown>): std.Call<void>;
-export declare function awaitedSend(future: Promise<unknown>): std.Call<void>;
-export declare function started(future: Promise<unknown>): std.Call<void>;
+export declare function awaited<T>(future: Promise<T>): std.Call<T>;
+export declare function awaitedSend<T>(future: Promise<T>): std.Call<T>;
+export declare function started<T>(future: Promise<T>): std.Call<T>;
 export declare function starts(): number;
-export declare function both(first: Promise<unknown>, second: Promise<unknown>): std.Call<void>;
+export declare function labeled<T>(label: string, future: Promise<T>): std.Call<T>;
+export declare function both<T>(first: Promise<unknown>, second: Promise<T>): std.Call<T>;
 export declare function consume(future: Promise<unknown>): std.Call<number>;
-export declare function within(polls: number, future: Promise<unknown>): std.Call<std.Result<undefined, Error_>>;
-export declare function withinAt(now: Stamp, deadline: Stamp, future: Promise<unknown>): std.Call<std.Result<undefined, Error_>>;
+export declare function within<T>(polls: number, future: Promise<T>): std.Call<std.Result<T, Error_>>;
+export declare function withinAt<T>(now: Stamp, deadline: Stamp, future: Promise<T>): std.Call<std.Result<T, Error_>>;
 export declare function past(at: Stamp, deadline: Stamp): std.Result<Stamp, Stamp>;
 export declare function odd(n: number): std.Result<number, number>;
 export declare function momentAt(ticks: std.u64, rate: std.u64): std.Result<Moment, string>;
@@ -2572,6 +2596,8 @@ export declare function clashAudioEncoderFinish(): number;
 export declare function clashAudioEncoderFinish_(): number;
 export declare function emitFromThread(log: Log, lines: Uint8Array | std.Bytes): number;
 export declare function emitLater(log: Log, lines: Uint8Array | std.Bytes): std.Call<number>;
+export declare function logReleased(log: Log, line: string): void;
+export declare function releaseLogs(): void;
 export declare function logOnDrop(log: Log): std.Call<void>;
 export declare function logWaker(log: Log): std.Waker;
 export declare function hook(f: () => void): void;

@@ -672,6 +672,16 @@ sealed class ClashChange {
 	data object Clear : ClashChange()
 	fun debug(): kotlin.String
 }
+sealed class ClashTank {
+	data class TOutput(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.UByte) : ClashTank() {
+		companion object {}
+	}
+	data object Empty : ClashTank()
+	fun debug(): kotlin.String
+	companion object {
+		@kotlin.jvm.JvmStatic suspend fun <T> awaited(future: suspend () -> T): T
+	}
+}
 sealed class ClashShift {
 	data class Up(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.UByte) : ClashShift() {
 		companion object {}
@@ -1259,6 +1269,7 @@ class Tally internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	override fun hashCode(): kotlin.Int
 	@kotlin.jvm.JvmName("bump") fun bump(): kotlin.UInt
 	@kotlin.jvm.JvmName("bumpLater") suspend fun bumpLater(): kotlin.UInt
+	@kotlin.jvm.JvmName("holdDropping") fun holdDropping(log: api.Log, barrier: api.Barrier): kotlin.UInt
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Tally
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Tally
@@ -1552,6 +1563,14 @@ class Guarded internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(n: kotlin.ULong): api.Guarded
 	}
 }
+class Barrier internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun open()
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Barrier
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Barrier
+	}
+}
 class Hooked internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun debug(): kotlin.String
@@ -1807,14 +1826,15 @@ fun isKept(status: api.Status): kotlin.Boolean
 @kotlin.jvm.JvmName("halved") suspend fun halved(n: kotlin.UInt): kotlin.UInt?
 @kotlin.jvm.JvmName("yielded") suspend fun yielded(value: kotlin.UInt): kotlin.UInt
 @kotlin.jvm.JvmName("after") suspend fun after(first: suspend () -> kotlin.Unit, value: kotlin.UInt): kotlin.UInt
-suspend fun awaited(future: suspend () -> kotlin.Unit)
-suspend fun awaitedSend(future: suspend () -> kotlin.Unit)
-suspend fun started(future: suspend () -> kotlin.Unit)
+suspend fun <T> awaited(future: suspend () -> T): T
+suspend fun <T> awaitedSend(future: suspend () -> T): T
+suspend fun <T> started(future: suspend () -> T): T
 fun starts(): kotlin.UInt
-suspend fun both(first: suspend () -> kotlin.Unit, second: suspend () -> kotlin.Unit)
+suspend fun <T> labeled(label: kotlin.String, future: suspend () -> T): T
+suspend fun <T> both(first: suspend () -> kotlin.Any?, second: suspend () -> T): T
 suspend fun consume(future: suspend () -> kotlin.Unit): kotlin.UInt
-@kotlin.jvm.JvmName("within") @kotlin.jvm.Throws(ErrorException::class) suspend fun within(polls: kotlin.UInt, future: suspend () -> kotlin.Unit)
-@kotlin.jvm.JvmName("withinAt-kotlin") @kotlin.jvm.Throws(ErrorException::class) suspend fun withinAt(now: api.Stamp, deadline: api.Stamp, future: suspend () -> kotlin.Unit)
+@kotlin.jvm.JvmName("within") @kotlin.jvm.Throws(ErrorException::class) suspend fun <T> within(polls: kotlin.UInt, future: suspend () -> T): T
+@kotlin.jvm.JvmName("withinAt-kotlin") @kotlin.jvm.Throws(ErrorException::class) suspend fun <T> withinAt(now: api.Stamp, deadline: api.Stamp, future: suspend () -> T): T
 @kotlin.jvm.JvmName("past-kotlin") @kotlin.jvm.Throws(StampException::class) fun past(at: api.Stamp, deadline: api.Stamp): api.Stamp
 @kotlin.jvm.JvmName("odd") @kotlin.jvm.Throws(UIntException::class) fun odd(n: kotlin.UInt): kotlin.UInt
 @kotlin.jvm.JvmName("momentAt") @kotlin.jvm.Throws(StringException::class) fun momentAt(ticks: kotlin.ULong, rate: kotlin.ULong): api.Moment
@@ -2066,6 +2086,8 @@ fun clashAudioEncoderFinish(): kotlin.UByte
 fun clashAudioEncoderFinish_(): kotlin.UByte
 fun emitFromThread(log: api.Log, lines: rust2.std.Bytes): kotlin.UInt
 suspend fun emitLater(log: api.Log, lines: rust2.std.Bytes): kotlin.UInt
+fun logReleased(log: api.Log, line: kotlin.String)
+fun releaseLogs()
 suspend fun logOnDrop(log: api.Log)
 fun logWaker(log: api.Log): rust2.std.Waker
 fun hook(f: () -> kotlin.Unit)

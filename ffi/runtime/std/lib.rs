@@ -333,9 +333,10 @@ impl Owned {
 }
 
 /// The number of `rust2-std`'s ABI: the layout of every type it shares between libraries and of
-/// [`Vtable`], and their contracts. Each library returns it from `<prefix>_std_abi`, which a
-/// binding checks once as it loads; a change to either bumps it.
-pub const ABI: u32 = 1;
+/// [`Vtable`], and their contracts, with what an export's binding relies on of its language's std
+/// package. Each library returns it from `<prefix>_std_abi`, which a binding checks once as it
+/// loads; a breaking change to any of them bumps it.
+pub const ABI: u32 = 2;
 
 /// What every owner of a returned [`Buf`] points at first: the functions of the library
 /// that made it, through which any other library in the process frees, shares, or reads
@@ -1418,8 +1419,9 @@ impl Ticket {
 
 /// This thread's id for [`Object::borrow_local`]: the address of a thread local, which no
 /// other live thread shares and which is neither 0 nor a sentinel, and even, as a pin's
-/// count is odd. A thread Dart's runtime
-/// hands a call to, as Node's addon does, while the thread it acts for waits, takes that thread's.
+/// count is odd. A worker Dart's or Node's runtime hands a call to takes the id of the
+/// thread it acts for, which meanwhile takes a stand-in id but in a job the worker waits on,
+/// so no two running threads share an id.
 pub fn thread() -> usize {
 	#[cfg(feature = "dart")]
 	if let Some(id) = crate::dart::acting() {
@@ -1431,6 +1433,21 @@ pub fn thread() -> usize {
 	}
 	thread_local!(static ID: u16 = const { 0 });
 	ID.with(|id| std::ptr::from_ref(id) as usize)
+}
+
+/// A [`thread`] id no thread holds, for one that lent its own to a worker to act as
+/// meanwhile: the address of this, on its stack, which no live thread local shares and
+/// which is even. A borrow taken under it ends within the call that made it, so before it.
+#[cfg(any(feature = "dart", feature = "node"))]
+#[derive(Default)]
+pub(crate) struct Stand(u16);
+
+#[cfg(any(feature = "dart", feature = "node"))]
+impl Stand {
+	/// Its id, which stays its own while it is neither moved nor dropped.
+	pub(crate) fn id(&self) -> usize {
+		std::ptr::from_ref(&self.0) as usize
+	}
 }
 
 // SAFETY: the value moves between threads only by `take` or an exclusive borrow, and is

@@ -268,8 +268,8 @@ struct Api {
 	native: Vec<String>,
 	/// The fixture's script, run natively.
 	transcript: String,
-	/// `within` over futures of several outputs, run natively, which C++'s `payloads` case
-	/// prints too.
+	/// `within` over futures of several outputs, run natively, which each binding's
+	/// `payloads` case prints too, some without the `drop` lines.
 	payloads: String,
 }
 
@@ -768,7 +768,7 @@ fn api_go_checked() {
 		api.transcript,
 		"the Go transcript under the race detector and cgocheck2 differs from the native one"
 	);
-	for case in ["futures", "owned", "closed", "bytes", "closures", "checks"] {
+	for case in ["futures", "owned", "closed", "bytes", "closures", "checks", "payloads"] {
 		run(Command::new(&exe).arg(case).envs(env));
 	}
 }
@@ -998,7 +998,9 @@ fn api_cpp() {
 /// `rust2/std.h` and `rust2/std.hpp`, the same files, so each type is declared once and
 /// C++'s `api::buf` is `edge::buf`, which one export returns and the other takes. Their Dart
 /// in one program shares rust2-std's package: importing both, each type they share names one
-/// declaration, which the program names unqualified with no ambiguity.
+/// declaration, which the program names unqualified with no ambiguity. The program compiles
+/// calls of edge's items named as the binding's import prefixes, by the names they had before
+/// the prefixes took a `$`, though it runs none: edge's library is not built.
 #[test]
 fn two_exports_share_std() {
 	let api = api();
@@ -1022,9 +1024,12 @@ fn two_exports_share_std() {
 	let main = dir.join("main.dart");
 	step::write(
 		&main,
-		"import 'package:api/api.dart';\nimport 'package:edge/edge.dart';\n\n\
+		"import 'dart:typed_data';\n\nimport 'package:api/api.dart';\nimport 'package:edge/edge.dart';\n\n\
 		void main() {\n  final Object shared = [U64.max, RustDuration.zero, PathBuf('a'), Mut(0), const Cancelled(), SeekFrom.end];\n  \
-		final Waker? waker = null;\n  Cancelable<int>? call;\n  print('$shared $waker $call');\n}\n",
+		final Waker? waker = null;\n  Cancelable<int>? call;\n  print('$shared $waker $call');\n}\n\n\
+		List<Object> prefixed() {\n  \
+		final p = Prefixed(ffi: 1, typed: Uint8List.fromList([2]), convert: 'c', std_: RustDuration.from(const Duration(seconds: 1)));\n  \
+		return [p.dasync(p.std_), p.isolate(Uint8List.fromList([3]), 'd', 4), ffi_(Uint8List.fromList([5]), p.convert), std_(p.std_)];\n}\n",
 	);
 	let exe = dart_compile(
 		"api",
@@ -1039,6 +1044,108 @@ fn two_exports_share_std() {
 		String::from_utf8_lossy(&output.stdout),
 		"[-1, 0.000000000s, a, Instance of 'Mut<int>', Cancelled, SeekFrom.end] null null\n"
 	);
+}
+
+/// `Rust2Std`'s raw entry points for bindings are `@unsafe`: a caller building with
+/// `-strict-memory-safety` is warned at each, and once each is marked `unsafe`, at none.
+#[test]
+fn std_swift_unsafe_bridge() {
+	swift_libs();
+	let dir = scratch().join("std-swift-unsafe");
+	std::fs::create_dir_all(&dir).unwrap();
+	let source = |mark: &str| {
+		format!(
+			"import CRust2Std\nimport Rust2Std\n\n\
+			public func bridge(_ bytes: Bytes, _ buf: std_buf, _ c: std_duration) -> Swift.Int {{\n\
+			\tlet storage = {mark}bytes.unsafeStorage\n\
+			\tlet owner = {mark}bytes.unsafeOwner\n\
+			\tlet shared = {mark}storage.withUnsafeBytes {{ {mark}owner?.unsafeShare($0) }}\n\
+			\tlet made = {mark}_BufOwner(unsafeBuf: buf)\n\
+			\tlet one = {mark}NonZero(unsafeUnchecked: 1 as Swift.UInt8)\n\
+			\tlet duration = {mark}RustDuration(unsafeC: c)\n\
+			\treturn ({mark}shared?.len ?? 0) + Bytes(owner: made).count + Swift.Int(one.value) + Swift.Int(duration.secs)\n}}\n"
+		)
+	};
+	let typecheck = |name: &str, mark: &str| {
+		let file = dir.join(name);
+		step::write(&file, source(mark));
+		let mut cmd = swiftc(&std_swift_dir(), 13);
+		cmd.args([
+			"-swift-version",
+			"6",
+			"-parse-as-library",
+			"-strict-memory-safety",
+			"-typecheck",
+		])
+		.arg("-I")
+		.arg(manifest_dir().join("runtime"))
+		.arg(&file);
+		cmd
+	};
+	let mut cmd = typecheck("unmarked.swift", "");
+	let output = output(&mut cmd);
+	assert!(!output.status.success(), "{cmd:?} let the unmarked bridge pass");
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	for entry in [
+		"unsafeStorage",
+		"unsafeOwner",
+		"unsafeShare",
+		"init(unsafeBuf:)",
+		"init(unsafeUnchecked:)",
+		"init(unsafeC:)",
+	] {
+		assert!(
+			stderr
+				.lines()
+				.any(|line| line.contains("unsafe") && line.contains(&format!("'{entry}"))),
+			"-strict-memory-safety let {entry} pass unmarked:\n{stderr}"
+		);
+	}
+	run(&mut typecheck("marked.swift", "unsafe "));
+}
+
+/// Two exports' Swift modules in one program share rust2-std's: each imports and re-exports
+/// `Rust2Std`, so `Api.Bytes` is `Edge.Bytes`, and each header's `rust2/std.h` is the one in
+/// std.h's clang module, `CRust2Std`, as SwiftPM's search path for the std package finds it.
+#[test]
+fn two_exports_share_std_swift() {
+	let api = api();
+	let SwiftApi { swiftmodule, .. } = swift_api(api);
+	let out = scratch().join("edge").join("std-swift");
+	export("edge", &out, &[], &[]);
+	// Without its own copy, Edge's header finds the api export's, whose module map holds it,
+	// as an export's package finds the one std package's.
+	let copy = out.join("include").join("rust2");
+	if copy.exists() {
+		std::fs::remove_dir_all(&copy).unwrap();
+	}
+	let dir = out.join("build");
+	std::fs::create_dir_all(&dir).unwrap();
+	let module = out.join("swift");
+	let std_include = api.out.join("include");
+	run(swiftc(&module, 13)
+		.args(["-swift-version", "6", "-parse-as-library", "-module-name", "Edge", "-I"])
+		.arg(std_include.join("rust2"))
+		.arg("-Xcc")
+		.arg(format!("-I{}", std_include.display()))
+		.args(["-emit-module", "-emit-module-path"])
+		.arg(dir.join("Edge.swiftmodule"))
+		.arg(module.join("edge.swift")));
+	let main = dir.join("main.swift");
+	step::write(
+		&main,
+		"import Api\nimport Edge\n\nlet bytes: Edge.Bytes = Api.Bytes([1, 2, 3])\nlet duration: Api.RustDuration = Edge.RustDuration.seconds(1)\n",
+	);
+	run(swiftc(&api.out.join("swift"), 13)
+		.args(["-swift-version", "6", "-typecheck", "-I"])
+		.arg(swiftmodule.parent().unwrap())
+		.arg("-I")
+		.arg(&dir)
+		.arg("-I")
+		.arg(&module)
+		.arg("-Xcc")
+		.arg(format!("-I{}", std_include.display()))
+		.arg(&main));
 }
 
 /// Two exports' Kotlin in one JVM share the `rust2.std` package, which each writes alike:
@@ -1596,6 +1703,22 @@ fn api_kotlin() {
 		&api.transcript,
 		&|args| java(&[&classes], args),
 		&|cmd, case, success| replayed(&format!("kotlin/{case}"), &reads, cmd, success, true),
+	);
+	// Each output `within` and its kin hand back, as native Rust prints it but for the drops,
+	// which a lambda that returned or never started cannot print.
+	let payloads = replayed(
+		"kotlin/payloads",
+		&reads,
+		&mut java(&[&classes], &["payloads"]),
+		true,
+		true,
+	);
+	jni_checked(&payloads, "payloads");
+	let native = undropped(&api.payloads);
+	assert_eq!(
+		String::from_utf8_lossy(&payloads.stdout),
+		native,
+		"the Kotlin payloads differ from the native ones"
 	);
 	// The protocol scripts, through `tests/protocol.kt`, compiled with the rest.
 	protocol::check_all(
@@ -2716,6 +2839,12 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 		api.transcript,
 		"the Python transcript differs from the native one"
 	);
+	let payloads = python(dir, &["payloads"], true);
+	assert_eq!(
+		String::from_utf8_lossy(&payloads.stdout),
+		api.payloads,
+		"the Python payloads differ from the native ones"
+	);
 	for case in [
 		"futures", "owned", "values", "calls", "checks", "leaf", "idioms", "threads",
 	] {
@@ -2968,12 +3097,13 @@ fn api_swift() {
 		source,
 		collections,
 		built,
+		std,
 		swiftmodule,
 		lib,
 	} = swift_api(api);
 	let step = Step {
 		stamp: &dir.join("typecheck.stamp"),
-		reads: &[&module, &include, &built],
+		reads: &[&module, &include, &built, &std],
 		writes: &[],
 	};
 	step.run(
@@ -2996,6 +3126,7 @@ fn api_swift() {
 			&module,
 			&include,
 			&built,
+			&std,
 			&swiftmodule,
 			&lib,
 			&api.staticlib(),
@@ -3023,6 +3154,12 @@ fn api_swift() {
 	);
 	run(Command::new(&exe).arg("checks"));
 	run(Command::new(&exe).arg("futures"));
+	let payloads = run(Command::new(&exe).arg("payloads"));
+	assert_eq!(
+		String::from_utf8_lossy(&payloads.stdout),
+		api.payloads,
+		"the Swift payloads differ from the native ones"
+	);
 	run(Command::new(&exe).arg("owned"));
 	run(Command::new(&exe).arg("shared"));
 	// What only wasm32 has, a program of its own, which the test leaves out so that it
@@ -3037,6 +3174,7 @@ fn api_swift() {
 			&module,
 			&include,
 			&built,
+			&std,
 			&swiftmodule,
 			&lib,
 			&api.staticlib(),
@@ -3070,7 +3208,7 @@ fn api_swift() {
 	] {
 		let step = Step {
 			stamp: &dir.join(format!("{case}.stamp")),
-			reads: &[&test, &script, &nodump, &module, &include, &built, &swiftmodule],
+			reads: &[&test, &script, &nodump, &module, &include, &built, &std, &swiftmodule],
 			writes: &[],
 		};
 		let output = step.output(
@@ -3089,6 +3227,7 @@ fn api_swift() {
 	}
 	for (program, case, message) in [
 		(&exe, "outlived", OUTLIVED),
+		(&exe, "witness", "api_Refusal_to_string: Refusal is closed"),
 		(
 			&targets,
 			"variant",
@@ -3099,6 +3238,8 @@ fn api_swift() {
 			"plain variant",
 			"api_Family.Wasm: it is not on this library's target",
 		),
+		(&targets, "debug", "api_Booth_debug: it is not on this library's target"),
+		(&targets, "eq", "api_Booth_eq: it is not on this library's target"),
 	] {
 		let output = Command::new(program).arg(case).output().unwrap();
 		failed(&output, &format!("Swift {case}"));
@@ -3127,7 +3268,16 @@ fn api_swift() {
 	let exe = contract.join("contract");
 	let step = Step {
 		stamp: &step::stamp(&exe),
-		reads: &[&swift, &main, &nodump, &module, &include, &built, &api.staticlib()],
+		reads: &[
+			&swift,
+			&main,
+			&nodump,
+			&module,
+			&include,
+			&built,
+			&std,
+			&api.staticlib(),
+		],
 		writes: &[&exe],
 	};
 	step.run(
@@ -3160,7 +3310,7 @@ fn api_swift_tsan() {
 	let (glue, native) = sanitized_glue("thread");
 	let dir = scratch().join("api").join("swift-thread");
 	let module = api.out.join("swift");
-	let collections = swift_collections();
+	let collections = swift_libs();
 	let (swiftmodule, lib) = (dir.join("Api.swiftmodule"), dir.join("libApi.a"));
 	std::fs::create_dir_all(&dir).unwrap();
 	run(swiftc(&module, 13)
@@ -3216,9 +3366,10 @@ struct SwiftApi {
 	module: PathBuf,
 	include: PathBuf,
 	source: PathBuf,
-	/// swift-collections' libraries, and where they were built.
+	/// swift-collections' and `Rust2Std`'s libraries, and where each was built.
 	collections: Vec<PathBuf>,
 	built: PathBuf,
+	std: PathBuf,
 	swiftmodule: PathBuf,
 	lib: PathBuf,
 }
@@ -3228,12 +3379,12 @@ fn swift_api(api: &Api) -> SwiftApi {
 	let module = api.out.join("swift");
 	let include = api.out.join("include");
 	let source = module.join("api.swift");
-	let collections = swift_collections();
-	let built = collections_dir();
+	let collections = swift_libs();
+	let (built, std) = (collections_dir(), std_swift_dir());
 	let (swiftmodule, lib) = (dir.join("Api.swiftmodule"), dir.join("libApi.a"));
 	let step = Step {
 		stamp: &dir.join("Api.stamp"),
-		reads: &[&module, &include, &built],
+		reads: &[&module, &include, &built, &std],
 		writes: &[&swiftmodule, &lib],
 	};
 	// Once, under a lock: the Swift tests share its outputs, which a second build running
@@ -3258,6 +3409,7 @@ fn swift_api(api: &Api) -> SwiftApi {
 		source,
 		collections,
 		built,
+		std,
 		swiftmodule,
 		lib,
 	}
@@ -3296,6 +3448,7 @@ fn swift_protocol(scripts: &[protocol::Script]) {
 			&swift.module,
 			&swift.include,
 			&swift.built,
+			&swift.std,
 			&swift.swiftmodule,
 			&swift.lib,
 			&api.staticlib(),
@@ -3518,6 +3671,13 @@ fn web_checks(runtime: &str, cases: &[&str], ran: &mut dyn FnMut(Option<&str>) -
 		let run = ran(Some(case));
 		assert!(run.ok, "{runtime}'s {case} failed:\n{}{}", run.stdout, run.stderr);
 	}
+	let payloads = ran(Some("payloads"));
+	assert!(payloads.ok, "{runtime}'s payloads failed:\n{}", payloads.stderr);
+	assert_eq!(
+		payloads.stdout,
+		undropped(&api().payloads),
+		"{runtime}'s payloads differ from the native ones"
+	);
 	for (case, message) in WEB_BROKEN {
 		let run = ran(Some(case));
 		assert!(!run.ok, "{runtime}'s {case} did not fail");
@@ -3535,6 +3695,15 @@ fn web_checks(runtime: &str, cases: &[&str], ran: &mut dyn FnMut(Option<&str>) -
 			);
 		}
 	}
+}
+
+/// The lines of `payloads`, native Rust's, but the drop of each input: a promise JavaScript
+/// passes has no hook that says when Rust drops it.
+fn undropped(payloads: &str) -> String {
+	(payloads.lines())
+		.filter(|line| !line.starts_with("drop "))
+		.map(|line| format!("{line}\n"))
+		.collect()
 }
 
 /// `tests/api.ts`'s script on `runtime`, Node, Deno, or Bun, with `case`, from beside the
@@ -3602,7 +3771,7 @@ fn web_protocol(runtime: &str, name: &str, first: u64, count: u64, steps: usize)
 /// prints on that target, then checks its futures, what disposing and the garbage collector
 /// free, what a closed object refuses, how bytes cross, and what a call lent bytes reads once
 /// memory grows, and fails loud on each contract it breaks; a binding of another contract
-/// refuses the module.
+/// refuses the module, and one of std ABI 1 fails at import.
 #[test]
 fn api_web() {
 	for runtime in ["node", "deno", "bun"] {
@@ -3640,6 +3809,76 @@ fn api_web() {
 		stderr.contains("index.ts and the module are from different builds"),
 		"a mismatched contract printed {stderr}"
 	);
+
+	// A binding of std ABI 1, whose runtime imports `bytesRead`, fails at import against
+	// this `@rust2/std` rather than take another library's copy for its own buffer.
+	let abi1 = web.dir.join("std-abi1");
+	step::mirror(&api.out.join("web"), &abi1.join("web"));
+	install_std(&abi1);
+	let rt = abi1.join("web").join("rt.ts");
+	let source = std::fs::read_to_string(&rt).unwrap();
+	assert!(source.contains("\tbytesArg,\n"), "the runtime imports bytesArg");
+	step::write(&rt, source.replace("bytesArg", "bytesRead"));
+	step::copy(&contract.join("main.ts"), &abi1.join("main.ts"));
+	let output = Command::new("node")
+		.arg("main.ts")
+		.current_dir(&abi1)
+		.env("RUST2_WASM", &web.wasm)
+		.output()
+		.unwrap();
+	assert!(!output.status.success(), "a std ABI 1 runtime loaded");
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	assert!(
+		stderr.contains("does not provide an export named 'bytesRead'"),
+		"a std ABI 1 runtime printed {stderr}"
+	);
+}
+
+/// Two instances of the api fixture's module, each loaded through its own copy of the web
+/// binding, as two exports in one page are, on Node, Deno, and Bun: by `tests/instances.ts`,
+/// bytes one lends cross into the other as a copy in its memory, read the same, and stay the
+/// lender's to free.
+#[test]
+fn web_instances() {
+	let api = api();
+	let web = web();
+	let dir = scratch().join("api").join("web-instances");
+	for side in ["a", "b"] {
+		step::mirror(&api.out.join("web"), &dir.join(side));
+	}
+	install_std(&dir);
+	step::copy(
+		&manifest_dir().join("tests").join("instances.ts"),
+		&dir.join("instances.ts"),
+	);
+	// `TSCONFIG`'s options, over the script and both bindings.
+	let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "web/*.ts"],
+	"exclude": ["web/*.d.ts"]"#;
+	assert!(TSCONFIG.contains(files), "TSCONFIG names the web test's files");
+	let tsconfig = TSCONFIG.replace(
+		files,
+		r#""include": ["instances.ts", "a/*.ts", "b/*.ts"],
+	"exclude": ["a/*.d.ts", "b/*.d.ts"]"#,
+	);
+	step::write(&dir.join("tsconfig.json"), tsconfig);
+	replayed(
+		"tsc/web-instances",
+		&[&dir],
+		Command::new("tsc").arg("-p").arg(&dir),
+		true,
+		false,
+	);
+	for runtime in ["node", "deno", "bun"] {
+		let mut cmd = Command::new(runtime);
+		if runtime == "deno" {
+			cmd.args(["run", "--allow-read", "--allow-env"])
+				.env("DENO_DIR", scratch().join("deno"))
+				.env("DENO_NO_UPDATE_CHECK", "1")
+				.env("NO_COLOR", "1");
+		}
+		let ran = run(cmd.arg("instances.ts").current_dir(&dir).env("RUST2_WASM", &web.wasm));
+		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s instances");
+	}
 }
 
 /// Where the engine lacks `Symbol.dispose`, as stable Safari does, `@rust2/std` defines it as
@@ -3877,6 +4116,11 @@ fn api_node() {
 		for case in NODE_CASES {
 			ran(Some(case), true);
 		}
+		assert_eq!(
+			ran(Some("payloads"), true).stdout,
+			undropped(&api().payloads),
+			"{runtime}'s payloads differ from the native ones"
+		);
 		for (case, message) in WEB_BROKEN {
 			let run = ran(Some(case), false);
 			assert!(!run.ok, "{runtime}'s {case} did not fail");
@@ -3960,6 +4204,8 @@ fn api_browsers() {
 		};
 		let all = std::iter::once("-")
 			.chain(cases.iter().copied())
+			// The payloads case, which `web_checks` runs apart from `cases`.
+			.chain(["payloads"])
 			.chain(WEB_BROKEN.iter().map(|(case, _)| *case));
 		let output = run(Command::new("bun")
 			.arg(manifest_dir().join("tests").join("browser.ts"))
@@ -4106,6 +4352,13 @@ fn api_react_native_host() {
 		let run = script(Some(case));
 		assert!(run.ok, "Hermes's {case} failed:\n{}{}", run.stdout, run.stderr);
 	}
+	let payloads = script(Some("payloads"));
+	assert!(payloads.ok, "Hermes's payloads failed:\n{}", payloads.stderr);
+	assert_eq!(
+		payloads.stdout,
+		undropped(&api.payloads),
+		"Hermes's payloads differ from the native ones"
+	);
 	// A reload: the runtime destroyed with what the module holds of it, and the module
 	// installed again in a new one.
 	let reload = hermes(&["--reload", "bundle.js"], "reload");
@@ -4724,6 +4977,15 @@ fn api_dart() {
 	for case in ["checks", "futures", "owned", "closed", "bytes", "bounds", "leaf"] {
 		run(&mut dart_run(&exe, &[case]));
 	}
+	// What `within` and the others make of Dart futures: the native lines, but the drops,
+	// which a Dart future cannot observe.
+	let payloads = run(&mut dart_run(&exe, &["payloads"]));
+	let native = undropped(&api.payloads);
+	assert_eq!(
+		String::from_utf8_lossy(&payloads.stdout),
+		native,
+		"the Dart payloads differ from the native ones"
+	);
 	// The protocol scripts, through `tests/protocol.dart`.
 	let protocol = protocol_dart(api, &dir);
 	protocol::check_all(
@@ -4753,6 +5015,7 @@ fn api_dart() {
 			"outlived",
 			"Bad state: api_Meter_count: a handle lent from another outlived it",
 		),
+		("isolate exited", "the Dart isolate it calls into has exited"),
 	] {
 		let output = dart_run(&exe, &[case]).output().unwrap();
 		failed(&output, &format!("Dart {case}"));
@@ -4987,21 +5250,25 @@ fn url(dir: &Path) -> String {
 	}
 }
 
-/// The static libraries of swift-collections' modules the generated Swift imports, which
-/// `just ffi swift-collections` builds beside their modules, where [`swiftc`] finds them.
-/// Built once, since two tests running the recipe at once race on its checkout and build.
-fn swift_collections() -> Vec<PathBuf> {
+/// The static libraries of the modules the generated Swift imports, swift-collections' and
+/// rust2-std's `Rust2Std`, which `just ffi swift-collections` and `just ffi swift-std` build
+/// beside their modules, where [`swiftc`] finds them. Built once, since two tests running a
+/// recipe at once race on its checkout and build.
+fn swift_libs() -> Vec<PathBuf> {
 	static BUILT: OnceLock<()> = OnceLock::new();
-	step::once(&BUILT, "swift-collections", || {
-		run(Command::new("just")
-			.arg("--justfile")
-			.arg(manifest_dir().join("justfile"))
-			.arg("swift-collections"));
+	step::once(&BUILT, "swift-libs", || {
+		for recipe in ["swift-collections", "swift-std"] {
+			run(Command::new("just")
+				.arg("--justfile")
+				.arg(manifest_dir().join("justfile"))
+				.arg(recipe));
+		}
 	});
 	let build = collections_dir();
 	["BasicContainers", "InternalCollectionsUtilities", "SpanPreview"]
 		.iter()
 		.map(|module| build.join(format!("lib{module}.a")))
+		.chain([std_swift_dir().join("libRust2Std.a")])
 		.collect()
 }
 
@@ -5009,9 +5276,15 @@ fn collections_dir() -> PathBuf {
 	manifest_dir().join("target").join("swift-collections").join("build")
 }
 
-/// swiftc, with warnings as errors, finding the C header's module in `module`,
-/// swift-collections' in [`collections_dir`], and `tests/nodump`'s, at this macOS deployment
-/// target on macOS: 13 is the oldest the generated `Swift.Duration` allows.
+/// Where `just ffi swift-std` builds `Rust2Std`.
+fn std_swift_dir() -> PathBuf {
+	manifest_dir().join("target").join("swift-std")
+}
+
+/// swiftc, with warnings as errors, finding the C header's module in `module`, the export's
+/// `swift`, and std.h's beside the export's copy, swift-collections' in [`collections_dir`],
+/// `Rust2Std` in [`std_swift_dir`], and `tests/nodump`'s, at this macOS deployment target on
+/// macOS: 13 is the oldest the generated `Swift.Duration` allows.
 fn swiftc(module: &Path, macos: u8) -> Command {
 	let mut cmd = Command::new("swiftc");
 	if cfg!(target_os = "macos") {
@@ -5024,7 +5297,11 @@ fn swiftc(module: &Path, macos: u8) -> Command {
 	cmd.args(["-warnings-as-errors", "-I"])
 		.arg(module)
 		.arg("-I")
+		.arg(module.parent().unwrap().join("include").join("rust2"))
+		.arg("-I")
 		.arg(collections_dir())
+		.arg("-I")
+		.arg(std_swift_dir())
 		.arg("-I")
 		.arg(manifest_dir().join("tests").join("nodump"));
 	cmd
@@ -5082,6 +5359,12 @@ fn api_csharp() {
 		for case in ["checks", "futures"] {
 			run(&mut csharp_run(exe, &[case]));
 		}
+		let payloads = run(&mut csharp_run(exe, &["payloads"]));
+		assert_eq!(
+			String::from_utf8_lossy(&payloads.stdout),
+			api.payloads,
+			"the C# payloads differ from the native ones"
+		);
 	}
 	for (case, message) in [
 		(
@@ -5544,6 +5827,13 @@ fn go_script(api: &Api, dir: &Path, module: &Path) {
 	run(Command::new(&exe).arg("bytes"));
 	run(Command::new(&exe).arg("closures"));
 	run(Command::new(&exe).arg("checks"));
+	// But for the drop of an input Rust gave up on, which may never have started.
+	let payloads = run(Command::new(&exe).arg("payloads"));
+	assert_eq!(
+		String::from_utf8_lossy(&payloads.stdout),
+		api.payloads.replace("drop late\n", ""),
+		"the Go payloads differ from the native ones"
+	);
 	for (case, message) in [
 		(
 			"lent moved",
@@ -6182,6 +6472,10 @@ fn reexport() {
 		.unwrap();
 	let stray = out.join("go").join("stray").join("stray.go");
 	step::write(&stray, "package stray\n");
+	// rust2-std's directory too, where a module map another rust2-ffi wrote would still
+	// define a clang module.
+	let stray_std = out.join("include").join("rust2").join("stray.modulemap");
+	step::write(&stray_std, "module Stray {}\n");
 	let built = out
 		.join("react-native")
 		.join("libs")
@@ -6205,6 +6499,10 @@ fn reexport() {
 	assert!(
 		!stray.parent().unwrap().exists(),
 		"the export kept what it no longer writes"
+	);
+	assert!(
+		!stray_std.exists(),
+		"the export kept a file in rust2-std's headers it does not write"
 	);
 	let reused = || std::fs::metadata(record).unwrap().modified().unwrap() == past;
 	assert!(reused(), "the export of an unchanged crate generated its files again");
@@ -6731,6 +7029,37 @@ impl LockBase {
 			&out,
 			&[baseline],
 		);
+		// `Gauge::raise` borrows a gauge exclusively, which gives no other call taking one a
+		// status it lacked, in C or Swift: each took one already.
+		let base = baseline.parent().unwrap();
+		let marks = [
+			"lock_Gauge_level(",
+			"lock_Gauge_eq(",
+			"lock_Gauge_debug(",
+			"lock_gauge_level(",
+		];
+		for file in ["include/lock.h", "swift/lock.swift"] {
+			let [then, now] = [base, &out].map(|dir| std::fs::read_to_string(dir.join(file)).unwrap());
+			let declared: Vec<&str> = (then.lines())
+				.filter(|line| marks.iter().any(|mark| line.contains(mark)))
+				.collect();
+			assert!(
+				declared.len() >= marks.len(),
+				"{file} lacks some of Gauge's calls: {declared:?}"
+			);
+			for line in declared {
+				assert!(
+					line.contains("status") || line.contains("s_"),
+					"{file}'s call takes no status: {line}"
+				);
+				assert!(now.lines().any(|l| l == line), "{file} changed `{line}`");
+			}
+			let swift = (file.ends_with(".swift")).then(|| then.lines().filter(|l| l.contains("public func level()")));
+			for line in swift.into_iter().flatten() {
+				assert!(line.contains("throws"), "{line}");
+				assert!(now.lines().any(|l| l == line), "{file} changed `{line}`");
+			}
+		}
 		// Kotlin throws `samples` and `samples_set` apart under one error key, which the
 		// transcript, knowing no Kotlin type, refuses to resolve rather than name either class.
 		let source = dir.join("added-transcript.rs");
@@ -6769,6 +7098,47 @@ impl LockBase {
 			&mut exporter("lock", &out, targets, &args, &["--features", "added"]),
 			&out,
 			&[&path],
+		);
+	}
+
+	/// A baseline from before an export stamped the C ABI's rules, when a call took a status
+	/// only for a handle some export borrowed exclusively, moved, or lent, breaks at each
+	/// object no export did, whose calls each gain one, and at no other.
+	fn unstamped(&self) {
+		let LockBase {
+			dir, targets, before, ..
+		} = self;
+		let targets: &[&str] = targets;
+		let mut json: serde_json::Value = serde_json::from_slice(before).unwrap();
+		assert_eq!(json["rules"], 1, "the baseline is stamped");
+		json.as_object_mut().unwrap().remove("rules");
+		let path = dir.join("unstamped.json");
+		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
+		let args = ["--baseline".as_ref(), path.as_os_str()];
+		let out = dir.join("unstamped");
+		let output = refused(&mut exporter("lock", &out, targets, &args, &[]), &out, &[&path]);
+		assert!(!output.status.success(), "an unstamped baseline passed");
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		let predates = |ty: &str| {
+			stderr.contains(&format!(
+				"type `{ty}`: the baseline predates a status on every call taking a handle"
+			))
+		};
+		assert!(predates("lock::Gauge") && predates("lock::Token"), "{stderr}");
+		// `Meter::add` borrows a meter exclusively, so each call took a status already.
+		assert!(!predates("lock::Meter"), "{stderr}");
+		// A later rust2-ffi's rules, which this one cannot read, refuse the baseline.
+		json["rules"] = 2.into();
+		let path = dir.join("later.json");
+		std::fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
+		let args = ["--baseline".as_ref(), path.as_os_str()];
+		let out = dir.join("later");
+		let output = refused(&mut exporter("lock", &out, targets, &args, &[]), &out, &[&path]);
+		assert!(!output.status.success(), "a later baseline passed");
+		let stderr = String::from_utf8_lossy(&output.stderr);
+		assert!(
+			stderr.contains("follows the C ABI's rules 2, which a later rust2-ffi wrote"),
+			"{stderr}"
 		);
 	}
 
@@ -6947,6 +7317,7 @@ fn lock() {
 		Box::new(|| base.older()),
 		Box::new(|| base.added()),
 		Box::new(|| base.legacy()),
+		Box::new(|| base.unstamped()),
 		Box::new(|| base.respelled()),
 		Box::new(|| base.renames()),
 		Box::new(|| base.closures()),

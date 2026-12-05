@@ -1860,6 +1860,13 @@ pub fn starts() -> u32 {
 	STARTS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// What `future` produces, under `label`, which the call lends: an infallible `async fn`
+/// whose output is its input's, beside an argument a binding wraps for the call.
+pub async fn labeled<F: IntoFuture>(label: &str, future: F) -> F::Output {
+	let _ = label.len();
+	future.await
+}
+
 /// What `second` produces, once `first` finished, whose output Rust drops: two inputs of
 /// outputs of their own.
 pub async fn both<A: IntoFuture, B: IntoFuture>(first: A, second: B) -> B::Output {
@@ -2590,6 +2597,28 @@ impl LogThread {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+/// Whether [`log_released`]'s threads may log, which [`release_logs`] sets.
+static RELEASED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(not(target_arch = "wasm32"))]
+/// Log `line` to `log` from a thread nothing joins, once [`release_logs`] runs: a call
+/// into the binding that no call from it waits on.
+pub fn log_released(log: Box<dyn Log>, line: String) {
+	std::thread::spawn(move || {
+		while !RELEASED.load(std::sync::atomic::Ordering::Acquire) {
+			std::thread::yield_now();
+		}
+		log.log(0, &line);
+	});
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+/// Let each [`log_released`] thread log.
+pub fn release_logs() {
+	RELEASED.store(true, std::sync::atomic::Ordering::Release);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 /// A future that never finishes, whose drop logs a line to `log` on another thread it
 /// waits on.
 pub fn log_on_drop(log: Box<dyn Log>) -> impl Future<Output = ()> + use<> {
@@ -2677,6 +2706,49 @@ impl Tally {
 	pub fn bump(&self) -> u32 {
 		self.count.set(self.count.get() + 1);
 		self.count.get()
+	}
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Tally {
+	/// Drops `log` while this tally stays borrowed, until `barrier` opens: a binding running
+	/// the call on a thread of its own closes `log` on the caller's meanwhile, which may
+	/// use this tally only as another thread, as the borrow still runs.
+	pub fn hold_dropping(&self, log: Box<dyn Log>, barrier: &Barrier) -> u32 {
+		drop(log);
+		barrier.wait();
+		self.count.get()
+	}
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+/// A barrier one call waits on until another opens it.
+#[derive(Default)]
+pub struct Barrier {
+	open: std::sync::Mutex<bool>,
+	opened: std::sync::Condvar,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Barrier {
+	pub fn new() -> Self {
+		Self::default()
+	}
+
+	/// Let each wait return.
+	pub fn open(&self) {
+		*self.open.lock().unwrap() = true;
+		self.opened.notify_all();
+	}
+
+	/// Wait until opened, failing loud rather than hanging if nothing does.
+	fn wait(&self) {
+		let open = self.open.lock().unwrap();
+		let (open, _) = self
+			.opened
+			.wait_timeout_while(open, std::time::Duration::from_secs(60), |open| !*open)
+			.unwrap();
+		assert!(*open, "the barrier opened");
 	}
 }
 
@@ -5631,6 +5703,21 @@ pub mod clash {
 	pub enum Change {
 		Set { new_: u8, new: u8 },
 		Clear,
+	}
+
+	/// A tank with a variant named as C#'s type parameter of a call generic over its input's
+	/// output, which `awaited`, written inside the enum's class, names apart.
+	#[derive(Clone, Copy, Debug, PartialEq)]
+	pub enum Tank {
+		TOutput(u8),
+		Empty,
+	}
+
+	impl Tank {
+		/// What `future` produces, awaited.
+		pub async fn awaited<F: IntoFuture>(future: F) -> F::Output {
+			future.await
+		}
 	}
 
 	/// `underscored`'s fields as decimal digits, from `new_` up, after `op`'s and `change`'s,

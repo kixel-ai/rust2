@@ -11,14 +11,14 @@ use std::fmt::Write;
 use std::hash::Hasher;
 use std::path::{Path, PathBuf};
 
-use rustc_data_structures::stable_hash::StableHasher;
+use rust2_ir::StableHasher;
 
 use crate::abi::{self, Abi, CFG, Ty};
-use crate::config::Package;
 use crate::ir::{
 	Access, Closure, Collection, Family, Function, Held, Jni, Literal, Mutability, On, Opaque, Read, Receiver, Task,
 	TaskKind, Traits, Type,
 };
+use rust2_ir::Cargo;
 
 /// The manifest of `rust2-std`, the runtime the glue depends on, published to crates.io.
 const RUNTIME: &str = include_str!("../runtime/std/Cargo.toml");
@@ -499,14 +499,11 @@ pub(crate) fn rs(ty: &Ty) -> String {
 /// The crate that builds the C ABI.
 pub(crate) struct Crate<'a> {
 	pub(crate) abi: &'a Abi<'a>,
-	/// The facade, a dependency of the crate.
-	pub(crate) facade: &'a Package,
-	/// The `[patch]` table the crate's own workspace resolves the exports with, as the
-	/// check did.
-	pub(crate) patch: &'a str,
-	/// The dependency on each crate the facade builds with, by its crate name, as this
-	/// host resolves it, which a staged API's crates are named by too.
-	pub(crate) crates: &'a std::collections::BTreeMap<String, String>,
+	/// The facade, a dependency of the crate, and how the check resolved it: the `[patch]`
+	/// table the crate's own workspace resolves the exports with, and the dependency on each
+	/// crate the facade builds with, as this host resolves it, which a staged API's crates
+	/// are named by too.
+	pub(crate) cargo: &'a Cargo,
 	/// The Go module the export's packages are in, as [`go_module`] finds it.
 	pub(crate) go: &'a GoModule,
 }
@@ -542,16 +539,22 @@ impl Owned {
 		let manifest = out.join("std/Cargo.toml");
 		let legacy = std::fs::symlink_metadata(&manifest).is_ok_and(|meta| meta.is_file())
 			&& std::fs::read_to_string(&manifest).is_ok_and(|manifest| manifest.starts_with(LEGACY_STD));
+		let mut stale = vec![
+			out.join("include").join(prefix),
+			// rust2-std's headers and module map: a file another rust2-ffi wrote there and this
+			// one does not, such as a module map, would still define a clang module.
+			out.join("include").join("rust2"),
+			out.join("go"),
+			out.join("web"),
+			out.join("src").join("web"),
+			out.join("react-native"),
+			out.join("node"),
+			out.join("src").join("node"),
+		];
+		// A family prefixed `rust2` keeps its own headers in the same directory.
+		stale.dedup();
 		Self {
-			stale: vec![
-				out.join("include").join(prefix),
-				out.join("go"),
-				out.join("web"),
-				out.join("src").join("web"),
-				out.join("react-native"),
-				out.join("node"),
-				out.join("src").join("node"),
-			],
+			stale,
 			spared: vec![
 				out.join("react-native").join("libs"),
 				out.join("node").join(format!("{prefix}.node")),
@@ -677,7 +680,7 @@ impl Output {
 		let files: HashSet<&Path> = self.files.iter().map(|(path, _)| path.as_path()).collect();
 		self.owned.prune(&files)?;
 		for (path, text) in &self.files {
-			crate::driver::write(path, text)?;
+			rust2_ir::write(path, text)?;
 		}
 		Ok(self.names)
 	}
@@ -713,7 +716,7 @@ fn prune(dir: &Path, keep: &HashSet<&Path>, spared: &[PathBuf]) -> Result<(), St
 impl Crate<'_> {
 	/// The facade's package name.
 	fn packages(&self) -> String {
-		self.facade.name.clone()
+		self.cargo.facade.name.clone()
 	}
 
 	/// Write the crate into `out`: `Cargo.toml`, `src/`, `include/<prefix>.h`, `.hpp`, and a
@@ -725,7 +728,7 @@ impl Crate<'_> {
 	/// `csharp/<prefix>.cs`.
 	pub(crate) fn generate(&self, out: &Path) -> Result<Output, String> {
 		// Cargo unifies in what the facade enables in its dependencies.
-		let facade = self.facade;
+		let facade = &self.cargo.facade;
 		let paths = Paths::of(out)?;
 		let mut features: Vec<String> = facade.features.iter().map(|f| format!("{f:?}")).collect();
 		features.sort();
@@ -778,7 +781,7 @@ impl Crate<'_> {
 				.collect(),
 		});
 		for r in api.reached.iter().chain(&jni) {
-			let Some(keys) = self.crates.get(&r.krate) else {
+			let Some(keys) = self.cargo.crates.get(&r.krate) else {
 				return Err(format!(
 					"the facade builds with no crate `{}` here, which the API names",
 					r.krate
@@ -808,15 +811,14 @@ impl Crate<'_> {
 		let dependencies = format!("{dependencies}{foreign}{every}{own}");
 		// The facade's oldest toolchain is the crate's, which cargo sets as rustc compiles it,
 		// though no older than its runtime needs; cargo checks the value's form.
-		let rust_version = match std::env::var("CARGO_PKG_RUST_VERSION") {
-			Ok(version) if !version.is_empty() => {
+		let rust_version = match self.cargo.rust_version.as_deref() {
+			Some(version) if !version.is_empty() => {
 				let parts =
 					|version: &str| -> Vec<u64> { version.split('.').map(|p| p.parse().unwrap_or(0)).collect() };
 				let floor = runtime("rust-version");
-				let version = if parts(&version) < parts(&floor) {
-					&floor
-				} else {
-					&version
+				let version = match parts(version) < parts(&floor) {
+					true => floor.as_str(),
+					false => version,
 				};
 				format!("rust-version = {version:?}\n")
 			}
@@ -824,8 +826,8 @@ impl Crate<'_> {
 		};
 		// A facade's own `bytes` from a path or git is the runtime's too: rust2-std's, from
 		// crates.io, patched to it, so a buffer the runtime makes holds the facade's `Bytes`.
-		let bytes = (api.reached.iter().any(|r| r.krate == "bytes")).then(|| self.crates["bytes"].as_str());
-		let (patch, exact) = paths.patch(self.patch, bytes)?;
+		let bytes = (api.reached.iter().any(|r| r.krate == "bytes")).then(|| self.cargo.crates["bytes"].as_str());
+		let (patch, exact) = paths.patch(&self.cargo.patch, bytes)?;
 		// Under `RUST2_STD`, which patches it in, exactly the checkout's runtime, which a newer
 		// release on crates.io would otherwise outrank.
 		let requirement = format!("{}{}", if exact { "=" } else { "" }, runtime("version"));
@@ -888,7 +890,7 @@ impl Crate<'_> {
 		// Each language's binding reads only the ABI, so they are generated at once, each on
 		// a thread of its own; the first error in this order fails the export.
 		let packages = self.packages();
-		let (packages, rest, facade) = (&packages, &rest, self.facade);
+		let (packages, rest, facade) = (&packages, &rest, &self.cargo.facade);
 		let (cpp, kotlin, python, swift, go, dart, csharp, web, react_native, node, jsi) = std::thread::scope(|s| {
 			let cpp = s.spawn(|| crate::cpp::headers(rest, packages));
 			let kotlin = s.spawn(|| crate::kotlin::generate(self.abi, packages, contract));
@@ -981,6 +983,8 @@ impl Crate<'_> {
 		// package the C header reaches carries beside it.
 		output.file(&out.join("include/rust2/std.h"), crate::c::STD_H);
 		output.file(&out.join("include/rust2/std.hpp"), crate::cpp::RUNTIME);
+		// std.h's clang module, through which the export's Swift shares rust2-std's types.
+		output.file(&out.join("include/rust2/module.modulemap"), crate::swift::STD_MODULEMAP);
 		for (path, header) in &cpp.files {
 			output.file(&out.join("include").join(path), header);
 		}
@@ -1317,18 +1321,26 @@ pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 		let text = std::fs::read_to_string(&own).map_err(|err| format!("reading {}: {err}", own.display()))?;
 		// One in the form the export writes, as the release builder writes it too, needs no
 		// go command to read, and requires at least this checkout's std version: a newer patch
-		// on its ABI's line stays, as a caller's pin of a fix.
+		// on its ABI's line stays, as a caller's pin of a fix. One an earlier std ABI's export
+		// wrote, requiring that ABI's module path, is brought to this one's.
 		let requires = format!("\nrequire {} ", crate::go::std_module());
 		let mut require = require;
+		// The patch of `version`, `v<abi>.<patch>.0`, on std ABI `abi`'s line.
+		let patch = |abi: u32, version: &str| {
+			let rest = version.strip_prefix(&format!("v{abi}."))?.strip_suffix(".0")?;
+			rest.parse::<u64>().ok().filter(|patch| patch.to_string() == rest)
+		};
 		let bare = match text.split_once(&requires) {
-			None => Some(text.as_str()),
+			None => (1..STD_ABI)
+				.find_map(|abi| {
+					let (head, version) = text.split_once(&format!("\nrequire {} ", crate::go::std_module_of(abi)))?;
+					version.strip_suffix('\n').and_then(|v| patch(abi, v)).map(|_| head)
+				})
+				.or(Some(text.as_str())),
 			Some((head, version)) => {
-				let patch = |version: &str| {
-					let rest = version.strip_prefix(&format!("v{STD_ABI}."))?.strip_suffix(".0")?;
-					rest.parse::<u64>().ok().filter(|patch| patch.to_string() == rest)
-				};
-				let theirs = version.strip_suffix('\n').and_then(patch);
-				let ours = patch(&crate::go::std_version()).expect("std.json's Go version is on the std ABI's line");
+				let theirs = version.strip_suffix('\n').and_then(|v| patch(STD_ABI, v));
+				let ours =
+					patch(STD_ABI, &crate::go::std_version()).expect("std.json's Go version is on the std ABI's line");
 				if theirs.is_some_and(|theirs| theirs > ours) {
 					require = format!("{requires}{}", version);
 				}
@@ -1492,7 +1504,9 @@ impl Gen<'_> {
 
 	/// Whether lifting a value of `ty` checks a handle that can fail.
 	fn checks(&self, ty: &Type) -> bool {
-		self.abi.value_status(ty)
+		let mut handles = Vec::new();
+		self.abi.api.handles(ty, &mut handles, &mut Vec::new());
+		handles.iter().any(|&i| self.abi.checked[i])
 	}
 
 	/// Whether `ty` moves an object's value out of its handle, as passed by value, held
@@ -2221,14 +2235,62 @@ impl Gen<'_> {
 		}
 
 		self.line(
-			"/// `<prefix>_payload`: what a future C implements produced, which Rust only holds and hands back.\n#[repr(C)]\n#[derive(Clone, Copy)]\npub struct Payload {\n\tpub data: *mut ::std::ffi::c_void,\n\tpub free: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void)>,\n\tpub tag: *const ::std::ffi::c_void,\n}\n\nimpl Payload {\n\t/// What a future of nothing produces.\n\tpub const EMPTY: Self = Self { data: ::std::ptr::null_mut(), free: None, tag: ::std::ptr::null() };\n}\n\n/// `<prefix>_payload_future`: a future C implements of a payload.\n#[repr(C)]\n#[derive(Clone, Copy)]\npub struct PayloadFuture {\n\tpub poll: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void, rt::Waker, *mut Payload) -> bool>,\n\tpub free: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void)>,\n\tpub data: *mut ::std::ffi::c_void,\n}\n",
+			"/// `<prefix>_payload`: what a future C implements produced, which Rust only holds and hands back.\n#[repr(C)]\n#[derive(Clone, Copy)]\npub struct Payload {\n\tpub data: *mut ::std::ffi::c_void,\n\tpub free: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void)>,\n\tpub tag: *const ::std::ffi::c_void,\n}\n\n/// `<prefix>_payload_future`: a future C implements of a payload.\n#[repr(C)]\n#[derive(Clone, Copy)]\npub struct PayloadFuture {\n\tpub poll: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void, rt::Waker, *mut Payload) -> bool>,\n\tpub free: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void)>,\n\tpub data: *mut ::std::ffi::c_void,\n}\n",
 		);
 		if api.payloads() {
-			let what = format!("{p}_payload_future_of");
+			self.line(
+				"/// A payload C handed over, with its producer's tag.\nstruct Held {\n\tkept: rt::Kept,\n\ttag: *const ::std::ffi::c_void,\n}\n\n// SAFETY: Rust only hands the tag back, never reading through it.\nunsafe impl Send for Held {}\n// SAFETY: as above.\nunsafe impl Sync for Held {}\n\n/// The payload C handed over, held as the output a type parameter leaves free.\nfn payload_in(payload: Payload) -> ::std::boxed::Box<dyn ::std::any::Any + Send + Sync> {\n\t// SAFETY: C hands over the payload, whose `free` releases its data once, from any thread.\n\tlet kept = unsafe { rt::Kept::new(payload.data, payload.free) };\n\t::std::boxed::Box::new(Held { kept, tag: payload.tag })\n}\n\n\
+				/// The payload handed back to C, which then owns it.\nfn payload_out(payload: ::std::boxed::Box<dyn ::std::any::Any + Send + Sync>) -> Payload {\n\tlet Ok(held) = payload.downcast::<Held>() else {\n\t\tunreachable!(\"only a payload C handed over stands for an output a type parameter leaves free\")\n\t};\n\tlet (data, free) = held.kept.into_parts();\n\tPayload { data, free, tag: held.tag }\n}\n"
+			);
+			let from = format!("{p}_payload_future_from");
 			self.line(format!(
-				"/// A payload C handed over, with its producer's tag.\nstruct Held {{\n\tkept: rt::Kept,\n\ttag: *const ::std::ffi::c_void,\n}}\n\n// SAFETY: Rust only hands the tag back, never reading through it.\nunsafe impl Send for Held {{}}\n// SAFETY: as above.\nunsafe impl Sync for Held {{}}\n\n/// The payload C handed over, held as the output a type parameter leaves free.\nfn payload_in(payload: Payload) -> ::std::boxed::Box<dyn ::std::any::Any + Send + Sync> {{\n\t// SAFETY: C hands over the payload, whose `free` releases its data once, from any thread.\n\tlet kept = unsafe {{ rt::Kept::new(payload.data, payload.free) }};\n\t::std::boxed::Box::new(Held {{ kept, tag: payload.tag }})\n}}\n\n\
-				/// The payload handed back to C, which then owns it.\nfn payload_out(payload: ::std::boxed::Box<dyn ::std::any::Any + Send + Sync>) -> Payload {{\n\tlet Ok(held) = payload.downcast::<Held>() else {{\n\t\tunreachable!(\"only a payload C handed over stands for an output a type parameter leaves free\")\n\t}};\n\tlet (data, free) = held.kept.into_parts();\n\tPayload {{ data, free, tag: held.tag }}\n}}\n\n\
-				// A payload future polling `future` that produces an empty payload, for a binding whose\n// futures produce nothing.\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_payload_future_of(future: rt::ForeignFuture) -> PayloadFuture {{\n\tunsafe extern \"C\" fn poll(data: *mut ::std::ffi::c_void, waker: rt::Waker, out: *mut Payload) -> bool {{\n\t\t// SAFETY: `data` is the boxed future, which Rust polls one poll at a time.\n\t\tlet future = unsafe {{ &*data.cast::<rt::ForeignFuture>() }};\n\t\tlet poll = future.poll.unwrap_or_else(|| rt::fail({what:?}, \"a future's poll is null\"));\n\t\t// SAFETY: the foreign future's contract, which hands the waker to C.\n\t\tlet ready = unsafe {{ poll(future.data, waker) }};\n\t\tif ready {{\n\t\t\t// SAFETY: a ready poll writes the payload Rust reads.\n\t\t\tunsafe {{ out.write(Payload::EMPTY) }};\n\t\t}}\n\t\tready\n\t}}\n\tunsafe extern \"C\" fn free(data: *mut ::std::ffi::c_void) {{\n\t\t// SAFETY: Rust frees the boxed future once.\n\t\tlet future = unsafe {{ ::std::boxed::Box::from_raw(data.cast::<rt::ForeignFuture>()) }};\n\t\tif let Some(free) = future.free {{\n\t\t\t// SAFETY: the foreign future's contract: it is freed once.\n\t\t\tunsafe {{ free(future.data) }};\n\t\t}}\n\t}}\n\tif future.poll.is_none() {{\n\t\trt::fail({what:?}, \"a future's poll is null\");\n\t}}\n\tPayloadFuture {{\n\t\tpoll: Some(poll),\n\t\tfree: Some(free),\n\t\tdata: ::std::boxed::Box::into_raw(::std::boxed::Box::new(future)).cast(),\n\t}}\n}}\n"
+				r#"// A payload future polling `future`, whose own data becomes the payload once it is ready,
+// released through its free and tagged with its poll: for a binding whose future holds its
+// own outcome, which only the runtime that polls it can read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
+	/// The future, and whether a ready poll handed its data over as the payload.
+	struct From {{
+		future: rt::ForeignFuture,
+		handed: bool,
+	}}
+	unsafe extern "C" fn poll(data: *mut ::std::ffi::c_void, waker: rt::Waker, out: *mut Payload) -> bool {{
+		// SAFETY: `data` is the boxed future, which Rust polls one poll at a time.
+		let from = unsafe {{ &mut *data.cast::<From>() }};
+		// Its data is the payload's once handed over, which may be released already.
+		if from.handed {{
+			rt::fail({from:?}, "a future polled after it was ready");
+		}}
+		let poll = from.future.poll.unwrap_or_else(|| rt::fail({from:?}, "a future's poll is null"));
+		// SAFETY: the foreign future's contract, which hands the waker to the binding.
+		let ready = unsafe {{ poll(from.future.data, waker) }};
+		if ready {{
+			from.handed = true;
+			let tag = poll as *const ::std::ffi::c_void;
+			// SAFETY: a ready poll writes the payload Rust reads, which now owns the data.
+			unsafe {{ out.write(Payload {{ data: from.future.data, free: from.future.free, tag }}) }};
+		}}
+		ready
+	}}
+	unsafe extern "C" fn free(data: *mut ::std::ffi::c_void) {{
+		// SAFETY: Rust frees the boxed future once.
+		let from = unsafe {{ ::std::boxed::Box::from_raw(data.cast::<From>()) }};
+		// Once handed over, the data is the payload's, which its own release frees.
+		if let (false, Some(free)) = (from.handed, from.future.free) {{
+			// SAFETY: the foreign future's contract: it is freed once.
+			unsafe {{ free(from.future.data) }};
+		}}
+	}}
+	if future.poll.is_none() {{
+		rt::fail({from:?}, "a future's poll is null");
+	}}
+	PayloadFuture {{
+		poll: Some(poll),
+		free: Some(free),
+		data: ::std::boxed::Box::into_raw(::std::boxed::Box::new(From {{ future, handed: false }})).cast(),
+	}}
+}}
+"#
 			));
 		}
 
@@ -2317,16 +2379,17 @@ impl Gen<'_> {
 				));
 			}
 			let borrow = self.shared(i);
-			// Each borrows its handles shared, which fails only as a call can.
-			let status = self.abi.traits_status(i).then_some("status");
-			self.checking.set(status.is_some());
-			let borrowing = |e: &str| match status {
-				Some(_) => self.checked(&format!("unsafe {{ rt::Object::<{path}>::{borrow}({e}, w) }}")),
-				None => format!("unsafe {{ rt::Object::<{path}>::peek({e}, w) }}"),
+			// Each borrows its handles shared, which fails only as a call can, and takes a
+			// `status` for it, as every call taking a handle does. One no export can misuse is
+			// borrowed uncounted, which never fails.
+			self.checking.set(true);
+			let borrowing = |e: &str| match self.abi.checked[i] {
+				true => self.checked(&format!("unsafe {{ rt::Object::<{path}>::{borrow}({e}, w) }}")),
+				false => format!("unsafe {{ rt::Object::<{path}>::peek({e}, w) }}"),
 			};
 			let borrowing: Vec<String> = ["this", "a", "b"].into_iter().map(borrowing).collect();
 			self.checking.set(false);
-			self.traits(i, object.traits, status, &borrowing);
+			self.traits(i, object.traits, &borrowing);
 			let owner = Ty::Handle {
 				name: name.clone(),
 				constant: false,
@@ -2347,8 +2410,9 @@ impl Gen<'_> {
 	}
 
 	/// The functions object `i`'s std traits export, borrowing its handles `this`, `a`,
-	/// and `b` as `borrow` does, which takes `status` if a borrow can fail.
-	fn traits(&mut self, i: usize, traits: Traits, status: Option<&str>, borrow: &[String]) {
+	/// and `b` as `borrow` does, each taking a `status` to write a failed borrow to.
+	fn traits(&mut self, i: usize, traits: Traits, borrow: &[String]) {
+		let status = Some("status");
 		let name = self.abi.object(i);
 		let stem = crate::abi::stem(&name);
 		let holder = self.object_path(i);
@@ -2485,8 +2549,9 @@ impl Gen<'_> {
 	/// `free`.
 	fn value_traits(&mut self, name: &str, path: &str, ty: &Type, traits: Traits) {
 		let stem = crate::abi::stem(name);
-		// One holding a handle a check of can fail returns the failure through a `status`.
-		let status = self.checks(ty).then_some("status");
+		// One holding a handle takes a `status`, as every call taking one does, which only a
+		// checked handle's lift writes.
+		let status = self.abi.value_status(ty).then_some("status");
 		self.checking.set(status.is_some());
 		let lift = self.lift(ty, "unsafe { *this }", "false");
 		let lift_a = self.lift(ty, "unsafe { *a }", "false");
@@ -2569,7 +2634,7 @@ impl Gen<'_> {
 		self.line(format!(
 			"#[repr(C)]\n#[derive(Clone, Copy)]\npub struct {name} {{\n{fields}}}\n"
 		));
-		// One holding a handle a check of can fail returns the failure.
+		// One holding a handle returns a failed check of it.
 		let checks = self.checks(&ty);
 		self.checking.set(checks);
 		let lifted: Vec<String> = record
@@ -2725,7 +2790,7 @@ impl Gen<'_> {
 		let name = self.abi.enumeration(i);
 		let path = self.rust(&Type::Enum(i));
 		let ty = Type::Enum(i);
-		// One holding a handle a check of can fail returns the failure.
+		// One holding a handle returns a failed check of it.
 		let checks = self.checks(&ty);
 		let wildcard = match e.exhaustive {
 			true => "",
@@ -4098,9 +4163,15 @@ fn go_module_resolves_missing_parent() {
 		crate::go::std_version()
 	);
 	let newer = format!("module example.com/newer\n\ngo 1.24\n\nrequire {std} v{STD_ABI}.999.0\n");
-	let other = format!("module example.com/other\n\ngo 1.24\n\nrequire {std} v0.0.1\n");
+	let other = format!("module example.com/other\n\ngo 1.24\n\nrequire {std} v{STD_ABI}.0.1\n");
+	// One an export on std ABI 1 wrote moves to this checkout's module path.
+	let earlier = format!(
+		"module example.com/bare\n\ngo 1.24\n\nrequire {} v1.0.0\n",
+		crate::go::std_module_of(1)
+	);
 	for (seed, want) in [
 		("module example.com/bare\n\ngo 1.24\n", &ours),
+		(&earlier, &ours),
 		(&newer, &newer),
 		(&other, &other),
 	] {

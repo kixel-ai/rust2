@@ -1387,6 +1387,21 @@ namespace Api {
 		public static bool operator !=(ClashChange? a, ClashChange? b);
 		public string Debug();
 	}
+	public abstract unsafe partial class ClashTank : IEquatable<ClashTank> {
+		public sealed class TOutput : ClashTank {
+			public byte _0;
+			public TOutput(byte _0);
+		}
+		public sealed class Empty : ClashTank {
+		}
+		public bool Equals(ClashTank? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(ClashTank? a, ClashTank? b);
+		public static bool operator !=(ClashTank? a, ClashTank? b);
+		public string Debug();
+		public static ValueTask<TOutput_> Awaited<TOutput_>(Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
+	}
 	public abstract unsafe partial class ClashShift : IEquatable<ClashShift> {
 		public sealed class Up : ClashShift {
 			public byte _0;
@@ -1820,6 +1835,7 @@ namespace Api {
 		public static Tally New();
 		public uint Bump();
 		public ValueTask<uint> BumpLater(CancellationToken cancellationToken = default);
+		public uint HoldDropping(Log log, Barrier barrier);
 	}
 	public sealed unsafe partial class Tallies : RustObject {
 		public static Tallies Default();
@@ -2075,6 +2091,11 @@ namespace Api {
 		public ulong Steps();
 		public uint Locals();
 	}
+	public sealed unsafe partial class Barrier : RustObject {
+		public static Barrier Default();
+		public static Barrier New();
+		public void Open();
+	}
 	public sealed unsafe partial class Hooked : RustObject, IEquatable<Hooked> {
 		public bool Equals(Hooked? other);
 		public override bool Equals(object? obj);
@@ -2256,14 +2277,15 @@ namespace Api {
 		public static ValueTask<uint?> Halved(uint n, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> Yielded(uint value, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> After(Func<CancellationToken, Task> first, uint value, CancellationToken cancellationToken = default);
-		public static ValueTask Awaited(Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
-		public static ValueTask AwaitedSend(Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
-		public static ValueTask Started(Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> Awaited<TOutput_>(Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> AwaitedSend<TOutput_>(Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> Started<TOutput_>(Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
 		public static uint Starts();
-		public static ValueTask Both(Func<CancellationToken, Task> first, Func<CancellationToken, Task> second, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> Labeled<TOutput_>(Str label, Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> Both<TOutput_>(Func<CancellationToken, Task> first, Func<CancellationToken, Task<TOutput_>> second, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> Consume(Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
-		public static ValueTask Within(uint polls, Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
-		public static ValueTask WithinAt(Stamp now, Stamp deadline, Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> Within<TOutput_>(uint polls, Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> WithinAt<TOutput_>(Stamp now, Stamp deadline, Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
 		public static Stamp Past(Stamp at, Stamp deadline);
 		public static uint Odd(uint n);
 		public static Moment MomentAt(ulong ticks, ulong rate);
@@ -2515,6 +2537,8 @@ namespace Api {
 		public static byte ClashAudioEncoderFinish_();
 		public static uint EmitFromThread(Log log, ReadOnlySpan<byte> lines);
 		public static ValueTask<uint> EmitLater(Log log, ReadOnlySpan<byte> lines, CancellationToken cancellationToken = default);
+		public static void LogReleased(Log log, Str line);
+		public static void ReleaseLogs();
 		public static ValueTask LogOnDrop(Log log, CancellationToken cancellationToken = default);
 		public static Waker LogWaker(Log log);
 		public static void Hook(Action f);
@@ -2538,6 +2562,16 @@ namespace Rust2.Std {
 			public void* data;
 		}
 		[StructLayout(LayoutKind.Sequential)] public struct CForeignFuture {
+			public IntPtr poll;
+			public IntPtr free;
+			public void* data;
+		}
+		[StructLayout(LayoutKind.Sequential)] public struct CPayload {
+			public void* data;
+			public IntPtr free;
+			public void* tag;
+		}
+		[StructLayout(LayoutKind.Sequential)] public struct CPayloadFuture {
 			public IntPtr poll;
 			public IntPtr free;
 			public void* data;
@@ -2638,6 +2672,10 @@ namespace Rust2.Std {
 		public static void Drop(CWaker w);
 		public static CWaker Waker(Action wake);
 		public static CForeignFuture Future(Func<CancellationToken, Task> run);
+		public static readonly void* PayloadTag;
+		public static CPayloadFuture PayloadFuture(Func<CancellationToken, Task> run);
+		public static int TakePayload<T>(CPayload payload, out T value, out Exception? error);
+		public static ValueTask<T> Payload<T>(CPayload payload);
 		public static CForeignReader Reader(ISeekableReader reader);
 		public static int HashBytes(ReadOnlySpan<byte> bytes);
 		[MethodImpl(MethodImplOptions.AggressiveInlining)] public static IntPtr Enter(RustObject o, out int slot);
