@@ -87,7 +87,7 @@ impl<M: Clone + Eq + Hash> Matching<M> for Exact {
 
 	fn shard(probe: u64) -> u64 {
 		// A table reads the low bits for a slot and the top 7 for a tag; these are neither
-		// below 2^50 slots.
+		// below 2^47 slots, as the shard reads bits 47 to 56.
 		probe << 7
 	}
 

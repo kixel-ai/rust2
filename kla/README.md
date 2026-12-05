@@ -14,7 +14,7 @@ emission order. `.max_states(n)` and `.max_depth(d)` stop a search that outgrows
 was meant to cover with a trace into the excess, rather than letting it exhaust memory.
 `.parallel()` and `.threads(n)` run `check` and `find` on several threads, all expanding one
 level at a time over a sharded visited set, for the same verdict, trace, and counts as one
-thread. Only they need a `Send + Sync` machine, and `live` after them does not compile, since it
+thread, but for a passing search's `queue`, the largest level. Only they need a `Send + Sync` machine, and `live` after them does not compile, since it
 runs on one thread. On a 10.97 M-state model of moq's send credit, 8 threads checked it 5.6
 times as fast as one.
 

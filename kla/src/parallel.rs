@@ -4,7 +4,9 @@
 //! The pass keeps no way into any state. Where it stops, the caller searches again on one
 //! thread, keeping them, so a trace and every reported count are the one-thread search's own.
 
+use std::any::Any;
 use std::num::NonZeroUsize;
+use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::thread;
 
@@ -15,10 +17,21 @@ use crate::{Bounds, Explore, Stats};
 pub(crate) enum Pass {
 	/// Every reachable state visited, with no rule broken and no goal met.
 	Done(Stats),
-	/// A rule broke, the goal held, or a step reached past a bound while expanding this level,
-	/// or the initial state did at level 0.
-	Stopped(usize),
+	Stopped(Stop),
 }
+
+/// Where a pass stopped.
+pub(crate) struct Stop {
+	/// The level being expanded when a rule broke, the goal held, a step reached past a bound,
+	/// or a thread panicked; 0 for the initial state.
+	pub(crate) level: usize,
+	/// The first panic of a thread, which one thread need not reach: it may stop first at a
+	/// state of the level that comes earlier in its order.
+	pub(crate) panic: Option<Panic>,
+}
+
+/// What a thread panicked with.
+pub(crate) type Panic = Box<dyn Any + Send>;
 
 /// Visit every state reachable from `init` level by level on up to `threads` threads, a level
 /// getting a thread for each `spread` states, checking the rules if `rules`, until `goal` holds
@@ -37,7 +50,7 @@ where
 	K::Key: Send,
 {
 	if bounds.states == Some(0) || rules && init.invariant().is_err() {
-		return Pass::Stopped(0);
+		return Pass::Stopped(Stop { level: 0, panic: None });
 	}
 	let seen = Seen::<M, K>::default();
 	seen.insert(init, K::probe(init));
@@ -60,9 +73,18 @@ where
 		// At the depth bound, a level admits nothing, so any new state it reaches is past it.
 		let last = bounds.depth == Some(stats.depth);
 		let workers = (level.len / spread).clamp(1, threads.get());
-		let (batches, generated) = shared.level(&level, last, workers);
+		let stop = |panic| {
+			Pass::Stopped(Stop {
+				level: stats.depth,
+				panic,
+			})
+		};
+		let (batches, generated) = match shared.level(&level, last, workers) {
+			Ok(expanded) => expanded,
+			Err(panic) => return stop(Some(panic)),
+		};
 		if shared.stop.load(Ordering::Relaxed) {
-			return Pass::Stopped(stats.depth);
+			return stop(None);
 		}
 		stats.generated += generated;
 		let next = Level::new(batches);
@@ -139,14 +161,16 @@ where
 	G: Fn(&M, bool) -> bool + Sync,
 {
 	/// Expand every state of `level` on `workers` threads, returning the new states each
-	/// reached and the steps taken.
-	fn level(&self, level: &Level<M>, last: bool, workers: usize) -> (Vec<Vec<M>>, usize) {
+	/// reached and the steps taken, or the first thread's panic.
+	fn level(&self, level: &Level<M>, last: bool, workers: usize) -> Result<(Vec<Vec<M>>, usize), Panic> {
 		let cursor = AtomicUsize::new(0);
 		// Small claims balance the threads at the level's end, large ones touch the cursor less.
 		let grain = (level.len / (workers * 16)).clamp(1, 256);
 		if workers == 1 {
-			let (next, generated) = self.expand(level, &cursor, grain, last);
-			return (vec![next], generated);
+			// The search is left unused once a thread panics, so no broken invariant is observed.
+			let expand = AssertUnwindSafe(|| self.expand(level, &cursor, grain, last));
+			let (next, generated) = std::panic::catch_unwind(expand)?;
+			return Ok((vec![next], generated));
 		}
 		thread::scope(|scope| {
 			let handles: Vec<_> = (0..workers)
@@ -166,12 +190,12 @@ where
 					}
 				}
 			}
-			// The first thread's own panic, rather than the scope's, so its message reaches the
-			// caller as a one-thread search's would.
-			if let Some(payload) = panic {
-				std::panic::resume_unwind(payload);
+			// The thread's own panic rather than the scope's, so its message can reach the caller
+			// as a one-thread search's would.
+			match panic {
+				Some(payload) => Err(payload),
+				None => Ok((batches, generated)),
 			}
-			(batches, generated)
 		})
 	}
 

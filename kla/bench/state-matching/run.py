@@ -5,6 +5,7 @@ import argparse
 import csv
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -139,7 +140,7 @@ def main():
 		parser.error("--runs must be positive")
 	checkers = args.checker or CHECKERS
 	for checker in checkers:
-		if checker not in CHECKERS and not (checker.startswith("threads-") and checker[8:].isdigit() and int(checker[8:]) > 0):
+		if checker not in CHECKERS and not re.fullmatch(r"threads-[1-9][0-9]*", checker):
 			parser.error(f"unknown checker {checker}")
 	if sys.platform not in ("linux", "win32"):
 		parser.error("peak RSS measurement is supported on Linux and Windows")
