@@ -31,11 +31,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Sig, Ty, pascal};
-use crate::config::Package;
 use crate::doc;
 use crate::glue::rs;
 use crate::ir::{Access, Closure, Family, Function, Int, Literal, Type};
 use crate::kotlin::strip_refs;
+use rust2_ir::Package;
 
 const RUNTIME: &str = include_str!("../runtime/rt.ts");
 const RN_RUNTIME: &str = include_str!("../runtime/rt.rn.ts");
@@ -4133,7 +4133,7 @@ mod tests {
 				krate: "ns".into(),
 				outside: 1,
 			},
-			span: rustc_span::DUMMY_SP,
+			span: rust2_ir::SourceSpan::DUMMY,
 			on: crate::ir::On(on),
 			docs: String::new(),
 			deprecated: None,

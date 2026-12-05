@@ -4,8 +4,10 @@
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
+use rust2_ir::help::NOT_INFERRED;
+use rust2_ir::report::Refusal;
+use rust2_ir::{Cargo, Child, Diagnostic, Package, SourceSpan, Target};
 use rustc_ast as ast;
-use rustc_data_structures::fx::FxHashSet;
 use rustc_driver::{Callbacks, Compilation};
 use rustc_interface::interface::Compiler;
 use rustc_middle::ty::TyCtxt;
@@ -13,15 +15,12 @@ use rustc_parse::lexer::StripTokens;
 use rustc_parse::parser::{AllowConstBlockItems, ForceCollect};
 use rustc_span::{FileName, Span};
 
-use crate::abi::Abi;
-use crate::config;
-use crate::ir::{self, Api};
-use crate::merge::span::Spans;
-use crate::{census, collect, glue, merge};
+use crate::span::Spans;
+use crate::{Backend, Diagnostics, Job, collect, config};
 
 /// Run as cargo's rustc or its wrapper, as the environment the CLI gives cargo says, with
 /// `args` as cargo passed them; `None` when neither is set, as the CLI was run.
-pub(crate) fn run(args: &[String]) -> Option<ExitCode> {
+pub fn run(args: &[String], backend: &'static dyn Backend) -> Option<ExitCode> {
 	if let Some(dir) = std::env::var_os(config::env::RECORD) {
 		return Some(fail_loud(record(args, Path::new(&dir))));
 	}
@@ -40,7 +39,7 @@ pub(crate) fn run(args: &[String]) -> Option<ExitCode> {
 	if !wrapped {
 		args.insert(1, args[0].clone());
 	}
-	Some(compile(args, &rustc, wrapped))
+	Some(compile(args, &rustc, wrapped, backend))
 }
 
 fn fail_loud(code: Result<ExitCode, String>) -> ExitCode {
@@ -55,7 +54,7 @@ fn fail_loud(code: Result<ExitCode, String>) -> ExitCode {
 /// the generated crate whose compilation writes the export: a cache serves the others, and
 /// those of the workspace's own the export only compiles, which this hands back to cargo's
 /// `RUSTC_WRAPPER` as cargo would have run it for a crate outside the workspace.
-fn compile(args: Vec<String>, rustc: &Path, wrapped: bool) -> ExitCode {
+fn compile(args: Vec<String>, rustc: &Path, wrapped: bool, backend: &'static dyn Backend) -> ExitCode {
 	// A build script's probe of the compiler, as `rustversion` and `autocfg` make, runs the
 	// rustc cargo resolved, the one the glue builds with, rather than this nightly, so the
 	// check exports no item a nightly probe enables that the glue's build then lacks. It
@@ -69,7 +68,7 @@ fn compile(args: Vec<String>, rustc: &Path, wrapped: bool) -> ExitCode {
 		return ExitCode::FAILURE;
 	}
 	let job = match wrapped {
-		true => job(&args),
+		true => job(&args, backend),
 		false => Ok(None),
 	};
 	// mbx defers to a workspace wrapper, so it caches a workspace crate only when the wrapper
@@ -86,15 +85,15 @@ fn compile(args: Vec<String>, rustc: &Path, wrapped: bool) -> ExitCode {
 
 /// The job for a crate cargo `wrapped`, with `args` as cargo passed them: the walk of the
 /// glue, the export of the facade, or `None` for a crate the export only compiles.
-fn job(args: &[String]) -> Result<Option<rust2_driver::rustc::Job>, String> {
+fn job(args: &[String], backend: &'static dyn Backend) -> Result<Option<rust2_driver::rustc::Job>, String> {
 	// The job reads rustc's own arguments, as `rust2_driver::rustc::run` passes them: an
 	// argfile's read, and the wrapped rustc's path gone.
 	let early = rustc_session::EarlyDiagCtxt::new(rustc_session::config::ErrorOutputType::default());
 	let args = [&args[..1], &rustc_driver::args::arg_expand_all(&early, &args[2..])].concat();
-	if let Some(walk) = crate::wasm::Walk::for_args(&args)? {
+	if let Some(walk) = crate::wasm::Walk::for_args(&args, backend)? {
 		return Ok(Some(Box::new(walk)));
 	}
-	Ok(Export::for_args(&args)?.map(|job| Box::new(job) as rust2_driver::rustc::Job))
+	Ok(Export::for_args(&args, backend)?.map(|job| Box::new(job) as rust2_driver::rustc::Job))
 }
 
 /// Run `rustc` with `args`, exiting as it does.
@@ -133,16 +132,16 @@ fn without(args: &[String], added: &[String]) -> Vec<String> {
 
 /// What cargo passes the crates of one target, as its query of that target shows it.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
-pub(crate) struct Recorded {
+pub struct Recorded {
 	/// The rustc cargo resolved, which the glue builds with.
-	pub(crate) rustc: PathBuf,
+	pub rustc: PathBuf,
 	/// The consumer's rustflags for the target, from wherever cargo read them.
-	pub(crate) flags: Vec<String>,
+	pub flags: Vec<String>,
 }
 
 impl Recorded {
 	/// The file in `dir` [`record`] writes into.
-	pub(crate) fn path(dir: &Path) -> PathBuf {
+	pub fn path(dir: &Path) -> PathBuf {
 		dir.join("target.json")
 	}
 }
@@ -335,20 +334,14 @@ fn cfgs(printed: &str) -> Result<std::collections::BTreeMap<String, String>, Str
 		.collect())
 }
 
-/// The file in the export that holds its API, which `--baseline` reads back.
-pub(crate) const API_FILE: &str = "api.json";
-
 /// Compiles the facade, exporting its API after analysis.
 struct Export {
-	/// Each crate the facade builds with, as [`config::env::CRATES`] has them.
-	crates: std::collections::BTreeMap<String, String>,
+	backend: &'static dyn Backend,
 	output: Output,
-	/// The facade's package, with the features rustc compiles it with.
-	facade: config::Package,
-	/// The facade's workspace's patches, for the glue's workspace.
-	patch: String,
-	/// The other targets' APIs to merge with this one's, as [`crate::merge::Target::write`]
-	/// wrote them.
+	/// The facade's package, with the features rustc compiles it with, and how the check
+	/// resolved it.
+	cargo: Cargo,
+	/// The other targets' APIs to merge with this one's, as [`Target::write`] wrote them.
 	merge: Vec<PathBuf>,
 	/// The directories a staged API's spans are relative to.
 	roots: Vec<PathBuf>,
@@ -360,7 +353,8 @@ struct Export {
 	profile: String,
 	/// The directory cargo builds the check's profile in, unless another's could share it.
 	profile_dir: Option<String>,
-	/// The target's `cfg`s as cargo gives a build script them, by [`ir::Profile::cfgs`].
+	/// The target's `cfg`s as cargo gives a build script them, by
+	/// [`rust2_ir::ir::Profile::cfgs`].
 	cfgs: Vec<std::collections::BTreeMap<String, String>>,
 	/// Cargo's `DEBUG` for the facade.
 	debug: bool,
@@ -380,12 +374,12 @@ enum Output {
 
 impl Export {
 	/// The job for this rustc invocation, if it compiles the facade's library.
-	fn for_args(args: &[String]) -> Result<Option<Self>, String> {
+	fn for_args(args: &[String], backend: &'static dyn Backend) -> Result<Option<Self>, String> {
 		let Some(line) = std::env::var_os(config::env::PACKAGE) else {
 			return Ok(None);
 		};
 		let line = (line.to_str()).ok_or_else(|| format!("{} is not UTF-8", config::env::PACKAGE))?;
-		let mut facade = config::Package::parse(line)?;
+		let mut facade: Package = config::parse(line)?;
 		if !rust2_driver::rustc::compiles_lib(args, &facade.name) {
 			return Ok(None);
 		}
@@ -458,10 +452,14 @@ impl Export {
 			})
 			.collect::<Result<_, String>>()?;
 		Ok(Some(Self {
-			crates,
+			backend,
 			output,
-			facade,
-			patch,
+			cargo: Cargo {
+				facade,
+				patch,
+				crates,
+				rust_version: std::env::var("CARGO_PKG_RUST_VERSION").ok(),
+			},
 			merge,
 			roots: config::span_roots(),
 			baseline,
@@ -502,17 +500,15 @@ impl Callbacks for Export {
 		if tcx.dcx().has_errors().is_some() {
 			return Compilation::Stop;
 		}
-		if crate::abi::prefix(&self.facade.lib).is_none() {
-			let lib = &self.facade.lib;
-			tcx.dcx().err(format!(
-				"rust2-ffi: the library `{lib}` names no C prefix: without its leading `_`s, its name starts with no letter"
-			));
+		let lib = &self.cargo.facade.lib;
+		if let Some(why) = self.backend.refuses(lib) {
+			tcx.dcx().err(format!("rust2-ffi: {why}"));
 			return Compilation::Stop;
 		}
 		let facade = collect::Facade {
-			root: self.facade.root(),
-			package: &self.facade.name,
-			crates: &self.crates,
+			root: self.cargo.facade.root(),
+			package: &self.cargo.facade.name,
+			crates: &self.cargo.crates,
 			profile: &self.profile,
 			profile_dir: self.profile_dir.as_deref(),
 			cfgs: &self.cfgs,
@@ -520,51 +516,43 @@ impl Callbacks for Export {
 			vars: &self.vars,
 		};
 		let spans = Spans::new(tcx.sess.source_map(), &self.roots);
-		let mut collected = collect::collect(tcx, &facade);
+		let mut collected = collect::collect(tcx, &facade, &spans);
 		if let Output::Census(dir) = &self.output {
-			let abi = Abi::new(&collected.api, &self.facade.lib);
-			// What Swift refuses fails the export too, so the census lists it with the rest.
-			let (api, swift) = swift_refused(&collected.api, &self.facade.lib);
 			let report = &mut collected.report;
-			report.refusals.extend(swift);
-			let text = census::render(&api, report, &abi.clashes, &|span| {
-				at(tcx, spans.diagnostic(span.source_callsite()))
+			let text = self.backend.census(&collected.api, report, lib, &|span| {
+				at(tcx, spans.diagnostic(spans.span(span).source_callsite()))
 			});
 			// A census reports what a crate uses, but a missed instance is the exporter's bug.
 			for refusal in &report.refusals {
-				if refusal.why.iter().any(|why| why.construct == collect::NOT_INFERRED) {
-					refuse(
-						tcx,
-						&spans,
-						refusal,
-						Some("inference missed an instance, a bug in rust2-ffi"),
-					);
+				if refusal.why.iter().any(|why| why.construct == NOT_INFERRED) {
+					let advice = Some("inference missed an instance, a bug in rust2-ffi");
+					emit(tcx, &spans, refused(refusal, advice));
 				}
 			}
-			if let Err(err) = write(&dir.join(format!("{}.md", report.package)), &text) {
+			if let Err(err) = rust2_ir::write(&dir.join(format!("{}.md", report.package)), &text) {
 				tcx.dcx().err(format!("rust2-ffi: {err}"));
 			}
 			return stop_on_errors(tcx);
 		}
 		let report = &collected.report;
 		for refusal in &report.refusals {
-			refuse(tcx, &spans, refusal, None);
+			emit(tcx, &spans, refused(refusal, None));
 		}
 		// Refusals still let the export go on to report each clash, but write nothing. Those
 		// of the CLI's later steps, the lockfile's and the web target's walk, come once the
 		// export is written, which they check.
-		let target = merge::Target {
+		let target = Target {
 			names: None,
-			package: self.facade.name.clone(),
-			features: self.facade.features.clone(),
+			package: self.cargo.facade.name.clone(),
+			features: self.cargo.facade.features.clone(),
 			api: collected.api,
 		};
 		let written = match &self.output {
 			Output::Census(_) => unreachable!("written above"),
 			Output::Api(_) if tcx.dcx().has_errors().is_some() => Ok(()),
-			Output::Api(path) => target.write(path, &spans),
+			Output::Api(path) => target.write(path),
 			Output::Dir(out) => match self.merged(tcx, &spans, target) {
-				Some(api) => self.export(tcx, &spans, api, out),
+				Some(target) => self.export(tcx, &spans, target, out),
 				_ => Ok(()),
 			},
 		};
@@ -575,69 +563,17 @@ impl Callbacks for Export {
 	}
 }
 
-/// `api` without what Swift refuses, and each it refuses as a census refusal: to a fixed
-/// point, since leaving out a function that throws an object bare can make that object
-/// noncopyable, refusing another that throws it inside a value. Swift exports the API
-/// without what takes a JNI value, as the export does.
-fn swift_refused(api: &Api, lib: &str) -> (Api, Vec<collect::Refusal>) {
-	let mut api = api.clone();
-	let mut refused = Vec::new();
-	loop {
-		let abi = Abi::new(&api, lib);
-		let rest = api.without_jni();
-		// A function refused for each of several reasons is one refusal of them all, its
-		// reasons in a row. A field's accessors are apart from a method of its name.
-		let mut found: Vec<(bool, collect::Refusal)> = Vec::new();
-		for r in crate::swift::refusals(&abi.without_jni(&rest)) {
-			let why = collect::Why {
-				construct: r.construct,
-				detail: String::new(),
-				note: None,
-			};
-			let path = r.function.shown[1..].join("::");
-			let field = matches!(r.function.access, ir::Access::Field { .. });
-			match found.last_mut() {
-				Some((was, last)) if *was == field && last.path == path => last.why.push(why),
-				_ => found.push((
-					field,
-					collect::Refusal {
-						path,
-						kind: r.kind,
-						span: r.function.span,
-						why: vec![why],
-					},
-				)),
-			}
-		}
-		if found.is_empty() {
-			return (api, refused);
-		}
-		let gone: FxHashSet<(bool, &str)> = found.iter().map(|(field, r)| (*field, r.path.as_str())).collect();
-		let keep = |methods: &mut Vec<ir::Function>| {
-			methods.retain(|f| {
-				let field = matches!(f.access, ir::Access::Field { .. });
-				!gone.contains(&(field, f.shown[1..].join("::").as_str()))
-			})
-		};
-		api.records.iter_mut().for_each(|r| keep(&mut r.methods));
-		api.enums.iter_mut().for_each(|e| keep(&mut e.methods));
-		api.objects.iter_mut().for_each(|o| keep(&mut o.methods));
-		keep(&mut api.functions);
-		refused.extend(found.into_iter().map(|(_, r)| r));
-	}
-}
-
 impl Export {
 	/// This target's API merged with the other targets', or none once a difference
 	/// between two of them is an error.
-	fn merged(&self, tcx: TyCtxt<'_>, spans: &Spans<'_>, ours: merge::Target) -> Option<merge::Target> {
+	fn merged(&self, tcx: TyCtxt<'_>, spans: &Spans<'_>, ours: Target) -> Option<Target> {
 		if self.merge.is_empty() {
 			return Some(ours);
 		}
 		let mut apis = vec![ours.api.clone()];
 		let mut unmergeable = false;
 		for path in &self.merge {
-			let theirs = match merge::Target::read(path, spans) {
+			let theirs = match read(path, spans) {
 				Ok(theirs) => theirs,
 				Err(err) => {
 					tcx.dcx().err(format!("rust2-ffi: {err}"));
@@ -679,7 +615,7 @@ impl Export {
 		if unmergeable {
 			return None;
 		}
-		let (api, differs) = merge::merge(apis);
+		let (api, differs) = rust2_ir::merge::merge(apis);
 		for differs in &differs {
 			let (mut first, mut second) = (&differs.first, &differs.second);
 			// Where a staged span's file is not on this host as it was, the error is at the other.
@@ -687,208 +623,48 @@ impl Export {
 				std::mem::swap(&mut first, &mut second);
 			}
 			let ((first, first_span), (second, second_span)) = (first, second);
-			let mut err = tcx.dcx().struct_span_err(
-				spans.diagnostic(*first_span),
-				format!(
-					"rust2-ffi: {} differs between {first} and {second}, which one binding cannot serve",
-					differs.what
-				),
-			);
-			err = match second_span.is_dummy() {
-				true => err.with_note(format!("{second}'s API was staged where its file is elsewhere")),
-				false => err.with_span_note(spans.diagnostic(*second_span), format!("on {second}, it is here")),
-			};
-			err.emit();
-		}
-		differs.is_empty().then_some(merge::Target { api, ..ours })
-	}
-
-	/// Read and validate the baseline once before comparing either compatibility layer.
-	fn baseline(&self, tcx: TyCtxt<'_>, spans: &Spans<'_>, ours: &merge::Target) -> Result<Option<merge::Target>, ()> {
-		let Some(path) = &self.baseline else {
-			return Ok(None);
-		};
-		let base = match merge::Target::read(path, spans) {
-			Ok(base) => base,
-			Err(err) => {
-				tcx.dcx().err(format!("rust2-ffi: the baseline: {err}"));
-				return Err(());
-			}
-		};
-		if base.package != ours.package {
-			tcx.dcx().err(format!(
-				"rust2-ffi: the baseline {} is package `{}`'s API, not `{}`'s",
-				path.display(),
-				base.package,
-				ours.package
-			));
-			return Err(());
-		}
-		Ok(Some(base))
-	}
-
-	/// The baseline's binding names, or an error if it lacks any language's. A baseline from
-	/// before names were kept still has its structure checked first, so its re-export accepts
-	/// no break that check would have reported.
-	fn baseline_names<'b>(&self, tcx: TyCtxt<'_>, base: &'b merge::Target) -> Option<&'b crate::lock::Names> {
-		let Some(names) = &base.names else {
-			tcx.dcx()
-				.err("rust2-ffi: the baseline lacks binding names; export it again with this rust2-ffi");
-			return None;
-		};
-		if ["C++", "Kotlin", "Swift", "Go", "Dart", "Python"]
-			.iter()
-			.any(|language| !names.contains_key(*language))
-		{
-			tcx.dcx()
-				.err("rust2-ffi: the baseline lacks a binding's name table; export it again with this rust2-ffi");
-			return None;
-		}
-		Some(names)
-	}
-
-	/// Compare one compatibility layer against the baseline: its structure, or with `names`,
-	/// the baseline's binding names and the export's, the names the generators made.
-	fn locked(
-		&self,
-		tcx: TyCtxt<'_>,
-		spans: &Spans<'_>,
-		base: &merge::Target,
-		abi: &Abi<'_>,
-		names: Option<(&crate::lock::Names, &crate::lock::Names)>,
-	) -> bool {
-		let path = self.baseline.as_ref().expect("baseline supplied");
-		let breaks = match names {
-			None => crate::lock::breaks(&base.api, abi.api, &self.facade.lib),
-			Some((then, now)) => crate::lock::name_breaks(then, now, &base.api, abi),
-		};
-		let help = format!(
-			"to accept the break, export without --baseline and replace {} with the export's {API_FILE}",
-			path.display()
-		);
-		for b in &breaks {
-			let what = format!("rust2-ffi: the API breaks the baseline at {}", b.what);
-			let err = match b.span.is_dummy() {
-				true => tcx.dcx().struct_err(what),
-				false => tcx.dcx().struct_span_err(spans.diagnostic(b.span), what),
-			};
-			err.with_help(help.clone()).emit();
-		}
-		breaks.is_empty()
-	}
-
-	/// Write the export of `api` into `out`, or fail on two items that share a C name.
-	/// Without a baseline or an error, an export of the same inputs as the last one into
-	/// `out`, whose files are all as it wrote them, writes only its API again: the checks it
-	/// skips passed on those inputs, as the last export recorded them only once all had.
-	fn export(&self, tcx: TyCtxt<'_>, spans: &Spans<'_>, mut target: merge::Target, out: &Path) -> Result<(), String> {
-		let prefix = crate::abi::prefix(&self.facade.lib).expect("checked before collecting");
-		let (reuse, go) = match (&self.reuse, &self.baseline) {
-			(Some(path), None) if tcx.dcx().has_errors().is_none() => {
-				let go = glue::go_module(out, &prefix)?;
-				let inputs = crate::reuse::Inputs {
-					target: &target,
-					facade: &self.facade,
-					patch: &self.patch,
-					crates: &self.crates,
-					out,
-					resolved: glue::resolve(out)?,
-					go: &go,
-					rust_version: std::env::var("CARGO_PKG_RUST_VERSION").ok(),
-				};
-				(Some(crate::reuse::Reuse::new(path.clone(), &inputs)?), Some(go))
-			}
-			_ => (None, None),
-		};
-		if let Some(reuse) = &reuse {
-			if let Some(names) = reuse.reused(out, &glue::Owned::of(out, &prefix))? {
-				target.names = Some(names);
-				return target.write(&out.join(API_FILE), spans);
-			}
-			reuse.forget()?;
-		}
-		let api = &target.api;
-		let abi = Abi::new(api, &self.facade.lib);
-		for (name, (first, first_span), (second, second_span)) in &abi.clashes {
-			tcx.dcx()
-				.struct_span_err(
-					spans.diagnostic(*second_span),
-					format!("rust2-ffi: {second} and {first} are both `{name}` in C"),
-				)
-				.with_span_note(spans.diagnostic(*first_span), format!("{first} is here"))
-				.emit();
-		}
-		// Swift exports the API without what takes a JNI value, which only Kotlin passes.
-		let rest = api.without_jni();
-		for refusal in crate::swift::refusals(&abi.without_jni(&rest)) {
-			let mut err = tcx.dcx().struct_span_err(
-				spans.diagnostic(refusal.function.span),
-				format!(
-					"rust2-ffi: cannot export {} `{}`: {}",
-					refusal.kind,
-					refusal.function.shown[1..].join("::"),
-					refusal.why
-				),
-			);
-			if let Some(help) = crate::help::of(refusal.construct) {
-				err = err.with_help(help);
-			}
-			err.emit();
-		}
-		for (constant, why) in crate::gate::refusals(api) {
-			let targets = api.named(constant.on).join(", ");
 			let what = format!(
-				"rust2-ffi: cannot export const `{}`, only on {targets}: {why}",
-				constant.path.join("::")
+				"rust2-ffi: {} differs between {first} and {second}, which one binding cannot serve",
+				differs.what
 			);
-			tcx.dcx().struct_span_err(spans.diagnostic(constant.span), what).emit();
+			let err = Diagnostic::new(Some(*first_span), what);
+			let err = match second_span.is_dummy() {
+				true => err.note(None, format!("{second}'s API was staged where its file is elsewhere")),
+				false => err.note(Some(*second_span), format!("on {second}, it is here")),
+			};
+			emit(tcx, spans, err);
 		}
-		let can_generate = tcx.dcx().has_errors().is_none();
-		let baseline = match self.baseline(tcx, spans, &target) {
-			Ok(base) => base,
-			Err(()) => return Ok(()),
-		};
-		let structure_kept = baseline
-			.as_ref()
-			.is_none_or(|base| self.locked(tcx, spans, base, &abi, None));
-		// A baseline without names fails the export, but the generators still run, so their
-		// own refusals show now rather than after the baseline is exported again.
-		let names = baseline.as_ref().map(|base| self.baseline_names(tcx, base));
-		let names_complete = names.is_none_or(|names| names.is_some());
-		let baseline = baseline.as_ref().zip(names.flatten());
-		if !can_generate {
-			return Ok(());
-		}
-		let go = match go {
-			Some(go) => go,
-			None => glue::go_module(out, &prefix)?,
-		};
-		let glue = glue::Crate {
-			abi: &abi,
-			facade: &self.facade,
-			patch: &self.patch,
-			crates: &self.crates,
-			go: &go,
-		};
-		let generated = glue.generate(out)?;
-		if let Some(path) = &self.baseline {
-			generated.check_baseline(path)?;
-		}
-		let names_kept =
-			baseline.is_none_or(|(base, names)| self.locked(tcx, spans, base, &abi, Some((names, &generated.names))));
-		if !structure_kept || !names_complete || !names_kept {
-			return Ok(());
-		}
-		let hashed = (reuse.as_ref())
-			.map(|_| crate::reuse::hashed(out, generated.files()))
-			.transpose()?;
-		let names = generated.write()?;
-		if let (Some(reuse), Some(files)) = (&reuse, hashed) {
-			reuse.record(files, &names)?;
-		}
-		target.names = Some(names);
-		target.write(&out.join(API_FILE), spans)
+		differs.is_empty().then_some(Target { api, ..ours })
 	}
+
+	/// Hand the export of `target` into `out` to the backend, with the baseline it must not
+	/// break, and report what it found.
+	fn export(&self, tcx: TyCtxt<'_>, spans: &Spans<'_>, target: Target, out: &Path) -> Result<(), String> {
+		let baseline = (self.baseline.as_deref()).map(|path| (path, read(path, spans)));
+		let job = Job {
+			target,
+			out,
+			cargo: &self.cargo,
+			reuse: self.reuse.as_deref(),
+			baseline,
+		};
+		let mut diagnostics = Diagnostics {
+			earlier: tcx.dcx().has_errors().is_some(),
+			list: Vec::new(),
+		};
+		let exported = self.backend.export(job, &mut diagnostics);
+		for diagnostic in diagnostics.list {
+			emit(tcx, spans, diagnostic);
+		}
+		exported
+	}
+}
+
+/// The API at `path`, with each span loaded where its file is on this host as it was.
+fn read(path: &Path, spans: &Spans<'_>) -> Result<Target, String> {
+	let mut target = Target::read(path)?;
+	spans.resolve(&mut target.api);
+	Ok(target)
 }
 
 fn stop_on_errors(tcx: TyCtxt<'_>) -> Compilation {
@@ -898,9 +674,9 @@ fn stop_on_errors(tcx: TyCtxt<'_>) -> Compilation {
 	}
 }
 
-/// Emits `refusal` as an error at its span, with every reason, any `advice`, its notes, and how to
+/// `refusal` as an error at its span, with every reason, any `advice`, its notes, and how to
 /// change the facade.
-fn refuse(tcx: TyCtxt<'_>, spans: &Spans<'_>, refusal: &collect::Refusal, advice: Option<&str>) {
+pub(crate) fn refused(refusal: &Refusal, advice: Option<&str>) -> Diagnostic {
 	let reasons: Vec<String> = refusal
 		.why
 		.iter()
@@ -909,8 +685,8 @@ fn refuse(tcx: TyCtxt<'_>, spans: &Spans<'_>, refusal: &collect::Refusal, advice
 			false => format!("{} `{}`", why.construct, why.detail),
 		})
 		.collect();
-	let mut err = tcx.dcx().struct_span_err(
-		spans.diagnostic(refusal.span),
+	let mut err = Diagnostic::new(
+		Some(refusal.span),
 		format!(
 			"rust2-ffi: cannot export {} `{}`: {}{}",
 			refusal.kind,
@@ -920,15 +696,32 @@ fn refuse(tcx: TyCtxt<'_>, spans: &Spans<'_>, refusal: &collect::Refusal, advice
 		),
 	);
 	for (span, note) in refusal.why.iter().filter_map(|why| why.note.as_ref()) {
-		err = err.with_span_note(spans.diagnostic(*span), note.clone());
+		err = err.note(Some(*span), note.clone());
 	}
 	// One note a construct, in the order found, though several reasons may share one.
 	let mut helped: Vec<&str> = Vec::new();
-	for help in refusal.why.iter().filter_map(|why| crate::help::of(why.construct)) {
+	for help in refusal.why.iter().filter_map(|why| rust2_ir::help::of(why.construct)) {
 		if !helped.contains(&help) {
 			helped.push(help);
-			err = err.with_help(help);
+			err = err.help(help);
 		}
+	}
+	err
+}
+
+/// Emit `diagnostic`, each span as the compiler holds it.
+fn emit(tcx: TyCtxt<'_>, spans: &Spans<'_>, diagnostic: Diagnostic) {
+	let at = |span: SourceSpan| spans.diagnostic(spans.span(span));
+	let mut err = match diagnostic.span {
+		Some(span) => tcx.dcx().struct_span_err(at(span), diagnostic.message),
+		None => tcx.dcx().struct_err(diagnostic.message),
+	};
+	for child in diagnostic.children {
+		err = match child {
+			Child::Note(Some(span), note) => err.with_span_note(at(span), note),
+			Child::Note(None, note) => err.with_note(note),
+			Child::Help(help) => err.with_help(help),
+		};
 	}
 	err.emit();
 }
@@ -950,41 +743,6 @@ fn at(tcx: TyCtxt<'_>, span: Span) -> String {
 		None => name,
 	};
 	format!("{name}:{line}:{col}")
-}
-
-/// Write `text` to `path` unless it already holds it, so its mtime moves only on a change.
-/// A changed file is written beside `path` and renamed over it, so a reader sees the old
-/// content or the new, never neither or part, and a link at `path` goes and leaves what it
-/// points to.
-pub(crate) fn write(path: &Path, text: &str) -> Result<(), String> {
-	if std::fs::read(path).is_ok_and(|old| old == text.as_bytes()) {
-		return Ok(());
-	}
-	let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
-		return Err(format!("writing {}: not a file path", path.display()));
-	};
-	std::fs::create_dir_all(dir).map_err(|err| format!("creating {}: {err}", dir.display()))?;
-	let mut temp = std::ffi::OsString::from(".");
-	temp.push(name);
-	temp.push(".rust2-ffi");
-	let temp = dir.join(temp);
-	// A link left at the temporary path goes first, so the write cannot follow it.
-	match std::fs::remove_file(&temp) {
-		Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
-			return Err(format!("removing {}: {err}", temp.display()));
-		}
-		_ => {}
-	}
-	std::fs::File::options()
-		.write(true)
-		.create_new(true)
-		.open(&temp)
-		.and_then(|mut file| std::io::Write::write_all(&mut file, text.as_bytes()))
-		.map_err(|err| format!("writing {}: {err}", temp.display()))?;
-	std::fs::rename(&temp, path).map_err(|err| {
-		let _ = std::fs::remove_file(&temp);
-		format!("writing {}: {err}", path.display())
-	})
 }
 
 #[cfg(test)]

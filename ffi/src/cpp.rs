@@ -2915,7 +2915,7 @@ mod tests {
 						krate: "ns".into(),
 						outside: 1,
 					},
-					span: rustc_span::DUMMY_SP,
+					span: rust2_ir::SourceSpan::DUMMY,
 					on: crate::ir::On::ALL,
 					docs: String::new(),
 					deprecated: None,

@@ -18,7 +18,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use rustc_span::Span;
+use rust2_ir::SourceSpan;
 
 use crate::ir::{
 	Access, Api, Closure, Dyn, Family, Function, Home, Int, Jni, Literal, Mutability, On, Order, Param, Receiver, Type,
@@ -26,7 +26,7 @@ use crate::ir::{
 
 /// A C name one item claims twice, which no rename can tell apart: the name, then what
 /// claimed it first and second.
-pub(crate) type Clash = (String, (String, Span), (String, Span));
+pub(crate) type Clash = (String, (String, SourceSpan), (String, SourceSpan));
 
 /// What a C name names, which a clash renames: a type, a function by its address in the
 /// API, a constant by its path, or a tuple by its elements.
@@ -54,7 +54,7 @@ struct Owner {
 struct Claim {
 	name: String,
 	what: String,
-	span: Span,
+	span: SourceSpan,
 	owner: Option<Owner>,
 }
 
@@ -792,7 +792,7 @@ impl<'a> Abi<'a> {
 	fn scoped(&self) -> Vec<Clash> {
 		let api = self.api;
 		let mut clashes = Vec::new();
-		let mut scope = |names: Vec<(String, String)>, span: Span| {
+		let mut scope = |names: Vec<(String, String)>, span: SourceSpan| {
 			for (k, (name, what)) in names.iter().enumerate() {
 				if let Some((_, first)) = names[..k].iter().find(|(other, _)| other == name) {
 					clashes.push((name.clone(), (first.clone(), span), (what.clone(), span)));
@@ -1748,7 +1748,7 @@ impl<'a> Abi<'a> {
 		Some((back, export, handed))
 	}
 
-	fn claim(&mut self, name: String, what: String, span: Span, owner: Option<Owner>) {
+	fn claim(&mut self, name: String, what: String, span: SourceSpan, owner: Option<Owner>) {
 		self.claims.push(Claim {
 			name,
 			what,
@@ -1801,7 +1801,7 @@ impl<'a> Abi<'a> {
 			.first()
 			.map(|r| r.span)
 			.or_else(|| api.objects.first().map(|o| o.span))
-			.unwrap_or(rustc_span::DUMMY_SP);
+			.unwrap_or(SourceSpan::DUMMY);
 		// C's runtime, then what C++'s adds in the namespace its types share, Kotlin's in its
 		// package, and Swift's in its module and the atomics header its runtime adds.
 		for runtime in [
@@ -2150,7 +2150,7 @@ impl<'a> Abi<'a> {
 		item: &Item,
 		name: &str,
 		what: &str,
-		span: Span,
+		span: SourceSpan,
 		traits: crate::ir::Traits,
 		owned: bool,
 	) {
