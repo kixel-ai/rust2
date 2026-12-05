@@ -541,8 +541,8 @@ impl Owned {
 			&& std::fs::read_to_string(&manifest).is_ok_and(|manifest| manifest.starts_with(LEGACY_STD));
 		let mut stale = vec![
 			out.join("include").join(prefix),
-			// rust2-std's headers and module map: one an earlier rust2-ffi wrote there and this
-			// one does not, such as a `module.modulemap`, would still define a clang module.
+			// rust2-std's headers and module map: a file another rust2-ffi wrote there and this
+			// one does not, such as a module map, would still define a clang module.
 			out.join("include").join("rust2"),
 			out.join("go"),
 			out.join("web"),
