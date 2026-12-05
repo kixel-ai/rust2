@@ -332,8 +332,8 @@ let bytesCopyOf: (b: Bytes) => Uint8Array | undefined;
 /**
  * Bytes a call returns. `slice()` copies them into a `Uint8Array`, `at(i)` reads one, and
  * passed to a call into the library that returned them, they cross with no copy, and into
- * another, as a copy. Past a
- * length the binding picks, they are Rust's own buffer, lent in place, which disposing
+ * another export's web or Node library, as a copy. Past a length the binding picks, they
+ * are Rust's own buffer, lent in place, which disposing
  * frees, as `using` does, or else the garbage collector; up to it, a copy, which reads and
  * disposes the same. A read after disposing throws. No view of Rust's buffer reaches a
  * caller: it would outlive the buffer, and write what other owners of the bytes read.

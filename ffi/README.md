@@ -1438,10 +1438,12 @@ crates in Cargo's order, which can name them all: moq's
 `mux::catalog::Producer<hang::catalog::Extra>` is in `mux`. The packages' import path is
 the module of the module `go/` is in, as Go finds it: that of a `go.mod` in `go/` itself,
 which the export keeps as it is, as a release's names its module path, but for one in its
-own form, which it brings to its checkout's rust2-std requirement, and one requiring no
+own form, which it brings to its checkout's rust2-std requirement, from an earlier std ABI's
+module path too, and one requiring no
 version of rust2-std's Go module, which gains that requirement; or else of the `go.mod`
 above `--out`, with the path to `go/`, which must require rust2-std's Go module itself
-(`go get rust2.kixel.ai/std@v<version>`, as Go's error says), each as `go mod edit -json`
+(`go get rust2.kixel.ai/std/v<ABI>@v<version>`, or `rust2.kixel.ai/std` at std ABI 1, as
+Go's error says), each as `go mod edit -json`
 reads it; or else
 `<prefix>`, the module of the `go.mod` the export writes in `go/`, which a caller requires and
 replaces with that directory, requiring rust2-std's Go module. The export needs `go` on

@@ -61,7 +61,12 @@ const CONVERSIONS: &str = include_str!("../runtime/ffi_cgo.go");
 /// is the std ABI, at `/vN` past 1 as Go's semantic import versioning has it, so no `go get -u`
 /// moves a binding onto another ABI's.
 pub(crate) fn std_module() -> String {
-	match crate::glue::STD_ABI {
+	std_module_of(crate::glue::STD_ABI)
+}
+
+/// rust2-std's Go module at std ABI `abi`.
+pub(crate) fn std_module_of(abi: u32) -> String {
+	match abi {
 		1 => "rust2.kixel.ai/std".to_string(),
 		abi => format!("rust2.kixel.ai/std/v{abi}"),
 	}
