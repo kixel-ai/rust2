@@ -20,6 +20,11 @@ pub struct Plan {
 	/// or a first release, so the release needs a gated Release PR rather than a direct patch push.
 	pub requires_gate: bool,
 	pub crates: Vec<CratePlan>,
+	/// Crates the registry lacks entirely, whose first upload needs a token because Trusted
+	/// Publishing can be configured only for an existing crate. A crate with only prereleases
+	/// published is `new` but already exists.
+	#[serde(skip)]
+	pub bootstrap: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -186,7 +191,11 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 
 	let outputs = solve::solve(&inputs);
 	let mut plans = Vec::new();
+	let mut bootstrap = Vec::new();
 	for ((input, output), (entries, changes)) in inputs.into_iter().zip(outputs).zip(details) {
+		if entries.is_empty() {
+			bootstrap.push(input.name.clone());
+		}
 		let published = input.published.as_ref();
 		if published != Some(&output.next)
 			&& let Some(taken) = entries.iter().find(|e| e.vers == output.next)
@@ -234,6 +243,7 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 			.iter()
 			.any(|p| p.breaking || matches!(p.kind, Kind::Minor | Kind::Major | Kind::New)),
 		crates: plans,
+		bootstrap,
 	})
 }
 
@@ -286,18 +296,11 @@ impl Plan {
 			"ungated: patch-only"
 		};
 		writeln!(out, "\n{verdict}").unwrap();
-		// Trusted Publishing can be configured only for a crate already on crates.io.
-		let new: Vec<&str> = self
-			.crates
-			.iter()
-			.filter(|c| c.kind == Kind::New)
-			.map(|c| c.name.as_str())
-			.collect();
-		if !new.is_empty() {
+		if !self.bootstrap.is_empty() {
 			writeln!(
 				out,
 				"first publish, with a token and then a Trusted Publishing registration: {}",
-				new.join(", ")
+				self.bootstrap.join(", ")
 			)
 			.unwrap();
 		}

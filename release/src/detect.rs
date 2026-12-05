@@ -103,19 +103,24 @@ impl Repo<'_> {
 
 	/// A file at `rev`, or none if it did not exist there.
 	fn show(&self, rev: &str, path: &str) -> Result<Option<String>> {
-		let spec = format!("{rev}:{path}");
-		let exists = Command::new("git")
+		if !self.exists(rev, path)? {
+			return Ok(None);
+		}
+		self.git(&["show", &format!("{rev}:{path}")]).map(Some)
+	}
+
+	/// Whether `path` exists at `rev`; a revision that does not resolve, such as a root
+	/// commit's parent, holds nothing.
+	fn exists(&self, rev: &str, path: &str) -> Result<bool> {
+		let status = Command::new("git")
 			.arg("-C")
 			.arg(self.root)
-			.args(["cat-file", "-e", &spec])
+			.args(["cat-file", "-e", &format!("{rev}:{path}")])
 			// A missing path is an answer here, not an error to print.
 			.stderr(std::process::Stdio::null())
 			.status()
 			.context("running git")?;
-		if !exists.success() {
-			return Ok(None);
-		}
-		self.git(&["show", &spec]).map(Some)
+		Ok(status.success())
 	}
 
 	/// The commit `<crate>-v<version>` tags.
@@ -178,7 +183,12 @@ impl Repo<'_> {
 		// Markdown that code compiles in as data ships like code; documentation does not.
 		let compiled = compiled_inputs(&[&baseline.dir, &krate.dir], &baseline.files)?;
 		let mut files = BTreeSet::new();
-		let shipped_code = |f: &str| !generated(f) && (code(f) || compiled.contains(f)) && !copied.contains(f);
+		// A copied file the crate itself holds and compiles in as data still ships as code.
+		let shipped_code = |f: &str| {
+			!generated(f)
+				&& (code(f) || compiled.contains(f))
+				&& (!copied.contains(f) || (compiled.contains(f) && krate.dir.join(f).is_file()))
+		};
 		for inner in baseline.files.iter().filter(|f| shipped_code(f)) {
 			match std::fs::read(krate.dir.join(inner)) {
 				Ok(now) => {
@@ -267,7 +277,7 @@ impl Repo<'_> {
 			"log",
 			"--no-renames",
 			"--diff-merges=first-parent",
-			"--format=%x1e%H%x1f%s%x1f%b%x1f",
+			"--format=%x00%H%x00%s%x00%b",
 			"--name-only",
 			"-z",
 			&range,
@@ -283,19 +293,17 @@ impl Repo<'_> {
 				|| (follow_root && path == root.as_bytes())
 				|| ignores.iter().any(|i| path == i.as_bytes())
 		};
-		for record in log.split(|&b| b == 0x1e).skip(1) {
-			let mut fields = record.splitn(4, |&b| b == 0x1f);
-			let (sha, subject, body, paths) = (fields.next(), fields.next(), fields.next(), fields.next());
-			let (Some(sha), Some(subject), Some(body), Some(paths)) = (sha, subject, body, paths) else {
-				anyhow::bail!("unexpected git log record: {:?}", String::from_utf8_lossy(record));
-			};
-			// The format ends in a NUL, and a commit naming files then starts them on a new line.
-			let paths = paths.strip_prefix(b"\0").unwrap_or(paths);
-			let paths = paths.strip_prefix(b"\n").unwrap_or(paths);
+		for LogRecord {
+			sha,
+			subject,
+			body,
+			paths,
+		} in log_records(&log)?
+		{
 			// A path Cargo could ship is UTF-8, so a lossy name matches nothing shipped.
 			let paths: Vec<String> = paths
-				.split(|&b| b == 0)
-				.filter(|p| !p.is_empty() && relevant(p))
+				.into_iter()
+				.filter(|p| relevant(p))
 				.map(|p| String::from_utf8_lossy(p).into_owned())
 				.collect();
 			if paths.is_empty() {
@@ -317,11 +325,23 @@ impl Repo<'_> {
 				&& paths.contains(&root)
 				&& self.inherits_moved(sha, &root, &manifest_path(at), &differ, &current)?;
 			// Packages nested in the crate where it lived then, which ship on their own.
-			let nested_then = if at == dir {
+			let mut nested_then = if at == dir {
 				nested_now.clone()
 			} else {
 				self.packages_under(sha, at)?
 			};
+			// A commit splitting a package out of the crate also takes its files from the crate,
+			// so a package counts as nested only if it was there before the commit too.
+			let parent = format!("{sha}^");
+			let mut kept = Vec::new();
+			for n in nested_then {
+				let full = if at.is_empty() { n.clone() } else { format!("{at}/{n}") };
+				let touched = paths.iter().any(|p| Path::new(p).starts_with(&full));
+				if !touched || self.exists(&parent, &manifest_path(&full))? {
+					kept.push(n);
+				}
+			}
+			nested_then = kept;
 			let files: Vec<String> = paths
 				.iter()
 				.filter_map(|path| ours_in(at, &nested_then, path))
@@ -402,6 +422,53 @@ impl Repo<'_> {
 			.filter(|f| after.get(*f) != before.get(*f))
 			.any(|f| differ.contains(f) && (then.covers(f) || current.covers(f))))
 	}
+}
+
+/// One commit of `git log -z --name-only --format=%x00%H%x00%s%x00%b`.
+#[derive(Debug, PartialEq, Eq)]
+struct LogRecord<'a> {
+	sha: &'a [u8],
+	subject: &'a [u8],
+	body: &'a [u8],
+	paths: Vec<&'a [u8]>,
+}
+
+/// Split a NUL-delimited log into commits. Each starts with an empty token, which no path can
+/// be, then its hash, subject, and body (any of which bytes a path may also hold), then its
+/// paths, the first behind the newline Git puts after a commit's header.
+fn log_records(log: &[u8]) -> Result<Vec<LogRecord<'_>>> {
+	let mut tokens = log.split(|&b| b == 0).peekable();
+	let mut records = Vec::new();
+	while let Some(marker) = tokens.next() {
+		// The last commit's closing NUL.
+		if marker.is_empty() && tokens.peek().is_none() {
+			break;
+		}
+		ensure!(
+			marker.is_empty(),
+			"unexpected git log token: {:?}",
+			String::from_utf8_lossy(marker)
+		);
+		let (Some(sha), Some(subject), Some(body)) = (tokens.next(), tokens.next(), tokens.next()) else {
+			anyhow::bail!("truncated git log record");
+		};
+		let mut paths = Vec::new();
+		while let Some(path) = tokens.next_if(|t| !t.is_empty()) {
+			paths.push(match paths.is_empty() {
+				true => path
+					.strip_prefix(b"\n")
+					.context("git log paths without their newline")?,
+				false => path,
+			});
+		}
+		records.push(LogRecord {
+			sha,
+			subject,
+			body,
+			paths,
+		});
+	}
+	Ok(records)
 }
 
 /// Where an unpacked archive's crate lived in its repository, from `.cargo_vcs_info.json`.
@@ -581,13 +648,7 @@ fn data_includes(source: &str) -> Vec<(bool, String)> {
 		else {
 			continue;
 		};
-		let before = source[..at].trim_end();
-		let ident = before
-			.strip_suffix('=')
-			.map(str::trim_end)
-			.and_then(|b| b.strip_suffix("doc"))
-			.is_some_and(|b| !b.ends_with(|c: char| c.is_alphanumeric() || c == '_'));
-		if ident {
+		if in_doc_attribute(&source[..at]) {
 			continue;
 		}
 		let Some(arg) = rest.trim_start().strip_prefix(['(', '[', '{']) else {
@@ -614,6 +675,32 @@ fn data_includes(source: &str) -> Vec<(bool, String)> {
 		}
 	}
 	found
+}
+
+/// Whether source ending in `before` is inside a `#[...]` or `#![...]` attribute whose
+/// arguments set `doc = ...`, however deeply the include sits in macro calls there.
+fn in_doc_attribute(before: &str) -> bool {
+	let mut depth = 0usize;
+	for (i, c) in before.char_indices().rev() {
+		match c {
+			']' => depth += 1,
+			'[' if depth > 0 => depth -= 1,
+			'[' => {
+				let head = before[..i].trim_end();
+				if head.strip_suffix('!').unwrap_or(head).ends_with('#') {
+					let attribute = &before[i + 1..];
+					return attribute.match_indices("doc").any(|(at, _)| {
+						let ident_before = attribute[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_');
+						!ident_before && attribute[at + 3..].trim_start().starts_with('=')
+					});
+				}
+			}
+			// Attributes hold no statements, so the search ends at the last one.
+			';' if depth == 0 => return false,
+			_ => {}
+		}
+	}
+	false
 }
 
 /// The value of the string literal `text` starts with, plain or raw.
@@ -1036,6 +1123,9 @@ const C: &str = include_str! { "esc\"aped.md" };
 const D: &[u8] = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/data/list.md"));
 const E: &str = include_str!(some_macro!());
 fn undocumented() -> &'static str { include_str!("doc.md") }
+#[doc = concat!("# Guide\n", include_str!("guide.md"))]
+#[cfg_attr(docsrs, doc = concat!(include_str!("g2.md")))]
+const F: [&str; 1] = [include_str!("list.md")];
 "###;
 		assert_eq!(
 			data_includes(source),
@@ -1045,10 +1135,34 @@ fn undocumented() -> &'static str { include_str!("doc.md") }
 				(false, "esc\"aped.md".to_string()),
 				(true, "/data/list.md".to_string()),
 				(false, "doc.md".to_string()),
+				(false, "list.md".to_string()),
 			]
 		);
 		assert_eq!(normalize("src/a", "../b/./c.md").as_deref(), Some("src/b/c.md"));
 		assert_eq!(normalize("src", "../../c.md"), None);
+	}
+
+	#[test]
+	fn log_records_keep_paths_whole() {
+		// An empty commit, then one whose paths hold the bytes a header could.
+		let log = b"\0aaa\0empty\0\0\0bbb\0s\0body\n\0\nx\x1ey\0\x1f\0";
+		assert_eq!(
+			log_records(log).unwrap(),
+			[
+				LogRecord {
+					sha: b"aaa",
+					subject: b"empty",
+					body: b"",
+					paths: vec![],
+				},
+				LogRecord {
+					sha: b"bbb",
+					subject: b"s",
+					body: b"body\n",
+					paths: vec![b"x\x1ey", b"\x1f"],
+				},
+			]
+		);
 	}
 
 	#[test]
