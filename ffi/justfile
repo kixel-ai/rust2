@@ -680,8 +680,10 @@ swift-std:
     #!/usr/bin/env bash
     set -euo pipefail
     out=target/swift-std
-    # Built once for each source and compiler.
-    stamp="$(cat runtime/std.swift runtime/std.h runtime/module.modulemap | sha256sum) $(swiftc --version 2>&1)"
+    # Built once for each source and compiler, each its own assignment so a failure stops here.
+    digest=$(cat runtime/std.swift runtime/std.h runtime/module.modulemap | sha256sum)
+    compiler=$(swiftc --version 2>&1)
+    stamp="$digest $compiler"
     [ "$(cat "$out/stamp" 2> /dev/null)" != "$stamp" ] || exit 0
     rm -rf "$out"
     mkdir -p "$out"
