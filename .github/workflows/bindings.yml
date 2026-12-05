@@ -36,6 +36,10 @@ on:
         description: Build every host's packages a second time, from a second checkout and export, and fail unless the bytes match
         default: false
         type: boolean
+      checkout-std:
+        description: Build the glue with the rust2-std of the caller's own checkout, ffi/runtime/std, which crates.io may not hold yet, in place of the published one; for rust2's own tests, as no other checkout holds it
+        default: false
+        type: boolean
       c-check:
         description: A C or C++ program built by clean CMake and pkg-config consumers of each C archive, or a directory holding it as check.c or check.cpp beside the headers it includes
         default: ''
@@ -178,7 +182,7 @@ jobs:
           ref: ${{ steps.identity.outputs.workflow_sha }}
           path: rust2
           persist-credentials: false
-      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         if: steps.mode.outputs.fixture == 'true'
         with:
           tool: just
@@ -249,7 +253,7 @@ jobs:
           ref: ${{ needs.facts.outputs.rust2-sha }}
           path: rust2
           persist-credentials: false
-      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         if: needs.facts.outputs.fixture == 'true'
         with:
           tool: just
@@ -351,7 +355,7 @@ jobs:
           ref: ${{ needs.facts.outputs.rust2-sha }}
           path: rust2
           persist-credentials: false
-      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         if: needs.facts.outputs.fixture == 'true'
         with:
           tool: just
@@ -400,6 +404,9 @@ jobs:
           TARGETS: ${{ matrix.targets }}
           BASELINE: ${{ needs.facts.outputs.baseline }}
           GO_MODULE: ${{ inputs.go-module }}
+          # Each build's own checkout's runtime, which the export names relative to itself, so
+          # both builds write the same manifest.
+          RUST2_STD: ${{ inputs.checkout-std && format('{0}/source/ffi/runtime/std', github.workspace) || '' }}
         run: |
           read -ra targets <<< "$TARGETS"
           baseline=()
@@ -457,6 +464,7 @@ jobs:
           HOST: ${{ matrix.host }}
           GROUP: ${{ inputs.maven-group }}
           SCOPE: ${{ inputs.scope }}
+          RUST2_STD: ${{ inputs.checkout-std && format('{0}/again/source/ffi/runtime/std', github.workspace) || '' }}
         run: |
           read -ra targets <<< "$TARGETS"
           kotlin=()
@@ -607,7 +615,7 @@ jobs:
           ref: ${{ needs.facts.outputs.rust2-sha }}
           path: rust2
           persist-credentials: false
-      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         if: needs.facts.outputs.fixture == 'true'
         with:
           tool: just
@@ -922,7 +930,7 @@ jobs:
           ref: ${{ needs.facts.outputs.rust2-sha }}
           path: rust2
           persist-credentials: false
-      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         if: needs.facts.outputs.web-fixture == 'true'
         with:
           tool: just
@@ -963,6 +971,8 @@ jobs:
           WEB_EXAMPLE: ${{ inputs.web-example }}
           WEB_CHECK: ${{ inputs.web-check }}
           REPRODUCE: ${{ inputs.reproduce }}
+          RUST2_STD: ${{ inputs.checkout-std && format('{0}/source/ffi/runtime/std', github.workspace) || '' }}
+          AGAIN_STD: ${{ inputs.checkout-std && format('{0}/again/source/ffi/runtime/std', github.workspace) || '' }}
         run: |
           if [[ "$(realpath -m "source/$WEB_MANIFEST")" == "$(realpath -m "source/$MANIFEST")" ]]; then
             if [[ -n "$WEB_FEATURES$WEB_EXAMPLE" ]]; then
@@ -983,7 +993,7 @@ jobs:
           # The build again, from the second checkout, which must pack the same tarball.
           if [[ "$REPRODUCE" == true ]]; then
             cd again
-            python3 -I ../rust2/ffi/release/package.py web --manifest-path "source/$WEB_MANIFEST" --features "$features" --scope "$SCOPE" --version "$VERSION" --example "" --out web --size-limit-percent "$SIZE_LIMIT_PERCENT"
+            RUST2_STD=$AGAIN_STD python3 -I ../rust2/ffi/release/package.py web --manifest-path "source/$WEB_MANIFEST" --features "$features" --scope "$SCOPE" --version "$VERSION" --example "" --out web --size-limit-percent "$SIZE_LIMIT_PERCENT"
             python3 -I ../rust2/ffi/release/package.py same ../web web
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -1042,7 +1052,7 @@ jobs:
           ref: ${{ needs.facts.outputs.rust2-sha }}
           path: rust2
           persist-credentials: false
-      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         if: needs.facts.outputs.fixture == 'true'
         with:
           tool: just
@@ -1162,7 +1172,7 @@ jobs:
             ffi/release
             ffi/runtime
           persist-credentials: false
-      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         if: needs.facts.outputs.fixture == 'true'
         with:
           tool: just
@@ -1414,7 +1424,7 @@ jobs:
             LICENSE-MIT
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         if: needs.facts.outputs.fixture == 'true'
         with:
           tool: just
@@ -1603,7 +1613,7 @@ jobs:
           path: rust2
           sparse-checkout: ffi/release
           persist-credentials: false
-      - uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         if: needs.facts.outputs.fixture == 'true'
         with:
           tool: just

@@ -319,9 +319,6 @@ pub fn emit(mut f: Function) -> Result<(String, bool), String> {
 			.collect::<Vec<_>>()
 			.join(" ");
 		let ret = s.loop_ret(l);
-		if std::env::var_os("RUST2_LEAN_DEBUG").is_some() {
-			eprintln!("== {}\n{}", s.loop_name(l), p.block(&body, 1));
-		}
 		out += &format!(
 			"def {}{} {sig} : Rust.M {ret} := do\n{}partial_fixpoint\n\n",
 			s.loop_name(l),
@@ -332,9 +329,6 @@ pub fn emit(mut f: Function) -> Result<(String, bool), String> {
 	p.in_loop.set(false);
 	let mut body = main;
 	fold_returns(&mut body, f);
-	if std::env::var_os("RUST2_LEAN_DEBUG").is_some() {
-		eprintln!("== {}\n{}", f.name, p.block(&body, 1));
-	}
 	let params: Vec<usize> = f
 		.params
 		.iter()

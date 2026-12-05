@@ -388,12 +388,6 @@
                       export PATH="$RUST2_CARGO_SHIM:$PATH"
                     fi
                     unset shim
-                    # A clone-local core.hooksPath of .githooks runs the checked-out branch's hooks
-                    # and overrides the hooks a global config sets for the org's clones. Clear only
-                    # that value, leaving any other a clone chose.
-                    if [ "$(git config --local core.hooksPath 2>/dev/null || true)" = .githooks ]; then
-                      git config --local --unset core.hooksPath
-                    fi
                   ''
                   + pkgs.lib.optionalString drivers ''
                     # Each driver's recipes write scratch into a plain target/ beside them, which no
@@ -485,8 +479,7 @@
             inherit hermes;
           };
           # `just bench` enters this shell; the nightly toolchain stays off PATH
-          # so stable remains the default. It holds only what the benchmark runs:
-          # a PR runs bench.yml only when this shell changes derivation.
+          # so stable remains the default. It holds only what the benchmark runs.
           devShells.build-bench = pkgs.mkShell {
             packages =
               with pkgs;
@@ -618,10 +611,6 @@
             };
           });
           formatter = pkgs.nixfmt;
-          checks.quest-tree = pkgs.runCommand "quest-tree" { nativeBuildInputs = [ quest-cli ]; } ''
-            quest --root ${self} check
-            touch "$out"
-          '';
         }
       );
 }

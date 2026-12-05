@@ -83,8 +83,10 @@ The builder takes the crate's `Cargo.toml`, the `go-module` path, which without 
 export's own `<prefix>` that no proxy serves, and optional inputs the caller's tests own:
 `features` to ship, an `example` whose stdout is native Rust's transcript, and the
 `python-check`, `swift-check`, `c-check`, `go-check`, `kotlin-check`, `dart-check`, and
-`react-native-check` programs that must print it through the installed packages, and `reproduce`, which builds
-everything twice, from two checkouts. Without a check, a consumer only imports the module,
+`react-native-check` programs that must print it through the installed packages, `reproduce`, which builds
+everything twice, from two checkouts, and `checkout-std`, which builds the glue with the
+checkout's own `ffi/runtime/std` rather than the published `rust2-std`, as rust2's own tests
+do, since a branch that bumps it publishes only once it merges. Without a check, a consumer only imports the module,
 links a function of each C and C++ header, or loads the Kotlin library. A `c-check` is C
 or C++ by its extension. A `dart-check` prints through `print`, which a Flutter app on
 Android passes to its log, not through `stdout`. The Kotlin library takes `maven-group`,
@@ -263,13 +265,16 @@ the builder unpacks over its checkout before reading the checks.
    them building it, is hidden as the C archive's static library is, and loses its debug
    info and the LLVM bitcode Go refuses. The Windows library is not hidden, so a Go program
    on Windows cannot also link a Rust static library another toolchain built. Each archive
-   module has the binding's version, under `internal/<goos>_<goarch>` before any `/vN` suffix.
+   module has the binding's version, under `internal/v<version>/<goos>_<goarch>` before any
+   `/vN` suffix: a module per release, so a binding requires exactly its own archives, and
+   `go get` of an older binding links that release's, never the newer ones minimum version
+   selection would keep for a module the two releases share.
    The binding also requires rust2-std's Go module ([std packages](#std-packages)), which a
    tagged build checks std.yml has tagged (`package.py std --published <rust2> --language go`),
    and which the consumer check takes from the builder's checkout.
    Each module's
    `.info`, `.mod`, and `.zip`, and a version `list` naming this release alone, which a proxy
-   serving earlier releases appends to its own, are laid out as a GOPROXY serves them, under Go's 500 MiB
+   serving earlier releases appends to the binding's own, are laid out as a GOPROXY serves them, under Go's 500 MiB
    limit on the zip and on its files, whose sizes the run's summary reports ([Sizes](#sizes)).
    A build links only its target's archive. [`go get`](https://github.com/golang/go/blob/go1.27.3/src/cmd/go/testdata/script/mod_get_tags.txt)
    and [`go mod tidy`](https://go.dev/ref/mod#go-mod-tidy) resolve imports across build constraints

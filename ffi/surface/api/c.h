@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xac35b6891d4984d9ULL)
+#define API_CONTRACT ((uint64_t)0x891dcf6193b5ea48ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -2573,6 +2573,11 @@ API_MUST_USE std_poll api_local_later_poll(api_local_later_future *future, std_w
 void api_local_later_future_free(api_local_later_future *future);
 API_MUST_USE api_local_later_future *api_local_later_homed(uint32_t n);
 API_MUST_USE std_poll api_local_later_start_homed(uint32_t n, uint32_t *out, api_local_later_future **future);
+typedef struct api_found_later_future api_found_later_future;
+API_MUST_USE api_found_later_future *api_found_later(uint32_t n);
+API_MUST_USE std_poll api_found_later_start(uint32_t n, uint32_t *out, api_IoError **err, api_found_later_future **future);
+API_MUST_USE std_poll api_found_later_poll(api_found_later_future *future, std_waker waker, uint32_t *out, api_IoError **err);
+void api_found_later_future_free(api_found_later_future *future);
 typedef struct api_poll_tripled_future api_poll_tripled_future;
 API_MUST_USE api_poll_tripled_future *api_poll_tripled(uint32_t n);
 API_MUST_USE std_poll api_poll_tripled_start(uint32_t n, uint32_t *out, api_poll_tripled_future **future);

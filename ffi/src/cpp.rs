@@ -28,6 +28,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::abi::{self, Abi, Ty};
 use crate::c::decl;
+use crate::c::strip_refs;
 use crate::doc;
 use crate::ir::{Closure, Function, Int, Literal, Order, Receiver, Traits, Type};
 
@@ -2454,16 +2455,6 @@ fn moves(abi: &Abi<'_>, ty: &Type) -> bool {
 /// Whether the object named `c` in C is `Copy`.
 fn copy(abi: &Abi<'_>, c: &str) -> bool {
 	(abi.types_named(c).iter()).any(|ty| matches!(ty, Type::Object(i) if abi.api.objects[*i].copy))
-}
-
-/// `ty` returned: a borrow is returned as a clone, so owned.
-fn strip_refs(ty: &Type) -> Type {
-	match ty {
-		Type::Ref(_, inner) => strip_refs(inner),
-		Type::Option(inner) => Type::Option(Box::new(strip_refs(inner))),
-		Type::Box(inner) => Type::Box(Box::new(strip_refs(inner))),
-		ty => ty.clone(),
-	}
 }
 
 /// A parameter of C++ type `ty` named `name`.

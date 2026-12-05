@@ -26,7 +26,7 @@ runs a release `cargo check` of moq under its driver), native and for wasm32, be
 own of the same crates, and the generated crate's release build beside moq's own release
 build, each with its peak RSS, through [`measure.py`](measure.py); and each export again
 warm through mbx, from a store of the round's own that one export filled ([the export's
-cache](#the-exports-cache)). Nightly runs it on arm64 Linux into
+cache](#the-exports-cache)). Nightly runs one round of it on arm64 Linux, a smoke test, into
 the run's summary; nothing fails on a number. [Instruction counts](#instruction-counts)
 count each single-threaded case nightly on main for Kixel Quest.
 [rs.* std wrappers](rs.md) times handle-backed standard-library types against today's

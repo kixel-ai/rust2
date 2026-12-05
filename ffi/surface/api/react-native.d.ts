@@ -2347,6 +2347,7 @@ export declare function localOrNewLater(local: Local | undefined): std.Call<Loca
 export declare function bumpEither(first: Local | undefined, second: Local): number;
 export declare function localAfter(): std.Call<Local>;
 export declare function localLater(n: number): std.Call<number>;
+export declare function foundLater(n: number): std.Call<std.Result<number, IoError>>;
 export declare function pollTripled(n: number): std.Call<number>;
 export declare function watch(gauge: Gauge, watch: (a0: Gauge) => std.u64): std.u64;
 export declare function tokenBytes(id: number, len: number): std.Bytes;
