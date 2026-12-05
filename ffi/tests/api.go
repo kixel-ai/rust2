@@ -769,7 +769,7 @@ func futures() {
 	ok(direct.Close())
 	check(must(api.FailureKind(missing)) == "NotFound", "a future's object error goes back to Rust")
 	_, err = missing.Kind()
-	check(errors.Is(err, rt.ErrClosed), "a future's object error moved back is closed")
+	check(errors.Is(err, std.ErrClosed), "a future's object error moved back is closed")
 	ok(missing.Close())
 
 	// A value that is not Send lives on a home, a thread Rust owns, which runs each call on
