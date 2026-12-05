@@ -4098,7 +4098,7 @@ fn go_module_resolves_missing_parent() {
 		crate::go::std_version()
 	);
 	let newer = format!("module example.com/newer\n\ngo 1.24\n\nrequire {std} v{STD_ABI}.999.0\n");
-	let other = format!("module example.com/other\n\ngo 1.24\n\nrequire {std} v0.0.1\n");
+	let other = format!("module example.com/other\n\ngo 1.24\n\nrequire {std} v{STD_ABI}.0.1\n");
 	for (seed, want) in [
 		("module example.com/bare\n\ngo 1.24\n", &ours),
 		(&newer, &newer),
