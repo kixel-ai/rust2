@@ -201,7 +201,7 @@ impl Run<'_> {
 				commit: Some(&sha),
 				notes: None,
 				batch: &batch,
-				before_release: Some(&register),
+				before_release: &register,
 			})?;
 			self.tags.take();
 		}
@@ -413,7 +413,7 @@ impl Run<'_> {
 				commit: Some(&sha),
 				notes: None,
 				batch: &batch,
-				before_release: None,
+				before_release: &|_| Ok(()),
 			})?;
 			return Ok(text);
 		}

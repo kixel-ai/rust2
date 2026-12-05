@@ -33,7 +33,7 @@ pub struct Options<'a> {
 	/// The batch as `name@version`, as a release record lists it; empty derives it from the commit.
 	pub batch: &'a [String],
 	/// Run for each crate before its GitHub Release is created, so the Release marks it done.
-	pub before_release: Option<&'a dyn Fn(&str) -> Result<()>>,
+	pub before_release: &'a dyn Fn(&str) -> Result<()>,
 }
 
 /// One crate of the batch and what it still needs.
@@ -236,9 +236,7 @@ pub fn publish(options: Options) -> Result<()> {
 			.with_context(|| format!("fetching tag {}", step.tag))?;
 		}
 		if !github.release_exists(&step.tag)? {
-			if let Some(hook) = options.before_release {
-				hook(name)?;
-			}
+			(options.before_release)(name)?;
 			// Notes span the crate's own previous release, not whichever crate released last.
 			let previous = step
 				.entries
