@@ -542,16 +542,22 @@ impl Owned {
 		let manifest = out.join("std/Cargo.toml");
 		let legacy = std::fs::symlink_metadata(&manifest).is_ok_and(|meta| meta.is_file())
 			&& std::fs::read_to_string(&manifest).is_ok_and(|manifest| manifest.starts_with(LEGACY_STD));
+		let mut stale = vec![
+			out.join("include").join(prefix),
+			// rust2-std's headers and module map: one an earlier rust2-ffi wrote there and this
+			// one does not, such as a `module.modulemap`, would still define a clang module.
+			out.join("include").join("rust2"),
+			out.join("go"),
+			out.join("web"),
+			out.join("src").join("web"),
+			out.join("react-native"),
+			out.join("node"),
+			out.join("src").join("node"),
+		];
+		// A family prefixed `rust2` keeps its own headers in the same directory.
+		stale.dedup();
 		Self {
-			stale: vec![
-				out.join("include").join(prefix),
-				out.join("go"),
-				out.join("web"),
-				out.join("src").join("web"),
-				out.join("react-native"),
-				out.join("node"),
-				out.join("src").join("node"),
-			],
+			stale,
 			spared: vec![
 				out.join("react-native").join("libs"),
 				out.join("node").join(format!("{prefix}.node")),

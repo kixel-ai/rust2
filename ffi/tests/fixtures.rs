@@ -6314,6 +6314,10 @@ fn reexport() {
 		.unwrap();
 	let stray = out.join("go").join("stray").join("stray.go");
 	step::write(&stray, "package stray\n");
+	// rust2-std's directory too, where a module map another rust2-ffi wrote would still
+	// define a clang module.
+	let stray_std = out.join("include").join("rust2").join("stray.modulemap");
+	step::write(&stray_std, "module Stray {}\n");
 	let built = out
 		.join("react-native")
 		.join("libs")
@@ -6337,6 +6341,10 @@ fn reexport() {
 	assert!(
 		!stray.parent().unwrap().exists(),
 		"the export kept what it no longer writes"
+	);
+	assert!(
+		!stray_std.exists(),
+		"the export kept a file in rust2-std's headers it does not write"
 	);
 	let reused = || std::fs::metadata(record).unwrap().modified().unwrap() == past;
 	assert!(reused(), "the export of an unchanged crate generated its files again");
