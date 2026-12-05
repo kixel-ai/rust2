@@ -49,15 +49,15 @@ declare -A scope=(
     [ffi]="^(LICENSE-|ffi/|driver/|$nightly)"
     # The parked go translator runs on its own diff only; its shared inputs
     # (the driver, ts's toolchain and codec fixture) reach it in the nightly's
-    # `just gate`, whose failure issue reports a break.
+    # gate job, whose failure issue reports a break.
     [go]='^go/'
     [ts]="^((ts|driver)/|$nightly)"
     # rust2-lean's comparisons enter the Lean shell, about 3.4 GB, so only rust2-lean's
     # own diff pays for it; the driver's front end, toolchain, and flake reach it in the
-    # nightly's `just gate`, as they reach go.
+    # nightly's gate job, as they reach go.
     [lean]='^driver/lean/'
 )
-# The modules only their own diff, or `just gate`, selects.
+# The modules only their own diff, or the nightly's gate job, selects.
 own='^(go|lean)$'
 # Cheapest first, so within one run a lint fails before the builds start.
 modules=(lint quest sh package release kla driver ffi go ts lean)

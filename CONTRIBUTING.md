@@ -22,7 +22,7 @@ Queue the reviewed head with `quest merge <pr> --land <sha>`.
 The queue's build is `.github/workflows/queue-build.yml` on the host's self-hosted runner, which the merge group calls from `main`, so a PR's edit to it runs only after the PR lands. Pull requests run no CI.
 A PR the queue drops for a failed build or a conflict gets a Codex fixer, which requeues it or hands it back with a diagnosis.
 The admin bypass of `main`'s ruleset is for emergencies.
-Run `just ci` before every push, through `quest gate` when `quest` is installed. It selects what the diff touches by `sh/dispatch.sh`'s map; `just gate` runs the full suite nightly, beside `sh/coverage.py`, which fails where a module reads a path whose diff the map does not select it for.
+Run `just ci` before every push, through `quest gate` when `quest` is installed. It selects what the diff touches by `sh/dispatch.sh`'s map; `just gate` runs the full suite; nightly, `sh/coverage.py` runs every module but go and lean, and fails where a module reads a path whose diff the map does not select it for.
 
 # Imported code
 
