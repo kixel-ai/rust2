@@ -89,6 +89,22 @@ class CutTests(unittest.TestCase):
         self.assertNotEqual(out.returncode, 0)
         self.assertIn("rust2-std 0.1.5 is older than the 0.1.6 release holds", out.stderr)
 
+    def test_a_promotion_after_a_backport_holds_mains_tree(self):
+        # The backport and main each bump rust2-std's version line, which a plain merge conflicts on.
+        self.git("checkout", "-q", "-b", "backport", "origin/release")
+        self.commit(rust2_std="0.1.6")
+        self.git("push", "-q", "origin", "backport:release")
+        self.git("checkout", "-q", "main")
+        sha = self.commit(rust2_std="0.1.7")
+        self.git("push", "-q", "origin", "main")
+        out = self.cut()
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("| rust2-std | 0.1.6 | 0.1.7 |  |", out.stdout)
+        promotion = out.stderr.split()[-3]
+        self.assertEqual(self.git("rev-parse", f"{promotion}^{{tree}}"), self.git("rev-parse", f"{sha}^{{tree}}"))
+        self.assertEqual(self.git("rev-parse", f"{promotion}^1", f"{promotion}^2").split(),
+                         [self.git("rev-parse", "origin/release"), sha])
+
     def test_refuses_a_commit_off_main(self):
         self.git("checkout", "-q", "-b", "topic")
         sha = self.commit(kla="0.3.1")

@@ -112,11 +112,15 @@ def main():
 
     title = f"chore(release): promote main at {sha[:12]}"
     text = body(sha, preview("origin/release", sha))
+    # main's tree atop release, so a backport's conflicting lines resolve toward main and the
+    # queue's merge leaves release holding exactly main's tree.
+    promotion = git("commit-tree", f"{sha}^{{tree}}", "-p", "origin/release", "-p", sha, "-m", title).stdout.strip()
+    branch = f"promote/{sha}"
     print(f"{title}\n\n{text}", end="")
     if args.dry_run:
+        print(f"dry run: would push {promotion} as {branch}", file=sys.stderr)
         return
-    branch = f"promote/{sha}"
-    git("push", "origin", f"{sha}:refs/heads/{branch}")
+    git("push", "origin", f"{promotion}:refs/heads/{branch}")
     subprocess.run(["gh", "pr", "create", "--base", "release", "--head", branch, "--title", title,
                     "--body-file", "-"], input=text, text=True, check=True)
 
