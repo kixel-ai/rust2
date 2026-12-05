@@ -33,7 +33,7 @@ pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
 		}
 		let roots: Vec<String> = std::env::var(env::ROOTS)
 			.map_err(|_| format!("{} must be set with {}", env::ROOTS, env::PACKAGE))?
-			.lines()
+			.split('\n')
 			.map(str::to_string)
 			.collect();
 		// rustc loads a dependency only once the source names it, so load each a root names,
