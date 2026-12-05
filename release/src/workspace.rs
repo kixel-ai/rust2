@@ -272,10 +272,7 @@ impl Workspace {
 
 	fn validate(&self) -> Result<()> {
 		let config = &self.config;
-		for (key, command) in [
-			("post-bump", &config.post_bump),
-			("check", &config.check),
-		] {
+		for (key, command) in [("post-bump", &config.post_bump), ("check", &config.check)] {
 			if let Some(command) = command {
 				ensure!(
 					command.first().is_some_and(|program| !program.is_empty()),
