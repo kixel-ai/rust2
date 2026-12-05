@@ -32,7 +32,7 @@ pub(crate) fn run(invocation: Invocation, args: Vec<String>) -> ExitCode {
 			return Ok(None);
 		}
 		let roots: Vec<String> = std::env::var(env::ROOTS)
-			.unwrap_or_default()
+			.map_err(|_| format!("{} must be set with {}", env::ROOTS, env::PACKAGE))?
 			.lines()
 			.map(str::to_string)
 			.collect();
