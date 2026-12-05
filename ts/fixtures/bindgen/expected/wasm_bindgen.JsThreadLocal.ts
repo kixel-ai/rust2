@@ -27,23 +27,33 @@ export interface JsThreadLocal<T> {
 }
 
 export function with$Option_wasm_bindgen_JsValue_Option_T_is_some_wasm_bindgen_JsValue_bool(self: JsThreadLocal<rs.JsValue | rs.None>, _: (a0: rs.JsValue | rs.None) => boolean): boolean {
-	return self.__inner.force() !== rs.None;
+	const _5: rs.LazyCell<rs.JsValue | rs.None> = self.__inner;
+	const part = _5.force();
+	return part !== rs.None;
 }
 
 export function with$f64_harness_statics_closure0_u64(self: JsThreadLocal<rs.f64>, f: (a0: rs.f64) => rs.u64): rs.u64 {
-	return f(self.__inner.force());
+	const _5: rs.LazyCell<rs.f64> = self.__inner;
+	const part = _5.force();
+	return f(part);
 }
 
 export function with$js_sys_JsString_harness_statics_closure1_u32(self: JsThreadLocal<rs.JsValue>, f: (a0: rs.JsValue) => rs.u32): rs.u32 {
-	return f(self.__inner.force());
+	const _5: rs.LazyCell<rs.JsValue> = self.__inner;
+	const part = _5.force();
+	return f(part);
 }
 
 export function with$js_sys_JsString_harness_text_closure1_String(self: JsThreadLocal<rs.JsValue>, f: (a0: rs.JsValue) => rs.String): rs.String {
-	return f(self.__inner.force());
+	const _5: rs.LazyCell<rs.JsValue> = self.__inner;
+	const part = _5.force();
+	return f(part);
 }
 
 export function with$js_sys_Object_Clone_clone_js_sys_Object_js_sys_Object(self: JsThreadLocal<rs.JsValue>, _: (a0: rs.JsValue) => rs.JsValue): rs.JsValue {
-	return self.__inner.force();
+	const _5: rs.LazyCell<rs.JsValue> = self.__inner;
+	const part = _5.force();
+	return part;
 }
 
 //# sourceMappingURL=wasm_bindgen.JsThreadLocal.ts.map

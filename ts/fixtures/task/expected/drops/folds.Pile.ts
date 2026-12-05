@@ -30,18 +30,23 @@ export function next$iter_Iterator(self: Pile): Guard.Guard | rs.Done {
 }
 
 export function sizeHint$iter_Iterator(self: Pile): [rs.usize, rs.usize | undefined] {
-	return [self.held.items.length, self.held.items.length] as [rs.usize, rs.usize | undefined];
+	const _2: rs.usize = self.held.items.length;
+	return [_2, self.held.items.length] as [rs.usize, rs.usize | undefined];
 }
 
 export function nth$iter_Iterator(self: Pile, n: rs.usize): Guard.Guard | undefined {
-	const _5: rs.String = rs.fmtFormat(["pile nth ", (f: rs.Formatter) => rs.usizeDisplay(n, f)]);
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(n, f)];
+	const _6: rs.String = rs.fmtFormat(["pile nth ", args3[0]]);
+	const _5: rs.String = _6;
 	Log.note(self.log, _5);
 	let iterStart: rs.usize = 0;
 	const iterEnd: rs.usize = n;
 	while (iterStart++ < iterEnd) {
-		const _21: Guard.Guard | undefined = rs.vecPop(self.held);
+		const _22: Guard.Guard | undefined = rs.vecPop(self.held);
+		const _21: Guard.Guard | undefined = _22;
 		if (_21 !== undefined) {
-			_21[Symbol.dispose]();
+			const val: Guard.Guard = _21;
+			val[Symbol.dispose]();
 		} else {
 			return undefined;
 		}
@@ -50,14 +55,17 @@ export function nth$iter_Iterator(self: Pile, n: rs.usize): Guard.Guard | undefi
 }
 
 export function fold$iter_Iterator_Option_u32_boxed_Box_dyn_ops_FnMut_tuple2_Option_u32_model_Guard_Option_u32(self: Pile, init: rs.u32 | undefined, f: (a0: rs.u32 | undefined, a1: Guard.Guard) => rs.u32 | undefined): rs.u32 | undefined {
+	const f2 = { v: f };
 	const _6: rs.String = rs.stringFrom("pile fold");
 	Log.note(self.log, _6);
 	let acc: rs.u32 | undefined = init;
 	while (self.held.items.length > 1) {
-		const part = rs.optionUnwrap(rs.vecPop(self.held));
-		acc = f(acc, part);
+		const _17: Guard.Guard | undefined = rs.vecPop(self.held);
+		const part = rs.optionUnwrap(_17);
+		acc = f2.v(acc, part);
 	}
-	rs.drop(f);
+	const _20: (a0: rs.u32 | undefined, a1: Guard.Guard) => rs.u32 | undefined = f2.v;
+	rs.drop(_20);
 	const _23: rs.String = rs.stringFrom("pile folded");
 	Log.note(self.log, _23);
 	self[Symbol.dispose]();
@@ -66,7 +74,9 @@ export function fold$iter_Iterator_Option_u32_boxed_Box_dyn_ops_FnMut_tuple2_Opt
 
 export function count$iter_Iterator(self: Pile): rs.usize {
 	const part = self.held.items.length;
-	const _4: rs.String = rs.fmtFormat(["pile count ", (f: rs.Formatter) => rs.usizeDisplay(part, f)]);
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+	const _5: rs.String = rs.fmtFormat(["pile count ", args3[0]]);
+	const _4: rs.String = _5;
 	Log.note(self.log, _4);
 	const _0: rs.usize = self.held.items.length;
 	self[Symbol.dispose]();
@@ -76,28 +86,36 @@ export function count$iter_Iterator(self: Pile): rs.usize {
 export function last$iter_Iterator(self: Pile): Guard.Guard | undefined {
 	const _4: rs.String = rs.stringFrom("pile last");
 	Log.note(self.log, _4);
-	const _0: Guard.Guard | undefined = then$1xpp3sz(!(self.held.items.length === 0), (): Guard.Guard => {
+	const _6: boolean = !(self.held.items.length === 0);
+	const _9: () => Guard.Guard = (): Guard.Guard => {
 		return rs.vecRemove(self.held, 0);
-	});
+	};
+	const _0: Guard.Guard | undefined = then$1xpp3sz(_6, _9);
 	self[Symbol.dispose]();
 	return _0;
 }
 
 export function nextBack$iter_DoubleEndedIterator(self: Pile): Guard.Guard | undefined {
-	return then$1xpp3sz(!(self.held.items.length === 0), (): Guard.Guard => {
+	const _2: boolean = !(self.held.items.length === 0);
+	const _5: () => Guard.Guard = (): Guard.Guard => {
 		return rs.vecRemove(self.held, 0);
-	});
+	};
+	return then$1xpp3sz(_2, _5);
 }
 
 export function nthBack$iter_DoubleEndedIterator(self: Pile, n: rs.usize): Guard.Guard | undefined {
-	const _5: rs.String = rs.fmtFormat(["pile nth_back ", (f: rs.Formatter) => rs.usizeDisplay(n, f)]);
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(n, f)];
+	const _6: rs.String = rs.fmtFormat(["pile nth_back ", args3[0]]);
+	const _5: rs.String = _6;
 	Log.note(self.log, _5);
 	let iterStart: rs.usize = 0;
 	const iterEnd: rs.usize = n;
 	while (iterStart++ < iterEnd) {
-		const _21: Guard.Guard | undefined = nextBack$iter_DoubleEndedIterator(self);
+		const _22: Guard.Guard | undefined = nextBack$iter_DoubleEndedIterator(self);
+		const _21: Guard.Guard | undefined = _22;
 		if (_21 !== undefined) {
-			_21[Symbol.dispose]();
+			const val: Guard.Guard = _21;
+			val[Symbol.dispose]();
 		} else {
 			return undefined;
 		}
@@ -106,14 +124,16 @@ export function nthBack$iter_DoubleEndedIterator(self: Pile, n: rs.usize): Guard
 }
 
 export function rfold$iter_DoubleEndedIterator_Option_u32_boxed_Box_dyn_ops_FnMut_tuple2_Option_u32_model_Guard_Option_u32(self: Pile, init: rs.u32 | undefined, f: (a0: rs.u32 | undefined, a1: Guard.Guard) => rs.u32 | undefined): rs.u32 | undefined {
+	const f2 = { v: f };
 	const _6: rs.String = rs.stringFrom("pile rfold");
 	Log.note(self.log, _6);
 	let acc: rs.u32 | undefined = init;
 	while (self.held.items.length > 1) {
 		const part = rs.vecRemove(self.held, 0);
-		acc = f(acc, part);
+		acc = f2.v(acc, part);
 	}
-	rs.drop(f);
+	const _19: (a0: rs.u32 | undefined, a1: Guard.Guard) => rs.u32 | undefined = f2.v;
+	rs.drop(_19);
 	const _22: rs.String = rs.stringFrom("pile rfolded");
 	Log.note(self.log, _22);
 	self[Symbol.dispose]();

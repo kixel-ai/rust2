@@ -2,9 +2,10 @@
 
 import * as rs from "../rs.ts";
 
-export function map$0jl4kv2(self: rs.Result<rs.RefCell<rs.ByteVec>, rs.BorrowMutError>, op: (a0: rs.RefCell<rs.ByteVec>) => rs.u8): rs.Result<rs.u8, rs.BorrowMutError> {
+export function map$1tcjplp(self: rs.Result<rs.RefCell<rs.ByteVec>, rs.BorrowMutError>, op: (a0: rs.RefCell<rs.ByteVec>) => rs.u8): rs.Result<rs.u8, rs.BorrowMutError> {
 	if (self.ok) {
-		return rs.Ok(op(self.value));
+		const t: rs.RefCell<rs.ByteVec> = self.value;
+		return rs.Ok(op(t));
 	}
 	return self as rs.Result<rs.u8, rs.BorrowMutError>;
 }

@@ -5,18 +5,24 @@ import { copy$tuple2_locals_Twin_locals_Twin } from "../../lib.ts";
 import type * as Noisy from "../../locals.Noisy.ts";
 import type * as Twin from "../../locals.Twin.ts";
 
-export function set$1ljkjlf(self: rs.LocalKey<rs.Cell<rs.u32>>, value: rs.u32): void {
-	rs.localKeyInitializeWith(self, new rs.Cell(value), (value2: rs.Cell<rs.u32> | undefined, cell: rs.Cell<rs.u32>): undefined => {
+export function set$0myy5ge(self: rs.LocalKey<rs.Cell<rs.u32>>, value: rs.u32): void {
+	const _4: rs.Cell<rs.u32> = new rs.Cell(value);
+	rs.localKeyInitializeWith(self, _4, (value2: rs.Cell<rs.u32> | undefined, cell: rs.Cell<rs.u32>): undefined => {
 		if (value2 !== undefined) {
-			rs.cellSet(cell, value2.v);
+			const value3: rs.Cell<rs.u32> = value2;
+			const _7: rs.u32 = value3.v;
+			rs.cellSet(cell, _7);
 		}
 	});
 }
 
-export function set$0e2h2hd(self: rs.LocalKey<rs.Cell<rs.u8>>, value: rs.u8): void {
-	rs.localKeyInitializeWith(self, new rs.Cell(value), (value2: rs.Cell<rs.u8> | undefined, cell: rs.Cell<rs.u8>): undefined => {
+export function set$02acvdv(self: rs.LocalKey<rs.Cell<rs.u8>>, value: rs.u8): void {
+	const _4: rs.Cell<rs.u8> = new rs.Cell(value);
+	rs.localKeyInitializeWith(self, _4, (value2: rs.Cell<rs.u8> | undefined, cell: rs.Cell<rs.u8>): undefined => {
 		if (value2 !== undefined) {
-			rs.cellSet(cell, value2.v);
+			const value3: rs.Cell<rs.u8> = value2;
+			const _7: rs.u8 = value3.v;
+			rs.cellSet(cell, _7);
 		}
 	});
 }
@@ -45,63 +51,69 @@ export function take$1ptr2t1(self: rs.LocalKey<rs.Cell<rs.u32>>): rs.u32 {
 	})(self.get());
 }
 
-export function replace$143ou38(self: rs.LocalKey<rs.Cell<rs.u32>>, value: rs.u32): rs.u32 {
+export function replace$0stiuyb(self: rs.LocalKey<rs.Cell<rs.u32>>, value: rs.u32): rs.u32 {
 	const captured = value;
 	return ((cell: rs.Cell<rs.u32>): rs.u32 => {
-		return rs.cellReplace(cell, captured);
+		const _32: rs.u32 = captured;
+		return rs.cellReplace(cell, _32);
 	})(self.get());
 }
 
-export function withBorrow$0ff0ub1(self: rs.LocalKey<rs.RefCell<Noisy.Noisy | undefined>>, f: (a0: Noisy.Noisy | undefined) => rs.u8): rs.u8 {
+export function withBorrow$07efr85(self: rs.LocalKey<rs.RefCell<Noisy.Noisy | undefined>>, f: (a0: Noisy.Noisy | undefined) => rs.u8): rs.u8 {
 	const captured = f;
 	return ((cell: rs.RefCell<Noisy.Noisy | undefined>): rs.u8 => {
 		const _32: (a0: Noisy.Noisy | undefined) => rs.u8 = captured;
 		const _7: rs.RefCell<Noisy.Noisy | undefined> = rs.refCellBorrow(cell);
-		const _02: rs.u8 = _32(_7.value);
+		const part = _7.value;
+		const _02: rs.u8 = _32(part);
 		rs.refRelease(_7);
 		return _02;
 	})(self.get());
 }
 
-export function withBorrow$04rfir6(self: rs.LocalKey<rs.RefCell<rs.ByteVec>>, f: (a0: rs.ByteVec) => rs.ByteVec): rs.ByteVec {
+export function withBorrow$0wkk8xb(self: rs.LocalKey<rs.RefCell<rs.ByteVec>>, f: (a0: rs.ByteVec) => rs.ByteVec): rs.ByteVec {
 	const captured = f;
 	return ((cell: rs.RefCell<rs.ByteVec>): rs.ByteVec => {
 		const _32: (a0: rs.ByteVec) => rs.ByteVec = captured;
 		const _7: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(cell);
-		const _02: rs.ByteVec = _32(_7.value);
+		const part = _7.value;
+		const _02: rs.ByteVec = _32(part);
 		rs.refRelease(_7);
 		return _02;
 	})(self.get());
 }
 
-export function withBorrow$008xek1(self: rs.LocalKey<rs.RefCell<rs.ByteVec>>, f: (a0: rs.ByteVec) => rs.u8): rs.u8 {
+export function withBorrow$1kje2m0(self: rs.LocalKey<rs.RefCell<rs.ByteVec>>, f: (a0: rs.ByteVec) => rs.u8): rs.u8 {
 	const captured = f;
 	return ((cell: rs.RefCell<rs.ByteVec>): rs.u8 => {
 		const _32: (a0: rs.ByteVec) => rs.u8 = captured;
 		const _7: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(cell);
-		const _02: rs.u8 = _32(_7.value);
+		const part = _7.value;
+		const _02: rs.u8 = _32(part);
 		rs.refRelease(_7);
 		return _02;
 	})(self.get());
 }
 
-export function withBorrow$1p7azig(self: rs.LocalKey<rs.RefCell<rs.u32>>, f: (a0: rs.u32) => rs.u8): rs.u8 {
+export function withBorrow$1rog0cm(self: rs.LocalKey<rs.RefCell<rs.u32>>, f: (a0: rs.u32) => rs.u8): rs.u8 {
 	const captured = f;
 	return ((cell: rs.RefCell<rs.u32>): rs.u8 => {
 		const _32: (a0: rs.u32) => rs.u8 = captured;
 		const _7: rs.RefCell<rs.u32> = rs.refCellBorrow(cell);
-		const _02: rs.u8 = _32(_7.value);
+		const part = _7.value;
+		const _02: rs.u8 = _32(part);
 		rs.refRelease(_7);
 		return _02;
 	})(self.get());
 }
 
-export function withBorrow$00rpnrn(self: rs.LocalKey<rs.RefCell<rs.u32>>, f: (a0: rs.u32) => rs.u32): rs.u32 {
+export function withBorrow$1gloe7o(self: rs.LocalKey<rs.RefCell<rs.u32>>, f: (a0: rs.u32) => rs.u32): rs.u32 {
 	const captured = f;
 	return ((cell: rs.RefCell<rs.u32>): rs.u32 => {
 		const _32: (a0: rs.u32) => rs.u32 = captured;
 		const _7: rs.RefCell<rs.u32> = rs.refCellBorrow(cell);
-		const _02: rs.u32 = _32(_7.value);
+		const part = _7.value;
+		const _02: rs.u32 = _32(part);
 		rs.refRelease(_7);
 		return _02;
 	})(self.get());
@@ -119,19 +131,21 @@ export function take$1snv7rd(self: rs.LocalKey<rs.RefCell<rs.ByteVec>>): rs.Byte
 	})(self.get());
 }
 
-export function replace$06e3fyj(self: rs.LocalKey<rs.RefCell<Noisy.Noisy | undefined>>, value: Noisy.Noisy | undefined): Noisy.Noisy | undefined {
+export function replace$03oke3j(self: rs.LocalKey<rs.RefCell<Noisy.Noisy | undefined>>, value: Noisy.Noisy | undefined): Noisy.Noisy | undefined {
 	const captured = value;
 	return rs.closure((cell: rs.RefCell<Noisy.Noisy | undefined>): Noisy.Noisy | undefined => {
-		return rs.refCellReplace(cell, captured);
+		const _32: Noisy.Noisy | undefined = captured;
+		return rs.refCellReplace(cell, _32);
 	}, (): void => {
 		rs.drop(captured);
 	})(self.get());
 }
 
-export function replace$0orw47h(self: rs.LocalKey<rs.RefCell<rs.ByteVec>>, value: rs.ByteVec): rs.ByteVec {
+export function replace$1wxfnc4(self: rs.LocalKey<rs.RefCell<rs.ByteVec>>, value: rs.ByteVec): rs.ByteVec {
 	const captured = value;
 	return ((cell: rs.RefCell<rs.ByteVec>): rs.ByteVec => {
-		return rs.refCellReplace(cell, captured);
+		const _32: rs.ByteVec = captured;
+		return rs.refCellReplace(cell, _32);
 	})(self.get());
 }
 

@@ -26,9 +26,11 @@ export function push$generics_Flags(self: Pile<Flags.Flags, boolean>, item: bool
 export function items$array2_u8(self: Pile<Uint8Array, rs.u8>, out: rs.ByteVec): void {
 	if (self.tag !== "Empty") {
 		if (self.tag === "Full") {
-			rs.byteVecPush(out, self._0);
+			const _5: rs.u8 = self._0;
+			rs.byteVecPush(out, _5);
 		} else {
-			rs.byteVecPush(out, self.item);
+			const _9: rs.u8 = self.item;
+			rs.byteVecPush(out, _9);
 			items$array2_u8(self.next, out);
 		}
 	}
@@ -37,9 +39,11 @@ export function items$array2_u8(self: Pile<Uint8Array, rs.u8>, out: rs.ByteVec):
 export function items$generics_Flags(self: Pile<Flags.Flags, boolean>, out: rs.Vec<boolean>): void {
 	if (self.tag !== "Empty") {
 		if (self.tag === "Full") {
-			out.items.push(self._0);
+			const _5: boolean = self._0;
+			out.items.push(_5);
 		} else {
-			out.items.push(self.item);
+			const _9: boolean = self.item;
+			out.items.push(_9);
 			items$generics_Flags(self.next, out);
 		}
 	}

@@ -13,9 +13,10 @@ export function eq$1k9tumx(self: rs.Result<rs.char, rs.DecodeUtf16Error>, other:
 	return decode_eq$1qya0xd(self.error, (other as { ok: false; error: rs.DecodeUtf16Error }).error);
 }
 
-export function map$1q32zo4(self: rs.Result<rs.u8, rs.TryFromCharError>, _: (a0: rs.u8) => rs.u16): rs.Result<rs.u16, rs.TryFromCharError> {
+export function map$1385shm(self: rs.Result<rs.u8, rs.TryFromCharError>, _: (a0: rs.u8) => rs.u16): rs.Result<rs.u16, rs.TryFromCharError> {
 	if (self.ok) {
-		return rs.Ok(self.value as rs.u16);
+		const t: rs.u8 = self.value;
+		return rs.Ok(t as rs.u16);
 	}
 	return self as rs.Result<rs.u16, rs.TryFromCharError>;
 }

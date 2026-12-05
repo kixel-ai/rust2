@@ -2,16 +2,18 @@
 
 import * as rs from "../rs.ts";
 
-export function map$1eib7de(self: rs.Result<rs.Vec<rs.i64>, undefined>, op: (a0: rs.Vec<rs.i64>) => rs.usize): rs.Result<rs.usize, undefined> {
+export function map$12a4eri(self: rs.Result<rs.Vec<rs.i64>, undefined>, op: (a0: rs.Vec<rs.i64>) => rs.usize): rs.Result<rs.usize, undefined> {
 	if (self.ok) {
-		return rs.Ok(op(self.value));
+		const t: rs.Vec<rs.i64> = self.value;
+		return rs.Ok(op(t));
 	}
 	return rs.ERR;
 }
 
-export function map$0vle1ww(self: rs.Result<rs.ByteVec, undefined>, op: (a0: rs.ByteVec) => rs.usize): rs.Result<rs.usize, undefined> {
+export function map$10sfsho(self: rs.Result<rs.ByteVec, undefined>, op: (a0: rs.ByteVec) => rs.usize): rs.Result<rs.usize, undefined> {
 	if (self.ok) {
-		return rs.Ok(op(self.value));
+		const t: rs.ByteVec = self.value;
+		return rs.Ok(op(t));
 	}
 	return rs.ERR;
 }

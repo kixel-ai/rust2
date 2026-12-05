@@ -2,12 +2,13 @@
 
 import * as rs from "../../rs.ts";
 
-export function withBorrow$15t368r(self: rs.LocalKey<rs.RefCell<rs.Arc<rs.LazyCell<rs.String>> | undefined>>, f: (a0: rs.Arc<rs.LazyCell<rs.String>> | undefined) => rs.String): rs.String {
+export function withBorrow$1cq9wpn(self: rs.LocalKey<rs.RefCell<rs.Arc<rs.LazyCell<rs.String>> | undefined>>, f: (a0: rs.Arc<rs.LazyCell<rs.String>> | undefined) => rs.String): rs.String {
 	const captured = f;
 	return ((cell: rs.RefCell<rs.Arc<rs.LazyCell<rs.String>> | undefined>): rs.String => {
 		const _32: (a0: rs.Arc<rs.LazyCell<rs.String>> | undefined) => rs.String = captured;
 		const _7: rs.RefCell<rs.Arc<rs.LazyCell<rs.String>> | undefined> = rs.refCellBorrow(cell);
-		const _02: rs.String = _32(_7.value);
+		const part = _7.value;
+		const _02: rs.String = _32(part);
 		rs.refRelease(_7);
 		return _02;
 	})(self.get());

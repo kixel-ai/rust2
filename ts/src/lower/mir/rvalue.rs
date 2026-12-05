@@ -14,10 +14,25 @@ use crate::lower::dynamic;
 use crate::lower::library::Std;
 use crate::lower::num::{self, Int};
 use crate::lower::pointer::Pointee;
-use crate::lower::{AdtRepr, StructField, field_name};
+use crate::lower::{AdtRepr, StructField, byte_array, field_name};
 use crate::ts::{Expr, Key, Param, Stmt, StmtKind, Type};
 
 impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
+	/// Whether `e` reads the same wherever it is read later, and does nothing: a constant,
+	/// a name assigned once and not held back, or what is made of those without reading
+	/// memory, as a cast, a comparison, or an object literal.
+	pub(super) fn steady_expr(&self, e: &Expr) -> bool {
+		match e {
+			Expr::Lit(_) | Expr::Str(_) | Expr::Rs(_) => true,
+			Expr::Ident(name) => !self.pending.iter().any(|p| p.name == *name) && self.stable_name(e),
+			Expr::As(e, _) | Expr::Unary("!", e) => self.steady_expr(e),
+			Expr::Binary(l, _, r) => self.steady_expr(l) && self.steady_expr(r),
+			Expr::Object(props) => props.iter().all(|(_, v)| self.steady_expr(v)),
+			Expr::Array(items) => items.iter().all(|v| self.steady_expr(v)),
+			_ => false,
+		}
+	}
+
 	/// The value of `rvalue`, assigned to `dest`, or `None` if it has none to assign.
 	pub(super) fn rvalue(
 		&mut self,
@@ -33,9 +48,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			Rvalue::CopyForDeref(place) => self.place_expr(*place, span, out),
 			Rvalue::Repeat(op, count) => self.repeat(op, *count, span, out),
 			Rvalue::Ref(_, kind, place) => {
-				if self.union_whole(*place, span).is_some() {
-					return Some(self.err(span, "a reference to a union's field kept in more than one slot"));
-				}
 				if let Some(e) = self.array_subslice(*kind, *place, span, out) {
 					return Some(e);
 				}
@@ -127,13 +139,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 					_ => value,
 				}
 			}
-			// The length of a slice held as its parts, or of the fake pointer to one a bounds
-			// check reads.
-			Rvalue::UnaryOp(UnOp::PtrMetadata, Operand::Copy(p) | Operand::Move(p))
-				if let Some(len) = self.scalar_len(*p, span) =>
-			{
-				len
-			}
 			Rvalue::UnaryOp(op, operand) => {
 				let aty = operand.ty(&self.mir.local_decls, tcx);
 				let value = self.operand(operand, span, out);
@@ -145,13 +150,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 						_ => self.err(span, format!("the metadata of `{aty}`")),
 					},
 				}
-			}
-			// A local held as its parts has its flag.
-			Rvalue::Discriminant(place) if self.scalar_enum(*place) => {
-				let flag = self.scalar_flag(*place, span);
-				let pty = place.ty(&self.mir.local_decls, tcx).ty;
-				let int = Int::of(pty.discriminant_ty(tcx)).expect("an enum's discriminant is an integer");
-				Expr::Cond(Box::new(flag), Box::new(int.lit(1)), Box::new(int.lit(0)))
 			}
 			Rvalue::Discriminant(place) => {
 				let pty = place.ty(&self.mir.local_decls, tcx).ty;
@@ -166,12 +164,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 	/// A raw pointer to `place`.
 	pub(super) fn raw_pointer(&mut self, place: Place<'tcx>, span: Span, out: &mut Vec<Stmt>) -> Expr {
 		let tcx = self.tcx;
-		if self.union_whole(place, span).is_some() {
-			return self.err(span, "a pointer to a union's field kept in more than one slot");
-		}
-		if let Some(why) = self.out_of_step(place, false) {
-			return self.err(span, why);
-		}
 		let pointee = place.ty(&self.mir.local_decls, tcx).ty;
 		match self.b.t.pointee(pointee) {
 			Pointee::Object => self.place_expr(place, span, out),
@@ -256,7 +248,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 					"a raw pointer to a place of `()`, which has no address of its own",
 				),
 				// A reference to an object is the object, not the place holding it.
-				// A reference to an object is the object, not the place holding it.
 				[rest @ .., mir::ProjectionElem::Deref] if !self.box_pointer(place.local) => {
 					let reference = Place {
 						local: place.local,
@@ -264,20 +255,11 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 					};
 					self.behind_reference(reference, span, out)
 				}
-				// A pointer to an element is where it is in its array, which pointer
-				// arithmetic moves within.
+				// An element pointer refers to its index in the backing array.
 				[
-					array @ ..,
+					..,
 					mir::ProjectionElem::Index(_) | mir::ProjectionElem::ConstantIndex { .. },
 				] => {
-					// It points into the array, which must stay where it is.
-					let array = Place {
-						local: place.local,
-						projection: tcx.mk_place_elems(array),
-					};
-					if let Some(why) = self.out_of_step(array, false) {
-						return self.err(span, why);
-					}
 					let target = self.place_expr(place, span, out);
 					let target = self.stable_target(place, target, span, out);
 					match target.unlocated() {
@@ -341,8 +323,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 		if let Some((array, index)) = self.indexed(r) {
 			return Some(Expr::rs("arrayAsPtr", vec![array, index]));
 		}
-		let p = self.reborrowed_pointer(r)?;
-		Some(self.place_expr(p, span, out))
+		None
 	}
 
 	/// Whether a raw pointer to `pointee`, made from the reference `r`, is what
@@ -372,24 +353,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			return None;
 		};
 		Some((*array.clone(), *index.clone()))
-	}
-
-	/// The raw pointer whose pointee the reference `r` borrows, if the body shows it: `r` is
-	/// `&*p` or `&mut *p`, each of which it assigns once, so `p` still points there.
-	pub(super) fn reborrowed_pointer(&self, r: Place<'tcx>) -> Option<Place<'tcx>> {
-		let Rvalue::Ref(_, _, p) = self.def_rvalue(self.traced(&Operand::Copy(r))?)? else {
-			return None;
-		};
-		let [mir::ProjectionElem::Deref] = p.projection.as_slice() else {
-			return None;
-		};
-		let pointer = Place::from(p.local);
-		let fixed = match self.is_arg(p.local) {
-			true => self.defs[p.local] == 0,
-			false => self.traced(&Operand::Copy(pointer)).is_some(),
-		};
-		let raw = self.mir.local_decls[p.local].ty.is_raw_ptr() && !self.box_pointer(p.local);
-		(raw && fixed && !self.borrowed[p.local]).then_some(pointer)
 	}
 
 	/// An unsigned integer of at most 32 bits, as a `u32`.
@@ -601,12 +564,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 				if let (Some(a), Some(b)) = (from.builtin_deref(true), to.builtin_deref(true))
 					&& from.is_raw_ptr() =>
 			{
-				if let Some(why) = self.erased_place(op, a, b) {
-					return self.err(span, why);
-				}
-				if let Some(cast) = self.alloc_cast(op, a, b, span, out) {
-					return cast;
-				}
 				let p = self.operand(op, span, out);
 				crate::lower::pointer::cast(self.b, p, a, b, span)
 			}
@@ -827,20 +784,8 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 				_ => Expr::Array(values),
 			},
 			AggregateKind::Adt(def_id, variant, args, _, active) => {
-				if let Some(active) = active {
-					let parts = self
-						.b
-						.t
-						.union_field(self.tcx.adt_def(*def_id), *args, active.as_usize(), span);
-					let field_ty = ops[FieldIdx::ZERO].ty(&self.mir.local_decls, self.tcx);
-					let value = values.pop().expect("a union's field");
-					let value = match parts.len() {
-						0 | 1 => value,
-						_ => self.path(value, "field", out),
-					};
-					let slots = self.b.t.slots_of(value, field_ty, &parts, span);
-					let ts_ty = self.b.t.ty(ty, span);
-					return Some(crate::lower::unions::made(slots, ts_ty));
+				if active.is_some() {
+					return Some(self.err(span, "union construction is not supported"));
 				}
 				if let Some(same) = self.rebuilt_result(kind, ops, &values, ty, span, out) {
 					return Some(same);
@@ -999,8 +944,15 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 				(Std::AtomicOrdering, _) => crate::lower::task::atomic_ordering(variant),
 				(Std::ControlFlow, _) => super::call::control_flow(self, ty, variant, values),
 				(Std::Range, _) => {
-					values.extend(crate::lower::library::range_step(tcx, args.type_at(0), false));
-					Expr::New(Box::new(Expr::Rs("Range".into())), values)
+					let bound = args.type_at(0);
+					values.extend(crate::lower::library::range_step(tcx, bound, false));
+					let class = Expr::Rs("Range".into());
+					let class = if byte_array(bound) {
+						Expr::Instantiate(Box::new(class), vec![self.b.t.ty(bound, span)])
+					} else {
+						class
+					};
+					Expr::New(Box::new(class), values)
 				}
 				(Std::AssertKind, _) => match def.name.as_str() {
 					"Eq" => Expr::Str("==".into()),
@@ -1045,7 +997,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 				let ts_ty = self.b.t.ty(ty, span);
 				Expr::As(Box::new(Expr::Str(def.name.to_string())), ts_ty)
 			}
-			AdtRepr::Slots(_) => unreachable!("a union is made by its field"),
+			AdtRepr::Refused => Expr::undefined(),
 			AdtRepr::Union => {
 				let mut props = vec![(Key::Name("tag".into()), Expr::Str(def.name.to_string()))];
 				for (i, value) in values.into_iter().enumerate() {

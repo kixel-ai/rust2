@@ -9,18 +9,20 @@ export function unwrapOr$1fr498u(self: rs.u8 | undefined, default_: rs.u8): rs.u
 	return self;
 }
 
-export function map$122xb11(self: rs.Vec<rs.i64> | undefined, f: (a0: rs.Vec<rs.i64>) => rs.usize): rs.usize | undefined {
+export function map$173nwiu(self: rs.Vec<rs.i64> | undefined, f: (a0: rs.Vec<rs.i64>) => rs.usize): rs.usize | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: rs.Vec<rs.i64> = self;
+	return f(x);
 }
 
-export function map$0qp7by0(self: rs.ByteVec | undefined, f: (a0: rs.ByteVec) => rs.usize): rs.usize | undefined {
+export function map$0vqvxtf(self: rs.ByteVec | undefined, f: (a0: rs.ByteVec) => rs.usize): rs.usize | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: rs.ByteVec = self;
+	return f(x);
 }
 
 //# sourceMappingURL=option.ts.map

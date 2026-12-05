@@ -2,7 +2,7 @@
 
 import * as rs from "./rs.ts";
 
-/** A boxed node a pointer static holds. */
+/** A node whose address a pointer static holds. */
 export interface Node {
 	value: rs.u8;
 }

@@ -8,7 +8,8 @@ export interface Counter {
 }
 
 export function wake$task_Wake(self: rs.Arc<Counter>): void {
-	rs.atomicFetch(self.value._0, rs.u8WrappingAdd, 1, 0);
+	const _4: Counter = self.value;
+	rs.atomicFetch(_4._0, rs.u8WrappingAdd, 1, 0);
 	self[Symbol.dispose]();
 }
 

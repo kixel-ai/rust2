@@ -10,21 +10,15 @@
 //! Library calls go through the mappings in `library`, which take their arguments
 //! lowered: a `Body` holds the names, and its translator everything else.
 
-mod alloc;
 mod call;
 pub(crate) mod coroutine;
 mod decided;
-mod encode;
-pub(super) mod fuse;
 pub(crate) mod glue;
 pub(super) mod holders;
-mod inline;
 mod memory;
 mod mirror;
-mod origin;
 mod place;
 mod rvalue;
-mod scalar;
 mod step;
 mod vec;
 
@@ -37,7 +31,6 @@ use rustc_middle::ty::{self, EarlyBinder, Instance, Ty, TyCtxt, TypingEnv};
 use rustc_span::{Span, Spanned};
 
 pub(crate) use self::place::{made_slice, slice_member, writes_captures};
-pub(crate) use self::scalar::Slotted;
 use super::Translator;
 use super::body::Body;
 use super::copy::field_ty;
@@ -58,11 +51,7 @@ pub(crate) fn function<'a, 'tcx>(t: &mut Translator<'a, 'tcx>, instance: Instanc
 		super::iter::check_impl(t, def_id);
 	}
 	let ret_ty = mir.return_ty();
-	let parted = t.parted(instance);
-	let slotted = t.slotted(instance);
 	let mut b = Body::new(t);
-	b.parted = parted;
-	b.slotted = slotted.clone();
 	let mut fx = Fx::new(&mut b, &mir, Env::Plain, span);
 	let mut params = fx.params();
 	if crate::lower::caller::tracks(fx.b.t, instance) {
@@ -74,13 +63,11 @@ pub(crate) fn function<'a, 'tcx>(t: &mut Translator<'a, 'tcx>, instance: Instanc
 		fx.caller = Some(caller);
 	}
 	let body = fx.lower();
-	fx.mark_unread_parts(&mut params, &body);
 	let ret_span = fx.local_span(mir::RETURN_PLACE);
 	let ret = match (next, ret_ty.kind()) {
 		(true, ty::Adt(_, args)) => {
 			Type::Union(vec![fx.b.t.ty(args.type_at(0), ret_span), Type::Rs("Done", Vec::new())])
 		}
-		(_, ty::Adt(..)) if let Some(slotted) = &slotted => fx.b.t.slot_ret_ty(slotted, ret_span),
 		_ => fx.b.t.ret_ty(ret_ty, ret_span),
 	};
 	Some(ts::Function {
@@ -137,14 +124,9 @@ pub(crate) fn fn_value<'tcx>(
 			*fn_span = span;
 		}
 	}
-	// The shim's parameters are whole, whatever the body it is in takes.
-	let parted = std::mem::take(&mut b.parted);
-	let slotted = b.slotted.take();
 	let mut fx = Fx::new(b, &mir, Env::Plain, span);
 	let params = fx.params();
 	let body = fx.lower();
-	b.parted = parted;
-	b.slotted = slotted;
 	let ret = b.t.ty(mir.return_ty(), span);
 	Expr::Arrow(params, ret, body)
 }
@@ -153,7 +135,6 @@ pub(crate) fn fn_value<'tcx>(
 fn instance_mir<'tcx>(t: &mut Translator<'_, 'tcx>, instance: Instance<'tcx>, span: Span) -> Option<mir::Body<'tcx>> {
 	let tcx = t.tcx;
 	let def_id = instance.def_id();
-	t.lowered.insert(instance);
 	// A `const`'s, as a function of no arguments that makes its value.
 	let body = match tcx.def_kind(def_id) {
 		DefKind::Const => tcx.mir_for_ctfe(def_id).clone(),
@@ -315,15 +296,14 @@ enum Slot<'tcx> {
 	/// variable, so a raw or mutable slice of it, and an array cast from one, is a view of
 	/// its buffer, as of any other byte in an array of bytes.
 	Byte(String),
+	/// A local with a stable address, read and assigned through its box.
+	Boxed(String),
 	/// A reference assigned once, read as the place it borrows, which is set once its
 	/// assignment is lowered.
 	Alias(Option<Expr>),
 	/// A discriminant only a `switchInt` reads: tested as the place's variant, and whether
 	/// the place is a whole `next` result.
 	Discr(Option<(Expr, Ty<'tcx>, bool)>),
-	/// A discriminant only a `switchInt` reads, of a local held as its parts: its flag,
-	/// whether it is its second variant.
-	Flag(Option<Expr>),
 }
 
 /// A temporary's value, held back to fold into the one expression that reads it.
@@ -343,7 +323,6 @@ struct Pending {
 	reads: Vec<String>,
 	/// Whether it is a `Copy` aggregate read from where it could change, which only an
 	/// argument may share: emitted on its own, it is copied.
-	copy: bool,
 	/// Whether it is an aggregate's part, with no variable of its own until emitted.
 	decl: bool,
 	/// Whether reading it again, wherever and however often, reads the same.
@@ -377,8 +356,9 @@ pub(crate) struct Fx<'m, 'b, 'a, 'tcx> {
 	/// Byte locals whose `&raw` the body takes, which [`Slot::Byte`] holds, as
 	/// [`Self::find_raw_bytes`] finds them.
 	raw_bytes: FxHashSet<Local>,
-	/// The name each parameter held as a [`Slot::Byte`] arrives by.
-	byte_params: FxHashMap<Local, String>,
+	/// The incoming name of a parameter held in addressable storage.
+	address_params: FxHashMap<Local, String>,
+	boxed_locals: FxHashSet<Local>,
 	/// The names of locals whose own value nothing changes: a tuple, array, or enum or
 	/// struct of their own, never changed in place nor borrowed, so a call can't change
 	/// what their fields hold.
@@ -402,21 +382,9 @@ pub(crate) struct Fx<'m, 'b, 'a, 'tcx> {
 	rereadable_parts: Option<Vec<bool>>,
 	/// Blocks that start an ignored macro's code, and the block after it.
 	redirect: FxHashMap<BasicBlock, BasicBlock>,
-	/// Whether the operands lowered now go to a local nothing changes in place.
-	into_frozen: bool,
 	/// Each argument read from a place for the call being lowered, and its Rust, which
 	/// [`Self::locate_arguments`] locates in the call once std's mappings made it.
 	arguments: Vec<(Expr, ts::Loc)>,
-	/// Whether the value held back next is copied unless it folds into an argument.
-	copy_on_flush: bool,
-	/// Whether a copy lowered now shares what it copies, whatever it reads from.
-	force_share: bool,
-	/// Locals whose one read is as a call's argument, which may share what it copies.
-	arg_use: IndexVec<Local, bool>,
-	/// Locals whose one read is as an argument to a call given nothing that changes memory.
-	arg_alone: IndexVec<Local, bool>,
-	/// Locals whose one read is as an argument to a call whose result could hold it.
-	arg_kept: IndexVec<Local, bool>,
 	/// Where each left-out macro invocation in the body is written.
 	ignored_sites: Vec<Span>,
 	/// The operands of aggregates assigned once to locals nothing changes.
@@ -432,20 +400,6 @@ pub(crate) struct Fx<'m, 'b, 'a, 'tcx> {
 	stepped: FxHashSet<Local>,
 	/// The borrows `next` steps them by, and what each borrows.
 	stepped_borrows: FxHashMap<Local, Local>,
-	/// Chains of adaptors that only `next`, or only `next_back`, reads, by `fuse`, the
-	/// borrows it reads each by, and those `next_back` reads.
-	fused_loops: FxHashSet<Local>,
-	fused_borrows: FxHashMap<Local, Local>,
-	fused_back: FxHashSet<Local>,
-	/// Each one's parts, held in variables as it is made.
-	fused_nodes: FxHashMap<Local, fuse::Node>,
-	/// Those variables, declared up front, and whether a chain being made declares them so.
-	fused_decls: Vec<(String, Type)>,
-	fused_hoist: bool,
-	/// What each `next` of one assigns, and the closures their chains call, which the loop
-	/// reading them takes apart once it is written.
-	fused_reads: FxHashSet<String>,
-	fused_funs: FxHashSet<String>,
 	/// References a call returns to what its `&mut` argument borrows, as `Cow::to_mut`'s:
 	/// the place each reads and writes, which a store through one rebuilds as a `Ref`'s.
 	reborrows: FxHashMap<Local, Place<'tcx>>,
@@ -470,13 +424,12 @@ pub(crate) struct Fx<'m, 'b, 'a, 'tcx> {
 	idx_of: FxHashMap<Local, Place<'tcx>>,
 	/// The halves a `|` joins into a `u64`, by the local of the shift that is its left side.
 	halves: FxHashMap<Local, (&'m Operand<'tcx>, &'m Operand<'tcx>)>,
-	/// Temporaries of those joins, and the pointers of `raw_cells`, whose assignments go
+	/// Temporaries of those joins, whose assignments go
 	/// unlowered.
 	joined: FxHashSet<Local>,
 	/// Pointers made of a reference to an `UnsafeCell` that only `UnsafeCell::raw_get`
 	/// reads, right after, by the place the reference points at, which it reads in their
 	/// place: the cell itself, where a raw pointer to it would be where it is kept.
-	raw_cells: FxHashMap<Local, Place<'tcx>>,
 	/// The paths a switch lowered so far tests the variant of, with the enum it tests,
 	/// which `tsc` narrows in its arms. An `Option`'s `Some` is the path itself, so it
 	/// may be tested as both.
@@ -486,28 +439,6 @@ pub(crate) struct Fx<'m, 'b, 'a, 'tcx> {
 	tested: IndexVec<Local, bool>,
 	/// The names of those that hold a value TypeScript would narrow by what it is assigned.
 	widened: FxHashSet<String>,
-	/// Locals held as their parts, by `scalar`.
-	scalars: FxHashMap<Local, scalar::Scalar<'tcx>>,
-	/// Names nothing assigns again that `scalar` reads in place: variables of parts assigned
-	/// once, and the slices it took apart.
-	steady: FxHashSet<String>,
-	/// Those slices, with their types, which need declarations.
-	scalar_binds: Vec<(String, Type)>,
-	/// The parameters that are byte slices passed as their parts.
-	parted: FxHashSet<Local>,
-	/// Those not held as their parts, each made from its parts on entry: its name, then
-	/// its parts'.
-	rebuilt: Vec<(Local, String, [String; 3])>,
-	/// Those held as their parts whose object some read makes from them all the same.
-	remade: FxHashSet<Local>,
-	/// The names of the parameters that are parts.
-	part_params: Vec<String>,
-	/// Where this function hands back its `Ok`'s parts, if it does.
-	slot: Option<Slotted<'tcx>>,
-	/// The calls, by block, of functions that hand back theirs.
-	slotted_calls: FxHashMap<mir::BasicBlock, (Instance<'tcx>, Slotted<'tcx>)>,
-	/// The assignments of the result that return right where they are.
-	returning: FxHashSet<mir::Location>,
 	/// The tests and payload reads TypeScript may have narrowed stale.
 	narrowing: decided::Narrowing<'tcx>,
 	/// The slices of one byte's place the body makes, as [`Self::find_mirrors`] finds them.
@@ -520,16 +451,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 	pub(crate) fn new(b: &'m mut Body<'b, 'a, 'tcx>, mir: &'m mir::Body<'tcx>, env: Env, span: Span) -> Self {
 		let tcx = b.t.tcx;
 		let n = mir.local_decls.len();
-		let (parted, slot) = match env {
-			Env::Plain => (std::mem::take(&mut b.parted), b.slotted.take()),
-			_ => (Vec::new(), None),
-		};
-		let parted = mir
-			.args_iter()
-			.zip(parted)
-			.filter(|&(_, p)| p)
-			.map(|(l, _)| l)
-			.collect();
 		let narrowing = decided::narrowing(tcx, &b.t.crates, mir);
 		let mut fx = Fx {
 			b,
@@ -544,7 +465,8 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			mutated: IndexVec::from_elem_n(false, n),
 			shared: FxHashSet::default(),
 			raw_bytes: FxHashSet::default(),
-			byte_params: FxHashMap::default(),
+			address_params: FxHashMap::default(),
+			boxed_locals: FxHashSet::default(),
 			frozen_names: FxHashSet::default(),
 			checked: FxHashSet::default(),
 			pending: Vec::new(),
@@ -558,13 +480,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			unreachable: FxHashSet::default(),
 			rereadable_parts: None,
 			redirect: FxHashMap::default(),
-			into_frozen: false,
 			arguments: Vec::new(),
-			copy_on_flush: false,
-			force_share: false,
-			arg_use: IndexVec::from_elem_n(false, n),
-			arg_alone: IndexVec::from_elem_n(false, n),
-			arg_kept: IndexVec::from_elem_n(false, n),
 			ignored_sites: Vec::new(),
 			var_parts: FxHashMap::default(),
 			next_results: FxHashSet::default(),
@@ -572,14 +488,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			range_flags: FxHashMap::default(),
 			stepped: FxHashSet::default(),
 			stepped_borrows: FxHashMap::default(),
-			fused_loops: FxHashSet::default(),
-			fused_borrows: FxHashMap::default(),
-			fused_back: FxHashSet::default(),
-			fused_nodes: FxHashMap::default(),
-			fused_decls: Vec::new(),
-			fused_hoist: false,
-			fused_reads: FxHashSet::default(),
-			fused_funs: FxHashSet::default(),
 			reborrows: FxHashMap::default(),
 			stepped_vars: FxHashMap::default(),
 			stepped_into: FxHashMap::default(),
@@ -590,21 +498,10 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			idx_of: FxHashMap::default(),
 			halves: FxHashMap::default(),
 			joined: FxHashSet::default(),
-			raw_cells: FxHashMap::default(),
 			switched: FxHashSet::default(),
 			tested: IndexVec::from_elem_n(false, n),
 			widened: FxHashSet::default(),
-			scalars: FxHashMap::default(),
-			steady: FxHashSet::default(),
-			scalar_binds: Vec::new(),
-			parted,
-			rebuilt: Vec::new(),
-			remade: FxHashSet::default(),
-			part_params: Vec::new(),
-			slot,
 			caller: None,
-			slotted_calls: FxHashMap::default(),
-			returning: FxHashSet::default(),
 			narrowing,
 			mirrors: mirror::Mirrors::default(),
 			at: mir::START_BLOCK.start_location(),
@@ -714,16 +611,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 						if kept && let Some(from) = self.moved_from(&arg.node) {
 							self.mutated[from] = true;
 						}
-						if let Some(local) = p.as_local() {
-							// A callee given nothing that can change what the argument is can't
-							// change its source while it runs.
-							let alone = !std::iter::once(func)
-								.chain(args.iter().map(|a| &a.node))
-								.any(|op| self.changes(op.ty(&mir.local_decls, self.tcx), part));
-							self.arg_use[local] = true;
-							self.arg_alone[local] = alone;
-							self.arg_kept[local] = kept || self.b.t.holds(self.b.t.typing_env_pub(), result, part);
-						}
 					}
 					self.def(*destination);
 				}
@@ -772,27 +659,20 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 		self.drop_unread();
 		self.find_next_results();
 		self.find_stepped();
-		self.find_fused();
 		self.unborrow_passed();
 		self.find_halves();
-		self.find_raw_cells();
-		self.find_slotted_calls();
-		self.find_scalars();
-		self.find_returning();
 		for local in mir.local_decls.indices() {
 			let ty = mir.local_decls[local].ty;
 			let slot = if self.zero_sized(ty) {
 				Slot::Unit
-			} else if self.scalars.contains_key(&local) {
-				Slot::Var(String::new())
 			} else if self.raw_bytes.contains(&local) && local != mir::RETURN_PLACE {
 				Slot::Byte(String::new())
+			} else if self.boxed_locals.contains(&local) && local != mir::RETURN_PLACE {
+				Slot::Boxed(String::new())
 			} else if let Some(value) = self.unassigned(local, ty) {
 				Slot::Alias(Some(value))
-			} else if self.alias(local) && !self.reads_scalar_object(local) {
+			} else if self.alias(local) {
 				Slot::Alias(None)
-			} else if self.discr_only(local) && self.scalar_discr(local) {
-				Slot::Flag(None)
 			} else if self.discr_only(local) {
 				Slot::Discr(None)
 			} else {
@@ -826,19 +706,22 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			}
 		}
 		for local in mir.local_decls.indices() {
-			if let Slot::Byte(_) = self.slots[local] {
+			if matches!(self.slots[local], Slot::Byte(_) | Slot::Boxed(_)) {
 				let base = match named.get(&local) {
 					Some(name) => super::camel(name.as_str()),
 					None => format!("_{}", local.as_u32()),
 				};
-				// A parameter keeps its name in the signature, and its buffer takes another.
+				// A parameter keeps its name in the signature, and its storage takes another.
 				if self.is_arg(local) {
 					let param = self.b.fresh(&base);
-					self.byte_params.insert(local, param);
+					self.address_params.insert(local, param);
 				}
 				let name = self.b.fresh(&base);
 				self.shared.insert(name.clone());
-				self.slots[local] = Slot::Byte(name);
+				match &mut self.slots[local] {
+					Slot::Byte(slot) | Slot::Boxed(slot) => *slot = name,
+					_ => unreachable!(),
+				}
 			}
 			if let Slot::Var(_) = self.slots[local] {
 				let base = match named.get(&local) {
@@ -852,7 +735,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 				if self.stepped.contains(&local) {
 					self.name_stepped(local, &base);
 				}
-				self.name_scalar(local, &base);
 				let owned = match mir.local_decls[local].ty.kind() {
 					ty::Tuple(_) | ty::Array(..) => true,
 					ty::Adt(adt, _) => {
@@ -1102,6 +984,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 					self.borrowed[place.local] = true;
 					if let mir::BorrowKind::Mut { .. } = kind {
 						self.mutated[place.local] = true;
+						self.address_local(*place);
 					}
 				}
 			}
@@ -1112,6 +995,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 				if own(*place) {
 					self.borrowed[place.local] = true;
 					self.mutated[place.local] = true;
+					self.address_local(*place);
 				}
 			}
 			Rvalue::Discriminant(place) | Rvalue::CopyForDeref(place) => self.place_use(*place),
@@ -1121,6 +1005,14 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			}
 			Rvalue::Aggregate(_, ops) => ops.iter().for_each(|op| self.operand_use(op)),
 			Rvalue::ThreadLocalRef(_) | Rvalue::WrapUnsafeBinder(..) => {}
+		}
+	}
+
+	fn address_local(&mut self, place: Place<'tcx>) {
+		if let Some(local) = place.as_local()
+			&& self.b.t.needs_place(self.mir.local_decls[local].ty)
+		{
+			self.boxed_locals.insert(local);
 		}
 	}
 
@@ -1558,57 +1450,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 		}
 	}
 
-	/// Find the pointers [`Self::raw_cells`] holds: `&raw const *r` of a reference `r`,
-	/// read once, as the argument of the `UnsafeCell::raw_get` its own block ends in, with
-	/// nothing but storage markers between.
-	fn find_raw_cells(&mut self) {
-		let mir: &'m mir::Body<'tcx> = self.mir;
-		let tcx = self.tcx;
-		for (bb, data) in mir.basic_blocks.iter_enumerated() {
-			let TerminatorKind::Call { func, args, .. } = &data.terminator().kind else {
-				continue;
-			};
-			let ty::FnDef(def_id, _) = *func.ty(&mir.local_decls, tcx).kind() else {
-				continue;
-			};
-			if !crate::lower::library::is_std(tcx, def_id)
-				|| crate::lower::library::key(tcx, def_id)
-					.is_none_or(|(owner, name)| (owner.as_str(), name.as_str()) != ("UnsafeCell", "raw_get"))
-			{
-				continue;
-			}
-			let Some(Operand::Copy(p) | Operand::Move(p)) = args.first().map(|a| &a.node) else {
-				continue;
-			};
-			let Some(local) = p.as_local().filter(|&l| self.defs[l] == 1 && self.uses[l] == 1) else {
-				continue;
-			};
-			let Some((_, i)) = self.def_at[local].filter(|&(at, _)| at == bb) else {
-				continue;
-			};
-			let Some(Rvalue::RawPtr(mir::RawPtrKind::Const | mir::RawPtrKind::Mut, cell)) = self.def_rvalue(local)
-			else {
-				continue;
-			};
-			let behind_ref = match cell.projection.as_slice() {
-				[rest @ .., mir::ProjectionElem::Deref] => {
-					Place::ty_from(cell.local, rest, &mir.local_decls, tcx).ty.is_ref()
-				}
-				_ => false,
-			};
-			let next = data.statements[i + 1..].iter().all(|s| {
-				matches!(
-					s.kind,
-					StatementKind::StorageLive(_) | StatementKind::StorageDead(_) | StatementKind::Nop
-				)
-			});
-			if behind_ref && next {
-				self.raw_cells.insert(local, *cell);
-				self.joined.insert(local);
-			}
-		}
-	}
-
 	/// Mark the locals whose variant a switch or a library call's test tests, that a
 	/// closure or async block captures and could test, or that std takes, whose runtime
 	/// function infers its type parameters from them, and what references to them borrow.
@@ -1808,13 +1649,9 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			};
 			let name = match &self.slots[local] {
 				Slot::Var(name) => name.clone(),
-				Slot::Byte(_) => self.byte_params[&local].clone(),
+				Slot::Byte(_) | Slot::Boxed(_) => self.address_params[&local].clone(),
 				_ => self.b.fresh("_"),
 			};
-			if self.parted.contains(&local) {
-				params.extend(self.part_params(local, name));
-				continue;
-			}
 			let ty = self.b.t.ty(ty, self.local_span(local));
 			params.push(Param { name, ty: Some(ty) });
 		}
@@ -1825,17 +1662,15 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 	pub(crate) fn lower(&mut self) -> Vec<Stmt> {
 		// A parameter changed in place gets its own copy, since the caller's may be shared.
 		let mut entry = Vec::new();
-		// A slice passed as its parts that isn't held so, made from them.
-		for (local, name, parts) in std::mem::take(&mut self.rebuilt) {
-			let slice = Expr::New(Box::new(Expr::Rs("ByteSlice".into())), parts.map(Expr::ident).to_vec());
-			let ty = Type::Rs("ByteSlice", Vec::new());
-			entry.push(StmtKind::decl(self.defs[local] > 0, name, Some(ty), Some(slice)).at(None));
-		}
 		for local in self.mir.args_iter() {
 			if let Slot::Byte(name) = &self.slots[local] {
-				let param = Expr::ident(&self.byte_params[&local]);
+				let param = Expr::ident(&self.address_params[&local]);
 				let buffer = Expr::Member(Box::new(Expr::ident("Uint8Array")), crate::ts::Key::Name("of".into()));
 				entry.push(StmtKind::decl(false, name.clone(), None, Some(buffer.call(vec![param]))).at(None));
+			}
+			if let Slot::Boxed(name) = &self.slots[local] {
+				let param = Expr::ident(&self.address_params[&local]);
+				entry.push(StmtKind::decl(false, name.clone(), None, Some(local_box(param))).at(None));
 			}
 			let ty = self.mir.local_decls[local].ty;
 			if self.mutated[local]
@@ -1897,6 +1732,16 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 				out.push(StmtKind::decl(false, name.clone(), None, Some(buffer)).at(None));
 				continue;
 			}
+			if let Slot::Boxed(name) = &self.slots[local]
+				&& !self.is_arg(local)
+			{
+				let name = name.clone();
+				let ty = self.decl_ty(local);
+				let init = local_box(Expr::As(Box::new(Expr::undefined()), Type::Builtin("never")));
+				let ty = Type::Rs("Place", vec![ty]);
+				out.push(StmtKind::decl(false, name, Some(ty), Some(init)).at(None));
+				continue;
+			}
 			// Parameters are declared by the signature.
 			if self.is_arg(local) || !self.assigned[local] {
 				continue;
@@ -1914,14 +1759,10 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 				out.push(StmtKind::Declare { name, ty }.at(None));
 			}
 		}
-		for (name, ty) in std::mem::take(&mut self.fused_decls) {
-			out.push(StmtKind::Declare { name, ty }.at(None));
-		}
 		for name in self.mirror_names() {
 			let ty = Type::Union(vec![Type::Rs("ByteMirror", Vec::new()), Type::Builtin("undefined")]);
 			out.push(StmtKind::Declare { name, ty }.at(None));
 		}
-		self.scalar_decls(&mut out);
 		let mut flags: Vec<String> = self.range_flags.values().cloned().collect();
 		flags.sort();
 		for name in flags {
@@ -1958,16 +1799,8 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 		cfg::hoist_else(&mut out);
 		declare_in_place(&mut out, &self.widened);
 		cfg::tidy_loops(&mut out);
-		fuse::loop_parts(&mut out, &self.fused_reads);
-		fuse::inline_funs(&mut out, &self.fused_funs);
 		// A loop's own labels first, which its header's `break` names.
 		step::for_of(&mut out);
-		inline::inline_temps(&mut out, &self.shared);
-		if encode::lower(&mut out, self.b) {
-			inline::inline_temps(&mut out, &self.shared);
-		}
-		// A loop can start by leaving now that what it tests is folded in.
-		cfg::tidy_loops(&mut out);
 		out
 	}
 
@@ -2401,16 +2234,9 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 		if let Some(local) = local {
 			self.assigned[local] = true;
 		}
-		let value = match (p.copy, local) {
-			(true, Some(local)) => self
-				.b
-				.t
-				.copied(p.value, self.mir.local_decls[local].ty, self.local_span(local)),
-			_ => p.value,
-		};
 		out.push(match p.decl {
-			true => StmtKind::decl(false, p.name, None, Some(value)).at(p.loc),
-			false => StmtKind::Expr(Expr::ident(&p.name).assign(value)).at(p.loc),
+			true => StmtKind::decl(false, p.name, None, Some(p.value)).at(p.loc),
+			false => StmtKind::Expr(Expr::ident(&p.name).assign(p.value)).at(p.loc),
 		});
 	}
 
@@ -2478,7 +2304,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 		self.order += 1;
 		let mut reads = Vec::new();
 		reads_of(&value, &mut reads);
-		let copy = std::mem::take(&mut self.copy_on_flush);
 		let loc = self.here();
 		let mut value = value;
 		if let Some(at) = self.panic_at() {
@@ -2492,7 +2317,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			memory,
 			parts,
 			reads,
-			copy,
 			decl: false,
 			rereads,
 			loc,
@@ -2517,7 +2341,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			memory: true,
 			parts: None,
 			reads,
-			copy: false,
 			decl: false,
 			rereads: false,
 			loc,
@@ -2572,7 +2395,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 					memory,
 					parts: None,
 					reads,
-					copy: false,
 					decl: true,
 					rereads: false,
 					loc: p.loc,
@@ -2707,12 +2529,16 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 				let stmt = StmtKind::Expr(Expr::ident(name).index(Expr::lit("0")).assign(value)).at(loc);
 				self.emit(vec![stmt], false, out);
 			}
+			Slot::Boxed(name) => {
+				let stmt = StmtKind::Expr(Expr::ident(name).member("v").assign(value)).at(loc);
+				self.emit(vec![stmt], false, out);
+			}
 			Slot::Unit => {
 				if effect {
 					self.emit(vec![StmtKind::Expr(value).at(loc)], false, out);
 				}
 			}
-			Slot::Alias(_) | Slot::Discr(_) | Slot::Flag(_) => unreachable!("set by their own assignment"),
+			Slot::Alias(_) | Slot::Discr(_) => unreachable!("set by their own assignment"),
 		}
 	}
 
@@ -2734,10 +2560,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 				let start = start.min(out.len());
 				self.locate(&mut out[start..]);
 				self.mirror_after(at, out);
-				if self.returning.contains(&self.at) {
-					self.flush(out);
-					return Exit::End;
-				}
 			} else {
 				self.mirror_after(at, out);
 			}
@@ -2781,12 +2603,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 		match &stmt.kind {
 			StatementKind::Assign(assign) => {
 				let (place, rvalue) = &**assign;
-				// Whichever way the reference lowers, as an alias of the place or a value.
-				if let Rvalue::Ref(_, _, borrowed) = rvalue
-					&& let Some(why) = self.lent_out_of_step(*borrowed, *place)
-				{
-					self.err(span, why);
-				}
 				self.assign(*place, rvalue, span, out);
 			}
 			StatementKind::SetDiscriminant { place, variant_index } => {
@@ -2815,13 +2631,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 
 	fn assign(&mut self, place: Place<'tcx>, rvalue: &Rvalue<'tcx>, span: Span, out: &mut Vec<Stmt>) {
 		if let Some(local) = place.as_local() {
-			// A borrow of a fused chain is only the receiver of `next` or `next_back`, which
-			// reads the chain's parts.
-			if self.joined.contains(&local) || self.fused_borrows.contains_key(&local) {
-				return;
-			}
-			if self.scalars.contains_key(&local) {
-				self.scalar_assign(local, rvalue, span, out);
+			if self.joined.contains(&local) {
 				return;
 			}
 			match self.slots[local] {
@@ -2895,37 +2705,10 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 					self.slots[local] = Slot::Discr(Some((target, ty, next)));
 					return;
 				}
-				Slot::Flag(_) => {
-					let Rvalue::Discriminant(p) = rvalue else {
-						unreachable!("checked by scalar_discr")
-					};
-					let flag = self.scalar_flag(*p, span);
-					self.slots[local] = Slot::Flag(Some(flag));
-					return;
-				}
 				_ => {}
 			}
 		}
 		let mut pre = Vec::new();
-		// A copy into a local nothing changes in place can share what it copies, if that
-		// doesn't change either. One into a temporary only an argument reads shares it as
-		// long as it folds into the argument, before anything could change it, if the callee
-		// can't change it either (a local's own value nothing borrows, or a callee given
-		// nothing that changes memory) nor return it.
-		self.into_frozen = place.as_local().is_some_and(|l| !self.mutated[l]);
-		let shares = place.as_local().is_some_and(|l| {
-			self.arg_use[l]
-				&& !self.arg_kept[l]
-				&& self.foldable(l)
-				&& matches!(rvalue, Rvalue::Use(Operand::Copy(p), _)
-					if !self.frozen(*p)
-						&& (own(*p) && !self.borrowed[p.local] || self.arg_alone[l])
-						&& self.b.t.needs_copy(p.ty(&self.mir.local_decls, self.tcx).ty))
-		});
-		if shares {
-			self.into_frozen = true;
-			self.force_share = true;
-		}
 		let value = self.rvalue(rvalue, place, span, &mut pre);
 		let value = match (value, place.as_local()) {
 			(Some(value), Some(local)) if self.stepped.contains(&local) => {
@@ -2933,9 +2716,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			}
 			(value, _) => value,
 		};
-		self.into_frozen = false;
-		self.force_share = false;
-		self.copy_on_flush = shares;
 		let Some(value) = value else {
 			out.extend(pre);
 			return;
@@ -2959,14 +2739,9 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			(true, _) => self.done_of(value),
 		};
 		let effect = rvalue::effect(rvalue, self);
-		// A copy shared until it folds into its argument reads its source there.
-		let memory = rvalue::memory(rvalue, self) || shares;
+		let memory = rvalue::memory(rvalue, self);
 		let parts = self.rereadable_parts.take();
 		if let Some(local) = place.as_local() {
-			if self.fused_loops.contains(&local) {
-				self.make_fused(local, value, pre, span, out);
-				return;
-			}
 			let parts = match rvalue {
 				Rvalue::Aggregate(..) => parts,
 				_ => None,
@@ -3087,11 +2862,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			TerminatorKind::FalseEdge { real_target, .. } | TerminatorKind::FalseUnwind { real_target, .. } => {
 				Exit::Goto(real_target.as_usize())
 			}
-			TerminatorKind::Return if let Some(slot) = self.slot.clone() => {
-				self.slot_return(&slot, span, out);
-				self.flush(out);
-				Exit::End
-			}
 			TerminatorKind::Return if !self.mir.local_decls[mir::RETURN_PLACE].ty.is_never() => {
 				let ret = self.mir.local_decls[mir::RETURN_PLACE].ty;
 				// At the tail it returns, if it is held back, rather than the body's end.
@@ -3180,10 +2950,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 					self.err(span, msg);
 				}
 				match target {
-					Some(_) if self.returning.contains(&self.at) => {
-						self.flush(out);
-						Exit::End
-					}
 					Some(target) => Exit::Goto(target.as_usize()),
 					None => {
 						self.flush(out);
@@ -3262,21 +3028,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 					.collect();
 				// What one test reads that is held back folds into it; of several, all but
 				// the first may not run.
-				let conds = match tests.len() {
-					1 => self.fold_exprs(Vec::new(), tests, false, out),
-					_ => tests,
-				};
-				conds.into_iter().zip(arms.iter().map(|&(_, t)| t)).collect()
-			}
-			// The discriminants of `Option`, `Result`, and `ControlFlow` are their variants'.
-			Some(Slot::Flag(Some(flag))) => {
-				let tests: Vec<Expr> = arms
-					.iter()
-					.map(|&(value, _)| match value {
-						0 => flag.clone().not(),
-						_ => flag.clone(),
-					})
-					.collect();
 				let conds = match tests.len() {
 					1 => self.fold_exprs(Vec::new(), tests, false, out),
 					_ => tests,
@@ -3586,21 +3337,6 @@ impl Fx<'_, '_, '_, '_> {
 }
 
 impl<'tcx> Fx<'_, '_, '_, 'tcx> {
-	/// Whether a value of `ty` can change a `part` in place: it holds a raw pointer, or a
-	/// mutable reference to or interior mutability around something that could hold a
-	/// `part` or be part of one.
-	fn changes(&self, ty: Ty<'tcx>, part: Ty<'tcx>) -> bool {
-		use rustc_middle::ty::TypeVisitableExt;
-		let env = self.b.t.typing_env_pub();
-		let overlaps = |t: Ty<'tcx>| self.b.t.holds(env, t, part) || self.b.t.holds(env, part, t);
-		self.b.t.reaches(env, ty, |t| match t.kind() {
-			ty::RawPtr(..) => true,
-			ty::Ref(_, inner, rustc_ast::Mutability::Mut) => overlaps(*inner),
-			// Inside a binder, as a function pointer's signature, only its kind tells.
-			_ => !t.has_escaping_bound_vars() && !t.is_freeze(self.tcx, env) && overlaps(t),
-		})
-	}
-
 	/// Whether a call given `args`, of std's code unless `translated`, may change what it
 	/// takes by value of type `part` in place after its source gave it: a value with no
 	/// copy holding a `Copy` aggregate, whatever the callee, or a `Copy` aggregate std
@@ -4453,12 +4189,18 @@ fn visit_expr(e: &Expr, f: &mut dyn FnMut(&Expr)) {
 	}
 }
 
+fn local_box(value: Expr) -> Expr {
+	Expr::Object(vec![(ts::Key::Name("v".into()), value)])
+}
+
 /// The operands of an aggregate, from its expression.
 fn parts_of(value: &Expr, slices: &FxHashSet<crate::ts::FieldId>) -> Option<Vec<Expr>> {
 	match value {
 		Expr::Array(items) => Some(items.clone()),
 		Expr::As(inner, _) => parts_of(inner, slices),
-		_ if encode::literal(value).is_some() => Some(encode::literal(value).unwrap().to_vec()),
+		Expr::Call(f, values) if matches!(f.unlocated(), Expr::Member(base, crate::ts::Key::Name(n)) if n == "of" && matches!(base.unlocated(), Expr::Ident(n) if n == "Uint8Array")) => {
+			Some(values.clone())
+		}
 		// A byte slice field held as its parts, `slices` its bytes', is one operand.
 		Expr::Object(props) => {
 			let mut parts = Vec::with_capacity(props.len());

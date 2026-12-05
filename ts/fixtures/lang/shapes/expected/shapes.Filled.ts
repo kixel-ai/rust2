@@ -13,9 +13,11 @@ export interface Filled {
 export function fill(self: Filled): void {
 	let _2!: Shape.Shape | undefined;
 	if (self.shape === undefined) {
-		_2 = { tag: "Line", _0: copy$shapes_Point(Point.new(5, 6)), _1: copy$shapes_Point(Point.new(7, 8)) } as Shape.Shape;
+		const _6: Point.Point = copy$shapes_Point(Point.new(5, 6));
+		_2 = { tag: "Line", _0: _6, _1: copy$shapes_Point(Point.new(7, 8)) } as Shape.Shape;
 	} else if (self.shape.tag === "Dot") {
-		_2 = { tag: "Line", _0: copy$shapes_Point(Point.new(1, 2)), _1: copy$shapes_Point(Point.new(3, 4)) } as Shape.Shape;
+		const _9: Point.Point = copy$shapes_Point(Point.new(1, 2));
+		_2 = { tag: "Line", _0: _9, _1: copy$shapes_Point(Point.new(3, 4)) } as Shape.Shape;
 	} else {
 		_2 = undefined;
 	}
@@ -28,7 +30,8 @@ export function run(self: Filled): rs.u8 {
 		if ((self.shape as Shape.Shape | undefined) === undefined) {
 			return 41;
 		}
-		if (((self.shape as Shape.Shape | undefined) as Shape.Shape).tag === "Line") {
+		const scrutinee = (self.shape as Shape.Shape | undefined) as Shape.Shape;
+		if (scrutinee.tag === "Line") {
 			return copy$shapes_Point((((self.shape as Shape.Shape | undefined) as Shape.Shape) as { tag: "Line"; _0: Point.Point; _1: Point.Point })._1).y & 0xff;
 		}
 		return 40;

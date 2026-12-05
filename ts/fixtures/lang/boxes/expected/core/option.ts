@@ -51,27 +51,31 @@ export function map$03qwbb9(self: rs.u32 | undefined, _: (a0: rs.u32) => rs.u32)
 	return self;
 }
 
-export function mapOr$14runhi(self: rs.Ordering | undefined, default_: rs.u8, f: (a0: rs.Ordering) => rs.u8): rs.u8 {
+export function mapOr$0p0isgh(self: rs.Ordering | undefined, default_: rs.u8, f: (a0: rs.Ordering) => rs.u8): rs.u8 {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.Ordering = self;
+	return f(t);
 }
 
-export function asDeref$0r30y86(self: rs.u32 | undefined | rs.None): rs.u32 | undefined | rs.None {
-	return map$05w7tkb(self, (a0: rs.u32 | undefined): rs.u32 | undefined => {
+export function asDeref$0461ar2(self: rs.u32 | undefined | rs.None): rs.u32 | undefined | rs.None {
+	const _2: rs.u32 | undefined | rs.None = self;
+	return map$05w7tkb(_2, (a0: rs.u32 | undefined): rs.u32 | undefined => {
 		return a0;
 	});
 }
 
-export function asDeref$0w8at8i(self: string | undefined): string | undefined {
-	return map$1uo1d4o(self, (a0: string): string => {
+export function asDeref$0o2duw4(self: string | undefined): string | undefined {
+	const _2: string | undefined = self;
+	return map$1uo1d4o(_2, (a0: string): string => {
 		return a0;
 	});
 }
 
-export function asDeref$13yyv6y(self: rs.u32 | undefined): rs.u32 | undefined {
-	return map$03qwbb9(self, (a0: rs.u32): rs.u32 => {
+export function asDeref$1rv4jli(self: rs.u32 | undefined): rs.u32 | undefined {
+	const _2: rs.u32 | undefined = self;
+	return map$03qwbb9(_2, (a0: rs.u32): rs.u32 => {
 		return a0;
 	});
 }

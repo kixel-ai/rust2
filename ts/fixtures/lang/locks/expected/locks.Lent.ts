@@ -23,13 +23,18 @@ export function deref$ops_Deref(self: Lent): rs.u8 | undefined {
 }
 
 export function derefMut$ops_DerefMut(self: Lent): rs.Place<rs.u8 | undefined> {
-	self.tally[0] = rs.u8Add(self.tally[0], 1);
+	const _2: rs.u8 = rs.u8Add(self.tally[0], 1);
+	const _5: [rs.u8, rs.u8 | undefined] = self.tally;
+	_5[0] = _2;
 	const _6: [rs.u8, rs.u8 | undefined] = self.tally;
 	return rs.place(() => _6[1], (value) => _6[1] = value);
 }
 
 export function drop$ops_Drop(self: Lent): void {
-	rs.byteVecPush(self.out, option_unwrapOr$1fr498u(self.tally[1], 252));
+	const _5: rs.ByteVec = self.out;
+	const _4: rs.u8 | undefined = self.tally[1];
+	const _3: rs.u8 = option_unwrapOr$1fr498u(_4, 252);
+	rs.byteVecPush(_5, _3);
 }
 
 //# sourceMappingURL=locks.Lent.ts.map

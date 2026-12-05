@@ -16,17 +16,11 @@ export function unwrapOr$1fr498u(self: rs.u8 | undefined, default_: rs.u8): rs.u
 	return self;
 }
 
-export function mapOr$1ntkzhx(self: rs.Waker | undefined, default_: rs.Place<undefined>, _: (a0: rs.Waker) => rs.Place<undefined>): rs.Place<undefined> {
-	if (self === undefined) {
-		return default_;
-	}
-	return self.data as rs.Place<undefined>;
-}
-
-export function filter$0hq86nl(self: rs.u8 | undefined, predicate: (a0: rs.u8) => boolean): rs.u8 | undefined {
+export function filter$17oqlm6(self: rs.u8 | undefined, predicate: (a0: rs.u8) => boolean): rs.u8 | undefined {
 	if (self !== undefined) {
 		const x: rs.u8 = self;
-		if (predicate(x)) {
+		const part = x;
+		if (predicate(part)) {
 			return x;
 		}
 	}

@@ -10,11 +10,12 @@ export function unwrapOrDefault$0ddgm4x(self: [rs.u64 | undefined, Made.Made] | 
 	return self;
 }
 
-export function map$1ubvkfe(self: rs.Arc<Made.Made> | undefined, f: (a0: rs.Arc<Made.Made>) => rs.u64): rs.u64 | undefined {
+export function map$16avssj(self: rs.Arc<Made.Made> | undefined, f: (a0: rs.Arc<Made.Made>) => rs.u64): rs.u64 | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: rs.Arc<Made.Made> = self;
+	return f(x);
 }
 
 //# sourceMappingURL=option.ts.map

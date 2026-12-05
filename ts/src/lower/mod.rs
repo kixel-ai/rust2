@@ -5,7 +5,6 @@
 //! call is always a direct call. Types are translated once, generically, and a function of
 //! a type is a module-level one taking `self` first, so a bundler drops what goes unused.
 
-mod alloc;
 mod bind;
 mod bindgen;
 pub(crate) use bind::check_module;
@@ -32,9 +31,7 @@ mod stock;
 mod task;
 mod time;
 mod tokio;
-pub(crate) mod unions;
-
-use std::collections::VecDeque;
+pub(crate) use std::collections::VecDeque;
 
 use rustc_hir::def::DefKind;
 use rustc_hir::def_id::{CrateNum, DefId, LocalDefId};
@@ -201,8 +198,6 @@ pub(crate) struct Translator<'a, 'tcx> {
 	instances: rustc_data_structures::fx::FxHashMap<Instance<'tcx>, SymId>,
 	queue: VecDeque<(Instance<'tcx>, SymId)>,
 	adts: rustc_data_structures::fx::FxHashMap<DefId, Adt>,
-	/// Each union instance's slots, by its type.
-	overlays: rustc_data_structures::fx::FxHashMap<Ty<'tcx>, unions::Overlay<'tcx>>,
 	/// The fields of generic types whose definition types a form only an instance decides,
 	/// such as an `rs.Ptr` or an `rs.VecOf`, which an instance's read casts to what it
 	/// holds, with that type where a function type or a type argument in it takes one,
@@ -249,19 +244,11 @@ pub(crate) struct Translator<'a, 'tcx> {
 	pub(crate) reading: rustc_data_structures::fx::FxHashSet<DefId>,
 	/// The statics made on first use, as an `rs.LazyCell` of their value.
 	pub(crate) deferred: rustc_data_structures::fx::FxHashSet<SymId>,
-	/// The types the crate writes into in place, which alone are copied.
-	writes: copy::Writes<'tcx>,
-	/// The instances whose bodies lowered from MIR, a closure's included.
-	lowered: rustc_data_structures::fx::FxHashSet<Instance<'tcx>>,
 	/// The closures whose clones can't share them that the runs before reached, each made
 	/// by a function of its captures, which makes its clone too.
 	cloned: rustc_data_structures::fx::FxHashSet<DefId>,
 	/// Those this run reached.
 	cloning: rustc_data_structures::fx::FxHashSet<DefId>,
-	/// The types whose pointers the runs before compared, by their storage.
-	compared: rustc_data_structures::fx::FxHashSet<Ty<'tcx>>,
-	/// Those this run compared.
-	comparing: rustc_data_structures::fx::FxHashSet<Ty<'tcx>>,
 	/// The values `Arc::new_cyclic` and `Rc::new_cyclic` make, by `Arc` or `Rc` and their
 	/// storage.
 	cyclic: rustc_data_structures::fx::FxHashSet<(&'static str, Ty<'tcx>)>,
@@ -296,14 +283,6 @@ pub(crate) struct Translator<'a, 'tcx> {
 	bindings: bind::Bindings<'tcx>,
 	/// The instances the config's roots name, which the outside calls.
 	roots: rustc_data_structures::fx::FxHashSet<Instance<'tcx>>,
-	/// Which parameters each instance takes as a byte slice's parts, by [`Self::parted`].
-	parted: rustc_data_structures::fx::FxHashMap<Instance<'tcx>, Vec<bool>>,
-	/// While [`Self::parted`] settles, each instance it reached, with its guess so far.
-	parting: Option<rustc_data_structures::fx::FxIndexMap<Instance<'tcx>, Vec<bool>>>,
-	/// Where each instance hands back its `Ok`'s parts, if it does, by [`Self::slotted`].
-	slotted: rustc_data_structures::fx::FxHashMap<Instance<'tcx>, Option<mir::Slotted<'tcx>>>,
-	/// The slot of each `Ok` payload type, which every function returning one shares.
-	slots: rustc_data_structures::fx::FxHashMap<Ty<'tcx>, SymId>,
 	/// The `rs.HasherImpl` of each `Hasher` of the crate's own.
 	pub(crate) hashers: rustc_data_structures::fx::FxHashMap<Ty<'tcx>, SymId>,
 	/// The field of each struct's byte slice field held as its parts that holds its bytes.
@@ -361,9 +340,8 @@ pub(crate) enum AdtRepr {
 	Tags,
 	/// An enum: an object per variant, tagged by its name.
 	Union,
-	/// A union: an object of slots, and each field's parts in them, as `unions` lays each
-	/// instance out.
-	Slots(unions::Layout),
+	/// A Rust union already reported as unsupported.
+	Refused,
 }
 
 /// The JS fields of a struct's field.
@@ -427,56 +405,25 @@ impl Erased {
 }
 
 impl<'a, 'tcx> Translator<'a, 'tcx> {
-	/// A translator that has run `reach`, with what it copies and refuses settled. Whether
-	/// code writes into a type in place decides that, and of another crate's code, only what
-	/// translation reaches runs, and of a generic body, only the instances it reaches, which
-	/// it knows once it has reached them. So it runs again while it reaches a body whose
-	/// writes it didn't read, or an instance of one writing a type parameter that it didn't
-	/// judge by. A closure's clone may come before or after the closure is made, which
-	/// makes it as its clones need, so it runs again too when it reaches a new one, and a
-	/// comparison of pointers may come before or after the borrows and copies it decides.
-	/// Once it reaches a `panic::set_hook`, it runs again with every panic located.
+	/// Lower again if a closure needs a clone constructor or a panic needs its location.
 	fn settle<R>(
 		tcx: TyCtxt<'tcx>,
 		config: &'a Config,
 		census: bool,
 		mut reach: impl FnMut(&mut Self) -> R,
 	) -> Option<(Self, R)> {
-		let mut writes = copy::Writes::default();
-		let mut reached = None;
 		let mut cloned = rustc_data_structures::fx::FxHashSet::default();
-		let mut compared = rustc_data_structures::fx::FxHashSet::default();
 		let mut hooked = false;
 		loop {
-			let mut t = Self::new(tcx, config, census, cloned, compared, hooked)?;
+			let mut t = Self::new(tcx, config, census, cloned, hooked)?;
 			t.bind();
-			match reached {
-				None => writes.scan(&t, tcx.mir_keys(()).iter().map(|did| did.to_def_id())),
-				Some(instances) => writes.reach(&t, instances),
-			}
-			t.writes = writes;
 			let out = reach(&mut t);
-			let unread: Vec<_> = t
-				.instances
-				.keys()
-				.chain(&t.lowered)
-				.copied()
-				.filter(|&instance| t.crates.translates(instance.def_id()) && t.writes.unread(instance))
-				.collect();
-			if unread.is_empty()
-				&& t.cloning.is_subset(&t.cloned)
-				&& t.comparing.is_subset(&t.compared)
-				&& (t.hooked || !t.hooking)
-			{
+			if t.cloning.is_subset(&t.cloned) && (t.hooked || !t.hooking) {
 				t.refuse_cyclic_pointers();
 				return Some((t, out));
 			}
-			reached = Some(unread);
-			writes = std::mem::take(&mut t.writes);
 			cloned = std::mem::take(&mut t.cloned);
 			cloned.extend(t.cloning.drain());
-			compared = std::mem::take(&mut t.compared);
-			compared.extend(t.comparing.drain());
 			hooked |= t.hooking;
 		}
 	}
@@ -535,7 +482,6 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 		config: &'a Config,
 		census: bool,
 		cloned: rustc_data_structures::fx::FxHashSet<DefId>,
-		compared: rustc_data_structures::fx::FxHashSet<Ty<'tcx>>,
 		hooked: bool,
 	) -> Option<Self> {
 		if tcx.data_layout.pointer_size().bits() != 32 {
@@ -552,7 +498,6 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 			instances: Default::default(),
 			queue: VecDeque::new(),
 			adts: Default::default(),
-			overlays: Default::default(),
 			instanced_fields: Default::default(),
 			decided_fields: Default::default(),
 			defining_state: Default::default(),
@@ -577,13 +522,8 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 			values: Default::default(),
 			reading: Default::default(),
 			deferred: Default::default(),
-			// Once the bindings are known.
-			writes: Default::default(),
-			lowered: Default::default(),
 			cloned,
 			cloning: Default::default(),
-			compared,
-			comparing: Default::default(),
 			cyclic: Default::default(),
 			weak_pointers: Vec::new(),
 			hooked,
@@ -594,10 +534,6 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 			site: None,
 			bindings: Default::default(),
 			roots: Default::default(),
-			parted: Default::default(),
-			parting: None,
-			slotted: Default::default(),
-			slots: Default::default(),
 			hashers: Default::default(),
 			slices: Default::default(),
 			programs: Default::default(),
@@ -1171,7 +1107,6 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 		let tcx = self.tcx;
 		let did = adt.did();
 		self.start_definition(did);
-		let mut overlay = None;
 		let repr = match () {
 			_ if adt.is_struct() => {
 				let variant = adt.non_enum_variant();
@@ -1187,18 +1122,10 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 			}
 			_ if adt.is_enum() && adt.variants().iter().all(|v| v.fields.is_empty()) => AdtRepr::Tags,
 			_ if adt.is_enum() => AdtRepr::Union,
-			// A union whose layout only an instance decides is laid out by each.
-			_ => match self.defined_overlay(adt) {
-				Ok((layout, slots)) => {
-					overlay = (layout == unions::Layout::Typed).then_some(slots);
-					AdtRepr::Slots(layout)
-				}
-				Err(msg) => {
-					self.err(span, msg);
-					overlay = Some(Vec::new());
-					AdtRepr::Slots(unions::Layout::Refused)
-				}
-			},
+			_ => {
+				self.err(span, format!("union `{}` is not supported", tcx.def_path_str(did)));
+				AdtRepr::Refused
+			}
 		};
 		let kind = match repr {
 			AdtRepr::Struct { .. } => SymKind::Struct,
@@ -1314,14 +1241,11 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 				},
 				doc: self.doc(did),
 			},
-			AdtRepr::Slots(_) => Item::Union {
+			AdtRepr::Refused => Item::Union {
 				sym,
 				params,
-				ty: match overlay.take() {
-					Some(slots) => self.overlay_ty(slots, span),
-					None => Type::Rs("Slots", Vec::new()),
-				},
-				doc: self.doc(did),
+				ty: Type::Builtin("never"),
+				doc: None,
 			},
 			AdtRepr::Union => {
 				let variants = adt
@@ -1454,7 +1378,7 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 					pointer::Pointee::Place | pointer::Pointee::Slice => None,
 				},
 				Some(_) => None,
-				None if adt.is_struct() || adt.is_union() => Some(ObjectKind::Class),
+				None if adt.is_struct() => Some(ObjectKind::Class),
 				None => None,
 			},
 			// Its captures change through it, as a JS function's do.
@@ -1960,7 +1884,10 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 				library::Std::RandomState => Type::Rs("RandomState", vec![]),
 				library::Std::Duration => Type::Rs("Duration", vec![]),
 				library::Std::TypeId => Type::Rs("TypeId", vec![]),
-				library::Std::Layout => Type::Rs("Layout", vec![]),
+				library::Std::Layout => {
+					self.err(span, "`std::alloc::Layout` is not supported");
+					Type::Builtin("never")
+				}
 				library::Std::Location => Type::Rs("Location", vec![]),
 				library::Std::PanicHookInfo => Type::Rs("PanicHookInfo", vec![]),
 				library::Std::LayoutError => Type::Rs("LayoutError", vec![]),

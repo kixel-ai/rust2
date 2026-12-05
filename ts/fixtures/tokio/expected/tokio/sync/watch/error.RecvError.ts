@@ -3,7 +3,8 @@
 import * as rs from "../../../rs.ts";
 
 export function fmt$fmt_Debug(self: RecvError, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "RecvError", [(f: rs.Formatter) => rs.fmtUnit(self._0, f)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.fmtUnit(self._0, f);
+	return rs.fmtDebugFields(f, "RecvError", [_4]);
 }
 
 /** Error produced when receiving a change notification. */

@@ -18,9 +18,10 @@ export function map$1hfd4x1(self: rs.Result<rs.RefCell<rs.u8>, rs.BorrowMutError
 	return self as rs.Result<undefined, rs.BorrowMutError>;
 }
 
-export function mapOr$171qvtg(self: rs.Result<rs.u8, Any.Any>, default_: rs.u8, f: (a0: rs.u8) => rs.u8): rs.u8 {
+export function mapOr$0t1td2w(self: rs.Result<rs.u8, Any.Any>, default_: rs.u8, f: (a0: rs.u8) => rs.u8): rs.u8 {
 	if (self.ok) {
-		return f(self.value);
+		const part = self.value;
+		return f(part);
 	}
 	return default_;
 }
@@ -38,9 +39,10 @@ export function unwrapOr$1tftpn5(self: rs.Result<rs.u8, rs.TryFromIntError>, def
 	return default_;
 }
 
-export function unwrapOrElse$1fg63zn(self: rs.Result<undefined, TryGetError.TryGetError>, op: (a0: TryGetError.TryGetError) => undefined): void {
+export function unwrapOrElse$1wab55n(self: rs.Result<undefined, TryGetError.TryGetError>, op: (a0: TryGetError.TryGetError) => undefined): void {
 	if (!self.ok) {
-		op(self.error);
+		const e: TryGetError.TryGetError = self.error;
+		op(e);
 	}
 }
 

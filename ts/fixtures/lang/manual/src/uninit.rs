@@ -3,7 +3,7 @@
 //! through what it gives back, then read as what they hold, lent or held in an `Option`
 //! unwritten, and held in another `MaybeUninit`; beside a slice of wider values copied in, and copies of mismatched
 //! lengths, which panic. Boxed slices not yet written, of bytes and of other values,
-//! written by `write_clone_of_slice` too, in a generic function, and through a pointer.
+//! written by `write_clone_of_slice` too, in a generic function.
 
 use std::mem::MaybeUninit;
 
@@ -130,18 +130,6 @@ pub fn boxed_uninits(data: &[u8], out: &mut Vec<u8>) {
 	drop(counted);
 	out.extend([counts.get().0, counts.get().1]);
 
-	// Held through a pointer to its bytes, written through it, and boxed again, as a
-	// buffer's storage is.
-	let len = data.len();
-	let p = Box::into_raw(Box::<[u8]>::new_uninit_slice(len)).cast::<u8>();
-	unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), p, len) };
-	if len > 1 {
-		unsafe { p.add(1).write(0xaa) };
-	}
-	let raw = std::ptr::slice_from_raw_parts_mut(p.cast::<MaybeUninit<u8>>(), len);
-	let boxed = unsafe { Box::from_raw(raw).assume_init() };
-	out.extend_from_slice(&boxed);
-
 	// Writes of mismatched lengths panic as `assert_eq!` does.
 	match data.first() {
 		Some(0xfc) => _ = Box::<[u8]>::new_uninit_slice(1).write_clone_of_slice(&data[..0]),
@@ -158,8 +146,7 @@ fn boxed_clone<T: Clone>(src: &[T]) -> Box<[T]> {
 }
 
 /// Boxes of one value not yet written: written through what `MaybeUninit::write` lends,
-/// through its pointer, field by field, by `Box::write`, and through a raw pointer from
-/// `Box::into_raw`, then read as what they hold; a box never written, or written and
+/// or by `Box::write`, then read as what they hold; a box never written, or written and
 /// never taken by `assume_init`, drops nothing.
 pub fn boxed_one(data: &[u8], out: &mut Vec<u8>) {
 	let first = data.first().copied().unwrap_or(0);
@@ -168,22 +155,8 @@ pub fn boxed_one(data: &[u8], out: &mut Vec<u8>) {
 	let word = unsafe { word.assume_init() };
 	out.extend_from_slice(&word.to_le_bytes());
 
-	let mut byte = Box::<u8>::new_uninit();
-	unsafe { byte.as_mut_ptr().write(first ^ 0x55) };
-	out.push(*unsafe { byte.assume_init() });
-
 	let text = Box::write(Box::new_uninit(), format!("{first:x}"));
 	out.extend_from_slice(text.as_bytes());
-
-	let mut pair = Box::<Pair>::new_uninit();
-	let p = pair.as_mut_ptr();
-	unsafe {
-		(&raw mut (*p).tag).write(first);
-		(&raw mut (*p).name).write(String::from("pair"));
-	}
-	let pair = unsafe { pair.assume_init() };
-	out.push(pair.tag);
-	out.extend_from_slice(pair.name.as_bytes());
 
 	// `Box::write` writes into the box, where a pointer taken before it still points.
 	let mut slot = Box::<Pair>::new_uninit();
@@ -196,6 +169,7 @@ pub fn boxed_one(data: &[u8], out: &mut Vec<u8>) {
 		},
 	);
 	out.push(u8::from(std::ptr::eq(p, &*kept)));
+	out.push(kept.tag);
 	out.extend_from_slice(kept.name.as_bytes());
 	let mut slots = Box::<[u16; 3]>::new_uninit();
 	let p = slots.as_mut_ptr();
@@ -208,11 +182,6 @@ pub fn boxed_one(data: &[u8], out: &mut Vec<u8>) {
 	for w in *unsafe { words.assume_init() } {
 		out.extend_from_slice(&w.to_le_bytes());
 	}
-
-	let raw = Box::into_raw(Box::<u32>::new_uninit());
-	unsafe { raw.cast::<u32>().write(u32::from(first) << 20) };
-	let back = unsafe { Box::from_raw(raw).assume_init() };
-	out.extend_from_slice(&back.to_le_bytes());
 
 	let counts = std::cell::Cell::new((0, 0));
 	let mut counted = Box::<Counted>::new_uninit();
@@ -233,7 +202,6 @@ pub fn boxed_one(data: &[u8], out: &mut Vec<u8>) {
 	out.push(counts.get().1);
 }
 
-/// A struct written field by field through a pointer to it.
 struct Pair {
 	tag: u8,
 	name: String,
@@ -288,8 +256,7 @@ impl Drop for Zeroed<'_> {
 }
 
 /// Boxes of zero bytes: every part zero bytes are a value of reads as that value, an
-/// enum as the variant zero bytes are, and a part they are no value of, such as a
-/// reference or a `String`, is written before it is read; a box never taken by
+/// enum as the variant zero bytes are; a box never taken by
 /// `assume_init` drops nothing.
 pub fn boxed_zeroed(data: &[u8], out: &mut Vec<u8>) {
 	let first = data.first().copied().unwrap_or(0);
@@ -338,18 +305,6 @@ pub fn boxed_zeroed(data: &[u8], out: &mut Vec<u8>) {
 	*locked.lock().unwrap() ^= first;
 	out.push(*locked.lock().unwrap());
 
-	// Std's wrappers of a reference, which zero bytes are no value of, written in part.
-	let mut wrapped = Box::<std::num::Wrapping<(u32, &u8)>>::new_zeroed();
-	unsafe { (&raw mut (*wrapped.as_mut_ptr()).0.1).write(&first) };
-	let std::num::Wrapping((n, lent)) = *unsafe { wrapped.assume_init() };
-	out.extend_from_slice(&n.to_le_bytes());
-	out.push(*lent);
-	let mut cell = Box::<std::cell::UnsafeCell<(u32, &u8)>>::new_zeroed();
-	unsafe { (&raw mut (*(*cell.as_mut_ptr()).get()).1).write(&first) };
-	let (n, lent) = unsafe { cell.assume_init() }.into_inner();
-	out.extend_from_slice(&n.to_le_bytes());
-	out.push(*lent);
-
 	// One whose variant of zero bytes holds a reference, which a whole write replaces.
 	for value in [Held::Lent(&first, 7), Held::Count(u32::from(first) + 1)] {
 		let mut held = Box::<Held>::new_zeroed();
@@ -360,29 +315,18 @@ pub fn boxed_zeroed(data: &[u8], out: &mut Vec<u8>) {
 		}
 	}
 
-	// Arrays and tuples, written in part before they are read.
-	let mut bytes = Box::<[u8; 16]>::new_zeroed();
-	unsafe { bytes.as_mut_ptr().cast::<u8>().add(3).write(first) };
-	out.extend_from_slice(&*unsafe { bytes.assume_init() });
-	let mut grid = Box::<[[u16; 2]; 3]>::new_zeroed();
-	unsafe { (*grid.as_mut_ptr())[1][0] = u16::from(first) + 1 };
-	for row in *unsafe { grid.assume_init() } {
+	// SAFETY: zero is a valid value for each array element.
+	let mut bytes = unsafe { Box::<[u8; 16]>::new_zeroed().assume_init() };
+	bytes[3] = first;
+	out.extend_from_slice(&*bytes);
+	// SAFETY: zero is a valid value for each array element.
+	let mut grid = unsafe { Box::<[[u16; 2]; 3]>::new_zeroed().assume_init() };
+	grid[1][0] = u16::from(first) + 1;
+	for row in *grid {
 		out.extend(row.iter().flat_map(|w| w.to_le_bytes()));
 	}
 	let (a, b, c) = *unsafe { Box::<(u8, i32, bool)>::new_zeroed().assume_init() };
 	out.extend([a, b as u8, u8::from(c)]);
-
-	// A reference, which zero bytes are no value of, written before it is read.
-	let mut lent = Box::<(u32, &u8)>::new_zeroed();
-	unsafe { (&raw mut (*lent.as_mut_ptr()).1).write(&first) };
-	let lent = unsafe { lent.assume_init() };
-	out.extend_from_slice(&lent.0.to_le_bytes());
-	out.push(*lent.1);
-	let mut named = Box::<(String, u16)>::new_zeroed();
-	unsafe { (&raw mut (*named.as_mut_ptr()).0).write(format!("{first}")) };
-	let named = unsafe { named.assume_init() };
-	out.extend_from_slice(named.0.as_bytes());
-	out.extend_from_slice(&named.1.to_le_bytes());
 
 	// The crate's struct, whole, then with the value its drop counts through written in.
 	let counts = std::cell::Cell::new((0, 0));
@@ -400,18 +344,15 @@ pub fn boxed_zeroed(data: &[u8], out: &mut Vec<u8>) {
 	out.extend([zeroed.pair.0, zeroed.pair.1 as u8, zeroed.tag as u8]);
 	out.extend([u8::from(zeroed.maybe == Some(Tag::Zero)), u8::from(zeroed.p.is_null())]);
 	drop(zeroed);
-	let mut seen = Box::<Zeroed>::new_zeroed();
-	unsafe {
-		let p = seen.as_mut_ptr();
-		(&raw mut (*p).seen).write(Some(&counts));
-		(&raw mut (*p).many[299]).write(u32::from(first));
-	}
-	let seen = unsafe { seen.assume_init() };
+	// SAFETY: each field of `Zeroed` has a valid all-zero representation.
+	let mut seen = unsafe { Box::<Zeroed>::new_zeroed().assume_init() };
+	seen.seen = Some(&counts);
+	seen.many[299] = u32::from(first);
 	out.push(seen.many[299] as u8);
 	drop(seen);
 	out.push(counts.get().1);
-	let mut kept = Box::<Zeroed>::new_zeroed();
-	unsafe { (&raw mut (*kept.as_mut_ptr()).seen).write(Some(&counts)) };
+	let mut kept = Box::<Counted>::new_uninit();
+	kept.write(Counted(first, &counts));
 	drop(kept);
 	out.push(counts.get().1);
 

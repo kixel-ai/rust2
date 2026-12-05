@@ -7,23 +7,28 @@ import * as Partial from "./hashes.Partial.ts";
 import * as Switch from "./hashes.Switch.ts";
 
 export function hash$Hash_hash_DefaultHasher(self: Small, state: rs.Hasher): void {
-	rs.hash8({ Low: 3, High: 200 }[self], state);
+	const _4: rs.u8 = { Low: 3, High: 200 }[self];
+	rs.hash8(_4, state);
 }
 
 export function hash$Hash_hashes_Bare(self: Small, state: Bare.Bare): void {
-	rs.hash8({ Low: 3, High: 200 }[self], new rs.OwnHasher(state, Bare.hasher$hash_Hasher));
+	const _4: rs.u8 = { Low: 3, High: 200 }[self];
+	rs.hash8(_4, new rs.OwnHasher(state, Bare.hasher$hash_Hasher));
 }
 
 export function hash$Hash_hashes_Full(self: Small, state: Full.Full): void {
-	rs.hash8({ Low: 3, High: 200 }[self], new rs.OwnHasher(state, Full.hasher$hash_Hasher));
+	const _4: rs.u8 = { Low: 3, High: 200 }[self];
+	rs.hash8(_4, new rs.OwnHasher(state, Full.hasher$hash_Hasher));
 }
 
 export function hash$Hash_hashes_Partial(self: Small, state: Partial.Partial): void {
-	rs.hash8({ Low: 3, High: 200 }[self], new rs.OwnHasher(state, Partial.hasher$hash_Hasher));
+	const _4: rs.u8 = { Low: 3, High: 200 }[self];
+	rs.hash8(_4, new rs.OwnHasher(state, Partial.hasher$hash_Hasher));
 }
 
 export function hash$Hash_hashes_Switch(self: Small, state: rs.Place<Switch.Switch>): void {
-	rs.hash8({ Low: 3, High: 200 }[self], new rs.OwnHasher(state, Switch.hasher$hash_Hasher));
+	const _4: rs.u8 = { Low: 3, High: 200 }[self];
+	rs.hash8(_4, new rs.OwnHasher(state, Switch.hasher$hash_Hasher));
 }
 
 /** A `u8` discriminant, which the derive writes as a byte. */

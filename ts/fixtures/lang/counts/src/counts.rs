@@ -158,18 +158,18 @@ macro_rules! counts {
 							$weak::Weak::<u8>::new().as_ptr().cast(),
 							none,
 						)));
-						if kept.strong_count() > 0 {
-							out.push(unsafe { *kept.as_ptr() });
+						if let Some(value) = kept.upgrade() {
+							out.push(*value);
 						}
 						out.push(*number);
 					}
 					_ => {
-						out.extend_from_slice(unsafe { &*pair_weak.as_ptr() });
+						out.extend_from_slice(&*pair_weak.upgrade().unwrap());
 						out.push(pair[0]);
 						// `Weak::new`'s, at one address whatever it points at.
 						let none = $weak::Weak::<u8>::new().as_ptr().cast::<()>();
 						out.push(u8::from(std::ptr::eq(units.0.as_ptr(), none)));
-						let past = units.1.as_ptr().cast::<u8>().wrapping_add(usize::from(op >> 7));
+						let past = units.1.as_ptr();
 						out.push(u8::from(past.is_null()));
 					}
 				}
@@ -598,7 +598,7 @@ macro_rules! counts {
 		/// object, the rest of it the handle it picks, and on one of bytes, of a byte JS
 		/// copies, of an `Option` of a pair, of a pair nothing writes, and of `()`: `make_mut`
 		/// keeps the allocation `as_ptr` points at only when no other handle, strong or weak,
-		/// shares it, and a read through `as_ptr` sees each write.
+		/// shares it.
 		pub fn $addressed(data: &[u8], out: &mut Vec<u8>) {
 			let mut strong: Vec<$Ptr<(u8, u8)>> = vec![$Ptr::new((0, 1))];
 			let mut weak: Vec<$weak::Weak<(u8, u8)>> = Vec::new();
@@ -624,7 +624,7 @@ macro_rules! counts {
 						let after = $Ptr::as_ptr(&strong[pick]);
 						out.push(u8::from(std::ptr::addr_eq(before, after)));
 						out.push(u8::from(std::ptr::eq(after, &*strong[pick])));
-						out.push(unsafe { (*after).1 });
+						out.push(strong[pick].1);
 					}
 					_ => {
 						let shadow = (op & 0x80 != 0).then(|| $Ptr::clone(&bytes));
@@ -632,13 +632,12 @@ macro_rules! counts {
 						$Ptr::make_mut(&mut bytes)[0] ^= op;
 						let after = $Ptr::as_ptr(&bytes);
 						out.push(u8::from(std::ptr::addr_eq(before, after)));
-						out.extend_from_slice(unsafe { &*after });
+						out.extend_from_slice(&*bytes);
 						drop(shadow);
-						let at = $Ptr::as_ptr(&number);
 						if let Some(n) = $Ptr::get_mut(&mut number) {
 							*n ^= op;
 						}
-						out.push(unsafe { *at });
+						out.push(*number);
 						let kept = (op & 0x40 != 0).then(|| $Ptr::downgrade(&maybe));
 						if let Some(pair) = $Ptr::make_mut(&mut maybe).as_mut() {
 							pair.0 ^= op;

@@ -24,15 +24,24 @@ export class Tagged {
 }
 
 export function clone$Clone(self: Tagged): Tagged {
-	const _5: rs.Mutex<rs.ByteVec> = rs.mutexLock(self.log.value);
-	rs.byteVecPush(_5.value, 128 | self.id);
+	const _7: rs.Mutex<rs.ByteVec> = self.log.value;
+	const _6: rs.Result<rs.Mutex<rs.ByteVec>, rs.Mutex<rs.ByteVec>> = rs.Ok(rs.mutexLock(_7));
+	const _5: rs.Mutex<rs.ByteVec> = rs.resultUnwrap(_6, rs.fmtPoisonErrorDebug);
+	const _9: rs.u8 = 128 | self.id;
+	rs.byteVecPush(_5.value, _9);
 	rs.mutexUnlock(_5);
-	return new Tagged(rs.u8WrappingAdd(self.id, 1), self.n, rs.arcClone(self.log));
+	const _12: rs.u8 = self.id;
+	const _11: rs.u8 = rs.u8WrappingAdd(_12, 1);
+	const _13: rs.u32 = self.n;
+	return new Tagged(_11, _13, rs.arcClone(self.log));
 }
 
 export function drop$ops_Drop(self: Tagged): void {
-	const _5: rs.Mutex<rs.ByteVec> = rs.mutexLock(self.log.value);
-	rs.byteVecPush(_5.value, self.id);
+	const _7: rs.Mutex<rs.ByteVec> = self.log.value;
+	const _6: rs.Result<rs.Mutex<rs.ByteVec>, rs.Mutex<rs.ByteVec>> = rs.Ok(rs.mutexLock(_7));
+	const _5: rs.Mutex<rs.ByteVec> = rs.resultUnwrap(_6, rs.fmtPoisonErrorDebug);
+	const _9: rs.u8 = self.id;
+	rs.byteVecPush(_5.value, _9);
 	rs.mutexUnlock(_5);
 }
 

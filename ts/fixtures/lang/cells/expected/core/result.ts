@@ -9,41 +9,46 @@ export function err$1yr5s3w(self: rs.Result<undefined, rs.u8>): rs.u8 | undefine
 	return self.error;
 }
 
-export function map$0vjzmou(self: rs.Result<rs.u8 | undefined, rs.u8>, op: (a0: rs.u8 | undefined) => undefined): rs.Result<undefined, rs.u8> {
+export function map$18mf0j7(self: rs.Result<rs.u8 | undefined, rs.u8>, op: (a0: rs.u8 | undefined) => undefined): rs.Result<undefined, rs.u8> {
 	if (self.ok) {
-		op(self.value);
+		const part = self.value;
+		op(part);
 		return rs.OK;
 	}
 	return self as rs.Result<undefined, rs.u8>;
 }
 
-export function map$1kzzqt5(self: rs.Result<rs.String, rs.u8>, op: (a0: rs.String) => undefined): rs.Result<undefined, rs.u8> {
+export function map$1ez85wr(self: rs.Result<rs.String, rs.u8>, op: (a0: rs.String) => undefined): rs.Result<undefined, rs.u8> {
 	if (self.ok) {
-		op(self.value);
+		const part = self.value;
+		op(part);
 		return rs.OK;
 	}
 	return self as rs.Result<undefined, rs.u8>;
 }
 
-export function map$0zkrphe(self: rs.Result<rs.ByteVec, rs.u8>, op: (a0: rs.ByteVec) => undefined): rs.Result<undefined, rs.u8> {
+export function map$1nsh8hy(self: rs.Result<rs.ByteVec, rs.u8>, op: (a0: rs.ByteVec) => undefined): rs.Result<undefined, rs.u8> {
 	if (self.ok) {
-		op(self.value);
+		const part = self.value;
+		op(part);
 		return rs.OK;
 	}
 	return self as rs.Result<undefined, rs.u8>;
 }
 
-export function map$0w147c6(self: rs.Result<rs.u64, rs.u8>, op: (a0: rs.u64) => undefined): rs.Result<undefined, rs.u8> {
+export function map$1dj3i8g(self: rs.Result<rs.u64, rs.u8>, op: (a0: rs.u64) => undefined): rs.Result<undefined, rs.u8> {
 	if (self.ok) {
-		op(self.value);
+		const part = self.value;
+		op(part);
 		return rs.OK;
 	}
 	return self as rs.Result<undefined, rs.u8>;
 }
 
-export function map$1gelxzx(self: rs.Result<rs.u8, rs.u8>, op: (a0: rs.u8) => undefined): rs.Result<undefined, rs.u8> {
+export function map$1qiua6h(self: rs.Result<rs.u8, rs.u8>, op: (a0: rs.u8) => undefined): rs.Result<undefined, rs.u8> {
 	if (self.ok) {
-		op(self.value);
+		const part = self.value;
+		op(part);
 		return rs.OK;
 	}
 	return self as rs.Result<undefined, rs.u8>;

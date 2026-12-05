@@ -9,8 +9,13 @@ export interface Quarter {
 }
 
 export function eq$cmp_PartialEq_u8(self: Quarter, other: rs.u8): boolean {
-	rs.cellSet(self._1, rs.u8WrappingAdd(self._1.v, 1));
-	return rs.u8Rem(self._0, 4) === rs.u8Rem(other, 4);
+	const _10: rs.Cell<rs.u8> = self._1;
+	const _11: rs.Cell<rs.u8> = self._1;
+	const _5: rs.u8 = _11.v;
+	const _4: rs.u8 = rs.u8WrappingAdd(_5, 1);
+	rs.cellSet(_10, _4);
+	const _6: rs.u8 = rs.u8Rem(self._0, 4);
+	return _6 === rs.u8Rem(other, 4);
 }
 
 //# sourceMappingURL=iters.Quarter.ts.map

@@ -10,7 +10,14 @@ export function run(input: rs.ByteSlice): rs.ByteVec {
 		return out;
 	}
 	const cases_: rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> = cases();
-	cases_.items[rs.idx(cases_.items, rs.usizeRem(((input.data[input.start] << 8) | input.data[input.start + 1]) as rs.usize, cases_.items.length))][1](input.data[input.start + 2], new rs.ByteSlice(input.data, input.start + 3, input.length - 3), out);
+	const part = input.data[input.start + 0];
+	const part2 = input.data[input.start + 1];
+	const _14: rs.usize = ((part << 8) | part2) as rs.usize;
+	const _13: rs.usize = rs.usizeRem(_14, cases_.items.length);
+	const at = rs.idx(cases_.items, _13);
+	const case_: (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined = cases_.items[at][1];
+	const _23: rs.u8 = input.data[input.start + 2];
+	case_(_23, rs.byteSliceRange(input, 3), out);
 	return out;
 }
 
@@ -19,35 +26,34 @@ export function run(input: rs.ByteSlice): rs.ByteVec {
  * `lang.ts` targets by.
  */
 export function op(name: string): rs.u16 {
-	const s = cases().items;
-	let front = 0;
-	let back = s.length;
-	let i2 = 0;
-	let at: number | undefined = undefined;
-	while (!(front >= back)) {
-		if (s[front++][0] === name) {
-			at = i2;
-			break;
-		}
-		i2++;
-	}
-	const _11: rs.usize | undefined = at;
+	const _16: rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> = cases();
+	const _14: rs.Slice<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> = rs.sliceFrom(_16.items);
+	const _13: rs.Iter<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> = rs.iterSlice(rs.sliceItems(_14));
+	const _17: (a0: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]) => boolean = (_2: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): boolean => {
+		const n: string = _2[0];
+		return n === name;
+	};
+	const _11: rs.usize | undefined = rs.iterPosition(_13, _17);
 	if (_11 !== undefined) {
-		const _20: rs.Result<rs.u16, rs.TryFromIntError> = rs.u16TryFrom(_11);
+		const i: rs.usize = _11;
+		const _20: rs.Result<rs.u16, rs.TryFromIntError> = rs.u16TryFrom(i);
 		if (_20.ok) {
 			if ((_20.value >> 8) !== 255) {
 				return _20.value;
 			}
 		}
-		rs.panicFmt(["case ", (f: rs.Formatter) => rs.fmtPad(f, name), " is past what two bytes pick"]);
+		const args6 = [(f: rs.Formatter) => rs.fmtPad(f, name)];
+		rs.panicFmt(["case ", args6[0], " is past what two bytes pick"]);
 	} else {
-		rs.panicFmt(["no case ", (f: rs.Formatter) => rs.fmtPad(f, name)]);
+		const args5 = [(f: rs.Formatter) => rs.fmtPad(f, name)];
+		rs.panicFmt(["no case ", args5[0]]);
 	}
 }
 
 /** Write `s` and the byte no UTF-8 holds, which ends it. */
 export function put(out: rs.ByteVec, s: string): void {
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(s));
+	const _4: rs.ByteSlice = rs.stringAsBytes(s);
+	rs.byteVecExtendFromSlice(out, _4);
 	rs.byteVecPush(out, 255);
 }
 

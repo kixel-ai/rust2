@@ -7,7 +7,8 @@ export const LATER: rs.Atomic<rs.u8> = /* @__PURE__ */ new rs.Atomic(40);
 
 /** Through the static that points here. */
 export function read(): rs.u8 {
-	return rs.atomicLoad(SHARED.force(), 0);
+	const _3: rs.Atomic<rs.u8> = SHARED.force();
+	return rs.atomicLoad(_3, 0);
 }
 
 //# sourceMappingURL=elsewhere.ts.map

@@ -14,7 +14,13 @@ export interface Left {
 }
 
 export function log(self: Left, by: rs.u16): void {
-	rs.cellSet(self._1, rs.u16WrappingAdd(rs.u16WrappingMul(self._1.v, 31), self._0 ^ by));
+	const _9: rs.Cell<rs.u16> = self._1;
+	const _10: rs.Cell<rs.u16> = self._1;
+	const _6: rs.u16 = _10.v;
+	const _5: rs.u16 = rs.u16WrappingMul(_6, 31);
+	const _7: rs.u16 = self._0 ^ by;
+	const _4: rs.u16 = rs.u16WrappingAdd(_5, _7);
+	rs.cellSet(_9, _4);
 }
 
 export function eq$cmp_PartialEq_collections_Right(self: Left, other: Right.Right): boolean {
@@ -39,7 +45,9 @@ export function eq$cmp_PartialEq_ref_collections_Left(self: Left, other: Left): 
 
 export function partialCmp$cmp_PartialOrd_collections_Right(self: Left, other: Right.Right): rs.Ordering | undefined {
 	log(self, 8192);
-	return rs.cmp(rs.u16Rem(self._0, 4), rs.u16Rem(other._0, 4));
+	const _5: rs.u16 = rs.u16Rem(self._0, 4);
+	const _9: rs.u16 = rs.u16Rem(other._0, 4);
+	return rs.cmp(_5, _9);
 }
 
 //# sourceMappingURL=collections.Left.ts.map

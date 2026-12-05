@@ -6,6 +6,26 @@ import type * as Noisy from "./hashes.Noisy.ts";
 import type * as Seeded from "./hashes.Seeded.ts";
 import * as Switch from "./hashes.Switch.ts";
 
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
+}
+
+export function copy$array_tuple2_u8_ref_str(v: [rs.u8, string][]): [rs.u8, string][] {
+	return v.map(copy$tuple2_u8_ref_str);
+}
+
+export function copy$array_u8(v: Uint8Array): Uint8Array {
+	return v.slice();
+}
+
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_u8_ref_str(v: [rs.u8, string]): [rs.u8, string] {
+	return [v[0], v[1]];
+}
+
 export function drop$Option_tuple2_u8_hashes_Noisy(_1: [rs.u8, Noisy.Noisy] | undefined): void {
 	if (_1 !== undefined) {
 		drop$tuple2_u8_hashes_Noisy(_1);
@@ -30,7 +50,7 @@ export function drop$tuple2_u8_hashes_Noisy(_1: [rs.u8, Noisy.Noisy]): void {
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["hashes::values", values as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["hashes::random", (_27: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["hashes::values", values as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["hashes::random", (_27: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
 		random(data, out);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["hashes::bytes", (_28: rs.u8, data2: rs.ByteSlice, out2: rs.ByteVec): undefined => {
 		bytes(data2, out2);
@@ -44,7 +64,7 @@ export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.By
 		equal(data6, out6);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["hashes::defaults", (_213: rs.u8, data7: rs.ByteSlice, out7: rs.ByteVec): undefined => {
 		defaults(data7, out7);
-	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

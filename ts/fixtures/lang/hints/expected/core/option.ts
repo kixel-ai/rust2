@@ -17,46 +17,52 @@ export function unwrapOr$1fr498u(self: rs.u8 | undefined, default_: rs.u8): rs.u
 	return self;
 }
 
-export function mapOr$1srande(self: rs.Vec<rs.u32[]> | undefined, default_: rs.usize, f: (a0: rs.Vec<rs.u32[]>) => rs.usize): rs.usize {
+export function mapOr$0g3tsbg(self: rs.Vec<rs.u32[]> | undefined, default_: rs.usize, f: (a0: rs.Vec<rs.u32[]>) => rs.usize): rs.usize {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.Vec<rs.u32[]> = self;
+	return f(t);
 }
 
-export function mapOr$1jtsi2n(self: rs.Vec<Unit.Unit> | undefined, default_: rs.usize, f: (a0: rs.Vec<Unit.Unit>) => rs.usize): rs.usize {
+export function mapOr$0k6up9t(self: rs.Vec<Unit.Unit> | undefined, default_: rs.usize, f: (a0: rs.Vec<Unit.Unit>) => rs.usize): rs.usize {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.Vec<Unit.Unit> = self;
+	return f(t);
 }
 
-export function mapOr$1tgduhr(self: rs.Vec<[rs.u64, rs.u8]> | undefined, default_: rs.usize, f: (a0: rs.Vec<[rs.u64, rs.u8]>) => rs.usize): rs.usize {
+export function mapOr$0no95ci(self: rs.Vec<[rs.u64, rs.u8]> | undefined, default_: rs.usize, f: (a0: rs.Vec<[rs.u64, rs.u8]>) => rs.usize): rs.usize {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.Vec<[rs.u64, rs.u8]> = self;
+	return f(t);
 }
 
-export function mapOr$0vgdmy4(self: rs.Vec<[rs.u8, rs.u8, rs.u8]> | undefined, default_: rs.usize, f: (a0: rs.Vec<[rs.u8, rs.u8, rs.u8]>) => rs.usize): rs.usize {
+export function mapOr$07chmqd(self: rs.Vec<[rs.u8, rs.u8, rs.u8]> | undefined, default_: rs.usize, f: (a0: rs.Vec<[rs.u8, rs.u8, rs.u8]>) => rs.usize): rs.usize {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.Vec<[rs.u8, rs.u8, rs.u8]> = self;
+	return f(t);
 }
 
-export function mapOr$09ae03o(self: rs.Vec<rs.u32> | undefined, default_: rs.usize, f: (a0: rs.Vec<rs.u32>) => rs.usize): rs.usize {
+export function mapOr$1kizkpk(self: rs.Vec<rs.u32> | undefined, default_: rs.usize, f: (a0: rs.Vec<rs.u32>) => rs.usize): rs.usize {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.Vec<rs.u32> = self;
+	return f(t);
 }
 
-export function mapOr$19z8yie(self: rs.ByteVec | undefined, default_: rs.usize, f: (a0: rs.ByteVec) => rs.usize): rs.usize {
+export function mapOr$1205djp(self: rs.ByteVec | undefined, default_: rs.usize, f: (a0: rs.ByteVec) => rs.usize): rs.usize {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.ByteVec = self;
+	return f(t);
 }
 
 //# sourceMappingURL=option.ts.map

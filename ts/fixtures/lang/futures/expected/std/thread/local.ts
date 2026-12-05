@@ -2,10 +2,13 @@
 
 import * as rs from "../../rs.ts";
 
-export function set$15db765(self: rs.LocalKey<rs.Cell<boolean>>, value: boolean): void {
-	rs.localKeyInitializeWith(self, new rs.Cell(value), (value2: rs.Cell<boolean> | undefined, cell: rs.Cell<boolean>): undefined => {
+export function set$0kmoo2q(self: rs.LocalKey<rs.Cell<boolean>>, value: boolean): void {
+	const _4: rs.Cell<boolean> = new rs.Cell(value);
+	rs.localKeyInitializeWith(self, _4, (value2: rs.Cell<boolean> | undefined, cell: rs.Cell<boolean>): undefined => {
 		if (value2 !== undefined) {
-			rs.cellSet(cell, value2.v);
+			const value3: rs.Cell<boolean> = value2;
+			const _7: boolean = value3.v;
+			rs.cellSet(cell, _7);
 		}
 	});
 }

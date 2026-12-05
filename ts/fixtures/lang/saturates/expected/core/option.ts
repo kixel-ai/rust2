@@ -2,11 +2,12 @@
 
 import * as rs from "../rs.ts";
 
-export function isSomeAnd$0dtzjhd(self: rs.Ordering | undefined, f: (a0: rs.Ordering) => boolean): boolean {
+export function isSomeAnd$1s9m6xq(self: rs.Ordering | undefined, f: (a0: rs.Ordering) => boolean): boolean {
 	if (self === undefined) {
 		return false;
 	}
-	return f(self);
+	const x: rs.Ordering = self;
+	return f(x);
 }
 
 export function unwrapOr$1fr498u(self: rs.u8 | undefined, default_: rs.u8): rs.u8 {

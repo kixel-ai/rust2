@@ -559,7 +559,19 @@ fn bytes_sites(t: &mut Translator<'_, '_>, span: Span) -> Vec<(Key, Expr)> {
 		}
 		let mut props = Vec::new();
 		for &(key, path, nth) in BYTES {
-			let found = fns.get(path).map(|&f| panics(tcx, f, true).into_iter().nth(nth));
+			let found = fns.get(path).map(|&f| {
+				// The reservation overflow checks run with or without debug assertions.
+				let reserve = path == "bytes::BytesMut::reserve_inner";
+				panics(tcx, f, true, |span| {
+					!reserve
+						|| !span.macro_backtrace().any(|expansion| {
+							matches!(expansion.kind, rustc_span::hygiene::ExpnKind::Macro(_, name)
+								if matches!(name.as_str(), "debug_assert" | "debug_assert_eq" | "debug_assert_ne"))
+						})
+				})
+				.into_iter()
+				.nth(nth)
+			});
 			match found {
 				Some(Some(at)) => props.push((Key::Name(key.into()), location(tcx, at))),
 				Some(None) if BYTES_DEBUG.contains(&key) => {}
@@ -588,7 +600,7 @@ fn bytes_sites(t: &mut Translator<'_, '_>, span: Span) -> Vec<(Key, Expr)> {
 /// inlined, in the order of its source, by the macro call each came from: of std's `panic!`,
 /// which `assert!` makes too, and if `tracked`, of a function of its own crate that takes its
 /// caller's location, whose panics are at the call. None without that MIR.
-fn panics(tcx: TyCtxt<'_>, def_id: DefId, tracked: bool) -> Vec<Span> {
+fn panics(tcx: TyCtxt<'_>, def_id: DefId, tracked: bool, include: impl Fn(Span) -> bool) -> Vec<Span> {
 	if !tcx.is_mir_available(def_id) {
 		return Vec::new();
 	}
@@ -603,6 +615,9 @@ fn panics(tcx: TyCtxt<'_>, def_id: DefId, tracked: bool) -> Vec<Span> {
 			let panics = [LangItem::PanicFmt, LangItem::Panic, LangItem::PanicDisplay]
 				.into_iter()
 				.any(|item| tcx.is_lang_item(callee, item))
+				|| (library::is_std(tcx, callee)
+					&& tcx.item_name(callee).as_str() == "assert_failed"
+					&& tcx.item_name(tcx.parent(callee)).as_str() == "panicking")
 				|| (tracked
 					&& callee.krate == def_id.krate
 					&& tcx
@@ -613,7 +628,7 @@ fn panics(tcx: TyCtxt<'_>, def_id: DefId, tracked: bool) -> Vec<Span> {
 				.inlined_instance(&mir.source_scopes)
 				.is_none();
 			let span = terminator.source_info.span;
-			(panics && own).then(|| span.ctxt().outer_expn().expansion_cause().unwrap_or(span))
+			(panics && own && include(span)).then(|| span.ctxt().outer_expn().expansion_cause().unwrap_or(span))
 		})
 		.collect();
 	spans.sort_by_key(|span| span.lo());
@@ -626,7 +641,7 @@ fn panics(tcx: TyCtxt<'_>, def_id: DefId, tracked: bool) -> Vec<Span> {
 /// named as the native build names it under any `--remap-path-prefix`. `None` without that
 /// MIR, or with other than one such call.
 pub(crate) fn own_panic(tcx: TyCtxt<'_>, def_id: DefId) -> Option<Expr> {
-	match panics(tcx, def_id, false)[..] {
+	match panics(tcx, def_id, false, |_| true)[..] {
 		[span] => Some(location(tcx, span)),
 		_ => None,
 	}

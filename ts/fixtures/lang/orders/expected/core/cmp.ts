@@ -19,13 +19,16 @@ export function min$094dtzd(v1: rs.u8, v2: rs.u8): rs.u8 {
 	return rs.min(v1, v2);
 }
 
-export function minBy$18ytev0(v1: Item.Item, v2: Item.Item, compare: (a0: Item.Item, a1: Item.Item) => rs.Ordering): Item.Item {
+export function minBy$0vcgo0n(v1: Item.Item, v2: Item.Item, compare: (a0: Item.Item, a1: Item.Item) => rs.Ordering): Item.Item {
 	let _0!: Item.Item;
 	let _10: boolean = false;
 	let _9: boolean = false;
 	_10 = true;
 	_9 = true;
-	if (!(compare(v1, v2) <= 0)) {
+	const part = v1;
+	const part2 = v2;
+	const _5: rs.Ordering = compare(part, part2);
+	if (!(_5 <= 0)) {
 		_9 = false;
 		_0 = v2;
 	} else {
@@ -42,21 +45,26 @@ export function minBy$18ytev0(v1: Item.Item, v2: Item.Item, compare: (a0: Item.I
 	return _0;
 }
 
-export function minBy$0p6yz91(v1: [rs.f64, rs.u8], v2: [rs.f64, rs.u8], compare: (a0: [rs.f64, rs.u8], a1: [rs.f64, rs.u8]) => rs.Ordering): [rs.f64, rs.u8] {
-	if (!(compare(v1, v2) <= 0)) {
+export function minBy$0vljmws(v1: [rs.f64, rs.u8], v2: [rs.f64, rs.u8], compare: (a0: [rs.f64, rs.u8], a1: [rs.f64, rs.u8]) => rs.Ordering): [rs.f64, rs.u8] {
+	const part = v1;
+	const part2 = v2;
+	const _5: rs.Ordering = compare(part, part2);
+	if (!(_5 <= 0)) {
 		return v2;
 	}
 	return v1;
 }
 
-export function minByKey$1qsvvgc(v1: Item.Item, v2: Item.Item, f: (a0: Item.Item) => rs.u8): Item.Item {
+export function minByKey$01ujixz(v1: Item.Item, v2: Item.Item, f: (a0: Item.Item) => rs.u8): Item.Item {
 	let _0!: Item.Item;
 	let _16: boolean = false;
 	let _15: boolean = false;
 	_16 = true;
 	_15 = true;
-	const _6: rs.u8 = f(v2);
-	const _11: rs.u8 = f(v1);
+	const part = v2;
+	const _6: rs.u8 = f(part);
+	const part2 = v1;
+	const _11: rs.u8 = f(part2);
 	if (!(rs.cmpReverse(rs.cmp)(_6, _11) === -1)) {
 		_16 = false;
 		_0 = v1;
@@ -98,13 +106,16 @@ export function max$0we2ghu(v1: rs.u8, v2: rs.u8): rs.u8 {
 	return rs.max(v1, v2);
 }
 
-export function maxBy$1ghjx71(v1: Item.Item, v2: Item.Item, compare: (a0: Item.Item, a1: Item.Item) => rs.Ordering): Item.Item {
+export function maxBy$01jx94j(v1: Item.Item, v2: Item.Item, compare: (a0: Item.Item, a1: Item.Item) => rs.Ordering): Item.Item {
 	let _0!: Item.Item;
 	let _10: boolean = false;
 	let _9: boolean = false;
 	_10 = true;
 	_9 = true;
-	if (!(compare(v1, v2) > 0)) {
+	const part = v1;
+	const part2 = v2;
+	const _5: rs.Ordering = compare(part, part2);
+	if (!(_5 > 0)) {
 		_9 = false;
 		_0 = v2;
 	} else {
@@ -121,21 +132,26 @@ export function maxBy$1ghjx71(v1: Item.Item, v2: Item.Item, compare: (a0: Item.I
 	return _0;
 }
 
-export function maxBy$1gr65n2(v1: [rs.f64, rs.u8], v2: [rs.f64, rs.u8], compare: (a0: [rs.f64, rs.u8], a1: [rs.f64, rs.u8]) => rs.Ordering): [rs.f64, rs.u8] {
-	if (!(compare(v1, v2) > 0)) {
+export function maxBy$14rlymw(v1: [rs.f64, rs.u8], v2: [rs.f64, rs.u8], compare: (a0: [rs.f64, rs.u8], a1: [rs.f64, rs.u8]) => rs.Ordering): [rs.f64, rs.u8] {
+	const part = v1;
+	const part2 = v2;
+	const _5: rs.Ordering = compare(part, part2);
+	if (!(_5 > 0)) {
 		return v2;
 	}
 	return v1;
 }
 
-export function maxByKey$1a9sf4b(v1: Item.Item, v2: Item.Item, f: (a0: Item.Item) => Item.Item): Item.Item {
+export function maxByKey$1q5t9ru(v1: Item.Item, v2: Item.Item, f: (a0: Item.Item) => Item.Item): Item.Item {
 	let _0!: Item.Item;
 	let _16: boolean = false;
 	let _15: boolean = false;
 	_16 = true;
 	_15 = true;
-	const _6: Item.Item = f(v2);
-	const _11: Item.Item = f(v1);
+	const part = v2;
+	const _6: Item.Item = f(part);
+	const part2 = v1;
+	const _11: Item.Item = f(part2);
 	if (!Item.lt$cmp_PartialOrd(_6, _11)) {
 		_11[Symbol.dispose]();
 		_6[Symbol.dispose]();

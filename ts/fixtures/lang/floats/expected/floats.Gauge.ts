@@ -10,7 +10,8 @@ export function eq$cmp_PartialEq(self: Gauge, other: Gauge): boolean {
 }
 
 export function default$Default(): Gauge {
-	return { level: 0.0, peak: undefined };
+	const _1: rs.f64 = 0.0;
+	return { level: _1, peak: undefined };
 }
 
 /** A struct with an `f64` field, changed in place through a `&mut`. */

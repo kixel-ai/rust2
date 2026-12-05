@@ -2,18 +2,20 @@
 
 import * as rs from "../rs.ts";
 
-export function map$1yblbjf(self: rs.Result<rs.u8, string>, op: (a0: rs.u8) => rs.u8): rs.Result<rs.u8, string> {
+export function map$05ut4bv(self: rs.Result<rs.u8, string>, op: (a0: rs.u8) => rs.u8): rs.Result<rs.u8, string> {
 	if (self.ok) {
-		return rs.Ok(op(self.value));
+		const t: rs.u8 = self.value;
+		return rs.Ok(op(t));
 	}
 	return self;
 }
 
-export function mapErr$0hqg57m(self: rs.Result<rs.u8, string>, op: (a0: string) => rs.u8): rs.Result<rs.u8, rs.u8> {
+export function mapErr$1o4igp8(self: rs.Result<rs.u8, string>, op: (a0: string) => rs.u8): rs.Result<rs.u8, rs.u8> {
 	if (self.ok) {
 		return self as rs.Result<rs.u8, rs.u8>;
 	}
-	return rs.Err(op(self.error));
+	const part = self.error;
+	return rs.Err(op(part));
 }
 
 //# sourceMappingURL=result.ts.map

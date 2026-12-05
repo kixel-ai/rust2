@@ -22,8 +22,10 @@ export class Logged {
 }
 
 export function drop$ops_Drop(self: Logged): void {
-	const _5: rs.RefCell<rs.Vec<rs.u16>> = rs.refCellBorrowMut(self._1);
-	_5.value.items.push(self._0);
+	const _7: rs.RefCell<rs.Vec<rs.u16>> = self._1;
+	const _5: rs.RefCell<rs.Vec<rs.u16>> = rs.refCellBorrowMut(_7);
+	const _6: rs.u16 = self._0;
+	_5.value.items.push(_6);
 	rs.refMutRelease(_5);
 }
 
@@ -32,21 +34,27 @@ export function eq$cmp_PartialEq(self: Logged, other: Logged): boolean {
 }
 
 export function le$cmp_PartialOrd(self: Logged, other: Logged): boolean {
-	const _6: rs.RefCell<rs.Vec<rs.u16>> = rs.refCellBorrowMut(self._1);
-	_6.value.items.push(16384 | self._0);
+	const _17: rs.RefCell<rs.Vec<rs.u16>> = self._1;
+	const _6: rs.RefCell<rs.Vec<rs.u16>> = rs.refCellBorrowMut(_17);
+	const _7: rs.u16 = 16384 | self._0;
+	_6.value.items.push(_7);
 	rs.refMutRelease(_6);
 	return rs.u16Div(self._0 & 255, 2) <= rs.u16Div(other._0 & 255, 2);
 }
 
 export function lt$cmp_PartialOrd(self: Logged, other: Logged): boolean {
-	const _6: rs.RefCell<rs.Vec<rs.u16>> = rs.refCellBorrowMut(self._1);
-	_6.value.items.push(8192 | self._0);
+	const _17: rs.RefCell<rs.Vec<rs.u16>> = self._1;
+	const _6: rs.RefCell<rs.Vec<rs.u16>> = rs.refCellBorrowMut(_17);
+	const _7: rs.u16 = 8192 | self._0;
+	_6.value.items.push(_7);
 	rs.refMutRelease(_6);
 	return rs.u16Div(self._0 & 255, 2) < rs.u16Div(other._0 & 255, 2);
 }
 
 export function cmp$cmp_Ord(self: Logged, other: Logged): rs.Ordering {
-	return rs.cmp(self._0 & 255, other._0 & 255);
+	const _4: rs.u16 = self._0 & 255;
+	const _7: rs.u16 = other._0 & 255;
+	return rs.cmp(_4, _7);
 }
 
 //# sourceMappingURL=collections.Logged.ts.map

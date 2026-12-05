@@ -15,8 +15,16 @@ export interface Probe {
 }
 
 export function log(self: Probe, other: Probe, by: rs.u32): void {
-	const call: rs.u32 = ((((((self._0 as rs.u32) << 16) >>> 0) ^ other._0 as rs.u32) >>> 0) ^ by) >>> 0;
-	rs.cellSet(self._1, rs.u32WrappingAdd(rs.u32WrappingMul(self._1.v, 16777619), call));
+	const _8: rs.u16 = self._0;
+	const _6: rs.u32 = ((_8 as rs.u32) << 16) >>> 0;
+	const _12: rs.u16 = other._0;
+	const call: rs.u32 = (((_6 ^ _12 as rs.u32) >>> 0) ^ by) >>> 0;
+	const _17: rs.Cell<rs.u32> = self._1;
+	const _18: rs.Cell<rs.u32> = self._1;
+	const _16: rs.u32 = _18.v;
+	const _15: rs.u32 = rs.u32WrappingMul(_16, 16777619);
+	const _14: rs.u32 = rs.u32WrappingAdd(_15, call);
+	rs.cellSet(_17, _14);
 }
 
 export function low(self: Probe): rs.u16 {
@@ -25,7 +33,8 @@ export function low(self: Probe): rs.u16 {
 
 export function eq$cmp_PartialEq(self: Probe, other: Probe): boolean {
 	log(self, other, 256);
-	return low(self) === low(other);
+	const _4: rs.u16 = low(self);
+	return _4 === low(other);
 }
 
 export function ne$cmp_PartialEq(self: Probe, other: Probe): boolean {
@@ -35,22 +44,27 @@ export function ne$cmp_PartialEq(self: Probe, other: Probe): boolean {
 
 export function lt$cmp_PartialOrd(self: Probe, other: Probe): boolean {
 	log(self, other, 1024);
-	return (low(self) ^ 3) < (low(other) ^ 3);
+	const _4: rs.u16 = low(self) ^ 3;
+	return _4 < (low(other) ^ 3);
 }
 
 export function le$cmp_PartialOrd(self: Probe, other: Probe): boolean {
 	log(self, other, 1280);
-	return low(self) <= low(other);
+	const _4: rs.u16 = low(self);
+	return _4 <= low(other);
 }
 
 export function gt$cmp_PartialOrd(self: Probe, other: Probe): boolean {
 	log(self, other, 1536);
-	return low(self) > low(other);
+	const _4: rs.u16 = low(self);
+	return _4 > low(other);
 }
 
 export function cmp$cmp_Ord(self: Probe, other: Probe): rs.Ordering {
 	log(self, other, 2048);
-	return rs.cmp(low(self), low(other));
+	const _5: rs.u16 = low(self);
+	const _7: rs.u16 = low(other);
+	return rs.cmp(_5, _7);
 }
 
 //# sourceMappingURL=collections.Probe.ts.map

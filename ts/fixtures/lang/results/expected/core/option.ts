@@ -23,32 +23,36 @@ export function unwrapOr$1fr498u(self: rs.u8 | undefined, default_: rs.u8): rs.u
 	return self;
 }
 
-export function map$1px2rk4(self: rs.u8 | undefined, f: (a0: rs.u8) => rs.ByteVec): rs.ByteVec | undefined {
+export function map$0v4858c(self: rs.u8 | undefined, f: (a0: rs.u8) => rs.ByteVec): rs.ByteVec | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: rs.u8 = self;
+	return f(x);
 }
 
-export function map$0zvojrv(self: rs.u8 | undefined, _: (a0: rs.u8) => rs.u16): rs.u16 | undefined {
+export function map$19j0k5n(self: rs.u8 | undefined, _: (a0: rs.u8) => rs.u16): rs.u16 | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return self as rs.u16;
+	const x: rs.u8 = self;
+	return x as rs.u16;
 }
 
-export function map$0ydco3f(self: rs.u8 | undefined, f: (a0: rs.u8) => rs.u16): rs.u16 | undefined {
+export function map$1j84tb5(self: rs.u8 | undefined, f: (a0: rs.u8) => rs.u16): rs.u16 | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: rs.u8 = self;
+	return f(x);
 }
 
-export function map$057a36e(self: rs.u8 | undefined, f: (a0: rs.u8) => undefined): undefined | rs.None {
+export function map$1892be2(self: rs.u8 | undefined, f: (a0: rs.u8) => undefined): undefined | rs.None {
 	if (self === undefined) {
 		return rs.None;
 	}
-	f(self);
+	const x: rs.u8 = self;
+	f(x);
 	return undefined;
 }
 
@@ -59,17 +63,19 @@ export function mapOr$0mkqwg8(self: undefined | rs.None, default_: rs.u8, f: (a0
 	return f(undefined);
 }
 
-export function mapOr$188iunt(self: rs.usize | undefined, default_: rs.u8, f: (a0: rs.usize) => rs.u8): rs.u8 {
+export function mapOr$1cbhbhx(self: rs.usize | undefined, default_: rs.u8, f: (a0: rs.usize) => rs.u8): rs.u8 {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.usize = self;
+	return f(t);
 }
 
-export function filter$0hq86nl(self: rs.u8 | undefined, predicate: (a0: rs.u8) => boolean): rs.u8 | undefined {
+export function filter$17oqlm6(self: rs.u8 | undefined, predicate: (a0: rs.u8) => boolean): rs.u8 | undefined {
 	if (self !== undefined) {
 		const x: rs.u8 = self;
-		if (predicate(x)) {
+		const part = x;
+		if (predicate(part)) {
 			return x;
 		}
 	}

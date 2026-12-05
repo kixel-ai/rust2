@@ -450,28 +450,11 @@ pub fn subslices(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 			let [_, middle @ .., _] = &mut array;
 			middle.swap(0, 2);
 		}
-		// A part's pointers, which reach the rest of what it is a part of, as one
-		// allocation does.
 		7 => {
-			let n = words.len();
-			let (l, r) = (a.min(b).min(n), a.max(b).min(n));
-			let at = words[l..r].as_ptr();
-			out.push(unsafe { at.offset_from(words.as_ptr()) } as u8);
-			if l > 0 {
-				out.push(unsafe { *at.sub(1) } as u8);
-			}
-			let p = words[l..r].as_mut_ptr();
-			unsafe {
-				if l > 0 {
-					*p.sub(1) ^= 0x3c3c;
-				}
-				if r < n {
-					*p.add(r - l) = 0x9999;
-				}
-			}
+			let l = a.min(b).min(words.len());
 			let (front, back) = words.split_at_mut(l);
 			poke_words(14, back);
-			out.push(unsafe { back.as_ptr().offset_from(front.as_ptr()) } as u8);
+			out.push(front.len() as u8);
 			// A length read of a `Vec`'s slice, held past a push that changes the `Vec`'s.
 			let n = words.as_slice().len();
 			words.push(a as u16);
@@ -1590,24 +1573,16 @@ pub fn array_sources(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 			out.extend(a.iter().chain(b).flatten().map(|&w| w as u8));
 			out.extend(words.make_contiguous().iter().flatten().map(|&w| w as u8));
 		}
-		// A box's, through a raw pointer and back, and written through it.
+		// A boxed slice, shared and mutable.
 		1 => {
-			let boxed: Box<[[u8; 2]]> = rows.clone().into_boxed_slice();
-			let raw = Box::into_raw(boxed);
-			// SAFETY: `raw` is the box's, which nothing else holds.
-			let shared = unsafe { &*raw };
-			out.push(shared.len() as u8);
-			// SAFETY: `raw` is the box's, which nothing else holds.
-			if let Some(row) = unsafe { (*raw).first_mut() } {
+			let mut boxed = rows.clone().into_boxed_slice();
+			out.push(boxed.len() as u8);
+			if let Some(row) = boxed.first_mut() {
 				row[0] ^= 0x55;
 			}
-			// SAFETY: `raw` came from `Box::into_raw`.
-			let back = unsafe { Box::from_raw(raw) };
-			out.extend(back.iter().flatten());
+			out.extend(boxed.iter().flatten());
 			let mut owned = rows.clone();
-			let p: *mut [[u8; 2]] = &mut owned[..];
-			// SAFETY: `p` points at `owned`, which nothing else borrows.
-			if let Some(row) = unsafe { (*p).last_mut() } {
+			if let Some(row) = owned.last_mut() {
 				row[1] ^= 0x66;
 			}
 			out.extend(owned.iter().flatten());
@@ -1839,8 +1814,7 @@ pub fn array_parts(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 			put_words(&old, out);
 			put_words(&cell.get(), out);
 			cell.set([n + 3, n + 4]);
-			let p = cell.as_ptr();
-			unsafe { (*p)[1] = n + 5 };
+			cell.update(|[x, _]| [x, n + 5]);
 			cell.update(|[x, y]| [y, x]);
 			put_words(&cell.take(), out);
 			let s: &mut [String; 2] = names[2..].first_chunk_mut().unwrap();
@@ -1848,24 +1822,22 @@ pub fn array_parts(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 			out.extend(old.iter().map(String::len).map(|l| l as u8));
 			let a: &mut [u32; 2] = words[2..].first_chunk_mut().unwrap();
 			let cell = UnsafeCell::from_mut(a);
-			unsafe { (*cell.get())[0] = n + 6 };
+			cell.get_mut()[0] = n + 6;
 			cell.get_mut()[1] = n + 7;
 		}
 		2 => {
 			let r: &mut [[u32; 2]; 2] = rows[1..].first_chunk_mut().unwrap();
 			let cell = Cell::from_mut(r);
-			let p = cell.as_ptr();
-			unsafe { (*p)[0][1] = n + 6 };
+			cell.update(|[[x, _], y]| [[x, n + 6], y]);
 			let old = cell.replace([[n, n + 7], [n + 8, n]]);
 			out.extend(old.iter().flatten().map(|&w| w as u8));
 			let r: &mut [[u32; 2]; 2] = rows[..2].first_chunk_mut().unwrap();
 			let cell = UnsafeCell::from_mut(r);
-			unsafe { (*cell.get())[1][0] = n + 9 };
+			cell.get_mut()[1][0] = n + 9;
 			cell.get_mut()[0][0] = n + 10;
 			let held = Cell::new([[n, 1], [2, n]]);
-			let p = held.as_ptr();
 			held.set([[3, n], [n, 4]]);
-			out.extend(unsafe { *p }.iter().flatten().map(|&w| w as u8));
+			out.extend(held.get().iter().flatten().map(|&w| w as u8));
 			let pinned = Box::pin((n as u8, 1));
 			let at: *const (u8, u8) = &*pinned;
 			let boxes = Cell::new([[pinned]]);

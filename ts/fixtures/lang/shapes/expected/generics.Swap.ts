@@ -19,17 +19,27 @@ export class Swap<A, B, Item, Item2> {
 
 export function show$array1_u16_generics_Flags(self: Swap<rs.u16[], Flags.Flags, rs.u16, boolean>, out: rs.String): void {
 	const arg = self.item;
-	rs.stringPushStr(out, rs.fmtFormat([(f: rs.Formatter) => rs.u16Debug(arg, f), " "]).v);
+	const args3 = [(f: rs.Formatter) => rs.u16Debug(arg, f)];
+	const _7: rs.String = rs.fmtFormat([args3[0], " "]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	rs.stringPushStr(out, _4);
 	if (self.next !== undefined) {
-		show$generics_Flags_array1_u16(self.next, out);
+		const _21: Swap<Flags.Flags, rs.u16[], boolean, rs.u16> = self.next;
+		show$generics_Flags_array1_u16(_21, out);
 	}
 }
 
 export function show$generics_Flags_array1_u16(self: Swap<Flags.Flags, rs.u16[], boolean, rs.u16>, out: rs.String): void {
 	const arg = self.item;
-	rs.stringPushStr(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtBool(arg, f), " "]).v);
+	const args3 = [(f: rs.Formatter) => rs.fmtBool(arg, f)];
+	const _7: rs.String = rs.fmtFormat([args3[0], " "]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	rs.stringPushStr(out, _4);
 	if (self.next !== undefined) {
-		show$array1_u16_generics_Flags(self.next, out);
+		const _21: Swap<rs.u16[], Flags.Flags, rs.u16, boolean> = self.next;
+		show$array1_u16_generics_Flags(_21, out);
 	}
 }
 

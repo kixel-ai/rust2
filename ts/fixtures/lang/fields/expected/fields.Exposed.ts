@@ -3,7 +3,9 @@
 import * as rs from "./rs.ts";
 
 export function fmt$fmt_Debug(self: Exposed, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Exposed buf at", [(f: rs.Formatter) => rs.fmtList(rs.byteSliceView(self.buf), f, rs.u8Debug), (f: rs.Formatter) => rs.u8Debug(self.at, f)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteSliceView(self.buf), f, rs.u8Debug);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self.at, f);
+	return rs.fmtDebugFields(f, "Exposed buf at", [_4, _6]);
 }
 
 /** A `pub` field, which stays whole. */

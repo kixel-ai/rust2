@@ -18,25 +18,28 @@ export function unwrapOr$1fr498u(self: rs.u8 | undefined, default_: rs.u8): rs.u
 	return self;
 }
 
-export function map$1kvcy6m(self: rs.u8 | undefined, f: (a0: rs.u8) => Logged.Logged): Logged.Logged | undefined {
+export function map$0xjdmw3(self: rs.u8 | undefined, f: (a0: rs.u8) => Logged.Logged): Logged.Logged | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: rs.u8 = self;
+	return f(x);
 }
 
-export function mapOr$0ngwgbd(self: Counted.Counted | undefined, default_: rs.u8, f: (a0: Counted.Counted) => rs.u8): rs.u8 {
+export function mapOr$0t9mel9(self: Counted.Counted | undefined, default_: rs.u8, f: (a0: Counted.Counted) => rs.u8): rs.u8 {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: Counted.Counted = self;
+	return f(t);
 }
 
-export function mapOr$1ughiwf(self: Logged.Logged | undefined, default_: rs.u8, f: (a0: Logged.Logged) => rs.u8): rs.u8 {
+export function mapOr$1j422ta(self: Logged.Logged | undefined, default_: rs.u8, f: (a0: Logged.Logged) => rs.u8): rs.u8 {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: Logged.Logged = self;
+	return f(t);
 }
 
 export function mapOr$15gmqsv(self: Logged.Logged | undefined, default_: rs.u8, _: (a0: Logged.Logged) => rs.u8): rs.u8 {
@@ -53,18 +56,20 @@ export function mapOr$0vxw5sq(self: rs.u8 | undefined, default_: rs.u8, f: (a0: 
 	return f(self);
 }
 
-export function mapOr$188iunt(self: rs.usize | undefined, default_: rs.u8, f: (a0: rs.usize) => rs.u8): rs.u8 {
+export function mapOr$1cbhbhx(self: rs.usize | undefined, default_: rs.u8, f: (a0: rs.usize) => rs.u8): rs.u8 {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.usize = self;
+	return f(t);
 }
 
-export function clone$0bhdqd8(self: Logged.Logged[] | undefined): Logged.Logged[] | undefined {
+export function clone$08dkjss(self: Logged.Logged[] | undefined): Logged.Logged[] | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return self.map(Logged.clone$Clone);
+	const x: rs.Slice<Logged.Logged> = rs.sliceFrom(self);
+	return rs.sliceItems(x).map(Logged.clone$Clone);
 }
 
 export function clone$1jx0028(self: Logged.Logged | undefined): Logged.Logged | undefined {

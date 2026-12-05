@@ -9,42 +9,57 @@ import * as Probe from "./borrows.Probe.ts";
 import * as Shown from "./borrows.Shown.ts";
 import * as Tagged from "./borrows.Tagged.ts";
 import { thenSome$1y1lbvl, thenSome$0quywni, then$0d67oqn } from "./core/bool.ts";
-import { unwrapOr$1fr498u as option_unwrapOr$1fr498u, mapOr$0yt2o85 as option_mapOr$0yt2o85, mapOr$0rsyyii as option_mapOr$0rsyyii, mapOr$1idpb1d as option_mapOr$1idpb1d, mapOr$031uhqp as option_mapOr$031uhqp, okOr$1bx6za5 as option_okOr$1bx6za5 } from "./core/option.ts";
-import { map$0jl4kv2 as result_map$0jl4kv2, unwrapOr$1bnshxn as result_unwrapOr$1bnshxn } from "./core/result.ts";
+import { unwrapOr$1fr498u as option_unwrapOr$1fr498u, mapOr$0yt2o85 as option_mapOr$0yt2o85, mapOr$0rsyyii as option_mapOr$0rsyyii, mapOr$0m6l4qt as option_mapOr$0m6l4qt, mapOr$0ijpfal as option_mapOr$0ijpfal, okOr$1bx6za5 as option_okOr$1bx6za5 } from "./core/option.ts";
+import { map$1tcjplp as result_map$1tcjplp, unwrapOr$1bnshxn as result_unwrapOr$1bnshxn } from "./core/result.ts";
 
 /**
  * Each byte an operation on the cells, its value the operand; each puts what it read and
  * what dropped.
  */
 export function borrows(data: rs.ByteSlice, out: rs.ByteVec): void {
-	const log: rs.Arc<rs.Mutex<rs.ByteVec>> = new rs.Arc(new rs.Mutex(new rs.ByteVec()));
+	const _5: rs.ByteVec = new rs.ByteVec();
+	const _4: rs.Mutex<rs.ByteVec> = new rs.Mutex(_5);
+	const log: rs.Arc<rs.Mutex<rs.ByteVec>> = new rs.Arc(_4);
 	const count: rs.Cell<rs.u32> = new rs.Cell(0);
 	const pair: rs.Cell<[rs.u64, rs.u64]> = new rs.Cell([0, 0] as [rs.u64, rs.u64]);
 	const noisy: rs.Cell<Noisy.Noisy | undefined> = new rs.Cell(undefined as Noisy.Noisy | undefined);
 	const polling: Polling.Polling = Polling.default$Default();
-	const shared: rs.RefCell<rs.ByteVec> = new rs.RefCell(new rs.ByteVec());
-	const owned: rs.RefCell<Noisy.Noisy> = new rs.RefCell(new Noisy.Noisy(170, rs.arcClone(log)));
-	for (const op of rs.byteSliceView(data)) {
+	const _13: rs.ByteVec = new rs.ByteVec();
+	const shared: rs.RefCell<rs.ByteVec> = new rs.RefCell(_13);
+	const _15: Noisy.Noisy = new Noisy.Noisy(170, rs.arcClone(log));
+	const owned: rs.RefCell<Noisy.Noisy> = new rs.RefCell(_15);
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const op of iterS) {
 		const _25: rs.u8 = rs.u8Rem(op, 10);
 		if (_25 === 0) {
-			const _28: rs.u32 = rs.u32WrappingAdd(count.v, op as rs.u32);
+			const _29: rs.u32 = count.v;
+			const _31: rs.u32 = op as rs.u32;
+			const _28: rs.u32 = rs.u32WrappingAdd(_29, _31);
 			rs.cellSet(count, _28);
 		} else if (_25 === 1) {
 			const copy: [rs.u64, rs.u64] = copy$tuple2_u64_u64(copy$tuple2_u64_u64(pair.v));
-			copy[0] = rs.u64Add(copy[0], op as rs.u64);
-			rs.byteVecPush(out, rs.u64Low(copy$tuple2_u64_u64(pair.v)[0]) & 0xff);
-			rs.ptrWrite(pair.v, [copy[1], copy[0]] as [rs.u64, rs.u64]);
-			rs.byteVecPush(out, rs.u64Low(copy$tuple2_u64_u64(pair.v)[1]) & 0xff);
+			const _34: rs.u64 = op as rs.u64;
+			copy[0] = rs.u64Add(copy[0], _34);
+			const _37: rs.u8 = rs.u64Low(copy$tuple2_u64_u64(pair.v)[0]) & 0xff;
+			rs.byteVecPush(out, _37);
+			const _43: [rs.u64, rs.u64] = [copy[1], copy[0]];
+			rs.ptrWrite(pair.v, _43);
+			const _47: rs.u8 = rs.u64Low(copy$tuple2_u64_u64(pair.v)[1]) & 0xff;
+			rs.byteVecPush(out, _47);
 		} else if (_25 === 2) {
-			rs.byteVecPush(out, rs.cellReplace(count, op as rs.u32) & 0xff);
+			const _54: rs.u32 = op as rs.u32;
+			const _51: rs.u8 = rs.cellReplace(count, _54) & 0xff;
+			rs.byteVecPush(out, _51);
 		} else if (_25 === 3) {
 			const _56: Noisy.Noisy | undefined = new Noisy.Noisy(op, rs.arcClone(log));
 			rs.cellSet(noisy, _56, rs.drop);
 		} else if (_25 === 4) {
 			const taken: Noisy.Noisy | undefined = rs.cellReplace(noisy, undefined);
-			rs.byteVecPush(out, option_mapOr$0yt2o85(taken, 253, (n: Noisy.Noisy): rs.u8 => {
+			const _64: Noisy.Noisy | undefined = taken;
+			const _63: rs.u8 = option_mapOr$0yt2o85(_64, 253, (n: Noisy.Noisy): rs.u8 => {
 				return n.id;
-			}));
+			});
+			rs.byteVecPush(out, _63);
 			rs.drop(taken);
 		} else if (_25 === 5) {
 			const _68: [rs.u64, rs.u64] | undefined = [op as rs.u64, 1];
@@ -52,25 +67,37 @@ export function borrows(data: rs.ByteSlice, out: rs.ByteVec): void {
 			const _74: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(polling.held);
 			rs.byteVecPush(_74.value, op);
 			rs.refMutRelease(_74);
-			rs.byteVecPush(out, option_mapOr$1idpb1d(outer, 253, (_2: [rs.u64, rs.u64]): rs.u8 => {
+			const _77: rs.u8 = option_mapOr$0m6l4qt(outer, 253, (_2: [rs.u64, rs.u64]): rs.u8 => {
 				return rs.u64Low(_2[0]) & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _77);
 			const _83: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(polling.held);
-			rs.byteVecPush(out, _83.value.length & 0xff);
+			const _81: rs.ByteVec = _83.value;
+			const _79: rs.u8 = _81.length & 0xff;
+			rs.byteVecPush(out, _79);
 			rs.refRelease(_83);
 		} else if (_25 === 6) {
 			const a: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(shared);
 			const b: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(shared);
-			rs.byteVecPush(out, rs.usizeAdd(a.value.length, b.value.length) & 0xff);
+			const _93: rs.ByteVec = a.value;
+			const _92: rs.usize = _93.length;
+			const _96: rs.ByteVec = b.value;
+			const _90: rs.u8 = rs.usizeAdd(_92, _96.length) & 0xff;
+			rs.byteVecPush(out, _90);
 			rs.refRelease(b);
 			rs.refRelease(a);
 		} else if (_25 === 7) {
 			const w: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(shared);
 			rs.byteVecPush(w.value, op);
-			rs.byteVecPush(out, w.value.length & 0xff);
-			rs.refMutRelease(w);
+			const _107: rs.ByteVec = w.value;
+			const _105: rs.u8 = _107.length & 0xff;
+			rs.byteVecPush(out, _105);
+			const _110: rs.RefCell<rs.ByteVec> = w;
+			rs.refMutRelease(_110);
 			const _116: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(shared);
-			rs.byteVecPush(out, _116.value.length & 0xff);
+			const _114: rs.ByteVec = _116.value;
+			const _112: rs.u8 = _114.length & 0xff;
+			rs.byteVecPush(out, _112);
 			rs.refRelease(_116);
 		} else if (_25 === 8) {
 			const _118: Noisy.Noisy = new Noisy.Noisy(op, rs.arcClone(log));
@@ -79,7 +106,8 @@ export function borrows(data: rs.ByteSlice, out: rs.ByteVec): void {
 			_123.value = _118;
 			rs.refMutRelease(_123);
 			const _129: rs.RefCell<Noisy.Noisy> = rs.refCellBorrow(owned);
-			rs.byteVecPush(out, _129.value.id);
+			const _126: rs.u8 = _129.value.id;
+			rs.byteVecPush(out, _126);
 			rs.refRelease(_129);
 		} else {
 			const _131: rs.u8 = op >> 4;
@@ -96,23 +124,33 @@ export function borrows(data: rs.ByteSlice, out: rs.ByteVec): void {
 				rs.refMutRelease(rs.refCellBorrowMut(shared));
 				rs.refMutRelease(_w3);
 			} else {
-				rs.refMutRelease(rs.refCellBorrowMut(shared));
+				const _147: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(shared);
+				rs.refMutRelease(_147);
 				const _154: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(shared);
-				rs.byteVecPush(out, _154.value.length & 0xff);
+				const _152: rs.ByteVec = _154.value;
+				const _150: rs.u8 = _152.length & 0xff;
+				rs.byteVecPush(out, _150);
 				rs.refRelease(_154);
 			}
 		}
-		flush(log.value, out);
+		const _157: rs.Mutex<rs.ByteVec> = log.value;
+		flush(_157, out);
 	}
-	rs.byteVecPush(out, count.v & 0xff);
-	rs.byteVecPush(out, option_mapOr$1idpb1d(copy$Option_tuple2_u64_u64(polling.current.v), 253, (_22: [rs.u64, rs.u64]): rs.u8 => {
+	const _160: rs.u8 = count.v & 0xff;
+	rs.byteVecPush(out, _160);
+	const _165: [rs.u64, rs.u64] | undefined = copy$Option_tuple2_u64_u64(polling.current.v);
+	const _164: rs.u8 = option_mapOr$0m6l4qt(_165, 253, (_22: [rs.u64, rs.u64]): rs.u8 => {
 		const a3: rs.u64 = _22[0];
 		const b2: rs.u64 = _22[1];
 		return rs.u64Low((typeof a3 === "number" && typeof b2 === "number" && a3 + b2 <= 9007199254740991 ? a3 + b2 : rs.u64Add(a3, b2)) as rs.u64) & 0xff;
-	}));
-	noisy[Symbol.dispose]();
-	owned[Symbol.dispose]();
-	flush(log.value, out);
+	});
+	rs.byteVecPush(out, _164);
+	const _168: rs.Cell<Noisy.Noisy | undefined> = noisy;
+	_168[Symbol.dispose]();
+	const _170: rs.RefCell<Noisy.Noisy> = owned;
+	_170[Symbol.dispose]();
+	const _172: rs.Mutex<rs.ByteVec> = log.value;
+	flush(_172, out);
 	log[Symbol.dispose]();
 }
 
@@ -122,90 +160,134 @@ export function borrows(data: rs.ByteSlice, out: rs.ByteVec): void {
  * what it read and what dropped.
  */
 export function guards(data: rs.ByteSlice, out: rs.ByteVec): void {
-	const log: rs.Arc<rs.Mutex<rs.ByteVec>> = new rs.Arc(new rs.Mutex(new rs.ByteVec()));
+	const _5: rs.ByteVec = new rs.ByteVec();
+	const _4: rs.Mutex<rs.ByteVec> = new rs.Mutex(_5);
+	const log: rs.Arc<rs.Mutex<rs.ByteVec>> = new rs.Arc(_4);
 	const tag: (a0: rs.u8) => Tagged.Tagged = (id2: rs.u8): Tagged.Tagged => {
 		return new Tagged.Tagged(id2, 0, rs.arcClone(log));
 	};
 	const number: rs.RefCell<rs.u32> = new rs.RefCell(0);
-	const bytes: rs.RefCell<rs.ByteVec> = new rs.RefCell(new rs.ByteVec());
-	let tagged: rs.RefCell<Tagged.Tagged> = new rs.RefCell(tag(0));
-	for (const op of rs.byteSliceView(data)) {
+	const _10: rs.ByteVec = new rs.ByteVec();
+	const bytes: rs.RefCell<rs.ByteVec> = new rs.RefCell(_10);
+	const _12: Tagged.Tagged = tag(0);
+	let tagged: rs.RefCell<Tagged.Tagged> = new rs.RefCell(_12);
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const op of iterS) {
 		const _22: rs.u8 = rs.u8Rem(op, 8);
 		if (_22 === 0) {
 			const _24: rs.u32 = op as rs.u32;
 			const _25: rs.Place<rs.u32> = rs.valuePlace(number);
 			_25.v = rs.u32Add(_25.v, _24);
-			rs.byteVecPush(bytes.value, op);
+			const _29: rs.ByteVec = bytes.value;
+			rs.byteVecPush(_29, op);
 			const _31: Tagged.Tagged = tagged.value;
 			_31.n = rs.u32Add(_31.n, 1);
 			const _39: rs.RefCell<rs.u32> = rs.refCellBorrow(number);
-			rs.byteVecPush(out, _39.value & 0xff);
+			const _35: rs.u8 = _39.value & 0xff;
+			rs.byteVecPush(out, _35);
 			rs.refRelease(_39);
 		} else if (_22 === 1) {
-			const _46: rs.RefCell<rs.u32> = rs.refCellBorrowMut(twin$ref_cell_RefCell_u32(number));
-			_46.value = rs.u32Add(_46.value, 1);
+			const alias: rs.RefCell<rs.u32> = twin$ref_cell_RefCell_u32(number);
+			const _46: rs.RefCell<rs.u32> = rs.refCellBorrowMut(alias);
+			const _47: rs.u32 = rs.u32Add(_46.value, 1);
+			_46.value = _47;
 			rs.refMutRelease(_46);
 			const _53: rs.RefCell<rs.u32> = rs.refCellBorrow(number);
-			rs.byteVecPush(out, _53.value & 0xff);
+			const _49: rs.u8 = _53.value & 0xff;
+			rs.byteVecPush(out, _49);
 			rs.refRelease(_53);
-			rs.byteVecPush(out, twin$ref_sync_Arc_sync_Mutex_Vec_u8(log).strong & 0xff);
-			const held: rs.RefCell<Tagged.Tagged> | undefined = then$0d67oqn((op >> 4) === 14, (): rs.RefCell<Tagged.Tagged> => {
+			const _58: rs.Arc<rs.Mutex<rs.ByteVec>> = twin$ref_sync_Arc_sync_Mutex_Vec_u8(log);
+			const _56: rs.u8 = _58.strong & 0xff;
+			rs.byteVecPush(out, _56);
+			const _62: boolean = (op >> 4) === 14;
+			const _66: () => rs.RefCell<Tagged.Tagged> = (): rs.RefCell<Tagged.Tagged> => {
 				return rs.refCellBorrow(tagged);
-			});
-			const heldMut: rs.RefCell<Tagged.Tagged> | undefined = then$0d67oqn((op >> 4) === 15, (): rs.RefCell<Tagged.Tagged> => {
+			};
+			const held: rs.RefCell<Tagged.Tagged> | undefined = then$0d67oqn(_62, _66);
+			const _69: boolean = (op >> 4) === 15;
+			const _73: () => rs.RefCell<Tagged.Tagged> = (): rs.RefCell<Tagged.Tagged> => {
 				return rs.refCellBorrowMut(tagged);
-			});
+			};
+			const heldMut: rs.RefCell<Tagged.Tagged> | undefined = then$0d67oqn(_69, _73);
 			const copy: rs.RefCell<Tagged.Tagged> = rs.refCellClone(tagged, Tagged.clone$Clone);
 			const _81: rs.RefCell<Tagged.Tagged> = rs.refCellBorrow(copy);
-			rs.byteVecPush(out, _81.value.id);
+			const _78: rs.u8 = _81.value.id;
+			rs.byteVecPush(out, _78);
 			rs.refRelease(_81);
 			drop$tuple2_Option_cell_Ref_borrows_Tagged_Option_cell_RefMut_borrows_Tagged([held, heldMut] as [rs.RefCell<Tagged.Tagged> | undefined, rs.RefCell<Tagged.Tagged> | undefined]);
-			rs.byteVecExtendFromSlice(out, rs.byteVecSlice(rs.refCellClone(bytes, (a0: rs.ByteVec): rs.ByteVec => {
+			const _89: rs.RefCell<rs.ByteVec> = rs.refCellClone(bytes, (a0: rs.ByteVec): rs.ByteVec => {
 				return rs.byteVecFrom(rs.byteVecView(a0));
-			}).value));
-			rs.byteVecPush(out, rs.refCellClone(number, undefined).value & 0xff);
+			});
+			const _88: rs.ByteVec = _89.value;
+			const _86: rs.ByteSlice = rs.byteVecSlice(_88);
+			rs.byteVecExtendFromSlice(out, _86);
+			const _94: rs.RefCell<rs.u32> = rs.refCellClone(number, undefined);
+			const _92: rs.u8 = _94.value & 0xff;
+			rs.byteVecPush(out, _92);
 			copy[Symbol.dispose]();
 		} else if (_22 === 2) {
-			const inner: Tagged.Tagged = new rs.RefCell(tag(op)).value;
-			rs.byteVecPush(out, inner.id);
-			flush(log.value, out);
+			const part3 = op;
+			const _98: Tagged.Tagged = tag(part3);
+			const _97: rs.RefCell<Tagged.Tagged> = new rs.RefCell(_98);
+			const inner: Tagged.Tagged = _97.value;
+			const _102: rs.u8 = inner.id;
+			rs.byteVecPush(out, _102);
+			const _104: rs.Mutex<rs.ByteVec> = log.value;
+			flush(_104, out);
 			inner[Symbol.dispose]();
 		} else if (_22 === 3) {
 			const shared: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(bytes);
 			const read: rs.Result<rs.RefCell<rs.ByteVec>, rs.BorrowError> = rs.refCellTryBorrow(bytes);
-			rs.byteVecPush(out, read.ok ? 1 : 0);
+			const _112: rs.u8 = read.ok ? 1 : 0;
+			rs.byteVecPush(out, _112);
 			const _116: rs.Result<rs.RefCell<rs.ByteVec>, rs.BorrowMutError> = rs.refCellTryBorrowMut(bytes);
 			if (_116.ok) {
 				rs.byteVecPush(out, 254);
 			} else {
 				const _119: rs.BorrowMutError = new rs.BorrowMutError();
-				const args5 = [(f: rs.Formatter) => rs.borrowMutErrorDisplay(_119, f), (f: rs.Formatter) => rs.borrowMutErrorDebug(_119, f)];
-				rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([args5[0], " ", args5[1]]).v));
+				const _128: rs.Fmt = (f: rs.Formatter) => rs.borrowMutErrorDisplay(_119, f);
+				const args5 = [_128, (f: rs.Formatter) => rs.borrowMutErrorDebug(_119, f)];
+				const _123: rs.String = rs.fmtFormat([args5[0], " ", args5[1]]);
+				const _122: rs.String = _123;
+				const _120: rs.ByteSlice = rs.stringAsBytes(_122.v);
+				rs.byteVecExtendFromSlice(out, _120);
 			}
 			if (_116.ok) {
 				drop$Result_cell_RefMut_Vec_u8_cell_BorrowMutError(_116);
 			}
-			drop$tuple2_Result_cell_Ref_Vec_u8_cell_BorrowError_cell_Ref_Vec_u8([read, shared] as [rs.Result<rs.RefCell<rs.ByteVec>, rs.BorrowError>, rs.RefCell<rs.ByteVec>]);
+			const _133: [rs.Result<rs.RefCell<rs.ByteVec>, rs.BorrowError>, rs.RefCell<rs.ByteVec>] = [read, shared];
+			drop$tuple2_Result_cell_Ref_Vec_u8_cell_BorrowError_cell_Ref_Vec_u8(_133);
 			const write: rs.Result<rs.RefCell<rs.ByteVec>, rs.BorrowMutError> = rs.refCellTryBorrowMut(bytes);
-			rs.byteVecPush(out, write.ok ? 1 : 0);
+			const _137: rs.u8 = write.ok ? 1 : 0;
+			rs.byteVecPush(out, _137);
 			const _141: rs.Result<rs.RefCell<rs.ByteVec>, rs.BorrowError> = rs.refCellTryBorrow(bytes);
 			if (_141.ok) {
 				rs.byteVecPush(out, 254);
 			} else {
 				const _144: rs.BorrowError = new rs.BorrowError();
-				const args6 = [(f: rs.Formatter) => rs.borrowErrorDisplay(_144, f), (f: rs.Formatter) => rs.borrowErrorDebug(_144, f)];
-				rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([args6[0], " ", args6[1]]).v));
+				const _153: rs.Fmt = (f: rs.Formatter) => rs.borrowErrorDisplay(_144, f);
+				const args6 = [_153, (f: rs.Formatter) => rs.borrowErrorDebug(_144, f)];
+				const _148: rs.String = rs.fmtFormat([args6[0], " ", args6[1]]);
+				const _147: rs.String = _148;
+				const _145: rs.ByteSlice = rs.stringAsBytes(_147.v);
+				rs.byteVecExtendFromSlice(out, _145);
 			}
 			if (_141.ok) {
 				drop$Result_cell_Ref_Vec_u8_cell_BorrowError(_141);
 			}
 			drop$Result_cell_RefMut_Vec_u8_cell_BorrowMutError(write);
-			rs.byteVecPush(out, result_unwrapOr$1bnshxn(result_map$0jl4kv2(rs.refCellTryBorrowMut(bytes), (b3: rs.RefCell<rs.ByteVec>): rs.u8 => {
-				rs.byteVecPush(b3.value, op);
-				const _05: rs.u8 = b3.value.length & 0xff;
+			const _159: rs.Result<rs.RefCell<rs.ByteVec>, rs.BorrowMutError> = rs.refCellTryBorrowMut(bytes);
+			const _161: (a0: rs.RefCell<rs.ByteVec>) => rs.u8 = (b3: rs.RefCell<rs.ByteVec>): rs.u8 => {
+				const _67: rs.u8 = op;
+				rs.byteVecPush(b3.value, _67);
+				const _8: rs.ByteVec = b3.value;
+				const _05: rs.u8 = _8.length & 0xff;
 				rs.refMutRelease(b3);
 				return _05;
-			}), 253));
+			};
+			const pushed: rs.Result<rs.u8, rs.BorrowMutError> = result_map$1tcjplp(_159, _161);
+			const _164: rs.u8 = result_unwrapOr$1bnshxn(pushed, 253);
+			rs.byteVecPush(out, _164);
 		} else if (_22 === 4) {
 			const _166: rs.RefCell<Tagged.Tagged> = rs.refCellBorrow(tagged);
 			const n: rs.RefCell<rs.u32> = rs.refMap(_166, ((t2: Tagged.Tagged): rs.u32 => {
@@ -215,62 +297,73 @@ export function guards(data: rs.ByteSlice, out: rs.ByteVec): void {
 			const id: rs.RefCell<rs.u8> = rs.refMap(_169, ((t3: Tagged.Tagged): rs.u8 => {
 				return t3.id;
 			})(_169.value));
-			const dst = out;
-			const byte = n.value & 0xff;
-			const byte2 = id.value;
-			rs.byteVecReserve(dst, 2 as rs.usize);
-			const pos = dst.length;
-			dst.data[pos + 0] = byte;
-			dst.data[pos + 1] = byte2;
-			dst.length = dst.length + 2;
+			const _175: rs.u8 = n.value & 0xff;
+			const _172: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_175, id.value));
+			rs.byteVecExtendFromSlice(out, _172);
 			const _186: rs.Result<rs.RefCell<Tagged.Tagged>, rs.BorrowMutError> = rs.refCellTryBorrowMut(tagged);
-			rs.byteVecPush(out, !_186.ok ? 1 : 0);
+			const _183: rs.u8 = !_186.ok ? 1 : 0;
+			rs.byteVecPush(out, _183);
 			drop$Result_cell_RefMut_borrows_Tagged_cell_BorrowMutError(_186);
 			rs.refRelease(n);
 			const _193: rs.Result<rs.RefCell<Tagged.Tagged>, rs.BorrowMutError> = rs.refCellTryBorrowMut(tagged);
-			rs.byteVecPush(out, !_193.ok ? 1 : 0);
+			const _190: rs.u8 = !_193.ok ? 1 : 0;
+			rs.byteVecPush(out, _190);
 			drop$Result_cell_RefMut_borrows_Tagged_cell_BorrowMutError(_193);
 			rs.refRelease(id);
 			const _200: rs.Result<rs.RefCell<Tagged.Tagged>, rs.BorrowMutError> = rs.refCellTryBorrowMut(tagged);
-			rs.byteVecPush(out, !_200.ok ? 1 : 0);
+			const _197: rs.u8 = !_200.ok ? 1 : 0;
+			rs.byteVecPush(out, _197);
 			drop$Result_cell_RefMut_borrows_Tagged_cell_BorrowMutError(_200);
 			const _203: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(bytes);
 			const half: rs.RefCell<rs.ByteSlice> = rs.refMap(_203, ((b2: rs.ByteVec): rs.ByteSlice => {
 				const part2 = rs.usizeDiv(b2.length, 2);
-				return rs.byteSliceRange(rs.byteVecSlice(b2), part2);
+				const slice = rs.byteVecSlice(b2);
+				return rs.byteSliceRange(slice, part2);
 			})(_203.value));
-			rs.byteVecPush(out, half.value.length & 0xff);
+			const _206: rs.u8 = half.value.length & 0xff;
+			rs.byteVecPush(out, _206);
 			const last: rs.RefCell<rs.u8> = rs.refMap(half, ((s: rs.ByteSlice): rs.u8 => {
-				return option_unwrapOr$1fr498u(rs.byteSliceLast(s), 253);
+				const _38: rs.u8 | undefined = rs.byteSliceLast(s);
+				return option_unwrapOr$1fr498u(_38, 253);
 			})(half.value));
-			rs.byteVecPush(out, last.value);
+			const _212: rs.u8 = last.value;
+			rs.byteVecPush(out, _212);
 			const _219: rs.Result<rs.RefCell<rs.ByteVec>, rs.BorrowMutError> = rs.refCellTryBorrowMut(bytes);
-			rs.byteVecPush(out, !_219.ok ? 1 : 0);
+			const _216: rs.u8 = !_219.ok ? 1 : 0;
+			rs.byteVecPush(out, _216);
 			drop$Result_cell_RefMut_Vec_u8_cell_BorrowMutError(_219);
 			rs.refRelease(last);
 			const _226: rs.Result<rs.RefCell<rs.ByteVec>, rs.BorrowMutError> = rs.refCellTryBorrowMut(bytes);
-			rs.byteVecPush(out, !_226.ok ? 1 : 0);
+			const _223: rs.u8 = !_226.ok ? 1 : 0;
+			rs.byteVecPush(out, _223);
 			drop$Result_cell_RefMut_Vec_u8_cell_BorrowMutError(_226);
 		} else if (_22 === 5) {
 			const a: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(bytes);
 			const b: rs.RefCell<rs.ByteVec> = rs.refClone(a);
 			rs.refRelease(a);
 			const _237: rs.Result<rs.RefCell<rs.ByteVec>, rs.BorrowMutError> = rs.refCellTryBorrowMut(bytes);
-			rs.byteVecPush(out, !_237.ok ? 1 : 0);
+			const _234: rs.u8 = !_237.ok ? 1 : 0;
+			rs.byteVecPush(out, _234);
 			drop$Result_cell_RefMut_Vec_u8_cell_BorrowMutError(_237);
 			const _240: rs.RefCell<rs.ByteVec> = rs.refClone(b);
 			const c: rs.RefCell<rs.u8> = rs.refMap(_240, ((v: rs.ByteVec): rs.u8 => {
-				return option_unwrapOr$1fr498u(rs.byteSliceFirst(rs.byteVecSlice(v)), 253);
+				const _42: rs.ByteSlice = rs.byteVecSlice(v);
+				const _32: rs.u8 | undefined = rs.byteSliceFirst(_42);
+				return option_unwrapOr$1fr498u(_32, 253);
 			})(_240.value));
 			const d: rs.RefCell<rs.u8> = rs.refClone(c);
-			drop$tuple2_cell_Ref_Vec_u8_cell_Ref_u8([b, c] as [rs.RefCell<rs.ByteVec>, rs.RefCell<rs.u8>]);
-			rs.byteVecPush(out, d.value);
+			const _245: [rs.RefCell<rs.ByteVec>, rs.RefCell<rs.u8>] = [b, c];
+			drop$tuple2_cell_Ref_Vec_u8_cell_Ref_u8(_245);
+			const _247: rs.u8 = d.value;
+			rs.byteVecPush(out, _247);
 			const _254: rs.Result<rs.RefCell<rs.ByteVec>, rs.BorrowMutError> = rs.refCellTryBorrowMut(bytes);
-			rs.byteVecPush(out, !_254.ok ? 1 : 0);
+			const _251: rs.u8 = !_254.ok ? 1 : 0;
+			rs.byteVecPush(out, _251);
 			drop$Result_cell_RefMut_Vec_u8_cell_BorrowMutError(_254);
 			rs.refRelease(d);
 			const _261: rs.Result<rs.RefCell<rs.ByteVec>, rs.BorrowMutError> = rs.refCellTryBorrowMut(bytes);
-			rs.byteVecPush(out, !_261.ok ? 1 : 0);
+			const _258: rs.u8 = !_261.ok ? 1 : 0;
+			rs.byteVecPush(out, _258);
 			drop$Result_cell_RefMut_Vec_u8_cell_BorrowMutError(_261);
 		} else if (_22 === 6) {
 			const _263: rs.u8 = op >> 4;
@@ -289,26 +382,41 @@ export function guards(data: rs.ByteSlice, out: rs.ByteVec): void {
 				rs.refRelease(_b);
 			} else {
 				const _281: rs.RefCell<Tagged.Tagged> = rs.refCellBorrowMut(tagged);
-				rs.byteVecPush(out, _281.value.id);
+				const _278: rs.u8 = _281.value.id;
+				rs.byteVecPush(out, _278);
 				rs.refMutRelease(_281);
 			}
 		} else {
-			const _285: rs.RefCell<Tagged.Tagged> = new rs.RefCell(tag(op));
+			const part = op;
+			const _286: Tagged.Tagged = tag(part);
+			const _285: rs.RefCell<Tagged.Tagged> = new rs.RefCell(_286);
 			const old2 = tagged;
 			tagged = _285;
-			const _291: Tagged.Tagged = old2.value;
-			rs.byteVecPush(out, _291.id);
+			const old: rs.RefCell<Tagged.Tagged> = old2;
+			const _291: Tagged.Tagged = old.value;
+			const _290: rs.u8 = _291.id;
+			rs.byteVecPush(out, _290);
 			_291[Symbol.dispose]();
 		}
-		flush(log.value, out);
+		const _293: rs.Mutex<rs.ByteVec> = log.value;
+		flush(_293, out);
 	}
-	rs.byteVecPush(out, number.value & 0xff);
-	rs.byteVecExtendFromSlice(out, rs.byteVecSlice(bytes.value));
-	const last2: Tagged.Tagged = tagged.value;
-	rs.byteVecPush(out, last2.id);
-	flush(log.value, out);
+	const _298: rs.RefCell<rs.u32> = number;
+	const _296: rs.u8 = _298.value & 0xff;
+	rs.byteVecPush(out, _296);
+	const _303: rs.RefCell<rs.ByteVec> = bytes;
+	const _302: rs.ByteVec = _303.value;
+	const _300: rs.ByteSlice = rs.byteVecSlice(_302);
+	rs.byteVecExtendFromSlice(out, _300);
+	const _305: rs.RefCell<Tagged.Tagged> = tagged;
+	const last2: Tagged.Tagged = _305.value;
+	const _307: rs.u8 = last2.id;
+	rs.byteVecPush(out, _307);
+	const _309: rs.Mutex<rs.ByteVec> = log.value;
+	flush(_309, out);
 	last2[Symbol.dispose]();
-	flush(log.value, out);
+	const _313: rs.Mutex<rs.ByteVec> = log.value;
+	flush(_313, out);
 	log[Symbol.dispose]();
 }
 
@@ -318,63 +426,80 @@ export function guards(data: rs.ByteSlice, out: rs.ByteVec): void {
  * after they drop, whether it is still borrowed, and what dropped.
  */
 export function maps(data: rs.ByteSlice, out: rs.ByteVec): void {
-	const log: rs.Arc<rs.Mutex<rs.ByteVec>> = new rs.Arc(new rs.Mutex(new rs.ByteVec()));
+	const _5: rs.ByteVec = new rs.ByteVec();
+	const _4: rs.Mutex<rs.ByteVec> = new rs.Mutex(_5);
+	const log: rs.Arc<rs.Mutex<rs.ByteVec>> = new rs.Arc(_4);
 	const tag: (a0: rs.u8) => Tagged.Tagged = (id: rs.u8): Tagged.Tagged => {
 		return new Tagged.Tagged(id, 0, rs.arcClone(log));
 	};
-	const parts: rs.RefCell<Parts.Parts> = new rs.RefCell(new Parts.Parts(0, rs.stringNew(), new rs.ByteVec(), tag(1), undefined, rs.bytes(4)));
+	const _10: rs.String = rs.stringNew();
+	const _11: rs.ByteVec = new rs.ByteVec();
+	const _9: Parts.Parts = new Parts.Parts(0, _10, _11, tag(1), undefined, rs.bytes(4));
+	const parts: rs.RefCell<Parts.Parts> = new rs.RefCell(_9);
 	const number: rs.RefCell<rs.u32> = new rs.RefCell(0);
 	const bytes4: rs.RefCell<Uint8Array> = new rs.RefCell(Uint8Array.of(1, 2, 3, 4));
 	const slot: rs.RefCell<Tagged.Tagged | undefined> = new rs.RefCell(undefined as Tagged.Tagged | undefined);
-	for (const op of rs.byteSliceView(data)) {
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const op of iterS) {
 		const _29: rs.u8 = rs.u8Rem(op, 8);
 		if (_29 === 0) {
 			const _32: rs.RefCell<Parts.Parts> = rs.refCellBorrowMut(parts);
 			const n: rs.RefCell<rs.u32> = rs.refMutMap(_32, ((p16: Parts.Parts): rs.Place<rs.u32> => {
 				return rs.place(() => p16.n, (value6) => p16.n = value6);
 			})(_32.value));
-			n.value = rs.u32Add(n.value, op as rs.u32);
-			rs.byteVecPush(out, borrowed$borrows_Parts(parts));
+			const _34: rs.u32 = op as rs.u32;
+			const _37: rs.u32 = rs.u32Add(n.value, _34);
+			n.value = _37;
+			const _39: rs.u8 = borrowed$borrows_Parts(parts);
+			rs.byteVecPush(out, _39);
 			const _42: rs.RefCell<rs.u32> = n;
 			const again: rs.RefCell<rs.u32> = rs.refMutMap(_42, ((n6: rs.Place<rs.u32>): rs.Place<rs.u32> => {
 				return n6;
 			})(rs.valuePlace(_42)));
-			again.value = rs.u32Add(again.value, 1);
-			rs.refMutRelease(again);
+			const _45: rs.u32 = rs.u32Add(again.value, 1);
+			again.value = _45;
+			const _47: rs.RefCell<rs.u32> = again;
+			rs.refMutRelease(_47);
 			const _52: rs.u8 = borrowed$borrows_Parts(parts);
 			const _58: rs.RefCell<Parts.Parts> = rs.refCellBorrow(parts);
-			const dst = out;
-			const byte2 = _58.value.n & 0xff;
-			rs.byteVecReserve(dst, 2 as rs.usize);
-			const pos = dst.length;
-			dst.data[pos + 0] = _52;
-			dst.data[pos + 1] = byte2;
-			dst.length = dst.length + 2;
+			const _49: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_52, _58.value.n & 0xff));
+			rs.byteVecExtendFromSlice(out, _49);
 			rs.refRelease(_58);
 			const _61: rs.RefCell<rs.u32> = rs.refCellBorrowMut(number);
 			const whole: rs.RefCell<rs.u32> = rs.refMutMap(_61, ((n7: rs.Place<rs.u32>): rs.Place<rs.u32> => {
 				return n7;
 			})(rs.valuePlace(_61)));
-			const _68: rs.u32 = rs.u32Add(rs.u32WrappingMul(whole.value, 3), op as rs.u32);
+			const _64: rs.u32 = whole.value;
+			const _63: rs.u32 = rs.u32WrappingMul(_64, 3);
+			const _68: rs.u32 = rs.u32Add(_63, op as rs.u32);
 			whole.value = _68;
-			rs.refMutRelease(whole);
+			const _72: rs.RefCell<rs.u32> = whole;
+			rs.refMutRelease(_72);
 			const _78: rs.RefCell<rs.u32> = rs.refCellBorrow(number);
-			rs.byteVecPush(out, _78.value & 0xff);
+			const _74: rs.u8 = _78.value & 0xff;
+			rs.byteVecPush(out, _74);
 			rs.refRelease(_78);
 		} else if (_29 === 1) {
 			const _81: rs.RefCell<Parts.Parts> = rs.refCellBorrowMut(parts);
 			const text: rs.RefCell<rs.String> = rs.refMutMap(_81, rs.partPlace(((p15: Parts.Parts): rs.String => {
 				return p15.text;
 			})(_81.value)));
-			rs.stringPush(text.value, rs.u8Add(97, rs.u8Rem(op, 26)) as rs.char);
+			const _87: rs.u8 = rs.u8Add(97, rs.u8Rem(op, 26));
+			const _86: rs.char = _87 as rs.char;
+			rs.stringPush(text.value, _86);
 			if ((op >> 4) === 15) {
 				const _95: rs.String = rs.stringFrom("z");
 				text.value = _95;
 			}
-			rs.byteVecPush(out, text.value.len & 0xff);
-			rs.refMutRelease(text);
+			const _101: rs.String = text.value;
+			const _99: rs.u8 = _101.len & 0xff;
+			rs.byteVecPush(out, _99);
+			const _104: rs.RefCell<rs.String> = text;
+			rs.refMutRelease(_104);
 			const _110: rs.RefCell<Parts.Parts> = rs.refCellBorrow(parts);
-			rs.byteVecExtendFromSlice(out, rs.stringAsBytes(_110.value.text.v));
+			const _108: Parts.Parts = _110.value;
+			const _106: rs.ByteSlice = rs.stringAsBytes(_108.text.v);
+			rs.byteVecExtendFromSlice(out, _106);
 			rs.refRelease(_110);
 		} else if (_29 === 2) {
 			const _113: rs.RefCell<Parts.Parts> = rs.refCellBorrowMut(parts);
@@ -383,35 +508,37 @@ export function maps(data: rs.ByteSlice, out: rs.ByteVec): void {
 			})(_113.value)));
 			rs.byteVecPush(bytes.value, op);
 			if ((op >> 4) === 15) {
-				const _122: rs.ByteVec = rs.byteVecFrom(Uint8Array.of(op, op));
+				const _123: Uint8Array = Uint8Array.of(op, op);
+				const _122: rs.ByteVec = rs.byteVecFrom(_123);
 				bytes.value = _122;
 			}
-			rs.refMutRelease(bytes);
+			const _127: rs.RefCell<rs.ByteVec> = bytes;
+			rs.refMutRelease(_127);
 			const _133: rs.RefCell<Parts.Parts> = rs.refCellBorrow(parts);
-			rs.byteVecExtendFromSlice(out, rs.byteVecSlice(_133.value.bytes));
+			const _131: Parts.Parts = _133.value;
+			const _129: rs.ByteSlice = rs.byteVecSlice(_131.bytes);
+			rs.byteVecExtendFromSlice(out, _129);
 			rs.refRelease(_133);
 			const _136: rs.RefCell<Parts.Parts> = rs.refCellBorrowMut(parts);
 			const tagged: rs.RefCell<Tagged.Tagged> = rs.refMutMap(_136, rs.partPlace(((p14: Parts.Parts): Tagged.Tagged => {
 				return p14.tagged;
 			})(_136.value)));
-			tagged.value.n = rs.u32Add(tagged.value.n, 1);
+			const _140: rs.u32 = rs.u32Add(tagged.value.n, 1);
+			tagged.value.n = _140;
 			const _142: rs.u32 = tagged.value.n;
 			const _145: rs.Arc<rs.Mutex<rs.ByteVec>> = rs.arcClone(log);
 			const _141: Tagged.Tagged = new Tagged.Tagged(op, _142, _145);
 			tagged.value[Symbol.dispose]();
 			tagged.value = _141;
-			flush(log.value, out);
-			rs.refMutRelease(tagged);
+			const _150: rs.Mutex<rs.ByteVec> = log.value;
+			flush(_150, out);
+			const _153: rs.RefCell<Tagged.Tagged> = tagged;
+			rs.refMutRelease(_153);
 			const _161: rs.RefCell<Parts.Parts> = rs.refCellBorrow(parts);
 			const _158: rs.u8 = _161.value.tagged.id;
 			const _167: rs.RefCell<Parts.Parts> = rs.refCellBorrow(parts);
-			const dst2 = out;
-			const byte3 = _167.value.tagged.n & 0xff;
-			rs.byteVecReserve(dst2, 2 as rs.usize);
-			const pos2 = dst2.length;
-			dst2.data[pos2 + 0] = _158;
-			dst2.data[pos2 + 1] = byte3;
-			dst2.length = dst2.length + 2;
+			const _155: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_158, _167.value.tagged.n & 0xff));
+			rs.byteVecExtendFromSlice(out, _155);
 			rs.refRelease(_167);
 			rs.refRelease(_161);
 		} else if (_29 === 3) {
@@ -421,37 +548,41 @@ export function maps(data: rs.ByteSlice, out: rs.ByteVec): void {
 			})(_170.value));
 			if (_169.ok) {
 				const m: rs.RefCell<rs.u16> = _169.value;
-				m.value = rs.u16Add(m.value, 1);
-				rs.byteVecPush(out, m.value & 0xff);
+				const _176: rs.u16 = rs.u16Add(m.value, 1);
+				m.value = _176;
+				const _178: rs.u8 = m.value & 0xff;
+				rs.byteVecPush(out, _178);
 				rs.refMutRelease(m);
 			} else {
 				const whole2: rs.RefCell<Parts.Parts> = _169.error;
-				whole2.value.maybe = op as rs.u16;
-				rs.byteVecPush(out, borrowed$borrows_Parts(parts));
+				const _183: rs.u16 | undefined = op as rs.u16;
+				whole2.value.maybe = _183;
+				const _188: rs.u8 = borrowed$borrows_Parts(parts);
+				rs.byteVecPush(out, _188);
 				rs.refMutRelease(whole2);
 			}
-			rs.byteVecPush(out, borrowed$borrows_Parts(parts));
+			const _191: rs.u8 = borrowed$borrows_Parts(parts);
+			rs.byteVecPush(out, _191);
 			const _195: rs.RefCell<Parts.Parts> = rs.refCellBorrow(parts);
 			const _194: rs.Result<rs.RefCell<rs.u8>, rs.RefCell<Parts.Parts>> = rs.refFilterMap(_195, ((p12: Parts.Parts): rs.u8 | undefined => {
-				return rs.byteSliceLast(rs.byteVecSlice(p12.bytes));
+				const _38: rs.ByteSlice = rs.byteVecSlice(p12.bytes);
+				return rs.byteSliceLast(_38);
 			})(_195.value));
 			if (_194.ok) {
 				const last: rs.RefCell<rs.u8> = _194.value;
-				const dst3 = out;
-				const byte4 = last.value;
-				const byte5 = borrowed$borrows_Parts(parts);
-				rs.byteVecReserve(dst3, 2 as rs.usize);
-				const pos3 = dst3.length;
-				dst3.data[pos3 + 0] = byte4;
-				dst3.data[pos3 + 1] = byte5;
-				dst3.length = dst3.length + 2;
+				const _202: rs.u8 = last.value;
+				const _199: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_202, borrowed$borrows_Parts(parts)));
+				rs.byteVecExtendFromSlice(out, _199);
 				rs.refRelease(last);
 			} else {
 				const whole3: rs.RefCell<Parts.Parts> = _194.error;
-				rs.byteVecPush(out, 240 | (whole3.value.bytes.length & 0xff));
+				const _212: Parts.Parts = whole3.value;
+				const _208: rs.u8 = 240 | (_212.bytes.length & 0xff);
+				rs.byteVecPush(out, _208);
 				rs.refRelease(whole3);
 			}
-			rs.byteVecPush(out, borrowed$borrows_Parts(parts));
+			const _215: rs.u8 = borrowed$borrows_Parts(parts);
+			rs.byteVecPush(out, _215);
 			const _218: rs.RefCell<Tagged.Tagged | undefined> = rs.refCellBorrowMut(slot);
 			const part = ((s2: rs.Place<Tagged.Tagged | undefined>): Tagged.Tagged | undefined => {
 				return s2.v;
@@ -459,22 +590,28 @@ export function maps(data: rs.ByteSlice, out: rs.ByteVec): void {
 			const _217: rs.Result<rs.RefCell<Tagged.Tagged>, rs.RefCell<Tagged.Tagged | undefined>> = rs.refMutFilterMap(_218, part === undefined ? undefined : rs.partPlace(part));
 			if (_217.ok) {
 				const t: rs.RefCell<Tagged.Tagged> = _217.value;
-				const _222: Tagged.Tagged = tag(op);
+				const part3 = op;
+				const _222: Tagged.Tagged = tag(part3);
 				t.value[Symbol.dispose]();
 				t.value = _222;
 				rs.refMutRelease(t);
 			} else {
 				const s: rs.RefCell<Tagged.Tagged | undefined> = _217.error;
-				const _228: Tagged.Tagged | undefined = tag(op);
+				const part2 = op;
+				const _228: Tagged.Tagged | undefined = tag(part2);
 				rs.drop(s.value);
 				s.value = _228;
 				rs.refMutRelease(s);
 			}
-			flush(log.value, out);
+			const _235: rs.Mutex<rs.ByteVec> = log.value;
+			flush(_235, out);
 			const _242: rs.RefCell<Tagged.Tagged | undefined> = rs.refCellBorrow(slot);
-			rs.byteVecPush(out, option_mapOr$0rsyyii(_242.value, 253, (t2: Tagged.Tagged): rs.u8 => {
+			const _240: Tagged.Tagged | undefined = _242.value;
+			const _239: Tagged.Tagged | undefined = _240;
+			const _238: rs.u8 = option_mapOr$0rsyyii(_239, 253, (t2: Tagged.Tagged): rs.u8 => {
 				return t2.id;
-			}));
+			});
+			rs.byteVecPush(out, _238);
 			rs.refRelease(_242);
 		} else if (_29 === 4) {
 			const _247: rs.RefCell<Parts.Parts> = rs.refCellBorrow(parts);
@@ -483,20 +620,17 @@ export function maps(data: rs.ByteSlice, out: rs.ByteVec): void {
 			})(_247.value));
 			const n2: rs.RefCell<rs.u32> = _246[0];
 			const bytes2: rs.RefCell<rs.ByteVec> = _246[1];
-			const dst4 = out;
-			const byte6 = n2.value & 0xff;
-			const byte7 = bytes2.value.length & 0xff;
-			const byte8 = borrowed$borrows_Parts(parts);
-			rs.byteVecReserve(dst4, 3 as rs.usize);
-			const pos4 = dst4.length;
-			dst4.data[pos4 + 0] = byte6;
-			dst4.data[pos4 + 1] = byte7;
-			dst4.data[pos4 + 2] = byte8;
-			dst4.length = dst4.length + 3;
+			const _253: rs.u8 = n2.value & 0xff;
+			const _259: rs.ByteVec = bytes2.value;
+			const _257: rs.u8 = _259.length & 0xff;
+			const _250: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_253, _257, borrowed$borrows_Parts(parts)));
+			rs.byteVecExtendFromSlice(out, _250);
 			rs.refRelease(n2);
-			rs.byteVecPush(out, borrowed$borrows_Parts(parts));
+			const _265: rs.u8 = borrowed$borrows_Parts(parts);
+			rs.byteVecPush(out, _265);
 			rs.refRelease(bytes2);
-			rs.byteVecPush(out, borrowed$borrows_Parts(parts));
+			const _269: rs.u8 = borrowed$borrows_Parts(parts);
+			rs.byteVecPush(out, _269);
 		} else if (_29 === 5) {
 			const _274: rs.RefCell<Parts.Parts> = rs.refCellBorrowMut(parts);
 			const parts3 = ((p8: Parts.Parts): [rs.Place<rs.u32>, rs.String] => {
@@ -505,47 +639,55 @@ export function maps(data: rs.ByteSlice, out: rs.ByteVec): void {
 			const _273: [rs.RefCell<rs.u32>, rs.RefCell<rs.String>] = rs.refMutMapSplit(_274, [parts3[0], rs.partPlace(parts3[1])]);
 			const n3: rs.RefCell<rs.u32> = _273[0];
 			const text2: rs.RefCell<rs.String> = _273[1];
-			n3.value = rs.u32Add(n3.value, 1);
+			const _278: rs.u32 = rs.u32Add(n3.value, 1);
+			n3.value = _278;
 			rs.stringPush(text2.value, 115);
-			rs.byteVecPush(out, borrowed$borrows_Parts(parts));
+			const _283: rs.u8 = borrowed$borrows_Parts(parts);
+			rs.byteVecPush(out, _283);
 			if (!((op & 16) === 0)) {
-				rs.refMutRelease(text2);
-				rs.byteVecPush(out, borrowed$borrows_Parts(parts));
-				rs.refMutRelease(n3);
+				const _295: rs.RefCell<rs.String> = text2;
+				rs.refMutRelease(_295);
+				const _297: rs.u8 = borrowed$borrows_Parts(parts);
+				rs.byteVecPush(out, _297);
+				const _300: rs.RefCell<rs.u32> = n3;
+				rs.refMutRelease(_300);
 			} else {
-				rs.refMutRelease(n3);
-				rs.byteVecPush(out, borrowed$borrows_Parts(parts));
-				rs.refMutRelease(text2);
+				const _288: rs.RefCell<rs.u32> = n3;
+				rs.refMutRelease(_288);
+				const _290: rs.u8 = borrowed$borrows_Parts(parts);
+				rs.byteVecPush(out, _290);
+				const _293: rs.RefCell<rs.String> = text2;
+				rs.refMutRelease(_293);
 			}
 			const _305: rs.u8 = borrowed$borrows_Parts(parts);
 			const _311: rs.RefCell<Parts.Parts> = rs.refCellBorrow(parts);
-			const dst5 = out;
-			const byte9 = _311.value.n & 0xff;
-			rs.byteVecReserve(dst5, 2 as rs.usize);
-			const pos5 = dst5.length;
-			dst5.data[pos5 + 0] = _305;
-			dst5.data[pos5 + 1] = byte9;
-			dst5.length = dst5.length + 2;
+			const _302: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_305, _311.value.n & 0xff));
+			rs.byteVecExtendFromSlice(out, _302);
 			rs.refRelease(_311);
 			const _316: rs.RefCell<Parts.Parts> = rs.refCellBorrowMut(parts);
 			const parts4 = ((p9: Parts.Parts): [rs.ByteSlice, rs.ByteSlice] => {
 				const half: rs.usize = rs.usizeDiv(p9.bytes.length, 2);
-				return rs.byteSliceSplitAt(rs.byteVecSlice(p9.bytes), half);
+				const _7: rs.ByteSlice = rs.byteVecSlice(p9.bytes);
+				return rs.byteSliceSplitAt(_7, half);
 			})(_316.value);
 			const _315: [rs.RefCell<rs.ByteSlice>, rs.RefCell<rs.ByteSlice>] = rs.refMutMapSplit(_316, [rs.partPlace(parts4[0]), rs.partPlace(parts4[1])]);
 			const low: rs.RefCell<rs.ByteSlice> = _315[0];
 			const high: rs.RefCell<rs.ByteSlice> = _315[1];
 			const _318: rs.Place<rs.u8> | undefined = rs.sliceFirstMut(low.value);
 			if (_318 !== undefined) {
-				_318.v = rs.u8WrappingAdd(_318.v, op);
+				const _324: rs.u8 = _318.v;
+				_318.v = rs.u8WrappingAdd(_324, op);
 			}
 			const _325: rs.Place<rs.u8> | undefined = rs.sliceLastMut(high.value);
 			if (_325 !== undefined) {
 				_325.v = _325.v ^ 255;
 			}
-			drop$tuple2_cell_RefMut_slice_u8_cell_RefMut_slice_u8([low, high] as [rs.RefCell<rs.ByteSlice>, rs.RefCell<rs.ByteSlice>]);
+			const _331: [rs.RefCell<rs.ByteSlice>, rs.RefCell<rs.ByteSlice>] = [low, high];
+			drop$tuple2_cell_RefMut_slice_u8_cell_RefMut_slice_u8(_331);
 			const _339: rs.RefCell<Parts.Parts> = rs.refCellBorrow(parts);
-			rs.byteVecExtendFromSlice(out, rs.byteVecSlice(_339.value.bytes));
+			const _337: Parts.Parts = _339.value;
+			const _335: rs.ByteSlice = rs.byteVecSlice(_337.bytes);
+			rs.byteVecExtendFromSlice(out, _335);
 			rs.refRelease(_339);
 		} else if (_29 === 6) {
 			const _341: rs.u8 = op >> 4;
@@ -580,11 +722,13 @@ export function maps(data: rs.ByteSlice, out: rs.ByteVec): void {
 					return [p4.n, p4.text] as [rs.u32, rs.String];
 				})(_365.value));
 				const _a: rs.RefCell<rs.u32> = _364[0];
-				rs.refRelease(_364[1]);
+				const b: rs.RefCell<rs.String> = _364[1];
+				rs.refRelease(b);
 				rs.refMutRelease(rs.refCellBorrowMut(parts));
 				rs.refRelease(_a);
 			} else {
-				rs.byteVecPush(out, borrowed$borrows_Parts(parts));
+				const _370: rs.u8 = borrowed$borrows_Parts(parts);
+				rs.byteVecPush(out, _370);
 			}
 		} else {
 			const _373: rs.RefCell<Parts.Parts> = rs.refCellBorrow(parts);
@@ -597,23 +741,24 @@ export function maps(data: rs.ByteSlice, out: rs.ByteVec): void {
 			})(rs.valuePlace(_376)));
 			const _387: string = text3.value;
 			const _390: rs.u32 = rs.u32Add(n4.value, 1);
-			const args3 = [(f: rs.Formatter) => rs.fmtPad(f, _387), (f: rs.Formatter) => rs.u32Display(_390, f)];
-			rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([args3[0], " ", args3[1]]).v));
-			const dst6 = out;
-			const byte10 = borrowed$borrows_Parts(parts);
-			const byte11 = borrowed$u32(number);
-			rs.byteVecReserve(dst6, 2 as rs.usize);
-			const pos6 = dst6.length;
-			dst6.data[pos6 + 0] = byte10;
-			dst6.data[pos6 + 1] = byte11;
-			dst6.length = dst6.length + 2;
-			drop$tuple2_cell_Ref_str_cell_RefMut_u32([text3, n4] as [rs.RefCell<string>, rs.RefCell<rs.u32>]);
+			const _396: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _387);
+			const args3 = [_396, (f: rs.Formatter) => rs.u32Display(_390, f)];
+			const _382: rs.String = rs.fmtFormat([args3[0], " ", args3[1]]);
+			const _381: rs.String = _382;
+			const _379: rs.ByteSlice = rs.stringAsBytes(_381.v);
+			rs.byteVecExtendFromSlice(out, _379);
+			const _404: rs.u8 = borrowed$borrows_Parts(parts);
+			const _401: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_404, borrowed$u32(number)));
+			rs.byteVecExtendFromSlice(out, _401);
+			const _409: [rs.RefCell<string>, rs.RefCell<rs.u32>] = [text3, n4];
+			drop$tuple2_cell_Ref_str_cell_RefMut_u32(_409);
 			const _411: rs.RefCell<Parts.Parts> = rs.refCellBorrowMut(parts);
 			const quad: rs.RefCell<Uint8Array> = rs.refMutMap(_411, rs.partPlace(rs.byteSliceView(((p2: Parts.Parts): rs.ByteSlice => {
 				return rs.byteSliceFrom(p2.quad);
 			})(_411.value))));
 			const _413: rs.ByteSlice = rs.byteSliceFrom(quad.value);
-			const _415: rs.usize = ((op >> 4) & 3) as rs.usize;
+			const _416: rs.u8 = (op >> 4) & 3;
+			const _415: rs.usize = _416 as rs.usize;
 			if (!(_415 < 4)) {
 				rs.panic("index out of bounds: the len is " + 4 + " but the index is " + _415);
 			}
@@ -622,25 +767,30 @@ export function maps(data: rs.ByteSlice, out: rs.ByteVec): void {
 				const _423: rs.ByteSlice = rs.byteSliceFrom(quad.value);
 				_423.data.set(rs.bytes(4).fill(op), _423.start);
 			}
-			rs.refMutRelease(quad);
+			const _426: rs.RefCell<Uint8Array> = quad;
+			rs.refMutRelease(_426);
 			const _428: rs.RefCell<Parts.Parts> = rs.refCellBorrow(parts);
 			const quad2: rs.RefCell<Uint8Array> = rs.refMap(_428, rs.byteSliceView(((p3: Parts.Parts): rs.ByteSlice => {
 				return rs.byteSliceFrom(p3.quad);
 			})(_428.value)));
-			rs.byteVecExtendFromSlice(out, rs.byteSliceFrom(quad2.value));
+			const _431: rs.ByteSlice = rs.byteSliceFrom(quad2.value);
+			rs.byteVecExtendFromSlice(out, _431);
 			rs.refRelease(quad2);
 			const _436: rs.RefCell<Uint8Array> = rs.refCellBorrowMut(bytes4);
 			const _438: (a0: rs.ByteSlice) => rs.Place<rs.u8> = (b2: rs.ByteSlice): rs.Place<rs.u8> => {
-				const _33: rs.usize = (op & 3) as rs.usize;
+				const _44: rs.u8 = op & 3;
+				const _33: rs.usize = _44 as rs.usize;
 				if (!(_33 < 4)) {
 					rs.panic("index out of bounds: the len is " + 4 + " but the index is " + _33);
 				}
 				return rs.place(() => b2.data[b2.start + _33], (value) => b2.data[b2.start + _33] = value);
 			};
 			const byte: rs.RefCell<rs.u8> = rs.refMutMap(_436, ((held) => _438(rs.byteSliceFrom(held)))(_436.value));
-			const _440: rs.u8 = rs.u8WrappingAdd(byte.value, op);
+			const _441: rs.u8 = byte.value;
+			const _440: rs.u8 = rs.u8WrappingAdd(_441, op);
 			byte.value = _440;
-			rs.refMutRelease(byte);
+			const _447: rs.RefCell<rs.u8> = byte;
+			rs.refMutRelease(_447);
 			const _451: rs.RefCell<Uint8Array> = rs.refCellBorrow(bytes4);
 			const f = (b3: rs.ByteSlice): [rs.ByteSlice, rs.ByteSlice] => {
 				return rs.byteSliceSplitAt(b3, 2);
@@ -650,40 +800,36 @@ export function maps(data: rs.ByteSlice, out: rs.ByteVec): void {
 			const high2: rs.RefCell<rs.ByteSlice> = _450[1];
 			const _459: rs.ByteSlice = low2.value;
 			rs.idx(_459, 0);
-			const _458: rs.u8 = _459.data[_459.start];
+			const _458: rs.u8 = _459.data[_459.start + 0];
 			const _465: rs.ByteSlice = high2.value;
 			rs.idx(_465, 1);
-			const dst7 = out;
-			const byte12 = _458 ^ _465.data[_465.start + 1];
-			const byte13 = borrowed$array4_u8(bytes4);
-			rs.byteVecReserve(dst7, 2 as rs.usize);
-			const pos7 = dst7.length;
-			dst7.data[pos7 + 0] = byte12;
-			dst7.data[pos7 + 1] = byte13;
-			dst7.length = dst7.length + 2;
+			const _457: rs.u8 = _458 ^ _465.data[_465.start + 1];
+			const _454: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_457, borrowed$array4_u8(bytes4)));
+			rs.byteVecExtendFromSlice(out, _454);
 			rs.refRelease(high2);
 			rs.refRelease(low2);
 		}
-		flush(log.value, out);
+		const _473: rs.Mutex<rs.ByteVec> = log.value;
+		flush(_473, out);
 	}
-	const last2: Parts.Parts = parts.value;
-	const dst8 = out;
-	const byte14 = last2.n & 0xff;
-	const byte15 = last2.tagged.id;
-	const byte16 = option_mapOr$031uhqp(last2.maybe, 253, (m2: rs.u16): rs.u8 => {
+	const _476: rs.RefCell<Parts.Parts> = parts;
+	const last2: Parts.Parts = _476.value;
+	const _481: rs.u8 = last2.n & 0xff;
+	const _483: rs.u8 = last2.tagged.id;
+	const _485: rs.u16 | undefined = last2.maybe;
+	const _478: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_481, _483, option_mapOr$0ijpfal(_485, 253, (m2: rs.u16): rs.u8 => {
 		return m2 & 0xff;
-	});
-	rs.byteVecReserve(dst8, 3 as rs.usize);
-	const pos8 = dst8.length;
-	dst8.data[pos8 + 0] = byte14;
-	dst8.data[pos8 + 1] = byte15;
-	dst8.data[pos8 + 2] = byte16;
-	dst8.length = dst8.length + 3;
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(last2.text.v));
-	rs.byteVecExtendFromSlice(out, rs.byteVecSlice(last2.bytes));
+	})));
+	rs.byteVecExtendFromSlice(out, _478);
+	const _487: rs.ByteSlice = rs.stringAsBytes(last2.text.v);
+	rs.byteVecExtendFromSlice(out, _487);
+	const _490: rs.ByteSlice = rs.byteVecSlice(last2.bytes);
+	rs.byteVecExtendFromSlice(out, _490);
 	last2[Symbol.dispose]();
-	slot[Symbol.dispose]();
-	flush(log.value, out);
+	const _494: rs.RefCell<Tagged.Tagged | undefined> = slot;
+	_494[Symbol.dispose]();
+	const _496: rs.Mutex<rs.ByteVec> = log.value;
+	flush(_496, out);
 	log[Symbol.dispose]();
 }
 
@@ -694,55 +840,68 @@ export function maps(data: rs.ByteSlice, out: rs.ByteVec): void {
  * what dropped.
  */
 export function tries(data: rs.ByteSlice, out: rs.ByteVec): void {
-	const log: rs.Arc<rs.Mutex<rs.ByteVec>> = new rs.Arc(new rs.Mutex(new rs.ByteVec()));
-	const parts: rs.RefCell<Parts.Parts> = new rs.RefCell(new Parts.Parts(0, rs.stringNew(), new rs.ByteVec(), new Tagged.Tagged(1, 0, rs.arcClone(log)), undefined, Uint8Array.of(1, 2, 3, 4)));
+	const _5: rs.ByteVec = new rs.ByteVec();
+	const _4: rs.Mutex<rs.ByteVec> = new rs.Mutex(_5);
+	const log: rs.Arc<rs.Mutex<rs.ByteVec>> = new rs.Arc(_4);
+	const _8: rs.String = rs.stringNew();
+	const _9: rs.ByteVec = new rs.ByteVec();
+	const _7: Parts.Parts = new Parts.Parts(0, _8, _9, new Tagged.Tagged(1, 0, rs.arcClone(log)), undefined, Uint8Array.of(1, 2, 3, 4));
+	const parts: rs.RefCell<Parts.Parts> = new rs.RefCell(_7);
 	const number: rs.RefCell<rs.u32> = new rs.RefCell(0);
-	for (const op of rs.byteSliceView(data)) {
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const op of iterS) {
 		const _23: rs.u8 = rs.u8Rem(op, 4);
 		if (_23 === 0) {
 			const _26: rs.RefCell<Parts.Parts> = rs.refCellBorrowMut(parts);
-			const tried: rs.Result<rs.RefCell<rs.u16>, [rs.RefCell<Parts.Parts>, Noisy.Noisy]> = rs.refMutTryMap(_26, ((p9: Parts.Parts): rs.Result<rs.Place<rs.u16>, Noisy.Noisy> => {
+			const _28: (a0: Parts.Parts) => rs.Result<rs.Place<rs.u16>, Noisy.Noisy> = (p9: Parts.Parts): rs.Result<rs.Place<rs.u16>, Noisy.Noisy> => {
 				const _39: rs.Place<rs.u16> | undefined = p9.maybe === undefined ? undefined : rs.place(() => p9.maybe as rs.u16, (value3) => p9.maybe = value3);
 				if (_39 === undefined) {
-					return rs.Err(new Noisy.Noisy(op, rs.arcClone(log)));
+					const _82: rs.u8 = op;
+					return rs.Err(new Noisy.Noisy(_82, rs.arcClone(log)));
 				}
 				return rs.Ok(_39);
-			})(_26.value));
+			};
+			const tried: rs.Result<rs.RefCell<rs.u16>, [rs.RefCell<Parts.Parts>, Noisy.Noisy]> = rs.refMutTryMap(_26, _28(_26.value));
 			if (tried.ok) {
 				const m: rs.RefCell<rs.u16> = tried.value;
-				const _33: rs.u16 = rs.u16WrappingAdd(m.value, op as rs.u16);
+				const _34: rs.u16 = m.value;
+				const _37: rs.u16 = op as rs.u16;
+				const _33: rs.u16 = rs.u16WrappingAdd(_34, _37);
 				m.value = _33;
-				rs.byteVecPush(out, borrowed$borrows_Parts(parts));
+				const _41: rs.u8 = borrowed$borrows_Parts(parts);
+				rs.byteVecPush(out, _41);
 				rs.refMutRelease(m);
 			} else {
 				const whole: rs.RefCell<Parts.Parts> = tried.error[0];
 				const noisy: Noisy.Noisy = tried.error[1];
-				whole.value.maybe = noisy.id as rs.u16;
-				rs.byteVecPush(out, borrowed$borrows_Parts(parts));
+				const _47: rs.u8 = noisy.id;
+				const _45: rs.u16 | undefined = _47 as rs.u16;
+				whole.value.maybe = _45;
+				const _51: rs.u8 = borrowed$borrows_Parts(parts);
+				rs.byteVecPush(out, _51);
 				noisy[Symbol.dispose]();
-				flush(log.value, out);
-				rs.byteVecPush(out, borrowed$borrows_Parts(parts));
+				const _55: rs.Mutex<rs.ByteVec> = log.value;
+				flush(_55, out);
+				const _58: rs.u8 = borrowed$borrows_Parts(parts);
+				rs.byteVecPush(out, _58);
 				rs.refMutRelease(whole);
 			}
 			const _64: rs.u8 = borrowed$borrows_Parts(parts);
 			const _70: rs.RefCell<Parts.Parts> = rs.refCellBorrow(parts);
-			const dst = out;
-			const byte = option_mapOr$031uhqp(_70.value.maybe, 253, (m2: rs.u16): rs.u8 => {
+			const _67: rs.u16 | undefined = _70.value.maybe;
+			const _61: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_64, option_mapOr$0ijpfal(_67, 253, (m2: rs.u16): rs.u8 => {
 				return m2 & 0xff;
-			});
-			rs.byteVecReserve(dst, 2 as rs.usize);
-			const pos = dst.length;
-			dst.data[pos + 0] = _64;
-			dst.data[pos + 1] = byte;
-			dst.length = dst.length + 2;
+			})));
+			rs.byteVecExtendFromSlice(out, _61);
 			rs.refRelease(_70);
 			const _73: rs.RefCell<Parts.Parts> = rs.refCellBorrowMut(parts);
-			const part = ((p10: Parts.Parts): rs.Result<rs.ByteVec, undefined> => {
+			const _75: (a0: Parts.Parts) => rs.Result<rs.ByteVec, undefined> = (p10: Parts.Parts): rs.Result<rs.ByteVec, undefined> => {
 				if ((op & 16) === 0) {
 					return rs.Ok(p10.bytes);
 				}
 				return rs.ERR;
-			})(_73.value);
+			};
+			const part = _75(_73.value);
 			const tried2: rs.Result<rs.RefCell<rs.ByteVec>, [rs.RefCell<Parts.Parts>, undefined]> = rs.refMutTryMap(_73, part.ok ? rs.Ok(rs.partPlace(part.value)) : rs.Err(part.error));
 			if (tried2.ok) {
 				const bytes: rs.RefCell<rs.ByteVec> = tried2.value;
@@ -754,27 +913,40 @@ export function tries(data: rs.ByteSlice, out: rs.ByteVec): void {
 				rs.refMutRelease(bytes);
 			} else {
 				const whole2: rs.RefCell<Parts.Parts> = tried2.error[0];
-				rs.byteVecPush(out, 240 | (whole2.value.bytes.length & 0xff));
+				const _95: Parts.Parts = whole2.value;
+				const _91: rs.u8 = 240 | (_95.bytes.length & 0xff);
+				rs.byteVecPush(out, _91);
 				rs.refMutRelease(whole2);
 			}
-			rs.byteVecPush(out, borrowed$borrows_Parts(parts));
+			const _98: rs.u8 = borrowed$borrows_Parts(parts);
+			rs.byteVecPush(out, _98);
 			const _105: rs.RefCell<Parts.Parts> = rs.refCellBorrow(parts);
-			rs.byteVecExtendFromSlice(out, rs.byteVecSlice(_105.value.bytes));
+			const _103: Parts.Parts = _105.value;
+			const _101: rs.ByteSlice = rs.byteVecSlice(_103.bytes);
+			rs.byteVecExtendFromSlice(out, _101);
 			rs.refRelease(_105);
 			const _109: rs.RefCell<rs.u32> = rs.refCellBorrowMut(number);
-			const n: rs.RefCell<rs.u32> = rs.resultUnwrap(rs.refMutTryMap(_109, ((n3: rs.Place<rs.u32>): rs.Result<rs.Place<rs.u32>, rs.u8> => {
+			const _108: rs.Result<rs.RefCell<rs.u32>, [rs.RefCell<rs.u32>, rs.u8]> = rs.refMutTryMap(_109, ((n3: rs.Place<rs.u32>): rs.Result<rs.Place<rs.u32>, rs.u8> => {
 				return rs.Ok(n3);
-			})(rs.valuePlace(_109))), (value: [rs.RefCell<rs.u32>, rs.u8], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u32Debug(value[0].value, f), (f: rs.Formatter) => rs.u8Debug(value[1], f)], f));
-			n.value = rs.u32Add(n.value, op as rs.u32);
-			rs.refMutRelease(n);
+			})(rs.valuePlace(_109)));
+			const n: rs.RefCell<rs.u32> = rs.resultUnwrap(_108, (value: [rs.RefCell<rs.u32>, rs.u8], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u32Debug(value[0].value, f), (f: rs.Formatter) => rs.u8Debug(value[1], f)], f));
+			const _111: rs.u32 = op as rs.u32;
+			const _114: rs.u32 = rs.u32Add(n.value, _111);
+			n.value = _114;
+			const _116: rs.RefCell<rs.u32> = n;
+			rs.refMutRelease(_116);
 			const _122: rs.RefCell<rs.u32> = rs.refCellBorrow(number);
-			rs.byteVecPush(out, _122.value & 0xff);
+			const _118: rs.u8 = _122.value & 0xff;
+			rs.byteVecPush(out, _118);
 			rs.refRelease(_122);
 		} else if (_23 === 1) {
 			const other: rs.RefCell<Parts.Parts> = rs.refCellBorrow(parts);
 			const _128: rs.RefCell<Parts.Parts> = rs.refCellBorrow(parts);
 			const _127: rs.Result<rs.RefCell<rs.u8>, [rs.RefCell<Parts.Parts>, rs.usize]> = rs.refTryMap(_128, ((p8: Parts.Parts): rs.Result<rs.u8, rs.usize> => {
-				return option_okOr$1bx6za5(rs.byteSliceLast(rs.byteVecSlice(p8.bytes)), p8.bytes.length);
+				const _43: rs.ByteSlice = rs.byteVecSlice(p8.bytes);
+				const _32: rs.u8 | undefined = rs.byteSliceLast(_43);
+				const _6: rs.usize = p8.bytes.length;
+				return option_okOr$1bx6za5(_32, _6);
 			})(_128.value));
 			if (_127.ok) {
 				const last: rs.RefCell<rs.u8> = _127.value;
@@ -786,45 +958,35 @@ export function tries(data: rs.ByteSlice, out: rs.ByteVec): void {
 				})(last.value));
 				if (tried3.ok) {
 					const b: rs.RefCell<rs.u8> = tried3.value;
-					const dst2 = out;
-					const byte2 = b.value;
-					const byte3 = borrowed$borrows_Parts(parts);
-					rs.byteVecReserve(dst2, 2 as rs.usize);
-					const pos2 = dst2.length;
-					dst2.data[pos2 + 0] = byte2;
-					dst2.data[pos2 + 1] = byte3;
-					dst2.length = dst2.length + 2;
+					const _138: rs.u8 = b.value;
+					const _135: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_138, borrowed$borrows_Parts(parts)));
+					rs.byteVecExtendFromSlice(out, _135);
 					rs.refRelease(b);
 				} else {
 					const b2: rs.RefCell<rs.u8> = tried3.error[0];
-					const dst3 = out;
-					const byte4 = b2.value ^ tried3.error[1];
-					const byte5 = borrowed$borrows_Parts(parts);
-					rs.byteVecReserve(dst3, 2 as rs.usize);
-					const pos3 = dst3.length;
-					dst3.data[pos3 + 0] = byte4;
-					dst3.data[pos3 + 1] = byte5;
-					dst3.length = dst3.length + 2;
+					const e: rs.u8 = tried3.error[1];
+					const _148: rs.u8 = b2.value ^ e;
+					const _145: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_148, borrowed$borrows_Parts(parts)));
+					rs.byteVecExtendFromSlice(out, _145);
 					rs.refRelease(b2);
 				}
 			} else {
 				const whole3: rs.RefCell<Parts.Parts> = _127.error[0];
-				const dst4 = out;
-				const byte6 = whole3.value.n & 0xff;
-				const byte7 = _127.error[1] & 0xff;
-				rs.byteVecReserve(dst4, 2 as rs.usize);
-				const pos4 = dst4.length;
-				dst4.data[pos4 + 0] = byte6;
-				dst4.data[pos4 + 1] = byte7;
-				dst4.length = dst4.length + 2;
+				const len: rs.usize = _127.error[1];
+				const _156: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(whole3.value.n & 0xff, len & 0xff));
+				rs.byteVecExtendFromSlice(out, _156);
 				rs.refRelease(whole3);
 			}
-			rs.byteVecPush(out, borrowed$borrows_Parts(parts));
+			const _165: rs.u8 = borrowed$borrows_Parts(parts);
+			rs.byteVecPush(out, _165);
 			rs.refRelease(other);
-			rs.byteVecPush(out, borrowed$borrows_Parts(parts));
+			const _169: rs.u8 = borrowed$borrows_Parts(parts);
+			rs.byteVecPush(out, _169);
 		} else if (_23 === 2) {
 			const _175: rs.RefCell<Parts.Parts> = rs.refCellBorrowMut(parts);
-			rs.stringPush(_175.value.text, rs.u8Add(97, rs.u8Rem(op, 26)) as rs.char);
+			const _178: rs.u8 = rs.u8Add(97, rs.u8Rem(op, 26));
+			const _177: rs.char = _178 as rs.char;
+			rs.stringPush(_175.value.text, _177);
 			rs.refMutRelease(_175);
 			const _183: rs.RefCell<Parts.Parts> = rs.refCellBorrow(parts);
 			const text: rs.RefCell<rs.String> = rs.refMap(_183, ((p3: Parts.Parts): rs.String => {
@@ -835,35 +997,56 @@ export function tries(data: rs.ByteSlice, out: rs.ByteVec): void {
 				return rs.byteSliceFrom(p4.quad);
 			})(_186.value)));
 			const n2: rs.RefCell<rs.u32> = rs.refCellBorrow(number);
-			const args13 = [(f: rs.Formatter) => rs.fmtPad(f, text.value.v), (f: rs.Formatter) => rs.fmtStr(text.value.v, f), (f: rs.Formatter) => rs.fmtList(quad.value, f, rs.u8Debug), (f: rs.Formatter) => rs.u32Debug(n2.value, f), (f: rs.Formatter) => rs.u32Display(n2.value, f)];
-			rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([args13[0], " ", args13[1], " [", rs.fmtSpec({ align: ">", width: 4 }, args13[0]), "] ", args13[2], " ", rs.fmtSpec({ alternate: true }, args13[3]), " ", args13[3], " ", rs.fmtSpec({ align: ">", width: 5 }, args13[4])]).v));
-			drop$tuple3_cell_Ref_String_cell_Ref_array4_u8_cell_Ref_u32([text, quad, n2] as [rs.RefCell<rs.String>, rs.RefCell<Uint8Array>, rs.RefCell<rs.u32>]);
+			const _198: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, text.value.v);
+			const _199: rs.Fmt = (f: rs.Formatter) => rs.fmtStr(text.value.v, f);
+			const _200: rs.Fmt = (f: rs.Formatter) => rs.fmtList(quad.value, f, rs.u8Debug);
+			const _201: rs.Fmt = (f: rs.Formatter) => rs.u32Debug(n2.value, f);
+			const args13 = [_198, _199, _200, _201, (f: rs.Formatter) => rs.u32Display(n2.value, f)];
+			const _191: rs.String = rs.fmtFormat([args13[0], " ", args13[1], " [", rs.fmtSpec({ align: ">", width: 4 }, args13[0]), "] ", args13[2], " ", rs.fmtSpec({ alternate: true }, args13[3]), " ", args13[3], " ", rs.fmtSpec({ align: ">", width: 5 }, args13[4])]);
+			const printed: rs.String = _191;
+			const _206: rs.ByteSlice = rs.stringAsBytes(printed.v);
+			rs.byteVecExtendFromSlice(out, _206);
+			const _209: [rs.RefCell<rs.String>, rs.RefCell<Uint8Array>, rs.RefCell<rs.u32>] = [text, quad, n2];
+			drop$tuple3_cell_Ref_String_cell_Ref_array4_u8_cell_Ref_u32(_209);
 			const _211: rs.RefCell<Parts.Parts> = rs.refCellBorrowMut(parts);
 			const maybe: rs.RefCell<rs.u16 | undefined> = rs.refMutMap(_211, ((p5: Parts.Parts): rs.Place<rs.u16 | undefined> => {
 				return rs.place(() => p5.maybe, (value2) => p5.maybe = value2);
 			})(_211.value));
 			const args14 = [(f: rs.Formatter) => rs.fmtOption(maybe.value, f, rs.u16Debug)];
-			rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([args14[0], " ", rs.fmtSpec({ alternate: true }, args14[0])]).v));
+			const _217: rs.String = rs.fmtFormat([args14[0], " ", rs.fmtSpec({ alternate: true }, args14[0])]);
+			const _216: rs.String = _217;
+			const _214: rs.ByteSlice = rs.stringAsBytes(_216.v);
+			rs.byteVecExtendFromSlice(out, _214);
 			rs.refMutRelease(maybe);
 			const _227: rs.RefCell<Parts.Parts> = rs.refCellBorrowMut(parts);
 			const bytes2: rs.RefCell<rs.ByteVec> = rs.refMutMap(_227, rs.partPlace(((p6: Parts.Parts): rs.ByteVec => {
 				return p6.bytes;
 			})(_227.value)));
 			const _237: rs.RefCell<rs.u32> = rs.refCellBorrowMut(number);
-			const args15 = [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(bytes2.value), f, rs.u8Debug), (f: rs.Formatter) => rs.u32Debug(_237.value, f)];
+			const _241: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteVecView(bytes2.value), f, rs.u8Debug);
+			const args15 = [_241, (f: rs.Formatter) => rs.u32Debug(_237.value, f)];
 			const _233: rs.String = rs.fmtFormat([args15[0], " ", args15[1]]);
 			rs.refMutRelease(_237);
-			rs.byteVecExtendFromSlice(out, rs.stringAsBytes(_233.v));
+			const _232: rs.String = _233;
+			const _230: rs.ByteSlice = rs.stringAsBytes(_232.v);
+			rs.byteVecExtendFromSlice(out, _230);
 			rs.refMutRelease(bytes2);
-			const pair: rs.RefCell<[rs.u8, string]> = new rs.RefCell([op, "pair"] as [rs.u8, string]);
+			const _247: [rs.u8, string] = [op, "pair"];
+			const pair: rs.RefCell<[rs.u8, string]> = new rs.RefCell(_247);
 			const _256: rs.RefCell<[rs.u8, string]> = rs.refCellBorrow(pair);
-			const _252: rs.String = rs.fmtFormat([(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(_256.value[0], f), (f: rs.Formatter) => rs.fmtStr(_256.value[1], f)], f), " "]);
+			const args16 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(_256.value[0], f), (f: rs.Formatter) => rs.fmtStr(_256.value[1], f)], f)];
+			const _252: rs.String = rs.fmtFormat([args16[0], " "]);
 			rs.refRelease(_256);
-			rs.byteVecExtendFromSlice(out, rs.stringAsBytes(_252.v));
+			const _251: rs.String = _252;
+			const _249: rs.ByteSlice = rs.stringAsBytes(_251.v);
+			rs.byteVecExtendFromSlice(out, _249);
 			const _270: rs.RefCell<[rs.u8, string]> = rs.refCellBorrowMut(pair);
-			const _266: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(_270.value[0], f), (f: rs.Formatter) => rs.fmtStr(_270.value[1], f)], f))]);
+			const args17 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(_270.value[0], f), (f: rs.Formatter) => rs.fmtStr(_270.value[1], f)], f)];
+			const _266: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args17[0])]);
 			rs.refMutRelease(_270);
-			rs.byteVecExtendFromSlice(out, rs.stringAsBytes(_266.v));
+			const _265: rs.String = _266;
+			const _263: rs.ByteSlice = rs.stringAsBytes(_265.v);
+			rs.byteVecExtendFromSlice(out, _263);
 			const _277: rs.RefCell<[rs.u8, string]> = rs.refCellBorrow(pair);
 			const tried4: rs.Result<rs.RefCell<string>, [rs.RefCell<[rs.u8, string]>, rs.u8]> = rs.refTryMap(_277, ((p7: [rs.u8, string]): rs.Result<string, rs.u8> => {
 				if (!((p7[0] & 1) === 0)) {
@@ -871,15 +1054,20 @@ export function tries(data: rs.ByteSlice, out: rs.ByteVec): void {
 				}
 				return rs.Ok(p7[1]);
 			})(_277.value));
-			rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([(f: rs.Formatter) => rs.fmtResult(tried4, f, (value: rs.RefCell<string>, f: rs.Formatter) => rs.fmtStr(value.value, f), (value: [rs.RefCell<[rs.u8, string]>, rs.u8], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(value[0].value[0], f), (f: rs.Formatter) => rs.fmtStr(value[0].value[1], f)], f), (f: rs.Formatter) => rs.u8Debug(value[1], f)], f))]).v));
+			const args18 = [(f: rs.Formatter) => rs.fmtResult(tried4, f, (value: rs.RefCell<string>, f: rs.Formatter) => rs.fmtStr(value.value, f), (value: [rs.RefCell<[rs.u8, string]>, rs.u8], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(value[0].value[0], f), (f: rs.Formatter) => rs.fmtStr(value[0].value[1], f)], f), (f: rs.Formatter) => rs.u8Debug(value[1], f)], f))];
+			const _283: rs.String = rs.fmtFormat([args18[0]]);
+			const _282: rs.String = _283;
+			const _280: rs.ByteSlice = rs.stringAsBytes(_282.v);
+			rs.byteVecExtendFromSlice(out, _280);
 			drop$Result_cell_Ref_ref_str_tuple2_cell_Ref_tuple2_u8_ref_str_u8(tried4);
 		} else {
 			const _291: rs.u8 = op >> 4;
 			if (_291 === 13) {
 				const _297: rs.RefCell<Parts.Parts> = rs.refCellBorrowMut(parts);
-				const _whole: rs.RefCell<Parts.Parts> = rs.resultUnwrapErr(rs.refMutTryMap(_297, ((_2: Parts.Parts): rs.Result<rs.Place<rs.u32>, undefined> => {
+				const _296: rs.Result<rs.RefCell<rs.u32>, [rs.RefCell<Parts.Parts>, undefined]> = rs.refMutTryMap(_297, ((_2: Parts.Parts): rs.Result<rs.Place<rs.u32>, undefined> => {
 					return rs.ERR;
-				})(_297.value)), (value: rs.RefCell<rs.u32>, f: rs.Formatter) => rs.u32Debug(value.value, f))[0];
+				})(_297.value));
+				const _whole: rs.RefCell<Parts.Parts> = rs.resultUnwrapErr(_296, (value: rs.RefCell<rs.u32>, f: rs.Formatter) => rs.u32Debug(value.value, f))[0];
 				rs.refRelease(rs.refCellBorrow(parts));
 				rs.refMutRelease(_whole);
 			} else if (_291 === 14) {
@@ -897,26 +1085,28 @@ export function tries(data: rs.ByteSlice, out: rs.ByteVec): void {
 				rs.refRelease(rs.refCellBorrow(parts));
 				drop$Result_cell_RefMut_u32_tuple2_cell_RefMut_borrows_Parts_unit(_n2);
 			} else {
-				rs.byteVecPush(out, borrowed$borrows_Parts(parts));
+				const _311: rs.u8 = borrowed$borrows_Parts(parts);
+				rs.byteVecPush(out, _311);
 			}
 		}
-		flush(log.value, out);
+		const _314: rs.Mutex<rs.ByteVec> = log.value;
+		flush(_314, out);
 	}
-	const last2: Parts.Parts = parts.value;
-	const dst5 = out;
-	const byte8 = last2.n & 0xff;
-	const byte9 = option_mapOr$031uhqp(last2.maybe, 253, (m3: rs.u16): rs.u8 => {
+	const _317: rs.RefCell<Parts.Parts> = parts;
+	const last2: Parts.Parts = _317.value;
+	const _322: rs.u8 = last2.n & 0xff;
+	const _325: rs.u16 | undefined = last2.maybe;
+	const _319: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_322, option_mapOr$0ijpfal(_325, 253, (m3: rs.u16): rs.u8 => {
 		return m3 & 0xff;
-	});
-	rs.byteVecReserve(dst5, 2 as rs.usize);
-	const pos5 = dst5.length;
-	dst5.data[pos5 + 0] = byte8;
-	dst5.data[pos5 + 1] = byte9;
-	dst5.length = dst5.length + 2;
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(last2.text.v));
-	rs.byteVecExtendFromSlice(out, rs.byteVecSlice(last2.bytes));
+	})));
+	rs.byteVecExtendFromSlice(out, _319);
+	const _327: rs.ByteSlice = rs.stringAsBytes(last2.text.v);
+	rs.byteVecExtendFromSlice(out, _327);
+	const _330: rs.ByteSlice = rs.byteVecSlice(last2.bytes);
+	rs.byteVecExtendFromSlice(out, _330);
 	last2[Symbol.dispose]();
-	flush(log.value, out);
+	const _334: rs.Mutex<rs.ByteVec> = log.value;
+	flush(_334, out);
 	log[Symbol.dispose]();
 }
 
@@ -927,61 +1117,75 @@ export function tries(data: rs.ByteSlice, out: rs.ByteVec): void {
  * cell is still borrowed, and borrows again while a leak holds it, which panics.
  */
 export function leaks(data: rs.ByteSlice, out: rs.ByteVec): void {
-	const pair: rs.RefCell<[rs.u16, rs.ByteVec]> = new rs.RefCell([0, new rs.ByteVec()] as [rs.u16, rs.ByteVec]);
+	const _4: [rs.u16, rs.ByteVec] = [0, new rs.ByteVec()];
+	const pair: rs.RefCell<[rs.u16, rs.ByteVec]> = new rs.RefCell(_4);
 	const number: rs.RefCell<rs.u32> = new rs.RefCell(0);
 	const quad: rs.RefCell<Uint8Array> = new rs.RefCell(Uint8Array.of(1, 2, 3, 4));
-	for (const op of rs.byteSliceView(data)) {
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const op of iterS) {
 		const _16: rs.u8 = rs.u8Rem(op, 4);
 		if (_16 === 0) {
-			const whole: [rs.u16, rs.ByteVec] = rs.refCellBorrow(pair).value;
+			const _19: rs.RefCell<[rs.u16, rs.ByteVec]> = rs.refCellBorrow(pair);
+			const whole: [rs.u16, rs.ByteVec] = _19.value;
 			const other: rs.RefCell<[rs.u16, rs.ByteVec]> = rs.refCellBorrow(pair);
-			const dst = out;
-			const byte = (whole[0] & 0xff) ^ (other.value[1].length & 0xff);
-			const byte2 = borrowed$tuple2_u16_Vec_u8(pair);
-			rs.byteVecReserve(dst, 2 as rs.usize);
-			const pos = dst.length;
-			dst.data[pos + 0] = byte;
-			dst.data[pos + 1] = byte2;
-			dst.length = dst.length + 2;
+			const _28: rs.u8 = whole[0] & 0xff;
+			const _33: [rs.u16, rs.ByteVec] = other.value;
+			const _27: rs.u8 = _28 ^ (_33[1].length & 0xff);
+			const _24: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_27, borrowed$tuple2_u16_Vec_u8(pair)));
+			rs.byteVecExtendFromSlice(out, _24);
 			rs.refRelease(other);
 			const _40: rs.RefCell<[rs.u16, rs.ByteVec]> = rs.refCellBorrow(pair);
-			rs.byteVecExtendFromSlice(out, rs.byteVecSlice(rs.refMap(_40, ((p2: [rs.u16, rs.ByteVec]): rs.ByteVec => {
+			const _39: rs.RefCell<rs.ByteVec> = rs.refMap(_40, ((p2: [rs.u16, rs.ByteVec]): rs.ByteVec => {
 				return p2[1];
-			})(_40.value)).value));
-			rs.byteVecPush(out, borrowed$tuple2_u16_Vec_u8(pair));
+			})(_40.value));
+			const bytes: rs.ByteVec = _39.value;
+			const _43: rs.ByteSlice = rs.byteVecSlice(bytes);
+			rs.byteVecExtendFromSlice(out, _43);
+			const _45: rs.u8 = borrowed$tuple2_u16_Vec_u8(pair);
+			rs.byteVecPush(out, _45);
 			rs.refCellUndoLeak(pair).value;
-			rs.byteVecPush(out, borrowed$tuple2_u16_Vec_u8(pair));
+			const _50: rs.u8 = borrowed$tuple2_u16_Vec_u8(pair);
+			rs.byteVecPush(out, _50);
 		} else if (_16 === 1) {
-			const n: rs.Place<rs.u32> = rs.valuePlace(rs.refCellBorrowMut(number));
-			n.v = rs.u32Add(n.v, op as rs.u32);
-			rs.byteVecPush(out, borrowed$u32(number));
+			const _53: rs.RefCell<rs.u32> = rs.refCellBorrowMut(number);
+			const n: rs.Place<rs.u32> = rs.valuePlace(_53);
+			const _55: rs.u32 = op as rs.u32;
+			n.v = rs.u32Add(n.v, _55);
+			const _58: rs.u8 = borrowed$u32(number);
+			rs.byteVecPush(out, _58);
 			const _60: rs.Place<rs.u32> = rs.valuePlace(rs.refCellUndoLeak(number));
 			_60.v = (_60.v ^ 1) >>> 0;
 			const _66: rs.u8 = borrowed$u32(number);
 			const _72: rs.RefCell<rs.u32> = rs.refCellBorrow(number);
-			const dst2 = out;
-			const byte3 = _72.value & 0xff;
-			rs.byteVecReserve(dst2, 2 as rs.usize);
-			const pos2 = dst2.length;
-			dst2.data[pos2 + 0] = _66;
-			dst2.data[pos2 + 1] = byte3;
-			dst2.length = dst2.length + 2;
+			const _63: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_66, _72.value & 0xff));
+			rs.byteVecExtendFromSlice(out, _63);
 			rs.refRelease(_72);
-			const whole2: [rs.u16, rs.ByteVec] = rs.refCellBorrowMut(pair).value;
-			whole2[0] = rs.u16Add(whole2[0], op as rs.u16);
+			const _75: rs.RefCell<[rs.u16, rs.ByteVec]> = rs.refCellBorrowMut(pair);
+			const whole2: [rs.u16, rs.ByteVec] = _75.value;
+			const _77: rs.u16 = op as rs.u16;
+			whole2[0] = rs.u16Add(whole2[0], _77);
 			rs.byteVecPush(whole2[1], op);
 			if ((op >> 4) === 15) {
-				Object.assign(whole2, [op as rs.u16, rs.byteVecFrom(Uint8Array.of(op))] as [rs.u16, rs.ByteVec]);
+				const _85: rs.u16 = op as rs.u16;
+				Object.assign(whole2, [_85, rs.byteVecFrom(Uint8Array.of(op))] as [rs.u16, rs.ByteVec]);
 			}
-			rs.byteVecPush(out, borrowed$tuple2_u16_Vec_u8(pair));
-			rs.byteVecPush(rs.refCellUndoLeak(pair).value[1], 252);
-			rs.byteVecPush(out, borrowed$tuple2_u16_Vec_u8(pair));
+			const _89: rs.u8 = borrowed$tuple2_u16_Vec_u8(pair);
+			rs.byteVecPush(out, _89);
+			const _93: [rs.u16, rs.ByteVec] = rs.refCellUndoLeak(pair).value;
+			rs.byteVecPush(_93[1], 252);
+			const _96: rs.u8 = borrowed$tuple2_u16_Vec_u8(pair);
+			rs.byteVecPush(out, _96);
 			const _100: rs.RefCell<[rs.u16, rs.ByteVec]> = rs.refCellBorrowMut(pair);
-			rs.byteVecPush(rs.refMutMap(_100, rs.partPlace(((p: [rs.u16, rs.ByteVec]): rs.ByteVec => {
+			const _99: rs.RefCell<rs.ByteVec> = rs.refMutMap(_100, rs.partPlace(((p: [rs.u16, rs.ByteVec]): rs.ByteVec => {
 				return p[1];
-			})(_100.value))).value, op);
-			rs.byteVecPush(out, borrowed$tuple2_u16_Vec_u8(pair));
-			rs.byteVecExtendFromSlice(out, rs.byteVecSlice(pair.value[1]));
+			})(_100.value)));
+			const bytes2: rs.ByteVec = _99.value;
+			rs.byteVecPush(bytes2, op);
+			const _104: rs.u8 = borrowed$tuple2_u16_Vec_u8(pair);
+			rs.byteVecPush(out, _104);
+			const _109: [rs.u16, rs.ByteVec] = pair.value;
+			const _107: rs.ByteSlice = rs.byteVecSlice(_109[1]);
+			rs.byteVecExtendFromSlice(out, _107);
 		} else if (_16 === 2) {
 			const _112: rs.RefCell<Uint8Array> = rs.refCellBorrowMut(quad);
 			const f = (q3: rs.ByteSlice): rs.ByteSlice => {
@@ -1003,34 +1207,43 @@ export function leaks(data: rs.ByteSlice, out: rs.ByteVec): void {
 				const _125: rs.ByteSlice = rs.byteSliceFrom(again.value);
 				_125.data.set(rs.bytes(4).fill(op), _125.start);
 			}
-			rs.byteVecPush(out, borrowed$array4_u8(quad));
-			rs.refMutRelease(again);
+			const _128: rs.u8 = borrowed$array4_u8(quad);
+			rs.byteVecPush(out, _128);
+			const _131: rs.RefCell<Uint8Array> = again;
+			rs.refMutRelease(_131);
 			const _133: rs.RefCell<Uint8Array> = rs.refCellBorrow(quad);
 			const f3 = (q5: rs.ByteSlice): rs.ByteSlice => {
 				return q5;
 			};
 			const read: rs.RefCell<Uint8Array> = rs.refMap(_133, rs.byteSliceView(((held3) => f3(rs.byteSliceFrom(held3)))(_133.value)));
-			rs.byteVecExtendFromSlice(out, rs.byteSliceFrom(read.value));
-			rs.byteVecPush(out, borrowed$array4_u8(quad));
+			const _136: rs.ByteSlice = rs.byteSliceFrom(read.value);
+			rs.byteVecExtendFromSlice(out, _136);
+			const _140: rs.u8 = borrowed$array4_u8(quad);
+			rs.byteVecPush(out, _140);
 			rs.refRelease(read);
 			const _145: rs.RefCell<Uint8Array> = rs.refCellBorrowMut(quad);
 			const f4 = (q6: rs.ByteSlice): rs.ByteSlice | undefined => {
-				return thenSome$1y1lbvl((q6.data[q6.start] & 1) === 0, q6);
+				const _3: boolean = (q6.data[q6.start + 0] & 1) === 0;
+				return thenSome$1y1lbvl(_3, q6);
 			};
 			const part = ((held4) => f4(rs.byteSliceFrom(held4)))(_145.value);
 			const _144: rs.Result<rs.RefCell<Uint8Array>, rs.RefCell<Uint8Array>> = rs.refMutFilterMap(_145, part === undefined ? undefined : rs.partPlace(rs.byteSliceView(part)));
 			if (_144.ok) {
 				const q: rs.RefCell<Uint8Array> = _144.value;
 				const _151: rs.ByteSlice = rs.byteSliceFrom(q.value);
-				const _149: rs.u8 = rs.u8WrappingAdd(_151.data[_151.start + 1], op);
+				const _150: rs.u8 = _151.data[_151.start + 1];
+				const _149: rs.u8 = rs.u8WrappingAdd(_150, op);
 				const _155: rs.ByteSlice = rs.byteSliceFrom(q.value);
 				_155.data[_155.start + 1] = _149;
-				rs.byteVecPush(out, borrowed$array4_u8(quad));
+				const _160: rs.u8 = borrowed$array4_u8(quad);
+				rs.byteVecPush(out, _160);
 				rs.refMutRelease(q);
 			} else {
 				const whole3: rs.RefCell<Uint8Array> = _144.error;
 				const _165: rs.ByteSlice = rs.byteSliceFrom(whole3.value);
-				rs.byteVecPush(out, _165.data[_165.start] ^ borrowed$array4_u8(quad));
+				const _164: rs.u8 = _165.data[_165.start + 0];
+				const _163: rs.u8 = _164 ^ borrowed$array4_u8(quad);
+				rs.byteVecPush(out, _163);
 				rs.refMutRelease(whole3);
 			}
 			const _173: rs.RefCell<Uint8Array> = rs.refCellBorrow(quad);
@@ -1044,40 +1257,56 @@ export function leaks(data: rs.ByteSlice, out: rs.ByteVec): void {
 			const _172: rs.Result<rs.RefCell<Uint8Array>, [rs.RefCell<Uint8Array>, rs.u8]> = rs.refTryMap(_173, part2.ok ? rs.Ok(rs.byteSliceView(part2.value)) : rs.Err(part2.error));
 			if (_172.ok) {
 				const q2: rs.RefCell<Uint8Array> = _172.value;
-				rs.byteVecExtendFromSlice(out, rs.byteSliceFrom(q2.value));
+				const _177: rs.ByteSlice = rs.byteSliceFrom(q2.value);
+				rs.byteVecExtendFromSlice(out, _177);
 				rs.refRelease(q2);
 			} else {
 				const whole4: rs.RefCell<Uint8Array> = _172.error[0];
 				const e: rs.u8 = _172.error[1];
 				const _184: rs.ByteSlice = rs.byteSliceFrom(whole4.value);
-				rs.byteVecPush(out, _184.data[_184.start + 3] ^ e);
+				const _182: rs.u8 = _184.data[_184.start + 3] ^ e;
+				rs.byteVecPush(out, _182);
 				rs.refRelease(whole4);
 			}
 			const _190: rs.RefCell<Uint8Array> = rs.refCellBorrowMut(quad);
 			const f6 = (q8: rs.ByteSlice): rs.ByteSlice => {
 				return q8;
 			};
-			rs.byteSliceRotateLeft(rs.byteSliceFrom(rs.refMutMap(_190, rs.partPlace(rs.byteSliceView(((held6) => f6(rs.byteSliceFrom(held6)))(_190.value)))).value), 1);
-			rs.byteVecPush(out, borrowed$array4_u8(quad));
-			rs.byteVecExtendFromSlice(out, rs.byteSliceFrom(rs.refCellUndoLeak(quad).value));
+			const _189: rs.RefCell<Uint8Array> = rs.refMutMap(_190, rs.partPlace(rs.byteSliceView(((held6) => f6(rs.byteSliceFrom(held6)))(_190.value))));
+			const _193: rs.ByteSlice = rs.byteSliceFrom(_189.value);
+			rs.byteSliceRotateLeft(_193, 1);
+			const _195: rs.u8 = borrowed$array4_u8(quad);
+			rs.byteVecPush(out, _195);
+			const _198: rs.ByteSlice = rs.byteSliceFrom(rs.refCellUndoLeak(quad).value);
+			rs.byteVecExtendFromSlice(out, _198);
 		} else {
 			const _202: rs.u8 = op >> 4;
 			if (_202 === 14) {
-				rs.refCellBorrow(pair).value;
+				const _206: rs.RefCell<[rs.u16, rs.ByteVec]> = rs.refCellBorrow(pair);
+				_206.value;
 				rs.refMutRelease(rs.refCellBorrowMut(pair));
 			} else if (_202 === 15) {
-				rs.valuePlace(rs.refCellBorrowMut(number));
+				const _211: rs.RefCell<rs.u32> = rs.refCellBorrowMut(number);
+				rs.valuePlace(_211);
 				rs.refRelease(rs.refCellBorrow(number));
 			} else {
-				rs.byteVecPush(out, borrowed$tuple2_u16_Vec_u8(pair));
+				const _215: rs.u8 = borrowed$tuple2_u16_Vec_u8(pair);
+				rs.byteVecPush(out, _215);
 			}
 		}
 	}
-	const last: [rs.u16, rs.ByteVec] = pair.value;
-	rs.byteVecPush(out, last[0] & 0xff);
-	rs.byteVecExtendFromSlice(out, rs.byteVecSlice(last[1]));
-	rs.byteVecPush(out, number.value & 0xff);
-	rs.byteVecExtendFromSlice(out, rs.byteSliceFrom(quad.value));
+	const _218: rs.RefCell<[rs.u16, rs.ByteVec]> = pair;
+	const last: [rs.u16, rs.ByteVec] = _218.value;
+	const _220: rs.u8 = last[0] & 0xff;
+	rs.byteVecPush(out, _220);
+	const _223: rs.ByteSlice = rs.byteVecSlice(last[1]);
+	rs.byteVecExtendFromSlice(out, _223);
+	const _228: rs.RefCell<rs.u32> = number;
+	const _226: rs.u8 = _228.value & 0xff;
+	rs.byteVecPush(out, _226);
+	const _233: rs.RefCell<Uint8Array> = quad;
+	const _230: rs.ByteSlice = rs.byteSliceFrom(_233.value);
+	rs.byteVecExtendFromSlice(out, _230);
 }
 
 /** Whether `cell` is borrowed exclusively, as 2, shared, as 1, or not at all. */
@@ -1176,8 +1405,11 @@ export function twin$ref_sync_Arc_sync_Mutex_Vec_u8(t: rs.Arc<rs.Mutex<rs.ByteVe
 
 /** Puts what dropped since the last flush. */
 export function flush(log: rs.Mutex<rs.ByteVec>, out: rs.ByteVec): void {
-	const log2: rs.Mutex<rs.ByteVec> = rs.mutexLock(log);
-	rs.byteVecExtendFromSlice(out, rs.byteVecSlice(log2.value));
+	const _4: rs.Result<rs.Mutex<rs.ByteVec>, rs.Mutex<rs.ByteVec>> = rs.Ok(rs.mutexLock(log));
+	const log2: rs.Mutex<rs.ByteVec> = rs.resultUnwrap(_4, rs.fmtPoisonErrorDebug);
+	const _7: rs.ByteVec = log2.value;
+	const _6: rs.ByteSlice = rs.byteVecSlice(_7);
+	rs.byteVecExtendFromSlice(out, _6);
 	rs.byteVecClear(log2.value);
 	rs.mutexUnlock(log2);
 }
@@ -1192,98 +1424,152 @@ export function flush(log: rs.Mutex<rs.ByteVec>, out: rs.ByteVec): void {
 export function printed(data: rs.ByteSlice, out: rs.ByteVec): void {
 	let text!: rs.String;
 	const number: rs.RefCell<rs.u32> = new rs.RefCell(0);
-	const nested: rs.RefCell<rs.Vec<rs.RefCell<rs.u8 | undefined>>> = new rs.RefCell(rs.vecFrom([new rs.RefCell(0)]));
+	const _6: rs.RefCell<rs.u8 | undefined>[] = [new rs.RefCell(0)];
+	const _5: rs.Vec<rs.RefCell<rs.u8 | undefined>> = rs.vecFrom(_6);
+	const nested: rs.RefCell<rs.Vec<rs.RefCell<rs.u8 | undefined>>> = new rs.RefCell(_5);
 	const pair: rs.Cell<[rs.u8, rs.char]> = new rs.Cell([0, 97] as [rs.u8, rs.char]);
-	const shown: Shown.Shown = { cell: new rs.Cell(0), refcell: new rs.RefCell(new rs.ByteVec()) };
-	for (const op of rs.byteSliceView(data)) {
+	const _12: rs.Cell<rs.u8> = new rs.Cell(0);
+	const _14: rs.ByteVec = new rs.ByteVec();
+	const shown: Shown.Shown = { cell: _12, refcell: new rs.RefCell(_14) };
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const op of iterS) {
 		const v: rs.u8 = op >> 3;
 		const _25: rs.u8 = rs.u8Rem(op, 8);
 		if (_25 === 0) {
 			const _27: rs.u32 = v as rs.u32;
 			const _30: rs.RefCell<rs.u32> = rs.refCellBorrowMut(number);
-			_30.value = rs.u32Add(_30.value, _27);
+			const _32: rs.u32 = rs.u32Add(_30.value, _27);
+			_30.value = _32;
 			rs.refMutRelease(_30);
 			const args40 = [(f: rs.Formatter) => rs.refCellDebug(number, f, rs.u32Debug)];
-			const free: rs.String = rs.fmtFormat([args40[0], " ", rs.fmtSpec({ alternate: true }, args40[0]), " ", rs.fmtSpec({ align: ">", width: 4 }, args40[0])]);
+			const _34: rs.String = rs.fmtFormat([args40[0], " ", rs.fmtSpec({ alternate: true }, args40[0]), " ", rs.fmtSpec({ align: ">", width: 4 }, args40[0])]);
+			const free: rs.String = _34;
 			const shared: rs.RefCell<rs.u32> = rs.refCellBorrow(number);
-			const read: rs.String = rs.fmtFormat([(f: rs.Formatter) => rs.refCellDebug(number, f, rs.u32Debug)]);
+			const args41 = [(f: rs.Formatter) => rs.refCellDebug(number, f, rs.u32Debug)];
+			const _45: rs.String = rs.fmtFormat([args41[0]]);
+			const read: rs.String = _45;
 			rs.refRelease(shared);
 			const _held: rs.RefCell<rs.u32> = rs.refCellBorrowMut(number);
 			const dynamic: rs.Fmt = (f: rs.Formatter) => rs.refCellDebug(number, f, rs.u32Debug);
-			const args42 = [(f: rs.Formatter) => rs.fmtPad(f, free.v), (f: rs.Formatter) => rs.fmtPad(f, read.v), (f: rs.Formatter) => rs.refCellDebug(number, f, rs.u32Debug), (f: rs.Formatter) => dynamic(f)];
-			text = rs.fmtFormat([args42[0], " ", args42[1], " ", args42[2], " ", rs.fmtSpec({ alternate: true }, args42[2]), " ", rs.fmtSpec({ align: ">", width: 16 }, args42[2]), " ", args42[3]]);
+			const _66: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, free.v);
+			const _67: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, read.v);
+			const _68: rs.Fmt = (f: rs.Formatter) => rs.refCellDebug(number, f, rs.u32Debug);
+			const args42 = [_66, _67, _68, (f: rs.Formatter) => dynamic(f)];
+			const _58: rs.String = rs.fmtFormat([args42[0], " ", args42[1], " ", args42[2], " ", rs.fmtSpec({ alternate: true }, args42[2]), " ", rs.fmtSpec({ align: ">", width: 16 }, args42[2]), " ", args42[3]]);
+			text = _58;
 			rs.refMutRelease(_held);
 		} else if (_25 === 1) {
 			const _75: rs.RefCell<rs.Vec<rs.RefCell<rs.u8 | undefined>>> = rs.refCellBorrowMut(nested);
-			const _77: rs.RefCell<rs.u8 | undefined> = new rs.RefCell(thenSome$0quywni(rs.u8Rem(v, 3) !== 0, v));
+			const _79: boolean = rs.u8Rem(v, 3) !== 0;
+			const _78: rs.u8 | undefined = thenSome$0quywni(_79, v);
+			const _77: rs.RefCell<rs.u8 | undefined> = new rs.RefCell(_78);
 			_75.value.items.push(_77);
 			rs.refMutRelease(_75);
 			const args38 = [(f: rs.Formatter) => rs.refCellDebug(nested, f, (value: rs.Vec<rs.RefCell<rs.u8 | undefined>>, f: rs.Formatter) => rs.fmtList(value.items, f, (value: rs.RefCell<rs.u8 | undefined>, f: rs.Formatter) => rs.refCellDebug(value, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug))))];
-			const free2: rs.String = rs.fmtFormat([args38[0], " ", rs.fmtSpec({ alternate: true }, args38[0])]);
+			const _83: rs.String = rs.fmtFormat([args38[0], " ", rs.fmtSpec({ alternate: true }, args38[0])]);
+			const free2: rs.String = _83;
 			const cells: rs.RefCell<rs.Vec<rs.RefCell<rs.u8 | undefined>>> = rs.refCellBorrow(nested);
 			const _95: rs.Vec<rs.RefCell<rs.u8 | undefined>> = cells.value;
-			const _inner: rs.RefCell<rs.u8 | undefined> = rs.refCellBorrowMut(_95.items[rs.idx(_95.items, rs.usizeSub(cells.value.items.length, 1))]);
-			const args39 = [(f: rs.Formatter) => rs.fmtPad(f, free2.v), (f: rs.Formatter) => rs.refCellDebug(nested, f, (value: rs.Vec<rs.RefCell<rs.u8 | undefined>>, f: rs.Formatter) => rs.fmtList(value.items, f, (value: rs.RefCell<rs.u8 | undefined>, f: rs.Formatter) => rs.refCellDebug(value, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug))))];
-			text = rs.fmtFormat([args39[0], " ", args39[1], " ", rs.fmtSpec({ alternate: true }, args39[1])]);
+			const _99: rs.Vec<rs.RefCell<rs.u8 | undefined>> = cells.value;
+			const _97: rs.usize = rs.usizeSub(_99.items.length, 1);
+			const at2 = rs.idx(_95.items, _97);
+			const _inner: rs.RefCell<rs.u8 | undefined> = rs.refCellBorrowMut(_95.items[at2]);
+			const _108: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, free2.v);
+			const args39 = [_108, (f: rs.Formatter) => rs.refCellDebug(nested, f, (value: rs.Vec<rs.RefCell<rs.u8 | undefined>>, f: rs.Formatter) => rs.fmtList(value.items, f, (value: rs.RefCell<rs.u8 | undefined>, f: rs.Formatter) => rs.refCellDebug(value, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug))))];
+			const _102: rs.String = rs.fmtFormat([args39[0], " ", args39[1], " ", rs.fmtSpec({ alternate: true }, args39[1])]);
+			text = _102;
 			rs.refMutRelease(_inner);
 			rs.refRelease(cells);
 		} else if (_25 === 2) {
-			const outer: rs.RefCell<rs.RefCell<rs.u8>> = new rs.RefCell(new rs.RefCell(v));
+			const _113: rs.RefCell<rs.u8> = new rs.RefCell(v);
+			const outer: rs.RefCell<rs.RefCell<rs.u8>> = new rs.RefCell(_113);
 			const shared2: rs.RefCell<rs.RefCell<rs.u8>> = rs.refCellBorrow(outer);
 			const args35 = [(f: rs.Formatter) => rs.refCellDebug(shared2.value, f, rs.u8Debug)];
-			const free3: rs.String = rs.fmtFormat([args35[0], " ", rs.fmtSpec({ alternate: true }, args35[0])]);
+			const _117: rs.String = rs.fmtFormat([args35[0], " ", rs.fmtSpec({ alternate: true }, args35[0])]);
+			const free3: rs.String = _117;
 			rs.refRelease(shared2);
 			const exclusive: rs.RefCell<rs.RefCell<rs.u8>> = rs.refCellBorrowMut(outer);
-			const inner: rs.RefCell<rs.u8> = rs.refCellBorrowMut(exclusive.value);
-			const args36 = [(f: rs.Formatter) => rs.refCellDebug(exclusive.value, f, rs.u8Debug), (f: rs.Formatter) => rs.refCellDebug(outer, f, (value: rs.RefCell<rs.u8>, f: rs.Formatter) => rs.refCellDebug(value, f, rs.u8Debug)), (f: rs.Formatter) => rs.u8Debug(inner.value, f)];
-			const held: rs.String = rs.fmtFormat([args36[0], " ", rs.fmtSpec({ alternate: true }, args36[0]), " ", args36[1], " ", args36[2]]);
+			const _129: rs.RefCell<rs.u8> = exclusive.value;
+			const inner: rs.RefCell<rs.u8> = rs.refCellBorrowMut(_129);
+			const _139: rs.Fmt = (f: rs.Formatter) => rs.refCellDebug(exclusive.value, f, rs.u8Debug);
+			const _140: rs.Fmt = (f: rs.Formatter) => rs.refCellDebug(outer, f, (value: rs.RefCell<rs.u8>, f: rs.Formatter) => rs.refCellDebug(value, f, rs.u8Debug));
+			const args36 = [_139, _140, (f: rs.Formatter) => rs.u8Debug(inner.value, f)];
+			const _132: rs.String = rs.fmtFormat([args36[0], " ", rs.fmtSpec({ alternate: true }, args36[0]), " ", args36[1], " ", args36[2]]);
+			const held: rs.String = _132;
 			rs.refMutRelease(inner);
 			const _146: rs.RefCell<rs.Vec<rs.RefCell<rs.u8 | undefined>>> = rs.refCellBorrow(nested);
 			const last: rs.RefCell<rs.RefCell<rs.u8 | undefined>> = rs.refMap(_146, ((n: rs.Vec<rs.RefCell<rs.u8 | undefined>>): rs.RefCell<rs.u8 | undefined> => {
-				return n.items[rs.idx(n.items, 0)];
+				const at = rs.idx(n.items, 0);
+				return n.items[at];
 			})(_146.value));
-			const args37 = [(f: rs.Formatter) => rs.fmtPad(f, free3.v), (f: rs.Formatter) => rs.fmtPad(f, held.v), (f: rs.Formatter) => rs.refCellDebug(exclusive.value, f, rs.u8Debug), (f: rs.Formatter) => rs.refCellDebug(last.value, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug))];
-			text = rs.fmtFormat([args37[0], " ", args37[1], " ", args37[2], " ", args37[3]]);
+			const _156: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, free3.v);
+			const _157: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, held.v);
+			const _158: rs.Fmt = (f: rs.Formatter) => rs.refCellDebug(exclusive.value, f, rs.u8Debug);
+			const args37 = [_156, _157, _158, (f: rs.Formatter) => rs.refCellDebug(last.value, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug))];
+			const _148: rs.String = rs.fmtFormat([args37[0], " ", args37[1], " ", args37[2], " ", args37[3]]);
+			text = _148;
 			rs.refRelease(last);
 			rs.refMutRelease(exclusive);
 		} else if (_25 === 3) {
-			const _164: [rs.u8, rs.char] = [rs.u8WrappingAdd(copy$tuple2_u8_char(pair.v)[0], v), rs.u8Add(97, rs.u8Rem(v, 26)) as rs.char];
+			const _166: rs.u8 = copy$tuple2_u8_char(pair.v)[0];
+			const _165: rs.u8 = rs.u8WrappingAdd(_166, v);
+			const _170: rs.u8 = rs.u8Add(97, rs.u8Rem(v, 26));
+			const _164: [rs.u8, rs.char] = [_165, _170 as rs.char];
 			rs.ptrWrite(pair.v, _164);
-			const wide: rs.Cell<rs.u64> = new rs.Cell(rs.u64Shl(v as rs.u64, 56));
-			const maybe: rs.Cell<rs.u8 | undefined> = new rs.Cell(thenSome$0quywni(rs.u8Rem(v, 2) === 0, v));
+			const _175: rs.u64 = rs.u64Shl(v as rs.u64, 56);
+			const wide: rs.Cell<rs.u64> = new rs.Cell(_175);
+			const _181: boolean = rs.u8Rem(v, 2) === 0;
+			const _180: rs.u8 | undefined = thenSome$0quywni(_181, v);
+			const maybe: rs.Cell<rs.u8 | undefined> = new rs.Cell(_180);
 			const _184: rs.Cell<undefined> = new rs.Cell(undefined);
-			const args34 = [(f: rs.Formatter) => rs.cellDebug(() => copy$tuple2_u8_char(pair.v), f, (value: [rs.u8, rs.char], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(value[0], f), (f: rs.Formatter) => rs.fmtCharDebug(value[1], f)], f)), (f: rs.Formatter) => rs.cellDebug(() => wide.v, f, rs.u64Debug), (f: rs.Formatter) => rs.cellDebug(() => maybe.v, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug)), (f: rs.Formatter) => rs.cellDebug(() => _184.v, f, rs.fmtUnit)];
-			text = rs.fmtFormat([args34[0], " ", rs.fmtSpec({ alternate: true }, args34[0]), " ", args34[1], " ", args34[2], " ", rs.fmtSpec({ alternate: true }, args34[2]), " ", args34[3], " ", rs.fmtSpec({ align: ">", width: 3 }, args34[0])]);
+			const _193: rs.Fmt = (f: rs.Formatter) => rs.cellDebug(() => copy$tuple2_u8_char(pair.v), f, (value: [rs.u8, rs.char], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(value[0], f), (f: rs.Formatter) => rs.fmtCharDebug(value[1], f)], f));
+			const _194: rs.Fmt = (f: rs.Formatter) => rs.cellDebug(() => wide.v, f, rs.u64Debug);
+			const _195: rs.Fmt = (f: rs.Formatter) => rs.cellDebug(() => maybe.v, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug));
+			const args34 = [_193, _194, _195, (f: rs.Formatter) => rs.cellDebug(() => _184.v, f, rs.fmtUnit)];
+			const _185: rs.String = rs.fmtFormat([args34[0], " ", rs.fmtSpec({ alternate: true }, args34[0]), " ", args34[1], " ", args34[2], " ", rs.fmtSpec({ alternate: true }, args34[2]), " ", args34[3], " ", rs.fmtSpec({ align: ">", width: 3 }, args34[0])]);
+			text = _185;
 		} else if (_25 === 4) {
-			rs.cellSet(shown.cell, v);
+			rs.cellSet(_12, v);
 			const _204: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(shown.refcell);
 			rs.byteVecPush(_204.value, v);
 			rs.refMutRelease(_204);
 			const args32 = [(f: rs.Formatter) => Shown.fmt$fmt_Debug(shown, f)];
-			const free4: rs.String = rs.fmtFormat([args32[0], " ", rs.fmtSpec({ alternate: true }, args32[0])]);
+			const _207: rs.String = rs.fmtFormat([args32[0], " ", rs.fmtSpec({ alternate: true }, args32[0])]);
+			const free4: rs.String = _207;
 			const _held2: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(shown.refcell);
-			const args33 = [(f: rs.Formatter) => rs.fmtPad(f, free4.v), (f: rs.Formatter) => Shown.fmt$fmt_Debug(shown, f)];
-			text = rs.fmtFormat([args33[0], " ", args33[1], " ", rs.fmtSpec({ alternate: true }, args33[1])]);
+			const _223: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, free4.v);
+			const args33 = [_223, (f: rs.Formatter) => Shown.fmt$fmt_Debug(shown, f)];
+			const _217: rs.String = rs.fmtFormat([args33[0], " ", args33[1], " ", rs.fmtSpec({ alternate: true }, args33[1])]);
+			text = _217;
 			rs.refMutRelease(_held2);
 		} else if (_25 === 5) {
 			new rs.Cell(v);
-			const inRefcell: rs.RefCell<rs.Cell<rs.u8>> = new rs.RefCell(new rs.Cell(v));
-			const args31 = [(f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "UnsafeCell")), (f: rs.Formatter) => rs.refCellDebug(inRefcell, f, (value: rs.Cell<rs.u8>, f: rs.Formatter) => rs.cellDebug(() => value.v, f, rs.u8Debug))];
-			text = rs.fmtFormat([args31[0], " ", rs.fmtSpec({ alternate: true }, args31[0]), " ", args31[1], " ", rs.fmtSpec({ alternate: true }, args31[1])]);
+			const _229: rs.Cell<rs.u8> = new rs.Cell(v);
+			const inRefcell: rs.RefCell<rs.Cell<rs.u8>> = new rs.RefCell(_229);
+			const _236: rs.Fmt = (f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "UnsafeCell"));
+			const args31 = [_236, (f: rs.Formatter) => rs.refCellDebug(inRefcell, f, (value: rs.Cell<rs.u8>, f: rs.Formatter) => rs.cellDebug(() => value.v, f, rs.u8Debug))];
+			const _230: rs.String = rs.fmtFormat([args31[0], " ", rs.fmtSpec({ alternate: true }, args31[0]), " ", args31[1], " ", rs.fmtSpec({ alternate: true }, args31[1])]);
+			text = _230;
 		} else if (_25 === 6) {
 			const probe: rs.Arc<rs.RefCell<Probe.Probe>> = rs.arcNewCyclic((me: rs.Weak<rs.RefCell<Probe.Probe>>): rs.RefCell<Probe.Probe> => {
-				return new rs.RefCell(new Probe.Probe(rs.weakClone(me)));
+				const _3: Probe.Probe = new Probe.Probe(rs.weakClone(me));
+				return new rs.RefCell(_3);
 			});
 			const args30 = [(f: rs.Formatter) => rs.refCellDebug(probe.value, f, (value: Probe.Probe, f: rs.Formatter) => Probe.fmt$fmt_Debug(value, f))];
-			text = rs.fmtFormat([args30[0], " ", rs.fmtSpec({ alternate: true }, args30[0])]);
+			const _241: rs.String = rs.fmtFormat([args30[0], " ", rs.fmtSpec({ alternate: true }, args30[0])]);
+			text = _241;
 			probe[Symbol.dispose]();
 		} else {
-			const _253: rs.RefCell<rs.String> = new rs.RefCell(rs.stringFrom("s"));
+			const _254: rs.String = rs.stringFrom("s");
+			const _253: rs.RefCell<rs.String> = new rs.RefCell(_254);
 			const _256: rs.RefCell<Uint8Array> = new rs.RefCell(rs.bytes(2).fill(v));
-			const args29 = [(f: rs.Formatter) => rs.refCellDebug(_253, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f)), (f: rs.Formatter) => rs.refCellDebug(_256, f, (value: Uint8Array, f: rs.Formatter) => rs.fmtList(value, f, rs.u8Debug))];
-			text = rs.fmtFormat([args29[0], " ", args29[1]]);
+			const _259: rs.Fmt = (f: rs.Formatter) => rs.refCellDebug(_253, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f));
+			const args29 = [_259, (f: rs.Formatter) => rs.refCellDebug(_256, f, (value: Uint8Array, f: rs.Formatter) => rs.fmtList(value, f, rs.u8Debug))];
+			const _249: rs.String = rs.fmtFormat([args29[0], " ", args29[1]]);
+			text = _249;
 		}
-		rs.byteVecExtendFromSlice(out, rs.stringAsBytes(text.v));
+		const _264: rs.ByteSlice = rs.stringAsBytes(text.v);
+		rs.byteVecExtendFromSlice(out, _264);
 	}
 }
 

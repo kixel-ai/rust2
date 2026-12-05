@@ -2,8 +2,9 @@
 
 import * as rs from "../../rs.ts";
 
-export function isDigit$10ivuux(self: rs.char, radix: rs.u32): boolean {
-	return toDigit$14z95r4(self, radix) !== undefined;
+export function isDigit$1ikz2wr(self: rs.char, radix: rs.u32): boolean {
+	const _4: rs.u32 | undefined = toDigit$14z95r4(self, radix);
+	return _4 !== undefined;
 }
 
 export function toDigit$14z95r4(self: rs.char, radix: rs.u32): rs.u32 | undefined {

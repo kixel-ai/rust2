@@ -3,7 +3,9 @@
 import * as rs from "./rs.ts";
 
 export function fmt$read_fmt_Debug(self: Held, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Held at maybe", [(f: rs.Formatter) => rs.fmtLocationDebug(self.at, f), (f: rs.Formatter) => rs.fmtOption(self.maybe, f, rs.fmtLocationDebug)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.fmtLocationDebug(self.at, f);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(self.maybe, f, rs.fmtLocationDebug);
+	return rs.fmtDebugFields(f, "Held at maybe", [_4, _6]);
 }
 
 export function eq$read_cmp_PartialEq(self: Held, other: Held): boolean {

@@ -15,7 +15,8 @@ export interface Capped {
 
 export function writeStr$fmt_Write(self: Capped, s: string): rs.Result<undefined, rs.FmtError> {
 	self.calls = rs.usizeAdd(self.calls, 1);
-	if (!(rs.usizeAdd(self.len, rs.stringLen(s)) > self.cap)) {
+	const _6: rs.usize = self.len;
+	if (!(rs.usizeAdd(_6, rs.stringLen(s)) > self.cap)) {
 		const _10: rs.usize = rs.stringLen(s);
 		self.len = rs.usizeAdd(self.len, _10);
 		const _14: rs.String = rs.stringFrom(s);

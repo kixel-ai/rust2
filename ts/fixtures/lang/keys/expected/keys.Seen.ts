@@ -48,11 +48,14 @@ export function cmp$cmp_Ord(self: Seen, other: Seen): rs.Ordering {
 	} else if (other.tag === "Mut") {
 		return Hop.cmp$cmp_Ord(self._0, other._0);
 	}
-	return rs.cmp({ Hop: 0, Twice: 1, Text: 2, Name: 3, Mut: 4 }[self.tag], { Hop: 0, Twice: 1, Text: 2, Name: 3, Mut: 4 }[other.tag]);
+	const _21: rs.isize = { Hop: 0, Twice: 1, Text: 2, Name: 3, Mut: 4 }[self.tag];
+	const _23: rs.isize = { Hop: 0, Twice: 1, Text: 2, Name: 3, Mut: 4 }[other.tag];
+	return rs.cmp(_21, _23);
 }
 
 export function hash$Hash_hash_DefaultHasher(self: Seen, state: rs.Hasher): void {
-	rs.hashIsize({ Hop: 0, Twice: 1, Text: 2, Name: 3, Mut: 4 }[self.tag], state);
+	const _5: rs.isize = { Hop: 0, Twice: 1, Text: 2, Name: 3, Mut: 4 }[self.tag];
+	rs.hashIsize(_5, state);
 	if (self.tag === "Hop") {
 		rs.hashOption(Hop.hash$Hash_hash_DefaultHasher as (a0: Hop.Hop, a1: rs.Hasher) => undefined)(self._0, state);
 	} else if (self.tag === "Twice") {

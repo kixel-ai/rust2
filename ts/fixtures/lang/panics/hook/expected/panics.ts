@@ -4,7 +4,7 @@ import * as rs from "./rs.ts";
 import { copy$panics_Point, drop$Result_u8_boxed_Box_dyn_Any_marker_Send, of$String, of$panics_Point, of$ref_str, of$u8 } from "./lib.ts";
 import type * as Any from "./core/any.Any.ts";
 import { unwrapOr$1fr498u as option_unwrapOr$1fr498u } from "./core/option.ts";
-import { asRef$11fb4n1, mapOr$171qvtg as result_mapOr$171qvtg } from "./core/result.ts";
+import { asRef$11fb4n1, mapOr$0t1td2w as result_mapOr$0t1td2w } from "./core/result.ts";
 import { isPending$189w6zf } from "./core/task/poll.ts";
 import { text } from "./harness.ts";
 import * as Countdown from "./panics.Countdown.ts";
@@ -82,52 +82,90 @@ export function replace$panic_AssertUnwindSafe_sync_Arc_u8(at: rs.Place<rs.Arc<r
 
 /** `AssertUnwindSafe` of values, read and written as what it holds. */
 export function wrapped(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
+	const a: rs.Place<rs.Arc<rs.u8>> = { v: undefined as never };
+	const w: rs.Place<rs.usize> = { v: undefined as never };
+	const nested: rs.Place<rs.u8> = { v: undefined as never };
 	let f!: rs.ByteVec;
 	let _234: boolean = false;
-	const first: rs.u8 = option_unwrapOr$1fr498u(rs.byteSliceFirst(data), 0);
+	const _6: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const _5: rs.u8 | undefined = _6;
+	const first: rs.u8 = option_unwrapOr$1fr498u(_5, 0);
 	const _7: rs.u8 = rs.u8Rem(kind, 7, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 52, col: 11 });
 	if (_7 === 6) {
-		let a: rs.Arc<rs.u8> = new rs.Arc(first);
-		const shared: rs.Arc<rs.u8> = rs.arcClone(a);
+		const _10: rs.Arc<rs.u8> = new rs.Arc(first);
+		a.v = _10;
+		const _12: rs.Arc<rs.u8> = a.v;
+		const shared: rs.Arc<rs.u8> = rs.arcClone(_12);
 		const _16: rs.Arc<rs.u8> = new rs.Arc(9);
-		replace$panic_AssertUnwindSafe_sync_Arc_u8(rs.place(() => a, (value) => a = value), _16);
+		replace$panic_AssertUnwindSafe_sync_Arc_u8(a, _16);
 		const v: rs.ByteVec = rs.byteSliceToByteVec(data);
-		const before: rs.usize = v.length;
+		const _21: rs.ByteVec = v;
+		const before: rs.usize = _21.length;
 		const _25: rs.ByteVec = rs.byteVecOf(first, 3);
 		replace$panic_AssertUnwindSafe_Vec_u8(v, _25);
-		rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(shared.value, a.value, shared.strong & 0xff, before & 0xff)), undefined, true);
-		rs.byteVecExtendFromSlice(out, rs.byteVecSlice(v));
+		const _29: rs.u8 = shared.value;
+		const _34: rs.Arc<rs.u8> = a.v;
+		const _32: rs.u8 = _34.value;
+		const _28: Uint8Array = Uint8Array.of(_29, _32, shared.strong & 0xff, before & 0xff);
+		rs.iterExtendBytes(out, rs.iterSlice(_28), undefined, true);
+		const _42: rs.ByteVec = v;
+		const _41: rs.ByteSlice = rs.byteVecSlice(_42);
+		rs.byteVecExtendFromSlice(out, _41);
 		shared[Symbol.dispose]();
-		a[Symbol.dispose]();
+		a.v[Symbol.dispose]();
 	} else if (_7 === 0) {
-		let w: rs.usize = data.length;
-		w = rs.usizeAdd(w, 1, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 66, col: 13 });
-		rs.byteVecPush(out, w & 0xff);
-		w = rs.usizeWrappingMul(w, 3);
-		rs.byteVecPush(out, w & 0xff);
-		w = rs.usizeAdd(w, first as rs.usize, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 71, col: 13 });
-		rs.byteVecPush(out, w & 0xff);
+		w.v = data.length;
+		const _48: rs.usize = rs.usizeAdd(w.v, 1, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 66, col: 13 });
+		w.v = _48;
+		const _50: rs.u8 = w.v & 0xff;
+		rs.byteVecPush(out, _50);
+		const _55: rs.usize = w.v;
+		const _54: rs.usize = rs.usizeWrappingMul(_55, 3);
+		w.v = _54;
+		const _57: rs.u8 = w.v & 0xff;
+		rs.byteVecPush(out, _57);
+		const _61: rs.usize = first as rs.usize;
+		const _62: rs.usize = rs.usizeAdd(w.v, _61, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 71, col: 13 });
+		w.v = _62;
+		const _64: rs.u8 = w.v & 0xff;
+		rs.byteVecPush(out, _64);
 	} else if (_7 === 1) {
 		const v2: rs.ByteVec = rs.byteSliceToByteVec(data);
-		rs.byteVecPush(v2, first);
+		const _71: rs.ByteVec = v2;
+		rs.byteVecPush(_71, first);
 		rs.byteVecPush(v2, 9);
-		rs.byteVecRetain(v2, (b2: rs.u8): boolean => {
+		const _76: rs.ByteVec = v2;
+		rs.byteVecRetain(_76, (b2: rs.u8): boolean => {
 			return rs.u8Rem(b2, 2, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 78, col: 26 }) === 0;
 		});
-		rs.byteVecExtendFromSlice(out, rs.byteVecSlice(v2));
-		rs.byteVecPush(out, v2.length & 0xff);
+		const _80: rs.ByteVec = v2;
+		const _79: rs.ByteSlice = rs.byteVecSlice(_80);
+		rs.byteVecExtendFromSlice(out, _79);
+		const _85: rs.ByteVec = v2;
+		const _83: rs.u8 = _85.length & 0xff;
+		rs.byteVecPush(out, _83);
 	} else if (_7 === 2) {
 		const p: Point.Point = { x: first, y: 2 };
-		const _89: rs.u8 = rs.u8WrappingAdd(p.x, 1);
+		const _90: rs.u8 = p.x;
+		const _89: rs.u8 = rs.u8WrappingAdd(_90, 1);
 		p.x = _89;
-		const _95: rs.u8 = rs.u8WrappingMul(p.y, first);
+		const _96: rs.u8 = p.y;
+		const _95: rs.u8 = rs.u8WrappingMul(_96, first);
 		p.y = _95;
 		const copy: Point.Point = copy$panics_Point(p);
 		p.x = 0;
-		rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(copy.x, copy.y, p.x, p.y)), undefined, true);
-		let nested: rs.u8 = first;
-		nested = rs.u8WrappingAdd(nested, 5);
-		rs.byteVecPush(out, nested);
+		const _106: rs.u8 = copy.x;
+		const _107: rs.u8 = copy.y;
+		const _108: rs.u8 = p.x;
+		const _105: Uint8Array = Uint8Array.of(_106, _107, _108, p.y);
+		rs.iterExtendBytes(out, rs.iterSlice(_105), undefined, true);
+		nested.v = first;
+		const _119: rs.u8 = nested.v;
+		const _117: rs.u8 = _119;
+		const _116: rs.u8 = rs.u8WrappingAdd(_117, 5);
+		nested.v = _116;
+		const _125: rs.u8 = nested.v;
+		rs.byteVecPush(out, _125);
 	} else if (_7 === 3) {
 		const _132: rs.u8 = first;
 		const _134: rs.u8 = first;
@@ -135,18 +173,38 @@ export function wrapped(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		const _138: rs.i8 = -1;
 		const _140: Point.Point = { x: first, y: 0 };
 		const _144: [rs.u8, string] = [first, "a"];
-		const args3 = [(f: rs.Formatter) => rs.fmtDebugTupleFields(f, "AssertUnwindSafe", [(f: rs.Formatter) => rs.u8Debug(_132, f)]), (f: rs.Formatter) => rs.fmtDebugTupleFields(f, "AssertUnwindSafe", [(f: rs.Formatter) => rs.u8Debug(_134, f)]), (f: rs.Formatter) => rs.fmtDebugTupleFields(f, "AssertUnwindSafe", [(f: rs.Formatter) => rs.fmtStr(_136.v, f)]), (f: rs.Formatter) => rs.fmtDebugTupleFields(f, "AssertUnwindSafe", [(f: rs.Formatter) => rs.i8Debug(_138, f)]), (f: rs.Formatter) => rs.fmtDebugTupleFields(f, "AssertUnwindSafe", [(f: rs.Formatter) => rs.fmtDebugTupleFields(f, "AssertUnwindSafe", [(f: rs.Formatter) => Point.fmt$fmt_Debug(_140, f)])]), (f: rs.Formatter) => rs.fmtDebugTupleFields(f, "AssertUnwindSafe", [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(_144[0], f), (f: rs.Formatter) => rs.fmtStr(_144[1], f)], f)])];
-		rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([args3[0], "|", rs.fmtSpec({ alternate: true }, args3[1]), "|", args3[2], "|", rs.fmtSpec({ width: 5 }, args3[3]), "|", args3[4], "|", rs.fmtSpec({ alternate: true }, args3[5])]).v));
+		const _147: rs.Fmt = (f: rs.Formatter) => rs.fmtDebugTupleFields(f, "AssertUnwindSafe", [(f: rs.Formatter) => rs.u8Debug(_132, f)]);
+		const _148: rs.Fmt = (f: rs.Formatter) => rs.fmtDebugTupleFields(f, "AssertUnwindSafe", [(f: rs.Formatter) => rs.u8Debug(_134, f)]);
+		const _149: rs.Fmt = (f: rs.Formatter) => rs.fmtDebugTupleFields(f, "AssertUnwindSafe", [(f: rs.Formatter) => rs.fmtStr(_136.v, f)]);
+		const _150: rs.Fmt = (f: rs.Formatter) => rs.fmtDebugTupleFields(f, "AssertUnwindSafe", [(f: rs.Formatter) => rs.i8Debug(_138, f)]);
+		const _151: rs.Fmt = (f: rs.Formatter) => rs.fmtDebugTupleFields(f, "AssertUnwindSafe", [(f: rs.Formatter) => rs.fmtDebugTupleFields(f, "AssertUnwindSafe", [(f: rs.Formatter) => Point.fmt$fmt_Debug(_140, f)])]);
+		const args3 = [_147, _148, _149, _150, _151, (f: rs.Formatter) => rs.fmtDebugTupleFields(f, "AssertUnwindSafe", [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(_144[0], f), (f: rs.Formatter) => rs.fmtStr(_144[1], f)], f)])];
+		const _128: rs.String = rs.fmtFormat([args3[0], "|", rs.fmtSpec({ alternate: true }, args3[1]), "|", args3[2], "|", rs.fmtSpec({ width: 5 }, args3[3]), "|", args3[4], "|", rs.fmtSpec({ alternate: true }, args3[5])]);
+		const s: rs.String = _128;
+		const _156: rs.ByteSlice = rs.stringAsBytes(s.v);
+		rs.byteVecExtendFromSlice(out, _156);
 	} else if (_7 === 4) {
 		const d: rs.u8 = 0;
 		const s2: rs.String = rs.stringNew();
 		const p2: Point.Point = Point.default$Default();
 		const v3: rs.ByteVec = new rs.ByteVec();
 		const e: rs.u8 = first;
-		f = rs.byteSliceToByteVec(data);
-		rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(d, s2.len & 0xff, p2.x, p2.y, v3.length & 0xff, e, f.length & 0xff)), undefined, true);
+		const _164: rs.ByteVec = rs.byteSliceToByteVec(data);
+		f = _164;
+		const _167: rs.u8 = d;
+		const _170: rs.String = s2;
+		const _168: rs.u8 = _170.len & 0xff;
+		const _172: rs.u8 = p2.x;
+		const _175: rs.u8 = p2.y;
+		const _180: rs.ByteVec = v3;
+		const _178: rs.u8 = _180.length & 0xff;
+		const _182: rs.u8 = e;
+		const _187: rs.ByteVec = f;
+		const _166: Uint8Array = Uint8Array.of(_167, _168, _172, _175, _178, _182, _187.length & 0xff);
+		rs.iterExtendBytes(out, rs.iterSlice(_166), undefined, true);
 	} else {
-		const log: rs.RefCell<rs.ByteVec> = new rs.RefCell(new rs.ByteVec());
+		const _190: rs.ByteVec = new rs.ByteVec();
+		const log: rs.RefCell<rs.ByteVec> = new rs.RefCell(_190);
 		const a2: Logged.Logged = new Logged.Logged(1, log);
 		let b: Logged.Logged = new Logged.Logged(2, log);
 		const _198: Logged.Logged = new Logged.Logged(3, log);
@@ -165,11 +223,16 @@ export function wrapped(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 			c[Symbol.dispose]();
 		}
 		const _216: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 127, col: 17 });
-		rs.byteVecPush(_216.value, b._0);
+		const _218: rs.u8 = b._0;
+		rs.byteVecPush(_216.value, _218);
 		rs.refMutRelease(_216);
-		b[Symbol.dispose]();
+		const _220: Logged.Logged = b;
+		_220[Symbol.dispose]();
 		const _226: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(log, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 129, col: 28 });
-		rs.iterExtendBytes(out, rs.iterSlice(rs.byteSliceView(rs.byteVecSlice(_226.value))), undefined, true);
+		const _224: rs.ByteVec = _226.value;
+		const _223: rs.ByteSlice = rs.byteVecSlice(_224);
+		const _222: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_223));
+		rs.iterExtendBytes(out, _222, undefined, true);
 		rs.refRelease(_226);
 		if (_234) {
 			c[Symbol.dispose]();
@@ -180,30 +243,42 @@ export function wrapped(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 
 /** `AssertUnwindSafe` of functions called, and `catch_unwind` of each kind of function. */
 export function called(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
-	const first: rs.u8 = option_unwrapOr$1fr498u(rs.byteSliceFirst(data), 0);
-	const _8: rs.RefCell<rs.ByteVec> = new rs.RefCell(new rs.ByteVec());
+	const count: rs.Place<rs.u8> = { v: undefined as never };
+	let f!: () => rs.u8;
+	const sum: rs.Place<rs.u8> = { v: undefined as never };
+	const _6: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const _5: rs.u8 | undefined = _6;
+	const first: rs.u8 = option_unwrapOr$1fr498u(_5, 0);
+	const _9: rs.ByteVec = new rs.ByteVec();
+	const _8: rs.RefCell<rs.ByteVec> = new rs.RefCell(_9);
 	const _10: rs.u8 = rs.u8Rem(kind, 7, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 138, col: 11 });
 	if (_10 === 0) {
-		const n: rs.usize = ((): rs.usize => {
+		const _13: () => rs.usize = (): rs.usize => {
 			return data.length;
-		})();
+		};
+		const n: rs.usize = _13();
 		const s: rs.u8 = seven();
-		let count: rs.u8 = first;
-		((): undefined => {
-			count = rs.u8WrappingAdd(count, 3);
-		})();
-		rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(n & 0xff, s, count)), undefined, true);
+		count.v = first;
+		const _18: () => undefined = (): undefined => {
+			const _311: rs.u8 = count.v;
+			count.v = rs.u8WrappingAdd(_311, 3);
+		};
+		_18();
+		const _22: Uint8Array = Uint8Array.of(n & 0xff, s, count.v);
+		rs.iterExtendBytes(out, rs.iterSlice(_22), undefined, true);
 	} else if (_10 === 1) {
 		const owned: Logged.Logged = new Logged.Logged(1, _8);
 		const kept: Logged.Logged = new Logged.Logged(2, _8);
 		const captured3 = owned._0;
 		const captured4 = first;
-		const r: rs.u8 = ((): rs.u8 => {
+		const _28: () => rs.u8 = (): rs.u8 => {
 			const _510: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 153, col: 21 });
-			rs.byteVecPush(_510.value, rs.u8Add(10, captured3, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 153, col: 39 }));
+			const _66: rs.u8 = rs.u8Add(10, captured3, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 153, col: 39 });
+			rs.byteVecPush(_510.value, _66);
 			rs.refMutRelease(_510);
 			return captured4;
-		})();
+		};
+		const r: rs.u8 = _28();
 		const _33: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 156, col: 17 });
 		rs.byteVecPush(_33.value, r);
 		rs.refMutRelease(_33);
@@ -214,98 +289,136 @@ export function called(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			captured5[Symbol.dispose]();
 		})();
 		const _40: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 158, col: 17 });
-		rs.byteVecPush(_40.value, rs.u8Add(20, back._0, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 158, col: 35 }));
+		const _41: rs.u8 = rs.u8Add(20, back._0, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 158, col: 35 });
+		rs.byteVecPush(_40.value, _41);
 		rs.refMutRelease(_40);
 		back[Symbol.dispose]();
 		const _50: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(_8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 160, col: 28 });
-		rs.iterExtendBytes(out, rs.iterSlice(rs.byteSliceView(rs.byteVecSlice(_50.value))), undefined, true);
+		const _48: rs.ByteVec = _50.value;
+		const _47: rs.ByteSlice = rs.byteVecSlice(_48);
+		const _46: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_47));
+		rs.iterExtendBytes(out, _46, undefined, true);
 		rs.refRelease(_50);
 		owned[Symbol.dispose]();
 	} else if (_10 === 2) {
-		rs.byteVecPush(out, caught$u8_panics_called_closure4((): rs.u8 => {
+		const _53: () => rs.u8 = (): rs.u8 => {
 			return data.length & 0xff;
-		}));
-		rs.byteVecPush(out, caught$u8_panics_seven(seven));
-		rs.byteVecPush(out, rs.resultUnwrap(rs.Ok(seven()), (_value: Any.Any, f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any")), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 165, col: 49 }));
-		rs.byteVecExtendFromSlice(out, rs.byteVecSlice(caught$Vec_u8_panics_called_closure5((): rs.ByteVec => {
-			const s4 = rs.byteSliceView(data);
-			let front = 0;
-			let back2 = s4.length;
-			const v2: rs.ByteVec = rs.byteVecWithCapacity(back2 - front);
-			while (!(front >= back2)) {
-				back2--;
-				rs.byteVecPush(v2, s4[back2]);
-			}
-			return v2;
-		})));
-		rs.byteVecExtendFromSlice(out, rs.stringAsBytes(caught$String_panics_called_closure6((): rs.String => {
-			return rs.fmtFormat([(f: rs.Formatter) => rs.u8Display(first, f)]);
-		}).v));
+		};
+		const _52: rs.u8 = caught$u8_panics_called_closure4(_53);
+		rs.byteVecPush(out, _52);
+		const _55: rs.u8 = caught$u8_panics_seven(seven);
+		rs.byteVecPush(out, _55);
+		const _58: rs.Result<rs.u8, Any.Any> = rs.Ok(seven());
+		const _57: rs.u8 = rs.resultUnwrap(_58, (_value: Any.Any, f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any")), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 165, col: 49 });
+		rs.byteVecPush(out, _57);
+		const _60: () => rs.ByteVec = (): rs.ByteVec => {
+			const _44: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+			const _37: rs.Iter<rs.u8> = rs.iterRev(_44);
+			const _212: rs.Iter<rs.u8> = _37;
+			return rs.iterToByteVec(_212, undefined, true);
+		};
+		const v: rs.ByteVec = caught$Vec_u8_panics_called_closure5(_60);
+		const _62: rs.ByteSlice = rs.byteVecSlice(v);
+		rs.byteVecExtendFromSlice(out, _62);
+		const _65: () => rs.String = (): rs.String => {
+			const args9 = [(f: rs.Formatter) => rs.u8Display(first, f)];
+			const _213: rs.String = rs.fmtFormat([args9[0]]);
+			return _213;
+		};
+		const s2: rs.String = caught$String_panics_called_closure6(_65);
+		const _68: rs.ByteSlice = rs.stringAsBytes(s2.v);
+		rs.byteVecExtendFromSlice(out, _68);
 	} else if (_10 === 3) {
-		rs.byteVecPush(out, caught$u8_ref_panics_called_closure7((): rs.u8 => {
-			return rs.u8WrappingMul(first, 2);
-		}));
-		let sum: rs.u8 = 0;
-		rs.byteVecPush(out, rs.resultUnwrap(rs.Ok(((): rs.u8 => {
-			const iterS: Uint8Array = rs.byteSliceView(data);
-			let iterI: number = 0;
-			while (true) {
-				const _59: rs.u8 | rs.Done = iterI < iterS.length ? iterS[iterI++] : rs.DONE;
-				if (_59 === rs.DONE) {
-					return sum;
-				}
-				sum = rs.u8WrappingAdd(sum, _59);
+		f = (): rs.u8 => {
+			const _27: rs.u8 = first;
+			return rs.u8WrappingMul(_27, 2);
+		};
+		const _73: rs.u8 = caught$u8_ref_panics_called_closure7(f);
+		rs.byteVecPush(out, _73);
+		sum.v = 0;
+		const _77: () => rs.u8 = (): rs.u8 => {
+			const _34: rs.ByteSlice = data;
+			const iterS: Uint8Array = rs.byteSliceView(_34);
+			for (const b of iterS) {
+				const _108: rs.u8 = sum.v;
+				sum.v = rs.u8WrappingAdd(_108, b);
 			}
-		})()), (_value: Any.Any, f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any")), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 182, col: 24 }));
-		rs.byteVecPush(out, sum);
+			return sum.v;
+		};
+		const r2: rs.Result<rs.u8, Any.Any> = rs.Ok(_77());
+		const _82: rs.u8 = rs.resultUnwrap(r2, (_value: Any.Any, f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any")), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 182, col: 24 });
+		rs.byteVecPush(out, _82);
+		const _84: rs.u8 = sum.v;
+		rs.byteVecPush(out, _84);
 	} else if (_10 === 4) {
 		const owned2: Logged.Logged = new Logged.Logged(1, _8);
 		const captured = owned2._0;
-		const r3: rs.Result<rs.u8, Any.Any> = rs.Ok(((): rs.u8 => {
+		const _87: () => rs.u8 = (): rs.u8 => {
 			const _56: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 188, col: 21 });
-			rs.byteVecPush(_56.value, rs.u8Add(10, captured, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 188, col: 39 }));
+			const _63: rs.u8 = rs.u8Add(10, captured, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 188, col: 39 });
+			rs.byteVecPush(_56.value, _63);
 			rs.refMutRelease(_56);
 			return captured;
-		})());
+		};
+		const r3: rs.Result<rs.u8, Any.Any> = rs.Ok(_87());
 		const _92: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 191, col: 17 });
 		const _93: rs.u8 = rs.u8Add(30, rs.resultUnwrap(r3, (_value: Any.Any, f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any")), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 191, col: 42 }), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 191, col: 35 });
 		rs.byteVecPush(_92.value, _93);
 		rs.refMutRelease(_92);
 		const captured2 = first;
-		const boxed: () => rs.u8 = (): rs.u8 => {
-			return rs.u8WrappingAdd(captured2, 1);
+		const _98: () => rs.u8 = (): rs.u8 => {
+			const _26: rs.u8 = captured2;
+			return rs.u8WrappingAdd(_26, 1);
 		};
+		const boxed: () => rs.u8 = _98;
 		const _102: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 193, col: 17 });
 		const _103: rs.u8 = caught$u8_boxed_Box_dyn_ops_FnOnce_unit_u8_panic_UnwindSafe(boxed);
 		rs.byteVecPush(_102.value, _103);
 		rs.refMutRelease(_102);
 		const _109: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(_8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 194, col: 28 });
-		rs.iterExtendBytes(out, rs.iterSlice(rs.byteSliceView(rs.byteVecSlice(_109.value))), undefined, true);
+		const _107: rs.ByteVec = _109.value;
+		const _106: rs.ByteSlice = rs.byteVecSlice(_107);
+		const _105: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_106));
+		rs.iterExtendBytes(out, _105, undefined, true);
 		rs.refRelease(_109);
 		owned2[Symbol.dispose]();
 	} else if (_10 === 5) {
-		const r4: rs.Result<rs.u8, Any.Any> = rs.Ok(((): rs.u8 => {
+		const _111: () => rs.u8 = (): rs.u8 => {
 			return data.length & 0xff;
-		})());
+		};
+		const r4: rs.Result<rs.u8, Any.Any> = rs.Ok(_111());
 		const _117: boolean = r4.ok;
-		const _120: rs.u8 = result_mapOr$171qvtg(asRef$11fb4n1(r4), 0, (n2: rs.u8): rs.u8 => {
+		const _121: rs.Result<rs.u8, Any.Any> = asRef$11fb4n1(r4);
+		const _120: rs.u8 = result_mapOr$0t1td2w(_121, 0, (n2: rs.u8): rs.u8 => {
 			return n2;
 		});
-		const args6 = [(f: rs.Formatter) => rs.fmtResult(r4, f, rs.u8Debug, (_value: Any.Any, f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any"))), (f: rs.Formatter) => rs.fmtBool(_117, f), (f: rs.Formatter) => rs.u8Display(_120, f)];
-		rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([args6[0], " ", args6[1], " ", args6[2]]).v));
+		const _125: rs.Fmt = (f: rs.Formatter) => rs.fmtResult(r4, f, rs.u8Debug, (_value: Any.Any, f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any")));
+		const _126: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_117, f);
+		const args6 = [_125, _126, (f: rs.Formatter) => rs.u8Display(_120, f)];
+		const _113: rs.String = rs.fmtFormat([args6[0], " ", args6[1], " ", args6[2]]);
+		const s3: rs.String = _113;
+		const _131: rs.ByteSlice = rs.stringAsBytes(s3.v);
+		rs.byteVecExtendFromSlice(out, _131);
 		drop$Result_u8_boxed_Box_dyn_Any_marker_Send(r4);
 	} else {
 		const owned3: Logged.Logged = new Logged.Logged(1, _8);
-		rs.byteVecPush(out, rs.resultUnwrap(rs.Ok(((): rs.u8 => {
+		const _135: () => rs.u8 = (): rs.u8 => {
 			if (!(rs.u8Rem(first, 3, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 205, col: 20 }) === 0)) {
 				return first;
 			}
 			const part = owned3._0;
-			rs.panicFmt(["caught ", (f: rs.Formatter) => rs.u8Display(part, f)], { file: "ts/fixtures/lang/panics/src/panics.rs", line: 206, col: 21 });
-		})()), (_value: Any.Any, f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any")), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 210, col: 24 }));
+			const args5 = [(f: rs.Formatter) => rs.u8Display(part, f)];
+			rs.panicFmt(["caught ", args5[0]], { file: "ts/fixtures/lang/panics/src/panics.rs", line: 206, col: 21 });
+		};
+		const r5: rs.Result<rs.u8, Any.Any> = rs.Ok(_135());
+		const _140: rs.u8 = rs.resultUnwrap(r5, (_value: Any.Any, f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any")), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 210, col: 24 });
+		rs.byteVecPush(out, _140);
 		owned3[Symbol.dispose]();
 		const _147: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(_8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 212, col: 28 });
-		rs.iterExtendBytes(out, rs.iterSlice(rs.byteSliceView(rs.byteVecSlice(_147.value))), undefined, true);
+		const _145: rs.ByteVec = _147.value;
+		const _144: rs.ByteSlice = rs.byteVecSlice(_145);
+		const _143: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_144));
+		rs.iterExtendBytes(out, _143, undefined, true);
 		rs.refRelease(_147);
 	}
 }
@@ -314,9 +427,13 @@ export function called(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 export function awaited(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	let _22!: rs.Poll<rs.u8>;
 	let _86: boolean = false;
-	const first: rs.u8 = option_unwrapOr$1fr498u(rs.byteSliceFirst(data), 0);
-	const log: rs.RefCell<rs.ByteVec> = new rs.RefCell(new rs.ByteVec());
-	const cx: rs.Context = rs.NOOP_WAKER;
+	const _6: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const _5: rs.u8 | undefined = _6;
+	const first: rs.u8 = option_unwrapOr$1fr498u(_5, 0);
+	const _8: rs.ByteVec = new rs.ByteVec();
+	const log: rs.RefCell<rs.ByteVec> = new rs.RefCell(_8);
+	const _10: rs.Waker = rs.NOOP_WAKER;
+	const cx: rs.Context = _10;
 	const _11: rs.u8 = rs.u8Rem(kind, 3, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 238, col: 11 });
 	if (_11 === 0) {
 		const pinned: Countdown.Countdown = { _0: rs.u8Rem(first, 4, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 240, col: 57 }) };
@@ -324,17 +441,24 @@ export function awaited(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		let polls: rs.u8 = 0;
 		while (true) {
 			polls = rs.u8Add(polls, 1, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 243, col: 17 });
-			_22 = Countdown.poll$Future(f, cx);
+			const _23: Countdown.Countdown = f;
+			_22 = Countdown.poll$Future(_23, cx);
 			if (_22 !== rs.Pending) {
 				break;
 			}
 		}
-		rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(_22, polls)), undefined, true);
+		const _29: Uint8Array = Uint8Array.of(_22, polls);
+		rs.iterExtendBytes(out, rs.iterSlice(_29), undefined, true);
 	} else if (_11 === 1) {
 		const pinned2: rs.Future<rs.u8> = new awaitedFuture$closure0(rs.u8Rem(first, 3, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 251, col: 21 }));
 		const f2: rs.Future<rs.u8> = pinned2;
 		let polls2: rs.u8 = 0;
-		while (isPending$189w6zf(f2.poll(cx))) {
+		while (true) {
+			const _42: rs.Future<rs.u8> = f2;
+			const _41: rs.Poll<rs.u8> = _42.poll(cx);
+			if (!isPending$189w6zf(_41)) {
+				break;
+			}
 			polls2 = rs.u8Add(polls2, 1, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 259, col: 17 });
 		}
 		rs.byteVecPush(out, polls2);
@@ -347,10 +471,16 @@ export function awaited(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		const unpolled: rs.Future<rs.u8> = _53;
 		const pinned3: rs.Future<rs.u8> = new awaitedFuture$closure2(b._0);
 		const done: rs.Future<rs.u8> = pinned3;
-		while (done.poll(cx) === rs.Pending) {
-			const _67: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 273, col: 21 });
-			rs.byteVecPush(_67.value, 9);
-			rs.refMutRelease(_67);
+		while (true) {
+			const _60: rs.Future<rs.u8> = done;
+			const _59: rs.Poll<rs.u8> = _60.poll(cx);
+			if (_59 === rs.Pending) {
+				const _67: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 273, col: 21 });
+				rs.byteVecPush(_67.value, 9);
+				rs.refMutRelease(_67);
+			} else {
+				break;
+			}
 		}
 		if (rs.u8Rem(first, 2, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 275, col: 16 }) === 0) {
 			_86 = false;
@@ -360,7 +490,10 @@ export function awaited(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		rs.byteVecPush(_77.value, 0);
 		rs.refMutRelease(_77);
 		const _84: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(log, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 279, col: 28 });
-		rs.iterExtendBytes(out, rs.iterSlice(rs.byteSliceView(rs.byteVecSlice(_84.value))), undefined, true);
+		const _82: rs.ByteVec = _84.value;
+		const _81: rs.ByteSlice = rs.byteVecSlice(_82);
+		const _80: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_81));
+		rs.iterExtendBytes(out, _80, undefined, true);
 		rs.refRelease(_84);
 		rs.drop(pinned3);
 		if (_86) {
@@ -392,13 +525,16 @@ export class awaitedFuture$closure0 {
 	poll(_2: rs.Context): rs.Poll<rs.u8> {
 		b0: {
 			if (this.#state === 0) {
-				this.#awaitee = new awaitedFuture$closure0_closure0(this.#n);
+				const _4: rs.Future<rs.u8> = new awaitedFuture$closure0_closure0(this.#n);
+				this.#awaitee = _4;
 			} else if (this.#state === 1) {
 				rs.asyncFnResumed({ file: "ts/fixtures/lang/panics/src/panics.rs", line: 252, col: 23 });
 			} else if (this.#state !== 3) {
 				break b0;
 			}
-			const _7: rs.Poll<rs.u8> = this.#awaitee.poll(_2);
+			const _8: rs.Future<rs.u8> = this.#awaitee;
+			const _10: rs.Context = _2;
+			const _7: rs.Poll<rs.u8> = _8.poll(_10);
 			if (_7 !== rs.Pending) {
 				this.#inner = _7;
 				rs.drop(this.#awaitee);
@@ -408,7 +544,9 @@ export class awaitedFuture$closure0 {
 				return rs.Pending;
 			}
 		}
-		const _18: rs.Poll<rs.u8> = Countdown.poll$Future(this.#awaitee$2, _2);
+		const _19: Countdown.Countdown = this.#awaitee$2;
+		const _21: rs.Context = _2;
+		const _18: rs.Poll<rs.u8> = Countdown.poll$Future(_19, _21);
 		if (_18 !== rs.Pending) {
 			const _0: rs.Poll<rs.u8> = rs.u8Add(_18, this.#inner, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 254, col: 17 });
 			this.#state = 1;
@@ -433,11 +571,14 @@ export class awaitedFuture$closure0_closure0 {
 
 	poll(_2: rs.Context): rs.Poll<rs.u8> {
 		if (this.#state === 0) {
-			this.#awaitee = { _0: this.#n };
+			const _4: Countdown.Countdown = { _0: this.#n };
+			this.#awaitee = _4;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed({ file: "ts/fixtures/lang/panics/src/panics.rs", line: 253, col: 46 });
 		}
-		const _6: rs.Poll<rs.u8> = Countdown.poll$Future(this.#awaitee, _2);
+		const _7: Countdown.Countdown = this.#awaitee;
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<rs.u8> = Countdown.poll$Future(_7, _9);
 		if (_6 !== rs.Pending) {
 			const _0: rs.Poll<rs.u8> = rs.u8Add(_6, 1, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 253, col: 54 });
 			this.#state = 1;
@@ -487,7 +628,10 @@ export class awaitedFuture$closure2 {
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed({ file: "ts/fixtures/lang/panics/src/panics.rs", line: 268, col: 50 });
 		}
-		if (Countdown.poll$Future(this.#awaitee, _2) !== rs.Pending) {
+		const _6: Countdown.Countdown = this.#awaitee;
+		const _8: rs.Context = _2;
+		const _5: rs.Poll<rs.u8> = Countdown.poll$Future(_6, _8);
+		if (_5 !== rs.Pending) {
 			const _0: rs.Poll<rs.u8> = this.#b0;
 			this.#state = 1;
 			return _0;
@@ -499,8 +643,11 @@ export class awaitedFuture$closure2 {
 
 /** Panics with a payload, and `Debug` of a `dyn Any`. */
 export function raised(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
-	const first: rs.u8 = option_unwrapOr$1fr498u(rs.byteSliceFirst(data), 0);
-	const log: rs.RefCell<rs.ByteVec> = new rs.RefCell(new rs.ByteVec());
+	const _6: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const _5: rs.u8 | undefined = _6;
+	const first: rs.u8 = option_unwrapOr$1fr498u(_5, 0);
+	const _8: rs.ByteVec = new rs.ByteVec();
+	const log: rs.RefCell<rs.ByteVec> = new rs.RefCell(_8);
 	const _9: rs.u8 = rs.u8Rem(kind, 8, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 288, col: 11 });
 	if (_9 === 0) {
 		rs.panic("a payload of text", { file: "ts/fixtures/lang/panics/src/panics.rs", line: 289, col: 14 });
@@ -510,8 +657,10 @@ export function raised(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	} else if (_9 === 2) {
 		rs.panicAny(new of$u8(first), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 291, col: 14 });
 	} else if (_9 === 3) {
-		const _19: rs.RefCell<rs.ByteVec> = new rs.RefCell(new rs.ByteVec());
-		rs.panicAny(new of$u8(new Logged.Logged(first, _19)._0), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 292, col: 14 });
+		const _20: rs.ByteVec = new rs.ByteVec();
+		const _19: rs.RefCell<rs.ByteVec> = new rs.RefCell(_20);
+		const _16: rs.u8 = new Logged.Logged(first, _19)._0;
+		rs.panicAny(new of$u8(_16), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 292, col: 14 });
 	} else if (_9 === 4) {
 		new of$u8(first);
 		rs.resumeUnwind();
@@ -524,19 +673,30 @@ export function raised(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			rs.byteVecPush(out, first);
 			_held[Symbol.dispose]();
 		} else {
-			rs.panicAny(new of$panics_Point({ x: first, y: 0 }), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 299, col: 17 });
+			const _33: Point.Point = { x: first, y: 0 };
+			rs.panicAny(new of$panics_Point(_33), { file: "ts/fixtures/lang/panics/src/panics.rs", line: 299, col: 17 });
 		}
 	} else {
 		const boxed: Any.Any = new of$u8(first);
 		new of$u8(first);
-		const synced: Any.Any = new of$String(rs.stringNew());
-		const args3 = [(f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any")), (f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any")), (f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any")), (f: rs.Formatter) => rs.fmtDebugTupleFields(f, "AssertUnwindSafe", [(f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any"))])];
-		rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([args3[0], "|", rs.fmtSpec({ alternate: true }, args3[1]), "|", rs.fmtSpec({ align: ">", width: 20 }, args3[2]), "|", args3[3]]).v));
+		const _41: rs.String = rs.stringNew();
+		const synced: Any.Any = new of$String(_41);
+		const _53: rs.Fmt = (f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any"));
+		const _54: rs.Fmt = (f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any"));
+		const _55: rs.Fmt = (f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any"));
+		const args3 = [_53, _54, _55, (f: rs.Formatter) => rs.fmtDebugTupleFields(f, "AssertUnwindSafe", [(f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "Any"))])];
+		const _43: rs.String = rs.fmtFormat([args3[0], "|", rs.fmtSpec({ alternate: true }, args3[1]), "|", rs.fmtSpec({ align: ">", width: 20 }, args3[2]), "|", args3[3]]);
+		const s: rs.String = _43;
+		const _60: rs.ByteSlice = rs.stringAsBytes(s.v);
+		rs.byteVecExtendFromSlice(out, _60);
 		rs.drop(synced);
 		rs.drop(boxed);
 	}
 	const _67: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(log, { file: "ts/fixtures/lang/panics/src/panics.rs", line: 311, col: 20 });
-	rs.iterExtendBytes(out, rs.iterSlice(rs.byteSliceView(rs.byteVecSlice(_67.value))), undefined, true);
+	const _65: rs.ByteVec = _67.value;
+	const _64: rs.ByteSlice = rs.byteVecSlice(_65);
+	const _63: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_64));
+	rs.iterExtendBytes(out, _63, undefined, true);
 	rs.refRelease(_67);
 }
 

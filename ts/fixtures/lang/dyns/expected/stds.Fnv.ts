@@ -22,13 +22,17 @@ export class Fnv {
 }
 
 export function write$hash_Hasher(self: Fnv, bytes: rs.ByteSlice): void {
-	for (const b of rs.byteSliceView(bytes)) {
-		self._0 = rs.u64WrappingMul(rs.u64Xor(self._0, b as rs.u64), 1099511628211);
+	const iterS: Uint8Array = rs.byteSliceView(bytes);
+	for (const b of iterS) {
+		const _11: rs.u64 = self._0;
+		const _10: rs.u64 = rs.u64Xor(_11, b as rs.u64);
+		self._0 = rs.u64WrappingMul(_10, 1099511628211);
 	}
 }
 
 export function writeU8$hash_Hasher(self: Fnv, b: rs.u8): void {
-	const _6: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self._1.value);
+	const _7: rs.RefCell<rs.ByteVec> = self._1.value;
+	const _6: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_7);
 	rs.byteVecPush(_6.value, b);
 	rs.refMutRelease(_6);
 	write$hash_Hasher(self, rs.byteSliceFrom(Uint8Array.of(b)));
@@ -42,7 +46,8 @@ export function finish$hash_Hasher(self: Fnv): rs.u64 {
 export const hasher$hash_Hasher: rs.HasherImpl<Fnv> = { write: write$hash_Hasher as (a0: Fnv, a1: rs.ByteSlice) => undefined, finish: finish$hash_Hasher, u8: writeU8$hash_Hasher as (a0: Fnv, a1: rs.u8) => undefined };
 
 export function drop$ops_Drop(self: Fnv): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self._1.value);
+	const _6: rs.RefCell<rs.ByteVec> = self._1.value;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_6);
 	rs.byteVecPush(_5.value, 254);
 	rs.refMutRelease(_5);
 }

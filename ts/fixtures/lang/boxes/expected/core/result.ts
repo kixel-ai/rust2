@@ -16,35 +16,40 @@ export function asRef$14w520n(self: rs.Result<rs.u32, rs.u8>): rs.Result<rs.u32,
 	return rs.Err(self.error);
 }
 
-export function map$1t0fph6(self: rs.Result<[rs.u32, rs.u32], rs.u8>, _: (a0: [rs.u32, rs.u32]) => [rs.u32, rs.u32]): rs.Result<[rs.u32, rs.u32], rs.u8> {
+export function map$1058mom(self: rs.Result<[rs.u32, rs.u32], rs.u8>, _: (a0: [rs.u32, rs.u32]) => [rs.u32, rs.u32]): rs.Result<[rs.u32, rs.u32], rs.u8> {
 	if (self.ok) {
-		return rs.Ok(self.value);
+		const part = self.value;
+		return rs.Ok(part);
 	}
 	return self;
 }
 
-export function map$00dshix(self: rs.Result<rs.u32, rs.u8>, _: (a0: rs.u32) => rs.u32): rs.Result<rs.u32, rs.u8> {
+export function map$00uihlx(self: rs.Result<rs.u32, rs.u8>, _: (a0: rs.u32) => rs.u32): rs.Result<rs.u32, rs.u8> {
 	if (self.ok) {
-		return rs.Ok(self.value);
+		const part = self.value;
+		return rs.Ok(part);
 	}
 	return self;
 }
 
-export function map$0v9s95z(self: rs.Result<[rs.u32, rs.u32], rs.u8>, op: (a0: [rs.u32, rs.u32]) => rs.u32): rs.Result<rs.u32, rs.u8> {
+export function map$0tosd1k(self: rs.Result<[rs.u32, rs.u32], rs.u8>, op: (a0: [rs.u32, rs.u32]) => rs.u32): rs.Result<rs.u32, rs.u8> {
 	if (self.ok) {
-		return rs.Ok(op(self.value));
+		const part = self.value;
+		return rs.Ok(op(part));
 	}
 	return self as rs.Result<rs.u32, rs.u8>;
 }
 
-export function asDeref$15ue8vz(self: rs.Result<[rs.u32, rs.u32], rs.u8>): rs.Result<[rs.u32, rs.u32], rs.u8> {
-	return map$1t0fph6(asRef$18mrs71(self), (a0: [rs.u32, rs.u32]): [rs.u32, rs.u32] => {
+export function asDeref$1v7jijj(self: rs.Result<[rs.u32, rs.u32], rs.u8>): rs.Result<[rs.u32, rs.u32], rs.u8> {
+	const _2: rs.Result<[rs.u32, rs.u32], rs.u8> = asRef$18mrs71(self);
+	return map$1058mom(_2, (a0: [rs.u32, rs.u32]): [rs.u32, rs.u32] => {
 		return a0;
 	});
 }
 
-export function asDeref$1qd1pp0(self: rs.Result<rs.u32, rs.u8>): rs.Result<rs.u32, rs.u8> {
-	return map$00dshix(asRef$14w520n(self), (a0: rs.u32): rs.u32 => {
+export function asDeref$0l498rd(self: rs.Result<rs.u32, rs.u8>): rs.Result<rs.u32, rs.u8> {
+	const _2: rs.Result<rs.u32, rs.u8> = asRef$14w520n(self);
+	return map$00uihlx(_2, (a0: rs.u32): rs.u32 => {
 		return a0;
 	});
 }

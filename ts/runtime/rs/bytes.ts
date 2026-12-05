@@ -7,6 +7,7 @@
 // `rs.ts` re-exports all of it.
 
 import {
+	assertFailed,
 	ByteSlice,
 	ByteVec,
 	byteSliceToByteVec,
@@ -21,6 +22,8 @@ import {
 	type FmtResult,
 	type Formatter,
 	fmtWriteStr,
+	fmtOwned,
+	type Location,
 	type Place,
 	panic,
 	panicSizes,
@@ -29,7 +32,7 @@ import {
 	Err,
 	Ok,
 } from "../rs.ts";
-import { type char, type u8, u8LowerHex, type usize } from "./int.ts";
+import { type char, type u8, u8LowerHex, type usize, usizeDebug } from "./int.ts";
 
 /** `isize::MAX` on wasm32, the most bytes an allocation holds. */
 const ISIZE_MAX = 0x7fffffff;
@@ -795,6 +798,20 @@ function bytesMutRoom(b: BytesMut): number {
 export function bytesMutChunkMut(b: BytesMut): ByteSlice {
 	bytesMutRoom(b);
 	return bytesMutSpare(b);
+}
+
+/** `UninitSlice::write_byte`, which initializes one byte of the borrowed storage. */
+export function uninitSliceWrite(dst: ByteSlice, index: usize, value: u8, at: Location): void {
+	if (index >= dst.length) panic("assertion failed: index < self.len()", at);
+	dst.data[dst.start + index] = value;
+}
+
+/** `UninitSlice::copy_from_slice`, which initializes the whole borrowed slice. */
+export function uninitSliceCopy(dst: ByteSlice, src: ByteSlice, at: Location): void {
+	if (dst.length !== src.length) {
+		assertFailed("==", fmtOwned(dst.length as usize, usizeDebug), fmtOwned(src.length as usize, usizeDebug), undefined, at);
+	}
+	copyBytes(dst.data, dst.start, src.data, src.start, src.length);
 }
 
 /** The provided `BufMut::put_bytes` of a `BytesMut`. */

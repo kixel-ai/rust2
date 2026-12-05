@@ -15,7 +15,11 @@ export function next$iter_Iterator(self: Flicker): rs.u8 | rs.Done {
 	if (self.calls === 1) {
 		return rs.DONE;
 	}
-	return rs.iterFromOption(rs.byteSliceGet(new rs.ByteSlice(self.dataData, self.dataStart, self.dataLen), rs.usizeSub(self.calls, 2)));
+	const calls: rs.usize = self.calls;
+	const _7: rs.ByteSlice = new rs.ByteSlice(self.dataData, self.dataStart, self.dataLen);
+	const _5: rs.usize = rs.usizeSub(calls, 2);
+	const _4: rs.u8 | undefined = rs.byteSliceGet(_7, _5);
+	return rs.iterFromOption(_4);
 }
 
 export function nextBack$iter_DoubleEndedIterator(self: Flicker): rs.u8 | undefined {

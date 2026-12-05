@@ -9,25 +9,28 @@ export function unwrapOr$1fr498u(self: rs.u8 | undefined, default_: rs.u8): rs.u
 	return self;
 }
 
-export function map$1ykzdkq(self: rs.u8 | undefined, f: (a0: rs.u8) => [rs.u16, rs.u8]): [rs.u16, rs.u8] | undefined {
+export function map$1h2ikkj(self: rs.u8 | undefined, f: (a0: rs.u8) => [rs.u16, rs.u8]): [rs.u16, rs.u8] | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: rs.u8 = self;
+	return f(x);
 }
 
-export function map$1pv2dfs(self: rs.u8 | undefined, f: (a0: rs.u8) => [rs.u8, rs.u8]): [rs.u8, rs.u8] | undefined {
+export function map$139cknk(self: rs.u8 | undefined, f: (a0: rs.u8) => [rs.u8, rs.u8]): [rs.u8, rs.u8] | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: rs.u8 = self;
+	return f(x);
 }
 
-export function mapOr$188iunt(self: rs.usize | undefined, default_: rs.u8, f: (a0: rs.usize) => rs.u8): rs.u8 {
+export function mapOr$1cbhbhx(self: rs.usize | undefined, default_: rs.u8, f: (a0: rs.usize) => rs.u8): rs.u8 {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.usize = self;
+	return f(t);
 }
 
 //# sourceMappingURL=option.ts.map

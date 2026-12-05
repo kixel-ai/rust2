@@ -13,9 +13,12 @@ export function fmt$fmt_Debug(self: Kind, f: rs.Formatter): rs.Result<undefined,
 		return rs.fmtWriteStr(f, "Bare");
 	}
 	if (self.tag === "One") {
-		return rs.fmtDebugFields(f, "One", [(f: rs.Formatter) => rs.u8Debug(self._0, f)]);
+		const _9: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self._0, f);
+		return rs.fmtDebugFields(f, "One", [_9]);
 	}
-	return rs.fmtDebugFields(f, "Many count items", [(f: rs.Formatter) => rs.u32Debug(self.count, f), (f: rs.Formatter) => rs.fmtList(rs.byteVecView(self.items), f, rs.u8Debug)]);
+	const _14: rs.Fmt = (f: rs.Formatter) => rs.u32Debug(self.count, f);
+	const _15: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteVecView(self.items), f, rs.u8Debug);
+	return rs.fmtDebugFields(f, "Many count items", [_14, _15]);
 }
 
 export type Kind =

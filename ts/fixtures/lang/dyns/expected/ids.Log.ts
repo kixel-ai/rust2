@@ -11,18 +11,25 @@ export interface Log {
 	_0: rs.Vec<rs.String>;
 }
 
-export function write$hash_Hasher(self: Log, _bytesData: Uint8Array, _bytesStart: number, bytesLen: number): void {
-	const _5: rs.String = rs.fmtFormat(["write ", (f: rs.Formatter) => rs.usizeDisplay(bytesLen, f)]);
+export function write$hash_Hasher(self: Log, bytes: rs.ByteSlice): void {
+	const arg = bytes.length;
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(arg, f)];
+	const _6: rs.String = rs.fmtFormat(["write ", args3[0]]);
+	const _5: rs.String = _6;
 	self._0.items.push(_5);
 }
 
 export function writeU8$hash_Hasher(self: Log, x: rs.u8): void {
-	const _5: rs.String = rs.fmtFormat(["u8 ", (f: rs.Formatter) => rs.u8Display(x, f)]);
+	const args3 = [(f: rs.Formatter) => rs.u8Display(x, f)];
+	const _6: rs.String = rs.fmtFormat(["u8 ", args3[0]]);
+	const _5: rs.String = _6;
 	self._0.items.push(_5);
 }
 
 export function writeU64$hash_Hasher(self: Log, x: rs.u64): void {
-	const _5: rs.String = rs.fmtFormat(["u64 ", (f: rs.Formatter) => rs.u64LowerHex(x, f)]);
+	const args3 = [(f: rs.Formatter) => rs.u64LowerHex(x, f)];
+	const _6: rs.String = rs.fmtFormat(["u64 ", args3[0]]);
+	const _5: rs.String = _6;
 	self._0.items.push(_5);
 }
 
@@ -31,8 +38,6 @@ export function finish$hash_Hasher(_self: Log): rs.u64 {
 }
 
 /** The methods of `ids::Log`'s impl, which the runtime's hashing calls. */
-export const hasher$hash_Hasher: rs.HasherImpl<Log> = { write: (a0: Log, a1: rs.ByteSlice): undefined => {
-	write$hash_Hasher(a0, a1.data, a1.start, a1.length);
-}, finish: finish$hash_Hasher, u8: writeU8$hash_Hasher as (a0: Log, a1: rs.u8) => undefined, u64: writeU64$hash_Hasher as (a0: Log, a1: rs.u64) => undefined };
+export const hasher$hash_Hasher: rs.HasherImpl<Log> = { write: write$hash_Hasher as (a0: Log, a1: rs.ByteSlice) => undefined, finish: finish$hash_Hasher, u8: writeU8$hash_Hasher as (a0: Log, a1: rs.u8) => undefined, u64: writeU64$hash_Hasher as (a0: Log, a1: rs.u64) => undefined };
 
 //# sourceMappingURL=ids.Log.ts.map

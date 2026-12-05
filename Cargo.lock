@@ -813,10 +813,6 @@ name = "lang-hashes-fixture"
 version = "0.0.0"
 
 [[package]]
-name = "lang-heap-fixture"
-version = "0.0.0"
-
-[[package]]
 name = "lang-hints-fixture"
 version = "0.0.0"
 

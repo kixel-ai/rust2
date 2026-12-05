@@ -30,11 +30,12 @@ export function mapOr$1d4bp7c(self: rs.u8 | undefined, default_: rs.usize, f: (a
 	return f(self);
 }
 
-export function mapOr$188iunt(self: rs.usize | undefined, default_: rs.u8, f: (a0: rs.usize) => rs.u8): rs.u8 {
+export function mapOr$1cbhbhx(self: rs.usize | undefined, default_: rs.u8, f: (a0: rs.usize) => rs.u8): rs.u8 {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.usize = self;
+	return f(t);
 }
 
 //# sourceMappingURL=option.ts.map

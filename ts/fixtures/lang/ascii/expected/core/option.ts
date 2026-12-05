@@ -44,22 +44,25 @@ export function mapOr$1d4bp7c(self: rs.u8 | undefined, default_: rs.usize, f: (a
 	return f(self);
 }
 
-export function mapOr$0p20wlb(self: rs.usize | undefined, default_: rs.u32, f: (a0: rs.usize) => rs.u32): rs.u32 {
+export function mapOr$0ylrhlw(self: rs.usize | undefined, default_: rs.u32, f: (a0: rs.usize) => rs.u32): rs.u32 {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.usize = self;
+	return f(t);
 }
 
-export function mapOr$188iunt(self: rs.usize | undefined, default_: rs.u8, f: (a0: rs.usize) => rs.u8): rs.u8 {
+export function mapOr$1cbhbhx(self: rs.usize | undefined, default_: rs.u8, f: (a0: rs.usize) => rs.u8): rs.u8 {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.usize = self;
+	return f(t);
 }
 
-export function asDeref$0wpj87j(self: rs.String | undefined): string | undefined {
-	return map$06og5bz(self, (a0: rs.String): string => {
+export function asDeref$11nuum9(self: rs.String | undefined): string | undefined {
+	const _2: rs.String | undefined = self;
+	return map$06og5bz(_2, (a0: rs.String): string => {
 		return a0.v;
 	});
 }

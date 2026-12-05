@@ -21,28 +21,20 @@ export class Tries<T> {
 
 export function fromIter$iter_FromIterator_collects_Item_collects_Item_iter_adapters_GenericShunt_iter_Map_slice_Iter_u8_collects_collects_closure11_Option_never(iter: rs.Iter<Item.Item>): Tries<Item.Item> {
 	const iter2: rs.Iter<Item.Item> = iter;
-	let start = 0;
-	let end = 3;
-	const v: rs.Vec<Item.Item | undefined> = rs.vecWithCapacity(Math.max(end - start, 0), 8);
-	while (!(start >= end)) {
-		start++;
-		const y: Item.Item | undefined = rs.iterToOption(iter2.next());
-		v.items.push(y);
-	}
-	return new Tries(v as rs.Vec<rs.OptionOf<Item.Item>>);
+	const _6: (a0: rs.i32) => Item.Item | undefined = (_2: rs.i32): Item.Item | undefined => {
+		return rs.iterToOption(iter2.next());
+	};
+	const _4: rs.Iter<Item.Item | undefined> = rs.iterMap(new rs.Range(0, 3), _6);
+	return new Tries(rs.iterToVec(_4, undefined, 8, true) as rs.Vec<rs.OptionOf<Item.Item>>);
 }
 
 export function fromIter$iter_FromIterator_u8_u8_iter_adapters_GenericShunt_iter_Map_slice_Iter_u8_collects_collects_closure10_Result_never_collects_Item(iter: rs.Iter<rs.u8>): Tries<rs.u8> {
 	const iter2: rs.Iter<rs.u8> = iter;
-	let start = 0;
-	let end = 3;
-	const v: rs.Vec<rs.u8 | undefined> = rs.vecWithCapacity(Math.max(end - start, 0), 2);
-	while (!(start >= end)) {
-		start++;
-		const y: rs.u8 | undefined = rs.iterToOption(iter2.next());
-		v.items.push(y);
-	}
-	return new Tries(v as rs.Vec<rs.OptionOf<rs.u8>>);
+	const _6: (a0: rs.i32) => rs.u8 | undefined = (_2: rs.i32): rs.u8 | undefined => {
+		return rs.iterToOption(iter2.next());
+	};
+	const _4: rs.Iter<rs.u8 | undefined> = rs.iterMap(new rs.Range(0, 3), _6);
+	return new Tries(rs.iterToVec(_4, undefined, 2, true) as rs.Vec<rs.OptionOf<rs.u8>>);
 }
 
 //# sourceMappingURL=collects.Tries.ts.map

@@ -3,112 +3,98 @@
 import * as rs from "../rs.ts";
 import { toDigit$14z95r4 } from "../core/char/methods.ts";
 
-export function canNotOverflow$05izqtt(radix: rs.u32, isSignedTy: boolean, _digitsData: Uint8Array, _digitsStart: number, digitsLen: number): boolean {
+export function canNotOverflow$0isvf14(radix: rs.u32, isSignedTy: boolean, digits: rs.ByteSlice): boolean {
 	if (!(radix <= 16)) {
 		return false;
 	}
-	return digitsLen <= rs.usizeSub(rs.usizeMul(16, 2), isSignedTy ? 1 : 0);
+	return digits.length <= rs.usizeSub(rs.usizeMul(16, 2), isSignedTy ? 1 : 0);
 }
 
-export function canNotOverflow$0du5ub4(radix: rs.u32, isSignedTy: boolean, _digitsData: Uint8Array, _digitsStart: number, digitsLen: number): boolean {
+export function canNotOverflow$1ezk8ts(radix: rs.u32, isSignedTy: boolean, digits: rs.ByteSlice): boolean {
 	if (!(radix <= 16)) {
 		return false;
 	}
-	return digitsLen <= rs.usizeSub(rs.usizeMul(2, 2), isSignedTy ? 1 : 0);
+	return digits.length <= rs.usizeSub(rs.usizeMul(2, 2), isSignedTy ? 1 : 0);
 }
 
-export function canNotOverflow$14pvtu0(radix: rs.u32, isSignedTy: boolean, _digitsData: Uint8Array, _digitsStart: number, digitsLen: number): boolean {
+export function canNotOverflow$17ktzzi(radix: rs.u32, isSignedTy: boolean, digits: rs.ByteSlice): boolean {
 	if (!(radix <= 16)) {
 		return false;
 	}
-	return digitsLen <= rs.usizeSub(rs.usizeMul(4, 2), isSignedTy ? 1 : 0);
+	return digits.length <= rs.usizeSub(rs.usizeMul(4, 2), isSignedTy ? 1 : 0);
 }
 
-export function canNotOverflow$09fz75c(radix: rs.u32, isSignedTy: boolean, _digitsData: Uint8Array, _digitsStart: number, digitsLen: number): boolean {
+export function canNotOverflow$16p8gy6(radix: rs.u32, isSignedTy: boolean, digits: rs.ByteSlice): boolean {
 	if (!(radix <= 16)) {
 		return false;
 	}
-	return digitsLen <= rs.usizeSub(rs.usizeMul(8, 2), isSignedTy ? 1 : 0);
+	return digits.length <= rs.usizeSub(rs.usizeMul(8, 2), isSignedTy ? 1 : 0);
 }
 
-export function canNotOverflow$0bdyog2(radix: rs.u32, isSignedTy: boolean, _digitsData: Uint8Array, _digitsStart: number, digitsLen: number): boolean {
+export function canNotOverflow$0u6vfnd(radix: rs.u32, isSignedTy: boolean, digits: rs.ByteSlice): boolean {
 	if (!(radix <= 16)) {
 		return false;
 	}
-	return digitsLen <= rs.usizeSub(rs.usizeMul(1, 2), isSignedTy ? 1 : 0);
+	return digits.length <= rs.usizeSub(rs.usizeMul(1, 2), isSignedTy ? 1 : 0);
 }
 
 export function fromAsciiBytesRadixPanic(radix: rs.u32): never {
-	doPanic$1tugyvz(radix);
+	doPanic$0m23duf(radix);
 }
 
-export function doPanic$1tugyvz(radix: rs.u32): never {
-	runtime$09k496w(radix);
+export function doPanic$0m23duf(radix: rs.u32): never {
+	runtime$12bt7ve(radix);
 }
 
-export function runtime$09k496w(radix: rs.u32): never {
-	rs.panicFmt(["from_ascii_bytes_radix: radix must lie in the range `[2, 36]` - found ", (f: rs.Formatter) => rs.u32Display(radix, f)]);
+export function runtime$12bt7ve(radix: rs.u32): never {
+	const args3 = [(f: rs.Formatter) => rs.u32Display(radix, f)];
+	rs.panicFmt(["from_ascii_bytes_radix: radix must lie in the range `[2, 36]` - found ", args3[0]]);
 }
 
-export function fromAsciiBytesRadixImpl$1r0rye7(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.i128, rs.ParseIntError> {
-	let _12_0!: boolean;
-	let _12_1Data!: Uint8Array;
-	let _12_1Start!: number;
-	let _12_1Len!: number;
+export function fromAsciiBytesRadixImpl$025hgrp(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.i128, rs.ParseIntError> {
+	let _12!: [boolean, rs.ByteSlice];
 	if (!(2 > radix)) {
 		if (!(radix > 36)) {
 			if (!(src.length === 0)) {
 				const isSignedTy: boolean = rs.i128Gt(0, { hi: -0x80000000, w2: 0, w1: 0, lo: 0 } as rs.i128);
 				if (src.length === 1) {
-					const value7 = src.data[src.start];
+					const value7 = src.data[src.start + 0];
 					if (value7 === 43 || value7 === 45) {
 						return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 					}
 				}
 				b3: {
 					if (src.length >= 1) {
-						const value8 = src.data[src.start];
+						const value8 = src.data[src.start + 0];
 						if (value8 === 43) {
-							_12_0 = true;
-							_12_1Data = src.data;
-							_12_1Start = src.start + 1;
-							_12_1Len = src.length - 1;
+							_12 = [true, rs.byteSliceRange(src, 1)] as [boolean, rs.ByteSlice];
 							break b3;
 						}
 						if (value8 === 45) {
-							const rest2: rs.ByteSlice = rs.byteSliceRange(src, 1);
+							const rest: rs.ByteSlice = rs.byteSliceRange(src, 1);
 							if (isSignedTy) {
-								_12_0 = false;
-								_12_1Data = rest2.data;
-								_12_1Start = rest2.start;
-								_12_1Len = rest2.length;
+								_12 = [false, rest] as [boolean, rs.ByteSlice];
 								break b3;
 							}
 						}
 					}
-					_12_0 = true;
-					_12_1Data = src.data;
-					_12_1Start = src.start;
-					_12_1Len = src.length;
+					_12 = [true, src] as [boolean, rs.ByteSlice];
 				}
-				const isPositive: boolean = _12_0;
-				let digitsData: Uint8Array = _12_1Data;
-				let digitsStart: number = _12_1Start;
-				let digitsLen: number = _12_1Len;
+				const isPositive: boolean = _12[0];
+				let digits: rs.ByteSlice = _12[1];
 				let result: rs.i128 = 0;
 				b5: {
-					if (!canNotOverflow$05izqtt(radix, isSignedTy, digitsData, digitsStart, digitsLen)) {
+					if (!canNotOverflow$0isvf14(radix, isSignedTy, digits)) {
 						if (!isPositive) {
 							while (true) {
-								if (!(digitsLen >= 1)) {
+								if (!(digits.length >= 1)) {
 									break b5;
 								}
-								const c4: rs.u8 = digitsData[digitsStart];
-								const restData5: Uint8Array = digitsData;
-								const restStart5: number = digitsStart + 1;
-								const restLen5: number = digitsLen - 1;
+								const c4: rs.u8 = digits.data[digits.start + 0];
+								const rest5: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 								const mul2: rs.i128 | undefined = rs.i128CheckedMul(result, radix as rs.i128);
-								const _92: rs.u32 | undefined = toDigit$14z95r4(c4 as rs.char, radix);
+								const _93: rs.char = c4 as rs.char;
+								const _92: rs.u32 | undefined = toDigit$14z95r4(_93, radix);
 								if (_92 === undefined) {
 									return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 								}
@@ -122,21 +108,18 @@ export function fromAsciiBytesRadixImpl$1r0rye7(src: rs.ByteSlice, radix: rs.u32
 									return rs.Err({ kind: "NegOverflow" as rs.IntErrorKind });
 								}
 								result = _103;
-								digitsData = restData5;
-								digitsStart = restStart5;
-								digitsLen = restLen5;
+								digits = rest5;
 							}
 						}
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c3: rs.u8 = digitsData[digitsStart];
-							const restData4: Uint8Array = digitsData;
-							const restStart4: number = digitsStart + 1;
-							const restLen4: number = digitsLen - 1;
+							const c3: rs.u8 = digits.data[digits.start + 0];
+							const rest4: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							const mul: rs.i128 | undefined = rs.i128CheckedMul(result, radix as rs.i128);
-							const _67: rs.u32 | undefined = toDigit$14z95r4(c3 as rs.char, radix);
+							const _68: rs.char = c3 as rs.char;
+							const _67: rs.u32 | undefined = toDigit$14z95r4(_68, radix);
 							if (_67 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
@@ -150,48 +133,42 @@ export function fromAsciiBytesRadixImpl$1r0rye7(src: rs.ByteSlice, radix: rs.u32
 								return rs.Err({ kind: "PosOverflow" as rs.IntErrorKind });
 							}
 							result = _78;
-							digitsData = restData4;
-							digitsStart = restStart4;
-							digitsLen = restLen4;
+							digits = rest4;
 						}
 					}
 					if (!isPositive) {
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c2: rs.u8 = digitsData[digitsStart];
-							const restData3: Uint8Array = digitsData;
-							const restStart3: number = digitsStart + 1;
-							const restLen3: number = digitsLen - 1;
+							const c2: rs.u8 = digits.data[digits.start + 0];
+							const rest3: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							result = rs.i128WrappingMul(result, radix as rs.i128);
-							const _49: rs.u32 | undefined = toDigit$14z95r4(c2 as rs.char, radix);
+							const _50: rs.char = c2 as rs.char;
+							const _49: rs.u32 | undefined = toDigit$14z95r4(_50, radix);
 							if (_49 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
-							result = rs.i128WrappingSub(result, _49 as rs.i128);
-							digitsData = restData3;
-							digitsStart = restStart3;
-							digitsLen = restLen3;
+							const _58: rs.i128 = _49 as rs.i128;
+							result = rs.i128WrappingSub(result, _58);
+							digits = rest3;
 						}
 					}
 					while (true) {
-						if (!(digitsLen >= 1)) {
+						if (!(digits.length >= 1)) {
 							break b5;
 						}
-						const c: rs.u8 = digitsData[digitsStart];
-						const restData2: Uint8Array = digitsData;
-						const restStart2: number = digitsStart + 1;
-						const restLen2: number = digitsLen - 1;
+						const c: rs.u8 = digits.data[digits.start + 0];
+						const rest2: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 						result = rs.i128WrappingMul(result, radix as rs.i128);
-						const _32: rs.u32 | undefined = toDigit$14z95r4(c as rs.char, radix);
+						const _33: rs.char = c as rs.char;
+						const _32: rs.u32 | undefined = toDigit$14z95r4(_33, radix);
 						if (_32 === undefined) {
 							return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 						}
-						result = rs.i128WrappingAdd(result, _32 as rs.i128);
-						digitsData = restData2;
-						digitsStart = restStart2;
-						digitsLen = restLen2;
+						const _41: rs.i128 = _32 as rs.i128;
+						result = rs.i128WrappingAdd(result, _41);
+						digits = rest2;
 					}
 				}
 				return rs.Ok(result);
@@ -202,65 +179,50 @@ export function fromAsciiBytesRadixImpl$1r0rye7(src: rs.ByteSlice, radix: rs.u32
 	fromAsciiBytesRadixPanic(radix);
 }
 
-export function fromAsciiBytesRadixImpl$1gthu8q(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.i16, rs.ParseIntError> {
-	let _12_0!: boolean;
-	let _12_1Data!: Uint8Array;
-	let _12_1Start!: number;
-	let _12_1Len!: number;
+export function fromAsciiBytesRadixImpl$19powx6(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.i16, rs.ParseIntError> {
+	let _12!: [boolean, rs.ByteSlice];
 	if (!(2 > radix)) {
 		if (!(radix > 36)) {
 			if (!(src.length === 0)) {
 				const isSignedTy: boolean = true;
 				if (src.length === 1) {
-					const value7 = src.data[src.start];
+					const value7 = src.data[src.start + 0];
 					if (value7 === 43 || value7 === 45) {
 						return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 					}
 				}
 				b3: {
 					if (src.length >= 1) {
-						const value8 = src.data[src.start];
+						const value8 = src.data[src.start + 0];
 						if (value8 === 43) {
-							_12_0 = true;
-							_12_1Data = src.data;
-							_12_1Start = src.start + 1;
-							_12_1Len = src.length - 1;
+							_12 = [true, rs.byteSliceRange(src, 1)] as [boolean, rs.ByteSlice];
 							break b3;
 						}
 						if (value8 === 45) {
-							const rest2: rs.ByteSlice = rs.byteSliceRange(src, 1);
+							const rest: rs.ByteSlice = rs.byteSliceRange(src, 1);
 							if (isSignedTy) {
-								_12_0 = false;
-								_12_1Data = rest2.data;
-								_12_1Start = rest2.start;
-								_12_1Len = rest2.length;
+								_12 = [false, rest] as [boolean, rs.ByteSlice];
 								break b3;
 							}
 						}
 					}
-					_12_0 = true;
-					_12_1Data = src.data;
-					_12_1Start = src.start;
-					_12_1Len = src.length;
+					_12 = [true, src] as [boolean, rs.ByteSlice];
 				}
-				const isPositive: boolean = _12_0;
-				let digitsData: Uint8Array = _12_1Data;
-				let digitsStart: number = _12_1Start;
-				let digitsLen: number = _12_1Len;
+				const isPositive: boolean = _12[0];
+				let digits: rs.ByteSlice = _12[1];
 				let result: rs.i16 = 0;
 				b5: {
-					if (!canNotOverflow$0du5ub4(radix, isSignedTy, digitsData, digitsStart, digitsLen)) {
+					if (!canNotOverflow$1ezk8ts(radix, isSignedTy, digits)) {
 						if (!isPositive) {
 							while (true) {
-								if (!(digitsLen >= 1)) {
+								if (!(digits.length >= 1)) {
 									break b5;
 								}
-								const c4: rs.u8 = digitsData[digitsStart];
-								const restData5: Uint8Array = digitsData;
-								const restStart5: number = digitsStart + 1;
-								const restLen5: number = digitsLen - 1;
+								const c4: rs.u8 = digits.data[digits.start + 0];
+								const rest5: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 								const mul2: rs.i16 | undefined = rs.i16CheckedMul(result, (radix << 16) >> 16);
-								const _92: rs.u32 | undefined = toDigit$14z95r4(c4 as rs.char, radix);
+								const _93: rs.char = c4 as rs.char;
+								const _92: rs.u32 | undefined = toDigit$14z95r4(_93, radix);
 								if (_92 === undefined) {
 									return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 								}
@@ -274,21 +236,18 @@ export function fromAsciiBytesRadixImpl$1gthu8q(src: rs.ByteSlice, radix: rs.u32
 									return rs.Err({ kind: "NegOverflow" as rs.IntErrorKind });
 								}
 								result = _103;
-								digitsData = restData5;
-								digitsStart = restStart5;
-								digitsLen = restLen5;
+								digits = rest5;
 							}
 						}
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c3: rs.u8 = digitsData[digitsStart];
-							const restData4: Uint8Array = digitsData;
-							const restStart4: number = digitsStart + 1;
-							const restLen4: number = digitsLen - 1;
+							const c3: rs.u8 = digits.data[digits.start + 0];
+							const rest4: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							const mul: rs.i16 | undefined = rs.i16CheckedMul(result, (radix << 16) >> 16);
-							const _67: rs.u32 | undefined = toDigit$14z95r4(c3 as rs.char, radix);
+							const _68: rs.char = c3 as rs.char;
+							const _67: rs.u32 | undefined = toDigit$14z95r4(_68, radix);
 							if (_67 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
@@ -302,48 +261,42 @@ export function fromAsciiBytesRadixImpl$1gthu8q(src: rs.ByteSlice, radix: rs.u32
 								return rs.Err({ kind: "PosOverflow" as rs.IntErrorKind });
 							}
 							result = _78;
-							digitsData = restData4;
-							digitsStart = restStart4;
-							digitsLen = restLen4;
+							digits = rest4;
 						}
 					}
 					if (!isPositive) {
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c2: rs.u8 = digitsData[digitsStart];
-							const restData3: Uint8Array = digitsData;
-							const restStart3: number = digitsStart + 1;
-							const restLen3: number = digitsLen - 1;
+							const c2: rs.u8 = digits.data[digits.start + 0];
+							const rest3: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							result = rs.i16WrappingMul(result, (radix << 16) >> 16);
-							const _49: rs.u32 | undefined = toDigit$14z95r4(c2 as rs.char, radix);
+							const _50: rs.char = c2 as rs.char;
+							const _49: rs.u32 | undefined = toDigit$14z95r4(_50, radix);
 							if (_49 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
-							result = rs.i16WrappingSub(result, (_49 << 16) >> 16);
-							digitsData = restData3;
-							digitsStart = restStart3;
-							digitsLen = restLen3;
+							const _58: rs.i16 = (_49 << 16) >> 16;
+							result = rs.i16WrappingSub(result, _58);
+							digits = rest3;
 						}
 					}
 					while (true) {
-						if (!(digitsLen >= 1)) {
+						if (!(digits.length >= 1)) {
 							break b5;
 						}
-						const c: rs.u8 = digitsData[digitsStart];
-						const restData2: Uint8Array = digitsData;
-						const restStart2: number = digitsStart + 1;
-						const restLen2: number = digitsLen - 1;
+						const c: rs.u8 = digits.data[digits.start + 0];
+						const rest2: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 						result = rs.i16WrappingMul(result, (radix << 16) >> 16);
-						const _32: rs.u32 | undefined = toDigit$14z95r4(c as rs.char, radix);
+						const _33: rs.char = c as rs.char;
+						const _32: rs.u32 | undefined = toDigit$14z95r4(_33, radix);
 						if (_32 === undefined) {
 							return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 						}
-						result = rs.i16WrappingAdd(result, (_32 << 16) >> 16);
-						digitsData = restData2;
-						digitsStart = restStart2;
-						digitsLen = restLen2;
+						const _41: rs.i16 = (_32 << 16) >> 16;
+						result = rs.i16WrappingAdd(result, _41);
+						digits = rest2;
 					}
 				}
 				return rs.Ok(result);
@@ -354,65 +307,50 @@ export function fromAsciiBytesRadixImpl$1gthu8q(src: rs.ByteSlice, radix: rs.u32
 	fromAsciiBytesRadixPanic(radix);
 }
 
-export function fromAsciiBytesRadixImpl$07oe1fj(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.i32, rs.ParseIntError> {
-	let _12_0!: boolean;
-	let _12_1Data!: Uint8Array;
-	let _12_1Start!: number;
-	let _12_1Len!: number;
+export function fromAsciiBytesRadixImpl$0otyaid(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.i32, rs.ParseIntError> {
+	let _12!: [boolean, rs.ByteSlice];
 	if (!(2 > radix)) {
 		if (!(radix > 36)) {
 			if (!(src.length === 0)) {
 				const isSignedTy: boolean = true;
 				if (src.length === 1) {
-					const value7 = src.data[src.start];
+					const value7 = src.data[src.start + 0];
 					if (value7 === 43 || value7 === 45) {
 						return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 					}
 				}
 				b3: {
 					if (src.length >= 1) {
-						const value8 = src.data[src.start];
+						const value8 = src.data[src.start + 0];
 						if (value8 === 43) {
-							_12_0 = true;
-							_12_1Data = src.data;
-							_12_1Start = src.start + 1;
-							_12_1Len = src.length - 1;
+							_12 = [true, rs.byteSliceRange(src, 1)] as [boolean, rs.ByteSlice];
 							break b3;
 						}
 						if (value8 === 45) {
-							const rest2: rs.ByteSlice = rs.byteSliceRange(src, 1);
+							const rest: rs.ByteSlice = rs.byteSliceRange(src, 1);
 							if (isSignedTy) {
-								_12_0 = false;
-								_12_1Data = rest2.data;
-								_12_1Start = rest2.start;
-								_12_1Len = rest2.length;
+								_12 = [false, rest] as [boolean, rs.ByteSlice];
 								break b3;
 							}
 						}
 					}
-					_12_0 = true;
-					_12_1Data = src.data;
-					_12_1Start = src.start;
-					_12_1Len = src.length;
+					_12 = [true, src] as [boolean, rs.ByteSlice];
 				}
-				const isPositive: boolean = _12_0;
-				let digitsData: Uint8Array = _12_1Data;
-				let digitsStart: number = _12_1Start;
-				let digitsLen: number = _12_1Len;
+				const isPositive: boolean = _12[0];
+				let digits: rs.ByteSlice = _12[1];
 				let result: rs.i32 = 0;
 				b5: {
-					if (!canNotOverflow$14pvtu0(radix, isSignedTy, digitsData, digitsStart, digitsLen)) {
+					if (!canNotOverflow$17ktzzi(radix, isSignedTy, digits)) {
 						if (!isPositive) {
 							while (true) {
-								if (!(digitsLen >= 1)) {
+								if (!(digits.length >= 1)) {
 									break b5;
 								}
-								const c4: rs.u8 = digitsData[digitsStart];
-								const restData5: Uint8Array = digitsData;
-								const restStart5: number = digitsStart + 1;
-								const restLen5: number = digitsLen - 1;
+								const c4: rs.u8 = digits.data[digits.start + 0];
+								const rest5: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 								const mul2: rs.i32 | undefined = rs.i32CheckedMul(result, radix | 0);
-								const _92: rs.u32 | undefined = toDigit$14z95r4(c4 as rs.char, radix);
+								const _93: rs.char = c4 as rs.char;
+								const _92: rs.u32 | undefined = toDigit$14z95r4(_93, radix);
 								if (_92 === undefined) {
 									return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 								}
@@ -426,21 +364,18 @@ export function fromAsciiBytesRadixImpl$07oe1fj(src: rs.ByteSlice, radix: rs.u32
 									return rs.Err({ kind: "NegOverflow" as rs.IntErrorKind });
 								}
 								result = _103;
-								digitsData = restData5;
-								digitsStart = restStart5;
-								digitsLen = restLen5;
+								digits = rest5;
 							}
 						}
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c3: rs.u8 = digitsData[digitsStart];
-							const restData4: Uint8Array = digitsData;
-							const restStart4: number = digitsStart + 1;
-							const restLen4: number = digitsLen - 1;
+							const c3: rs.u8 = digits.data[digits.start + 0];
+							const rest4: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							const mul: rs.i32 | undefined = rs.i32CheckedMul(result, radix | 0);
-							const _67: rs.u32 | undefined = toDigit$14z95r4(c3 as rs.char, radix);
+							const _68: rs.char = c3 as rs.char;
+							const _67: rs.u32 | undefined = toDigit$14z95r4(_68, radix);
 							if (_67 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
@@ -454,48 +389,42 @@ export function fromAsciiBytesRadixImpl$07oe1fj(src: rs.ByteSlice, radix: rs.u32
 								return rs.Err({ kind: "PosOverflow" as rs.IntErrorKind });
 							}
 							result = _78;
-							digitsData = restData4;
-							digitsStart = restStart4;
-							digitsLen = restLen4;
+							digits = rest4;
 						}
 					}
 					if (!isPositive) {
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c2: rs.u8 = digitsData[digitsStart];
-							const restData3: Uint8Array = digitsData;
-							const restStart3: number = digitsStart + 1;
-							const restLen3: number = digitsLen - 1;
+							const c2: rs.u8 = digits.data[digits.start + 0];
+							const rest3: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							result = rs.i32WrappingMul(result, radix | 0);
-							const _49: rs.u32 | undefined = toDigit$14z95r4(c2 as rs.char, radix);
+							const _50: rs.char = c2 as rs.char;
+							const _49: rs.u32 | undefined = toDigit$14z95r4(_50, radix);
 							if (_49 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
-							result = rs.i32WrappingSub(result, _49 | 0);
-							digitsData = restData3;
-							digitsStart = restStart3;
-							digitsLen = restLen3;
+							const _58: rs.i32 = _49 | 0;
+							result = rs.i32WrappingSub(result, _58);
+							digits = rest3;
 						}
 					}
 					while (true) {
-						if (!(digitsLen >= 1)) {
+						if (!(digits.length >= 1)) {
 							break b5;
 						}
-						const c: rs.u8 = digitsData[digitsStart];
-						const restData2: Uint8Array = digitsData;
-						const restStart2: number = digitsStart + 1;
-						const restLen2: number = digitsLen - 1;
+						const c: rs.u8 = digits.data[digits.start + 0];
+						const rest2: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 						result = rs.i32WrappingMul(result, radix | 0);
-						const _32: rs.u32 | undefined = toDigit$14z95r4(c as rs.char, radix);
+						const _33: rs.char = c as rs.char;
+						const _32: rs.u32 | undefined = toDigit$14z95r4(_33, radix);
 						if (_32 === undefined) {
 							return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 						}
-						result = rs.i32WrappingAdd(result, _32 | 0);
-						digitsData = restData2;
-						digitsStart = restStart2;
-						digitsLen = restLen2;
+						const _41: rs.i32 = _32 | 0;
+						result = rs.i32WrappingAdd(result, _41);
+						digits = rest2;
 					}
 				}
 				return rs.Ok(result);
@@ -506,65 +435,50 @@ export function fromAsciiBytesRadixImpl$07oe1fj(src: rs.ByteSlice, radix: rs.u32
 	fromAsciiBytesRadixPanic(radix);
 }
 
-export function fromAsciiBytesRadixImpl$0wzunhe(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.i64, rs.ParseIntError> {
-	let _12_0!: boolean;
-	let _12_1Data!: Uint8Array;
-	let _12_1Start!: number;
-	let _12_1Len!: number;
+export function fromAsciiBytesRadixImpl$042zi41(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.i64, rs.ParseIntError> {
+	let _12!: [boolean, rs.ByteSlice];
 	if (!(2 > radix)) {
 		if (!(radix > 36)) {
 			if (!(src.length === 0)) {
 				const isSignedTy: boolean = rs.i64Gt(0, { hi: -0x80000000, lo: 0 } as rs.i64);
 				if (src.length === 1) {
-					const value7 = src.data[src.start];
+					const value7 = src.data[src.start + 0];
 					if (value7 === 43 || value7 === 45) {
 						return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 					}
 				}
 				b3: {
 					if (src.length >= 1) {
-						const value8 = src.data[src.start];
+						const value8 = src.data[src.start + 0];
 						if (value8 === 43) {
-							_12_0 = true;
-							_12_1Data = src.data;
-							_12_1Start = src.start + 1;
-							_12_1Len = src.length - 1;
+							_12 = [true, rs.byteSliceRange(src, 1)] as [boolean, rs.ByteSlice];
 							break b3;
 						}
 						if (value8 === 45) {
-							const rest2: rs.ByteSlice = rs.byteSliceRange(src, 1);
+							const rest: rs.ByteSlice = rs.byteSliceRange(src, 1);
 							if (isSignedTy) {
-								_12_0 = false;
-								_12_1Data = rest2.data;
-								_12_1Start = rest2.start;
-								_12_1Len = rest2.length;
+								_12 = [false, rest] as [boolean, rs.ByteSlice];
 								break b3;
 							}
 						}
 					}
-					_12_0 = true;
-					_12_1Data = src.data;
-					_12_1Start = src.start;
-					_12_1Len = src.length;
+					_12 = [true, src] as [boolean, rs.ByteSlice];
 				}
-				const isPositive: boolean = _12_0;
-				let digitsData: Uint8Array = _12_1Data;
-				let digitsStart: number = _12_1Start;
-				let digitsLen: number = _12_1Len;
+				const isPositive: boolean = _12[0];
+				let digits: rs.ByteSlice = _12[1];
 				let result: rs.i64 = 0;
 				b5: {
-					if (!canNotOverflow$09fz75c(radix, isSignedTy, digitsData, digitsStart, digitsLen)) {
+					if (!canNotOverflow$16p8gy6(radix, isSignedTy, digits)) {
 						if (!isPositive) {
 							while (true) {
-								if (!(digitsLen >= 1)) {
+								if (!(digits.length >= 1)) {
 									break b5;
 								}
-								const c4: rs.u8 = digitsData[digitsStart];
-								const restData5: Uint8Array = digitsData;
-								const restStart5: number = digitsStart + 1;
-								const restLen5: number = digitsLen - 1;
+								const c4: rs.u8 = digits.data[digits.start + 0];
+								const rest5: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 								const mul2: rs.i64 | undefined = rs.i64CheckedMul(result, radix as rs.i64);
-								const _92: rs.u32 | undefined = toDigit$14z95r4(c4 as rs.char, radix);
+								const _93: rs.char = c4 as rs.char;
+								const _92: rs.u32 | undefined = toDigit$14z95r4(_93, radix);
 								if (_92 === undefined) {
 									return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 								}
@@ -578,21 +492,18 @@ export function fromAsciiBytesRadixImpl$0wzunhe(src: rs.ByteSlice, radix: rs.u32
 									return rs.Err({ kind: "NegOverflow" as rs.IntErrorKind });
 								}
 								result = _103;
-								digitsData = restData5;
-								digitsStart = restStart5;
-								digitsLen = restLen5;
+								digits = rest5;
 							}
 						}
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c3: rs.u8 = digitsData[digitsStart];
-							const restData4: Uint8Array = digitsData;
-							const restStart4: number = digitsStart + 1;
-							const restLen4: number = digitsLen - 1;
+							const c3: rs.u8 = digits.data[digits.start + 0];
+							const rest4: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							const mul: rs.i64 | undefined = rs.i64CheckedMul(result, radix as rs.i64);
-							const _67: rs.u32 | undefined = toDigit$14z95r4(c3 as rs.char, radix);
+							const _68: rs.char = c3 as rs.char;
+							const _67: rs.u32 | undefined = toDigit$14z95r4(_68, radix);
 							if (_67 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
@@ -606,48 +517,42 @@ export function fromAsciiBytesRadixImpl$0wzunhe(src: rs.ByteSlice, radix: rs.u32
 								return rs.Err({ kind: "PosOverflow" as rs.IntErrorKind });
 							}
 							result = _78;
-							digitsData = restData4;
-							digitsStart = restStart4;
-							digitsLen = restLen4;
+							digits = rest4;
 						}
 					}
 					if (!isPositive) {
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c2: rs.u8 = digitsData[digitsStart];
-							const restData3: Uint8Array = digitsData;
-							const restStart3: number = digitsStart + 1;
-							const restLen3: number = digitsLen - 1;
+							const c2: rs.u8 = digits.data[digits.start + 0];
+							const rest3: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							result = rs.i64WrappingMul(result, radix as rs.i64);
-							const _49: rs.u32 | undefined = toDigit$14z95r4(c2 as rs.char, radix);
+							const _50: rs.char = c2 as rs.char;
+							const _49: rs.u32 | undefined = toDigit$14z95r4(_50, radix);
 							if (_49 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
-							result = rs.i64WrappingSub(result, _49 as rs.i64);
-							digitsData = restData3;
-							digitsStart = restStart3;
-							digitsLen = restLen3;
+							const _58: rs.i64 = _49 as rs.i64;
+							result = rs.i64WrappingSub(result, _58);
+							digits = rest3;
 						}
 					}
 					while (true) {
-						if (!(digitsLen >= 1)) {
+						if (!(digits.length >= 1)) {
 							break b5;
 						}
-						const c: rs.u8 = digitsData[digitsStart];
-						const restData2: Uint8Array = digitsData;
-						const restStart2: number = digitsStart + 1;
-						const restLen2: number = digitsLen - 1;
+						const c: rs.u8 = digits.data[digits.start + 0];
+						const rest2: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 						result = rs.i64WrappingMul(result, radix as rs.i64);
-						const _32: rs.u32 | undefined = toDigit$14z95r4(c as rs.char, radix);
+						const _33: rs.char = c as rs.char;
+						const _32: rs.u32 | undefined = toDigit$14z95r4(_33, radix);
 						if (_32 === undefined) {
 							return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 						}
-						result = rs.i64WrappingAdd(result, _32 as rs.i64);
-						digitsData = restData2;
-						digitsStart = restStart2;
-						digitsLen = restLen2;
+						const _41: rs.i64 = _32 as rs.i64;
+						result = rs.i64WrappingAdd(result, _41);
+						digits = rest2;
 					}
 				}
 				return rs.Ok(result);
@@ -658,65 +563,50 @@ export function fromAsciiBytesRadixImpl$0wzunhe(src: rs.ByteSlice, radix: rs.u32
 	fromAsciiBytesRadixPanic(radix);
 }
 
-export function fromAsciiBytesRadixImpl$1amlmta(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.i8, rs.ParseIntError> {
-	let _12_0!: boolean;
-	let _12_1Data!: Uint8Array;
-	let _12_1Start!: number;
-	let _12_1Len!: number;
+export function fromAsciiBytesRadixImpl$13rxgi3(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.i8, rs.ParseIntError> {
+	let _12!: [boolean, rs.ByteSlice];
 	if (!(2 > radix)) {
 		if (!(radix > 36)) {
 			if (!(src.length === 0)) {
 				const isSignedTy: boolean = true;
 				if (src.length === 1) {
-					const value7 = src.data[src.start];
+					const value7 = src.data[src.start + 0];
 					if (value7 === 43 || value7 === 45) {
 						return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 					}
 				}
 				b3: {
 					if (src.length >= 1) {
-						const value8 = src.data[src.start];
+						const value8 = src.data[src.start + 0];
 						if (value8 === 43) {
-							_12_0 = true;
-							_12_1Data = src.data;
-							_12_1Start = src.start + 1;
-							_12_1Len = src.length - 1;
+							_12 = [true, rs.byteSliceRange(src, 1)] as [boolean, rs.ByteSlice];
 							break b3;
 						}
 						if (value8 === 45) {
-							const rest2: rs.ByteSlice = rs.byteSliceRange(src, 1);
+							const rest: rs.ByteSlice = rs.byteSliceRange(src, 1);
 							if (isSignedTy) {
-								_12_0 = false;
-								_12_1Data = rest2.data;
-								_12_1Start = rest2.start;
-								_12_1Len = rest2.length;
+								_12 = [false, rest] as [boolean, rs.ByteSlice];
 								break b3;
 							}
 						}
 					}
-					_12_0 = true;
-					_12_1Data = src.data;
-					_12_1Start = src.start;
-					_12_1Len = src.length;
+					_12 = [true, src] as [boolean, rs.ByteSlice];
 				}
-				const isPositive: boolean = _12_0;
-				let digitsData: Uint8Array = _12_1Data;
-				let digitsStart: number = _12_1Start;
-				let digitsLen: number = _12_1Len;
+				const isPositive: boolean = _12[0];
+				let digits: rs.ByteSlice = _12[1];
 				let result: rs.i8 = 0;
 				b5: {
-					if (!canNotOverflow$0bdyog2(radix, isSignedTy, digitsData, digitsStart, digitsLen)) {
+					if (!canNotOverflow$0u6vfnd(radix, isSignedTy, digits)) {
 						if (!isPositive) {
 							while (true) {
-								if (!(digitsLen >= 1)) {
+								if (!(digits.length >= 1)) {
 									break b5;
 								}
-								const c4: rs.u8 = digitsData[digitsStart];
-								const restData5: Uint8Array = digitsData;
-								const restStart5: number = digitsStart + 1;
-								const restLen5: number = digitsLen - 1;
+								const c4: rs.u8 = digits.data[digits.start + 0];
+								const rest5: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 								const mul2: rs.i8 | undefined = rs.i8CheckedMul(result, (radix << 24) >> 24);
-								const _92: rs.u32 | undefined = toDigit$14z95r4(c4 as rs.char, radix);
+								const _93: rs.char = c4 as rs.char;
+								const _92: rs.u32 | undefined = toDigit$14z95r4(_93, radix);
 								if (_92 === undefined) {
 									return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 								}
@@ -730,21 +620,18 @@ export function fromAsciiBytesRadixImpl$1amlmta(src: rs.ByteSlice, radix: rs.u32
 									return rs.Err({ kind: "NegOverflow" as rs.IntErrorKind });
 								}
 								result = _103;
-								digitsData = restData5;
-								digitsStart = restStart5;
-								digitsLen = restLen5;
+								digits = rest5;
 							}
 						}
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c3: rs.u8 = digitsData[digitsStart];
-							const restData4: Uint8Array = digitsData;
-							const restStart4: number = digitsStart + 1;
-							const restLen4: number = digitsLen - 1;
+							const c3: rs.u8 = digits.data[digits.start + 0];
+							const rest4: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							const mul: rs.i8 | undefined = rs.i8CheckedMul(result, (radix << 24) >> 24);
-							const _67: rs.u32 | undefined = toDigit$14z95r4(c3 as rs.char, radix);
+							const _68: rs.char = c3 as rs.char;
+							const _67: rs.u32 | undefined = toDigit$14z95r4(_68, radix);
 							if (_67 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
@@ -758,48 +645,42 @@ export function fromAsciiBytesRadixImpl$1amlmta(src: rs.ByteSlice, radix: rs.u32
 								return rs.Err({ kind: "PosOverflow" as rs.IntErrorKind });
 							}
 							result = _78;
-							digitsData = restData4;
-							digitsStart = restStart4;
-							digitsLen = restLen4;
+							digits = rest4;
 						}
 					}
 					if (!isPositive) {
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c2: rs.u8 = digitsData[digitsStart];
-							const restData3: Uint8Array = digitsData;
-							const restStart3: number = digitsStart + 1;
-							const restLen3: number = digitsLen - 1;
+							const c2: rs.u8 = digits.data[digits.start + 0];
+							const rest3: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							result = rs.i8WrappingMul(result, (radix << 24) >> 24);
-							const _49: rs.u32 | undefined = toDigit$14z95r4(c2 as rs.char, radix);
+							const _50: rs.char = c2 as rs.char;
+							const _49: rs.u32 | undefined = toDigit$14z95r4(_50, radix);
 							if (_49 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
-							result = rs.i8WrappingSub(result, (_49 << 24) >> 24);
-							digitsData = restData3;
-							digitsStart = restStart3;
-							digitsLen = restLen3;
+							const _58: rs.i8 = (_49 << 24) >> 24;
+							result = rs.i8WrappingSub(result, _58);
+							digits = rest3;
 						}
 					}
 					while (true) {
-						if (!(digitsLen >= 1)) {
+						if (!(digits.length >= 1)) {
 							break b5;
 						}
-						const c: rs.u8 = digitsData[digitsStart];
-						const restData2: Uint8Array = digitsData;
-						const restStart2: number = digitsStart + 1;
-						const restLen2: number = digitsLen - 1;
+						const c: rs.u8 = digits.data[digits.start + 0];
+						const rest2: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 						result = rs.i8WrappingMul(result, (radix << 24) >> 24);
-						const _32: rs.u32 | undefined = toDigit$14z95r4(c as rs.char, radix);
+						const _33: rs.char = c as rs.char;
+						const _32: rs.u32 | undefined = toDigit$14z95r4(_33, radix);
 						if (_32 === undefined) {
 							return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 						}
-						result = rs.i8WrappingAdd(result, (_32 << 24) >> 24);
-						digitsData = restData2;
-						digitsStart = restStart2;
-						digitsLen = restLen2;
+						const _41: rs.i8 = (_32 << 24) >> 24;
+						result = rs.i8WrappingAdd(result, _41);
+						digits = rest2;
 					}
 				}
 				return rs.Ok(result);
@@ -810,65 +691,50 @@ export function fromAsciiBytesRadixImpl$1amlmta(src: rs.ByteSlice, radix: rs.u32
 	fromAsciiBytesRadixPanic(radix);
 }
 
-export function fromAsciiBytesRadixImpl$0d7us41(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.isize, rs.ParseIntError> {
-	let _12_0!: boolean;
-	let _12_1Data!: Uint8Array;
-	let _12_1Start!: number;
-	let _12_1Len!: number;
+export function fromAsciiBytesRadixImpl$1mutuhi(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.isize, rs.ParseIntError> {
+	let _12!: [boolean, rs.ByteSlice];
 	if (!(2 > radix)) {
 		if (!(radix > 36)) {
 			if (!(src.length === 0)) {
 				const isSignedTy: boolean = true;
 				if (src.length === 1) {
-					const value7 = src.data[src.start];
+					const value7 = src.data[src.start + 0];
 					if (value7 === 43 || value7 === 45) {
 						return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 					}
 				}
 				b3: {
 					if (src.length >= 1) {
-						const value8 = src.data[src.start];
+						const value8 = src.data[src.start + 0];
 						if (value8 === 43) {
-							_12_0 = true;
-							_12_1Data = src.data;
-							_12_1Start = src.start + 1;
-							_12_1Len = src.length - 1;
+							_12 = [true, rs.byteSliceRange(src, 1)] as [boolean, rs.ByteSlice];
 							break b3;
 						}
 						if (value8 === 45) {
-							const rest2: rs.ByteSlice = rs.byteSliceRange(src, 1);
+							const rest: rs.ByteSlice = rs.byteSliceRange(src, 1);
 							if (isSignedTy) {
-								_12_0 = false;
-								_12_1Data = rest2.data;
-								_12_1Start = rest2.start;
-								_12_1Len = rest2.length;
+								_12 = [false, rest] as [boolean, rs.ByteSlice];
 								break b3;
 							}
 						}
 					}
-					_12_0 = true;
-					_12_1Data = src.data;
-					_12_1Start = src.start;
-					_12_1Len = src.length;
+					_12 = [true, src] as [boolean, rs.ByteSlice];
 				}
-				const isPositive: boolean = _12_0;
-				let digitsData: Uint8Array = _12_1Data;
-				let digitsStart: number = _12_1Start;
-				let digitsLen: number = _12_1Len;
+				const isPositive: boolean = _12[0];
+				let digits: rs.ByteSlice = _12[1];
 				let result: rs.isize = 0;
 				b5: {
-					if (!canNotOverflow$14pvtu0(radix, isSignedTy, digitsData, digitsStart, digitsLen)) {
+					if (!canNotOverflow$17ktzzi(radix, isSignedTy, digits)) {
 						if (!isPositive) {
 							while (true) {
-								if (!(digitsLen >= 1)) {
+								if (!(digits.length >= 1)) {
 									break b5;
 								}
-								const c4: rs.u8 = digitsData[digitsStart];
-								const restData5: Uint8Array = digitsData;
-								const restStart5: number = digitsStart + 1;
-								const restLen5: number = digitsLen - 1;
+								const c4: rs.u8 = digits.data[digits.start + 0];
+								const rest5: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 								const mul2: rs.isize | undefined = rs.isizeCheckedMul(result, radix | 0);
-								const _92: rs.u32 | undefined = toDigit$14z95r4(c4 as rs.char, radix);
+								const _93: rs.char = c4 as rs.char;
+								const _92: rs.u32 | undefined = toDigit$14z95r4(_93, radix);
 								if (_92 === undefined) {
 									return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 								}
@@ -882,21 +748,18 @@ export function fromAsciiBytesRadixImpl$0d7us41(src: rs.ByteSlice, radix: rs.u32
 									return rs.Err({ kind: "NegOverflow" as rs.IntErrorKind });
 								}
 								result = _103;
-								digitsData = restData5;
-								digitsStart = restStart5;
-								digitsLen = restLen5;
+								digits = rest5;
 							}
 						}
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c3: rs.u8 = digitsData[digitsStart];
-							const restData4: Uint8Array = digitsData;
-							const restStart4: number = digitsStart + 1;
-							const restLen4: number = digitsLen - 1;
+							const c3: rs.u8 = digits.data[digits.start + 0];
+							const rest4: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							const mul: rs.isize | undefined = rs.isizeCheckedMul(result, radix | 0);
-							const _67: rs.u32 | undefined = toDigit$14z95r4(c3 as rs.char, radix);
+							const _68: rs.char = c3 as rs.char;
+							const _67: rs.u32 | undefined = toDigit$14z95r4(_68, radix);
 							if (_67 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
@@ -910,48 +773,42 @@ export function fromAsciiBytesRadixImpl$0d7us41(src: rs.ByteSlice, radix: rs.u32
 								return rs.Err({ kind: "PosOverflow" as rs.IntErrorKind });
 							}
 							result = _78;
-							digitsData = restData4;
-							digitsStart = restStart4;
-							digitsLen = restLen4;
+							digits = rest4;
 						}
 					}
 					if (!isPositive) {
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c2: rs.u8 = digitsData[digitsStart];
-							const restData3: Uint8Array = digitsData;
-							const restStart3: number = digitsStart + 1;
-							const restLen3: number = digitsLen - 1;
+							const c2: rs.u8 = digits.data[digits.start + 0];
+							const rest3: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							result = rs.isizeWrappingMul(result, radix | 0);
-							const _49: rs.u32 | undefined = toDigit$14z95r4(c2 as rs.char, radix);
+							const _50: rs.char = c2 as rs.char;
+							const _49: rs.u32 | undefined = toDigit$14z95r4(_50, radix);
 							if (_49 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
-							result = rs.isizeWrappingSub(result, _49 | 0);
-							digitsData = restData3;
-							digitsStart = restStart3;
-							digitsLen = restLen3;
+							const _58: rs.isize = _49 | 0;
+							result = rs.isizeWrappingSub(result, _58);
+							digits = rest3;
 						}
 					}
 					while (true) {
-						if (!(digitsLen >= 1)) {
+						if (!(digits.length >= 1)) {
 							break b5;
 						}
-						const c: rs.u8 = digitsData[digitsStart];
-						const restData2: Uint8Array = digitsData;
-						const restStart2: number = digitsStart + 1;
-						const restLen2: number = digitsLen - 1;
+						const c: rs.u8 = digits.data[digits.start + 0];
+						const rest2: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 						result = rs.isizeWrappingMul(result, radix | 0);
-						const _32: rs.u32 | undefined = toDigit$14z95r4(c as rs.char, radix);
+						const _33: rs.char = c as rs.char;
+						const _32: rs.u32 | undefined = toDigit$14z95r4(_33, radix);
 						if (_32 === undefined) {
 							return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 						}
-						result = rs.isizeWrappingAdd(result, _32 | 0);
-						digitsData = restData2;
-						digitsStart = restStart2;
-						digitsLen = restLen2;
+						const _41: rs.isize = _32 | 0;
+						result = rs.isizeWrappingAdd(result, _41);
+						digits = rest2;
 					}
 				}
 				return rs.Ok(result);
@@ -962,113 +819,104 @@ export function fromAsciiBytesRadixImpl$0d7us41(src: rs.ByteSlice, radix: rs.u32
 	fromAsciiBytesRadixPanic(radix);
 }
 
-export function fromStr$1el0yvy(src: string): rs.Result<rs.i128, rs.ParseIntError> {
-	return fromStrRadix$0cysu2u(src, 10);
+export function fromStr$027mcz6(src: string): rs.Result<rs.i128, rs.ParseIntError> {
+	return fromStrRadix$0k9ipa6(src, 10);
 }
 
-export function fromStr$0ehcbzz(src: string): rs.Result<rs.i16, rs.ParseIntError> {
-	return fromStrRadix$19vdb8q(src, 10);
+export function fromStr$1jycxvw(src: string): rs.Result<rs.i16, rs.ParseIntError> {
+	return fromStrRadix$1arusl0(src, 10);
 }
 
-export function fromStr$1ckv470(src: string): rs.Result<rs.i32, rs.ParseIntError> {
-	return fromStrRadix$1ct8u92(src, 10);
+export function fromStr$0wyxnp7(src: string): rs.Result<rs.i32, rs.ParseIntError> {
+	return fromStrRadix$0imjqda(src, 10);
 }
 
-export function fromStr$00n8jbp(src: string): rs.Result<rs.i64, rs.ParseIntError> {
-	return fromStrRadix$04fc4zz(src, 10);
+export function fromStr$16b5kh6(src: string): rs.Result<rs.i64, rs.ParseIntError> {
+	return fromStrRadix$0xu3i8l(src, 10);
 }
 
-export function fromStr$1amqoj7(src: string): rs.Result<rs.i8, rs.ParseIntError> {
-	return fromStrRadix$0qyezqs(src, 10);
+export function fromStr$157q9ls(src: string): rs.Result<rs.i8, rs.ParseIntError> {
+	return fromStrRadix$1o8inau(src, 10);
 }
 
-export function fromStr$0ytcpik(src: string): rs.Result<rs.isize, rs.ParseIntError> {
-	return fromStrRadix$1nys6eo(src, 10);
+export function fromStr$0bgj4gx(src: string): rs.Result<rs.isize, rs.ParseIntError> {
+	return fromStrRadix$18pxtrc(src, 10);
 }
 
-export function fromStrRadix$0cysu2u(src: string, radix: rs.u32): rs.Result<rs.i128, rs.ParseIntError> {
-	return fromAsciiBytesRadixImpl$1r0rye7(rs.stringAsBytes(src), radix);
+export function fromStrRadix$0k9ipa6(src: string, radix: rs.u32): rs.Result<rs.i128, rs.ParseIntError> {
+	const _3: rs.ByteSlice = rs.stringAsBytes(src);
+	return fromAsciiBytesRadixImpl$025hgrp(_3, radix);
 }
 
-export function fromStrRadix$19vdb8q(src: string, radix: rs.u32): rs.Result<rs.i16, rs.ParseIntError> {
-	return fromAsciiBytesRadixImpl$1gthu8q(rs.stringAsBytes(src), radix);
+export function fromStrRadix$1arusl0(src: string, radix: rs.u32): rs.Result<rs.i16, rs.ParseIntError> {
+	const _3: rs.ByteSlice = rs.stringAsBytes(src);
+	return fromAsciiBytesRadixImpl$19powx6(_3, radix);
 }
 
-export function fromStrRadix$1ct8u92(src: string, radix: rs.u32): rs.Result<rs.i32, rs.ParseIntError> {
-	return fromAsciiBytesRadixImpl$07oe1fj(rs.stringAsBytes(src), radix);
+export function fromStrRadix$0imjqda(src: string, radix: rs.u32): rs.Result<rs.i32, rs.ParseIntError> {
+	const _3: rs.ByteSlice = rs.stringAsBytes(src);
+	return fromAsciiBytesRadixImpl$0otyaid(_3, radix);
 }
 
-export function fromStrRadix$04fc4zz(src: string, radix: rs.u32): rs.Result<rs.i64, rs.ParseIntError> {
-	return fromAsciiBytesRadixImpl$0wzunhe(rs.stringAsBytes(src), radix);
+export function fromStrRadix$0xu3i8l(src: string, radix: rs.u32): rs.Result<rs.i64, rs.ParseIntError> {
+	const _3: rs.ByteSlice = rs.stringAsBytes(src);
+	return fromAsciiBytesRadixImpl$042zi41(_3, radix);
 }
 
-export function fromStrRadix$0qyezqs(src: string, radix: rs.u32): rs.Result<rs.i8, rs.ParseIntError> {
-	return fromAsciiBytesRadixImpl$1amlmta(rs.stringAsBytes(src), radix);
+export function fromStrRadix$1o8inau(src: string, radix: rs.u32): rs.Result<rs.i8, rs.ParseIntError> {
+	const _3: rs.ByteSlice = rs.stringAsBytes(src);
+	return fromAsciiBytesRadixImpl$13rxgi3(_3, radix);
 }
 
-export function fromStrRadix$1nys6eo(src: string, radix: rs.u32): rs.Result<rs.isize, rs.ParseIntError> {
-	return fromAsciiBytesRadixImpl$0d7us41(rs.stringAsBytes(src), radix);
+export function fromStrRadix$18pxtrc(src: string, radix: rs.u32): rs.Result<rs.isize, rs.ParseIntError> {
+	const _3: rs.ByteSlice = rs.stringAsBytes(src);
+	return fromAsciiBytesRadixImpl$1mutuhi(_3, radix);
 }
 
-export function fromAsciiBytesRadixImpl$0paozdl(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.u128, rs.ParseIntError> {
-	let _12_0!: boolean;
-	let _12_1Data!: Uint8Array;
-	let _12_1Start!: number;
-	let _12_1Len!: number;
+export function fromAsciiBytesRadixImpl$1qec5t6(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.u128, rs.ParseIntError> {
+	let _12!: [boolean, rs.ByteSlice];
 	if (!(2 > radix)) {
 		if (!(radix > 36)) {
 			if (!(src.length === 0)) {
 				const isSignedTy: boolean = rs.u128Gt(0, 0);
 				if (src.length === 1) {
-					const value7 = src.data[src.start];
+					const value7 = src.data[src.start + 0];
 					if (value7 === 43 || value7 === 45) {
 						return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 					}
 				}
 				b3: {
 					if (src.length >= 1) {
-						const value8 = src.data[src.start];
+						const value8 = src.data[src.start + 0];
 						if (value8 === 43) {
-							_12_0 = true;
-							_12_1Data = src.data;
-							_12_1Start = src.start + 1;
-							_12_1Len = src.length - 1;
+							_12 = [true, rs.byteSliceRange(src, 1)] as [boolean, rs.ByteSlice];
 							break b3;
 						}
 						if (value8 === 45) {
-							const rest2: rs.ByteSlice = rs.byteSliceRange(src, 1);
+							const rest: rs.ByteSlice = rs.byteSliceRange(src, 1);
 							if (isSignedTy) {
-								_12_0 = false;
-								_12_1Data = rest2.data;
-								_12_1Start = rest2.start;
-								_12_1Len = rest2.length;
+								_12 = [false, rest] as [boolean, rs.ByteSlice];
 								break b3;
 							}
 						}
 					}
-					_12_0 = true;
-					_12_1Data = src.data;
-					_12_1Start = src.start;
-					_12_1Len = src.length;
+					_12 = [true, src] as [boolean, rs.ByteSlice];
 				}
-				const isPositive: boolean = _12_0;
-				let digitsData: Uint8Array = _12_1Data;
-				let digitsStart: number = _12_1Start;
-				let digitsLen: number = _12_1Len;
+				const isPositive: boolean = _12[0];
+				let digits: rs.ByteSlice = _12[1];
 				let result: rs.u128 = 0;
 				b5: {
-					if (!canNotOverflow$05izqtt(radix, isSignedTy, digitsData, digitsStart, digitsLen)) {
+					if (!canNotOverflow$0isvf14(radix, isSignedTy, digits)) {
 						if (!isPositive) {
 							while (true) {
-								if (!(digitsLen >= 1)) {
+								if (!(digits.length >= 1)) {
 									break b5;
 								}
-								const c4: rs.u8 = digitsData[digitsStart];
-								const restData5: Uint8Array = digitsData;
-								const restStart5: number = digitsStart + 1;
-								const restLen5: number = digitsLen - 1;
+								const c4: rs.u8 = digits.data[digits.start + 0];
+								const rest5: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 								const mul2: rs.u128 | undefined = rs.u128CheckedMul(result, radix as rs.u128);
-								const _92: rs.u32 | undefined = toDigit$14z95r4(c4 as rs.char, radix);
+								const _93: rs.char = c4 as rs.char;
+								const _92: rs.u32 | undefined = toDigit$14z95r4(_93, radix);
 								if (_92 === undefined) {
 									return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 								}
@@ -1082,21 +930,18 @@ export function fromAsciiBytesRadixImpl$0paozdl(src: rs.ByteSlice, radix: rs.u32
 									return rs.Err({ kind: "NegOverflow" as rs.IntErrorKind });
 								}
 								result = _103;
-								digitsData = restData5;
-								digitsStart = restStart5;
-								digitsLen = restLen5;
+								digits = rest5;
 							}
 						}
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c3: rs.u8 = digitsData[digitsStart];
-							const restData4: Uint8Array = digitsData;
-							const restStart4: number = digitsStart + 1;
-							const restLen4: number = digitsLen - 1;
+							const c3: rs.u8 = digits.data[digits.start + 0];
+							const rest4: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							const mul: rs.u128 | undefined = rs.u128CheckedMul(result, radix as rs.u128);
-							const _67: rs.u32 | undefined = toDigit$14z95r4(c3 as rs.char, radix);
+							const _68: rs.char = c3 as rs.char;
+							const _67: rs.u32 | undefined = toDigit$14z95r4(_68, radix);
 							if (_67 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
@@ -1110,48 +955,42 @@ export function fromAsciiBytesRadixImpl$0paozdl(src: rs.ByteSlice, radix: rs.u32
 								return rs.Err({ kind: "PosOverflow" as rs.IntErrorKind });
 							}
 							result = _78;
-							digitsData = restData4;
-							digitsStart = restStart4;
-							digitsLen = restLen4;
+							digits = rest4;
 						}
 					}
 					if (!isPositive) {
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c2: rs.u8 = digitsData[digitsStart];
-							const restData3: Uint8Array = digitsData;
-							const restStart3: number = digitsStart + 1;
-							const restLen3: number = digitsLen - 1;
+							const c2: rs.u8 = digits.data[digits.start + 0];
+							const rest3: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							result = rs.u128WrappingMul(result, radix as rs.u128);
-							const _49: rs.u32 | undefined = toDigit$14z95r4(c2 as rs.char, radix);
+							const _50: rs.char = c2 as rs.char;
+							const _49: rs.u32 | undefined = toDigit$14z95r4(_50, radix);
 							if (_49 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
-							result = rs.u128WrappingSub(result, _49 as rs.u128);
-							digitsData = restData3;
-							digitsStart = restStart3;
-							digitsLen = restLen3;
+							const _58: rs.u128 = _49 as rs.u128;
+							result = rs.u128WrappingSub(result, _58);
+							digits = rest3;
 						}
 					}
 					while (true) {
-						if (!(digitsLen >= 1)) {
+						if (!(digits.length >= 1)) {
 							break b5;
 						}
-						const c: rs.u8 = digitsData[digitsStart];
-						const restData2: Uint8Array = digitsData;
-						const restStart2: number = digitsStart + 1;
-						const restLen2: number = digitsLen - 1;
+						const c: rs.u8 = digits.data[digits.start + 0];
+						const rest2: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 						result = rs.u128WrappingMul(result, radix as rs.u128);
-						const _32: rs.u32 | undefined = toDigit$14z95r4(c as rs.char, radix);
+						const _33: rs.char = c as rs.char;
+						const _32: rs.u32 | undefined = toDigit$14z95r4(_33, radix);
 						if (_32 === undefined) {
 							return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 						}
-						result = rs.u128WrappingAdd(result, _32 as rs.u128);
-						digitsData = restData2;
-						digitsStart = restStart2;
-						digitsLen = restLen2;
+						const _41: rs.u128 = _32 as rs.u128;
+						result = rs.u128WrappingAdd(result, _41);
+						digits = rest2;
 					}
 				}
 				return rs.Ok(result);
@@ -1162,65 +1001,50 @@ export function fromAsciiBytesRadixImpl$0paozdl(src: rs.ByteSlice, radix: rs.u32
 	fromAsciiBytesRadixPanic(radix);
 }
 
-export function fromAsciiBytesRadixImpl$0wd05by(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.u16, rs.ParseIntError> {
-	let _12_0!: boolean;
-	let _12_1Data!: Uint8Array;
-	let _12_1Start!: number;
-	let _12_1Len!: number;
+export function fromAsciiBytesRadixImpl$0zqwe7z(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.u16, rs.ParseIntError> {
+	let _12!: [boolean, rs.ByteSlice];
 	if (!(2 > radix)) {
 		if (!(radix > 36)) {
 			if (!(src.length === 0)) {
 				const isSignedTy: boolean = false;
 				if (src.length === 1) {
-					const value7 = src.data[src.start];
+					const value7 = src.data[src.start + 0];
 					if (value7 === 43 || value7 === 45) {
 						return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 					}
 				}
 				b3: {
 					if (src.length >= 1) {
-						const value8 = src.data[src.start];
+						const value8 = src.data[src.start + 0];
 						if (value8 === 43) {
-							_12_0 = true;
-							_12_1Data = src.data;
-							_12_1Start = src.start + 1;
-							_12_1Len = src.length - 1;
+							_12 = [true, rs.byteSliceRange(src, 1)] as [boolean, rs.ByteSlice];
 							break b3;
 						}
 						if (value8 === 45) {
-							const rest2: rs.ByteSlice = rs.byteSliceRange(src, 1);
+							const rest: rs.ByteSlice = rs.byteSliceRange(src, 1);
 							if (isSignedTy) {
-								_12_0 = false;
-								_12_1Data = rest2.data;
-								_12_1Start = rest2.start;
-								_12_1Len = rest2.length;
+								_12 = [false, rest] as [boolean, rs.ByteSlice];
 								break b3;
 							}
 						}
 					}
-					_12_0 = true;
-					_12_1Data = src.data;
-					_12_1Start = src.start;
-					_12_1Len = src.length;
+					_12 = [true, src] as [boolean, rs.ByteSlice];
 				}
-				const isPositive: boolean = _12_0;
-				let digitsData: Uint8Array = _12_1Data;
-				let digitsStart: number = _12_1Start;
-				let digitsLen: number = _12_1Len;
+				const isPositive: boolean = _12[0];
+				let digits: rs.ByteSlice = _12[1];
 				let result: rs.u16 = 0;
 				b5: {
-					if (!canNotOverflow$0du5ub4(radix, isSignedTy, digitsData, digitsStart, digitsLen)) {
+					if (!canNotOverflow$1ezk8ts(radix, isSignedTy, digits)) {
 						if (!isPositive) {
 							while (true) {
-								if (!(digitsLen >= 1)) {
+								if (!(digits.length >= 1)) {
 									break b5;
 								}
-								const c4: rs.u8 = digitsData[digitsStart];
-								const restData5: Uint8Array = digitsData;
-								const restStart5: number = digitsStart + 1;
-								const restLen5: number = digitsLen - 1;
+								const c4: rs.u8 = digits.data[digits.start + 0];
+								const rest5: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 								const mul2: rs.u16 | undefined = rs.u16CheckedMul(result, radix & 0xffff);
-								const _92: rs.u32 | undefined = toDigit$14z95r4(c4 as rs.char, radix);
+								const _93: rs.char = c4 as rs.char;
+								const _92: rs.u32 | undefined = toDigit$14z95r4(_93, radix);
 								if (_92 === undefined) {
 									return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 								}
@@ -1234,21 +1058,18 @@ export function fromAsciiBytesRadixImpl$0wd05by(src: rs.ByteSlice, radix: rs.u32
 									return rs.Err({ kind: "NegOverflow" as rs.IntErrorKind });
 								}
 								result = _103;
-								digitsData = restData5;
-								digitsStart = restStart5;
-								digitsLen = restLen5;
+								digits = rest5;
 							}
 						}
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c3: rs.u8 = digitsData[digitsStart];
-							const restData4: Uint8Array = digitsData;
-							const restStart4: number = digitsStart + 1;
-							const restLen4: number = digitsLen - 1;
+							const c3: rs.u8 = digits.data[digits.start + 0];
+							const rest4: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							const mul: rs.u16 | undefined = rs.u16CheckedMul(result, radix & 0xffff);
-							const _67: rs.u32 | undefined = toDigit$14z95r4(c3 as rs.char, radix);
+							const _68: rs.char = c3 as rs.char;
+							const _67: rs.u32 | undefined = toDigit$14z95r4(_68, radix);
 							if (_67 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
@@ -1262,48 +1083,42 @@ export function fromAsciiBytesRadixImpl$0wd05by(src: rs.ByteSlice, radix: rs.u32
 								return rs.Err({ kind: "PosOverflow" as rs.IntErrorKind });
 							}
 							result = _78;
-							digitsData = restData4;
-							digitsStart = restStart4;
-							digitsLen = restLen4;
+							digits = rest4;
 						}
 					}
 					if (!isPositive) {
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c2: rs.u8 = digitsData[digitsStart];
-							const restData3: Uint8Array = digitsData;
-							const restStart3: number = digitsStart + 1;
-							const restLen3: number = digitsLen - 1;
+							const c2: rs.u8 = digits.data[digits.start + 0];
+							const rest3: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							result = rs.u16WrappingMul(result, radix & 0xffff);
-							const _49: rs.u32 | undefined = toDigit$14z95r4(c2 as rs.char, radix);
+							const _50: rs.char = c2 as rs.char;
+							const _49: rs.u32 | undefined = toDigit$14z95r4(_50, radix);
 							if (_49 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
-							result = rs.u16WrappingSub(result, _49 & 0xffff);
-							digitsData = restData3;
-							digitsStart = restStart3;
-							digitsLen = restLen3;
+							const _58: rs.u16 = _49 & 0xffff;
+							result = rs.u16WrappingSub(result, _58);
+							digits = rest3;
 						}
 					}
 					while (true) {
-						if (!(digitsLen >= 1)) {
+						if (!(digits.length >= 1)) {
 							break b5;
 						}
-						const c: rs.u8 = digitsData[digitsStart];
-						const restData2: Uint8Array = digitsData;
-						const restStart2: number = digitsStart + 1;
-						const restLen2: number = digitsLen - 1;
+						const c: rs.u8 = digits.data[digits.start + 0];
+						const rest2: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 						result = rs.u16WrappingMul(result, radix & 0xffff);
-						const _32: rs.u32 | undefined = toDigit$14z95r4(c as rs.char, radix);
+						const _33: rs.char = c as rs.char;
+						const _32: rs.u32 | undefined = toDigit$14z95r4(_33, radix);
 						if (_32 === undefined) {
 							return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 						}
-						result = rs.u16WrappingAdd(result, _32 & 0xffff);
-						digitsData = restData2;
-						digitsStart = restStart2;
-						digitsLen = restLen2;
+						const _41: rs.u16 = _32 & 0xffff;
+						result = rs.u16WrappingAdd(result, _41);
+						digits = rest2;
 					}
 				}
 				return rs.Ok(result);
@@ -1314,65 +1129,50 @@ export function fromAsciiBytesRadixImpl$0wd05by(src: rs.ByteSlice, radix: rs.u32
 	fromAsciiBytesRadixPanic(radix);
 }
 
-export function fromAsciiBytesRadixImpl$15o252c(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.u32, rs.ParseIntError> {
-	let _12_0!: boolean;
-	let _12_1Data!: Uint8Array;
-	let _12_1Start!: number;
-	let _12_1Len!: number;
+export function fromAsciiBytesRadixImpl$04bnk9q(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.u32, rs.ParseIntError> {
+	let _12!: [boolean, rs.ByteSlice];
 	if (!(2 > radix)) {
 		if (!(radix > 36)) {
 			if (!(src.length === 0)) {
 				const isSignedTy: boolean = false;
 				if (src.length === 1) {
-					const value5 = src.data[src.start];
+					const value5 = src.data[src.start + 0];
 					if (value5 === 43 || value5 === 45) {
 						return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 					}
 				}
 				b3: {
 					if (src.length >= 1) {
-						const value6 = src.data[src.start];
+						const value6 = src.data[src.start + 0];
 						if (value6 === 43) {
-							_12_0 = true;
-							_12_1Data = src.data;
-							_12_1Start = src.start + 1;
-							_12_1Len = src.length - 1;
+							_12 = [true, rs.byteSliceRange(src, 1)] as [boolean, rs.ByteSlice];
 							break b3;
 						}
 						if (value6 === 45) {
-							const rest2: rs.ByteSlice = rs.byteSliceRange(src, 1);
+							const rest: rs.ByteSlice = rs.byteSliceRange(src, 1);
 							if (isSignedTy) {
-								_12_0 = false;
-								_12_1Data = rest2.data;
-								_12_1Start = rest2.start;
-								_12_1Len = rest2.length;
+								_12 = [false, rest] as [boolean, rs.ByteSlice];
 								break b3;
 							}
 						}
 					}
-					_12_0 = true;
-					_12_1Data = src.data;
-					_12_1Start = src.start;
-					_12_1Len = src.length;
+					_12 = [true, src] as [boolean, rs.ByteSlice];
 				}
-				const isPositive: boolean = _12_0;
-				let digitsData: Uint8Array = _12_1Data;
-				let digitsStart: number = _12_1Start;
-				let digitsLen: number = _12_1Len;
+				const isPositive: boolean = _12[0];
+				let digits: rs.ByteSlice = _12[1];
 				let result: rs.u32 = 0;
 				b5: {
-					if (!canNotOverflow$14pvtu0(radix, isSignedTy, digitsData, digitsStart, digitsLen)) {
+					if (!canNotOverflow$17ktzzi(radix, isSignedTy, digits)) {
 						if (!isPositive) {
 							while (true) {
-								if (!(digitsLen >= 1)) {
+								if (!(digits.length >= 1)) {
 									break b5;
 								}
-								const c4: rs.u8 = digitsData[digitsStart];
-								const restData5: Uint8Array = digitsData;
-								const restStart5: number = digitsStart + 1;
-								const restLen5: number = digitsLen - 1;
+								const c4: rs.u8 = digits.data[digits.start + 0];
+								const rest5: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 								const mul2: rs.u32 | undefined = rs.u32CheckedMul(result, radix);
-								const _84: rs.u32 | undefined = toDigit$14z95r4(c4 as rs.char, radix);
+								const _85: rs.char = c4 as rs.char;
+								const _84: rs.u32 | undefined = toDigit$14z95r4(_85, radix);
 								if (_84 === undefined) {
 									return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 								}
@@ -1386,21 +1186,18 @@ export function fromAsciiBytesRadixImpl$15o252c(src: rs.ByteSlice, radix: rs.u32
 									return rs.Err({ kind: "NegOverflow" as rs.IntErrorKind });
 								}
 								result = _95;
-								digitsData = restData5;
-								digitsStart = restStart5;
-								digitsLen = restLen5;
+								digits = rest5;
 							}
 						}
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c3: rs.u8 = digitsData[digitsStart];
-							const restData4: Uint8Array = digitsData;
-							const restStart4: number = digitsStart + 1;
-							const restLen4: number = digitsLen - 1;
+							const c3: rs.u8 = digits.data[digits.start + 0];
+							const rest4: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							const mul: rs.u32 | undefined = rs.u32CheckedMul(result, radix);
-							const _61: rs.u32 | undefined = toDigit$14z95r4(c3 as rs.char, radix);
+							const _62: rs.char = c3 as rs.char;
+							const _61: rs.u32 | undefined = toDigit$14z95r4(_62, radix);
 							if (_61 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
@@ -1414,48 +1211,42 @@ export function fromAsciiBytesRadixImpl$15o252c(src: rs.ByteSlice, radix: rs.u32
 								return rs.Err({ kind: "PosOverflow" as rs.IntErrorKind });
 							}
 							result = _72;
-							digitsData = restData4;
-							digitsStart = restStart4;
-							digitsLen = restLen4;
+							digits = rest4;
 						}
 					}
 					if (!isPositive) {
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c2: rs.u8 = digitsData[digitsStart];
-							const restData3: Uint8Array = digitsData;
-							const restStart3: number = digitsStart + 1;
-							const restLen3: number = digitsLen - 1;
+							const c2: rs.u8 = digits.data[digits.start + 0];
+							const rest3: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							result = rs.u32WrappingMul(result, radix);
-							const _46: rs.u32 | undefined = toDigit$14z95r4(c2 as rs.char, radix);
+							const _47: rs.char = c2 as rs.char;
+							const _46: rs.u32 | undefined = toDigit$14z95r4(_47, radix);
 							if (_46 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
-							result = rs.u32WrappingSub(result, _46);
-							digitsData = restData3;
-							digitsStart = restStart3;
-							digitsLen = restLen3;
+							const x2: rs.u32 = _46;
+							result = rs.u32WrappingSub(result, x2);
+							digits = rest3;
 						}
 					}
 					while (true) {
-						if (!(digitsLen >= 1)) {
+						if (!(digits.length >= 1)) {
 							break b5;
 						}
-						const c: rs.u8 = digitsData[digitsStart];
-						const restData2: Uint8Array = digitsData;
-						const restStart2: number = digitsStart + 1;
-						const restLen2: number = digitsLen - 1;
+						const c: rs.u8 = digits.data[digits.start + 0];
+						const rest2: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 						result = rs.u32WrappingMul(result, radix);
-						const _31: rs.u32 | undefined = toDigit$14z95r4(c as rs.char, radix);
+						const _32: rs.char = c as rs.char;
+						const _31: rs.u32 | undefined = toDigit$14z95r4(_32, radix);
 						if (_31 === undefined) {
 							return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 						}
-						result = rs.u32WrappingAdd(result, _31);
-						digitsData = restData2;
-						digitsStart = restStart2;
-						digitsLen = restLen2;
+						const x: rs.u32 = _31;
+						result = rs.u32WrappingAdd(result, x);
+						digits = rest2;
 					}
 				}
 				return rs.Ok(result);
@@ -1466,65 +1257,50 @@ export function fromAsciiBytesRadixImpl$15o252c(src: rs.ByteSlice, radix: rs.u32
 	fromAsciiBytesRadixPanic(radix);
 }
 
-export function fromAsciiBytesRadixImpl$1qq4qjp(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.u64, rs.ParseIntError> {
-	let _12_0!: boolean;
-	let _12_1Data!: Uint8Array;
-	let _12_1Start!: number;
-	let _12_1Len!: number;
+export function fromAsciiBytesRadixImpl$0ae3rid(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.u64, rs.ParseIntError> {
+	let _12!: [boolean, rs.ByteSlice];
 	if (!(2 > radix)) {
 		if (!(radix > 36)) {
 			if (!(src.length === 0)) {
 				const isSignedTy: boolean = rs.u64Gt(0, 0);
 				if (src.length === 1) {
-					const value7 = src.data[src.start];
+					const value7 = src.data[src.start + 0];
 					if (value7 === 43 || value7 === 45) {
 						return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 					}
 				}
 				b3: {
 					if (src.length >= 1) {
-						const value8 = src.data[src.start];
+						const value8 = src.data[src.start + 0];
 						if (value8 === 43) {
-							_12_0 = true;
-							_12_1Data = src.data;
-							_12_1Start = src.start + 1;
-							_12_1Len = src.length - 1;
+							_12 = [true, rs.byteSliceRange(src, 1)] as [boolean, rs.ByteSlice];
 							break b3;
 						}
 						if (value8 === 45) {
-							const rest2: rs.ByteSlice = rs.byteSliceRange(src, 1);
+							const rest: rs.ByteSlice = rs.byteSliceRange(src, 1);
 							if (isSignedTy) {
-								_12_0 = false;
-								_12_1Data = rest2.data;
-								_12_1Start = rest2.start;
-								_12_1Len = rest2.length;
+								_12 = [false, rest] as [boolean, rs.ByteSlice];
 								break b3;
 							}
 						}
 					}
-					_12_0 = true;
-					_12_1Data = src.data;
-					_12_1Start = src.start;
-					_12_1Len = src.length;
+					_12 = [true, src] as [boolean, rs.ByteSlice];
 				}
-				const isPositive: boolean = _12_0;
-				let digitsData: Uint8Array = _12_1Data;
-				let digitsStart: number = _12_1Start;
-				let digitsLen: number = _12_1Len;
+				const isPositive: boolean = _12[0];
+				let digits: rs.ByteSlice = _12[1];
 				let result: rs.u64 = 0;
 				b5: {
-					if (!canNotOverflow$09fz75c(radix, isSignedTy, digitsData, digitsStart, digitsLen)) {
+					if (!canNotOverflow$16p8gy6(radix, isSignedTy, digits)) {
 						if (!isPositive) {
 							while (true) {
-								if (!(digitsLen >= 1)) {
+								if (!(digits.length >= 1)) {
 									break b5;
 								}
-								const c4: rs.u8 = digitsData[digitsStart];
-								const restData5: Uint8Array = digitsData;
-								const restStart5: number = digitsStart + 1;
-								const restLen5: number = digitsLen - 1;
+								const c4: rs.u8 = digits.data[digits.start + 0];
+								const rest5: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 								const mul2: rs.u64 | undefined = rs.u64CheckedMul(result, radix as rs.u64);
-								const _92: rs.u32 | undefined = toDigit$14z95r4(c4 as rs.char, radix);
+								const _93: rs.char = c4 as rs.char;
+								const _92: rs.u32 | undefined = toDigit$14z95r4(_93, radix);
 								if (_92 === undefined) {
 									return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 								}
@@ -1538,21 +1314,18 @@ export function fromAsciiBytesRadixImpl$1qq4qjp(src: rs.ByteSlice, radix: rs.u32
 									return rs.Err({ kind: "NegOverflow" as rs.IntErrorKind });
 								}
 								result = _103;
-								digitsData = restData5;
-								digitsStart = restStart5;
-								digitsLen = restLen5;
+								digits = rest5;
 							}
 						}
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c3: rs.u8 = digitsData[digitsStart];
-							const restData4: Uint8Array = digitsData;
-							const restStart4: number = digitsStart + 1;
-							const restLen4: number = digitsLen - 1;
+							const c3: rs.u8 = digits.data[digits.start + 0];
+							const rest4: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							const mul: rs.u64 | undefined = rs.u64CheckedMul(result, radix as rs.u64);
-							const _67: rs.u32 | undefined = toDigit$14z95r4(c3 as rs.char, radix);
+							const _68: rs.char = c3 as rs.char;
+							const _67: rs.u32 | undefined = toDigit$14z95r4(_68, radix);
 							if (_67 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
@@ -1566,52 +1339,44 @@ export function fromAsciiBytesRadixImpl$1qq4qjp(src: rs.ByteSlice, radix: rs.u32
 								return rs.Err({ kind: "PosOverflow" as rs.IntErrorKind });
 							}
 							result = _78;
-							digitsData = restData4;
-							digitsStart = restStart4;
-							digitsLen = restLen4;
+							digits = rest4;
 						}
 					}
 					if (!isPositive) {
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c2: rs.u8 = digitsData[digitsStart];
-							const restData3: Uint8Array = digitsData;
-							const restStart3: number = digitsStart + 1;
-							const restLen3: number = digitsLen - 1;
+							const c2: rs.u8 = digits.data[digits.start + 0];
+							const rest3: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							result = rs.u64WrappingMul(result, radix as rs.u64);
-							const _49: rs.u32 | undefined = toDigit$14z95r4(c2 as rs.char, radix);
+							const _50: rs.char = c2 as rs.char;
+							const _49: rs.u32 | undefined = toDigit$14z95r4(_50, radix);
 							if (_49 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
-							const _57: rs.u64 = result;
 							const _58: rs.u64 = _49 as rs.u64;
+							const _57: rs.u64 = result;
 							result = (typeof _57 === "number" && typeof _58 === "number" && _57 - _58 >= 0 ? _57 - _58 : rs.u64WrappingSub(_57, _58)) as rs.u64;
-							digitsData = restData3;
-							digitsStart = restStart3;
-							digitsLen = restLen3;
+							digits = rest3;
 						}
 					}
 					while (true) {
-						if (!(digitsLen >= 1)) {
+						if (!(digits.length >= 1)) {
 							break b5;
 						}
-						const c: rs.u8 = digitsData[digitsStart];
-						const restData2: Uint8Array = digitsData;
-						const restStart2: number = digitsStart + 1;
-						const restLen2: number = digitsLen - 1;
+						const c: rs.u8 = digits.data[digits.start + 0];
+						const rest2: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 						result = rs.u64WrappingMul(result, radix as rs.u64);
-						const _32: rs.u32 | undefined = toDigit$14z95r4(c as rs.char, radix);
+						const _33: rs.char = c as rs.char;
+						const _32: rs.u32 | undefined = toDigit$14z95r4(_33, radix);
 						if (_32 === undefined) {
 							return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 						}
-						const _40: rs.u64 = result;
 						const _41: rs.u64 = _32 as rs.u64;
+						const _40: rs.u64 = result;
 						result = (typeof _40 === "number" && typeof _41 === "number" && _40 + _41 <= 9007199254740991 ? _40 + _41 : rs.u64WrappingAdd(_40, _41)) as rs.u64;
-						digitsData = restData2;
-						digitsStart = restStart2;
-						digitsLen = restLen2;
+						digits = rest2;
 					}
 				}
 				return rs.Ok(result);
@@ -1622,65 +1387,50 @@ export function fromAsciiBytesRadixImpl$1qq4qjp(src: rs.ByteSlice, radix: rs.u32
 	fromAsciiBytesRadixPanic(radix);
 }
 
-export function fromAsciiBytesRadixImpl$1djtuzq(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.u8, rs.ParseIntError> {
-	let _12_0!: boolean;
-	let _12_1Data!: Uint8Array;
-	let _12_1Start!: number;
-	let _12_1Len!: number;
+export function fromAsciiBytesRadixImpl$1ix1gez(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.u8, rs.ParseIntError> {
+	let _12!: [boolean, rs.ByteSlice];
 	if (!(2 > radix)) {
 		if (!(radix > 36)) {
 			if (!(src.length === 0)) {
 				const isSignedTy: boolean = false;
 				if (src.length === 1) {
-					const value7 = src.data[src.start];
+					const value7 = src.data[src.start + 0];
 					if (value7 === 43 || value7 === 45) {
 						return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 					}
 				}
 				b3: {
 					if (src.length >= 1) {
-						const value8 = src.data[src.start];
+						const value8 = src.data[src.start + 0];
 						if (value8 === 43) {
-							_12_0 = true;
-							_12_1Data = src.data;
-							_12_1Start = src.start + 1;
-							_12_1Len = src.length - 1;
+							_12 = [true, rs.byteSliceRange(src, 1)] as [boolean, rs.ByteSlice];
 							break b3;
 						}
 						if (value8 === 45) {
-							const rest2: rs.ByteSlice = rs.byteSliceRange(src, 1);
+							const rest: rs.ByteSlice = rs.byteSliceRange(src, 1);
 							if (isSignedTy) {
-								_12_0 = false;
-								_12_1Data = rest2.data;
-								_12_1Start = rest2.start;
-								_12_1Len = rest2.length;
+								_12 = [false, rest] as [boolean, rs.ByteSlice];
 								break b3;
 							}
 						}
 					}
-					_12_0 = true;
-					_12_1Data = src.data;
-					_12_1Start = src.start;
-					_12_1Len = src.length;
+					_12 = [true, src] as [boolean, rs.ByteSlice];
 				}
-				const isPositive: boolean = _12_0;
-				let digitsData: Uint8Array = _12_1Data;
-				let digitsStart: number = _12_1Start;
-				let digitsLen: number = _12_1Len;
+				const isPositive: boolean = _12[0];
+				let digits: rs.ByteSlice = _12[1];
 				let result: rs.u8 = 0;
 				b5: {
-					if (!canNotOverflow$0bdyog2(radix, isSignedTy, digitsData, digitsStart, digitsLen)) {
+					if (!canNotOverflow$0u6vfnd(radix, isSignedTy, digits)) {
 						if (!isPositive) {
 							while (true) {
-								if (!(digitsLen >= 1)) {
+								if (!(digits.length >= 1)) {
 									break b5;
 								}
-								const c4: rs.u8 = digitsData[digitsStart];
-								const restData5: Uint8Array = digitsData;
-								const restStart5: number = digitsStart + 1;
-								const restLen5: number = digitsLen - 1;
+								const c4: rs.u8 = digits.data[digits.start + 0];
+								const rest5: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 								const mul2: rs.u8 | undefined = rs.u8CheckedMul(result, radix & 0xff);
-								const _92: rs.u32 | undefined = toDigit$14z95r4(c4 as rs.char, radix);
+								const _93: rs.char = c4 as rs.char;
+								const _92: rs.u32 | undefined = toDigit$14z95r4(_93, radix);
 								if (_92 === undefined) {
 									return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 								}
@@ -1694,21 +1444,18 @@ export function fromAsciiBytesRadixImpl$1djtuzq(src: rs.ByteSlice, radix: rs.u32
 									return rs.Err({ kind: "NegOverflow" as rs.IntErrorKind });
 								}
 								result = _103;
-								digitsData = restData5;
-								digitsStart = restStart5;
-								digitsLen = restLen5;
+								digits = rest5;
 							}
 						}
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c3: rs.u8 = digitsData[digitsStart];
-							const restData4: Uint8Array = digitsData;
-							const restStart4: number = digitsStart + 1;
-							const restLen4: number = digitsLen - 1;
+							const c3: rs.u8 = digits.data[digits.start + 0];
+							const rest4: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							const mul: rs.u8 | undefined = rs.u8CheckedMul(result, radix & 0xff);
-							const _67: rs.u32 | undefined = toDigit$14z95r4(c3 as rs.char, radix);
+							const _68: rs.char = c3 as rs.char;
+							const _67: rs.u32 | undefined = toDigit$14z95r4(_68, radix);
 							if (_67 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
@@ -1722,48 +1469,42 @@ export function fromAsciiBytesRadixImpl$1djtuzq(src: rs.ByteSlice, radix: rs.u32
 								return rs.Err({ kind: "PosOverflow" as rs.IntErrorKind });
 							}
 							result = _78;
-							digitsData = restData4;
-							digitsStart = restStart4;
-							digitsLen = restLen4;
+							digits = rest4;
 						}
 					}
 					if (!isPositive) {
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c2: rs.u8 = digitsData[digitsStart];
-							const restData3: Uint8Array = digitsData;
-							const restStart3: number = digitsStart + 1;
-							const restLen3: number = digitsLen - 1;
+							const c2: rs.u8 = digits.data[digits.start + 0];
+							const rest3: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							result = rs.u8WrappingMul(result, radix & 0xff);
-							const _49: rs.u32 | undefined = toDigit$14z95r4(c2 as rs.char, radix);
+							const _50: rs.char = c2 as rs.char;
+							const _49: rs.u32 | undefined = toDigit$14z95r4(_50, radix);
 							if (_49 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
-							result = rs.u8WrappingSub(result, _49 & 0xff);
-							digitsData = restData3;
-							digitsStart = restStart3;
-							digitsLen = restLen3;
+							const _58: rs.u8 = _49 & 0xff;
+							result = rs.u8WrappingSub(result, _58);
+							digits = rest3;
 						}
 					}
 					while (true) {
-						if (!(digitsLen >= 1)) {
+						if (!(digits.length >= 1)) {
 							break b5;
 						}
-						const c: rs.u8 = digitsData[digitsStart];
-						const restData2: Uint8Array = digitsData;
-						const restStart2: number = digitsStart + 1;
-						const restLen2: number = digitsLen - 1;
+						const c: rs.u8 = digits.data[digits.start + 0];
+						const rest2: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 						result = rs.u8WrappingMul(result, radix & 0xff);
-						const _32: rs.u32 | undefined = toDigit$14z95r4(c as rs.char, radix);
+						const _33: rs.char = c as rs.char;
+						const _32: rs.u32 | undefined = toDigit$14z95r4(_33, radix);
 						if (_32 === undefined) {
 							return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 						}
-						result = rs.u8WrappingAdd(result, _32 & 0xff);
-						digitsData = restData2;
-						digitsStart = restStart2;
-						digitsLen = restLen2;
+						const _41: rs.u8 = _32 & 0xff;
+						result = rs.u8WrappingAdd(result, _41);
+						digits = rest2;
 					}
 				}
 				return rs.Ok(result);
@@ -1774,65 +1515,50 @@ export function fromAsciiBytesRadixImpl$1djtuzq(src: rs.ByteSlice, radix: rs.u32
 	fromAsciiBytesRadixPanic(radix);
 }
 
-export function fromAsciiBytesRadixImpl$1lirmeu(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.usize, rs.ParseIntError> {
-	let _12_0!: boolean;
-	let _12_1Data!: Uint8Array;
-	let _12_1Start!: number;
-	let _12_1Len!: number;
+export function fromAsciiBytesRadixImpl$1j10ekk(src: rs.ByteSlice, radix: rs.u32): rs.Result<rs.usize, rs.ParseIntError> {
+	let _12!: [boolean, rs.ByteSlice];
 	if (!(2 > radix)) {
 		if (!(radix > 36)) {
 			if (!(src.length === 0)) {
 				const isSignedTy: boolean = false;
 				if (src.length === 1) {
-					const value7 = src.data[src.start];
+					const value7 = src.data[src.start + 0];
 					if (value7 === 43 || value7 === 45) {
 						return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 					}
 				}
 				b3: {
 					if (src.length >= 1) {
-						const value8 = src.data[src.start];
+						const value8 = src.data[src.start + 0];
 						if (value8 === 43) {
-							_12_0 = true;
-							_12_1Data = src.data;
-							_12_1Start = src.start + 1;
-							_12_1Len = src.length - 1;
+							_12 = [true, rs.byteSliceRange(src, 1)] as [boolean, rs.ByteSlice];
 							break b3;
 						}
 						if (value8 === 45) {
-							const rest2: rs.ByteSlice = rs.byteSliceRange(src, 1);
+							const rest: rs.ByteSlice = rs.byteSliceRange(src, 1);
 							if (isSignedTy) {
-								_12_0 = false;
-								_12_1Data = rest2.data;
-								_12_1Start = rest2.start;
-								_12_1Len = rest2.length;
+								_12 = [false, rest] as [boolean, rs.ByteSlice];
 								break b3;
 							}
 						}
 					}
-					_12_0 = true;
-					_12_1Data = src.data;
-					_12_1Start = src.start;
-					_12_1Len = src.length;
+					_12 = [true, src] as [boolean, rs.ByteSlice];
 				}
-				const isPositive: boolean = _12_0;
-				let digitsData: Uint8Array = _12_1Data;
-				let digitsStart: number = _12_1Start;
-				let digitsLen: number = _12_1Len;
+				const isPositive: boolean = _12[0];
+				let digits: rs.ByteSlice = _12[1];
 				let result: rs.usize = 0;
 				b5: {
-					if (!canNotOverflow$14pvtu0(radix, isSignedTy, digitsData, digitsStart, digitsLen)) {
+					if (!canNotOverflow$17ktzzi(radix, isSignedTy, digits)) {
 						if (!isPositive) {
 							while (true) {
-								if (!(digitsLen >= 1)) {
+								if (!(digits.length >= 1)) {
 									break b5;
 								}
-								const c4: rs.u8 = digitsData[digitsStart];
-								const restData5: Uint8Array = digitsData;
-								const restStart5: number = digitsStart + 1;
-								const restLen5: number = digitsLen - 1;
+								const c4: rs.u8 = digits.data[digits.start + 0];
+								const rest5: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 								const mul2: rs.usize | undefined = rs.usizeCheckedMul(result, radix as rs.usize);
-								const _92: rs.u32 | undefined = toDigit$14z95r4(c4 as rs.char, radix);
+								const _93: rs.char = c4 as rs.char;
+								const _92: rs.u32 | undefined = toDigit$14z95r4(_93, radix);
 								if (_92 === undefined) {
 									return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 								}
@@ -1846,21 +1572,18 @@ export function fromAsciiBytesRadixImpl$1lirmeu(src: rs.ByteSlice, radix: rs.u32
 									return rs.Err({ kind: "NegOverflow" as rs.IntErrorKind });
 								}
 								result = _103;
-								digitsData = restData5;
-								digitsStart = restStart5;
-								digitsLen = restLen5;
+								digits = rest5;
 							}
 						}
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c3: rs.u8 = digitsData[digitsStart];
-							const restData4: Uint8Array = digitsData;
-							const restStart4: number = digitsStart + 1;
-							const restLen4: number = digitsLen - 1;
+							const c3: rs.u8 = digits.data[digits.start + 0];
+							const rest4: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							const mul: rs.usize | undefined = rs.usizeCheckedMul(result, radix as rs.usize);
-							const _67: rs.u32 | undefined = toDigit$14z95r4(c3 as rs.char, radix);
+							const _68: rs.char = c3 as rs.char;
+							const _67: rs.u32 | undefined = toDigit$14z95r4(_68, radix);
 							if (_67 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
@@ -1874,48 +1597,42 @@ export function fromAsciiBytesRadixImpl$1lirmeu(src: rs.ByteSlice, radix: rs.u32
 								return rs.Err({ kind: "PosOverflow" as rs.IntErrorKind });
 							}
 							result = _78;
-							digitsData = restData4;
-							digitsStart = restStart4;
-							digitsLen = restLen4;
+							digits = rest4;
 						}
 					}
 					if (!isPositive) {
 						while (true) {
-							if (!(digitsLen >= 1)) {
+							if (!(digits.length >= 1)) {
 								break b5;
 							}
-							const c2: rs.u8 = digitsData[digitsStart];
-							const restData3: Uint8Array = digitsData;
-							const restStart3: number = digitsStart + 1;
-							const restLen3: number = digitsLen - 1;
+							const c2: rs.u8 = digits.data[digits.start + 0];
+							const rest3: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 							result = rs.usizeWrappingMul(result, radix as rs.usize);
-							const _49: rs.u32 | undefined = toDigit$14z95r4(c2 as rs.char, radix);
+							const _50: rs.char = c2 as rs.char;
+							const _49: rs.u32 | undefined = toDigit$14z95r4(_50, radix);
 							if (_49 === undefined) {
 								return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 							}
-							result = rs.usizeWrappingSub(result, _49 as rs.usize);
-							digitsData = restData3;
-							digitsStart = restStart3;
-							digitsLen = restLen3;
+							const _58: rs.usize = _49 as rs.usize;
+							result = rs.usizeWrappingSub(result, _58);
+							digits = rest3;
 						}
 					}
 					while (true) {
-						if (!(digitsLen >= 1)) {
+						if (!(digits.length >= 1)) {
 							break b5;
 						}
-						const c: rs.u8 = digitsData[digitsStart];
-						const restData2: Uint8Array = digitsData;
-						const restStart2: number = digitsStart + 1;
-						const restLen2: number = digitsLen - 1;
+						const c: rs.u8 = digits.data[digits.start + 0];
+						const rest2: rs.ByteSlice = rs.byteSliceRange(digits, 1);
 						result = rs.usizeWrappingMul(result, radix as rs.usize);
-						const _32: rs.u32 | undefined = toDigit$14z95r4(c as rs.char, radix);
+						const _33: rs.char = c as rs.char;
+						const _32: rs.u32 | undefined = toDigit$14z95r4(_33, radix);
 						if (_32 === undefined) {
 							return rs.Err({ kind: "InvalidDigit" as rs.IntErrorKind });
 						}
-						result = rs.usizeWrappingAdd(result, _32 as rs.usize);
-						digitsData = restData2;
-						digitsStart = restStart2;
-						digitsLen = restLen2;
+						const _41: rs.usize = _32 as rs.usize;
+						result = rs.usizeWrappingAdd(result, _41);
+						digits = rest2;
 					}
 				}
 				return rs.Ok(result);
@@ -1926,52 +1643,58 @@ export function fromAsciiBytesRadixImpl$1lirmeu(src: rs.ByteSlice, radix: rs.u32
 	fromAsciiBytesRadixPanic(radix);
 }
 
-export function fromStr$0ihvy10(src: string): rs.Result<rs.u128, rs.ParseIntError> {
-	return fromStrRadix$09i2k2a(src, 10);
+export function fromStr$19fo6x7(src: string): rs.Result<rs.u128, rs.ParseIntError> {
+	return fromStrRadix$0yb23bx(src, 10);
 }
 
-export function fromStr$1gvvety(src: string): rs.Result<rs.u16, rs.ParseIntError> {
-	return fromStrRadix$1wu02v6(src, 10);
+export function fromStr$12vjstp(src: string): rs.Result<rs.u16, rs.ParseIntError> {
+	return fromStrRadix$0k5qosn(src, 10);
 }
 
-export function fromStr$1rjp7t4(src: string): rs.Result<rs.u32, rs.ParseIntError> {
-	return fromStrRadix$1ftrr55(src, 10);
+export function fromStr$1ceyrml(src: string): rs.Result<rs.u32, rs.ParseIntError> {
+	return fromStrRadix$118ek5f(src, 10);
 }
 
-export function fromStr$1qo2o4i(src: string): rs.Result<rs.u64, rs.ParseIntError> {
-	return fromStrRadix$0vgyhkt(src, 10);
+export function fromStr$0vwu1a1(src: string): rs.Result<rs.u64, rs.ParseIntError> {
+	return fromStrRadix$0wqfgko(src, 10);
 }
 
-export function fromStr$1t58fis(src: string): rs.Result<rs.u8, rs.ParseIntError> {
-	return fromStrRadix$1osjin2(src, 10);
+export function fromStr$1kbcviu(src: string): rs.Result<rs.u8, rs.ParseIntError> {
+	return fromStrRadix$1c4hqi0(src, 10);
 }
 
-export function fromStr$1jgkxdq(src: string): rs.Result<rs.usize, rs.ParseIntError> {
-	return fromStrRadix$1479ec4(src, 10);
+export function fromStr$0z9cab3(src: string): rs.Result<rs.usize, rs.ParseIntError> {
+	return fromStrRadix$1wtyxdj(src, 10);
 }
 
-export function fromStrRadix$09i2k2a(src: string, radix: rs.u32): rs.Result<rs.u128, rs.ParseIntError> {
-	return fromAsciiBytesRadixImpl$0paozdl(rs.stringAsBytes(src), radix);
+export function fromStrRadix$0yb23bx(src: string, radix: rs.u32): rs.Result<rs.u128, rs.ParseIntError> {
+	const _3: rs.ByteSlice = rs.stringAsBytes(src);
+	return fromAsciiBytesRadixImpl$1qec5t6(_3, radix);
 }
 
-export function fromStrRadix$1wu02v6(src: string, radix: rs.u32): rs.Result<rs.u16, rs.ParseIntError> {
-	return fromAsciiBytesRadixImpl$0wd05by(rs.stringAsBytes(src), radix);
+export function fromStrRadix$0k5qosn(src: string, radix: rs.u32): rs.Result<rs.u16, rs.ParseIntError> {
+	const _3: rs.ByteSlice = rs.stringAsBytes(src);
+	return fromAsciiBytesRadixImpl$0zqwe7z(_3, radix);
 }
 
-export function fromStrRadix$1ftrr55(src: string, radix: rs.u32): rs.Result<rs.u32, rs.ParseIntError> {
-	return fromAsciiBytesRadixImpl$15o252c(rs.stringAsBytes(src), radix);
+export function fromStrRadix$118ek5f(src: string, radix: rs.u32): rs.Result<rs.u32, rs.ParseIntError> {
+	const _3: rs.ByteSlice = rs.stringAsBytes(src);
+	return fromAsciiBytesRadixImpl$04bnk9q(_3, radix);
 }
 
-export function fromStrRadix$0vgyhkt(src: string, radix: rs.u32): rs.Result<rs.u64, rs.ParseIntError> {
-	return fromAsciiBytesRadixImpl$1qq4qjp(rs.stringAsBytes(src), radix);
+export function fromStrRadix$0wqfgko(src: string, radix: rs.u32): rs.Result<rs.u64, rs.ParseIntError> {
+	const _3: rs.ByteSlice = rs.stringAsBytes(src);
+	return fromAsciiBytesRadixImpl$0ae3rid(_3, radix);
 }
 
-export function fromStrRadix$1osjin2(src: string, radix: rs.u32): rs.Result<rs.u8, rs.ParseIntError> {
-	return fromAsciiBytesRadixImpl$1djtuzq(rs.stringAsBytes(src), radix);
+export function fromStrRadix$1c4hqi0(src: string, radix: rs.u32): rs.Result<rs.u8, rs.ParseIntError> {
+	const _3: rs.ByteSlice = rs.stringAsBytes(src);
+	return fromAsciiBytesRadixImpl$1ix1gez(_3, radix);
 }
 
-export function fromStrRadix$1479ec4(src: string, radix: rs.u32): rs.Result<rs.usize, rs.ParseIntError> {
-	return fromAsciiBytesRadixImpl$1lirmeu(rs.stringAsBytes(src), radix);
+export function fromStrRadix$1wtyxdj(src: string, radix: rs.u32): rs.Result<rs.usize, rs.ParseIntError> {
+	const _3: rs.ByteSlice = rs.stringAsBytes(src);
+	return fromAsciiBytesRadixImpl$1j10ekk(_3, radix);
 }
 
 //# sourceMappingURL=num.ts.map

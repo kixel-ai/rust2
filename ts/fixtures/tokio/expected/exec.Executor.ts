@@ -25,176 +25,256 @@ export class Executor {
 
 /** Spawn a task, polled at the next run. */
 export function spawn$mpsc_step_run_closure0(self: Executor, future: rs.Future<rs.String>): void {
-	const flag: rs.Arc<Flag.Flag> = new rs.Arc({ _0: new rs.Atomic(true) });
+	const _4: Flag.Flag = { _0: new rs.Atomic(true) };
+	const flag: rs.Arc<Flag.Flag> = new rs.Arc(_4);
 	const part = self.tasks.items.length;
-	note(rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(part, f), " spawn"]));
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+	const _8: rs.String = rs.fmtFormat(["t", args3[0], " spawn"]);
+	const _7: rs.String = _8;
+	note(_7);
 	const _22: rs.Future<rs.String> = future;
-	const _24: rs.Waker = rs.arcWaker(rs.arcClone(flag), Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
+	const _25: rs.Arc<Flag.Flag> = rs.arcClone(flag);
+	const _24: rs.Waker = rs.arcWaker(_25, Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
 	const _20: exec_Task.Task | undefined = new exec_Task.Task(_22, flag, _24);
 	self.tasks.items.push(_20);
 }
 
 /** Spawn a task, polled at the next run. */
 export function spawn$mpsc_step_run_closure1(self: Executor, future: rs.Future<rs.String>): void {
-	const flag: rs.Arc<Flag.Flag> = new rs.Arc({ _0: new rs.Atomic(true) });
+	const _4: Flag.Flag = { _0: new rs.Atomic(true) };
+	const flag: rs.Arc<Flag.Flag> = new rs.Arc(_4);
 	const part = self.tasks.items.length;
-	note(rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(part, f), " spawn"]));
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+	const _8: rs.String = rs.fmtFormat(["t", args3[0], " spawn"]);
+	const _7: rs.String = _8;
+	note(_7);
 	const _22: rs.Future<rs.String> = future;
-	const _24: rs.Waker = rs.arcWaker(rs.arcClone(flag), Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
+	const _25: rs.Arc<Flag.Flag> = rs.arcClone(flag);
+	const _24: rs.Waker = rs.arcWaker(_25, Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
 	const _20: exec_Task.Task | undefined = new exec_Task.Task(_22, flag, _24);
 	self.tasks.items.push(_20);
 }
 
 /** Spawn a task, polled at the next run. */
 export function spawn$mpsc_step_run_closure2(self: Executor, future: rs.Future<rs.String>): void {
-	const flag: rs.Arc<Flag.Flag> = new rs.Arc({ _0: new rs.Atomic(true) });
+	const _4: Flag.Flag = { _0: new rs.Atomic(true) };
+	const flag: rs.Arc<Flag.Flag> = new rs.Arc(_4);
 	const part = self.tasks.items.length;
-	note(rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(part, f), " spawn"]));
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+	const _8: rs.String = rs.fmtFormat(["t", args3[0], " spawn"]);
+	const _7: rs.String = _8;
+	note(_7);
 	const _22: rs.Future<rs.String> = future;
-	const _24: rs.Waker = rs.arcWaker(rs.arcClone(flag), Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
+	const _25: rs.Arc<Flag.Flag> = rs.arcClone(flag);
+	const _24: rs.Waker = rs.arcWaker(_25, Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
 	const _20: exec_Task.Task | undefined = new exec_Task.Task(_22, flag, _24);
 	self.tasks.items.push(_20);
 }
 
 /** Spawn a task, polled at the next run. */
 export function spawn$mpsc_step_run_closure3(self: Executor, future: rs.Future<rs.String>): void {
-	const flag: rs.Arc<Flag.Flag> = new rs.Arc({ _0: new rs.Atomic(true) });
+	const _4: Flag.Flag = { _0: new rs.Atomic(true) };
+	const flag: rs.Arc<Flag.Flag> = new rs.Arc(_4);
 	const part = self.tasks.items.length;
-	note(rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(part, f), " spawn"]));
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+	const _8: rs.String = rs.fmtFormat(["t", args3[0], " spawn"]);
+	const _7: rs.String = _8;
+	note(_7);
 	const _22: rs.Future<rs.String> = future;
-	const _24: rs.Waker = rs.arcWaker(rs.arcClone(flag), Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
+	const _25: rs.Arc<Flag.Flag> = rs.arcClone(flag);
+	const _24: rs.Waker = rs.arcWaker(_25, Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
 	const _20: exec_Task.Task | undefined = new exec_Task.Task(_22, flag, _24);
 	self.tasks.items.push(_20);
 }
 
 /** Spawn a task, polled at the next run. */
 export function spawn$mpsc_step_run_closure4(self: Executor, future: rs.Future<rs.String>): void {
-	const flag: rs.Arc<Flag.Flag> = new rs.Arc({ _0: new rs.Atomic(true) });
+	const _4: Flag.Flag = { _0: new rs.Atomic(true) };
+	const flag: rs.Arc<Flag.Flag> = new rs.Arc(_4);
 	const part = self.tasks.items.length;
-	note(rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(part, f), " spawn"]));
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+	const _8: rs.String = rs.fmtFormat(["t", args3[0], " spawn"]);
+	const _7: rs.String = _8;
+	note(_7);
 	const _22: rs.Future<rs.String> = future;
-	const _24: rs.Waker = rs.arcWaker(rs.arcClone(flag), Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
+	const _25: rs.Arc<Flag.Flag> = rs.arcClone(flag);
+	const _24: rs.Waker = rs.arcWaker(_25, Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
 	const _20: exec_Task.Task | undefined = new exec_Task.Task(_22, flag, _24);
 	self.tasks.items.push(_20);
 }
 
 /** Spawn a task, polled at the next run. */
 export function spawn$mpsc_step_run_closure5(self: Executor, future: rs.Future<rs.String>): void {
-	const flag: rs.Arc<Flag.Flag> = new rs.Arc({ _0: new rs.Atomic(true) });
+	const _4: Flag.Flag = { _0: new rs.Atomic(true) };
+	const flag: rs.Arc<Flag.Flag> = new rs.Arc(_4);
 	const part = self.tasks.items.length;
-	note(rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(part, f), " spawn"]));
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+	const _8: rs.String = rs.fmtFormat(["t", args3[0], " spawn"]);
+	const _7: rs.String = _8;
+	note(_7);
 	const _22: rs.Future<rs.String> = future;
-	const _24: rs.Waker = rs.arcWaker(rs.arcClone(flag), Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
+	const _25: rs.Arc<Flag.Flag> = rs.arcClone(flag);
+	const _24: rs.Waker = rs.arcWaker(_25, Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
 	const _20: exec_Task.Task | undefined = new exec_Task.Task(_22, flag, _24);
 	self.tasks.items.push(_20);
 }
 
 /** Spawn a task, polled at the next run. */
 export function spawn$mpsc_step_run_closure6(self: Executor, future: rs.Future<rs.String>): void {
-	const flag: rs.Arc<Flag.Flag> = new rs.Arc({ _0: new rs.Atomic(true) });
+	const _4: Flag.Flag = { _0: new rs.Atomic(true) };
+	const flag: rs.Arc<Flag.Flag> = new rs.Arc(_4);
 	const part = self.tasks.items.length;
-	note(rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(part, f), " spawn"]));
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+	const _8: rs.String = rs.fmtFormat(["t", args3[0], " spawn"]);
+	const _7: rs.String = _8;
+	note(_7);
 	const _22: rs.Future<rs.String> = future;
-	const _24: rs.Waker = rs.arcWaker(rs.arcClone(flag), Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
+	const _25: rs.Arc<Flag.Flag> = rs.arcClone(flag);
+	const _24: rs.Waker = rs.arcWaker(_25, Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
 	const _20: exec_Task.Task | undefined = new exec_Task.Task(_22, flag, _24);
 	self.tasks.items.push(_20);
 }
 
 /** Spawn a task, polled at the next run. */
 export function spawn$mpsc_step_run_closure8(self: Executor, future: rs.Future<rs.String>): void {
-	const flag: rs.Arc<Flag.Flag> = new rs.Arc({ _0: new rs.Atomic(true) });
+	const _4: Flag.Flag = { _0: new rs.Atomic(true) };
+	const flag: rs.Arc<Flag.Flag> = new rs.Arc(_4);
 	const part = self.tasks.items.length;
-	note(rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(part, f), " spawn"]));
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+	const _8: rs.String = rs.fmtFormat(["t", args3[0], " spawn"]);
+	const _7: rs.String = _8;
+	note(_7);
 	const _22: rs.Future<rs.String> = future;
-	const _24: rs.Waker = rs.arcWaker(rs.arcClone(flag), Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
+	const _25: rs.Arc<Flag.Flag> = rs.arcClone(flag);
+	const _24: rs.Waker = rs.arcWaker(_25, Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
 	const _20: exec_Task.Task | undefined = new exec_Task.Task(_22, flag, _24);
 	self.tasks.items.push(_20);
 }
 
 /** Spawn a task, polled at the next run. */
 export function spawn$oneshot_script_closure0(self: Executor, future: rs.Future<rs.String>): void {
-	const flag: rs.Arc<Flag.Flag> = new rs.Arc({ _0: new rs.Atomic(true) });
+	const _4: Flag.Flag = { _0: new rs.Atomic(true) };
+	const flag: rs.Arc<Flag.Flag> = new rs.Arc(_4);
 	const part = self.tasks.items.length;
-	note(rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(part, f), " spawn"]));
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+	const _8: rs.String = rs.fmtFormat(["t", args3[0], " spawn"]);
+	const _7: rs.String = _8;
+	note(_7);
 	const _22: rs.Future<rs.String> = future;
-	const _24: rs.Waker = rs.arcWaker(rs.arcClone(flag), Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
+	const _25: rs.Arc<Flag.Flag> = rs.arcClone(flag);
+	const _24: rs.Waker = rs.arcWaker(_25, Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
 	const _20: exec_Task.Task | undefined = new exec_Task.Task(_22, flag, _24);
 	self.tasks.items.push(_20);
 }
 
 /** Spawn a task, polled at the next run. */
 export function spawn$oneshot_script_closure1(self: Executor, future: rs.Future<rs.String>): void {
-	const flag: rs.Arc<Flag.Flag> = new rs.Arc({ _0: new rs.Atomic(true) });
+	const _4: Flag.Flag = { _0: new rs.Atomic(true) };
+	const flag: rs.Arc<Flag.Flag> = new rs.Arc(_4);
 	const part = self.tasks.items.length;
-	note(rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(part, f), " spawn"]));
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+	const _8: rs.String = rs.fmtFormat(["t", args3[0], " spawn"]);
+	const _7: rs.String = _8;
+	note(_7);
 	const _22: rs.Future<rs.String> = future;
-	const _24: rs.Waker = rs.arcWaker(rs.arcClone(flag), Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
+	const _25: rs.Arc<Flag.Flag> = rs.arcClone(flag);
+	const _24: rs.Waker = rs.arcWaker(_25, Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
 	const _20: exec_Task.Task | undefined = new exec_Task.Task(_22, flag, _24);
 	self.tasks.items.push(_20);
 }
 
 /** Spawn a task, polled at the next run. */
 export function spawn$oneshot_script_closure3(self: Executor, future: rs.Future<rs.String>): void {
-	const flag: rs.Arc<Flag.Flag> = new rs.Arc({ _0: new rs.Atomic(true) });
+	const _4: Flag.Flag = { _0: new rs.Atomic(true) };
+	const flag: rs.Arc<Flag.Flag> = new rs.Arc(_4);
 	const part = self.tasks.items.length;
-	note(rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(part, f), " spawn"]));
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+	const _8: rs.String = rs.fmtFormat(["t", args3[0], " spawn"]);
+	const _7: rs.String = _8;
+	note(_7);
 	const _22: rs.Future<rs.String> = future;
-	const _24: rs.Waker = rs.arcWaker(rs.arcClone(flag), Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
+	const _25: rs.Arc<Flag.Flag> = rs.arcClone(flag);
+	const _24: rs.Waker = rs.arcWaker(_25, Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
 	const _20: exec_Task.Task | undefined = new exec_Task.Task(_22, flag, _24);
 	self.tasks.items.push(_20);
 }
 
 /** Spawn a task, polled at the next run. */
 export function spawn$select_decoded_closure0(self: Executor, future: rs.Future<rs.String>): void {
-	const flag: rs.Arc<Flag.Flag> = new rs.Arc({ _0: new rs.Atomic(true) });
+	const _4: Flag.Flag = { _0: new rs.Atomic(true) };
+	const flag: rs.Arc<Flag.Flag> = new rs.Arc(_4);
 	const part = self.tasks.items.length;
-	note(rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(part, f), " spawn"]));
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+	const _8: rs.String = rs.fmtFormat(["t", args3[0], " spawn"]);
+	const _7: rs.String = _8;
+	note(_7);
 	const _22: rs.Future<rs.String> = future;
-	const _24: rs.Waker = rs.arcWaker(rs.arcClone(flag), Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
+	const _25: rs.Arc<Flag.Flag> = rs.arcClone(flag);
+	const _24: rs.Waker = rs.arcWaker(_25, Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
 	const _20: exec_Task.Task | undefined = new exec_Task.Task(_22, flag, _24);
 	self.tasks.items.push(_20);
 }
 
 /** Spawn a task, polled at the next run. */
 export function spawn$select_unbiased_closure0(self: Executor, future: rs.Future<rs.String>): void {
-	const flag: rs.Arc<Flag.Flag> = new rs.Arc({ _0: new rs.Atomic(true) });
+	const _4: Flag.Flag = { _0: new rs.Atomic(true) };
+	const flag: rs.Arc<Flag.Flag> = new rs.Arc(_4);
 	const part = self.tasks.items.length;
-	note(rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(part, f), " spawn"]));
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+	const _8: rs.String = rs.fmtFormat(["t", args3[0], " spawn"]);
+	const _7: rs.String = _8;
+	note(_7);
 	const _22: rs.Future<rs.String> = future;
-	const _24: rs.Waker = rs.arcWaker(rs.arcClone(flag), Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
+	const _25: rs.Arc<Flag.Flag> = rs.arcClone(flag);
+	const _24: rs.Waker = rs.arcWaker(_25, Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
 	const _20: exec_Task.Task | undefined = new exec_Task.Task(_22, flag, _24);
 	self.tasks.items.push(_20);
 }
 
 /** Spawn a task, polled at the next run. */
 export function spawn$watch_step_run_closure0(self: Executor, future: rs.Future<rs.String>): void {
-	const flag: rs.Arc<Flag.Flag> = new rs.Arc({ _0: new rs.Atomic(true) });
+	const _4: Flag.Flag = { _0: new rs.Atomic(true) };
+	const flag: rs.Arc<Flag.Flag> = new rs.Arc(_4);
 	const part = self.tasks.items.length;
-	note(rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(part, f), " spawn"]));
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+	const _8: rs.String = rs.fmtFormat(["t", args3[0], " spawn"]);
+	const _7: rs.String = _8;
+	note(_7);
 	const _22: rs.Future<rs.String> = future;
-	const _24: rs.Waker = rs.arcWaker(rs.arcClone(flag), Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
+	const _25: rs.Arc<Flag.Flag> = rs.arcClone(flag);
+	const _24: rs.Waker = rs.arcWaker(_25, Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
 	const _20: exec_Task.Task | undefined = new exec_Task.Task(_22, flag, _24);
 	self.tasks.items.push(_20);
 }
 
 /** Spawn a task, polled at the next run. */
 export function spawn$watch_step_run_closure1(self: Executor, future: rs.Future<rs.String>): void {
-	const flag: rs.Arc<Flag.Flag> = new rs.Arc({ _0: new rs.Atomic(true) });
+	const _4: Flag.Flag = { _0: new rs.Atomic(true) };
+	const flag: rs.Arc<Flag.Flag> = new rs.Arc(_4);
 	const part = self.tasks.items.length;
-	note(rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(part, f), " spawn"]));
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+	const _8: rs.String = rs.fmtFormat(["t", args3[0], " spawn"]);
+	const _7: rs.String = _8;
+	note(_7);
 	const _22: rs.Future<rs.String> = future;
-	const _24: rs.Waker = rs.arcWaker(rs.arcClone(flag), Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
+	const _25: rs.Arc<Flag.Flag> = rs.arcClone(flag);
+	const _24: rs.Waker = rs.arcWaker(_25, Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
 	const _20: exec_Task.Task | undefined = new exec_Task.Task(_22, flag, _24);
 	self.tasks.items.push(_20);
 }
 
 /** Spawn a task, polled at the next run. */
 export function spawn$watch_step_run_closure2(self: Executor, future: rs.Future<rs.String>): void {
-	const flag: rs.Arc<Flag.Flag> = new rs.Arc({ _0: new rs.Atomic(true) });
+	const _4: Flag.Flag = { _0: new rs.Atomic(true) };
+	const flag: rs.Arc<Flag.Flag> = new rs.Arc(_4);
 	const part = self.tasks.items.length;
-	note(rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(part, f), " spawn"]));
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+	const _8: rs.String = rs.fmtFormat(["t", args3[0], " spawn"]);
+	const _7: rs.String = _8;
+	note(_7);
 	const _22: rs.Future<rs.String> = future;
-	const _24: rs.Waker = rs.arcWaker(rs.arcClone(flag), Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
+	const _25: rs.Arc<Flag.Flag> = rs.arcClone(flag);
+	const _24: rs.Waker = rs.arcWaker(_25, Flag.wake$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined, (arc: rs.Arc<Flag.Flag>) => arc[Symbol.dispose](), Flag.wakeByRef$task_Wake as (a0: rs.Arc<Flag.Flag>) => undefined);
 	const _20: exec_Task.Task | undefined = new exec_Task.Task(_22, flag, _24);
 	self.tasks.items.push(_20);
 }
@@ -207,104 +287,91 @@ export function run(self: Executor): void {
 	let _15!: rs.usize;
 	let iterStart: rs.i32 = 0;
 	const iterEnd: rs.i32 = 16;
-	while (iterStart++ < iterEnd) {
-		let polled: boolean = false;
-		const _11: rs.usize = self.tasks.items.length;
-		let iterStart2: rs.usize = 0;
-		const iterEnd2: rs.usize = _11;
-		while ((_15 = iterStart2++) < iterEnd2) {
-			const id: rs.usize = _15;
-			const _20: exec_Task.Task | undefined = self.tasks.items[rs.idx(self.tasks.items, id)];
-			if (_20 !== undefined) {
-				if (rs.atomicSwap(_20.flag.value._0, false, 0)) {
-					polled = true;
-					const _31: rs.Poll<rs.String> = _20.future.poll(_20.waker);
-					if (_31 !== rs.Pending) {
-						const args6 = [(f: rs.Formatter) => rs.usizeDisplay(id, f), (f: rs.Formatter) => rs.fmtPad(f, _31.v)];
-						note(rs.fmtFormat(["t", args6[0], " ready ", args6[1]]));
-						const at2 = rs.idx(self.tasks.items, id);
-						rs.drop(self.tasks.items[at2]);
-						self.tasks.items[at2] = undefined;
-					} else {
-						note(rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(id, f), " pending"]));
+	b0: {
+		while (iterStart++ < iterEnd) {
+			let polled: boolean = false;
+			const _11: rs.usize = self.tasks.items.length;
+			let iterStart2: rs.usize = 0;
+			const iterEnd2: rs.usize = _11;
+			while ((_15 = iterStart2++) < iterEnd2) {
+				const id: rs.usize = _15;
+				const at = rs.idx(self.tasks.items, id);
+				const _20: exec_Task.Task | undefined = self.tasks.items[at];
+				if (_20 !== undefined) {
+					const _26: Flag.Flag = _20.flag.value;
+					if (rs.atomicSwap(_26._0, false, 0)) {
+						polled = true;
+						const cx: rs.Context = _20.waker;
+						const _32: rs.Future<rs.String> = _20.future;
+						const _31: rs.Poll<rs.String> = _32.poll(cx);
+						if (_31 !== rs.Pending) {
+							const _45: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(id, f);
+							const args6 = [_45, (f: rs.Formatter) => rs.fmtPad(f, _31.v)];
+							const _39: rs.String = rs.fmtFormat(["t", args6[0], " ready ", args6[1]]);
+							const _38: rs.String = _39;
+							note(_38);
+							const at2 = rs.idx(self.tasks.items, id);
+							rs.drop(self.tasks.items[at2]);
+							self.tasks.items[at2] = undefined;
+						} else {
+							const args5 = [(f: rs.Formatter) => rs.usizeDisplay(id, f)];
+							const _53: rs.String = rs.fmtFormat(["t", args5[0], " pending"]);
+							const _52: rs.String = _53;
+							note(_52);
+						}
 					}
 				}
 			}
-		}
-		if (!polled) {
-			break;
+			if (!polled) {
+				break b0;
+			}
 		}
 	}
 }
 
 /** Which live tasks are woken and waiting for a poll. */
 export function woken(self: Executor): rs.String {
-	const s = self.tasks.items;
-	let front = 0;
-	let back = s.length;
-	let count = 0;
-	const f = (_2: [rs.usize, exec_Task.Task | undefined]): boolean => {
-		return isSomeAnd$15ekssc(_2[1], (t: exec_Task.Task): boolean => {
-			return rs.atomicLoad(t.flag.value._0, 0);
+	const _7: rs.Slice<exec_Task.Task | undefined> = rs.sliceFrom(self.tasks.items);
+	const _6: rs.Iter<exec_Task.Task | undefined> = rs.iterSlice(rs.sliceItems(_7));
+	const _5: rs.Iter<[rs.usize, exec_Task.Task | undefined]> = rs.iterEnumerate(_6);
+	const _4: rs.Iter<[rs.usize, exec_Task.Task | undefined]> = rs.iterFilter(_5, (_2: [rs.usize, exec_Task.Task | undefined]): boolean => {
+		const _52: exec_Task.Task | undefined = _2[1];
+		const _42: exec_Task.Task | undefined = _52;
+		return isSomeAnd$15ekssc(_42, (t: exec_Task.Task): boolean => {
+			const _43: Flag.Flag = t.flag.value;
+			return rs.atomicLoad(_43._0, 0);
 		});
-	};
-	const f2 = (_22: [rs.usize, exec_Task.Task | undefined]): rs.String => {
+	});
+	const _3: rs.Iter<rs.String> = rs.iterMap(_4, (_22: [rs.usize, exec_Task.Task | undefined]): rs.String => {
 		const part = _22[0];
-		return rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(part, f)]);
-	};
-	const d: rs.String[] = [];
-	let cap = 0;
-	fused2: while (true) {
-		let y!: rs.usize;
-		let y2!: exec_Task.Task | undefined;
-		while (true) {
-			if (front >= back) {
-				break fused2;
-			}
-			const x = s[front++];
-			const i = count++;
-			if (f([i, x])) {
-				y = i;
-				y2 = x;
-				break;
-			}
-		}
-		const y3: rs.String = f2([y, y2]);
-		if (d.length === cap) {
-			cap = rs.capReserve(d.length, cap, 1, 12);
-		}
-		d.push(y3);
-	}
-	return rs.strsJoin(new rs.Vec(d, cap).items, ",");
+		const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+		const _44: rs.String = rs.fmtFormat(["t", args3[0]]);
+		return _44;
+	});
+	const ids: rs.Vec<rs.String> = rs.iterToVec(_3, "next", 12);
+	const _9: rs.Slice<rs.String> = rs.sliceFrom(ids.items);
+	return rs.strsJoin(rs.sliceItems(_9), ",");
 }
 
 /** Drop the live task `arg` picks, if any. */
 export function cancel(self: Executor, arg: rs.u8): void {
-	let start = 0;
-	let end = self.tasks.items.length;
-	const d: rs.usize[] = [];
-	let cap = 0;
-	fused2: while (true) {
-		let y!: rs.usize;
-		while (true) {
-			if (start >= end) {
-				break fused2;
-			}
-			const x = start++;
-			if (self.tasks.items[rs.idx(self.tasks.items, x)] !== undefined) {
-				y = x;
-				break;
-			}
-		}
-		if (d.length === cap) {
-			cap = rs.capReserve(d.length, cap, 1, 4);
-		}
-		d.push(y);
-	}
-	const live: rs.Vec<rs.usize> = new rs.Vec(d, cap);
+	const _5: rs.Range<rs.usize> = new rs.Range(0, self.tasks.items.length);
+	const _8: (a0: rs.usize) => boolean = (_2: rs.usize): boolean => {
+		const id2: rs.usize = _2;
+		const at = rs.idx(self.tasks.items, id2);
+		return self.tasks.items[at] !== undefined;
+	};
+	const _4: rs.Iter<rs.usize> = rs.iterFilter(_5, _8);
+	const live: rs.Vec<rs.usize> = rs.iterToVec(_4, "next", 4);
 	if (!(live.items.length === 0)) {
-		const id: rs.usize = live.items[rs.idx(live.items, rs.usizeRem(arg as rs.usize, live.items.length))];
-		note(rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(id, f), " cancel"]));
+		const _16: rs.usize = arg as rs.usize;
+		const _15: rs.usize = rs.usizeRem(_16, live.items.length);
+		const at2 = rs.idx(live.items, _15);
+		const id: rs.usize = live.items[at2];
+		const args3 = [(f: rs.Formatter) => rs.usizeDisplay(id, f)];
+		const _22: rs.String = rs.fmtFormat(["t", args3[0], " cancel"]);
+		const _21: rs.String = _22;
+		note(_21);
 		const at3 = rs.idx(self.tasks.items, id);
 		rs.drop(self.tasks.items[at3]);
 		self.tasks.items[at3] = undefined;
@@ -327,7 +394,10 @@ export function clear(self: Executor): void {
 			rs.drop(_13);
 		} else {
 			rs.drop(_13);
-			note(rs.fmtFormat(["t", (f: rs.Formatter) => rs.usizeDisplay(id, f), " drop"]));
+			const args3 = [(f: rs.Formatter) => rs.usizeDisplay(id, f)];
+			const _18: rs.String = rs.fmtFormat(["t", args3[0], " drop"]);
+			const _17: rs.String = _18;
+			note(_17);
 		}
 	}
 }

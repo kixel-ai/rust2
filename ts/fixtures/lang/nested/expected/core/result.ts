@@ -2,9 +2,10 @@
 
 import * as rs from "../rs.ts";
 
-export function map$1gelxzx(self: rs.Result<rs.u8, rs.u8>, op: (a0: rs.u8) => undefined): rs.Result<undefined, rs.u8> {
+export function map$1gce14u(self: rs.Result<rs.u8, rs.u8>, op: (a0: rs.u8) => undefined): rs.Result<undefined, rs.u8> {
 	if (self.ok) {
-		op(self.value);
+		const t: rs.u8 = self.value;
+		op(t);
 		return rs.OK;
 	}
 	return self as rs.Result<undefined, rs.u8>;

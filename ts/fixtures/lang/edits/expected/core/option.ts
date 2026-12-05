@@ -24,11 +24,12 @@ export function unwrapOr$1fr498u(self: rs.u8 | undefined, default_: rs.u8): rs.u
 	return self;
 }
 
-export function map$0igpqq7(self: Named.Named | undefined, f: (a0: Named.Named) => rs.u16): rs.u16 | undefined {
+export function map$0esazhq(self: Named.Named | undefined, f: (a0: Named.Named) => rs.u16): rs.u16 | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: Named.Named = self;
+	return f(x);
 }
 
 export function map$1o3cool(self: Named.Named | undefined, _: (a0: Named.Named) => rs.Slice<Named.Named>): rs.Slice<Named.Named> | undefined {
@@ -38,24 +39,27 @@ export function map$1o3cool(self: Named.Named | undefined, _: (a0: Named.Named) 
 	return rs.sliceFrom([self]);
 }
 
-export function mapOr$1ifckq6(self: Named.Named | undefined, default_: rs.u16, f: (a0: Named.Named) => rs.u16): rs.u16 {
+export function mapOr$0hcycjt(self: Named.Named | undefined, default_: rs.u16, f: (a0: Named.Named) => rs.u16): rs.u16 {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: Named.Named = self;
+	return f(t);
 }
 
-export function mapOr$1wei0sy(self: rs.u16 | undefined, default_: rs.u16, f: (a0: rs.u16) => rs.u16): rs.u16 {
+export function mapOr$1d079nh(self: rs.u16 | undefined, default_: rs.u16, f: (a0: rs.u16) => rs.u16): rs.u16 {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.u16 = self;
+	return f(t);
 }
 
-export function filter$184yuq2(self: Named.Named | undefined, predicate: (a0: Named.Named) => boolean): Named.Named | undefined {
+export function filter$09sbid1(self: Named.Named | undefined, predicate: (a0: Named.Named) => boolean): Named.Named | undefined {
 	if (self !== undefined) {
 		const x: Named.Named = self;
-		if (predicate(x)) {
+		const part = x;
+		if (predicate(part)) {
 			return x;
 		}
 	}

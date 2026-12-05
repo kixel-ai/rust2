@@ -9,11 +9,12 @@ export function unwrapOr$1fr498u(self: rs.u8 | undefined, default_: rs.u8): rs.u
 	return self;
 }
 
-export function mapOr$14runhi(self: rs.Ordering | undefined, default_: rs.u8, f: (a0: rs.Ordering) => rs.u8): rs.u8 {
+export function mapOr$0p0isgh(self: rs.Ordering | undefined, default_: rs.u8, f: (a0: rs.Ordering) => rs.u8): rs.u8 {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.Ordering = self;
+	return f(t);
 }
 
 export function okOr$1pcnf6t(self: rs.ByteSlice | undefined, err: rs.u8): rs.Result<rs.ByteSlice, rs.u8> {

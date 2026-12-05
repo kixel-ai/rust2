@@ -7,23 +7,28 @@ import * as Partial from "./hashes.Partial.ts";
 import * as Switch from "./hashes.Switch.ts";
 
 export function hash$Hash_hash_DefaultHasher(self: Dir, state: rs.Hasher): void {
-	rs.hashIsize({ Up: 0, Down: 1 }[self], state);
+	const _4: rs.isize = { Up: 0, Down: 1 }[self];
+	rs.hashIsize(_4, state);
 }
 
 export function hash$Hash_hashes_Bare(self: Dir, state: Bare.Bare): void {
-	rs.hashIsize({ Up: 0, Down: 1 }[self], new rs.OwnHasher(state, Bare.hasher$hash_Hasher));
+	const _4: rs.isize = { Up: 0, Down: 1 }[self];
+	rs.hashIsize(_4, new rs.OwnHasher(state, Bare.hasher$hash_Hasher));
 }
 
 export function hash$Hash_hashes_Full(self: Dir, state: Full.Full): void {
-	rs.hashIsize({ Up: 0, Down: 1 }[self], new rs.OwnHasher(state, Full.hasher$hash_Hasher));
+	const _4: rs.isize = { Up: 0, Down: 1 }[self];
+	rs.hashIsize(_4, new rs.OwnHasher(state, Full.hasher$hash_Hasher));
 }
 
 export function hash$Hash_hashes_Partial(self: Dir, state: Partial.Partial): void {
-	rs.hashIsize({ Up: 0, Down: 1 }[self], new rs.OwnHasher(state, Partial.hasher$hash_Hasher));
+	const _4: rs.isize = { Up: 0, Down: 1 }[self];
+	rs.hashIsize(_4, new rs.OwnHasher(state, Partial.hasher$hash_Hasher));
 }
 
 export function hash$Hash_hashes_Switch(self: Dir, state: rs.Place<Switch.Switch>): void {
-	rs.hashIsize({ Up: 0, Down: 1 }[self], new rs.OwnHasher(state, Switch.hasher$hash_Hasher));
+	const _4: rs.isize = { Up: 0, Down: 1 }[self];
+	rs.hashIsize(_4, new rs.OwnHasher(state, Switch.hasher$hash_Hasher));
 }
 
 /** A fieldless enum, which is a JS string, hashed by its `isize` discriminant. */

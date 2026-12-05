@@ -79,7 +79,7 @@ and each type a module of its own beside it, holding the type and its functions
 from. `rs.ts` beside them is the
 runtime: what std does that JS does not, with iterators in `rs/iter.ts`, `str`'s searches
 in `rs/str.ts`, the ASCII methods of `u8`, `char`, `[u8]`, and `str` in `rs/ascii.ts`, `char`'s Unicode classes, case maps, escapes, and encodings, and `str`'s case maps and escapes, in `rs/char.ts`, collections in `rs/collections.ts`, hashing in `rs/hash.ts`, ownership, atomics, and async in
-`rs/task.ts`, `f64`'s and `f32`'s methods in `rs/float.ts`, `Duration` in `rs/time.ts`, tokio's channels in `rs/tokio.ts`, `TypeId` in `rs/any.ts`, and `Layout` and memory from `alloc` in `rs/alloc.ts`. What translates from std's own MIR,
+`rs/task.ts`, `f64`'s and `f32`'s methods in `rs/float.ts`, `Duration` in `rs/time.ts`, tokio's channels in `rs/tokio.ts`, `TypeId` in `rs/any.ts`, and collection reservation errors in `rs/alloc.ts`. What translates from std's own MIR,
 `Option`'s, `Result`'s, and `Poll`'s methods, `==` of std's errors, `==` and ordering of a `Result` and a `Poll`, `cmp::max` and `min`, and the `str::parse` and
 `from_str_radix` of an integer or a `NonZero` and `bool`'s `str::parse`, goes in a module under its crate's name, as
 `core/option.ts` holds `map$1cf8u0y`. A dependency's modules go
@@ -110,10 +110,9 @@ crate translation reaches is refused, and so are two versions of one crate it re
 | `Vec<T>` | `rs.Vec<T>`: its items, the array `items`, and the capacity std's holds; `rs.vecFrom(items)` makes one of an array with room for exactly them. `rs.ByteVec` of bytes |
 | `Cow<[T]>`, `Cow<str>` | `rs.Cow<T>`: the `Vec` it owns, or an `rs.Borrowed` holding the slice it borrows, `rs.Cow<T, rs.ArraySlice<S>>` holding the arrays of a slice of arrays; `rs.ByteCow` for bytes, an `rs.ByteVec` or an `rs.ByteSlice`; `rs.StrCow` for text, the `rs.String` it owns or an `rs.Borrowed` holding the string it borrows, whose text `rs.strCowStr` reads |
 | `&T`, `&mut T`, `Box<T>`, `Reverse<T>`, `NonZero<T>`, `AssertUnwindSafe<T>` | the value; a `&mut` to a value JS copies, such as a number, an `Option`, or a reference, or to an `Arc`, a `Waker`, or a `LocalKey`, whose copies share what it points at, is an `rs.Place<T>`, which for what a box holds is the place holding the box |
-| `*const T`, `*mut T`, `NonNull<T>` | what a `&mut T` is: the object, an `rs.Slice` of a `[T; N]`'s elements or an `rs.ByteSlice` of a `[u8; N]`'s bytes, which compares by the array or buffer and offset they are at, refused for an array of one, which `array::from_ref`, `from_mut` of a variable, and `Option::as_slice` make of their own, or an `rs.Place<T>` to a value JS copies and to a library type such as a `Vec` or an `Arc`, which into an array, slice, or `Vec` is the `rs.AtIndex` of its element, which `add`, `sub`, `offset`, their wrapping forms, `offset_from`, `ptr::copy`, `write_bytes` of bytes, and `slice::from_raw_parts` move, measure, copy between, set, and view; one to a value in no array is element 0 of an array of one, as in Rust, but a byte variable whose `&raw` the body takes, or that of a reference to it made there, as `&mut b as *mut u8` does, or of whose `&mut` it makes a slice of one, is element 0 of a `Uint8Array` of its own, which its raw, mutable, and shared slices view as they do any other bytes; JS keeps an array of one, and a shared subslice of a byte in no array, which JS copies, apart from what holds it in Rust, so a pointer, slice, copy, or write of bytes the body shows reaching past either, a read or write it shows one past a value in no array, a pointer it shows moved from one by an offset, wrapping or not, or a copy, write, or slice of a count or length, it doesn't fix, and `offset_from` between pointers the body shows JS keeps in different arrays, are refused, and through a pointer from elsewhere, or one a branch or loop assigns, any of these, a nonempty raw or mutable slice of a byte in no array, such as a field's, or a read or write past the array JS keeps it in but for a `Vec`'s room up to its capacity, fails at run time; a pointer into an array of values JS keeps as objects is refused, as is comparing pointers to other values JS copies, each a place JS makes of its own; `rs.NULL` for null and `rs.DANGLING` for dangling, a read or write through either of which, or through a pointer arithmetic moved off either, aborts, as Rust leaves it undefined. `str::as_ptr` points into the text's UTF-8, which JS encodes anew at each call, so a read through it reads what Rust's does and a write through it, which Rust leaves undefined, aborts, as std's debug checks of unsafe preconditions do, while a mutable slice of it, a read before its first byte, such as a substring's pointer moved back into its text's bytes, and `offset_from` between two calls' pointers fail at run time, each refused where the body shows it. A pointer to a slice cast to one to an array of its elements is the `rs.Slice` or `rs.ByteSlice` of that many from its first, read through only where Rust reads. One made from a reference, by `&raw const *r`, `as`, `ptr::from_ref` or `from_mut`, or `NonNull::from`, is where the body shows the reference borrowed, as the `rs.AtIndex` of the element `&v[i]` lends, and else a place of its own: holding the value of a shared reference to a value that is `Freeze` or keeps a tag or niche, which nothing may write whole while the pointer lives, or an `rs.placeIn` writing a whole value into the object a `&mut`, or a shared reference to any other value, is in place, refused where JS can't write into one in place. A `*const ()` is an identity, such as a waker's data, and `rs.DANGLING_UNIT` when dangling; one to a place of `()` or from a reference to one is refused. A pointer to a value JS keeps as an object cast to one, by `as` or `cast`, is the same object, which `rs.ptrErase` notes the type of, so a cast back to a pointer to another type fails at run time, and null and dangling stay so, dangling at the alignment of the type it was cast from; one to a value JS copies is the same place where an `Arc`'s or `Rc`'s `into_raw` or its or a `Weak`'s `as_ptr` gave it, its value's one place, and refused where the body doesn't show one of those gave it, or null or dangling, such as a borrow's, a new place each borrow, as is casting one to a view of bytes, a new one each borrow, or one of no fixed size. A write of a whole object copies into it one object deep, as an assignment through a `&mut` does, the state an `rs` class such as `rs.LazyCell` keeps private included, so a pointer to a part kept as an object, such as a field of a tuple or struct type, is refused wherever the crate may put another object there while a pointer into that memory may still be read, which a write into a fresh allocation, or a variable before any pointer into it is taken, can't, whether by index or through std's iterators over its slots; a read that moves a value out, by `ptr::read`, `replace`, `swap`, or `copy`, copies each object it holds at any depth that the crate writes into in place, a library object such as a `RefCell` or a `Vec<u8>` one object deep, with what a cell, lock, or range holds inline, and one with interior mutability, such as a `Cell`, always; a collection whose JS object keeps its length with its storage, such as a `Vec` of other than bytes, a `VecDeque`, a `String`, a map, or a set, which no copy splits from the original as Rust's read does, and any other library object such as a `LazyCell` or a `Peekable`, whose inline state only its runtime class knows, are refused where the read would copy them |
+| `*const T`, `*mut T`, `NonNull<T>` | An object, an `rs.Place<T>`, or a view of an array or slice. Object pointers compare by identity. Pointers to supported fixed arrays compare by storage and offset. `rs.NULL` represents null and `rs.DANGLING` represents a dangling address. A `*const ()` can carry an opaque identity such as a waker's data. Raw-pointer dereference and arithmetic fail translation at the source span. |
 | `MaybeUninit<T>` | `T`: `undefined` until written, `0` for a byte, or an object whose parts kept as objects are there, holding `undefined`, as `Box::new_uninit` and each of `Box::new_uninit_slice`'s is; a slice's `write_clone_of_slice` clones into its slots without dropping what they held. `Box::new_zeroed`'s holds the value of zero bytes in each part they are one of, such as a number, `false`, `None`, a null pointer, or an enum's variant of a tag or niche of zero, and `undefined` in each part they are none of, such as a reference, for a write to fill before a read |
 | `ManuallyDrop<T>` | `T`, which nothing drops but its own `drop`; its `Debug`, comparisons, and constants are refused |
-| `union` | an object of slots named by offset, `at0` and `at8`, each holding the field part kept there; fields must overlap in the same type, or in a non-null pointer and an `Option` of it |
 | an iterator | `rs.Iter<Item>`, whose adaptors are runtime functions: `rs.iterMap(rs.iterSlice(v), f)` |
 | `a..b`, `a..=b` | `rs.Range<T>`, `rs.RangeInclusive<T>`, which are iterators too |
 | `a..`, `..b`, `..=b`, `Bound<T>` | `{ start }`, `{ end }`, `{ end, inclusive: true }`; `rs.RangeBound<T>`, a union tagged by variant |
@@ -123,7 +122,6 @@ crate translation reaches is refused, and so are two versions of one crate it re
 | `Ordering`, `DefaultHasher`, `RandomState`, `BuildHasherDefault<H>` | `rs.Ordering`, which is `-1`, `0`, or `1`; `rs.Hasher`; `rs.RandomState`, the keys of the `DefaultHasher` it builds, never changed once made; `undefined`, as `PhantomData` is, whose `build_hasher` is `H::default()` |
 | `Duration` | `rs.Duration`: `{ secs, nanos }`, std's whole seconds as an `rs.u64` and the nanoseconds past them, never changed once made |
 | `TypeId` | `rs.TypeId`: rustc's 128-bit hash of the type, which std's holds at run time, as 32 hex digits, equal by `===`; ordered as std's derive orders the hash's pointer-sized words, lowest first, hashed as its high 64 bits, and written as `TypeId(0x…)`, as std's are |
-| `Layout`, `alloc::alloc` | `rs.Layout`: `{ size, align }`, never changed once made, checked as std's constructors check it; `alloc` gives an `rs.Block` of its bytes, which a cast of its pointer to `*mut T` the body shows came from `alloc` or `realloc` makes a JS array of `T`s, values JS copies, as an `rs.AtIndex` of its first; a cast back to `*mut u8` only as what `dealloc` or `realloc` takes, which free the array or copy it into a new one, and abort on memory `alloc` didn't give, as Rust leaves that undefined; its bytes, read, written, or cast to any other type, are refused, as are a call of `alloc` or `realloc` whose pointer the body passes on as bytes elsewhere, such as out of the body, and a `realloc` whose result it casts to a type other than the one the memory it grows was cast from, so no pointer to its bytes leaves the body that made it |
 | closure | an arrow function, with `[Symbol.dispose]` if it owns a value that drops, and what makes its clone if a clone can't be itself |
 | `fn` pointer, function item as a value | the function, or std's an arrow that calls it as a written call does, as a closure is typed: a `()` result is `undefined`, where a declared function returns `void` |
 | `&dyn Trait`, `&mut dyn Trait`, `Box<dyn Trait>`, `Arc<dyn Trait>`, `Rc<dyn Trait>`, `Weak<dyn Trait>`, `Pin<P>` of one | an object with the trait's methods, its supertraits' included: `shape.area$Shape()`; behind an `Arc` or an `Rc`, an `rs.ArcDyn` sharing the count of the `Arc` it was made from |
@@ -136,7 +134,7 @@ crate translation reaches is refused, and so are two versions of one crate it re
 | `static` | a module's value, named for the static, that every use shares, read from the memory rustc evaluated; one that reads another static or a class is an `rs.LazyCell` of it, made on first use, since that may not be made yet when its module is. A `static mut`, and a pointer in one into memory the translation can't name, fail translation |
 | a type that drops | a class with `[Symbol.dispose]`: its `Drop` impl, then its fields; where the engine lacks that symbol, as stable Safari does, the runtime defines it as `Symbol.for("Symbol.dispose")` before any class keys a method on it, so a consumer's `using` runs the drop, native or lowered by `tsc` or esbuild |
 | a type's function | a function of the type's module, taking `self` first: `Decoder.slice(dec, 4)` after `import * as Decoder` |
-| `Arc<T>`, `Rc<T>`, `Weak<T>`, `Mutex<T>` | `rs.Arc` for either, of what a `Box<T>` is for a slice or `str`, with its strong and weak counts, an `Arc<[T; N]>` unsized to an `Arc<[T]>` an `rs.ArcDyn` of the slice of its array, sharing its count, an `Arc<[u8]>` of an `Arc<str>`'s bytes sharing its count, and `new_cyclic`'s `Weak` upgrading only once its value is made, `get_mut` lending its value only while no other `Arc` or `Weak` shares it, `make_mut` cloning it into a new `rs.Arc` while another `Arc` shares it, or moving it there while only `Weak`s do, which then dangle, as a copy where pointers to it compare, `as_ptr` and `into_raw` pointing where a reference to its value does, or at its place where JS copies it, as a pointer the body shows made from a reference to that value does, which `from_raw`, `increment_strong_count`, and `decrement_strong_count` take back to its `rs.Arc` and count, refused for one the body shows a borrow made, and aborting, as std's debug checks of unsafe preconditions do, on another pointer no `as_ptr` or `into_raw` of that type of `Arc` gave, or one whose value dropped, which Rust leaves undefined, and refused for one to a slice or bytes, which JS makes anew each time, and `ptr::addr_eq` comparing what `ptr::eq` compares, of one pointee type, and `into_inner` giving it only from the last strong `Arc`, as a copy where pointers to it compare, after which its `Weak`s no longer upgrade; `rs.Weak`, counted in its `rs.Arc` until it drops, and of no `Arc` once made by `Weak::new`, its `as_ptr` pointing where its `Arc`'s does whether or not a strong one is left, or at std's dangling address, wasm32's `usize::MAX`, for a `Weak::new`'s, and refused for a slice, which JS keeps no length of for a `Weak::new` unsized to one, and for a value JS keeps as an object of a type the program makes by `new_cyclic` too, which has no object to point at until its closure returns; `rs.Mutex`, its own guard, which a lock gives as `Ok` and the guard's drop unlocks: locking it again while held panics and `try_lock` gives `WouldBlock`, as wasm32's do, and a guard's `map` and `filter_map` make `rs.MutexMap`s, each where the part it lends is, which hold the mutex locked until they drop, and a panic aborts, so nothing poisons it and `thread::panicking` is `false`; a `Mutex`'s, a `RefCell`'s, and an `RwLock`'s `into_inner` gives its value and `get_mut` lends it, or an `rs.Place` of it where JS copies it |
+| `Arc<T>`, `Rc<T>`, `Weak<T>`, `Mutex<T>` | `rs.Arc` for either, of what a `Box<T>` is for a slice or `str`, with its strong and weak counts, an `Arc<[T; N]>` unsized to an `Arc<[T]>` an `rs.ArcDyn` of the slice of its array, sharing its count, an `Arc<[u8]>` of an `Arc<str>`'s bytes sharing its count, and `new_cyclic`'s `Weak` upgrading only once its value is made, `get_mut` lending its value only while no other `Arc` or `Weak` shares it, `make_mut` cloning it into a new `rs.Arc` while another `Arc` shares it, or moving it there while only `Weak`s do, which then dangle, as a copy where pointers to it compare, `as_ptr` and `into_raw` preserve the address of the value for supported identity operations. `ptr::addr_eq` compares pointers to one pointee type. `into_inner` gives the value only from the last strong handle, after which its `Weak`s no longer upgrade. `rs.Weak`, counted in its `rs.Arc` until it drops, and of no `Arc` once made by `Weak::new`, its `as_ptr` pointing where its `Arc`'s does whether or not a strong one is left, or at std's dangling address, wasm32's `usize::MAX`, for a `Weak::new`'s, and refused for a slice, which JS keeps no length of for a `Weak::new` unsized to one, and for a value JS keeps as an object of a type the program makes by `new_cyclic` too, which has no object to point at until its closure returns; `rs.Mutex`, its own guard, which a lock gives as `Ok` and the guard's drop unlocks: locking it again while held panics and `try_lock` gives `WouldBlock`, as wasm32's do, and a guard's `map` and `filter_map` make `rs.MutexMap`s, each where the part it lends is, which hold the mutex locked until they drop, and a panic aborts, so nothing poisons it and `thread::panicking` is `false`; a `Mutex`'s, a `RefCell`'s, and an `RwLock`'s `into_inner` gives its value and `get_mut` lends it, or an `rs.Place` of it where JS copies it |
 | `PoisonError<T>`, `TryLockError<T>` | the `T` it holds; `rs.TryLockError<T>`, tagged as `Bound` is |
 | `Cell<T>`, `UnsafeCell<T>`, `RefCell<T>`, `RwLock<T>` | `rs.Cell`, the place holding its value in `v`, for either of the first two: `UnsafeCell::get`'s and `Cell::as_ptr`'s pointer, and `get_mut`'s reference, is the cell where it is an `rs.Place`, and otherwise the object in `v`, refused where the crate may put another cell or object in its place; `rs.RefCell` for either of the others, its own guard, counting its borrows: borrowing it while that conflicts panics as `RefCell`'s does, and locking it so aborts as wasm32's `RwLock` does; `try_borrow` and `try_borrow_mut` fail with `rs.BorrowError` and `rs.BorrowMutError` instead, a clone borrows the cell, `Ref::clone` counts another borrow of it, and a guard's `map`, `filter_map`, `try_map`, and `map_split`, an `RwLock` guard's included, make `rs.RefMap`s, each where a part it lends is, which a write through a mapped `RefMut` reaches in place, sharing the cell's borrow until the last drops; `RwLockWriteGuard::downgrade` keeps the lock as one read, and `Ref::leak` and `RefMut::leak` keep the borrow until `RefCell::undo_leak` ends it; `Cell::as_array_of_cells` of an array of values JS copies is an `rs.Slice` of a cell of each element's place, where the cell holds the array; `Cell::update` calls its function on a copy, and `RefCell::replace_with` on the value, borrowed as `borrow_mut` does, or its place where JS copies it; refused for a part of a sized type JS can't write in place, such as a binding's |
 | `thread_local!`, `LocalKey<T>` | an `rs.LocalKey`, a module's value that each copy of the key is, which makes its value on first use from the `const` or the expression and never drops it, as wasm32's do; `with` calls its function on that value, `try_with` never fails, the `Cell` and `RefCell` helpers lower from std, and a `RefCell` key's `set` and `with_borrow_mut` borrow it as `borrow_mut` does |
@@ -547,23 +545,17 @@ function refers to a binding `x`. A `Copy` struct, enum, tuple,
 or array, or an `Option`, `Result`, or `Poll` holding one, is copied where Rust copies
 it, since JS would share the object: by a function of `lib.ts` made for its type, such
 as `copy$shapes_Point`, which copies what it holds by value and shares what it holds by
-reference. Only a type the crate writes into in place, compares pointers to, or takes an `Arc`'s raw pointer to is copied,
-or one holding such a type by value: a value of any other type never changes once made
-and has no address that tells its copies apart, so it is shared. A write counts through a field, an element, a reference, or a box, and a mutable reference
-a std function's parameters take, where the crate calls it or takes it as a value, or
-one kept other than in a local, counts as a write into what it points at. A write over a type parameter counts for the type each instance translation reaches gives it, a closure's and one reached through a trait object included. A caller must
-not change in place what it passes to or gets from the translation either.
+reference. A `Copy` aggregate's helper copies each nested value independently.
+Moves transfer the value. The caller must preserve Rust's borrowing rules for the
+objects it passes to or receives from translated code.
 
-A `&mut` to a value JS copies, which no JS value can point at, such as a number, an
-`Option`, an enum, a tuple, or a `Box`, is an `rs.Place` whose `v` reads and
-writes where it points. Where it is only read and written through, in the function that
-borrows it, it is the place it borrows, so a body that passes none on makes none. Passed
-on, returned, kept in a field, or captured by a value, it is
-`rs.place(() => x, (value) => x = value)` over that place, the objects and index it goes
-through held as they were when it was borrowed; a reborrow of one is the same
-`rs.Place`. A caller passes one as `{ v }`, or as any object whose `v` it reads and writes.
-std's mappings take a `&mut` parameter as what it points at. So is a `&mut` to an `Arc` or a
-`Waker`, pinned or boxed too, whose clones may be one JS object.
+A `&mut` to a value JS copies, such as a number or an enum, is an `rs.Place`
+whose `v` reads and writes the borrowed location. A local whose address is needed
+uses a one-field box `{ v }`. A field or element uses a place that captures its
+object and any index at borrow time. A reborrow uses the same place. A caller can
+pass `{ v }` or an object with a readable and writable `v` property.
+A mutable reference to an `Arc` or a `Waker` also uses a place because clones
+can share a JS object.
 
 A `&mut` to any other object is the object. A whole write through it, `*r = v` or std's
 `mem::replace`, `mem::take`, or `mem::swap`, assigns the place it borrows where that is
@@ -571,7 +563,7 @@ known, as a local, a field, an element, or a `MutexGuard`'s value, and otherwise
 into the object in place: the fields of a `Vec` of a struct, a collection, or a
 `Weak`, with what it held moved out into an object of its own. A guard, a context, a
 pinned reference, or a binding's value, whose object is shared or opaque, is refused there.
-A write of a value of no bytes, through a `&mut` or a pointer, reads and writes nothing.
+A write of a value of no bytes through a `&mut` reads and writes nothing.
 
 A collection keeps Rust's key semantics. A hash map or set keeps a key that is a JS
 number, string, or boolean in a JS `Map`, which compares those as Rust's `Eq` does, and
@@ -688,13 +680,9 @@ and a `Pin` the pointer it holds. A `Weak<T>` unsized to a `Weak<dyn Trait>` kee
 of what the box is, which drops it with the last clone. A pointer to a struct whose last
 field unsizes to a trait object, such as `RefCell<dyn Trait>`, is an `rs.tailDyn` view of
 the struct it was made from, behind an `rs.ArcDyn` in an `Arc`, and two such pointers are
-equal if their views are of one struct. A raw pointer unsized to a trait object, or to a
-struct of one, is what a box of the object it points at unsizes to, which drops it as
-`Box::from_raw` of it does, or what a `&mut` to its place does; one to a library value,
-such as a cell, unsizes as each read finds the value there, and stays null or dangling.
-One whose object would hold such a value as it is made, such as a `*mut dyn Iterator` of
-a `*mut Range`, is refused. Pointers to trait objects don't compare, as each coercion
-makes an object of its own. An object of std's or a mapped crate's trait holds only
+equal if their views are of one struct. Coercing a pointer to a trait object creates
+a fresh object, so translation refuses comparisons of trait object pointers.
+An object of std's or a mapped crate's trait holds only
 the methods some call through one dispatches to, so each buffer adds those of its impls,
 not all of `Buf`'s; a TS caller sees the same in its type. Hashing into a `dyn Hasher` holds
 each of `Hasher`'s. A class of a std type's value calls the mapping of its impl, such as
@@ -1130,64 +1118,8 @@ they need.
   188-byte packets, measured the copy at 430 ns a packet in Node, 84 in Bun, 1930 in
   Chrome, and 800 in Firefox, against 280, 114, 1300, and 375 for the hand-written
   route's `slice`.
-- A byte array made by `to_be_bytes`, `to_le_bytes`, or a literal is held as scalar
-  bytes when its only uses are fixed byte reads and whole appends to a `Vec<u8>` or
-  `BytesMut`. An append reserves once and writes into the destination's storage,
-  including a `BytesMut`'s offset, without making a typed array or slice per write.
-  Sources and literal elements are evaluated once, before any store. An array that
-  escapes, is mutated, or is captured by a closure keeps its storage.
-- A local built of byte slices and scalars, in tuples, `Option`s, `Result`s, and
-  `ControlFlow`s, is a JS value per part: a slice's `data`, `start`, and `length`, and an
-  enum's variant as a flag, when nothing borrows or writes into it and only std's splits,
-  `ok_or`, `?`, aggregates, and copies assign it. A read that takes it apart reads its
-  parts; any other makes its object there, and a local whose object would be made more
-  often than before stays one. `just ts bench` measured the codec's varint decode at 0.49
-  times the objects' time in Chrome, 0.57 in Firefox, 0.64 in Node, and 0.56 in Bun at
-  the geometric mean, and frame decode at 0.61, 0.56, 0.70, and 0.61, with the A/A route
-  within 0.04 and encode no slower. A tuple or `Result` of numbers alone is held so only
-  where it meets a slot below, and its object, such as an `rs.Ok`, counts as made at each
-  read that makes it. An `Option` of a number is one part, that or `undefined`, as its JS
-  value is. A return is still a `ByteSlice` but for the `Result`s below.
-- A local of slices of other elements, each an `rs.Slice`, shared or `&mut`, is held as
-  parts the same way, written through them where its object would be, and also when
-  `deref`, `as_slice`, or a range index of a `Vec`, a slice, or an array assigns it, its
-  range checked as std's `Index` checks it, so `split_at_mut` and `&mut v[..k]` make no
-  tuple or slice per step. Only one some read takes apart is held so: one every read makes
-  whole saves nothing, and the call that makes it reads the `Vec`'s items in place. Byte
-  slices keep the rules above. `just ts bench` measured `parts/heap-sift` at 0.24, 0.18,
-  and 0.49 times `main`'s time in Chrome from 16 to 4096 items, 0.26, 0.18, and 0.41 in
-  Firefox, 0.30, 0.29, and 0.51 in Node, and 0.76 in Bun at 4096, with smaller sizes
-  within its noise, and `parts/prefix-writes` at 0.61-0.78 in Chrome, 0.66-0.83 in Node,
-  and 0.71-1.0 in Firefox, with the A/A route within 0.10 at the median workload.
-- A function only translated code calls takes each `&[u8]` or `&[u8; N]` parameter as
-  three, its `data`, `start`, and `length`, which its body holds as that local's parts:
-  not a root, which the outside calls, a closure, or an `async fn`. One whose object the
-  body would make anyway, to borrow it, to pass it to a function taking it whole, or at
-  all, it takes whole: as parts, the callee would just make the object instead of the caller.
-  That made Chrome's `btree/` workloads 1.06x `main`'s time through a helper that
-  rebuilt the slice it was passed. What a body makes depends on what its callees take, so
-  the functions a call reaches settle together, recursion included, each dropping the
-  slices it would make until none does. The function as a value is an arrow that takes
-  the slice whole. `just ts bench` measured parts
-  no faster than passing the slice whole, since V8 already removes what an inlined call
-  doesn't keep: Chrome's varint decode at 0.98-0.99 times the time and frame decode at
-  1.01-1.05 over two runs, with the A/A route within 0.05, Firefox and Bun within their
-  noise, and Node's varint decode at 1.11-1.15.
-- A function of the crate's that only translated code calls and that returns a `Result`
-  of byte slices and scalars, or of numbers alone, such as `Result<(u64, &[u8]), E>`,
-  `Result<u64, E>`, or `Result<Option<u64>, E>`, whose error is one JS
-  value that is never `undefined`, writes the `Ok`'s parts into a module-level slot and returns the error or
-  `undefined`. The slot is shared by every function returning that payload type, in
-  `lib.ts` and named for the type as the shims are, as `out$ref_slice_u8` or `out$u64`, so
-  that reaching another function renames nothing.
-  The function writes it at its JS `return`, after its drops, and its caller reads it at
-  once, so one that returns another's result as is returns the call. The slot's fields
-  start as `undefined`, so V8 keeps them tagged. When the `Ok`'s first part is a number,
-  the function returns that, or `undefined` for an error, and writes the error into the
-  slot instead: V8 boxes a number past 2^31 that a function too big to inline writes into
-  the long-lived slot, which made Chrome's 8-byte leading-ones varints 1.06-1.09x `main`'s
-  time. A slice's bytes stay in the slot, since returning them gave back frame decode. The
-  function as a value is an arrow that rebuilds the `Result`.
+- Translated functions take and return ordinary JavaScript values. Byte slices
+  have the same calling convention whether the caller is translated or handwritten.
 - A `BTreeMap` is std's B-tree, ported: nodes of up to 11 keys with their values,
   children below internal ones, each searched from its first key by `key.cmp(k)`, split,
   merged, and evened out with a sibling where std's are, built by `collect` and
@@ -1223,11 +1155,8 @@ they need.
   takes in, panicking past the capacity as std's check does, which can't unwind. Any other
   `Vec`'s items are a JS array as long as it is, which a write past its end would lengthen,
   so the runtime keeps what Rust holds past its length apart, in an `rs.Room` by index. A
-  write past the length, up to the capacity, through a pointer from `as_ptr` or
-  `as_mut_ptr`, by `ptr::copy`, through a slice of the pointers, or through a slot of
-  `spare_capacity_mut`, a view of the items and the room, lands there; `set_len` takes slots
-  in and gives items up to it, so a pointer reads them back past the length, as std's
-  `Drain` and `retain` do. A slot never written holds what an unwritten `MaybeUninit` is,
+  write through `spare_capacity_mut` reaches that room. `set_len` takes slots from
+  the room or puts items into it. A slot never written holds what an unwritten `MaybeUninit` is,
   which a copy keeps. A step other than `set_len` that shortens it, such as `pop` or
   `truncate`, leaves the room as it was: std's `Vec` makes no promise to keep what it
   removes, so the slot it gave up is uninitialized, and `set_len` requires every slot it
@@ -1295,8 +1224,12 @@ they need.
 
 ## Not yet
 
-Byte reinterpretation, pointer addresses, pointer arithmetic on a value JS keeps as an object (other than wrapping arithmetic on a null or dangling pointer), memory from `alloc` other than an array of values JS copies, and unions whose
-fields overlap in different types ([m3's unsafe policy](/quest/m3/README.md)), and trait objects of a trait
+Raw-pointer dereference and arithmetic, pointer addresses, byte reinterpretation, unions,
+and explicit `std::alloc` operations fail translation at their spans. Raw pointers can
+carry identity, including through `Arc::as_ptr` and `ptr::eq` where their representations
+preserve it. See [the unsafe policy](/quest/m3/README.md).
+
+Trait objects of a trait
 with a const parameter, of an array, or behind a pointer other than `&`, `&mut`, `Box`, `Arc`, `Rc`,
 `Weak`, or `Pin`, fail translation. Until they translate, an item that needs one, such as a `Box<dyn Error>` made `From` a string, binds to
 hand-written TS ([bindings](#bindings)).

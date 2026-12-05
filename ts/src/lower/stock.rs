@@ -112,7 +112,15 @@ pub(crate) fn mapped(tcx: TyCtxt<'_>, did: DefId) -> bool {
 		.opt_parent(did)
 		.filter(|&imp| matches!(tcx.def_kind(imp), DefKind::Impl { .. }))
 	{
-		Some(imp) => mapped_self(tcx, tcx.type_of(imp).instantiate_identity().skip_norm_wip()),
+		Some(imp) => {
+			let ty = tcx.type_of(imp).instantiate_identity().skip_norm_wip();
+			mapped_self(tcx, ty)
+				|| (uninit_slice(tcx, ty).is_some()
+					&& matches!(
+						tcx.item_name(did).as_str(),
+						"new" | "uninit" | "uninit_ref" | "len" | "write_byte" | "copy_from_slice"
+					))
+		}
 		None => of(tcx, did).is_some(),
 	}
 }
@@ -431,6 +439,29 @@ fn bytes<'tcx>(
 		Some(Std::Bytes) => return bytes_own(b, call, name, args, out),
 		Some(Std::BytesMut) => return bytes_mut(b, call, name, args, out),
 		_ => {}
+	}
+	if owner == "UninitSlice" {
+		let mut args = args;
+		return match name {
+			"new" | "uninit" | "uninit_ref" => args.pop(),
+			"len" => Some(args.pop()?.member("length")),
+			"write_byte" | "copy_from_slice" => {
+				let at = super::caller::own_panic(tcx, call.def_id).unwrap_or_else(|| {
+					b.err(
+						call.span,
+						format!("cannot locate the assertion in `UninitSlice::{name}`"),
+					)
+				});
+				args.push(at);
+				let f = if name == "write_byte" {
+					"uninitSliceWrite"
+				} else {
+					"uninitSliceCopy"
+				};
+				Some(Expr::rs(f, args))
+			}
+			_ => None,
+		};
 	}
 	let ty = targ(call.args, 0);
 	// What its MIR reads through a pointer cast: any buffer's `try_get_*` of a fixed size,

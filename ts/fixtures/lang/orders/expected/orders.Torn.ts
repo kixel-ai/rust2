@@ -18,45 +18,62 @@ export interface Torn {
 /** What `PartialOrd` orders by. */
 export function rank(self: Torn): rs.i16 {
 	if (self.mode === 1) {
-		return rs.i16Neg(self.key as rs.i16);
+		const _3: rs.u8 = self.key;
+		return rs.i16Neg(_3 as rs.i16);
 	}
 	if (self.mode === 3 || self.mode === 4) {
-		return rs.u8Div(self.key, 2) as rs.i16;
+		const _5: rs.u8 = rs.u8Div(self.key, 2);
+		return _5 as rs.i16;
 	}
-	return self.key as rs.i16;
+	const _8: rs.u8 = self.key;
+	return _8 as rs.i16;
 }
 
 /** What `PartialEq` compares. */
 function class_(self: Torn): rs.u16 {
 	if (self.mode === 2) {
-		return (((self.key as rs.u16) << 8) & 0xffff) | self.tag as rs.u16;
+		const _4: rs.u8 = self.key;
+		const _2: rs.u16 = ((_4 as rs.u16) << 8) & 0xffff;
+		const _8: rs.u8 = self.tag;
+		return _2 | _8 as rs.u16;
 	}
 	if (self.mode === 3) {
-		return rs.u8Div(self.key, 2) as rs.u16;
+		const _9: rs.u8 = rs.u8Div(self.key, 2);
+		return _9 as rs.u16;
 	}
 	if (self.mode === 4) {
-		return rs.u8Rem(self.tag, 2) as rs.u16;
+		const _12: rs.u8 = rs.u8Rem(self.tag, 2);
+		return _12 as rs.u16;
 	}
-	return self.key as rs.u16;
+	const _15: rs.u8 = self.key;
+	return _15 as rs.u16;
 }
 
 export function ne$cmp_PartialEq(self: Torn, other: Torn): boolean {
-	log(Uint8Array.of(33, self.tag, other.tag));
-	return class_(self) !== class_(other);
+	const _4: Uint8Array = Uint8Array.of(33, self.tag, other.tag);
+	log(_4);
+	const _7: rs.u16 = class_(self);
+	return _7 !== class_(other);
 }
 
 export function partialCmp$cmp_PartialOrd(self: Torn, other: Torn): rs.Ordering | undefined {
-	log(Uint8Array.of(112, self.tag, other.tag));
-	return rs.cmp(rank(self), rank(other));
+	const _4: Uint8Array = Uint8Array.of(112, self.tag, other.tag);
+	log(_4);
+	const _9: rs.i16 = rank(self);
+	const _11: rs.i16 = rank(other);
+	return rs.cmp(_9, _11);
 }
 
 export function lt$cmp_PartialOrd(self: Torn, other: Torn): boolean {
-	log(Uint8Array.of(60, self.tag, other.tag));
-	return rank(self) < rank(other);
+	const _4: Uint8Array = Uint8Array.of(60, self.tag, other.tag);
+	log(_4);
+	const _7: rs.i16 = rank(self);
+	return _7 < rank(other);
 }
 
 export function cmp$cmp_Ord(self: Torn, other: Torn): rs.Ordering {
-	log(Uint8Array.of(99, self.tag, other.tag));
+	const _4: Uint8Array = Uint8Array.of(99, self.tag, other.tag);
+	log(_4);
 	return rs.cmp(self.key, other.key);
 }
 

@@ -2,12 +2,13 @@
 
 import * as rs from "../../rs.ts";
 
-export function withBorrow$08fexrm(self: rs.LocalKey<rs.RefCell<rs.u8>>, f: (a0: rs.u8) => undefined): void {
+export function withBorrow$1gvclt3(self: rs.LocalKey<rs.RefCell<rs.u8>>, f: (a0: rs.u8) => undefined): void {
 	const captured = f;
 	((cell: rs.RefCell<rs.u8>): undefined => {
 		const _32: (a0: rs.u8) => undefined = captured;
 		const _7: rs.RefCell<rs.u8> = rs.refCellBorrow(cell, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/std/src/thread/local.rs", line: 688, col: 34 });
-		_32(_7.value);
+		const part = _7.value;
+		_32(part);
 		rs.refRelease(_7);
 	})(self.get());
 }

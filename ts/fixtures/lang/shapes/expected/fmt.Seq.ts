@@ -9,8 +9,10 @@ export interface Seq {
 
 export function fmt$fmt_Debug(self: Seq, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const _5: rs.DebugList = rs.fmtDebugList(f);
-	const _6: rs.Iter<Pair.Pair> = rs.iterSlice(self._0.items);
-	return rs.debugListFinish(rs.debugListEntries(_5, _6, (value: Pair.Pair, f: rs.Formatter) => Pair.fmt$fmt_Debug(value, f)));
+	const _7: rs.Slice<Pair.Pair> = rs.sliceFrom(self._0.items);
+	const _6: rs.Iter<Pair.Pair> = rs.iterSlice(rs.sliceItems(_7));
+	const _3: rs.DebugList = rs.debugListEntries(_5, _6, (value: Pair.Pair, f: rs.Formatter) => Pair.fmt$fmt_Debug(value, f));
+	return rs.debugListFinish(_3);
 }
 
 //# sourceMappingURL=fmt.Seq.ts.map

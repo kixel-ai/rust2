@@ -3,7 +3,9 @@
 import * as rs from "./rs.ts";
 
 export function fmt$fmt_Debug(self: Moved, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Moved", [(f: rs.Formatter) => rs.u8Debug(self._0, f), (f: rs.Formatter) => rs.u16Debug(self._1, f)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self._0, f);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.u16Debug(self._1, f);
+	return rs.fmtDebugFields(f, "Moved", [_4, _6]);
 }
 
 /** A tuple struct that is not `Copy`, so struct update syntax reads its base in place. */

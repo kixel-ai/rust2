@@ -7,7 +7,8 @@ export function clone$Clone(self: Tally): Tally {
 }
 
 export function fmt$fmt_Debug(self: Tally, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Tally n", [(f: rs.Formatter) => rs.u16Debug(self.n, f)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.u16Debug(self.n, f);
+	return rs.fmtDebugFields(f, "Tally n", [_4]);
 }
 
 export function default$Default(): Tally {

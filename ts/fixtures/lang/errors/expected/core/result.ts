@@ -222,74 +222,84 @@ export function err$069ojhs(self: rs.Result<undefined, rs.TryReserveError>): rs.
 	return self.error;
 }
 
-export function map$1w6ihbb(self: rs.Result<boolean, rs.ParseBoolError>, op: (a0: boolean) => rs.Result<rs.char, rs.ParseCharError>): rs.Result<rs.Result<rs.char, rs.ParseCharError>, rs.ParseBoolError> {
+export function map$1tgq6t2(self: rs.Result<boolean, rs.ParseBoolError>, op: (a0: boolean) => rs.Result<rs.char, rs.ParseCharError>): rs.Result<rs.Result<rs.char, rs.ParseCharError>, rs.ParseBoolError> {
 	if (self.ok) {
-		return rs.Ok(op(self.value));
+		const t: boolean = self.value;
+		return rs.Ok(op(t));
 	}
 	return self as rs.Result<rs.Result<rs.char, rs.ParseCharError>, rs.ParseBoolError>;
 }
 
-export function map$18dk705(self: rs.Result<Failure.Failure, Error.Error>, op: (a0: Failure.Failure) => rs.u8): rs.Result<rs.u8, Error.Error> {
+export function map$1iz7wkr(self: rs.Result<Failure.Failure, Error.Error>, op: (a0: Failure.Failure) => rs.u8): rs.Result<rs.u8, Error.Error> {
 	if (self.ok) {
-		return rs.Ok(op(self.value));
+		const t: Failure.Failure = self.value;
+		return rs.Ok(op(t));
 	}
 	return self as rs.Result<rs.u8, Error.Error>;
 }
 
-export function map$14sf6ju(self: rs.Result<Tag.Tag, TagError.TagError>, op: (a0: Tag.Tag) => rs.usize): rs.Result<rs.usize, TagError.TagError> {
+export function map$0njpl69(self: rs.Result<Tag.Tag, TagError.TagError>, op: (a0: Tag.Tag) => rs.usize): rs.Result<rs.usize, TagError.TagError> {
 	if (self.ok) {
-		return rs.Ok(op(self.value));
+		const t: Tag.Tag = self.value;
+		return rs.Ok(op(t));
 	}
 	return self as rs.Result<rs.usize, TagError.TagError>;
 }
 
-export function map$07r5pce(self: rs.Result<rs.u8, rs.ParseIntError>, op: (a0: rs.u8) => rs.u8 | undefined): rs.Result<rs.u8 | undefined, rs.ParseIntError> {
+export function map$0csvins(self: rs.Result<rs.u8, rs.ParseIntError>, op: (a0: rs.u8) => rs.u8 | undefined): rs.Result<rs.u8 | undefined, rs.ParseIntError> {
 	if (self.ok) {
-		return rs.Ok(op(self.value));
+		const t: rs.u8 = self.value;
+		return rs.Ok(op(t));
 	}
 	return self as rs.Result<rs.u8 | undefined, rs.ParseIntError>;
 }
 
-export function mapErr$0xc27gy(self: rs.Result<Tag.Tag, Bad.Bad>, op: (a0: Bad.Bad) => rs.String): rs.Result<Tag.Tag, rs.String> {
+export function mapErr$0fh8nlu(self: rs.Result<Tag.Tag, Bad.Bad>, op: (a0: Bad.Bad) => rs.String): rs.Result<Tag.Tag, rs.String> {
 	if (self.ok) {
 		return self as rs.Result<Tag.Tag, rs.String>;
 	}
-	return rs.Err(op(self.error));
+	const e: Bad.Bad = self.error;
+	return rs.Err(op(e));
 }
 
-export function mapErr$1102tun(self: rs.Result<rs.u8, rs.Result<rs.u8, Error.Error>>, op: (a0: rs.Result<rs.u8, Error.Error>) => rs.Result<rs.u8, rs.String>): rs.Result<rs.u8, rs.Result<rs.u8, rs.String>> {
+export function mapErr$00qfg9b(self: rs.Result<rs.u8, rs.Result<rs.u8, Error.Error>>, op: (a0: rs.Result<rs.u8, Error.Error>) => rs.Result<rs.u8, rs.String>): rs.Result<rs.u8, rs.Result<rs.u8, rs.String>> {
 	if (self.ok) {
 		return self as rs.Result<rs.u8, rs.Result<rs.u8, rs.String>>;
 	}
-	return rs.Err(op(self.error));
+	const e: rs.Result<rs.u8, Error.Error> = self.error;
+	return rs.Err(op(e));
 }
 
-export function mapErr$0ka0di9(self: rs.Result<rs.u8, Error.Error>, op: (a0: Error.Error) => rs.Result<rs.u8, Error.Error>): rs.Result<rs.u8, rs.Result<rs.u8, Error.Error>> {
+export function mapErr$1hrfyxi(self: rs.Result<rs.u8, Error.Error>, op: (a0: Error.Error) => rs.Result<rs.u8, Error.Error>): rs.Result<rs.u8, rs.Result<rs.u8, Error.Error>> {
 	if (self.ok) {
 		return self as rs.Result<rs.u8, rs.Result<rs.u8, Error.Error>>;
 	}
-	return rs.Err(op(self.error));
+	const e: Error.Error = self.error;
+	return rs.Err(op(e));
 }
 
-export function mapErr$1lqaapp(self: rs.Result<rs.u8, Error.Error>, op: (a0: Error.Error) => rs.String): rs.Result<rs.u8, rs.String> {
+export function mapErr$1r81vhz(self: rs.Result<rs.u8, Error.Error>, op: (a0: Error.Error) => rs.String): rs.Result<rs.u8, rs.String> {
 	if (self.ok) {
 		return self as rs.Result<rs.u8, rs.String>;
 	}
-	return rs.Err(op(self.error));
+	const e: Error.Error = self.error;
+	return rs.Err(op(e));
 }
 
-export function mapErr$09oysgi(self: rs.Result<rs.u8, rs.ParseIntError>, _: (a0: rs.ParseIntError) => Failure.Failure): rs.Result<rs.u8, Failure.Failure> {
+export function mapErr$145x9q0(self: rs.Result<rs.u8, rs.ParseIntError>, _: (a0: rs.ParseIntError) => Failure.Failure): rs.Result<rs.u8, Failure.Failure> {
 	if (self.ok) {
 		return self as rs.Result<rs.u8, Failure.Failure>;
 	}
-	return rs.Err({ tag: "Parse", _0: self.error } as Failure.Failure);
+	const e: rs.ParseIntError = self.error;
+	return rs.Err({ tag: "Parse", _0: e } as Failure.Failure);
 }
 
-export function mapErr$1xpyw31(self: rs.Result<rs.u8, rs.ParseIntError>, op: (a0: rs.ParseIntError) => rs.IntErrorKind): rs.Result<rs.u8, rs.IntErrorKind> {
+export function mapErr$1asw9f2(self: rs.Result<rs.u8, rs.ParseIntError>, op: (a0: rs.ParseIntError) => rs.IntErrorKind): rs.Result<rs.u8, rs.IntErrorKind> {
 	if (self.ok) {
 		return self as rs.Result<rs.u8, rs.IntErrorKind>;
 	}
-	return rs.Err(op(self.error));
+	const e: rs.ParseIntError = self.error;
+	return rs.Err(op(e));
 }
 
 export function clone$0688qis(self: rs.Result<undefined, rs.TryReserveError>): rs.Result<undefined, rs.TryReserveError> {

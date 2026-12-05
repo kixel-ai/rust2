@@ -3,8 +3,8 @@
 import * as rs from "../rs.ts";
 import { copy$array_u32, drop$Result_cell_Ref_u32_cell_BorrowError as lib_drop$Result_cell_Ref_u32_cell_BorrowError, drop$Vec_model_Guard as lib_drop$Vec_model_Guard } from "../lib.ts";
 import { thenSome$1bahm2u, thenSome$1n1oy1h } from "../core/bool.ts";
-import { map$06w9waf as option_map$06w9waf } from "../core/option.ts";
-import { mapErr$18fct1o as result_mapErr$18fct1o } from "../core/result.ts";
+import { map$1barguy as option_map$1barguy } from "../core/option.ts";
+import { mapErr$02sbmi8 as result_mapErr$02sbmi8 } from "../core/result.ts";
 import * as Key from "../drops.Key.ts";
 import * as Log from "../log.Log.ts";
 import * as Guard from "../model.Guard.ts";
@@ -16,58 +16,74 @@ export function called(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 	let _679: boolean = false;
 	let _678: boolean = false;
 	const guard: (a0: rs.u32) => Guard.Guard = (n3: rs.u32): Guard.Guard => {
-		return Guard.new(rs.u32Add(id, n3), Log.clone$Clone(log));
+		const _3: rs.u32 = rs.u32Add(id, n3);
+		const _6: Log.Log = Log.clone$Clone(log);
+		return Guard.new(_3, _6);
 	};
 	const guards: (a0: rs.u32, a1: rs.u32) => rs.Vec<Guard.Guard> = (from: rs.u32, to: rs.u32): rs.Vec<Guard.Guard> => {
-		let start = from;
-		let end = to;
-		const v3: rs.Vec<Guard.Guard> = rs.vecWithCapacity(Math.max(end - start, 0), 8);
-		while (!(start >= end)) {
-			const y: Guard.Guard = guard(start++);
-			v3.items.push(y);
-		}
-		return v3;
+		const _63: (a0: rs.u32) => Guard.Guard = guard;
+		const _42: rs.Iter<Guard.Guard> = rs.iterMap(new rs.Range(from, to), _63);
+		return rs.iterToVec(_42, undefined, 8, true);
 	};
-	const _10: [Guard.Guard, Guard.Guard] = [guard(20), guard(21)];
+	const _11: Guard.Guard = guard(20);
+	const _10: [Guard.Guard, Guard.Guard] = [_11, guard(21)];
 	_679 = true;
-	const c: Guard.Guard = _10[0];
+	const c: Guard.Guard = _11;
 	_678 = true;
 	const d: Guard.Guard = _10[1];
 	const _17: rs.u8 = rs.u8Rem(arg, 12);
 	if (_17 === 0) {
-		const it: rs.Iter<Guard.Guard> = rs.vecIntoIter(guards(1, 6), rs.drop);
+		const _20: rs.Vec<Guard.Guard> = guards(1, 6);
+		const it: rs.Iter<Guard.Guard> = rs.vecIntoIter(_20, rs.drop);
 		_679 = false;
 		const captured32 = c;
 		const captured33 = id;
-		const n: rs.u32 | undefined = rs.iterTryFold(it, 0, rs.closure((n17: rs.u32, g24: Guard.Guard): rs.u32 | undefined => {
+		const _25: (a0: rs.u32, a1: Guard.Guard) => rs.u32 | undefined = rs.closure((n17: rs.u32, g24: Guard.Guard): rs.u32 | undefined => {
 			const _1014: rs.u32 = Guard.id(g24);
 			const _1318: rs.u32 = Guard.id(captured32);
-			const args121 = [(f: rs.Formatter) => rs.u32Display(_1014, f), (f: rs.Formatter) => rs.u32Display(_1318, f)];
-			Log.note(log, rs.fmtFormat(["try ", args121[0], " ", args121[1]]));
-			const _039: rs.u32 | undefined = thenSome$1bahm2u(Guard.id(g24) !== rs.u32Add(captured33, 3), rs.u32Sub(rs.u32Add(n17, Guard.id(g24)), captured33));
+			const _1617: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_1014, f);
+			const args121 = [_1617, (f: rs.Formatter) => rs.u32Display(_1318, f)];
+			const _642: rs.String = rs.fmtFormat(["try ", args121[0], " ", args121[1]]);
+			const _557: rs.String = _642;
+			Log.note(log, _557);
+			const _2016: boolean = Guard.id(g24) !== rs.u32Add(captured33, 3);
+			const _265: rs.u32 = rs.u32Sub(rs.u32Add(n17, Guard.id(g24)), captured33);
+			const _039: rs.u32 | undefined = thenSome$1bahm2u(_2016, _265);
 			g24[Symbol.dispose]();
 			return _039;
 		}, (): void => {
 			captured32[Symbol.dispose]();
-		}), true, true);
-		const _32: rs.u32 | undefined = option_map$06w9waf(rs.iterToOption(it.next()), (g25: Guard.Guard): rs.u32 => {
+		});
+		const n: rs.u32 | undefined = rs.iterTryFold(it, 0, _25, true, true);
+		const _33: Guard.Guard | undefined = rs.iterToOption(it.next());
+		const _32: rs.u32 | undefined = option_map$1barguy(_33, (g25: Guard.Guard): rs.u32 => {
 			const _040: rs.u32 = Guard.id(g25);
 			g25[Symbol.dispose]();
 			return _040;
 		});
-		const args122 = [(f: rs.Formatter) => rs.fmtOption(n, f, rs.u32Debug), (f: rs.Formatter) => rs.fmtOption(_32, f, rs.u32Debug)];
-		Log.note(log, rs.fmtFormat(["broke ", args122[0], " ", args122[1]]));
-		const m: rs.u32 | undefined = rs.iterTryFold(it, 0, (n18: rs.u32, g26: Guard.Guard): rs.u32 | undefined => {
+		const _37: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(n, f, rs.u32Debug);
+		const args122 = [_37, (f: rs.Formatter) => rs.fmtOption(_32, f, rs.u32Debug)];
+		const _28: rs.String = rs.fmtFormat(["broke ", args122[0], " ", args122[1]]);
+		const _27: rs.String = _28;
+		Log.note(log, _27);
+		const _43: (a0: rs.u32, a1: Guard.Guard) => rs.u32 | undefined = (n18: rs.u32, g26: Guard.Guard): rs.u32 | undefined => {
 			const _041: rs.u32 | undefined = rs.u32Sub(rs.u32Add(n18, Guard.id(g26)), id);
 			g26[Symbol.dispose]();
 			return _041;
-		}, true);
+		};
+		const m: rs.u32 | undefined = rs.iterTryFold(it, 0, _43, true);
 		const _51: rs.u32 = Guard.id(d);
-		const args123 = [(f: rs.Formatter) => rs.fmtOption(m, f, rs.u32Debug), (f: rs.Formatter) => rs.u32Display(_51, f)];
-		Log.note(log, rs.fmtFormat(["ended ", args123[0], " ", args123[1]]));
+		const _55: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(m, f, rs.u32Debug);
+		const args123 = [_55, (f: rs.Formatter) => rs.u32Display(_51, f)];
+		const _47: rs.String = rs.fmtFormat(["ended ", args123[0], " ", args123[1]]);
+		const _46: rs.String = _47;
+		Log.note(log, _46);
 		rs.drop(it);
 	} else if (_17 === 1) {
-		const _60: rs.Iter<Guard.Guard> = rs.iterChain(rs.vecIntoIter(guards(1, 3), rs.drop), rs.vecIntoIter(guards(3, 6), rs.drop));
+		const _62: rs.Vec<Guard.Guard> = guards(1, 3);
+		const _61: rs.Iter<Guard.Guard> = rs.vecIntoIter(_62, rs.drop);
+		const _65: rs.Vec<Guard.Guard> = guards(3, 6);
+		const _60: rs.Iter<Guard.Guard> = rs.iterChain(_61, rs.vecIntoIter(_65, rs.drop));
 		_679 = false;
 		const captured31 = c;
 		const it2: rs.Iter<[Guard.Guard, rs.u32]> = rs.iterMap(_60, rs.closure((g20: Guard.Guard): [Guard.Guard, rs.u32] => {
@@ -75,7 +91,7 @@ export function called(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		}, (): void => {
 			captured31[Symbol.dispose]();
 		}));
-		const part15 = result_mapErr$18fct1o(rs.iterTryFold(it2, 0, (n15: rs.u32, _336: [Guard.Guard, rs.u32]): rs.Result<rs.u32, Guard.Guard> => {
+		const _71: (a0: rs.u32, a1: [Guard.Guard, rs.u32]) => rs.Result<rs.u32, Guard.Guard> = (n15: rs.u32, _336: [Guard.Guard, rs.u32]): rs.Result<rs.u32, Guard.Guard> => {
 			let _036!: rs.Result<rs.u32, Guard.Guard>;
 			let _2112: boolean = false;
 			_2112 = true;
@@ -91,32 +107,44 @@ export function called(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			}
 			_2112 = false;
 			return _036;
-		}), (g22: Guard.Guard): rs.u32 => {
+		};
+		const r: rs.Result<rs.u32, Guard.Guard> = rs.iterTryFold(it2, 0, _71);
+		const part17 = result_mapErr$02sbmi8(r, (g22: Guard.Guard): rs.u32 => {
 			const _037: rs.u32 = Guard.id(g22);
 			g22[Symbol.dispose]();
 			return _037;
 		});
-		Log.note(log, rs.fmtFormat(["err ", (f: rs.Formatter) => rs.fmtResult(part15, f, rs.u32Debug, rs.u32Debug)]));
-		const r2: rs.Result<rs.u32, undefined> = rs.iterTryFold(it2, 0, (n16: rs.u32, _340: [Guard.Guard, rs.u32]): rs.Result<rs.u32, undefined> => {
+		const args117 = [(f: rs.Formatter) => rs.fmtResult(part17, f, rs.u32Debug, rs.u32Debug)];
+		const _75: rs.String = rs.fmtFormat(["err ", args117[0]]);
+		const _74: rs.String = _75;
+		Log.note(log, _74);
+		const _86: (a0: rs.u32, a1: [Guard.Guard, rs.u32]) => rs.Result<rs.u32, undefined> = (n16: rs.u32, _340: [Guard.Guard, rs.u32]): rs.Result<rs.u32, undefined> => {
 			const g23: Guard.Guard = _340[0];
 			const _038: rs.Result<rs.u32, undefined> = rs.Ok(rs.u32Sub(rs.u32Add(n16, Guard.id(g23)), id));
 			g23[Symbol.dispose]();
 			return _038;
-		});
+		};
+		const r2: rs.Result<rs.u32, undefined> = rs.iterTryFold(it2, 0, _86);
 		const _94: rs.u32 = Guard.id(d);
-		const args118 = [(f: rs.Formatter) => rs.fmtResult(r2, f, rs.u32Debug, rs.fmtUnit), (f: rs.Formatter) => rs.u32Display(_94, f)];
-		Log.note(log, rs.fmtFormat(["ok ", args118[0], " ", args118[1]]));
+		const _98: rs.Fmt = (f: rs.Formatter) => rs.fmtResult(r2, f, rs.u32Debug, rs.fmtUnit);
+		const args118 = [_98, (f: rs.Formatter) => rs.u32Display(_94, f)];
+		const _90: rs.String = rs.fmtFormat(["ok ", args118[0], " ", args118[1]]);
+		const _89: rs.String = _90;
+		Log.note(log, _89);
 		rs.drop(it2);
 	} else if (_17 === 2) {
-		const _103: rs.Iter<Guard.Guard> = rs.iterRev(rs.vecIntoIter(guards(1, 6), rs.drop));
+		const _105: rs.Vec<Guard.Guard> = guards(1, 6);
+		const _104: rs.Iter<Guard.Guard> = rs.vecIntoIter(_105, rs.drop);
+		const _103: rs.Iter<Guard.Guard> = rs.iterRev(_104);
 		_679 = false;
 		const captured29 = c;
 		const it3: rs.Iter<Guard.Guard> = rs.iterFilter(_103, rs.closure((g17: Guard.Guard): boolean => {
-			return Guard.id(g17) !== rs.u32Sub(Guard.id(captured29), 18);
+			const _334: rs.u32 = Guard.id(g17);
+			return _334 !== rs.u32Sub(Guard.id(captured29), 18);
 		}, (): void => {
 			captured29[Symbol.dispose]();
 		}), rs.drop);
-		const r3: rs.Result<rs.u32, Guard.Guard> = rs.iterTryFold(it3, 0, (n13: rs.u32, g18: Guard.Guard): rs.Result<rs.u32, Guard.Guard> => {
+		const _111: (a0: rs.u32, a1: Guard.Guard) => rs.Result<rs.u32, Guard.Guard> = (n13: rs.u32, g18: Guard.Guard): rs.Result<rs.u32, Guard.Guard> => {
 			let _033!: rs.Result<rs.u32, Guard.Guard>;
 			let _2015: boolean = false;
 			_2015 = true;
@@ -131,7 +159,8 @@ export function called(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 				return _033;
 			}
 			return _033;
-		});
+		};
+		const r3: rs.Result<rs.u32, Guard.Guard> = rs.iterTryFold(it3, 0, _111);
 		if (r3.ok) {
 			broke = undefined;
 		} else {
@@ -139,41 +168,60 @@ export function called(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			broke = Guard.id(g);
 			g[Symbol.dispose]();
 		}
-		Log.note(log, rs.fmtFormat(["break ", (f: rs.Formatter) => rs.fmtOption(broke, f, rs.u32Debug)]));
-		const _130: rs.Iter<Guard.Guard> = rs.vecIntoIter(new rs.Vec(), rs.drop);
+		const args115 = [(f: rs.Formatter) => rs.fmtOption(broke, f, rs.u32Debug)];
+		const _120: rs.String = rs.fmtFormat(["break ", args115[0]]);
+		const _119: rs.String = _120;
+		Log.note(log, _119);
+		const _131: rs.Vec<Guard.Guard> = new rs.Vec();
+		const _130: rs.Iter<Guard.Guard> = rs.vecIntoIter(_131, rs.drop);
 		_678 = false;
 		const captured30 = d;
-		const none: rs.u32 | undefined = rs.iterTryFold(_130, 0, rs.closure((n14: rs.u32, g19: Guard.Guard): rs.u32 | undefined => {
-			const _034: rs.u32 | undefined = rs.u32Add(rs.u32Add(n14, Guard.id(g19)), Guard.id(captured30));
+		const _132: (a0: rs.u32, a1: Guard.Guard) => rs.u32 | undefined = rs.closure((n14: rs.u32, g19: Guard.Guard): rs.u32 | undefined => {
+			const _552: rs.u32 = rs.u32Add(n14, Guard.id(g19));
+			const _034: rs.u32 | undefined = rs.u32Add(_552, Guard.id(captured30));
 			g19[Symbol.dispose]();
 			return _034;
 		}, (): void => {
 			captured30[Symbol.dispose]();
-		}), true, true);
+		});
+		const none: rs.u32 | undefined = rs.iterTryFold(_130, 0, _132, true, true);
 		rs.drop(_130);
-		Log.note(log, rs.fmtFormat(["none ", (f: rs.Formatter) => rs.fmtOption(none, f, rs.u32Debug)]));
+		const args116 = [(f: rs.Formatter) => rs.fmtOption(none, f, rs.u32Debug)];
+		const _135: rs.String = rs.fmtFormat(["none ", args116[0]]);
+		const _134: rs.String = _135;
+		Log.note(log, _134);
 		rs.drop(it3);
 	} else if (_17 === 3) {
-		const it4: rs.Iter<Guard.Guard> = rs.vecIntoIter(guards(1, 6), rs.drop);
+		const _144: rs.Vec<Guard.Guard> = guards(1, 6);
+		const it4: rs.Iter<Guard.Guard> = rs.vecIntoIter(_144, rs.drop);
 		_679 = false;
 		const captured26 = id;
 		const captured27 = c;
-		const part12 = rs.iterTryForEach(it4, rs.closure((g14: Guard.Guard): rs.Result<undefined, rs.u32> => {
+		const _149: (a0: Guard.Guard) => rs.Result<undefined, rs.u32> = rs.closure((g14: Guard.Guard): rs.Result<undefined, rs.u32> => {
 			let _029!: rs.Result<undefined, rs.u32>;
 			if (!(Guard.id(g14) === rs.u32Add(captured26, 2))) {
-				const part11 = Guard.id(g14);
-				Log.note(log, rs.fmtFormat(["each ", (f: rs.Formatter) => rs.u32Display(part11, f)]));
+				const part13 = Guard.id(g14);
+				const args111 = [(f: rs.Formatter) => rs.u32Display(part13, f)];
+				const _2111: rs.String = rs.fmtFormat(["each ", args111[0]]);
+				const _2014: rs.String = _2111;
+				Log.note(log, _2014);
 				_029 = rs.OK;
 			} else {
-				_029 = rs.Err(rs.u32Sub(rs.u32Add(Guard.id(g14), Guard.id(captured27)), Guard.id(captured27)));
+				const _1117: rs.u32 = Guard.id(g14);
+				const _1010: rs.u32 = rs.u32Add(_1117, Guard.id(captured27));
+				_029 = rs.Err(rs.u32Sub(_1010, Guard.id(captured27)));
 			}
 			g14[Symbol.dispose]();
 			return _029;
 		}, (): void => {
 			captured27[Symbol.dispose]();
-		}), undefined, true);
-		Log.note(log, rs.fmtFormat(["each ", (f: rs.Formatter) => rs.fmtResult(part12, f, rs.fmtUnit, rs.u32Debug)]));
-		const part13 = rs.iterTryForEach(it4, (g15: Guard.Guard): rs.Result<undefined, rs.u32> => {
+		});
+		const part14 = rs.iterTryForEach(it4, _149, undefined, true);
+		const args112 = [(f: rs.Formatter) => rs.fmtResult(part14, f, rs.fmtUnit, rs.u32Debug)];
+		const _152: rs.String = rs.fmtFormat(["each ", args112[0]]);
+		const _151: rs.String = _152;
+		Log.note(log, _151);
+		const _162: (a0: Guard.Guard) => rs.Result<undefined, rs.u32> = (g15: Guard.Guard): rs.Result<undefined, rs.u32> => {
 			let _030!: rs.Result<undefined, rs.u32>;
 			if (!(Guard.id(g15) === rs.u32Add(id, 4))) {
 				_030 = rs.OK;
@@ -182,53 +230,70 @@ export function called(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			}
 			g15[Symbol.dispose]();
 			return _030;
-		});
-		Log.note(log, rs.fmtFormat(["flow ", (f: rs.Formatter) => rs.fmtControlFlow(part13, f, rs.fmtUnit, rs.u32Debug)]));
+		};
+		const part15 = rs.iterTryForEach(it4, _162);
+		const args113 = [(f: rs.Formatter) => rs.fmtControlFlow(part15, f, rs.fmtUnit, rs.u32Debug)];
+		const _166: rs.String = rs.fmtFormat(["flow ", args113[0]]);
+		const _165: rs.String = _166;
+		Log.note(log, _165);
 		_678 = false;
 		const captured28 = d;
-		const part14 = rs.iterTryForEach(it4, rs.closure((g16: Guard.Guard): undefined | rs.None => {
-			const _031: undefined | rs.None = thenSome$1n1oy1h(Guard.id(g16) !== Guard.id(captured28), undefined);
+		const _176: (a0: Guard.Guard) => undefined | rs.None = rs.closure((g16: Guard.Guard): undefined | rs.None => {
+			const _452: rs.u32 = Guard.id(g16);
+			const _330: boolean = _452 !== Guard.id(captured28);
+			const _031: undefined | rs.None = thenSome$1n1oy1h(_330, undefined);
 			g16[Symbol.dispose]();
 			return _031;
 		}, (): void => {
 			captured28[Symbol.dispose]();
-		}), true, true, rs.None);
-		Log.note(log, rs.fmtFormat(["some ", (f: rs.Formatter) => rs.fmtOption(part14, f, rs.fmtUnit, rs.None)]));
+		});
+		const part16 = rs.iterTryForEach(it4, _176, true, true, rs.None);
+		const args114 = [(f: rs.Formatter) => rs.fmtOption(part16, f, rs.fmtUnit, rs.None)];
+		const _179: rs.String = rs.fmtFormat(["some ", args114[0]]);
+		const _178: rs.String = _179;
+		Log.note(log, _178);
 		rs.drop(it4);
 	} else if (_17 === 4) {
-		const _190: rs.Iter<Guard.Guard> = rs.vecIntoIter(guards(1, 7), rs.drop);
+		const _191: rs.Vec<Guard.Guard> = guards(1, 7);
+		const _190: rs.Iter<Guard.Guard> = rs.vecIntoIter(_191, rs.drop);
 		_679 = false;
 		const captured22 = c;
 		const _189: [rs.Vec<Guard.Guard>, rs.Vec<Guard.Guard>] = rs.iterPartition(_190, rs.closure((g11: Guard.Guard): boolean => {
 			const _913: rs.u32 = Guard.id(g11);
 			const _1115: rs.u32 = Guard.id(captured22);
-			const args105 = [(f: rs.Formatter) => rs.u32Display(_913, f), (f: rs.Formatter) => rs.u32Display(_1115, f)];
-			Log.note(log, rs.fmtFormat(["side ", args105[0], " ", args105[1]]));
+			const _1412: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_913, f);
+			const args105 = [_1412, (f: rs.Formatter) => rs.u32Display(_1115, f)];
+			const _542: rs.String = rs.fmtFormat(["side ", args105[0], " ", args105[1]]);
+			const _443: rs.String = _542;
+			Log.note(log, _443);
 			return rs.u32Rem(Guard.id(g11), 2) === 1;
 		}, (): void => {
 			captured22[Symbol.dispose]();
 		}), [new rs.Vec() as rs.Vec<Guard.Guard>, new rs.Vec() as rs.Vec<Guard.Guard>], rs.vecPart(8), true, true);
 		const odd: rs.Vec<Guard.Guard> = _189[0];
 		const even: rs.Vec<Guard.Guard> = _189[1];
-		const s2 = odd.items;
-		let front2 = 0;
-		let back2 = s2.length;
-		const v5: rs.Vec<rs.u32> = rs.vecWithCapacity(back2 - front2, 4);
-		while (!(front2 >= back2)) {
-			const y3: rs.u32 = Guard.id(s2[front2++]);
-			v5.items.push(y3);
-		}
-		Log.note(log, rs.fmtFormat(["odd ", (f: rs.Formatter) => rs.fmtList(v5.items, f, rs.u32Debug)]));
+		const _204: rs.Slice<Guard.Guard> = rs.sliceFrom(odd.items);
+		const _203: rs.Iter<Guard.Guard> = rs.iterSlice(rs.sliceItems(_204));
+		const _202: rs.Iter<rs.u32> = rs.iterMap(_203, Guard.id);
+		const part12 = rs.iterToVec(_202, undefined, 4, true);
+		const args106 = [(f: rs.Formatter) => rs.fmtList(part12.items, f, rs.u32Debug)];
+		const _197: rs.String = rs.fmtFormat(["odd ", args106[0]]);
+		const _196: rs.String = _197;
+		Log.note(log, _196);
 		rs.dropVec(even);
 		const _213: [rs.Vec<rs.u32>, rs.Vec<rs.u32>] = rs.iterPartition(new rs.Range(1, 4), (_220: rs.u32): boolean => {
 			return true;
 		}, [new rs.Vec() as rs.Vec<rs.u32>, new rs.Vec() as rs.Vec<rs.u32>], rs.vecPart(4));
 		const all: rs.Vec<rs.u32> = _213[0];
 		const none2: rs.Vec<rs.u32> = _213[1];
-		const args107 = [(f: rs.Formatter) => rs.fmtList(all.items, f, rs.u32Debug), (f: rs.Formatter) => rs.fmtList(none2.items, f, rs.u32Debug)];
-		Log.note(log, rs.fmtFormat(["all ", args107[0], " ", args107[1]]));
+		const _223: rs.Fmt = (f: rs.Formatter) => rs.fmtList(all.items, f, rs.u32Debug);
+		const args107 = [_223, (f: rs.Formatter) => rs.fmtList(none2.items, f, rs.u32Debug)];
+		const _217: rs.String = rs.fmtFormat(["all ", args107[0], " ", args107[1]]);
+		const _216: rs.String = _217;
+		Log.note(log, _216);
 		const e: Guard.Guard = guard(22);
-		const _234: rs.Iter<Guard.Guard> = rs.vecIntoIter(guards(1, 4), rs.drop);
+		const _235: rs.Vec<Guard.Guard> = guards(1, 4);
+		const _234: rs.Iter<Guard.Guard> = rs.vecIntoIter(_235, rs.drop);
 		const captured23 = e;
 		const _233: rs.Iter<Guard.Guard> = rs.iterMap(_234, rs.closure((g12: Guard.Guard): Guard.Guard => {
 			return ([g12, Guard.id(captured23)] as [Guard.Guard, rs.u32])[0];
@@ -238,17 +303,23 @@ export function called(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		_678 = false;
 		const captured24 = d;
 		const captured25 = id;
-		const _232: [rs.Vec<Guard.Guard>, rs.Vec<Guard.Guard>] = rs.iterPartition(_233, rs.closure((g13: Guard.Guard): boolean => {
-			return rs.u32Sub(rs.u32Add(Guard.id(g13), Guard.id(captured24)), Guard.id(captured24)) < rs.u32Add(captured25, 2);
+		const _239: (a0: Guard.Guard) => boolean = rs.closure((g13: Guard.Guard): boolean => {
+			const _546: rs.u32 = Guard.id(g13);
+			const _445: rs.u32 = rs.u32Add(_546, Guard.id(captured24));
+			return rs.u32Sub(_445, Guard.id(captured24)) < rs.u32Add(captured25, 2);
 		}, (): void => {
 			captured24[Symbol.dispose]();
-		}), [new rs.Vec() as rs.Vec<Guard.Guard>, new rs.Vec() as rs.Vec<Guard.Guard>], rs.vecPart(8), true, true);
+		});
+		const _232: [rs.Vec<Guard.Guard>, rs.Vec<Guard.Guard>] = rs.iterPartition(_233, _239, [new rs.Vec() as rs.Vec<Guard.Guard>, new rs.Vec() as rs.Vec<Guard.Guard>], rs.vecPart(8), true, true);
 		const low: rs.Vec<Guard.Guard> = _232[0];
 		const high: rs.Vec<Guard.Guard> = _232[1];
 		const _246: rs.usize = low.items.length;
 		const _249: rs.usize = high.items.length;
-		const args108 = [(f: rs.Formatter) => rs.usizeDisplay(_246, f), (f: rs.Formatter) => rs.usizeDisplay(_249, f)];
-		Log.note(log, rs.fmtFormat(["sides ", args108[0], " ", args108[1]]));
+		const _252: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(_246, f);
+		const args108 = [_252, (f: rs.Formatter) => rs.usizeDisplay(_249, f)];
+		const _242: rs.String = rs.fmtFormat(["sides ", args108[0], " ", args108[1]]);
+		const _241: rs.String = _242;
+		Log.note(log, _241);
 		rs.dropVec(high);
 		rs.dropVec(low);
 		rs.dropVec(odd);
@@ -257,144 +328,218 @@ export function called(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		let captured18: rs.u32 = 0;
 		const captured19 = c;
 		const captured20 = guard;
-		const made: rs.Vec<Guard.Guard> = rs.iterToVec(rs.iterTake(rs.iterRepeatWith(rs.closure((): Guard.Guard => {
+		const _259: () => Guard.Guard = rs.closure((): Guard.Guard => {
 			captured18 = rs.u32Add(captured18, 1);
 			const _912: rs.u32 = Guard.id(captured19);
-			const args100 = [(f: rs.Formatter) => rs.u32Display(captured18, f), (f: rs.Formatter) => rs.u32Display(_912, f)];
-			Log.note(log, rs.fmtFormat(["make ", args100[0], " ", args100[1]]));
+			const _1313: rs.Fmt = (f: rs.Formatter) => rs.u32Display(captured18, f);
+			const args100 = [_1313, (f: rs.Formatter) => rs.u32Display(_912, f)];
+			const _540: rs.String = rs.fmtFormat(["make ", args100[0], " ", args100[1]]);
+			const _441: rs.String = _540;
+			Log.note(log, _441);
 			return captured20(captured18);
 		}, (): void => {
 			captured19[Symbol.dispose]();
-		})), 3, rs.drop), "fold", 8, true);
-		const part10 = made.items.length;
-		Log.note(log, rs.fmtFormat(["made ", (f: rs.Formatter) => rs.usizeDisplay(part10, f)]));
+		});
+		const _258: rs.Iter<Guard.Guard> = rs.iterRepeatWith(_259);
+		const _257: rs.Iter<Guard.Guard> = rs.iterTake(_258, 3, rs.drop);
+		const made: rs.Vec<Guard.Guard> = rs.iterToVec(_257, "fold", 8, true);
+		const part11 = made.items.length;
+		const args101 = [(f: rs.Formatter) => rs.usizeDisplay(part11, f)];
+		const _262: rs.String = rs.fmtFormat(["made ", args101[0]]);
+		const _261: rs.String = _262;
+		Log.note(log, _261);
 		_678 = false;
 		const captured21 = d;
-		const it5: rs.Iter<rs.u32> = rs.iterRepeatWith(rs.closure((): rs.u32 => {
+		const _273: () => rs.u32 = rs.closure((): rs.u32 => {
 			return Guard.id(captured21);
 		}, (): void => {
 			captured21[Symbol.dispose]();
-		}));
+		});
+		const it5: rs.Iter<rs.u32> = rs.iterRepeatWith(_273);
 		const _280: rs.u32 | undefined = rs.iterToOption(it5.next());
 		const _283: [rs.usize, rs.usize | undefined] = it5.sizeHint();
-		const _286: [rs.usize, rs.usize | undefined] = rs.iterTake(rs.iterBorrow(it5), 2).sizeHint();
-		const args102 = [(f: rs.Formatter) => rs.fmtOption(_280, f, rs.u32Debug), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(_283[0], f), (f: rs.Formatter) => rs.fmtOption(_283[1], f, rs.usizeDebug)], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(_286[0], f), (f: rs.Formatter) => rs.fmtOption(_286[1], f, rs.usizeDebug)], f)];
-		Log.note(log, rs.fmtFormat(["first ", args102[0], " ", args102[1], " ", args102[2]]));
-		rs.drop(it5);
-		Log.note(log, rs.stringFrom("dropped"));
+		const _289: rs.Iter<rs.u32> = it5;
+		const _288: rs.Iter<rs.u32> = rs.iterTake(rs.iterBorrow(_289), 2);
+		const _286: [rs.usize, rs.usize | undefined] = _288.sizeHint();
+		const _292: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(_280, f, rs.u32Debug);
+		const _293: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(_283[0], f), (f: rs.Formatter) => rs.fmtOption(_283[1], f, rs.usizeDebug)], f);
+		const args102 = [_292, _293, (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(_286[0], f), (f: rs.Formatter) => rs.fmtOption(_286[1], f, rs.usizeDebug)], f)];
+		const _276: rs.String = rs.fmtFormat(["first ", args102[0], " ", args102[1], " ", args102[2]]);
+		const _275: rs.String = _276;
+		Log.note(log, _275);
+		const _298: rs.Iter<rs.u32> = it5;
+		rs.drop(_298);
+		const _300: rs.String = rs.stringFrom("dropped");
+		Log.note(log, _300);
 		rs.dropVec(made);
 	} else if (_17 === 6) {
-		const _303: rs.Iter<Guard.Guard> = rs.vecIntoIter(guards(1, 7), rs.drop);
+		const _304: rs.Vec<Guard.Guard> = guards(1, 7);
+		const _303: rs.Iter<Guard.Guard> = rs.vecIntoIter(_304, rs.drop);
 		_679 = false;
 		const captured13 = id;
 		const captured14 = c;
-		const it6: rs.Iter<rs.u32> = rs.iterScan(_303, 0, rs.closure((sum: rs.Place<rs.u32>, g9: Guard.Guard): rs.u32 | undefined => {
+		const _307: (a0: rs.Place<rs.u32>, a1: Guard.Guard) => rs.u32 | undefined = rs.closure((sum: rs.Place<rs.u32>, g9: Guard.Guard): rs.u32 | undefined => {
 			const _436: rs.u32 = rs.u32Sub(Guard.id(g9), captured13);
-			sum.v = rs.u32Add(sum.v, _436);
+			const _911: rs.u32 = rs.u32Add(sum.v, _436);
+			sum.v = _911;
 			const _1610: rs.u32 = Guard.id(g9);
 			const _1910: rs.u32 = Guard.id(captured14);
-			const args91 = [(f: rs.Formatter) => rs.u32Display(_1610, f), (f: rs.Formatter) => rs.u32Display(sum.v, f), (f: rs.Formatter) => rs.u32Display(_1910, f)];
-			Log.note(log, rs.fmtFormat(["scan ", args91[0], " ", args91[1], " ", args91[2]]));
-			const _020: rs.u32 | undefined = thenSome$1bahm2u(sum.v < 10, sum.v);
+			const _2310: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_1610, f);
+			const _244: rs.Fmt = (f: rs.Formatter) => rs.u32Display(sum.v, f);
+			const args91 = [_2310, _244, (f: rs.Formatter) => rs.u32Display(_1910, f)];
+			const _1212: rs.String = rs.fmtFormat(["scan ", args91[0], " ", args91[1], " ", args91[2]]);
+			const _1114: rs.String = _1212;
+			Log.note(log, _1114);
+			const _284: boolean = sum.v < 10;
+			const _302: rs.u32 = sum.v;
+			const _020: rs.u32 | undefined = thenSome$1bahm2u(_284, _302);
 			g9[Symbol.dispose]();
 			return _020;
 		}, (): void => {
 			captured14[Symbol.dispose]();
-		}), true);
-		const sums: rs.Vec<rs.u32> = rs.iterToVec(rs.iterBorrow(it6), "next", 4);
+		});
+		const it6: rs.Iter<rs.u32> = rs.iterScan(_303, 0, _307, true);
+		const _309: rs.Iter<rs.u32> = it6;
+		const sums: rs.Vec<rs.u32> = rs.iterToVec(rs.iterBorrow(_309), "next", 4);
 		const _317: rs.u32 | undefined = rs.iterToOption(it6.next());
-		const args92 = [(f: rs.Formatter) => rs.fmtList(sums.items, f, rs.u32Debug), (f: rs.Formatter) => rs.fmtOption(_317, f, rs.u32Debug)];
-		Log.note(log, rs.fmtFormat(["sums ", args92[0], " ", args92[1]]));
-		rs.drop(it6);
-		const part8 = rs.iterSum(rs.iterScan(new rs.Range(1, 4), 1, (n11: rs.Place<rs.u32>, k2: rs.u32): rs.u32 | undefined => {
+		const _321: rs.Fmt = (f: rs.Formatter) => rs.fmtList(sums.items, f, rs.u32Debug);
+		const args92 = [_321, (f: rs.Formatter) => rs.fmtOption(_317, f, rs.u32Debug)];
+		const _313: rs.String = rs.fmtFormat(["sums ", args92[0], " ", args92[1]]);
+		const _312: rs.String = _313;
+		Log.note(log, _312);
+		const _326: rs.Iter<rs.u32> = it6;
+		rs.drop(_326);
+		const _328: rs.Iter<rs.u32> = rs.iterScan(new rs.Range(1, 4), 1, (n11: rs.Place<rs.u32>, k2: rs.u32): rs.u32 | undefined => {
 			n11.v = rs.u32Mul(n11.v, k2);
 			return n11.v;
-		}, true), rs.u32Add, 0);
-		Log.note(log, rs.fmtFormat(["total ", (f: rs.Formatter) => rs.u32Display(part8, f)]));
+		}, true);
+		const part9 = rs.iterSum(_328, rs.u32Add, 0);
+		const args93 = [(f: rs.Formatter) => rs.u32Display(part9, f)];
+		const _332: rs.String = rs.fmtFormat(["total ", args93[0]]);
+		const _331: rs.String = _332;
+		Log.note(log, _331);
 		const e2: Guard.Guard = guard(22);
 		const v: rs.Vec<rs.Vec<Guard.Guard>> = new rs.Vec();
 		const _351: rs.Vec<Guard.Guard> = guards(1, 3);
 		v.items.push(_351);
 		const _356: rs.Vec<Guard.Guard> = guards(3, 6);
 		v.items.push(_356);
-		const _345: rs.Iter<Guard.Guard> = rs.iterFlatten(rs.vecIntoIter(v, lib_drop$Vec_model_Guard), (value: rs.Vec<Guard.Guard>) => rs.vecIntoIter(value, rs.drop), true);
+		const _347: rs.Vec<rs.Vec<Guard.Guard>> = v;
+		const _346: rs.Iter<rs.Vec<Guard.Guard>> = rs.vecIntoIter(_347, lib_drop$Vec_model_Guard);
+		const _345: rs.Iter<Guard.Guard> = rs.iterFlatten(_346, (value: rs.Vec<Guard.Guard>) => rs.vecIntoIter(value, rs.drop), true);
 		const _359: Guard.Guard = guard(23);
 		_678 = false;
 		const captured15 = d;
 		const captured16 = id;
 		const captured17 = e2;
-		const part9 = rs.iterFold(rs.iterScan(_345, _359, rs.closure((held: Guard.Guard, g10: Guard.Guard): rs.u32 | undefined => {
+		const _362: (a0: Guard.Guard, a1: Guard.Guard) => rs.u32 | undefined = rs.closure((held: Guard.Guard, g10: Guard.Guard): rs.u32 | undefined => {
 			const _109: rs.u32 = Guard.id(held);
 			const _1312: rs.u32 = Guard.id(g10);
 			const _1611: rs.u32 = Guard.id(captured15);
-			const args96 = [(f: rs.Formatter) => rs.u32Display(_109, f), (f: rs.Formatter) => rs.u32Display(_1312, f), (f: rs.Formatter) => rs.u32Display(_1611, f)];
-			Log.note(log, rs.fmtFormat(["held ", args96[0], " ", args96[1], " ", args96[2]]));
-			const _022: rs.u32 | undefined = thenSome$1bahm2u(Guard.id(g10) !== rs.u32Add(captured16, 4), rs.u32Sub(rs.u32Add(Guard.id(g10), Guard.id(captured17)), Guard.id(captured17)));
+			const _1911: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_109, f);
+			const _2012: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_1312, f);
+			const args96 = [_1911, _2012, (f: rs.Formatter) => rs.u32Display(_1611, f)];
+			const _620: rs.String = rs.fmtFormat(["held ", args96[0], " ", args96[1], " ", args96[2]]);
+			const _537: rs.String = _620;
+			Log.note(log, _537);
+			const _245: boolean = Guard.id(g10) !== rs.u32Add(captured16, 4);
+			const _327: rs.u32 = Guard.id(g10);
+			const _31: rs.u32 = rs.u32Add(_327, Guard.id(captured17));
+			const _305: rs.u32 = rs.u32Sub(_31, Guard.id(captured17));
+			const _022: rs.u32 | undefined = thenSome$1bahm2u(_245, _305);
 			g10[Symbol.dispose]();
 			return _022;
 		}, (): void => {
 			captured15[Symbol.dispose]();
 			captured17[Symbol.dispose]();
-		}), undefined, rs.drop), 0, (n12: rs.u32, k3: rs.u32): rs.u32 => {
+		});
+		const _344: rs.Iter<rs.u32> = rs.iterScan(_345, _359, _362, undefined, rs.drop);
+		const _363: (a0: rs.u32, a1: rs.u32) => rs.u32 = (n12: rs.u32, k3: rs.u32): rs.u32 => {
 			return rs.u32Sub(rs.u32Add(n12, k3), id);
-		}, true);
-		Log.note(log, rs.fmtFormat(["flat ", (f: rs.Formatter) => rs.u32Display(part9, f)]));
+		};
+		const part10 = rs.iterFold(_344, 0, _363, true);
+		const args97 = [(f: rs.Formatter) => rs.u32Display(part10, f)];
+		const _367: rs.String = rs.fmtFormat(["flat ", args97[0]]);
+		const _366: rs.String = _367;
+		Log.note(log, _366);
 	} else if (_17 === 7) {
-		const v2: rs.Vec<Guard.Guard> = rs.iterToVec(rs.iterSlice(rs.arrayMap([3, 1, 4, 5, 2], guard), rs.drop), "fold", 8, true);
+		const _377: Guard.Guard[] = rs.arrayMap([3, 1, 4, 5, 2], guard);
+		const _376: rs.Iter<Guard.Guard> = rs.iterSlice(_377, rs.drop);
+		const v2: rs.Vec<Guard.Guard> = rs.iterToVec(_376, "fold", 8, true);
 		const _380: rs.Slice<Guard.Guard> = rs.sliceFrom(v2.items);
 		_679 = false;
 		const captured12 = c;
 		rs.sliceSortByCachedKey(_380, rs.closure((g8: Guard.Guard): Key.Key => {
 			const _910: rs.u32 = Guard.id(g8);
 			const _1113: rs.u32 = Guard.id(captured12);
-			const args86 = [(f: rs.Formatter) => rs.u32Display(_910, f), (f: rs.Formatter) => rs.u32Display(_1113, f)];
-			Log.note(log, rs.fmtFormat(["key ", args86[0], " ", args86[1]]));
-			return Key.new(rs.u32Rem(rs.u32Mul(Guard.id(g8), 7), 5), Log.clone$Clone(log));
+			const _1410: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_910, f);
+			const args86 = [_1410, (f: rs.Formatter) => rs.u32Display(_1113, f)];
+			const _528: rs.String = rs.fmtFormat(["key ", args86[0], " ", args86[1]]);
+			const _429: rs.String = _528;
+			Log.note(log, _429);
+			const _183: rs.u32 = rs.u32Rem(rs.u32Mul(Guard.id(g8), 7), 5);
+			const _236: Log.Log = Log.clone$Clone(log);
+			return Key.new(_183, _236);
 		}, (): void => {
 			captured12[Symbol.dispose]();
 		}), rs.cmpLt(rs.cmpTuple<[Key.Key, rs.usize], rs.Ordering | undefined>([Key.partialCmp$cmp_PartialOrd, rs.cmp])), 16, true, false, true, rs.drop);
-		const s = v2.items;
-		let front = 0;
-		let back = s.length;
-		const v4: rs.Vec<rs.u32> = rs.vecWithCapacity(back - front, 4);
-		while (!(front >= back)) {
-			const y2: rs.u32 = Guard.id(s[front++]);
-			v4.items.push(y2);
-		}
-		Log.note(log, rs.fmtFormat(["sorted ", (f: rs.Formatter) => rs.fmtList(v4.items, f, rs.u32Debug)]));
+		const _392: rs.Slice<Guard.Guard> = rs.sliceFrom(v2.items);
+		const _391: rs.Iter<Guard.Guard> = rs.iterSlice(rs.sliceItems(_392));
+		const _390: rs.Iter<rs.u32> = rs.iterMap(_391, Guard.id);
+		const part8 = rs.iterToVec(_390, undefined, 4, true);
+		const args87 = [(f: rs.Formatter) => rs.fmtList(part8.items, f, rs.u32Debug)];
+		const _385: rs.String = rs.fmtFormat(["sorted ", args87[0]]);
+		const _384: rs.String = _385;
+		Log.note(log, _384);
 		const w: rs.Vec<rs.u32> = rs.vecFrom([3, 1, 2]);
-		rs.sliceSortByCachedKey(rs.sliceFrom(w.items), (_210: rs.u32): rs.u32 => {
-			return rs.u32Add(_210, Guard.id(d));
-		}, rs.cmpLt(rs.cmpTuple<[rs.u32, rs.usize], rs.Ordering | undefined>([rs.cmpReverse(rs.cmp), rs.cmp])), 8, true, true);
-		Log.note(log, rs.fmtFormat(["rev ", (f: rs.Formatter) => rs.fmtList(w.items, f, rs.u32Debug)]));
+		const _401: rs.Slice<rs.u32> = rs.sliceFrom(w.items);
+		const _403: (a0: rs.u32) => rs.u32 = (_210: rs.u32): rs.u32 => {
+			const k: rs.u32 = _210;
+			return rs.u32Add(k, Guard.id(d));
+		};
+		rs.sliceSortByCachedKey(_401, _403, rs.cmpLt(rs.cmpTuple<[rs.u32, rs.usize], rs.Ordering | undefined>([rs.cmpReverse(rs.cmp), rs.cmp])), 8, true, true);
+		const args88 = [(f: rs.Formatter) => rs.fmtList(w.items, f, rs.u32Debug)];
+		const _407: rs.String = rs.fmtFormat(["rev ", args88[0]]);
+		const _406: rs.String = _407;
+		Log.note(log, _406);
 		rs.dropVec(v2);
 	} else if (_17 === 8) {
 		_679 = false;
 		const captured9 = c;
 		const lazy: rs.LazyCell<rs.u32> = new rs.LazyCell(rs.closure((): rs.u32 => {
 			const part6 = Guard.id(captured9);
-			Log.note(log, rs.fmtFormat(["force ", (f: rs.Formatter) => rs.u32Display(part6, f)]));
+			const args81 = [(f: rs.Formatter) => rs.u32Display(part6, f)];
+			const _428: rs.String = rs.fmtFormat(["force ", args81[0]]);
+			const _315: rs.String = _428;
+			Log.note(log, _315);
 			const _015: rs.u32 = rs.u32Add(Guard.id(captured9), 1);
 			captured9[Symbol.dispose]();
 			return _015;
 		}, (): void => {
 			captured9[Symbol.dispose]();
 		}));
-		Log.note(log, rs.stringFrom("made"));
+		const _418: rs.String = rs.stringFrom("made");
+		Log.note(log, _418);
 		const _425: rs.u32 = lazy.force();
 		const _427: rs.u32 = lazy.force();
-		const args82 = [(f: rs.Formatter) => rs.u32Display(_425, f), (f: rs.Formatter) => rs.u32Display(_427, f)];
-		Log.note(log, rs.fmtFormat(["forced ", args82[0], " ", args82[1]]));
+		const _430: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_425, f);
+		const args82 = [_430, (f: rs.Formatter) => rs.u32Display(_427, f)];
+		const _422: rs.String = rs.fmtFormat(["forced ", args82[0], " ", args82[1]]);
+		const _421: rs.String = _422;
+		Log.note(log, _421);
 		_678 = false;
 		const captured10 = d;
-		rs.lazyDrop(new rs.LazyCell(rs.closure((): rs.u32 => {
+		const _435: () => rs.u32 = rs.closure((): rs.u32 => {
 			const _016: rs.u32 = Guard.id(captured10);
 			captured10[Symbol.dispose]();
 			return _016;
 		}, (): void => {
 			captured10[Symbol.dispose]();
-		})), undefined, rs.drop);
-		Log.note(log, rs.stringFrom("unused"));
+		});
+		const unused: rs.LazyCell<rs.u32> = new rs.LazyCell(_435);
+		rs.lazyDrop(unused, undefined, rs.drop);
+		const _438: rs.String = rs.stringFrom("unused");
+		Log.note(log, _438);
 		const captured11 = guard(22);
 		const lazy2: rs.LazyCell<rs.u32> = new rs.LazyCell(rs.once(rs.closure((): rs.u32 => {
 			return Guard.id(captured11);
@@ -402,7 +547,10 @@ export function called(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			captured11[Symbol.dispose]();
 		})));
 		const part7 = lazy2.force();
-		Log.note(log, rs.fmtFormat(["by Fn ", (f: rs.Formatter) => rs.u32Display(part7, f)]));
+		const args83 = [(f: rs.Formatter) => rs.u32Display(part7, f)];
+		const _447: rs.String = rs.fmtFormat(["by Fn ", args83[0]]);
+		const _446: rs.String = _447;
+		Log.note(log, _446);
 		rs.lazyDrop(lazy2, undefined, rs.drop);
 		rs.lazyDrop(lazy, undefined, rs.drop);
 	} else if (_17 === 9) {
@@ -411,8 +559,11 @@ export function called(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		const captured6 = c;
 		rs.cellUpdate(cell, rs.closure((n7: rs.u32): rs.u32 => {
 			const _93: rs.u32 = Guard.id(captured6);
-			const args68 = [(f: rs.Formatter) => rs.u32Display(n7, f), (f: rs.Formatter) => rs.u32Display(_93, f)];
-			Log.note(log, rs.fmtFormat(["update ", args68[0], " ", args68[1]]));
+			const _133: rs.Fmt = (f: rs.Formatter) => rs.u32Display(n7, f);
+			const args68 = [_133, (f: rs.Formatter) => rs.u32Display(_93, f)];
+			const _511: rs.String = rs.fmtFormat(["update ", args68[0], " ", args68[1]]);
+			const _415: rs.String = _511;
+			Log.note(log, _415);
 			const _010: rs.u32 = rs.u32Add(n7, 1);
 			captured6[Symbol.dispose]();
 			return _010;
@@ -420,130 +571,183 @@ export function called(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			captured6[Symbol.dispose]();
 		}));
 		const part = cell.v;
-		Log.note(log, rs.fmtFormat(["updated ", (f: rs.Formatter) => rs.u32Display(part, f)]));
+		const args69 = [(f: rs.Formatter) => rs.u32Display(part, f)];
+		const _462: rs.String = rs.fmtFormat(["updated ", args69[0]]);
+		const _461: rs.String = _462;
+		Log.note(log, _461);
 		const cell2: rs.RefCell<rs.u32> = new rs.RefCell(5);
-		const old: rs.u32 = rs.refCellReplaceWith(cell2, (n8: rs.Place<rs.u32>): rs.u32 => {
+		const _475: (a0: rs.Place<rs.u32>) => rs.u32 = (n8: rs.Place<rs.u32>): rs.u32 => {
 			const _95: rs.u32 = Guard.id(d);
 			const _137: rs.Result<rs.RefCell<rs.u32>, rs.BorrowError> = rs.refCellTryBorrow(cell2);
 			const _1110: boolean = !_137.ok;
-			const args72 = [(f: rs.Formatter) => rs.u32Display(n8.v, f), (f: rs.Formatter) => rs.u32Display(_95, f), (f: rs.Formatter) => rs.fmtBool(_1110, f)];
+			const _164: rs.Fmt = (f: rs.Formatter) => rs.u32Display(n8.v, f);
+			const _177: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_95, f);
+			const args72 = [_164, _177, (f: rs.Formatter) => rs.fmtBool(_1110, f)];
 			const _512: rs.String = rs.fmtFormat(["replace ", args72[0], " ", args72[1], " ", args72[2]]);
 			lib_drop$Result_cell_Ref_u32_cell_BorrowError(_137);
-			Log.note(log, _512);
-			n8.v = rs.u32Add(n8.v, 1);
+			const _417: rs.String = _512;
+			Log.note(log, _417);
+			const _212: rs.u32 = rs.u32Add(n8.v, 1);
+			n8.v = _212;
 			return rs.u32Mul(n8.v, 2);
-		}, true);
+		};
+		const old: rs.u32 = rs.refCellReplaceWith(cell2, _475, true);
 		const _484: rs.RefCell<rs.u32> = rs.refCellBorrow(cell2);
-		const args73 = [(f: rs.Formatter) => rs.u32Display(old, f), (f: rs.Formatter) => rs.u32Display(_484.value, f)];
+		const _488: rs.Fmt = (f: rs.Formatter) => rs.u32Display(old, f);
+		const args73 = [_488, (f: rs.Formatter) => rs.u32Display(_484.value, f)];
 		const _480: rs.String = rs.fmtFormat(["replaced ", args73[0], " ", args73[1]]);
 		rs.refRelease(_484);
-		Log.note(log, _480);
-		const _494: [Guard.Guard, Guard.Guard] = [guard(22), guard(23)];
-		const e4: Guard.Guard = _494[0];
+		const _479: rs.String = _480;
+		Log.note(log, _479);
+		const _495: Guard.Guard = guard(22);
+		const _494: [Guard.Guard, Guard.Guard] = [_495, guard(23)];
+		const e4: Guard.Guard = _495;
 		f = _494[1];
 		const captured7 = e4;
 		const captured8 = f;
-		const add: (a0: rs.u32) => rs.u32 = rs.closure((n9: rs.u32): rs.u32 => {
-			return rs.u32Add(rs.u32Sub(rs.u32Add(n9, Guard.id(captured7)), Guard.id(captured7)), 1);
+		const _505: rs.Cell<rs.u32> = new rs.Cell(1);
+		rs.cellUpdate(_505, rs.once(rs.closure((n9: rs.u32): rs.u32 => {
+			const _420: rs.u32 = rs.u32Add(n9, Guard.id(captured7));
+			return rs.u32Add(rs.u32Sub(_420, Guard.id(captured7)), 1);
 		}, (): void => {
 			captured7[Symbol.dispose]();
-		});
-		const doubled: (a0: rs.Place<rs.u32>) => rs.u32 = rs.closure((n10: rs.Place<rs.u32>): rs.u32 => {
-			return rs.u32Sub(rs.u32Add(rs.u32Mul(n10.v, 2), Guard.id(captured8)), Guard.id(captured8));
-		}, (): void => {
-			captured8[Symbol.dispose]();
-		});
-		rs.cellUpdate(new rs.Cell(1), rs.once(add));
+		})));
 		const pair: rs.Cell<rs.u32[]> = new rs.Cell([1, 2]);
 		const _510: (a0: rs.u32[]) => rs.u32[] = (p: rs.u32[]): rs.u32[] => {
 			p = copy$array_u32(p);
-			p[0] = rs.u32Add(p[0], 10);
+			const _520: rs.u32 = rs.u32Add(p[0], 10);
+			p[0] = _520;
 			const _155: rs.u32[] = copy$array_u32(pair.v);
 			const part2 = p[0];
 			const part3 = _155[0];
-			const args76 = [(f: rs.Formatter) => rs.u32Display(part2, f), (f: rs.Formatter) => rs.u32Display(part3, f)];
-			Log.note(log, rs.fmtFormat(["pair ", args76[0], " ", args76[1]]));
+			const _195: rs.Fmt = (f: rs.Formatter) => rs.u32Display(part2, f);
+			const args76 = [_195, (f: rs.Formatter) => rs.u32Display(part3, f)];
+			const _88: rs.String = rs.fmtFormat(["pair ", args76[0], " ", args76[1]]);
+			const _77: rs.String = _88;
+			Log.note(log, _77);
 			return copy$array_u32(p);
 		};
 		const pointer = rs.cellArray(pair, rs.sliceFrom);
 		rs.sliceSet(pointer, _510(rs.sliceToArray(pointer)));
+		const doubled: (a0: rs.Place<rs.u32>) => rs.u32 = rs.closure((n10: rs.Place<rs.u32>): rs.u32 => {
+			const _424: rs.u32 = rs.u32Mul(n10.v, 2);
+			const _311: rs.u32 = rs.u32Add(_424, Guard.id(captured8));
+			return rs.u32Sub(_311, Guard.id(captured8));
+		}, (): void => {
+			captured8[Symbol.dispose]();
+		});
 		const part4 = rs.sliceFrom(copy$array_u32(pair.v));
-		Log.note(log, rs.fmtFormat(["paired ", (f: rs.Formatter) => rs.fmtList(rs.sliceItems(part4), f, rs.u32Debug)]));
+		const args77 = [(f: rs.Formatter) => rs.fmtList(rs.sliceItems(part4), f, rs.u32Debug)];
+		const _514: rs.String = rs.fmtFormat(["paired ", args77[0]]);
+		const _513: rs.String = _514;
+		Log.note(log, _513);
 		const part5 = rs.refCellReplaceWith(cell2, rs.once(doubled), true);
-		Log.note(log, rs.fmtFormat(["by Fn ", (f: rs.Formatter) => rs.u32Display(part5, f)]));
+		const args78 = [(f: rs.Formatter) => rs.u32Display(part5, f)];
+		const _526: rs.String = rs.fmtFormat(["by Fn ", args78[0]]);
+		const _525: rs.String = _526;
+		Log.note(log, _525);
 	} else if (_17 === 10) {
 		const _536: () => rs.Iter<Guard.Guard> = (): rs.Iter<Guard.Guard> => {
-			return rs.vecIntoIter(new rs.Vec(), rs.drop);
+			const _2: rs.Vec<Guard.Guard> = new rs.Vec();
+			return rs.vecIntoIter(_2, rs.drop);
 		};
 		const _539: rs.Iter<Guard.Guard> = _536();
 		_679 = false;
 		const captured3 = c;
 		const r7: rs.Result<rs.u32, rs.u32> = rs.iterTryFold(_539, 0, rs.closure((n5: rs.u32, g3: Guard.Guard): rs.Result<rs.u32, rs.u32> => {
-			const _05: rs.Result<rs.u32, rs.u32> = rs.Ok(rs.u32Add(rs.u32Add(n5, Guard.id(g3)), Guard.id(captured3)));
+			const _54: rs.u32 = rs.u32Add(n5, Guard.id(g3));
+			const _05: rs.Result<rs.u32, rs.u32> = rs.Ok(rs.u32Add(_54, Guard.id(captured3)));
 			g3[Symbol.dispose]();
 			return _05;
 		}, (): void => {
 			captured3[Symbol.dispose]();
 		}), undefined, true);
 		rs.drop(_539);
-		Log.note(log, rs.fmtFormat(["fold ", (f: rs.Formatter) => rs.fmtResult(r7, f, rs.u32Debug, rs.u32Debug)]));
+		const args62 = [(f: rs.Formatter) => rs.fmtResult(r7, f, rs.u32Debug, rs.u32Debug)];
+		const _544: rs.String = rs.fmtFormat(["fold ", args62[0]]);
+		const _543: rs.String = _544;
+		Log.note(log, _543);
 		const _554: rs.Iter<Guard.Guard> = _536();
 		_678 = false;
 		const captured4 = d;
-		const r8: undefined | rs.None = rs.iterTryForEach(_554, rs.closure((g4: Guard.Guard): undefined | rs.None => {
-			const _06: undefined | rs.None = thenSome$1n1oy1h(Guard.id(g4) !== Guard.id(captured4), undefined);
+		const _556: (a0: Guard.Guard) => undefined | rs.None = rs.closure((g4: Guard.Guard): undefined | rs.None => {
+			const _49: rs.u32 = Guard.id(g4);
+			const _34: boolean = _49 !== Guard.id(captured4);
+			const _06: undefined | rs.None = thenSome$1n1oy1h(_34, undefined);
 			g4[Symbol.dispose]();
 			return _06;
 		}, (): void => {
 			captured4[Symbol.dispose]();
-		}), true, true, rs.None);
+		});
+		const r8: undefined | rs.None = rs.iterTryForEach(_554, _556, true, true, rs.None);
 		rs.drop(_554);
-		Log.note(log, rs.fmtFormat(["each ", (f: rs.Formatter) => rs.fmtOption(r8, f, rs.fmtUnit, rs.None)]));
-		const _569: [rs.Vec<Guard.Guard>, rs.Vec<Guard.Guard>] = rs.iterPartition(_536(), (g5: Guard.Guard): boolean => {
+		const args63 = [(f: rs.Formatter) => rs.fmtOption(r8, f, rs.fmtUnit, rs.None)];
+		const _559: rs.String = rs.fmtFormat(["each ", args63[0]]);
+		const _558: rs.String = _559;
+		Log.note(log, _558);
+		const _570: rs.Iter<Guard.Guard> = _536();
+		const _569: [rs.Vec<Guard.Guard>, rs.Vec<Guard.Guard>] = rs.iterPartition(_570, (g5: Guard.Guard): boolean => {
 			return Guard.id(g5) > 0;
 		}, [new rs.Vec() as rs.Vec<Guard.Guard>, new rs.Vec() as rs.Vec<Guard.Guard>], rs.vecPart(8), true);
 		const a: rs.Vec<Guard.Guard> = _569[0];
 		const b: rs.Vec<Guard.Guard> = _569[1];
 		const _578: rs.usize = a.items.length;
 		const _581: rs.usize = b.items.length;
-		const args64 = [(f: rs.Formatter) => rs.usizeDisplay(_578, f), (f: rs.Formatter) => rs.usizeDisplay(_581, f)];
-		Log.note(log, rs.fmtFormat(["sides ", args64[0], " ", args64[1]]));
-		const scanned: rs.Vec<rs.u32> = rs.iterToVec(rs.iterScan(_536(), 0, (n6: rs.Place<rs.u32>, g6: Guard.Guard): rs.u32 | undefined => {
-			const _08: rs.u32 | undefined = rs.u32Add(n6.v, Guard.id(g6));
+		const _584: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(_578, f);
+		const args64 = [_584, (f: rs.Formatter) => rs.usizeDisplay(_581, f)];
+		const _574: rs.String = rs.fmtFormat(["sides ", args64[0], " ", args64[1]]);
+		const _573: rs.String = _574;
+		Log.note(log, _573);
+		const _590: rs.Iter<Guard.Guard> = _536();
+		const _589: rs.Iter<rs.u32> = rs.iterScan(_590, 0, (n6: rs.Place<rs.u32>, g6: Guard.Guard): rs.u32 | undefined => {
+			const _59: rs.u32 = n6.v;
+			const _08: rs.u32 | undefined = rs.u32Add(_59, Guard.id(g6));
 			g6[Symbol.dispose]();
 			return _08;
-		}, true), "next", 4, false, 8);
+		}, true);
+		const scanned: rs.Vec<rs.u32> = rs.iterToVec(_589, "next", 4, false, 8);
 		const empty: rs.Vec<Guard.Guard> = new rs.Vec();
-		rs.sliceSortByCachedKey(rs.sliceFrom(empty.items), Guard.id, rs.cmpLt(rs.cmpTuple<[rs.u32, rs.usize], rs.Ordering | undefined>([rs.cmp, rs.cmp])), 8, true, true);
+		const _594: rs.Slice<Guard.Guard> = rs.sliceFrom(empty.items);
+		rs.sliceSortByCachedKey(_594, Guard.id, rs.cmpLt(rs.cmpTuple<[rs.u32, rs.usize], rs.Ordering | undefined>([rs.cmp, rs.cmp])), 8, true, true);
 		const one: rs.Vec<Guard.Guard> = guards(1, 2);
 		const e5: Guard.Guard = guard(22);
 		const _603: rs.Slice<Guard.Guard> = rs.sliceFrom(one.items);
 		const captured5 = e5;
 		rs.sliceSortByCachedKey(_603, rs.closure((g7: Guard.Guard): rs.u32 => {
-			return rs.u32Add(Guard.id(g7), Guard.id(captured5));
+			const _36: rs.u32 = Guard.id(g7);
+			return rs.u32Add(_36, Guard.id(captured5));
 		}, (): void => {
 			captured5[Symbol.dispose]();
 		}), rs.cmpLt(rs.cmpTuple<[rs.u32, rs.usize], rs.Ordering | undefined>([rs.cmp, rs.cmp])), 8, true, true, true);
 		const _612: rs.usize = scanned.items.length;
 		const _615: rs.usize = empty.items.length;
 		const _618: rs.usize = one.items.length;
-		const args65 = [(f: rs.Formatter) => rs.usizeDisplay(_612, f), (f: rs.Formatter) => rs.usizeDisplay(_615, f), (f: rs.Formatter) => rs.usizeDisplay(_618, f)];
-		Log.note(log, rs.fmtFormat(["scanned ", args65[0], " ", args65[1], " ", args65[2]]));
+		const _621: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(_612, f);
+		const _622: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(_615, f);
+		const args65 = [_621, _622, (f: rs.Formatter) => rs.usizeDisplay(_618, f)];
+		const _608: rs.String = rs.fmtFormat(["scanned ", args65[0], " ", args65[1], " ", args65[2]]);
+		const _607: rs.String = _608;
+		Log.note(log, _607);
 		rs.dropVec(one);
 		rs.dropVec(empty);
 		rs.dropVec(b);
 		rs.dropVec(a);
 	} else {
 		const a2: Guard.Guard = guard(30);
-		const _631: rs.Iter<Guard.Guard> = rs.vecIntoIter(guards(1, 6), rs.drop);
+		const _632: rs.Vec<Guard.Guard> = guards(1, 6);
+		const _631: rs.Iter<Guard.Guard> = rs.vecIntoIter(_632, rs.drop);
 		const captured = id;
 		const captured2 = a2;
-		rs.iterTryFold(_631, 0, rs.closure((n4: rs.u32, g2: Guard.Guard): rs.u32 | undefined => {
+		const _635: (a0: rs.u32, a1: Guard.Guard) => rs.u32 | undefined = rs.closure((n4: rs.u32, g2: Guard.Guard): rs.u32 | undefined => {
 			if (!(Guard.id(g2) !== rs.u32Add(captured, 3))) {
 				const _143: rs.u32 = Guard.id(g2);
 				const _174: rs.u32 = Guard.id(captured2);
-				const _205: rs.String = rs.resultUnwrap(rs.stringFromUtf8(Log.text(log)), rs.fmtFromUtf8ErrorDebug);
-				const args61 = [(f: rs.Formatter) => rs.u32Display(_143, f), (f: rs.Formatter) => rs.u32Display(_174, f), (f: rs.Formatter) => rs.fmtPad(f, _205.v)];
+				const _222: rs.ByteVec = Log.text(log);
+				const _21: rs.Result<rs.String, rs.FromUtf8Error> = rs.stringFromUtf8(_222);
+				const _205: rs.String = rs.resultUnwrap(_21, rs.fmtFromUtf8ErrorDebug);
+				const _24: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_143, f);
+				const _256: rs.Fmt = (f: rs.Formatter) => rs.u32Display(_174, f);
+				const args61 = [_24, _256, (f: rs.Formatter) => rs.fmtPad(f, _205.v)];
 				rs.panicFmt(["try_fold of g", args61[0], " with g", args61[1], " after\n", args61[2]]);
 			} else {
 				const _03: rs.u32 | undefined = rs.u32Add(n4, Guard.id(g2));
@@ -552,7 +756,8 @@ export function called(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			}
 		}, (): void => {
 			captured2[Symbol.dispose]();
-		}), true, true);
+		});
+		rs.iterTryFold(_631, 0, _635, true, true);
 		rs.drop(_631);
 	}
 	if (_678) {

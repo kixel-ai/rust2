@@ -25,11 +25,12 @@ export function unwrapOrDefault$0348bav(self: Tagged.Tagged<rs.String> | undefin
 	return self;
 }
 
-export function map$1b6tbot(self: rs.Vec<undefined> | undefined, f: (a0: rs.Vec<undefined>) => Uint8Array): Uint8Array | undefined {
+export function map$1flvh0j(self: rs.Vec<undefined> | undefined, f: (a0: rs.Vec<undefined>) => Uint8Array): Uint8Array | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: rs.Vec<undefined> = self;
+	return f(x);
 }
 
 export function map$12cu62z(self: rs.u8 | undefined, f: (a0: rs.u8) => rs.u32): rs.u32 | undefined {
@@ -46,11 +47,12 @@ export function map$0ul65ro(self: rs.u8 | undefined, f: (a0: rs.u8) => Loud.Loud
 	return f(self);
 }
 
-export function map$0w716ia(self: rs.u8 | undefined, f: (a0: rs.u8) => Uint8Array): Uint8Array | undefined {
+export function map$0dwf1fe(self: rs.u8 | undefined, f: (a0: rs.u8) => Uint8Array): Uint8Array | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: rs.u8 = self;
+	return f(x);
 }
 
 //# sourceMappingURL=option.ts.map

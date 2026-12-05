@@ -31,11 +31,12 @@ export function unwrapOr$1fr498u(self: rs.u8 | undefined, default_: rs.u8): rs.u
 	return self;
 }
 
-export function map$0bka7d0(self: rs.StrCow | undefined, _: (a0: rs.StrCow) => rs.String): rs.String | undefined {
+export function map$16d65uw(self: rs.StrCow | undefined, _: (a0: rs.StrCow) => rs.String): rs.String | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return rs.strCowIntoOwned(self);
+	const x: rs.StrCow = self;
+	return rs.strCowIntoOwned(x);
 }
 
 export function map$1g811lq(self: string | undefined, _: (a0: string) => rs.StrCow): rs.StrCow | undefined {
@@ -45,18 +46,20 @@ export function map$1g811lq(self: string | undefined, _: (a0: string) => rs.StrC
 	return new rs.Borrowed(self);
 }
 
-export function mapOr$1fzqoua(self: rs.String | undefined, default_: rs.u8, f: (a0: rs.String) => rs.u8): rs.u8 {
+export function mapOr$1kr6hrq(self: rs.String | undefined, default_: rs.u8, f: (a0: rs.String) => rs.u8): rs.u8 {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.String = self;
+	return f(t);
 }
 
-export function mapOr$1je44uu(self: rs.char | undefined, default_: rs.usize, _: (a0: rs.char) => rs.usize): rs.usize {
+export function mapOr$11voo9p(self: rs.char | undefined, default_: rs.usize, _: (a0: rs.char) => rs.usize): rs.usize {
 	if (self === undefined) {
 		return default_;
 	}
-	return rs.charLenUtf8(self);
+	const t: rs.char = self;
+	return rs.charLenUtf8(t);
 }
 
 export function mapOr$03q317x(self: rs.StrCow | undefined, default_: rs.u8, _: (a0: rs.StrCow) => rs.u8): rs.u8 {

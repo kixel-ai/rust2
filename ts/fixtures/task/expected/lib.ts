@@ -3,21 +3,47 @@
 import * as rs from "./rs.ts";
 import type * as Any from "./core/any.Any.ts";
 import { take$drops_objects_Part_u32 as objects_take$drops_objects_Part_u32, id$drops_objects_Part_u32 } from "./drops/objects.ts";
+import type * as Rank from "./drops/orders.Rank.ts";
 import type * as Ranked from "./drops/orders.Ranked.ts";
 import * as Held from "./drops.Held.ts";
 import type * as Key from "./drops.Key.ts";
 import type * as Pair from "./drops.Pair.ts";
 import type * as Text from "./drops.Text.ts";
 import * as Wrap from "./drops.Wrap.ts";
+import * as Log from "./log.Log.ts";
 import * as Guard from "./model.Guard.ts";
 import type * as Tally from "./model.Tally.ts";
+
+export function copy$Option_model_Guard(v: Guard.Guard | undefined): Guard.Guard | undefined {
+	return v === undefined ? v : copy$model_Guard(v);
+}
+
+export function copy$Option_tuple2_ptr_unit_ptr_task_RawWakerVTable(v: [rs.Place<undefined>, rs.WakerVTable] | undefined): [rs.Place<undefined>, rs.WakerVTable] | undefined {
+	return v === undefined ? v : copy$tuple2_ptr_unit_ptr_task_RawWakerVTable(v);
+}
 
 export function copy$array_u32(v: rs.u32[]): rs.u32[] {
 	return v.slice();
 }
 
+export function copy$drops_orders_Rank(v: Rank.Rank): Rank.Rank {
+	return { _0: v._0 };
+}
+
+export function copy$log_Log(v: Log.Log): Log.Log {
+	return new Log.Log(v._0);
+}
+
+export function copy$model_Guard(v: Guard.Guard): Guard.Guard {
+	return new Guard.Guard(v.id, copy$log_Log(v.log));
+}
+
 export function copy$model_Tally(v: Tally.Tally): Tally.Tally {
 	return { n: v.n };
+}
+
+export function copy$tuple2_ptr_unit_ptr_task_RawWakerVTable(v: [rs.Place<undefined>, rs.WakerVTable]): [rs.Place<undefined>, rs.WakerVTable] {
+	return [v[0], v[1]];
 }
 
 export function drop$Option_Result_boxed_Box_model_Guard_boxed_Box_dyn_Any(_1: rs.Result<Guard.Guard, Any.Any> | undefined): void {
@@ -406,7 +432,5 @@ export class ofPlace$drops_Held {
 		drop$drops_Held(this.v.v);
 	}
 }
-
-export const out$u32: { err: unknown } = { err: undefined };
 
 //# sourceMappingURL=lib.ts.map

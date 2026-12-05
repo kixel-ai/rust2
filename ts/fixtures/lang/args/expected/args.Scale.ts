@@ -7,14 +7,12 @@ export interface Scale {
 }
 
 export function weigh$args_Weigh(self: Scale, data: rs.ByteSlice): rs.u8 {
-	const s = rs.byteSliceView(data);
-	let front = 0;
-	let back = s.length;
-	let acc: rs.u8 = self._0;
-	while (!(front >= back)) {
-		acc = rs.u8WrappingAdd(acc, s[front++] ^ 90);
-	}
-	return acc;
+	const _3: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _4: rs.u8 = self._0;
+	return rs.iterFold(_3, _4, (a: rs.u8, b: rs.u8): rs.u8 => {
+		const _42: rs.u8 = b ^ 90;
+		return rs.u8WrappingAdd(a, _42);
+	});
 }
 
 //# sourceMappingURL=args.Scale.ts.map

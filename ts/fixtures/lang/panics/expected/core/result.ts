@@ -10,9 +10,10 @@ export function asRef$11fb4n1(self: rs.Result<rs.u8, Any.Any>): rs.Result<rs.u8,
 	return rs.Err(self.error);
 }
 
-export function mapOr$171qvtg(self: rs.Result<rs.u8, Any.Any>, default_: rs.u8, f: (a0: rs.u8) => rs.u8): rs.u8 {
+export function mapOr$0t1td2w(self: rs.Result<rs.u8, Any.Any>, default_: rs.u8, f: (a0: rs.u8) => rs.u8): rs.u8 {
 	if (self.ok) {
-		return f(self.value);
+		const part = self.value;
+		return f(part);
 	}
 	return default_;
 }

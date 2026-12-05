@@ -21,15 +21,19 @@ export class Noisy {
 
 export function clone$Clone(self: Noisy): Noisy {
 	rs.localKeyWithBorrowMut(LOG, (log: rs.ByteVec): undefined => {
-		rs.byteVecPush(log, self.tag | 128);
+		const _32: rs.u8 = self.tag | 128;
+		rs.byteVecPush(log, _32);
 	});
-	return new Noisy(rs.u8WrappingAdd(self.tag, 1));
+	const _6: rs.u8 = self.tag;
+	return new Noisy(rs.u8WrappingAdd(_6, 1));
 }
 
 export function drop$ops_Drop(self: Noisy): void {
-	rs.localKeyWithBorrowMut(LOG, (log: rs.ByteVec): undefined => {
-		rs.byteVecPush(log, self.tag);
-	});
+	const _4: (a0: rs.ByteVec) => undefined = (log: rs.ByteVec): undefined => {
+		const _32: rs.u8 = self.tag;
+		rs.byteVecPush(log, _32);
+	};
+	rs.localKeyWithBorrowMut(LOG, _4);
 }
 
 //# sourceMappingURL=slices.Noisy.ts.map

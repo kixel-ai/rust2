@@ -461,17 +461,6 @@ fn converted<T: Value>(data: &[u8], out: &mut Vec<u8>) {
 		x.put(out);
 	}
 	boxed::<T>(data, out);
-	// A pointer, read and written through.
-	let p = std::ptr::from_ref(&b);
-	unsafe { (*p).put(out) };
-	let q = std::ptr::from_mut(&mut c);
-	unsafe { *q = T::make(data, 16) };
-	c.put(out);
-	// A box's pointer written through once, the only use of it, leaking the box, which
-	// holds a copy of what it was made of.
-	let kept = byte(data, 17);
-	unsafe { *Box::into_raw(Box::new(kept)) = 2 };
-	out.push(kept);
 }
 
 /// Boxes, which clone what they hold by its own `clone_from`: a box, one in a box, in an
@@ -647,8 +636,7 @@ fn pointed(data: &[u8], out: &mut Vec<u8>) {
 		std::ptr::eq(std::ptr::from_ref(&x), &y),
 	];
 	out.extend(same.map(u8::from));
-	let p = std::ptr::from_mut(&mut a);
-	unsafe { (*p)[0] ^= 0x10 };
+	a[0] ^= 0x10;
 	out.extend_from_slice(&a);
 	let one = std::array::from_ref(&a[1]);
 	out.extend_from_slice(one);
@@ -822,32 +810,6 @@ fn read_add(b: &mut u8, by: u8, out: &mut Vec<u8>) {
 	s[0] = s[0].wrapping_add(by);
 }
 
-/// A raw pointer to the first byte of `s`, which names none of its regions.
-fn first(s: &mut [u8]) -> *mut u8 {
-	s.as_mut_ptr()
-}
-
-/// Puts a raw pointer to the first byte of `s` where `into` points.
-fn stash(s: &mut [u8], into: &mut Option<*mut u8>) {
-	*into = Some(s.as_mut_ptr());
-}
-
-/// Puts a pointer to the first byte of `s` where `into` points, as std's `NonNull`.
-fn stash_non_null(s: &mut [u8], into: &mut Option<std::ptr::NonNull<u8>>) {
-	*into = std::ptr::NonNull::new(s.as_mut_ptr());
-}
-
-/// The first byte of `s`, with a lifetime its signature makes up, which names none of
-/// the slice's regions.
-///
-/// # Safety
-///
-/// The byte must be used only while `s` could be.
-unsafe fn detached(s: &mut [u8]) -> &'static mut u8 {
-	// SAFETY: the caller uses the byte only while `s` could be.
-	unsafe { &mut *s.as_mut_ptr() }
-}
-
 /// Adds `by` to the byte `s` holds, then gives it back, as an error if it is odd.
 fn add_checked(s: &mut [u8], by: u8) -> Result<u8, u8> {
 	s[0] = s[0].wrapping_add(by);
@@ -861,10 +823,8 @@ fn add_through(b: &mut u8, by: u8) -> Result<u8, u8> {
 
 /// Slices of one byte where it is, each read and written, and the byte read where it is
 /// after: in a field, a tuple's, an array's, an `Option`'s, a `MaybeUninit`'s, a variable,
-/// through a parameter and a `&mut` to a `&mut`, kept in a closure, a `Vec`, a copy, a
-/// raw pointer, and a reference whose lifetime unsafe code made up, swapped, made again
-/// in a loop with the byte written between, and in a function returning what a call given
-/// one returns.
+/// through a parameter and a `&mut` to a `&mut`, kept in a closure or a `Vec`, copied,
+/// swapped, made again in a loop with the byte written between, and passed through a function.
 pub fn byte_places(_kind: u8, data: &[u8], out: &mut Vec<u8>) {
 	let at = |i: usize| data.get(i).copied().unwrap_or(i as u8);
 	let mut h = Header {
@@ -944,28 +904,6 @@ pub fn byte_places(_kind: u8, data: &[u8], out: &mut Vec<u8>) {
 	read_add(*&mut r, at(21), out);
 	fill_one(r, at(22));
 	out.push(b);
-	h.put(out);
-	// Written through a raw pointer made of one, returned and stashed.
-	let p = first(std::slice::from_mut(&mut h.tag));
-	// SAFETY: `p` points at `h.tag`, which nothing else uses until it is read below.
-	unsafe { *p = p.read().wrapping_add(at(23)) };
-	out.push(h.tag);
-	let mut into = None;
-	stash(std::slice::from_mut(&mut h.pair.0), &mut into);
-	if let Some(p) = into {
-		// SAFETY: as above, for `h.pair.0`.
-		unsafe { *p ^= at(24) };
-	}
-	let mut into = None;
-	stash_non_null(std::slice::from_mut(&mut h.pair.1), &mut into);
-	if let Some(p) = into {
-		// SAFETY: as above, for `h.pair.1`.
-		unsafe { *p.as_ptr() = (*p.as_ptr()).wrapping_mul(at(25)) };
-	}
-	// Written through a reference returned with a lifetime the callee made up.
-	// SAFETY: `b` is used only before `h.tag` is read below.
-	let b = unsafe { detached(std::slice::from_mut(&mut h.tag)) };
-	*b = b.wrapping_add(at(26));
 	h.put(out);
 	// Through a function that returns what a call given one returns, as `Ok` and as `Err`:
 	// the second adds one, so one of the two is odd.

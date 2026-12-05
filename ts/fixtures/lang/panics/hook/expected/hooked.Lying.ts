@@ -12,7 +12,8 @@ export function next$iter_Iterator(_self: Lying): rs.u8 | rs.Done {
 }
 
 export function sizeHint$iter_Iterator(self: Lying): [rs.usize, rs.usize | undefined] {
-	return [self._0 as rs.usize, undefined] as [rs.usize, rs.usize | undefined];
+	const _3: rs.u8 = self._0;
+	return [_3 as rs.usize, undefined] as [rs.usize, rs.usize | undefined];
 }
 
 //# sourceMappingURL=hooked.Lying.ts.map

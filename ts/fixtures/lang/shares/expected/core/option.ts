@@ -3,11 +3,12 @@
 import * as rs from "../rs.ts";
 import type * as Logged from "../shares.Logged.ts";
 
-export function isSomeAnd$136asov(self: rs.Arc<rs.ByteSlice> | undefined, f: (a0: rs.Arc<rs.ByteSlice>) => boolean): boolean {
+export function isSomeAnd$0j7s7ph(self: rs.Arc<rs.ByteSlice> | undefined, f: (a0: rs.Arc<rs.ByteSlice>) => boolean): boolean {
 	if (self === undefined) {
 		return false;
 	}
-	return f(self);
+	const x: rs.Arc<rs.ByteSlice> = self;
+	return f(x);
 }
 
 export function isSomeAnd$0mo9vap(self: rs.Arc<Logged.Logged[]> | undefined, f: (a0: rs.Arc<Logged.Logged[]>) => boolean): boolean {
@@ -17,11 +18,12 @@ export function isSomeAnd$0mo9vap(self: rs.Arc<Logged.Logged[]> | undefined, f: 
 	return f(self);
 }
 
-export function isSomeAnd$15uicdu(self: [rs.Weak<rs.Slice<rs.u16>>, rs.Weak<rs.ByteSlice>] | undefined, f: (a0: [rs.Weak<rs.Slice<rs.u16>>, rs.Weak<rs.ByteSlice>]) => boolean): boolean {
+export function isSomeAnd$08k879l(self: [rs.Weak<rs.Slice<rs.u16>>, rs.Weak<rs.ByteSlice>] | undefined, f: (a0: [rs.Weak<rs.Slice<rs.u16>>, rs.Weak<rs.ByteSlice>]) => boolean): boolean {
 	if (self === undefined) {
 		return false;
 	}
-	return f(self);
+	const x: [rs.Weak<rs.Slice<rs.u16>>, rs.Weak<rs.ByteSlice>] = self;
+	return f(x);
 }
 
 export function unwrapOr$1fr498u(self: rs.u8 | undefined, default_: rs.u8): rs.u8 {
@@ -31,11 +33,12 @@ export function unwrapOr$1fr498u(self: rs.u8 | undefined, default_: rs.u8): rs.u
 	return self;
 }
 
-export function mapOr$14runhi(self: rs.Ordering | undefined, default_: rs.u8, f: (a0: rs.Ordering) => rs.u8): rs.u8 {
+export function mapOr$0p0isgh(self: rs.Ordering | undefined, default_: rs.u8, f: (a0: rs.Ordering) => rs.u8): rs.u8 {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.Ordering = self;
+	return f(t);
 }
 
 export function mapOr$0k95fy0(self: rs.Arc<rs.Slice<Logged.Logged>> | undefined, default_: rs.u8, f: (a0: rs.Arc<rs.Slice<Logged.Logged>>) => rs.u8): rs.u8 {

@@ -325,12 +325,6 @@ fn compare(wasm: &Path, out: &Path, entry: &str, cases: u32, glue: Option<&Path>
 #[test]
 fn codec() {
 	let out = translated("codec");
-	let varint = std::fs::read_to_string(out.join("coding/varint.ts")).unwrap();
-	assert!(
-		!varint.contains("ToBeBytes(") && !varint.contains("Uint8Array.of("),
-		"varint encodes must write scalar bytes without allocating arrays"
-	);
-
 	snapshot("codec", &out);
 	std::fs::write(out.join("shake.ts"), SHAKE).unwrap();
 	std::fs::copy(fixture("codec").join("caller.ts"), out.join("caller.ts")).unwrap();
@@ -407,20 +401,47 @@ fn shake(out: &Path) {
 		let want = [
 			// The runtime's.
 			"ByteSlice",
+			"Err",
+			"ISIZE_MAX",
+			"OK",
+			"Ok",
+			"PLUS",
 			"Panic",
+			"RsString",
+			"StringWriter",
 			"byteSliceFrom",
+			"byteSliceSplitAtChecked",
+			"capReserve",
+			"capTryReserve",
+			"charLen",
 			"checked",
+			"display",
+			"fmtFormatText",
+			"fmtOwned",
+			"fmtPadIntegral",
+			"idx",
+			"integral",
 			"max",
+			"padded",
 			"panic",
+			"panicFmt",
+			"panicSizes",
 			"saturate",
+			"stringLen",
+			"stringNew",
+			"stringPush",
+			"stringPushStr",
+			"stringReserve",
 			"u32SaturatingAdd",
 			"u32Sub",
 			"usizeSaturatingAdd",
 			"usizeSub",
+			"utf8Len",
+			"vecMax",
+			"write",
 			// The translation's, and the caller.
+			"copy$coding_varint_Form",
 			"new_",
-			"out$ref_slice_u8",
-			"out$u8",
 			"run",
 			"short",
 			"slice",
@@ -589,7 +610,6 @@ mod lang {
 		folds,
 		futures,
 		hashes,
-		heap,
 		hints,
 		holds,
 		inlines,

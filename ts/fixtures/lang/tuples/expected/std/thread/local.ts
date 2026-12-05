@@ -2,10 +2,13 @@
 
 import * as rs from "../../rs.ts";
 
-export function set$0e2h2hd(self: rs.LocalKey<rs.Cell<rs.u8>>, value: rs.u8): void {
-	rs.localKeyInitializeWith(self, new rs.Cell(value), (value2: rs.Cell<rs.u8> | undefined, cell: rs.Cell<rs.u8>): undefined => {
+export function set$02acvdv(self: rs.LocalKey<rs.Cell<rs.u8>>, value: rs.u8): void {
+	const _4: rs.Cell<rs.u8> = new rs.Cell(value);
+	rs.localKeyInitializeWith(self, _4, (value2: rs.Cell<rs.u8> | undefined, cell: rs.Cell<rs.u8>): undefined => {
 		if (value2 !== undefined) {
-			rs.cellSet(cell, value2.v);
+			const value3: rs.Cell<rs.u8> = value2;
+			const _7: rs.u8 = value3.v;
+			rs.cellSet(cell, _7);
 		}
 	});
 }

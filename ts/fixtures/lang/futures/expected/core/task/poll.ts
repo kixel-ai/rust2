@@ -27,9 +27,10 @@ export function eq$1qrb1lw(self: rs.Poll<rs.u8>, other: rs.Poll<rs.u8>): boolean
 	return true;
 }
 
-export function map$1jzbsum(self: rs.Poll<rs.u8 | undefined>, f: (a0: rs.u8 | undefined) => rs.u8 | undefined): rs.Poll<rs.u8 | undefined> {
+export function map$09id683(self: rs.Poll<rs.u8 | undefined>, f: (a0: rs.u8 | undefined) => rs.u8 | undefined): rs.Poll<rs.u8 | undefined> {
 	if (self !== rs.Pending) {
-		return f(self);
+		const t: rs.u8 | undefined = self;
+		return f(t);
 	}
 	return rs.Pending;
 }

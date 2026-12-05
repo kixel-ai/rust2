@@ -7,7 +7,8 @@ import * as Partial from "./hashes.Partial.ts";
 import * as Switch from "./hashes.Switch.ts";
 
 export function hash$Hash_hash_DefaultHasher(self: Shape, state: rs.Hasher): void {
-	rs.hashIsize({ Dot: 0, Line: 1, Rect: 2 }[self.tag], state);
+	const _5: rs.isize = { Dot: 0, Line: 1, Rect: 2 }[self.tag];
+	rs.hashIsize(_5, state);
 	if (self.tag === "Line") {
 		rs.hash32(self._0, state);
 	} else if (self.tag === "Rect") {
@@ -17,7 +18,8 @@ export function hash$Hash_hash_DefaultHasher(self: Shape, state: rs.Hasher): voi
 }
 
 export function hash$Hash_hashes_Bare(self: Shape, state: Bare.Bare): void {
-	rs.hashIsize({ Dot: 0, Line: 1, Rect: 2 }[self.tag], new rs.OwnHasher(state, Bare.hasher$hash_Hasher));
+	const _5: rs.isize = { Dot: 0, Line: 1, Rect: 2 }[self.tag];
+	rs.hashIsize(_5, new rs.OwnHasher(state, Bare.hasher$hash_Hasher));
 	if (self.tag === "Line") {
 		rs.hash32(self._0, new rs.OwnHasher(state, Bare.hasher$hash_Hasher));
 	} else if (self.tag === "Rect") {
@@ -27,7 +29,8 @@ export function hash$Hash_hashes_Bare(self: Shape, state: Bare.Bare): void {
 }
 
 export function hash$Hash_hashes_Full(self: Shape, state: Full.Full): void {
-	rs.hashIsize({ Dot: 0, Line: 1, Rect: 2 }[self.tag], new rs.OwnHasher(state, Full.hasher$hash_Hasher));
+	const _5: rs.isize = { Dot: 0, Line: 1, Rect: 2 }[self.tag];
+	rs.hashIsize(_5, new rs.OwnHasher(state, Full.hasher$hash_Hasher));
 	if (self.tag === "Line") {
 		rs.hash32(self._0, new rs.OwnHasher(state, Full.hasher$hash_Hasher));
 	} else if (self.tag === "Rect") {
@@ -37,7 +40,8 @@ export function hash$Hash_hashes_Full(self: Shape, state: Full.Full): void {
 }
 
 export function hash$Hash_hashes_Partial(self: Shape, state: Partial.Partial): void {
-	rs.hashIsize({ Dot: 0, Line: 1, Rect: 2 }[self.tag], new rs.OwnHasher(state, Partial.hasher$hash_Hasher));
+	const _5: rs.isize = { Dot: 0, Line: 1, Rect: 2 }[self.tag];
+	rs.hashIsize(_5, new rs.OwnHasher(state, Partial.hasher$hash_Hasher));
 	if (self.tag === "Line") {
 		rs.hash32(self._0, new rs.OwnHasher(state, Partial.hasher$hash_Hasher));
 	} else if (self.tag === "Rect") {
@@ -47,7 +51,8 @@ export function hash$Hash_hashes_Partial(self: Shape, state: Partial.Partial): v
 }
 
 export function hash$Hash_hashes_Switch(self: Shape, state: rs.Place<Switch.Switch>): void {
-	rs.hashIsize({ Dot: 0, Line: 1, Rect: 2 }[self.tag], new rs.OwnHasher(state, Switch.hasher$hash_Hasher));
+	const _5: rs.isize = { Dot: 0, Line: 1, Rect: 2 }[self.tag];
+	rs.hashIsize(_5, new rs.OwnHasher(state, Switch.hasher$hash_Hasher));
 	if (self.tag === "Line") {
 		rs.hash32(self._0, new rs.OwnHasher(state, Switch.hasher$hash_Hasher));
 	} else if (self.tag === "Rect") {

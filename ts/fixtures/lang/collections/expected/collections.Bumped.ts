@@ -8,7 +8,8 @@ export interface Bumped {
 }
 
 export function clone$Clone(self: Bumped): Bumped {
-	return { _0: rs.u8WrappingAdd(self._0, 1) };
+	const _3: rs.u8 = self._0;
+	return { _0: rs.u8WrappingAdd(_3, 1) };
 }
 
 //# sourceMappingURL=collections.Bumped.ts.map

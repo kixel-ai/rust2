@@ -17,25 +17,28 @@ export function unwrapOr$1fr498u(self: rs.u8 | undefined, default_: rs.u8): rs.u
 	return self;
 }
 
-export function map$1410a8j(self: rs.Arc<rs.Mutex<Probe.Probe>> | undefined, f: (a0: rs.Arc<rs.Mutex<Probe.Probe>>) => boolean): boolean | undefined {
+export function map$0r0420t(self: rs.Arc<rs.Mutex<Probe.Probe>> | undefined, f: (a0: rs.Arc<rs.Mutex<Probe.Probe>>) => boolean): boolean | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: rs.Arc<rs.Mutex<Probe.Probe>> = self;
+	return f(x);
 }
 
-export function map$0cdr4co(self: rs.Arc<rs.RefCell<rs.Mutex<Probe.Probe>>> | undefined, f: (a0: rs.Arc<rs.RefCell<rs.Mutex<Probe.Probe>>>) => boolean): boolean | undefined {
+export function map$1qkdkhe(self: rs.Arc<rs.RefCell<rs.Mutex<Probe.Probe>>> | undefined, f: (a0: rs.Arc<rs.RefCell<rs.Mutex<Probe.Probe>>>) => boolean): boolean | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: rs.Arc<rs.RefCell<rs.Mutex<Probe.Probe>>> = self;
+	return f(x);
 }
 
-export function mapOr$19a4gco(self: rs.u8 | undefined, default_: rs.u8 | undefined, f: (a0: rs.u8) => rs.u8 | undefined): rs.u8 | undefined {
+export function mapOr$0gad1qm(self: rs.u8 | undefined, default_: rs.u8 | undefined, f: (a0: rs.u8) => rs.u8 | undefined): rs.u8 | undefined {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.u8 = self;
+	return f(t);
 }
 
 //# sourceMappingURL=option.ts.map

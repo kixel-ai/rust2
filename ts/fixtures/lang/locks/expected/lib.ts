@@ -5,6 +5,14 @@ import { locks, relock, rwlocks, mapped, mutexMapped, printed, downgraded, shown
 import type * as Probe from "./locks.Probe.ts";
 import type * as Tally from "./locks.Tally.ts";
 
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
+}
+
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
+}
+
 export function drop$Result_Result_sync_MappedMutexGuard_u64_sync_MappedMutexGuard_u64_sync_MutexGuard_locks_Tally(_1: rs.Result<rs.Result<rs.Mutex<rs.u64>, rs.Mutex<rs.u64>>, rs.Mutex<Tally.Tally>>): void {
 	if (_1.ok) {
 		drop$Result_sync_MappedMutexGuard_u64_sync_MappedMutexGuard_u64(_1.value);
@@ -232,7 +240,7 @@ export function drop$sync_TryLockError_sync_RwLockWriteGuard_u32(_1: rs.TryLockE
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["locks::locks", (_210: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["locks::locks", (_210: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
 		locks(data, out);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["locks::relock", (_211: rs.u8, data2: rs.ByteSlice, out2: rs.ByteVec): undefined => {
 		relock(data2, out2);
@@ -250,7 +258,7 @@ export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.By
 		shown(data8, out8);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["locks::guarded", (_218: rs.u8, data9: rs.ByteSlice, out9: rs.ByteVec): undefined => {
 		guarded(data9, out9);
-	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

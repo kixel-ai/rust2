@@ -15,12 +15,15 @@ export function next$iter_Iterator(self: Short): rs.u8 | rs.Done {
 }
 
 export function sizeHint$iter_Iterator(self: Short): [rs.usize, rs.usize | undefined] {
-	const len: rs.usize = rs.usizeAdd(self._0 as rs.usize, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 465, col: 19 });
+	const _4: rs.u8 = self._0;
+	const len: rs.usize = rs.usizeAdd(_4 as rs.usize, 1, { file: "ts/fixtures/lang/panics/src/hooked.rs", line: 465, col: 19 });
 	return [len, len] as [rs.usize, rs.usize | undefined];
 }
 
 export function nextBack$iter_DoubleEndedIterator(self: Short): rs.u8 | undefined {
-	const _2: rs.u8 | undefined = rs.u8CheckedSub(self._0, 1);
+	const _4: rs.u8 = self._0;
+	const _3: rs.u8 | undefined = rs.u8CheckedSub(_4, 1);
+	const _2: rs.u8 | undefined = _3;
 	if (_2 !== undefined) {
 		self._0 = _2;
 		return self._0;

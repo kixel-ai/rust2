@@ -12,7 +12,9 @@ export interface Odd {
 }
 
 export function partialCmp$cmp_PartialOrd_ref(self: Odd, other: Odd): rs.Ordering | undefined {
-	return rs.cmp(rs.u16Rem(self._0, 3), rs.u16Rem(other._0, 3));
+	const _4: rs.u16 = rs.u16Rem(self._0, 3);
+	const _8: rs.u16 = rs.u16Rem(other._0, 3);
+	return rs.cmp(_4, _8);
 }
 
 export function eq$cmp_PartialEq_ref_collections_Right_ref(self: Odd, other: Right.Right): boolean {

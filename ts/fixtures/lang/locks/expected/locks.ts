@@ -3,8 +3,8 @@
 import * as rs from "./rs.ts";
 import { drop$Result_Result_sync_MappedMutexGuard_u64_sync_MappedMutexGuard_u64_sync_MutexGuard_locks_Tally, drop$Result_Result_sync_MappedRwLockWriteGuard_u64_sync_MappedRwLockWriteGuard_u64_sync_RwLockWriteGuard_locks_Tally, drop$Result_sync_MappedRwLockReadGuard_u8_sync_RwLockReadGuard_locks_Tally, drop$Result_sync_MutexGuard_array4_u8_sync_TryLockError_sync_MutexGuard_array4_u8, drop$Result_sync_MutexGuard_locks_Tally_sync_TryLockError_sync_MutexGuard_locks_Tally, drop$Result_sync_MutexGuard_u32_sync_TryLockError_sync_MutexGuard_u32, drop$Result_sync_MutexGuard_u8_sync_TryLockError_sync_MutexGuard_u8, drop$Result_sync_RwLockReadGuard_array4_u8_sync_TryLockError_sync_RwLockReadGuard_array4_u8, drop$Result_sync_RwLockReadGuard_locks_Tally_sync_TryLockError_sync_RwLockReadGuard_locks_Tally, drop$Result_sync_RwLockReadGuard_u32_sync_TryLockError_sync_RwLockReadGuard_u32, drop$Result_sync_RwLockWriteGuard_array4_u8_sync_TryLockError_sync_RwLockWriteGuard_array4_u8, drop$Result_sync_RwLockWriteGuard_locks_Tally_sync_TryLockError_sync_RwLockWriteGuard_locks_Tally, drop$Result_sync_RwLockWriteGuard_u32_sync_TryLockError_sync_RwLockWriteGuard_u32 } from "./lib.ts";
 import { thenSome$1ueb688, thenSome$0quywni } from "./core/bool.ts";
-import { unwrapOr$1iemzn8 as option_unwrapOr$1iemzn8, unwrapOr$1fr498u as option_unwrapOr$1fr498u, mapOr$19a4gco as option_mapOr$19a4gco } from "./core/option.ts";
-import { map$1t3pwfi as result_map$1t3pwfi, map$14a22s8 as result_map$14a22s8, mapOr$162krng as result_mapOr$162krng, mapOr$0diztpf as result_mapOr$0diztpf } from "./core/result.ts";
+import { unwrapOr$1iemzn8 as option_unwrapOr$1iemzn8, unwrapOr$1fr498u as option_unwrapOr$1fr498u, mapOr$0gad1qm as option_mapOr$0gad1qm } from "./core/option.ts";
+import { map$00ychfw as result_map$00ychfw, map$1nw26wj as result_map$1nw26wj, mapOr$17w11cy as result_mapOr$17w11cy, mapOr$0xpp2nl as result_mapOr$0xpp2nl } from "./core/result.ts";
 import * as Held from "./locks.Held.ts";
 import * as Lent from "./locks.Lent.ts";
 import * as Lock from "./locks.Lock.ts";
@@ -21,40 +21,66 @@ export function locks(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const number: rs.Mutex<rs.u32> = new rs.Mutex(0);
 	const slot: rs.Mutex<rs.u8 | undefined> = new rs.Mutex(undefined);
 	const lock: Lock.Lock = { _0: new rs.Mutex(7) };
-	for (const op of rs.byteSliceView(data)) {
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const op of iterS) {
 		const _18: rs.u8 = rs.u8Rem(op, 8);
 		if (_18 === 0) {
-			const tally: rs.Mutex<Tally.Tally> = rs.mutexLock(shared.value);
+			const _22: rs.Mutex<Tally.Tally> = shared.value;
+			const _21: rs.Result<rs.Mutex<Tally.Tally>, rs.Mutex<Tally.Tally>> = rs.Ok(rs.mutexLock(_22));
+			const tally: rs.Mutex<Tally.Tally> = rs.resultUnwrapOrElse(_21, (a02: rs.Mutex<Tally.Tally>): rs.Mutex<Tally.Tally> => {
+				return a02;
+			});
 			const _24: rs.u64 = op as rs.u64;
-			tally.value.n = (typeof tally.value.n === "number" && typeof _24 === "number" && tally.value.n + _24 <= 9007199254740991 ? tally.value.n + _24 : rs.u64Add(tally.value.n, _24)) as rs.u64;
+			const _27: rs.u64 = (typeof tally.value.n === "number" && typeof _24 === "number" && tally.value.n + _24 <= 9007199254740991 ? tally.value.n + _24 : rs.u64Add(tally.value.n, _24)) as rs.u64;
+			tally.value.n = _27;
 			rs.byteVecPush(tally.value.seen, op);
 			rs.mutexUnlock(tally);
 		} else if (_18 === 1) {
-			const tally2: rs.Mutex<Tally.Tally> = rs.mutexLock(other.value);
-			rs.byteVecPush(out, rs.u64Low(tally2.value.n) & 0xff);
-			rs.byteVecPush(out, tally2.value.seen.length & 0xff);
+			const _34: rs.Mutex<Tally.Tally> = other.value;
+			const _33: rs.Result<rs.Mutex<Tally.Tally>, rs.Mutex<Tally.Tally>> = rs.Ok(rs.mutexLock(_34));
+			const tally2: rs.Mutex<Tally.Tally> = rs.resultExpect(_33, "never poisoned", rs.fmtPoisonErrorDebug);
+			const _38: rs.u8 = rs.u64Low(tally2.value.n) & 0xff;
+			rs.byteVecPush(out, _38);
+			const _46: Tally.Tally = tally2.value;
+			const _43: rs.u8 = _46.seen.length & 0xff;
+			rs.byteVecPush(out, _43);
 			rs.mutexUnlock(tally2);
 		} else if (_18 === 2) {
-			rs.byteVecPush(own.value, op);
+			const _50: rs.Result<rs.ByteVec, rs.ByteVec> = rs.Ok(own.value);
+			const _49: rs.ByteVec = rs.resultUnwrap(_50, rs.fmtPoisonErrorDebug);
+			rs.byteVecPush(_49, op);
 			const _52: rs.u32 = op as rs.u32;
-			const _53: rs.Place<rs.u32> = rs.valuePlace(number);
+			const _54: rs.Result<rs.Place<rs.u32>, rs.Place<rs.u32>> = rs.Ok(rs.valuePlace(number));
+			const _53: rs.Place<rs.u32> = rs.resultUnwrap(_54, rs.fmtPoisonErrorDebug);
 			_53.v = rs.u32Add(_53.v, _52);
-			const held: rs.Place<rs.u8 | undefined> = rs.valuePlace(slot);
+			const _58: rs.Result<rs.Place<rs.u8 | undefined>, rs.Place<rs.u8 | undefined>> = rs.Ok(rs.valuePlace(slot));
+			const held: rs.Place<rs.u8 | undefined> = rs.resultUnwrapOrElse(_58, (a0: rs.Place<rs.u8 | undefined>): rs.Place<rs.u8 | undefined> => {
+				return a0;
+			});
 			const taken = held.v;
 			held.v = undefined;
-			rs.byteVecPush(out, option_unwrapOr$1fr498u(taken, 253));
+			const _62: rs.u8 | undefined = taken;
+			const _61: rs.u8 = option_unwrapOr$1fr498u(_62, 253);
+			rs.byteVecPush(out, _61);
 			held.v = op;
 		} else if (_18 === 3) {
 			const _64: rs.u32 = op as rs.u32;
-			const _67: rs.Mutex<rs.u32> = rs.mutexLock(number);
-			_67.value = rs.u32Add(_67.value, _64);
+			const _68: rs.Result<rs.Mutex<rs.u32>, rs.Mutex<rs.u32>> = rs.Ok(rs.mutexLock(number));
+			const _67: rs.Mutex<rs.u32> = rs.resultUnwrap(_68, rs.fmtPoisonErrorDebug);
+			const _70: rs.u32 = rs.u32Add(_67.value, _64);
+			_67.value = _70;
 			rs.mutexUnlock(_67);
-			const _76: rs.Mutex<rs.u32> = rs.mutexLock(number);
-			rs.byteVecPush(out, _76.value & 0xff);
+			const _77: rs.Result<rs.Mutex<rs.u32>, rs.Mutex<rs.u32>> = rs.Ok(rs.mutexLock(number));
+			const _76: rs.Mutex<rs.u32> = rs.resultUnwrap(_77, rs.fmtPoisonErrorDebug);
+			const _72: rs.u8 = _76.value & 0xff;
+			rs.byteVecPush(out, _72);
 			rs.mutexUnlock(_76);
 		} else if (_18 === 4) {
-			const held2: rs.Mutex<Tally.Tally> = rs.mutexLock(shared.value);
-			const _86: rs.Result<rs.Mutex<Tally.Tally>, rs.TryLockError<rs.Mutex<Tally.Tally>>> = rs.mutexTryLock(other.value);
+			const _81: rs.Mutex<Tally.Tally> = shared.value;
+			const _80: rs.Result<rs.Mutex<Tally.Tally>, rs.Mutex<Tally.Tally>> = rs.Ok(rs.mutexLock(_81));
+			const held2: rs.Mutex<Tally.Tally> = rs.resultUnwrap(_80, rs.fmtPoisonErrorDebug);
+			const _87: rs.Mutex<Tally.Tally> = other.value;
+			const _86: rs.Result<rs.Mutex<Tally.Tally>, rs.TryLockError<rs.Mutex<Tally.Tally>>> = rs.mutexTryLock(_87);
 			if (!_86.ok) {
 				_85 = true;
 			} else {
@@ -63,38 +89,70 @@ export function locks(data: rs.ByteSlice, out: rs.ByteVec): void {
 			rs.byteVecPush(out, _85 ? 1 : 0);
 			drop$Result_sync_MutexGuard_locks_Tally_sync_TryLockError_sync_MutexGuard_locks_Tally(_86);
 			rs.mutexUnlock(held2);
-			const _92: rs.Result<rs.Mutex<Tally.Tally>, rs.TryLockError<rs.Mutex<Tally.Tally>>> = rs.mutexTryLock(other.value);
+			const _93: rs.Mutex<Tally.Tally> = other.value;
+			const _92: rs.Result<rs.Mutex<Tally.Tally>, rs.TryLockError<rs.Mutex<Tally.Tally>>> = rs.mutexTryLock(_93);
 			if (_92.ok) {
 				const tally3: rs.Mutex<Tally.Tally> = _92.value;
-				rs.byteVecPush(out, tally3.value.seen.length & 0xff);
+				const _101: Tally.Tally = tally3.value;
+				const _98: rs.u8 = _101.seen.length & 0xff;
+				rs.byteVecPush(out, _98);
 				rs.mutexUnlock(tally3);
 			} else {
 				rs.byteVecPush(out, 254);
 			}
 		} else if (_18 === 5) {
 			const _104: rs.u32 = op as rs.u32;
-			const _107: rs.Mutex<rs.u32> = rs.mutexLock(lock._0);
-			_107.value = rs.u32Add(_107.value, _104);
+			const _108: rs.Result<rs.Mutex<rs.u32>, rs.Mutex<rs.u32>> = rs.Ok(rs.mutexLock(lock._0));
+			const _107: rs.Mutex<rs.u32> = rs.resultUnwrap(_108, rs.fmtPoisonErrorDebug);
+			const _110: rs.u32 = rs.u32Add(_107.value, _104);
+			_107.value = _110;
 			rs.mutexUnlock(_107);
-			const free: rs.String = rs.fmtFormat([(f: rs.Formatter) => Lock.fmt$fmt_Debug(lock, f)]);
+			const args7 = [(f: rs.Formatter) => Lock.fmt$fmt_Debug(lock, f)];
+			const _112: rs.String = rs.fmtFormat([args7[0]]);
+			const free: rs.String = _112;
 			const guard: rs.Result<rs.Mutex<rs.u32>, rs.TryLockError<rs.Mutex<rs.u32>>> = rs.mutexTryLock(lock._0);
-			const held3: rs.String = rs.fmtFormat([(f: rs.Formatter) => Lock.fmt$fmt_Debug(lock, f)]);
+			const args8 = [(f: rs.Formatter) => Lock.fmt$fmt_Debug(lock, f)];
+			const _123: rs.String = rs.fmtFormat([args8[0]]);
+			const held3: rs.String = _123;
 			const _139: boolean = guard.ok;
-			const args9 = [(f: rs.Formatter) => rs.fmtPad(f, free.v), (f: rs.Formatter) => rs.fmtPad(f, held3.v), (f: rs.Formatter) => rs.fmtBool(_139, f)];
-			rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([args9[0], " ", args9[1], " ", args9[2]]).v));
+			const _144: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, free.v);
+			const _145: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, held3.v);
+			const args9 = [_144, _145, (f: rs.Formatter) => rs.fmtBool(_139, f)];
+			const _135: rs.String = rs.fmtFormat([args9[0], " ", args9[1], " ", args9[2]]);
+			const _134: rs.String = _135;
+			const _132: rs.ByteSlice = rs.stringAsBytes(_134.v);
+			rs.byteVecExtendFromSlice(out, _132);
 			drop$Result_sync_MutexGuard_u32_sync_TryLockError_sync_MutexGuard_u32(guard);
 		} else if (_18 === 6) {
-			rs.byteVecPush(out, 0);
+			const _149: rs.u8 = 0;
+			rs.byteVecPush(out, _149);
 		} else {
-			const tally4: rs.Mutex<Tally.Tally> = rs.mutexLock(shared.value);
-			rs.byteVecPush(out, tally4.value.seen.length & 0xff);
+			const _152: rs.Mutex<Tally.Tally> = shared.value;
+			const _151: rs.Result<rs.Mutex<Tally.Tally>, rs.Mutex<Tally.Tally>> = rs.Ok(rs.mutexLock(_152));
+			const tally4: rs.Mutex<Tally.Tally> = (_151 as { ok: true; value: rs.Mutex<Tally.Tally> }).value;
+			const _159: Tally.Tally = tally4.value;
+			const _156: rs.u8 = _159.seen.length & 0xff;
+			rs.byteVecPush(out, _156);
 			rs.mutexUnlock(tally4);
 		}
 	}
-	rs.byteVecExtendFromSlice(out, rs.byteVecSlice(own.value));
-	rs.byteVecPush(out, shared.strong & 0xff);
-	rs.byteVecPush(out, number.value & 0xff);
-	rs.byteVecPush(out, option_unwrapOr$1fr498u(slot.value, 253));
+	const _166: rs.Result<rs.ByteVec, rs.ByteVec> = rs.Ok(own.value);
+	const _165: rs.ByteVec = rs.resultUnwrapOrElse(_166, (a03: rs.ByteVec): rs.ByteVec => {
+		return a03;
+	});
+	const _163: rs.ByteSlice = rs.byteVecSlice(_165);
+	rs.byteVecExtendFromSlice(out, _163);
+	const _169: rs.u8 = shared.strong & 0xff;
+	rs.byteVecPush(out, _169);
+	const _176: rs.Mutex<rs.u32> = number;
+	const _175: rs.Result<rs.u32, rs.u32> = rs.Ok(_176.value);
+	const _173: rs.u8 = rs.resultUnwrap(_175, rs.fmtPoisonErrorDebug) & 0xff;
+	rs.byteVecPush(out, _173);
+	const _181: rs.Mutex<rs.u8 | undefined> = slot;
+	const _180: rs.Result<rs.u8 | undefined, rs.u8 | undefined> = rs.Ok(_181.value);
+	const _179: rs.u8 | undefined = rs.resultUnwrap(_180, rs.fmtPoisonErrorDebug);
+	const _178: rs.u8 = option_unwrapOr$1fr498u(_179, 253);
+	rs.byteVecPush(out, _178);
 	other[Symbol.dispose]();
 	shared[Symbol.dispose]();
 }
@@ -110,33 +168,48 @@ export function relock(data: rs.ByteSlice, out: rs.ByteVec): void {
 	if (_4 !== undefined) {
 		const pick: rs.u8 = _4;
 		const mutex: rs.Mutex<rs.u8> = new rs.Mutex(pick);
-		const lock: rs.RefCell<Tally.Tally> = new rs.RefCell({ n: pick as rs.u64, seen: rs.byteVecFrom(Uint8Array.of(pick)) });
+		const _9: rs.u64 = pick as rs.u64;
+		const _11: Uint8Array = Uint8Array.of(pick);
+		const _8: Tally.Tally = { n: _9, seen: rs.byteVecFrom(_11) };
+		const lock: rs.RefCell<Tally.Tally> = new rs.RefCell(_8);
 		const again: (a0: rs.ByteVec) => undefined = (out2: rs.ByteVec): undefined => {
 			if ((pick & 1) === 0) {
-				const _93: rs.RefCell<Tally.Tally> = rs.rwLockRead(lock);
-				rs.byteVecPush(out2, rs.u64Low(_93.value.n) & 0xff);
+				const _103: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockRead(lock));
+				const _93: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_103, rs.fmtPoisonErrorDebug);
+				const _5: rs.u8 = rs.u64Low(_93.value.n) & 0xff;
+				rs.byteVecPush(out2, _5);
 				rs.refRelease(_93);
 			} else {
-				const _162: rs.RefCell<Tally.Tally> = rs.rwLockWrite(lock);
-				rs.byteVecPush(out2, _162.value.seen.length & 0xff);
+				const _172: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockWrite(lock));
+				const _162: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_172, rs.fmtPoisonErrorDebug);
+				const _14: Tally.Tally = _162.value;
+				const _113: rs.u8 = _14.seen.length & 0xff;
+				rs.byteVecPush(out2, _113);
 				rs.refMutRelease(_162);
 			}
 		};
 		const _15: rs.u8 = rs.u8Rem(pick >> 1, 8);
 		if (_15 === 0) {
-			const guard: rs.Mutex<rs.u8> = rs.mutexLock(mutex);
-			rs.byteVecPush(out, guard.value);
-			const _31: rs.Mutex<rs.u8> = rs.mutexLock(mutex);
-			rs.byteVecPush(out, _31.value);
+			const _21: rs.Result<rs.Mutex<rs.u8>, rs.Mutex<rs.u8>> = rs.Ok(rs.mutexLock(mutex));
+			const guard: rs.Mutex<rs.u8> = rs.resultUnwrap(_21, rs.fmtPoisonErrorDebug);
+			const _24: rs.u8 = guard.value;
+			rs.byteVecPush(out, _24);
+			const _32: rs.Result<rs.Mutex<rs.u8>, rs.Mutex<rs.u8>> = rs.Ok(rs.mutexLock(mutex));
+			const _31: rs.Mutex<rs.u8> = rs.resultUnwrap(_32, rs.fmtPoisonErrorDebug);
+			const _28: rs.u8 = _31.value;
+			rs.byteVecPush(out, _28);
 			rs.mutexUnlock(_31);
 			rs.mutexUnlock(guard);
 		} else if (_15 === 1) {
 			const _37: rs.Result<rs.Mutex<rs.u8>, rs.TryLockError<rs.Mutex<rs.u8>>> = rs.mutexTryLock(mutex);
 			if (_37.ok) {
 				const guard2: rs.Mutex<rs.u8> = _37.value;
-				rs.byteVecPush(out, guard2.value);
-				const _48: rs.Mutex<rs.u8> = rs.mutexLock(mutex);
-				rs.byteVecPush(out, _48.value);
+				const _41: rs.u8 = guard2.value;
+				rs.byteVecPush(out, _41);
+				const _49: rs.Result<rs.Mutex<rs.u8>, rs.Mutex<rs.u8>> = rs.Ok(rs.mutexLock(mutex));
+				const _48: rs.Mutex<rs.u8> = rs.resultUnwrap(_49, rs.fmtPoisonErrorDebug);
+				const _45: rs.u8 = _48.value;
+				rs.byteVecPush(out, _45);
 				rs.mutexUnlock(_48);
 				rs.mutexUnlock(guard2);
 			} else {
@@ -144,42 +217,54 @@ export function relock(data: rs.ByteSlice, out: rs.ByteVec): void {
 				rs.panicFmt(["internal error: entered unreachable code: nothing holds the mutex"]);
 			}
 		} else if (_15 === 2) {
-			const read: rs.RefCell<Tally.Tally> = rs.rwLockRead(lock);
-			rs.byteVecPush(out, rs.u64Low(read.value.n) & 0xff);
+			const _52: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockRead(lock));
+			const read: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_52, rs.fmtPoisonErrorDebug);
+			const _55: rs.u8 = rs.u64Low(read.value.n) & 0xff;
+			rs.byteVecPush(out, _55);
 			again(out);
 			rs.refRelease(read);
 		} else if (_15 === 3) {
-			const write: rs.RefCell<Tally.Tally> = rs.rwLockWrite(lock);
-			rs.byteVecPush(out, rs.u64Low(write.value.n) & 0xff);
+			const _63: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockWrite(lock));
+			const write: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_63, rs.fmtPoisonErrorDebug);
+			const _66: rs.u8 = rs.u64Low(write.value.n) & 0xff;
+			rs.byteVecPush(out, _66);
 			again(out);
 			rs.refMutRelease(write);
 		} else if (_15 === 4) {
-			const _74: rs.RefCell<Tally.Tally> = rs.rwLockRead(lock);
+			const _75: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockRead(lock));
+			const _74: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_75, rs.fmtPoisonErrorDebug);
 			const seen: rs.RefCell<rs.ByteVec> = rs.refMap(_74, ((t4: Tally.Tally): rs.ByteVec => {
 				return t4.seen;
 			})(_74.value));
-			rs.byteVecPush(out, seen.value.length & 0xff);
+			const _80: rs.ByteVec = seen.value;
+			const _78: rs.u8 = _80.length & 0xff;
+			rs.byteVecPush(out, _78);
 			again(out);
 			rs.refRelease(seen);
 		} else if (_15 === 5) {
-			const _86: rs.RefCell<Tally.Tally> = rs.rwLockWrite(lock);
+			const _87: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockWrite(lock));
+			const _86: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_87, rs.fmtPoisonErrorDebug);
 			const n: rs.RefCell<rs.u64> = rs.refMutMap(_86, ((t3: Tally.Tally): rs.Place<rs.u64> => {
 				return rs.place(() => t3.n, (value2) => t3.n = value2);
 			})(_86.value));
-			rs.byteVecPush(out, rs.u64Low(n.value) & 0xff);
+			const _90: rs.u8 = rs.u64Low(n.value) & 0xff;
+			rs.byteVecPush(out, _90);
 			again(out);
 			rs.refMutRelease(n);
 		} else if (_15 === 6) {
-			const _101: rs.RefCell<Tally.Tally> = rs.rwLockRead(lock);
+			const _102: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockRead(lock));
+			const _101: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_102, rs.fmtPoisonErrorDebug);
 			const _100: rs.Result<rs.RefCell<rs.u8>, rs.RefCell<Tally.Tally>> = rs.refFilterMap(_101, ((t2: Tally.Tally): rs.u8 | undefined => {
-				return rs.byteSliceFirst(rs.byteVecSlice(t2.seen));
+				const _33: rs.ByteSlice = rs.byteVecSlice(t2.seen);
+				return rs.byteSliceFirst(_33);
 			})(_101.value));
 			if (_100.ok) {
 				const first: rs.RefCell<rs.u8> = _100.value;
 				const first2: rs.RefCell<rs.u8> = rs.refMap(first, ((b: rs.u8): rs.u8 => {
 					return b;
 				})(first.value));
-				rs.byteVecPush(out, first2.value);
+				const _107: rs.u8 = first2.value;
+				rs.byteVecPush(out, _107);
 				again(out);
 				rs.refRelease(first2);
 			} else {
@@ -187,19 +272,23 @@ export function relock(data: rs.ByteSlice, out: rs.ByteVec): void {
 				rs.panicFmt(["internal error: entered unreachable code: seen holds the pick"]);
 			}
 		} else {
-			const _114: rs.RefCell<Tally.Tally> = rs.rwLockWrite(lock);
+			const _115: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockWrite(lock));
+			const _114: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_115, rs.fmtPoisonErrorDebug);
 			const n2: rs.RefCell<rs.u64> = rs.refMutMap(_114, ((t: Tally.Tally): rs.Place<rs.u64> => {
 				return rs.place(() => t.n, (value) => t.n = value);
 			})(_114.value));
 			const n3: rs.RefCell<rs.u64> = rs.refMutMap(n2, ((n4: rs.Place<rs.u64>): rs.Place<rs.u64> => {
 				return n4;
 			})(rs.valuePlace(n2)));
-			rs.byteVecPush(out, rs.u64Low(n3.value) & 0xff);
+			const _119: rs.u8 = rs.u64Low(n3.value) & 0xff;
+			rs.byteVecPush(out, _119);
 			again(out);
 			rs.refMutRelease(n3);
 		}
-		const _130: rs.Mutex<rs.u8> = rs.mutexLock(mutex);
-		rs.byteVecPush(out, _130.value);
+		const _131: rs.Result<rs.Mutex<rs.u8>, rs.Mutex<rs.u8>> = rs.Ok(rs.mutexLock(mutex));
+		const _130: rs.Mutex<rs.u8> = rs.resultUnwrap(_131, rs.fmtPoisonErrorDebug);
+		const _127: rs.u8 = _130.value;
+		rs.byteVecPush(out, _127);
 		rs.mutexUnlock(_130);
 		again(out);
 	}
@@ -215,35 +304,55 @@ export function rwlocks(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const lock: rs.Arc<rs.RefCell<Tally.Tally>> = new rs.Arc(new rs.RefCell(Tally.default$Default()));
 	const number: rs.RefCell<rs.u32> = new rs.RefCell(0);
 	const owned: rs.RefCell<rs.ByteVec> = new rs.RefCell(new rs.ByteVec());
-	for (const op of rs.byteSliceView(data)) {
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const op of iterS) {
 		const _13: rs.u8 = rs.u8Rem(op, 8);
 		if (_13 === 0) {
-			const tally: rs.RefCell<Tally.Tally> = rs.rwLockWrite(lock.value);
+			const _17: rs.RefCell<Tally.Tally> = lock.value;
+			const _16: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockWrite(_17));
+			const tally: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_16, rs.fmtPoisonErrorDebug);
 			const _19: rs.u64 = op as rs.u64;
-			tally.value.n = (typeof tally.value.n === "number" && typeof _19 === "number" && tally.value.n + _19 <= 9007199254740991 ? tally.value.n + _19 : rs.u64Add(tally.value.n, _19)) as rs.u64;
+			const _22: rs.u64 = (typeof tally.value.n === "number" && typeof _19 === "number" && tally.value.n + _19 <= 9007199254740991 ? tally.value.n + _19 : rs.u64Add(tally.value.n, _19)) as rs.u64;
+			tally.value.n = _22;
 			rs.byteVecPush(tally.value.seen, op);
 			rs.refMutRelease(tally);
 		} else if (_13 === 1) {
-			const a: rs.RefCell<Tally.Tally> = rs.rwLockRead(lock.value);
-			const b: rs.RefCell<Tally.Tally> = rs.rwLockRead(lock.value);
-			rs.byteVecPush(out, a.value.seen.length & 0xff);
-			rs.byteVecPush(out, rs.u64Low(b.value.n) & 0xff);
+			const _29: rs.RefCell<Tally.Tally> = lock.value;
+			const _28: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockRead(_29));
+			const a: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_28, rs.fmtPoisonErrorDebug);
+			const _33: rs.RefCell<Tally.Tally> = lock.value;
+			const _32: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockRead(_33));
+			const b: rs.RefCell<Tally.Tally> = rs.resultExpect(_32, "never poisoned", rs.fmtPoisonErrorDebug);
+			const _40: Tally.Tally = a.value;
+			const _37: rs.u8 = _40.seen.length & 0xff;
+			rs.byteVecPush(out, _37);
+			const _43: rs.u8 = rs.u64Low(b.value.n) & 0xff;
+			rs.byteVecPush(out, _43);
 			rs.refRelease(b);
 			rs.refRelease(a);
 		} else if (_13 === 2) {
 			const _47: rs.u32 = op as rs.u32;
-			const _50: rs.RefCell<rs.u32> = rs.rwLockWrite(number);
-			_50.value = rs.u32Add(_50.value, _47);
+			const _51: rs.Result<rs.RefCell<rs.u32>, rs.RefCell<rs.u32>> = rs.Ok(rs.rwLockWrite(number));
+			const _50: rs.RefCell<rs.u32> = rs.resultUnwrap(_51, rs.fmtPoisonErrorDebug);
+			const _53: rs.u32 = rs.u32Add(_50.value, _47);
+			_50.value = _53;
 			rs.refMutRelease(_50);
-			const _59: rs.RefCell<rs.u32> = rs.rwLockRead(number);
-			rs.byteVecPush(out, _59.value & 0xff);
+			const _60: rs.Result<rs.RefCell<rs.u32>, rs.RefCell<rs.u32>> = rs.Ok(rs.rwLockRead(number));
+			const _59: rs.RefCell<rs.u32> = rs.resultUnwrap(_60, rs.fmtPoisonErrorDebug);
+			const _55: rs.u8 = _59.value & 0xff;
+			rs.byteVecPush(out, _55);
 			rs.refRelease(_59);
 		} else if (_13 === 3) {
-			const read: rs.RefCell<Tally.Tally> = rs.rwLockRead(lock.value);
-			const _70: rs.Result<rs.RefCell<Tally.Tally>, rs.TryLockError<rs.RefCell<Tally.Tally>>> = rs.rwLockTryRead(lock.value);
-			rs.byteVecPush(out, _70.ok ? 1 : 0);
+			const _64: rs.RefCell<Tally.Tally> = lock.value;
+			const _63: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockRead(_64));
+			const read: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_63, rs.fmtPoisonErrorDebug);
+			const _71: rs.RefCell<Tally.Tally> = lock.value;
+			const _70: rs.Result<rs.RefCell<Tally.Tally>, rs.TryLockError<rs.RefCell<Tally.Tally>>> = rs.rwLockTryRead(_71);
+			const _67: rs.u8 = _70.ok ? 1 : 0;
+			rs.byteVecPush(out, _67);
 			drop$Result_sync_RwLockReadGuard_locks_Tally_sync_TryLockError_sync_RwLockReadGuard_locks_Tally(_70);
-			const _76: rs.Result<rs.RefCell<Tally.Tally>, rs.TryLockError<rs.RefCell<Tally.Tally>>> = rs.rwLockTryWrite(lock.value);
+			const _77: rs.RefCell<Tally.Tally> = lock.value;
+			const _76: rs.Result<rs.RefCell<Tally.Tally>, rs.TryLockError<rs.RefCell<Tally.Tally>>> = rs.rwLockTryWrite(_77);
 			if (!_76.ok) {
 				_75 = true;
 			} else {
@@ -252,9 +361,12 @@ export function rwlocks(data: rs.ByteSlice, out: rs.ByteVec): void {
 			rs.byteVecPush(out, _75 ? 1 : 0);
 			drop$Result_sync_RwLockWriteGuard_locks_Tally_sync_TryLockError_sync_RwLockWriteGuard_locks_Tally(_76);
 			rs.refRelease(read);
-			const write: rs.Result<rs.RefCell<Tally.Tally>, rs.TryLockError<rs.RefCell<Tally.Tally>>> = rs.rwLockTryWrite(lock.value);
-			rs.byteVecPush(out, write.ok ? 1 : 0);
-			const _92: rs.Result<rs.RefCell<Tally.Tally>, rs.TryLockError<rs.RefCell<Tally.Tally>>> = rs.rwLockTryRead(lock.value);
+			const _83: rs.RefCell<Tally.Tally> = lock.value;
+			const write: rs.Result<rs.RefCell<Tally.Tally>, rs.TryLockError<rs.RefCell<Tally.Tally>>> = rs.rwLockTryWrite(_83);
+			const _86: rs.u8 = write.ok ? 1 : 0;
+			rs.byteVecPush(out, _86);
+			const _93: rs.RefCell<Tally.Tally> = lock.value;
+			const _92: rs.Result<rs.RefCell<Tally.Tally>, rs.TryLockError<rs.RefCell<Tally.Tally>>> = rs.rwLockTryRead(_93);
 			if (!_92.ok) {
 				_91 = true;
 			} else {
@@ -264,41 +376,73 @@ export function rwlocks(data: rs.ByteSlice, out: rs.ByteVec): void {
 			drop$Result_sync_RwLockReadGuard_locks_Tally_sync_TryLockError_sync_RwLockReadGuard_locks_Tally(_92);
 			drop$Result_sync_RwLockWriteGuard_locks_Tally_sync_TryLockError_sync_RwLockWriteGuard_locks_Tally(write);
 		} else if (_13 === 4) {
-			const _97: rs.Result<rs.RefCell<Tally.Tally>, rs.TryLockError<rs.RefCell<Tally.Tally>>> = rs.rwLockTryWrite(lock.value);
+			const _98: rs.RefCell<Tally.Tally> = lock.value;
+			const _97: rs.Result<rs.RefCell<Tally.Tally>, rs.TryLockError<rs.RefCell<Tally.Tally>>> = rs.rwLockTryWrite(_98);
 			if (_97.ok) {
 				const tally2: rs.RefCell<Tally.Tally> = _97.value;
-				rs.byteVecPush(out, tally2.value.seen.length & 0xff);
+				const _106: Tally.Tally = tally2.value;
+				const _103: rs.u8 = _106.seen.length & 0xff;
+				rs.byteVecPush(out, _103);
 				rs.refMutRelease(tally2);
 			} else {
 				rs.byteVecPush(out, 254);
 			}
 		} else if (_13 === 5) {
 			const made: rs.RefCell<rs.ByteVec> = new rs.RefCell(new rs.ByteVec());
-			const _113: rs.RefCell<rs.ByteVec> = rs.rwLockWrite(made);
+			const _114: rs.Result<rs.RefCell<rs.ByteVec>, rs.RefCell<rs.ByteVec>> = rs.Ok(rs.rwLockWrite(made));
+			const _113: rs.RefCell<rs.ByteVec> = rs.resultUnwrap(_114, rs.fmtPoisonErrorDebug);
 			rs.byteVecPush(_113.value, op);
 			rs.refMutRelease(_113);
-			const _120: rs.RefCell<rs.ByteVec> = rs.rwLockRead(made);
-			rs.byteVecExtendFromSlice(out, rs.byteVecSlice(_120.value));
+			const _121: rs.Result<rs.RefCell<rs.ByteVec>, rs.RefCell<rs.ByteVec>> = rs.Ok(rs.rwLockRead(made));
+			const _120: rs.RefCell<rs.ByteVec> = rs.resultUnwrap(_121, rs.fmtPoisonErrorDebug);
+			const _118: rs.ByteVec = _120.value;
+			const _117: rs.ByteSlice = rs.byteVecSlice(_118);
+			rs.byteVecExtendFromSlice(out, _117);
 			rs.refRelease(_120);
 		} else if (_13 === 6) {
 			const _123: rs.u32 = op as rs.u32;
-			const _124: rs.Place<rs.u32> = rs.valuePlace(number);
+			const _125: rs.Result<rs.Place<rs.u32>, rs.Place<rs.u32>> = rs.Ok(rs.valuePlace(number));
+			const _124: rs.Place<rs.u32> = rs.resultUnwrap(_125, rs.fmtPoisonErrorDebug);
 			_124.v = rs.u32Add(_124.v, _123);
-			rs.byteVecPush(owned.value, op);
-			const _137: rs.RefCell<rs.u32> = rs.rwLockRead(number);
-			rs.byteVecPush(out, _137.value & 0xff);
+			const _130: rs.Result<rs.ByteVec, rs.ByteVec> = rs.Ok(owned.value);
+			const _129: rs.ByteVec = rs.resultUnwrapOrElse(_130, (a0: rs.ByteVec): rs.ByteVec => {
+				return a0;
+			});
+			rs.byteVecPush(_129, op);
+			const _138: rs.Result<rs.RefCell<rs.u32>, rs.RefCell<rs.u32>> = rs.Ok(rs.rwLockRead(number));
+			const _137: rs.RefCell<rs.u32> = rs.resultUnwrap(_138, rs.fmtPoisonErrorDebug);
+			const _133: rs.u8 = _137.value & 0xff;
+			rs.byteVecPush(out, _133);
 			rs.refRelease(_137);
 		} else {
-			const tally3: Tally.Tally = new rs.RefCell({ n: op as rs.u64, seen: rs.byteVecFrom(Uint8Array.of(op)) }).value;
-			rs.byteVecPush(out, rs.u64Low(tally3.n) & 0xff);
-			rs.byteVecExtendFromSlice(out, rs.byteVecSlice(tally3.seen));
+			const _142: rs.u64 = op as rs.u64;
+			const _141: Tally.Tally = { n: _142, seen: rs.byteVecFrom(Uint8Array.of(op)) };
+			const made2: rs.RefCell<Tally.Tally> = new rs.RefCell(_141);
+			const _146: rs.Result<Tally.Tally, Tally.Tally> = rs.Ok(made2.value);
+			const tally3: Tally.Tally = rs.resultUnwrap(_146, rs.fmtPoisonErrorDebug);
+			const _148: rs.u8 = rs.u64Low(tally3.n) & 0xff;
+			rs.byteVecPush(out, _148);
+			const _151: rs.ByteSlice = rs.byteVecSlice(tally3.seen);
+			rs.byteVecExtendFromSlice(out, _151);
 		}
 	}
-	const _158: rs.RefCell<Tally.Tally> = rs.rwLockRead(lock.value);
-	rs.byteVecPush(out, rs.u64Low(_158.value.n) & 0xff);
+	const _160: rs.RefCell<Tally.Tally> = lock.value;
+	const _159: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockRead(_160));
+	const _158: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_159, rs.fmtPoisonErrorDebug);
+	const _154: rs.u8 = rs.u64Low(_158.value.n) & 0xff;
+	rs.byteVecPush(out, _154);
 	rs.refRelease(_158);
-	rs.byteVecPush(out, number.value & 0xff);
-	rs.byteVecExtendFromSlice(out, rs.byteVecSlice(owned.value));
+	const _166: rs.RefCell<rs.u32> = number;
+	const _165: rs.Result<rs.u32, rs.u32> = rs.Ok(_166.value);
+	const _163: rs.u8 = rs.resultUnwrap(_165, rs.fmtPoisonErrorDebug) & 0xff;
+	rs.byteVecPush(out, _163);
+	const _172: rs.RefCell<rs.ByteVec> = owned;
+	const _171: rs.Result<rs.ByteVec, rs.ByteVec> = rs.Ok(_172.value);
+	const _170: rs.ByteVec = rs.resultUnwrapOrElse(_171, (a02: rs.ByteVec): rs.ByteVec => {
+		return a02;
+	});
+	const _168: rs.ByteSlice = rs.byteVecSlice(_170);
+	rs.byteVecExtendFromSlice(out, _168);
 	lock[Symbol.dispose]();
 }
 
@@ -308,7 +452,8 @@ export function rwlocks(data: rs.ByteSlice, out: rs.ByteVec): void {
  * after they drop, and whether it is still locked.
  */
 export function mapped(data: rs.ByteSlice, out: rs.ByteVec): void {
-	const lock: rs.RefCell<Tally.Tally> = new rs.RefCell(Tally.default$Default());
+	const _4: Tally.Tally = Tally.default$Default();
+	const lock: rs.RefCell<Tally.Tally> = new rs.RefCell(_4);
 	const locked: (a0: rs.ByteVec) => undefined = (out2: rs.ByteVec): undefined => {
 		let read!: boolean;
 		let write!: boolean;
@@ -326,50 +471,68 @@ export function mapped(data: rs.ByteSlice, out: rs.ByteVec): void {
 			write = false;
 		}
 		drop$Result_sync_RwLockWriteGuard_locks_Tally_sync_TryLockError_sync_RwLockWriteGuard_locks_Tally(_8);
-		rs.byteVecPush(out2, (((read ? 1 : 0) << 1) & 0xff) | (write ? 1 : 0));
+		const _132: rs.u8 = ((read ? 1 : 0) << 1) & 0xff;
+		const _12: rs.u8 = _132 | (write ? 1 : 0);
+		rs.byteVecPush(out2, _12);
 	};
-	for (const op of rs.byteSliceView(data)) {
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const op of iterS) {
 		const _13: rs.u8 = rs.u8Rem(op, 4);
 		if (_13 === 0) {
-			const _16: rs.RefCell<Tally.Tally> = rs.rwLockWrite(lock);
+			const _17: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockWrite(lock));
+			const _16: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_17, rs.fmtPoisonErrorDebug);
 			const n: rs.RefCell<rs.u64> = rs.refMutMap(_16, ((t7: Tally.Tally): rs.Place<rs.u64> => {
 				return rs.place(() => t7.n, (value3) => t7.n = value3);
 			})(_16.value));
 			const _19: rs.u64 = op as rs.u64;
-			n.value = (typeof n.value === "number" && typeof _19 === "number" && n.value + _19 <= 9007199254740991 ? n.value + _19 : rs.u64Add(n.value, _19)) as rs.u64;
+			const _22: rs.u64 = (typeof n.value === "number" && typeof _19 === "number" && n.value + _19 <= 9007199254740991 ? n.value + _19 : rs.u64Add(n.value, _19)) as rs.u64;
+			n.value = _22;
 			locked(out);
 			const _27: rs.RefCell<rs.u64> = n;
 			const again: rs.RefCell<rs.u64> = rs.refMutMap(_27, ((n9: rs.Place<rs.u64>): rs.Place<rs.u64> => {
 				return n9;
 			})(rs.valuePlace(_27)));
-			const _28: rs.u64 = rs.u64WrappingMul(again.value, 3);
+			const _29: rs.u64 = again.value;
+			const _28: rs.u64 = rs.u64WrappingMul(_29, 3);
 			again.value = _28;
-			rs.refMutRelease(again);
+			const _35: rs.RefCell<rs.u64> = again;
+			rs.refMutRelease(_35);
 			locked(out);
-			const _44: rs.RefCell<Tally.Tally> = rs.rwLockRead(lock);
-			rs.byteVecPush(out, rs.u64Low(_44.value.n) & 0xff);
+			const _45: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockRead(lock));
+			const _44: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_45, rs.fmtPoisonErrorDebug);
+			const _40: rs.u8 = rs.u64Low(_44.value.n) & 0xff;
+			rs.byteVecPush(out, _40);
 			rs.refRelease(_44);
 		} else if (_13 === 1) {
-			const _48: rs.RefCell<Tally.Tally> = rs.rwLockRead(lock);
+			const _49: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockRead(lock));
+			const _48: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_49, rs.fmtPoisonErrorDebug);
 			const seen: rs.RefCell<rs.ByteVec> = rs.refMap(_48, ((t6: Tally.Tally): rs.ByteVec => {
 				return t6.seen;
 			})(_48.value));
-			rs.byteVecPush(out, seen.value.length & 0xff);
+			const _54: rs.ByteVec = seen.value;
+			const _52: rs.u8 = _54.length & 0xff;
+			rs.byteVecPush(out, _52);
 			const last: rs.RefCell<rs.u8> = rs.refMap(seen, ((s: rs.ByteVec): rs.u8 => {
-				return option_unwrapOr$1fr498u(rs.byteSliceLast(rs.byteVecSlice(s)), 253);
+				const _410: rs.ByteSlice = rs.byteVecSlice(s);
+				const _37: rs.u8 | undefined = rs.byteSliceLast(_410);
+				return option_unwrapOr$1fr498u(_37, 253);
 			})(seen.value));
-			rs.byteVecPush(out, last.value);
+			const _58: rs.u8 = last.value;
+			rs.byteVecPush(out, _58);
 			locked(out);
 			rs.refRelease(last);
 			locked(out);
 		} else if (_13 === 2) {
-			const _70: rs.RefCell<Tally.Tally> = rs.rwLockWrite(lock);
+			const _71: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockWrite(lock));
+			const _70: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_71, rs.fmtPoisonErrorDebug);
 			const _69: rs.Result<rs.RefCell<rs.u8>, rs.RefCell<Tally.Tally>> = rs.refMutFilterMap(_70, ((t3: Tally.Tally): rs.Place<rs.u8> | undefined => {
-				return rs.sliceLastMut(rs.byteVecSlice(t3.seen));
+				const _3: rs.ByteSlice = rs.byteVecSlice(t3.seen);
+				return rs.sliceLastMut(_3);
 			})(_70.value));
 			if (_69.ok) {
 				const last2: rs.RefCell<rs.u8> = _69.value;
-				const _75: rs.u8 = rs.u8WrappingAdd(last2.value, op);
+				const _76: rs.u8 = last2.value;
+				const _75: rs.u8 = rs.u8WrappingAdd(_76, op);
 				last2.value = _75;
 				rs.refMutRelease(last2);
 			} else {
@@ -378,46 +541,58 @@ export function mapped(data: rs.ByteSlice, out: rs.ByteVec): void {
 				rs.refMutRelease(whole);
 			}
 			locked(out);
-			const _90: rs.RefCell<Tally.Tally> = rs.rwLockRead(lock);
+			const _91: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockRead(lock));
+			const _90: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_91, rs.fmtPoisonErrorDebug);
 			const _89: rs.Result<rs.RefCell<rs.u8>, rs.RefCell<Tally.Tally>> = rs.refFilterMap(_90, ((t4: Tally.Tally): rs.u8 | undefined => {
-				return rs.byteSliceFirst(rs.byteVecSlice(t4.seen));
+				const _33: rs.ByteSlice = rs.byteVecSlice(t4.seen);
+				return rs.byteSliceFirst(_33);
 			})(_90.value));
 			if (_89.ok) {
 				const first: rs.RefCell<rs.u8> = _89.value;
 				const _95: rs.Result<rs.RefCell<rs.u8>, rs.RefCell<rs.u8>> = rs.refFilterMap(first, ((b2: rs.u8): rs.u8 | undefined => {
-					return thenSome$0quywni(b2 > 128, b2);
+					const _34: boolean = b2 > 128;
+					return thenSome$0quywni(_34, b2);
 				})(first.value));
 				if (_95.ok) {
 					const b: rs.RefCell<rs.u8> = _95.value;
-					rs.byteVecPush(out, b.value);
+					const _98: rs.u8 = b.value;
+					rs.byteVecPush(out, _98);
 					rs.refRelease(b);
 				} else {
 					const first2: rs.RefCell<rs.u8> = _95.error;
-					rs.byteVecPush(out, ~first2.value & 0xff);
+					const _102: rs.u8 = ~first2.value & 0xff;
+					rs.byteVecPush(out, _102);
 					rs.refRelease(first2);
 				}
 			} else {
 				const whole2: rs.RefCell<Tally.Tally> = _89.error;
-				rs.byteVecPush(out, 240 | (whole2.value.seen.length & 0xff));
+				const _111: Tally.Tally = whole2.value;
+				const _107: rs.u8 = 240 | (_111.seen.length & 0xff);
+				rs.byteVecPush(out, _107);
 				rs.refRelease(whole2);
 			}
 			locked(out);
-			const _117: rs.RefCell<Tally.Tally> = rs.rwLockWrite(lock);
-			const _121: rs.Result<rs.Result<rs.RefCell<rs.u64>, rs.RefCell<rs.u64>>, rs.RefCell<Tally.Tally>> = result_map$14a22s8(rs.refMutFilterMap(_117, ((t5: Tally.Tally): rs.Place<rs.u64> | undefined => {
+			const _118: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockWrite(lock));
+			const _117: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_118, rs.fmtPoisonErrorDebug);
+			const n2: rs.Result<rs.RefCell<rs.u64>, rs.RefCell<Tally.Tally>> = rs.refMutFilterMap(_117, ((t5: Tally.Tally): rs.Place<rs.u64> | undefined => {
 				return rs.place(() => t5.n, (value2) => t5.n = value2);
-			})(_117.value)), (n7: rs.RefCell<rs.u64>): rs.Result<rs.RefCell<rs.u64>, rs.RefCell<rs.u64>> => {
+			})(_117.value));
+			const _121: rs.Result<rs.Result<rs.RefCell<rs.u64>, rs.RefCell<rs.u64>>, rs.RefCell<Tally.Tally>> = result_map$1nw26wj(n2, (n7: rs.RefCell<rs.u64>): rs.Result<rs.RefCell<rs.u64>, rs.RefCell<rs.u64>> => {
 				return rs.refMutFilterMap(n7, ((n8: rs.Place<rs.u64>): rs.Place<rs.u64> | undefined => {
-					return thenSome$1ueb688(rs.u64And(n8.v, 1) === 0, n8);
+					const _36: boolean = rs.u64And(n8.v, 1) === 0;
+					return thenSome$1ueb688(_36, n8);
 				})(rs.valuePlace(n7)));
 			});
 			if (_121.ok) {
 				if (_121.value.ok) {
 					const n3: rs.RefCell<rs.u64> = _121.value.value;
-					n3.value = (typeof n3.value === "number" && n3.value + 1 <= 9007199254740991 ? n3.value + 1 : rs.u64Add(n3.value, 1)) as rs.u64;
+					const _127: rs.u64 = (typeof n3.value === "number" && n3.value + 1 <= 9007199254740991 ? n3.value + 1 : rs.u64Add(n3.value, 1)) as rs.u64;
+					n3.value = _127;
 					rs.refMutRelease(n3);
 				} else {
 					const n4: rs.RefCell<rs.u64> = _121.value.error;
-					n4.value = (typeof n4.value === "number" && n4.value + 2 <= 9007199254740991 ? n4.value + 2 : rs.u64Add(n4.value, 2)) as rs.u64;
+					const _131: rs.u64 = (typeof n4.value === "number" && n4.value + 2 <= 9007199254740991 ? n4.value + 2 : rs.u64Add(n4.value, 2)) as rs.u64;
+					n4.value = _131;
 					rs.refMutRelease(n4);
 				}
 			} else {
@@ -426,31 +601,43 @@ export function mapped(data: rs.ByteSlice, out: rs.ByteVec): void {
 			if (!_121.ok) {
 				drop$Result_Result_sync_MappedRwLockWriteGuard_u64_sync_MappedRwLockWriteGuard_u64_sync_RwLockWriteGuard_locks_Tally(_121);
 			}
-			const _137: rs.RefCell<Tally.Tally> = rs.rwLockRead(lock);
-			rs.byteVecPush(out, rs.u64Low(_137.value.n) & 0xff);
+			const _138: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockRead(lock));
+			const _137: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_138, rs.fmtPoisonErrorDebug);
+			const _133: rs.u8 = rs.u64Low(_137.value.n) & 0xff;
+			rs.byteVecPush(out, _133);
 			rs.refRelease(_137);
-			const _145: rs.RefCell<Tally.Tally> = rs.rwLockRead(lock);
-			rs.byteVecExtendFromSlice(out, rs.byteVecSlice(_145.value.seen));
+			const _146: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockRead(lock));
+			const _145: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_146, rs.fmtPoisonErrorDebug);
+			const _143: Tally.Tally = _145.value;
+			const _141: rs.ByteSlice = rs.byteVecSlice(_143.seen);
+			rs.byteVecExtendFromSlice(out, _141);
 			rs.refRelease(_145);
 		} else {
-			const _149: rs.RefCell<Tally.Tally> = rs.rwLockWrite(lock);
+			const _150: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockWrite(lock));
+			const _149: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_150, rs.fmtPoisonErrorDebug);
 			const n5: rs.RefCell<rs.u64> = rs.refMutMap(_149, ((t: Tally.Tally): rs.Place<rs.u64> => {
 				return rs.place(() => t.n, (value) => t.n = value);
 			})(_149.value));
 			locked(out);
 			rs.refMutRelease(n5);
-			const _157: rs.RefCell<Tally.Tally> = rs.rwLockRead(lock);
+			const _158: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockRead(lock));
+			const _157: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_158, rs.fmtPoisonErrorDebug);
 			const n6: rs.RefCell<rs.u64> = rs.refMap(_157, ((t2: Tally.Tally): rs.u64 => {
 				return t2.n;
 			})(_157.value));
 			locked(out);
-			rs.byteVecPush(out, rs.u64Low(n6.value) & 0xff);
+			const _164: rs.u8 = rs.u64Low(n6.value) & 0xff;
+			rs.byteVecPush(out, _164);
 			rs.refRelease(n6);
 		}
 	}
-	const last3: Tally.Tally = lock.value;
-	rs.byteVecPush(out, rs.u64Low(last3.n) & 0xff);
-	rs.byteVecExtendFromSlice(out, rs.byteVecSlice(last3.seen));
+	const _170: rs.RefCell<Tally.Tally> = lock;
+	const _169: rs.Result<Tally.Tally, Tally.Tally> = rs.Ok(_170.value);
+	const last3: Tally.Tally = rs.resultUnwrap(_169, rs.fmtPoisonErrorDebug);
+	const _172: rs.u8 = rs.u64Low(last3.n) & 0xff;
+	rs.byteVecPush(out, _172);
+	const _175: rs.ByteSlice = rs.byteVecSlice(last3.seen);
+	rs.byteVecExtendFromSlice(out, _175);
 }
 
 /**
@@ -459,7 +646,8 @@ export function mapped(data: rs.ByteSlice, out: rs.ByteVec): void {
  * holds after they drop, and whether it is still locked.
  */
 export function mutexMapped(data: rs.ByteSlice, out: rs.ByteVec): void {
-	const mutex: rs.Mutex<Tally.Tally> = new rs.Mutex(Tally.default$Default());
+	const _4: Tally.Tally = Tally.default$Default();
+	const mutex: rs.Mutex<Tally.Tally> = new rs.Mutex(_4);
 	const number: rs.Mutex<rs.u32> = new rs.Mutex(0);
 	const locked: (a0: rs.ByteVec) => undefined = (out2: rs.ByteVec): undefined => {
 		let tally!: boolean;
@@ -478,42 +666,58 @@ export function mutexMapped(data: rs.ByteSlice, out: rs.ByteVec): void {
 			number2 = false;
 		}
 		drop$Result_sync_MutexGuard_u32_sync_TryLockError_sync_MutexGuard_u32(_8);
-		rs.byteVecPush(out2, (((tally ? 1 : 0) << 1) & 0xff) | (number2 ? 1 : 0));
+		const _13: rs.u8 = ((tally ? 1 : 0) << 1) & 0xff;
+		const _12: rs.u8 = _13 | (number2 ? 1 : 0);
+		rs.byteVecPush(out2, _12);
 	};
-	for (const op of rs.byteSliceView(data)) {
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const op of iterS) {
 		const _15: rs.u8 = rs.u8Rem(op, 4);
 		if (_15 === 0) {
-			const _18: rs.Mutex<Tally.Tally> = rs.mutexLock(mutex);
+			const _19: rs.Result<rs.Mutex<Tally.Tally>, rs.Mutex<Tally.Tally>> = rs.Ok(rs.mutexLock(mutex));
+			const _18: rs.Mutex<Tally.Tally> = rs.resultUnwrap(_19, rs.fmtPoisonErrorDebug);
 			const n: rs.Mutex<rs.u64> = rs.mutexMap(_18, ((t7: Tally.Tally): rs.Place<rs.u64> => {
 				return rs.place(() => t7.n, (value3) => t7.n = value3);
 			})(_18.value));
 			const _21: rs.u64 = op as rs.u64;
-			n.value = (typeof n.value === "number" && typeof _21 === "number" && n.value + _21 <= 9007199254740991 ? n.value + _21 : rs.u64Add(n.value, _21)) as rs.u64;
+			const _24: rs.u64 = (typeof n.value === "number" && typeof _21 === "number" && n.value + _21 <= 9007199254740991 ? n.value + _21 : rs.u64Add(n.value, _21)) as rs.u64;
+			n.value = _24;
 			locked(out);
 			const _29: rs.Mutex<rs.u64> = n;
 			const again: rs.Mutex<rs.u64> = rs.mutexMap(_29, ((n8: rs.Place<rs.u64>): rs.Place<rs.u64> => {
 				return n8;
 			})(rs.valuePlace(_29)));
-			const _30: rs.u64 = rs.u64WrappingMul(again.value, 3);
+			const _31: rs.u64 = again.value;
+			const _30: rs.u64 = rs.u64WrappingMul(_31, 3);
 			again.value = _30;
-			rs.mutexUnlock(again);
+			const _37: rs.Mutex<rs.u64> = again;
+			rs.mutexUnlock(_37);
 			locked(out);
-			const _46: rs.Mutex<Tally.Tally> = rs.mutexLock(mutex);
-			rs.byteVecPush(out, rs.u64Low(_46.value.n) & 0xff);
+			const _47: rs.Result<rs.Mutex<Tally.Tally>, rs.Mutex<Tally.Tally>> = rs.Ok(rs.mutexLock(mutex));
+			const _46: rs.Mutex<Tally.Tally> = rs.resultUnwrap(_47, rs.fmtPoisonErrorDebug);
+			const _42: rs.u8 = rs.u64Low(_46.value.n) & 0xff;
+			rs.byteVecPush(out, _42);
 			rs.mutexUnlock(_46);
-			const _50: rs.Mutex<rs.u32> = rs.mutexLock(number);
+			const _51: rs.Result<rs.Mutex<rs.u32>, rs.Mutex<rs.u32>> = rs.Ok(rs.mutexLock(number));
+			const _50: rs.Mutex<rs.u32> = rs.resultUnwrap(_51, rs.fmtPoisonErrorDebug);
 			const whole: rs.Mutex<rs.u32> = rs.mutexMap(_50, ((n9: rs.Place<rs.u32>): rs.Place<rs.u32> => {
 				return n9;
 			})(rs.valuePlace(_50)));
-			const _58: rs.u32 = rs.u32Add(rs.u32WrappingMul(whole.value, 5), op as rs.u32);
+			const _54: rs.u32 = whole.value;
+			const _53: rs.u32 = rs.u32WrappingMul(_54, 5);
+			const _58: rs.u32 = rs.u32Add(_53, op as rs.u32);
 			whole.value = _58;
 			locked(out);
-			rs.mutexUnlock(whole);
-			const _71: rs.Mutex<rs.u32> = rs.mutexLock(number);
-			rs.byteVecPush(out, _71.value & 0xff);
+			const _65: rs.Mutex<rs.u32> = whole;
+			rs.mutexUnlock(_65);
+			const _72: rs.Result<rs.Mutex<rs.u32>, rs.Mutex<rs.u32>> = rs.Ok(rs.mutexLock(number));
+			const _71: rs.Mutex<rs.u32> = rs.resultUnwrap(_72, rs.fmtPoisonErrorDebug);
+			const _67: rs.u8 = _71.value & 0xff;
+			rs.byteVecPush(out, _67);
 			rs.mutexUnlock(_71);
 		} else if (_15 === 1) {
-			const _75: rs.Mutex<Tally.Tally> = rs.mutexLock(mutex);
+			const _76: rs.Result<rs.Mutex<Tally.Tally>, rs.Mutex<Tally.Tally>> = rs.Ok(rs.mutexLock(mutex));
+			const _75: rs.Mutex<Tally.Tally> = rs.resultUnwrap(_76, rs.fmtPoisonErrorDebug);
 			const seen: rs.Mutex<rs.ByteVec> = rs.mutexMap(_75, rs.partPlace(((t5: Tally.Tally): rs.ByteVec => {
 				return t5.seen;
 			})(_75.value)));
@@ -523,30 +727,42 @@ export function mutexMapped(data: rs.ByteSlice, out: rs.ByteVec): void {
 				seen.value = _85;
 			}
 			locked(out);
-			rs.mutexUnlock(seen);
-			const _99: rs.Mutex<Tally.Tally> = rs.mutexLock(mutex);
-			rs.byteVecExtendFromSlice(out, rs.byteVecSlice(_99.value.seen));
+			const _93: rs.Mutex<rs.ByteVec> = seen;
+			rs.mutexUnlock(_93);
+			const _100: rs.Result<rs.Mutex<Tally.Tally>, rs.Mutex<Tally.Tally>> = rs.Ok(rs.mutexLock(mutex));
+			const _99: rs.Mutex<Tally.Tally> = rs.resultUnwrap(_100, rs.fmtPoisonErrorDebug);
+			const _97: Tally.Tally = _99.value;
+			const _95: rs.ByteSlice = rs.byteVecSlice(_97.seen);
+			rs.byteVecExtendFromSlice(out, _95);
 			rs.mutexUnlock(_99);
 			if ((op >> 4) === 14) {
-				const _107: rs.Mutex<Tally.Tally> = rs.mutexLock(mutex);
+				const _108: rs.Result<rs.Mutex<Tally.Tally>, rs.Mutex<Tally.Tally>> = rs.Ok(rs.mutexLock(mutex));
+				const _107: rs.Mutex<Tally.Tally> = rs.resultUnwrap(_108, rs.fmtPoisonErrorDebug);
 				const whole2: rs.Mutex<Tally.Tally> = rs.mutexMap(_107, rs.partPlace(((t6: Tally.Tally): Tally.Tally => {
 					return t6;
 				})(_107.value)));
-				const _110: Tally.Tally = { n: op as rs.u64, seen: rs.byteVecFrom(Uint8Array.of(op)) };
+				const _111: rs.u64 = op as rs.u64;
+				const _110: Tally.Tally = { n: _111, seen: rs.byteVecFrom(Uint8Array.of(op)) };
 				whole2.value = _110;
-				rs.mutexUnlock(whole2);
-				const _123: rs.Mutex<Tally.Tally> = rs.mutexLock(mutex);
-				rs.byteVecPush(out, rs.u64Low(_123.value.n) & 0xff);
+				const _117: rs.Mutex<Tally.Tally> = whole2;
+				rs.mutexUnlock(_117);
+				const _124: rs.Result<rs.Mutex<Tally.Tally>, rs.Mutex<Tally.Tally>> = rs.Ok(rs.mutexLock(mutex));
+				const _123: rs.Mutex<Tally.Tally> = rs.resultUnwrap(_124, rs.fmtPoisonErrorDebug);
+				const _119: rs.u8 = rs.u64Low(_123.value.n) & 0xff;
+				rs.byteVecPush(out, _119);
 				rs.mutexUnlock(_123);
 			}
 		} else if (_15 === 2) {
-			const _128: rs.Mutex<Tally.Tally> = rs.mutexLock(mutex);
+			const _129: rs.Result<rs.Mutex<Tally.Tally>, rs.Mutex<Tally.Tally>> = rs.Ok(rs.mutexLock(mutex));
+			const _128: rs.Mutex<Tally.Tally> = rs.resultUnwrap(_129, rs.fmtPoisonErrorDebug);
 			const _127: rs.Result<rs.Mutex<rs.u8>, rs.Mutex<Tally.Tally>> = rs.mutexFilterMap(_128, ((t3: Tally.Tally): rs.Place<rs.u8> | undefined => {
-				return rs.sliceLastMut(rs.byteVecSlice(t3.seen));
+				const _33: rs.ByteSlice = rs.byteVecSlice(t3.seen);
+				return rs.sliceLastMut(_33);
 			})(_128.value));
 			if (_127.ok) {
 				const last: rs.Mutex<rs.u8> = _127.value;
-				const _133: rs.u8 = rs.u8WrappingAdd(last.value, op);
+				const _134: rs.u8 = last.value;
+				const _133: rs.u8 = rs.u8WrappingAdd(_134, op);
 				last.value = _133;
 				rs.mutexUnlock(last);
 			} else {
@@ -555,23 +771,28 @@ export function mutexMapped(data: rs.ByteSlice, out: rs.ByteVec): void {
 				rs.mutexUnlock(whole3);
 			}
 			locked(out);
-			const _147: rs.Mutex<Tally.Tally> = rs.mutexLock(mutex);
-			const _151: rs.Result<rs.Result<rs.Mutex<rs.u64>, rs.Mutex<rs.u64>>, rs.Mutex<Tally.Tally>> = result_map$1t3pwfi(rs.mutexFilterMap(_147, ((t4: Tally.Tally): rs.Place<rs.u64> | undefined => {
+			const _148: rs.Result<rs.Mutex<Tally.Tally>, rs.Mutex<Tally.Tally>> = rs.Ok(rs.mutexLock(mutex));
+			const _147: rs.Mutex<Tally.Tally> = rs.resultUnwrap(_148, rs.fmtPoisonErrorDebug);
+			const n2: rs.Result<rs.Mutex<rs.u64>, rs.Mutex<Tally.Tally>> = rs.mutexFilterMap(_147, ((t4: Tally.Tally): rs.Place<rs.u64> | undefined => {
 				return rs.place(() => t4.n, (value2) => t4.n = value2);
-			})(_147.value)), (n6: rs.Mutex<rs.u64>): rs.Result<rs.Mutex<rs.u64>, rs.Mutex<rs.u64>> => {
+			})(_147.value));
+			const _151: rs.Result<rs.Result<rs.Mutex<rs.u64>, rs.Mutex<rs.u64>>, rs.Mutex<Tally.Tally>> = result_map$00ychfw(n2, (n6: rs.Mutex<rs.u64>): rs.Result<rs.Mutex<rs.u64>, rs.Mutex<rs.u64>> => {
 				return rs.mutexFilterMap(n6, ((n7: rs.Place<rs.u64>): rs.Place<rs.u64> | undefined => {
-					return thenSome$1ueb688(rs.u64And(n7.v, 1) === 0, n7);
+					const _35: boolean = rs.u64And(n7.v, 1) === 0;
+					return thenSome$1ueb688(_35, n7);
 				})(rs.valuePlace(n6)));
 			});
 			if (_151.ok) {
 				if (_151.value.ok) {
 					const n3: rs.Mutex<rs.u64> = _151.value.value;
-					n3.value = (typeof n3.value === "number" && n3.value + 1 <= 9007199254740991 ? n3.value + 1 : rs.u64Add(n3.value, 1)) as rs.u64;
+					const _157: rs.u64 = (typeof n3.value === "number" && n3.value + 1 <= 9007199254740991 ? n3.value + 1 : rs.u64Add(n3.value, 1)) as rs.u64;
+					n3.value = _157;
 					rs.mutexUnlock(n3);
 				} else {
 					const n4: rs.Mutex<rs.u64> = _151.value.error;
 					locked(out);
-					n4.value = (typeof n4.value === "number" && n4.value + 2 <= 9007199254740991 ? n4.value + 2 : rs.u64Add(n4.value, 2)) as rs.u64;
+					const _164: rs.u64 = (typeof n4.value === "number" && n4.value + 2 <= 9007199254740991 ? n4.value + 2 : rs.u64Add(n4.value, 2)) as rs.u64;
+					n4.value = _164;
 					rs.mutexUnlock(n4);
 				}
 			} else {
@@ -581,34 +802,51 @@ export function mutexMapped(data: rs.ByteSlice, out: rs.ByteVec): void {
 				drop$Result_Result_sync_MappedMutexGuard_u64_sync_MappedMutexGuard_u64_sync_MutexGuard_locks_Tally(_151);
 			}
 			locked(out);
-			const _173: rs.Mutex<Tally.Tally> = rs.mutexLock(mutex);
-			rs.byteVecPush(out, rs.u64Low(_173.value.n) & 0xff);
+			const _174: rs.Result<rs.Mutex<Tally.Tally>, rs.Mutex<Tally.Tally>> = rs.Ok(rs.mutexLock(mutex));
+			const _173: rs.Mutex<Tally.Tally> = rs.resultUnwrap(_174, rs.fmtPoisonErrorDebug);
+			const _169: rs.u8 = rs.u64Low(_173.value.n) & 0xff;
+			rs.byteVecPush(out, _169);
 			rs.mutexUnlock(_173);
-			const _181: rs.Mutex<Tally.Tally> = rs.mutexLock(mutex);
-			rs.byteVecExtendFromSlice(out, rs.byteVecSlice(_181.value.seen));
+			const _182: rs.Result<rs.Mutex<Tally.Tally>, rs.Mutex<Tally.Tally>> = rs.Ok(rs.mutexLock(mutex));
+			const _181: rs.Mutex<Tally.Tally> = rs.resultUnwrap(_182, rs.fmtPoisonErrorDebug);
+			const _179: Tally.Tally = _181.value;
+			const _177: rs.ByteSlice = rs.byteVecSlice(_179.seen);
+			rs.byteVecExtendFromSlice(out, _177);
 			rs.mutexUnlock(_181);
 		} else {
-			const _185: rs.Mutex<Tally.Tally> = rs.mutexLock(mutex);
+			const _186: rs.Result<rs.Mutex<Tally.Tally>, rs.Mutex<Tally.Tally>> = rs.Ok(rs.mutexLock(mutex));
+			const _185: rs.Mutex<Tally.Tally> = rs.resultUnwrap(_186, rs.fmtPoisonErrorDebug);
 			const n5: rs.Mutex<rs.u64> = rs.mutexMap(_185, ((t: Tally.Tally): rs.Place<rs.u64> => {
 				return rs.place(() => t.n, (value) => t.n = value);
 			})(_185.value));
 			locked(out);
 			const _195: rs.Result<rs.Mutex<Tally.Tally>, rs.TryLockError<rs.Mutex<Tally.Tally>>> = rs.mutexTryLock(mutex);
-			rs.byteVecPush(out, !_195.ok ? 1 : 0);
+			const _192: rs.u8 = !_195.ok ? 1 : 0;
+			rs.byteVecPush(out, _192);
 			drop$Result_sync_MutexGuard_locks_Tally_sync_TryLockError_sync_MutexGuard_locks_Tally(_195);
 			rs.mutexUnlock(n5);
-			rs.byteVecPush(out, result_mapOr$162krng(rs.mutexTryLock(mutex), 254, (t2: rs.Mutex<Tally.Tally>): rs.u8 => {
-				const _0: rs.u8 = t2.value.seen.length & 0xff;
+			const _200: rs.Result<rs.Mutex<Tally.Tally>, rs.TryLockError<rs.Mutex<Tally.Tally>>> = rs.mutexTryLock(mutex);
+			const _199: rs.u8 = result_mapOr$17w11cy(_200, 254, (t2: rs.Mutex<Tally.Tally>): rs.u8 => {
+				const _5: Tally.Tally = t2.value;
+				const _0: rs.u8 = _5.seen.length & 0xff;
 				rs.mutexUnlock(t2);
 				return _0;
-			}));
+			});
+			rs.byteVecPush(out, _199);
 			locked(out);
 		}
 	}
-	const last2: Tally.Tally = mutex.value;
-	rs.byteVecPush(out, rs.u64Low(last2.n) & 0xff);
-	rs.byteVecExtendFromSlice(out, rs.byteVecSlice(last2.seen));
-	rs.byteVecPush(out, number.value & 0xff);
+	const _207: rs.Mutex<Tally.Tally> = mutex;
+	const _206: rs.Result<Tally.Tally, Tally.Tally> = rs.Ok(_207.value);
+	const last2: Tally.Tally = rs.resultUnwrap(_206, rs.fmtPoisonErrorDebug);
+	const _209: rs.u8 = rs.u64Low(last2.n) & 0xff;
+	rs.byteVecPush(out, _209);
+	const _212: rs.ByteSlice = rs.byteVecSlice(last2.seen);
+	rs.byteVecExtendFromSlice(out, _212);
+	const _218: rs.Mutex<rs.u32> = number;
+	const _217: rs.Result<rs.u32, rs.u32> = rs.Ok(_218.value);
+	const _215: rs.u8 = rs.resultUnwrap(_217, rs.fmtPoisonErrorDebug) & 0xff;
+	rs.byteVecPush(out, _215);
 }
 
 /**
@@ -616,62 +854,112 @@ export function mutexMapped(data: rs.ByteSlice, out: rs.ByteVec): void {
  * as std writes what each lends.
  */
 export function printed(data: rs.ByteSlice, out: rs.ByteVec): void {
-	const text: rs.String = rs.stringFromChars(rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (b: rs.u8): rs.char => {
-		return rs.u8Add(97, rs.u8Rem(b, 26)) as rs.char;
-	}));
-	const mutex: rs.Mutex<[rs.u8, rs.String]> = new rs.Mutex([data.length & 0xff, rs.stringClone(text)] as [rs.u8, rs.String]);
-	const lock: rs.RefCell<[rs.ByteVec, rs.String]> = new rs.RefCell([rs.byteSliceToByteVec(data), text] as [rs.ByteVec, rs.String]);
-	const guard: rs.Mutex<[rs.u8, rs.String]> = rs.mutexLock(mutex);
+	const _5: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _4: rs.Iter<rs.char> = rs.iterMap(_5, (b: rs.u8): rs.char => {
+		const _3: rs.u8 = rs.u8Add(97, rs.u8Rem(b, 26));
+		return _3 as rs.char;
+	});
+	const text: rs.String = rs.stringFromChars(_4);
+	const _7: [rs.u8, rs.String] = [data.length & 0xff, rs.stringClone(text)];
+	const mutex: rs.Mutex<[rs.u8, rs.String]> = new rs.Mutex(_7);
+	const _13: [rs.ByteVec, rs.String] = [rs.byteSliceToByteVec(data), text];
+	const lock: rs.RefCell<[rs.ByteVec, rs.String]> = new rs.RefCell(_13);
+	const _16: rs.Result<rs.Mutex<[rs.u8, rs.String]>, rs.Mutex<[rs.u8, rs.String]>> = rs.Ok(rs.mutexLock(mutex));
+	const guard: rs.Mutex<[rs.u8, rs.String]> = rs.resultUnwrap(_16, rs.fmtPoisonErrorDebug);
 	const args21 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(guard.value[0], f), (f: rs.Formatter) => rs.fmtStr(guard.value[1].v, f)], f)];
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([args21[0], " ", rs.fmtSpec({ alternate: true }, args21[0])]).v));
+	const _22: rs.String = rs.fmtFormat([args21[0], " ", rs.fmtSpec({ alternate: true }, args21[0])]);
+	const _21: rs.String = _22;
+	const _19: rs.ByteSlice = rs.stringAsBytes(_21.v);
+	rs.byteVecExtendFromSlice(out, _19);
 	const n: rs.Mutex<rs.u8> = rs.mutexMap(guard, ((t: [rs.u8, rs.String]): rs.Place<rs.u8> => {
 		return rs.place(() => t[0], (value) => t[0] = value);
 	})(guard.value));
-	const args22 = [(f: rs.Formatter) => rs.u8Display(n.value, f), (f: rs.Formatter) => rs.u8Debug(n.value, f)];
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([args22[0], " ", args22[1], " ", rs.fmtSpec({ align: ">", width: 4 }, args22[0]), " ", rs.fmtSpec({ zero: true, width: 4 }, args22[0])]).v));
+	const _40: rs.Fmt = (f: rs.Formatter) => rs.u8Display(n.value, f);
+	const args22 = [_40, (f: rs.Formatter) => rs.u8Debug(n.value, f)];
+	const _35: rs.String = rs.fmtFormat([args22[0], " ", args22[1], " ", rs.fmtSpec({ align: ">", width: 4 }, args22[0]), " ", rs.fmtSpec({ zero: true, width: 4 }, args22[0])]);
+	const _34: rs.String = _35;
+	const _32: rs.ByteSlice = rs.stringAsBytes(_34.v);
+	rs.byteVecExtendFromSlice(out, _32);
 	const n2: rs.Mutex<rs.u8> = rs.mutexMap(n, ((n3: rs.Place<rs.u8>): rs.Place<rs.u8> => {
 		return n3;
 	})(rs.valuePlace(n)));
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat(["[", rs.fmtSpec({ align: "<", width: 3 }, (f: rs.Formatter) => rs.u8Display(n2.value, f)), "]"]).v));
+	const args23 = [(f: rs.Formatter) => rs.u8Display(n2.value, f)];
+	const _49: rs.String = rs.fmtFormat(["[", rs.fmtSpec({ align: "<", width: 3 }, args23[0]), "]"]);
+	const _48: rs.String = _49;
+	const _46: rs.ByteSlice = rs.stringAsBytes(_48.v);
+	rs.byteVecExtendFromSlice(out, _46);
 	rs.mutexUnlock(n2);
-	const _58: rs.Mutex<[rs.u8, rs.String]> = rs.mutexLock(mutex);
+	const _59: rs.Result<rs.Mutex<[rs.u8, rs.String]>, rs.Mutex<[rs.u8, rs.String]>> = rs.Ok(rs.mutexLock(mutex));
+	const _58: rs.Mutex<[rs.u8, rs.String]> = rs.resultUnwrap(_59, rs.fmtPoisonErrorDebug);
 	const text2: rs.Mutex<rs.String> = rs.mutexMap(_58, rs.partPlace(((t2: [rs.u8, rs.String]): rs.String => {
 		return t2[1];
 	})(_58.value)));
-	const args24 = [(f: rs.Formatter) => rs.fmtPad(f, text2.value.v), (f: rs.Formatter) => rs.fmtStr(text2.value.v, f)];
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([args24[0], " ", args24[1], " [", rs.fmtSpec({ align: "^", width: 9 }, args24[0]), "]"]).v));
+	const _70: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, text2.value.v);
+	const args24 = [_70, (f: rs.Formatter) => rs.fmtStr(text2.value.v, f)];
+	const _65: rs.String = rs.fmtFormat([args24[0], " ", args24[1], " [", rs.fmtSpec({ align: "^", width: 9 }, args24[0]), "]"]);
+	const _64: rs.String = _65;
+	const _62: rs.ByteSlice = rs.stringAsBytes(_64.v);
+	rs.byteVecExtendFromSlice(out, _62);
 	rs.mutexUnlock(text2);
-	const read: rs.RefCell<[rs.ByteVec, rs.String]> = rs.rwLockRead(lock);
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtList(rs.byteVecView(read.value[0]), f, rs.u8Debug), (f: rs.Formatter) => rs.fmtStr(read.value[1].v, f)], f)]).v));
+	const _76: rs.Result<rs.RefCell<[rs.ByteVec, rs.String]>, rs.RefCell<[rs.ByteVec, rs.String]>> = rs.Ok(rs.rwLockRead(lock));
+	const read: rs.RefCell<[rs.ByteVec, rs.String]> = rs.resultUnwrap(_76, rs.fmtPoisonErrorDebug);
+	const args25 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtList(rs.byteVecView(read.value[0]), f, rs.u8Debug), (f: rs.Formatter) => rs.fmtStr(read.value[1].v, f)], f)];
+	const _82: rs.String = rs.fmtFormat([args25[0]]);
+	const _81: rs.String = _82;
+	const _79: rs.ByteSlice = rs.stringAsBytes(_81.v);
+	rs.byteVecExtendFromSlice(out, _79);
 	const bytes: rs.RefCell<rs.ByteVec> = rs.refMap(read, ((t3: [rs.ByteVec, rs.String]): rs.ByteVec => {
 		return t3[0];
 	})(read.value));
 	const args26 = [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(bytes.value), f, rs.u8Debug)];
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([args26[0], " ", rs.fmtSpec({ alternate: true }, args26[0])]).v));
-	const _104: rs.RefCell<[rs.ByteVec, rs.String]> = rs.rwLockRead(lock);
+	const _95: rs.String = rs.fmtFormat([args26[0], " ", rs.fmtSpec({ alternate: true }, args26[0])]);
+	const _94: rs.String = _95;
+	const _92: rs.ByteSlice = rs.stringAsBytes(_94.v);
+	rs.byteVecExtendFromSlice(out, _92);
+	const _105: rs.Result<rs.RefCell<[rs.ByteVec, rs.String]>, rs.RefCell<[rs.ByteVec, rs.String]>> = rs.Ok(rs.rwLockRead(lock));
+	const _104: rs.RefCell<[rs.ByteVec, rs.String]> = rs.resultUnwrap(_105, rs.fmtPoisonErrorDebug);
 	const text3: rs.RefCell<rs.String> = rs.refMap(_104, ((t4: [rs.ByteVec, rs.String]): rs.String => {
 		return t4[1];
 	})(_104.value));
 	const first: rs.RefCell<string> = rs.refMap(text3, ((t5: rs.String): string => {
-		return option_unwrapOr$1iemzn8(rs.strGet(t5.v, 0, 1), "-");
+		const _45: string = t5.v;
+		const _33: string | undefined = rs.strGet(_45, 0, 1);
+		return option_unwrapOr$1iemzn8(_33, "-");
 	})(text3.value));
-	const args27 = [(f: rs.Formatter) => rs.fmtPad(f, first.value), (f: rs.Formatter) => rs.fmtStr(first.value, f)];
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([args27[0], " ", args27[1], " ", rs.fmtSpec({ align: ">", width: 3 }, args27[0])]).v));
+	const _117: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, first.value);
+	const args27 = [_117, (f: rs.Formatter) => rs.fmtStr(first.value, f)];
+	const _112: rs.String = rs.fmtFormat([args27[0], " ", args27[1], " ", rs.fmtSpec({ align: ">", width: 3 }, args27[0])]);
+	const _111: rs.String = _112;
+	const _109: rs.ByteSlice = rs.stringAsBytes(_111.v);
+	rs.byteVecExtendFromSlice(out, _109);
 	rs.refRelease(first);
 	rs.refRelease(bytes);
-	const write: rs.RefCell<[rs.ByteVec, rs.String]> = rs.rwLockWrite(lock);
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtList(rs.byteVecView(write.value[0]), f, rs.u8Debug), (f: rs.Formatter) => rs.fmtStr(write.value[1].v, f)], f)]).v));
+	const _122: rs.Result<rs.RefCell<[rs.ByteVec, rs.String]>, rs.RefCell<[rs.ByteVec, rs.String]>> = rs.Ok(rs.rwLockWrite(lock));
+	const write: rs.RefCell<[rs.ByteVec, rs.String]> = rs.resultUnwrap(_122, rs.fmtPoisonErrorDebug);
+	const args28 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtList(rs.byteVecView(write.value[0]), f, rs.u8Debug), (f: rs.Formatter) => rs.fmtStr(write.value[1].v, f)], f)];
+	const _128: rs.String = rs.fmtFormat([args28[0]]);
+	const _127: rs.String = _128;
+	const _125: rs.ByteSlice = rs.stringAsBytes(_127.v);
+	rs.byteVecExtendFromSlice(out, _125);
 	const text4: rs.RefCell<rs.String> = rs.refMutMap(write, rs.partPlace(((t6: [rs.ByteVec, rs.String]): rs.String => {
 		return t6[1];
 	})(write.value)));
 	rs.stringPush(text4.value, 33);
-	const args29 = [(f: rs.Formatter) => rs.fmtPad(f, text4.value.v), (f: rs.Formatter) => rs.fmtStr(text4.value.v, f)];
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([args29[0], " ", args29[1]]).v));
+	const _149: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, text4.value.v);
+	const args29 = [_149, (f: rs.Formatter) => rs.fmtStr(text4.value.v, f)];
+	const _144: rs.String = rs.fmtFormat([args29[0], " ", args29[1]]);
+	const _143: rs.String = _144;
+	const _141: rs.ByteSlice = rs.stringAsBytes(_143.v);
+	rs.byteVecExtendFromSlice(out, _141);
 	const _154: rs.RefCell<rs.String> = text4;
 	const text5: rs.RefCell<rs.String> = rs.refMutMap(_154, rs.partPlace(((t7: rs.String): rs.String => {
 		return t7;
 	})(_154.value)));
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([rs.fmtSpec({ align: ">", width: 12 }, (f: rs.Formatter) => rs.fmtPad(f, text5.value.v))]).v));
+	const args30 = [(f: rs.Formatter) => rs.fmtPad(f, text5.value.v)];
+	const _159: rs.String = rs.fmtFormat([rs.fmtSpec({ align: ">", width: 12 }, args30[0])]);
+	const _158: rs.String = _159;
+	const _156: rs.ByteSlice = rs.stringAsBytes(_158.v);
+	rs.byteVecExtendFromSlice(out, _156);
 	rs.refMutRelease(text5);
 }
 
@@ -681,52 +969,68 @@ export function printed(data: rs.ByteSlice, out: rs.ByteVec): void {
  * operand; each puts what it read through them and whether each lock is still held.
  */
 export function downgraded(data: rs.ByteSlice, out: rs.ByteVec): void {
-	const lock: rs.RefCell<Tally.Tally> = new rs.RefCell(Tally.default$Default());
+	const _4: Tally.Tally = Tally.default$Default();
+	const lock: rs.RefCell<Tally.Tally> = new rs.RefCell(_4);
 	const number: rs.RefCell<rs.u32> = new rs.RefCell(0);
 	const quad: rs.RefCell<Uint8Array> = new rs.RefCell(Uint8Array.of(1, 2, 3, 4));
 	const mutex: rs.Mutex<Uint8Array> = new rs.Mutex(Uint8Array.of(5, 6, 7, 8));
-	for (const op of rs.byteSliceView(data)) {
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const op of iterS) {
 		const _16: rs.u8 = rs.u8Rem(op, 4);
 		if (_16 === 0) {
-			const write: rs.RefCell<Tally.Tally> = rs.rwLockWrite(lock);
+			const _19: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockWrite(lock));
+			const write: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_19, rs.fmtPoisonErrorDebug);
 			const _21: rs.u64 = op as rs.u64;
-			write.value.n = (typeof write.value.n === "number" && typeof _21 === "number" && write.value.n + _21 <= 9007199254740991 ? write.value.n + _21 : rs.u64Add(write.value.n, _21)) as rs.u64;
+			const _24: rs.u64 = (typeof write.value.n === "number" && typeof _21 === "number" && write.value.n + _21 <= 9007199254740991 ? write.value.n + _21 : rs.u64Add(write.value.n, _21)) as rs.u64;
+			write.value.n = _24;
 			rs.byteVecPush(write.value.seen, op);
-			const read: rs.RefCell<Tally.Tally> = rs.rwLockDowngrade(write);
-			rs.byteVecPush(out, held$locks_Tally(lock));
-			rs.byteVecPush(out, result_mapOr$0diztpf(rs.rwLockTryRead(lock), 254, (t2: rs.RefCell<Tally.Tally>): rs.u8 => {
-				const _0: rs.u8 = t2.value.seen.length & 0xff;
+			const _30: rs.RefCell<Tally.Tally> = write;
+			const read: rs.RefCell<Tally.Tally> = rs.rwLockDowngrade(_30);
+			const _32: rs.u8 = held$locks_Tally(lock);
+			rs.byteVecPush(out, _32);
+			const _36: rs.Result<rs.RefCell<Tally.Tally>, rs.TryLockError<rs.RefCell<Tally.Tally>>> = rs.rwLockTryRead(lock);
+			const _35: rs.u8 = result_mapOr$0xpp2nl(_36, 254, (t2: rs.RefCell<Tally.Tally>): rs.u8 => {
+				const _5: Tally.Tally = t2.value;
+				const _0: rs.u8 = _5.seen.length & 0xff;
 				rs.refRelease(t2);
 				return _0;
-			}));
-			rs.byteVecPush(out, rs.u64Low(read.value.n) & 0xff);
+			});
+			rs.byteVecPush(out, _35);
+			const _39: rs.u8 = rs.u64Low(read.value.n) & 0xff;
+			rs.byteVecPush(out, _39);
 			rs.refRelease(read);
-			rs.byteVecPush(out, held$locks_Tally(lock));
+			const _45: rs.u8 = held$locks_Tally(lock);
+			rs.byteVecPush(out, _45);
 		} else if (_16 === 1) {
-			const write2: rs.RefCell<rs.u32> = rs.rwLockWrite(number);
-			write2.value = rs.u32Add(write2.value, op as rs.u32);
-			const read2: rs.RefCell<rs.u32> = rs.rwLockDowngrade(write2);
-			const other: rs.RefCell<rs.u32> = rs.rwLockRead(number);
-			const dst = out;
-			const byte = (read2.value & 0xff) ^ (other.value & 0xff);
-			const byte2 = held$u32(number);
-			rs.byteVecReserve(dst, 2 as rs.usize);
-			const pos = dst.length;
-			dst.data[pos + 0] = byte;
-			dst.data[pos + 1] = byte2;
-			dst.length = dst.length + 2;
+			const _48: rs.Result<rs.RefCell<rs.u32>, rs.RefCell<rs.u32>> = rs.Ok(rs.rwLockWrite(number));
+			const write2: rs.RefCell<rs.u32> = rs.resultUnwrap(_48, rs.fmtPoisonErrorDebug);
+			const _50: rs.u32 = op as rs.u32;
+			const _53: rs.u32 = rs.u32Add(write2.value, _50);
+			write2.value = _53;
+			const _55: rs.RefCell<rs.u32> = write2;
+			const read2: rs.RefCell<rs.u32> = rs.rwLockDowngrade(_55);
+			const _57: rs.Result<rs.RefCell<rs.u32>, rs.RefCell<rs.u32>> = rs.Ok(rs.rwLockRead(number));
+			const other: rs.RefCell<rs.u32> = rs.resultUnwrap(_57, rs.fmtPoisonErrorDebug);
+			const _64: rs.u8 = read2.value & 0xff;
+			const _63: rs.u8 = _64 ^ (other.value & 0xff);
+			const _60: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_63, held$u32(number)));
+			rs.byteVecExtendFromSlice(out, _60);
 			if (!((op & 16) === 0)) {
 				rs.refRelease(other);
-				rs.byteVecPush(out, held$u32(number));
+				const _83: rs.u8 = held$u32(number);
+				rs.byteVecPush(out, _83);
 				rs.refRelease(read2);
 			} else {
 				rs.refRelease(read2);
-				rs.byteVecPush(out, held$u32(number));
+				const _78: rs.u8 = held$u32(number);
+				rs.byteVecPush(out, _78);
 				rs.refRelease(other);
 			}
-			rs.byteVecPush(out, held$u32(number));
+			const _87: rs.u8 = held$u32(number);
+			rs.byteVecPush(out, _87);
 		} else if (_16 === 2) {
-			const _90: rs.RefCell<Uint8Array> = rs.rwLockWrite(quad);
+			const _91: rs.Result<rs.RefCell<Uint8Array>, rs.RefCell<Uint8Array>> = rs.Ok(rs.rwLockWrite(quad));
+			const _90: rs.RefCell<Uint8Array> = rs.resultUnwrap(_91, rs.fmtPoisonErrorDebug);
 			const f = (q: rs.ByteSlice): rs.ByteSlice => {
 				return q;
 			};
@@ -737,7 +1041,8 @@ export function downgraded(data: rs.ByteSlice, out: rs.ByteVec): void {
 				rs.panic("index out of bounds: the len is " + 4 + " but the index is " + _95);
 			}
 			_93.data[_93.start + _95] = _93.data[_93.start + _95] ^ op;
-			rs.byteVecPush(out, held$array4_u8(quad));
+			const _99: rs.u8 = held$array4_u8(quad);
+			rs.byteVecPush(out, _99);
 			const _102: rs.RefCell<Uint8Array> = bytes;
 			const f2 = (q2: rs.ByteSlice): rs.ByteSlice => {
 				return q2;
@@ -747,67 +1052,96 @@ export function downgraded(data: rs.ByteSlice, out: rs.ByteVec): void {
 				const _107: rs.ByteSlice = rs.byteSliceFrom(again.value);
 				_107.data.set(rs.bytes(4).fill(op), _107.start);
 			}
-			rs.refMutRelease(again);
-			rs.byteVecPush(out, held$array4_u8(quad));
-			const _115: rs.RefCell<Uint8Array> = rs.rwLockRead(quad);
+			const _110: rs.RefCell<Uint8Array> = again;
+			rs.refMutRelease(_110);
+			const _112: rs.u8 = held$array4_u8(quad);
+			rs.byteVecPush(out, _112);
+			const _116: rs.Result<rs.RefCell<Uint8Array>, rs.RefCell<Uint8Array>> = rs.Ok(rs.rwLockRead(quad));
+			const _115: rs.RefCell<Uint8Array> = rs.resultUnwrap(_116, rs.fmtPoisonErrorDebug);
 			const f3 = (q3: rs.ByteSlice): rs.ByteSlice => {
 				return q3;
 			};
 			const read3: rs.RefCell<Uint8Array> = rs.refMap(_115, rs.byteSliceView(((held3) => f3(rs.byteSliceFrom(held3)))(_115.value)));
-			rs.byteVecExtendFromSlice(out, rs.byteSliceFrom(read3.value));
-			rs.byteVecPush(out, held$array4_u8(quad));
+			const _119: rs.ByteSlice = rs.byteSliceFrom(read3.value);
+			rs.byteVecExtendFromSlice(out, _119);
+			const _123: rs.u8 = held$array4_u8(quad);
+			rs.byteVecPush(out, _123);
 			rs.refRelease(read3);
-			const _127: rs.Mutex<Uint8Array> = rs.mutexLock(mutex);
+			const _128: rs.Result<rs.Mutex<Uint8Array>, rs.Mutex<Uint8Array>> = rs.Ok(rs.mutexLock(mutex));
+			const _127: rs.Mutex<Uint8Array> = rs.resultUnwrap(_128, rs.fmtPoisonErrorDebug);
 			const f4 = (q4: rs.ByteSlice): rs.ByteSlice => {
 				return q4;
 			};
 			const bytes2: rs.Mutex<Uint8Array> = rs.mutexMap(_127, rs.partPlace(rs.byteSliceView(((held4) => f4(rs.byteSliceFrom(held4)))(_127.value))));
-			rs.byteSliceRotateLeft(rs.byteSliceFrom(bytes2.value), 1);
+			const _131: rs.ByteSlice = rs.byteSliceFrom(bytes2.value);
+			rs.byteSliceRotateLeft(_131, 1);
 			if ((op >> 4) === 14) {
 				const _138: rs.ByteSlice = rs.byteSliceFrom(bytes2.value);
 				_138.data.set(rs.bytes(4).fill(op), _138.start);
 			}
 			const _144: rs.Result<rs.Mutex<Uint8Array>, rs.TryLockError<rs.Mutex<Uint8Array>>> = rs.mutexTryLock(mutex);
-			rs.byteVecPush(out, !_144.ok ? 1 : 0);
+			const _141: rs.u8 = !_144.ok ? 1 : 0;
+			rs.byteVecPush(out, _141);
 			drop$Result_sync_MutexGuard_array4_u8_sync_TryLockError_sync_MutexGuard_array4_u8(_144);
-			rs.mutexUnlock(bytes2);
-			const _152: rs.Mutex<Uint8Array> = rs.mutexLock(mutex);
-			rs.byteVecExtendFromSlice(out, rs.byteSliceFrom(_152.value));
+			const _147: rs.Mutex<Uint8Array> = bytes2;
+			rs.mutexUnlock(_147);
+			const _153: rs.Result<rs.Mutex<Uint8Array>, rs.Mutex<Uint8Array>> = rs.Ok(rs.mutexLock(mutex));
+			const _152: rs.Mutex<Uint8Array> = rs.resultUnwrap(_153, rs.fmtPoisonErrorDebug);
+			const _149: rs.ByteSlice = rs.byteSliceFrom(_152.value);
+			rs.byteVecExtendFromSlice(out, _149);
 			rs.mutexUnlock(_152);
 		} else {
-			const _159: rs.RefCell<Tally.Tally> = rs.rwLockDowngrade(rs.rwLockWrite(lock));
+			const _156: rs.Result<rs.RefCell<Tally.Tally>, rs.RefCell<Tally.Tally>> = rs.Ok(rs.rwLockWrite(lock));
+			const write3: rs.RefCell<Tally.Tally> = rs.resultUnwrap(_156, rs.fmtPoisonErrorDebug);
+			const _159: rs.RefCell<Tally.Tally> = rs.rwLockDowngrade(write3);
 			const seen: rs.RefCell<rs.ByteVec> = rs.refMap(_159, ((t: Tally.Tally): rs.ByteVec => {
 				return t.seen;
 			})(_159.value));
-			rs.byteVecPush(out, held$locks_Tally(lock));
-			rs.byteVecPush(out, seen.value.length & 0xff);
+			const _161: rs.u8 = held$locks_Tally(lock);
+			rs.byteVecPush(out, _161);
+			const _166: rs.ByteVec = seen.value;
+			const _164: rs.u8 = _166.length & 0xff;
+			rs.byteVecPush(out, _164);
 			rs.refRelease(seen);
-			rs.byteVecPush(out, held$locks_Tally(lock));
-			const write4: rs.RefCell<Uint8Array> = rs.rwLockWrite(quad);
+			const _170: rs.u8 = held$locks_Tally(lock);
+			rs.byteVecPush(out, _170);
+			const _173: rs.Result<rs.RefCell<Uint8Array>, rs.RefCell<Uint8Array>> = rs.Ok(rs.rwLockWrite(quad));
+			const write4: rs.RefCell<Uint8Array> = rs.resultUnwrap(_173, rs.fmtPoisonErrorDebug);
 			const _177: rs.ByteSlice = rs.byteSliceFrom(write4.value);
-			const _175: rs.u8 = rs.u8WrappingAdd(_177.data[_177.start], op);
+			const _176: rs.u8 = _177.data[_177.start + 0];
+			const _175: rs.u8 = rs.u8WrappingAdd(_176, op);
 			const _181: rs.ByteSlice = rs.byteSliceFrom(write4.value);
-			_181.data[_181.start] = _175;
-			const read4: rs.RefCell<Uint8Array> = rs.rwLockDowngrade(write4);
+			_181.data[_181.start + 0] = _175;
+			const _186: rs.RefCell<Uint8Array> = write4;
+			const read4: rs.RefCell<Uint8Array> = rs.rwLockDowngrade(_186);
 			const _192: rs.ByteSlice = rs.byteSliceFrom(read4.value);
-			const dst2 = out;
-			const byte3 = _192.data[_192.start];
-			const byte4 = held$array4_u8(quad);
-			rs.byteVecReserve(dst2, 2 as rs.usize);
-			const pos2 = dst2.length;
-			dst2.data[pos2 + 0] = byte3;
-			dst2.data[pos2 + 1] = byte4;
-			dst2.length = dst2.length + 2;
+			const _191: rs.u8 = _192.data[_192.start + 0];
+			const _188: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_191, held$array4_u8(quad)));
+			rs.byteVecExtendFromSlice(out, _188);
 			rs.refRelease(read4);
 		}
 	}
-	rs.byteVecPush(out, held$locks_Tally(lock));
-	const last: Tally.Tally = lock.value;
-	rs.byteVecPush(out, rs.u64Low(last.n) & 0xff);
-	rs.byteVecExtendFromSlice(out, rs.byteVecSlice(last.seen));
-	rs.byteVecPush(out, number.value & 0xff);
-	rs.byteVecExtendFromSlice(out, rs.byteSliceFrom(quad.value));
-	rs.byteVecExtendFromSlice(out, rs.byteSliceFrom(mutex.value));
+	const _199: rs.u8 = held$locks_Tally(lock);
+	rs.byteVecPush(out, _199);
+	const _203: rs.RefCell<Tally.Tally> = lock;
+	const _202: rs.Result<Tally.Tally, Tally.Tally> = rs.Ok(_203.value);
+	const last: Tally.Tally = rs.resultUnwrap(_202, rs.fmtPoisonErrorDebug);
+	const _205: rs.u8 = rs.u64Low(last.n) & 0xff;
+	rs.byteVecPush(out, _205);
+	const _208: rs.ByteSlice = rs.byteVecSlice(last.seen);
+	rs.byteVecExtendFromSlice(out, _208);
+	const _214: rs.RefCell<rs.u32> = number;
+	const _213: rs.Result<rs.u32, rs.u32> = rs.Ok(_214.value);
+	const _211: rs.u8 = rs.resultUnwrap(_213, rs.fmtPoisonErrorDebug) & 0xff;
+	rs.byteVecPush(out, _211);
+	const _220: rs.RefCell<Uint8Array> = quad;
+	const _219: rs.Result<Uint8Array, Uint8Array> = rs.Ok(_220.value);
+	const _216: rs.ByteSlice = rs.byteSliceFrom(rs.resultUnwrap(_219, rs.fmtPoisonErrorDebug));
+	rs.byteVecExtendFromSlice(out, _216);
+	const _226: rs.Mutex<Uint8Array> = mutex;
+	const _225: rs.Result<Uint8Array, Uint8Array> = rs.Ok(_226.value);
+	const _222: rs.ByteSlice = rs.byteSliceFrom(rs.resultUnwrap(_225, rs.fmtPoisonErrorDebug));
+	rs.byteVecExtendFromSlice(out, _222);
 }
 
 /** Whether a read of `lock` would block, as 2, and whether a write would, as 1. */
@@ -828,7 +1162,8 @@ export function held$array4_u8(lock: rs.RefCell<Uint8Array>): rs.u8 {
 		write = false;
 	}
 	drop$Result_sync_RwLockWriteGuard_array4_u8_sync_TryLockError_sync_RwLockWriteGuard_array4_u8(_7);
-	return (((read ? 1 : 0) << 1) & 0xff) | (write ? 1 : 0);
+	const _10: rs.u8 = ((read ? 1 : 0) << 1) & 0xff;
+	return _10 | (write ? 1 : 0);
 }
 
 /** Whether a read of `lock` would block, as 2, and whether a write would, as 1. */
@@ -849,7 +1184,8 @@ export function held$locks_Tally(lock: rs.RefCell<Tally.Tally>): rs.u8 {
 		write = false;
 	}
 	drop$Result_sync_RwLockWriteGuard_locks_Tally_sync_TryLockError_sync_RwLockWriteGuard_locks_Tally(_7);
-	return (((read ? 1 : 0) << 1) & 0xff) | (write ? 1 : 0);
+	const _10: rs.u8 = ((read ? 1 : 0) << 1) & 0xff;
+	return _10 | (write ? 1 : 0);
 }
 
 /** Whether a read of `lock` would block, as 2, and whether a write would, as 1. */
@@ -870,7 +1206,8 @@ export function held$u32(lock: rs.RefCell<rs.u32>): rs.u8 {
 		write = false;
 	}
 	drop$Result_sync_RwLockWriteGuard_u32_sync_TryLockError_sync_RwLockWriteGuard_u32(_7);
-	return (((read ? 1 : 0) << 1) & 0xff) | (write ? 1 : 0);
+	const _10: rs.u8 = ((read ? 1 : 0) << 1) & 0xff;
+	return _10 | (write ? 1 : 0);
 }
 
 /**
@@ -881,62 +1218,99 @@ export function held$u32(lock: rs.RefCell<rs.u32>): rs.u8 {
  */
 export function shown(data: rs.ByteSlice, out: rs.ByteVec): void {
 	let text!: rs.String;
-	const mutex: rs.Arc<rs.Mutex<rs.u8>> = new rs.Arc(new rs.Mutex(0));
-	const lock: rs.RefCell<rs.Vec<rs.Mutex<rs.char>>> = new rs.RefCell(rs.vecFrom([new rs.Mutex(97)]));
-	for (const op of rs.byteSliceView(data)) {
+	const _4: rs.Mutex<rs.u8> = new rs.Mutex(0);
+	const mutex: rs.Arc<rs.Mutex<rs.u8>> = new rs.Arc(_4);
+	const _7: rs.Mutex<rs.char>[] = [new rs.Mutex(97)];
+	const _6: rs.Vec<rs.Mutex<rs.char>> = rs.vecFrom(_7);
+	const lock: rs.RefCell<rs.Vec<rs.Mutex<rs.char>>> = new rs.RefCell(_6);
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const op of iterS) {
 		const v: rs.u8 = rs.u8Div(op, 5);
 		const _18: rs.u8 = rs.u8Rem(op, 5);
 		if (_18 === 0) {
-			const _22: rs.Mutex<rs.u8> = rs.mutexLock(mutex.value);
+			const _24: rs.Mutex<rs.u8> = mutex.value;
+			const _23: rs.Result<rs.Mutex<rs.u8>, rs.Mutex<rs.u8>> = rs.Ok(rs.mutexLock(_24));
+			const _22: rs.Mutex<rs.u8> = rs.resultUnwrap(_23, rs.fmtPoisonErrorDebug);
 			_22.value = v;
 			rs.mutexUnlock(_22);
 			const args26 = [(f: rs.Formatter) => rs.mutexDebug(mutex.value, f, rs.u8Debug)];
-			const free: rs.String = rs.fmtFormat([args26[0], " ", rs.fmtSpec({ alternate: true }, args26[0]), " ", rs.fmtSpec({ align: ">", width: 4 }, args26[0])]);
-			const _held: rs.Mutex<rs.u8> = rs.mutexLock(mutex.value);
-			const args27 = [(f: rs.Formatter) => rs.fmtPad(f, free.v), (f: rs.Formatter) => rs.mutexDebug(mutex.value, f, rs.u8Debug)];
-			text = rs.fmtFormat([args27[0], " ", args27[1], " ", rs.fmtSpec({ alternate: true }, args27[1]), " ", rs.fmtSpec({ align: ">", width: 12 }, args27[1])]);
+			const _27: rs.String = rs.fmtFormat([args26[0], " ", rs.fmtSpec({ alternate: true }, args26[0]), " ", rs.fmtSpec({ align: ">", width: 4 }, args26[0])]);
+			const free: rs.String = _27;
+			const _37: rs.Mutex<rs.u8> = mutex.value;
+			const _36: rs.Result<rs.Mutex<rs.u8>, rs.Mutex<rs.u8>> = rs.Ok(rs.mutexLock(_37));
+			const _held: rs.Mutex<rs.u8> = rs.resultUnwrap(_36, rs.fmtPoisonErrorDebug);
+			const _45: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, free.v);
+			const args27 = [_45, (f: rs.Formatter) => rs.mutexDebug(mutex.value, f, rs.u8Debug)];
+			const _39: rs.String = rs.fmtFormat([args27[0], " ", args27[1], " ", rs.fmtSpec({ alternate: true }, args27[1]), " ", rs.fmtSpec({ align: ">", width: 12 }, args27[1])]);
+			text = _39;
 			rs.mutexUnlock(_held);
 		} else if (_18 === 1) {
-			const _52: rs.RefCell<rs.Vec<rs.Mutex<rs.char>>> = rs.rwLockWrite(lock);
-			const _55: rs.Mutex<rs.char> = new rs.Mutex(rs.u8Add(97, rs.u8Rem(v, 26)) as rs.char);
+			const _53: rs.Result<rs.RefCell<rs.Vec<rs.Mutex<rs.char>>>, rs.RefCell<rs.Vec<rs.Mutex<rs.char>>>> = rs.Ok(rs.rwLockWrite(lock));
+			const _52: rs.RefCell<rs.Vec<rs.Mutex<rs.char>>> = rs.resultUnwrap(_53, rs.fmtPoisonErrorDebug);
+			const _57: rs.u8 = rs.u8Add(97, rs.u8Rem(v, 26));
+			const _56: rs.char = _57 as rs.char;
+			const _55: rs.Mutex<rs.char> = new rs.Mutex(_56);
 			_52.value.items.push(_55);
 			rs.refMutRelease(_52);
 			const args23 = [(f: rs.Formatter) => rs.rwLockDebug(lock, f, (value: rs.Vec<rs.Mutex<rs.char>>, f: rs.Formatter) => rs.fmtList(value.items, f, (value: rs.Mutex<rs.char>, f: rs.Formatter) => rs.mutexDebug(value, f, rs.fmtCharDebug)))];
-			const free2: rs.String = rs.fmtFormat([args23[0], " ", rs.fmtSpec({ alternate: true }, args23[0])]);
-			const read: rs.RefCell<rs.Vec<rs.Mutex<rs.char>>> = rs.rwLockRead(lock);
-			const shared: rs.String = rs.fmtFormat([(f: rs.Formatter) => rs.rwLockDebug(lock, f, (value: rs.Vec<rs.Mutex<rs.char>>, f: rs.Formatter) => rs.fmtList(value.items, f, (value: rs.Mutex<rs.char>, f: rs.Formatter) => rs.mutexDebug(value, f, rs.fmtCharDebug)))]);
+			const _62: rs.String = rs.fmtFormat([args23[0], " ", rs.fmtSpec({ alternate: true }, args23[0])]);
+			const free2: rs.String = _62;
+			const _71: rs.Result<rs.RefCell<rs.Vec<rs.Mutex<rs.char>>>, rs.RefCell<rs.Vec<rs.Mutex<rs.char>>>> = rs.Ok(rs.rwLockRead(lock));
+			const read: rs.RefCell<rs.Vec<rs.Mutex<rs.char>>> = rs.resultUnwrap(_71, rs.fmtPoisonErrorDebug);
+			const args24 = [(f: rs.Formatter) => rs.rwLockDebug(lock, f, (value: rs.Vec<rs.Mutex<rs.char>>, f: rs.Formatter) => rs.fmtList(value.items, f, (value: rs.Mutex<rs.char>, f: rs.Formatter) => rs.mutexDebug(value, f, rs.fmtCharDebug)))];
+			const _74: rs.String = rs.fmtFormat([args24[0]]);
+			const shared: rs.String = _74;
 			const _85: rs.Vec<rs.Mutex<rs.char>> = read.value;
-			const _held2: rs.Mutex<rs.char> = rs.mutexLock(_85.items[rs.idx(_85.items, 0)]);
-			const args25 = [(f: rs.Formatter) => rs.fmtPad(f, free2.v), (f: rs.Formatter) => rs.fmtPad(f, shared.v), (f: rs.Formatter) => rs.rwLockDebug(lock, f, (value: rs.Vec<rs.Mutex<rs.char>>, f: rs.Formatter) => rs.fmtList(value.items, f, (value: rs.Mutex<rs.char>, f: rs.Formatter) => rs.mutexDebug(value, f, rs.fmtCharDebug)))];
-			text = rs.fmtFormat([args25[0], " ", args25[1], " ", args25[2], " ", rs.fmtSpec({ alternate: true }, args25[2])]);
+			const at = rs.idx(_85.items, 0);
+			const _83: rs.Result<rs.Mutex<rs.char>, rs.Mutex<rs.char>> = rs.Ok(rs.mutexLock(_85.items[at]));
+			const _held2: rs.Mutex<rs.char> = rs.resultUnwrap(_83, rs.fmtPoisonErrorDebug);
+			const _94: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, free2.v);
+			const _95: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, shared.v);
+			const args25 = [_94, _95, (f: rs.Formatter) => rs.rwLockDebug(lock, f, (value: rs.Vec<rs.Mutex<rs.char>>, f: rs.Formatter) => rs.fmtList(value.items, f, (value: rs.Mutex<rs.char>, f: rs.Formatter) => rs.mutexDebug(value, f, rs.fmtCharDebug)))];
+			const _87: rs.String = rs.fmtFormat([args25[0], " ", args25[1], " ", args25[2], " ", rs.fmtSpec({ alternate: true }, args25[2])]);
+			text = _87;
 			rs.mutexUnlock(_held2);
 			rs.refRelease(read);
 		} else if (_18 === 2) {
-			const _held3: rs.RefCell<rs.Vec<rs.Mutex<rs.char>>> = rs.rwLockWrite(lock);
+			const _100: rs.Result<rs.RefCell<rs.Vec<rs.Mutex<rs.char>>>, rs.RefCell<rs.Vec<rs.Mutex<rs.char>>>> = rs.Ok(rs.rwLockWrite(lock));
+			const _held3: rs.RefCell<rs.Vec<rs.Mutex<rs.char>>> = rs.resultUnwrap(_100, rs.fmtPoisonErrorDebug);
 			const args22 = [(f: rs.Formatter) => rs.rwLockDebug(lock, f, (value: rs.Vec<rs.Mutex<rs.char>>, f: rs.Formatter) => rs.fmtList(value.items, f, (value: rs.Mutex<rs.char>, f: rs.Formatter) => rs.mutexDebug(value, f, rs.fmtCharDebug)))];
-			text = rs.fmtFormat([args22[0], " ", rs.fmtSpec({ alternate: true }, args22[0]), " ", rs.fmtSpec({ align: ">", width: 12 }, args22[0])]);
+			const _102: rs.String = rs.fmtFormat([args22[0], " ", rs.fmtSpec({ alternate: true }, args22[0]), " ", rs.fmtSpec({ align: ">", width: 12 }, args22[0])]);
+			text = _102;
 			rs.refMutRelease(_held3);
 		} else if (_18 === 3) {
 			if (!(rs.u8Rem(v, 2) === 0)) {
 				const lock2: rs.Arc<rs.RefCell<rs.Mutex<Probe.Probe>>> = rs.arcNewCyclic((me2: rs.Weak<rs.RefCell<rs.Mutex<Probe.Probe>>>): rs.RefCell<rs.Mutex<Probe.Probe>> => {
-					return new rs.RefCell(new rs.Mutex(new Probe.Probe(new rs.Weak(), rs.weakClone(me2))));
+					const _54: rs.Weak<rs.Mutex<Probe.Probe>> = new rs.Weak();
+					const _43: Probe.Probe = new Probe.Probe(_54, rs.weakClone(me2));
+					const _35: rs.Mutex<Probe.Probe> = new rs.Mutex(_43);
+					return new rs.RefCell(_35);
 				});
 				const args21 = [(f: rs.Formatter) => rs.rwLockDebug(lock2.value, f, (value: rs.Mutex<Probe.Probe>, f: rs.Formatter) => rs.mutexDebug(value, f, (value: Probe.Probe, f: rs.Formatter) => Probe.fmt$fmt_Debug(value, f)))];
-				text = rs.fmtFormat([args21[0], " ", rs.fmtSpec({ alternate: true }, args21[0])]);
+				const _123: rs.String = rs.fmtFormat([args21[0], " ", rs.fmtSpec({ alternate: true }, args21[0])]);
+				text = _123;
 				lock2[Symbol.dispose]();
 			} else {
 				const mutex2: rs.Arc<rs.Mutex<Probe.Probe>> = rs.arcNewCyclic((me: rs.Weak<rs.Mutex<Probe.Probe>>): rs.Mutex<Probe.Probe> => {
-					return new rs.Mutex(new Probe.Probe(rs.weakClone(me), new rs.Weak()));
+					const _42: rs.Weak<rs.Mutex<Probe.Probe>> = rs.weakClone(me);
+					const _3: Probe.Probe = new Probe.Probe(_42, new rs.Weak());
+					return new rs.Mutex(_3);
 				});
 				const args20 = [(f: rs.Formatter) => rs.mutexDebug(mutex2.value, f, (value: Probe.Probe, f: rs.Formatter) => Probe.fmt$fmt_Debug(value, f))];
-				text = rs.fmtFormat([args20[0], " ", rs.fmtSpec({ alternate: true }, args20[0])]);
+				const _114: rs.String = rs.fmtFormat([args20[0], " ", rs.fmtSpec({ alternate: true }, args20[0])]);
+				text = _114;
 				mutex2[Symbol.dispose]();
 			}
 		} else {
-			const part = new rs.RefCell(new rs.Mutex(rs.stringFrom("s")));
-			text = rs.fmtFormat([(f: rs.Formatter) => rs.rwLockDebug(part, f, (value: rs.Mutex<rs.String>, f: rs.Formatter) => rs.mutexDebug(value, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f)))]);
+			const _137: rs.String = rs.stringFrom("s");
+			const _136: rs.Mutex<rs.String> = new rs.Mutex(_137);
+			const part = new rs.RefCell(_136);
+			const args19 = [(f: rs.Formatter) => rs.rwLockDebug(part, f, (value: rs.Mutex<rs.String>, f: rs.Formatter) => rs.mutexDebug(value, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f)))];
+			const _131: rs.String = rs.fmtFormat([args19[0]]);
+			text = _131;
 		}
-		rs.byteVecExtendFromSlice(out, rs.stringAsBytes(text.v));
+		const _143: rs.ByteSlice = rs.stringAsBytes(text.v);
+		rs.byteVecExtendFromSlice(out, _143);
 	}
 	mutex[Symbol.dispose]();
 }
@@ -950,10 +1324,13 @@ export function shown(data: rs.ByteSlice, out: rs.ByteVec): void {
 export function guarded(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const slot: Shared.Shared<rs.u8 | undefined> = Shared.new$Option_u8(undefined);
 	const number: Shared.Shared<rs.u32> = Shared.new$u32(0);
-	const text: Shared.Shared<rs.String> = Shared.new$String(rs.stringNew());
-	const seen: Shared.Shared<rs.ByteVec> = Shared.new$Vec_u8(new rs.ByteVec());
+	const _7: rs.String = rs.stringNew();
+	const text: Shared.Shared<rs.String> = Shared.new$String(_7);
+	const _9: rs.ByteVec = new rs.ByteVec();
+	const seen: Shared.Shared<rs.ByteVec> = Shared.new$Vec_u8(_9);
 	const tally: [rs.u8, rs.u8 | undefined] = [0, undefined];
-	for (const op of rs.byteSliceView(data)) {
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const op of iterS) {
 		const _18: rs.u8 = rs.u8Rem(op, 6);
 		if (_18 === 0) {
 			const _20: rs.u8 | undefined = op;
@@ -965,10 +1342,14 @@ export function guarded(data: rs.ByteSlice, out: rs.ByteVec): void {
 			const _30: rs.Place<rs.u8 | undefined> = Held.derefMut$ops_DerefMut_Option_u8(held);
 			const taken = _30.v;
 			_30.v = undefined;
-			rs.byteVecPush(out, option_unwrapOr$1fr498u(taken, 253));
+			const _29: rs.u8 | undefined = taken;
+			const _28: rs.u8 = option_unwrapOr$1fr498u(_29, 253);
+			rs.byteVecPush(out, _28);
 			const _32: rs.u8 | undefined = op;
 			Held.derefMut$ops_DerefMut_Option_u8(held).v = _32;
-			rs.byteVecPush(out, option_unwrapOr$1fr498u(Held.deref$ops_Deref_Option_u8(held), 253));
+			const _37: rs.u8 | undefined = Held.deref$ops_Deref_Option_u8(held);
+			const _36: rs.u8 = option_unwrapOr$1fr498u(_37, 253);
+			rs.byteVecPush(out, _36);
 			held[Symbol.dispose]();
 		} else if (_18 === 2) {
 			const _40: rs.u32 = op as rs.u32;
@@ -977,56 +1358,79 @@ export function guarded(data: rs.ByteSlice, out: rs.ByteVec): void {
 			_41.v = rs.u32Add(_41.v, _40);
 			_43[Symbol.dispose]();
 			const _51: Held.Held<rs.u32> = Shared.lock$u32(number);
-			rs.byteVecPush(out, Held.deref$ops_Deref_u32(_51) & 0xff);
+			const _47: rs.u8 = Held.deref$ops_Deref_u32(_51) & 0xff;
+			rs.byteVecPush(out, _47);
 			_51[Symbol.dispose]();
 		} else if (_18 === 3) {
 			const _56: Held.Held<rs.u8 | undefined> = Shared.lock$Option_u8(slot);
 			const _54: rs.Place<rs.u8 | undefined> = Held.derefMut$ops_DerefMut_Option_u8(_56);
 			const _53: rs.Place<rs.u8> | undefined = _54.v === undefined ? undefined : rs.place(() => _54.v as rs.u8, (value) => _54.v = value);
 			if (_53 !== undefined) {
-				_53.v = rs.u8WrappingAdd(_53.v, op);
+				const _61: rs.u8 = _53.v;
+				_53.v = rs.u8WrappingAdd(_61, op);
 				_56[Symbol.dispose]();
 			} else {
 				_56[Symbol.dispose]();
 			}
 			const _67: Held.Held<rs.u8 | undefined> = Shared.lock$Option_u8(slot);
-			rs.byteVecPush(out, option_unwrapOr$1fr498u(Held.deref$ops_Deref_Option_u8(_67), 254));
+			const _64: rs.u8 | undefined = Held.deref$ops_Deref_Option_u8(_67);
+			const _63: rs.u8 = option_unwrapOr$1fr498u(_64, 254);
+			rs.byteVecPush(out, _63);
 			_67[Symbol.dispose]();
 		} else if (_18 === 4) {
 			const _72: Held.Held<rs.String> = Shared.lock$String(text);
-			rs.stringPush(Held.derefMut$ops_DerefMut_String(_72), rs.u8Add(97, rs.u8Rem(op, 26)) as rs.char);
+			const _70: rs.String = Held.derefMut$ops_DerefMut_String(_72);
+			const _75: rs.u8 = rs.u8Add(97, rs.u8Rem(op, 26));
+			const _74: rs.char = _75 as rs.char;
+			rs.stringPush(_70, _74);
 			_72[Symbol.dispose]();
 			const held2: Held.Held<rs.String> = Shared.lock$String(text);
-			if (Held.deref$ops_Deref_String(held2).len > 3) {
-				const _85: rs.String = rs.strToUppercase(Held.deref$ops_Deref_String(held2).v);
+			const _83: rs.String = Held.deref$ops_Deref_String(held2);
+			if (_83.len > 3) {
+				const _87: rs.String = Held.deref$ops_Deref_String(held2);
+				const _86: string = _87.v;
+				const _85: rs.String = rs.strToUppercase(_86);
 				Object.assign(Held.derefMut$ops_DerefMut_String(held2), _85);
 			}
 			const _94: Held.Held<rs.ByteVec> = Shared.lock$Vec_u8(seen);
-			rs.byteVecPush(Held.derefMut$ops_DerefMut_Vec_u8(_94), op);
+			const _92: rs.ByteVec = Held.derefMut$ops_DerefMut_Vec_u8(_94);
+			rs.byteVecPush(_92, op);
 			_94[Symbol.dispose]();
 			held2[Symbol.dispose]();
 		} else {
 			const lent: Lent.Lent = new Lent.Lent(tally, out);
-			const _98: rs.u8 | undefined = option_mapOr$19a4gco(Lent.deref$ops_Deref(lent), op, (b: rs.u8): rs.u8 | undefined => {
-				return rs.u8CheckedAdd(b, op);
-			});
+			const _99: rs.u8 | undefined = Lent.deref$ops_Deref(lent);
+			const _102: rs.u8 | undefined = op;
+			const _103: (a0: rs.u8) => rs.u8 | undefined = (b: rs.u8): rs.u8 | undefined => {
+				const _3: rs.u8 = op;
+				return rs.u8CheckedAdd(b, _3);
+			};
+			const _98: rs.u8 | undefined = option_mapOr$0gad1qm(_99, _102, _103);
 			Lent.derefMut$ops_DerefMut(lent).v = _98;
 			lent[Symbol.dispose]();
 		}
 	}
 	const _112: Held.Held<rs.u8 | undefined> = Shared.lock$Option_u8(slot);
-	rs.byteVecPush(out, option_unwrapOr$1fr498u(Held.deref$ops_Deref_Option_u8(_112), 253));
+	const _109: rs.u8 | undefined = Held.deref$ops_Deref_Option_u8(_112);
+	const _108: rs.u8 = option_unwrapOr$1fr498u(_109, 253);
+	rs.byteVecPush(out, _108);
 	_112[Symbol.dispose]();
 	const _119: Held.Held<rs.u32> = Shared.lock$u32(number);
-	rs.byteVecPush(out, Held.deref$ops_Deref_u32(_119) & 0xff);
+	const _115: rs.u8 = Held.deref$ops_Deref_u32(_119) & 0xff;
+	rs.byteVecPush(out, _115);
 	_119[Symbol.dispose]();
 	const _125: Held.Held<rs.String> = Shared.lock$String(text);
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(Held.deref$ops_Deref_String(_125).v));
+	const _123: rs.String = Held.deref$ops_Deref_String(_125);
+	const _122: rs.ByteSlice = rs.stringAsBytes(_123.v);
+	rs.byteVecExtendFromSlice(out, _122);
 	_125[Symbol.dispose]();
 	const _131: Held.Held<rs.ByteVec> = Shared.lock$Vec_u8(seen);
-	rs.byteVecExtendFromSlice(out, rs.byteVecSlice(Held.deref$ops_Deref_Vec_u8(_131)));
+	const _129: rs.ByteVec = Held.deref$ops_Deref_Vec_u8(_131);
+	const _128: rs.ByteSlice = rs.byteVecSlice(_129);
+	rs.byteVecExtendFromSlice(out, _128);
 	_131[Symbol.dispose]();
-	rs.byteVecPush(out, tally[0]);
+	const _134: rs.u8 = tally[0];
+	rs.byteVecPush(out, _134);
 	seen[Symbol.dispose]();
 	text[Symbol.dispose]();
 	number[Symbol.dispose]();

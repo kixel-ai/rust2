@@ -7,11 +7,12 @@ import type * as Ranked from "../drops/orders.Ranked.ts";
 import type * as Key from "../drops.Key.ts";
 import * as Guard from "../model.Guard.ts";
 
-export function isSomeAnd$17cacqw(self: Guard.Guard | undefined, f: (a0: Guard.Guard) => boolean): boolean {
+export function isSomeAnd$092to45(self: Guard.Guard | undefined, f: (a0: Guard.Guard) => boolean): boolean {
 	if (self === undefined) {
 		return false;
 	}
-	return f(self);
+	const x: Guard.Guard = self;
+	return f(x);
 }
 
 export function unwrapOr$0v6ziq2(self: Guard.Guard | undefined, default_: Guard.Guard): Guard.Guard {
@@ -38,6 +39,62 @@ export function unwrapOr$15hbiwd(self: rs.u64 | undefined, default_: rs.u64): rs
 	return self;
 }
 
+export function map$1hrtd4p(self: Key.Key | undefined | rs.None, f: (a0: Key.Key | undefined) => rs.u32 | undefined): rs.u32 | undefined | rs.None {
+	if (self === rs.None) {
+		return rs.None;
+	}
+	const x: Key.Key | undefined = self;
+	return f(x);
+}
+
+export function map$1qy3jvz(self: Guard.Guard | undefined | rs.None, f: (a0: Guard.Guard | undefined) => rs.u32 | undefined): rs.u32 | undefined | rs.None {
+	if (self === rs.None) {
+		return rs.None;
+	}
+	const x: Guard.Guard | undefined = self;
+	return f(x);
+}
+
+export function map$0yit7nw(self: Any.Any | undefined, f: (a0: Any.Any) => rs.Result<Guard.Guard, Any.Any>): rs.Result<Guard.Guard, Any.Any> | undefined {
+	if (self === undefined) {
+		return undefined;
+	}
+	const x: Any.Any = self;
+	return f(x);
+}
+
+export function map$1b642uu(self: Part.Part | undefined, _: (a0: Part.Part) => rs.u32): rs.u32 | undefined {
+	if (self === undefined) {
+		return undefined;
+	}
+	const x: Part.Part = self;
+	return x.take$Part();
+}
+
+export function map$1umdsp1(self: Key.Key | undefined, f: (a0: Key.Key) => rs.u32): rs.u32 | undefined {
+	if (self === undefined) {
+		return undefined;
+	}
+	const x: Key.Key = self;
+	return f(x);
+}
+
+export function map$06c9srx(self: Ranked.Ranked | undefined, f: (a0: Ranked.Ranked) => rs.u32): rs.u32 | undefined {
+	if (self === undefined) {
+		return undefined;
+	}
+	const x: Ranked.Ranked = self;
+	return f(x);
+}
+
+export function map$1barguy(self: Guard.Guard | undefined, f: (a0: Guard.Guard) => rs.u32): rs.u32 | undefined {
+	if (self === undefined) {
+		return undefined;
+	}
+	const x: Guard.Guard = self;
+	return f(x);
+}
+
 export function map$150c7g4(self: Key.Key | undefined | rs.None, f: (a0: Key.Key | undefined) => rs.u32 | undefined): rs.u32 | undefined | rs.None {
 	if (self === rs.None) {
 		return rs.None;
@@ -52,18 +109,11 @@ export function map$1x5kkz1(self: Guard.Guard | undefined | rs.None, f: (a0: Gua
 	return f(self);
 }
 
-export function map$0cuxp9c(self: Any.Any | undefined, f: (a0: Any.Any) => rs.Result<Guard.Guard, Any.Any>): rs.Result<Guard.Guard, Any.Any> | undefined {
+export function map$0cktt1a(self: rs.Result<Guard.Guard, Any.Any> | undefined, f: (a0: rs.Result<Guard.Guard, Any.Any>) => boolean): boolean | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
 	return f(self);
-}
-
-export function map$0aiphi9(self: Part.Part | undefined, _: (a0: Part.Part) => rs.u32): rs.u32 | undefined {
-	if (self === undefined) {
-		return undefined;
-	}
-	return self.take$Part();
 }
 
 export function map$0bmexgo(self: Key.Key | undefined, f: (a0: Key.Key) => rs.u32): rs.u32 | undefined {
@@ -73,21 +123,7 @@ export function map$0bmexgo(self: Key.Key | undefined, f: (a0: Key.Key) => rs.u3
 	return f(self);
 }
 
-export function map$16oph0b(self: Ranked.Ranked | undefined, f: (a0: Ranked.Ranked) => rs.u32): rs.u32 | undefined {
-	if (self === undefined) {
-		return undefined;
-	}
-	return f(self);
-}
-
 export function map$06w9waf(self: Guard.Guard | undefined, f: (a0: Guard.Guard) => rs.u32): rs.u32 | undefined {
-	if (self === undefined) {
-		return undefined;
-	}
-	return f(self);
-}
-
-export function map$0cktt1a(self: rs.Result<Guard.Guard, Any.Any> | undefined, f: (a0: rs.Result<Guard.Guard, Any.Any>) => boolean): boolean | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
@@ -108,60 +144,68 @@ export function map$0chhxcr(self: rs.Arc<[Guard.Guard, Guard.Guard]> | undefined
 	return f(self);
 }
 
-export function map$0j32j8c(self: [Guard.Guard, Guard.Guard] | undefined, f: (a0: [Guard.Guard, Guard.Guard]) => [rs.u32, rs.u32]): [rs.u32, rs.u32] | undefined {
+export function map$03nva4a(self: [Guard.Guard, Guard.Guard] | undefined, f: (a0: [Guard.Guard, Guard.Guard]) => [rs.u32, rs.u32]): [rs.u32, rs.u32] | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: [Guard.Guard, Guard.Guard] = self;
+	return f(x);
 }
 
-export function map$0j94wbv(self: [Guard.Guard, Guard.Guard] | undefined, f: (a0: [Guard.Guard, Guard.Guard]) => rs.u32): rs.u32 | undefined {
+export function map$1izrph2(self: [Guard.Guard, Guard.Guard] | undefined, f: (a0: [Guard.Guard, Guard.Guard]) => rs.u32): rs.u32 | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: [Guard.Guard, Guard.Guard] = self;
+	return f(x);
 }
 
-export function map$1nsn0pp(self: [Guard.Guard, rs.u32] | undefined, f: (a0: [Guard.Guard, rs.u32]) => [rs.u32, rs.u32]): [rs.u32, rs.u32] | undefined {
+export function map$0n6fhn3(self: [Guard.Guard, rs.u32] | undefined, f: (a0: [Guard.Guard, rs.u32]) => [rs.u32, rs.u32]): [rs.u32, rs.u32] | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: [Guard.Guard, rs.u32] = self;
+	return f(x);
 }
 
-export function map$0zjm57m(self: [[Guard.Guard, Guard.Guard], rs.u32] | undefined, f: (a0: [[Guard.Guard, Guard.Guard], rs.u32]) => [rs.u32, rs.u32, rs.u32]): [rs.u32, rs.u32, rs.u32] | undefined {
+export function map$1690v61(self: [[Guard.Guard, Guard.Guard], rs.u32] | undefined, f: (a0: [[Guard.Guard, Guard.Guard], rs.u32]) => [rs.u32, rs.u32, rs.u32]): [rs.u32, rs.u32, rs.u32] | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: [[Guard.Guard, Guard.Guard], rs.u32] = self;
+	return f(x);
 }
 
-export function map$0ss4ft9(self: [[[Guard.Guard, Guard.Guard], rs.u32], rs.u32] | undefined, f: (a0: [[[Guard.Guard, Guard.Guard], rs.u32], rs.u32]) => [rs.u32, rs.u32, rs.u32, rs.u32]): [rs.u32, rs.u32, rs.u32, rs.u32] | undefined {
+export function map$0u3b2e3(self: [[[Guard.Guard, Guard.Guard], rs.u32], rs.u32] | undefined, f: (a0: [[[Guard.Guard, Guard.Guard], rs.u32], rs.u32]) => [rs.u32, rs.u32, rs.u32, rs.u32]): [rs.u32, rs.u32, rs.u32, rs.u32] | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: [[[Guard.Guard, Guard.Guard], rs.u32], rs.u32] = self;
+	return f(x);
 }
 
-export function map$1pp5yot(self: [[[rs.usize, Guard.Guard], Guard.Guard], rs.u32] | undefined, f: (a0: [[[rs.usize, Guard.Guard], Guard.Guard], rs.u32]) => [rs.usize, rs.u32, rs.u32, rs.u32]): [rs.usize, rs.u32, rs.u32, rs.u32] | undefined {
+export function map$0j2rtnj(self: [[[rs.usize, Guard.Guard], Guard.Guard], rs.u32] | undefined, f: (a0: [[[rs.usize, Guard.Guard], Guard.Guard], rs.u32]) => [rs.usize, rs.u32, rs.u32, rs.u32]): [rs.usize, rs.u32, rs.u32, rs.u32] | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: [[[rs.usize, Guard.Guard], Guard.Guard], rs.u32] = self;
+	return f(x);
 }
 
-export function map$0nncxiz(self: [[rs.usize, [Guard.Guard, Guard.Guard]], rs.i32] | undefined, f: (a0: [[rs.usize, [Guard.Guard, Guard.Guard]], rs.i32]) => [rs.usize, rs.u32, rs.i32]): [rs.usize, rs.u32, rs.i32] | undefined {
+export function map$1c07yu7(self: [[rs.usize, [Guard.Guard, Guard.Guard]], rs.i32] | undefined, f: (a0: [[rs.usize, [Guard.Guard, Guard.Guard]], rs.i32]) => [rs.usize, rs.u32, rs.i32]): [rs.usize, rs.u32, rs.i32] | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: [[rs.usize, [Guard.Guard, Guard.Guard]], rs.i32] = self;
+	return f(x);
 }
 
-export function map$1389p4b(self: [rs.usize, Guard.Guard] | undefined, f: (a0: [rs.usize, Guard.Guard]) => [rs.usize, rs.u32]): [rs.usize, rs.u32] | undefined {
+export function map$1utyht6(self: [rs.usize, Guard.Guard] | undefined, f: (a0: [rs.usize, Guard.Guard]) => [rs.usize, rs.u32]): [rs.usize, rs.u32] | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: [rs.usize, Guard.Guard] = self;
+	return f(x);
 }
 
 export function map$0cxn9jm(self: rs.u32 | undefined, f: (a0: rs.u32) => rs.u32): rs.u32 | undefined {
@@ -200,35 +244,55 @@ export function map$1ol7nt5(self: rs.u32 | undefined, f: (a0: rs.u32) => rs.u32)
 	return _0;
 }
 
-export function map$1nux4ms(self: rs.u64 | undefined, f: (a0: rs.u64) => rs.Result<rs.u64, rs.u64>): rs.Result<rs.u64, rs.u64> | undefined {
+export function map$0jfznrx(self: rs.u64 | undefined, f: (a0: rs.u64) => rs.Result<rs.u64, rs.u64>): rs.Result<rs.u64, rs.u64> | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: rs.u64 = self;
+	return f(x);
 }
 
-export function map$1haiqd3(self: rs.u64 | undefined, f: (a0: rs.u64) => rs.u64): rs.u64 | undefined {
+export function map$01g78lw(self: rs.u64 | undefined, f: (a0: rs.u64) => rs.u64): rs.u64 | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: rs.u64 = self;
+	return f(x);
 }
 
-export function mapOr$090948l(self: rs.Vec<Guard.Guard> | undefined, default_: rs.usize, f: (a0: rs.Vec<Guard.Guard>) => rs.usize): rs.usize {
+export function mapOr$1tim9g8(self: rs.Vec<Guard.Guard> | undefined, default_: rs.usize, f: (a0: rs.Vec<Guard.Guard>) => rs.usize): rs.usize {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.Vec<Guard.Guard> = self;
+	return f(t);
 }
 
-export function mapOr$16nkz0h(self: rs.Ordering | undefined, default_: rs.i8, f: (a0: rs.Ordering) => rs.i8): rs.i8 {
+export function mapOr$1t7qprt(self: rs.Ordering | undefined, default_: rs.i8, f: (a0: rs.Ordering) => rs.i8): rs.i8 {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.Ordering = self;
+	return f(t);
 }
 
-export function mapOr$0mko9ta(self: Key.Key | undefined, default_: rs.u32, f: (a0: Key.Key) => rs.u32): rs.u32 {
+export function mapOr$00teb5v(self: Key.Key | undefined, default_: rs.u32, f: (a0: Key.Key) => rs.u32): rs.u32 {
+	if (self === undefined) {
+		return default_;
+	}
+	const t: Key.Key = self;
+	return f(t);
+}
+
+export function mapOr$0e5znzj(self: Guard.Guard | undefined, default_: rs.u32, f: (a0: Guard.Guard) => rs.u32): rs.u32 {
+	if (self === undefined) {
+		return default_;
+	}
+	const t: Guard.Guard = self;
+	return f(t);
+}
+
+export function mapOr$1uf7d6r(self: Part.Part | undefined, default_: rs.u32, f: (a0: Part.Part) => rs.u32): rs.u32 {
 	if (self === undefined) {
 		return default_;
 	}
@@ -242,21 +306,15 @@ export function mapOr$1re20rq(self: Guard.Guard | undefined, default_: rs.u32, f
 	return f(self);
 }
 
-export function mapOr$1uf7d6r(self: Part.Part | undefined, default_: rs.u32, f: (a0: Part.Part) => rs.u32): rs.u32 {
+export function mapOr$0qqq10t(self: rs.Arc<Part.Part> | undefined, default_: rs.u32, f: (a0: rs.Arc<Part.Part>) => rs.u32): rs.u32 {
 	if (self === undefined) {
 		return default_;
 	}
-	return f(self);
+	const t: rs.Arc<Part.Part> = self;
+	return f(t);
 }
 
-export function mapOr$1yfuqyd(self: rs.Arc<Part.Part> | undefined, default_: rs.u32, f: (a0: rs.Arc<Part.Part>) => rs.u32): rs.u32 {
-	if (self === undefined) {
-		return default_;
-	}
-	return f(self);
-}
-
-export function mapOr$19gmzl7(self: rs.u32 | undefined, default_: Guard.Guard, f: (a0: rs.u32) => Guard.Guard): Guard.Guard {
+export function mapOr$10qe5is(self: rs.u32 | undefined, default_: Guard.Guard, f: (a0: rs.u32) => Guard.Guard): Guard.Guard {
 	let _0!: Guard.Guard;
 	let _9: boolean = false;
 	_9 = true;
@@ -264,7 +322,8 @@ export function mapOr$19gmzl7(self: rs.u32 | undefined, default_: Guard.Guard, f
 		_9 = false;
 		_0 = default_;
 	} else {
-		_0 = f(self);
+		const t: rs.u32 = self;
+		_0 = f(t);
 	}
 	if (_9) {
 		default_[Symbol.dispose]();
@@ -315,10 +374,11 @@ export function okOr$1fxnv80(self: rs.u64 | undefined, err: rs.u64): rs.Result<r
 	return rs.Ok(self);
 }
 
-export function filter$1vqc90z(self: Guard.Guard | undefined, predicate: (a0: Guard.Guard) => boolean): Guard.Guard | undefined {
+export function filter$08r6vzi(self: Guard.Guard | undefined, predicate: (a0: Guard.Guard) => boolean): Guard.Guard | undefined {
 	if (self !== undefined) {
 		const x: Guard.Guard = self;
-		if (!predicate(x)) {
+		const part = x;
+		if (!predicate(part)) {
 			x[Symbol.dispose]();
 		} else {
 			return x;
