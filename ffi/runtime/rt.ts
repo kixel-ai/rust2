@@ -1201,9 +1201,9 @@ export function futurePut(dst: number, f: Foreign): void {
 	lenPut(dst + 2 * WORD, t);
 }
 
-/** Write at `dst` the future Rust polls of `promise`, until it completes: of a payload if `payload`. */
-export function futureOf(dst: number, promise: Promise<unknown>, payload = false): void {
-	futurePut(dst, futurePrepare(promise, payload));
+/** Write at `dst` the future Rust polls of `promise`, until it completes. */
+export function futureOf(dst: number, promise: Promise<unknown>): void {
+	futurePut(dst, futurePrepare(promise));
 }
 
 /**

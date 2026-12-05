@@ -3728,28 +3728,24 @@ impl Gen<'_> {
 				}
 				(Type::Future, _) => {
 					let l = self.layout(&Ty::ForeignFuture);
-					let put = if self.node {
-						// Subscribing can run an overridden `then`: do it before reading
-						// handles and before any give, so a refused call transfers nothing.
-						lines.push(format!("const f{k}$ = rt.futurePrepare({name});"));
-						format!("rt.futurePut({a}, f{k}$);")
-					} else {
-						format!("rt.futureOf({a}, {name});")
-					};
-					gives.push(format!("const {a} = rt.alloc({}, {});\n{put}", l.size, l.align));
+					// Subscribing can run an overridden `then`, which can throw: do it before
+					// reading handles and before any give, so a refused call transfers nothing.
+					lines.push(format!("const f{k}$ = rt.futurePrepare({name});"));
+					gives.push(format!(
+						"const {a} = rt.alloc({}, {});\nrt.futurePut({a}, f{k}$);",
+						l.size, l.align
+					));
 					args.push(a);
 				}
 				// A promise whose value or rejection, kept with its future, becomes the payload.
 				(Type::PayloadFuture(_), _) => {
 					let l = self.layout(&Ty::ForeignFuture);
 					let f = format!("f{k}$");
-					let put = if self.node {
-						lines.push(format!("const fp{k}$ = rt.futurePrepare({name}, true);"));
-						format!("rt.futurePut({f}, fp{k}$);")
-					} else {
-						format!("rt.futureOf({f}, {name}, true);")
-					};
-					gives.push(format!("const {f} = rt.alloc({}, {});\n{put}", l.size, l.align));
+					lines.push(format!("const fp{k}$ = rt.futurePrepare({name}, true);"));
+					gives.push(format!(
+						"const {f} = rt.alloc({}, {});\nrt.futurePut({f}, fp{k}$);",
+						l.size, l.align
+					));
 					let of = Sig {
 						name: abi.rt("payload_future_from"),
 						params: vec![("future".to_string(), Ty::ForeignFuture)],
