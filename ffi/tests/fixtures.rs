@@ -3612,7 +3612,7 @@ fn web_protocol(runtime: &str, name: &str, first: u64, count: u64, steps: usize)
 /// prints on that target, then checks its futures, what disposing and the garbage collector
 /// free, what a closed object refuses, how bytes cross, and what a call lent bytes reads once
 /// memory grows, and fails loud on each contract it breaks; a binding of another contract
-/// refuses the module.
+/// refuses the module, and one of std ABI 1 fails at import.
 #[test]
 fn api_web() {
 	for runtime in ["node", "deno", "bun"] {
@@ -3649,6 +3649,29 @@ fn api_web() {
 	assert!(
 		stderr.contains("index.ts and the module are from different builds"),
 		"a mismatched contract printed {stderr}"
+	);
+
+	// A binding of std ABI 1, whose runtime imports `bytesRead`, fails at import against
+	// this `@rust2/std` rather than take another library's copy for its own buffer.
+	let abi1 = web.dir.join("std-abi1");
+	step::mirror(&api.out.join("web"), &abi1.join("web"));
+	install_std(&abi1);
+	let rt = abi1.join("web").join("rt.ts");
+	let source = std::fs::read_to_string(&rt).unwrap();
+	assert!(source.contains("\tbytesArg,\n"), "the runtime imports bytesArg");
+	step::write(&rt, source.replace("bytesArg", "bytesRead"));
+	step::copy(&contract.join("main.ts"), &abi1.join("main.ts"));
+	let output = Command::new("node")
+		.arg("main.ts")
+		.current_dir(&abi1)
+		.env("RUST2_WASM", &web.wasm)
+		.output()
+		.unwrap();
+	assert!(!output.status.success(), "a std ABI 1 runtime loaded");
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	assert!(
+		stderr.contains("does not provide an export named 'bytesRead'"),
+		"a std ABI 1 runtime printed {stderr}"
 	);
 }
 

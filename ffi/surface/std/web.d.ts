@@ -135,7 +135,7 @@ export declare class Bytes {
 }
 export declare function bytesFromLender(lender: Lender, lent: unknown, length: number): Bytes;
 export declare function bytesFromCopy(copy: Uint8Array): Bytes;
-export declare function bytesRead(b: Bytes, lender: Lender, hold: boolean): unknown;
+export declare function bytesArg(b: Bytes, lender: Lender, hold: boolean): unknown;
 export declare function bytesRelease(b: Bytes, lender: Lender): void;
 export declare function bytesIsLent(b: Bytes): boolean;
 export declare function bytesClosed(b: Bytes): boolean;

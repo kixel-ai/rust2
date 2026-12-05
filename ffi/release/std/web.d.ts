@@ -241,10 +241,12 @@ export declare function bytesFromCopy(copy: Uint8Array): Bytes;
 * A binding runtime's only: what a call into `lender`'s library reads of `b`: what `lender`
 * keeps of Rust's buffer it lent, else a `Uint8Array`, a copy's view or a copy of the buffer
 * another library lent. With `hold`, it throws if `b` is closed, and `lender`'s buffer stays
-* until [bytesRelease].
+* until [bytesRelease]. Named apart from ABI 1's `bytesRead`, whose runtimes take what any
+* lent bytes read as their own buffer, so one paired with this package fails at import
+* rather than pass Rust another library's copy as an address.
 */
-export declare function bytesRead(b: Bytes, lender: Lender, hold: boolean): unknown;
-/** A binding runtime's only: give back a hold [bytesRead] took of what `lender` lent. */
+export declare function bytesArg(b: Bytes, lender: Lender, hold: boolean): unknown;
+/** A binding runtime's only: give back a hold [bytesArg] took of what `lender` lent. */
 export declare function bytesRelease(b: Bytes, lender: Lender): void;
 /** A binding runtime's only: whether `b` is Rust's buffer some library lent in place, rather than a copy. */
 export declare function bytesIsLent(b: Bytes): boolean;
