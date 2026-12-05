@@ -5,6 +5,11 @@
 //! wrapper. Run by cargo, it is rustc, through rust2-extract, which collects the configured
 //! library's API after type checking and hands it to [`export`] to write.
 
+#![feature(rustc_private)]
+
+// Links the compiler's dylib, which holds the rustc crates rust2-extract uses.
+extern crate rustc_driver;
+
 mod abi;
 mod c;
 mod census;

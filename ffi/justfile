@@ -40,6 +40,8 @@ exporter := if os_family() == "unix" { "unset CARGO; rust2_ffi=$(" + exporter_en
 # the tests start checks through the session's own RUSTC_WRAPPER, whichever cargo it runs.
 # Every recipe builds under clippy, since cargo rebuilds the workspace when its wrapper changes.
 nextest := clippy + " cargo nextest run --locked"
+# The exporter's crates, which cargo run from this directory would otherwise narrow to rust2-ffi.
+crates := "-p rust2-ffi -p rust2-extract -p rust2-ir"
 
 # The moq revision these recipes export by default. It is the exporter's own pin, apart from
 # the model fixture's in ts/fixtures/model/Cargo.toml, so bumping one does not wait on the other.
@@ -65,16 +67,16 @@ default:
 
 # Lint and format-check the exporter and its fixtures.
 check:
-    cargo clippy --locked --all-targets -- -D warnings
+    cargo clippy --locked {{ crates }} --all-targets -- -D warnings
     just lint
 
 # Everything `check` verifies besides the main workspace clippy compile, which `test` enforces in one pass.
 lint:
     {{ own }}cargo fmt --check $packages
 
-# Export each fixture, build it, and run its C test, enforcing clippy from the same compile.
+# Export each fixture, build it, and run its C test, and the unit tests of the crates the exporter is split into, enforcing clippy from the same compile.
 test *args:
-    {{ nextest }} {{ args }}
+    {{ nextest }} {{ crates }} {{ args }}
 
 # Round-trip every sampled type shape in every language, as the nightly does; the gate runs a subset.
 shapes:
@@ -130,7 +132,7 @@ sanitize:
 
 # Apply formatters without changing program behavior.
 fix:
-    cargo clippy --locked --fix --allow-staged --allow-dirty --all-targets
+    cargo clippy --locked --fix --allow-staged --allow-dirty {{ crates }} --all-targets
     {{ own }}cargo fmt $packages
 
 # Write src/macros.txt, the macros a C or C++ header may define, which a C or C++ name keeps apart from, from glibc's, musl's, and macOS's headers.

@@ -46,12 +46,19 @@ allow_attributes_without_reason = "warn"
 # rust2-ffi's own check and generation, which no compiler cache serves, take about two minutes
 # of one thread unoptimized and under 30 seconds at opt-level 3, and the dev build is what
 # `cargo run` and `cargo test` make. The other dependencies stay unoptimized: the profile names
-# only the two packages that do the work (bench/ffi/README.md, "The export's cache"), and loom
-# below. Every driver shares the optimized front end.
+# only the packages that do the work (bench/ffi/README.md, "The export's cache"): the front end,
+# rust2-ffi's collection in rust2-extract, the IR its generators share, and the generators; and
+# loom below. Every driver shares the optimized front end.
 [profile.dev.package.rust2-driver]
 opt-level = 3
 
+[profile.dev.package.rust2-extract]
+opt-level = 3
+
 [profile.dev.package.rust2-ffi]
+opt-level = 3
+
+[profile.dev.package.rust2-ir]
 opt-level = 3
 
 # The loom models spend their time in loom's scheduler: optimized, the slowest takes about

@@ -1,5 +1,6 @@
-//! The binary as rustc: plain for every crate but the facade, whose API it also collects
-//! once rustc has checked it, following its re-exports into the crates it depends on.
+//! rust2-ffi's binary as rustc: plain for every crate but the facade, whose API it also
+//! collects once rustc has checked it, following its re-exports into the crates it depends
+//! on, and hands to the [`Backend`].
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};

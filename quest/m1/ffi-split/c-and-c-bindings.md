@@ -12,11 +12,11 @@ Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`): ✅ split the C-ABI b
 
 - Create a stable workspace (or add to the stable workspace) holding `rust2-c`, `rust2-cpp`, `rust2-swift`, `rust2-go`, `rust2-dart`, and `rust2-cs`, all depending on `rust2-ir` and `rust2-c` with zero `rustc_private` dependencies.
 - Keep each crate usable both as a library (called by the `rust2-ffi` umbrella CLI) and as a standalone binary (`rust2-go --api api.json --out ...`, etc.).
+- Hand standalone generators the facade's Cargo resolution, `rust2_ir::Cargo` (facade package and features, workspace `[patch]`, resolved dependency keys, `rust-version`), which `rust2-extract` passes only in process today, so a standalone `--api` run reproduces the checked glue manifest and `Cargo.lock`.
 - Move each language's runtime files (`std.hpp`, `payload.hpp`, `rt.swift`, `rt.go`, `ffi_cgo.go`, `rt.dart`, `hook.dart`, `rt.cs`) and its packaging logic from `ffi/release/package.py` into the owning crate/package directory.
 - Keep `just ci` selecting only the affected language crate on edits and confirm warm single-backend edits compile on stable Rust in seconds instead of rebuilding nightly `rustc_private`.
 
 ## Required
 
-- [Extract stable rust2-ir and rust2-extract](/quest/m1/ffi-split/ir-and-extract.md) - provides stable `rust2-ir` and `api.json`
 - [Delete the parked pure-Go translator](/quest/m0/delete-go-translator.md) - frees the `rust2-go` crate name
 - [Per-language std binding packages](/quest/m1/ffi-rs/std-packages/README.md) - avoids file-move conflicts with open PRs #1307-#1313

@@ -362,7 +362,7 @@ On 2026-12-04, on the same host.
   90,000 `type_implements_trait` and 164,000 `predicate_must_hold_modulo_regions` calls each.
   Collection now keeps each answer, keyed by its typing environment and trait reference or
   clause, none of which holds an inference variable, across passes
-  ([`ffi/src/collect.rs`](../../ffi/src/collect.rs)). Collection went from 4.1 to 4.6 s down
+  ([`ffi/extract/src/collect.rs`](../../ffi/extract/src/collect.rs)). Collection went from 4.1 to 4.6 s down
   to 3.35 to 3.7 s, and each later pass from about 0.34 to 0.24 s. The first pass, which asks
   every question, stays at about 1.5 s. Exporting moq with the same sources, alternating the
   two exporters four times each after one settling run: 6.9 to 8.5 CPU s before and 5.4 to

@@ -16,6 +16,5 @@ Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`): ✅ give direct-FFI b
 
 ## Required
 
-- [Extract stable rust2-ir and rust2-extract](/quest/m1/ffi-split/ir-and-extract.md) - provides stable `rust2-ir`, `api.json`, and Cargo handoff context
 - [Extract stable rust2-c and split C-ABI backends](/quest/m1/ffi-split/c-and-c-bindings.md) - provides stable `rust2-c` glue functions and C layouts used by Python and JNI adapters
 - [Per-language std binding packages](/quest/m1/ffi-rs/std-packages/README.md) - avoids file-move conflicts with open PR #1313

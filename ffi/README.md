@@ -1105,7 +1105,7 @@ returning only scalars, whose body and each `Deref`'s on the way the export prov
 their MIR, run no code but std's and the glue's in a bounded number of steps, or a
 `PartialEq` or `Hash` derived, or std's, down to primitives. A leaf waits on no lock and
 calls no Python, so it cannot deadlock on the GIL (`Abi::leaf` in `src/abi.rs` gives the
-argument, and `src/leaf.rs` the proof). The proof reads the MIR of the profile the export
+argument, and `extract/src/leaf.rs` the proof). The proof reads the MIR of the profile the export
 checks, release by default, with every arithmetic overflow asserted, which a profile may
 turn off but a build script cannot see; a build under another profile releases the GIL
 across a leaf too ([Targets](#targets)). So `demand.start()`, which returns a field, costs
@@ -1848,9 +1848,17 @@ static constructor checks the package's std ABI as it does the library's
 
 ## IR
 
-[`src/ir.rs`](src/ir.rs) is the API as each generator reads it, with no language decided:
-records, enums, objects, callbacks, functions, and constants of every export, each by
-its Rust path, its span, and its docs. A type is in the exact form Rust takes or returns it
+[`ir/src/ir.rs`](ir/src/ir.rs) is the API as each generator reads it, with no language
+decided: records, enums, objects, callbacks, functions, and constants of every export, each
+by its Rust path, its span, and its docs. It is the crate `rust2-ir`, which builds on stable
+Rust with what the generators share of it: `api.json`'s schema, each span as its file and
+offsets, the merge of several targets' APIs, the docs' canonical Markdown, each refusal's
+help, and the Cargo resolution the glue builds the facade with. Only
+[`extract/`](extract/src/lib.rs), the crate `rust2-extract`, links rustc's internals: run as
+cargo's rustc, it collects the API, merges it with the other targets' and checks it against
+the baseline, and hands it to the generators in [`src/export.rs`](src/export.rs), turning
+each error they report into rustc's at its span; it also walks a wasm32 glue crate for what
+its host lacks. A type is in the exact form Rust takes or returns it
 (`&str` apart from `String`, `Box<dyn Trait>` apart from `impl Trait`), so a generator can
 borrow where Rust borrows. [`src/abi.rs`](src/abi.rs) decides the C ABI from it once,
 names and signatures, so [`src/c.rs`](src/c.rs), [`src/cpp.rs`](src/cpp.rs),

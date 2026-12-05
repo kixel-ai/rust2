@@ -18,7 +18,6 @@ Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`): ✅ split into separa
 
 ## Required
 
-- [Extract stable rust2-ir and rust2-extract](/quest/m1/ffi-split/ir-and-extract.md) - provides stable `rust2-ir`, `api.json`, and Cargo handoff context
 - [Extract stable rust2-c and split C-ABI backends](/quest/m1/ffi-split/c-and-c-bindings.md) - provides stable `rust2-c` used by `rust2-wasm` and `rust2-rn`
 - [Split direct-FFI backends into stable rust2-py and rust2-kt crates](/quest/m1/ffi-split/direct-bindings.md) - ensures Python and Kotlin are extracted before retiring `ffi/src/` and `ffi/release/package.py`
 - [Per-language std binding packages](/quest/m1/ffi-rs/std-packages/README.md) - completes shared std package wiring first
