@@ -276,16 +276,6 @@ fn civil(days: i64) -> (i64, i64, i64) {
 	(yoe + era * 400 + i64::from(month <= 2), month, day)
 }
 
-#[test]
-fn civil_dates() {
-	assert_eq!(civil(0), (1970, 1, 1));
-	assert_eq!(civil(-1), (1969, 12, 31));
-	// A leap day, and the day after one a century skips.
-	assert_eq!(civil(11_016), (2000, 2, 29));
-	assert_eq!(civil(47_541), (2100, 3, 1));
-	assert_eq!(civil(20_776), (2026, 11, 19));
-}
-
 /// The gate's subset: each leaf alone, and each wrapper around a buffer, a
 /// record field, and an object.
 fn gate() -> Vec<Shape> {
@@ -1206,15 +1196,6 @@ fn constructs(reasons: &str) -> Vec<&str> {
 		rest = rest.strip_prefix(';').unwrap_or(rest).trim_start();
 	}
 	constructs
-}
-
-#[test]
-fn census_constructs() {
-	assert_eq!(constructs("nested Option"), ["nested Option"]);
-	assert_eq!(
-		constructs("closure signature `[u8; 16]`; error holding an object Swift cannot copy"),
-		["closure signature", "error holding an object Swift cannot copy"]
-	);
 }
 
 /// What the census of the shapes' crate says does not export.

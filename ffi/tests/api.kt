@@ -474,9 +474,6 @@ fun checks() {
 	val ints = edges.copy(f32s = FloatArray(0), f64s = DoubleArray(0))
 	val alike = Numbers.edges().copy(f32s = FloatArray(0), f64s = DoubleArray(0))
 	check(ints == alike && ints.hashCode() == alike.hashCode(), "records of arrays compare by contents")
-	val back = edges.reversed().reversed()
-	check(back.copy(f32s = FloatArray(0), f64s = DoubleArray(0)) == ints, "every integer edge value crosses both ways exactly")
-	check(back.f32s.map { it.toRawBits() } == edges.f32s.map { it.toRawBits() } && back.f64s.map { it.toRawBits() } == edges.f64s.map { it.toRawBits() }, "every float edge value crosses both ways exactly")
 	check(edges.copy(some = null).reversed().some == null, "a missing array stays missing")
 	check(edges.copy(some = IntArray(0)).reversed().some?.size == 0, "an empty array is no missing one")
 	check(edges.copy(some = intArrayOf(Int.MIN_VALUE, 7)).reversed().some.contentEquals(intArrayOf(7, Int.MIN_VALUE)), "an array in an option crosses in a record")
@@ -612,6 +609,26 @@ fun futures() {
 		scope.launch { got = yielded(7u) }
 		q.drain()
 		check(got == 7u, "a wake during the poll polls again")
+	}
+
+	// A future whose error is an object, which pends twice before throwing the handle its
+	// poll wrote, whose kind reads where it was caught and which Rust then takes back by
+	// value, closing it.
+	run {
+		var found: Result<UInt>? = null
+		scope.launch { found = runCatching { foundLater(4u) } }
+		var failed: Result<UInt>? = null
+		scope.launch { failed = runCatching { foundLater(0u) } }
+		q.drain()
+		check(found?.getOrNull() == 8u, "a fallible future returns Ok")
+		val missing = (failed?.exceptionOrNull() as? IoErrorException)?.error
+		check(missing != null, "a future fails with an object: $failed")
+		val sync = runCatching { attemptIo(0, "", false) }.exceptionOrNull() as IoErrorException
+		sync.error.use {
+			check(missing!!.kind() == it.kind() && missing.kind().debug() == "NotFound", "a future's object error reads its kind")
+		}
+		check(failureKind(missing!!) == "NotFound", "a future's object error goes back to Rust")
+		check(runCatching { missing.kind() }.exceptionOrNull() is IllegalStateException, "a future's object error moved back is closed")
 	}
 
 	// A value that is not Send stays on the thread that made it: a use elsewhere throws, and

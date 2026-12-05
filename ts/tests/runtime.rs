@@ -6,88 +6,70 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-/// `rs.spawn` yields to a macrotask once a batch spends its poll budget, and a signal cancels it.
-#[test]
-fn spawn() {
-	let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("spawn.ts");
+/// Run Node on `paths`, the script and its arguments under the crate, failing if it fails,
+/// and return what it printed.
+fn node(paths: &[&str]) -> String {
+	let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
 	let output = Command::new("node")
-		.arg(script)
+		.args(paths.iter().map(|path| dir.join(path)))
 		.output()
 		.expect("running node, which the dev shell provides");
 	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	String::from_utf8(output.stdout).unwrap()
+}
+
+/// Each differential case's generated inputs are its own, which `stable.ts` checks: adding,
+/// removing, or reordering a case changes no other case's.
+#[test]
+fn case_inputs() {
+	node(&["tests/stable.ts"]);
+}
+
+/// `rs.spawn` yields to a macrotask once a batch spends its poll budget, and a signal cancels it.
+#[test]
+fn spawn() {
+	node(&["tests/spawn.ts"]);
 }
 
 /// A NaN keeps its payload and sign through `f64`'s and `f32`'s bits, which `nan.ts` checks in Node.
 #[test]
 fn nan_payloads() {
-	let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("nan.ts");
-	let output = Command::new("node")
-		.arg(script)
-		.output()
-		.expect("running node, which the dev shell provides");
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	node(&["tests/nan.ts"]);
 }
 
 /// The lang fixture's `mul_add` allowance rounds exactly and accepts native a last place
 /// off only where the translation is exact, which `fma.ts` checks.
 #[test]
 fn fma_allowance() {
-	let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("fma.ts");
-	let output = Command::new("node")
-		.arg(script)
-		.output()
-		.expect("running node, which the dev shell provides");
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	node(&["tests/fma.ts"]);
 }
 
 /// Limbs divide by a divisor under 2^32 as bigints do, which `limbs.ts` checks across each width,
 /// sign, and step of the long division.
 #[test]
 fn limb_division() {
-	let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("limbs.ts");
-	let output = Command::new("node")
-		.arg(script)
-		.output()
-		.expect("running node, which the dev shell provides");
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	node(&["tests/limbs.ts"]);
 }
 
 /// A recursive `OnceLock` init, or `LazyLock` or `LazyCell` force, panics with std's
 /// message, which `once.ts` checks.
 #[test]
 fn once_recursive() {
-	let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("once.ts");
-	let output = Command::new("node")
-		.arg(script)
-		.output()
-		.expect("running node, which the dev shell provides");
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	node(&["tests/once.ts"]);
 }
 
 /// `try_reserve` of bytes gives std's `AllocError` where JS can't make them, which
 /// `reserve.ts` checks, as no allocation fails on demand natively.
 #[test]
 fn reserve_alloc_error() {
-	let script = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-		.join("tests")
-		.join("reserve.ts");
-	let output = Command::new("node")
-		.arg(script)
-		.output()
-		.expect("running node, which the dev shell provides");
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	node(&["tests/reserve.ts"]);
 }
 
 /// A lazy thread-local's first value comes as wasm32's `LazyStorage` makes it, which
 /// `local.ts` checks.
 #[test]
 fn local_lazy() {
-	let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("local.ts");
-	let output = Command::new("node")
-		.arg(script)
-		.output()
-		.expect("running node, which the dev shell provides");
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	node(&["tests/local.ts"]);
 }
 
 /// The runtime's B-tree runs `btree.ts`'s script of random operations as std's does, calling
@@ -146,13 +128,7 @@ fn btree_script() {
 		want.push(format!("{line} #{n} {h}"));
 	};
 
-	let script = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("btree.ts");
-	let output = Command::new("node")
-		.arg(script)
-		.output()
-		.expect("running node, which the dev shell provides");
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-	let got = String::from_utf8(output.stdout).unwrap();
+	let got = node(&["tests/btree.ts"]);
 
 	// xorshift32, as `btree.ts` runs it.
 	let mut state: u32 = 0x2545f491;
@@ -297,15 +273,7 @@ impl<T: Copy> Drop for Logged<'_, T> {
 fn retain() {
 	use std::collections::{BTreeMap, VecDeque};
 
-	let script = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-		.join("tests")
-		.join("retain.ts");
-	let output = Command::new("node")
-		.arg(script)
-		.output()
-		.expect("running node, which the dev shell provides");
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-	let got = String::from_utf8(output.stdout).unwrap();
+	let got = node(&["tests/retain.ts"]);
 
 	let mut want = String::new();
 	for n in 0..=6u32 {
@@ -525,27 +493,14 @@ fn table(name: &str, doc: &str, values: &[i64]) -> String {
 /// which `pointers.ts` checks.
 #[test]
 fn pointers_apart() {
-	let script = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-		.join("tests")
-		.join("pointers.ts");
-	let output = Command::new("node")
-		.arg(script)
-		.output()
-		.expect("running node, which the dev shell provides");
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	node(&["tests/pointers.ts"]);
 }
 
 /// Where the engine lacks `Symbol.dispose`, as stable Safari does, the runtime defines it as
 /// the registry's symbol before its classes key a method on it, which `dispose.ts` checks.
 #[test]
 fn dispose_absent() {
-	let tests = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests");
-	let output = Command::new("node")
-		.arg(tests.join("dispose.ts"))
-		.arg(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("runtime").join("rs.ts"))
-		.output()
-		.expect("running node, which the dev shell provides");
-	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	node(&["tests/dispose.ts", "runtime/rs.ts"]);
 }
 
 /// The runtime's UTF-8 codec, which codes a short string or byte run with a loop of its own

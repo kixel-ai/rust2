@@ -49,7 +49,7 @@ ci $BASE="":
 ci-select $BASE="":
     sh/dispatch.sh ci "$BASE" --query
 
-# Lint and test every module, as the nightly does.
+# Lint and test every module.
 gate:
     sh/dispatch.sh ci --all
 
