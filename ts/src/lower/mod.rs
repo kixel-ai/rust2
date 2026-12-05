@@ -163,7 +163,7 @@ impl<'tcx> Translator<'_, 'tcx> {
 			.map(LocalDefId::to_def_id)
 			.filter(|&def_id| {
 				!tcx.impl_of_assoc(def_id)
-					.is_some_and(|imp| tcx.is_automatically_derived(imp))
+					.is_some_and(|imp| rust2_driver::builtin_derived(tcx, imp))
 					&& !t.bound(def_id)
 			})
 			.collect();

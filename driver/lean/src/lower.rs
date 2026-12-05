@@ -22,7 +22,8 @@ use rustc_middle::ty::{self, CallerBoundsIterator as _, Interner as _, Ty, TyCtx
 
 type GenericArgsRef<'tcx> = ty::GenericArgs<'tcx>;
 use rustc_span::Span;
-use rustc_span::hygiene::{ExpnKind, MacroKind};
+
+use rust2_driver::builtin_derived;
 
 use crate::structure::{self, Ex, Node, Op, Term, Var};
 
@@ -2468,18 +2469,6 @@ fn sysroot(tcx: TyCtxt<'_>, krate: CrateNum) -> bool {
 	tcx.used_crate_source(krate)
 		.paths()
 		.any(|p| roots.iter().any(|r| p.starts_with(r)))
-}
-
-/// Whether impl `imp` is a derive built into the compiler, whose body the models assume.
-/// `#[automatically_derived]` alone proves nothing: any macro, or a hand-written impl, can
-/// carry it. The derive must come from the sysroot's `core`, found by its `Clone` lang item,
-/// since a crate's name can be another's under a Cargo alias.
-fn builtin_derived(tcx: TyCtxt<'_>, imp: DefId) -> bool {
-	let expn = tcx.def_span(imp).ctxt().outer_expn_data();
-	let core = tcx.lang_items().clone_trait().map(|c| c.krate);
-	tcx.is_automatically_derived(imp)
-		&& matches!(expn.kind, ExpnKind::Macro(MacroKind::Derive, _))
-		&& expn.macro_def_id.is_some_and(|m| Some(m.krate) == core)
 }
 
 /// Whether `did` is a trait's own method, not an impl's: a call reaches its class's field, and a
