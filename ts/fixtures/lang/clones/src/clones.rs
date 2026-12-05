@@ -1185,9 +1185,14 @@ impl Clone for Bumped {
 	}
 }
 
-/// Clones of [`Bumped`] through `Option<&T>::cloned` and `Iterator::cloned`.
+/// Clones of [`Bumped`] through `Option<&T>::cloned` and `Iterator::cloned`, and of a `Vec`
+/// and an array of them, which call its `Clone` too: std copies in their place only a
+/// `TrivialClone`, which a hand-written `Clone` is not.
 pub fn marked(_: u8, data: &[u8], out: &mut Vec<u8>) {
 	let values: Vec<Bumped> = data.iter().map(|&b| Bumped(b)).collect();
 	out.extend(values.first().cloned().map(|b| b.0));
 	out.extend(values.iter().cloned().map(|b| b.0));
+	out.extend(values.clone().iter().map(|b| b.0));
+	let pair = [Bumped(data.len() as u8); 2];
+	out.extend(pair.clone().map(|b| b.0));
 }
