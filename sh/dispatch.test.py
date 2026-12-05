@@ -19,7 +19,7 @@ class SelectTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.repo = Path(self.temp.name)
+        self.repo = Path(self.temp.name).resolve()
         (self.repo / "sh").mkdir()
         shutil.copy(DISPATCH, self.repo / "sh" / "dispatch.sh")
         # The nightly workspace's members, which dispatch reads from the root manifest.
@@ -314,7 +314,7 @@ class SelectTests(unittest.TestCase):
         (self.repo / "kla/justfile").write_text(
             '[positional-arguments]\n'
             'probe first second third:\n'
-            '    @printf "%s\\n" "$PWD" "{{ invocation_directory() }}" "$@"\n'
+            '    @printf "%s\\n" "$PWD" {{ quote(invocation_directory()) }} "$@"\n'
             'next:\n'
             '    @echo next\n'
         )
