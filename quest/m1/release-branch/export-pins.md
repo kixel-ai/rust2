@@ -22,7 +22,9 @@ for an unreleased change under a released version.
 - `ffi/release/README.md`'s Adopting it runs `package.py init` from a checkout of `release`, and
   says to move a pin forward to a newer `release` commit. `init` itself still pins any commit, for
   untagged trials. A caller pinned before this change runs the old builder without the check, so
-  rollout moves each existing caller's pin to a `release` commit.
+  rollout moves each existing caller's pin to a `release` commit. The caller workflow `init`
+  writes runs the same check on a tag before it calls the builder, so a later trial pin to an
+  older builder, which lacks the check, can't be tagged either.
 - Cover a tagged build pinned to a `main`-only commit failing in facts and one pinned to a
   `release` commit passing, in `package.py`'s tests or by a real `bindings.yml` call.
 
