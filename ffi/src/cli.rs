@@ -6,7 +6,7 @@ use std::process::{Command, ExitCode};
 
 use rust2_driver::cargo::{Args, Check, Output, Wrap};
 
-use crate::config;
+use rust2_extract::config;
 
 const USAGE: &str = "usage: rust2-ffi (--out <dir> | --census <dir> | --api <file>) [--manifest-path <Cargo.toml>] [--target <triple>]... [--with <file>]... [--baseline <api.json>] [-- <cargo args>]
 
@@ -64,7 +64,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	args.cargo = ungroup(&args.cargo);
 	let mut targets = own.targets;
 	if targets.is_empty() {
-		targets.push(rustc_session::config::host_tuple().to_string());
+		targets.push(rust2_extract::host_tuple().to_string());
 	}
 	let output = match (&args.output, own.api) {
 		(Output::Dir(out), None) => (config::env::OUT, out.clone()),
@@ -77,7 +77,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	}
 	if let Some(baseline) = &own.baseline {
 		// The export's own api.json would silently replace the baseline it passed.
-		let api = output.1.join(crate::driver::API_FILE);
+		let api = output.1.join(rust2_ir::API_FILE);
 		if same_file(baseline, &api) {
 			return Err(format!(
 				"--baseline {} is the api.json the export writes: commit the baseline outside --out\n\n{USAGE}",
@@ -101,7 +101,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 		true => args.cargo.clone(),
 		false => [profile.args.clone(), args.cargo.clone()].concat(),
 	};
-	let line = facade.line();
+	let line = config::line(&facade);
 	let vars = profile.vars.join(",");
 	// A staged API's spans are relative to the workspace and cargo's home, which hold the
 	// same files at other paths on another host.
@@ -115,7 +115,7 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	// Kept beside the check's build, one file for each directory the export writes.
 	let reuse = match output.0 == config::env::OUT {
 		true => {
-			let mut hasher = rustc_data_structures::stable_hash::StableHasher::new();
+			let mut hasher = rust2_ir::StableHasher::new();
 			std::hash::Hasher::write(&mut hasher, output.1.as_os_str().as_encoded_bytes());
 			let name = format!("{:016x}.json", std::hash::Hasher::finish(&hasher));
 			let dir = rust2_driver::cargo::target_dir("rust2-ffi", Some(&args.manifest))?;
@@ -272,8 +272,8 @@ struct Rustflags {
 const ENV_MAX: usize = 32_000;
 
 impl Rustflags {
-	fn of(recorded: &crate::driver::Recorded, target: &str) -> Result<Self, String> {
-		let mut added: Vec<String> = crate::leaf::FLAGS.map(str::to_string).to_vec();
+	fn of(recorded: &rust2_extract::Recorded, target: &str) -> Result<Self, String> {
+		let mut added: Vec<String> = rust2_extract::leaf::FLAGS.map(str::to_string).to_vec();
 		added.extend(crate::wasm::flags(target)?);
 		let encoded = [recorded.flags.clone(), added.clone()].concat().join("\x1f");
 		// Windows holds at most 32,767 characters in one environment variable, and Linux
@@ -463,7 +463,7 @@ struct Checked {
 	/// The facade's package id.
 	top: String,
 	/// What cargo passes each target's crates, by the target as the check names it.
-	targets: BTreeMap<String, crate::driver::Recorded>,
+	targets: BTreeMap<String, rust2_extract::Recorded>,
 }
 
 /// The args rust2-ffi takes beyond the shared parser's.
@@ -540,7 +540,7 @@ fn facade(
 	manifest: &Path,
 	targets: &[String],
 	picks: &Picks<'_>,
-) -> Result<(config::Package, String, Checked), String> {
+) -> Result<(rust2_ir::Package, String, Checked), String> {
 	// On the first target, which records what cargo passes its crates; each other's then.
 	let (output, first) = on_target(manifest, &targets[0], picks)?;
 	let mut recorded = BTreeMap::from([(targets[0].clone(), first)]);
@@ -563,7 +563,7 @@ fn facade(
 		return Err(format!("{} has no library", top.name));
 	};
 	picks.of_facade(top)?;
-	let facade = config::Package {
+	let facade = rust2_ir::Package {
 		name: top.name.clone(),
 		lib: lib.name.replace('-', "_"),
 		version: top.version.clone(),
@@ -940,7 +940,7 @@ fn patch_key(source: &str) -> Result<String, String> {
 /// target: the consumer's rustflags, from wherever cargo reads them, which the check passes on
 /// with the export's own after them, and the rustc cargo resolved. One target a run, as cargo
 /// names it to rustc, which may not be as the export names it, such as a relative path.
-fn on_target(manifest: &Path, target: &str, picks: &Picks<'_>) -> Result<(Vec<u8>, crate::driver::Recorded), String> {
+fn on_target(manifest: &Path, target: &str, picks: &Picks<'_>) -> Result<(Vec<u8>, rust2_extract::Recorded), String> {
 	let exe = std::env::current_exe().map_err(|err| format!("finding this executable: {err}"))?;
 	let record = private_dir("record")?;
 	let env = [
@@ -952,7 +952,7 @@ fn on_target(manifest: &Path, target: &str, picks: &Picks<'_>) -> Result<(Vec<u8
 	];
 	let subcommand = ["metadata", "--format-version", "1", "--filter-platform", target];
 	let output = run_cargo(manifest, &subcommand, &env, picks).and_then(|output| {
-		let path = crate::driver::Recorded::path(&record);
+		let path = rust2_extract::Recorded::path(&record);
 		let json = std::fs::read_to_string(&path).map_err(|err| {
 			format!(
 				"cargo never queried {target} through rust2-ffi ({}: {err})",

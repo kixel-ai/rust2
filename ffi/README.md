@@ -1123,7 +1123,7 @@ returning only scalars, whose body and each `Deref`'s on the way the export prov
 their MIR, run no code but std's and the glue's in a bounded number of steps, or a
 `PartialEq` or `Hash` of a built-in derive, or std's, down to primitives. A leaf waits on no lock and
 calls no Python, so it cannot deadlock on the GIL (`Abi::leaf` in `src/abi.rs` gives the
-argument, and `src/leaf.rs` the proof). The proof reads the MIR of the profile the export
+argument, and `extract/src/leaf.rs` the proof). The proof reads the MIR of the profile the export
 checks, release by default, with every arithmetic overflow asserted, which a profile may
 turn off but a build script cannot see; a build under another profile releases the GIL
 across a leaf too ([Targets](#targets)). So `demand.start()`, which returns a field, costs
@@ -1797,7 +1797,11 @@ fails.
   Rust holds an implementation, a closure, or a reader of the isolate, each call into Rust, a
   future's poll and `cancel()` included, runs on a thread of its own, acting as the
   caller's for the handles it borrows, while the isolate's thread runs what Rust calls
-  into Dart meanwhile. Any other call runs on the isolate's thread, since nothing it waits
+  into Dart meanwhile, acting as another thread but in a call the worker waits on: a close
+  the worker's drop runs while the worker still runs finds a handle the worker borrows
+  `Thread`-borrowed, and one run after it returns finds it free. Once
+  the isolate exits, a call another thread queued for it, or queues later, aborts rather
+  than wait forever. Any other call runs on the isolate's thread, since nothing it waits
   on can call into Dart. A leaf, as Python keeps the GIL across, is a leaf call (`isLeaf`)
   to the C function on the isolate's thread, with no hop and no arena: a field read costs
   13 ns, against 31, and against 2 us while Rust holds a closure, and `demand.start()` 16,
@@ -1888,9 +1892,18 @@ static constructor checks the package's std ABI as it does the library's
 
 ## IR
 
-[`src/ir.rs`](src/ir.rs) is the API as each generator reads it, with no language decided:
-records, enums, objects, callbacks, functions, and constants of every export, each by
-its Rust path, its span, and its docs. A type is in the exact form Rust takes or returns it
+[`ir/src/ir.rs`](ir/src/ir.rs) is the API as each generator reads it, with no language
+decided: records, enums, objects, callbacks, functions, and constants of every export, each
+by its Rust path, its span, and its docs. It is the crate `rust2-ir`, which builds on stable
+Rust with what the generators share of it: `api.json`'s schema, each span as its file and
+offsets, the merge of several targets' APIs, the docs' canonical Markdown, each refusal's
+help, and the Cargo resolution the glue builds the facade with. Only
+[`extract/`](extract/src/lib.rs), the crate `rust2-extract`, uses rustc's internals (the
+`rust2-ffi` binary links it, so it still builds on the nightly): run as
+cargo's rustc, it collects the API, merges it with the other targets' and checks it against
+the baseline, and hands it to the generators in [`src/export.rs`](src/export.rs), turning
+each error they report into rustc's at its span; it also walks a wasm32 glue crate for what
+its host lacks. A type is in the exact form Rust takes or returns it
 (`&str` apart from `String`, `Box<dyn Trait>` apart from `impl Trait`), so a generator can
 borrow where Rust borrows. [`src/abi.rs`](src/abi.rs) decides the C ABI from it once,
 names and signatures, so [`src/c.rs`](src/c.rs), [`src/cpp.rs`](src/cpp.rs),
@@ -2184,8 +2197,10 @@ target but wasm32's, whose layouts its TypeScript reads.
   waker, or reader from any. Such a call from another thread waits in a queue, as Dart's
   does: the event loop runs it, through a thread-safe function, and so does a call from
   JavaScript waiting in Rust, which runs on a worker thread while JavaScript holds a token
-  Rust may call from another thread. The worker and JavaScript's thread each spin 20 µs
-  for the other before parking, so such a call costs a handoff through shared memory, not
+  Rust may call from another thread. The worker acts as JavaScript's thread for the
+  handles it borrows, and JavaScript's thread acts as another meanwhile but in a call the
+  worker waits on, so no two running threads share an identity. The worker and
+  JavaScript's thread each spin 20 µs for the other before parking, so such a call costs a handoff through shared memory, not
   a thread's wake. A wake and a drop from another thread queue the same
   way without waiting. A value or future that is not `Send` lives on a home, as a call may
   run on a worker; what a home's call queues for JavaScript, such as a wake its poll makes,

@@ -28,7 +28,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 use std::hash::Hasher;
 
-use rustc_data_structures::stable_hash::StableHasher;
+use rust2_ir::StableHasher;
 
 use crate::abi::{self, Abi, Ty, pascal};
 use crate::c::{deprecation, indent_by, strip_refs};

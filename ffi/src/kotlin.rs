@@ -28,7 +28,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 use std::hash::Hasher;
 
-use rustc_data_structures::stable_hash::StableHasher;
+use rust2_ir::StableHasher;
 
 use crate::abi::{self, Abi, Ty, pascal};
 use crate::c::{camel, indent, indent_by, strip_refs};
@@ -5078,7 +5078,7 @@ mod tests {
 				krate: "ns".into(),
 				outside: 1,
 			},
-			span: rustc_span::DUMMY_SP,
+			span: rust2_ir::SourceSpan::DUMMY,
 			on: crate::ir::On(0b01),
 			docs: String::new(),
 			deprecated: None,

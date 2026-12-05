@@ -192,7 +192,16 @@ check_package() {
 # `ci` runs `test` right after `check`, and `test` compiles each workspace with
 # clippy-driver + build.warnings=deny, so `ci` skips the duplicate `cargo clippy` pass.
 check_driver() { just driver "$([[ "$action" == ci ]] && echo lint || echo check)"; }
-check_ffi() { just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"; }
+# rust2-ir, which the generators are to build on alone, on the dev shell's stable toolchain
+# besides the ffi recipes' nightly, so it stays free of the compiler's internals.
+check_ffi() {
+    if rustc -V | grep -q nightly; then
+        echo "check: rust2-ir's stable check needs the dev shell's stable rustc, not $(rustc -V)" >&2
+        return 1
+    fi
+    cargo clippy --locked -p rust2-ir --all-targets -- -D warnings
+    just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"
+}
 check_kla() { just kla "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_release() { just release "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 check_go() { just go "$([[ "$action" == ci ]] && echo lint || echo check)"; }
