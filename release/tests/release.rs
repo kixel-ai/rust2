@@ -1400,24 +1400,24 @@ fn run_gates_a_first_release_and_publishes_the_merged_release_pr() {
 			"gate",
 			"publish alpha 0.1.0 first",
 			"tag alpha-v0.1.0",
+			"trust alpha release.yml",
 			"release alpha-v0.1.0",
 			"publish beta 0.1.0 first",
 			"tag beta-v0.1.0",
+			"trust beta release.yml",
 			"release beta-v0.1.0",
 			"publish gamma 0.1.0 first",
 			"tag gamma-v0.1.0",
-			"release gamma-v0.1.0",
-			"trust alpha release.yml",
-			"trust beta release.yml",
 			"trust gamma release.yml",
+			"release gamma-v0.1.0",
 		]
 	);
 	assert_eq!(fixture.remote_tags()["beta-v0.1.0"], landed);
 	assert_eq!(mock.state.lock().unwrap().pulls.len(), 1);
 
-	// Finished, so a rerun does nothing.
+	// Finished, so a rerun does nothing, even once the first-publish token is revoked.
 	write(&fixture.log, "");
-	mock.run(&fixture, &token).unwrap();
+	mock.run(&fixture, &[]).unwrap();
 	assert_eq!(fixture.events(), Vec::<String>::new());
 }
 
@@ -1462,6 +1462,20 @@ fn run_plans_an_untrusted_record_from_scratch() {
 		"{events:?}"
 	);
 	assert_eq!(mock.uploads(), 0);
+}
+
+#[test]
+fn run_skips_a_record_that_does_not_parse() {
+	let fixture = Fixture::gated();
+	let mock = Mock::start(&fixture);
+	fixture.publish_by_hand();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }
+");
+	fixture.edit(".rust2-release.json", "{\"base_sha\":");
+	fixture.commit("fix(alpha): tweak");
+	// The garbled record is skipped, and the plan from HEAD releases the patch.
+	mock.run(&fixture, &[]).unwrap();
+	assert_eq!(mock.uploads(), 2);
 }
 
 #[test]

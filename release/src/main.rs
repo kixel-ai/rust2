@@ -108,6 +108,7 @@ fn run(args: Vec<String>) -> Result<()> {
 				commit: commit.as_deref(),
 				notes: notes.as_deref(),
 				batch: &batch,
+				before_release: None,
 			});
 		}
 	};

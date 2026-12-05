@@ -273,14 +273,14 @@ It releases the branch checked out at `HEAD` in three steps:
      that the `--bot` account opened from `rust2-release/<branch>`, whose first parent is
      `base_sha`. A Release PR merged after the branch moved is not trusted, and is planned anew.
 
-   An untrusted record is skipped with a warning; the plan from `HEAD` covers its changes, so a
-   promotion that edits the record or bumps by hand never skips the API checks. Each trusted
-   batch missing an upload, its tag at its own commit, its GitHub Release, or (for a `bootstrap`
-   crate) its trusted publisher is finished oldest first: the `pre-release` gate, then
-   [`publish`](#publish) at that commit with the record's members, then each `bootstrap` crate's
-   Trusted Publishing registration for this repository's workflow (`GITHUB_WORKFLOW_REF`), with
-   `CARGO_REGISTRY_TOKEN`, which needs crates.io's `trusted-publishing` scope. The walk stops at
-   the newest trusted batch already finished.
+   An untrusted or unparsable record is skipped with a warning; the plan from `HEAD` covers its
+   changes, so a promotion that edits the record or bumps by hand never skips the API checks.
+   Each trusted batch missing an upload, its tag at its own commit, or its GitHub Release is
+   finished oldest first: the `pre-release` gate, then [`publish`](#publish) at that commit with
+   the record's members. Before a `bootstrap` crate's GitHub Release, its Trusted Publishing is
+   registered for this repository's workflow (`GITHUB_WORKFLOW_REF`) with `CARGO_REGISTRY_TOKEN`,
+   which needs crates.io's `trusted-publishing` scope, so a finished batch needs no token once it
+   is revoked. The walk stops at the newest trusted batch already finished.
 2. **Plan and bump `HEAD`** in a scratch worktree (into the workspace's own target directory), as
    [`bump`](#bump) does, then write the record of each crate whose next version is not published,
    and commit both as `--bot` (its `noreply` email, so GitHub maps it to the account). A crate the
@@ -326,6 +326,7 @@ jobs:
           fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
       - uses: dtolnay/rust-toolchain@stable
+      - uses: cachix/install-nix-action@v31
       - run: nix run github:kixel-ai/rust2#release -- run --bot '${{ steps.app.outputs.app-slug }}[bot]'
         env:
           GITHUB_TOKEN: ${{ steps.app.outputs.token }}

@@ -125,13 +125,10 @@ impl Run<'_> {
 		format!("rust2-release/{}", self.branch)
 	}
 
-	/// The record at `rev`, if it has one.
-	fn record_at(&self, rev: &str) -> Result<Option<Record>> {
-		let Ok(text) = git(&self.root, &["show", &format!("{rev}:{}", self.record_path())]) else {
-			return Ok(None);
-		};
-		let record = serde_json::from_str(&text).with_context(|| format!("parsing {RECORD} at {rev}"))?;
-		Ok(Some(record))
+	/// The record at `rev`, if it has one, or why it does not parse.
+	fn record_at(&self, rev: &str) -> Option<std::result::Result<Record, serde_json::Error>> {
+		let text = git(&self.root, &["show", &format!("{rev}:{}", self.record_path())]).ok()?;
+		Some(serde_json::from_str(&text))
 	}
 
 	/// Publish every unfinished batch whose record is trusted, oldest first, each at its own
@@ -150,8 +147,14 @@ impl Run<'_> {
 		)?;
 		let mut pending = Vec::new();
 		for sha in log.lines() {
-			let Some(record) = self.record_at(sha)? else {
-				continue;
+			let record = match self.record_at(sha) {
+				None => continue,
+				Some(Ok(record)) => record,
+				// The bot writes only records that parse, so this one came from elsewhere.
+				Some(Err(e)) => {
+					eprintln!("warning: not trusting {RECORD} at {sha}, which does not parse ({e}); planning from HEAD covers it");
+					continue;
+				}
 			};
 			if let Err(why) = self.verify(sha, &record)? {
 				eprintln!("warning: not trusting {RECORD} at {sha}, which {why}; planning from HEAD covers it");
@@ -175,16 +178,22 @@ impl Run<'_> {
 			}
 			eprintln!("publishing {} at {sha}", batch.join(", "));
 			self.gate()?;
+			// A bootstrapped crate's trusted publisher is registered before its GitHub Release, so
+			// a finished batch needs no CARGO_REGISTRY_TOKEN to recognize once it is revoked.
+			let bootstrap: Vec<&str> = record.crates.iter().filter(|m| m.bootstrap).map(|m| m.name.as_str()).collect();
+			let trust = (!bootstrap.is_empty()).then(|| Trust::from_env(self.options.index)).transpose()?;
+			let register = |name: &str| match &trust {
+				Some(trust) if bootstrap.contains(&name) => trust.register(name),
+				_ => Ok(()),
+			};
 			publish::publish(publish::Options {
 				manifest: self.options.manifest,
 				index: self.options.index,
 				commit: Some(&sha),
 				notes: None,
 				batch: &batch,
+				before_release: Some(&register),
 			})?;
-			for member in record.crates.iter().filter(|m| m.bootstrap) {
-				Trust::from_env(self.options.index)?.register(&member.name)?;
-			}
 			self.tags.take();
 		}
 		Ok(())
@@ -240,8 +249,8 @@ impl Run<'_> {
 		Ok(Ok(()))
 	}
 
-	/// Whether every member of the batch at `sha` is on the index, tagged at `sha`, released on
-	/// GitHub, and, if it bootstrapped, trusted for OIDC publishing.
+	/// Whether every member of the batch at `sha` is on the index, tagged at `sha`, and released
+	/// on GitHub, which a bootstrapped crate is only once its trusted publisher is registered.
 	fn finished(&self, sha: &str, record: &Record) -> Result<bool> {
 		for member in &record.crates {
 			let tag = format!("{}-v{}", member.name, member.version);
@@ -253,7 +262,6 @@ impl Run<'_> {
 				.any(|e| e.vers == member.version)
 				|| self.tags()?.get(&tag).map(String::as_str) != Some(sha)
 				|| !self.github()?.release_exists(&tag)?
-				|| (member.bootstrap && !Trust::from_env(self.options.index)?.registered(&member.name)?)
 			{
 				return Ok(false);
 			}
@@ -396,6 +404,7 @@ impl Run<'_> {
 				commit: Some(&sha),
 				notes: None,
 				batch: &batch,
+				before_release: None,
 			})?;
 			return Ok(text);
 		}
@@ -423,7 +432,7 @@ impl Run<'_> {
 					&format!("refs/heads/{release_branch}"),
 				],
 			)?;
-			if self.record_at("FETCH_HEAD")?.as_ref() == Some(&record) {
+			if self.record_at("FETCH_HEAD").and_then(Result::ok).as_ref() == Some(&record) {
 				eprintln!("the Release PR {} is current", pull.html_url);
 				return Ok(text);
 			}
