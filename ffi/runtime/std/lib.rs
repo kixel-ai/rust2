@@ -108,7 +108,8 @@ pub enum Status {
 	Thread = 4,
 	/// A handle a call lent is borrowed exclusively or moved out.
 	Lent = 5,
-	/// A handle lent from another outlived it.
+	/// A handle lent from another is invalid: the other was borrowed exclusively, moved out,
+	/// or freed since.
 	Outlived = 6,
 	/// A value that is not `Send` is used on another thread than the one that made it.
 	NotSend = 7,

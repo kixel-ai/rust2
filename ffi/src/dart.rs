@@ -3450,7 +3450,7 @@ impl<'a> Gen<'a> {
 		}
 		let pull = pull.map(|(item, twin)| (item, twin.replace(HOST, &host)));
 		if export.call.status().is_some() && abi::holds(function) {
-			self.holders.insert(c_name.clone(), abi::holder(function, &host));
+			self.holders.insert(export.held.clone(), abi::holder(function, &host));
 		}
 
 		let text = self.function_docs(function, text);

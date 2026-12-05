@@ -245,6 +245,9 @@ pub(crate) struct Export {
 	/// thread Rust owns, which the value then stays on. A binding with no thread that stays
 	/// put calls that one.
 	pub(crate) homed: bool,
+	/// The C name `<prefix>_status_holder` gives a borrow its call holds past a check: its
+	/// own, whichever twin a binding calls.
+	pub(crate) held: String,
 }
 
 impl Export {
@@ -1531,6 +1534,7 @@ impl<'a> Abi<'a> {
 				ret: Ty::Void,
 			};
 			return Export {
+				held: name.clone(),
 				call: Sig {
 					name,
 					params,
@@ -1562,6 +1566,7 @@ impl<'a> Abi<'a> {
 		};
 		params.extend(status);
 		Export {
+			held: name.clone(),
 			call: Sig { name, params, ret },
 			future: None,
 			named,

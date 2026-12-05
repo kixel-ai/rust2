@@ -148,7 +148,7 @@ async function threads(): Promise<void> {
 	} catch (e) {
 		moved = (e as Error).message;
 	}
-	ok(moved === "api_Counter_offset: a handle's value was moved out", `a receiver disposed while held: ${moved}`);
+	ok(moved === "Counter.offset: a handle's value was moved out", `a receiver disposed while held: ${moved}`);
 	ok(Counter.get(replacement!) === 100, "the object made meanwhile is untouched");
 
 	const conversionLog = Logger.new$(new CountLog());
@@ -286,7 +286,7 @@ async function threads(): Promise<void> {
 	})();
 	ok(Tally.holdDropping(tally, closing, barrier) === 0, "a tally borrowed while a close it queued runs is untouched");
 	ok(closing.closes === 1, "the implementation was closed during the call");
-	ok(overlapped === "api_Tally_bump: a handle is borrowed on another thread", `a close using what its call borrows: ${overlapped}`);
+	ok(overlapped === "Tally.bump: a handle is borrowed on another thread", `a close using what its call borrows: ${overlapped}`);
 	ok(Tally.bump(tally) === 1, "the tally is free once the call returns");
 	tally[Symbol.dispose]();
 	barrier[Symbol.dispose]();

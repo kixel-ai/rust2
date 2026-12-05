@@ -314,7 +314,21 @@ export function alloc(size: number, align: number): number {
 /** Throw unless the call `what` wrote no status at `p`: a run-time check failed. */
 export function status(p: number, what: string): void {
 	const n = dv().getInt32(p, true);
-	if (n !== 0) throw statusError(n, what);
+	if (n !== 0) throw statusError(n, what, holder());
+}
+
+/** What holds each borrow a call takes past it, as an error names it, by the C name `<prefix>_status_holder` gives. */
+let holders: Readonly<Record<string, string>> = {};
+
+/** What holds the borrow the check that failed last met, if `<prefix>_status_holder` names one: the call the binding made, or its C name. */
+function holder(): string | undefined {
+	const p = w[`${prefix}_status_holder`]() as number;
+	if (p === 0) return undefined;
+	const m = mem();
+	let end = p;
+	while (m[end] !== 0) end++;
+	const c = loose.decode(m.subarray(p, end));
+	return Object.hasOwn(holders, c) ? holders[c] : c;
 }
 
 /**
@@ -475,7 +489,7 @@ export class Handle<T extends string = string> {
 				s.d++;
 				w[this.k.drop!](this.p, st);
 				s.d--;
-				status(st, this.k.drop!);
+				status(st, `${this.k.name}[Symbol.dispose]`);
 			} catch (e) {
 				this.closed = false;
 				if (this.n === UNREGISTERED) this.evict();
@@ -1521,6 +1535,7 @@ export type Glue = {
 	readonly stdAbi: number;
 	readonly target: number;
 	readonly imports: Record<string, (...args: never[]) => unknown>;
+	readonly holders: Readonly<Record<string, string>>;
 };
 
 /**
@@ -1576,6 +1591,7 @@ async function instantiate(source: Source, glue: Glue): Promise<void> {
 	bytes = new Uint8Array(0);
 	prefix = glue.prefix;
 	space = glue.space;
+	holders = glue.holders;
 	exports._initialize?.();
 	if (exports[`${prefix}_contract`]() !== BigInt.asIntN(64, glue.contract)) {
 		throw new Error(`${glue.file} and the module are from different builds`);

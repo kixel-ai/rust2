@@ -79,6 +79,11 @@ pub(crate) struct Output {
 	pub(crate) names: BTreeMap<String, String>,
 	pub(crate) files: Vec<(String, String)>,
 	pub(crate) glue: String,
+	/// React Native's names of what a failed check names, which its JSI module throws: the
+	/// TypeScript member each C function serves, and what holds a borrow each function's
+	/// call takes past it, each by C name.
+	pub(crate) hosts: HashMap<String, String>,
+	pub(crate) holders: BTreeMap<String, String>,
 }
 
 /// Names a type may not take: a file beside it, case aside, as a case-insensitive file
@@ -222,6 +227,8 @@ pub(crate) struct NodeSig {
 	pub(crate) ret: (Ty, Cross),
 	/// The type each handle parameter is of, by name, which its error once closed names.
 	pub(crate) names: Vec<String>,
+	/// What a failed check's error names the call by: its TypeScript member.
+	pub(crate) what: String,
 	/// Whether it waits on nothing JavaScript serves, so the addon runs it at once.
 	pub(crate) direct: bool,
 }
@@ -431,6 +438,8 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 		locked: BTreeMap::new(),
 		errors: Vec::new(),
 		wrapped: BTreeSet::new(),
+		hosts: HashMap::new(),
+		holders: BTreeMap::new(),
 	};
 	g.locked = crate::lock::types(abi, &g.classes);
 	g.items();
@@ -502,6 +511,16 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 		let _ = writeln!(index.body, "export {{ {} }};", renames.join(", "));
 	}
 	let std_abi = crate::glue::STD_ABI;
+	// Each C name is an identifier, which keys an object unquoted.
+	let holders = match g.holders.is_empty() {
+		true => String::new(),
+		false => {
+			let entries: Vec<String> = (g.holders.iter())
+				.map(|(c, holder)| format!("{c}: \"{holder}\""))
+				.collect();
+			format!(" {} ", entries.join(", "))
+		}
+	};
 	if jsi {
 		let _ = write!(
 			out,
@@ -521,7 +540,7 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 	} else {
 		let _ = write!(
 			out,
-			"\n/**\n * Compile and instantiate the module `cargo build --target {TARGET} --features web` made of\n * the crate this binding was generated with, from `source`, before any other call: its\n * bytes, a `Response` such as `fetch` gives, a compiled `WebAssembly.Module`, or its URL.\n * By default it is `{p}.wasm` beside this module, as the package holds it, whose URL Vite\n * and webpack follow into the bundle. A runtime with source phase imports passes\n * `import source module from \"<package>/{p}.wasm\"`.\n */\nexport function load(source: rt.Source = new URL(\"./{p}.wasm\", import.meta.url)): Promise<void> {{\n\treturn rt.load(source, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, stdAbi: {std_abi}, target: {}, imports: g.imports }});\n}}\n\n{}",
+			"\n/**\n * Compile and instantiate the module `cargo build --target {TARGET} --features web` made of\n * the crate this binding was generated with, from `source`, before any other call: its\n * bytes, a `Response` such as `fetch` gives, a compiled `WebAssembly.Module`, or its URL.\n * By default it is `{p}.wasm` beside this module, as the package holds it, whose URL Vite\n * and webpack follow into the bundle. A runtime with source phase imports passes\n * `import source module from \"<package>/{p}.wasm\"`.\n */\nexport function load(source: rt.Source = new URL(\"./{p}.wasm\", import.meta.url)): Promise<void> {{\n\treturn rt.load(source, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, stdAbi: {std_abi}, target: {}, imports: g.imports, holders: {{{holders}}} }});\n}}\n\n{}",
 			mask.trailing_zeros(),
 			index.body
 		);
@@ -621,14 +640,27 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 			names: g.locked,
 			files,
 			glue: String::new(),
+			hosts: g.hosts,
+			holders: g.holders,
 		});
 	}
 	if node {
-		let glue = crate::node::glue(p, &space, &g.rust, &g.calls, &g.externs, &g.frees, &g.kind_frees);
+		let glue = crate::node::glue(
+			p,
+			&space,
+			&g.rust,
+			&g.calls,
+			&g.externs,
+			&g.frees,
+			&g.kind_frees,
+			&g.holders,
+		);
 		return Ok(Output {
 			names: g.locked,
 			files,
 			glue,
+			hosts: HashMap::new(),
+			holders: BTreeMap::new(),
 		});
 	}
 	let glue = format!(
@@ -649,6 +681,8 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 		names: g.locked,
 		files,
 		glue,
+		hosts: HashMap::new(),
+		holders: BTreeMap::new(),
 	})
 }
 
@@ -857,6 +891,12 @@ struct Gen<'a> {
 	errors: Vec<String>,
 	/// Each wrapper the glue defines, which passes a C function's floats through memory.
 	wrapped: BTreeSet<String>,
+	/// The TypeScript name a failed check's error names a call of each C function by, by
+	/// its C name.
+	hosts: HashMap<String, String>,
+	/// What holds a borrow each function's call takes past it, as an error names it, by
+	/// the function's C name, which `<prefix>_status_holder` gives.
+	holders: BTreeMap<String, String>,
 }
 
 impl<'a> Gen<'a> {
@@ -1331,6 +1371,7 @@ impl<'a> Gen<'a> {
 			ret: (ret.clone(), self.cross(ret)),
 			names,
 			direct: false,
+			what: self.hosts.get(name).cloned().unwrap_or_else(|| name.to_string()),
 		};
 		self.calls.insert(name.to_string(), sig);
 	}
@@ -1680,11 +1721,13 @@ impl<'a> Gen<'a> {
 					format!("\"{c_}_free\"")
 				}
 			};
+			let class = self.class(&c);
 			if abi.checked[i] {
 				let status = Ty::Out(Box::new(Ty::Status));
+				self.hosts
+					.insert(format!("{c_}_drop"), format!("{class}[Symbol.dispose]"));
 				self.called(&format!("{c_}_drop"), &[handle, status], &Ty::Void);
 			}
-			let class = self.class(&c);
 			let drop = match abi.checked[i] {
 				true => format!(", drop: \"{c_}_drop\""),
 				false => String::new(),
@@ -2323,7 +2366,8 @@ impl Gen<'_> {
 			}
 		};
 		if status && !self.node {
-			lines.push(format!("rt.status(s$, \"{name}\");"));
+			let what = self.hosts.get(name).map_or(name.as_str(), String::as_str);
+			lines.push(format!("rt.status(s$, \"{what}\");"));
 		}
 		ret
 	}
@@ -2478,6 +2522,7 @@ impl Gen<'_> {
 				ret: (ret.clone(), self.cross(ret)),
 				names: vec![String::new(); params.len()],
 				direct: false,
+				what: String::new(),
 			};
 			self.externs.insert(name.to_string(), sig);
 			return name.to_string();
@@ -2549,6 +2594,9 @@ impl Gen<'_> {
 		let wrapper = format!("{}_x_{}", self.space, self.bare(name));
 		if !self.wrapped.insert(wrapper.clone()) {
 			return wrapper;
+		}
+		if let Some(host) = self.hosts.get(name).cloned() {
+			self.hosts.insert(wrapper.clone(), host);
 		}
 		// The wrapper's own signature, each float through a pointer.
 		let mut through: Vec<Ty> = Vec::new();
@@ -3261,6 +3309,19 @@ impl Gen<'_> {
 			false => Ty::In(Box::new(c_ty.clone())),
 		};
 		let status = abi.value_status(ty);
+		// Each names the call by its member.
+		for (suffix, member) in [
+			("to_string", "toString"),
+			("debug", "debug"),
+			("clone", "clone"),
+			("eq", "eq"),
+			("hash", "hash"),
+			("cmp", "cmp"),
+			("partial_cmp", "partialCmp"),
+		] {
+			self.hosts
+				.insert(format!("{c_}_{suffix}"), format!("{}.{member}", self.class(c)));
+		}
 		// The signature of the trait's C function `what`, taking `params`, then a status if
 		// its receiver's handles are checked.
 		let sig = |what: &str, params: &[&Ty], ret: Ty, status: bool| Sig {
@@ -3610,6 +3671,18 @@ impl Gen<'_> {
 
 		taken.insert(member.clone());
 		crate::lock::function(&mut self.locked, function, &member);
+		// Its TypeScript name, which a failed check's error names each of its calls by.
+		let host = match owner {
+			Some(Ty::Struct(c) | Ty::Enum(c) | Ty::Handle { name: c, .. }) => format!("{}.{member}", self.class(c)),
+			_ => member.clone(),
+		};
+		let future = export.future.iter().flat_map(|f| [&f.start.name, &f.poll.name]);
+		for c in [&c_name, &call_name].into_iter().chain(future) {
+			self.hosts.insert(c.clone(), host.clone());
+		}
+		if export.call.status().is_some() && abi::holds(function) {
+			self.holders.insert(export.held.clone(), abi::holder(function, &host));
+		}
 		let local = match RESERVED.contains(&member.as_str()) {
 			true => format!("{member}$"),
 			false => member.clone(),

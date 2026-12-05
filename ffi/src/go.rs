@@ -3020,7 +3020,7 @@ impl<'a> Gen<'a> {
 			_ => member.clone(),
 		};
 		if export.call.status().is_some() && abi::holds(function) {
-			self.holders.insert(c_name.clone(), abi::holder(function, &host));
+			self.holders.insert(export.held.clone(), abi::holder(function, &host));
 		}
 
 		// A tuple of one returned whole is its element, written through its one out pointer.

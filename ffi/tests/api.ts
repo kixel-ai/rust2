@@ -523,7 +523,7 @@ export function checks(): void {
 	// A draft borrows its ledger exclusively: the ledger refuses any other use meanwhile.
 	const ledger = Ledger.new();
 	const draft = unwrap(Ledger.edit(ledger));
-	borrowed(() => Ledger.published(ledger), "api_Ledger_published: a handle is borrowed exclusively", "a lent ledger refuses a read");
+	borrowed(() => Ledger.published(ledger), "Ledger.published: a handle is borrowed exclusively by the value Ledger.edit returned", "a lent ledger refuses a read");
 	close(draft);
 	close(ledger);
 	// Each counter moves in, so a later call throws.
@@ -687,7 +687,7 @@ export async function futures(): Promise<void> {
 	const other = Channel.new();
 	const held = Channel.recv(other);
 	const sender = Channel.clone(other);
-	borrowed(() => close(other), "api_Channel_drop: a handle is already borrowed", "a dispose under an awaiting call");
+	borrowed(() => close(other), "Channel[Symbol.dispose]: a handle is already borrowed by an unfinished future of Channel.recv", "a dispose under an awaiting call");
 	Channel.send(sender, enc("held"));
 	check(text(await within(held, "a receive the dispose left")) === "held", "the awaiting call ends as it would");
 	close(other);
@@ -994,7 +994,7 @@ export async function closedObjects(): Promise<void> {
 	// Rust refuses a drop under a borrow, and changes nothing; disposed after, it closes.
 	const editing = Registry.new(Counter.new("e", 4));
 	const edited = Registry.edit(editing, (counter) => {
-		borrowed(() => close(editing), "api_Registry_drop: a handle is already borrowed", "a dispose in a closure the call lends");
+		borrowed(() => close(editing), "Registry[Symbol.dispose]: a handle is already borrowed by a running call of Registry.edit", "a dispose in a closure the call lends");
 		return Counter.get(counter) === 4;
 	});
 	check(edited, "the call whose object a dispose failed on runs on");

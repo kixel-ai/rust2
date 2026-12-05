@@ -616,7 +616,7 @@ static partial class Script
 		// Refused under a Rust borrow, it leaves the object open.
 		var ledger = api.Ledger.New();
 		var draft = ledger.Edit();
-		const string borrowed = "Ledger.Dispose: a handle is already borrowed";
+		const string borrowed = "Ledger.Dispose: a handle is already borrowed by the value Ledger.Edit returned";
 		Throws<InvalidOperationException>(ledger.Dispose, "a dispose under a borrow throws", e => e.Message == borrowed);
 		// Two disposes under the borrow both throw: one meeting the other's crossing waits out
 		// its refusal rather than report the object disposed.
@@ -665,7 +665,7 @@ static partial class Script
 		var latch = api.Latch.Default();
 		latch.Set(5);
 		Race(latch, l => l.Get() == 5, "Latch.Dispose: a handle is already borrowed", null);
-		Race(api.Token.New(5), t => t.Id == 5, "Token.Dispose: a handle is already borrowed", "api_Token_id_get: a handle's value was moved out");
+		Race(api.Token.New(5), t => t.Id == 5, "Token.Dispose: a handle is already borrowed", "Token.Id: a handle's value was moved out");
 		Check(api.Lib.Dropped() == before + 1, "a dispose racing calls drops Rust's value once");
 	}
 
@@ -893,7 +893,7 @@ static partial class Script
 			var other = api.Channel.New();
 			var held = other.Recv();
 			var sender = other.Clone();
-			Throws<InvalidOperationException>(other.Dispose, "a dispose under a pending call throws", e => e.Message == "Channel.Dispose: a handle is already borrowed");
+			Throws<InvalidOperationException>(other.Dispose, "a dispose under a pending call throws", e => e.Message == "Channel.Dispose: a handle is already borrowed by an unfinished future of Channel.Recv");
 			sender.Send(Utf8("held"));
 			Check(_Text(await held) == "held", "the pending call ends as it would");
 			other.Dispose();

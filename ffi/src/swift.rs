@@ -2560,7 +2560,7 @@ impl<'a> Gen<'a> {
 		};
 		let body = body.replace(HOST, &host);
 		if status && abi::holds(function) {
-			self.holders.insert(c_name.clone(), abi::holder(function, &host));
+			self.holders.insert(export.held.clone(), abi::holder(function, &host));
 		}
 		let omitted = left.iter().map(usize::to_string).collect::<Vec<_>>().join(",");
 		self.locked.insert(

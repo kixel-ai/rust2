@@ -22,6 +22,7 @@ pub(crate) fn glue(
 	externs: &BTreeMap<String, NodeSig>,
 	frees: &BTreeSet<String>,
 	kinds: &[String],
+	holders: &BTreeMap<String, String>,
 ) -> String {
 	// The glue's own C functions, `{space}_*`, which the web's wasm exports for its host to
 	// call, are reached here through the tables below, so the addon exports none of them.
@@ -38,6 +39,7 @@ pub(crate) fn glue(
 		params,
 		ret,
 		direct,
+		what: String::new(),
 	};
 	calls.insert(format!("{prefix}_buf_free"), sig(vec![buf.clone()], void, false));
 	calls.insert(format!("{prefix}_buf_copy"), sig(vec![buf.clone()], buf.clone(), true));
@@ -68,7 +70,20 @@ pub(crate) fn glue(
 		#[unsafe(no_mangle)]\n\
 		pub unsafe extern \"C\" fn napi_register_module_v1(env: runtime::Env, exports: runtime::Value) -> runtime::Value {{\n\
 		\tunsafe {{ runtime::register(env, exports, CALLS, EXTERNS, FREES) }}\n\
-		}}\n\n{rust}"
+		}}\n\n\
+		/// The error of the call `what`, whose check failed with status `s`, naming what holds\n\
+		/// the borrow it met if known.\n\
+		#[cold]\n\
+		#[inline(never)]\n\
+		#[allow(dead_code, reason = \"an API may check no handle\")]\n\
+		fn status_error(s: i32, what: &str) -> String {{\n\
+		\tlet why = rt::Status::of(s).map_or(\"an unknown status\", rt::Status::message);\n\
+		\tmatch holder() {{\n\
+		\t\tSome(holder) => format!(\"{{what}}: {{why}} by {{holder}}\"),\n\
+		\t\tNone => format!(\"{{what}}: {{why}}\"),\n\
+		\t}}\n\
+		}}\n{holder}\n{rust}",
+		holder = crate::abi::holder_fn(holders),
 	);
 	let mut table = Vec::new();
 	for (i, (name, sig)) in calls.iter().enumerate() {
@@ -197,7 +212,10 @@ fn stub(out: &mut String, i: usize, name: &str, sig: &NodeSig, free: bool) {
 		));
 	}
 	if status {
-		lines.push(format!("if s != 0 {{\n\treturn cx.failed(s, \"{name}\");\n}}"));
+		lines.push(format!(
+			"if s != 0 {{\n\treturn cx.throw(&status_error(s, \"{}\"));\n}}",
+			sig.what
+		));
 	}
 	let ret = match cross {
 		Cross::Void => "cx.undefined()".to_string(),

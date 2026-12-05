@@ -213,14 +213,14 @@ inline void status(jsi::Runtime &rt, ::std::int32_t s, const char *what) {
 	    "a handle is already borrowed",
 	    "a handle is borrowed on another thread",
 	    "a handle a call lent is borrowed exclusively or moved out",
-	    "a handle lent from another outlived it: the other was borrowed exclusively, moved out, or freed",
+	    "a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again",
 	    "a value that is not Send is used on another thread than the one that made it",
 	};
 	if (s == 0) {
 		return;
 	}
 	const char *text = s >= 1 && s <= 7 ? statuses[s - 1] : "an unknown status";
-	error(rt, ::std::string(what) + ": " + text);
+	error(rt, ::std::string(what) + ": " + text + c_held());
 }
 
 // Throw that the library's target lacks `what`, unless it is one of `on`'s.
@@ -533,7 +533,7 @@ struct kind {
 	const char *name;
 	void (*free)(void *);
 	void (*drop)(void *, ::std::int32_t *);
-	// The C function `drop` calls, which a failed status names.
+	// What a failed status of `drop` names the call: its dispose.
 	const char *dropping;
 };
 

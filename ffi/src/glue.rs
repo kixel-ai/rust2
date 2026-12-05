@@ -888,7 +888,7 @@ impl Crate<'_> {
 		// a thread of its own; the first error in this order fails the export.
 		let packages = self.packages();
 		let (packages, rest, facade) = (&packages, &rest, &self.cargo.facade);
-		let (cpp, kotlin, python, swift, go, dart, csharp, web, react_native, node, jsi) = std::thread::scope(|s| {
+		let (cpp, kotlin, python, swift, go, dart, csharp, web, react_native, node) = std::thread::scope(|s| {
 			let cpp = s.spawn(|| crate::cpp::headers(rest, packages));
 			let kotlin = s.spawn(|| crate::kotlin::generate(self.abi, packages, contract));
 			let python = s.spawn(|| crate::python::generate(rest, packages, contract));
@@ -897,14 +897,16 @@ impl Crate<'_> {
 			let dart = s.spawn(|| crate::dart::generate(rest, packages, contract));
 			let csharp = s.spawn(|| crate::csharp::generate(rest, packages, contract));
 			let web = s.spawn(|| crate::web::generate(rest, facade, contract));
-			let react_native = s.spawn(|| crate::web::react_native(rest, facade, contract));
-			let node = s.spawn(|| crate::web::node(rest, facade, contract));
-			let jsi = s.spawn(|| {
+			// The JSI module throws the errors React Native's TypeScript names, so it follows.
+			let react_native = s.spawn(|| {
+				let rn = crate::web::react_native(rest, facade, contract)?;
 				let mask = crate::web::native_mask(rest.api);
-				(mask != 0)
-					.then(|| crate::jsi::generate(rest, packages, mask))
-					.transpose()
+				let jsi = (rn.as_ref())
+					.map(|rn| crate::jsi::generate(rest, packages, mask, &rn.hosts, &rn.holders))
+					.transpose()?;
+				Ok::<_, String>((rn, jsi))
 			});
+			let node = s.spawn(|| crate::web::node(rest, facade, contract));
 			Ok::<_, String>((
 				join(cpp)?,
 				join(kotlin)?,
@@ -916,9 +918,9 @@ impl Crate<'_> {
 				join(web)?,
 				join(react_native)?,
 				join(node)?,
-				join(jsi)?,
 			))
 		})?;
+		let (react_native, jsi) = react_native;
 		let mut names: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>> = [
 			("C", c),
 			("C++", cpp.names),

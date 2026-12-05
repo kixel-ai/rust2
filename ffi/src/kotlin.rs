@@ -3172,7 +3172,7 @@ impl<'a> Gen<'a> {
 			None => member.trim_matches('`').to_string(),
 		};
 		if export.call.status().is_some() && abi::holds(function) {
-			self.holders.insert(c_name.clone(), abi::holder(function, &host));
+			self.holders.insert(export.held.clone(), abi::holder(function, &host));
 		}
 
 		let mut n = 0;
