@@ -1,5 +1,6 @@
 # The ABI of rust2-std: each #[repr(C)] item it defines, which ffi/tests/abi.rs renders
-# from its source. A change to any bumps ABI and the crate's minor version.
+# from its source. Once crates.io holds a version of an ABI, a change to any bumps ABI and
+# the crate's minor version.
 abi 2
 dart.rs: # [ repr ( C ) ] struct Table { major : i32 , minor : i32 , functions : * const Entry , }
 dart.rs: # [ repr ( C ) ] struct Entry { name : * const c_char , function : * const c_void , }
