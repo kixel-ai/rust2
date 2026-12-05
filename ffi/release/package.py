@@ -3580,8 +3580,10 @@ class Logcat:
     """What the device logs under the app's tag, Flutter's or React Native's, and any crash of
     the consumer app, from now on."""
 
+    # The tag the app logs what it prints under, and the app it is.
+    tag, what = "flutter", "Flutter app"
+
     def __init__(self, device, tag="flutter", what="Flutter app"):
-        # The tag the app logs what it prints under, and the app it is.
         self.tag, self.what = tag, what
         # From the log's last line, as `flutter run` reads it: Android 7's emulator may refuse
         # to clear its log.
