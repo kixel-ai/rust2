@@ -16,11 +16,10 @@ On a Windows host with `mise`, `mise install` at the repository root gets every 
   - Swift only if [ffi-swift](/quest/m0/windows-checks/ffi-swift.md) finds a pinned Windows toolchain that works.
   - The inputs the dev shells pass outside `PATH`, set in the mise `[env]`:
     - `NETSTANDARD_REF`, which the default C# fixture reads;
-    - `RUST2_CLANG`, which names Clang 23's `clang++` for the C wasm header and C++ lifetime checks;
-    - `RUST2_TS_SYSROOT`, the driver shells' MIR sysroot.
-    Dispatch's Windows environment check requires all three to be set. The fixtures keep their behavior for an unset `RUST2_TS_SYSROOT`, because the nightly's "Fixtures without the sysroot" step clears it on purpose to build std from source.
+    - `RUST2_CLANG`, which names Clang 23's `clang++` for the C wasm header and C++ lifetime checks.
+    `RUST2_TS_SYSROOT`, the driver shells' prebuilt MIR sysroot, is a Nix build and stays unset on Windows. ts and ffi then build std from source, the path the nightly's "Fixtures without the sysroot" step already exercises.
   - Leave out nixfmt and Lean, which have no native Windows build. Dispatch refuses the lanes that need them.
-- **Drift lint**: give `flake.nix` an output listing each mirrored tool's version. Have `sh/check-toolchains.py`, which already compares the Rust pins, compare that output with the mise config too. Run it where Nix is, which includes the merge queue. On Windows, dispatch refuses it when `flake.lock`, `flake.nix` or the mise config changed.
+- **Drift lint**: give `flake.nix` an output listing each mirrored tool's version, and compare it with the mise config in a lint step of its own. Run it where Nix is, which includes the merge queue. On Windows, dispatch refuses it when `flake.lock`, `flake.nix` or the mise config changed. `sh/check-toolchains.py` keeps comparing the Rust pins without Nix, so that check still runs on every host.
 - Exclusions such as nixfmt and Lean live in that one lint as named exceptions with a reason, so each refusal has one source.
 - Document the Windows entry point (`mise exec -- quest gate just ci`) next to the Nix one in `CONTRIBUTING.md` and the root `AGENTS.md`.
 - Measure a cold `mise install` (time and disk), and a warm `just ci` on a lint-only diff, before and after.
