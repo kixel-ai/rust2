@@ -359,7 +359,8 @@ impl<'tcx> Futures<'tcx> {
 		// `Pin<Box<dyn Future<Output = output> + Send>>`.
 		let future_of = |output: Ty<'tcx>| {
 			let lang = tcx.lang_items();
-			let future = ty::ExistentialTraitRef::new(tcx, lang.future_trait()?, ty::List::<ty::GenericArg<'tcx>>::empty());
+			let future =
+				ty::ExistentialTraitRef::new(tcx, lang.future_trait()?, ty::List::<ty::GenericArg<'tcx>>::empty());
 			let output = ty::ExistentialProjection::new(
 				tcx,
 				lang.future_output()?,
