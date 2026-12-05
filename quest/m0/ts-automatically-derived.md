@@ -21,7 +21,7 @@ Evidence: `ts/src/lower/library.rs:834`'s `clone_only_copies`, from [kixel-ai/ru
   - A built-in-derive check would refuse those and break the mapping.
   - The raw marker still lets an annotated hand-written conversion be replaced by its input.
   - Check those sites against wasm-bindgen's macro provenance instead: the impl's span must expand from wasm-bindgen's macro.
-- `driver/lean/src/lower.rs:2477`'s `builtin_derived` and `ffi/src/collect.rs`'s are near-duplicates. Reuse one through the drivers' shared front end (`driver/`) if it fits.
+- `driver/lean/src/lower.rs:2477`'s `builtin_derived` and `ffi/extract/src/collect.rs`'s are near-duplicates. Reuse one through the drivers' shared front end (`driver/`) if it fits.
 - Add differential fixture cases, run against native Rust, that reach the lowering shortcuts. A direct call of an annotated `Clone` or `PartialEq` lowers its body already, so it would pass before the fix. Cover:
   - `Option<&T>::cloned` of a `Copy` type whose annotated `Clone` changes the value
   - a `HashSet` lookup across two fieldless variants whose annotated `PartialEq` calls them equal and whose hashes match

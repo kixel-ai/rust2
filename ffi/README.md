@@ -1883,7 +1883,8 @@ by its Rust path, its span, and its docs. It is the crate `rust2-ir`, which buil
 Rust with what the generators share of it: `api.json`'s schema, each span as its file and
 offsets, the merge of several targets' APIs, the docs' canonical Markdown, each refusal's
 help, and the Cargo resolution the glue builds the facade with. Only
-[`extract/`](extract/src/lib.rs), the crate `rust2-extract`, links rustc's internals: run as
+[`extract/`](extract/src/lib.rs), the crate `rust2-extract`, uses rustc's internals (the
+`rust2-ffi` binary links it, so it still builds on the nightly): run as
 cargo's rustc, it collects the API, merges it with the other targets' and checks it against
 the baseline, and hands it to the generators in [`src/export.rs`](src/export.rs), turning
 each error they report into rustc's at its span; it also walks a wasm32 glue crate for what
