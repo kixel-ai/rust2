@@ -104,10 +104,6 @@ Why this shape, from the audit's survey of 2026's tools:
 - This is also how [m3's unsafe policy](/quest/m3/README.md) compiles an `unsafe`-heavy
   crate behind its public API (rule 4).
 
-moq's [`rs2ts-js`](https://github.com/moq-dev/moq/blob/main/quest/m5/rs2ts-js.md) and
-[`rs2ts-wasm2js`](https://github.com/moq-dev/moq/blob/main/quest/m5/rs2ts-wasm2js.md) still
-record the superseded decision; they are moq's tree's to update.
-
 Decided with the maintainer on 2026-12-04, in /quest-import: ✅ the gate's report shows
 shipped bytes three ways: the stock package, per-crate modules where available, and a
 caller-sized relink exporting only the names a bundle uses
