@@ -246,7 +246,8 @@ a rerun resumes from:
    `environment` claim of its OIDC token (none when the job has no environment), with
    `CARGO_REGISTRY_TOKEN`, which needs crates.io's `trusted-publishing` scope. A released crate so
    always trusts the workflow, however the release ran, and a finished release needs no token once
-   it is revoked. Then create the tag's GitHub Release (`GITHUB_REPOSITORY`, `GITHUB_TOKEN`, and
+   it is revoked. A first release, or recreating its lost GitHub Release, so has to run in the
+   release workflow with `CARGO_REGISTRY_TOKEN`. Then create the tag's GitHub Release (`GITHUB_REPOSITORY`, `GITHUB_TOKEN`, and
    `GITHUB_API_URL` when not github.com) unless it exists, its notes the `--notes` file's text, then
    GitHub's generated notes since the crate's previous tag. A prerelease version makes a
    prerelease, and no crate's release becomes the repository's Latest.
