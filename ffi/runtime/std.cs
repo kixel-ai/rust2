@@ -602,11 +602,8 @@ public static unsafe partial class Ffi
 	public static readonly void* PayloadTag = (void*)Marshal.AllocHGlobal(1);
 
 	/// The C payload future of `run`, whose finished task, holding its output or exception,
-	/// is the payload Rust hands back to `Payload`.
-	public static CPayloadFuture PayloadFuture<T>(Func<CancellationToken, Task<T>> run) => DroppedFuture(run);
-
-	/// The C payload future of `run`, of any output, whose payload Rust only drops.
-	public static CPayloadFuture DroppedFuture(Func<CancellationToken, Task> run) =>
+	/// is the payload Rust hands back to `Payload` or only drops.
+	public static CPayloadFuture PayloadFuture(Func<CancellationToken, Task> run) =>
 		new CPayloadFuture { poll = Callbacks.PayloadPoll, free = Callbacks.FutureFree, data = Give(new ForeignFuture(run)) };
 
 	/// The task a payload Rust handed back holds, the payload now the caller's: the one the

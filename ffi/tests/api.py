@@ -21,7 +21,6 @@ import os
 import struct
 import sys
 import sysconfig
-import typing
 import threading
 import typing
 import weakref

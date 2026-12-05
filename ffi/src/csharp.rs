@@ -382,8 +382,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t/// library throws before any is allocated, rather than leaking it.\n\
 		\tinternal static global::Rust2.Std.Ffi.CWaker Waker(Action wake) => global::Rust2.Std.Ffi.Waker(wake);\n\n\
 		\tinternal static global::Rust2.Std.Ffi.CForeignFuture Future(Func<CancellationToken, Task> run) => global::Rust2.Std.Ffi.Future(run);\n\n\
-		\tinternal static global::Rust2.Std.Ffi.CPayloadFuture PayloadFuture<T>(Func<CancellationToken, Task<T>> run) => global::Rust2.Std.Ffi.PayloadFuture(run);\n\n\
-		\tinternal static global::Rust2.Std.Ffi.CPayloadFuture DroppedFuture(Func<CancellationToken, Task> run) => global::Rust2.Std.Ffi.DroppedFuture(run);\n\n\
+		\tinternal static global::Rust2.Std.Ffi.CPayloadFuture PayloadFuture(Func<CancellationToken, Task> run) => global::Rust2.Std.Ffi.PayloadFuture(run);\n\n\
 		\tinternal static void* Give(object target) => global::Rust2.Std.Ffi.Give(target);\n\n",
 		std_abi = crate::glue::STD_ABI,
 	);
@@ -921,7 +920,7 @@ impl<'a> Gen<'a> {
 			}
 			Type::Waker => format!("global::Rust2.Std.Ffi.Lower({e})"),
 			Type::Future => format!("Native.Future({e})"),
-			Type::PayloadFuture(returned) => payload_future(*returned, e),
+			Type::PayloadFuture(_) => format!("Native.PayloadFuture({e})"),
 			Type::Callback(i, _) => {
 				self.vtable(*i);
 				format!("Native.Lower_{}({e})", abi.callback(*i))
@@ -949,7 +948,8 @@ impl<'a> Gen<'a> {
 	fn lift(&mut self, ty: &Type, e: &str) -> String {
 		let abi = self.abi;
 		match ty {
-			Type::Unit | Type::Payload => "default".to_string(),
+			Type::Unit => "default".to_string(),
+			Type::Payload => unreachable!("a payload is only returned"),
 			Type::Bool => format!("({e} != 0)"),
 			Type::Int(_) | Type::F32 | Type::F64 => e.to_string(),
 			Type::NonZero(int) => {
@@ -2505,7 +2505,7 @@ impl<'a> Gen<'a> {
 				let give = match ty {
 					Type::Waker => format!("Native.Waker({e})"),
 					Type::Future => format!("Native.Future({e})"),
-					Type::PayloadFuture(returned) => payload_future(*returned, e),
+					Type::PayloadFuture(_) => format!("Native.PayloadFuture({e})"),
 					Type::Callback(i, _) => {
 						self.vtable(*i);
 						format!("Native.Lower_{}({e})", abi.callback(*i))
@@ -3120,15 +3120,6 @@ impl Member {
 		}
 		out.push_str("\t}\n\n");
 		out
-	}
-}
-
-/// The C payload future of the C# task function `e`: its task's outcome becomes the payload,
-/// whose output the call returns if `returned`, and Rust only drops otherwise.
-fn payload_future(returned: bool, e: &str) -> String {
-	match returned {
-		true => format!("Native.PayloadFuture({e})"),
-		false => format!("Native.DroppedFuture({e})"),
 	}
 }
 

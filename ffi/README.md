@@ -1234,8 +1234,8 @@ caller imports it with no ignores.
   never inside a wake: a wake from any thread queues the future's token and writes a byte
   to a socket the loop reads, without the GIL, or during a call on the loop's own thread,
   writes nothing and schedules the loop's dispatch once the call returns. Cancelling the task frees the future and
-  loses nothing. The call polls it once before suspending, but for one generic over its input
-  future's output, whose value may itself be a Rust future, and a future is awaited once,
+  loses nothing. The call polls it once before suspending, except one generic over its input
+  future's output, whose value may itself be a Rust future. A future is awaited once,
   as a coroutine is. Futures and wakers run on asyncio's event loop alone: an await or a
   `Waker` where none runs, as under trio, raises `RuntimeError` saying so.
 - An **awaitable Python implements** is an `Awaitable[None]`, such as a coroutine, passed
