@@ -482,11 +482,12 @@ each language, published once by rust2, so two exports in one program share it: 
 - **Depending.** An export's package requires at least the version of its language's std
   package the builder's checkout holds, up to the next ABI's first version, which Gradle's
   module metadata makes strict, so two exports on different ABIs fail to resolve rather than
-  at run time. That version merged
-  to main before any release could pin that checkout, and it has every helper the export's
-  binding uses. A tagged build checks that rust2 has released a version in that range
+  at run time. A tagged build checks that rust2 has released a version in that range
   (`package.py std --published`, and `--central-published` for the Kotlin package beside the
-  Maven repository), since main may hold a version no std release has published yet. Go's
+  Maven repository), since main may hold a version no std release has published yet. It checks
+  the version, not its contents, and main may change an unreleased version until a release
+  publishes it, so a release pins a rust2 commit whose std versions a std release published as
+  that commit holds them. Go's
   requirement is exactly the checkout's version, which Go's module mirror must serve, since Go
   reads a required version's `go.mod` even where it selects a newer one; `package.py go` refuses an
   export's `go.mod` pinning a newer one: bump the rust2 pin instead.
@@ -517,10 +518,10 @@ compiles it:
   [`std/`](std) records what npm packs instead: its declarations, `web.d.ts`, and the SHA-256
   of each other file, `web.json`, which the `api_web_package` fixture holds to the checkout's
   build (`UPDATE_EXPECT=1 just ffi test api_web_package` refreshes them). `std --check`
-  compares that record with the base's, refusing a change under a version npm holds, and, once
-  npm holds a version of the ABI's line, type-checks each use of the base's declarations
+  compares that record with the base's, refusing a change under a version npm holds, and
+  type-checks each use of the declarations of the newest version npm holds on the ABI's line
   against the new ones ([`web_abi.mjs`](web_abi.mjs)), so a removed export or an incompatible
-  signature needs the next ABI.
+  signature needs the next ABI, while one no release holds yet may still change.
 - **Depending on it.** A binding takes `^<version>` as a peer, which asks for the app's one
   copy, and the app adds it as its own dependency to pin that copy, since npm may resolve a
   conflicting peer out of range, pnpm may install a copy per parent, and Yarn installs no

@@ -1355,8 +1355,7 @@ STD_EXPORTED = ("web",)
 def std_web_check(base, version, previous):
     """Fail if `@rust2/std` at `version` packs other files than the base's record of `previous`,
     its version at `base`, under that version once npm holds it, or if its declarations break a
-    caller of the base's on the same ABI line once npm holds a version of that line, which a new
-    patch may not."""
+    caller of the newest version npm holds on its ABI's line, which a new patch may not."""
     ours = {name: (STD_WEB / name).read_bytes() for name in STD_WEB_RECORD}
     theirs = {}
     for name in STD_WEB_RECORD:
@@ -1368,14 +1367,18 @@ def std_web_check(base, version, previous):
     if ours == theirs:
         return
     abi = std_parts("web", version)[0]
-    released = [v for v in std_npm_versions() if re.fullmatch(rf"0\.{abi}\.(0|[1-9][0-9]*)", v)]
+    npm = std_npm_versions()
+    released = sorted((v for v in npm if re.fullmatch(rf"0\.{abi}\.(0|[1-9][0-9]*)", v)), key=lambda v: int(v.split(".")[2]))
     if version == previous and version in released:
         changed = sorted(name for name in STD_WEB_RECORD if ours[name] != theirs[name])
         raise SystemExit(f"the web std package changes since {base} ({', '.join(changed)}) under its released version "
                          f"there, {version}: bump its patch in {STD_VERSIONS}")
-    if released and std_parts("web", previous)[0] == abi and ours["web.d.ts"] != theirs["web.d.ts"]:
-        std_web_compatible(theirs["web.d.ts"], ours["web.d.ts"], f"the web std package {version}",
-                           f"{previous}'s at {base}")
+    # Against what callers hold, not the base's, which may add what no release has yet.
+    if released:
+        newest = released[-1]
+        declarations = std_npm_declarations(newest, npm[newest])
+        if ours["web.d.ts"] != declarations:
+            std_web_compatible(declarations, ours["web.d.ts"], f"the web std package {version}", f"{newest}'s on npm")
 
 
 def std_web_record(tarball, what, update=False):
@@ -1383,6 +1386,18 @@ def std_web_record(tarball, what, update=False):
     `ffi/release/std` records, its declarations whole and the SHA-256 of each other file, and
     nothing else: each entry an ordinary file at its own canonical path under `package/`, since
     npm publishes the tarball whole. With `update`, write the record from it instead."""
+    for name, contents in std_web_files(tarball, what).items():
+        if update:
+            (STD_WEB / name).write_bytes(contents)
+        elif (STD_WEB / name).read_bytes() != contents:
+            raise SystemExit(f"{what} packs other files than {STD_WEB} records: a change to std.ts needs "
+                             f"UPDATE_EXPECT=1 just ffi test api_web_package, and the next web version in "
+                             f"{STD_VERSIONS} once npm holds this one")
+
+
+def std_web_files(tarball, what):
+    """The record of `tarball`, an `@rust2/std` npm tarball, by its file under `ffi/release/std`,
+    failing on an entry npm would not publish as the record names it."""
     files = {}
     with tarfile.open(fileobj=io.BytesIO(tarball), mode="r:gz") as tar:
         for member in tar.getmembers():
@@ -1398,13 +1413,7 @@ def std_web_record(tarball, what, update=False):
         raise SystemExit(f"{what} packs no std.d.ts")
     declarations = files.pop("std.d.ts")
     digests = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
-    record = {"web.d.ts": declarations, "web.json": (json.dumps(digests, indent=2, sort_keys=True) + "\n").encode()}
-    for name, contents in record.items():
-        if update:
-            (STD_WEB / name).write_bytes(contents)
-        elif (STD_WEB / name).read_bytes() != contents:
-            raise SystemExit(f"{what} packs other files than {STD_WEB} records: a change to std.ts needs the next "
-                             f"web version in {STD_VERSIONS}, and UPDATE_EXPECT=1 just ffi test api_web_package")
+    return {"web.d.ts": declarations, "web.json": (json.dumps(digests, indent=2, sort_keys=True) + "\n").encode()}
 
 
 def std_npm():
@@ -1415,13 +1424,23 @@ def std_npm():
     hosted = std_npm_versions().get(version)
     if hosted is None:
         return "new"
+    std_web_record(std_npm_tarball(version, hosted), f"npm's {STD_NAME} {version}")
+    return "published"
+
+
+def std_npm_tarball(version, hosted):
+    """The tarball of npm's `version`, by `hosted`, its metadata, checked against its integrity."""
     with urllib.request.urlopen(hosted["dist"]["tarball"], timeout=60) as response:
         tarball = response.read()
     algorithm, _, digest = hosted["dist"]["integrity"].partition("-")
     if algorithm != "sha512" or base64.b64encode(hashlib.sha512(tarball).digest()).decode() != digest:
         raise SystemExit(f"npm's {STD_NAME} {version} tarball does not match its integrity {hosted['dist']['integrity']}")
-    std_web_record(tarball, f"npm's {STD_NAME} {version}")
-    return "published"
+    return tarball
+
+
+def std_npm_declarations(version, hosted):
+    """The declarations of npm's `version`, by `hosted`, its metadata."""
+    return std_web_files(std_npm_tarball(version, hosted), f"npm's {STD_NAME} {version}")["web.d.ts"]
 
 
 def std_npm_versions():
@@ -1935,9 +1954,7 @@ def std_central():
     """`new` if Central serves no POM of this checkout's Kotlin std package's version, which
     std.yml then builds and publishes, or else `published`: its classes, which a newer compiler
     would compile to other bytes, are never rebuilt once published."""
-    version = std_version("kotlin")
-    path = "/".join([*STD_MAVEN_GROUP.split("."), STD_MAVEN_ARTIFACT, version, f"{STD_MAVEN_ARTIFACT}-{version}.pom"])
-    return "published" if fetch_found(f"{CENTRAL}/{path}") else "new"
+    return "published" if std_released("kotlin", std_version("kotlin")) else "new"
 
 
 def std_central_published():

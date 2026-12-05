@@ -1187,9 +1187,10 @@ class Std(unittest.TestCase):
             git("init", "-q")
             git("add", ".")
             git("commit", "-q", "-m", "base")
-            npm = {}
+            npm, declared = {}, {"0.1.0": read, "0.1.2": read}
             with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_WEB", record),
-                  mock.patch.object(package, "std_npm_versions", lambda: npm)):
+                  mock.patch.object(package, "std_npm_versions", lambda: npm),
+                  mock.patch.object(package, "std_npm_declarations", lambda version, _: declared[version])):
                 package.std_web_check("HEAD", "0.1.0", "0.1.0")
                 # Until npm holds a version of the ABI's line, main changes it freely.
                 (record / "web.json").write_bytes(b'{"std.js": "1"}\n')
@@ -1216,6 +1217,16 @@ class Std(unittest.TestCase):
                                 package.std_web_check("HEAD", "0.1.1", "0.1.0")
                 # A new ABI may break its callers.
                 package.std_web_check("HEAD", "0.2.0", "0.1.0")
+                # Callers hold only npm's newest on the line, not what the base added since.
+                npm = {"0.1.0": {}, "0.1.2": {}}
+                declared["0.1.2"] = read + b"export declare const added: number;\n"
+                (record / "web.d.ts").write_bytes(declared["0.1.2"] + b"export declare const unreleased: number;\n")
+                git("commit", "-qam", "unreleased")
+                (record / "web.d.ts").write_bytes(declared["0.1.2"])
+                package.std_web_check("HEAD", "0.1.3", "0.1.3")
+                (record / "web.d.ts").write_bytes(read)
+                with self.assertRaisesRegex(SystemExit, "added"):
+                    package.std_web_check("HEAD", "0.1.3", "0.1.3")
 
     def test_web_publishes_only_the_recorded_files(self):
         def tarball(files, extra=(), form=tarfile.PAX_FORMAT):
@@ -1423,7 +1434,7 @@ class Std(unittest.TestCase):
         for served, state in ((None, "new"), (b"<project/>", "published")):
             with mock.patch.object(package, "fetch_found", return_value=served) as fetched:
                 self.assertEqual(package.std_central(), state)
-            self.assertEqual(fetched.call_args.args[0],
+            self.assertEqual(fetched.call_args_list[0].args[0],
                              f"{package.CENTRAL}/ai/kixel/rust2-std/{version}/rust2-std-{version}.pom")
 
     def test_a_tagged_build_needs_a_kotlin_package_on_central_in_its_range(self):
