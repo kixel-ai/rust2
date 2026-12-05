@@ -25,3 +25,8 @@ Decided 2026-12-01 (maintainer, /quest-run, on [kixel-ai/rust2#1146](https://git
 Decided 2026-12-02 (maintainer, /quest-import, [kixel-ai/rust2#1252](https://github.com/kixel-ai/rust2/issues/1252)):
 
 - ✅ Per-language `std` packages share only `0.<ABI>` with `rust2-std` and advance their patch versions independently for language-specific fixes. Generated bindings declare a minimum compatible version (`>=0.<ABI>.<patch>, <0.<ABI+1>.0` or each registry's equivalent) derived from the language package they target, keeping the shared ABI check and single-runtime rule (rejected: tie every language package to `rust2-std`'s full `0.<ABI>.<patch>` version).
+
+Decided 2026-12-04 (maintainer, /quest-run, on [kixel-ai/rust2#1309](https://github.com/kixel-ai/rust2/pull/1309#issuecomment-7418566058)), for Go only:
+
+- ✅ Go's std module is `rust2.kixel.ai/std`, a vanity path whose `go-import` page names this repository's `ffi/runtime/go/std` with Go 1.25's subdirectory field, tagged with that subdirectory as prefix (rejected: the bare `github.com/kixel-ai/rust2/...` path; shipping std in each export's GOPROXY artifact).
+- ✅ Its major version is the ABI, `v1.<patch>.0` at `rust2.kixel.ai/std` and `vN.<patch>.0` at `/vN` for ABI N≥2, in place of `0.<ABI>.<patch>`, as Go bounds a requirement by its major path alone. A binding requires exactly its rust2 checkout's version, since Go reads a required version's `go.mod` even where it selects a newer one (rejected: a per-ABI path such as `.../std/abi1` at `0.<ABI>.<patch>`).

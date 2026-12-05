@@ -726,6 +726,8 @@ go-module dir main:
         "$out/target/release/libmoq.a" "$dir/export/rt/$lib"
     cp {{ main }} "$dir/main.go"
     printf 'module moqtest\n\ngo 1.24\n\nrequire moq v0.0.0\n\nreplace moq => ./export\n' > "$dir/go.mod"
+    # rust2-std's Go module as this checkout has it, which the module proxy may not hold yet.
+    printf 'go 1.24\n\nuse (\n\t.\n\t./export\n\t%s\n)\n' "$PWD/runtime/go/std" > "$dir/go.work"
 
 # Install @rust2/std, as this rust2-ffi holds it, into <dir>'s node_modules as npm would, with a package.json beside it, through which Deno resolves it.
 [private]

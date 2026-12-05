@@ -1,12 +1,9 @@
-# [M] Go std package
+# [XS] Go std package host
 
 ## Goal
 
-A pure-Go `std` package holds `ffi/runtime/rt.go`'s shared types. The cgo calls and the `#cgo LDFLAGS` linking each family's archive stay in that family's module.
+`rust2.kixel.ai` serves [`ffi/release/site`](/ffi/release/site), whose `go-import` page names rust2-std's Go module `rust2.kixel.ai/std` (the directory `ffi/runtime/go/std`, tagged `ffi/runtime/go/std/v<version>`), so `go get rust2.kixel.ai/std` and Go's module mirror resolve it. Until then std.yml's Go job tags each version but fails asking the mirror for it, and no tagged export's Go module resolves.
 
-## Plan
+## Waiting
 
-- Follow the [epic](/quest/m1/ffi-rs/std-packages/README.md): the package holds only what is the same in every export, frees through the value's owner, and follows the epic's `0.<ABI>` + independent patch versioning and dependency-floor rules.
-- The family's generated binding imports it instead of writing the runtime under its prefix, and `ffi/release/package.py` publishes it per the epic.
-- Each ABI gets its own module path (such as `.../std/abi1`), since `go.mod` sets only a minimum version and `go get -u` or another module's requirement would otherwise move an ABI 1 binding to `v0.2.x`, which the ABI check rejects. Patch updates within one ABI still flow.
-
+- Maintainer (PC): Host `ffi/release/site` at `rust2.kixel.ai` (kixel.ai's DNS is on Cloudflare). From a rust2 checkout on main: `nix shell nixpkgs#wrangler -c wrangler login` with the Cloudflare account holding kixel.ai; `nix shell nixpkgs#wrangler -c wrangler pages project create rust2-kixel-ai --production-branch main`; `nix shell nixpkgs#wrangler -c wrangler pages deploy ffi/release/site --project-name rust2-kixel-ai --branch main`; then in the Cloudflare dashboard, Workers & Pages, `rust2-kixel-ai`, Custom domains, set up `rust2.kixel.ai`, which adds the proxied CNAME `rust2` to `rust2-kixel-ai.pages.dev`. Redeploy whenever `site/` changes (a new ABI's `std/v<N>.html`). Verify: `curl -s 'https://rust2.kixel.ai/std?go-get=1' | grep go-import` prints the meta tag; then re-run std.yml's failed Go job, if any.
