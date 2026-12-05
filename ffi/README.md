@@ -1758,7 +1758,8 @@ fails.
   future's poll and `cancel()` included, runs on a thread of its own, acting as the
   caller's for the handles it borrows, while the isolate's thread runs what Rust calls
   into Dart meanwhile, acting as another thread but in a call the worker waits on: a close
-  the worker's drop runs then finds a handle the worker borrows `Thread`-borrowed. Once
+  the worker's drop runs while the worker still runs finds a handle the worker borrows
+  `Thread`-borrowed, and one run after it returns finds it free. Once
   the isolate exits, a call another thread queued for it, or queues later, aborts rather
   than wait forever. Any other call runs on the isolate's thread, since nothing it waits
   on can call into Dart. A leaf, as Python keeps the GIL across, is a leaf call (`isLeaf`)

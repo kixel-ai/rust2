@@ -202,7 +202,7 @@ pub unsafe fn nursery(object: *mut c_void, len: usize) -> *mut *mut c_void {
 pub struct Home {
 	port: i64,
 	isolate: usize,
-	/// The native port the isolate's exit listener posts to, which [`exit`] closes.
+	/// The native port the isolate's exit listener posts to, which [`exited`] closes.
 	exit: i64,
 	/// Whether the isolate exited: nothing queued then or later runs.
 	exited: AtomicBool,
@@ -299,17 +299,22 @@ impl Home {
 	}
 
 	/// Queue `task` for a wait in a call from Dart to run, and tell the event loop to run
-	/// it if none does first, returning whether the isolate is alive to.
-	fn push(&self, task: Task) -> bool {
+	/// it if none does first: once the isolate exited, it is abandoned unrun.
+	fn push(&self, task: Task) {
 		self.lock().push_back(task);
 		self.ready.notify_all();
 		// After the task is queued, so either this sees the exit or the exit's abandon sees
 		// the task.
 		if self.exited.load(Ordering::SeqCst) {
 			self.abandon();
-			return false;
+			return;
 		}
-		self.post(RUN)
+		// A port that refuses the post closed with its isolate, which runs nothing more,
+		// though it may have run the task first, from a wait in a call.
+		if !self.post(RUN) {
+			self.exited.store(true, Ordering::SeqCst);
+			self.abandon();
+		}
 	}
 
 	/// Drop each queued task unrun, a call's waiter told it was abandoned.
@@ -358,9 +363,9 @@ impl Home {
 			done: Mutex::new(false),
 			ran: Condvar::new(),
 		});
-		if !self.push(Task::Call(job.clone())) {
-			rt::fail(what, "the Dart isolate it calls into has exited");
-		}
+		// An isolate that exited abandoned the job, unless it ran first: its outcome below
+		// says which.
+		self.push(Task::Call(job.clone()));
 		// A home runs meanwhile what the Dart it calls asks of the values it holds.
 		if !rt::Thread::serve_until(|| *job.done.lock().unwrap_or_else(|e| e.into_inner())) {
 			let mut done = job.done.lock().unwrap_or_else(|e| e.into_inner());
@@ -423,20 +428,25 @@ impl Home {
 		let stand = rt::Stand::default();
 		let was = ACTING.replace(stand.id());
 		let mut tasks = self.lock();
+		let mut ended = false;
 		loop {
+			// Once the worker is done, this thread is itself again for what is left.
+			if !ended && done.load(Ordering::Acquire) {
+				ended = true;
+				ACTING.set(was);
+			}
 			if let Some(task) = tasks.pop_front() {
 				drop(tasks);
 				// SAFETY: the caller's contract.
 				unsafe { self.run(task) };
 				tasks = self.lock();
-			} else if done.load(Ordering::Acquire) {
+			} else if ended {
 				break;
 			} else {
 				tasks = self.ready.wait(tasks).unwrap_or_else(|e| e.into_inner());
 			}
 		}
 		drop(tasks);
-		ACTING.set(was);
 	}
 }
 

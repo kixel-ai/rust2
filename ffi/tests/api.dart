@@ -679,6 +679,9 @@ Future<void> futures() async {
   dropping.cancel();
   check(dropLog.lines == 1, "a cancel calls into the implementation its future's drop holds");
 
+  check(dropLog.closes == 1, 'a cancel closes the implementation its future held');
+  await cancelled(dropping, 'a cancelled future that never finishes completes with Cancelled');
+
   // A call made while Rust holds an implementation runs on a worker acting as the isolate's
   // thread, which meanwhile acts as another: a close the call queues runs there, so its use
   // of the tally the call still borrows is refused rather than racing the call.
@@ -702,8 +705,6 @@ Future<void> futures() async {
   check(tally.bump() == 1, 'the tally is free once the call returns');
   tally.close();
   barrier.close();
-  check(dropLog.closes == 1, 'a cancel closes the implementation its future held');
-  await cancelled(dropping, 'a cancelled future that never finishes completes with Cancelled');
 
   // A value that is not Send lives on a home, a thread Rust owns, which runs each call on
   // it: the isolate's thread may change between turns of its event loop, and a call runs
