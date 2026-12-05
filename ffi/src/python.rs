@@ -31,10 +31,10 @@ use std::hash::Hasher;
 use rustc_data_structures::stable_hash::StableHasher;
 
 use crate::abi::{self, Abi, Ty, pascal};
-use crate::c::deprecation;
+use crate::c::{deprecation, indent_by, strip_refs};
 use crate::doc;
 use crate::ir::{Access, Family, Function, Int, Literal, On, Order, Param, Receiver, Traits, Type};
-use crate::kotlin::{indent_by, rust_c, strip_refs};
+use crate::kotlin::rust_c;
 
 const RUNTIME: &str = include_str!("../runtime/rt.py");
 /// The `rust2_std` package's module, which the export writes beside its own for rust2's tests,

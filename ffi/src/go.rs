@@ -48,13 +48,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Ty, pascal};
-use crate::c::c_int;
+use crate::c::{c_int, indent, strip_nested_refs};
 use crate::doc;
 use crate::ir::{
 	Access, Closure, Collection, Function, Home, Int, Literal, On, Order, Param, Receiver, Traits, Type, Variant,
 };
-use crate::kotlin::indent;
-use crate::swift::strip_refs;
 
 const RUNTIME: &str = include_str!("../runtime/rt.go");
 const CONVERSIONS: &str = include_str!("../runtime/ffi_cgo.go");
@@ -357,7 +355,7 @@ fn thrown(abi: &Abi<'_>, classes: &BTreeMap<String, BTreeSet<String>>) -> BTreeM
 		.chain(&api.functions);
 	let mut keys = BTreeMap::new();
 	for function in all {
-		let Some(err) = function.err.as_ref().map(strip_refs) else {
+		let Some(err) = function.err.as_ref().map(strip_nested_refs) else {
 			continue;
 		};
 		if matches!(err.base(), Type::Record(_) | Type::Enum(_) | Type::Object(_)) {
@@ -1613,7 +1611,7 @@ impl<'a> Gen<'a> {
 	/// its Go name, as `call` begins, with ctx: an `iter.Seq2` named `All`, deprecated as
 	/// `function` is.
 	fn stream(&mut self, function: &Function, item: &Type, next: &str, call: &str) -> Method {
-		let item = strip_refs(item);
+		let item = strip_nested_refs(item);
 		let go = self.go(&item);
 		// An object is already a pointer, nil for none; any other item is one's target.
 		let value = match item.base() {
@@ -2994,10 +2992,10 @@ impl<'a> Gen<'a> {
 		// The empty payload of a future of nothing Go passed returns nothing.
 		let oks: Vec<Type> = match &function.ok {
 			Type::Unit | Type::Payload => Vec::new(),
-			Type::Tuple(elements) => elements.iter().map(strip_refs).collect(),
-			ok => vec![strip_refs(ok)],
+			Type::Tuple(elements) => elements.iter().map(strip_nested_refs).collect(),
+			ok => vec![strip_nested_refs(ok)],
 		};
-		let err = function.err.as_ref().map(strip_refs);
+		let err = function.err.as_ref().map(strip_nested_refs);
 		let mut results: Vec<String> = oks.iter().map(|ty| self.go(ty)).collect();
 		// A call that takes an object, as its receiver or held in any value it takes,
 		// returns an error once that object is closed, as one taking text or a char does

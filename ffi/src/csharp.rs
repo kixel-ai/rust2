@@ -1596,7 +1596,7 @@ impl<'a> Gen<'a> {
 
 	/// The exception class an error of `ty` throws as.
 	fn exception(&mut self, ty: &Type) -> String {
-		let ty = crate::kotlin::strip_refs(ty);
+		let ty = crate::c::strip_refs(ty);
 		// By the C name's key, an identifier where Rust's spelling of a tuple is none.
 		let spelled = match &ty {
 			Type::Str | Type::String => "String".to_string(),
@@ -2813,11 +2813,11 @@ impl<'a> Gen<'a> {
 		let exprs: Vec<String> = args.iter().flat_map(|a| a.exprs.clone()).collect();
 		let afters: Vec<String> = args.iter().flat_map(|a| a.after.clone()).collect();
 		// The empty payload of a future of nothing C# passed returns nothing.
-		let ok = match crate::kotlin::strip_refs(&function.ok) {
+		let ok = match crate::c::strip_refs(&function.ok) {
 			Type::Payload => Type::Unit,
 			ok => ok,
 		};
-		let err = function.err.as_ref().map(crate::kotlin::strip_refs);
+		let err = function.err.as_ref().map(crate::c::strip_refs);
 		let exception = err.as_ref().map(|e| self.exception(e));
 
 		// The call itself, its result, and what follows it.
@@ -3016,12 +3016,12 @@ impl<'a> Gen<'a> {
 	fn lift_outs(&mut self, declared: &Type, ok: &Type) -> String {
 		match declared {
 			Type::Tuple(elements) if elements.len() == 1 => {
-				let lifted = self.lift(&crate::kotlin::strip_refs(&elements[0]), "o_out0");
+				let lifted = self.lift(&crate::c::strip_refs(&elements[0]), "o_out0");
 				format!("new {}({lifted})", self.cs(ok))
 			}
 			Type::Tuple(elements) => {
 				let lifted: Vec<String> = (elements.iter().enumerate())
-					.map(|(n, e)| self.lift(&crate::kotlin::strip_refs(e), &format!("o_out{n}")))
+					.map(|(n, e)| self.lift(&crate::c::strip_refs(e), &format!("o_out{n}")))
 					.collect();
 				format!("({})", lifted.join(", "))
 			}

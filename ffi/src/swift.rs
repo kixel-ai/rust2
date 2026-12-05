@@ -29,11 +29,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Ty, pascal};
+use crate::c::{camel, indent, strip_nested_refs};
 use crate::doc;
 use crate::ir::{
 	Access, Closure, Collection, Family, Function, Int, Literal, Mutability, On, Order, Param, Receiver, Type,
 };
-use crate::kotlin::{camel, indent};
 
 const RUNTIME: &str = include_str!("../runtime/rt.swift");
 
@@ -762,7 +762,7 @@ impl<'a> Gen<'a> {
 				.chain([&function.ok])
 				.chain(&function.err);
 			for ty in types {
-				crate::ir::each(&strip_refs(ty), &mut |ty| {
+				crate::ir::each(&strip_nested_refs(ty), &mut |ty| {
 					if let Type::Tuple(elements) = ty
 						&& elements.len() > 1
 						&& self.unique(ty)
@@ -1528,7 +1528,7 @@ impl<'a> Gen<'a> {
 		if self.unique(item) {
 			return;
 		}
-		let element = self.sw(&strip_refs(item));
+		let element = self.sw(&strip_nested_refs(item));
 		let rust = method.path.join("::");
 		let mut member = "stream".to_string();
 		while members.contains(&member) {
@@ -2244,11 +2244,11 @@ impl<'a> Gen<'a> {
 		// A tuple of one returned whole is its element, written through its one out pointer.
 		// The empty payload of a future of nothing Swift passed returns nothing.
 		let ok = match &function.ok {
-			Type::Tuple(elements) if elements.len() == 1 => strip_refs(&elements[0]),
+			Type::Tuple(elements) if elements.len() == 1 => strip_nested_refs(&elements[0]),
 			Type::Payload => Type::Unit,
-			ok => strip_refs(ok),
+			ok => strip_nested_refs(ok),
 		};
-		let err = function.err.as_ref().map(strip_refs);
+		let err = function.err.as_ref().map(strip_nested_refs);
 		let thrown = err.as_ref().map(|e| self.thrown(e));
 
 		let mut inner = Vec::new();
@@ -2580,7 +2580,7 @@ impl<'a> Gen<'a> {
 			Type::Tuple(elements) if elements.len() == 1 => self.lift(ok, "c_out0_"),
 			Type::Tuple(elements) => {
 				let lifted: Vec<String> = (elements.iter().enumerate())
-					.map(|(n, e)| self.lift(&strip_refs(e), &format!("c_out{n}_")))
+					.map(|(n, e)| self.lift(&strip_nested_refs(e), &format!("c_out{n}_")))
 					.collect();
 				match self.unique(ok) {
 					true => format!("{}({})", self.sw(ok), lifted.join(", ")),
@@ -2786,18 +2786,6 @@ fn structs(abi: &Abi<'_>) -> BTreeSet<usize> {
 	(0..api.objects.len())
 		.filter(|i| !api.objects[*i].copy && !thrown.contains(i))
 		.collect()
-}
-
-/// `ty` returned: a borrow is returned as a clone, so owned.
-pub(crate) fn strip_refs(ty: &Type) -> Type {
-	match ty {
-		Type::Ref(_, inner) => strip_refs(inner),
-		Type::Option(inner) => Type::Option(Box::new(strip_refs(inner))),
-		Type::Box(inner) => Type::Box(Box::new(strip_refs(inner))),
-		Type::List(c, inner) => Type::List(*c, Box::new(strip_refs(inner))),
-		Type::Tuple(elements) => Type::Tuple(elements.iter().map(strip_refs).collect()),
-		ty => ty.clone(),
-	}
 }
 
 /// The Swift type of an integer.

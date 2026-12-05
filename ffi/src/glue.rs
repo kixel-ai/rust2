@@ -2354,7 +2354,7 @@ impl Gen<'_> {
 			self.function(function, None);
 		}
 		if !self.variants.is_empty() {
-			let variants = crate::kotlin::indent(&std::mem::take(&mut self.variants));
+			let variants = crate::c::indent(&std::mem::take(&mut self.variants));
 			self.line(format!(
 				"/// Which variant each object that is an enum holds, for the Python glue, which raises an\n/// error's own subclass by it.\n#[cfg(any(feature = \"python\", feature = \"python-abi3t\"))]\npub(crate) mod variant {{\n\tuse super::*;\n\n{variants}}}\n"
 			));

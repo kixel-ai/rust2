@@ -31,11 +31,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Sig, Ty, pascal};
+use crate::c::{camel, indent, strip_refs};
 use crate::config::Package;
 use crate::doc;
 use crate::glue::{rs, std_version};
 use crate::ir::{Access, Closure, Family, Function, Int, Literal, Type};
-use crate::kotlin::{camel, indent, strip_refs};
 
 const RUNTIME: &str = include_str!("../runtime/rt.ts");
 const RN_RUNTIME: &str = include_str!("../runtime/rt.rn.ts");

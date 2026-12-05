@@ -31,6 +31,7 @@ use std::hash::Hasher;
 use rustc_data_structures::stable_hash::StableHasher;
 
 use crate::abi::{self, Abi, Ty, pascal};
+use crate::c::{camel, indent, indent_by, strip_refs};
 use crate::doc;
 use crate::ir::{
 	Access, Api, Family, Field, Function, Int, Jni, Literal, Mutability, On, Opaque, Order, Param, Receiver, Type,
@@ -4756,16 +4757,6 @@ fn int_literal(int: Int, v: i128) -> String {
 	}
 }
 
-/// `ty` returned: a borrow is returned as a clone, so owned.
-pub(crate) fn strip_refs(ty: &Type) -> Type {
-	match ty {
-		Type::Ref(_, inner) => strip_refs(inner),
-		Type::Option(inner) => Type::Option(Box::new(strip_refs(inner))),
-		Type::Box(inner) => Type::Box(Box::new(strip_refs(inner))),
-		ty => ty.clone(),
-	}
-}
-
 /// The name of a tuple's field `k`, as `Pair`'s and `Triple`'s go on.
 fn ordinal(k: usize) -> String {
 	const ORDINALS: [&str; 12] = [
@@ -4775,19 +4766,6 @@ fn ordinal(k: usize) -> String {
 	ORDINALS
 		.get(k)
 		.map_or_else(|| format!("item{}", k + 1), |o| o.to_string())
-}
-
-/// A snake-case name in camel case: `into_label` is `intoLabel`, and `0` is `_0`.
-pub(crate) fn camel(name: &str) -> String {
-	if name.starts_with(|c: char| c.is_ascii_digit()) {
-		return format!("_{name}");
-	}
-	let pascal = pascal(name);
-	let mut chars = pascal.chars();
-	match chars.next() {
-		Some(first) => first.to_lowercase().chain(chars).collect(),
-		None => name.to_string(),
-	}
 }
 
 /// The Kotlin names of parameters, in camel case, kept apart as [`abi::distinct`] keeps
@@ -5067,27 +5045,6 @@ fn kt_string(text: &str) -> String {
 		}
 	}
 	out.push('"');
-	out
-}
-
-/// Code indented by one tab more.
-pub(crate) fn indent(code: &str) -> String {
-	indent_by(code, 1)
-}
-
-/// Code indented by `n` tabs more, but for blank lines.
-pub(crate) fn indent_by(code: &str, n: usize) -> String {
-	let tabs = "\t".repeat(n);
-	let mut out: String = code
-		.lines()
-		.map(|l| match l.is_empty() {
-			true => "\n".to_string(),
-			false => format!("{tabs}{l}\n"),
-		})
-		.collect();
-	if !code.ends_with('\n') {
-		out.pop();
-	}
 	out
 }
 

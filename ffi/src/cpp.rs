@@ -28,9 +28,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::abi::{self, Abi, Ty};
 use crate::c::decl;
+use crate::c::strip_refs;
 use crate::doc;
 use crate::ir::{Closure, Function, Int, Literal, Order, Receiver, Traits, Type};
-use crate::kotlin::strip_refs;
 
 /// `rust2/std.hpp`, the C++ runtime every export's header shares, which each includes.
 pub(crate) const RUNTIME: &str = include_str!("../runtime/std.hpp");

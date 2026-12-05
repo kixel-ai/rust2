@@ -29,10 +29,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Sig, Ty, pascal};
+use crate::c::{indent, strip_refs};
 use crate::doc;
 use crate::glue::rs;
 use crate::ir::{Access, Closure, Family, Function, Int, Literal, On, Type};
-use crate::kotlin::{indent, strip_refs};
 
 const RUNTIME: &str = include_str!("../runtime/rt.dart");
 
