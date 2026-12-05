@@ -2,7 +2,7 @@
 
 ## Goal
 
-A failed `Status` check in every binding names the host-language type and method a caller called (such as Swift's `Counter.offset` or Kotlin's `Counter.offset`) instead of the raw C symbol (`api_Counter_offset`), and `Status::Exclusive`, `Status::Borrowed`, and `Status::Outlived` name the handle or active future that holds the conflicting borrow, so an agent can fix the call from the message alone.
+A failed `Status` check in every binding names the host-language type and method a caller called (such as Swift's `Counter.offset` or Kotlin's `Counter.offset`) instead of the raw C symbol (`api_Counter_offset`), and `Status::Exclusive` and `Status::Borrowed` name the handle or active future that holds the conflicting borrow, while `Status::Outlived` tells the caller its view was invalidated and to reacquire it (no holder exists to release), so an agent can fix the call from the message alone.
 
 Non-goals: changing which calls carry `status`, which [ffi-status-stability](/quest/m1/ffi-status-stability.md) settles first.
 
