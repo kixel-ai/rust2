@@ -1201,24 +1201,9 @@ impl Paths {
 				into.entry("bytes").or_insert_with(|| dependency.into());
 			}
 		}
-		// The runtime `RUST2_STD` patches in keeps its absolute path: it is the exporter's
-		// checkout's, which lies wherever the exporter does, not beside the export.
-		fn crates_io(table: &mut toml::Table) -> Option<&mut toml::Table> {
-			table
-				.get_mut("patch")?
-				.as_table_mut()?
-				.get_mut("crates-io")?
-				.as_table_mut()
-		}
-		// A facade's own patch of the runtime is relocated like any other path.
-		let runtime = checkout
-			.then(|| crates_io(&mut table).and_then(|t| t.remove("rust2-std")))
-			.flatten();
+		// The runtime `RUST2_STD` patches in is relocated like any other path, so two checkouts
+		// that each patch in their own runtime write the same manifest and version.
 		self.relocate(&mut table)?;
-		if let Some(runtime) = runtime {
-			let into = crates_io(&mut table).expect("the patch the runtime came from");
-			into.insert("rust2-std".to_string(), runtime);
-		}
 		let table = toml::to_string(&table).map_err(|err| format!("writing the patches: {err}"))?;
 		Ok((table, checkout))
 	}
@@ -4104,6 +4089,28 @@ fn go_module_resolves_missing_parent() {
 	);
 	assert!(!root.join("new").exists());
 	assert!(!root.join("bind").exists());
+	// One in the export's own form takes this checkout's std requirement, but keeps a newer
+	// patch on its line, as a caller's pin of a fix; one requiring any other version is a
+	// caller's, kept as it is.
+	let std = crate::go::std_module();
+	let ours = format!(
+		"module example.com/bare\n\ngo 1.24\n\nrequire {std} {}\n",
+		crate::go::std_version()
+	);
+	let newer = format!("module example.com/newer\n\ngo 1.24\n\nrequire {std} v{STD_ABI}.999.0\n");
+	let other = format!("module example.com/other\n\ngo 1.24\n\nrequire {std} v0.0.1\n");
+	for (seed, want) in [
+		("module example.com/bare\n\ngo 1.24\n", &ours),
+		(&newer, &newer),
+		(&other, &other),
+	] {
+		std::fs::create_dir_all(root.join("own/go")).unwrap();
+		std::fs::write(root.join("own/go/go.mod"), seed).unwrap();
+		assert_eq!(
+			go_module(&root.join("own"), "lock").unwrap().go_mod.as_ref(),
+			Some(want)
+		);
+	}
 	let baseline = root.join("baseline.json");
 	std::fs::write(&baseline, "{}").unwrap();
 	let generated = Output {
@@ -4332,10 +4339,10 @@ fn relative_paths_climb_to_the_shared_directory() {
 	assert_eq!(lexical(Path::new("/w/./a/../export")), Path::new("/w/export"));
 }
 
-/// A facade's own patch of the runtime moves with the export; only `RUST2_STD`'s stays put.
+/// The runtime's patch moves with the export, whether the facade's or `RUST2_STD`'s.
 #[cfg(unix)]
 #[test]
-fn runtime_patches_stay_absolute_only_from_the_checkout() {
+fn runtime_patches_are_relative_to_the_export() {
 	let paths = Paths {
 		out: Some(PathBuf::from("/w/export")),
 	};
@@ -4345,7 +4352,8 @@ fn runtime_patches_stay_absolute_only_from_the_checkout() {
 	assert!(table.contains("path = \"../std\""), "{table}");
 	let (table, checkout) = paths.patch(&format!("checkout-runtime = true\n{patch}"), None).unwrap();
 	assert!(checkout);
-	assert!(table.contains("path = \"/w/std\""), "{table}");
+	assert!(table.contains("path = \"../std\""), "{table}");
+	assert!(!table.contains("checkout-runtime"), "{table}");
 }
 
 #[test]

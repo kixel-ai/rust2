@@ -706,6 +706,27 @@ Future<void> futures() async {
   tally.close();
   barrier.close();
 
+  // A future whose error is an object, which pends twice before throwing the handle its
+  // poll wrote, whose kind reads where it was caught and which Rust then takes back by
+  // value, closing it.
+  check(await api.foundLater(4) == 8, 'a fallible future returns Ok');
+  api.IoError? missing;
+  try {
+    await api.foundLater(0);
+  } on api.IoError catch (e) {
+    missing = e;
+  }
+  check(missing != null, 'a future fails with an object');
+  try {
+    api.attemptIo(0, '', false);
+    check(false, 'attemptIo fails');
+  } on api.IoError catch (sync) {
+    check(missing!.kind() == sync.kind() && missing.kind().debug() == 'NotFound', "a future's object error reads its kind");
+    sync.close();
+  }
+  check(api.failureKind(missing!) == 'NotFound', "a future's object error goes back to Rust");
+  closed(() => missing!.kind(), 'IoError', "a future's object error moved back is closed");
+
   // A value that is not Send lives on a home, a thread Rust owns, which runs each call on
   // it: the isolate's thread may change between turns of its event loop, and a call runs
   // on a worker while Rust holds an implementation. A close drops it there.
