@@ -322,6 +322,8 @@ pub struct Checker<M> {
 pub(crate) struct Bounds {
 	states: Option<usize>,
 	depth: Option<usize>,
+	/// For a second search, the deepest level the first one expanded.
+	levels: Option<usize>,
 }
 
 impl<M: Machine> Checker<M> {
@@ -333,14 +335,17 @@ impl<M: Machine> Checker<M> {
 	}
 
 	/// Admit at most `n` distinct states, ending with [`Error::Exceeded`] once a step reaches
-	/// past them and every admitted state is checked.
+	/// past them and every admitted state is checked. Like any check that stops,
+	/// [`check`](Checker::check) then searches the admitted states again to build its trace.
 	pub fn max_states(mut self, n: usize) -> Self {
 		self.bounds.states = Some(n);
 		self
 	}
 
 	/// Admit no state more than `d` steps from the initial one, ending with [`Error::Exceeded`]
-	/// once a step reaches past them and every admitted state is checked.
+	/// once a step reaches past them and every admitted state is checked. Like any check that
+	/// stops, [`check`](Checker::check) then searches the admitted states again to build its
+	/// trace.
 	pub fn max_depth(mut self, d: usize) -> Self {
 		self.bounds.depth = Some(d);
 		self
@@ -425,6 +430,13 @@ fn check<M: Explore, K: Matching<M>>(init: &M, bounds: Bounds) -> Result<Stats, 
 	}
 	// The search is deterministic, so a second one ends at the same verdict and depth, and
 	// keeping each state's way in costs only the states up to there.
+	let (Search::Broken(_, stats, _) | Search::Exceeded(_, stats, _)) = &first else {
+		unreachable!("nothing to find");
+	};
+	let bounds = Bounds {
+		levels: Some(stats.depth),
+		..bounds
+	};
 	let mut nodes = Vec::new();
 	let replay = search(
 		init,
@@ -445,7 +457,8 @@ fn check<M: Explore, K: Matching<M>>(init: &M, bounds: Bounds) -> Result<Stats, 
 enum Search<M: Machine> {
 	/// Every reachable state visited.
 	Done(Stats),
-	Broken(&'static str, End<M>),
+	/// A rule broken, with what the search covered until then.
+	Broken(&'static str, Stats, End<M>),
 	Exceeded(Bound, Stats, End<M>),
 	Found(End<M>),
 }
@@ -455,7 +468,9 @@ impl<M: Machine> Search<M> {
 	/// `Eq`, is not compared.
 	fn same(&self, other: &Self) -> bool {
 		match (self, other) {
-			(Self::Broken(rule, end), Self::Broken(other_rule, other_end)) => rule == other_rule && end.same(other_end),
+			(Self::Broken(rule, stats, end), Self::Broken(other_rule, other_stats, other_end)) => {
+				rule == other_rule && stats == other_stats && end.same(other_end)
+			}
 			(Self::Exceeded(bound, stats, end), Self::Exceeded(other_bound, other_stats, other_end)) => {
 				bound == other_bound && stats == other_stats && end.same(other_end)
 			}
@@ -572,7 +587,7 @@ fn search<M: Explore, K: Matching<M>>(
 		return Search::Exceeded(Bound::States(0), Stats { distinct: 0, ..stats }, root());
 	}
 	if rules && let Err(rule) = init.invariant() {
-		return Search::Broken(rule, root());
+		return Search::Broken(rule, stats, root());
 	}
 	record.visit(init, K::probe(init), 0);
 	tree.add(0, 0);
@@ -592,7 +607,11 @@ fn search<M: Explore, K: Matching<M>>(
 	while let Some((state, index)) = queue.pop_front() {
 		if index as usize >= level_end {
 			if let Some((rule, end)) = deeper {
-				return Search::Broken(rule, end);
+				return Search::Broken(rule, stats, end);
+			}
+			if bounds.levels == Some(stats.depth) {
+				// A second search that would go deeper than the first went another way.
+				return Search::Done(stats);
 			}
 			stats.depth += 1;
 			level_end = stats.distinct;
@@ -701,11 +720,11 @@ fn search<M: Explore, K: Matching<M>>(
 		if rules
 			&& quiet && let Err(rule) = state.quiet()
 		{
-			return Search::Broken(rule, end(state));
+			return Search::Broken(rule, stats, end(state));
 		}
 	}
 	if let Some((rule, end)) = deeper {
-		return Search::Broken(rule, end);
+		return Search::Broken(rule, stats, end);
 	}
 	match passed {
 		Some((bound, _, end)) => Search::Exceeded(bound, stats, end),
@@ -717,7 +736,7 @@ fn search<M: Explore, K: Matching<M>>(
 fn verdict<M: Explore>(init: &M, nodes: &[Node], search: Search<M>) -> Result<Stats, Error<M>> {
 	match search {
 		Search::Done(stats) => Ok(stats),
-		Search::Broken(rule, end) => Err(Error::Violation(Violation {
+		Search::Broken(rule, _, end) => Err(Error::Violation(Violation {
 			rule,
 			trace: trace(init, nodes, end),
 			cycle: None,
@@ -1351,6 +1370,7 @@ mod tests {
 			let bounds = Bounds {
 				states: (next(3) == 0).then(|| next(nodes + 1) as usize),
 				depth: (next(3) == 0).then(|| next(4) as usize),
+				levels: None,
 			};
 			for exact in [false, true] {
 				let checker = Checker {
