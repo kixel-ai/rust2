@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x4cdf3ebd77be5ca9ULL)
+#define API_CONTRACT ((uint64_t)0x4d6f76500f07a5b5ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -39,7 +39,7 @@ typedef struct api_payload_future {
 	void (*free)(void *data);
 	void *data;
 } api_payload_future;
-API_MUST_USE api_payload_future api_payload_future_from(std_foreign_future future);
+API_MUST_USE api_payload_future api_payload_future_of(std_foreign_future future);
 typedef struct api_Board api_Board;
 typedef struct api_Tab api_Tab;
 typedef struct api_Receipt api_Receipt;
@@ -129,6 +129,7 @@ typedef struct api_Spawned api_Spawned;
 typedef struct api_LogThread api_LogThread;
 typedef struct api_Pinned api_Pinned;
 typedef struct api_Guarded api_Guarded;
+typedef struct api_Barrier api_Barrier;
 typedef struct api_Hooked api_Hooked;
 typedef struct api_Forged api_Forged;
 typedef struct api_Part api_Part;
@@ -1152,19 +1153,6 @@ typedef struct api_clash_Change {
 		api_clash_Change_Set set;
 	};
 } api_clash_Change;
-typedef enum api_clash_Tank_tag {
-	API_CLASH_TANK_T_OUTPUT = 0,
-	API_CLASH_TANK_EMPTY = 1,
-} api_clash_Tank_tag;
-typedef struct api_clash_Tank_TOutput {
-	uint8_t _0;
-} api_clash_Tank_TOutput;
-typedef struct api_clash_Tank {
-	api_clash_Tank_tag tag;
-	union {
-		api_clash_Tank_TOutput t_output;
-	};
-} api_clash_Tank;
 typedef enum api_clash_Shift_tag {
 	API_CLASH_SHIFT_UP = 0,
 	API_CLASH_SHIFT_DOWN = 1,
@@ -1679,14 +1667,6 @@ API_MUST_USE std_buf api_clash_Op_debug(const api_clash_Op *self);
 void api_clash_Change_free(api_clash_Change *self);
 bool api_clash_Change_eq(const api_clash_Change *a, const api_clash_Change *b);
 API_MUST_USE std_buf api_clash_Change_debug(const api_clash_Change *self);
-void api_clash_Tank_free(api_clash_Tank *self);
-bool api_clash_Tank_eq(const api_clash_Tank *a, const api_clash_Tank *b);
-API_MUST_USE std_buf api_clash_Tank_debug(const api_clash_Tank *self);
-typedef struct api_clash_Tank_awaited_future api_clash_Tank_awaited_future;
-API_MUST_USE api_clash_Tank_awaited_future *api_clash_Tank_awaited(api_payload_future future_);
-API_MUST_USE std_poll api_clash_Tank_awaited_start(api_payload_future future_, api_payload *out, api_clash_Tank_awaited_future **future);
-API_MUST_USE std_poll api_clash_Tank_awaited_poll(api_clash_Tank_awaited_future *future, std_waker waker, api_payload *out);
-void api_clash_Tank_awaited_future_free(api_clash_Tank_awaited_future *future);
 void api_clash_Shift_free(api_clash_Shift_ *self);
 bool api_clash_Shift_eq(const api_clash_Shift_ *a, const api_clash_Shift_ *b);
 API_MUST_USE std_buf api_clash_Shift_debug(const api_clash_Shift_ *self);
@@ -2181,6 +2161,7 @@ API_MUST_USE std_poll api_Tally_bump_later_poll(api_Tally_bump_later_future *fut
 void api_Tally_bump_later_future_free(api_Tally_bump_later_future *future);
 API_MUST_USE api_Tally_bump_later_future *api_Tally_bump_later_homed(const api_Tally *self, std_status *status);
 API_MUST_USE std_poll api_Tally_bump_later_start_homed(const api_Tally *self, uint32_t *out, api_Tally_bump_later_future **future, std_status *status);
+uint32_t api_Tally_hold_dropping(const api_Tally *self, api_Log log, const api_Barrier *barrier, std_status *status);
 void api_Tallies_free(api_Tallies *self);
 void api_Tallies_drop(api_Tallies *self, std_status *status);
 API_MUST_USE api_Tallies *api_Tallies_default(void);
@@ -2391,6 +2372,10 @@ bool api_Guarded_on_get(const api_Guarded *self);
 uint64_t api_Guarded_count(const api_Guarded *self);
 uint64_t api_Guarded_steps(const api_Guarded *self);
 uint32_t api_Guarded_locals(const api_Guarded *self);
+void api_Barrier_free(api_Barrier *self);
+API_MUST_USE api_Barrier *api_Barrier_default(void);
+API_MUST_USE api_Barrier *api_Barrier_new(void);
+void api_Barrier_open(const api_Barrier *self);
 void api_Hooked_free(api_Hooked *self);
 void api_Hooked_drop(api_Hooked *self, std_status *status);
 bool api_Hooked_eq(const api_Hooked *a, const api_Hooked *b, std_status *status);
@@ -2527,11 +2512,6 @@ API_MUST_USE std_poll api_started_start(api_payload_future future_, api_payload 
 API_MUST_USE std_poll api_started_poll(api_started_future *future, std_waker waker, api_payload *out);
 void api_started_future_free(api_started_future *future);
 uint32_t api_starts(void);
-typedef struct api_labeled_future api_labeled_future;
-API_MUST_USE api_labeled_future *api_labeled(std_buf label, api_payload_future future_);
-API_MUST_USE std_poll api_labeled_start(std_buf label, api_payload_future future_, api_payload *out, api_labeled_future **future);
-API_MUST_USE std_poll api_labeled_poll(api_labeled_future *future, std_waker waker, api_payload *out);
-void api_labeled_future_free(api_labeled_future *future);
 typedef struct api_both_future api_both_future;
 API_MUST_USE api_both_future *api_both(api_payload_future first, api_payload_future second);
 API_MUST_USE std_poll api_both_start(api_payload_future first, api_payload_future second, api_payload *out, api_both_future **future);
@@ -2868,6 +2848,8 @@ API_MUST_USE api_emit_later_future *api_emit_later(api_Log log, std_buf lines);
 API_MUST_USE std_poll api_emit_later_start(api_Log log, std_buf lines, uint32_t *out, api_emit_later_future **future);
 API_MUST_USE std_poll api_emit_later_poll(api_emit_later_future *future, std_waker waker, uint32_t *out);
 void api_emit_later_future_free(api_emit_later_future *future);
+void api_log_released(api_Log log, std_buf line);
+void api_release_logs(void);
 typedef struct api_log_on_drop_future api_log_on_drop_future;
 API_MUST_USE api_log_on_drop_future *api_log_on_drop(api_Log log);
 API_MUST_USE std_poll api_log_on_drop_start(api_Log log, api_log_on_drop_future **future);

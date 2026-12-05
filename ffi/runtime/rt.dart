@@ -788,6 +788,9 @@ final class _Native {
     }
     _port = isolate.RawReceivePort(_receive, _file)..keepIsolateAlive = false;
     home = _dartHome(_port.sendPort.nativePort, ffi.Pointer.fromFunction<ffi.Void Function(ffi.Int64)>(_dropped));
+    // Rust abandons what it queued for the isolate once it exits, failing a call that
+    // waits on it rather than wait forever.
+    isolate.Isolate.current.addOnExitListener(_dartExit(home) as isolate.SendPort);
   }
 
   /// Make sure the contract was checked: only a call that touches nothing else of the

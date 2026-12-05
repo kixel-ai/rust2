@@ -12,10 +12,12 @@ import * as rt from "./node/rt.ts";
 import * as std from "@rust2/std";
 import * as Channel from "./node/Channel.ts";
 import * as Counter from "./node/Counter.ts";
+import * as Barrier from "./node/Barrier.ts";
 import type { Log } from "./node/Log.ts";
 import * as Logger from "./node/Logger.ts";
 import * as LogThread from "./node/LogThread.ts";
 import * as Spawned from "./node/Spawned.ts";
+import * as Tally from "./node/Tally.ts";
 
 declare const process: {
 	readonly argv: string[];
@@ -264,6 +266,30 @@ async function threads(): Promise<void> {
 		ok(e instanceof std.Cancelled, `a cancelled future rejects with Cancelled: ${e}`);
 	}
 	ok(api.onFirstThread(), "a call while Rust holds no implementation runs on JavaScript's thread");
+
+	// A call made while Rust holds an implementation runs on a worker acting as JavaScript's
+	// thread, which meanwhile acts as another: a close the call queues runs there, so its use
+	// of the tally the call still borrows is refused rather than racing the call.
+	const tally = Tally.new$();
+	const barrier = Barrier.new$();
+	let overlapped = "";
+	const closing = new (class extends CountLog {
+		override close(): void {
+			super.close();
+			try {
+				Tally.bump(tally);
+			} catch (e) {
+				overlapped = (e as Error).message;
+			}
+			Barrier.open(barrier);
+		}
+	})();
+	ok(Tally.holdDropping(tally, closing, barrier) === 0, "a tally borrowed while a close it queued runs is untouched");
+	ok(closing.closes === 1, "the implementation was closed during the call");
+	ok(overlapped === "api_Tally_bump: a handle is borrowed on another thread", `a close using what its call borrows: ${overlapped}`);
+	ok(Tally.bump(tally) === 1, "the tally is free once the call returns");
+	tally[Symbol.dispose]();
+	barrier[Symbol.dispose]();
 }
 
 async function main(): Promise<void> {

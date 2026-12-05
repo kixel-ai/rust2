@@ -1835,6 +1835,7 @@ namespace Api {
 		public static Tally New();
 		public uint Bump();
 		public ValueTask<uint> BumpLater(CancellationToken cancellationToken = default);
+		public uint HoldDropping(Log log, Barrier barrier);
 	}
 	public sealed unsafe partial class Tallies : RustObject {
 		public static Tallies Default();
@@ -2089,6 +2090,11 @@ namespace Api {
 		public ulong Count();
 		public ulong Steps();
 		public uint Locals();
+	}
+	public sealed unsafe partial class Barrier : RustObject {
+		public static Barrier Default();
+		public static Barrier New();
+		public void Open();
 	}
 	public sealed unsafe partial class Hooked : RustObject, IEquatable<Hooked> {
 		public bool Equals(Hooked? other);
@@ -2531,6 +2537,8 @@ namespace Api {
 		public static byte ClashAudioEncoderFinish_();
 		public static uint EmitFromThread(Log log, ReadOnlySpan<byte> lines);
 		public static ValueTask<uint> EmitLater(Log log, ReadOnlySpan<byte> lines, CancellationToken cancellationToken = default);
+		public static void LogReleased(Log log, Str line);
+		public static void ReleaseLogs();
 		public static ValueTask LogOnDrop(Log log, CancellationToken cancellationToken = default);
 		public static Waker LogWaker(Log log);
 		public static void Hook(Action f);

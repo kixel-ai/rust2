@@ -1269,6 +1269,7 @@ class Tally internal constructor(raw: Long, lent: Boolean = false) : AutoCloseab
 	override fun hashCode(): kotlin.Int
 	@kotlin.jvm.JvmName("bump") fun bump(): kotlin.UInt
 	@kotlin.jvm.JvmName("bumpLater") suspend fun bumpLater(): kotlin.UInt
+	@kotlin.jvm.JvmName("holdDropping") fun holdDropping(log: api.Log, barrier: api.Barrier): kotlin.UInt
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Tally
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Tally
@@ -1560,6 +1561,14 @@ class Guarded internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	@kotlin.jvm.JvmName("locals") fun locals(): kotlin.UInt
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(n: kotlin.ULong): api.Guarded
+	}
+}
+class Barrier internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun open()
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Barrier
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Barrier
 	}
 }
 class Hooked internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
@@ -2077,6 +2086,8 @@ fun clashAudioEncoderFinish(): kotlin.UByte
 fun clashAudioEncoderFinish_(): kotlin.UByte
 fun emitFromThread(log: api.Log, lines: rust2.std.Bytes): kotlin.UInt
 suspend fun emitLater(log: api.Log, lines: rust2.std.Bytes): kotlin.UInt
+fun logReleased(log: api.Log, line: kotlin.String)
+fun releaseLogs()
 suspend fun logOnDrop(log: api.Log)
 fun logWaker(log: api.Log): rust2.std.Waker
 fun hook(f: () -> kotlin.Unit)

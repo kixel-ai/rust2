@@ -165,6 +165,7 @@ func LocalsDropped() uint32
 func LogCounts(log Log, level uint8, counter *Counter, more []*Counter) (uint32, error)
 func LogLater(ctx context.Context, log Log) (bool, error)
 func LogOnDrop(ctx context.Context, log Log) error
+func LogReleased(log Log, line string) error
 func LogVtable_() unsafe.Pointer
 func LogWaker(log Log) (func(), error)
 func Longest(words []string) (uint, error)
@@ -210,6 +211,7 @@ func ReadingDebug(n uint32) string
 func Reasons(pairs []p_rt.Tuple2[*Counter, *Refusal], last *p_rt.Tuple2[*Counter, *Refusal]) (string, error)
 func Refuse(reason string) (uint32, error)
 func Relay(log Log, refusals []*Refusal) (uint32, error)
+func ReleaseLogs() error
 func ReportNonZeroU16(pair PairNonZeroU16, log Log) (uint32, error)
 func ReportU32(pair PairU32, log Log) uint32
 func Resolve(base *p_url.Url, path string) (*p_url.Url, error)
@@ -349,6 +351,13 @@ type BTwo struct {
 }
 func (self BTwo) Equal(other B) bool
 func (self BTwo) GoString() string
+type Barrier struct {
+	Handle_ *p_rt.Handle_
+}
+func BarrierDefault() (*Barrier, error)
+func NewBarrier() (*Barrier, error)
+func (self *Barrier) Close() error
+func (self *Barrier) Open() error
 type Batch struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2070,6 +2079,7 @@ func (self *Tally) BumpLater(ctx context.Context) (uint32, error)
 func (self *Tally) Close() error
 func (self *Tally) Equal(other *Tally) (bool, error)
 func (self *Tally) GoString() string
+func (self *Tally) HoldDropping(log Log, barrier *Barrier) (uint32, error)
 type Ticket struct {
 	Bytes_ [1]uint32
 	Made_ bool
