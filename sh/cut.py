@@ -113,6 +113,8 @@ def main():
 
     title = f"chore(release): promote main at {sha[:12]}"
     text = body(sha, preview("origin/release", sha))
+    # The preview first, so it shows even where the promotion commit below can't be made.
+    print(f"{title}\n\n{text}", end="", flush=True)
     # main's tree atop release, so a backport's conflicting lines resolve toward main and the
     # queue's merge leaves release holding exactly main's tree. Dated as the main commit, so a
     # rerun after a failed `gh pr create` rebuilds the commit it pushed.
@@ -120,7 +122,6 @@ def main():
     os.environ.update(GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date)
     promotion = git("commit-tree", f"{sha}^{{tree}}", "-p", "origin/release", "-p", sha, "-m", title).stdout.strip()
     branch = f"promote/{sha}"
-    print(f"{title}\n\n{text}", end="")
     if args.dry_run:
         print(f"dry run: would push {promotion} as {branch}", file=sys.stderr)
         return
