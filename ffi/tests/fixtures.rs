@@ -4747,6 +4747,8 @@ fn api_dart() {
 
 /// Two exports' Dart in one program share rust2-std's package: importing both, each type
 /// they share names one declaration, which the program names unqualified with no ambiguity.
+/// The program compiles calls of edge's items named as the binding's import prefixes, by
+/// those names, though it runs none: edge's library is not built.
 #[test]
 fn two_dart_exports_share_std() {
 	let api = api();
@@ -4756,9 +4758,12 @@ fn two_dart_exports_share_std() {
 	let main = dir.join("main.dart");
 	step::write(
 		&main,
-		"import 'package:api/api.dart';\nimport 'package:edge/edge.dart';\n\n\
+		"import 'dart:typed_data';\n\nimport 'package:api/api.dart';\nimport 'package:edge/edge.dart';\n\n\
 		void main() {\n  final Object shared = [U64.max, RustDuration.zero, PathBuf('a'), Mut(0), const Cancelled(), SeekFrom.end];\n  \
-		final Waker? waker = null;\n  Cancelable<int>? call;\n  print('$shared $waker $call');\n}\n",
+		final Waker? waker = null;\n  Cancelable<int>? call;\n  print('$shared $waker $call');\n}\n\n\
+		List<Object> prefixed() {\n  \
+		final p = Prefixed(ffi: 1, typed: Uint8List.fromList([2]), convert: 'c', std: RustDuration.from(const Duration(seconds: 1)));\n  \
+		return [p.dasync(p.std), p.isolate(Uint8List.fromList([3]), 'd', 4), ffi(Uint8List.fromList([5]), p.convert), std(p.std)];\n}\n",
 	);
 	let exe = dart_compile(
 		"api",
