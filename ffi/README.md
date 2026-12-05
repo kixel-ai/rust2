@@ -437,7 +437,7 @@ in the [generation benchmark](../bench/generation/README.md).
   nested in a list or a record, are not sent: the call runs on the first's home, where
   any other fails its check with `STD_STATUS_NOT_SEND`. A home waiting on a call into
   Dart, or on another home, runs meanwhile what that call asks of its own values. A
-  binding whose threads move calls the twins: Go and Dart for every such value, Kotlin
+  binding whose threads move calls the twins: Go, Dart, and React Native for every such value, Kotlin
   and Swift for such a future made from none, which a pool's thread then polls.
 - **Opaque values** are `typedef struct <T> { uintN_t opaque[n]; } <T>;`, the bytes of a
   `Copy` type with private fields, in units of its alignment up to 8 bytes: C copies one
@@ -2133,8 +2133,8 @@ the header's wrappers would, and it needs only `jsi.h`.
   web's does; up to 4 KiB it holds a copy, which Hermes makes for what a lend's host calls
   cost, as [the benchmark](../bench/ffi/README.md#react-native) measures. JavaScript reads Rust's buffer only through the module, by `at` and `slice`, which check
   it open as they read: no `ArrayBuffer` of it exists, since React Native's Babel preset
-  makes private fields properties any caller can find and keep. A typed array a call takes is copied, as the web's is, since JavaScript on
-  another thread, or a closure the call runs, may write it while Rust reads; text crosses
+  makes private fields properties any caller can find and keep. A typed array a call takes is copied, as the web's is, since a task another
+  thread queues, or a closure the call runs, may write it while Rust reads; text crosses
   through the module, as Hermes has no `TextDecoder`.
 - **Threads**: JavaScript runs on React Native's JS thread alone, and the module touches
   each jsi value there, on that thread's own stack, as JSC's and a debug Hermes's checks of
@@ -2148,8 +2148,8 @@ the header's wrappers would, and it needs only `jsi.h`.
   The worker acts as the JS thread for the handles it borrows, and a task acts as the thread
   waiting on it, so a callback the worker waits on reuses what the worker borrows, as a
   Rust callback would, while one another thread makes meanwhile is refused it ("a handle is
-  borrowed on another thread"). A call into Rust such a callback makes runs on another worker
-  on top, as a nested call does: the first returns only once the callback did. A value or
+  borrowed on another thread"). A call into Rust a task makes runs on the thread waiting on it,
+  as a Rust callback's would, so what that thread made, though not `Send`, is its own. A value or
   future that is not `Send` lives on a home, as Node's does; a home waiting on JavaScript runs
   meanwhile what the JavaScript calls on its values, and a future's free from JavaScript
   waits for its home to drop it. A wake polls on a posted job, never inside the wake, and a

@@ -1443,10 +1443,15 @@ thread_local!(
 
 /// This thread's [`thread`] id, after which it acts as `id`, unless 0: a C binding's worker
 /// acts as the thread it runs a call for, which meanwhile acts as a stand-in, and each passes
-/// back what this returned once done. An `id` is one this returned, or the address of a
-/// 2-aligned value of the caller's that outlives every borrow taken under it. The binding's
-/// own thread acts as itself, as [`acts`] then says.
-pub fn act(id: usize) -> usize {
+/// back what this returned once done. The binding's own thread acts as itself, as [`acts`]
+/// then says.
+///
+/// # Safety
+///
+/// No other running thread acts as `id` until this thread acts as another: the thread whose
+/// id it is waits meanwhile, or acts as a stand-in. An `id` is one this returned, or the
+/// address of a 2-aligned value of the caller's that outlives every borrow taken under it.
+pub unsafe fn act(id: usize) -> usize {
 	let was = thread();
 	if id != 0 {
 		ID.with(|cell| cell.set(id));

@@ -86,6 +86,8 @@ struct world {
 	}
 };
 
+struct lent;
+
 // A call into JavaScript another thread waits on: the JavaScript thread runs `job` as
 // `thread`, the waiter's `rt::thread()` id, so what it borrows in Rust counts as the waiter's,
 // which waits meanwhile.
@@ -96,19 +98,29 @@ struct task {
 	// Queued, ran, or abandoned unrun as its runtime went.
 	enum : int { queued, ran, gone };
 	::std::atomic<int> state{queued};
+	// A call into Rust `job` makes, lent back to the waiter to run on its own thread, as a
+	// Rust callback's call would: what the waiter made there, though not `Send`, is its own.
+	::std::atomic<lent *> lend{nullptr};
 	// What ends a home's wait for it: `c_thread_wait`'s.
 	c_waker wake{};
+
+	// Whether its waiter has something to do: run a call lent it, or return.
+	bool ready() const {
+		return lend.load(::std::memory_order_acquire) != nullptr ||
+		       state.load(::std::memory_order_acquire) != queued;
+	}
 };
 
-// Settle `t` as `state` and wake its waiter, touching nothing of `t` after, as the waiter may
-// then return.
-inline void settle(task *t, int state) {
+// Under `w.m`, run `then` on `t`, then wake its waiter, touching nothing of `t` after, as the
+// waiter may then return.
+template <class F>
+inline void poke(task *t, F &&then) {
 	world &w = *t->w;
 	c_waker wake;
 	{
 		::std::lock_guard<::std::mutex> lock(w.m);
 		wake = ::std::exchange(t->wake, c_waker{});
-		t->state.store(state, ::std::memory_order_release);
+		then();
 		w.ran.notify_all();
 	}
 	if (wake.wake != nullptr) {
@@ -117,6 +129,11 @@ inline void settle(task *t, int state) {
 	if (wake.drop != nullptr) {
 		wake.drop(wake.data);
 	}
+}
+
+// Settle `t` as `state`.
+inline void settle(task *t, int state) {
+	poke(t, [&] { t->state.store(state, ::std::memory_order_release); });
 }
 
 // What a runtime holds of the module until it is destroyed, which then marks its world gone
@@ -180,8 +197,7 @@ inline thread_local world *running = nullptr;
 // the handles it borrows, while that thread acts as a stand-in and runs each call into
 // JavaScript another thread queues, as a lent closure may be called on another thread until
 // its call returns: as the waiter, which waits meanwhile. A call into Rust such a task makes
-// runs on another worker on top, as nested calls do, so the first returns only once the
-// task did.
+// runs on the waiter, as a Rust callback's would, while the JavaScript thread serves again.
 
 // What `ready` returns once it holds within 20 µs of spinning, else what it returned last:
 // a handoff between spinning threads costs a tenth of one through a park, as rust2-std's
@@ -205,17 +221,39 @@ auto spin(P &&ready) -> decltype(ready()) {
 	}
 }
 
-// A call into Rust lent to a worker, which runs it acting as `acting`, the JavaScript
-// thread's id, then sets `done`.
+// A call into Rust lent to a worker or a task's waiter, which runs it acting as `acting`, the
+// JavaScript thread's id, then sets `done`.
 struct lent {
 	void (*call)(void *);
 	void *data;
 	::std::size_t acting;
-	// Held by the worker until it told the JavaScript thread, which may destroy the world once
-	// the call returns.
+	// Held by what runs it until it told the JavaScript thread, which may destroy the world
+	// once the call returns.
 	::std::shared_ptr<world> w;
 	::std::atomic<bool> done{false};
 };
+
+// Run `l` on this thread, then tell the JavaScript thread, touching nothing of `l` after.
+inline void perform(lent *l) {
+	// A task's waiter is the thread `acting` names already, and acts as nothing else.
+	::std::size_t own = c_thread_act(0);
+	if (own != l->acting) {
+		c_thread_act(l->acting);
+	}
+	l->call(l->data);
+	if (own != l->acting) {
+		c_thread_act(own);
+	}
+	::std::shared_ptr<world> w = ::std::move(l->w);
+	// The last of `l`, which the JavaScript thread may leave once it sees this.
+	l->done.store(true, ::std::memory_order_seq_cst);
+	// Against its store of `parked` and load of `done`, so one sees the other's.
+	if (w->parked.load(::std::memory_order_seq_cst)) {
+		// Under the lock its wait holds until it waits, so this wakes it.
+		::std::lock_guard<::std::mutex> lock(w->m);
+		w->serve.notify_all();
+	}
+}
 
 // A thread that runs a call into Rust while the JavaScript thread serves: idle ones wait in a
 // pool every JavaScript thread shares, as a spawn per call costs about three times a handoff.
@@ -254,19 +292,7 @@ struct worker {
 
 	[[noreturn]] void serve() {
 		for (;;) {
-			lent *l = next();
-			::std::size_t own = c_thread_act(l->acting);
-			l->call(l->data);
-			c_thread_act(own);
-			::std::shared_ptr<world> w = ::std::move(l->w);
-			// The last of `l`, which the JavaScript thread may leave once it sees this.
-			l->done.store(true, ::std::memory_order_seq_cst);
-			// Against its store of `parked` and load of `done`, so one sees the other's.
-			if (w->parked.load(::std::memory_order_seq_cst)) {
-				// Under the lock its wait holds until it waits, so this wakes it.
-				::std::lock_guard<::std::mutex> lock(w->m);
-				w->serve.notify_all();
-			}
+			perform(next());
 		}
 	}
 };
@@ -292,10 +318,23 @@ inline worker *hire() {
 		}
 	}
 	auto *k = new worker;
-	try {
-		::std::thread([k] { k->serve(); }).detach();
-	} catch (const ::std::system_error &e) {
-		fail(::std::string("a call into Rust: its worker's thread could not be spawned: ") + e.what());
+	// Rust's own threads' stack, 2 MiB, which a call into Rust may need as it would on any:
+	// a platform's default for another thread is as little as 512 KiB, as on iOS.
+	pthread_attr_t attr;
+	pthread_t thread;
+	int err = pthread_attr_init(&attr);
+	if (err == 0) {
+		err = pthread_attr_setstacksize(&attr, 2 << 20);
+		if (err == 0) {
+			err = pthread_create(&thread, &attr, [](void *p) -> void * { static_cast<worker *>(p)->serve(); }, k);
+		}
+		pthread_attr_destroy(&attr);
+	}
+	if (err == 0) {
+		err = pthread_detach(thread);
+	}
+	if (err != 0) {
+		fail(::std::string("a call into Rust: its worker's thread could not be spawned: ") + ::std::strerror(err));
 	}
 	return k;
 }
@@ -305,15 +344,20 @@ inline void retire(worker *k) {
 	pool().push_back(k);
 }
 
+// The task the JavaScript thread runs now, whose waiter runs each call into Rust it makes.
+inline thread_local task *current = nullptr;
+
 // Run `t` on the JavaScript thread as its waiter.
 inline void run(world &w, task *t) {
 	::std::size_t was = c_thread_act(t->thread);
 	world *before = ::std::exchange(running, &w);
+	task *outer = ::std::exchange(current, t);
 	try {
 		(*t->job)(*w.rt);
 	} catch (const ::std::exception &e) {
 		fail(::std::string("a call into JavaScript another thread waited on threw ") + e.what());
 	}
+	current = outer;
 	running = before;
 	c_thread_act(was);
 	settle(t, task::ran);
@@ -371,16 +415,21 @@ inline bool push(const ::std::shared_ptr<world> &w, task *t) {
 	return true;
 }
 
-// Run `call` on a worker acting as this thread, the JavaScript thread, which meanwhile acts
-// as a stand-in and runs each task queued until `call` returns, leaving the rest to the
-// event loop they told.
+// Run `call` acting as this thread, the JavaScript thread, which meanwhile acts as a stand-in
+// and runs each task queued until `call` returns, leaving the rest to the event loop they
+// told: on the waiter of the task this thread runs, if any, else on a worker.
 inline void served(world &w, void (*call)(void *), void *data) {
 	// The stand-in's id: the address of this, which no live thread's id shares, and even.
 	alignas(2) ::std::uint16_t stand = 0;
 	lent l{call, data, 0, of(*w.rt)};
+	task *waited = current != nullptr && current->w == &w ? current : nullptr;
+	worker *k = waited == nullptr ? hire() : nullptr;
 	l.acting = c_thread_act(reinterpret_cast<::std::uintptr_t>(&stand));
-	worker *k = hire();
-	k->lend(&l);
+	if (k != nullptr) {
+		k->lend(&l);
+	} else {
+		poke(waited, [&] { waited->lend.store(&l, ::std::memory_order_release); });
+	}
 	auto ready = [&] {
 		return l.done.load(::std::memory_order_seq_cst) || w.queued.load(::std::memory_order_seq_cst) != 0;
 	};
@@ -399,11 +448,14 @@ inline void served(world &w, void (*call)(void *), void *data) {
 		}
 	}
 	c_thread_act(l.acting);
-	retire(k);
+	if (k != nullptr) {
+		retire(k);
+	}
 }
 
-// Run `f`, a call into Rust, on the JavaScript thread, returning what it returns: there, while
-// Rust holds nothing of JavaScript it may call from another thread, or else on a worker.
+// Run `f`, a call into Rust, returning what it returns: on the JavaScript thread while Rust
+// holds nothing of JavaScript it may call from another thread and no task runs, else as
+// `served` does.
 template <class F>
 decltype(auto) rust(jsi::Runtime &rt, F &&f) {
 	world &w = *of(rt);
@@ -414,7 +466,7 @@ decltype(auto) rust(jsi::Runtime &rt, F &&f) {
 		}
 	} restore{::std::exchange(running, nullptr)};
 	using R = decltype(f());
-	if (w.relays == 0) {
+	if (w.relays == 0 && (current == nullptr || current->w != &w)) {
 		return f();
 	}
 	if constexpr (::std::is_void_v<R>) {
@@ -1310,11 +1362,12 @@ inline void release(remote *r) {
 }
 
 // Run `job` for Rust on the JavaScript thread: at once on it, or else from another thread as
-// a task, which this thread waits on, running meanwhile each call queued for it if it is a
-// home, as the JavaScript may call back into a value the home holds. Nothing, where the
-// runtime is gone before the job runs.
+// a task, which this thread waits on, running meanwhile each call into Rust the job makes,
+// and each call queued for it if it is a home, as the JavaScript may call back into a value
+// the home holds through another thread. Nothing, where the runtime is gone before the job
+// runs.
 template <class T>
-::std::optional<T> try_js(const ::std::shared_ptr<world> &w, ::std::function<T(jsi::Runtime &)> &job) {
+::std::optional<T> try_js(::std::shared_ptr<world> w, ::std::function<T(jsi::Runtime &)> &job) {
 	if (!w->alive.load(::std::memory_order_acquire)) {
 		return ::std::nullopt;
 	}
@@ -1334,15 +1387,13 @@ template <class T>
 	if (!push(w, &t)) {
 		return ::std::nullopt;
 	}
-	auto over = [](void *p) {
-		return static_cast<task *>(p)->state.load(::std::memory_order_acquire) != task::queued;
-	};
-	// A home's waker, kept unless the task is over already.
+	auto ready = [](void *p) { return static_cast<task *>(p)->ready(); };
+	// A home's waker, kept unless the waiter has something to do already.
 	auto waiting = [](void *p, c_waker wake) {
 		auto *t = static_cast<task *>(p);
 		{
 			::std::lock_guard<::std::mutex> lock(t->w->m);
-			if (t->state.load(::std::memory_order_relaxed) == task::queued) {
+			if (!t->ready()) {
 				t->wake = wake;
 				return;
 			}
@@ -1351,9 +1402,16 @@ template <class T>
 			wake.drop(wake.data);
 		}
 	};
-	if (!c_thread_wait(waiting, over, &t) && !spin([&] { return over(&t); })) {
-		::std::unique_lock<::std::mutex> lock(w->m);
-		w->ran.wait(lock, [&] { return over(&t); });
+	for (;;) {
+		if (!c_thread_wait(waiting, ready, &t) && !spin([&] { return t.ready(); })) {
+			::std::unique_lock<::std::mutex> lock(w->m);
+			w->ran.wait(lock, [&] { return t.ready(); });
+		}
+		lent *l = t.lend.exchange(nullptr, ::std::memory_order_acquire);
+		if (l == nullptr) {
+			break;
+		}
+		perform(l);
 	}
 	if (t.state.load(::std::memory_order_acquire) == task::gone) {
 		return ::std::nullopt;

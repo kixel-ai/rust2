@@ -8,6 +8,7 @@ import * as check from "./api.ts";
 import * as Barrier from "./react-native/Barrier.ts";
 import * as Channel from "./react-native/Channel.ts";
 import * as Epilogue from "./react-native/Epilogue.ts";
+import * as Local from "./react-native/Local.ts";
 import type { Log } from "./react-native/Log.ts";
 import * as rt from "./react-native/rt.ts";
 import * as std from "@rust2/std";
@@ -78,6 +79,16 @@ function reentered(): void {
 	if (Tally.bump(tally) !== 2) throw new Error("the tally is not free once the call returns");
 	tally[Symbol.dispose]();
 	barrier[Symbol.dispose]();
+}
+
+/**
+ * A value that is not `Send`, made on the worker a call taking a closure runs on and lent to
+ * the closure, is the worker's: the closure's calls into Rust run on that worker, as a Rust
+ * callback's would on its caller's thread, rather than on another that the value refuses.
+ */
+function lent(): void {
+	const bumped = api.withLocal((local) => Local.bump(local) * 10 + Local.bump(local));
+	if (bumped !== 12) throw new Error(`a lent local counted ${bumped}`);
 }
 
 /**
@@ -524,6 +535,7 @@ const cases: Record<string, () => void | Promise<void>> = {
 	word,
 	interleaved,
 	reentered,
+	lent,
 	abandoned,
 	foreign,
 	sliced,

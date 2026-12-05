@@ -3222,6 +3222,12 @@ pub fn bump_either(first: Option<&Local>, second: &Local) -> u32 {
 	first.unwrap_or(second).bump()
 }
 
+/// What `f` returns of a new local lent it, which it may use as the thread that made it
+/// could: a closure Rust calls runs as its caller.
+pub fn with_local(f: impl Fn(&Local) -> u32) -> u32 {
+	f(&Local::new())
+}
+
 /// A new local, made after a yield: the future is `Send`, but its output is not, so it is
 /// made where the future is polled.
 pub async fn local_after() -> Local {
