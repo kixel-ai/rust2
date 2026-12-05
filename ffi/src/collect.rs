@@ -7395,7 +7395,7 @@ fn opaque<'tcx>(
 	let eq = (tcx.get_diagnostic_item(sym::PartialEq))
 		.and_then(|tr| (tcx.associated_item_def_ids(tr).iter().copied()).find(|&f| tcx.item_name(f) == sym::eq));
 	// Whether every byte of `ty` belongs to an integer, `bool`, or `char` in it, and its
-	// `PartialEq`, if any, is derived or std's, so equal values have equal bytes.
+	// `PartialEq`, if any, is a built-in derive or std's, so equal values have equal bytes.
 	fn dense<'tcx>(
 		tcx: TyCtxt<'tcx>,
 		sysroot: &[CrateNum],
