@@ -4096,6 +4096,28 @@ fn go_module_resolves_missing_parent() {
 	);
 	assert!(!root.join("new").exists());
 	assert!(!root.join("bind").exists());
+	// One in the export's own form takes this checkout's std requirement, but keeps a newer
+	// patch on its line, as a caller's pin of a fix; one requiring any other version is a
+	// caller's, kept as it is.
+	let std = crate::go::std_module();
+	let ours = format!(
+		"module example.com/bare\n\ngo 1.24\n\nrequire {std} {}\n",
+		crate::go::std_version()
+	);
+	let newer = format!("module example.com/newer\n\ngo 1.24\n\nrequire {std} v{STD_ABI}.999.0\n");
+	let other = format!("module example.com/other\n\ngo 1.24\n\nrequire {std} v0.0.1\n");
+	for (seed, want) in [
+		("module example.com/bare\n\ngo 1.24\n", &ours),
+		(&newer, &newer),
+		(&other, &other),
+	] {
+		std::fs::create_dir_all(root.join("own/go")).unwrap();
+		std::fs::write(root.join("own/go/go.mod"), seed).unwrap();
+		assert_eq!(
+			go_module(&root.join("own"), "lock").unwrap().go_mod.as_ref(),
+			Some(want)
+		);
+	}
 	let baseline = root.join("baseline.json");
 	std::fs::write(&baseline, "{}").unwrap();
 	let generated = Output {

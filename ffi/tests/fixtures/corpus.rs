@@ -161,8 +161,7 @@ struct Passed {
 
 /// A crate whose items take the root names of what the runtimes of the bindings declare,
 /// `bytes`'s own `Bytes` among them, and the lowercase macros of the C library's headers,
-/// binds in every language: each corpus crate that failed in one did so as these do, though
-/// a refusal now keeps most of them from reaching a binding.
+/// binds in every language.
 #[test]
 fn runtime_names() {
 	let package = super::package(

@@ -4012,6 +4012,21 @@ fn package_names_are_locked() {
 	);
 	assert_eq!(breaks.len(), 1);
 	assert!(breaks[0].what.contains("its Go name `foobar` is now `foobar_`"));
+	// A crate's package keeps the prefix where stripping it leaves no identifier, and one Go,
+	// cgo, or the runtime takes gains a trailing `_`.
+	let names = [
+		("lock", "lock"),
+		("lock_", "lock_"),
+		("lock_2d", "lock2d"),
+		("lock_rt", "rt_"),
+		("lock_func", "func_"),
+		("lock_main", "main_"),
+	];
+	api.crates = names.map(|(krate, _)| krate.into()).to_vec();
+	let generated = generate(&Abi::new(&api, "lock"), "lock", 0, "lock").unwrap();
+	for (krate, name) in names {
+		assert_eq!(generated.names[&format!("crate {krate}")], name);
+	}
 }
 
 /// A constant only some of the targets Go links have is in a file only those compile, and

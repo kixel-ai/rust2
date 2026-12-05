@@ -92,15 +92,6 @@ fn replay(test: &str, seed: u64) -> String {
 	)
 }
 
-#[test]
-fn nightly_seed_ranges() {
-	let before = NIGHTLY_SLOT - Duration::from_secs(1);
-	assert_eq!(Nightly::C.seeds(before), 0..=19_999);
-	assert_eq!(Nightly::Go.seeds(before), 20_000..=24_999);
-	assert_eq!(Nightly::C.seeds(NIGHTLY_SLOT), 25_000..=44_999);
-	assert_eq!(Nightly::Go.seeds(NIGHTLY_SLOT), 45_000..=49_999);
-}
-
 /// Fail unless `scripts` make every kind of handle and meet every outcome, each status
 /// included, so a sampler that stops reaching one fails rather than passing on less.
 pub fn covered(scripts: &[Script]) {

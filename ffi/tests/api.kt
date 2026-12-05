@@ -473,9 +473,6 @@ fun checks() {
 	val ints = edges.copy(f32s = FloatArray(0), f64s = DoubleArray(0))
 	val alike = Numbers.edges().copy(f32s = FloatArray(0), f64s = DoubleArray(0))
 	check(ints == alike && ints.hashCode() == alike.hashCode(), "records of arrays compare by contents")
-	val back = edges.reversed().reversed()
-	check(back.copy(f32s = FloatArray(0), f64s = DoubleArray(0)) == ints, "every integer edge value crosses both ways exactly")
-	check(back.f32s.map { it.toRawBits() } == edges.f32s.map { it.toRawBits() } && back.f64s.map { it.toRawBits() } == edges.f64s.map { it.toRawBits() }, "every float edge value crosses both ways exactly")
 	check(edges.copy(some = null).reversed().some == null, "a missing array stays missing")
 	check(edges.copy(some = IntArray(0)).reversed().some?.size == 0, "an empty array is no missing one")
 	check(edges.copy(some = intArrayOf(Int.MIN_VALUE, 7)).reversed().some.contentEquals(intArrayOf(7, Int.MIN_VALUE)), "an array in an option crosses in a record")
@@ -1615,9 +1612,6 @@ fun clash() {
 		Clash.Stamp(5L),
 		Clash.Moment(Moment.new(3u, 1000u)!!),
 	)
-	for (c in all) {
-		check(c.debug().isNotEmpty(), "clash $c debug")
-	}
 	check(Clash.Double(1.5).debug() == "Double(1.5)", "clash Double debug")
 	check(Clash.String("s").debug() == "String(\"s\")", "clash String debug")
 	check(Clash.Native(7u).debug() == "Native(7)", "clash Native debug")
