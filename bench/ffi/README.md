@@ -326,7 +326,7 @@ still pays it.
 ### Leaf bodies
 
 A method's body, and a `Deref`'s on the way to a member, is a leaf when its MIR
-([`leaf.rs`](../../ffi/src/leaf.rs)) calls only bodies proven the same way and core's
+([`leaf.rs`](../../ffi/extract/src/leaf.rs)) calls only bodies proven the same way and core's
 intrinsics that only compute, drops nothing whose drop runs other code, has no loop, no
 recursion, no assertion, and no static. So `demand.start()` and `group::Producer`'s
 `start`, through its `Deref`, are leaves, as are 91 more of the stand-in's methods and

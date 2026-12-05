@@ -20,7 +20,3 @@ Implements the parentless safety BFS step of [Scale kla for 100M-state CPU model
 - **Verification and measurement:**
   - Add unit and differential tests verifying that parentless `check()` returns identical `Stats`, `Violation` (for initial invariant, later invariant, transition, quiet/deadlock, and quiet-before-deeper-step tie-breaking), and `Exceeded` (`max_states`, `max_depth`) traces in both 128-bit `Wide` and `exact()` modes.
   - Measure before and after peak RSS (`Peak bytes/state`) and throughput on `kla/bench/state-matching/` (especially 10.97M-state `SendCreditStreams, four groups` and heap-backed `abp`), recording results in the PR.
-
-## Required
-
-- [Harden kla with default deadlock checks, search bounds, and zero-clone Disabled paths](/quest/m1/kla-hardening.md) - settles `Error`/`Exceeded`, default deadlocks, and zero-clone refusals before restructuring `search()`

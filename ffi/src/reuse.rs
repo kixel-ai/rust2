@@ -6,32 +6,26 @@
 //! a hash of each file it wrote beside its check's build. A later export with the same key,
 //! whose files are all still as written, rewrites only its API, with that export's names.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::hash::Hasher;
 use std::path::{Path, PathBuf};
 
-use rustc_data_structures::stable_hash::StableHasher;
+use rust2_ir::{Cargo, StableHasher, Target};
 
-use crate::config::Package;
 use crate::glue::{GoModule, Owned};
 use crate::lock::Names;
-use crate::merge;
 
 /// What the bindings of an export are generated from, besides the exporter itself.
 #[derive(serde::Serialize)]
 pub(crate) struct Inputs<'a> {
 	/// The API, its spans written as none.
-	pub(crate) target: &'a merge::Target,
-	pub(crate) facade: &'a Package,
-	pub(crate) patch: &'a str,
-	pub(crate) crates: &'a BTreeMap<String, String>,
+	pub(crate) target: &'a Target,
+	pub(crate) cargo: &'a Cargo,
 	/// The output directory, as given and with its links resolved, which the glue's paths
 	/// are relative to.
 	pub(crate) out: &'a Path,
 	pub(crate) resolved: PathBuf,
 	pub(crate) go: &'a GoModule,
-	/// The facade's `rust-version`, which the glue's manifest declares.
-	pub(crate) rust_version: Option<String>,
 }
 
 /// An earlier export's record, which the next export into the same directory reads.
@@ -57,7 +51,7 @@ impl Reuse {
 		let exe = std::fs::read(&exe).map_err(|err| format!("reading {}: {err}", exe.display()))?;
 		let mut hasher = Hashing(StableHasher::new());
 		hasher.0.write(&exe);
-		merge::span::blank(|| serde_json::to_writer(&mut hasher, inputs))
+		rust2_ir::span::blank(|| serde_json::to_writer(&mut hasher, inputs))
 			.map_err(|err| format!("keying the export: {err}"))?;
 		Ok(Self {
 			path,
@@ -109,7 +103,7 @@ impl Reuse {
 			files,
 		};
 		let json = serde_json::to_string(&stamp).map_err(|err| format!("writing {}: {err}", self.path.display()))?;
-		crate::driver::write(&self.path, &json)
+		rust2_ir::write(&self.path, &json)
 	}
 }
 

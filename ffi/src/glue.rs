@@ -11,14 +11,14 @@ use std::fmt::Write;
 use std::hash::Hasher;
 use std::path::{Path, PathBuf};
 
-use rustc_data_structures::stable_hash::StableHasher;
+use rust2_ir::StableHasher;
 
 use crate::abi::{self, Abi, CFG, Ty};
-use crate::config::Package;
 use crate::ir::{
 	Access, Closure, Collection, Family, Function, Held, Jni, Literal, Mutability, On, Opaque, Read, Receiver, Task,
 	TaskKind, Traits, Type,
 };
+use rust2_ir::Cargo;
 
 /// The manifest of `rust2-std`, the runtime the glue depends on, published to crates.io.
 const RUNTIME: &str = include_str!("../runtime/std/Cargo.toml");
@@ -499,14 +499,11 @@ pub(crate) fn rs(ty: &Ty) -> String {
 /// The crate that builds the C ABI.
 pub(crate) struct Crate<'a> {
 	pub(crate) abi: &'a Abi<'a>,
-	/// The facade, a dependency of the crate.
-	pub(crate) facade: &'a Package,
-	/// The `[patch]` table the crate's own workspace resolves the exports with, as the
-	/// check did.
-	pub(crate) patch: &'a str,
-	/// The dependency on each crate the facade builds with, by its crate name, as this
-	/// host resolves it, which a staged API's crates are named by too.
-	pub(crate) crates: &'a std::collections::BTreeMap<String, String>,
+	/// The facade, a dependency of the crate, and how the check resolved it: the `[patch]`
+	/// table the crate's own workspace resolves the exports with, and the dependency on each
+	/// crate the facade builds with, as this host resolves it, which a staged API's crates
+	/// are named by too.
+	pub(crate) cargo: &'a Cargo,
 	/// The Go module the export's packages are in, as [`go_module`] finds it.
 	pub(crate) go: &'a GoModule,
 }
@@ -677,7 +674,7 @@ impl Output {
 		let files: HashSet<&Path> = self.files.iter().map(|(path, _)| path.as_path()).collect();
 		self.owned.prune(&files)?;
 		for (path, text) in &self.files {
-			crate::driver::write(path, text)?;
+			rust2_ir::write(path, text)?;
 		}
 		Ok(self.names)
 	}
@@ -713,7 +710,7 @@ fn prune(dir: &Path, keep: &HashSet<&Path>, spared: &[PathBuf]) -> Result<(), St
 impl Crate<'_> {
 	/// The facade's package name.
 	fn packages(&self) -> String {
-		self.facade.name.clone()
+		self.cargo.facade.name.clone()
 	}
 
 	/// Write the crate into `out`: `Cargo.toml`, `src/`, `include/<prefix>.h`, `.hpp`, and a
@@ -725,7 +722,7 @@ impl Crate<'_> {
 	/// `csharp/<prefix>.cs`.
 	pub(crate) fn generate(&self, out: &Path) -> Result<Output, String> {
 		// Cargo unifies in what the facade enables in its dependencies.
-		let facade = self.facade;
+		let facade = &self.cargo.facade;
 		let paths = Paths::of(out)?;
 		let mut features: Vec<String> = facade.features.iter().map(|f| format!("{f:?}")).collect();
 		features.sort();
@@ -778,7 +775,7 @@ impl Crate<'_> {
 				.collect(),
 		});
 		for r in api.reached.iter().chain(&jni) {
-			let Some(keys) = self.crates.get(&r.krate) else {
+			let Some(keys) = self.cargo.crates.get(&r.krate) else {
 				return Err(format!(
 					"the facade builds with no crate `{}` here, which the API names",
 					r.krate
@@ -808,15 +805,14 @@ impl Crate<'_> {
 		let dependencies = format!("{dependencies}{foreign}{every}{own}");
 		// The facade's oldest toolchain is the crate's, which cargo sets as rustc compiles it,
 		// though no older than its runtime needs; cargo checks the value's form.
-		let rust_version = match std::env::var("CARGO_PKG_RUST_VERSION") {
-			Ok(version) if !version.is_empty() => {
+		let rust_version = match self.cargo.rust_version.as_deref() {
+			Some(version) if !version.is_empty() => {
 				let parts =
 					|version: &str| -> Vec<u64> { version.split('.').map(|p| p.parse().unwrap_or(0)).collect() };
 				let floor = runtime("rust-version");
-				let version = if parts(&version) < parts(&floor) {
-					&floor
-				} else {
-					&version
+				let version = match parts(version) < parts(&floor) {
+					true => floor.as_str(),
+					false => version,
 				};
 				format!("rust-version = {version:?}\n")
 			}
@@ -824,8 +820,8 @@ impl Crate<'_> {
 		};
 		// A facade's own `bytes` from a path or git is the runtime's too: rust2-std's, from
 		// crates.io, patched to it, so a buffer the runtime makes holds the facade's `Bytes`.
-		let bytes = (api.reached.iter().any(|r| r.krate == "bytes")).then(|| self.crates["bytes"].as_str());
-		let (patch, exact) = paths.patch(self.patch, bytes)?;
+		let bytes = (api.reached.iter().any(|r| r.krate == "bytes")).then(|| self.cargo.crates["bytes"].as_str());
+		let (patch, exact) = paths.patch(&self.cargo.patch, bytes)?;
 		// Under `RUST2_STD`, which patches it in, exactly the checkout's runtime, which a newer
 		// release on crates.io would otherwise outrank.
 		let requirement = format!("{}{}", if exact { "=" } else { "" }, runtime("version"));
@@ -888,7 +884,7 @@ impl Crate<'_> {
 		// Each language's binding reads only the ABI, so they are generated at once, each on
 		// a thread of its own; the first error in this order fails the export.
 		let packages = self.packages();
-		let (packages, rest, facade) = (&packages, &rest, self.facade);
+		let (packages, rest, facade) = (&packages, &rest, &self.cargo.facade);
 		let (cpp, kotlin, python, swift, go, dart, csharp, web, react_native, node, jsi) = std::thread::scope(|s| {
 			let cpp = s.spawn(|| crate::cpp::headers(rest, packages));
 			let kotlin = s.spawn(|| crate::kotlin::generate(self.abi, packages, contract));

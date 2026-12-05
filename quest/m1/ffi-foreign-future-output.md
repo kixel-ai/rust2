@@ -10,7 +10,7 @@ Non-goal: exposing Rust's `Poll` or `Context` internals to foreign callers beyon
 
 ## Plan
 
-`ffi/src/collect.rs` offers a foreign future of an unconstrained `F::Output` as `Pin<Box<dyn Future<Output = Box<dyn Any + Send + Sync>> + Send>>`. The IR's `Type::PayloadFuture` and `Type::Payload` carry it, and the C ABI's `<prefix>_payload_future` writes a `<prefix>_payload` of foreign data and its release function, which Rust holds as `rt::Kept` and hands back. A concrete `F::Output` other than `()` is still refused.
+`ffi/extract/src/collect.rs` offers a foreign future of an unconstrained `F::Output` as `Pin<Box<dyn Future<Output = Box<dyn Any + Send + Sync>> + Send>>`. The IR's `Type::PayloadFuture` and `Type::Payload` carry it, and the C ABI's `<prefix>_payload_future` writes a `<prefix>_payload` of foreign data and its release function, which Rust holds as `rt::Kept` and hands back. A concrete `F::Output` other than `()` is still refused.
 
 Decided 2026-12-01 (maintainer, `/quest-import` interview):
 
