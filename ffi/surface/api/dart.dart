@@ -1940,6 +1940,7 @@ Cancelable<Local> localOrNewLater(Local? local);
 int bumpEither(Local? first, Local second);
 Cancelable<Local> localAfter();
 Cancelable<int> localLater(int n);
+Cancelable<int> foundLater(int n);
 Cancelable<int> pollTripled(int n);
 U64 watch(Gauge gauge, U64 Function(Gauge) watch);
 typed.Uint8List tokenBytes(int id, int len);

@@ -15,7 +15,3 @@ Decided with the maintainer on 2026-12-04 (`/quest-plan` in `rust2`, triggered b
 - ✅ **Parallel determinism (deterministic shortest violations via serial depth-bounded replay, best-effort admission order at `max_states`):** zero hot-path overhead on passing runs, reproducible counterexamples matching single-threaded `kla` by construction when a rule breaks (including quiet-before-deeper-step priority), and no per-level sort penalty just for `.max_states(n)` (rejected: fully deterministic level-sorted admissions everywhere; nondeterministic tie-breaking among equally short violations).
 
 Note on overlaps: [kixel-ai/rust2#1364](https://github.com/kixel-ai/rust2/pull/1364) (`kla-hardening`) already covers zero-clone `Disabled` refusals, and [kixel-ai/rust2#1379](https://github.com/kixel-ai/rust2/issues/1379) tracks lazy/streamed `kla::Trace` materialization independently of BFS parent storage.
-
-## Required
-
-- [Harden kla with default deadlock checks, search bounds, and zero-clone Disabled paths](/quest/m1/kla-hardening.md) - lands `kla 0.3`'s `Error`/`Exceeded`, search bounds, and zero-clone refusal loop before scaling changes modify `kla/src/lib.rs`

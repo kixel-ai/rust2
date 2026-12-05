@@ -1028,3 +1028,31 @@ pub fn defaults(data: &[u8], out: &mut Vec<u8>) {
 	out.push(small.is_subset(&seen) as u8);
 	out.extend_from_slice(&EVENTS.with(|events| events.take()));
 }
+
+/// Two variants whose `PartialEq`, written by hand but marked `#[automatically_derived]` as
+/// a procedural macro's may be, calls them equal, and whose hashes match: they are one key.
+#[derive(Clone, Copy, Eq)]
+enum Alike {
+	A,
+	B,
+}
+
+#[automatically_derived]
+impl PartialEq for Alike {
+	fn eq(&self, _: &Self) -> bool {
+		true
+	}
+}
+
+impl Hash for Alike {
+	fn hash<H: Hasher>(&self, _: &mut H) {}
+}
+
+/// A set of [`Alike`]s by each byte's low bit, which holds one at most, and its lookups.
+pub fn marked(data: &[u8], out: &mut Vec<u8>) {
+	let pick = |b: u8| if b & 1 == 0 { Alike::A } else { Alike::B };
+	let set: HashSet<Alike> = data.iter().map(|&b| pick(b)).collect();
+	out.push(set.len() as u8);
+	out.push(u8::from(set.contains(&Alike::A)));
+	out.push(u8::from(set.contains(&Alike::B)));
+}
