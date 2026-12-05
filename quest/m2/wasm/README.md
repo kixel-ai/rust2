@@ -96,7 +96,7 @@ Decided with the maintainer on 2026-11-16, on
 The gate sets no threshold, as the other benchmarks set none: rust2-go's "within 2x of
 cgo" was the maintainer's call from its report too. It compares every workload all routes
 run, the codec's today and the model's once it translates, so it need not wait on moq's
-[model rewrite](https://github.com/moq-dev/moq/blob/main/quest/m5/rs2ts-model-subset.md).
+[model rewrite](https://github.com/moq-dev/moq/blob/main/quest/m3/rs2ts-model-subset.md).
 
 Why this shape, from the audit's survey of 2026's tools:
 
@@ -108,10 +108,6 @@ Why this shape, from the audit's survey of 2026's tools:
   one today. The exporter's IR could emit WIT later; nothing plans it.
 - This is also how [m3's unsafe policy](/quest/m3/README.md) compiles an `unsafe`-heavy
   crate behind its public API (rule 4).
-
-moq's [`rs2ts-js`](https://github.com/moq-dev/moq/blob/main/quest/m5/rs2ts-js.md) and
-[`rs2ts-wasm2js`](https://github.com/moq-dev/moq/blob/main/quest/m5/rs2ts-wasm2js.md) still
-record the superseded decision; they are moq's tree's to update.
 
 Decided with the maintainer on 2026-12-04, in /quest-import: ✅ the gate's report shows
 shipped bytes three ways: the stock package, per-crate modules where available, and a
