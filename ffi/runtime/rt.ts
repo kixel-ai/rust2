@@ -1404,7 +1404,7 @@ export function pending<T>(f: number, poll: (f: number, waker: number) => [boole
 	p.promise = promise;
 	calls.set(promise, p as Pending<unknown>);
 	if (calls.size === 1) pends(true);
-	p.t = ++token;
+	p.t = fresh();
 	wakes.set(p.t, p.wake);
 	p.step();
 	return promise;
