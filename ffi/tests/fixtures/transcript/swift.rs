@@ -155,8 +155,6 @@ pub(crate) fn emit(t: &Transcript) -> String {
 struct Model {
 	/// The objects that are noncopyable structs: each but those `Copy` or thrown.
 	structs: BTreeSet<usize>,
-	/// The objects whose handles a call can fail a check of.
-	checked: Vec<bool>,
 }
 
 impl Model {
@@ -176,10 +174,7 @@ impl Model {
 		let structs = (0..api.objects.len())
 			.filter(|i| !api.objects[*i].copy && !thrown.contains(i))
 			.collect();
-		Model {
-			structs,
-			checked: checked(api),
-		}
+		Model { structs }
 	}
 
 	/// Whether Swift's value of `ty` is noncopyable: it holds an object's struct.
@@ -213,19 +208,15 @@ impl Model {
 		written || reader || lent
 	}
 
-	/// Whether the std traits of `ty` can fail a check, so throw.
+	/// Whether the std traits of `ty` throw: it holds a handle, whose check may fail.
 	fn traits_throw(&self, api: &Api, ty: &Type) -> bool {
-		match ty {
-			Type::Object(i) => self.checked[*i],
-			ty => {
-				let mut handles = Vec::new();
-				api.handles(ty, &mut handles, &mut Vec::new());
-				handles.iter().any(|&i| self.checked[i])
-			}
-		}
+		let mut handles = Vec::new();
+		api.handles(ty, &mut handles, &mut Vec::new());
+		!handles.is_empty()
 	}
 
-	/// Whether a call of `id` can fail a check of a handle it borrows or moves.
+	/// Whether a call of `id` takes a handle, as its receiver or held in any value it takes,
+	/// whose check may fail.
 	fn status(&self, t: &Transcript, id: FnId) -> bool {
 		let f = t.function(id);
 		let mut handles = Vec::new();
@@ -241,7 +232,7 @@ impl Model {
 		for param in &f.params {
 			t.api.handles(&param.ty, &mut handles, &mut seen);
 		}
-		handles.iter().any(|&i| self.checked[i])
+		!handles.is_empty()
 	}
 
 	/// Whether a call of `id` throws: a future, a `Result`, a check that can fail, or a
@@ -277,62 +268,6 @@ impl Model {
 			_ => false,
 		}
 	}
-}
-
-/// Whether a call can fail a check of each object's handle, as the exporter's `checked`
-/// decides: its value is not `Sync`, a call borrows it exclusively or moves it, or a handle
-/// to it is lent.
-fn checked(api: &Api) -> Vec<bool> {
-	fn param(api: &Api, ty: &Type, owned: bool, checked: &mut [bool]) {
-		match ty {
-			Type::Object(i) if owned && !api.objects[*i].copy => checked[*i] = true,
-			Type::Ref(Mutability::Mut, inner) => {
-				if let Type::Object(i) = inner.base() {
-					checked[*i] = true;
-				}
-				param(api, inner, true, checked);
-			}
-			Type::Ref(Mutability::Not, inner) => param(api, inner, false, checked),
-			Type::Option(inner) | Type::Box(inner) | Type::List(_, inner) => param(api, inner, owned, checked),
-			Type::Tuple(elements) => elements.iter().for_each(|ty| param(api, ty, owned, checked)),
-			Type::Closure(closure) => closure.params.iter().for_each(|ty| lent(api, ty, checked)),
-			Type::Record(_) | Type::Enum(_) if owned => lent(api, ty, checked),
-			_ => {}
-		}
-	}
-	fn lent(api: &Api, ty: &Type, checked: &mut [bool]) {
-		let mut handles = Vec::new();
-		api.handles(ty, &mut handles, &mut Vec::new());
-		handles.into_iter().for_each(|i| checked[i] = true);
-	}
-	let mut checked: Vec<bool> = api.objects.iter().map(|o| !o.sync).collect();
-	let functions = (api.records.iter().flat_map(|r| &r.methods))
-		.chain(api.enums.iter().flat_map(|e| &e.methods))
-		.chain(&api.functions)
-		.map(|f| (None, f))
-		.chain((api.objects.iter().enumerate()).flat_map(|(i, o)| o.methods.iter().map(move |f| (Some(i), f))));
-	for (owner, f) in functions {
-		match (owner, f.receiver) {
-			(Some(i), Some(Receiver::Mut)) => checked[i] = true,
-			(Some(i), Some(Receiver::Owned)) if !api.objects[i].copy => checked[i] = true,
-			_ => {}
-		}
-		f.params.iter().for_each(|p| param(api, &p.ty, true, &mut checked));
-		if f.lends {
-			lent(api, &f.ok, &mut checked);
-		}
-		if f.lends_mut
-			&& let Type::Object(j) = f.ok
-		{
-			checked[j] = true;
-		}
-	}
-	for method in api.callbacks.iter().flat_map(|c| &c.methods) {
-		method.params.iter().for_each(|p| lent(api, &p.ty, &mut checked));
-		lent(api, &method.ok, &mut checked);
-		method.err.iter().for_each(|err| lent(api, err, &mut checked));
-	}
-	checked
 }
 
 struct Emitter<'t> {

@@ -150,7 +150,7 @@ impl Sig {
 		}
 	}
 
-	/// The `status` parameter it takes last, if a call can fail a check of a handle.
+	/// The `status` parameter it takes last, if it takes a handle, whose check may fail.
 	pub(crate) fn status(&self) -> Option<&str> {
 		self.params
 			.last()
@@ -249,7 +249,7 @@ pub(crate) struct Handed {
 	unit: bool,
 	/// Whether it returns a tuple, which the C function writes through its outs.
 	tuple: bool,
-	/// Whether both take a status last, as a call that can fail a check does.
+	/// Whether both take a status last, as a call taking a handle does.
 	status: bool,
 }
 
@@ -297,6 +297,11 @@ pub(crate) struct Future {
 	pub(crate) free: Sig,
 }
 
+/// The revision of the rules this C ABI follows, which an export stamps its `api.json` with
+/// so a later `--baseline` tells a rule's change from an API's: 1 since each call taking a
+/// handle takes a `status`, where before only one taking a handle [`checked`] at run time did.
+pub(crate) const RULES: u32 = 1;
+
 /// Each `<prefix>_status` a call can fail with, numbered from 1, and what it means, as
 /// the runtime's `Status` names them.
 pub(crate) const STATUSES: [(&str, &str); 7] = [
@@ -312,12 +317,14 @@ pub(crate) const STATUSES: [(&str, &str); 7] = [
 	),
 ];
 
-/// Whether a call can fail a check of each object's handle, by Rust's rules alone: its
-/// value is not `Sync`, so a borrow on another thread fails; an export borrows it
-/// exclusively or moves it out, so a borrow beside another call's fails; or a handle to
-/// it is lent, by a call returning a borrow or to a closure or trait for a call, so a use
-/// past the lend fails, as may a trait's method returning it. Every other object's handles
-/// are only ever borrowed shared, which never fails, so a call borrows them uncounted.
+/// Whether a check of each object's handle can fail, by Rust's rules alone: its value is
+/// not `Sync`, so a borrow on another thread fails; an export borrows it exclusively or
+/// moves it out, so a borrow beside another call's fails; or a handle to it is lent, by a
+/// call returning a borrow or to a closure or trait for a call, so a use past the lend
+/// fails, as may a trait's method returning it. Every other object's handles are only ever
+/// borrowed shared, which never fails, so a call borrows them uncounted and it has no
+/// `_drop`. It looks at every export, so it decides only what no signature shows: every call
+/// taking a handle takes a `status` either way (see [`Abi::status`]).
 fn checked(api: &Api) -> Vec<bool> {
 	/// Mark each object a parameter of type `ty` borrows exclusively, moves, or lends,
 	/// `owned` when `ty` is passed by value rather than behind a shared reference.
@@ -499,7 +506,7 @@ pub(crate) struct Abi<'a> {
 	pub(crate) tuples: BTreeMap<String, Vec<Type>>,
 	/// Each `[u8; N]` struct by C name, with `N`.
 	pub(crate) arrays: BTreeMap<String, usize>,
-	/// Whether a call can fail a check of each object's handle: see [`checked`].
+	/// Whether a check of each object's handle can fail, so it is counted: see [`checked`].
 	pub(crate) checked: Vec<bool>,
 	/// Whether an exclusive lend returns each object, whose handle may then hold its
 	/// receiver's borrow.
@@ -1556,52 +1563,34 @@ impl<'a> Abi<'a> {
 		makes && !receiver && !function.jni() && function.params.iter().all(|p| optional(&p.ty) || !unsent(&p.ty))
 	}
 
-	/// Whether a call of `function`, a method of `owner` if it has one, can fail a check of
-	/// a handle it borrows or moves, so it takes a `status` to write why.
+	/// Whether a call of `function`, a method of `owner` if it has one, takes a `status` to
+	/// write a failed check of a handle it borrows or moves: whenever it takes one, as its
+	/// receiver or held in any value it takes. It depends on the signature alone, never on
+	/// what other exports do with the handle's type, so adding a `&mut self` method or
+	/// exporting another crate changes no other call's C signature, nor Swift's `throws`.
 	pub(crate) fn status(&self, function: &Function, owner: Option<&Ty>) -> bool {
-		let mut handles = Vec::new();
-		let mut seen = Vec::new();
 		match (function.receiver, owner) {
 			(Some(_), Some(Ty::Handle { name, .. })) => {
-				handles.extend(self.types_named(name).iter().find_map(|ty| match ty {
-					Type::Object(i) => Some(*i),
-					_ => None,
-				}))
+				if self.types_named(name).iter().any(|ty| matches!(ty, Type::Object(_))) {
+					return true;
+				}
 			}
 			// A record's or enum's receiver lifts each handle it holds.
-			(Some(_), Some(owner)) => {
-				if let Some(ty) = self.value_named(owner) {
-					self.api.handles(&ty, &mut handles, &mut seen);
-				}
+			(Some(_), Some(owner)) if self.value_named(owner).is_some_and(|ty| self.value_status(&ty)) => {
+				return true;
 			}
 			_ => {}
 		}
-		for param in &function.params {
-			self.api.handles(&param.ty, &mut handles, &mut seen);
-		}
-		handles.iter().any(|&i| self.checked[i])
+		function.params.iter().any(|param| self.value_status(&param.ty))
 	}
 
-	/// Whether `<T>_clone`, `_eq`, `_to_string`, `_debug`, and `_copy` of object `i` take a
-	/// `status`, as each borrows its handles shared.
-	pub(crate) fn traits_status(&self, i: usize) -> bool {
-		self.checked[i]
-	}
-
-	/// Whether a record's or enum's `<T>_eq`, `_to_string`, and `_debug` take a `status`,
-	/// as each borrows the handles it holds shared.
+	/// Whether the std trait functions of `ty`, an object, record, or enum, such as `<T>_eq`,
+	/// `_clone`, `_to_string`, and `_debug`, take a `status`: whenever it holds a handle,
+	/// which each borrows shared, as [`Self::status`] decides for a call.
 	pub(crate) fn value_status(&self, ty: &Type) -> bool {
 		let mut handles = Vec::new();
 		self.api.handles(ty, &mut handles, &mut Vec::new());
-		handles.iter().any(|&i| self.checked[i])
-	}
-
-	/// Whether the std trait functions of `ty`, an object, record, or enum, take a `status`.
-	pub(crate) fn traits_status_of(&self, ty: &Type) -> bool {
-		match ty {
-			Type::Object(i) => self.traits_status(*i),
-			ty => self.value_status(ty),
-		}
+		!handles.is_empty()
 	}
 
 	/// Whether a call of `function`, a method of `owner` if it has one, is a leaf: proven to

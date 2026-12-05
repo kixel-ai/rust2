@@ -27,6 +27,10 @@ pub(crate) struct Target {
 	/// The features the facade compiled with, which every target's must share, since the
 	/// crate enables one set.
 	pub(crate) features: Vec<String>,
+	/// The C ABI's rules the export followed, [`crate::abi::RULES`] when it wrote this; 0 in
+	/// one from before they were stamped.
+	#[serde(default)]
+	pub(crate) rules: u32,
 	pub(crate) api: Api,
 }
 

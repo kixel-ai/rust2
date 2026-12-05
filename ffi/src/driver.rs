@@ -557,6 +557,7 @@ impl Callbacks for Export {
 			names: None,
 			package: self.facade.name.clone(),
 			features: self.facade.features.clone(),
+			rules: crate::abi::RULES,
 			api: collected.api,
 		};
 		let written = match &self.output {
@@ -715,6 +716,15 @@ impl Export {
 				return Err(());
 			}
 		};
+		if base.rules > crate::abi::RULES {
+			tcx.dcx().err(format!(
+				"rust2-ffi: the baseline {} follows the C ABI's rules {}, which a later rust2-ffi wrote; this one follows {}",
+				path.display(),
+				base.rules,
+				crate::abi::RULES
+			));
+			return Err(());
+		}
 		if base.package != ours.package {
 			tcx.dcx().err(format!(
 				"rust2-ffi: the baseline {} is package `{}`'s API, not `{}`'s",
@@ -759,7 +769,7 @@ impl Export {
 	) -> bool {
 		let path = self.baseline.as_ref().expect("baseline supplied");
 		let breaks = match names {
-			None => crate::lock::breaks(&base.api, abi.api, &self.facade.lib),
+			None => crate::lock::breaks(&base.api, base.rules, abi.api, &self.facade.lib),
 			Some((then, now)) => crate::lock::name_breaks(then, now, &base.api, abi),
 		};
 		let help = format!(

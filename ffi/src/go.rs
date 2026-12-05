@@ -1872,7 +1872,7 @@ impl<'a> Gen<'a> {
 				body,
 			};
 		// A check each trait's borrow can fail.
-		let status = self.abi.traits_status_of(ty);
+		let status = self.abi.value_status(ty);
 		let status_error = match status {
 			true => self.qualify(Packages::RT, "Status_"),
 			false => String::new(),
@@ -1898,7 +1898,7 @@ impl<'a> Gen<'a> {
 			constant: false,
 		};
 		// The call of `sig` with `args`, binding its result to `r_` after returning `failed`
-		// of its status's error, if it can fail a check.
+		// of its status's error, if it takes a status.
 		let mut checked = |sig: abi::Sig, args: &[String], failed: &dyn Fn(&str) -> String| {
 			let (call, value) = self.call_sig(&sig, args);
 			let fail = match status {

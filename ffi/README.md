@@ -334,9 +334,10 @@ API breaks the one in `file`, with an error at each item that names how:
   tag, one added to an enum another crate matches exhaustively, and an enum gaining its
   first variant with fields or losing its last, which changes it between a C enum and a
   struct;
-- whether a type's handle is checked at run time, which gives or takes a status from each
-  call taking it, and makes it throw in Swift: borrowing it exclusively or moving it out in
-  an added method makes it checked;
+- a type's handle no longer checked at run time, which takes away its `_drop`, and,
+  against a baseline exported before every call taking a handle took a `status` (its
+  `api.json` lacks `"rules"`), a type no export checked then, each of whose calls gains one
+  and throws in Swift;
 - the library's name, which every C name starts with;
 - a C name that now names another item: since a name depends on every item exported
   ([The C ABI](#the-c-abi)), adding `audio::encoder_finish` renames `audio_encoder::finish`
@@ -397,19 +398,23 @@ in the [generation benchmark](../bench/generation/README.md).
   future, which may be polled on any thread. A borrow Rust would refuse at compile time,
   or a moved-out handle, fails the call before any Rust code runs, so it changes nothing,
   and frees each buffer the caller handed it, as a call that ran would:
-  a function whose handles can fail a check takes a trailing `std_status *status`,
+  a function taking a handle, as its receiver or held in any value it takes, takes a
+  trailing `std_status *status`,
   through which it writes the `STD_STATUS_*` that failed, returning a zeroed value,
   and `<prefix>_status_message` names it. A call that passes its checks leaves `*status`
   as it was, so a caller zeroes it before each call it reads it after. A NULL `status` aborts with the message, naming
   the function, as C++ passes; each other binding raises its language's own error, as
-  below. A null handle aborts. Only a type some export can misuse is checked: one that is
-  not `Sync`, or that an export borrows as `&mut`, moves out, or lends a closure; a call
-  borrowing none of those takes no `status`, and neither does `_free`. A checked type also
+  below. A null handle aborts. Whether a call takes a `status` depends on its signature
+  alone, so an export added elsewhere, such as a `&mut self` method, changes no other
+  call's. Only a type some export can misuse is checked at run time: one that is
+  not `Sync`, or that an export borrows as `&mut`, moves out, or lends a closure; any
+  other's handles are borrowed uncounted, which never fails, though each call taking one
+  still takes a `status`. `_free` takes none. A checked type also
   has `_drop`, which drops the value at once, as a move out would, and leaves the handle to
   `_free`: a later call fails with `STD_STATUS_MOVED`, a second drop does nothing,
   and one while a call or future borrows the value fails with
-  `STD_STATUS_BORROWED`. A record's or data enum's `_eq`, `_to_string`, and `_debug`
-  take a `status` too when it holds a checked handle. A setter borrows as `&mut T` and takes
+  `STD_STATUS_BORROWED`. An object's `_clone`, `_eq`, `_hash`, `_to_string`, and
+  `_debug` take a `status` too, as do a record's or data enum's when it holds a handle. A setter borrows as `&mut T` and takes
   its value as `T`, so it writes the value the handle holds, or the one Rust lent it,
   while a getter's copy is C's own: a nested field is got, set, and set back. A type
   whose C++ copies share one value has `_borrowed`, true while a call or future borrows
@@ -502,7 +507,7 @@ in the [generation benchmark](../bench/generation/README.md).
   it finishes or is freed. `_start` is the call and a first poll with no waker in one:
   a future ready at once costs one call and no handle, and one that pends writes its
   handle through its `_future` out pointer, which must not be null: the last parameter, or
-  the one before a checked call's `status`. A null waker wakes nothing
+  the one before a call's `status`. A null waker wakes nothing
   and costs no allocation, and a future is one allocation.
 - **Wakers** move into Rust, which calls `drop` once it lets go of the last clone, so a
   state machine polled with a waker, such as moq's `Driver`s through kio's `Waiter`, runs
@@ -1293,10 +1298,11 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   that is not `Sync` on a second thread, throws a `CheckError`, holding the function and
   the rule, before any Rust code runs, so the call changed nothing, but that a call
   consuming an object took it, as its parameter consumes it whether or not the value moves,
-  and frees it as a scope's end would. So every function whose objects can fail a check `throws`, and a
+  and frees it as a scope's end would. So every function taking an object, as its receiver
+  or held in any value it takes, `throws`, whatever else borrows the object, and a
   field read stays a property whose getter throws, except one of a noncopyable value,
-  whose getter Swift cannot let throw, which is a method, `firstGet()`. Of a type whose
-  checks can fail, or a record or enum holding one, `description` and `debugDescription`
+  whose getter Swift cannot let throw, which is a method, `firstGet()`. Of an object, or
+  a record or enum holding one, `description` and `debugDescription`
   are getters that throw, and `clone()`, `==`, and `hash(into:)` throw, so it conforms to
   none of `CustomStringConvertible`, `CustomDebugStringConvertible`, `Equatable`, and
   `Hashable`, whose
@@ -1305,8 +1311,7 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
 - **Records** are structs and **enums** Swift enums, with a variant's data as associated
   values, all `Sendable`. `PartialEq` is `==`, through Rust's, and `Hash` `hash(into:)`,
   making it `Hashable`; `Display` is `description`,
-  `Debug` `debugDescription`, each throwing as an object's does when it holds a checked
-  one, and `Default` a static `default()`. An **opaque value** is a struct holding its C
+  `Debug` `debugDescription`, each throwing as an object's does when it holds one, and `Default` a static `default()`. An **opaque value** is a struct holding its C
   struct, with no public initializer, so only Rust makes one; a `&mut self` method is
   `mutating`, and assigns `self` what Rust wrote back.
 - **Bytes** are the runtime's `Bytes`, a `RandomAccessCollection` of `UInt8` whose slices
@@ -1482,7 +1487,7 @@ other than one in its own form, `module <path>` and `go 1.24`.
 - **Checks**: a borrow or move Rust's rules refuse returns an error naming the function
   and the rule, before any Rust code runs, so the call changed nothing: one matching `rt.ErrClosed` for a value moved out, or a lent
   object that outlived the one it borrows from, and `rt.ErrBorrowed` for any other. So
-  every function whose objects can fail a check returns an `error`. `String()` and
+  every function taking an object returns an `error`. `String()` and
   `GoString()` return a failed check's text, having no error to return; what a closure
   returns has no caller to return one to, so it aborts with the message. A checked call
   goes through a C function of the package's preamble that keeps the status in a C local

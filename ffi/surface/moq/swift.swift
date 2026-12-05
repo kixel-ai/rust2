@@ -325,7 +325,7 @@ public struct ClockInstant: Sendable, CustomDebugStringConvertible, Hashable, Co
 	@inlinable public func saturatingAdd(_ duration: RustDuration) -> ClockInstant
 	@inlinable public func saturatingSub(_ duration: RustDuration) -> ClockInstant
 	@inlinable public func intoStd() -> Instant
-	@inlinable public static func fromStd(_ at: Instant) -> ClockInstant
+	@inlinable public static func fromStd(_ at: Instant) throws -> ClockInstant
 }
 public struct ClockElapsed: Sendable, CustomStringConvertible, CustomDebugStringConvertible, Equatable {
 	@inlinable public var description: Swift.String { get }
@@ -1702,7 +1702,7 @@ public enum MoqTokioAcceptFailure: Sendable, CustomStringConvertible, CustomDebu
 	@inlinable public static func == (a: MoqTokioAcceptFailure, b: MoqTokioAcceptFailure) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 	@inlinable public static var ALL: [MoqTokioAcceptFailure] { get }
-	@inlinable public static func classify(_ err: IoError) -> MoqTokioAcceptFailure
+	@inlinable public static func classify(_ err: IoError) throws -> MoqTokioAcceptFailure
 	@inlinable public func asStr() -> Swift.String
 }
 public enum MoqTokioRedirect: Sendable, CustomDebugStringConvertible, Equatable {
@@ -1809,10 +1809,10 @@ public struct WaiterList: ~Copyable, @unchecked Sendable {
 	@inlinable public func isEmpty() throws -> Swift.Bool
 	@inlinable public mutating func wake() throws
 }
-public final class DecodeError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public final class DecodeError: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> DecodeError
+	@inlinable public func clone() throws -> DecodeError
 }
 public struct Driver: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -1966,17 +1966,17 @@ public final class Error: @unchecked Sendable {
 	@inlinable public static func fromTransportMemoryError(_ err: TransportMemoryError) -> Error
 	@inlinable public func retry() throws -> Retry
 }
-public final class Version: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible, Hashable {
+public final class Version: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> Version
-	@inlinable public static func == (a: Version, b: Version) -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher)
+	@inlinable public func clone() throws -> Version
+	@inlinable public static func == (a: Version, b: Version) throws -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
 	@inlinable public static var ALL: [Version] { get }
-	@inlinable public func hasRequestPath() -> Swift.Bool
-	@inlinable public func asStr() -> Swift.String
-	@inlinable public func alpn() -> Swift.String
-	@inlinable public func isLite() -> Swift.Bool
+	@inlinable public func hasRequestPath() throws -> Swift.Bool
+	@inlinable public func asStr() throws -> Swift.String
+	@inlinable public func alpn() throws -> Swift.String
+	@inlinable public func isLite() throws -> Swift.Bool
 }
 public struct Versions: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -1990,32 +1990,29 @@ public struct Versions: ~Copyable, @unchecked Sendable {
 }
 public struct ClockClock: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> ClockClock
-	@inlinable public static func == (a: borrowing ClockClock, b: borrowing ClockClock) -> Swift.Bool
+	@inlinable public func clone() throws -> ClockClock
+	@inlinable public static func == (a: borrowing ClockClock, b: borrowing ClockClock) throws -> Swift.Bool
 	@inlinable public static func current() -> ClockClock
-	@inlinable public func now() -> ClockInstant
-	@inlinable public func wall() -> ClockWall
-	@inlinable public func suspended() -> RustDuration
+	@inlinable public func now() throws -> ClockInstant
+	@inlinable public func wall() throws -> ClockWall
+	@inlinable public func suspended() throws -> RustDuration
 }
-#if compiler(>=6.4)
-extension ClockClock: Equatable {}
-#endif
 public struct ClockDeadline: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func new(_ deadlines: borrowing ClockDeadlines) -> ClockDeadline
-	@inlinable public static func after(_ deadlines: borrowing ClockDeadlines, _ duration: RustDuration) -> ClockDeadline
+	@inlinable public static func new(_ deadlines: borrowing ClockDeadlines) throws -> ClockDeadline
+	@inlinable public static func after(_ deadlines: borrowing ClockDeadlines, _ duration: RustDuration) throws -> ClockDeadline
 	@inlinable public mutating func set(_ at: ClockInstant?) throws
 	@inlinable public func deadline() throws -> ClockInstant?
 	@inlinable nonisolated(nonsending) public mutating func poll() async throws
 }
 public struct ClockDeadlines: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> ClockDeadlines
+	@inlinable public func clone() throws -> ClockDeadlines
 	@inlinable public static func new(_ now: ClockInstant) -> ClockDeadlines
-	@inlinable public func advance(_ now: ClockInstant)
+	@inlinable public func advance(_ now: ClockInstant) throws
 	@inlinable public func park(_ waiter: borrowing Waiter) throws -> ClockInstant?
-	@inlinable public func next() -> ClockInstant?
-	@inlinable public func now() -> ClockInstant
-	@inlinable public func enter() -> ClockEntered
+	@inlinable public func next() throws -> ClockInstant?
+	@inlinable public func now() throws -> ClockInstant
+	@inlinable public func enter() throws -> ClockEntered
 }
 public struct ClockEntered: ~Copyable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -2160,10 +2157,10 @@ public struct HangCatalogExt: ~Copyable, @unchecked Sendable {
 	@inlinable public func toVec() throws -> Bytes
 	@inlinable public func toWriter(_ writer: Bytes) throws
 }
-public final class HangError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public final class HangError: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> HangError
+	@inlinable public func clone() throws -> HangError
 }
 public struct MuxClock: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -2230,21 +2227,21 @@ public struct MuxSource: ~Copyable, @unchecked Sendable {
 	@inlinable public func follow() throws -> MuxFollowIdentities
 	@inlinable public func follow(rel: borrowing PathRelative) throws -> MuxFollowIdentities
 }
-public final class MuxError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public final class MuxError: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxError
+	@inlinable public func clone() throws -> MuxError
 }
-public final class TokioDuration: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible, Hashable, Comparable {
+public final class TokioDuration: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> TokioDuration
-	@inlinable public static func == (a: TokioDuration, b: TokioDuration) -> Swift.Bool
-	@inlinable public static func < (a: TokioDuration, b: TokioDuration) -> Swift.Bool
-	@inlinable public static func <= (a: TokioDuration, b: TokioDuration) -> Swift.Bool
-	@inlinable public static func > (a: TokioDuration, b: TokioDuration) -> Swift.Bool
-	@inlinable public static func >= (a: TokioDuration, b: TokioDuration) -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher)
+	@inlinable public func clone() throws -> TokioDuration
+	@inlinable public static func == (a: TokioDuration, b: TokioDuration) throws -> Swift.Bool
+	@inlinable public static func < (a: TokioDuration, b: TokioDuration) throws -> Swift.Bool
+	@inlinable public static func <= (a: TokioDuration, b: TokioDuration) throws -> Swift.Bool
+	@inlinable public static func > (a: TokioDuration, b: TokioDuration) throws -> Swift.Bool
+	@inlinable public static func >= (a: TokioDuration, b: TokioDuration) throws -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
 	@inlinable public static func `default`() -> TokioDuration
 }
 public struct TokioBackoff: ~Copyable, @unchecked Sendable {
@@ -2286,17 +2283,17 @@ public struct TokioClient: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func consume(_ origin: consuming OriginProducer) throws -> TokioConnecting?
 }
 public struct TokioConnecting: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> TokioConnecting
+	@inlinable public func clone() throws -> TokioConnecting
 	@inlinable nonisolated(nonsending) public func pollEstablished() async throws -> TokioConnection
 	@inlinable public func abort(_ err: Error) throws
 	@inlinable nonisolated(nonsending) public func close() async throws
-	@inlinable public func monitor() -> TokioConnectionMonitor
-	@inlinable public func allocator() -> BandwidthAllocator
-	@inlinable public func sendBandwidth() -> BandwidthConsumer
-	@inlinable public func recvBandwidth() -> BandwidthConsumer
-	@inlinable public func viewers() -> BandwidthViewers
-	@inlinable public func tokens() -> AuthTokens
-	@inlinable public func auth() -> AuthHandle
+	@inlinable public func monitor() throws -> TokioConnectionMonitor
+	@inlinable public func allocator() throws -> BandwidthAllocator
+	@inlinable public func sendBandwidth() throws -> BandwidthConsumer
+	@inlinable public func recvBandwidth() throws -> BandwidthConsumer
+	@inlinable public func viewers() throws -> BandwidthViewers
+	@inlinable public func tokens() throws -> AuthTokens
+	@inlinable public func auth() throws -> AuthHandle
 }
 public struct TokioConnection: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -2403,9 +2400,9 @@ public struct AuthToken: ~Copyable, @unchecked Sendable {
 	@inlinable public func asStr() throws -> Swift.String
 }
 public struct AuthTokens: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> AuthTokens
+	@inlinable public func clone() throws -> AuthTokens
 	@inlinable public static func new(_ tokens: consuming UniqueArray<AuthToken>) throws -> AuthTokens
-	@inlinable public func handle_() -> AuthHandle
+	@inlinable public func handle_() throws -> AuthHandle
 	@inlinable public func set(_ tokens: consuming UniqueArray<AuthToken>) throws
 	@inlinable nonisolated(nonsending) public func answered() async throws
 }
@@ -2421,7 +2418,7 @@ public struct GoawayGoaway: ~Copyable, @unchecked Sendable {
 	@inlinable public func timeout() throws -> RustDuration?
 }
 public struct GoawayConsumer: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> GoawayConsumer
+	@inlinable public func clone() throws -> GoawayConsumer
 	@inlinable nonisolated(nonsending) public func poll() async throws -> GoawayGoaway
 }
 public struct PathRelative: ~Copyable, @unchecked Sendable {
@@ -2569,17 +2566,14 @@ public struct StatsTier: ~Copyable, @unchecked Sendable {
 }
 public struct StatsSnapshot: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> StatsSnapshot
-	@inlinable public static func == (a: borrowing StatsSnapshot, b: borrowing StatsSnapshot) -> Swift.Bool
+	@inlinable public func clone() throws -> StatsSnapshot
+	@inlinable public static func == (a: borrowing StatsSnapshot, b: borrowing StatsSnapshot) throws -> Swift.Bool
 	@inlinable public static func `default`() -> StatsSnapshot
-	@inlinable public func control() -> UniqueArray<TupleStatsTierStatsMessageStatsTotals>
-	@inlinable public func traffic() -> UniqueArray<TupleStatsTierStatsRoleStatsTraffic>
-	@inlinable public func sessions() -> UniqueArray<TupleStatsTierStatsPresence>
-	@inlinable public func activity() -> UniqueArray<TupleStatsTierStatsActivity>
+	@inlinable public func control() throws -> UniqueArray<TupleStatsTierStatsMessageStatsTotals>
+	@inlinable public func traffic() throws -> UniqueArray<TupleStatsTierStatsRoleStatsTraffic>
+	@inlinable public func sessions() throws -> UniqueArray<TupleStatsTierStatsPresence>
+	@inlinable public func activity() throws -> UniqueArray<TupleStatsTierStatsActivity>
 }
-#if compiler(>=6.4)
-extension StatsSnapshot: Equatable {}
-#endif
 public struct StatsReport: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> StatsReport
@@ -2642,17 +2636,17 @@ public struct StatsConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func withExcludeRooted(_ prefix: consuming Prefix) throws -> StatsConfig
 }
 public struct StatsRegistry: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> StatsRegistry
+	@inlinable public func clone() throws -> StatsRegistry
 	@inlinable public static func `default`() -> StatsRegistry
 	@inlinable public static func new(_ config: consuming StatsConfig) throws -> StatsRegistry
 	@inlinable public static func disabled() -> StatsRegistry
-	@inlinable public func isEnabled() -> Swift.Bool
+	@inlinable public func isEnabled() throws -> Swift.Bool
 	@inlinable public func tier(_ tier: consuming StatsTier) throws -> StatsHandle
-	@inlinable public func snapshot() -> StatsSnapshot
+	@inlinable public func snapshot() throws -> StatsSnapshot
 	@inlinable public func report(_ report: inout StatsReport, _ now: ClockInstant) throws
 }
 public struct StatsHandle: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> StatsHandle
+	@inlinable public func clone() throws -> StatsHandle
 	@inlinable public static func `default`() -> StatsHandle
 	@inlinable public func refuse(_ refusal: consuming StatsRefusal) throws
 	@inlinable public func session(_ session: consuming StatsSessionInfo) throws -> StatsSession
@@ -2688,9 +2682,9 @@ public struct StatsSession: ~Copyable, @unchecked Sendable {
 }
 public struct StatsBill: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> StatsBill
+	@inlinable public func clone() throws -> StatsBill
 	@inlinable public static func `default`() -> StatsBill
-	@inlinable public func deliver(_ bytes: Swift.UInt64)
+	@inlinable public func deliver(_ bytes: Swift.UInt64) throws
 }
 public struct TransportWire: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -2715,11 +2709,11 @@ public struct TransportWire: ~Copyable, @unchecked Sendable {
 }
 public struct TransportProbe: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> TransportProbe
+	@inlinable public func clone() throws -> TransportProbe
 	@inlinable public static func `default`() -> TransportProbe
 	@inlinable public static func new() -> TransportProbe
-	@inlinable public func target() -> BandwidthRate
-	@inlinable public func setTarget(_ rate: BandwidthRate)
+	@inlinable public func target() throws -> BandwidthRate
+	@inlinable public func setTarget(_ rate: BandwidthRate) throws
 }
 public struct BandwidthLimit: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -2736,13 +2730,13 @@ public struct BandwidthDemand: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public mutating func wantedChanged() async throws -> Swift.Bool
 }
 public struct BandwidthReservation: ~Copyable, @unchecked Sendable {
-	@inlinable public func rate() -> BandwidthRate?
-	@inlinable public func consume() -> BandwidthConsumer
-	@inlinable public func update(_ max: BandwidthRate)
+	@inlinable public func rate() throws -> BandwidthRate?
+	@inlinable public func consume() throws -> BandwidthConsumer
+	@inlinable public func update(_ max: BandwidthRate) throws
 }
 public struct BandwidthViewer: ~Copyable, @unchecked Sendable {
-	@inlinable public func rate() -> BandwidthRate?
-	@inlinable public func consume() -> BandwidthConsumer
+	@inlinable public func rate() throws -> BandwidthRate?
+	@inlinable public func consume() throws -> BandwidthConsumer
 	@inlinable public func update(_ max: BandwidthRate) throws
 }
 public final class BandwidthCap: @unchecked Sendable {
@@ -2758,13 +2752,13 @@ public final class BandwidthCap: @unchecked Sendable {
 	@inlinable public func withBurst(_ burst: RustDuration) throws -> BandwidthCap
 }
 public struct BandwidthProducer: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> BandwidthProducer
+	@inlinable public func clone() throws -> BandwidthProducer
 	@inlinable public static func `default`() -> BandwidthProducer
 	@inlinable public static func new() -> BandwidthProducer
 	@inlinable public func set(_ bitrate: BandwidthRate?) throws
-	@inlinable public func consume() -> BandwidthConsumer
-	@inlinable public func weak() -> BandwidthWeak
-	@inlinable public func demand() -> BandwidthDemand
+	@inlinable public func consume() throws -> BandwidthConsumer
+	@inlinable public func weak() throws -> BandwidthWeak
+	@inlinable public func demand() throws -> BandwidthDemand
 }
 public struct BandwidthWeak: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> BandwidthWeak
@@ -2861,9 +2855,9 @@ public struct BroadcastLister: ~Copyable, @unchecked Sendable {
 	@inlinable public func add(_ name: Swift.String, _ info: consuming TrackInfo) throws
 	@inlinable public func remove(_ kind: BroadcastKind, _ name: Swift.String) throws
 	@inlinable public func finish(_ kind: BroadcastKind, _ name: Swift.String) throws
-	@inlinable public func synced()
-	@inlinable public func clear()
-	@inlinable public func end()
+	@inlinable public func synced() throws
+	@inlinable public func clear() throws
+	@inlinable public func end() throws
 	@inlinable public func abort(_ err: Error) throws
 }
 public struct BroadcastTracks: ~Copyable, @unchecked Sendable {
@@ -2872,7 +2866,7 @@ public struct BroadcastTracks: ~Copyable, @unchecked Sendable {
 }
 public struct BroadcastTracksEvent: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> BroadcastTracksEvent
+	@inlinable public func clone() throws -> BroadcastTracksEvent
 }
 public struct CacheConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -2897,8 +2891,8 @@ public struct CachePool: ~Copyable, @unchecked Sendable {
 }
 public struct CachePoolWeak: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> CachePoolWeak
-	@inlinable public func upgrade() -> CachePool?
+	@inlinable public func clone() throws -> CachePoolWeak
+	@inlinable public func upgrade() throws -> CachePool?
 }
 public struct DatagramProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> DatagramProducer
@@ -2971,8 +2965,8 @@ public struct GroupProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public var startGet: Swift.UInt64 { get }
 }
 public struct GroupFinished: ~Copyable, @unchecked Sendable {
-	@inlinable public func frameCount() -> Swift.UInt
-	@inlinable public func consume() -> GroupConsumer
+	@inlinable public func frameCount() throws -> Swift.UInt
+	@inlinable public func consume() throws -> GroupConsumer
 	@inlinable public var startGet: Swift.UInt64 { get }
 }
 public struct GroupDemand: ~Copyable, @unchecked Sendable {
@@ -3020,9 +3014,9 @@ public struct MetaGroup: ~Copyable, @unchecked Sendable {
 	@inlinable public var startGet: Swift.UInt64 { get }
 }
 public struct MetaConsumer: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> MetaConsumer
-	@inlinable public func name() -> Swift.String
-	@inlinable public func broadcast() -> BroadcastInfo
+	@inlinable public func clone() throws -> MetaConsumer
+	@inlinable public func name() throws -> Swift.String
+	@inlinable public func broadcast() throws -> BroadcastInfo
 	@inlinable nonisolated(nonsending) public func subscribe(_ subscription: consuming TrackSubscription?) async throws -> MetaSubscriber
 }
 public struct TrackFinished: ~Copyable, @unchecked Sendable {
@@ -3036,16 +3030,16 @@ public struct TrackFinished: ~Copyable, @unchecked Sendable {
 	@inlinable public func subscribe(_ subscription: consuming TrackSubscription?) throws -> TrackSubscriber
 }
 public struct TrackRequests: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> TrackRequests
-	@inlinable public func name() -> Swift.String
+	@inlinable public func clone() throws -> TrackRequests
+	@inlinable public func name() throws -> Swift.String
 	@inlinable nonisolated(nonsending) public func requestedFill() async throws -> TrackFillGroups
-	@inlinable public func demand() -> TrackDemand
+	@inlinable public func demand() throws -> TrackDemand
 	@inlinable public func createGroup(_ frame: FrameFrame) throws -> GroupProducer
 	@inlinable public func claimGroup(_ frame: FrameFrame) throws -> GroupProducer?
 	@inlinable public func createFrame(_ frame: FrameInfo) throws -> FrameProducer
-	@inlinable public func hasGroup(_ start: Swift.UInt64) -> Swift.Bool
-	@inlinable public func dropGroups(_ groups: RangeU64)
-	@inlinable public func skipGroups(_ groups: RangeU64)
+	@inlinable public func hasGroup(_ start: Swift.UInt64) throws -> Swift.Bool
+	@inlinable public func dropGroups(_ groups: RangeU64) throws
+	@inlinable public func skipGroups(_ groups: RangeU64) throws
 }
 public struct TrackDemand: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> TrackDemand
@@ -3163,8 +3157,8 @@ public struct TrackProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public func requests() throws -> TrackRequests
 }
 public struct TrackAbortHandle: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> TrackAbortHandle
-	@inlinable public func isClosed() -> Swift.Bool
+	@inlinable public func clone() throws -> TrackAbortHandle
+	@inlinable public func isClosed() throws -> Swift.Bool
 	@inlinable public func abort(_ err: Error) throws
 }
 public struct TrackConsumer: ~Copyable, @unchecked Sendable {
@@ -3178,8 +3172,8 @@ public struct TrackConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public mutating func largest() async throws -> TrackPosition?
 }
 public struct TrackControl: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> TrackControl
-	@inlinable public func subscription() -> TrackSubscription
+	@inlinable public func clone() throws -> TrackControl
+	@inlinable public func subscription() throws -> TrackSubscription
 	@inlinable public func update(_ subscription: consuming TrackSubscription) throws
 	@inlinable nonisolated(nonsending) public func refresh() async throws
 }
@@ -3213,11 +3207,11 @@ public struct OriginFollowing: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public mutating func available() async throws -> BroadcastConsumer?
 }
 public struct OriginClaim: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> OriginClaim
-	@inlinable public func identity() -> Identity
+	@inlinable public func clone() throws -> OriginClaim
+	@inlinable public func identity() throws -> Identity
 	@inlinable public func announce() throws
-	@inlinable public func withdraw()
-	@inlinable public func isAnnounced() -> Swift.Bool
+	@inlinable public func withdraw() throws
+	@inlinable public func isAnnounced() throws -> Swift.Bool
 	@inlinable public func setCost(_ cost: OriginCost) throws
 	@inlinable public func setAuth(_ auth: consuming AuthCredential?) throws
 	@inlinable nonisolated(nonsending) public func requested() async throws -> OriginRequest?
@@ -3284,12 +3278,12 @@ public struct OriginRequest: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public func unwanted() async throws
 }
 public struct OriginRoute: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> OriginRoute
-	@inlinable public func broadcast() -> BroadcastProducer
-	@inlinable public func identity() -> Identity
+	@inlinable public func clone() throws -> OriginRoute
+	@inlinable public func broadcast() throws -> BroadcastProducer
+	@inlinable public func identity() throws -> Identity
 	@inlinable public func announce() throws
-	@inlinable public func withdraw()
-	@inlinable public func isAnnounced() -> Swift.Bool
+	@inlinable public func withdraw() throws
+	@inlinable public func isAnnounced() throws -> Swift.Bool
 	@inlinable public func setCost(_ cost: OriginCost) throws
 	@inlinable public func setAuth(_ auth: consuming AuthCredential?) throws
 }
@@ -3337,7 +3331,7 @@ public struct AnnounceConsumer: ~Copyable, @unchecked Sendable {
 }
 public struct AnnounceEvent: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> AnnounceEvent
+	@inlinable public func clone() throws -> AnnounceEvent
 }
 public struct AnnounceAnnounce: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -4493,7 +4487,7 @@ public struct MuxCatalogVideoHint: ~Copyable, @unchecked Sendable {
 }
 public struct MuxContainerRead: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxContainerRead
+	@inlinable public func clone() throws -> MuxContainerRead
 }
 public struct MuxContainerConsumerHangWire: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackSubscriber, _ format: consuming MuxCatalogHangWire) throws -> MuxContainerConsumerHangWire
@@ -6603,17 +6597,17 @@ public struct MuxSelectAudio: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func codec(_ codec: HangCatalogAudioCodecKind) throws -> MuxSelectAudio
 }
 public struct MuxSyncTrack: ~Copyable, @unchecked Sendable {
-	@inlinable public func received(_ timestamp: Timestamp, _ now: ClockInstant) -> Swift.Bool
-	@inlinable public func reset()
-	@inlinable public func setTarget(_ target: RustDuration) -> Swift.Bool
+	@inlinable public func received(_ timestamp: Timestamp, _ now: ClockInstant) throws -> Swift.Bool
+	@inlinable public func reset() throws
+	@inlinable public func setTarget(_ target: RustDuration) throws -> Swift.Bool
 	@inlinable nonisolated(nonsending) public func delayChanged(_ seen: RustDuration) async throws -> RustDuration
 }
-public final class MuxSyncSchedule: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
+public final class MuxSyncSchedule: @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxSyncSchedule
-	@inlinable public static func == (a: MuxSyncSchedule, b: MuxSyncSchedule) -> Swift.Bool
-	@inlinable public func delay() -> RustDuration
-	@inlinable public func due(_ timestamp: Timestamp) -> ClockInstant?
+	@inlinable public func clone() throws -> MuxSyncSchedule
+	@inlinable public static func == (a: MuxSyncSchedule, b: MuxSyncSchedule) throws -> Swift.Bool
+	@inlinable public func delay() throws -> RustDuration
+	@inlinable public func due(_ timestamp: Timestamp) throws -> ClockInstant?
 }
 public struct MuxSyncProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> MuxSyncProducer
@@ -6624,15 +6618,15 @@ public struct MuxSyncProducer: ~Copyable, @unchecked Sendable {
 	@inlinable public func due(_ timestamp: Timestamp) throws -> ClockInstant?
 }
 public struct MuxSyncConsumer: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> MuxSyncConsumer
-	@inlinable public func delay() -> RustDuration
-	@inlinable public func due(_ timestamp: Timestamp) -> ClockInstant?
-	@inlinable public func position(_ at: ClockInstant) -> RustDuration?
-	@inlinable public func schedule() -> MuxSyncSchedule
+	@inlinable public func clone() throws -> MuxSyncConsumer
+	@inlinable public func delay() throws -> RustDuration
+	@inlinable public func due(_ timestamp: Timestamp) throws -> ClockInstant?
+	@inlinable public func position(_ at: ClockInstant) throws -> RustDuration?
+	@inlinable public func schedule() throws -> MuxSyncSchedule
 	@inlinable nonisolated(nonsending) public func changed(_ seen: MuxSyncSchedule) async throws -> MuxSyncSchedule
-	@inlinable public func present(_ timestamps: [Timestamp], _ now: ClockInstant) -> Swift.UInt?
+	@inlinable public func present(_ timestamps: [Timestamp], _ now: ClockInstant) throws -> Swift.UInt?
 }
-public final class TokioTlsError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public final class TokioTlsError: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
 }
@@ -6695,19 +6689,19 @@ public struct TokioTlsServe: ~Copyable, @unchecked Sendable {
 }
 public struct TokioTlsPeerIdentity: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> TokioTlsPeerIdentity
-	@inlinable public func chain() -> UniqueArray<RustlsPkiTypesCertificateDer>
-	@inlinable public func fingerprint() -> Swift.String?
-	@inlinable public func name() -> Swift.String?
+	@inlinable public func clone() throws -> TokioTlsPeerIdentity
+	@inlinable public func chain() throws -> UniqueArray<RustlsPkiTypesCertificateDer>
+	@inlinable public func fingerprint() throws -> Swift.String?
+	@inlinable public func name() throws -> Swift.String?
 	@inlinable public func lineage() throws -> [Swift.String]
-	@inlinable public func issuer() -> Swift.String?
-	@inlinable public func expiry() -> ClockWall?
+	@inlinable public func issuer() throws -> Swift.String?
+	@inlinable public func expiry() throws -> ClockWall?
 }
 public struct TokioTlsCertificates: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> TokioTlsCertificates
+	@inlinable public func clone() throws -> TokioTlsCertificates
 	@inlinable public static func fromPem(_ chain: borrowing Swift.Span<Swift.UInt8>) throws -> TokioTlsCertificates
-	@inlinable public func fingerprints() -> [Swift.String]
+	@inlinable public func fingerprints() throws -> [Swift.String]
 }
 public struct TokioTlsKeyLog: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -6917,9 +6911,9 @@ public struct TransportMemorySession: ~Copyable, @unchecked Sendable {
 	@inlinable public func closer() throws -> TransportMemoryCloser
 }
 public struct TransportMemoryCloser: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> TransportMemoryCloser
-	@inlinable public func close(_ code: Swift.UInt32, _ reason: Swift.String)
-	@inlinable public func isClosed() -> Swift.Bool
+	@inlinable public func clone() throws -> TransportMemoryCloser
+	@inlinable public func close(_ code: Swift.UInt32, _ reason: Swift.String) throws
+	@inlinable public func isClosed() throws -> Swift.Bool
 }
 public struct MuxCatalogHangConsumer: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ track: consuming TrackConsumer) throws -> MuxCatalogHangConsumer
@@ -6967,10 +6961,10 @@ public struct MuxCodecAacConfig: ~Copyable, @unchecked Sendable {
 	@inlinable public static func parse(_ buf: inout Bytes) throws -> MuxCodecAacConfig
 	@inlinable public func encode() throws -> Bytes
 }
-public final class MuxCodecAacError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public final class MuxCodecAacError: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxCodecAacError
+	@inlinable public func clone() throws -> MuxCodecAacError
 }
 public struct MuxCodecAacImport: ~Copyable, @unchecked Sendable {
 	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ config: consuming HangCatalogAudioConfig) throws -> MuxCodecAacImport
@@ -6984,10 +6978,10 @@ public struct MuxCodecAacImport: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func discontinuity() throws
 	@inlinable public mutating func decode(_ frame: borrowing Swift.Span<Swift.UInt8>, _ pts: Timestamp?) throws
 }
-public final class MuxCodecAnnexbError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public final class MuxCodecAnnexbError: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxCodecAnnexbError
+	@inlinable public func clone() throws -> MuxCodecAnnexbError
 }
 public struct MuxCodecAv1Import: ~Copyable, @unchecked Sendable {
 	@inlinable public static func newExtra(_ track: consuming TrackProducer, _ reserved: consuming MuxCatalogReservedExtra, _ hint: consuming MuxCatalogVideoHint) throws -> MuxCodecAv1Import
@@ -7026,10 +7020,10 @@ public struct MuxCodecH264Avc1: ~Copyable, @unchecked Sendable {
 	@inlinable public func avcc() throws -> Bytes?
 	@inlinable public mutating func transform(_ payload: Bytes) throws -> Bytes?
 }
-public final class MuxCodecH264Error: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public final class MuxCodecH264Error: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxCodecH264Error
+	@inlinable public func clone() throws -> MuxCodecH264Error
 }
 public struct MuxCodecH264Avcc: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -7083,10 +7077,10 @@ public struct MuxCodecH265Hvc1: ~Copyable, @unchecked Sendable {
 	@inlinable public func hvcc() throws -> Bytes?
 	@inlinable public mutating func transform(_ payload: Bytes) throws -> Bytes?
 }
-public final class MuxCodecH265Error: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public final class MuxCodecH265Error: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxCodecH265Error
+	@inlinable public func clone() throws -> MuxCodecH265Error
 }
 public struct MuxCodecH265Hvcc: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -7230,10 +7224,10 @@ public struct MuxContainerFlvFinishedExt: ~Copyable, @unchecked Sendable {
 public struct MuxContainerFmp4Wire: ~Copyable, @unchecked Sendable {
 	@inlinable public static func fromInit(_ initData: borrowing Swift.Span<Swift.UInt8>) throws -> MuxContainerFmp4Wire
 }
-public final class MuxContainerFmp4Error: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public final class MuxContainerFmp4Error: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxContainerFmp4Error
+	@inlinable public func clone() throws -> MuxContainerFmp4Error
 }
 public struct MuxContainerFmp4Import: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ broadcast: consuming BroadcastProducer, _ reserved: consuming MuxCatalogReserved) throws -> MuxContainerFmp4Import
@@ -7325,7 +7319,7 @@ public struct MuxContainerMkvFinishedExt: ~Copyable, @unchecked Sendable {
 }
 public struct MuxContainerMp4Finish: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxContainerMp4Finish
+	@inlinable public func clone() throws -> MuxContainerMp4Finish
 }
 public struct MuxContainerTsExt: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -7424,10 +7418,10 @@ public struct MuxContainerTsVerbatim: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func framingSet(_ value: MuxContainerTsFraming) throws
 	@inlinable public static func new(_ streamType: Swift.UInt8, _ framing: MuxContainerTsFraming) -> MuxContainerTsVerbatim
 }
-public final class MuxContainerTsError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public final class MuxContainerTsError: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MuxContainerTsError
+	@inlinable public func clone() throws -> MuxContainerTsError
 }
 public final class MuxContainerTsExportConsumerStream: Swift.AsyncSequence {
 	public typealias Element = MuxContainerFrame
@@ -7775,29 +7769,29 @@ public struct MoqTokioCliDeprecated: ~Copyable, @unchecked Sendable {
 	@inlinable public mutating func removed(_ old: Swift.String, _ env: Swift.String?, _ note: Swift.String) throws
 	@inlinable public mutating func toml(_ old: Swift.String, _ new: Swift.String, _ note: Swift.String?) throws
 }
-public final class MoqTokioCliBound: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible, Hashable {
+public final class MoqTokioCliBound: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MoqTokioCliBound
-	@inlinable public static func == (a: MoqTokioCliBound, b: MoqTokioCliBound) -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher)
+	@inlinable public func clone() throws -> MoqTokioCliBound
+	@inlinable public static func == (a: MoqTokioCliBound, b: MoqTokioCliBound) throws -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
 	@inlinable public static var NONE: MoqTokioCliBound { get }
 }
 public struct MoqTokioHold: ~Copyable, @unchecked Sendable {}
 public struct MoqTokioTcpTlsAcceptor: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> MoqTokioTcpTlsAcceptor
-	@inlinable public func config() -> RustlsServerConfig
-	@inlinable public func offered(_ alpns: [Bytes]) -> Swift.Bool
+	@inlinable public func clone() throws -> MoqTokioTcpTlsAcceptor
+	@inlinable public func config() throws -> RustlsServerConfig
+	@inlinable public func offered(_ alpns: [Bytes]) throws -> Swift.Bool
 }
 public struct MoqTokioAcceptHealth: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MoqTokioAcceptHealth
+	@inlinable public func clone() throws -> MoqTokioAcceptHealth
 	@inlinable public static func new(_ listener: Swift.String) -> MoqTokioAcceptHealth
-	@inlinable public func listener() -> Swift.String
-	@inlinable public func accepted()
-	@inlinable public func failed(_ err: IoError) -> RustDuration?
-	@inlinable public func failures(_ failure: MoqTokioAcceptFailure) -> Swift.UInt64
-	@inlinable public func stalled() -> RustDuration?
+	@inlinable public func listener() throws -> Swift.String
+	@inlinable public func accepted() throws
+	@inlinable public func failed(_ err: IoError) throws -> RustDuration?
+	@inlinable public func failures(_ failure: MoqTokioAcceptFailure) throws -> Swift.UInt64
+	@inlinable public func stalled() throws -> RustDuration?
 }
 public struct MoqJsonTimedCatalogExtra: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -8059,7 +8053,7 @@ public struct MoqTokioServerStreams: ~Copyable, @unchecked Sendable {
 }
 public struct MoqTokioServerQuicLimits: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> MoqTokioServerQuicLimits
+	@inlinable public func clone() throws -> MoqTokioServerQuicLimits
 	@inlinable public func set(_ limits: KuicLimits) throws
 }
 public final class KuicLimits: @unchecked Sendable {
@@ -8140,7 +8134,7 @@ public struct RustlsClientResumption: ~Copyable, @unchecked Sendable {
 }
 public struct RustlsDistinguishedName: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> RustlsDistinguishedName
+	@inlinable public func clone() throws -> RustlsDistinguishedName
 	@inlinable public static func inSequence(_ bytes: borrowing Swift.Span<Swift.UInt8>) -> RustlsDistinguishedName
 }
 public struct MoqTokioWebsocketResolved: ~Copyable, @unchecked Sendable {
@@ -8165,21 +8159,21 @@ public struct MoqTokioUnixAllow: ~Copyable, @unchecked Sendable {
 public struct KuicSockAdmissionAdmitted: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 }
-public final class MoqTokioWebsocketError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public final class MoqTokioWebsocketError: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
 }
 public struct KuicSockDemuxCounters: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> KuicSockDemuxCounters
+	@inlinable public func clone() throws -> KuicSockDemuxCounters
 	@inlinable public static func `default`() -> KuicSockDemuxCounters
-	@inlinable public func discard(_ reason: KuicSockDemuxDiscard)
-	@inlinable public func get(_ reason: KuicSockDemuxDiscard) -> Swift.UInt64
+	@inlinable public func discard(_ reason: KuicSockDemuxDiscard) throws
+	@inlinable public func get(_ reason: KuicSockDemuxDiscard) throws -> Swift.UInt64
 }
 public struct MoqTokioQuicDemuxWebRtc: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable nonisolated(nonsending) public func recv() async throws -> MoqTokioQuicDemuxDatagram?
-	@inlinable public func pin(_ remote: SocketAddr) -> KuicSockDemuxPin
+	@inlinable public func pin(_ remote: SocketAddr) throws -> KuicSockDemuxPin
 }
 public struct RustlsPkiTypesDer: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -8217,24 +8211,24 @@ public struct Json: ~Copyable, @unchecked Sendable {
 	@inlinable public static func parse(_ input: Swift.String) throws -> Json
 	@inlinable public func toText() throws -> Swift.String
 }
-public final class Instant: @unchecked Sendable, CustomDebugStringConvertible, Hashable, Comparable {
+public final class Instant: @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> Instant
-	@inlinable public static func == (a: Instant, b: Instant) -> Swift.Bool
-	@inlinable public static func < (a: Instant, b: Instant) -> Swift.Bool
-	@inlinable public static func <= (a: Instant, b: Instant) -> Swift.Bool
-	@inlinable public static func > (a: Instant, b: Instant) -> Swift.Bool
-	@inlinable public static func >= (a: Instant, b: Instant) -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher)
+	@inlinable public func clone() throws -> Instant
+	@inlinable public static func == (a: Instant, b: Instant) throws -> Swift.Bool
+	@inlinable public static func < (a: Instant, b: Instant) throws -> Swift.Bool
+	@inlinable public static func <= (a: Instant, b: Instant) throws -> Swift.Bool
+	@inlinable public static func > (a: Instant, b: Instant) throws -> Swift.Bool
+	@inlinable public static func >= (a: Instant, b: Instant) throws -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
 }
-public final class IoError: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public final class IoError: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func kind() -> IoErrorKind
-	@inlinable public func rawOsError() -> Swift.Int32?
+	@inlinable public func kind() throws -> IoErrorKind
+	@inlinable public func rawOsError() throws -> Swift.Int32?
 }
 public struct RustlsServerConfig: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> RustlsServerConfig
+	@inlinable public func clone() throws -> RustlsServerConfig
 }
 public struct RustlsResolvesClientCert: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> RustlsResolvesClientCert
@@ -8251,7 +8245,7 @@ public struct RustlsCompressionCache: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> RustlsCompressionCache
 }
 public struct RustlsCryptoProvider: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> RustlsCryptoProvider
+	@inlinable public func clone() throws -> RustlsCryptoProvider
 }
 public protocol TransportMetrics: Sendable {}
 public struct StringError: Swift.Error, CustomStringConvertible {

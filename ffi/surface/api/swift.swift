@@ -983,22 +983,22 @@ public struct FiledReceipt: ~Copyable, @unchecked Sendable {
 }
 public struct PadU16: ~Copyable, @unchecked Sendable {
 	@inlinable public static func wide() -> PadU16
-	@inlinable public func tag() -> Swift.UInt16
-	@inlinable public func title() -> Swift.UInt16
+	@inlinable public func tag() throws -> Swift.UInt16
+	@inlinable public func title() throws -> Swift.UInt16
 	@inlinable public var titleGet: Swift.String { get }
-	@inlinable public func lines() -> Swift.UInt32
-	@inlinable public func describe() -> Swift.String
+	@inlinable public func lines() throws -> Swift.UInt32
+	@inlinable public func describe() throws -> Swift.String
 }
 public struct PadU8: ~Copyable, @unchecked Sendable {
 	@inlinable public static func small() -> PadU8
-	@inlinable public func describe() -> Swift.String
+	@inlinable public func describe() throws -> Swift.String
 	@inlinable public var titleGet: Swift.String { get }
-	@inlinable public func lines() -> Swift.UInt32
+	@inlinable public func lines() throws -> Swift.UInt32
 }
 public struct Layered: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new() -> Layered
 	@inlinable public var titleGet: Swift.String { get }
-	@inlinable public func lines() -> Swift.UInt32
+	@inlinable public func lines() throws -> Swift.UInt32
 }
 public struct Marker: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ label: Swift.String, _ x: Swift.Int32, _ y: Swift.Int32) -> Marker
@@ -1087,7 +1087,7 @@ public struct Folio: ~Copyable, @unchecked Sendable {
 }
 public struct Logger: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ sink: any Log) -> Logger
-	@inlinable public func write(_ line: Swift.String) -> Swift.Bool
+	@inlinable public func write(_ line: Swift.String) throws -> Swift.Bool
 	@inlinable public func writeFromThread(_ line: Swift.String) throws -> Swift.Bool
 }
 public struct Journal: ~Copyable, @unchecked Sendable {
@@ -1153,7 +1153,7 @@ public struct Cursor: ~Copyable, @unchecked Sendable {
 }
 public struct OuterInnerU8: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ value: Swift.UInt8) -> OuterInnerU8
-	@inlinable public func get() -> Swift.UInt8
+	@inlinable public func get() throws -> Swift.UInt8
 }
 public struct SlotU32: ~Copyable, @unchecked Sendable {
 	@inlinable public var valueGet: Swift.UInt32 { get }
@@ -1180,7 +1180,7 @@ public struct Codecs: ~Copyable, @unchecked Sendable {
 }
 public struct Der: ~Copyable, @unchecked Sendable {
 	@inlinable public static func fromSlice(_ bytes: borrowing Swift.Span<Swift.UInt8>) -> Der
-	@inlinable public func bytes() -> Bytes
+	@inlinable public func bytes() throws -> Bytes
 }
 public struct Verbosity: ~Copyable, @unchecked Sendable {
 	@inlinable public var levelGet: Level { get }
@@ -1209,13 +1209,13 @@ public struct Worker: ~Copyable, @unchecked Sendable {
 }
 public struct Handle: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ count: Swift.UInt32) -> Handle
-	@inlinable public func count() -> Swift.UInt32
+	@inlinable public func count() throws -> Swift.UInt32
 	@inlinable nonisolated(nonsending) public static func later(_ count: Swift.UInt32) async throws -> Handle
 }
 public struct Holder: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ level: Swift.UInt64) -> Holder
 	@available(*, deprecated, message: "use `Dial`, whose 'level' is \"the same\" at $0\nand past it") @inlinable public var levelGet: Swift.UInt64 { get }
-	@available(*, deprecated, message: "use `Dial`, whose 'level' is \"the same\" at $0\nand past it") @inlinable public func doubled() -> Swift.UInt64
+	@available(*, deprecated, message: "use `Dial`, whose 'level' is \"the same\" at $0\nand past it") @inlinable public func doubled() throws -> Swift.UInt64
 }
 public struct Tag: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> Tag
@@ -1224,11 +1224,11 @@ public struct Tag: ~Copyable, @unchecked Sendable {
 }
 public struct Area: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> Area
+	@inlinable public func clone() throws -> Area
 	@inlinable public static func new(_ size: Size) -> Area
-	@inlinable public func size() -> Size
-	@inlinable public func pixels() -> Swift.UInt64
-	@inlinable public func scaledPoint(_ by: Point) -> Swift.UInt64
+	@inlinable public func size() throws -> Size
+	@inlinable public func pixels() throws -> Swift.UInt64
+	@inlinable public func scaledPoint(_ by: Point) throws -> Swift.UInt64
 }
 public struct Counter: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -1349,18 +1349,18 @@ public struct Channel: ~Copyable, @unchecked Sendable {
 	@inlinable public func feed() throws -> Feed
 	@inlinable public func sendFromThread(_ payload: Bytes) throws
 }
-public final class Gap: @unchecked Sendable, CustomDebugStringConvertible, Equatable {
+public final class Gap: @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> Gap
-	@inlinable public static func == (a: Gap, b: Gap) -> Swift.Bool
+	@inlinable public func clone() throws -> Gap
+	@inlinable public static func == (a: Gap, b: Gap) throws -> Swift.Bool
 	@inlinable public static func new(_ wide: Swift.UInt64, _ narrow: Swift.UInt8) -> Gap
-	@inlinable public func sum() -> Swift.UInt64
+	@inlinable public func sum() throws -> Swift.UInt64
 }
-public final class Berth: @unchecked Sendable, CustomDebugStringConvertible {
+public final class Berth: @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> Berth
+	@inlinable public func clone() throws -> Berth
 	@inlinable public static func new(_ at: Swift.UInt32?) -> Berth
-	@inlinable public func at() -> Swift.UInt32?
+	@inlinable public func at() throws -> Swift.UInt32?
 }
 public final class Mark: @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -1424,13 +1424,10 @@ public struct Plain: ~Copyable, @unchecked Sendable {
 }
 public struct Labeled: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: borrowing Labeled, b: borrowing Labeled) -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher)
+	@inlinable public static func == (a: borrowing Labeled, b: borrowing Labeled) throws -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
 	@inlinable public static func new(_ label: Swift.String) -> Labeled
 }
-#if compiler(>=6.4)
-extension Labeled: Hashable {}
-#endif
 public struct Gauge: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> Gauge
 	@inlinable public static func new(_ level: Swift.UInt64) -> Gauge
@@ -1441,10 +1438,10 @@ public struct Gauge: ~Copyable, @unchecked Sendable {
 	@inlinable nonisolated(nonsending) public func reaches(_ this: Swift.UInt64) async throws -> Swift.Bool
 }
 public struct Latch: ~Copyable, @unchecked Sendable {
-	@inlinable public func clone() -> Latch
+	@inlinable public func clone() throws -> Latch
 	@inlinable public static func `default`() -> Latch
-	@inlinable public func set(_ value: Swift.UInt32) -> Swift.Bool
-	@inlinable public func get() -> Swift.UInt32?
+	@inlinable public func set(_ value: Swift.UInt32) throws -> Swift.Bool
+	@inlinable public func get() throws -> Swift.UInt32?
 }
 public struct Token: ~Copyable, @unchecked Sendable {
 	@inlinable public func clone() throws -> Token
@@ -1470,30 +1467,24 @@ public final class Refusal: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
 }
-public final class Fault: @unchecked Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+public final class Fault: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
 }
 public struct C: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: borrowing C, b: borrowing C) -> Swift.Bool
+	@inlinable public static func == (a: borrowing C, b: borrowing C) throws -> Swift.Bool
 	@inlinable public static func new(_ value: Swift.UInt8) -> C
 }
-#if compiler(>=6.4)
-extension C: Equatable {}
-#endif
 public struct Quantity: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public static func == (a: borrowing Quantity, b: borrowing Quantity) -> Swift.Bool
-	@inlinable public static func < (a: borrowing Quantity, b: borrowing Quantity) -> Swift.Bool
-	@inlinable public static func <= (a: borrowing Quantity, b: borrowing Quantity) -> Swift.Bool
-	@inlinable public static func > (a: borrowing Quantity, b: borrowing Quantity) -> Swift.Bool
-	@inlinable public static func >= (a: borrowing Quantity, b: borrowing Quantity) -> Swift.Bool
+	@inlinable public static func == (a: borrowing Quantity, b: borrowing Quantity) throws -> Swift.Bool
+	@inlinable public static func < (a: borrowing Quantity, b: borrowing Quantity) throws -> Swift.Bool
+	@inlinable public static func <= (a: borrowing Quantity, b: borrowing Quantity) throws -> Swift.Bool
+	@inlinable public static func > (a: borrowing Quantity, b: borrowing Quantity) throws -> Swift.Bool
+	@inlinable public static func >= (a: borrowing Quantity, b: borrowing Quantity) throws -> Swift.Bool
 	@inlinable public static func new(_ value: Swift.Int64, _ unit: Swift.Unicode.Scalar) -> Quantity
 }
-#if compiler(>=6.4)
-extension Quantity: Equatable {}
-#endif
 public struct Pass: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: borrowing Pass, b: borrowing Pass) throws -> Swift.Bool
@@ -1506,36 +1497,33 @@ public struct Pass: ~Copyable, @unchecked Sendable {
 }
 public struct Key: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> Key
-	@inlinable public static func == (a: borrowing Key, b: borrowing Key) -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher)
+	@inlinable public func clone() throws -> Key
+	@inlinable public static func == (a: borrowing Key, b: borrowing Key) throws -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
 	@inlinable public static func new(_ name: Swift.String) -> Key
-	@inlinable public func hashOf() -> Swift.UInt64
+	@inlinable public func hashOf() throws -> Swift.UInt64
 }
-#if compiler(>=6.4)
-extension Key: Hashable {}
-#endif
 public struct ClashSeed: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> ClashSeed
 	@inlinable public static func default_() -> ClashSeed
-	@inlinable public func value() -> Swift.UInt32
-	@inlinable public func bool() -> Swift.Bool
+	@inlinable public func value() throws -> Swift.UInt32
+	@inlinable public func bool() throws -> Swift.Bool
 }
 public struct ClashEmptyString: ~Copyable, @unchecked Sendable {
-	@inlinable public func isEmpty() -> Swift.Bool
+	@inlinable public func isEmpty() throws -> Swift.Bool
 }
 public struct ClashStore: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ count: Swift.UInt32) -> ClashStore
-	@inlinable public func free() -> Swift.UInt32
-	@inlinable public func close() -> Swift.UInt32
-	@inlinable public func wait()
-	@inlinable public func finalize()
-	@inlinable public func take(_ ticket: Ticket) -> Swift.UInt32
+	@inlinable public func free() throws -> Swift.UInt32
+	@inlinable public func close() throws -> Swift.UInt32
+	@inlinable public func wait() throws
+	@inlinable public func finalize() throws
+	@inlinable public func take(_ ticket: Ticket) throws -> Swift.UInt32
 	@inlinable public static func take(_ ticket: Ticket) -> Swift.UInt32
 	@inlinable public static func count() -> Swift.UInt32
-	@inlinable public func count() -> Swift.UInt32
+	@inlinable public func count() throws -> Swift.UInt32
 	@inlinable public static func `open`() -> ClashStore
-	@inlinable public func `open`() -> Swift.UInt32
+	@inlinable public func `open`() throws -> Swift.UInt32
 }
 public struct ClashReader: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ bytes: Bytes) -> ClashReader
@@ -1546,23 +1534,20 @@ public struct ClashReader: ~Copyable, @unchecked Sendable {
 public struct ClashNotch: ~Copyable, @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> ClashNotch
-	@inlinable public static func == (a: borrowing ClashNotch, b: borrowing ClashNotch) -> Swift.Bool
-	@inlinable public static func < (a: borrowing ClashNotch, b: borrowing ClashNotch) -> Swift.Bool
-	@inlinable public static func <= (a: borrowing ClashNotch, b: borrowing ClashNotch) -> Swift.Bool
-	@inlinable public static func > (a: borrowing ClashNotch, b: borrowing ClashNotch) -> Swift.Bool
-	@inlinable public static func >= (a: borrowing ClashNotch, b: borrowing ClashNotch) -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher)
+	@inlinable public func clone() throws -> ClashNotch
+	@inlinable public static func == (a: borrowing ClashNotch, b: borrowing ClashNotch) throws -> Swift.Bool
+	@inlinable public static func < (a: borrowing ClashNotch, b: borrowing ClashNotch) throws -> Swift.Bool
+	@inlinable public static func <= (a: borrowing ClashNotch, b: borrowing ClashNotch) throws -> Swift.Bool
+	@inlinable public static func > (a: borrowing ClashNotch, b: borrowing ClashNotch) throws -> Swift.Bool
+	@inlinable public static func >= (a: borrowing ClashNotch, b: borrowing ClashNotch) throws -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
 	@inlinable public static func `default`() -> ClashNotch
 	@inlinable public static func new(_ count: Swift.UInt32) -> ClashNotch
-	@inlinable public func count() -> Swift.UInt32
+	@inlinable public func count() throws -> Swift.UInt32
 }
-#if compiler(>=6.4)
-extension ClashNotch: Hashable {}
-#endif
 public struct TlsSession: ~Copyable, @unchecked Sendable {
-	@inlinable public func alpn() -> Swift.String
-	@inlinable public func lifetime() -> TlsPolicyLifetime
+	@inlinable public func alpn() throws -> Swift.String
+	@inlinable public func lifetime() throws -> TlsPolicyLifetime
 }
 public struct Url: ~Copyable, @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
@@ -1580,15 +1565,15 @@ public struct Json: ~Copyable, @unchecked Sendable {
 	@inlinable public static func parse(_ input: Swift.String) throws -> Json
 	@inlinable public func toText() throws -> Swift.String
 }
-public final class Instant: @unchecked Sendable, CustomDebugStringConvertible, Hashable, Comparable {
+public final class Instant: @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
-	@inlinable public func clone() -> Instant
-	@inlinable public static func == (a: Instant, b: Instant) -> Swift.Bool
-	@inlinable public static func < (a: Instant, b: Instant) -> Swift.Bool
-	@inlinable public static func <= (a: Instant, b: Instant) -> Swift.Bool
-	@inlinable public static func > (a: Instant, b: Instant) -> Swift.Bool
-	@inlinable public static func >= (a: Instant, b: Instant) -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher)
+	@inlinable public func clone() throws -> Instant
+	@inlinable public static func == (a: Instant, b: Instant) throws -> Swift.Bool
+	@inlinable public static func < (a: Instant, b: Instant) throws -> Swift.Bool
+	@inlinable public static func <= (a: Instant, b: Instant) throws -> Swift.Bool
+	@inlinable public static func > (a: Instant, b: Instant) throws -> Swift.Bool
+	@inlinable public static func >= (a: Instant, b: Instant) throws -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher) throws
 }
 public final class IoError: @unchecked Sendable {
 	@inlinable public var description: Swift.String { get }
@@ -1874,7 +1859,7 @@ public let WORD: Swift.UInt
 @inlinable public func seedsCounterSize(_ from: Size) -> Swift.UInt64
 @inlinable public func seedsCounterWrapU32(_ from: WrapU32) -> Swift.UInt64
 @inlinable public func seedsCounterPolarPoint(_ from: PolarPoint) -> Swift.UInt64
-@inlinable public func grow(_ area: borrowing Area, _ by: Swift.UInt32) -> Area
+@inlinable public func grow(_ area: borrowing Area, _ by: Swift.UInt32) throws -> Area
 @inlinable public func wide(_ value: Swift.UInt32) -> SlotU32
 @inlinable public func host(_ url: borrowing Url) throws -> Swift.String?
 @inlinable public func resolve(_ base: consuming Url, _ path: Swift.String) throws -> Url
@@ -1953,9 +1938,9 @@ public let WORD: Swift.UInt
 @inlinable public func entries(_ entries: consuming UniqueArray<TupleStringJson>, _ tag: Swift.String) throws -> UniqueArray<TupleStringJson>
 @inlinable public func sections(_ entries: consuming UniqueArray<TupleStringJson>) throws -> UniqueArray<TupleStringJson>
 @inlinable public func now() -> Instant
-@inlinable public func later(_ at: Instant, _ by: RustDuration) -> Instant
-@inlinable public func since(_ later: Instant, _ earlier: Instant) -> RustDuration
-@inlinable public func hasInstant(_ at: Instant?) -> Swift.Bool
+@inlinable public func later(_ at: Instant, _ by: RustDuration) throws -> Instant
+@inlinable public func since(_ later: Instant, _ earlier: Instant) throws -> RustDuration
+@inlinable public func hasInstant(_ at: Instant?) throws -> Swift.Bool
 @inlinable public func louder(_ filter: Level?) -> Level?
 @inlinable public func spell(_ filter: Level?) -> Swift.String
 @inlinable public var GREETINGS: [Swift.String] { get }
@@ -2041,8 +2026,8 @@ public let WORD: Swift.UInt
 @inlinable public func clashCounted(_ count: any ClashCount) -> Swift.UInt32
 @inlinable public func clashErase_() -> Swift.UInt8
 @inlinable public func clashErase() -> Swift.UInt8
-@inlinable public func clashLend_() -> Swift.UInt32
-@inlinable public func clashLend_(store: borrowing ClashStore) -> Swift.UInt32
+@inlinable public func clashLend_() throws -> Swift.UInt32
+@inlinable public func clashLend_(store: borrowing ClashStore) throws -> Swift.UInt32
 @inlinable public func clashLend() -> Swift.UInt32
 @inlinable public func clashRun(_ work2: @Sendable () -> Swift.UInt8, _ work: Swift.UInt8) -> Swift.UInt32
 @inlinable public func clashAudible(_ tone: ClashTone) throws -> ClashTone

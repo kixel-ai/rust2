@@ -446,8 +446,8 @@ func checks() {
 	check(clashErase_() == 2 && clashErase() == 1, "functions apart by a trailing underscore")
 	// Items whose Rust names end in `_`, so every C name joined to them keeps one `_`.
 	let notch = ClashNotch.new(3)
-	check(notch.count() == 3 && notch.clone() == notch && ClashNotch.default() < notch, "a class named with a trailing underscore")
-	check(notch.description == "notch 3" && notch.debugDescription == "Notch_ { count: 3 }", "a class named with a trailing underscore prints")
+	check(try! (notch.count() == 3 && notch.clone() == notch && ClashNotch.default() < notch), "a class named with a trailing underscore")
+	check(try! (notch.description == "notch 3" && notch.debugDescription == "Notch_ { count: 3 }"), "a class named with a trailing underscore prints")
 	check(clashNotches(2).count == 2, "a list of a class named with a trailing underscore")
 	check(clashShifted(1, .up(2)) == 3 && clashShifted(1, .down) == 0, "an enum named with a trailing underscore")
 	check(clashShifted(5, .tag(2)) == 3, "a variant named as the tag")
@@ -457,11 +457,11 @@ func checks() {
 	let described = ClashDescribed(description_: 1, debugDescription_: 2)
 	check(clashDescribed(described) == 12 && described.description == "12", "fields named as a trait's members")
 	// A static function and a method named alike.
-	check(ClashStore.count() == 7 && ClashStore.new(5).count() == 5, "a static function and a method named alike")
-	check(ClashStore.open().open() == 7, "a static constructor and a method named alike")
+	check(try! (ClashStore.count() == 7 && ClashStore.new(5).count() == 5), "a static function and a method named alike")
+	check(try! ClashStore.open().open() == 7, "a static constructor and a method named alike")
 	// Rust's `lend()` keeps its name beside the overload of `lend_` that leaves out `store`.
 	let lent = ClashStore.new(3)
-	check(clashLend() == 9 && clashLend_() == 0 && clashLend_(store: lent) == 4, "an overload apart from a function by a trailing underscore")
+	check(try! (clashLend() == 9 && clashLend_() == 0 && clashLend_(store: lent) == 4), "an overload apart from a function by a trailing underscore")
 
 	// Rust's seconds are a u64, past Int64's.
 	let rustMax = try! RustDuration(secs: .max, nanos: 999_999_999)
@@ -1006,7 +1006,7 @@ func shared() {
 	let wrong = UnsafeMutablePointer<Int>.allocate(capacity: threads)
 	wrong.initialize(repeating: 0, count: threads)
 	DispatchQueue.concurrentPerform(iterations: threads) { t in
-		for _ in 0..<calls where gap.sum() != 10 || gap.clone().sum() != 10 {
+		for _ in 0..<calls where try! (gap.sum() != 10 || gap.clone().sum() != 10) {
 			wrong[t] += 1
 		}
 	}
@@ -1260,7 +1260,7 @@ func lossless() {
 /// `key`'s hash by Swift's own hasher, which `Hashable` uses.
 func hashed(_ key: borrowing Key) -> Int {
 	var hasher = Swift.Hasher()
-	key.hash(into: &hasher)
+	try! key.hash(into: &hasher)
 	return hasher.finalize()
 }
 

@@ -519,7 +519,7 @@ impl<'a> Gen<'a> {
 
 	/// Whether object `i` is a class a move may close, whose hold for a call can fail.
 	fn held(&self, i: usize) -> bool {
-		self.abi.traits_status(i) && !self.unique(&Type::Object(i))
+		self.abi.checked[i] && !self.unique(&Type::Object(i))
 	}
 
 	/// `lowered`, a lowering in a function that cannot throw, trapping instead.
@@ -942,9 +942,9 @@ impl<'a> Gen<'a> {
 		let name = self.sw(ty);
 		let object = matches!(ty, Type::Object(_));
 		let unique = self.unique(ty);
-		// One whose checks can fail throws, so conforms to no protocol of these, whose
-		// requirements cannot throw; any other's checks never fail.
-		let status = self.abi.traits_status_of(ty);
+		// One holding a handle throws, as a check of it may fail, so conforms to no protocol
+		// of these, whose requirements cannot throw.
+		let status = self.abi.value_status(ty);
 		// The statements lowering a value receiver for the function `what`, which on a target
 		// the type is not on throws where it can.
 		let value = |what: &str| {
@@ -2088,7 +2088,7 @@ impl<'a> Gen<'a> {
 			Some(Receiver::Mut) if unique || value => "mutating ",
 			_ => "",
 		};
-		// A call that can fail a check throws, as do a future and a `Result`.
+		// A call taking a handle throws, as a check of it may fail, as do a future and a `Result`.
 		let status = export.call.status().is_some();
 		let everywhere = abi.api.everywhere(function.on);
 		let throws = function.future || function.err.is_some() || status || !everywhere;

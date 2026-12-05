@@ -1682,10 +1682,7 @@ impl<'a> Gen<'a> {
 	fn trait_body(&mut self, ty: &Type, f: &str, operands: &[&str], ret: &str, finish: &str) -> String {
 		let abi = self.abi;
 		let guard = self.on_guard(ty, f);
-		let status = match ty {
-			Type::Object(i) => abi.traits_status(*i),
-			ty => abi.value_status(ty),
-		};
+		let status = abi.value_status(ty);
 		let plain = matches!(ty, Type::Enum(i) if abi.api.enums[*i].plain());
 		let arena = !plain && !matches!(ty, Type::Object(_)) && self.arena(ty);
 		let mut opens: Vec<(String, String)> = Vec::new();
@@ -1766,10 +1763,7 @@ impl<'a> Gen<'a> {
 		};
 		let shown = api.shown(ty).clone();
 		let cs = self.cs(ty);
-		let status = match ty {
-			Type::Object(i) => abi.traits_status(*i),
-			ty => abi.value_status(ty),
-		};
+		let status = abi.value_status(ty);
 		let c = abi.ty(ty);
 		let object = matches!(ty, Type::Object(_));
 		// What each C function takes the type as: a handle, a plain enum's value, or a pointer.
