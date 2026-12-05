@@ -539,16 +539,22 @@ impl Owned {
 		let manifest = out.join("std/Cargo.toml");
 		let legacy = std::fs::symlink_metadata(&manifest).is_ok_and(|meta| meta.is_file())
 			&& std::fs::read_to_string(&manifest).is_ok_and(|manifest| manifest.starts_with(LEGACY_STD));
+		let mut stale = vec![
+			out.join("include").join(prefix),
+			// rust2-std's headers and module map: a file another rust2-ffi wrote there and this
+			// one does not, such as a module map, would still define a clang module.
+			out.join("include").join("rust2"),
+			out.join("go"),
+			out.join("web"),
+			out.join("src").join("web"),
+			out.join("react-native"),
+			out.join("node"),
+			out.join("src").join("node"),
+		];
+		// A family prefixed `rust2` keeps its own headers in the same directory.
+		stale.dedup();
 		Self {
-			stale: vec![
-				out.join("include").join(prefix),
-				out.join("go"),
-				out.join("web"),
-				out.join("src").join("web"),
-				out.join("react-native"),
-				out.join("node"),
-				out.join("src").join("node"),
-			],
+			stale,
 			spared: vec![
 				out.join("react-native").join("libs"),
 				out.join("node").join(format!("{prefix}.node")),
@@ -559,11 +565,8 @@ impl Owned {
 			// rust2-ffi wrote, since a consumer may put their own crate there since. And the
 			// `FastNative` a Kotlin export wrote beside its binding before it moved into the
 			// rust2.std package's directory, which would define it twice in a build of `kotlin/`.
-			// And a shared std's C module map, which clang finds implicitly while building the
-			// export's own module.
 			obsolete: [
 				"kotlin/FastNative.kt",
-				"include/rust2/module.modulemap",
 				"src/rt.rs",
 				"src/rt/android.rs",
 				"src/rt/borrow.rs",
@@ -980,6 +983,8 @@ impl Crate<'_> {
 		// package the C header reaches carries beside it.
 		output.file(&out.join("include/rust2/std.h"), crate::c::STD_H);
 		output.file(&out.join("include/rust2/std.hpp"), crate::cpp::RUNTIME);
+		// std.h's clang module, through which the export's Swift shares rust2-std's types.
+		output.file(&out.join("include/rust2/module.modulemap"), crate::swift::STD_MODULEMAP);
 		for (path, header) in &cpp.files {
 			output.file(&out.join("include").join(path), header);
 		}
