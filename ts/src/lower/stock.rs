@@ -24,6 +24,7 @@ pub(crate) fn of(tcx: TyCtxt<'_>, did: DefId) -> Option<Std> {
 		return Some(Std::Sync);
 	}
 	match (tcx.crate_name(did.krate).as_str(), tcx.opt_item_name(did)?.as_str()) {
+		("arrayvec", "ArrayString") => Some(Std::ArrayString),
 		("bytes", "Bytes") => Some(Std::Bytes),
 		("bytes", "BytesMut") => Some(Std::BytesMut),
 		("rand", "ThreadRng") => Some(Std::ThreadRng),
@@ -34,6 +35,11 @@ pub(crate) fn of(tcx: TyCtxt<'_>, did: DefId) -> Option<Std> {
 		// which hash a key gets is never observable.
 		("hashbrown", "DefaultHashBuilder") => Some(Std::RandomState),
 		("hashbrown", "DefaultHasher") => Some(Std::Hasher),
+		("hashlink", "LinkedHashMap") => Some(Std::LinkedHashMap),
+		("hashlink", "LinkedHashSet") => Some(Std::LinkedHashSet),
+		("hashlink", "LruCache") => Some(Std::LruCache),
+		("hashlink", "DefaultHashBuilder") => Some(Std::RandomState),
+		("hashlink", "DefaultHasher") => Some(Std::Hasher),
 		("hashbrown", "Entry" | "OccupiedEntry" | "VacantEntry" | "AbsentEntry") => {
 			match tcx.opt_item_name(tcx.parent(did))?.as_str() {
 				"map" => (tcx.item_name(did).as_str() != "AbsentEntry").then_some(Std::Entry),
@@ -83,22 +89,26 @@ pub(crate) fn is_stock(tcx: TyCtxt<'_>, did: DefId) -> bool {
 pub(crate) fn is_stock_crate(tcx: TyCtxt<'_>, krate: CrateNum) -> bool {
 	matches!(
 		tcx.crate_name(krate).as_str(),
-		"bytes" | "hashbrown" | "rand" | "smallvec" | "tokio"
+		"arrayvec" | "bytes" | "hashbrown" | "hashlink" | "rand" | "smallvec" | "tokio"
 	)
 }
 
 /// Whether `krate` is one of these crates of which nothing translates: `rand`, whose
 /// generators would have to be its own, and `hashbrown`, whose tables are the runtime's.
 pub(crate) fn is_opaque_crate(tcx: TyCtxt<'_>, krate: CrateNum) -> bool {
-	matches!(tcx.crate_name(krate).as_str(), "hashbrown" | "rand")
+	matches!(tcx.crate_name(krate).as_str(), "hashbrown" | "hashlink" | "rand")
 }
 
 /// Whether `did`, an item of `bytes`, has a mapping in place of its MIR: `Bytes`,
 /// `BytesMut`, and their functions and impls, and the crate's impls of std's shared byte slices
 /// and vectors. The mapping of a function stands in for it or refuses it. The impls that
 /// forward through a reference or a `Box`, and the crate's other types and functions,
-/// translate, as do its impls for a `VecDeque<u8>` and a `&mut [u8]`.
+/// translate, as do its impls for a `VecDeque<u8>` and the `BufMut` methods on slices
+/// that don't write through raw pointers.
 pub(crate) fn mapped(tcx: TyCtxt<'_>, did: DefId) -> bool {
+	if tcx.crate_name(did.krate).as_str() == "arrayvec" {
+		return super::arrayvec::mapped(tcx, did);
+	}
 	if tcx.crate_name(did.krate).as_str() == "tokio" {
 		return super::tokio::mapped(tcx, did);
 	}
@@ -115,6 +125,9 @@ pub(crate) fn mapped(tcx: TyCtxt<'_>, did: DefId) -> bool {
 		Some(imp) => {
 			let ty = tcx.type_of(imp).instantiate_identity().skip_norm_wip();
 			mapped_self(tcx, ty)
+				|| (tcx.trait_impl_of_assoc(did).is_some_and(|imp| {
+					tcx.item_name(tcx.impl_trait_ref(imp).skip_binder().def_id).as_str() == "BufMut"
+				}) && slice_write(ty, tcx.item_name(did).as_str()).is_some())
 				|| (uninit_slice(tcx, ty).is_some()
 					&& matches!(
 						tcx.item_name(did).as_str(),
@@ -128,11 +141,14 @@ pub(crate) fn mapped(tcx: TyCtxt<'_>, did: DefId) -> bool {
 /// Whether `instance`, a provided method of `Buf` or `BufMut`, maps for its `Self`, which
 /// [`mapped`] can't tell from the method alone: one the mapping names, of a buffer whose
 /// impl maps or that a `&mut` or a `Box` writes through, and `copy_to_bytes` of any
-/// other, whose `BytesMut::put` reads a capacity. The others lower from their MIR, as for
-/// the crate's own buffers.
+/// other, whose `BytesMut::put` reads a capacity. The default `put_bytes` also maps,
+/// since it fills chunks through raw pointers.
 pub(crate) fn maps<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> bool {
 	let did = instance.def_id();
-	if tcx.crate_name(did.krate).as_str() != "bytes" || tcx.trait_of_assoc(did).is_none() {
+	let Some(tr) = tcx.trait_of_assoc(did) else {
+		return false;
+	};
+	if tcx.crate_name(did.krate).as_str() != "bytes" {
 		return false;
 	}
 	let name = tcx.item_name(did);
@@ -141,7 +157,11 @@ pub(crate) fn maps<'tcx>(tcx: TyCtxt<'tcx>, instance: Instance<'tcx>) -> bool {
 	match mapped_self(tcx, ty) {
 		true => BUF.contains(&name.as_str()) || BUF_MUT.contains(&name.as_str()) || get.is_some_and(|g| g.fallible),
 		false if Buffer::through(tcx, ty).is_some() => BUF_MUT.contains(&name.as_str()),
-		false => name.as_str() == "copy_to_bytes" || get.is_some(),
+		false => {
+			name.as_str() == "copy_to_bytes"
+				|| get.is_some()
+				|| (name.as_str() == "put_bytes" && tcx.item_name(tr).as_str() == "BufMut")
+		}
 	}
 }
 
@@ -314,10 +334,26 @@ pub(crate) fn call<'tcx>(
 		Err(args) => args,
 	};
 	let self_std = call.args.types().next().and_then(|t| b.t.std_of(t.peel_refs()));
+	if super::arrayvec::mapped(tcx, call.def_id)
+		|| self_std == Some(Std::ArrayString)
+			&& matches!(
+				(owner.as_str(), name.as_str()),
+				("Default", "default") | ("Deref", "deref")
+			) {
+		return Ok(super::arrayvec::call(b, call, &owner, &name, args, out));
+	}
 	if as_std(tcx, call.def_id) {
 		return Err(args);
 	}
-	if is_stock(tcx, call.def_id) {
+	if tcx.crate_name(call.def_id.krate).as_str() == "hashlink"
+		|| matches!(self_std, Some(Std::LinkedHashMap | Std::LinkedHashSet | Std::LruCache))
+			&& matches!(
+				(owner.as_str(), name.as_str()),
+				("Default", "default") | ("IntoIterator", "into_iter")
+			) {
+		return Ok(super::collections::hashlink(b, call, &owner, &name, args));
+	}
+	if is_stock(tcx, call.def_id) && tcx.crate_name(call.def_id.krate).as_str() != "arrayvec" {
 		return Ok(match tcx.crate_name(call.def_id.krate).as_str() {
 			"bytes" => bytes(b, call, &owner, &name, args, out),
 			"tokio" => super::tokio::call(b, call, args, out),
@@ -477,6 +513,14 @@ fn bytes<'tcx>(
 	{
 		return buf_mut_through(b, call, ty, buffer, name, args, out);
 	}
+	if owner == "BufMut" {
+		if let Some(write) = slice_write(ty, name) {
+			return Some(Expr::rs(write, args));
+		}
+		if name == "put_bytes" && Buffer::of(tcx, ty).is_none() {
+			return provided_put_bytes(b, call, ty, args);
+		}
+	}
 	let Some(buffer) = Buffer::of(tcx, ty) else {
 		return match (owner, name) {
 			("Buf", "copy_to_bytes") => provided_copy_to_bytes(b, call, args),
@@ -488,6 +532,38 @@ fn bytes<'tcx>(
 		"BufMut" => buf_mut(b, call, buffer, false, name, args, out),
 		_ => None,
 	}
+}
+
+/// The slice writers that use raw memory in `bytes`.
+fn slice_write(ty: Ty<'_>, name: &str) -> Option<&'static str> {
+	let ty::Ref(_, inner, ty::Mutability::Mut) = ty.kind() else {
+		return None;
+	};
+	let ty::Slice(elem) = inner.kind() else {
+		return None;
+	};
+	if !super::byte(*elem) {
+		return None;
+	}
+	match name {
+		"put_bytes" => Some("byteSlicePutFill"),
+		"put_slice" if !is_u8(*elem) => Some("byteSlicePutSlice"),
+		_ => None,
+	}
+}
+
+/// The default `BufMut::put_bytes` writes the initialized prefix of each chunk.
+fn provided_put_bytes<'tcx>(
+	b: &mut Body<'_, '_, 'tcx>,
+	call: &Call<'tcx>,
+	ty: Ty<'tcx>,
+	mut args: Vec<Expr>,
+) -> Option<Expr> {
+	let remaining = buffer_method(b, call, ty, "BufMut", "remaining_mut")?;
+	args.push(shared_buf_method(b, call, ty, remaining));
+	args.push(buffer_method(b, call, ty, "BufMut", "chunk_mut")?);
+	args.push(buffer_method(b, call, ty, "BufMut", "advance_mut")?);
+	Some(Expr::rs("bufPutFill", args))
 }
 
 /// A function of `Bytes`: a `&mut self` one takes its `rs.Place`.
@@ -915,27 +991,43 @@ fn provided_get<'tcx>(
 /// `rs.Place` of one JS copies for a `&self` method.
 fn buf_method_mut<'tcx>(b: &mut Body<'_, '_, 'tcx>, call: &Call<'tcx>, ty: Ty<'tcx>, name: &str) -> Option<Expr> {
 	let f = buf_method(b, call, ty, name)?;
-	if !b.t.needs_place(ty) || matches!(name, "advance" | "copy_to_slice" | "copy_to_bytes") {
-		return Some(f);
+	Some(match name {
+		"advance" | "copy_to_slice" | "copy_to_bytes" => f,
+		_ => shared_buf_method(b, call, ty, f),
+	})
+}
+
+/// Adapt a shared method to the mutable representation passed to the runtime.
+fn shared_buf_method<'tcx>(b: &mut Body<'_, '_, 'tcx>, call: &Call<'tcx>, ty: Ty<'tcx>, f: Expr) -> Expr {
+	if !b.t.needs_place(ty) {
+		return f;
 	}
 	let param = crate::ts::Param {
 		name: "p".into(),
 		ty: Some(crate::ts::Type::Rs("Place", vec![b.t.ty(ty, call.span)])),
 	};
-	Some(Expr::Lambda(
-		vec![param],
-		Box::new(f.call(vec![Expr::ident("p").member("v")])),
-	))
+	Expr::Lambda(vec![param], Box::new(f.call(vec![Expr::ident("p").member("v")])))
 }
 
 /// The function value of `Buf`'s method `name` for the buffer `ty`, of the crate `call` is to.
 fn buf_method<'tcx>(b: &mut Body<'_, '_, 'tcx>, call: &Call<'tcx>, ty: Ty<'tcx>, name: &str) -> Option<Expr> {
+	buffer_method(b, call, ty, "Buf", name)
+}
+
+/// Resolve a buffer operation through its trait, including a custom implementation.
+fn buffer_method<'tcx>(
+	b: &mut Body<'_, '_, 'tcx>,
+	call: &Call<'tcx>,
+	ty: Ty<'tcx>,
+	owner: &str,
+	name: &str,
+) -> Option<Expr> {
 	let tcx = b.t.tcx;
 	let buf = tcx
 		.traits(call.def_id.krate)
 		.iter()
 		.copied()
-		.find(|&tr| tcx.item_name(tr).as_str() == "Buf")?;
+		.find(|&tr| tcx.item_name(tr).as_str() == owner)?;
 	let f = tcx
 		.associated_items(buf)
 		.in_definition_order()

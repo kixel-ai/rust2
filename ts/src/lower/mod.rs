@@ -9,6 +9,7 @@ mod bind;
 mod bindgen;
 pub(crate) use bind::check_module;
 pub(crate) mod array_slice;
+mod arrayvec;
 mod body;
 mod caller;
 mod collections;
@@ -1320,7 +1321,7 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 			ty::Adt(adt, args) => match library::Std::of(self.tcx, adt.did()) {
 				Some(library::Std::Vec) => Some(ObjectKind::Vec),
 				// Its text, length, and capacity, edited in place.
-				Some(library::Std::String) => Some(ObjectKind::Class),
+				Some(library::Std::String | library::Std::ArrayString) => Some(ObjectKind::Class),
 				Some(
 					library::Std::Formatter
 					| library::Std::DebugStruct
@@ -1356,6 +1357,9 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 					| library::Std::Peekable
 					| library::Std::HashMap
 					| library::Std::HashSet
+					| library::Std::LinkedHashMap
+					| library::Std::LinkedHashSet
+					| library::Std::LruCache
 					| library::Std::BTreeMap
 					| library::Std::BTreeSet
 					| library::Std::VecDeque
@@ -1728,7 +1732,7 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 					true => Type::Rs("ByteVec", vec![]),
 					false => Type::Rs("Vec", vec![self.ty(args.type_at(0), span)]),
 				},
-				library::Std::String => Type::Rs("String", vec![]),
+				library::Std::String | library::Std::ArrayString => Type::Rs("String", vec![]),
 				library::Std::Cow if library::cow_str(tcx, Ty::new_adt(tcx, adt, args)) => Type::Rs("StrCow", vec![]),
 				library::Std::Cow if let Some(elem) = library::cow_slice(tcx, Ty::new_adt(tcx, adt, args)) => {
 					match elem.kind() {
@@ -1854,6 +1858,9 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 				library::Std::Infallible => Type::Builtin("never"),
 				// The key and value types, or the item type, without the hasher or allocator.
 				library::Std::HashMap
+				| library::Std::LinkedHashMap
+				| library::Std::LinkedHashSet
+				| library::Std::LruCache
 				| library::Std::BTreeMap
 				| library::Std::Entry
 				| library::Std::HashSet
@@ -1866,6 +1873,9 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 				| library::Std::PeekMut => {
 					let (name, n) = match std {
 						library::Std::HashMap => ("HashMap", 2),
+						library::Std::LinkedHashMap => ("LinkedHashMap", 2),
+						library::Std::LinkedHashSet => ("LinkedHashSet", 1),
+						library::Std::LruCache => ("LruCache", 2),
 						library::Std::BTreeMap => ("BTreeMap", 2),
 						library::Std::Entry => ("Entry", 2),
 						library::Std::HashSet => ("HashSet", 1),
@@ -1885,10 +1895,7 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 				library::Std::RandomState => Type::Rs("RandomState", vec![]),
 				library::Std::Duration => Type::Rs("Duration", vec![]),
 				library::Std::TypeId => Type::Rs("TypeId", vec![]),
-				library::Std::Layout => {
-					self.err(span, format!("`{}` is not supported", Ty::new_adt(tcx, adt, args)));
-					Type::Builtin("never")
-				}
+				library::Std::Layout => Type::Rs("Layout", vec![]),
 				library::Std::Location => Type::Rs("Location", vec![]),
 				library::Std::PanicHookInfo => Type::Rs("PanicHookInfo", vec![]),
 				library::Std::LayoutError => Type::Rs("LayoutError", vec![]),

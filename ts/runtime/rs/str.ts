@@ -1312,6 +1312,37 @@ export function stringOf(text: string, len: usize, cap: usize): RsString {
 	return new RsString(text, len, cap);
 }
 
+/** `ArrayString::new` with a fixed UTF-8 byte capacity. */
+export function arrayStringNew(capacity: number): RsString {
+	return new RsString("", 0 as usize, capacity as usize);
+}
+
+/** The UTF-8 bytes still available in an `ArrayString`. */
+export function arrayStringRemaining(s: RsString): usize {
+	return (s.cap - s.len) as usize;
+}
+
+/** Append only if all the text fits, leaving the string intact on failure. */
+export function arrayStringTryPushStr(s: RsString, text: string): boolean {
+	const len = stringLen(text);
+	if (len > arrayStringRemaining(s)) return false;
+	s.v += text;
+	s.len = (s.len + len) as usize;
+	return true;
+}
+
+/** Append one character if all its bytes fit. */
+export function arrayStringTryPush(s: RsString, c: char): boolean {
+	return arrayStringTryPushStr(s, globalThis.String.fromCodePoint(c));
+}
+
+/** `ArrayString::push_str`, which panics on overflow. */
+export function arrayStringPushStr(s: RsString, text: string, at?: Location): void {
+	if (!arrayStringTryPushStr(s, text)) {
+		panic("called `Result::unwrap()` on an `Err` value: CapacityError: insufficient capacity", at, true);
+	}
+}
+
 /** `String::with_capacity`, which panics past what it may hold. */
 export function stringWithCapacity(capacity: usize): RsString {
 	return new RsString("", 0 as usize, capReserveExact(0, 0, capacity, 1) as usize);

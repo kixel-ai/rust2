@@ -106,7 +106,7 @@ export function chunksVectored$bytes_Buf_collections_VecDeque_u8(self: rs.VecDeq
 			const _8: [rs.ByteSlice, rs.ByteSlice] = rs.dequeByteSlices(self);
 			const _9: rs.ByteSlice = _8[0];
 			rs.idx(dst, 0);
-			dst.data[dst.start] = _9;
+			dst.data[dst.start + 0] = _9;
 			if (!(_8[1].length === 0)) {
 				if (!(dst.length === 1)) {
 					const _18: rs.ByteSlice = _8[1];

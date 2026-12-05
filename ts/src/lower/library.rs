@@ -28,6 +28,8 @@ pub(crate) enum Std {
 	Vec,
 	/// A JS string.
 	String,
+	/// A string with a fixed UTF-8 byte capacity.
+	ArrayString,
 	/// What it owns, or an `rs.Borrowed` of what it borrows, or for bytes an `rs.ByteVec`
 	/// or an `rs.ByteSlice`.
 	Cow,
@@ -165,6 +167,10 @@ pub(crate) enum Std {
 	/// `rs.HashMap`, and `rs.HashSet`, a map to `undefined`.
 	HashMap,
 	HashSet,
+	/// hashlink's collections, sharing the runtime's linked map.
+	LinkedHashMap,
+	LinkedHashSet,
+	LruCache,
 	/// `rs.BTreeMap`, and `rs.BTreeSet`, a map to `undefined`.
 	BTreeMap,
 	BTreeSet,

@@ -523,6 +523,7 @@ pub(crate) fn place_call<'tcx>(b: &Body<'_, '_, 'tcx>, call: &Call<'tcx>) -> boo
 			0,
 		),
 		Std::HashMap => (&["get_mut", "iter_mut", "values_mut", "retain", "extract_if"], 1),
+		Std::LinkedHashMap => (&["to_back", "iter_mut", "values_mut", "retain"], 1),
 		Std::HashTable => (&["find_mut", "iter_mut", "retain"], 0),
 		Std::TableEntry => (&["get_mut", "into_mut", "and_modify"], 0),
 		Std::BTreeMap => (
@@ -1068,8 +1069,8 @@ fn hash_new<'tcx>(b: &mut Body<'_, '_, 'tcx>, coll: Ty<'tcx>, state: Option<Expr
 /// The `BuildHasher` of a `HashMap<K, V, S, A>` or `HashSet<T, S, A>` of type `coll`.
 fn state_of<'tcx>(b: &Body<'_, '_, 'tcx>, coll: Ty<'tcx>) -> Option<Ty<'tcx>> {
 	let n = match b.t.std_of(coll)? {
-		Std::HashMap => 2,
-		Std::HashSet => 1,
+		Std::HashMap | Std::LinkedHashMap | Std::LruCache => 2,
+		Std::HashSet | Std::LinkedHashSet => 1,
 		_ => return None,
 	};
 	let ty::Adt(_, args) = coll.kind() else {
@@ -1103,6 +1104,121 @@ fn new_state<'tcx>(b: &mut Body<'_, '_, 'tcx>, coll: Ty<'tcx>, span: Span) -> Op
 fn state_dropper<'tcx>(b: &mut Body<'_, '_, 'tcx>, coll: Ty<'tcx>, span: Span) -> Option<Expr> {
 	let state = held_state(b, coll)?;
 	b.t.drops(state).then(|| b.t.dropper(state, span))
+}
+
+/// Hashlink's safe collection operations, keeping the links separate from the hash index.
+pub(super) fn hashlink<'tcx>(
+	b: &mut Body<'_, '_, 'tcx>,
+	call: &Call<'tcx>,
+	owner: &str,
+	name: &str,
+	mut args: Vec<Expr>,
+) -> Option<Expr> {
+	let tcx = b.t.tcx;
+	let span = call.span;
+	let this = match tcx.inherent_impl_of_assoc(call.def_id) {
+		Some(_) => impl_self_ty(b, call),
+		None => call.args.types().next()?,
+	};
+	let coll = this.peel_refs();
+	let std = b.t.std_of(coll)?;
+	let set = match std {
+		Std::LinkedHashSet => true,
+		Std::LinkedHashMap | Std::LruCache => false,
+		_ => return None,
+	};
+	let key = arg(coll, 0);
+	let value = if set { tcx.types.unit } else { arg(coll, 1) };
+	let place = b.t.needs_place(value);
+	let flag = |on: bool| Expr::lit(on.to_string());
+	let droppers = |b: &mut Body<'_, '_, 'tcx>| {
+		vec![b.t.dropper(key, span), b.t.dropper(value, span)]
+	};
+	if matches!(name, "remove" | "to_back") {
+		let by = b.t.sig(call.def_id, call.args).inputs().get(1)?.builtin_deref(true)?;
+		let lookup = args.get_mut(1)?;
+		if let Some(inner) = arc_of(b, key)
+			&& same_key(b, inner, by)
+		{
+			let text = std::mem::replace(lookup, Expr::undefined());
+			*lookup = Expr::New(Box::new(Expr::Rs("Arc".into())), vec![text]);
+		} else if !same_key(b, key, by) || text_key(b, key, by) {
+			return Some(b.err(span, format!("`{owner}::{name}` of `{coll}` by `{by}`, which is not supported yet")));
+		}
+	}
+	let runtime = match (owner, name) {
+		("Default", "default")
+		| ("LinkedHashMap" | "LinkedHashSet", "new" | "with_hasher")
+		| ("LruCache", "new" | "new_unbounded") => {
+			let state = match name {
+				"with_hasher" => args.pop(),
+				_ => new_state(b, coll, span),
+			};
+			let mut values = vec![hashing(b, coll, key, span)?.unwrap_or_else(Expr::undefined)];
+			if state.is_some() || !args.is_empty() {
+				values.push(state.unwrap_or_else(Expr::undefined));
+			}
+			values.extend(args);
+			return Some(empty(b, Expr::rs("linkedHashNew", values), coll, span));
+		}
+		("LinkedHashMap", "len" | "capacity") => {
+			let f = if name == "len" { "hashLen" } else { "hashCapacity" };
+			return Some(Expr::rs(f, vec![args.pop()?.member("index")]));
+		}
+		("LinkedHashSet", "insert" | "remove") => {
+			args.push(b.t.dropper(key, span));
+			if name == "insert" { "linkedHashSetInsert" } else { "linkedHashSetRemove" }
+		}
+		("LinkedHashMap" | "LruCache", "insert" | "insert_front") => {
+			args.push(flag(name == "insert_front"));
+			args.extend(droppers(b));
+			args.extend(b.t.none_arg(value));
+			"linkedHashInsert"
+		}
+		("LinkedHashMap" | "LruCache", "remove") => {
+			args.push(b.t.dropper(key, span));
+			args.extend(b.t.none_arg(value));
+			"linkedHashRemove"
+		}
+		("LinkedHashMap", "to_back") if place => "linkedHashToBack",
+		("LinkedHashMap", "to_back") => "linkedHashToBackValue",
+		("LinkedHashMap", "pop_back" | "pop_front" | "front" | "back") => {
+			args.push(flag(matches!(name, "pop_back" | "back")));
+			if name.starts_with("pop_") { "linkedHashPop" } else { "linkedHashEnd" }
+		}
+		("LinkedHashMap", "retain") => {
+			args.push(flag(place));
+			args.extend(droppers(b));
+			"linkedHashRetain"
+		}
+		("LinkedHashMap", "drain") => {
+			args.extend(droppers(b));
+			"linkedHashDrain"
+		}
+		("LruCache", "set_capacity") => {
+			args.extend(droppers(b));
+			"linkedHashSetCapacity"
+		}
+		("IntoIterator", "into_iter") if !set && !this.is_ref() => {
+			args.extend(droppers(b));
+			args.extend(state_dropper(b, coll, span));
+			"linkedHashIntoIter"
+		}
+		("LinkedHashMap", "iter" | "iter_mut" | "keys" | "values" | "values_mut") => {
+			let pick = match name {
+				"keys" => "keys",
+				"values" => "values",
+				"values_mut" if place => "valuePlaces",
+				"values_mut" => "values",
+				"iter_mut" if place => "places",
+				_ => "entries",
+			};
+			args.push(Expr::lit(format!("{pick:?}")));
+			"linkedHashIter"
+		}
+		_ => return None,
+	};
+	Some(Expr::rs(runtime, args))
 }
 
 /// `new`, as an empty collection of type `coll`: TS infers a generic key's type, as of

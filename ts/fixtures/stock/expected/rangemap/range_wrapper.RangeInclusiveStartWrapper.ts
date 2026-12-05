@@ -20,17 +20,33 @@ export function new$u64(range: rs.RangeInclusive<rs.u64>): RangeInclusiveStartWr
 }
 
 export function eq$cmp_PartialEq_u64(self: RangeInclusiveStartWrapper<rs.u64>, other: RangeInclusiveStartWrapper<rs.u64>): boolean {
-	const _4: rs.u64 = rs.rangeInclusiveStart(RangeInclusiveEndWrapper.deref$ops_Deref_u64(deref$ops_Deref_u64(self)));
-	const _8: rs.u64 = rs.rangeInclusiveStart(RangeInclusiveEndWrapper.deref$ops_Deref_u64(deref$ops_Deref_u64(other)));
+	const _6: RangeInclusiveEndWrapper.RangeInclusiveEndWrapper<rs.u64> = deref$ops_Deref_u64(self);
+	const _5: rs.RangeInclusive<rs.u64> = RangeInclusiveEndWrapper.deref$ops_Deref_u64(_6);
+	const _4: rs.u64 = rs.rangeInclusiveStart(_5);
+	const _10: RangeInclusiveEndWrapper.RangeInclusiveEndWrapper<rs.u64> = deref$ops_Deref_u64(other);
+	const _9: rs.RangeInclusive<rs.u64> = RangeInclusiveEndWrapper.deref$ops_Deref_u64(_10);
+	const _8: rs.u64 = rs.rangeInclusiveStart(_9);
 	return typeof _4 === "number" && typeof _8 === "number" ? _4 === _8 : rs.u64Eq(_4, _8);
 }
 
 export function cmp$cmp_Ord_u64(self: RangeInclusiveStartWrapper<rs.u64>, other: RangeInclusiveStartWrapper<rs.u64>): rs.Ordering {
-	return rs.cmp(rs.rangeInclusiveStart(RangeInclusiveEndWrapper.deref$ops_Deref_u64(deref$ops_Deref_u64(self))), rs.rangeInclusiveStart(RangeInclusiveEndWrapper.deref$ops_Deref_u64(deref$ops_Deref_u64(other))));
+	const _5: RangeInclusiveEndWrapper.RangeInclusiveEndWrapper<rs.u64> = deref$ops_Deref_u64(self);
+	const _4: rs.RangeInclusive<rs.u64> = RangeInclusiveEndWrapper.deref$ops_Deref_u64(_5);
+	const _3: rs.u64 = rs.rangeInclusiveStart(_4);
+	const _8: RangeInclusiveEndWrapper.RangeInclusiveEndWrapper<rs.u64> = deref$ops_Deref_u64(other);
+	const _7: rs.RangeInclusive<rs.u64> = RangeInclusiveEndWrapper.deref$ops_Deref_u64(_8);
+	const _6: rs.u64 = rs.rangeInclusiveStart(_7);
+	return rs.cmp(_3, _6);
 }
 
 export function partialCmp$cmp_PartialOrd_u64(self: RangeInclusiveStartWrapper<rs.u64>, other: RangeInclusiveStartWrapper<rs.u64>): rs.Ordering | undefined {
-	return rs.cmp(rs.rangeInclusiveStart(RangeInclusiveEndWrapper.deref$ops_Deref_u64(deref$ops_Deref_u64(self))), rs.rangeInclusiveStart(RangeInclusiveEndWrapper.deref$ops_Deref_u64(deref$ops_Deref_u64(other))));
+	const _5: RangeInclusiveEndWrapper.RangeInclusiveEndWrapper<rs.u64> = deref$ops_Deref_u64(self);
+	const _4: rs.RangeInclusive<rs.u64> = RangeInclusiveEndWrapper.deref$ops_Deref_u64(_5);
+	const _3: rs.u64 = rs.rangeInclusiveStart(_4);
+	const _8: RangeInclusiveEndWrapper.RangeInclusiveEndWrapper<rs.u64> = deref$ops_Deref_u64(other);
+	const _7: rs.RangeInclusive<rs.u64> = RangeInclusiveEndWrapper.deref$ops_Deref_u64(_8);
+	const _6: rs.u64 = rs.rangeInclusiveStart(_7);
+	return rs.cmp(_3, _6);
 }
 
 export function borrow$Borrow_rangemap_range_wrapper_RangeInclusiveEndWrapper_u64_u64(self: RangeInclusiveStartWrapper<rs.u64>): RangeInclusiveEndWrapper.RangeInclusiveEndWrapper<rs.u64> {

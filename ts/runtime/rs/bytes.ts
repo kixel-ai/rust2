@@ -814,6 +814,42 @@ export function uninitSliceCopy(dst: ByteSlice, src: ByteSlice, at: Location): v
 	copyBytes(dst.data, dst.start, src.data, src.start, src.length);
 }
 
+/** `BufMut::put_bytes` fills the front of a mutable byte slice and advances it. */
+export function byteSlicePutFill(p: Place<ByteSlice>, val: u8, cnt: usize): void {
+	const dst = p.v;
+	if (cnt > dst.length) panicAdvance(cnt, dst.length);
+	dst.data.fill(val, dst.start, dst.start + cnt);
+	p.v = new ByteSlice(dst.data, dst.start + cnt, dst.length - cnt);
+}
+
+/** `BufMut::put_slice` into the initialized prefix of a slice of `MaybeUninit<u8>`. */
+export function byteSlicePutSlice(p: Place<ByteSlice>, src: ByteSlice): void {
+	const dst = p.v;
+	const cnt = src.length;
+	if (cnt > dst.length) panicAdvance(cnt, dst.length);
+	copyBytes(dst.data, dst.start, src.data, src.start, cnt);
+	p.v = new ByteSlice(dst.data, dst.start + cnt, dst.length - cnt);
+}
+
+/** The default `BufMut::put_bytes` fills successive writable chunks. */
+export function bufPutFill<B>(
+	dst: B,
+	val: u8,
+	cnt: usize,
+	remaining: (dst: B) => usize,
+	chunk: (dst: B) => ByteSlice,
+	advance: (dst: B, cnt: usize) => void,
+): void {
+	if (remaining(dst) < cnt) panicAdvance(cnt, remaining(dst));
+	for (let left = cnt as number; left > 0; ) {
+		const next = chunk(dst);
+		const n = Math.min(next.length, left);
+		next.data.fill(val, next.start, next.start + n);
+		advance(dst, n as usize);
+		left -= n;
+	}
+}
+
 /** The provided `BufMut::put_bytes` of a `BytesMut`. */
 export function bytesMutPutFillChunked(b: BytesMut, val: number, cnt: usize): void {
 	checkRoom(b.length, cnt);
