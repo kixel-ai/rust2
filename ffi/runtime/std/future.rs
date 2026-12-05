@@ -326,8 +326,8 @@ impl Future {
 			let from_js = false;
 			if owner.away() && (from_js || super::acts()) {
 				let owner = owner.clone();
-				// SAFETY: a home, and this thread waits while it drops the future.
-				unsafe { owner.run(|| unsafe { ((*future).drop)(future) }) };
+				// SAFETY: a home, and this thread waits while it drops the future, the caller's to free.
+				unsafe { owner.run(|| ((*future).drop)(future)) };
 				// Let go of the home as a queued drop does, so it sees whether it is idle now.
 				Thread::let_go(owner);
 				return;
