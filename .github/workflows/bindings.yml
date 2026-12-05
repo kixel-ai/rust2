@@ -1059,6 +1059,17 @@ jobs:
         with:
           go-version: stable
           cache: false
+      # A tagged release's module requires rust2-std's Go module at exactly its rust2
+      # checkout's version, which std.yml tags from rust2's main, as Go reads a required
+      # version's go.mod even where it selects a newer one: fail here, unless Go's module mirror
+      # serves it, rather than publish one no go command can resolve while that tag is queued
+      # or failed, or rust2.kixel.ai does not serve its page.
+      - name: Std package
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUST2: ${{ needs.facts.outputs.rust2 }}
+        run: python3 -I rust2/ffi/release/package.py std --published "$RUST2" --language go
       - name: Module
         env:
           NAME: ${{ needs.facts.outputs.name }}
@@ -1102,7 +1113,10 @@ jobs:
           repository: ${{ needs.facts.outputs.rust2 }}
           ref: ${{ needs.facts.outputs.rust2-sha }}
           path: rust2
-          sparse-checkout: ffi/release
+          # The builder, and rust2-std's Go module, which the consumer takes as the checkout has it.
+          sparse-checkout: |
+            ffi/release
+            ffi/runtime/go/std
           persist-credentials: false
       # The newest Go, whose cgo checks what a #cgo line links most strictly.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0

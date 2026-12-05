@@ -1417,19 +1417,37 @@ copy it in, as [the release builder](release/README.md) does, without the LLVM b
 names. A crate's package is its name without the prefix and its
 `_`: moq-mux's is `mux`, and serde_json's `serdejson`, but keeps the prefix where its
 strip leaves no leading letter (`moq_2d` is `moq2d`). One that a Go keyword, `C`, `main`,
-the runtime, or an earlier crate's package takes gains a trailing `_`, as a crate `rt` is
-`rt_`. Cargo keeps crates from depending on each other in a cycle, so their packages
+the runtime, rust2-std's `std`, or an earlier crate's package takes gains a trailing `_`,
+as a crate `rt` is `rt_`. Cargo keeps crates from depending on each other in a cycle, so their packages
 never import each other in one, as Go requires,
 while Rust's modules may, so a package per module could not hold moq. An instance of a
 generic type, or a function naming one, belongs to the last of its own and its arguments'
 crates in Cargo's order, which can name them all: moq's
 `mux::catalog::Producer<hang::catalog::Extra>` is in `mux`. The packages' import path is
 the module of the module `go/` is in, as Go finds it: that of a `go.mod` in `go/` itself,
-which the export keeps as it is, as a release's names its module path, or else of the
-`go.mod` above `--out`, with the path to `go/`, each as `go mod edit -json` reads it; or else
+which the export keeps as it is, as a release's names its module path, but for one in its
+own form, which it brings to its checkout's rust2-std requirement, and one requiring no
+version of rust2-std's Go module, which gains that requirement; or else of the `go.mod`
+above `--out`, with the path to `go/`, which must require rust2-std's Go module itself
+(`go get rust2.kixel.ai/std@v<version>`, as Go's error says), each as `go mod edit -json`
+reads it; or else
 `<prefix>`, the module of the `go.mod` the export writes in `go/`, which a caller requires and
-replaces with that directory. The export needs `go` on PATH whenever it reads a go.mod
-other than one in its own form, `module <path>` and `go 1.24`.
+replaces with that directory, requiring rust2-std's Go module. The export needs `go` on
+PATH whenever it reads a go.mod other than one in its own form, `module <path>` and
+`go 1.24`, perhaps with a requirement of rust2-std's Go module.
+
+What every export shares, whatever its prefix, is rust2-std's package `std`, the pure-Go
+module [`rust2.kixel.ai/std`](runtime/go/std/std.go):
+the errors a call returns, the `Bytes` Rust returns, and Rust's standard types below, so two
+exports in one program agree on `std.Bytes` and the rest. Its major version is the std ABI,
+`v1.<patch>.0` at `rust2.kixel.ai/std` and `vN.<patch>.0` at `rust2.kixel.ai/std/vN` past it,
+as Go's semantic import versioning has it, so no `go get -u` moves a binding onto another
+ABI's, while patch versions within one flow. It makes no cgo call: the runtime of whichever export loads
+first registers what frees and shares a buffer through its owner's vtable, which serves any
+library's alike, and each export keeps its own runtime, `go/rt`, holding its handles and the
+`#cgo` line linking its library. A release's module requires at least the `std` version its
+builder's checkout holds ([std packages](release/README.md#std-packages)); a checkout's tests
+take this one through a `go.work`.
 
 - **Names** are the C names without the prefix and the segments outside the item's crate,
   such as the facade's module re-exporting it, in Pascal case: `moq_track_Producer` is
@@ -1458,7 +1476,7 @@ other than one in its own form, `module <path>` and `go 1.24`.
 - **Objects** are pointers to structs owning their handle, each an `io.Closer`, which
   each call holds until it returns, so the handle is freed only once no call holds it. Of
   a checked type, `Close()` drops the value through Rust's own `_drop`, as Rust's `drop`
-  would, and returns an error matching `rt.ErrBorrowed` instead while a call on another
+  would, and returns an error matching `std.ErrBorrowed` instead while a call on another
   goroutine borrows the value, as Rust refuses that drop, leaving the value to a later
   `Close()`; one no call holds, as soon after its return, drops and frees in one crossing.
   A `Close()` meeting that crossing waits until Rust commits or refuses the drop, then
@@ -1467,7 +1485,7 @@ other than one in its own form, `module <path>` and `go 1.24`.
   commits, so a `Drop` that calls back into Go finds it closed. Only a value's home runs
   other code meanwhile, as it does before any call queued there: so a `Close()` from a
   goroutine the home waits on blocks, as a call on that value from it does. Of any other
-  type, `Close()` frees the handle, and returns an error matching `rt.ErrBorrowed` while a
+  type, `Close()` frees the handle, and returns an error matching `std.ErrBorrowed` while a
   call holds it. A second `Close()` does nothing. A returned object waits
   in a nursery of the last 64 its P returned, where `Close()` frees it without the GC's
   registration (`runtime.AddCleanup` and its `Stop`), which costs more than the rest of a
@@ -1475,13 +1493,13 @@ other than one in its own form, `module <path>` and `go 1.24`.
   with its nursery once the GC drops that from its `sync.Pool`, and freed once the GC
   collects it after. A call that meets
   a closed object, as its receiver or anywhere in its arguments, returns an error matching
-  `rt.ErrClosed`, so every such call returns an `error`; `String()` and `GoString()`,
+  `std.ErrClosed`, so every such call returns an `error`; `String()` and `GoString()`,
   which return none, return the error's text. A `self` method, or passing the object by
   value, moves its value out and closes it once the call returns. `Clone` is `Clone()`, and a `pub` field a getter, `FirstGet()`,
   and a setter, `FirstSet(v)`.
 - **Checks**: a borrow or move Rust's rules refuse returns an error naming the function
-  and the rule, before any Rust code runs, so the call changed nothing: one matching `rt.ErrClosed` for a value moved out, or a lent
-  object that outlived the one it borrows from, and `rt.ErrBorrowed` for any other. So
+  and the rule, before any Rust code runs, so the call changed nothing: one matching `std.ErrClosed` for a value moved out, or a lent
+  object that outlived the one it borrows from, and `std.ErrBorrowed` for any other. So
   every function whose objects can fail a check returns an `error`. `String()` and
   `GoString()` return a failed check's text, having no error to return; what a closure
   returns has no caller to return one to, so it aborts with the message. A checked call
@@ -1509,7 +1527,7 @@ other than one in its own form, `module <path>` and `go 1.24`.
 - **Bytes** a call takes are a `[]byte`, and text a `string`, each read in place: Go's
   memory, pinned where C reads it through other memory. Bytes Rust passes a callback are
   copied into a `[]byte`. Bytes anywhere else, such as those Rust returns or a record
-  holds, are an `rt.Bytes`, made from Go's with `rt.NewBytes`. One of 512 B or more from Rust
+  holds, are a `std.Bytes`, made from Go's with `std.NewBytes`. One of 512 B or more from Rust
   reads its buffer in place through `Len`, `At`, `Slice`, `CopyTo`, `Read`, and
   `WriteTo`, and frees it once the GC finds no `Bytes` reaching it, so no Go code holds a
   slice of freed memory; a smaller one is copied, which costs less than lending it. Up to
@@ -1529,22 +1547,22 @@ other than one in its own form, `module <path>` and `go 1.24`.
 - **Lossless types**: each holds every value of its Rust type, so one passed in and
   returned is the same value, and none panics. Where Go's own type does not, the
   runtime's crosses, with conversions to and from Go's that return an error matching
-  `rt.ErrInvalid` for a value the other has no room for. A `u128` is an `rt.U128{Hi, Lo}`,
-  converted by `Big()` and `rt.U128Of(*big.Int)`. A `Duration` is an `rt.Duration`, whose
-  zero value is zero and whose `Secs()` and `Nanos()` are Rust's: `rt.NewDuration(secs,
+  `std.ErrInvalid` for a value the other has no room for. A `u128` is a `std.U128{Hi, Lo}`,
+  converted by `Big()` and `std.U128Of(*big.Int)`. A `Duration` is a `std.Duration`, whose
+  zero value is zero and whose `Secs()` and `Nanos()` are Rust's: `std.NewDuration(secs,
   nanos)` carries nanoseconds past a second into the seconds, as Rust's `Duration::new`
-  does, `rt.DurationOf(time.Duration)` fails on a negative one, and `Std()` fails past
+  does, `std.DurationOf(time.Duration)` fails on a negative one, and `Std()` fails past
   `time.Duration`'s 292 years. An address is the runtime's mirror of `std::net`'s:
-  `rt.Ipv4Addr` and `rt.Ipv6Addr` their octets, `rt.SocketAddrV4` and `rt.SocketAddrV6`
-  structs of their fields, flow label and scope too, and `rt.IpAddr` and `rt.SocketAddr`
-  one of either family, made by `rt.IpAddrFromV4` and so on and read by `V4()` and `V6()`,
+  `std.Ipv4Addr` and `std.Ipv6Addr` their octets, `std.SocketAddrV4` and `std.SocketAddrV6`
+  structs of their fields, flow label and scope too, and `std.IpAddr` and `std.SocketAddr`
+  one of either family, made by `std.IpAddrFromV4` and so on and read by `V4()` and `V6()`,
   whose zero value is IPv4's `0.0.0.0`, port 0. Each converts to and from `net/netip`'s,
-  `Netip()` and `rt.<Type>Of`, which fail on the wrong family, a zone an `Ipv6Addr` or
+  `Netip()` and `std.<Type>Of`, which fail on the wrong family, a zone an `Ipv6Addr` or
   `IpAddr` has no room for, or a flow label `netip` has none for; a scope is a zone of its
   number, and a zone converts by its number or its interface's name. Every one compares
   with `==`. A `string` that is not UTF-8, a `rune` that is not a Unicode scalar value,
   a path that is not WTF-8 on Windows, or a zero for a `NonZero`, fails the call taking it,
-  anywhere in its arguments, before it is made, with an error matching `rt.ErrInvalid`, so
+  anywhere in its arguments, before it is made, with an error matching `std.ErrInvalid`, so
   every such call returns an `error`, on every target for a path too, `Equal` of a value
   holding text too, and `String()` and `GoString()` the error's text; what a closure or
   trait Go implements returns Rust has no caller to return one to, so it aborts.
@@ -1571,7 +1589,7 @@ other than one in its own form, `module <path>` and `go 1.24`.
   Rust's `Read` takes one or the other; `io.EOF` ends it, and a read of nothing and no
   error reads again, giving up with `io.ErrNoProgress` after 100. A seek from the start
   past `math.MaxInt64`, as Rust's `SeekFrom::Start` takes a `uint64`, calls `SeekStart` of
-  a reader that is also an `rt.StartSeeker`, as `io.Copy` uses an `io.WriterTo`, and fails
+  a reader that is also a `std.StartSeeker`, as `io.Copy` uses an `io.WriterTo`, and fails
   in any other. Their errors cross as their messages.
 - **Futures** are calls taking a `context.Context` first, which block until the future is
   ready. The call makes and polls it in one crossing, `_start`, before it waits, and
@@ -2260,7 +2278,7 @@ checks that bytes cross both ways, that a `Bytes` keeps Rust's buffer while only
 or a reader reaches it and that the GC frees it once none does, that the GC frees an object
 never closed once 64 later returns push it out of its nursery, that each object of many
 goroutines' returns, closes, and drops is freed once, and that each kind of call meeting a closed object, including one racing
-`Close`, returns `rt.ErrClosed`, and breaks
+`Close`, returns `std.ErrClosed`, and breaks
 each runtime check, which must panic with its message; a runtime package from another
 build must fail its contract check. `tests/api.cs` runs the script through the C# on .NET, built with warnings as errors, then
 compiles the binding again at C# 9 against .NET Standard 2.1 with `UNITY_5_3_OR_NEWER`

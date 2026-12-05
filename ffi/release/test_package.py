@@ -1,6 +1,7 @@
 """The builder's decisions that need no toolchain: names, versions, metadata, and manifests."""
 
 import base64
+import contextlib
 import hashlib
 import importlib.util
 import io
@@ -797,7 +798,9 @@ class Go(unittest.TestCase):
             root = Path(root)
             built = export(root / "export")
             (root / "LICENSE-MIT").write_text("MIT\n")
-            (built / "go/go.mod").write_text("module moq.dev/moq-ffi/v2\n\ngo 1.24\n")
+            # As the export writes it, requiring this checkout's std module.
+            (built / "go/go.mod").write_text(f"module moq.dev/moq-ffi/v2\n\ngo 1.24\n\nrequire {package.STD_GO} "
+                                             f"v{package.std_version('go')}\n")
             facts = info(root, version="2.0.1")
             proxy = root / "proxy"
             main, *archives = package.go_modules(facts, built, go_libs(root), proxy)
@@ -810,6 +813,8 @@ class Go(unittest.TestCase):
             with zipfile.ZipFile(main) as z:
                 prefix = f"{module}@{version}/"
                 self.assertEqual(z.read(prefix + "go.mod"), main.with_suffix(".mod").read_bytes())
+                # rust2-std's Go module, from this checkout's version, beside the archives.
+                self.assertIn(f"\t{package.STD_GO} v{package.std_version('go')}\n", z.read(prefix + "go.mod").decode())
                 self.assertNotIn(b"#cgo", z.read(prefix + "rt/rt.go"))
                 self.assertFalse(any(n.endswith(".a") for n in z.namelist()))
                 self.assertEqual(z.read(prefix + "rt/link_darwin_arm64.go").decode(),
@@ -822,6 +827,22 @@ class Go(unittest.TestCase):
                     self.assertEqual({n.removeprefix(prefix) for n in z.namelist()},
                                      {"LICENSE-MIT", "go.mod", "archive.go", f"libmoq_{platform}.a"})
                     self.assertIn(f'LDFLAGS: ${{SRCDIR}}/libmoq_{platform}.a -lgcc_s -lc', z.read(prefix + "archive.go").decode())
+
+            # A newer patch a caller pinned fails, since a tagged build checks only that the
+            # checkout's version is tagged; an older one takes the checkout's.
+            abi, _ = package.std_parts("go", package.std_version("go"))
+            with mock.patch.object(package, "std_version", return_value=f"{abi}.2.0"):
+                for patch in (3, 1):
+                    (built / "go/go.mod").write_text(f"module moq.dev/moq-ffi/v2\n\ngo 1.24\n\n"
+                                                     f"require {package.STD_GO} v{abi}.{patch}.0\n")
+                    if patch > 2:
+                        with self.assertRaisesRegex(SystemExit, "bump the rust2 pin"):
+                            package.go_modules(facts, built, root / "libs", root / "pinned")
+                        continue
+                    older, *_ = package.go_modules(facts, built, root / "libs", root / "older")
+                    mod = older.with_suffix(".mod").read_text()
+                    self.assertIn(f"\t{package.STD_GO} v{abi}.2.0\n", mod)
+                    self.assertEqual(mod.count(package.STD_GO), 1)
 
             # A normal consumer resolves requirements through the proxy, across all tags.
             consumer = root / "consumer"
@@ -875,6 +896,10 @@ class Go(unittest.TestCase):
                         into.parent.mkdir(parents=True, exist_ok=True)
                         with into.open("ab") as f:
                             f.write(path.read_bytes())
+
+            # rust2-std's Go module, which each binding requires, as its tag publishes it.
+            package.write_go_module(package.STD_GO, f"v{package.std_version('go')}", package.std_go_files(), proxy,
+                                    1_700_000_000)
 
             consumer = root / "consumer"
             consumer.mkdir()
@@ -1074,7 +1099,8 @@ class Std(unittest.TestCase):
             dart = ("rust2_std.dart", "ffi.dart", "src/std.dart")
             for path in ("ffi/release/package.py", "ffi/release/backend.py", "ffi/release/std.json", "ffi/runtime/std.h",
                          "ffi/runtime/std.hpp", "ffi/runtime/std.py", "ffi/runtime/std.cs", "LICENSE-APACHE", "LICENSE-MIT",
-                         *(f"ffi/runtime/rust2_std/{d}" for d in dart)):
+                         *(f"ffi/runtime/rust2_std/{d}" for d in dart),
+                         *(f"{package.STD_GO_DIR}/{name}" for name in package.std_go_files())):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(package.ROOT / path, root / path)
             versions, header, license = root / "ffi/release/std.json", root / "ffi/runtime/std.h", root / "LICENSE-MIT"
@@ -1082,7 +1108,8 @@ class Std(unittest.TestCase):
             version = package.std_version("c")
             abi, patch = package.std_parts("c", version)
             std_dart = root / "ffi/runtime/rust2_std/src/std.dart"
-            expected = {"c": version, "dart": package.std_version("dart"), "python": package.std_version("python")}
+            expected = {"c": version, "dart": package.std_version("dart"), "go": package.std_version("go"),
+                        "python": package.std_version("python")}
 
             def git(*args):
                 subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
@@ -1104,11 +1131,15 @@ class Std(unittest.TestCase):
                                                 (license, "LICENSE-MIT", "c")):
                     original = changed.read_bytes()
                     changed.write_bytes(original + b"\n")
+                    if changed == license:
+                        # The Go module holds a copy, which must change with it.
+                        shutil.copy(license, root / package.STD_GO_DIR / "LICENSE-MIT")
                     with self.assertRaisesRegex(SystemExit, rf"{language} std package changes since HEAD \([^)]*{name}[^)]*\) "
                                                             "under its version there"):
                         package.std_check("HEAD")
                     self.assertEqual(package.std_check(), expected)
                     changed.write_bytes(original)
+                    shutil.copy(license, root / package.STD_GO_DIR / "LICENSE-MIT")
                 # A checkout with `core.autocrlf` gives CRLF files, which ship as git holds them.
                 for changed in (license, std_dart, module):
                     original = changed.read_bytes()
@@ -1326,6 +1357,77 @@ class Std(unittest.TestCase):
             with mock.patch.object(package, "STD_FILES", {**package.STD_FILES, "python": {"rust2_std/__init__.py": source}}):
                 with self.assertRaisesRegex(SystemExit, "declares no ABI"):
                     package.std_version("python")
+
+    def test_a_changed_go_module_needs_its_next_patch_against_the_base(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for path in ("ffi/release/std.json", "ffi/runtime/std.h", "LICENSE-APACHE", "LICENSE-MIT",
+                         *(f"{package.STD_GO_DIR}/{name}" for name in package.std_go_files())):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(package.ROOT / path, root / path)
+            versions, module = root / "ffi/release/std.json", root / package.STD_GO_DIR
+            version = package.std_version("go")
+            abi, patch = package.std_parts("go", version)
+
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
+                               cwd=root, check=True, capture_output=True)
+
+            git("init", "-q")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            files = {"c": {"include/rust2/std.h": root / "ffi/runtime/std.h"}}
+            with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
+                  mock.patch.object(package, "STD_FILES", files),
+                  mock.patch.object(package, "std_built_at", lambda *_: {"c": package.std_c(root / "c")}),
+                  mock.patch.object(package, "STD_EXPORTED", ())):
+                self.assertEqual(package.std_check("HEAD")["go"], version)
+                source = module / "std.go"
+                original = source.read_bytes()
+                source.write_bytes(original + b"\n")
+                with self.assertRaisesRegex(SystemExit, r"go std package changes since HEAD \(std.go\)"):
+                    package.std_check("HEAD")
+                versions.write_text(json.dumps({**json.loads(versions.read_text()), "go": f"{abi}.{patch + 1}.0"}))
+                self.assertEqual(package.std_check("HEAD")["go"], f"{abi}.{patch + 1}.0")
+                # What a tag publishes must be the module the exports import, of std.h's ABI.
+                source.write_bytes(original.replace(f"const ABI = {abi}\n".encode(), f"const ABI = {abi + 1}\n".encode()))
+                with self.assertRaisesRegex(SystemExit, "must declare const ABI"):
+                    package.std_check()
+                source.write_bytes(original)
+                (module / "LICENSE-MIT").write_text("other\n")
+                with self.assertRaisesRegex(SystemExit, "LICENSE-MIT must be a copy"):
+                    package.std_check()
+                shutil.copy(package.ROOT / "LICENSE-MIT", module / "LICENSE-MIT")
+                # rust2.kixel.ai must name the module to the go command.
+                with mock.patch.object(package, "STD_GO_SITE", root / "site"):
+                    with self.assertRaisesRegex(SystemExit, "must hold <meta name=\"go-import\""):
+                        package.std_check()
+
+    def test_a_tagged_build_needs_its_exact_go_module_on_the_mirror(self):
+        version = package.std_version("go")
+        url = f"https://proxy.golang.org/{package.STD_GO}/@v/v{version}.info"
+        asked = []
+
+        def serves(*codes):
+            def urlopen(request, timeout):
+                asked.append(request)
+                if codes:
+                    raise urllib.error.HTTPError(request, codes[0], "", {}, None)
+                return contextlib.nullcontext()
+            return urlopen
+
+        with mock.patch.object(package.urllib.request, "urlopen", serves()):
+            self.assertEqual(package.std_published_go(), f"{package.STD_GO} v{version}")
+        self.assertEqual(asked, [url])
+        # The mirror lacks it while the tag or rust2.kixel.ai's page is missing; another
+        # failure is not that, and stays loud as it is.
+        for code in (404, 410):
+            with mock.patch.object(package.urllib.request, "urlopen", serves(code)):
+                with self.assertRaisesRegex(SystemExit, "does not serve"):
+                    package.std_published_go()
+        with mock.patch.object(package.urllib.request, "urlopen", serves(500)):
+            with self.assertRaises(urllib.error.HTTPError):
+                package.std_published_go()
 
     def test_the_c_package_is_the_headers_found_three_ways(self):
         with tempfile.TemporaryDirectory() as tmp:
