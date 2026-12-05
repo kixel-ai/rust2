@@ -44,7 +44,7 @@ void closed(void Function() f, String type, String what) {
   try {
     f();
   } on StateError catch (e) {
-    final moved = e.message.startsWith('api_') && e.message.endsWith(": a handle's value was moved out");
+    final moved = e.message.startsWith('$type.') && e.message.endsWith(": a handle's value was moved out");
     check(e.message == '$type is closed' || moved, '$what: $e');
     return;
   }
@@ -355,7 +355,7 @@ Future<void> streamChecks() async {
   // next call's.
   final cancelled = feed.asStream().listen((payload) => got.add(text(payload)));
   await step();
-  borrowed(() => feed.next(), 'api_Feed_next: a handle is already borrowed', 'a stream pends one next');
+  borrowed(() => feed.next(), 'Feed.next: a handle is already borrowed by an unfinished future of Feed.next', 'a stream pends one next');
   await cancelled.cancel();
   channel.send(utf8.encode('after cancel'));
   await step();
@@ -453,7 +453,7 @@ void checks() {
     ledger.published();
     check(false, 'a lent ledger refuses a read');
   } on StateError catch (e) {
-    check(e.message == 'api_Ledger_published: a handle is borrowed exclusively', 'a lent ledger: $e');
+    check(e.message == 'Ledger.published: a handle is borrowed exclusively by the value Ledger.edit returned', 'a lent ledger: $e');
   }
   draft.close();
   // Each counter moves in, so a later call throws.
@@ -699,7 +699,7 @@ Future<void> futures() async {
   check(tally.holdDropping(closing, barrier) == 0, 'a tally borrowed while a close it queued runs is untouched');
   check(closing.closes == 1, 'the implementation was closed during the call');
   check(
-    '$refused' == 'Bad state: api_Tally_bump: a handle is borrowed on another thread',
+    '$refused' == 'Bad state: Tally.bump: a handle is borrowed on another thread',
     'a close using what its call borrows: $refused',
   );
   check(tally.bump() == 1, 'the tally is free once the call returns');
@@ -806,7 +806,7 @@ Future<void> futures() async {
     other.close();
     check(false, 'a close under an awaiting call throws');
   } on StateError catch (e) {
-    check(e.message == 'api_Channel_drop: a handle is already borrowed', 'a close under an awaiting call: $e');
+    check(e.message == 'Channel.close: a handle is already borrowed by an unfinished future of Channel.recv', 'a close under an awaiting call: $e');
   }
   sender.send(utf8.encode('held'));
   check(text(await within(held, 'a receive the close left')) == 'held', 'the awaiting call ends as it would');
@@ -1071,7 +1071,7 @@ void closedObjects() {
   // Rust refuses a drop under a borrow, and changes nothing; closed after, it closes.
   final editing = api.Registry(api.Counter('e', api.U64(4)));
   final edited = editing.edit((counter) {
-    borrowed(editing.close, 'api_Registry_drop: a handle is already borrowed', 'a close in a closure the call lends');
+    borrowed(editing.close, 'Registry.close: a handle is already borrowed by a running call of Registry.edit', 'a close in a closure the call lends');
     return counter.get() == 4;
   });
   check(edited, 'the call whose object a close failed on runs on');

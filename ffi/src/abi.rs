@@ -208,6 +208,18 @@ pub(crate) fn holds(function: &Function) -> bool {
 			.any(|param| matches!(&param.ty, Type::Ref(Mutability::Mut, inner) if matches!(**inner, Type::Object(_))))
 }
 
+/// The Rust function of a binding's glue in Rust, Kotlin's and Python's, naming what holds
+/// the borrow a failed check met, from `holders`, by the C function `<prefix>_status_holder`
+/// names, or else by that C name, which its error's message ends with.
+pub(crate) fn holder_fn(holders: &BTreeMap<String, String>) -> String {
+	let arms: String = (holders.iter())
+		.map(|(c, holder)| format!("\t\tb\"{c}\" => ::std::borrow::Cow::Borrowed(\"{holder}\"),\n"))
+		.collect();
+	format!(
+		"\n/// What holds the borrow this thread's last failed check met, as the binding names it,\n/// if `<prefix>_status_holder` names one: the call it made, or its C name.\n#[allow(dead_code, reason = \"an API may hold no borrow past a call\")]\npub(crate) fn holder() -> Option<::std::borrow::Cow<'static, str>> {{\n\tlet c = crate::rt::status_holder()?;\n\tSome(match c.to_bytes() {{\n{arms}\t\t_ => c.to_string_lossy(),\n\t}})\n}}\n"
+	)
+}
+
 /// What holds a borrow a call of `function` took, which a binding names `name`, as its
 /// error for a check meeting the borrow says after "by": a future it made, the value it
 /// returned, or the call, still running.
