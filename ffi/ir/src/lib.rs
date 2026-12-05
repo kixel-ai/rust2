@@ -34,6 +34,10 @@ pub struct Target {
 	/// The features the facade compiled with, which every target's must share, since the
 	/// crate enables one set.
 	pub features: Vec<String>,
+	/// The revision of the C ABI's rules the backend followed when it wrote `api.json`; 0 in
+	/// a target's check, and in an `api.json` from before revisions were stamped.
+	#[serde(default)]
+	pub rules: u32,
 	pub api: ir::Api,
 }
 

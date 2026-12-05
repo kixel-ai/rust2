@@ -215,7 +215,8 @@ test_package() {
     python3 -I ffi/release/test_std.py
 }
 # rust2-std's version against crates.io's and the merge base's, and each std package's against
-# the merge base's: a change to the crate, or to a package's files, needs a new one.
+# the merge base's: a change to the crate, or to a package's files, needs a new one once its
+# registry holds the old one.
 test_package_std() {
     python3 -I ffi/release/std.py ${merge_base:+"$merge_base"}
     python3 -I ffi/release/package.py std --check ${merge_base:+--base "$merge_base"}

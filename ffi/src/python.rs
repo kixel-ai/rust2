@@ -1105,7 +1105,7 @@ impl<'a> Gen<'a> {
 			"a[0]",
 			"false",
 		);
-		let (status, arg, check) = match self.abi.traits_status_of(&ty) {
+		let (status, arg, check) = match self.abi.value_status(&ty) {
 			true => (
 				"let mut status = 0;\n\t\t",
 				", &mut status",
@@ -1260,7 +1260,7 @@ impl<'a> Gen<'a> {
 			false => "&this",
 		};
 		// An object whose run-time checks may fail passes each its status, which raises.
-		let checked = self.abi.traits_status_of(ty);
+		let checked = self.abi.value_status(ty);
 		let (status, arg) = match checked {
 			true => ("let mut status = 0;\n\t\t", ", &mut status"),
 			false => ("", ""),

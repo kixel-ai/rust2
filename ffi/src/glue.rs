@@ -559,8 +559,11 @@ impl Owned {
 			// rust2-ffi wrote, since a consumer may put their own crate there since. And the
 			// `FastNative` a Kotlin export wrote beside its binding before it moved into the
 			// rust2.std package's directory, which would define it twice in a build of `kotlin/`.
+			// And a shared std's C module map, which clang finds implicitly while building the
+			// export's own module.
 			obsolete: [
 				"kotlin/FastNative.kt",
+				"include/rust2/module.modulemap",
 				"src/rt.rs",
 				"src/rt/android.rs",
 				"src/rt/borrow.rs",
@@ -1488,7 +1491,9 @@ impl Gen<'_> {
 
 	/// Whether lifting a value of `ty` checks a handle that can fail.
 	fn checks(&self, ty: &Type) -> bool {
-		self.abi.value_status(ty)
+		let mut handles = Vec::new();
+		self.abi.api.handles(ty, &mut handles, &mut Vec::new());
+		handles.iter().any(|&i| self.abi.checked[i])
 	}
 
 	/// Whether `ty` moves an object's value out of its handle, as passed by value, held
@@ -2361,16 +2366,17 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				));
 			}
 			let borrow = self.shared(i);
-			// Each borrows its handles shared, which fails only as a call can.
-			let status = self.abi.traits_status(i).then_some("status");
-			self.checking.set(status.is_some());
-			let borrowing = |e: &str| match status {
-				Some(_) => self.checked(&format!("unsafe {{ rt::Object::<{path}>::{borrow}({e}, w) }}")),
-				None => format!("unsafe {{ rt::Object::<{path}>::peek({e}, w) }}"),
+			// Each borrows its handles shared, which fails only as a call can, and takes a
+			// `status` for it, as every call taking a handle does. One no export can misuse is
+			// borrowed uncounted, which never fails.
+			self.checking.set(true);
+			let borrowing = |e: &str| match self.abi.checked[i] {
+				true => self.checked(&format!("unsafe {{ rt::Object::<{path}>::{borrow}({e}, w) }}")),
+				false => format!("unsafe {{ rt::Object::<{path}>::peek({e}, w) }}"),
 			};
 			let borrowing: Vec<String> = ["this", "a", "b"].into_iter().map(borrowing).collect();
 			self.checking.set(false);
-			self.traits(i, object.traits, status, &borrowing);
+			self.traits(i, object.traits, &borrowing);
 			let owner = Ty::Handle {
 				name: name.clone(),
 				constant: false,
@@ -2391,8 +2397,9 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 	}
 
 	/// The functions object `i`'s std traits export, borrowing its handles `this`, `a`,
-	/// and `b` as `borrow` does, which takes `status` if a borrow can fail.
-	fn traits(&mut self, i: usize, traits: Traits, status: Option<&str>, borrow: &[String]) {
+	/// and `b` as `borrow` does, each taking a `status` to write a failed borrow to.
+	fn traits(&mut self, i: usize, traits: Traits, borrow: &[String]) {
+		let status = Some("status");
 		let name = self.abi.object(i);
 		let stem = crate::abi::stem(&name);
 		let holder = self.object_path(i);
@@ -2529,8 +2536,9 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 	/// `free`.
 	fn value_traits(&mut self, name: &str, path: &str, ty: &Type, traits: Traits) {
 		let stem = crate::abi::stem(name);
-		// One holding a handle a check of can fail returns the failure through a `status`.
-		let status = self.checks(ty).then_some("status");
+		// One holding a handle takes a `status`, as every call taking one does, which only a
+		// checked handle's lift writes.
+		let status = self.abi.value_status(ty).then_some("status");
 		self.checking.set(status.is_some());
 		let lift = self.lift(ty, "unsafe { *this }", "false");
 		let lift_a = self.lift(ty, "unsafe { *a }", "false");
@@ -2613,7 +2621,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		self.line(format!(
 			"#[repr(C)]\n#[derive(Clone, Copy)]\npub struct {name} {{\n{fields}}}\n"
 		));
-		// One holding a handle a check of can fail returns the failure.
+		// One holding a handle returns a failed check of it.
 		let checks = self.checks(&ty);
 		self.checking.set(checks);
 		let lifted: Vec<String> = record
@@ -2769,7 +2777,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		let name = self.abi.enumeration(i);
 		let path = self.rust(&Type::Enum(i));
 		let ty = Type::Enum(i);
-		// One holding a handle a check of can fail returns the failure.
+		// One holding a handle returns a failed check of it.
 		let checks = self.checks(&ty);
 		let wildcard = match e.exhaustive {
 			true => "",

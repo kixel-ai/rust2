@@ -996,13 +996,13 @@ static void checks(void) {
 
 	/* Items whose Rust names end in `_`, so every C name joined to them keeps one `_`. */
 	api_clash_Notch_ *notch = api_clash_Notch_new(3);
-	api_clash_Notch_ *copy = api_clash_Notch_clone(notch);
+	api_clash_Notch_ *copy = api_clash_Notch_clone(notch, NULL);
 	api_clash_Notch_ *zero = api_clash_Notch_default();
-	if (api_clash_Notch_count(notch) != 3 || !api_clash_Notch_eq(copy, notch) || api_clash_Notch_hash(copy) != api_clash_Notch_hash(notch)
-		|| api_clash_Notch_cmp(zero, notch) >= 0) {
+	if (api_clash_Notch_count(notch, NULL) != 3 || !api_clash_Notch_eq(copy, notch, NULL) || api_clash_Notch_hash(copy, NULL) != api_clash_Notch_hash(notch, NULL)
+		|| api_clash_Notch_cmp(zero, notch, NULL) >= 0) {
 		tr_fail("a class named with a trailing underscore");
 	}
-	if (!printed(api_clash_Notch_to_string(notch), "notch 3") || !printed(api_clash_Notch_debug(notch), "Notch_ { count: 3 }")) {
+	if (!printed(api_clash_Notch_to_string(notch, NULL), "notch 3") || !printed(api_clash_Notch_debug(notch, NULL), "Notch_ { count: 3 }")) {
 		tr_fail("a class named with a trailing underscore prints");
 	}
 	api_clash_Notch_free(zero);
@@ -1061,7 +1061,7 @@ static void checks(void) {
 	api_buf_free(in_stray);
 
 	api_Key *key = api_Key_new(str("a"));
-	if (api_Key_hash(key) != api_Key_hash_of(key)) {
+	if (api_Key_hash(key, NULL) != api_Key_hash_of(key, NULL)) {
 		tr_fail("api_Key_hash differs from Rust's own hash");
 	}
 	api_Key_free(key);
@@ -1673,10 +1673,10 @@ static int statuses(void) {
 		/* Only `Pad<u8>`'s own `describe` hides its sheet's. */
 		api_Pad_u8 *small = api_Pad_u8_small();
 		api_Pad_u16 *wide = api_Pad_u16_wide();
-		std_buf padded = api_Pad_u8_describe(small);
-		std_buf sheeted = api_Pad_u16_describe(wide);
+		std_buf padded = api_Pad_u8_describe(small, NULL);
+		std_buf sheeted = api_Pad_u16_describe(wide, NULL);
 		if (padded.len != 5 || memcmp(padded.ptr, "pad 1", 5) != 0 || sheeted.len != 6 ||
-		    memcmp(sheeted.ptr, "sheet ", 6) != 0 || api_Pad_u16_tag(wide) != 2) {
+		    memcmp(sheeted.ptr, "sheet ", 6) != 0 || api_Pad_u16_tag(wide, NULL) != 2) {
 			fprintf(stderr, "pads describe as %.*s and %.*s\n", (int)padded.len, (const char *)padded.ptr,
 			        (int)sheeted.len, (const char *)sheeted.ptr);
 			failed = 1;
@@ -1684,13 +1684,13 @@ static int statuses(void) {
 		api_buf_free(padded);
 		api_buf_free(sheeted);
 		/* `Pad<u16>`'s own `title`, whose path the config shares with its sheet's field. */
-		if (api_Pad_u16_title(wide) != 2) {
-			fprintf(stderr, "a pad's title is %u\n", api_Pad_u16_title(wide));
+		if (api_Pad_u16_title(wide, NULL) != 2) {
+			fprintf(stderr, "a pad's title is %u\n", api_Pad_u16_title(wide, NULL));
 			failed = 1;
 		}
 		/* A sheet behind a layer that does not export, whose `lines` it reaches. */
 		api_Layered *layered = api_Layered_new();
-		if (api_Layered_lines(layered) != 0) {
+		if (api_Layered_lines(layered, NULL) != 0) {
 			fprintf(stderr, "a layered sheet has lines\n");
 			failed = 1;
 		}
@@ -1705,6 +1705,23 @@ static int statuses(void) {
 		api_Marker_free(marker);
 		api_Pad_u8_free(small);
 		api_Pad_u16_free(wide);
+	}
+
+	/* A leaf call's failed check is recoverable, as any call's is: it writes its status. */
+	{
+		api_Plain *plain = api_Plain_new(3, true);
+		status = 0;
+		if (api_Plain_count(plain, &status) != 3 || status != 0) {
+			fprintf(stderr, "a leaf count wrote %d\n", status);
+			failed = 1;
+		}
+		api_Plain_drop(plain, &status);
+		if (api_Plain_count(plain, &status) != 0 || status != STD_STATUS_MOVED ||
+			(status = 0, api_Plain_n_get(plain, &status) != 0) || status != STD_STATUS_MOVED) {
+			fprintf(stderr, "a leaf call on a dropped value wrote %d\n", status);
+			failed = 1;
+		}
+		api_Plain_free(plain);
 	}
 
 	status = 0;

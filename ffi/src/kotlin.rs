@@ -1579,7 +1579,7 @@ impl<'a> Gen<'a> {
 			}
 		};
 		// Each borrows its handles shared, throwing a failed check.
-		let status = self.abi.traits_status_of(ty);
+		let status = self.abi.value_status(ty);
 		let checked = |call: &str, name: &str, then: &str| match status {
 			true => format!(
 				"{pre}let mut status = 0;\n\t\tlet ret = {}, &mut status);\n\t\tif status != 0 {{\n\t\t\treturn rt::refuse(env, status, \"{name}\");\n\t\t}}\n\t\t{then}",

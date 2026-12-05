@@ -7,14 +7,14 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 use semver::{Version, VersionReq};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::archive::{Baseline, Baselines};
 use crate::rustdoc::{self, Artifacts, Instance, Request};
 use crate::workspace::{Crate, Workspace};
 
 /// One reason a crate's next release breaks its callers.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Break {
 	pub source: Source,
 	/// The lint's id, for `cargo-semver-checks`.
@@ -24,7 +24,7 @@ pub struct Break {
 	pub items: Vec<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Source {
 	CargoSemverChecks,

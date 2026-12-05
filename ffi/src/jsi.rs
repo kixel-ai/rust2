@@ -1364,7 +1364,7 @@ impl Gen<'_> {
 		let c_ = crate::abi::stem(c).to_string();
 		let bare = self.bare(&c_).to_string();
 		let object = matches!(ty, Type::Object(_));
-		let status = abi.traits_status_of(ty);
+		let status = abi.value_status(ty);
 		let what = abi.spell(ty);
 		// The statements lowering argument `k` as the receiver `local`.
 		let this = |g: &mut Self, k: usize, local: &str| -> String {

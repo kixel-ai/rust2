@@ -5,7 +5,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 use semver::Version;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::api::{self, Break, Source};
 use crate::archive;
@@ -16,7 +16,7 @@ use crate::solve::{self, Input, Level};
 use crate::workspace::Workspace;
 
 /// The release plan, as `plan --json` prints it.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Plan {
 	/// Some crate's next version is a minor, major, or SemVer-incompatible jump over its latest published one,
 	/// or a first release, so the release needs a gated Release PR rather than a direct patch push.
@@ -29,7 +29,7 @@ pub struct Plan {
 	pub bootstrap: Vec<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct CratePlan {
 	pub name: String,
 	pub group: Option<String>,
@@ -59,7 +59,7 @@ pub struct CratePlan {
 	pub commits: Vec<Commit>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct RequirementUpdate {
 	pub dependency: String,
 	pub req: String,
@@ -67,7 +67,7 @@ pub struct RequirementUpdate {
 }
 
 /// Which part of the version moves.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
 	None,
