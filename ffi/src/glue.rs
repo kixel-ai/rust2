@@ -1507,7 +1507,9 @@ impl Gen<'_> {
 
 	/// Whether lifting a value of `ty` checks a handle that can fail.
 	fn checks(&self, ty: &Type) -> bool {
-		self.abi.value_status(ty)
+		let mut handles = Vec::new();
+		self.abi.api.handles(ty, &mut handles, &mut Vec::new());
+		handles.iter().any(|&i| self.abi.checked[i])
 	}
 
 	/// Whether `ty` moves an object's value out of its handle, as passed by value, held
@@ -2502,8 +2504,9 @@ impl Gen<'_> {
 	/// `free`.
 	fn value_traits(&mut self, name: &str, path: &str, ty: &Type, traits: Traits) {
 		let stem = crate::abi::stem(name);
-		// One holding a handle returns a failed check of it through a `status`.
-		let status = self.checks(ty).then_some("status");
+		// One holding a handle takes a `status`, as every call taking one does, which only a
+		// checked handle's lift writes.
+		let status = self.abi.value_status(ty).then_some("status");
 		self.checking.set(status.is_some());
 		let lift = self.lift(ty, "unsafe { *this }", "false");
 		let lift_a = self.lift(ty, "unsafe { *a }", "false");

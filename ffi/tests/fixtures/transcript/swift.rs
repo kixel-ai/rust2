@@ -818,6 +818,8 @@ impl Emitter<'_> {
 				format!("{}.{}()", postfix(v), self.t.name(LANGUAGE, id))
 			}
 			Type::Object(_) | Type::Record(_) | Type::Enum(_) => {
+				// A noncopyable type conforms to no `CustomStringConvertible`, so it throws.
+				self.threw |= self.model.unique(ty) && self.model.traits_throw(&self.t.api, ty);
 				format!("{}.{}", postfix(v), self.t.member(LANGUAGE, ty, "Display"))
 			}
 			ty => panic!("Display of {ty:?}"),
@@ -872,6 +874,7 @@ impl Emitter<'_> {
 				format!("_bound{}({v})", int_name(*int))
 			}
 			ty @ (Type::Record(_) | Type::Enum(_) | Type::Object(_)) => {
+				self.threw |= self.model.unique(ty) && self.model.traits_throw(&self.t.api, ty);
 				format!("{}.{}", postfix(v), self.t.member(LANGUAGE, ty, "Debug"))
 			}
 			ty => panic!("Debug of {ty:?}"),
@@ -1091,11 +1094,11 @@ impl Emitter<'_> {
 			Kind::IsSome(inner) => format!("({} != nil)", self.expr(inner, out)),
 			Kind::IsNone(inner) => format!("({} == nil)", self.expr(inner, out)),
 			Kind::Binary(op, a, b) => {
-				// `==` and a total order's operators are protocol requirements, which trap
-				// instead; a partial order's throw.
-				if matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge) {
+				// `==` and a copyable total order's operators are protocol requirements, which
+				// trap instead; a partial order's, or a noncopyable type's, throw.
+				if matches!(op, Op::Lt | Op::Le | Op::Gt | Op::Ge | Op::Cmp) {
 					let ty = unref(&a.ty).base();
-					if self.t.api.traits(ty).is_some_and(|t| t.ord == Order::Partial) {
+					if self.model.unique(ty) || self.t.api.traits(ty).is_some_and(|t| t.ord == Order::Partial) {
 						self.threw |= self.model.traits_throw(&self.t.api, ty);
 					}
 				}

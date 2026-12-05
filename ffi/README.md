@@ -338,7 +338,8 @@ API breaks the one in `file`, with an error at each item that names how:
 - a type's handle no longer checked at run time, which takes away its `_drop`, and,
   against a baseline exported before every call taking a handle took a `status` (its
   `api.json` lacks `"rules"`), a type no export checked then, each of whose calls gains one
-  and throws in Swift;
+  and throws in Swift, and one holding a checked handle with a trait a Swift protocol
+  requires, whose member threw on a failed check then and traps now;
 - the library's name, which every C name starts with;
 - a C name that now names another item: since a name depends on every item exported
   ([The C ABI](#the-c-abi)), adding `audio::encoder_finish` renames `audio_encoder::finish`
@@ -1317,7 +1318,9 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   but `description`, `debugDescription`, `==`, `hash(into:)`, and a total order's `<` and
   its kin, which `CustomStringConvertible`, `CustomDebugStringConvertible`, `Equatable`,
   `Hashable`, and `Comparable` require and cannot let throw, trap on a failed check, as
-  C++'s abort, so every such type keeps those protocols whatever else is exported. A closed
+  C++'s abort, so every such type keeps those protocols whatever else is exported. A
+  noncopyable type's `description`, `debugDescription`, and `<` and its kin witness no
+  protocol, which Swift does not conform it to yet, so they throw. A closed
   class anywhere in a call's arguments throws too. A copy a closure returns, which has no
   caller to throw to, traps instead.
 - **Records** are structs and **enums** Swift enums, with a variant's data as associated

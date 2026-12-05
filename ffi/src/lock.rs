@@ -347,6 +347,13 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 				changes.push("its handle is no longer checked at run time, so it loses `_drop`".to_string());
 			}
 		}
+		// Before rules 1, Swift's members a protocol requires threw where a check could fail.
+		if rules < 1 && base.traps(&ours.item) {
+			changes.push(
+				"the baseline predates Swift trapping in a protocol's member, so its `==`, `hash(into:)`, `<`, `description`, or `debugDescription` may trap on a failed check instead of throwing"
+					.to_string(),
+			);
+		}
 		if ours.c != theirs.c {
 			let mut renamed = format!("its C name `{}` is now `{}`", ours.c, theirs.c);
 			if let Some(other) = now.named(&ours.c) {
@@ -415,6 +422,21 @@ struct Index<'a> {
 impl<'a> Index<'a> {
 	fn new(api: &'a Api, prefix: &str) -> Self {
 		Self::with(&Abi::new(api, prefix))
+	}
+
+	/// Whether `item` holds a checked handle and has a std trait a Swift protocol may
+	/// require, whose member threw on a failed check before rules 1 and now traps.
+	fn traps(&self, item: &Item) -> bool {
+		let (ty, t) = match *item {
+			Item::Record(i) => (Type::Record(i), self.api.records[i].traits),
+			Item::Enum(i) => (Type::Enum(i), self.api.enums[i].traits),
+			Item::Object(i) => (Type::Object(i), self.api.objects[i].traits),
+			_ => return false,
+		};
+		let mut handles = Vec::new();
+		self.api.handles(&ty, &mut handles, &mut Vec::new());
+		let protocol = t.eq || t.hash || t.display || t.debug || t.ord == Order::Total;
+		protocol && handles.iter().any(|&i| self.checked[i])
 	}
 
 	/// The index of `abi`'s API, reusing its C names.

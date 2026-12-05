@@ -1036,6 +1036,12 @@ impl<'a> Gen<'a> {
 			),
 			false => body,
 		};
+		// A text property's body: a witness of a copyable type, else, as Swift conforms no
+		// noncopyable type to `CustomStringConvertible` yet, a getter that throws if it can.
+		let getter = |body: String| match (status, unique) {
+			(true, true) => format!("get throws {{\n\t\t\t{}\n\t\t}}", body.replace("\n\t\t", "\n\t\t\t")),
+			_ => trap(body),
+		};
 		let text = |r: &str| format!("Native.string({r})");
 		// The members named here, by trait, which the lock records.
 		let mut named = Vec::new();
@@ -1045,7 +1051,7 @@ impl<'a> Gen<'a> {
 			members.push("description".to_string());
 			body.push(format!(
 				"\tpublic var description: Swift.String {{\n\t\t{}\n\t}}\n",
-				trap(unary("to_string", &text))
+				getter(unary("to_string", &text))
 			));
 		}
 		if t.debug {
@@ -1054,7 +1060,7 @@ impl<'a> Gen<'a> {
 			members.push("debugDescription".to_string());
 			body.push(format!(
 				"\t/// Rust's `Debug` form.\n\tpublic var debugDescription: Swift.String {{\n\t\t{}\n\t}}\n",
-				trap(unary("debug", &text))
+				getter(unary("debug", &text))
 			));
 		}
 		if object && t.clone {
@@ -1080,10 +1086,11 @@ impl<'a> Gen<'a> {
 		}
 		// `<` and its kin through Rust's `partial_cmp`, as Rust's are: -1, 0, 1, or 2 when
 		// unordered, which none of them is. A total order is `Comparable`, whose other
-		// operators these replace, and which trap; a partial order's, no protocol's, throw.
+		// operators these replace, and which trap; a partial order's, or a noncopyable type's,
+		// which Swift conforms to no `Comparable` yet, throw.
 		if t.ord != Order::None {
-			let total = t.ord == Order::Total;
-			if total {
+			let witness = t.ord == Order::Total && !unique;
+			if witness {
 				protocols.push("Comparable");
 			}
 			let ordering = |r: &str| r.to_string();
@@ -1091,7 +1098,7 @@ impl<'a> Gen<'a> {
 				"\t/// Rust's `partial_cmp`: -1, 0, 1, or 2 when unordered.\n\tstatic func _partialCmp(_ a: {borrowing}{name}, _ b: {borrowing}{name}){throws} -> Swift.Int8 {{\n\t\t{}\n\t}}\n",
 				binary("partial_cmp", &ordering)
 			));
-			let (try_, throws) = match (status, total) {
+			let (try_, throws) = match (status, witness) {
 				(false, _) => ("", ""),
 				(true, true) => ("try! ", ""),
 				(true, false) => ("try ", " throws"),
