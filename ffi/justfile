@@ -681,7 +681,9 @@ swift-std:
     set -euo pipefail
     out=target/swift-std
     # Built once for each source and compiler, each its own assignment so a failure stops here.
-    digest=$(cat runtime/std.swift runtime/std.h runtime/module.modulemap | sha256sum)
+    # macOS has shasum, not coreutils' sha256sum, outside the dev shell, as the nightly runs it.
+    if [ "$(uname)" = Darwin ]; then sha=(shasum -a 256); else sha=(sha256sum); fi
+    digest=$(cat runtime/std.swift runtime/std.h runtime/module.modulemap | "${sha[@]}")
     compiler=$(swiftc --version 2>&1)
     stamp="$digest $compiler"
     [ "$(cat "$out/stamp" 2> /dev/null)" != "$stamp" ] || exit 0
