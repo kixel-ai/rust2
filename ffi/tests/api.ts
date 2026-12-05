@@ -30,6 +30,7 @@ import * as Digest from "./web/Digest.ts";
 import * as Error_ from "./web/Error_.ts";
 import * as Feed from "./web/Feed.ts";
 import * as IoError from "./web/IoError.ts";
+import * as IoErrorKind from "./web/IoErrorKind.ts";
 import type * as Event from "./web/Event.ts";
 import * as Key from "./web/Key.ts";
 import * as Labelled from "./web/Labelled.ts";
@@ -579,6 +580,24 @@ export async function futures(): Promise<void> {
 	// `yielded`'s does, is kept: the future polls again rather than waiting for a wake that
 	// already happened.
 	check((await within(api.yielded(7), "a wake during the poll polls again")) === 7, "yielded returns its value");
+
+	// A future whose error is an object: the handle its poll wrote, whose kind reads where it
+	// was caught and which Rust then takes back by value, closing it.
+	{
+		const found = await within(api.foundLater(4), "a fallible future");
+		check(found.ok && found.value === 8, "a fallible future returns Ok");
+		const missing = await within(api.foundLater(0), "a future failing with an object");
+		check(!missing.ok, "a future fails with an object");
+		if (!missing.ok) {
+			const kind = IoError.kind(missing.error);
+			const sync = api.attemptIo(0, "", false);
+			check(!sync.ok && IoErrorKind.eq(kind, IoError.kind(sync.error)), "a future's object error reads its kind");
+			check(IoErrorKind.debug(kind) === "NotFound", "a future's object error's kind is NotFound");
+			if (!sync.ok) close(sync.error);
+			check(api.failureKind(missing.error) === "NotFound", "a future's object error goes back to Rust");
+			closed(() => IoError.kind(missing.error), "IoError", "a future's object error moved back is closed");
+		}
+	}
 
 	// A value that is not Send stays on JavaScript's one thread, so its check never fails:
 	// its futures poll, a callback calls back into it, and disposing it drops it there.
