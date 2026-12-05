@@ -152,7 +152,9 @@ impl Run<'_> {
 				Some(Ok(record)) => record,
 				// The bot writes only records that parse, so this one came from elsewhere.
 				Some(Err(e)) => {
-					eprintln!("warning: not trusting {RECORD} at {sha}, which does not parse ({e}); planning from HEAD covers it");
+					eprintln!(
+						"warning: not trusting {RECORD} at {sha}, which does not parse ({e}); planning from HEAD covers it"
+					);
 					continue;
 				}
 			};
@@ -180,8 +182,15 @@ impl Run<'_> {
 			self.gate()?;
 			// A bootstrapped crate's trusted publisher is registered before its GitHub Release, so
 			// a finished batch needs no CARGO_REGISTRY_TOKEN to recognize once it is revoked.
-			let bootstrap: Vec<&str> = record.crates.iter().filter(|m| m.bootstrap).map(|m| m.name.as_str()).collect();
-			let trust = (!bootstrap.is_empty()).then(|| Trust::from_env(self.options.index)).transpose()?;
+			let bootstrap: Vec<&str> = record
+				.crates
+				.iter()
+				.filter(|m| m.bootstrap)
+				.map(|m| m.name.as_str())
+				.collect();
+			let trust = (!bootstrap.is_empty())
+				.then(|| Trust::from_env(self.options.index))
+				.transpose()?;
 			let register = |name: &str| match &trust {
 				Some(trust) if bootstrap.contains(&name) => trust.register(name),
 				_ => Ok(()),

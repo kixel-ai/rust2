@@ -1469,8 +1469,7 @@ fn run_skips_a_record_that_does_not_parse() {
 	let fixture = Fixture::gated();
 	let mock = Mock::start(&fixture);
 	fixture.publish_by_hand();
-	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }
-");
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
 	fixture.edit(".rust2-release.json", "{\"base_sha\":");
 	fixture.commit("fix(alpha): tweak");
 	// The garbled record is skipped, and the plan from HEAD releases the patch.
