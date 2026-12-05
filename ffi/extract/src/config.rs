@@ -31,7 +31,7 @@ pub(crate) fn parse(line: &str) -> Result<Package, String> {
 
 /// The workspace and Cargo roots passed to the compiler.
 pub(crate) fn span_roots() -> Vec<PathBuf> {
-	let roots = std::env::var_os(env::ROOTS).unwrap_or_default();
+	let roots = std::env::var_os(env::ROOTS).expect("the CLI sets RUST2_FFI_ROOTS for the wrapper");
 	std::env::split_paths(&roots)
 		.filter(|path| !path.as_os_str().is_empty())
 		.collect()

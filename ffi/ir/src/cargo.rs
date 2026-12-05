@@ -18,14 +18,6 @@ pub struct Package {
 	pub features: Vec<String>,
 }
 
-impl Package {
-	/// The first segment of its items' paths in the IR, which the glue depends on it by:
-	/// its crate's name, as Rust code spells its paths.
-	pub fn root(&self) -> String {
-		self.lib.clone()
-	}
-}
-
 /// How the check resolved the facade, which the glue builds with.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Cargo {

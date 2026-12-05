@@ -181,7 +181,7 @@ const KEYWORDS: &[&str] = &[
 ];
 
 /// What the script names by its root, which no local may shadow.
-const ROOTS: &[&str] = &["api", "kotlin", "kotlinx", "java", "it", "field", "value"];
+const ROOTS: &[&str] = &["api", "rust2", "kotlin", "kotlinx", "java", "it", "field", "value"];
 
 /// The Kotlin name of a function `transcript.rs` defines, or of a unit struct it does.
 fn local(name: &str) -> String {
@@ -254,7 +254,7 @@ impl Emitter<'_> {
 					}
 					Pat::Name(name, _) if self.mutated.contains(name) => {
 						let name = self.ident(name);
-						self.line(out, &format!("val {name} = api.Mut({v})"))
+						self.line(out, &format!("val {name} = rust2.std.Mut({v})"))
 					}
 					pat => self.bind(pat, &v, out),
 				}
@@ -540,23 +540,23 @@ impl Emitter<'_> {
 			},
 			Kind::Char(c) => format!("0x{:x}", *c as u32),
 			Kind::Str(s) => match unref(want).base() {
-				Type::Path | Type::PathBuf => format!("api.PathBuf({})", string(s)),
+				Type::Path | Type::PathBuf => format!("rust2.std.PathBuf({})", string(s)),
 				_ => string(s),
 			},
 			Kind::Bytes(b) => match unref(want).base() {
 				Type::Array(n) => format!("api.ArrayU8x{n}({})", byte_array(b)),
-				_ => format!("api.Bytes({})", byte_array(b)),
+				_ => format!("rust2.std.Bytes({})", byte_array(b)),
 			},
-			Kind::Duration(secs, nanos) => format!("api.Duration({secs}uL, {nanos}u)"),
+			Kind::Duration(secs, nanos) => format!("rust2.std.Duration({secs}uL, {nanos}u)"),
 			Kind::Socket(std::net::SocketAddr::V4(a)) => {
 				format!(
-					"api.SocketAddrV4({}, {})",
+					"rust2.std.SocketAddrV4({}, {})",
 					ipv4(a.ip()),
 					int(Num::new(a.port().into()), &Type::Int(Int::U16))
 				)
 			}
 			Kind::Socket(std::net::SocketAddr::V6(a)) => format!(
-				"api.SocketAddrV6({}, {}, {}u, {}u)",
+				"rust2.std.SocketAddrV6({}, {}, {}u, {}u)",
 				ipv6(a.ip()),
 				int(Num::new(a.port().into()), &Type::Int(Int::U16)),
 				a.flowinfo(),
@@ -1024,11 +1024,11 @@ fn float32(f: f32) -> String {
 }
 
 fn ipv4(ip: &std::net::Ipv4Addr) -> String {
-	format!("api.Ipv4Addr({}u)", u32::from(*ip))
+	format!("rust2.std.Ipv4Addr({}u)", u32::from(*ip))
 }
 
 fn ipv6(ip: &std::net::Ipv6Addr) -> String {
-	format!("api.Ipv6Addr({})", byte_array(&ip.octets()))
+	format!("rust2.std.Ipv6Addr({})", byte_array(&ip.octets()))
 }
 
 /// A snake-case name in camel case: `into_label` is `intoLabel`, and `0` is `_0`.

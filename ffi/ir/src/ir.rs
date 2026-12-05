@@ -321,8 +321,8 @@ pub struct Opaque {
 	pub size: u64,
 	pub align: u64,
 	/// Whether its bytes are its fields' with no padding between them, each an integer, a
-	/// `bool`, or a `char`, and each struct's `PartialEq` in it, if any, derived or std's,
-	/// so two values Rust calls equal have equal bytes: on several targets, on all of them.
+	/// `bool`, or a `char`, and each struct's `PartialEq` in it, if any, a built-in derive
+	/// or std's, so two values Rust calls equal have equal bytes: on several targets, on all of them.
 	pub dense: bool,
 	/// How many lifetime parameters it has, each `'static` in the export, as an object's.
 	pub lifetimes: usize,

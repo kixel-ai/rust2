@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.runBlocking
 import moq.*
+import rust2.std.*
 
 // A tenth under Valgrind, which counts every call exactly.
 var GROUPS = 10000
