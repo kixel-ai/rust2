@@ -326,7 +326,7 @@ let bytesMade: (lender: Lender | undefined, lent: unknown, length: number, copy:
 let bytesReader: (b: Bytes, lender: Lender, hold: boolean) => unknown;
 let bytesReleaser: (b: Bytes, lender: Lender) => void;
 let bytesIsClosed: (b: Bytes) => boolean;
-let bytesLentOf: (b: Bytes) => boolean;
+let bytesLentOf: (b: Bytes, lender: Lender | undefined) => boolean;
 let bytesCopyOf: (b: Bytes) => Uint8Array | undefined;
 
 /**
@@ -434,7 +434,7 @@ export class Bytes {
 			b.#release();
 		};
 		bytesIsClosed = (b) => b.#closed;
-		bytesLentOf = (b) => b.#lender !== undefined;
+		bytesLentOf = (b, lender) => b.#lender !== undefined && (lender === undefined || b.#lender === lender);
 		bytesCopyOf = (b) => {
 			if (b.#lender !== undefined) return undefined;
 			if (b.#closed) throw new Error("Bytes is closed");
@@ -471,11 +471,13 @@ export function bytesRelease(b: Bytes, lender: Lender): void {
 }
 
 /**
- * A binding runtime's only: whether `b` is Rust's buffer lent in place, whose [bytesRead] is
- * what its lender keeps, rather than a copy, whose read is a `Uint8Array`.
+ * A binding runtime's only: whether `b` is Rust's buffer lent in place, by `lender` where
+ * given, whose [bytesRead] is what its lender keeps, rather than a copy, whose read is a
+ * `Uint8Array`. Another library's buffer, which [bytesRead] refuses, crosses as the copy its
+ * `slice` makes, its owner left to that library.
  */
-export function bytesIsLent(b: Bytes): boolean {
-	return bytesLentOf(b);
+export function bytesIsLent(b: Bytes, lender?: Lender): boolean {
+	return bytesLentOf(b, lender);
 }
 
 /** A binding runtime's only: whether `b` is disposed. */

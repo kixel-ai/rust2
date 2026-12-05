@@ -245,10 +245,12 @@ export declare function bytesRead(b: Bytes, lender: Lender, hold: boolean): unkn
 /** A binding runtime's only: give back a hold [bytesRead] took of what `lender` lent. */
 export declare function bytesRelease(b: Bytes, lender: Lender): void;
 /**
-* A binding runtime's only: whether `b` is Rust's buffer lent in place, whose [bytesRead] is
-* what its lender keeps, rather than a copy, whose read is a `Uint8Array`.
+* A binding runtime's only: whether `b` is Rust's buffer lent in place, by `lender` where
+* given, whose [bytesRead] is what its lender keeps, rather than a copy, whose read is a
+* `Uint8Array`. Another library's buffer, which [bytesRead] refuses, crosses as the copy its
+* `slice` makes, its owner left to that library.
 */
-export declare function bytesIsLent(b: Bytes): boolean;
+export declare function bytesIsLent(b: Bytes, lender?: Lender): boolean;
 /** A binding runtime's only: whether `b` is disposed. */
 export declare function bytesClosed(b: Bytes): boolean;
 /** A binding runtime's only: a copy's view, throwing if it is closed, or none for Rust's lent buffer. */

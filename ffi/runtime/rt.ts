@@ -680,6 +680,9 @@ export function typedBytes(v: unknown, kind: string, size: number): Uint8Array {
 
 // Text and bytes.
 
+/** `Bytes`' own `slice`, taken at load, so no `slice` a caller defines on bytes reaches a call. */
+const bytesSlice = Function.prototype.call.bind(Bytes.prototype.slice) as (b: Bytes) => Uint8Array<ArrayBuffer>;
+
 const encoder = new TextEncoder();
 // A leading U+FEFF is text Rust holds, not a mark to drop.
 const strict = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
@@ -708,16 +711,17 @@ export function putStr(dst: number, text: string): void {
  */
 export function putBytes(dst: number, data: Uint8Array | Bytes): void {
 	if (data instanceof Bytes) {
-		const read = bytesRead(data, lender, true);
-		if (bytesIsLent(data)) {
-			const l = read as Lent;
+		if (bytesIsLent(data, lender)) {
+			const l = bytesRead(data, lender, true) as Lent;
 			held.push(data);
 			addrPut(dst, l.ptr);
 			lenPut(dst + WORD, l.length);
 			lenPut(dst + 2 * WORD, 0);
 			return;
 		}
-		data = read as Uint8Array;
+		// Another library's buffer, which this one's memory may not hold, as another web
+		// instance's does not: copied out under its lender's hold, which still frees it.
+		data = bytesIsLent(data) ? bytesSlice(data) : (bytesRead(data, lender, true) as Uint8Array);
 	}
 	// `set` copies as many bytes as the engine keeps, which no getter changes.
 	const n = typedLength(data, "Uint8Array");
@@ -734,7 +738,7 @@ export function putBytes(dst: number, data: Uint8Array | Bytes): void {
  * so nothing that throws after leaves the owner given.
  */
 export function shared(dst: number, data: Uint8Array | Bytes | undefined): void {
-	if (!(data instanceof Bytes) || !bytesIsLent(data)) return;
+	if (!(data instanceof Bytes) || !bytesIsLent(data, lender)) return;
 	const l = bytesRead(data, lender, false) as Lent;
 	const m = top;
 	const view = alloc(3 * WORD, WORD);
