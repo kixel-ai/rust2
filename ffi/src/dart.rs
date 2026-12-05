@@ -287,6 +287,13 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 			"ffi$.Pointer<ffi$.Void>",
 		),
 		(
+			"dart_exit",
+			"ffi$.Pointer<ffi$.Void>",
+			"ffi$.Handle",
+			"ffi$.Pointer<ffi$.Void> p0",
+			"Object",
+		),
+		(
 			"dart_waker",
 			"ffi$.Pointer<ffi$.Void>, ffi$.Int64",
 			"_Waker",
@@ -449,6 +456,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		use crate::rt;\n\n\
 		#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {space}_init(data: *const c_void) -> bool {{\n\tunsafe {{ runtime::init(data) }}\n}}\n\n\
 		#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {space}_home(port: i64, dropped: unsafe extern \"C\" fn(i64)) -> *const c_void {{\n\t// SAFETY: Dart's binding calls it from the isolate, after `{space}_init`, with the isolate's port and the function that drops its implementations' tokens.\n\tstd::ptr::from_ref(unsafe {{ runtime::home(port, dropped) }}).cast()\n}}\n\n\
+		#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {space}_exit(home: *const c_void) -> *mut c_void {{\n\t// SAFETY: Dart's binding calls it from the isolate of `home`, which it made, returning the handle to Dart.\n\tunsafe {{ runtime::exit_port(&*home.cast()) }}\n}}\n\n\
 		#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {space}_waker(home: *const c_void, token: i64) -> rt::Waker {{\n\truntime::waker(unsafe {{ &*home.cast() }}, token)\n}}\n\n\
 		#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {space}_waker_call(home: *const c_void, f: unsafe extern \"C\" fn(*mut c_void), data: *mut c_void) {{\n\tlet home = unsafe {{ &*home.cast::<runtime::Home>() }};\n\tunsafe {{ home.serve(move || f(data)) }}\n}}\n\n\
 		#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {space}_future(home: *const c_void, token: i64) -> rt::ForeignFuture {{\n\truntime::future(unsafe {{ &*home.cast() }}, token)\n}}\n\n\
