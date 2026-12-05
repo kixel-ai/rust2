@@ -76,7 +76,6 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 		"memory",
 		"mutex",
 		"optional",
-		"pthread.h",
 		"string",
 		"thread",
 		"type_traits",
@@ -87,7 +86,10 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 	}
 	out.push_str("#if defined(__ANDROID__)\n#include <android/log.h>\n#endif\n\n");
 	// The library's functions for this module alone, which the header leaves out.
-	let _ = writeln!(out, "extern \"C\" ::std::size_t {p}_thread_act(::std::size_t id);\n");
+	let _ = writeln!(
+		out,
+		"extern \"C\" ::std::size_t {p}_thread_act(::std::size_t id);\nextern \"C\" bool {p}_thread_spawn(void (*run)(void *), void *data);\n"
+	);
 	if abi.api.unsent() {
 		let _ = writeln!(
 			out,
@@ -114,7 +116,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 	}
 	let _ = write!(
 		out,
-		"\ninline void c_buf_free(c_buf b) {{\n\t::{p}_buf_free(b);\n}}\n\ninline c_buf c_buf_copy(c_buf b) {{\n\treturn ::{p}_buf_copy(b);\n}}\n\ninline c_buf c_buf_clone(c_buf b) {{\n\treturn ::{p}_buf_clone(b);\n}}\n\ninline ::std::uint32_t c_target() {{\n\treturn ::{p}_target();\n}}\n\ninline ::std::size_t c_thread_act(::std::size_t id) {{\n\treturn ::{p}_thread_act(id);\n}}\n\n"
+		"\ninline void c_buf_free(c_buf b) {{\n\t::{p}_buf_free(b);\n}}\n\ninline c_buf c_buf_copy(c_buf b) {{\n\treturn ::{p}_buf_copy(b);\n}}\n\ninline c_buf c_buf_clone(c_buf b) {{\n\treturn ::{p}_buf_clone(b);\n}}\n\ninline ::std::uint32_t c_target() {{\n\treturn ::{p}_target();\n}}\n\ninline ::std::size_t c_thread_act(::std::size_t id) {{\n\treturn ::{p}_thread_act(id);\n}}\n\ninline bool c_thread_spawn(void (*run)(void *), void *data) {{\n\treturn ::{p}_thread_spawn(run, data);\n}}\n\n"
 	);
 	match abi.api.unsent() {
 		true => {

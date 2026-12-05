@@ -2149,7 +2149,8 @@ the header's wrappers would, and it needs only `jsi.h`.
   waiting on it, so a callback the worker waits on reuses what the worker borrows, as a
   Rust callback would, while one another thread makes meanwhile is refused it ("a handle is
   borrowed on another thread"). A call into Rust a task makes runs on the thread waiting on it,
-  as a Rust callback's would, so what that thread made, though not `Send`, is its own. A value or
+  as a Rust callback's would, so what that thread made, though not `Send`, is its own; on a
+  worker if that thread is a home, which runs what the call asks of its values as it waits. A value or
   future that is not `Send` lives on a home, as Node's does; a home waiting on JavaScript runs
   meanwhile what the JavaScript calls on its values, and a future's free from JavaScript
   waits for its home to drop it. A wake polls on a posted job, never inside the wake, and a

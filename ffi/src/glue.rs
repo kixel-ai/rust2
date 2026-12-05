@@ -2209,9 +2209,13 @@ impl Gen<'_> {
 		));
 		// React Native's, which the header leaves out: its JSI module runs a call on a worker of
 		// its own, acting as JavaScript's thread, while that thread serves the worker's calls
-		// into JavaScript, or on the thread waiting on that call.
+		// into JavaScript, or on the thread waiting on that call. Its workers are Rust's threads,
+		// with Rust's stack on every platform.
 		self.line(format!(
 			"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_thread_act(id: usize) -> usize {{\n\t// SAFETY: the binding's contract, which is `rt::act`'s.\n\tunsafe {{ rt::act(id) }}\n}}\n"
+		));
+		self.line(format!(
+			"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_thread_spawn(run: unsafe extern \"C\" fn(*mut ::std::ffi::c_void), data: *mut ::std::ffi::c_void) -> bool {{\n\t// SAFETY: the binding's contract, which is `rt::spawn`'s.\n\tunsafe {{ rt::spawn(run, data) }}\n}}\n"
 		));
 		if api.unsent() {
 			self.line(format!(

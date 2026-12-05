@@ -10,6 +10,7 @@ import * as Channel from "./react-native/Channel.ts";
 import * as Epilogue from "./react-native/Epilogue.ts";
 import * as Local from "./react-native/Local.ts";
 import type { Log } from "./react-native/Log.ts";
+import * as Logger from "./react-native/Logger.ts";
 import * as rt from "./react-native/rt.ts";
 import * as std from "@rust2/std";
 import * as Spawned from "./react-native/Spawned.ts";
@@ -89,6 +90,41 @@ function reentered(): void {
 function lent(): void {
 	const bumped = api.withLocal((local) => Local.bump(local) * 10 + Local.bump(local));
 	if (bumped !== 12) throw new Error(`a lent local counted ${bumped}`);
+}
+
+/**
+ * A call into Rust made by a callback a home waits on runs on a worker, not on the home, which
+ * stays free to run what other threads ask of its values meanwhile: here a logger's thread
+ * the call joins, bumping the local the home holds.
+ */
+function joined(): void {
+	const local = Local.new$();
+	const logger = Logger.new$({ log: () => Local.bump(local) > 0 });
+	const wrote = Local.visit(local, () => (Logger.writeFromThread(logger, "line") ? 1 : 0));
+	if (wrote !== 1 || Local.bump(local) !== 2) throw new Error("a logger's thread could not reach the waiting home");
+	logger[Symbol.dispose]();
+	local[Symbol.dispose]();
+}
+
+/**
+ * A future that is not `Send`, cancelled by a callback another thread waits on, is dropped
+ * before the cancel returns, as on the JavaScript thread, so what it borrowed is free at once.
+ */
+function uncancelled(): void {
+	const tally = Tally.new$();
+	let bumped = 0;
+	const spawned = Spawned.new(() => {
+		for (let i = 0; i < 100; i++) {
+			const later = Tally.bumpLater(tally);
+			later.catch(() => {});
+			later.cancel();
+			bumped = Tally.bump(tally);
+		}
+		return 0;
+	});
+	Spawned.join(spawned);
+	if (bumped !== 100) throw new Error(`a tally bumped after its futures were cancelled counted ${bumped}`);
+	tally[Symbol.dispose]();
 }
 
 /**
@@ -536,6 +572,8 @@ const cases: Record<string, () => void | Promise<void>> = {
 	interleaved,
 	reentered,
 	lent,
+	joined,
+	uncancelled,
 	abandoned,
 	foreign,
 	sliced,

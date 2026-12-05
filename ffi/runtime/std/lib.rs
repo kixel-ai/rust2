@@ -1441,10 +1441,11 @@ thread_local!(
 	static ID: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }
 );
 
-/// This thread's [`thread`] id, after which it acts as `id`, unless 0: a C binding's worker
-/// acts as the thread it runs a call for, which meanwhile acts as a stand-in, and each passes
-/// back what this returned once done. The binding's own thread acts as itself, as [`acts`]
-/// then says.
+/// This thread's [`thread`] id, with its low bit set if the thread acts as no other, after
+/// which it acts as `id`, unless 0: a C binding's worker acts as the thread it runs a call
+/// for, which meanwhile acts as a stand-in, and each passes back what this returned once
+/// done, which restores it exactly, as an odd `id` acts as none. The binding's own thread acts
+/// as itself, as [`acts`] then says.
 ///
 /// # Safety
 ///
@@ -1452,25 +1453,31 @@ thread_local!(
 /// id it is waits meanwhile, or acts as a stand-in. An `id` is one this returned, or the
 /// address of a 2-aligned value of the caller's that outlives every borrow taken under it.
 pub unsafe fn act(id: usize) -> usize {
-	let was = thread();
-	if id != 0 {
-		ID.with(|cell| cell.set(id));
+	let raw = ID.with(std::cell::Cell::get);
+	let was = match raw {
+		0 => thread() | 1,
+		acting => acting,
+	};
+	match id {
+		0 => {}
+		odd if odd & 1 == 1 => ID.with(|cell| cell.set(0)),
+		id => ID.with(|cell| cell.set(id)),
 	}
 	was
 }
 
 /// Whether this thread acts as an id through [`act`], even its own: a C binding's thread,
-/// or a worker acting for it, which frees a future that is not `Send` as its caller would on
-/// the future's own thread, waiting for its home to drop it.
+/// or a thread running a call for it, which frees a future that is not `Send` as its caller
+/// would on the future's own thread, waiting for its home to drop it.
 pub(crate) fn acts() -> bool {
 	ID.with(|id| id.get() != 0)
 }
 
 /// Wait until `done` if this thread is a home, running each job queued for it meanwhile,
 /// after handing `waiting` a waker whose wake, which whatever makes `done` true then calls,
-/// ends the wait: false at once if it is none, to wait as it would. A C binding's call into
-/// its language from a home waits so, as the language may call back into a value the home
-/// holds.
+/// ends the wait: false at once if it is none, to wait as it would, and true at once, with
+/// no waker, if `done` holds already. A C binding's call into its language from a home waits
+/// so, as the language may call back into a value the home holds.
 pub fn wait(waiting: impl FnOnce(Waker), done: impl Fn() -> bool) -> bool {
 	struct Unpark(os::Thread);
 	impl std::task::Wake for Unpark {
@@ -1481,8 +1488,33 @@ pub fn wait(waiting: impl FnOnce(Waker), done: impl Fn() -> bool) -> bool {
 	if !Thread::homed() {
 		return false;
 	}
+	if done() {
+		return true;
+	}
 	waiting(Waker::lower(std::task::Waker::from(Arc::new(Unpark(os::current())))));
 	Thread::serve_until(done)
+}
+
+/// Run `run` with `data` on a new thread of Rust's, with its stack: false if none could be
+/// spawned. A C binding's own worker is one, as a platform's default stack for a thread may
+/// be smaller than a call into Rust needs.
+///
+/// # Safety
+///
+/// `run` may take `data` on another thread.
+pub unsafe fn spawn(run: unsafe extern "C" fn(*mut c_void), data: *mut c_void) -> bool {
+	struct Data(*mut c_void);
+	// SAFETY: the caller's contract.
+	unsafe impl Send for Data {}
+	let data = Data(data);
+	os::Builder::new()
+		.name("rust2-ffi worker".to_string())
+		.spawn(move || {
+			let data = data;
+			// SAFETY: the caller's contract.
+			unsafe { run(data.0) }
+		})
+		.is_ok()
 }
 
 /// A [`thread`] id no thread holds, for one that lent its own to a worker to act as
