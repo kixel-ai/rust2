@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x891dcf6193b5ea48ULL)
+#define API_CONTRACT ((uint64_t)0x4d6f76500f07a5b5ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)1)
@@ -129,6 +129,7 @@ typedef struct api_Spawned api_Spawned;
 typedef struct api_LogThread api_LogThread;
 typedef struct api_Pinned api_Pinned;
 typedef struct api_Guarded api_Guarded;
+typedef struct api_Barrier api_Barrier;
 typedef struct api_Hooked api_Hooked;
 typedef struct api_Forged api_Forged;
 typedef struct api_Part api_Part;
@@ -2160,6 +2161,7 @@ API_MUST_USE std_poll api_Tally_bump_later_poll(api_Tally_bump_later_future *fut
 void api_Tally_bump_later_future_free(api_Tally_bump_later_future *future);
 API_MUST_USE api_Tally_bump_later_future *api_Tally_bump_later_homed(const api_Tally *self, std_status *status);
 API_MUST_USE std_poll api_Tally_bump_later_start_homed(const api_Tally *self, uint32_t *out, api_Tally_bump_later_future **future, std_status *status);
+uint32_t api_Tally_hold_dropping(const api_Tally *self, api_Log log, const api_Barrier *barrier, std_status *status);
 void api_Tallies_free(api_Tallies *self);
 void api_Tallies_drop(api_Tallies *self, std_status *status);
 API_MUST_USE api_Tallies *api_Tallies_default(void);
@@ -2370,6 +2372,10 @@ bool api_Guarded_on_get(const api_Guarded *self);
 uint64_t api_Guarded_count(const api_Guarded *self);
 uint64_t api_Guarded_steps(const api_Guarded *self);
 uint32_t api_Guarded_locals(const api_Guarded *self);
+void api_Barrier_free(api_Barrier *self);
+API_MUST_USE api_Barrier *api_Barrier_default(void);
+API_MUST_USE api_Barrier *api_Barrier_new(void);
+void api_Barrier_open(const api_Barrier *self);
 void api_Hooked_free(api_Hooked *self);
 void api_Hooked_drop(api_Hooked *self, std_status *status);
 bool api_Hooked_eq(const api_Hooked *a, const api_Hooked *b, std_status *status);
@@ -2842,6 +2848,8 @@ API_MUST_USE api_emit_later_future *api_emit_later(api_Log log, std_buf lines);
 API_MUST_USE std_poll api_emit_later_start(api_Log log, std_buf lines, uint32_t *out, api_emit_later_future **future);
 API_MUST_USE std_poll api_emit_later_poll(api_emit_later_future *future, std_waker waker, uint32_t *out);
 void api_emit_later_future_free(api_emit_later_future *future);
+void api_log_released(api_Log log, std_buf line);
+void api_release_logs(void);
 typedef struct api_log_on_drop_future api_log_on_drop_future;
 API_MUST_USE api_log_on_drop_future *api_log_on_drop(api_Log log);
 API_MUST_USE std_poll api_log_on_drop_start(api_Log log, api_log_on_drop_future **future);

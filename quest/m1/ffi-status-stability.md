@@ -4,7 +4,7 @@
 
 Replace the whole-program `checked[i]` analysis in `ffi/src/abi.rs` so every function, method, and trait helper that takes, holds, or borrows an object handle (including leaf object getters like `Plain::count` and `Meter_count`, free functions taking handles, record/enum methods with handle parameters, and object/record/enum trait functions such as `_clone`, `_eq`, `_to_string`, and `_debug`) always takes `int32_t *status` (and throws in Swift), omitting `status` only when no object handle check can fail, eliminating silent cross-function C ABI and Swift source breaks whenever a type adds `&mut self` or a sibling crate is exported.
 
-Non-goals: removing leaf calling-convention optimizations (`ffi/src/leaf.rs`), which stay active to skip blocking/GIL/callback hops independently of `status`, or adding `status` to pure value/record/enum functions that carry no object handle.
+Non-goals: removing leaf calling-convention optimizations (`ffi/extract/src/leaf.rs`), which stay active to skip blocking/GIL/callback hops independently of `status`, or adding `status` to pure value/record/enum functions that carry no object handle.
 
 ## Plan
 
