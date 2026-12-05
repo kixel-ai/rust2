@@ -687,8 +687,9 @@ def linker_settings(flags_by_platform):
     return out
 
 
-def package_swift(module, version, settings, binary):
-    """The package manifest: the Swift source over the XCFramework, either by URL or by path."""
+def package_swift(module, version, settings, binary, std):
+    """The package manifest: the Swift source over the XCFramework, either by URL or by path,
+    and `std`, its dependency on rust2-std's Swift package."""
     platforms = ", ".join(f'.{SWIFTPM_PLATFORMS[p]}("{v}")' for p, v in SWIFT_PLATFORMS.items())
     links = "".join(f"\n                {s}," for s in settings)
     return f'''// swift-tools-version: 6.2
@@ -699,13 +700,19 @@ let package = Package(
     name: "{module}",
     platforms: [{platforms}],
     products: [.library(name: "{module}", targets: ["{module}"])],
-    dependencies: [.package(url: "{COLLECTIONS}", exact: "{version}")],
+    dependencies: [
+        .package(url: "{COLLECTIONS}", exact: "{version}"),
+        {std},
+    ],
     targets: [
         {binary},
         .target(name: "{module}Privacy", resources: [.copy("PrivacyInfo.xcprivacy")]),
         .target(
             name: "{module}",
-            dependencies: ["{module}FFI", "{module}Privacy", .product(name: "BasicContainers", package: "swift-collections")],
+            dependencies: [
+                "{module}FFI", "{module}Privacy", .product(name: "BasicContainers", package: "swift-collections"),
+                .product(name: "{STD_SWIFT_MODULE}", package: "{STD_SWIFT_PACKAGE}"),
+            ],
             linkerSettings: [{links}
             ]
         ),
@@ -856,10 +863,9 @@ def swift(info, export, libs, natives, out):
         shutil.rmtree(out)
     headers = out / "headers"
     headers.mkdir(parents=True)
+    # Its header includes rust2/std.h, which the std package's C module holds, so the export's
+    # Swift and every other's share that module's types.
     shutil.copy(export / "include" / f"{lib}.h", headers)
-    # Until Swift has a std package (quest/m1/ffi-rs/std-packages/swift.md), the header it includes.
-    (headers / "rust2").mkdir()
-    shutil.copy(export / "include/rust2/std.h", headers / "rust2")
     shutil.copy(export / "swift" / f"{lib}_atomics.h", headers)
     modulemap = (export / "swift/module.modulemap").read_text(encoding="utf-8")
     if f"../include/{lib}.h" not in modulemap:
@@ -909,28 +915,36 @@ def swift(info, export, libs, natives, out):
         if len(found) != 1:
             raise SystemExit(f"{apple}'s slices link different native libraries: {sorted(found)}")
         flags[apple] = found.pop()
-    state = {"collections": collections(), "settings": linker_settings(flags), "module": module}
+    state = {"collections": collections(), "settings": linker_settings(flags), "module": module, "std": std_version("swift")}
     (out / "swift.json").write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
     shutil.rmtree(framework)
     return state
 
 
 def release_manifest(out, url):
-    """Package.swift naming the hosted ZIP at `url` by its checksum."""
+    """Package.swift naming the hosted ZIP at `url` by its checksum, and rust2-std's Swift package
+    by its repository, from the builder's version of it to the next ABI's."""
     out = Path(out)
     state = json.loads((out / "swift.json").read_text(encoding="utf-8"))
     checksum = (out / "checksum.txt").read_text(encoding="utf-8").strip()
     binary = f'.binaryTarget(name: "{state["module"]}FFI", url: {json.dumps(url)}, checksum: "{checksum}")'
-    text = package_swift(state["module"], state["collections"], state["settings"], binary)
+    low, high = std_requirement(state["std"])
+    std = f'.package(url: "https://github.com/{STD_SWIFT_REPO}", "{low}"..<"{high}")'
+    text = package_swift(state["module"], state["collections"], state["settings"], binary, std)
     (out / "package" / "Package.swift").write_text(text, encoding="utf-8")
 
 
-def local_manifest(state, package, framework):
-    """Package.swift naming an unpacked XCFramework by path, for a consumer before any upload."""
-    package = Path(package)
+def local_manifest(state, package, framework, std):
+    """Package.swift naming an unpacked XCFramework by path, and the std package `package.py std`
+    wrote, unpacked at `std`, for a consumer before any upload."""
+    package, std = Path(package), Path(std)
+    if std.name != STD_SWIFT_PACKAGE:
+        raise SystemExit(f"SwiftPM names a package by its directory: unpack the std package as {STD_SWIFT_PACKAGE}, not {std.name}")
     state = json.loads(Path(state).read_text(encoding="utf-8"))
     binary = f'.binaryTarget(name: "{state["module"]}FFI", path: {json.dumps(os.path.relpath(framework, package))})'
-    (package / "Package.swift").write_text(package_swift(state["module"], state["collections"], state["settings"], binary), encoding="utf-8")
+    std = f'.package(path: {json.dumps(os.path.relpath(std, package))})'
+    (package / "Package.swift").write_text(package_swift(state["module"], state["collections"], state["settings"], binary, std),
+                                           encoding="utf-8")
 
 
 # The CPS revision CMake 4.4 writes, the oldest CMake that both reads and writes it.
@@ -1175,8 +1189,15 @@ STD_FILES = {
     # `FastNative.kt`, which only a build from source needs, as one against android.jar has it.
     "kotlin": {"rust2/std/std.kt": RUNTIME / "std.kt", "rust2/std/types.kt": RUNTIME / "types.kt"},
     "python": {"rust2_std/__init__.py": RUNTIME / "std.py"},
+    "swift": {"Sources/Rust2Std/std.swift": RUNTIME / "std.swift", "Sources/CRust2Std/include/rust2/std.h": RUNTIME / "std.h"},
 }
 STD_VERSIONS = ROOT / "ffi" / "release" / "std.json"
+# The repository SwiftPM resolves rust2-std's Swift package from, which std.yml pushes each
+# version to as a tag, and the package's name there, which is SwiftPM's for it: the
+# repository's, or the directory's for a local one.
+STD_SWIFT_REPO = "kixel-ai/rust2-std-swift"
+STD_SWIFT_PACKAGE = STD_SWIFT_REPO.split("/")[1]
+STD_SWIFT_MODULE = "Rust2Std"
 
 
 def std_abi(header):
@@ -1483,13 +1504,14 @@ def std_published_go():
                      f"{std_go_tag()} on rust2's main, then re-run std.yml's Go job, then this one")
 
 
-def std_published(repo, languages=("c", "python")):
+def std_published(repo, languages=("c", "python", "swift")):
     """Each of `languages`' std package published within what a tagged export's package requires:
-    for C and Python, this checkout's version up to the next ABI's. One std.yml has not
+    for C, Python, and Swift, this checkout's version up to the next ABI's. One std.yml has not
     published, as while it is queued or after it failed, would leave the export's package
     uninstallable, so none in range fails. A newer one serves, since std.yml's queue may skip a
     version a later push replaced."""
-    checks = {"c": lambda: std_published_c(repo), "python": std_published_python, "go": std_published_go}
+    checks = {"c": lambda: std_published_c(repo), "python": std_published_python, "swift": std_published_swift,
+              "go": std_published_go}
     return [checks[language]() for language in languages]
 
 
@@ -1526,6 +1548,18 @@ def std_published_python():
             return f"{STD_PYTHON} {found.group(1)} on PyPI"
     raise SystemExit(f"PyPI holds no {STD_PYTHON} from {version} below {std_requirement(version)[1]}, which this "
                      f"export's wheels require: re-run the failed std.yml run on rust2's main, then this one")
+
+
+def std_published_swift():
+    """The Swift std package's tag in its repository that a tagged export's Package.swift takes."""
+    version = std_version("swift")
+    low, high = (version_key(v) for v in std_requirement(version))
+    listing = output("git", "ls-remote", "--tags", f"https://github.com/{STD_SWIFT_REPO}.git")
+    for tag in sorted({line.split("refs/tags/", 1)[1].removesuffix("^{}") for line in listing.splitlines() if "refs/tags/" in line}):
+        if SEMVER.fullmatch(tag) and low <= version_key(tag) < high:
+            return f"{STD_SWIFT_REPO} {tag}"
+    raise SystemExit(f"{STD_SWIFT_REPO} holds no tag from {version} below {std_requirement(version)[1]}, which this "
+                     f"export's Swift package requires: re-run the failed std.yml run on rust2's main, then this one")
 
 
 def std_pypi(wheel):
@@ -1608,6 +1642,46 @@ unset(_{STD_C}_prefix)
         ]) + "\n", newline="\n", encoding="utf-8")
         (out / "c").mkdir(parents=True, exist_ok=True)
         return pack(root, out / "c" / f"{name}.tar.gz", ZIP_EPOCH, set())
+
+
+def std_swift(out):
+    """rust2-std's Swift package, `<package>-<version>.tar.gz`, holding the package directory std.yml
+    pushes to its repository: the module `Rust2Std` over std.h's clang module, `CRust2Std`."""
+    version = std_version("swift")
+    with tempfile.TemporaryDirectory() as raw:
+        root = Path(raw) / STD_SWIFT_PACKAGE
+        for path, source in STD_FILES["swift"].items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_bytes(source.read_bytes().replace(b"\r\n", b"\n"))
+        for license in ("LICENSE-APACHE", "LICENSE-MIT"):
+            (root / license).write_bytes((ROOT / license).read_bytes().replace(b"\r\n", b"\n"))
+        # std.h's module, by the path an export's header includes it at, which SwiftPM adds to
+        # the search path of each target depending on the package, so that header shares it.
+        modulemap = (RUNTIME / "module.modulemap").read_text(encoding="utf-8")
+        if '\theader "std.h"\n' not in modulemap:
+            raise SystemExit(f"{RUNTIME / 'module.modulemap'} declares no header \"std.h\" to move under rust2/")
+        (root / "Sources/CRust2Std/include/module.modulemap").write_text(
+            modulemap.replace('\theader "std.h"\n', '\theader "rust2/std.h"\n'), newline="\n", encoding="utf-8")
+        # SwiftPM builds a C target from at least one source.
+        (root / "Sources/CRust2Std/std.c").write_text("// std.h declares types alone.\n", newline="\n", encoding="utf-8")
+        platforms = ", ".join(f'.{SWIFTPM_PLATFORMS[p]}("{v}")' for p, v in SWIFT_PLATFORMS.items())
+        (root / "Package.swift").write_text(f'''// swift-tools-version: 6.2
+// rust2-std's Swift, {version}: the types every rust2 export's Swift package shares, over std.h's
+// C types. Generated by rust2-ffi's release builder from https://github.com/kixel-ai/rust2.
+import PackageDescription
+
+let package = Package(
+    name: "{STD_SWIFT_MODULE}",
+    platforms: [{platforms}],
+    products: [.library(name: "{STD_SWIFT_MODULE}", targets: ["{STD_SWIFT_MODULE}"])],
+    targets: [
+        .target(name: "CRust2Std"),
+        .target(name: "{STD_SWIFT_MODULE}", dependencies: ["CRust2Std"]),
+    ]
+)
+''', newline="\n", encoding="utf-8")
+        (out / "swift").mkdir(parents=True, exist_ok=True)
+        return pack(root, out / "swift" / f"{STD_SWIFT_PACKAGE}-{version}.tar.gz", ZIP_EPOCH, set())
 
 
 # The NuGet package of rust2-std's C# runtime, and the frameworks its assembly is built for:
@@ -1939,7 +2013,8 @@ def fetch_found(url, headers=None):
 
 # What writes each language's std package under a directory, in a directory of its language's
 # name, returning its path.
-STD_PACKAGES = {"c": std_c, "csharp": std_csharp, "dart": std_dart, "kotlin": std_kotlin, "python": std_python}
+STD_PACKAGES = {"c": std_c, "csharp": std_csharp, "dart": std_dart, "kotlin": std_kotlin, "python": std_python,
+                "swift": std_swift}
 
 
 def nm_symbols(listing):
@@ -2168,10 +2243,11 @@ def c_archive(info, manifest, export_dir, target, out):
     with tempfile.TemporaryDirectory() as raw:
         raw = Path(raw)
         root = raw / name
-        # rust2-std's headers are the std package's, which every export's shares.
-        std_headers = {export_dir / path for path in STD_FILES["c"]}
+        # rust2-std's headers are the std package's, which every export's shares, and so is
+        # Swift's module map of std.h beside them. A family prefixed `rust2` keeps its own there.
+        std_files = {export_dir / path for path in STD_FILES["c"]} | {export_dir / "include/rust2/module.modulemap"}
         shutil.copytree(export_dir / "include", root / "include",
-                        ignore=lambda at, names: [n for n in names if Path(at) / n in std_headers])
+                        ignore=lambda at, names: [n for n in names if Path(at) / n in std_files])
         with contextlib.suppress(OSError):
             (root / "include/rust2").rmdir()
         for path in licenses(info):
@@ -5755,6 +5831,7 @@ def main():
     p.add_argument("--state", required=True, help="the swift.json `swift` wrote")
     p.add_argument("--package", required=True)
     p.add_argument("--framework", required=True)
+    p.add_argument("--std", required=True, help=f"the Swift std package `std` wrote, unpacked as {STD_SWIFT_PACKAGE}")
     p = sub.add_parser("privacy-check", help="fail unless a manifest declares each required-reason API a linked binary imports")
     p.add_argument("--manifest", required=True, help="the PrivacyInfo.xcprivacy the app bundles")
     p.add_argument("binary")
@@ -5802,8 +5879,8 @@ def main():
     action.add_argument("--npm", action="store_true", help="print new if npm lacks this checkout's @rust2/std version, "
                         "or published if it holds the recorded files")
     action.add_argument("--version", help="print this language's package's version")
-    action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package, and PyPI a "
-                        "Python one, or with --language go, Go's module mirror serves the Go one, this checkout's exports accept")
+    action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package, PyPI a "
+                        "Python one, and rust2-std-swift a Swift one, or with --language go, Go's module mirror serves the Go one, this checkout's exports accept")
     action.add_argument("--maven", metavar="DIR", help="write the Kotlin package's Maven repository in DIR, compiling its classes")
     action.add_argument("--central", action="store_true", help="print new if Central serves no POM of the Kotlin package's "
                         "version, or published")
@@ -5910,7 +5987,7 @@ def main():
     elif args.command == "privacy-check":
         privacy_check(args.manifest, args.binary)
     elif args.command == "swift-local":
-        local_manifest(args.state, args.package, args.framework)
+        local_manifest(args.state, args.package, args.framework, args.std)
     elif args.command == "go":
         report_sizes("Go modules", go_modules(facts(args.manifest_path), args.export, args.libs, args.out), "go",
                      args.size_limit_percent)
@@ -5948,7 +6025,7 @@ def main():
             for language, version in std_check(args.base).items():
                 print(f"{language} {version}")
         elif args.published:
-            print("\n".join(std_published(args.published, [args.language] if args.language else ("c", "python"))))
+            print("\n".join(std_published(args.published, [args.language] if args.language else ("c", "python", "swift"))))
         elif args.pypi:
             print(std_pypi(args.pypi))
         elif args.tag:

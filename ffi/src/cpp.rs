@@ -712,7 +712,7 @@ impl<'a> Header<'a> {
 			self.out.push_str(&PAYLOAD.replace("RUST2_FFI_PREFIX", &p));
 		}
 		self.line(format!(
-			"\nnamespace detail {{\n\n// Checked at load, before any other call: a header and a library from different builds\n// must not mix.\ninline const bool contract = ::{p}_contract() == {upper}_CONTRACT ||\n\t(fail(\"{p}/rt.hpp and the library are from different builds\"), false);\n\n// Then its std ABI: the layout of what it shares with any other rust2 export's library.\ninline const bool std_abi = ::{p}_std_abi() == {upper}_STD_ABI ||\n\t(fail(\"{p}/rt.hpp and the library use different std ABIs\"), false);\n\n}} // namespace detail\n",
+			"\nnamespace detail {{\n\n// Checked at load, before any other call: a header and a library from different builds\n// must not mix.\ninline const bool contract = ::{p}_contract() == {upper}_CONTRACT ||\n\t(::rs::detail::fail(\"{p}/rt.hpp and the library are from different builds\"), false);\n\n// Then its std ABI: the layout of what it shares with any other rust2 export's library.\ninline const bool std_abi = ::{p}_std_abi() == {upper}_STD_ABI ||\n\t(::rs::detail::fail(\"{p}/rt.hpp and the library use different std ABIs\"), false);\n\n}} // namespace detail\n",
 			upper = p.to_uppercase()
 		));
 		let mut aliases = fixed_aliases(abi);

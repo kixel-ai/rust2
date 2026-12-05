@@ -1069,11 +1069,29 @@ public final class rust2.check.Check extends android.app.Instrumentation {
 
     def test_manifest(self):
         text = package.package_swift("Moq", "1.7.5", ['.linkedLibrary("iconv")'],
-                                     '.binaryTarget(name: "MoqFFI", url: "https://x/MoqFFI.xcframework.zip", checksum: "00")')
+                                     '.binaryTarget(name: "MoqFFI", url: "https://x/MoqFFI.xcframework.zip", checksum: "00")',
+                                     '.package(path: "../rust2-std-swift")')
         self.assertIn('platforms: [.macOS("13.0"), .iOS("16.0"), .macCatalyst("16.0")]', text)
         self.assertIn('.target(name: "MoqPrivacy", resources: [.copy("PrivacyInfo.xcprivacy")])', text)
         self.assertIn('exact: "1.7.5"', text)
-        self.assertIn('dependencies: ["MoqFFI", "MoqPrivacy", .product(name: "BasicContainers", package: "swift-collections")]', text)
+        self.assertIn('.package(path: "../rust2-std-swift"),', text)
+        self.assertIn('.product(name: "Rust2Std", package: "rust2-std-swift")', text)
+
+    def test_released_manifest_takes_the_swift_std_packages_abi_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / "package").mkdir()
+            (out / "checksum.txt").write_text("00\n")
+            (out / "swift.json").write_text(json.dumps({"collections": "1.7.5", "settings": [], "module": "Moq", "std": "0.1.4"}))
+            package.release_manifest(out, "https://x/MoqFFI.xcframework.zip")
+            text = (out / "package/Package.swift").read_text()
+            self.assertIn(f'.package(url: "https://github.com/{package.STD_SWIFT_REPO}", "0.1.4"..<"0.2.0"),', text)
+            # A local package's name is its directory's, which must be the repository's.
+            framework, std = out / "MoqFFI.xcframework", out / "Rust2Std"
+            with self.assertRaisesRegex(SystemExit, "unpack the std package as rust2-std-swift"):
+                package.local_manifest(out / "swift.json", out / "package", framework, std)
+            package.local_manifest(out / "swift.json", out / "package", framework, out / package.STD_SWIFT_PACKAGE)
+            self.assertIn('.package(path: "../rust2-std-swift"),', (out / "package/Package.swift").read_text())
 
 
 class Std(unittest.TestCase):
@@ -1100,12 +1118,13 @@ class Std(unittest.TestCase):
         # whose builder writes the base's package to compare.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            # std.cs for the base's builder, which writes every language's package; the C# package's
+            # std.cs, std.swift, and its module map for the base's builder, which writes every language's package; the C# and Swift packages'
             # own test covers it, so the mocked packages below leave it out.
             dart = ("rust2_std.dart", "ffi.dart", "src/std.dart")
             for path in ("ffi/release/package.py", "ffi/release/backend.py", "ffi/release/std.json", "ffi/runtime/std.h",
                          "ffi/runtime/std.hpp", "ffi/runtime/std.kt", "ffi/runtime/types.kt", "ffi/runtime/std.py",
-                         "ffi/runtime/std.cs", "LICENSE-APACHE", "LICENSE-MIT",
+                         "ffi/runtime/std.cs", "ffi/runtime/std.swift",
+                         "ffi/runtime/module.modulemap", "LICENSE-APACHE", "LICENSE-MIT",
                          *(f"ffi/runtime/rust2_std/{d}" for d in dart),
                          *(f"{package.STD_GO_DIR}/{name}" for name in package.std_go_files())):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
@@ -1327,6 +1346,22 @@ class Std(unittest.TestCase):
             with mock.patch.object(package, "pypi_files", return_value=hosted):
                 with self.assertRaisesRegex(SystemExit, "PyPI holds no rust2-std"):
                     package.std_published_python()
+
+    def test_a_tagged_build_needs_a_swift_tag_in_its_range(self):
+        version = package.std_version("swift")
+        abi, patch = package.std_parts("swift", version)
+
+        def tags(*names):
+            return "".join(f"{'0' * 40}\trefs/tags/{n}\n{'1' * 40}\trefs/tags/{n}^{{}}\n" for n in names)
+
+        newer = f"0.{abi}.{patch + 1}"
+        for listing, found in ((tags(version), version), (tags("v9", newer), newer)):
+            with mock.patch.object(package, "output", return_value=listing):
+                self.assertEqual(package.std_published_swift(), f"{package.STD_SWIFT_REPO} {found}")
+        for listing in ("", tags(f"0.{abi + 1}.0"), tags(f"v{version}"), *([tags(f"0.{abi}.{patch - 1}")] if patch else [])):
+            with mock.patch.object(package, "output", return_value=listing):
+                with self.assertRaisesRegex(SystemExit, "holds no tag"):
+                    package.std_published_swift()
 
     def test_std_yml_uploads_only_a_wheel_pypi_lacks(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1551,6 +1586,31 @@ class Std(unittest.TestCase):
                 files = {**package.STD_FILES, "dart": {**package.STD_FILES["dart"], "lib/src/std.dart": source}}
                 with mock.patch.object(package, "STD_FILES", files), self.assertRaisesRegex(SystemExit, "declares no stdAbi"):
                     package.std_version("dart")
+
+
+    def test_the_swift_package_is_rust2_std_over_std_hs_module(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = package.std_swift(Path(tmp))
+            again = package.std_swift(Path(tmp) / "again")
+            self.assertEqual(archive.read_bytes(), again.read_bytes())
+            self.assertEqual(archive.name, f"rust2-std-swift-{package.std_version('swift')}.tar.gz")
+            with tarfile.open(archive) as tar:
+                names = set(tar.getnames())
+                manifest = tar.extractfile("rust2-std-swift/Package.swift").read().decode()
+                modulemap = tar.extractfile("rust2-std-swift/Sources/CRust2Std/include/module.modulemap").read().decode()
+            for path in ("Sources/Rust2Std/std.swift", "Sources/CRust2Std/include/rust2/std.h", "Sources/CRust2Std/std.c",
+                         "LICENSE-MIT"):
+                self.assertIn(f"rust2-std-swift/{path}", names)
+            self.assertIn('products: [.library(name: "Rust2Std", targets: ["Rust2Std"])]', manifest)
+            self.assertIn('header "rust2/std.h"', modulemap)
+
+    def test_std_yml_pushes_the_swift_package_where_exports_resolve_it(self):
+        workflow = (package.ROOT / ".github/workflows/std.yml").read_text(encoding="utf-8")
+        self.assertIn(f"MIRROR: {package.STD_SWIFT_REPO}\n", workflow)
+        # The App token reaches only the mirror.
+        owner, name = package.STD_SWIFT_REPO.split("/")
+        self.assertIn(f"owner: {owner}\n", workflow)
+        self.assertIn(f"repositories: {name}\n", workflow)
 
 
 class CArchive(unittest.TestCase):

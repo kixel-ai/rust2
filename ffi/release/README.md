@@ -181,7 +181,9 @@ the builder unpacks over its checkout before reading the checks.
    its SHA-256 checked against `swift package compute-checksum`; and a `Package.swift`
    naming it at `https://github.com/<repo>/releases/download/<crate>-v<version>/<Module>FFI.xcframework.zip`.
    The package depends on swift-collections by the release tag at the exporter's pinned
-   revision, since a package resolved by version cannot depend on a revision. Rust's
+   revision, since a package resolved by version cannot depend on a revision, and on the
+   [std package](#std-packages) `Rust2Std`, whose C module holds the `rust2/std.h` the
+   XCFramework's header includes. Rust's
    native link libraries become linker settings, per platform where they differ; any
    other flag fails the build.
 
@@ -477,26 +479,32 @@ each language, published once by rust2, so two exports in one program share it: 
   has no trusted publishing, so rust2's `release` environment, not an export's `publish`,
   holds the `ai.kixel` namespace's Portal user token and signing key, under the names the
   Kotlin library's setup above gives them.
+  Swift's goes to a repository of its own, since SwiftPM resolves a package from a
+  repository's root, pushed by a GitHub App installed on it, whose `STD_SWIFT_APP_CLIENT_ID`
+  and `STD_SWIFT_APP_PRIVATE_KEY` the `release` environment holds.
 - **Depending.** An export's package requires at least the version of its language's std
   package the builder's checkout holds, up to the next ABI's first version, which Gradle's
   module metadata makes strict, so two exports on different ABIs fail to resolve rather than
   at run time. That version merged
   to main before any release could pin that checkout, and it has every helper the export's
   binding uses. A tagged build checks that rust2 has released a version in that range
-  (`package.py std --published`, and `--central-published` for the Kotlin package beside the
+  (`package.py std --published`, before anything is uploaded, and for Swift also the release's
+  `swift-resolve`, which resolves the package by URL before the mirror points anyone at it, and
+  `--central-published` for the Kotlin package beside the
   Maven repository), since its publish may still be queued, or have failed. Go's
   requirement is exactly the checkout's version, which Go's module mirror must serve, since Go
   reads a required version's `go.mod` even where it selects a newer one; `package.py go` refuses an
   export's `go.mod` pinning a newer one: bump the rust2 pin instead.
 - **Testing.** The builder's consumers, and rust2's own tests, take the std package as the
   checkout makes it, never a published one: the C and Python consumers install the package
-  `package.py std` writes beside the export's, the Dart consumers override `rust2_std` with the
+  `package.py std` writes beside the export's, the Swift consumer's package depends on the
+  Swift one unpacked by path, the Dart consumers override `rust2_std` with the
   package `package.py std` writes, the JVM and Android consumers resolve the Kotlin package from
   the Maven repository `package.py std --maven --local` writes, rust2's own Dart tests import it
   from [`runtime/rust2_std/`](../runtime/rust2_std/rust2_std.dart), the Go consumer replaces the
   Go module with the checkout's directory, and the export writes the runtime's headers under
-  `include/rust2/` for rust2's tests and for the packages that carry them until their language
-  has a std package (Swift, React Native), or whose cgo includes them (Go), writes the
+  `include/rust2/`, with std.h's module map for Swift, for rust2's tests and for the packages
+  that carry them until their language has a std package (React Native), or whose cgo includes them (Go), writes the
   `rust2.std` sources under `kotlin/rust2/std/` for rust2's tests and a build from source, and
   writes `rust2_std` beside its Python module for rust2's tests. rust2's C# tests compile
   `runtime/std.cs` as the package builds it, and the nightly's NativeAOT test restores the
@@ -537,6 +545,7 @@ compiles it:
 | Kotlin | the package `rust2.std`: `Bytes`, `Waker`, `Mut`, `Unsigned`, and the std values, whose native methods each export's library registers | `ai.kixel:rust2-std` on Maven Central, a jar for the JVM and Android, with sources and javadoc jars |
 | TypeScript (web, Node, React Native) | `@rust2/std`: `std.js` and `std.d.ts` | npm |
 | Python | `rust2_std`, a typed pure package of `Duration`, `Waker`, `Mut`, `ForeignReader`, and a record's base, which each export's extension takes and returns | the PyPI project `rust2-std`, as `rust2_std-<version>-py3-none-any.whl` |
+| Swift | SwiftPM's `Rust2Std`, over std.h's clang module `CRust2Std` | the repository [kixel-ai/rust2-std-swift](https://github.com/kixel-ai/rust2-std-swift), tagged `<version>`, from `rust2-std-swift-<version>.tar.gz` |
 
 ## Sizes
 

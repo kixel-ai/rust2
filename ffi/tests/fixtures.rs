@@ -1041,6 +1041,108 @@ fn two_exports_share_std() {
 	);
 }
 
+/// `Rust2Std`'s raw entry points for bindings are `@unsafe`: a caller building with
+/// `-strict-memory-safety` is warned at each, and once each is marked `unsafe`, at none.
+#[test]
+fn std_swift_unsafe_bridge() {
+	swift_libs();
+	let dir = scratch().join("std-swift-unsafe");
+	std::fs::create_dir_all(&dir).unwrap();
+	let source = |mark: &str| {
+		format!(
+			"import CRust2Std\nimport Rust2Std\n\n\
+			public func bridge(_ bytes: Bytes, _ buf: std_buf, _ c: std_duration) -> Swift.Int {{\n\
+			\tlet storage = {mark}bytes.unsafeStorage\n\
+			\tlet owner = {mark}bytes.unsafeOwner\n\
+			\tlet shared = {mark}storage.withUnsafeBytes {{ {mark}owner?.unsafeShare($0) }}\n\
+			\tlet made = {mark}_BufOwner(unsafeBuf: buf)\n\
+			\tlet one = {mark}NonZero(unsafeUnchecked: 1 as Swift.UInt8)\n\
+			\tlet duration = {mark}RustDuration(unsafeC: c)\n\
+			\treturn ({mark}shared?.len ?? 0) + Bytes(owner: made).count + Swift.Int(one.value) + Swift.Int(duration.secs)\n}}\n"
+		)
+	};
+	let typecheck = |name: &str, mark: &str| {
+		let file = dir.join(name);
+		step::write(&file, source(mark));
+		let mut cmd = swiftc(&std_swift_dir(), 13);
+		cmd.args([
+			"-swift-version",
+			"6",
+			"-parse-as-library",
+			"-strict-memory-safety",
+			"-typecheck",
+		])
+		.arg("-I")
+		.arg(manifest_dir().join("runtime"))
+		.arg(&file);
+		cmd
+	};
+	let mut cmd = typecheck("unmarked.swift", "");
+	let output = output(&mut cmd);
+	assert!(!output.status.success(), "{cmd:?} let the unmarked bridge pass");
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	for entry in [
+		"unsafeStorage",
+		"unsafeOwner",
+		"unsafeShare",
+		"init(unsafeBuf:)",
+		"init(unsafeUnchecked:)",
+		"init(unsafeC:)",
+	] {
+		assert!(
+			stderr
+				.lines()
+				.any(|line| line.contains("unsafe") && line.contains(&format!("'{entry}"))),
+			"-strict-memory-safety let {entry} pass unmarked:\n{stderr}"
+		);
+	}
+	run(&mut typecheck("marked.swift", "unsafe "));
+}
+
+/// Two exports' Swift modules in one program share rust2-std's: each imports and re-exports
+/// `Rust2Std`, so `Api.Bytes` is `Edge.Bytes`, and each header's `rust2/std.h` is the one in
+/// std.h's clang module, `CRust2Std`, as SwiftPM's search path for the std package finds it.
+#[test]
+fn two_exports_share_std_swift() {
+	let api = api();
+	let SwiftApi { swiftmodule, .. } = swift_api(api);
+	let out = scratch().join("edge").join("std-swift");
+	export("edge", &out, &[], &[]);
+	// Without its own copy, Edge's header finds the api export's, whose module map holds it,
+	// as an export's package finds the one std package's.
+	let copy = out.join("include").join("rust2");
+	if copy.exists() {
+		std::fs::remove_dir_all(&copy).unwrap();
+	}
+	let dir = out.join("build");
+	std::fs::create_dir_all(&dir).unwrap();
+	let module = out.join("swift");
+	let std_include = api.out.join("include");
+	run(swiftc(&module, 13)
+		.args(["-swift-version", "6", "-parse-as-library", "-module-name", "Edge", "-I"])
+		.arg(std_include.join("rust2"))
+		.arg("-Xcc")
+		.arg(format!("-I{}", std_include.display()))
+		.args(["-emit-module", "-emit-module-path"])
+		.arg(dir.join("Edge.swiftmodule"))
+		.arg(module.join("edge.swift")));
+	let main = dir.join("main.swift");
+	step::write(
+		&main,
+		"import Api\nimport Edge\n\nlet bytes: Edge.Bytes = Api.Bytes([1, 2, 3])\nlet duration: Api.RustDuration = Edge.RustDuration.seconds(1)\n",
+	);
+	run(swiftc(&api.out.join("swift"), 13)
+		.args(["-swift-version", "6", "-typecheck", "-I"])
+		.arg(swiftmodule.parent().unwrap())
+		.arg("-I")
+		.arg(&dir)
+		.arg("-I")
+		.arg(&module)
+		.arg("-Xcc")
+		.arg(format!("-I{}", std_include.display()))
+		.arg(&main));
+}
+
 /// Two exports' Kotlin in one JVM share the `rust2.std` package, which each writes alike:
 /// one export takes the `Bytes` the other lent, reading them through the library that made
 /// them, and returns them lent by its own. Each library frees the bytes it lent, though the
@@ -2968,12 +3070,13 @@ fn api_swift() {
 		source,
 		collections,
 		built,
+		std,
 		swiftmodule,
 		lib,
 	} = swift_api(api);
 	let step = Step {
 		stamp: &dir.join("typecheck.stamp"),
-		reads: &[&module, &include, &built],
+		reads: &[&module, &include, &built, &std],
 		writes: &[],
 	};
 	step.run(
@@ -2996,6 +3099,7 @@ fn api_swift() {
 			&module,
 			&include,
 			&built,
+			&std,
 			&swiftmodule,
 			&lib,
 			&api.staticlib(),
@@ -3037,6 +3141,7 @@ fn api_swift() {
 			&module,
 			&include,
 			&built,
+			&std,
 			&swiftmodule,
 			&lib,
 			&api.staticlib(),
@@ -3070,7 +3175,7 @@ fn api_swift() {
 	] {
 		let step = Step {
 			stamp: &dir.join(format!("{case}.stamp")),
-			reads: &[&test, &script, &nodump, &module, &include, &built, &swiftmodule],
+			reads: &[&test, &script, &nodump, &module, &include, &built, &std, &swiftmodule],
 			writes: &[],
 		};
 		let output = step.output(
@@ -3127,7 +3232,16 @@ fn api_swift() {
 	let exe = contract.join("contract");
 	let step = Step {
 		stamp: &step::stamp(&exe),
-		reads: &[&swift, &main, &nodump, &module, &include, &built, &api.staticlib()],
+		reads: &[
+			&swift,
+			&main,
+			&nodump,
+			&module,
+			&include,
+			&built,
+			&std,
+			&api.staticlib(),
+		],
 		writes: &[&exe],
 	};
 	step.run(
@@ -3160,7 +3274,7 @@ fn api_swift_tsan() {
 	let (glue, native) = sanitized_glue("thread");
 	let dir = scratch().join("api").join("swift-thread");
 	let module = api.out.join("swift");
-	let collections = swift_collections();
+	let collections = swift_libs();
 	let (swiftmodule, lib) = (dir.join("Api.swiftmodule"), dir.join("libApi.a"));
 	std::fs::create_dir_all(&dir).unwrap();
 	run(swiftc(&module, 13)
@@ -3216,9 +3330,10 @@ struct SwiftApi {
 	module: PathBuf,
 	include: PathBuf,
 	source: PathBuf,
-	/// swift-collections' libraries, and where they were built.
+	/// swift-collections' and `Rust2Std`'s libraries, and where each was built.
 	collections: Vec<PathBuf>,
 	built: PathBuf,
+	std: PathBuf,
 	swiftmodule: PathBuf,
 	lib: PathBuf,
 }
@@ -3228,12 +3343,12 @@ fn swift_api(api: &Api) -> SwiftApi {
 	let module = api.out.join("swift");
 	let include = api.out.join("include");
 	let source = module.join("api.swift");
-	let collections = swift_collections();
-	let built = collections_dir();
+	let collections = swift_libs();
+	let (built, std) = (collections_dir(), std_swift_dir());
 	let (swiftmodule, lib) = (dir.join("Api.swiftmodule"), dir.join("libApi.a"));
 	let step = Step {
 		stamp: &dir.join("Api.stamp"),
-		reads: &[&module, &include, &built],
+		reads: &[&module, &include, &built, &std],
 		writes: &[&swiftmodule, &lib],
 	};
 	// Once, under a lock: the Swift tests share its outputs, which a second build running
@@ -3258,6 +3373,7 @@ fn swift_api(api: &Api) -> SwiftApi {
 		source,
 		collections,
 		built,
+		std,
 		swiftmodule,
 		lib,
 	}
@@ -3296,6 +3412,7 @@ fn swift_protocol(scripts: &[protocol::Script]) {
 			&swift.module,
 			&swift.include,
 			&swift.built,
+			&swift.std,
 			&swift.swiftmodule,
 			&swift.lib,
 			&api.staticlib(),
@@ -4988,21 +5105,25 @@ fn url(dir: &Path) -> String {
 	}
 }
 
-/// The static libraries of swift-collections' modules the generated Swift imports, which
-/// `just ffi swift-collections` builds beside their modules, where [`swiftc`] finds them.
-/// Built once, since two tests running the recipe at once race on its checkout and build.
-fn swift_collections() -> Vec<PathBuf> {
+/// The static libraries of the modules the generated Swift imports, swift-collections' and
+/// rust2-std's `Rust2Std`, which `just ffi swift-collections` and `just ffi swift-std` build
+/// beside their modules, where [`swiftc`] finds them. Built once, since two tests running a
+/// recipe at once race on its checkout and build.
+fn swift_libs() -> Vec<PathBuf> {
 	static BUILT: OnceLock<()> = OnceLock::new();
-	step::once(&BUILT, "swift-collections", || {
-		run(Command::new("just")
-			.arg("--justfile")
-			.arg(manifest_dir().join("justfile"))
-			.arg("swift-collections"));
+	step::once(&BUILT, "swift-libs", || {
+		for recipe in ["swift-collections", "swift-std"] {
+			run(Command::new("just")
+				.arg("--justfile")
+				.arg(manifest_dir().join("justfile"))
+				.arg(recipe));
+		}
 	});
 	let build = collections_dir();
 	["BasicContainers", "InternalCollectionsUtilities", "SpanPreview"]
 		.iter()
 		.map(|module| build.join(format!("lib{module}.a")))
+		.chain([std_swift_dir().join("libRust2Std.a")])
 		.collect()
 }
 
@@ -5010,9 +5131,15 @@ fn collections_dir() -> PathBuf {
 	manifest_dir().join("target").join("swift-collections").join("build")
 }
 
-/// swiftc, with warnings as errors, finding the C header's module in `module`,
-/// swift-collections' in [`collections_dir`], and `tests/nodump`'s, at this macOS deployment
-/// target on macOS: 13 is the oldest the generated `Swift.Duration` allows.
+/// Where `just ffi swift-std` builds `Rust2Std`.
+fn std_swift_dir() -> PathBuf {
+	manifest_dir().join("target").join("swift-std")
+}
+
+/// swiftc, with warnings as errors, finding the C header's module in `module`, the export's
+/// `swift`, and std.h's beside the export's copy, swift-collections' in [`collections_dir`],
+/// `Rust2Std` in [`std_swift_dir`], and `tests/nodump`'s, at this macOS deployment target on
+/// macOS: 13 is the oldest the generated `Swift.Duration` allows.
 fn swiftc(module: &Path, macos: u8) -> Command {
 	let mut cmd = Command::new("swiftc");
 	if cfg!(target_os = "macos") {
@@ -5025,7 +5152,11 @@ fn swiftc(module: &Path, macos: u8) -> Command {
 	cmd.args(["-warnings-as-errors", "-I"])
 		.arg(module)
 		.arg("-I")
+		.arg(module.parent().unwrap().join("include").join("rust2"))
+		.arg("-I")
 		.arg(collections_dir())
+		.arg("-I")
+		.arg(std_swift_dir())
 		.arg("-I")
 		.arg(manifest_dir().join("tests").join("nodump"));
 	cmd

@@ -1,105 +1,4 @@
 // api.swift
-public struct Ipv4Addr: Hashable, Sendable {
-	public var bits: UInt32
-	@inlinable public init(bits: UInt32)
-	@inlinable public init(_ a: UInt8, _ b: UInt8, _ c: UInt8, _ d: UInt8)
-	@inlinable public init?(octets: some Swift.Collection<UInt8>)
-	@inlinable public var octets: [UInt8] { get }
-}
-public struct Ipv6Addr: Hashable, Sendable {
-	public var bits: U128
-	@inlinable public init(bits: U128)
-	@inlinable public init?(octets: some Swift.Collection<UInt8>)
-	@inlinable public var octets: [UInt8] { get }
-}
-public enum IpAddr: Hashable, Sendable {
-	case v4(Ipv4Addr)
-	case v6(Ipv6Addr)
-}
-public struct SocketAddrV4: Hashable, Sendable {
-	public var ip: Ipv4Addr
-	public var port: UInt16
-	@inlinable public init(ip: Ipv4Addr, port: UInt16)
-}
-public struct SocketAddrV6: Hashable, Sendable {
-	public var ip: Ipv6Addr
-	public var port: UInt16
-	public var flowinfo: UInt32
-	public var scopeId: UInt32
-	@inlinable public init(ip: Ipv6Addr, port: UInt16, flowinfo: UInt32 = 0, scopeId: UInt32 = 0)
-}
-public enum SocketAddr: Hashable, Sendable {
-	case v4(SocketAddrV4)
-	case v6(SocketAddrV6)
-	@inlinable public init(ip: IpAddr, port: UInt16)
-	@inlinable public var ip: IpAddr { get }
-	@inlinable public var port: UInt16 { get }
-}
-public struct RustDuration: Hashable, Comparable, Sendable {
-	public let secs: UInt64
-	public let nanos: UInt32
-	@inlinable public init(secs: UInt64, nanos: UInt32) throws
-	@inlinable public static func seconds(_ secs: UInt64) -> RustDuration
-	@inlinable public static func milliseconds(_ millis: UInt64) -> RustDuration
-	@inlinable public static func microseconds(_ micros: UInt64) -> RustDuration
-	@inlinable public static func nanoseconds(_ nanos: UInt64) -> RustDuration
-	@inlinable public init(_ duration: Swift.Duration) throws
-	@inlinable public var duration: Swift.Duration { get }
-	@inlinable public static func < (a: RustDuration, b: RustDuration) -> Bool
-}
-public struct PathBuf: Hashable, Sendable, Swift.ExpressibleByStringLiteral {
-	public let bytes: Bytes
-	@inlinable public init(bytes: Bytes)
-	@inlinable public init(_ string: Swift.String)
-	@inlinable public init(stringLiteral string: Swift.String)
-	@inlinable public var string: Swift.String? { get }
-}
-public struct Bytes: Hashable, Sendable, RandomAccessCollection {
-	@inlinable public init()
-	@inlinable public init(_ data: Data)
-	@inlinable public init(_ bytes: some Swift.Sequence<Swift.UInt8>)
-	@inlinable public init(_ span: borrowing Swift.Span<Swift.UInt8>)
-	@inlinable public var data: Data { get }
-	@inlinable public var startIndex: Swift.Int { get }
-	@inlinable public var endIndex: Swift.Int { get }
-	@inlinable public subscript(i: Swift.Int) -> Swift.UInt8 { get }
-	@inlinable public subscript(bounds: Swift.Range<Swift.Int>) -> Bytes { get }
-	@inlinable public func withSpan<R: ~Copyable>(_ body: (Swift.Span<Swift.UInt8>) throws -> R) rethrows -> R
-	@inlinable public static func == (a: Bytes, b: Bytes) -> Swift.Bool
-	@inlinable public func hash(into hasher: inout Swift.Hasher)
-}
-public struct U128: Hashable, Comparable, Sendable, CustomStringConvertible {
-	public var high: UInt64
-	public var low: UInt64
-	@inlinable public init(high: UInt64, low: UInt64)
-	@inlinable public init(_ value: UInt64)
-	@inlinable public static func < (a: U128, b: U128) -> Bool
-	@inlinable public var description: Swift.String { get }
-}
-public struct NonZero<T: Swift.FixedWidthInteger & Sendable>: Hashable, Comparable, Sendable, CustomStringConvertible {
-	public let value: T
-	@inlinable public init(_ value: T) throws
-	@inlinable public static func < (a: NonZero, b: NonZero) -> Swift.Bool
-	@inlinable public var description: Swift.String { get }
-}
-public struct CheckError: Swift.Error, CustomStringConvertible, Sendable {
-	public let function: Swift.String
-	public let message: Swift.String
-	@inlinable public var description: Swift.String { get }
-}
-public enum SeekOrigin: Sendable {
-	case start
-	case current
-	case end
-}
-public protocol SeekableReader {
-	mutating func read(into buffer: UnsafeMutableRawBufferPointer) throws -> Swift.Int
-	mutating func seek(offset: Swift.Int64, from origin: SeekOrigin) throws -> Swift.UInt64
-	mutating func seek(start offset: Swift.UInt64) throws -> Swift.UInt64
-}
-extension SeekableReader {
-	@inlinable public mutating func seek(start offset: Swift.UInt64) throws -> Swift.UInt64
-}
 public enum BoundU64: Hashable, Sendable {
 	case unbounded
 	case included(Swift.UInt64)
@@ -2076,3 +1975,116 @@ public let WORD: Swift.UInt
 @inlinable public func logWaker(_ log: any Log) throws -> @Sendable () -> Void
 @inlinable public func hook(_ f: @escaping @Sendable () -> Void) throws
 @inlinable public func unhook() throws
+
+// Rust2Std/std.swift
+public struct Ipv4Addr: Hashable, Sendable {
+	public var bits: UInt32
+	@inlinable public init(bits: UInt32)
+	@inlinable public init(_ a: UInt8, _ b: UInt8, _ c: UInt8, _ d: UInt8)
+	@inlinable public init?(octets: some Swift.Collection<UInt8>)
+	@inlinable public var octets: [UInt8] { get }
+}
+public struct Ipv6Addr: Hashable, Sendable {
+	public var bits: U128
+	@inlinable public init(bits: U128)
+	@inlinable public init?(octets: some Swift.Collection<UInt8>)
+	@inlinable public var octets: [UInt8] { get }
+}
+public enum IpAddr: Hashable, Sendable {
+	case v4(Ipv4Addr)
+	case v6(Ipv6Addr)
+}
+public struct SocketAddrV4: Hashable, Sendable {
+	public var ip: Ipv4Addr
+	public var port: UInt16
+	@inlinable public init(ip: Ipv4Addr, port: UInt16)
+}
+public struct SocketAddrV6: Hashable, Sendable {
+	public var ip: Ipv6Addr
+	public var port: UInt16
+	public var flowinfo: UInt32
+	public var scopeId: UInt32
+	@inlinable public init(ip: Ipv6Addr, port: UInt16, flowinfo: UInt32 = 0, scopeId: UInt32 = 0)
+}
+public enum SocketAddr: Hashable, Sendable {
+	case v4(SocketAddrV4)
+	case v6(SocketAddrV6)
+	@inlinable public init(ip: IpAddr, port: UInt16)
+	@inlinable public var ip: IpAddr { get }
+	@inlinable public var port: UInt16 { get }
+}
+public struct RustDuration: Hashable, Comparable, Sendable {
+	public let secs: UInt64
+	public let nanos: UInt32
+	@unsafe @inlinable public init(unsafeC c: std_duration)
+	@inlinable public init(secs: UInt64, nanos: UInt32) throws
+	@inlinable public static func seconds(_ secs: UInt64) -> RustDuration
+	@inlinable public static func milliseconds(_ millis: UInt64) -> RustDuration
+	@inlinable public static func microseconds(_ micros: UInt64) -> RustDuration
+	@inlinable public static func nanoseconds(_ nanos: UInt64) -> RustDuration
+	@inlinable public init(_ duration: Swift.Duration) throws
+	@inlinable public var duration: Swift.Duration { get }
+	@inlinable public static func < (a: RustDuration, b: RustDuration) -> Bool
+}
+public struct PathBuf: Hashable, Sendable, Swift.ExpressibleByStringLiteral {
+	public let bytes: Bytes
+	@inlinable public init(bytes: Bytes)
+	@inlinable public init(_ string: Swift.String)
+	@inlinable public init(stringLiteral string: Swift.String)
+	@inlinable public var string: Swift.String? { get }
+}
+public struct Bytes: Hashable, Sendable, RandomAccessCollection {
+	@inlinable public init(owner: _BufOwner)
+	@unsafe @inlinable public var unsafeStorage: Data { get }
+	@unsafe @inlinable public var unsafeOwner: _BufOwner? { get }
+	@inlinable public init()
+	@inlinable public init(_ data: Data)
+	@inlinable public init(_ bytes: some Swift.Sequence<Swift.UInt8>)
+	@inlinable public init(_ span: borrowing Swift.Span<Swift.UInt8>)
+	@inlinable public var data: Data { get }
+	@inlinable public var startIndex: Swift.Int { get }
+	@inlinable public var endIndex: Swift.Int { get }
+	@inlinable public subscript(i: Swift.Int) -> Swift.UInt8 { get }
+	@inlinable public subscript(bounds: Swift.Range<Swift.Int>) -> Bytes { get }
+	@inlinable public func withSpan<R: ~Copyable>(_ body: (Swift.Span<Swift.UInt8>) throws -> R) rethrows -> R
+	@inlinable public static func == (a: Bytes, b: Bytes) -> Swift.Bool
+	@inlinable public func hash(into hasher: inout Swift.Hasher)
+}
+public struct U128: Hashable, Comparable, Sendable, CustomStringConvertible {
+	public var high: UInt64
+	public var low: UInt64
+	@inlinable public init(high: UInt64, low: UInt64)
+	@inlinable public init(_ value: UInt64)
+	@inlinable public static func < (a: U128, b: U128) -> Bool
+	@inlinable public var description: Swift.String { get }
+}
+public struct NonZero<T: Swift.FixedWidthInteger & Sendable>: Hashable, Comparable, Sendable, CustomStringConvertible {
+	public let value: T
+	@unsafe @inlinable public init(unsafeUnchecked value: T)
+	@inlinable public init(_ value: T) throws
+	@inlinable public static func < (a: NonZero, b: NonZero) -> Swift.Bool
+	@inlinable public var description: Swift.String { get }
+}
+public struct CheckError: Swift.Error, CustomStringConvertible, Sendable {
+	public let function: Swift.String
+	public let message: Swift.String
+	@inlinable public init(function: Swift.String, message: Swift.String)
+	@inlinable public var description: Swift.String { get }
+}
+public enum SeekOrigin: Sendable {
+	case start
+	case current
+	case end
+}
+public protocol SeekableReader {
+	mutating func read(into buffer: UnsafeMutableRawBufferPointer) throws -> Swift.Int
+	mutating func seek(offset: Swift.Int64, from origin: SeekOrigin) throws -> Swift.UInt64
+	mutating func seek(start offset: Swift.UInt64) throws -> Swift.UInt64
+}
+extension SeekableReader {
+	@inlinable public mutating func seek(start offset: Swift.UInt64) throws -> Swift.UInt64
+}
+public final class _BufOwner: @unchecked Swift.Sendable {
+	@unsafe @inlinable public init(unsafeBuf buf: std_buf)
+	@unsafe @inlinable public func unsafeShare(_ raw: UnsafeRawBufferPointer) -> std_buf
+}

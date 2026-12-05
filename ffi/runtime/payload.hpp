@@ -177,7 +177,7 @@ struct released {
 template <class T, class K>
 decltype(auto) unpack(c_payload payload, const void *expected, K k) {
 	if (payload.tag != expected) {
-		fail("a payload Rust handed back is of another type or producer");
+		::rs::detail::fail("a payload Rust handed back is of another type or producer");
 	}
 	released guard{payload};
 	auto *held = static_cast<kept<T> *>(payload.data);
@@ -187,7 +187,7 @@ decltype(auto) unpack(c_payload payload, const void *expected, K k) {
 #if defined(__cpp_exceptions)
 		::std::rethrow_exception(held->error);
 #else
-		fail("an input future raised an exception, which a build without exceptions cannot rethrow");
+		::rs::detail::fail("an input future raised an exception, which a build without exceptions cannot rethrow");
 #endif
 	}
 	if constexpr (::std::is_void_v<T>) {
