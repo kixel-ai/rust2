@@ -1338,17 +1338,8 @@ fn run_releases_a_hand_bumped_patch() {
 	fixture.publish_by_hand();
 	// Promoted from main already at 0.1.1, so the plan's next is the manifest's own version.
 	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
-	let manifest = fixture
-		.read("alpha/Cargo.toml")
-		.replace("version = \"0.1.0\"", "version = \"0.1.1\"");
-	fixture.edit("alpha/Cargo.toml", &manifest);
-	let status = fixture
-		.cargo()
-		.args(["update", "--workspace", "--offline", "--quiet", "--manifest-path"])
-		.arg(fixture.root.join("Cargo.toml"))
-		.status()
-		.unwrap();
-	assert!(status.success());
+	fixture.bump().unwrap();
+	assert!(fixture.read("alpha/Cargo.toml").contains("0.1.1"));
 	let head = fixture.commit("fix(alpha): edge");
 
 	mock.run(&fixture, &[]).unwrap();
