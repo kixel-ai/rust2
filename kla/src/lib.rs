@@ -1917,10 +1917,16 @@ mod tests {
 
 	#[test]
 	fn threads_report_a_verdict_one_thread_reaches_before_a_panic() {
-		// One thread finds 1 a deadlock before it expands 5, whichever thread expands 5 first.
-		for _ in 0..20 {
-			assert_eq!(violation(fan(true).check()).rule, "Deadlock");
-		}
+		// A thread may report 1's deadlock before another expands 5, so the replay is also given
+		// a saved panic directly.
+		let stop = Stop {
+			level: 1,
+			panic: Some(Box::new("a thread's panic")),
+		};
+		let init = Fan { at: 0, deadlock: true };
+		let replay = replay::<Fan, Wide>(&init, Bounds::default(), stop, true, |_, _| false, &mut Vec::new());
+		assert!(matches!(replay, Search::Broken("Deadlock", ..)));
+		assert_eq!(violation(fan(true).check()).rule, "Deadlock");
 	}
 
 	/// A choice between 1 and 2, listed in the opposite order on each call, so a second
