@@ -7,14 +7,9 @@
 
 import api.ApiKt;
 import api.Berth;
-import api.Bytes;
 import api.ClashStore;
-import api.Duration;
 import api.Hits;
 import api.IoErrorException;
-import api.IpAddr;
-import api.Ipv4Addr;
-import api.Ipv6Addr;
 import api.Log;
 import api.Packet;
 import api.Platform;
@@ -22,8 +17,6 @@ import api.Point;
 import api.RangeU64;
 import api.Sensor;
 import api.Shape;
-import api.SocketAddrV4;
-import api.SocketAddrV6;
 import api.Stamp;
 import api.StampException;
 import api.Stamped;
@@ -31,7 +24,6 @@ import api.StartSeekable;
 import api.StringException;
 import api.Ticket;
 import api.UIntException;
-import api.Unsigned;
 import api.Url;
 import java.io.IOException;
 import java.net.InetAddress;
@@ -40,6 +32,14 @@ import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
 import java.util.Collections;
 import java.util.List;
+import rust2.std.Bytes;
+import rust2.std.Duration;
+import rust2.std.IpAddr;
+import rust2.std.Ipv4Addr;
+import rust2.std.Ipv6Addr;
+import rust2.std.SocketAddrV4;
+import rust2.std.SocketAddrV6;
+import rust2.std.Unsigned;
 
 class Caller {
 	public static void main(String[] args) throws Exception {

@@ -559,8 +559,11 @@ impl Owned {
 			// The runtime an export kept in its own crate, in `src/rt/` and then in `std/`,
 			// before it depended on the published `rust2-std`, which a Python source
 			// distribution would still ship. `std/` only while its manifest is still the one
-			// rust2-ffi wrote, since a consumer may put their own crate there since.
+			// rust2-ffi wrote, since a consumer may put their own crate there since. And the
+			// `FastNative` a Kotlin export wrote beside its binding before it moved into the
+			// rust2.std package's directory, which would define it twice in a build of `kotlin/`.
 			obsolete: [
+				"kotlin/FastNative.kt",
 				"src/rt.rs",
 				"src/rt/android.rs",
 				"src/rt/borrow.rs",
@@ -991,7 +994,11 @@ impl Crate<'_> {
 			&out.join("kotlin").join(format!("{}.pro", self.abi.prefix)),
 			&kotlin.rules,
 		);
-		output.file(&out.join("kotlin").join("FastNative.kt"), crate::kotlin::FAST_NATIVE);
+		// The rust2.std package's sources, which the Kotlin imports, for rust2's tests and a
+		// build from source; the Maven package requires the published one.
+		for (path, source) in crate::kotlin::STD {
+			output.file(&out.join("kotlin").join(path), source);
+		}
 		output.file(&out.join("src/python/mod.rs"), &python.glue);
 		output.file(&out.join("src/python/rt.rs"), crate::python::GLUE_RUNTIME);
 		output.file(&out.join("python/rust2_std/__init__.py"), crate::python::STD);

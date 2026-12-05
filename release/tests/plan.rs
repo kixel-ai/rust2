@@ -456,7 +456,21 @@ fn first_release_publishes_the_manifest_version() {
 	let plan = fixture.plan();
 	assert_eq!(krate(&plan, "delta")["kind"], "new");
 	assert_eq!(krate(&plan, "delta")["next"], "0.3.0");
-	assert_eq!(plan["requires_gate"], false);
+	// A first release cannot go out through Trusted Publishing, so it waits for a Release PR.
+	assert_eq!(plan["requires_gate"], true);
+	let output = Command::new(env!("CARGO_BIN_EXE_rust2-release"))
+		.args(["plan", "--index"])
+		.arg(&fixture.index)
+		.arg("--manifest-path")
+		.arg(fixture.root.join("Cargo.toml"))
+		.output()
+		.unwrap();
+	assert!(output.status.success());
+	let summary = String::from_utf8(output.stdout).unwrap();
+	assert!(
+		summary.contains("Trusted Publishing registration: delta\n"),
+		"{summary}"
+	);
 }
 
 #[test]
@@ -1705,4 +1719,244 @@ fn baseline_keeps_the_configured_workspace_wrapper() {
 		.unwrap_or_else(|e| panic!("plan failed: {e}"));
 	expect(&plan, &[("alpha", "0.1.1", "patch"), ("beta", "0.1.1", "patch")]);
 	assert_eq!(krate(&plan, "beta")["api_checked"], true);
+}
+
+/// Two independent crates, published.
+fn pair() -> Fixture {
+	let fixture = Fixture::new("", &[("alpha", "0.1.0", ""), ("beta", "0.1.0", "")]);
+	fixture.publish();
+	fixture
+}
+
+/// Merge `branch` into the current branch with a merge commit carrying `subject` and `body`.
+fn merge(fixture: &Fixture, branch: &str, subject: &str, body: &str) {
+	fixture.git(&["merge", "-q", "--no-ff", branch, "-m", subject, "-m", body]);
+}
+
+#[test]
+fn breaking_topic_commit_behind_a_merge_counts() {
+	let fixture = pair();
+	fixture.git(&["checkout", "-q", "-b", "topic"]);
+	fixture.edit("alpha/src/lib.rs", "pub fn renamed() {}\n");
+	fixture.commit("refactor(alpha)!: rename f", "");
+	fixture.git(&["checkout", "-q", "main"]);
+	merge(&fixture, "topic", "Merge topic", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.2.0", "minor"), ("beta", "0.1.0", "none")]);
+	let subjects: Vec<&str> = krate(&plan, "alpha")["commits"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|c| c["subject"].as_str().unwrap())
+		.collect();
+	assert_eq!(subjects, ["Merge topic", "refactor(alpha)!: rename f"]);
+}
+
+#[test]
+fn breaking_merge_taking_files_unchanged_from_its_topic_counts() {
+	let fixture = pair();
+	fixture.git(&["checkout", "-q", "-b", "topic"]);
+	fixture.edit("alpha/src/lib.rs", "pub fn renamed() {}\n");
+	fixture.commit("fix(alpha): rename f", "");
+	fixture.git(&["checkout", "-q", "main"]);
+	// The merge's tree is the topic's, so a pathspec log would simplify it away.
+	merge(&fixture, "topic", "Promote main", "BREAKING CHANGE: f is now renamed");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.2.0", "minor"), ("beta", "0.1.0", "none")]);
+	assert_eq!(krate(&plan, "alpha")["commits"][0]["subject"], "Promote main");
+	assert_eq!(krate(&plan, "alpha")["commits"][0]["breaking"], true);
+}
+
+#[test]
+fn breaking_merge_counts_only_against_its_first_parent() {
+	let fixture = pair();
+	fixture.git(&["branch", "stable"]);
+	fixture.edit("alpha/src/lib.rs", "pub fn renamed() {}\n");
+	fixture.commit("fix(alpha): rename f", "");
+	fixture.git(&["checkout", "-q", "stable"]);
+	fixture.edit("beta/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(beta): hotfix", "");
+	// beta differs only from the merge's second parent, so the merge's marker is not beta's.
+	merge(&fixture, "main", "Promote main", "BREAKING CHANGE: alpha renamed f");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.2.0", "minor"), ("beta", "0.1.1", "patch")]);
+	let beta: Vec<&str> = krate(&plan, "beta")["commits"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|c| c["subject"].as_str().unwrap())
+		.collect();
+	assert_eq!(beta, ["fix(beta): hotfix"]);
+}
+
+#[test]
+fn non_utf8_path_outside_the_workspace_is_ignored() {
+	use std::os::unix::ffi::OsStrExt;
+	let fixture = pair();
+	let name = std::ffi::OsStr::from_bytes(b"assets/\xffname");
+	write(&fixture.root.join(name), "data\n");
+	fixture.commit("chore: add an asset", "");
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(alpha): edge", "");
+	expect(
+		&fixture.plan(),
+		&[("alpha", "0.1.1", "patch"), ("beta", "0.1.0", "none")],
+	);
+}
+
+#[test]
+fn root_gitignore_edit_relists_the_crate() {
+	let fixture = Fixture::new("", &[("alpha", "0.1.0", "")]);
+	// Untracked and unignored, so it ships.
+	fixture.edit("alpha/src/extra.rs", "pub fn extra() {}\n");
+	fixture.publish();
+	fixture.edit(".gitignore", "/target\nextra.rs\n");
+	fixture.commit("feat!: stop shipping extra.rs", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.2.0", "minor")]);
+	assert_eq!(krate(&plan, "alpha")["changed_files"], json!(["src/extra.rs"]));
+}
+
+#[test]
+fn root_commit_counts_while_the_member_inherited_it_before_a_move() {
+	let fixture = Fixture::new(
+		"[workspace.package]\nrust-version = \"1.85\"\n",
+		&[("alpha", "0.1.0", "rust-version.workspace = true\n")],
+	);
+	fixture.publish();
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	fixture.edit("Cargo.toml", &root.replace("1.85", "1.90"));
+	fixture.commit("chore(msrv)!: require Rust 1.90", "");
+	relocate(&fixture, "alpha", "crates/alpha", "refactor: nest alpha");
+	// Pinned after the move, so only the old manifest inherited the raise.
+	let manifest = std::fs::read_to_string(fixture.root.join("crates/alpha/Cargo.toml")).unwrap();
+	fixture.edit(
+		"crates/alpha/Cargo.toml",
+		&manifest.replace("rust-version.workspace = true", "rust-version = \"1.90\""),
+	);
+	fixture.commit("chore(alpha): pin its msrv", "");
+	expect(&fixture.plan(), &[("alpha", "0.2.0", "minor")]);
+}
+
+#[test]
+fn moved_root_crate_ignores_what_was_nested_in_it() {
+	let fixture = Fixture::new(
+		"\n[package]\nname = \"kio\"\nversion = \"0.1.0\"\nedition = \"2024\"\nlicense = \"MIT\"\ndescription = \"root\"\ninclude = [\"/src\"]\n",
+		&[("macros", "0.1.0", "")],
+	);
+	fixture.publish();
+	fixture.edit("macros/src/lib.rs", "pub fn renamed() {}\n");
+	fixture.commit("feat(macros)!: rename f", "");
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	let (workspace, package) = root.split_once("\n[package]").unwrap();
+	fixture.edit("Cargo.toml", &workspace.replace("\"macros\"]", "\"macros\", \"kio\"]"));
+	fixture.edit("kio/Cargo.toml", &format!("[package]{package}"));
+	std::fs::create_dir_all(fixture.root.join("kio")).unwrap();
+	fixture.git(&["mv", "src", "kio/src"]);
+	fixture.lock();
+	fixture.commit("refactor: move kio under kio/", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("kio", "0.1.0", "none"), ("macros", "0.2.0", "minor")]);
+	let kio: Vec<&str> = krate(&plan, "kio")["commits"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.map(|c| c["subject"].as_str().unwrap())
+		.collect();
+	assert_eq!(kio, ["refactor: move kio under kio/"]);
+}
+
+#[test]
+fn markdown_compiled_in_as_data_ships_as_code() {
+	let fixture = Fixture::new("", &[("alpha", "0.1.0", "")]);
+	fixture.edit(
+		"alpha/src/lib.rs",
+		"#![doc = include_str!(\"../README.md\")]\npub const TABLE: &str = include_str!(\"table.md\");\npub const ROOT: &[u8] = include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/data/list.md\"));\n",
+	);
+	fixture.edit("alpha/src/table.md", "| a |\n");
+	fixture.edit("alpha/data/list.md", "- a\n");
+	fixture.edit("alpha/docs/guide.md", "guide\n");
+	fixture.commit("feat(alpha): tables", "");
+	fixture.publish();
+	// rustdoc's README and an unincluded guide stay documentation.
+	fixture.edit("alpha/README.md", "new docs\n");
+	fixture.edit("alpha/docs/guide.md", "new guide\n");
+	fixture.commit("docs(alpha)!: rewrite the docs", "");
+	expect(&fixture.plan(), &[("alpha", "0.1.0", "none")]);
+	fixture.edit("alpha/src/table.md", "| b |\n");
+	fixture.commit("fix(alpha): fix the table", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.1.1", "patch")]);
+	assert_eq!(krate(&plan, "alpha")["changed_files"], json!(["src/table.md"]));
+	fixture.edit("alpha/data/list.md", "- b\n");
+	fixture.commit("feat(alpha)!: reshape the list", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.2.0", "minor")]);
+	assert_eq!(
+		krate(&plan, "alpha")["changed_files"],
+		json!(["data/list.md", "src/table.md"])
+	);
+}
+
+#[test]
+fn readme_compiled_in_as_help_text_ships_as_code() {
+	let fixture = Fixture::new("", &[("alpha", "0.1.0", "readme = \"README.md\"\n")]);
+	fixture.edit(
+		"alpha/src/lib.rs",
+		"#[doc = concat!(\"# Guide\\n\", include_str!(\"guide.md\"))]\npub const HELP: &str = include_str!(\"../README.md\");\n",
+	);
+	fixture.edit("alpha/src/guide.md", "guide\n");
+	fixture.commit("feat(alpha): help", "");
+	fixture.publish();
+	// Nested in a doc attribute's macro call, the guide is still documentation.
+	fixture.edit("alpha/src/guide.md", "new guide\n");
+	fixture.commit("docs(alpha): rewrite the guide", "");
+	expect(&fixture.plan(), &[("alpha", "0.1.0", "none")]);
+	fixture.edit("alpha/README.md", "new help\n");
+	fixture.commit("fix(alpha): reword the help", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.1.1", "patch")]);
+	assert_eq!(krate(&plan, "alpha")["changed_files"], json!(["README.md"]));
+}
+
+#[test]
+fn splitting_a_package_out_before_a_move_counts_for_the_crate() {
+	let fixture = Fixture::new("", &[("alpha", "0.1.0", "")]);
+	fixture.edit("alpha/src/lib.rs", "pub fn f() {}\n");
+	fixture.edit("alpha/tools/tool.rs", "pub fn tool() {}\n");
+	fixture.commit("feat(alpha): tools", "");
+	fixture.publish();
+	// tools/ becomes its own package: its files leave alpha.
+	fixture.edit(
+		"alpha/tools/Cargo.toml",
+		"[package]\nname = \"tools\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n[lib]\npath = \"tool.rs\"\n",
+	);
+	fixture.edit("alpha/tools/tool.rs", "pub fn renamed() {}\n");
+	fixture.commit("refactor(alpha)!: split tools out", "");
+	relocate(&fixture, "alpha", "crates/alpha", "refactor: nest alpha");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "0.2.0", "minor")]);
+}
+
+#[test]
+fn a_crate_with_only_prereleases_published_needs_no_bootstrap() {
+	let fixture = Fixture::new("", &[("alpha", "1.0.0-rc.1", "")]);
+	fixture.publish();
+	let manifest = std::fs::read_to_string(fixture.root.join("alpha/Cargo.toml")).unwrap();
+	fixture.edit("alpha/Cargo.toml", &manifest.replace("1.0.0-rc.1", "1.0.0"));
+	fixture.lock();
+	fixture.commit("chore(alpha): release 1.0.0", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("alpha", "1.0.0", "new")]);
+	assert_eq!(plan["requires_gate"], true);
+	let output = Command::new(env!("CARGO_BIN_EXE_rust2-release"))
+		.args(["plan", "--index"])
+		.arg(&fixture.index)
+		.arg("--manifest-path")
+		.arg(fixture.root.join("Cargo.toml"))
+		.output()
+		.unwrap();
+	assert!(output.status.success());
+	let summary = String::from_utf8(output.stdout).unwrap();
+	assert!(!summary.contains("first publish"), "{summary}");
 }
