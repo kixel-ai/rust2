@@ -36,7 +36,7 @@ import (
 	"api/tls"
 	"api/url"
 
-	"rust2.kixel.ai/std"
+	"rust2.kixel.ai/std/v2"
 )
 
 // Print is the transcript's: it keeps even levels.

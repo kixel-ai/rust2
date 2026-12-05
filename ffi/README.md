@@ -1438,10 +1438,12 @@ crates in Cargo's order, which can name them all: moq's
 `mux::catalog::Producer<hang::catalog::Extra>` is in `mux`. The packages' import path is
 the module of the module `go/` is in, as Go finds it: that of a `go.mod` in `go/` itself,
 which the export keeps as it is, as a release's names its module path, but for one in its
-own form, which it brings to its checkout's rust2-std requirement, and one requiring no
+own form, which it brings to its checkout's rust2-std requirement, from an earlier std ABI's
+module path too, and one requiring no
 version of rust2-std's Go module, which gains that requirement; or else of the `go.mod`
 above `--out`, with the path to `go/`, which must require rust2-std's Go module itself
-(`go get rust2.kixel.ai/std@v<version>`, as Go's error says), each as `go mod edit -json`
+(`go get rust2.kixel.ai/std/v<ABI>@v<version>`, or `rust2.kixel.ai/std` at std ABI 1, as
+Go's error says), each as `go mod edit -json`
 reads it; or else
 `<prefix>`, the module of the `go.mod` the export writes in `go/`, which a caller requires and
 replaces with that directory, requiring rust2-std's Go module. The export needs `go` on
@@ -1965,8 +1967,9 @@ value one returns has the type another takes. The web, Node, and React Native bi
 import the same package, whose source is [`runtime/std.ts`](runtime/std.ts); each keeps
 its own runtime, `rt.ts`, which loads its library and reads and frees the buffers its
 `std.Bytes` lend, so the package names no export's C function. A lent `std.Bytes` passed
-to a call into another export's library throws, as that library cannot read the memory of
-the one that lent it; a copy crosses. Its version, `0.<ABI>.<patch>`, is its own, in
+to a call into another export's web or Node library crosses as a copy into that library's
+memory, which on the web cannot read the instance that lent it, and the lender still frees
+its buffer once the bytes are disposed; into the library that lent it, it crosses with no copy. Its version, `0.<ABI>.<patch>`, is its own, in
 [`release/std.json`](release/std.json), sharing only `0.<ABI>` with the runtime crate; a
 compatible change bumps the patch ([std packages](release/README.md#std-packages)).
 rust2 publishes each version once, from main, through
@@ -2196,9 +2199,15 @@ target but wasm32's, whose layouts its TypeScript reads.
   run on a worker; what a home's call queues for JavaScript, such as a wake its poll makes,
   runs before the call returns, so a future progresses only as JavaScript awaits, and a
   future's `cancel()` outside its own poll waits for the home to drop it, so what it
-  borrowed is free once it returns, as on the web. A call into Rust that pends keeps the event loop alive. The first
-  environment to load the addon keeps it for the process's life: any other's load, such as
-  a worker's, throws, even once the first has exited.
+  borrowed is free once it returns, as on the web. A call into Rust that pends keeps the event loop alive.
+- **Environments**: each Node environment that loads the addon, such as a `worker_threads`
+  worker's, gets its own scratch memory, handle table, imports, worker threads, and queue,
+  which its exit frees. Its tokens come in blocks of 2^20 the addon hands it, never reused,
+  so a token names its environment: a call or wake through it from any thread reaches that
+  environment's JavaScript thread, and a call once that environment exited fails. Each
+  thread holds one live environment, and a second copy of the binding in one throws. A
+  Rust value still in an exited environment's table leaks, since its drop may call into
+  JavaScript that is gone.
 
 ## Tests
 
@@ -2282,7 +2291,8 @@ throw or abort with its message, as the web's must. tsc checks it first, without
 region of `targets`, whose items a binding of native targets lacks. Its `threads` case runs
 what the web's module has none of: a kept and a lent closure called on another thread, a
 send and a wake from one, an implementation called from a thread the call joins and from
-one that calls while JavaScript idles, and a returned waker's wake and close.
+one that calls while JavaScript idles, and a returned waker's wake and close. Its `workers` case runs those calls in 4 workers at
+once beside the main thread, then in a fresh worker once they exit.
 `tests/api.py` runs the script through the Python, in CPython's development mode with
 warnings as errors, checks its futures the same way, what frees an object or bytes nobody
 closed, and the values Python's types bound, and breaks each runtime check, which must raise or

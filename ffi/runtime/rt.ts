@@ -708,12 +708,13 @@ export function putStr(dst: number, text: string): void {
  */
 export function putBytes(dst: number, data: Uint8Array | Bytes): void {
 	if (data instanceof Bytes) {
+		// This runtime's own buffer, or else a copy: of copied bytes, or of another library's
+		// buffer, which this one's memory may not hold, as another web instance's does not.
 		const read = bytesRead(data, lender, true);
-		if (bytesIsLent(data)) {
-			const l = read as Lent;
+		if (read instanceof Lent) {
 			held.push(data);
-			addrPut(dst, l.ptr);
-			lenPut(dst + WORD, l.length);
+			addrPut(dst, read.ptr);
+			lenPut(dst + WORD, read.length);
 			lenPut(dst + 2 * WORD, 0);
 			return;
 		}
@@ -734,7 +735,8 @@ export function putBytes(dst: number, data: Uint8Array | Bytes): void {
  * so nothing that throws after leaves the owner given.
  */
 export function shared(dst: number, data: Uint8Array | Bytes | undefined): void {
-	if (!(data instanceof Bytes) || !bytesIsLent(data)) return;
+	// Bytes the call holds are the buffers this runtime lent that [putBytes] viewed in place.
+	if (!(data instanceof Bytes) || !bytesIsLent(data) || held.lastIndexOf(data) < 0) return;
 	const l = bytesRead(data, lender, false) as Lent;
 	const m = top;
 	const view = alloc(3 * WORD, WORD);
@@ -1029,7 +1031,15 @@ export function socketPut(p: number, v: SocketAddr): void {
 /** Each value Rust holds or a call lends, by token, and what Rust's drop of it calls. */
 const tokens = new Map<number, unknown>();
 const drops = new Map<number, () => void>();
+/** The last token handed out. */
 let token = 0;
+
+// #region web token
+/** A new token. */
+function fresh(): number {
+	return ++token;
+}
+// #endregion web token
 
 // #region web hooks
 /** Tell Rust how many tokens JavaScript holds, once that changes: the module has no other thread to call them. */
@@ -1041,7 +1051,7 @@ function pends(_pending: boolean): void {}
 
 /** A token for `value`, which Rust frees through `free`, calling `drop` then. */
 export function give(value: unknown, drop?: () => void): number {
-	const t = ++token;
+	const t = fresh();
 	tokens.set(t, value);
 	relayed();
 	if (drop) drops.set(t, drop);
@@ -1058,7 +1068,7 @@ export function callbackPut(p: number, vtable: Addr, value: { close?(): void }):
 
 /** A token for `value`, forgotten once the running call returns. */
 export function lend(value: unknown): number {
-	const t = ++token;
+	const t = fresh();
 	tokens.set(t, value);
 	relayed();
 	lent.push(t);
@@ -1110,7 +1120,7 @@ const wakes = new Map<number, () => void>();
 
 /** Write at `dst` a waker Rust holds until it drops it, calling `wake` on a microtask. */
 export function wakerOf(dst: number, wake: () => void): void {
-	const t = ++token;
+	const t = fresh();
 	wakes.set(t, wake);
 	drops.set(t, () => wakes.delete(t));
 	putWaker(dst, t);
@@ -1396,7 +1406,7 @@ export function pending<T>(f: number, poll: (f: number, waker: number) => [boole
 	p.promise = promise;
 	calls.set(promise, p as Pending<unknown>);
 	if (calls.size === 1) pends(true);
-	p.t = ++token;
+	p.t = fresh();
 	wakes.set(p.t, p.wake);
 	p.step();
 	return promise;

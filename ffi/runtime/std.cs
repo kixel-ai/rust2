@@ -33,7 +33,7 @@ public static unsafe partial class Ffi
 {
 	/// The std ABI this runtime holds the types of, which every export's library must have:
 	/// read, not inlined, by a binding, so it checks the assembly it runs with.
-	public static readonly uint Abi = 1;
+	public static readonly uint Abi = 2;
 
 	/// `std_buf`: bytes Rust owns, or a view of the caller's.
 	[StructLayout(LayoutKind.Sequential)]
