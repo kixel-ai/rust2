@@ -417,6 +417,9 @@ struct Index<'a> {
 	/// Whether each object's handle is checked at run time, which gives it `_drop`, and
 	/// before rules 1 gave each call taking it a status.
 	checked: Vec<bool>,
+	/// The objects Swift holds as noncopyable structs, which conform to no protocol but
+	/// `Equatable` and `Hashable`.
+	structs: BTreeSet<usize>,
 }
 
 impl<'a> Index<'a> {
@@ -424,18 +427,19 @@ impl<'a> Index<'a> {
 		Self::with(&Abi::new(api, prefix))
 	}
 
-	/// Whether `item` holds a checked handle and has a std trait a Swift protocol may
-	/// require, whose member threw on a failed check before rules 1 and now traps.
+	/// Whether `item` holds a checked handle and has a Swift protocol's member, which threw
+	/// on a failed check before rules 1 and now traps: `==` (and `hash(into:)` with it), and
+	/// on a copyable type `description`, `debugDescription`, and a total order's `<`.
 	fn traps(&self, item: &Item) -> bool {
-		let (ty, t) = match *item {
-			Item::Record(i) => (Type::Record(i), self.api.records[i].traits),
-			Item::Enum(i) => (Type::Enum(i), self.api.enums[i].traits),
-			Item::Object(i) => (Type::Object(i), self.api.objects[i].traits),
+		let (ty, t, unique) = match *item {
+			Item::Record(i) => (Type::Record(i), self.api.records[i].traits, false),
+			Item::Enum(i) => (Type::Enum(i), self.api.enums[i].traits, false),
+			Item::Object(i) => (Type::Object(i), self.api.objects[i].traits, self.structs.contains(&i)),
 			_ => return false,
 		};
 		let mut handles = Vec::new();
 		self.api.handles(&ty, &mut handles, &mut Vec::new());
-		let protocol = t.eq || t.hash || t.display || t.debug || t.ord == Order::Total;
+		let protocol = t.eq || (!unique && (t.display || t.debug || t.ord == Order::Total));
 		protocol && handles.iter().any(|&i| self.checked[i])
 	}
 
@@ -572,6 +576,7 @@ impl<'a> Index<'a> {
 			entries,
 			tuples,
 			checked: abi.checked.clone(),
+			structs: crate::swift::structs(abi),
 		}
 	}
 

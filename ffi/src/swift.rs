@@ -1118,13 +1118,9 @@ impl<'a> Gen<'a> {
 			named.push(("Hash", "hash(into:)"));
 			members.push("hash(into:)".to_string());
 			let combine = |r: &str| format!("hasher.combine({r})");
-			// `Hashable`'s witness only beside `PartialEq`; else no protocol's, so it throws.
-			let (throws, hash) = match t.eq {
-				true => ("", trap(unary("hash", &combine))),
-				false => (throws, unary("hash", &combine)),
-			};
 			body.push(format!(
-				"\t/// Rust's `Hash`, agreeing with `==`.\n\tpublic func hash(into hasher: inout Swift.Hasher){throws} {{\n\t\t{hash}\n\t}}\n"
+				"\t/// Rust's `Hash`, agreeing with `==`.\n\tpublic func hash(into hasher: inout Swift.Hasher) {{\n\t\t{}\n\t}}\n",
+				trap(unary("hash", &combine))
 			));
 		}
 		if t.default {
@@ -2783,7 +2779,7 @@ fn lent_option(structs: &BTreeSet<usize>, ty: &Type) -> bool {
 
 /// The objects Swift holds as noncopyable structs: each but those `Copy`, and those thrown
 /// as errors, which `Swift.Error` requires be copyable.
-fn structs(abi: &Abi<'_>) -> BTreeSet<usize> {
+pub(crate) fn structs(abi: &Abi<'_>) -> BTreeSet<usize> {
 	let api = abi.api;
 	let methods = (api.records.iter().flat_map(|r| &r.methods))
 		.chain(api.enums.iter().flat_map(|e| &e.methods))
