@@ -3,9 +3,33 @@
 //! Keyed by the refusal's construct, the name the census ranks it by. `of` is total over
 //! every construct that refuses an item, which a test checks against the collector's source.
 
+/// The construct of another crate's type named both by value and in an `Arc`, whose handle
+/// holds the `Arc`.
+pub const BOTH: &str = "another crate's type both by value and in an Arc";
+
+/// The construct of an instance nesting generic types deeper than any type the API spells.
+pub const DEEPER: &str = "instance deeper than any type the API spells";
+
+/// The construct of an instance inference missed: a bug in the exporter, not the crate.
+pub const NOT_INFERRED: &str = "instance not inferred";
+
+/// What C can never hold: left out and listed in the census rather than refused, since
+/// exporting it would need constructors or returns the crate has no use for.
+pub const UNHELD: [&str; 5] = [
+	"object no export returns",
+	"value no export returns",
+	"generic type no export instantiates",
+	"type C never holds",
+	UNMET,
+];
+
+/// The construct of a type parameter bounded by another crate's trait that no export
+/// implements and C cannot: no value C holds could be passed for it.
+pub const UNMET: &str = "bound no type C holds meets";
+
 /// The note for `construct`, or none for one that is no refusal of the facade: a left-out item
 /// the census lists, or the exporter's own bug.
-pub(crate) fn of(construct: &str) -> Option<&'static str> {
+pub fn of(construct: &str) -> Option<&'static str> {
 	Some(match construct {
 		// Items.
 		"re-export of a whole crate" => {
@@ -36,7 +60,7 @@ pub(crate) fn of(construct: &str) -> Option<&'static str> {
 		"instance holding an instance of a type inside it" => {
 			"do not nest the generic type in itself at a deeper instance, as `Cell<Cell<u8>>` does"
 		}
-		crate::collect::DEEPER => {
+		DEEPER => {
 			"spell the instance in a signature of its own, such as a function returning it, or stop nesting generic types in a method's signature"
 		}
 		"unmet bound of the instance" | "unmet bound" => {
@@ -252,96 +276,4 @@ pub(crate) fn of(construct: &str) -> Option<&'static str> {
 		}
 		_ => return None,
 	})
-}
-
-#[cfg(test)]
-mod tests {
-	use proc_macro2::{Delimiter, TokenStream, TokenTree};
-
-	use crate::collect::{BOTH, NOT_INFERRED, UNHELD};
-
-	/// Each string literal's value, which `tokens` holds at `i`, if it is one.
-	fn string(tokens: &[TokenTree], i: usize) -> Option<String> {
-		let TokenTree::Literal(lit) = tokens.get(i)? else {
-			return None;
-		};
-		let text = lit.to_string();
-		Some(text.strip_prefix('"')?.strip_suffix('"')?.to_string())
-	}
-
-	/// Every construct `source` names: the first argument of `why(..)`, the value of a
-	/// `construct:` field, the arms of a `let construct = match`, and what `left_out.insert`
-	/// takes.
-	fn constructs(stream: TokenStream, found: &mut Vec<String>) {
-		let tokens: Vec<TokenTree> = stream.into_iter().collect();
-		for (i, token) in tokens.iter().enumerate() {
-			match token {
-				TokenTree::Ident(ident) if ident == "why" => {
-					if let Some(TokenTree::Group(group)) = tokens.get(i + 1)
-						&& group.delimiter() == Delimiter::Parenthesis
-					{
-						let inner: Vec<TokenTree> = group.stream().into_iter().collect();
-						found.extend(string(&inner, 0));
-					}
-				}
-				TokenTree::Ident(ident) if ident == "construct" => {
-					// `construct: "a" | "b"` in a struct or a pattern.
-					if matches!(tokens.get(i + 1), Some(TokenTree::Punct(p)) if p.as_char() == ':') {
-						let mut at = i + 2;
-						while let Some(value) = string(&tokens, at) {
-							found.push(value);
-							match tokens.get(at + 1) {
-								Some(TokenTree::Punct(p)) if p.as_char() == '|' => at += 2,
-								_ => break,
-							}
-						}
-					}
-					// `let construct = match .. { .. => "a", .. }`.
-					if matches!(tokens.get(i + 1), Some(TokenTree::Punct(p)) if p.as_char() == '=')
-						&& matches!(tokens.get(i + 2), Some(TokenTree::Ident(m)) if m == "match")
-						&& let Some(TokenTree::Group(arms)) = tokens[i + 3..]
-							.iter()
-							.find(|t| matches!(t, TokenTree::Group(g) if g.delimiter() == Delimiter::Brace))
-					{
-						let arms: Vec<TokenTree> = arms.stream().into_iter().collect();
-						for (j, arm) in arms.iter().enumerate() {
-							if matches!(arm, TokenTree::Punct(p) if p.as_char() == '>')
-								&& matches!(arms.get(j.wrapping_sub(1)), Some(TokenTree::Punct(p)) if p.as_char() == '=')
-							{
-								found.extend(string(&arms, j + 1));
-							}
-						}
-					}
-				}
-				TokenTree::Ident(ident) if ident == "left_out" => {
-					if let Some(TokenTree::Group(group)) = tokens.get(i + 3)
-						&& group.delimiter() == Delimiter::Parenthesis
-					{
-						let inner: Vec<TokenTree> = group.stream().into_iter().collect();
-						found.extend(string(&inner, inner.len().wrapping_sub(1)));
-					}
-				}
-				TokenTree::Group(group) => constructs(group.stream(), found),
-				_ => {}
-			}
-		}
-	}
-
-	/// Every construct the collector or Swift refuses an item for has a note saying how to
-	/// change the facade, so a new construct lands with its note.
-	#[test]
-	fn every_refusal_has_help() {
-		let mut found = vec![BOTH.to_string()];
-		for source in [include_str!("collect.rs"), include_str!("swift.rs")] {
-			let stream: TokenStream = source.parse().expect("the source tokenizes");
-			constructs(stream, &mut found);
-		}
-		// A sanity floor: the scan must still find the constructs it reads.
-		assert!(found.len() > 100, "the scan found {} constructs", found.len());
-		let missing: Vec<&String> = found
-			.iter()
-			.filter(|c| !UNHELD.contains(&c.as_str()) && c.as_str() != NOT_INFERRED && super::of(c).is_none())
-			.collect();
-		assert!(missing.is_empty(), "no `help` for the constructs {missing:?}");
-	}
 }

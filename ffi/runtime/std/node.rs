@@ -1508,6 +1508,10 @@ impl Home {
 		};
 		// SAFETY: the caller's contract; this waits below until the worker is done with `lent`.
 		unsafe { Worker::lend(&raw const lent) };
+		// The worker is this thread now, so what this one runs meanwhile but a job the worker
+		// waits on, which acts as the worker, acts as another.
+		let stand = rt::Stand::default();
+		let was = ACTING.replace(stand.id());
 		// Once `run` returns, run only what was queued by then, which `done` counts: such as a
 		// free its call made, which Rust ran before it returned. What is queued later the
 		// event loop was told of, so a steady producer can't hold this thread.
@@ -1516,6 +1520,7 @@ impl Home {
 			let woke = spin(|| (done.load(Ordering::Acquire) != 0 || queued()).then_some(()));
 			let end = done.load(Ordering::Acquire);
 			if end != 0 {
+				ACTING.set(was);
 				while self.popped.load(Ordering::Acquire) < end - 1 {
 					let Some(task) = self.pop() else { break };
 					// SAFETY: the caller's contract.

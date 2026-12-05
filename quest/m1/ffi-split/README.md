@@ -17,6 +17,8 @@ Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`):
 - ✅ **Sequencing around open PRs:** start `rust2-ir` / `SourceSpan` decoupling immediately while the five open `std-packages` PRs finish, then split the language crates once [std-packages](/quest/m1/ffi-rs/std-packages/README.md) merges so those PRs do not rebase across moved files while [ffi-refs](/quest/m1/ffi-refs/README.md) implementation benefits from stable backend builds (rejected: splitting all backends immediately ahead of open PRs; waiting until after `ffi-refs`).
 - ✅ **In-repo stable workspace first:** keep the split crates in this repository (stable workspace beside the minimal nightly extractor workspace) with shared differential fixture tests and a thin `rust2-ffi` umbrella CLI until `api.json` stabilizes past `0.x`.
 
+Decided 2026-12-05 (maintainer, `/quest-run`): ✅ `rust2_ir::SourceSpan` keeps `api.json`'s span format (root, file, byte range, file length) without line/col; a standalone census computes line/col from the file when it needs them (rejected: adding line/col to every span now, a schema change to every `api.json` and baseline ahead of any reader).
+
 ## Related
 
 - [Ref and RefMut](/quest/m1/ffi-refs/README.md) - benefits from fast stable backend builds once split

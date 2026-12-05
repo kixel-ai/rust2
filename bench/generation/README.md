@@ -362,7 +362,7 @@ On 2026-12-04, on the same host.
   90,000 `type_implements_trait` and 164,000 `predicate_must_hold_modulo_regions` calls each.
   Collection now keeps each answer, keyed by its typing environment and trait reference or
   clause, none of which holds an inference variable, across passes
-  ([`ffi/src/collect.rs`](../../ffi/src/collect.rs)). Collection went from 4.1 to 4.6 s down
+  ([`ffi/extract/src/collect.rs`](../../ffi/extract/src/collect.rs)). Collection went from 4.1 to 4.6 s down
   to 3.35 to 3.7 s, and each later pass from about 0.34 to 0.24 s. The first pass, which asks
   every question, stays at about 1.5 s. Exporting moq with the same sources, alternating the
   two exporters four times each after one settling run: 6.9 to 8.5 CPU s before and 5.4 to
@@ -403,7 +403,7 @@ recompiles.
   declaring. Of inference's 0.12 s, 0.055 s went to the types each signature spells, which
   compared every type a signature names, and each type inside it, to the foreign future,
   payload future, and payload types, building and interning all three anew at each
-  comparison. Collection now builds them once ([`ffi/src/collect.rs`](../../ffi/src/collect.rs)),
+  comparison. Collection now builds them once ([`ffi/extract/src/collect.rs`](../../ffi/extract/src/collect.rs)),
   and inference takes about 0.07 s of each later pass, 0.17 s of the first (was 0.24 s): about 0.5 s
   less per export. The export of moq is byte-identical, across all 3908 files. Alternating
   the two exporters five times each, at loads of 15 to 37: medians of 6.3 CPU s before and

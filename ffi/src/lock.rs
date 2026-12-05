@@ -12,14 +12,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use rustc_span::{DUMMY_SP, Span};
+use rust2_ir::SourceSpan;
 
 use crate::abi::{Abi, Ty};
 use crate::ir::{Access, Api, Constant, Function, Literal, On, Opaque, Order, Traits, Type};
 use crate::merge::{self, Maps};
 
-/// Each language's public names, keyed by the item's kind and Rust path.
-pub(crate) type Names = BTreeMap<String, BTreeMap<String, String>>;
+pub(crate) use rust2_ir::Names;
 
 /// A generator's names for exported types, translated from C keys to stable item keys.
 pub(crate) fn types(abi: &Abi<'_>, classes: &std::collections::HashMap<String, String>) -> BTreeMap<String, String> {
@@ -153,7 +152,7 @@ pub(crate) fn name_breaks(base: &Names, now: &Names, base_api: &Api, abi: &Abi<'
 			.filter(|(now, _)| now != c)
 			.map(|_| format!("tuple {spelled}"))
 	}));
-	let mut locations: BTreeMap<String, (Span, String)> = index
+	let mut locations: BTreeMap<String, (SourceSpan, String)> = index
 		.entries
 		.iter()
 		.map(|(key, entry)| (key.clone(), (entry.span, entry.what.clone())))
@@ -206,7 +205,10 @@ pub(crate) fn name_breaks(base: &Names, now: &Names, base_api: &Api, abi: &Abi<'
 		.chain(api.functions.iter().map(|f| (&f.home, f.span)))
 		.chain(api.constants.iter().map(|c| (&c.home, c.span)));
 	for krate in &api.crates {
-		locations.insert(format!("crate {krate}"), (DUMMY_SP, format!("crate `{krate}`")));
+		locations.insert(
+			format!("crate {krate}"),
+			(SourceSpan::DUMMY, format!("crate `{krate}`")),
+		);
 	}
 	for (home, span) in homes {
 		locations.insert(
@@ -273,7 +275,7 @@ pub(crate) fn name_breaks(base: &Names, now: &Names, base_api: &Api, abi: &Abi<'
 /// An item the export's API breaks the baseline's at: where, and how.
 pub(crate) struct Break {
 	/// The item's span in the export, or the baseline's if the export lacks it, or none.
-	pub(crate) span: Span,
+	pub(crate) span: SourceSpan,
 	/// The item, then each way it breaks.
 	pub(crate) what: String,
 }
@@ -290,7 +292,7 @@ pub(crate) fn breaks(base: &Api, now: &Api, prefix: &str) -> Vec<Break> {
 		.find_map(|path| path.first());
 	if let Some(root) = root.filter(|root| *root != prefix) {
 		return vec![Break {
-			span: DUMMY_SP,
+			span: SourceSpan::DUMMY,
 			what: format!("library `{root}`: it is now `{prefix}`, which every path and C name starts with"),
 		}];
 	}
@@ -305,7 +307,7 @@ pub(crate) fn breaks(base: &Api, now: &Api, prefix: &str) -> Vec<Break> {
 		.collect();
 	for target in &dropped {
 		breaks.push(Break {
-			span: DUMMY_SP,
+			span: SourceSpan::DUMMY,
 			what: format!("target `{target}`: the export no longer serves it; give it as a --target"),
 		});
 	}
@@ -319,7 +321,9 @@ pub(crate) fn breaks(base: &Api, now: &Api, prefix: &str) -> Vec<Break> {
 			// Where it was, else the type it was a member of.
 			let span = match ours.span.is_dummy() {
 				false => ours.span,
-				true => (ours.owner.as_ref().and_then(|owner| now.entries.get(owner))).map_or(DUMMY_SP, |o| o.span),
+				true => {
+					(ours.owner.as_ref().and_then(|owner| now.entries.get(owner))).map_or(SourceSpan::DUMMY, |o| o.span)
+				}
 			};
 			breaks.push(Break { span, what });
 			continue;
@@ -392,7 +396,7 @@ struct Entry<'a> {
 	what: String,
 	/// Its C name, the one every other is made from.
 	c: String,
-	span: Span,
+	span: SourceSpan,
 	on: On,
 	/// A method's type's key.
 	owner: Option<String>,
@@ -404,7 +408,7 @@ struct Index<'a> {
 	entries: BTreeMap<String, Entry<'a>>,
 	/// Each tuple's struct by its Rust spelling: its C name, and a function that takes or
 	/// returns it.
-	tuples: BTreeMap<String, (String, Span)>,
+	tuples: BTreeMap<String, (String, SourceSpan)>,
 	/// Whether a call can fail a check of each object's handle, which gives each call
 	/// taking it a status.
 	checked: Vec<bool>,
@@ -510,8 +514,13 @@ impl<'a> Index<'a> {
 			};
 			entries.insert(format!("const {}", shown(&constant.path)), entry);
 		}
-		let mut tuples: BTreeMap<String, (String, Span)> = (abi.tuples.iter())
-			.map(|(c, elements)| (abi.spell(&Type::Tuple(elements.clone())), (c.clone(), DUMMY_SP)))
+		let mut tuples: BTreeMap<String, (String, SourceSpan)> = (abi.tuples.iter())
+			.map(|(c, elements)| {
+				(
+					abi.spell(&Type::Tuple(elements.clone())),
+					(c.clone(), SourceSpan::DUMMY),
+				)
+			})
 			.collect();
 		// Each item that names a type, with its span: a function by its signature, a
 		// record or enum by its fields.
@@ -947,7 +956,7 @@ mod tests {
 			functions: vec![Function {
 				path: vec!["lock".into(), "check".into()],
 				shown: vec!["lock".into(), "check".into()],
-				span: DUMMY_SP,
+				span: SourceSpan::DUMMY,
 				on: On::ALL,
 				docs: String::new(),
 				deprecated: None,
@@ -992,7 +1001,7 @@ mod tests {
 				outside: 1,
 			},
 			args: vec![],
-			span: DUMMY_SP,
+			span: SourceSpan::DUMMY,
 			on: On::ALL,
 			docs: String::new(),
 			deprecated: None,
@@ -1018,7 +1027,7 @@ mod tests {
 				krate: "lock".into(),
 				outside: 1,
 			},
-			span: DUMMY_SP,
+			span: SourceSpan::DUMMY,
 			on: On::ALL,
 			docs: String::new(),
 			deprecated: None,
@@ -1145,7 +1154,7 @@ mod tests {
 				outside: 1,
 			},
 			args: vec![],
-			span: DUMMY_SP,
+			span: SourceSpan::DUMMY,
 			on: On::ALL,
 			docs: String::new(),
 			deprecated: None,
@@ -1241,7 +1250,7 @@ mod tests {
 				outside: 1,
 			},
 			args: vec![],
-			span: DUMMY_SP,
+			span: SourceSpan::DUMMY,
 			on: On::ALL,
 			docs: String::new(),
 			deprecated: None,
