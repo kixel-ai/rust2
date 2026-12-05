@@ -33,7 +33,7 @@ declare -A scope=(
     # which any diff can move, in about a second.
     [quest]=''
     # dispatch's tests copy the root manifest, whose globbed members it reads.
-    [sh]='^(sh/(dispatch|coverage)\.test\.py|Cargo\.toml$)'
+    [sh]='^(sh/((dispatch|coverage|cut)\.test|cut)\.py|Cargo\.toml$)'
     # The binding release builder's inputs and rust2-std, with the licenses it ships, and the std
     # packages' files beside it (`runtime/std.h`, `std.hpp`, `std.py`, `rust2_std/`, `go/std/`), whose versions it checks.
     [package]='^(ffi/(release/|runtime/(std|go/std|rust2_std/))|LICENSE-)'
@@ -204,6 +204,7 @@ check_ts() { just ts "$([[ "$action" == ci ]] && echo lint || echo check)"; }
 test_sh() {
     python3 -I sh/dispatch.test.py
     python3 -I sh/coverage.test.py
+    python3 -I sh/cut.test.py
 }
 test_package() {
     python3 -I ffi/release/test_package.py

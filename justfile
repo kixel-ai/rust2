@@ -44,6 +44,11 @@ ci $BASE="":
 ci-select $BASE="":
     sh/dispatch.sh ci "$BASE" --query
 
+# Open the PR promoting SHA (default: origin/main's tip) into release, or print it with --dry-run.
+[positional-arguments]
+cut *args:
+    python3 -I sh/cut.py "$@"
+
 # Lint and test every module.
 gate:
     sh/dispatch.sh ci --all
