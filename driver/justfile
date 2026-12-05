@@ -44,10 +44,6 @@ lean *args:
 lean-kio *args:
     lean/compare/kio.sh {{ args }}
 
-# Prove kio's WithinCredit and options_rank_below with Verus on the Rust, in kio's own `.#verus` shell; Linux only.
-verus-kio:
-    lean/compare/verus-kio.sh
-
 # Translate the fixture's cases with rust2-lean, and diff them against native Rust; needs `nix develop .#lean`.
 lean-fixture *args:
     lean/compare/fixture.sh {{ args }}

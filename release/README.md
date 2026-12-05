@@ -139,8 +139,6 @@ None is needed. A workspace may add, in its root `Cargo.toml`:
 groups = { kuic = ["kuic", "kuic-sock", "kongest"], kio = ["kio", "kio-macros"] }
 # Run by the bumper after it edits manifests.
 post-bump = ["just", "rs", "cargo-nix"]
-# Gates a direct patch push and every publish.
-pre-release = ["quest", "check", "--release"]
 # An external API checker, for what rustdoc cannot see.
 check = ["just", "api-diff", "--json"]
 ```

@@ -3172,6 +3172,16 @@ pub async fn local_later(n: u32) -> u32 {
 	*n * 2
 }
 
+/// `n` doubled after a yield, or, when `n` is 0, a `NotFound` I/O error: a future whose
+/// error is an object handle, which a poll writes.
+pub async fn found_later(n: u32) -> std::io::Result<u32> {
+	yielded(0).await;
+	match n {
+		0 => Err(std::io::Error::new(std::io::ErrorKind::NotFound, "none")),
+		n => Ok(n * 2),
+	}
+}
+
 /// What a poll registers that is not `Send`, as `Waiter` is but through an `Rc`: a future
 /// polling with one keeps it between polls, so is not `Send` either.
 pub struct LocalWaiter(std::rc::Rc<Waker>);

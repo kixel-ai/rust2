@@ -3279,7 +3279,10 @@ def go_modules(info, export, libs, out):
     requires, archives = [], []
     for archive, platform in sorted(platforms.items()):
         link = links[archive]
-        native = f"{base}/internal/{platform}{suffix}"
+        # The release in the path, so each binding release requires its own archives alone: Go
+        # keeps the highest version of one module any requirement names, so a downgraded binding
+        # would otherwise link the newer archives a tidied go.mod still requires.
+        native = f"{base}/internal/{version}/{platform}{suffix}"
         requires.append(f"\t{native} {version}\n")
         constraint = " && ".join(link["tags"].split(","))
         files[f"rt/link_{platform}.go"] = f'//go:build {constraint}\n\npackage rt\n\nimport _ "{native}"\n'.encode()
@@ -3287,7 +3290,7 @@ def go_modules(info, export, libs, out):
         native_files = {**notices, "go.mod": f"module {native}\n\ngo 1.24\n".encode(), "archive.go": source.encode(),
                         archive: (libs / archive).read_bytes()}
         archives.append(write_go_module(native, version, native_files, out, info["epoch"]))
-    # Each archive module is a direct dependency, released at the binding's version, and so is
+    # Each archive module is a direct dependency, at its one version, the binding's, and so is
     # rust2-std's, at this checkout's version, which std.yml tagged first and a tagged build
     # checks for.
     mod = files["go.mod"].decode()
@@ -5741,9 +5744,6 @@ def main():
                    help="android, run on the device adb reaches, or ios, on a simulator it boots")
     p.add_argument("--check", help="a directory holding check.ts beside the modules it imports")
     p.add_argument("--native", help="a directory holding the example built for the device, whose output the check must print")
-    p = sub.add_parser("digest", help="print the hash of the generated bindings")
-    p.add_argument("--manifest-path", required=True)
-    p.add_argument("--export", required=True)
     p = sub.add_parser("swift", help="write the XCFramework ZIP and the package around it")
     p.add_argument("--manifest-path", required=True)
     p.add_argument("--export", required=True)
@@ -5862,6 +5862,7 @@ def main():
     p.add_argument("--scope", help="the npm scope of the crate's web and React Native packages, and the web's JSR one, without its @; without it, neither ships")
     p.add_argument("--maven-group", help="the Maven groupId of the crate's Kotlin binding, a namespace you hold on Central; without it, none ships")
     args = parser.parse_args()
+    pairs = lambda items: dict(item.split("=", 1) for item in items)  # noqa: E731
     # winapi links MinGW import libraries of its own, from cargo's registry, where nothing
     # linking the Go module's static library finds them: the system's serve every check and
     # build, so the export's #cgo lines and rustc agree on them.
@@ -5898,16 +5899,12 @@ def main():
     elif args.command == "consume-web":
         consume_web(args.dist, args.check, args.native, args.chrome)
     elif args.command == "react-native":
-        pairs = lambda items: dict(item.split("=", 1) for item in items)  # noqa: E731
         print(react_native_package(facts(args.manifest_path), args.manifest_path, args.export, args.android, pairs(args.lib),
                                    pairs(args.native), args.scope, args.sbom, args.std, args.out))
     elif args.command == "consume-react-native":
         consume_react_native(args.dist, args.platform, args.check, args.native)
-    elif args.command == "digest":
-        print(digest(args.export, facts(args.manifest_path)["lib"]))
     elif args.command == "swift":
         info = facts(args.manifest_path)
-        pairs = lambda items: dict(item.split("=", 1) for item in items)  # noqa: E731
         swift(info, args.export, pairs(args.lib), pairs(args.native), args.out)
         release_manifest(args.out, args.url)
     elif args.command == "privacy-check":

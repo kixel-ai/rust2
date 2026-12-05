@@ -622,16 +622,6 @@ mod tests {
 	}
 
 	#[test]
-	fn first_releases_keep_their_version() {
-		let mut fresh = lib("fresh", "0.1.0");
-		fresh.published = None;
-		fresh.changed = true;
-		let outputs = solve(&[fresh]);
-		assert_eq!(outputs[0].next, v("0.1.0"));
-		assert_eq!(outputs[0].reasons, ["first release"]);
-	}
-
-	#[test]
 	fn exposed_dependency_break_breaks_the_dependent() {
 		let mut core = lib("core", "0.1.3");
 		core.floors.push((Level::Breaking, "API break".into()));

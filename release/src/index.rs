@@ -173,12 +173,6 @@ fn dl(template: &str, name: &str, entry: &Entry) -> String {
 	}
 	// The index's own paths are lowercase; `{prefix}` keeps the name's case and
 	// `{lowerprefix}` does not, as Cargo expands them.
-	let prefix = |name: &str| match name.len() {
-		1 => "1".to_string(),
-		2 => "2".to_string(),
-		3 => format!("3/{}", &name[..1]),
-		_ => format!("{}/{}", &name[..2], &name[2..4]),
-	};
 	template
 		.replace("{crate}", name)
 		.replace("{version}", &entry.vers.to_string())
@@ -198,11 +192,16 @@ pub fn latest(entries: &[Entry]) -> Option<&Entry> {
 /// A crate's file in the sparse index layout, lowercased as the index stores it.
 fn path(name: &str) -> String {
 	let lower = name.to_ascii_lowercase();
+	format!("{}/{lower}", prefix(&lower))
+}
+
+/// The sparse index's directory for a name, keeping its case.
+fn prefix(name: &str) -> String {
 	match name.len() {
-		1 => format!("1/{lower}"),
-		2 => format!("2/{lower}"),
-		3 => format!("3/{}/{lower}", &lower[..1]),
-		_ => format!("{}/{}/{lower}", &lower[..2], &lower[2..4]),
+		1 => "1".to_string(),
+		2 => "2".to_string(),
+		3 => format!("3/{}", &name[..1]),
+		_ => format!("{}/{}", &name[..2], &name[2..4]),
 	}
 }
 
