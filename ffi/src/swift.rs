@@ -1118,9 +1118,13 @@ impl<'a> Gen<'a> {
 			named.push(("Hash", "hash(into:)"));
 			members.push("hash(into:)".to_string());
 			let combine = |r: &str| format!("hasher.combine({r})");
+			// `Hashable`'s witness only beside `PartialEq`; else no protocol's, so it throws.
+			let (throws, hash) = match t.eq {
+				true => ("", trap(unary("hash", &combine))),
+				false => (throws, unary("hash", &combine)),
+			};
 			body.push(format!(
-				"\t/// Rust's `Hash`, agreeing with `==`.\n\tpublic func hash(into hasher: inout Swift.Hasher) {{\n\t\t{}\n\t}}\n",
-				trap(unary("hash", &combine))
+				"\t/// Rust's `Hash`, agreeing with `==`.\n\tpublic func hash(into hasher: inout Swift.Hasher){throws} {{\n\t\t{hash}\n\t}}\n"
 			));
 		}
 		if t.default {

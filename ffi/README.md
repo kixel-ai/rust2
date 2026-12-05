@@ -415,7 +415,7 @@ in the [generation benchmark](../bench/generation/README.md).
   has `_drop`, which drops the value at once, as a move out would, and leaves the handle to
   `_free`: a later call fails with `STD_STATUS_MOVED`, a second drop does nothing,
   and one while a call or future borrows the value fails with
-  `STD_STATUS_BORROWED`. An object's `_clone`, `_eq`, `_hash`, `_to_string`, and
+  `STD_STATUS_BORROWED`. An object's `_clone`, `_eq`, `_hash`, `_cmp`, `_partial_cmp`, `_to_string`, and
   `_debug` take a `status` too, as do a record's or data enum's when it holds a handle. A setter borrows as `&mut T` and takes
   its value as `T`, so it writes the value the handle holds, or the one Rust lent it,
   while a getter's copy is C's own: a nested field is got, set, and set back. A type
@@ -1304,7 +1304,8 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   noncopyable struct if `Send`, since it only moves. A record, enum, or tuple struct is
   `Sendable` only if each handle it holds is, so Swift's compiler keeps the others on one
   task, and a use on another thread anyway, as after a suspension that resumed elsewhere,
-  throws a `CheckError`. A type thrown as an error is `Sendable` unchecked, since
+  throws a `CheckError`, or traps in a protocol's member, as Checks says. A type thrown as
+  an error is `Sendable` unchecked, since
   `Swift.Error` requires it. A future that is not `Send` made from none lives on a home, so
   any executor awaits it.
 - **Checks**: a borrow or move Rust's rules refuse at run time, such as a borrow of a value
