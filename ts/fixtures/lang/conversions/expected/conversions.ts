@@ -11516,7 +11516,7 @@ export function bytePlaces(_kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): v
 	rs.byteVecPush(out, _47);
 	Header.put(h, out);
 	const borrowed3 = h;
-	const s: rs.ByteSlice = h.payload === undefined ? rs.byteSliceFrom(new Uint8Array(0)) : (mirror3 = rs.byteMirror(rs.place(() => borrowed3.payload as rs.u8, (value3) => borrowed3.payload = value3))).s;
+	const s: rs.ByteSlice = h.payload === undefined ? rs.byteSliceFrom(new Uint8Array(0)) : (mirror3 = rs.byteMirror(rs.place<rs.u8>(() => borrowed3.payload as rs.u8, (value3) => borrowed3.payload = value3))).s;
 	const _60: rs.u8 = s.length & 0xff;
 	rs.byteVecPush(out, _60);
 	const _64: rs.u8 = at(7);

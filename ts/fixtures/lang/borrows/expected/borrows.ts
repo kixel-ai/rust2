@@ -544,7 +544,7 @@ export function maps(data: rs.ByteSlice, out: rs.ByteVec): void {
 		} else if (_29 === 3) {
 			const _170: rs.RefCell<Parts.Parts> = rs.refCellBorrowMut(parts);
 			const _169: rs.Result<rs.RefCell<rs.u16>, rs.RefCell<Parts.Parts>> = rs.refMutFilterMap(_170, ((p11: Parts.Parts): rs.Place<rs.u16> | undefined => {
-				return p11.maybe === undefined ? undefined : rs.place(() => p11.maybe as rs.u16, (value5) => p11.maybe = value5);
+				return p11.maybe === undefined ? undefined : rs.place<rs.u16>(() => p11.maybe as rs.u16, (value5) => p11.maybe = value5);
 			})(_170.value));
 			if (_169.ok) {
 				const m: rs.RefCell<rs.u16> = _169.value;
@@ -854,7 +854,7 @@ export function tries(data: rs.ByteSlice, out: rs.ByteVec): void {
 		if (_23 === 0) {
 			const _26: rs.RefCell<Parts.Parts> = rs.refCellBorrowMut(parts);
 			const _28: (a0: Parts.Parts) => rs.Result<rs.Place<rs.u16>, Noisy.Noisy> = (p9: Parts.Parts): rs.Result<rs.Place<rs.u16>, Noisy.Noisy> => {
-				const _39: rs.Place<rs.u16> | undefined = p9.maybe === undefined ? undefined : rs.place(() => p9.maybe as rs.u16, (value3) => p9.maybe = value3);
+				const _39: rs.Place<rs.u16> | undefined = p9.maybe === undefined ? undefined : rs.place<rs.u16>(() => p9.maybe as rs.u16, (value3) => p9.maybe = value3);
 				if (_39 === undefined) {
 					const _82: rs.u8 = op;
 					return rs.Err(new Noisy.Noisy(_82, rs.arcClone(log)));

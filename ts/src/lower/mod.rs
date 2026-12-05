@@ -1885,7 +1885,7 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 				library::Std::Duration => Type::Rs("Duration", vec![]),
 				library::Std::TypeId => Type::Rs("TypeId", vec![]),
 				library::Std::Layout => {
-					self.err(span, "`std::alloc::Layout` is not supported");
+					self.err(span, format!("`{}` is not supported", Ty::new_adt(tcx, adt, args)));
 					Type::Builtin("never")
 				}
 				library::Std::Location => Type::Rs("Location", vec![]),

@@ -398,7 +398,7 @@ export function slots$String(data: rs.ByteSlice, out: rs.ByteVec): void {
 					const _45: rs.u8 = n ^ (_38[0] & 0xff);
 					const uninit3 = _38[1];
 					uninit3.v = of$spare_Item_String(_45);
-					uninit3;
+					uninit3.v;
 				}
 				const _48: rs.Vec<rs.String> = v;
 				const _49: rs.usize = rs.usizeAdd(len, k);
@@ -464,7 +464,7 @@ export function slots$String(data: rs.ByteSlice, out: rs.ByteVec): void {
 					const _100: rs.u8 = ~n & 0xff;
 					const uninit = _95;
 					uninit.v = of$spare_Item_String(_100);
-					uninit;
+					uninit.v;
 					const _102: rs.String = _95.v;
 					put$spare_Item_String(_102, out);
 					undefined;
@@ -477,7 +477,7 @@ export function slots$String(data: rs.ByteSlice, out: rs.ByteVec): void {
 				if (_105 !== undefined) {
 					const uninit2 = _105;
 					uninit2.v = of$spare_Item_String(n);
-					uninit2;
+					uninit2.v;
 					let swapped: rs.Vec<rs.String> = new rs.Vec();
 					const _114: rs.Vec<rs.String> = v;
 					const swapped2 = rs.replaceIn(_114, swapped);

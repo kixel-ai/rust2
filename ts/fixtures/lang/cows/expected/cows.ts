@@ -417,7 +417,7 @@ export function variants(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		const kept2: rs.StrCow = rs.strCowClone(e.v);
 		if (e.v instanceof rs.Borrowed) {
 			const borrowed = e.v as rs.Borrowed<string>;
-			repointStr(rs.place(() => borrowed.slice as string, (value) => borrowed.slice = value), rest);
+			repointStr(rs.place<string>(() => borrowed.slice as string, (value) => borrowed.slice = value), rest);
 			const _392: string = borrowed.slice;
 			put(out, _392);
 			borrowed.slice = first;
@@ -908,7 +908,7 @@ export function slices(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		const kept2: rs.Cow<rs.u16> = rs.cowClone(e.v);
 		if (e.v instanceof rs.Borrowed) {
 			const borrowed = e.v as rs.Borrowed<rs.Slice<rs.u16>>;
-			repoint$u16(rs.place(() => borrowed.slice as rs.Slice<rs.u16>, (value) => borrowed.slice = value), half);
+			repoint$u16(rs.place<rs.Slice<rs.u16>>(() => borrowed.slice as rs.Slice<rs.u16>, (value) => borrowed.slice = value), half);
 			const _323: rs.u8 = borrowed.slice.length & 0xff;
 			rs.byteVecPush(out, _323);
 			const _329: rs.usize = v.items.length;
@@ -1201,7 +1201,7 @@ export function bytes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		rs.byteVecExtendFromSlice(out, _105);
 		e.v = made(data, !owned);
 		if (e.v instanceof rs.ByteSlice) {
-			repoint$u8(rs.place(() => (e.v as rs.ByteSlice) as rs.ByteSlice, (value) => (e.v as rs.ByteSlice) = value), half);
+			repoint$u8(rs.place<rs.ByteSlice>(() => (e.v as rs.ByteSlice) as rs.ByteSlice, (value) => (e.v as rs.ByteSlice) = value), half);
 		} else {
 			rs.byteVecTruncate(e.v as rs.ByteVec, 1);
 		}

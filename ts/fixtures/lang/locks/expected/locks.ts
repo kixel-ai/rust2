@@ -1364,7 +1364,7 @@ export function guarded(data: rs.ByteSlice, out: rs.ByteVec): void {
 		} else if (_18 === 3) {
 			const _56: Held.Held<rs.u8 | undefined> = Shared.lock$Option_u8(slot);
 			const _54: rs.Place<rs.u8 | undefined> = Held.derefMut$ops_DerefMut_Option_u8(_56);
-			const _53: rs.Place<rs.u8> | undefined = _54.v === undefined ? undefined : rs.place(() => _54.v as rs.u8, (value) => _54.v = value);
+			const _53: rs.Place<rs.u8> | undefined = _54.v === undefined ? undefined : rs.place<rs.u8>(() => _54.v as rs.u8, (value) => _54.v = value);
 			if (_53 !== undefined) {
 				const _61: rs.u8 = _53.v;
 				_53.v = rs.u8WrappingAdd(_61, op);
