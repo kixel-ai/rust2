@@ -374,7 +374,7 @@ func script() throws {
 		try hang.set("json", Json.parse("1"))
 		expect(false, "a reserved section is an error")
 	} catch let e as HangError {
-		expect("\(e)" == "reserved catalog section: json", "a reserved section is hang's error")
+		expect(try! e.description == "reserved catalog section: json", "a reserved section is hang's error")
 	}
 
 	// moq-tokio's terminal connect errors, which moq-net's `Error` shares no names with.
