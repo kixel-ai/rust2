@@ -118,6 +118,8 @@ mod tests {
 			"![image][img] and ![`alt`](a.png \"title\")\n\n[img]: <a\\>b.png> \"t\"",
 			"```\nlet x = 1;\n```\n\n```text,no_run\nok\n```\n\n    indented();\n\n> quote\n\n<div>html</div>",
 			"Line  \nbreak\\\nand *em* **strong** `code` [broken] [also broken][nowhere].",
+			// Reference labels fold case as rustc's unicase release does.
+			"[manual][\u{fb03}]\n\n[iff]: https://a.example/iff\n[ffi]: https://a.example/ffi",
 		];
 		for text in docs {
 			let ours: Vec<String> = rust2_ir::doc::pulldown_cmark::Parser::new_ext(text, rust2_ir::doc::options())
