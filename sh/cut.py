@@ -10,6 +10,7 @@ Run from the repository root; `just cut` does.
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -113,7 +114,10 @@ def main():
     title = f"chore(release): promote main at {sha[:12]}"
     text = body(sha, preview("origin/release", sha))
     # main's tree atop release, so a backport's conflicting lines resolve toward main and the
-    # queue's merge leaves release holding exactly main's tree.
+    # queue's merge leaves release holding exactly main's tree. Dated as the main commit, so a
+    # rerun after a failed `gh pr create` rebuilds the commit it pushed.
+    date = git("show", "-s", "--format=%cI", sha).stdout.strip()
+    os.environ.update(GIT_AUTHOR_DATE=date, GIT_COMMITTER_DATE=date)
     promotion = git("commit-tree", f"{sha}^{{tree}}", "-p", "origin/release", "-p", sha, "-m", title).stdout.strip()
     branch = f"promote/{sha}"
     print(f"{title}\n\n{text}", end="")

@@ -52,9 +52,9 @@ class CutTests(unittest.TestCase):
         self.git("commit", "-q", "--allow-empty", "-m", "change")
         return self.git("rev-parse", "HEAD")
 
-    def cut(self, *args):
+    def cut(self, *args, env=None):
         return subprocess.run([sys.executable, "-I", str(CUT), "--dry-run", *args], cwd=self.repo,
-                              env=self.env, capture_output=True, text=True)
+                              env={**self.env, **(env or {})}, capture_output=True, text=True)
 
     def test_lists_changed_versions(self):
         self.commit(std={"c": "0.1.1", "go": "2.0.0", "web": "0.2.0"}, kla="0.4.0")
@@ -104,6 +104,9 @@ class CutTests(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", f"{promotion}^{{tree}}"), self.git("rev-parse", f"{sha}^{{tree}}"))
         self.assertEqual(self.git("rev-parse", f"{promotion}^1", f"{promotion}^2").split(),
                          [self.git("rev-parse", "origin/release"), sha])
+        # A rerun, as after a failed `gh pr create`, builds the commit it already pushed.
+        later = {"GIT_AUTHOR_DATE": "2030-01-01T00:00:00Z", "GIT_COMMITTER_DATE": "2030-01-01T00:00:00Z"}
+        self.assertEqual(self.cut(env=later).stderr.split()[-3], promotion)
 
     def test_refuses_a_commit_off_main(self):
         self.git("checkout", "-q", "-b", "topic")
