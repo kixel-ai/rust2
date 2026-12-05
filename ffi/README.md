@@ -1802,7 +1802,11 @@ fails.
   Rust holds an implementation, a closure, or a reader of the isolate, each call into Rust, a
   future's poll and `cancel()` included, runs on a thread of its own, acting as the
   caller's for the handles it borrows, while the isolate's thread runs what Rust calls
-  into Dart meanwhile. Any other call runs on the isolate's thread, since nothing it waits
+  into Dart meanwhile, acting as another thread but in a call the worker waits on: a close
+  the worker's drop runs while the worker still runs finds a handle the worker borrows
+  `Thread`-borrowed, and one run after it returns finds it free. Once
+  the isolate exits, a call another thread queued for it, or queues later, aborts rather
+  than wait forever. Any other call runs on the isolate's thread, since nothing it waits
   on can call into Dart. A leaf, as Python keeps the GIL across, is a leaf call (`isLeaf`)
   to the C function on the isolate's thread, with no hop and no arena: a field read costs
   13 ns, against 31, and against 2 us while Rust holds a closure, and `demand.start()` 16,
@@ -2191,8 +2195,10 @@ target but wasm32's, whose layouts its TypeScript reads.
   waker, or reader from any. Such a call from another thread waits in a queue, as Dart's
   does: the event loop runs it, through a thread-safe function, and so does a call from
   JavaScript waiting in Rust, which runs on a worker thread while JavaScript holds a token
-  Rust may call from another thread. The worker and JavaScript's thread each spin 20 µs
-  for the other before parking, so such a call costs a handoff through shared memory, not
+  Rust may call from another thread. The worker acts as JavaScript's thread for the
+  handles it borrows, and JavaScript's thread acts as another meanwhile but in a call the
+  worker waits on, so no two running threads share an identity. The worker and
+  JavaScript's thread each spin 20 µs for the other before parking, so such a call costs a handoff through shared memory, not
   a thread's wake. A wake and a drop from another thread queue the same
   way without waiting. A value or future that is not `Send` lives on a home, as a call may
   run on a worker; what a home's call queues for JavaScript, such as a wake its poll makes,

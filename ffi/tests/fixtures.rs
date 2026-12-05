@@ -4870,6 +4870,7 @@ fn api_dart() {
 			"outlived",
 			"Bad state: api_Meter_count: a handle lent from another outlived it",
 		),
+		("isolate exited", "the Dart isolate it calls into has exited"),
 	] {
 		let output = dart_run(&exe, &[case]).output().unwrap();
 		failed(&output, &format!("Dart {case}"));
