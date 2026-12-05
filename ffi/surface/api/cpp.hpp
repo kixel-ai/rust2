@@ -575,6 +575,7 @@ namespace api {
 		static ::api::Tally new_();
 		RUST2_FFI_CALLABLE ::std::uint32_t bump() const;
 		RUST2_FFI_CALLABLE ::api::Tally_bump_later_future bump_later() const;
+		RUST2_FFI_CALLABLE ::std::uint32_t hold_dropping(::std::unique_ptr<::api::Log> log, const ::api::Barrier &barrier) const;
 	};
 	class RUST2_FFI_CONSUMABLE Tallies {
 		RUST2_FFI_UNCONSUMED Tallies(Tallies &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -802,6 +803,13 @@ namespace api {
 		RUST2_FFI_CALLABLE ::std::uint64_t count() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t steps() const;
 		RUST2_FFI_CALLABLE ::std::uint32_t locals() const;
+	};
+	class RUST2_FFI_CONSUMABLE Barrier {
+		RUST2_FFI_UNCONSUMED Barrier(Barrier &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Barrier &operator=(Barrier &&other) noexcept = default;
+		static Barrier default_();
+		static ::api::Barrier new_();
+		RUST2_FFI_CALLABLE void open() const;
 	};
 	class RUST2_FFI_CONSUMABLE Hooked {
 		RUST2_FFI_UNCONSUMED Hooked(Hooked &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -2120,6 +2128,8 @@ namespace api {
 	inline ::std::uint8_t clash_audio_encoder_finish_();
 	inline ::std::uint32_t emit_from_thread(::std::unique_ptr<::api::Log> log, ::api::input lines);
 	inline ::api::emit_later_future emit_later(::std::unique_ptr<::api::Log> log, ::api::input lines);
+	inline void log_released(::std::unique_ptr<::api::Log> log, ::api::input line);
+	inline void release_logs();
 	inline ::api::log_on_drop_future log_on_drop(::std::unique_ptr<::api::Log> log);
 	inline ::api::waker log_waker(::std::unique_ptr<::api::Log> log);
 	template <class F0> inline void hook(F0 &&f);
@@ -2446,6 +2456,7 @@ namespace api {
 	class LogThread;
 	class Pinned;
 	class Guarded;
+	class Barrier;
 	class Hooked;
 	class Forged;
 	class Part;

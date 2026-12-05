@@ -8,7 +8,7 @@ Non-goals: refusing `&'static str` / `&'static [u8]` parameters at export or cap
 
 ## Plan
 
-Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`): ✅ harden these three agent-caller runtime traps in `m1` after [ffi-acting-thread-race](/quest/m0/ffi-acting-thread-race.md) settles `node.rs` and `lib.rs` (rejected: leaving them as unscheduled issues).
+Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`): ✅ harden these three agent-caller runtime traps in `m1` after the Node/Dart `ACTING` fix ([kixel-ai/rust2#1372](https://github.com/kixel-ai/rust2/pull/1372)) settles `node.rs` and `lib.rs` (rejected: leaving them as unscheduled issues).
 
 - **Actionable `Status` diagnostics (`ffi/runtime/std/lib.rs` and language runtimes):**
   - Surface the host-language type and method name (not the raw C symbol `<prefix>_...`) when raising `CheckError` / `Status` exceptions across bindings.
@@ -18,7 +18,3 @@ Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`): ✅ harden these thre
 - **Explicit `&'static str` / `&'static [u8]` interning wrappers (`ffi/runtime/std/lib.rs`, `ffi/src/`):**
   - Today `rt::intern` / `rt::intern_bytes` deduplicate by content behind a global `Mutex<BTreeSet>`, growing without bound on distinct dynamic inputs while exposing the same parameter type as `&str` / `&[u8]`. Keep exporting `&'static str` / `&'static [u8]` (preserving `ffi/fixtures/api/src/lib.rs:1207`) and never fail inside a bound call with a process-wide cap. Instead, expose explicit `std.StaticStr` / `std.StaticBytes` wrappers (matching [AGENTS.md](/AGENTS.md)'s check-once explicit conversion rule) so callers explicitly intern once at construction, see the permanent allocation at the conversion site, and reuse the constructed static values across infallible Rust calls. Treat switching existing `&'static str`/`&'static [u8]` binding signatures (such as `RustlsPkiTypesCertificateDer.fromSlice(Uint8List)` in Dart) to `StaticStr`/`StaticBytes` as a versioned breaking binding change and make `--baseline` detect the signature change against pre-wrapper baselines.
 - Cover each with regression tests (multi-worker Node test, diagnostic message assertion, and `&'static` interning behavior test).
-
-## Required
-
-- [Fix Node/Dart ACTING thread-ID race, JSI foreign-thread execution, and Dart teardown deadlock](/quest/m0/ffi-acting-thread-race.md) - settles `node.rs` and `lib.rs` concurrency first
