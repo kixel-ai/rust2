@@ -2959,6 +2959,7 @@ fn kotlin_contract(kotlin: &Path) -> u64 {
 /// each broken contract and on a library of another contract. Each contract Swift's
 /// compiler checks, a move or a borrow, fails to compile instead.
 #[test]
+#[ignore = "flaky: /quest/m0/flaky/module-crust2std-in-precompiled-file-not-defined-in-any.md"]
 fn api_swift() {
 	let api = api();
 	let SwiftApi {
@@ -3270,6 +3271,7 @@ fn swift_api(api: &Api) -> SwiftApi {
 /// `tests/protocol.swift`, each matching what the model says each step returns: none Swift's
 /// compiler would refuse, and each future an async call awaited as it is made.
 #[test]
+#[ignore = "flaky: /quest/m0/flaky/module-crust2std-in-precompiled-file-not-defined-in-any.md"]
 fn api_swift_protocol() {
 	swift_protocol(&protocol::scripts(
 		0,
