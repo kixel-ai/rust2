@@ -4,15 +4,15 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-use rustc_span::Span;
+use rust2_ir::SourceSpan;
 
 use crate::abi::Clash;
-use crate::collect::{Refusal, Report};
 use crate::ir::{Access, Api, Function};
+use rust2_ir::report::{Refusal, Report};
 
 /// The census of the facade as Markdown, Swift's refusals among the rest; `at` locates a
 /// span.
-pub(crate) fn render(api: &Api, collected: &Report, clashes: &[Clash], at: &dyn Fn(Span) -> String) -> String {
+pub(crate) fn render(api: &Api, collected: &Report, clashes: &[Clash], at: &dyn Fn(SourceSpan) -> String) -> String {
 	let records = &api.records;
 	let enums = &api.enums;
 	let objects: Vec<_> = api.objects.iter().filter(|o| !o.foreign).collect();
