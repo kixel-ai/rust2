@@ -155,7 +155,8 @@ impl<'tcx> Translator<'_, 'tcx> {
 			tcx.hir_body_owners()
 				.filter(move |&def_id| matches!(tcx.def_kind(def_id), DefKind::Fn | DefKind::AssocFn))
 		};
-		// A derived impl comes along only when called or printable, as in translation.
+		// A derived impl comes along only when called or printable, as in translation. Any
+		// macro's counts, built in or not: this picks what the census lowers, not what it means.
 		for path in &t.config.printable {
 			t.printable(path);
 		}
@@ -163,7 +164,7 @@ impl<'tcx> Translator<'_, 'tcx> {
 			.map(LocalDefId::to_def_id)
 			.filter(|&def_id| {
 				!tcx.impl_of_assoc(def_id)
-					.is_some_and(|imp| rust2_driver::builtin_derived(tcx, imp))
+					.is_some_and(|imp| tcx.is_automatically_derived(imp))
 					&& !t.bound(def_id)
 			})
 			.collect();
