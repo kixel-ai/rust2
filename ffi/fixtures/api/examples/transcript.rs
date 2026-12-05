@@ -365,6 +365,18 @@ fn main() {
 	println!("shifted {} {}", shifted.millis(), shifted == moment.after(500));
 	println!("wrapped {} {}", moment.after(u64::MAX).millis(), moment == shifted);
 
+	// A `Clone` or `PartialEq` merely claiming to be derived runs as Rust's: no copy shares a
+	// handle in place of the clone, and no comparison of bytes stands in for the equality.
+	let fudged = api::Fudged::new(1);
+	println!("fudged {} {}", fudged.clone().n(), fudged.n());
+	let loose = api::Loose::new(1, 2);
+	println!(
+		"loose {} {} {}",
+		loose == api::Loose::new(1, 3),
+		loose == api::Loose::new(2, 2),
+		loose.tag()
+	);
+
 	// A value with padding, or bytes that vary, is a handle, as no table says where padding is.
 	let gap = api::Gap::new(7, 3);
 	println!("gap {} {}", gap.sum(), gap == api::Gap::new(7, 3));

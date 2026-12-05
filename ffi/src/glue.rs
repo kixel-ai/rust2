@@ -37,6 +37,13 @@ pub(crate) fn runtime(key: &str) -> String {
 /// `<prefix>_std_abi()` against as it loads.
 pub(crate) const STD_ABI: u32 = std_abi(include_str!("../runtime/std/lib.rs"));
 
+/// The version `ffi/release/std.json` holds of rust2-std's package for `lang`.
+pub(crate) fn std_version(lang: &str) -> &'static str {
+	let versions: std::collections::HashMap<&str, &str> =
+		serde_json::from_str(include_str!("../release/std.json")).expect("std.json maps each language to its version");
+	versions[lang]
+}
+
 /// The number `source` declares as `pub const ABI: u32`, failing the build without one.
 const fn std_abi(source: &str) -> u32 {
 	const NEEDLE: &[u8] = b"\npub const ABI: u32 = ";
@@ -552,8 +559,11 @@ impl Owned {
 			// The runtime an export kept in its own crate, in `src/rt/` and then in `std/`,
 			// before it depended on the published `rust2-std`, which a Python source
 			// distribution would still ship. `std/` only while its manifest is still the one
-			// rust2-ffi wrote, since a consumer may put their own crate there since.
+			// rust2-ffi wrote, since a consumer may put their own crate there since. And the
+			// `FastNative` a Kotlin export wrote beside its binding before it moved into the
+			// rust2.std package's directory, which would define it twice in a build of `kotlin/`.
 			obsolete: [
+				"kotlin/FastNative.kt",
 				"src/rt.rs",
 				"src/rt/android.rs",
 				"src/rt/borrow.rs",
@@ -721,7 +731,7 @@ impl Crate<'_> {
 		features.sort();
 		let dependencies = format!(
 			"{} = {{ package = {:?}, path = {:?}, default-features = false, features = [{}] }}\n",
-			dependency(&facade.root()),
+			dependency(&facade.lib),
 			facade.name,
 			paths.to(&facade.dir)?,
 			features.join(", ")
@@ -941,7 +951,7 @@ impl Crate<'_> {
 			abi: self.abi,
 			packages: self.packages(),
 			contract,
-			dependency: dependency(&facade.root()),
+			dependency: dependency(&facade.lib),
 			lends: false,
 			holding: Cell::new(false),
 			on: On::ALL,
@@ -984,7 +994,11 @@ impl Crate<'_> {
 			&out.join("kotlin").join(format!("{}.pro", self.abi.prefix)),
 			&kotlin.rules,
 		);
-		output.file(&out.join("kotlin").join("FastNative.kt"), crate::kotlin::FAST_NATIVE);
+		// The rust2.std package's sources, which the Kotlin imports, for rust2's tests and a
+		// build from source; the Maven package requires the published one.
+		for (path, source) in crate::kotlin::STD {
+			output.file(&out.join("kotlin").join(path), source);
+		}
 		output.file(&out.join("src/python/mod.rs"), &python.glue);
 		output.file(&out.join("src/python/rt.rs"), crate::python::GLUE_RUNTIME);
 		output.file(&out.join("python/rust2_std/__init__.py"), crate::python::STD);
@@ -2341,7 +2355,7 @@ impl Gen<'_> {
 			self.function(function, None);
 		}
 		if !self.variants.is_empty() {
-			let variants = crate::kotlin::indent_by(&std::mem::take(&mut self.variants), 1);
+			let variants = crate::c::indent(&std::mem::take(&mut self.variants));
 			self.line(format!(
 				"/// Which variant each object that is an enum holds, for the Python glue, which raises an\n/// error's own subclass by it.\n#[cfg(any(feature = \"python\", feature = \"python-abi3t\"))]\npub(crate) mod variant {{\n\tuse super::*;\n\n{variants}}}\n"
 			));
@@ -3960,8 +3974,7 @@ fn wrap(status: Option<&str>, ret: &str, body: &str) -> String {
 		return body.to_string();
 	};
 	format!(
-		"let checked = (|| -> ::std::result::Result<{ret}, rt::Status> {{\n\t{body_ok}\n\t}})();\n\tmatch checked {{\n\t\tOk(v) => v,\n\t\tErr(s) => unsafe {{ rt::failed({status}, s, w) }},\n\t}}",
-		body_ok = ok_tail(body)
+		"let checked = (|| -> ::std::result::Result<{ret}, rt::Status> {{\n\tOk({{\n\t{body}\n\t}})\n\t}})();\n\tmatch checked {{\n\t\tOk(v) => v,\n\t\tErr(s) => unsafe {{ rt::failed({status}, s, w) }},\n\t}}"
 	)
 }
 
@@ -4018,11 +4031,6 @@ fn homed(name: &str, params: &[String], ret: &str, handles: &[(String, String)],
 		params.join(", "),
 		names(params)
 	)
-}
-
-/// `body`, statements then a value, with the value wrapped in `Ok`.
-fn ok_tail(body: &str) -> String {
-	format!("Ok({{\n\t{body}\n\t}})")
 }
 
 /// What a function returns, owned: each reference or `Cow` at its top, in a returned

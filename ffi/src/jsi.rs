@@ -19,8 +19,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Ty, pascal};
+use crate::c::strip_refs;
 use crate::ir::{Closure, Family, Function, Int, Type};
-use crate::kotlin::strip_refs;
 use crate::web::{field_names, lends, method_names, undefinable, variant_fields};
 
 const RUNTIME: &str = include_str!("../runtime/rt.jsi.hpp");

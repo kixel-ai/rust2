@@ -1124,6 +1124,14 @@ func (self *Forged) Equal(other *Forged) (bool, error)
 func (self *Forged) GoString() string
 func (self *Forged) NGet() (uint64, error)
 func (self *Forged) NSet(value uint64) error
+type Fudged struct {
+	Handle_ *p_rt.Handle_
+}
+func NewFudged(n uint64) *Fudged
+func (self *Fudged) Clone() (*Fudged, error)
+func (self *Fudged) Close() error
+func (self *Fudged) GoString() string
+func (self *Fudged) N() (uint64, error)
 type Gap struct {
 	Handle_ *p_rt.Handle_
 }
@@ -1373,6 +1381,14 @@ func (self LongArray) Also(f func(uint64))
 func (self LongArray) C() uint64
 func (self LongArray) Equal(other LongArray) bool
 func (self LongArray) GoString() string
+type Loose struct {
+	Bytes_ [2]uint32
+	Made_ bool
+}
+func NewLoose(n uint32, tag uint32) Loose
+func (self Loose) Equal(other Loose) bool
+func (self Loose) GoString() string
+func (self Loose) Tag() uint32
 type MacrosStreams struct {
 	Stdin  uint8
 	Stdout uint8

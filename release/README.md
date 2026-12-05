@@ -28,8 +28,10 @@ layout with its own `config.json`. Planning never writes to the repository or it
 - **Change**: a code file that differs from the archive's copy, is missing, ships now when the
   archive lacks it, or no longer ships though the archive holds it, skipping docs (`README*`,
   `CHANGELOG*`, `MIGRATE*`, `*.md`), `tests/`, `benches/`, `examples/`, `Cargo.lock`, and
-  `.rust2-release.json`; `cargo package --list` runs only when a new file, a manifest edit, a
-  `.gitignore` edit, or a root edit to an `include` or `exclude` the crate inherits could change
+  `.rust2-release.json`. A Markdown file a shipped source compiles in as data, with
+  `include_str!` or `include_bytes!` outside a `doc = ...` attribute, is code. `cargo package
+  --list` runs only when a new file, a manifest edit, an edit to a `.gitignore` in or above the
+  crate, or a root edit to an `include` or `exclude` the crate inherits could change
   what ships. Or a published manifest field differs, as `cargo
   metadata` reads both sides: a normal or build dependency, a feature, the edition,
   `rust-version`, `links`, or a packaged target. The working tree counts, uncommitted and
@@ -38,7 +40,9 @@ layout with its own `config.json`. Planning never writes to the repository or it
   `BREAKING CHANGE:` footer moves the crate past its compatible range (a minor on `0.x`, a major
   from `1.0`; on `0.0.x` every bump is breaking, as Cargo's caret is) when it touched a shipped
   file that still differs, the crate's `Cargo.toml` while its manifest or listing differs, or a
-  `.gitignore` while the listing differs. A root `Cargo.toml` commit counts when it changed a
+  `.gitignore` in or above it while the listing differs. Every commit since the tag counts, those
+  merged from a topic branch included, and a merge counts for what it changed against its first
+  parent. A root `Cargo.toml` commit counts when it changed a
   `[workspace.package]` key (`include` and `exclude` when the listing differs) or a
   `[workspace.dependencies]` entry that still differs in the crate's comparison and that the crate
   inherited at that commit or inherits now. Root keys compare as Cargo reads them: `_` and `-`
@@ -47,7 +51,8 @@ layout with its own `config.json`. Planning never writes to the repository or it
   counts as a change, and a breaking marker on that commit floors the crate as usual), `path`
   ignored. A crate moved since its release maps each commit from its current directory when that
   commit's manifest there names it, and otherwise from the directory its archive's
-  `.cargo_vcs_info.json` names; whatever stays at the old path is never read.
+  `.cargo_vcs_info.json` names, against that directory's nested packages and inherited fields at
+  that commit; whatever stays at the old path is never read.
   One known edge: a package with the crate's name outside the workspace, sitting at the crate's
   future directory before the move (such as an excluded fixture), is read as the crate at those
   commits, so a breaking commit to the real crate there can be missed.
@@ -118,7 +123,10 @@ layout with its own `config.json`. Planning never writes to the repository or it
 
 All rules run in one fixed-point solver, so planning the plan's own result again changes nothing.
 A Release PR is needed (`requires_gate`) when any crate's next version is a minor, major, or
-incompatible jump over its published one; otherwise the release is patch-only. Prereleases are
+incompatible jump over its published one, or a first release (`new`): crates.io Trusted
+Publishing can be configured only for a crate that already exists, so a new crate's first version
+publishes with a token, after which its trusted publisher is registered and OIDC publishing
+resumes. Otherwise the release is patch-only. Prereleases are
 not planned: a next version already on crates.io, yanked or a prerelease, is an error.
 
 ## Configuration
@@ -131,8 +139,6 @@ None is needed. A workspace may add, in its root `Cargo.toml`:
 groups = { kuic = ["kuic", "kuic-sock", "kongest"], kio = ["kio", "kio-macros"] }
 # Run by the bumper after it edits manifests.
 post-bump = ["just", "rs", "cargo-nix"]
-# Gates a direct patch push and every publish.
-pre-release = ["quest", "check", "--release"]
 # An external API checker, for what rustdoc cannot see.
 check = ["just", "api-diff", "--json"]
 ```

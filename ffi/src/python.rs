@@ -31,9 +31,10 @@ use std::hash::Hasher;
 use rustc_data_structures::stable_hash::StableHasher;
 
 use crate::abi::{self, Abi, Ty, pascal};
+use crate::c::{deprecation, indent_by, strip_refs};
 use crate::doc;
 use crate::ir::{Access, Family, Function, Int, Literal, On, Order, Param, Receiver, Traits, Type};
-use crate::kotlin::{indent_by, rust_c, strip_refs};
+use crate::kotlin::rust_c;
 
 const RUNTIME: &str = include_str!("../runtime/rt.py");
 /// The `rust2_std` package's module, which the export writes beside its own for rust2's tests,
@@ -2758,17 +2759,6 @@ fn deprecator(deprecated: Option<&str>) -> String {
 		Some(note) => format!("@_deprecated({})\n", py_str(note)),
 		None => String::new(),
 	}
-}
-
-/// `docs`, then the note of `deprecated`, where it has one.
-fn deprecation(docs: &str, deprecated: Option<&str>) -> String {
-	match deprecated {
-		Some("") => format!("{docs}\n\nDeprecated."),
-		Some(note) => format!("{docs}\n\nDeprecated: {note}"),
-		None => docs.to_string(),
-	}
-	.trim()
-	.to_string()
 }
 
 /// A Python string literal of `text`.

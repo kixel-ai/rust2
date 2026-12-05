@@ -31,32 +31,21 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Sig, Ty, pascal};
+use crate::c::{camel, indent, strip_refs};
 use crate::config::Package;
 use crate::doc;
-use crate::glue::rs;
+use crate::glue::{rs, std_version};
 use crate::ir::{Access, Closure, Family, Function, Int, Literal, Type};
-use crate::kotlin::strip_refs;
 
 const RUNTIME: &str = include_str!("../runtime/rt.ts");
 const RN_RUNTIME: &str = include_str!("../runtime/rt.rn.ts");
 const NODE_RUNTIME: &str = include_str!("../runtime/rt.node.ts");
 const STD: &str = include_str!("../runtime/std.ts");
 const STD_PACKAGE: &str = include_str!("../runtime/std.json");
-const STD_VERSIONS: &str = include_str!("../release/std.json");
 
 /// The npm package every binding's runtime imports what each export shares from, by its
 /// name: `@rust2/std`, of [`STD`].
 pub(crate) const STD_NAME: &str = "@rust2/std";
-
-/// `@rust2/std`'s version, `0.<ABI>.<patch>`, its own on the std ABI's line, as
-/// `ffi/release/std.json` holds it for the release builder to check and publish.
-fn std_version() -> String {
-	let versions: serde_json::Value = serde_json::from_str(STD_VERSIONS).expect("std.json is JSON");
-	let version = versions["web"]
-		.as_str()
-		.expect("std.json names the web package's version");
-	version.to_string()
-}
 
 /// The Rust runtime the crate's `web` feature builds.
 pub(crate) const GLUE_RUNTIME: &str = include_str!("../runtime/web.rs");
@@ -676,7 +665,7 @@ fn package_json(facade: &Package, lib: &str, mode: Mode) -> String {
 	let json = |s: &str| serde_json::Value::from(s).to_string();
 	let module = |path: &str| format!("{{ \"types\": \"./{path}.d.ts\", \"default\": \"./{path}.js\" }}");
 	// The `@rust2/std` this rust2 holds, or any later one of its ABI.
-	let (std_name, std) = (json(STD_NAME), json(&format!("^{}", std_version())));
+	let (std_name, std) = (json(STD_NAME), json(&format!("^{}", std_version("web"))));
 	if mode == Mode::Node {
 		return format!(
 			"{{\n\t\"name\": {},\n\t\"version\": {},\n\t\"description\": {},\n\t\"type\": \"module\",\n\t\"sideEffects\": false,\n\t\"exports\": {{\n\t\t\".\": {},\n\t\t\"./{lib}.node\": \"./{lib}.node\",\n\t\t\"./*\": {}\n\t}},\n\t\"peerDependencies\": {{\n\t\t{std_name}: {std}\n\t}},\n\t\"files\": [\"*.js\", \"*.d.ts\", \"{lib}.node\"]\n}}\n",
@@ -752,7 +741,7 @@ fn std_import() -> String {
 pub(crate) fn write_std(dir: &std::path::Path) -> Result<(), String> {
 	let (js, dts) = crate::js::emit("std.ts", STD)?;
 	// Keep the template's export conditions in order: TypeScript needs `types` before `default`.
-	let manifest = STD_PACKAGE.replace("$RUST2_STD_VERSION", &std_version());
+	let manifest = STD_PACKAGE.replace("$RUST2_STD_VERSION", std_version("web"));
 	let files = [
 		("package.json", manifest.as_str()),
 		("std.ts", STD),
@@ -2180,30 +2169,12 @@ pub(crate) fn typed_array(elem: &Type) -> &'static str {
 	}
 }
 
-/// A snake-case name in camel case: `into_label` is `intoLabel`, and `0` is `_0`.
-fn camel(name: &str) -> String {
-	if name.starts_with(|c: char| c.is_ascii_digit()) {
-		return format!("_{name}");
-	}
-	let pascal = pascal(name);
-	let mut chars = pascal.chars();
-	match chars.next() {
-		Some(first) => first.to_lowercase().chain(chars).collect(),
-		None => name.to_string(),
-	}
-}
-
-/// A field's name: in camel case, and `_0` for a positional one.
-fn field_name(name: &str) -> String {
-	camel(name)
-}
-
 /// The names of a record's fields, each a field's, kept apart as [`abi::named`] keeps them,
 /// by an [`abi::numbered`] step: `foo` and `foo_`, both `foo` in camel case, are `foo` and
 /// `foo2` in either order.
 pub(crate) fn field_names(fields: &[crate::ir::Field]) -> Vec<String> {
 	let rust: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
-	let spelled = rust.iter().map(|name| field_name(name)).collect();
+	let spelled = rust.iter().map(|name| camel(name)).collect();
 	abi::named(
 		&rust,
 		spelled,
@@ -2218,7 +2189,7 @@ pub(crate) fn field_names(fields: &[crate::ir::Field]) -> Vec<String> {
 pub(crate) fn variant_fields(fields: &[crate::ir::Field]) -> Vec<String> {
 	let rust: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
 	let spelled = (rust.iter())
-		.map(|name| match field_name(name) {
+		.map(|name| match camel(name) {
 			name if name == "tag" => "tag$".to_string(),
 			name => name,
 		})
@@ -2259,20 +2230,6 @@ fn docs(docs: &str, deprecated: Option<&str>, indent: &str) -> String {
 		})
 		.collect();
 	format!("{indent}/**\n{lines}{indent} */\n")
-}
-
-/// Code indented by one tab more, but for blank lines.
-fn indent(code: &str) -> String {
-	let mut out: String = (code.lines())
-		.map(|l| match l.is_empty() {
-			true => "\n".to_string(),
-			false => format!("\t{l}\n"),
-		})
-		.collect();
-	if !code.ends_with('\n') {
-		out.pop();
-	}
-	out
 }
 
 /// What a call into the module returned: nothing, a scalar, or a value at a pointer.
@@ -4040,7 +3997,7 @@ mod tests {
 	/// The bindings' peer range, `^0.<ABI>.<patch>`, admits only the runtime's ABI.
 	#[test]
 	fn std_version_is_on_the_abi_line() {
-		let version = std_version();
+		let version = std_version("web");
 		let minor = version.strip_prefix("0.").and_then(|rest| rest.split('.').next());
 		assert_eq!(minor, Some(crate::glue::STD_ABI.to_string().as_str()), "{version}");
 	}

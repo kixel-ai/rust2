@@ -19,9 +19,14 @@ use crate::workspace::Workspace;
 #[derive(Debug, Serialize)]
 pub struct Plan {
 	/// Some crate's next version is a minor, major, or SemVer-incompatible jump over its latest published one,
-	/// so the release needs a gated Release PR rather than a direct patch push.
+	/// or a first release, so the release needs a gated Release PR rather than a direct patch push.
 	pub requires_gate: bool,
 	pub crates: Vec<CratePlan>,
+	/// Crates the registry lacks entirely, whose first upload needs a token because Trusted
+	/// Publishing can be configured only for an existing crate. A crate with only prereleases
+	/// published is `new` but already exists.
+	#[serde(skip)]
+	pub bootstrap: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -294,9 +299,13 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 	}
 
 	let mut plans = Vec::new();
+	let mut bootstrap = Vec::new();
 	for ((((input, output), (entries, changes)), breaks), api_checked) in
 		inputs.into_iter().zip(outputs).zip(details).zip(breaks).zip(checked)
 	{
+		if entries.is_empty() {
+			bootstrap.push(input.name.clone());
+		}
 		let published = input.published.as_ref();
 		if published != Some(&output.next)
 			&& let Some(taken) = entries.iter().find(|e| e.vers == output.next)
@@ -344,8 +353,9 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 	Ok(Plan {
 		requires_gate: plans
 			.iter()
-			.any(|p| p.breaking || matches!(p.kind, Kind::Minor | Kind::Major)),
+			.any(|p| p.breaking || matches!(p.kind, Kind::Minor | Kind::Major | Kind::New)),
 		crates: plans,
+		bootstrap,
 	})
 }
 
@@ -393,11 +403,19 @@ impl Plan {
 			writeln!(out, "{}", line.join("  ").trim_end()).unwrap();
 		}
 		let verdict = if self.requires_gate {
-			"gated: a minor, major, or incompatible bump needs a Release PR"
+			"gated: a minor, major, incompatible, or first release needs a Release PR"
 		} else {
 			"ungated: patch-only"
 		};
 		writeln!(out, "\n{verdict}").unwrap();
+		if !self.bootstrap.is_empty() {
+			writeln!(
+				out,
+				"first publish, with a token and then a Trusted Publishing registration: {}",
+				self.bootstrap.join(", ")
+			)
+			.unwrap();
+		}
 		out
 	}
 }

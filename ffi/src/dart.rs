@@ -29,10 +29,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Sig, Ty, pascal};
+use crate::c::{indent, strip_refs};
 use crate::doc;
 use crate::glue::rs;
 use crate::ir::{Access, Closure, Family, Function, Int, Literal, On, Type};
-use crate::kotlin::strip_refs;
 
 const RUNTIME: &str = include_str!("../runtime/rt.dart");
 
@@ -63,11 +63,7 @@ pub(crate) fn pubspec(facade: &crate::config::Package, lib: &str) -> Result<Stri
 /// The versions of rust2-std's Dart package a binding takes: from the one this checkout holds,
 /// whose helpers it uses, up to the next std ABI's first (ffi/release/README.md's std packages).
 fn std_requirement() -> String {
-	let versions = include_str!("../release/std.json");
-	let version = (versions.split_once("\"dart\": \""))
-		.and_then(|(_, rest)| rest.split_once('"'))
-		.map(|(version, _)| version)
-		.expect("std.json names the Dart package's version");
+	let version = crate::glue::std_version("dart");
 	format!(">={version} <0.{}.0", crate::abi::std_abi() + 1)
 }
 
@@ -2290,7 +2286,7 @@ impl<'a> Gen<'a> {
 			)];
 			self.traits(&ty, &c, record.traits, &mut body, &mut members);
 			self.methods(&record.methods, &Ty::Struct(c.clone()), &ty, &mut body, &mut members);
-			self.check_members(&rust, &mut members);
+			self.distinct(&rust, &members);
 			let text = format!(
 				"{rust}\n\nIts bytes, which only Rust makes or reads: copy it, but never make one.\n\n{}",
 				record.docs
@@ -2325,7 +2321,7 @@ impl<'a> Gen<'a> {
 		body.push(format!("\tconst {name}({params});\n"));
 		self.traits(&ty, &c, record.traits, &mut body, &mut members);
 		self.methods(&record.methods, &Ty::Struct(c.clone()), &ty, &mut body, &mut members);
-		self.check_members(&rust, &mut members);
+		self.distinct(&rust, &members);
 		let text = format!("`{rust}`\n\n{}", record.docs);
 		let _ = write!(
 			self.types,
@@ -2333,12 +2329,6 @@ impl<'a> Gen<'a> {
 			docs(text.trim(), record.deprecated.as_deref(), ""),
 			body.join("\n")
 		);
-	}
-
-	/// Check a type's members: none is one Dart gives every object unless it overrides it,
-	/// and no two share a name.
-	fn check_members(&mut self, rust: &str, members: &mut [String]) {
-		self.distinct(rust, members);
 	}
 
 	fn enumeration(&mut self, i: usize) {
@@ -3961,7 +3951,6 @@ fn dart_string(text: &str) -> String {
 	out
 }
 
-/// Code indented by one tab more, but for blank lines.
 /// `code`, a call's statements in the arena `a_`, without it if all it asks of the arena is
 /// to hold `this` for the call: then holding `this` itself, as `h_`, costs less.
 fn held_only(code: &str) -> Option<String> {
@@ -3970,20 +3959,6 @@ fn held_only(code: &str) -> Option<String> {
 		.filter(|(at, _)| !code[..*at].ends_with(|c: char| c.is_alphanumeric() || c == '_'))
 		.count();
 	(uses == 1 && code.contains("a_.hold(this)")).then(|| code.replace("a_.hold(this)", "h_"))
-}
-
-fn indent(code: &str) -> String {
-	let mut out: String = code
-		.lines()
-		.map(|l| match l.is_empty() {
-			true => "\n".to_string(),
-			false => format!("\t{l}\n"),
-		})
-		.collect();
-	if !code.ends_with('\n') {
-		out.pop();
-	}
-	out
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@ use std::hash::Hasher;
 
 use rustc_data_structures::stable_hash::StableHasher;
 
-use crate::abi::{self, Abi, Sig, Ty};
+use crate::abi::{self, Abi, Sig, Ty, pascal};
 use crate::gate::{Gate, Lang};
 use crate::ir::{Function, Int, Literal, On, Order, Receiver, Traits, Type};
 
@@ -769,7 +769,7 @@ pub(crate) fn decl(abi: &Abi<'_>, ty: &Ty, name: &str) -> String {
 
 /// `docs`, then the note of `deprecated`, where it has one: C's compilers would warn of the
 /// C++ header's own calls, so the header only says so.
-fn deprecation(docs: &str, deprecated: Option<&str>) -> String {
+pub(crate) fn deprecation(docs: &str, deprecated: Option<&str>) -> String {
 	match deprecated {
 		Some("") => format!("{docs}\n\nDeprecated."),
 		Some(note) => format!("{docs}\n\nDeprecated: {note}"),
@@ -864,7 +864,8 @@ pub(crate) fn c_unit(bytes: u64) -> &'static str {
 	}
 }
 
-fn c_int(int: Int) -> &'static str {
+/// The C type of an integer.
+pub(crate) fn c_int(int: Int) -> &'static str {
 	match int {
 		Int::U8 => "uint8_t",
 		Int::U16 => "uint16_t",
@@ -888,6 +889,62 @@ fn c_literal(int: Int, v: i128) -> String {
 		Int::U32 => format!("(({}){v}U)", c_int(int)),
 		_ => format!("(({}){v})", c_int(int)),
 	}
+}
+
+/// `ty` returned: a borrow is returned as a clone, so owned.
+pub(crate) fn strip_refs(ty: &Type) -> Type {
+	match ty {
+		Type::Ref(_, inner) => strip_refs(inner),
+		Type::Option(inner) => Type::Option(Box::new(strip_refs(inner))),
+		Type::Box(inner) => Type::Box(Box::new(strip_refs(inner))),
+		ty => ty.clone(),
+	}
+}
+
+/// `ty` returned, as [`strip_refs`], but owning the borrows its lists and tuples hold too.
+pub(crate) fn strip_nested_refs(ty: &Type) -> Type {
+	match ty {
+		Type::Ref(_, inner) => strip_nested_refs(inner),
+		Type::Option(inner) => Type::Option(Box::new(strip_nested_refs(inner))),
+		Type::Box(inner) => Type::Box(Box::new(strip_nested_refs(inner))),
+		Type::List(c, inner) => Type::List(*c, Box::new(strip_nested_refs(inner))),
+		Type::Tuple(elements) => Type::Tuple(elements.iter().map(strip_nested_refs).collect()),
+		ty => ty.clone(),
+	}
+}
+
+/// A snake-case name in camel case: `into_label` is `intoLabel`, and `0` is `_0`.
+pub(crate) fn camel(name: &str) -> String {
+	if name.starts_with(|c: char| c.is_ascii_digit()) {
+		return format!("_{name}");
+	}
+	let pascal = pascal(name);
+	let mut chars = pascal.chars();
+	match chars.next() {
+		Some(first) => first.to_lowercase().chain(chars).collect(),
+		None => name.to_string(),
+	}
+}
+
+/// Code indented by one tab more.
+pub(crate) fn indent(code: &str) -> String {
+	indent_by(code, 1)
+}
+
+/// Code indented by `n` tabs more, but for blank lines.
+pub(crate) fn indent_by(code: &str, n: usize) -> String {
+	let tabs = "\t".repeat(n);
+	let mut out: String = code
+		.lines()
+		.map(|l| match l.is_empty() {
+			true => "\n".to_string(),
+			false => format!("{tabs}{l}\n"),
+		})
+		.collect();
+	if !code.ends_with('\n') {
+		out.pop();
+	}
+	out
 }
 
 #[cfg(test)]

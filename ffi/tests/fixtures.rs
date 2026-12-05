@@ -1066,6 +1066,144 @@ fn two_exports_share_std() {
 	run(&mut cxx_command(&link, 17, true, &src, &out.join("both.o"), false));
 }
 
+/// Two exports' Kotlin in one JVM share the `rust2.std` package, which each writes alike:
+/// one export takes the `Bytes` the other lent, reading them through the library that made
+/// them, and returns them lent by its own. Each library frees the bytes it lent, though the
+/// second library to load registered the `Bytes` natives last: the first lends 66 MiB, past
+/// its 64 MiB budget, one MiB at a time, each freed before the next and lent, not copied, as
+/// only its own frees take bytes off its budget, and the second still lends after them all.
+#[test]
+fn two_exports_share_kotlin_std() {
+	let api = api();
+	let twin = package(
+		"twin",
+		&[(
+			"src/lib.rs",
+			"/// The bytes given, returned.\npub fn echo(bytes: Vec<u8>) -> Vec<u8> {\n\tbytes\n}\n\n\
+			/// `len` bytes of `byte`.\npub fn fill(byte: u8, len: u32) -> Vec<u8> {\n\tvec![byte; len as usize]\n}\n",
+		)],
+	);
+	let out = scratch_export(&twin, &[], &[]);
+	let glue = twin.join("glue");
+	run(cargo()
+		.args([
+			"build",
+			"--quiet",
+			"--locked",
+			"--features",
+			"kotlin",
+			"--manifest-path",
+		])
+		.arg(out.join("Cargo.toml"))
+		.arg("--target-dir")
+		.arg(&glue)
+		.env("RUSTFLAGS", "-D warnings"));
+	let std = |out: &Path| {
+		let dir = out.join("kotlin").join("rust2").join("std");
+		let mut files: Vec<_> = std::fs::read_dir(&dir)
+			.unwrap()
+			.map(|entry| {
+				let path = entry.unwrap().path();
+				(path.file_name().unwrap().to_owned(), std::fs::read(&path).unwrap())
+			})
+			.collect();
+		files.sort();
+		files
+	};
+	assert_eq!(
+		std(&api.out),
+		std(&out),
+		"the two exports write other rust2.std packages"
+	);
+	let dir = scratch().join("twin").join("kotlin");
+	let main = dir.join("main.kt");
+	step::write(&main, TWIN_KOTLIN);
+	let classes = dir.join("classes");
+	let jar = PathBuf::from(coroutines());
+	let sources = [
+		api.out.join("kotlin").join("api.kt"),
+		out.join("kotlin").join("twin.kt"),
+		// One copy of the package, as an app holds.
+		api.out.join("kotlin").join("rust2"),
+		main.clone(),
+	];
+	let reads: Vec<&Path> = sources.iter().map(PathBuf::as_path).chain([jar.as_path()]).collect();
+	Step {
+		stamp: &step::stamp(&classes),
+		reads: &reads,
+		writes: &[&classes],
+	}
+	.run(
+		Command::new("kotlinc")
+			.args(["-Werror", "-cp"])
+			.arg(&jar)
+			.args(&sources)
+			.arg("-d")
+			.arg(&classes),
+	);
+	let libs = std::env::join_paths([api.lib.as_path(), &glue.join("debug")]).unwrap();
+	run(Command::new("kotlin")
+		.arg("-J-Xcheck:jni")
+		.arg(format!("-Djava.library.path={}", libs.to_string_lossy()))
+		.arg("-cp")
+		.arg(std::env::join_paths([classes.as_path(), &jar]).unwrap())
+		.arg("MainKt"));
+}
+
+/// [`two_exports_share_kotlin_std`]'s program.
+const TWIN_KOTLIN: &str = r#"@file:OptIn(rust2.std.RuntimeApi::class)
+
+import rust2.std.Bytes
+
+fun check(ok: Boolean, what: String) {
+	if (!ok) throw IllegalStateException(what)
+}
+
+// Bytes Rust lent, not copied, which only bytes past 1 KiB are.
+fun lent(bytes: Bytes): Boolean = bytes.owner != 0L && bytes.owner != Bytes.DIRECT
+
+// Wait until the GC frees the api fixture's bytes, its drops reaching [n].
+fun collected(n: UInt, what: String) {
+	val deadline = System.nanoTime() + 10_000_000_000L
+	while (api.dropped() < n) {
+		check(System.nanoTime() < deadline, what)
+		Runtime.getRuntime().gc()
+		Thread.sleep(1)
+	}
+	check(api.dropped() == n, what)
+}
+
+// A MiB the api fixture's library lends, checked lent and read, none left reachable.
+fun lendOnce(round: Int) {
+	val bytes = api.tokenBytes(9u, (1 shl 20).toUInt())
+	check(lent(bytes), "the api fixture's library lends its MiB $round, freed or not")
+	check(bytes[(1 shl 20) - 1] == 9.toByte(), "a MiB the api fixture lent reads through the twin's natives")
+}
+
+fun shared() {
+	val made = api.tokenBytes(7u, 4096u)
+	check(lent(made), "the api fixture lends 4 KiB")
+	val echoed = twin.echo(made)
+	check(lent(echoed), "the twin lends back what it took")
+	check(echoed == made && echoed[4095] == 7.toByte(), "the twin takes the api fixture's bytes")
+	check(api.prefixed(echoed, null) == made, "the api fixture takes the twin's bytes")
+}
+
+fun main() {
+	// The api fixture's library loads first, so the twin's registers the Bytes natives last.
+	val before = api.dropped()
+	check(twin.fill(1u, 0u).size == 0, "the twin loads")
+	shared()
+	collected(before + 1u, "the GC frees the bytes the two exports shared")
+	for (round in 1..66) {
+		lendOnce(round)
+		collected(before + 1u + round.toUInt(), "the GC frees the MiB $round the api fixture lent")
+	}
+	val filled = twin.fill(3u, 2048u)
+	check(lent(filled) && filled[2047] == 3.toByte(), "the twin still lends once the api fixture's bytes are freed")
+}
+"#;
+
 /// `tests/api.cpp` at C++`standard`, with exceptions and RTTI off if `plain`: its transcript
 /// matches the native one, and each broken contract aborts with its message.
 fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
@@ -1967,7 +2105,7 @@ fn kotlin_classes(api: &Api) -> PathBuf {
 		stamp: &step::stamp(&classes),
 		reads: &[
 			&api.out.join("kotlin").join("api.kt"),
-			&api.out.join("kotlin").join("FastNative.kt"),
+			&api.out.join("kotlin").join("rust2"),
 			&manifest_dir().join("tests").join("api.kt"),
 			&script,
 			&manifest_dir().join("tests").join("protocol.kt"),
@@ -2338,7 +2476,7 @@ fn kotlinc(out: &Path, script: &Path, dest: &Path) -> Command {
 	let mut cmd = Command::new("kotlinc");
 	cmd.args(["-Werror", "-cp"])
 		.arg(coroutines())
-		// The generated Kotlin, `api.kt` and `FastNative.kt`.
+		// The generated Kotlin, `api.kt` and the `rust2.std` package beside it.
 		.arg(out.join("kotlin"))
 		.arg(manifest_dir().join("tests").join("api.kt"))
 		.arg(script)

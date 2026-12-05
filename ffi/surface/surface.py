@@ -1044,8 +1044,12 @@ def files(export, std=None):
     hpp = sorted(p for p in include.glob("*/*.hpp") if p.parent != runtime) + sorted(runtime.glob("*.hpp"))
     if hpp:
         surfaces["cpp.hpp"] = lambda: joined(hpp, lambda t: braced(t, "cpp"), "// {}", shown)
+    # The rust2.std package's sources, which every export's Kotlin imports, last, by their path.
+    kotlin = sorted(export.glob("kotlin/*.kt")) + sorted(export.glob("kotlin/rust2/std/*.kt"))
+    if kotlin:
+        surfaces["kotlin.kt"] = lambda: joined(kotlin, lambda t: indented(t, "kotlin"), "// {}",
+                                               lambda source: source.relative_to(export / "kotlin").as_posix())
     for lang, glob, name, outline, label in [
-        ("kotlin", "kotlin/*.kt", "kotlin.kt", lambda t: indented(t, "kotlin"), "// {}"),
         ("swift", "swift/*.swift", "swift.swift", lambda t: indented(t, "swift"), "// {}"),
         ("dart", "dart/lib/*.dart", "dart.dart", lambda t: braced(t, "dart"), "// {}"),
         ("csharp", "csharp/*.cs", "csharp.cs", lambda t: braced(t, "csharp"), "// {}"),

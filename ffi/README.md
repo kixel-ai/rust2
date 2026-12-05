@@ -63,7 +63,8 @@ its source's URL.
 A `[replace]` from the source it replaces, which no `[patch]` can carry, is an error.
 Beside the C header, `include/<prefix>.hpp` holds the same API in C++, over a header per crate,
 `kotlin/<prefix>.kt` holds it in Kotlin, over JNI functions the crate builds with
-`--features kotlin`, beside `kotlin/FastNative.kt`, an annotation a build may need with it, and
+`--features kotlin`, beside `kotlin/rust2/std/`, the `rust2.std` package's sources it imports
+and `FastNative.kt`, an annotation a build may need with it, and
 `kotlin/<prefix>.pro` the R8 and ProGuard rules keeping what those functions look up by
 name. `python/<prefix>.py` holds it in Python, over a CPython
 extension the crate builds with `--features python`, `swift/<prefix>.swift` holds it in
@@ -772,10 +773,10 @@ operations carry what the executor needs of its library's threads.
   would contend for; borrowed mutably by no export, through `&mut self`, a `&mut`
   parameter, or a closure lent one; and its clone owns no state that changes behind `&`.
   For that last, what a field reaches through an `Arc`, an `Rc`, or a shared reference,
-  the clone shares, and any other field must clone by a derived `Clone` or std's, with no
+  the clone shares, and any other field must clone by a built-in derived `Clone` or std's, with no
   `Drop` of its own, and hold only such values. So a `Mutex`, `OnceLock`, or atomic it
   owns, even behind a `Box`, keeps copies apart, as does a raw pointer, or a `Clone` or
-  `Drop` written by hand, which may count clones. std's `Clone` of a `Copy` type copies
+  `Drop` written by hand or by another macro, even one marked `#[automatically_derived]`, which may count clones. std's `Clone` of a `Copy` type copies
   it. The one difference: every C++ copy of a shared object is one Rust value, so
   `Arc::strong_count`, `Rc::strong_count`, or a weak count of what it holds counts one for
   all of them, where Rust's clones would count one each. Of moq's types, `path`, `timestamp`, and `url`
@@ -875,11 +876,11 @@ Kotlin's Swift export is Alpha in 2.4. A leaf's native method, a primitive field
 `equals` or `hashCode` the export proves waits on nothing and walks no value of a size the
 caller sets ([`Abi::leaf`](src/abi.rs)), takes ART's `@FastNative`, so ART keeps the thread runnable across the call;
 `_Native`'s first call registers each through `RegisterNatives`, since ART binds such a
-method by its name only from Android 12, and the rules keep each. `FastNative.kt`
+method by its name only from Android 12, and the rules keep each. `rust2/std/FastNative.kt`
 declares the annotation for a build whose classpath lacks it: the JVM, or an Android SDK
 below API 34, where it became public. An Android build against SDK 34 or later leaves the
-file out, as android.jar's own class serves, and so does every build after its first of
-two exports in one app, whose two copies D8 refuses as one class defined twice. Each value crosses JNI as a scalar, a handle as a `Long`, bytes passed
+file out, as android.jar's own class serves, and a build from source of two exports in one
+app compiles one copy of `rust2/std/`, as D8 refuses a class defined twice. Each value crosses JNI as a scalar, a handle as a `Long`, bytes passed
 in as a `ByteArray`, bytes returned as their owner, a block of numbers as its primitive
 array, and anything else encoded into a `ByteArray` as its C struct holds it. A record a
 call takes or returns directly, or in an `Option`, crosses as its scalars, a nested
@@ -946,13 +947,23 @@ the rest cross encoded.
   `toString()`, `Debug` `debug()`, and `Default` a companion's `default()`. An **opaque
   value** is a class with an internal constructor, so only Rust makes one: of no more than
   8 bytes on every target, with no padding, fields of integers, `bool`s, and `char`s alone, nested or not, and a
-  derived or std `PartialEq`, a value class over a `Long`, compared by its bits, which
+  built-in derived or std `PartialEq`, a value class over a `Long`, compared by its bits, which
   allocates nothing unless Kotlin boxes it, as in a `List` or a nullable; otherwise a class of a `Long` for each 64-bit word of its bytes, which allocates
   nothing where the JIT sees it does not escape, whose `==` is Rust's, and whose `hashCode` is Rust's `Hash`, or 0
   without one, since none Kotlin computes agrees with its `==`. Either is shared by reference, so it never changes: a `&mut
   self` method, a field's setter included, returns the value as the call left it,
   `x = x.add(o)`, and beside Rust's own return, a `Pair`, or each element of its tuple,
   `val (y, n) = x.take()`.
+- **Shared types.** `Bytes`, `Waker`, `Mut`, `Unsigned`, and the std values below are the
+  `rust2.std` package's, which every export's file imports, so two exports in one app agree
+  on them: one export takes the `Bytes` another returned. Each export writes its sources
+  under `kotlin/rust2/std/`, and its Maven package requires the published one,
+  `ai.kixel:rust2-std`. `_Native`'s first call registers the native methods a `Bytes` reads
+  Rust's buffer through, alike from every export's library, as each reads through the
+  buffer's owner, and frees a lent one through the library that lent it, whose budget below
+  it counts against. `_Native` refuses to load beside a package of another std ABI, its
+  `rust2.std.ABI`. What only a generated binding uses, such as `Bytes.lent`, is opt-in under
+  `rust2.std.RuntimeApi` and hidden from Java.
 - **Bytes** are a `Bytes`. Passed in, Rust's own are shared with no copy, and Kotlin's,
   which `Bytes(ByteArray)` and `Bytes(ByteBuffer)` hold without a copy, are copied once
   into a buffer Rust takes, at a call's top level or in a record; those Rust lends a
@@ -968,8 +979,8 @@ the rest cross encoded.
   a `MediaCodec` input's. Up to 1 KiB are copied, which costs less than the GC's cleanup;
   longer ones stay in Rust's buffer, each read a JNI call that passes the buffer's owner,
   which JNI keeps reachable until the call returns, and are freed once the GC finds no
-  `Bytes` reaching them, slices included. The GC sees none of Rust's buffers, so at most
-  64 MiB are lent at once, freed or not; past that, longer ones are copied too, and that
+  `Bytes` reaching them, slices included. The GC sees none of Rust's buffers, so each
+  library lends at most 64 MiB at once, freed or not; past that, longer ones are copied too, and that
   garbage in Kotlin's heap runs the GC, which frees them. On ART, which puts each copy of
   12 KiB or more in its large-object space at several times a lend's cost, Rust asks the
   GC to collect, from a thread of its own, once 32 MiB are lent, and again only after
@@ -1108,7 +1119,7 @@ so Rust may call Python back from any thread meanwhile. A leaf keeps it: a `&sel
 `&mut self` method, or a read or write of a `pub` field, of a `Send` object, taking and
 returning only scalars, whose body and each `Deref`'s on the way the export proves, from
 their MIR, run no code but std's and the glue's in a bounded number of steps, or a
-`PartialEq` or `Hash` derived, or std's, down to primitives. A leaf waits on no lock and
+`PartialEq` or `Hash` of a built-in derive, or std's, down to primitives. A leaf waits on no lock and
 calls no Python, so it cannot deadlock on the GIL (`Abi::leaf` in `src/abi.rs` gives the
 argument, and `src/leaf.rs` the proof). The proof reads the MIR of the profile the export
 checks, release by default, with every arithmetic overflow asserted, which a profile may
@@ -1882,7 +1893,9 @@ names and signatures, so [`src/c.rs`](src/c.rs), [`src/cpp.rs`](src/cpp.rs),
 [`src/csharp.rs`](src/csharp.rs), and [`src/glue.rs`](src/glue.rs)
 agree; the runtime crate the glue depends on, `rust2-std`, is [`runtime/std/`](runtime/std/lib.rs), the ones the C
 and C++ headers include [`runtime/std.h`](runtime/std.h) and [`runtime/std.hpp`](runtime/std.hpp), the ones Kotlin and its JNI glue
-include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the ones
+include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the
+Kotlin importing what every export shares from `rust2.std`, [`runtime/std.kt`](runtime/std.kt),
+[`runtime/types.kt`](runtime/types.kt), and [`runtime/FastNative.kt`](runtime/FastNative.kt), the ones
 Python and its extension include [`runtime/rt.py`](runtime/rt.py),
 [`runtime/native.py`](runtime/native.py), and [`runtime/python.rs`](runtime/python.rs), the
 Python importing what every export shares from `rust2_std`, [`runtime/std.py`](runtime/std.py),
