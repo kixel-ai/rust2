@@ -815,11 +815,13 @@ mod tests {
 	#[test]
 	fn checks_outputs_into_a_visited_state() {
 		// Request opens the subscription first. Retry reaches the same state with a different wake.
-		let violation = violation(checker(Subscription {
-			open: false,
-			check: Check::Wake,
-		})
-		.check());
+		let violation = violation(
+			checker(Subscription {
+				open: false,
+				check: Check::Wake,
+			})
+			.check(),
+		);
 		assert_eq!(violation.rule, "wrong subscription");
 		let [step] = violation.trace.steps.as_slice() else {
 			panic!("expected a one-step trace: {violation:?}");
@@ -832,11 +834,13 @@ mod tests {
 
 	#[test]
 	fn checks_the_triggering_event() {
-		let violation = violation(checker(Subscription {
-			open: false,
-			check: Check::Retry,
-		})
-		.check());
+		let violation = violation(
+			checker(Subscription {
+				open: false,
+				check: Check::Retry,
+			})
+			.check(),
+		);
 		assert_eq!(violation.rule, "unexpected retry");
 		assert_eq!(violation.trace.steps[0].event, Open::Retry);
 	}
@@ -867,8 +871,7 @@ mod tests {
 
 	#[test]
 	fn breaks_an_initial_invariant_with_no_steps() {
-		let violation = violation(checker(Graph::new(DIAMOND, &[(Rule::Invariant, 0)]))
-			.check());
+		let violation = violation(checker(Graph::new(DIAMOND, &[(Rule::Invariant, 0)])).check());
 		assert_eq!(violation.rule, "invariant");
 		assert!(violation.trace.steps.is_empty());
 	}
@@ -986,6 +989,11 @@ mod tests {
 				.unwrap()
 				.is_some()
 		);
-		assert!(checker(Graph::new(DIAMOND, &[])).find(|g, _| g.at == 7).unwrap().is_none());
+		assert!(
+			checker(Graph::new(DIAMOND, &[]))
+				.find(|g, _| g.at == 7)
+				.unwrap()
+				.is_none()
+		);
 	}
 }

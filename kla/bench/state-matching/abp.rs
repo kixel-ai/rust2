@@ -1,12 +1,12 @@
 //! Independent links each running the alternating bit protocol over two lossy, bounded FIFO
 //! channels: a cyclic workload, whose links interleave into a product state space.
 //!
-//! Each link's sender repeats its current message until the receiver's acknowledgment carries the
-//! same bit, then sends the next. The environment may lose any message or acknowledgment in
-//! flight, so receiving is only strongly fair: losses can disable it infinitely often. Each
-//! bit is its own class, since taking a stale duplicate must not count as receiving the new
-//! message. Checking that the receiver keeps advancing removes the states enabling a starved
-//! class and splits what remains, again and again, as the duplicates drain.
+//! Each link's sender repeats its current message until the receiver's acknowledgment carries
+//! the same bit, then sends the next. The environment may lose any message or acknowledgment
+//! in flight, so receiving is only strongly fair: losses can disable it infinitely often, and
+//! with weakly fair receives the receiver can starve. Checking that the receiver keeps
+//! advancing removes the states enabling a starved class and splits what remains, 20 times
+//! before the property holds.
 
 use kla::{Disabled, Explore, Fair, Fairness, Machine};
 
@@ -27,10 +27,6 @@ impl<T: Copy + Default, const C: usize> Channel<T, C> {
 			len: 0,
 			items: [T::default(); C],
 		}
-	}
-
-	fn head(&self) -> Option<T> {
-		(self.len > 0).then(|| self.items[0])
 	}
 
 	fn push(&mut self, item: T) -> Result<(), Disabled> {
@@ -180,22 +176,19 @@ pub type Class = (usize, Kind);
 pub enum Kind {
 	Send,
 	Ack,
-	/// Receiving a message, by the bit at the head.
-	Receive(bool),
-	/// Receiving an acknowledgment, by the bit at the head.
-	ReceiveAck(bool),
+	Receive,
+	ReceiveAck,
 }
 
 impl<const N: usize, const C: usize> Fair for Abp<N, C> {
 	type Class = Class;
 
 	fn fairness(&self, &(link, step): &Event) -> Option<Fairness<Class>> {
-		let this = &self.links[link];
 		match step {
 			Step::Send => Some(Fairness::Weak((link, Kind::Send))),
 			Step::Ack => Some(Fairness::Weak((link, Kind::Ack))),
-			Step::Receive => this.messages.head().map(|(bit, _)| Fairness::Strong((link, Kind::Receive(bit)))),
-			Step::ReceiveAck => this.acks.head().map(|bit| Fairness::Strong((link, Kind::ReceiveAck(bit)))),
+			Step::Receive => Some(Fairness::Strong((link, Kind::Receive))),
+			Step::ReceiveAck => Some(Fairness::Strong((link, Kind::ReceiveAck))),
 			Step::LoseMessage(_) | Step::LoseAck(_) => None,
 		}
 	}

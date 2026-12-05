@@ -26,6 +26,10 @@ destination and each replayed hop using the selected mode.
   class covers the entire `System` disjunction, as `WF_vars(System)` does in the spec.
   [Rust model and TLC counts](https://github.com/kixel-ai/kio/blob/83330d603dbf330eee226e95672456e012776d57/lab/pure-machine/src/send_credit/world.rs)
   · [TLA+ specification](https://github.com/moq-dev/moq/blob/356509e8afce8f4de05189cb1fc7be85033aec02/rs/moq-net/verify/credit/SendCredit.tla)
+- **Alternating bit**, in [abp.rs](abp.rs), runs two independent links of the alternating bit
+  protocol over lossy FIFO channels of four slots each. Unlike the moq workloads its state graph is
+  cyclic, and its liveness property needs strong fairness: the receiver keeps advancing only
+  because receiving is strongly fair, since losses can disable it infinitely often.
 
 kla's unit tests cover a model whose states 1 and 2 deliberately feed `Hash` the same input. Exact
 matching finds its safety violation and liveness cycle; fingerprint matching merges the two
@@ -60,7 +64,8 @@ process. See the individual runs and peak RSS in [results.csv](results.csv).
 On the largest workload, exact matching used 2.42× and 1.35× the 128-bit memory for safety and
 liveness and reached 70% and 52% of its median throughput. The largest model stores all state
 data inline. Group spans retains heap-backed histories at a smaller scale, and all four
-moq workload graphs are acyclic.
+moq workload graphs are acyclic. The alternating bit workload came later and is measured
+[below](#cyclic-liveness).
 
 At the scale of moq's 93.8 million-state SubscribeAccounting TLC run, independent uniform
 fingerprints give a probability of at least one collision of about 1.3 × 10⁻²³ with 128 bits,
@@ -75,6 +80,54 @@ throughput cost. Keeping the 64-bit default was rejected because it leaves a hig
 collision risk. [Choice of default](https://github.com/kixel-ai/rust2/pull/1234#issuecomment-7353716093)
 · [Choice of builder](https://github.com/kixel-ai/rust2/pull/1301#issuecomment-7395664897)
 · [64-bit baseline measurement](https://github.com/kixel-ai/rust2/tree/12c8a87e670439699c08c7e3f141cbf9755c1bdc/kla/bench/state-matching)
+
+## Cyclic liveness
+
+The alternating bit workload reaches 810,000 distinct states through 12,744,000 steps, 36 inline
+bytes each. Its `Progress` property, that the first link's receiver advances each time it waits,
+holds only after the liveness analysis prunes and re-splits components 20 times for a strongly
+fair class enabled but never taken, and drops 4 that starve a weakly fair one: 21 Tarjan passes.
+Promising receives only weak fairness breaks it.
+
+Three sequential runs on the same host, shared with other work at the time, gave medians, in
+128-bit / exact order, of:
+
+| Checker | States/s | Peak bytes/state |
+| --- | ---: | ---: |
+| Safety | 738,562 / 345,618 | 58.2 / 94.5 |
+| Liveness | 484,800 / 288,548 | 238.7 / 260.9 |
+
+## Refusals without a clone
+
+The search used to clone a state before offering it each event, even one `step` refused. It now
+keeps one copy across refusals, which [`Machine::step`] must leave unchanged, and asserts that
+they did. A step into a state already visited restores the copy with `clone_from`, which reuses
+its allocations.
+
+Load on the shared host made wall-clock comparisons unreliable, so the table counts millions of
+user-space instructions (`perf stat -e instructions:u`) for one 128-bit run of each binary, built
+against `main`'s kla and this one. The heap row swaps the alternating bit channels' arrays for a
+`Vec` each, four allocations per clone.
+
+| Workload | Checker | Before | After |
+| --- | --- | ---: | ---: |
+| Group spans | Safety | 1,943 | 1,930 |
+| SendCreditStreams | Safety | 2,133 | 2,204 |
+| SendCreditStreams | Liveness | 3,050 | 3,075 |
+| Alternating bit | Safety | 13,571 | 15,839 |
+| Alternating bit | Liveness | 16,996 | 18,942 |
+| Alternating bit, heap channels | Safety | 23,344 | 21,775 |
+| Alternating bit, heap channels | Liveness | 27,273 | 25,013 |
+
+A heap-backed state with a cheap `step` saves 7 to 8%. Group spans does not change: its cost is
+its own `step`, which replays the whole history through moq's real producers, so cloning was
+never what made it about 35 times slower per state than the send-credit workloads. On the inline
+alternating bit state the count rises 11 to 17%. The assertion's `Eq` accounts for about 700
+million of that. Most of the rest also appears in a build that keeps the old clone per event, and
+its profile shows the model's `Hash` no longer inlined into the fingerprint, so it comes from code
+generation rather than the refusal path.
+
+[`Machine::step`]: https://docs.rs/kla/latest/kla/trait.Machine.html#tymethod.step
 
 ## Reproduce
 
