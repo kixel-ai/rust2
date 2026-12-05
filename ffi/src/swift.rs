@@ -524,7 +524,7 @@ impl<'a> Gen<'a> {
 
 	/// Whether object `i` is a class a move may close, whose hold for a call can fail.
 	fn held(&self, i: usize) -> bool {
-		self.abi.traits_status(i) && !self.unique(&Type::Object(i))
+		self.abi.checked[i] && !self.unique(&Type::Object(i))
 	}
 
 	/// `lowered`, a lowering in a function that cannot throw, trapping instead.
@@ -947,9 +947,9 @@ impl<'a> Gen<'a> {
 		let name = self.sw(ty);
 		let object = matches!(ty, Type::Object(_));
 		let unique = self.unique(ty);
-		// One whose checks can fail throws, so conforms to no protocol of these, whose
-		// requirements cannot throw; any other's checks never fail.
-		let status = self.abi.traits_status_of(ty);
+		// One holding a handle checks it, which may fail: its members throw, but those a
+		// protocol requires, which cannot, trap.
+		let status = self.abi.value_status(ty);
 		// The statements lowering a value receiver for the function `what`, which on a target
 		// the type is not on throws where it can.
 		let value = |what: &str| {
@@ -1031,19 +1031,27 @@ impl<'a> Gen<'a> {
 			true => "borrowing ",
 			false => "",
 		};
-		// A property's body, in a getter that throws if the call can.
-		let getter = |body: String| match status {
-			true => format!("get throws {{\n\t\t\t{}\n\t\t}}", body.replace("\n\t\t", "\n\t\t\t")),
+		// A protocol requirement's body, which cannot throw, so a failed check traps, as
+		// C++'s aborts.
+		let trap = |body: String| match status {
+			true => format!(
+				"do {{\n\t\t\t{}\n\t\t}} catch {{\n\t\t\tSwift.fatalError(\"\\(error)\")\n\t\t}}",
+				body.replace("\n\t\t", "\n\t\t\t")
+			),
 			false => body,
+		};
+		// A text property's body: a witness of a copyable type, else, as Swift conforms no
+		// noncopyable type to `CustomStringConvertible` yet, a getter that throws if it can.
+		let getter = |body: String| match (status, unique) {
+			(true, true) => format!("get throws {{\n\t\t\t{}\n\t\t}}", body.replace("\n\t\t", "\n\t\t\t")),
+			_ => trap(body),
 		};
 		let text = |r: &str| format!("Native.string({r})");
 		// The members named here, by trait, which the lock records.
 		let mut named = Vec::new();
 		if t.display {
 			named.push(("Display", "description"));
-			if !status {
-				protocols.push("CustomStringConvertible");
-			}
+			protocols.push("CustomStringConvertible");
 			members.push("description".to_string());
 			body.push(format!(
 				"\tpublic var description: Swift.String {{\n\t\t{}\n\t}}\n",
@@ -1052,9 +1060,7 @@ impl<'a> Gen<'a> {
 		}
 		if t.debug {
 			named.push(("Debug", "debugDescription"));
-			if !status {
-				protocols.push("CustomDebugStringConvertible");
-			}
+			protocols.push("CustomDebugStringConvertible");
 			members.push("debugDescription".to_string());
 			body.push(format!(
 				"\t/// Rust's `Debug` form.\n\tpublic var debugDescription: Swift.String {{\n\t\t{}\n\t}}\n",
@@ -1072,23 +1078,23 @@ impl<'a> Gen<'a> {
 		}
 		if t.eq {
 			// `Hash` agrees with `PartialEq`, so a type with both hashes as Rust does.
-			if !status {
-				protocols.push(match t.hash {
-					true => "Hashable",
-					false => "Equatable",
-				});
-			}
+			protocols.push(match t.hash {
+				true => "Hashable",
+				false => "Equatable",
+			});
 			let same = |r: &str| r.to_string();
-			let compare = binary("eq", &same);
+			let compare = trap(binary("eq", &same));
 			body.push(format!(
-				"\tpublic static func == (a: {borrowing}{name}, b: {borrowing}{name}){throws} -> Swift.Bool {{\n\t\t{compare}\n\t}}\n"
+				"\tpublic static func == (a: {borrowing}{name}, b: {borrowing}{name}) -> Swift.Bool {{\n\t\t{compare}\n\t}}\n"
 			));
 		}
 		// `<` and its kin through Rust's `partial_cmp`, as Rust's are: -1, 0, 1, or 2 when
 		// unordered, which none of them is. A total order is `Comparable`, whose other
-		// operators these replace.
+		// operators these replace, and which trap; a partial order's, or a noncopyable type's,
+		// which Swift conforms to no `Comparable` yet, throw.
 		if t.ord != Order::None {
-			if t.ord == Order::Total && !status {
+			let witness = t.ord == Order::Total && !unique;
+			if witness {
 				protocols.push("Comparable");
 			}
 			let ordering = |r: &str| r.to_string();
@@ -1096,9 +1102,10 @@ impl<'a> Gen<'a> {
 				"\t/// Rust's `partial_cmp`: -1, 0, 1, or 2 when unordered.\n\tstatic func _partialCmp(_ a: {borrowing}{name}, _ b: {borrowing}{name}){throws} -> Swift.Int8 {{\n\t\t{}\n\t}}\n",
 				binary("partial_cmp", &ordering)
 			));
-			let try_ = match status {
-				true => "try ",
-				false => "",
+			let (try_, throws) = match (status, witness) {
+				(false, _) => ("", ""),
+				(true, true) => ("try! ", ""),
+				(true, false) => ("try ", " throws"),
 			};
 			for (op, test) in [
 				("<", "c_ == -1"),
@@ -1116,8 +1123,8 @@ impl<'a> Gen<'a> {
 			members.push("hash(into:)".to_string());
 			let combine = |r: &str| format!("hasher.combine({r})");
 			body.push(format!(
-				"\t/// Rust's `Hash`, agreeing with `==`.\n\tpublic func hash(into hasher: inout Swift.Hasher){throws} {{\n\t\t{}\n\t}}\n",
-				unary("hash", &combine)
+				"\t/// Rust's `Hash`, agreeing with `==`.\n\tpublic func hash(into hasher: inout Swift.Hasher) {{\n\t\t{}\n\t}}\n",
+				trap(unary("hash", &combine))
 			));
 		}
 		if t.default {
@@ -2093,7 +2100,7 @@ impl<'a> Gen<'a> {
 			Some(Receiver::Mut) if unique || value => "mutating ",
 			_ => "",
 		};
-		// A call that can fail a check throws, as do a future and a `Result`.
+		// A call taking a handle throws, as a check of it may fail, as do a future and a `Result`.
 		let status = export.call.status().is_some();
 		let everywhere = abi.api.everywhere(function.on);
 		let throws = function.future || function.err.is_some() || status || !everywhere;
@@ -2776,7 +2783,7 @@ fn lent_option(structs: &BTreeSet<usize>, ty: &Type) -> bool {
 
 /// The objects Swift holds as noncopyable structs: each but those `Copy`, and those thrown
 /// as errors, which `Swift.Error` requires be copyable.
-fn structs(abi: &Abi<'_>) -> BTreeSet<usize> {
+pub(crate) fn structs(abi: &Abi<'_>) -> BTreeSet<usize> {
 	let api = abi.api;
 	let methods = (api.records.iter().flat_map(|r| &r.methods))
 		.chain(api.enums.iter().flat_map(|e| &e.methods))

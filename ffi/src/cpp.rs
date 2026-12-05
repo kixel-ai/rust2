@@ -1119,21 +1119,17 @@ impl<'a> Header<'a> {
 		let text = format!("{}\n\n{}", abi.api.rust(&object.path, &object.args), object.docs);
 		let d = self.d();
 		// A failed check of a trait's borrow aborts with its message, as C++ throws nothing.
-		let status = match abi.traits_status(i) {
-			true => ", nullptr",
-			false => "",
-		};
+		let status = ", nullptr";
 		// Copies share a handle only where no call tells that apart from a clone, but by an
 		// `Arc`'s or `Rc`'s count, which counts one for every copy.
-		let handle = match (object.shared, status.is_empty()) {
-			(true, true) => format!("{d}::shared<::{c}, &::{c_}_free, &::{c_}_clone, &::{c_}_borrowed>"),
-			(true, false) => {
+		let handle = match object.shared {
+			true => {
 				self.line(format!(
 					"namespace detail {{\n\ninline ::{c} *{c_}_clone(const ::{c} *raw) noexcept {{\n\treturn ::{c_}_clone(raw, nullptr);\n}}\n\n}} // namespace detail\n"
 				));
 				format!("{d}::shared<::{c}, &::{c_}_free, &{d}::{c_}_clone, &::{c_}_borrowed>")
 			}
-			(false, _) => format!("{d}::unique<::{c}, &::{c_}_free>"),
+			false => format!("{d}::unique<::{c}, &::{c_}_free>"),
 		};
 		let mut body = vec![
 			format!("\t{handle} raw_;\n"),
@@ -2906,7 +2902,7 @@ mod tests {
 						krate: "ns".into(),
 						outside: 1,
 					},
-					span: rustc_span::DUMMY_SP,
+					span: rust2_ir::SourceSpan::DUMMY,
 					on: crate::ir::On::ALL,
 					docs: String::new(),
 					deprecated: None,

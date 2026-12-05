@@ -38,7 +38,7 @@ final class RangeU64 {
 final class ArrayU8x16 {
 	ArrayU8x16(List<int> bytes);
 	int operator [](int index);
-	typed.Uint8List toBytes();
+	typed$.Uint8List toBytes();
 	@override bool operator ==(Object other);
 	@override int get hashCode;
 	@override String toString();
@@ -46,7 +46,7 @@ final class ArrayU8x16 {
 final class ArrayU8x2 {
 	ArrayU8x2(List<int> bytes);
 	int operator [](int index);
-	typed.Uint8List toBytes();
+	typed$.Uint8List toBytes();
 	@override bool operator ==(Object other);
 	@override int get hashCode;
 	@override String toString();
@@ -54,7 +54,7 @@ final class ArrayU8x2 {
 final class ArrayU8x32 {
 	ArrayU8x32(List<int> bytes);
 	int operator [](int index);
-	typed.Uint8List toBytes();
+	typed$.Uint8List toBytes();
 	@override bool operator ==(Object other);
 	@override int get hashCode;
 	@override String toString();
@@ -62,7 +62,7 @@ final class ArrayU8x32 {
 final class ArrayU8x4 {
 	ArrayU8x4(List<int> bytes);
 	int operator [](int index);
-	typed.Uint8List toBytes();
+	typed$.Uint8List toBytes();
 	@override bool operator ==(Object other);
 	@override int get hashCode;
 	@override String toString();
@@ -70,7 +70,7 @@ final class ArrayU8x4 {
 final class ArrayU8x6 {
 	ArrayU8x6(List<int> bytes);
 	int operator [](int index);
-	typed.Uint8List toBytes();
+	typed$.Uint8List toBytes();
 	@override bool operator ==(Object other);
 	@override int get hashCode;
 	@override String toString();
@@ -178,7 +178,7 @@ final class ClockWall implements Comparable<ClockWall> {
 }
 final class SetupToken {
 	final U64 kind;
-	final typed.Uint8List value;
+	final typed$.Uint8List value;
 	const SetupToken({required this.kind, required this.value});
 	String debug();
 	@override bool operator ==(Object other);
@@ -454,12 +454,12 @@ final class BandwidthRate implements Comparable<BandwidthRate> {
 }
 final class DatagramDatagram {
 	final Timestamp timestamp;
-	final typed.Uint8List payload;
+	final typed$.Uint8List payload;
 	const DatagramDatagram({required this.timestamp, required this.payload});
 	String debug();
 	@override bool operator ==(Object other);
 	@override int get hashCode;
-	factory DatagramDatagram.new_(Timestamp timestamp, typed.Uint8List payload);
+	factory DatagramDatagram.new_(Timestamp timestamp, typed$.Uint8List payload);
 }
 final class FrameInfo {
 	final U64 size;
@@ -469,11 +469,11 @@ final class FrameInfo {
 }
 final class FrameFrame {
 	final Timestamp timestamp;
-	final typed.Uint8List payload;
+	final typed$.Uint8List payload;
 	final ClockInstant created;
 	const FrameFrame({required this.timestamp, required this.payload, required this.created});
 	String debug();
-	factory FrameFrame.new_(Timestamp timestamp, typed.Uint8List payload);
+	factory FrameFrame.new_(Timestamp timestamp, typed$.Uint8List payload);
 }
 final class GroupInfo implements Comparable<GroupInfo> {
 	final U64 start;
@@ -699,18 +699,18 @@ final class HangCatalogDisplay {
 }
 final class HangContainerFrame {
 	final Timestamp timestamp;
-	final typed.Uint8List payload;
+	final typed$.Uint8List payload;
 	const HangContainerFrame({required this.timestamp, required this.payload});
 	String debug();
-	void encode(Mut<typed.Uint8List> buf);
-	factory HangContainerFrame.decode(typed.Uint8List buf);
+	void encode(Mut<typed$.Uint8List> buf);
+	factory HangContainerFrame.decode(typed$.Uint8List buf);
 	void writeTo(GroupProducer group);
 }
 final class MuxContainerFrame {
 	final Timestamp timestamp;
 	final Timestamp? decode;
 	final Timestamp? duration;
-	final typed.Uint8List payload;
+	final typed$.Uint8List payload;
 	final bool keyframe;
 	const MuxContainerFrame({required this.timestamp, required this.decode, required this.duration, required this.payload, required this.keyframe});
 	String debug();
@@ -768,10 +768,10 @@ final class MuxCodecFlacConfig {
 	String debug();
 	@override bool operator ==(Object other);
 	@override int get hashCode;
-	factory MuxCodecFlacConfig.parseStreamInfo(Mut<typed.Uint8List> buf);
-	factory MuxCodecFlacConfig.parse(Mut<typed.Uint8List> buf);
-	typed.Uint8List encodeStreamInfo();
-	typed.Uint8List description();
+	factory MuxCodecFlacConfig.parseStreamInfo(Mut<typed$.Uint8List> buf);
+	factory MuxCodecFlacConfig.parse(Mut<typed$.Uint8List> buf);
+	typed$.Uint8List encodeStreamInfo();
+	typed$.Uint8List description();
 }
 final class MuxCodecH264Sps {
 	final int profile;
@@ -781,13 +781,13 @@ final class MuxCodecH264Sps {
 	final int codedHeight;
 	const MuxCodecH264Sps({required this.profile, required this.constraints, required this.level, required this.codedWidth, required this.codedHeight});
 	String debug();
-	factory MuxCodecH264Sps.parse(typed.Uint8List nal);
+	factory MuxCodecH264Sps.parse(typed$.Uint8List nal);
 }
 final class MuxCodecMp3Config {
 	final int sampleRate;
 	final int channelCount;
 	const MuxCodecMp3Config({required this.sampleRate, required this.channelCount});
-	factory MuxCodecMp3Config.parse(typed.Uint8List data);
+	factory MuxCodecMp3Config.parse(typed$.Uint8List data);
 }
 final class MuxCodecOpusMapping {
 	String debug();
@@ -796,14 +796,14 @@ final class MuxCodecOpusMapping {
 	int family();
 	int streams();
 	int coupled();
-	typed.Uint8List table();
+	typed$.Uint8List table();
 }
 final class MuxContainerCtsWire {
 	final MuxContainerKind $0;
 	const MuxContainerCtsWire(this.$0);
 }
 final class MuxContainerFmp4Fragment {
-	final typed.Uint8List data;
+	final typed$.Uint8List data;
 	final bool independent;
 	final RustDuration duration;
 	const MuxContainerFmp4Fragment({required this.data, required this.independent, required this.duration});
@@ -831,7 +831,7 @@ final class MuxContainerRawWire {
 }
 final class MuxContainerTsDescriptor {
 	final int tag;
-	final typed.Uint8List data;
+	final typed$.Uint8List data;
 	const MuxContainerTsDescriptor({required this.tag, required this.data});
 	String debug();
 	@override bool operator ==(Object other);
@@ -846,7 +846,7 @@ final class RustlsClientTicketRequest {
 	@override int get hashCode;
 }
 final class RustlsCryptoHpkeHpkePublicKey {
-	final typed.Uint8List $0;
+	final typed$.Uint8List $0;
 	const RustlsCryptoHpkeHpkePublicKey(this.$0);
 	String debug();
 }
@@ -1937,13 +1937,13 @@ enum MuxCodecVp9Error {
 sealed class MuxContainerFmp4Chunk {
 	const MuxContainerFmp4Chunk();
 	String debug();
-	typed.Uint8List data();
-	typed.Uint8List intoData();
-	typed.Uint8List? init();
+	typed$.Uint8List data();
+	typed$.Uint8List intoData();
+	typed$.Uint8List? init();
 	MuxContainerFmp4Fragment? fragment();
 }
 final class MuxContainerFmp4ChunkInit extends MuxContainerFmp4Chunk {
-	final typed.Uint8List $0;
+	final typed$.Uint8List $0;
 	const MuxContainerFmp4ChunkInit(this.$0);
 }
 final class MuxContainerFmp4ChunkFragment extends MuxContainerFmp4Chunk {
@@ -2468,11 +2468,11 @@ final class HangCatalog extends _Object {
 	static TrackSubscription defaultSubscription();
 	void checkRenditions();
 	HangCatalog withoutExt();
-	factory HangCatalog.fromSlice(typed.Uint8List v);
-	factory HangCatalog.fromReader(typed.Uint8List reader);
+	factory HangCatalog.fromSlice(typed$.Uint8List v);
+	factory HangCatalog.fromReader(typed$.Uint8List reader);
 	String toJson();
-	typed.Uint8List toVec();
-	void toWriter(typed.Uint8List writer);
+	typed$.Uint8List toVec();
+	void toWriter(typed$.Uint8List writer);
 }
 final class HangCatalogExtra extends _Object {
 	String debug();
@@ -2504,11 +2504,11 @@ final class HangCatalogExtra extends _Object {
 	void skippedSet(HangCatalogSkipped value);
 	void checkRenditions();
 	HangCatalog withoutExt();
-	factory HangCatalogExtra.fromSlice(typed.Uint8List v);
-	factory HangCatalogExtra.fromReader(typed.Uint8List reader);
+	factory HangCatalogExtra.fromSlice(typed$.Uint8List v);
+	factory HangCatalogExtra.fromReader(typed$.Uint8List reader);
 	String toJson();
-	typed.Uint8List toVec();
-	void toWriter(typed.Uint8List writer);
+	typed$.Uint8List toVec();
+	void toWriter(typed$.Uint8List writer);
 }
 final class HangCatalogExt extends _Object {
 	String debug();
@@ -2540,11 +2540,11 @@ final class HangCatalogExt extends _Object {
 	void skippedSet(HangCatalogSkipped value);
 	void checkRenditions();
 	HangCatalog withoutExt();
-	factory HangCatalogExt.fromSlice(typed.Uint8List v);
-	factory HangCatalogExt.fromReader(typed.Uint8List reader);
+	factory HangCatalogExt.fromSlice(typed$.Uint8List v);
+	factory HangCatalogExt.fromReader(typed$.Uint8List reader);
 	String toJson();
-	typed.Uint8List toVec();
-	void toWriter(typed.Uint8List writer);
+	typed$.Uint8List toVec();
+	void toWriter(typed$.Uint8List writer);
 }
 final class HangError extends _Object implements Exception {
 	@override String toString();
@@ -2738,10 +2738,10 @@ final class AuthWatch extends _Object {
 }
 final class AuthRequests extends _Object {
 	Cancelable<AuthRequest?> next();
-	dasync.Stream<AuthRequest> asStream();
+	dasync$.Stream<AuthRequest> asStream();
 }
 final class AuthRequest extends _Object {
-	typed.Uint8List token();
+	typed$.Uint8List token();
 	Cancelable<Error> closed();
 	AuthIssued accept(AuthGrant grant);
 	void reject(SessionError code, String reason);
@@ -2770,7 +2770,7 @@ final class AuthHandle extends _Object {
 	factory AuthHandle.default_();
 	factory AuthHandle();
 	AuthWatch grant();
-	AuthCredential add(typed.Uint8List token);
+	AuthCredential add(typed$.Uint8List token);
 	void authorize(AuthGrant grant);
 	void abort(Error err);
 }
@@ -2885,7 +2885,7 @@ final class ReconnectDialsError extends _Object {
 	factory ReconnectDialsError.default_();
 	factory ReconnectDialsError();
 	Cancelable<ReconnectDialError?> next();
-	dasync.Stream<ReconnectDialError> asStream();
+	dasync$.Stream<ReconnectDialError> asStream();
 }
 final class ServerHandshake extends _Object {
 	String path();
@@ -3264,7 +3264,7 @@ final class BroadcastLister extends _Object {
 final class BroadcastTracks extends _Object {
 	Cancelable<BroadcastTracksEvent?> next();
 	BroadcastConsumer broadcast();
-	dasync.Stream<BroadcastTracksEvent> asStream();
+	dasync$.Stream<BroadcastTracksEvent> asStream();
 }
 final class BroadcastTracksEvent extends _Object {
 	String debug();
@@ -3338,7 +3338,7 @@ final class DatagramInfo extends _Object {
 final class FrameProducer extends _Object {
 	GroupProducer group();
 	U64 remaining();
-	void write(typed.Uint8List chunk);
+	void write(typed$.Uint8List chunk);
 	GroupProducer finish();
 	void abort();
 	U64 get sizeGet;
@@ -3346,8 +3346,8 @@ final class FrameProducer extends _Object {
 }
 final class FrameConsumer extends _Object {
 	FrameConsumer clone();
-	Cancelable<typed.Uint8List?> readChunk();
-	Cancelable<typed.Uint8List> readAll();
+	Cancelable<typed$.Uint8List?> readChunk();
+	Cancelable<typed$.Uint8List> readAll();
 	U64 get sizeGet;
 	Timestamp get timestampGet;
 }
@@ -3727,7 +3727,7 @@ final class OriginRoutes extends _Object {
 	Cancelable<void> pollSynced();
 	Path root();
 	Path absolute(String prefix);
-	dasync.Stream<OriginRouteEvent> asStream();
+	dasync$.Stream<OriginRouteEvent> asStream();
 }
 final class AnnounceConsumer extends _Object {
 	Cancelable<AnnounceEvent?> next();
@@ -3736,7 +3736,7 @@ final class AnnounceConsumer extends _Object {
 	Cancelable<void> pollSynced();
 	Path root();
 	Path absolute(String prefix);
-	dasync.Stream<AnnounceEvent> asStream();
+	dasync$.Stream<AnnounceEvent> asStream();
 }
 final class AnnounceEvent extends _Object {
 	String debug();
@@ -4074,8 +4074,8 @@ final class HangCatalogAudioConfig extends _Object {
 	void bitrateSet(U64? value);
 	bool get enabledGet;
 	void enabledSet(bool value);
-	typed.Uint8List? get descriptionGet;
-	void descriptionSet(typed.Uint8List? value);
+	typed$.Uint8List? get descriptionGet;
+	void descriptionSet(typed$.Uint8List? value);
 	HangCatalogContainer get containerGet;
 	void containerSet(HangCatalogContainer value);
 	RustDuration? get jitterGet;
@@ -4314,8 +4314,8 @@ final class HangCatalogVideoConfig extends _Object {
 	void labelSet(String? value);
 	HangCatalogVideoCodec get codecGet;
 	void codecSet(HangCatalogVideoCodec value);
-	typed.Uint8List? get descriptionGet;
-	void descriptionSet(typed.Uint8List? value);
+	typed$.Uint8List? get descriptionGet;
+	void descriptionSet(typed$.Uint8List? value);
 	int? get codedWidthGet;
 	void codedWidthSet(int? value);
 	int? get codedHeightGet;
@@ -4434,8 +4434,8 @@ final class MuxCatalogGuard extends _Object {
 	void checkRenditions();
 	HangCatalog withoutExt();
 	String toJson();
-	typed.Uint8List toVec();
-	void toWriter(typed.Uint8List writer);
+	typed$.Uint8List toVec();
+	void toWriter(typed$.Uint8List writer);
 }
 final class MuxCatalogGuardExtra extends _Object {
 	void commit();
@@ -4466,8 +4466,8 @@ final class MuxCatalogGuardExtra extends _Object {
 	void checkRenditions();
 	HangCatalog withoutExt();
 	String toJson();
-	typed.Uint8List toVec();
-	void toWriter(typed.Uint8List writer);
+	typed$.Uint8List toVec();
+	void toWriter(typed$.Uint8List writer);
 }
 final class MuxCatalogGuardExt extends _Object {
 	void commit();
@@ -4496,8 +4496,8 @@ final class MuxCatalogGuardExt extends _Object {
 	void checkRenditions();
 	HangCatalog withoutExt();
 	String toJson();
-	typed.Uint8List toVec();
-	void toWriter(typed.Uint8List writer);
+	typed$.Uint8List toVec();
+	void toWriter(typed$.Uint8List writer);
 }
 final class MuxCatalogProducer extends _Object {
 	MuxCatalogProducer clone();
@@ -5338,8 +5338,8 @@ final class MuxContainerGuardAudioConfig extends _Object {
 	void bitrateSet(U64? value);
 	bool get enabledGet;
 	void enabledSet(bool value);
-	typed.Uint8List? get descriptionGet;
-	void descriptionSet(typed.Uint8List? value);
+	typed$.Uint8List? get descriptionGet;
+	void descriptionSet(typed$.Uint8List? value);
 	HangCatalogContainer get containerGet;
 	void containerSet(HangCatalogContainer value);
 	RustDuration? get jitterGet;
@@ -5419,8 +5419,8 @@ final class MuxContainerGuardVideoConfig extends _Object {
 	void labelSet(String? value);
 	HangCatalogVideoCodec get codecGet;
 	void codecSet(HangCatalogVideoCodec value);
-	typed.Uint8List? get descriptionGet;
-	void descriptionSet(typed.Uint8List? value);
+	typed$.Uint8List? get descriptionGet;
+	void descriptionSet(typed$.Uint8List? value);
 	int? get codedWidthGet;
 	void codedWidthSet(int? value);
 	int? get codedHeightGet;
@@ -6833,25 +6833,25 @@ final class MuxContainerProducerRawWire extends _Object {
 }
 final class MuxFollowIdentities extends _Object {
 	Cancelable<BroadcastConsumer?> next();
-	dasync.Stream<BroadcastConsumer> asStream();
+	dasync$.Stream<BroadcastConsumer> asStream();
 }
 final class MuxImportDemuxer extends _Object {
 	factory MuxImportDemuxer(BroadcastProducer broadcast, MuxCatalogReserved reserved, MuxImportContainerInit init);
-	void decode(typed.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxImportContainerFinished finish();
 	void abort(Error err);
 	void cut();
 }
 final class MuxImportDemuxerExtra extends _Object {
 	factory MuxImportDemuxerExtra(BroadcastProducer broadcast, MuxCatalogReservedExtra reserved, MuxImportContainerInitExtra init);
-	void decode(typed.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxImportContainerFinishedExtra finish();
 	void abort(Error err);
 	void cut();
 }
 final class MuxImportDemuxerExt extends _Object {
 	factory MuxImportDemuxerExt(BroadcastProducer broadcast, MuxCatalogReservedExt reserved, MuxImportContainerInitExt init);
-	void decode(typed.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxImportContainerFinishedExt finish();
 	void abort(Error err);
 	void cut();
@@ -6863,26 +6863,26 @@ final class MuxImportAudioInit extends _Object {
 	@override int get hashCode;
 	MuxImportAudioFormat get formatGet;
 	void formatSet(MuxImportAudioFormat value);
-	typed.Uint8List get dataGet;
-	void dataSet(typed.Uint8List value);
+	typed$.Uint8List get dataGet;
+	void dataSet(typed$.Uint8List value);
 	String? get labelGet;
 	void labelSet(String? value);
 	HangCatalogContainer get containerGet;
 	void containerSet(HangCatalogContainer value);
 	U64? get bitrateGet;
 	void bitrateSet(U64? value);
-	factory MuxImportAudioInit(MuxImportAudioFormat format, typed.Uint8List data);
+	factory MuxImportAudioInit(MuxImportAudioFormat format, typed$.Uint8List data);
 }
 final class MuxImportContainerInit extends _Object {
 	String debug();
 	MuxImportContainerInit clone();
 	MuxImportContainerFormat get formatGet;
 	void formatSet(MuxImportContainerFormat value);
-	typed.Uint8List get dataGet;
-	void dataSet(typed.Uint8List value);
+	typed$.Uint8List get dataGet;
+	void dataSet(typed$.Uint8List value);
 	MuxCatalogTimebase? get timebaseGet;
 	void timebaseSet(MuxCatalogTimebase? value);
-	factory MuxImportContainerInit(MuxImportContainerFormat format, typed.Uint8List data);
+	factory MuxImportContainerInit(MuxImportContainerFormat format, typed$.Uint8List data);
 	MuxImportContainerInit withTimebase(MuxCatalogTimebase? timebase);
 }
 final class MuxImportContainerInitExtra extends _Object {
@@ -6890,11 +6890,11 @@ final class MuxImportContainerInitExtra extends _Object {
 	MuxImportContainerInitExtra clone();
 	MuxImportContainerFormat get formatGet;
 	void formatSet(MuxImportContainerFormat value);
-	typed.Uint8List get dataGet;
-	void dataSet(typed.Uint8List value);
+	typed$.Uint8List get dataGet;
+	void dataSet(typed$.Uint8List value);
 	MuxCatalogTimebaseExtra? get timebaseGet;
 	void timebaseSet(MuxCatalogTimebaseExtra? value);
-	factory MuxImportContainerInitExtra(MuxImportContainerFormat format, typed.Uint8List data);
+	factory MuxImportContainerInitExtra(MuxImportContainerFormat format, typed$.Uint8List data);
 	MuxImportContainerInitExtra withTimebase(MuxCatalogTimebaseExtra? timebase);
 }
 final class MuxImportContainerInitExt extends _Object {
@@ -6902,11 +6902,11 @@ final class MuxImportContainerInitExt extends _Object {
 	MuxImportContainerInitExt clone();
 	MuxImportContainerFormat get formatGet;
 	void formatSet(MuxImportContainerFormat value);
-	typed.Uint8List get dataGet;
-	void dataSet(typed.Uint8List value);
+	typed$.Uint8List get dataGet;
+	void dataSet(typed$.Uint8List value);
 	MuxCatalogTimebaseExt? get timebaseGet;
 	void timebaseSet(MuxCatalogTimebaseExt? value);
-	factory MuxImportContainerInitExt(MuxImportContainerFormat format, typed.Uint8List data);
+	factory MuxImportContainerInitExt(MuxImportContainerFormat format, typed$.Uint8List data);
 	MuxImportContainerInitExt withTimebase(MuxCatalogTimebaseExt? timebase);
 }
 final class MuxImportVideoInit extends _Object {
@@ -6916,15 +6916,15 @@ final class MuxImportVideoInit extends _Object {
 	@override int get hashCode;
 	MuxImportVideoFormat get formatGet;
 	void formatSet(MuxImportVideoFormat value);
-	typed.Uint8List get dataGet;
-	void dataSet(typed.Uint8List value);
+	typed$.Uint8List get dataGet;
+	void dataSet(typed$.Uint8List value);
 	String? get labelGet;
 	void labelSet(String? value);
 	MuxCatalogVideoHint get hintGet;
 	void hintSet(MuxCatalogVideoHint value);
 	int get priorityGet;
 	void prioritySet(int value);
-	factory MuxImportVideoInit(MuxImportVideoFormat format, typed.Uint8List data);
+	factory MuxImportVideoInit(MuxImportVideoFormat format, typed$.Uint8List data);
 }
 final class MuxImportTrack extends _Object {
 	factory MuxImportTrack.audioExtra(TrackRequest request, MuxCatalogReservedExtra reserved, MuxImportAudioInit init);
@@ -6933,7 +6933,7 @@ final class MuxImportTrack extends _Object {
 	factory MuxImportTrack.videoExtra(TrackRequest request, MuxCatalogReservedExtra reserved, MuxImportVideoInit init);
 	factory MuxImportTrack.videoExt(TrackRequest request, MuxCatalogReservedExt reserved, MuxImportVideoInit init);
 	factory MuxImportTrack.videoUnit(TrackRequest request, MuxCatalogReserved reserved, MuxImportVideoInit init);
-	void decode(typed.Uint8List frame, Timestamp? pts);
+	void decode(typed$.Uint8List frame, Timestamp? pts);
 	MuxImportTrackFinished finish();
 	void abort(Error err);
 	void cut(Timestamp? end);
@@ -6946,8 +6946,8 @@ final class MuxImportTrackStream extends _Object {
 	factory MuxImportTrackStream.videoExtra(TrackRequest request, MuxCatalogReservedExtra reserved, MuxImportVideoInit init);
 	factory MuxImportTrackStream.videoExt(TrackRequest request, MuxCatalogReservedExt reserved, MuxImportVideoInit init);
 	factory MuxImportTrackStream.videoUnit(TrackRequest request, MuxCatalogReserved reserved, MuxImportVideoInit init);
-	void initialize(typed.Uint8List data);
-	void decode(typed.Uint8List data);
+	void initialize(typed$.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxImportTrackFinished finish();
 	void setEnabled(bool enabled);
 	void abort(Error err);
@@ -6977,7 +6977,7 @@ final class MuxJsonConsumerJson extends _Object {
 	HangCatalogMode mode();
 	Cancelable<MoqJsonTimedJson?> next();
 	Cancelable<MoqJsonTimedJson?> latest();
-	dasync.Stream<MoqJsonTimedJson> asStream();
+	dasync$.Stream<MoqJsonTimedJson> asStream();
 }
 final class MuxJsonConfig extends _Object {
 	String debug();
@@ -7133,13 +7133,13 @@ final class TokioTlsListen extends _Object {
 	TokioTlsServe load();
 	MoqTokioCliDeprecated deprecated();
 	RustlsRootCertStore loadRoots();
-	RustlsServerConfig serverConfig(List<typed.Uint8List> alpn);
+	RustlsServerConfig serverConfig(List<typed$.Uint8List> alpn);
 }
 final class TokioTlsServe extends _Object {
 	String debug();
 	TokioTlsServe clone();
 	TokioTlsCertificates certificates();
-	RustlsServerConfig config(List<typed.Uint8List> alpn);
+	RustlsServerConfig config(List<typed$.Uint8List> alpn);
 	TokioTlsPeerIdentity peer(List<RustlsPkiTypesCertificateDer> chain);
 }
 final class TokioTlsPeerIdentity extends _Object {
@@ -7155,7 +7155,7 @@ final class TokioTlsPeerIdentity extends _Object {
 final class TokioTlsCertificates extends _Object {
 	String debug();
 	TokioTlsCertificates clone();
-	factory TokioTlsCertificates.fromPem(typed.Uint8List chain);
+	factory TokioTlsCertificates.fromPem(typed$.Uint8List chain);
 	List<String> fingerprints();
 }
 final class TokioTlsKeyLog extends _Object {
@@ -7374,19 +7374,19 @@ final class MuxCatalogHangConsumer extends _Object {
 	factory MuxCatalogHangConsumer(TrackConsumer track);
 	Cancelable<TrackInfo> info();
 	Cancelable<MoqJsonTimedCatalog?> next();
-	dasync.Stream<MoqJsonTimedCatalog> asStream();
+	dasync$.Stream<MoqJsonTimedCatalog> asStream();
 }
 final class MuxCatalogHangConsumerExtra extends _Object {
 	factory MuxCatalogHangConsumerExtra(TrackConsumer track);
 	Cancelable<TrackInfo> info();
 	Cancelable<MoqJsonTimedCatalogExtra?> next();
-	dasync.Stream<MoqJsonTimedCatalogExtra> asStream();
+	dasync$.Stream<MoqJsonTimedCatalogExtra> asStream();
 }
 final class MuxCatalogHangConsumerExt extends _Object {
 	factory MuxCatalogHangConsumerExt(TrackConsumer track);
 	Cancelable<TrackInfo> info();
 	Cancelable<MoqJsonTimedCatalogExt?> next();
-	dasync.Stream<MoqJsonTimedCatalogExt> asStream();
+	dasync$.Stream<MoqJsonTimedCatalogExt> asStream();
 }
 final class MuxCatalogHangWire extends _Object {
 	factory MuxCatalogHangWire.legacy(MuxContainerKind kind);
@@ -7399,17 +7399,17 @@ final class MuxCatalogHangWire extends _Object {
 final class MuxCatalogMsfConsumer extends _Object {
 	factory MuxCatalogMsfConsumer(TrackSubscriber track);
 	Cancelable<MoqJsonTimedCatalog?> next();
-	dasync.Stream<MoqJsonTimedCatalog> asStream();
+	dasync$.Stream<MoqJsonTimedCatalog> asStream();
 }
 final class MuxCatalogMsfConsumerExtra extends _Object {
 	factory MuxCatalogMsfConsumerExtra(TrackSubscriber track);
 	Cancelable<MoqJsonTimedCatalogExtra?> next();
-	dasync.Stream<MoqJsonTimedCatalogExtra> asStream();
+	dasync$.Stream<MoqJsonTimedCatalogExtra> asStream();
 }
 final class MuxCatalogMsfConsumerExt extends _Object {
 	factory MuxCatalogMsfConsumerExt(TrackSubscriber track);
 	Cancelable<MoqJsonTimedCatalogExt?> next();
-	dasync.Stream<MoqJsonTimedCatalogExt> asStream();
+	dasync$.Stream<MoqJsonTimedCatalogExt> asStream();
 }
 final class MuxCodecAacConfig extends _Object {
 	int get profileGet;
@@ -7419,8 +7419,8 @@ final class MuxCodecAacConfig extends _Object {
 	int get channelCountGet;
 	void channelCountSet(int value);
 	factory MuxCodecAacConfig(int profile, int sampleRate, int channelCount);
-	factory MuxCodecAacConfig.parse(Mut<typed.Uint8List> buf);
-	typed.Uint8List encode();
+	factory MuxCodecAacConfig.parse(Mut<typed$.Uint8List> buf);
+	typed$.Uint8List encode();
 }
 final class MuxCodecAacError extends _Object implements Exception {
 	@override String toString();
@@ -7437,7 +7437,7 @@ final class MuxCodecAacImport extends _Object {
 	void abort(Error err);
 	void cut(Timestamp? end);
 	void discontinuity();
-	void decode(typed.Uint8List frame, Timestamp? pts);
+	void decode(typed$.Uint8List frame, Timestamp? pts);
 }
 final class MuxCodecAnnexbError extends _Object implements Exception {
 	@override String toString();
@@ -7448,7 +7448,7 @@ final class MuxCodecAv1Import extends _Object {
 	factory MuxCodecAv1Import.newExtra(TrackProducer track, MuxCatalogReservedExtra reserved, MuxCatalogVideoHint hint);
 	factory MuxCodecAv1Import.newExt(TrackProducer track, MuxCatalogReservedExt reserved, MuxCatalogVideoHint hint);
 	factory MuxCodecAv1Import.newUnit(TrackProducer track, MuxCatalogReserved reserved, MuxCatalogVideoHint hint);
-	void initialize(typed.Uint8List buf);
+	void initialize(typed$.Uint8List buf);
 	TrackDemand demand();
 	MuxContainerFinishedHangWireVideoConfig finish();
 	void abort(Error err);
@@ -7460,7 +7460,7 @@ final class MuxCodecAv1Import extends _Object {
 final class MuxCodecAv1Split extends _Object {
 	factory MuxCodecAv1Split.default_();
 	factory MuxCodecAv1Split();
-	List<MuxContainerFrame> decode(typed.Uint8List data, Timestamp? pts);
+	List<MuxContainerFrame> decode(typed$.Uint8List data, Timestamp? pts);
 	List<MuxContainerFrame> flush(Timestamp? pts);
 	void reset();
 }
@@ -7473,13 +7473,13 @@ final class MuxCodecFlacImport extends _Object {
 	void abort(Error err);
 	void cut(Timestamp? end);
 	void discontinuity();
-	void decode(typed.Uint8List frame, Timestamp? pts);
+	void decode(typed$.Uint8List frame, Timestamp? pts);
 }
 final class MuxCodecH264Avc1 extends _Object {
 	factory MuxCodecH264Avc1.default_();
 	factory MuxCodecH264Avc1();
-	typed.Uint8List? avcc();
-	typed.Uint8List? transform(typed.Uint8List payload);
+	typed$.Uint8List? avcc();
+	typed$.Uint8List? transform(typed$.Uint8List payload);
 }
 final class MuxCodecH264Error extends _Object implements Exception {
 	@override String toString();
@@ -7497,21 +7497,21 @@ final class MuxCodecH264Avcc extends _Object {
 	void levelSet(int value);
 	U64 get lengthSizeGet;
 	void lengthSizeSet(U64 value);
-	List<typed.Uint8List> get spsGet;
-	void spsSet(List<typed.Uint8List> value);
-	List<typed.Uint8List> get ppsGet;
-	void ppsSet(List<typed.Uint8List> value);
+	List<typed$.Uint8List> get spsGet;
+	void spsSet(List<typed$.Uint8List> value);
+	List<typed$.Uint8List> get ppsGet;
+	void ppsSet(List<typed$.Uint8List> value);
 	int? get codedWidthGet;
 	void codedWidthSet(int? value);
 	int? get codedHeightGet;
 	void codedHeightSet(int? value);
-	factory MuxCodecH264Avcc.parse(typed.Uint8List avcc);
+	factory MuxCodecH264Avcc.parse(typed$.Uint8List avcc);
 }
 final class MuxCodecH264Import extends _Object {
 	factory MuxCodecH264Import.newExtra(TrackProducer track, MuxCatalogReservedExtra reserved, MuxCatalogVideoHint hint);
 	factory MuxCodecH264Import.newExt(TrackProducer track, MuxCatalogReservedExt reserved, MuxCatalogVideoHint hint);
 	factory MuxCodecH264Import.newUnit(TrackProducer track, MuxCatalogReserved reserved, MuxCatalogVideoHint hint);
-	void initialize(typed.Uint8List buf);
+	void initialize(typed$.Uint8List buf);
 	String name();
 	TrackDemand demand();
 	TrackProducer track();
@@ -7528,15 +7528,15 @@ final class MuxCodecH264Import extends _Object {
 final class MuxCodecH264Split extends _Object {
 	factory MuxCodecH264Split.default_();
 	factory MuxCodecH264Split();
-	List<MuxContainerFrame> decode(typed.Uint8List data, Timestamp? pts);
+	List<MuxContainerFrame> decode(typed$.Uint8List data, Timestamp? pts);
 	List<MuxContainerFrame> flush(Timestamp? pts);
 	void reset();
 }
 final class MuxCodecH265Hvc1 extends _Object {
 	factory MuxCodecH265Hvc1.default_();
 	factory MuxCodecH265Hvc1();
-	typed.Uint8List? hvcc();
-	typed.Uint8List? transform(typed.Uint8List payload);
+	typed$.Uint8List? hvcc();
+	typed$.Uint8List? transform(typed$.Uint8List payload);
 }
 final class MuxCodecH265Error extends _Object implements Exception {
 	@override String toString();
@@ -7548,19 +7548,19 @@ final class MuxCodecH265Hvcc extends _Object {
 	MuxCodecH265Hvcc clone();
 	U64 get lengthSizeGet;
 	void lengthSizeSet(U64 value);
-	List<typed.Uint8List> get vpsGet;
-	void vpsSet(List<typed.Uint8List> value);
-	List<typed.Uint8List> get spsGet;
-	void spsSet(List<typed.Uint8List> value);
-	List<typed.Uint8List> get ppsGet;
-	void ppsSet(List<typed.Uint8List> value);
-	factory MuxCodecH265Hvcc.parse(typed.Uint8List hvcc);
+	List<typed$.Uint8List> get vpsGet;
+	void vpsSet(List<typed$.Uint8List> value);
+	List<typed$.Uint8List> get spsGet;
+	void spsSet(List<typed$.Uint8List> value);
+	List<typed$.Uint8List> get ppsGet;
+	void ppsSet(List<typed$.Uint8List> value);
+	factory MuxCodecH265Hvcc.parse(typed$.Uint8List hvcc);
 }
 final class MuxCodecH265Import extends _Object {
 	factory MuxCodecH265Import.newExtra(TrackProducer track, MuxCatalogReservedExtra reserved, MuxCatalogVideoHint hint);
 	factory MuxCodecH265Import.newExt(TrackProducer track, MuxCatalogReservedExt reserved, MuxCatalogVideoHint hint);
 	factory MuxCodecH265Import.newUnit(TrackProducer track, MuxCatalogReserved reserved, MuxCatalogVideoHint hint);
-	void initialize(typed.Uint8List buf);
+	void initialize(typed$.Uint8List buf);
 	String name();
 	TrackDemand demand();
 	TrackProducer track();
@@ -7577,7 +7577,7 @@ final class MuxCodecH265Import extends _Object {
 final class MuxCodecH265Split extends _Object {
 	factory MuxCodecH265Split.default_();
 	factory MuxCodecH265Split();
-	List<MuxContainerFrame> decode(typed.Uint8List data, Timestamp? pts);
+	List<MuxContainerFrame> decode(typed$.Uint8List data, Timestamp? pts);
 	List<MuxContainerFrame> flush(Timestamp? pts);
 	void reset();
 }
@@ -7590,7 +7590,7 @@ final class MuxCodecMp3Import extends _Object {
 	void abort(Error err);
 	void cut(Timestamp? end);
 	void discontinuity();
-	void decode(typed.Uint8List frame, Timestamp? pts);
+	void decode(typed$.Uint8List frame, Timestamp? pts);
 }
 final class MuxCodecOpusConfig extends _Object {
 	String debug();
@@ -7609,8 +7609,8 @@ final class MuxCodecOpusConfig extends _Object {
 	void mappingSet(MuxCodecOpusMapping? value);
 	factory MuxCodecOpusConfig(int sampleRate, int channelCount);
 	MuxCodecOpusConfig withPreSkip(int preSkip);
-	factory MuxCodecOpusConfig.parse(Mut<typed.Uint8List> buf);
-	typed.Uint8List encode();
+	factory MuxCodecOpusConfig.parse(Mut<typed$.Uint8List> buf);
+	typed$.Uint8List encode();
 }
 final class MuxCodecOpusImport extends _Object {
 	factory MuxCodecOpusImport.newExtra(TrackProducer track, MuxCatalogReservedExtra reserved, HangCatalogAudioConfig config);
@@ -7622,14 +7622,14 @@ final class MuxCodecOpusImport extends _Object {
 	void abort(Error err);
 	void cut(Timestamp? end);
 	void discontinuity();
-	void decode(typed.Uint8List frame, Timestamp? pts);
+	void decode(typed$.Uint8List frame, Timestamp? pts);
 }
 final class MuxCodecVp8Import extends _Object {
 	factory MuxCodecVp8Import.newExtra(TrackProducer track, MuxCatalogReservedExtra reserved, MuxCatalogVideoHint hint);
 	factory MuxCodecVp8Import.newExt(TrackProducer track, MuxCatalogReservedExt reserved, MuxCatalogVideoHint hint);
 	factory MuxCodecVp8Import.newUnit(TrackProducer track, MuxCatalogReserved reserved, MuxCatalogVideoHint hint);
-	void initialize(typed.Uint8List buf);
-	void decode(typed.Uint8List frame, Timestamp? pts);
+	void initialize(typed$.Uint8List buf);
+	void decode(typed$.Uint8List frame, Timestamp? pts);
 	TrackDemand demand();
 	MuxContainerFinishedHangWireVideoConfig finish();
 	void abort(Error err);
@@ -7641,8 +7641,8 @@ final class MuxCodecVp9Import extends _Object {
 	factory MuxCodecVp9Import.newExtra(TrackProducer track, MuxCatalogReservedExtra reserved, MuxCatalogVideoHint hint);
 	factory MuxCodecVp9Import.newExt(TrackProducer track, MuxCatalogReservedExt reserved, MuxCatalogVideoHint hint);
 	factory MuxCodecVp9Import.newUnit(TrackProducer track, MuxCatalogReserved reserved, MuxCatalogVideoHint hint);
-	void initialize(typed.Uint8List buf);
-	void decode(typed.Uint8List frame, Timestamp? pts);
+	void initialize(typed$.Uint8List buf);
+	void decode(typed$.Uint8List frame, Timestamp? pts);
 	TrackDemand demand();
 	MuxContainerFinishedHangWireVideoConfig finish();
 	void abort(Error err);
@@ -7654,7 +7654,7 @@ final class MuxContainerFlvImport extends _Object {
 	factory MuxContainerFlvImport(BroadcastProducer broadcast, MuxCatalogReserved reserved);
 	MuxContainerFlvImport withTimebase(MuxCatalogTimebase timebase);
 	MuxContainerFlvImport withContainer(HangCatalogContainer container);
-	void decode(typed.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxContainerFlvFinished finish();
 	void abort(Error err);
 }
@@ -7662,7 +7662,7 @@ final class MuxContainerFlvImportExtra extends _Object {
 	factory MuxContainerFlvImportExtra(BroadcastProducer broadcast, MuxCatalogReservedExtra reserved);
 	MuxContainerFlvImportExtra withTimebase(MuxCatalogTimebaseExtra timebase);
 	MuxContainerFlvImportExtra withContainer(HangCatalogContainer container);
-	void decode(typed.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxContainerFlvFinishedExtra finish();
 	void abort(Error err);
 }
@@ -7670,7 +7670,7 @@ final class MuxContainerFlvImportExt extends _Object {
 	factory MuxContainerFlvImportExt(BroadcastProducer broadcast, MuxCatalogReservedExt reserved);
 	MuxContainerFlvImportExt withTimebase(MuxCatalogTimebaseExt timebase);
 	MuxContainerFlvImportExt withContainer(HangCatalogContainer container);
-	void decode(typed.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxContainerFlvFinishedExt finish();
 	void abort(Error err);
 }
@@ -7684,7 +7684,7 @@ final class MuxContainerFlvFinishedExt extends _Object {
 	void abort(Error err);
 }
 final class MuxContainerFmp4Wire extends _Object {
-	factory MuxContainerFmp4Wire.fromInit(typed.Uint8List initData);
+	factory MuxContainerFmp4Wire.fromInit(typed$.Uint8List initData);
 }
 final class MuxContainerFmp4Error extends _Object implements Exception {
 	@override String toString();
@@ -7697,7 +7697,7 @@ final class MuxContainerFmp4Import extends _Object {
 	MuxContainerFmp4Import withTimebase(MuxCatalogTimebase timebase);
 	MuxContainerFmp4Import withSelect(MuxSelectBroadcast select);
 	MuxContainerFmp4Import withCmaf(bool cmaf);
-	void decode(typed.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxContainerFmp4Finished finish();
 	void abort(Error err);
 	void rejoin();
@@ -7709,7 +7709,7 @@ final class MuxContainerFmp4ImportExtra extends _Object {
 	MuxContainerFmp4ImportExtra withTimebase(MuxCatalogTimebaseExtra timebase);
 	MuxContainerFmp4ImportExtra withSelect(MuxSelectBroadcast select);
 	MuxContainerFmp4ImportExtra withCmaf(bool cmaf);
-	void decode(typed.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxContainerFmp4FinishedExtra finish();
 	void abort(Error err);
 	void rejoin();
@@ -7721,7 +7721,7 @@ final class MuxContainerFmp4ImportExt extends _Object {
 	MuxContainerFmp4ImportExt withTimebase(MuxCatalogTimebaseExt timebase);
 	MuxContainerFmp4ImportExt withSelect(MuxSelectBroadcast select);
 	MuxContainerFmp4ImportExt withCmaf(bool cmaf);
-	void decode(typed.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxContainerFmp4FinishedExt finish();
 	void abort(Error err);
 	void rejoin();
@@ -7743,14 +7743,14 @@ final class MuxContainerFmp4Muxer extends _Object {
 	MuxContainerFmp4Muxer withTimescale(Timescale timescale);
 	Cancelable<List<MuxContainerFrame>> read(GroupConsumer group);
 	(int, int)? pictureSize(MuxContainerFrame keyframe);
-	typed.Uint8List? init();
-	typed.Uint8List fragment(int sequence, List<MuxContainerFrame> frames, Timestamp? end);
+	typed$.Uint8List? init();
+	typed$.Uint8List fragment(int sequence, List<MuxContainerFrame> frames, Timestamp? end);
 }
 final class MuxContainerMkvImport extends _Object {
 	factory MuxContainerMkvImport(BroadcastProducer broadcast, MuxCatalogReserved reserved);
 	MuxContainerMkvImport withTimebase(MuxCatalogTimebase timebase);
 	MuxContainerMkvImport withContainer(HangCatalogContainer container);
-	void decode(typed.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxContainerMkvFinished finish();
 	void abort(Error err);
 }
@@ -7758,7 +7758,7 @@ final class MuxContainerMkvImportExtra extends _Object {
 	factory MuxContainerMkvImportExtra(BroadcastProducer broadcast, MuxCatalogReservedExtra reserved);
 	MuxContainerMkvImportExtra withTimebase(MuxCatalogTimebaseExtra timebase);
 	MuxContainerMkvImportExtra withContainer(HangCatalogContainer container);
-	void decode(typed.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxContainerMkvFinishedExtra finish();
 	void abort(Error err);
 }
@@ -7766,7 +7766,7 @@ final class MuxContainerMkvImportExt extends _Object {
 	factory MuxContainerMkvImportExt(BroadcastProducer broadcast, MuxCatalogReservedExt reserved);
 	MuxContainerMkvImportExt withTimebase(MuxCatalogTimebaseExt timebase);
 	MuxContainerMkvImportExt withContainer(HangCatalogContainer container);
-	void decode(typed.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxContainerMkvFinishedExt finish();
 	void abort(Error err);
 }
@@ -7900,7 +7900,7 @@ final class MuxContainerTsExportConsumer extends _Object {
 	MuxContainerTsStatsExport stats();
 	U64 discontinuity();
 	MuxContainerTsExportConsumer follow(BroadcastConsumer broadcast, MuxCatalogConsumer catalog);
-	dasync.Stream<MuxContainerFrame> asStream();
+	dasync$.Stream<MuxContainerFrame> asStream();
 }
 final class MuxContainerTsFollower extends _Object {
 	factory MuxContainerTsFollower(MuxContainerTsExportConsumer export);
@@ -7908,7 +7908,7 @@ final class MuxContainerTsFollower extends _Object {
 	MuxContainerTsFollower withStitch(bool stitch);
 	MuxContainerTsExportConsumer export();
 	Cancelable<MuxContainerFrame?> next();
-	dasync.Stream<MuxContainerFrame> asStream();
+	dasync$.Stream<MuxContainerFrame> asStream();
 }
 final class MuxContainerTsFollowerRelease extends _Object {
 	factory MuxContainerTsFollowerRelease(MuxContainerTsRelease export);
@@ -7916,14 +7916,14 @@ final class MuxContainerTsFollowerRelease extends _Object {
 	MuxContainerTsFollowerRelease withStitch(bool stitch);
 	MuxContainerTsRelease export();
 	Cancelable<MuxContainerFrame?> next();
-	dasync.Stream<MuxContainerFrame> asStream();
+	dasync$.Stream<MuxContainerFrame> asStream();
 }
 final class MuxContainerTsPassthrough extends _Object {
 	factory MuxContainerTsPassthrough(BroadcastProducer broadcast, MuxCatalogReservedExt reserved);
 	MuxContainerTsPassthrough withTimebase(MuxCatalogTimebaseExt timebase);
 	MuxContainerTsPassthrough withPcrPid(int pid);
 	String track();
-	void decode(typed.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxContainerTsPassthroughFinished finish();
 	void abort(Error err);
 }
@@ -7932,7 +7932,7 @@ final class MuxContainerTsPassthroughUnit extends _Object {
 	MuxContainerTsPassthroughUnit withTimebase(MuxCatalogTimebase timebase);
 	MuxContainerTsPassthroughUnit withPcrPid(int pid);
 	String track();
-	void decode(typed.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxContainerTsPassthroughFinishedUnit finish();
 	void abort(Error err);
 }
@@ -7941,13 +7941,13 @@ final class MuxContainerTsPassthroughExtra extends _Object {
 	MuxContainerTsPassthroughExtra withTimebase(MuxCatalogTimebaseExtra timebase);
 	MuxContainerTsPassthroughExtra withPcrPid(int pid);
 	String track();
-	void decode(typed.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxContainerTsPassthroughFinishedExtra finish();
 	void abort(Error err);
 }
 final class MuxContainerTsPrograms extends _Object {
 	factory MuxContainerTsPrograms(OriginProducer origin, Path name, MuxCatalogConfig config);
-	void decode(typed.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxContainerTsStatsSnapshot stats();
 	MuxContainerTsProgramsFinished finish();
 	void abort(Error err);
@@ -7959,7 +7959,7 @@ final class MuxContainerTsRelease extends _Object {
 	U64 outOfTolerance();
 	MuxContainerTsStatsRelease stats();
 	Cancelable<MuxContainerFrame?> next();
-	dasync.Stream<MuxContainerFrame> asStream();
+	dasync$.Stream<MuxContainerFrame> asStream();
 }
 final class MuxContainerTsRepublish extends _Object {
 	factory MuxContainerTsRepublish(OriginProducer origin, Path name, Identity identity, MuxCatalogConfig config);
@@ -7967,7 +7967,7 @@ final class MuxContainerTsRepublish extends _Object {
 	BroadcastProducer broadcast();
 	MuxCatalogProducerExt catalog();
 	Identity identity();
-	MuxContainerTsRepublished? decode(typed.Uint8List data);
+	MuxContainerTsRepublished? decode(typed$.Uint8List data);
 	MuxContainerTsStatsSnapshot stats();
 	MuxContainerTsRepublishFinished finish();
 	void abort(Error err);
@@ -7985,7 +7985,7 @@ final class MuxContainerTsImport extends _Object {
 	MuxContainerTsImport withTimebase(MuxCatalogTimebase timebase);
 	MuxContainerTsImport withProgram(int program);
 	MuxContainerTsImport withContainer(HangCatalogContainer container);
-	void decode(typed.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxContainerTsFinished finish();
 	MuxContainerTsStatsSnapshot stats();
 	void abort(Error err);
@@ -7995,7 +7995,7 @@ final class MuxContainerTsImportExtra extends _Object {
 	MuxContainerTsImportExtra withTimebase(MuxCatalogTimebaseExtra timebase);
 	MuxContainerTsImportExtra withProgram(int program);
 	MuxContainerTsImportExtra withContainer(HangCatalogContainer container);
-	void decode(typed.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxContainerTsFinishedExtra finish();
 	MuxContainerTsStatsSnapshot stats();
 	void abort(Error err);
@@ -8005,7 +8005,7 @@ final class MuxContainerTsImportExt extends _Object {
 	MuxContainerTsImportExt withTimebase(MuxCatalogTimebaseExt timebase);
 	MuxContainerTsImportExt withProgram(int program);
 	MuxContainerTsImportExt withContainer(HangCatalogContainer container);
-	void decode(typed.Uint8List data);
+	void decode(typed$.Uint8List data);
 	MuxContainerTsFinishedExt finish();
 	MuxContainerTsStatsSnapshot stats();
 	void abort(Error err);
@@ -8046,8 +8046,8 @@ final class MuxCodecAacAdtsHeader extends _Object {
 	void channelConfigSet(int value);
 	int get blocksGet;
 	void blocksSet(int value);
-	factory MuxCodecAacAdtsHeader.parse(typed.Uint8List data);
-	typed.Uint8List payload(typed.Uint8List packet);
+	factory MuxCodecAacAdtsHeader.parse(typed$.Uint8List data);
+	typed$.Uint8List payload(typed$.Uint8List packet);
 }
 final class MuxContainerTsPassthroughFinished extends _Object {
 	String track();
@@ -8218,7 +8218,7 @@ final class MoqTokioHold extends _Object {
 final class MoqTokioTcpTlsAcceptor extends _Object {
 	MoqTokioTcpTlsAcceptor clone();
 	RustlsServerConfig config();
-	bool offered(List<typed.Uint8List> alpns);
+	bool offered(List<typed$.Uint8List> alpns);
 }
 final class MoqTokioAcceptHealth extends _Object {
 	String debug();
@@ -8277,8 +8277,8 @@ final class MoqJsonTimedJson extends _Object {
 final class RustlsClientConfig extends _Object {
 	String debug();
 	RustlsClientConfig clone();
-	List<typed.Uint8List> get alpnProtocolsGet;
-	void alpnProtocolsSet(List<typed.Uint8List> value);
+	List<typed$.Uint8List> get alpnProtocolsGet;
+	void alpnProtocolsSet(List<typed$.Uint8List> value);
 	bool get checkSelectedAlpnGet;
 	void checkSelectedAlpnSet(bool value);
 	RustlsClientResumption get resumptionGet;
@@ -8328,7 +8328,7 @@ final class RustlsPkiTypesCertificateDer extends _Object {
 	RustlsPkiTypesCertificateDer clone();
 	@override bool operator ==(Object other);
 	@override int get hashCode;
-	factory RustlsPkiTypesCertificateDer.fromSlice(typed.Uint8List bytes);
+	factory RustlsPkiTypesCertificateDer.fromSlice(typed$.Uint8List bytes);
 	RustlsPkiTypesCertificateDer intoOwned();
 }
 final class MoqTokioConnectResolved extends _Object {
@@ -8578,7 +8578,7 @@ final class RustlsClientResumption extends _Object {
 final class RustlsDistinguishedName extends _Object {
 	String debug();
 	RustlsDistinguishedName clone();
-	factory RustlsDistinguishedName.inSequence(typed.Uint8List bytes);
+	factory RustlsDistinguishedName.inSequence(typed$.Uint8List bytes);
 }
 final class MoqTokioWebsocketResolved extends _Object {
 	String debug();
@@ -8592,12 +8592,12 @@ final class MoqTokioUnixAllow extends _Object {
 	String debug();
 	MoqTokioUnixAllow clone();
 	factory MoqTokioUnixAllow.default_();
-	typed.Uint32List get uidGet;
-	void uidSet(typed.Uint32List value);
-	typed.Uint32List get gidGet;
-	void gidSet(typed.Uint32List value);
-	typed.Int32List get pidGet;
-	void pidSet(typed.Int32List value);
+	typed$.Uint32List get uidGet;
+	void uidSet(typed$.Uint32List value);
+	typed$.Uint32List get gidGet;
+	void gidSet(typed$.Uint32List value);
+	typed$.Int32List get pidGet;
+	void pidSet(typed$.Int32List value);
 }
 final class KuicSockAdmissionAdmitted extends _Object {
 	String debug();
@@ -8623,7 +8623,7 @@ final class RustlsPkiTypesDer extends _Object {
 	RustlsPkiTypesDer clone();
 	@override bool operator ==(Object other);
 	@override int get hashCode;
-	factory RustlsPkiTypesDer.fromSlice(typed.Uint8List der);
+	factory RustlsPkiTypesDer.fromSlice(typed$.Uint8List der);
 }
 final class MoqTokioQuicDemuxDatagram extends _Object {
 	String debug();
@@ -8632,8 +8632,8 @@ final class MoqTokioQuicDemuxDatagram extends _Object {
 	void remoteSet(SocketAddr value);
 	IpAddr? get localGet;
 	void localSet(IpAddr? value);
-	typed.Uint8List get dataGet;
-	void dataSet(typed.Uint8List value);
+	typed$.Uint8List get dataGet;
+	void dataSet(typed$.Uint8List value);
 }
 final class KuicSockDemuxPin extends _Object {
 	String debug();
@@ -8728,8 +8728,8 @@ Cancelable<void> clockTimeoutAt(ClockInstant deadline, Future<void> future);
 String pathEscape(String content);
 String pathUnescape(String segment);
 RustDuration get serverDefaultTimeout;
-U64 varintDecodeQuic(Mut<typed.Uint8List> r);
-void varintEncodeQuic(U64 value, Mut<typed.Uint8List> w);
+U64 varintDecodeQuic(Mut<typed$.Uint8List> r);
+void varintEncodeQuic(U64 value, Mut<typed$.Uint8List> w);
 RustDuration get cacheDefaultExpiry;
 String get hangEchoSuffix;
 String get hangEchoTrack;
@@ -8743,20 +8743,20 @@ RustDuration get muxRateRetry;
 ArrayU8x32 tokioTlsParseFingerprint(String value);
 OriginProducer tokioOriginSpawn();
 (TransportMemorySession, TransportMemorySession) transportMemoryPair(TransportMemoryConfig config);
-HangCatalogAudioConfig muxCodecAacConfig(typed.Uint8List init);
-typed.Uint8List get muxCodecAnnexbStartCode;
-typed.Uint8List muxCodecAnnexbFromLengthPrefixed(typed.Uint8List payload, U64 lengthSize, typed.Uint8List? prefix);
-typed.Uint8List muxCodecAnnexbBuildPrefix(List<typed.Uint8List> nals);
-void muxCodecAnnexbLengthPrefixedToAnnexb(typed.Uint8List data, U64 lengthSize, Mut<typed.Uint8List> out);
-U64? muxCodecAnnexbAfterStartCode(typed.Uint8List b);
-(U64, U64)? muxCodecAnnexbFindStartCode(typed.Uint8List b);
-HangCatalogAudioConfig muxCodecFlacConfig(typed.Uint8List init);
-HangCatalogVideoConfig muxCodecH264Config(typed.Uint8List buf);
-HangCatalogVideoConfig muxCodecH265Config(typed.Uint8List buf);
-HangCatalogAudioConfig muxCodecMp3Config(typed.Uint8List init);
+HangCatalogAudioConfig muxCodecAacConfig(typed$.Uint8List init);
+typed$.Uint8List get muxCodecAnnexbStartCode;
+typed$.Uint8List muxCodecAnnexbFromLengthPrefixed(typed$.Uint8List payload, U64 lengthSize, typed$.Uint8List? prefix);
+typed$.Uint8List muxCodecAnnexbBuildPrefix(List<typed$.Uint8List> nals);
+void muxCodecAnnexbLengthPrefixedToAnnexb(typed$.Uint8List data, U64 lengthSize, Mut<typed$.Uint8List> out);
+U64? muxCodecAnnexbAfterStartCode(typed$.Uint8List b);
+(U64, U64)? muxCodecAnnexbFindStartCode(typed$.Uint8List b);
+HangCatalogAudioConfig muxCodecFlacConfig(typed$.Uint8List init);
+HangCatalogVideoConfig muxCodecH264Config(typed$.Uint8List buf);
+HangCatalogVideoConfig muxCodecH265Config(typed$.Uint8List buf);
+HangCatalogAudioConfig muxCodecMp3Config(typed$.Uint8List init);
 RustDuration get muxCodecOpusWarmup;
-int? muxCodecOpusPacketSamples(typed.Uint8List packet);
-HangCatalogAudioConfig muxCodecOpusConfig(typed.Uint8List init);
+int? muxCodecOpusPacketSamples(typed$.Uint8List packet);
+HangCatalogAudioConfig muxCodecOpusConfig(typed$.Uint8List init);
 MuxContainerMp4Finish? muxContainerMp4Repair(SeekableReader file, List<MuxContainerMp4Chapter> chapters);
 
 // rust2_std/std.dart

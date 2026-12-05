@@ -28,7 +28,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 use std::hash::Hasher;
 
-use rustc_data_structures::stable_hash::StableHasher;
+use rust2_ir::StableHasher;
 
 use crate::abi::{self, Abi, Ty, pascal};
 use crate::c::{camel, indent, indent_by, strip_refs};
@@ -1555,7 +1555,7 @@ impl<'a> Gen<'a> {
 			}
 		};
 		// Each borrows its handles shared, throwing a failed check.
-		let status = self.abi.traits_status_of(ty);
+		let status = self.abi.value_status(ty);
 		let checked = |call: &str, name: &str, then: &str| match status {
 			true => format!(
 				"{pre}let mut status = 0;\n\t\tlet ret = {}, &mut status);\n\t\tif status != 0 {{\n\t\t\treturn rt::refuse(env, status, \"{name}\");\n\t\t}}\n\t\t{then}",
@@ -5078,7 +5078,7 @@ mod tests {
 				krate: "ns".into(),
 				outside: 1,
 			},
-			span: rustc_span::DUMMY_SP,
+			span: rust2_ir::SourceSpan::DUMMY,
 			on: crate::ir::On(0b01),
 			docs: String::new(),
 			deprecated: None,

@@ -32,10 +32,10 @@ use std::fmt::Write;
 
 use crate::abi::{self, Abi, Sig, Ty, pascal};
 use crate::c::{camel, indent, strip_refs};
-use crate::config::Package;
 use crate::doc;
 use crate::glue::{rs, std_version};
 use crate::ir::{Access, Closure, Family, Function, Int, Literal, Type};
+use rust2_ir::Package;
 
 const RUNTIME: &str = include_str!("../runtime/rt.ts");
 const RN_RUNTIME: &str = include_str!("../runtime/rt.rn.ts");
@@ -3260,7 +3260,7 @@ impl Gen<'_> {
 			},
 			false => Ty::In(Box::new(c_ty.clone())),
 		};
-		let status = abi.traits_status_of(ty);
+		let status = abi.value_status(ty);
 		// The signature of the trait's C function `what`, taking `params`, then a status if
 		// its receiver's handles are checked.
 		let sig = |what: &str, params: &[&Ty], ret: Ty, status: bool| Sig {
@@ -4090,7 +4090,7 @@ mod tests {
 				krate: "ns".into(),
 				outside: 1,
 			},
-			span: rustc_span::DUMMY_SP,
+			span: rust2_ir::SourceSpan::DUMMY,
 			on: crate::ir::On(on),
 			docs: String::new(),
 			deprecated: None,

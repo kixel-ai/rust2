@@ -2,17 +2,16 @@
 
 Its versions are `0.<ABI>.<patch>`, so Cargo's compatible line, the 0.x minor version, is the
 ABI. It refuses a version crates.io holds with other contents, and a new version of an ABI
-number whose `abi.txt` differs from the one crates.io holds for that number. Given a git BASE,
-as `just ci` passes the merge base, it also refuses contents changed since BASE under BASE's
-version, which crates.io may not hold yet while BASE's publish runs. Else it prints `new`, a
-version the release workflow publishes, or `published`.
+number whose `abi.txt` differs from the one crates.io holds for that number; main may change
+both while crates.io lacks them, as the release workflow publishes only when dispatched. Given
+a git BASE, as `just ci` passes the merge base, it also refuses a version older than BASE's.
+Else it prints `new`, a version the release workflow publishes, or `published`.
 """
 
 import gzip
 import io
 import json
 from pathlib import Path, PurePosixPath
-import posixpath
 import re
 import subprocess
 import sys
@@ -80,28 +79,17 @@ def local():
     return {relative: p.read_bytes() for relative, p in files if ours(relative)}
 
 
-def at(base):
-    """The files the crate held at git ref `base`, by path, as `local` names them, following a
-    link as the checkout does; or None if it held no manifest then."""
+def version_at(base):
+    """The version the crate's manifest named at git ref `base`, or None if it had none then."""
     repo = Path(__file__).resolve().parent.parent.parent
-    root = CRATE.relative_to(repo).as_posix()
+    manifest = (CRATE / "Cargo.toml").relative_to(repo).as_posix()
 
     def git(*args):
         return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True).stdout
 
-    out = {}
-    for entry in git("ls-tree", "-r", "-z", base, "--", root).split(b"\0"):
-        if not entry:
-            continue
-        meta, path = entry.decode().split("\t", 1)
-        mode, kind, _ = meta.split()
-        relative = PurePosixPath(path).relative_to(root)
-        if kind != "blob" or not ours(relative.as_posix()):
-            continue
-        if mode == "120000":
-            path = posixpath.normpath(posixpath.join(posixpath.dirname(path), git("show", f"{base}:{path}").decode()))
-        out[relative.as_posix()] = git("show", f"{base}:{path}")
-    return out if "Cargo.toml" in out else None
+    if not git("ls-tree", base, "--", manifest):
+        return None
+    return version_of(git("show", f"{base}:{manifest}"))
 
 
 def version_of(manifest):
@@ -127,19 +115,9 @@ def check(base=None):
     number, _ = current
     ours = local()
     if base:
-        theirs = at(base)
-        before = version_of(theirs["Cargo.toml"]) if theirs is not None else None
-        previous = parts(before) if before is not None else None
-        if previous is not None and current < previous:
+        before = version_at(base)
+        if before is not None and current < parts(before):
             raise SystemExit(f"{NAME} {version} is older than {before} at {base}")
-        if before == version and theirs != ours:
-            changed = sorted(p for p in ours.keys() | theirs.keys() if ours.get(p) != theirs.get(p))
-            raise SystemExit(f"{NAME} changes since {base} ({', '.join(changed)}) under its version there, {version}: "
-                             f"bump its version in {CRATE / 'Cargo.toml'}")
-        # The base's version may still be publishing, so crates.io's line below can miss it.
-        if previous is not None and previous[0] == number and theirs.get("abi.txt") != ours["abi.txt"]:
-            raise SystemExit(f"{NAME} {version} changes abi.txt from {before}'s at {base}, which shares its ABI {number}: "
-                             f"bump ABI in lib.rs and the minor version in {CRATE / 'Cargo.toml'}")
     versions = map(parts, published())
     latest = max((v for v in versions if v[0] == number), default=None)
     if latest is None:
