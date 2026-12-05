@@ -3,7 +3,7 @@
 ## Goal
 
 The work moq is waiting on: the exporter that replaces the UniFFI generator forks moq
-builds its bindings with today, [ts-simplify](/quest/m1/ts-simplify/README.md) for moq's DOM/orchestration layer over `@rust2/std`, [rust2-release](/quest/m1/release/README.md), and the end of CodSpeed in moq, rind, and here.
+builds its bindings with today, [ts-simplify](/quest/m1/ts-simplify/README.md) for moq's DOM/orchestration layer over `@rust2/std`, [rust2-release](/quest/m1/release/README.md), [cutting rust2's own releases from a release branch](/quest/m1/release-branch/README.md), and the end of CodSpeed in moq, rind, and here.
 
 ## Plan
 
