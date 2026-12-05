@@ -21,6 +21,8 @@
 //! arrivals, or the search never ends. [`max_states`](Checker::max_states) and
 //! [`max_depth`](Checker::max_depth) stop a search that outgrows what it was meant to cover
 //! with a trace into the excess, rather than letting it exhaust memory.
+//! [`parallel`](Checker::parallel) and [`threads`](Checker::threads) run `check` and `find` on
+//! several threads for the same verdict, trace, and counts, given a `Send + Sync` machine.
 //!
 //! Like TLC, it keeps a fingerprint of every visited state rather than the state itself,
 //! here 128 bits, so a state [`check`](Checker::check) has expanded costs only its
@@ -1851,12 +1853,52 @@ mod tests {
 		);
 	}
 
+	/// A fan from 0 out to 1 through 8, where 5 breaks `step`'s contract, moving on to 9 as it
+	/// refuses.
+	#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+	struct Fan(u8);
+
+	impl Machine for Fan {
+		type Event = u8;
+		type Output = ();
+
+		fn step(&mut self, to: u8, _: &mut Vec<()>) -> Result<(), Disabled> {
+			match self.0 {
+				0 => self.0 = to,
+				5 => {
+					self.0 = 9;
+					return Err(Disabled);
+				}
+				_ => return Err(Disabled),
+			}
+			Ok(())
+		}
+	}
+
+	impl Explore for Fan {
+		fn events(&self, out: &mut Vec<u8>) {
+			out.extend(1..=8);
+		}
+
+		fn quiet(&self) -> Result<(), &'static str> {
+			Ok(())
+		}
+	}
+
 	#[test]
-	#[should_panic(expected = "`step` refused () but changed the machine")]
-	fn threads_panic_where_a_refusal_changes_the_machine() {
-		let _ = checker(Countdown { n: 2, leaky: true })
-			.threads(NonZeroUsize::MIN)
-			.check();
+	#[should_panic(expected = "`step` refused 1 but changed the machine")]
+	fn threads_report_a_thread_s_own_panic() {
+		let threads = Safety {
+			threads: NonZeroUsize::new(4).unwrap(),
+			spread: 1,
+		};
+		let _ = Checker {
+			init: Fan(0),
+			exact: false,
+			bounds: Bounds::default(),
+			searches: threads,
+		}
+		.check();
 	}
 
 	/// A choice between 1 and 2, listed in the opposite order on each call, so a second

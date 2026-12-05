@@ -133,9 +133,14 @@ def main():
 	parser = argparse.ArgumentParser(description=__doc__)
 	parser.add_argument("--runs", type=int, default=3)
 	parser.add_argument("--case", choices=CASES, action="append")
+	parser.add_argument("--checker", action="append", help="check, live, or threads-N (default: check and live)")
 	args = parser.parse_args()
 	if args.runs < 1:
 		parser.error("--runs must be positive")
+	checkers = args.checker or CHECKERS
+	for checker in checkers:
+		if checker not in CHECKERS and not (checker.startswith("threads-") and checker[8:].isdigit() and int(checker[8:]) > 0):
+			parser.error(f"unknown checker {checker}")
 	if sys.platform not in ("linux", "win32"):
 		parser.error("peak RSS measurement is supported on Linux and Windows")
 	work = ROOT / ".tmp" / "kla-state-matching"
@@ -153,7 +158,7 @@ def main():
 		for run in range(args.runs):
 			# Rotate which strategy goes first, with one process running at a time.
 			order = STRATEGIES[run % len(STRATEGIES):] + STRATEGIES[:run % len(STRATEGIES)]
-			for checker in CHECKERS:
+			for checker in checkers:
 				for strategy in order:
 					row = measure(binary, case, checker, strategy)
 					counts = row[:3]
