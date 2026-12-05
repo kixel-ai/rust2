@@ -2,8 +2,8 @@
 #ifndef API_H
 #define API_H
 #include "rust2/std.h"
-#if STD_ABI != 1
-#error "api.h needs rust2/std.h of std ABI 1"
+#if STD_ABI != 2
+#error "api.h needs rust2/std.h of std ABI 2"
 #endif
 #ifndef API_MUST_USE
 #if (defined(__cplusplus) && __cplusplus >= 201703L) || (defined(_MSVC_LANG) && _MSVC_LANG >= 201703L) || \
@@ -18,10 +18,10 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x7f6bd005d9c1efe0ULL)
+#define API_CONTRACT ((uint64_t)0x5e146a24b4ce0770ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
-#define API_STD_ABI ((uint32_t)1)
+#define API_STD_ABI ((uint32_t)2)
 uint32_t api_std_abi(void);
 const char *api_status_message(std_status status);
 void api_buf_free(std_buf buf);
@@ -2872,7 +2872,7 @@ void api_unhook(void);
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define STD_ABI 1
+#define STD_ABI 2
 typedef struct std_buf {
 	const uint8_t *ptr;
 	size_t len;
