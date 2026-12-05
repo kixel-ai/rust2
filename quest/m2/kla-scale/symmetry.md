@@ -19,7 +19,7 @@ Implements the symmetry canonicalization step of [Scale kla for 100M-state CPU m
   - Compose cleanly with `.parallel()` / `.threads(n)` (requiring `F: Send + Sync` on parallel runs) and with `.exact()` (storing the canonical key for `Eq` comparison).
 - **Verification and documentation:**
   - Differential tests on nontrivial symmetric state machines (such as multi-peer deduplication / message-exchange models modeled after `SubscribeDedup`) verifying state-space collapse, identical safety and symmetry-invariant `find` verdicts with and without `.canonical(...)`, valid replayed concrete counterexample traces when invariants break, and matching `(distinct, generated, depth)` counts between 1-thread and parallel runs.
-  - Compile-fail doctest ensuring `.canonical(...).live(...)` does not compile, plus rustdoc on both `.canonical(...)` and `find()` explaining the symmetry-invariance precondition: the model's `events()`, `step()`, `invariant()`, `transition()`, `quiet()`, and any `find()` goal must give the same answer for all states sharing a canonical key (otherwise retaining only one representative per equivalence class can miss a reachable witness or rule).
+  - Compile-fail doctest ensuring `.canonical(...).live(...)` does not compile, plus rustdoc on both `.canonical(...)` and `find()` explaining the symmetry precondition: `invariant()`, `quiet()`, and any `find()` goal must give the same answer for all states sharing a canonical key, while `events()`, `step()`, and `transition()` must be equivariant under symmetry renaming (corresponding renamed events preserve enabledness, successor canonical keys, and transition verdicts).
 
 ## Required
 
