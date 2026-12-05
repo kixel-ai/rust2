@@ -33,6 +33,7 @@ use crate::doc;
 use crate::ir::{
 	Access, Closure, Collection, Family, Function, Int, Literal, Mutability, On, Order, Param, Receiver, Type,
 };
+use crate::kotlin::{camel, indent};
 
 const RUNTIME: &str = include_str!("../runtime/rt.swift");
 
@@ -2788,7 +2789,7 @@ fn structs(abi: &Abi<'_>) -> BTreeSet<usize> {
 }
 
 /// `ty` returned: a borrow is returned as a clone, so owned.
-fn strip_refs(ty: &Type) -> Type {
+pub(crate) fn strip_refs(ty: &Type) -> Type {
 	match ty {
 		Type::Ref(_, inner) => strip_refs(inner),
 		Type::Option(inner) => Type::Option(Box::new(strip_refs(inner))),
@@ -2845,19 +2846,6 @@ fn locals(params: &[Param]) -> Vec<String> {
 	(abi::distinct(params, camel, |_| false).iter())
 		.map(|name| kw(name))
 		.collect()
-}
-
-/// A snake-case name in camel case: `into_label` is `intoLabel`, and `0` is `_0`.
-fn camel(name: &str) -> String {
-	if name.starts_with(|c: char| c.is_ascii_digit()) {
-		return format!("_{name}");
-	}
-	let pascal = pascal(name);
-	let mut chars = pascal.chars();
-	match chars.next() {
-		Some(first) => first.to_lowercase().chain(chars).collect(),
-		None => name.to_string(),
-	}
 }
 
 /// The cases of the enum `e`, one scope's, in camel case as [`abi::named`] keeps them apart,
@@ -3153,21 +3141,6 @@ fn docs(docs: &str, deprecated: Option<&str>, indent: &str) -> String {
 		Some("") => out.push_str(&format!("{indent}@available(*, deprecated)\n")),
 		Some(note) => out.push_str(&format!("{indent}@available(*, deprecated, message: {note:?})\n")),
 		None => {}
-	}
-	out
-}
-
-/// Code indented by one tab more, but for blank lines.
-fn indent(code: &str) -> String {
-	let mut out: String = code
-		.lines()
-		.map(|l| match l.is_empty() {
-			true => "\n".to_string(),
-			false => format!("\t{l}\n"),
-		})
-		.collect();
-	if !code.ends_with('\n') {
-		out.pop();
 	}
 	out
 }

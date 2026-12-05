@@ -411,11 +411,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 /// The versions of the NuGet package Rust2.Std the generated C# takes: from this checkout's, in
 /// `release/std.json`, which has every helper it calls, up to the next std ABI's first.
 fn std_requirement() -> (String, String) {
-	let versions: serde_json::Value =
-		serde_json::from_str(include_str!("../release/std.json")).expect("release/std.json is JSON");
-	let version = versions["csharp"]
-		.as_str()
-		.expect("release/std.json holds the C# package's version");
+	let version = crate::glue::std_version("csharp");
 	let abi = crate::glue::STD_ABI;
 	assert!(
 		version.starts_with(&format!("0.{abi}.")),
@@ -644,7 +640,7 @@ impl<'a> Gen<'a> {
 
 	/// The delegate type of a closure.
 	fn delegate(&self, closure: &Closure) -> String {
-		let params: Vec<String> = closure.params.iter().map(|p| self.lent_cs(p)).collect();
+		let params: Vec<String> = closure.params.iter().map(|p| self.cs(p)).collect();
 		match &closure.ok {
 			Type::Unit if params.is_empty() => "Action".to_string(),
 			Type::Unit => format!("Action<{}>", params.join(", ")),
@@ -654,11 +650,6 @@ impl<'a> Gen<'a> {
 				format!("Func<{}>", all.join(", "))
 			}
 		}
-	}
-
-	/// The C# type of a value Rust lends a closure or a trait's method.
-	fn lent_cs(&self, ty: &Type) -> String {
-		self.cs(ty)
 	}
 
 	/// The raw C# type of a C type, as a `DllImport` or a C struct's field takes it.
@@ -2275,7 +2266,7 @@ impl<'a> Gen<'a> {
 			crate::lock::function(&mut self.locked, method, mname);
 			let locals = abi::distinct(&method.params, param_name, |_| false);
 			let params: Vec<String> = (method.params.iter().zip(&locals))
-				.map(|(p, local)| format!("{} {local}", self.lent_cs(&p.ty)))
+				.map(|(p, local)| format!("{} {local}", self.cs(&p.ty)))
 				.collect();
 			let _ = write!(
 				methods,

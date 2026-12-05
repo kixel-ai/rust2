@@ -772,7 +772,7 @@ pub(crate) fn decl(abi: &Abi<'_>, ty: &Ty, name: &str) -> String {
 
 /// `docs`, then the note of `deprecated`, where it has one: C's compilers would warn of the
 /// C++ header's own calls, so the header only says so.
-fn deprecation(docs: &str, deprecated: Option<&str>) -> String {
+pub(crate) fn deprecation(docs: &str, deprecated: Option<&str>) -> String {
 	match deprecated {
 		Some("") => format!("{docs}\n\nDeprecated."),
 		Some(note) => format!("{docs}\n\nDeprecated: {note}"),
@@ -867,7 +867,8 @@ pub(crate) fn c_unit(bytes: u64) -> &'static str {
 	}
 }
 
-fn c_int(int: Int) -> &'static str {
+/// The C type of an integer.
+pub(crate) fn c_int(int: Int) -> &'static str {
 	match int {
 		Int::U8 => "uint8_t",
 		Int::U16 => "uint16_t",
