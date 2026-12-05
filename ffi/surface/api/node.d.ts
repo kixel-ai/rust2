@@ -709,6 +709,16 @@ export declare function nSet(self: Forged, value: std.u64): void;
 export declare function new$(n: std.u64): Forged;
 export { new$ as new };
 
+// Fudged.ts
+import * as rt from "./rt.ts";
+import * as std from "@rust2/std";
+export type Fudged = rt.Handle<"Fudged">;
+export declare function debug(self: Fudged): string;
+export declare function clone(self: Fudged): Fudged;
+export declare function new$(n: std.u64): Fudged;
+export declare function n(self: Fudged): std.u64;
+export { new$ as new };
+
 // Gap.ts
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
@@ -1067,6 +1077,15 @@ export declare function eq(a: LongArray, b: LongArray): boolean;
 export declare function new$(low: std.u64, high: std.u64): LongArray;
 export declare function c(self: LongArray): std.u64;
 export declare function also(self: LongArray, f: (a0: std.u64) => void): void;
+export { new$ as new };
+
+// Loose.ts
+import * as rt from "./rt.ts";
+export type Loose = rt.Opaque<"Loose">;
+export declare function debug(self: Loose): string;
+export declare function eq(a: Loose, b: Loose): boolean;
+export declare function new$(n: number, tag: number): Loose;
+export declare function tag(self: Loose): number;
 export { new$ as new };
 
 // MacrosStreams.ts
@@ -2125,6 +2144,7 @@ import type { LimitsDuration } from "./LimitsDuration.ts";
 import type { Local } from "./Local.ts";
 import type { LogCount } from "./LogCount.ts";
 import type { LongArray } from "./LongArray.ts";
+import type { Loose } from "./Loose.ts";
 import type { MacrosStreams } from "./MacrosStreams.ts";
 import type { Mark } from "./Mark.ts";
 import type { Measure } from "./Measure.ts";
@@ -2234,6 +2254,7 @@ export declare const k_Feed: rt.Kind;
 export declare const k_Filed_Receipt: rt.Kind;
 export declare const k_Folio: rt.Kind;
 export declare const k_Forged: rt.Kind;
+export declare const k_Fudged: rt.Kind;
 export declare const k_Gap: rt.Kind;
 export declare const k_Gauge: rt.Kind;
 export declare const k_Guarded: rt.Kind;
@@ -2375,6 +2396,7 @@ export declare function r_Label(p: number, o: boolean): Label;
 export declare function r_Labelled(p: number, o: boolean): Labelled;
 export declare function r_Limits_bytes(p: number, o: boolean): LimitsBytes;
 export declare function r_LongArray(p: number, o: boolean): LongArray;
+export declare function r_Loose(p: number, o: boolean): Loose;
 export declare function r_Measure(p: number, o: boolean): Measure;
 export declare function r_Moment(p: number, o: boolean): Moment;
 export declare function r_NonZeros(p: number, o: boolean): NonZeros;
@@ -2579,6 +2601,7 @@ export declare function w_Limits_bytes(p: number, v: LimitsBytes): void;
 export declare function w_Limits_duration(p: number, v: LimitsDuration): void;
 export declare function w_LogCount(p: number, v: LogCount): void;
 export declare function w_LongArray(p: number, v: LongArray): void;
+export declare function w_Loose(p: number, v: Loose): void;
 export declare function w_Measure(p: number, v: Measure): void;
 export declare function w_Moment(p: number, v: Moment): void;
 export declare function w_NonZeros(p: number, v: NonZeros): void;
