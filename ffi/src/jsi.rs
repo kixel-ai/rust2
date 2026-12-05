@@ -87,10 +87,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 	}
 	out.push_str("#if defined(__ANDROID__)\n#include <android/log.h>\n#endif\n\n");
 	// The library's functions for this module alone, which the header leaves out.
-	let _ = writeln!(
-		out,
-		"extern \"C\" ::std::size_t {p}_thread_act(::std::size_t id);\n"
-	);
+	let _ = writeln!(out, "extern \"C\" ::std::size_t {p}_thread_act(::std::size_t id);\n");
 	if abi.api.unsent() {
 		let _ = writeln!(
 			out,
@@ -1267,7 +1264,10 @@ impl Gen<'_> {
 				call.args.join(", ")
 			));
 			if start.status().is_some() {
-				lines.push(format!("r::status(rt, s_, {});", lit(start_name.as_ref().unwrap_or(&start.name))));
+				lines.push(format!(
+					"r::status(rt, s_, {});",
+					lit(start_name.as_ref().unwrap_or(&start.name))
+				));
 			}
 			let mut cases = vec![format!("case 1:\n\treturn r::ready(rt, {ready});")];
 			if let Some(failed) = &failed {

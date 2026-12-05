@@ -2136,15 +2136,25 @@ the header's wrappers would, and it needs only `jsi.h`.
   makes private fields properties any caller can find and keep. A typed array a call takes is copied, as the web's is, since JavaScript on
   another thread, or a closure the call runs, may write it while Rust reads; text crosses
   through the module, as Hermes has no `TextDecoder`.
-- **Threads**: JavaScript runs on React Native's JS thread alone, while Rust calls a trait,
-  closure, waker, or reader from any. Such a call from another thread posts to the
-  TurboModule's `CallInvoker` and waits; a call into Rust on the JS thread frees the
-  runtime meanwhile, so a callback Rust makes from another thread while that call blocks
-  runs there at once, rather than deadlocking. Such a callback runs on top of the call it
-  took the runtime from, as a nested call does: that call takes the runtime back only once
-  the callback returned, even if the callback waits in a call into Rust of its own. A wake
-  polls on a posted job, never inside the wake, and a drop the collector makes is posted
-  too, so one that calls into JavaScript runs outside the collection. The module keeps what
+- **Threads**: JavaScript runs on React Native's JS thread alone, and the module touches
+  each jsi value there, on that thread's own stack, as JSC's and a debug Hermes's checks of
+  the stack's limit expect, while Rust calls a trait, closure, waker, or reader from any.
+  Such a call from another thread queues a task for the JS thread and waits: the JS thread
+  runs it from its event loop, posted to the TurboModule's `CallInvoker`, or as it waits on
+  a call into Rust. A call into Rust runs on the JS thread while Rust holds no closure,
+  implementation, reader, or promise of JavaScript, as then nothing it waits on can wait on
+  JavaScript; otherwise it runs on a worker thread while the JS thread runs each task queued
+  until it returns, as Node's addon does, both spinning 20 µs for the other before parking.
+  The worker acts as the JS thread for the handles it borrows, and a task acts as the thread
+  waiting on it, so a callback the worker waits on reuses what the worker borrows, as a
+  Rust callback would, while one another thread makes meanwhile is refused it ("a handle is
+  borrowed on another thread"). A call into Rust such a callback makes runs on another worker
+  on top, as a nested call does: the first returns only once the callback did. A value or
+  future that is not `Send` lives on a home, as Node's does; a home waiting on JavaScript runs
+  meanwhile what the JavaScript calls on its values, and a future's free from JavaScript
+  waits for its home to drop it. A wake polls on a posted job, never inside the wake, and a
+  drop the collector makes is posted too, so one that calls into JavaScript runs outside the
+  collection. The module keeps what
   it holds of each runtime apart, so two may be alive at once. What either side still holds
   of a runtime once it is gone is leaked, not freed: there is no JavaScript left to run a
   drop that calls into it.
@@ -2269,8 +2279,10 @@ API 35, and at API 35 on an image whose kernel pages by 16 KB, and on a 32-bit x
 24, as moq's armv7 build is 32-bit.
 `tests/react-native.ts` runs `tests/api.ts`'s script and its cases through the React Native
 binding on Hermes: `just ffi react-native-host` in `tests/rn_host.cpp`, an event loop of its
-own installing the module as a host does, where the transcript must be native Rust's and
-each contract it breaks must abort with its message; and in a new React Native app
+own installing the module as a host does, where the transcript must be native Rust's,
+each contract it breaks must abort with its message, every call into the runtime must be on
+the JS thread, which a JSI decorator checks, and what the module posted and the host never
+ran is dropped only once the runtime is gone, as a `CallInvoker` may; and in a new React Native app
 depending on the package as `npm pack` makes it, built for release, on an x86_64 emulator
 at API 35 and on an iOS simulator, where the transcript must be native Rust's on that
 device. Nightly runs all three. Nothing in the merge gate runs them, since nixpkgs packages

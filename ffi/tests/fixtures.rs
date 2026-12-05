@@ -4040,6 +4040,7 @@ fn api_react_native_host() {
 		"-Wall",
 		"-Wextra",
 		"-Werror",
+		"-DRUST2_ON_JS_THREAD",
 		"-DRUST2_PREFIX_NS=rust2_api",
 		"-DRUST2_GLOBAL=\"__rust2_api\"",
 		"-DRUST2_HEADER=\"api_jsi.h\"",
