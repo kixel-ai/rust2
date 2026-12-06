@@ -14,7 +14,3 @@
 ## Hosts
 
 - windows - the Windows Python lanes.
-
-## Required
-
-- [ffi-harness](/quest/m0/windows-checks/ffi-harness.md) - a failed shared build must fail its waiters instead of hanging the run

@@ -417,13 +417,7 @@ fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Outpu
 	if !output.status.success() {
 		return Err(("glue", output));
 	}
-	let native = String::from_utf8_lossy(&output.stderr)
-		.lines()
-		.find_map(|line| line.strip_prefix("note: native-static-libs: "))
-		.expect("rustc prints the static library's native libraries")
-		.split_whitespace()
-		.map(str::to_string)
-		.collect();
+	let native = super::native_libs(&output);
 	Ok(Built {
 		lib: glue.join("debug"),
 		native,
@@ -475,12 +469,11 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 			false => Err((stage, output)),
 		}
 	};
-	let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
 	checked(
 		"C",
 		"c",
 		&[&include, &c],
-		Command::new(cc)
+		super::cc()
 			.args(["-std=c11", "-pedantic", "-Wall", "-Wextra", "-Werror", "-I"])
 			.arg(&include)
 			.arg(&c)
