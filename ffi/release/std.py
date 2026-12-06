@@ -24,7 +24,8 @@ import tomllib
 import urllib.error
 import urllib.request
 
-CRATE = Path(__file__).resolve().parent.parent / "runtime" / "std"
+REPO = Path(__file__).resolve().parent.parent.parent
+CRATE = REPO / "ffi" / "runtime" / "std"
 NAME = "rust2-std"
 # What cargo writes into a package beside the crate's own files: a normalized manifest, whose
 # text depends on cargo's version, a lockfile, which depends on when it resolved, and the
@@ -95,9 +96,8 @@ def local():
 
 def released(ref):
     """The files the crate packages as written at git ref `ref`, by path, as `local` names them."""
-    repo = Path(__file__).resolve().parent.parent.parent
-    prefix = CRATE.relative_to(repo).as_posix() + "/"
-    listing = subprocess.run(["git", "ls-tree", "-r", "--name-only", ref, "--", prefix], cwd=repo,
+    prefix = CRATE.relative_to(REPO).as_posix() + "/"
+    listing = subprocess.run(["git", "ls-tree", "-r", "--name-only", ref, "--", prefix], cwd=REPO,
                              capture_output=True, text=True, check=True).stdout
     names = (path.removeprefix(prefix) for path in listing.splitlines())
     return {name: at(ref, name) for name in names if ours(name)}
@@ -106,7 +106,7 @@ def released(ref):
 def at(ref, name):
     """The bytes of the crate's file `name` at git ref `ref`, or None if ref lacks it; a ref that
     names no commit fails, as every version would otherwise pass as unreleased."""
-    repo = Path(__file__).resolve().parent.parent.parent
+    repo = REPO
     path = (CRATE / name).relative_to(repo).as_posix()
 
     def git(*args):

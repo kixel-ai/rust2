@@ -156,6 +156,34 @@ class Check(unittest.TestCase):
         self.assertEqual(std.check(), "new")
 
 
+class Released(unittest.TestCase):
+    """`released` on a scratch repository, whose working tree differs from its commit."""
+
+    def test_released_files_are_the_committed_packaged_ones(self):
+        dir = tempfile.TemporaryDirectory()
+        self.addCleanup(dir.cleanup)
+        for name in ("REPO", "CRATE"):
+            self.addCleanup(setattr, std, name, getattr(std, name))
+        std.REPO = Path(dir.name)
+        std.CRATE = std.REPO / "ffi" / "runtime" / "std"
+        files = {"Cargo.toml": b"[package]\n", "abi.txt": b"abi 2\n", "src/lib.rs": b"// lib\n",
+                 ".hidden": b"x\n", "Cargo.lock": b"# resolved\n"}
+        for path, body in files.items():
+            (std.CRATE / path).parent.mkdir(parents=True, exist_ok=True)
+            (std.CRATE / path).write_bytes(body)
+        (std.REPO / "other.txt").write_bytes(b"not the crate\n")
+
+        def git(*args):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=std.REPO,
+                           check=True, capture_output=True)
+        git("init", "-q")
+        git("add", "-A")
+        git("commit", "-q", "-m", "crate")
+        (std.CRATE / "abi.txt").write_bytes(b"abi 2\nregenerated\n")
+        self.assertEqual(std.released("HEAD"), {"Cargo.toml": b"[package]\n", "abi.txt": b"abi 2\n",
+                                                "src/lib.rs": b"// lib\n"})
+
+
 class Api(unittest.TestCase):
     """`api` with the real cargo-semver-checks, on a copy of the checkout's crate against itself."""
 
@@ -176,11 +204,6 @@ class Api(unittest.TestCase):
         self.addCleanup(setattr, std, "TARGETS", targets)
         host = next(line.split(": ")[1] for line in host.stdout.splitlines() if line.startswith("host: "))
         std.TARGETS = [(host, "")]
-
-    def test_released_files_are_the_committed_crate(self):
-        std.CRATE = RUNTIME
-        self.assertEqual(std.released("HEAD").keys(), self.baseline.keys())
-        self.assertEqual(std.released("HEAD")["abi.txt"], self.baseline["abi.txt"])
 
     def test_same_api_passes(self):
         std.api(self.baseline, "release")
