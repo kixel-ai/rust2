@@ -211,7 +211,7 @@ fn snapshot(name: &str, out: &Path) {
 	let got: Vec<_> = sources(out)
 		.into_iter()
 		.filter(|(rel, _)| snapshotted(name, rel))
-		.map(|(rel, text)| (rel, mask_type_ids(&text)))
+		.map(|(rel, text)| (rel, slashed_locations(&mask_type_ids(&text))))
 		.collect();
 	if std::env::var_os("UPDATE_EXPECT").is_some() {
 		let _ = std::fs::remove_dir_all(&expected);
@@ -312,6 +312,27 @@ fn mask_type_ids(text: &str) -> String {
 			out.push_str(&format!("<TypeId {}>\"", n + 1));
 			rest = &rest[33..];
 		}
+	}
+	out.push_str(rest);
+	out
+}
+
+/// `text` with `/` for the host's separator in each `rs.Location`'s file, `{ file: "..." }`:
+/// the name the native build gives the file, which rustc spells with the host's separators,
+/// so the translation matches native Rust on each host.
+fn slashed_locations(text: &str) -> String {
+	const FILE: &str = "{ file: \"";
+	if std::path::MAIN_SEPARATOR == '/' {
+		return text.to_string();
+	}
+	let mut out = String::with_capacity(text.len());
+	let mut rest = text;
+	while let Some(at) = rest.find(FILE) {
+		let (before, after) = rest.split_at(at + FILE.len());
+		let end = after.find('"').unwrap();
+		out.push_str(before);
+		out.push_str(&after[..end].replace("\\\\", "/"));
+		rest = &after[end..];
 	}
 	out.push_str(rest);
 	out
