@@ -636,6 +636,39 @@ fn a_build_script_resolves_unpublished_and_published_siblings() {
 	);
 }
 
+#[test]
+fn a_versioned_dev_dependency_packages_after_its_sibling() {
+	// `alpha` sorts first and depends on `beta` only for its tests, by version, so `cargo package`
+	// keeps the requirement and needs `beta`'s next version staged before `alpha`.
+	let fixture = Fixture::new(
+		"\n[workspace.dependencies]\nbeta = { path = \"beta\", version = \"0.1.0\" }\n",
+		&[
+			(
+				"alpha",
+				"version = \"0.1.0\"",
+				"\n[dev-dependencies]\nbeta.workspace = true\n",
+			),
+			("beta", "version = \"0.1.0\"", ""),
+		],
+	);
+	fixture.publish_by_hand();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(alpha): edge");
+	fixture.edit("beta/src/lib.rs", "pub fn g() {}\n");
+	fixture.commit("feat(beta)!: rename f");
+
+	let plan = fixture.bump().unwrap();
+	assert_eq!(
+		versions(&plan),
+		[
+			("alpha".into(), "0.1.0".into(), "0.1.1".into()),
+			("beta".into(), "0.1.0".into(), "0.2.0".into()),
+		]
+	);
+	assert!(fixture.read("Cargo.toml").contains("version = \"0.2.0\" }"));
+	assert_fixed_point(&fixture, &plan);
+}
+
 /// The fixture with `alpha` published and a fix committed, with `post-bump` running `script`.
 fn hooked(script: &str) -> Fixture {
 	let root = format!("{ROOT}\n[workspace.metadata.release]\npost-bump = [\"sh\", \"-c\", {script:?}]\n");

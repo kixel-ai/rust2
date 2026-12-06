@@ -137,8 +137,8 @@ fn package(
 		run(cargo.args(["-p", name])).with_context(|| format!("cargo package -p {name} failed"))
 	};
 
-	// Each crate packages and verifies after its dependencies are staged, resolving a
-	// dev-dependency on a later crate to its published version, as Cargo's own batch does.
+	// Each crate packages and verifies after its dependencies, versioned dev-dependencies
+	// included, are staged; a dev-dependency closing a cycle resolves to its published version.
 	for krate in crate::publish::order(workspace)? {
 		let name = krate.name.as_str();
 		if !release.iter().any(|r| r == name) {

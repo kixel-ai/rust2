@@ -283,27 +283,67 @@ fn local_tag(root: &Path, tag: &str, commit: &str) -> Result<bool> {
 	}
 }
 
-/// The publishable crates, each after every crate it depends on (normal and build).
+/// The publishable crates, each after every crate it depends on (normal and build), and after
+/// every crate it names as a versioned dev-dependency unless that would close a cycle.
+///
+/// `cargo publish` keeps a dev-dependency that has a version and resolves it on the registry, so
+/// a crate packaged before a sibling it dev-depends on needs that sibling's next version already
+/// published. A dev edge that closes a cycle is dropped, and the requirement then resolves to the
+/// sibling's published version, or `cargo package` fails on it.
 pub fn order(workspace: &Workspace) -> Result<Vec<&Crate>> {
-	let mut pending: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+	let mut pending: BTreeMap<&str, (BTreeSet<String>, BTreeSet<String>)> = BTreeMap::new();
 	for krate in workspace.crates.iter().filter(|c| c.publish) {
-		let deps = workspace.edges(krate)?.into_iter().map(|(dep, _)| dep).collect();
-		pending.insert(&krate.name, deps);
+		let hard = workspace.edges(krate)?.into_iter().map(|(dep, _)| dep).collect();
+		let soft = krate
+			.deps
+			.iter()
+			.filter(|d| d.kind == "dev" && d.path && d.req != "*")
+			.filter(|d| {
+				workspace
+					.get(&d.package)
+					.is_some_and(|t| t.publish && t.name != krate.name)
+			})
+			.map(|d| d.package.clone())
+			.collect();
+		pending.insert(&krate.name, (hard, soft));
 	}
 	let mut order = Vec::new();
 	while !pending.is_empty() {
 		let ready = pending
 			.iter()
-			.find(|(_, deps)| deps.is_empty())
+			.find(|(_, (hard, soft))| hard.is_empty() && soft.is_empty())
+			.or_else(|| {
+				pending
+					.iter()
+					.find(|(name, (hard, _))| hard.is_empty() && on_cycle(&pending, name))
+			})
 			.map(|(name, _)| *name)
 			.with_context(|| format!("a dependency cycle among {:?}", pending.keys()))?;
 		pending.remove(ready);
-		for deps in pending.values_mut() {
-			deps.remove(ready);
+		for (hard, soft) in pending.values_mut() {
+			hard.remove(ready);
+			soft.remove(ready);
 		}
 		order.push(workspace.get(ready).expect("a workspace crate"));
 	}
 	Ok(order)
+}
+
+/// Whether `start` reaches itself through the pending crates' remaining edges.
+fn on_cycle(pending: &BTreeMap<&str, (BTreeSet<String>, BTreeSet<String>)>, start: &str) -> bool {
+	let mut seen = BTreeSet::new();
+	let mut stack = vec![start];
+	while let Some(name) = stack.pop() {
+		for next in pending[name].0.iter().chain(&pending[name].1) {
+			if next == start {
+				return true;
+			}
+			if seen.insert(next.as_str()) {
+				stack.push(next);
+			}
+		}
+	}
+	false
 }
 
 /// The commit an archive's `.cargo_vcs_info.json` says it was packaged from, if clean.
@@ -651,7 +691,21 @@ impl Trust {
 
 #[cfg(test)]
 mod tests {
-	use super::base64url;
+	use super::{BTreeMap, BTreeSet, base64url, on_cycle};
+
+	#[test]
+	fn only_a_crate_on_a_cycle_breaks_it() {
+		let set = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<BTreeSet<_>>();
+		// `a` dev-depends on `b`, which normally depends on `c`, which dev-depends on `b`.
+		let pending = BTreeMap::from([
+			("a", (set(&[]), set(&["b"]))),
+			("b", (set(&["c"]), set(&[]))),
+			("c", (set(&[]), set(&["b"]))),
+		]);
+		assert!(!on_cycle(&pending, "a"));
+		assert!(on_cycle(&pending, "b"));
+		assert!(on_cycle(&pending, "c"));
+	}
 
 	#[test]
 	fn base64url_decodes_every_length() {
