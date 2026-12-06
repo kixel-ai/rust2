@@ -100,10 +100,8 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 pub fn candidate(manifest: Option<&Path>, index: &Index, rev: &str) -> Result<Plan> {
 	let here = Workspace::load(manifest)?;
 	let root = git::toplevel(&here.root)?;
-	let relative = here
-		.root
-		.strip_prefix(&root)
-		.context("the workspace is outside its repository")?;
+	let relative =
+		crate::workspace::strip_prefix(&here.root, &root).context("the workspace is outside its repository")?;
 	let merge = git::trial_merge(&root, "HEAD", rev)?;
 	let checkout = git::Checkout::worktree(&root, &merge)?;
 	let mut workspace = Workspace::load(Some(&checkout.dir().join(relative).join("Cargo.toml")))?;

@@ -108,7 +108,7 @@ pub fn check(workspace: &Workspace, baselines: &Baselines, crates: &[&Crate]) ->
 		// Spans name files from each side's workspace root; make them crate-relative.
 		let prefixes = [
 			base.dir.strip_prefix(baselines.root()).ok(),
-			krate.dir.strip_prefix(&workspace.root).ok(),
+			crate::workspace::strip_prefix(&krate.dir, &workspace.root),
 		];
 		for item in breaks.iter_mut().flat_map(|b| &mut b.items) {
 			// Windows spans read `src\lib.rs`; report `/`, as on every other host, touching only

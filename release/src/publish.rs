@@ -55,9 +55,7 @@ pub fn publish(options: Options) -> Result<()> {
 	let here = Workspace::load(options.manifest)?;
 	let root = git::toplevel(&here.root)?;
 	let commit = git::commit(&root, options.commit.unwrap_or("HEAD"))?;
-	let relative = here
-		.root
-		.strip_prefix(&root)
+	let relative = crate::workspace::strip_prefix(&here.root, &root)
 		.context("the workspace is outside its repository")?
 		.to_path_buf();
 

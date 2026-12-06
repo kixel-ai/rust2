@@ -93,7 +93,27 @@ fn package(
 	release: &[String],
 	published: &[(String, Version)],
 ) -> Result<()> {
-	let staged = workspace.target_dir.join("rust2-release/staged");
+	// Concurrent runs sharing a target directory would wipe each other's stage and config.
+	let path = workspace.target_dir.join("rust2-release/bump.lock");
+	std::fs::create_dir_all(path.parent().expect("the lock has a directory"))
+		.with_context(|| format!("creating {}", path.display()))?;
+	let lock = std::fs::File::create(&path).with_context(|| format!("creating {}", path.display()))?;
+	match lock.try_lock() {
+		Ok(()) => {}
+		Err(std::fs::TryLockError::WouldBlock) => {
+			eprintln!("waiting for another bump to release {}", path.display());
+			lock.lock().with_context(|| format!("locking {}", path.display()))?;
+		}
+		Err(std::fs::TryLockError::Error(e)) => {
+			return Err(e).with_context(|| format!("locking {}", path.display()));
+		}
+	}
+
+	// Under the directory every unpacked crate verifies in, beside the staged crates, so a build
+	// script's Cargo, run from either crate, reads it too; the outer Cargo reads it through
+	// `--config`.
+	let packaged = workspace.target_dir.join("package");
+	let staged = packaged.join("rust2-release-staged");
 	match std::fs::remove_dir_all(&staged) {
 		Ok(()) => {}
 		Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -116,9 +136,6 @@ fn package(
 		)?;
 	}
 
-	// Under the directory every unpacked crate verifies in, so a build script's Cargo, run
-	// from its crate, reads it too; the outer Cargo reads it through `--config`.
-	let packaged = workspace.target_dir.join("package");
 	let config = Config::write(&packaged.join(".cargo/config.toml"), &staged, publish_url(index))?;
 	let cargo_package = |name: &str| -> Result<()> {
 		// The bump itself is uncommitted, hence `--allow-dirty`.

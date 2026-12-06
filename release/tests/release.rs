@@ -598,12 +598,19 @@ fn a_build_script_resolves_unpublished_and_published_siblings() {
 				"version = \"0.1.0\"",
 				"\n[dependencies]\nalpha = { path = \"../alpha\", version = \"0.1.0\" }\nbeta = { path = \"../beta\", version = \"0.1.0\" }\n\n[lib]\ncrate-type = [\"staticlib\", \"rlib\"]\n",
 			),
+			// Verified against `bindings` from the stage, whose build script then runs there.
+			(
+				"wrapper",
+				"version = \"0.1.0\"",
+				"\n[dependencies]\nbindings = { path = \"../bindings\", version = \"0.1.0\" }\n",
+			),
 		],
 	);
 	fixture.edit("bindings/build.rs", NESTED_METADATA);
 	fixture.commit("feat(bindings): generate bindings");
 	fixture.publish_by_hand();
 	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.edit("wrapper/src/lib.rs", "pub fn f() { let _ = 2; }\n");
 	// A dev-dependency back on its dependent, which packaging one crate at a time must survive.
 	let manifest = fixture.read("alpha/Cargo.toml");
 	fixture.edit(
@@ -628,11 +635,12 @@ fn a_build_script_resolves_unpublished_and_published_siblings() {
 			("alpha".into(), "0.1.0".into(), "0.1.1".into()),
 			("beta".into(), "0.1.0".into(), "0.1.0".into()),
 			("bindings".into(), "0.1.0".into(), "0.1.1".into()),
+			("wrapper".into(), "0.1.0".into(), "0.1.1".into()),
 		]
 	);
 	assert_eq!(
 		fixture.status(),
-		" M Cargo.lock\n M alpha/Cargo.toml\n M bindings/Cargo.toml\n"
+		" M Cargo.lock\n M alpha/Cargo.toml\n M bindings/Cargo.toml\n M wrapper/Cargo.toml\n"
 	);
 }
 
@@ -658,6 +666,45 @@ fn post_bump_runs_after_the_edits_and_a_failure_leaves_the_tree() {
 	assert!(err.contains("git reset --hard && git clean -fd"), "{err}");
 	assert!(fixture.read("alpha/Cargo.toml").contains("version = \"0.1.1\""));
 	assert_eq!(fixture.read("generated.txt"), "junk\n");
+}
+
+#[test]
+fn a_bump_waits_for_another_sharing_its_target_dir() {
+	let fixture = hooked("true");
+	let target = fixture.root.join("target");
+	let path = target.join("rust2-release/bump.lock");
+	std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+	let held = std::fs::File::create(&path).unwrap();
+	held.lock().unwrap();
+
+	let mut command = Command::new(env!("CARGO_BIN_EXE_rust2-release"));
+	isolate(&mut command, &fixture.home);
+	let mut bump = command
+		.args(["bump", "--index", fixture.index.to_str().unwrap(), "--manifest-path"])
+		.arg(fixture.root.join("Cargo.toml"))
+		.env("CARGO_NET_OFFLINE", "true")
+		.stdout(std::process::Stdio::null())
+		.stderr(std::process::Stdio::piped())
+		.spawn()
+		.unwrap();
+	let mut stderr = BufReader::new(bump.stderr.take().unwrap());
+	let mut seen = String::new();
+	loop {
+		let mut line = String::new();
+		assert_ne!(stderr.read_line(&mut line).unwrap(), 0, "bump never waited: {seen}");
+		seen.push_str(&line);
+		if line.starts_with("waiting for another bump to release") {
+			break;
+		}
+	}
+	// Waiting, it has touched neither the stage nor its config.
+	assert!(!target.join("package/rust2-release-staged").exists());
+	assert!(!target.join("package/.cargo/config.toml").exists());
+
+	drop(held);
+	stderr.read_to_string(&mut seen).unwrap();
+	assert!(bump.wait().unwrap().success(), "{seen}");
+	assert!(fixture.read("alpha/Cargo.toml").contains("version = \"0.1.1\""));
 }
 
 #[test]

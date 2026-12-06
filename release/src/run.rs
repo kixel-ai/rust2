@@ -63,9 +63,7 @@ struct Run<'a> {
 pub fn run(options: &Options) -> Result<String> {
 	let workspace = Workspace::load(options.manifest)?;
 	let root = git::toplevel(&workspace.root)?;
-	let relative = workspace
-		.root
-		.strip_prefix(&root)
+	let relative = crate::workspace::strip_prefix(&workspace.root, &root)
 		.context("the workspace is outside its repository")?
 		.to_path_buf();
 	let branch = git(&root, &["symbolic-ref", "--short", "HEAD"])
