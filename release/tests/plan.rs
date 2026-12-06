@@ -196,6 +196,7 @@ impl Fixture {
 	}
 }
 
+#[cfg(unix)]
 fn executable(fixture: &Fixture, script: &str) {
 	let path = fixture.root.join(script);
 	let mut permissions = std::fs::metadata(&path).unwrap().permissions();
@@ -204,6 +205,7 @@ fn executable(fixture: &Fixture, script: &str) {
 }
 
 /// An outer wrapper that probes whatever it wraps as a compiler first, as sccache does.
+#[cfg(unix)]
 const PROBE: &str = "#!/bin/sh\n\"$1\" -vV > /dev/null || exit 1\nexec \"$@\"\n";
 
 fn write(path: &Path, text: &str) {
@@ -1609,6 +1611,8 @@ fn library_targets_added_and_removed() {
 }
 
 #[test]
+// Runs shell scripts as compilers, which Windows cannot execute directly.
+#[cfg(unix)]
 fn baseline_builds_under_target_rustflags_and_chatty_macros() {
 	let fixture = Fixture::new(
 		"",
@@ -1669,6 +1673,8 @@ fn baseline_builds_under_target_rustflags_and_chatty_macros() {
 }
 
 #[test]
+// Runs shell scripts as compilers, which Windows cannot execute directly.
+#[cfg(unix)]
 fn baseline_keeps_the_configured_workspace_wrapper() {
 	let cfg = "\n[lints.rust]\nunexpected_cfgs = { level = \"warn\", check-cfg = [\"cfg(fixture_wrapped)\"] }\n";
 	let fixture = Fixture::new(
@@ -1790,6 +1796,8 @@ fn breaking_merge_counts_only_against_its_first_parent() {
 }
 
 #[test]
+// Windows paths are always Unicode.
+#[cfg(unix)]
 fn non_utf8_path_outside_the_workspace_is_ignored() {
 	use std::os::unix::ffi::OsStrExt;
 	let fixture = pair();

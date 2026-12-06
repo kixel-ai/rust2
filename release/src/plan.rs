@@ -102,7 +102,7 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 	if !toplevel.status.success() {
 		bail!("{} is not in a git repository", workspace.root.display());
 	}
-	let git_root = std::fs::canonicalize(String::from_utf8(toplevel.stdout)?.trim())?;
+	let git_root = crate::workspace::canonicalize(String::from_utf8(toplevel.stdout)?.trim())?;
 	let crates: Vec<_> = workspace.crates.iter().filter(|c| c.publish).collect();
 	let repo = Repo {
 		root: &git_root,
