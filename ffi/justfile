@@ -33,7 +33,7 @@ exporter_env := "env " + clippy + " cargo"
 # It runs without $CARGO, which under mbx's shim would name the cargo the shim chains to, so
 # its checks would compile every crate with no cache. The embedded rpath locates rustc_driver
 # on Linux and macOS, and on Windows, whose DLLs load through PATH, the sysroot's bin does.
-exporter := "unset CARGO; rust2_ffi=$(" + exporter_env + " build --locked --quiet --bin rust2-ffi --message-format=json-render-diagnostics | jq -r 'select(.executable != null) | .executable'); [ -n \"$rust2_ffi\" ]; " + (if os_family() == "windows" { "PATH=\"$(cygpath -u \"$(rustc --print sysroot)\")/bin:$PATH\" " } else { "" }) + "\"$rust2_ffi\""
+exporter := "unset CARGO; rust2_ffi=$(" + exporter_env + " build --locked --quiet --bin rust2-ffi --message-format=json-render-diagnostics | jq --binary -r 'select(.executable != null) | .executable'); [ -n \"$rust2_ffi\" ]; " + (if os_family() == "windows" { "PATH=\"$(cygpath -u \"$(rustc --print sysroot)\")/bin:$PATH\" " } else { "" }) + "\"$rust2_ffi\""
 
 # `cargo nextest run`, which bounds a hung test by .config/nextest.toml. Under mbx, the exporter
 # the tests start checks through the session's own RUSTC_WRAPPER, whichever cargo it runs.

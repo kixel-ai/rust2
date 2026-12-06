@@ -10,7 +10,6 @@
 #include <assert.h>
 #include <errno.h>
 #include <math.h>
-#include "thread.h"
 #include <stdatomic.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -28,6 +27,9 @@
 #endif
 
 #include "api.h"
+/* After api.h: on Windows it includes <windows.h>, whose macros, such as `near`, would
+ * rewrite the header's names. */
+#include "thread.h"
 
 /* A constant only some of the header's targets have is defined only where it compiles for
  * one: a 64-bit host has `WORD`, and only wasm32 `WASM_PAGE`. */
