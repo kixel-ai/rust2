@@ -14,8 +14,9 @@ clippy_driver := if env("RUST2_TS_TOOLCHAIN", "") == "" { require("clippy-driver
 clippy := "CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER=" + quote(clippy_driver)
 # Sets `$packages` to this module's packages of the nightly workspace, as cargo's `-p` flags,
 # for a command that would otherwise reach every module's: a recipe line's prefix. Paths
-# compare with forward slashes, as Windows' metadata names them with backslashes.
-own := "packages=$(cargo metadata --no-deps --locked --format-version 1 | jq -r --arg dir " + quote(file_name(source_directory()) + "/") + " '(.workspace_root | gsub(\"\\\\\\\\\"; \"/\")) as $root | [.packages[] | select(.manifest_path | gsub(\"\\\\\\\\\"; \"/\") | startswith($root + \"/\" + $dir)) | .name] | if length == 0 then error(\"no package under \" + $dir) else map(\"-p\", .)[] end'); "
+# compare with forward slashes, as Windows' metadata names them with backslashes. Binary output
+# keeps Windows jq from adding CRs to the flags.
+own := "packages=$(cargo metadata --no-deps --locked --format-version 1 | jq --binary -r --arg dir " + quote(file_name(source_directory()) + "/") + " '(.workspace_root | gsub(\"\\\\\\\\\"; \"/\")) as $root | [.packages[] | select(.manifest_path | gsub(\"\\\\\\\\\"; \"/\") | startswith($root + \"/\" + $dir)) | .name] | if length == 0 then error(\"no package under \" + $dir) else map(\"-p\", .)[] end'); "
 
 # Every export a recipe runs but `run` builds its glue with the caller's RUST2_STD or this
 # checkout's runtime, which crates.io may not hold yet, in place of the published rust2-std.
@@ -74,9 +75,17 @@ check:
 lint:
     {{ own }}cargo fmt --check $packages
 
-# Export each fixture, build it, and run its C test, and the unit tests of the crates the exporter is split into, enforcing clippy from the same compile.
+# Export each fixture, build it, and run its C test, and the unit tests of the crates the exporter is split into, enforcing clippy from the same compile. A test this host can't run, as sh/dispatch.sh's `needs` declares, is left out and named last, as `just ci` refuses it.
 test *args:
-    {{ nextest }} {{ crates }} {{ args }}
+    #!/usr/bin/env bash
+    set -euo pipefail
+    refused=$(bash ../sh/dispatch.sh refused test_ffi)
+    skip=()
+    if [ -n "$refused" ]; then
+        skip=(-E "not ($(awk -F '\t' '{ printf "%stest(=%s)", (NR > 1 ? " | " : ""), $1 }' <<<"$refused"))")
+        trap 'awk -F "\t" "{ print \"left out \" \$1 \": \" \$2 }" <<<"$refused" >&2' EXIT
+    fi
+    {{ nextest }} {{ crates }} "${skip[@]}" {{ args }}
 
 # Round-trip every sampled type shape in every language, as the nightly does; the gate runs a subset.
 shapes:
