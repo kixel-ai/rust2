@@ -7,7 +7,7 @@ on:
   workflow_call:
     inputs:
       size-limit-percent:
-        description: Fail when a package passes this percentage of its registry's cap
+        description: Fail when an api fixture package passes this percentage of its registry's cap
         default: 100
         type: number
       moq-size-limit-percent:
