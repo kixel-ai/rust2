@@ -22,7 +22,7 @@ impl Fixture {
 		std::fs::create_dir_all(&dl).unwrap();
 		write(
 			&index.join("config.json"),
-			&json!({"dl": format!("file://{}/{{crate}}-{{version}}.crate", dl.display())}).to_string(),
+			&json!({"dl": format!("{}/{{crate}}-{{version}}.crate", file_url(&dl))}).to_string(),
 		);
 		let members: Vec<String> = crates.iter().map(|(name, ..)| format!("\"{name}\"")).collect();
 		write(
@@ -1987,4 +1987,10 @@ fn a_crate_with_only_prereleases_published_needs_no_bootstrap() {
 	assert!(output.status.success());
 	let summary = String::from_utf8(output.stdout).unwrap();
 	assert!(!summary.contains("first publish"), "{summary}");
+}
+
+/// The `file:` URL of the absolute `path`, such as `file:///C:/dir` on Windows.
+fn file_url(path: &Path) -> String {
+	let path = path.to_str().unwrap().replace('\\', "/");
+	format!("file:///{}", path.trim_start_matches('/'))
 }

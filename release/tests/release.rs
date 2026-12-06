@@ -52,7 +52,7 @@ impl Fixture {
 		std::fs::create_dir_all(&fixture.dl).unwrap();
 		write(
 			&fixture.index.join("config.json"),
-			&json!({"dl": format!("file://{}/{{crate}}-{{version}}.crate", fixture.dl.display())}).to_string(),
+			&json!({"dl": format!("{}/{{crate}}-{{version}}.crate", file_url(&fixture.dl))}).to_string(),
 		);
 		write(&fixture.log, "");
 		write(&fixture.reject, "");

@@ -618,6 +618,10 @@ fn compiled_inputs(dirs: &[&Path], files: &BTreeSet<String>) -> Result<BTreeSet<
 	let mut found = BTreeSet::new();
 	for file in files.iter().filter(|f| f.ends_with(".rs") && code(f)) {
 		for dir in dirs {
+			// Windows refuses to read a directory as access denied, not `IsADirectory`.
+			if dir.join(file).is_dir() {
+				continue;
+			}
 			let text = match std::fs::read(dir.join(file)) {
 				Ok(text) => text,
 				Err(e)
@@ -638,6 +642,11 @@ fn compiled_inputs(dirs: &[&Path], files: &BTreeSet<String>) -> Result<BTreeSet<
 			found.extend(
 				data_includes(&text)
 					.into_iter()
+					// Windows reads an include's `\` as a separator, which the package list spells `/`.
+					.map(|(crate_relative, path)| match cfg!(windows) {
+						true => (crate_relative, path.replace('\\', "/")),
+						false => (crate_relative, path),
+					})
 					.filter_map(|(crate_relative, path)| match crate_relative {
 						true => normalize("", &path),
 						// An absolute path is outside the package.
