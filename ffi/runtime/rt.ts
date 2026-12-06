@@ -47,6 +47,11 @@ import {
 } from "@rust2/std";
 
 // #region shared
+// `Symbol.dispose` as `@rust2/std` defines it, though a bundler that evaluates a module at its
+// first use, as Metro's `inlineRequires` does, runs that module only after the classes below
+// key a method on it, under the string "undefined" where the engine lacks the symbol.
+if (!Symbol.dispose) Object.defineProperty(Symbol, "dispose", { value: Symbol.for("Symbol.dispose") });
+
 declare const brand: unique symbol;
 
 /** The path of `text`, as UTF-8: a lone surrogate throws, as no Rust string holds one. */

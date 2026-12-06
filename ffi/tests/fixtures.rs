@@ -3995,13 +3995,14 @@ fn web_instances() {
 	}
 }
 
-/// Where the engine lacks `Symbol.dispose`, as stable Safari does, `@rust2/std` defines it as
-/// the registry's symbol before its classes, or the web runtime's importing it, key a method
-/// on it, which `dispose.ts` checks of each.
+/// Where the engine lacks `Symbol.dispose`, as stable Safari and Hermes do, `@rust2/std` defines
+/// it as the registry's symbol before its classes, or the web and React Native runtimes', key a
+/// method on it, even where a bundler evaluates `@rust2/std` at its first use, which `dispose.ts`
+/// checks of each.
 #[test]
 fn web_without_dispose() {
 	let runtime = manifest_dir().join("runtime");
-	for entry in ["std.ts", "rt.ts"] {
+	for entry in ["std.ts", "rt.ts", "rt.rn.ts"] {
 		run(Command::new("node")
 			.arg(manifest_dir().join("tests").join("dispose.ts"))
 			.arg(runtime.join(entry))
