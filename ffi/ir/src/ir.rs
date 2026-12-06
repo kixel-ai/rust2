@@ -728,6 +728,16 @@ impl Function {
 		self.path.last().expect("a function has a name")
 	}
 
+	/// Each error a binding raises or catches for it: its own, then that of each future of a
+	/// `Result` it takes, whose implementation raises it for Rust to read.
+	pub fn errors(&self) -> impl Iterator<Item = &Type> {
+		let taken = self.params.iter().filter_map(|p| match &p.ty {
+			Type::ValueFuture(output) => output.err.as_ref(),
+			_ => None,
+		});
+		self.err.iter().chain(taken)
+	}
+
 	/// Whether it takes a JNI value, which only Kotlin has to pass: no other language
 	/// exports it.
 	pub fn jni(&self) -> bool {

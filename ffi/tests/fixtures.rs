@@ -5864,6 +5864,12 @@ fn go_script(api: &Api, dir: &Path, module: &Path) {
 		api.payloads.replace("drop late\n", ""),
 		"the Go payloads differ from the native ones"
 	);
+	let outputs = run(Command::new(&exe).arg("outputs"));
+	assert_eq!(
+		String::from_utf8_lossy(&outputs.stdout),
+		api.outputs,
+		"the Go outputs differ from the native ones"
+	);
 	for (case, message) in [
 		(
 			"lent moved",
