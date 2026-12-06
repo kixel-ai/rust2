@@ -1245,6 +1245,15 @@ impl<'a> Abi<'a> {
 		}
 	}
 
+	/// The targets a future of `output` is on: those every type it names is on.
+	pub(crate) fn output_on(&self, output: &FutureOutput) -> On {
+		let mut on = self.on(&output.ok);
+		if let Some(err) = &output.err {
+			on.0 &= self.on(err).0;
+		}
+		on
+	}
+
 	/// The C struct of a future C implements of the output whose names' stem is `stem`.
 	pub(crate) fn output_future(stem: &str) -> String {
 		join(stem, "future")

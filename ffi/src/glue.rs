@@ -893,8 +893,6 @@ impl Crate<'_> {
 		let valued = |f: &Function| f.params.iter().any(|p| matches!(p.ty, Type::ValueFuture(_)));
 		let bare_api = rest.api.without(valued);
 		let bare = rest.without(&bare_api, valued);
-		let kotlin_api = self.abi.api.without(valued);
-		let kotlin_abi = self.abi.without(&kotlin_api, valued);
 		let full = &rest;
 		let rest = &bare;
 		// Each language's binding reads only the ABI, so they are generated at once, each on
@@ -903,7 +901,7 @@ impl Crate<'_> {
 		let (packages, facade) = (&packages, &self.cargo.facade);
 		let (cpp, kotlin, python, swift, go, dart, csharp, web, react_native, node, jsi) = std::thread::scope(|s| {
 			let cpp = s.spawn(|| crate::cpp::headers(full, packages));
-			let kotlin = s.spawn(|| crate::kotlin::generate(&kotlin_abi, packages, contract));
+			let kotlin = s.spawn(|| crate::kotlin::generate(self.abi, packages, contract));
 			let python = s.spawn(|| crate::python::generate(full, packages, contract));
 			let swift = s.spawn(|| crate::swift::generate(full, packages, contract));
 			let go = s.spawn(|| crate::go::generate(full, packages, contract, module));
@@ -2439,15 +2437,6 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		}
 	}
 
-	/// The targets a future of `output` is on: those every type it names is on.
-	fn output_on(&self, output: &FutureOutput) -> On {
-		let mut on = self.abi.on(&output.ok);
-		if let Some(err) = &output.err {
-			on.0 &= self.abi.on(err).0;
-		}
-		on
-	}
-
 	/// The Rust type a future of `output` produces.
 	fn output_rust(&self, output: &FutureOutput) -> String {
 		match &output.err {
@@ -2467,7 +2456,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		setters.extend(self.abi.slot_fail(output).map(|sig| (sig, output.err.as_ref().expect("a failing slot's error"), Some("Err"))));
 		for (sig, value, wrap) in setters {
 			let mut function = Function::bare(&sig.name);
-			function.on = self.output_on(output);
+			function.on = self.abi.output_on(output);
 			if *value != Type::Unit {
 				function.params.push(crate::ir::Param {
 					name: sig.params[1].0.clone(),
@@ -2502,7 +2491,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				format!("// SAFETY: the caller's contract.\n\tunsafe {{ rt::Slot::<{}>::settle(data, complete) }}", self.output_rust(output)),
 			),
 		];
-		let cfg = self.cfg(self.output_on(output));
+		let cfg = self.cfg(self.abi.output_on(output));
 		for (head, body) in heads {
 			let Some(cfg) = &cfg else {
 				self.line(format!("{head} {{\n\t{body}\n}}\n"));

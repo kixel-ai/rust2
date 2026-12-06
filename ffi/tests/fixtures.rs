@@ -1742,6 +1742,13 @@ fn api_kotlin() {
 		native,
 		"the Kotlin payloads differ from the native ones"
 	);
+	let outputs = replayed("kotlin/outputs", &reads, &mut java(&[&classes], &["outputs"]), true, true);
+	jni_checked(&outputs, "outputs");
+	assert_eq!(
+		String::from_utf8_lossy(&outputs.stdout),
+		api.outputs,
+		"the Kotlin outputs differ from the native ones"
+	);
 	// The protocol scripts, through `tests/protocol.kt`, compiled with the rest.
 	protocol::check_all(
 		&scratch().join("api").join("protocol").join("kotlin"),

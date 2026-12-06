@@ -34,7 +34,8 @@ use crate::abi::{self, Abi, Ty, pascal};
 use crate::c::{camel, indent, indent_by, strip_refs};
 use crate::doc;
 use crate::ir::{
-	Access, Api, Family, Field, Function, Int, Jni, Literal, Mutability, On, Opaque, Order, Param, Receiver, Type,
+	Access, Api, Family, Field, Function, FutureOutput, Int, Jni, Literal, Mutability, On, Opaque, Order, Param,
+	Receiver, Type,
 };
 
 /// The type parameter of a function generic over its input future's output. Every type the
@@ -176,6 +177,11 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	if g.reads {
 		helpers.push_str(READS);
 		looked.extend(["__read", "__seek", "__io_error"]);
+	}
+	// How a future of a value Kotlin implemented sets what it ended with in Rust's slot.
+	if !abi.outputs.is_empty() {
+		helpers.push_str("\t@kotlin.jvm.JvmStatic private fun __set(pollable: Any, slot: Long) = ((pollable as __Pollable).outcome().get() as __Setter).set(slot)\n\n");
+		looked.push("__set");
 	}
 	// What a future Kotlin implemented ended with, which the glue keeps as its payload, and
 	// takes back once Rust hands that back.
@@ -752,7 +758,7 @@ impl<'a> Gen<'a> {
 	fn kt(&mut self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
-			Type::ValueFuture(_) => todo!("TODO(value-future)"),
+			Type::ValueFuture(output) => format!("suspend () -> {}", self.kt(&output.ok)),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Array(n) => Abi::array_class(*n),
 			Type::Unit => "kotlin.Unit".to_string(),
@@ -1058,7 +1064,7 @@ impl<'a> Gen<'a> {
 		arg.jni.push(jni);
 		arg.native.push(native.to_string());
 		match c {
-			Ty::ValueFuture(_) | Ty::Slot(_) => todo!("TODO(value-future)"),
+			Ty::Slot(_) => unreachable!("a setter passes its slot itself"),
 			Ty::Bool => {
 				arg.exprs.push(e.to_string());
 				arg.rust_args.push(p);
@@ -1308,18 +1314,30 @@ impl<'a> Gen<'a> {
 			}
 			// Run in the caller's context when it suspends, as Rust holds it no longer than the
 			// call's future.
-			Ty::ForeignFuture | Ty::PayloadFuture => {
+			Ty::ForeignFuture | Ty::PayloadFuture | Ty::ValueFuture(_) => {
 				let context = match self.suspends {
 					true => "_context()",
 					false => "_noContext",
 				};
-				arg.exprs.push(match c {
-					Ty::ForeignFuture => format!("_Native.__Pollable({e}, {context})"),
+				let output = match ty {
+					Type::ValueFuture(output) => Some(abi.output(output)),
+					_ => None,
+				};
+				arg.exprs.push(match (c, &output) {
+					(Ty::ForeignFuture, _) => format!("_Native.__Pollable({e}, {context})"),
+					// It ends with how Rust's ready poll sets what it ended with.
+					(Ty::ValueFuture(_), Some(stem)) => {
+						format!("_Native.__Pollable(_Native.{}({e}), {context})", settable(self.bare(stem)))
+					}
 					// Whatever it ends with is its payload, a throw included.
 					_ => format!("_Native.__Pollable({e}, {context}, true)"),
 				});
-				arg.rust_args.push(match c {
-					Ty::ForeignFuture => format!("rt::future(env, {p})"),
+				arg.rust_args.push(match (c, &output) {
+					(Ty::ForeignFuture, _) => format!("rt::future(env, {p})"),
+					(Ty::ValueFuture(future), Some(stem)) => format!(
+						"{{ let f = rt::future(env, {p}); crate::{future} {{ poll: Some(rt::poll_value::<crate::{}>), free: f.free, data: f.data }} }}",
+						Abi::output_slot(stem)
+					),
 					_ => format!("rt::payload_future(env, {p})"),
 				});
 			}
@@ -1388,6 +1406,9 @@ impl<'a> Gen<'a> {
 				"{}{declared}\n\n",
 				docs(&constant.docs, constant.deprecated.as_deref(), "")
 			);
+		}
+		for (stem, output) in &abi.outputs {
+			self.value_future(stem, output);
 		}
 		for i in 0..api.records.len() {
 			self.record(i);
@@ -2767,6 +2788,97 @@ impl<'a> Gen<'a> {
 		}
 	}
 
+	/// The `_Native` function wrapping a Kotlin future of a value of `output`, whose names'
+	/// stem is `stem`, as one Rust polls: it ends with the `__Setter` that sets what it
+	/// returned, or for a `Result`, the error of the exception it threw, in the slot of Rust's
+	/// ready poll, through the setter Rust exports, as a call passes a parameter taken by
+	/// value. Anything else it throws aborts, as does a failed check, naming the setter.
+	fn value_future(&mut self, stem: &str, output: &FutureOutput) {
+		let abi = self.abi;
+		let on = std::mem::replace(&mut self.on, abi.output_on(output));
+		let kt = self.kt(&output.ok);
+		let set = self.setter(&abi.slot_set(output), &output.ok, "value");
+		let value = match output.ok {
+			Type::Unit => "body()",
+			_ => "val value = body()",
+		};
+		let body = match (&output.err, abi.slot_fail(output)) {
+			(Some(err), Some(fail)) => {
+				let thrown = self.exception(err);
+				let failed = indent_by(&self.setter(&fail, err, "error"), 4);
+				format!(
+					"\t\ttry {{\n\t\t\t{value}\n\t\t\t__Setter {{ slot ->\n{}\n\t\t\t}}\n\t\t}} catch (e: {thrown}) {{\n\t\t\tval error = e.error\n\t\t\t__Setter {{ slot ->\n{failed}\n\t\t\t}}\n\t\t}}",
+					indent_by(&set, 4)
+				)
+			}
+			_ => format!("\t\t{value}\n\t\t__Setter {{ slot ->\n{}\n\t\t}}", indent_by(&set, 3)),
+		};
+		let _ = write!(
+			self.natives,
+			"\t/** [body] as a future Rust polls of a value, which ends with how Rust's ready poll sets what it ended with. */\n\tfun {}(body: suspend () -> {kt}): suspend () -> Any? = {{\n{body}\n\t}}\n\n",
+			settable(self.bare(stem))
+		);
+		self.on = on;
+	}
+
+	/// Kotlin statements calling the setter `sig` with the slot `slot` and the Kotlin value `e`
+	/// of `ty`, as a call passes a parameter taken by value, with its native method.
+	fn setter(&mut self, sig: &abi::Sig, ty: &Type, e: &str) -> String {
+		let bare = self.bare(&sig.name).to_string();
+		self.params = vec!["slot".to_string(), e.to_string()];
+		self.room = room(sig.params.iter().map(|(_, c)| c_slots(c)).sum(), false, false);
+		self.suspends = false;
+		let mut n = 1;
+		let mut args = vec![Arg {
+			jni: vec!["jlong"],
+			native: vec!["Long".to_string()],
+			exprs: vec!["slot".to_string()],
+			rust_args: vec!["p0 as usize as _".to_string()],
+			..Arg::default()
+		}];
+		if *ty != Type::Unit {
+			let (_, c) = &sig.params[1];
+			args.push(self.arg(ty, c, e, &mut n, None));
+		}
+		let native: Vec<(&str, String)> = args
+			.iter()
+			.flat_map(|a| a.jni.iter().copied().zip(a.native.iter().cloned()))
+			.collect();
+		let params: Vec<(&str, &str)> = native.iter().map(|(j, k)| (*j, k.as_str())).collect();
+		let rust_pre: Vec<String> = (args.iter().flat_map(|a| &a.rust_check))
+			.chain(args.iter().flat_map(|a| &a.rust_pre))
+			.cloned()
+			.collect();
+		let mut rust_args: Vec<String> = args.iter().flat_map(|a| a.rust_args.clone()).collect();
+		// A failed check aborts, naming the setter.
+		if sig.status().is_some() {
+			rust_args.push("std::ptr::null_mut()".to_string());
+		}
+		let body = format!(
+			"{}\n\t\tcrate::{}_{}({})",
+			rust_pre.join("\n\t\t"),
+			self.unwind,
+			sig.name,
+			rust_args.join(", ")
+		);
+		self.native(&bare, &params, ("()", "Unit"), &body);
+		let exprs: Vec<String> = args.iter().flat_map(|a| a.exprs.clone()).collect();
+		let after: Vec<String> = args.iter().flat_map(|a| a.after.clone()).collect();
+		let mut code = match after.is_empty() {
+			true => format!("_Native.{bare}({})", exprs.join(", ")),
+			false => self.moving(&exprs, |args| format!("_Native.{bare}({args})"), &after),
+		};
+		for arg in args.iter().rev() {
+			let mut inner = arg.inside.clone();
+			inner.push(code);
+			code = match &arg.open {
+				Some(open) => format!("{open}\n{}\n}}", indent_by(&inner.join("\n"), 1)),
+				None => inner.join("\n"),
+			};
+		}
+		code
+	}
+
 	fn native(&mut self, bare: &str, params: &[(&str, &str)], ret: (&str, &str), body: &str) {
 		self.declare(bare, params, ret, body, false);
 	}
@@ -3855,6 +3967,14 @@ impl<'a> Gen<'a> {
 					"\n\nRust holds `{name}` only during the call, on this thread, as JNI lends it."
 				));
 			}
+			if let Type::ValueFuture(output) = &param.ty
+				&& let Some(err) = &output.err
+			{
+				let thrown = self.exception(err);
+				text.push_str(&format!(
+					"\n\nTo fail, `{name}` throws [{thrown}], whose error Rust takes; any other exception aborts."
+				));
+			}
 			if param.ty == Type::Ref(Mutability::Mut, Box::new(Type::Reader)) {
 				text.push_str(&format!(
 					"\n\nRust reads and seeks `{name}` only during the call, from any thread, one call at a time. An `IOException` it throws is Rust's `io::Error` of its message; any other exception aborts."
@@ -4399,10 +4519,16 @@ fn non_zero(e: &str) -> String {
 	format!("_Native.__nonZero({e})")
 }
 
+/// The `_Native` function wrapping a Kotlin future of a value of the output whose names' stem
+/// is `bare`, unprefixed, as a [`Gen::value_future`] defines it.
+fn settable(bare: &str) -> String {
+	format!("__settable_{bare}")
+}
+
 /// The JNI type and the Kotlin native type of the C type `c`, of IR type `ty`.
 fn jni_type(abi: &Abi<'_>, c: &Ty, ty: &Type) -> (&'static str, &'static str) {
 	match c {
-		Ty::ValueFuture(_) | Ty::Slot(_) => todo!("TODO(value-future)"),
+		Ty::Slot(_) => ("jlong", "Long"),
 		Ty::Struct(_) | Ty::In(_) if opaque_of(abi, c).is_some_and(|o| one_word(&o)) => ("jlong", "Long"),
 		Ty::Void => ("()", "Unit"),
 		Ty::Bool => ("jboolean", "Boolean"),
@@ -4424,7 +4550,7 @@ fn jni_type(abi: &Abi<'_>, c: &Ty, ty: &Type) -> (&'static str, &'static str) {
 		Ty::Fn(..) => ("jobject", "Any"),
 		Ty::Waker => ("jobject", "Waker"),
 		Ty::ForeignReader => ("jobject", "java.nio.channels.SeekableByteChannel"),
-		Ty::ForeignFuture | Ty::PayloadFuture => ("jobject", "Any"),
+		Ty::ForeignFuture | Ty::PayloadFuture | Ty::ValueFuture(_) => ("jobject", "Any"),
 		Ty::Jni(Jni::Object) => ("jobject", "Any?"),
 		Ty::Jni(Jni::Env) => unreachable!("the glue passes its own env"),
 		Ty::Payload | Ty::Poll | Ty::Status | Ty::Out(_) | Ty::InOut(_) | Ty::Data => {

@@ -1749,12 +1749,36 @@ fun payloads() {
 	outcome("got", { within<UInt>(3u) { error("boom") } }) { " $it" }
 }
 
+/**
+ * Functions taking a future of a concrete output, over lambdas of that output, each line as
+ * `fixtures/api/examples/outputs.rs` prints it natively: a `Result`'s error throws the
+ * exception it is the error of.
+ */
+fun outputs() = runBlocking {
+	println("widened ${widened { 21u }}")
+	println("quoted ${quoted { "moved" }}")
+	val home = Label("home", Point(1, -2), Duration(1u, 500_000_000u))
+	println("located ${located { home }}")
+	println("located ${located { Label("", null, null) }}")
+	println("adopted ${adopted { Counter.new("kept", 41u) }}")
+	println("placed ${placed { Point(3, 4) }}")
+	println("placed ${placed { throw ErrorException(Error.Underflow(5uL)) }}")
+	for (outcome in listOf<suspend () -> Unit>({ }, { throw ErrorException(Error.Overflow) })) {
+		try {
+			println("verified ok ${verified(outcome)}")
+		} catch (e: ErrorException) {
+			println("verified error ${e.message}")
+		}
+	}
+}
+
 fun main(args: Array<String>) {
 	when {
 		args.isEmpty() -> script()
 		args[0] == "returns" -> returns()
 		args[0] == "futures" -> futures()
 		args[0] == "payloads" -> payloads()
+		args[0] == "outputs" -> outputs()
 		args[0] == "owned" -> owned()
 		args[0] == "clash" -> clash()
 		args[0] == "checks" -> checks()
