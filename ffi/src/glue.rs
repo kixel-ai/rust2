@@ -895,13 +895,14 @@ impl Crate<'_> {
 		let bare = rest.without(&bare_api, valued);
 		let kotlin_api = self.abi.api.without(valued);
 		let kotlin_abi = self.abi.without(&kotlin_api, valued);
+		let full = &rest;
 		let rest = &bare;
 		// Each language's binding reads only the ABI, so they are generated at once, each on
 		// a thread of its own; the first error in this order fails the export.
 		let packages = self.packages();
 		let (packages, facade) = (&packages, &self.cargo.facade);
 		let (cpp, kotlin, python, swift, go, dart, csharp, web, react_native, node, jsi) = std::thread::scope(|s| {
-			let cpp = s.spawn(|| crate::cpp::headers(rest, packages));
+			let cpp = s.spawn(|| crate::cpp::headers(full, packages));
 			let kotlin = s.spawn(|| crate::kotlin::generate(&kotlin_abi, packages, contract));
 			let python = s.spawn(|| crate::python::generate(rest, packages, contract));
 			let swift = s.spawn(|| crate::swift::generate(rest, packages, contract));

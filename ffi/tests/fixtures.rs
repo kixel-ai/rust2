@@ -1320,6 +1320,12 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 		"the C++{standard} transcript differs from the native one"
 	);
 	native_case(&exe, Some("futures"), true);
+	let outputs = native_case(&exe, Some("outputs"), true);
+	assert_eq!(
+		String::from_utf8_lossy(&outputs.stdout),
+		api.outputs,
+		"the C++{standard} outputs differ from the native ones"
+	);
 	// Without exceptions, it prints all but what an input's exception reaches, which ends it.
 	let payloads = native_case(&exe, Some("payloads"), true);
 	let payloads = String::from_utf8_lossy(&payloads.stdout);

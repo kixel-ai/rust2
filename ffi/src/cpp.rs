@@ -30,7 +30,7 @@ use crate::abi::{self, Abi, Ty};
 use crate::c::decl;
 use crate::c::strip_refs;
 use crate::doc;
-use crate::ir::{Closure, Function, Int, Literal, Order, Receiver, Traits, Type};
+use crate::ir::{Closure, Function, FutureOutput, Int, Literal, Order, Receiver, Traits, Type};
 
 /// `rust2/std.hpp`, the C++ runtime every export's header shares, which each includes.
 pub(crate) const RUNTIME: &str = include_str!("../runtime/std.hpp");
@@ -312,7 +312,6 @@ impl<'a> Header<'a> {
 	fn owned(&self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
-			Type::ValueFuture(_) => todo!("TODO(value-future)"),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => format!("::std::array<::std::uint8_t, {n}>"),
@@ -338,7 +337,7 @@ impl<'a> Header<'a> {
 			Type::Object(i) => self.q(&abi.object(*i)),
 			Type::Callback(i, _) => format!("::std::unique_ptr<{}>", self.q(&abi.callback(*i))),
 			Type::Payload => self.payload.clone(),
-			Type::Closure(..) | Type::Future | Type::PayloadFuture(_) | Type::Reader => {
+			Type::Closure(..) | Type::Future | Type::PayloadFuture(_) | Type::ValueFuture(_) | Type::Reader => {
 				unreachable!("{ty:?} is a template parameter")
 			}
 			Type::Range(_) | Type::Bound(_) | Type::Bounds(_) => self.q(&abi.range(ty)),
@@ -499,6 +498,42 @@ impl<'a> Header<'a> {
 		}
 	}
 
+	/// The local class `name` a function taking a future of `output` declares, which
+	/// `detail::value_future` sets the output through: a static `set`, and for a `Result` a
+	/// `fail`, each lowering its value as a parameter taken by value is.
+	fn output_policy(&self, name: &str, output: &FutureOutput) -> String {
+		let abi = self.abi;
+		let stem = abi.output(output);
+		let slot = Abi::output_slot(&stem);
+		let mut text = format!("struct {name} {{\n");
+		let setters = [Some((abi.slot_set(output), &output.ok)), (abi.slot_fail(output)).zip(output.err.as_ref())];
+		for (sig, ty) in setters.into_iter().flatten() {
+			let verb = sig.name.rsplit('_').next().expect("a setter's verb");
+			let mut params = vec![format!("::{slot} *slot_")];
+			let mut args = vec!["slot_".to_string()];
+			let mut body = String::new();
+			if let Some((value, _)) = sig.params.get(1).filter(|_| *ty != Type::Unit) {
+				params.push(declare(&self.param(ty), value));
+				if self.arena(ty) {
+					body.push_str(&format!("\t\t\t{}::arena a_;\n", self.d()));
+				}
+				args.push(self.arg(ty, value));
+			}
+			// A failed check aborts with its message, as a throw from a poll would.
+			if sig.status().is_some() {
+				args.push("nullptr".to_string());
+			}
+			text.push_str(&format!(
+				"\t\tstatic void {verb}({}) {{\n{body}\t\t\t::{}({});\n\t\t}}\n",
+				params.join(", "),
+				sig.name,
+				args.join(", ")
+			));
+		}
+		text.push_str("\t};");
+		text
+	}
+
 	/// The C value of parameter `e` of type `ty`: a buffer's `input`, or a value passed for
 	/// `&mut`, hands Rust's bytes over.
 	fn arg(&self, ty: &Type, e: &str) -> String {
@@ -522,7 +557,6 @@ impl<'a> Header<'a> {
 			return format!("{d}::access::raw(::{ns}::view({e}))");
 		}
 		match ty {
-			Type::ValueFuture(_) => todo!("TODO(value-future)"),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => format!("{d}::lower_array<::{}>({e})", abi.array(*n)),
@@ -573,7 +607,7 @@ impl<'a> Header<'a> {
 			Type::Object(i) if abi.api.objects[*i].copy => format!("{d}::access::raw({e})"),
 			Type::Object(_) => format!("{d}::access::own({e})"),
 			Type::Callback(..) => format!("{d}::lower(::std::move({e}))"),
-			Type::Closure(..) | Type::Future | Type::PayloadFuture(_) | Type::Reader => {
+			Type::Closure(..) | Type::Future | Type::PayloadFuture(_) | Type::ValueFuture(_) | Type::Reader => {
 				unreachable!("{ty:?} lowers through its template parameter")
 			}
 			Type::Payload => unreachable!("a payload is only returned"),
@@ -1841,7 +1875,7 @@ impl<'a> Header<'a> {
 			match &param.ty {
 				Type::PayloadFuture(true) => inputs.push(format!("F{templated}")),
 				Type::PayloadFuture(false) => {}
-				Type::Future | Type::Closure(_) => {}
+				Type::Future | Type::ValueFuture(_) | Type::Closure(_) => {}
 				Type::Ref(_, inner) if **inner == Type::Reader => {}
 				_ => continue,
 			}
@@ -1921,6 +1955,26 @@ impl<'a> Header<'a> {
 					Type::Future => format!("{d}::foreign_future"),
 					_ => format!("{d}::payload_future"),
 				};
+				throwing.push(args.len());
+				args.push(format!("{wrap}({new})"));
+				owned.push((args.len() - 1, f.clone(), new, Some(wrap)));
+				templates.push(format!("class {f}"));
+				continue;
+			}
+			// A future of a value, moved in, whose ready poll's output crosses through the
+			// setters a local class declares, as a parameter taken by value does.
+			if let Type::ValueFuture(output) = &param.ty {
+				let f = format!("F{}", templates.len());
+				params.push(format!("{f} {name}"));
+				let policy = format!("c_{}_", f.to_lowercase());
+				prelude.push(self.output_policy(&policy, output));
+				let new = format!("new {f}(::std::move({name}))");
+				let wrap = format!(
+					"{d}::value_future<::{}, {}, {}, {policy}>",
+					Abi::output_future(&abi.output(output)),
+					output.err.is_some(),
+					output.ok == Type::Unit
+				);
 				throwing.push(args.len());
 				args.push(format!("{wrap}({new})"));
 				owned.push((args.len() - 1, f.clone(), new, Some(wrap)));
@@ -2104,6 +2158,24 @@ impl<'a> Header<'a> {
 			if let Type::PayloadFuture(true) = param.ty {
 				text.push_str(&format!(
 					"\n\nRust polls `{name}` from any thread until it is ready, and destroys it once done with it. Its output, or the exception a poll threw, passes through Rust: rethrown by `get()`, `poll()`, or `co_await`, and passed to `then`'s error callback, which a `{name}` whose `poll` may throw needs."
+				));
+			}
+			if let Type::ValueFuture(output) = &param.ty {
+				let ns = &self.ns;
+				let polled = match (&output.err, &output.ok) {
+					(None, ok) => format!("a value `{}` takes, which crosses as a parameter taken by value does", self.param(ok)),
+					(Some(err), Type::Unit) => format!(
+						"a `::{ns}::result` of `void` whose error `{}` takes, which crosses as a parameter taken by value does",
+						self.param(err)
+					),
+					(Some(err), ok) => format!(
+						"a `::{ns}::result` whose value `{}` takes and whose error `{}` takes, which cross as parameters taken by value do",
+						self.param(ok),
+						self.param(err)
+					),
+				};
+				text.push_str(&format!(
+					"\n\nRust polls `{name}` from any thread until it is ready, and destroys it once done with it. Its `poll` returns `std::nullopt` while pending, then {polled}; a throw aborts."
 				));
 			}
 			if let Type::PayloadFuture(false) = param.ty {
