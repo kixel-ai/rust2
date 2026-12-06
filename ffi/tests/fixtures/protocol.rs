@@ -271,10 +271,36 @@ fn within(cmd: &mut Command, what: impl Fn() -> String) -> Output {
 	}
 }
 
-/// Scripts per process of [`check_all`]'s driver, so its arguments stay well within any
-/// platform's limit, as the scripts' file names do Windows' 32,767 characters, which their
-/// full paths would pass.
+/// Scripts per process of [`check_all`]'s driver at most.
 const BATCH: usize = 500;
+
+/// The characters a batch's paths may take on the driver's command line: Windows bounds a
+/// whole command line at 32,767, which 500 absolute paths overrun, while elsewhere `BATCH`
+/// stays far within the limit.
+const ARGS: usize = if cfg!(windows) { 24 * 1024 } else { usize::MAX };
+
+/// `paths` split into [`check_all`]'s batches, each within [`BATCH`] and [`ARGS`].
+#[allow(
+	clippy::absurd_extreme_comparisons,
+	reason = "`ARGS` is `usize::MAX` off Windows, where only `BATCH` bounds a batch"
+)]
+fn batches(paths: &[PathBuf]) -> Vec<std::ops::Range<usize>> {
+	let mut batches = Vec::new();
+	let (mut start, mut chars) = (0, 0);
+	for (i, path) in paths.iter().enumerate() {
+		// Its quotes and the space before it besides.
+		let len = path.as_os_str().len() + 3;
+		if i > start && (i - start == BATCH || chars + len > ARGS) {
+			batches.push(start..i);
+			(start, chars) = (i, 0);
+		}
+		chars += len;
+	}
+	if start < paths.len() {
+		batches.push(start..paths.len());
+	}
+	batches
+}
 
 /// Run every script through processes of `driver`, a batch each, which run in `dir` and take
 /// each script's file name there as an argument, or its path where the driver sets its own
@@ -289,7 +315,8 @@ pub fn check_all(dir: &Path, scripts: &[Script], reads: &[&Path], driver: impl F
 }
 
 fn check_batches(dir: &Path, scripts: &[Script], paths: &[PathBuf], driver: impl Fn() -> Command) {
-	for (batch, paths) in scripts.chunks(BATCH).zip(paths.chunks(BATCH)) {
+	for range in batches(paths) {
+		let (batch, paths) = (&scripts[range.clone()], &paths[range]);
 		for path in paths {
 			let _ = std::fs::remove_file(out(path));
 		}
