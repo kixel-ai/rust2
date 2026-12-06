@@ -342,7 +342,11 @@ fn transcripts() {
 #[test]
 fn api_surface() {
 	// `just ffi test` leaves it out elsewhere, as sh/dispatch.sh declares.
-	assert_eq!(host(), "x86_64-unknown-linux-gnu", "the surface files are x86_64 Linux's exports");
+	assert_eq!(
+		host(),
+		"x86_64-unknown-linux-gnu",
+		"the surface files are x86_64 Linux's exports"
+	);
 	let check = std::env::var_os("UPDATE_EXPECT").is_none().then_some("--check");
 	run(Command::new("python3")
 		.arg("-I")

@@ -80,6 +80,14 @@ modules=(lint quest sh package release kla driver ffi ts lean)
 # The Windows tool pins are among them: only the lint reads them where Nix is.
 lints='^(quest/|sh/check-toolchains\.py$|mise\.windows\.(toml|lock)$|\.miserc\.toml$|\.mise/|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
 
+# Whether any line of TEXT matches the extended regex PATTERN: `grep -qE` without a process,
+# which costs Windows tens of milliseconds each.
+matches() {
+    local line
+    while IFS= read -r line; do [[ "$line" =~ $1 ]] && return 0; done <<<"$2"
+    return 1
+}
+
 selected=()
 if [[ "$action" == refused ]]; then
     : # It reads only the declarations.
@@ -140,7 +148,7 @@ else
     if [[ -n "$shared" ]]; then
         echo "$action: running everything but lean for $(paste -sd ' ' <<<"$shared")" >&2
         for module in "${modules[@]}"; do
-            if [[ ! "$module" =~ $own ]] || grep -qE "${scope[$module]}" <<<"$changed"; then
+            if [[ ! "$module" =~ $own ]] || matches "${scope[$module]}" "$changed"; then
                 selected+=("$module")
             fi
         done
@@ -172,7 +180,7 @@ else
             if [[ "$module" == ffi || "$module" == ts ]]; then
                 ours=$front
             fi
-            if [[ -z "$pattern" ]] || grep -qE "$pattern" <<<"$ours" ||
+            if [[ -z "$pattern" ]] || matches "$pattern" "$ours" ||
                 [[ "$module" =~ ^(driver|ffi|ts)$ && -n "$members" ]]; then
                 selected+=("$module")
             fi
@@ -199,7 +207,7 @@ needs() {
     declared+=("$1")
 }
 # Whether ITEM's paths changed.
-wanted() { [[ -z "${paths[$1]}" || -z "${touched+set}" ]] || grep -qE "${paths[$1]}" <<<"$touched"; }
+wanted() { [[ -z "${paths[$1]}" || -z "${touched+set}" ]] || matches "${paths[$1]}" "$touched"; }
 # Whether to run ITEM here: wanted and not refused.
 runs() { [[ -z "${refused[$1]+set}" ]] && wanted "$1"; }
 
