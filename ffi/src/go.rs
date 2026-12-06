@@ -2377,9 +2377,11 @@ impl<'a> Gen<'a> {
 			format!("{}.{}", host.ty, method.name),
 		);
 		method.body = method.body.replace(&format!("\"{old}\")"), &format!("\"{new}\")"));
+		// `abi::holder` names the call once, after a space: last, or before " returned".
 		if let Some(holder) = host.held.as_ref().and_then(|held| self.holders.get_mut(held)) {
-			let described = holder.strip_suffix(&old).expect("a holder ends with its call's name");
-			*holder = format!("{described}{new}");
+			let renamed = holder.replacen(&format!(" {old}"), &format!(" {new}"), 1);
+			assert_ne!(*holder, renamed, "a holder names its call");
+			*holder = renamed;
 		}
 		host.member = method.name.clone();
 	}
