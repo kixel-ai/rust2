@@ -2283,6 +2283,10 @@ namespace api {
 #endif
 #include "../api.h"
 #include "rust2/std.hpp"
+#ifdef __ANDROID__
+#include <android/log.h>
+#include <android/set_abort_message.h>
+#endif
 namespace api {
 	using namespace ::rs;
 	using bound = ::std_bound;

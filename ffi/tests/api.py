@@ -456,7 +456,7 @@ def checks():
 		ledger.published()
 		check(False, "a lent ledger refuses a read")
 	except RuntimeError as e:
-		check(str(e) == "api_Ledger_published: a handle is borrowed exclusively", repr(e))
+		check(str(e) == "Ledger.published: a handle is borrowed exclusively by the value Ledger.edit returned", repr(e))
 	del draft
 	# Each counter moves in, so a later call raises.
 	counters = api.counters(["x", "y"])
@@ -601,7 +601,7 @@ def futures():
 	thread = threading.Thread(target=elsewhere)
 	thread.start()
 	thread.join()
-	check(raised == ["api_Local_bump: a value that is not Send is used on another thread than the one that made it"], "a local used elsewhere raises")
+	check(raised == ["Local.bump: a value that is not Send is used on another thread than the one that made it"], "a local used elsewhere raises")
 	before = api.locals_dropped()
 	held = [local]
 	del local
@@ -1698,12 +1698,13 @@ def threads():
 				try:
 					check(counter.name() == "shared", "a shared borrow")
 				except RuntimeError as e:
-					check(str(e) == "api_Counter_name: a handle is borrowed exclusively", repr(e))
+					# The add holding it is named unless it ended as the check met it.
+					check(str(e).removesuffix(" by a running call of Counter.add") == "Counter.name: a handle is borrowed exclusively", repr(e))
 				try:
 					counter.add(1)
 					added[k] += 1
 				except RuntimeError as e:
-					check(str(e) == "api_Counter_add: a handle is already borrowed", repr(e))
+					check(str(e).removesuffix(" by a running call of Counter.add") == "Counter.add: a handle is already borrowed", repr(e))
 					refused[k] += 1
 				own = api.Counter.new(f"own{k}", k)
 				check(own.get() == k and api.only(own)[0].get() == k, "an object moved through a call")

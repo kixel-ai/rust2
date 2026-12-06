@@ -180,13 +180,13 @@ function throws(f: () => unknown, type: new (...args: never[]) => Error, what: s
 }
 
 /** `f` throws the error of a closed `type`: the binding's own, for a value whose calls only
- * borrow it, or else Rust's check of a moved value, naming the function. */
-function closed(f: () => unknown, type: string, what: string): void {
+ * borrow it, or else Rust's check of a moved value, naming the function, which starts `call`. */
+function closed(f: () => unknown, type: string, what: string, call = `${type}.`): void {
 	throws(
 		f,
 		Error,
 		what,
-		(m) => m === `${type} is closed` || (m.startsWith("api_") && m.endsWith(": a handle's value was moved out")),
+		(m) => m === `${type} is closed` || (m.startsWith(call) && m.endsWith(": a handle's value was moved out")),
 	);
 }
 
@@ -523,7 +523,7 @@ export function checks(): void {
 	// A draft borrows its ledger exclusively: the ledger refuses any other use meanwhile.
 	const ledger = Ledger.new();
 	const draft = unwrap(Ledger.edit(ledger));
-	borrowed(() => Ledger.published(ledger), "api_Ledger_published: a handle is borrowed exclusively", "a lent ledger refuses a read");
+	borrowed(() => Ledger.published(ledger), "Ledger.published: a handle is borrowed exclusively by the value Ledger.edit returned", "a lent ledger refuses a read");
 	close(draft);
 	close(ledger);
 	// Each counter moves in, so a later call throws.
@@ -687,7 +687,7 @@ export async function futures(): Promise<void> {
 	const other = Channel.new();
 	const held = Channel.recv(other);
 	const sender = Channel.clone(other);
-	borrowed(() => close(other), "api_Channel_drop: a handle is already borrowed", "a dispose under an awaiting call");
+	borrowed(() => close(other), "Channel[Symbol.dispose]: a handle is already borrowed by an unfinished future of Channel.recv", "a dispose under an awaiting call");
 	Channel.send(sender, enc("held"));
 	check(text(await within(held, "a receive the dispose left")) === "held", "the awaiting call ends as it would");
 	close(other);
@@ -964,10 +964,10 @@ export async function closedObjects(): Promise<void> {
 	check(Counter.get(second) === 2, "a call that throws moves nothing in");
 
 	// An argument, alone, or in a list, beside others the call then moves none of.
-	closed(() => api.bumpBoth(Tally.new(), tally), "Tally", "a disposed argument");
+	closed(() => api.bumpBoth(Tally.new(), tally), "Tally", "a disposed argument", "bumpBoth:");
 	const open = Counter.new("open", 3);
-	closed(() => api.worth([open, c], []), "Counter", "a disposed object in a list");
-	closed(() => api.worth([open], [c]), "Counter", "a disposed object in a later list");
+	closed(() => api.worth([open, c], []), "Counter", "a disposed object in a list", "worth:");
+	closed(() => api.worth([open], [c]), "Counter", "a disposed object in a later list", "worth:");
 	// Disposed while a later argument lowers, after its pointer was passed: the call fails
 	// Rust's check of it, and its handle is freed only once the call lets it go, so no other
 	// handle made meanwhile takes its place.
@@ -982,7 +982,7 @@ export async function closedObjects(): Promise<void> {
 			return Reflect.get(target, key, receiver);
 		},
 	});
-	closed(() => api.worth([early], disposing), "Counter", "an object disposed while a later argument lowers");
+	closed(() => api.worth([early], disposing), "Counter", "an object disposed while a later argument lowers", "worth:");
 	check(Counter.get(kept[0]!) === 5, "a handle made meanwhile is its own");
 	close(kept[0]!);
 	closed(
@@ -1003,13 +1003,13 @@ export async function closedObjects(): Promise<void> {
 	throws(() => Digest.flipped(digest, bytes(1, 2, 3)), RangeError, "3 bytes are no [u8; 4]");
 	close(digest);
 	throws(() => api.logCounts(spared, 256, open, []), RangeError, "an integer out of range beside an implementation");
-	closed(() => api.logCounts(spared, 0, c, []), "Counter", "a disposed object beside an implementation");
+	closed(() => api.logCounts(spared, 0, c, []), "Counter", "a disposed object beside an implementation", "logCounts:");
 	check(spared.closes === 0, "a call the binding refuses gives Rust no implementation");
 	// A moved value's handle stays open, so Rust's own check refuses it.
 	const taken = Counter.new("taken", 1);
 	Counter.intoLabel(taken, undefined);
-	closed(() => api.logCounts(spared, 0, taken, []), "Counter", "a moved object beside an implementation");
-	closed(() => api.logCounts(spared, 0, open, [taken]), "Counter", "a moved object in a list beside an implementation");
+	closed(() => api.logCounts(spared, 0, taken, []), "Counter", "a moved object beside an implementation", "logCounts:");
+	closed(() => api.logCounts(spared, 0, open, [taken]), "Counter", "a moved object in a list beside an implementation", "logCounts:");
 	check(spared.closes === 2, "a call whose check throws drops the implementation it gave Rust");
 	check(api.onFirstThread(), "a call after one that threw");
 	check(api.logCounts(spared, 0, open, []) === 1, "an implementation a call that threw gave none of");
@@ -1039,7 +1039,7 @@ export async function closedObjects(): Promise<void> {
 	// Rust refuses a drop under a borrow, and changes nothing; disposed after, it closes.
 	const editing = Registry.new(Counter.new("e", 4));
 	const edited = Registry.edit(editing, (counter) => {
-		borrowed(() => close(editing), "api_Registry_drop: a handle is already borrowed", "a dispose in a closure the call lends");
+		borrowed(() => close(editing), "Registry[Symbol.dispose]: a handle is already borrowed by a running call of Registry.edit", "a dispose in a closure the call lends");
 		return Counter.get(counter) === 4;
 	});
 	check(edited, "the call whose object a dispose failed on runs on");
@@ -1156,7 +1156,7 @@ export async function lent(): Promise<void> {
 		close(big);
 		check(api.dropped() === before, "disposing them again frees nothing");
 		closed(() => big.slice(), "Bytes", "disposed lent bytes refuse a read");
-		closed(() => api.len(big), "Bytes", "disposed lent bytes refuse a call");
+		closed(() => api.len(big), "Bytes", "disposed lent bytes refuse a call", "len:");
 	}
 	// Disposed while a read converts its index, lent bytes refuse the read rather than read
 	// what Rust freed.
@@ -1708,7 +1708,7 @@ async function main(): Promise<void> {
 	const path = host?.env["RUST2_WASM"];
 	const module = host && path !== undefined ? await WebAssembly.compile(host.getBuiltinModule("node:fs").readFileSync(path)) : undefined;
 	// A load that fails leaves the next free to succeed, and a load while one runs is refused.
-	const glue = { prefix: "api", space: "api_web", file: "stale.ts", contract: 1n, stdAbi: 0, target: 0, imports: g.imports };
+	const glue = { prefix: "api", space: "api_web", file: "stale.ts", contract: 1n, stdAbi: 0, target: 0, imports: g.imports, holders: {} };
 	const message = (p: Promise<void>) => p.then(() => "", (e: unknown) => (e instanceof Error ? e.message : String(e)));
 	if (module !== undefined) {
 		check((await message(rt.load(module, glue))) === "stale.ts and the module are from different builds", "a stale load");

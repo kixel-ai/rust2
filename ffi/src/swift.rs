@@ -39,6 +39,9 @@ use crate::ir::{
 
 const RUNTIME: &str = include_str!("../runtime/rt.swift");
 
+/// Where a function's body names it before its Swift name is final.
+const HOST: &str = "\u{1}host\u{1}";
+
 /// `std.h`'s clang module, `CRust2Std`, which rust2-std's Swift imports, written beside it.
 pub(crate) const STD_MODULEMAP: &str = include_str!("../runtime/module.modulemap");
 
@@ -75,6 +78,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		fresh: 0,
 		on: On::ALL,
 		docc: HashMap::new(),
+		holders: BTreeMap::new(),
 		payload: String::new(),
 	};
 	for name in g.classes.values() {
@@ -88,6 +92,14 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	if !g.errors.is_empty() {
 		return Err(g.errors.join("\n"));
 	}
+	let cases: String = (g.holders.iter())
+		.map(|(c, holder)| format!("\t\tcase \"{c}\": return \"{holder}\"\n"))
+		.collect();
+	let _ = write!(
+		g.natives,
+		"\t/// What holds the borrow a failed check met, by the C function `<prefix>_status_holder`\n\t/// names: the call Swift made, or for a call Swift names no other way, its C name.\n\tstatic func holder(_ c: Swift.String) -> Swift.String {{\n\t\tswitch c {{\n{cases}\t\tdefault: return c\n\t\t}}\n\t}}\n"
+	);
+
 	// Each link once every name is final; DocC's show only the symbol's own name.
 	let render = |link: &doc::Link<'_>| match link.text {
 		Some(_) => None,
@@ -131,7 +143,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t@inline(__always)\n\tstatic func status(_ status: Swift.Int32, _ what: Swift.StaticString) throws {{\n\t\tif status != 0 {{\n\t\t\tthrow failure(status, what)\n\t\t}}\n\t}}\n\n\
 		\t/// The error `status` says a call of `what` failed with: out of line, so each call that\n\
 		\t/// checks one stays small enough for its caller to inline.\n\
-		\t@inline(never)\n\tstatic func failure(_ status: Swift.Int32, _ what: Swift.StaticString) -> CheckError {{\n\t\tCheckError(function: \"\\(what)\", message: Swift.String(cString: {p}_status_message(status)))\n\t}}\n\n\
+		\t@inline(never)\n\tstatic func failure(_ status: Swift.Int32, _ what: Swift.StaticString) -> CheckError {{\n\t\tvar message = Swift.String(cString: {p}_status_message(status))\n\t\tif let holder = {p}_status_holder() {{\n\t\t\tmessage += \" by \" + Native.holder(Swift.String(cString: holder))\n\t\t}}\n\t\treturn CheckError(function: \"\\(what)\", message: message)\n\t}}\n\n\
 		\tstatic func free(_ buf: Buf) {{\n\t\t{p}_buf_free(buf)\n\t}}\n\n\
 		\t/// A buffer Rust owns, holding a copy of what `view` lends.\n\
 		\tstatic func copy(_ view: Buf) -> Buf {{\n\t\t{p}_buf_copy(view)\n\t}}\n\n\
@@ -364,6 +376,9 @@ struct Gen<'a> {
 	fresh: usize,
 	/// The targets of the item being written, whose calls check theirs.
 	on: On,
+	/// What holds a borrow each function's call takes past it, as an error names it, by
+	/// the function's C name, which `<prefix>_status_holder` gives.
+	holders: BTreeMap<String, String>,
 	/// The type parameter of the function being written that its input futures' outputs
 	/// share, which [`Type::Payload`] names.
 	payload: String,
@@ -1058,10 +1073,11 @@ impl<'a> Gen<'a> {
 			false => format!("return {}", lift(&format!("{call})"))),
 		};
 		// The body calling `{c}_<suffix>` of the receiver, returning `lift` of its result.
-		let unary = |suffix: &str, lift: &dyn Fn(&str) -> String| {
-			let what = format!("{c_}_{suffix}");
+		let unary = |suffix: &str, member: &str, lift: &dyn Fn(&str) -> String| {
+			let c_fn = format!("{c_}_{suffix}");
+			let what = format!("{name}.{member}");
 			match (object, unique) {
-				(true, true) => call(&format!("{what}(self.handle"), &what, lift),
+				(true, true) => call(&format!("{c_fn}(self.handle"), &what, lift),
 				(true, false) => {
 					let with = match status {
 						true => format!("try self.handle.with(\"{what}\")"),
@@ -1069,21 +1085,22 @@ impl<'a> Gen<'a> {
 					};
 					format!(
 						"return {with} {{ h_ in\n\t\t\t{}\n\t\t}}",
-						call(&format!("{what}(h_"), &what, lift).replace("\n\t\t", "\n\t\t\t")
+						call(&format!("{c_fn}(h_"), &what, lift).replace("\n\t\t", "\n\t\t\t")
 					)
 				}
 				(false, _) => format!(
 					"{}var c_ = {lower}\n\t\t{}",
 					value(&what),
-					call(&format!("{what}(&c_"), &what, lift)
+					call(&format!("{c_fn}(&c_"), &what, lift)
 				),
 			}
 		};
 		// The body calling `{c}_<suffix>` of `a` and `b`, returning `lift` of its result.
-		let binary = |suffix: &str, lift: &dyn Fn(&str) -> String| {
-			let what = format!("{c_}_{suffix}");
+		let binary = |suffix: &str, member: &str, lift: &dyn Fn(&str) -> String| {
+			let c_fn = format!("{c_}_{suffix}");
+			let what = format!("{name}.{member}");
 			match (object, unique) {
-				(true, true) => call(&format!("{what}(a.handle, b.handle"), &what, lift),
+				(true, true) => call(&format!("{c_fn}(a.handle, b.handle"), &what, lift),
 				(true, false) => {
 					let with = |h: &str| match status {
 						true => format!("try {h}.handle.with(\"{what}\")"),
@@ -1093,7 +1110,7 @@ impl<'a> Gen<'a> {
 						"return {} {{ a_ in {} {{ b_ in\n\t\t\t{}\n\t\t}} }}",
 						with("a"),
 						with("b"),
-						call(&format!("{what}(a_, b_"), &what, lift).replace("\n\t\t", "\n\t\t\t")
+						call(&format!("{c_fn}(a_, b_"), &what, lift).replace("\n\t\t", "\n\t\t\t")
 					)
 				}
 				(false, _) => format!(
@@ -1101,7 +1118,7 @@ impl<'a> Gen<'a> {
 					value(&what),
 					lower.replacen("self.", "a.", 1),
 					lower.replacen("self.", "b.", 1),
-					call(&format!("{what}(&ca_, &cb_"), &what, lift)
+					call(&format!("{c_fn}(&ca_, &cb_"), &what, lift)
 				),
 			}
 		};
@@ -1137,7 +1154,7 @@ impl<'a> Gen<'a> {
 			members.push("description".to_string());
 			body.push(format!(
 				"\tpublic var description: Swift.String {{\n\t\t{}\n\t}}\n",
-				getter(unary("to_string", &text))
+				getter(unary("to_string", "description", &text))
 			));
 		}
 		if t.debug {
@@ -1146,7 +1163,7 @@ impl<'a> Gen<'a> {
 			members.push("debugDescription".to_string());
 			body.push(format!(
 				"\t/// Rust's `Debug` form.\n\tpublic var debugDescription: Swift.String {{\n\t\t{}\n\t}}\n",
-				getter(unary("debug", &text))
+				getter(unary("debug", "debugDescription", &text))
 			));
 		}
 		if object && t.clone {
@@ -1155,7 +1172,7 @@ impl<'a> Gen<'a> {
 			let lift = |r: &str| format!("{name}(raw: {r})");
 			body.push(format!(
 				"\t/// A new handle to a clone.\n\tpublic func clone(){throws} -> {name} {{\n\t\t{}\n\t}}\n",
-				unary("clone", &lift)
+				unary("clone", "clone", &lift)
 			));
 		}
 		if t.eq {
@@ -1165,7 +1182,7 @@ impl<'a> Gen<'a> {
 				false => "Equatable",
 			});
 			let same = |r: &str| r.to_string();
-			let compare = trap(binary("eq", &same));
+			let compare = trap(binary("eq", "==", &same));
 			body.push(format!(
 				"\tpublic static func == (a: {borrowing}{name}, b: {borrowing}{name}) -> Swift.Bool {{\n\t\t{compare}\n\t}}\n"
 			));
@@ -1182,7 +1199,7 @@ impl<'a> Gen<'a> {
 			let ordering = |r: &str| r.to_string();
 			body.push(format!(
 				"\t/// Rust's `partial_cmp`: -1, 0, 1, or 2 when unordered.\n\tstatic func _partialCmp(_ a: {borrowing}{name}, _ b: {borrowing}{name}){throws} -> Swift.Int8 {{\n\t\t{}\n\t}}\n",
-				binary("partial_cmp", &ordering)
+				binary("partial_cmp", "<", &ordering)
 			));
 			let (try_, throws) = match (status, witness) {
 				(false, _) => ("", ""),
@@ -1206,7 +1223,7 @@ impl<'a> Gen<'a> {
 			let combine = |r: &str| format!("hasher.combine({r})");
 			body.push(format!(
 				"\t/// Rust's `Hash`, agreeing with `==`.\n\tpublic func hash(into hasher: inout Swift.Hasher) {{\n\t\t{}\n\t}}\n",
-				trap(unary("hash", &combine))
+				trap(unary("hash", "hash(into:)", &combine))
 			));
 		}
 		if t.default {
@@ -1224,7 +1241,7 @@ impl<'a> Gen<'a> {
 			};
 			body.push(format!(
 				"\t/// Rust's `Default`.\n\tpublic static func `default`(){throws} -> {name} {{\n\t\t{}Native.check()\n\t\treturn {lift}\n\t}}\n",
-				self.on(self.on, &format!("{c_}_default"), "\n\t\t", limited)
+				self.on(self.on, &format!("{name}.default"), "\n\t\t", limited)
 			));
 		}
 		for (t, member) in named {
@@ -2165,6 +2182,9 @@ impl<'a> Gen<'a> {
 		let abi = self.abi;
 		let export = abi.export(function, owner);
 		let c_name = export.call.name.clone();
+		// The member's Swift name, which errors name the call by, is final only once its
+		// parameters' labels are: a placeholder until then.
+		let host = HOST;
 		let (_, _, is_static, var) = self.declared(function, owner, owner_ty, &export);
 		let mut member = member.to_string();
 		// The type parameter the outputs of its input futures share, named apart from every
@@ -2202,7 +2222,7 @@ impl<'a> Gen<'a> {
 		};
 		// A class's handle closed throws where the call can.
 		let what = match status {
-			true => format!("\"{c_name}\", "),
+			true => format!("\"{host}\", "),
 			false => String::new(),
 		};
 		let mut prelude = Vec::new();
@@ -2211,7 +2231,7 @@ impl<'a> Gen<'a> {
 		}
 		if !everywhere {
 			prelude.push(format!(
-				"try Native.on({}, \"{c_name}\")",
+				"try Native.on({}, \"{host}\")",
 				function.on.0 & abi.api.all().0
 			));
 		}
@@ -2324,7 +2344,7 @@ impl<'a> Gen<'a> {
 		if arena {
 			prelude.insert(
 				1.min(prelude.len()),
-				format!("let a_ = Native.Arena(\"{c_name}\")\ndefer {{ a_.finish() }}"),
+				format!("let a_ = Native.Arena(\"{host}\")\ndefer {{ a_.finish() }}"),
 			);
 			// Past the receiver, which Rust only reads, Rust takes each value passed.
 			prelude.push("a_.take = true".to_string());
@@ -2359,8 +2379,8 @@ impl<'a> Gen<'a> {
 				(
 					vec!["&c_status_".to_string()],
 					Some(match ran {
-						true => format!("try Native.status(c_status_, \"{c_name}\")\nc_ran_ = true"),
-						false => format!("try Native.status(c_status_, \"{c_name}\")"),
+						true => format!("try Native.status(c_status_, \"{host}\")\nc_ran_ = true"),
+						false => format!("try Native.status(c_status_, \"{host}\")"),
 					}),
 				)
 			}
@@ -2433,7 +2453,7 @@ impl<'a> Gen<'a> {
 					body.push("var c_ps_: Swift.Int32 = 0".to_string());
 					call_args.push("&c_ps_".to_string());
 					body.push(format!("let c_poll_ = {}({})", poll.name, call_args.join(", ")));
-					body.push(format!("try Native.status(c_ps_, \"{}\")", poll.name));
+					body.push(format!("try Native.status(c_ps_, \"{host}\")"));
 					body.push(format!("switch c_poll_ {{\n{cases}\n}}"));
 				}
 				false => body.push(format!(
@@ -2633,6 +2653,14 @@ impl<'a> Gen<'a> {
 					member = format!("{}_", unquote(&member));
 				}
 			}
+		}
+		let host = match owner_ty {
+			Some(ty) => format!("{}.{}", self.sw(ty), unquote(&member)),
+			None => unquote(&member),
+		};
+		let body = body.replace(HOST, &host);
+		if status && abi::holds(function) {
+			self.holders.insert(export.held.clone(), abi::holder(function, &host));
 		}
 		let omitted = left.iter().map(usize::to_string).collect::<Vec<_>>().join(",");
 		self.locked.insert(

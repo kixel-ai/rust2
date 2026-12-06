@@ -183,10 +183,13 @@ const REFUSED_METHOD: (&CStr, &CStr) = (c"__refused", c"(Ljava/lang/String;)Ljav
 /// the call moved nothing.
 #[cold]
 pub fn refuse<R>(env: *mut JNIEnv, status: i32, what: &str) -> R {
-	let message = match rt::Status::of(status) {
+	let mut message = match rt::Status::of(status) {
 		Some(status) => format!("{what}: {}", status.message()),
 		None => format!("{what}: an unknown status {status}"),
 	};
+	if let Some(holder) = super::holder() {
+		message = format!("{message} by {holder}");
+	}
 	let message = std::ffi::CString::new(message).expect("no NUL in a message");
 	let id = method(env, &REFUSED, REFUSED_METHOD.0, REFUSED_METHOD.1);
 	// SAFETY: `env` is this thread's, and `__refused` takes the message.

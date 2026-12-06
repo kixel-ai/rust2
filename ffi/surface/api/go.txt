@@ -2270,7 +2270,7 @@ func PayloadOut_[T any](data, tag unsafe.Pointer) T
 func PayloadPollable_[T any](parent context.Context, run func(context.Context) T) io.Closer
 func Pollable_(parent context.Context, run func(context.Context)) io.Closer
 func Reader_(r io.ReadSeeker) any
-func Status_(status int32, what string) error
+func Status_(status int32, holder string, what string) error
 func Supported_(on uint64, what string) error
 
 TYPES

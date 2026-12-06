@@ -803,17 +803,6 @@ impl<const N: usize> Cx<N> {
 		v
 	}
 
-	/// Throw the error of the C function `what`'s failed check, its status `status`.
-	#[cold]
-	#[inline(never)]
-	pub fn failed(&self, status: i32, what: &str) -> Value {
-		let why = (status as usize)
-			.checked_sub(1)
-			.and_then(|i| rt::Status::ALL.get(i))
-			.map(|s| s.message());
-		self.throw(&format!("{what}: {}", why.unwrap_or("an unknown status")))
-	}
-
 	/// Throw an `Error` of `message`.
 	#[cold]
 	#[inline(never)]
@@ -1699,11 +1688,13 @@ impl Home {
 	#[inline(never)]
 	unsafe fn serve_relays(&'static self, run: Run) {
 		let done = AtomicUsize::new(0);
+		let holder = rt::Carry::new();
 		let lent = Lent {
 			run,
 			done: &raw const done,
 			acting: rt::thread(),
 			home: self,
+			holder: &raw const holder,
 		};
 		// SAFETY: the caller's contract; this waits below until the worker is done with `lent`.
 		unsafe { self.lend(&raw const lent) };
@@ -1727,6 +1718,7 @@ impl Home {
 				}
 				// SAFETY: on JavaScript's thread, whose nested calls each ended by now.
 				unsafe { self.workers.get().depth -= 1 };
+				holder.give();
 				break;
 			}
 			if let Some(task) = self.pop() {
@@ -1867,6 +1859,8 @@ struct Lent {
 	done: *const AtomicUsize,
 	acting: usize,
 	home: &'static Home,
+	/// The status holder `run` left, as its status reaches JavaScript's thread.
+	holder: *const rt::Carry,
 }
 
 impl Worker {
@@ -1916,6 +1910,7 @@ impl Worker {
 				done,
 				acting,
 				home,
+				holder,
 			} = unsafe { call.read() };
 			ACTING.set(acting);
 			// A panic here would leave JavaScript's thread waiting forever, so it aborts, as
@@ -1925,6 +1920,8 @@ impl Worker {
 				rt::fail("node", "a call from JavaScript panicked");
 			}
 			ACTING.set(0);
+			// SAFETY: the lender is alive until `done`.
+			unsafe { (*holder).keep() };
 			// SAFETY: the lender is alive until this, after which this touches none of it.
 			unsafe { (*done).store(home.pushed.load(Ordering::SeqCst) + 1, Ordering::SeqCst) };
 			if home.parked.load(Ordering::SeqCst) {

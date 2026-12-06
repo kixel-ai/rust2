@@ -196,7 +196,7 @@ impl Header<'_> {
 			std_abi = crate::glue::STD_ABI,
 		));
 		self.line(format!(
-			"/** What a status says broke. */\nconst char *{p}_status_message(std_status status);\n"
+			"/** What a status says broke. */\nconst char *{p}_status_message(std_status status);\n\n/** The C function whose call, future, or returned value held the borrow this thread's last\n * failed status met, which a binding's error names: NULL if none is known, as for a call\n * that borrows the value shared, or for a status but STD_STATUS_EXCLUSIVE and\n * STD_STATUS_BORROWED. Read it right after the status, on the thread that called. */\nconst char *{p}_status_holder(void);\n"
 		));
 		self.line(format!(
 			"/** Free a buffer, any rust2 library's, through its owner's vtable. */\nvoid {p}_buf_free(std_buf buf);\n\n/** An owned copy of view's bytes: what a closure or reader C implements returns Rust,\n * which then owns it. */\n{upper}_MUST_USE std_buf {p}_buf_copy(std_buf view);\n\n/** A second owned buffer of an owned buffer's bytes, shared through its owner's vtable. */\n{upper}_MUST_USE std_buf {p}_buf_clone(std_buf buf);\n"

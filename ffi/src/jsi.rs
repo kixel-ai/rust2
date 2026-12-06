@@ -36,10 +36,19 @@ pub(crate) fn module(prefix: &str) -> String {
 }
 
 /// The module's C++ files, by their names under `cpp/`, serving the targets of `mask`.
-pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(String, String)>, String> {
+/// `hosts` and `holders` are React Native's TypeScript's names for what a failed check
+/// names: see [`crate::web::Output`].
+pub(crate) fn generate(
+	abi: &Abi<'_>,
+	packages: &str,
+	mask: u64,
+	hosts: &HashMap<String, String>,
+	holders: &BTreeMap<String, String>,
+) -> Result<Vec<(String, String)>, String> {
 	let mut g = Gen {
 		abi,
 		mask,
+		hosts,
 		classes: crate::web::classes(abi),
 		protos: Vec::new(),
 		defs: BTreeMap::new(),
@@ -104,6 +113,19 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 	let _ = write!(
 		out,
 		"\ninline void c_buf_free(c_buf b) {{\n\t::{p}_buf_free(b);\n}}\n\ninline c_buf c_buf_copy(c_buf b) {{\n\treturn ::{p}_buf_copy(b);\n}}\n\ninline c_buf c_buf_clone(c_buf b) {{\n\treturn ::{p}_buf_clone(b);\n}}\n\ninline ::std::uint32_t c_target() {{\n\treturn ::{p}_target();\n}}\n\n"
+	);
+	let holder_cases: String = (holders.iter())
+		.map(|(c, holder)| {
+			format!(
+				"\tif (::std::strcmp(c, {}) == 0) {{\n\t\treturn {};\n\t}}\n",
+				lit(c),
+				lit(&format!(" by {holder}"))
+			)
+		})
+		.collect();
+	let _ = write!(
+		out,
+		"// What holds the borrow the check that failed last met, as \" by \" and the call\n// JavaScript made, or its C name for one it names no other way; empty if\n// `{p}_status_holder` names none.\ninline ::std::string c_held() {{\n\tconst char *c = ::{p}_status_holder();\n\tif (c == nullptr) {{\n\t\treturn \"\";\n\t}}\n{holder_cases}\treturn ::std::string(\" by \") + c;\n}}\n\n"
 	);
 	match abi.api.unsent() {
 		true => {
@@ -320,6 +342,9 @@ struct Gen<'a> {
 	/// Each host function, by its name, and how many arguments it takes.
 	fns: Vec<(String, usize)>,
 	errors: Vec<String>,
+	/// The TypeScript member each C function serves, by C name, which a failed check's
+	/// error names the call by.
+	hosts: &'a HashMap<String, String>,
 }
 
 /// Each line of `code` indented one tab more.
@@ -357,6 +382,12 @@ fn text(s: &str) -> String {
 impl<'a> Gen<'a> {
 	fn bare<'n>(&self, c: &'n str) -> &'n str {
 		&c[self.abi.prefix.len() + 1..]
+	}
+
+	/// What a failed check of a call of the C function `c` names it by: the TypeScript
+	/// member it serves.
+	fn shown(&self, c: &str) -> String {
+		self.hosts.get(c).cloned().unwrap_or_else(|| c.to_string())
 	}
 
 	fn class(&self, c: &str) -> String {
@@ -521,7 +552,7 @@ impl<'a> Gen<'a> {
 				format!(
 					"const r::kind {name}{{{}, [](void *p) {{ ::{c_}_free(static_cast<{c} *>(p)); }}, {drop}, {}}};\n\n",
 					lit(&class),
-					lit(&format!("{c_}_drop")),
+					lit(&format!("{class}[Symbol.dispose]")),
 				),
 			);
 		}
@@ -1217,7 +1248,7 @@ impl Gen<'_> {
 				pargs.join(", ")
 			));
 			if poll_status {
-				p.push(format!("r::status(rt, s_, {});", lit(&poll.name)));
+				p.push(format!("r::status(rt, s_, {});", lit(&self.shown(&poll.name))));
 			}
 			let mut cases = vec![format!("case 1:\n\tresolve.call(rt, {ready});\n\treturn true;")];
 			if let Some(failed) = &failed {
@@ -1244,7 +1275,7 @@ impl Gen<'_> {
 				call.args.join(", ")
 			));
 			if start.status().is_some() {
-				lines.push(format!("r::status(rt, s_, {});", lit(&start.name)));
+				lines.push(format!("r::status(rt, s_, {});", lit(&self.shown(&start.name))));
 			}
 			// A payload's read throws what its promise rejected with, which the call rejects with.
 			let mut cases = vec![match ok == Type::Payload {
@@ -1278,7 +1309,7 @@ impl Gen<'_> {
 				_ => lines.push(format!("auto r_ = r::unlocked(rt, [&] {{ return {invoke}; }});")),
 			}
 			if status {
-				lines.push(format!("r::status(rt, s_, {});", lit(&c_name)));
+				lines.push(format!("r::status(rt, s_, {});", lit(&self.shown(&c_name))));
 			}
 			lines.extend(std::mem::take(&mut call.writes));
 			if handed {
@@ -1401,7 +1432,10 @@ impl Gen<'_> {
 				args.join(", ")
 			));
 			if has_status {
-				lines.push(format!("r::status(rt, s_, {});", lit(&format!("{c_}_{member}"))));
+				lines.push(format!(
+					"r::status(rt, s_, {});",
+					lit(&g.shown(&format!("{c_}_{member}")))
+				));
 			}
 			lines.push(format!("return {};", ret(g)));
 			let body: Vec<String> = lines.into_iter().filter(|l| !l.is_empty()).collect();

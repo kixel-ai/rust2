@@ -5,7 +5,7 @@
 //! never frees, and lowered into memory the caller frees. A handle is borrowed as the
 //! receiver or parameter is, or moved out of when taken by value.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::fmt::Write;
 use std::hash::Hasher;
@@ -891,7 +891,7 @@ impl Crate<'_> {
 		// a thread of its own; the first error in this order fails the export.
 		let packages = self.packages();
 		let (packages, rest, facade) = (&packages, &rest, &self.cargo.facade);
-		let (cpp, kotlin, python, swift, go, dart, csharp, web, react_native, node, jsi) = std::thread::scope(|s| {
+		let (cpp, kotlin, python, swift, go, dart, csharp, web, react_native, node) = std::thread::scope(|s| {
 			let cpp = s.spawn(|| crate::cpp::headers(rest, packages));
 			let kotlin = s.spawn(|| crate::kotlin::generate(self.abi, packages, contract));
 			let python = s.spawn(|| crate::python::generate(rest, packages, contract));
@@ -900,14 +900,16 @@ impl Crate<'_> {
 			let dart = s.spawn(|| crate::dart::generate(rest, packages, contract));
 			let csharp = s.spawn(|| crate::csharp::generate(rest, packages, contract));
 			let web = s.spawn(|| crate::web::generate(rest, facade, contract));
-			let react_native = s.spawn(|| crate::web::react_native(rest, facade, contract));
-			let node = s.spawn(|| crate::web::node(rest, facade, contract));
-			let jsi = s.spawn(|| {
+			// The JSI module throws the errors React Native's TypeScript names, so it follows.
+			let react_native = s.spawn(|| {
+				let rn = crate::web::react_native(rest, facade, contract)?;
 				let mask = crate::web::native_mask(rest.api);
-				(mask != 0)
-					.then(|| crate::jsi::generate(rest, packages, mask))
-					.transpose()
+				let jsi = (rn.as_ref())
+					.map(|rn| crate::jsi::generate(rest, packages, mask, &rn.hosts, &rn.holders))
+					.transpose()?;
+				Ok::<_, String>((rn, jsi))
 			});
+			let node = s.spawn(|| crate::web::node(rest, facade, contract));
 			Ok::<_, String>((
 				join(cpp)?,
 				join(kotlin)?,
@@ -919,9 +921,9 @@ impl Crate<'_> {
 				join(web)?,
 				join(react_native)?,
 				join(node)?,
-				join(jsi)?,
 			))
 		})?;
+		let (react_native, jsi) = react_native;
 		let mut names: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>> = [
 			("C", c),
 			("C++", cpp.names),
@@ -956,6 +958,7 @@ impl Crate<'_> {
 			dependency: dependency(&facade.lib),
 			lends: false,
 			holding: Cell::new(false),
+			holder: RefCell::new(None),
 			on: On::ALL,
 			out: String::new(),
 			checking: Cell::new(false),
@@ -1405,6 +1408,9 @@ struct Gen<'a> {
 	/// Whether the value being lowered is what an exclusive lend returns, whose handle
 	/// holds the receiver's borrow `a_self_loan` holds.
 	holding: Cell<bool>,
+	/// The C function whose body this emits, which a borrow its call, future, or returned
+	/// value holds past a shared call names as its holder, or none.
+	holder: RefCell<Option<String>>,
 	/// The targets of the item being written, which compile what names its Rust types.
 	on: On,
 	out: String,
@@ -2211,7 +2217,7 @@ impl Gen<'_> {
 			proven.join(", ")
 		));
 		self.line(format!(
-			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_status_message(status: i32) -> *const ::std::ffi::c_char {{\n\trt::Status::text(status).as_ptr()\n}}\n"
+			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_status_message(status: i32) -> *const ::std::ffi::c_char {{\n\trt::Status::text(status).as_ptr()\n}}\n\n#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_status_holder() -> *const ::std::ffi::c_char {{\n\trt::status_holder_ptr()\n}}\n"
 		));
 
 		// Go's, Kotlin's, and C#'s, which the header leaves out, as `_drop_signal`.
@@ -3300,10 +3306,16 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				format!("unsafe {{ rt::Object::<{}>::peek({c}, w) }}", self.object_path(i)),
 			);
 		}
+		// A borrow that excludes writes past a shared call names the function holding it,
+		// for a check it refuses meanwhile to report.
+		let held = match (exclusive || future, &*self.holder.borrow()) {
+			(true, Some(holder)) => format!(".map(|b| b.held_by(c\"{holder}\"))"),
+			_ => String::new(),
+		};
 		(
 			binding,
 			self.checked(&format!(
-				"unsafe {{ rt::Object::<{}>::{borrow}({c}, w) }}",
+				"unsafe {{ rt::Object::<{}>::{borrow}({c}, w) }}{held}",
 				self.object_path(i)
 			)),
 		)
@@ -3372,7 +3384,10 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 	/// An exported function, a method of `owner` if it has one: its C type, and its type.
 	fn function(&mut self, function: &Function, owner: Option<(&Ty, Type)>) {
 		let on = std::mem::replace(&mut self.on, function.on);
+		let name = self.abi.function_name(function, owner.as_ref().map(|(ty, _)| *ty));
+		*self.holder.borrow_mut() = Some(name);
 		self.function_on(function, owner);
+		*self.holder.borrow_mut() = None;
 		self.on = on;
 	}
 

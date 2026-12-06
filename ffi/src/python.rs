@@ -214,6 +214,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		converters: HashMap::new(),
 		errors: Vec::new(),
 		on: On::ALL,
+		holders: BTreeMap::new(),
 	};
 	for name in TAKEN {
 		g.names.insert(name.to_string(), "the runtime".to_string());
@@ -226,6 +227,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	if !g.errors.is_empty() {
 		return Err(g.errors.join("\n"));
 	}
+	g.glue.push_str(&crate::abi::holder_fn(&g.holders));
 	let p = &abi.prefix;
 	let registry: String = g.types.iter().map(|t| format!("\t\t{t},\n")).collect();
 	let consts: String = g
@@ -520,6 +522,9 @@ struct Gen<'a> {
 	abi: &'a Abi<'a>,
 	/// Each exported type's name, by its C name.
 	classes: HashMap<String, String>,
+	/// What holds a borrow each function's call takes past it, as an error names it, by
+	/// the function's C name, which `<prefix>_status_holder` gives.
+	holders: BTreeMap<String, String>,
 	/// The classes, then the module-level functions.
 	py: String,
 	top: String,
@@ -1265,8 +1270,9 @@ impl<'a> Gen<'a> {
 			true => ("let mut status = 0;\n\t\t", ", &mut status"),
 			false => ("", ""),
 		};
-		let check = |suffix: &str| match checked {
-			true => format!("\n\t\ts.status(status, \"{c_}_{suffix}\")?;"),
+		// Each names the call by its Python member.
+		let check = |member: &str| match checked {
+			true => format!("\n\t\ts.status(status, \"{class}.{member}\")?;"),
 			false => String::new(),
 		};
 		// A leaf keeps the GIL, which no part of it can wait on: see `Abi::leaf`.
@@ -1292,7 +1298,7 @@ impl<'a> Gen<'a> {
 				d,
 				&format!(
 					"let this = {this}?;\n\t\t{status}let ret = {call};{}\n\t\ts.done();\n\t\t{lower}",
-					check(suffix)
+					check(member)
 				),
 			);
 		};
@@ -1338,7 +1344,7 @@ impl<'a> Gen<'a> {
 				2,
 				&format!(
 					"let this = {this}?;\n\t\tlet other = {other}?;\n\t\t{status}let ret = {call};{}\n\t\ts.done();\n\t\trt::bool_out(ret)",
-					check("eq")
+					check("__eq__")
 				),
 			);
 			// Python makes a class that defines `__eq__` alone unhashable, as `Eq` without `Hash` is.
@@ -2214,6 +2220,14 @@ impl<'a> Gen<'a> {
 		};
 
 		crate::lock::function(&mut self.locked, function, &member);
+		// Its Python name, which a failed check's error names the call by.
+		let host = match &owner_c {
+			Some(c) => format!("{}.{member}", self.class(c)),
+			None => member.clone(),
+		};
+		if export.call.status().is_some() && abi::holds(function) {
+			self.holders.insert(export.held.clone(), abi::holder(function, &host));
+		}
 
 		// The glue: each argument read, the call, and its value lowered.
 		let mut stmts = Vec::new();
@@ -2317,7 +2331,7 @@ impl<'a> Gen<'a> {
 		let (status, check) = match export.call.status() {
 			Some(_) => (
 				"let mut status = 0;\n\t\t".to_string(),
-				format!("\n\t\ts.status(status, \"{c_name}\")?;"),
+				format!("\n\t\ts.status(status, \"{host}\")?;"),
 			),
 			None => (String::new(), String::new()),
 		};
@@ -2335,7 +2349,7 @@ impl<'a> Gen<'a> {
 				.collect();
 			// A poll of a future that is not `Send` on another thread raises.
 			let (ps, ps_check) = match poll.status() {
-				Some(_) => (", &mut ps", format!("\n\t\trt::check_status(ps, \"{}\")?;", poll.name)),
+				Some(_) => (", &mut ps", format!("\n\t\trt::check_status(ps, \"{host}\")?;")),
 				None => ("", String::new()),
 			};
 			let (decl, ptrs, value) = self.outs(

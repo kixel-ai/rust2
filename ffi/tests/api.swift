@@ -487,11 +487,11 @@ func checks() {
 		again.append(TupleCounterRefusal(Counter.new("d", 4), kept))
 		do {
 			_ = try reasons(again, nil)
-			check(false, "api_reasons of a closed Refusal throws")
+			check(false, "reasons of a closed Refusal throws")
 		} catch let e as CheckError {
-			check(e.function == "api_reasons" && e.message == "Refusal is closed", "api_reasons threw \(e)")
+			check(e.function == "reasons" && e.message == "Refusal is closed", "reasons threw \(e)")
 		} catch {
-			check(false, "api_reasons threw \(error)")
+			check(false, "reasons threw \(error)")
 		}
 		// A call that throws before Rust runs changes none of its arguments: it closes no
 		// class it would move, and writes back no value Rust would.
@@ -499,7 +499,7 @@ func checks() {
 		var mixed = UniqueArray<TupleCounterRefusal>()
 		mixed.append(TupleCounterRefusal(Counter.new("e", 5), live))
 		mixed.append(TupleCounterRefusal(Counter.new("f", 6), kept))
-		check((try? reasons(mixed, nil)) == nil, "api_reasons of a closed Refusal beside a live one throws")
+		check((try? reasons(mixed, nil)) == nil, "reasons of a closed Refusal beside a live one throws")
 		check(live.description == "refused: live", "a refused call leaves the class it would move open")
 		// Nor does it keep a callback it gave before the throw.
 		let drops = Cell(0)
@@ -537,7 +537,9 @@ func checks() {
 			check(false, "a lent ledger refuses a read")
 		} catch let e as CheckError {
 			check(
-				e.function == "api_Ledger_published" && e.message == "a handle is borrowed exclusively",
+				e.function == "Ledger.published"
+					&& e.message == "a handle is borrowed exclusively by the value Ledger.edit returned",
+
 				"a lent ledger threw \(e)"
 			)
 		} catch {
@@ -745,7 +747,7 @@ func futures() {
 		}
 		done.wait()
 		check(
-			thrown.value == "api_Local_bump: a value that is not Send is used on another thread than the one that made it",
+			thrown.value == "Local.bump: a value that is not Send is used on another thread than the one that made it",
 			"a local used elsewhere throws: \(String(describing: thrown.value))"
 		)
 		let before = localsDropped()
@@ -1434,7 +1436,7 @@ func broken(_ which: String) {
 			_ = try first.count()
 		} catch let e as CheckError {
 			// Rust ran nothing, so its meters still clear.
-			check(e.function == "api_Meter_count", "a check names its function")
+			check(e.function == "Meter.count", "a check names its function")
 			try! meters.clear()
 			fatalError(e.description)
 		} catch {

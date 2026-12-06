@@ -403,9 +403,15 @@ in the [generation benchmark](../bench/generation/README.md).
   a function taking a handle, as its receiver or held in any value it takes, takes a
   trailing `std_status *status`,
   through which it writes the `STD_STATUS_*` that failed, returning a zeroed value,
-  and `<prefix>_status_message` names it. A call that passes its checks leaves `*status`
+  and `<prefix>_status_message` names it. After `STD_STATUS_EXCLUSIVE` or
+  `STD_STATUS_BORROWED`, `<prefix>_status_holder` gives the C name of the function whose
+  running call, unfinished future, or returned value holds the borrow the check met, on
+  the thread that made the failed call, or NULL if none is known: a call's shared borrow
+  names none, nor does a lender a future pins through a handle lent from it, and two
+  futures of one function sharing a value leave none once either ends. Each binding's error names the call, and that holder, as its own language
+  names them, such as `Counter.offset`, rather than by C name. A call that passes its checks leaves `*status`
   as it was, so a caller zeroes it before each call it reads it after. A NULL `status` aborts with the message, naming
-  the function, as C++ passes; each other binding raises its language's own error, as
+  the function, as a plain C caller may pass; each other binding raises its language's own error, as
   below. A null handle aborts. Whether a call takes a `status` depends on its signature
   alone, so an export added elsewhere, such as a `&mut self` method, changes no other
   call's. Only a type some export can misuse is checked at run time: one that is
@@ -586,7 +592,7 @@ in the [generation benchmark](../bench/generation/README.md).
   requires of a 64-bit library from 2027-02-01 and an NDK before r28 does not do itself. A
   panic or a failed check that aborts goes to logcat as `rust2-ffi` and to bionic's abort
   message, which shows in the tombstone, `ApplicationExitInfo`, and Play vitals, since an
-  app's stderr goes nowhere.
+  app's stderr goes nowhere. A C++ build links `log`, which the header's failed check calls.
 - **Apple**: the build script links the library with room in its header for the longest
   install name, as Dart and Flutter rename it to the path they bundle it at.
 - **Names** are the prefix, then the item's path from the facade's root, each segment in
@@ -775,8 +781,9 @@ operations carry what the executor needs of its library's threads.
   run-time check, since Clang does not track a returned handle class.
   No export keeps a view or reference past its call, so none carries
   `[[clang::lifetime_capture_by]]`; the first that does adds it.
-- **Checks**: a call passes no `status`, so a borrow or move Rust's rules refuse aborts
-  with its message, naming the function, as C's does with a NULL one: so does a use or
+- **Checks**: a borrow or move Rust's rules refuse aborts with its message, naming the
+  function as C++ calls it, such as `Ledger::published`, and what holds the borrow it met
+  if known, once the call's full expression ends: so does a use or
   poll of a value that is not `Send` on another thread than the one that made it, and
   one destroyed on another drops on its own thread: a job posted to the executor of the
   thread's latest `then` or `via` drops it, while that task lives and if the job runs on
@@ -2180,7 +2187,7 @@ consumers, so neither waits on a registry.
   value, never thrown. Calls of `next` never overlap, and `return`, as a loop's `break`
   calls, cancels a pending one in Rust and resolves it as done; one that finished first
   still gives its item.
-- **Failure**: a run-time check that fails throws an `Error` naming the C function and the
+- **Failure**: a run-time check that fails throws an `Error` naming the TypeScript member and the
   check, as each binding raises. Rust's panic aborts the module, as do a throw out of a
   closure, trait, or reader, since Rust has nowhere to unwind to: the message goes to
   `console.error`, and every later call throws, since nothing of Rust's state is sound.

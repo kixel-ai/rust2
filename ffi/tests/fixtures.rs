@@ -447,8 +447,15 @@ fn api() -> &'static Api {
 }
 
 /// What a use of a handle lent from another's value prints once that value was borrowed
-/// exclusively.
-const OUTLIVED: &str = "api_Meter_count: a handle lent from another outlived it";
+/// exclusively, after `$what`, the function called as its binding names it.
+macro_rules! outlived {
+	($what:literal) => {
+		concat!(
+			$what,
+			": a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again"
+		)
+	};
+}
 
 /// The directory of the C script generated from the transcript, which `tests/api.c`
 /// includes.
@@ -647,7 +654,7 @@ fn api_c() {
 		("null", "api_Registry_edit: a function is null"),
 		("returned", "api_made: a returned buffer is not one buf_copy made"),
 		("reader", "api_tail: a reader's function is null"),
-		("outlived", OUTLIVED),
+		("outlived", outlived!("api_Meter_count")),
 		(
 			"lent shared",
 			"api_Meter_reset: a handle a call lent is borrowed exclusively or moved out",
@@ -1354,14 +1361,11 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 	let rehomed = native_case(&exe, Some("rehomed"), true);
 	assert_eq!(String::from_utf8_lossy(&rehomed.stdout), "scaled by 7\n");
 	for (case, message) in [
-		("moved", "api_Counter_get: a handle's value was moved out"),
+		("moved", "Counter::get: a handle's value was moved out"),
 		("moved from", "api_Counter_get: a handle is null"),
 		("shared moved from", "api_Gauge_into_level: a handle is null"),
 		("payload moved from", "api_awaited_poll: a future is null"),
-		(
-			"shared moved out",
-			"api_Gauge_into_level: a handle's value was moved out",
-		),
+		("shared moved out", "Gauge::into_level: a handle's value was moved out"),
 		("lent copied", "a lent object was copied past its call"),
 		("value", "value() of a result that holds an error"),
 		(
@@ -1370,13 +1374,16 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 		),
 		(
 			"lent moved",
-			"api_Counter_into_label: a handle a call lent is borrowed exclusively or moved out",
+			"Counter::into_label: a handle a call lent is borrowed exclusively or moved out",
 		),
 		("lent kept", "a lent object was moved out of"),
 		("overread", "api_tail: a reader read more than it was asked"),
 		("null view", "a view of null bytes has a length"),
-		("outlived", OUTLIVED),
-		("lent ledger", "api_Ledger_published: a handle is borrowed exclusively"),
+		("outlived", outlived!("Meter::count")),
+		(
+			"lent ledger",
+			"Ledger::published: a handle is borrowed exclusively by the value Ledger::edit returned",
+		),
 	] {
 		let output = native_case(&exe, Some(case), false);
 		failed(&output, &format!("C++{standard} {case}"));
@@ -2614,14 +2621,14 @@ fn kotlin(native: &str, vm: &dyn Fn(&[&str]) -> Command, ran: &dyn Fn(&mut Comma
 		("lent kept", "Counter is closed"),
 		(
 			"lent moved",
-			"api_Counter_into_label: a handle a call lent is borrowed exclusively or moved out",
+			"Counter.intoLabel: a handle a call lent is borrowed exclusively or moved out",
 		),
 		("panicked", "called `Option::unwrap()` on a `None` value"),
 		("callback threw", "api::Log::log: a call into Kotlin threw"),
 		("closure threw", "api_made: a call into Kotlin threw"),
 		("closure failed", "api_drive: a call into Kotlin threw"),
 		("reader threw", "SeekableByteChannel.read: a call into Kotlin threw"),
-		("outlived", "api_Meter_count: a handle lent from another outlived it"),
+		("outlived", outlived!("Meter.count")),
 	] {
 		// Under a piped core pattern the handler still runs at a limit of 0, so the
 		// status reports a core though none is written.
@@ -2878,23 +2885,17 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 		python(dir, &[case], true);
 	}
 	for (case, message) in [
-		("moved", "ValueError: api_Counter_get: a handle's value was moved out"),
-		(
-			"boxed moved",
-			"ValueError: api_Node_sum: a handle's value was moved out",
-		),
+		("moved", "ValueError: Counter.get: a handle's value was moved out"),
+		("boxed moved", "ValueError: Node.sum: a handle's value was moved out"),
 		("lent kept", "ValueError: Counter is closed"),
 		("lent held", "Counter: a call still holds it when its lend ends"),
 		(
 			"lent moved",
-			"RuntimeError: api_Counter_into_label: a handle a call lent is borrowed exclusively or moved out",
+			"RuntimeError: Counter.into_label: a handle a call lent is borrowed exclusively or moved out",
 		),
 		("callback threw", "api::Log::log: a call into Python raised"),
 		("foreign cancelled", "a future Rust polls raised"),
-		(
-			"outlived",
-			"ValueError: api_Meter_count: a handle lent from another outlived it",
-		),
+		("outlived", concat!("ValueError: ", outlived!("Meter.count"))),
 		("family", "ValueError: an IPv6 address has no Rust SocketAddrV4"),
 		("ip family", "ValueError: an IPv6 address has no Rust Ipv4Addr"),
 		(
@@ -3253,8 +3254,8 @@ fn api_swift() {
 		assert!(stderr.contains(message), "Swift {case} printed {stderr}");
 	}
 	for (program, case, message) in [
-		(&exe, "outlived", OUTLIVED),
-		(&exe, "witness", "api_Refusal_to_string: Refusal is closed"),
+		(&exe, "outlived", outlived!("Meter.count")),
+		(&exe, "witness", "Refusal.description: Refusal is closed"),
 		(
 			&targets,
 			"variant",
@@ -3265,8 +3266,12 @@ fn api_swift() {
 			"plain variant",
 			"api_Family.Wasm: it is not on this library's target",
 		),
-		(&targets, "debug", "api_Booth_debug: it is not on this library's target"),
-		(&targets, "eq", "api_Booth_eq: it is not on this library's target"),
+		(
+			&targets,
+			"debug",
+			"Booth.debugDescription: it is not on this library's target",
+		),
+		(&targets, "eq", "Booth.==: it is not on this library's target"),
 	] {
 		let output = Command::new(program).arg(case).output().unwrap();
 		failed(&output, &format!("Swift {case}"));
@@ -3663,12 +3668,12 @@ const WEB_CASES: [&str; 7] = ["futures", "owned", "closed", "bytes", "bounds", "
 
 /// The cases of `tests/api.ts` that break a contract, each failing with its message.
 const WEB_BROKEN: [(&str, &str); 9] = [
-	("moved", "api_Counter_get: a handle's value was moved out"),
-	("boxed moved", "api_Node_sum: a handle's value was moved out"),
+	("moved", "Counter.get: a handle's value was moved out"),
+	("boxed moved", "Node.sum: a handle's value was moved out"),
 	("lent kept", "Counter is closed"),
 	(
 		"lent moved",
-		"a closure: a call into JavaScript threw Error: api_Counter_into_label: a handle a call lent is borrowed exclusively or moved out",
+		"a closure: a call into JavaScript threw Error: Counter.intoLabel: a handle a call lent is borrowed exclusively or moved out",
 	),
 	(
 		"callback threw",
@@ -3680,7 +3685,7 @@ const WEB_BROKEN: [(&str, &str); 9] = [
 	),
 	("later poll trapped", "api_tail: a reader read more than it was asked"),
 	("reader threw", "api_tail: a reader read more than it was asked"),
-	("outlived", OUTLIVED),
+	("outlived", outlived!("Meter.count")),
 ];
 
 /// Checks what `tests/api.ts` did on `runtime`, `ran` naming each case's run: it printed
@@ -5023,12 +5028,12 @@ fn api_dart() {
 		|| dart_run(&protocol, &[]),
 	);
 	for (case, message) in [
-		("moved", "Bad state: api_Counter_get: a handle's value was moved out"),
-		("boxed moved", "Bad state: api_Node_sum: a handle's value was moved out"),
+		("moved", "Bad state: Counter.get: a handle's value was moved out"),
+		("boxed moved", "Bad state: Node.sum: a handle's value was moved out"),
 		("lent kept", "Bad state: Counter is closed"),
 		(
 			"lent moved",
-			"Bad state: api_Counter_into_label: a handle a call lent is borrowed exclusively or moved out",
+			"Bad state: Counter.intoLabel: a handle a call lent is borrowed exclusively or moved out",
 		),
 		("callback threw", "api::Log::log: a call into Dart threw"),
 		(
@@ -5039,10 +5044,7 @@ fn api_dart() {
 			"reader threw",
 			"a reader's seek: a call into Dart threw Bad state: a seek failed",
 		),
-		(
-			"outlived",
-			"Bad state: api_Meter_count: a handle lent from another outlived it",
-		),
+		("outlived", concat!("Bad state: ", outlived!("Meter.count"))),
 		("isolate exited", "the Dart isolate it calls into has exited"),
 	] {
 		let output = dart_run(&exe, &[case]).output().unwrap();
@@ -5405,12 +5407,12 @@ fn api_csharp() {
 		),
 		(
 			"lent moved",
-			"api_Counter_into_label: a handle a call lent is borrowed exclusively or moved out",
+			"Counter.IntoLabel: a handle a call lent is borrowed exclusively or moved out",
 		),
 		("callback threw", "api::Log::log: a call into C# threw"),
 		("closure threw", "a closure: a call into C# threw"),
 		("reader threw", "a reader's seek: a call into C# threw"),
-		("outlived", OUTLIVED),
+		("outlived", outlived!("Meter.Count")),
 	] {
 		let output = no_core(&mut csharp_run(&exe, &[case])).output().unwrap();
 		failed(&output, &format!("C# {case}"));
@@ -5865,11 +5867,11 @@ fn go_script(api: &Api, dir: &Path, module: &Path) {
 	for (case, message) in [
 		(
 			"lent moved",
-			"api_Counter_into_label: a handle a call lent is borrowed exclusively or moved out",
+			"Counter.IntoLabel: a handle a call lent is borrowed exclusively or moved out",
 		),
 		("nil reader", "a nil io.ReadSeeker"),
 		("returned zero", "a zero Moment, which only Rust makes"),
-		("outlived", OUTLIVED),
+		("outlived", outlived!("Meter.Count")),
 		("callback panicked", "a log failed"),
 	] {
 		let output = Command::new(&exe).arg(case).output().unwrap();

@@ -505,7 +505,7 @@ func checks() {
 		draft := must(ledger.Edit())
 		_, exclusive := ledger.Published()
 		check(
-			errors.Is(exclusive, std.ErrBorrowed) && exclusive.Error() == "api_Ledger_published: a handle is borrowed exclusively",
+			errors.Is(exclusive, std.ErrBorrowed) && exclusive.Error() == "Ledger.Published: a handle is borrowed exclusively by the value Ledger.Edit returned",
 			fmt.Sprintf("a lent ledger refuses a read: %v", exclusive),
 		)
 		// Two closes under the draft's borrow both fail: one meeting the other's crossing
@@ -875,7 +875,7 @@ func futures() {
 		<-watching.waiting
 		sender := must(other.Clone())
 		err := other.Close()
-		check(errors.Is(err, std.ErrBorrowed) && err.Error() == "api_Channel_drop: a handle is already borrowed", "Close under a waiting call fails")
+		check(errors.Is(err, std.ErrBorrowed) && err.Error() == "Channel.Close: a handle is already borrowed by an unfinished future of Channel.Recv", "Close under a waiting call fails")
 		sender.Send(std.NewBytes([]byte("held")))
 		check(<-got == "held", "the waiting call ends as it would")
 		check(other.Close() == nil, "Close passes once no call borrows it")
@@ -1249,7 +1249,7 @@ func closed() {
 	race(token, func() (bool, error) {
 		id, err := token.IdGet()
 		return id == 5, err
-	}, []string{"Token is closed", "api_Token_id_get: a handle's value was moved out"}, "api_Token_drop: a handle is already borrowed")
+	}, []string{"Token is closed", "Token.IdGet: a handle's value was moved out"}, "Token.Close: a handle is already borrowed")
 	check(api.Dropped() == before+1, "Close racing calls drops Rust's value once")
 	fmt.Println("closed ok")
 }

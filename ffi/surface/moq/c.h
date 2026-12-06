@@ -18,12 +18,13 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MOQ_CONTRACT ((uint64_t)0x04dccf7ecb071213ULL)
+#define MOQ_CONTRACT ((uint64_t)0xa9bae8f1980f0224ULL)
 uint64_t moq_contract(void);
 uint32_t moq_target(void);
 #define MOQ_STD_ABI ((uint32_t)2)
 uint32_t moq_std_abi(void);
 const char *moq_status_message(std_status status);
+const char *moq_status_holder(void);
 void moq_buf_free(std_buf buf);
 MOQ_MUST_USE std_buf moq_buf_copy(std_buf view);
 MOQ_MUST_USE std_buf moq_buf_clone(std_buf buf);
