@@ -22,6 +22,9 @@ unsafe extern "C" {
 	fn rust2_free(data: *mut c_void);
 	/// Poll a future JavaScript implements.
 	fn rust2_future_poll(data: *mut c_void, waker: rt::Waker) -> bool;
+	/// Poll a future of a value JavaScript implements, whose ready poll sets it in `slot`,
+	/// of any output's type, through its setter.
+	fn rust2_value_poll(data: *mut c_void, waker: rt::Waker, slot: *mut c_void) -> bool;
 	/// Read and seek a reader JavaScript implements.
 	fn rust2_reader_read(data: *mut c_void, buf: *mut u8, len: usize, n: *mut usize, err: *mut rt::Buf) -> bool;
 	fn rust2_reader_seek(
@@ -42,6 +45,7 @@ pub struct Fns {
 	future_poll: unsafe extern "C" fn(*mut c_void, rt::Waker) -> bool,
 	reader_read: unsafe extern "C" fn(*mut c_void, *mut u8, usize, *mut usize, *mut rt::Buf) -> bool,
 	reader_seek: unsafe extern "C" fn(*mut c_void, std::ffi::c_int, i64, *mut u64, *mut rt::Buf) -> bool,
+	value_poll: unsafe extern "C" fn(*mut c_void, rt::Waker, *mut c_void) -> bool,
 }
 
 pub static FNS: Fns = Fns {
@@ -51,6 +55,7 @@ pub static FNS: Fns = Fns {
 	future_poll: rust2_future_poll,
 	reader_read: rust2_reader_read,
 	reader_seek: rust2_reader_seek,
+	value_poll: rust2_value_poll,
 };
 
 /// What a trait's table names for `free`.

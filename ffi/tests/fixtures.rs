@@ -3719,6 +3719,9 @@ fn web_checks(runtime: &str, cases: &[&str], ran: &mut dyn FnMut(Option<&str>) -
 		undropped(&api().payloads),
 		"{runtime}'s payloads differ from the native ones"
 	);
+	let outputs = ran(Some("outputs"));
+	assert!(outputs.ok, "{runtime}'s outputs failed:\n{}", outputs.stderr);
+	assert_eq!(outputs.stdout, api().outputs, "{runtime}'s outputs differ from the native ones");
 	for (case, message) in WEB_BROKEN {
 		let run = ran(Some(case));
 		assert!(!run.ok, "{runtime}'s {case} did not fail");
@@ -4164,6 +4167,11 @@ fn api_node() {
 			undropped(&api().payloads),
 			"{runtime}'s payloads differ from the native ones"
 		);
+		assert_eq!(
+			ran(Some("outputs"), true).stdout,
+			api().outputs,
+			"{runtime}'s outputs differ from the native ones"
+		);
 		for (case, message) in WEB_BROKEN {
 			let run = ran(Some(case), false);
 			assert!(!run.ok, "{runtime}'s {case} did not fail");
@@ -4247,8 +4255,8 @@ fn api_browsers() {
 		};
 		let all = std::iter::once("-")
 			.chain(cases.iter().copied())
-			// The payloads case, which `web_checks` runs apart from `cases`.
-			.chain(["payloads"])
+			// The payloads and outputs cases, which `web_checks` runs apart from `cases`.
+			.chain(["payloads", "outputs"])
 			.chain(WEB_BROKEN.iter().map(|(case, _)| *case));
 		let output = run(Command::new("bun")
 			.arg(manifest_dir().join("tests").join("browser.ts"))

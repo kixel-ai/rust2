@@ -34,7 +34,7 @@ use crate::abi::{self, Abi, Sig, Ty, pascal};
 use crate::c::{camel, indent, strip_refs};
 use crate::doc;
 use crate::glue::{rs, std_version};
-use crate::ir::{Access, Closure, Family, Function, Int, Literal, Type};
+use crate::ir::{Access, Closure, Family, Function, FutureOutput, Int, Literal, Type};
 use rust2_ir::Package;
 
 const RUNTIME: &str = include_str!("../runtime/rt.ts");
@@ -996,7 +996,7 @@ impl<'a> Gen<'a> {
 	fn tt(&mut self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
-			Type::ValueFuture(_) => todo!("TODO(value-future)"),
+			Type::ValueFuture(output) => format!("Promise<{}>", self.resolved_t(output)),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Unit => "void".to_string(),
@@ -1096,8 +1096,8 @@ impl<'a> Gen<'a> {
 		// Node's targets are 64-bit: a pointer and a `usize` are 8 bytes.
 		let word = if self.node { 8 } else { 4 };
 		match ty {
-			Ty::ValueFuture(_) | Ty::Slot(_) => todo!("TODO(value-future)"),
 			Ty::Int(Int::Usize | Int::Isize)
+			| Ty::Slot(_)
 			| Ty::Handle { .. }
 			| Ty::Future(_)
 			| Ty::Out(_)
@@ -1106,9 +1106,13 @@ impl<'a> Gen<'a> {
 			| Ty::Fn(..)
 			| Ty::Data
 			| Ty::Jni(_) => l(word, word),
-			Ty::Buf | Ty::Waker | Ty::ForeignFuture | Ty::PayloadFuture | Ty::Payload | Ty::ForeignReader => {
-				l(3 * word, word)
-			}
+			Ty::Buf
+			| Ty::Waker
+			| Ty::ForeignFuture
+			| Ty::PayloadFuture
+			| Ty::ValueFuture(_)
+			| Ty::Payload
+			| Ty::ForeignReader => l(3 * word, word),
 			Ty::Void => l(0, 1),
 			Ty::Bool => l(1, 1),
 			Ty::Int(Int::U8 | Int::I8) => l(1, 1),
@@ -1247,10 +1251,9 @@ impl<'a> Gen<'a> {
 	/// The scalar C's wasm32 ABI passes a C type as, if it is one, or a struct of exactly one.
 	fn wasm(&self, ty: &Ty) -> Option<Wasm> {
 		match ty {
-			Ty::ValueFuture(_) | Ty::Slot(_) => todo!("TODO(value-future)"),
 			Ty::Void => None,
-			// Node's `usize` is 64 bits, and a function's address crosses whole.
-			Ty::Int(Int::Usize | Int::Isize) | Ty::Fn(..) if self.node => Some(Wasm::I64),
+			// Node's `usize` is 64 bits, and a function's address, or a slot's, crosses whole.
+			Ty::Int(Int::Usize | Int::Isize) | Ty::Fn(..) | Ty::Slot(_) if self.node => Some(Wasm::I64),
 			Ty::Int(Int::U64 | Int::I64) => Some(Wasm::I64),
 			Ty::F32 => Some(Wasm::F32),
 			Ty::F64 => Some(Wasm::F64),
@@ -1266,12 +1269,14 @@ impl<'a> Gen<'a> {
 			| Ty::In(_)
 			| Ty::InOut(_)
 			| Ty::Fn(..)
+			| Ty::Slot(_)
 			| Ty::Data
 			| Ty::Jni(_) => Some(Wasm::I32),
 			Ty::Buf
 			| Ty::Waker
 			| Ty::ForeignFuture
 			| Ty::PayloadFuture
+			| Ty::ValueFuture(_)
 			| Ty::Payload
 			| Ty::ForeignReader
 			| Ty::Duration
@@ -1311,7 +1316,8 @@ impl<'a> Gen<'a> {
 			Ty::F32 | Ty::F64 => Cross::Float,
 			Ty::Handle { .. } | Ty::Future(_) => Cross::Handle,
 			Ty::Data => Cross::Token,
-			Ty::Fn(..) => Cross::Raw,
+			// A slot's address, which JavaScript only passes back.
+			Ty::Fn(..) | Ty::Slot(_) => Cross::Raw,
 			Ty::Out(_) | Ty::In(_) | Ty::InOut(_) => Cross::Offset,
 			Ty::Int(Int::U64 | Int::I64 | Int::Usize | Int::Isize) => Cross::Wide,
 			Ty::Jni(_) => unreachable!("only Kotlin's glue passes a JNI value"),
@@ -1359,6 +1365,7 @@ impl<'a> Gen<'a> {
 				| Ty::Waker
 				| Ty::ForeignFuture
 				| Ty::PayloadFuture
+				| Ty::ValueFuture(_)
 				| Ty::Payload
 				| Ty::ForeignReader
 		)
@@ -3202,6 +3209,84 @@ impl Gen<'_> {
 		}
 	}
 
+	/// The TypeScript type a promise of a future of a value of `output` resolves to: a
+	/// `std.Result` for a `Result`.
+	fn resolved_t(&mut self, output: &FutureOutput) -> String {
+		let ok_t = self.param_t(&output.ok);
+		match &output.err {
+			Some(err) => {
+				let err_t = self.tt(err);
+				format!("std.Result<{}, {err_t}>", self.value(&output.ok, &ok_t))
+			}
+			None => ok_t,
+		}
+	}
+
+	/// The glue's function setting what a promise of a future of a value of `output`
+	/// resolved to in the slot of Rust's ready poll, defined once: its value, or for a
+	/// `Result`, its `Err`'s error, through the setter Rust exports, as a call passes a
+	/// parameter taken by value. A failed check, or a value Rust cannot hold, aborts the
+	/// poll, as no caller awaits it to throw to.
+	fn value_future(&mut self, output: &FutureOutput) -> String {
+		let abi = self.abi;
+		let stem = abi.output(output);
+		let name = format!("v_{}", self.bare(&stem));
+		if self.helpers.contains_key(&name) {
+			return format!("g.{name}");
+		}
+		let module = std::mem::replace(&mut self.module, "glue".to_string());
+		let holding = self.holding;
+		let value_t = self.resolved_t(output);
+		let set = abi.slot_set(output);
+		let body = match (&output.err, abi.slot_fail(output)) {
+			(Some(err), Some(fail)) => {
+				let set = self.setter(&set, &output.ok, "v.value");
+				let fail = self.setter(&fail, err, "v.error");
+				format!("if (v.ok) {{\n{}\n}} else {{\n{}\n}}", indent(&set), indent(&fail))
+			}
+			_ => self.setter(&set, &output.ok, "v"),
+		};
+		let slot_t = self.wasm_param(&Ty::Slot(Abi::output_slot(&stem)));
+		self.helpers.insert(
+			name.clone(),
+			format!(
+				"export function {name}(slot: {slot_t}, v$: unknown): void {{\n\tconst v = v$ as {value_t};\n{}\n}}\n\n",
+				indent(&body)
+			),
+		);
+		self.module = module;
+		self.holding = holding;
+		format!("g.{name}")
+	}
+
+	/// Statements calling the setter `sig` with `slot` and the value `e` of `ty`, as a call
+	/// passes a parameter taken by value, in a frame of their own.
+	fn setter(&mut self, sig: &Sig, ty: &Type, e: &str) -> String {
+		self.holding = self.node && self.lowers(sig);
+		let (mut lines, mut gives) = (Vec::new(), Vec::new());
+		let mut args = vec!["slot".to_string()];
+		if *ty != Type::Unit {
+			let (_, c) = &sig.params[1];
+			lines.push(self.pass(ty, c, e, "a$"));
+			// Rust takes `Bytes` by value, as a call's parameter.
+			if matches!(ty, Type::Bytes) || matches!(ty, Type::Option(inner) if **inner == Type::Bytes) {
+				gives.push(format!("rt.shared(a$, {e});"));
+			}
+			args.push("a$".to_string());
+		}
+		lines.extend(gives);
+		self.holding = false;
+		self.invoke(sig, args, &mut lines);
+		// Node's addon runs it at once, as nothing it does waits on JavaScript.
+		if let Some(sig) = self.calls.get_mut(&sig.name) {
+			sig.direct = true;
+		}
+		match self.framed {
+			true => wrap(&lines),
+			false => lines.join("\n"),
+		}
+	}
+
 	/// The TypeScript type of a parameter: bytes may also be a `std.Bytes` a call returned,
 	/// which passes back with no copy.
 	fn param_t(&mut self, ty: &Type) -> String {
@@ -3740,6 +3825,17 @@ impl Gen<'_> {
 					));
 					args.push(a);
 				}
+				// A promise whose value, once Rust's poll is ready, the glue sets in its slot.
+				(Type::ValueFuture(output), c) => {
+					let l = self.layout(c);
+					let set = self.value_future(output);
+					lines.push(format!("const fv{k}$ = rt.futurePrepare({name}, false, {set});"));
+					gives.push(format!(
+						"const {a} = rt.alloc({}, {});\nrt.futurePut({a}, fv{k}$);",
+						l.size, l.align
+					));
+					args.push(a);
+				}
 				// A promise whose value or rejection, kept with its future, becomes the payload.
 				(Type::PayloadFuture(_), _) => {
 					let l = self.layout(&Ty::ForeignFuture);
@@ -3952,6 +4048,12 @@ impl Gen<'_> {
 				if closure.err.is_some() {
 					text.push_str("\nIt fails by returning an `Err`; anything it throws aborts.");
 				}
+			}
+			if let Type::ValueFuture(output) = &param.ty {
+				text.push_str(&match output.err {
+					Some(_) => format!("\n\nTo fail, `{name}` resolves to an `Err`; a rejection aborts."),
+					None => format!("\n\nA rejection of `{name}` aborts."),
+				});
 			}
 		}
 		if function.future {
