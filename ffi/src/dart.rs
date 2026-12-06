@@ -32,7 +32,7 @@ use crate::abi::{self, Abi, Sig, Ty, pascal};
 use crate::c::{indent, strip_refs};
 use crate::doc;
 use crate::glue::rs;
-use crate::ir::{Access, Closure, Family, Function, Int, Literal, On, Type};
+use crate::ir::{Access, Closure, Family, Function, FutureOutput, Int, Literal, On, Type};
 
 const RUNTIME: &str = include_str!("../runtime/rt.dart");
 
@@ -780,7 +780,8 @@ impl<'a> Gen<'a> {
 	fn dt(&mut self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
-			Type::ValueFuture(_) => todo!("TODO(value-future)"),
+			// Failing with the `Result`'s error, as Dart throws it.
+			Type::ValueFuture(output) => format!("Future<{}>", self.dt(&output.ok)),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => Abi::array_class(*n),
@@ -848,7 +849,7 @@ impl<'a> Gen<'a> {
 			Ty::F64 => "ffi$.Double".to_string(),
 			Ty::Enum(_) | Ty::Poll => "ffi$.Int".to_string(),
 			Ty::Status => "ffi$.Int32".to_string(),
-			Ty::Handle { .. } | Ty::Future(_) | Ty::Data => "ffi$.Pointer<ffi$.Void>".to_string(),
+			Ty::Handle { .. } | Ty::Future(_) | Ty::Data | Ty::Slot(_) => "ffi$.Pointer<ffi$.Void>".to_string(),
 			Ty::Out(inner) | Ty::In(inner) => format!("ffi$.Pointer<{}>", self.nt(inner)),
 			Ty::Fn(params, ret) => {
 				let params: Vec<String> = std::iter::once("ffi$.Pointer<ffi$.Void>".to_string())
@@ -888,6 +889,7 @@ impl<'a> Gen<'a> {
 				| Ty::Waker
 				| Ty::ForeignFuture
 				| Ty::PayloadFuture
+				| Ty::ValueFuture(_)
 				| Ty::Payload
 				| Ty::ForeignReader
 		)
@@ -1062,6 +1064,150 @@ impl<'a> Gen<'a> {
 		);
 	}
 
+	/// The Dart function making the C future of a value of `output` from a Dart future of it,
+	/// defined once, with the glue it calls: Rust's future of the isolate's token, whose own
+	/// slot the Dart future's value or error sets on the isolate's thread, through the
+	/// setter Rust exports, before it completes it, as `rt::Slot::settled` says. Any other
+	/// error, while Rust still holds the future, aborts.
+	fn value_future(&mut self, output: &FutureOutput) -> String {
+		let abi = self.abi;
+		let stem = abi.output(output);
+		let bare = self.bare(&stem).to_string();
+		let helper = format!("_valueFuture${}", mangle(&bare));
+		if self.helpers.contains_key(&helper) {
+			return helper;
+		}
+		self.helpers.insert(helper.clone(), String::new());
+		let space = &self.space;
+		let (future, slot, done) = (
+			format!("{space}_future_{bare}"),
+			format!("{space}_slot_{bare}"),
+			format!("{space}_done_{bare}"),
+		);
+		let (future_, slot_, done_) = (private(&future), private(&slot), private(&done));
+		let (c_future, c_slot) = (Abi::output_future(&stem), Abi::output_slot(&stem));
+		let _ = write!(
+			self.glue,
+			"/// A future of a value of the isolate's `token`, whose slot Dart sets before completing it\n\
+			/// with `{done}`.\n\
+			#[unsafe(no_mangle)]\n\
+			pub unsafe extern \"C\" fn {future}(home: *const c_void, token: i64) -> {c_future} {{\n\
+			\t// SAFETY: Dart passes its isolate's home.\n\
+			\tlet future = runtime::future(unsafe {{ &*home.cast() }}, token);\n\
+			\tlet f = {c_slot}::settled(future, {future:?});\n\
+			\t{c_future} {{ poll: f.poll, free: f.free, data: f.data }}\n\
+			}}\n\n\
+			/// The slot of the future `{future}` made of `data`, which Dart sets once, before `{done}`.\n\
+			#[unsafe(no_mangle)]\n\
+			pub unsafe extern \"C\" fn {slot}(data: *mut c_void) -> *mut {c_slot} {{\n\
+			\t// SAFETY: Dart's half of a future `{future}` made, not yet done.\n\
+			\tunsafe {{ {c_slot}::held(data) }}\n\
+			}}\n\n\
+			/// Dart completed the future `{future}` made of `data`, having set its slot, or it `failed`,\n\
+			/// or Rust dropped it first, freeing Dart's half: as `runtime::future_done`.\n\
+			#[unsafe(no_mangle)]\n\
+			pub unsafe extern \"C\" fn {done}(data: *mut c_void, failed: bool) -> bool {{\n\
+			\t// SAFETY: Dart's half of a future `{future}` made, done once, as is its own future's.\n\
+			\tunsafe {{ {c_slot}::settle(data, |inner| runtime::future_done(inner, failed)) }}\n\
+			}}\n\n"
+		);
+		let value_future = self.struct_class(&Ty::ValueFuture(c_future.clone()));
+		let dt = self.dt(&Type::ValueFuture(Box::new(output.clone())));
+		let set = self.setter(&abi.slot_set(output), &output.ok, "value");
+		let caught = match (&output.err, abi.slot_fail(output)) {
+			(Some(err), Some(fail)) => {
+				let thrown = self.thrown(err);
+				let err_dt = self.dt(err);
+				let (class, value) = match &thrown {
+					Thrown::Itself => (err_dt, "e".to_string()),
+					Thrown::Wrapped(name) => (name.clone(), "e.error".to_string()),
+				};
+				let failed = self.setter(&fail, err, &value);
+				format!(
+					"\t\t\tif (e is {class}) {{\n\t\t\t\tclaimed = true;\n\t\t\t\tfinal slot = {slot_}(data);\n\t\t\t\t{}\n\t\t\t\t{done_}(data, false);\n\t\t\t\treturn;\n\t\t\t}}\n",
+					failed.replace('\n', "\n\t\t\t\t")
+				)
+			}
+			_ => String::new(),
+		};
+		let param = match output.ok {
+			Type::Unit => "_",
+			_ => "value",
+		};
+		let code = format!(
+			"@ffi$.Native<{value_future} Function(ffi$.Pointer<ffi$.Void>, ffi$.Int64)>(symbol: '{future}')\n\
+			external {value_future} {future_}(ffi$.Pointer<ffi$.Void> p0, int p1);\n\n\
+			@ffi$.Native<ffi$.Pointer<ffi$.Void> Function(ffi$.Pointer<ffi$.Void>)>(symbol: '{slot}', isLeaf: true)\n\
+			external ffi$.Pointer<ffi$.Void> {slot_}(ffi$.Pointer<ffi$.Void> p0);\n\n\
+			@ffi$.Native<ffi$.Bool Function(ffi$.Pointer<ffi$.Void>, ffi$.Bool)>(symbol: '{done}')\n\
+			external bool {done_}(ffi$.Pointer<ffi$.Void> p0, bool p1);\n\n\
+			/// `future` as a future of its value Rust polls until it completes, whose value, or\n\
+			/// the `Result`'s error it threw, sets the future's slot as it completes. Rust's free\n\
+			/// cancels it as [_Native.future]'s does.\n\
+			{value_future} {helper}({dt} future) {{\n\
+			\tfinal token = _n.next();\n\
+			\tfinal f = {future_}(_n.home, token);\n\
+			\tfinal data = f.data;\n\
+			\t// Completion and Rust's drop each claim Dart's half once: the first frees it.\n\
+			\tvar claimed = false;\n\
+			\t_n._drops[token] = () {{\n\
+			\t\tstd$.cancel(future);\n\
+			\t\tif (claimed) return;\n\
+			\t\tclaimed = true;\n\
+			\t\t{done_}(data, false);\n\
+			\t}};\n\
+			\tfuture.then<void>(\n\
+			\t\t({param}) {{\n\
+			\t\t\tif (claimed) return;\n\
+			\t\t\tclaimed = true;\n\
+			\t\t\tfinal slot = {slot_}(data);\n\
+			\t\t\t{}\n\
+			\t\t\t{done_}(data, false);\n\
+			\t\t}},\n\
+			\t\tonError: (Object e, StackTrace s) {{\n\
+			\t\t\tif (claimed) return;\n\
+			{caught}\
+			\t\t\tclaimed = true;\n\
+			\t\t\t// Rust's free shows here at once, before its message reaches the isolate.\n\
+			\t\t\tif (!{done_}(data, true)) _n.abort('a future given to Rust', e, s);\n\
+			\t\t}},\n\
+			\t);\n\
+			\treturn f;\n\
+			}}\n\n",
+			set.replace('\n', "\n\t\t\t")
+		);
+		self.helpers.insert(helper.clone(), code);
+		helper
+	}
+
+	/// Statements calling the setter `sig` with the slot `slot` and the Dart value `e` of
+	/// `ty`, lowered in an arena of its own, as a call passes a parameter taken by value. A
+	/// failed check aborts, as nothing awaits the setter to throw to.
+	fn setter(&mut self, sig: &Sig, ty: &Type, e: &str) -> String {
+		let set = self.native(sig);
+		let mut args = vec!["slot".to_string()];
+		let mut pre = Vec::new();
+		if let Some((_, c)) = sig.params.get(1).filter(|_| *ty != Type::Unit) {
+			match Self::scalar(c) {
+				true => args.push(self.lower(ty, e)),
+				false => {
+					let nt = self.nt(c);
+					let write = self.write(ty, e, "c_.ref", "true");
+					pre.push(format!("final c_ = a_<{nt}>();\n{write}"));
+					args.push("c_.ref".to_string());
+				}
+			}
+		}
+		if sig.status().is_some() {
+			args.push("ffi$.nullptr".to_string());
+		}
+		pre.push(format!("{set}({});\na_.took();", args.join(", ")));
+		format!(
+			"final a_ = _Arena();\ntry {{\n\t{}\n}} finally {{\n\ta_.end();\n}}",
+			pre.join("\n").replace('\n', "\n\t")
+		)
+	}
+
 	/// The class of a C struct, defined once.
 	fn struct_class(&mut self, ty: &Ty) -> String {
 		let abi = self.abi;
@@ -1082,6 +1228,15 @@ impl<'a> Gen<'a> {
 				.to_string();
 			}
 			Ty::ForeignReader => return "_ForeignReader".to_string(),
+			// Each future of a value is laid out alike, whatever its slot's type.
+			Ty::ValueFuture(_) => {
+				self.structs.entry("value future".to_string()).or_insert_with(|| {
+					"/// `<prefix>_<output>_future`: a future of a value, whose poll sets it in the slot it is lent.\n\
+					final class _ValueFuture extends ffi$.Struct {\n\texternal ffi$.Pointer<ffi$.Void> poll;\n\texternal ffi$.Pointer<ffi$.Void> free;\n\texternal ffi$.Pointer<ffi$.Void> data;\n}\n\n"
+						.to_string()
+				});
+				return "_ValueFuture".to_string();
+			}
 			Ty::Struct(name) => name.clone(),
 			other => unreachable!("{other:?} is no struct"),
 		};
@@ -3210,6 +3365,11 @@ impl<'a> Gen<'a> {
 				// Its outcome, which Rust holds as a payload.
 				(Type::PayloadFuture(_), _) => {
 					args.push(format!("_payloadFuture({name})"));
+					gave = true;
+				}
+				// Its value, which sets the future's slot on the isolate's thread.
+				(Type::ValueFuture(output), _) => {
+					args.push(format!("{}({name})", self.value_future(output)));
 					gave = true;
 				}
 				(ty, c) if Self::scalar(c) => {

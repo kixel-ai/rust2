@@ -1419,6 +1419,27 @@ Future<void> broken(String which) async {
   }
 }
 
+/// What each function taking a future of a concrete output makes of a Dart future of that
+/// output: each line `fixtures/api/examples/outputs.rs` prints natively.
+Future<void> outputs() async {
+  print('widened ${await api.widened(Future<int>.value(21))}');
+  print('quoted ${await api.quoted(Future<String>.value('moved'))}');
+  final home = api.Label(name: 'home', at: api.Point(x: 1, y: -2), ttl: api.RustDuration(api.U64(1), 500000000));
+  print('located ${await api.located(Future<api.Label>.value(home))}');
+  print('located ${await api.located(Future<api.Label>.value(api.Label(name: '', at: null, ttl: null)))}');
+  print('adopted ${await api.adopted(Future<api.Counter>.value(api.Counter('kept', api.U64(41))))}');
+  print('placed ${await api.placed(Future<api.Point>.value(api.Point(x: 3, y: 4)))}');
+  print('placed ${await api.placed(Future<api.Point>.error(api.ErrorUnderflow(by: api.U64(5))))}');
+  // Each made as it is passed: a failed future with no listener yet reports its error.
+  for (final outcome in [Future<void>.value, () => Future<void>.error(api.ErrorOverflow())]) {
+    try {
+      print('verified ok ${await api.verified(outcome())}');
+    } on api.Error catch (e) {
+      print('verified error $e');
+    }
+  }
+}
+
 /// What `within` and the others generic over their input future's output make of Dart
 /// futures: each line `fixtures/api/examples/payloads.rs` prints natively, but its drops,
 /// which a Dart future cannot observe. Dart completes a future on its own event loop, not on
@@ -1487,6 +1508,8 @@ Future<void> main(List<String> args) async {
       await futures();
     case ['payloads']:
       await payloads();
+    case ['outputs']:
+      await outputs();
     case ['owned']:
       await owned();
     case ['closed']:

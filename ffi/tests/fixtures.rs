@@ -5016,6 +5016,12 @@ fn api_dart() {
 		native,
 		"the Dart payloads differ from the native ones"
 	);
+	let outputs = run(&mut dart_run(&exe, &["outputs"]));
+	assert_eq!(
+		String::from_utf8_lossy(&outputs.stdout),
+		api.outputs,
+		"the Dart outputs differ from the native ones"
+	);
 	// The protocol scripts, through `tests/protocol.dart`.
 	let protocol = protocol_dart(api, &dir);
 	protocol::check_all(
