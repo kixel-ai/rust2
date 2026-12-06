@@ -6,28 +6,42 @@ number whose `abi.txt` differs from the one crates.io holds for that number. Els
 `new`, a version the release workflow publishes, or `published`.
 
 With `--release REF`, as `just ci` passes `origin/release`, it asks no registry: it refuses an
-`abi.txt` other than REF's within the ABI number REF's version holds. sh/frozen.py refuses the
+`abi.txt` other than REF's within the ABI number REF's version holds, and a newer patch on that
+line whose Rust API breaks REF's crate, as `cargo-semver-checks` finds. sh/frozen.py refuses the
 rest, any change to the packaged crate under REF's version and a version older than REF's.
 """
 
 import gzip
 import io
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import sys
 import tarfile
+import tempfile
 import tomllib
 import urllib.error
 import urllib.request
 
-CRATE = Path(__file__).resolve().parent.parent / "runtime" / "std"
+REPO = Path(__file__).resolve().parent.parent.parent
+CRATE = REPO / "ffi" / "runtime" / "std"
 NAME = "rust2-std"
 # What cargo writes into a package beside the crate's own files: a normalized manifest, whose
 # text depends on cargo's version, a lockfile, which depends on when it resolved, and the
 # commit it packaged.
 GENERATED = {"Cargo.toml", "Cargo.lock", ".cargo_vcs_info.json"}
+# A target of each class of `cfg` rust2-std's public items differ by, Unix (Linux, macOS,
+# Android), WASI, and neither (Windows), with each feature set an export's glue may build it
+# with there: `web` builds only for wasm32-wasip1, and `node` only for a 64-bit target. None,
+# each alone, and `dart,node` together, as moq's export builds it, so a split of an item between
+# the two that builds alone but clashes together fails too.
+TARGETS = [
+    (target, features)
+    for target in ("x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc")
+    for features in ("", "dart", "node", "dart,node")
+] + [("wasm32-wasip1", "web")]
 
 
 def ours(relative):
@@ -81,10 +95,19 @@ def local():
     return {relative: p.read_bytes() for relative, p in files if ours(relative)}
 
 
+def released(ref):
+    """The files the crate packages as written at git ref `ref`, by path, as `local` names them."""
+    prefix = CRATE.relative_to(REPO).as_posix() + "/"
+    listing = subprocess.run(["git", "ls-tree", "-r", "--name-only", ref, "--", prefix], cwd=REPO,
+                             capture_output=True, text=True, check=True).stdout
+    names = (path.removeprefix(prefix) for path in listing.splitlines())
+    return {name: at(ref, name) for name in names if ours(name)}
+
+
 def at(ref, name):
     """The bytes of the crate's file `name` at git ref `ref`, or None if ref lacks it; a ref that
     names no commit fails, as every version would otherwise pass as unreleased."""
-    repo = Path(__file__).resolve().parent.parent.parent
+    repo = REPO
     path = (CRATE / name).relative_to(repo).as_posix()
 
     def git(*args):
@@ -116,17 +139,69 @@ def parts(version):
     raise SystemExit(f"{NAME} {version} is not 0.<ABI>.<patch> with unsigned 64-bit components")
 
 
+def api(baseline, holder):
+    """Exit if the checkout's Rust API breaks that of the crate whose files, by path, are
+    `baseline`, which `holder` holds, on any of TARGETS: Cargo takes a new patch as compatible,
+    so a break bumps the ABI, and `--release-type minor` fails only lints needing an
+    incompatible release."""
+    # cargo-semver-checks refuses a feature either side lacks as a usage error, not a lint.
+    def features(manifest):
+        return set(tomllib.loads(manifest.decode("utf-8")).get("features", {}))
+    removed = features(baseline["Cargo.toml"]) - features((CRATE / "Cargo.toml").read_bytes())
+    if removed:
+        raise SystemExit(f"{NAME} drops the features {', '.join(sorted(removed))} of the one {holder} "
+                         f"holds on its ABI line: bump ABI in lib.rs and the minor version in "
+                         f"{CRATE / 'Cargo.toml'}")
+    # cargo-semver-checks before 0.52, as nixpkgs and mise pin, builds under `RUSTFLAGS` ending in
+    # `--cap-lints=allow`, which hides the unsupported-crate-type warnings cargo's probe of a
+    # target reads, so wasm32-wasip1, which lacks `dylib` and `proc-macro`, fails to build
+    # (obi1kenobi/cargo-semver-checks#1068). Cargo prefers `CARGO_ENCODED_RUSTFLAGS` over
+    # `RUSTFLAGS`, so these, 0.52's own, replace them; any flags the caller set come first.
+    # As cargo reads them: a set `CARGO_ENCODED_RUSTFLAGS`, empty included, wins over `RUSTFLAGS`.
+    caller = os.environ.get("CARGO_ENCODED_RUSTFLAGS")
+    if caller is None:
+        caller = "\x1f".join(os.environ.get("RUSTFLAGS", "").split())
+    env = {**os.environ, "CARGO_ENCODED_RUSTFLAGS": "\x1f".join(
+        flag for flag in (caller, "--cap-lints=warn", "-Awarnings") if flag)}
+    with tempfile.TemporaryDirectory() as root:
+        for path, body in baseline.items():
+            (Path(root) / path).parent.mkdir(parents=True, exist_ok=True)
+            (Path(root) / path).write_bytes(body)
+        for target, features in TARGETS:
+            # From the crate's directory, so rustup builds with its own toolchain's rustdoc.
+            command = ["cargo", "semver-checks", "check-release", "--manifest-path", str(CRATE / "Cargo.toml"),
+                       "--baseline-root", root, "--release-type", "minor", "--only-explicit-features",
+                       "--features", features, "--target", target, "--color", "never"]
+            result = subprocess.run(command, cwd=CRATE, env=env, capture_output=True, text=True)
+            output = f"{result.stdout}{result.stderr}"
+            # A failed lint prints a `--- failure <id>: <name> ---` block; anything else that
+            # fails, such as a missing tool or target, is no break and calls for no ABI.
+            if result.returncode and "--- failure " in result.stdout:
+                raise SystemExit(f"{NAME}'s Rust API on {target} with features [{features}] breaks the "
+                                 f"one {holder} holds on its ABI line: bump ABI in lib.rs and the minor "
+                                 f"version in {CRATE / 'Cargo.toml'}\n{output}")
+            if result.returncode:
+                raise SystemExit(f"cargo-semver-checks failed on {target} with features [{features}] "
+                                 f"(`nix develop` provides it and each target's std):\n{output}")
+
+
 def frozen(release):
     """Fail if the checkout changes `abi.txt` within the ABI number of the version git ref
-    `release` holds."""
+    `release` holds, or, as a newer patch on that line, breaks the Rust API of `release`'s crate;
+    sh/frozen.py holds the crate itself to `release`'s under the same version."""
     manifest = at(release, "Cargo.toml")
     if manifest is None:
         return
     before = version_of(manifest)
-    number, _ = parts(version_of((CRATE / "Cargo.toml").read_bytes()))
-    if number == parts(before)[0] and at(release, "abi.txt") != (CRATE / "abi.txt").read_bytes():
+    current = parts(version_of((CRATE / "Cargo.toml").read_bytes()))
+    number, _ = current
+    if number != parts(before)[0]:
+        return
+    if at(release, "abi.txt") != (CRATE / "abi.txt").read_bytes():
         raise SystemExit(f"{NAME} changes abi.txt from {before}'s, which {release} holds within ABI {number}: "
                          f"bump ABI in lib.rs and the minor version in {CRATE / 'Cargo.toml'}")
+    if current > parts(before):
+        api(released(release), release)
 
 
 def check():

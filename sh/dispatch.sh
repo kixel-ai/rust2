@@ -228,8 +228,9 @@ test_package() {
     "$python" -I ffi/release/test_std.py
 }
 # The versions release holds are frozen: a change to rust2-std, kla, or a std package under one
-# needs a new version, and rust2-std's abi.txt a new ABI within one's ABI number. Read from git,
-# never a registry, so no publish races the check.
+# needs a new version, rust2-std's abi.txt a new ABI within one's ABI number, and a newer
+# rust2-std patch on that number a Rust API that keeps release's. Read from git, never a
+# registry, so no publish races the check.
 release=origin/release
 test_package_std() {
     "$python" -I sh/frozen.py "$release" ffi/runtime/std
