@@ -28,12 +28,13 @@ Run `just ci` before every push, through `quest gate` when `quest` is installed.
 # Releases
 
 Releases are cut into the protected `release` branch, which changes only through its merge queue.
-Until [publishing](quest/m1/release-branch/publish.md) moves to `release`, `kla.yml` still publishes `kla` on each push to `main` that bumps it, and `std.yml` publishes only when dispatched.
+Until [publishing](quest/m1/release-branch/publish.md) moves to `release`, `kla.yml` and `std.yml` publish only when dispatched on `main`.
 
 - **Cut**: `just cut [<main-sha>]` pushes `promote/<sha>` (default: `origin/main`'s tip), a merge of that commit into `release` holding `main`'s tree, and opens its PR into `release`.
   The body lists each package version the cut changes from what `release` holds (every std package in `ffi/release/std.json`, `rust2-std`, and `kla`), marking a new ABI line; `just cut --dry-run` prints it without pushing.
   The cut fails if the preview can't be computed, such as for a version older than `release`'s.
   Queue it like any PR (`quest merge <pr> --land <sha>`): `release`'s queue runs `just ci` against `release`'s tip and lands the promotion as a merge commit, so `release`'s first-parent history is its cuts and backports.
+- **Freeze**: a version `release` holds never changes. `just ci`, on both queues, refuses a change under it to what `rust2-std` or `kla` packages (`sh/frozen.py`), to a std package (`package.py std --check --release`), or to `rust2-std`'s `abi.txt` within its ABI number (`std.py --release`), reading `origin/release` from git and fetching it if the checkout lacks it; bump the version first.
 - **Backport**: branch from `origin/release`, `git cherry-pick -x` the `main` commit, bump the patch version of each package whose contents it changes, and open the PR into `release`.
   When `main` still holds the version the backport moves past, first land a `main` PR bumping it beyond the backport's, so `main`'s queue keeps passing.
 - `release` takes only promotions of `main` and cherry-picks of `main` commits, so a promotion takes `main`'s side of any conflict, such as a version a backport bumped, and nothing syncs `release` back.

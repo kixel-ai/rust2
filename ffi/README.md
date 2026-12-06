@@ -665,9 +665,11 @@ than the exporter's nightly, so the build `just ci` lints is the one crates.io's
 [`std.yml`](/.github/workflows/std.yml) publishes `main`'s version through crates.io's
 trusted publishing, once [`release/std.py`](release/std.py) finds it new, only when a
 maintainer dispatches it, so `main` gathers changes, a new ABI's among them, under a version
-crates.io lacks until then. That script, which `just ci` runs too, refuses a version crates.io
-holds with other contents, one older than the merge base's, and a new one whose ABI number
-crates.io holds with another [`abi.txt`](runtime/std/abi.txt), the `#[repr(C)]`
+crates.io lacks until then. That script refuses a version crates.io holds with other contents,
+and a new one whose ABI number crates.io holds with another [`abi.txt`](runtime/std/abi.txt).
+`just ci` asks no registry: [`sh/frozen.py`](/sh/frozen.py) refuses a change to what cargo
+packages under the version the `release` branch holds, or a version older than it, and
+`std.py --release` a changed `abi.txt` within that version's ABI number. `abi.txt` holds the `#[repr(C)]`
 items the crate defines, which `tests/abi.rs` checks against its source and its minor
 version against `ABI`. rust2's own exports, through `just` and the tests, build with the
 checkout's runtime, which crates.io may not hold yet: `RUST2_STD`, a path to it, patches it

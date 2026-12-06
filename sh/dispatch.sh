@@ -38,14 +38,14 @@ declare -A scope=(
     # which any diff can move, in about a second.
     [quest]=''
     # dispatch's tests copy the root manifest, whose globbed members it reads.
-    [sh]='^(sh/((dispatch|coverage|cut)\.test|cut)\.py|Cargo\.toml$)'
+    [sh]='^(sh/((dispatch|coverage|cut|frozen)\.test|cut|frozen)\.py|Cargo\.toml$)'
     # The binding release builder's inputs and rust2-std, with the licenses it ships, and the std
     # packages' files beside it (`runtime/std.h`, `std.hpp`, `std.py`, `rust2_std/`, `go/std/`), whose versions it checks.
-    [package]='^(ffi/(release/|runtime/(std|go/std|rust2_std/))|LICENSE-)'
+    [package]='^(ffi/(release/|runtime/(std|go/std|rust2_std/))|LICENSE-|sh/frozen\.py$)'
     # rust2-release, the workspace release planner, on the repo's stable toolchain.
     [release]='^release/'
-    # The model checker, on the repo's stable toolchain.
-    [kla]='^kla/'
+    # The model checker, on the repo's stable toolchain, and the freeze checker its lane runs.
+    [kla]='^(kla/|sh/frozen\.py$)'
     # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
     # front end.
     [driver]="^(driver/|$nightly)"
@@ -210,17 +210,20 @@ test_sh() {
     "$python" -I sh/dispatch.test.py
     "$python" -I sh/coverage.test.py
     "$python" -I sh/cut.test.py
+    "$python" -I sh/frozen.test.py
 }
 test_package() {
     "$python" -I ffi/release/test_package.py
     "$python" -I ffi/release/test_std.py
 }
-# rust2-std's version against crates.io's and the merge base's, and each std package's against
-# the merge base's: a change to the crate, or to a package's files, needs a new one once its
-# registry holds the old one.
+# The versions release holds are frozen: a change to rust2-std, kla, or a std package under one
+# needs a new version, and rust2-std's abi.txt a new ABI within one's ABI number. Read from git,
+# never a registry, so no publish races the check.
+release=origin/release
 test_package_std() {
-    "$python" -I ffi/release/std.py ${merge_base:+"$merge_base"}
-    "$python" -I ffi/release/package.py std --check ${merge_base:+--base "$merge_base"}
+    "$python" -I sh/frozen.py "$release" ffi/runtime/std
+    "$python" -I ffi/release/std.py --release "$release"
+    "$python" -I ffi/release/package.py std --check --release "$release"
 }
 test_release() { just release test; }
 test_driver() { just driver test; }
@@ -241,6 +244,7 @@ test_ffi_exports() {
 }
 test_ffi() { just ffi test; }
 test_kla() { just kla test; }
+test_kla_frozen() { "$python" -I sh/frozen.py "$release" kla; }
 # moq-net's translation at the pin, its first consumer, before the slower test build.
 test_ts() {
     just ts moq
@@ -309,6 +313,12 @@ for phase in "${phases[@]}"; do
             done
             ;;
         test)
+            # The freeze's lanes compare with release, which a checkout may lack; fetched once
+            # here, as concurrent fetches would contend for git's locks.
+            if [[ " ${selected[*]} " =~ \ (package|kla)\  ]] &&
+                ! git rev-parse --verify --quiet "$release^{commit}" >/dev/null; then
+                git fetch --quiet origin "+refs/heads/release:refs/remotes/$release"
+            fi
             # A module's lanes are test_<module> and each test_<module>_<lane>.
             functions=$(declare -F)
             for module in "${selected[@]}"; do
