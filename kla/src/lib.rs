@@ -396,6 +396,12 @@ impl<M: Machine, S> Checker<M, S> {
 	/// symmetry reduction. The search still steps the states themselves, so every trace is one
 	/// the machine takes, and [`Stats::distinct`] counts keys.
 	///
+	/// The key stands in for the state everywhere a search tells states apart: its `Hash` feeds
+	/// the fingerprint, so it must feed every field its `Eq` compares, or the search must be
+	/// [`exact`](Checker::exact); [`max_states`](Checker::max_states) counts keys; and
+	/// [`max_depth`](Checker::max_depth) and [`Stats::depth`] measure the shortest path to any
+	/// state with a key.
+	///
 	/// The keys must name a symmetry of the machine, which the checker cannot check: a state's
 	/// [invariant](Machine::invariant), [quiet rule](Explore::quiet), and any
 	/// [`find`](Checker::find) goal answer the same for every state sharing its key, and
