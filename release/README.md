@@ -106,19 +106,21 @@ but for [`--candidate`](#plan---candidate)'s trial merge.
     item instead, the crate breaks once that member's next version leaves the line; when nothing
     does, the crate breaks now, even if every type keeps its shape and path. Positions inside an
     unordered list, a trait bound or a `where` predicate, are keyed by the trait's path and its
-    arguments' last path segments, or by the generic they bound, so reordering one, or respelling an
-    argument's module, moves nothing. Each direct requirement on an exposed registry package, paired
-    across the sides by name, rename, and target (or, with no such pair, against every current
-    declaration of the same rename, as when it moved to another target's table), breaks the crate
-    when it no longer accepts a SemVer line it accepted, whether or not that line has a release yet.
-    It need not be the declaration that supplies the exposed version, so a narrowed private alias
-    over-reports a major, which the promotion's preview shows its reviewer, while a removed declaration reports
-    nothing. Two narrower cases can still miss a break
-    ([#1352](https://github.com/kixel-ai/rust2/issues/1352)): bounds of one trait whose arguments
-    share last path segments (`Handle<inbound::Frame, _>` and `Handle<outbound::Frame, _>`) share a
-    key, so one moving its dependency can be masked by the other; and a declaration split across
-    target tables is compared against all of its rename's current declarations together, so another
-    target's wider range can cover a narrowed one.
+    arguments (using each resolved type's defining crate and module path), or by the generic they
+    bound. Reordering bounds or respelling a type through an alias keeps the same position. When a
+    type moves to another defining module, unmatched positions can pair by the last segments of
+    their arguments' written paths if the match is unique in both signatures.
+    Each direct requirement on an exposed registry package is paired across the sides by name,
+    rename, and target. Dropping a SemVer line breaks the crate even before that line has a release.
+    When an unconditional declaration splits across target tables, each new target requirement must
+    cover the old lines on its own. A declaration that moves to the unconditional table is compared
+    with its new requirement. When the unconditional declaration already existed, removing an
+    additional target declaration leaves only the unconditional comparison. Other unmatched target
+    declarations are compared with the union of the remaining requirements of the same rename,
+    if any. This covers moves between target tables without solving `cfg` overlap. A surviving
+    declaration can cover a line lost on another target, and removing a private target declaration
+    can still report a break when only target-specific declarations remain. A narrowed private
+    alias can also report a break, which the promotion preview shows.
   - The baseline build caps its members' lints through a `RUSTC_WORKSPACE_WRAPPER` (this binary,
     chaining the workspace wrapper the environment or Cargo configuration sets), so no rustflags
     configuration can fail published code.
