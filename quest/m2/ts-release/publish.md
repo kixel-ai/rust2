@@ -24,5 +24,5 @@ Completes [prebuilt rust2-ts releases](/quest/m2/ts-release/README.md) (decided 
 
 ## Required
 
-- [Cross-platform rust2-ts verification, Windows fixes, and crabx dry-run spike](/quest/m2/ts-release/cross-platform-spike.md) - proves all four platforms, Windows fixes, and `crabx` build compatibility before claiming permanent crates.io versions
+- [Cross-platform rust2-ts verification, Windows launcher, and crabx dry-run spike](/quest/m2/ts-release/cross-platform-spike.md) - proves all four platforms, the Windows launcher, and `crabx` build compatibility before claiming permanent crates.io versions
 - [Extend rust2-release for multi-workspace repos and migrate rust2's crates](/quest/m2/ts-release/release-multi-workspace.md) - provides the `rust2-release` workflow and Trusted Publishing target for `rust2-driver` and `rust2-ts`

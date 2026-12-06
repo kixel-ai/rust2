@@ -2,7 +2,8 @@
 // the addon the crate's `node` feature builds, which tests/fixtures.rs runs with a copy of
 // api.ts importing it, on Node, Bun, and Deno, from the directory holding node/. With an
 // argument, it runs the case of that name, `threads` among them: what Rust calls from its
-// other threads, which the web's module has none of.
+// other threads, which the web's module has none of; and `workers`, several environments
+// each loading the addon at once.
 
 import * as api from "./node/index.ts";
 // A second copy of the binding, as its `.js` beside its `.ts` would be.
@@ -19,10 +20,19 @@ import * as LogThread from "./node/LogThread.ts";
 import * as Spawned from "./node/Spawned.ts";
 import * as Tally from "./node/Tally.ts";
 
+/** A worker of `node:worker_threads`: what `workers` needs of one. */
+type Worker = {
+	on(event: "exit", listener: (code: number) => void): void;
+	on(event: "error", listener: (error: unknown) => void): void;
+};
+
 declare const process: {
 	readonly argv: string[];
 	exit(code: number): never;
 	readonly stderr: { write(text: string): boolean };
+	getBuiltinModule(id: "node:worker_threads"): {
+		Worker: new (url: URL, options: { argv: string[] }) => Worker;
+	};
 };
 
 function ok(holds: boolean, what: string): void {
@@ -196,6 +206,40 @@ async function threads(): Promise<void> {
 	ok(stalled === "Counter is closed", `a stale id: ${stalled}`);
 	ok(Counter.get(taker!) === 100, "the object that took its slot is untouched");
 
+	await crossing();
+	ok(api.onFirstThread(), "a call while Rust holds no implementation runs on JavaScript's thread");
+
+	// A call made while Rust holds an implementation runs on a worker acting as JavaScript's
+	// thread, which meanwhile acts as another: a close the call queues runs there, so its use
+	// of the tally the call still borrows is refused rather than racing the call.
+	const tally = Tally.new$();
+	const barrier = Barrier.new$();
+	let overlapped = "";
+	const closing = new (class extends CountLog {
+		override close(): void {
+			super.close();
+			try {
+				Tally.bump(tally);
+			} catch (e) {
+				overlapped = (e as Error).message;
+			}
+			Barrier.open(barrier);
+		}
+	})();
+	ok(Tally.holdDropping(tally, closing, barrier) === 0, "a tally borrowed while a close it queued runs is untouched");
+	ok(closing.closes === 1, "the implementation was closed during the call");
+	ok(overlapped === "api_Tally_bump: a handle is borrowed on another thread", `a close using what its call borrows: ${overlapped}`);
+	ok(Tally.bump(tally) === 1, "the tally is free once the call returns");
+	tally[Symbol.dispose]();
+	barrier[Symbol.dispose]();
+}
+
+/**
+ * The calls, wakes, and drops Rust makes from its other threads into JavaScript: each reaches
+ * this environment's JavaScript thread, as several environments run them at once in
+ * `workers`.
+ */
+async function crossing(): Promise<void> {
 	// A kept closure, called on another thread after the call that took it returned.
 	const spawned = Spawned.new$(() => 7);
 	ok(Spawned.join(spawned) === 7, "a kept closure runs on another thread");
@@ -265,31 +309,34 @@ async function threads(): Promise<void> {
 	} catch (e) {
 		ok(e instanceof std.Cancelled, `a cancelled future rejects with Cancelled: ${e}`);
 	}
-	ok(api.onFirstThread(), "a call while Rust holds no implementation runs on JavaScript's thread");
+}
 
-	// A call made while Rust holds an implementation runs on a worker acting as JavaScript's
-	// thread, which meanwhile acts as another: a close the call queues runs there, so its use
-	// of the tally the call still borrows is refused rather than racing the call.
-	const tally = Tally.new$();
-	const barrier = Barrier.new$();
-	let overlapped = "";
-	const closing = new (class extends CountLog {
-		override close(): void {
-			super.close();
-			try {
-				Tally.bump(tally);
-			} catch (e) {
-				overlapped = (e as Error).message;
-			}
-			Barrier.open(barrier);
-		}
-	})();
-	ok(Tally.holdDropping(tally, closing, barrier) === 0, "a tally borrowed while a close it queued runs is untouched");
-	ok(closing.closes === 1, "the implementation was closed during the call");
-	ok(overlapped === "api_Tally_bump: a handle is borrowed on another thread", `a close using what its call borrows: ${overlapped}`);
-	ok(Tally.bump(tally) === 1, "the tally is free once the call returns");
-	tally[Symbol.dispose]();
-	barrier[Symbol.dispose]();
+/** Run this script's case `which` in `n` workers at once, each its own environment, until each exits. */
+function inWorkers(n: number, which: string): Promise<void> {
+	const { Worker } = process.getBuiltinModule("node:worker_threads");
+	const ran = Array.from(
+		{ length: n },
+		() =>
+			new Promise<void>((resolve, reject) => {
+				const worker = new Worker(new URL(import.meta.url), { argv: [which] });
+				worker.on("error", reject);
+				worker.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`a worker's ${which} exited with ${code}`))));
+			}),
+	);
+	return Promise.all(ran).then(() => {});
+}
+
+/**
+ * Several environments load the addon at once, each its own: workers running `crossing`
+ * while this thread runs it too, so a call or wake from Rust's other threads reaching the
+ * wrong environment's JavaScript fails one; then a worker loading it once they exited.
+ */
+async function workers(): Promise<void> {
+	const running = inWorkers(4, "crossing");
+	await crossing();
+	await within(running, "workers running crossing");
+	await within(inWorkers(1, "crossing"), "a worker loading the addon once others exited");
+	await crossing();
 }
 
 async function main(): Promise<void> {
@@ -311,6 +358,10 @@ async function main(): Promise<void> {
 			return check.script();
 		case "threads":
 			return threads();
+		case "crossing":
+			return crossing();
+		case "workers":
+			return workers();
 		case "futures":
 			return check.futures();
 		case "owned":
