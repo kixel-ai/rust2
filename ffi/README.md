@@ -665,9 +665,11 @@ than the exporter's nightly, so the build `just ci` lints is the one crates.io's
 [`std.yml`](/.github/workflows/std.yml) publishes `main`'s version through crates.io's
 trusted publishing, once [`release/std.py`](release/std.py) finds it new, only when a
 maintainer dispatches it, so `main` gathers changes, a new ABI's among them, under a version
-crates.io lacks until then. That script, which `just ci` runs too, refuses a version crates.io
-holds with other contents, one older than the merge base's, and a new one whose ABI number
-crates.io holds with another [`abi.txt`](runtime/std/abi.txt), the `#[repr(C)]`
+crates.io lacks until then. That script refuses a version crates.io holds with other contents,
+and a new one whose ABI number crates.io holds with another [`abi.txt`](runtime/std/abi.txt).
+`just ci` asks no registry: [`sh/frozen.py`](/sh/frozen.py) refuses a change to what cargo
+packages under the version the `release` branch holds, or a version older than it, and
+`std.py --release` a changed `abi.txt` within that version's ABI number. `abi.txt` holds the `#[repr(C)]`
 items the crate defines, which `tests/abi.rs` checks against its source and its minor
 version against `ABI`. rust2's own exports, through `just` and the tests, build with the
 checkout's runtime, which crates.io may not hold yet: `RUST2_STD`, a path to it, patches it
@@ -2272,9 +2274,17 @@ target but wasm32's, whose layouts its TypeScript reads.
   run on a worker; what a home's call queues for JavaScript, such as a wake its poll makes,
   runs before the call returns, so a future progresses only as JavaScript awaits, and a
   future's `cancel()` outside its own poll waits for the home to drop it, so what it
-  borrowed is free once it returns, as on the web. A call into Rust that pends keeps the event loop alive. The first
-  environment to load the addon keeps it for the process's life: any other's load, such as
-  a worker's, throws, even once the first has exited.
+  borrowed is free once it returns, as on the web. A call into Rust that pends keeps the event loop alive.
+- **Environments**: each Node environment that loads the addon, such as a `worker_threads`
+  worker's, gets its own scratch memory, handle table, imports, worker threads, and queue,
+  which its exit frees. Its tokens come in blocks of 2^20 the addon hands it, never reused,
+  so a token names its environment: a call or wake through it from any thread reaches that
+  environment's JavaScript thread, and a call once that environment exited fails, while a
+  wake, waker drop, or free reaching it as it exits, such as a terminated worker's, is
+  dropped. Each
+  thread holds one live environment, and a second copy of the binding in one throws. A
+  Rust value still in an exited environment's table leaks, since its drop may call into
+  JavaScript that is gone.
 
 ## Tests
 
@@ -2358,7 +2368,8 @@ throw or abort with its message, as the web's must. tsc checks it first, without
 region of `targets`, whose items a binding of native targets lacks. Its `threads` case runs
 what the web's module has none of: a kept and a lent closure called on another thread, a
 send and a wake from one, an implementation called from a thread the call joins and from
-one that calls while JavaScript idles, and a returned waker's wake and close.
+one that calls while JavaScript idles, and a returned waker's wake and close. Its `workers` case runs those calls in 4 workers at
+once beside the main thread, then in a fresh worker once they exit.
 `tests/api.py` runs the script through the Python, in CPython's development mode with
 warnings as errors, checks its futures the same way, what frees an object or bytes nobody
 closed, and the values Python's types bound, and breaks each runtime check, which must raise or

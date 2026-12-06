@@ -142,7 +142,7 @@ pub fn fetch(index: &Index, cache: &Path, name: &str, entry: &Entry) -> Result<V
 
 /// Unpack a `.crate` whose entries all sit under `prefix/` into `dest`, refusing any entry
 /// that is not a plain file or directory or that would land outside `dest`.
-fn unpack(bytes: &[u8], prefix: &str, dest: &Path) -> Result<BTreeSet<String>> {
+pub fn unpack(bytes: &[u8], prefix: &str, dest: &Path) -> Result<BTreeSet<String>> {
 	let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(bytes));
 	let mut files = BTreeSet::new();
 	let mut total = 0u64;
@@ -171,6 +171,12 @@ fn unpack(bytes: &[u8], prefix: &str, dest: &Path) -> Result<BTreeSet<String>> {
 				let target = dest.join(&inner);
 				std::fs::create_dir_all(target.parent().expect("a file has a directory"))?;
 				std::fs::write(&target, contents)?;
+				// A build script may run a script it ships directly.
+				#[cfg(unix)]
+				if entry.header().mode()? & 0o111 != 0 {
+					use std::os::unix::fs::PermissionsExt;
+					std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o755))?;
+				}
 				let name = inner
 					.to_str()
 					.with_context(|| format!("entry {} is not UTF-8", path.display()))?;

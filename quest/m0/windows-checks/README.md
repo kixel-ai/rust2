@@ -24,7 +24,7 @@ Measured on this epic's Windows 11 host on 2026-12-05 at `23b1338a`, without SSH
 | quest | `quest check` flags every `.claude/skills` stub | the host's quest is 0.36.0, but `flake.lock` pins 0.37.0 | fixed by `mise.windows.toml` |
 | sh | `dispatch.test.py` hangs, at 13 s a test before that | the tests build `PATH` with `:` and leave lane loops behind on timeout | [dispatch](/quest/m0/windows-checks/dispatch.md) |
 | package | 13 of 157 tests error | `deno`, `go` and `dotnet` are missing, and a Swift test assumes `/` | [package](/quest/m0/windows-checks/package.md) |
-| release | its tests don't compile | `std::os::unix` in `release/tests/plan.rs`, and 7 publish and `run` tests fail | [release](/quest/m0/windows-checks/release.md) |
+| release | passes once `cargo-semver-checks` is on `PATH` | the dev shell's `cargo-semver-checks`, which 47 plan tests run | fixed by `mise.windows.toml` |
 | kla | passes in 6 s | | none |
 | driver | passes in 19 s, warm | | none |
 | ffi | the check refuses, and the tests hang | rust2-ir's stable check reads the root's nightly `rustc`. 18 `api_*` fixtures time out at 600 s together, though `api_c` alone fails in 50 s with `cc is not on PATH`. `lock` compares `\` paths with `/`. `moq-c` needs `cc` | [ffi-harness](/quest/m0/windows-checks/ffi-harness.md), then the language quests |

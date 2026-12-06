@@ -1301,68 +1301,49 @@ def std_go_files(base=None):
                                             capture_output=True).stdout for path in listed}
 
 
-def std_released(language, version):
-    """Whether std.yml has released `version` of `language`'s std package, which then never
-    changes: by the tag it pushes for C, Dart, and Go, which pins what a registry serves, and for
-    Swift in its own repository, which SwiftPM resolves, or by the registry holding it."""
-    tags = {"c": f"rust2-std-c-v{version}", "dart": f"rust2-std-dart-v{version}", "go": std_go_tag(version)}
-    if language in tags:
-        return bool(output("git", "ls-remote", "--tags", STD_REPO, f"refs/tags/{tags[language]}").strip())
-    if language == "swift":
-        return bool(output("git", "ls-remote", "--tags", f"https://github.com/{STD_SWIFT_REPO}.git",
-                           f"refs/tags/{version}").strip())
-    if language == "csharp":
-        index = fetch_found("https://api.nuget.org/v3-flatcontainer/rust2.std/index.json")
-        return index is not None and version.lower() in json.loads(index)["versions"]
-    if language == "kotlin":
-        path = "/".join([*STD_MAVEN_GROUP.split("."), STD_MAVEN_ARTIFACT, version, f"{STD_MAVEN_ARTIFACT}-{version}.pom"])
-        # Central itself too, as Google's mirror lags it by hours.
-        return any(fetch_found(f"{host}/{path}") is not None for host in (CENTRAL, "https://repo1.maven.org/maven2"))
-    if language == "python":
-        return any(name.startswith(f"rust2_std-{version}-") for name in pypi_files(STD_PYTHON))
-    raise SystemExit(f"no registry is known for the {language} std package")
-
-
-def std_check(base=None):
-    """Each std package's version, which fails off its ABI's line, and, given a git `base`, as
-    `just ci` passes the merge base, below the base's version, or at a released one with a
-    package other than the base's builder makes, or Go's module with other files: a change to
-    what a released package ships, its files, licenses, or metadata, needs its next patch. Main
-    changes an unreleased version freely, as std.yml publishes only when dispatched."""
+def std_check(release=None):
+    """Each std package's version, which fails off its ABI's line, and, given git ref `release`,
+    as `just ci` passes `origin/release`, below the version `release` holds, or at that version
+    with a package other than `release`'s builder makes, or Go's module with other files: a
+    change to what a release ships, its files, licenses, or metadata, needs its next patch. A
+    version `release` lacks changes freely, as only `release` publishes."""
     versions = {language: std_version(language) for language in sorted([*STD_FILES, *STD_EXPORTED, "go"])}
     std_go_check()
-    if base is None:
+    if release is None:
         return versions
-    found = subprocess.run(["git", "show", f"{base}:{STD_VERSIONS.relative_to(ROOT).as_posix()}"], cwd=ROOT,
+    # A missing ref would pass every version as unreleased.
+    if subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{release}^{{commit}}"], cwd=ROOT,
+                      capture_output=True).returncode:
+        raise SystemExit(f"{release} names no commit")
+    found = subprocess.run(["git", "show", f"{release}:{STD_VERSIONS.relative_to(ROOT).as_posix()}"], cwd=ROOT,
                            capture_output=True)
     before = json.loads(found.stdout) if found.returncode == 0 else {}
     for language in versions:
         if language in before and std_parts(language, versions[language]) < std_parts(language, before[language]):
             raise SystemExit(f"the {language} std package's version, {versions[language]}, is older than "
-                             f"{before[language]} at {base}")
+                             f"{before[language]}, which {release} holds")
     if "web" in STD_EXPORTED and "web" in before:
-        std_web_check(base, versions["web"], before["web"])
+        std_web_check(release, versions["web"], before["web"])
     unchanged = [language for language in STD_FILES if before.get(language) == versions[language]]
     with tempfile.TemporaryDirectory() as tmp:
-        theirs = std_built_at(base, Path(tmp)) if unchanged else {}
+        theirs = std_built_at(release, Path(tmp)) if unchanged else {}
         for language in unchanged:
             ours = STD_PACKAGES[language](Path(tmp) / "ours")
             if language not in theirs:
-                raise SystemExit(f"the builder at {base} writes no {language} std package, whose version there is "
+                raise SystemExit(f"the builder at {release} writes no {language} std package, whose version there is "
                                  f"{versions[language]}")
             changed = sorted(path for path, (a, b) in package_files(ours, theirs[language]).items() if a != b)
             # An archive changes with its bytes, metadata and all, which a registry hashes; a
             # directory, as pub packs it, with its files.
-            if ((changed or (not ours.is_dir() and ours.read_bytes() != theirs[language].read_bytes()))
-                    and std_released(language, versions[language])):
-                raise SystemExit(f"the {language} std package changes since {base} ({', '.join(changed)}) under "
-                                 f"its released version there, {versions[language]}: bump its patch in {STD_VERSIONS}")
+            if changed or (not ours.is_dir() and ours.read_bytes() != theirs[language].read_bytes()):
+                raise SystemExit(f"the {language} std package changes ({', '.join(changed)}) under {versions[language]}, "
+                                 f"the version {release} holds: bump its patch in {STD_VERSIONS}")
     if before.get("go") == versions["go"]:
-        ours, theirs = std_go_files(), std_go_files(base)
+        ours, theirs = std_go_files(), std_go_files(release)
         changed = sorted(name for name in ours.keys() | theirs.keys() if ours.get(name) != theirs.get(name))
-        if changed and std_released("go", versions["go"]):
-            raise SystemExit(f"the go std package changes since {base} ({', '.join(changed)}) under its released "
-                             f"version there, {versions['go']}: bump its patch in {STD_VERSIONS}")
+        if changed:
+            raise SystemExit(f"the go std package changes ({', '.join(changed)}) under {versions['go']}, the version "
+                             f"{release} holds: bump its patch in {STD_VERSIONS}")
     return versions
 
 
@@ -1376,33 +1357,27 @@ STD_WEB_RECORD = ("web.d.ts", "web.json")
 STD_EXPORTED = ("web",)
 
 
-def std_web_check(base, version, previous):
-    """Fail if `@rust2/std` at `version` packs other files than the base's record of `previous`,
-    its version at `base`, under that version once npm holds it, or if its declarations break a
-    caller of the newest version npm holds on its ABI's line, which a new patch may not."""
+def std_web_check(release, version, previous):
+    """Fail if `@rust2/std` at `version` packs other files than git ref `release`'s record of
+    `previous`, its version there, under that version, or if its declarations break a caller of
+    `previous` on its ABI's line, which a new patch may not."""
     ours = {name: (STD_WEB / name).read_bytes() for name in STD_WEB_RECORD}
     theirs = {}
     for name in STD_WEB_RECORD:
         path = (STD_WEB / name).relative_to(ROOT).as_posix()
-        found = subprocess.run(["git", "show", f"{base}:{path}"], cwd=ROOT, capture_output=True)
+        found = subprocess.run(["git", "show", f"{release}:{path}"], cwd=ROOT, capture_output=True)
         if found.returncode != 0:
-            raise SystemExit(f"{base} names the web std package's version, {previous}, without its record {path}")
+            raise SystemExit(f"{release} names the web std package's version, {previous}, without its record {path}")
         theirs[name] = found.stdout
     if ours == theirs:
         return
-    abi = std_parts("web", version)[0]
-    npm = std_npm_versions()
-    released = sorted((v for v in npm if re.fullmatch(rf"0\.{abi}\.(0|[1-9][0-9]*)", v)), key=lambda v: int(v.split(".")[2]))
-    if version == previous and version in released:
+    if version == previous:
         changed = sorted(name for name in STD_WEB_RECORD if ours[name] != theirs[name])
-        raise SystemExit(f"the web std package changes since {base} ({', '.join(changed)}) under its released version "
-                         f"there, {version}: bump its patch in {STD_VERSIONS}")
-    # Against what callers hold, not the base's, which may add what no release has yet.
-    if released:
-        newest = released[-1]
-        declarations = std_npm_declarations(newest, npm[newest])
-        if ours["web.d.ts"] != declarations:
-            std_web_compatible(declarations, ours["web.d.ts"], f"the web std package {version}", f"{newest}'s on npm")
+        raise SystemExit(f"the web std package changes ({', '.join(changed)}) under {version}, the version {release} "
+                         f"holds: bump its patch in {STD_VERSIONS}")
+    if std_parts("web", version)[0] == std_parts("web", previous)[0] and ours["web.d.ts"] != theirs["web.d.ts"]:
+        std_web_compatible(theirs["web.d.ts"], ours["web.d.ts"], f"the web std package {version}",
+                           f"{previous}'s, which {release} holds")
 
 
 def std_web_record(tarball, what, update=False):
@@ -1460,11 +1435,6 @@ def std_npm_tarball(version, hosted):
     if algorithm != "sha512" or base64.b64encode(hashlib.sha512(tarball).digest()).decode() != digest:
         raise SystemExit(f"npm's {STD_NAME} {version} tarball does not match its integrity {hosted['dist']['integrity']}")
     return tarball
-
-
-def std_npm_declarations(version, hosted):
-    """The declarations of npm's `version`, by `hosted`, its metadata."""
-    return std_web_files(std_npm_tarball(version, hosted), f"npm's {STD_NAME} {version}")["web.d.ts"]
 
 
 def std_npm_versions():
@@ -2031,7 +2001,11 @@ def std_central():
     """`new` if Central serves no POM of this checkout's Kotlin std package's version, which
     std.yml then builds and publishes, or else `published`: its classes, which a newer compiler
     would compile to other bytes, are never rebuilt once published."""
-    return "published" if std_released("kotlin", std_version("kotlin")) else "new"
+    version = std_version("kotlin")
+    path = "/".join([*STD_MAVEN_GROUP.split("."), STD_MAVEN_ARTIFACT, version, f"{STD_MAVEN_ARTIFACT}-{version}.pom"])
+    # Central itself too, as Google's mirror lags it by hours.
+    found = any(fetch_found(f"{host}/{path}") is not None for host in (CENTRAL, "https://repo1.maven.org/maven2"))
+    return "published" if found else "new"
 
 
 def std_central_published():
@@ -5924,7 +5898,7 @@ def main():
     p = sub.add_parser("std", help="write rust2-std's binding packages, or check their versions")
     action = p.add_mutually_exclusive_group(required=True)
     action.add_argument("--out", help="the directory each language's package goes under, each printed")
-    action.add_argument("--check", action="store_true", help="check each package's version, and against --base's package")
+    action.add_argument("--check", action="store_true", help="check each package's version, and against --release's package")
     action.add_argument("--web", metavar="OUT", help="pack @rust2/std, which every web, Node, and React Native binding imports, "
                         "for npm under OUT, with this checkout's exporter")
     action.add_argument("--record", metavar="TARBALL", help="fail unless the @rust2/std npm TARBALL packs the files "
@@ -5942,7 +5916,8 @@ def main():
     action.add_argument("--pypi", metavar="WHEEL", help="print new if PyPI lacks the Python package's WHEEL, or published "
                         "if it hosts the same bytes")
     action.add_argument("--tag", action="store_true", help="print the git tag that publishes the Go package, and its module path")
-    p.add_argument("--base", help="with --check, the git ref whose versions and files it must not reuse")
+    p.add_argument("--release", help="with --check, the git ref, origin/release in `just ci`, whose versions it must "
+                   "not regress and whose packages it must not change under the same version")
     p.add_argument("--language", choices=sorted([*STD_FILES, "go"]),
                    help="with --out, write only this language's package; with --published, check only it")
     p.add_argument("--local", action="store_true", help="with --maven, list the version in maven-metadata.xml, as a local "
@@ -6055,8 +6030,8 @@ def main():
     elif args.command == "consume-python":
         consume_python(args.check, args.native, args.module)
     elif args.command == "std":
-        if args.base and not args.check:
-            raise SystemExit("--base goes with --check")
+        if args.release and not args.check:
+            raise SystemExit("--release goes with --check")
         if args.language and not (args.out or args.published):
             raise SystemExit("--language goes with --out or --published")
         if args.out and args.language == "go":
@@ -6075,7 +6050,7 @@ def main():
         elif args.web:
             report_sizes(f"{STD_NAME} npm package", [std_package(args.web)], "npm")
         elif args.check:
-            for language, version in std_check(args.base).items():
+            for language, version in std_check(args.release).items():
                 print(f"{language} {version}")
         elif args.published:
             print("\n".join(std_published(args.published, [args.language] if args.language else ("c", "python", "swift"))))
