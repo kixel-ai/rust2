@@ -8,14 +8,15 @@ manifests and `Cargo.lock`, [`publish`](#publish) uploads, tags, and releases a 
 crates, and [`run`](#run) drives all three as a release branch's one CI step.
 
 ```bash
-rust2-release plan [--json] [--manifest-path PATH] [--index URL|DIR]
+rust2-release plan [--json] [--candidate REV] [--manifest-path PATH] [--index URL|DIR]
 rust2-release bump [--json] [--manifest-path PATH] [--index URL|DIR]
 rust2-release publish [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
 rust2-release run --bot LOGIN [--dry-run] [--json] [--manifest-path PATH] [--index URL]
 ```
 
 `--index` reads published versions and archives from another sparse index, or a directory in its
-layout with its own `config.json`. Planning never writes to the repository or its `.git/config`.
+layout with its own `config.json`. Planning never writes to the repository or its `.git/config`,
+but for [`--candidate`](#plan---candidate)'s trial merge.
 
 ## What it plans
 
@@ -60,7 +61,7 @@ layout with its own `config.json`. Planning never writes to the repository or it
 - **Conservative attribution**: an unchanged crate never takes a breaking floor, and a clean
   revert plans nothing. Attribution is by key, not value, so a breaking edit, its revert, and a
   different surviving edit to the same file, listing, manifest, or inherited key in one window
-  still count the breaking commit: one human-reviewed Release PR rather than a missed one.
+  still count the breaking commit: an over-reported break rather than a missed one.
 - **Hand bumps**: a manifest version above the published one is kept unless a rule needs more.
   A group's members are bumped together, since their manifests must share one `MAJOR.MINOR`.
 - **Groups**: a member below the highest line any member reaches moves to that line's `.0`, so a
@@ -111,7 +112,7 @@ layout with its own `config.json`. Planning never writes to the repository or it
     declaration of the same rename, as when it moved to another target's table), breaks the crate
     when it no longer accepts a SemVer line it accepted, whether or not that line has a release yet.
     It need not be the declaration that supplies the exposed version, so a narrowed private alias
-    over-reports a major, which the Release PR gate then checks, while a removed declaration reports
+    over-reports a major, which the promotion's preview shows its reviewer, while a removed declaration reports
     nothing. Two narrower cases can still miss a break
     ([#1352](https://github.com/kixel-ai/rust2/issues/1352)): bounds of one trait whose arguments
     share last path segments (`Handle<inbound::Frame, _>` and `Handle<outbound::Frame, _>`) share a
@@ -123,12 +124,12 @@ layout with its own `config.json`. Planning never writes to the repository or it
     configuration can fail published code.
 
 All rules run in one fixed-point solver, so planning the plan's own result again changes nothing.
-A Release PR is needed (`requires_gate`) when any crate's next version is a minor, major, or
-incompatible jump over its published one, or a first release (`new`): crates.io Trusted
-Publishing can be configured only for a crate that already exists, so a new crate's first version
-publishes with a token, after which its trusted publisher is registered and OIDC publishing
-resumes. Otherwise the release is patch-only. Prereleases are
-not planned: a next version already on crates.io, yanked or a prerelease, is an error.
+Every bump releases the same way, breaking ones included: merging a promotion into the release
+branch is the human gate, and [`plan --candidate`](#plan---candidate) shows that merge's bumps
+before it lands. A first release (`new`) publishes with a token, since crates.io Trusted
+Publishing can be configured only for a crate that already exists; its trusted publisher is then
+registered and OIDC publishing resumes. Prereleases are not planned: a next version already on
+crates.io, yanked or a prerelease, is an error.
 
 ## Configuration
 
@@ -140,7 +141,7 @@ None is needed. A workspace may add, in its root `Cargo.toml`:
 groups = { kuic = ["kuic", "kuic-sock", "kongest"], kio = ["kio", "kio-macros"] }
 # Run by the bumper after it edits manifests.
 post-bump = ["just", "rs", "cargo-nix"]
-# Run by `run` before a direct patch push and before publishing any batch.
+# Run by `run` before each push and before publishing any batch.
 pre-release = ["quest", "check", "--release"]
 # An external API checker, for what rustdoc cannot see.
 check = ["just", "api-diff", "--json"]
@@ -158,7 +159,7 @@ and `breaks`, allowed only with `major`, lists what broke for the release notes.
 `patch` takes a patch, a `major` an incompatible bump. Any other exit, output that is not this
 JSON, or a package that is not a publishable workspace member fails the plan: a checker that exits
 nonzero on a break, as `just api-diff --deny` and `rust2-ffi --baseline` do, needs a mode or a
-wrapper that reports the break this way instead, so the break gates a Release PR rather than
+wrapper that reports the break this way instead, so the break raises the bump rather than
 aborting the release.
 
 An unknown key, a group naming a crate that is not a published member or is in two groups, or a
@@ -168,7 +169,6 @@ group whose members' manifests differ in `MAJOR.MINOR` is an error.
 
 ```json
 {
-  "requires_gate": false,
   "crates": [{
     "name": "moq-relay", "group": null,
     "published": "0.17.18", "current": "0.17.18", "next": "0.17.19",
@@ -186,8 +186,10 @@ group whose members' manifests differ in `MAJOR.MINOR` is an error.
 ```
 
 `kind` is `none`, `patch`, `minor`, `major`, or `new` (never published: the manifest's version
-publishes as is). `requirement_updates` lists `{dependency, req, version}`. `api_checked` says the
-API checks ran on the crate, and `breaks` lists each break they or `check` found as
+publishes as is). `breaking` says `next` is SemVer-incompatible with `published` (on `0.x` a
+minor is), so its callers need migration notes; a first release breaks no one.
+`requirement_updates` lists `{dependency, req, version}`. `api_checked` says the API checks ran
+on the crate, and `breaks` lists each break they or `check` found as
 `{source, id, message, items}`: `source` is `cargo-semver-checks` (with the lint's `id`, its
 title as `message`, and each `items` entry naming an item and its file and line, relative to the
 crate), `feature`, `public-dependency`, `library` (the library target was removed), or
@@ -196,6 +198,18 @@ the pull request its subject names as `(#N)`. Planning stays credential-free, so
 pull request: the step that writes release notes or `MIGRATE.md` fetches each
 `pr`'s description for its `## Impact` section, or reads the commit's own body by `sha` when `pr`
 is null, as for a direct push or a cherry-pick.
+
+## `plan --candidate`
+
+`plan --candidate <rev>` plans what promoting `<rev>` (such as `origin/main`) into the release
+branch checked out at `HEAD` would release, before anyone merges it: a trial merge of the two,
+`git merge-tree --write-tree` for the tree and `git commit-tree` for an unreferenced merge commit
+with `HEAD` and `<rev>` as parents, checked out in a scratch worktree that builds into the
+workspace's own target directory. The history scan so sees `<rev>`'s commits, `!:` subjects
+included, and the API checks see the merged tree. A conflicting merge is an error naming the
+conflicted paths. Only committed changes count, and no crate lists the trial merge among its
+`commits`, since nothing could cite it. It writes only the merge's objects, which nothing
+references, and the worktree, which it removes.
 
 ## `bump`
 
@@ -267,25 +281,21 @@ commit outside that history, or one the repository lacks, is skipped with a warn
 
 ## `run`
 
-`run` is the release branch's one entry point, such as `stable`'s, run by CI on each push to it.
+`run` is the release branch's one entry point, such as `release`'s, run by CI on each push to it.
 It releases the branch checked out at `HEAD` in three steps:
 
 1. **Finish recorded batches.** Each release commit carries `.rust2-release.json` at the
    workspace root, the authoritative record of its batch:
 
    ```json
-   {"base_sha": "<the branch commit it was planned from>", "gated": false,
+   {"base_sha": "<the branch commit it was planned from>",
     "crates": [{"name": "moq-relay", "version": "0.17.19"}, {"name": "kuic", "version": "0.3.0"}]}
    ```
 
    `run` walks the branch's first-parent commits that changed the record, newest first, and
-   trusts one only when GitHub says the release itself made it:
-   - `gated: false`: a single-parent commit whose first parent is `base_sha`, authored by the
-     `--bot` account, that no pull request into the branch landed.
-   - `gated: true`: the merge commit (merge or squash) of a merged pull request into the branch
-     that the `--bot` account opened from `rust2-release/<branch>`, whose first parent is
-     `base_sha`. A Release PR merged after the branch moved is not trusted, and is planned anew.
-
+   trusts one only when GitHub says the release itself made it: a single-parent commit whose
+   parent is `base_sha`, authored by the `--bot` account, that no pull request into the branch
+   landed (a rebase merge keeps a commit's author).
    An untrusted or unparsable record is skipped with a warning; the plan from `HEAD` covers its
    changes, so a promotion that edits the record or bumps by hand never skips the API checks.
    Each trusted batch missing an upload, its tag at its own commit, or its GitHub Release is
@@ -295,29 +305,26 @@ It releases the branch checked out at `HEAD` in three steps:
    [`bump`](#bump) does, then write the record of each crate whose next version is not published,
    and commit both as `--bot` (its `noreply` email, so GitHub maps it to the account). Nothing to
    release ends the run.
-3. **Release it.**
-   - Patch-only (`requires_gate` false): the `pre-release` gate, a plain push of the commit to the
-     branch (never forced: if the branch moved, the push fails and the next run plans from its new
-     head), the gate again, then [`publish`](#publish) at the commit. No pull request is opened.
-   - Gated: force-push the commit to `rust2-release/<branch>` and open a Release PR into the
-     branch, or update the open one. An open Release PR whose record matches the new one, same
-     base and batch, is left alone, so commits added to it (such as `MIGRATE.md`) stay. Its
-     description shows the plan and its breaks; only the record in the branch publishes. Merging
-     it lands the record, and the next run publishes the merge commit in step 1.
+3. **Release it**, breaking bumps and first releases alike: the `pre-release` gate, run in the
+   committed release's worktree (into the workspace's target directory) so it checks what ships
+   and nothing it writes ships, a plain push
+   of the commit to the branch (never forced: if the branch moved, the push fails and the next
+   run plans from its new head), the gate again, then [`publish`](#publish) at the commit. If
+   publishing fails after the push, the next run finishes the batch in step 1.
 
-`--dry-run` does all of it but pushing, opening or updating pull requests, and publishing, running
-the gate where a real run would. `--json` prints the plan from `HEAD` on stdout, for a step that
-writes `MIGRATE.md` onto the Release PR.
+`--dry-run` does all of it but pushing and publishing, running the gate where a real run would.
+`--json` prints the plan from `HEAD` on stdout.
 
 `run` needs a branch checked out (not a detached `HEAD`) with its full history and tags, `origin`
-pushable by the bot, `GITHUB_REPOSITORY` and `GITHUB_TOKEN` (the bot's) once it reads or opens pull
-requests, and what [`publish`](#publish) needs. A minimal workflow:
+pushable by the bot, `GITHUB_REPOSITORY` and `GITHUB_TOKEN` (the bot's) once it reads commits or
+releases, `CARGO_REGISTRY_TOKEN` for a first release, and what [`publish`](#publish) needs. A
+minimal workflow:
 
 ```yaml
 name: release
 on:
   push:
-    branches: [stable]
+    branches: [release]
 concurrency: release
 jobs:
   release:
@@ -332,7 +339,7 @@ jobs:
           private-key: ${{ secrets.RELEASE_APP_KEY }}
       - uses: actions/checkout@v5
         with:
-          ref: stable
+          ref: release
           fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
       - uses: dtolnay/rust-toolchain@stable
@@ -343,5 +350,5 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 ```
 
-The App must be a bypass actor of the branch's ruleset, so its patch commit lands without a pull
-request, and `concurrency` serializes runs so two never release one batch.
+The App must be a bypass actor of the branch's ruleset, so its release commit lands without a
+pull request, and `concurrency` serializes runs so two never release one batch.

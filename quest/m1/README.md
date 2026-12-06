@@ -50,6 +50,7 @@ one gated Release PR on `stable` for minor/major cuts (with `quest` generating `
 per-crate `CHANGELOG.md` deleted). Cross-repo adoption is tracked in [kixel-ai/quest#1296](https://github.com/kixel-ai/quest/issues/1296)
 and [moq-dev/moq#10400](https://github.com/moq-dev/moq/issues/10400) after `quest`'s `rind` stable-branch spike lands.
 Rejected: building in `quest` in TypeScript; keeping stock `release-plz`; blocking `quest`'s `rind` spike; deferring to m3; drop.
+Superseded 2026-12-05 (agent, maintainer-authorized `/quest-plan` of release cutting, following [kixel-ai/quest#1376](https://github.com/kixel-ai/quest/pull/1376)): every bump, breaking ones included, publishes by the direct push to `release`, with no Release PR; merging the promotion is the human gate, and `plan --candidate` previews it.
 
 Decided 2026-12-03 (maintainer, `/quest-plan` in rust2): ✅ [runtime-checked references and lazy iterators](/quest/m1/ffi-refs/README.md) join m1 as a spike-first epic replacing `quest/m1/ffi-iterator-laziness.md` (closed [kixel-ai/rust2#1282](https://github.com/kixel-ai/rust2/pull/1282) and [kixel-ai/rust2#1314](https://github.com/kixel-ai/rust2/issues/1314)), alongside [the `borrow_arc` fix](https://github.com/kixel-ai/rust2/pull/1320) in m0 for the pre-existing published `!Sync`-lender data race on `main`. Rejected: keeping PR #1282's pull handles and `collect()`; implementing `Ref<T>`/`RefMut<T>` without a spike; drop.
 
