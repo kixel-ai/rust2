@@ -12,12 +12,15 @@ import {
 	bytesFromLender,
 	bytesIsLent,
 	bytesRelease,
+	callCancel,
 	Cancelled,
 	failed,
 	i64OfBig,
+	registerCall,
 	statusError,
 	u64Of,
 	u64OfBig,
+	unregisterCall,
 	type Call,
 	type Duration,
 	type f32,
@@ -1202,7 +1205,7 @@ type Foreign = {
  */
 export function futurePrepare(promise: Promise<unknown>, payload = false): Foreign {
 	const f: Foreign = { given: false, done: false, failed: undefined, wake: NULL, drop: NULL, data: NULL, payload, rejected: false, settled: undefined };
-	if (calls.has(promise)) f.call = promise as Call<unknown>;
+	if (callCancel(promise) !== undefined) f.call = promise as Call<unknown>;
 	promise.then(
 		(v) => settle(f, false, v),
 		(e) => settle(f, true, e),
@@ -1217,7 +1220,7 @@ export function futurePut(dst: number, f: Foreign): void {
 	const t = give(f, () => {
 		f.done = true;
 		release(f);
-		f.call?.cancel();
+		if (f.call) callCancel(f.call)?.();
 	});
 	addrPut(dst, fn.poll);
 	addrPut(dst + WORD, fn.free);
@@ -1375,8 +1378,8 @@ function rust2(extra: Record<string, (...args: number[]) => unknown>): Record<st
 // Futures: a call into Rust's async API polls its future once as it is made, and again on a
 // microtask each time Rust wakes it, never inside the wake.
 
-/** The calls pending in Rust, by their promise. */
-const calls = new Map<Promise<unknown>, Pending<unknown>>();
+/** The number of pending calls, which keep the Node event loop alive. */
+let pendingCalls = 0;
 
 /** A future in Rust that pended, until it finishes. */
 class Pending<T> {
@@ -1436,8 +1439,8 @@ class Pending<T> {
 		if (this.f === 0) return;
 		const f = this.f;
 		this.f = 0;
-		calls.delete(this.promise);
-		if (calls.size === 0) pends(false);
+		unregisterCall(this.promise);
+		if (--pendingCalls === 0) pends(false);
 		wakes.delete(this.t);
 		if (!live()) return;
 		const m = enter();
@@ -1464,14 +1467,13 @@ export function pending<T>(f: number, poll: (f: number, waker: number) => [boole
 		p.resolve = resolve;
 		p.reject = reject;
 	}) as Call<T>;
-	promise.cancel = () => {
+	p.promise = promise;
+	registerCall(promise, () => {
 		if (p.f === 0 || p.cancelled) return;
 		p.cancelled = true;
 		if (!p.polling) p.cancel();
-	};
-	p.promise = promise;
-	calls.set(promise, p as Pending<unknown>);
-	if (calls.size === 1) pends(true);
+	});
+	if (++pendingCalls === 1) pends(true);
 	p.t = fresh();
 	wakes.set(p.t, p.wake);
 	p.step();

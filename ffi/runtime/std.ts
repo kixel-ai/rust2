@@ -518,6 +518,24 @@ export function statusError(n: number, what: string): Error {
 
 // Futures.
 
+const calls = new WeakMap<Promise<unknown>, () => void>();
+
+/** Install a pending call's cancellation and keep the original closure. */
+export function registerCall(call: Call<unknown>, cancel: () => void): void {
+	call.cancel = cancel;
+	calls.set(call, cancel);
+}
+
+/** Remove a call when its Rust future finishes. */
+export function unregisterCall(call: Promise<unknown>): void {
+	calls.delete(call);
+}
+
+/** Find a pending call's original cancellation across binding runtimes. */
+export function callCancel(promise: Promise<unknown>): (() => void) | undefined {
+	return calls.get(promise);
+}
+
 /** The `Call` of a future ready at its first poll, with `value`. */
 export function ready<T>(value: T): Call<T> {
 	const promise = Promise.resolve(value) as Call<T>;

@@ -256,6 +256,12 @@ export declare function bytesClosed(b: Bytes): boolean;
 export declare function bytesCopy(b: Bytes): Uint8Array | undefined;
 /** A binding runtime's only: the error of the call `what`, which failed a run-time check with status `n`. */
 export declare function statusError(n: number, what: string): Error;
+/** Install a pending call's cancellation and keep the original closure. */
+export declare function registerCall(call: Call<unknown>, cancel: () => void): void;
+/** Remove a call when its Rust future finishes. */
+export declare function unregisterCall(call: Promise<unknown>): void;
+/** Find a pending call's original cancellation across binding runtimes. */
+export declare function callCancel(promise: Promise<unknown>): (() => void) | undefined;
 /** The `Call` of a future ready at its first poll, with `value`. */
 export declare function ready<T>(value: T): Call<T>;
 /** The `Call` of a future whose first poll failed with `error`. */
