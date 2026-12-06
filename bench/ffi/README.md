@@ -1713,6 +1713,17 @@ individual package against its registry cap. [Nightly artifacts](https://github.
 The binding and eight Go archive ZIPs total 118.43 MiB. The JSR Wasm module
 uses 11.68 MiB. The npm copy retains the function names for symbolized debugging.
 
+The moq pin refresh in [kixel-ai/rust2#1284](https://github.com/kixel-ai/rust2/pull/1284), 919 moq commits, grew the JSR package to 18.33 MiB (91.63%).
+At rust2 `a704207e3`, packaging the stand-in from the old pin (`1aa86d5e`) and the new one (`ad55afde`) gave:
+
+| moq pin | JSR package | Wasm module | Files |
+|---|---:|---:|---:|
+| `1aa86d5e` | 16.07 MiB (80.37%) | 11.69 MiB | 493 |
+| `ad55afde` | 18.33 MiB (91.63%) | 13.14 MiB | 537 |
+
+rust2's own changes over the range added nothing, and the module still builds at `opt-level = "s"` with symbols stripped, so the growth is moq's.
+The stand-in's nightly alert sits at 95% until [moq-packages](/quest/m1/ffi-rs/moq-packages.md) splits it per crate.
+
 ## BoltFFI comparison
 
 The targets. Before forking UniFFI, moq compared it with [BoltFFI](https://github.com/boltffi/boltffi) 0.31.1 on a slice of moq-ffi bound by each generator, measured from Python and Kotlin with a Rust floor.

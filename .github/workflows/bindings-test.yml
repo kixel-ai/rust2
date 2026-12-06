@@ -70,7 +70,9 @@ jobs:
     name: moq stand-in
     uses: ./.github/workflows/bindings.yml
     with:
-      size-limit-percent: ${{ inputs.size-limit-percent }}
+      # At least 95: moq's own growth carries its one JSR package past 90% (bench/ffi/README.md's
+      # size gate) until quest/m1/ffi-rs/moq-packages.md splits it per crate.
+      size-limit-percent: ${{ inputs.size-limit-percent < 95 && 95 || inputs.size-limit-percent }}
       checkout-std: true
       manifest-path: ffi/.work/moq-ffi/Cargo.toml
       python-check: ffi/moq/moq.py
