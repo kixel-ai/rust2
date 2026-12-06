@@ -20,7 +20,7 @@ use std::fmt::Write;
 
 use crate::abi::{self, Abi, Ty, pascal};
 use crate::c::strip_refs;
-use crate::ir::{Closure, Family, Function, Int, Type};
+use crate::ir::{Closure, Family, Function, FutureOutput, Int, Type};
 use crate::web::{field_names, lends, method_names, undefinable, variant_fields};
 
 const RUNTIME: &str = include_str!("../runtime/rt.jsi.hpp");
@@ -1140,6 +1140,15 @@ impl Gen<'_> {
 					call.gives.push(format!("{} = f.future({v});", self.decl(c, &a)));
 					call.args.push(a);
 				}
+				// A promise whose value, once Rust's poll is ready, the module sets in its slot.
+				(Type::ValueFuture(output), c) => {
+					let poll = self.value_future(output);
+					call.gives.push(format!(
+						"c_foreign_future {a}f = f.future({v}, false, true);\n{} = {{&{poll}, {a}f.free, {a}f.data}};",
+						self.decl(c, &a)
+					));
+					call.args.push(a);
+				}
 				// A promise whose value or rejection, kept with its future, becomes the payload.
 				// Made in the call itself, once every argument converted: the frame frees only the
 				// future it staged.
@@ -1482,6 +1491,67 @@ impl Gen<'_> {
 		let body = self.trampoline(&c_ret, "a closure", &lines.join("\n"));
 		self.define(&name, proto.clone(), format!("{proto} {{\n{}\n}}\n\n", indent(&body)));
 		name
+	}
+
+	/// The poll of a future of a value of `output`, defined once: once its promise resolved,
+	/// it sets the value, or for a `Result`, its `Err`'s error, in the slot of Rust's poll,
+	/// through the setter Rust exports, as a call passes a parameter taken by value, on the
+	/// JavaScript thread. A value Rust cannot hold, or a failed check, aborts, as no caller
+	/// awaits the poll to throw to.
+	fn value_future(&mut self, output: &FutureOutput) -> String {
+		let abi = self.abi;
+		let stem = abi.output(output);
+		let name = format!("v_{}", self.bare(&stem));
+		if self.defs.contains_key(&name) {
+			return name;
+		}
+		let set = abi.slot_set(output);
+		let body = match (&output.err, abi.slot_fail(output)) {
+			(Some(err), Some(fail)) => {
+				let set = self.setter(&set, &output.ok, "res_.getProperty(rt, \"value\")");
+				let fail = self.setter(&fail, err, "res_.getProperty(rt, \"error\")");
+				format!(
+					"jsi::Object res_ = r::obj(rt, v_, \"Result\");\nif (r::bool_(rt, res_.getProperty(rt, \"ok\"))) {{\n{}\n}} else {{\n{}\n}}",
+					indent(&set),
+					indent(&fail)
+				)
+			}
+			_ => self.setter(&set, &output.ok, "v_"),
+		};
+		let proto = format!(
+			"bool {name}(void *data, c_waker w, ::{} *slot)",
+			Abi::output_slot(&stem)
+		);
+		let def = format!(
+			"{proto} {{\n\treturn r::value_poll(data, w, [&](jsi::Runtime &rt, const jsi::Value &v_) {{\n{}\n\t}});\n}}\n\n",
+			indent(&indent(&body))
+		);
+		self.define(&name, proto, def);
+		name
+	}
+
+	/// Statements calling the setter `sig` with `slot` and the JavaScript value `v` of `ty`,
+	/// as a call passes a parameter taken by value, in a frame of their own.
+	fn setter(&mut self, sig: &abi::Sig, ty: &Type, v: &str) -> String {
+		let mut lines = vec!["r::frame f(rt);".to_string()];
+		let mut args = vec!["slot".to_string()];
+		if *ty != Type::Unit {
+			let (_, c) = &sig.params[1];
+			lines.push(format!("const jsi::Value &x_ = {v};\n{}{{}};", self.decl(c, "a_")));
+			lines.push(self.lower(ty, "x_", "a_", false));
+			// Rust takes `Bytes` by value, as a call's parameter.
+			if matches!(ty, Type::Bytes) || matches!(ty, Type::Option(inner) if **inner == Type::Bytes) {
+				lines.push("a_ = f.give(a_);".to_string());
+			}
+			args.push("a_".to_string());
+		}
+		lines.push("f.passed();".to_string());
+		// A failed check aborts, naming the setter.
+		if sig.status().is_some() {
+			args.push("nullptr".to_string());
+		}
+		lines.push(format!("::{}({});", sig.name, args.join(", ")));
+		format!("{{\n{}\n}}", indent(&lines.join("\n")))
 	}
 
 	/// Statements calling the JavaScript function `callee`, as `callee(rt, this, args, n)`

@@ -239,6 +239,8 @@ pub(crate) enum Type {
 	Waker,
 	Future,
 	PayloadFuture(bool),
+	/// A foreign future of a concrete output, which the transcript never passes.
+	ValueFuture(serde_json::Value),
 	Payload,
 	Reader,
 	Jni(serde_json::Value),

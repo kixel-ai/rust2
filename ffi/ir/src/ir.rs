@@ -706,6 +706,16 @@ impl Function {
 		self.path.last().expect("a function has a name")
 	}
 
+	/// Each error a binding raises or catches for it: its own, then that of each future of a
+	/// `Result` it takes, whose implementation raises it for Rust to read.
+	pub fn errors(&self) -> impl Iterator<Item = &Type> {
+		let taken = self.params.iter().filter_map(|p| match &p.ty {
+			Type::ValueFuture(output) => output.err.as_ref(),
+			_ => None,
+		});
+		self.err.iter().chain(taken)
+	}
+
 	/// Whether it takes a JNI value, which only Kotlin has to pass: no other language
 	/// exports it.
 	pub fn jni(&self) -> bool {
@@ -846,6 +856,11 @@ pub enum Type {
 	/// future the call returns produces its output, which every input of that type parameter
 	/// then shares, or Rust only drops it.
 	PayloadFuture(bool),
+	/// A future the foreign side implements whose output is a concrete value Rust reads, not
+	/// `()`: only as a parameter, which Rust takes as `Pin<Box<dyn Future<Output = T> +
+	/// Send>>`. Its ready poll sets the output in the slot it is lent, through a setter that
+	/// takes the value as a parameter by value takes it.
+	ValueFuture(Box<FutureOutput>),
 	/// What a [`Type::PayloadFuture`] produced, which Rust only holds and hands back: the
 	/// foreign side's data and the function that releases it, only as a return.
 	Payload,
@@ -890,6 +905,17 @@ pub struct Closure {
 	/// Whether Rust keeps it past the call, calling it from any thread until it frees it,
 	/// rather than only during the call.
 	pub kept: bool,
+}
+
+/// A [`Type::ValueFuture`]'s output: what its ready poll sets.
+#[derive(Clone, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize)]
+pub struct FutureOutput {
+	/// What it produces, or for a `Result`, its value: a value the foreign side hands Rust
+	/// as a parameter taken by value, or `()` beside an error.
+	pub ok: Type,
+	/// The error of a `Result` it produces, which the foreign side hands Rust as it does the
+	/// value.
+	pub err: Option<Type>,
 }
 
 /// A [`Type::Jni`]: what of the calling Java thread a function takes.
@@ -1003,6 +1029,12 @@ pub fn each(ty: &Type, f: &mut dyn FnMut(&Type)) {
 				each(element, f);
 			}
 		}
+		Type::ValueFuture(output) => {
+			each(&output.ok, f);
+			if let Some(err) = &output.err {
+				each(err, f);
+			}
+		}
 		_ => {}
 	}
 }
@@ -1076,7 +1108,8 @@ fn yes() -> bool {
 	true
 }
 
-/// Constructors for tests, which the generators' tests share.
+/// Constructors for tests, which the generators' tests share, and for the functions a
+/// generator makes of its own, as the glue's slot setters.
 impl Function {
 	/// A free function `name` of the crate `ns`, taking and returning nothing.
 	pub fn bare(name: &str) -> Self {

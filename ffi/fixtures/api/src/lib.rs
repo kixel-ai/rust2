@@ -1846,6 +1846,78 @@ where
 	future.await
 }
 
+/// What `future` counted, widened and doubled: a future of a primitive the caller implements,
+/// whose output Rust reads.
+pub async fn widened(future: impl Future<Output = u32> + Send) -> u64 {
+	u64::from(future.await) * 2
+}
+
+/// The text `future` produces, quoted with its length: a future of a string the caller hands
+/// Rust, through a bound on `IntoFuture`.
+pub async fn quoted<F: IntoFuture<Output = String>>(future: F) -> String {
+	let text = future.await;
+	format!("{text:?} ({})", text.len())
+}
+
+/// Where and for how long the label `future` produces holds: a future of a record that owns
+/// memory.
+pub async fn located(future: impl Future<Output = Label> + Send) -> String {
+	let label = future.await;
+	format!("{} at {:?} for {:?}", label.name, label.at, label.ttl)
+}
+
+/// The name and count of the counter `future` produces: a future of an object, whose handle
+/// the caller moves into Rust.
+pub async fn adopted(future: impl Future<Output = Counter> + Send) -> String {
+	let counter = future.await;
+	format!("{} {}", counter.name(), counter.get())
+}
+
+/// Where `future` placed a point, or why it could not: a future of a `Result`, whose error
+/// Rust reads too.
+pub async fn placed(future: impl Future<Output = Result<Point, Error>> + Send) -> String {
+	match future.await {
+		Ok(point) => format!("({}, {})", point.x, point.y),
+		Err(error) => format!("error {error}"),
+	}
+}
+
+/// One, once `future` succeeded, or its error: a future of a `Result` of `()`, whose error
+/// Rust hands back.
+pub async fn verified(future: impl Future<Output = Result<(), Error>> + Send) -> Result<u32, Error> {
+	future.await?;
+	Ok(1)
+}
+
+/// How many bytes `future` produced and their sum: a future of a byte buffer the caller hands
+/// Rust.
+pub async fn framed(future: impl Future<Output = Vec<u8>> + Send) -> String {
+	let bytes = future.await;
+	format!(
+		"{} bytes summing {}",
+		bytes.len(),
+		bytes.iter().map(|&b| u32::from(b)).sum::<u32>()
+	)
+}
+
+/// The same of `bytes::Bytes`, which C passes as it passes a `Vec<u8>`, yet is a type of its
+/// own.
+pub async fn chunked(future: impl Future<Output = bytes::Bytes> + Send) -> String {
+	let bytes = future.await;
+	format!(
+		"{} bytes summing {}",
+		bytes.len(),
+		bytes.iter().map(|&b| u32::from(b)).sum::<u32>()
+	)
+}
+
+/// The bounds and length of the range `future` produced, boxed: a future of a box, whose
+/// output is a type apart from the range's own.
+pub async fn spanned(future: impl Future<Output = Box<std::ops::Range<u32>>> + Send) -> String {
+	let range = future.await;
+	format!("{}..{} of {}", range.start, range.end, range.len())
+}
+
 static STARTS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 /// `future`, counted in `starts` as the call is made, before any poll: a function that is

@@ -26,6 +26,14 @@ namespace Api {
 		public override bool Equals(object? obj);
 		public override int GetHashCode();
 	}
+	public struct RangeU32 : IEquatable<RangeU32> {
+		public uint Start;
+		public uint End;
+		public RangeU32(uint start, uint end);
+		public bool Equals(RangeU32 other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+	}
 	public struct RangeU64 : IEquatable<RangeU64> {
 		public ulong Start;
 		public ulong End;
@@ -2279,6 +2287,15 @@ namespace Api {
 		public static ValueTask<uint> After(Func<CancellationToken, Task> first, uint value, CancellationToken cancellationToken = default);
 		public static ValueTask<TOutput_> Awaited<TOutput_>(Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
 		public static ValueTask<TOutput_> AwaitedSend<TOutput_>(Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<ulong> Widened(Func<CancellationToken, Task<uint>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<Str> Quoted(Func<CancellationToken, Task<Str>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<Str> Located(Func<CancellationToken, Task<Label>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<Str> Adopted(Func<CancellationToken, Task<Counter>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<Str> Placed(Func<CancellationToken, Task<Point>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<uint> Verified(Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
+		public static ValueTask<Str> Framed(Func<CancellationToken, Task<Bytes>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<Str> Chunked(Func<CancellationToken, Task<Bytes>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<Str> Spanned(Func<CancellationToken, Task<RangeU32>> future, CancellationToken cancellationToken = default);
 		public static ValueTask<TOutput_> Started<TOutput_>(Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
 		public static uint Starts();
 		public static ValueTask<TOutput_> Labeled<TOutput_>(Str label, Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
@@ -2576,6 +2593,11 @@ namespace Rust2.Std {
 			public IntPtr free;
 			public void* data;
 		}
+		[StructLayout(LayoutKind.Sequential)] public struct CValueFuture {
+			public IntPtr poll;
+			public IntPtr free;
+			public void* data;
+		}
 		[StructLayout(LayoutKind.Sequential)] public struct CForeignReader {
 			public IntPtr read;
 			public IntPtr seek;
@@ -2672,6 +2694,8 @@ namespace Rust2.Std {
 		public static void Drop(CWaker w);
 		public static CWaker Waker(Action wake);
 		public static CForeignFuture Future(Func<CancellationToken, Task> run);
+		public static CValueFuture ValueFuture(Func<CancellationToken, Task> run, Action<IntPtr, Task> set);
+		public static T Settled<T>(Task task);
 		public static readonly void* PayloadTag;
 		public static CPayloadFuture PayloadFuture(Func<CancellationToken, Task> run);
 		public static int TakePayload<T>(CPayload payload, out T value, out Exception? error);

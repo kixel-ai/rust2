@@ -797,6 +797,31 @@ export async function payloads(): Promise<void> {
 	check((await api.both(Promise.reject(new Error("dropped")), Promise.resolve(1))) === 1, "a dropped payload's rejection");
 }
 
+/**
+ * Functions taking a future of a concrete output, over promises of that output, each line as
+ * `fixtures/api/examples/outputs.rs` prints it natively: a `Result`'s error is the `Err` its
+ * promise resolves to.
+ */
+export async function outputs(): Promise<void> {
+	print(`widened ${await api.widened(Promise.resolve(21))}`);
+	print(`quoted ${await api.quoted(Promise.resolve("moved"))}`);
+	const home = { name: "home", at: { x: 1, y: -2 }, ttl: { secs: 1, nanos: 500_000_000 } };
+	print(`located ${await api.located(Promise.resolve(home))}`);
+	print(`located ${await api.located(Promise.resolve({ name: "", at: undefined, ttl: undefined }))}`);
+	print(`adopted ${await api.adopted(Promise.resolve(Counter.new("kept", 41)))}`);
+	print(`placed ${await api.placed(Promise.resolve(std.Ok({ x: 3, y: 4 })))}`);
+	const underflow: Error_.Error_ = { tag: "Underflow", by: 5 };
+	print(`placed ${await api.placed(Promise.resolve(std.Err(underflow)))}`);
+	const overflow: Error_.Error_ = { tag: "Overflow" };
+	for (const outcome of [std.Ok(undefined), std.Err(overflow)]) {
+		const r = await api.verified(Promise.resolve(outcome));
+		print(r.ok ? `verified ok ${r.value}` : `verified error ${Error_.toString(r.error)}`);
+	}
+	print(`framed ${await api.framed(Promise.resolve(new Uint8Array([1, 2, 3])))}`);
+	print(`chunked ${await api.chunked(Promise.resolve(new Uint8Array([255, 0])))}`);
+	print(`spanned ${await api.spanned(Promise.resolve({ start: 3, end: 7 }))}`);
+}
+
 /** The garbage collector: a global one, as Hermes and a browser with V8's flag have, Bun's
  * own, else V8's, which a flag exposes. */
 let gc: (() => void) | undefined;
@@ -1736,6 +1761,8 @@ async function main(): Promise<void> {
 			return checks();
 		case "payloads":
 			return payloads();
+		case "outputs":
+			return outputs();
 		default:
 			return broken(which);
 	}

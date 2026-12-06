@@ -105,7 +105,9 @@ pub fn of(construct: &str) -> Option<&'static str> {
 		"type not reachable from the crate root" => {
 			"re-export the type with `pub use` from the root, or make it public in its own crate"
 		}
-		"instance holding a foreign future" => "name a future of `()` C implements, or make the instance own no future",
+		"instance holding a foreign future" => {
+			"take the future C implements as a parameter, or make the instance own no future"
+		}
 		"object in a value" => {
 			"hold a `Copy` handle, or make the containing type an object by giving it a private field"
 		}
@@ -127,6 +129,18 @@ pub fn of(construct: &str) -> Option<&'static str> {
 		}
 		"nested Option" => "use one `Option`, or wrap the inner one in an enum, since C has one `None` per option",
 		"Result outside a return" => "return the `Result`, instead of taking or holding it",
+		"foreign future's output C cannot hand over" => {
+			"make the future's output an owned value, such as an integer, `String`, a record, or an object, or a `Result` of them, which C hands Rust as a parameter taken by value"
+		}
+		"foreign future's output holding another crate's type" => {
+			"wrap the other crate's type in a type of this crate, which the future outputs instead: the glue names a future's output, and never another crate's type a handle holds"
+		}
+		"foreign future's output that is not Send" => {
+			"make the future's output `Send`, or output a `Send` value Rust makes it from: the foreign side makes the value on its own thread, and Rust takes it on the one that polls"
+		}
+		"foreign future a callback takes" => {
+			"take the future in an exported function instead: a callback C implements gets nothing to poll"
+		}
 		"Box<dyn Any> but as a foreign future's output" => {
 			"return a concrete type, and fix no future's output as one, by a bound or a boxed future's type; `Box<dyn Any + Send + Sync>` crosses only as the output of a future input's type parameter that its bounds leave free, which the returned future produces whole or as its `Result`'s value"
 		}

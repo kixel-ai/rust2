@@ -271,6 +271,9 @@ struct Api {
 	/// `within` over futures of several outputs, run natively, which each binding's
 	/// `payloads` case prints too, some without the `drop` lines.
 	payloads: String,
+	/// Each function taking a future of a concrete output over futures of that output, run
+	/// natively, which each binding's `outputs` case prints too.
+	outputs: String,
 }
 
 impl Api {
@@ -442,6 +445,7 @@ fn api() -> &'static Api {
 			native,
 			transcript: example("transcript"),
 			payloads: example("payloads"),
+			outputs: example("outputs"),
 		}
 	})
 }
@@ -623,6 +627,12 @@ fn api_c() {
 		String::from_utf8_lossy(&orphan.stderr),
 		"rust2-ffi: api::Local leaks: it is not Send, and its thread exited before it was freed\n"
 	);
+	let outputs = native_case(&exe, Some("outputs"), true);
+	assert_eq!(
+		String::from_utf8_lossy(&outputs.stdout),
+		api.outputs,
+		"the C outputs differ from the native ones"
+	);
 
 	// Each broken contract aborts, naming the function and what broke.
 	for (case, message) in [
@@ -662,6 +672,13 @@ fn api_c() {
 			"api_is_family: the variant is not on this library's target",
 		),
 		("zero", "api_next_hop: a NonZero is zero"),
+		("unset", "api_widened_start: a future's ready poll set no output"),
+		("set twice", "api_u32_slot_set: a future's slot is set twice"),
+		(
+			"pending set",
+			"api_widened_start: a future's pending poll set an output",
+		),
+		("null slot", "api_u32_slot_set: a future's slot is null"),
 	] {
 		let output = native_case(&exe, Some(case), false);
 		failed(&output, case);
@@ -822,8 +839,8 @@ fn api_valgrind() {
 	};
 	cxx(&link, 17, true, &manifest_dir().join("tests").join("api.cpp"), &cpp);
 	for (exe, cases) in [
-		(&c, &["statuses", "threads"][..]),
-		(&cpp, &["futures", "lifetimes", "checks"]),
+		(&c, &["statuses", "threads", "outputs"][..]),
+		(&cpp, &["futures", "lifetimes", "checks", "outputs"]),
 	] {
 		for case in std::iter::once(None).chain(cases.iter().copied().map(Some)) {
 			let output = run(Command::new("valgrind")
@@ -906,12 +923,12 @@ fn sanitized(sanitizer: &str) {
 	// Each language's generated script, which its test includes.
 	let scripts = [c_transcript(), cpp_transcript()];
 	for (compiler, std, src, args) in [
-		("clang", "-std=c11", "api.c", &["threads"][..]),
+		("clang", "-std=c11", "api.c", &["threads", "outputs"][..]),
 		(
 			"clang++",
 			"-std=c++17",
 			"api.cpp",
-			&["futures", "lifetimes", "checks"][..],
+			&["futures", "lifetimes", "checks", "outputs"][..],
 		),
 	] {
 		let exe = dir.join(src.replace('.', "-"));
@@ -1332,6 +1349,12 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 		"the C++{standard} transcript differs from the native one"
 	);
 	native_case(&exe, Some("futures"), true);
+	let outputs = native_case(&exe, Some("outputs"), true);
+	assert_eq!(
+		String::from_utf8_lossy(&outputs.stdout),
+		api.outputs,
+		"the C++{standard} outputs differ from the native ones"
+	);
 	// Without exceptions, it prints all but what an input's exception reaches, which ends it.
 	let payloads = native_case(&exe, Some("payloads"), true);
 	let payloads = String::from_utf8_lossy(&payloads.stdout);
@@ -1747,6 +1770,19 @@ fn api_kotlin() {
 		String::from_utf8_lossy(&payloads.stdout),
 		native,
 		"the Kotlin payloads differ from the native ones"
+	);
+	let outputs = replayed(
+		"kotlin/outputs",
+		&reads,
+		&mut java(&[&classes], &["outputs"]),
+		true,
+		true,
+	);
+	jni_checked(&outputs, "outputs");
+	assert_eq!(
+		String::from_utf8_lossy(&outputs.stdout),
+		api.outputs,
+		"the Kotlin outputs differ from the native ones"
 	);
 	// The protocol scripts, through `tests/protocol.kt`, compiled with the rest.
 	protocol::check_all(
@@ -2872,6 +2908,12 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 		api.payloads,
 		"the Python payloads differ from the native ones"
 	);
+	let outputs = python(dir, &["outputs"], true);
+	assert_eq!(
+		String::from_utf8_lossy(&outputs.stdout),
+		api.outputs,
+		"the Python outputs differ from the native ones"
+	);
 	for case in [
 		"futures", "owned", "values", "calls", "checks", "leaf", "idioms", "threads",
 	] {
@@ -3186,6 +3228,12 @@ fn api_swift() {
 		String::from_utf8_lossy(&payloads.stdout),
 		api.payloads,
 		"the Swift payloads differ from the native ones"
+	);
+	let outputs = run(Command::new(&exe).arg("outputs"));
+	assert_eq!(
+		String::from_utf8_lossy(&outputs.stdout),
+		api.outputs,
+		"the Swift outputs differ from the native ones"
 	);
 	run(Command::new(&exe).arg("owned"));
 	run(Command::new(&exe).arg("shared"));
@@ -3705,6 +3753,13 @@ fn web_checks(runtime: &str, cases: &[&str], ran: &mut dyn FnMut(Option<&str>) -
 		undropped(&api().payloads),
 		"{runtime}'s payloads differ from the native ones"
 	);
+	let outputs = ran(Some("outputs"));
+	assert!(outputs.ok, "{runtime}'s outputs failed:\n{}", outputs.stderr);
+	assert_eq!(
+		outputs.stdout,
+		api().outputs,
+		"{runtime}'s outputs differ from the native ones"
+	);
 	for (case, message) in WEB_BROKEN {
 		let run = ran(Some(case));
 		assert!(!run.ok, "{runtime}'s {case} did not fail");
@@ -4149,6 +4204,11 @@ fn api_node() {
 			undropped(&api().payloads),
 			"{runtime}'s payloads differ from the native ones"
 		);
+		assert_eq!(
+			ran(Some("outputs"), true).stdout,
+			api().outputs,
+			"{runtime}'s outputs differ from the native ones"
+		);
 		for (case, message) in WEB_BROKEN {
 			let run = ran(Some(case), false);
 			assert!(!run.ok, "{runtime}'s {case} did not fail");
@@ -4232,8 +4292,8 @@ fn api_browsers() {
 		};
 		let all = std::iter::once("-")
 			.chain(cases.iter().copied())
-			// The payloads case, which `web_checks` runs apart from `cases`.
-			.chain(["payloads"])
+			// The payloads and outputs cases, which `web_checks` runs apart from `cases`.
+			.chain(["payloads", "outputs"])
 			.chain(WEB_BROKEN.iter().map(|(case, _)| *case));
 		let output = run(Command::new("bun")
 			.arg(manifest_dir().join("tests").join("browser.ts"))
@@ -4386,6 +4446,12 @@ fn api_react_native_host() {
 		payloads.stdout,
 		undropped(&api.payloads),
 		"Hermes's payloads differ from the native ones"
+	);
+	let outputs = script(Some("outputs"));
+	assert!(outputs.ok, "Hermes's outputs failed:\n{}", outputs.stderr);
+	assert_eq!(
+		outputs.stdout, api.outputs,
+		"Hermes's outputs differ from the native ones"
 	);
 	// A reload: the runtime destroyed with what the module holds of it, and the module
 	// installed again in a new one.
@@ -5014,6 +5080,12 @@ fn api_dart() {
 		native,
 		"the Dart payloads differ from the native ones"
 	);
+	let outputs = run(&mut dart_run(&exe, &["outputs"]));
+	assert_eq!(
+		String::from_utf8_lossy(&outputs.stdout),
+		api.outputs,
+		"the Dart outputs differ from the native ones"
+	);
 	// The protocol scripts, through `tests/protocol.dart`.
 	let protocol = protocol_dart(api, &dir);
 	protocol::check_all(
@@ -5392,6 +5464,12 @@ fn api_csharp() {
 			String::from_utf8_lossy(&payloads.stdout),
 			api.payloads,
 			"the C# payloads differ from the native ones"
+		);
+		let outputs = run(&mut csharp_run(exe, &["outputs"]));
+		assert_eq!(
+			String::from_utf8_lossy(&outputs.stdout),
+			api.outputs,
+			"the C# outputs differ from the native ones"
 		);
 	}
 	for (case, message) in [
@@ -5861,6 +5939,12 @@ fn go_script(api: &Api, dir: &Path, module: &Path) {
 		String::from_utf8_lossy(&payloads.stdout),
 		api.payloads.replace("drop late\n", ""),
 		"the Go payloads differ from the native ones"
+	);
+	let outputs = run(Command::new(&exe).arg("outputs"));
+	assert_eq!(
+		String::from_utf8_lossy(&outputs.stdout),
+		api.outputs,
+		"the Go outputs differ from the native ones"
 	);
 	for (case, message) in [
 		(

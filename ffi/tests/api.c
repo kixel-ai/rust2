@@ -255,6 +255,299 @@ static bool started_futures(void) {
 	return ok;
 }
 
+/* A future C implements of a value: as foreign, and once ready it sets its output, what the
+ * fields after f hold, through its slot's setter. */
+typedef struct {
+	foreign f;
+	uint32_t number;
+	const char *text;
+	api_Label label;
+	api_Counter *counter;
+	api_Point point;
+	/* Whether a Result's output is its error, error. */
+	bool fails;
+	api_Error error;
+	std_buf bytes;
+	api_range_u32 range;
+} valued;
+
+static bool u32_poll(void *data, std_waker waker, api_u32_slot *slot) {
+	valued *v = data;
+	if (!foreign_poll(&v->f, waker)) {
+		return false;
+	}
+	api_u32_slot_set(slot, v->number);
+	return true;
+}
+
+static bool string_poll(void *data, std_waker waker, api_string_slot *slot) {
+	valued *v = data;
+	if (!foreign_poll(&v->f, waker)) {
+		return false;
+	}
+	/* Rust copies the string, which stays C's. */
+	api_string_slot_set(slot, str(v->text));
+	return true;
+}
+
+static bool Label_poll(void *data, std_waker waker, api_Label_slot *slot) {
+	valued *v = data;
+	if (!foreign_poll(&v->f, waker)) {
+		return false;
+	}
+	api_Label_slot_set(slot, v->label);
+	return true;
+}
+
+static bool Counter_poll(void *data, std_waker waker, api_Counter_slot *slot) {
+	valued *v = data;
+	if (!foreign_poll(&v->f, waker)) {
+		return false;
+	}
+	/* Moves the counter out of its handle, which stays C's to free. */
+	api_Counter_slot_set(slot, v->counter, NULL);
+	return true;
+}
+
+static bool Point_poll(void *data, std_waker waker, api_result_Point_Error_slot *slot) {
+	valued *v = data;
+	if (!foreign_poll(&v->f, waker)) {
+		return false;
+	}
+	if (v->fails) {
+		api_result_Point_Error_slot_fail(slot, v->error);
+	} else {
+		api_result_Point_Error_slot_set(slot, v->point);
+	}
+	return true;
+}
+
+static bool unit_poll(void *data, std_waker waker, api_result_unit_Error_slot *slot) {
+	valued *v = data;
+	if (!foreign_poll(&v->f, waker)) {
+		return false;
+	}
+	if (v->fails) {
+		api_result_unit_Error_slot_fail(slot, v->error);
+	} else {
+		api_result_unit_Error_slot_set(slot);
+	}
+	return true;
+}
+
+static bool vec_u8_poll(void *data, std_waker waker, api_vec_u8_slot *slot) {
+	valued *v = data;
+	if (!foreign_poll(&v->f, waker)) {
+		return false;
+	}
+	api_vec_u8_slot_set(slot, v->bytes);
+	return true;
+}
+
+static bool bytes_poll(void *data, std_waker waker, api_bytes_slot *slot) {
+	valued *v = data;
+	if (!foreign_poll(&v->f, waker)) {
+		return false;
+	}
+	api_bytes_slot_set(slot, v->bytes);
+	return true;
+}
+
+static bool range_poll(void *data, std_waker waker, api_box_range_u32_slot *slot) {
+	valued *v = data;
+	if (!foreign_poll(&v->f, waker)) {
+		return false;
+	}
+	api_box_range_u32_slot_set(slot, v->range);
+	return true;
+}
+
+static void valued_free(void *data) {
+	foreign_free(&((valued *)data)->f);
+}
+
+static api_u32_future u32_future(valued *v) {
+	return (api_u32_future){.poll = u32_poll, .free = valued_free, .data = v};
+}
+
+/* Each function taking a future of a concrete output, over futures of that output, as
+ * fixtures/api/examples/outputs.rs runs them natively. */
+static int outputs(void) {
+	std_waker waker = {.wake = wake, .drop = drop, .data = NULL};
+
+	valued number = {.f = {.ready = 2}, .number = 21};
+	api_widened_future *widened = api_widened(u32_future(&number));
+	uint64_t wide;
+	while (api_widened_poll(widened, waker, &wide) == STD_POLL_PENDING) {
+	}
+	api_widened_future_free(widened);
+	printf("widened %llu\n", (unsigned long long)wide);
+
+	std_buf out;
+	valued text = {.f = {.ready = 1}, .text = "moved"};
+	api_quoted_future *quoted =
+		api_quoted((api_string_future){.poll = string_poll, .free = valued_free, .data = &text});
+	while (api_quoted_poll(quoted, waker, &out) == STD_POLL_PENDING) {
+	}
+	api_quoted_future_free(quoted);
+	print("quoted ", out, "\n");
+
+	valued labels[] = {
+		{
+			.f = {.ready = 2},
+			.label = {
+				.name = str("home"),
+				.at = {.some = true, .value = {.x = 1, .y = -2}},
+				.ttl = {.some = true, .value = {.secs = 1, .nanos = 500000000}},
+			},
+		},
+		{.f = {.ready = 1}, .label = {.name = str("")}},
+	};
+	for (size_t i = 0; i < 2; i++) {
+		api_located_future *located =
+			api_located((api_Label_future){.poll = Label_poll, .free = valued_free, .data = &labels[i]});
+		while (api_located_poll(located, waker, &out) == STD_POLL_PENDING) {
+		}
+		api_located_future_free(located);
+		print("located ", out, "\n");
+	}
+
+	valued counter = {.f = {.ready = 2}, .counter = api_Counter_new(str("kept"), 41)};
+	api_adopted_future *adopted =
+		api_adopted((api_Counter_future){.poll = Counter_poll, .free = valued_free, .data = &counter});
+	while (api_adopted_poll(adopted, waker, &out) == STD_POLL_PENDING) {
+	}
+	api_adopted_future_free(adopted);
+	api_Counter_free(counter.counter);
+	print("adopted ", out, "\n");
+
+	valued points[] = {
+		{.f = {.ready = 2}, .point = {.x = 3, .y = 4}},
+		{.f = {.ready = 1}, .fails = true, .error = {.tag = API_ERROR_UNDERFLOW, .underflow = {.by = 5}}},
+	};
+	for (size_t i = 0; i < 2; i++) {
+		api_placed_future *placed = api_placed(
+			(api_result_Point_Error_future){.poll = Point_poll, .free = valued_free, .data = &points[i]}
+		);
+		while (api_placed_poll(placed, waker, &out) == STD_POLL_PENDING) {
+		}
+		api_placed_future_free(placed);
+		print("placed ", out, "\n");
+	}
+
+	valued checks[] = {
+		{.f = {.ready = 2}},
+		{.f = {.ready = 1}, .fails = true, .error = {.tag = API_ERROR_OVERFLOW}},
+	};
+	for (size_t i = 0; i < 2; i++) {
+		api_verified_future *verified = api_verified(
+			(api_result_unit_Error_future){.poll = unit_poll, .free = valued_free, .data = &checks[i]}
+		);
+		uint32_t n;
+		api_Error err;
+		std_poll polled;
+		while ((polled = api_verified_poll(verified, waker, &n, &err)) == STD_POLL_PENDING) {
+		}
+		api_verified_future_free(verified);
+		if (polled == STD_POLL_READY) {
+			printf("verified ok %u\n", n);
+		} else {
+			print("verified error ", api_Error_to_string(&err), "\n");
+			api_Error_free(&err);
+		}
+	}
+
+	/* Rust copies each buffer, which stays C's. */
+	static const uint8_t framed_bytes[] = {1, 2, 3};
+	valued framed = {.f = {.ready = 2}, .bytes = {.ptr = framed_bytes, .len = sizeof framed_bytes}};
+	api_framed_future *framing =
+		api_framed((api_vec_u8_future){.poll = vec_u8_poll, .free = valued_free, .data = &framed});
+	while (api_framed_poll(framing, waker, &out) == STD_POLL_PENDING) {
+	}
+	api_framed_future_free(framing);
+	print("framed ", out, "\n");
+
+	static const uint8_t chunked_bytes[] = {255, 0};
+	valued chunked = {.f = {.ready = 1}, .bytes = {.ptr = chunked_bytes, .len = sizeof chunked_bytes}};
+	api_chunked_future *chunking =
+		api_chunked((api_bytes_future){.poll = bytes_poll, .free = valued_free, .data = &chunked});
+	while (api_chunked_poll(chunking, waker, &out) == STD_POLL_PENDING) {
+	}
+	api_chunked_future_free(chunking);
+	print("chunked ", out, "\n");
+
+	valued spanned = {.f = {.ready = 2}, .range = {.start = 3, .end = 7}};
+	api_spanned_future *spanning =
+		api_spanned((api_box_range_u32_future){.poll = range_poll, .free = valued_free, .data = &spanned});
+	while (api_spanned_poll(spanning, waker, &out) == STD_POLL_PENDING) {
+	}
+	api_spanned_future_free(spanning);
+	print("spanned ", out, "\n");
+	return 0;
+}
+
+/* Futures C implements of values, beyond what outputs prints: whether each behaved. */
+static bool value_futures(void) {
+	std_waker waker = {.wake = wake, .drop = drop, .data = NULL};
+	uint64_t out = 0;
+
+	/* Pending once: its wake reaches the waker Rust was polled with, and only the ready
+	 * poll's value is read. */
+	valued later = {.f = {.ready = 2}, .number = 5};
+	api_widened_future *widened = api_widened(u32_future(&later));
+	int woken = wakes;
+	bool ok = api_widened_poll(widened, waker, &out) == STD_POLL_PENDING && later.f.waker.wake;
+	later.f.waker.wake(later.f.waker.data);
+	ok = ok && wakes == woken + 1;
+	ok = ok && api_widened_poll(widened, waker, &out) == STD_POLL_READY && out == 10 && later.f.freed;
+	api_widened_future_free(widened);
+
+	/* Started ready at once: the value is read, and the future freed. */
+	valued now = {.f = {.ready = 1}, .number = 7};
+	ok = ok && api_widened_start(u32_future(&now), &out, &widened) == STD_POLL_READY;
+	ok = ok && out == 14 && !widened && now.f.freed;
+
+	/* Freed before its first poll, or pending: Rust frees the future, never asking its value. */
+	valued unpolled = {.f = {.ready = 1}, .number = 1};
+	api_widened_future_free(api_widened(u32_future(&unpolled)));
+	ok = ok && unpolled.f.freed && unpolled.f.polls == 0;
+	valued never = {.f = {.ready = 1000}, .number = 1};
+	widened = api_widened(u32_future(&never));
+	ok = ok && api_widened_poll(widened, waker, &out) == STD_POLL_PENDING;
+	api_widened_future_free(widened);
+	ok = ok && never.f.freed && !never.f.waker.wake;
+
+	/* An object set moves out of the handle C keeps, which later calls find moved. */
+	valued counter = {.f = {.ready = 1}, .counter = api_Counter_new(str("c"), 3)};
+	api_adopted_future *adopted =
+		api_adopted((api_Counter_future){.poll = Counter_poll, .free = valued_free, .data = &counter});
+	std_buf text;
+	ok = ok && api_adopted_poll(adopted, waker, &text) == STD_POLL_READY;
+	api_adopted_future_free(adopted);
+	ok = ok && text.len == 3 && memcmp(text.ptr, "c 3", 3) == 0;
+	api_buf_free(text);
+	std_status status = 0;
+	api_Counter_get(counter.counter, &status);
+	ok = ok && status == STD_STATUS_MOVED;
+	api_Counter_free(counter.counter);
+	return ok;
+}
+
+/* A poll that breaks its slot's contract: ready, it sets nothing, sets twice, or, pending,
+ * it sets. */
+static bool broken_poll(void *data, std_waker waker, api_u32_slot *slot) {
+	const char *which = data;
+	waker.drop(waker.data);
+	if (strcmp(which, "unset") == 0) {
+		return true;
+	}
+	api_u32_slot_set(slot, 1);
+	if (strcmp(which, "set twice") == 0) {
+		api_u32_slot_set(slot, 2);
+	}
+	return strcmp(which, "pending set") != 0;
+}
+
 
 static uint32_t spawned_task(void *data) {
 	(void)data;
@@ -1130,6 +1423,9 @@ static void checks(void) {
 	}
 	if (!started_futures()) {
 		tr_fail("started futures");
+	}
+	if (!value_futures()) {
+		tr_fail("value futures");
 	}
 }
 
@@ -2032,6 +2328,9 @@ static int broken(const char *which) {
 	if (strcmp(which, "orphan") == 0) {
 		return orphan();
 	}
+	if (strcmp(which, "outputs") == 0) {
+		return outputs();
+	}
 	if (strcmp(which, "moved") == 0) {
 		api_Counter *c = api_Counter_new(str("c"), 0);
 		api_Label label = api_Counter_into_label(c, (api_option_Point){0}, NULL);
@@ -2104,6 +2403,12 @@ static int broken(const char *which) {
 		api_is_family(API_FAMILY_WASM);
 	} else if (strcmp(which, "zero") == 0) {
 		api_next_hop((api_option_non_zero_u64){.some = true, .value = 0});
+	} else if (strcmp(which, "unset") == 0 || strcmp(which, "set twice") == 0 || strcmp(which, "pending set") == 0) {
+		uint64_t out;
+		api_widened_future *widened;
+		DISCARD(api_widened_start((api_u32_future){.poll = broken_poll, .data = (void *)which}, &out, &widened));
+	} else if (strcmp(which, "null slot") == 0) {
+		api_u32_slot_set(NULL, 1);
 	}
 	return 0;
 }

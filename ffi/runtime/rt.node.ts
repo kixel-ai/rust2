@@ -456,9 +456,9 @@ function instantiate(path: string | URL, glue: Glue): void {
 	w = exports;
 	committed = 0;
 	top = BOTTOM;
-	const p = alloc(6 * WORD, WORD);
+	const p = alloc(7 * WORD, WORD);
 	exports.$fns(p);
-	const names = ["wake", "wakerDrop", "free", "poll", "read", "seek"] as const;
+	const names = ["wake", "wakerDrop", "free", "poll", "read", "seek", "valuePoll"] as const;
 	names.forEach((name, i) => {
 		fn[name] = addrGet(p + WORD * i);
 	});

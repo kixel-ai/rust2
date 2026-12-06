@@ -33,7 +33,7 @@ use rust2_ir::StableHasher;
 use crate::abi::{self, Abi, Ty, pascal};
 use crate::c::{deprecation, indent_by, strip_refs};
 use crate::doc;
-use crate::ir::{Access, Family, Function, Int, Literal, On, Order, Param, Receiver, Traits, Type};
+use crate::ir::{Access, Family, Function, FutureOutput, Int, Literal, On, Order, Param, Receiver, Traits, Type};
 use crate::kotlin::rust_c;
 
 const RUNTIME: &str = include_str!("../runtime/rt.py");
@@ -212,6 +212,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		thrown: HashMap::new(),
 		names: BTreeMap::new(),
 		converters: HashMap::new(),
+		helpers: BTreeSet::new(),
 		errors: Vec::new(),
 		on: On::ALL,
 	};
@@ -550,6 +551,8 @@ struct Gen<'a> {
 	/// its C struct and what the struct holds: types of one struct, such as a `Vec` of
 	/// `SocketAddrV4` and one of `SocketAddr`, convert apart.
 	converters: HashMap<(String, Vec<Type>), String>,
+	/// The glue's helpers defined once, by name.
+	helpers: BTreeSet<String>,
 	errors: Vec<String>,
 	/// The targets of the item being written, whose native functions check theirs.
 	on: On,
@@ -607,6 +610,7 @@ impl<'a> Gen<'a> {
 	fn py_ty(&self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
+			Type::ValueFuture(output) => format!("_typing.Awaitable[{}]", self.py_param(&output.ok)),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => Abi::array_class(*n),
@@ -697,6 +701,13 @@ impl<'a> Gen<'a> {
 	fn lift(&mut self, ty: &Type, o: &str, t: &str) -> String {
 		let abi = self.abi;
 		match ty {
+			Type::ValueFuture(output) => {
+				let poll = self.value_future(output);
+				format!(
+					"rt::value_future_in({o}, s).map(|f| crate::{} {{ poll: Some({poll}), free: f.free, data: f.data }})",
+					Abi::output_future(&abi.output(output))
+				)
+			}
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => format!(
@@ -821,7 +832,12 @@ impl<'a> Gen<'a> {
 			),
 			// What one of its awaitables produced, handed back: its value, or its exception raised.
 			Type::Payload => format!("rt::payload_out({v})"),
-			Type::Callback(..) | Type::Closure(..) | Type::Future | Type::PayloadFuture(_) | Type::Reader => {
+			Type::Callback(..)
+			| Type::Closure(..)
+			| Type::Future
+			| Type::PayloadFuture(_)
+			| Type::ValueFuture(_)
+			| Type::Reader => {
 				unreachable!("{ty:?} is no value Rust returns")
 			}
 		}
@@ -1924,6 +1940,46 @@ impl<'a> Gen<'a> {
 		);
 	}
 
+	/// The glue's poll of an awaitable of a value of `output`, defined once: once the awaitable
+	/// is done, it sets its value, or for a `Result`, the error of the exception holding it,
+	/// in the poll's slot, through the setter Rust exports, as a call passes a parameter taken
+	/// by value. Any other exception, or a value of another type, aborts, as does a failed
+	/// check, naming the setter.
+	fn value_future(&mut self, output: &FutureOutput) -> String {
+		let abi = self.abi;
+		let stem = abi.output(output);
+		let poll = format!("poll_{}", self.bare(&stem));
+		if !self.helpers.insert(poll.clone()) {
+			return poll;
+		}
+		let set = abi.slot_set(output);
+		let value = match &output.ok {
+			Type::Unit => format!("rt::Outcome::Value(_) => crate::{}(slot),", set.name),
+			ok => format!(
+				"rt::Outcome::Value(v) => {{\n\t\t\t\tlet p = {}?;\n\t\t\t\tcrate::{}({});\n\t\t\t}}",
+				self.lift(ok, "v.ptr()", "true"),
+				set.name,
+				setter_args(&set)
+			),
+		};
+		let raised = match (&output.err, abi.slot_fail(output)) {
+			(Some(err), Some(fail)) => format!(
+				"rt::Outcome::Raised(e) => {{\n\t\t\t\tlet e = rt::raised_error(e, {})?;\n\t\t\t\tlet p = {}?;\n\t\t\t\tcrate::{}({});\n\t\t\t}}",
+				self.exception(err),
+				self.lift(err, "e.ptr()", "true"),
+				fail.name,
+				setter_args(&fail)
+			),
+			_ => "rt::Outcome::Raised(e) => return rt::reraise(e),".to_string(),
+		};
+		let slot = Abi::output_slot(&stem);
+		let _ = write!(
+			self.glue,
+			"unsafe extern \"C\" fn {poll}(data: *mut std::ffi::c_void, w: crate::rt::Waker, slot: *mut crate::{slot}) -> bool {{\n\tunsafe {{\n\t\trt::poll_value(data, w, |outcome| {{\n\t\t\tlet s = &mut rt::Scope::default();\n\t\t\tmatch outcome {{\n\t\t\t\t{value}\n\t\t\t\t{raised}\n\t\t\t}}\n\t\t\ts.done();\n\t\t\tOk(())\n\t\t}})\n\t}}\n}}\n\n"
+		);
+		poll
+	}
+
 	/// The glue's expression, an `R<C>`, of the Python object `o` a closure returns as the
 	/// C value of `ty` that Rust then owns: a string copied, as `<prefix>_buf_copy` makes
 	/// one.
@@ -2412,6 +2468,14 @@ impl<'a> Gen<'a> {
 					));
 				}
 			}
+			if let Type::ValueFuture(output) = &param.ty
+				&& let Some(err) = &output.err
+			{
+				let thrown = self.thrown(err);
+				text.push_str(&format!(
+					"\n\nTo fail, `{name}` raises `{thrown}`, whose error Rust takes; any other exception aborts."
+				));
+			}
 			if param.ty == Type::Ref(crate::ir::Mutability::Mut, Box::new(Type::Reader)) {
 				text.push_str(&format!(
 					"\n\nRust reads and seeks `{name}` only during the call, from any thread, one call at a time: an `OSError` either raises fails Rust's read or seek with its message."
@@ -2576,6 +2640,19 @@ impl<'a> Gen<'a> {
 		};
 		(decl.join("\n\t\t"), ptrs, value)
 	}
+}
+
+/// The arguments of a call of the slot setter `sig` with the slot `slot` and its value `p`,
+/// but for `()`: a failed check aborts, naming the setter.
+fn setter_args(sig: &abi::Sig) -> String {
+	let mut args = vec!["slot"];
+	if sig.params.len() > 1 && !abi::is_status(&sig.params[1].1) {
+		args.push("p");
+	}
+	if sig.status().is_some() {
+		args.push("std::ptr::null_mut()");
+	}
+	args.join(", ")
 }
 
 /// The glue's name for a socket address family.

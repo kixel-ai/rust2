@@ -1173,6 +1173,14 @@ class __Pollable(
 	fun outcome(): __Outcome = synchronized(this) { __Outcome(value, failure) }
 }
 
+/**
+ * How a future of a value Kotlin implemented sets what it ended with in [slot], the slot of
+ * Rust's ready poll, through the setter of its output, before the poll returns.
+ */
+fun interface __Setter {
+	fun set(slot: Long)
+}
+
 /** What a future Kotlin implemented ended with, which Rust held as its payload and handed back. */
 class __Outcome(private val value: Any?, private val failure: Throwable?) {
 	/** What it returned, or what it threw, thrown again with its own stack trace. */

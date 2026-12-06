@@ -48,9 +48,9 @@ lib.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy ) ] pub struct ForeignFuture 
 lib.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy ) ] pub struct ForeignReader { pub read : Option < unsafe extern "C" fn ( * mut c_void , * mut u8 , usize , * mut usize , * mut Buf ) - > bool > , pub seek : Option < unsafe extern "C" fn ( * mut c_void , std : : ffi : : c_int , i64 , * mut u64 , * mut Buf ) - > bool > , pub data : * mut c_void , }
 node.rs: pub const THROWN : Value = null_mut ( ) ;
 node.rs: const MAX_SAFE : f64 = 9_007_199_254_740_991.0 ;
-node.rs: pub const RUNTIME_IMPORTS : [ & CStr ; 9 ] = [ c"rust2_wake" , c"rust2_waker_drop" , c"rust2_free" , c"rust2_future_poll" , c"rust2_reader_read" , c"rust2_reader_seek" , c"rust2_idle" , c"rust2_u64" , c"rust2_i64" , ] ;
+node.rs: pub const RUNTIME_IMPORTS : [ & CStr ; 10 ] = [ c"rust2_wake" , c"rust2_waker_drop" , c"rust2_free" , c"rust2_future_poll" , c"rust2_reader_read" , c"rust2_reader_seek" , c"rust2_idle" , c"rust2_u64" , c"rust2_i64" , c"rust2_value_poll" , ] ;
 node.rs: const WIDE : usize = 7 ;
 node.rs: pub const FIRST : usize = RUNTIME_IMPORTS . len ( ) ;
 node.rs: const TOKENS : u64 = 1 < < 20 ;
-node.rs: # [ repr ( C ) ] pub struct Fns { wake : unsafe extern "C" fn ( * mut c_void ) , waker_drop : unsafe extern "C" fn ( * mut c_void ) , free : unsafe extern "C" fn ( * mut c_void ) , future_poll : unsafe extern "C" fn ( * mut c_void , rt : : Waker ) - > bool , reader_read : unsafe extern "C" fn ( * mut c_void , * mut u8 , usize , * mut usize , * mut rt : : Buf ) - > bool , reader_seek : unsafe extern "C" fn ( * mut c_void , std : : ffi : : c_int , i64 , * mut u64 , * mut rt : : Buf ) - > bool , }
+node.rs: # [ repr ( C ) ] pub struct Fns { wake : unsafe extern "C" fn ( * mut c_void ) , waker_drop : unsafe extern "C" fn ( * mut c_void ) , free : unsafe extern "C" fn ( * mut c_void ) , future_poll : unsafe extern "C" fn ( * mut c_void , rt : : Waker ) - > bool , reader_read : unsafe extern "C" fn ( * mut c_void , * mut u8 , usize , * mut usize , * mut rt : : Buf ) - > bool , reader_seek : unsafe extern "C" fn ( * mut c_void , std : : ffi : : c_int , i64 , * mut u64 , * mut rt : : Buf ) - > bool , value_poll : unsafe extern "C" fn ( * mut c_void , rt : : Waker , * mut c_void ) - > bool , }
 node.rs: pub const FREE : unsafe extern "C" fn ( * mut c_void ) = rust2_free ;

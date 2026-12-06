@@ -2344,6 +2344,18 @@ export declare function yielded(value: number): std.Call<number>;
 export declare function after(first: Promise<unknown>, value: number): std.Call<number>;
 export declare function awaited<T>(future: Promise<T>): std.Call<T>;
 export declare function awaitedSend<T>(future: Promise<T>): std.Call<T>;
+export declare function widened(future: Promise<number>): std.Call<std.u64>;
+export declare function quoted(future: Promise<string>): std.Call<string>;
+export declare function located(future: Promise<Label>): std.Call<string>;
+export declare function adopted(future: Promise<Counter>): std.Call<string>;
+export declare function placed(future: Promise<std.Result<Point, Error_>>): std.Call<string>;
+export declare function verified(future: Promise<std.Result<undefined, Error_>>): std.Call<std.Result<number, Error_>>;
+export declare function framed(future: Promise<Uint8Array | std.Bytes>): std.Call<string>;
+export declare function chunked(future: Promise<Uint8Array | std.Bytes>): std.Call<string>;
+export declare function spanned(future: Promise<{
+    start: number;
+    end: number;
+}>): std.Call<string>;
 export declare function started<T>(future: Promise<T>): std.Call<T>;
 export declare function starts(): number;
 export declare function labeled<T>(label: string, future: Promise<T>): std.Call<T>;

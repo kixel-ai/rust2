@@ -960,7 +960,7 @@ pub unsafe fn from_bits<T: Copy>(bits: u64) -> T {
 // The calls into JavaScript, each run on its thread.
 
 /// The runtime's imports, before the glue's `EXTERNS`.
-pub const RUNTIME_IMPORTS: [&CStr; 9] = [
+pub const RUNTIME_IMPORTS: [&CStr; 10] = [
 	c"rust2_wake",
 	c"rust2_waker_drop",
 	c"rust2_free",
@@ -970,6 +970,7 @@ pub const RUNTIME_IMPORTS: [&CStr; 9] = [
 	c"rust2_idle",
 	c"rust2_u64",
 	c"rust2_i64",
+	c"rust2_value_poll",
 ];
 
 /// The index of `rust2_u64`, before `rust2_i64`'s: `rt.ts`'s `u64Big` and `i64Big`, which
@@ -2137,6 +2138,23 @@ unsafe extern "C" fn rust2_future_poll(data: *mut c_void, waker: rt::Waker) -> b
 	}
 }
 
+/// Poll a future of a value JavaScript implements, as `rust2_future_poll` does, whose ready
+/// poll sets it in `slot`, of any output's type, through its setter, which JavaScript calls
+/// on its thread while this one waits.
+unsafe extern "C" fn rust2_value_poll(data: *mut c_void, waker: rt::Waker, slot: *mut c_void) -> bool {
+	// SAFETY: the closure captures and returns only C values.
+	unsafe {
+		call(data, "a future's poll", |out| {
+			let t = out.token(data);
+			let at = out.value(&waker);
+			let w = out.offset(at);
+			let s = out.bigint(slot as usize as i64);
+			// SAFETY: as in `rust2_future_poll`.
+			unsafe { out.int(out.invoke(9, &[t, w, s])) != 0 }
+		})
+	}
+}
+
 unsafe extern "C" fn rust2_reader_read(
 	data: *mut c_void,
 	buf: *mut u8,
@@ -2206,6 +2224,7 @@ pub struct Fns {
 	future_poll: unsafe extern "C" fn(*mut c_void, rt::Waker) -> bool,
 	reader_read: unsafe extern "C" fn(*mut c_void, *mut u8, usize, *mut usize, *mut rt::Buf) -> bool,
 	reader_seek: unsafe extern "C" fn(*mut c_void, std::ffi::c_int, i64, *mut u64, *mut rt::Buf) -> bool,
+	value_poll: unsafe extern "C" fn(*mut c_void, rt::Waker, *mut c_void) -> bool,
 }
 
 static FNS: Fns = Fns {
@@ -2215,6 +2234,7 @@ static FNS: Fns = Fns {
 	future_poll: rust2_future_poll,
 	reader_read: rust2_reader_read,
 	reader_seek: rust2_reader_seek,
+	value_poll: rust2_value_poll,
 };
 
 /// What a trait's table names for `free`.

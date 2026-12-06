@@ -51,7 +51,8 @@ use crate::abi::{self, Abi, Ty, pascal};
 use crate::c::{c_int, indent, strip_nested_refs};
 use crate::doc;
 use crate::ir::{
-	Access, Closure, Collection, Function, Home, Int, Literal, On, Order, Param, Receiver, Traits, Type, Variant,
+	Access, Closure, Collection, Function, FutureOutput, Home, Int, Literal, On, Order, Param, Receiver, Traits, Type,
+	Variant,
 };
 
 const RUNTIME: &str = include_str!("../runtime/rt.go");
@@ -81,6 +82,7 @@ pub(crate) fn std_version() -> String {
 /// The standard library's packages the generated items name.
 const STD: &[(&str, &str)] = &[
 	("context", "context"),
+	("errors", "errors"),
 	("cgo", "runtime/cgo"),
 	("io", "io"),
 	("iter", "iter"),
@@ -163,13 +165,14 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64, module: &st
 	let mut locked = crate::lock::types(abi, &types);
 	let classes = classes(abi, &types);
 	let thrown = thrown(abi, &classes);
-	// Every error a function returns, under each spelling that shares its exception.
+	// Every error a function returns, or a future it takes fails with, under each spelling
+	// that shares its exception.
 	let api = abi.api;
 	let errors = (api.records.iter().flat_map(|r| &r.methods))
 		.chain(api.enums.iter().flat_map(|e| &e.methods))
 		.chain(api.objects.iter().flat_map(|o| &o.methods))
 		.chain(&api.functions)
-		.filter_map(|f| f.err.as_ref());
+		.flat_map(Function::errors);
 	for err in errors {
 		let key = abi.key(err);
 		if let Some((name, (home, _))) = thrown.iter().find(|(_, (_, ty))| abi.key(ty) == key) {
@@ -359,10 +362,7 @@ fn thrown(abi: &Abi<'_>, classes: &BTreeMap<String, BTreeSet<String>>) -> BTreeM
 		.chain(api.objects.iter().flat_map(|o| &o.methods))
 		.chain(&api.functions);
 	let mut keys = BTreeMap::new();
-	for function in all {
-		let Some(err) = function.err.as_ref().map(strip_nested_refs) else {
-			continue;
-		};
+	for err in all.flat_map(Function::errors).map(strip_nested_refs) {
 		if matches!(err.base(), Type::Record(_) | Type::Enum(_) | Type::Object(_)) {
 			continue;
 		}
@@ -712,7 +712,7 @@ impl<'a> Gen<'a> {
 			import (\n\t\"context\"\n\t\"runtime\"\n\t\"runtime/cgo\"\n\t\"unicode/utf8\"\n\t\"unsafe\"\n\n\t\"{rt}\"\n\tstd \"{std}\"\n)\n\n\
 			// The runtime's names for the export's C types and functions.\n\
 			type (\n\tcBuf           = C.std_buf\n\tcWaker         = C.std_waker\n\tcForeignFuture = C.std_foreign_future\n\tcForeignReader = C.std_foreign_reader\n\tcU128          = C.std_u128\n\tcDuration      = C.std_duration\n\tcIpv4Addr      = C.std_ipv4_addr\n\tcIpv6Addr      = C.std_ipv6_addr\n\tcIpAddr        = C.std_ip_addr\n\tcSocketAddrV4  = C.std_socket_addr_v4\n\tcSocketAddrV6  = C.std_socket_addr_v6\n\tcSocketAddr    = C.std_socket_addr\n)\n\n\
-			var (\n\tgoCall    = (*[0]byte)(rt.GoCall_())\n\tgoRelease = (*[0]byte)(rt.GoRelease_())\n\tgoPoll    = (*[0]byte)(rt.GoPoll_())\n\tgoRead    = (*[0]byte)(rt.GoRead_())\n\tgoSeek    = (*[0]byte)(rt.GoSeek_())\n)\n\n\
+			var (\n\tgoCall     = (*[0]byte)(rt.GoCall_())\n\tgoRelease  = (*[0]byte)(rt.GoRelease_())\n\tgoPoll     = (*[0]byte)(rt.GoPoll_())\n\tgoPollSlot = (*[0]byte)(rt.GoPollSlot_())\n\tgoRead     = (*[0]byte)(rt.GoRead_())\n\tgoSeek     = (*[0]byte)(rt.GoSeek_())\n)\n\n\
 			func cBufFree(buf cBuf) {{\n\tC.{p}_buf_free(buf)\n}}\n\n\
 			// cBufCopy is a copy of s Rust owns, as a closure returns it.\n\
 			func cBufCopy(s string) cBuf {{\n\treturn C.{p}_buf_copy(bufString_(s))\n}}\n\n"
@@ -775,7 +775,7 @@ impl<'a> Gen<'a> {
 			// objects own, the library they link, and the types of no crate's.\n\
 			package rt\n\n\
 			/*\n#cgo CFLAGS: -I${{SRCDIR}}\n{links}#include <stdlib.h>\n#include \"{p}.h\"\n\n\
-			extern void {go}_call(void *data);\nextern void {go}_release(void *data);\nextern bool {go}_poll(void *data, std_waker waker);\n\
+			extern void {go}_call(void *data);\nextern void {go}_release(void *data);\nextern bool {go}_poll(void *data, std_waker waker);\nextern bool {go}_poll_slot(void *data, std_waker waker, void *slot);\n\
 			extern bool {go}_read(void *data, uint8_t *buf, size_t len, size_t *n, std_buf *err);\n\
 			extern bool {go}_seek(void *data, int whence, int64_t offset, uint64_t *position, std_buf *err);\n\
 			extern bool {p}_close_drain(const void *handle);\n{payload_c}\n\
@@ -817,6 +817,12 @@ impl<'a> Gen<'a> {
 			//export {go}_call\nfunc {go}_call(data unsafe.Pointer) {{\n\tgiven_(data).(func())()\n}}\n\n\
 			//export {go}_release\nfunc {go}_release(data unsafe.Pointer) {{\n\trelease_(data)\n}}\n\n\
 			//export {go}_poll\nfunc {go}_poll(data unsafe.Pointer, waker cWaker) C.bool {{\n\treturn C.bool(given_(data).(*pollable_).poll(waker))\n}}\n\n\
+			// {go}_poll_slot polls what SlotPollable_ made, for every future of a value: each C struct\n\
+			// of one differs only in the type its slot points to.\n\
+			//export {go}_poll_slot\nfunc {go}_poll_slot(data unsafe.Pointer, waker cWaker, slot unsafe.Pointer) C.bool {{\n\
+			\tp := given_(data).(*pollable_)\n\tif !p.poll(waker) {{\n\t\treturn false\n\t}}\n\tp.deliver(slot)\n\treturn true\n}}\n\n\
+			// GoPollSlot_ is the C function polling what SlotPollable_ made, for the generated packages.\n\
+			func GoPollSlot_() unsafe.Pointer {{\n\treturn unsafe.Pointer(C.{go}_poll_slot)\n}}\n\n\
 			//export {go}_read\nfunc {go}_read(data unsafe.Pointer, buf *C.uint8_t, n C.size_t, read *C.size_t, err *cBuf) C.bool {{\n\
 			\tgot, e := given_(data).(*reader_).read(unsafe.Slice((*byte)(unsafe.Pointer(buf)), int(n)))\n\
 			\tif e != nil {{\n\t\t*err = cBufCopy(e.Error())\n\t\treturn false\n\t}}\n\
@@ -1055,6 +1061,12 @@ impl<'a> Gen<'a> {
 	/// The Go type of `ty`, as a value, a parameter, or a result.
 	fn go(&mut self, ty: &Type) -> String {
 		match ty {
+			// Its error, for a `Result`, is any error that unwraps to the `Result`'s.
+			Type::ValueFuture(output) => match (&output.err, &output.ok) {
+				(Some(_), Type::Unit) => "func(context.Context) error".to_string(),
+				(None, ok) => format!("func(context.Context) {}", self.go(ok)),
+				(Some(_), ok) => format!("func(context.Context) ({}, error)", self.go(ok)),
+			},
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => format!("[{n}]byte"),
@@ -1261,6 +1273,7 @@ impl<'a> Gen<'a> {
 	fn lower(&mut self, ty: &Type, e: &str) -> String {
 		let abi = self.abi;
 		match ty {
+			Type::ValueFuture(_) => unreachable!("a future of a value crosses only as a parameter"),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => {
@@ -2462,7 +2475,7 @@ impl<'a> Gen<'a> {
 			.chain(api.enums.iter().flat_map(|e| &e.methods))
 			.chain(api.objects.iter().flat_map(|o| &o.methods))
 			.chain(&api.functions);
-		all.any(|f| f.err.as_ref().is_some_and(|e| e.base() == ty))
+		all.any(|f| f.errors().any(|e| e.base() == ty))
 	}
 
 	fn enumeration(&mut self, i: usize) {
@@ -3257,6 +3270,15 @@ impl<'a> Gen<'a> {
 					};
 					args.push(format!("future_({ctx}, {name})"))
 				}
+				// Its result sets the slot of the poll that finds it ready.
+				(Type::ValueFuture(output), Ty::ValueFuture(c_future)) => {
+					nils.push(format!("if {name} == nil {{\n\tpanic(\"a nil future\")\n}}"));
+					let ctx = match function.future {
+						true => "ctx",
+						false => "context.Background()",
+					};
+					args.push(self.value_future(output, c_future, &name, ctx));
+				}
 				// Its result, or the panic that took its place, is the payload.
 				(Type::PayloadFuture(_), _) => {
 					nils.push(format!("if {name} == nil {{\n\tpanic(\"a nil future\")\n}}"));
@@ -3696,6 +3718,97 @@ impl<'a> Gen<'a> {
 			}
 		};
 		format!("[{}]", in_package(self.set, self.pkg, krate, name))
+	}
+
+	/// The C future `c_future` of the Go function `e` of `output`, run under `ctx` by
+	/// `SlotPollable_`, whose ready poll sets its result through the setter Rust exports, as a
+	/// call passes a parameter taken by value: for a `Result`, an error that unwraps to the
+	/// `Result`'s sets that. Any other error, a closed object, or a value Rust's type does not
+	/// hold panics, as nothing awaits the poll to return it to.
+	fn value_future(&mut self, output: &FutureOutput, c_future: &str, e: &str, ctx: &str) -> String {
+		let abi = self.abi;
+		let ok = match output.ok {
+			Type::Unit => "struct{}".to_string(),
+			_ => self.go(&output.ok),
+		};
+		let run = match (&output.err, &output.ok) {
+			(None, _) => format!("func(ctx context.Context) ({ok}, error) {{\n\treturn {e}(ctx), nil\n}}"),
+			(Some(_), Type::Unit) => {
+				format!("func(ctx context.Context) ({ok}, error) {{\n\treturn {ok}{{}}, {e}(ctx)\n}}")
+			}
+			(Some(_), _) => e.to_string(),
+		};
+		let set = self.setter(&abi.slot_set(output), &output.ok, "v_");
+		let body = match (&output.err, abi.slot_fail(output)) {
+			(Some(err), Some(fail)) => {
+				let err_ty = self.go(err);
+				let wrapped = match err.base() {
+					Type::Record(_) | Type::Enum(_) | Type::Object(_) => None,
+					_ => {
+						let key = abi.key(err);
+						let (name, (home, _)) = (self.thrown.iter())
+							.find(|(_, (_, thrown))| abi.key(thrown) == key)
+							.expect("each error is thrown");
+						Some(self.qualify(home, name))
+					}
+				};
+				let (target, value) = match &wrapped {
+					Some(name) => (name.clone(), "e_.Value".to_string()),
+					None => (err_ty.clone(), "e_".to_string()),
+				};
+				let failed = self.setter(&fail, err, &value);
+				format!(
+					"if err_ != nil {{\n\tvar e_ {target}\n\tif !errors.As(err_, &e_) {{\n\t\tpanic(\"{}: a future's error is no {}: \" + err_.Error())\n\t}}\n\t{}\n\treturn\n}}\n{set}",
+					fail.name,
+					target.replace('"', "\\\""),
+					failed.replace('\n', "\n\t"),
+				)
+			}
+			_ => set,
+		};
+		let rt = self.qualify(Packages::RT, "SlotPollable_");
+		let unused = match output.ok {
+			Type::Unit => "_",
+			_ => "v_",
+		};
+		let err_param = match output.err {
+			Some(_) => "err_",
+			None => "_",
+		};
+		format!(
+			"C.{c_future}{{poll: goPollSlot, free: goRelease, data: give_({rt}({ctx}, {run}, func(s_ unsafe.Pointer, {unused} {ok}, {err_param} error) {{\n\t{}\n}}))}}",
+			body.replace('\n', "\n\t")
+		)
+	}
+
+	/// The statements calling the setter `sig` with the slot `s_` and the Go value `e` of
+	/// `ty`, lowered in an arena of its own, as a call passes a parameter taken by value.
+	fn setter(&mut self, sig: &abi::Sig, ty: &Type, e: &str) -> String {
+		let slot = match &sig.params[0].1 {
+			Ty::Slot(slot) => slot.clone(),
+			other => unreachable!("a setter takes its slot first, not {other:?}"),
+		};
+		let mut args = vec![format!("(*C.{slot})(s_)")];
+		let mut lines = Vec::new();
+		let mut after = String::new();
+		if *ty != Type::Unit {
+			lines.push("a_ := &arena_{}\ndefer a_.finish()\na_.take = true".to_string());
+			lines.push(format!("l_ := {}", self.lower(ty, e)));
+			lines.push("if a_.err != nil {\n\tpanic(a_.err)\n}\na_.made = true".to_string());
+			args.push("l_".to_string());
+			if moved(self.abi, ty) {
+				after = self.close(ty, e, 0);
+			}
+		}
+		// A failed check aborts, naming the setter.
+		if sig.status().is_some() {
+			args.push("nil".to_string());
+		}
+		lines.push(format!("C.{}({})", sig.name, args.join(", ")));
+		if !after.is_empty() {
+			lines.push(after);
+		}
+		lines.join("\n")
 	}
 
 	/// The Go error of the C error `e` of type `err`: itself if an exported type, which then

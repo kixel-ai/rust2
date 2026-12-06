@@ -482,6 +482,7 @@ const cases: Record<string, () => void | Promise<void>> = {
 	bounds: check.bounds,
 	checks: check.checks,
 	payloads: check.payloads,
+	outputs: check.outputs,
 };
 
 async function main(): Promise<void> {

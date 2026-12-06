@@ -13,10 +13,10 @@ use std::path::{Path, PathBuf};
 
 use rust2_ir::StableHasher;
 
-use crate::abi::{self, Abi, CFG, Ty};
+use crate::abi::{self, Abi, CFG, Export, Ty};
 use crate::ir::{
-	Access, Closure, Collection, Family, Function, Held, Jni, Literal, Mutability, On, Opaque, Read, Receiver, Task,
-	TaskKind, Traits, Type,
+	Access, Closure, Collection, Family, Function, FutureOutput, Held, Jni, Literal, Mutability, On, Opaque, Read,
+	Receiver, Task, TaskKind, Traits, Type,
 };
 use rust2_ir::Cargo;
 
@@ -486,6 +486,8 @@ pub(crate) fn rs(ty: &Ty) -> String {
 		Ty::ForeignFuture => "rt::ForeignFuture".to_string(),
 		Ty::PayloadFuture => "PayloadFuture".to_string(),
 		Ty::Payload => "Payload".to_string(),
+		Ty::ValueFuture(name) => name.clone(),
+		Ty::Slot(name) => format!("*mut {name}"),
 		Ty::ForeignReader => "rt::ForeignReader".to_string(),
 		Ty::Out(inner) => format!("*mut {}", rs(inner)),
 		Ty::In(inner) => format!("*const {}", rs(inner)),
@@ -887,10 +889,11 @@ impl Crate<'_> {
 		let rest = self.abi.without_jni(&rest);
 		let (header, contract, c) = crate::c::header(&rest, &self.packages());
 		let GoModule { module, go_mod } = self.go;
+		let rest = &rest;
 		// Each language's binding reads only the ABI, so they are generated at once, each on
 		// a thread of its own; the first error in this order fails the export.
 		let packages = self.packages();
-		let (packages, rest, facade) = (&packages, &rest, &self.cargo.facade);
+		let (packages, facade) = (&packages, &self.cargo.facade);
 		let (cpp, kotlin, python, swift, go, dart, csharp, web, react_native, node, jsi) = std::thread::scope(|s| {
 			let cpp = s.spawn(|| crate::cpp::headers(rest, packages));
 			let kotlin = s.spawn(|| crate::kotlin::generate(self.abi, packages, contract));
@@ -1657,8 +1660,9 @@ impl Gen<'_> {
 		}
 	}
 
-	/// The Rust spelling of a type a callback's method takes or returns, or a type
-	/// argument: a type with its instance's arguments, and an object's lifetimes `'static`.
+	/// The Rust spelling of a type a callback's method takes or returns, a type argument, or
+	/// a foreign future's output: a type with its instance's arguments, and an object's
+	/// lifetimes `'static`.
 	fn rust(&self, ty: &Type) -> String {
 		let api = self.abi.api;
 		let generic = |path: &[String], lifetimes: usize, args: &[Type]| {
@@ -1714,6 +1718,10 @@ impl Gen<'_> {
 			),
 			Type::Ref(Mutability::Not, inner) => format!("&{}", self.rust(inner)),
 			Type::Ref(Mutability::Mut, inner) => format!("&mut {}", self.rust(inner)),
+			Type::Box(inner) => format!("::std::boxed::Box<{}>", self.rust(inner)),
+			Type::Range(int) => format!("::std::ops::Range<{}>", int.rust()),
+			Type::Bound(int) => format!("::std::ops::Bound<{}>", int.rust()),
+			Type::Bounds(int) => format!("(::std::ops::Bound<{0}>, ::std::ops::Bound<{0}>)", int.rust()),
 			Type::Record(i) => match &api.records[*i].opaque {
 				Some(opaque) if opaque.foreign => foreign_path(&api.records[*i].path),
 				Some(opaque) => generic(&api.records[*i].path, opaque.lifetimes, &api.records[*i].args),
@@ -1766,6 +1774,10 @@ impl Gen<'_> {
 			),
 			Type::PayloadFuture(_) => format!(
 				"/* SAFETY: the header hands the call this future, which it now owns, and its functions may be called from any thread, one at a time; a ready poll writes the payload it hands over. */ unsafe {{ rt::ForeignOutput {{ poll: {e}.poll, free: {e}.free, data: {e}.data }}.lift(w, payload_in) }}"
+			),
+			Type::ValueFuture(output) => format!(
+				"/* SAFETY: the header hands the call this future, which it now owns, and its functions may be called from any thread, one at a time; a ready poll sets its slot, of its output, through its setter. */ unsafe {{ rt::ForeignSlot {{ poll: {e}.poll, free: {e}.free, data: {e}.data }}.lift::<{}>(w) }}",
+				self.output_rust(output)
 			),
 			Type::Payload => unreachable!("a payload is only returned"),
 			Type::Reader => format!(
@@ -2080,7 +2092,7 @@ impl Gen<'_> {
 			Type::Callback(..) | Type::Closure(..) => unreachable!("a callback is never returned"),
 			Type::Waker => format!("rt::Waker::lower({e})"),
 			Type::Payload => format!("payload_out({e})"),
-			Type::Future | Type::PayloadFuture(_) | Type::Reader | Type::Jni(_) => {
+			Type::Future | Type::PayloadFuture(_) | Type::ValueFuture(_) | Type::Reader | Type::Jni(_) => {
 				unreachable!("{ty:?} is never returned")
 			}
 			Type::Range(_) => format!("rt::Range::lower({e})"),
@@ -2327,6 +2339,18 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				"#[repr(C)]\n#[derive(Clone, Copy)]\npub struct {name} {{\n\tpub some: bool,\n\tpub value: {value},\n}}\n"
 			));
 		}
+		// Each future C implements of a value: its slot, opaque, as only its setters, which
+		// name the Rust value, touch it, and the struct C passes.
+		for stem in self.abi.outputs.keys() {
+			let slot = Abi::output_slot(stem);
+			let future = Abi::output_future(stem);
+			self.line(format!(
+				"/// The slot a poll of `{future}` sets its output in: an `rt::Slot`.\n#[repr(C)]\npub struct {slot} {{\n\t_slot: [u8; 0],\n}}\n"
+			));
+			self.line(format!(
+				"#[repr(C)]\n#[derive(Clone, Copy)]\npub struct {future} {{\n\tpub poll: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void, rt::Waker, *mut {slot}) -> bool>,\n\tpub free: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void)>,\n\tpub data: *mut ::std::ffi::c_void,\n}}\n"
+			));
+		}
 		for i in 0..api.records.len() {
 			self.record(i);
 		}
@@ -2394,10 +2418,113 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		for function in &api.functions {
 			self.function(function, None);
 		}
+		for (stem, output) in &self.abi.outputs.clone() {
+			self.setters(output);
+			self.settled(stem, output);
+		}
 		if !self.variants.is_empty() {
 			let variants = crate::c::indent(&std::mem::take(&mut self.variants));
 			self.line(format!(
 				"/// Which variant each object that is an enum holds, for the Python glue, which raises an\n/// error's own subclass by it.\n#[cfg(any(feature = \"python\", feature = \"python-abi3t\"))]\npub(crate) mod variant {{\n\tuse super::*;\n\n{variants}}}\n"
+			));
+		}
+	}
+
+	/// The Rust type a future of `output` produces.
+	fn output_rust(&self, output: &FutureOutput) -> String {
+		match &output.err {
+			Some(err) => format!("::std::result::Result<{}, {}>", self.rust(&output.ok), self.rust(err)),
+			None => self.rust(&output.ok),
+		}
+	}
+
+	/// The setters of the slot of a future of `output`, each lifting what C hands it as a
+	/// function lifts a parameter taken by value, checks and all.
+	fn setters(&mut self, output: &FutureOutput) {
+		let mut setters = vec![(
+			self.abi.slot_set(output),
+			&output.ok,
+			output.err.is_some().then_some("Ok"),
+		)];
+		setters.extend(
+			self.abi
+				.slot_fail(output)
+				.map(|sig| (sig, output.err.as_ref().expect("a failing slot's error"), Some("Err"))),
+		);
+		for (sig, value, wrap) in setters {
+			let mut function = Function::bare(&sig.name);
+			function.on = self.abi.output_on(output);
+			// The value outlives the setter in the call's future, so a handle an exclusive
+			// lend returned fails its check, rather than giving the lend back as it returns.
+			function.ties = true;
+			if *value != Type::Unit {
+				function.params.push(crate::ir::Param {
+					name: sig.params[1].0.clone(),
+					ty: value.clone(),
+					interned: false,
+				});
+			}
+			let on = std::mem::replace(&mut self.on, function.on);
+			let rust = self.output_rust(output);
+			self.function_as(
+				&function,
+				None,
+				Some(Setter {
+					sig,
+					output: rust,
+					wrap,
+				}),
+			);
+			self.on = on;
+		}
+	}
+
+	/// What a binding whose values only its own thread lowers, Dart, makes a future of
+	/// `output` with, as `rt::Slot::settled` says, named by its stem and naming no Rust type,
+	/// so the binding's glue reads alike on each target: one the output is not on aborts.
+	fn settled(&mut self, stem: &str, output: &FutureOutput) {
+		let (slot, future) = (Abi::output_slot(stem), Abi::output_future(stem));
+		let data = "*mut ::std::ffi::c_void";
+		let heads = [
+			(
+				format!(
+					"/// A future of `{future}`'s output whose binding sets its own slot, then completes `inner`.\npub fn {stem}_settled(inner: rt::ForeignFuture, what: &'static str) -> {future}"
+				),
+				format!(
+					"let f = rt::Slot::<{}>::settled::<{slot}>(inner, what);\n\t{future} {{ poll: f.poll, free: f.free, data: f.data }}",
+					self.output_rust(output)
+				),
+			),
+			(
+				format!(
+					"/// The slot of the future of `data`, which `{stem}_settled` made, that its binding sets.\n///\n/// # Safety\n/// As `rt::Slot::held`'s.\npub unsafe fn {stem}_held(data: {data}) -> *mut {slot}"
+				),
+				format!(
+					"// SAFETY: the caller's contract.\n\tunsafe {{ rt::Slot::<{}>::held(data) }}.cast()",
+					self.output_rust(output)
+				),
+			),
+			(
+				format!(
+					"/// Let go of the binding's half of the future of `data`, which `{stem}_settled` made.\n///\n/// # Safety\n/// As `rt::Slot::settle`'s.\npub unsafe fn {stem}_settle<R>(data: {data}, complete: impl FnOnce({data}) -> R) -> R"
+				),
+				format!(
+					"// SAFETY: the caller's contract.\n\tunsafe {{ rt::Slot::<{}>::settle(data, complete) }}",
+					self.output_rust(output)
+				),
+			),
+		];
+		// Only Dart's glue calls them.
+		let dart = "feature = \"dart\"";
+		let cfg = self.cfg(self.abi.output_on(output));
+		for (head, body) in heads {
+			let Some(cfg) = &cfg else {
+				self.line(format!("#[cfg({dart})]\n{head} {{\n\t{body}\n}}\n"));
+				continue;
+			};
+			self.line(format!("#[cfg(all({dart}, {cfg}))]\n{head} {{\n\t{body}\n}}\n"));
+			self.line(format!(
+				"#[cfg(all({dart}, not({cfg})))]\n#[allow(unused_variables, reason = \"a call fails before reading any\")]\n{head} {{\n\trt::fail(\"{stem}\", \"it is not on this library's target\")\n}}\n"
 			));
 		}
 	}
@@ -3372,12 +3499,22 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 	/// An exported function, a method of `owner` if it has one: its C type, and its type.
 	fn function(&mut self, function: &Function, owner: Option<(&Ty, Type)>) {
 		let on = std::mem::replace(&mut self.on, function.on);
-		self.function_on(function, owner);
+		self.function_as(function, owner, None);
 		self.on = on;
 	}
 
-	fn function_on(&mut self, function: &Function, owner: Option<(&Ty, Type)>) {
-		let export = self.abi.export(function, owner.as_ref().map(|(ty, _)| *ty));
+	/// `function`, or with `setter`, a slot's setter, which lifts what `function` takes into
+	/// the slot it takes first, in place of a call.
+	fn function_as(&mut self, function: &Function, owner: Option<(&Ty, Type)>, setter: Option<Setter<'_>>) {
+		let export = match &setter {
+			Some(setter) => Export {
+				call: setter.sig.clone(),
+				named: setter.sig.name.clone(),
+				future: None,
+				homed: false,
+			},
+			None => self.abi.export(function, owner.as_ref().map(|(ty, _)| *ty)),
+		};
 		let name = export.call.name.clone();
 		let status = export.call.status();
 		self.checking.set(status.is_some());
@@ -3410,6 +3547,10 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		let mut args = Vec::new();
 		let mut params = Vec::new();
 		let mut c_params = export.call.params.iter();
+		if setter.is_some() {
+			let (_, slot) = c_params.next().expect("a setter takes its slot");
+			params.push(format!("slot: {}", rs(slot)));
+		}
 		let receiver_ty = owner.as_ref().zip(function.receiver);
 		if let Some(((_, owner_type), receiver)) = &receiver_ty {
 			let (_, c_ty) = c_params.next().expect("a method takes self");
@@ -3763,6 +3904,21 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			),
 			Access::Text => format!("::std::string::ToString::to_string({})", args[0]),
 		};
+		// A setter sets its slot with what it lifted, which a `Result` wraps.
+		let call = match &setter {
+			Some(setter) => {
+				let value = args.first().cloned().unwrap_or_else(|| "()".to_string());
+				let value = match setter.wrap {
+					Some(wrap) => format!("{wrap}({value})"),
+					None => value,
+				};
+				format!(
+					"/* SAFETY: the header lends a setter the slot, of its output, of the poll calling it. */ unsafe {{ rt::Slot::<{}>::set(slot.cast(), {value}, w) }}",
+					setter.output
+				)
+			}
+			None => call,
+		};
 		if function.lends {
 			let Some((_, Type::Object(i))) = &owner else {
 				unreachable!("a lent return is a method of an object's")
@@ -4005,6 +4161,15 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			_ => None,
 		}
 	}
+}
+
+/// A slot's setter, which [`Gen::function_as`] writes from a function taking what it sets.
+struct Setter<'a> {
+	sig: abi::Sig,
+	/// The Rust type of the output it sets.
+	output: String,
+	/// The `Result` variant the value is, for a future of a `Result`.
+	wrap: Option<&'a str>,
 }
 
 /// The body of a C function returning `ret`, which runs `body`, statements then the value

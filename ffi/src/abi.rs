@@ -21,7 +21,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use rust2_ir::SourceSpan;
 
 use crate::ir::{
-	Access, Api, Closure, Dyn, Family, Function, Home, Int, Jni, Literal, Mutability, On, Order, Param, Receiver, Type,
+	Access, Api, Closure, Collection, Dyn, Family, Function, FutureOutput, Home, Int, Jni, Literal, Mutability, On,
+	Order, Param, Receiver, Type,
 };
 
 /// A C name one item claims twice, which no rename can tell apart: the name, then what
@@ -97,6 +98,11 @@ pub(crate) enum Ty {
 	PayloadFuture,
 	/// `<prefix>_payload`: what a payload future produced, which Rust holds and hands back.
 	Payload,
+	/// `<stem>_future`: a future C implements of a value, whose ready poll sets it in the
+	/// slot it is lent, by its struct's C name.
+	ValueFuture(String),
+	/// `<stem>_slot *`: where a future of a value sets it, opaque, by the slot's C name.
+	Slot(String),
 	/// `<prefix>_foreign_reader`: a reader C implements, which Rust reads and seeks.
 	ForeignReader,
 	/// `<prefix>_poll`
@@ -137,6 +143,20 @@ impl Sig {
 		Self {
 			name: "(*poll)".to_string(),
 			params,
+			ret: Ty::Bool,
+		}
+	}
+
+	/// The poll member of a future C implements of a value, which sets it in `slot`, the
+	/// slot's C name, through the slot's setter once it returns true.
+	pub(crate) fn slot_poll(slot: &str) -> Self {
+		Self {
+			name: "(*poll)".to_string(),
+			params: vec![
+				("data".to_string(), Ty::Data),
+				("waker".to_string(), Ty::Waker),
+				("slot".to_string(), Ty::Slot(slot.to_string())),
+			],
 			ret: Ty::Bool,
 		}
 	}
@@ -341,6 +361,10 @@ fn checked(api: &Api) -> Vec<bool> {
 			Type::Option(inner) | Type::Box(inner) | Type::List(_, inner) => param(api, inner, owned, checked),
 			Type::Tuple(elements) => elements.iter().for_each(|ty| param(api, ty, owned, checked)),
 			Type::Closure(closure) => closure.params.iter().for_each(|ty| lent(api, ty, checked)),
+			// Its slot's setters take the output by value.
+			Type::ValueFuture(output) => std::iter::once(&output.ok)
+				.chain(&output.err)
+				.for_each(|ty| param(api, ty, true, checked)),
 			// A record or data enum passed by value moves each object it holds.
 			Type::Record(_) | Type::Enum(_) if owned => lent(api, ty, checked),
 			_ => {}
@@ -506,6 +530,9 @@ pub(crate) struct Abi<'a> {
 	pub(crate) tuples: BTreeMap<String, Vec<Type>>,
 	/// Each `[u8; N]` struct by C name, with `N`.
 	pub(crate) arrays: BTreeMap<String, usize>,
+	/// The output of each future C implements of a value, by the stem of its C names, as
+	/// [`Abi::output`] makes it.
+	pub(crate) outputs: BTreeMap<String, FutureOutput>,
 	/// Whether a check of each object's handle can fail, so it is counted: see [`checked`].
 	pub(crate) checked: Vec<bool>,
 	/// Whether an exclusive lend returns each object, whose handle may then hold its
@@ -549,6 +576,7 @@ impl<'a> Abi<'a> {
 			lists: BTreeMap::new(),
 			tuples: BTreeMap::new(),
 			arrays: BTreeMap::new(),
+			outputs: BTreeMap::new(),
 			checked: checked(api),
 			held: held(api),
 			affine: affine(api),
@@ -676,6 +704,7 @@ impl<'a> Abi<'a> {
 			lists: self.lists.clone(),
 			tuples: self.tuples.clone(),
 			arrays: self.arrays.clone(),
+			outputs: self.outputs.clone(),
 			// Its names, for [`Self::declared`], but not their owners, which are `self.api`'s.
 			claims: (self.claims.iter())
 				.map(|claim| Claim {
@@ -1199,6 +1228,122 @@ impl<'a> Abi<'a> {
 		})
 	}
 
+	/// The stem of the C names of a future C implements of `output`: `<prefix>_u32` for a
+	/// `u32`, `<prefix>_result_Point_Error` for a `Result<Point, Error>`. Each output has its
+	/// own, as its setter writes the very type the call reads: one an earlier output spelled
+	/// alike took is stepped past it.
+	pub(crate) fn output(&self, output: &FutureOutput) -> String {
+		(self.outputs.iter())
+			.find(|(_, other)| *other == output)
+			.map(|(stem, _)| stem.clone())
+			.unwrap_or_else(|| self.output_spelled(output))
+	}
+
+	/// The stem `output`'s types spell, which two outputs may share.
+	fn output_spelled(&self, output: &FutureOutput) -> String {
+		match &output.err {
+			None => join(&self.prefix, &self.exact(&output.ok)),
+			Some(err) => join(
+				&join(&format!("{}_result", self.prefix), &self.exact(&output.ok)),
+				&self.exact(err),
+			),
+		}
+	}
+
+	/// The key of `ty`, as [`Self::key`], but apart for each Rust type one C type holds, as
+	/// `Vec<u8>` and `Bytes`, `T` and `Box<T>`, or a `Vec` and a set are.
+	fn exact(&self, ty: &Type) -> String {
+		match ty {
+			Type::Vec => "vec_u8".to_string(),
+			Type::Box(inner) => format!("box_{}", self.exact(inner)),
+			Type::Option(inner) => format!("option_{}", self.exact(inner)),
+			Type::List(collection, inner) => {
+				let kind = match collection {
+					Collection::Box => "boxed",
+					Collection::BTreeSet => "set",
+					Collection::BTreeMap => "map",
+					Collection::JsonMap => "json_map",
+					_ => "vec",
+				};
+				format!("{kind}_{}", self.exact(inner))
+			}
+			Type::Tuple(elements) => {
+				let keys: Vec<String> = elements.iter().map(|e| self.exact(e)).collect();
+				format!("tuple_{}", keys.join("_"))
+			}
+			ty => self.key(ty),
+		}
+	}
+
+	/// The targets a future of `output` is on: those every type it names is on.
+	pub(crate) fn output_on(&self, output: &FutureOutput) -> On {
+		let mut on = self.on(&output.ok);
+		if let Some(err) = &output.err {
+			on.0 &= self.on(err).0;
+		}
+		on
+	}
+
+	/// The C struct of a future C implements of the output whose names' stem is `stem`.
+	pub(crate) fn output_future(stem: &str) -> String {
+		join(stem, "future")
+	}
+
+	/// The C type of its slot, which the struct's poll is lent.
+	pub(crate) fn output_slot(stem: &str) -> String {
+		join(stem, "slot")
+	}
+
+	/// The setter a ready poll of a future of `output` calls with its value, or its `Result`'s,
+	/// lent as a parameter taken by value is, before it returns: `<stem>_slot_set`, taking the
+	/// slot, then the value but for `()`, then a `status` where the value holds a handle.
+	pub(crate) fn slot_set(&self, output: &FutureOutput) -> Sig {
+		self.setter(output, "set", "value", &output.ok)
+	}
+
+	/// For a `Result`, the setter of its error, as [`Self::slot_set`]: `<stem>_slot_fail`,
+	/// taking the slot, then the `error`.
+	pub(crate) fn slot_fail(&self, output: &FutureOutput) -> Option<Sig> {
+		(output.err.as_ref()).map(|err| self.setter(output, "fail", "error", err))
+	}
+
+	fn setter(&self, output: &FutureOutput, verb: &str, param: &str, value: &Type) -> Sig {
+		let stem = self.output(output);
+		let slot = Self::output_slot(&stem);
+		let mut params = vec![("slot".to_string(), Ty::Slot(slot.clone()))];
+		if *value != Type::Unit {
+			params.push((param.to_string(), self.copied(value)));
+		}
+		if self.value_status(value) {
+			params.push(("status".to_string(), Ty::Out(Box::new(Ty::Status))));
+		}
+		Sig {
+			name: join(&slot, verb),
+			params,
+			ret: Ty::Void,
+		}
+	}
+
+	/// The C type a parameter of `ty` taken by value is: a `Copy` object's handle, or `Some`
+	/// of one, borrowed, as its value is copied out, leaving its handle as it was.
+	pub(crate) fn copied(&self, ty: &Type) -> Ty {
+		let copied = match ty {
+			Type::Object(i) => Some(*i),
+			Type::Option(inner) => match **inner {
+				Type::Object(i) => Some(i),
+				_ => None,
+			},
+			_ => None,
+		};
+		match copied {
+			Some(i) if self.api.objects[i].copy => Ty::Handle {
+				name: self.object(i),
+				constant: true,
+			},
+			_ => self.ty(ty),
+		}
+	}
+
 	/// The C name of `[u8; n]`'s struct: `<prefix>_array_u8_32`.
 	pub(crate) fn array(&self, n: usize) -> String {
 		format!("{}_array_u8_{n}", self.prefix)
@@ -1327,6 +1472,7 @@ impl<'a> Abi<'a> {
 			Type::Waker => Ty::Waker,
 			Type::Future => Ty::ForeignFuture,
 			Type::PayloadFuture(_) => Ty::PayloadFuture,
+			Type::ValueFuture(output) => Ty::ValueFuture(Self::output_future(&self.output(output))),
 			Type::Payload => Ty::Payload,
 			Type::Reader => Ty::ForeignReader,
 			Type::Jni(jni) => Ty::Jni(*jni),
@@ -1408,22 +1554,7 @@ impl<'a> Abi<'a> {
 		// What Rust writes back for each value C passes for `&mut`, after every parameter.
 		let mut written = Vec::new();
 		for param in &function.params {
-			let copied = match &param.ty {
-				Type::Object(i) => Some(*i),
-				Type::Option(inner) => match **inner {
-					Type::Object(i) => Some(i),
-					_ => None,
-				},
-				_ => None,
-			};
-			let ty = match copied {
-				// Taken by value, a `Copy` object is copied out, leaving its handle as it was.
-				Some(i) if self.api.objects[i].copy => Ty::Handle {
-					name: self.object(i),
-					constant: true,
-				},
-				_ => self.ty(&param.ty),
-			};
+			let ty = self.copied(&param.ty);
 			let name = escape(&param.name);
 			if let Type::Closure(closure) = &param.ty {
 				let taken: Vec<String> = params.iter().map(|(name, _)| name.clone()).collect();
@@ -2042,6 +2173,7 @@ impl<'a> Abi<'a> {
 		let mut lists = BTreeMap::new();
 		let mut tuples: BTreeMap<String, Vec<Type>> = BTreeMap::new();
 		let mut arrays = BTreeMap::new();
+		let mut outputs = BTreeMap::new();
 		let mut mixed = Vec::new();
 		let mut stack = types;
 		while let Some(ty) = stack.pop() {
@@ -2077,6 +2209,19 @@ impl<'a> Abi<'a> {
 					stack.extend(&closure.params);
 					stack.push(&closure.ok);
 					stack.extend(&closure.err);
+				}
+				Type::ValueFuture(output) => {
+					// Numbered, as a `_` a join would drop.
+					let spelled = self.output_spelled(output);
+					let mut stem = spelled.clone();
+					let mut n = 1;
+					while outputs.get(&stem).is_some_and(|other| other != &**output) {
+						n += 1;
+						stem = format!("{spelled}_{n}");
+					}
+					outputs.insert(stem, (**output).clone());
+					stack.push(&output.ok);
+					stack.extend(&output.err);
 				}
 				Type::Range(_) | Type::Bound(_) => {
 					ranges.insert(self.range(ty), ty.clone());
@@ -2115,6 +2260,25 @@ impl<'a> Abi<'a> {
 			let owner = || item.as_ref().and_then(Self::made);
 			self.claim(name.clone(), "a Vec".to_string(), crate_span, owner());
 			self.claim(join(name, "free"), "a Vec".to_string(), crate_span, owner());
+		}
+		// Before their claims, so each setter is named by its output's own stem.
+		self.outputs = outputs;
+		for (stem, output) in &self.outputs.clone() {
+			// Renamed with what it is made of, as an option is.
+			let item = self
+				.item_of(&output.ok)
+				.or_else(|| output.err.as_ref().and_then(|err| self.item_of(err)));
+			let owner = || item.as_ref().and_then(Self::made);
+			let what = "a future of a value".to_string();
+			let mut names = vec![
+				Self::output_future(stem),
+				Self::output_slot(stem),
+				self.slot_set(output).name,
+			];
+			names.extend(self.slot_fail(output).map(|sig| sig.name));
+			for name in names {
+				self.claim(name, what.clone(), crate_span, owner());
+			}
 		}
 		if ranges.values().any(|ty| matches!(ty, Type::Bound(_))) {
 			let bound = self.rt("bound");
@@ -2801,6 +2965,42 @@ mod tests {
 		let abi = super::Abi::new(&api, "ns");
 		let names = (api.functions.iter()).map(|f| abi.export(f, None).call.name).collect();
 		(names, abi.clashes)
+	}
+
+	/// Each output a future C implements takes a stem of its own, as its setter writes the
+	/// very type the call reads: `Vec<u8>` apart from `Bytes`, and two nestings of tuples a
+	/// key spells alike apart from each other.
+	#[test]
+	fn outputs_keep_apart() {
+		let u8_ = || Type::Int(Int::U8);
+		let outputs = [
+			Type::Vec,
+			Type::Bytes,
+			Type::Box(Box::new(u8_())),
+			u8_(),
+			Type::Tuple(vec![Type::Tuple(vec![u8_()]), u8_()]),
+			Type::Tuple(vec![Type::Tuple(vec![u8_(), u8_()])]),
+		];
+		let output = |ok: &Type| crate::ir::FutureOutput {
+			ok: ok.clone(),
+			err: None,
+		};
+		let functions = (outputs.iter().enumerate())
+			.map(|(i, ok)| {
+				let mut function = Function::bare(&format!("f{i}"));
+				function.params = vec![crate::ir::Param {
+					name: "future".to_string(),
+					ty: Type::ValueFuture(Box::new(output(ok))),
+					interned: false,
+				}];
+				function
+			})
+			.collect();
+		let api = crate::ir::Api::of(functions);
+		let abi = super::Abi::new(&api, "ns");
+		let stems: std::collections::BTreeSet<String> = outputs.iter().map(|ok| abi.output(&output(ok))).collect();
+		assert_eq!(stems.len(), outputs.len(), "{stems:?}");
+		assert!(stems.contains("ns_vec_u8") && stems.contains("ns_bytes"), "{stems:?}");
 	}
 
 	/// A name a join respells steps past those Rust spells so, and past each name a step

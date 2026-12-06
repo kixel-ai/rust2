@@ -850,6 +850,55 @@ extension Native {
 			data: Box.give(Pollable(body)))
 	}
 
+	/// What the task of a future of a value returned, until its ready poll sets it in the
+	/// slot Rust lent: written by the task before the future reads as done.
+	final class Held<T: ~Copyable>: @unchecked Sendable {
+		var value: T?
+
+		init() {
+			value = nil
+		}
+	}
+
+	/// A future of a value Rust polls: its task, and what sets the value it returned in the
+	/// slot of a ready poll.
+	final class Slotted: @unchecked Sendable {
+		let pollable: Pollable
+		let deliver: (OpaquePointer?) -> Void
+
+		init(_ pollable: Pollable, _ deliver: @escaping (OpaquePointer?) -> Void) {
+			self.pollable = pollable
+			self.deliver = deliver
+		}
+	}
+
+	/// `body` as the data of a future of a value Rust polls, run as `future` runs it, which
+	/// `pollSlot` polls and `freeSlot` frees: once it returns, the ready poll hands its value
+	/// to `set`, with the slot that poll was lent, which sets it there before the poll returns.
+	/// What `set` throws traps, as nothing awaits the poll to throw to.
+	static func slotted<T: ~Copyable>(
+		_ body: @escaping @Sendable () async -> T, _ set: @escaping (OpaquePointer?, consuming T) throws -> Void
+	) -> UnsafeMutableRawPointer {
+		let held = Held<T>()
+		let pollable = Pollable { held.value = await body() }
+		return Box.give(Slotted(pollable) { slot in try! set(slot, held.value.take()!) })
+	}
+
+	/// A poll of the future of a value `data` holds, which `slotted` made.
+	static func pollSlot(_ data: UnsafeMutableRawPointer?, _ waker: CWaker, _ slot: OpaquePointer?) -> Swift.Bool {
+		let slotted = Box<Slotted>.unbox(data)
+		guard slotted.pollable.poll(waker) else { return false }
+		slotted.deliver(slot)
+		return true
+	}
+
+	/// The free of the future of a value `data` holds, which `slotted` made: it cancels its
+	/// task, dropping any value it returned unset.
+	static func freeSlot(_ data: UnsafeMutableRawPointer?) {
+		Box<Slotted>.unbox(data).pollable.cancel()
+		Box<Slotted>.release(data)
+	}
+
 	/// A Swift async function Rust polls, from any thread, one poll at a time.
 	final class Pollable: @unchecked Sendable {
 		private let body: @Sendable () async -> Void
