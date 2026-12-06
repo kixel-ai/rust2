@@ -74,7 +74,7 @@ const OPAQUE: [(&str, &str); 2] = [("future.rs", "Future"), ("future.rs", "Typed
 
 /// The private constants a binding hard-codes, by file and name, which the snapshot holds
 /// beside every `pub` one. A private constant apart from these is the runtime's own.
-const WIRE: [(&str, &str); 8] = [
+const WIRE: [(&str, &str); 9] = [
 	// rt.dart's reading of a message posted to an isolate's port.
 	("dart.rs", "WAKE"),
 	("dart.rs", "DROP"),
@@ -87,6 +87,8 @@ const WIRE: [(&str, &str); 8] = [
 	("node.rs", "WIDE"),
 	// Whether a `u64` crosses to JavaScript as a number or as std.ts's `{ hi, lo }`.
 	("node.rs", "MAX_SAFE"),
+	// The tokens rt.node.ts takes in each block the addon hands it.
+	("node.rs", "TOKENS"),
 ];
 
 #[test]

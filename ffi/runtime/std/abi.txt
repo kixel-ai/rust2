@@ -51,5 +51,6 @@ node.rs: const MAX_SAFE : f64 = 9_007_199_254_740_991.0 ;
 node.rs: pub const RUNTIME_IMPORTS : [ & CStr ; 9 ] = [ c"rust2_wake" , c"rust2_waker_drop" , c"rust2_free" , c"rust2_future_poll" , c"rust2_reader_read" , c"rust2_reader_seek" , c"rust2_idle" , c"rust2_u64" , c"rust2_i64" , ] ;
 node.rs: const WIDE : usize = 7 ;
 node.rs: pub const FIRST : usize = RUNTIME_IMPORTS . len ( ) ;
+node.rs: const TOKENS : u64 = 1 < < 20 ;
 node.rs: # [ repr ( C ) ] pub struct Fns { wake : unsafe extern "C" fn ( * mut c_void ) , waker_drop : unsafe extern "C" fn ( * mut c_void ) , free : unsafe extern "C" fn ( * mut c_void ) , future_poll : unsafe extern "C" fn ( * mut c_void , rt : : Waker ) - > bool , reader_read : unsafe extern "C" fn ( * mut c_void , * mut u8 , usize , * mut usize , * mut rt : : Buf ) - > bool , reader_seek : unsafe extern "C" fn ( * mut c_void , std : : ffi : : c_int , i64 , * mut u64 , * mut rt : : Buf ) - > bool , }
 node.rs: pub const FREE : unsafe extern "C" fn ( * mut c_void ) = rust2_free ;
