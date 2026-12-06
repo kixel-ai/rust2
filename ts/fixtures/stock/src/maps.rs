@@ -468,6 +468,14 @@ pub fn linked(data: &[u8], out: &mut Vec<u8>) {
 	if let Some(value) = arrays.remove("key") {
 		out.extend(value);
 	}
+	arrays.insert("old".to_owned(), [n, n ^ 1]);
+	reset_linked(&mut arrays);
+	out.push(u8::from(arrays.front().is_none() && arrays.back().is_none()));
+	arrays.insert("new".to_owned(), [n, n ^ 2]);
+	out.push(u8::from(arrays.contains_key("new")));
+	for (offset, (_, value)) in (1..=2u8).zip(&arrays) {
+		out.push(offset ^ value[1]);
+	}
 	let mut cache = LruCache::new_unbounded();
 	out.push(u8::from(cache.capacity() == usize::MAX && cache.is_empty()));
 	cache.set_capacity(2);
@@ -480,11 +488,21 @@ pub fn linked(data: &[u8], out: &mut Vec<u8>) {
 	for (key, value) in cache.iter_mut() {
 		*value ^= *key / 2;
 	}
+	out.push(u8::from(cache.contains_key(&2)));
+	if n & 1 == 0 {
+		out.extend(cache.get(&2).copied());
+	} else if let Some(value) = cache.get_mut(&2) {
+		*value ^= n;
+	}
 	put(out, cache.len());
 	put(out, cache.capacity());
 	if let Some((key, value)) = cache.remove_lru() {
 		out.extend([key, value]);
 	}
+}
+
+fn reset_linked(map: &mut LinkedHashMap<String, [u8; 2]>) {
+	*map = LinkedHashMap::new();
 }
 
 /// `it` read by each byte of `steps` from the front or the back, by `next`, `next_back`,

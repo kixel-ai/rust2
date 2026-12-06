@@ -89,20 +89,22 @@ export function record(info: rs.PanicHookInfo): void {
  * did, as the translation always does. Windows' sysroot copy mixes `\` into its path.
  */
 export function stdNamed(file: string): rs.String {
-	const _2: [string, string] | undefined = rs.strSplitOnce(rs.strReplace(file, "\\", "/", true).v, "/library/");
+	const _5: rs.String = rs.strReplace(file, "\\", "/", true);
+	const _3: string = _5.v;
+	const _2: [string, string] | undefined = rs.strSplitOnce(_3, "/library/");
 	b1: {
 		if (_2 !== undefined) {
-			const _18: string = _2[0];
-			if (!rs.strStartsWith(_18, "/rustc/")) {
-				const _19: string = _2[0];
-				if (!rs.strEndsWith(_19, "/lib/rustlib/src/rust")) {
+			const _22: string = _2[0];
+			if (!rs.strStartsWith(_22, "/rustc/")) {
+				const _23: string = _2[0];
+				if (!rs.strEndsWith(_23, "/lib/rustlib/src/rust")) {
 					break b1;
 				}
 			}
 			const part = _2[1];
 			const args3 = [(f: rs.Formatter) => rs.fmtPad(f, part)];
-			const _10: rs.String = rs.fmtFormat(["<std>/library/", args3[0]]);
-			return _10;
+			const _14: rs.String = rs.fmtFormat(["<std>/library/", args3[0]]);
+			return _14;
 		}
 	}
 	return rs.stringFrom(file);

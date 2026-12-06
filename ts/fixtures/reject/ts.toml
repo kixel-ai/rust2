@@ -49,6 +49,7 @@ roots = [
     "futures::pending_output",
     "futures::raw_waker_debug",
     "futures::raw_waker_eq",
+    "futures::raw_waker_scalar",
     "futures::ready_pending",
     "futures::waker_debug",
     "iters::backs",

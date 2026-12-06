@@ -26,6 +26,22 @@ export function push$arrayvec_ArrayString_12(self: rs.String, c: rs.char, _calle
 	rs.resultUnwrap(_4, (value: CapacityError.CapacityError<rs.char>, f: rs.Formatter) => CapacityError.fmt$fmt_Debug_char(value, f));
 }
 
+export function eq$cmp_PartialEq_arrayvec_ArrayString_12(self: rs.String, rhs: rs.String): boolean {
+	const _3: string = self.v;
+	const _4: string = rhs.v;
+	return _3 === _4;
+}
+
+export function fmt$fmt_Debug_arrayvec_ArrayString_12(self: rs.String, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
+	const _3: string = self.v;
+	return rs.fmtStr(_3, f);
+}
+
+export function fmt$fmt_Display_arrayvec_ArrayString_12(self: rs.String, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
+	const _3: string = self.v;
+	return rs.fmtPad(f, _3);
+}
+
 export function writeChar$fmt_Write_arrayvec_ArrayString_12(self: rs.String, c: rs.char): rs.Result<undefined, rs.FmtError> {
 	const payload = c;
 	const _3: rs.Result<undefined, CapacityError.CapacityError<rs.char>> = rs.arrayStringTryPush(self, payload) ? rs.OK : rs.Err(CapacityError.new$char(payload));

@@ -2,7 +2,7 @@
 
 import * as rs from "./rs.ts";
 import { copy$arrayvec_ArrayString_12, copy$arrayvec_CapacityError_ref_str } from "./lib.ts";
-import { push$arrayvec_ArrayString_12 as array_string_push$arrayvec_ArrayString_12, writeChar$fmt_Write_arrayvec_ArrayString_12, writeStr$fmt_Write_arrayvec_ArrayString_12 } from "./arrayvec/array_string.ts";
+import { push$arrayvec_ArrayString_12 as array_string_push$arrayvec_ArrayString_12, eq$cmp_PartialEq_arrayvec_ArrayString_12 as array_string_eq$cmp_PartialEq_arrayvec_ArrayString_12, fmt$fmt_Debug_arrayvec_ArrayString_12 as array_string_fmt$fmt_Debug_arrayvec_ArrayString_12, fmt$fmt_Display_arrayvec_ArrayString_12 as array_string_fmt$fmt_Display_arrayvec_ArrayString_12, writeChar$fmt_Write_arrayvec_ArrayString_12, writeStr$fmt_Write_arrayvec_ArrayString_12 } from "./arrayvec/array_string.ts";
 import * as CapacityError from "./arrayvec/errors.CapacityError.ts";
 import { mapOr$07w9wo5 as option_mapOr$07w9wo5 } from "./core/option.ts";
 
@@ -175,6 +175,15 @@ export function copies(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _53: string = copy.v;
 	const _52: rs.ByteSlice = rs.stringAsBytes(_53);
 	rs.byteVecExtendFromSlice(out, _52);
+	const _65: rs.Fmt = (f: rs.Formatter) => array_string_fmt$fmt_Display_arrayvec_ArrayString_12(original, f);
+	const args3 = [_65, (f: rs.Formatter) => array_string_fmt$fmt_Debug_arrayvec_ArrayString_12(copy, f)];
+	const _59: rs.String = rs.fmtFormat([args3[0], "|", args3[1]]);
+	const _58: rs.String = _59;
+	const _56: rs.ByteSlice = rs.stringAsBytes(_58.v);
+	rs.byteVecExtendFromSlice(out, _56);
+	const _71: boolean = array_string_eq$cmp_PartialEq_arrayvec_ArrayString_12(original, copy);
+	const _70: rs.u8 = _71 ? 1 : 0;
+	rs.byteVecPush(out, _70);
 }
 
 //# sourceMappingURL=fixed.ts.map

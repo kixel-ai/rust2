@@ -2025,13 +2025,20 @@ export function marked(data: rs.ByteSlice, out: rs.ByteVec): void {
 		}
 		return "A" as Alike.Alike;
 	};
-	const _5: rs.Iter<Alike.Alike> = rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (_2: rs.u8): Alike.Alike => {
+	const _6: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _7: (a0: rs.u8) => Alike.Alike = (_2: rs.u8): Alike.Alike => {
 		return _3(_2);
-	});
+	};
+	const _5: rs.Iter<Alike.Alike> = rs.iterMap(_6, _7);
 	const set: rs.HashSet<Alike.Alike> = rs.hashExtendKeys(rs.hashNew(rs.hashing(Alike.hash$Hash_hash_DefaultHasher as (a0: Alike.Alike, a1: rs.Hasher) => undefined, Alike.eq$cmp_PartialEq, true)) as rs.HashSet<Alike.Alike>, _5, undefined, undefined, 469762048);
-	rs.byteVecPush(out, rs.hashLen(set) & 0xff);
-	rs.byteVecPush(out, rs.hashContains(set, "A" as Alike.Alike) ? 1 : 0);
-	rs.byteVecPush(out, rs.hashContains(set, "B" as Alike.Alike) ? 1 : 0);
+	const _10: rs.u8 = rs.hashLen(set) & 0xff;
+	rs.byteVecPush(out, _10);
+	const _15: boolean = rs.hashContains(set, "A" as Alike.Alike);
+	const _14: rs.u8 = _15 ? 1 : 0;
+	rs.byteVecPush(out, _14);
+	const _20: boolean = rs.hashContains(set, "B" as Alike.Alike);
+	const _19: rs.u8 = _20 ? 1 : 0;
+	rs.byteVecPush(out, _19);
 }
 
 //# sourceMappingURL=hashes.ts.map

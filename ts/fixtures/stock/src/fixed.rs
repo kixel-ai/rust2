@@ -55,4 +55,6 @@ pub fn copies(data: &[u8], out: &mut Vec<u8>) {
 	out.push(original.len() as u8);
 	out.extend_from_slice(original.as_bytes());
 	out.extend_from_slice(copy.as_bytes());
+	out.extend_from_slice(format!("{original}|{copy:?}").as_bytes());
+	out.push(u8::from(original == copy));
 }
