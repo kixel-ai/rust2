@@ -403,7 +403,12 @@ in the [generation benchmark](../bench/generation/README.md).
   a function taking a handle, as its receiver or held in any value it takes, takes a
   trailing `std_status *status`,
   through which it writes the `STD_STATUS_*` that failed, returning a zeroed value,
-  and `<prefix>_status_message` names it. A call that passes its checks leaves `*status`
+  and `<prefix>_status_message` names it. After `STD_STATUS_EXCLUSIVE` or
+  `STD_STATUS_BORROWED`, `<prefix>_status_holder` gives the C name of the function whose
+  running call, unfinished future, or returned value holds the borrow the check met, on
+  the thread that made the failed call, or NULL if none is known, as for a call's shared
+  borrow. Each binding's error names the call, and that holder, as its own language
+  names them, such as `Counter.offset`, rather than by C name. A call that passes its checks leaves `*status`
   as it was, so a caller zeroes it before each call it reads it after. A NULL `status` aborts with the message, naming
   the function, as C++ passes; each other binding raises its language's own error, as
   below. A null handle aborts. Whether a call takes a `status` depends on its signature
@@ -775,8 +780,9 @@ operations carry what the executor needs of its library's threads.
   run-time check, since Clang does not track a returned handle class.
   No export keeps a view or reference past its call, so none carries
   `[[clang::lifetime_capture_by]]`; the first that does adds it.
-- **Checks**: a call passes no `status`, so a borrow or move Rust's rules refuse aborts
-  with its message, naming the function, as C's does with a NULL one: so does a use or
+- **Checks**: a borrow or move Rust's rules refuse aborts with its message, naming the
+  function as C++ calls it, such as `Ledger::published`, and what holds the borrow it met
+  if known, once the call's full expression ends: so does a use or
   poll of a value that is not `Send` on another thread than the one that made it, and
   one destroyed on another drops on its own thread: a job posted to the executor of the
   thread's latest `then` or `via` drops it, while that task lives and if the job runs on
