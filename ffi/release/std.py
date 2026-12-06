@@ -157,7 +157,10 @@ def api(baseline, holder):
     # target reads, so wasm32-wasip1, which lacks `dylib` and `proc-macro`, fails to build
     # (obi1kenobi/cargo-semver-checks#1068). Cargo prefers `CARGO_ENCODED_RUSTFLAGS` over
     # `RUSTFLAGS`, so these, 0.52's own, replace them; any flags the caller set come first.
-    caller = os.environ.get("CARGO_ENCODED_RUSTFLAGS") or "\x1f".join(os.environ.get("RUSTFLAGS", "").split())
+    # As cargo reads them: a set `CARGO_ENCODED_RUSTFLAGS`, empty included, wins over `RUSTFLAGS`.
+    caller = os.environ.get("CARGO_ENCODED_RUSTFLAGS")
+    if caller is None:
+        caller = "\x1f".join(os.environ.get("RUSTFLAGS", "").split())
     env = {**os.environ, "CARGO_ENCODED_RUSTFLAGS": "\x1f".join(
         flag for flag in (caller, "--cap-lints=warn", "-Awarnings") if flag)}
     with tempfile.TemporaryDirectory() as root:
