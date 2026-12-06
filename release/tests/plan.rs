@@ -173,12 +173,22 @@ impl Fixture {
 		self.run_with(|_| {})
 	}
 
+	/// Plan a trial merge of `rev` into `HEAD`.
+	fn candidate(&self, rev: &str) -> Result<Value, String> {
+		self.run_with(|command| {
+			command.args(["plan", "--candidate", rev]);
+		})
+	}
+
 	/// Plan with `setup` adjusting the command, such as its environment.
 	fn run_with(&self, setup: impl FnOnce(&mut Command)) -> Result<Value, String> {
 		let mut command = Command::new(env!("CARGO_BIN_EXE_rust2-release"));
 		setup(&mut command);
+		if command.get_args().next().is_none() {
+			command.arg("plan");
+		}
 		let output = command
-			.args(["plan", "--json", "--index"])
+			.args(["--json", "--index"])
 			.arg(&self.index)
 			.arg("--manifest-path")
 			.arg(self.root.join("Cargo.toml"))
@@ -265,6 +275,17 @@ fn versions(plan: &Value) -> Vec<(String, String, String)> {
 		.collect()
 }
 
+/// The crates whose next version is SemVer-incompatible with their published one.
+fn breaking(plan: &Value) -> Vec<&str> {
+	plan["crates"]
+		.as_array()
+		.unwrap()
+		.iter()
+		.filter(|c| c["breaking"] == true)
+		.map(|c| c["name"].as_str().unwrap())
+		.collect()
+}
+
 fn expect(plan: &Value, want: &[(&str, &str, &str)]) {
 	let want: Vec<(String, String, String)> = want
 		.iter()
@@ -325,7 +346,7 @@ fn docs_tests_and_lockfile_edits_plan_nothing() {
 			("gamma", "0.1.0", "none"),
 		],
 	);
-	assert_eq!(plan["requires_gate"], false);
+	assert_eq!(breaking(&plan), Vec::<&str>::new());
 	assert_eq!(
 		krate(&plan, "alpha")["commits"][0]["subject"],
 		"docs(alpha): explain more"
@@ -356,7 +377,7 @@ fn library_fix_cascades_only_to_artifacts() {
 }
 
 #[test]
-fn breaking_commit_lifts_group_and_gates() {
+fn breaking_commit_lifts_group() {
 	let fixture = Fixture::new(
 		"[workspace.metadata.release]\ngroups = { kuic = [\"kuic\", \"kongest\"] }\npost-bump = [\"just\", \"rs\", \"cargo-nix\"]\n",
 		&[("kuic", "0.1.0", ""), ("kongest", "0.1.0", ""), ("solo", "0.1.0", "")],
@@ -375,7 +396,7 @@ fn breaking_commit_lifts_group_and_gates() {
 			("solo", "0.1.0", "none"),
 		],
 	);
-	assert_eq!(plan["requires_gate"], true);
+	assert_eq!(breaking(&plan), ["kongest", "kuic"]);
 	let kuic = krate(&plan, "kuic");
 	assert_eq!(kuic["commits"][0]["breaking"], true);
 	assert_eq!(
@@ -411,7 +432,7 @@ fn rejected_requirements_bump_dependents() {
 			("pinned", "0.1.1", "patch"),
 		],
 	);
-	assert_eq!(plan["requires_gate"], true);
+	assert_eq!(breaking(&plan), ["crypto"]);
 	let kuic = krate(&plan, "kuic");
 	assert_eq!(kuic["recheck"], true);
 	assert_eq!(
@@ -425,7 +446,7 @@ fn rejected_requirements_bump_dependents() {
 }
 
 #[test]
-fn hand_bumped_minor_is_kept_and_gates() {
+fn hand_bumped_minor_is_kept() {
 	let fixture = chain();
 	for path in ["alpha/Cargo.toml", "beta/Cargo.toml", "gamma/Cargo.toml"] {
 		let text = std::fs::read_to_string(fixture.root.join(path)).unwrap();
@@ -448,7 +469,7 @@ fn hand_bumped_minor_is_kept_and_gates() {
 			("gamma", "0.1.1", "patch"),
 		],
 	);
-	assert_eq!(plan["requires_gate"], true);
+	assert_eq!(breaking(&plan), ["alpha"]);
 	assert_eq!(krate(&plan, "alpha")["current"], "0.2.0");
 	assert_eq!(
 		krate(&plan, "beta")["manifest_changes"],
@@ -476,8 +497,8 @@ fn first_release_publishes_the_manifest_version() {
 	let plan = fixture.plan();
 	assert_eq!(krate(&plan, "delta")["kind"], "new");
 	assert_eq!(krate(&plan, "delta")["next"], "0.3.0");
-	// A first release cannot go out through Trusted Publishing, so it waits for a Release PR.
-	assert_eq!(plan["requires_gate"], true);
+	// A first release breaks no one.
+	assert_eq!(breaking(&plan), Vec::<&str>::new());
 	let output = Command::new(env!("CARGO_BIN_EXE_rust2-release"))
 		.args(["plan", "--index"])
 		.arg(&fixture.index)
@@ -577,7 +598,7 @@ fn inherited_edition_change_is_a_change() {
 }
 
 #[test]
-fn compatible_minor_still_gates() {
+fn compatible_minor_is_not_breaking() {
 	let fixture = Fixture::new("", &[("stable", "1.2.0", "")]);
 	fixture.publish();
 	let manifest = std::fs::read_to_string(fixture.root.join("stable/Cargo.toml")).unwrap();
@@ -587,7 +608,6 @@ fn compatible_minor_still_gates() {
 	let plan = fixture.plan();
 	expect(&plan, &[("stable", "1.3.0", "minor")]);
 	assert_eq!(krate(&plan, "stable")["breaking"], false);
-	assert_eq!(plan["requires_gate"], true);
 }
 
 #[test]
@@ -622,7 +642,7 @@ fn breaking_root_manifest_commit_floors_inheriting_crates() {
 	fixture.commit("chore(msrv)!: require Rust 1.90", "");
 	let plan = fixture.plan();
 	expect(&plan, &[("alpha", "0.2.0", "minor"), ("beta", "0.1.0", "none")]);
-	assert_eq!(plan["requires_gate"], true);
+	assert_eq!(breaking(&plan), ["alpha"]);
 	assert_eq!(
 		krate(&plan, "alpha")["commits"][0]["subject"],
 		"chore(msrv)!: require Rust 1.90"
@@ -889,7 +909,7 @@ fn dependency_properties_compare_per_target() {
 }
 
 // Attribution is conservative by key: a breaking edit, its revert, and a different surviving
-// edit to the same listing, inherited field, or dependency open one human-reviewed Release PR.
+// edit to the same listing, inherited field, or dependency still plan the breaking bump.
 
 #[test]
 fn reverted_exclude_still_marks_a_surviving_listing_change() {
@@ -1348,7 +1368,7 @@ fn api_checks_tell_additions_from_breaks() {
 			("gamma", "0.1.1", "patch"),
 		],
 	);
-	assert_eq!(plan["requires_gate"], true);
+	assert_eq!(breaking(&plan), ["alpha"]);
 	let alpha = krate(&plan, "alpha");
 	assert_eq!(lints(&plan, "alpha"), ["function_missing"]);
 	assert_eq!(
@@ -1535,7 +1555,7 @@ fn check_command_reports_breaks_as_json() {
 	);
 	let plan = fixture.plan();
 	expect(&plan, &[("alpha", "0.2.0", "minor"), ("beta", "0.1.1", "patch")]);
-	assert_eq!(plan["requires_gate"], true);
+	assert_eq!(breaking(&plan), ["alpha"]);
 	assert_eq!(
 		krate(&plan, "alpha")["breaks"],
 		json!([{"source": "external", "id": null, "message": "removed moq_session_close from the C API", "items": []}])
@@ -1976,7 +1996,7 @@ fn a_crate_with_only_prereleases_published_needs_no_bootstrap() {
 	fixture.commit("chore(alpha): release 1.0.0", "");
 	let plan = fixture.plan();
 	expect(&plan, &[("alpha", "1.0.0", "new")]);
-	assert_eq!(plan["requires_gate"], true);
+	assert_eq!(breaking(&plan), Vec::<&str>::new());
 	let output = Command::new(env!("CARGO_BIN_EXE_rust2-release"))
 		.args(["plan", "--index"])
 		.arg(&fixture.index)
@@ -1993,4 +2013,55 @@ fn a_crate_with_only_prereleases_published_needs_no_bootstrap() {
 fn file_url(path: &Path) -> String {
 	let path = path.to_str().unwrap().replace('\\', "/");
 	format!("file:///{}", path.trim_start_matches('/'))
+}
+
+#[test]
+fn candidate_plans_the_promotion_before_it_merges() {
+	let fixture = pair();
+	fixture.git(&["branch", "release"]);
+	// A removal no commit calls breaking, which only the API check of the merged tree sees, and
+	// a marked break the history scan finds on main.
+	fixture.edit("alpha/src/lib.rs", "pub fn g() {}\n");
+	fixture.commit("fix(alpha): drop f (#7)", "");
+	fixture.edit("beta/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("refactor(beta)!: rework f", "");
+	fixture.git(&["checkout", "-q", "release"]);
+	// The release branch has a commit of its own, so the merge is no fast-forward.
+	fixture.edit("notes.txt", "backport\n");
+	fixture.commit("docs: release notes", "");
+	let head = fixture.git(&["rev-parse", "HEAD"]);
+
+	let plan = fixture.candidate("main").unwrap();
+	expect(&plan, &[("alpha", "0.2.0", "minor"), ("beta", "0.2.0", "minor")]);
+	assert_eq!(breaking(&plan), ["alpha", "beta"]);
+	assert_eq!(lints(&plan, "alpha"), ["function_missing"]);
+	// Each crate lists main's commits, never the trial merge, which no release could cite.
+	let alpha = &krate(&plan, "alpha")["commits"];
+	assert_eq!(alpha.as_array().unwrap().len(), 1, "{plan:#}");
+	assert_eq!(alpha[0]["subject"], "fix(alpha): drop f (#7)");
+	assert_eq!(alpha[0]["pr"], 7);
+	assert_eq!(krate(&plan, "beta")["commits"][0]["breaking"], true);
+
+	// Planning writes nothing: the branch, the tree, and the worktrees stay as they were.
+	assert_eq!(fixture.git(&["rev-parse", "HEAD"]), head);
+	assert_eq!(fixture.git(&["status", "--porcelain"]), "");
+	assert_eq!(fixture.git(&["worktree", "list"]).lines().count(), 1);
+	expect(
+		&fixture.plan(),
+		&[("alpha", "0.1.0", "none"), ("beta", "0.1.0", "none")],
+	);
+}
+
+#[test]
+fn candidate_refuses_a_conflicting_promotion() {
+	let fixture = pair();
+	fixture.git(&["branch", "release"]);
+	fixture.edit("alpha/src/lib.rs", "pub fn main_side() {}\n");
+	fixture.commit("feat(alpha): main side", "");
+	fixture.git(&["checkout", "-q", "release"]);
+	fixture.edit("alpha/src/lib.rs", "pub fn release_side() {}\n");
+	fixture.commit("fix(alpha): release side", "");
+	let err = fixture.candidate("main").unwrap_err();
+	assert!(err.contains("conflicts") && err.contains("alpha/src/lib.rs"), "{err}");
+	assert_eq!(fixture.git(&["worktree", "list"]).lines().count(), 1);
 }

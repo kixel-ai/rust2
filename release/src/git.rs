@@ -1,4 +1,4 @@
-//! Running git for `bump` and `publish`.
+//! Running git for every command.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -62,6 +62,64 @@ pub fn is_ancestor(dir: &Path, ancestor: &str, commit: &str) -> Result<bool> {
 			String::from_utf8_lossy(&output.stderr)
 		),
 	}
+}
+
+/// A merge commit of `theirs` into `ours` that no ref names, failing on a conflict.
+pub fn trial_merge(dir: &Path, ours: &str, theirs: &str) -> Result<String> {
+	let (ours, theirs) = (commit(dir, ours)?, commit(dir, theirs)?);
+	let output = Command::new("git")
+		.arg("-C")
+		.arg(dir)
+		.args(["merge-tree", "--write-tree", "--name-only", &ours, &theirs])
+		.output()
+		.context("running git merge-tree")?;
+	let stdout = String::from_utf8(output.stdout).context("git printed non-UTF-8")?;
+	match output.status.code() {
+		Some(0) => {}
+		// The tree, then each conflicted path and git's messages.
+		Some(1) => bail!(
+			"merging {theirs} into {ours} conflicts:\n{}",
+			stdout.split_once('\n').map_or("", |(_, rest)| rest.trim_end())
+		),
+		_ => bail!(
+			"git merge-tree {ours} {theirs} failed:\n{}",
+			String::from_utf8_lossy(&output.stderr)
+		),
+	}
+	let tree = stdout.trim();
+	let message = format!("Trial merge of {theirs} into {ours}");
+	let output = Command::new("git")
+		.arg("-C")
+		.arg(dir)
+		.args([
+			"commit-tree",
+			"--no-gpg-sign",
+			tree,
+			"-p",
+			&ours,
+			"-p",
+			&theirs,
+			"-m",
+			&message,
+		])
+		// No identity need be configured for a commit nothing keeps.
+		.envs([
+			("GIT_AUTHOR_NAME", "rust2-release"),
+			("GIT_AUTHOR_EMAIL", "rust2-release@localhost"),
+			("GIT_COMMITTER_NAME", "rust2-release"),
+			("GIT_COMMITTER_EMAIL", "rust2-release@localhost"),
+		])
+		.output()
+		.context("running git commit-tree")?;
+	ensure!(
+		output.status.success(),
+		"git commit-tree failed:\n{}",
+		String::from_utf8_lossy(&output.stderr)
+	);
+	Ok(String::from_utf8(output.stdout)
+		.context("git printed non-UTF-8")?
+		.trim()
+		.to_string())
 }
 
 /// Where the release commit is checked out.

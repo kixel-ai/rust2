@@ -80,7 +80,7 @@ pub struct Config {
 	pub groups: BTreeMap<String, Vec<String>>,
 	/// Run after the bumper edits manifests.
 	pub post_bump: Option<Vec<String>>,
-	/// Run by `run` before a direct patch push and before publishing any batch; a failure stops both.
+	/// Run by `run` before pushing and before publishing any batch; a failure stops both.
 	pub pre_release: Option<Vec<String>>,
 	/// An external semver checker.
 	pub check: Option<Vec<String>>,

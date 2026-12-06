@@ -23,4 +23,3 @@ Tests: fixture tests covering (1) two separate workspaces in one git repository 
 ## Required
 
 - [Cut releases from a release branch](/quest/m1/release-branch/README.md) - the branch and environment `rust2-release run` publishes from
-- [Publish every bump directly](/quest/m1/release-direct-publish.md) - the ungated `run` this migration adopts

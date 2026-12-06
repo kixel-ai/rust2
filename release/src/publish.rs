@@ -549,7 +549,7 @@ impl Trust {
 		let (owner, repo) = repository
 			.split_once('/')
 			.with_context(|| format!("GITHUB_REPOSITORY {repository} is not owner/name"))?;
-		// `owner/repo/.github/workflows/release.yml@refs/heads/stable`.
+		// `owner/repo/.github/workflows/release.yml@refs/heads/release`.
 		let reference = std::env::var("GITHUB_WORKFLOW_REF")
 			.with_context(|| format!("{what} needs GITHUB_WORKFLOW_REF, the workflow to trust"))?;
 		let workflow = reference

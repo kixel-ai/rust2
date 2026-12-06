@@ -1,4 +1,4 @@
-//! The GitHub REST API: releases, commits, and pull requests.
+//! The GitHub REST API: releases, commits, and the pull requests that landed them.
 
 use anyhow::{Context, Result, bail, ensure};
 use semver::Version;
@@ -100,45 +100,6 @@ impl GitHub {
 		)
 	}
 
-	/// The open pull request from this repository's `head` branch into `base`, if any.
-	pub fn open_pull(&self, head: &str, base: &str) -> Result<Option<Pull>> {
-		let owner = self.repo.split('/').next().unwrap_or_default();
-		let pulls: Vec<Pull> = self.json(
-			&self.repo_url(&format!("pulls?state=open&head={owner}:{head}&base={base}")),
-			&format!("looking up the open pull request from {head}"),
-		)?;
-		Ok(pulls.into_iter().next())
-	}
-
-	/// Open a pull request from `head` into `base`, returning its URL.
-	pub fn create_pull(&self, head: &str, base: &str, title: &str, body: &str) -> Result<String> {
-		let what = format!("opening a pull request from {head} into {base}");
-		let (status, response) = self.post(
-			"pulls",
-			json!({"head": head, "base": base, "title": title, "body": body}),
-			&what,
-		)?;
-		ensure!(status == 201, "{what}: HTTP {status}: {response}");
-		let pull: Pull = serde_json::from_str(&response).with_context(|| format!("parsing {what}"))?;
-		Ok(pull.html_url)
-	}
-
-	/// Replace an open pull request's title and body.
-	pub fn update_pull(&self, number: u64, title: &str, body: &str) -> Result<()> {
-		let what = format!("updating pull request #{number}");
-		let (status, response) = response(
-			self.agent
-				.patch(&self.repo_url(&format!("pulls/{number}")))
-				.header("Authorization", &format!("Bearer {}", self.token))
-				.header("Accept", "application/vnd.github+json")
-				.header("Content-Type", "application/json")
-				.send(json!({"title": title, "body": body}).to_string()),
-			&what,
-		)?;
-		ensure!(status == 200, "{what}: HTTP {status}: {response}");
-		Ok(())
-	}
-
 	fn post(&self, path: &str, body: Value, what: &str) -> Result<(u16, String)> {
 		response(
 			self.agent
@@ -227,10 +188,5 @@ pub struct Branch {
 #[derive(Deserialize)]
 pub struct Pull {
 	pub number: u64,
-	pub html_url: String,
-	pub user: Login,
-	pub head: Branch,
 	pub base: Branch,
-	pub merged_at: Option<String>,
-	pub merge_commit_sha: Option<String>,
 }

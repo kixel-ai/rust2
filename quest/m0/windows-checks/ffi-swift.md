@@ -2,7 +2,7 @@
 
 ## Goal
 
-On Windows, the default run's Swift fixtures (`api_swift`, `api_swift_protocol`, `std_swift_unsafe_bridge`, `two_exports_share_std_swift`, and `shapes::gate`'s Swift case) either pass on a Swift toolchain pinned in the [mise config](/quest/m0/windows-checks/tools.md), or are a declared refusal through [dispatch](/quest/m0/windows-checks/dispatch.md) that names what breaks. Either way the result is measured, not assumed.
+On Windows, the default run's Swift fixtures (`api_swift`, `api_swift_protocol`, `std_swift_unsafe_bridge`, `two_exports_share_std_swift`, and `shapes::gate`'s Swift case) either pass on a Swift toolchain pinned in `mise.windows.toml`, or are a declared refusal through [dispatch](/quest/m0/windows-checks/dispatch.md) that names what breaks. Either way the result is measured, not assumed.
 
 ## Plan
 

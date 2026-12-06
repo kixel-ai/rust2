@@ -154,6 +154,8 @@ impl Repo<'_> {
 				"--manifest-path",
 			])
 			.arg(krate.dir.join("Cargo.toml"))
+			// The workspace's own toolchain and Cargo configuration, as `cargo metadata` read it.
+			.current_dir(self.workspace)
 			.output()
 			.context("running cargo package --list")?;
 		ensure!(
@@ -270,7 +272,7 @@ impl Repo<'_> {
 		// by value: an unchanged crate never takes a breaking floor, and a clean revert leaves
 		// nothing differing, but a breaking edit, its revert, and a different surviving edit to
 		// the same file, listing, manifest, or inherited key in one window still count the
-		// breaking commit, opening one human-reviewed Release PR rather than missing one.
+		// breaking commit, over-reporting a break rather than missing one.
 		let follow_root = root != manifest && !differ.is_empty();
 		let shipped: BTreeSet<&str> = changes.files.iter().map(String::as_str).collect();
 		let range = format!("{base}..HEAD");

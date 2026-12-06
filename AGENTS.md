@@ -17,6 +17,6 @@ Each project lives in its own top-level directory; the [quest tree](quest/README
 # Development
 
 PRs target `main`.
-Run `just ci` before every push.
+Run `just ci` before every push: `nix develop --command quest gate just ci` where Nix is, and `mise exec -- quest gate just ci` on Windows (see `CONTRIBUTING.md`).
 
 Quests: before any work, run `quest context` and follow it, unless this session already holds its rules.
