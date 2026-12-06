@@ -1404,7 +1404,7 @@ impl<'a> Header<'a> {
 			body.join("\n")
 		));
 		self.def(format!(
-			"namespace detail {{\n\ninline ::{c} lower(::std::unique_ptr<::{ns}::{name}> impl) {{\n\tif (!impl) {{\n\t\tfail(\"{c}: a null implementation\");\n\t}}\n\tstruct t {{\n{}\n\t}};\n\tstatic const ::{c_}_vtable vtable = {{{}}};\n\treturn ::{c}{{&vtable, impl.release()}};\n}}\n\n}} // namespace detail\n",
+			"namespace detail {{\n\ninline ::{c} lower(::std::unique_ptr<::{ns}::{name}> impl) {{\n\tif (!impl) {{\n\t\t::rs::detail::fail(\"{c}: a null implementation\");\n\t}}\n\tstruct t {{\n{}\n\t}};\n\tstatic const ::{c_}_vtable vtable = {{{}}};\n\treturn ::{c}{{&vtable, impl.release()}};\n}}\n\n}} // namespace detail\n",
 			trampolines.join("\n"),
 			table.join(", "),
 			ns = self.ns,
@@ -1736,7 +1736,7 @@ impl<'a> Header<'a> {
 				lower.join("\n")
 			));
 			self.line(format!(
-				"inline ::{ns}::{name} lift(const ::{c} &c) {{\n\tswitch (c.tag) {{\n{}\n\t}}\n\tfail(\"{c}: an invalid tag\");\n}}\n",
+				"inline ::{ns}::{name} lift(const ::{c} &c) {{\n\tswitch (c.tag) {{\n{}\n\t}}\n\t::rs::detail::fail(\"{c}: an invalid tag\");\n}}\n",
 				lift.join("\n")
 			));
 		}

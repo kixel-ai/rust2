@@ -2,7 +2,7 @@
 
 ## Goal
 
-`api_csharp`, `api_csharp_protocol`, `api_kotlin`, `api_dart`, `api_go`, `api_go_protocol`, `shapes::gate`'s Go case, and the `go_module_resolves_missing_parent` unit test in `ffi/src/glue.rs` pass in `just ffi test` on Windows under `mise.windows.toml`'s pinned .NET SDK, JDK with Kotlin, Dart, and Go.
+`api_csharp`, `api_csharp_protocol`, `api_kotlin`, `api_dart`, `api_go`, `api_go_protocol`, `go_module`, `two_exports_share_std` (Dart), `two_exports_share_kotlin_std`, `shapes::gate`'s C#, Kotlin, Dart, and Go cases, and the `go_module_resolves_missing_parent` unit test in `ffi/src/glue.rs` pass in `just ffi test` on Windows under `mise.windows.toml`'s pinned .NET SDK, JDK with Kotlin, Dart, and Go.
 
 ## Plan
 
@@ -16,7 +16,3 @@
 ## Hosts
 
 - windows - the Windows managed-language lanes.
-
-## Required
-
-- [ffi-harness](/quest/m0/windows-checks/ffi-harness.md) - the C toolchain choice, and failed shared builds failing their waiters

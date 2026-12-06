@@ -11,13 +11,13 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
-#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
 #include "moq.h"
+#include "../tests/thread.h"
 
 static int failures = 0;
 

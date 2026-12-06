@@ -262,11 +262,17 @@ check_driver() { just driver "$([[ "$action" == ci ]] && echo lint || echo check
 # rust2-ir, which the generators are to build on alone, on the dev shell's stable toolchain
 # besides the ffi recipes' nightly, so it stays free of the compiler's internals.
 check_ffi() {
-    if rustc -V | grep -q nightly; then
-        echo "check: rust2-ir's stable check needs the dev shell's stable rustc, not $(rustc -V)" >&2
+    # The dev shell puts its stable rustc first on PATH. mise's pins leave Rust to rustup, which
+    # here would pick the root's nightly, so they name rust-toolchain-stable.toml's channel.
+    local stable=()
+    if [[ "${RUST2_TOOLS:-}" == mise ]]; then
+        stable=("RUSTUP_TOOLCHAIN=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain-stable.toml)")
+    fi
+    if env "${stable[@]}" rustc -V | grep -q nightly; then
+        echo "check: rust2-ir's stable check needs the dev shell's stable rustc, not $(env "${stable[@]}" rustc -V)" >&2
         return 1
     fi
-    cargo clippy --locked -p rust2-ir --all-targets -- -D warnings
+    env "${stable[@]}" cargo clippy --locked -p rust2-ir --all-targets -- -D warnings
     just ffi "$([[ "$action" == ci ]] && echo lint || echo check)"
 }
 check_kla() { just kla "$([[ "$action" == ci ]] && echo lint || echo check)"; }
@@ -296,22 +302,16 @@ test_package_std() {
 test_release() { just release test; }
 test_driver() { just driver test; }
 # moq's export at the pin, cut down to C, and every binding's rendered API, which the
-# surface files lock on x86_64 Linux, the queue's runner. They write ffi/target/export,
-# ffi/target/surface, ffi/target/moq-c-*, and ffi/.work, apart from the tests' target/tmp, so
-# they run beside the tests. Both build rust2-ffi into target/debug, one unit while `cargo build
-# --bin` and nextest resolve it alike, so neither relinks the binary the other runs.
-needs test_ffi_exports:surface 'host=Linux x86_64'
+# surface files lock as x86_64 Linux's, exported for it by name off it. They write
+# ffi/target/export, ffi/target/surface, ffi/target/moq-c-*, and ffi/.work, apart from the
+# tests' target/tmp, so they run beside the tests. Both build rust2-ffi into target/debug, one
+# unit while `cargo build --bin` and nextest resolve it alike, so neither relinks the binary
+# the other runs. One invocation, so the export both read runs once: moq-c's checkout comes
+# first.
 test_ffi_exports() {
     "$python" -I ffi/surface/test_surface.py
-    if runs test_ffi_exports:surface; then
-        # One invocation, so the export both read runs once: moq-c's checkout comes first.
-        just ffi moq-c '' surface --check
-    else
-        just ffi moq-c
-    fi
+    just ffi moq-c '' surface --check
 }
-# The api fixture's rendered API, which its committed surface files lock as x86_64 Linux's.
-needs test_ffi:api_surface 'host=Linux x86_64'
 test_ffi() { just ffi test; }
 test_kla() { just kla test; }
 test_kla_frozen() { "$python" -I sh/frozen.py "$release" kla; }

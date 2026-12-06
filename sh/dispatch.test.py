@@ -13,11 +13,9 @@ EVERYTHING = ["lint", "quest", "sh", "package", "release", "kla", "driver", "ffi
 # A shared input runs everything but lean, which only the nightly's gate job and its own
 # diff select.
 SHARED = [m for m in EVERYTHING if m != "lean"]
-# What ffi's lanes refuse on any host but x86_64 Linux, such as aarch64 Linux.
-AARCH64 = [
-    "==> refused test ffi_exports:surface: runs only on Linux x86_64, not Linux aarch64",
-    "==> refused test ffi:api_surface: runs only on Linux x86_64, not Linux aarch64",
-]
+# A test of ffi's that the tests declare bound to x86_64 Linux, as refused on aarch64 Linux.
+BOUND = "needs test_ffi:api_bound 'host=Linux x86_64'\n"
+AARCH64 = ["==> refused test ffi:api_bound: runs only on Linux x86_64, not Linux aarch64"]
 
 
 class SelectTests(unittest.TestCase):
@@ -441,6 +439,13 @@ class LaneTests(unittest.TestCase):
         file.chmod(0o755)
         return file
 
+    def bound(self):
+        """Declare BOUND beside the ffi tests' lane."""
+        script = self.repo / "sh/dispatch.sh"
+        text = script.read_text()
+        self.assertIn("test_ffi() {", text)
+        script.write_text(text.replace("test_ffi() {", BOUND + "test_ffi() {", 1), newline="\n")
+
     def host(self, host):
         """Report `host` as `uname -sm`, and its first word as `uname -s`."""
         self.write("bin/uname", f'#!/usr/bin/env bash\nif [ "$1" = -s ]; then echo {host.split()[0]}; else echo {host}; fi\n')
@@ -507,18 +512,20 @@ class LaneTests(unittest.TestCase):
         self.assertIn("[ffi] tests ok", result.stdout)
         self.assertTrue((self.repo / "finished").exists(), "the dispatcher returned before the tests lane ended")
 
-    def test_a_refused_step_runs_the_rest_and_exits_3(self):
+    def test_a_refused_test_runs_the_rest_and_exits_3(self):
         self.host("Linux aarch64")
+        self.bound()
         result = self.run_ffi("print('surface ok')\n", "echo tests ok\n", 'echo exports "$*"\n')
         self.assertEqual(result.returncode, 3, result.stderr)
         self.assertEqual(
             sorted(result.stdout.splitlines()),
-            ["[ffi] tests ok", "[ffi_exports] exports ffi moq-c", "[ffi_exports] surface ok"],
+            ["[ffi] tests ok", "[ffi_exports] exports ffi moq-c  surface --check", "[ffi_exports] surface ok"],
         )
         self.assertEqual(self.refusals(result), AARCH64)
 
     def test_a_failure_beside_a_refusal_keeps_its_status(self):
         self.host("Linux aarch64")
+        self.bound()
         result = self.run_ffi("", "exit 4\n", "echo exports ok\n")
         self.assertEqual(result.returncode, 4, result.stderr)
         self.assertEqual(self.refusals(result), AARCH64, result.stderr)
@@ -550,6 +557,7 @@ class LaneTests(unittest.TestCase):
     def test_a_refusal_after_a_failed_module_is_still_named(self):
         # The lint fails at its first step, so the run ends before ffi's lanes start.
         self.host("Linux aarch64")
+        self.bound()
         self.write("bin/actionlint", "#!/usr/bin/env bash\nexit 5\n")
         # The lint's own needs, which this host may lack, are met.
         for tool in ("nixfmt", "nix"):
@@ -562,9 +570,10 @@ class LaneTests(unittest.TestCase):
 
     def test_a_lane_s_recipe_reads_the_tests_it_leaves_out(self):
         # `just ffi test` leaves out what `just ci` refuses, from the same declaration.
+        self.bound()
         for host, expected in (
             ("Linux x86_64", ""),
-            ("Linux aarch64", "api_surface\truns only on Linux x86_64, not Linux aarch64\n"),
+            ("Linux aarch64", "api_bound\truns only on Linux x86_64, not Linux aarch64\n"),
         ):
             with self.subTest(host=host):
                 self.host(host)
