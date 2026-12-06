@@ -436,7 +436,8 @@ class LaneTests(unittest.TestCase):
     def write(self, path, body):
         file = self.repo / path
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(body)
+        # LF, which any bash runs, where Windows' default would write CRLF.
+        file.write_text(body, newline="\n")
         file.chmod(0o755)
         return file
 
@@ -535,7 +536,7 @@ class LaneTests(unittest.TestCase):
             declaration = f"needs test_lean_{lane} nix\n"
             self.assertIn(declaration, text)
             text = text.replace(declaration, f"needs test_lean_{lane} rust2-no-such-command\n")
-        script.write_text(text)
+        script.write_text(text, newline="\n")
         result = self.dispatch("test", "--only=lean")
         self.assertEqual(result.returncode, 3, result.stderr)
         self.assertNotIn("==> test", result.stderr)

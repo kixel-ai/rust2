@@ -19,19 +19,37 @@ query=${3:-}
 if [[ "$base" == --query && $# -eq 2 ]]; then
     base='' query=--query
 fi
-if [[ "$action" == refused ]]; then
-    [[ $# -eq 2 && "$base" =~ ^test_[a-z_]+$ ]] || {
-        echo "$usage" >&2
-        exit 2
-    }
-elif [[ $# -gt 3 || ! "$action" =~ ^(check|test|ci)$ || (-n "$query" && "$query" != --query) ]]; then
+if [[ "$action" != refused && ($# -gt 3 || ! "$action" =~ ^(check|test|ci)$ || (-n "$query" && "$query" != --query)) ]] ||
+    [[ "$action" == refused && ($# -ne 2 || ! "$base" =~ ^test_[a-z_]+$) ]]; then
     echo "$usage" >&2
     exit 2
 fi
 
+host=$(uname -sm)
+# Why this host can't run what NEED names, if it can't: a command on PATH, or host=<uname -sm>.
+refusal() {
+    if [[ "$1" == host=* ]]; then
+        [[ "$host" == "${1#host=}" ]] || echo "runs only on ${1#host=}, not $host"
+    elif ! command -v "$1" >/dev/null; then
+        echo "needs $1, which is not on PATH"
+    fi
+}
+
+# Read from this script's `needs` lines, before anything Bash 3.2 lacks: macOS's /bin/bash runs
+# `just ffi test` where no Nix shell supplies a newer one.
+if [[ "$action" == refused ]]; then
+    while read -r line; do
+        eval "set -- ${line#needs }"
+        [[ "$1" == "$base:"* ]] || continue
+        reason=$(refusal "$2")
+        [[ -z "$reason" ]] || printf '%s\t%s\n' "${1#"$base:"}" "$reason"
+    done < <(grep '^needs ' "${BASH_SOURCE[0]}")
+    exit
+fi
+
 cd "$(git rev-parse --show-toplevel)"
 windows=''
-case "$(uname -s)" in
+case "$host" in
     MINGW* | MSYS* | CYGWIN*) windows=1 ;;
 esac
 # Python for Windows installs `python`; its `python3` is usually the Store's install stub.
@@ -89,9 +107,7 @@ matches() {
 }
 
 selected=()
-if [[ "$action" == refused ]]; then
-    : # It reads only the declarations.
-elif [[ "$base" == --all ]]; then
+if [[ "$base" == --all ]]; then
     selected=("${modules[@]}")
 elif [[ "$base" == --only=* ]]; then
     only=${base#--only=}
@@ -196,9 +212,10 @@ fi
 # What a step, lane, or test needs that a host may lack, declared beside it as `needs ITEM NEED
 # [PATHS]`. ITEM is a lane (test_<module>[_<lane>]) or a phase's function (check_<module>), or
 # a step within one as FUNCTION:STEP, which the function runs only if `runs ITEM`. A lane's
-# recipe asks `refused LANE` for the steps it leaves out, each a test's nextest name. NEED is a
-# command on PATH, such as nix, or host=<uname -sm>. PATHS, a pattern of changed paths, runs a
-# step only when one matches, and always under --all and --only.
+# recipe asks `refused LANE` for the steps it leaves out, each a test's nextest name, which reads
+# each `needs` line as text, so each stays one line of literal words. NEED is a command on PATH,
+# such as nix, or host=<uname -sm>. PATHS, a pattern of changed paths, runs a step only when one
+# matches, and always under --all and --only.
 declare -A need=() paths=() refused=()
 declared=()
 needs() {
@@ -314,26 +331,6 @@ test_lean_kio() { in_lean lean-kio; }
 test_lean_moq() { in_lean lean-moq; }
 test_lean_fixture() { in_lean lean-fixture; }
 
-host=$(uname -sm)
-# Why this host can't run ITEM, if it can't.
-refusal() {
-    local want=${need[$1]}
-    if [[ "$want" == host=* ]]; then
-        [[ "$host" == "${want#host=}" ]] || echo "runs only on ${want#host=}, not $host"
-    elif ! command -v "$want" >/dev/null; then
-        echo "needs $want, which is not on PATH"
-    fi
-}
-
-if [[ "$action" == refused ]]; then
-    for item in "${declared[@]}"; do
-        [[ "$item" == "$base:"* ]] || continue
-        reason=$(refusal "$item")
-        [[ -z "$reason" ]] || printf '%s\t%s\n' "${item#"$base:"}" "$reason"
-    done
-    exit
-fi
-
 # Windows has no Nix: its tools, and the inputs the dev shells pass outside PATH, are
 # mise.windows.toml's pins, whose [env] marks them.
 if [[ -n "$windows" && "${RUST2_TOOLS:-}" != mise ]]; then
@@ -374,7 +371,7 @@ finish() {
     if ((status == 3)); then
         status=1
     elif ((status == 0 && ${#refused[@]})); then
-        echo "==> everything else passed; the merge queue runs what was refused" >&2
+        echo "==> everything else passed; record the refused items in the PR's ## Validation" >&2
         status=3
     fi
     exit "$status"
@@ -414,7 +411,7 @@ for item in "${declared[@]}"; do
     [[ " ${phases[*]} " == *" $phase "* ]] || continue
     for module in "${selected[@]}"; do
         if [[ "$fn" == "${phase}_$module" || "$fn" == "${phase}_${module}_"* ]] && wanted "$item"; then
-            reason=$(refusal "$item")
+            reason=$(refusal "${need[$item]}")
             [[ -z "$reason" ]] || refused[$item]=$reason
         fi
     done

@@ -85,7 +85,7 @@ test *args:
         skip=(-E "not ($(awk -F '\t' '{ printf "%stest(=%s)", (NR > 1 ? " | " : ""), $1 }' <<<"$refused"))")
         trap 'awk -F "\t" "{ print \"left out \" \$1 \": \" \$2 }" <<<"$refused" >&2' EXIT
     fi
-    {{ nextest }} {{ crates }} "${skip[@]}" {{ args }}
+    {{ nextest }} {{ crates }} ${skip[@]+"${skip[@]}"} {{ args }}
 
 # Round-trip every sampled type shape in every language, as the nightly does; the gate runs a subset.
 shapes:

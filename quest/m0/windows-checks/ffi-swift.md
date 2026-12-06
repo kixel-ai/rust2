@@ -7,7 +7,7 @@ On Windows, the default run's Swift fixtures (`api_swift`, `api_swift_protocol`,
 ## Plan
 
 - swift.org ships a Windows toolchain, which needs the Visual Studio Build Tools and Windows SDK the host already has, and mise has a core `swift` tool. Try the version the flake pins. If it installs and builds the fixture, fix what's left at its root, as for the other languages.
-- If no pinned Windows toolchain at the flake's version works, such as a missing release or a Foundation the fixture needs that doesn't exist, refuse all five on Windows with that reason. Declare each as `needs test_ffi:<test> swiftc` beside `test_ffi` in `sh/dispatch.sh`, which both `just ci` and a direct `just ffi test` read, as `api_surface` is. Then file a follow-up issue only if Swift on Windows becomes a consumer need.
+- If no pinned Windows toolchain at the flake's version works, such as a missing release or a Foundation the fixture needs that doesn't exist, refuse all five on Windows with that reason. Declare each test as `needs test_ffi:<test> swiftc` beside `test_ffi` in `sh/dispatch.sh`, which both `just ci` and a direct `just ffi test` read, as `api_surface` is. That leaves out whole nextest tests, so `shapes::gate`'s Swift case must become a test of its own first, or the declaration would drop every language's shapes gate. Then file a follow-up issue only if Swift on Windows becomes a consumer need.
 
 ## Hosts
 
