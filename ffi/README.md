@@ -646,9 +646,11 @@ in the [generation benchmark](../bench/generation/README.md).
 The glue depends on the runtime, [`rust2-std`](runtime/std/lib.rs), from crates.io, so every
 glue crate one library links, such as each of a family's crates', shares one borrow table,
 one set of thread ids, and one future executor. Its version is `0.<ABI>.<patch>`, so Cargo's
-compatible line, the 0.x minor version, is its ABI, `rust2_std::ABI`: a change to the layout
-of a `#[repr(C)]` type it holds, [`Vtable`](runtime/std/lib.rs) among them, a breaking
-change to its Rust API, or a non-additive change to what a [std package](release/README.md#std-packages)
+compatible line, the 0.x minor version, is its ABI, `rust2_std::ABI`: a change to what
+[`abi.txt`](runtime/std/abi.txt) holds (the layout of a `#[repr(C)]` type,
+[`Vtable`](runtime/std/lib.rs) among them, an enum's discriminants, or a constant a binding
+may read, an added one too, since a library's runtime and the std packages it shares a process
+with match on the ABI alone), a breaking change to its Rust API, or a non-additive change to what a [std package](release/README.md#std-packages)
 gives exports, such as removing or renaming one of `rust2_std`'s Python names, bumps both, and
 any other change to the crate the patch version. The glue depends on the version the exporter
 ships, so on any release of that ABI at least as new, which cargo unifies across a library's
@@ -662,13 +664,20 @@ export, as does a facade whose lockfile pins a `rust2-std` the glue cannot use.
 The crate is its own workspace, with its own lockfile, on moq's stable toolchain rather
 than the exporter's nightly, so the build `just ci` lints is the one crates.io's users make.
 
-[`std.yml`](/.github/workflows/std.yml) publishes `main`'s version through crates.io's
-trusted publishing, once [`release/std.py`](release/std.py) finds it new, only when a
-maintainer dispatches it, so `main` gathers changes, a new ABI's among them, under a version
-crates.io lacks until then. That script, which `just ci` runs too, refuses a version crates.io
-holds with other contents, one older than the merge base's, and a new one whose ABI number
-crates.io holds with another [`abi.txt`](runtime/std/abi.txt), the `#[repr(C)]`
-items the crate defines, which `tests/abi.rs` checks against its source and its minor
+[`std.yml`](/.github/workflows/std.yml) publishes the `release` branch's version through
+crates.io's trusted publishing, once [`release/std.py`](release/std.py) finds it new, on each
+push to `release`, so `main` gathers changes, a new ABI's among them, under a version
+crates.io lacks until a maintainer cuts a release. That script refuses a version crates.io holds with other contents,
+and a new one whose ABI number crates.io holds with another [`abi.txt`](runtime/std/abi.txt).
+`just ci` asks no registry: [`sh/frozen.py`](/sh/frozen.py) refuses a change to what cargo
+packages under the version the `release` branch holds, or a version older than it, and
+`std.py --release` a changed `abi.txt` within that version's ABI number, and a newer patch on
+that line whose Rust API breaks the crate `release` holds, as `cargo-semver-checks` finds on a
+Unix, a WASI, and a Windows target with each feature set an export's glue may enable there.
+`abi.txt` holds the crate's `#[repr(C)]` and `#[repr(<integer>)]` items, private fields
+included except on the types only their own library reads through a handle, and its `pub`
+constants outside functions, an impl's too, with the private ones a binding hard-codes, which
+`tests/abi.rs` lists in `WIRE`; that test checks it against the source and the crate's minor
 version against `ABI`. rust2's own exports, through `just` and the tests, build with the
 checkout's runtime, which crates.io may not hold yet: `RUST2_STD`, a path to it, patches it
 in, named relative to the export like any other path, so two checkouts write the same
@@ -2040,7 +2049,7 @@ Into another export's React Native library it throws, as that library's JSI runt
 recognizes only the bytes it lent. Its version, `0.<ABI>.<patch>`, is its own, in
 [`release/std.json`](release/std.json), sharing only `0.<ABI>` with the runtime crate; a
 compatible change bumps the patch ([std packages](release/README.md#std-packages)).
-rust2 publishes a version once, from main, when a maintainer dispatches
+rust2 publishes a version once, from the `release` branch, through
 [`std.yml`](/.github/workflows/std.yml); `rust2-ffi --std <dir>` writes it into
 `<dir>/web` as this rust2-ffi holds it, which rust2's own tests install into each binding's
 `node_modules`, as npm would, and the release builder packs beside a binding for its

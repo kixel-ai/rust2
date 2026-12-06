@@ -55,9 +55,9 @@ fn record(info: &PanicHookInfo<'_>) {
 /// `file`, with std's source under one name. The native build names std's code by the
 /// sysroot's copy of its source where it compiled that code into this crate, as it does a
 /// generic or inlined function, and by `/rustc/<commit>/library/` where std's own build
-/// did, as the translation always does.
+/// did, as the translation always does. Windows' sysroot copy mixes `\` into its path.
 fn std_named(file: &str) -> String {
-	match file.split_once("/library/") {
+	match file.replace('\\', "/").split_once("/library/") {
 		Some((root, rest)) if root.starts_with("/rustc/") || root.ends_with("/lib/rustlib/src/rust") => {
 			format!("<std>/library/{rest}")
 		}

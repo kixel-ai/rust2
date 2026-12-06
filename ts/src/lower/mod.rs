@@ -104,10 +104,8 @@ pub(crate) fn census<'tcx>(tcx: TyCtxt<'tcx>, config: &Config) -> Option<Census>
 	for (span, message) in t.refusals.take().unwrap_or_default() {
 		let (file, line, col, ..) = sm.span_to_location_info(span.source_callsite());
 		let file = file.map_or_else(String::new, |file| {
-			let file = file
-				.name
-				.display(rustc_span::RemapPathScopeComponents::DIAGNOSTICS)
-				.to_string();
+			let name = file.name.display(rustc_span::RemapPathScopeComponents::DIAGNOSTICS);
+			let file = crate::program::slashed(std::path::Path::new(&name.to_string()));
 			// A crate from a registry by its version, wherever cargo keeps it.
 			match file
 				.split_once("/registry/src/")

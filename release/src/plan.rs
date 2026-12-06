@@ -11,6 +11,7 @@ use crate::api::{self, Break, Source};
 use crate::archive;
 use crate::detect::{Changes, Commit, Repo};
 use crate::external::{self, Bump};
+use crate::git;
 use crate::index::{self, Index};
 use crate::solve::{self, Input, Level};
 use crate::workspace::Workspace;
@@ -18,9 +19,6 @@ use crate::workspace::Workspace;
 /// The release plan, as `plan --json` prints it.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Plan {
-	/// Some crate's next version is a minor, major, or SemVer-incompatible jump over its latest published one,
-	/// or a first release, so the release needs a gated Release PR rather than a direct patch push.
-	pub requires_gate: bool,
 	pub crates: Vec<CratePlan>,
 	/// Crates the registry lacks entirely, whose first upload needs a token because Trusted
 	/// Publishing can be configured only for an existing crate. A crate with only prereleases
@@ -93,7 +91,32 @@ type Found = (Vec<index::Entry>, Changes);
 
 /// Plan the workspace at `manifest` against `index`.
 pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
-	let workspace = Workspace::load(manifest)?;
+	plan_workspace(Workspace::load(manifest)?, index)
+}
+
+/// Plan the workspace at `manifest` as promoting `rev` would leave it: a trial merge of `rev`
+/// into `HEAD`, checked out in a scratch worktree, so the history scan sees `rev`'s commits.
+/// The merge itself is no commit a release could cite, so no crate lists it.
+pub fn candidate(manifest: Option<&Path>, index: &Index, rev: &str) -> Result<Plan> {
+	let here = Workspace::load(manifest)?;
+	let root = git::toplevel(&here.root)?;
+	let relative = here
+		.root
+		.strip_prefix(&root)
+		.context("the workspace is outside its repository")?;
+	let merge = git::trial_merge(&root, "HEAD", rev)?;
+	let checkout = git::Checkout::worktree(&root, &merge)?;
+	let mut workspace = Workspace::load(Some(&checkout.dir().join(relative).join("Cargo.toml")))?;
+	// The worktree builds and caches into the workspace's own target directory, warm.
+	workspace.target_dir = here.target_dir;
+	let mut plan = plan_workspace(workspace, index)?;
+	for krate in &mut plan.crates {
+		krate.commits.retain(|c| c.sha != merge);
+	}
+	Ok(plan)
+}
+
+fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 	let toplevel = std::process::Command::new("git")
 		.arg("-C")
 		.arg(&workspace.root)
@@ -102,7 +125,7 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 	if !toplevel.status.success() {
 		bail!("{} is not in a git repository", workspace.root.display());
 	}
-	let git_root = std::fs::canonicalize(String::from_utf8(toplevel.stdout)?.trim())?;
+	let git_root = crate::workspace::canonicalize(String::from_utf8(toplevel.stdout)?.trim())?;
 	let crates: Vec<_> = workspace.crates.iter().filter(|c| c.publish).collect();
 	let repo = Repo {
 		root: &git_root,
@@ -200,7 +223,7 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 
 	let mut breaks: Vec<Vec<Break>> = vec![Vec::new(); inputs.len()];
 	if let Some(command) = &workspace.config.check {
-		for (package, finding) in external::run(command, &workspace.root)? {
+		for (package, finding) in external::run(command, &workspace.root, &workspace.target_dir)? {
 			let Some(i) = inputs.iter().position(|input| input.name == package) else {
 				bail!("the check command names {package}, which is not a published workspace crate");
 			};
@@ -351,16 +374,13 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 		});
 	}
 	Ok(Plan {
-		requires_gate: plans
-			.iter()
-			.any(|p| p.breaking || matches!(p.kind, Kind::Minor | Kind::Major | Kind::New)),
 		crates: plans,
 		bootstrap,
 	})
 }
 
 impl Plan {
-	/// A table of every crate, then the gate verdict.
+	/// A table of every crate, then the crates whose bump breaks and those released first.
 	pub fn summary(&self) -> String {
 		let rows: Vec<[String; 7]> = self
 			.crates
@@ -402,16 +422,19 @@ impl Plan {
 				.collect();
 			writeln!(out, "{}", line.join("  ").trim_end()).unwrap();
 		}
-		let verdict = if self.requires_gate {
-			"gated: a minor, major, incompatible, or first release needs a Release PR"
-		} else {
-			"ungated: patch-only"
-		};
-		writeln!(out, "\n{verdict}").unwrap();
+		let breaking: Vec<&str> = self
+			.crates
+			.iter()
+			.filter(|c| c.breaking)
+			.map(|c| c.name.as_str())
+			.collect();
+		if !breaking.is_empty() {
+			writeln!(out, "\nbreaking: {}", breaking.join(", ")).unwrap();
+		}
 		if !self.bootstrap.is_empty() {
 			writeln!(
 				out,
-				"first publish, with a token and then a Trusted Publishing registration: {}",
+				"\nfirst publish, with a token and then a Trusted Publishing registration: {}",
 				self.bootstrap.join(", ")
 			)
 			.unwrap();

@@ -86,10 +86,10 @@ export function record(info: rs.PanicHookInfo): void {
  * `file`, with std's source under one name. The native build names std's code by the
  * sysroot's copy of its source where it compiled that code into this crate, as it does a
  * generic or inlined function, and by `/rustc/<commit>/library/` where std's own build
- * did, as the translation always does.
+ * did, as the translation always does. Windows' sysroot copy mixes `\` into its path.
  */
 export function stdNamed(file: string): rs.String {
-	const _2: [string, string] | undefined = rs.strSplitOnce(file, "/library/");
+	const _2: [string, string] | undefined = rs.strSplitOnce(rs.strReplace(file, "\\", "/", true).v, "/library/");
 	b1: {
 		if (_2 !== undefined) {
 			const _18: string = _2[0];

@@ -18,14 +18,19 @@ on npm. Two halves, split where Cargo's knowledge ends:
 
 ## Adopting it
 
-From a rust2 checkout at the commit to pin, in the repository holding the crate:
+From a rust2 checkout of `release`, the commit to pin, in the repository holding the crate:
 
 ```sh
 python3 <rust2>/ffi/release/package.py init --manifest-path rs/moq-ffi/Cargo.toml --swift-mirror moq-dev/moq-swift-ffi --go-module moq.dev/moq-ffi --scope moq --maven-group dev.moq
 ```
 
 It writes `.github/workflows/release-<crate>.yml`, calling the builder at that commit, and
-refuses to overwrite a different file. `--scope` ships the crate's web package as
+refuses to overwrite a different file. A tag releases only a build pinned to a cut on rust2's
+`release` branch, a commit on its first-parent history, whose std versions are exactly what
+rust2 published: both the workflow's `pin` job and the builder's `facts` refuse any other. An
+untagged build takes any commit, so `init` from a `main` checkout pins one to try unreleased
+work, such as a new ABI. Move a pin forward by replacing the SHA in the `pin` job's `BUILDER`,
+which `build` calls, with a newer `release` commit. `--scope` ships the crate's web package as
 `@<scope>/<crate>` and its React Native package as `@<scope>/<crate>-rn`, since one npm name
 cannot hold both a wasm32 module and a TurboModule, and `--maven-group` its Kotlin library as
 `<group>:<crate>`; without
@@ -451,19 +456,21 @@ each language, published once by rust2, so two exports in one program share it: 
   advances its patch for its own fixes, with no crate release. Go's is `<ABI>.<patch>.0`
   instead: its major version is the ABI, as Go's semantic import versioning bounds a
   requirement by its major alone. `package.py std --check`, which
-  `just ci` runs against the merge base, refuses a version off the ABI's line that `std.h`
-  declares, one older than the base's, and, at the base's version once its registry or its
-  tag holds it (`package.py`'s `std_released`), a package other than the one the base's own
-  builder writes: a change to what a released package ships, its files, licenses, or
-  metadata, needs its next patch, and a published version never changes. An unreleased
-  version changes freely. A package's public names are part of the ABI, as is what each
+  `just ci` runs with `--release origin/release` on both `main`'s and `release`'s merge
+  queues, refuses a version off the ABI's line that `std.h` declares, one older than
+  `release`'s, and, at the version `release` holds, a package other than the one `release`'s
+  own builder writes: a change to what a release ships, its files, licenses, or metadata,
+  needs its next patch, so a version `release` holds never changes. It reads `release` from
+  git, never a registry or tag, so no publish in flight races it; a checkout lacking
+  `release` fetches it, and fails if it can't. A version `release` lacks changes freely. A package's public names are part of the ABI, as is what each
   export's binding reads from it, such as Python's `Waker._node`, its node's `std_waker()`, and
   that capsule's name and layout: removing, renaming, or narrowing one, such as
   `rust2_std.register_node`, bumps the ABI, since an export's package takes any version on its
   line.
-- **Publishing.** [`std.yml`](/.github/workflows/std.yml), in the main-only `release`
-  environment, cuts a release when a maintainer dispatches it on main, never on a merge: it
-  publishes each language's package if main holds a version of it not yet released, with
+- **Publishing.** [`std.yml`](/.github/workflows/std.yml), in the `release` environment,
+  which only the `release` branch may deploy to, runs on each push to `release`, never from
+  `main`: it publishes each language's package if `release` holds a version of it not yet
+  published, with
   `package.py std`, which writes each package from the checkout's runtime. A
   language's package goes where its exports' packages are found, but Go's: an export's Go
   modules are on a proxy its caller runs, while the std module is this public repository's
@@ -490,10 +497,10 @@ each language, published once by rust2, so two exports in one program share it: 
   at run time. A tagged build checks that rust2 has released a version in that range
   (`package.py std --published`, before anything is uploaded, and for Swift also the release's
   `swift-resolve`, which resolves the package by URL before the mirror points anyone at it, and
-  `--central-published` for the Kotlin package beside the Maven repository), since main may
+  `--central-published` for the Kotlin package beside the Maven repository), since `main` may
   hold a version no std release has published yet. It checks the version, not its contents,
-  and main may change an unreleased version until a release publishes it, so a release pins a
-  rust2 commit whose std versions a std release published as that commit holds them. Go's
+  and `main` may change a version `release` lacks, so a release pins a `release` commit,
+  whose std versions `just ci` freezes. Go's
   requirement is exactly the checkout's version, which Go's module mirror must serve, since Go
   reads a required version's `go.mod` even where it selects a newer one; `package.py go` refuses an
   export's `go.mod` pinning a newer one: bump the rust2 pin instead.
@@ -525,10 +532,10 @@ compiles it:
   [`std/`](std) records what npm packs instead: its declarations, `web.d.ts`, and the SHA-256
   of each other file, `web.json`, which the `api_web_package` fixture holds to the checkout's
   build (`UPDATE_EXPECT=1 just ffi test api_web_package` refreshes them). `std --check`
-  compares that record with the base's, refusing a change under a version npm holds, and
-  type-checks each use of the declarations of the newest version npm holds on the ABI's line
-  against the new ones ([`web_abi.mjs`](web_abi.mjs)), so a removed export or an incompatible
-  signature needs the next ABI, while one no release holds yet may still change.
+  compares that record with `release`'s, refusing a change under the version `release` holds,
+  and type-checks each use of `release`'s declarations on the ABI's line against the new ones
+  ([`web_abi.mjs`](web_abi.mjs)), so a removed export or an incompatible signature needs the
+  next ABI, while one `release` lacks may still change.
 - **Depending on it.** A binding takes `^<version>` as a peer, which asks for the app's one
   copy, and the app adds it as its own dependency to pin that copy, since npm may resolve a
   conflicting peer out of range, pnpm may install a copy per parent, and Yarn installs no

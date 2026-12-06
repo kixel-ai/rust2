@@ -10,7 +10,7 @@ Non-goals: publishing to crates.io or pushing release tags (owned by [publish](/
 
 Resolves the cross-platform and `crabx` pipeline unknowns for [prebuilt rust2-ts releases](/quest/m2/ts-release/README.md) (decided 2026-12-03):
 
-- **Verify the Windows launcher** (the path separator fixes in `ts/src/check.rs` and `ts/src/browser.rs` moved to [m0's ts quest](/quest/m0/windows-checks/ts.md) on 2026-12-05, which makes rust2-ts's tests pass on Windows):
+- **Verify the Windows launcher** (rust2-ts's path fixes landed in [#1444](https://github.com/kixel-ai/rust2/pull/1444), which makes its tests pass on Windows):
   - Verify `ts/src/cli.rs`, `ts/src/driver.rs`, and the `rust2-driver` launcher handle Windows `.exe` sibling lookup, `PATH` DLL loading for `librustc_driver.dll`, and path canonicalization (`\\?\` prefix handling).
 - **Rule out genuinely unsupported targets without breaking native builds:**
   - `crabx` builds all 8 targets (`x86_64`/`aarch64` × `linux-gnu`, `linux-musl`, `apple-darwin`, `pc-windows-msvc`). `musl` cannot link `librustc_driver` dynamically (`crabx`'s pipeline rejects any musl binary with a dynamic interpreter). Gate `rust2-driver` in `ts/Cargo.toml` under `[target.'cfg(not(target_env = "musl"))'.dependencies]` (so Cargo never tries to compile `rust2-driver` on a musl runner lacking `rustc-dev` before reaching `ts/`'s guard) and add a target-gated `compile_error!` inside `ts/` (never in shared `rust2-driver`, so other tools are unaffected) for `target_env = "musl"`, gating out all `rustc_private`-dependent code on musl so `crabx`'s `rules_out` classifier recognizes the skip cleanly without secondary errors.
@@ -31,7 +31,6 @@ Resolves the cross-platform and `crabx` pipeline unknowns for [prebuilt rust2-ts
 
 ## Required
 
-- [rust2-ts on Windows](/quest/m0/windows-checks/ts.md) - rust2-ts's path handling and tests pass on Windows first
 - [Config-optional rust2-ts CLI, --version, and optional tsc without [bind]](/quest/m2/ts-release/cli-ergonomics.md) - exercises the final user-facing CLI and optional `tsc` behavior across platforms
 
 ## Related
