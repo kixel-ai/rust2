@@ -60,6 +60,9 @@ kotlin = "2.4.21"
 dart = "3.14.0"
 "http:kotlinx-coroutines" = { version = "1.10.2", url = "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/{{ version }}/kotlinx-coroutines-core-jvm-{{ version }}.jar" }
 "http:xz-java" = { version = "1.12", url = "https://repo1.maven.org/maven2/org/tukaani/xz/{{ version }}/xz-{{ version }}.jar" }
+# The MinGW GCC and ar that cgo links Go's windows-gnu archives with, from the MinGW-builds
+# distribution GitHub's Windows runners carry.
+"http:mingw" = { version = "16.2.0-rt_v14-rev1", url = "https://github.com/niXman/mingw-builds-binaries/releases/download/{{ version }}/x86_64-{{ version | replace(from='-rt', to='-release-posix-seh-ucrt-rt') }}.7z", strip_components = 1 }
 # The rest stay off PATH, as in the dev shells, through a bin_path that never exists.
 "http:netstandard-ref" = { version = "2.1.0", url = "https://www.nuget.org/api/v2/package/NETStandard.Library.Ref/{{ version }}", format = "zip", bin_path = "nobin" }
 "http:python-314t" = { version = "3.14.10+20261201", url = "https://github.com/astral-sh/python-build-standalone/releases/download/{{ version | split(pat='+') | last }}/cpython-{{ version }}-x86_64-pc-windows-msvc-freethreaded-install_only_stripped.tar.gz", strip_components = 1, bin_path = "nobin" }

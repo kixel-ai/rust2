@@ -23,7 +23,7 @@ Measured on this epic's Windows 11 host on 2026-12-05 at `23b1338a`, without SSH
 | lint | fails at its first step | `actionlint`, `taplo` and `nixfmt` are missing. WinGet's shfmt 3.15.0 reformats `sh/dispatch.sh`. `python3` is the Windows Store stub | fixed by [#1438](https://github.com/kixel-ai/rust2/pull/1438) |
 | quest | `quest check` flags every `.claude/skills` stub | the host's quest is 0.36.0, but `flake.lock` pins 0.37.0 | fixed by `mise.windows.toml` |
 | sh | `dispatch.test.py` hangs, at 13 s a test before that | the tests build `PATH` with `:` and leave lane loops behind on timeout | fixed by [#1438](https://github.com/kixel-ai/rust2/pull/1438) |
-| package | 13 of 157 tests error | `deno`, `go` and `dotnet` are missing, and a Swift test assumes `/` | [package](/quest/m0/windows-checks/package.md) |
+| package | 13 of 157 tests error | `deno`, `go` and `dotnet` are missing, and a Swift test assumes `/` | fixed by `mise.windows.toml` and [#1439](https://github.com/kixel-ai/rust2/pull/1439) |
 | release | passes once `cargo-semver-checks` is on `PATH` | the dev shell's `cargo-semver-checks`, which 47 plan tests run | fixed by `mise.windows.toml` |
 | kla | passes in 6 s | | none |
 | driver | passes in 19 s, warm | | none |
