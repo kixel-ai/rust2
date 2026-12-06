@@ -5634,6 +5634,7 @@ def template(info, manifest, rust2, mirror, go_module, scope=None, group=None):
         "NAME": info["name"],
         "MANIFEST": manifest,
         "RUST2": rust2,
+        "RELEASE_ROOT": RELEASE_ROOT,
         "MODULE": pascal(info["lib"]),
         "MIRROR": mirror,
         "MIRROR_OWNER": mirror.split("/")[0],
@@ -5665,6 +5666,8 @@ def release_pin(repo, sha, root=RELEASE_ROOT):
         run("git", "-C", tmp, "init", "-q")
         # Commits alone: the history, not its files.
         run("git", "-C", tmp, "fetch", "-q", "--filter=tree:0", repo, "release", capture_output=True)
+        if subprocess.run(["git", "-C", tmp, "merge-base", "--is-ancestor", root, "FETCH_HEAD"]).returncode:
+            raise SystemExit(f"{repo}'s release branch lacks its root cut {root}")
         cuts = output("git", "-C", tmp, "rev-list", "--first-parent", "FETCH_HEAD", f"^{root}").split()
     if sha != root and sha not in cuts:
         raise SystemExit(f"rust2 {sha} is no cut on {repo}'s release branch, so a tagged build refuses it: "

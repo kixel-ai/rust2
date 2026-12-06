@@ -59,26 +59,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # A tag releases only a build pinned to a cut on rust2's release branch, checked by that
-  # branch's own package.py, as an older builder's lacks the check; untagged, any pin builds.
+  # A tag releases only a build pinned to a cut on rust2's release branch: release's root or a
+  # commit on its first-parent history after it. An untagged run, such as a trial of a main
+  # commit, takes any pin. Move the pin by editing the SHA in BUILDER, which `build` calls.
   pin:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      rust2: ${{ steps.pin.outputs.rust2 }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: pin
+        env:
+          BUILDER: &builder kixel-ai/rust2/.github/workflows/bindings.yml@@RUST2@
+        run: echo "rust2=${BUILDER##*@}" >> "$GITHUB_OUTPUT"
+      - name: Pinned to a release cut
         if: github.ref_type == 'tag'
-        with:
-          repository: kixel-ai/rust2
-          ref: release
-          path: rust2
-          sparse-checkout: ffi/release
-          persist-credentials: false
-      - if: github.ref_type == 'tag'
-        run: python3 -I rust2/ffi/release/package.py release-pin --sha @RUST2@
+        env:
+          RUST2: ${{ steps.pin.outputs.rust2 }}
+          ROOT: @RELEASE_ROOT@
+        run: |
+          git init -q rust2
+          git -C rust2 fetch -q --filter=tree:0 https://github.com/kixel-ai/rust2 release
+          cuts=$(git -C rust2 rev-list --first-parent FETCH_HEAD "^$ROOT")
+          if [[ "$RUST2" != "$ROOT" ]] && ! grep -qxF "$RUST2" <<< "$cuts"; then
+            echo "::error::rust2 $RUST2 is no cut on rust2's release branch, so a tag refuses it: pin a commit on release's first-parent history, such as its tip"
+            exit 1
+          fi
 
   build:
     needs: pin
-    uses: kixel-ai/rust2/.github/workflows/bindings.yml@@RUST2@
+    uses: *builder
     with:
       manifest-path: @MANIFEST@
       tag: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
@@ -504,7 +514,7 @@ jobs:
   # whose upload still publishes fails until it is done. It waits for github-release, so the
   # AAR's stripped libraries are public only once their symbols are.
   maven:
-    needs: [build, tag, attest, github-release]
+    needs: [pin, build, tag, attest, github-release]
     if: needs.build.outputs.maven == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -513,7 +523,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: kixel-ai/rust2
-          ref: @RUST2@
+          ref: ${{ needs.pin.outputs.rust2 }}
           path: rust2
           sparse-checkout: ffi/release/central.sh
           sparse-checkout-cone-mode: false
