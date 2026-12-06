@@ -272,24 +272,37 @@ fn within(cmd: &mut Command, what: impl Fn() -> String) -> Output {
 }
 
 /// Scripts per process of [`check_all`]'s driver, so its arguments stay well within any
-/// platform's limit.
+/// platform's limit, as the scripts' file names do Windows' 32,767 characters, which their
+/// full paths would pass.
 const BATCH: usize = 500;
 
-/// Run every script through processes of `driver`, a batch each, which take each script's
-/// path as an argument and write its outcomes to that path with `.out` added, as a driver
-/// whose startup costs more than a script does: the model's transcript must match each. The
+/// Run every script through processes of `driver`, a batch each, which run in `dir` and take
+/// each script's file name there as an argument, or its path where the driver sets its own
+/// directory, and write its outcomes to that path with `.out` added, as a driver whose
+/// startup costs more than a script does: the model's transcript must match each. The
 /// check replays its pass as [`check`] does.
 pub fn check_all(dir: &Path, scripts: &[Script], reads: &[&Path], driver: impl Fn() -> Command) {
 	let paths = write(dir, scripts, |_, script| script.seed);
-	verdict(dir, &paths, reads, &driver(), || check_batches(scripts, &paths, driver));
+	verdict(dir, &paths, reads, &driver(), || {
+		check_batches(dir, scripts, &paths, driver)
+	});
 }
 
-fn check_batches(scripts: &[Script], paths: &[PathBuf], driver: impl Fn() -> Command) {
+fn check_batches(dir: &Path, scripts: &[Script], paths: &[PathBuf], driver: impl Fn() -> Command) {
 	for (batch, paths) in scripts.chunks(BATCH).zip(paths.chunks(BATCH)) {
 		for path in paths {
 			let _ = std::fs::remove_file(out(path));
 		}
-		let output = within(driver().args(paths), || {
+		let mut cmd = driver();
+		// A driver that runs in a directory of its own, as Node's and the web's do, takes
+		// the scripts' paths.
+		match cmd.get_current_dir() {
+			Some(_) => cmd.args(paths),
+			None => cmd
+				.current_dir(dir)
+				.args(paths.iter().map(|path| path.file_name().unwrap())),
+		};
+		let output = within(&mut cmd, || {
 			format!("the {} scripts from {}", paths.len(), paths[0].display())
 		});
 		let stderr = String::from_utf8_lossy(&output.stderr);
