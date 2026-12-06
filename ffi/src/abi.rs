@@ -1886,7 +1886,7 @@ impl<'a> Abi<'a> {
 		}
 		// The payload's, which C declares only for an export that takes a payload future.
 		if api.payloads() {
-			for runtime in ["payload", "payload_future", "payload_future_of"] {
+			for runtime in ["payload", "payload_future", "payload_future_from"] {
 				self.claim(self.rt(runtime), "the runtime".to_string(), crate_span, None);
 			}
 		}

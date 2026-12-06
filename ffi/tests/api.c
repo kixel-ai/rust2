@@ -10,7 +10,6 @@
 #include <assert.h>
 #include <errno.h>
 #include <math.h>
-#include <pthread.h>
 #include <stdatomic.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -22,7 +21,15 @@
 #include <sys/prctl.h>
 #endif
 
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
 #include "api.h"
+/* After api.h: on Windows it includes <windows.h>, whose macros, such as `near`, would
+ * rewrite the header's names. */
+#include "thread.h"
 
 /* A constant only some of the header's targets have is defined only where it compiles for
  * one: a 64-bit host has `WORD`, and only wasm32 `WASM_PAGE`. */
@@ -139,7 +146,7 @@ static bool foreign_futures(void) {
 	/* Cancelling before the first poll still releases everything owned by the input. */
 	uint32_t before = api_dropped();
 	foreign unpolled = {.ready = 1, .result = api_Token_new(1)};
-	api_within_future_free(api_within(1, api_payload_future_of(foreign_future(&unpolled))));
+	api_within_future_free(api_within(1, api_payload_future_from(foreign_future(&unpolled))));
 	ok = ok && unpolled.freed && unpolled.polls == 0 && api_dropped() == before + 1;
 
 	/* Pending once: its wake reaches the waker Rust was polled with. */
@@ -155,7 +162,7 @@ static bool foreign_futures(void) {
 
 	/* Never ready: Rust gives up on it, freeing it and the waker it held once it finishes. */
 	foreign never = {.ready = 1000};
-	api_within_future *within = api_within(0, api_payload_future_of(foreign_future(&never)));
+	api_within_future *within = api_within(0, api_payload_future_from(foreign_future(&never)));
 	api_Error err;
 	api_payload got = {0};
 	ok = ok && api_within_poll(within, waker, &got, &err) == STD_POLL_ERROR && err.tag == API_ERROR_OVERFLOW;
@@ -175,12 +182,16 @@ static bool foreign_futures(void) {
 	got.free(got.data);
 	ok = ok && released == 1;
 
-	/* A future of nothing, through the adapter: its payload is empty. */
-	foreign empty = {.ready = 1};
-	within = api_within(0, api_payload_future_of(foreign_future(&empty)));
+	/* A plain future, through the adapter: once ready, its own data is the payload, released
+	 * through its free and tagged with its poll, which only the caller's release frees. */
+	foreign whole = {.ready = 1};
+	within = api_within(0, api_payload_future_from(foreign_future(&whole)));
 	ok = ok && api_within_poll(within, waker, &got, &err) == STD_POLL_READY;
-	ok = ok && !got.data && !got.free && !got.tag && empty.freed;
+	ok = ok && got.data == &whole && got.free == foreign_free && got.tag == (const void *)(uintptr_t)foreign_poll;
 	api_within_future_free(within);
+	ok = ok && !whole.freed;
+	got.free(got.data);
+	ok = ok && whole.freed;
 
 	/* A poll of a waiter, made of each poll's waker, of a future C implements, which the
 	 * future owns and lends it pinned: freed once it finishes. */
@@ -238,7 +249,7 @@ static bool started_futures(void) {
 	api_within_future *within = (api_within_future *)&out;
 	api_Error err;
 	api_payload got = {0};
-	ok = ok && api_within_start(0, api_payload_future_of(foreign_future(&never)), &got, &err, &within) == STD_POLL_ERROR;
+	ok = ok && api_within_start(0, api_payload_future_from(foreign_future(&never)), &got, &err, &within) == STD_POLL_ERROR;
 	ok = ok && err.tag == API_ERROR_OVERFLOW && !within && never.freed;
 	api_Error_free(&err);
 	return ok;
@@ -974,9 +985,14 @@ static void numbers(std_buf what_buf, api_Numbers n) {
 	}
 }
 
-/* A path no Rust string spells: bytes that are not UTF-8. */
+/* A path no Rust string spells: on Unix, bytes that are not UTF-8; on Windows, a lone
+ * surrogate, which is WTF-8's `ed a0 80`. */
 static std_buf unspelled(void) {
+#ifdef _WIN32
+	return api_buf_copy(str("\xed\xa0\x80"));
+#else
 	return api_stray();
+#endif
 }
 
 
@@ -1048,9 +1064,14 @@ static void checks(void) {
 
 	/* A path's bytes as the OS holds them, which need not be UTF-8. A second owner of the
 	 * buffer goes to Rust, which takes it, so stray stays ours. */
-	std_buf stray = api_stray();
+	std_buf stray = unspelled();
 	std_buf in_stray = api_file(api_buf_clone(stray), str("f"));
-	if (in_stray.len != 3 || memcmp(in_stray.ptr, "\xff/f", 3) != 0) {
+#ifdef _WIN32
+	static const char filed[] = "\xed\xa0\x80\\f";
+#else
+	static const char filed[] = "\xff/f";
+#endif
+	if (in_stray.len != sizeof filed - 1 || memcmp(in_stray.ptr, filed, sizeof filed - 1) != 0) {
 		tr_fail("a cloned buffer passed to Rust was not its own");
 	}
 	api_buf_free(stray);
@@ -2088,6 +2109,13 @@ static int broken(const char *which) {
 }
 
 int main(int argc, char **argv) {
+#ifdef _WIN32
+	/* The transcript's lines end as Rust's do, which text mode would turn into CRLF. */
+	if (_setmode(_fileno(stdout), _O_BINARY) == -1) {
+		perror("set stdout to binary mode");
+		return 2;
+	}
+#endif
 	if (api_contract() != API_CONTRACT) {
 		fprintf(stderr, "api.h and the library are from different builds\n");
 		return 1;

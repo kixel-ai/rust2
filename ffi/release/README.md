@@ -18,14 +18,19 @@ on npm. Two halves, split where Cargo's knowledge ends:
 
 ## Adopting it
 
-From a rust2 checkout at the commit to pin, in the repository holding the crate:
+From a rust2 checkout of `release`, the commit to pin, in the repository holding the crate:
 
 ```sh
 python3 <rust2>/ffi/release/package.py init --manifest-path rs/moq-ffi/Cargo.toml --swift-mirror moq-dev/moq-swift-ffi --go-module moq.dev/moq-ffi --scope moq --maven-group dev.moq
 ```
 
 It writes `.github/workflows/release-<crate>.yml`, calling the builder at that commit, and
-refuses to overwrite a different file. `--scope` ships the crate's web package as
+refuses to overwrite a different file. A tag releases only a build pinned to a cut on rust2's
+`release` branch, a commit on its first-parent history, whose std versions are exactly what
+rust2 published: both the workflow's `pin` job and the builder's `facts` refuse any other. An
+untagged build takes any commit, so `init` from a `main` checkout pins one to try unreleased
+work, such as a new ABI. Move a pin forward by replacing the SHA in the `pin` job's `BUILDER`,
+which `build` calls, with a newer `release` commit. `--scope` ships the crate's web package as
 `@<scope>/<crate>` and its React Native package as `@<scope>/<crate>-rn`, since one npm name
 cannot hold both a wasm32 module and a TurboModule, and `--maven-group` its Kotlin library as
 `<group>:<crate>`; without
@@ -181,7 +186,9 @@ the builder unpacks over its checkout before reading the checks.
    its SHA-256 checked against `swift package compute-checksum`; and a `Package.swift`
    naming it at `https://github.com/<repo>/releases/download/<crate>-v<version>/<Module>FFI.xcframework.zip`.
    The package depends on swift-collections by the release tag at the exporter's pinned
-   revision, since a package resolved by version cannot depend on a revision. Rust's
+   revision, since a package resolved by version cannot depend on a revision, and on the
+   [std package](#std-packages) `Rust2Std`, whose C module holds the `rust2/std.h` the
+   XCFramework's header includes. Rust's
    native link libraries become linker settings, per platform where they differ; any
    other flag fails the build.
 
@@ -449,19 +456,21 @@ each language, published once by rust2, so two exports in one program share it: 
   advances its patch for its own fixes, with no crate release. Go's is `<ABI>.<patch>.0`
   instead: its major version is the ABI, as Go's semantic import versioning bounds a
   requirement by its major alone. `package.py std --check`, which
-  `just ci` runs against the merge base, refuses a version off the ABI's line that `std.h`
-  declares, one older than the base's, and, at the base's version once its registry or its
-  tag holds it (`package.py`'s `std_released`), a package other than the one the base's own
-  builder writes: a change to what a released package ships, its files, licenses, or
-  metadata, needs its next patch, and a published version never changes. An unreleased
-  version changes freely. A package's public names are part of the ABI, as is what each
+  `just ci` runs with `--release origin/release` on both `main`'s and `release`'s merge
+  queues, refuses a version off the ABI's line that `std.h` declares, one older than
+  `release`'s, and, at the version `release` holds, a package other than the one `release`'s
+  own builder writes: a change to what a release ships, its files, licenses, or metadata,
+  needs its next patch, so a version `release` holds never changes. It reads `release` from
+  git, never a registry or tag, so no publish in flight races it; a checkout lacking
+  `release` fetches it, and fails if it can't. A version `release` lacks changes freely. A package's public names are part of the ABI, as is what each
   export's binding reads from it, such as Python's `Waker._node`, its node's `std_waker()`, and
   that capsule's name and layout: removing, renaming, or narrowing one, such as
   `rust2_std.register_node`, bumps the ABI, since an export's package takes any version on its
   line.
-- **Publishing.** [`std.yml`](/.github/workflows/std.yml), in the main-only `release`
-  environment, cuts a release when a maintainer dispatches it on main, never on a merge: it
-  publishes each language's package if main holds a version of it not yet released, with
+- **Publishing.** [`std.yml`](/.github/workflows/std.yml), in the `release` environment,
+  which only the `release` branch may deploy to, runs on each push to `release`, never from
+  `main`: it publishes each language's package if `release` holds a version of it not yet
+  published, with
   `package.py std`, which writes each package from the checkout's runtime. A
   language's package goes where its exports' packages are found, but Go's: an export's Go
   modules are on a proxy its caller runs, while the std module is this public repository's
@@ -479,27 +488,32 @@ each language, published once by rust2, so two exports in one program share it: 
   has no trusted publishing, so rust2's `release` environment, not an export's `publish`,
   holds the `ai.kixel` namespace's Portal user token and signing key, under the names the
   Kotlin library's setup above gives them.
+  Swift's goes to a repository of its own, since SwiftPM resolves a package from a
+  repository's root, pushed by a GitHub App installed on it, whose `STD_SWIFT_APP_CLIENT_ID`
+  and `STD_SWIFT_APP_PRIVATE_KEY` the `release` environment holds.
 - **Depending.** An export's package requires at least the version of its language's std
   package the builder's checkout holds, up to the next ABI's first version, which Gradle's
   module metadata makes strict, so two exports on different ABIs fail to resolve rather than
   at run time. A tagged build checks that rust2 has released a version in that range
-  (`package.py std --published`, and `--central-published` for the Kotlin package beside the
-  Maven repository), since main may hold a version no std release has published yet. It checks
-  the version, not its contents, and main may change an unreleased version until a release
-  publishes it, so a release pins a rust2 commit whose std versions a std release published as
-  that commit holds them. Go's
+  (`package.py std --published`, before anything is uploaded, and for Swift also the release's
+  `swift-resolve`, which resolves the package by URL before the mirror points anyone at it, and
+  `--central-published` for the Kotlin package beside the Maven repository), since `main` may
+  hold a version no std release has published yet. It checks the version, not its contents,
+  and `main` may change a version `release` lacks, so a release pins a `release` commit,
+  whose std versions `just ci` freezes. Go's
   requirement is exactly the checkout's version, which Go's module mirror must serve, since Go
   reads a required version's `go.mod` even where it selects a newer one; `package.py go` refuses an
   export's `go.mod` pinning a newer one: bump the rust2 pin instead.
 - **Testing.** The builder's consumers, and rust2's own tests, take the std package as the
   checkout makes it, never a published one: the C and Python consumers install the package
-  `package.py std` writes beside the export's, the Dart consumers override `rust2_std` with the
+  `package.py std` writes beside the export's, the Swift consumer's package depends on the
+  Swift one unpacked by path, the Dart consumers override `rust2_std` with the
   package `package.py std` writes, the JVM and Android consumers resolve the Kotlin package from
   the Maven repository `package.py std --maven --local` writes, rust2's own Dart tests import it
   from [`runtime/rust2_std/`](../runtime/rust2_std/rust2_std.dart), the Go consumer replaces the
   Go module with the checkout's directory, and the export writes the runtime's headers under
-  `include/rust2/` for rust2's tests and for the packages that carry them until their language
-  has a std package (Swift, React Native), or whose cgo includes them (Go), writes the
+  `include/rust2/`, with std.h's module map for Swift, for rust2's tests and for the packages
+  that carry them until their language has a std package (React Native), or whose cgo includes them (Go), writes the
   `rust2.std` sources under `kotlin/rust2/std/` for rust2's tests and a build from source, and
   writes `rust2_std` beside its Python module for rust2's tests. rust2's C# tests compile
   `runtime/std.cs` as the package builds it, and the nightly's NativeAOT test restores the
@@ -518,10 +532,10 @@ compiles it:
   [`std/`](std) records what npm packs instead: its declarations, `web.d.ts`, and the SHA-256
   of each other file, `web.json`, which the `api_web_package` fixture holds to the checkout's
   build (`UPDATE_EXPECT=1 just ffi test api_web_package` refreshes them). `std --check`
-  compares that record with the base's, refusing a change under a version npm holds, and
-  type-checks each use of the declarations of the newest version npm holds on the ABI's line
-  against the new ones ([`web_abi.mjs`](web_abi.mjs)), so a removed export or an incompatible
-  signature needs the next ABI, while one no release holds yet may still change.
+  compares that record with `release`'s, refusing a change under the version `release` holds,
+  and type-checks each use of `release`'s declarations on the ABI's line against the new ones
+  ([`web_abi.mjs`](web_abi.mjs)), so a removed export or an incompatible signature needs the
+  next ABI, while one `release` lacks may still change.
 - **Depending on it.** A binding takes `^<version>` as a peer, which asks for the app's one
   copy, and the app adds it as its own dependency to pin that copy, since npm may resolve a
   conflicting peer out of range, pnpm may install a copy per parent, and Yarn installs no
@@ -537,10 +551,11 @@ compiles it:
 | C and C++ | `rust2_std` for CMake, CPS, and pkg-config: `include/rust2/std.h` and `std.hpp` | `rust2-std-<version>.tar.gz`, a release of this repository, `rust2-std-c-v<version>` |
 | C# | `Rust2.Std`: the assembly of `std.cs` for .NET 10 and for .NET Standard 2.1, Unity's | `Rust2.Std.<version>.nupkg` on nuget.org, by trusted publishing |
 | Dart | `rust2_std`: `package:rust2_std/rust2_std.dart`, the types an app uses, and `ffi.dart`, the C layouts and conversions a binding uses | pub.dev, from the tag `rust2-std-dart-v<version>`, which `std.yml` pushes and [`std-pub.yml`](/.github/workflows/std-pub.yml) publishes from, as pub.dev takes a package by OIDC only from a run on a tag |
-| Go | `rust2.kixel.ai/std`, the pure-Go package `std`, `/v<ABI>` past ABI 1 | this repository's directory `ffi/runtime/go/std`, at the tag `ffi/runtime/go/std/v<version>`, which Go's module mirror serves through the page `site/std.html`; `package.py std --check` also holds its `go.mod`, its `ABI`, its license copies, and that page to what the tag must publish |
+| Go | `rust2.kixel.ai/std`, the pure-Go package `std`, `/v<ABI>` past ABI 1 | this repository's directory `ffi/runtime/go/std`, at the tag `ffi/runtime/go/std/v<version>`, which Go's module mirror serves through its page in `site/`, `std.html`, or `std/v<ABI>.html` past ABI 1; `package.py std --check` also holds its `go.mod`, its `ABI`, its license copies, and that page to what the tag must publish |
 | Kotlin | the package `rust2.std`: `Bytes`, `Waker`, `Mut`, `Unsigned`, and the std values, whose native methods each export's library registers | `ai.kixel:rust2-std` on Maven Central, a jar for the JVM and Android, with sources and javadoc jars |
 | TypeScript (web, Node, React Native) | `@rust2/std`: `std.js` and `std.d.ts` | npm |
 | Python | `rust2_std`, a typed pure package of `Duration`, `Waker`, `Mut`, `ForeignReader`, and a record's base, which each export's extension takes and returns | the PyPI project `rust2-std`, as `rust2_std-<version>-py3-none-any.whl` |
+| Swift | SwiftPM's `Rust2Std`, over std.h's clang module `CRust2Std` | the repository [kixel-ai/rust2-std-swift](https://github.com/kixel-ai/rust2-std-swift), tagged `<version>`, from `rust2-std-swift-<version>.tar.gz` |
 
 ## Sizes
 

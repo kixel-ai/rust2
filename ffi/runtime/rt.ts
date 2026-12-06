@@ -6,13 +6,14 @@
 
 import {
 	Bytes,
+	bytesArg,
 	bytesClosed,
 	bytesFromCopy,
 	bytesFromLender,
 	bytesIsLent,
-	bytesRead,
 	bytesRelease,
 	Cancelled,
+	failed,
 	i64OfBig,
 	statusError,
 	u64Of,
@@ -27,6 +28,7 @@ import {
 	i64Of,
 	i64Halves,
 	int,
+	ready,
 	u64Halves,
 	type IpAddr,
 	type Ipv4Addr,
@@ -722,12 +724,13 @@ export function putStr(dst: number, text: string): void {
  */
 export function putBytes(dst: number, data: Uint8Array | Bytes): void {
 	if (data instanceof Bytes) {
-		const read = bytesRead(data, lender, true);
-		if (bytesIsLent(data)) {
-			const l = read as Lent;
+		// This runtime's own buffer, or else a copy: of copied bytes, or of another library's
+		// buffer, which this one's memory may not hold, as another web instance's does not.
+		const read = bytesArg(data, lender, true);
+		if (read instanceof Lent) {
 			held.push(data);
-			addrPut(dst, l.ptr);
-			lenPut(dst + WORD, l.length);
+			addrPut(dst, read.ptr);
+			lenPut(dst + WORD, read.length);
 			lenPut(dst + 2 * WORD, 0);
 			return;
 		}
@@ -748,8 +751,9 @@ export function putBytes(dst: number, data: Uint8Array | Bytes): void {
  * so nothing that throws after leaves the owner given.
  */
 export function shared(dst: number, data: Uint8Array | Bytes | undefined): void {
-	if (!(data instanceof Bytes) || !bytesIsLent(data)) return;
-	const l = bytesRead(data, lender, false) as Lent;
+	// Bytes the call holds are the buffers this runtime lent that [putBytes] viewed in place.
+	if (!(data instanceof Bytes) || !bytesIsLent(data) || held.lastIndexOf(data) < 0) return;
+	const l = bytesArg(data, lender, false) as Lent;
 	const m = top;
 	const view = alloc(3 * WORD, WORD);
 	addrPut(view, l.ptr);
@@ -1043,7 +1047,15 @@ export function socketPut(p: number, v: SocketAddr): void {
 /** Each value Rust holds or a call lends, by token, and what Rust's drop of it calls. */
 const tokens = new Map<number, unknown>();
 const drops = new Map<number, () => void>();
+/** The last token handed out. */
 let token = 0;
+
+// #region web token
+/** A new token. */
+function fresh(): number {
+	return ++token;
+}
+// #endregion web token
 
 // #region web hooks
 /** Tell Rust how many tokens JavaScript holds, once that changes: the module has no other thread to call them. */
@@ -1055,7 +1067,7 @@ function pends(_pending: boolean): void {}
 
 /** A token for `value`, which Rust frees through `free`, calling `drop` then. */
 export function give(value: unknown, drop?: () => void): number {
-	const t = ++token;
+	const t = fresh();
 	tokens.set(t, value);
 	relayed();
 	if (drop) drops.set(t, drop);
@@ -1072,7 +1084,7 @@ export function callbackPut(p: number, vtable: Addr, value: { close?(): void }):
 
 /** A token for `value`, forgotten once the running call returns. */
 export function lend(value: unknown): number {
-	const t = ++token;
+	const t = fresh();
 	tokens.set(t, value);
 	relayed();
 	lent.push(t);
@@ -1106,10 +1118,18 @@ export function out<T>(what: string, f: () => T): T {
 	}
 }
 
-/** What `e` says, with its stack: V8's begins with its message, which SpiderMonkey's lacks. */
+/**
+ * What `e` says, with its stack: V8's begins with its message, which SpiderMonkey's lacks.
+ * It never throws, so [out] always aborts: a stack `Error.prepareStackTrace` made no string,
+ * or a value no string shows, says so instead.
+ */
 function thrown(e: unknown): string {
-	if (!(e instanceof Error) || e.stack === undefined) return String(e);
-	return e.stack.startsWith(String(e)) ? e.stack : `${e}\n${e.stack}`;
+	try {
+		if (!(e instanceof Error) || typeof e.stack !== "string") return String(e);
+		return e.stack.startsWith(String(e)) ? e.stack : `${e}\n${e.stack}`;
+	} catch {
+		return "what no string shows";
+	}
 }
 
 /** Write a waker of `t`'s wakes at `dst`. */
@@ -1124,7 +1144,7 @@ const wakes = new Map<number, () => void>();
 
 /** Write at `dst` a waker Rust holds until it drops it, calling `wake` on a microtask. */
 export function wakerOf(dst: number, wake: () => void): void {
-	const t = ++token;
+	const t = fresh();
 	wakes.set(t, wake);
 	drops.set(t, () => wakes.delete(t));
 	putWaker(dst, t);
@@ -1167,16 +1187,34 @@ const wakers = new FinalizationRegistry<[Addr, Addr]>(([drop, data]) => {
 	s.d--;
 });
 
-/** A future JavaScript gave Rust: its promise's outcome, and the waker of Rust's last poll. */
-type Foreign = { given: boolean; done: boolean; failed: unknown; wake: Addr; drop: Addr; data: Addr; call?: Call<unknown> };
+/**
+ * A future JavaScript gave Rust: its promise's outcome, and the waker of Rust's last poll. One
+ * of a payload keeps what its promise settled to, which Rust hands back as its payload.
+ */
+type Foreign = {
+	given: boolean;
+	done: boolean;
+	failed: unknown;
+	wake: Addr;
+	drop: Addr;
+	data: Addr;
+	call?: Call<unknown>;
+	payload: boolean;
+	rejected: boolean;
+	settled: unknown;
+};
 
-/** Subscribe to a future before validating handles or transferring any value to Rust. */
-export function futurePrepare(promise: Promise<unknown>): Foreign {
-	const f: Foreign = { given: false, done: false, failed: undefined, wake: NULL, drop: NULL, data: NULL };
+/**
+ * Subscribe to a future before validating handles or transferring any value to Rust: of a
+ * payload if `payload`, whose value or rejection Rust hands back, or else of nothing, whose
+ * rejection aborts.
+ */
+export function futurePrepare(promise: Promise<unknown>, payload = false): Foreign {
+	const f: Foreign = { given: false, done: false, failed: undefined, wake: NULL, drop: NULL, data: NULL, payload, rejected: false, settled: undefined };
 	if (calls.has(promise)) f.call = promise as Call<unknown>;
 	promise.then(
-		() => settle(f, undefined),
-		(e) => settle(f, e ?? new Error("a future given to Rust rejected")),
+		(v) => settle(f, false, v),
+		(e) => settle(f, true, e),
 	);
 	return f;
 }
@@ -1200,9 +1238,42 @@ export function futureOf(dst: number, promise: Promise<unknown>): void {
 	futurePut(dst, futurePrepare(promise));
 }
 
-function settle(f: Foreign, failed: unknown): void {
+/**
+ * The value of the payload Rust handed back at `p`, which a future of a payload this runtime
+ * gave Rust produced, released here as Rust's drop would: it throws what its promise rejected
+ * with. Any other payload aborts, before its data is read.
+ */
+export function payloadGet(p: number): unknown {
+	const t = lenGet(p);
+	const f = tokens.get(t) as Foreign | undefined;
+	if (addrGet(p + 2 * WORD) !== fn.poll || f === undefined || !f.payload) {
+		return abort("a payload Rust handed back: no future of this runtime produced it");
+	}
+	tokens.delete(t);
+	relayed();
+	const drop = drops.get(t);
+	drops.delete(t);
+	drop?.();
+	if (f.rejected) throw f.settled;
+	return f.settled;
+}
+
+/** The `Call` of a future ready at its first poll, whose value `value` gives, or else which rejects with what it throws. */
+export function readyWith<T>(value: () => T): Call<T> {
+	try {
+		return ready(value());
+	} catch (e) {
+		return failed(e);
+	}
+}
+
+function settle(f: Foreign, rejected: boolean, outcome: unknown): void {
 	if (f.done) return;
-	if (failed !== undefined) {
+	if (f.payload) {
+		f.rejected = rejected;
+		f.settled = outcome;
+	} else if (rejected) {
+		const failed = outcome ?? new Error("a future given to Rust rejected");
 		if (f.given && !(failed instanceof Cancelled)) abort(`a future given to Rust: it rejected with ${failed}`);
 		f.failed = failed;
 	}
@@ -1410,7 +1481,7 @@ export function pending<T>(f: number, poll: (f: number, waker: number) => [boole
 	p.promise = promise;
 	calls.set(promise, p as Pending<unknown>);
 	if (calls.size === 1) pends(true);
-	p.t = ++token;
+	p.t = fresh();
 	wakes.set(p.t, p.wake);
 	p.step();
 	return promise;

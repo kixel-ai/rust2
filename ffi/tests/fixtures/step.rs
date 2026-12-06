@@ -513,8 +513,10 @@ pub(crate) fn write(path: &Path, text: impl AsRef<[u8]>) {
 
 /// What `init` makes, once per test run, under the lock `name` in the scratch directory.
 /// nextest runs each test in its own process: the first to get here runs `init` and saves
-/// what it made, tagged with the run's ID, and the rest read it back, rather than each
-/// running `init` again while the others wait, or removing what a step of theirs reads.
+/// what it made, or the panic that ended it, tagged with the run's ID, and the rest read it
+/// back, rather than each running `init` again while the others wait, or removing what a
+/// step of theirs reads. A failed `init` so fails every test waiting on it at once, with its
+/// message, instead of each retrying it in turn until the run times out.
 pub(crate) fn once<'a, T: Serialize + DeserializeOwned>(
 	cell: &'a OnceLock<T>,
 	name: &str,
@@ -531,25 +533,68 @@ pub(crate) fn once<'a, T: Serialize + DeserializeOwned>(
 			.truncate(false)
 			.open(&path)
 			.unwrap_or_else(|err| panic!("creating {}: {err}", path.display()));
-		// Released as `lock` drops, after `init`, even when it panics.
+		// Released as `lock` drops, after `init` and its outcome is saved.
 		lock.lock()
 			.unwrap_or_else(|err| panic!("locking {}: {err}", path.display()));
-		// cargo test runs every test in this one process, which the cell serves alone.
-		let Ok(run) = std::env::var("NEXTEST_RUN_ID") else {
-			return init();
-		};
 		let saved = path.with_extension("json");
 		// A value another build of the tests saved may not parse, but its run was another.
 		if let Ok(bytes) = std::fs::read(&saved)
-			&& let Ok((ran, value)) = serde_json::from_slice::<(String, T)>(&bytes)
-			&& ran == run
+			&& let Ok((ran, outcome)) = serde_json::from_slice::<(String, Result<T, String>)>(&bytes)
+			&& ran == *run()
 		{
-			return value;
+			return outcome
+				.unwrap_or_else(|message| panic!("the shared build `{name}` failed earlier in this run:\n{message}"));
 		}
-		let value = init();
-		write(&saved, serde_json::to_vec(&(run, &value)).unwrap());
-		value
+		let outcome = catch_unwind(AssertUnwindSafe(init)).map_err(|payload| {
+			let message = (payload.downcast_ref::<String>().map(String::as_str))
+				.or_else(|| payload.downcast_ref::<&str>().copied())
+				.unwrap_or("a panic without a message")
+				.to_string();
+			(message, payload)
+		});
+		let saved_outcome = outcome.as_ref().map_err(|(message, _)| message);
+		write(&saved, serde_json::to_vec(&(run(), saved_outcome)).unwrap());
+		outcome.unwrap_or_else(|(_, payload)| resume_unwind(payload))
 	})
+}
+
+/// The test run's ID: nextest's, shared by every test process of one run, or under cargo
+/// test, which runs every test in one process, one of this process's own.
+fn run() -> &'static String {
+	static RUN: OnceLock<String> = OnceLock::new();
+	RUN.get_or_init(|| {
+		std::env::var("NEXTEST_RUN_ID").unwrap_or_else(|_| {
+			let started = std::time::SystemTime::now()
+				.duration_since(std::time::UNIX_EPOCH)
+				.unwrap()
+				.as_nanos();
+			format!("process-{}-{started}", std::process::id())
+		})
+	})
+}
+
+/// A shared build that panics fails each test that waits on it with its message, without
+/// running again: a fresh cell stands in for another test process of the run.
+#[test]
+fn once_fails_waiters() {
+	let name = "once-fails-waiters";
+	let first = OnceLock::<u32>::new();
+	let failed = caught(|| *once(&first, name, || panic!("the build broke")));
+	let message = failed.err().and_then(|p| p.downcast::<&str>().ok());
+	assert_eq!(message.as_deref(), Some(&"the build broke"));
+	for _ in 0..3 {
+		let waiter = OnceLock::<u32>::new();
+		let failed = caught(|| *once(&waiter, name, || panic!("a waiter ran the build again")));
+		let message = *failed.unwrap_err().downcast::<String>().unwrap();
+		assert_eq!(
+			message,
+			format!("the shared build `{name}` failed earlier in this run:\nthe build broke")
+		);
+	}
+	// One that succeeds is read back as it was made.
+	let name = "once-made";
+	assert_eq!(*once(&OnceLock::<u32>::new(), name, || 7), 7);
+	assert_eq!(*once(&OnceLock::<u32>::new(), name, || panic!("ran again")), 7);
 }
 
 /// Copy the file `from` to `to` unless `to` already holds what it holds.

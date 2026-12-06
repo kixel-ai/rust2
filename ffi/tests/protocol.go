@@ -16,7 +16,7 @@ import (
 
 	"api/api"
 
-	"rust2.kixel.ai/std"
+	"rust2.kixel.ai/std/v2"
 )
 
 // A failed check's message, after the function's name, and the status it names.

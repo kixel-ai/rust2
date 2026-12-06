@@ -634,9 +634,12 @@ impl<'a> Gen<'a> {
 			Type::List(_, inner) => format!("_list[{}]", self.py_ty(inner)),
 			Type::Waker => "Waker".to_string(),
 			Type::Reader => "ForeignReader".to_string(),
-			// Python's futures produce nothing, so it passes and gets back the empty payload.
-			Type::Future | Type::PayloadFuture(_) => "_typing.Awaitable[None]".to_string(),
-			Type::Payload => "None".to_string(),
+			Type::Future => "_typing.Awaitable[None]".to_string(),
+			// A function generic over its input future's output returns what each such input
+			// produces, `_T`; it takes an input whose output Rust only drops as one of anything.
+			Type::PayloadFuture(true) => "_typing.Awaitable[_T]".to_string(),
+			Type::PayloadFuture(false) => "_typing.Awaitable[_object]".to_string(),
+			Type::Payload => "_T".to_string(),
 			Type::Option(inner) => format!("{} | None", self.py_ty(inner)),
 			Type::Box(inner) | Type::Ref(_, inner) => self.py_ty(inner),
 			Type::Record(i) => self.class(&abi.record(*i)),
@@ -821,8 +824,8 @@ impl<'a> Gen<'a> {
 			Type::Waker => format!(
 				"/* SAFETY: a waker the C function returned, which this call now owns. */ unsafe {{ rt::waker_out({v}) }}"
 			),
-			// The empty payload its own future produced, which owns nothing.
-			Type::Payload => "rt::none()".to_string(),
+			// What one of its awaitables produced, handed back: its value, or its exception raised.
+			Type::Payload => format!("rt::payload_out({v})"),
 			Type::Callback(..) | Type::Closure(..) | Type::Future | Type::PayloadFuture(_) | Type::Reader => {
 				unreachable!("{ty:?} is no value Rust returns")
 			}
@@ -2364,10 +2367,12 @@ impl<'a> Gen<'a> {
 				ptrs.iter().map(|p| format!(", {p}")).collect::<String>(),
 				free.name,
 			);
+			// A payload's value may itself be a `_Future`, which the wrapper could not tell from
+			// a call that pends, so such a call always returns its future, unpolled.
 			stmts.push(format!(
 				"{status}let f = rt::call(|| crate::{c_name}({}));{check}\n\t\ts.done();\n\t\trt::start(f.cast(), poll_{c_name}, free_{c_name}, s, {})",
 				c_args.iter().chain(&status_arg).cloned().collect::<Vec<_>>().join(", "),
-				function.eager
+				function.eager || function.ok == Type::Payload
 			));
 		} else {
 			let (decl, ptrs, value) = match outs.is_empty() {
@@ -2471,6 +2476,16 @@ impl<'a> Gen<'a> {
 		let params = py_params.join(", ");
 		// The glue's own is only declared, for type checkers.
 		let code = match (export.future.is_some(), function.eager) {
+			(true, false) if function.ok == Type::Payload => {
+				if !native_params.is_empty() {
+					native_params.push("/".to_string());
+				}
+				self.natives.push(format!(
+					"@_staticmethod\ndef {bare}({}) -> _Future[{ret}]: ...\n",
+					native_params.join(", ")
+				));
+				format!("async def {member}({params}) -> {ret}:\n{docs}\treturn await {native}")
+			}
 			(true, false) => {
 				if !native_params.is_empty() {
 					native_params.push("/".to_string());

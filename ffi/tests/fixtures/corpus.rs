@@ -163,7 +163,6 @@ struct Passed {
 /// `bytes`'s own `Bytes` among them, and the lowercase macros of the C library's headers,
 /// binds in every language.
 #[test]
-#[ignore = "flaky: /quest/m0/flaky/module-crust2std-in-precompiled-file-not-defined-in-any.md"]
 fn runtime_names() {
 	let package = super::package(
 		"runtime_names",
@@ -418,13 +417,7 @@ fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Outpu
 	if !output.status.success() {
 		return Err(("glue", output));
 	}
-	let native = String::from_utf8_lossy(&output.stderr)
-		.lines()
-		.find_map(|line| line.strip_prefix("note: native-static-libs: "))
-		.expect("rustc prints the static library's native libraries")
-		.split_whitespace()
-		.map(str::to_string)
-		.collect();
+	let native = super::native_libs(&output);
 	Ok(Built {
 		lib: glue.join("debug"),
 		native,
@@ -458,7 +451,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 		format!("import 'package:{lib}/{lib}.dart';\n\nvoid main() {{}}\n"),
 	);
 	let (mut kernel, written) = super::dart_kernel(lib, &dart, &out.join("dart/lib"), &shared, &main, &[]);
-	super::swift_collections();
+	super::swift_libs();
 	let unity = manifest_dir().join("tests/unity.cs");
 	// Each check writes nothing a later one reads, so its pass replays while what it reads
 	// besides its program and arguments, its language's part of the export among them, is
@@ -476,12 +469,11 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 			false => Err((stage, output)),
 		}
 	};
-	let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
 	checked(
 		"C",
 		"c",
 		&[&include, &c],
-		Command::new(cc)
+		super::cc()
 			.args(["-std=c11", "-pedantic", "-Wall", "-Wextra", "-Werror", "-I"])
 			.arg(&include)
 			.arg(&c)
@@ -528,7 +520,12 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 	checked(
 		"Swift",
 		"swift",
-		&[&out.join("swift"), &include, &super::collections_dir()],
+		&[
+			&out.join("swift"),
+			&include,
+			&super::collections_dir(),
+			&super::std_swift_dir(),
+		],
 		super::swiftc(&out.join("swift"), 15)
 			.args(["-swift-version", "6", "-typecheck", "-module-name", "Corpus"])
 			.arg(out.join("swift").join(format!("{lib}.swift"))),

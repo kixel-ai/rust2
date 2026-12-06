@@ -37,6 +37,10 @@ use crate::ir::{
 	Access, Api, Family, Field, Function, Int, Jni, Literal, Mutability, On, Opaque, Order, Param, Receiver, Type,
 };
 
+/// The type parameter of a function generic over its input future's output. Every type the
+/// binding names is qualified, so it shadows none.
+const OUTPUT: &str = "T";
+
 const RUNTIME: &str = include_str!("../runtime/rt.kt");
 pub(crate) const GLUE_RUNTIME: &str = include_str!("../runtime/jni.rs");
 /// The `rust2.std` package's files, by their path below the export's `kotlin/`, which it
@@ -174,6 +178,17 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	if g.reads {
 		helpers.push_str(READS);
 		looked.extend(["__read", "__seek", "__io_error"]);
+	}
+	// What a future Kotlin implemented ended with, which the glue keeps as its payload, and
+	// takes back once Rust hands that back.
+	if abi.api.payloads() {
+		helpers.push_str("\t@kotlin.jvm.JvmStatic external fun __payload(raw: Long): Any\n\n\t@kotlin.jvm.JvmStatic private fun __outcome(pollable: Any): Any = (pollable as __Pollable).outcome()\n\n");
+		looked.push("__outcome");
+		let _ = write!(
+			g.glue,
+			"#[unsafe(no_mangle)]\npub unsafe extern \"system\" fn Java_{}__1Native__1_1payload(env: *mut JNIEnv, _: jclass, raw: jlong) -> jobject {{\n\tunsafe {{ rt::payload_take(env, raw) }}\n}}\n\n",
+			mangle(p)
+		);
 	}
 	if g.slots > 0 {
 		let _ = write!(
@@ -761,9 +776,12 @@ impl<'a> Gen<'a> {
 			Type::List(_, inner) => format!("kotlin.collections.List<{}>", self.kt(inner)),
 			Type::Waker => self.own("Waker"),
 			Type::Reader => "java.nio.channels.SeekableByteChannel".to_string(),
-			// Kotlin's futures produce nothing, so it passes and gets back the empty payload.
-			Type::Future | Type::PayloadFuture(_) => "suspend () -> kotlin.Unit".to_string(),
-			Type::Payload => "kotlin.Unit".to_string(),
+			Type::Future => "suspend () -> kotlin.Unit".to_string(),
+			// A future whose output the call returns is of the function's own type parameter,
+			// which Rust hands back as it got it; another's output Rust only drops.
+			Type::PayloadFuture(true) => format!("suspend () -> {OUTPUT}"),
+			Type::PayloadFuture(false) => "suspend () -> kotlin.Any?".to_string(),
+			Type::Payload => OUTPUT.to_string(),
 			Type::Jni(Jni::Object) => "kotlin.Any?".to_string(),
 			Type::Jni(Jni::Env) => unreachable!("Kotlin passes no env of its own"),
 			Type::Option(inner) => format!("{}?", self.kt(inner)),
@@ -886,7 +904,9 @@ impl<'a> Gen<'a> {
 	fn read(&mut self, ty: &Type, r: &str, owned: bool) -> String {
 		let abi = self.abi;
 		match ty {
-			Type::Unit | Type::Payload => "Unit".to_string(),
+			Type::Unit => "Unit".to_string(),
+			// What its future returned, or what it threw, thrown again as the call's.
+			Type::Payload => format!("(_Native.__payload({r}.i64()) as _Native.__Outcome).get()"),
 			Type::Bool => format!("{r}.bool()"),
 			Type::Int(int) | Type::NonZero(int) => {
 				let (method, _) = wire_int(*int);
@@ -1296,7 +1316,11 @@ impl<'a> Gen<'a> {
 					true => "_context()",
 					false => "_noContext",
 				};
-				arg.exprs.push(format!("_Native.__Pollable({e}, {context})"));
+				arg.exprs.push(match c {
+					Ty::ForeignFuture => format!("_Native.__Pollable({e}, {context})"),
+					// Whatever it ends with is its payload, a throw included.
+					_ => format!("_Native.__Pollable({e}, {context}, true)"),
+				});
 				arg.rust_args.push(match c {
 					Ty::ForeignFuture => format!("rt::future(env, {p})"),
 					_ => format!("rt::payload_future(env, {p})"),
@@ -3883,21 +3907,29 @@ impl<'a> Gen<'a> {
 			None => "",
 		};
 		let ret = match ok {
-			Type::Unit | Type::Payload if single.is_none() => String::new(),
+			Type::Unit if single.is_none() => String::new(),
 			_ => format!(": {ret_kt}"),
+		};
+		// Generic over the output of the futures it takes whose output it returns.
+		let generic = match function.params.iter().any(|p| p.ty == Type::PayloadFuture(true)) {
+			true => format!("<{OUTPUT}> "),
+			false => String::new(),
 		};
 		crate::lock::function(&mut self.locked, function, &member);
 
 		let (head, getter) = match property {
 			true => (format!("val {member}{ret}\n\tget()"), true),
-			false => (format!("{suspend}fun {member}({}){ret}", kt_params.join(", ")), false),
+			false => (
+				format!("{suspend}fun {generic}{member}({}){ret}", kt_params.join(", ")),
+				false,
+			),
 		};
 		let indent_level = match top {
 			true => 0,
 			false => 1,
 		};
 		let code = match ok {
-			Type::Unit | Type::Payload => format!("{head} {{\n{}\n}}", indent_by(&code, 1)),
+			Type::Unit => format!("{head} {{\n{}\n}}", indent_by(&code, 1)),
 			// A getter's body continues a line below its property's.
 			_ if getter => format!("{head} = {}", code.replace('\n', "\n\t")),
 			_ => format!("{head} = {code}"),
@@ -3975,7 +4007,7 @@ impl<'a> Gen<'a> {
 				false => "",
 			};
 			let bridge = format!(
-				"/** [{}] as Java calls it, passing each value class as its class. */\n{}{statics}@kotlin.jvm.JvmName(\"{jvm}\")\n{throws}internal {suspend}fun `{jvm}-java`({}){ret} = {call}\n",
+				"/** [{}] as Java calls it, passing each value class as its class. */\n{}{statics}@kotlin.jvm.JvmName(\"{jvm}\")\n{throws}internal {suspend}fun {generic}`{jvm}-java`({}){ret} = {call}\n",
 				member.trim_matches('`'),
 				docs("", function.deprecated.as_deref(), ""),
 				params.join(", ")
@@ -4329,9 +4361,9 @@ fn block(elem: &Type) -> Block {
 /// The glue's statement writing the C value `e` of IR type `ty`, which Rust returns: its
 /// bytes cross as their owner.
 fn put(ty: &Type, e: &str) -> String {
-	// The empty payload its own future produced, which owns nothing and Kotlin reads as `Unit`.
+	// The global reference to what its own future ended with, which Kotlin takes over.
 	if *ty == Type::Payload {
-		return format!("{{ let _ = {e}; }}");
+		return format!("w.put(rt::payload_out({e}))");
 	}
 	match bytes(ty) {
 		true => format!("w.put(rt::Owned({e}))"),

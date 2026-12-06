@@ -24,13 +24,13 @@ func Assert(holds bool) bool
 func Attempt(check func() error) error
 func AttemptFuturesIo(code int32) (uint32, error)
 func AttemptIo(code int32, message string, invalid bool) (uint32, error)
-func Awaited(ctx context.Context, future func(context.Context)) error
-func AwaitedSend(ctx context.Context, future func(context.Context)) error
+func Awaited[T any](ctx context.Context, future func(context.Context) T) (T, error)
+func AwaitedSend[T any](ctx context.Context, future func(context.Context) T) (T, error)
 func BeatVtable_() unsafe.Pointer
 func Beats(beat Beat) (uint32, error)
 func Below(n uint64, limit uint64) (uint64, error)
 func BoothCount(booth Booth) (uint64, error)
-func Both(ctx context.Context, first func(context.Context), second func(context.Context)) error
+func Both[T, U any](ctx context.Context, first func(context.Context) U, second func(context.Context) T) (T, error)
 func BoxedFloats(items []float64) []float64
 func BoxedName(boxed *Counter) (*string, error)
 func BoxedTuple(bytes p_std.Bytes) p_std.Bytes
@@ -68,6 +68,7 @@ func ClashShifted(at uint8, shift ClashShift) uint8
 func ClashSourceVtable_() unsafe.Pointer
 func ClashStoreCount() uint32
 func ClashStoreTake(ticket Ticket) uint32
+func ClashTankAwaited[T any](ctx context.Context, future func(context.Context) T) (T, error)
 func ClashUnderscoredNext(underscored ClashUnderscored, change ClashChange) (ClashUnderscored, ClashChange)
 func ClashUnderscored_(underscored ClashUnderscored, op ClashOp, change ClashChange) uint32
 func ClashWaited(source ClashSource) uint8
@@ -148,6 +149,7 @@ func KeptPoint(from Point) uint64
 func KeptPolarPoint(from PolarPoint) uint64
 func KeptSize(from p_dep.Size) uint64
 func KeptWrapU32(from WrapU32) uint64
+func Labeled_[T any](ctx context.Context, label string, future func(context.Context) T) (T, error)
 func Lasting(draft *Draft) (bool, error)
 func Later(at *p_std_.Instant, by p_std.Duration) (*p_std_.Instant, error)
 func LayerName(layer Label) (string, error)
@@ -260,7 +262,7 @@ func Spell(filter *p_tracingcore.Level) string
 func Spend(e *Counter, it *Counter) (uint64, error)
 func SplitLast(items []int32) ([]int32, uint32)
 func Spread(n uint64) *p_rt.Tuple4[uint8, int16, uint32, uint64]
-func Started(ctx context.Context, future func(context.Context)) error
+func Started[T any](ctx context.Context, future func(context.Context) T) (T, error)
 func Starts() uint32
 func Stored(receipt *Receipt) (uint32, error)
 func StoredText(stored string) (string, error)
@@ -312,8 +314,8 @@ func Wexitstatus(status int32) int32
 func Widen(range_ p_rt.RangeU64, by uint64) p_rt.RangeU64
 func Widths(n uint64) (uint8, int16, uint32, uint64)
 func Wind(whole PolarTurn, part Polar_Turn) uint32
-func Within(ctx context.Context, polls uint32, future func(context.Context)) error
-func WithinAt(ctx context.Context, now Stamp, deadline Stamp, future func(context.Context)) error
+func Within[T any](ctx context.Context, polls uint32, future func(context.Context) T) (T, error)
+func WithinAt[T any](ctx context.Context, now Stamp, deadline Stamp, future func(context.Context) T) (T, error)
 func Words(text string) ([]string, error)
 func Worth(some *[]*Counter, boxed []*Counter) (uint64, error)
 func Yielded(ctx context.Context, value uint32) (uint32, error)
@@ -873,6 +875,19 @@ type ClashTagPrivate struct {
 func (self ClashTagPrivate) Equal(other ClashTag) bool
 func (self ClashTagPrivate) GoString() string
 func (self ClashTagPrivate) Number_() uint32
+type ClashTank interface {
+	GoString() string
+	Equal(other ClashTank) bool
+}
+type ClashTankEmpty struct {
+}
+func (self ClashTankEmpty) Equal(other ClashTank) bool
+func (self ClashTankEmpty) GoString() string
+type ClashTankTOutput struct {
+	V0 uint8
+}
+func (self ClashTankTOutput) Equal(other ClashTank) bool
+func (self ClashTankTOutput) GoString() string
 type ClashTone struct {
 	Hz uint16
 }
@@ -2244,12 +2259,15 @@ package rt // import "api/rt"
 
 FUNCTIONS
 func GoCall_() unsafe.Pointer
+func GoPollPayload_() unsafe.Pointer
 func GoPoll_() unsafe.Pointer
 func GoRead_() unsafe.Pointer
 func GoRelease_() unsafe.Pointer
 func GoSeek_() unsafe.Pointer
 func LiftWaker_(p unsafe.Pointer) func()
 func On_(on uint64, what string)
+func PayloadOut_[T any](data, tag unsafe.Pointer) T
+func PayloadPollable_[T any](parent context.Context, run func(context.Context) T) io.Closer
 func Pollable_(parent context.Context, run func(context.Context)) io.Closer
 func Reader_(r io.ReadSeeker) any
 func Status_(status int32, what string) error
@@ -2408,10 +2426,10 @@ func (self *Url) GoString() string
 func (self *Url) PartialCompare(other *Url) (int, bool, error)
 func (self *Url) String() string
 
-package std // import "rust2.kixel.ai/std"
+package std // import "rust2.kixel.ai/std/v2"
 
 CONSTANTS
-const ABI = 1
+const ABI = 2
 
 VARIABLES
 var ErrBorrowed = errors.New("borrowed")

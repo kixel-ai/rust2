@@ -13,6 +13,9 @@ EVERYTHING = ["lint", "quest", "sh", "package", "release", "kla", "driver", "ffi
 # A shared input runs everything but lean, which only the nightly's gate job and its own
 # diff select.
 SHARED = [m for m in EVERYTHING if m != "lean"]
+# A test of ffi's that the tests declare bound to x86_64 Linux, as refused on aarch64 Linux.
+BOUND = "needs test_ffi:api_bound 'host=Linux x86_64'\n"
+AARCH64 = ["==> refused test ffi:api_bound: runs only on Linux x86_64, not Linux aarch64"]
 
 
 class SelectTests(unittest.TestCase):
@@ -99,6 +102,7 @@ class SelectTests(unittest.TestCase):
             (["quest/m0/example.md"], ["lint", "quest"]),
             (["sh/dispatch.test.py"], ["lint", "quest", "sh"]),
             (["sh/coverage.test.py"], ["lint", "quest", "sh"]),
+            (["sh/check-mise.py"], ["lint", "quest", "sh"]),
             # Cargo fingerprints ffi's package files, including the binding release module's inputs.
             (["ffi/release/package.py"], ["lint", "quest", "package", "ffi"]),
             (["ffi/release/README.md"], ["lint", "quest", "package", "ffi"]),
@@ -256,6 +260,10 @@ class SelectTests(unittest.TestCase):
             "bench/generation/README.md",
             "bench/generation/run.py",
             "sh/check-toolchains.py",
+            "mise.windows.toml",
+            "mise.windows.lock",
+            ".miserc.toml",
+            ".mise/locks/mise.windows/npm-typescript/7.0.2/package.json",
             "README.md",
             ".claude/settings.json",
         ):
@@ -309,7 +317,12 @@ class SelectTests(unittest.TestCase):
             ["just", "kla", "probe", "with space", "", "--flag", "next"],
             cwd=caller, env=self.env, text=True, capture_output=True, check=True,
         )
-        self.assertEqual(result.stdout.splitlines(), [str(self.repo / "kla"), str(caller), "with space", "", "--flag", "next"])
+        # Each directory as the recipe's bash spells it, which on Windows is /tmp/..., not C:\...
+        kla, caller = (
+            subprocess.run(["bash", "-c", 'cd "$1" && pwd', "-", path], env=self.env, text=True, capture_output=True, check=True).stdout.strip()
+            for path in (self.repo / "kla", caller)
+        )
+        self.assertEqual(result.stdout.splitlines(), [kla, caller, "with space", "", "--flag", "next"])
 
     def test_paths_on_stdin_select_without_git(self):
         for paths, expected in (
@@ -407,16 +420,53 @@ class SelectTests(unittest.TestCase):
 
 
 class LaneTests(unittest.TestCase):
-    """A module's lanes run at once, and the first failure ends the others."""
+    """A module's lanes run at once, a failure waits for the others, and what the host can't
+    run is refused and named last."""
 
-    setUp = SelectTests.setUp
     git = SelectTests.git
+
+    def setUp(self):
+        SelectTests.setUp(self)
+        self.bin = self.repo / "bin"
+        self.host("Linux x86_64")
+        self.env["PATH"] = f"{self.bin}{os.pathsep}{self.env['PATH']}"
 
     def write(self, path, body):
         file = self.repo / path
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(body)
+        # LF, which any bash runs, where Windows' default would write CRLF.
+        file.write_text(body, newline="\n")
+        file.chmod(0o755)
         return file
+
+    def bound(self):
+        """Declare BOUND beside the ffi tests' lane."""
+        script = self.repo / "sh/dispatch.sh"
+        text = script.read_text()
+        self.assertIn("test_ffi() {", text)
+        script.write_text(text.replace("test_ffi() {", BOUND + "test_ffi() {", 1), newline="\n")
+
+    def host(self, host):
+        """Report `host` as `uname -sm`, and its first word as `uname -s`."""
+        self.write("bin/uname", f'#!/usr/bin/env bash\nif [ "$1" = -s ]; then echo {host.split()[0]}; else echo {host}; fi\n')
+
+    def dispatch(self, *args, timeout=60):
+        """Run sh/dispatch.sh, ending it and its lanes if it outlives `timeout`: a lane left
+        running holds the pipes open, so the output would never end."""
+        # Its own pid, as bash's `kill` names it: on Windows, Python's is another.
+        pid = self.repo / ".git" / "dispatch.pid"
+        args = ["bash", "-c", 'echo $$ > "$0" && exec bash sh/dispatch.sh "$@"', pid, *args]
+        with subprocess.Popen(
+            args, cwd=self.repo, env=self.env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+        ) as proc:
+            try:
+                stdout, stderr = proc.communicate(timeout=timeout)
+            except subprocess.TimeoutExpired:
+                # Its TERM trap ends each lane's process group, which job control set apart.
+                subprocess.run(["bash", "-c", f"kill -TERM {pid.read_text().strip()}"], check=True)
+                proc.communicate(timeout=30)
+                raise
+        return subprocess.CompletedProcess(args, proc.returncode, stdout, stderr)
 
     def run_ffi(self, surface, tests, exports):
         # ffi's lanes: the surface script and `just ffi moq-c ...` for its exports, and
@@ -424,35 +474,28 @@ class LaneTests(unittest.TestCase):
         self.write("ffi/surface/test_surface.py", surface)
         self.write("tests.sh", tests)
         self.write("exports.sh", exports)
-        just = self.write(
+        self.write(
             "bin/just",
-            '#!/usr/bin/env bash\nif [ "$*" = "ffi test" ]; then exec bash tests.sh; fi\nexec bash exports.sh\n',
+            '#!/usr/bin/env bash\nif [ "$*" = "ffi test" ]; then exec bash tests.sh; fi\nexec bash exports.sh "$@"\n',
         )
-        just.chmod(0o755)
-        env = {**self.env, "PATH": f"{just.parent}:{self.env['PATH']}"}
-        return subprocess.run(
-            ["bash", "sh/dispatch.sh", "test", "--only=ffi"],
-            cwd=self.repo,
-            env=env,
-            text=True,
-            capture_output=True,
-            timeout=60,
-        )
+        return self.dispatch("test", "--only=ffi")
+
+    def refusals(self, result):
+        return [line for line in result.stderr.splitlines() if line.startswith("==> refused")]
 
     def test_each_lane_runs_and_names_its_lines(self):
-        result = self.run_ffi("print('surface ok')\n", "echo tests ok\n", "echo exports ok\n")
+        result = self.run_ffi("print('surface ok')\n", "echo tests ok\n", 'echo exports "$*"\n')
         self.assertEqual(result.returncode, 0, result.stderr)
-        # Any host but x86_64 Linux also prints a note that the queue checks the surface files.
-        lines = [line for line in result.stdout.splitlines() if "the queue checks" not in line]
         self.assertEqual(
-            sorted(lines),
-            ["[ffi] tests ok", "[ffi_exports] exports ok", "[ffi_exports] surface ok"],
+            sorted(result.stdout.splitlines()),
+            ["[ffi] tests ok", "[ffi_exports] exports ffi moq-c  surface --check", "[ffi_exports] surface ok"],
         )
+        self.assertEqual(self.refusals(result), [])
 
     def test_a_lane_fails_at_any_of_its_commands(self):
-        result = self.run_ffi("raise SystemExit(3)\n", "echo tests ok\n", "echo exports ok\n")
-        self.assertEqual(result.returncode, 3, result.stderr)
-        self.assertIn("test ffi_exports failed", result.stderr)
+        result = self.run_ffi("raise SystemExit(4)\n", "echo tests ok\n", "echo exports ok\n")
+        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertIn("test ffi_exports failed with 4", result.stderr)
         self.assertNotIn("exports ok", result.stdout)
 
     def test_a_failed_lane_waits_for_the_others(self):
@@ -462,12 +505,94 @@ class LaneTests(unittest.TestCase):
             "while [ ! -s failed ]; do sleep 0.1; done\n"
             "while kill -0 $(cat failed) 2>/dev/null; do sleep 0.1; done\n"
             "echo tests ok\ntouch finished\n",
-            "echo $$ > failed\nexit 3\n",
+            "echo $$ > failed\nexit 4\n",
         )
-        self.assertEqual(result.returncode, 3, result.stderr)
-        self.assertIn("test ffi_exports failed with 3", result.stderr)
+        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertIn("test ffi_exports failed with 4", result.stderr)
         self.assertIn("[ffi] tests ok", result.stdout)
         self.assertTrue((self.repo / "finished").exists(), "the dispatcher returned before the tests lane ended")
+
+    def test_a_refused_test_runs_the_rest_and_exits_3(self):
+        self.host("Linux aarch64")
+        self.bound()
+        result = self.run_ffi("print('surface ok')\n", "echo tests ok\n", 'echo exports "$*"\n')
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertEqual(
+            sorted(result.stdout.splitlines()),
+            ["[ffi] tests ok", "[ffi_exports] exports ffi moq-c  surface --check", "[ffi_exports] surface ok"],
+        )
+        self.assertEqual(self.refusals(result), AARCH64)
+
+    def test_a_failure_beside_a_refusal_keeps_its_status(self):
+        self.host("Linux aarch64")
+        self.bound()
+        result = self.run_ffi("", "exit 4\n", "echo exports ok\n")
+        self.assertEqual(result.returncode, 4, result.stderr)
+        self.assertEqual(self.refusals(result), AARCH64, result.stderr)
+
+    def test_a_failure_s_own_3_is_no_refusal(self):
+        result = self.run_ffi("", "exit 3\n", "echo exports ok\n")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("test ffi failed with 3", result.stderr)
+
+    def test_a_refused_lane_never_runs(self):
+        # Every host's lean lanes need a command this one lacks.
+        script = self.repo / "sh/dispatch.sh"
+        text = script.read_text()
+        for lane in ("kio", "moq", "fixture"):
+            declaration = f"needs test_lean_{lane} nix\n"
+            self.assertIn(declaration, text)
+            text = text.replace(declaration, f"needs test_lean_{lane} rust2-no-such-command\n")
+        script.write_text(text, newline="\n")
+        result = self.dispatch("test", "--only=lean")
+        self.assertEqual(result.returncode, 3, result.stderr)
+        self.assertNotIn("==> test", result.stderr)
+        self.assertEqual(
+            self.refusals(result),
+            [f"==> refused test lean_{lane}: needs rust2-no-such-command, which is not on PATH" for lane in ("kio", "moq", "fixture")],
+        )
+        # The refusals are the run's last lines.
+        self.assertEqual(result.stderr.splitlines()[-4:-1], self.refusals(result))
+
+    def test_a_refusal_after_a_failed_module_is_still_named(self):
+        # The lint fails at its first step, so the run ends before ffi's lanes start.
+        self.host("Linux aarch64")
+        self.bound()
+        self.write("bin/actionlint", "#!/usr/bin/env bash\nexit 5\n")
+        # The lint's own needs, which this host may lack, are met.
+        for tool in ("nixfmt", "nix"):
+            self.write(f"bin/{tool}", "#!/usr/bin/env bash\n")
+        result = self.dispatch("ci", "--only=lint,ffi")
+        self.assertEqual(result.returncode, 5, result.stderr)
+        self.assertIn("==> check lint failed with 5", result.stderr)
+        self.assertNotIn("==> test", result.stderr)
+        self.assertEqual(self.refusals(result), AARCH64)
+
+    def test_a_lane_s_recipe_reads_the_tests_it_leaves_out(self):
+        # `just ffi test` leaves out what `just ci` refuses, from the same declaration.
+        self.bound()
+        for host, expected in (
+            ("Linux x86_64", ""),
+            ("Linux aarch64", "api_bound\truns only on Linux x86_64, not Linux aarch64\n"),
+        ):
+            with self.subTest(host=host):
+                self.host(host)
+                result = self.dispatch("refused", "test_ffi")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, expected)
+        for args in (["refused"], ["refused", "check_lint"], ["refused", "test_ffi", "extra"]):
+            with self.subTest(args=args):
+                self.assertEqual(self.dispatch(*args).returncode, 2)
+
+    def test_windows_runs_only_within_the_mise_pins(self):
+        self.host("MINGW64_NT-10.0-26300 x86_64")
+        self.env.pop("RUST2_TOOLS", None)
+        result = self.dispatch("test", "--only=ffi")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("mise exec -- quest gate just ci", result.stderr)
+        # Selection needs no tools.
+        result = self.dispatch("ci", "--all", "--query")
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":

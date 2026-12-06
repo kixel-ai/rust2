@@ -730,7 +730,7 @@ impl<'a> Header<'a> {
 			self.out.push_str(&PAYLOAD.replace("RUST2_FFI_PREFIX", &p));
 		}
 		self.line(format!(
-			"\nnamespace detail {{\n\n// Checked at load, before any other call: a header and a library from different builds\n// must not mix.\ninline const bool contract = ::{p}_contract() == {upper}_CONTRACT ||\n\t(fail(\"{p}/rt.hpp and the library are from different builds\"), false);\n\n// Then its std ABI: the layout of what it shares with any other rust2 export's library.\ninline const bool std_abi = ::{p}_std_abi() == {upper}_STD_ABI ||\n\t(fail(\"{p}/rt.hpp and the library use different std ABIs\"), false);\n\n\
+			"\nnamespace detail {{\n\n// Checked at load, before any other call: a header and a library from different builds\n// must not mix.\ninline const bool contract = ::{p}_contract() == {upper}_CONTRACT ||\n\t(::rs::detail::fail(\"{p}/rt.hpp and the library are from different builds\"), false);\n\n// Then its std ABI: the layout of what it shares with any other rust2 export's library.\ninline const bool std_abi = ::{p}_std_abi() == {upper}_STD_ABI ||\n\t(::rs::detail::fail(\"{p}/rt.hpp and the library use different std ABIs\"), false);\n\n\
 			// What holds the borrow the check that failed last met, as `{p}_status_holder` names\n// it `c`: the call C++ made, or its C name for one C++ names no other way.\ninline const char *holder(const char *c) noexcept {{\n{HOLDERS}\treturn c;\n}}\n\n\
 			// A call's status, which once the call's full expression ends aborts naming the call\n// `what` if its check failed, and what holds the borrow it met if known, as C++ throws\n// nothing.\nstruct check {{\n\tconst char *what;\n\t::std::int32_t s = 0;\n\n\t::std::int32_t *at() noexcept {{\n\t\treturn &s;\n\t}}\n\n\t~check() {{\n\t\tif (s != 0) {{\n\t\t\tfailed(what, s);\n\t\t}}\n\t}}\n\n\t[[noreturn]] static void failed(const char *what, ::std::int32_t s) noexcept {{\n\t\tconst char *held = ::{p}_status_holder();\n\t\t::std::fprintf(stderr, \"%s: %s\", what, ::{p}_status_message(static_cast<std_status>(s)));\n\t\tif (held != nullptr) {{\n\t\t\t::std::fprintf(stderr, \" by %s\", holder(held));\n\t\t}}\n\t\t::std::fputc('\n', stderr);\n\t\t::std::abort();\n\t}}\n}};\n\n}} // namespace detail\n",
 			upper = p.to_uppercase()
@@ -1394,7 +1394,7 @@ impl<'a> Header<'a> {
 			body.join("\n")
 		));
 		self.def(format!(
-			"namespace detail {{\n\ninline ::{c} lower(::std::unique_ptr<::{ns}::{name}> impl) {{\n\tif (!impl) {{\n\t\tfail(\"{c}: a null implementation\");\n\t}}\n\tstruct t {{\n{}\n\t}};\n\tstatic const ::{c_}_vtable vtable = {{{}}};\n\treturn ::{c}{{&vtable, impl.release()}};\n}}\n\n}} // namespace detail\n",
+			"namespace detail {{\n\ninline ::{c} lower(::std::unique_ptr<::{ns}::{name}> impl) {{\n\tif (!impl) {{\n\t\t::rs::detail::fail(\"{c}: a null implementation\");\n\t}}\n\tstruct t {{\n{}\n\t}};\n\tstatic const ::{c_}_vtable vtable = {{{}}};\n\treturn ::{c}{{&vtable, impl.release()}};\n}}\n\n}} // namespace detail\n",
 			trampolines.join("\n"),
 			table.join(", "),
 			ns = self.ns,
@@ -1728,7 +1728,7 @@ impl<'a> Header<'a> {
 				lower.join("\n")
 			));
 			self.line(format!(
-				"inline ::{ns}::{name} lift(const ::{c} &c) {{\n\tswitch (c.tag) {{\n{}\n\t}}\n\tfail(\"{c}: an invalid tag\");\n}}\n",
+				"inline ::{ns}::{name} lift(const ::{c} &c) {{\n\tswitch (c.tag) {{\n{}\n\t}}\n\t::rs::detail::fail(\"{c}: an invalid tag\");\n}}\n",
 				lift.join("\n")
 			));
 		}

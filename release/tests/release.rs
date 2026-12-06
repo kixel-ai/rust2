@@ -52,7 +52,7 @@ impl Fixture {
 		std::fs::create_dir_all(&fixture.dl).unwrap();
 		write(
 			&fixture.index.join("config.json"),
-			&json!({"dl": format!("file://{}/{{crate}}-{{version}}.crate", fixture.dl.display())}).to_string(),
+			&json!({"dl": format!("{}/{{crate}}-{{version}}.crate", file_url(&fixture.dl))}).to_string(),
 		);
 		write(&fixture.log, "");
 		write(&fixture.reject, "");
@@ -73,12 +73,13 @@ impl Fixture {
 		write(
 			&repo.join("Cargo.toml"),
 			&format!(
-				"[workspace]\nmembers = [{}]\nresolver = \"3\"\n{root}",
-				members.join(", ")
+				"[workspace]\nmembers = [{}]\nresolver = \"3\"\n{}",
+				members.join(", "),
+				root.replace("{base}", &slashed(base))
 			),
 		);
 		for (name, version, tail) in crates {
-			let tail = tail.replace("{ext}", &format!("file://{}", ext.display()));
+			let tail = tail.replace("{ext}", &file_url(&ext));
 			write(
 				&repo.join(name).join("Cargo.toml"),
 				&format!(
@@ -107,9 +108,9 @@ while read -r old new ref; do
 	echo "tag $tag" >> {log}
 done
 "#,
-				reject = fixture.reject.display(),
-				index = fixture.index.display(),
-				log = fixture.log.display(),
+				reject = slashed(&fixture.reject),
+				index = slashed(&fixture.index),
+				log = slashed(&fixture.log),
 			),
 		);
 		#[cfg(unix)]
@@ -137,10 +138,11 @@ done
 	}
 
 	/// The `alpha`, `beta`, `gamma`, `internal` workspace whose `pre-release` gate logs `gate`,
-	/// and fails once `../block` exists or runs `../gate.sh` when it exists.
+	/// and fails once `block` exists or runs `gate.sh` when it exists, both beside the repository,
+	/// from whichever checkout `run` gates.
 	fn gated() -> Self {
 		Fixture::chain_with(&format!(
-			"{ROOT}\n[workspace.metadata.release]\npre-release = [\"sh\", \"-c\", \"test ! -e ../block && {{ test ! -e ../gate.sh || sh ../gate.sh; }} && echo gate >> ../log\"]\n"
+			"{ROOT}\n[workspace.metadata.release]\npre-release = [\"sh\", \"-c\", \"test ! -e {{base}}/block && {{ test ! -e {{base}}/gate.sh || sh {{base}}/gate.sh; }} && echo gate >> {{base}}/log\"]\n"
 		))
 	}
 
@@ -354,6 +356,16 @@ fn git_in(dir: &Path, args: &[&str]) -> String {
 	String::from_utf8(output.stdout).unwrap()
 }
 
+/// `path` with `/` separators, as file URLs and the origin's shell hook need on Windows too.
+fn slashed(path: &Path) -> String {
+	path.display().to_string().replace('\\', "/")
+}
+
+/// The `file:` URL of the absolute `path`, such as `file:///C:/dir` on Windows.
+fn file_url(path: &Path) -> String {
+	format!("file:///{}", slashed(path).trim_start_matches('/'))
+}
+
 fn write(path: &Path, text: &str) {
 	std::fs::create_dir_all(path.parent().unwrap()).unwrap();
 	std::fs::write(path, text).unwrap();
@@ -561,6 +573,69 @@ fn inherited_versions_move_together_or_not_at_all() {
 	assert_eq!(fixture.status(), " M Cargo.lock\n M Cargo.toml\n");
 }
 
+/// A build script resolving its own packaged manifest with a nested `cargo metadata`, as
+/// cbindgen's `with_crate` does, which fails unless that Cargo resolves every dependency.
+const NESTED_METADATA: &str = r#"fn main() {
+	let manifest = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("Cargo.toml");
+	let out = std::process::Command::new(std::env::var("CARGO").unwrap())
+		.args(["metadata", "--format-version", "1", "--manifest-path"])
+		.arg(&manifest)
+		.output()
+		.unwrap();
+	assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+}
+"#;
+
+#[test]
+fn a_build_script_resolves_unpublished_and_published_siblings() {
+	let fixture = Fixture::new(
+		"",
+		&[
+			("alpha", "version = \"0.1.0\"", ""),
+			("beta", "version = \"0.1.0\"", ""),
+			(
+				"bindings",
+				"version = \"0.1.0\"",
+				"\n[dependencies]\nalpha = { path = \"../alpha\", version = \"0.1.0\" }\nbeta = { path = \"../beta\", version = \"0.1.0\" }\n\n[lib]\ncrate-type = [\"staticlib\", \"rlib\"]\n",
+			),
+		],
+	);
+	fixture.edit("bindings/build.rs", NESTED_METADATA);
+	fixture.commit("feat(bindings): generate bindings");
+	fixture.publish_by_hand();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	// A dev-dependency back on its dependent, which packaging one crate at a time must survive.
+	let manifest = fixture.read("alpha/Cargo.toml");
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&format!("{manifest}\n[dev-dependencies]\nbindings = {{ path = \"../bindings\", version = \"0.1.0\" }}\n"),
+	);
+	let status = fixture
+		.cargo()
+		.args(["update", "--workspace", "--offline", "--quiet", "--manifest-path"])
+		.arg(fixture.root.join("Cargo.toml"))
+		.status()
+		.unwrap();
+	assert!(status.success());
+	fixture.commit("fix(alpha): edge");
+
+	// The nested Cargo, offline, finds `alpha` 0.1.1 only in the packaged batch and `beta` 0.1.0
+	// only as published.
+	let plan = fixture.bump().unwrap();
+	assert_eq!(
+		versions(&plan),
+		[
+			("alpha".into(), "0.1.0".into(), "0.1.1".into()),
+			("beta".into(), "0.1.0".into(), "0.1.0".into()),
+			("bindings".into(), "0.1.0".into(), "0.1.1".into()),
+		]
+	);
+	assert_eq!(
+		fixture.status(),
+		" M Cargo.lock\n M alpha/Cargo.toml\n M bindings/Cargo.toml\n"
+	);
+}
+
 /// The fixture with `alpha` published and a fix committed, with `post-bump` running `script`.
 fn hooked(script: &str) -> Fixture {
 	let root = format!("{ROOT}\n[workspace.metadata.release]\npost-bump = [\"sh\", \"-c\", {script:?}]\n");
@@ -668,7 +743,7 @@ struct State {
 	requests: Vec<String>,
 	/// The bare origin, whose commits the mock GitHub describes.
 	origin: PathBuf,
-	/// Every pull request opened, as the REST API shows it.
+	/// Pull requests that landed commits, as the REST API shows them.
 	pulls: Vec<Value>,
 	/// Each crate's trusted publishers.
 	trust: BTreeMap<String, Vec<Value>>,
@@ -772,30 +847,6 @@ impl Mock {
 		let mut env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
 		env.extend_from_slice(extra);
 		fixture.run(&["run", "--bot", "release[bot]"], &format!("{}/index/", self.url), &env)
-	}
-
-	/// Land the open Release PR on `main` as a maintainer would, by squash or merge commit, and
-	/// record it as merged; returns the commit that landed.
-	fn merge(&self, fixture: &Fixture, squash: bool) -> String {
-		fixture.git(&["fetch", "-q", "origin", "rust2-release/main"]);
-		if squash {
-			fixture.git(&["merge", "-q", "--squash", "FETCH_HEAD"]);
-			fixture.git(&["commit", "-q", "-m", "chore(release): squashed"]);
-		} else {
-			fixture.git(&["merge", "-q", "--no-ff", "-m", "Merge the Release PR", "FETCH_HEAD"]);
-		}
-		fixture.git(&["push", "-q", "origin", "main"]);
-		let sha = fixture.git(&["rev-parse", "HEAD"]).trim().to_string();
-		let mut state = self.state.lock().unwrap();
-		let pull = state
-			.pulls
-			.iter_mut()
-			.rfind(|p| p["state"] == "open")
-			.expect("an open Release PR");
-		pull["state"] = "closed".into();
-		pull["merged_at"] = "2026-12-04T00:00:00Z".into();
-		pull["merge_commit_sha"] = sha.clone().into();
-		sha
 	}
 
 	fn uploads(&self) -> usize {
@@ -965,42 +1016,6 @@ fn route(
 				.and_then(|e| e.split_once('+'))
 				.map(|(_, login)| login.to_string());
 			ok(json!({"sha": sha, "author": login.map(|l| json!({"login": l}))}))
-		}
-		("GET", "/repos/o/r/pulls") => {
-			let open: Vec<&Value> = state
-				.pulls
-				.iter()
-				.filter(|p| {
-					p["state"] == "open"
-						&& query.contains(&format!("head=o:{}", p["head"]["ref"].as_str().unwrap()))
-						&& query.contains(&format!("base={}", p["base"]["ref"].as_str().unwrap()))
-				})
-				.collect();
-			ok(json!(open))
-		}
-		("POST", "/repos/o/r/pulls") => {
-			let request: Value = serde_json::from_slice(body).unwrap();
-			let number = state.pulls.len() + 1;
-			let pull = json!({
-				"number": number, "html_url": format!("{base}/pull/{number}"), "state": "open",
-				"user": {"login": "release[bot]"}, "head": {"ref": request["head"]}, "base": {"ref": request["base"]},
-				"title": request["title"], "body": request["body"], "merged_at": null, "merge_commit_sha": null,
-			});
-			log(&state, format!("open #{number} {}", request["title"].as_str().unwrap()));
-			state.pulls.push(pull.clone());
-			(201, pull.to_string().into_bytes())
-		}
-		("PATCH", p) if p.starts_with("/repos/o/r/pulls/") => {
-			let number: usize = p["/repos/o/r/pulls/".len()..].parse().unwrap();
-			let request: Value = serde_json::from_slice(body).unwrap();
-			log(
-				&state,
-				format!("update #{number} {}", request["title"].as_str().unwrap()),
-			);
-			let pull = &mut state.pulls[number - 1];
-			pull["title"] = request["title"].clone();
-			pull["body"] = request["body"].clone();
-			ok(pull.clone())
 		}
 		("GET", "/api/v1/trusted_publishing/github_configs") => {
 			assert_eq!(auth, FIRST_TOKEN);
@@ -1386,13 +1401,29 @@ fn run_pushes_and_publishes_a_patch_release_behind_the_gate() {
 	fixture.publish_by_hand();
 	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
 	let head = fixture.commit("fix(alpha): edge");
+	// The gate records the alpha version in the tree it checks, and leaves a stray file there.
+	let base = fixture.root.parent().unwrap();
+	write(
+		&base.join("gate.sh"),
+		&format!(
+			"grep -m1 '^version' alpha/Cargo.toml >> {}/seen\necho stray > stray.txt\n",
+			slashed(base)
+		),
+	);
 
 	mock.run(&fixture, &[]).unwrap();
+	// Both gates check the release commit's tree, the bump included, not the branch's.
+	assert_eq!(
+		std::fs::read_to_string(base.join("seen")).unwrap(),
+		"version = \"0.1.1\"\nversion = \"0.1.1\"\n"
+	);
 	let release = origin_main(&fixture);
 	assert_eq!(fixture.git(&["rev-parse", &format!("{release}^")]).trim(), head);
+	// It gates the committed release, so nothing it writes ships.
+	assert_eq!(fixture.git(&["ls-tree", "--name-only", &release, "stray.txt"]), "");
 	assert_eq!(
 		record(&fixture, &release),
-		json!({"base_sha": head, "gated": false, "crates": [
+		json!({"base_sha": head, "crates": [
 			{"name": "alpha", "version": "0.1.1"},
 			{"name": "gamma", "version": "0.1.1"},
 		]})
@@ -1457,51 +1488,29 @@ fn run_releases_a_hand_bumped_patch() {
 }
 
 #[test]
-fn run_gates_a_first_release_and_publishes_the_merged_release_pr() {
+fn run_pushes_and_publishes_a_first_release() {
 	let fixture = Fixture::gated();
 	let mock = Mock::start(&fixture);
 	let head = fixture.git(&["rev-parse", "HEAD"]).trim().to_string();
-	let token = [("CARGO_REGISTRY_TOKEN", FIRST_TOKEN)];
 	mock.state.lock().unwrap().environment = Some("publish".into());
 
-	// Never published, so the batch is gated; nothing publishes yet.
-	mock.run(&fixture, &token).unwrap();
+	// Never published, so each crate uploads with the token, then registers its trusted
+	// publisher in the job's environment.
+	mock.run(&fixture, &[("CARGO_REGISTRY_TOKEN", FIRST_TOKEN)]).unwrap();
+	let release = origin_main(&fixture);
+	assert_eq!(fixture.git(&["rev-parse", &format!("{release}^")]).trim(), head);
 	assert_eq!(
-		fixture.events(),
-		["open #1 chore(release): alpha 0.1.0, beta 0.1.0, gamma 0.1.0"]
-	);
-	assert_eq!(mock.uploads(), 0);
-	assert_eq!(origin_main(&fixture), head);
-	fixture.git(&["fetch", "-q", "origin", "rust2-release/main"]);
-	assert_eq!(
-		record(&fixture, "FETCH_HEAD"),
-		json!({"base_sha": head, "gated": true, "crates": [
+		record(&fixture, &release),
+		json!({"base_sha": head, "crates": [
 			{"name": "alpha", "version": "0.1.0"},
 			{"name": "beta", "version": "0.1.0"},
 			{"name": "gamma", "version": "0.1.0"},
 		]})
 	);
-
-	// A maintainer's MIGRATE.md on the Release PR survives reruns while the plan holds.
-	fixture.git(&["checkout", "-q", "-b", "pr", "FETCH_HEAD"]);
-	fixture.edit("MIGRATE.md", "# Migrating\n");
-	fixture.git(&["add", "-A"]);
-	fixture.git(&["commit", "-q", "-m", "docs: migration notes"]);
-	fixture.git(&["push", "-q", "origin", "pr:rust2-release/main"]);
-	fixture.git(&["checkout", "-q", "main"]);
-	write(&fixture.log, "");
-	mock.run(&fixture, &token).unwrap();
-	assert_eq!(fixture.events(), Vec::<String>::new());
-
-	// The squash merge lands on the base it was planned from, so the next run publishes that
-	// exact commit, MIGRATE.md included, and registers each new crate's trusted publisher in the
-	// job's environment.
-	let landed = mock.merge(&fixture, true);
-	assert_eq!(fixture.git(&["show", &format!("{landed}:MIGRATE.md")]), "# Migrating\n");
-	mock.run(&fixture, &token).unwrap();
 	assert_eq!(
 		fixture.events(),
 		[
+			"gate",
 			"gate",
 			"publish alpha 0.1.0 first",
 			"tag alpha-v0.1.0",
@@ -1517,37 +1526,17 @@ fn run_gates_a_first_release_and_publishes_the_merged_release_pr() {
 			"release gamma-v0.1.0",
 		]
 	);
-	assert_eq!(fixture.remote_tags()["beta-v0.1.0"], landed);
-	assert_eq!(mock.state.lock().unwrap().pulls.len(), 1);
+	assert_eq!(fixture.remote_tags()["beta-v0.1.0"], release);
 
 	// Finished, so a rerun does nothing, even once the first-publish token is revoked.
+	pull(&fixture);
 	write(&fixture.log, "");
 	mock.run(&fixture, &[]).unwrap();
 	assert_eq!(fixture.events(), Vec::<String>::new());
 }
 
 #[test]
-fn run_replans_a_release_pr_merged_after_its_base_moved() {
-	let fixture = Fixture::gated();
-	let mock = Mock::start(&fixture);
-	mock.run(&fixture, &[]).unwrap();
-	// The branch moves before the Release PR merges, so its record no longer describes the merge.
-	fixture.edit("internal/src/lib.rs", "pub fn later() {}\n");
-	fixture.commit("chore: later");
-	let landed = mock.merge(&fixture, false);
-	write(&fixture.log, "");
-	mock.run(&fixture, &[("CARGO_REGISTRY_TOKEN", FIRST_TOKEN)]).unwrap();
-	assert_eq!(
-		fixture.events(),
-		["open #2 chore(release): alpha 0.1.0, beta 0.1.0, gamma 0.1.0"]
-	);
-	assert_eq!(mock.uploads(), 0);
-	fixture.git(&["fetch", "-q", "origin", "rust2-release/main"]);
-	assert_eq!(record(&fixture, "FETCH_HEAD")["base_sha"], landed);
-}
-
-#[test]
-fn run_plans_an_untrusted_record_from_scratch() {
+fn run_publishes_a_breaking_release_planned_past_an_untrusted_record() {
 	let fixture = Fixture::gated();
 	let mock = Mock::start(&fixture);
 	fixture.publish_by_hand();
@@ -1556,17 +1545,81 @@ fn run_plans_an_untrusted_record_from_scratch() {
 	fixture.edit("alpha/src/lib.rs", "pub fn g() {}\n");
 	fixture.edit(
 		".rust2-release.json",
-		&json!({"base_sha": head, "gated": false, "crates": [{"name": "alpha", "version": "0.1.1"}]}).to_string(),
+		&json!({"base_sha": head, "crates": [{"name": "alpha", "version": "0.1.1"}]}).to_string(),
 	);
-	fixture.commit("fix(alpha): rename");
+	let head = fixture.commit("fix(alpha): rename");
+
+	// The plan from HEAD finds the break, and the batch publishes directly like any other.
 	mock.run(&fixture, &[]).unwrap();
-	let events = fixture.events();
-	assert_eq!(events.len(), 1, "{events:?}");
-	assert!(
-		events[0].starts_with("open #1 chore(release): alpha 0.2.0"),
-		"{events:?}"
+	let release = origin_main(&fixture);
+	assert_eq!(fixture.git(&["rev-parse", &format!("{release}^")]).trim(), head);
+	assert_eq!(
+		record(&fixture, &release),
+		json!({"base_sha": head, "crates": [
+			{"name": "alpha", "version": "0.2.0"},
+			{"name": "beta", "version": "0.1.1"},
+			{"name": "gamma", "version": "0.1.1"},
+		]})
 	);
-	assert_eq!(mock.uploads(), 0);
+	// beta's requirement moved with alpha.
+	assert!(
+		fixture
+			.git(&["show", &format!("{release}:Cargo.toml")])
+			.contains("version = \"0.2.0\"")
+	);
+	assert_eq!(
+		fixture.events(),
+		[
+			"gate",
+			"gate",
+			"publish alpha 0.2.0 trusted",
+			"tag alpha-v0.2.0",
+			"release alpha-v0.2.0",
+			"publish beta 0.1.1 trusted",
+			"tag beta-v0.1.1",
+			"release beta-v0.1.1",
+			"publish gamma 0.1.1 trusted",
+			"tag gamma-v0.1.1",
+			"release gamma-v0.1.1",
+		]
+	);
+	assert_eq!(fixture.remote_tags()["alpha-v0.2.0"], release);
+}
+
+#[test]
+fn run_distrusts_a_record_landed_through_a_pull_request() {
+	let fixture = Fixture::gated();
+	let mock = Mock::start(&fixture);
+	fixture.publish_by_hand();
+	// A rebase merge keeps a commit's author, so the bot's name on a record proves nothing once a
+	// pull request into the branch landed it.
+	let base = fixture.git(&["rev-parse", "HEAD"]).trim().to_string();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.edit(
+		".rust2-release.json",
+		&json!({"base_sha": base, "crates": [{"name": "alpha", "version": "0.1.1"}]}).to_string(),
+	);
+	fixture.git(&["add", "-A"]);
+	fixture.git(&[
+		"-c",
+		"user.name=release[bot]",
+		"-c",
+		"user.email=7+release[bot]@users.noreply.github.com",
+		"commit",
+		"-q",
+		"-m",
+		"chore(release): alpha 0.1.1",
+	]);
+	fixture.git(&["push", "-q", "origin", "main"]);
+	let landed = fixture.git(&["rev-parse", "HEAD"]).trim().to_string();
+	mock.state.lock().unwrap().pulls.push(json!({
+		"number": 3, "base": {"ref": "main"}, "merge_commit_sha": landed,
+	}));
+
+	mock.run(&fixture, &[]).unwrap();
+	let release = origin_main(&fixture);
+	assert_eq!(fixture.git(&["rev-parse", &format!("{release}^")]).trim(), landed);
+	assert_eq!(fixture.remote_tags()["alpha-v0.1.1"], release);
 }
 
 #[test]
@@ -1633,7 +1686,7 @@ fn run_never_forces_over_a_concurrent_push() {
 		&base.join("gate.sh"),
 		&format!(
 			"git -C {} push -q origin HEAD:main 2>/dev/null; true\n",
-			other.display()
+			slashed(&other)
 		),
 	);
 	let err = mock.run(&fixture, &[]).unwrap_err();

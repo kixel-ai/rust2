@@ -1326,13 +1326,7 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 	step::copy(&glue_python.join("debug").join(&lib), &python.join(&lib));
 	super::copy_python(&out, name, &python);
 	let built = build(&target, "kotlin,dart");
-	let native = String::from_utf8_lossy(&built.stderr)
-		.lines()
-		.find_map(|line| line.strip_prefix("note: native-static-libs: "))
-		.expect("rustc prints the static library's native libraries")
-		.split_whitespace()
-		.map(str::to_string)
-		.collect();
+	let native = super::native_libs(&built);
 	Built {
 		krate,
 		out,
@@ -3008,7 +3002,6 @@ fn round_trip(built: &Built, language: &str) {
 		"c" => {
 			let main = dir.join("main.c");
 			step::write(&main, c(built, calls));
-			let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
 			let include = built.out.join("include");
 			let step = Step {
 				stamp: &step::stamp(&exe),
@@ -3016,12 +3009,12 @@ fn round_trip(built: &Built, language: &str) {
 				writes: &[&exe],
 			};
 			step.run(
-				Command::new(cc)
+				super::cc()
 					.args(["-std=c23", "-pedantic", "-Wall", "-Wextra", "-Werror", "-I"])
 					.arg(&include)
 					.arg(&main)
 					.arg(built.staticlib())
-					.args(&built.native)
+					.args(super::c_native(&built.native))
 					.arg("-o")
 					.arg(&exe),
 			);
@@ -3089,7 +3082,7 @@ fn round_trip(built: &Built, language: &str) {
 			step::copy(&module.join(format!("{name}.swift")), &generated);
 			let source = std::fs::read_to_string(&generated).unwrap();
 			step::write(&main, swift(calls, &source));
-			let collections = super::swift_collections();
+			let collections = super::swift_libs();
 			let include = built.out.join("include");
 			let step = Step {
 				stamp: &step::stamp(&exe),
@@ -3099,6 +3092,7 @@ fn round_trip(built: &Built, language: &str) {
 					&module,
 					&include,
 					&super::collections_dir(),
+					&super::std_swift_dir(),
 					&built.staticlib(),
 				],
 				writes: &[&exe],

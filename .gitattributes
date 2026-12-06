@@ -10,3 +10,8 @@ ffi/release/std/** text eol=lf
 LICENSE-* text eol=lf
 # The Lean tests compare rust2-lean's LF output byte for byte with these.
 driver/lean/tests/fixture/** text eol=lf
+# rustc reads sources with LF, which the snapshots and the source maps' embedded text hold,
+# and rust2-ts copies its runtime into every output, so a Windows checkout must keep LF for
+# the output to match every other host's.
+ts/fixtures/** text eol=lf
+ts/runtime/** text eol=lf

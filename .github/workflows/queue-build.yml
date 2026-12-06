@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 jobs:
-  # Its context, `Queue build / Build`, is the one main's ruleset requires.
+  # Its context, `Queue build / Build`, is the one main's and release's rulesets require.
   build:
     name: Build
     # A caller's own event decides this. On a pull request the job skips
@@ -31,14 +31,15 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      # Only main's merge queue writes the runner's persistent mbx store: a
-      # maintainer picked each group's PR, so nothing unreviewed writes it. The
-      # job's own condition already admits only merge_group; this also pins the
-      # caller and main's queue, as moq's rust-cache action does.
-      - name: Require main's merge queue
-        if: ${{ !(github.workflow == 'Queue' && startsWith(github.ref, 'refs/heads/gh-readonly-queue/main/')) }}
+      # Only main's and release's merge queues write the runner's persistent
+      # mbx store: a maintainer picked each group's PR, so nothing unreviewed
+      # writes it. The job's own condition already admits only merge_group;
+      # this also pins the caller and those queues, as moq's rust-cache action
+      # does.
+      - name: Require main's or release's merge queue
+        if: ${{ !(github.workflow == 'Queue' && (startsWith(github.ref, 'refs/heads/gh-readonly-queue/main/') || startsWith(github.ref, 'refs/heads/gh-readonly-queue/release/'))) }}
         run: |
-          echo "::error::The persistent mbx store requires Queue on main's merge queue." >&2
+          echo "::error::The persistent mbx store requires Queue on main's or release's merge queue." >&2
           exit 1
       # mbx keys every compilation on its compiler, target, and inputs, so the
       # runner's store serves every group without a cache key of ours, and each

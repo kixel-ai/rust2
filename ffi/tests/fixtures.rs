@@ -268,8 +268,8 @@ struct Api {
 	native: Vec<String>,
 	/// The fixture's script, run natively.
 	transcript: String,
-	/// `within` over futures of several outputs, run natively, which C++'s `payloads` case
-	/// prints too.
+	/// `within` over futures of several outputs, run natively, which each binding's
+	/// `payloads` case prints too, some without the `drop` lines.
 	payloads: String,
 }
 
@@ -338,13 +338,18 @@ fn transcripts() {
 
 /// The api fixture's surface files, `surface/api`, each binding's API as its language
 /// renders it, match the export its tests make, or with `UPDATE_EXPECT` are written from it.
-/// They are x86_64 Linux's, whose targets they name, so another host checks nothing.
+/// They are x86_64 Linux's, whose targets they name: another host exports for it by name.
 #[test]
 fn api_surface() {
-	if host() != "x86_64-unknown-linux-gnu" {
-		eprintln!("the surface files are x86_64 Linux's exports, which the queue checks");
-		return;
-	}
+	const LINUX: &str = "x86_64-unknown-linux-gnu";
+	let out = match host() {
+		LINUX => api().out.clone(),
+		_ => {
+			let out = scratch().join("api-surface").join("out");
+			export("api", &out, &[LINUX, WEB], &API_CARGO);
+			out
+		}
+	};
 	let check = std::env::var_os("UPDATE_EXPECT").is_none().then_some("--check");
 	run(Command::new("python3")
 		.arg("-I")
@@ -352,7 +357,7 @@ fn api_surface() {
 		.args(check)
 		.arg("--std")
 		.arg(std_web().parent().unwrap())
-		.arg(&api().out)
+		.arg(&out)
 		.arg(manifest_dir().join("surface").join("api")));
 }
 
@@ -403,7 +408,6 @@ fn api() -> &'static Api {
 		// package across its features, and each build would make the other's stale.
 		let python = scratch().join("api").join("glue-python");
 		build(&python, "python");
-		#[cfg(not(windows))]
 		assert_only_entries(
 			&python.join("debug").join(PYTHON_LIB),
 			&["PyInit__api", "PyModExport__api"],
@@ -415,13 +419,7 @@ fn api() -> &'static Api {
 		copy_python(&out, "api", &python_dir);
 		// The shared library Kotlin and Dart load.
 		let built = build(&target, "kotlin,dart");
-		let native = String::from_utf8_lossy(&built.stderr)
-			.lines()
-			.find_map(|line| line.strip_prefix("note: native-static-libs: "))
-			.expect("rustc prints the static library's native libraries")
-			.split_whitespace()
-			.map(str::to_string)
-			.collect();
+		let native = native_libs(&built);
 		let example = |name: &str| {
 			let ran = run(cargo()
 				.args([
@@ -459,27 +457,57 @@ fn c_transcript() -> PathBuf {
 	generated("c", "transcript.c", &transcript::c::emit(transcript(), &header))
 }
 
-/// `tests/api.c` built by `CC` against the api fixture's static library.
+/// The C compiler: `CC`, else on MSVC's target the Clang beside `RUST2_CLANG`'s clang++, which
+/// mise.windows.toml pins, and elsewhere `cc`. On MSVC's target it is a Clang driver, which
+/// links the dynamic C runtime, as rustc's libraries and `-MD` do.
+fn cc() -> Command {
+	let mut cmd = match std::env::var_os("CC") {
+		Some(cc) => Command::new(cc),
+		None if cfg!(target_env = "msvc") => {
+			let clang = std::env::var_os("RUST2_CLANG")
+				.expect("RUST2_CLANG names Clang 23's clang++: run this within mise.windows.toml's pins");
+			Command::new(Path::new(&clang).with_file_name(format!("clang{EXE_SUFFIX}")))
+		}
+		None => Command::new("cc"),
+	};
+	if cfg!(target_env = "msvc") {
+		cmd.arg("-fms-runtime-lib=dll");
+	}
+	cmd
+}
+
+/// The libraries rustc printed that a static library links beside it, as [`cc`] takes them:
+/// MSVC's are its linker's own arguments, which Clang passes on.
+fn c_native(native: &[String]) -> Vec<String> {
+	(native.iter())
+		.map(|lib| match cfg!(target_env = "msvc") {
+			true => format!("-Wl,{lib}"),
+			false => lib.clone(),
+		})
+		.collect()
+}
+
+/// `tests/api.c` built by [`cc`] against the api fixture's static library.
 fn api_c_exe(api: &Api) -> PathBuf {
-	let exe = scratch().join("api").join("api-test");
-	let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
-	let src = manifest_dir().join("tests").join("api.c");
+	let exe = scratch().join("api").join(format!("api-test{EXE_SUFFIX}"));
+	let tests = manifest_dir().join("tests");
+	let src = tests.join("api.c");
+	let thread = tests.join("thread.h");
 	let include = api.out.join("include");
 	let script = c_transcript();
 	Step {
 		stamp: &step::stamp(&exe),
-		reads: &[&src, &include, &script, &api.staticlib()],
+		reads: &[&src, &thread, &include, &script, &api.staticlib()],
 		writes: &[&exe],
 	}
 	.run(
-		Command::new(cc)
-			.args(["-std=c11", "-pedantic", "-Wall", "-Wextra", "-Werror", "-g", "-I"])
+		cc().args(["-std=c11", "-pedantic", "-Wall", "-Wextra", "-Werror", "-g", "-I"])
 			.arg(&include)
 			.arg("-I")
 			.arg(&script)
 			.arg(&src)
 			.arg(api.staticlib())
-			.args(&api.native)
+			.args(c_native(&api.native))
 			.arg("-o")
 			.arg(&exe),
 	);
@@ -487,23 +515,30 @@ fn api_c_exe(api: &Api) -> PathBuf {
 }
 
 /// The sorted, deduplicated symbols a shared library defines for others to bind, as the object
-/// format spells them.
-#[cfg(not(windows))]
+/// format spells them: its dynamic symbols, or on Windows, a DLL's export table, which llvm-nm
+/// doesn't read.
 fn exported_symbols(lib: &Path) -> Vec<String> {
-	let nm = llvm_objcopy().with_file_name(format!("llvm-nm{EXE_SUFFIX}"));
-	let dynamic = if cfg!(target_os = "macos") {
-		None
+	let tool = |name: &str| llvm_objcopy().with_file_name(format!("{name}{EXE_SUFFIX}"));
+	let mut found: Vec<String> = if cfg!(windows) {
+		let exports = run(Command::new(tool("llvm-readobj")).arg("--coff-exports").arg(lib));
+		(String::from_utf8_lossy(&exports.stdout).lines())
+			.filter_map(|line| line.trim().strip_prefix("Name: "))
+			.map(str::to_string)
+			.collect()
 	} else {
-		Some("--dynamic")
+		let dynamic = if cfg!(target_os = "macos") {
+			None
+		} else {
+			Some("--dynamic")
+		};
+		let found = run(Command::new(tool("llvm-nm"))
+			.args(dynamic)
+			.args(["--defined-only", "--extern-only", "--format=just-symbols"])
+			.arg(lib));
+		(String::from_utf8_lossy(&found.stdout).lines())
+			.map(str::to_string)
+			.collect()
 	};
-	let found = run(Command::new(nm)
-		.args(dynamic)
-		.args(["--defined-only", "--extern-only", "--format=just-symbols"])
-		.arg(lib));
-	let mut found: Vec<String> = String::from_utf8_lossy(&found.stdout)
-		.lines()
-		.map(str::to_string)
-		.collect();
 	found.sort();
 	found.dedup();
 	found
@@ -512,7 +547,6 @@ fn exported_symbols(lib: &Path) -> Vec<String> {
 /// That a binding's library, built with its feature alone, exports none of the C ABI, which
 /// the runtime never calls by name, and exports `entries`, which it does, a trailing `*` for any
 /// that starts so.
-#[cfg(not(windows))]
 fn assert_only_entries(lib: &Path, entries: &[&str]) {
 	let mangle = if cfg!(target_os = "macos") { "_" } else { "" };
 	let found = exported_symbols(lib);
@@ -534,7 +568,6 @@ fn assert_only_entries(lib: &Path, entries: &[&str]) {
 /// The C functions `exports.txt` lists for the features the shared library builds with are
 /// exactly those it exports, as the release builder keeps them global in a static library.
 #[test]
-#[cfg(not(windows))]
 fn api_exports() {
 	let api = api();
 	let listed = std::fs::read_to_string(api.out.join("exports.txt")).unwrap();
@@ -700,24 +733,25 @@ fn api_protocol_driver(dir: &Path) -> PathBuf {
 fn protocol_c(api: &Api, dir: &Path, flags: &[&str], lib: &Path, native: &[String]) -> PathBuf {
 	std::fs::create_dir_all(dir).unwrap();
 	let exe = dir.join(format!("protocol{EXE_SUFFIX}"));
-	let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
-	let compiler = if flags.is_empty() { cc } else { "clang".into() };
-	let src = manifest_dir().join("tests").join("protocol.c");
+	let mut compiler = if flags.is_empty() { cc() } else { Command::new("clang") };
+	let tests = manifest_dir().join("tests");
+	let src = tests.join("protocol.c");
+	let thread = tests.join("thread.h");
 	let include = api.out.join("include");
 	Step {
 		stamp: &step::stamp(&exe),
-		reads: &[&src, &include, lib],
+		reads: &[&src, &thread, &include, lib],
 		writes: &[&exe],
 	}
 	.run(
-		Command::new(compiler)
+		compiler
 			.args(["-std=c11", "-pedantic", "-g", "-Wall", "-Wextra", "-Werror"])
 			.args(flags)
 			.arg("-I")
 			.arg(&include)
 			.arg(&src)
 			.arg(lib)
-			.args(native)
+			.args(c_native(native))
 			.arg("-o")
 			.arg(&exe),
 	);
@@ -768,7 +802,7 @@ fn api_go_checked() {
 		api.transcript,
 		"the Go transcript under the race detector and cgocheck2 differs from the native one"
 	);
-	for case in ["futures", "owned", "closed", "bytes", "closures", "checks"] {
+	for case in ["futures", "owned", "closed", "bytes", "closures", "checks", "payloads"] {
 		run(Command::new(&exe).arg(case).envs(env));
 	}
 }
@@ -839,13 +873,7 @@ fn sanitized_glue(sanitizer: &str) -> (PathBuf, Vec<String>) {
 			"RUSTFLAGS",
 			format!("-D warnings -Zsanitizer={sanitizer} --print=native-static-libs{outline}"),
 		));
-	let native: Vec<String> = String::from_utf8_lossy(&built.stderr)
-		.lines()
-		.find_map(|line| line.strip_prefix("note: native-static-libs: "))
-		.expect("rustc prints the static library's native libraries")
-		.split_whitespace()
-		.map(str::to_string)
-		.collect();
+	let native = native_libs(&built);
 	(dir.join("glue").join(host()).join("debug").join("libapi.a"), native)
 }
 
@@ -1044,6 +1072,108 @@ fn two_exports_share_std() {
 		String::from_utf8_lossy(&output.stdout),
 		"[-1, 0.000000000s, a, Instance of 'Mut<int>', Cancelled, SeekFrom.end] null null\n"
 	);
+}
+
+/// `Rust2Std`'s raw entry points for bindings are `@unsafe`: a caller building with
+/// `-strict-memory-safety` is warned at each, and once each is marked `unsafe`, at none.
+#[test]
+fn std_swift_unsafe_bridge() {
+	swift_libs();
+	let dir = scratch().join("std-swift-unsafe");
+	std::fs::create_dir_all(&dir).unwrap();
+	let source = |mark: &str| {
+		format!(
+			"import CRust2Std\nimport Rust2Std\n\n\
+			public func bridge(_ bytes: Bytes, _ buf: std_buf, _ c: std_duration) -> Swift.Int {{\n\
+			\tlet storage = {mark}bytes.unsafeStorage\n\
+			\tlet owner = {mark}bytes.unsafeOwner\n\
+			\tlet shared = {mark}storage.withUnsafeBytes {{ {mark}owner?.unsafeShare($0) }}\n\
+			\tlet made = {mark}_BufOwner(unsafeBuf: buf)\n\
+			\tlet one = {mark}NonZero(unsafeUnchecked: 1 as Swift.UInt8)\n\
+			\tlet duration = {mark}RustDuration(unsafeC: c)\n\
+			\treturn ({mark}shared?.len ?? 0) + Bytes(owner: made).count + Swift.Int(one.value) + Swift.Int(duration.secs)\n}}\n"
+		)
+	};
+	let typecheck = |name: &str, mark: &str| {
+		let file = dir.join(name);
+		step::write(&file, source(mark));
+		let mut cmd = swiftc(&std_swift_dir(), 13);
+		cmd.args([
+			"-swift-version",
+			"6",
+			"-parse-as-library",
+			"-strict-memory-safety",
+			"-typecheck",
+		])
+		.arg("-I")
+		.arg(manifest_dir().join("runtime"))
+		.arg(&file);
+		cmd
+	};
+	let mut cmd = typecheck("unmarked.swift", "");
+	let output = output(&mut cmd);
+	assert!(!output.status.success(), "{cmd:?} let the unmarked bridge pass");
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	for entry in [
+		"unsafeStorage",
+		"unsafeOwner",
+		"unsafeShare",
+		"init(unsafeBuf:)",
+		"init(unsafeUnchecked:)",
+		"init(unsafeC:)",
+	] {
+		assert!(
+			stderr
+				.lines()
+				.any(|line| line.contains("unsafe") && line.contains(&format!("'{entry}"))),
+			"-strict-memory-safety let {entry} pass unmarked:\n{stderr}"
+		);
+	}
+	run(&mut typecheck("marked.swift", "unsafe "));
+}
+
+/// Two exports' Swift modules in one program share rust2-std's: each imports and re-exports
+/// `Rust2Std`, so `Api.Bytes` is `Edge.Bytes`, and each header's `rust2/std.h` is the one in
+/// std.h's clang module, `CRust2Std`, as SwiftPM's search path for the std package finds it.
+#[test]
+fn two_exports_share_std_swift() {
+	let api = api();
+	let SwiftApi { swiftmodule, .. } = swift_api(api);
+	let out = scratch().join("edge").join("std-swift");
+	export("edge", &out, &[], &[]);
+	// Without its own copy, Edge's header finds the api export's, whose module map holds it,
+	// as an export's package finds the one std package's.
+	let copy = out.join("include").join("rust2");
+	if copy.exists() {
+		std::fs::remove_dir_all(&copy).unwrap();
+	}
+	let dir = out.join("build");
+	std::fs::create_dir_all(&dir).unwrap();
+	let module = out.join("swift");
+	let std_include = api.out.join("include");
+	run(swiftc(&module, 13)
+		.args(["-swift-version", "6", "-parse-as-library", "-module-name", "Edge", "-I"])
+		.arg(std_include.join("rust2"))
+		.arg("-Xcc")
+		.arg(format!("-I{}", std_include.display()))
+		.args(["-emit-module", "-emit-module-path"])
+		.arg(dir.join("Edge.swiftmodule"))
+		.arg(module.join("edge.swift")));
+	let main = dir.join("main.swift");
+	step::write(
+		&main,
+		"import Api\nimport Edge\n\nlet bytes: Edge.Bytes = Api.Bytes([1, 2, 3])\nlet duration: Api.RustDuration = Edge.RustDuration.seconds(1)\n",
+	);
+	run(swiftc(&api.out.join("swift"), 13)
+		.args(["-swift-version", "6", "-typecheck", "-I"])
+		.arg(swiftmodule.parent().unwrap())
+		.arg("-I")
+		.arg(&dir)
+		.arg("-I")
+		.arg(&module)
+		.arg("-Xcc")
+		.arg(format!("-I{}", std_include.display()))
+		.arg(&main));
 }
 
 /// Two exports' Kotlin in one JVM share the `rust2.std` package, which each writes alike:
@@ -1601,6 +1731,22 @@ fn api_kotlin() {
 		&api.transcript,
 		&|args| java(&[&classes], args),
 		&|cmd, case, success| replayed(&format!("kotlin/{case}"), &reads, cmd, success, true),
+	);
+	// Each output `within` and its kin hand back, as native Rust prints it but for the drops,
+	// which a lambda that returned or never started cannot print.
+	let payloads = replayed(
+		"kotlin/payloads",
+		&reads,
+		&mut java(&[&classes], &["payloads"]),
+		true,
+		true,
+	);
+	jni_checked(&payloads, "payloads");
+	let native = undropped(&api.payloads);
+	assert_eq!(
+		String::from_utf8_lossy(&payloads.stdout),
+		native,
+		"the Kotlin payloads differ from the native ones"
 	);
 	// The protocol scripts, through `tests/protocol.kt`, compiled with the rest.
 	protocol::check_all(
@@ -2594,7 +2740,6 @@ fn python_abi3t(name: &str, args: &[&str], rustflags: &str) -> PathBuf {
 		None => target,
 	};
 	let dir = scratch().join("api").join(name);
-	#[cfg(not(windows))]
 	assert_only_entries(&built.join("debug").join(PYTHON_LIB), &["PyModExport__api"]);
 	step::copy(&built.join("debug").join(PYTHON_LIB), &dir.join(PYTHON_LIB));
 	copy_python(&api.out, "api", &dir);
@@ -2720,6 +2865,12 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 		String::from_utf8_lossy(&py.stdout),
 		api.transcript,
 		"the Python transcript differs from the native one"
+	);
+	let payloads = python(dir, &["payloads"], true);
+	assert_eq!(
+		String::from_utf8_lossy(&payloads.stdout),
+		api.payloads,
+		"the Python payloads differ from the native ones"
 	);
 	for case in [
 		"futures", "owned", "values", "calls", "checks", "leaf", "idioms", "threads",
@@ -2964,7 +3115,6 @@ fn kotlin_contract(kotlin: &Path) -> u64 {
 /// each broken contract and on a library of another contract. Each contract Swift's
 /// compiler checks, a move or a borrow, fails to compile instead.
 #[test]
-#[ignore = "flaky: /quest/m0/flaky/module-crust2std-in-precompiled-file-not-defined-in-any.md"]
 fn api_swift() {
 	let api = api();
 	let SwiftApi {
@@ -2974,12 +3124,13 @@ fn api_swift() {
 		source,
 		collections,
 		built,
+		std,
 		swiftmodule,
 		lib,
 	} = swift_api(api);
 	let step = Step {
 		stamp: &dir.join("typecheck.stamp"),
-		reads: &[&module, &include, &built],
+		reads: &[&module, &include, &built, &std],
 		writes: &[],
 	};
 	step.run(
@@ -3002,6 +3153,7 @@ fn api_swift() {
 			&module,
 			&include,
 			&built,
+			&std,
 			&swiftmodule,
 			&lib,
 			&api.staticlib(),
@@ -3029,6 +3181,12 @@ fn api_swift() {
 	);
 	run(Command::new(&exe).arg("checks"));
 	run(Command::new(&exe).arg("futures"));
+	let payloads = run(Command::new(&exe).arg("payloads"));
+	assert_eq!(
+		String::from_utf8_lossy(&payloads.stdout),
+		api.payloads,
+		"the Swift payloads differ from the native ones"
+	);
 	run(Command::new(&exe).arg("owned"));
 	run(Command::new(&exe).arg("shared"));
 	// What only wasm32 has, a program of its own, which the test leaves out so that it
@@ -3043,6 +3201,7 @@ fn api_swift() {
 			&module,
 			&include,
 			&built,
+			&std,
 			&swiftmodule,
 			&lib,
 			&api.staticlib(),
@@ -3076,7 +3235,7 @@ fn api_swift() {
 	] {
 		let step = Step {
 			stamp: &dir.join(format!("{case}.stamp")),
-			reads: &[&test, &script, &nodump, &module, &include, &built, &swiftmodule],
+			reads: &[&test, &script, &nodump, &module, &include, &built, &std, &swiftmodule],
 			writes: &[],
 		};
 		let output = step.output(
@@ -3136,7 +3295,16 @@ fn api_swift() {
 	let exe = contract.join("contract");
 	let step = Step {
 		stamp: &step::stamp(&exe),
-		reads: &[&swift, &main, &nodump, &module, &include, &built, &api.staticlib()],
+		reads: &[
+			&swift,
+			&main,
+			&nodump,
+			&module,
+			&include,
+			&built,
+			&std,
+			&api.staticlib(),
+		],
 		writes: &[&exe],
 	};
 	step.run(
@@ -3169,7 +3337,7 @@ fn api_swift_tsan() {
 	let (glue, native) = sanitized_glue("thread");
 	let dir = scratch().join("api").join("swift-thread");
 	let module = api.out.join("swift");
-	let collections = swift_collections();
+	let collections = swift_libs();
 	let (swiftmodule, lib) = (dir.join("Api.swiftmodule"), dir.join("libApi.a"));
 	std::fs::create_dir_all(&dir).unwrap();
 	run(swiftc(&module, 13)
@@ -3225,9 +3393,10 @@ struct SwiftApi {
 	module: PathBuf,
 	include: PathBuf,
 	source: PathBuf,
-	/// swift-collections' libraries, and where they were built.
+	/// swift-collections' and `Rust2Std`'s libraries, and where each was built.
 	collections: Vec<PathBuf>,
 	built: PathBuf,
+	std: PathBuf,
 	swiftmodule: PathBuf,
 	lib: PathBuf,
 }
@@ -3237,12 +3406,12 @@ fn swift_api(api: &Api) -> SwiftApi {
 	let module = api.out.join("swift");
 	let include = api.out.join("include");
 	let source = module.join("api.swift");
-	let collections = swift_collections();
-	let built = collections_dir();
+	let collections = swift_libs();
+	let (built, std) = (collections_dir(), std_swift_dir());
 	let (swiftmodule, lib) = (dir.join("Api.swiftmodule"), dir.join("libApi.a"));
 	let step = Step {
 		stamp: &dir.join("Api.stamp"),
-		reads: &[&module, &include, &built],
+		reads: &[&module, &include, &built, &std],
 		writes: &[&swiftmodule, &lib],
 	};
 	// Once, under a lock: the Swift tests share its outputs, which a second build running
@@ -3267,6 +3436,7 @@ fn swift_api(api: &Api) -> SwiftApi {
 		source,
 		collections,
 		built,
+		std,
 		swiftmodule,
 		lib,
 	}
@@ -3276,7 +3446,6 @@ fn swift_api(api: &Api) -> SwiftApi {
 /// `tests/protocol.swift`, each matching what the model says each step returns: none Swift's
 /// compiler would refuse, and each future an async call awaited as it is made.
 #[test]
-#[ignore = "flaky: /quest/m0/flaky/module-crust2std-in-precompiled-file-not-defined-in-any.md"]
 fn api_swift_protocol() {
 	swift_protocol(&protocol::scripts(
 		0,
@@ -3306,6 +3475,7 @@ fn swift_protocol(scripts: &[protocol::Script]) {
 			&swift.module,
 			&swift.include,
 			&swift.built,
+			&swift.std,
 			&swift.swiftmodule,
 			&swift.lib,
 			&api.staticlib(),
@@ -3528,6 +3698,13 @@ fn web_checks(runtime: &str, cases: &[&str], ran: &mut dyn FnMut(Option<&str>) -
 		let run = ran(Some(case));
 		assert!(run.ok, "{runtime}'s {case} failed:\n{}{}", run.stdout, run.stderr);
 	}
+	let payloads = ran(Some("payloads"));
+	assert!(payloads.ok, "{runtime}'s payloads failed:\n{}", payloads.stderr);
+	assert_eq!(
+		payloads.stdout,
+		undropped(&api().payloads),
+		"{runtime}'s payloads differ from the native ones"
+	);
 	for (case, message) in WEB_BROKEN {
 		let run = ran(Some(case));
 		assert!(!run.ok, "{runtime}'s {case} did not fail");
@@ -3545,6 +3722,15 @@ fn web_checks(runtime: &str, cases: &[&str], ran: &mut dyn FnMut(Option<&str>) -
 			);
 		}
 	}
+}
+
+/// The lines of `payloads`, native Rust's, but the drop of each input: a promise JavaScript
+/// passes has no hook that says when Rust drops it.
+fn undropped(payloads: &str) -> String {
+	(payloads.lines())
+		.filter(|line| !line.starts_with("drop "))
+		.map(|line| format!("{line}\n"))
+		.collect()
 }
 
 /// `tests/api.ts`'s script on `runtime`, Node, Deno, or Bun, with `case`, from beside the
@@ -3612,7 +3798,7 @@ fn web_protocol(runtime: &str, name: &str, first: u64, count: u64, steps: usize)
 /// prints on that target, then checks its futures, what disposing and the garbage collector
 /// free, what a closed object refuses, how bytes cross, and what a call lent bytes reads once
 /// memory grows, and fails loud on each contract it breaks; a binding of another contract
-/// refuses the module.
+/// refuses the module, and one of std ABI 1 fails at import.
 #[test]
 fn api_web() {
 	for runtime in ["node", "deno", "bun"] {
@@ -3650,6 +3836,76 @@ fn api_web() {
 		stderr.contains("index.ts and the module are from different builds"),
 		"a mismatched contract printed {stderr}"
 	);
+
+	// A binding of std ABI 1, whose runtime imports `bytesRead`, fails at import against
+	// this `@rust2/std` rather than take another library's copy for its own buffer.
+	let abi1 = web.dir.join("std-abi1");
+	step::mirror(&api.out.join("web"), &abi1.join("web"));
+	install_std(&abi1);
+	let rt = abi1.join("web").join("rt.ts");
+	let source = std::fs::read_to_string(&rt).unwrap();
+	assert!(source.contains("\tbytesArg,\n"), "the runtime imports bytesArg");
+	step::write(&rt, source.replace("bytesArg", "bytesRead"));
+	step::copy(&contract.join("main.ts"), &abi1.join("main.ts"));
+	let output = Command::new("node")
+		.arg("main.ts")
+		.current_dir(&abi1)
+		.env("RUST2_WASM", &web.wasm)
+		.output()
+		.unwrap();
+	assert!(!output.status.success(), "a std ABI 1 runtime loaded");
+	let stderr = String::from_utf8_lossy(&output.stderr);
+	assert!(
+		stderr.contains("does not provide an export named 'bytesRead'"),
+		"a std ABI 1 runtime printed {stderr}"
+	);
+}
+
+/// Two instances of the api fixture's module, each loaded through its own copy of the web
+/// binding, as two exports in one page are, on Node, Deno, and Bun: by `tests/instances.ts`,
+/// bytes one lends cross into the other as a copy in its memory, read the same, and stay the
+/// lender's to free.
+#[test]
+fn web_instances() {
+	let api = api();
+	let web = web();
+	let dir = scratch().join("api").join("web-instances");
+	for side in ["a", "b"] {
+		step::mirror(&api.out.join("web"), &dir.join(side));
+	}
+	install_std(&dir);
+	step::copy(
+		&manifest_dir().join("tests").join("instances.ts"),
+		&dir.join("instances.ts"),
+	);
+	// `TSCONFIG`'s options, over the script and both bindings.
+	let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "web/*.ts"],
+	"exclude": ["web/*.d.ts"]"#;
+	assert!(TSCONFIG.contains(files), "TSCONFIG names the web test's files");
+	let tsconfig = TSCONFIG.replace(
+		files,
+		r#""include": ["instances.ts", "a/*.ts", "b/*.ts"],
+	"exclude": ["a/*.d.ts", "b/*.d.ts"]"#,
+	);
+	step::write(&dir.join("tsconfig.json"), tsconfig);
+	replayed(
+		"tsc/web-instances",
+		&[&dir],
+		Command::new("tsc").arg("-p").arg(&dir),
+		true,
+		false,
+	);
+	for runtime in ["node", "deno", "bun"] {
+		let mut cmd = Command::new(runtime);
+		if runtime == "deno" {
+			cmd.args(["run", "--allow-read", "--allow-env"])
+				.env("DENO_DIR", scratch().join("deno"))
+				.env("DENO_NO_UPDATE_CHECK", "1")
+				.env("NO_COLOR", "1");
+		}
+		let ran = run(cmd.arg("instances.ts").current_dir(&dir).env("RUST2_WASM", &web.wasm));
+		assert_eq!(String::from_utf8_lossy(&ran.stdout), "ok\n", "{runtime}'s instances");
+	}
 }
 
 /// Where the engine lacks `Symbol.dispose`, as stable Safari does, `@rust2/std` defines it as
@@ -3794,7 +4050,6 @@ fn node_dir() -> &'static Path {
 		step::mirror(&api.out.join("node"), &dir.join("copy"));
 		install_std(&dir);
 		// The library cargo builds, which Node loads by its name.
-		#[cfg(not(windows))]
 		assert_only_entries(&target.join("debug").join(PYTHON_LIB), &["napi_register_module_v1"]);
 		step::copy(
 			&target.join("debug").join(PYTHON_LIB),
@@ -3848,9 +4103,11 @@ fn node_protocol_script() -> String {
 		.replace(load, "await api.load(\"node/api.node\");")
 }
 
-/// The cases of `tests/node.ts` that must pass, after its transcript: `threads`, then
-/// `tests/api.ts`'s but `grown`, as the addon's memory never grows.
-const NODE_CASES: [&str; 7] = ["threads", "futures", "owned", "closed", "bytes", "bounds", "checks"];
+/// The cases of `tests/node.ts` that must pass, after its transcript: `threads` and
+/// `workers`, then `tests/api.ts`'s but `grown`, as the addon's memory never grows.
+const NODE_CASES: [&str; 8] = [
+	"threads", "workers", "futures", "owned", "closed", "bytes", "bounds", "checks",
+];
 
 /// The api fixture's Node binding runs `tests/node.ts` on Node, Deno, and Bun, over the
 /// addon the crate's `node` feature builds: it prints what native Rust prints, then passes
@@ -3887,6 +4144,11 @@ fn api_node() {
 		for case in NODE_CASES {
 			ran(Some(case), true);
 		}
+		assert_eq!(
+			ran(Some("payloads"), true).stdout,
+			undropped(&api().payloads),
+			"{runtime}'s payloads differ from the native ones"
+		);
 		for (case, message) in WEB_BROKEN {
 			let run = ran(Some(case), false);
 			assert!(!run.ok, "{runtime}'s {case} did not fail");
@@ -3970,6 +4232,8 @@ fn api_browsers() {
 		};
 		let all = std::iter::once("-")
 			.chain(cases.iter().copied())
+			// The payloads case, which `web_checks` runs apart from `cases`.
+			.chain(["payloads"])
 			.chain(WEB_BROKEN.iter().map(|(case, _)| *case));
 		let output = run(Command::new("bun")
 			.arg(manifest_dir().join("tests").join("browser.ts"))
@@ -4116,6 +4380,13 @@ fn api_react_native_host() {
 		let run = script(Some(case));
 		assert!(run.ok, "Hermes's {case} failed:\n{}{}", run.stdout, run.stderr);
 	}
+	let payloads = script(Some("payloads"));
+	assert!(payloads.ok, "Hermes's payloads failed:\n{}", payloads.stderr);
+	assert_eq!(
+		payloads.stdout,
+		undropped(&api.payloads),
+		"Hermes's payloads differ from the native ones"
+	);
 	// A reload: the runtime destroyed with what the module holds of it, and the module
 	// installed again in a new one.
 	let reload = hermes(&["--reload", "bundle.js"], "reload");
@@ -4734,6 +5005,15 @@ fn api_dart() {
 	for case in ["checks", "futures", "owned", "closed", "bytes", "bounds", "leaf"] {
 		run(&mut dart_run(&exe, &[case]));
 	}
+	// What `within` and the others make of Dart futures: the native lines, but the drops,
+	// which a Dart future cannot observe.
+	let payloads = run(&mut dart_run(&exe, &["payloads"]));
+	let native = undropped(&api.payloads);
+	assert_eq!(
+		String::from_utf8_lossy(&payloads.stdout),
+		native,
+		"the Dart payloads differ from the native ones"
+	);
 	// The protocol scripts, through `tests/protocol.dart`.
 	let protocol = protocol_dart(api, &dir);
 	protocol::check_all(
@@ -4998,21 +5278,25 @@ fn url(dir: &Path) -> String {
 	}
 }
 
-/// The static libraries of swift-collections' modules the generated Swift imports, which
-/// `just ffi swift-collections` builds beside their modules, where [`swiftc`] finds them.
-/// Built once, since two tests running the recipe at once race on its checkout and build.
-fn swift_collections() -> Vec<PathBuf> {
+/// The static libraries of the modules the generated Swift imports, swift-collections' and
+/// rust2-std's `Rust2Std`, which `just ffi swift-collections` and `just ffi swift-std` build
+/// beside their modules, where [`swiftc`] finds them. Built once, since two tests running a
+/// recipe at once race on its checkout and build.
+fn swift_libs() -> Vec<PathBuf> {
 	static BUILT: OnceLock<()> = OnceLock::new();
-	step::once(&BUILT, "swift-collections", || {
-		run(Command::new("just")
-			.arg("--justfile")
-			.arg(manifest_dir().join("justfile"))
-			.arg("swift-collections"));
+	step::once(&BUILT, "swift-libs", || {
+		for recipe in ["swift-collections", "swift-std"] {
+			run(Command::new("just")
+				.arg("--justfile")
+				.arg(manifest_dir().join("justfile"))
+				.arg(recipe));
+		}
 	});
 	let build = collections_dir();
 	["BasicContainers", "InternalCollectionsUtilities", "SpanPreview"]
 		.iter()
 		.map(|module| build.join(format!("lib{module}.a")))
+		.chain([std_swift_dir().join("libRust2Std.a")])
 		.collect()
 }
 
@@ -5020,9 +5304,15 @@ fn collections_dir() -> PathBuf {
 	manifest_dir().join("target").join("swift-collections").join("build")
 }
 
-/// swiftc, with warnings as errors, finding the C header's module in `module`,
-/// swift-collections' in [`collections_dir`], and `tests/nodump`'s, at this macOS deployment
-/// target on macOS: 13 is the oldest the generated `Swift.Duration` allows.
+/// Where `just ffi swift-std` builds `Rust2Std`.
+fn std_swift_dir() -> PathBuf {
+	manifest_dir().join("target").join("swift-std")
+}
+
+/// swiftc, with warnings as errors, finding the C header's module in `module`, the export's
+/// `swift`, and std.h's beside the export's copy, swift-collections' in [`collections_dir`],
+/// `Rust2Std` in [`std_swift_dir`], and `tests/nodump`'s, at this macOS deployment target on
+/// macOS: 13 is the oldest the generated `Swift.Duration` allows.
 fn swiftc(module: &Path, macos: u8) -> Command {
 	let mut cmd = Command::new("swiftc");
 	if cfg!(target_os = "macos") {
@@ -5035,7 +5325,11 @@ fn swiftc(module: &Path, macos: u8) -> Command {
 	cmd.args(["-warnings-as-errors", "-I"])
 		.arg(module)
 		.arg("-I")
+		.arg(module.parent().unwrap().join("include").join("rust2"))
+		.arg("-I")
 		.arg(collections_dir())
+		.arg("-I")
+		.arg(std_swift_dir())
 		.arg("-I")
 		.arg(manifest_dir().join("tests").join("nodump"));
 	cmd
@@ -5093,6 +5387,12 @@ fn api_csharp() {
 		for case in ["checks", "futures"] {
 			run(&mut csharp_run(exe, &[case]));
 		}
+		let payloads = run(&mut csharp_run(exe, &["payloads"]));
+		assert_eq!(
+			String::from_utf8_lossy(&payloads.stdout),
+			api.payloads,
+			"the C# payloads differ from the native ones"
+		);
 	}
 	for (case, message) in [
 		(
@@ -5555,6 +5855,13 @@ fn go_script(api: &Api, dir: &Path, module: &Path) {
 	run(Command::new(&exe).arg("bytes"));
 	run(Command::new(&exe).arg("closures"));
 	run(Command::new(&exe).arg("checks"));
+	// But for the drop of an input Rust gave up on, which may never have started.
+	let payloads = run(Command::new(&exe).arg("payloads"));
+	assert_eq!(
+		String::from_utf8_lossy(&payloads.stdout),
+		api.payloads.replace("drop late\n", ""),
+		"the Go payloads differ from the native ones"
+	);
 	for (case, message) in [
 		(
 			"lent moved",
@@ -6010,12 +6317,11 @@ fn unreached_types() {
 		.env("CARGO_TARGET_DIR", moved.join("build")));
 	let manifest = std::fs::read_to_string(moved.join("out/Cargo.toml")).unwrap();
 	// Relative to the export, or absolute where the scratch path holds a symlink.
-	let kio = format!("path = {:?}", moved.join("kio").display().to_string());
-	assert!(
-		(manifest.contains("path = \"../kio\"") || manifest.contains(&kio))
-			&& !manifest.contains(&format!("{:?}", package.join("kio").display().to_string())),
-		"{manifest}"
-	);
+	let table: toml::Table = manifest.parse().unwrap();
+	let kio = table["target"][WASM]["dependencies"]["kio_reached"]["path"]
+		.as_str()
+		.unwrap();
+	assert!(kio == "../kio" || Path::new(kio) == moved.join("kio"), "{manifest}");
 	// The census, with the items that fail the export.
 	let census = package.join("census");
 	let output = rust2_ffi()
@@ -6047,7 +6353,7 @@ fn unreached_types() {
 		"fn `bare` at src/lib.rs:23:29: foreign type `net::Handle`",
 		"fn `opaque` at src/lib.rs:27:29: foreign type `net::Opaque`",
 	] {
-		assert!(report.contains(refused), "{report}");
+		assert!(report.contains(&host_path(refused, "src/lib.rs")), "{report}");
 	}
 	assert!(!report.contains("`closed`"), "{report}");
 	// `impl Iterator + '_` lends a borrow of the receiver, so `drain` is refused and `Drain`
@@ -6068,7 +6374,10 @@ fn unreached_types() {
 	// through an `impl Trait`: `own`'s `Option` is refused, and `Own` left out with it.
 	assert!(report.contains("- `own`: type C never holds `Own`"), "{report}");
 	assert!(
-		report.contains("fn `seal` at src/lib.rs:11:29: type not reachable from the crate root `kio::sealed::Sealed`"),
+		report.contains(&host_path(
+			"fn `seal` at src/lib.rs:11:29: type not reachable from the crate root `kio::sealed::Sealed`",
+			"src/lib.rs"
+		)),
 		"{report}"
 	);
 	assert_eq!(report.matches("not reachable").count(), 3, "{report}");
@@ -6193,6 +6502,10 @@ fn reexport() {
 		.unwrap();
 	let stray = out.join("go").join("stray").join("stray.go");
 	step::write(&stray, "package stray\n");
+	// rust2-std's directory too, where a module map another rust2-ffi wrote would still
+	// define a clang module.
+	let stray_std = out.join("include").join("rust2").join("stray.modulemap");
+	step::write(&stray_std, "module Stray {}\n");
 	let built = out
 		.join("react-native")
 		.join("libs")
@@ -6216,6 +6529,10 @@ fn reexport() {
 	assert!(
 		!stray.parent().unwrap().exists(),
 		"the export kept what it no longer writes"
+	);
+	assert!(
+		!stray_std.exists(),
+		"the export kept a file in rust2-std's headers it does not write"
 	);
 	let reused = || std::fs::metadata(record).unwrap().modified().unwrap() == past;
 	assert!(reused(), "the export of an unchanged crate generated its files again");
@@ -6384,16 +6701,25 @@ fn reject() {
 	for error in &errors {
 		assert!(error.contains("\n\thelp: "), "no help for {error}");
 	}
-	let expected = std::fs::read_to_string(manifest_dir().join("fixtures/reject/expected.txt")).unwrap();
+	let expected = manifest_dir().join("fixtures/reject/expected.txt");
+	let source = "ffi/fixtures/reject/src/lib.rs";
+	let found = errors.join("\n") + "\n";
 	if std::env::var_os("UPDATE_EXPECT").is_some() {
-		std::fs::write(
-			manifest_dir().join("fixtures/reject/expected.txt"),
-			errors.join("\n") + "\n",
-		)
-		.unwrap();
+		std::fs::write(&expected, portable_path(&found, source)).unwrap();
 		return;
 	}
-	assert_eq!(errors.join("\n") + "\n", expected);
+	assert_eq!(found, host_path(&std::fs::read_to_string(expected).unwrap(), source));
+}
+
+/// `text`, which names the source `path` with `/` as the expected files spell it, in the
+/// host's form, as rustc's diagnostics name it: with `\` on Windows.
+fn host_path(text: &str, path: &str) -> String {
+	text.replace(path, &path.replace('/', std::path::MAIN_SEPARATOR_STR))
+}
+
+/// `text`, which names the source `path` in the host's form, as the expected files spell it.
+fn portable_path(text: &str, path: &str) -> String {
+	text.replace(&path.replace('/', std::path::MAIN_SEPARATOR_STR), path)
 }
 
 /// A function instantiating itself without end, two ways at each step, refused at the
@@ -6419,13 +6745,15 @@ fn lacks() {
 	let dir = scratch().join("lacks");
 	let output = refuse("lacks", &dir.join("undefined"), &[WEB], &["--features", "undefined"]);
 	assert!(!output.status.success(), "exporting lacks succeeded");
-	let prefix = format!("{}/", manifest_dir().display());
+	let prefix = format!("{}{}", manifest_dir().display(), std::path::MAIN_SEPARATOR);
 	let refused: Vec<String> = errors(&output).iter().map(|e| e.replace(&prefix, "")).collect();
 	let expected = manifest_dir().join("fixtures/lacks/expected.txt");
+	let source = "fixtures/lacks/src/lib.rs";
+	let found = refused.join("\n") + "\n";
 	if std::env::var_os("UPDATE_EXPECT").is_some() {
-		std::fs::write(&expected, refused.join("\n") + "\n").unwrap();
+		std::fs::write(&expected, portable_path(&found, source)).unwrap();
 	} else {
-		assert_eq!(refused.join("\n") + "\n", std::fs::read_to_string(&expected).unwrap());
+		assert_eq!(found, host_path(&std::fs::read_to_string(&expected).unwrap(), source));
 	}
 
 	let out = dir.join("out");
@@ -6989,11 +7317,12 @@ impl LockBase {
 		);
 		let errors = errors(&next).join("\n") + "\n";
 		let expected = manifest_dir().join("fixtures/lock/expected.txt");
+		let source = "ffi/fixtures/lock/src/lib.rs";
 		if std::env::var_os("UPDATE_EXPECT").is_some() {
-			std::fs::write(&expected, errors).unwrap();
+			std::fs::write(&expected, portable_path(&errors, source)).unwrap();
 			return;
 		}
-		assert_eq!(errors, std::fs::read_to_string(expected).unwrap());
+		assert_eq!(errors, host_path(&std::fs::read_to_string(expected).unwrap(), source));
 	}
 }
 
@@ -7072,9 +7401,20 @@ fn package(name: &str, files: &[(&str, &str)]) -> PathBuf {
 	package
 }
 
+/// The system libraries rustc prints that a static library cargo built with
+/// `--print=native-static-libs` links beside it.
+fn native_libs(built: &Output) -> Vec<String> {
+	String::from_utf8_lossy(&built.stderr)
+		.lines()
+		.find_map(|line| line.strip_prefix("note: native-static-libs: "))
+		.expect("rustc prints the static library's native libraries")
+		.split_whitespace()
+		.map(str::to_string)
+		.collect()
+}
+
 /// A `no_std` facade's API still names the system libraries std links, as the glue's
-/// static library links std whatever the facade does: those rustc prints for the api
-/// fixture's, whose crates link nothing of their own.
+/// static library links std whatever the facade does: those rustc prints for its glue.
 #[test]
 fn no_std_links() {
 	let package = package(
@@ -7101,7 +7441,13 @@ fn no_std_links() {
 	let exported: serde_json::Value =
 		serde_json::from_str(&std::fs::read_to_string(out.join("api.json")).unwrap()).unwrap();
 	let links: Vec<String> = serde_json::from_value(exported["api"]["links"][host()].clone()).unwrap();
-	assert_eq!(links, api().native);
+	let built = run(cargo()
+		.args(["build", "--quiet", "--locked", "--lib", "--manifest-path"])
+		.arg(out.join("Cargo.toml"))
+		.arg("--target-dir")
+		.arg(package.join("glue"))
+		.env("RUSTFLAGS", "--print=native-static-libs"));
+	assert_eq!(links, native_libs(&built));
 }
 
 /// rustc's arguments in an argfile, as a consumer's rustflags name one: inside it, an
@@ -7832,9 +8178,23 @@ fn channel() {
 /// A stable rustc from PATH, as the repository's root resolves it: the dev shell puts the
 /// root's stable toolchain on PATH behind the exporter's nightly, and rustup picks it from
 /// the root's `rust-toolchain.toml` unless the environment names another. Elsewhere, a
-/// standalone stable rustc earlier on PATH wins instead.
+/// standalone stable rustc earlier on PATH wins instead. mise's pins, on Windows, leave Rust to
+/// rustup, which gives `rust-toolchain-stable.toml`'s, as sh/dispatch.sh's stable check runs it.
 fn stable_rustc() -> PathBuf {
 	let root = manifest_dir().parent().unwrap().to_path_buf();
+	if std::env::var_os("RUST2_TOOLS").is_some_and(|tools| tools == "mise") {
+		let pin: toml::Table = std::fs::read_to_string(root.join("rust-toolchain-stable.toml"))
+			.unwrap()
+			.parse()
+			.unwrap();
+		let channel = pin["toolchain"]["channel"].as_str().unwrap();
+		let sysroot = run(Command::new("rustc")
+			.arg("--print=sysroot")
+			.env("RUSTUP_TOOLCHAIN", channel));
+		return Path::new(String::from_utf8(sysroot.stdout).unwrap().trim())
+			.join("bin")
+			.join(format!("rustc{EXE_SUFFIX}"));
+	}
 	let path = std::env::var_os("PATH").unwrap_or_default();
 	let rustc = |dir: &Path, arg: &str| {
 		let output = Command::new(dir.join(format!("rustc{}", std::env::consts::EXE_SUFFIX)))
@@ -8231,7 +8591,7 @@ fn repository(dir: &Path, files: &[(&str, &str)]) -> String {
 	] {
 		run(Command::new("git").args(args).envs(GIT_DATES).current_dir(dir));
 	}
-	format!("file://{}", dir.display())
+	url(dir)
 }
 
 /// A dependency patched in from a git repository that holds two versions of it, the patch

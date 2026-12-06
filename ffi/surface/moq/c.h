@@ -2,8 +2,8 @@
 #ifndef MOQ_H
 #define MOQ_H
 #include "rust2/std.h"
-#if STD_ABI != 1
-#error "moq.h needs rust2/std.h of std ABI 1"
+#if STD_ABI != 2
+#error "moq.h needs rust2/std.h of std ABI 2"
 #endif
 #ifndef MOQ_MUST_USE
 #if (defined(__cplusplus) && __cplusplus >= 201703L) || (defined(_MSVC_LANG) && _MSVC_LANG >= 201703L) || \
@@ -18,10 +18,10 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define MOQ_CONTRACT ((uint64_t)0x24383fdf753eb17cULL)
+#define MOQ_CONTRACT ((uint64_t)0x04dccf7ecb071213ULL)
 uint64_t moq_contract(void);
 uint32_t moq_target(void);
-#define MOQ_STD_ABI ((uint32_t)1)
+#define MOQ_STD_ABI ((uint32_t)2)
 uint32_t moq_std_abi(void);
 const char *moq_status_message(std_status status);
 void moq_buf_free(std_buf buf);
@@ -39,7 +39,7 @@ typedef struct moq_payload_future {
 	void (*free)(void *data);
 	void *data;
 } moq_payload_future;
-MOQ_MUST_USE moq_payload_future moq_payload_future_of(std_foreign_future future);
+MOQ_MUST_USE moq_payload_future moq_payload_future_from(std_foreign_future future);
 typedef struct moq_Park moq_Park;
 typedef struct moq_Waiter moq_Waiter;
 typedef struct moq_WaiterList moq_WaiterList;
@@ -10397,7 +10397,7 @@ MOQ_MUST_USE bool moq_mux_container_mp4_repair(std_foreign_reader file, moq_vec_
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define STD_ABI 1
+#define STD_ABI 2
 typedef struct std_buf {
 	const uint8_t *ptr;
 	size_t len;

@@ -212,8 +212,9 @@ export interface Lender {
 }
 /**
 * Bytes a call returns. `slice()` copies them into a `Uint8Array`, `at(i)` reads one, and
-* passed to a call into the library that returned them, they cross with no copy. Past a
-* length the binding picks, they are Rust's own buffer, lent in place, which disposing
+* passed to a call into the library that returned them, they cross with no copy, and into
+* another export's web or Node library, as a copy. Past a length the binding picks, they
+* are Rust's own buffer, lent in place, which disposing
 * frees, as `using` does, or else the garbage collector; up to it, a copy, which reads and
 * disposes the same. A read after disposing throws. No view of Rust's buffer reaches a
 * caller: it would outlive the buffer, and write what other owners of the bytes read.
@@ -237,17 +238,17 @@ export declare function bytesFromLender(lender: Lender, lent: unknown, length: n
 /** A binding runtime's only: bytes copied out of Rust's buffer, `copy`, a view no other holds. */
 export declare function bytesFromCopy(copy: Uint8Array): Bytes;
 /**
-* A binding runtime's only: what a call into `lender`'s library reads of `b`, a copy's view or
-* else what `lender` keeps of Rust's buffer, which throws if another lent it. With `hold`, it
-* throws if `b` is closed, and a lent buffer stays until [bytesRelease].
+* A binding runtime's only: what a call into `lender`'s library reads of `b`: what `lender`
+* keeps of Rust's buffer it lent, else a `Uint8Array`, a copy's view or a copy of the buffer
+* another library lent. With `hold`, it throws if `b` is closed, and `lender`'s buffer stays
+* until [bytesRelease]. Named apart from ABI 1's `bytesRead`, whose runtimes take what any
+* lent bytes read as their own buffer, so one paired with this package fails at import
+* rather than pass Rust another library's copy as an address.
 */
-export declare function bytesRead(b: Bytes, lender: Lender, hold: boolean): unknown;
-/** A binding runtime's only: give back a hold [bytesRead] took of what `lender` lent. */
+export declare function bytesArg(b: Bytes, lender: Lender, hold: boolean): unknown;
+/** A binding runtime's only: give back a hold [bytesArg] took of what `lender` lent. */
 export declare function bytesRelease(b: Bytes, lender: Lender): void;
-/**
-* A binding runtime's only: whether `b` is Rust's buffer lent in place, whose [bytesRead] is
-* what its lender keeps, rather than a copy, whose read is a `Uint8Array`.
-*/
+/** A binding runtime's only: whether `b` is Rust's buffer some library lent in place, rather than a copy. */
 export declare function bytesIsLent(b: Bytes): boolean;
 /** A binding runtime's only: whether `b` is disposed. */
 export declare function bytesClosed(b: Bytes): boolean;

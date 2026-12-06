@@ -8723,8 +8723,8 @@ ClockInterval clockInterval(RustDuration period);
 ClockInterval clockIntervalAt(ClockInstant start, RustDuration period);
 Cancelable<void> clockSleep(RustDuration duration);
 Cancelable<void> clockSleepUntil(ClockInstant at);
-Cancelable<void> clockTimeout(RustDuration duration, Future<void> future);
-Cancelable<void> clockTimeoutAt(ClockInstant deadline, Future<void> future);
+Cancelable<T> clockTimeout<T>(RustDuration duration, Future<T> future);
+Cancelable<T> clockTimeoutAt<T>(ClockInstant deadline, Future<T> future);
 String pathEscape(String content);
 String pathUnescape(String segment);
 RustDuration get serverDefaultTimeout;
@@ -8760,7 +8760,7 @@ HangCatalogAudioConfig muxCodecOpusConfig(typed$.Uint8List init);
 MuxContainerMp4Finish? muxContainerMp4Repair(SeekableReader file, List<MuxContainerMp4Chapter> chapters);
 
 // rust2_std/std.dart
-const stdAbi = 1;
+const stdAbi = 2;
 extension type const U64.fromBits(int bits) {
 	U64(int value);
 	factory U64.fromBigInt(BigInt value);
