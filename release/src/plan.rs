@@ -174,7 +174,7 @@ fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 					let nested: Vec<&Path> = workspace
 						.crates
 						.iter()
-						.filter(|c| c.dir != krate.dir && c.dir.starts_with(&krate.dir))
+						.filter(|c| c.dir != krate.dir && crate::workspace::strip_prefix(&c.dir, &krate.dir).is_some())
 						.map(|c| c.dir.as_path())
 						.collect();
 					let changes = repo

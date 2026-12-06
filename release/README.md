@@ -240,15 +240,17 @@ tree to match, and prints the plan as `plan` does:
   builds a packaged crate or a staged dependency. A `bump` sharing the target directory with
   another waits on `<target-dir>/rust2-release/bump.lock` until the other finishes packaging.
 
-The stage refuses three layouts no consumer has yet, each failing the run before anything is
-published:
+The stage supports three layouts no consumer has yet only by accident, and otherwise fails the
+run before anything is published:
 
 - A registry dependency under `[patch.crates-io]`: `Cargo.lock` records the patch's source, which
-  the stage leaves out, so the packaged manifest's registry requirement finds nothing.
-- One package name and version from two registries: both stage to one directory, and the second
-  checksum fails with "vendored as ... but staged as ...".
+  the stage leaves out, so packaging fails unless another staged version satisfies the packaged
+  manifest's registry requirement.
+- One package name and version from two registries: both stage to one directory, so differing
+  checksums fail with "vendored as ... but staged as ...".
 - A workspace building from vendored sources (`cargo vendor`): `cargo fetch` caches no `.crate`
-  for them, so staging fails with "holds no ... with Cargo.lock's checksum".
+  for them, so staging fails with "holds no ... with Cargo.lock's checksum" unless Cargo's cache
+  already holds the matching archives.
 
 If any step fails, `bump` stops and leaves the tree as it is for inspection. Once anything worth
 keeping is saved (a hook may have moved local files), `git reset --hard && git clean -fd` in the
