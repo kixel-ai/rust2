@@ -130,6 +130,9 @@ pub fn of(construct: &str) -> Option<&'static str> {
 		"foreign future's output C cannot hand over" => {
 			"make the future's output an owned value, such as an integer, `String`, a record, or an object, or a `Result` of them, which C hands Rust as a parameter taken by value"
 		}
+		"foreign future's output holding another crate's type" => {
+			"wrap the other crate's type in a type of this crate, which the future outputs instead: the glue names a future's output, and never another crate's type a handle holds"
+		}
 		"foreign future a callback takes" => {
 			"take the future in an exported function instead: a callback C implements gets nothing to poll"
 		}

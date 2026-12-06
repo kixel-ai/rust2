@@ -134,9 +134,9 @@ ffi/fixtures/reject/src/lib.rs:1520:1: rust2-ffi: cannot export fn `unit_error`:
 ffi/fixtures/reject/src/lib.rs:1525:1: rust2-ffi: cannot export fn `unit_error_later`: unit error `std::result::Result<u8, ()>`
 	help: return a `bool` for `Result<(), ()>` or an `Option<T>` for `Result<T, ()>`, or give the error a value, such as a `String` or an error type of yours
 ffi/fixtures/reject/src/lib.rs:1556:1: rust2-ffi: cannot export fn `race`: instance holding a foreign future `reject::Either<((), std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = ()> + std::marker::Send>>), ((), std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = ()> + std::marker::Send>>)>`
-	help: name a future of `()` C implements, or make the instance own no future
+	help: take the future C implements as a parameter, or make the instance own no future
 ffi/fixtures/reject/src/lib.rs:1564:1: rust2-ffi: cannot export fn `park`: instance holding a foreign future `reject::Parked<std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = ()> + std::marker::Send>>>`
-	help: name a future of `()` C implements, or make the instance own no future
+	help: take the future C implements as a parameter, or make the instance own no future
 ffi/fixtures/reject/src/lib.rs:1570:1: rust2-ffi: cannot export fn `boxed_any`: Box<dyn Any> but as a foreign future's output `std::boxed::Box<dyn std::any::Any + std::marker::Send + std::marker::Sync>`
 	help: return a concrete type, and fix no future's output as one, by a bound or a boxed future's type; `Box<dyn Any + Send + Sync>` crosses only as the output of a future input's type parameter that its bounds leave free, which the returned future produces whole or as its `Result`'s value
 ffi/fixtures/reject/src/lib.rs:1575:1: rust2-ffi: cannot export fn `boxed_after`: Box<dyn Any> but as a foreign future's output `std::boxed::Box<dyn std::any::Any + std::marker::Send + std::marker::Sync>`
@@ -178,6 +178,13 @@ ffi/fixtures/reject/src/lib.rs:170:1: rust2-ffi: cannot export fn `sealed`: refu
 	help: fix the refusal of the type it names first, or use a type that exports
 ffi/fixtures/reject/src/lib.rs:1713:2: rust2-ffi: cannot export field `Ledger::dial`: unaligned interior-mutable field `Dial`
 	help: hold the field behind an `Arc<T>` or a `Box<T>`, or take `repr(packed)` off the struct, since copying out an atomic or `Cell` unaligned would race a write through `&self`
+ffi/fixtures/reject/src/lib.rs:1732:1: rust2-ffi: cannot export fn `handed`: foreign future's output holding another crate's type `tls::held::Handoff`
+	help: wrap the other crate's type in a type of this crate, which the future outputs instead: the glue names a future's output, and never another crate's type a handle holds
+ffi/fixtures/reject/src/lib.rs:1737:1: rust2-ffi: cannot export fn `lent_text`: foreign future's output C cannot hand over `&'static str`
+	help: make the future's output an owned value, such as an integer, `String`, a record, or an object, or a `Result` of them, which C hands Rust as a parameter taken by value
+ffi/fixtures/reject/src/lib.rs:1748:1: rust2-ffi: cannot export fn `await_with`: trait object `dyn Awaiter`
+	ffi/fixtures/reject/src/lib.rs:1743:1: note: C cannot implement `Awaiter`: foreign future a callback takes `std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = u32> + std::marker::Send>>`
+	help: take a generic `impl Trait` or an `Arc<dyn Trait>` of one of the crate's traits C can implement, or a closure `impl Fn(..)`
 ffi/fixtures/reject/src/lib.rs:199:1: rust2-ffi: cannot export fn `echo`: borrowing output of a future from a function that is not async `&str`
 	help: make it an `async fn`, or return an output that borrows nothing
 ffi/fixtures/reject/src/lib.rs:204:1: rust2-ffi: cannot export fn `blame`: borrowing output of a future from a function that is not async `std::result::Result<u32, tls::held::Wrapped<'_, u8>>`

@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x08651ecb50b69e41ULL)
+#define API_CONTRACT ((uint64_t)0x32a490daadd52c41ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -1271,6 +1271,50 @@ typedef struct api_clash_Count_ {
 	const api_clash_Count_vtable *vtable;
 	void *data;
 } api_clash_Count_;
+typedef struct api_Counter_slot api_Counter_slot;
+typedef struct api_Counter_future {
+	bool (*poll)(void *data, std_waker waker, api_Counter_slot *slot);
+	void (*free)(void *data);
+	void *data;
+} api_Counter_future;
+void api_Counter_slot_set(api_Counter_slot *slot, api_Counter *value, std_status *status);
+typedef struct api_Label_slot api_Label_slot;
+typedef struct api_Label_future {
+	bool (*poll)(void *data, std_waker waker, api_Label_slot *slot);
+	void (*free)(void *data);
+	void *data;
+} api_Label_future;
+void api_Label_slot_set(api_Label_slot *slot, api_Label value);
+typedef struct api_result_Point_Error_slot api_result_Point_Error_slot;
+typedef struct api_result_Point_Error_future {
+	bool (*poll)(void *data, std_waker waker, api_result_Point_Error_slot *slot);
+	void (*free)(void *data);
+	void *data;
+} api_result_Point_Error_future;
+void api_result_Point_Error_slot_set(api_result_Point_Error_slot *slot, api_Point value);
+void api_result_Point_Error_slot_fail(api_result_Point_Error_slot *slot, api_Error error);
+typedef struct api_result_unit_Error_slot api_result_unit_Error_slot;
+typedef struct api_result_unit_Error_future {
+	bool (*poll)(void *data, std_waker waker, api_result_unit_Error_slot *slot);
+	void (*free)(void *data);
+	void *data;
+} api_result_unit_Error_future;
+void api_result_unit_Error_slot_set(api_result_unit_Error_slot *slot);
+void api_result_unit_Error_slot_fail(api_result_unit_Error_slot *slot, api_Error error);
+typedef struct api_string_slot api_string_slot;
+typedef struct api_string_future {
+	bool (*poll)(void *data, std_waker waker, api_string_slot *slot);
+	void (*free)(void *data);
+	void *data;
+} api_string_future;
+void api_string_slot_set(api_string_slot *slot, std_buf value);
+typedef struct api_u32_slot api_u32_slot;
+typedef struct api_u32_future {
+	bool (*poll)(void *data, std_waker waker, api_u32_slot *slot);
+	void (*free)(void *data);
+	void *data;
+} api_u32_future;
+void api_u32_slot_set(api_u32_slot *slot, uint32_t value);
 #define API_LIMIT ((uint64_t)1000ULL)
 #define API_FAR ((int64_t)9223372036854775807LL)
 #if UINTPTR_MAX == 0xFFFFFFFFu
@@ -2527,6 +2571,36 @@ API_MUST_USE api_awaited_send_future *api_awaited_send(api_payload_future future
 API_MUST_USE std_poll api_awaited_send_start(api_payload_future future_, api_payload *out, api_awaited_send_future **future);
 API_MUST_USE std_poll api_awaited_send_poll(api_awaited_send_future *future, std_waker waker, api_payload *out);
 void api_awaited_send_future_free(api_awaited_send_future *future);
+typedef struct api_widened_future api_widened_future;
+API_MUST_USE api_widened_future *api_widened(api_u32_future future_);
+API_MUST_USE std_poll api_widened_start(api_u32_future future_, uint64_t *out, api_widened_future **future);
+API_MUST_USE std_poll api_widened_poll(api_widened_future *future, std_waker waker, uint64_t *out);
+void api_widened_future_free(api_widened_future *future);
+typedef struct api_quoted_future api_quoted_future;
+API_MUST_USE api_quoted_future *api_quoted(api_string_future future_);
+API_MUST_USE std_poll api_quoted_start(api_string_future future_, std_buf *out, api_quoted_future **future);
+API_MUST_USE std_poll api_quoted_poll(api_quoted_future *future, std_waker waker, std_buf *out);
+void api_quoted_future_free(api_quoted_future *future);
+typedef struct api_located_future api_located_future;
+API_MUST_USE api_located_future *api_located(api_Label_future future_);
+API_MUST_USE std_poll api_located_start(api_Label_future future_, std_buf *out, api_located_future **future);
+API_MUST_USE std_poll api_located_poll(api_located_future *future, std_waker waker, std_buf *out);
+void api_located_future_free(api_located_future *future);
+typedef struct api_adopted_future api_adopted_future;
+API_MUST_USE api_adopted_future *api_adopted(api_Counter_future future_);
+API_MUST_USE std_poll api_adopted_start(api_Counter_future future_, std_buf *out, api_adopted_future **future);
+API_MUST_USE std_poll api_adopted_poll(api_adopted_future *future, std_waker waker, std_buf *out);
+void api_adopted_future_free(api_adopted_future *future);
+typedef struct api_placed_future api_placed_future;
+API_MUST_USE api_placed_future *api_placed(api_result_Point_Error_future future_);
+API_MUST_USE std_poll api_placed_start(api_result_Point_Error_future future_, std_buf *out, api_placed_future **future);
+API_MUST_USE std_poll api_placed_poll(api_placed_future *future, std_waker waker, std_buf *out);
+void api_placed_future_free(api_placed_future *future);
+typedef struct api_verified_future api_verified_future;
+API_MUST_USE api_verified_future *api_verified(api_result_unit_Error_future future_);
+API_MUST_USE std_poll api_verified_start(api_result_unit_Error_future future_, uint32_t *out, api_Error *err, api_verified_future **future);
+API_MUST_USE std_poll api_verified_poll(api_verified_future *future, std_waker waker, uint32_t *out, api_Error *err);
+void api_verified_future_free(api_verified_future *future);
 typedef struct api_started_future api_started_future;
 API_MUST_USE api_started_future *api_started(api_payload_future future_);
 API_MUST_USE std_poll api_started_start(api_payload_future future_, api_payload *out, api_started_future **future);

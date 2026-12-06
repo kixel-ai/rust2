@@ -1880,6 +1880,12 @@ namespace api {
 	template <class F0> inline ::api::after_future after(F0 first, ::std::uint32_t value);
 	template <class F0> inline ::api::awaited_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> awaited(F0 future_);
 	template <class F0> inline ::api::awaited_send_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> awaited_send(F0 future_);
+	template <class F0> inline ::api::widened_future widened(F0 future_);
+	template <class F0> inline ::api::quoted_future quoted(F0 future_);
+	template <class F0> inline ::api::located_future located(F0 future_);
+	template <class F0> inline ::api::adopted_future adopted(F0 future_);
+	template <class F0> inline ::api::placed_future placed(F0 future_);
+	template <class F0> inline ::api::verified_future verified(F0 future_);
 	template <class F0> inline ::api::started_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> started(F0 future_);
 	inline ::std::uint32_t starts();
 	template <class F0> inline ::api::labeled_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> labeled(::api::input label, F0 future_);
@@ -2583,6 +2589,12 @@ namespace api {
 	using after_future = ::api::future<detail::after_future_op>;
 	template <class T, bool Throws = false> using awaited_future = ::api::future<detail::awaited_future_op<T, Throws>>;
 	template <class T, bool Throws = false> using awaited_send_future = ::api::future<detail::awaited_send_future_op<T, Throws>>;
+	using widened_future = ::api::future<detail::widened_future_op>;
+	using quoted_future = ::api::future<detail::quoted_future_op>;
+	using located_future = ::api::future<detail::located_future_op>;
+	using adopted_future = ::api::future<detail::adopted_future_op>;
+	using placed_future = ::api::future<detail::placed_future_op>;
+	using verified_future = ::api::future<detail::verified_future_op>;
 	template <class T, bool Throws = false> using started_future = ::api::future<detail::started_future_op<T, Throws>>;
 	template <class T, bool Throws = false> using labeled_future = ::api::future<detail::labeled_future_op<T, Throws>>;
 	template <class T, bool Throws = false> using both_future = ::api::future<detail::both_future_op<T, Throws>>;

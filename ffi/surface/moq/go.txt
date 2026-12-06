@@ -8705,6 +8705,7 @@ package rt // import "moq/rt"
 FUNCTIONS
 func GoCall_() unsafe.Pointer
 func GoPollPayload_() unsafe.Pointer
+func GoPollSlot_() unsafe.Pointer
 func GoPoll_() unsafe.Pointer
 func GoRead_() unsafe.Pointer
 func GoRelease_() unsafe.Pointer
@@ -8715,6 +8716,7 @@ func PayloadOut_[T any](data, tag unsafe.Pointer) T
 func PayloadPollable_[T any](parent context.Context, run func(context.Context) T) io.Closer
 func Pollable_(parent context.Context, run func(context.Context)) io.Closer
 func Reader_(r io.ReadSeeker) any
+func SlotPollable_[T any](parent context.Context, run func(context.Context) (T, error), set func(unsafe.Pointer, T, error)) io.Closer
 func Status_(status int32, what string) error
 func Supported_(on uint64, what string) error
 

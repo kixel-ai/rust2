@@ -4637,6 +4637,9 @@ impl<'tcx> Collector<'_, 'tcx> {
 					.find(|ty| !ty.is_unit() && !ty.has_non_region_param() && !ty.has_aliases());
 				let pinned = self.lends_pinned(def_id, param);
 				if let Some(output) = concrete.filter(|_| !pinned) {
+					// The one candidate for a fixed output: an output C cannot hand over is
+					// refused for what it holds, not as a bound no candidate meets.
+					self.output(output)?;
 					candidates.extend(future_of(tcx, output).map(|ty| (ty, None)));
 				}
 				if !pinned && self.payload_output(def_id, param) {
@@ -5416,6 +5419,11 @@ impl<'tcx> Collector<'_, 'tcx> {
 		// future, callback, or reader would cross back the other way.
 		let value = |ty: Ty<'tcx>| -> Result<Type, Why> {
 			let mapped = self.ty(ty, Pos::Param)?;
+			// The slot's setter and the lift name the output's type, which the glue never
+			// does for another crate's type a handle holds.
+			if (ty.walk().filter_map(|arg| arg.as_type())).any(|ty| self.is_opaque(ty)) {
+				return Err(why("foreign future's output holding another crate's type", ty.to_string()));
+			}
 			let mut handed = !borrows(&mapped);
 			crate::ir::each(&mapped, &mut |t| {
 				handed &= !matches!(

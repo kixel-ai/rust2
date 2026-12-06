@@ -1742,6 +1742,12 @@ public let WORD: Swift.UInt
 @inlinable nonisolated(nonsending) public func after(_ first: @escaping @Sendable () async -> Void, _ value: Swift.UInt32) async throws -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func awaited<T: Sendable>(_ future: @escaping @Sendable () async throws -> T) async throws -> T
 @inlinable nonisolated(nonsending) public func awaitedSend<T: Sendable>(_ future: @escaping @Sendable () async throws -> T) async throws -> T
+@inlinable nonisolated(nonsending) public func widened(_ future: @escaping @Sendable () async -> Swift.UInt32) async throws -> Swift.UInt64
+@inlinable nonisolated(nonsending) public func quoted(_ future: @escaping @Sendable () async -> Swift.String) async throws -> Swift.String
+@inlinable nonisolated(nonsending) public func located(_ future: @escaping @Sendable () async -> Label) async throws -> Swift.String
+@inlinable nonisolated(nonsending) public func adopted(_ future: @escaping @Sendable () async -> Counter) async throws -> Swift.String
+@inlinable nonisolated(nonsending) public func placed(_ future: @escaping @Sendable () async throws(Error) -> Point) async throws -> Swift.String
+@inlinable nonisolated(nonsending) public func verified(_ future: @escaping @Sendable () async throws(Error) -> Void) async throws -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func started<T: Sendable>(_ future: @escaping @Sendable () async throws -> T) async throws -> T
 @inlinable public func starts() -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func labeled<T: Sendable>(_ label: Swift.String, _ future: @escaping @Sendable () async throws -> T) async throws -> T
