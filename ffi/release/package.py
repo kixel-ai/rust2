@@ -30,7 +30,9 @@ import tarfile
 import tempfile
 import time
 import tomllib
+import urllib.error
 import urllib.parse
+import urllib.request
 import uuid
 import zipfile
 import zlib
@@ -340,6 +342,10 @@ def metadata(info, floor):
         if url:
             lines.append(f"Project-URL: {label}, {url}")
     lines.append(f"Requires-Python: >=3.{floor}")
+    # rust2-std's Python types, which the module imports: from the version of this checkout's
+    # Python std package within its ABI's line.
+    low, high = std_requirement(std_version("python"))
+    lines.append(f"Requires-Dist: {STD_PYTHON}>={low},<{high}")
     return "\n".join(lines) + "\n\n"
 
 
@@ -681,8 +687,9 @@ def linker_settings(flags_by_platform):
     return out
 
 
-def package_swift(module, version, settings, binary):
-    """The package manifest: the Swift source over the XCFramework, either by URL or by path."""
+def package_swift(module, version, settings, binary, std):
+    """The package manifest: the Swift source over the XCFramework, either by URL or by path,
+    and `std`, its dependency on rust2-std's Swift package."""
     platforms = ", ".join(f'.{SWIFTPM_PLATFORMS[p]}("{v}")' for p, v in SWIFT_PLATFORMS.items())
     links = "".join(f"\n                {s}," for s in settings)
     return f'''// swift-tools-version: 6.2
@@ -693,13 +700,19 @@ let package = Package(
     name: "{module}",
     platforms: [{platforms}],
     products: [.library(name: "{module}", targets: ["{module}"])],
-    dependencies: [.package(url: "{COLLECTIONS}", exact: "{version}")],
+    dependencies: [
+        .package(url: "{COLLECTIONS}", exact: "{version}"),
+        {std},
+    ],
     targets: [
         {binary},
         .target(name: "{module}Privacy", resources: [.copy("PrivacyInfo.xcprivacy")]),
         .target(
             name: "{module}",
-            dependencies: ["{module}FFI", "{module}Privacy", .product(name: "BasicContainers", package: "swift-collections")],
+            dependencies: [
+                "{module}FFI", "{module}Privacy", .product(name: "BasicContainers", package: "swift-collections"),
+                .product(name: "{STD_SWIFT_MODULE}", package: "{STD_SWIFT_PACKAGE}"),
+            ],
             linkerSettings: [{links}
             ]
         ),
@@ -850,10 +863,9 @@ def swift(info, export, libs, natives, out):
         shutil.rmtree(out)
     headers = out / "headers"
     headers.mkdir(parents=True)
+    # Its header includes rust2/std.h, which the std package's C module holds, so the export's
+    # Swift and every other's share that module's types.
     shutil.copy(export / "include" / f"{lib}.h", headers)
-    # Until Swift has a std package (quest/m1/ffi-rs/std-packages/swift.md), the header it includes.
-    (headers / "rust2").mkdir()
-    shutil.copy(export / "include/rust2/std.h", headers / "rust2")
     shutil.copy(export / "swift" / f"{lib}_atomics.h", headers)
     modulemap = (export / "swift/module.modulemap").read_text(encoding="utf-8")
     if f"../include/{lib}.h" not in modulemap:
@@ -903,28 +915,37 @@ def swift(info, export, libs, natives, out):
         if len(found) != 1:
             raise SystemExit(f"{apple}'s slices link different native libraries: {sorted(found)}")
         flags[apple] = found.pop()
-    state = {"collections": collections(), "settings": linker_settings(flags), "module": module}
+    state = {"collections": collections(), "settings": linker_settings(flags), "module": module, "std": std_version("swift")}
     (out / "swift.json").write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
     shutil.rmtree(framework)
     return state
 
 
 def release_manifest(out, url):
-    """Package.swift naming the hosted ZIP at `url` by its checksum."""
+    """Package.swift naming the hosted ZIP at `url` by its checksum, and rust2-std's Swift package
+    by its repository, from the builder's version of it to the next ABI's."""
     out = Path(out)
     state = json.loads((out / "swift.json").read_text(encoding="utf-8"))
     checksum = (out / "checksum.txt").read_text(encoding="utf-8").strip()
     binary = f'.binaryTarget(name: "{state["module"]}FFI", url: {json.dumps(url)}, checksum: "{checksum}")'
-    text = package_swift(state["module"], state["collections"], state["settings"], binary)
+    low, high = std_requirement(state["std"])
+    std = f'.package(url: "https://github.com/{STD_SWIFT_REPO}", "{low}"..<"{high}")'
+    text = package_swift(state["module"], state["collections"], state["settings"], binary, std)
     (out / "package" / "Package.swift").write_text(text, encoding="utf-8")
 
 
-def local_manifest(state, package, framework):
-    """Package.swift naming an unpacked XCFramework by path, for a consumer before any upload."""
-    package = Path(package)
+def local_manifest(state, package, framework, std):
+    """Package.swift naming an unpacked XCFramework by path, and the std package `package.py std`
+    wrote, unpacked at `std`, for a consumer before any upload."""
+    package, std = Path(package), Path(std)
+    if std.name != STD_SWIFT_PACKAGE:
+        raise SystemExit(f"SwiftPM names a package by its directory: unpack the std package as {STD_SWIFT_PACKAGE}, not {std.name}")
     state = json.loads(Path(state).read_text(encoding="utf-8"))
-    binary = f'.binaryTarget(name: "{state["module"]}FFI", path: {json.dumps(os.path.relpath(framework, package))})'
-    (package / "Package.swift").write_text(package_swift(state["module"], state["collections"], state["settings"], binary), encoding="utf-8")
+    # SwiftPM reads a manifest's paths with `/` on every host.
+    binary = f'.binaryTarget(name: "{state["module"]}FFI", path: {json.dumps(Path(os.path.relpath(framework, package)).as_posix())})'
+    std = f'.package(path: {json.dumps(Path(os.path.relpath(std, package)).as_posix())})'
+    (package / "Package.swift").write_text(package_swift(state["module"], state["collections"], state["settings"], binary, std),
+                                           encoding="utf-8")
 
 
 # The CPS revision CMake 4.4 writes, the oldest CMake that both reads and writes it.
@@ -1155,13 +1176,29 @@ def cps(info, files, natives):
     return json.dumps(description, indent=2) + "\n"
 
 
-# rust2-std's binding packages, the same for every export: each language's files by their path in
-# its package, from this checkout's runtime. Each language's package has its own version on the
-# std ABI's line, `0.<ABI>.<patch>`, in `std.json`, and rust2 publishes each version once
-# (README.md's std packages).
+# rust2-std's binding packages, the same for every export: each language's files from this
+# checkout's runtime, by their path in its package, or a compiled one's sources by name. Each
+# language's package has its own version on the std ABI's line, `0.<ABI>.<patch>`, in
+# `std.json`, and rust2 publishes each version once (README.md's std packages). Go's is a tagged
+# directory instead, below.
 RUNTIME = ROOT / "ffi" / "runtime"
-STD_FILES = {"c": {"include/rust2/std.h": RUNTIME / "std.h", "include/rust2/std.hpp": RUNTIME / "std.hpp"}}
+STD_FILES = {
+    "c": {"include/rust2/std.h": RUNTIME / "std.h", "include/rust2/std.hpp": RUNTIME / "std.hpp"},
+    "csharp": {"std.cs": RUNTIME / "std.cs"},
+    "dart": {f"lib/{path}": RUNTIME / "rust2_std" / path for path in ("rust2_std.dart", "ffi.dart", "src/std.dart")},
+    # The Kotlin package's sources, which each export also writes under its `kotlin/` beside
+    # `FastNative.kt`, which only a build from source needs, as one against android.jar has it.
+    "kotlin": {"rust2/std/std.kt": RUNTIME / "std.kt", "rust2/std/types.kt": RUNTIME / "types.kt"},
+    "python": {"rust2_std/__init__.py": RUNTIME / "std.py"},
+    "swift": {"Sources/Rust2Std/std.swift": RUNTIME / "std.swift", "Sources/CRust2Std/include/rust2/std.h": RUNTIME / "std.h"},
+}
 STD_VERSIONS = ROOT / "ffi" / "release" / "std.json"
+# The repository SwiftPM resolves rust2-std's Swift package from, which std.yml pushes each
+# version to as a tag, and the package's name there, which is SwiftPM's for it: the
+# repository's, or the directory's for a local one.
+STD_SWIFT_REPO = "kixel-ai/rust2-std-swift"
+STD_SWIFT_PACKAGE = STD_SWIFT_REPO.split("/")[1]
+STD_SWIFT_MODULE = "Rust2Std"
 
 
 def std_abi(header):
@@ -1172,59 +1209,276 @@ def std_abi(header):
     return int(match.group(1))
 
 
+# The Go std package is this repository's directory STD_GO_DIR, a module a git tag publishes and
+# Go's module mirror serves, found through rust2.kixel.ai's `go-import` page, which names that
+# subdirectory: the directory holds what its zip does. Its major version is the std ABI, at
+# `/v<ABI>` past 1 as Go's semantic import versioning has it, so no `go get -u` moves a binding
+# onto another ABI's. Its ABI is read from std.json alone, as a sparse checkout of ffi/release has
+# it, which `std_version` holds to std.h's.
+STD_GO_DIR = "ffi/runtime/go/std"
+STD_GO_ABI = int(json.loads(STD_VERSIONS.read_text(encoding="utf-8"))["go"].split(".")[0])
+STD_GO = "rust2.kixel.ai/std" if STD_GO_ABI == 1 else f"rust2.kixel.ai/std/v{STD_GO_ABI}"
+# rust2.kixel.ai's pages, one per module path, at that path below the host with `.html`, each
+# naming the same repository root, which serves every major version.
+STD_GO_SITE = ROOT / "ffi" / "release" / "site"
+STD_GO_PROXY = "https://proxy.golang.org"
+# The repository std.yml tags a release of the C, Dart, and Go std packages in.
+STD_REPO = "https://github.com/kixel-ai/rust2"
+STD_GO_IMPORT = f'<meta name="go-import" content="rust2.kixel.ai/std git {STD_REPO} {STD_GO_DIR}">'
+
+
 def std_parts(language, version):
-    """The ABI and patch of a std package's version, `0.<ABI>.<patch>`."""
-    match = re.fullmatch(r"0\.(0|[1-9][0-9]{0,9})\.(0|[1-9][0-9]{0,9})", version)
+    """The ABI and patch of a std package's version: `0.<ABI>.<patch>`, or Go's `<ABI>.<patch>.0`."""
+    pattern = r"([1-9][0-9]{0,9})\.(0|[1-9][0-9]{0,9})\.0" if language == "go" else r"0\.(0|[1-9][0-9]{0,9})\.(0|[1-9][0-9]{0,9})"
+    match = re.fullmatch(pattern, version)
     if match is None:
-        raise SystemExit(f"the {language} std package's version, {version}, is not 0.<ABI>.<patch>")
+        form = "<ABI>.<patch>.0" if language == "go" else "0.<ABI>.<patch>"
+        raise SystemExit(f"the {language} std package's version, {version}, is not {form}")
     return tuple(map(int, match.groups()))
 
 
 def std_version(language="c"):
     """The version of `language`'s std package in this checkout, which its exports' packages
     require at least, once it is on the line of the std ABI its files declare."""
-    version = json.loads(STD_VERSIONS.read_text(encoding="utf-8"))[language]
+    versions = json.loads(STD_VERSIONS.read_text(encoding="utf-8"))
+    if language not in versions:
+        raise SystemExit(f"{STD_VERSIONS} holds no version of the {language} std package")
+    version = versions[language]
     abi, _ = std_parts(language, version)
     declared = std_abi(STD_FILES["c"]["include/rust2/std.h"].read_text(encoding="utf-8"))
+    # The file of each language's package beside C's that states the std ABI, and how.
+    abi_sources = {"kotlin": ("rust2/std/std.kt", r"^val ABI: Int = ([0-9]+)$"),
+                   "python": ("rust2_std/__init__.py", r"^ABI = ([0-9]+)$")}
+    if language in abi_sources:
+        path, pattern = abi_sources[language]
+        source = STD_FILES[language][path]
+        found = re.search(pattern, source.read_text(encoding="utf-8"), re.M)
+        if found is None or int(found.group(1)) != declared:
+            raise SystemExit(f"{source} declares no ABI = {declared}, the std ABI std.h declares")
     if abi != declared:
+        line = f"{declared}.x.0" if language == "go" else f"0.{declared}.x"
         raise SystemExit(f"the {language} std package's version, {version}, is not on std ABI {declared}'s line, "
-                         f"0.{declared}.x: set it in {STD_VERSIONS}")
+                         f"{line}: set it in {STD_VERSIONS}")
+    if language == "dart" and f"\nconst stdAbi = {declared};\n" not in STD_FILES["dart"]["lib/src/std.dart"].read_text(encoding="utf-8"):
+        raise SystemExit(f"rust2_std's Dart declares no stdAbi of std ABI {declared}, which std.h defines")
     return version
 
 
-def std_check(base=None):
-    """Each std package's version, which fails off its ABI's line, and, given a git `base`, as
-    `just ci` passes the merge base, below the base's version, or at it with a package other than
-    the base's builder makes, which may already be published: a change to what a package ships,
-    its files, licenses, or metadata, needs its next patch version."""
-    versions = {language: std_version(language) for language in STD_FILES}
+def std_go_page():
+    """The page of `site/` that names `STD_GO` to the go command."""
+    return STD_GO_SITE / f"{STD_GO.removeprefix('rust2.kixel.ai/')}.html"
+
+
+def std_go_check():
+    """Fail unless the Go std module is what a git tag publishes as `STD_GO`: its `go.mod`
+    declares that path, its package's ABI is `std.h`'s, it holds this repository's license
+    files, which Go's module zip would not take from the root, and no subdirectory, which a zip
+    of the module would leave out, and rust2.kixel.ai's page for that path names it."""
+    root, files = ROOT / STD_GO_DIR, std_go_files()
+    abi = std_abi(STD_FILES["c"]["include/rust2/std.h"].read_text(encoding="utf-8"))
+    if files.get("go.mod", b"").decode().split("\n", 1)[0] != f"module {STD_GO}":
+        raise SystemExit(f"{root}/go.mod must declare module {STD_GO}")
+    if not re.search(rf"^const ABI = {abi}$", files.get("std.go", b"").decode(), re.M):
+        raise SystemExit(f"{root}/std.go must declare const ABI = {abi}, std.h's")
+    for license in ("LICENSE-APACHE", "LICENSE-MIT"):
+        if files.get(license) != (ROOT / license).read_bytes().replace(b"\r\n", b"\n"):
+            raise SystemExit(f"{root}/{license} must be a copy of the repository's")
+    if any(p.is_dir() for p in root.iterdir()):
+        raise SystemExit(f"{root} must hold no directory")
+    page = std_go_page()
+    if not page.is_file() or STD_GO_IMPORT not in page.read_text(encoding="utf-8"):
+        raise SystemExit(f"{page} must hold {STD_GO_IMPORT}, which names {STD_GO} to the go command")
+
+
+def std_go_files(base=None):
+    """The Go std module's files, by name, with their bytes as git holds them, which a tag
+    publishes: this checkout's in LF, which a checkout with `core.autocrlf` would not give, or at
+    git ref `base`."""
     if base is None:
+        return {p.name: p.read_bytes().replace(b"\r\n", b"\n") for p in sorted((ROOT / STD_GO_DIR).iterdir()) if p.is_file()}
+    listed = subprocess.run(["git", "ls-tree", "--name-only", base, f"{STD_GO_DIR}/"], cwd=ROOT, check=True,
+                            capture_output=True, encoding="utf-8").stdout.split()
+    return {Path(path).name: subprocess.run(["git", "show", f"{base}:{path}"], cwd=ROOT, check=True,
+                                            capture_output=True).stdout for path in listed}
+
+
+def std_check(release=None):
+    """Each std package's version, which fails off its ABI's line, and, given git ref `release`,
+    as `just ci` passes `origin/release`, below the version `release` holds, or at that version
+    with a package other than `release`'s builder makes, or Go's module with other files: a
+    change to what a release ships, its files, licenses, or metadata, needs its next patch. A
+    version `release` lacks changes freely, as only `release` publishes."""
+    versions = {language: std_version(language) for language in sorted([*STD_FILES, *STD_EXPORTED, "go"])}
+    std_go_check()
+    if release is None:
         return versions
-    found = subprocess.run(["git", "show", f"{base}:{STD_VERSIONS.relative_to(ROOT).as_posix()}"], cwd=ROOT,
+    # A missing ref would pass every version as unreleased.
+    if subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{release}^{{commit}}"], cwd=ROOT,
+                      capture_output=True).returncode:
+        raise SystemExit(f"{release} names no commit")
+    found = subprocess.run(["git", "show", f"{release}:{STD_VERSIONS.relative_to(ROOT).as_posix()}"], cwd=ROOT,
                            capture_output=True)
     before = json.loads(found.stdout) if found.returncode == 0 else {}
-    for language in STD_FILES:
-        if language not in before:
-            continue
-        version, previous = versions[language], before[language]
-        if std_parts(language, version) < std_parts(language, previous):
-            raise SystemExit(f"the {language} std package's version, {version}, is older than {previous} at {base}")
-        if version != previous:
-            continue
-        with tempfile.TemporaryDirectory() as tmp:
-            ours, theirs = std_c(Path(tmp) / "ours"), std_built_at(base, language, Path(tmp))
-            if ours.read_bytes() != theirs.read_bytes():
-                changed = sorted(path for path, (a, b) in archive_members(ours, theirs).items() if a != b)
-                raise SystemExit(f"the {language} std package changes since {base} ({', '.join(changed)}) under "
-                                 f"its version there, {version}: bump its patch in {STD_VERSIONS}")
+    for language in versions:
+        if language in before and std_parts(language, versions[language]) < std_parts(language, before[language]):
+            raise SystemExit(f"the {language} std package's version, {versions[language]}, is older than "
+                             f"{before[language]}, which {release} holds")
+    if "web" in STD_EXPORTED and "web" in before:
+        std_web_check(release, versions["web"], before["web"])
+    unchanged = [language for language in STD_FILES if before.get(language) == versions[language]]
+    with tempfile.TemporaryDirectory() as tmp:
+        theirs = std_built_at(release, Path(tmp)) if unchanged else {}
+        for language in unchanged:
+            ours = STD_PACKAGES[language](Path(tmp) / "ours")
+            if language not in theirs:
+                raise SystemExit(f"the builder at {release} writes no {language} std package, whose version there is "
+                                 f"{versions[language]}")
+            changed = sorted(path for path, (a, b) in package_files(ours, theirs[language]).items() if a != b)
+            # An archive changes with its bytes, metadata and all, which a registry hashes; a
+            # directory, as pub packs it, with its files.
+            if changed or (not ours.is_dir() and ours.read_bytes() != theirs[language].read_bytes()):
+                raise SystemExit(f"the {language} std package changes ({', '.join(changed)}) under {versions[language]}, "
+                                 f"the version {release} holds: bump its patch in {STD_VERSIONS}")
+    if before.get("go") == versions["go"]:
+        ours, theirs = std_go_files(), std_go_files(release)
+        changed = sorted(name for name in ours.keys() | theirs.keys() if ours.get(name) != theirs.get(name))
+        if changed:
+            raise SystemExit(f"the go std package changes ({', '.join(changed)}) under {versions['go']}, the version "
+                             f"{release} holds: bump its patch in {STD_VERSIONS}")
     return versions
 
 
-def std_built_at(base, language, tmp):
-    """`language`'s std package as the builder at git ref `base` writes it from that tree."""
+# What `@rust2/std`, which `rust2-ffi --std` compiles, packs for npm, as the api_web_package
+# fixture records it from the checkout's build: its declarations whole, which old callers are
+# type-checked against, and the SHA-256 of each other file. The base's record stands in for its
+# package, which only the base's own exporter could write again.
+STD_WEB = ROOT / "ffi" / "release" / "std"
+STD_WEB_RECORD = ("web.d.ts", "web.json")
+# The std packages the exporter writes, rather than this builder from the runtime's files.
+STD_EXPORTED = ("web",)
+
+
+def std_web_check(release, version, previous):
+    """Fail if `@rust2/std` at `version` packs other files than git ref `release`'s record of
+    `previous`, its version there, under that version, or if its declarations break a caller of
+    `previous` on its ABI's line, which a new patch may not."""
+    ours = {name: (STD_WEB / name).read_bytes() for name in STD_WEB_RECORD}
+    theirs = {}
+    for name in STD_WEB_RECORD:
+        path = (STD_WEB / name).relative_to(ROOT).as_posix()
+        found = subprocess.run(["git", "show", f"{release}:{path}"], cwd=ROOT, capture_output=True)
+        if found.returncode != 0:
+            raise SystemExit(f"{release} names the web std package's version, {previous}, without its record {path}")
+        theirs[name] = found.stdout
+    if ours == theirs:
+        return
+    if version == previous:
+        changed = sorted(name for name in STD_WEB_RECORD if ours[name] != theirs[name])
+        raise SystemExit(f"the web std package changes ({', '.join(changed)}) under {version}, the version {release} "
+                         f"holds: bump its patch in {STD_VERSIONS}")
+    if std_parts("web", version)[0] == std_parts("web", previous)[0] and ours["web.d.ts"] != theirs["web.d.ts"]:
+        std_web_compatible(theirs["web.d.ts"], ours["web.d.ts"], f"the web std package {version}",
+                           f"{previous}'s, which {release} holds")
+
+
+def std_web_record(tarball, what, update=False):
+    """Fail unless `tarball`, the bytes of an `@rust2/std` npm tarball, packs the files
+    `ffi/release/std` records, its declarations whole and the SHA-256 of each other file, and
+    nothing else: each entry an ordinary file at its own canonical path under `package/`, since
+    npm publishes the tarball whole. With `update`, write the record from it instead."""
+    for name, contents in std_web_files(tarball, what).items():
+        if update:
+            (STD_WEB / name).write_bytes(contents)
+        elif (STD_WEB / name).read_bytes() != contents:
+            raise SystemExit(f"{what} packs other files than {STD_WEB} records: a change to std.ts needs "
+                             f"UPDATE_EXPECT=1 just ffi test api_web_package, and the next web version in "
+                             f"{STD_VERSIONS} once npm holds this one")
+
+
+def std_web_files(tarball, what):
+    """The record of `tarball`, an `@rust2/std` npm tarball, by its file under `ffi/release/std`,
+    failing on an entry npm would not publish as the record names it."""
+    files = {}
+    with tarfile.open(fileobj=io.BytesIO(tarball), mode="r:gz") as tar:
+        for member in tar.getmembers():
+            name = member.name.removeprefix("package/")
+            # An ordinary file: npm's tar skips a sparse one, which `isfile` accepts.
+            ordinary = member.type in (tarfile.REGTYPE, tarfile.AREGTYPE) and member.sparse is None
+            if not ordinary or name == member.name or posixpath.normpath(name) != name or name.startswith("/") or ".." in name.split("/"):
+                raise SystemExit(f"{what} packs {member.name}, which is no ordinary file at a canonical path under package/")
+            if name in files:
+                raise SystemExit(f"{what} packs {member.name} twice")
+            files[name] = tar.extractfile(member).read()
+    if "std.d.ts" not in files:
+        raise SystemExit(f"{what} packs no std.d.ts")
+    declarations = files.pop("std.d.ts")
+    digests = {name: hashlib.sha256(data).hexdigest() for name, data in files.items()}
+    return {"web.d.ts": declarations, "web.json": (json.dumps(digests, indent=2, sort_keys=True) + "\n").encode()}
+
+
+def std_npm():
+    """`new` if npm lacks this checkout's `@rust2/std` version, which std.yml then builds and
+    publishes, or `published` if npm holds it with the files `ffi/release/std` records, which
+    needs no build; other files fail, as a published version never changes."""
+    version = std_version("web")
+    hosted = std_npm_versions().get(version)
+    if hosted is None:
+        return "new"
+    std_web_record(std_npm_tarball(version, hosted), f"npm's {STD_NAME} {version}")
+    return "published"
+
+
+def std_npm_tarball(version, hosted):
+    """The tarball of npm's `version`, by `hosted`, its metadata, checked against its integrity."""
+    with urllib.request.urlopen(hosted["dist"]["tarball"], timeout=60) as response:
+        tarball = response.read()
+    algorithm, _, digest = hosted["dist"]["integrity"].partition("-")
+    if algorithm != "sha512" or base64.b64encode(hashlib.sha512(tarball).digest()).decode() != digest:
+        raise SystemExit(f"npm's {STD_NAME} {version} tarball does not match its integrity {hosted['dist']['integrity']}")
+    return tarball
+
+
+def std_npm_versions():
+    """npm's metadata of each `@rust2/std` version it holds, by version."""
+    url = f"https://registry.npmjs.org/{urllib.parse.quote(STD_NAME, safe='@')}"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": "application/json"}),
+                                    timeout=60) as response:
+            return json.load(response).get("versions", {})
+    except urllib.error.HTTPError as error:
+        if error.code != 404:
+            raise
+        return {}
+
+
+def std_web_compatible(previous, declarations, what, before):
+    """Fail unless each use of `previous`'s declarations that TypeScript accepted still type-checks
+    against `declarations`: `web_abi.mjs` writes those uses as checks inside the new module, so a
+    brand or private class keeps the identity a recompiled caller would see."""
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        (root / "previous.d.ts").write_bytes(previous)
+        script = Path(__file__).with_name("web_abi.mjs")
+        probes = subprocess.run(["deno", "run", "--no-config", "--frozen", f"--lock={script.with_suffix('.lock')}",
+                                 "--allow-read=previous.d.ts", str(script), "previous.d.ts"],
+                                cwd=root, check=True, stdout=subprocess.PIPE).stdout
+        (root / "candidate.ts").write_bytes(declarations + b"\n" + probes)
+        (root / "deno.json").write_text(json.dumps({"compilerOptions": {
+            "strict": True, "exactOptionalPropertyTypes": True, "lib": ["esnext", "dom"],
+        }}), encoding="utf-8")
+        result = subprocess.run(["deno", "check", "--config=deno.json", "--no-remote", "--no-npm", "candidate.ts"],
+                                cwd=root, capture_output=True)
+        if result.returncode:
+            raise SystemExit(f"{what} breaks the declarations of {before}, on its ABI's line:\n"
+                             + (result.stdout + result.stderr).decode())
+
+
+def std_built_at(base, tmp):
+    """Each language's std package as the builder at git ref `base` writes it from that tree, by
+    the directory it writes it in."""
     tree = tmp / "base"
     tree.mkdir()
-    paths = ["ffi/release", "ffi/runtime/std.h", "ffi/runtime/std.hpp", "LICENSE-APACHE", "LICENSE-MIT"]
+    paths = ["ffi/release", "ffi/runtime", "LICENSE-APACHE", "LICENSE-MIT"]
     tar = subprocess.run(["git", "archive", "--format=tar", base, "--", *paths], cwd=ROOT, check=True,
                          capture_output=True).stdout
     with tarfile.open(fileobj=io.BytesIO(tar)) as archive:
@@ -1232,24 +1486,63 @@ def std_built_at(base, language, tmp):
     built = subprocess.run([sys.executable, "-I", tree / "ffi/release/package.py", "std", "--out", tmp / "theirs"],
                            capture_output=True, encoding="utf-8")
     if built.returncode != 0:
-        raise SystemExit(f"the {language} std package at {base} does not build:\n{built.stderr}")
-    return Path(built.stdout.strip())
+        raise SystemExit(f"the std packages at {base} do not build:\n{built.stderr}")
+    return {Path(line).parent.name: Path(line) for line in built.stdout.splitlines()}
 
 
-def archive_members(a, b):
-    """Each file path below the top directory of two gzipped tarballs, with its bytes in each."""
+def package_files(a, b):
+    """Each file path of two packages, a gzipped tarball's below its top directory, a ZIP's (a wheel
+    or a nupkg), or a directory's, with its bytes in each."""
     def members(path):
+        if path.is_dir():
+            return {f.relative_to(path).as_posix(): f.read_bytes() for f in path.rglob("*") if f.is_file()}
+        if path.suffix != ".gz":
+            with zipfile.ZipFile(path) as archive:
+                return {name: archive.read(name) for name in archive.namelist() if not name.endswith("/")}
         with tarfile.open(path) as tar:
             return {m.name.split("/", 1)[-1]: tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()}
     a, b = members(a), members(b)
     return {path: (a.get(path), b.get(path)) for path in a.keys() | b.keys()}
 
 
-def std_published(repo):
-    """A C std package release in `repo` within the range a tagged export's C archive requires:
-    this checkout's version up to the next ABI's. One std.yml has not published, as while it is
-    queued or after it failed, would leave the archive uninstallable, so none in range fails. A
-    newer one serves, since std.yml's queue may skip a version a later push replaced."""
+def std_go_tag(version=None):
+    """The git tag that publishes `version` of the Go std module, this checkout's by default:
+    its directory, which the `go-import` page names, and the version."""
+    return f"{STD_GO_DIR}/v{version or std_version('go')}"
+
+
+def std_published_go():
+    """The Go std module at this checkout's version, as Go's module mirror serves it to a tagged
+    export's consumers. Unlike the other languages' range, it must be that version: Go resolves a
+    requirement's own go.mod even where a newer one is selected, so a version no std release
+    published would leave the module unresolvable. The mirror, not the tag, is the check: it serves
+    the version only once the tag exists and rust2.kixel.ai's page names it."""
+    version = std_version("go")
+    url = f"{STD_GO_PROXY}/{STD_GO}/@v/v{version}.info"
+    try:
+        with urllib.request.urlopen(url, timeout=60):
+            return f"{STD_GO} v{version}"
+    except urllib.error.HTTPError as error:
+        if error.code not in (404, 410):
+            raise
+    raise SystemExit(f"{STD_GO_PROXY} does not serve {STD_GO} v{version}, which this export's Go module requires: "
+                     f"check that https://{STD_GO}?go-get=1 serves its go-import page and that std.yml tagged "
+                     f"{std_go_tag()} from rust2's release branch, re-running its Go job if not, then this one")
+
+
+def std_published(repo, languages=("c", "python", "swift")):
+    """Each of `languages`' std package published within what a tagged export's package requires:
+    for C, Python, and Swift, this checkout's version up to the next ABI's. One std.yml has not
+    published, as while it is queued or after it failed, would leave the export's package
+    uninstallable, so none in range fails. A newer one serves, since a std release publishes
+    only the version the release branch holds."""
+    checks = {"c": lambda: std_published_c(repo), "python": std_published_python, "swift": std_published_swift,
+              "go": std_published_go}
+    return [checks[language]() for language in languages]
+
+
+def std_published_c(repo):
+    """The C std package's release in `repo` that a tagged export's C archive takes."""
     low, high = std_requirement(std_version("c"))
     low, high = version_key(low), version_key(high)
     releases = json.loads(output("gh", "api", "--paginate", "--slurp", f"repos/{repo}/releases"))
@@ -1260,10 +1553,59 @@ def std_published(repo):
         if low <= version_key(version) < high and f"rust2-std-{version}.tar.gz" in {a["name"] for a in release["assets"]}:
             return release["tag_name"]
     raise SystemExit(f"{repo} has released no C std package from {std_version('c')} below {std_requirement(std_version('c'))[1]}, "
-                     f"which this export's C archive requires: re-run the failed std.yml run on {repo}'s main, then this one")
+                     f"which this export's C archive requires: release it from {repo}'s release branch, or re-run std.yml's failed run there, then this one")
+
+
+def pypi_files(project):
+    """Each file PyPI hosts for `project`, yanked or not, as PyPI takes no name twice: by its name,
+    its SHA-256 and whether it is yanked, from its simple index."""
+    body = fetch_found(f"https://pypi.org/simple/{project}/", {"Accept": "application/vnd.pypi.simple.v1+json"})
+    files = json.loads(body)["files"] if body is not None else []
+    return {f["filename"]: (f["hashes"].get("sha256"), bool(f.get("yanked"))) for f in files}
+
+
+def std_published_python():
+    """The Python std package's version on PyPI that a tagged export's wheels take."""
+    version = std_version("python")
+    low, high = (version_key(v) for v in std_requirement(version))
+    for name in sorted(name for name, (_, yanked) in pypi_files(STD_PYTHON).items() if not yanked):
+        found = re.fullmatch(r"rust2_std-([0-9.]+)-py3-none-any\.whl", name)
+        if found and SEMVER.fullmatch(found.group(1)) and low <= version_key(found.group(1)) < high:
+            return f"{STD_PYTHON} {found.group(1)} on PyPI"
+    raise SystemExit(f"PyPI holds no {STD_PYTHON} from {version} below {std_requirement(version)[1]}, which this "
+                     f"export's wheels require: release it from rust2's release branch, or re-run std.yml's failed run there, then this one")
+
+
+def std_published_swift():
+    """The Swift std package's tag in its repository that a tagged export's Package.swift takes."""
+    version = std_version("swift")
+    low, high = (version_key(v) for v in std_requirement(version))
+    listing = output("git", "ls-remote", "--tags", f"https://github.com/{STD_SWIFT_REPO}.git")
+    for tag in sorted({line.split("refs/tags/", 1)[1].removesuffix("^{}") for line in listing.splitlines() if "refs/tags/" in line}):
+        if SEMVER.fullmatch(tag) and low <= version_key(tag) < high:
+            return f"{STD_SWIFT_REPO} {tag}"
+    raise SystemExit(f"{STD_SWIFT_REPO} holds no tag from {version} below {std_requirement(version)[1]}, which this "
+                     f"export's Swift package requires: release it from rust2's release branch, or re-run std.yml's failed run there, then this one")
+
+
+def std_pypi(wheel):
+    """`new` if PyPI lacks the Python std package's `wheel`, which std.yml then uploads, or
+    `published` if it hosts the same bytes; PyPI hosting other bytes under its name fails, as a
+    published version never changes."""
+    hosted = pypi_files(STD_PYTHON)
+    wheel = Path(wheel)
+    if wheel.name not in hosted:
+        return "new"
+    if hosted[wheel.name][0] != hashlib.sha256(wheel.read_bytes()).hexdigest():
+        raise SystemExit(f"PyPI hosts another {wheel.name}: bump the Python std package's patch in {STD_VERSIONS}")
+    return "published"
 
 
 STD_C = "rust2_std"
+STD_PYTHON = "rust2-std"
+# The oldest CPython the Python std package supports, which every export's extension's floor
+# is at least.
+STD_PYTHON_FLOOR = 11
 
 
 def std_c(out):
@@ -1328,11 +1670,379 @@ unset(_{STD_C}_prefix)
         return pack(root, out / "c" / f"{name}.tar.gz", ZIP_EPOCH, set())
 
 
+def std_swift(out):
+    """rust2-std's Swift package, `<package>-<version>.tar.gz`, holding the package directory std.yml
+    pushes to its repository: the module `Rust2Std` over std.h's clang module, `CRust2Std`."""
+    version = std_version("swift")
+    with tempfile.TemporaryDirectory() as raw:
+        root = Path(raw) / STD_SWIFT_PACKAGE
+        for path, source in STD_FILES["swift"].items():
+            (root / path).parent.mkdir(parents=True, exist_ok=True)
+            (root / path).write_bytes(source.read_bytes().replace(b"\r\n", b"\n"))
+        for license in ("LICENSE-APACHE", "LICENSE-MIT"):
+            (root / license).write_bytes((ROOT / license).read_bytes().replace(b"\r\n", b"\n"))
+        # std.h's module, by the path an export's header includes it at, which SwiftPM adds to
+        # the search path of each target depending on the package, so that header shares it.
+        modulemap = (RUNTIME / "module.modulemap").read_text(encoding="utf-8")
+        if '\theader "std.h"\n' not in modulemap:
+            raise SystemExit(f"{RUNTIME / 'module.modulemap'} declares no header \"std.h\" to move under rust2/")
+        (root / "Sources/CRust2Std/include/module.modulemap").write_text(
+            modulemap.replace('\theader "std.h"\n', '\theader "rust2/std.h"\n'), newline="\n", encoding="utf-8")
+        # SwiftPM builds a C target from at least one source.
+        (root / "Sources/CRust2Std/std.c").write_text("// std.h declares types alone.\n", newline="\n", encoding="utf-8")
+        platforms = ", ".join(f'.{SWIFTPM_PLATFORMS[p]}("{v}")' for p, v in SWIFT_PLATFORMS.items())
+        (root / "Package.swift").write_text(f'''// swift-tools-version: 6.2
+// rust2-std's Swift, {version}: the types every rust2 export's Swift package shares, over std.h's
+// C types. Generated by rust2-ffi's release builder from https://github.com/kixel-ai/rust2.
+import PackageDescription
+
+let package = Package(
+    name: "{STD_SWIFT_MODULE}",
+    platforms: [{platforms}],
+    products: [.library(name: "{STD_SWIFT_MODULE}", targets: ["{STD_SWIFT_MODULE}"])],
+    targets: [
+        .target(name: "CRust2Std"),
+        .target(name: "{STD_SWIFT_MODULE}", dependencies: ["CRust2Std"]),
+    ]
+)
+''', newline="\n", encoding="utf-8")
+        (out / "swift").mkdir(parents=True, exist_ok=True)
+        return pack(root, out / "swift" / f"{STD_SWIFT_PACKAGE}-{version}.tar.gz", ZIP_EPOCH, set())
+
+
+# The NuGet package of rust2-std's C# runtime, and the frameworks its assembly is built for:
+# .NET 10's, whose callbacks are `UnmanagedCallersOnly` methods, and .NET Standard 2.1's, Unity's,
+# whose are kept delegates, which IL2CPP compiles; NuGet gives each consumer the nearest.
+STD_CSHARP = "Rust2.Std"
+STD_FRAMEWORKS = {"net10.0": ".NETCoreApp10.0", "netstandard2.1": ".NETStandard2.1"}
+
+
+def std_csharp(out):
+    """The C# std package, `Rust2.Std.<version>.nupkg`: rust2-std's C# runtime, `std.cs`, as the assembly
+    `Rust2.Std` for each of `STD_FRAMEWORKS`, which every rust2 export's C# references."""
+    version = std_version("csharp")
+    abi, _ = std_parts("csharp", version)
+    source = STD_FILES["csharp"]["std.cs"]
+    declared = re.search(r"^\tpublic static readonly uint Abi = ([0-9]+);$", source.read_text(encoding="utf-8"), re.M)
+    if declared is None or int(declared.group(1)) != abi:
+        raise SystemExit(f"{source} holds std ABI {declared and declared.group(1)}, and std.h {abi}")
+    url = "https://github.com/kixel-ai/rust2"
+    description = "rust2-std's C# runtime, which every rust2 export's C# binding references"
+    entries = {}
+    with tempfile.TemporaryDirectory() as raw:
+        work = Path(raw)
+        # The assembly's version is the ABI's line alone, so a binding built against one patch
+        # binds to any other; the file's and the informational version are the package's.
+        info = work / "AssemblyInfo.cs"
+        info.write_text(f"""[assembly: System.Reflection.AssemblyVersion("0.{abi}.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("{version}.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("{version}")]
+[assembly: System.Reflection.AssemblyProduct("{STD_CSHARP}")]
+[assembly: System.Reflection.AssemblyDescription("{description}")]
+""", newline="\n", encoding="utf-8")
+        shutil.copy(source, work / "std.cs")
+        for framework in STD_FRAMEWORKS:
+            dll = work / framework / f"{STD_CSHARP}.dll"
+            dll.parent.mkdir()
+            csharp_compile(framework, dll, [work / "std.cs", info], work)
+            for built in (dll, dll.with_suffix(".xml")):
+                entries[f"lib/{framework}/{built.name}"] = built.read_bytes()
+    # In LF, as git holds them, which a checkout with `core.autocrlf` would not give.
+    for license in ("LICENSE-APACHE", "LICENSE-MIT"):
+        entries[license] = (ROOT / license).read_bytes().replace(b"\r\n", b"\n")
+    groups = "".join(f'      <group targetFramework="{moniker}" />\n' for moniker in STD_FRAMEWORKS.values())
+    nuspec = f"""<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
+  <metadata>
+    <id>{STD_CSHARP}</id>
+    <version>{version}</version>
+    <authors>kixel-ai</authors>
+    <license type="expression">MIT OR Apache-2.0</license>
+    <projectUrl>{url}</projectUrl>
+    <repository type="git" url="{url}.git" />
+    <description>{description}.</description>
+    <tags>rust ffi rust2</tags>
+    <dependencies>
+{groups}    </dependencies>
+  </metadata>
+</package>
+"""
+    # What NuGet writes beside the nuspec: the package's parts' types, and the nuspec's relationship.
+    # A part with no extension, such as a license's, which no `Default` reaches, is typed by name.
+    overrides = "".join(f'  <Override PartName="/{name}" ContentType="application/octet" />\n'
+                        for name in sorted(entries) if "." not in name.rsplit("/", 1)[-1])
+    types = f"""<?xml version="1.0" encoding="utf-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml" />
+  <Default Extension="nuspec" ContentType="application/octet" />
+  <Default Extension="dll" ContentType="application/octet" />
+  <Default Extension="xml" ContentType="application/octet" />
+{overrides}</Types>
+"""
+    rels = f"""<?xml version="1.0" encoding="utf-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Type="http://schemas.microsoft.com/packaging/2010/07/manifest" Target="/{STD_CSHARP}.nuspec" Id="R0" />
+</Relationships>
+"""
+    files = [("_rels/.rels", rels.encode()), (f"{STD_CSHARP}.nuspec", nuspec.encode()), *sorted(entries.items()),
+             ("[Content_Types].xml", types.encode())]
+    (out / "csharp").mkdir(parents=True, exist_ok=True)
+    path = out / "csharp" / f"{STD_CSHARP}.{version}.nupkg"
+    backend.write_zip(path, [(name, data, 0o644) for name, data in files], ZIP_EPOCH)
+    return path
+
+
+def csharp_compile(framework, dll, sources, root):
+    """`sources` compiled by Roslyn into `dll` for `framework`, with its XML docs, warnings as errors,
+    the same bytes from the same compiler wherever `root`, which holds them, is."""
+    dotnet = shutil.which("dotnet")
+    if dotnet is None:
+        raise SystemExit("the C# std package needs the .NET SDK's dotnet on PATH, as the dev shell puts it")
+    sdk = Path(dotnet).resolve().parent
+    def newest(pattern):
+        found = sorted(sdk.glob(pattern), key=lambda p: [int(n) for n in re.findall(r"[0-9]+", p.relative_to(sdk).as_posix())])
+        if not found:
+            raise SystemExit(f"the .NET SDK at {sdk} holds no {pattern}")
+        return found[-1]
+    csc = newest("sdk/*/Roslyn/bincore/csc.dll")
+    if framework == "net10.0":
+        refs, flags = newest("packs/Microsoft.NETCore.App.Ref/*/ref/net10.0"), ["-define:NET"]
+    else:
+        refs = os.environ.get("NETSTANDARD_REF")
+        if not refs:
+            raise SystemExit("the C# std package needs NETSTANDARD_REF, .NET Standard 2.1's reference assemblies, as the dev shell sets")
+        refs, flags = Path(refs), ["-langversion:9"]
+    run("dotnet", "exec", csc, "-nologo", "-noconfig", "-nostdlib", "-unsafe", "-nullable:enable", "-warnaserror", "-optimize",
+        "-deterministic", "-debug-", f"-pathmap:{root}=/_/", "-target:library", *flags,
+        *(f"-r:{ref}" for ref in sorted(refs.glob("*.dll"))), f"-out:{dll}", f"-doc:{dll.with_suffix('.xml')}", *sources,
+        env={**os.environ, "DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1"})
+
+
+STD_DART = "rust2_std"
+
+
+def std_dart(out):
+    """The Dart std package, the directory `rust2_std` pub publishes: rust2-std's types for
+    Dart, which every export's Dart package imports, for every target."""
+    version = std_version("dart")
+    root = out / "dart" / STD_DART
+    if root.exists():
+        shutil.rmtree(root)
+    # In LF, as git holds them, which a checkout with `core.autocrlf` would not give.
+    for path, source in STD_FILES["dart"].items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_bytes(source.read_bytes().replace(b"\r\n", b"\n"))
+    # pub takes a license from a file named LICENSE alone, so it holds both.
+    licenses = [(ROOT / name).read_text(encoding="utf-8").replace("\r\n", "\n").strip()
+                for name in ("LICENSE-MIT", "LICENSE-APACHE")]
+    (root / "LICENSE").write_text("\n\n".join(licenses) + "\n", newline="\n", encoding="utf-8")
+    (root / "pubspec.yaml").write_text(f"""name: {STD_DART}
+description: rust2-std's types for Dart, which every Dart binding rust2-ffi generates shares, so two in one app agree on them.
+version: {version}
+repository: https://github.com/kixel-ai/rust2
+
+environment:
+  sdk: ^3.10.0
+""", newline="\n", encoding="utf-8")
+    (root / "README.md").write_text(f"""# {STD_DART}
+
+rust2-std's types for Dart: Rust's values that no Dart type holds exactly, such as `U64`,
+`RustDuration`, and `PathBuf`. Every Dart binding rust2-ffi generates imports and exports
+them, so two in one app agree on them. `package:{STD_DART}/ffi.dart` holds the C layouts
+and conversions a generated binding uses.
+""", newline="\n", encoding="utf-8")
+    return root
+
+
+def std_python(out):
+    """The Python std package, `rust2_std-<version>-py3-none-any.whl`: rust2-std's Python types, the
+    typed package `rust2_std`, which every export's wheel requires."""
+    version = std_version("python")
+    info = f"rust2_std-{version}.dist-info"
+    # In LF, as git holds them, which a checkout with `core.autocrlf` would not give.
+    files = {path: (source.read_bytes().replace(b"\r\n", b"\n"), 0o644) for path, source in STD_FILES["python"].items()}
+    # PEP 561's marker, without which mypy and pyright skip an installed package.
+    files["rust2_std/py.typed"] = (b"", 0o644)
+    for license in ("LICENSE-APACHE", "LICENSE-MIT"):
+        files[f"{info}/licenses/{license}"] = ((ROOT / license).read_bytes().replace(b"\r\n", b"\n"), 0o644)
+    files[f"{info}/METADATA"] = (("\n".join([
+        "Metadata-Version: 2.4",
+        f"Name: {STD_PYTHON}",
+        f"Version: {version}",
+        "Summary: rust2-std's Python types, which every rust2 export's Python module shares",
+        "License-Expression: MIT OR Apache-2.0",
+        "License-File: LICENSE-APACHE",
+        "License-File: LICENSE-MIT",
+        "Project-URL: Repository, https://github.com/kixel-ai/rust2",
+        f"Requires-Python: >=3.{STD_PYTHON_FLOOR}",
+    ]) + "\n\n").encode(), 0o644)
+    files[f"{info}/WHEEL"] = (b"Wheel-Version: 1.0\nGenerator: rust2-ffi\nRoot-Is-Purelib: true\nTag: py3-none-any\n", 0o644)
+    (out / "python").mkdir(parents=True, exist_ok=True)
+    path = out / "python" / f"rust2_std-{version}-py3-none-any.whl"
+    seal(path, files, ZIP_EPOCH)
+    return path
+
+
 def std_requirement(version):
     """The std versions an export's package takes: `version`'s, up to the end of its line by Cargo's
     compatibility, which is its ABI's: a std package's versions are `0.<ABI>.<patch>`."""
     major, minor, patch = (int(part) for part in compat_version(version).split("-")[0].split("."))
     return version, f"{major + 1}.0.0" if major else f"0.{minor + 1}.0" if minor else f"0.0.{patch + 1}"
+
+
+# The Kotlin std package's Maven coordinates, under the namespace Kixel holds on Central, whose
+# classes are the package `rust2.std`.
+STD_MAVEN_GROUP = "ai.kixel"
+STD_MAVEN_ARTIFACT = "rust2-std"
+STD_MAVEN_URL = "https://github.com/kixel-ai/rust2"
+# Where Central's published files are read: Google's mirror, as bindings.yml's Gradle builds
+# read them, since repo1.maven.org blocks some runners' IPs for hours with a 404 or a 429.
+CENTRAL = "https://maven-central.storage-download.googleapis.com/maven2"
+
+
+def std_kotlin_licenses():
+    """The licenses every Kotlin std jar carries, in LF, as git holds them."""
+    return [(f"META-INF/{license}", (ROOT / license).read_bytes().replace(b"\r\n", b"\n"), 0o644)
+            for license in ("LICENSE-APACHE", "LICENSE-MIT")]
+
+
+def std_kotlin_sources():
+    """The Kotlin std package's sources jar's entries, in LF, as git holds them, which a checkout
+    with `core.autocrlf` would not give."""
+    entries = [(path, source.read_bytes().replace(b"\r\n", b"\n"), 0o644)
+               for path, source in sorted(STD_FILES["kotlin"].items())]
+    return [*entries, *std_kotlin_licenses()]
+
+
+def std_kotlin(out):
+    """The Kotlin std package's sources jar, `rust2-std-<version>-sources.jar`, which publishing
+    ships beside its classes, and which stands for the package where its versions are checked, as
+    its classes' bytes change with the compiler, and its version's never may once published."""
+    (out / "kotlin").mkdir(parents=True, exist_ok=True)
+    path = out / "kotlin" / f"{STD_MAVEN_ARTIFACT}-{std_version('kotlin')}-sources.jar"
+    write_zip(path, std_kotlin_sources(), ZIP_EPOCH)
+    return path
+
+
+def std_kotlin_pom(version):
+    """The Kotlin std package's POM, with the facts Central requires, depending only on Kotlin's
+    standard library."""
+    fields = [
+        ("modelVersion", "4.0.0"), ("groupId", STD_MAVEN_GROUP), ("artifactId", STD_MAVEN_ARTIFACT),
+        ("version", version), ("packaging", "jar"), ("name", STD_MAVEN_ARTIFACT),
+        ("description", "rust2-std's Kotlin types, which every rust2 export's Kotlin binding shares"),
+        ("url", STD_MAVEN_URL),
+        ("licenses", [("license", [("name", name), ("url", url)])
+                      for name, url in maven_licenses({"license": "MIT OR Apache-2.0"})]),
+        ("developers", [("developer", list(d.items())) for d in maven_developers({"authors": [], "repository": STD_MAVEN_URL})]),
+        ("scm", [("url", STD_MAVEN_URL), ("connection", f"scm:git:{STD_MAVEN_URL}.git"),
+                 ("developerConnection", f"scm:git:{STD_MAVEN_URL}.git")]),
+        ("dependencies", [("dependency", [("groupId", "org.jetbrains.kotlin"), ("artifactId", "kotlin-stdlib"),
+                                          ("version", f"{KOTLIN_API}.0"), ("scope", "compile")])]),
+    ]
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
+            'xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">\n'
+            + "".join(xml(tag, value) for tag, value in fields) + "</project>\n")
+
+
+def std_kotlin_classes(sources, classes):
+    """Compile the Kotlin std package's `sources` into `classes`, as an export's are: against
+    android.jar alone, so they name no API Android lacks, for the JVM bytecode every D8 reads."""
+    run("kotlinc", "-Werror", "-no-jdk", "-no-reflect", "-language-version", KOTLIN_API, "-api-version", KOTLIN_API,
+        "-jvm-target", JVM_TARGET, "-module-name", f"{STD_MAVEN_GROUP}.{STD_MAVEN_ARTIFACT}", "-cp", android_jar(),
+        *sources, "-d", classes)
+
+
+def std_maven(out, local):
+    """The Kotlin std package as a Maven repository under `out`, as Central serves it and an
+    export's consumers resolve it: its classes, sources, and javadoc jars, its POM, each file's
+    MD5 and SHA-1, and, for a `local` repository a consumer resolves from, the artifact's
+    metadata, which a version range resolves through: Central writes its own, and a bundle
+    uploaded to it carries none. Returns the repository's root."""
+    version = std_version("kotlin")
+    name = f"{STD_MAVEN_ARTIFACT}-{version}"
+    base = Path(out).resolve().joinpath(*STD_MAVEN_GROUP.split("."), STD_MAVEN_ARTIFACT)
+    if base.exists():
+        shutil.rmtree(base)
+    (base / version).mkdir(parents=True)
+    with tempfile.TemporaryDirectory() as raw:
+        classes = Path(raw)
+        std_kotlin_classes([STD_FILES["kotlin"][path] for path in sorted(STD_FILES["kotlin"])], classes)
+        compiled = [(p.relative_to(classes).as_posix(), p.read_bytes(), 0o644)
+                    for p in sorted(classes.rglob("*")) if p.is_file()]
+    readme = (f"# {STD_MAVEN_ARTIFACT} {version}\n\nThe API's documentation is the KDoc in {name}-sources.jar,\n"
+              "which an IDE shows beside the classes.\n").encode()
+    files = {f"{name}.pom": std_kotlin_pom(version).encode()}
+    for file, entries in ((f"{name}.jar", [*compiled, *std_kotlin_licenses()]),
+                          (f"{name}-sources.jar", std_kotlin_sources()),
+                          (f"{name}-javadoc.jar", [("README.md", readme, 0o644)])):
+        sink = io.BytesIO()
+        write_zip(sink, entries, ZIP_EPOCH)
+        files[file] = sink.getvalue()
+    for file, data in sorted(files.items()):
+        (base / version / file).write_bytes(data)
+        for algorithm in ("md5", "sha1"):
+            (base / version / f"{file}.{algorithm}").write_text(hashlib.new(algorithm, data).hexdigest(), encoding="utf-8")
+    if local:
+        (base / "maven-metadata.xml").write_text(maven_metadata(STD_MAVEN_GROUP, STD_MAVEN_ARTIFACT, version), encoding="utf-8")
+    return Path(out).resolve()
+
+
+def maven_metadata(group, artifact, version):
+    """The metadata a Maven repository lists an artifact's versions in, which a range resolves
+    through: Central writes its own, and a local repository needs this one."""
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<metadata>\n'
+            + xml("groupId", group) + xml("artifactId", artifact)
+            + xml("versioning", [("latest", version), ("release", version), ("versions", [("version", version)])])
+            + "</metadata>\n")
+
+
+def std_central():
+    """`new` if Central serves no POM of this checkout's Kotlin std package's version, which
+    std.yml then builds and publishes, or else `published`: its classes, which a newer compiler
+    would compile to other bytes, are never rebuilt once published."""
+    version = std_version("kotlin")
+    path = "/".join([*STD_MAVEN_GROUP.split("."), STD_MAVEN_ARTIFACT, version, f"{STD_MAVEN_ARTIFACT}-{version}.pom"])
+    # Central itself too, as Google's mirror lags it by hours.
+    found = any(fetch_found(f"{host}/{path}") is not None for host in (CENTRAL, "https://repo1.maven.org/maven2"))
+    return "published" if found else "new"
+
+
+def std_central_published():
+    """The Kotlin std package's version on Central a tagged export's Maven package takes, from
+    this checkout's to the next ABI's, or else fail, as one std.yml has not published would leave
+    the package unresolvable."""
+    version = std_version("kotlin")
+    low, high = std_requirement(version)
+    path = "/".join([*STD_MAVEN_GROUP.split("."), STD_MAVEN_ARTIFACT, "maven-metadata.xml"])
+    metadata = fetch_found(f"{CENTRAL}/{path}") or b""
+    for found in sorted(re.findall(rb"<version>([^<]+)</version>", metadata), reverse=True):
+        found = found.decode()
+        if SEMVER.fullmatch(found) and version_key(low) <= version_key(found) < version_key(high):
+            return f"{STD_MAVEN_GROUP}:{STD_MAVEN_ARTIFACT}:{found} on Central"
+    raise SystemExit(f"Central serves no {STD_MAVEN_GROUP}:{STD_MAVEN_ARTIFACT} from {version} below {high}, which "
+                     f"this export's Maven package requires: release it from rust2's release branch, or re-run std.yml's failed run there, then this one")
+
+
+def fetch_found(url, headers=None):
+    """The body at `url`, or None if it is not found."""
+    request = urllib.request.Request(url, headers={"User-Agent": "rust2-ffi-release", **(headers or {})})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            return response.read()
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None
+        raise SystemExit(f"{url} answered {error.code}: re-run once it answers")
+    except urllib.error.URLError as error:
+        raise SystemExit(f"{url} is unreachable ({error.reason}): re-run once it answers")
+
+
+# What writes each language's std package under a directory, in a directory of its language's
+# name, returning its path.
+STD_PACKAGES = {"c": std_c, "csharp": std_csharp, "dart": std_dart, "kotlin": std_kotlin, "python": std_python,
+                "swift": std_swift}
 
 
 def nm_symbols(listing):
@@ -1561,10 +2271,11 @@ def c_archive(info, manifest, export_dir, target, out):
     with tempfile.TemporaryDirectory() as raw:
         raw = Path(raw)
         root = raw / name
-        # rust2-std's headers are the std package's, which every export's shares.
-        std_headers = {export_dir / path for path in STD_FILES["c"]}
+        # rust2-std's headers are the std package's, which every export's shares, and so is
+        # Swift's module map of std.h beside them. A family prefixed `rust2` keeps its own there.
+        std_files = {export_dir / path for path in STD_FILES["c"]} | {export_dir / "include/rust2/module.modulemap"}
         shutil.copytree(export_dir / "include", root / "include",
-                        ignore=lambda at, names: [n for n in names if Path(at) / n in std_headers])
+                        ignore=lambda at, names: [n for n in names if Path(at) / n in std_files])
         with contextlib.suppress(OSError):
             (root / "include/rust2").rmdir()
         for path in licenses(info):
@@ -1808,12 +2519,61 @@ def exporter(manifest, features, *args):
     for target in (str(a) for a in args):
         if target in RN_ANDROID_TARGETS:
             env.update(android_toolchain(target, ANDROID_API))
+    rust2_ffi("--manifest-path", manifest, *args, *cargo, env=env)
+
+
+def rust2_ffi(*args, env=None):
+    """Run rust2-ffi from this checkout with `args`."""
     # Under mbx's shim (the dev shell's), the exporter runs without the $CARGO `cargo run` hands it,
     # which names the cargo the shim chains to, so its checks would compile every crate uncached.
     # Outside it, as on macOS's runners, /usr/bin/env would drop the nightly's library paths.
     uncached = ["--config", "target.'cfg(all())'.runner=['env','-u','CARGO']"] if os.environ.get("RUST2_CARGO_SHIM") else []
-    run("cargo", "run", "--locked", "--release", "--quiet", *uncached, "--", "--manifest-path", manifest,
-        *args, *cargo, cwd=ROOT / "ffi", env=env)
+    run("cargo", "run", "--locked", "--release", "--quiet", *uncached, "--", *args, cwd=ROOT / "ffi", env=env)
+
+
+# The npm package every web and React Native binding imports what each export shares from,
+# which rust2 publishes at its own version in `std.json` (README.md's std packages). A JSR
+# package imports it from npm too, so a Deno app holds one copy of it whichever registry each
+# binding came from.
+STD_NAME = "@rust2/std"
+
+
+def std_package(out):
+    """`@rust2/std` as this checkout holds it, which `rust2-ffi --std` writes, in `out`: its npm
+    tarball, beside the package as `npm/`. A binding's consumers install it, so they check the
+    binding against the `@rust2/std` it was generated with, whether or not npm holds that
+    version yet."""
+    out = Path(out).resolve()
+    if out.exists():
+        shutil.rmtree(out)
+    written = out / "written"
+    rust2_ffi("--std", written)
+    npm = out / "npm"
+    shutil.copytree(written / "web", npm)
+    shutil.rmtree(written)
+    manifest = json.loads((npm / "package.json").read_text(encoding="utf-8"))
+    if manifest["name"] != STD_NAME or manifest["version"] != std_version("web"):
+        raise SystemExit(f"rust2-ffi --std wrote {manifest['name']} {manifest['version']}, not {STD_NAME} {std_version('web')}")
+    packed = output("npm", "pack", "--silent", "--pack-destination", out, cwd=npm).strip()
+    if not (out / packed).is_file():
+        raise SystemExit(f"npm pack wrote no {packed}")
+    return out / packed
+
+
+def std_tarball(dist):
+    """The `@rust2/std` tarball a build packed into `dist/std`."""
+    tarballs = list((Path(dist) / "std").glob("*.tgz"))
+    if len(tarballs) != 1:
+        raise SystemExit(f"{dist}/std holds {len(tarballs)} npm tarballs of {STD_NAME}")
+    return tarballs[0]
+
+
+def jsr_imports(ts, dependencies):
+    """The TypeScript module `ts` importing each of the npm `dependencies` from npm, as a JSR
+    package names it, `npm:<name>@<range>`: the same module a Deno app's npm bindings import."""
+    for name, spec in dependencies.items():
+        ts = ts.replace(f'from "{name}";', f'from "npm:{name}@{spec}";')
+    return ts
 
 
 def version_key(version):
@@ -2255,10 +3015,10 @@ def tar_diff(one, two):
 
 
 def same(first, second):
-    """Fail unless two builds' wheels, sdist, static libraries, C archives, Dart libraries, Android libraries and their symbols, desktop JVM libraries, SBOMs, Maven repository, and npm tarballs, the Go module's included, are the same bytes, naming what differs."""
+    """Fail unless two builds' wheels, sdist, static libraries, C archives, Dart libraries, Android libraries and their symbols, desktop JVM libraries, SBOMs, Maven repository, and npm tarballs, `@rust2/std`'s included, the Go module's included, are the same bytes, naming what differs."""
     found = {}
     patterns = ("wheels/*.whl", "sdist/*.tar.gz", "static/*/*.a", "react-native/*/*.a", "go/*.a", "c/*.tar.gz", "c/*.zip", "dart/*",
-                "android/*/*.so", "android-symbols/*/*.so", "symbols/*.zip", "jvm/*/*", "maven/**/*.*", "*.tgz", "*.cdx.json")
+                "android/*/*.so", "android-symbols/*/*.so", "symbols/*.zip", "jvm/*/*", "maven/**/*.*", "*.tgz", "std/*.tgz", "*.cdx.json")
     for root in (Path(first), Path(second)):
         found[root] = {p.relative_to(root).as_posix(): p for pattern in patterns for p in root.glob(pattern) if p.is_file()}
     names = sorted(found[Path(first)])
@@ -2516,6 +3276,9 @@ def build(args):
         # And React Native's, the C ABI alone, which its npm tarball's attestation names.
         if args.react_native and any(t in RN_ANDROID_TARGETS for t in args.targets):
             (out / "react-native.cdx.json").write_bytes(sbom(info, export_dir / "Cargo.toml", None))
+            # And the `@rust2/std` its package depends on, which `react-native` packs beside it
+            # on macOS, whose checkout lacks the exporter.
+            std_package(out / "std")
     # The generated sources, for the Swift package, the Go module, and the hosts' agreement.
     # Text this writes is LF on every host, as the jobs reading it compare bytes.
     for part in ("include", "swift", "python", "go", "kotlin", "dart", "csharp", "react-native"):
@@ -2620,7 +3383,10 @@ def go_modules(info, export, libs, out):
     requires, archives = [], []
     for archive, platform in sorted(platforms.items()):
         link = links[archive]
-        native = f"{base}/internal/{platform}{suffix}"
+        # The release in the path, so each binding release requires its own archives alone: Go
+        # keeps the highest version of one module any requirement names, so a downgraded binding
+        # would otherwise link the newer archives a tidied go.mod still requires.
+        native = f"{base}/internal/{version}/{platform}{suffix}"
         requires.append(f"\t{native} {version}\n")
         constraint = " && ".join(link["tags"].split(","))
         files[f"rt/link_{platform}.go"] = f'//go:build {constraint}\n\npackage rt\n\nimport _ "{native}"\n'.encode()
@@ -2628,8 +3394,25 @@ def go_modules(info, export, libs, out):
         native_files = {**notices, "go.mod": f"module {native}\n\ngo 1.24\n".encode(), "archive.go": source.encode(),
                         archive: (libs / archive).read_bytes()}
         archives.append(write_go_module(native, version, native_files, out, info["epoch"]))
-    # Each archive module is a direct dependency, released at the binding's version.
-    files["go.mod"] = files["go.mod"].rstrip() + ("\n\nrequire (\n" + "".join(requires) + ")\n").encode()
+    # Each archive module is a direct dependency, at its one version, the binding's, and so is
+    # rust2-std's, at this checkout's version, which std.yml tagged first and a tagged build
+    # checks for.
+    mod = files["go.mod"].decode()
+    # The export brings a go.mod in its own form to at least its checkout's requirement, which
+    # the block below states instead. A newer patch a caller pinned is one that check would not
+    # cover, so it fails here: the caller bumps the rust2 pin to a checkout holding it instead.
+    std = std_version("go")
+    abi, patch = std_parts("go", std)
+    pinned = re.search(rf"\nrequire {re.escape(STD_GO)} v{abi}\.(0|[1-9][0-9]*)\.0\n", mod)
+    if pinned:
+        if int(pinned[1]) > patch:
+            raise SystemExit(f"the export's go.mod requires {STD_GO} v{abi}.{pinned[1]}.0, newer than this rust2 "
+                             f"checkout's v{std}: bump the rust2 pin to a checkout holding that version instead")
+        mod = mod.replace(pinned[0], "\n")
+    if STD_GO in mod:
+        raise SystemExit(f"the export's go.mod names {STD_GO} other than as this checkout's export writes it")
+    requires.append(f"\t{STD_GO} v{std}\n")
+    files["go.mod"] = (mod.rstrip() + "\n\nrequire (\n" + "".join(requires) + ")\n").encode()
     return [write_go_module(module, version, {**files, **notices}, out, info["epoch"]), *archives]
 
 
@@ -2670,6 +3453,8 @@ def consume_go(proxy, check, native):
         # After the check's files, which hold no module of their own.
         # Exports such as the api fixture use a bare module path, which Go accepts only locally.
         replacements = "".join(f"replace {name} => ../mod/{name}@{version}\n" for name, version in modules.items())
+        # rust2-std's Go module as this checkout has it, which the module mirror may not serve yet.
+        replacements += f"replace {STD_GO} => {(ROOT / STD_GO_DIR).as_posix()}\n"
         (consumer / "go.mod").write_text(f"module consumer\n\ngo 1.24\n\nrequire {module} {modules[module]}\n\n{replacements}",
                                          encoding="utf-8")
         env = {k: v for k, v in os.environ.items() if not k.startswith("CGO_") or k == "CGO_ENABLED"}
@@ -2873,12 +3658,15 @@ def dart_entry(lib, check, app):
 
 
 def dart_app(work, name, package, lib):
-    """A new app depending on the package by path, as on a hosted one."""
+    """A new app depending on the package by path, as on a hosted one, with the Dart std
+    package as this checkout makes it in place of pub.dev's."""
     app = Path(work) / name
     (app / "bin").mkdir(parents=True)
+    std = std_dart(Path(work) / f"{name}-std")
     (app / "pubspec.yaml").write_text(
         f"name: {name}\npublish_to: none\n\nenvironment:\n  sdk: ^3.10.0\n\n"
-        f"dependencies:\n  {lib}:\n    path: {json.dumps(Path(package).resolve().as_posix())}\n", encoding="utf-8")
+        f"dependencies:\n  {lib}:\n    path: {json.dumps(Path(package).resolve().as_posix())}\n\n"
+        f"dependency_overrides:\n  {STD_DART}:\n    path: {json.dumps(std.resolve().as_posix())}\n", encoding="utf-8")
     run("dart", "pub", "get", cwd=app, capture_output=True)
     return app
 
@@ -3171,6 +3959,11 @@ def consume_flutter(package, libs, lib, check, native, device):
         app = work / "consumer"
         run("flutter", "create", "--platforms", "android", "--empty", "--project-name", "consumer", "--org", "dev.rust2",
             app, capture_output=True)
+        # The Dart std package as this checkout makes it, in place of pub.dev's, which may not
+        # host it yet: written first, as adding the package resolves at once.
+        std = json.dumps(std_dart(work / "std").resolve().as_posix())
+        (app / "pubspec_overrides.yaml").write_text(f"dependency_overrides:\n  {STD_DART}:\n    path: {std}\n",
+                                                    encoding="utf-8")
         run("flutter", "pub", "add", lib, "--path", local_package(package, work / "package", served.url), cwd=app,
             capture_output=True)
         dart_check(lib, check, app / "lib")
@@ -3287,12 +4080,18 @@ def web_package(info, web_dir, wasm, scope, out):
     # The npm copy in the same artifact retains the function names for symbolized debugging.
     shutil.copy(wasm, npm / f"{lib}.wasm")
     (jsr / f"{lib}.wasm").write_bytes(jsr_wasm)
+    if manifest.get("dependencies"):
+        raise SystemExit(f"the export's package.json depends on {sorted(manifest['dependencies'])}: a web package has peers alone")
+    dependencies = manifest.get("peerDependencies", {})
+    if set(dependencies) != {STD_NAME}:
+        raise SystemExit(f"the export's package.json has the peers {sorted(dependencies)}, not {STD_NAME} alone")
     modules = []
     for path in sorted(web_dir.iterdir()):
         if path.name.endswith(".d.ts") or path.suffix == ".js":
             shutil.copy(path, npm)
         elif path.suffix == ".ts":
-            shutil.copy(path, jsr)
+            (jsr / path.name).write_text(jsr_imports(path.read_text(encoding="utf-8"), dependencies), newline="\n",
+                                         encoding="utf-8")
             modules.append(path.stem)
     if "index" not in modules:
         raise SystemExit(f"{web_dir} holds no web binding")
@@ -3552,9 +4351,13 @@ def xml_escape(text):
 
 
 def maven_dependencies(coroutines):
-    """The libraries the binding's classes need, as `(group, artifact, version)`."""
+    """The libraries the binding's classes need, as `(group, artifact, version)`: rust2-std's
+    Kotlin types from this checkout's version of its package within its ABI's line, as Maven's
+    range, which Gradle's metadata takes too."""
+    low, high = std_requirement(std_version("kotlin"))
     return [("org.jetbrains.kotlin", "kotlin-stdlib", f"{KOTLIN_API}.0"),
-            ("org.jetbrains.kotlinx", "kotlinx-coroutines-core", coroutines)]
+            ("org.jetbrains.kotlinx", "kotlinx-coroutines-core", coroutines),
+            (STD_MAVEN_GROUP, STD_MAVEN_ARTIFACT, f"[{low},{high})")]
 
 
 def pom(info, group, coroutines):
@@ -3596,28 +4399,35 @@ def android_manifest(namespace):
             f'\t<uses-sdk android:minSdkVersion="{ANDROID_API}" />\n</manifest>\n')
 
 
-def kotlin_classes(lib, export, module):
-    """The export's Kotlin compiled as an Android library's is, against android.jar and
-    kotlinx-coroutines, as a jar's entries, and the coroutines' version, which the POM requires.
-    A desktop JVM runs the same classes: they name no Android API, and `@FastNative`, which
-    android.jar alone holds, is an annotation the JVM never loads."""
+def android_jar():
+    """The android.jar of the SDK the Kotlin classes compile against."""
     sdk = os.environ.get("ANDROID_HOME")
     if not sdk:
-        raise SystemExit("compiling the Kotlin binding's classes needs the Android SDK: set ANDROID_HOME")
-    android_jar = Path(sdk) / "platforms" / f"android-{ANDROID_COMPILE_SDK}" / "android.jar"
-    if not android_jar.is_file():
-        raise SystemExit(f"{android_jar} is missing: install platforms;android-{ANDROID_COMPILE_SDK}")
+        raise SystemExit("compiling Kotlin classes needs the Android SDK: set ANDROID_HOME")
+    jar = Path(sdk) / "platforms" / f"android-{ANDROID_COMPILE_SDK}" / "android.jar"
+    if not jar.is_file():
+        raise SystemExit(f"{jar} is missing: install platforms;android-{ANDROID_COMPILE_SDK}")
+    return jar
+
+
+def kotlin_classes(lib, export, module):
+    """The export's Kotlin compiled as an Android library's is, against android.jar,
+    kotlinx-coroutines, and the rust2.std package the export wrote beside it, as a jar's
+    entries, holding none of rust2.std's, and the coroutines' version, which the POM requires.
+    A desktop JVM runs the same classes: they name no Android API, and `@FastNative`, which
+    android.jar alone holds, is an annotation the JVM never loads."""
     coroutines = os.environ.get("KOTLINX_COROUTINES")
     if not coroutines:
         raise SystemExit("compiling the Kotlin binding's classes needs kotlinx-coroutines-core-jvm's jar: set KOTLINX_COROUTINES")
     with zipfile.ZipFile(coroutines) as jar:
         version = jar.read("META-INF/kotlinx_coroutines_core.version").decode().strip()
     with tempfile.TemporaryDirectory() as raw:
-        classes = Path(raw)
+        std, classes = Path(raw) / "std", Path(raw) / "classes"
+        std_kotlin_classes([Path(export) / "kotlin" / path for path in sorted(STD_FILES["kotlin"])], std)
         # Android's library alone, no JDK's, as an Android build compiles; and moq's Kotlin
         # outgrows the 512 MiB heap kotlinc's launcher defaults to.
         run("kotlinc", "-Werror", "-no-jdk", "-no-reflect", "-language-version", KOTLIN_API, "-api-version", KOTLIN_API,
-            "-jvm-target", JVM_TARGET, "-module-name", module, "-cp", os.pathsep.join([str(android_jar), coroutines]),
+            "-jvm-target", JVM_TARGET, "-module-name", module, "-cp", os.pathsep.join([str(android_jar()), coroutines, str(std)]),
             Path(export) / "kotlin" / f"{lib}.kt", "-d", classes, env={**os.environ, "JAVA_OPTS": "-Xmx2g -Xms128M"})
         files = sorted(p for p in classes.rglob("*") if p.is_file())
         return [(p.relative_to(classes).as_posix(), p.read_bytes(), 0o644) for p in files], version
@@ -3632,7 +4442,11 @@ def gradle_module(group, artifact, version, dependencies, files):
         return {"name": name, "url": name, "size": len(data),
                 **{algorithm: hashlib.new(algorithm, data).hexdigest() for algorithm in ("sha512", "sha256", "sha1", "md5")}}
     def requires(dependencies):
-        return [{"group": g, "module": a, "version": {"requires": v}} for g, a, v in dependencies]
+        # rust2-std's range is strict: Gradle takes a plain range as a floor, and would let
+        # another library's requirement lift it onto the next ABI's line, which `_Native`
+        # refuses only at run time; a strict one fails the resolution instead.
+        return [{"group": g, "module": a, "version": {"strictly" if (g, a) == (STD_MAVEN_GROUP, STD_MAVEN_ARTIFACT)
+                                                       else "requires": v}} for g, a, v in dependencies]
     name = f"{artifact}-{version}"
     variants = []
     for platform, environment, kotlin, elements, binary in (
@@ -3892,9 +4706,10 @@ def maven_coordinates(repo):
     return group, version_dir.parent.name, version_dir.name, version_dir
 
 
-def consume_android(repo, symbols, check, native):
-    """A new Gradle app depending on the AAR from the Maven repository `repo`, as an app
-    resolves it from Central, without the jar's XZ for Java, shrunk by R8 with its consumer
+def consume_android(repo, std_repo, symbols, check, native):
+    """A new Gradle app depending on the AAR from the Maven repository `repo`, and on the Kotlin
+    std package from `std_repo`, as an app resolves both from Central, without the jar's XZ for
+    Java, shrunk by R8 with its consumer
     rules and run on the device adb reaches: the check program, or else a load of the library,
     in the app's own process. With `native`, the example built for the device, the check prints
     what it prints there. First, the native debug symbols ZIP `symbols` must symbolicate each of
@@ -3946,10 +4761,15 @@ def consume_android(repo, symbols, check, native):
 dependencyResolutionManagement {{
 	repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
 	repositories {{
-		// The release's repository serves its group alone, as Central would.
+		// The release's repository serves its module alone, and rust2-std's repository the
+		// package rust2's checkout makes, which the release requires, even in one group.
 		exclusiveContent {{
 			forRepository {{ maven("{local}") }}
-			filter {{ includeGroup("{group}") }}
+			filter {{ includeModule("{group}", "{artifact}") }}
+		}}
+		exclusiveContent {{
+			forRepository {{ maven("{Path(std_repo).resolve().as_uri()}") }}
+			filter {{ includeModule("{STD_MAVEN_GROUP}", "{STD_MAVEN_ARTIFACT}") }}
 		}}
 		google()
 		mavenCentral()
@@ -3992,6 +4812,9 @@ dependencies {{
         resolved = output("gradle", "--no-daemon", "--quiet", "dependencies", "--configuration", "releaseRuntimeClasspath", cwd=app)
         if f"{group}:{artifact}:{version}" not in resolved or XZ_JAVA[0] in resolved:
             raise SystemExit(f"the app's release resolves {group}:{artifact} with XZ for Java, or not at all:\n{resolved}")
+        if not any(f"{STD_MAVEN_GROUP}:{STD_MAVEN_ARTIFACT}:" in line and line.endswith(f" -> {std_version('kotlin')}")
+                   for line in resolved.splitlines()):
+            raise SystemExit(f"the app's release resolves {group}:{artifact} without rust2-std:\n{resolved}")
         apks = list((app / "build" / "outputs" / "apk" / "release").glob("*.apk"))
         if len(apks) != 1:
             raise SystemExit(f"the consumer's build made no single APK: {apks}")
@@ -4073,9 +4896,10 @@ def android_native(example, aar, abi):
 KOTLIN_GRADLE = "2.4.21"
 
 
-def consume_jvm(repo, check, native):
-    """A new Gradle JVM app depending on the release from the Maven repository `repo`, as an
-    app resolves it from Central, which must choose the jar and XZ for Java, run with the
+def consume_jvm(repo, std_repo, check, native):
+    """A new Gradle JVM app depending on the release from the Maven repository `repo`, and on the
+    Kotlin std package from `std_repo`, as an app resolves both from Central, which must choose
+    the jar, XZ for Java, and rust2-std's jar, run with the
     classpath Gradle resolved: the check program, or else a load of this host's library,
     decompressed from the jar. With `native`, native Rust's output here, the check prints
     exactly that."""
@@ -4112,10 +4936,15 @@ def consume_jvm(repo, check, native):
 dependencyResolutionManagement {{
 	repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
 	repositories {{
-		// The release's repository serves its group alone, as Central would.
+		// The release's repository serves its module alone, and rust2-std's repository the
+		// package rust2's checkout makes, which the release requires, even in one group.
 		exclusiveContent {{
 			forRepository {{ maven({json.dumps(Path(repo).resolve().as_uri())}) }}
-			filter {{ includeGroup("{group}") }}
+			filter {{ includeModule("{group}", "{artifact}") }}
+		}}
+		exclusiveContent {{
+			forRepository {{ maven({json.dumps(Path(std_repo).resolve().as_uri())}) }}
+			filter {{ includeModule("{STD_MAVEN_GROUP}", "{STD_MAVEN_ARTIFACT}") }}
 		}}
 		mavenCentral()
 	}}
@@ -4145,6 +4974,8 @@ tasks.register("classpath") {{
         names = sorted(Path(p).name for p in classpath)
         if f"{artifact}-{version}.jar" not in names or any(n.endswith(".aar") for n in names):
             raise SystemExit(f"Gradle resolved {group}:{artifact} on the JVM to {names}, not its jar")
+        if f"{STD_MAVEN_ARTIFACT}-{std_version('kotlin')}.jar" not in names:
+            raise SystemExit(f"Gradle resolved {group}:{artifact} on the JVM to {names}, without this checkout's rust2-std")
         # What the loader decompresses the jar's libraries with.
         if f"{XZ_JAVA[1]}-{XZ_JAVA[2]}.jar" not in names:
             raise SystemExit(f"Gradle resolved {group}:{artifact} on the JVM to {names}, without XZ for Java")
@@ -4223,6 +5054,7 @@ def web(args):
     sys.stderr.write(built.stderr)
     wasm = export_dir / "target" / WEB_TARGET / "release" / f"{info['lib']}.wasm"
     npm, _ = web_package(info, export_dir / "web", wasm, args.scope, out)
+    std_package(out / "std")
     # Its own, as the web crate's dependencies are not the native export's.
     (out / "sbom.cdx.json").write_bytes(sbom(info, export_dir / "Cargo.toml", "web"))
     packed = output("npm", "pack", "--silent", "--pack-destination", out, cwd=npm).strip()
@@ -4272,6 +5104,7 @@ def consume_web(dist, check, native, chrome):
     if len(tarballs) != 1:
         raise SystemExit(f"{dist} holds {len(tarballs)} npm tarballs")
     name = json.loads((dist / "npm" / "package.json").read_text(encoding="utf-8"))["name"]
+    std = std_tarball(dist)
     if check:
         check_program_in(check, ("check.ts",))
     expected = Path(native).read_bytes() if native and check else None
@@ -4287,7 +5120,9 @@ def consume_web(dist, check, native, chrome):
         else:
             (clean / "check.ts").write_text(
                 f"import * as binding from {json.dumps(name)};\n\nawait binding.load();\n", encoding="utf-8")
-        manifest = {"type": "module", "private": True, "dependencies": {name: f"file:{tarballs[0]}"},
+        # The binding's `@rust2/std` its build packed, which a registry may not hold yet.
+        manifest = {"type": "module", "private": True,
+                    "dependencies": {name: f"file:{tarballs[0]}", STD_NAME: f"file:{std}"},
                     "devDependencies": {**BUNDLERS, "playwright-core": "1.65.2"}}
         (clean / "package.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         run("npm", "install", "--no-audit", "--no-fund", "--ignore-scripts", cwd=clean, capture_output=True)
@@ -4338,8 +5173,16 @@ try {{
             "Deno (JSR)": [*deno, "--import-map", "import-map.json", "check.ts"],
             "Bun": ["bun", "check.ts"],
         }
-        # JSR's own checks of the TypeScript package, its types against Deno's included.
-        run("deno", "publish", "--dry-run", "--allow-dirty", cwd=jsr, capture_output=True,
+        # JSR's own checks of the TypeScript package, its types against Deno's included, in a
+        # workspace whose node_modules, which Deno reads its `npm:` imports from, holds the
+        # `@rust2/std` its build packed.
+        workspace = clean / "jsr"
+        shutil.copytree(jsr, workspace / "binding")
+        (workspace / "deno.json").write_text('{ "nodeModulesDir": "manual", "workspace": ["./binding"] }\n', encoding="utf-8")
+        (workspace / "package.json").write_text(json.dumps({"private": True, "dependencies": {STD_NAME: f"file:{std}"}}) + "\n",
+                                                encoding="utf-8")
+        run("npm", "install", "--no-audit", "--no-fund", "--ignore-scripts", cwd=workspace, capture_output=True)
+        run("deno", "publish", "--dry-run", "--allow-dirty", cwd=workspace, capture_output=True,
             env={**os.environ, "NO_COLOR": "1", "DENO_NO_UPDATE_CHECK": "1"})
         for consumer, command in consumers.items():
             result = subprocess.run([str(a) for a in command], capture_output=True, cwd=clean,
@@ -4414,10 +5257,11 @@ def tree_bytes(root):
     return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(Path(root).rglob("*")) if p.is_file()}
 
 
-def react_native_package(info, manifest_path, export, android, ios, natives, scope, sbom_path, out):
+def react_native_package(info, manifest_path, export, android, ios, natives, scope, sbom_path, std, out):
     """React Native's npm package: the export's `react-native/` with its libraries built for every
     ABI it serves, Android's static libraries and an XCFramework of iOS's, linked with what
-    rustc names, the iOS libraries' privacy manifest, and Cargo's facts; and its tarball."""
+    rustc names, the iOS libraries' privacy manifest, and Cargo's facts; and its tarball, with
+    beside it, `std`, the `@rust2/std` build packed."""
     if sys.platform != "darwin":
         raise SystemExit("React Native's XCFramework needs Apple's xcodebuild, on macOS")
     if set(ios) != set(RN_IOS_TARGETS) or set(natives) != set(RN_IOS_TARGETS):
@@ -4506,6 +5350,8 @@ def react_native_package(info, manifest_path, export, android, ios, natives, sco
     if not (out / packed).is_file():
         raise SystemExit(f"npm pack wrote no {packed}")
     print(f"{packed}: {(out / packed).stat().st_size} bytes", file=sys.stderr)
+    shutil.copytree(std, out / "std")
+    std_tarball(out)
     return out / packed
 
 
@@ -4605,7 +5451,9 @@ const result = await esbuild.build({
 			name: "metro",
 			setup(build) {
 				build.onResolve({ filter: /.*/ }, (args) => {
-					if (args.path !== "react-native" && args.path !== name && !args.path.startsWith(`${name}/`)) return undefined;
+					// `@rust2/std` too, so the check and the package share one copy, as an app's do.
+					const metro = args.path === "react-native" || args.path === "@rust2/std" || args.path === name || args.path.startsWith(`${name}/`);
+					if (!metro) return undefined;
 					imported.add(args.path);
 					return { path: args.path, namespace: "metro" };
 				});
@@ -4624,14 +5472,15 @@ writeFileSync("check/imports.js", `module.exports = {\n${entries.join("\n")}\n};
 """
 
 
-def rn_app(work, tarball, name, check):
+def rn_app(work, tarball, std, name, check):
     """A new React Native app at the release the package is tested with, depending on the
-    tarball, whose entry runs the check, or else a load, bundled for Metro."""
+    tarball and the `@rust2/std` tarball its build packed, whose entry runs the check, or else
+    a load, bundled for Metro."""
     run("npx", "--yes", f"@react-native-community/cli@{RN_CLI}", "init", "Consumer", "--version", REACT_NATIVE,
         "--skip-git-init", "--install-pods", "false", "--package-name", FLUTTER_APP, "--pm", "npm", cwd=work,
         capture_output=True)
     app = work / "Consumer"
-    run("npm", "install", "--no-audit", "--no-fund", tarball, f"esbuild@{ESBUILD}", cwd=app, capture_output=True)
+    run("npm", "install", "--no-audit", "--no-fund", std, tarball, f"esbuild@{ESBUILD}", cwd=app, capture_output=True)
     checks = app / "check"
     if check:
         shutil.copytree(check, checks)
@@ -4662,7 +5511,7 @@ def consume_react_native(dist, platform, check, native):
     if check:
         check_program_in(check, ("check.ts",))
     with tempfile.TemporaryDirectory() as raw:
-        app = rn_app(Path(raw), tarballs[0], name, check)
+        app = rn_app(Path(raw), tarballs[0], std_tarball(dist), name, check)
         if platform == "android":
             printed, expected = rn_android(app, native)
         else:
@@ -4786,6 +5635,7 @@ def template(info, manifest, rust2, mirror, go_module, scope=None, group=None):
         "NAME": info["name"],
         "MANIFEST": manifest,
         "RUST2": rust2,
+        "RELEASE_ROOT": RELEASE_ROOT,
         "MODULE": pascal(info["lib"]),
         "MIRROR": mirror,
         "MIRROR_OWNER": mirror.split("/")[0],
@@ -4800,6 +5650,29 @@ def template(info, manifest, rust2, mirror, go_module, scope=None, group=None):
     if leftover:
         raise SystemExit(f"release.yml has unfilled placeholders: {leftover}")
     return text
+
+
+# The commit rust2's `release` branch was created at, its oldest cut: the first-parent history
+# before it is `main`'s, which no release published as it stands.
+RELEASE_ROOT = "250bf78b9bf9c4354c8f1fb9f9783c0d9ba19709"
+
+
+def release_pin(repo, sha, root=RELEASE_ROOT):
+    """Fail unless the rust2 commit `sha` is a cut on `repo`'s `release`: `root` or a commit on
+    `release`'s first-parent history after it, a promotion or backport whose std versions the
+    freeze keeps exactly as `release` publishes them, not a `main` commit a promotion merged in."""
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise SystemExit(f"{sha!r} is no full commit SHA: pin rust2 by one")
+    with tempfile.TemporaryDirectory() as tmp:
+        run("git", "-C", tmp, "init", "-q")
+        # Commits alone: the history, not its files.
+        run("git", "-C", tmp, "fetch", "-q", "--filter=tree:0", repo, "release", capture_output=True)
+        if subprocess.run(["git", "-C", tmp, "merge-base", "--is-ancestor", root, "FETCH_HEAD"]).returncode:
+            raise SystemExit(f"{repo}'s release branch lacks its root cut {root}")
+        cuts = output("git", "-C", tmp, "rev-list", "--first-parent", "FETCH_HEAD", f"^{root}").split()
+    if sha != root and sha not in cuts:
+        raise SystemExit(f"rust2 {sha} is no cut on {repo}'s release branch, so a tagged build refuses it: "
+                         "pin a commit on release's first-parent history, such as its tip")
 
 
 def init(args):
@@ -4991,6 +5864,7 @@ def main():
     p.add_argument("--native", action="append", default=[], metavar="TARGET=PATH", help="each iOS slice's native.txt")
     p.add_argument("--scope", required=True, help="the npm scope, without its @")
     p.add_argument("--sbom", required=True, help="the react-native.cdx.json build wrote")
+    p.add_argument("--std", required=True, help="the std/ build wrote beside it, the @rust2/std the package depends on")
     p.add_argument("--out", required=True)
     p = sub.add_parser("consume-react-native", help="run a check program, or a load, in a new React Native app on the npm package")
     p.add_argument("--dist", required=True, help="what `react-native` wrote")
@@ -4998,9 +5872,6 @@ def main():
                    help="android, run on the device adb reaches, or ios, on a simulator it boots")
     p.add_argument("--check", help="a directory holding check.ts beside the modules it imports")
     p.add_argument("--native", help="a directory holding the example built for the device, whose output the check must print")
-    p = sub.add_parser("digest", help="print the hash of the generated bindings")
-    p.add_argument("--manifest-path", required=True)
-    p.add_argument("--export", required=True)
     p = sub.add_parser("swift", help="write the XCFramework ZIP and the package around it")
     p.add_argument("--manifest-path", required=True)
     p.add_argument("--export", required=True)
@@ -5012,6 +5883,7 @@ def main():
     p.add_argument("--state", required=True, help="the swift.json `swift` wrote")
     p.add_argument("--package", required=True)
     p.add_argument("--framework", required=True)
+    p.add_argument("--std", required=True, help=f"the Swift std package `std` wrote, unpacked as {STD_SWIFT_PACKAGE}")
     p = sub.add_parser("privacy-check", help="fail unless a manifest declares each required-reason API a linked binary imports")
     p.add_argument("--manifest", required=True, help="the PrivacyInfo.xcprivacy the app bundles")
     p.add_argument("binary")
@@ -5034,11 +5906,13 @@ def main():
     p.add_argument("--symbols", required=True, help="where to write the Android libraries' native debug symbols ZIP")
     p = sub.add_parser("consume-android", help="run a check program, or a load, in a Gradle app on the AAR, on the device adb reaches")
     p.add_argument("--repo", required=True, help="the Maven repository `maven` wrote")
+    p.add_argument("--std-repo", required=True, help="the Maven repository `std --maven DIR --local` wrote")
     p.add_argument("--symbols", required=True, help="the native debug symbols ZIP `maven` wrote")
     p.add_argument("--check", help="a Kotlin file, or a directory holding it as check.kt beside the files it reads")
     p.add_argument("--native", help="a directory holding the example built for the device, whose output the check must print, beside the libraries it needs")
     p = sub.add_parser("consume-jvm", help="run a check program, or a load, in a Gradle JVM app on the jar")
     p.add_argument("--repo", required=True, help="the Maven repository `maven` wrote")
+    p.add_argument("--std-repo", required=True, help="the Maven repository `std --maven DIR --local` wrote")
     p.add_argument("--check", help="a Kotlin file, or a directory holding it as check.kt beside the files it reads")
     p.add_argument("--native", help="native Rust's output on this host, which the check must print")
     p = sub.add_parser("consume-python", help="run a check program, or an import, on the installed wheel")
@@ -5048,11 +5922,31 @@ def main():
     p.add_argument("--native")
     p = sub.add_parser("std", help="write rust2-std's binding packages, or check their versions")
     action = p.add_mutually_exclusive_group(required=True)
-    action.add_argument("--out", help="the directory each language's package goes under")
-    action.add_argument("--check", action="store_true", help="check each package's version, and against --base's package")
+    action.add_argument("--out", help="the directory each language's package goes under, each printed")
+    action.add_argument("--check", action="store_true", help="check each package's version, and against --release's package")
+    action.add_argument("--web", metavar="OUT", help="pack @rust2/std, which every web, Node, and React Native binding imports, "
+                        "for npm under OUT, with this checkout's exporter")
+    action.add_argument("--record", metavar="TARBALL", help="fail unless the @rust2/std npm TARBALL packs the files "
+                        "ffi/release/std records and nothing else, or with UPDATE_EXPECT set, record them")
+    action.add_argument("--npm", action="store_true", help="print new if npm lacks this checkout's @rust2/std version, "
+                        "or published if it holds the recorded files")
     action.add_argument("--version", help="print this language's package's version")
-    action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package this checkout's exports accept")
-    p.add_argument("--base", help="with --check, the git ref whose versions and files it must not reuse")
+    action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package, PyPI a "
+                        "Python one, and rust2-std-swift a Swift one, or with --language go, Go's module mirror serves the Go one, this checkout's exports accept")
+    action.add_argument("--maven", metavar="DIR", help="write the Kotlin package's Maven repository in DIR, compiling its classes")
+    action.add_argument("--central", action="store_true", help="print new if Central serves no POM of the Kotlin package's "
+                        "version, or published")
+    action.add_argument("--central-published", action="store_true", help="fail unless Central serves a Kotlin package "
+                        "this checkout's exports accept")
+    action.add_argument("--pypi", metavar="WHEEL", help="print new if PyPI lacks the Python package's WHEEL, or published "
+                        "if it hosts the same bytes")
+    action.add_argument("--tag", action="store_true", help="print the git tag that publishes the Go package, and its module path")
+    p.add_argument("--release", help="with --check, the git ref, origin/release in `just ci`, whose versions it must "
+                   "not regress and whose packages it must not change under the same version")
+    p.add_argument("--language", choices=sorted([*STD_FILES, "go"]),
+                   help="with --out, write only this language's package; with --published, check only it")
+    p.add_argument("--local", action="store_true", help="with --maven, list the version in maven-metadata.xml, as a local "
+                   "repository needs to resolve a range, and Central's bundle must not carry")
     p = sub.add_parser("consume-c", help="build a check program, or a link of each header, on the C archive")
     p.add_argument("--archive", required=True)
     p.add_argument("--check")
@@ -5088,6 +5982,9 @@ def main():
     for command in ("sizes", "go", "web"):
         sub.choices[command].add_argument("--size-limit-percent", type=size_limit_percent, default=100, metavar="PERCENT",
                                           help="fail past this percentage of each registry's package cap (default: 100)")
+    p = sub.add_parser("release-pin", help="fail unless a rust2 commit is a cut on its release branch")
+    p.add_argument("--repo", default="https://github.com/kixel-ai/rust2", help="the rust2 repository's URL")
+    p.add_argument("--sha", required=True, help="the full rust2 commit SHA to check")
     p = sub.add_parser("init", help="write the release workflow into the crate's repository")
     p.add_argument("--manifest-path", required=True)
     p.add_argument("--swift-mirror", required=True, metavar="OWNER/REPO",
@@ -5098,6 +5995,7 @@ def main():
     p.add_argument("--scope", help="the npm scope of the crate's web and React Native packages, and the web's JSR one, without its @; without it, neither ships")
     p.add_argument("--maven-group", help="the Maven groupId of the crate's Kotlin binding, a namespace you hold on Central; without it, none ships")
     args = parser.parse_args()
+    pairs = lambda items: dict(item.split("=", 1) for item in items)  # noqa: E731
     # winapi links MinGW import libraries of its own, from cargo's registry, where nothing
     # linking the Go module's static library finds them: the system's serve every check and
     # build, so the export's #cgo lines and rustc agree on them.
@@ -5134,22 +6032,18 @@ def main():
     elif args.command == "consume-web":
         consume_web(args.dist, args.check, args.native, args.chrome)
     elif args.command == "react-native":
-        pairs = lambda items: dict(item.split("=", 1) for item in items)  # noqa: E731
         print(react_native_package(facts(args.manifest_path), args.manifest_path, args.export, args.android, pairs(args.lib),
-                                   pairs(args.native), args.scope, args.sbom, args.out))
+                                   pairs(args.native), args.scope, args.sbom, args.std, args.out))
     elif args.command == "consume-react-native":
         consume_react_native(args.dist, args.platform, args.check, args.native)
-    elif args.command == "digest":
-        print(digest(args.export, facts(args.manifest_path)["lib"]))
     elif args.command == "swift":
         info = facts(args.manifest_path)
-        pairs = lambda items: dict(item.split("=", 1) for item in items)  # noqa: E731
         swift(info, args.export, pairs(args.lib), pairs(args.native), args.out)
         release_manifest(args.out, args.url)
     elif args.command == "privacy-check":
         privacy_check(args.manifest, args.binary)
     elif args.command == "swift-local":
-        local_manifest(args.state, args.package, args.framework)
+        local_manifest(args.state, args.package, args.framework, args.std)
     elif args.command == "go":
         report_sizes("Go modules", go_modules(facts(args.manifest_path), args.export, args.libs, args.out), "go",
                      args.size_limit_percent)
@@ -5158,21 +6052,45 @@ def main():
     elif args.command == "maven":
         print(maven(args))
     elif args.command == "consume-android":
-        consume_android(args.repo, args.symbols, args.check, args.native)
+        consume_android(args.repo, args.std_repo, args.symbols, args.check, args.native)
     elif args.command == "consume-jvm":
-        consume_jvm(args.repo, args.check, args.native)
+        consume_jvm(args.repo, args.std_repo, args.check, args.native)
     elif args.command == "consume-python":
         consume_python(args.check, args.native, args.module)
     elif args.command == "std":
-        if args.base and not args.check:
-            raise SystemExit("--base goes with --check")
+        if args.release and not args.check:
+            raise SystemExit("--release goes with --check")
+        if args.language and not (args.out or args.published):
+            raise SystemExit("--language goes with --out or --published")
+        if args.out and args.language == "go":
+            raise SystemExit(f"the Go std package is the tagged directory {STD_GO_DIR}, which package.py does not write")
+        if args.local and not args.maven:
+            raise SystemExit("--local goes with --maven")
         if args.out:
-            print(std_c(Path(args.out)))
+            for language in [args.language] if args.language else STD_FILES:
+                print(STD_PACKAGES[language](Path(args.out)))
+        elif args.maven:
+            print(std_maven(args.maven, args.local))
+        elif args.central:
+            print(std_central())
+        elif args.central_published:
+            print(std_central_published())
+        elif args.web:
+            report_sizes(f"{STD_NAME} npm package", [std_package(args.web)], "npm")
         elif args.check:
-            for language, version in std_check(args.base).items():
+            for language, version in std_check(args.release).items():
                 print(f"{language} {version}")
         elif args.published:
-            print(std_published(args.published))
+            print("\n".join(std_published(args.published, [args.language] if args.language else ("c", "python", "swift"))))
+        elif args.pypi:
+            print(std_pypi(args.pypi))
+        elif args.tag:
+            print(std_go_tag(), STD_GO)
+        elif args.record:
+            # `UPDATE_EXPECT=1 just ffi test api_web_package` records the checkout's build.
+            std_web_record(Path(args.record).read_bytes(), args.record, "UPDATE_EXPECT" in os.environ)
+        elif args.npm:
+            print(std_npm())
         else:
             print(std_version(args.version))
     elif args.command == "consume-c":
@@ -5187,6 +6105,8 @@ def main():
         consume_flutter(args.package, args.libs, pub_name(args.package), args.check, args.native, args.device)
     elif args.command == "compare":
         compare(Path(args.native).read_bytes(), Path(args.actual).read_bytes(), "installed Swift package")
+    elif args.command == "release-pin":
+        release_pin(args.repo, args.sha)
     elif args.command == "init":
         init(args)
     elif args.command == "sizes":

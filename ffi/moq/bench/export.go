@@ -20,7 +20,8 @@ import (
 
 	"moq/kio"
 	"moq/net"
-	"moq/rt"
+
+	"rust2.kixel.ai/std/v2"
 )
 
 const (
@@ -111,7 +112,7 @@ func subscribe(ctx context.Context, track *net.TrackProducer) *net.TrackSubscrib
 	return must(consumer.Subscribe(ctx, nil))
 }
 
-func frameAt(at net.Timestamp, payload rt.Bytes) net.FrameFrame {
+func frameAt(at net.Timestamp, payload std.Bytes) net.FrameFrame {
 	return net.FrameFrame{Timestamp: at, Payload: payload, Created: created}
 }
 
@@ -122,7 +123,7 @@ var created = kio.ClockInstantZERO()
 // CPU second. Each group starts at the next of micros, which stamps its frames.
 func throughput(ctx context.Context, broadcast *net.BroadcastProducer, micros *uint64, size int) span {
 	count := min(max((64<<20)/(size*frames), 3), 2000)
-	frame := rt.NewBytes(make([]byte, size))
+	frame := std.NewBytes(make([]byte, size))
 	name := fmt.Sprintf("throughput[%d]", size)
 	track := createTrack(broadcast, name)
 	defer track.Close()
@@ -209,7 +210,7 @@ func round(measured bool) []result {
 	var out []result
 	broadcast := must(net.NewBroadcastInfo().Produce())
 	track := createTrack(broadcast, "bench")
-	frame := rt.NewBytes(make([]byte, 100))
+	frame := std.NewBytes(make([]byte, 100))
 
 	start := begin()
 	for range n {
@@ -222,7 +223,7 @@ func round(measured bool) []result {
 	// Groups are keyed by their start, which must rise, so each starts at the next of
 	// micros, the time its frames are stamped at.
 	var micros uint64
-	demanded := must(track.AppendGroup(frameAt(must(net.TimestampFromMicros(micros)), rt.NewBytes(nil))))
+	demanded := must(track.AppendGroup(frameAt(must(net.TimestampFromMicros(micros)), std.NewBytes(nil))))
 	micros++
 	demand := must(demanded.Demand())
 	start = begin()

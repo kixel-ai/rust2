@@ -1,15 +1,26 @@
 [package]
 name = "rust2-std"
 # `0.<ABI>.<patch>`, with `ABI` in lib.rs, so Cargo's compatible line, the 0.x minor version,
-# is the ABI: a change to the layout of what it shares between libraries, or a breaking change
-# to its Rust API, bumps both; any other change to the crate bumps the patch version, and the
-# release workflow publishes it.
-version = "0.1.2"
+# is the ABI. A change to the layout of what the crate shares between libraries, a breaking
+# change to what an export's binding relies on of its language's std package, or a breaking
+# change to its Rust API bumps the ABI once the release branch holds a version on its line, and
+# any other change bumps the patch once the release branch holds the version itself, which
+# `just ci` enforces. Until then main changes it freely.
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.87"
 description = "The runtime every rust2-ffi export's glue shares"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/kixel-ai/rust2"
+
+# Its own workspace on stable, apart from the exporter's nightly, so crates.io's build of it is
+# the one checked here.
+[workspace]
+resolver = "3"
+
+[workspace.lints.clippy]
+# Every suppression says why, so the next lint audit can judge it.
+allow_attributes_without_reason = "warn"
 
 [lib]
 path = "lib.rs"

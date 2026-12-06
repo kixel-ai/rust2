@@ -58,7 +58,8 @@ fn file(tcx: TyCtxt<'_>, file: &SourceFile) -> String {
 	if !super::of_std(tcx, file.cnum) {
 		return name;
 	}
-	match name.split_once("/library/") {
+	// The sysroot's copy, which Windows names with its own separators.
+	match crate::program::slashed(std::path::Path::new(&name)).split_once("/library/") {
 		Some((_, rest)) => std_file(tcx, rest),
 		None => name,
 	}

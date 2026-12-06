@@ -5,8 +5,10 @@
 [The binding benchmark](/bench/ffi/README.md)'s cases, which cross handles, records,
 objects, reads, and payloads, run through rust2-ts's translation of the same moq API too,
 beside rust2-wasm's TypeScript column there, in Node, Chromium, and Firefox, each case's
-result matching the export's first. With [the TS benchmark](/ts/README.md#bench)'s routes,
-this is the measurement [the gate](/quest/m2/wasm/README.md) reads.
+result matching the export's first. Following the 2026-12-04 reframe in
+[the gate](/quest/m2/wasm/README.md), these cases serve as supporting measurements beside
+the primary DOM/Web-API boundary pipeline in
+[dom-boundary-bench](/quest/m1/ts-simplify/dom-boundary-bench.md).
 
 ## Plan
 

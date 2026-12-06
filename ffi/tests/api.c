@@ -10,7 +10,6 @@
 #include <assert.h>
 #include <errno.h>
 #include <math.h>
-#include <pthread.h>
 #include <stdatomic.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -22,7 +21,15 @@
 #include <sys/prctl.h>
 #endif
 
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
 #include "api.h"
+/* After api.h: on Windows it includes <windows.h>, whose macros, such as `near`, would
+ * rewrite the header's names. */
+#include "thread.h"
 
 /* A constant only some of the header's targets have is defined only where it compiles for
  * one: a 64-bit host has `WORD`, and only wasm32 `WASM_PAGE`. */
@@ -139,7 +146,7 @@ static bool foreign_futures(void) {
 	/* Cancelling before the first poll still releases everything owned by the input. */
 	uint32_t before = api_dropped();
 	foreign unpolled = {.ready = 1, .result = api_Token_new(1)};
-	api_within_future_free(api_within(1, api_payload_future_of(foreign_future(&unpolled))));
+	api_within_future_free(api_within(1, api_payload_future_from(foreign_future(&unpolled))));
 	ok = ok && unpolled.freed && unpolled.polls == 0 && api_dropped() == before + 1;
 
 	/* Pending once: its wake reaches the waker Rust was polled with. */
@@ -155,7 +162,7 @@ static bool foreign_futures(void) {
 
 	/* Never ready: Rust gives up on it, freeing it and the waker it held once it finishes. */
 	foreign never = {.ready = 1000};
-	api_within_future *within = api_within(0, api_payload_future_of(foreign_future(&never)));
+	api_within_future *within = api_within(0, api_payload_future_from(foreign_future(&never)));
 	api_Error err;
 	api_payload got = {0};
 	ok = ok && api_within_poll(within, waker, &got, &err) == STD_POLL_ERROR && err.tag == API_ERROR_OVERFLOW;
@@ -175,12 +182,16 @@ static bool foreign_futures(void) {
 	got.free(got.data);
 	ok = ok && released == 1;
 
-	/* A future of nothing, through the adapter: its payload is empty. */
-	foreign empty = {.ready = 1};
-	within = api_within(0, api_payload_future_of(foreign_future(&empty)));
+	/* A plain future, through the adapter: once ready, its own data is the payload, released
+	 * through its free and tagged with its poll, which only the caller's release frees. */
+	foreign whole = {.ready = 1};
+	within = api_within(0, api_payload_future_from(foreign_future(&whole)));
 	ok = ok && api_within_poll(within, waker, &got, &err) == STD_POLL_READY;
-	ok = ok && !got.data && !got.free && !got.tag && empty.freed;
+	ok = ok && got.data == &whole && got.free == foreign_free && got.tag == (const void *)(uintptr_t)foreign_poll;
 	api_within_future_free(within);
+	ok = ok && !whole.freed;
+	got.free(got.data);
+	ok = ok && whole.freed;
 
 	/* A poll of a waiter, made of each poll's waker, of a future C implements, which the
 	 * future owns and lends it pinned: freed once it finishes. */
@@ -238,7 +249,7 @@ static bool started_futures(void) {
 	api_within_future *within = (api_within_future *)&out;
 	api_Error err;
 	api_payload got = {0};
-	ok = ok && api_within_start(0, api_payload_future_of(foreign_future(&never)), &got, &err, &within) == STD_POLL_ERROR;
+	ok = ok && api_within_start(0, api_payload_future_from(foreign_future(&never)), &got, &err, &within) == STD_POLL_ERROR;
 	ok = ok && err.tag == API_ERROR_OVERFLOW && !within && never.freed;
 	api_Error_free(&err);
 	return ok;
@@ -697,6 +708,37 @@ static void readers(void) {
 	}
 }
 
+/* A future whose error is an object: pending, then the handle its poll wrote, whose kind
+ * reads where it was caught and which Rust then takes back by value. */
+static bool io_future(void) {
+	std_waker waker = {.wake = wake, .drop = drop, .data = NULL};
+	uint32_t out = 0;
+	api_IoError *err = NULL;
+	api_found_later_future *found = api_found_later(4);
+	bool ok = api_found_later_poll(found, waker, &out, &err) == STD_POLL_PENDING;
+	while (ok && api_found_later_poll(found, waker, &out, &err) == STD_POLL_PENDING) {
+	}
+	ok = ok && out == 8 && err == NULL;
+	api_found_later_future_free(found);
+	found = api_found_later(0);
+	ok = ok && api_found_later_poll(found, waker, &out, &err) == STD_POLL_PENDING;
+	std_poll poll;
+	while ((poll = api_found_later_poll(found, waker, &out, &err)) == STD_POLL_PENDING) {
+	}
+	api_found_later_future_free(found);
+	if (poll != STD_POLL_ERROR || err == NULL) {
+		return false;
+	}
+	std_status status = 0;
+	api_IoErrorKind kind = api_IoError_kind(err, &status);
+	ok = ok && status == 0 && printed(api_IoErrorKind_debug(&kind), "NotFound");
+	ok = ok && printed(api_failure_kind(err, &status), "NotFound") && status == 0;
+	api_IoError_kind(err, &status);
+	ok = ok && status == STD_STATUS_MOVED;
+	api_IoError_free(err);
+	return ok;
+}
+
 /* A countdown's next count, polled until ready: false once it ends. */
 static bool countdown_next(api_Countdown *countdown, uint32_t *count) {
 	api_Countdown_next_future *next = api_Countdown_next(countdown, NULL);
@@ -943,9 +985,14 @@ static void numbers(std_buf what_buf, api_Numbers n) {
 	}
 }
 
-/* A path no Rust string spells: bytes that are not UTF-8. */
+/* A path no Rust string spells: on Unix, bytes that are not UTF-8; on Windows, a lone
+ * surrogate, which is WTF-8's `ed a0 80`. */
 static std_buf unspelled(void) {
+#ifdef _WIN32
+	return api_buf_copy(str("\xed\xa0\x80"));
+#else
 	return api_stray();
+#endif
 }
 
 
@@ -961,13 +1008,13 @@ static void checks(void) {
 
 	/* Items whose Rust names end in `_`, so every C name joined to them keeps one `_`. */
 	api_clash_Notch_ *notch = api_clash_Notch_new(3);
-	api_clash_Notch_ *copy = api_clash_Notch_clone(notch);
+	api_clash_Notch_ *copy = api_clash_Notch_clone(notch, NULL);
 	api_clash_Notch_ *zero = api_clash_Notch_default();
-	if (api_clash_Notch_count(notch) != 3 || !api_clash_Notch_eq(copy, notch) || api_clash_Notch_hash(copy) != api_clash_Notch_hash(notch)
-		|| api_clash_Notch_cmp(zero, notch) >= 0) {
+	if (api_clash_Notch_count(notch, NULL) != 3 || !api_clash_Notch_eq(copy, notch, NULL) || api_clash_Notch_hash(copy, NULL) != api_clash_Notch_hash(notch, NULL)
+		|| api_clash_Notch_cmp(zero, notch, NULL) >= 0) {
 		tr_fail("a class named with a trailing underscore");
 	}
-	if (!printed(api_clash_Notch_to_string(notch), "notch 3") || !printed(api_clash_Notch_debug(notch), "Notch_ { count: 3 }")) {
+	if (!printed(api_clash_Notch_to_string(notch, NULL), "notch 3") || !printed(api_clash_Notch_debug(notch, NULL), "Notch_ { count: 3 }")) {
 		tr_fail("a class named with a trailing underscore prints");
 	}
 	api_clash_Notch_free(zero);
@@ -1017,16 +1064,21 @@ static void checks(void) {
 
 	/* A path's bytes as the OS holds them, which need not be UTF-8. A second owner of the
 	 * buffer goes to Rust, which takes it, so stray stays ours. */
-	std_buf stray = api_stray();
+	std_buf stray = unspelled();
 	std_buf in_stray = api_file(api_buf_clone(stray), str("f"));
-	if (in_stray.len != 3 || memcmp(in_stray.ptr, "\xff/f", 3) != 0) {
+#ifdef _WIN32
+	static const char filed[] = "\xed\xa0\x80\\f";
+#else
+	static const char filed[] = "\xff/f";
+#endif
+	if (in_stray.len != sizeof filed - 1 || memcmp(in_stray.ptr, filed, sizeof filed - 1) != 0) {
 		tr_fail("a cloned buffer passed to Rust was not its own");
 	}
 	api_buf_free(stray);
 	api_buf_free(in_stray);
 
 	api_Key *key = api_Key_new(str("a"));
-	if (api_Key_hash(key) != api_Key_hash_of(key)) {
+	if (api_Key_hash(key, NULL) != api_Key_hash_of(key, NULL)) {
 		tr_fail("api_Key_hash differs from Rust's own hash");
 	}
 	api_Key_free(key);
@@ -1069,6 +1121,9 @@ static void checks(void) {
 
 	if (!foreign_futures()) {
 		tr_fail("foreign futures");
+	}
+	if (!io_future()) {
+		tr_fail("a future's object error");
 	}
 	if (!forwarding()) {
 		tr_fail("forwarding");
@@ -1635,10 +1690,10 @@ static int statuses(void) {
 		/* Only `Pad<u8>`'s own `describe` hides its sheet's. */
 		api_Pad_u8 *small = api_Pad_u8_small();
 		api_Pad_u16 *wide = api_Pad_u16_wide();
-		std_buf padded = api_Pad_u8_describe(small);
-		std_buf sheeted = api_Pad_u16_describe(wide);
+		std_buf padded = api_Pad_u8_describe(small, NULL);
+		std_buf sheeted = api_Pad_u16_describe(wide, NULL);
 		if (padded.len != 5 || memcmp(padded.ptr, "pad 1", 5) != 0 || sheeted.len != 6 ||
-		    memcmp(sheeted.ptr, "sheet ", 6) != 0 || api_Pad_u16_tag(wide) != 2) {
+		    memcmp(sheeted.ptr, "sheet ", 6) != 0 || api_Pad_u16_tag(wide, NULL) != 2) {
 			fprintf(stderr, "pads describe as %.*s and %.*s\n", (int)padded.len, (const char *)padded.ptr,
 			        (int)sheeted.len, (const char *)sheeted.ptr);
 			failed = 1;
@@ -1646,13 +1701,13 @@ static int statuses(void) {
 		api_buf_free(padded);
 		api_buf_free(sheeted);
 		/* `Pad<u16>`'s own `title`, whose path the config shares with its sheet's field. */
-		if (api_Pad_u16_title(wide) != 2) {
-			fprintf(stderr, "a pad's title is %u\n", api_Pad_u16_title(wide));
+		if (api_Pad_u16_title(wide, NULL) != 2) {
+			fprintf(stderr, "a pad's title is %u\n", api_Pad_u16_title(wide, NULL));
 			failed = 1;
 		}
 		/* A sheet behind a layer that does not export, whose `lines` it reaches. */
 		api_Layered *layered = api_Layered_new();
-		if (api_Layered_lines(layered) != 0) {
+		if (api_Layered_lines(layered, NULL) != 0) {
 			fprintf(stderr, "a layered sheet has lines\n");
 			failed = 1;
 		}
@@ -1667,6 +1722,23 @@ static int statuses(void) {
 		api_Marker_free(marker);
 		api_Pad_u8_free(small);
 		api_Pad_u16_free(wide);
+	}
+
+	/* A leaf call's failed check is recoverable, as any call's is: it writes its status. */
+	{
+		api_Plain *plain = api_Plain_new(3, true);
+		status = 0;
+		if (api_Plain_count(plain, &status) != 3 || status != 0) {
+			fprintf(stderr, "a leaf count wrote %d\n", status);
+			failed = 1;
+		}
+		api_Plain_drop(plain, &status);
+		if (api_Plain_count(plain, &status) != 0 || status != STD_STATUS_MOVED ||
+			(status = 0, api_Plain_n_get(plain, &status) != 0) || status != STD_STATUS_MOVED) {
+			fprintf(stderr, "a leaf call on a dropped value wrote %d\n", status);
+			failed = 1;
+		}
+		api_Plain_free(plain);
 	}
 
 	status = 0;
@@ -1833,6 +1905,115 @@ static int statuses(void) {
 	return failed;
 }
 
+typedef struct {
+	api_Meter_sum_later_future *future;
+	uint64_t sum;
+	std_poll poll;
+} polled_meter;
+
+static void *poll_meter(void *data) {
+	polled_meter *meter = data;
+	meter->poll = api_Meter_sum_later_poll(meter->future, (std_waker){0}, &meter->sum);
+	return NULL;
+}
+
+static void *cancel_meter(void *data) {
+	api_Meter_sum_later_future_free(data);
+	return NULL;
+}
+
+/* Run `f(data)` on another thread. */
+static int elsewhere_run(void *(*f)(void *), void *data) {
+	pthread_t worker;
+	return pthread_create(&worker, NULL, f, data) != 0 || pthread_join(worker, NULL) != 0;
+}
+
+/* Whether the tallies lend their first tally, or refuse with `want`. */
+static int tallies_refuse(const api_Tallies *root, std_status want) {
+	std_status status = 0;
+	api_Tally *tally = api_Tallies_first(root, &status);
+	if (tally) {
+		api_Tally_free(tally);
+	}
+	return want ? !tally && status == want : tally && status == 0;
+}
+
+/* Meters lent through tallies, which are not Sync: futures on them, polled and dropped on
+ * any thread, pin the tallies, which calls on the meters share and direct calls on the
+ * tallies are refused. */
+static int lent_future(void) {
+	int failed = 0;
+	std_status status = 0;
+	api_Tallies *root = api_Tallies_new();
+	api_Meters *middle = api_Tallies_meters(root, &status);
+	api_Meter *first = middle ? api_Meters_first(middle, &status) : NULL;
+	api_Meter *last = middle ? api_Meters_last_get(middle, &status) : NULL;
+	if (!first || !last || status != 0 || api_Meter_add(first, 7, &status) != 7 ||
+		api_Meter_add(last, 2, &status) != 2 || status != 0) {
+		fprintf(stderr, "meters lent through tallies wrote %d\n", status);
+		failed = 1;
+	}
+	for (int cancel = 0; cancel < 2 && !failed; cancel++) {
+		/* Two meters of one lender in one future, and a second future on one of them. */
+		polled_meter both = {.future = api_Meter_sum_later(first, last, &status)};
+		polled_meter one = {.future = both.future ? api_Meter_sum_later(last, last, &status) : NULL};
+		if (!one.future || status != 0) {
+			fprintf(stderr, "a future on lent meters wrote %d\n", status);
+			if (both.future) {
+				api_Meter_sum_later_future_free(both.future);
+			}
+			failed = 1;
+			break;
+		}
+		/* Each finishes on its third poll. */
+		poll_meter(&one);
+		poll_meter(&one);
+		if (elsewhere_run(poll_meter, &both) || both.poll != STD_POLL_PENDING || one.poll != STD_POLL_PENDING) {
+			fprintf(stderr, "futures on lent meters finished at once\n");
+			failed = 1;
+		}
+		if (api_Meter_count(first, &status) != 7 || status != 0 || !tallies_refuse(root, STD_STATUS_EXCLUSIVE)) {
+			fprintf(stderr, "a pinned lender's meter wrote %d, or its tallies lent\n", status);
+			failed = 1;
+		}
+		if (elsewhere_run(poll_meter, &one) || one.poll != STD_POLL_READY || one.sum != 4) {
+			fprintf(stderr, "a future on a lent meter polled elsewhere got %llu\n", (unsigned long long)one.sum);
+			failed = 1;
+		}
+		api_Meter_sum_later_future_free(one.future);
+		if (!tallies_refuse(root, STD_STATUS_EXCLUSIVE)) {
+			fprintf(stderr, "tallies lent while a future still pins them\n");
+			failed = 1;
+		}
+		if (cancel) {
+			failed |= elsewhere_run(cancel_meter, both.future);
+		} else {
+			poll_meter(&both);
+			if (both.poll != STD_POLL_PENDING || elsewhere_run(poll_meter, &both) || both.poll != STD_POLL_READY ||
+				both.sum != 9) {
+				fprintf(stderr, "a future on two lent meters got %llu\n", (unsigned long long)both.sum);
+				failed = 1;
+			}
+			api_Meter_sum_later_future_free(both.future);
+		}
+		if (!tallies_refuse(root, 0)) {
+			fprintf(stderr, "tallies stayed pinned once their futures ended\n");
+			failed = 1;
+		}
+	}
+	if (first) {
+		api_Meter_free(first);
+	}
+	if (last) {
+		api_Meter_free(last);
+	}
+	if (middle) {
+		api_Meters_free(middle);
+	}
+	api_Tallies_free(root);
+	return failed;
+}
+
 static int broken(const char *which) {
 #ifdef __linux__
 	/* Non-dumpable, the expected abort writes no core and never starts the host's crash
@@ -1846,7 +2027,7 @@ static int broken(const char *which) {
 		return statuses();
 	}
 	if (strcmp(which, "threads") == 0) {
-		return not_send();
+		return lent_future() | not_send();
 	}
 	if (strcmp(which, "orphan") == 0) {
 		return orphan();
@@ -1928,6 +2109,13 @@ static int broken(const char *which) {
 }
 
 int main(int argc, char **argv) {
+#ifdef _WIN32
+	/* The transcript's lines end as Rust's do, which text mode would turn into CRLF. */
+	if (_setmode(_fileno(stdout), _O_BINARY) == -1) {
+		perror("set stdout to binary mode");
+		return 2;
+	}
+#endif
 	if (api_contract() != API_CONTRACT) {
 		fprintf(stderr, "api.h and the library are from different builds\n");
 		return 1;

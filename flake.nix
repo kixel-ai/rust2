@@ -75,7 +75,7 @@
               })
             ];
           };
-          toolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+          toolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain-stable.toml;
           # Playwright's WPE build of WebKit, headless over Mesa's software EGL, so a host
           # with no GPU or display runs it: `webkit-headless <url>`. Its tip-of-tree engine
           # stands in for Safari, which has no Linux build.
@@ -132,9 +132,38 @@
           nightly = pkgs.rust-bin.nightly."2026-10-22".minimal.override {
             extensions = [ "rustc-codegen-cranelift-preview" ];
           };
-          # The TypeScript driver's own nightly, kept off PATH so the other projects keep
-          # the repo toolchain. ts/justfile puts it first for its recipes.
-          tsToolchain = pkgs.rust-bin.fromRustupToolchainFile ./ts/rust-toolchain.toml;
+          # The nightly workspace's toolchain, kept off PATH so kla and rust2-std keep the
+          # stable one. The drivers' justfiles put it first for their recipes.
+          tsToolchain = pkgs.rust-bin.fromRustupToolchainFile ./rust-toolchain.toml;
+          # A driver's source: the nightly workspace's manifest and lockfile, every member's
+          # manifest, which cargo loads to build any one member, and `dirs`, what the driver
+          # builds. postPatch gives each member left out an empty crate root, so editing it
+          # leaves the package's derivation alone.
+          workspaceSrc =
+            dirs:
+            pkgs.lib.fileset.toSource {
+              root = ./.;
+              fileset = pkgs.lib.fileset.unions (
+                [
+                  ./Cargo.toml
+                  ./Cargo.lock
+                ]
+                ++ map (pkgs.lib.fileset.fileFilter (file: file.name == "Cargo.toml")) [
+                  ./driver
+                  ./ffi
+                  ./ts
+                ]
+                ++ dirs
+              );
+            };
+          workspaceStubs = ''
+            for manifest in $(find driver ffi ts -name Cargo.toml); do
+              dir=''${manifest%/Cargo.toml}
+              if [ ! -e "$dir/src/lib.rs" ] && [ ! -e "$dir/src/main.rs" ]; then
+                mkdir -p "$dir/src" && touch "$dir/src/lib.rs"
+              fi
+            done
+          '';
           # What a driver links beside rustc's own driver, which takes `-lz`, a library
           # nixpkgs' macOS SDK omits.
           driverLibs = pkgs.lib.optional pkgs.stdenv.hostPlatform.isDarwin pkgs.zlib;
@@ -177,16 +206,13 @@
                 pname = "rust2-ts";
                 version = "0.0.0";
                 # With the driver front end it shares, which it depends on by path.
-                src = pkgs.lib.fileset.toSource {
-                  root = ./.;
-                  fileset = pkgs.lib.fileset.unions [
-                    ./ts
-                    ./driver
-                  ];
-                };
+                src = workspaceSrc [
+                  ./ts
+                  ./driver
+                ];
+                postPatch = workspaceStubs;
                 buildAndTestSubdir = "ts";
-                cargoRoot = "ts";
-                cargoLock.lockFile = ./ts/Cargo.lock;
+                cargoLock.lockFile = ./Cargo.lock;
                 cargoBuildFlags = [
                   "--package"
                   "rust2-ts"
@@ -212,13 +238,14 @@
               {
                 pname = "rust2-pub";
                 version = "0.0.0";
-                src = pkgs.lib.fileset.toSource {
-                  root = ./.;
-                  fileset = ./driver;
-                };
+                src = workspaceSrc [ ./driver ];
+                postPatch = workspaceStubs;
                 buildAndTestSubdir = "driver/pub";
-                cargoRoot = "driver";
-                cargoLock.lockFile = ./driver/Cargo.lock;
+                cargoLock.lockFile = ./Cargo.lock;
+                cargoBuildFlags = [
+                  "--package"
+                  "rust2-pub"
+                ];
                 RUSTFLAGS = "-C link-args=-Wl,-rpath,${tsToolchain}/lib";
                 nativeBuildInputs = [ pkgs.makeWrapper ];
                 buildInputs = driverLibs;
@@ -232,8 +259,9 @@
                 # The tests run cargo on a fixture workspace: `just driver test` runs them.
                 doCheck = false;
               };
-          # The workspace release planner, on the repo's stable toolchain. It runs the
-          # caller's cargo, which matches the workspace it plans, and git from here if none.
+          # The workspace releaser, on the repo's stable toolchain. It runs the
+          # caller's cargo, which matches the workspace it releases, and git and
+          # cargo-semver-checks from here if none.
           rust2-release =
             (pkgs.makeRustPlatform {
               cargo = toolchain;
@@ -253,7 +281,8 @@
                 cargoLock.lockFile = ./release/Cargo.lock;
                 nativeBuildInputs = [ pkgs.makeWrapper ];
                 postInstall = ''
-                  wrapProgram $out/bin/rust2-release --suffix PATH : ${pkgs.git}/bin
+                  wrapProgram $out/bin/rust2-release \
+                    --suffix PATH : ${pkgs.git}/bin:${pkgs.cargo-semver-checks}/bin
                 '';
                 # The tests build scratch workspaces with git and cargo: `just release test` runs them.
                 doCheck = false;
@@ -268,17 +297,16 @@
               {
                 pname = "rust2-ffi";
                 version = "0.0.0";
-                # With its fixtures, its workspace's members, and the front end it shares.
-                src = pkgs.lib.fileset.toSource {
-                  root = ./.;
-                  fileset = pkgs.lib.fileset.unions [
-                    ./ffi
-                    ./driver
-                  ];
-                };
+                # With the front end it shares, and the licenses `--std` packs.
+                src = workspaceSrc [
+                  ./ffi
+                  ./driver
+                  ./LICENSE-MIT
+                  ./LICENSE-APACHE
+                ];
+                postPatch = workspaceStubs;
                 buildAndTestSubdir = "ffi";
-                cargoRoot = "ffi";
-                cargoLock.lockFile = ./ffi/Cargo.lock;
+                cargoLock.lockFile = ./Cargo.lock;
                 cargoBuildFlags = [
                   "--package"
                   "rust2-ffi"
@@ -296,26 +324,232 @@
               };
           # The benchmark runner and the Valgrind it counts under.
           swole-pkgs = swole.packages.${system};
+          # The fetched inputs' versions, which toolVersions reports.
+          fetched = {
+            kotlinx-coroutines = "1.10.2";
+            xz-java = "1.12";
+            netstandard-ref = "2.1.0";
+          };
           # rust2-ffi's generated async Kotlin needs coroutines on the
           # classpath; nixpkgs has no jar.
           kotlinx-coroutines = pkgs.fetchurl {
-            url = "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.10.2/kotlinx-coroutines-core-jvm-1.10.2.jar";
+            url = "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/${fetched.kotlinx-coroutines}/kotlinx-coroutines-core-jvm-${fetched.kotlinx-coroutines}.jar";
             hash = "sha256-XKF1s43zMf1kFVs1zYyuElH6nuNpcJs21C4KKIzM4/0=";
           };
           # XZ for Java, which decompresses the libraries a release's desktop jar bundles, at
           # the release's own pin (ffi/release/package.py's XZ_JAVA).
           xz-java = pkgs.fetchurl {
-            url = "https://repo1.maven.org/maven2/org/tukaani/xz/1.12/xz-1.12.jar";
+            url = "https://repo1.maven.org/maven2/org/tukaani/xz/${fetched.xz-java}/xz-${fetched.xz-java}.jar";
             hash = "sha256-PhWKh71z2K+0tugjnAE7fQScSFY/RYYM6ZzS5EjPSms=";
           };
           # .NET Standard 2.1's reference assemblies, the API Unity's scripts compile
           # against, which rust2-ffi's generated C# also builds for; the SDK has none.
           netstandard-ref = pkgs.fetchzip {
-            url = "https://www.nuget.org/api/v2/package/NETStandard.Library.Ref/2.1.0";
+            url = "https://www.nuget.org/api/v2/package/NETStandard.Library.Ref/${fetched.netstandard-ref}";
             extension = "zip";
             stripRoot = false;
             hash = "sha256-YD1IlzeVfK3aHwO9IyiCGnlh/yNIgfoEeezPBLOWV6M=";
           };
+          # What every shell but the benchmark's carries.
+          basePackages = with pkgs; [
+            toolchain
+            just
+            git
+            jq
+            cargo-nextest
+            cargo-shear
+            cargo-sort
+          ];
+          shell =
+            {
+              tools ? [ ],
+              drivers ? false,
+            }:
+            pkgs.mkShell (
+              pkgs.lib.mergeAttrsList (map (group: group.env or { }) tools)
+              // pkgs.lib.optionalAttrs drivers {
+                RUST2_TS_TOOLCHAIN = tsToolchain;
+                RUST2_TS_SYSROOT = rust2-ts-std;
+              }
+              // {
+                packages = pkgs.lib.unique (
+                  basePackages ++ pkgs.lib.concatMap (group: group.packages or [ ]) tools
+                );
+                nativeBuildInputs = pkgs.lib.optionals drivers driverLibs;
+                # The pinned toolchain goes on PATH ahead of everything the host had, which
+                # shadows the Cargo shim `mbx setup` installs. Put it back in front, as moq's dev
+                # shell does, so cargo builds through mbx's cache wherever the host set one up,
+                # the land gate included. The nightly projects' justfiles keep it ahead of their
+                # toolchain through RUST2_CARGO_SHIM. `setup --status` names the shim on its first
+                # line even when it is missing, and its exit code also fails over unrelated setup,
+                # so only the shim existing decides.
+                shellHook = (
+                  ''
+                    # An outer shell's shim must not outlive a host without one: the justfiles
+                    # would still put its directory ahead of the toolchain.
+                    unset RUST2_CARGO_SHIM
+                    shim=$(mbx setup --status 2>/dev/null | sed -n '1s/.*: //p' || true)
+                    if [ -x "$shim" ]; then
+                      export RUST2_CARGO_SHIM=''${shim%/*}
+                      export PATH="$RUST2_CARGO_SHIM:$PATH"
+                    fi
+                    unset shim
+                  ''
+                  + pkgs.lib.optionalString drivers ''
+                    # Each driver's recipes write scratch into a plain target/ beside them, which no
+                    # cargo build owns since the nightly workspace's is the root's. A link there is
+                    # mbx's, from a build of that directory as a workspace of its own, which mbx
+                    # evicts as abandoned: drop it, so the scratch lands in the checkout.
+                    root=$(git rev-parse --show-toplevel 2>/dev/null || true)
+                    for dir in driver ffi ts; do
+                      if [ -n "$root" ] && [ -L "$root/$dir/target" ]; then
+                        rm "$root/$dir/target"
+                      fi
+                    done
+                    unset root dir
+                  ''
+                );
+              }
+            );
+          jsTools.packages = with pkgs; [
+            nodejs
+            typescript
+            bun
+            esbuild
+          ];
+          denoTools.packages = jsTools.packages ++ [ pkgs.deno ];
+          # The CLI's JS glue must match the TS fixture's locked wasm-bindgen.
+          tsTools = [
+            jsTools
+            { packages = [ pkgs.wasm-bindgen-cli_0_2_129 ]; }
+          ];
+          ffiTools = {
+            cpp.env.RUST2_CLANG = "${pkgs.llvmPackages_23.clang}/bin/clang++";
+            kotlin = {
+              packages = with pkgs; [
+                kotlin
+                python3
+              ];
+              env = {
+                KOTLINX_COROUTINES = "${kotlinx-coroutines}";
+                XZ_JAVA = "${xz-java}";
+              };
+            };
+            python = {
+              packages = with pkgs; [
+                python3
+                mypy
+                pyright
+              ];
+              # By path, so the ABI test interpreters leave the default python3 on PATH.
+              env = {
+                PYTHON_314T = "${pkgs.python314FreeThreading}/bin/python3.14t";
+                PYTHON_315T = "${pkgs.python315FreeThreading}/bin/python3.15t";
+                PYTHON_315 = "${pkgs.python315}/bin/python3.15";
+              };
+            };
+            # The swift wrapper doesn't copy swiftc's broken flag.
+            swift.packages = pkgs.lib.optional (!pkgs.swift.swiftc.meta.broken) pkgs.swift;
+            go.packages = [ pkgs.go ];
+            dart.packages = [ pkgs.dart ];
+            csharp = {
+              packages = with pkgs; [
+                dotnet-sdk_10
+                python3
+              ];
+              env = {
+                NETSTANDARD_REF = "${netstandard-ref}/ref/netstandard2.1";
+                DOTNET_CLI_TELEMETRY_OPTOUT = "1";
+                DOTNET_NOLOGO = "1";
+              };
+            };
+            web.packages = denoTools.packages ++ [ pkgs.python3 ];
+          };
+          # rust2-release's API checks run it.
+          releaseTools.packages = [ pkgs.cargo-semver-checks ];
+          driverShell =
+            tools:
+            shell {
+              inherit tools;
+              drivers = true;
+            };
+          # The default shell's, which `just ci` runs in.
+          defaultTools = [
+            {
+              packages = with pkgs; [
+                quest-cli
+                gh
+                cargo-deny
+                actionlint
+                shellcheck
+                shfmt
+                taplo
+                nixfmt
+              ];
+            }
+            releaseTools
+          ]
+          ++ tsTools
+          ++ builtins.attrValues ffiTools;
+          # Each tool the default and Lean shells give `just ci`, with its version, which
+          # sh/check-mise.py holds mise.windows.toml's pins to. Evaluation fails when the default
+          # shell gains a package this map lacks.
+          toolVersions =
+            let
+              packages = {
+                inherit toolchain quest-cli;
+                inherit (pkgs)
+                  just
+                  git
+                  jq
+                  cargo-nextest
+                  cargo-shear
+                  cargo-sort
+                  gh
+                  cargo-deny
+                  actionlint
+                  shellcheck
+                  shfmt
+                  taplo
+                  nixfmt
+                  cargo-semver-checks
+                  nodejs
+                  typescript
+                  bun
+                  esbuild
+                  deno
+                  kotlin
+                  python3
+                  mypy
+                  pyright
+                  swift
+                  go
+                  dart
+                  lean4
+                  ;
+                wasm-bindgen-cli = pkgs.wasm-bindgen-cli_0_2_129;
+                dotnet-sdk = pkgs.dotnet-sdk_10;
+                # Kotlin's, which puts its java on PATH.
+                jdk = pkgs.jre;
+                clang = pkgs.llvmPackages_23.clang;
+                python314t = pkgs.python314FreeThreading;
+                python315t = pkgs.python315FreeThreading;
+                python315 = pkgs.python315;
+              };
+              # By name, which a broken package such as swift on some systems still has.
+              names = map (package: package.name) (builtins.attrValues packages);
+              missing = builtins.filter (package: !builtins.elem package.name names) (
+                basePackages ++ pkgs.lib.concatMap (group: group.packages or [ ]) defaultTools
+              );
+            in
+            assert pkgs.lib.assertMsg (missing == [ ])
+              "toolVersions lacks ${pkgs.lib.concatMapStringsSep ", " (package: package.name) missing}";
+            builtins.mapAttrs (_: pkgs.lib.getVersion) packages
+            // fetched
+            // {
+              # quest reports a short commit as its version; the full one is what a release tag names.
+              quest-cli = quest.rev;
+            };
         in
         {
           packages = {
@@ -328,8 +562,7 @@
             inherit hermes;
           };
           # `just bench` enters this shell; the nightly toolchain stays off PATH
-          # so stable remains the default. It holds only what the benchmark runs:
-          # a PR runs bench.yml only when this shell changes derivation.
+          # so stable remains the default. It holds only what the benchmark runs.
           devShells.build-bench = pkgs.mkShell {
             packages =
               with pkgs;
@@ -350,91 +583,25 @@
               ];
             RUST2_BENCH_NIGHTLY = "${nightly}/bin";
           };
-          devShells.default = pkgs.mkShell {
-            packages = with pkgs; [
-              toolchain
-              quest-cli
-              just
-              jq
-              git
-              gh
-              cargo-nextest
-              cargo-deny
-              cargo-shear
-              cargo-sort
-              actionlint
-              shellcheck
-              shfmt
-              taplo
-              nixfmt
-              # The TypeScript driver's tests run and type-check its output, and bundle a
-              # caller with Bun and esbuild to check that unused output shakes out.
-              nodejs
-              typescript
-              bun
-              esbuild
-              # rust2-ffi's web binding runs its test on Deno as well as Node.
-              deno
-              # Its wasm-bindgen fixture's native side runs through the CLI's JS glue, whose
-              # version must match the fixture's locked wasm-bindgen exactly.
-              wasm-bindgen-cli_0_2_129
-              # rust2-ffi's tests compile its generated Kotlin and run it on the JVM, run and
-              # type-check its generated Python, run its Dart, and build its Go through cgo.
-              kotlin
-              python3
-              mypy
-              pyright
-              # rust2-go's tests build and run its output against native Rust.
-              go
-              dart
-              # ... and compile its C# with Roslyn and run it on .NET, NativeAOT included.
-              dotnet-sdk_10
-            ];
-            # ... and its generated Swift, unless nixpkgs marks the compiler broken on this system.
-            # The `swift` wrapper doesn't copy its compiler's `broken`, so ask the compiler.
-            nativeBuildInputs = pkgs.lib.optional (!pkgs.swift.swiftc.meta.broken) pkgs.swift ++ driverLibs;
-            RUST2_TS_TOOLCHAIN = tsToolchain;
-            RUST2_TS_SYSROOT = rust2-ts-std;
-            # rust2-ffi's strict C++ build needs Clang 23's `-Wlifetime-safety`, which no
-            # compiler on PATH has.
-            RUST2_CLANG = "${pkgs.llvmPackages_23.clang}/bin/clang++";
-            KOTLINX_COROUTINES = "${kotlinx-coroutines}";
-            XZ_JAVA = "${xz-java}";
-            NETSTANDARD_REF = "${netstandard-ref}/ref/netstandard2.1";
-            DOTNET_CLI_TELEMETRY_OPTOUT = "1";
-            DOTNET_NOLOGO = "1";
-            # The CPythons the generated Python loads in or refuses beside the default 3.14: the
-            # free-threaded 3.14, which no stable ABI covers, and 3.15 with and without its GIL,
-            # which load the abi3t extension. By path, since each python3 would shadow the
-            # default's on PATH.
-            PYTHON_314T = "${pkgs.python314FreeThreading}/bin/python3.14t";
-            PYTHON_315T = "${pkgs.python315FreeThreading}/bin/python3.15t";
-            PYTHON_315 = "${pkgs.python315}/bin/python3.15";
-            # The pinned toolchain goes on PATH ahead of everything the host had, which
-            # shadows the Cargo shim `mbx setup` installs. Put it back in front, as moq's dev
-            # shell does, so cargo builds through mbx's cache wherever the host set one up,
-            # the land gate included. The nightly projects' justfiles keep it ahead of their
-            # toolchain through RUST2_CARGO_SHIM. `setup --status` names the shim on its first
-            # line even when it is missing, and its exit code also fails over unrelated setup,
-            # so only the shim existing decides.
-            shellHook = ''
-              # An outer shell's shim must not outlive a host without one: the justfiles
-              # would still put its directory ahead of the toolchain.
-              unset RUST2_CARGO_SHIM
-              shim=$(mbx setup --status 2>/dev/null | sed -n '1s/.*: //p' || true)
-              if [ -x "$shim" ]; then
-                export RUST2_CARGO_SHIM=''${shim%/*}
-                export PATH="$RUST2_CARGO_SHIM:$PATH"
-              fi
-              unset shim
-              # A clone-local core.hooksPath of .githooks runs the checked-out branch's hooks
-              # and overrides the hooks a global config sets for the org's clones. Clear only
-              # that value, leaving any other a clone chose.
-              if [ "$(git config --local core.hooksPath 2>/dev/null || true)" = .githooks ]; then
-                git config --local --unset core.hooksPath
-              fi
-            '';
-          };
+          devShells.default = driverShell defaultTools;
+          # `nix eval --json .#toolVersions`, which sh/check-mise.py reads.
+          legacyPackages = { inherit toolVersions; };
+          devShells.kla = shell { };
+          devShells.release = shell { tools = [ releaseTools ]; };
+          devShells.driver = driverShell [ ];
+          devShells.ts = driverShell tsTools;
+          devShells.ffi = driverShell (builtins.attrValues ffiTools);
+          devShells.ffi-c = self.devShells.${system}.driver;
+          devShells.ffi-cpp = driverShell [ ffiTools.cpp ];
+          devShells.ffi-csharp = driverShell [ ffiTools.csharp ];
+          devShells.ffi-dart = driverShell [ ffiTools.dart ];
+          devShells.ffi-go = driverShell [ ffiTools.go ];
+          devShells.ffi-kotlin = driverShell [ ffiTools.kotlin ];
+          devShells.ffi-node = driverShell [ denoTools ];
+          devShells.ffi-python = driverShell [ ffiTools.python ];
+          devShells.ffi-react-native = driverShell [ jsTools ];
+          devShells.ffi-swift = driverShell [ ffiTools.swift ];
+          devShells.ffi-web = driverShell [ ffiTools.web ];
           # `just ts bench` adds Chrome and Firefox as engines, and `just ffi browsers` runs the
           # web binding's test in them, and in WebKit on Linux, which stands in for Safari. Apart for
           # their size. Binaryen's wasm2js lowers the bench's wasm32 build to JavaScript for its
@@ -490,11 +657,9 @@
               })
             }/bin/python3.15t";
             RUST2_TS_TOOLCHAIN = tsToolchain.override {
-              extensions =
-                (builtins.fromTOML (builtins.readFile ./ts/rust-toolchain.toml)).toolchain.components
-                ++ [
-                  "miri"
-                ];
+              extensions = (builtins.fromTOML (builtins.readFile ./rust-toolchain.toml)).toolchain.components ++ [
+                "miri"
+              ];
             };
           });
           # `just ffi android` builds the Kotlin's library for an Android device, with the NDK
@@ -504,7 +669,7 @@
           devShells.android = self.devShells.${system}.default.overrideAttrs (old: {
             nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.cargo-ndk ];
             RUST2_TS_TOOLCHAIN = tsToolchain.override {
-              targets = (builtins.fromTOML (builtins.readFile ./ts/rust-toolchain.toml)).toolchain.targets ++ [
+              targets = (builtins.fromTOML (builtins.readFile ./rust-toolchain.toml)).toolchain.targets ++ [
                 "aarch64-linux-android"
                 "armv7-linux-androideabi"
                 "i686-linux-android"
@@ -513,10 +678,6 @@
             };
           });
           formatter = pkgs.nixfmt;
-          checks.quest-tree = pkgs.runCommand "quest-tree" { nativeBuildInputs = [ quest-cli ]; } ''
-            quest --root ${self} check
-            touch "$out"
-          '';
         }
       );
 }

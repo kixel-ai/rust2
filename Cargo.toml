@@ -1,0 +1,88 @@
+# The nightly workspace: every crate that links rustc's internals, rust2's drivers, with their
+# fixtures, on rust-toolchain.toml's nightly. One lockfile, so a change to the driver front end
+# reaches each driver as one graph. kla and rust2-std are workspaces of their own on stable.
+[workspace]
+members = [
+    "driver",
+    "driver/lean",
+    "driver/pub",
+    "ffi",
+    "ffi/extract",
+    "ffi/fixtures/*",
+    "ffi/ir",
+    "ts",
+    "ts/fixtures/bind",
+    "ts/fixtures/census",
+    "ts/fixtures/codec",
+    "ts/fixtures/codec/web",
+    "ts/fixtures/crates",
+    # A fixture per module of the language, beside what they share.
+    "ts/fixtures/lang/*",
+    "ts/fixtures/names",
+    "ts/fixtures/reject",
+    "ts/fixtures/share",
+    "ts/fixtures/stock",
+    "ts/fixtures/task",
+    "ts/fixtures/task/web",
+    "ts/fixtures/tokio",
+]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/kixel-ai/rust2"
+
+[workspace.lints.rust]
+# What rust2-ts sets where it translates, for a safe twin of `unsafe`.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(rust2_ts)"] }
+
+[workspace.lints.clippy]
+# Every suppression says why, so the next lint audit can judge it.
+allow_attributes_without_reason = "warn"
+
+# rust2-ffi's own check and generation, which no compiler cache serves, take about two minutes
+# of one thread unoptimized and under 30 seconds at opt-level 3, and the dev build is what
+# `cargo run` and `cargo test` make. The other dependencies stay unoptimized: the profile names
+# only the packages that do the work (bench/ffi/README.md, "The export's cache"): the front end,
+# rust2-ffi's collection in rust2-extract, the IR its generators share, and the generators; and
+# loom below. Every driver shares the optimized front end.
+[profile.dev.package.rust2-driver]
+opt-level = 3
+
+[profile.dev.package.rust2-extract]
+opt-level = 3
+
+[profile.dev.package.rust2-ffi]
+opt-level = 3
+
+[profile.dev.package.rust2-ir]
+opt-level = 3
+
+# The loom models spend their time in loom's scheduler: optimized, the slowest takes about
+# 4 seconds here rather than 20, which keeps it well inside its bound on a hosted runner
+# beside the fixtures' builds and the coverage job's strace.
+[profile.dev.package.loom]
+opt-level = 3
+
+# rust2-ts's differential tests' native side: optimized, since V8 runs a debug build's wasm
+# several times slower, with dev's overflow checks and debug assertions, so its panics match
+# the translation's.
+[profile.differential]
+inherits = "dev"
+opt-level = 1
+
+# The size-optimized profile moq's WASM shipped with: rust2-ts's benchmark's WASM route.
+[profile.wasm-release]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
+opt-level = "z"
+
+# wasm-release with the checks the translation keeps, overflow checks and debug assertions,
+# so the bench's wasm32 routes built with it run what the translated route runs.
+[profile.wasm-checked]
+inherits = "wasm-release"
+overflow-checks = true
+debug-assertions = true

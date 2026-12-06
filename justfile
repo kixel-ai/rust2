@@ -1,28 +1,39 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# Each module names its file, so loading this one lists no project's directory.
-
-# The TypeScript driver, its own workspace on its own nightly: `just ts <recipe>`.
-mod ts 'ts/justfile'
-
-# The C exporter, its own workspace on the TypeScript driver's nightly: `just ffi <recipe>`.
-mod ffi 'ffi/justfile'
-
-# The Go translator, its own workspace on the TypeScript driver's nightly: `just go <recipe>`.
-mod go 'go/justfile'
-
-# The model checker, its own workspace on the repo's stable toolchain: `just kla <recipe>`.
-mod kla 'kla/justfile'
-
-# The workspace release planner, its own workspace on the repo's stable toolchain: `just release <recipe>`.
-mod release 'release/justfile'
-
-# The drivers' shared front end, its own workspace on the TypeScript driver's nightly: `just driver <recipe>`.
-mod driver 'driver/justfile'
+# Python for Windows installs `python`; its `python3` is usually the Store's install stub.
+python := if os_family() == "windows" { "python" } else { "python3" }
 
 # List the available development commands.
 default:
     @just --list
+
+# Open only the requested justfile. Run from the caller's directory so the
+# project recipes can still resolve paths relative to it.
+
+# Run a TypeScript driver recipe.
+[no-cd, positional-arguments]
+ts *args:
+    @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "ts/justfile") }} "$@"
+
+# Run an FFI exporter recipe.
+[no-cd, positional-arguments]
+ffi *args:
+    @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "ffi/justfile") }} "$@"
+
+# Run a model checker recipe.
+[no-cd, positional-arguments]
+kla *args:
+    @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "kla/justfile") }} "$@"
+
+# Run a workspace release recipe.
+[no-cd, positional-arguments]
+release *args:
+    @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "release/justfile") }} "$@"
+
+# Run a compiler driver recipe.
+[no-cd, positional-arguments]
+driver *args:
+    @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "driver/justfile") }} "$@"
 
 # Lint what the branch changed since BASE: the merge group's base, or origin/main locally.
 check $BASE="":
@@ -36,7 +47,12 @@ ci $BASE="":
 ci-select $BASE="":
     sh/dispatch.sh ci "$BASE" --query
 
-# Lint and test every module, as the nightly does.
+# Open the PR promoting SHA (default: origin/main's tip) into release, or print it with --dry-run.
+[positional-arguments]
+cut *args:
+    {{ python }} -I sh/cut.py "$@"
+
+# Lint and test every module.
 gate:
     sh/dispatch.sh ci --all
 
@@ -53,9 +69,13 @@ fix:
     shfmt -w bench/*/*.sh sh/*.sh
     taplo format
     nixfmt flake.nix
+    cargo shear --fix
+    cargo sort --workspace --no-format
+    cargo fmt --manifest-path ffi/runtime/std/Cargo.toml
+    cargo shear --fix ffi/runtime/std
+    cargo sort --no-format ffi/runtime/std
     just ts fix
     just ffi fix
-    just go fix
     just driver fix
     just kla fix
     just release fix

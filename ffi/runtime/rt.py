@@ -1,8 +1,7 @@
-# The runtime every generated Python module includes: the awaitable a future that pends
-# is, the queue each event loop reads its wakes from, `Waker`, what runs an awaitable Rust
-# polls, `Mut`, `ForeignReader`, `Duration`, and what each record shares. Its names start
-# with `_` but `Waker`, `Mut`, `ForeignReader`, and `Duration`, so no exported name clashes
-# with them.
+# The runtime every generated Python module includes, which binds its own extension's types:
+# the awaitable a future that pends is, the queue each event loop reads its wakes from, the
+# node of a `Waker`, and what runs an awaitable Rust polls. Its names start with `_`, so no
+# exported name clashes with them. What is the same in every export, `rust2_std`, it imports.
 
 
 class _Future(_n.Future, _typing.Generic[_T]):
@@ -106,23 +105,12 @@ def _wakeup(loop: _asyncio.AbstractEventLoop) -> _Wakeup:
 	return w
 
 
-class Waker:
-	"""Wakes a future's poller: Rust may wake it from any thread, any number of times, and
-	each wake calls `wake` on the event loop it was made on, never inside Rust's wake. Wakes
-	that land before the loop gets to them call it once."""
-
-	__slots__ = ("_node",)
-
-	_node: _n.Node | _n.Returned
-
-	def __init__(self, wake: _typing.Callable[[], _object], loop: _asyncio.AbstractEventLoop | None = None) -> None:
-		w = _wakeup(_get_running_loop() if loop is None else loop)
-		self._node = _n.Node(w.queue)
-		w.wakers[self._node.token()] = wake
-
-	def wake(self) -> None:
-		"""Wake it, from any thread, as Rust does: one Rust returned wakes through Rust."""
-		self._node.wake()
+def _node(wake: _typing.Callable[[], _object], loop: _asyncio.AbstractEventLoop | None) -> _n.Node:
+	"""A `Waker`'s node, on the queue of `loop`, or the running one, whose wakes call `wake`."""
+	w = _wakeup(_get_running_loop() if loop is None else loop)
+	node = _n.Node(w.queue)
+	w.wakers[node.token()] = wake
+	return node
 
 
 class _Pollable:
@@ -133,24 +121,24 @@ class _Pollable:
 	closes it once it drops it, which cancels the task or a supplied future, started or not,
 	or closes a coroutine never started. A call that fails before Rust takes it discards it,
 	which closes a coroutine but leaves a supplied future alone. A task cancelled otherwise
-	reaches `ended`, which aborts on it as on any raise."""
+	reaches `ended` as any raise does, which a payload carries and any other aborts on."""
 
 	__slots__ = ("_awaitable", "_loop", "_supplied", "_task", "_closed")
 
-	def __init__(self, awaitable: _typing.Awaitable[None]) -> None:
+	def __init__(self, awaitable: _typing.Awaitable[_object]) -> None:
 		self._loop = _get_running_loop()
 		# Refused at the call, before Rust takes it, rather than stranding Rust once started.
 		if not _inspect.isawaitable(awaitable):
 			raise _TypeError(f"{_type(awaitable).__name__} is not awaitable")
 		# A supplied future may already be running when Rust drops it without polling.
-		self._supplied: _asyncio.Future[None] | None = awaitable if _asyncio.isfuture(awaitable) else None
+		self._supplied: _asyncio.Future[_object] | None = awaitable if _asyncio.isfuture(awaitable) else None
 		if self._supplied is not None and self._supplied.get_loop() is not self._loop:
 			raise _ValueError("a future of another event loop")
 		self._awaitable = awaitable
-		self._task: _asyncio.Future[None] | None = None
+		self._task: _asyncio.Future[_object] | None = None
 		self._closed = False
 
-	def start(self, ended: _typing.Callable[[_asyncio.Future[None]], _object]) -> None:
+	def start(self, ended: _typing.Callable[[_asyncio.Future[_object]], _object]) -> None:
 		# A completed future on this loop wins even at an expired Rust deadline.
 		# Only its own loop may inspect it. A coroutine still starts on a later turn.
 		if self._supplied is not None:
@@ -163,13 +151,13 @@ class _Pollable:
 				return
 		self._loop.call_soon_threadsafe(self._run, ended)
 
-	def _run(self, ended: _typing.Callable[[_asyncio.Future[None]], _object]) -> None:
+	def _run(self, ended: _typing.Callable[[_asyncio.Future[_object]], _object]) -> None:
 		if self._closed:
 			return
 		try:
 			self._task = _asyncio.ensure_future(self._awaitable, loop=self._loop)
 		except _BaseException as e:
-			# `ended` aborts on it, as on a task that raised.
+			# `ended` takes it as it takes a task that raised.
 			failed = self._loop.create_future()
 			failed.set_exception(e)
 			ended(failed)
@@ -195,118 +183,3 @@ class _Pollable:
 			task.cancel()
 		elif _asyncio.iscoroutine(self._awaitable):
 			self._awaitable.close()
-
-
-class Mut(_typing.Generic[_T]):
-	"""A value a call takes `&mut`, which Rust writes back into `value` once it returns,
-	errors included."""
-
-	__slots__ = ("value",)
-
-	def __init__(self, value: _T) -> None:
-		self.value = value
-
-
-class ForeignReader(_typing.Protocol):
-	"""A reader Rust reads and seeks during the call it is lent to, from any thread, one
-	call at a time, as a binary file is, such as `open(path, "rb")` or `io.BytesIO`.
-	`readinto` fills a `memoryview` of Rust's own buffer, released once it returns, and
-	returns how many bytes it wrote, `0` only at the end; `seek` takes `os.SEEK_SET`,
-	`SEEK_CUR`, or `SEEK_END` and returns the position from the start. An `OSError` either
-	raises fails Rust's read or seek with its message; any other exception aborts."""
-
-	def readinto(self, buffer: _memoryview, /) -> _int | None: ...
-
-	def seek(self, offset: _int, whence: _int = 0, /) -> _int: ...
-
-
-class Duration(_typing.NamedTuple):
-	"""Rust's `Duration`, as it holds one: whole seconds below 2**64, and the nanoseconds past
-	them, below a billion, which Rust checks a call's are. A `datetime.timedelta` holds only
-	whole microseconds, and none past 999,999,999 days, so each conversion checks it loses
-	nothing."""
-
-	secs: _int
-	nanos: _int = 0
-
-	@_staticmethod
-	def from_timedelta(delta: _datetime.timedelta) -> Duration:
-		"""`delta`, raising `ValueError` if it is negative, which no Rust `Duration` is."""
-		if delta < _datetime.timedelta(0):
-			raise _ValueError(f"{delta!r} is negative, which no Rust Duration is")
-		return Duration(delta.days * 86_400 + delta.seconds, delta.microseconds * 1_000)
-
-	def to_timedelta(self) -> _datetime.timedelta:
-		"""This as a `datetime.timedelta`, raising `ValueError` if it has a part of a
-		microsecond, and `OverflowError` if it is past `timedelta.max`."""
-		micros = self.nanos // 1_000
-		if self.nanos % 1_000:
-			raise _ValueError(f"{self!r} has a part of a microsecond, which no timedelta holds")
-		return _datetime.timedelta(seconds=self.secs, microseconds=micros)
-
-
-class _Const:
-	"""A constant a class names, made anew each time it is read, as Rust makes it."""
-
-	__slots__ = ("get",)
-
-	def __init__(self, get: _typing.Callable[[], _object]) -> None:
-		self.get = get
-
-	def __get__(self, obj: _object, cls: _object = None) -> _object:
-		return self.get()
-
-
-class _Dataclass:
-	"""A record class's `__dataclass_fields__` or `__dataclass_params__`, which `dataclasses`
-	makes on the first read of either, so `dataclasses` takes a record, or a subclass of
-	one, as the dataclass it was, while no record pays for `dataclasses` at import."""
-
-	__slots__ = ("name",)
-
-	def __init__(self, name: _str) -> None:
-		self.name = name
-
-	def __get__(self, obj: _object, cls: _type[_Record]) -> _object:
-		import dataclasses
-
-		# The record that declares the fields, which a subclass of it inherits. It is the first
-		# this module made, as a subclass made elsewhere may set its own `__match_args__`.
-		owner: _typing.Any = _Record
-		for c in cls.__mro__:
-			if c.__module__ == _Record.__module__ and "__match_args__" in c.__dict__:
-				owner = c
-				break
-		hints = owner.__annotations__
-		shape: _typing.Any = _type(owner.__name__, (), {"__annotations__": {name: hints[name] for name in owner.__match_args__}})
-		shape = dataclasses.dataclass(shape, slots=True, weakref_slot=True)
-		made = {name: _getattr(shape, name) for name in ("__dataclass_fields__", "__dataclass_params__")}
-		# `_Record`'s own stay, as each record reads them.
-		if owner is not _Record:
-			for name, value in made.items():
-				_type.__setattr__(owner, name, value)
-		return made[self.name]
-
-
-class _Record:
-	"""What each record shares besides the `__init__` and `__eq__` it writes out as a
-	dataclass would: a dataclass's `repr`, `__dataclass_fields__`, `__dataclass_params__`,
-	and `__replace__`."""
-
-	__slots__ = ()
-
-	__match_args__: _typing.ClassVar[_tuple[_str, ...]] = ()
-	if _typing.TYPE_CHECKING:
-		__dataclass_fields__: _typing.ClassVar[_dict[_str, _dataclasses.Field[_typing.Any]]]
-	else:
-		__dataclass_fields__ = _Dataclass("__dataclass_fields__")
-		__dataclass_params__ = _Dataclass("__dataclass_params__")
-
-	def __repr__(self) -> _str:
-		fields = ", ".join(f"{name}={_getattr(self, name)!r}" for name in self.__match_args__)
-		return f"{_type(self).__qualname__}({fields})"
-
-	def __replace__(self, /, **changes: _object) -> _typing.Self:
-		import dataclasses
-
-		return dataclasses.replace(self, **changes)

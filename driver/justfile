@@ -1,30 +1,34 @@
 #!/usr/bin/env just --justfile
 #
-# The driver front end, invoked from the repo root as `just driver <recipe>`.
-# Its own workspace on ts/rust-toolchain.toml's nightly, which the dev shell exports as
-# RUST2_TS_TOOLCHAIN; without it, rustup reads the same file through the link here.
+# The driver front end, invoked from the repo root as `just driver <recipe>`. Its crates
+# are members of the nightly workspace, on rust-toolchain.toml's nightly, which the dev shell
+# exports as RUST2_TS_TOOLCHAIN; without it, rustup reads the same file.
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # mbx's Cargo shim, which the dev shell exports, stays ahead of the nightly so cargo still builds through it.
 cargo_shim := if env("RUST2_CARGO_SHIM", "") == "" { "" } else { env("RUST2_CARGO_SHIM") + ":" }
 export PATH := if env("RUST2_TS_TOOLCHAIN", "") == "" { env("PATH") } else { cargo_shim + env("RUST2_TS_TOOLCHAIN") / "bin:" + env("PATH") }
+# Sets `$packages` to this module's packages of the nightly workspace, as cargo's `-p` flags,
+# for a command that would otherwise reach every module's: a recipe line's prefix. Paths
+# compare with forward slashes. Binary output keeps Windows jq from adding CRs to the flags.
+own := "packages=$(cargo metadata --no-deps --locked --format-version 1 | jq --binary -r --arg dir " + quote(file_name(source_directory()) + "/") + " '(.workspace_root | gsub(\"\\\\\\\\\"; \"/\")) as $root | [.packages[] | select(.manifest_path | gsub(\"\\\\\\\\\"; \"/\") | startswith($root + \"/\" + $dir)) | .name] | if length == 0 then error(\"no package under \" + $dir) else map(\"-p\", .)[] end'); "
 
 default:
     @just --list
 
 # Lint and format-check the driver front end and rust2-pub.
 check:
-    cargo clippy --locked --workspace --all-targets -- -D warnings
+    {{ own }}cargo clippy --locked $packages --all-targets -- -D warnings
     just lint
 
 # Everything `check` verifies besides the workspace clippy compile, which `test` enforces in one pass.
 lint:
-    cargo fmt --all --check
+    {{ own }}cargo fmt --check $packages
 
 # Run the driver front end's and rust2-pub's tests, enforcing clippy from the same compile.
 test *args:
-    CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER={{ quote(if env("RUST2_TS_TOOLCHAIN", "") == "" { require("clippy-driver") } else { env("RUST2_TS_TOOLCHAIN") / "bin/clippy-driver" }) }} cargo nextest run --locked --workspace {{ args }}
+    {{ own }}CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER={{ quote(if env("RUST2_TS_TOOLCHAIN", "") == "" { require("clippy-driver") } else { env("RUST2_TS_TOOLCHAIN") / "bin/clippy-driver" }) }} cargo nextest run --locked $packages {{ args }}
 
 # Audit which `pub` items another crate needs, from where it is invoked: `just driver pub --help`.
 [no-cd]
@@ -40,10 +44,6 @@ lean *args:
 lean-kio *args:
     lean/compare/kio.sh {{ args }}
 
-# Prove kio's WithinCredit and options_rank_below with Verus on the Rust, in kio's own `.#verus` shell; Linux only.
-verus-kio:
-    lean/compare/verus-kio.sh
-
 # Translate the fixture's cases with rust2-lean, and diff them against native Rust; needs `nix develop .#lean`.
 lean-fixture *args:
     lean/compare/fixture.sh {{ args }}
@@ -54,6 +54,6 @@ lean-moq *args:
 
 # Apply formatters without changing program behavior.
 fix:
-    cargo clippy --locked --fix --allow-staged --allow-dirty --workspace --all-targets
-    cargo fmt --all
+    {{ own }}cargo clippy --locked --fix --allow-staged --allow-dirty $packages --all-targets
+    {{ own }}cargo fmt $packages
 

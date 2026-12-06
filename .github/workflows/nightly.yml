@@ -37,10 +37,10 @@ jobs:
     uses: ./.github/workflows/unity.yml
     secrets: inherit
 
-  # The full check over every module, catching what a merge group's diff-scoped
-  # `just ci` let into main.
+  # The module only its own diff selects, so a merge group's diff-scoped `just ci` can
+  # skip it; coverage runs every other module's checks and tests.
   gate:
-    name: Gate
+    name: Gate (lean)
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
 
@@ -53,7 +53,7 @@ jobs:
       - uses: ./.github/actions/nix
 
       - name: Gate
-        run: nix develop --command just gate
+        run: nix develop --command sh/dispatch.sh ci --only=lean
 
   # Each module's checks and tests under strace, every path of the checkout it reads
   # checked against what sh/dispatch.sh selects for a diff of that path, so the map a
@@ -84,6 +84,29 @@ jobs:
         run: |
           read -ra modules <<<"$MODULES"
           nix develop --command nix shell --inputs-from . nixpkgs#strace --command python3 -I sh/coverage.py "${modules[@]}"
+
+  driver-windows:
+    name: Driver tests (Windows MSVC)
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install just and nextest
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: just,cargo-nextest
+
+      # Run on the runner's MSVC host, with the nightly and components from rust-toolchain.toml.
+      - name: Test
+        shell: bash
+        run: |
+          rustc --version --verbose
+          just driver test
 
   ts:
     name: Packages
@@ -158,11 +181,6 @@ jobs:
         shell: bash
 
     steps:
-      # ffi/rust-toolchain.toml links to ts/'s.
-      - name: Symlinks
-        if: runner.os == 'Windows'
-        run: git config --global core.symlinks true
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -175,7 +193,7 @@ jobs:
       # channel, and the targets it lacks.
       - name: Install just
         if: runner.os != 'Linux'
-        uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: just
 
@@ -311,7 +329,7 @@ jobs:
 
       - name: Summarize
         if: ${{ !cancelled() }}
-        run: cat ffi/target/tmp/corpus-${{ matrix.shard }}-of-4/report.md >> "$GITHUB_STEP_SUMMARY"
+        run: cat target/tmp/rust2-ffi/corpus-${{ matrix.shard }}-of-4/report.md >> "$GITHUB_STEP_SUMMARY"
 
   # The api fixture's web test in headless Chromium, Firefox, and WebKit, which only the bench shell
   # carries: a job of its own, so a browser's failure hides no other result.
@@ -369,11 +387,6 @@ jobs:
         shell: bash
 
     steps:
-      # ffi/rust-toolchain.toml links to ts/'s.
-      - name: Symlinks
-        if: runner.os == 'Windows'
-        run: git config --global core.symlinks true
-
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -382,7 +395,7 @@ jobs:
       # No Nix: its dev shell would replace the system compiler under test. The runner's
       # rustup installs rust-toolchain.toml's channel.
       - name: Install just and nextest
-        uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: just,cargo-nextest
 
@@ -400,7 +413,7 @@ jobs:
         run: |
           if [ "$RUNNER_OS" = macOS ]; then
             # Both checks use the same export and static library.
-            just ffi::moq-cpp '' ffi::moq-swift
+            just ffi moq-cpp '' moq-swift
           else
             just ffi moq-cpp
           fi
@@ -558,7 +571,7 @@ jobs:
       # No Nix, as the C++ job: Xcode's toolchain builds the app. The runner's rustup
       # installs rust-toolchain.toml's channel, and the simulator's target.
       - name: Install just and nextest
-        uses: taiki-e/install-action@75a7c0f87bd666af3cdb75c5b9e9d03ab6044e6f # v2.90.6
+        uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         with:
           tool: just,cargo-nextest
 
@@ -605,11 +618,16 @@ jobs:
             exit 1
           fi
 
-      # The binding benchmark's tables go in the run's summary: no threshold fails the job.
+      # One round, a smoke test of every program: no threshold fails the job, and its tables
+      # go in the run's summary.
       - name: Bench
         # Named, so a failing bench fails the pipe.
         shell: bash
-        run: nix develop .#bench --command just ffi bench | tee -a "$GITHUB_STEP_SUMMARY"
+        run: |
+          nix develop .#bench --command just ffi mbx-shim mir-sysroot
+          nix develop .#bench --command just ffi bench-build
+          nix develop .#bench --command just ffi rn-bench
+          nix develop .#bench --command just ffi bench-run 1 | tee -a "$GITHUB_STEP_SUMMARY"
 
   census:
     name: Census moq-net and kio
@@ -643,7 +661,7 @@ jobs:
   # schedule, which runs main, gets the write token: a dispatch can run any branch.
   report:
     name: Report
-    needs: [bindings, unity, gate, coverage, ts, bench, ffi-api, ffi, ffi-shapes, ffi-corpus, ffi-web, ffi-sanitize, ffi-cpp, ffi-android, ffi-react-native-host, ffi-react-native-android, ffi-react-native-ios, ffi-bench, census]
+    needs: [bindings, unity, gate, coverage, driver-windows, ts, bench, ffi-api, ffi, ffi-shapes, ffi-corpus, ffi-web, ffi-sanitize, ffi-cpp, ffi-android, ffi-react-native-host, ffi-react-native-android, ffi-react-native-ios, ffi-bench, census]
     if: ${{ !cancelled() && github.event_name == 'schedule' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

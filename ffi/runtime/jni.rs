@@ -26,6 +26,39 @@ use crate::rt;
 static VM: OnceLock<usize> = OnceLock::new();
 static CLASS: OnceLock<usize> = OnceLock::new();
 
+/// Register [`std_natives`] on `std`, the `rust2.std` package's `Natives`, which every
+/// export's library registers alike, as each of them reads and frees through the buffer's
+/// owner and lender. The class's initializer calls it only once its contract and both std ABI
+/// checks pass, so a library of another std ABI never replaces the natives another export's
+/// `Bytes` read through. Leaves the JVM's `NoSuchMethodError` pending, which the initializer
+/// throws, when `std` lacks one: a std package from another build, or a shrinker dropping one.
+///
+/// # Safety
+/// `env` is this thread's, and `std` the std package's `Natives`.
+pub unsafe fn register_std(env: *mut JNIEnv, std: jclass) {
+	// SAFETY: the caller's contract, and each of `std_natives` is a function of the signature it names.
+	unsafe {
+		register(env, std, &std_natives());
+	}
+}
+
+/// Register `natives` on `class`, or else return false with the JVM's exception pending.
+///
+/// # Safety
+/// `env` is this thread's, and each of `natives` a function of the signature it names.
+unsafe fn register(env: *mut JNIEnv, class: jclass, natives: &[JNINativeMethod]) -> bool {
+	// SAFETY: the caller's contract.
+	unsafe {
+		if ((**env).v1_2.RegisterNatives)(env, class, natives.as_ptr(), natives.len() as jint) == JNI_OK {
+			return true;
+		}
+		if !((**env).v1_2.ExceptionCheck)(env) {
+			fail(env, "load", "registering the native methods failed with no exception");
+		}
+		false
+	}
+}
+
 /// Note the JVM and `class`, from its first native call, which its initializer makes, and
 /// register `natives` on it: the `@FastNative` methods, which ART binds by their names only
 /// from Android 12. The library defines no `JNI_OnLoad`, so the crate it exports may define
@@ -45,10 +78,7 @@ pub unsafe fn load(env: *mut JNIEnv, class: jclass, natives: &[JNINativeMethod])
 		if ((**env).v1_2.GetJavaVM)(env, &mut vm) != JNI_OK {
 			fail(env, "load", "the JVM is missing");
 		}
-		if !natives.is_empty() && ((**env).v1_2.RegisterNatives)(env, class, natives.as_ptr(), natives.len() as jint) != JNI_OK {
-			if !((**env).v1_2.ExceptionCheck)(env) {
-				fail(env, "load", "registering the native methods failed with no exception");
-			}
+		if !natives.is_empty() && !register(env, class, natives) {
 			return false;
 		}
 		let _ = VM.set(vm as usize);
@@ -526,7 +556,7 @@ fn region(env: *mut JNIEnv, array: jbyteArray, start: jint, len: jint) -> Vec<u8
 }
 
 /// The owner Kotlin passes for a `Bytes` over a direct `ByteBuffer`, which no buffer Rust
-/// lends has, as Kotlin's `_Native.__DIRECT`.
+/// lends has, as `rust2.std.Bytes.DIRECT`.
 const DIRECT_OWNER: jlong = -1;
 
 /// The memory of a live direct `ByteBuffer` from `start`, `len` long, failing loud past its
@@ -783,7 +813,7 @@ unsafe fn range<'a>(owner: jlong, start: jint, len: jint) -> &'a [u8] {
 ///
 /// # Safety
 /// As [`range`].
-pub unsafe fn byte_at(owner: jlong, index: jint) -> jbyte {
+unsafe fn byte_at(owner: jlong, index: jint) -> jbyte {
 	// SAFETY: the caller's contract.
 	unsafe { range(owner, index, 1)[0] as jbyte }
 }
@@ -792,7 +822,7 @@ pub unsafe fn byte_at(owner: jlong, index: jint) -> jbyte {
 ///
 /// # Safety
 /// As [`range`], and `array` is a live `byte[]`.
-pub unsafe fn copy(env: *mut JNIEnv, owner: jlong, start: jint, len: jint, array: jbyteArray, at: jint) {
+unsafe fn copy(env: *mut JNIEnv, owner: jlong, start: jint, len: jint, array: jbyteArray, at: jint) {
 	// SAFETY: the caller's contract; JNI throws if `array` is too short.
 	unsafe {
 		let bytes = range(owner, start, len);
@@ -805,7 +835,7 @@ pub unsafe fn copy(env: *mut JNIEnv, owner: jlong, start: jint, len: jint, array
 ///
 /// # Safety
 /// As [`range`], and `buffer` is a live direct `ByteBuffer`.
-pub unsafe fn copy_direct(env: *mut JNIEnv, owner: jlong, start: jint, len: jint, buffer: jobject, at: jint) {
+unsafe fn copy_direct(env: *mut JNIEnv, owner: jlong, start: jint, len: jint, buffer: jobject, at: jint) {
 	let to = direct_range(env, buffer, at, len);
 	// SAFETY: the caller's contract, and `to` reaches `len` bytes; Rust's never overlap Java's,
 	// and nothing touches them meanwhile, as `Bytes.copyInto(ByteBuffer)` documents.
@@ -815,17 +845,101 @@ pub unsafe fn copy_direct(env: *mut JNIEnv, owner: jlong, start: jint, len: jint
 	}
 }
 
-/// Free the bytes `owner` holds.
+/// Free the bytes `owner` holds, which this library lent, and take them off its lends. A
+/// `Bytes` frees through whichever library registered the std package's natives last, which
+/// calls this library's through the address [`lender`] gives.
 ///
 /// # Safety
-/// `owner` came from [`hand`], and is freed once.
-pub unsafe fn free_bytes(owner: jlong) {
+/// `owner` came from this library's [`hand`], and is freed once.
+unsafe extern "C" fn free_lent(owner: jlong) {
 	// SAFETY: the caller's contract.
 	let buf = unsafe { rt::Buf::of_owner(owner as usize as _) };
 	let len = buf.len;
 	// SAFETY: the caller's contract.
 	unsafe { buf.free() };
 	unlend(len);
+}
+
+/// What frees the bytes this library lends, as a `Bytes` it lent holds it: the address of
+/// [`free_lent`], which stays mapped as long as the library, which the JVM never unloads
+/// while its class is live.
+pub fn lender() -> jlong {
+	free_lent as unsafe extern "C" fn(jlong) as usize as jlong
+}
+
+/// The std package's `Natives`, which [`load`] registers: each reads through the owner of
+/// the bytes, whichever library made it, and frees through the lender's [`free_lent`].
+fn std_natives() -> [JNINativeMethod; 4] {
+	[
+		JNINativeMethod {
+			name: c"get".as_ptr() as _,
+			signature: c"(Lrust2/std/Lent;JI)B".as_ptr() as _,
+			fnPtr: std_get as *mut c_void,
+		},
+		JNINativeMethod {
+			name: c"copy".as_ptr() as _,
+			signature: c"(Lrust2/std/Lent;JII[BI)V".as_ptr() as _,
+			fnPtr: std_copy as *mut c_void,
+		},
+		JNINativeMethod {
+			name: c"copyDirect".as_ptr() as _,
+			signature: c"(Lrust2/std/Lent;JIILjava/nio/ByteBuffer;I)V".as_ptr() as _,
+			fnPtr: std_copy_direct as *mut c_void,
+		},
+		JNINativeMethod {
+			name: c"free".as_ptr() as _,
+			signature: c"(JJ)V".as_ptr() as _,
+			fnPtr: std_free as *mut c_void,
+		},
+	]
+}
+
+/// `Natives.get`: the byte at `index` of those `owner` holds, which `lent` keeps from being
+/// freed.
+unsafe extern "system" fn std_get(_: *mut JNIEnv, _: jclass, _: jobject, owner: jlong, index: jint) -> jbyte {
+	// SAFETY: a `Lent`'s owner, live while the call holds it.
+	unsafe { byte_at(owner, index) }
+}
+
+/// `Natives.copy`, as [`copy`].
+unsafe extern "system" fn std_copy(
+	env: *mut JNIEnv,
+	_: jclass,
+	_: jobject,
+	owner: jlong,
+	start: jint,
+	len: jint,
+	destination: jbyteArray,
+	at: jint,
+) {
+	// SAFETY: as `std_get`, and `destination` is a live `byte[]`.
+	unsafe { copy(env, owner, start, len, destination, at) }
+}
+
+/// `Natives.copyDirect`, as [`copy_direct`].
+unsafe extern "system" fn std_copy_direct(
+	env: *mut JNIEnv,
+	_: jclass,
+	_: jobject,
+	owner: jlong,
+	start: jint,
+	len: jint,
+	destination: jobject,
+	at: jint,
+) {
+	// SAFETY: as `std_get`, and `destination` is a live direct `ByteBuffer`.
+	unsafe { copy_direct(env, owner, start, len, destination, at) }
+}
+
+/// `Natives.free`: free the bytes `owner` holds through `lender`, the [`free_lent`] of the
+/// library that lent them.
+unsafe extern "system" fn std_free(_: *mut JNIEnv, _: jclass, owner: jlong, lender: jlong) {
+	// SAFETY: a `Lent` holds its lender's `lender()`, a function of this signature, and frees
+	// its owner once.
+	unsafe {
+		let free = std::mem::transmute::<usize, unsafe extern "C" fn(jlong)>(lender as usize);
+		free(owner)
+	}
 }
 
 /// A buffer Rust returned as a `byte[]`, or null for none, freeing it.
@@ -1201,8 +1315,18 @@ pub fn future(env: *mut JNIEnv, pollable: jobject) -> rt::ForeignFuture {
 	}
 }
 
-/// A Kotlin `Pollable` as the future of the empty payload a function generic over its input
-/// future's output takes: Kotlin's futures produce nothing.
+/// What tells a payload this library's Kotlin made from any other before its data is read,
+/// where Rust may hand back one of another producer: its address, writable so no linker
+/// folds it into another's.
+static TAG: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+fn tag() -> *const c_void {
+	(&raw const TAG).cast()
+}
+
+/// A Kotlin `Pollable` as the future of a payload, which a function generic over its input
+/// future's output takes: once it ends, its payload holds a global reference to its
+/// `__Outcome`, what it returned or threw.
 pub fn payload_future(env: *mut JNIEnv, pollable: jobject) -> crate::PayloadFuture {
 	crate::PayloadFuture {
 		poll: Some(poll_payload_future),
@@ -1211,15 +1335,58 @@ pub fn payload_future(env: *mut JNIEnv, pollable: jobject) -> crate::PayloadFutu
 	}
 }
 
-/// Poll a Kotlin `Pollable` as [`poll_future`] does, writing the empty payload once it is ready.
+static OUTCOME: OnceLock<usize> = OnceLock::new();
+
+/// Poll a Kotlin `Pollable` as [`poll_future`] does, writing its outcome's payload once it
+/// is ready.
 unsafe extern "C" fn poll_payload_future(data: *mut c_void, waker: rt::Waker, out: *mut crate::Payload) -> bool {
 	// SAFETY: the foreign future's contract, as Rust polls this one.
 	let ready = unsafe { poll_future(data, waker) };
 	if ready {
-		// SAFETY: a ready poll writes the payload Rust reads.
-		unsafe { out.write(crate::Payload::EMPTY) };
+		let outcome = upcall("poll", |env| {
+			let id = method(env, &OUTCOME, c"__outcome", c"(Ljava/lang/Object;)Ljava/lang/Object;");
+			let args = [jvalue { l: data.cast() }];
+			// SAFETY: `__outcome` takes the `Pollable`, which has ended.
+			let local = unsafe { ((**env).v1_2.CallStaticObjectMethodA)(env, class(), id, args.as_ptr()) };
+			threw(env, "poll");
+			global(env, local)
+		});
+		// SAFETY: a ready poll writes the payload Rust reads. Rust releases the global
+		// reference once, from any thread, unless it hands it back.
+		unsafe {
+			out.write(crate::Payload {
+				data: outcome.cast(),
+				free: Some(free_global),
+				tag: tag(),
+			})
+		};
 	}
 	ready
+}
+
+/// The payload Rust hands back, as the global reference to the `__Outcome` Kotlin takes
+/// with [`payload_take`]: one this library's Kotlin made, or the call aborts before
+/// reading data another producer owns.
+pub fn payload_out(payload: crate::Payload) -> jlong {
+	if payload.tag != tag() || payload.data.is_null() {
+		rt::fail("payload", "a payload Kotlin did not make reached Kotlin");
+	}
+	payload.data as usize as jlong
+}
+
+/// The `__Outcome` the global reference `raw`, which [`payload_out`] gave, holds: as a
+/// local reference, the global one deleted.
+///
+/// # Safety
+/// `raw` is a global reference [`payload_out`] gave, taken once.
+pub unsafe fn payload_take(env: *mut JNIEnv, raw: jlong) -> jobject {
+	let global: jobject = raw as usize as _;
+	// SAFETY: the caller's contract.
+	unsafe {
+		let local = ((**env).v1_2.NewLocalRef)(env, global);
+		((**env).v1_2.DeleteGlobalRef)(env, global);
+		local
+	}
 }
 
 /// Poll a Kotlin `Pollable`, from any thread, handing it Rust's waker as [`returned`]

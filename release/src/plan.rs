@@ -5,24 +5,29 @@ use std::path::Path;
 
 use anyhow::{Context, Result, bail};
 use semver::Version;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
+use crate::api::{self, Break, Source};
 use crate::archive;
 use crate::detect::{Changes, Commit, Repo};
+use crate::external::{self, Bump};
+use crate::git;
 use crate::index::{self, Index};
-use crate::solve::{self, Input};
+use crate::solve::{self, Input, Level};
 use crate::workspace::Workspace;
 
 /// The release plan, as `plan --json` prints it.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Plan {
-	/// Some crate's next version is a minor, major, or SemVer-incompatible jump over its latest published one,
-	/// so the release needs a gated Release PR rather than a direct patch push.
-	pub requires_gate: bool,
 	pub crates: Vec<CratePlan>,
+	/// Crates the registry lacks entirely, whose first upload needs a token because Trusted
+	/// Publishing can be configured only for an existing crate. A crate with only prereleases
+	/// published is `new` but already exists.
+	#[serde(skip)]
+	pub bootstrap: Vec<String>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct CratePlan {
 	pub name: String,
 	pub group: Option<String>,
@@ -43,11 +48,16 @@ pub struct CratePlan {
 	pub requirement_updates: Vec<RequirementUpdate>,
 	/// A workspace dependency left this crate's requirement, so its public API needs a semver re-check.
 	pub recheck: bool,
+	/// Its library API was checked against the published one, as a changed library or a
+	/// dependent of a breaking one.
+	pub api_checked: bool,
+	/// Each way `next` breaks callers of `published`, from the API checks and the check command.
+	pub breaks: Vec<Break>,
 	/// Commits touching the crate since `published`, newest first.
 	pub commits: Vec<Commit>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct RequirementUpdate {
 	pub dependency: String,
 	pub req: String,
@@ -55,7 +65,7 @@ pub struct RequirementUpdate {
 }
 
 /// Which part of the version moves.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
 	None,
@@ -81,7 +91,32 @@ type Found = (Vec<index::Entry>, Changes);
 
 /// Plan the workspace at `manifest` against `index`.
 pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
-	let workspace = Workspace::load(manifest)?;
+	plan_workspace(Workspace::load(manifest)?, index)
+}
+
+/// Plan the workspace at `manifest` as promoting `rev` would leave it: a trial merge of `rev`
+/// into `HEAD`, checked out in a scratch worktree, so the history scan sees `rev`'s commits.
+/// The merge itself is no commit a release could cite, so no crate lists it.
+pub fn candidate(manifest: Option<&Path>, index: &Index, rev: &str) -> Result<Plan> {
+	let here = Workspace::load(manifest)?;
+	let root = git::toplevel(&here.root)?;
+	let relative = here
+		.root
+		.strip_prefix(&root)
+		.context("the workspace is outside its repository")?;
+	let merge = git::trial_merge(&root, "HEAD", rev)?;
+	let checkout = git::Checkout::worktree(&root, &merge)?;
+	let mut workspace = Workspace::load(Some(&checkout.dir().join(relative).join("Cargo.toml")))?;
+	// The worktree builds and caches into the workspace's own target directory, warm.
+	workspace.target_dir = here.target_dir;
+	let mut plan = plan_workspace(workspace, index)?;
+	for krate in &mut plan.crates {
+		krate.commits.retain(|c| c.sha != merge);
+	}
+	Ok(plan)
+}
+
+fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 	let toplevel = std::process::Command::new("git")
 		.arg("-C")
 		.arg(&workspace.root)
@@ -90,7 +125,7 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 	if !toplevel.status.success() {
 		bail!("{} is not in a git repository", workspace.root.display());
 	}
-	let git_root = std::fs::canonicalize(String::from_utf8(toplevel.stdout)?.trim())?;
+	let git_root = crate::workspace::canonicalize(String::from_utf8(toplevel.stdout)?.trim())?;
 	let crates: Vec<_> = workspace.crates.iter().filter(|c| c.publish).collect();
 	let repo = Repo {
 		root: &git_root,
@@ -119,7 +154,12 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 		.zip(&entries)
 		.filter_map(|(krate, entries)| Some((krate.name.clone(), index::latest(entries)?.clone())))
 		.collect();
-	let baselines = archive::load(index, &workspace.target_dir.join("rust2-release/crates"), &published)?;
+	let baselines = archive::load(
+		index,
+		&workspace.root,
+		&workspace.target_dir.join("rust2-release/crates"),
+		&published,
+	)?;
 
 	// Each crate's comparison and git history is independent too.
 	let found: Vec<Result<Found>> = std::thread::scope(|scope| {
@@ -175,13 +215,120 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 			deps: workspace.edges(krate)?,
 			changed: changes.changed(),
 			breaking: changes.breaking(),
+			floors: Vec::new(),
+			exposes: Vec::new(),
 		});
 		details.push((entries, changes));
 	}
 
-	let outputs = solve::solve(&inputs);
+	let mut breaks: Vec<Vec<Break>> = vec![Vec::new(); inputs.len()];
+	if let Some(command) = &workspace.config.check {
+		for (package, finding) in external::run(command, &workspace.root, &workspace.target_dir)? {
+			let Some(i) = inputs.iter().position(|input| input.name == package) else {
+				bail!("the check command names {package}, which is not a published workspace crate");
+			};
+			let (level, bump) = match finding.bump {
+				Bump::None => continue,
+				Bump::Patch => (Level::Patch, "patch"),
+				Bump::Minor => (Level::Patch, "minor"),
+				Bump::Major => (Level::Breaking, "major"),
+			};
+			inputs[i].floors.push((level, format!("check: {bump}")));
+			breaks[i].extend(finding.breaks.into_iter().map(|message| Break {
+				source: Source::External,
+				id: None,
+				message,
+				items: Vec::new(),
+			}));
+		}
+	}
+
+	// Check each changed library's API, then each library depending on one that breaks, until
+	// no break reaches a crate not yet checked.
+	let deps = solve::closure(&inputs);
+	let mut checked = vec![false; inputs.len()];
+	let has_api = |krate: &crate::workspace::Crate| krate.targets.iter().any(|t| api::has_api(&t.kind));
+	// A library dropped since its release breaks every caller; one added breaks none.
+	for (i, krate) in crates.iter().enumerate() {
+		if let Some(base) = baselines.crates.get(&krate.name)
+			&& has_api(&base.krate)
+			&& !has_api(krate)
+		{
+			inputs[i].floors.push((Level::Breaking, "library removed".into()));
+			breaks[i].push(Break {
+				source: Source::Library,
+				id: None,
+				message: "the library target was removed".into(),
+				items: Vec::new(),
+			});
+		}
+	}
+	let outputs = loop {
+		let outputs = solve::solve(&inputs);
+		let breaking: Vec<bool> = inputs
+			.iter()
+			.zip(&outputs)
+			.map(|(input, output)| {
+				input
+					.published
+					.as_ref()
+					.is_some_and(|p| solve::incompatible(p, &output.next))
+			})
+			.collect();
+		let todo: Vec<usize> = (0..inputs.len())
+			.filter(|&i| {
+				!checked[i]
+					&& baselines.crates.get(&crates[i].name).is_some_and(|b| has_api(&b.krate))
+					&& has_api(crates[i])
+					&& (details[i].1.changed() || outputs[i].recheck || deps[i].iter().any(|&j| breaking[j]))
+			})
+			.collect();
+		if todo.is_empty() {
+			break outputs;
+		}
+		let selected: Vec<_> = todo.iter().map(|&i| crates[i]).collect();
+		let mut reports = api::check(&workspace, &baselines, &selected)?;
+		for i in todo {
+			checked[i] = true;
+			let report = reports.remove(&crates[i].name).expect("every checked crate reports");
+			for found in &report.breaks {
+				let why = match found.source {
+					Source::CargoSemverChecks => format!("API: {}", found.id.as_deref().unwrap_or_default()),
+					Source::Feature => "feature compatibility".into(),
+					Source::PublicDependency => "public dependency moved".into(),
+					Source::External => "check".into(),
+					Source::Library => "library removed".into(),
+				};
+				inputs[i].floors.push((Level::Breaking, why));
+			}
+			breaks[i].extend(report.breaks);
+			inputs[i].exposes = report.exposes;
+		}
+	};
+	for (input, crate_breaks) in inputs.iter().zip(&mut breaks) {
+		for (dep, req) in &input.exposes {
+			let next = &outputs[inputs.iter().position(|i| &i.name == dep).expect("a workspace crate")].next;
+			if !req.matches(next) {
+				crate_breaks.push(Break {
+					source: Source::PublicDependency,
+					id: None,
+					message: format!(
+						"public API exposes {dep}, whose next version {next} is outside the published API's {req}"
+					),
+					items: Vec::new(),
+				});
+			}
+		}
+	}
+
 	let mut plans = Vec::new();
-	for ((input, output), (entries, changes)) in inputs.into_iter().zip(outputs).zip(details) {
+	let mut bootstrap = Vec::new();
+	for ((((input, output), (entries, changes)), breaks), api_checked) in
+		inputs.into_iter().zip(outputs).zip(details).zip(breaks).zip(checked)
+	{
+		if entries.is_empty() {
+			bootstrap.push(input.name.clone());
+		}
 		let published = input.published.as_ref();
 		if published != Some(&output.next)
 			&& let Some(taken) = entries.iter().find(|e| e.vers == output.next)
@@ -221,19 +368,19 @@ pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 				})
 				.collect(),
 			recheck: output.recheck,
+			api_checked,
+			breaks,
 			commits: changes.commits,
 		});
 	}
 	Ok(Plan {
-		requires_gate: plans
-			.iter()
-			.any(|p| p.breaking || matches!(p.kind, Kind::Minor | Kind::Major)),
 		crates: plans,
+		bootstrap,
 	})
 }
 
 impl Plan {
-	/// A table of every crate, then the gate verdict.
+	/// A table of every crate, then the crates whose bump breaks and those released first.
 	pub fn summary(&self) -> String {
 		let rows: Vec<[String; 7]> = self
 			.crates
@@ -275,12 +422,23 @@ impl Plan {
 				.collect();
 			writeln!(out, "{}", line.join("  ").trim_end()).unwrap();
 		}
-		let verdict = if self.requires_gate {
-			"gated: a minor, major, or incompatible bump needs a Release PR"
-		} else {
-			"ungated: patch-only"
-		};
-		writeln!(out, "\n{verdict}").unwrap();
+		let breaking: Vec<&str> = self
+			.crates
+			.iter()
+			.filter(|c| c.breaking)
+			.map(|c| c.name.as_str())
+			.collect();
+		if !breaking.is_empty() {
+			writeln!(out, "\nbreaking: {}", breaking.join(", ")).unwrap();
+		}
+		if !self.bootstrap.is_empty() {
+			writeln!(
+				out,
+				"\nfirst publish, with a token and then a Trusted Publishing registration: {}",
+				self.bootstrap.join(", ")
+			)
+			.unwrap();
+		}
 		out
 	}
 }

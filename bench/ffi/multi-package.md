@@ -242,12 +242,12 @@ runtime is small next to a binding: `rt.kt` is 43 KB of net's 1,137 KB `moqnet.k
 | language | package | holds |
 |---|---|---|
 | web, Node, React Native | `@rust2/rs` | `rt.ts`'s `Bytes`, `Duration`, `U128`, `NonZero`, status and future helpers; the Node and JSI loaders stay per family |
-| Kotlin | Maven `rs` | `rt.kt` and `types.kt`; `FastNative.kt` only in raw-source builds, from this one package, as `ffi/release/package.py` already leaves it out of the AAR built against `android.jar` |
+| Kotlin | Maven `ai.kixel:rust2-std`, package `rust2.std` | `types.kt`, `Bytes`, `Waker`, `Mut`, and `Unsigned`, whose natives each family's library registers; `FastNative.kt` only in raw-source builds, as `ffi/release/package.py` already leaves it out of the AAR built against `android.jar`. The codec, handles, and loader of `rt.kt` stay per family |
 | Swift | SwiftPM `Rust2RS` | `rt.swift`, over a C module of `std.h`'s types alone |
 | Python | `rust2_rs` | `rt.py` and `native.py`'s types; the CPython extension stays per family |
 | Go | `rt` | `rt.go`'s pure Go types; the cgo calls and the `#cgo LDFLAGS` linking the archive stay in the family's module |
-| Dart | `rust2_rs` | `rt.dart`; `hook.dart` stays per family |
-| C# | `Rust2.Rs` | `rt.cs` |
+| Dart | `rust2_std` | `rt.dart`'s value types, `Cancelable`, a `Waker` interface, and the C layouts; the handles, the isolate's port, and `hook.dart` stay per family, as they call its C functions |
+| C# | `Rust2.Std` | `std.cs` |
 | C, C++ | `rust2_std` (`rust2/std.h`, `rust2/std.hpp`) | the `std_*` C types (`std_buf`, `std_duration`, ...) and `std.hpp`, the C++ runtime in the namespace `rs`; functions stay family-prefixed |
 
 Each package holds what is the same in every export. It names no family's C symbol, and today's
@@ -262,10 +262,10 @@ reaches the library that owns a value.
    borrow tables for one moq-net value, and exclusivity checks would miss each other.
 2. **One native library per family per process, with one ABI in every variant.** A family is
    the crates that release together: moq's. Its binding packages share that library's C
-   symbols, named per crate (`moq_net_*`, `moq_mux_*`). A crate's C signatures depend on the
-   whole family's API, not just its own. Exported alone, net declares
-   `bool moqnet_broadcast_Consumer_is_closed(const moqnet_broadcast_Consumer *self)`. In mono
-   it takes a `moq_status *status` too, because mux's API makes the handle a checked one. So
+   symbols, named per crate (`moq_net_*`, `moq_mux_*`). A crate's C names and items depend on
+   the whole family's API and features, not just its own: a C name depends on every item
+   exported, and features unify across the family. Its `status` parameters no longer do,
+   since every call taking a handle takes one. So
    each crate's ABI and its contract hash come from the full family export, and every variant
    holding that crate reuses them unchanged. A net-only variant is the full family's ABI with
    the other crates' functions left out, never net exported alone.

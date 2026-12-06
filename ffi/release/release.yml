@@ -36,8 +36,9 @@ name: Release @NAME@ bindings
 # Serve the whole @NAME@-go artifact from a module proxy. It contains @GO_MODULE@ and its
 # per-target archive modules, each with its own .info, .mod, .zip, and list. On a
 # host you control, a go-import tag of type `mod` names it, but Go resolves a github.com path
-# by git alone, so its consumers set GOPROXY to the proxy. A git mirror holds no library
-# over GitHub's 100 MiB.
+# by git alone, so its consumers set GOPROXY to the proxy, then Go's default,
+# https://proxy.golang.org,direct, which serves rust2-std's Go module. A git mirror holds no
+# library over GitHub's 100 MiB.
 #
 # To release, push the tag @NAME@-v<version>, naming the crate's version. Without a tag, as
 # from a nightly's workflow_call, every job up to publication runs. If publishing fails, use
@@ -58,8 +59,36 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A tag releases only a build pinned to a cut on rust2's release branch: release's root or a
+  # commit on its first-parent history after it. An untagged run, such as a trial of a main
+  # commit, takes any pin. Move the pin by editing the SHA in BUILDER, which `build` calls.
+  pin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      rust2: ${{ steps.pin.outputs.rust2 }}
+    steps:
+      - id: pin
+        env:
+          BUILDER: &builder kixel-ai/rust2/.github/workflows/bindings.yml@@RUST2@
+        run: echo "rust2=${BUILDER##*@}" >> "$GITHUB_OUTPUT"
+      - name: Pinned to a release cut
+        if: github.ref_type == 'tag'
+        env:
+          RUST2: ${{ steps.pin.outputs.rust2 }}
+          ROOT: @RELEASE_ROOT@
+        run: |
+          git init -q rust2
+          git -C rust2 fetch -q --filter=tree:0 https://github.com/kixel-ai/rust2 release
+          cuts=$(git -C rust2 rev-list --first-parent FETCH_HEAD "^$ROOT")
+          if [[ "$RUST2" != "$ROOT" ]] && ! grep -qxF "$RUST2" <<< "$cuts"; then
+            echo "::error::rust2 $RUST2 is no cut on rust2's release branch, so a tag refuses it: pin a commit on release's first-parent history, such as its tip"
+            exit 1
+          fi
+
   build:
-    uses: kixel-ai/rust2/.github/workflows/bindings.yml@@RUST2@
+    needs: pin
+    uses: *builder
     with:
       manifest-path: @MANIFEST@
       tag: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
@@ -98,6 +127,23 @@ jobs:
               echo "::error::$(jq -r .name "$manifest")'s repository is '$url', not https://github.com/$GITHUB_REPOSITORY: set Cargo's repository to it."
               exit 1
             fi
+          done
+      # Each package takes as a peer the @rust2/std its rust2 generated it with, which rust2
+      # publishes, and the JSR package imports it from npm: a version npm serves is one any
+      # install, from npm or JSR, could resolve, so no registry takes this release before it.
+      - name: npm serves the @rust2 packages each takes
+        if: needs.build.outputs.web == 'true' || needs.build.outputs.react-native == 'true'
+        run: |
+          for manifest in npm/*/npm/package.json; do
+            peers=$(jq -r '.peerDependencies // {} | to_entries[] | select(.key | startswith("@rust2/")) | "\(.key)\t\(.value)"' "$manifest")
+            while IFS=$'\t' read -r dep range; do
+              [[ -n "$dep" ]] || continue
+              # A range no version meets prints nothing and exits 0.
+              if ! found=$(npm view "$dep@$range" version 2> /dev/null) || [[ -z "$found" ]]; then
+                echo "::error::npm serves no $dep@$range, which $(jq -r .name "$manifest") takes as a peer: rust2 publishes it first"
+                exit 1
+              fi
+            done <<< "$peers"
           done
 
   # Signs what the jobs below publish, before any of it is public, as this workflow's own
@@ -468,7 +514,7 @@ jobs:
   # whose upload still publishes fails until it is done. It waits for github-release, so the
   # AAR's stripped libraries are public only once their symbols are.
   maven:
-    needs: [build, tag, attest, github-release]
+    needs: [pin, build, tag, attest, github-release]
     if: needs.build.outputs.maven == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -477,7 +523,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: kixel-ai/rust2
-          ref: @RUST2@
+          ref: ${{ needs.pin.outputs.rust2 }}
           path: rust2
           sparse-checkout: ffi/release/central.sh
           sparse-checkout-cone-mode: false

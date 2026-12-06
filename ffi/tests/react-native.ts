@@ -8,6 +8,7 @@ import * as check from "./api.ts";
 import * as Channel from "./react-native/Channel.ts";
 import * as Epilogue from "./react-native/Epilogue.ts";
 import * as rt from "./react-native/rt.ts";
+import * as std from "@rust2/std";
 import * as Spawned from "./react-native/Spawned.ts";
 import { TurboModuleRegistry } from "react-native";
 
@@ -168,7 +169,7 @@ async function sliced(): Promise<void> {
 function faked(): void {
 	const data = Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8);
 	let at = 0;
-	const reader: rt.Reader = {
+	const reader: std.Reader = {
 		read(chunk: Uint8Array): number {
 			const n = Math.min(chunk.length, data.length - at);
 			chunk.set(data.subarray(at, at + n));
@@ -176,10 +177,10 @@ function faked(): void {
 			Object.defineProperty(chunk, "buffer", { value: new Uint8Array(chunk.length).fill(0xee).buffer });
 			return n;
 		},
-		seek(offset: rt.u64 | rt.i64, from: rt.SeekFrom): rt.u64 {
-			const by = from === "Start" ? rt.u64ToBig(offset as rt.u64) : rt.i64ToBig(offset as rt.i64);
+		seek(offset: std.u64 | std.i64, from: std.SeekFrom): std.u64 {
+			const by = from === "Start" ? std.u64ToBig(offset as std.u64) : std.i64ToBig(offset as std.i64);
 			at = Number((from === "Start" ? 0n : from === "Current" ? BigInt(at) : BigInt(data.length)) + by);
-			return rt.u64FromBig(BigInt(at));
+			return std.u64FromBig(BigInt(at));
 		},
 	};
 	const r = api.tail(reader, 8);
@@ -250,7 +251,7 @@ async function replaced(): Promise<void> {
 			return length.get!.call(this);
 		},
 	});
-	let lent: rt.Bytes;
+	let lent: std.Bytes;
 	try {
 		// Past 4 KiB, Rust's own buffer, lent.
 		lent = await Channel.recv(channel);
@@ -276,7 +277,7 @@ async function cancelled(): Promise<void> {
 	Channel.send(channel, Uint8Array.of(7));
 	const outcome = await recv.then(
 		() => "received",
-		(e: unknown) => (e instanceof rt.Cancelled ? "cancelled" : e),
+		(e: unknown) => (e instanceof std.Cancelled ? "cancelled" : e),
 	);
 	if (outcome !== "cancelled") throw new Error(`a timed-out receive ended ${String(outcome)}`);
 	const got = await Channel.recv(channel);
@@ -291,7 +292,7 @@ async function cancelled(): Promise<void> {
  */
 function woken(): void {
 	const events: string[] = [];
-	let waker: rt.Waker | undefined;
+	let waker: std.Waker | undefined;
 	waker = api.logWaker({
 		log(level: number): boolean {
 			events.push(`log ${level}`);
@@ -442,7 +443,7 @@ function kit(): Record<string, unknown> {
 	const no = () => 0;
 	return {
 		...Object.fromEntries(
-			["pending", "bytes", "int", "char", "u64Halves", "i64Halves", "u128Words", "f32Bits", "f64Bits", "typedTag", "bytesCopy", "opaqueMade", "opaqueBytes", "isCancelled", "cancelCall", "cancelled", "ready"].map((k) => [k, no]),
+			["pending", "bytes", "int", "char", "u64Halves", "i64Halves", "u128Words", "f32Bits", "f64Bits", "typedTag", "bytesCopy", "opaqueMade", "opaqueBytes", "isCancelled", "cancelCall", "cancelled", "failed", "ready"].map((k) => [k, no]),
 		),
 		Uint8Array,
 		typedArrays: {},
@@ -457,7 +458,7 @@ function kit(): Record<string, unknown> {
 
 /** A 64-bit target's `usize` constant crosses whole, as its parameters do. */
 function word(): void {
-	if (rt.u64ToBig(api.WORD) !== 0xffffffffffffffffn) throw new Error(`usize::MAX is ${String(api.WORD)}`);
+	if (std.u64ToBig(api.WORD) !== 0xffffffffffffffffn) throw new Error(`usize::MAX is ${String(api.WORD)}`);
 }
 
 const cases: Record<string, () => void | Promise<void>> = {
@@ -480,6 +481,7 @@ const cases: Record<string, () => void | Promise<void>> = {
 	bytes: check.lent,
 	bounds: check.bounds,
 	checks: check.checks,
+	payloads: check.payloads,
 };
 
 async function main(): Promise<void> {

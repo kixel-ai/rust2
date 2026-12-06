@@ -1,11 +1,12 @@
 """The API an export renders in each language, as the surface files CI compares with.
 
-usage: surface.py [--check] <export> <dir> [<file>...]
+usage: surface.py [--check] [--std <dir>] <export> <dir> [<file>...]
 
 Writes into <dir> one file per language the export generated, or only the files named: the
 declarations a caller of that language sees, without bodies, comments, or anything private,
 so a change to what a generator renders shows in the file's diff. With --check, it writes
-nothing and fails with the diff where <dir> differs.
+nothing and fails with the diff where <dir> differs. With --std, the web, Node, and React
+Native bindings' imports of `@rust2/std` read the declarations `rust2-ffi --std <dir>` wrote.
 
 Each comes from the language's own tool where one reads source: Python's `ast` for the
 stub a type checker reads, `go doc -all` for Go, and `tsc` for the declarations of the web
@@ -15,13 +16,20 @@ without a build, so an outline of the generated source keeps each public declara
 
 import ast
 import difflib
+import json
 import multiprocessing
+import multiprocessing.pool
 import os
 import re
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+# rust2-std's Swift package's source, which no export carries.
+STD_SWIFT = Path(__file__).resolve().parent.parent / "runtime" / "std.swift"
+# Rust2.Std's source, which every export's C# references rather than holds.
+STD_CSHARP = Path(__file__).resolve().parent.parent / "runtime" / "std.cs"
 
 
 class Malformed(Exception):
@@ -232,6 +240,55 @@ def braced(text, lang):
     out = []
     Braced(code, masked, lang, out).scope(0, len(code), 0, "file", True)
     return "".join(line + "\n" for line in prune(out))
+
+
+def cs_defined(text, symbols):
+    """C# source as its compiler reads it with `symbols` defined: each `#if` of one symbol or
+    its negation resolved, with its `#else` and `#endif`, and the lines it leaves out blank."""
+    out, stack = [], []
+    for line in text.split("\n"):
+        s = line.strip()
+        m = re.fullmatch(r"#if\s+(!?)(\w+)", s)
+        if m:
+            stack.append(((m[2] in symbols) != bool(m[1]), False))
+        elif s == "#else":
+            if not stack or stack[-1][1]:
+                raise Malformed("an #else without its #if")
+            stack[-1] = (not stack[-1][0], True)
+        elif s == "#endif":
+            if not stack:
+                raise Malformed("an #endif without its #if")
+            stack.pop()
+        elif re.match(r"#(if|elif)\b", s):
+            raise Malformed(f"a condition other than one symbol: {s}")
+        else:
+            out.append(line if all(taken for taken, _ in stack) else "")
+            continue
+        out.append("")
+    if stack:
+        raise Malformed("an #if without its #endif")
+    return "\n".join(out)
+
+
+def cs_flavors(text, symbol):
+    """`text`'s outline with `symbol` defined and without, the lines only one has inside
+    `#if`, since a conditional the outline keeps can split a declaration from its attributes."""
+    on = braced(cs_defined(text, {symbol}), "csharp").splitlines()
+    off = braced(cs_defined(text, set()), "csharp").splitlines()
+    out = []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, on, off, autojunk=False).get_opcodes():
+        if op == "equal":
+            out += on[i1:i2]
+            continue
+        first = (on[i1:i2] or off[j1:j2])[0]
+        indent = first[:len(first) - len(first.lstrip())]
+        out.append(f"{indent}#if {symbol}" if i2 > i1 else f"{indent}#if !{symbol}")
+        out += on[i1:i2]
+        if i2 > i1 and j2 > j1:
+            out.append(f"{indent}#else")
+        out += off[j1:j2]
+        out.append(f"{indent}#endif")
+    return "".join(line + "\n" for line in out)
 
 
 class Braced:
@@ -496,7 +553,10 @@ def cs_visible(head):
     """Whether a C# declaration's modifiers make it visible outside its assembly."""
     head = cs_attributed(head)
     modifiers = head[:CSHARP_MODIFIERS.match(head).end()]
-    # `private protected` reaches only subclasses in its own assembly.
+    # `private protected` reaches only subclasses in its own assembly, and a protected override
+    # nothing its base does not declare, such as a sealed object's of `RustObject`'s hooks.
+    if re.search(r"\bprotected\b", modifiers) and re.search(r"\boverride\b", modifiers):
+        return False
     return re.search(r"\b(public|protected)\b", modifiers) is not None and re.search(r"\bprivate\b", modifiers) is None
 
 
@@ -887,16 +947,28 @@ def stub(body, level, out, aliased):
 # Go: `go doc -all` of each package, without its documentation.
 
 
+# rust2-std's Go module in this checkout, which every export's packages import, last.
+GO_STD = Path(__file__).resolve().parent.parent / "runtime" / "go" / "std"
+
+
 def go_doc(root):
-    packages = sorted({p.parent for p in root.rglob("*.go")})
+    # Real, as the workspace names it: the go command finds a module from its working
+    # directory's spelling, which through a link would be outside it.
+    root = root.resolve()
+    packages = sorted({p.parent for p in root.rglob("*.go")}, key=posix)
     parts = []
-    for package in packages:
-        rel = package.relative_to(root).as_posix()
-        result = subprocess.run(["go", "doc", "-all", f"./{rel}"], cwd=root, capture_output=True, text=True,
-                                env={**os.environ, "GOFLAGS": "-mod=mod", "GOWORK": "off"})
-        if result.returncode != 0:
-            raise Malformed(f"go doc ./{rel}: {result.stderr.strip()}")
-        parts.append(undocumented(result.stdout))
+    with tempfile.TemporaryDirectory() as tmp:
+        # A workspace with the checkout's std module, which the proxy may not hold yet.
+        work = Path(tmp) / "go.work"
+        # Quoted, as a path may hold a space: JSON's string escapes are Go's.
+        uses = "".join(f"\t{json.dumps(str(path), ensure_ascii=False)}\n" for path in (root, GO_STD))
+        work.write_text(f"go 1.24\n\nuse (\n{uses})\n", encoding="utf-8")
+        for cwd, package in [(root, f"./{p.relative_to(root).as_posix()}") for p in packages] + [(GO_STD, ".")]:
+            result = subprocess.run(["go", "doc", "-all", package], cwd=cwd, capture_output=True, text=True,
+                                    env={**os.environ, "GOWORK": str(work), "GOTOOLCHAIN": "local"})
+            if result.returncode != 0:
+                raise Malformed(f"go doc {package}: {result.stderr.strip()}")
+            parts.append(undocumented(result.stdout))
     return "".join(parts)
 
 
@@ -929,18 +1001,37 @@ REACT_NATIVE = """declare module "react-native" {
 """
 
 
-def web_declarations(root):
-    sources = sorted(p for p in root.glob("*.ts") if not p.name.endswith(".d.ts"))
+def posix(path):
+    """`path`'s sort key: its POSIX spelling, which orders case-sensitively, as on Linux,
+    where Windows' own paths order without case."""
+    return path.as_posix()
+
+
+def web_declarations(root, std):
+    """`root`'s modules declared, each import of `@rust2/std` read from `std`'s declarations."""
+    sources = sorted((p for p in root.glob("*.ts") if not p.name.endswith(".d.ts")), key=posix)
     with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
         ambient = Path(tmp) / "ambient" / "react-native.d.ts"
         ambient.parent.mkdir()
         ambient.write_text(REACT_NATIVE, encoding="utf-8")
-        result = subprocess.run(
-            ["tsc", "--declaration", "--emitDeclarationOnly", "--removeComments", "--strict", "--skipLibCheck",
-             "--target", "es2024", "--lib", "es2024,esnext.disposable,dom", "--module", "esnext",
-             "--moduleResolution", "bundler", "--allowImportingTsExtensions", "--types", "",
-             "--rootDir", str(root), "--outDir", tmp, str(ambient), *map(str, sources)],
-            capture_output=True, text=True)
+        options = {
+            "declaration": True, "emitDeclarationOnly": True, "removeComments": True, "strict": True,
+            "skipLibCheck": True, "target": "es2024", "lib": ["es2024", "esnext.disposable", "dom"],
+            "module": "esnext", "moduleResolution": "bundler", "allowImportingTsExtensions": True,
+            "types": [], "rootDir": str(root.resolve()), "outDir": str(Path(tmp).resolve()),
+        }
+        if std is not None:
+            declarations = std / "web" / "std.d.ts"
+            # Else tsc would fall back to an installed `@rust2/std`'s.
+            if not declarations.is_file():
+                raise Malformed(f"--std {std} holds no web/std.d.ts")
+            options["paths"] = {"@rust2/std": [str(declarations.resolve())]}
+        config = Path(tmp) / "tsconfig.json"
+        config.write_text(json.dumps({
+            "compilerOptions": options,
+            "files": [str(p.resolve()) for p in [ambient, *sources]],
+        }), encoding="utf-8")
+        result = subprocess.run(["tsc", "--project", str(config)], capture_output=True, text=True)
         if result.returncode != 0:
             raise Malformed(f"tsc: {result.stdout}{result.stderr}")
         parts = []
@@ -953,39 +1044,68 @@ def web_declarations(root):
 # Each language's file, from the export's layout.
 
 
-def files(export):
+def files(export, std=None):
     """The surface files of `export`, by name, each rendered when called."""
     surfaces = {}
     include = export / "include"
     # rust2-std's headers, which every export's include, last, by their path.
-    std = include / "rust2"
+    runtime = include / "rust2"
     def shown(source):
-        return source.relative_to(include).as_posix() if source.parent == std else source.name
-    headers = sorted(include.glob("*.h")) + sorted(std.glob("*.h"))
+        return source.relative_to(include).as_posix() if source.parent == runtime else source.name
+    headers = sorted(include.glob("*.h"), key=posix) + sorted(runtime.glob("*.h"), key=posix)
     if headers:
         surfaces["c.h"] = lambda: joined(headers, c_header, "/* {} */", shown)
-    hpp = sorted(p for p in include.glob("*/*.hpp") if p.parent != std) + sorted(std.glob("*.hpp"))
+    hpp = (sorted((p for p in include.glob("*/*.hpp") if p.parent != runtime), key=posix)
+           + sorted(runtime.glob("*.hpp"), key=posix))
     if hpp:
         surfaces["cpp.hpp"] = lambda: joined(hpp, lambda t: braced(t, "cpp"), "// {}", shown)
+    # The rust2.std package's sources, which every export's Kotlin imports, last, by their path.
+    kotlin = (sorted(export.glob("kotlin/*.kt"), key=posix)
+              + sorted(export.glob("kotlin/rust2/std/*.kt"), key=posix))
+    if kotlin:
+        surfaces["kotlin.kt"] = lambda: joined(kotlin, lambda t: indented(t, "kotlin"), "// {}",
+                                               lambda source: source.relative_to(export / "kotlin").as_posix())
     for lang, glob, name, outline, label in [
-        ("kotlin", "kotlin/*.kt", "kotlin.kt", lambda t: indented(t, "kotlin"), "// {}"),
         ("swift", "swift/*.swift", "swift.swift", lambda t: indented(t, "swift"), "// {}"),
         ("dart", "dart/lib/*.dart", "dart.dart", lambda t: braced(t, "dart"), "// {}"),
-        ("python", "python/*.py", "python.pyi", python_stub, "# {}"),
         ("csharp", "csharp/*.cs", "csharp.cs", lambda t: braced(t, "csharp"), "// {}"),
     ]:
-        sources = sorted(export.glob(glob))
+        sources = sorted(export.glob(glob), key=posix)
+        if sources and lang == "dart":
+            # rust2-std's Dart package, which every export's imports and exports, last.
+            sources.append(DART_STD)
+        # rust2-std's Swift, Rust2Std, which every export's imports and re-exports, last.
+        if sources and lang == "swift":
+            sources.append(STD_SWIFT)
+        std_names = {DART_STD: "rust2_std/std.dart", STD_SWIFT: "Rust2Std/std.swift"}
         if sources:
-            surfaces[name] = lambda sources=sources, outline=outline, label=label: joined(sources, outline, label)
+            surfaces[name] = lambda sources=sources, outline=outline, label=label: joined(
+                sources, outline, label, lambda source: std_names.get(source, source.name))
+    if "csharp.cs" in surfaces:
+        # Rust2.Std, the package every export's C# references, last, built with .NET 10's `NET`
+        # and without, for .NET Standard 2.1.
+        export_cs = surfaces["csharp.cs"]
+        surfaces["csharp.cs"] = lambda: export_cs() + "\n" + joined(
+            [STD_CSHARP], lambda t: cs_flavors(t, "NET"), "// {}", lambda _: "Rust2.Std")
+    # rust2_std's module, which every export's imports, last, by its path.
+    python = (sorted(export.glob("python/*.py"), key=posix)
+              + sorted(export.glob("python/rust2_std/*.py"), key=posix))
+    if python:
+        surfaces["python.pyi"] = lambda: joined(python, python_stub, "# {}",
+                                                lambda source: source.relative_to(export / "python").as_posix())
     if (export / "go" / "go.mod").exists():
         surfaces["go.txt"] = lambda: go_doc(export / "go")
     if (export / "web").is_dir():
-        surfaces["web.d.ts"] = lambda: web_declarations(export / "web")
+        surfaces["web.d.ts"] = lambda: web_declarations(export / "web", std)
     if (export / "react-native").is_dir():
-        surfaces["react-native.d.ts"] = lambda: web_declarations(export / "react-native")
+        surfaces["react-native.d.ts"] = lambda: web_declarations(export / "react-native", std)
     if (export / "node").is_dir():
-        surfaces["node.d.ts"] = lambda: web_declarations(export / "node")
+        surfaces["node.d.ts"] = lambda: web_declarations(export / "node", std)
     return surfaces
+
+
+# rust2-std's Dart package as this checkout holds it, which no export carries.
+DART_STD = Path(__file__).resolve().parents[1] / "runtime" / "rust2_std" / "src" / "std.dart"
 
 
 def joined(sources, outline, label, name=lambda source: source.name):
@@ -1015,7 +1135,13 @@ def rendered(renders):
     """Each surface of `renders`, rendered at once, since each is a few CPU-bound seconds."""
     RENDERS.update(renders)
     width = min(len(renders), os.cpu_count() or 1)
-    with multiprocessing.get_context("fork").Pool(width) as pool:
+    # Windows has no fork, and a spawned worker could not take the renders, which are
+    # closures, so they run on threads there, which share nothing a render changes.
+    if sys.platform == "win32":
+        pool = multiprocessing.pool.ThreadPool(width)
+    else:
+        pool = multiprocessing.get_context("fork").Pool(width)
+    with pool:
         results = dict(zip(renders, pool.map(render, renders)))
     for name, (_, err) in sorted(results.items()):
         if err is not None:
@@ -1024,12 +1150,20 @@ def rendered(renders):
 
 
 def main():
-    args = [a for a in sys.argv[1:] if a != "--check"]
-    check = "--check" in sys.argv[1:]
+    args = sys.argv[1:]
+    check = "--check" in args
+    args = [a for a in args if a != "--check"]
+    std = None
+    if "--std" in args:
+        at = args.index("--std")
+        if at + 1 == len(args):
+            raise SystemExit(__doc__.split("\n\n")[1])
+        std = Path(args[at + 1])
+        del args[at:at + 2]
     if len(args) < 2:
         raise SystemExit(__doc__.split("\n\n")[1])
     export, out, only = Path(args[0]), Path(args[1]), set(args[2:])
-    surfaces = files(export)
+    surfaces = files(export, std)
     if only:
         if only - set(surfaces):
             raise SystemExit(f"{export} renders no {', '.join(sorted(only - set(surfaces)))}")

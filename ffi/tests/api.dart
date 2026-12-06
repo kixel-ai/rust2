@@ -678,8 +678,54 @@ Future<void> futures() async {
   await step();
   dropping.cancel();
   check(dropLog.lines == 1, "a cancel calls into the implementation its future's drop holds");
+
   check(dropLog.closes == 1, 'a cancel closes the implementation its future held');
   await cancelled(dropping, 'a cancelled future that never finishes completes with Cancelled');
+
+  // A call made while Rust holds an implementation runs on a worker acting as the isolate's
+  // thread, which meanwhile acts as another: a close the call queues runs there, so its use
+  // of the tally the call still borrows is refused rather than racing the call.
+  final tally = api.Tally();
+  final barrier = api.Barrier();
+  Object? refused;
+  final closing = ClosingLog(() {
+    try {
+      tally.bump();
+    } on StateError catch (e) {
+      refused = e;
+    }
+    barrier.open();
+  });
+  check(tally.holdDropping(closing, barrier) == 0, 'a tally borrowed while a close it queued runs is untouched');
+  check(closing.closes == 1, 'the implementation was closed during the call');
+  check(
+    '$refused' == 'Bad state: api_Tally_bump: a handle is borrowed on another thread',
+    'a close using what its call borrows: $refused',
+  );
+  check(tally.bump() == 1, 'the tally is free once the call returns');
+  tally.close();
+  barrier.close();
+
+  // A future whose error is an object, which pends twice before throwing the handle its
+  // poll wrote, whose kind reads where it was caught and which Rust then takes back by
+  // value, closing it.
+  check(await api.foundLater(4) == 8, 'a fallible future returns Ok');
+  api.IoError? missing;
+  try {
+    await api.foundLater(0);
+  } on api.IoError catch (e) {
+    missing = e;
+  }
+  check(missing != null, 'a future fails with an object');
+  try {
+    api.attemptIo(0, '', false);
+    check(false, 'attemptIo fails');
+  } on api.IoError catch (sync) {
+    check(missing!.kind() == sync.kind() && missing.kind().debug() == 'NotFound', "a future's object error reads its kind");
+    sync.close();
+  }
+  check(api.failureKind(missing!) == 'NotFound', "a future's object error goes back to Rust");
+  closed(() => missing!.kind(), 'IoError', "a future's object error moved back is closed");
 
   // A value that is not Send lives on a home, a thread Rust owns, which runs each call on
   // it: the isolate's thread may change between turns of its event loop, and a call runs
@@ -1300,8 +1346,27 @@ Future<void> leaf() async {
   print('leaf ok');
 }
 
+/// Hold a log in another isolate, which exits as a thread calls it: the call fails, rather
+/// than wait forever, whether the thread queues it before the exit or after. This isolate
+/// releases the thread, since a call from the isolate holding the log serves that isolate,
+/// so would run a call the thread queues meanwhile; that isolate calls nothing after it says
+/// it holds the log, so never runs it. Its `sleep` only makes the queueing before the exit,
+/// which the exit abandons, the likelier order.
+Future<void> orphan() async {
+  final held = ReceivePort();
+  final port = held.sendPort;
+  final exited = Isolate.run(() {
+    api.logReleased(CountLog(), 'orphaned');
+    port.send(null);
+    sleep(const Duration(milliseconds: 200));
+  });
+  await held.first;
+  api.releaseLogs();
+  await exited;
+}
+
 /// Each breaks a contract, which must fail with a message naming it.
-void broken(String which) {
+Future<void> broken(String which) async {
   if (Platform.isLinux) {
     // Non-dumpable, an expected abort writes no core and never starts the host's crash
     // handler. PR_SET_DUMPABLE is 4.
@@ -1345,9 +1410,71 @@ void broken(String which) {
     // Only an Exception fails a reader.
     case 'reader threw':
       api.tail(Thrower(), api.U64(1));
+    case 'isolate exited':
+      await orphan();
+      await Future<void>.delayed(const Duration(seconds: 60));
+      check(false, 'a call queued for an exited isolate was abandoned');
     default:
       check(false, 'no case $which');
   }
+}
+
+/// What `within` and the others generic over their input future's output make of Dart
+/// futures: each line `fixtures/api/examples/payloads.rs` prints natively, but its drops,
+/// which a Dart future cannot observe. Dart completes a future on its own event loop, not on
+/// Rust's poll, so each deadline here leaves room for the polls of the call's start and
+/// first turn, which pend before it, and `late`'s, of none, ends at the first.
+Future<void> payloads() async {
+  String timeout(api.Error error) {
+    check(error is api.ErrorOverflow, 'within fails only by its deadline');
+    return 'timeout';
+  }
+
+  try {
+    print('value ok ${await api.within(3, Future<int>.value(7))}');
+  } on api.Error catch (e) {
+    print('value ${timeout(e)}');
+  }
+  final late = Completer<int>();
+  try {
+    print('late ok ${await api.within(0, late.future)}');
+  } on api.Error catch (e) {
+    print('late ${timeout(e)}');
+  }
+  try {
+    print('text ok ${await api.within(3, Future<String>.value('moved'))}');
+  } on api.Error catch (e) {
+    print('text ${timeout(e)}');
+  }
+  try {
+    await api.within(3, Future<void>.value());
+    print('unit ok');
+  } on api.Error catch (e) {
+    print('unit ${timeout(e)}');
+  }
+  print('awaited ok ${await api.awaited(Future<int>.value(9))}');
+  await api.awaited(Future<void>.value());
+  print('awaited unit ok');
+  print('nested ok ${await api.awaited(api.awaited(Future<int>.value(4)))}');
+  print('sent ok ${await api.awaitedSend(Future<int>.value(6))}');
+  print('both ok ${await api.both(Future<String>.value('dropped'), Future<int>.value(5))}');
+  // An input that fails: its error is thrown again, as it was, with its stack trace.
+  final boom = StateError('boom');
+  final trace = StackTrace.current;
+  for (final name in ['failed', 'got']) {
+    try {
+      print('$name ok ${await api.within(3, Future<int>.error(boom, trace))}');
+    } on api.Error catch (e) {
+      print('$name ${timeout(e)}');
+    } on StateError catch (e, s) {
+      check(identical(e, boom), "an input's error is thrown again as it was");
+      check(s.toString() == trace.toString(), "an input's error keeps its stack trace");
+      print('$name error ${e.message}');
+    }
+  }
+  // Completed once Rust dropped it, the input's value is released with its payload.
+  late.complete(1);
+  await Future<void>.delayed(Duration.zero);
 }
 
 Future<void> main(List<String> args) async {
@@ -1358,6 +1485,8 @@ Future<void> main(List<String> args) async {
       checks();
     case ['futures']:
       await futures();
+    case ['payloads']:
+      await payloads();
     case ['owned']:
       await owned();
     case ['closed']:
@@ -1369,7 +1498,7 @@ Future<void> main(List<String> args) async {
     case ['leaf']:
       await leaf();
     case [final which]:
-      broken(which);
+      await broken(which);
     default:
       check(false, 'no case ${args.join(' ')}');
   }

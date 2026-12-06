@@ -19,6 +19,8 @@ pub struct Index {
 	source: Source,
 	/// The `dl` template from the index's `config.json`.
 	dl: String,
+	/// The registry's web API, from `config.json`, which `publish` exchanges tokens with.
+	pub api: Option<String>,
 	agent: ureq::Agent,
 }
 
@@ -40,6 +42,7 @@ pub struct Entry {
 #[derive(Deserialize)]
 struct Config {
 	dl: String,
+	api: Option<String>,
 }
 
 impl Index {
@@ -63,6 +66,7 @@ impl Index {
 		let mut index = Index {
 			source,
 			dl: String::new(),
+			api: None,
 			agent,
 		};
 		let config = index
@@ -71,7 +75,16 @@ impl Index {
 		let config: Config =
 			serde_json::from_slice(&config).with_context(|| format!("parsing {location}'s config.json"))?;
 		index.dl = config.dl;
+		index.api = config.api.map(|api| api.trim_end_matches('/').to_string());
 		Ok(index)
+	}
+
+	/// The index's URL, unless it is a directory.
+	pub fn url(&self) -> Option<&str> {
+		match &self.source {
+			Source::Http(base) => Some(base),
+			Source::Dir(_) => None,
+		}
 	}
 
 	/// A file of the index, or none where the index says it does not exist.
@@ -92,6 +105,11 @@ impl Index {
 	/// An http(s) or file URL; none for the statuses Cargo reads as a name never published.
 	fn fetch(&self, url: &str) -> Result<Option<Vec<u8>>> {
 		if let Some(path) = url.strip_prefix("file://") {
+			// `file:///C:/dir` names `C:/dir` on Windows.
+			let path = match path.strip_prefix('/') {
+				Some(drive) if cfg!(windows) && drive.as_bytes().get(1) == Some(&b':') => drive,
+				_ => path,
+			};
 			return match std::fs::read(path) {
 				Ok(bytes) => Ok(Some(bytes)),
 				Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -160,12 +178,6 @@ fn dl(template: &str, name: &str, entry: &Entry) -> String {
 	}
 	// The index's own paths are lowercase; `{prefix}` keeps the name's case and
 	// `{lowerprefix}` does not, as Cargo expands them.
-	let prefix = |name: &str| match name.len() {
-		1 => "1".to_string(),
-		2 => "2".to_string(),
-		3 => format!("3/{}", &name[..1]),
-		_ => format!("{}/{}", &name[..2], &name[2..4]),
-	};
 	template
 		.replace("{crate}", name)
 		.replace("{version}", &entry.vers.to_string())
@@ -185,11 +197,16 @@ pub fn latest(entries: &[Entry]) -> Option<&Entry> {
 /// A crate's file in the sparse index layout, lowercased as the index stores it.
 fn path(name: &str) -> String {
 	let lower = name.to_ascii_lowercase();
+	format!("{}/{lower}", prefix(&lower))
+}
+
+/// The sparse index's directory for a name, keeping its case.
+fn prefix(name: &str) -> String {
 	match name.len() {
-		1 => format!("1/{lower}"),
-		2 => format!("2/{lower}"),
-		3 => format!("3/{}/{lower}", &lower[..1]),
-		_ => format!("{}/{}/{lower}", &lower[..2], &lower[2..4]),
+		1 => "1".to_string(),
+		2 => "2".to_string(),
+		3 => format!("3/{}", &name[..1]),
+		_ => format!("{}/{}", &name[..2], &name[2..4]),
 	}
 }
 

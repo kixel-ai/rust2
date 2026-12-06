@@ -1,22 +1,24 @@
 name: Queue
 
-# GitHub's merge queue tests each picked PR on top of main, one at a time, on
-# the host's self-hosted runner, and merges exactly the tree it tested. It is
+# GitHub's merge queue tests each picked PR on top of its base, main or
+# release, one at a time, on the host's self-hosted runner, and merges exactly
+# the tree it tested. It is
 # the only CI build: pull requests run none, and a push to main reruns nothing,
 # since the runner's mbx store keeps the queue warm on its own. When the queue
 # drops a PR, kixel-ai/quest's queue watcher on the host runs the land fixer
 # and re-enqueues it at the back of the queue.
 #
-# `main`'s ruleset requires the build's own `Queue build / Build` context.
-# GitHub admits a PR to the queue only once its required checks pass on the PR
-# itself, so the build is also called on main pull requests, where its job
+# `main`'s and `release`'s rulesets require the build's own `Queue build /
+# Build` context. GitHub admits a PR to the queue only once its required checks
+# pass on the PR itself, so the build is also called on their pull requests,
+# where its job
 # skips under the same name without a runner; a skipped job satisfies the
 # requirement. Only the merge group build runs code, and only a maintainer's
 # pick enters the queue.
 on:
   pull_request:
-    branches: [main]
-    # `edited` covers a PR retargeted to main, which needs the context too.
+    branches: [main, release]
+    # `edited` covers a PR retargeted to either, which needs the context too.
     types: [opened, synchronize, reopened, edited]
   merge_group:
     types: [checks_requested]

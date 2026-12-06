@@ -161,8 +161,7 @@ struct Passed {
 
 /// A crate whose items take the root names of what the runtimes of the bindings declare,
 /// `bytes`'s own `Bytes` among them, and the lowercase macros of the C library's headers,
-/// binds in every language: each corpus crate that failed in one did so as these do, though
-/// a refusal now keeps most of them from reaching a binding.
+/// binds in every language.
 #[test]
 fn runtime_names() {
 	let package = super::package(
@@ -235,7 +234,7 @@ pub struct Streams {
 
 /// Census and export every crate of the corpus, or of `CORPUS_SHARD`'s `i/n`, the `i`th of
 /// `n` slices, or those `CORPUS_CRATES` names, and build each binding, writing the report
-/// to `target/tmp/corpus/report.md`, or a shard's to `target/tmp/corpus-<i>-of-<n>/report.md`.
+/// to `target/tmp/rust2-ffi/corpus/report.md`, or a shard's to `target/tmp/rust2-ffi/corpus-<i>-of-<n>/report.md`.
 #[test]
 #[ignore = "the nightly's: every crate of the corpus, just ffi corpus"]
 fn nightly() {
@@ -410,7 +409,7 @@ fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Outpu
 	// An export that wrote no Python module fails the Python import, not the run.
 	let source = format!("{lib}.py");
 	match out.join("python").join(&source) {
-		from if from.exists() => step::copy(&from, &module.join(&source)),
+		from if from.exists() => super::copy_python(out, lib, &module),
 		_ => step::remove(&module.join(&source)),
 	}
 	let glue = shared.join("glue");
@@ -418,13 +417,7 @@ fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Outpu
 	if !output.status.success() {
 		return Err(("glue", output));
 	}
-	let native = String::from_utf8_lossy(&output.stderr)
-		.lines()
-		.find_map(|line| line.strip_prefix("note: native-static-libs: "))
-		.expect("rustc prints the static library's native libraries")
-		.split_whitespace()
-		.map(str::to_string)
-		.collect();
+	let native = super::native_libs(&output);
 	Ok(Built {
 		lib: glue.join("debug"),
 		native,
@@ -458,7 +451,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 		format!("import 'package:{lib}/{lib}.dart';\n\nvoid main() {{}}\n"),
 	);
 	let (mut kernel, written) = super::dart_kernel(lib, &dart, &out.join("dart/lib"), &shared, &main, &[]);
-	super::swift_collections();
+	super::swift_libs();
 	let unity = manifest_dir().join("tests/unity.cs");
 	// Each check writes nothing a later one reads, so its pass replays while what it reads
 	// besides its program and arguments, its language's part of the export among them, is
@@ -476,12 +469,11 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 			false => Err((stage, output)),
 		}
 	};
-	let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
 	checked(
 		"C",
 		"c",
 		&[&include, &c],
-		Command::new(cc)
+		super::cc()
 			.args(["-std=c11", "-pedantic", "-Wall", "-Wextra", "-Werror", "-I"])
 			.arg(&include)
 			.arg(&c)
@@ -511,7 +503,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 		Command::new("kotlinc")
 			.args(["-J-Xmx4g", "-Werror", "-cp"])
 			.arg(super::coroutines())
-			// The generated Kotlin, `{lib}.kt` and `FastNative.kt`.
+			// The generated Kotlin, `{lib}.kt` and the `rust2.std` package beside it.
 			.arg(out.join("kotlin"))
 			.arg("-d")
 			.arg(dir.join("kotlin")),
@@ -528,7 +520,12 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 	checked(
 		"Swift",
 		"swift",
-		&[&out.join("swift"), &include, &super::collections_dir()],
+		&[
+			&out.join("swift"),
+			&include,
+			&super::collections_dir(),
+			&super::std_swift_dir(),
+		],
 		super::swiftc(&out.join("swift"), 15)
 			.args(["-swift-version", "6", "-typecheck", "-module-name", "Corpus"])
 			.arg(out.join("swift").join(format!("{lib}.swift"))),
@@ -542,6 +539,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 			Command::new("go")
 				.args(["vet", "./..."])
 				.current_dir(&go)
+				.env("GOWORK", super::go_work(&go))
 				.env("CGO_ENABLED", "1")
 				.env("GOFLAGS", "-buildvcs=false")
 				.env("GOTOOLCHAIN", "local"),
@@ -549,19 +547,21 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 	}
 	// The kernel names the library by path, so neither it nor the C++ compiles, with `-c`,
 	// read the glue's libraries.
-	let dart_reads: [&Path; 5] = [
+	let dart_reads: [&Path; 6] = [
 		&out.join("dart"),
 		&main,
+		&written.std,
 		&written.config,
 		&written.assets,
 		&written.version,
 	];
 	checked("Dart", "dart", &dart_reads, &mut kernel)?;
 	let csharp = out.join("csharp").join(format!("{lib}.cs"));
+	// Each compile references Rust2.Std.dll, which a change to `runtime/std.cs` rebuilds.
 	checked(
 		"C#",
 		"csharp",
-		&[&csharp],
+		&[&csharp, super::std_dll(super::Dotnet::Library)],
 		&mut super::csc_command(
 			super::Dotnet::Library,
 			&dir.join("csharp").join(format!("{lib}.dll")),
@@ -571,7 +571,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 	checked(
 		"C# for Unity",
 		"csharp-unity",
-		&[&csharp, &unity],
+		&[&csharp, &unity, super::std_dll(super::Dotnet::Unity)],
 		&mut super::csc_command(
 			super::Dotnet::Unity,
 			&dir.join("csharp-unity").join(format!("{lib}.dll")),

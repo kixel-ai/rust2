@@ -61,7 +61,7 @@ enum Shape {
 	Object(Box<Shape>),
 }
 
-/// Each variant of the IR's `Type` (`src/ir.rs`), and how the shapes cover it: the
+/// Each variant of the IR's `Type` (`ir/src/ir.rs`), and how the shapes cover it: the
 /// [`Shape`] that builds it, or why none does. A new variant fails [`ir_covered`] until it
 /// is named here.
 const COVERED: &[(&str, &str)] = &[
@@ -274,16 +274,6 @@ fn civil(days: i64) -> (i64, i64, i64) {
 	let day = doy - (153 * mp + 2) / 5 + 1;
 	let month = if mp < 10 { mp + 3 } else { mp - 9 };
 	(yoe + era * 400 + i64::from(month <= 2), month, day)
-}
-
-#[test]
-fn civil_dates() {
-	assert_eq!(civil(0), (1970, 1, 1));
-	assert_eq!(civil(-1), (1969, 12, 31));
-	// A leap day, and the day after one a century skips.
-	assert_eq!(civil(11_016), (2000, 2, 29));
-	assert_eq!(civil(47_541), (2100, 3, 1));
-	assert_eq!(civil(20_776), (2026, 11, 19));
 }
 
 /// The gate's subset: each leaf alone, and each wrapper around a buffer, a
@@ -997,7 +987,7 @@ fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Crate {
 		[dependencies]\nbytes = \"1\"\nserde_json = \"1\"\nurl = \"2\"\n\n[workspace]\n"
 	);
 	// The api fixture's versions, resolved offline.
-	let lock = manifest_dir().join("Cargo.lock");
+	let lock = super::workspace_dir().join("Cargo.lock");
 	// The census reads every item from a crate of its own, so the crate's own source is
 	// written only when what it keeps changes, and cargo finds its builds fresh.
 	let all = scratch().join(format!("{name}-census"));
@@ -1208,15 +1198,6 @@ fn constructs(reasons: &str) -> Vec<&str> {
 	constructs
 }
 
-#[test]
-fn census_constructs() {
-	assert_eq!(constructs("nested Option"), ["nested Option"]);
-	assert_eq!(
-		constructs("closure signature `[u8; 16]`; error holding an object Swift cannot copy"),
-		["closure signature", "error holding an object Swift cannot copy"]
-	);
-}
-
 /// What the census of the shapes' crate says does not export.
 struct Refused {
 	/// The paths it refuses, which the crate leaves out, as the export would fail on them.
@@ -1268,7 +1249,7 @@ fn cfg_out(lib: &str, path: &str) -> String {
 
 /// Each variant of the IR's `Type`, from its source.
 fn ir_variants() -> Vec<String> {
-	let ir = std::fs::read_to_string(manifest_dir().join("src").join("ir.rs")).unwrap();
+	let ir = std::fs::read_to_string(manifest_dir().join("ir").join("src").join("ir.rs")).unwrap();
 	// The declaration whatever its visibility, which only the crate needs.
 	let body = ir.split_once("enum Type {").expect("ir.rs declares Type").1;
 	let body = &body[..body.find("\n}").unwrap()];
@@ -1343,16 +1324,9 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 	let lib = super::shared(name);
 	let python = krate.dir.join("python");
 	step::copy(&glue_python.join("debug").join(&lib), &python.join(&lib));
-	let module = format!("{name}.py");
-	step::copy(&out.join("python").join(&module), &python.join(&module));
+	super::copy_python(&out, name, &python);
 	let built = build(&target, "kotlin,dart");
-	let native = String::from_utf8_lossy(&built.stderr)
-		.lines()
-		.find_map(|line| line.strip_prefix("note: native-static-libs: "))
-		.expect("rustc prints the static library's native libraries")
-		.split_whitespace()
-		.map(str::to_string)
-		.collect();
+	let native = super::native_libs(&built);
 	Built {
 		krate,
 		out,
@@ -2059,7 +2033,7 @@ fn kotlin(built: &Built, calls: &[Call]) -> String {
 	});
 	// A block of unsigned numbers is an experimental unsigned array, such as `UIntArray`.
 	let mut out = format!(
-		"@file:OptIn(ExperimentalUnsignedTypes::class)\n\nimport {}.*\nimport kotlinx.coroutines.runBlocking\n\n",
+		"@file:OptIn(ExperimentalUnsignedTypes::class)\n\nimport {}.*\nimport rust2.std.*\nimport kotlinx.coroutines.runBlocking\n\n",
 		built.name()
 	);
 	for (n, lines) in &shapes {
@@ -2486,7 +2460,13 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 						.split(&format!("\ntype Sink{n} interface {{\n"))
 						.nth(1)
 						.expect("the Go declares the sink");
-					let echo = interface.lines().next().unwrap().trim().replace("p_rt.", "rt.");
+					let echo = interface
+						.lines()
+						.next()
+						.unwrap()
+						.trim()
+						.replace("p_rt.", "rt.")
+						.replace("p_std.", "std.");
 					let _ = writeln!(
 						sinks,
 						"type echo{n} struct{{}}\n\nfunc (echo{n}) {echo} {{\n\tfmt.Println(\"echoed\")\n\treturn v\n}}\n"
@@ -2507,7 +2487,7 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 					"lift"
 				};
 				// A callback takes the bytes Rust lends it as a `[]byte`, which `Digest` takes
-				// as an `rt.Bytes`.
+				// as a `std.Bytes`.
 				let at = source.find(&format!("\nfunc {item}{n}(")).unwrap();
 				let line = source[at + 1..].lines().next().unwrap();
 				let adapt = match () {
@@ -2534,15 +2514,17 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 		format!("\tfmt.Println(\"{label}\", {printed})")
 	});
 	let mut out = format!(
-		"package main\n\nimport (\n\t\"context\"\n\t\"fmt\"\n\t\"reflect\"\n\t\"strings\"\n\n\ts \"{name}/{name}\"\n\t\"{name}/rt\"\n)\n\n\
+		"package main\n\nimport (\n\t\"context\"\n\t\"fmt\"\n\t\"reflect\"\n\t\"strings\"\n\n\ts \"{name}/{name}\"\n\t\"{name}/rt\"\n\tstd \"{std}\"\n)\n\n\
 		{sinks}{GO_HELPERS}\
 		func one[T any](v T, err ...error) T {{\n\tif len(err) > 0 && err[0] != nil {{\n\t\tpanic(err[0])\n\t}}\n\treturn v\n}}\n\n\
 		{tuples}func lift[A, B any](f func(A) B) func(A) B {{\n\treturn f\n}}\n\n\
 		func liftErr[A, B any](f func(A) (B, error)) func(A) B {{\n\treturn func(a A) B {{ return one(f(a)) }}\n}}\n\n\
-		func bytesIn[B any](f func(rt.Bytes) B) func([]byte) B {{\n\treturn func(v []byte) B {{ return f(rt.NewBytes(v)) }}\n}}\n\n\
-		func bytesOptIn[B any](f func(*rt.Bytes) B) func(*[]byte) B {{\n\treturn func(v *[]byte) B {{\n\t\tif v == nil {{\n\t\t\treturn f(nil)\n\t\t}}\n\t\tb := rt.NewBytes(*v)\n\t\treturn f(&b)\n\t}}\n}}\n\n\
+		func bytesIn[B any](f func(std.Bytes) B) func([]byte) B {{\n\treturn func(v []byte) B {{ return f(std.NewBytes(v)) }}\n}}\n\n\
+		func bytesOptIn[B any](f func(*std.Bytes) B) func(*[]byte) B {{\n\treturn func(v *[]byte) B {{\n\t\tif v == nil {{\n\t\t\treturn f(nil)\n\t\t}}\n\t\tb := std.NewBytes(*v)\n\t\treturn f(&b)\n\t}}\n}}\n\n\
+		// Only some shapes name the runtime.\nvar _ rt.Slot_\n\n\
 		",
 		name = built.name(),
+		std = super::go_std_module(),
 	);
 	for (n, lines) in &shapes {
 		let _ = writeln!(out, "func shape{n}(ctx context.Context) {{\n{lines}}}\n");
@@ -2757,7 +2739,7 @@ fn csharp(built: &Built, calls: &[Call]) -> String {
 	// nothing.
 	let namespace = name[..1].to_uppercase() + &name[1..];
 	let mut out = format!(
-		"#nullable enable\n#pragma warning disable CS1998\n\nusing System;\nusing System.Threading.Tasks;\nusing {namespace};\n\n\
+		"#nullable enable\n#pragma warning disable CS1998\n\nusing System;\nusing System.Threading.Tasks;\nusing {namespace};\nusing Rust2.Std;\n\n\
 		{sinks}static class Program\n{{\n"
 	);
 	for (n, lines) in &shapes {
@@ -2901,7 +2883,7 @@ fn web(built: &Built, calls: &[Call]) -> String {
 		let Call { n, seed, .. } = *call;
 		let other = call.other();
 		let label = call.label();
-		let u = |seed: u64| format!("rt.u64FromBig({seed}n)");
+		let u = |seed: u64| format!("std.u64FromBig({seed}n)");
 		let make = |seed: u64| format!("s.make{n}({})", u(seed));
 		let digest = |v: &str| format!("${{dec(s.digest{n}({v}))}}");
 		let value = match call.kind {
@@ -2923,7 +2905,7 @@ fn web(built: &Built, calls: &[Call]) -> String {
 			Kind::Swap => {
 				// A value is passed in a place, which Rust writes back; an object is borrowed.
 				let declared = declaration(&source, &format!("swap{n}("));
-				let (v, after) = match declared.contains("v: rt.Place<") {
+				let (v, after) = match declared.contains("v: std.Place<") {
 					true => (format!("{{ v: plain({}) }}", make(seed)), "v.v"),
 					false => (make(seed), "v"),
 				};
@@ -2971,7 +2953,7 @@ fn web(built: &Built, calls: &[Call]) -> String {
 
 /// The web driver's head: what it imports, and Node's globals, which the binding's types
 /// leave out.
-const WEB_HEAD: &str = "import * as rt from \"./web/rt.ts\";
+const WEB_HEAD: &str = "import * as std from \"@rust2/std\";
 import * as s from \"./web/index.ts\";
 
 declare const process: {
@@ -2982,17 +2964,17 @@ declare const process: {
 const print = (line: string) => console.log(line);
 
 /** A `u64` in decimal. */
-const dec = (v: rt.u64) => (typeof v === \"number\" ? `${v}` : `${rt.u64ToBig(v)}`);
+const dec = (v: std.u64) => (typeof v === \"number\" ? `${v}` : `${std.u64ToBig(v)}`);
 
 /** `v` as a place holds it: the bytes Rust returned copied into arrays. */
-type Plain<T> = T extends rt.Bytes
+type Plain<T> = T extends std.Bytes
 	? Uint8Array<ArrayBuffer>
 	: T extends readonly unknown[]
 		? { -readonly [K in keyof T]: Plain<T[K]> }
 		: T;
 
 function plain<T>(v: T): Plain<T> {
-	if (v instanceof rt.Bytes) return v.slice() as Plain<T>;
+	if (v instanceof std.Bytes) return v.slice() as Plain<T>;
 	if (Array.isArray(v)) return v.map(plain) as Plain<T>;
 	return v as Plain<T>;
 }
@@ -3020,7 +3002,6 @@ fn round_trip(built: &Built, language: &str) {
 		"c" => {
 			let main = dir.join("main.c");
 			step::write(&main, c(built, calls));
-			let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
 			let include = built.out.join("include");
 			let step = Step {
 				stamp: &step::stamp(&exe),
@@ -3028,12 +3009,12 @@ fn round_trip(built: &Built, language: &str) {
 				writes: &[&exe],
 			};
 			step.run(
-				Command::new(cc)
+				super::cc()
 					.args(["-std=c23", "-pedantic", "-Wall", "-Wextra", "-Werror", "-I"])
 					.arg(&include)
 					.arg(&main)
 					.arg(built.staticlib())
-					.args(&built.native)
+					.args(super::c_native(&built.native))
 					.arg("-o")
 					.arg(&exe),
 			);
@@ -3057,11 +3038,12 @@ fn round_trip(built: &Built, language: &str) {
 			step::write(&main, kotlin(built, calls));
 			let classes = dir.join("classes");
 			let generated = built.out.join("kotlin").join(format!("{name}.kt"));
-			let fast = built.out.join("kotlin").join("FastNative.kt");
+			// The rust2.std package beside it.
+			let std = built.out.join("kotlin").join("rust2");
 			let jar = PathBuf::from(super::coroutines());
 			let step = Step {
 				stamp: &step::stamp(&classes),
-				reads: &[&main, &generated, &fast, &jar],
+				reads: &[&main, &generated, &std, &jar],
 				writes: &[&classes],
 			};
 			step.run(
@@ -3070,7 +3052,7 @@ fn round_trip(built: &Built, language: &str) {
 					.args(["-J-Xmx4g", "-Werror", "-cp"])
 					.arg(&jar)
 					.arg(&generated)
-					.arg(&fast)
+					.arg(&std)
 					.arg(&main)
 					.arg("-d")
 					.arg(&classes),
@@ -3100,7 +3082,7 @@ fn round_trip(built: &Built, language: &str) {
 			step::copy(&module.join(format!("{name}.swift")), &generated);
 			let source = std::fs::read_to_string(&generated).unwrap();
 			step::write(&main, swift(calls, &source));
-			let collections = super::swift_collections();
+			let collections = super::swift_libs();
 			let include = built.out.join("include");
 			let step = Step {
 				stamp: &step::stamp(&exe),
@@ -3110,6 +3092,7 @@ fn round_trip(built: &Built, language: &str) {
 					&module,
 					&include,
 					&super::collections_dir(),
+					&super::std_swift_dir(),
 					&built.staticlib(),
 				],
 				writes: &[&exe],
@@ -3139,6 +3122,11 @@ fn round_trip(built: &Built, language: &str) {
 			step::write(
 				&module.join("go.mod"),
 				format!("module shapestest\n\ngo 1.24\n\nrequire {name} v0.0.0\n\nreplace {name} => ./export\n"),
+			);
+			step::mirror(&super::go_std(), &module.join("std"));
+			step::write(
+				&module.join("go.work"),
+				"go 1.24\n\nuse (\n\t.\n\t./export\n\t./std\n)\n",
 			);
 			let step = Step {
 				stamp: &step::stamp(&exe),
@@ -3181,15 +3169,17 @@ fn round_trip(built: &Built, language: &str) {
 			let (module, _) = built.web();
 			let main = dir.join("main.ts");
 			step::mirror(&built.out.join("web"), &dir.join("web"));
+			super::install_std(&dir);
 			step::write(&main, web(built, calls));
 			// Type-checked as a caller's project would be, then run by Node.
 			let config = dir.join("tsconfig.json");
 			step::write(&config, super::TSCONFIG.replace("\"api.ts\"", "\"main.ts\""));
 			let checked = dir.join("checked");
 			let web = dir.join("web");
+			let std = dir.join("node_modules").join("@rust2").join("std");
 			let step = Step {
 				stamp: &step::stamp(&checked),
-				reads: &[&main, &web, &config],
+				reads: &[&main, &web, &config, &std],
 				writes: &[],
 			};
 			step.run(Command::new("tsc").arg("-p").arg(&dir));

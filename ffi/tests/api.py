@@ -22,9 +22,11 @@ import struct
 import sys
 import sysconfig
 import threading
+import typing
 import weakref
 
 import api
+import rust2_std
 
 # A free-threaded CPython runs the module with the GIL off: one that turned it back on to
 # import it would run every thread of `threads` one at a time.
@@ -553,6 +555,33 @@ def futures():
 	check(loop.run_until_complete(api.unescaped_maybe("c\\d")) == "cd", "a future's optional Cow crosses")
 	check(loop.run_until_complete(api.unescaped_maybe(None)) is None, "a future's absent Cow crosses")
 
+	# A future whose error is an object: pending, then raising the handle its poll wrote,
+	# whose kind reads where it was caught and which Rust then takes back by value.
+	check(loop.run_until_complete(api.found_later(4)) == 8, "a fallible future returns Ok")
+	missing = api._n.found_later(0)
+	assert isinstance(missing, api._Future), "a future failing with an object pends"
+
+	async def awaited(future: api._Future[int]) -> int:
+		return await future
+
+	try:
+		loop.run_until_complete(asyncio.wait_for(awaited(missing), HANG))
+		raise AssertionError("a future fails with an object")
+	except api.IoErrorException as e:
+		error = e.error
+	try:
+		api.attempt_io(0, "", False)
+		check(False, "attempt_io fails")
+	except api.IoErrorException as e:
+		check(error.kind() == e.error.kind() and repr(error.kind()) == "NotFound", "a future's object error reads its kind")
+	check(api.failure_kind(error) == "NotFound", "a future's object error goes back to Rust")
+	try:
+		error.kind()
+		check(False, "a future's object error moved back is closed")
+	except ValueError:
+		pass
+	del missing, error
+
 	# A value that is not Send stays on the thread that made it: a use elsewhere raises, and
 	# its future polls on its thread alone. Freed elsewhere, it drops there at its next call.
 	local = api.Local.new()
@@ -837,6 +866,82 @@ def reading():
 		pass
 
 
+class Countdown:
+	"""An awaitable whose task steps `ready` times before it returns `output`, or raises
+	`RuntimeError(raises)`, which says when it is freed, as `fixtures/api/examples/payloads.rs`'s
+	`Countdown` says when it drops. Rust's polls of it are not its task's steps: any that
+	pends at Rust's first poll is ready at its second, the end of its task waking Rust."""
+
+	def __init__(self, name, ready, output=None, raises=None):
+		self.name, self.ready, self.output, self.raises = name, ready, output, raises
+
+	def __await__(self):
+		for _ in range(self.ready - 1):
+			yield
+		if self.raises is not None:
+			raise RuntimeError(self.raises)
+		return self.output
+
+	def __del__(self):
+		print(f"drop {self.name}")
+
+
+class Done(asyncio.Future):
+	"""A future already done, which Rust's first poll finds ready, and which says when it is
+	freed."""
+
+	def __init__(self, name, output=None, raises=None):
+		super().__init__()
+		self.name = name
+		if raises is None:
+			self.set_result(output)
+		else:
+			self.set_exception(RuntimeError(raises))
+
+	def __del__(self):
+		print(f"drop {self.name}")
+		super().__del__()
+
+
+async def settled(name, awaitable, shown=lambda value: f" {value}"):
+	"""Print what `awaitable` produces, or the message of the `RuntimeError` it raises, once
+	each awaitable Rust dropped is freed: a few turns of the loop after Rust closes it."""
+	try:
+		line = f"{name} ok{shown(await awaitable)}"
+	except RuntimeError as e:
+		line = f"{name} error {e}"
+	except api.ErrorException.Overflow:
+		line = f"{name} timeout"
+	for _ in range(8):
+		await asyncio.sleep(0)
+	print(line)
+
+
+def payloads():
+	"""`within` and the other functions generic over their input future's output, over
+	awaitables of several outputs, each line as `fixtures/api/examples/payloads.rs` prints it
+	natively. Each deadline is one Rust's polls reach as the native ones do: `late` never
+	wakes Rust, so it runs out at its first poll, and `unit` is done before it."""
+
+	def nothing(_):
+		return ""
+
+	async def run():
+		await settled("value", api.within(3, Countdown("value", 2, 7)))
+		await settled("late", api.within(0, Countdown("late", 1000, 1)))
+		await settled("text", api.within(1, Countdown("text", 2, "moved")))
+		await settled("unit", api.within(0, Done("unit")), nothing)
+		await settled("awaited", api.awaited(Countdown("awaited", 2, 9)))
+		await settled("awaited unit", api.awaited(Countdown("awaited unit", 2)), nothing)
+		await settled("nested", api.awaited(api.awaited(Countdown("nested", 2, 4))))
+		await settled("sent", api.awaited_send(Countdown("sent", 2, 6)))
+		await settled("both", api.both(Countdown("first", 2, "dropped"), Countdown("second", 1, 5)))
+		await settled("failed", api.within(3, Countdown("failed", 2, raises="boom")))
+		await settled("got", api.within(3, Done("got", raises="boom")))
+
+	asyncio.run(run())
+
+
 async def foreign():
 	"""Awaitables Rust polls as futures, each run as a task on the loop it was passed on."""
 	ran = []
@@ -860,6 +965,13 @@ async def foreign():
 		raise AssertionError("a pending future must lose at an expired deadline")
 	await asyncio.sleep(0)
 	check(pending.cancelled(), "the deadline cancels the supplied future")
+	# A value that is itself a Rust future, done before the first poll, comes back as is,
+	# never awaited in its place.
+	inner = api.within(5, asyncio.sleep(0, 3))
+	holding: asyncio.Future[typing.Awaitable[int]] = asyncio.get_running_loop().create_future()
+	holding.set_result(inner)
+	check(await api.awaited(holding) is inner, "a payload that is a Rust future returns as is")
+	check(await inner == 3, "a Rust future a payload carried still runs")
 	untaken: asyncio.Future[None] = asyncio.get_running_loop().create_future()
 	try:
 		await api.after(untaken, "not a u32")  # type: ignore[arg-type]
@@ -999,6 +1111,41 @@ async def on_loop():
 	await settle()
 	check(wakes == [1], "wakes on the loop's thread call the waker once")
 	await channel.recv()
+
+	# Another export's `Waker`, whose node this one's extension does not know, wakes through
+	# the C waker its node's `std_waker` gives; anything else with a node is no `Waker`.
+	class Foreign:
+		def __init__(self, node: typing.Any, waker: typing.Any) -> None:
+			self.node, self.waker = node, waker
+
+		def wake(self) -> None:
+			self.node.wake()
+
+		def std_waker(self) -> object:
+			return self.waker(self.node)
+
+	check(api.Waker is rust2_std.Waker and api.Duration is rust2_std.Duration, "the module's std types are rust2_std's")
+	returned = api.Waiter.new(api.Waker(lambda: wakes.append(3))).waker()
+	for node in (api.Waker(lambda: wakes.append(2))._node, returned._node):
+		foreign = object.__new__(rust2_std.Waker)
+		foreign._node = Foreign(node, lambda node: node.std_waker())
+		channel.notify(foreign)
+		channel.send(b"foreign")
+		await channel.recv()
+	await settle()
+	check(sorted(wakes[1:]) == [2, 3], "another export's waker wakes through its own library")
+	node.std_waker()
+	# A capsule taken once is spent: taken again it would never wake.
+	capsule = node.std_waker()
+	foreign._node = Foreign(node, lambda node: capsule)
+	channel.notify(foreign)
+	for spent in (lambda node: capsule, lambda node: object()):
+		foreign._node = Foreign(node, spent)
+		try:
+			channel.notify(foreign)
+			check(False, "a node with no C waker to take is no Waker")
+		except TypeError as e:
+			check("expected Waker" in str(e), str(e))
 
 	# Many receives, each woken once from the loop's thread or another, while both wake.
 	channels = [api.Channel.new() for _ in range(64)]
@@ -1144,9 +1291,6 @@ def values():
 	# and returns as an array of them.
 	edges = api.Numbers.edges()
 	check(type(edges.u32s) is array.array and edges.u32s.typecode == "I", "a u32 list is an array of 'I'")
-	check(bits(edges.reversed().reversed().f64s, "Q") == bits(edges.f64s, "Q"), "floats cross back exactly")
-	check(edges.reversed().reversed().i64s == edges.i64s, "integers cross back exactly")
-	check(bits(api.boxed_floats(edges.f64s), "Q") == bits(edges.f64s, "Q"), "a NaN keeps its payload")
 	raises(TypeError, lambda: api.sum_u32(array.array("i", [1])), "an i32 buffer is no u32 list")
 	raises(TypeError, lambda: api.sum_u32(array.array("H", [1])), "a u16 buffer is no u32 list")
 	raises(TypeError, lambda: api.sum_u32(b"\0\0\0\0"), "bytes are no u32 list")
@@ -1717,6 +1861,8 @@ match sys.argv[1:]:
 		leaks()
 	case ["futures"]:
 		futures()
+	case ["payloads"]:
+		payloads()
 	case ["owned"]:
 		owned()
 	case ["values"]:

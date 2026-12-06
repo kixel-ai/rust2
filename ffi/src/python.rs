@@ -10,10 +10,13 @@
 //! reference goes; a record a class written as a dataclass would make it; an enum an
 //! `Enum`, or for one with data a class with such a record per variant; a trait an abstract
 //! class; a closure any callable; a reader a `ForeignReader`; a future an awaitable; an
-//! error an exception, with a subclass per variant of an enum. The runtime they
-//! share, [`runtime/rt.py`](../runtime/rt.py), holds the awaitable and the queue an event
-//! loop reads its wakes from; the glue's, [`runtime/python.rs`](../runtime/python.rs),
-//! the conversions and the types the extension defines.
+//! error an exception, with a subclass per variant of an enum. What every export shares,
+//! `Duration`, `Waker`, `Mut`, `ForeignReader`, and a record's base, is the `rust2_std`
+//! package's, [`runtime/std.py`](../runtime/std.py), which the module imports; the runtime
+//! it writes, [`runtime/rt.py`](../runtime/rt.py), holds what binds its own extension: the
+//! awaitable and the queue an event loop reads its wakes from. The glue's,
+//! [`runtime/python.rs`](../runtime/python.rs), holds the conversions and the types the
+//! extension defines.
 //!
 //! The glue converts each Python value to its C value and back itself, so a call is one
 //! crossing: a record crosses as its fields, read and set by name, and bytes returned as a
@@ -25,14 +28,18 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 use std::hash::Hasher;
 
-use rustc_data_structures::stable_hash::StableHasher;
+use rust2_ir::StableHasher;
 
 use crate::abi::{self, Abi, Ty, pascal};
+use crate::c::{deprecation, indent_by, strip_refs};
 use crate::doc;
 use crate::ir::{Access, Family, Function, Int, Literal, On, Order, Param, Receiver, Traits, Type};
-use crate::kotlin::{indent_by, rust_c, strip_refs};
+use crate::kotlin::rust_c;
 
 const RUNTIME: &str = include_str!("../runtime/rt.py");
+/// The `rust2_std` package's module, which the export writes beside its own for rust2's tests,
+/// as its Python package requires the published one.
+pub(crate) const STD: &str = include_str!("../runtime/std.py");
 const NATIVE: &str = include_str!("../runtime/native.py");
 pub(crate) const GLUE_RUNTIME: &str = include_str!("../runtime/python.rs");
 
@@ -58,19 +65,18 @@ const TAKEN: &[&str] = &[
 	"_wakeup",
 	"_resume",
 	"_drains",
+	"_node",
+	"_std",
 	"_Const",
 	"_PENDING",
 	"_consts",
 	"_abc",
 	"_array",
 	"_asyncio",
-	"_dataclasses",
 	"_Record",
-	"_Dataclass",
 	"_NotImplemented",
 	"_RuntimeError",
 	"_StopAsyncIteration",
-	"_getattr",
 	"_same",
 	"_all",
 	"_any",
@@ -83,7 +89,6 @@ const TAKEN: &[&str] = &[
 	"_tuple",
 	"_type",
 	"_zip",
-	"_datetime",
 	"_ipaddress",
 	"_inspect",
 	"_enum",
@@ -119,7 +124,6 @@ const IMPORTS: &str = "\
 	import abc as _abc\n\
 	import array as _array\n\
 	import asyncio as _asyncio\n\
-	import datetime as _datetime\n\
 	import ipaddress as _ipaddress\n\
 	import enum as _enum\n\
 	import inspect as _inspect\n\
@@ -127,6 +131,10 @@ const IMPORTS: &str = "\
 	import sys as _sys\n\
 	import typing as _typing\n\
 	import weakref as _weakref\n\
+	import rust2_std as _std\n\
+	from rust2_std import Const as _Const\n\
+	from rust2_std import Duration, ForeignReader, Mut, Waker\n\
+	from rust2_std import Record as _Record\n\
 	from builtins import AttributeError as _AttributeError\n\
 	from builtins import BaseException as _BaseException\n\
 	from builtins import Exception as _Exception\n\
@@ -144,7 +152,6 @@ const IMPORTS: &str = "\
 	from builtins import bytes as _bytes\n\
 	from builtins import dict as _dict\n\
 	from builtins import float as _float\n\
-	from builtins import getattr as _getattr\n\
 	from builtins import int as _int\n\
 	from builtins import isinstance as _isinstance\n\
 	from builtins import len as _len\n\
@@ -253,7 +260,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	// What only runs: the registry, and the module's constants, declared above for type
 	// checkers and made by `__getattr__` on each read.
 	let mut body = format!(
-		"{RUNTIME}\n{}{}if _typing.TYPE_CHECKING:\n{declared}else:\n\t_n._register(\n{registry}\t)\n\n\t_consts = {{\n{consts}\t}}\n{gated}\n\tdef __getattr__(name: _str) -> _object:\n\t\t\"\"\"A constant, made anew each time it is read, as Rust makes it.\"\"\"\n\t\tget = _consts.get(name)\n\t\tif get is None:\n\t\t\traise _AttributeError(f\"module {{__name__!r}} has no attribute {{name!r}}\")\n\t\treturn get()\n",
+		"{RUNTIME}\n{}{}if _typing.TYPE_CHECKING:\n{declared}else:\n\t_n._register(\n{registry}\t)\n\t_std.register_node(_node)\n\n\t_consts = {{\n{consts}\t}}\n{gated}\n\tdef __getattr__(name: _str) -> _object:\n\t\t\"\"\"A constant, made anew each time it is read, as Rust makes it.\"\"\"\n\t\tget = _consts.get(name)\n\t\tif get is None:\n\t\t\traise _AttributeError(f\"module {{__name__!r}} has no attribute {{name!r}}\")\n\t\treturn get()\n",
 		g.py, g.top
 	);
 	let mut hasher = StableHasher::new();
@@ -278,8 +285,6 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\"\"\"The pub API of {packages}, over the CPython extension built into the library beside this file.\"\"\"\n\n\
 		from __future__ import annotations\n\n\
 		{IMPORTS}__all__ = [\n{all}]\n\n\
-		if _typing.TYPE_CHECKING:\n\
-		\timport dataclasses as _dataclasses\n\n\
 		_T = _typing.TypeVar(\"_T\")\n\n\n\
 		def _get_running_loop() -> _asyncio.AbstractEventLoop:\n\
 		\t\"\"\"The running asyncio event loop, which every future and `Waker` of this module runs on.\"\"\"\n\
@@ -343,6 +348,8 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t\traise _ImportError(\"{p}.py and the library are from different builds\")\n\
 		\tif _n.std_abi() != {std_abi}:\n\
 		\t\traise _ImportError(\"{p}.py and the library use different std ABIs\")\n\
+		\tif _std.ABI != {std_abi}:\n\
+		\t\traise _ImportError(f\"{p}.py needs rust2_std of std ABI {std_abi}, not {{_std.ABI}}\")\n\
 		_PENDING = _n.PENDING\n\n\n",
 		std_abi = crate::glue::STD_ABI,
 	);
@@ -622,9 +629,12 @@ impl<'a> Gen<'a> {
 			Type::List(_, inner) => format!("_list[{}]", self.py_ty(inner)),
 			Type::Waker => "Waker".to_string(),
 			Type::Reader => "ForeignReader".to_string(),
-			// Python's futures produce nothing, so it passes and gets back the empty payload.
-			Type::Future | Type::PayloadFuture(_) => "_typing.Awaitable[None]".to_string(),
-			Type::Payload => "None".to_string(),
+			Type::Future => "_typing.Awaitable[None]".to_string(),
+			// A function generic over its input future's output returns what each such input
+			// produces, `_T`; it takes an input whose output Rust only drops as one of anything.
+			Type::PayloadFuture(true) => "_typing.Awaitable[_T]".to_string(),
+			Type::PayloadFuture(false) => "_typing.Awaitable[_object]".to_string(),
+			Type::Payload => "_T".to_string(),
 			Type::Option(inner) => format!("{} | None", self.py_ty(inner)),
 			Type::Box(inner) | Type::Ref(_, inner) => self.py_ty(inner),
 			Type::Record(i) => self.class(&abi.record(*i)),
@@ -809,8 +819,8 @@ impl<'a> Gen<'a> {
 			Type::Waker => format!(
 				"/* SAFETY: a waker the C function returned, which this call now owns. */ unsafe {{ rt::waker_out({v}) }}"
 			),
-			// The empty payload its own future produced, which owns nothing.
-			Type::Payload => "rt::none()".to_string(),
+			// What one of its awaitables produced, handed back: its value, or its exception raised.
+			Type::Payload => format!("rt::payload_out({v})"),
 			Type::Callback(..) | Type::Closure(..) | Type::Future | Type::PayloadFuture(_) | Type::Reader => {
 				unreachable!("{ty:?} is no value Rust returns")
 			}
@@ -1095,7 +1105,7 @@ impl<'a> Gen<'a> {
 			"a[0]",
 			"false",
 		);
-		let (status, arg, check) = match self.abi.traits_status_of(&ty) {
+		let (status, arg, check) = match self.abi.value_status(&ty) {
 			true => (
 				"let mut status = 0;\n\t\t",
 				", &mut status",
@@ -1250,7 +1260,7 @@ impl<'a> Gen<'a> {
 			false => "&this",
 		};
 		// An object whose run-time checks may fail passes each its status, which raises.
-		let checked = self.abi.traits_status_of(ty);
+		let checked = self.abi.value_status(ty);
 		let (status, arg) = match checked {
 			true => ("let mut status = 0;\n\t\t", ", &mut status"),
 			false => ("", ""),
@@ -2343,10 +2353,12 @@ impl<'a> Gen<'a> {
 				ptrs.iter().map(|p| format!(", {p}")).collect::<String>(),
 				free.name,
 			);
+			// A payload's value may itself be a `_Future`, which the wrapper could not tell from
+			// a call that pends, so such a call always returns its future, unpolled.
 			stmts.push(format!(
 				"{status}let f = rt::call(|| crate::{c_name}({}));{check}\n\t\ts.done();\n\t\trt::start(f.cast(), poll_{c_name}, free_{c_name}, s, {})",
 				c_args.iter().chain(&status_arg).cloned().collect::<Vec<_>>().join(", "),
-				function.eager
+				function.eager || function.ok == Type::Payload
 			));
 		} else {
 			let (decl, ptrs, value) = match outs.is_empty() {
@@ -2450,6 +2462,16 @@ impl<'a> Gen<'a> {
 		let params = py_params.join(", ");
 		// The glue's own is only declared, for type checkers.
 		let code = match (export.future.is_some(), function.eager) {
+			(true, false) if function.ok == Type::Payload => {
+				if !native_params.is_empty() {
+					native_params.push("/".to_string());
+				}
+				self.natives.push(format!(
+					"@_staticmethod\ndef {bare}({}) -> _Future[{ret}]: ...\n",
+					native_params.join(", ")
+				));
+				format!("async def {member}({params}) -> {ret}:\n{docs}\treturn await {native}")
+			}
 			(true, false) => {
 				if !native_params.is_empty() {
 					native_params.push("/".to_string());
@@ -2754,17 +2776,6 @@ fn deprecator(deprecated: Option<&str>) -> String {
 	}
 }
 
-/// `docs`, then the note of `deprecated`, where it has one.
-fn deprecation(docs: &str, deprecated: Option<&str>) -> String {
-	match deprecated {
-		Some("") => format!("{docs}\n\nDeprecated."),
-		Some(note) => format!("{docs}\n\nDeprecated: {note}"),
-		None => docs.to_string(),
-	}
-	.trim()
-	.to_string()
-}
-
 /// A Python string literal of `text`.
 fn py_str(text: &str) -> String {
 	let mut out = String::from("\"");
@@ -2923,6 +2934,15 @@ mod tests {
 		for name in aliases.chain(bound) {
 			assert!(TAKEN.contains(&name), "the module's `{name}` is not in TAKEN");
 		}
+	}
+
+	/// `rust2_std`'s ABI is the one the glue's runtime crate is, which each module checks.
+	#[test]
+	fn std_abi_matches() {
+		assert!(
+			super::STD.contains(&format!("\nABI = {}\n", crate::glue::STD_ABI)),
+			"runtime/std.py's ABI is not rust2_std::ABI"
+		);
 	}
 
 	/// Every name the deprecation helper binds is taken, so no export shadows it.

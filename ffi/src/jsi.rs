@@ -19,8 +19,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Ty, pascal};
+use crate::c::strip_refs;
 use crate::ir::{Closure, Family, Function, Int, Type};
-use crate::kotlin::strip_refs;
 use crate::web::{field_names, lends, method_names, undefinable, variant_fields};
 
 const RUNTIME: &str = include_str!("../runtime/rt.jsi.hpp");
@@ -432,6 +432,8 @@ impl<'a> Gen<'a> {
 			Type::IpAddr(Family::V4) => format!("r::of_ipv4(rt, {e})"),
 			Type::IpAddr(Family::V6) => format!("r::of_ipv6(rt, {e})"),
 			Type::Waker => format!("r::of_waker(rt, {e})"),
+			// What the promise a payload future of this runtime settled to.
+			Type::Payload => format!("r::payload_take(rt, ({e}).data, ({e}).tag)"),
 			Type::Object(i) => {
 				let kind = self.kind(*i);
 				format!("r::made(rt, {e}, {kind}, {o})")
@@ -474,7 +476,7 @@ impl<'a> Gen<'a> {
 		}
 	}
 
-	/// The value of type `ty` a call returned as `e`: bytes as an `rt.Bytes`, which may lend
+	/// The value of type `ty` a call returned as `e`: bytes as a `std.Bytes`, which may lend
 	/// Rust's buffer.
 	fn returned(&mut self, ty: &Type, e: &str) -> String {
 		match ty {
@@ -1138,18 +1140,18 @@ impl Gen<'_> {
 					call.gives.push(format!("{} = f.future({v});", self.decl(c, &a)));
 					call.args.push(a);
 				}
-				// A promise of nothing, as the empty payload's future.
+				// A promise whose value or rejection, kept with its future, becomes the payload.
 				// Made in the call itself, once every argument converted: the frame frees only the
 				// future it staged.
 				(Type::PayloadFuture(_), _) => {
-					let of = abi.rt("payload_future_of");
+					let of = abi.rt("payload_future_from");
 					call.gives
-						.push(format!("{} = f.future({v});", self.decl(&Ty::ForeignFuture, &a)));
+						.push(format!("{} = f.future({v}, true);", self.decl(&Ty::ForeignFuture, &a)));
 					call.args.push(format!("::{of}({a})"));
 				}
 				(ty, c) => {
 					call.lines.push(format!("{}{{}};", self.decl(c, &a)));
-					// Rust takes `Bytes` by value: an `rt.Bytes` passes a second owner of its
+					// Rust takes `Bytes` by value: a `std.Bytes` passes a second owner of its
 					// buffer, once nothing left to lower can throw.
 					let owned =
 						matches!(ty, Type::Bytes) || matches!(ty, Type::Option(inner) if **inner == Type::Bytes);
@@ -1166,11 +1168,7 @@ impl Gen<'_> {
 		}
 		let argc = k;
 		let rest: Vec<(String, Ty)> = c_params.cloned().collect();
-		// The empty payload of a promise of nothing JavaScript passed returns nothing.
-		let ok = match strip_refs(&function.ok) {
-			Type::Payload => Type::Unit,
-			ok => ok,
-		};
+		let ok = strip_refs(&function.ok);
 		let err = function.err.as_ref().map(strip_refs);
 		let mut lines = std::mem::take(&mut call.lines);
 		// What the call gives Rust is staged in the frame until each argument is converted,
@@ -1248,7 +1246,13 @@ impl Gen<'_> {
 			if start.status().is_some() {
 				lines.push(format!("r::status(rt, s_, {});", lit(&start.name)));
 			}
-			let mut cases = vec![format!("case 1:\n\treturn r::ready(rt, {ready});")];
+			// A payload's read throws what its promise rejected with, which the call rejects with.
+			let mut cases = vec![match ok == Type::Payload {
+				true => format!(
+					"case 1:\n\ttry {{\n\t\treturn r::ready(rt, {ready});\n\t}} catch (const jsi::JSError &e) {{\n\t\treturn r::failed(rt, jsi::Value(rt, e.value()));\n\t}}"
+				),
+				false => format!("case 1:\n\treturn r::ready(rt, {ready});"),
+			}];
 			if let Some(failed) = &failed {
 				cases.push(format!("case 2:\n\treturn r::ready(rt, {failed});"));
 			}
@@ -1360,7 +1364,7 @@ impl Gen<'_> {
 		let c_ = crate::abi::stem(c).to_string();
 		let bare = self.bare(&c_).to_string();
 		let object = matches!(ty, Type::Object(_));
-		let status = abi.traits_status_of(ty);
+		let status = abi.value_status(ty);
 		let what = abi.spell(ty);
 		// The statements lowering argument `k` as the receiver `local`.
 		let this = |g: &mut Self, k: usize, local: &str| -> String {

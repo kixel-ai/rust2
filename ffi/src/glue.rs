@@ -11,21 +11,21 @@ use std::fmt::Write;
 use std::hash::Hasher;
 use std::path::{Path, PathBuf};
 
-use rustc_data_structures::stable_hash::StableHasher;
+use rust2_ir::StableHasher;
 
 use crate::abi::{self, Abi, CFG, Ty};
-use crate::config::Package;
 use crate::ir::{
 	Access, Closure, Collection, Family, Function, Held, Jni, Literal, Mutability, On, Opaque, Read, Receiver, Task,
 	TaskKind, Traits, Type,
 };
+use rust2_ir::Cargo;
 
 /// The manifest of `rust2-std`, the runtime the glue depends on, published to crates.io.
 const RUNTIME: &str = include_str!("../runtime/std/Cargo.toml");
 
 /// The `key` of `rust2-std`'s `[package]`: its `version`, `0.<ABI>.<patch>`, which the glue
 /// depends on, so any release of the runtime's ABI at least as new; or its `rust-version`.
-fn runtime(key: &str) -> String {
+pub(crate) fn runtime(key: &str) -> String {
 	let manifest: toml::Table = RUNTIME.parse().expect("rust2-std's manifest is TOML");
 	let value = manifest["package"][key].as_str();
 	value
@@ -36,6 +36,13 @@ fn runtime(key: &str) -> String {
 /// `rust2_std::ABI`, read from the runtime's source: what each binding checks its library's
 /// `<prefix>_std_abi()` against as it loads.
 pub(crate) const STD_ABI: u32 = std_abi(include_str!("../runtime/std/lib.rs"));
+
+/// The version `ffi/release/std.json` holds of rust2-std's package for `lang`.
+pub(crate) fn std_version(lang: &str) -> &'static str {
+	let versions: std::collections::HashMap<&str, &str> =
+		serde_json::from_str(include_str!("../release/std.json")).expect("std.json maps each language to its version");
+	versions[lang]
+}
 
 /// The number `source` declares as `pub const ABI: u32`, failing the build without one.
 const fn std_abi(source: &str) -> u32 {
@@ -492,14 +499,11 @@ pub(crate) fn rs(ty: &Ty) -> String {
 /// The crate that builds the C ABI.
 pub(crate) struct Crate<'a> {
 	pub(crate) abi: &'a Abi<'a>,
-	/// The facade, a dependency of the crate.
-	pub(crate) facade: &'a Package,
-	/// The `[patch]` table the crate's own workspace resolves the exports with, as the
-	/// check did.
-	pub(crate) patch: &'a str,
-	/// The dependency on each crate the facade builds with, by its crate name, as this
-	/// host resolves it, which a staged API's crates are named by too.
-	pub(crate) crates: &'a std::collections::BTreeMap<String, String>,
+	/// The facade, a dependency of the crate, and how the check resolved it: the `[patch]`
+	/// table the crate's own workspace resolves the exports with, and the dependency on each
+	/// crate the facade builds with, as this host resolves it, which a staged API's crates
+	/// are named by too.
+	pub(crate) cargo: &'a Cargo,
 	/// The Go module the export's packages are in, as [`go_module`] finds it.
 	pub(crate) go: &'a GoModule,
 }
@@ -535,16 +539,22 @@ impl Owned {
 		let manifest = out.join("std/Cargo.toml");
 		let legacy = std::fs::symlink_metadata(&manifest).is_ok_and(|meta| meta.is_file())
 			&& std::fs::read_to_string(&manifest).is_ok_and(|manifest| manifest.starts_with(LEGACY_STD));
+		let mut stale = vec![
+			out.join("include").join(prefix),
+			// rust2-std's headers and module map: a file another rust2-ffi wrote there and this
+			// one does not, such as a module map, would still define a clang module.
+			out.join("include").join("rust2"),
+			out.join("go"),
+			out.join("web"),
+			out.join("src").join("web"),
+			out.join("react-native"),
+			out.join("node"),
+			out.join("src").join("node"),
+		];
+		// A family prefixed `rust2` keeps its own headers in the same directory.
+		stale.dedup();
 		Self {
-			stale: vec![
-				out.join("include").join(prefix),
-				out.join("go"),
-				out.join("web"),
-				out.join("src").join("web"),
-				out.join("react-native"),
-				out.join("node"),
-				out.join("src").join("node"),
-			],
+			stale,
 			spared: vec![
 				out.join("react-native").join("libs"),
 				out.join("node").join(format!("{prefix}.node")),
@@ -552,8 +562,11 @@ impl Owned {
 			// The runtime an export kept in its own crate, in `src/rt/` and then in `std/`,
 			// before it depended on the published `rust2-std`, which a Python source
 			// distribution would still ship. `std/` only while its manifest is still the one
-			// rust2-ffi wrote, since a consumer may put their own crate there since.
+			// rust2-ffi wrote, since a consumer may put their own crate there since. And the
+			// `FastNative` a Kotlin export wrote beside its binding before it moved into the
+			// rust2.std package's directory, which would define it twice in a build of `kotlin/`.
 			obsolete: [
+				"kotlin/FastNative.kt",
 				"src/rt.rs",
 				"src/rt/android.rs",
 				"src/rt/borrow.rs",
@@ -667,7 +680,7 @@ impl Output {
 		let files: HashSet<&Path> = self.files.iter().map(|(path, _)| path.as_path()).collect();
 		self.owned.prune(&files)?;
 		for (path, text) in &self.files {
-			crate::driver::write(path, text)?;
+			rust2_ir::write(path, text)?;
 		}
 		Ok(self.names)
 	}
@@ -703,7 +716,7 @@ fn prune(dir: &Path, keep: &HashSet<&Path>, spared: &[PathBuf]) -> Result<(), St
 impl Crate<'_> {
 	/// The facade's package name.
 	fn packages(&self) -> String {
-		self.facade.name.clone()
+		self.cargo.facade.name.clone()
 	}
 
 	/// Write the crate into `out`: `Cargo.toml`, `src/`, `include/<prefix>.h`, `.hpp`, and a
@@ -715,13 +728,13 @@ impl Crate<'_> {
 	/// `csharp/<prefix>.cs`.
 	pub(crate) fn generate(&self, out: &Path) -> Result<Output, String> {
 		// Cargo unifies in what the facade enables in its dependencies.
-		let facade = self.facade;
+		let facade = &self.cargo.facade;
 		let paths = Paths::of(out)?;
 		let mut features: Vec<String> = facade.features.iter().map(|f| format!("{f:?}")).collect();
 		features.sort();
 		let dependencies = format!(
 			"{} = {{ package = {:?}, path = {:?}, default-features = false, features = [{}] }}\n",
-			dependency(&facade.root()),
+			dependency(&facade.lib),
 			facade.name,
 			paths.to(&facade.dir)?,
 			features.join(", ")
@@ -768,7 +781,7 @@ impl Crate<'_> {
 				.collect(),
 		});
 		for r in api.reached.iter().chain(&jni) {
-			let Some(keys) = self.crates.get(&r.krate) else {
+			let Some(keys) = self.cargo.crates.get(&r.krate) else {
 				return Err(format!(
 					"the facade builds with no crate `{}` here, which the API names",
 					r.krate
@@ -798,15 +811,14 @@ impl Crate<'_> {
 		let dependencies = format!("{dependencies}{foreign}{every}{own}");
 		// The facade's oldest toolchain is the crate's, which cargo sets as rustc compiles it,
 		// though no older than its runtime needs; cargo checks the value's form.
-		let rust_version = match std::env::var("CARGO_PKG_RUST_VERSION") {
-			Ok(version) if !version.is_empty() => {
+		let rust_version = match self.cargo.rust_version.as_deref() {
+			Some(version) if !version.is_empty() => {
 				let parts =
 					|version: &str| -> Vec<u64> { version.split('.').map(|p| p.parse().unwrap_or(0)).collect() };
 				let floor = runtime("rust-version");
-				let version = if parts(&version) < parts(&floor) {
-					&floor
-				} else {
-					&version
+				let version = match parts(version) < parts(&floor) {
+					true => floor.as_str(),
+					false => version,
 				};
 				format!("rust-version = {version:?}\n")
 			}
@@ -814,8 +826,8 @@ impl Crate<'_> {
 		};
 		// A facade's own `bytes` from a path or git is the runtime's too: rust2-std's, from
 		// crates.io, patched to it, so a buffer the runtime makes holds the facade's `Bytes`.
-		let bytes = (api.reached.iter().any(|r| r.krate == "bytes")).then(|| self.crates["bytes"].as_str());
-		let (patch, exact) = paths.patch(self.patch, bytes)?;
+		let bytes = (api.reached.iter().any(|r| r.krate == "bytes")).then(|| self.cargo.crates["bytes"].as_str());
+		let (patch, exact) = paths.patch(&self.cargo.patch, bytes)?;
 		// Under `RUST2_STD`, which patches it in, exactly the checkout's runtime, which a newer
 		// release on crates.io would otherwise outrank.
 		let requirement = format!("{}{}", if exact { "=" } else { "" }, runtime("version"));
@@ -878,7 +890,7 @@ impl Crate<'_> {
 		// Each language's binding reads only the ABI, so they are generated at once, each on
 		// a thread of its own; the first error in this order fails the export.
 		let packages = self.packages();
-		let (packages, rest, facade) = (&packages, &rest, self.facade);
+		let (packages, rest, facade) = (&packages, &rest, &self.cargo.facade);
 		let (cpp, kotlin, python, swift, go, dart, csharp, web, react_native, node, jsi) = std::thread::scope(|s| {
 			let cpp = s.spawn(|| crate::cpp::headers(rest, packages));
 			let kotlin = s.spawn(|| crate::kotlin::generate(self.abi, packages, contract));
@@ -941,7 +953,7 @@ impl Crate<'_> {
 			abi: self.abi,
 			packages: self.packages(),
 			contract,
-			dependency: dependency(&facade.root()),
+			dependency: dependency(&facade.lib),
 			lends: false,
 			holding: Cell::new(false),
 			on: On::ALL,
@@ -971,6 +983,8 @@ impl Crate<'_> {
 		// package the C header reaches carries beside it.
 		output.file(&out.join("include/rust2/std.h"), crate::c::STD_H);
 		output.file(&out.join("include/rust2/std.hpp"), crate::cpp::RUNTIME);
+		// std.h's clang module, through which the export's Swift shares rust2-std's types.
+		output.file(&out.join("include/rust2/module.modulemap"), crate::swift::STD_MODULEMAP);
 		for (path, header) in &cpp.files {
 			output.file(&out.join("include").join(path), header);
 		}
@@ -984,9 +998,15 @@ impl Crate<'_> {
 			&out.join("kotlin").join(format!("{}.pro", self.abi.prefix)),
 			&kotlin.rules,
 		);
-		output.file(&out.join("kotlin").join("FastNative.kt"), crate::kotlin::FAST_NATIVE);
+		// The rust2.std package's sources, which the Kotlin imports, for rust2's tests and a
+		// build from source; the Maven package requires the published one.
+		for (path, source) in crate::kotlin::STD {
+			output.file(&out.join("kotlin").join(path), source);
+		}
 		output.file(&out.join("src/python/mod.rs"), &python.glue);
 		output.file(&out.join("src/python/rt.rs"), crate::python::GLUE_RUNTIME);
+		output.file(&out.join("python/rust2_std/__init__.py"), crate::python::STD);
+		output.file(&out.join("python/rust2_std/py.typed"), "");
 		output.file(
 			&out.join("python").join(format!("{}.py", self.abi.prefix)),
 			&python.python,
@@ -1077,12 +1097,15 @@ pub(crate) fn join<T>(handle: std::thread::ScopedJoinHandle<'_, T>) -> T {
 	handle.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
-/// The path the module directive of the `go.mod` at `path` declares, as the go command reads it.
-fn module_path(path: &Path) -> Result<String, String> {
+/// The path the module directive of the `go.mod` at `path` declares, and the paths of the
+/// modules it requires, as the go command reads them.
+fn module_path(path: &Path) -> Result<(String, Vec<String>), String> {
 	#[derive(serde::Deserialize)]
 	struct GoMod {
 		#[serde(rename = "Module")]
 		module: Option<Module>,
+		#[serde(rename = "Require", default)]
+		require: Option<Vec<Module>>,
 	}
 	#[derive(serde::Deserialize)]
 	struct Module {
@@ -1111,9 +1134,10 @@ fn module_path(path: &Path) -> Result<String, String> {
 	}
 	let go_mod: GoMod = serde_json::from_slice(&output.stdout)
 		.map_err(|err| format!("reading go mod edit -json {}: {err}", path.display()))?;
+	let requires = go_mod.require.into_iter().flatten().map(|module| module.path).collect();
 	go_mod
 		.module
-		.map(|module| module.path)
+		.map(|module| (module.path, requires))
 		.ok_or_else(|| format!("{} declares no module", path.display()))
 }
 
@@ -1129,8 +1153,8 @@ struct Paths {
 
 impl Paths {
 	fn of(out: &Path) -> Result<Self, String> {
-		let physical = plain(&resolve(out)?);
-		let spelled = lexical(&plain(
+		let physical = rust2_ir::plain(&resolve(out)?);
+		let spelled = lexical(&rust2_ir::plain(
 			&std::path::absolute(out).map_err(|err| format!("reading {}: {err}", out.display()))?,
 		));
 		Ok(Self {
@@ -1145,7 +1169,7 @@ impl Paths {
 			return Ok(dir.display().to_string());
 		};
 		let spelled = std::path::absolute(dir).map_err(|err| format!("reading {}: {err}", dir.display()))?;
-		Ok(relative(out, &lexical(&plain(&spelled))).unwrap_or_else(|| dir.display().to_string()))
+		Ok(relative(out, &lexical(&rust2_ir::plain(&spelled))).unwrap_or_else(|| dir.display().to_string()))
 	}
 
 	/// The inline table of the dependency whose keys are `keys`, without default features
@@ -1181,24 +1205,9 @@ impl Paths {
 				into.entry("bytes").or_insert_with(|| dependency.into());
 			}
 		}
-		// The runtime `RUST2_STD` patches in keeps its absolute path: it is the exporter's
-		// checkout's, which lies wherever the exporter does, not beside the export.
-		fn crates_io(table: &mut toml::Table) -> Option<&mut toml::Table> {
-			table
-				.get_mut("patch")?
-				.as_table_mut()?
-				.get_mut("crates-io")?
-				.as_table_mut()
-		}
-		// A facade's own patch of the runtime is relocated like any other path.
-		let runtime = checkout
-			.then(|| crates_io(&mut table).and_then(|t| t.remove("rust2-std")))
-			.flatten();
+		// The runtime `RUST2_STD` patches in is relocated like any other path, so two checkouts
+		// that each patch in their own runtime write the same manifest and version.
 		self.relocate(&mut table)?;
-		if let Some(runtime) = runtime {
-			let into = crates_io(&mut table).expect("the patch the runtime came from");
-			into.insert("rust2-std".to_string(), runtime);
-		}
 		let table = toml::to_string(&table).map_err(|err| format!("writing the patches: {err}"))?;
 		Ok((table, checkout))
 	}
@@ -1213,16 +1222,6 @@ impl Paths {
 			}
 		}
 		Ok(())
-	}
-}
-
-/// `path` without Windows' verbatim prefix, `\\?\C:\...`, which `canonicalize` adds and
-/// a path spelled otherwise lacks.
-fn plain(path: &Path) -> PathBuf {
-	let text = path.to_str().and_then(|p| p.strip_prefix(r"\\?\"));
-	match text.filter(|p| p.as_bytes().get(1) == Some(&b':')) {
-		Some(text) => PathBuf::from(text),
-		None => path.to_path_buf(),
 	}
 }
 
@@ -1276,9 +1275,12 @@ pub(crate) fn resolve(path: &Path) -> Result<PathBuf, String> {
 			out.pop();
 		} else {
 			out.push(component);
-			if out
-				.try_exists()
-				.map_err(|err| format!("reading {}: {err}", out.display()))?
+			// A prefix alone names no directory to resolve: Windows reads the verbatim
+			// `\\?\C:`, which `canonicalize` spells every path with, as the volume's device.
+			if matches!(component, std::path::Component::Normal(_))
+				&& out
+					.try_exists()
+					.map_err(|err| format!("reading {}: {err}", out.display()))?
 			{
 				out = std::fs::canonicalize(&out).map_err(|err| format!("reading {}: {err}", path.display()))?;
 			}
@@ -1297,30 +1299,73 @@ pub(crate) struct GoModule {
 }
 
 /// The import path of `<out>/go`, from the `go.mod` of the module it is in, as Go finds it:
-/// its own, which the export keeps as it is, or one above it; or else the module `prefix`,
-/// with the `go.mod` declaring it there. The `go.mod` to write in `go/` comes with it.
+/// its own, which the export keeps as it is but for one in its own form, which it brings to
+/// this checkout's requirement of rust2-std's Go module, and one requiring no version of it,
+/// which gains that requirement; or one above it, which its caller has require it; or else the
+/// module `prefix`, with the `go.mod` declaring it there and requiring rust2-std's Go module.
+/// The `go.mod` to write in `go/` comes with it.
 pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 	let out = resolve(out)?;
-	let default = format!("module {prefix}\n\ngo 1.24\n");
+	// rust2-std's Go module, which the packages import, at least at this checkout's version.
+	let require = format!("\nrequire {} {}\n", crate::go::std_module(), crate::go::std_version());
+	let default = format!("module {prefix}\n\ngo 1.24\n{require}");
 	let own = out.join("go").join("go.mod");
 	if own.is_file() {
 		let text = std::fs::read_to_string(&own).map_err(|err| format!("reading {}: {err}", own.display()))?;
 		// One in the form the export writes, as the release builder writes it too, needs no
-		// go command to read.
-		let plain = (text.strip_prefix("module "))
+		// go command to read, and requires at least this checkout's std version: a newer patch
+		// on its ABI's line stays, as a caller's pin of a fix. One an earlier std ABI's export
+		// wrote, requiring that ABI's module path, is brought to this one's.
+		let requires = format!("\nrequire {} ", crate::go::std_module());
+		let mut require = require;
+		// The patch of `version`, `v<abi>.<patch>.0`, on std ABI `abi`'s line.
+		let patch = |abi: u32, version: &str| {
+			let rest = version.strip_prefix(&format!("v{abi}."))?.strip_suffix(".0")?;
+			rest.parse::<u64>().ok().filter(|patch| patch.to_string() == rest)
+		};
+		let bare = match text.split_once(&requires) {
+			None => (1..STD_ABI)
+				.find_map(|abi| {
+					let (head, version) = text.split_once(&format!("\nrequire {} ", crate::go::std_module_of(abi)))?;
+					version.strip_suffix('\n').and_then(|v| patch(abi, v)).map(|_| head)
+				})
+				.or(Some(text.as_str())),
+			Some((head, version)) => {
+				let theirs = version.strip_suffix('\n').and_then(|v| patch(STD_ABI, v));
+				let ours =
+					patch(STD_ABI, &crate::go::std_version()).expect("std.json's Go version is on the std ABI's line");
+				if theirs.is_some_and(|theirs| theirs > ours) {
+					require = format!("{requires}{}", version);
+				}
+				theirs.map(|_| head)
+			}
+		};
+		let plain = (bare.and_then(|bare| bare.strip_prefix("module ")))
 			.and_then(|rest| rest.strip_suffix("\n\ngo 1.24\n"))
 			.filter(|path| {
 				!path.is_empty()
 					&& !path.contains("//")
 					&& path.chars().all(|c| c.is_ascii_alphanumeric() || "._~/-".contains(c))
 			});
-		let module = match plain {
-			Some(path) => path.to_string(),
-			None => module_path(&own)?,
-		};
-		return Ok(GoModule {
-			module,
-			go_mod: Some(text),
+		return Ok(match plain {
+			Some(path) => GoModule {
+				module: path.to_string(),
+				go_mod: Some(format!("module {path}\n\ngo 1.24\n{require}")),
+			},
+			// The packages import rust2-std's Go module, which a caller's go.mod requiring no
+			// version of it gains, at this checkout's version.
+			None => {
+				let (module, requires) = module_path(&own)?;
+				let go_mod = if requires.contains(&crate::go::std_module()) {
+					text
+				} else {
+					format!("{}\n{require}", text.trim_end_matches('\n'))
+				};
+				GoModule {
+					module,
+					go_mod: Some(go_mod),
+				}
+			}
 		});
 	}
 	for dir in out.ancestors() {
@@ -1328,7 +1373,7 @@ pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 		if !path.is_file() {
 			continue;
 		}
-		let module = module_path(&path)?;
+		let (module, _) = module_path(&path)?;
 		let rest = out.join("go");
 		let rest = rest.strip_prefix(dir).expect("an ancestor holds it");
 		let rest: Vec<String> = rest
@@ -1452,7 +1497,9 @@ impl Gen<'_> {
 
 	/// Whether lifting a value of `ty` checks a handle that can fail.
 	fn checks(&self, ty: &Type) -> bool {
-		self.abi.value_status(ty)
+		let mut handles = Vec::new();
+		self.abi.api.handles(ty, &mut handles, &mut Vec::new());
+		handles.iter().any(|&i| self.abi.checked[i])
 	}
 
 	/// Whether `ty` moves an object's value out of its handle, as passed by value, held
@@ -2181,14 +2228,62 @@ impl Gen<'_> {
 		}
 
 		self.line(
-			"/// `<prefix>_payload`: what a future C implements produced, which Rust only holds and hands back.\n#[repr(C)]\n#[derive(Clone, Copy)]\npub struct Payload {\n\tpub data: *mut ::std::ffi::c_void,\n\tpub free: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void)>,\n\tpub tag: *const ::std::ffi::c_void,\n}\n\nimpl Payload {\n\t/// What a future of nothing produces.\n\tpub const EMPTY: Self = Self { data: ::std::ptr::null_mut(), free: None, tag: ::std::ptr::null() };\n}\n\n/// `<prefix>_payload_future`: a future C implements of a payload.\n#[repr(C)]\n#[derive(Clone, Copy)]\npub struct PayloadFuture {\n\tpub poll: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void, rt::Waker, *mut Payload) -> bool>,\n\tpub free: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void)>,\n\tpub data: *mut ::std::ffi::c_void,\n}\n",
+			"/// `<prefix>_payload`: what a future C implements produced, which Rust only holds and hands back.\n#[repr(C)]\n#[derive(Clone, Copy)]\npub struct Payload {\n\tpub data: *mut ::std::ffi::c_void,\n\tpub free: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void)>,\n\tpub tag: *const ::std::ffi::c_void,\n}\n\n/// `<prefix>_payload_future`: a future C implements of a payload.\n#[repr(C)]\n#[derive(Clone, Copy)]\npub struct PayloadFuture {\n\tpub poll: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void, rt::Waker, *mut Payload) -> bool>,\n\tpub free: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void)>,\n\tpub data: *mut ::std::ffi::c_void,\n}\n",
 		);
 		if api.payloads() {
-			let what = format!("{p}_payload_future_of");
+			self.line(
+				"/// A payload C handed over, with its producer's tag.\nstruct Held {\n\tkept: rt::Kept,\n\ttag: *const ::std::ffi::c_void,\n}\n\n// SAFETY: Rust only hands the tag back, never reading through it.\nunsafe impl Send for Held {}\n// SAFETY: as above.\nunsafe impl Sync for Held {}\n\n/// The payload C handed over, held as the output a type parameter leaves free.\nfn payload_in(payload: Payload) -> ::std::boxed::Box<dyn ::std::any::Any + Send + Sync> {\n\t// SAFETY: C hands over the payload, whose `free` releases its data once, from any thread.\n\tlet kept = unsafe { rt::Kept::new(payload.data, payload.free) };\n\t::std::boxed::Box::new(Held { kept, tag: payload.tag })\n}\n\n\
+				/// The payload handed back to C, which then owns it.\nfn payload_out(payload: ::std::boxed::Box<dyn ::std::any::Any + Send + Sync>) -> Payload {\n\tlet Ok(held) = payload.downcast::<Held>() else {\n\t\tunreachable!(\"only a payload C handed over stands for an output a type parameter leaves free\")\n\t};\n\tlet (data, free) = held.kept.into_parts();\n\tPayload { data, free, tag: held.tag }\n}\n"
+			);
+			let from = format!("{p}_payload_future_from");
 			self.line(format!(
-				"/// A payload C handed over, with its producer's tag.\nstruct Held {{\n\tkept: rt::Kept,\n\ttag: *const ::std::ffi::c_void,\n}}\n\n// SAFETY: Rust only hands the tag back, never reading through it.\nunsafe impl Send for Held {{}}\n// SAFETY: as above.\nunsafe impl Sync for Held {{}}\n\n/// The payload C handed over, held as the output a type parameter leaves free.\nfn payload_in(payload: Payload) -> ::std::boxed::Box<dyn ::std::any::Any + Send + Sync> {{\n\t// SAFETY: C hands over the payload, whose `free` releases its data once, from any thread.\n\tlet kept = unsafe {{ rt::Kept::new(payload.data, payload.free) }};\n\t::std::boxed::Box::new(Held {{ kept, tag: payload.tag }})\n}}\n\n\
-				/// The payload handed back to C, which then owns it.\nfn payload_out(payload: ::std::boxed::Box<dyn ::std::any::Any + Send + Sync>) -> Payload {{\n\tlet Ok(held) = payload.downcast::<Held>() else {{\n\t\tunreachable!(\"only a payload C handed over stands for an output a type parameter leaves free\")\n\t}};\n\tlet (data, free) = held.kept.into_parts();\n\tPayload {{ data, free, tag: held.tag }}\n}}\n\n\
-				// A payload future polling `future` that produces an empty payload, for a binding whose\n// futures produce nothing.\n#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_payload_future_of(future: rt::ForeignFuture) -> PayloadFuture {{\n\tunsafe extern \"C\" fn poll(data: *mut ::std::ffi::c_void, waker: rt::Waker, out: *mut Payload) -> bool {{\n\t\t// SAFETY: `data` is the boxed future, which Rust polls one poll at a time.\n\t\tlet future = unsafe {{ &*data.cast::<rt::ForeignFuture>() }};\n\t\tlet poll = future.poll.unwrap_or_else(|| rt::fail({what:?}, \"a future's poll is null\"));\n\t\t// SAFETY: the foreign future's contract, which hands the waker to C.\n\t\tlet ready = unsafe {{ poll(future.data, waker) }};\n\t\tif ready {{\n\t\t\t// SAFETY: a ready poll writes the payload Rust reads.\n\t\t\tunsafe {{ out.write(Payload::EMPTY) }};\n\t\t}}\n\t\tready\n\t}}\n\tunsafe extern \"C\" fn free(data: *mut ::std::ffi::c_void) {{\n\t\t// SAFETY: Rust frees the boxed future once.\n\t\tlet future = unsafe {{ ::std::boxed::Box::from_raw(data.cast::<rt::ForeignFuture>()) }};\n\t\tif let Some(free) = future.free {{\n\t\t\t// SAFETY: the foreign future's contract: it is freed once.\n\t\t\tunsafe {{ free(future.data) }};\n\t\t}}\n\t}}\n\tif future.poll.is_none() {{\n\t\trt::fail({what:?}, \"a future's poll is null\");\n\t}}\n\tPayloadFuture {{\n\t\tpoll: Some(poll),\n\t\tfree: Some(free),\n\t\tdata: ::std::boxed::Box::into_raw(::std::boxed::Box::new(future)).cast(),\n\t}}\n}}\n"
+				r#"// A payload future polling `future`, whose own data becomes the payload once it is ready,
+// released through its free and tagged with its poll: for a binding whose future holds its
+// own outcome, which only the runtime that polls it can read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
+	/// The future, and whether a ready poll handed its data over as the payload.
+	struct From {{
+		future: rt::ForeignFuture,
+		handed: bool,
+	}}
+	unsafe extern "C" fn poll(data: *mut ::std::ffi::c_void, waker: rt::Waker, out: *mut Payload) -> bool {{
+		// SAFETY: `data` is the boxed future, which Rust polls one poll at a time.
+		let from = unsafe {{ &mut *data.cast::<From>() }};
+		// Its data is the payload's once handed over, which may be released already.
+		if from.handed {{
+			rt::fail({from:?}, "a future polled after it was ready");
+		}}
+		let poll = from.future.poll.unwrap_or_else(|| rt::fail({from:?}, "a future's poll is null"));
+		// SAFETY: the foreign future's contract, which hands the waker to the binding.
+		let ready = unsafe {{ poll(from.future.data, waker) }};
+		if ready {{
+			from.handed = true;
+			let tag = poll as *const ::std::ffi::c_void;
+			// SAFETY: a ready poll writes the payload Rust reads, which now owns the data.
+			unsafe {{ out.write(Payload {{ data: from.future.data, free: from.future.free, tag }}) }};
+		}}
+		ready
+	}}
+	unsafe extern "C" fn free(data: *mut ::std::ffi::c_void) {{
+		// SAFETY: Rust frees the boxed future once.
+		let from = unsafe {{ ::std::boxed::Box::from_raw(data.cast::<From>()) }};
+		// Once handed over, the data is the payload's, which its own release frees.
+		if let (false, Some(free)) = (from.handed, from.future.free) {{
+			// SAFETY: the foreign future's contract: it is freed once.
+			unsafe {{ free(from.future.data) }};
+		}}
+	}}
+	if future.poll.is_none() {{
+		rt::fail({from:?}, "a future's poll is null");
+	}}
+	PayloadFuture {{
+		poll: Some(poll),
+		free: Some(free),
+		data: ::std::boxed::Box::into_raw(::std::boxed::Box::new(From {{ future, handed: false }})).cast(),
+	}}
+}}
+"#
 			));
 		}
 
@@ -2277,16 +2372,17 @@ impl Gen<'_> {
 				));
 			}
 			let borrow = self.shared(i);
-			// Each borrows its handles shared, which fails only as a call can.
-			let status = self.abi.traits_status(i).then_some("status");
-			self.checking.set(status.is_some());
-			let borrowing = |e: &str| match status {
-				Some(_) => self.checked(&format!("unsafe {{ rt::Object::<{path}>::{borrow}({e}, w) }}")),
-				None => format!("unsafe {{ rt::Object::<{path}>::peek({e}, w) }}"),
+			// Each borrows its handles shared, which fails only as a call can, and takes a
+			// `status` for it, as every call taking a handle does. One no export can misuse is
+			// borrowed uncounted, which never fails.
+			self.checking.set(true);
+			let borrowing = |e: &str| match self.abi.checked[i] {
+				true => self.checked(&format!("unsafe {{ rt::Object::<{path}>::{borrow}({e}, w) }}")),
+				false => format!("unsafe {{ rt::Object::<{path}>::peek({e}, w) }}"),
 			};
 			let borrowing: Vec<String> = ["this", "a", "b"].into_iter().map(borrowing).collect();
 			self.checking.set(false);
-			self.traits(i, object.traits, status, &borrowing);
+			self.traits(i, object.traits, &borrowing);
 			let owner = Ty::Handle {
 				name: name.clone(),
 				constant: false,
@@ -2299,7 +2395,7 @@ impl Gen<'_> {
 			self.function(function, None);
 		}
 		if !self.variants.is_empty() {
-			let variants = crate::kotlin::indent_by(&std::mem::take(&mut self.variants), 1);
+			let variants = crate::c::indent(&std::mem::take(&mut self.variants));
 			self.line(format!(
 				"/// Which variant each object that is an enum holds, for the Python glue, which raises an\n/// error's own subclass by it.\n#[cfg(any(feature = \"python\", feature = \"python-abi3t\"))]\npub(crate) mod variant {{\n\tuse super::*;\n\n{variants}}}\n"
 			));
@@ -2307,8 +2403,9 @@ impl Gen<'_> {
 	}
 
 	/// The functions object `i`'s std traits export, borrowing its handles `this`, `a`,
-	/// and `b` as `borrow` does, which takes `status` if a borrow can fail.
-	fn traits(&mut self, i: usize, traits: Traits, status: Option<&str>, borrow: &[String]) {
+	/// and `b` as `borrow` does, each taking a `status` to write a failed borrow to.
+	fn traits(&mut self, i: usize, traits: Traits, borrow: &[String]) {
+		let status = Some("status");
 		let name = self.abi.object(i);
 		let stem = crate::abi::stem(&name);
 		let holder = self.object_path(i);
@@ -2445,8 +2542,9 @@ impl Gen<'_> {
 	/// `free`.
 	fn value_traits(&mut self, name: &str, path: &str, ty: &Type, traits: Traits) {
 		let stem = crate::abi::stem(name);
-		// One holding a handle a check of can fail returns the failure through a `status`.
-		let status = self.checks(ty).then_some("status");
+		// One holding a handle takes a `status`, as every call taking one does, which only a
+		// checked handle's lift writes.
+		let status = self.abi.value_status(ty).then_some("status");
 		self.checking.set(status.is_some());
 		let lift = self.lift(ty, "unsafe { *this }", "false");
 		let lift_a = self.lift(ty, "unsafe { *a }", "false");
@@ -2529,7 +2627,7 @@ impl Gen<'_> {
 		self.line(format!(
 			"#[repr(C)]\n#[derive(Clone, Copy)]\npub struct {name} {{\n{fields}}}\n"
 		));
-		// One holding a handle a check of can fail returns the failure.
+		// One holding a handle returns a failed check of it.
 		let checks = self.checks(&ty);
 		self.checking.set(checks);
 		let lifted: Vec<String> = record
@@ -2685,7 +2783,7 @@ impl Gen<'_> {
 		let name = self.abi.enumeration(i);
 		let path = self.rust(&Type::Enum(i));
 		let ty = Type::Enum(i);
-		// One holding a handle a check of can fail returns the failure.
+		// One holding a handle returns a failed check of it.
 		let checks = self.checks(&ty);
 		let wildcard = match e.exhaustive {
 			true => "",
@@ -3917,8 +4015,7 @@ fn wrap(status: Option<&str>, ret: &str, body: &str) -> String {
 		return body.to_string();
 	};
 	format!(
-		"let checked = (|| -> ::std::result::Result<{ret}, rt::Status> {{\n\t{body_ok}\n\t}})();\n\tmatch checked {{\n\t\tOk(v) => v,\n\t\tErr(s) => unsafe {{ rt::failed({status}, s, w) }},\n\t}}",
-		body_ok = ok_tail(body)
+		"let checked = (|| -> ::std::result::Result<{ret}, rt::Status> {{\n\tOk({{\n\t{body}\n\t}})\n\t}})();\n\tmatch checked {{\n\t\tOk(v) => v,\n\t\tErr(s) => unsafe {{ rt::failed({status}, s, w) }},\n\t}}"
 	)
 }
 
@@ -3977,11 +4074,6 @@ fn homed(name: &str, params: &[String], ret: &str, handles: &[(String, String)],
 	)
 }
 
-/// `body`, statements then a value, with the value wrapped in `Ok`.
-fn ok_tail(body: &str) -> String {
-	format!("Ok({{\n\t{body}\n\t}})")
-}
-
 /// What a function returns, owned: each reference or `Cow` at its top, in a returned
 /// tuple, or a `Cow` in its `Option`, as what it owns, with the expression owning `v`, if
 /// any is one.
@@ -4030,6 +4122,21 @@ fn owned(ok: &Type) -> (Type, Option<String>) {
 	}
 }
 
+/// A path `canonicalize` spelled, verbatim on Windows, resolves to itself, below it a
+/// directory not yet made.
+#[test]
+fn resolves_a_canonical_path() {
+	let root = std::env::current_dir()
+		.unwrap()
+		.join(".tmp")
+		.join(format!("resolve-{}", std::process::id()));
+	std::fs::create_dir_all(&root).unwrap();
+	let canonical = std::fs::canonicalize(&root).unwrap();
+	let resolved = resolve(&canonical.join("out"));
+	let _ = std::fs::remove_dir_all(&root);
+	assert_eq!(resolved, Ok(canonical.join("out")));
+}
+
 #[test]
 fn go_module_resolves_missing_parent() {
 	struct RemoveOnDrop(PathBuf);
@@ -4055,6 +4162,34 @@ fn go_module_resolves_missing_parent() {
 	);
 	assert!(!root.join("new").exists());
 	assert!(!root.join("bind").exists());
+	// One in the export's own form takes this checkout's std requirement, but keeps a newer
+	// patch on its line, as a caller's pin of a fix; one requiring any other version is a
+	// caller's, kept as it is.
+	let std = crate::go::std_module();
+	let ours = format!(
+		"module example.com/bare\n\ngo 1.24\n\nrequire {std} {}\n",
+		crate::go::std_version()
+	);
+	let newer = format!("module example.com/newer\n\ngo 1.24\n\nrequire {std} v{STD_ABI}.999.0\n");
+	let other = format!("module example.com/other\n\ngo 1.24\n\nrequire {std} v{STD_ABI}.0.1\n");
+	// One an export on std ABI 1 wrote moves to this checkout's module path.
+	let earlier = format!(
+		"module example.com/bare\n\ngo 1.24\n\nrequire {} v1.0.0\n",
+		crate::go::std_module_of(1)
+	);
+	for (seed, want) in [
+		("module example.com/bare\n\ngo 1.24\n", &ours),
+		(&earlier, &ours),
+		(&newer, &newer),
+		(&other, &other),
+	] {
+		std::fs::create_dir_all(root.join("own/go")).unwrap();
+		std::fs::write(root.join("own/go/go.mod"), seed).unwrap();
+		assert_eq!(
+			go_module(&root.join("own"), "lock").unwrap().go_mod.as_ref(),
+			Some(want)
+		);
+	}
 	let baseline = root.join("baseline.json");
 	std::fs::write(&baseline, "{}").unwrap();
 	let generated = Output {
@@ -4283,10 +4418,10 @@ fn relative_paths_climb_to_the_shared_directory() {
 	assert_eq!(lexical(Path::new("/w/./a/../export")), Path::new("/w/export"));
 }
 
-/// A facade's own patch of the runtime moves with the export; only `RUST2_STD`'s stays put.
+/// The runtime's patch moves with the export, whether the facade's or `RUST2_STD`'s.
 #[cfg(unix)]
 #[test]
-fn runtime_patches_stay_absolute_only_from_the_checkout() {
+fn runtime_patches_are_relative_to_the_export() {
 	let paths = Paths {
 		out: Some(PathBuf::from("/w/export")),
 	};
@@ -4296,17 +4431,8 @@ fn runtime_patches_stay_absolute_only_from_the_checkout() {
 	assert!(table.contains("path = \"../std\""), "{table}");
 	let (table, checkout) = paths.patch(&format!("checkout-runtime = true\n{patch}"), None).unwrap();
 	assert!(checkout);
-	assert!(table.contains("path = \"/w/std\""), "{table}");
-}
-
-#[test]
-fn plain_paths_drop_the_verbatim_prefix() {
-	assert_eq!(plain(Path::new(r"\\?\C:\w\export")), Path::new(r"C:\w\export"));
-	assert_eq!(
-		plain(Path::new(r"\\?\UNC\host\share")),
-		Path::new(r"\\?\UNC\host\share")
-	);
-	assert_eq!(plain(Path::new("/w/export")), Path::new("/w/export"));
+	assert!(table.contains("path = \"../std\""), "{table}");
+	assert!(!table.contains("checkout-runtime"), "{table}");
 }
 
 #[cfg(windows)]

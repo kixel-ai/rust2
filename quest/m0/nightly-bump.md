@@ -2,9 +2,8 @@
 
 ## Goal
 
-The nightly every driver here links (`ts/rust-toolchain.toml`, which `driver/`, `ffi/`,
-and `go/` symlink) moves to a current one, with `flake.lock`'s rust-overlay bumped to name
-it. This quest recurs: the PR that finishes a run creates the next.
+The nightly every driver here links (the root `rust-toolchain.toml`, the nightly workspace's)
+moves to a current one, with `flake.lock`'s rust-overlay bumped to name it. This quest recurs: the PR that finishes a run creates the next.
 
 ## Plan
 
@@ -27,10 +26,7 @@ links `rustc_private`. The period is the maintainer's to change.
   quest's.
 - The finishing PR re-creates this file at the same path with a `Scheduled` date six
   weeks later and carries forward what the run learned.
-- Once [workspace-and-toolchains](/quest/m2/ts-release/workspace-and-toolchains.md)
-  retires the `rust-toolchain.toml` symlinks, update every checked copy of
-  `rust-toolchain.toml` on every nightly bump (and canary run). Once
-  [prebuilt rust2-ts releases](/quest/m2/ts-release/README.md) publish `rust2-driver` and
+- Once [prebuilt rust2-ts releases](/quest/m2/ts-release/README.md) publish `rust2-driver` and
   `rust2-ts` to crates.io, mark the bump commit breaking (`!:`) so `rust2-release`
   advances the shared-minor group to `0.(MINOR+1).0`.
 
@@ -52,10 +48,8 @@ What the 2026-10-15 to 2026-11-12 run learned:
   panics; `Pattern` is an `unsafe trait`, and `Allocator` is stable.
 - The tests missed one change that the review found: `Skip::advance_by(0)` takes no step,
   which only a non-fused iterator shows. Diff `rust-src`'s `library/` between the two
-  toolchains and check each runtime-mirrored change against the ts and go runtimes,
+  toolchains and check each runtime-mirrored change against the ts runtime,
   rather than trusting a green differential run.
-- `go/`'s port added 41 lines and removed 35 over 7 files, all of them derived `Debug` or
-  the mechanical renames, against `ts/`'s 380 and 302 over 36.
 
 Public API: none.
 

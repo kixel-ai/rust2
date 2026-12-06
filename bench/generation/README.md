@@ -353,3 +353,66 @@ of it declaring the types and 0.57 s defining them; each later pass took 0.25 to
 0.14 to 0.17 s inferring instances and 0.1 to 0.2 s defining. Rustc's trait solver was about
 a quarter of the facade's samples and rust2-ffi's own code another quarter, spread over many
 functions; `perf` records no call graphs on this host.
+
+### Collection's trait answers, and what an edit still recompiles
+
+On 2026-12-04, on the same host.
+
+- **Collection.** Every pass asks the trait solver the same questions of the same API: about
+  90,000 `type_implements_trait` and 164,000 `predicate_must_hold_modulo_regions` calls each.
+  Collection now keeps each answer, keyed by its typing environment and trait reference or
+  clause, none of which holds an inference variable, across passes
+  ([`ffi/extract/src/collect.rs`](../../ffi/extract/src/collect.rs)). Collection went from 4.1 to 4.6 s down
+  to 3.35 to 3.7 s, and each later pass from about 0.34 to 0.24 s. The first pass, which asks
+  every question, stays at about 1.5 s. Exporting moq with the same sources, alternating the
+  two exporters four times each after one settling run: 6.9 to 8.5 CPU s before and 5.4 to
+  5.9 after, medians 7.5 and 5.9. The export of moq is byte-identical, across all 3906 files.
+- **The dev C route.** `--route ffi-dev --rounds 3 --verify`, at loads of 4 to 35: the
+  third round, with mbx's learned incremental compiles on, took 14.0 CPU s to export, 15.2
+  to build and 2.3 to link after a body edit. Before the change, its third round took 13.6,
+  16.4 and 2.3. The first two rounds still carry mbx's switch to incremental compiles, so
+  their medians move by more than the change does.
+- **The glue build.** `-Ztime-passes` of the glue crate after a body edit: 8.0 s of the
+  build's 24.4 CPU s, spread over codegen (1.9 s), linking (1.1 s), the monomorphization
+  walk (1.0 s), macro expansion (0.9 s), saving the dependency graph (0.8 s) and partitioning
+  symbols (0.8 s). The rest is moq-net and every crate above it. Each source edit changes
+  moq-net's SVH, which this nightly hashes from the encoded metadata, its source files
+  included, and the crate's HIR. Every crate above it then rebuilds, in the export's check as well as the glue
+  ([rust-lang/rust#151265](https://github.com/rust-lang/rust/issues/151265)).
+- **Stale metadata before the session loads.** After a comment-only edit, the export took 31
+  to 35 CPU s, of which the stale first compile that the late check discards took 2.3 to
+  4.9 s. That first compile is all that checking before the session loads could save. Rustc
+  1.102's `load_dep_graph` reads the newest finalized session in place, and any missing work
+  product discards the whole session, so an early check can only throw the session away, as
+  the late check does. An early check also cannot tell from the sources alone whether rustc
+  would reuse the metadata. Retrying incrementally after the late check, instead of from
+  nothing, took 23 to 29 CPU s, but its metadata's SVH, bytes 24 to 39, differed from a clean
+  compile's, because the SVH also hashes the HIR.
+
+### Collection's passes, and what a no-change export spends
+
+On 2026-12-04, on the same host, exporting moq with unchanged sources, so only the facade
+recompiles.
+
+- **Collection's passes.** Timing each step of each of collection's 9 passes: the first took
+  1.5 to 1.6 s, about 1.2 s of it the trait solver's first answers to some 13,100
+  questions. Of the 14,700 that collection asks in all, about 11,900 stay distinct apart
+  from their typing environments, against those 13,100 first answers. Most ask whether a type is a `Future` (2,640), an `Iterator` (1,740), `Send`,
+  `Clone`, or `Copy`, or implements each trait an export derives. Each later pass took about
+  0.21 s: 0.12 s inferring instances, 0.07 s defining, mostly mapping methods, and 0.015 s
+  declaring. Of inference's 0.12 s, 0.055 s went to the types each signature spells, which
+  compared every type a signature names, and each type inside it, to the foreign future,
+  payload future, and payload types, building and interning all three anew at each
+  comparison. Collection now builds them once ([`ffi/extract/src/collect.rs`](../../ffi/extract/src/collect.rs)),
+  and inference takes about 0.07 s of each later pass, 0.17 s of the first (was 0.24 s): about 0.5 s
+  less per export. The export of moq is byte-identical, across all 3908 files. Alternating
+  the two exporters five times each, at loads of 15 to 37: medians of 6.3 CPU s before and
+  5.0 after, too noisy to state more than the steps' timings do.
+- **What folding the later passes could save.** Six of the 8 later passes each walk a few
+  more types a signature named that the root does not reach (42, 20, 11, 4, 2, and 2), and
+  the last two leave out objects no export returns. Folding the reached types into the
+  running pass could save at most those six passes, about 1 CPU s now. The order the passes
+  reach types in is the order the export lists them in.
+- **The rest of the export.** A `perf` profile of one such export, about 7.5 CPU s: rustc,
+  the facade's check with collection, 63% of the samples; cargo 20%, about 1.5 s; and mbx
+  15%, about 1.1 s, with every dependency already fresh.

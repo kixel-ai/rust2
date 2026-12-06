@@ -12,10 +12,12 @@ Each project lives in its own top-level directory; the [quest tree](quest/README
 - Everything is configless, with opinionated names and defaults. Translators take stock crates as they are: no annotations, and no config beyond true platform boundaries. Each config key or source change a consumer needs is a gap to close.
 - A vanity rename, if ever supported, is opt-in and lives inline in source next to the item, never in a config file.
 - moq is the first consumer of every project here; a binding target may be planned before any consumer asks for it.
+- Nothing here has outside users yet, so breaking changes to APIs, ABIs, and packages are encouraged: change the thing in place rather than keeping a compatibility path, and batch breaks into the next release a maintainer cuts. A published version never changes, so break it with the next version, and a version bump a check requires goes in the breaking PR.
 
 # Development
 
 PRs target `main`.
-Run `just ci` before every push.
+Run `just ci` before every push: `nix develop --command quest gate just ci` where Nix is, and `mise exec -- quest gate just ci` on Windows (see `CONTRIBUTING.md`).
+Exit 3 means every runnable check passed and the run refused only what this host can't run, which its last lines name and the merge queue runs: record those under the PR's `## Validation` and push, rather than retrying.
 
 Quests: before any work, run `quest context` and follow it, unless this session already holds its rules.

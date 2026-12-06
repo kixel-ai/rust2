@@ -1,18 +1,25 @@
 """The builder's decisions that need no toolchain: names, versions, metadata, and manifests."""
 
+import base64
+import contextlib
+import hashlib
 import importlib.util
 import io
 import json
 import os
 import plistlib
 import queue
+import re
+import shlex
 from pathlib import Path
 import shutil
 import subprocess
 import tarfile
 import tempfile
+import textwrap
 import tomllib
 import unittest
+import urllib.error
 import xml.etree.ElementTree
 from unittest import mock
 import zipfile
@@ -312,6 +319,8 @@ class Wheel(unittest.TestCase):
             self.assertIn("moq/libmoq.so", names)
             self.assertIn("moq_ffi-0.4.12.dist-info/licenses/LICENSE-MIT", names)
             self.assertIn("Requires-Python: >=3.11\n", meta)
+            low, high = package.std_requirement(package.std_version("python"))
+            self.assertIn(f"Requires-Dist: rust2-std>={low},<{high}\n", meta)
             self.assertIn("Summary: Media over QUIC, bindings\n", meta)
             self.assertIn("License-Expression: MIT OR Apache-2.0\n", meta)
             self.assertIn("Project-URL: Repository, https://github.com/moq-dev/moq\n", meta)
@@ -791,7 +800,9 @@ class Go(unittest.TestCase):
             root = Path(root)
             built = export(root / "export")
             (root / "LICENSE-MIT").write_text("MIT\n")
-            (built / "go/go.mod").write_text("module moq.dev/moq-ffi/v2\n\ngo 1.24\n")
+            # As the export writes it, with `\n` on every host, requiring this checkout's std module.
+            (built / "go/go.mod").write_text(f"module moq.dev/moq-ffi/v2\n\ngo 1.24\n\nrequire {package.STD_GO} "
+                                             f"v{package.std_version('go')}\n", newline="\n")
             facts = info(root, version="2.0.1")
             proxy = root / "proxy"
             main, *archives = package.go_modules(facts, built, go_libs(root), proxy)
@@ -804,18 +815,36 @@ class Go(unittest.TestCase):
             with zipfile.ZipFile(main) as z:
                 prefix = f"{module}@{version}/"
                 self.assertEqual(z.read(prefix + "go.mod"), main.with_suffix(".mod").read_bytes())
+                # rust2-std's Go module, from this checkout's version, beside the archives.
+                self.assertIn(f"\t{package.STD_GO} v{package.std_version('go')}\n", z.read(prefix + "go.mod").decode())
                 self.assertNotIn(b"#cgo", z.read(prefix + "rt/rt.go"))
                 self.assertFalse(any(n.endswith(".a") for n in z.namelist()))
                 self.assertEqual(z.read(prefix + "rt/link_darwin_arm64.go").decode(),
                                  '//go:build darwin && !ios && arm64\n\npackage rt\n\n'
-                                 'import _ "moq.dev/moq-ffi/internal/darwin_arm64/v2"\n')
+                                 'import _ "moq.dev/moq-ffi/internal/v2.0.1/darwin_arm64/v2"\n')
             for platform in package.GO_TARGETS.values():
-                native = f"moq.dev/moq-ffi/internal/{platform}/v2"
+                native = f"moq.dev/moq-ffi/internal/{version}/{platform}/v2"
                 with zipfile.ZipFile(proxy / native / "@v" / f"{version}.zip") as z:
                     prefix = f"{native}@{version}/"
                     self.assertEqual({n.removeprefix(prefix) for n in z.namelist()},
                                      {"LICENSE-MIT", "go.mod", "archive.go", f"libmoq_{platform}.a"})
                     self.assertIn(f'LDFLAGS: ${{SRCDIR}}/libmoq_{platform}.a -lgcc_s -lc', z.read(prefix + "archive.go").decode())
+
+            # A newer patch a caller pinned fails, since a tagged build checks only that the
+            # checkout's version is tagged; an older one takes the checkout's.
+            abi, _ = package.std_parts("go", package.std_version("go"))
+            with mock.patch.object(package, "std_version", return_value=f"{abi}.2.0"):
+                for patch in (3, 1):
+                    (built / "go/go.mod").write_text(f"module moq.dev/moq-ffi/v2\n\ngo 1.24\n\n"
+                                                     f"require {package.STD_GO} v{abi}.{patch}.0\n", newline="\n")
+                    if patch > 2:
+                        with self.assertRaisesRegex(SystemExit, "bump the rust2 pin"):
+                            package.go_modules(facts, built, root / "libs", root / "pinned")
+                        continue
+                    older, *_ = package.go_modules(facts, built, root / "libs", root / "older")
+                    mod = older.with_suffix(".mod").read_text()
+                    self.assertIn(f"\t{package.STD_GO} v{abi}.2.0\n", mod)
+                    self.assertEqual(mod.count(package.STD_GO), 1)
 
             # A normal consumer resolves requirements through the proxy, across all tags.
             consumer = root / "consumer"
@@ -837,6 +866,67 @@ class Go(unittest.TestCase):
             rt.write_text(rt.read_text().replace("#cgo ios,arm64", "// none"))
             with self.assertRaises(SystemExit):
                 package.go_modules(facts, built, root / "libs", root / "third")
+
+    def test_a_downgrade_links_its_own_releases_archive(self):
+        # A host build, so no inherited target or cgo settings.
+        go_env = {**{k: v for k, v in os.environ.items() if k not in ("GOOS", "GOARCH") and not k.startswith("CGO_")},
+                  "GOWORK": "off", "GOTOOLCHAIN": "local", "GOFLAGS": ""}
+        goos, goarch, cc = subprocess.run(["go", "env", "GOHOSTOS", "GOHOSTARCH", "CC"], env=go_env,
+                                          capture_output=True, text=True, check=True).stdout.splitlines()
+        host, cc = f"{goos}_{goarch}", shlex.split(cc)
+        if (host not in package.GO_TARGETS.values() or not cc
+                or shutil.which(cc[0]) is None or shutil.which("ar") is None):
+            self.skipTest(f"builds a C archive for {host} with Go's C compiler and ar")
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            proxy = root / "proxy"
+            module = "moq.dev/moq-ffi"
+            # Two releases with the same header and different behavior.
+            for version, answer in [("1.0.0", 1), ("1.1.0", 2)]:
+                release = root / version
+                built = export(release / "export")
+                rt = built / "go/rt/rt.go"
+                rt.write_text(rt.read_text().replace(" -lgcc_s -lc", "").replace(
+                    "*/", "int moq_answer(void);\n*/") + "\nfunc Answer() int { return int(C.moq_answer()) }\n")
+                libs = go_libs(release)
+                (release / "answer.c").write_text(f"int moq_answer(void) {{ return {answer}; }}\n")
+                subprocess.run([*cc, "-c", "-fPIC", "-o", release / "answer.o", release / "answer.c"], check=True)
+                (libs / f"libmoq_{host}.a").unlink()
+                subprocess.run(["ar", "rcs", libs / f"libmoq_{host}.a", release / "answer.o"], check=True)
+                (release / "LICENSE-MIT").write_text("MIT\n")
+                package.go_modules(info(release, version=version), built, libs, release / "proxy")
+                # A proxy serving both, as a host appends each release's tree to its own.
+                for path in (release / "proxy").rglob("*"):
+                    if path.is_file():
+                        into = proxy / path.relative_to(release / "proxy")
+                        into.parent.mkdir(parents=True, exist_ok=True)
+                        with into.open("ab") as f:
+                            f.write(path.read_bytes())
+
+            # rust2-std's Go module, which each binding requires, as its tag publishes it.
+            package.write_go_module(package.STD_GO, f"v{package.std_version('go')}", package.std_go_files(), proxy,
+                                    1_700_000_000)
+
+            consumer = root / "consumer"
+            consumer.mkdir()
+            (consumer / "go.mod").write_text(f"module consumer\n\ngo 1.24\n\nrequire {module} v1.1.0\n")
+            (consumer / "main.go").write_text(f'package main\n\nimport (\n\t"fmt"\n\n\t"{module}/rt"\n)\n\n'
+                                              'func main() { fmt.Println(rt.Answer()) }\n')
+            env = {**go_env, "GOPROXY": proxy.as_uri(), "GOSUMDB": "off", "GOMODCACHE": str(root / "cache"),
+                   "GONOPROXY": "none", "CGO_ENABLED": "1"}
+
+            def go(*args):
+                return subprocess.run(["go", *args], cwd=consumer, env=env, check=True, capture_output=True, text=True).stdout
+
+            go("mod", "tidy")
+            self.assertEqual(go("run", "."), "2\n")
+            go("get", f"{module}@v1.0.0")
+            go("mod", "tidy")
+            selected = go("list", "-m", "all")
+            self.assertIn(f"{module}/internal/v1.0.0/{host} v1.0.0", selected)
+            self.assertIn(f"{module} v1.0.0", selected.splitlines())
+            self.assertNotIn(f"{module}/internal/v1.1.0/", selected)
+            self.assertEqual(go("run", "."), "1\n")
 
     def test_refuses_names_a_case_folds_together(self):
         with tempfile.TemporaryDirectory() as root:
@@ -980,11 +1070,29 @@ public final class rust2.check.Check extends android.app.Instrumentation {
 
     def test_manifest(self):
         text = package.package_swift("Moq", "1.7.5", ['.linkedLibrary("iconv")'],
-                                     '.binaryTarget(name: "MoqFFI", url: "https://x/MoqFFI.xcframework.zip", checksum: "00")')
+                                     '.binaryTarget(name: "MoqFFI", url: "https://x/MoqFFI.xcframework.zip", checksum: "00")',
+                                     '.package(path: "../rust2-std-swift")')
         self.assertIn('platforms: [.macOS("13.0"), .iOS("16.0"), .macCatalyst("16.0")]', text)
         self.assertIn('.target(name: "MoqPrivacy", resources: [.copy("PrivacyInfo.xcprivacy")])', text)
         self.assertIn('exact: "1.7.5"', text)
-        self.assertIn('dependencies: ["MoqFFI", "MoqPrivacy", .product(name: "BasicContainers", package: "swift-collections")]', text)
+        self.assertIn('.package(path: "../rust2-std-swift"),', text)
+        self.assertIn('.product(name: "Rust2Std", package: "rust2-std-swift")', text)
+
+    def test_released_manifest_takes_the_swift_std_packages_abi_line(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / "package").mkdir()
+            (out / "checksum.txt").write_text("00\n")
+            (out / "swift.json").write_text(json.dumps({"collections": "1.7.5", "settings": [], "module": "Moq", "std": "0.1.4"}))
+            package.release_manifest(out, "https://x/MoqFFI.xcframework.zip")
+            text = (out / "package/Package.swift").read_text()
+            self.assertIn(f'.package(url: "https://github.com/{package.STD_SWIFT_REPO}", "0.1.4"..<"0.2.0"),', text)
+            # A local package's name is its directory's, which must be the repository's.
+            framework, std = out / "MoqFFI.xcframework", out / "Rust2Std"
+            with self.assertRaisesRegex(SystemExit, "unpack the std package as rust2-std-swift"):
+                package.local_manifest(out / "swift.json", out / "package", framework, std)
+            package.local_manifest(out / "swift.json", out / "package", framework, out / package.STD_SWIFT_PACKAGE)
+            self.assertIn('.package(path: "../rust2-std-swift"),', (out / "package/Package.swift").read_text())
 
 
 class Std(unittest.TestCase):
@@ -1006,18 +1114,30 @@ class Std(unittest.TestCase):
         self.assertEqual(package.std_requirement("0.0.3"), ("0.0.3", "0.0.4"))
         self.assertEqual(package.std_requirement("2.3.0"), ("2.3.0", "3.0.0"))
 
-    def test_a_changed_package_needs_its_next_patch_against_the_base(self):
-        # In a repository of its own holding the builder, as `just ci` runs it against the merge base,
-        # whose builder writes the base's package to compare.
+    def test_a_changed_package_needs_its_next_patch_against_release(self):
+        # In a repository of its own holding the builder, as `just ci` runs it against release,
+        # whose builder writes release's package to compare.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            # std.cs, std.swift, and its module map for the base's builder, which writes every language's package; the C# and Swift packages'
+            # own test covers it, so the mocked packages below leave it out.
+            dart = ("rust2_std.dart", "ffi.dart", "src/std.dart")
             for path in ("ffi/release/package.py", "ffi/release/backend.py", "ffi/release/std.json", "ffi/runtime/std.h",
-                         "ffi/runtime/std.hpp", "LICENSE-APACHE", "LICENSE-MIT"):
+                         "ffi/runtime/std.hpp", "ffi/runtime/std.kt", "ffi/runtime/types.kt", "ffi/runtime/std.py",
+                         "ffi/runtime/std.cs", "ffi/runtime/std.swift",
+                         "ffi/runtime/module.modulemap", "LICENSE-APACHE", "LICENSE-MIT",
+                         *(f"ffi/runtime/rust2_std/{d}" for d in dart),
+                         *(f"{package.STD_GO_DIR}/{name}" for name in package.std_go_files())):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(package.ROOT / path, root / path)
             versions, header, license = root / "ffi/release/std.json", root / "ffi/runtime/std.h", root / "LICENSE-MIT"
+            kotlin, module = root / "ffi/runtime/types.kt", root / "ffi/runtime/std.py"
             version = package.std_version("c")
             abi, patch = package.std_parts("c", version)
+            std_dart = root / "ffi/runtime/rust2_std/src/std.dart"
+            expected = {"c": version, "dart": package.std_version("dart"), "go": package.std_version("go"),
+                        "kotlin": package.std_version("kotlin"),
+                        "python": package.std_version("python")}
 
             def git(*args):
                 subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
@@ -1026,30 +1146,184 @@ class Std(unittest.TestCase):
             git("init", "-q")
             git("add", ".")
             git("commit", "-q", "-m", "base")
-            files = {"c": {"include/rust2/std.h": header, "include/rust2/std.hpp": root / "ffi/runtime/std.hpp"}}
+            files = {"c": {"include/rust2/std.h": header, "include/rust2/std.hpp": root / "ffi/runtime/std.hpp"},
+                     "dart": {f"lib/{d}": root / "ffi/runtime/rust2_std" / d for d in dart},
+                     "kotlin": {"rust2/std/std.kt": root / "ffi/runtime/std.kt", "rust2/std/types.kt": kotlin},
+                     "python": {"rust2_std/__init__.py": module}}
             with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
-                  mock.patch.object(package, "STD_FILES", files)):
-                self.assertEqual(package.std_check("HEAD"), {"c": version})
+                  mock.patch.object(package, "STD_FILES", files), mock.patch.object(package, "STD_EXPORTED", ())):
+                self.assertEqual(package.std_check("HEAD"), expected)
                 # Bytes, so a Windows checkout's line endings stay as they are.
-                for changed, name in ((header, "include/rust2/std.h"), (license, "LICENSE-MIT")):
+                for changed, name, language in ((header, "include/rust2/std.h", "c"),
+                                                (std_dart, "lib/src/std.dart", "dart"),
+                                                (kotlin, "rust2/std/types.kt", "kotlin"),
+                                                (module, "rust2_std/__init__.py", "python"),
+                                                (license, "LICENSE-MIT", "c")):
                     original = changed.read_bytes()
                     changed.write_bytes(original + b"\n")
-                    with self.assertRaisesRegex(SystemExit, rf"changes since HEAD \({name}\) under its version there"):
+                    if changed == license:
+                        # The Go module holds a copy, which must change with it.
+                        shutil.copy(license, root / package.STD_GO_DIR / "LICENSE-MIT")
+                    with self.assertRaisesRegex(SystemExit, rf"{language} std package changes \([^)]*{name}[^)]*\) "
+                                                            "under [0-9.]+, the version HEAD holds"):
                         package.std_check("HEAD")
-                    self.assertEqual(package.std_check(), {"c": version})
+                    self.assertEqual(package.std_check(), expected)
                     changed.write_bytes(original)
-                # A checkout with `core.autocrlf` gives CRLF licenses, which ship as git holds them.
-                original = license.read_bytes()
-                license.write_bytes(original.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
-                self.assertEqual(package.std_check("HEAD"), {"c": version})
-                license.write_bytes(original)
+                    shutil.copy(license, root / package.STD_GO_DIR / "LICENSE-MIT")
+                # A checkout with `core.autocrlf` gives CRLF files, which ship as git holds them.
+                for changed in (license, std_dart, kotlin, module):
+                    original = changed.read_bytes()
+                    changed.write_bytes(original.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+                    self.assertEqual(package.std_check("HEAD"), expected)
+                    changed.write_bytes(original)
+                # The next patch, which release lacks, changes freely, on main or as a backport.
+                bumped = {**expected, "c": f"0.{abi}.{patch + 1}"}
                 header.write_bytes(header.read_bytes() + b"\n")
-                versions.write_text(json.dumps({"c": f"0.{abi}.{patch + 1}"}))
-                self.assertEqual(package.std_check("HEAD"), {"c": f"0.{abi}.{patch + 1}"})
+                versions.write_text(json.dumps(bumped))
+                self.assertEqual(package.std_check("HEAD"), bumped)
                 git("commit", "-qam", "next")
-                versions.write_text(json.dumps({"c": version}))
-                with self.assertRaisesRegex(SystemExit, f"older than 0.{abi}.{patch + 1} at HEAD"):
+                versions.write_text(json.dumps(expected))
+                with self.assertRaisesRegex(SystemExit, f"older than 0.{abi}.{patch + 1}, which HEAD holds"):
                     package.std_check("HEAD")
+                # A missing release would pass every version as unreleased.
+                with self.assertRaisesRegex(SystemExit, "origin/release names no commit"):
+                    package.std_check("origin/release")
+
+    def test_a_changed_web_package_needs_its_next_patch_against_release(self):
+        # The base's record of what npm's package holds stands in for the package its exporter wrote.
+        read = b"export declare function bytesRead(n: number): number;\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = root / "ffi/release/std"
+            record.mkdir(parents=True)
+            (record / "web.d.ts").write_bytes(read)
+            (record / "web.json").write_bytes(b'{"std.js": "0"}\n')
+
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
+                               cwd=root, check=True, capture_output=True)
+
+            git("init", "-q")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            with mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_WEB", record):
+                package.std_web_check("HEAD", "0.1.0", "0.1.0")
+                # Under the version release holds, nothing changes.
+                (record / "web.json").write_bytes(b'{"std.js": "1"}\n')
+                with self.assertRaisesRegex(SystemExit, r"changes \(web\.json\) under 0\.1\.0, the version HEAD holds"):
+                    package.std_web_check("HEAD", "0.1.0", "0.1.0")
+                package.std_web_check("HEAD", "0.1.1", "0.1.0")
+                for decl, compatible in [
+                    (b"export {};\n", False),
+                    (read.replace(b"n: number", b"n: string"), False),
+                    (read + b"export declare const added: number;\n", True),
+                    (read.replace(b"n: number", b"n: number, end?: number"), True),
+                ]:
+                    with self.subTest(decl=decl):
+                        (record / "web.d.ts").write_bytes(decl)
+                        if compatible:
+                            package.std_web_check("HEAD", "0.1.1", "0.1.0")
+                        else:
+                            with self.assertRaisesRegex(SystemExit, "bytesRead"):
+                                package.std_web_check("HEAD", "0.1.1", "0.1.0")
+                # A new ABI may break its callers.
+                package.std_web_check("HEAD", "0.2.0", "0.1.0")
+                # Callers hold what release holds, which a new patch must keep.
+                added = read + b"export declare const added: number;\n"
+                (record / "web.d.ts").write_bytes(added)
+                git("commit", "-qam", "added")
+                package.std_web_check("HEAD", "0.1.2", "0.1.1")
+                (record / "web.d.ts").write_bytes(read)
+                with self.assertRaisesRegex(SystemExit, "added"):
+                    package.std_web_check("HEAD", "0.1.2", "0.1.1")
+
+    def test_web_publishes_only_the_recorded_files(self):
+        def tarball(files, extra=(), form=tarfile.PAX_FORMAT):
+            data = io.BytesIO()
+            with tarfile.open(fileobj=data, mode="w:gz", format=form) as tar:
+                for name, contents in files.items():
+                    member = tarfile.TarInfo(name if "/" in name else f"package/{name}")
+                    member.size = len(contents)
+                    tar.addfile(member, io.BytesIO(contents))
+                for member in extra:
+                    tar.addfile(member, io.BytesIO(b"x" * member.size))
+            return data.getvalue()
+
+        recorded = {"std.d.ts": b"export {};\n", "std.js": b"export {};\n"}
+        packed = tarball(recorded)
+        changed = tarball({**recorded, "std.js": b"export const x = 1;\n"})
+        version = package.std_version("web")
+
+        def registry(versions, data=b""):
+            def urlopen(request, timeout):
+                url = request if isinstance(request, str) else request.full_url
+                if url != "https://registry.npmjs.org/@rust2%2Fstd":
+                    return io.BytesIO(data)
+                if versions is None:
+                    raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+                return io.BytesIO(json.dumps({"versions": versions}).encode())
+            return mock.patch.object(package.urllib.request, "urlopen", urlopen)
+
+        def hosted(data, integrity=None):
+            digest = base64.b64encode(hashlib.sha512(data).digest()).decode()
+            dist = {"tarball": "https://registry.npmjs.org/t.tgz", "integrity": integrity or f"sha512-{digest}"}
+            return registry({version: {"dist": dist}}, data)
+
+        link = tarfile.TarInfo("package/extra.js")
+        link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+        # Sparse, which npm skips: GNU's type, and PAX's headers on an ordinary type.
+        gnu = tarfile.TarInfo("package/extra.js")
+        gnu.type, gnu.size = tarfile.GNUTYPE_SPARSE, 1
+        pax = tarfile.TarInfo("package/extra.js")
+        pax.size, pax.pax_headers = 1, {"GNU.sparse.size": "1", "GNU.sparse.numblocks": "1",
+                                        "GNU.sparse.offset": "0", "GNU.sparse.numbytes": "1"}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(package, "STD_WEB", Path(tmp)), \
+                mock.patch.dict(os.environ, {"UPDATE_EXPECT": "1"}):
+            package.std_web_record(packed, "packed", update=True)
+            self.assertEqual((Path(tmp) / "web.d.ts").read_bytes(), b"export {};\n")
+            package.std_web_record(packed, "packed")
+            with self.assertRaisesRegex(SystemExit, "changed packs other files"):
+                package.std_web_record(changed, "changed")
+            # npm publishes the tarball whole, so an entry the record cannot name fails.
+            for bad, message in [
+                (tarball(recorded, [link]), "package/extra.js, which is no ordinary file"),
+                (tarball(recorded, [gnu], tarfile.GNU_FORMAT), "package/extra.js, which is no ordinary file"),
+                (tarball(recorded, [pax]), "package/extra.js, which is no ordinary file"),
+                (tarball({**recorded, "package/std.js": b"export const x = 1;\n"}), "package/std.js twice"),
+                (tarball({**recorded, "package/../x.js": b""}), "package/../x.js, which is no ordinary file"),
+                (tarball({**recorded, "other/x.js": b""}), "other/x.js, which is no ordinary file"),
+            ]:
+                with self.subTest(message=message), self.assertRaisesRegex(SystemExit, re.escape(message)):
+                    package.std_web_record(bad, "bad")
+            with registry(None):
+                self.assertEqual(package.std_npm(), "new")
+            with registry({"0.0.1": {}}):
+                self.assertEqual(package.std_npm(), "new")
+            with hosted(packed):
+                self.assertEqual(package.std_npm(), "published")
+            # Even under UPDATE_EXPECT, npm's copy is compared, never recorded.
+            with hosted(changed), self.assertRaisesRegex(SystemExit, "other files"):
+                package.std_npm()
+            self.assertEqual(json.loads((Path(tmp) / "web.json").read_text())["std.js"],
+                             hashlib.sha256(b"export {};\n").hexdigest())
+            with hosted(packed, "sha512-AAAA"), self.assertRaisesRegex(SystemExit, "integrity"):
+                package.std_npm()
+
+    def test_web_callers_use_the_replacement_class_and_brand(self):
+        previous = (b"declare const brand: unique symbol;\n"
+                    b"export type Offset = number & { readonly [brand]: true };\n"
+                    b"export declare class Bytes { #private; private constructor(); at(index: number): number; }\n"
+                    b"export declare function bytesRead(b: Bytes, offset: Offset): number;\n")
+        package.std_web_compatible(previous, previous.replace(b"offset: Offset)", b"offset: Offset, end?: number)"), "0.1.2", "0.1.1")
+        with self.assertRaisesRegex(SystemExit, r"index|number"):
+            package.std_web_compatible(previous, previous.replace(b"at(index: number)", b"at(index: 1)"), "0.1.2", "0.1.1")
+
+    def test_web_callers_can_still_name_construct_and_mutate_types(self):
+        previous = b"export type Place<T = number> = { v: T, label?: string };"
+        for candidate in (previous.replace(b"v: T", b"readonly v: T"), previous.replace(b", label?: string", b""),
+                          previous.replace(b" = number", b""), previous.replace(b"export type", b"type")):
+            with self.subTest(candidate=candidate), self.assertRaisesRegex(SystemExit, "Place"):
+                package.std_web_compatible(previous, candidate, "0.1.2", "0.1.1")
 
     def test_a_tagged_build_needs_a_released_c_package_in_its_range(self):
         version = package.std_version("c")
@@ -1064,12 +1338,215 @@ class Std(unittest.TestCase):
         for found, published in ((releases(f"rust2-std-c-v{version}"), f"rust2-std-c-v{version}"),
                                  (releases("moq-v1.0.0", newer), newer)):
             with mock.patch.object(package, "output", return_value=found):
-                self.assertEqual(package.std_published("kixel-ai/rust2"), published)
+                self.assertEqual(package.std_published_c("kixel-ai/rust2"), published)
         for found in (releases(), releases(f"rust2-std-c-v0.{abi + 1}.0"), releases(f"rust2-std-c-v{version}", asset=False),
                       *([releases(f"rust2-std-c-v0.{abi}.{patch - 1}")] if patch else [])):
             with mock.patch.object(package, "output", return_value=found):
                 with self.assertRaisesRegex(SystemExit, "has released no C std package"):
-                    package.std_published("kixel-ai/rust2")
+                    package.std_published_c("kixel-ai/rust2")
+
+    def test_a_tagged_build_needs_a_python_package_on_pypi_in_its_range(self):
+        version = package.std_version("python")
+        abi, patch = package.std_parts("python", version)
+
+        def wheels(*versions):
+            return {f"rust2_std-{v}-py3-none-any.whl": ("0" * 64, False) for v in versions}
+
+        for hosted, found in ((wheels(version), version), (wheels(f"0.{abi}.{patch + 1}"), f"0.{abi}.{patch + 1}")):
+            with mock.patch.object(package, "pypi_files", return_value=hosted):
+                self.assertEqual(package.std_published_python(), f"rust2-std {found} on PyPI")
+        yanked = {f"rust2_std-{version}-py3-none-any.whl": ("0" * 64, True)}
+        for hosted in ({}, wheels(f"0.{abi + 1}.0"), {f"rust2_std-{version}.tar.gz": ("0" * 64, False)}, yanked,
+                       *([wheels(f"0.{abi}.{patch - 1}")] if patch else [])):
+            with mock.patch.object(package, "pypi_files", return_value=hosted):
+                with self.assertRaisesRegex(SystemExit, "PyPI holds no rust2-std"):
+                    package.std_published_python()
+
+    def test_a_tagged_build_needs_a_swift_tag_in_its_range(self):
+        version = package.std_version("swift")
+        abi, patch = package.std_parts("swift", version)
+
+        def tags(*names):
+            return "".join(f"{'0' * 40}\trefs/tags/{n}\n{'1' * 40}\trefs/tags/{n}^{{}}\n" for n in names)
+
+        newer = f"0.{abi}.{patch + 1}"
+        for listing, found in ((tags(version), version), (tags("v9", newer), newer)):
+            with mock.patch.object(package, "output", return_value=listing):
+                self.assertEqual(package.std_published_swift(), f"{package.STD_SWIFT_REPO} {found}")
+        for listing in ("", tags(f"0.{abi + 1}.0"), tags(f"v{version}"), *([tags(f"0.{abi}.{patch - 1}")] if patch else [])):
+            with mock.patch.object(package, "output", return_value=listing):
+                with self.assertRaisesRegex(SystemExit, "holds no tag"):
+                    package.std_published_swift()
+
+    def test_std_yml_uploads_only_a_wheel_pypi_lacks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wheel = package.std_python(Path(tmp))
+            digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+            for hosted, state in (({}, "new"), ({wheel.name: (digest, False)}, "published")):
+                with mock.patch.object(package, "pypi_files", return_value=hosted):
+                    self.assertEqual(package.std_pypi(wheel), state)
+            # A yanked file keeps its name, which PyPI takes no second upload of.
+            for other in (("0" * 64, False), ("0" * 64, True)):
+                with mock.patch.object(package, "pypi_files", return_value={wheel.name: other}):
+                    with self.assertRaisesRegex(SystemExit, "PyPI hosts another"):
+                        package.std_pypi(wheel)
+
+    def test_the_python_package_is_a_typed_pure_wheel(self):
+        version = package.std_version("python")
+        with tempfile.TemporaryDirectory() as tmp:
+            wheel = package.std_python(Path(tmp))
+            again = package.std_python(Path(tmp) / "again")
+            self.assertEqual(wheel.read_bytes(), again.read_bytes())
+            self.assertEqual(wheel.name, f"rust2_std-{version}-py3-none-any.whl")
+            package.check_wheel(wheel)
+            info = f"rust2_std-{version}.dist-info"
+            with zipfile.ZipFile(wheel) as archive:
+                self.assertEqual(set(archive.namelist()), {
+                    "rust2_std/__init__.py", "rust2_std/py.typed", f"{info}/licenses/LICENSE-APACHE",
+                    f"{info}/licenses/LICENSE-MIT", f"{info}/METADATA", f"{info}/WHEEL", f"{info}/RECORD"})
+                meta = archive.read(f"{info}/METADATA").decode()
+                module = archive.read("rust2_std/__init__.py")
+            self.assertIn(f"Name: rust2-std\nVersion: {version}\n", meta)
+            self.assertIn(f"Requires-Python: >=3.{package.STD_PYTHON_FLOOR}\n", meta)
+            self.assertEqual(module, package.STD_FILES["python"]["rust2_std/__init__.py"].read_bytes().replace(b"\r\n", b"\n"))
+
+    def test_the_python_package_declares_the_abi(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "std.py"
+            source.write_text("ABI = 999\n")
+            with mock.patch.object(package, "STD_FILES", {**package.STD_FILES, "python": {"rust2_std/__init__.py": source}}):
+                with self.assertRaisesRegex(SystemExit, "declares no ABI"):
+                    package.std_version("python")
+
+    def test_the_kotlin_package_declares_the_abi(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp) / "std.kt"
+            source.write_text("val ABI: Int = 999\n")
+            files = {**package.STD_FILES, "kotlin": {**package.STD_FILES["kotlin"], "rust2/std/std.kt": source}}
+            with mock.patch.object(package, "STD_FILES", files):
+                with self.assertRaisesRegex(SystemExit, "declares no ABI"):
+                    package.std_version("kotlin")
+
+    def test_the_kotlin_package_checks_as_its_sources(self):
+        version = package.std_version("kotlin")
+        with tempfile.TemporaryDirectory() as tmp:
+            jar = package.std_kotlin(Path(tmp))
+            again = package.std_kotlin(Path(tmp) / "again")
+            self.assertEqual(jar.read_bytes(), again.read_bytes())
+            self.assertEqual(jar.name, f"rust2-std-{version}-sources.jar")
+            with zipfile.ZipFile(jar) as archive:
+                self.assertEqual(archive.namelist(), ["rust2/std/std.kt", "rust2/std/types.kt", "META-INF/LICENSE-APACHE",
+                                                      "META-INF/LICENSE-MIT"])
+                self.assertEqual(archive.read("rust2/std/std.kt"),
+                                 package.STD_FILES["kotlin"]["rust2/std/std.kt"].read_bytes().replace(b"\r\n", b"\n"))
+
+    def test_the_kotlin_pom_states_what_central_requires(self):
+        version = package.std_version("kotlin")
+        root = xml.etree.ElementTree.fromstring(package.std_kotlin_pom(version))
+        ns = {"m": "http://maven.apache.org/POM/4.0.0"}
+        get = lambda path: [e.text for e in root.findall(path, ns)]  # noqa: E731
+        self.assertEqual(get("m:groupId") + get("m:artifactId") + get("m:version") + get("m:packaging"),
+                         ["ai.kixel", "rust2-std", version, "jar"])
+        for field in ("m:name", "m:description", "m:url", "m:licenses/m:license/m:name", "m:developers/m:developer/m:name",
+                      "m:scm/m:connection"):
+            self.assertTrue(get(field) and all(get(field)), field)
+        self.assertEqual(get("m:dependencies/m:dependency/m:artifactId"), ["kotlin-stdlib"])
+        metadata = xml.etree.ElementTree.fromstring(package.maven_metadata("ai.kixel", "rust2-std", version))
+        self.assertEqual([e.text for e in metadata.findall("versioning/versions/version")], [version])
+
+    def test_std_yml_publishes_only_a_kotlin_version_central_lacks(self):
+        version = package.std_version("kotlin")
+        for served, state in ((None, "new"), (b"<project/>", "published")):
+            with mock.patch.object(package, "fetch_found", return_value=served) as fetched:
+                self.assertEqual(package.std_central(), state)
+            self.assertEqual(fetched.call_args_list[0].args[0],
+                             f"{package.CENTRAL}/ai/kixel/rust2-std/{version}/rust2-std-{version}.pom")
+
+    def test_a_tagged_build_needs_a_kotlin_package_on_central_in_its_range(self):
+        version = package.std_version("kotlin")
+        abi, patch = package.std_parts("kotlin", version)
+
+        def metadata(*versions):
+            return ("<metadata><versioning><versions>" + "".join(f"<version>{v}</version>" for v in versions)
+                    + "</versions></versioning></metadata>").encode()
+
+        for served, found in ((metadata(version), version), (metadata(version, f"0.{abi}.{patch + 1}"), f"0.{abi}.{patch + 1}")):
+            with mock.patch.object(package, "fetch_found", return_value=served):
+                self.assertEqual(package.std_central_published(), f"ai.kixel:rust2-std:{found} on Central")
+        for served in (None, metadata(f"0.{abi + 1}.0"), *([metadata(f"0.{abi}.{patch - 1}")] if patch else [])):
+            with mock.patch.object(package, "fetch_found", return_value=served):
+                with self.assertRaisesRegex(SystemExit, "Central serves no ai.kixel:rust2-std"):
+                    package.std_central_published()
+    def test_a_changed_go_module_needs_its_next_patch_against_release(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for path in ("ffi/release/std.json", "ffi/runtime/std.h", "LICENSE-APACHE", "LICENSE-MIT",
+                         *(f"{package.STD_GO_DIR}/{name}" for name in package.std_go_files())):
+                (root / path).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(package.ROOT / path, root / path)
+            versions, module = root / "ffi/release/std.json", root / package.STD_GO_DIR
+            version = package.std_version("go")
+            abi, patch = package.std_parts("go", version)
+
+            def git(*args):
+                subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", *args],
+                               cwd=root, check=True, capture_output=True)
+
+            git("init", "-q")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            files = {"c": {"include/rust2/std.h": root / "ffi/runtime/std.h"}}
+            with (mock.patch.object(package, "ROOT", root), mock.patch.object(package, "STD_VERSIONS", versions),
+                  mock.patch.object(package, "STD_FILES", files),
+                  mock.patch.object(package, "std_built_at", lambda *_: {"c": package.std_c(root / "c")}),
+                  mock.patch.object(package, "STD_EXPORTED", ())):
+                self.assertEqual(package.std_check("HEAD")["go"], version)
+                source = module / "std.go"
+                original = source.read_bytes()
+                source.write_bytes(original + b"\n")
+                with self.assertRaisesRegex(SystemExit, r"go std package changes \(std.go\) under [0-9.]+, the version HEAD"):
+                    package.std_check("HEAD")
+                versions.write_text(json.dumps({**json.loads(versions.read_text()), "go": f"{abi}.{patch + 1}.0"}))
+                self.assertEqual(package.std_check("HEAD")["go"], f"{abi}.{patch + 1}.0")
+                # What a tag publishes must be the module the exports import, of std.h's ABI.
+                source.write_bytes(original.replace(f"const ABI = {abi}\n".encode(), f"const ABI = {abi + 1}\n".encode()))
+                with self.assertRaisesRegex(SystemExit, "must declare const ABI"):
+                    package.std_check()
+                source.write_bytes(original)
+                (module / "LICENSE-MIT").write_text("other\n")
+                with self.assertRaisesRegex(SystemExit, "LICENSE-MIT must be a copy"):
+                    package.std_check()
+                shutil.copy(package.ROOT / "LICENSE-MIT", module / "LICENSE-MIT")
+                # rust2.kixel.ai must name the module to the go command.
+                with mock.patch.object(package, "STD_GO_SITE", root / "site"):
+                    with self.assertRaisesRegex(SystemExit, "must hold <meta name=\"go-import\""):
+                        package.std_check()
+
+    def test_a_tagged_build_needs_its_exact_go_module_on_the_mirror(self):
+        version = package.std_version("go")
+        url = f"https://proxy.golang.org/{package.STD_GO}/@v/v{version}.info"
+        asked = []
+
+        def serves(*codes):
+            def urlopen(request, timeout):
+                asked.append(request)
+                if codes:
+                    raise urllib.error.HTTPError(request, codes[0], "", {}, None)
+                return contextlib.nullcontext()
+            return urlopen
+
+        with mock.patch.object(package.urllib.request, "urlopen", serves()):
+            self.assertEqual(package.std_published_go(), f"{package.STD_GO} v{version}")
+        self.assertEqual(asked, [url])
+        # The mirror lacks it while the tag or rust2.kixel.ai's page is missing; another
+        # failure is not that, and stays loud as it is.
+        for code in (404, 410):
+            with mock.patch.object(package.urllib.request, "urlopen", serves(code)):
+                with self.assertRaisesRegex(SystemExit, "does not serve"):
+                    package.std_published_go()
+        with mock.patch.object(package.urllib.request, "urlopen", serves(500)):
+            with self.assertRaises(urllib.error.HTTPError):
+                package.std_published_go()
 
     def test_the_c_package_is_the_headers_found_three_ways(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1082,6 +1559,73 @@ class Std(unittest.TestCase):
             for path in ("include/rust2/std.h", "include/rust2/std.hpp", "lib/cmake/rust2_std/rust2_std-config.cmake",
                          "lib/cps/rust2_std.cps", "lib/pkgconfig/rust2_std.pc", "LICENSE-MIT"):
                 self.assertIn(f"{root}/{path}", names)
+
+    def test_the_csharp_package_is_the_assembly_for_each_framework(self):
+        version = package.std_version("csharp")
+        with tempfile.TemporaryDirectory() as tmp:
+            nupkg = package.std_csharp(Path(tmp))
+            self.assertEqual(nupkg.name, f"Rust2.Std.{version}.nupkg")
+            self.assertEqual(nupkg.read_bytes(), package.std_csharp(Path(tmp) / "again").read_bytes())
+            with zipfile.ZipFile(nupkg) as archive:
+                names = set(archive.namelist())
+                nuspec = archive.read("Rust2.Std.nuspec").decode()
+            for framework in ("net10.0", "netstandard2.1"):
+                self.assertIn(f"lib/{framework}/Rust2.Std.dll", names)
+                self.assertIn(f"lib/{framework}/Rust2.Std.xml", names)
+            self.assertLessEqual({"[Content_Types].xml", "_rels/.rels", "LICENSE-MIT", "LICENSE-APACHE"}, names)
+            self.assertIn(f"<version>{version}</version>", nuspec)
+            self.assertIn('<license type="expression">MIT OR Apache-2.0</license>', nuspec)
+            # A runtime declaring another ABI than std.h's is refused, as its package's version would lie.
+            source = Path(tmp) / "std.cs"
+            text = package.STD_FILES["csharp"]["std.cs"].read_text(encoding="utf-8")
+            abi, _ = package.std_parts("csharp", version)
+            source.write_text(text.replace(f"public static readonly uint Abi = {abi};", f"public static readonly uint Abi = {abi + 1};"))
+            with mock.patch.object(package, "STD_FILES", {**package.STD_FILES, "csharp": {"std.cs": source}}):
+                with self.assertRaisesRegex(SystemExit, f"holds std ABI {abi + 1}, and std.h {abi}"):
+                    package.std_csharp(Path(tmp) / "mismatched")
+
+    def test_the_dart_package_is_its_library_and_what_pub_asks_for(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = package.std_dart(Path(tmp))
+            again = package.std_dart(Path(tmp) / "again")
+            self.assertEqual(package.package_files(root, again),
+                             {path: (data, data) for path, (data, _) in package.package_files(root, root).items()})
+            self.assertEqual(set(package.package_files(root, root)),
+                             {"lib/rust2_std.dart", "lib/ffi.dart", "lib/src/std.dart", "pubspec.yaml", "LICENSE", "README.md"})
+            self.assertIn(f"\nversion: {package.std_version('dart')}\n", (root / "pubspec.yaml").read_text(encoding="utf-8"))
+            # Its stdAbi is the line's: a binding checks its library against it.
+            with tempfile.TemporaryDirectory() as other:
+                source = Path(other) / "std.dart"
+                source.write_text(package.STD_FILES["dart"]["lib/src/std.dart"].read_text(encoding="utf-8")
+                                  .replace("\nconst stdAbi = ", "\nconst stdAbi = 9"), encoding="utf-8")
+                files = {**package.STD_FILES, "dart": {**package.STD_FILES["dart"], "lib/src/std.dart": source}}
+                with mock.patch.object(package, "STD_FILES", files), self.assertRaisesRegex(SystemExit, "declares no stdAbi"):
+                    package.std_version("dart")
+
+
+    def test_the_swift_package_is_rust2_std_over_std_hs_module(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            archive = package.std_swift(Path(tmp))
+            again = package.std_swift(Path(tmp) / "again")
+            self.assertEqual(archive.read_bytes(), again.read_bytes())
+            self.assertEqual(archive.name, f"rust2-std-swift-{package.std_version('swift')}.tar.gz")
+            with tarfile.open(archive) as tar:
+                names = set(tar.getnames())
+                manifest = tar.extractfile("rust2-std-swift/Package.swift").read().decode()
+                modulemap = tar.extractfile("rust2-std-swift/Sources/CRust2Std/include/module.modulemap").read().decode()
+            for path in ("Sources/Rust2Std/std.swift", "Sources/CRust2Std/include/rust2/std.h", "Sources/CRust2Std/std.c",
+                         "LICENSE-MIT"):
+                self.assertIn(f"rust2-std-swift/{path}", names)
+            self.assertIn('products: [.library(name: "Rust2Std", targets: ["Rust2Std"])]', manifest)
+            self.assertIn('header "rust2/std.h"', modulemap)
+
+    def test_std_yml_pushes_the_swift_package_where_exports_resolve_it(self):
+        workflow = (package.ROOT / ".github/workflows/std.yml").read_text(encoding="utf-8")
+        self.assertIn(f"MIRROR: {package.STD_SWIFT_REPO}\n", workflow)
+        # The App token reaches only the mirror.
+        owner, name = package.STD_SWIFT_REPO.split("/")
+        self.assertIn(f"owner: {owner}\n", workflow)
+        self.assertIn(f"repositories: {name}\n", workflow)
 
 
 class CArchive(unittest.TestCase):
@@ -1714,7 +2258,9 @@ class Backend(unittest.TestCase):
 class Template(unittest.TestCase):
     def test_fills_every_identity(self):
         text = package.template(info("/src"), "rs/moq-ffi/Cargo.toml", "a" * 40, "moq-dev/moq-swift-ffi", "moq.dev/moq-ffi")
-        self.assertIn("uses: kixel-ai/rust2/.github/workflows/bindings.yml@" + "a" * 40, text)
+        self.assertIn("uses: *builder\n", text)
+        self.assertIn("BUILDER: &builder kixel-ai/rust2/.github/workflows/bindings.yml@" + "a" * 40 + "\n", text)
+        self.assertIn(f"ROOT: {package.RELEASE_ROOT}\n", text)
         self.assertIn('- "moq-ffi-v*"', text)
         self.assertIn("url: https://pypi.org/p/moq-ffi", text)
         self.assertIn("owner: moq-dev\n", text)
@@ -1782,10 +2328,15 @@ class Maven(unittest.TestCase):
         self.assertEqual(get("m:developers/m:developer/m:name"), ["Luke Curley", "Someone"])
         self.assertEqual(get("m:developers/m:developer/m:email"), ["kixelated@gmail.com"])
         self.assertEqual(get("m:scm/m:connection"), ["scm:git:https://github.com/moq-dev/moq.git"])
-        # XZ for Java at run time only, which Maven resolves on the JVM alone, as it reads no .module.
-        self.assertEqual(get("m:dependencies/m:dependency/m:artifactId"), ["kotlin-stdlib", "kotlinx-coroutines-core", "xz"])
-        self.assertEqual(get("m:dependencies/m:dependency/m:version"), [f"{package.KOTLIN_API}.0", "1.10.2", package.XZ_JAVA[2]])
-        self.assertEqual(get("m:dependencies/m:dependency/m:scope"), ["compile", "compile", "runtime"])
+        # XZ for Java at run time only, which Maven resolves on the JVM alone, as it reads no .module,
+        # and rust2-std's Kotlin types from this checkout's version to its ABI's next.
+        low, high = package.std_requirement(package.std_version("kotlin"))
+        self.assertEqual(get("m:dependencies/m:dependency/m:artifactId"),
+                         ["kotlin-stdlib", "kotlinx-coroutines-core", "rust2-std", "xz"])
+        self.assertEqual(get("m:dependencies/m:dependency/m:groupId")[2], "ai.kixel")
+        self.assertEqual(get("m:dependencies/m:dependency/m:version"),
+                         [f"{package.KOTLIN_API}.0", "1.10.2", f"[{low},{high})", package.XZ_JAVA[2]])
+        self.assertEqual(get("m:dependencies/m:dependency/m:scope"), ["compile", "compile", "compile", "runtime"])
 
     def test_pom_derives_or_refuses_the_rest(self):
         # No authors: the repository's owner, who publishes it.
@@ -1821,9 +2372,12 @@ class Maven(unittest.TestCase):
         # XZ for Java decompresses the jar's libraries on the JVM, so Android, whose AAR's are
         # uncompressed, and compiling against the jar never pull it.
         modules = {v["name"]: [d["module"] for d in v.get("dependencies", [])] for v in module["variants"]}
-        self.assertEqual(modules["jvmRuntimeElements"], ["kotlin-stdlib", "kotlinx-coroutines-core", "xz"])
+        self.assertEqual(modules["jvmRuntimeElements"], ["kotlin-stdlib", "kotlinx-coroutines-core", "rust2-std", "xz"])
         for variant in ("jvmApiElements", "androidApiElements", "androidRuntimeElements"):
-            self.assertEqual(modules[variant], ["kotlin-stdlib", "kotlinx-coroutines-core"], variant)
+            self.assertEqual(modules[variant], ["kotlin-stdlib", "kotlinx-coroutines-core", "rust2-std"], variant)
+        low, high = package.std_requirement(package.std_version("kotlin"))
+        std = next(d for d in jar["dependencies"] if d["module"] == "rust2-std")
+        self.assertEqual(std, {"group": "ai.kixel", "module": "rust2-std", "version": {"strictly": f"[{low},{high})"}})
         self.assertEqual(jar["attributes"]["org.jetbrains.kotlin.platform.type"], "jvm")
 
     def test_android_symbols_zip_holds_each_abi_as_play_takes_it(self):
@@ -1855,12 +2409,12 @@ def web_export(root, version="0.4.12"):
     web = root / "web"
     web.mkdir(parents=True)
     for stem in ("index", "rt", "glue", "Session"):
-        (web / f"{stem}.ts").write_text(f"// {stem}\n")
+        (web / f"{stem}.ts").write_text(f'// {stem}\nimport * as std from "@rust2/std";\n')
         (web / f"{stem}.js").write_text(f"// {stem}\n")
         (web / f"{stem}.d.ts").write_text(f"// {stem}\n")
     manifest = {"name": "moq-ffi", "version": version, "description": "generated", "type": "module",
                 "sideEffects": False, "exports": {".": {"types": "./index.d.ts", "default": "./index.js"}},
-                "files": ["*.js", "*.d.ts", "moq.wasm"]}
+                "peerDependencies": {"@rust2/std": "^0.1.1"}, "files": ["*.js", "*.d.ts", "moq.wasm"]}
     (web / "package.json").write_text(package.json.dumps(manifest))
     (root / "moq.wasm").write_bytes(b"\0asm\1\0\0\0")
     return web
@@ -1885,9 +2439,27 @@ class Web(unittest.TestCase):
             self.assertEqual(manifest["repository"], {"type": "git", "url": "git+https://github.com/moq-dev/moq"})
             self.assertEqual(manifest["exports"]["."]["types"], "./index.d.ts")
             self.assertIn("LICENSE-MIT", manifest["files"])
+            self.assertEqual(manifest["peerDependencies"], {"@rust2/std": "^0.1.1"})
+            self.assertNotIn("dependencies", manifest)
             config = package.json.loads((jsr / "jsr.json").read_text())
             self.assertEqual(config["name"], "@moq/moq-ffi")
             self.assertEqual(config["exports"], {".": "./index.ts", "./Session": "./Session.ts", "./glue": "./glue.ts", "./rt": "./rt.ts"})
+            # JSR's modules import `@rust2/std` from npm, by the range npm's takes as a peer.
+            self.assertEqual((jsr / "rt.ts").read_text(), '// rt\nimport * as std from "npm:@rust2/std@^0.1.1";\n')
+
+    def test_refuses_a_dependency_besides_std(self):
+        for field, change, refusal in [
+            ("peerDependencies", {"left-pad": "^0.1.1"}, "not @rust2/std alone"),
+            ("dependencies", {"@rust2/std": "^0.1.1"}, "has peers alone"),
+        ]:
+            with self.subTest(field), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                web = web_export(root / "export")
+                manifest = package.json.loads((web / "package.json").read_text())
+                manifest.setdefault(field, {}).update(change)
+                (web / "package.json").write_text(package.json.dumps(manifest))
+                with self.assertRaisesRegex(SystemExit, refusal):
+                    package.web_package(info(root), web, root / "export/moq.wasm", "moq", root / "out")
 
     def test_only_jsr_wasm_loses_the_name_section(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2163,6 +2735,46 @@ class SizeReport(unittest.TestCase):
     def test_refuses_a_missing_package(self):
         with self.assertRaises(SystemExit):
             package.size_report("None", ["/nonexistent/package.tgz"])
+
+
+class ReleasePin(unittest.TestCase):
+    def test_only_cuts_on_release_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*args):
+                return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+                                       *args], cwd=tmp, check=True, capture_output=True, text=True).stdout.strip()
+
+            def commit(message):
+                git("commit", "-q", "--allow-empty", "-m", message)
+                return git("rev-parse", "HEAD")
+
+            git("init", "-q", "-b", "main")
+            before = commit("before release")
+            root = commit("release created here")
+            git("branch", "release")
+            merged = commit("main, promoted")
+            unreleased = commit("main, never promoted")
+            git("switch", "-q", "release")
+            git("merge", "-q", "--no-ff", "-m", "cut", merged)
+            cut = git("rev-parse", "HEAD")
+            backport = commit("backport")
+            repo = Path(tmp).as_uri()
+            # The caller's own check, which `init` writes, as its tagged run's step runs it.
+            text = package.template(info("/src"), "Cargo.toml", root, "moq-dev/moq-swift-ffi", "moq.dev/moq-ffi")
+            step = re.search(r"name: Pinned to a release cut\n.*?run: \|\n(.*?)\n\n", text, re.S).group(1)
+            script = "set -eo pipefail\n" + textwrap.dedent(step).replace("https://github.com/kixel-ai/rust2", repo)
+            bash = shutil.which("bash")
+            for sha in (root, cut, backport, before, merged, unreleased):
+                accepted = sha in (root, cut, backport)
+                package.release_pin(repo, sha, root) if accepted else self.assertRaisesRegex(
+                    SystemExit, "no cut", package.release_pin, repo, sha, root)
+                if bash:
+                    with tempfile.TemporaryDirectory() as work:
+                        ran = subprocess.run([bash, "-c", script], cwd=work, capture_output=True, text=True,
+                                             env={**os.environ, "RUST2": sha, "ROOT": root})
+                    self.assertEqual(ran.returncode == 0, accepted, ran.stdout + ran.stderr)
+            with self.assertRaisesRegex(SystemExit, "no full commit SHA"):
+                package.release_pin(repo, cut[:12], root)
 
 
 if __name__ == "__main__":

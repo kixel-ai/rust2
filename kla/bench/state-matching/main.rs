@@ -1,17 +1,23 @@
+mod abp;
 mod send_credit;
 
+use std::num::NonZeroUsize;
 use std::time::Instant;
 
-use kla::{Explore, Fair, Fairness, Machine, Property};
+use kla::{Explore, Fair, Machine, Property};
 use moq_net::matching_spans::Spans;
 use send_credit::world::{Action, World, configs};
 
 impl<const S: usize, const G: usize> Fair for World<S, G> {
 	type Class = ();
 
-	fn fairness(&self, _: &Action) -> Option<Fairness<()>> {
+	fn fairness(&self, _: &Action) -> Option<()> {
 		// SendCredit.tla promises WF_vars(System), one class for the whole disjunction.
-		Some(Fairness::Weak(()))
+		Some(())
+	}
+
+	fn strong((): &()) -> bool {
+		false
 	}
 }
 
@@ -27,6 +33,10 @@ fn credit<const S: usize, const G: usize>(run: Run, world: World<S, G>) {
 	measure(run, world, Property::eventually("Quiet", quiet));
 }
 
+fn abp<const N: usize, const C: usize>(run: Run) {
+	measure(run, abp::Abp::<N, C>::new(), abp::progress());
+}
+
 fn spans(run: Run) {
 	// A bounded history can take only finitely many accepted calls, then stutters.
 	let property = Property::steps_settle("CallsStop", |_, _| false);
@@ -36,21 +46,29 @@ fn spans(run: Run) {
 /// Which checker runs, and whether it matches states exactly.
 #[derive(Clone, Copy)]
 struct Run {
-	live: bool,
+	search: Search,
 	exact: bool,
 }
 
-fn measure<M: Fair + std::fmt::Debug>(run: Run, model: M, property: Property<M>) {
+#[derive(Clone, Copy)]
+enum Search {
+	Check,
+	Live,
+	/// `check` on this many threads.
+	Threads(NonZeroUsize),
+}
+
+fn measure<M: Fair + std::fmt::Debug + Send + Sync>(run: Run, model: M, property: Property<M>) {
 	let start = Instant::now();
 	let checker = if run.exact {
 		kla::checker(model).exact()
 	} else {
 		kla::checker(model)
 	};
-	let stats = if run.live {
-		checker.live(&[property]).unwrap()
-	} else {
-		checker.check().unwrap()
+	let stats = match run.search {
+		Search::Check => checker.check().unwrap(),
+		Search::Live => checker.live(&[property]).unwrap(),
+		Search::Threads(n) => checker.threads(n).check().unwrap(),
 	};
 	let seconds = start.elapsed().as_secs_f64();
 	let peak = peak_rss();
@@ -85,24 +103,32 @@ fn peak_rss() -> usize {
 	counters.PeakWorkingSetSize
 }
 
+/// The alternating bit protocol's links, and each channel's capacity.
+const LINKS: usize = 2;
+const CAPACITY: usize = 4;
+
 fn main() {
 	let args: Vec<_> = std::env::args().skip(1).collect();
 	let [case, checker, matching] = args.as_slice() else {
-		panic!("expected: <case> <check|live> <128|exact>");
+		panic!("expected: <case> <check|live|threads-N> <128|exact>");
 	};
-	let live = match checker.as_str() {
-		"check" => false,
-		"live" => true,
-		_ => panic!("unknown checker {checker}"),
+	let search = match checker.as_str() {
+		"check" => Search::Check,
+		"live" => Search::Live,
+		_ => match checker.strip_prefix("threads-").map(str::parse) {
+			Some(Ok(n)) => Search::Threads(n),
+			_ => panic!("unknown checker {checker}"),
+		},
 	};
 	let exact = match matching.as_str() {
 		"128" => false,
 		"exact" => true,
 		_ => panic!("unknown matching {matching}"),
 	};
-	let run = Run { live, exact };
+	let run = Run { search, exact };
 	match case.as_str() {
 		"spans" => spans(run),
+		"abp" => abp::<LINKS, CAPACITY>(run),
 		"credit-live" => credit(run, configs::live(None)),
 		"credit-streams" => credit(run, configs::streams(None)),
 		"credit-four" => credit::<_, 4>(run, World::new(configs::streams(None).session.shape, [None, None])),
