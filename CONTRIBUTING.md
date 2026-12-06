@@ -1,6 +1,7 @@
 # Commits
 
 PRs into `main` land as squash commits through GitHub's merge queue, so the PR title becomes the commit subject.
+PRs into `release` land as merge commits through its own merge queue (see Releases).
 
 - Use conventional-commit subjects (`feat(ts): ...`, `fix: ...`, `chore: ...`, `docs: ...`).
 - Never commit binaries or build artifacts.
@@ -23,6 +24,19 @@ The queue's build is `.github/workflows/queue-build.yml` on the host's self-host
 A PR the queue drops for a failed build or a conflict gets a Codex fixer, which requeues it or hands it back with a diagnosis.
 The admin bypass of `main`'s ruleset is for emergencies.
 Run `just ci` before every push, through `quest gate` when `quest` is installed. It selects what the diff touches by `sh/dispatch.sh`'s map; `just gate` runs the full suite; nightly, the gate job runs lean and `sh/coverage.py` every other module, failing where a module reads a path whose diff the map does not select it for.
+
+# Releases
+
+Releases are cut into the protected `release` branch, which changes only through its merge queue.
+Until [publishing](quest/m1/release-branch/publish.md) moves to `release`, `kla.yml` still publishes `kla` on each push to `main` that bumps it, and `std.yml` publishes only when dispatched.
+
+- **Cut**: `just cut [<main-sha>]` pushes `promote/<sha>` (default: `origin/main`'s tip), a merge of that commit into `release` holding `main`'s tree, and opens its PR into `release`.
+  The body lists each package version the cut changes from what `release` holds (every std package in `ffi/release/std.json`, `rust2-std`, and `kla`), marking a new ABI line; `just cut --dry-run` prints it without pushing.
+  The cut fails if the preview can't be computed, such as for a version older than `release`'s.
+  Queue it like any PR (`quest merge <pr> --land <sha>`): `release`'s queue runs `just ci` against `release`'s tip and lands the promotion as a merge commit, so `release`'s first-parent history is its cuts and backports.
+- **Backport**: branch from `origin/release`, `git cherry-pick -x` the `main` commit, bump the patch version of each package whose contents it changes, and open the PR into `release`.
+  When `main` still holds the version the backport moves past, first land a `main` PR bumping it beyond the backport's, so `main`'s queue keeps passing.
+- `release` takes only promotions of `main` and cherry-picks of `main` commits, so a promotion takes `main`'s side of any conflict, such as a version a backport bumped, and nothing syncs `release` back.
 
 # Imported code
 

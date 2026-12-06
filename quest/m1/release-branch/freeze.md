@@ -48,10 +48,6 @@ Tests: a change under a version `release` holds fails on a `main` candidate and 
 candidate (a backport), the same change with a patch bump passes, a change under a version
 `release` doesn't hold passes, and a missing `release` ref fails.
 
-## Required
-
-- [Release branch](/quest/m1/release-branch/branch.md) - the ref the check reads
-
 ## Closes
 
 - [#1414](https://github.com/kixel-ai/rust2/issues/1414)
