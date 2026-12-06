@@ -65,8 +65,14 @@ fn main() {
 	};
 	println!("located {}", run(located(Countdown::new(1, label))));
 	println!("adopted {}", run(adopted(Countdown::new(2, Counter::new("kept", 41)))));
-	println!("placed {}", run(placed(Countdown::new(2, Ok::<_, Error>(Point { x: 3, y: 4 })))));
-	println!("placed {}", run(placed(Countdown::new(1, Err::<Point, _>(Error::Underflow { by: 5 })))));
+	println!(
+		"placed {}",
+		run(placed(Countdown::new(2, Ok::<_, Error>(Point { x: 3, y: 4 }))))
+	);
+	println!(
+		"placed {}",
+		run(placed(Countdown::new(1, Err::<Point, _>(Error::Underflow { by: 5 }))))
+	);
 	for (ready, outcome) in [(2, Ok(())), (1, Err(Error::Overflow))] {
 		match run(verified(Countdown::new(ready, outcome))) {
 			Ok(n) => println!("verified ok {n}"),

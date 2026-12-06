@@ -34,8 +34,8 @@ use rust2_ir::report::{Refusal, Report, Why};
 
 use crate::ir::{
 	Access, Api, Callback, Closure, Collection, Constant, Dyn, Enum, Family, Field, Function, FutureOutput, Held, Home,
-	Int, Jni, Literal, Mutability, Object, On, Order, Param, Path, Read, Receiver, Record, Task, TaskKind, Traits, Type,
-	Variant,
+	Int, Jni, Literal, Mutability, Object, On, Order, Param, Path, Read, Receiver, Record, Task, TaskKind, Traits,
+	Type, Variant,
 };
 use crate::span::Spans;
 
@@ -5378,7 +5378,9 @@ impl<'tcx> Collector<'_, 'tcx> {
 	/// Whether `ty` is a future C implements, [`Self::foreign_future`],
 	/// [`Self::payload_future`], or one of a concrete output, whatever its lifetime.
 	fn is_foreign_future(&self, ty: Ty<'tcx>) -> bool {
-		self.same(self.futures.foreign, ty) || self.same(self.futures.payload_future, ty) || self.boxed_output(ty).is_some()
+		self.same(self.futures.foreign, ty)
+			|| self.same(self.futures.payload_future, ty)
+			|| self.boxed_output(ty).is_some()
 	}
 
 	/// The output of `ty`, if it is `Pin<Box<dyn Future<Output = T> + Send>>`, whatever its
@@ -5397,7 +5399,9 @@ impl<'tcx> Collector<'_, 'tcx> {
 		};
 		let output = preds.projection_bounds().find_map(|pred| {
 			let pred = pred.skip_binder();
-			(tcx.lang_items().future_output() == Some(pred.def_id)).then(|| pred.term.as_type()).flatten()
+			(tcx.lang_items().future_output() == Some(pred.def_id))
+				.then(|| pred.term.as_type())
+				.flatten()
 		})?;
 		// Exactly that form, with no other bound.
 		let expected = future_of(tcx, output)?;
@@ -5422,20 +5426,29 @@ impl<'tcx> Collector<'_, 'tcx> {
 			// The slot's setter and the lift name the output's type, which the glue never
 			// does for another crate's type a handle holds.
 			if (ty.walk().filter_map(|arg| arg.as_type())).any(|ty| self.is_opaque(ty)) {
-				return Err(why("foreign future's output holding another crate's type", ty.to_string()));
+				return Err(why(
+					"foreign future's output holding another crate's type",
+					ty.to_string(),
+				));
 			}
 			let mut handed = !borrows(&mapped);
 			crate::ir::each(&mapped, &mut |t| {
 				handed &= !matches!(
 					t,
 					Type::Ref(..)
-						| Type::Str | Type::Slice
-						| Type::Path | Type::Waker
-						| Type::Future | Type::PayloadFuture(_)
+						| Type::Str
+						| Type::Slice
+						| Type::Path
+						| Type::Waker
+						| Type::Future
+						| Type::PayloadFuture(_)
 						| Type::ValueFuture(_)
-						| Type::Payload | Type::Reader
-						| Type::Jni(_) | Type::Callback(..)
-						| Type::Closure(_) | Type::List(Collection::Iter | Collection::IterRef, _)
+						| Type::Payload
+						| Type::Reader
+						| Type::Jni(_)
+						| Type::Callback(..)
+						| Type::Closure(_)
+						| Type::List(Collection::Iter | Collection::IterRef, _)
 				)
 			});
 			match handed {
@@ -7206,9 +7219,9 @@ fn renumber(ty: &mut Type, gone: usize, value: bool) {
 			.chain([&mut closure.ok])
 			.chain(&mut closure.err))
 		.for_each(|ty| renumber(ty, gone, value)),
-		Type::ValueFuture(output) => {
-			std::iter::once(&mut output.ok).chain(&mut output.err).for_each(|ty| renumber(ty, gone, value))
-		}
+		Type::ValueFuture(output) => std::iter::once(&mut output.ok)
+			.chain(&mut output.err)
+			.for_each(|ty| renumber(ty, gone, value)),
 		_ => {}
 	}
 }
@@ -7263,7 +7276,9 @@ fn names(ty: &Type, named: &Type) -> bool {
 			Type::Closure(closure) => {
 				(closure.params.iter().chain([&closure.ok]).chain(&closure.err)).any(|ty| names(ty, named))
 			}
-			Type::ValueFuture(output) => std::iter::once(&output.ok).chain(&output.err).any(|ty| names(ty, named)),
+			Type::ValueFuture(output) => std::iter::once(&output.ok)
+				.chain(&output.err)
+				.any(|ty| names(ty, named)),
 			_ => false,
 		}
 }

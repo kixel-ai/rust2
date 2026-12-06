@@ -1327,7 +1327,10 @@ impl<'a> Gen<'a> {
 					(Ty::ForeignFuture, _) => format!("_Native.__Pollable({e}, {context})"),
 					// It ends with how Rust's ready poll sets what it ended with.
 					(Ty::ValueFuture(_), Some(stem)) => {
-						format!("_Native.__Pollable(_Native.{}({e}), {context})", settable(self.bare(stem)))
+						format!(
+							"_Native.__Pollable(_Native.{}({e}), {context})",
+							settable(self.bare(stem))
+						)
 					}
 					// Whatever it ends with is its payload, a throw included.
 					_ => format!("_Native.__Pollable({e}, {context}, true)"),

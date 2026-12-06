@@ -674,7 +674,10 @@ fn api_c() {
 		("zero", "api_next_hop: a NonZero is zero"),
 		("unset", "api_widened_start: a future's ready poll set no output"),
 		("set twice", "api_u32_slot_set: a future's slot is set twice"),
-		("pending set", "api_widened_start: a future's pending poll set an output"),
+		(
+			"pending set",
+			"api_widened_start: a future's pending poll set an output",
+		),
 		("null slot", "api_u32_slot_set: a future's slot is null"),
 	] {
 		let output = native_case(&exe, Some(case), false);
@@ -1768,7 +1771,13 @@ fn api_kotlin() {
 		native,
 		"the Kotlin payloads differ from the native ones"
 	);
-	let outputs = replayed("kotlin/outputs", &reads, &mut java(&[&classes], &["outputs"]), true, true);
+	let outputs = replayed(
+		"kotlin/outputs",
+		&reads,
+		&mut java(&[&classes], &["outputs"]),
+		true,
+		true,
+	);
 	jni_checked(&outputs, "outputs");
 	assert_eq!(
 		String::from_utf8_lossy(&outputs.stdout),
@@ -3746,7 +3755,11 @@ fn web_checks(runtime: &str, cases: &[&str], ran: &mut dyn FnMut(Option<&str>) -
 	);
 	let outputs = ran(Some("outputs"));
 	assert!(outputs.ok, "{runtime}'s outputs failed:\n{}", outputs.stderr);
-	assert_eq!(outputs.stdout, api().outputs, "{runtime}'s outputs differ from the native ones");
+	assert_eq!(
+		outputs.stdout,
+		api().outputs,
+		"{runtime}'s outputs differ from the native ones"
+	);
 	for (case, message) in WEB_BROKEN {
 		let run = ran(Some(case));
 		assert!(!run.ok, "{runtime}'s {case} did not fail");
@@ -4436,7 +4449,10 @@ fn api_react_native_host() {
 	);
 	let outputs = script(Some("outputs"));
 	assert!(outputs.ok, "Hermes's outputs failed:\n{}", outputs.stderr);
-	assert_eq!(outputs.stdout, api.outputs, "Hermes's outputs differ from the native ones");
+	assert_eq!(
+		outputs.stdout, api.outputs,
+		"Hermes's outputs differ from the native ones"
+	);
 	// A reload: the runtime destroyed with what the module holds of it, and the module
 	// installed again in a new one.
 	let reload = hermes(&["--reload", "bundle.js"], "reload");

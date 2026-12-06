@@ -34,7 +34,8 @@ use crate::abi::{self, Abi, Ty, pascal};
 use crate::c::{camel, indent, strip_nested_refs};
 use crate::doc;
 use crate::ir::{
-	Access, Closure, Collection, Family, Function, FutureOutput, Int, Literal, Mutability, On, Order, Param, Receiver, Type,
+	Access, Closure, Collection, Family, Function, FutureOutput, Int, Literal, Mutability, On, Order, Param, Receiver,
+	Type,
 };
 
 const RUNTIME: &str = include_str!("../runtime/rt.swift");
@@ -2881,7 +2882,10 @@ impl<'a> Gen<'a> {
 			lines.push(call_close);
 		}
 		if arena {
-			lines.insert(0, format!("let a_ = Native.Arena(\"{c_name}\")\ndefer {{ a_.finish() }}\na_.take = true"));
+			lines.insert(
+				0,
+				format!("let a_ = Native.Arena(\"{c_name}\")\ndefer {{ a_.finish() }}\na_.take = true"),
+			);
 		}
 		lines.join("\n")
 	}

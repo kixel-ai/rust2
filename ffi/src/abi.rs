@@ -362,9 +362,9 @@ fn checked(api: &Api) -> Vec<bool> {
 			Type::Tuple(elements) => elements.iter().for_each(|ty| param(api, ty, owned, checked)),
 			Type::Closure(closure) => closure.params.iter().for_each(|ty| lent(api, ty, checked)),
 			// Its slot's setters take the output by value.
-			Type::ValueFuture(output) => {
-				std::iter::once(&output.ok).chain(&output.err).for_each(|ty| param(api, ty, true, checked))
-			}
+			Type::ValueFuture(output) => std::iter::once(&output.ok)
+				.chain(&output.err)
+				.for_each(|ty| param(api, ty, true, checked)),
 			// A record or data enum passed by value moves each object it holds.
 			Type::Record(_) | Type::Enum(_) if owned => lent(api, ty, checked),
 			_ => {}
@@ -2220,10 +2220,16 @@ impl<'a> Abi<'a> {
 		}
 		for (stem, output) in &outputs {
 			// Renamed with what it is made of, as an option is.
-			let item = self.item_of(&output.ok).or_else(|| output.err.as_ref().and_then(|err| self.item_of(err)));
+			let item = self
+				.item_of(&output.ok)
+				.or_else(|| output.err.as_ref().and_then(|err| self.item_of(err)));
 			let owner = || item.as_ref().and_then(Self::made);
 			let what = "a future of a value".to_string();
-			let mut names = vec![Self::output_future(stem), Self::output_slot(stem), self.slot_set(output).name];
+			let mut names = vec![
+				Self::output_future(stem),
+				Self::output_slot(stem),
+				self.slot_set(output).name,
+			];
 			names.extend(self.slot_fail(output).map(|sig| sig.name));
 			for name in names {
 				self.claim(name, what.clone(), crate_span, owner());

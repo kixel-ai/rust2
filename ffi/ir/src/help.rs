@@ -105,7 +105,9 @@ pub fn of(construct: &str) -> Option<&'static str> {
 		"type not reachable from the crate root" => {
 			"re-export the type with `pub use` from the root, or make it public in its own crate"
 		}
-		"instance holding a foreign future" => "take the future C implements as a parameter, or make the instance own no future",
+		"instance holding a foreign future" => {
+			"take the future C implements as a parameter, or make the instance own no future"
+		}
 		"object in a value" => {
 			"hold a `Copy` handle, or make the containing type an object by giving it a private field"
 		}

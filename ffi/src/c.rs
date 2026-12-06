@@ -457,11 +457,17 @@ typedef struct {future} {{
 		let lent = "Call it once, from the poll slot was lent to, before it returns true; Rust reads slot only once the poll returns, and the poll's caller aborts on a ready poll that set nothing or a pending one that set something.";
 		let what = match (&output.ok, &fail) {
 			(crate::ir::Type::Unit, _) => "Set slot's output to the Result's Ok(())".to_string(),
-			(_, Some(_)) => "Set slot's output to the Result's Ok of value, which it takes as a parameter taken by value is".to_string(),
+			(_, Some(_)) => {
+				"Set slot's output to the Result's Ok of value, which it takes as a parameter taken by value is"
+					.to_string()
+			}
 			(_, None) => "Set slot's output to value, which it takes as a parameter taken by value is".to_string(),
 		};
-		self.line(format!("/** {what}. {lent} */
-{}", self.prototype(&set, false, false)));
+		self.line(format!(
+			"/** {what}. {lent} */
+{}",
+			self.prototype(&set, false, false)
+		));
 		if let Some(fail) = fail {
 			self.line(format!(
 				"/** Set slot's output to the Result's Err of error, which it takes as a parameter taken by value is. {lent} */

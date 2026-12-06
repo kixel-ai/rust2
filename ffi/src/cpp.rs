@@ -506,7 +506,10 @@ impl<'a> Header<'a> {
 		let stem = abi.output(output);
 		let slot = Abi::output_slot(&stem);
 		let mut text = format!("struct {name} {{\n");
-		let setters = [Some((abi.slot_set(output), &output.ok)), (abi.slot_fail(output)).zip(output.err.as_ref())];
+		let setters = [
+			Some((abi.slot_set(output), &output.ok)),
+			(abi.slot_fail(output)).zip(output.err.as_ref()),
+		];
 		for (sig, ty) in setters.into_iter().flatten() {
 			let verb = sig.name.rsplit('_').next().expect("a setter's verb");
 			let mut params = vec![format!("::{slot} *slot_")];
@@ -2163,7 +2166,10 @@ impl<'a> Header<'a> {
 			if let Type::ValueFuture(output) = &param.ty {
 				let ns = &self.ns;
 				let polled = match (&output.err, &output.ok) {
-					(None, ok) => format!("a value `{}` takes, which crosses as a parameter taken by value does", self.param(ok)),
+					(None, ok) => format!(
+						"a value `{}` takes, which crosses as a parameter taken by value does",
+						self.param(ok)
+					),
 					(Some(err), Type::Unit) => format!(
 						"a `::{ns}::result` of `void` whose error `{}` takes, which crosses as a parameter taken by value does",
 						self.param(err)

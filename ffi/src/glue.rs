@@ -2428,11 +2428,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 	/// The Rust type a future of `output` produces.
 	fn output_rust(&self, output: &FutureOutput) -> String {
 		match &output.err {
-			Some(err) => format!(
-				"::std::result::Result<{}, {}>",
-				self.rust(&output.ok),
-				self.rust(err)
-			),
+			Some(err) => format!("::std::result::Result<{}, {}>", self.rust(&output.ok), self.rust(err)),
 			None => self.rust(&output.ok),
 		}
 	}
@@ -2440,8 +2436,16 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 	/// The setters of the slot of a future of `output`, each lifting what C hands it as a
 	/// function lifts a parameter taken by value, checks and all.
 	fn setters(&mut self, output: &FutureOutput) {
-		let mut setters = vec![(self.abi.slot_set(output), &output.ok, output.err.is_some().then_some("Ok"))];
-		setters.extend(self.abi.slot_fail(output).map(|sig| (sig, output.err.as_ref().expect("a failing slot's error"), Some("Err"))));
+		let mut setters = vec![(
+			self.abi.slot_set(output),
+			&output.ok,
+			output.err.is_some().then_some("Ok"),
+		)];
+		setters.extend(
+			self.abi
+				.slot_fail(output)
+				.map(|sig| (sig, output.err.as_ref().expect("a failing slot's error"), Some("Err"))),
+		);
 		for (sig, value, wrap) in setters {
 			let mut function = Function::bare(&sig.name);
 			function.on = self.abi.output_on(output);
@@ -2454,7 +2458,15 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			}
 			let on = std::mem::replace(&mut self.on, function.on);
 			let rust = self.output_rust(output);
-			self.function_as(&function, None, Some(Setter { sig, output: rust, wrap }));
+			self.function_as(
+				&function,
+				None,
+				Some(Setter {
+					sig,
+					output: rust,
+					wrap,
+				}),
+			);
 			self.on = on;
 		}
 	}
@@ -2467,16 +2479,31 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		let data = "*mut ::std::ffi::c_void";
 		let heads = [
 			(
-				format!("/// A future of `{future}`'s output whose binding sets its own slot, then completes `inner`.\npub fn {stem}_settled(inner: rt::ForeignFuture, what: &'static str) -> {future}"),
-				format!("let f = rt::Slot::<{}>::settled::<{slot}>(inner, what);\n\t{future} {{ poll: f.poll, free: f.free, data: f.data }}", self.output_rust(output)),
+				format!(
+					"/// A future of `{future}`'s output whose binding sets its own slot, then completes `inner`.\npub fn {stem}_settled(inner: rt::ForeignFuture, what: &'static str) -> {future}"
+				),
+				format!(
+					"let f = rt::Slot::<{}>::settled::<{slot}>(inner, what);\n\t{future} {{ poll: f.poll, free: f.free, data: f.data }}",
+					self.output_rust(output)
+				),
 			),
 			(
-				format!("/// The slot of the future of `data`, which `{stem}_settled` made, that its binding sets.\n///\n/// # Safety\n/// As `rt::Slot::held`'s.\npub unsafe fn {stem}_held(data: {data}) -> *mut {slot}"),
-				format!("// SAFETY: the caller's contract.\n\tunsafe {{ rt::Slot::<{}>::held(data) }}.cast()", self.output_rust(output)),
+				format!(
+					"/// The slot of the future of `data`, which `{stem}_settled` made, that its binding sets.\n///\n/// # Safety\n/// As `rt::Slot::held`'s.\npub unsafe fn {stem}_held(data: {data}) -> *mut {slot}"
+				),
+				format!(
+					"// SAFETY: the caller's contract.\n\tunsafe {{ rt::Slot::<{}>::held(data) }}.cast()",
+					self.output_rust(output)
+				),
 			),
 			(
-				format!("/// Let go of the binding's half of the future of `data`, which `{stem}_settled` made.\n///\n/// # Safety\n/// As `rt::Slot::settle`'s.\npub unsafe fn {stem}_settle<R>(data: {data}, complete: impl FnOnce({data}) -> R) -> R"),
-				format!("// SAFETY: the caller's contract.\n\tunsafe {{ rt::Slot::<{}>::settle(data, complete) }}", self.output_rust(output)),
+				format!(
+					"/// Let go of the binding's half of the future of `data`, which `{stem}_settled` made.\n///\n/// # Safety\n/// As `rt::Slot::settle`'s.\npub unsafe fn {stem}_settle<R>(data: {data}, complete: impl FnOnce({data}) -> R) -> R"
+				),
+				format!(
+					"// SAFETY: the caller's contract.\n\tunsafe {{ rt::Slot::<{}>::settle(data, complete) }}",
+					self.output_rust(output)
+				),
 			),
 		];
 		let cfg = self.cfg(self.abi.output_on(output));

@@ -3732,7 +3732,9 @@ impl<'a> Gen<'a> {
 		};
 		let run = match (&output.err, &output.ok) {
 			(None, _) => format!("func(ctx context.Context) ({ok}, error) {{\n\treturn {e}(ctx), nil\n}}"),
-			(Some(_), Type::Unit) => format!("func(ctx context.Context) ({ok}, error) {{\n\treturn {ok}{{}}, {e}(ctx)\n}}"),
+			(Some(_), Type::Unit) => {
+				format!("func(ctx context.Context) ({ok}, error) {{\n\treturn {ok}{{}}, {e}(ctx)\n}}")
+			}
 			(Some(_), _) => e.to_string(),
 		};
 		let set = self.setter(&abi.slot_set(output), &output.ok, "v_");
