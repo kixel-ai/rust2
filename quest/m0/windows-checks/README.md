@@ -27,7 +27,7 @@ Measured on this epic's Windows 11 host on 2026-12-05 at `23b1338a`, without SSH
 | release | passes once `cargo-semver-checks` is on `PATH` | the dev shell's `cargo-semver-checks`, which 47 plan tests run | fixed by `mise.windows.toml` |
 | kla | passes in 6 s | | none |
 | driver | passes in 19 s, warm | | none |
-| ffi | the check refuses, and the tests hang | rust2-ir's stable check reads the root's nightly `rustc`. 18 `api_*` fixtures time out at 600 s together, though `api_c` alone fails in 50 s with `cc is not on PATH`. `lock` compares `\` paths with `/`. `moq-c` needs `cc` | [ffi-harness](/quest/m0/windows-checks/ffi-harness.md), then the language quests |
+| ffi | the check refuses, and the tests hang | rust2-ir's stable check reads the root's nightly `rustc`. 18 `api_*` fixtures time out at 600 s together, though `api_c` alone fails in 50 s with `cc is not on PATH`. `lock` compares `\` paths with `/`. `moq-c` needs `cc` | fixed by [#1445](https://github.com/kixel-ai/rust2/pull/1445), but for the language quests' fixtures |
 | ts | its lint and tests fail | `tsc` is missing. `ts/tests/fixtures.rs` uses `std::os::unix`. `scratch` is dead code on Windows | [ts](/quest/m0/windows-checks/ts.md) |
 | lean | can't run | `nix develop .#lean` | refused by [#1438](https://github.com/kixel-ai/rust2/pull/1438) |
 

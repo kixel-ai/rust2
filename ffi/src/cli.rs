@@ -1355,9 +1355,16 @@ fn same_file(a: &Path, b: &Path) -> bool {
 		use std::os::unix::fs::MetadataExt;
 		matches!((std::fs::metadata(a), std::fs::metadata(b)), (Ok(a), Ok(b)) if (a.dev(), a.ino()) == (b.dev(), b.ino()))
 	}
-	#[cfg(not(unix))]
+	// The volume and file index identify a file as the device and inode do on Unix: two paths
+	// of one file, through a hard link too, canonicalize apart.
+	#[cfg(windows)]
 	{
-		matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
+		use std::os::windows::fs::MetadataExt;
+		let id = |path: &Path| {
+			let meta = std::fs::metadata(path).ok()?;
+			meta.volume_serial_number().zip(meta.file_index())
+		};
+		matches!((id(a), id(b)), (Some(a), Some(b)) if a == b)
 	}
 }
 

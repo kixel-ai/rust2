@@ -21,7 +21,8 @@ pub(crate) struct Spans<'a> {
 	source_map: &'a SourceMap,
 	roots: &'a [PathBuf],
 	/// Each of `roots` resolved, as the working directory a relative path joins is, which
-	/// cargo's spelling of a root need not be, as `/tmp` is `/private/tmp` on macOS.
+	/// cargo's spelling of a root need not be, as `/tmp` is `/private/tmp` on macOS. On
+	/// Windows it is spelled as rustc names files, without `canonicalize`'s verbatim prefix.
 	resolved: Vec<PathBuf>,
 	/// The root mbx's workspace placeholder stands for: its session's, which may hold the
 	/// workspace, else the workspace's own.
@@ -42,7 +43,7 @@ impl<'a> Spans<'a> {
 	pub(crate) fn new(source_map: &'a SourceMap, roots: &'a [PathBuf]) -> Self {
 		let resolved = roots
 			.iter()
-			.map(|root| std::fs::canonicalize(root).unwrap_or_else(|_| root.clone()))
+			.map(|root| std::fs::canonicalize(root).map_or_else(|_| root.clone(), |real| rust2_ir::plain(&real)))
 			.collect();
 		let mbx_root = std::env::var_os("MBX_WORKSPACE_ROOT")
 			.filter(|root| !root.is_empty())

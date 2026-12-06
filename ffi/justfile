@@ -26,16 +26,14 @@ export RUST2_STD := env("RUST2_STD", source_directory() / "runtime" / "std")
 # binary with `nextest`'s; the driver itself clears both variables on inner cargo calls so target
 # crates never inherit them.
 exporter_env := "env " + clippy + " cargo"
-# On Linux and macOS cargo builds it and the recipe runs it apart from cargo: `cargo run`
-# would hold the target's lock until the export ends, stalling every other cargo here, such
-# as `just ci`'s tests beside its exports. A failed build fails the recipe at the assignment,
-# which every recipe running it runs under errexit.
-# The embedded rpath locates rustc_driver when the recipe runs the exporter directly.
+# cargo builds it and the recipe runs it apart from cargo: `cargo run` would hold the target's
+# lock until the export ends, stalling every other cargo here, such as `just ci`'s tests beside
+# its exports. A failed build fails the recipe at the assignment, which every recipe running it
+# runs under errexit.
 # It runs without $CARGO, which under mbx's shim would name the cargo the shim chains to, so
-# its checks would compile every crate with no cache. Windows keeps
-# `cargo run`, whose rustc_driver DLL loads through PATH: the nightly's Windows jobs run
-# exporter recipes, but not `just ci`'s lanes.
-exporter := if os_family() == "unix" { "unset CARGO; rust2_ffi=$(" + exporter_env + " build --locked --quiet --bin rust2-ffi --message-format=json-render-diagnostics | jq -r 'select(.executable != null) | .executable'); [ -n \"$rust2_ffi\" ]; \"$rust2_ffi\"" } else { exporter_env + " run --locked --quiet" + (if cargo_shim == "" { "" } else { " --config \"target.'cfg(all())'.runner=['env','-u','CARGO']\"" }) + " --" }
+# its checks would compile every crate with no cache. The embedded rpath locates rustc_driver
+# on Linux and macOS, and on Windows, whose DLLs load through PATH, the sysroot's bin does.
+exporter := "unset CARGO; rust2_ffi=$(" + exporter_env + " build --locked --quiet --bin rust2-ffi --message-format=json-render-diagnostics | jq -r 'select(.executable != null) | .executable'); [ -n \"$rust2_ffi\" ]; " + (if os_family() == "windows" { "PATH=\"$(cygpath -u \"$(rustc --print sysroot)\")/bin:$PATH\" " } else { "" }) + "\"$rust2_ffi\""
 
 # `cargo nextest run`, which bounds a hung test by .config/nextest.toml. Under mbx, the exporter
 # the tests start checks through the session's own RUSTC_WRAPPER, whichever cargo it runs.
@@ -166,18 +164,23 @@ macros:
 run *args:
     {{ if env("RUST2_STD", "") == "" { "unset RUST2_STD; " } else { "" } }}{{ exporter }} {{ args }}
 
-# Write surface/ for the std packages, the api fixture and moq's stand-in at the pinned moq revision. --check compares the committed files, with api_surface checking the fixture. These exports name their x86_64 Linux targets.
+# Write surface/ for the std packages, the api fixture and moq's stand-in at the pinned moq revision. --check compares the committed files, with api_surface checking the fixture. These exports name x86_64 Linux's targets, which another host exports for by name.
 surface *flags: (moq-write "") (standin "" "web")
     #!/usr/bin/env bash
     set -euo pipefail
-    if [ "{{ arch() }}-{{ os() }}" != x86_64-linux ]; then
-        echo "the surface files are x86_64 Linux's exports: run this there" >&2
-        exit 1
-    fi
-    # moq-write's export, of the host alone.
-    if [ "$(jq -c .api.targets target/export/moq/api.json)" != '["x86_64-unknown-linux-gnu"]' ]; then
-        echo "target/export/moq merged the APIs staged in target/moq-api: delete them for the host's export" >&2
-        exit 1
+    linux=x86_64-unknown-linux-gnu
+    if [ "{{ arch() }}-{{ os() }}" = x86_64-linux ]; then
+        # moq-write's export, of the host alone.
+        moq=target/export/moq
+        if [ "$(jq -c .api.targets "$moq/api.json")" != "[\"$linux\"]" ]; then
+            echo "target/export/moq merged the APIs staged in target/moq-api: delete them for the host's export" >&2
+            exit 1
+        fi
+    else
+        # The same export for x86_64 Linux, whose check builds nothing for it that needs its
+        # C toolchain.
+        moq=target/surface/moq
+        {{ exporter }} --manifest-path .work/moq-ffi/Cargo.toml --target "$linux" --out "$moq"
     fi
     # The api fixture's, from the export its tests make, which its test checks: written here.
     if [ "{{ flags }}" != --check ]; then UPDATE_EXPECT=1 {{ nextest }} api_surface; fi
@@ -186,7 +189,7 @@ surface *flags: (moq-write "") (standin "" "web")
     rm -rf target/surface/std
     {{ exporter }} --std target/surface/std
     python3 -I surface/surface.py {{ flags }} target/surface/std surface/std
-    python3 -I surface/surface.py {{ flags }} --std target/surface/std target/export/moq surface/moq
+    python3 -I surface/surface.py {{ flags }} --std target/surface/std "$moq" surface/moq
     # Its other bindings are moq's on wasm32, which no one ships.
     python3 -I surface/surface.py {{ flags }} --std target/surface/std target/surface/moq-web surface/moq-web web.d.ts
 
@@ -975,20 +978,34 @@ moq-c checkout="": (moq-write checkout)
     cargo rustc --locked --quiet --manifest-path "$out/Cargo.toml" --lib --crate-type staticlib --features kotlin,dart 2>&1 | tee target/moq-c-build.log
     sed -n 's/^note: native-static-libs: //p' target/moq-c-build.log > target/moq-c-native
     read -ra native < target/moq-c-native
-    link=(cc -std=c11 -pedantic -Wall -Wextra -Werror -I "$out/include" moq/moq.c "$out/target/debug/libmoq.a" "${native[@]}" -o target/moq-c-test)
+    if [ "{{ os() }}" = windows ]; then
+        # MSVC's target: the Clang beside mise.windows.toml's clang++, linking the dynamic C
+        # runtime, as rustc's libraries do, and handing rustc's libraries to MSVC's linker.
+        cc=$(dirname "${RUST2_CLANG:?names the pinned clang++: run this within mise.windows.toml}")/clang.exe
+        flags=(-fms-runtime-lib=dll)
+        lib=$out/target/debug/moq.lib
+        native=("${native[@]/#/-Wl,}")
+        exe=target/moq-c-test.exe
+    else
+        cc=$(command -v cc)
+        flags=()
+        lib=$out/target/debug/libmoq.a
+        exe=target/moq-c-test
+    fi
+    link=("$cc" ${flags[@]+"${flags[@]}"} -std=c11 -pedantic -Wall -Wextra -Werror -I "$out/include" moq/moq.c "$lib" "${native[@]}" -o "$exe")
     # The link reruns only when what it reads, the compiler, or the command changed, or its
     # program did: the stamp holds a hash of each, by content, since an export keeps mtimes.
     key() {
-        { command -v cc; cc --version; printf '%s\n' "${link[@]}"; find "$out/include" -type f | LC_ALL=C sort | xargs sha256sum; sha256sum moq/moq.c "$out/target/debug/libmoq.a"; } | sha256sum
-        sha256sum < target/moq-c-test
+        { "$cc" --version; printf '%s\n' "${link[@]}"; find "$out/include" -type f | LC_ALL=C sort | xargs sha256sum; sha256sum moq/moq.c tests/thread.h "$lib"; } | sha256sum
+        sha256sum < "$exe"
     }
     stamp=target/moq-c-test.stamp
-    if ! [ -f target/moq-c-test ] || ! [ -f "$stamp" ] || [ "$(key)" != "$(cat "$stamp")" ]; then
+    if ! [ -f "$exe" ] || ! [ -f "$stamp" ] || [ "$(key)" != "$(cat "$stamp")" ]; then
         rm -f "$stamp"
         "${link[@]}"
         key > "$stamp"
     fi
-    target/moq-c-test
+    "$exe"
 
 # Export moq's crates' C ABI into target/export/moq, unbuilt, for the host and each target moq-api staged in target/moq-api.
 [private]

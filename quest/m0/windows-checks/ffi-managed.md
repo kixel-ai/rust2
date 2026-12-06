@@ -16,7 +16,3 @@
 ## Hosts
 
 - windows - the Windows managed-language lanes.
-
-## Required
-
-- [ffi-harness](/quest/m0/windows-checks/ffi-harness.md) - the C toolchain choice, and failed shared builds failing their waiters

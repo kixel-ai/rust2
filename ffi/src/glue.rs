@@ -1153,8 +1153,8 @@ struct Paths {
 
 impl Paths {
 	fn of(out: &Path) -> Result<Self, String> {
-		let physical = plain(&resolve(out)?);
-		let spelled = lexical(&plain(
+		let physical = rust2_ir::plain(&resolve(out)?);
+		let spelled = lexical(&rust2_ir::plain(
 			&std::path::absolute(out).map_err(|err| format!("reading {}: {err}", out.display()))?,
 		));
 		Ok(Self {
@@ -1169,7 +1169,7 @@ impl Paths {
 			return Ok(dir.display().to_string());
 		};
 		let spelled = std::path::absolute(dir).map_err(|err| format!("reading {}: {err}", dir.display()))?;
-		Ok(relative(out, &lexical(&plain(&spelled))).unwrap_or_else(|| dir.display().to_string()))
+		Ok(relative(out, &lexical(&rust2_ir::plain(&spelled))).unwrap_or_else(|| dir.display().to_string()))
 	}
 
 	/// The inline table of the dependency whose keys are `keys`, without default features
@@ -1225,16 +1225,6 @@ impl Paths {
 	}
 }
 
-/// `path` without Windows' verbatim prefix, `\\?\C:\...`, which `canonicalize` adds and
-/// a path spelled otherwise lacks.
-fn plain(path: &Path) -> PathBuf {
-	let text = path.to_str().and_then(|p| p.strip_prefix(r"\\?\"));
-	match text.filter(|p| p.as_bytes().get(1) == Some(&b':')) {
-		Some(text) => PathBuf::from(text),
-		None => path.to_path_buf(),
-	}
-}
-
 /// `path` with its `.` and `..` components applied, with no file system to read.
 fn lexical(path: &Path) -> PathBuf {
 	let mut out = PathBuf::new();
@@ -1285,9 +1275,12 @@ pub(crate) fn resolve(path: &Path) -> Result<PathBuf, String> {
 			out.pop();
 		} else {
 			out.push(component);
-			if out
-				.try_exists()
-				.map_err(|err| format!("reading {}: {err}", out.display()))?
+			// A prefix alone names no directory to resolve: Windows reads the verbatim
+			// `\\?\C:`, which `canonicalize` spells every path with, as the volume's device.
+			if matches!(component, std::path::Component::Normal(_))
+				&& out
+					.try_exists()
+					.map_err(|err| format!("reading {}: {err}", out.display()))?
 			{
 				out = std::fs::canonicalize(&out).map_err(|err| format!("reading {}: {err}", path.display()))?;
 			}
@@ -4129,6 +4122,21 @@ fn owned(ok: &Type) -> (Type, Option<String>) {
 	}
 }
 
+/// A path `canonicalize` spelled, verbatim on Windows, resolves to itself, below it a
+/// directory not yet made.
+#[test]
+fn resolves_a_canonical_path() {
+	let root = std::env::current_dir()
+		.unwrap()
+		.join(".tmp")
+		.join(format!("resolve-{}", std::process::id()));
+	std::fs::create_dir_all(&root).unwrap();
+	let canonical = std::fs::canonicalize(&root).unwrap();
+	let resolved = resolve(&canonical.join("out"));
+	let _ = std::fs::remove_dir_all(&root);
+	assert_eq!(resolved, Ok(canonical.join("out")));
+}
+
 #[test]
 fn go_module_resolves_missing_parent() {
 	struct RemoveOnDrop(PathBuf);
@@ -4425,16 +4433,6 @@ fn runtime_patches_are_relative_to_the_export() {
 	assert!(checkout);
 	assert!(table.contains("path = \"../std\""), "{table}");
 	assert!(!table.contains("checkout-runtime"), "{table}");
-}
-
-#[test]
-fn plain_paths_drop_the_verbatim_prefix() {
-	assert_eq!(plain(Path::new(r"\\?\C:\w\export")), Path::new(r"C:\w\export"));
-	assert_eq!(
-		plain(Path::new(r"\\?\UNC\host\share")),
-		Path::new(r"\\?\UNC\host\share")
-	);
-	assert_eq!(plain(Path::new("/w/export")), Path::new("/w/export"));
 }
 
 #[cfg(windows)]

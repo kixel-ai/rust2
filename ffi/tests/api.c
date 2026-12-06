@@ -10,7 +10,7 @@
 #include <assert.h>
 #include <errno.h>
 #include <math.h>
-#include <pthread.h>
+#include "thread.h"
 #include <stdatomic.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -20,6 +20,11 @@
 
 #ifdef __linux__
 #include <sys/prctl.h>
+#endif
+
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
 #endif
 
 #include "api.h"
@@ -978,9 +983,14 @@ static void numbers(std_buf what_buf, api_Numbers n) {
 	}
 }
 
-/* A path no Rust string spells: bytes that are not UTF-8. */
+/* A path no Rust string spells: on Unix, bytes that are not UTF-8; on Windows, a lone
+ * surrogate, which is WTF-8's `ed a0 80`. */
 static std_buf unspelled(void) {
+#ifdef _WIN32
+	return api_buf_copy(str("\xed\xa0\x80"));
+#else
 	return api_stray();
+#endif
 }
 
 
@@ -1052,9 +1062,14 @@ static void checks(void) {
 
 	/* A path's bytes as the OS holds them, which need not be UTF-8. A second owner of the
 	 * buffer goes to Rust, which takes it, so stray stays ours. */
-	std_buf stray = api_stray();
+	std_buf stray = unspelled();
 	std_buf in_stray = api_file(api_buf_clone(stray), str("f"));
-	if (in_stray.len != 3 || memcmp(in_stray.ptr, "\xff/f", 3) != 0) {
+#ifdef _WIN32
+	static const char filed[] = "\xed\xa0\x80\\f";
+#else
+	static const char filed[] = "\xff/f";
+#endif
+	if (in_stray.len != sizeof filed - 1 || memcmp(in_stray.ptr, filed, sizeof filed - 1) != 0) {
 		tr_fail("a cloned buffer passed to Rust was not its own");
 	}
 	api_buf_free(stray);
@@ -2092,6 +2107,13 @@ static int broken(const char *which) {
 }
 
 int main(int argc, char **argv) {
+#ifdef _WIN32
+	/* The transcript's lines end as Rust's do, which text mode would turn into CRLF. */
+	if (_setmode(_fileno(stdout), _O_BINARY) == -1) {
+		perror("set stdout to binary mode");
+		return 2;
+	}
+#endif
 	if (api_contract() != API_CONTRACT) {
 		fprintf(stderr, "api.h and the library are from different builds\n");
 		return 1;
