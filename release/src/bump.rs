@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, bail, ensure};
 use semver::{Op, Version, VersionReq};
+use sha2::Digest;
 use toml_edit::{DocumentMut, Item, TableLike, Value};
 
 use crate::git;
@@ -45,7 +46,14 @@ pub fn bump(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 	if release.is_empty() {
 		return Ok(plan);
 	}
-	apply(&workspace, index, &mut bumps, &release).with_context(|| {
+	// Each published crate at its latest published version, which a packaged crate may resolve.
+	let published: Vec<(String, Version)> = plan
+		.crates
+		.iter()
+		.filter_map(|c| Some((c.name.clone(), c.published.as_deref()?)))
+		.map(|(name, version)| Ok((name, Version::parse(version)?)))
+		.collect::<Result<_>>()?;
+	apply(&workspace, index, &mut bumps, &release, &published).with_context(|| {
 		format!(
 			"bump failed and left the tree as it is in {}: inspect it and keep any local data the hook moved, then restore it with `git reset --hard && git clean -fd`",
 			root.display()
@@ -54,27 +62,240 @@ pub fn bump(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 	Ok(plan)
 }
 
-fn apply(workspace: &Workspace, index: &Index, bumps: &mut Bumps, release: &[String]) -> Result<()> {
+fn apply(
+	workspace: &Workspace,
+	index: &Index,
+	bumps: &mut Bumps,
+	release: &[String],
+	published: &[(String, Version)],
+) -> Result<()> {
 	let edited = edit_manifests(workspace, bumps)?;
 	update_lock(workspace, bumps)?;
 	if edited && let Some(hook) = &workspace.config.post_bump {
 		run(Command::new(&hook[0]).args(&hook[1..]).current_dir(&workspace.root))
 			.context("[workspace.metadata.release] post-bump failed")?;
 	}
-	// Packaging the batch together resolves each crate's unpublished siblings from Cargo's
-	// local overlay rather than crates.io. The bump itself is uncommitted, hence `--allow-dirty`.
-	let mut cargo = cargo(workspace);
-	cargo.args(["package", "--locked", "--allow-dirty"]);
-	if let Some(url) = index.url().filter(|url| *url != crate::index::CRATES_IO) {
-		// Packaged for the registry it publishes to, as `publish` names it.
+	package(workspace, index, bumps, release, published)
+}
+
+/// Package the batch and verify each crate against a staged registry, so a build script's own
+/// Cargo, such as cbindgen's `cargo metadata`, resolves the batch's unpublished versions too.
+///
+/// Every registry package resolves from a directory source standing in for the registry: the
+/// lockfile's packages vendored, each published crate at its latest published version, and the
+/// batch, each crate staged once packaged and verified. Cargo's own overlay of a batch reaches
+/// neither a build script's Cargo nor a replaced registry. A directory source keeps each
+/// package's registry identity and checksum, so the outer and nested Cargo read one lockfile.
+fn package(
+	workspace: &Workspace,
+	index: &Index,
+	bumps: &Bumps,
+	release: &[String],
+	published: &[(String, Version)],
+) -> Result<()> {
+	let staged = workspace.target_dir.join("rust2-release/staged");
+	match std::fs::remove_dir_all(&staged) {
+		Ok(()) => {}
+		Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+		Err(e) => return Err(e).with_context(|| format!("removing {}", staged.display())),
+	}
+	vendor(workspace, &staged)?;
+	let cache = workspace.target_dir.join("rust2-release/crates");
+	std::fs::create_dir_all(&cache).with_context(|| format!("creating {}", cache.display()))?;
+	for (name, version) in published {
+		let entry = index
+			.versions(name)?
+			.into_iter()
+			.find(|e| e.vers == *version)
+			.with_context(|| format!("the index does not list {name} {version}"))?;
+		stage(
+			&staged,
+			name,
+			version,
+			&crate::archive::fetch(index, &cache, name, &entry)?,
+		)?;
+	}
+
+	// Under the directory every unpacked crate verifies in, so a build script's Cargo, run
+	// from its crate, reads it too; the outer Cargo reads it through `--config`.
+	let packaged = workspace.target_dir.join("package");
+	let config = Config::write(&packaged.join(".cargo/config.toml"), &staged, publish_url(index))?;
+	let cargo_package = |name: &str| -> Result<()> {
+		// The bump itself is uncommitted, hence `--allow-dirty`.
+		let mut cargo = cargo(workspace);
 		cargo
-			.args(["--registry", "rust2-release"])
-			.env("CARGO_REGISTRIES_RUST2_RELEASE_INDEX", format!("sparse+{url}"));
+			.args(["package", "--locked", "--allow-dirty", "--config"])
+			.arg(&config.path);
+		// Packaged for the registry it publishes to, as `publish` names it, which Cargo needs
+		// named even for crates.io once the stage replaces it.
+		match publish_url(index) {
+			Some(url) => cargo
+				.args(["--registry", "rust2-release"])
+				.env("CARGO_REGISTRIES_RUST2_RELEASE_INDEX", format!("sparse+{url}")),
+			None => cargo.args(["--registry", "crates-io"]),
+		};
+		run(cargo.args(["-p", name])).with_context(|| format!("cargo package -p {name} failed"))
+	};
+
+	// Each crate packages and verifies after its dependencies are staged, resolving a
+	// dev-dependency on a later crate to its published version, as Cargo's own batch does.
+	for krate in crate::publish::order(workspace)? {
+		let name = krate.name.as_str();
+		if !release.iter().any(|r| r == name) {
+			continue;
+		}
+		cargo_package(name)?;
+		let version = bumps.get(name).map_or(&krate.version, |(_, next)| next);
+		let path = packaged.join(format!("{name}-{version}.crate"));
+		let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+		stage(&staged, name, version, &bytes)?;
 	}
-	for name in release {
-		cargo.args(["-p", name]);
+	Ok(())
+}
+
+/// The registry `bump` packages for, unless it is crates.io.
+fn publish_url(index: &Index) -> Option<&str> {
+	index.url().filter(|url| *url != crate::index::CRATES_IO)
+}
+
+/// Stage every registry package in `Cargo.lock` into `staged`, a directory source, from the
+/// `.crate` files `cargo fetch` caches, each checked against the lockfile's checksum. Git packages
+/// stay out: nothing published depends on one, and one may share a registry package's name and
+/// version, as moq's patched `uniffi` does, which `cargo vendor` refuses.
+fn vendor(workspace: &Workspace, staged: &Path) -> Result<()> {
+	#[derive(serde::Deserialize)]
+	struct Lock {
+		#[serde(default)]
+		package: Vec<Locked>,
 	}
-	run(&mut cargo).context("cargo package failed")
+	#[derive(serde::Deserialize)]
+	struct Locked {
+		name: String,
+		version: Version,
+		source: Option<String>,
+		checksum: Option<String>,
+	}
+
+	run(cargo(workspace).args(["fetch", "--locked", "--quiet"])).context("cargo fetch failed")?;
+	std::fs::create_dir_all(staged).with_context(|| format!("creating {}", staged.display()))?;
+	// One directory per registry Cargo fetched from, named after its URL's hash.
+	let home = match std::env::var_os("CARGO_HOME") {
+		// Relative to where `cargo fetch` ran.
+		Some(home) => workspace.root.join(home),
+		None => std::env::home_dir()
+			.context("no home directory to find Cargo's in")?
+			.join(".cargo"),
+	};
+	let cache = home.join("registry/cache");
+	let registries: Vec<PathBuf> = match std::fs::read_dir(&cache) {
+		Ok(dirs) => dirs.map(|d| d.map(|d| d.path())).collect::<Result<_, _>>()?,
+		Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+		Err(e) => return Err(e).with_context(|| format!("reading {}", cache.display())),
+	};
+
+	let path = workspace.root.join("Cargo.lock");
+	let text = std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+	let lock: Lock = toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+	for package in lock.package {
+		let (Some(source), Some(checksum)) = (&package.source, &package.checksum) else {
+			continue;
+		};
+		if !source.starts_with("registry+") && !source.starts_with("sparse+") {
+			continue;
+		}
+		let file = format!("{}-{}.crate", package.name, package.version);
+		let bytes = registries
+			.iter()
+			.filter_map(|dir| std::fs::read(dir.join(&file)).ok())
+			.find(|bytes| sha256(bytes) == *checksum)
+			.with_context(|| format!("{} holds no {file} with Cargo.lock's checksum", cache.display()))?;
+		stage(staged, &package.name, &package.version, &bytes)?;
+	}
+	Ok(())
+}
+
+fn sha256(bytes: &[u8]) -> String {
+	sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The `.crate` checksum a directory source's package records, none for a git package.
+fn checksum(dir: &Path) -> Result<Option<String>> {
+	#[derive(serde::Deserialize)]
+	struct Checksums {
+		package: Option<String>,
+	}
+	let path = dir.join(".cargo-checksum.json");
+	let text = std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+	let sums: Checksums = serde_json::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+	Ok(sums.package)
+}
+
+/// Unpack `bytes`, the `.crate` of `name` at `version`, into the directory source `staged`.
+/// A package already there, vendored from the registry, must be the same archive.
+fn stage(staged: &Path, name: &str, version: &Version, bytes: &[u8]) -> Result<()> {
+	let prefix = format!("{name}-{version}");
+	let cksum = sha256(bytes);
+	let dir = staged.join(&prefix);
+	if dir.exists() {
+		let vendored = checksum(&dir)?;
+		ensure!(
+			vendored.as_deref() == Some(cksum.as_str()),
+			"{prefix} is vendored as {vendored:?} but staged as {cksum}"
+		);
+		return Ok(());
+	}
+	crate::archive::unpack(bytes, &prefix, &dir).with_context(|| format!("unpacking {prefix}"))?;
+	// No file checksums: Cargo checks only the package's, against the lockfile.
+	let sums = serde_json::json!({ "files": {}, "package": cksum });
+	let path = dir.join(".cargo-checksum.json");
+	std::fs::write(&path, sums.to_string()).with_context(|| format!("writing {}", path.display()))
+}
+
+/// A Cargo configuration replacing the registries with the staged directory source, removed
+/// when dropped so no later Cargo run under it reads a stale stage.
+struct Config {
+	path: PathBuf,
+}
+
+impl Config {
+	/// Marks the file as `bump`'s, so one a killed run left is replaced and any other refused.
+	const MARKER: &str = "# Written by rust2-release bump, and removed when it finishes.\n";
+
+	/// Write it to `path`, also replacing the registry at `publish`, if any, that `bump` packages for.
+	fn write(path: &Path, staged: &Path, publish: Option<&str>) -> Result<Self> {
+		match std::fs::read_to_string(path) {
+			Ok(old) => ensure!(
+				old.starts_with(Self::MARKER),
+				"{} exists, and bump needs it for the staged registry: move it elsewhere",
+				path.display()
+			),
+			Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+			Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+		}
+		let mut text = format!(
+			"{}[source.crates-io]\nreplace-with = \"rust2-release-staged\"\n\n[source.rust2-release-staged]\ndirectory = {}\n",
+			Self::MARKER,
+			toml_edit::Value::from(staged.to_string_lossy().as_ref())
+		);
+		if let Some(url) = publish {
+			text.push_str(&format!(
+				"\n[source.rust2-release-registry]\nregistry = {}\nreplace-with = \"rust2-release-staged\"\n",
+				toml_edit::Value::from(format!("sparse+{url}"))
+			));
+		}
+		let dir = path.parent().expect("a config file has a directory");
+		std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+		std::fs::write(path, text).with_context(|| format!("writing {}", path.display()))?;
+		Ok(Config {
+			path: path.to_path_buf(),
+		})
+	}
+}
+
+impl Drop for Config {
+	fn drop(&mut self) {
+		let _ = std::fs::remove_file(&self.path);
+	}
 }
 
 /// Cargo on the workspace, run from its root so its own `.cargo/config.toml` and toolchain apply.
@@ -204,7 +425,7 @@ fn requirements(deps: &mut dyn TableLike, dir: &Path, workspace: &Workspace, bum
 		let Some(path) = dep.get("path").and_then(Item::as_str) else {
 			continue;
 		};
-		if dunce::canonicalize(dir.join(path)).ok().as_deref() != Some(krate.dir.as_path()) {
+		if crate::workspace::canonicalize(dir.join(path)).ok().as_deref() != Some(krate.dir.as_path()) {
 			continue;
 		}
 		let Some(version) = dep.get_mut("version") else {

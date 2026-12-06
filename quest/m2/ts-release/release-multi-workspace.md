@@ -8,7 +8,7 @@ Non-goals: adding `rustc_private` to `rust2-release` (it stays pure stable Rust)
 
 ## Plan
 
-Implements the `rust2-release` alignment for [prebuilt rust2-ts releases](/quest/m2/ts-release/README.md) (decided 2026-12-03), sequenced after [m1/release](/quest/m1/release/README.md) so `moq` and `rind` cutover is not delayed:
+Implements the `rust2-release` alignment for [prebuilt rust2-ts releases](/quest/m2/ts-release/README.md) (decided 2026-12-03), sequenced after [m1/release](/release/README.md) so `moq` and `rind` cutover is not delayed:
 
 - **Multi-workspace support in `rust2-release`:**
   - Accept `--manifest-path <Cargo.toml>` (repeatable or single) on `plan`, `bump`, `publish`, and `run`, plus an optional `[workspace.metadata.release]` / root config discovery path when a repository holds multiple Cargo workspaces with different toolchains (`rust2`'s standalone stable workspaces `kla/`, extracted `ffi/runtime/std/`, and `release/`, plus the unified nightly workspace once bootstrapped).
@@ -22,6 +22,5 @@ Tests: fixture tests covering (1) two separate workspaces in one git repository 
 
 ## Required
 
-- [rust2-release: fast workspace releaser replacing release-plz](/quest/m1/release/README.md) - provides the core `plan`, `semver`, `bump`, `publish`, and `run` implementation
 - [Cut releases from a release branch](/quest/m1/release-branch/README.md) - the branch and environment `rust2-release run` publishes from
 - [Publish every bump directly](/quest/m1/release-direct-publish.md) - the ungated `run` this migration adopts

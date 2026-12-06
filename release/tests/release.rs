@@ -354,9 +354,9 @@ fn git_in(dir: &Path, args: &[&str]) -> String {
 	String::from_utf8(output.stdout).unwrap()
 }
 
-/// `path` with `/` separators, which `bash` reads unquoted and a URL takes on every host.
+/// `path` with `/` separators, as file URLs and the origin's shell hook need on Windows too.
 fn slashed(path: &Path) -> String {
-	path.to_str().unwrap().replace('\\', "/")
+	path.display().to_string().replace('\\', "/")
 }
 
 /// The `file:` URL of the absolute `path`, such as `file:///C:/dir` on Windows.
@@ -569,6 +569,69 @@ fn inherited_versions_move_together_or_not_at_all() {
 			.contains("name = \"tool\"\nversion = \"0.3.1\"")
 	);
 	assert_eq!(fixture.status(), " M Cargo.lock\n M Cargo.toml\n");
+}
+
+/// A build script resolving its own packaged manifest with a nested `cargo metadata`, as
+/// cbindgen's `with_crate` does, which fails unless that Cargo resolves every dependency.
+const NESTED_METADATA: &str = r#"fn main() {
+	let manifest = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("Cargo.toml");
+	let out = std::process::Command::new(std::env::var("CARGO").unwrap())
+		.args(["metadata", "--format-version", "1", "--manifest-path"])
+		.arg(&manifest)
+		.output()
+		.unwrap();
+	assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+}
+"#;
+
+#[test]
+fn a_build_script_resolves_unpublished_and_published_siblings() {
+	let fixture = Fixture::new(
+		"",
+		&[
+			("alpha", "version = \"0.1.0\"", ""),
+			("beta", "version = \"0.1.0\"", ""),
+			(
+				"bindings",
+				"version = \"0.1.0\"",
+				"\n[dependencies]\nalpha = { path = \"../alpha\", version = \"0.1.0\" }\nbeta = { path = \"../beta\", version = \"0.1.0\" }\n\n[lib]\ncrate-type = [\"staticlib\", \"rlib\"]\n",
+			),
+		],
+	);
+	fixture.edit("bindings/build.rs", NESTED_METADATA);
+	fixture.commit("feat(bindings): generate bindings");
+	fixture.publish_by_hand();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	// A dev-dependency back on its dependent, which packaging one crate at a time must survive.
+	let manifest = fixture.read("alpha/Cargo.toml");
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&format!("{manifest}\n[dev-dependencies]\nbindings = {{ path = \"../bindings\", version = \"0.1.0\" }}\n"),
+	);
+	let status = fixture
+		.cargo()
+		.args(["update", "--workspace", "--offline", "--quiet", "--manifest-path"])
+		.arg(fixture.root.join("Cargo.toml"))
+		.status()
+		.unwrap();
+	assert!(status.success());
+	fixture.commit("fix(alpha): edge");
+
+	// The nested Cargo, offline, finds `alpha` 0.1.1 only in the packaged batch and `beta` 0.1.0
+	// only as published.
+	let plan = fixture.bump().unwrap();
+	assert_eq!(
+		versions(&plan),
+		[
+			("alpha".into(), "0.1.0".into(), "0.1.1".into()),
+			("beta".into(), "0.1.0".into(), "0.1.0".into()),
+			("bindings".into(), "0.1.0".into(), "0.1.1".into()),
+		]
+	);
+	assert_eq!(
+		fixture.status(),
+		" M Cargo.lock\n M alpha/Cargo.toml\n M bindings/Cargo.toml\n"
+	);
 }
 
 /// The fixture with `alpha` published and a fix committed, with `post-bump` running `script`.

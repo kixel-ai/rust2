@@ -17,7 +17,7 @@ adoption of `rust2-release` ([its quest](https://github.com/kixel-ai/quest/blob/
 waits on this.
 
 Decided 2026-12-05 (agent, maintainer-authorized `/quest-plan` of release cutting), superseding
-the 2026-12-02 gating decision in [rust2-release](/quest/m1/release/README.md)'s history:
+the 2026-12-02 gating decision in the git history of `quest/m1/release/README.md`:
 
 - ✅ Follow the shared contract: every bump publishes by the direct push (rejected: keeping the
   gated Release PR for minor, major, and first releases, which the fleet's workflow no longer

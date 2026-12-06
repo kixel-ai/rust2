@@ -1,6 +1,6 @@
 # rust2-release
 
-A releaser for Rust workspaces, replacing release-plz ([epic](/quest/m1/release/README.md)).
+A releaser for Rust workspaces, replacing release-plz.
 `rust2-release plan` reads git history, crates.io's sparse index, and each crate's published
 `.crate`, checks each changed library's API against the published one, and prints each publishable
 crate's next version and why, without writing anything. [`bump`](#bump) applies that plan to the
@@ -215,8 +215,14 @@ tree to match, and prints the plan as `plan` does:
   `--locked` expects (Cargo may reorder same-named entries), and `bump` refuses the result if any
   package outside the workspace changed its version, source, or checksum.
 - The `post-bump` hook, when manifests changed, runs from the workspace root.
-- `cargo package --locked --allow-dirty` then packages every crate to publish together, so an
-  unpublished sibling resolves from Cargo's local overlay rather than crates.io, and builds each.
+- `cargo package --locked --allow-dirty` then packages and builds every crate to publish against a
+  staged registry, `<target-dir>/rust2-release/staged`: a directory source replacing crates.io (and
+  the `--index` registry) that holds `Cargo.lock`'s registry packages from `cargo fetch`'s cache
+  (checked against the lockfile's checksums, git packages left out), each
+  crate's latest published version, and the batch, packaged one crate at a time after its
+  dependencies. `<target-dir>/package/.cargo/config.toml` names it while `bump` runs, so a build
+  script's own Cargo, such as cbindgen's `cargo metadata`, resolves the batch's unpublished
+  versions too, with the same registry identity and checksums as the outer build.
 
 If any step fails, `bump` stops and leaves the tree as it is for inspection. Once anything worth
 keeping is saved (a hook may have moved local files), `git reset --hard && git clean -fd` in the
