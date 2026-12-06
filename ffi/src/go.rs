@@ -2612,9 +2612,11 @@ impl<'a> Gen<'a> {
 		}
 		let mut lifts = Vec::new();
 		let mut lowers = Vec::new();
+		let mut derefs = Vec::new();
 		let (krate, _) = self.named(&ty);
 		for ((n, variant), check) in e.variants.iter().enumerate().zip(checks) {
 			let vname = self.qualify(krate, &self.variants[&(c.clone(), variant.name.clone())]);
+			derefs.push(format!("\tcase *{vname}:\n\t\tif p != nil {{\n\t\t\tv = *p\n\t\t}}\n"));
 			let payload = abi::payload(&c, &variant.name);
 			let check = check.map(|check| format!("\t\t{check}\n")).unwrap_or_default();
 			if variant.fields.is_empty() {
@@ -2647,8 +2649,9 @@ impl<'a> Gen<'a> {
 		let param = self.arena_param(&ty);
 		format!(
 			"func lift_{c}(c C.{c}) {name} {{\n\tswitch c.tag {{\n{}\t}}\n\tpanic(\"{c}: an invalid tag\")\n}}\n\n\
-			func lower_{c}({param}v {name}) C.{c} {{\n\tvar c C.{c}\n\tswitch v := v.(type) {{\n{}\tdefault:\n\t\tpanic(\"a nil {name}\")\n\t}}\n\treturn c\n}}\n\n",
+			func lower_{c}({param}v {name}) C.{c} {{\n\t// A variant's pointer has its methods too, so it is one, as `errors.As` finds it.\n\tswitch p := v.(type) {{\n{}\t}}\n\tvar c C.{c}\n\tswitch v := v.(type) {{\n{}\tdefault:\n\t\tpanic(\"a nil {name}\")\n\t}}\n\treturn c\n}}\n\n",
 			lifts.join(""),
+			derefs.join(""),
 			lowers.join("")
 		)
 	}

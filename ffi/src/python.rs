@@ -1948,7 +1948,7 @@ impl<'a> Gen<'a> {
 	fn value_future(&mut self, output: &FutureOutput) -> String {
 		let abi = self.abi;
 		let stem = abi.output(output);
-		let poll = format!("poll_{}", self.bare(&stem));
+		let poll = format!("slot_poll_{}", self.bare(&stem));
 		if !self.helpers.insert(poll.clone()) {
 			return poll;
 		}

@@ -4638,8 +4638,12 @@ impl<'tcx> Collector<'_, 'tcx> {
 				let pinned = self.lends_pinned(def_id, param);
 				if let Some(output) = concrete.filter(|_| !pinned) {
 					// The one candidate for a fixed output: an output C cannot hand over is
-					// refused for what it holds, not as a bound no candidate meets.
-					self.output(output)?;
+					// refused for what it holds, not as a bound no candidate meets. While
+					// inferring, an output naming an export is checked once its instances are
+					// declared, as this candidate is what declares one only an output names.
+					if !(self.inferring && self.names_export(output)) {
+						self.output(output)?;
+					}
 					candidates.extend(future_of(tcx, output).map(|ty| (ty, None)));
 				}
 				if !pinned && self.payload_output(def_id, param) {

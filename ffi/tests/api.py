@@ -970,6 +970,7 @@ def outputs():
 		print(f"framed {await api.framed(value(bytes([1, 2, 3])))}")
 		print(f"chunked {await api.chunked(value(bytes([255, 0])))}")
 		print(f"spanned {await api.spanned(value(range(3, 7)))}")
+		print(f"gauged {await api.gauged(value(api.NeedleF32(level=3.25)))}")
 
 	asyncio.run(run())
 

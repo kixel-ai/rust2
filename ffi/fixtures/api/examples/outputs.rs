@@ -7,7 +7,8 @@ use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use api::{
-	Counter, Error, Label, Point, adopted, chunked, framed, located, placed, quoted, spanned, verified, widened,
+	Counter, Error, Label, Needle, Point, adopted, chunked, framed, gauged, located, placed, quoted, spanned, verified,
+	widened,
 };
 
 /// A future ready with `output` on its `ready`th poll.
@@ -87,4 +88,5 @@ fn main() {
 		run(chunked(Countdown::new(1, bytes::Bytes::from_static(&[255, 0]))))
 	);
 	println!("spanned {}", run(spanned(Countdown::new(2, Box::new(3u32..7)))));
+	println!("gauged {}", run(gauged(Countdown::new(2, Needle { level: 3.25f32 }))));
 }

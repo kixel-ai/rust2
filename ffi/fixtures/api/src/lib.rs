@@ -1918,6 +1918,18 @@ pub async fn spanned(future: impl Future<Output = Box<std::ops::Range<u32>>> + S
 	format!("{}..{} of {}", range.start, range.end, range.len())
 }
 
+/// A needle's level: a generic record whose only instance a future's output names.
+pub struct Needle<T> {
+	pub level: T,
+}
+
+/// Half the level of the needle `future` produced: a future of an instance no other export
+/// names, holding an `f32`.
+pub async fn gauged(future: impl Future<Output = Needle<f32>> + Send) -> String {
+	let needle = future.await;
+	format!("{}", needle.level / 2.0)
+}
+
 static STARTS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 /// `future`, counted in `starts` as the call is made, before any poll: a function that is

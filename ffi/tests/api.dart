@@ -1441,6 +1441,7 @@ Future<void> outputs() async {
   print('framed ${await api.framed(Future<Uint8List>.value(bytes([1, 2, 3])))}');
   print('chunked ${await api.chunked(Future<Uint8List>.value(bytes([255, 0])))}');
   print('spanned ${await api.spanned(Future<api.RangeU32>.value(const api.RangeU32(3, 7)))}');
+  print('gauged ${await api.gauged(Future<api.NeedleF32>.value(const api.NeedleF32(level: 3.25)))}');
 }
 
 /// What `within` and the others generic over their input future's output make of Dart

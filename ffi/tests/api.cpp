@@ -1474,6 +1474,7 @@ int outputs() {
 	hook::print("framed ", api::framed(counted<bytes>(nullptr, 2, {1, 2, 3})).get(), "\n");
 	hook::print("chunked ", api::chunked(counted<bytes>(nullptr, 1, {255, 0})).get(), "\n");
 	hook::print("spanned ", api::spanned(counted<api::range_u32>(nullptr, 2, api::range_u32{3, 7})).get(), "\n");
+	hook::print("gauged ", api::gauged(counted<api::Needle_f32>(nullptr, 2, api::Needle_f32{3.25f})).get(), "\n");
 	return 0;
 }
 

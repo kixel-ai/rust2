@@ -56,6 +56,10 @@ final class Parcel {
 	final typed$.Uint8List payload;
 	const Parcel({required this.mark, required this.payload});
 }
+final class NeedleF32 {
+	final double level;
+	const NeedleF32({required this.level});
+}
 final class Weighted {
 	final Score score;
 	final int weight;
@@ -1951,6 +1955,7 @@ Cancelable<int> verified(Future<void> future);
 Cancelable<String> framed(Future<typed$.Uint8List> future);
 Cancelable<String> chunked(Future<typed$.Uint8List> future);
 Cancelable<String> spanned(Future<RangeU32> future);
+Cancelable<String> gauged(Future<NeedleF32> future);
 Cancelable<T> started<T>(Future<T> future);
 int starts();
 Cancelable<T> labeled<T>(String label, Future<T> future);

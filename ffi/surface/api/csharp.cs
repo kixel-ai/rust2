@@ -56,6 +56,10 @@ namespace Api {
 		public Bytes Payload;
 		public Parcel(Mark mark, Bytes payload);
 	}
+	public unsafe partial struct NeedleF32 {
+		public float Level;
+		public NeedleF32(float level);
+	}
 	public unsafe partial struct Weighted {
 		public Score Score;
 		public uint Weight;
@@ -2296,6 +2300,7 @@ namespace Api {
 		public static ValueTask<Str> Framed(Func<CancellationToken, Task<Bytes>> future, CancellationToken cancellationToken = default);
 		public static ValueTask<Str> Chunked(Func<CancellationToken, Task<Bytes>> future, CancellationToken cancellationToken = default);
 		public static ValueTask<Str> Spanned(Func<CancellationToken, Task<RangeU32>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<Str> Gauged(Func<CancellationToken, Task<NeedleF32>> future, CancellationToken cancellationToken = default);
 		public static ValueTask<TOutput_> Started<TOutput_>(Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
 		public static uint Starts();
 		public static ValueTask<TOutput_> Labeled<TOutput_>(Str label, Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);

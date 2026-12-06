@@ -22,6 +22,10 @@ class ArrayU8x4(bytes: ByteArray) {
 	override fun toString(): String
 }
 data class Parcel(val mark: api.Mark, val payload: rust2.std.Bytes)
+data class NeedleF32(val level: kotlin.Float) {
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+}
 data class Weighted(@get:kotlin.jvm.JvmName("getScore-kotlin") val score: api.Score, @get:kotlin.jvm.JvmName("getWeight") val weight: kotlin.UInt) {
 	@kotlin.jvm.JvmName("total") fun total(): kotlin.ULong
 	companion object {}
@@ -1840,6 +1844,7 @@ suspend fun placed(future: suspend () -> api.Point): kotlin.String
 suspend fun framed(future: suspend () -> rust2.std.Bytes): kotlin.String
 suspend fun chunked(future: suspend () -> rust2.std.Bytes): kotlin.String
 suspend fun spanned(future: suspend () -> api.RangeU32): kotlin.String
+suspend fun gauged(future: suspend () -> api.NeedleF32): kotlin.String
 suspend fun <T> started(future: suspend () -> T): T
 fun starts(): kotlin.UInt
 suspend fun <T> labeled(label: kotlin.String, future: suspend () -> T): T

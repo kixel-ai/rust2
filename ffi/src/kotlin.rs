@@ -4364,7 +4364,7 @@ fn c_slots(c: &Ty) -> usize {
 	match c {
 		Ty::Void | Ty::Out(_) | Ty::Data | Ty::Poll => 0,
 		Ty::Int(int) if jni_int(*int) == "jlong" => 2,
-		Ty::F64 | Ty::Handle { .. } | Ty::Future(_) => 2,
+		Ty::F64 | Ty::Handle { .. } | Ty::Future(_) | Ty::Slot(_) => 2,
 		Ty::Buf => 5,
 		Ty::U128 | Ty::Duration | Ty::SocketAddr(_) | Ty::IpAddr(_) | Ty::Struct(_) | Ty::In(_) => 2,
 		_ => 1,

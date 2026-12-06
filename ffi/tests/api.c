@@ -269,6 +269,7 @@ typedef struct {
 	api_Error error;
 	std_buf bytes;
 	api_range_u32 range;
+	float level;
 } valued;
 
 static bool u32_poll(void *data, std_waker waker, api_u32_slot *slot) {
@@ -359,6 +360,15 @@ static bool range_poll(void *data, std_waker waker, api_box_range_u32_slot *slot
 		return false;
 	}
 	api_box_range_u32_slot_set(slot, v->range);
+	return true;
+}
+
+static bool Needle_f32_poll(void *data, std_waker waker, api_Needle_f32_slot *slot) {
+	valued *v = data;
+	if (!foreign_poll(&v->f, waker)) {
+		return false;
+	}
+	api_Needle_f32_slot_set(slot, (api_Needle_f32){.level = v->level});
 	return true;
 }
 
@@ -483,6 +493,14 @@ static int outputs(void) {
 	}
 	api_spanned_future_free(spanning);
 	print("spanned ", out, "\n");
+
+	valued needle = {.f = {.ready = 2}, .level = 3.25f};
+	api_gauged_future *gauged =
+		api_gauged((api_Needle_f32_future){.poll = Needle_f32_poll, .free = valued_free, .data = &needle});
+	while (api_gauged_poll(gauged, waker, &out) == STD_POLL_PENDING) {
+	}
+	api_gauged_future_free(gauged);
+	print("gauged ", out, "\n");
 	return 0;
 }
 
@@ -522,10 +540,12 @@ static bool value_futures(void) {
 	api_adopted_future *adopted =
 		api_adopted((api_Counter_future){.poll = Counter_poll, .free = valued_free, .data = &counter});
 	std_buf text;
-	ok = ok && api_adopted_poll(adopted, waker, &text) == STD_POLL_READY;
+	bool ready = api_adopted_poll(adopted, waker, &text) == STD_POLL_READY;
 	api_adopted_future_free(adopted);
-	ok = ok && text.len == 3 && memcmp(text.ptr, "c 3", 3) == 0;
-	api_buf_free(text);
+	ok = ok && ready && text.len == 3 && memcmp(text.ptr, "c 3", 3) == 0;
+	if (ready) {
+		api_buf_free(text);
+	}
 	std_status status = 0;
 	api_Counter_get(counter.counter, &status);
 	ok = ok && status == STD_STATUS_MOVED;

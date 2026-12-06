@@ -126,6 +126,7 @@ func Flip(ip p_std.IpAddr) p_std.IpAddr
 func FoundLater(ctx context.Context, n uint32) (uint32, error)
 func Framed(ctx context.Context, future func(context.Context) p_std.Bytes) (string, error)
 func GREETINGS() []string
+func Gauged(ctx context.Context, future func(context.Context) NeedleF32) (string, error)
 func Greet(name string, shape Shape) (string, error)
 func Grow(area *p_dep.Area, by uint32) (*p_dep.Area, error)
 func Halved(ctx context.Context, n uint32) (*uint32, error)
@@ -1519,6 +1520,9 @@ func (self *Name) GoString() string
 func (self *Name) Join(other_ *Name) (*Name, error)
 func (self *Name) Rename(text string) error
 func (self *Name) Shares(other_ *Name) (bool, error)
+type NeedleF32 struct {
+	Level float32
+}
 type Node struct {
 	Handle_ *p_rt.Handle_
 }

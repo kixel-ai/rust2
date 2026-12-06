@@ -1646,7 +1646,8 @@ func outputs() {
 	// Wrapped, as the Result's error is what it unwraps to.
 	underflow := fmt.Errorf("placing: %w", api.ErrorUnderflow{By: 5})
 	fmt.Printf("placed %s\n", must(api.Placed(ctx, placed(api.Point{}, underflow))))
-	for _, err := range []error{nil, api.ErrorOverflow{}} {
+	// A variant's pointer, wrapped, as errors.As finds it, is that variant.
+	for _, err := range []error{nil, fmt.Errorf("verifying: %w", &api.ErrorOverflow{})} {
 		if n, err := api.Verified(ctx, func(context.Context) error { return err }); err == nil {
 			fmt.Printf("verified ok %d\n", n)
 		} else {
@@ -1656,6 +1657,7 @@ func outputs() {
 	fmt.Printf("framed %s\n", must(api.Framed(ctx, func(context.Context) std.Bytes { return std.NewBytes([]byte{1, 2, 3}) })))
 	fmt.Printf("chunked %s\n", must(api.Chunked(ctx, func(context.Context) std.Bytes { return std.NewBytes([]byte{255, 0}) })))
 	fmt.Printf("spanned %s\n", must(api.Spanned(ctx, func(context.Context) rt.RangeU32 { return rt.RangeU32{Start: 3, End: 7} })))
+	fmt.Printf("gauged %s\n", must(api.Gauged(ctx, func(context.Context) api.NeedleF32 { return api.NeedleF32{Level: 3.25} })))
 }
 
 // payloads prints what Within and the other functions generic over their input's output

@@ -1239,15 +1239,17 @@ impl<'a> Abi<'a> {
 			.unwrap_or_else(|| self.output_spelled(output))
 	}
 
-	/// The stem `output`'s types spell, which two outputs may share.
+	/// The stem `output`'s types spell, which two outputs may share. Without a trailing `_`,
+	/// which [`join`] drops, so two stems apart only by one are told alike and stepped apart.
 	fn output_spelled(&self, output: &FutureOutput) -> String {
-		match &output.err {
+		let spelled = match &output.err {
 			None => join(&self.prefix, &self.exact(&output.ok)),
 			Some(err) => join(
 				&join(&format!("{}_result", self.prefix), &self.exact(&output.ok)),
 				&self.exact(err),
 			),
-		}
+		};
+		stem(&spelled).to_string()
 	}
 
 	/// The key of `ty`, as [`Self::key`], but apart for each Rust type one C type holds, as
@@ -3001,6 +3003,53 @@ mod tests {
 		let stems: std::collections::BTreeSet<String> = outputs.iter().map(|ok| abi.output(&output(ok))).collect();
 		assert_eq!(stems.len(), outputs.len(), "{stems:?}");
 		assert!(stems.contains("ns_vec_u8") && stems.contains("ns_bytes"), "{stems:?}");
+	}
+
+	/// Two outputs whose stems differ only by a trailing `_`, as a tuple of a record `X_` and
+	/// a record `tuple_u8_X` spell, which every name joined to them would share, step apart.
+	#[test]
+	fn outputs_keep_apart_past_a_trailing_underscore() {
+		let record = |name: &str| crate::ir::Record {
+			path: vec!["ns".into(), name.into()],
+			home: crate::ir::Home {
+				krate: "ns".into(),
+				outside: 1,
+			},
+			shown: vec!["ns".into(), name.into()],
+			args: vec![],
+			span: rust2_ir::SourceSpan::DUMMY,
+			on: crate::ir::On::ALL,
+			docs: String::new(),
+			deprecated: None,
+			fields: vec![],
+			tuple: false,
+			methods: vec![],
+			traits: Default::default(),
+			opaque: None,
+			sizes: Default::default(),
+		};
+		let outputs = [Type::Tuple(vec![Type::Int(Int::U8), Type::Record(0)]), Type::Record(1)];
+		let output = |ok: &Type| crate::ir::FutureOutput {
+			ok: ok.clone(),
+			err: None,
+		};
+		let functions = (outputs.iter().enumerate())
+			.map(|(i, ok)| {
+				let mut function = Function::bare(&format!("f{i}"));
+				function.params = vec![crate::ir::Param {
+					name: "future".to_string(),
+					ty: Type::ValueFuture(Box::new(output(ok))),
+					interned: false,
+				}];
+				function
+			})
+			.collect();
+		let mut api = crate::ir::Api::of(functions);
+		api.records = vec![record("X_"), record("tuple_u8_X")];
+		let abi = super::Abi::new(&api, "ns");
+		let futures: std::collections::BTreeSet<String> =
+			(outputs.iter()).map(|ok| super::Abi::output_future(&abi.output(&output(ok)))).collect();
+		assert_eq!(futures.len(), outputs.len(), "{futures:?}");
 	}
 
 	/// A name a join respells steps past those Rust spells so, and past each name a step

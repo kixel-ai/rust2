@@ -893,6 +893,9 @@ namespace api {
 		::api::Mark mark;
 		::api::buf payload;
 	};
+	struct Needle_f32 {
+		float level;
+	};
 	class Score {
 		::api::buf debug() const;
 		static ::api::Score of(::std::uint64_t count);
@@ -1889,6 +1892,7 @@ namespace api {
 	template <class F0> inline ::api::framed_future framed(F0 future_);
 	template <class F0> inline ::api::chunked_future chunked(F0 future_);
 	template <class F0> inline ::api::spanned_future spanned(F0 future_);
+	template <class F0> inline ::api::gauged_future gauged(F0 future_);
 	template <class F0> inline ::api::started_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> started(F0 future_);
 	inline ::std::uint32_t starts();
 	template <class F0> inline ::api::labeled_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> labeled(::api::input label, F0 future_);
@@ -2308,6 +2312,7 @@ namespace api {
 	enum class clash_Op;
 	enum class Level;
 	struct Parcel;
+	struct Needle_f32;
 	struct Weighted;
 	struct Stamped;
 	struct CancellationError;
@@ -2602,6 +2607,7 @@ namespace api {
 	using framed_future = ::api::future<detail::framed_future_op>;
 	using chunked_future = ::api::future<detail::chunked_future_op>;
 	using spanned_future = ::api::future<detail::spanned_future_op>;
+	using gauged_future = ::api::future<detail::gauged_future_op>;
 	template <class T, bool Throws = false> using started_future = ::api::future<detail::started_future_op<T, Throws>>;
 	template <class T, bool Throws = false> using labeled_future = ::api::future<detail::labeled_future_op<T, Throws>>;
 	template <class T, bool Throws = false> using both_future = ::api::future<detail::both_future_op<T, Throws>>;

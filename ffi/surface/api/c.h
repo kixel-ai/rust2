@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x24b62b1a0d158483ULL)
+#define API_CONTRACT ((uint64_t)0x314c190b46191fa8ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -622,6 +622,9 @@ typedef struct api_Parcel {
 	api_Mark *mark;
 	std_buf payload;
 } api_Parcel;
+typedef struct api_Needle_f32 {
+	float level;
+} api_Needle_f32;
 typedef struct api_Score {
 	uint64_t opaque[1];
 } api_Score;
@@ -1289,6 +1292,13 @@ typedef struct api_Label_future {
 	void *data;
 } api_Label_future;
 void api_Label_slot_set(api_Label_slot *slot, api_Label value);
+typedef struct api_Needle_f32_slot api_Needle_f32_slot;
+typedef struct api_Needle_f32_future {
+	bool (*poll)(void *data, std_waker waker, api_Needle_f32_slot *slot);
+	void (*free)(void *data);
+	void *data;
+} api_Needle_f32_future;
+void api_Needle_f32_slot_set(api_Needle_f32_slot *slot, api_Needle_f32 value);
 typedef struct api_box_range_u32_slot api_box_range_u32_slot;
 typedef struct api_box_range_u32_future {
 	bool (*poll)(void *data, std_waker waker, api_box_range_u32_slot *slot);
@@ -1352,6 +1362,7 @@ void api_vec_u8_slot_set(api_vec_u8_slot *slot, std_buf value);
 #define API_WORD ((size_t)18446744073709551615ULL)
 #endif
 void api_Parcel_free(api_Parcel *self);
+void api_Needle_f32_free(api_Needle_f32 *self);
 void api_Weighted_free(api_Weighted *self);
 uint64_t api_Weighted_total(const api_Weighted *self);
 void api_Stamped_free(api_Stamped *self);
@@ -2641,6 +2652,11 @@ API_MUST_USE api_spanned_future *api_spanned(api_box_range_u32_future future_);
 API_MUST_USE std_poll api_spanned_start(api_box_range_u32_future future_, std_buf *out, api_spanned_future **future);
 API_MUST_USE std_poll api_spanned_poll(api_spanned_future *future, std_waker waker, std_buf *out);
 void api_spanned_future_free(api_spanned_future *future);
+typedef struct api_gauged_future api_gauged_future;
+API_MUST_USE api_gauged_future *api_gauged(api_Needle_f32_future future_);
+API_MUST_USE std_poll api_gauged_start(api_Needle_f32_future future_, std_buf *out, api_gauged_future **future);
+API_MUST_USE std_poll api_gauged_poll(api_gauged_future *future, std_waker waker, std_buf *out);
+void api_gauged_future_free(api_gauged_future *future);
 typedef struct api_started_future api_started_future;
 API_MUST_USE api_started_future *api_started(api_payload_future future_);
 API_MUST_USE std_poll api_started_start(api_payload_future future_, api_payload *out, api_started_future **future);

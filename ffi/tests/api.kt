@@ -1773,6 +1773,7 @@ fun outputs() = runBlocking {
 	println("framed ${framed { Bytes(byteArrayOf(1, 2, 3)) }}")
 	println("chunked ${chunked { Bytes(byteArrayOf(-1, 0)) }}")
 	println("spanned ${spanned { RangeU32(3u, 7u) }}")
+	println("gauged ${gauged { NeedleF32(3.25f) }}")
 }
 
 fun main(args: Array<String>) {

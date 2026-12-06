@@ -820,6 +820,7 @@ export async function outputs(): Promise<void> {
 	print(`framed ${await api.framed(Promise.resolve(new Uint8Array([1, 2, 3])))}`);
 	print(`chunked ${await api.chunked(Promise.resolve(new Uint8Array([255, 0])))}`);
 	print(`spanned ${await api.spanned(Promise.resolve({ start: 3, end: 7 }))}`);
+	print(`gauged ${await api.gauged(Promise.resolve({ level: 3.25 }))}`);
 }
 
 /** The garbage collector: a global one, as Hermes and a browser with V8's flag have, Bun's

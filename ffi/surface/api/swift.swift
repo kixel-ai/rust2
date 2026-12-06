@@ -64,6 +64,10 @@ public struct Parcel: Sendable {
 	public var payload: Bytes
 	@inlinable public init(mark: Mark, payload: Bytes)
 }
+public struct NeedleF32: Sendable {
+	public var level: Swift.Float
+	@inlinable public init(level: Swift.Float)
+}
 public struct Weighted: Sendable {
 	public var score: Score
 	public var weight: Swift.UInt32
@@ -1756,6 +1760,7 @@ public let WORD: Swift.UInt
 @inlinable nonisolated(nonsending) public func framed(_ future: @escaping @Sendable () async -> Bytes) async throws -> Swift.String
 @inlinable nonisolated(nonsending) public func chunked(_ future: @escaping @Sendable () async -> Bytes) async throws -> Swift.String
 @inlinable nonisolated(nonsending) public func spanned(_ future: @escaping @Sendable () async -> RangeU32) async throws -> Swift.String
+@inlinable nonisolated(nonsending) public func gauged(_ future: @escaping @Sendable () async -> NeedleF32) async throws -> Swift.String
 @inlinable nonisolated(nonsending) public func started<T: Sendable>(_ future: @escaping @Sendable () async throws -> T) async throws -> T
 @inlinable public func starts() -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func labeled<T: Sendable>(_ label: Swift.String, _ future: @escaping @Sendable () async throws -> T) async throws -> T

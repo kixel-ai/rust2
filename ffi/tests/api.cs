@@ -797,6 +797,7 @@ static partial class Script
 		Console.WriteLine("framed " + await api.Lib.Framed(async _ => { await Task.Yield(); return new std.Bytes(new byte[] { 1, 2, 3 }); }));
 		Console.WriteLine("chunked " + await api.Lib.Chunked(_ => Task.FromResult(new std.Bytes(new byte[] { 255, 0 }))));
 		Console.WriteLine("spanned " + await api.Lib.Spanned(async _ => { await Task.Yield(); return new api.RangeU32(3, 7); }));
+		Console.WriteLine("gauged " + await api.Lib.Gauged(async _ => { await Task.Yield(); return new api.NeedleF32(3.25f); }));
 	}
 
 	/// What `within` and its kin make of tasks C# implements: each line as

@@ -1188,7 +1188,8 @@ impl<'a> Gen<'a> {
 	/// `ty`, lowered in an arena of its own, as a call passes a parameter taken by value. A
 	/// failed check aborts, as nothing awaits the setter to throw to.
 	fn setter(&mut self, sig: &Sig, ty: &Type, e: &str) -> String {
-		let set = self.native(sig);
+		let name = format!("{}_set_{}", self.space, self.bare(&sig.name));
+		let set = self.twinned(&name, sig, false);
 		let mut args = vec!["slot".to_string()];
 		let mut pre = Vec::new();
 		if let Some((_, c)) = sig.params.get(1).filter(|_| *ty != Type::Unit) {
@@ -1558,35 +1559,40 @@ impl<'a> Gen<'a> {
 	/// the C function itself, on the isolate's thread, which no call it makes back waits on.
 	fn leaf(&mut self, call: &Sig) -> String {
 		let name = format!("{}_leaf_{}", self.space, self.bare(&call.name));
-		let params: Vec<Ty> = call.params.iter().map(|(_, ty)| ty.clone()).collect();
-		// One passing an `f32` calls the glue's twin of it, which converts its bits.
-		let native = match self.passes_f32(&params, &call.ret) {
-			true => {
-				let decls: Vec<String> = (params.iter().enumerate())
-					.map(|(n, ty)| format!("p{n}: {}", self.crossing(ty)))
-					.collect();
-				let args: Vec<String> = (params.iter().enumerate())
-					.map(|(n, ty)| self.dart_in(ty, &format!("p{n}")))
-					.collect();
-				let body = self.dart_out(
-					&call.ret,
-					&format!("unsafe {{ crate::{}({}) }}", call.name, args.join(", ")),
-				);
-				let ret = self.crossing(&call.ret);
-				let _ = write!(
-					self.glue,
-					"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}({}) -> {ret} {{\n\t{body}\n}}\n\n",
-					decls.join(", "),
-				);
-				let twin = Sig {
-					name: name.clone(),
-					..call.clone()
-				};
-				self.declare(&name, &twin, true)
-			}
-			false => self.declare(&name, call, true),
-		};
+		let native = self.twinned(&name, call, true);
 		self.checked_on(&name, native, call.params.len(), &call.name)
+	}
+
+	/// The `@Native` binding of `call` under `name`, as a leaf call if `leaf`: one passing an
+	/// `f32` calls the glue's twin of it, which converts its bits, as Dart passes them.
+	fn twinned(&mut self, name: &str, call: &Sig, leaf: bool) -> String {
+		let params: Vec<Ty> = call.params.iter().map(|(_, ty)| ty.clone()).collect();
+		if !self.passes_f32(&params, &call.ret) {
+			return self.declare(name, call, leaf);
+		}
+		if !self.natives.contains_key(name) {
+			let decls: Vec<String> = (params.iter().enumerate())
+				.map(|(n, ty)| format!("p{n}: {}", self.crossing(ty)))
+				.collect();
+			let args: Vec<String> = (params.iter().enumerate())
+				.map(|(n, ty)| self.dart_in(ty, &format!("p{n}")))
+				.collect();
+			let body = self.dart_out(
+				&call.ret,
+				&format!("unsafe {{ crate::{}({}) }}", call.name, args.join(", ")),
+			);
+			let ret = self.crossing(&call.ret);
+			let _ = write!(
+				self.glue,
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {name}({}) -> {ret} {{\n\t{body}\n}}\n\n",
+				decls.join(", "),
+			);
+		}
+		let twin = Sig {
+			name: name.to_string(),
+			..call.clone()
+		};
+		self.declare(name, &twin, leaf)
 	}
 
 	/// `native`, declared under `name` with `params` parameters, or on a target its item,

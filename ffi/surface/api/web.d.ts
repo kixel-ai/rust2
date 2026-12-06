@@ -1174,6 +1174,12 @@ export declare function borrowed(text: string): Name;
 export declare function shares(self: Name, other: Name): boolean;
 export declare function rename(self: Name, text: string): void;
 
+// NeedleF32.ts
+import * as std from "@rust2/std";
+export type NeedleF32 = {
+    level: std.f32;
+};
+
 // Node.ts
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
@@ -2110,6 +2116,7 @@ import type { MacrosStreams } from "./MacrosStreams.ts";
 import type { Mark } from "./Mark.ts";
 import type { Measure } from "./Measure.ts";
 import type { Moment } from "./Moment.ts";
+import type { NeedleF32 } from "./NeedleF32.ts";
 import type { NonZeros } from "./NonZeros.ts";
 import type { Note } from "./Note.ts";
 import type { Numbers } from "./Numbers.ts";
@@ -2321,6 +2328,7 @@ export declare function p_fill_2(f: number, w$: number): [boolean, Uint32Array];
 export declare function p_fill_4(f: number, w$: number): [boolean, Uint32Array];
 export declare function p_found_later(f: number, w$: number): [boolean, std.Result<number, IoError>];
 export declare function p_framed(f: number, w$: number): [boolean, string];
+export declare function p_gauged(f: number, w$: number): [boolean, string];
 export declare function p_halved(f: number, w$: number): [boolean, number | undefined];
 export declare function p_labeled(f: number, w$: number): [boolean, unknown];
 export declare function p_level_later(f: number, w$: number): [boolean, std.u64];
@@ -2528,6 +2536,7 @@ export declare function t_Ticket(p: number, v: Ticket): void;
 export declare function t_option_Moment(p: number, v: Moment | undefined): void;
 export declare function v_Counter(slot: number, v$: unknown): void;
 export declare function v_Label(slot: number, v$: unknown): void;
+export declare function v_Needle_f32(slot: number, v$: unknown): void;
 export declare function v_box_range_u32(slot: number, v$: unknown): void;
 export declare function v_bytes(slot: number, v$: unknown): void;
 export declare function v_result_Point_Error(slot: number, v$: unknown): void;
@@ -2577,6 +2586,7 @@ export declare function w_LongArray(p: number, v: LongArray): void;
 export declare function w_Loose(p: number, v: Loose): void;
 export declare function w_Measure(p: number, v: Measure): void;
 export declare function w_Moment(p: number, v: Moment): void;
+export declare function w_Needle_f32(p: number, v: NeedleF32): void;
 export declare function w_NonZeros(p: number, v: NonZeros): void;
 export declare function w_Note(p: number, v: Note): void;
 export declare function w_Numbers(p: number, v: Numbers): void;
@@ -2838,6 +2848,7 @@ import type { MacrosStreams } from "./MacrosStreams.ts";
 import type { Mark } from "./Mark.ts";
 import type { Moment } from "./Moment.ts";
 import type { Name } from "./Name.ts";
+import type { NeedleF32 } from "./NeedleF32.ts";
 import type { NonZeros } from "./NonZeros.ts";
 import type { Note } from "./Note.ts";
 import type { OptIn } from "./OptIn.ts";
@@ -3038,6 +3049,7 @@ export declare function spanned(future: Promise<{
     start: number;
     end: number;
 }>): std.Call<string>;
+export declare function gauged(future: Promise<NeedleF32>): std.Call<string>;
 export declare function started<T>(future: Promise<T>): std.Call<T>;
 export declare function starts(): number;
 export declare function labeled<T>(label: string, future: Promise<T>): std.Call<T>;

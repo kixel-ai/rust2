@@ -1220,6 +1220,12 @@ export declare function borrowed(text: string): Name;
 export declare function shares(self: Name, other: Name): boolean;
 export declare function rename(self: Name, text: string): void;
 
+// NeedleF32.ts
+import * as std from "@rust2/std";
+export type NeedleF32 = {
+    level: std.f32;
+};
+
 // Node.ts
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
@@ -2157,6 +2163,7 @@ import type { MacrosStreams } from "./MacrosStreams.ts";
 import type { Mark } from "./Mark.ts";
 import type { Moment } from "./Moment.ts";
 import type { Name } from "./Name.ts";
+import type { NeedleF32 } from "./NeedleF32.ts";
 import type { NonZeros } from "./NonZeros.ts";
 import type { Note } from "./Note.ts";
 import type { OptIn } from "./OptIn.ts";
@@ -2356,6 +2363,7 @@ export declare function spanned(future: Promise<{
     start: number;
     end: number;
 }>): std.Call<string>;
+export declare function gauged(future: Promise<NeedleF32>): std.Call<string>;
 export declare function started<T>(future: Promise<T>): std.Call<T>;
 export declare function starts(): number;
 export declare function labeled<T>(label: string, future: Promise<T>): std.Call<T>;
