@@ -105,14 +105,18 @@ pub fn check(workspace: &Workspace, baselines: &Baselines, crates: &[&Crate]) ->
 		let (current, published) = (&current[&krate.name], &published[&krate.name]);
 		let mut breaks = semver_checks(&published.json, &current.json)
 			.with_context(|| format!("running cargo-semver-checks on {}", krate.name))?;
-		// Spans name files from each side's workspace root; make them crate-relative.
+		// Spans name files from each side's workspace root; make them crate-relative, with `/`
+		// separators on every host.
 		let prefixes = [
-			base.dir.strip_prefix(baselines.root()).ok(),
-			krate.dir.strip_prefix(&workspace.root).ok(),
+			crate::detect::relative(baselines.root(), &base.dir).ok(),
+			crate::detect::relative(&workspace.root, &krate.dir).ok(),
 		];
 		for item in breaks.iter_mut().flat_map(|b| &mut b.items) {
-			for prefix in prefixes.iter().flatten().filter(|p| !p.as_os_str().is_empty()) {
-				*item = item.replace(&format!(" {}/", prefix.display()), " ");
+			if cfg!(windows) {
+				*item = item.replace('\\', "/");
+			}
+			for prefix in prefixes.iter().flatten().filter(|p| !p.is_empty()) {
+				*item = item.replace(&format!(" {prefix}/"), " ");
 			}
 		}
 		breaks.extend(

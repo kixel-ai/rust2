@@ -162,7 +162,18 @@ impl Repo<'_> {
 			krate.name,
 			String::from_utf8_lossy(&output.stderr)
 		);
-		Ok(String::from_utf8(output.stdout)?.lines().map(str::to_string).collect())
+		// Cargo lists with the host's separator; the archive and Git use `/`.
+		let listed = String::from_utf8(output.stdout)?;
+		Ok(listed
+			.lines()
+			.map(|line| {
+				if cfg!(windows) {
+					line.replace('\\', "/")
+				} else {
+					line.to_string()
+				}
+			})
+			.collect())
 	}
 
 	/// Detect what changed in `krate` since `baseline`, published at `version`.
@@ -190,19 +201,22 @@ impl Repo<'_> {
 				&& (!copied.contains(f) || (compiled.contains(f) && krate.dir.join(f).is_file()))
 		};
 		for inner in baseline.files.iter().filter(|f| shipped_code(f)) {
+			// Windows refuses to read a directory as access denied, not `IsADirectory`.
+			if krate.dir.join(inner).is_dir() {
+				files.insert(inner.clone());
+				continue;
+			}
 			match std::fs::read(krate.dir.join(inner)) {
 				Ok(now) => {
 					if now != std::fs::read(baseline.dir.join(inner))? {
 						files.insert(inner.clone());
 					}
 				}
-				// Gone, or replaced by a directory, or under a directory a file replaced.
+				// Gone, or under a directory a file replaced.
 				Err(e)
 					if matches!(
 						e.kind(),
-						std::io::ErrorKind::NotFound
-							| std::io::ErrorKind::IsADirectory
-							| std::io::ErrorKind::NotADirectory
+						std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
 					) =>
 				{
 					files.insert(inner.clone());

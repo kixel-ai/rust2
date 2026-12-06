@@ -27,7 +27,7 @@ pub fn git(dir: &Path, args: &[&str]) -> Result<String> {
 pub fn toplevel(dir: &Path) -> Result<PathBuf> {
 	let top = git(dir, &["rev-parse", "--show-toplevel"])
 		.with_context(|| format!("{} is not in a git repository", dir.display()))?;
-	Ok(std::fs::canonicalize(top.trim())?)
+	Ok(dunce::canonicalize(top.trim())?)
 }
 
 /// The commit `rev` names.

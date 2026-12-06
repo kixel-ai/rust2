@@ -18,6 +18,7 @@ allow_attributes_without_reason = "warn"
 
 [dependencies]
 anyhow = "1.0.105"
+dunce = "1.0.5"
 flate2 = "1.1.11"
 semver = { version = "1.0.28", features = ["serde"] }
 serde = { version = "1.0.229", features = ["derive"] }

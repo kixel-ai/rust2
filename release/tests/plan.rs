@@ -196,15 +196,35 @@ impl Fixture {
 	}
 }
 
-fn executable(fixture: &Fixture, script: &str) {
-	let path = fixture.root.join(script);
-	let mut permissions = std::fs::metadata(&path).unwrap().permissions();
-	std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
-	std::fs::set_permissions(&path, permissions).unwrap();
+/// A stub program at `path`: the `sh` script on Unix, and on Windows, which runs no script by
+/// its shebang, the batch file. Returns the path that runs it, relative to the fixture root.
+fn tool(fixture: &Fixture, path: &str, sh: &str, cmd: &str) -> String {
+	if cfg!(windows) {
+		let path = format!("{path}.cmd");
+		fixture.edit(&path, &cmd.replace('\n', "\r\n"));
+		return path;
+	}
+	fixture.edit(path, sh);
+	#[cfg(unix)]
+	{
+		let path = fixture.root.join(path);
+		let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+		std::os::unix::fs::PermissionsExt::set_mode(&mut permissions, 0o755);
+		std::fs::set_permissions(&path, permissions).unwrap();
+	}
+	path.into()
 }
 
 /// An outer wrapper that probes whatever it wraps as a compiler first, as sccache does.
-const PROBE: &str = "#!/bin/sh\n\"$1\" -vV > /dev/null || exit 1\nexec \"$@\"\n";
+fn probe(fixture: &Fixture) -> PathBuf {
+	fixture.root.join(tool(
+		fixture,
+		"tools/probe",
+		"#!/bin/sh\n\"$1\" -vV > /dev/null || exit 1\nexec \"$@\"\n",
+		// `call`, since control never returns from a batch file `wrap` run without it.
+		"@call \"%~1\" -vV > nul || exit /b 1\n@%*\n",
+	))
+}
 
 fn write(path: &Path, text: &str) {
 	std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -1647,9 +1667,7 @@ fn baseline_builds_under_target_rustflags_and_chatty_macros() {
 	fixture.edit("beta/src/lib.rs", "pub fn g() {\n    alpha::f()\n}\npub fn h() {}\n");
 	fixture.commit("fix: quiet", "");
 	// Lints are capped through no other workspace wrapper, under an outer one that probes it.
-	fixture.edit("tools/probe", PROBE);
-	executable(&fixture, "tools/probe");
-	let probe = fixture.root.join("tools/probe");
+	let probe = probe(&fixture);
 	let plan = fixture
 		.run_with(|command| {
 			command
@@ -1684,17 +1702,17 @@ fn baseline_keeps_the_configured_workspace_wrapper() {
 	);
 	// A configured workspace wrapper supplies a cfg the published alpha needs to compile, and an
 	// outer wrapper probes whatever it wraps as a compiler first, as sccache does.
-	fixture.edit(
-		".cargo/config.toml",
-		"[build]\nrustc-workspace-wrapper = \"tools/wrap\"\n",
-	);
-	fixture.edit(
+	let wrap = tool(
+		&fixture,
 		"tools/wrap",
 		"#!/bin/sh\ncase \"$1\" in -*) exec rustc \"$@\" ;; esac\nexec \"$@\" --cfg fixture_wrapped\n",
+		"@echo off\nset \"first=%~1\"\nif \"%first:~0,1%\" == \"-\" goto rustc\n%* --cfg fixture_wrapped\nexit /b %errorlevel%\n:rustc\nrustc %*\n",
 	);
-	fixture.edit("tools/probe", PROBE);
-	executable(&fixture, "tools/wrap");
-	executable(&fixture, "tools/probe");
+	let probe = probe(&fixture);
+	fixture.edit(
+		".cargo/config.toml",
+		&format!("[build]\nrustc-workspace-wrapper = \"{wrap}\"\n"),
+	);
 	fixture.edit(
 		"alpha/src/lib.rs",
 		"#[cfg(not(any(doc, fixture_wrapped)))]\ncompile_error!(\"built without the workspace wrapper\");\npub fn f() {}\n",
@@ -1708,7 +1726,6 @@ fn baseline_keeps_the_configured_workspace_wrapper() {
 	);
 	fixture.edit("beta/src/lib.rs", "pub fn g() {\n    alpha::f()\n}\npub fn h() {}\n");
 	fixture.commit("fix: more", "");
-	let probe = fixture.root.join("tools/probe");
 	let plan = fixture
 		.run_with(|command| {
 			// The configuration's wrapper, not one from the environment, as the test runner sets.
@@ -1791,13 +1808,24 @@ fn breaking_merge_counts_only_against_its_first_parent() {
 
 #[test]
 fn non_utf8_path_outside_the_workspace_is_ignored() {
-	use std::os::unix::ffi::OsStrExt;
 	let fixture = pair();
-	let name = std::ffi::OsStr::from_bytes(b"assets/\xffname");
-	write(&fixture.root.join(name), "data\n");
-	fixture.commit("chore: add an asset", "");
+	// Staged through Git's plumbing, since Windows has no file name that isn't Unicode.
+	let blob = fixture.git(&["hash-object", "-w", "alpha/src/lib.rs"]);
+	let mut index = Command::new("git")
+		.arg("-C")
+		.arg(&fixture.root)
+		.args(["update-index", "--index-info"])
+		.stdin(std::process::Stdio::piped())
+		.spawn()
+		.unwrap();
+	let entry = [b"100644 ", blob.trim().as_bytes(), b"\tassets/\xffname\n"].concat();
+	std::io::Write::write_all(&mut index.stdin.take().unwrap(), &entry).unwrap();
+	assert!(index.wait().unwrap().success());
+	fixture.git(&["commit", "-q", "-m", "chore: add an asset"]);
+	// Staged by name, since the asset has no file to keep `git add -A` from deleting it.
 	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
-	fixture.commit("fix(alpha): edge", "");
+	fixture.git(&["add", "alpha/src/lib.rs"]);
+	fixture.git(&["commit", "-q", "-m", "fix(alpha): edge"]);
 	expect(
 		&fixture.plan(),
 		&[("alpha", "0.1.1", "patch"), ("beta", "0.1.0", "none")],

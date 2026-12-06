@@ -78,7 +78,7 @@ impl Fixture {
 			),
 		);
 		for (name, version, tail) in crates {
-			let tail = tail.replace("{ext}", &format!("file://{}", ext.display()));
+			let tail = tail.replace("{ext}", &file_url(&ext));
 			write(
 				&repo.join(name).join("Cargo.toml"),
 				&format!(
@@ -107,9 +107,9 @@ while read -r old new ref; do
 	echo "tag $tag" >> {log}
 done
 "#,
-				reject = fixture.reject.display(),
-				index = fixture.index.display(),
-				log = fixture.log.display(),
+				reject = slashed(&fixture.reject),
+				index = slashed(&fixture.index),
+				log = slashed(&fixture.log),
 			),
 		);
 		#[cfg(unix)]
@@ -352,6 +352,16 @@ fn git_in(dir: &Path, args: &[&str]) -> String {
 		String::from_utf8_lossy(&output.stderr)
 	);
 	String::from_utf8(output.stdout).unwrap()
+}
+
+/// `path` with `/` separators, which `bash` reads unquoted and a URL takes on every host.
+fn slashed(path: &Path) -> String {
+	path.to_str().unwrap().replace('\\', "/")
+}
+
+/// The `file:` URL of the absolute `path`, such as `file:///C:/dir` on Windows.
+fn file_url(path: &Path) -> String {
+	format!("file:///{}", slashed(path).trim_start_matches('/'))
 }
 
 fn write(path: &Path, text: &str) {
@@ -1633,7 +1643,7 @@ fn run_never_forces_over_a_concurrent_push() {
 		&base.join("gate.sh"),
 		&format!(
 			"git -C {} push -q origin HEAD:main 2>/dev/null; true\n",
-			other.display()
+			slashed(&other)
 		),
 	);
 	let err = mock.run(&fixture, &[]).unwrap_err();

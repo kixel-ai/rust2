@@ -9,6 +9,7 @@ On a Windows host with `mise`, `mise install` at the repository root gets every 
 - Add a Windows-only mise config at the root. One option is `mise.windows.toml` selected by `MISE_ENV=windows`; plain `mise.toml` with an `os` filter per tool is another. Pick whichever keeps a Linux mise user's `cd` inert, and note the choice in the PR. Its `[env]` sets `RUST2_TOOLS=mise`, which [dispatch](/quest/m0/windows-checks/dispatch.md) reads to know it runs inside the pinned environment.
 - Pin what `just ci` and the module recipes call, at the versions `nix develop` prints, preferring mise core tools, then aqua or GitHub-release backends, then `npm:`, `pipx:` or `cargo:` backends. Use mise's lockfile with checksums.
   - lint: actionlint, shfmt (WinGet's 3.15.0 reformats `sh/dispatch.sh` differently from the flake's), shellcheck and taplo.
+  - release: cargo-semver-checks, which `releaseTools` gives the dev shell and the release plan tests run.
   - quest, at `flake.lock`'s revision. The host's 0.36.0 flags every `.claude/skills` stub that 0.37.0 wrote.
   - Python, so that `python3` resolves to the pin rather than the Windows Store stub. Also mypy and pyright, plus the free-threaded and 3.15 interpreters the ffi Python lanes read by env var.
   - Node, TypeScript (`tsc`), esbuild, Deno, Bun and wasm-bindgen-cli 0.2.129.
