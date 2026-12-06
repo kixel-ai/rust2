@@ -11,12 +11,11 @@ every version `release` holds that its registry or tag lacks.
 
 - `std.yml` gains `push: branches: [release]` and keeps `workflow_dispatch`. Every job runs only
   on `refs/heads/release` and skips a version already published, as now. Under
-  [the freeze](/quest/m1/release-branch/freeze.md), any `release` commit holding a version holds
+  [the freeze](/CONTRIBUTING.md#releases), any `release` commit holding a version holds
   the same contents, so publishing from the pushed commit is exact, including a C, Dart, Go, or
   NuGet version an earlier run skipped.
-- `kla.yml` moves from `main` pushes touching `kla/Cargo.toml` to every push to `release` plus
-  dispatch, publishing when crates.io lacks `kla`'s version. This retires the last path that
-  releases on a merge to `main`.
+- `kla.yml` moves from dispatch on `main` to every push to `release` plus dispatch there,
+  publishing when crates.io lacks `kla`'s version.
 - Change the `release` environment's deployment policy from `main` to `release`. Its trusted
   publishers (crates.io for `rust2-std` and `kla`, nuget.org, npm, PyPI) name the workflow file and
   environment, which stay, so none is registered again; check each registry's configuration
@@ -32,7 +31,3 @@ promotion that carries this change, which is a maintainer's first cut. Verify be
 dispatch of `std.yml` on `main` stops at the environment before any step runs. After the first
 cut, confirm each job published or skipped its version and that every registry serves what
 `release` holds.
-
-## Required
-
-- [Freeze](/quest/m1/release-branch/freeze.md) - no PR can change a version while it publishes

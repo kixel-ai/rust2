@@ -52,7 +52,7 @@ impl Fixture {
 		std::fs::create_dir_all(&fixture.dl).unwrap();
 		write(
 			&fixture.index.join("config.json"),
-			&json!({"dl": format!("file://{}/{{crate}}-{{version}}.crate", fixture.dl.display())}).to_string(),
+			&json!({"dl": format!("{}/{{crate}}-{{version}}.crate", file_url(&fixture.dl))}).to_string(),
 		);
 		write(&fixture.log, "");
 		write(&fixture.reject, "");
@@ -79,7 +79,7 @@ impl Fixture {
 			),
 		);
 		for (name, version, tail) in crates {
-			let tail = tail.replace("{ext}", &format!("file:///{}", slashed(&ext).trim_start_matches('/')));
+			let tail = tail.replace("{ext}", &file_url(&ext));
 			write(
 				&repo.join(name).join("Cargo.toml"),
 				&format!(
@@ -359,6 +359,11 @@ fn git_in(dir: &Path, args: &[&str]) -> String {
 /// `path` with `/` separators, as file URLs and the origin's shell hook need on Windows too.
 fn slashed(path: &Path) -> String {
 	path.display().to_string().replace('\\', "/")
+}
+
+/// The `file:` URL of the absolute `path`, such as `file:///C:/dir` on Windows.
+fn file_url(path: &Path) -> String {
+	format!("file:///{}", slashed(path).trim_start_matches('/'))
 }
 
 fn write(path: &Path, text: &str) {
@@ -1537,11 +1542,7 @@ fn run_publishes_a_breaking_release_planned_past_an_untrusted_record() {
 	fixture.publish_by_hand();
 	// A promotion claims a patch release, but drops alpha's API and is no bot's release commit.
 	let head = fixture.git(&["rev-parse", "HEAD"]).trim().to_string();
-	fixture.edit(
-		"alpha/src/lib.rs",
-		"pub fn g() {}
-",
-	);
+	fixture.edit("alpha/src/lib.rs", "pub fn g() {}\n");
 	fixture.edit(
 		".rust2-release.json",
 		&json!({"base_sha": head, "crates": [{"name": "alpha", "version": "0.1.1"}]}).to_string(),
@@ -1593,11 +1594,7 @@ fn run_distrusts_a_record_landed_through_a_pull_request() {
 	// A rebase merge keeps a commit's author, so the bot's name on a record proves nothing once a
 	// pull request into the branch landed it.
 	let base = fixture.git(&["rev-parse", "HEAD"]).trim().to_string();
-	fixture.edit(
-		"alpha/src/lib.rs",
-		"pub fn f() { let _ = 1; }
-",
-	);
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
 	fixture.edit(
 		".rust2-release.json",
 		&json!({"base_sha": base, "crates": [{"name": "alpha", "version": "0.1.1"}]}).to_string(),

@@ -1,10 +1,8 @@
 name: kla
 
+# Publishes kla when a maintainer dispatches it on main, never on a merge, so main can bump kla
+# without releasing it until a cut.
 on:
-  push:
-    branches: [main]
-    paths:
-      - kla/Cargo.toml
   workflow_dispatch:
 
 permissions:
