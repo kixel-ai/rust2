@@ -79,7 +79,13 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 						}
 						("ptr", "cast" | "cast_const" | "cast_mut") => {
 							if needed.contains(&Some(dest)) {
-								let source = self.pointer_input(&args.first()?.node)?;
+								let operand = &args.first()?.node;
+								let from = operand.ty(&self.mir.local_decls, self.tcx);
+								let to = self.mir.local_decls[dest].ty;
+								if self.erases_comparison_pointee(from, to) {
+									return None;
+								}
+								let source = self.pointer_input(operand)?;
 								for local in needed.iter_mut().filter(|l| **l == Some(dest)) {
 									*local = source;
 								}
@@ -107,6 +113,12 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 			}
 		}
 		None
+	}
+
+	/// Erasure can hide an incomparable place or equate an object and a field at its start.
+	fn erases_comparison_pointee(&self, from: ty::Ty<'tcx>, to: ty::Ty<'tcx>) -> bool {
+		matches!((from.kind(), to.kind()), (ty::RawPtr(from, _), ty::RawPtr(to, _))
+			if self.b.t.identity_pointee(*to) && !self.b.t.identity_pointee(*from))
 	}
 
 	/// A compiler temporary with a single definition. A source binding stores its pointer.
@@ -155,8 +167,12 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 					_,
 				),
 				op,
-				_,
-			) if op.ty(&self.mir.local_decls, self.tcx).is_raw_ptr() => self.pointer_input(op),
+				to,
+			) if op.ty(&self.mir.local_decls, self.tcx).is_raw_ptr()
+				&& !self.erases_comparison_pointee(op.ty(&self.mir.local_decls, self.tcx), *to) =>
+			{
+				self.pointer_input(op)
+			}
 			_ => None,
 		}
 	}

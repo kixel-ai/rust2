@@ -144,7 +144,7 @@ crate translation reaches is refused, and so are two versions of one crate it re
 | `AtomicU32` and the others of `bool` and integers, `AtomicPtr<T>` | `rs.Atomic<T>`, the `rs.Place` of its value; an `atomic::Ordering` is its discriminant, and one an operation can't take panics as std's does. `AtomicPtr` supports load, store, and swap. A spin-wait's `hint::spin_loop` and `thread::yield_now` do nothing, as neither promises anything observable |
 | `async fn` | a function returning `rs.Future<T>`: a class of its own, its coroutine's state machine |
 | async closure | a closure returning the future of each call, with what makes the future of a call that consumes it if it owns a value that drops and `Fn` or `FnMut` call it |
-| `Poll<T>`, `Waker`, `Context`, `RawWaker`, `RawWakerVTable` | `T \| typeof rs.Pending`; `T \| rs.OuterPending` where `T` can already be pending, as `Poll<Poll<u8>>` can, so `Ready(Pending)` keeps apart from `Pending`; `rs.Waker`, which is also the context, and whose `data` and `vtable` are its identity, which `Waker::data`, `Waker::vtable`, and `will_wake` read, and `clone_from` keeps where the waker it has `will_wake` the source; `rs.RawWaker` and `rs.WakerVTable`, records of their fields under std's names, compared by their derived `==` |
+| `Poll<T>`, `Waker`, `Context`, `RawWaker`, `RawWakerVTable` | `T \| typeof rs.Pending`, or `T \| rs.OuterPending` where `T` can already be pending. `rs.Waker` is also the context. Its `data` and `vtable` form the identity that `will_wake` compares and `clone_from` preserves for equivalent wakers. `rs.RawWaker` and `rs.WakerVTable` store std's fields. Vtables compare their functions by `==`. |
 | `pin!(x)`, `poll_fn(f)`, `future::pending()`, `future::ready(v)` | `x`; `rs.PollFn`, which drops `f` with itself; `rs.NEVER`, which every `Pending` is; `rs.Ready`, whose first poll or `into_inner` takes `v` and a later one panics, and which drops `v` with itself unless one took it |
 | `Box::pin(x)`, `dyn Future<Output = T>` | `x`; `rs.Future<T>`: an `async` body or std's future as it is, and another future as an `rs.DynFuture` over its `poll`, which drops it with itself unless borrowed |
 | `bytes::Bytes` | `rs.ByteSlice`, as `&[u8]` is: its clones and slices share bytes that never change |
@@ -395,19 +395,6 @@ An iterator over a slice, array, or `Vec`, or a small range, that only its `next
 moves into other variables read steps in place, not one moved into a field, as an `async`
 block's is when held across an `.await`, as two variables: the array and an index into it, or the
 range's bounds, with no `rs.Iter` made.
-A chain of `map`, `filter`, `enumerate`, and `zip` over a slice's, a `Vec`'s, or a range's
-iterator, or the `rev` of one, whose items drop nothing JS sees, fuses into the loop that
-reads it: `count`, `any`, `all`, `fold`, `sum`, `product`, `for_each`, `find`, `position`,
-or a `for` loop, each adaptor's step written inline, with the leaves still `rs.Iter`s and
-only their `next` called, so no adaptor object is made between them. A closure whose body
-is one expression is written in place of its call, in a `for` loop only where each variable
-it names is still the one it names where the chain is made, and a `zip`'s or an
-`enumerate`'s pair reaches the consumer or the loop's body as its parts, made into an array
-only where the tuple is read whole. A `for` loop leaves where the chain ends, testing for
-the end once. It calls each closure, and reads each side of a `zip`, in std's order, as the
-runtime does, a `zip` read by index or folded by its size hint included, so a chain whose
-consumer stops early or panics partway leaves what Rust's does. A chain read any other
-way, such as one returned, or read from the back or by `nth`, is the runtime's.
 The crate's own `impl Iterator` returns `rs.DONE` from its `next` too, and joins
 std's adaptors through `rs.iterFrom`, which calls its own `size_hint`, `next_back`, `len`, `nth`, and `nth_back`,
 and of one it owns, not borrows by `&mut` or boxes, its own `fold`, `rfold`, `count`, `last`,
@@ -827,9 +814,12 @@ of them:
   `get_many_mut`, `extract_if`, and `try_reserve`, whose error is hashbrown's own. hashbrown's `DefaultHashBuilder` and
   `DefaultHasher` are std's `RandomState` and `DefaultHasher`: foldhash's state is seeded
   at random as std's is, so which hash a key gets is never observable, through
-  `hashlink`'s default too, a crate's own `Hasher` over hashbrown's. Nothing of hashbrown
-  translates, so `hashlink`, which keeps its entries in a `HashTable`, translates over the
-  runtime's.
+  `hashlink`'s default too, a crate's own `Hasher` over hashbrown's.
+- hashlink's `LinkedHashMap`, `LinkedHashSet`, and `LruCache` use a runtime hash index with
+  linked entries. The mapped operations preserve iteration order, eviction, and the
+  order of drops.
+- arrayvec's `ArrayString` uses the runtime's checked string storage with a fixed byte
+  capacity. The mapped operations preserve its UTF-8 checks, capacity errors, and panics.
 - smallvec's `SmallVec<[T; N]>` is the `rs.Vec<T>` a `Vec<T>` is, whose `cap` is smallvec's
   capacity while it spilled and 0 while it holds its items inline. `rs/smallvec.ts` reads
   and sets it as smallvec's own code does, for each method that reads or sets it: `spilled`,
@@ -1228,8 +1218,9 @@ Raw-pointer dereference and arithmetic, pointer addresses, byte reinterpretation
 and explicit `std::alloc` operations fail translation at their spans. Pointer comparisons
 also fail at their spans unless both pointers are made in the comparing body and only
 storage markers, shared borrows, temporary copies, bounds checks, or allow-listed pure
-standard-library accessors intervene. This excludes stored pointers, comparisons of raw
-pointer or `NonNull` elements, and `AtomicPtr` compare-exchange. Bind both references
+standard-library accessors intervene. This excludes stored pointers, pointers erased
+from another pointee type to `()`, comparisons of raw pointer or `NonNull` elements,
+and `AtomicPtr` compare-exchange. Bind both references
 first, then compare their addresses. See [the unsafe policy](/quest/m3/README.md).
 
 Trait objects of a trait
@@ -1324,9 +1315,9 @@ so adding, removing, or reordering a case changes no other case's inputs.
   impls, beside values that drop inside std's types. Its caller is hand-written TS (`tests/task.ts`): a FIFO executor that runs a
   script of spawns, sends, polls, and drops, and logs every poll, wake, and drop, as the
   fixture's native executor does. The logs must match byte for byte.
-- `stock` calls `bytes`, `hashbrown`, `rand`, `smallvec`, and `tracing` with no config, `hashlink`
-  over `hashbrown`, `rangemap` over std's B-tree, and arrayvec's `ArrayString` over raw
-  pointers, against native Rust, whose
+- `stock` calls `bytes`, `hashbrown`, `rand`, `smallvec`, `tracing`, `hashlink`, `rangemap`,
+  and arrayvec's `ArrayString` with no config. It compares the resulting runtime mappings
+  and the translated `rangemap` implementation over std's B-tree against native Rust, whose
   `rand::rng()` reads the fixture's own getrandom backend on wasm32. It checks `Bytes`'s
   slices and panics, how each is made and printed, that no event evaluates a field, and
   that each random value is in its range, every value of a small range drawn. It splits,

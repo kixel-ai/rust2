@@ -93,8 +93,7 @@ pub(crate) fn is_stock_crate(tcx: TyCtxt<'_>, krate: CrateNum) -> bool {
 	)
 }
 
-/// Whether `krate` is one of these crates of which nothing translates: `rand`, whose
-/// generators would have to be its own, and `hashbrown`, whose tables are the runtime's.
+/// Whether only runtime mappings support the crate's generators or hash collections.
 pub(crate) fn is_opaque_crate(tcx: TyCtxt<'_>, krate: CrateNum) -> bool {
 	matches!(tcx.crate_name(krate).as_str(), "hashbrown" | "hashlink" | "rand")
 }
@@ -351,7 +350,7 @@ pub(crate) fn call<'tcx>(
 				(owner.as_str(), name.as_str()),
 				("Default", "default") | ("IntoIterator", "into_iter")
 			) {
-		return Ok(super::collections::hashlink(b, call, &owner, &name, args));
+		return Ok(super::collections::hashlink(b, call, &owner, &name, args, out));
 	}
 	if is_stock(tcx, call.def_id) && tcx.crate_name(call.def_id.krate).as_str() != "arrayvec" {
 		return Ok(match tcx.crate_name(call.def_id.krate).as_str() {

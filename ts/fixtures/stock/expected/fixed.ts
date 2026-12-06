@@ -2,6 +2,7 @@
 
 import * as rs from "./rs.ts";
 import { copy$arrayvec_ArrayString_12, copy$arrayvec_CapacityError_ref_str } from "./lib.ts";
+import { push$arrayvec_ArrayString_12 as array_string_push$arrayvec_ArrayString_12, writeChar$fmt_Write_arrayvec_ArrayString_12, writeStr$fmt_Write_arrayvec_ArrayString_12 } from "./arrayvec/array_string.ts";
 import * as CapacityError from "./arrayvec/errors.CapacityError.ts";
 import { mapOr$07w9wo5 as option_mapOr$07w9wo5 } from "./core/option.ts";
 
@@ -156,16 +157,24 @@ export function copies(data: rs.ByteSlice, out: rs.ByteVec): void {
 		rs.resultUnwrap(_13, (value: CapacityError.CapacityError<rs.char>, f: rs.Formatter) => CapacityError.fmt$fmt_Debug_char(value, f));
 	}
 	const copy: rs.String = copy$arrayvec_ArrayString_12(original);
-	rs.arrayStringPushStr(original, "é", { file: "ts/fixtures/stock/src/fixed.rs", line: 51, col: 14 });
+	array_string_push$arrayvec_ArrayString_12(original, 233, { file: "ts/fixtures/stock/src/fixed.rs", line: 51, col: 14 });
 	rs.arrayStringPushStr(copy, "😀", { file: "ts/fixtures/stock/src/fixed.rs", line: 52, col: 10 });
-	const _32: rs.u8 = original.len & 0xff;
-	rs.byteVecPush(out, _32);
-	const _37: string = original.v;
-	const _36: rs.ByteSlice = rs.stringAsBytes(_37);
-	rs.byteVecExtendFromSlice(out, _36);
-	const _41: string = copy.v;
-	const _40: rs.ByteSlice = rs.stringAsBytes(_41);
-	rs.byteVecExtendFromSlice(out, _40);
+	const _34: rs.Result<undefined, rs.FmtError> = writeChar$fmt_Write_arrayvec_ArrayString_12(original, 97);
+	const _32: boolean = _34.ok;
+	const _31: rs.u8 = _32 ? 1 : 0;
+	rs.byteVecPush(out, _31);
+	const _40: rs.Result<undefined, rs.FmtError> = writeStr$fmt_Write_arrayvec_ArrayString_12(copy, "b");
+	const _38: boolean = _40.ok;
+	const _37: rs.u8 = _38 ? 1 : 0;
+	rs.byteVecPush(out, _37);
+	const _44: rs.u8 = original.len & 0xff;
+	rs.byteVecPush(out, _44);
+	const _49: string = original.v;
+	const _48: rs.ByteSlice = rs.stringAsBytes(_49);
+	rs.byteVecExtendFromSlice(out, _48);
+	const _53: string = copy.v;
+	const _52: rs.ByteSlice = rs.stringAsBytes(_53);
+	rs.byteVecExtendFromSlice(out, _52);
 }
 
 //# sourceMappingURL=fixed.ts.map

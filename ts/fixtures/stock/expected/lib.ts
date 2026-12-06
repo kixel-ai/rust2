@@ -30,6 +30,10 @@ export function copy$arrayvec_ArrayString_12(v: rs.String): rs.String {
 	return rs.objectCopy(v);
 }
 
+export function copy$arrayvec_CapacityError_char(v: CapacityError.CapacityError<rs.char>): CapacityError.CapacityError<rs.char> {
+	return new CapacityError.CapacityError(v.element);
+}
+
 export function copy$arrayvec_CapacityError_ref_str(v: CapacityError.CapacityError<string>): CapacityError.CapacityError<string> {
 	return new CapacityError.CapacityError(v.element);
 }

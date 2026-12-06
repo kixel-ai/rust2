@@ -1,5 +1,5 @@
 //! `hashbrown`'s tables, which translation maps to the runtime's map as it maps std's, and
-//! `hashlink`'s, which translate from their source over a `HashTable`. A hash table's
+//! `hashlink`'s linked collections, which the runtime also maps. A hash table's
 //! iteration order is unspecified, so only what does not depend on it is written, but a
 //! linked map's order is its own, and written as it is, read from either end.
 
@@ -429,6 +429,10 @@ pub fn linked(data: &[u8], out: &mut Vec<u8>) {
 		put(out, m.len());
 		out.push(u8::from(m.capacity() >= m.len()));
 	}
+	for (key, value) in &m {
+		put(out, usize::from(*key));
+		put(out, *value as usize);
+	}
 	while let Some((k, v)) = m.pop_front() {
 		put(out, usize::from(k));
 		put(out, v as usize);
@@ -436,6 +440,38 @@ pub fn linked(data: &[u8], out: &mut Vec<u8>) {
 	while let Some((k, v)) = named.pop_front() {
 		out.extend_from_slice(k.as_bytes());
 		put(out, v as usize);
+	}
+	out.push(u8::from(m.is_empty()));
+	let n = data.first().copied().unwrap_or(1);
+	let shared = Arc::new(n);
+	let captured = shared.clone();
+	let mut edit = move |_: &String, value: &mut [u8; 2]| {
+		value[0] ^= *captured;
+		true
+	};
+	let mut arrays = LinkedHashMap::new();
+	arrays.insert("key".to_owned(), [n, n ^ 1]);
+	arrays.retain(&mut edit);
+	out.push(Arc::strong_count(&shared) as u8);
+	if let Some((_, value)) = arrays.front() {
+		out.push(value[0]);
+	}
+	if let Some(value) = arrays.to_back("key") {
+		value[1] ^= n;
+	}
+	if let Some(value) = arrays.remove("key") {
+		out.extend(value);
+	}
+	let mut cache = LruCache::new_unbounded();
+	out.push(u8::from(cache.capacity() == usize::MAX && cache.is_empty()));
+	cache.set_capacity(2);
+	cache.insert(1u8, n);
+	cache.insert(2u8, n ^ 1);
+	cache.insert(3u8, n ^ 2);
+	put(out, cache.len());
+	put(out, cache.capacity());
+	if let Some((key, value)) = cache.remove_lru() {
+		out.extend([key, value]);
 	}
 }
 

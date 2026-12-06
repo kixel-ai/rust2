@@ -322,8 +322,6 @@ struct Pending {
 	parts: Option<Vec<(Expr, bool)>>,
 	/// The names it reads, which an assignment to must not pass it.
 	reads: Vec<String>,
-	/// Whether it is a `Copy` aggregate read from where it could change, which only an
-	/// argument may share: emitted on its own, it is copied.
 	/// Whether it is an aggregate's part, with no variable of its own until emitted.
 	decl: bool,
 	/// Whether reading it again, wherever and however often, reads the same.
@@ -359,6 +357,7 @@ pub(crate) struct Fx<'m, 'b, 'a, 'tcx> {
 	raw_bytes: FxHashSet<Local>,
 	/// The incoming name of a parameter held in addressable storage.
 	address_params: FxHashMap<Local, String>,
+	/// Locals whose addressable storage holds a JS value behind a `v` field.
 	boxed_locals: FxHashSet<Local>,
 	/// The names of locals whose own value nothing changes: a tuple, array, or enum or
 	/// struct of their own, never changed in place nor borrowed, so a call can't change
@@ -428,9 +427,6 @@ pub(crate) struct Fx<'m, 'b, 'a, 'tcx> {
 	/// Temporaries of those joins, whose assignments go
 	/// unlowered.
 	joined: FxHashSet<Local>,
-	/// Pointers made of a reference to an `UnsafeCell` that only `UnsafeCell::raw_get`
-	/// reads, right after, by the place the reference points at, which it reads in their
-	/// place: the cell itself, where a raw pointer to it would be where it is kept.
 	/// The paths a switch lowered so far tests the variant of, with the enum it tests,
 	/// which `tsc` narrows in its arms. An `Option`'s `Some` is the path itself, so it
 	/// may be tested as both.
@@ -1664,6 +1660,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 		// A parameter changed in place gets its own copy, since the caller's may be shared.
 		let mut entry = Vec::new();
 		for local in self.mir.args_iter() {
+			let ty = self.mir.local_decls[local].ty;
 			if let Slot::Byte(name) = &self.slots[local] {
 				let param = Expr::ident(&self.address_params[&local]);
 				let buffer = Expr::Member(Box::new(Expr::ident("Uint8Array")), crate::ts::Key::Name("of".into()));
@@ -1671,9 +1668,9 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			}
 			if let Slot::Boxed(name) = &self.slots[local] {
 				let param = Expr::ident(&self.address_params[&local]);
+				let param = self.b.t.copied(param, ty, self.local_span(local));
 				entry.push(StmtKind::decl(false, name.clone(), None, Some(local_box(param))).at(None));
 			}
-			let ty = self.mir.local_decls[local].ty;
 			if self.mutated[local]
 				&& let Slot::Var(name) = &self.slots[local]
 				&& let Some(copy) = self.b.t.copy_fn(ty, self.local_span(local))

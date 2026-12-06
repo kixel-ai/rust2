@@ -847,6 +847,9 @@ pub(crate) fn call<'tcx>(
 			}
 		}
 		("ptr", "slice_from_raw_parts" | "slice_from_raw_parts_mut") | ("NonNull", "slice_from_raw_parts") => {
+			if let Some(why) = unmodeled(b, pointee(), "a raw slice starting at a pointer to") {
+				return Ok(Some(b.err(span, why)));
+			}
 			Expr::New(Box::new(Expr::Rs("RawSlice".into())), vec![arg(), arg()])
 		}
 		("mem", "forget") => Expr::undefined(),

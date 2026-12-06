@@ -700,6 +700,21 @@ pub fn compare_stored(a: &[u8; 2]) -> bool {
 	std::ptr::eq(p, a)
 }
 
+pub fn compare_erased_scalar(a: &u32) -> bool {
+	std::ptr::eq(std::ptr::from_ref(a).cast::<()>(), std::ptr::from_ref(a).cast())
+}
+
+pub fn compare_erased_dyn(a: &dyn std::fmt::Debug) -> bool {
+	std::ptr::eq(
+		a as *const dyn std::fmt::Debug as *const (),
+		a as *const dyn std::fmt::Debug as *const (),
+	)
+}
+
+pub fn raw_slice_of_arrays(a: &[u8; 4]) -> *const [[u8; 4]] {
+	std::ptr::slice_from_raw_parts(a, 1)
+}
+
 pub fn compare_arc_after_make_mut(owner: &mut std::sync::Arc<(u8, u8)>) -> bool {
 	let before = std::sync::Arc::as_ptr(owner);
 	std::sync::Arc::make_mut(owner).1 ^= 1;

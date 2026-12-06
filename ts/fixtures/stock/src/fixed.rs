@@ -48,8 +48,10 @@ pub fn copies(data: &[u8], out: &mut Vec<u8>) {
 		original.try_push(CHARS[usize::from(b) % CHARS.len()]).unwrap();
 	}
 	let mut copy = original;
-	original.push_str("é");
+	original.push('é');
 	copy.push_str("😀");
+	out.push(u8::from(std::fmt::Write::write_char(&mut original, 'a').is_ok()));
+	out.push(u8::from(std::fmt::Write::write_str(&mut copy, "b").is_ok()));
 	out.push(original.len() as u8);
 	out.extend_from_slice(original.as_bytes());
 	out.extend_from_slice(copy.as_bytes());

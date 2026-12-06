@@ -17,8 +17,23 @@ pub(crate) fn mapped(tcx: TyCtxt<'_>, did: DefId) -> bool {
 		return true;
 	}
 	tcx.impl_of_assoc(did).is_some_and(|imp| {
-		matches!(tcx.type_of(imp).instantiate_identity().skip_norm_wip().kind(),
+		if !matches!(tcx.type_of(imp).instantiate_identity().skip_norm_wip().kind(),
 			ty::Adt(adt, _) if Std::of(tcx, adt.did()) == Some(Std::ArrayString))
+		{
+			return false;
+		}
+		// These forward to the mapped operations without touching the inline buffer.
+		let name = tcx.item_name(did);
+		match tcx.trait_impl_of_assoc(did) {
+			None => name.as_str() != "push",
+			Some(imp) => {
+				let trait_id = tcx.impl_trait_ref(imp).skip_binder().def_id;
+				!matches!(
+					(tcx.item_name(trait_id).as_str(), name.as_str()),
+					("Write", "write_char" | "write_str")
+				)
+			}
+		}
 	})
 }
 

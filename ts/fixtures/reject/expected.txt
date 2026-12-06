@@ -368,6 +368,8 @@ ts/fixtures/reject/src/pointers.rs:compare_atomic+2:7: raw pointer comparison ne
 ts/fixtures/reject/src/pointers.rs:compare_box_before_write+4:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
 ts/fixtures/reject/src/pointers.rs:compare_cell+1:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
 ts/fixtures/reject/src/pointers.rs:compare_dangling+1:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/pointers.rs:compare_erased_dyn+1:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/pointers.rs:compare_erased_scalar+1:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
 ts/fixtures/reject/src/pointers.rs:compare_field_write+5:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
 ts/fixtures/reject/src/pointers.rs:compare_moved+3:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
 ts/fixtures/reject/src/pointers.rs:compare_nonnull_elements+1:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
@@ -420,6 +422,7 @@ ts/fixtures/reject/src/pointers.rs:pointers_apart+14:21: `ptr::offset_from`: raw
 ts/fixtures/reject/src/pointers.rs:pointers_ordered+2:2: ordering `*const u32` by its address, which JS has no counterpart of, in `std::cmp::max`
 ts/fixtures/reject/src/pointers.rs:pointers_ordered+2:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
 ts/fixtures/reject/src/pointers.rs:put_replaced+4:11: raw pointer dereference is not supported
+ts/fixtures/reject/src/pointers.rs:raw_slice_of_arrays+1:2: a raw slice starting at a pointer to `[u8; 4]`, which JS keeps as an object that knows no array it is in
 ts/fixtures/reject/src/pointers.rs:rc_raw_bytes+1:11: `Rc::from_raw`: raw pointer dereference is not supported
 ts/fixtures/reject/src/pointers.rs:reached_out+4:3: `ptr::copy_nonoverlapping`: raw pointer dereference is not supported
 ts/fixtures/reject/src/pointers.rs:reached_out+6:3: raw pointer dereference is not supported

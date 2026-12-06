@@ -344,6 +344,9 @@ pub(crate) fn lending(std: Std) -> bool {
 			| Std::VecDeque
 			| Std::LinkedList
 			| Std::BinaryHeap
+			| Std::LinkedHashMap
+			| Std::LinkedHashSet
+			| Std::LruCache
 	)
 }
 
@@ -1113,6 +1116,7 @@ pub(super) fn hashlink<'tcx>(
 	owner: &str,
 	name: &str,
 	mut args: Vec<Expr>,
+	out: &mut Vec<Stmt>,
 ) -> Option<Expr> {
 	let tcx = b.t.tcx;
 	let span = call.span;
@@ -1140,12 +1144,24 @@ pub(super) fn hashlink<'tcx>(
 		{
 			let text = std::mem::replace(lookup, Expr::undefined());
 			*lookup = Expr::New(Box::new(Expr::Rs("Arc".into())), vec![text]);
-		} else if !same_key(b, key, by) || text_key(b, key, by) {
+		} else if text_key(b, key, by) {
+			*lookup = as_type(std::mem::replace(lookup, Expr::undefined()), b.t.ty(key, span));
+		} else if !same_key(b, key, by) {
 			return Some(b.err(
 				span,
 				format!("`{owner}::{name}` of `{coll}` by `{by}`, which is not supported yet"),
 			));
 		}
+	}
+	let lent = match super::lend::plan(b.t, call.def_id, call.args) {
+		super::lend::Plan::Lend(lent) => Some(lent),
+		super::lend::Plan::Refused => return Some(b.err(span, "cannot adapt the arrays lent by this hashlink call")),
+		super::lend::Plan::Untouched => None,
+	};
+	for closure in lent.iter().flat_map(|lent| &lent.closures) {
+		let f = std::mem::replace(args.get_mut(closure.index)?, Expr::undefined());
+		let holds = b.t.drops(closure.ty);
+		args[closure.index] = super::lend::lend_closure(b, f, &closure.params, holds, span, out);
 	}
 	let runtime = match (owner, name) {
 		("Default", "default")
@@ -1162,9 +1178,23 @@ pub(super) fn hashlink<'tcx>(
 			values.extend(args);
 			return Some(empty(b, Expr::rs("linkedHashNew", values), coll, span));
 		}
-		("LinkedHashMap", "len" | "capacity") => {
-			let f = if name == "len" { "hashLen" } else { "hashCapacity" };
-			return Some(Expr::rs(f, vec![args.pop()?.member("index")]));
+		("LinkedHashMap" | "LinkedHashSet" | "LruCache", "len" | "is_empty") => {
+			let len = Expr::rs("hashLen", vec![args.pop()?.member("index")]);
+			return Some(if name == "len" {
+				len
+			} else {
+				len.binary("===", Expr::lit("0"))
+			});
+		}
+		("LinkedHashMap" | "LinkedHashSet", "capacity") => {
+			return Some(Expr::rs("hashCapacity", vec![args.pop()?.member("index")]));
+		}
+		("LruCache", "capacity") => {
+			return Some(
+				args.pop()?
+					.member("limit")
+					.binary("??", Expr::lit(u32::MAX.to_string())),
+			);
 		}
 		("LinkedHashSet", "insert" | "remove") => {
 			args.push(b.t.dropper(key, span));
@@ -1195,9 +1225,15 @@ pub(super) fn hashlink<'tcx>(
 				"linkedHashEnd"
 			}
 		}
+		("LruCache", "remove_lru") => {
+			args.push(flag(false));
+			"linkedHashPop"
+		}
 		("LinkedHashMap", "retain") => {
 			args.push(flag(place));
 			args.extend(droppers(b));
+			let callback = b.t.sig(call.def_id, call.args).inputs()[1];
+			args.push(flag(b.t.drops(callback)));
 			"linkedHashRetain"
 		}
 		("LinkedHashMap", "drain") => {
@@ -1213,13 +1249,18 @@ pub(super) fn hashlink<'tcx>(
 			args.extend(state_dropper(b, coll, span));
 			"linkedHashIntoIter"
 		}
-		("LinkedHashMap", "iter" | "iter_mut" | "keys" | "values" | "values_mut") => {
+		("LinkedHashMap" | "LinkedHashSet" | "LruCache", "iter" | "iter_mut" | "keys" | "values" | "values_mut")
+		| ("IntoIterator", "into_iter")
+			if name != "into_iter" || this.is_ref() =>
+		{
 			let pick = match name {
+				"iter" | "into_iter" if set => "keys",
 				"keys" => "keys",
 				"values" => "values",
 				"values_mut" if place => "valuePlaces",
 				"values_mut" => "values",
 				"iter_mut" if place => "places",
+				"into_iter" if place && this.ref_mutability() == Some(ty::Mutability::Mut) => "places",
 				_ => "entries",
 			};
 			args.push(Expr::lit(format!("{pick:?}")));
@@ -1227,7 +1268,11 @@ pub(super) fn hashlink<'tcx>(
 		}
 		_ => return None,
 	};
-	Some(Expr::rs(runtime, args))
+	let value = Expr::rs(runtime, args);
+	Some(match lent.and_then(|lent| lent.output) {
+		Some((generic, ty)) => super::lend::lend(b, generic, ty, value, span),
+		None => value,
+	})
 }
 
 /// `new`, as an empty collection of type `coll`: TS infers a generic key's type, as of

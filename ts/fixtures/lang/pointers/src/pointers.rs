@@ -186,9 +186,36 @@ pub fn arrays(data: &[u8], out: &mut Vec<u8>) {
 		let mut read = nested;
 		read[0][0] ^= 0xff;
 		out.extend([nested[0][0] as u8, read[0][0] as u8]);
+		let original = if n == 0 { Payload::Empty } else { Payload::Value(n) };
+		out.extend([mutate_parameter(original), payload_value(&original)]);
 		out.extend(runs(n));
 		out.extend(lent(n));
 	}
+}
+
+#[derive(Clone, Copy)]
+enum Payload {
+	Value(u8),
+	Empty,
+}
+
+fn set_payload(payload: &mut Payload) {
+	match payload {
+		Payload::Value(n) => *n ^= 0xff,
+		Payload::Empty => *payload = Payload::Value(1),
+	}
+}
+
+fn payload_value(payload: &Payload) -> u8 {
+	match payload {
+		Payload::Value(n) => *n,
+		Payload::Empty => 0,
+	}
+}
+
+fn mutate_parameter(mut payload: Payload) -> u8 {
+	set_payload(&mut payload);
+	payload_value(&payload)
 }
 
 /// Pointers to arrays in a `Vec`, compared where they point.

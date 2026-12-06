@@ -1440,22 +1440,19 @@ export function linkedHashSetCapacity<K, V>(m: LruCache<K, V>, limit: number, k?
 }
 
 /** Filter in table order, then drop the removed entries from the last removed to the first. */
-export function linkedHashRetain<K, V, P>(m: LinkedHashMap<K, V>, f: (key: K, value: P) => boolean, place: boolean, k?: (key: K) => void, v?: (value: V) => void): void {
+export function linkedHashRetain<K, V, P extends boolean>(
+	m: LinkedHashMap<K, V>, f: (key: K, value: P extends true ? Place<V> : V) => boolean, place: P,
+	k: ((key: K) => void) | undefined, v: ((value: V) => void) | undefined, owns: boolean,
+): void {
 	const removed: LinkedEntry<K, V>[] = [];
-	try {
-		hashRetain(m.index, (key, node) => {
-			if (f(key, (place ? node : node.v) as P)) return true;
-			linkedDetach(m, node);
-			removed.push(node);
-			return false;
-		});
-	} finally {
-		try {
-			for (let i = removed.length - 1; i >= 0; i--) dropPair(removed[i].key, removed[i].v, k, v);
-		} finally {
-			dispose(f);
-		}
-	}
+	hashRetain(m.index, (key, node) => {
+		if (f(key, (place ? node : node.v) as P extends true ? Place<V> : V)) return true;
+		linkedDetach(m, node);
+		removed.push(node);
+		return false;
+	});
+	for (let i = removed.length - 1; i >= 0; i--) dropPair(removed[i].key, removed[i].v, k, v);
+	if (owns) dispose(f);
 }
 
 class LinkedHashIter<K, V, T> extends Iter<T> implements Disposable {
@@ -1482,15 +1479,24 @@ class LinkedHashIter<K, V, T> extends Iter<T> implements Disposable {
 		if (this.left === 0 || node === undefined) return DONE;
 		this.front = node.next;
 		this.left--;
+		if (this.left === 0) this.front = this.back = undefined;
+		else if (this.release !== undefined && this.front !== undefined) this.front.prev = undefined;
 		return this.lend(node);
 	}
 
 	override nextBack(): T | Done {
+		const node = this.takeBack();
+		return node === undefined ? DONE : this.lend(node);
+	}
+
+	private takeBack(): LinkedEntry<K, V> | undefined {
 		const node = this.back;
-		if (this.left === 0 || node === undefined) return DONE;
+		if (this.left === 0 || node === undefined) return undefined;
 		this.back = node.prev;
 		this.left--;
-		return this.lend(node);
+		if (this.left === 0) this.front = this.back = undefined;
+		else if (this.release !== undefined && this.back !== undefined) this.back.next = undefined;
+		return node;
 	}
 
 	override len(): number {
@@ -1508,12 +1514,7 @@ class LinkedHashIter<K, V, T> extends Iter<T> implements Disposable {
 	[Symbol.dispose](): void {
 		const release = this.release;
 		if (release === undefined) return;
-		while (this.left > 0 && this.back !== undefined) {
-			const node = this.back;
-			this.back = node.prev;
-			this.left--;
-			release(node);
-		}
+		for (let node = this.takeBack(); node !== undefined; node = this.takeBack()) release(node);
 	}
 }
 
@@ -1552,11 +1553,8 @@ export function linkedHashIntoIter<K, V>(m: LinkedHashMap<K, V>, k?: (key: K) =>
 
 /** Drop remaining entries from back to front, then the hash builder. */
 export function linkedHashDrop<K, V>(m: LinkedHashMap<K, V>, k?: (key: K) => void, v?: (value: V) => void, state?: (state: never) => void): void {
-	try {
-		dispose(linkedHashDrain(m, k, v));
-	} finally {
-		state?.(m.index.s as never);
-	}
+	dispose(linkedHashDrain(m, k, v));
+	state?.(m.index.s as never);
 }
 
 // HashTable

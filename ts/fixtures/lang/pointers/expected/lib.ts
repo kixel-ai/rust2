@@ -2,6 +2,7 @@
 
 import * as rs from "./rs.ts";
 import { distinct, arrays } from "./pointers.ts";
+import type * as Payload from "./pointers.Payload.ts";
 import type * as Spot from "./pointers.Spot.ts";
 
 export function copy$Option_tuple2_u16_u8(v: [rs.u16, rs.u8] | undefined): [rs.u16, rs.u8] | undefined {
@@ -22,6 +23,13 @@ export function copy$array_u32(v: rs.u32[]): rs.u32[] {
 
 export function copy$array_u8(v: Uint8Array): Uint8Array {
 	return v.slice();
+}
+
+export function copy$pointers_Payload(v: Payload.Payload): Payload.Payload {
+	if (v.tag === "Value") {
+		return { tag: "Value", _0: v._0 };
+	}
+	return v;
 }
 
 export function copy$pointers_Spot(v: Spot.Spot): Spot.Spot {
