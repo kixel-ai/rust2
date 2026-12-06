@@ -3,8 +3,8 @@ name: Bench
 permissions:
   contents: read
 
-# Never add workflow_call: the runner group trusts this workflow even when called
-# by another workflow. Only dispatch the trusted main revision.
+# Never add workflow_call: the `public` runner group trusts this workflow at main
+# even when another workflow calls it. Only dispatch the trusted main revision.
 on:
   workflow_dispatch:
 
@@ -16,10 +16,10 @@ jobs:
   bench:
     name: Bench (${{ matrix.name }})
     if: github.ref == 'refs/heads/main'
-    # The job hook holds a host lease that excludes queue builds and land fixers.
-    runs-on:
-      group: rust2-bench
-      labels: rust2-bench
+    # The public pool's host is shared with other jobs. The benchmarks count
+    # user-space instructions, which that load barely moves, so wall-time
+    # numbers are the noisy ones.
+    runs-on: [self-hosted, public]
     timeout-minutes: 330
     strategy:
       fail-fast: false

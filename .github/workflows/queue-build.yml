@@ -1,11 +1,12 @@
 name: Queue build
 
-# The merge queue's build of a group, on the host's self-hosted runner. Only
-# queue.yml calls it, at main: the rust2-queue runner group admits only this
-# workflow at refs/heads/main, so no other workflow can reach the runner, an
-# approved fork run's included, and a PR's edit to this file runs only after it
-# lands. For the same reason it uses no local action: main's copy runs against
-# every group's tree, so a PR that moved or deleted one could not land.
+# The merge queue's build of a group, on the self-hosted `public` runners. Only
+# queue.yml calls it, at main: the `public` runner group admits only allowlisted
+# workflows at refs/heads/main (dotfiles' nixos/modules/ci-public-workflows.nix),
+# so no other workflow can reach the runners, an approved fork run's included,
+# and a PR's edit to this file runs only after it lands. For the same reason it
+# uses no local action: main's copy runs against every group's tree, so a PR
+# that moved or deleted one could not land.
 on:
   workflow_call:
 
@@ -20,7 +21,7 @@ jobs:
     # without a runner, which reports the required context as passed so GitHub
     # admits the PR to the queue.
     if: github.event_name == 'merge_group'
-    runs-on: [self-hosted, rust2-queue]
+    runs-on: [self-hosted, public]
     # Below the queue's 90-minute response window, so a hung build reports
     # before the group expires.
     timeout-minutes: 60
