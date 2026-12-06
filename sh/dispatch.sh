@@ -38,7 +38,7 @@ declare -A scope=(
     # which any diff can move, in about a second.
     [quest]=''
     # dispatch's tests copy the root manifest, whose globbed members it reads.
-    [sh]='^(sh/((dispatch|coverage|cut|frozen)\.test|cut|frozen)\.py|Cargo\.toml$)'
+    [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen)\.test|cut|check-mise|frozen)\.py|Cargo\.toml$)'
     # The binding release builder's inputs and rust2-std, with the licenses it ships, and the std
     # packages' files beside it (`runtime/std.h`, `std.hpp`, `std.py`, `rust2_std/`, `go/std/`), whose versions it checks.
     [package]='^(ffi/(release/|runtime/(std|go/std|rust2_std/))|LICENSE-|sh/frozen\.py$)'
@@ -66,7 +66,8 @@ modules=(lint quest sh package release kla driver ffi ts lean)
 # Paths that only the modules every diff runs read, lint and quest, as sh/coverage.py
 # checks: among them the quests, and prose no build or test reads. A crate's README is
 # not, since cargo looks for one, and neither are .gitignore and .gitattributes, which git reads.
-lints='^(quest/|sh/check-toolchains\.py$|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
+# The Windows tool pins are among them: only the lint reads them where Nix is.
+lints='^(quest/|sh/check-toolchains\.py$|mise\.windows\.(toml|lock)$|\.miserc\.toml$|\.mise/|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
 
 selected=()
 if [[ "$base" == --all ]]; then
@@ -107,6 +108,9 @@ else
     # Each changed path, and those added or removed, whose existence alone a module may read.
     changed=$(cut -f2- <<<"$diff" | sort -u)
     added=$(grep -E '^[AD]'$'\t' <<<"$diff" | cut -f2- | sort -u || true)
+    # Every changed path, lint-only ones included, which scope lint steps; unset under --all and
+    # --only, which run every step.
+    touched=$changed
     # What only the modules every diff runs read selects no other.
     changed=$(grep -vE "$lints" <<<"$changed" || true)
     added=$(grep -vE "$lints" <<<"$added" || true)
@@ -177,6 +181,12 @@ check_lint() {
     taplo format --check
     nixfmt --check flake.nix
     "$python" -I sh/check-toolchains.py
+    # mise.windows.toml's pins against the flake's versions, only when a diff touches either side:
+    # it evaluates nixpkgs and asks GitHub for quest's release tag.
+    if [[ -z "${touched+set}" ]] ||
+        grep -qE '^(flake\.(nix|lock)|mise\.windows\.(toml|lock)|sh/check-mise\.py)$' <<<"$touched"; then
+        nix eval --json .#toolVersions | "$python" -I sh/check-mise.py
+    fi
     # The nightly workspace's manifests, every member's at once, which reads no source's types.
     cargo shear
     cargo sort --workspace --check --no-format
@@ -210,6 +220,7 @@ test_sh() {
     "$python" -I sh/dispatch.test.py
     "$python" -I sh/coverage.test.py
     "$python" -I sh/cut.test.py
+    "$python" -I sh/check-mise.test.py
     "$python" -I sh/frozen.test.py
 }
 test_package() {
