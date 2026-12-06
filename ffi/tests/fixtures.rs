@@ -61,6 +61,49 @@ const WASM: &str = "wasm32-unknown-unknown";
 /// imports its platform, which the web binding implements with web APIs.
 const WEB: &str = "wasm32-wasip1";
 
+/// The targets an export a test builds every binding of serves: the host's, [`WEB`], and
+/// [`go_target`] where it is not the host.
+fn binding_targets() -> Vec<&'static str> {
+	let mut targets = vec![host(), WEB];
+	if go_target() != host() {
+		targets.push(go_target());
+	}
+	targets
+}
+
+/// The target whose static library Go links: the host's, but on Windows MinGW's, which Go
+/// links through, with the GCC and `ar` mise.windows.toml pins.
+fn go_target() -> &'static str {
+	match host() {
+		"x86_64-pc-windows-msvc" => "x86_64-pc-windows-gnu",
+		host => host,
+	}
+}
+
+/// The static library Go links of the glue crate `lib` in the export `out`: `host`'s,
+/// unless [`go_target`] is another, built then into `glue` with no binding's feature, as Go
+/// needs only the C ABI.
+fn go_staticlib(out: &Path, glue: &Path, lib: &str, host_lib: PathBuf) -> PathBuf {
+	if go_target() == host() {
+		return host_lib;
+	}
+	// The toolchain file names only the targets every host needs, as package.py adds its own.
+	static ADDED: OnceLock<()> = OnceLock::new();
+	step::once(&ADDED, "go-target", || {
+		run(Command::new("rustup")
+			.args(["target", "add", go_target()])
+			.current_dir(workspace_dir()));
+	});
+	run(cargo()
+		.args(["build", "--quiet", "--locked", "--manifest-path"])
+		.arg(out.join("Cargo.toml"))
+		.arg("--target-dir")
+		.arg(glue)
+		.args(["--target", go_target()])
+		.env("RUSTFLAGS", "-D warnings"));
+	glue.join(go_target()).join("debug").join(format!("lib{lib}.a"))
+}
+
 /// Cargo, on a `PATH` without what changes each run, as a Cargo shim's session does: build
 /// scripts that read `PATH`, such as pyo3's, would otherwise run again each time, and
 /// rebuild the glue.
@@ -86,6 +129,16 @@ fn shared(name: &str) -> String {
 		(true, _) => format!("{name}.dll"),
 		(_, true) => format!("lib{name}.dylib"),
 		_ => format!("lib{name}.so"),
+	}
+}
+
+/// What `output` printed, its lines ended as native Rust ends them: the JVM and Dart end
+/// them with `\r\n` on Windows.
+fn printed(output: &Output) -> String {
+	let printed = String::from_utf8_lossy(&output.stdout);
+	match cfg!(windows) {
+		true => printed.replace("\r\n", "\n"),
+		false => printed.into_owned(),
 	}
 }
 
@@ -280,6 +333,16 @@ impl Api {
 			false => "libapi.a",
 		})
 	}
+
+	/// The static library Go links, as [`go_staticlib`] builds it.
+	fn go_staticlib(&self) -> PathBuf {
+		go_staticlib(
+			&self.out,
+			&scratch().join("api").join("glue-go"),
+			"api",
+			self.staticlib(),
+		)
+	}
 }
 
 /// The fixture's script as data, typed against the export's API, which each language's
@@ -303,7 +366,7 @@ fn transcripts() {
 	let dir = PathBuf::from(std::env::var_os("RUST2_TRANSCRIPTS").expect("RUST2_TRANSCRIPTS names the directory"));
 	let out = scratch().join("transcripts").join("out");
 	// The export `api` makes, so each script is the one its test runs.
-	export("api", &out, &[host(), WEB], &API_CARGO);
+	export("api", &out, &binding_targets(), &API_CARGO);
 	let t = transcript::Transcript::load(
 		&out.join("api.json"),
 		&manifest_dir().join("fixtures/api/examples/transcript.rs"),
@@ -387,7 +450,7 @@ fn api() -> &'static Api {
 		let out = scratch().join("api").join("out");
 		let features = ["--features", "doubled"];
 		// One binding for the host and wasm32, which the web binding runs.
-		export("api", &out, &[host(), WEB], &API_CARGO);
+		export("api", &out, &binding_targets(), &API_CARGO);
 		let target = scratch().join("api").join("glue");
 		let build = |target: &Path, feature: &str| {
 			run(cargo()
@@ -1069,7 +1132,7 @@ fn two_exports_share_std() {
 	);
 	let output = run(&mut dart_run(&exe, &[]));
 	assert_eq!(
-		String::from_utf8_lossy(&output.stdout),
+		printed(&output),
 		"[-1, 0.000000000s, a, Instance of 'Mut<int>', Cancelled, SeekFrom.end] null null\n"
 	);
 }
@@ -1244,7 +1307,7 @@ fn two_exports_share_kotlin_std() {
 		writes: &[&classes],
 	}
 	.run(
-		Command::new("kotlinc")
+		kotlin_tool("kotlinc")
 			.args(["-Werror", "-cp"])
 			.arg(&jar)
 			.args(&sources)
@@ -1252,7 +1315,7 @@ fn two_exports_share_kotlin_std() {
 			.arg(&classes),
 	);
 	let libs = std::env::join_paths([api.lib.as_path(), &glue.join("debug")]).unwrap();
-	run(Command::new("kotlin")
+	run(kotlin_tool("kotlin")
 		.arg("-J-Xcheck:jni")
 		.arg(format!("-Djava.library.path={}", libs.to_string_lossy()))
 		.arg("-cp")
@@ -1744,7 +1807,7 @@ fn api_kotlin() {
 	jni_checked(&payloads, "payloads");
 	let native = undropped(&api.payloads);
 	assert_eq!(
-		String::from_utf8_lossy(&payloads.stdout),
+		printed(&payloads),
 		native,
 		"the Kotlin payloads differ from the native ones"
 	);
@@ -1788,11 +1851,7 @@ fn api_kotlin() {
 		.arg("-cp")
 		.arg(std::env::join_paths([callers.as_path(), classes.as_path(), stdlib.as_path()]).unwrap())
 		.arg("Caller"));
-	assert_eq!(
-		String::from_utf8_lossy(&caller.stdout),
-		"java\n",
-		"plain Java calls the binding"
-	);
+	assert_eq!(printed(&caller), "java\n", "plain Java calls the binding");
 	bundled_library(api, &[callers.as_path(), classes.as_path(), stdlib.as_path()]);
 	jvm_names_exist(api, &classes);
 
@@ -2114,7 +2173,7 @@ const KOTLIN_PROTOCOL_SEEDS: u64 = 100;
 
 /// `tests/protocol.kt`, compiled into `classes` with the api fixture's Kotlin, on the JVM.
 fn protocol_kotlin(api: &Api, classes: &Path) -> Command {
-	let mut cmd = Command::new("kotlin");
+	let mut cmd = kotlin_tool("kotlin");
 	cmd.arg(format!("-Djava.library.path={}", api.lib.display()))
 		.arg("-cp")
 		.arg(std::env::join_paths([classes.as_os_str(), &coroutines()]).unwrap())
@@ -2125,7 +2184,7 @@ fn protocol_kotlin(api: &Api, classes: &Path) -> Command {
 /// The JVM running the api fixture's Kotlin from `classpath` with `args`.
 fn kotlin_vm(lib: &Path, classpath: &[&Path], args: &[&str]) -> Command {
 	let jar = PathBuf::from(coroutines());
-	let mut cmd = Command::new("kotlin");
+	let mut cmd = kotlin_tool("kotlin");
 	cmd.arg("-J-Xcheck:jni")
 		.arg(format!("-Djava.library.path={}", lib.display()))
 		.arg("-cp")
@@ -2533,7 +2592,7 @@ fn java_reaches(declared: &[(String, String, Vec<String>)]) {
 /// kotlinc compiling the generated Kotlin with `tests/api.kt`, the transcript `script`,
 /// and `tests/protocol.kt` into `dest`.
 fn kotlinc(out: &Path, script: &Path, dest: &Path) -> Command {
-	let mut cmd = Command::new("kotlinc");
+	let mut cmd = kotlin_tool("kotlinc");
 	cmd.args(["-Werror", "-cp"])
 		.arg(coroutines())
 		// The generated Kotlin, `api.kt` and the `rust2.std` package beside it.
@@ -2546,6 +2605,15 @@ fn kotlinc(out: &Path, script: &Path, dest: &Path) -> Command {
 	cmd
 }
 
+/// Kotlin's `tool`, `kotlinc` or `kotlin`, which Windows has only as a batch file, which
+/// `Command` runs only by its name with `.bat`.
+fn kotlin_tool(tool: &str) -> Command {
+	Command::new(match cfg!(windows) {
+		true => format!("{tool}.bat"),
+		false => tool.to_string(),
+	})
+}
+
 /// The Kotlin standard library's jar, beside the `kotlinc` on `PATH`, which plain Java
 /// compiles and runs against.
 fn kotlin_stdlib() -> PathBuf {
@@ -2554,7 +2622,7 @@ fn kotlin_stdlib() -> PathBuf {
 		.map(|dir| dir.join("kotlinc"))
 		.find(|bin| bin.is_file())
 		.expect("kotlinc is on PATH: run this in the dev shell");
-	let home = kotlinc.canonicalize().unwrap();
+	let home = real(&kotlinc);
 	let jar = home
 		.parent()
 		.unwrap()
@@ -2601,7 +2669,7 @@ fn kotlin(native: &str, vm: &dyn Fn(&[&str]) -> Command, ran: &dyn Fn(&mut Comma
 	let kt = ran(&mut vm(&[]), "transcript", true);
 	jni_checked(&kt, "the Kotlin transcript");
 	assert_eq!(
-		String::from_utf8_lossy(&kt.stdout),
+		printed(&kt),
 		native,
 		"the Kotlin transcript differs from the native one"
 	);
@@ -4987,7 +5055,7 @@ fn api_dart() {
 	let exe = dart_compile("api", &dir, &generated, &lib, &main, &[("checks", &checks)]);
 	let dart = run(&mut dart_run(&exe, &[]));
 	assert_eq!(
-		String::from_utf8_lossy(&dart.stdout),
+		printed(&dart),
 		api.transcript,
 		"the Dart transcript differs from the native one"
 	);
@@ -5010,7 +5078,7 @@ fn api_dart() {
 	let payloads = run(&mut dart_run(&exe, &["payloads"]));
 	let native = undropped(&api.payloads);
 	assert_eq!(
-		String::from_utf8_lossy(&payloads.stdout),
+		printed(&payloads),
 		native,
 		"the Dart payloads differ from the native ones"
 	);
@@ -5153,8 +5221,7 @@ fn dart_kernel(
 	main: &Path,
 	others: &[(&str, &Path)],
 ) -> (Command, Kernel) {
-	let sdk = std::fs::canonicalize(which("dart"))
-		.unwrap()
+	let sdk = real(&which("dart"))
 		.parent()
 		.and_then(Path::parent)
 		.expect("dart is in the SDK's bin")
@@ -5269,6 +5336,16 @@ fn which(name: &str) -> PathBuf {
 		.unwrap_or_else(|| panic!("{name} is not on PATH"))
 }
 
+/// `path` through its links, as every tool reads it: not Windows' `\\?\` form, which
+/// `canonicalize` gives and Dart's kernel compiler refuses, exiting 0 without writing.
+fn real(path: &Path) -> PathBuf {
+	let real = std::fs::canonicalize(path).unwrap_or_else(|err| panic!("resolving {}: {err}", path.display()));
+	match real.to_str().and_then(|real| real.strip_prefix(r"\\?\")) {
+		Some(drive) if !drive.starts_with(r"UNC\") => PathBuf::from(drive),
+		_ => real,
+	}
+}
+
 /// A directory's `file:` URL.
 fn url(dir: &Path) -> String {
 	let path = dir.display().to_string().replace('\\', "/");
@@ -5346,7 +5423,8 @@ fn api_csharp() {
 	let dir = scratch().join("api").join("csharp");
 	let script = generated("csharp", "Transcript.cs", &transcript::csharp::emit(transcript())).join("Transcript.cs");
 	let binding = api.out.join("csharp").join("api.cs");
-	let exe = dir.join("api.dll");
+	// Not `api.dll`, the native library's name on Windows, which .NET would find first beside it.
+	let exe = dir.join("test.dll");
 	csc(
 		Dotnet::Net,
 		&exe,
@@ -5366,7 +5444,7 @@ fn api_csharp() {
 	);
 	// Unity's half of the binding, its callbacks delegates and its contract checked in
 	// `Native`'s static constructor, run on CoreCLR.
-	let unity = dir.join("net-unity").join("api.dll");
+	let unity = dir.join("net-unity").join("test.dll");
 	csc(
 		Dotnet::NetUnity,
 		&unity,
@@ -5818,6 +5896,13 @@ fn api_go() {
 		&manifest_dir().join("tests").join("targets.go"),
 		&module.join("targets").join("main.go"),
 	);
+	// Its checks of a path Windows lacks, a file each, as each export types them apart.
+	for file in ["stray.go", "stray_windows.go"] {
+		step::copy(
+			&manifest_dir().join("tests").join(format!("targets_{file}")),
+			&module.join("targets").join(file),
+		);
+	}
 	let vet = |name: &str, root: &Path| {
 		let step = Step {
 			stamp: &dir.join(format!("{name}.stamp")),
@@ -5880,7 +5965,7 @@ fn go_script(api: &Api, dir: &Path, module: &Path) {
 	let targets = dir.join(format!("targets-test{EXE_SUFFIX}"));
 	let step = Step {
 		stamp: &step::stamp(&targets),
-		reads: &[module, &api.staticlib()],
+		reads: &[module, &api.go_staticlib()],
 		writes: &[&targets],
 	};
 	step.run(go(module, &["build", "-o"]).arg(&targets).arg("./targets"));
@@ -5931,7 +6016,7 @@ fn go_contract(api: &Api, dir: &Path) {
 /// module of a package per crate, with the static library its runtime links.
 fn go_layout(api: &Api, module: &Path, main: &str) {
 	step::mirror(&api.out.join("go"), &module.join("export"));
-	go_library(&api.staticlib(), &module.join("export"));
+	go_library(&api.go_staticlib(), &module.join("export"));
 	// rust2-std's Go module as this checkout has it, which the module proxy may not hold yet,
 	// in the workspace the go command finds from the module and the export alike.
 	step::mirror(&go_std(), &module.join("std"));
@@ -5966,11 +6051,12 @@ pub(crate) fn go_std_module() -> String {
 /// module proxy may not hold yet, for `GOWORK`: in the scratch directory, so an export's own
 /// output holds no file it did not write.
 pub(crate) fn go_work(dir: &Path) -> PathBuf {
-	// Real, as the go command finds the module from its working directory.
-	let dir = dir.canonicalize().unwrap();
+	// Real, as the go command finds the module from its working directory, which its callers
+	// make real too: Unix resolves a link in it, but Windows keeps it.
+	let dir = real(dir);
 	let module = dir.ancestors().find(|dir| dir.join("go.mod").is_file()).unwrap();
 	let name = module
-		.strip_prefix(scratch())
+		.strip_prefix(real(&scratch()))
 		.unwrap_or(module)
 		.to_string_lossy()
 		.replace(['/', '\\', ':'], "_");
@@ -6021,7 +6107,7 @@ fn go_protocol_driver(built: &Path) -> PathBuf {
 fn go_build(api: &Api, module: &Path, exe: &Path) {
 	let step = Step {
 		stamp: &step::stamp(exe),
-		reads: &[module, &api.staticlib()],
+		reads: &[module, &api.go_staticlib()],
 		writes: &[exe],
 	};
 	step.run(go(module, &["build", "-o"]).arg(exe));
@@ -6052,6 +6138,10 @@ fn go_module() {
 				.arg("--out")
 				.arg(out)
 				.env("CARGO_TARGET_DIR", module.join("build"));
+			// For Go's target, whose packages alone the vet below compiles here.
+			if go_target() != host() {
+				cmd.args(["--target", go_target()]);
+			}
 			cmd
 		};
 		Step {
@@ -6388,7 +6478,7 @@ fn unreached_types() {
 fn vet(go: &Path) {
 	run(Command::new("go")
 		.args(["vet", "./..."])
-		.current_dir(go)
+		.current_dir(real(go))
 		.env("GOWORK", go_work(go))
 		.env("CGO_ENABLED", "1")
 		.env("GOFLAGS", "-buildvcs=false")

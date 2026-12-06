@@ -63,12 +63,7 @@ func main() {
 	)
 	check(nines.Close() == nil, "a mark closes")
 
-	// A path that is no UTF-8 is a Go string all the same: Unix and WASI have it, Windows
-	// does not, so the builder's export serves it with an error.
-	check(api.Stray() == "\xff", "a path that is not UTF-8 crosses as its bytes")
-	var lent string
-	api.VisitStray(func(path string) { lent = path })
-	check(lent == "\xff", "a path Rust lends that is not UTF-8 crosses as its bytes")
+	stray()
 	// A kept closure, called on another thread after the call that took it returned, which
 	// the web lacks: so the tests' export returns an error with it, and the builder's none.
 	spawned := must(api.NewSpawned(func() uint32 { return 7 }))

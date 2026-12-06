@@ -500,7 +500,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 		"Kotlin",
 		"kotlin",
 		&[&out.join("kotlin")],
-		Command::new("kotlinc")
+		super::kotlin_tool("kotlinc")
 			.args(["-J-Xmx4g", "-Werror", "-cp"])
 			.arg(super::coroutines())
 			// The generated Kotlin, `{lib}.kt` and the `rust2.std` package beside it.
@@ -538,7 +538,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 			&[&go, &include],
 			Command::new("go")
 				.args(["vet", "./..."])
-				.current_dir(&go)
+				.current_dir(super::real(&go))
 				.env("GOWORK", super::go_work(&go))
 				.env("CGO_ENABLED", "1")
 				.env("GOFLAGS", "-buildvcs=false")
