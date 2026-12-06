@@ -137,9 +137,12 @@ fn package(
 		run(cargo.args(["-p", name])).with_context(|| format!("cargo package -p {name} failed"))
 	};
 
-	// Each crate packages and verifies after its dependencies, versioned dev-dependencies
-	// included, are staged; a dev-dependency closing a cycle resolves to its published version.
-	for krate in crate::publish::order(workspace)? {
+	// Each crate packages and verifies after its dependencies are staged. The edited manifests
+	// hold the requirements a versioned dev-dependency must meet, from the batch or the latest
+	// published version that the staged registry holds.
+	let edited = Workspace::load(Some(&workspace.root.join("Cargo.toml")))?;
+	let latest = |name: &str| Ok(published.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone()));
+	for krate in crate::publish::order(&edited, latest)? {
 		let name = krate.name.as_str();
 		if !release.iter().any(|r| r == name) {
 			continue;

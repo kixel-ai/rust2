@@ -669,6 +669,71 @@ fn a_versioned_dev_dependency_packages_after_its_sibling() {
 	assert_fixed_point(&fixture, &plan);
 }
 
+/// `alpha` and `beta`, published at 0.1.0, then made each a versioned dev-dependency of the other.
+fn mutual() -> Fixture {
+	let fixture = Fixture::new(
+		"\n[workspace.dependencies]\nalpha = { path = \"alpha\", version = \"0.1.0\" }\nbeta = { path = \"beta\", version = \"0.1.0\" }\n",
+		&[
+			("alpha", "version = \"0.1.0\"", ""),
+			("beta", "version = \"0.1.0\"", ""),
+		],
+	);
+	fixture.publish_by_hand();
+	for (name, other) in [("alpha", "beta"), ("beta", "alpha")] {
+		let path = format!("{name}/Cargo.toml");
+		let manifest = fixture.read(&path);
+		fixture.edit(
+			&path,
+			&format!("{manifest}\n[dev-dependencies]\n{other}.workspace = true\n"),
+		);
+	}
+	let status = fixture
+		.cargo()
+		.args(["update", "--workspace", "--offline", "--quiet", "--manifest-path"])
+		.arg(fixture.root.join("Cargo.toml"))
+		.status()
+		.unwrap();
+	assert!(status.success());
+	fixture.commit("test: mutual dev-dependencies");
+	fixture
+}
+
+#[test]
+fn mutual_dev_dependencies_publish_the_one_a_published_version_meets_first() {
+	// `beta`'s requirement on `alpha` still accepts the published 0.1.0, so `beta` goes first,
+	// though `alpha` sorts first and its requirement on `beta` rises to 0.2.0.
+	let fixture = mutual();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(alpha): edge");
+	fixture.edit("beta/src/lib.rs", "pub fn g() {}\n");
+	fixture.commit("feat(beta)!: rename f");
+
+	let plan = fixture.bump().unwrap();
+	assert_eq!(
+		versions(&plan),
+		[
+			("alpha".into(), "0.1.0".into(), "0.1.1".into()),
+			("beta".into(), "0.1.0".into(), "0.2.0".into()),
+		]
+	);
+	assert_fixed_point(&fixture, &plan);
+}
+
+#[test]
+fn mutual_dev_dependencies_no_published_version_meets_are_refused() {
+	let fixture = mutual();
+	fixture.edit("alpha/src/lib.rs", "pub fn g() {}\n");
+	fixture.edit("beta/src/lib.rs", "pub fn g() {}\n");
+	fixture.commit("feat!: rename f");
+
+	let error = fixture.bump().unwrap_err();
+	assert!(
+		error.contains("no publish order among [\"alpha\", \"beta\"]")
+			&& error.contains("alpha on beta ^0.2.0, beta on alpha ^0.2.0"),
+		"{error}"
+	);
+}
+
 /// The fixture with `alpha` published and a fix committed, with `post-bump` running `script`.
 fn hooked(script: &str) -> Fixture {
 	let root = format!("{ROOT}\n[workspace.metadata.release]\npost-bump = [\"sh\", \"-c\", {script:?}]\n");
