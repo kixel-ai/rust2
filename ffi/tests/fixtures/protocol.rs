@@ -280,6 +280,10 @@ const BATCH: usize = 500;
 const ARGS: usize = if cfg!(windows) { 24 * 1024 } else { usize::MAX };
 
 /// `paths` split into [`check_all`]'s batches, each within [`BATCH`] and [`ARGS`].
+#[allow(
+	clippy::absurd_extreme_comparisons,
+	reason = "`ARGS` is `usize::MAX` off Windows, where only `BATCH` bounds a batch"
+)]
 fn batches(paths: &[PathBuf]) -> Vec<std::ops::Range<usize>> {
 	let mut batches = Vec::new();
 	let (mut start, mut chars) = (0, 0);
