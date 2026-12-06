@@ -3047,8 +3047,9 @@ mod tests {
 		let mut api = crate::ir::Api::of(functions);
 		api.records = vec![record("X_"), record("tuple_u8_X")];
 		let abi = super::Abi::new(&api, "ns");
-		let futures: std::collections::BTreeSet<String> =
-			(outputs.iter()).map(|ok| super::Abi::output_future(&abi.output(&output(ok)))).collect();
+		let futures: std::collections::BTreeSet<String> = (outputs.iter())
+			.map(|ok| super::Abi::output_future(&abi.output(&output(ok))))
+			.collect();
 		assert_eq!(futures.len(), outputs.len(), "{futures:?}");
 	}
 
