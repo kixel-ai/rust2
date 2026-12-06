@@ -156,15 +156,15 @@ url = "https://github.com/DevinR528/cargo-sort/releases/download/v2.1.5/cargo-so
 url_api = "https://api.github.com/repos/DevinR528/cargo-sort/releases/assets/769403992"
 
 [[tools."github:kixel-ai/quest"]]
-version = "0.37.0"
+version = "0.38.0"
 backend = "github:kixel-ai/quest"
-specifiers = ["0.37.0"]
+specifiers = ["0.38.0"]
 
 [tools."github:kixel-ai/quest"."platforms.windows-x64"]
-checksum = "sha256:f77f4cb85ae6742fad652414552c91889f66aee35fb07d15c12de3b87d1ea4e0"
+checksum = "sha256:c37e40215de472f5465cb73530750e4e26f4aa6b74530375435d680085e8f5cf"
 checksum_source = "mise-versions"
-url = "https://github.com/kixel-ai/quest/releases/download/v0.37.0/quest-x86_64-pc-windows-msvc.zip"
-url_api = "https://api.github.com/repos/kixel-ai/quest/releases/assets/837218702"
+url = "https://github.com/kixel-ai/quest/releases/download/v0.38.0/quest-x86_64-pc-windows-msvc.zip"
+url_api = "https://api.github.com/repos/kixel-ai/quest/releases/assets/841505066"
 
 [[tools."github:obi1kenobi/cargo-semver-checks"]]
 version = "0.51.0"
