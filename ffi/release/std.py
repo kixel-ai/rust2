@@ -30,12 +30,13 @@ NAME = "rust2-std"
 GENERATED = {"Cargo.toml", "Cargo.lock", ".cargo_vcs_info.json"}
 # A target of each class of `cfg` rust2-std's public items differ by, Unix (Linux, macOS,
 # Android), WASI, and neither (Windows), with each feature set an export's glue may build it
-# with there: `web` builds only for wasm32-wasip1, and `node` only for a 64-bit target. The
-# features only add items, so each alone, and none, covers every combination of them.
+# with there: `web` builds only for wasm32-wasip1, and `node` only for a 64-bit target. None,
+# each alone, and `dart,node` together, as moq's export builds it, so a split of an item between
+# the two that builds alone but clashes together fails too.
 TARGETS = [
     (target, features)
     for target in ("x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc")
-    for features in ("", "dart", "node")
+    for features in ("", "dart", "node", "dart,node")
 ] + [("wasm32-wasip1", "web")]
 
 

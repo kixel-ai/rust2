@@ -1,6 +1,7 @@
 //! `rust2-std`'s ABI: its version is `0.<ABI>.<patch>`, and `runtime/std/abi.txt` holds every
-//! `#[repr(C)]` or `#[repr(<integer>)]` item it defines and every constant outside a function,
-//! an impl's included, as its source has them, without their docs. crates.io keeps each release's
+//! `#[repr(C)]` or `#[repr(<integer>)]` item it defines, without the fields of those in
+//! `OPAQUE`, and every `pub` constant outside a function, an impl's included, with the private
+//! ones in `WIRE`, as its source has them, without their docs. crates.io keeps each release's
 //! `abi.txt`, which `release/std.py` refuses to change within one ABI number.
 //! `UPDATE_EXPECT=1` writes it anew.
 
@@ -73,7 +74,7 @@ const OPAQUE: [(&str, &str); 2] = [("future.rs", "Future"), ("future.rs", "Typed
 
 /// The private constants a binding hard-codes, by file and name, which the snapshot holds
 /// beside every `pub` one. A private constant apart from these is the runtime's own.
-const WIRE: [(&str, &str); 7] = [
+const WIRE: [(&str, &str); 8] = [
 	// rt.dart's reading of a message posted to an isolate's port.
 	("dart.rs", "WAKE"),
 	("dart.rs", "DROP"),
@@ -84,6 +85,8 @@ const WIRE: [(&str, &str); 7] = [
 	("lib.rs", "EXCLUDED"),
 	// rt.ts's `u64Big` and `i64Big`, by their import's index.
 	("node.rs", "WIDE"),
+	// Whether a `u64` crosses to JavaScript as a number or as std.ts's `{ hi, lo }`.
+	("node.rs", "MAX_SAFE"),
 ];
 
 #[test]
@@ -331,20 +334,15 @@ fn snapshot_sees_a_private_field_of_a_shared_type() {
 
 #[test]
 fn snapshot_skips_the_fields_of_a_handle_only_type() {
-	assert!(
-		!changes(
-			"#[repr(C)] pub struct Future { poll: fn(), polling: AtomicBool }",
-			"#[repr(C)] pub struct Future { poll: fn(), polling: AtomicBool, owner: Option<Arc<Thread>> }",
-		) == changes_in(
-			"future.rs",
-			"#[repr(C)] pub struct Future { poll: fn(), polling: AtomicBool }",
-			"#[repr(C)] pub struct Future { poll: fn(), polling: AtomicBool, owner: Option<Arc<Thread>> }",
-		)
-	);
+	assert!(!changes_in(
+		"future.rs",
+		"#[repr(C)] pub struct Future { poll: fn(), polling: AtomicBool }",
+		"#[repr(C)] pub struct Future { poll: fn(), polling: AtomicBool, owner: Option<Arc<Thread>> }",
+	));
 	// Only future.rs's: a type of that name elsewhere shows its fields.
 	assert!(changes(
-		"#[repr(C)] pub struct Future { poll: fn() }",
 		"#[repr(C)] pub struct Future { poll: fn(), polling: AtomicBool }",
+		"#[repr(C)] pub struct Future { poll: fn(), polling: AtomicBool, owner: Option<Arc<Thread>> }",
 	));
 	assert!(changes_in(
 		"future.rs",

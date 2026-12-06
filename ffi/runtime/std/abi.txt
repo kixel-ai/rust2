@@ -47,6 +47,7 @@ lib.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy ) ] pub struct Bounds < T > {
 lib.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy ) ] pub struct ForeignFuture { pub poll : Option < unsafe extern "C" fn ( * mut c_void , Waker ) - > bool > , pub free : Option < unsafe extern "C" fn ( * mut c_void ) > , pub data : * mut c_void , }
 lib.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy ) ] pub struct ForeignReader { pub read : Option < unsafe extern "C" fn ( * mut c_void , * mut u8 , usize , * mut usize , * mut Buf ) - > bool > , pub seek : Option < unsafe extern "C" fn ( * mut c_void , std : : ffi : : c_int , i64 , * mut u64 , * mut Buf ) - > bool > , pub data : * mut c_void , }
 node.rs: pub const THROWN : Value = null_mut ( ) ;
+node.rs: const MAX_SAFE : f64 = 9_007_199_254_740_991.0 ;
 node.rs: pub const RUNTIME_IMPORTS : [ & CStr ; 9 ] = [ c"rust2_wake" , c"rust2_waker_drop" , c"rust2_free" , c"rust2_future_poll" , c"rust2_reader_read" , c"rust2_reader_seek" , c"rust2_idle" , c"rust2_u64" , c"rust2_i64" , ] ;
 node.rs: const WIDE : usize = 7 ;
 node.rs: pub const FIRST : usize = RUNTIME_IMPORTS . len ( ) ;
