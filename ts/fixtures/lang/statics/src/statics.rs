@@ -2,7 +2,7 @@
 //! in a function, as kio's `waiter` keeps its ids, starting from a value of the type's
 //! extremes. Statics of any type, read from the memory rustc evaluated: a struct holding
 //! an atomic, an `AtomicPtr` as parking_lot keeps its table in, std's `OnceLock`,
-//! `LazyLock`, and `Once`, crossbeam-epoch's own `OnceLock` over an `UnsafeCell`, and one
+//! `LazyLock`, and `Once`, and one
 //! pointing at a static of a module that reads it back; and `const`s holding cells, each
 //! use of which is a value of its own, as lock_api's `RawMutex::INIT` is, and each lazy one
 //! printed before and after it is forced, and from within its own function; and lazy cells
@@ -59,7 +59,11 @@ pub fn statics(data: &[u8], out: &mut Vec<u8>) {
 			}
 			5 if n % 2 == 0 => out.push(next(false)),
 			// One table, wherever it is borrowed.
-			_ => out.extend([table()[usize::from(n) % 4], u8::from(std::ptr::eq(table(), table()))]),
+			_ => {
+				let first = table();
+				let second = table();
+				out.extend([first[usize::from(n) % 4], u8::from(std::ptr::eq(first, second))]);
+			}
 		}
 	}
 	COUNT.store(u64::MAX - 2, Relaxed);
@@ -133,7 +137,7 @@ const INIT: Raw = Raw {
 	count: AtomicU8::new(200),
 };
 
-/// A boxed node a pointer static holds.
+/// A node whose address a pointer static holds.
 struct Node {
 	value: u8,
 }
@@ -220,19 +224,14 @@ pub fn cells(data: &[u8], out: &mut Vec<u8>) {
 			]),
 			3 => out.push(u8::from(b.locked.load(Relaxed))),
 			4 => {
-				// Swapped between null and a box, as parking_lot's table is grown.
-				let node = Box::into_raw(Box::new(Node { value: n }));
-				let old = SLOT.swap(node, AcqRel);
+				// Swapped between null and a node, as parking_lot's table is grown.
+				let mut node = Node { value: n };
+				let address = ptr::from_mut(&mut node);
+				let old = SLOT.swap(address, AcqRel);
 				out.push(u8::from(old.is_null()));
-				out.push(unsafe { (*SLOT.load(Acquire)).value });
-				match SLOT.compare_exchange(old, NONE, AcqRel, Acquire) {
-					Ok(_) => out.push(0xfd),
-					Err(seen) => out.push(u8::from(seen == node)),
-				}
-				match SLOT.compare_exchange(node, NONE, AcqRel, Acquire) {
-					Ok(seen) => out.push(unsafe { Box::from_raw(seen) }.value),
-					Err(_) => out.push(0xfc),
-				}
+				out.push(u8::from(SLOT.load(Acquire).is_null()));
+				out.push(u8::from(SLOT.swap(NONE, AcqRel).is_null()));
+				out.push(node.value);
 				out.push(u8::from(SLOT.load(Relaxed).is_null()));
 			}
 			5 => {
@@ -267,51 +266,13 @@ pub fn cells(data: &[u8], out: &mut Vec<u8>) {
 	COUNTER.hits.store(u32::MAX - 1, Relaxed);
 }
 
-/// crossbeam-epoch's own `OnceLock`, which keeps its collector: a value a `Once` guards,
-/// written through `UnsafeCell::get` in `call_once`'s function, read once `is_completed`
-/// says it ran, and dropped in place if it did.
-struct Lock<T> {
-	once: Once,
-	value: UnsafeCell<MaybeUninit<T>>,
-}
-
-unsafe impl<T: Sync + Send> Sync for Lock<T> {}
-
-impl<T> Lock<T> {
-	const fn new() -> Self {
-		Self {
-			once: Once::new(),
-			value: UnsafeCell::new(MaybeUninit::uninit()),
-		}
-	}
-
-	fn get_or_init(&self, f: impl FnOnce() -> T) -> &T {
-		if !self.once.is_completed() {
-			let slot = self.value.get();
-			self.once.call_once(|| {
-				let value = f();
-				unsafe { slot.write(MaybeUninit::new(value)) }
-			});
-		}
-		unsafe { &*self.value.get().cast::<T>() }
-	}
-}
-
-impl<T> Drop for Lock<T> {
-	fn drop(&mut self) {
-		if self.once.is_completed() {
-			unsafe { (*self.value.get()).assume_init_drop() };
-		}
-	}
-}
-
 /// What crossbeam-epoch's collector holds: a struct JS keeps as an object.
 struct Collector {
 	global: Arc<u32>,
 }
 
 /// Filled by the first call that gets here, with the value every call gives.
-static COLLECTOR: Lock<Collector> = Lock::new();
+static COLLECTOR: OnceLock<Collector> = OnceLock::new();
 
 /// Run by the first call that gets here.
 static STARTED: Once = Once::new();
@@ -364,10 +325,9 @@ pub fn onces(data: &[u8], out: &mut Vec<u8>) {
 				out.push(Arc::strong_count(&collector.global) as u8);
 			}
 			// The first function given runs, and the second never does; dropping the lock
-			// drops the value only if it holds one. A pointer to an `Rc` is a place, and to a
-			// tuple the object.
+			// drops the value only if it holds one.
 			_ if n % 3 == 0 => {
-				let slot = Lock::new();
+				let slot = OnceLock::new();
 				let held = Rc::clone(&owned);
 				out.push(Rc::strong_count(slot.get_or_init(|| held)) as u8);
 				let unused = Rc::clone(&owned);
@@ -376,7 +336,7 @@ pub fn onces(data: &[u8], out: &mut Vec<u8>) {
 				out.push(Rc::strong_count(&owned) as u8);
 			}
 			_ if n % 3 == 1 => {
-				let slot = Lock::new();
+				let slot = OnceLock::new();
 				let held = Rc::clone(&owned);
 				out.push(slot.get_or_init(|| (n, held)).0);
 				let unused = Rc::clone(&owned);
@@ -386,7 +346,7 @@ pub fn onces(data: &[u8], out: &mut Vec<u8>) {
 				out.push(Rc::strong_count(&owned) as u8);
 			}
 			_ => {
-				let slot: Lock<Rc<()>> = Lock::new();
+				let slot: OnceLock<Rc<()>> = OnceLock::new();
 				drop(slot);
 				out.push(Rc::strong_count(&owned) as u8);
 			}

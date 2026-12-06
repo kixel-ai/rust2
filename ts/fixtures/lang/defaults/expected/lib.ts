@@ -3,8 +3,16 @@
 import * as rs from "./rs.ts";
 import { defaults } from "./defaults.ts";
 
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
+}
+
 export function copy$array_u8(v: Uint8Array): Uint8Array {
 	return v.slice();
+}
+
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
 }
 
 /**
@@ -12,9 +20,9 @@ export function copy$array_u8(v: Uint8Array): Uint8Array {
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["defaults::defaults", (_22: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["defaults::defaults", (_22: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
 		defaults(data, out);
-	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

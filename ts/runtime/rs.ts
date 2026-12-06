@@ -212,53 +212,19 @@ export function rawUnsizePlace<T, U>(p: Place<T>, make: (value: T) => U): Place<
 /** A dangling pointer to `()`, std's every one: a place that holds only `()`. */
 export const DANGLING_UNIT: Place<undefined> = { v: undefined };
 
-/** The types of the pointers cast to `*const ()`, by their JS value, which is its identity. */
-const ERASED = /* @__PURE__ */ new WeakMap<object, string[]>();
+/** The identities of dangling pointers erased to `*const ()`, by their alignment. */
+const DANGLING_BY_ALIGN = /* @__PURE__ */ new Map<number, Place<undefined>>([[1, DANGLING_UNIT]]);
 
-/**
- * A `*const ()` at an address no memory is at, as a dangling pointer cast to one is, by
- * that address: `DANGLING_UNIT` at 1, as `NonNull::<()>::dangling()`'s is.
- */
-const ERASED_AT = /* @__PURE__ */ new Map<number, Place<undefined>>([[1, DANGLING_UNIT]]);
-
-/** The address of `p`, a `*const ()` that is one of `ERASED_AT`'s, if it is. */
-function erasedAddress(p: Place<undefined>): number | undefined {
-	for (const [addr, at] of ERASED_AT) if (at === p) return addr;
-	return undefined;
-}
-
-/**
- * `p as *const ()`, of a pointer to a value of Rust type `type`, aligned to `align` bytes:
- * the same identity, which remembers `type` for a cast back. A dangling pointer is at
- * `align`, which a cast back keeps.
- */
-export function ptrErase(p: object, type: string, align: number): Place<undefined> {
+/** A pointer cast to `*const ()`, preserving only its address identity. */
+export function erasePointer(p: object, align: number): Place<undefined> {
 	if (p === NULL) return NULL;
-	if (p === DANGLING || p instanceof Address) {
-		const addr = p === DANGLING ? align : (p as Address).addr;
-		let at = ERASED_AT.get(addr);
-		if (at === undefined) ERASED_AT.set(addr, (at = { v: undefined }));
-		return at;
+	if (p === WEAK_DANGLING) return WEAK_DANGLING_UNIT;
+	if (p === DANGLING) {
+		let erased = DANGLING_BY_ALIGN.get(align);
+		if (erased === undefined) DANGLING_BY_ALIGN.set(align, (erased = { v: undefined }));
+		return erased;
 	}
-	const types = ERASED.get(p);
-	if (types === undefined) ERASED.set(p, [type]);
-	else if (!types.includes(type)) types.push(type);
 	return p as Place<undefined>;
-}
-
-/**
- * `p as *const T`, of a `*const ()`, where `T` is Rust type `type` aligned to `align`
- * bytes: the pointer `ptrErase` erased, which must point at a `type`, since JS keeps no
- * bytes to read as another, or one at the address it was.
- */
-export function ptrUnerase(p: Place<undefined>, type: string, align: number): unknown {
-	if (p === NULL) return NULL;
-	const addr = erasedAddress(p);
-	if (addr !== undefined) return addr === align ? DANGLING : addressAt(addr);
-	const types = ERASED.get(p);
-	if (types?.includes(type)) return p;
-	const was = types === undefined ? "a value no cast to `*const ()` erased" : types.map((t) => `\`${t}\``).join(" or ");
-	throw new Error(`rust2-ts: a \`*const ()\` cast back to a pointer to \`${type}\`, which points at ${was}`);
 }
 
 /**
@@ -267,9 +233,6 @@ export function ptrUnerase(p: Place<undefined>, type: string, align: number): un
  * of a `[u8; N]`'s, and the `ArraySlice` of a `[[T; N]; M]`'s.
  */
 export type Ptr<T> = T | Place<T> | ByteSlice | (T extends readonly (infer E)[] ? Slice<E> | ArraySlice<ArrayRef> : never);
-
-/** A generic union whose layout only an instance decides: its slots, each read cast to its part's type. */
-export type Slots = { [slot: string]: unknown };
 
 /** A generic type's `[T; N]`: the array, or the `Uint8Array` of a `[u8; N]`. */
 export type ArrayOf<T> = T[] | Uint8Array;
@@ -310,32 +273,9 @@ export function byteSliceAsPtr(s: ByteSlice, index = 0): Place<number> {
 	return new AtIndex(s.data, s.start + index);
 }
 
-/**
- * A pointer into a `str`'s UTF-8, which JS encodes anew from its text, so a write through
- * it, which Rust forbids, would change nothing the text reads: it fails instead.
- */
-class TextAt extends AtIndex<number> {
-	override get v(): number {
-		return super.v;
-	}
-
-	override set v(_: number) {
-		textWrite();
-	}
-
-	override at(index: number): TextAt {
-		return new TextAt(this.array, index);
-	}
-}
-
-/** A write through a `TextAt`, which a shared reference made. */
-function textWrite(): never {
-	return violated("a write requires a pointer not made from a shared reference, as `str::as_ptr`'s is");
-}
-
-/** `str::as_ptr`: the read-only pointer to the first byte of its UTF-8. */
+/** The pointer to the first byte of a string's UTF-8. */
 export function strAsPtr(s: string): Place<number> {
-	return new TextAt(utf8Encode(s), 0);
+	return new AtIndex(utf8Encode(s), 0);
 }
 
 /** The pointer to the first byte of `v`'s storage. */
@@ -343,56 +283,20 @@ export function byteVecAsPtr(v: ByteVec): Place<number> {
 	return new AtIndex(v.data, 0);
 }
 
-/** A pointer wrapping arithmetic moved off null or a dangling one: an address no memory is at. */
-class Address implements Place<never> {
-	readonly addr: number;
-
-	constructor(addr: number) {
-		this.addr = addr;
-	}
-
-	get v(): never {
-		return nowhere();
-	}
-
-	set v(_: never) {
-		nowhere();
-	}
+/** Whether `p` is null or dangling. */
+function ptrNowhere(p: object): boolean {
+	return p === NULL || p === DANGLING || p === WEAK_DANGLING;
 }
 
-/** Whether `p` points at no memory: null, dangling, or an address arithmetic moved one to. */
-export function ptrNowhere(p: object): boolean {
-	return p === NULL || p === DANGLING || p instanceof Address;
-}
+/** `Weak::as_ptr` of a `Weak::new` without an allocation. */
+export const WEAK_DANGLING: never = /* @__PURE__ */ Object.freeze({}) as never;
 
-/** Each `Address` by its address, while any pointer holds it, so pointers at one compare as one. */
-const ADDRESSES = /* @__PURE__ */ new Map<number, WeakRef<Address>>();
-
-/** Forget an address once no pointer holds its `Address`. */
-const UNHELD = /* @__PURE__ */ new FinalizationRegistry<number>((addr) => {
-	if (ADDRESSES.get(addr)?.deref() === undefined) ADDRESSES.delete(addr);
-});
-
-/** The pointer at `addr`, which no memory is at: the same `Address` as every other one there. */
-function addressAt(addr: number): Address {
-	let at = ADDRESSES.get(addr)?.deref();
-	if (at === undefined) {
-		at = new Address(addr);
-		ADDRESSES.set(addr, new WeakRef(at));
-		UNHELD.register(at, addr);
-	}
-	return at;
-}
-
-/** `Weak::as_ptr` of `Weak::new`'s, which has no allocation: std's dangling address, wasm32's `usize::MAX`. */
-export const WEAK_DANGLING: never = /* @__PURE__ */ addressAt(0xffffffff) as never;
-
-/** `WEAK_DANGLING` of a `Weak<()>`, as any pointer there cast to a `*const ()` is. */
-export const WEAK_DANGLING_UNIT: Place<undefined> = /* @__PURE__ */ ptrErase(WEAK_DANGLING, "()", 1);
+/** `WEAK_DANGLING` erased to `*const ()`. */
+export const WEAK_DANGLING_UNIT: Place<undefined> = { v: undefined };
 
 /** A read or write through a pointer to no memory. */
 export function nowhere(): never {
-	return violated("a read or write requires a pointer to memory, not null, dangling, or moved off either");
+	return violated("a read or write requires a pointer to memory, not null or dangling");
 }
 
 /** What null and dangling pointers point into: no elements, which any access through them is past. */
@@ -400,19 +304,6 @@ export const NO_MEMORY: readonly never[] = /* @__PURE__ */ Object.freeze([]);
 
 /** The array of one element that a pointer to a value in no array points into, by its place. */
 const LONE = /* @__PURE__ */ new WeakMap<Place<unknown>, unknown[]>();
-
-/** What an array of one element `elemOf` made reads as the pointer it was made of. */
-const LONE_OF: unique symbol = /* @__PURE__ */ Symbol("loneOf");
-
-/**
- * The pointer `p` was moved from, if `p` is element 0 of the array of one that a pointer
- * to a value in no array points into, as arithmetic moving back to it gives: Rust's same
- * address, which a table keyed by the pointer finds. Otherwise `p`.
- */
-export function ptrHome<P extends object>(p: P): P {
-	if (!(p instanceof AtIndex) || p.index !== 0) return p;
-	return ((p.array as { [LONE_OF]?: P })[LONE_OF] ?? p) as P;
-}
 
 /** The traps of an array of one element, the value at `p`. */
 class Lone<T> implements ProxyHandler<T[]> {
@@ -423,7 +314,6 @@ class Lone<T> implements ProxyHandler<T[]> {
 	}
 
 	get(target: T[], key: string | symbol): unknown {
-		if (key === LONE_OF) return this.p;
 		return key === "0" ? this.p.v : Reflect.get(target, key);
 	}
 
@@ -464,93 +354,6 @@ function elemOf<T>(p: Place<T>): AtIndex<T> {
 }
 
 /**
- * The index `n` elements of `size` bytes past `index`, where wasm32's 32-bit addresses
- * wrap: two indices whose addresses differ by a multiple of 2^32 are the same.
- */
-function wrapIndex(index: number, n: number, size: number): number {
-	// The addresses of indices a period apart are the same.
-	const low = size & -size;
-	const period = low ? 2 ** 32 / low : 2 ** 32;
-	const at = (index + n) % period;
-	return at >= period / 2 ? at - period : at < -period / 2 ? at + period : at;
-}
-
-/** `p.add(n)` and `p.offset(n)`: `n` elements past where `p` points. */
-export function ptrAdd<T>(p: Place<T>, n: number): Place<T> {
-	if (n === 0) return p;
-	const e = elemOf(p);
-	return e.at(e.index + n);
-}
-
-/**
- * `p.wrapping_add(n)` and `wrapping_offset`, `n` an offset of `size`-byte elements read
- * as wasm32's `isize`, wrapping as a 32-bit address does. Null is at address 0, and a
- * dangling pointer at `align`, which the arithmetic moves by address.
- */
-export function ptrWrappingAdd<T>(p: Place<T>, n: number, size: number, align: number): Place<T> {
-	if (n === 0) return p;
-	if (p === NULL || p === DANGLING || p instanceof Address) {
-		const base = p === NULL ? 0 : p === DANGLING ? align : (p as Address).addr;
-		const addr = Number((BigInt(base) + BigInt(n | 0) * BigInt(size)) & 0xffffffffn);
-		return addr === 0 ? NULL : addr === align ? DANGLING : (addressAt(addr) as Place<T>);
-	}
-	const e = elemOf(p);
-	return e.at(wrapIndex(e.index, n | 0, size));
-}
-
-/** `p.offset_from(origin)`: how many elements `p` is past `origin`, in the same array or byte buffer. */
-export function ptrOffsetFrom<T>(p: Place<T>, origin: Place<T>): number {
-	// Equal addresses are none apart, in no allocation as in one.
-	if (p === origin || (p instanceof Address && origin instanceof Address && p.addr === origin.addr)) return 0;
-	const [a, b] = [elemOf(p), elemOf(origin)];
-	if (a.array === b.array) return a.index - b.index;
-	// Views of one allocation's bytes, such as a slice's and its iterator's, are one array.
-	if (a.array instanceof Uint8Array && b.array instanceof Uint8Array && a.array.buffer === b.array.buffer && oneAllocation(a.array, b.array)) {
-		return a.array.byteOffset + a.index - (b.array.byteOffset + b.index);
-	}
-	throw new Error("rust2-ts: `offset_from` of pointers JS keeps in different arrays");
-}
-
-/**
- * `ptr::copy` and `copy_nonoverlapping` of `n` elements from `src` to `dst`, as if through
- * a buffer between, each made a value of its own by `copy` where the crate writes into its parts.
- */
-export function ptrCopy<T>(src: Place<T>, dst: Place<T>, n: number, copy?: (value: T) => T): void {
-	if (n === 0) return;
-	const [from, to] = [elemOf(src), elemOf(dst)];
-	if (to instanceof TextAt) textWrite();
-	from.reach(n);
-	to.reach(n);
-	if (ArrayBuffer.isView(from.array) && ArrayBuffer.isView(to.array)) {
-		const bytes = from.array as unknown as Uint8Array;
-		(to.array as unknown as Uint8Array).set(bytes.subarray(from.index, from.index + n), to.index);
-		return;
-	}
-	const values = Array.from({ length: n }, (_, i) => elemGet(from.array, from.index + i));
-	// Memory nothing wrote yet is copied as it is, which no value's copy can read.
-	for (let i = 0; i < n; i++) elemSet(to.array, to.index + i, copy && values[i] !== undefined ? copy(values[i]) : values[i]);
-}
-
-/** `ptr::write_bytes` of a pointer to bytes: `n` of them from `dst` set to `val`. */
-export function ptrWriteBytes(dst: Place<number>, val: number, n: number): void {
-	if (n === 0) return;
-	const to = elemOf(dst);
-	to.reach(n);
-	for (let i = 0; i < n; i++) elemSet(to.array, to.index + i, val);
-}
-
-/** Element `i` of `array`, or of the room past it, which `AtIndex.reach` found. */
-function elemGet<T>(array: { [i: number]: T }, i: number): T {
-	return i < (array as ArrayLike<T>).length ? array[i] : (roomPast<T>(array, i + 1) as Room<T>).get(i);
-}
-
-/** A write of element `i` of `array`, or of the room past it, which `AtIndex.reach` found. */
-function elemSet<T>(array: { [i: number]: T }, i: number, value: T): void {
-	if (i < (array as ArrayLike<T>).length) array[i] = value;
-	else (roomPast<T>(array, i + 1) as Room<T>).set(i, value);
-}
-
-/**
  * The array a slice of `len` elements from `at` reads, from the same index: `at`'s own,
  * or where it runs past it into a `Vec`'s room, a view of both.
  */
@@ -566,19 +369,6 @@ function sliceArray<T>(at: AtIndex<T>, len: number): T[] {
  */
 const EMPTY = /* @__PURE__ */ new WeakMap<object, Place<unknown>>();
 
-/** `slice::from_raw_parts` of `len` elements from `p`. */
-export function ptrSlice<T>(p: Place<T>, len: number): Slice<T> {
-	// None from a pointer into no array, such as null's or a dangling one's, keeps it.
-	if (len === 0 && !(p instanceof AtIndex)) {
-		const none = Object.freeze([]) as unknown as T[];
-		EMPTY.set(none, p);
-		return new Slice(none, 0, 0);
-	}
-	const at = elemOf(p);
-	at.reach(len);
-	return new Slice(sliceArray(at, len), at.index, len);
-}
-
 /**
  * A raw pointer to a slice, `*const [T]`, `*mut [T]`, or `NonNull<[T]>`: where its first
  * element is and how many it spans, which nothing checks until a read through it, as in Rust.
@@ -586,17 +376,10 @@ export function ptrSlice<T>(p: Place<T>, len: number): Slice<T> {
 export class RawSlice<T> {
 	readonly ptr: Place<T>;
 	readonly length: number;
-	/** The bytes the first read through it made, which later reads share. */
-	#made: ByteSlice | undefined;
 
 	constructor(ptr: Place<T>, length: number) {
 		this.ptr = ptr;
 		this.length = length;
-	}
-
-	/** The slice it points at, read through it, which must be there. */
-	deref(): Slice<T> {
-		return ptrSlice(this.ptr, this.length);
 	}
 
 	/**
@@ -617,22 +400,18 @@ export class RawSlice<T> {
 		if (ptrNowhere(this.ptr)) return this.ptr as never;
 		const at = elemOf(this.ptr);
 		if (!(at.array instanceof Uint8Array)) {
-			// None of a byte in no array keeps where it points, as `ptrByteSlice`'s does.
-			if (n === 0) return ptrByteSlice(this.ptr as Place<number>, 0, false);
+			// An empty view still carries the original pointer's identity.
+			if (n === 0) {
+				const empty = new Uint8Array(0);
+				EMPTY.set(empty, this.ptr as Place<number>);
+				return new ByteSlice(empty, 0, 0);
+			}
 			// A byte in no array, which no `Uint8Array` can share.
 			throw new Error("rust2-ts: a raw or mutable slice of a byte in no array of bytes");
 		}
 		return new ByteSlice(at.array, at.index, n);
 	}
 
-	/** The bytes it points at, read through it, `shared` as `ptrByteSlice` takes it. */
-	derefBytes(this: RawSlice<number>, shared: boolean): ByteSlice {
-		if (this.#made !== undefined) return this.#made;
-		const made = ptrByteSlice(this.ptr, this.length, shared);
-		// A copy of a byte in no array would miss a later write to the byte.
-		if (this.length === 0 || (this.ptr instanceof AtIndex && this.ptr.array instanceof Uint8Array)) this.#made = made;
-		return made;
-	}
 }
 
 /** The raw pointer to `s`. */
@@ -660,11 +439,6 @@ export class RawArraySlice<S extends ArrayRef> {
 		return this.slice.length;
 	}
 
-	/** The array slice it points at, read through it. */
-	deref(): ArraySlice<S> {
-		return this.slice;
-	}
-
 	/** `p as *const [[T; N]; n]`: its first `n` arrays, read through only where Rust reads, as `RawSlice`'s `array` casts. */
 	array(n: number): ArraySlice<S> {
 		return arraySlicePart(this.slice, 0, n);
@@ -679,28 +453,6 @@ export function rawArraySliceOf<S extends ArrayRef>(r: ArraySlice<S>): RawArrayS
 /** The raw pointer to the bytes of `s`. */
 export function rawByteSliceOf(s: ByteSlice): RawSlice<number> {
 	return new RawSlice(byteSliceAsPtr(s), s.length);
-}
-
-/**
- * `slice::from_raw_parts` of `len` bytes from `p`. Only a `shared` reference to bytes in
- * no array of bytes may be a copy of them, since nothing writes them while it lives.
- */
-export function ptrByteSlice(p: Place<number>, len: number, shared: boolean): ByteSlice {
-	// None from a pointer into no array of bytes, such as a lone byte's, keeps it.
-	if (len === 0 && !(p instanceof AtIndex && p.array instanceof Uint8Array)) {
-		const none = new Uint8Array(0);
-		EMPTY.set(none, p);
-		return new ByteSlice(none, 0, 0);
-	}
-	const at = elemOf(p);
-	at.reach(len);
-	// Stacked Borrows makes it undefined, though Tree Borrows allows it until a write, as
-	// with a substring's pointer moved back into its text, which throws until Rust settles.
-	if (!shared && len !== 0 && at instanceof TextAt) throw new Error("rust2-ts: a mutable slice of a `str`'s bytes through `str::as_ptr`");
-	if (at.array instanceof Uint8Array) return new ByteSlice(at.array, at.index, len);
-	// A byte in no array, which no `Uint8Array` can share.
-	if (!shared) throw new Error("rust2-ts: a raw or mutable slice of a byte in no array of bytes");
-	return new ByteSlice(Uint8Array.from({ length: len }, (_, i) => at.array[at.index + i]), 0, len);
 }
 
 /**
@@ -958,15 +710,6 @@ export function sliceReplaceAll<T>(s: Slice<T>, items: ArrayLike<T>, depth = 0):
 	const old = sliceCopy(s, depth);
 	sliceSet(s, items);
 	return old;
-}
-
-/**
- * `Box::from_raw` of a `*mut [T; N]`, `s`: the array `Box::into_raw` pointed at all of, as a
- * box owns all of its allocation.
- */
-export function boxArrayFromRaw<T>(s: Slice<T>): T[] {
-	const all = s instanceof Slice && s.start === 0 && s.length === s.data.length;
-	return precondition(all ? s.data : undefined, "Box::from_raw requires a pointer Box::into_raw gave");
 }
 
 /**
@@ -2395,10 +2138,6 @@ export function vecFromElem<T>(value: T, n: number, clone: ((value: T) => T) | u
 const SLAB = 8192;
 let slab = /* @__PURE__ */ new ArrayBuffer(SLAB);
 let slabUsed = 0;
-let slabStarts: number[] = [];
-/** Where each allocation in a slab starts, in order, so `offset_from` tells them apart. */
-const SLAB_STARTS = /* @__PURE__ */ new WeakMap<ArrayBuffer, number[]>([[slab, slabStarts]]);
-
 /**
  * `n` zeroed bytes. Up to 1 KiB, they share an `ArrayBuffer`, as Node's `Buffer` pool
  * does: a lone array's own buffer costs V8 about a microsecond, made when the array is
@@ -2409,33 +2148,12 @@ export function bytes(n: number): Uint8Array {
 	if (slabUsed + n > SLAB) {
 		slab = new ArrayBuffer(SLAB);
 		slabUsed = 0;
-		slabStarts = [];
-		SLAB_STARTS.set(slab, slabStarts);
 	}
 	const out = new Uint8Array(slab, slabUsed, n);
-	slabStarts.push(slabUsed);
 	// Aligned, as Node aligns its pool, and a byte past the end, so a view of where an
 	// allocation ends starts before the next one does.
 	slabUsed += (n + 8) & ~7;
 	return out;
-}
-
-/** Whether views `a` and `b` of one buffer start in one allocation of it: always, but in a slab. */
-function oneAllocation(a: Uint8Array, b: Uint8Array): boolean {
-	const starts = SLAB_STARTS.get(a.buffer as ArrayBuffer);
-	return starts === undefined || allocationAt(starts, a.byteOffset) === allocationAt(starts, b.byteOffset);
-}
-
-/** The index of the last of `starts`, in order, at or before `offset`. */
-function allocationAt(starts: number[], offset: number): number {
-	let lo = 0;
-	let hi = starts.length;
-	while (hi - lo > 1) {
-		const mid = (lo + hi) >> 1;
-		if (starts[mid] <= offset) lo = mid;
-		else hi = mid;
-	}
-	return lo;
 }
 
 /** `array::from_fn`: `f` of each index, called in order. */

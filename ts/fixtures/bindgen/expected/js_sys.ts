@@ -64,7 +64,9 @@ export function isTypeOf$__wasm_bindgen_JsCast_js_sys_JsString(val: rs.JsValue):
  * [docs]: https://wasm-bindgen.github.io/wasm-bindgen/reference/types/str.html
  */
 export function isValidUtf16$js_sys_JsString(self: rs.JsValue): boolean {
-	return rs.iterAll(rs.charDecodeUtf16(iter$js_sys_JsString(self)), (i: rs.Result<rs.char, rs.DecodeUtf16Error>): boolean => {
+	const _4: rs.Iter<rs.u16> = iter$js_sys_JsString(self);
+	const _3: rs.Iter<rs.Result<rs.char, rs.DecodeUtf16Error>> = rs.charDecodeUtf16(_4);
+	return rs.iterAll(_3, (i: rs.Result<rs.char, rs.DecodeUtf16Error>): boolean => {
 		return i.ok;
 	});
 }
@@ -77,13 +79,16 @@ export function isValidUtf16$js_sys_JsString(self: rs.JsValue): boolean {
  * returning an iterator of the codes in sequence.
  */
 export function iter$js_sys_JsString(self: rs.JsValue): rs.Iter<rs.u16> {
-	return rs.iterMap(new rs.Range(0, rs.jsToU32(rs.jsAny(self).length)), (i: rs.u32): rs.u16 => {
+	const _2: rs.Range<rs.u32> = new rs.Range(0, rs.jsToU32(rs.jsAny(self).length));
+	return rs.iterMap(_2, (i: rs.u32): rs.u16 => {
 		return rs.u16FromF64(rs.jsToF64(rs.jsAny(self).charCodeAt(i)));
 	});
 }
 
 export function from$convert_From_ref_js_sys_JsString_String(s: rs.JsValue): rs.String {
-	return unwrapThrow$wasm_bindgen_UnwrapThrowExt_String_Option_String(asString$wasm_bindgen_JsValue(s), { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/lib.rs", line: 10008, col: 27 });
+	const _3: rs.JsValue = s;
+	const _2: rs.String | undefined = asString$wasm_bindgen_JsValue(_3);
+	return unwrapThrow$wasm_bindgen_UnwrapThrowExt_String_Option_String(_2, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/js-sys-0.3.106/src/lib.rs", line: 10008, col: 27 });
 }
 
 export function from$convert_From_js_sys_JsString_String(s: rs.JsValue): rs.String {

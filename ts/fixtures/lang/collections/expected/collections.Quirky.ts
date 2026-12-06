@@ -14,7 +14,13 @@ export interface Quirky {
 }
 
 export function log(self: Quirky, other: Quirky, by: rs.u16): void {
-	rs.cellSet(self._1, rs.u16WrappingAdd(rs.u16WrappingMul(self._1.v, 31), self._0 ^ ((other._0 << 4) & 0xffff) ^ by));
+	const _15: rs.Cell<rs.u16> = self._1;
+	const _16: rs.Cell<rs.u16> = self._1;
+	const _7: rs.u16 = _16.v;
+	const _6: rs.u16 = rs.u16WrappingMul(_7, 31);
+	const _8: rs.u16 = self._0 ^ ((other._0 << 4) & 0xffff) ^ by;
+	const _5: rs.u16 = rs.u16WrappingAdd(_6, _8);
+	rs.cellSet(_15, _5);
 }
 
 export function eq$cmp_PartialEq(self: Quirky, other: Quirky): boolean {
@@ -36,7 +42,9 @@ export function partialCmp$cmp_PartialOrd(self: Quirky, other: Quirky): rs.Order
 		_4 = rs.u16Rem(other._0, 7) !== 0;
 	}
 	return then$1f3a6te(_4, (): rs.Ordering => {
-		return rs.cmp(rs.u16Rem(self._0, 5), rs.u16Rem(other._0, 5));
+		const _3: rs.u16 = rs.u16Rem(self._0, 5);
+		const _72: rs.u16 = rs.u16Rem(other._0, 5);
+		return rs.cmp(_3, _72);
 	});
 }
 
@@ -62,7 +70,9 @@ export function ge$cmp_PartialOrd(self: Quirky, other: Quirky): boolean {
 
 export function cmp$cmp_Ord(self: Quirky, other: Quirky): rs.Ordering {
 	log(self, other, 2048);
-	return rs.cmp(rs.u16Rem(self._0, 8), rs.u16Rem(other._0, 8));
+	const _5: rs.u16 = rs.u16Rem(self._0, 8);
+	const _9: rs.u16 = rs.u16Rem(other._0, 8);
+	return rs.cmp(_5, _9);
 }
 
 //# sourceMappingURL=collections.Quirky.ts.map

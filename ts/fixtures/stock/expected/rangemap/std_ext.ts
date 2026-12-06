@@ -16,15 +16,23 @@ export function touches$rangemap_std_ext_RangeExt_u64_ops_Range_u64(self: rs.Ran
 }
 
 export function overlaps$rangemap_std_ext_RangeInclusiveExt_u64_ops_RangeInclusive_u64(self: rs.RangeInclusive<rs.u64>, other: rs.RangeInclusive<rs.u64>): boolean {
-	const _4: rs.u64 = max$10jofma(rs.rangeInclusiveStart(self), rs.rangeInclusiveStart(other));
-	const _9: rs.u64 = min$10dxkeu(rs.rangeInclusiveEnd(self), rs.rangeInclusiveEnd(other));
+	const _5: rs.u64 = rs.rangeInclusiveStart(self);
+	const _6: rs.u64 = rs.rangeInclusiveStart(other);
+	const _4: rs.u64 = max$10jofma(_5, _6);
+	const _10: rs.u64 = rs.rangeInclusiveEnd(self);
+	const _11: rs.u64 = rs.rangeInclusiveEnd(other);
+	const _9: rs.u64 = min$10dxkeu(_10, _11);
 	return typeof _4 === "number" && typeof _9 === "number" ? _4 <= _9 : rs.u64Le(_4, _9);
 }
 
 export function touches$rangemap_std_ext_RangeInclusiveExt_u64_ops_RangeInclusive_u64_u64(self: rs.RangeInclusive<rs.u64>, other: rs.RangeInclusive<rs.u64>): boolean {
 	let minRangeEndExtended!: rs.u64;
-	const maxStart: rs.u64 = max$10jofma(rs.rangeInclusiveStart(self), rs.rangeInclusiveStart(other));
-	const minRangeEnd: rs.u64 = min$10dxkeu(rs.rangeInclusiveEnd(self), rs.rangeInclusiveEnd(other));
+	const _4: rs.u64 = rs.rangeInclusiveStart(self);
+	const _5: rs.u64 = rs.rangeInclusiveStart(other);
+	const maxStart: rs.u64 = max$10jofma(_4, _5);
+	const _7: rs.u64 = rs.rangeInclusiveEnd(self);
+	const _8: rs.u64 = rs.rangeInclusiveEnd(other);
+	const minRangeEnd: rs.u64 = min$10dxkeu(_7, _8);
 	if (!(typeof minRangeEnd === "number" && typeof maxStart === "number" ? minRangeEnd < maxStart : rs.u64Lt(minRangeEnd, maxStart))) {
 		minRangeEndExtended = minRangeEnd;
 	} else {

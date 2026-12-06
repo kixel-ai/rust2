@@ -11,12 +11,18 @@ export interface Probe {
 }
 
 export function clone$Clone(self: Probe): Probe {
-	const home: boolean = isSomeAnd$1s2tplg(self.home.v, (home2: Probe): boolean => {
-		return home2 === self;
+	const _10: rs.Cell<Probe | undefined> = self.home;
+	const _3: Probe | undefined = _10.v;
+	const home: boolean = isSomeAnd$1s2tplg(_3, (home2: Probe): boolean => {
+		const _32: Probe = home2;
+		const _42: Probe = self;
+		return _32 === _42;
 	});
-	rs.localKeyWithBorrowMut(LOG, (log: rs.ByteVec): undefined => {
-		rs.byteVecPush(log, self.tag ^ (home ? 1 : 0));
-	});
+	const _7: (a0: rs.ByteVec) => undefined = (log: rs.ByteVec): undefined => {
+		const _33: rs.u8 = self.tag ^ (home ? 1 : 0);
+		rs.byteVecPush(log, _33);
+	};
+	rs.localKeyWithBorrowMut(LOG, _7);
 	return { tag: self.tag, home: self.home };
 }
 

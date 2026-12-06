@@ -7,7 +7,8 @@ import * as rs from "./rs.ts";
  * takes in each form a reference may be.
  */
 export function apply$dyns_Scaled_Vec_u8(self: Many, f: (a0: rs.ByteVec) => rs.ByteVec, x: rs.ByteVec): rs.ByteVec {
-	return f(scale$dyns_Scaled_Vec_u8(self, x));
+	const _5: rs.ByteVec = scale$dyns_Scaled_Vec_u8(self, x);
+	return f(_5);
 }
 
 /** Bytes, which JS keeps apart from other vectors. */
@@ -16,19 +17,20 @@ export interface Many {
 }
 
 export function scale$dyns_Scaled_Vec_u8(self: Many, by: rs.ByteVec): rs.ByteVec {
-	const s = rs.byteSliceView(rs.byteVecSlice(by));
-	let front = 0;
-	let back = s.length;
-	const v: rs.ByteVec = rs.byteVecWithCapacity(back - front);
-	while (!(front >= back)) {
-		rs.byteVecPush(v, rs.u8WrappingAdd(s[front++], self._0));
-	}
-	return v;
+	const _5: rs.ByteSlice = rs.byteVecSlice(by);
+	const _4: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_5));
+	const _3: rs.Iter<rs.u8> = rs.iterMap(_4, (x: rs.u8): rs.u8 => {
+		const _32: rs.u8 = x;
+		const _42: rs.u8 = self._0;
+		return rs.u8WrappingAdd(_32, _42);
+	});
+	return rs.iterToByteVec(_3, undefined, true);
 }
 
 /** Writes through a `&mut` to the argument, an `rs.Place` for a number. */
 export function bump$dyns_Scaled_Vec_u8(self: Many, at: rs.ByteVec): void {
-	rs.byteVecPush(at, self._0);
+	const _4: rs.u8 = self._0;
+	rs.byteVecPush(at, _4);
 }
 
 /**
@@ -36,14 +38,16 @@ export function bump$dyns_Scaled_Vec_u8(self: Many, at: rs.ByteVec): void {
  * form a reference may be.
  */
 export function pick$dyns_Scaled_Vec_u8(_self: Many, a: rs.ByteVec, b: rs.ByteVec): rs.ByteVec {
-	if (!(a.length < b.length)) {
+	const _5: rs.usize = a.length;
+	if (!(_5 < b.length)) {
 		return b;
 	}
 	return a;
 }
 
 export function pair$dyns_Paired_u8(self: Many, x: rs.u8): [rs.u8, rs.u8] {
-	return [x, rs.u8WrappingAdd(x, self._0)] as [rs.u8, rs.u8];
+	const _4: rs.u8 = self._0;
+	return [x, rs.u8WrappingAdd(x, _4)] as [rs.u8, rs.u8];
 }
 
 //# sourceMappingURL=dyns.Many.ts.map

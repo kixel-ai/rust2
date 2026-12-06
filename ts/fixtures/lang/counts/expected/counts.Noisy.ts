@@ -19,12 +19,17 @@ export class Noisy {
 }
 
 export function clone$Clone(self: Noisy): Noisy {
-	return new Noisy(rs.u8WrappingAdd(self.id, 1), rs.arcClone(self.log));
+	const _3: rs.u8 = self.id;
+	const _2: rs.u8 = rs.u8WrappingAdd(_3, 1);
+	return new Noisy(_2, rs.arcClone(self.log));
 }
 
 export function drop$ops_Drop(self: Noisy): void {
-	const _5: rs.Mutex<rs.ByteVec> = rs.mutexLock(self.log.value);
-	rs.byteVecPush(_5.value, self.id);
+	const _7: rs.Mutex<rs.ByteVec> = self.log.value;
+	const _6: rs.Result<rs.Mutex<rs.ByteVec>, rs.Mutex<rs.ByteVec>> = rs.Ok(rs.mutexLock(_7));
+	const _5: rs.Mutex<rs.ByteVec> = rs.resultUnwrap(_6, rs.fmtPoisonErrorDebug);
+	const _9: rs.u8 = self.id;
+	rs.byteVecPush(_5.value, _9);
 	rs.mutexUnlock(_5);
 }
 

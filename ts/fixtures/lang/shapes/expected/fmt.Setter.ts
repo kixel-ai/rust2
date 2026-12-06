@@ -16,11 +16,16 @@ export interface Setter {
 
 export function writeStr$fmt_Write(self: Setter, s: string): rs.Result<undefined, rs.FmtError> {
 	if (s === self.trigger) {
-		rs.cellSet(self.cell, 9);
-		rs.onceSet(self.once, 9);
-		self.lazy.force();
-		rs.onceSet(self.lock, 9);
-		self.forced.force();
+		const _12: rs.Cell<rs.u8> = self.cell;
+		rs.cellSet(_12, 9);
+		const _13: rs.OnceCell<rs.u8> = self.once;
+		rs.onceSet(_13, 9);
+		const _14: rs.LazyCell<rs.u8> = self.lazy;
+		_14.force();
+		const _15: rs.OnceLock<rs.u8> = self.lock;
+		rs.onceSet(_15, 9);
+		const _16: rs.LazyLock<rs.u8> = self.forced;
+		_16.force();
 	}
 	return Log.writeStr$fmt_Write(self.log, s);
 }

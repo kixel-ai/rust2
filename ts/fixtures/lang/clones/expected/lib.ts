@@ -2,10 +2,23 @@
 
 import * as rs from "./rs.ts";
 import { iters, arrays, cloneFroms, repeats, sources, marked } from "./clones.ts";
+import type * as Bumped from "./clones.Bumped.ts";
 import * as Kept from "./clones.Kept.ts";
 import * as Logged from "./clones.Logged.ts";
 import type * as Pair from "./clones.Pair.ts";
 import type * as Slot from "./clones.Slot.ts";
+
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
+}
+
+export function copy$array_u8(v: Uint8Array): Uint8Array {
+	return v.slice();
+}
+
+export function copy$clones_Bumped(v: Bumped.Bumped): Bumped.Bumped {
+	return { _0: v._0 };
+}
 
 export function copy$clones_Kept(v: Kept.Kept): Kept.Kept {
 	return new Kept.Kept(copy$clones_Logged(v._0));
@@ -13,6 +26,30 @@ export function copy$clones_Kept(v: Kept.Kept): Kept.Kept {
 
 export function copy$clones_Logged(v: Logged.Logged): Logged.Logged {
 	return new Logged.Logged(v.id, v.log);
+}
+
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_u8_ref_u8(v: [rs.u8, rs.u8]): [rs.u8, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_u8_u8(v: [rs.u8, rs.u8]): [rs.u8, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_u8_ref_u8(v: [rs.u8, rs.u8]): [rs.u8, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_usize_ref_str(v: [rs.usize, string]): [rs.usize, string] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_usize_ref_u8(v: [rs.usize, rs.u8]): [rs.usize, rs.u8] {
+	return [v[0], v[1]];
 }
 
 export function drop$Vec_clones_Logged(value: rs.Vec<Logged.Logged>): void {
@@ -138,7 +175,7 @@ export function drop$tuple7_Vec_clones_Kept_Vec_clones_Kept_array1_array2_clones
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["clones::iters", iters as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["clones::arrays", arrays as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["clones::clone_froms", cloneFroms as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["clones::repeats", repeats as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["clones::sources", sources as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["clones::marked", marked as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["clones::iters", iters as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["clones::arrays", arrays as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["clones::clone_froms", cloneFroms as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["clones::repeats", repeats as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["clones::sources", sources as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["clones::marked", marked as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

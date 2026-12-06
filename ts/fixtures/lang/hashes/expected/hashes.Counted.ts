@@ -22,7 +22,10 @@ export function hash$Hash_hash_DefaultHasher(self: Counted, state: rs.Hasher): v
 }
 
 export function drop$ops_Drop(self: Counted): void {
-	rs.cellSet(self._1, rs.u8Add(self._1.v, 1));
+	const _6: rs.Cell<rs.u8> = self._1;
+	const _7: rs.Cell<rs.u8> = self._1;
+	const _3: rs.u8 = rs.u8Add(_7.v, 1);
+	rs.cellSet(_6, _3);
 }
 
 //# sourceMappingURL=hashes.Counted.ts.map

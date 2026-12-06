@@ -4,7 +4,8 @@ import * as rs from "./rs.ts";
 import type * as TagError from "./errors.TagError.ts";
 
 export function fmt$fmt_Debug(self: Tag, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Tag segments", [(f: rs.Formatter) => rs.fmtList(self.segments.items, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f))]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.fmtList(self.segments.items, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f));
+	return rs.fmtDebugFields(f, "Tag segments", [_4]);
 }
 
 /**
@@ -17,17 +18,22 @@ export interface Tag {
 
 export function fromStr$str_FromStr(text: string): rs.Result<Tag, TagError.TagError> {
 	let _0!: rs.Result<Tag, TagError.TagError>;
-	const _2: rs.char | undefined = rs.iterFind(rs.strChars(text), (c2: rs.char): boolean => {
+	const _4: rs.Iter<rs.char> = rs.strChars(text);
+	const _2: rs.char | undefined = rs.iterFind(_4, (c2: rs.char): boolean => {
 		return !rs.isAscii(c2);
 	});
 	if (_2 !== undefined) {
 		return rs.Err({ tag: "Char", _0: _2 } as TagError.TagError);
 	}
-	const segments: rs.Vec<rs.String> = rs.iterToVec(rs.iterMap(rs.iterFilter(rs.strSplit(text, "/"), (s: string): boolean => {
-		return !(s.length === 0);
-	}), (a0: string): rs.String => {
+	const _11: rs.Iter<string> = rs.strSplit(text, "/");
+	const _10: rs.Iter<string> = rs.iterFilter(_11, (s: string): boolean => {
+		const _42: string = s;
+		return !(_42.length === 0);
+	});
+	const _9: rs.Iter<rs.String> = rs.iterMap(_10, (a0: string): rs.String => {
 		return rs.stringFrom(a0);
-	}), "next", 12);
+	});
+	const segments: rs.Vec<rs.String> = rs.iterToVec(_9, "next", 12);
 	const n: rs.usize = segments.items.length;
 	b1: {
 		if (0 <= n) {

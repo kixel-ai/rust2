@@ -13,7 +13,8 @@ export function next$iter_Iterator(self: Countdown): rs.u8 | rs.Done {
 		return rs.DONE;
 	}
 	const left: rs.u8 = self.left;
-	self.left = rs.u8SaturatingSub(left, self.step);
+	const _4: rs.u8 = self.step;
+	self.left = rs.u8SaturatingSub(left, _4);
 	return left;
 }
 

@@ -7,11 +7,14 @@ export function clone$Clone(self: Named): Named {
 }
 
 export function fmt$fmt_Debug(self: Named, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Named name id", [(f: rs.Formatter) => rs.fmtStr(rs.strCowStr(self.name), f), (f: rs.Formatter) => rs.u8Debug(self.id, f)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.fmtStr(rs.strCowStr(self.name), f);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self.id, f);
+	return rs.fmtDebugFields(f, "Named name id", [_4, _6]);
 }
 
 export function default$Default(): Named {
-	return { name: rs.stringNew(), id: 0 };
+	const _1: rs.StrCow = rs.stringNew();
+	return { name: _1, id: 0 };
 }
 
 export function eq$cmp_PartialEq(self: Named, other: Named): boolean {
@@ -51,7 +54,9 @@ function new_(s: string, id: rs.u8): Named {
 	if (!(trimmed.length === 0)) {
 		name = new rs.Borrowed(trimmed);
 	} else {
-		name = rs.fmtFormat(["#", (f: rs.Formatter) => rs.u8Display(id, f)]);
+		const args3 = [(f: rs.Formatter) => rs.u8Display(id, f)];
+		const _7: rs.String = rs.fmtFormat(["#", args3[0]]);
+		name = _7;
 	}
 	return { name, id };
 }
@@ -59,11 +64,13 @@ function new_(s: string, id: rs.u8): Named {
 /** Through `to_mut` of the field. */
 export function tag(self: Named, c: rs.char): void {
 	self.name = rs.strCowIntoOwned(self.name);
-	rs.stringPush(self.name as rs.String, c);
+	const _4: rs.String = self.name as rs.String;
+	rs.stringPush(_4, c);
 }
 
 export function intoOwned(self: Named): Named {
-	return { name: rs.strCowIntoOwned(self.name), id: self.id };
+	const _4: rs.StrCow = self.name;
+	return { name: rs.strCowIntoOwned(_4), id: self.id };
 }
 
 export { new_ as new };

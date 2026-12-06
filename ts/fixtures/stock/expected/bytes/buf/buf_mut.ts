@@ -7,6 +7,7 @@ import * as Provided from "../../buf.Provided.ts";
 import { panicAdvance, panicDoesNotFit } from "../../bytes.ts";
 import * as Chain from "../../bytes/buf/chain.Chain.ts";
 import * as UninitSlice from "../../bytes/buf/uninit_slice.UninitSlice.ts";
+import type * as TryGetError from "../../bytes.TryGetError.ts";
 
 /**
  * Returns true if there is space in `self` for more bytes.
@@ -127,17 +128,23 @@ export function hasRemainingMut$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8_buf_Pieces(self: rs.Place<rs.Place<rs.ByteSlice>>, src: Pieces.Pieces): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) < Pieces.remaining$bytes_Buf(src))) {
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self);
+	if (!(_4 < Pieces.remaining$bytes_Buf(src))) {
 		while (Pieces.hasRemaining$bytes_Buf(src)) {
 			const s: rs.ByteSlice = Pieces.chunk$bytes_Buf(src);
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self, cnt);
 			Pieces.advance$bytes_Buf(src, cnt);
 		}
 	} else {
-		panicAdvance({ requested: Pieces.remaining$bytes_Buf(src), available: remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) });
+		const _11: rs.usize = Pieces.remaining$bytes_Buf(src);
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -164,17 +171,23 @@ export function put$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8_buf_Pieces(sel
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8_buf_Provided(self: rs.Place<rs.Place<rs.ByteSlice>>, src: Provided.Provided): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) < Provided.remaining$bytes_Buf(src))) {
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self);
+	if (!(_4 < Provided.remaining$bytes_Buf(src))) {
 		while (Provided.hasRemaining$bytes_Buf(src)) {
 			const s: rs.ByteSlice = Provided.chunk$bytes_Buf(src);
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self, cnt);
 			Provided.advance$bytes_Buf(src, cnt);
 		}
 	} else {
-		panicAdvance({ requested: Provided.remaining$bytes_Buf(src), available: remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) });
+		const _11: rs.usize = Provided.remaining$bytes_Buf(src);
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -201,18 +214,25 @@ export function put$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8_buf_Provided(s
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8_bytes_Bytes(self: rs.Place<rs.Place<rs.ByteSlice>>, src: rs.ByteSlice): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) < src.length)) {
-		while (src.length !== 0) {
-			const s: rs.ByteSlice = src;
+	const src2 = { v: src };
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self);
+	if (!(_4 < src2.v.length)) {
+		while (src2.v.length !== 0) {
+			const s: rs.ByteSlice = src2.v;
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self, cnt);
-			rs.bytesAdvance(rs.place(() => src, (value) => src = value), cnt);
+			rs.bytesAdvance(src2, cnt);
 		}
-		rs.bytesDrop(src);
+		rs.bytesDrop(src2.v);
 	} else {
-		panicAdvance({ requested: src.length, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) });
+		const _11: rs.usize = src2.v.length;
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -239,18 +259,24 @@ export function put$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8_bytes_Bytes(se
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8_bytes_BytesMut(self: rs.Place<rs.Place<rs.ByteSlice>>, src: rs.BytesMut): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) < src.length)) {
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self);
+	if (!(_4 < src.length)) {
 		while (src.length !== 0) {
 			const s: rs.ByteSlice = rs.bytesMutView(src);
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self, cnt);
 			rs.bytesMutAdvance(src, cnt);
 		}
 		src[Symbol.dispose]();
 	} else {
-		panicAdvance({ requested: src.length, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) });
+		const _11: rs.usize = src.length;
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -277,18 +303,24 @@ export function put$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8_bytes_BytesMut
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8_bytes_buf_Chain_bytes_Bytes_ref_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, src: Chain.Chain<rs.ByteSlice, rs.ByteSlice>): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) < Chain.remaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src))) {
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self);
+	if (!(_4 < Chain.remaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src))) {
 		while (Chain.hasRemaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src)) {
 			const s: rs.ByteSlice = Chain.chunk$bytes_Buf_bytes_Bytes_ref_slice_u8(src);
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self, cnt);
 			Chain.advance$bytes_Buf_bytes_Bytes_ref_slice_u8(src, cnt);
 		}
 		lib_drop$bytes_buf_Chain_bytes_Bytes_ref_slice_u8(src);
 	} else {
-		panicAdvance({ requested: Chain.remaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src), available: remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) });
+		const _11: rs.usize = Chain.remaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src);
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -315,17 +347,24 @@ export function put$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8_bytes_buf_Chai
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8_ref_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, src: rs.ByteSlice): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) < src.length)) {
-		while (src.length !== 0) {
-			const s: rs.ByteSlice = src;
+	const src2 = { v: src };
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self);
+	if (!(_4 < src2.v.length)) {
+		while (src2.v.length !== 0) {
+			const s: rs.ByteSlice = src2.v;
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self, cnt);
-			rs.byteSliceAdvance(rs.place(() => src, (value) => src = value), cnt);
+			rs.byteSliceAdvance(src2, cnt);
 		}
 	} else {
-		panicAdvance({ requested: src.length, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) });
+		const _11: rs.usize = src2.v.length;
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -352,17 +391,23 @@ export function put$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8_ref_slice_u8(s
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_mut_slice_u8_buf_Pieces(self: rs.Place<rs.Place<rs.ByteSlice>>, src: Pieces.Pieces): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) < Pieces.remaining$bytes_Buf(src))) {
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self);
+	if (!(_4 < Pieces.remaining$bytes_Buf(src))) {
 		while (Pieces.hasRemaining$bytes_Buf(src)) {
 			const s: rs.ByteSlice = Pieces.chunk$bytes_Buf(src);
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_mut_slice_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_mut_slice_u8(self, cnt);
 			Pieces.advance$bytes_Buf(src, cnt);
 		}
 	} else {
-		panicAdvance({ requested: Pieces.remaining$bytes_Buf(src), available: remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) });
+		const _11: rs.usize = Pieces.remaining$bytes_Buf(src);
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -389,17 +434,23 @@ export function put$bytes_BufMut_mut_mut_slice_u8_buf_Pieces(self: rs.Place<rs.P
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_mut_slice_u8_buf_Provided(self: rs.Place<rs.Place<rs.ByteSlice>>, src: Provided.Provided): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) < Provided.remaining$bytes_Buf(src))) {
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self);
+	if (!(_4 < Provided.remaining$bytes_Buf(src))) {
 		while (Provided.hasRemaining$bytes_Buf(src)) {
 			const s: rs.ByteSlice = Provided.chunk$bytes_Buf(src);
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_mut_slice_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_mut_slice_u8(self, cnt);
 			Provided.advance$bytes_Buf(src, cnt);
 		}
 	} else {
-		panicAdvance({ requested: Provided.remaining$bytes_Buf(src), available: remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) });
+		const _11: rs.usize = Provided.remaining$bytes_Buf(src);
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -426,18 +477,25 @@ export function put$bytes_BufMut_mut_mut_slice_u8_buf_Provided(self: rs.Place<rs
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_mut_slice_u8_bytes_Bytes(self: rs.Place<rs.Place<rs.ByteSlice>>, src: rs.ByteSlice): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) < src.length)) {
-		while (src.length !== 0) {
-			const s: rs.ByteSlice = src;
+	const src2 = { v: src };
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self);
+	if (!(_4 < src2.v.length)) {
+		while (src2.v.length !== 0) {
+			const s: rs.ByteSlice = src2.v;
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_mut_slice_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_mut_slice_u8(self, cnt);
-			rs.bytesAdvance(rs.place(() => src, (value) => src = value), cnt);
+			rs.bytesAdvance(src2, cnt);
 		}
-		rs.bytesDrop(src);
+		rs.bytesDrop(src2.v);
 	} else {
-		panicAdvance({ requested: src.length, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) });
+		const _11: rs.usize = src2.v.length;
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -464,18 +522,24 @@ export function put$bytes_BufMut_mut_mut_slice_u8_bytes_Bytes(self: rs.Place<rs.
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_mut_slice_u8_bytes_BytesMut(self: rs.Place<rs.Place<rs.ByteSlice>>, src: rs.BytesMut): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) < src.length)) {
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self);
+	if (!(_4 < src.length)) {
 		while (src.length !== 0) {
 			const s: rs.ByteSlice = rs.bytesMutView(src);
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_mut_slice_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_mut_slice_u8(self, cnt);
 			rs.bytesMutAdvance(src, cnt);
 		}
 		src[Symbol.dispose]();
 	} else {
-		panicAdvance({ requested: src.length, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) });
+		const _11: rs.usize = src.length;
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -502,18 +566,24 @@ export function put$bytes_BufMut_mut_mut_slice_u8_bytes_BytesMut(self: rs.Place<
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_mut_slice_u8_bytes_buf_Chain_bytes_Bytes_ref_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, src: Chain.Chain<rs.ByteSlice, rs.ByteSlice>): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) < Chain.remaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src))) {
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self);
+	if (!(_4 < Chain.remaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src))) {
 		while (Chain.hasRemaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src)) {
 			const s: rs.ByteSlice = Chain.chunk$bytes_Buf_bytes_Bytes_ref_slice_u8(src);
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_mut_slice_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_mut_slice_u8(self, cnt);
 			Chain.advance$bytes_Buf_bytes_Bytes_ref_slice_u8(src, cnt);
 		}
 		lib_drop$bytes_buf_Chain_bytes_Bytes_ref_slice_u8(src);
 	} else {
-		panicAdvance({ requested: Chain.remaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src), available: remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) });
+		const _11: rs.usize = Chain.remaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src);
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -540,17 +610,24 @@ export function put$bytes_BufMut_mut_mut_slice_u8_bytes_buf_Chain_bytes_Bytes_re
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_mut_slice_u8_ref_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, src: rs.ByteSlice): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) < src.length)) {
-		while (src.length !== 0) {
-			const s: rs.ByteSlice = src;
+	const src2 = { v: src };
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self);
+	if (!(_4 < src2.v.length)) {
+		while (src2.v.length !== 0) {
+			const s: rs.ByteSlice = src2.v;
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_mut_slice_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_mut_slice_u8(self, cnt);
-			rs.byteSliceAdvance(rs.place(() => src, (value) => src = value), cnt);
+			rs.byteSliceAdvance(src2, cnt);
 		}
 	} else {
-		panicAdvance({ requested: src.length, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) });
+		const _11: rs.usize = src2.v.length;
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -577,17 +654,23 @@ export function put$bytes_BufMut_mut_mut_slice_u8_ref_slice_u8(self: rs.Place<rs
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_slice_mem_MaybeUninit_u8_buf_Pieces(self: rs.Place<rs.ByteSlice>, src: Pieces.Pieces): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self) < Pieces.remaining$bytes_Buf(src))) {
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self);
+	if (!(_4 < Pieces.remaining$bytes_Buf(src))) {
 		while (Pieces.hasRemaining$bytes_Buf(src)) {
 			const s: rs.ByteSlice = Pieces.chunk$bytes_Buf(src);
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, cnt);
 			Pieces.advance$bytes_Buf(src, cnt);
 		}
 	} else {
-		panicAdvance({ requested: Pieces.remaining$bytes_Buf(src), available: remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self) });
+		const _11: rs.usize = Pieces.remaining$bytes_Buf(src);
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -614,17 +697,23 @@ export function put$bytes_BufMut_mut_slice_mem_MaybeUninit_u8_buf_Pieces(self: r
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_slice_mem_MaybeUninit_u8_buf_Provided(self: rs.Place<rs.ByteSlice>, src: Provided.Provided): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self) < Provided.remaining$bytes_Buf(src))) {
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self);
+	if (!(_4 < Provided.remaining$bytes_Buf(src))) {
 		while (Provided.hasRemaining$bytes_Buf(src)) {
 			const s: rs.ByteSlice = Provided.chunk$bytes_Buf(src);
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, cnt);
 			Provided.advance$bytes_Buf(src, cnt);
 		}
 	} else {
-		panicAdvance({ requested: Provided.remaining$bytes_Buf(src), available: remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self) });
+		const _11: rs.usize = Provided.remaining$bytes_Buf(src);
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -651,18 +740,25 @@ export function put$bytes_BufMut_mut_slice_mem_MaybeUninit_u8_buf_Provided(self:
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_slice_mem_MaybeUninit_u8_bytes_Bytes(self: rs.Place<rs.ByteSlice>, src: rs.ByteSlice): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self) < src.length)) {
-		while (src.length !== 0) {
-			const s: rs.ByteSlice = src;
+	const src2 = { v: src };
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self);
+	if (!(_4 < src2.v.length)) {
+		while (src2.v.length !== 0) {
+			const s: rs.ByteSlice = src2.v;
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, cnt);
-			rs.bytesAdvance(rs.place(() => src, (value) => src = value), cnt);
+			rs.bytesAdvance(src2, cnt);
 		}
-		rs.bytesDrop(src);
+		rs.bytesDrop(src2.v);
 	} else {
-		panicAdvance({ requested: src.length, available: remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self) });
+		const _11: rs.usize = src2.v.length;
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -689,18 +785,24 @@ export function put$bytes_BufMut_mut_slice_mem_MaybeUninit_u8_bytes_Bytes(self: 
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_slice_mem_MaybeUninit_u8_bytes_BytesMut(self: rs.Place<rs.ByteSlice>, src: rs.BytesMut): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self) < src.length)) {
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self);
+	if (!(_4 < src.length)) {
 		while (src.length !== 0) {
 			const s: rs.ByteSlice = rs.bytesMutView(src);
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, cnt);
 			rs.bytesMutAdvance(src, cnt);
 		}
 		src[Symbol.dispose]();
 	} else {
-		panicAdvance({ requested: src.length, available: remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self) });
+		const _11: rs.usize = src.length;
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -727,18 +829,24 @@ export function put$bytes_BufMut_mut_slice_mem_MaybeUninit_u8_bytes_BytesMut(sel
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_slice_mem_MaybeUninit_u8_bytes_buf_Chain_bytes_Bytes_ref_slice_u8(self: rs.Place<rs.ByteSlice>, src: Chain.Chain<rs.ByteSlice, rs.ByteSlice>): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self) < Chain.remaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src))) {
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self);
+	if (!(_4 < Chain.remaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src))) {
 		while (Chain.hasRemaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src)) {
 			const s: rs.ByteSlice = Chain.chunk$bytes_Buf_bytes_Bytes_ref_slice_u8(src);
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, cnt);
 			Chain.advance$bytes_Buf_bytes_Bytes_ref_slice_u8(src, cnt);
 		}
 		lib_drop$bytes_buf_Chain_bytes_Bytes_ref_slice_u8(src);
 	} else {
-		panicAdvance({ requested: Chain.remaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src), available: remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self) });
+		const _11: rs.usize = Chain.remaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src);
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -765,17 +873,24 @@ export function put$bytes_BufMut_mut_slice_mem_MaybeUninit_u8_bytes_buf_Chain_by
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_slice_mem_MaybeUninit_u8_ref_slice_u8(self: rs.Place<rs.ByteSlice>, src: rs.ByteSlice): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self) < src.length)) {
-		while (src.length !== 0) {
-			const s: rs.ByteSlice = src;
+	const src2 = { v: src };
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self);
+	if (!(_4 < src2.v.length)) {
+		while (src2.v.length !== 0) {
+			const s: rs.ByteSlice = src2.v;
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, cnt);
-			rs.byteSliceAdvance(rs.place(() => src, (value) => src = value), cnt);
+			rs.byteSliceAdvance(src2, cnt);
 		}
 	} else {
-		panicAdvance({ requested: src.length, available: remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self) });
+		const _11: rs.usize = src2.v.length;
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -802,17 +917,23 @@ export function put$bytes_BufMut_mut_slice_mem_MaybeUninit_u8_ref_slice_u8(self:
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_slice_u8_buf_Pieces(self: rs.Place<rs.ByteSlice>, src: Pieces.Pieces): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_slice_u8(self) < Pieces.remaining$bytes_Buf(src))) {
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_slice_u8(self);
+	if (!(_4 < Pieces.remaining$bytes_Buf(src))) {
 		while (Pieces.hasRemaining$bytes_Buf(src)) {
 			const s: rs.ByteSlice = Pieces.chunk$bytes_Buf(src);
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_slice_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_slice_u8(self, cnt);
 			Pieces.advance$bytes_Buf(src, cnt);
 		}
 	} else {
-		panicAdvance({ requested: Pieces.remaining$bytes_Buf(src), available: remainingMut$bytes_BufMut_mut_mut_slice_u8(self) });
+		const _11: rs.usize = Pieces.remaining$bytes_Buf(src);
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_slice_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -839,17 +960,23 @@ export function put$bytes_BufMut_mut_slice_u8_buf_Pieces(self: rs.Place<rs.ByteS
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_slice_u8_buf_Provided(self: rs.Place<rs.ByteSlice>, src: Provided.Provided): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_slice_u8(self) < Provided.remaining$bytes_Buf(src))) {
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_slice_u8(self);
+	if (!(_4 < Provided.remaining$bytes_Buf(src))) {
 		while (Provided.hasRemaining$bytes_Buf(src)) {
 			const s: rs.ByteSlice = Provided.chunk$bytes_Buf(src);
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_slice_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_slice_u8(self, cnt);
 			Provided.advance$bytes_Buf(src, cnt);
 		}
 	} else {
-		panicAdvance({ requested: Provided.remaining$bytes_Buf(src), available: remainingMut$bytes_BufMut_mut_mut_slice_u8(self) });
+		const _11: rs.usize = Provided.remaining$bytes_Buf(src);
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_slice_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -876,18 +1003,25 @@ export function put$bytes_BufMut_mut_slice_u8_buf_Provided(self: rs.Place<rs.Byt
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_slice_u8_bytes_Bytes(self: rs.Place<rs.ByteSlice>, src: rs.ByteSlice): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_slice_u8(self) < src.length)) {
-		while (src.length !== 0) {
-			const s: rs.ByteSlice = src;
+	const src2 = { v: src };
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_slice_u8(self);
+	if (!(_4 < src2.v.length)) {
+		while (src2.v.length !== 0) {
+			const s: rs.ByteSlice = src2.v;
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_slice_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_slice_u8(self, cnt);
-			rs.bytesAdvance(rs.place(() => src, (value) => src = value), cnt);
+			rs.bytesAdvance(src2, cnt);
 		}
-		rs.bytesDrop(src);
+		rs.bytesDrop(src2.v);
 	} else {
-		panicAdvance({ requested: src.length, available: remainingMut$bytes_BufMut_mut_mut_slice_u8(self) });
+		const _11: rs.usize = src2.v.length;
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_slice_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -914,18 +1048,24 @@ export function put$bytes_BufMut_mut_slice_u8_bytes_Bytes(self: rs.Place<rs.Byte
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_slice_u8_bytes_BytesMut(self: rs.Place<rs.ByteSlice>, src: rs.BytesMut): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_slice_u8(self) < src.length)) {
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_slice_u8(self);
+	if (!(_4 < src.length)) {
 		while (src.length !== 0) {
 			const s: rs.ByteSlice = rs.bytesMutView(src);
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_slice_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_slice_u8(self, cnt);
 			rs.bytesMutAdvance(src, cnt);
 		}
 		src[Symbol.dispose]();
 	} else {
-		panicAdvance({ requested: src.length, available: remainingMut$bytes_BufMut_mut_mut_slice_u8(self) });
+		const _11: rs.usize = src.length;
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_slice_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -952,18 +1092,24 @@ export function put$bytes_BufMut_mut_slice_u8_bytes_BytesMut(self: rs.Place<rs.B
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_slice_u8_bytes_buf_Chain_bytes_Bytes_ref_slice_u8(self: rs.Place<rs.ByteSlice>, src: Chain.Chain<rs.ByteSlice, rs.ByteSlice>): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_slice_u8(self) < Chain.remaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src))) {
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_slice_u8(self);
+	if (!(_4 < Chain.remaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src))) {
 		while (Chain.hasRemaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src)) {
 			const s: rs.ByteSlice = Chain.chunk$bytes_Buf_bytes_Bytes_ref_slice_u8(src);
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_slice_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_slice_u8(self, cnt);
 			Chain.advance$bytes_Buf_bytes_Bytes_ref_slice_u8(src, cnt);
 		}
 		lib_drop$bytes_buf_Chain_bytes_Bytes_ref_slice_u8(src);
 	} else {
-		panicAdvance({ requested: Chain.remaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src), available: remainingMut$bytes_BufMut_mut_mut_slice_u8(self) });
+		const _11: rs.usize = Chain.remaining$bytes_Buf_bytes_Bytes_ref_slice_u8(src);
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_slice_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -990,99 +1136,24 @@ export function put$bytes_BufMut_mut_slice_u8_bytes_buf_Chain_bytes_Bytes_ref_sl
  * Panics if `self` does not have enough capacity to contain `src`.
  */
 export function put$bytes_BufMut_mut_slice_u8_ref_slice_u8(self: rs.Place<rs.ByteSlice>, src: rs.ByteSlice): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_slice_u8(self) < src.length)) {
-		while (src.length !== 0) {
-			const s: rs.ByteSlice = src;
+	const src2 = { v: src };
+	const _4: rs.usize = remainingMut$bytes_BufMut_mut_mut_slice_u8(self);
+	if (!(_4 < src2.v.length)) {
+		while (src2.v.length !== 0) {
+			const s: rs.ByteSlice = src2.v;
 			const d: rs.ByteSlice = chunkMut$bytes_BufMut_mut_slice_u8(self);
-			const cnt: rs.usize = rs.min(s.length, UninitSlice.len(d));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 }), rs.byteSliceRange(s, 0, cnt));
+			const _22: rs.usize = d.length;
+			const cnt: rs.usize = rs.min(s.length, _22);
+			const _25: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(d, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 218, col: 14 });
+			const _27: rs.ByteSlice = rs.byteSliceRange(s, 0, cnt);
+			rs.uninitSliceCopy(_25, _27, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
 			advanceMut$bytes_BufMut_mut_slice_u8(self, cnt);
-			rs.byteSliceAdvance(rs.place(() => src, (value) => src = value), cnt);
+			rs.byteSliceAdvance(src2, cnt);
 		}
 	} else {
-		panicAdvance({ requested: src.length, available: remainingMut$bytes_BufMut_mut_mut_slice_u8(self) });
-	}
-}
-
-/**
- * Put `cnt` bytes `val` into `self`.
- *
- * Logically equivalent to calling `self.put_u8(val)` `cnt` times, but may work faster.
- *
- * `self` must have at least `cnt` remaining capacity.
- *
- * ```
- * use bytes::BufMut;
- *
- * let mut dst = [0; 6];
- *
- * {
- *     let mut buf = &mut dst[..];
- *     buf.put_bytes(b'a', 4);
- *
- *     assert_eq!(2, buf.remaining_mut());
- * }
- *
- * assert_eq!(b"aaaa\0\0", &dst);
- * ```
- *
- * # Panics
- *
- * This function panics if there is not enough remaining capacity in
- * `self`.
- */
-export function putBytes$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, val: rs.u8, cnt: rs.usize): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) < cnt)) {
-		while (cnt > 0) {
-			const dst: rs.ByteSlice = chunkMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self);
-			const dstLen: rs.usize = rs.min(UninitSlice.len(dst), cnt);
-			rs.ptrWriteBytes(UninitSlice.asMutPtr(dst), val, dstLen);
-			advanceMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self, dstLen);
-			cnt = rs.usizeSub(cnt, dstLen);
-		}
-	} else {
-		panicAdvance({ requested: cnt, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self) });
-	}
-}
-
-/**
- * Put `cnt` bytes `val` into `self`.
- *
- * Logically equivalent to calling `self.put_u8(val)` `cnt` times, but may work faster.
- *
- * `self` must have at least `cnt` remaining capacity.
- *
- * ```
- * use bytes::BufMut;
- *
- * let mut dst = [0; 6];
- *
- * {
- *     let mut buf = &mut dst[..];
- *     buf.put_bytes(b'a', 4);
- *
- *     assert_eq!(2, buf.remaining_mut());
- * }
- *
- * assert_eq!(b"aaaa\0\0", &dst);
- * ```
- *
- * # Panics
- *
- * This function panics if there is not enough remaining capacity in
- * `self`.
- */
-export function putBytes$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, val: rs.u8, cnt: rs.usize): void {
-	if (!(remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) < cnt)) {
-		while (cnt > 0) {
-			const dst: rs.ByteSlice = chunkMut$bytes_BufMut_mut_mut_slice_u8(self);
-			const dstLen: rs.usize = rs.min(UninitSlice.len(dst), cnt);
-			rs.ptrWriteBytes(UninitSlice.asMutPtr(dst), val, dstLen);
-			advanceMut$bytes_BufMut_mut_mut_slice_u8(self, dstLen);
-			cnt = rs.usizeSub(cnt, dstLen);
-		}
-	} else {
-		panicAdvance({ requested: cnt, available: remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self) });
+		const _11: rs.usize = src2.v.length;
+		const _10: TryGetError.TryGetError = { requested: _11, available: remainingMut$bytes_BufMut_mut_mut_slice_u8(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -1107,7 +1178,7 @@ export function putBytes$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<r
  * `self`.
  */
 export function putU8$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>, n: rs.u8): void {
-	putSlice$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, rs.byteSliceFrom(Uint8Array.of(n)));
+	rs.byteSlicePutSlice(self, rs.byteSliceFrom(Uint8Array.of(n)));
 }
 
 /**
@@ -1155,7 +1226,7 @@ export function putU8$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n:
  * `self`.
  */
 export function putI8$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>, n: rs.i8): void {
-	putSlice$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, rs.byteSliceFrom(Uint8Array.of(n & 0xff)));
+	rs.byteSlicePutSlice(self, rs.byteSliceFrom(Uint8Array.of(n & 0xff)));
 }
 
 /**
@@ -1203,7 +1274,8 @@ export function putI8$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n:
  * `self`.
  */
 export function putU16$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>, n: rs.u16): void {
-	putSlice$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, rs.byteSliceFrom(rs.u16ToBeBytes(n)));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.u16ToBeBytes(n));
+	rs.byteSlicePutSlice(self, _3);
 }
 
 /**
@@ -1227,7 +1299,8 @@ export function putU16$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<
  * `self`.
  */
 export function putU16$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n: rs.u16): void {
-	putSlice$bytes_BufMut_mut_slice_u8(self, rs.byteSliceFrom(rs.u16ToBeBytes(n)));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.u16ToBeBytes(n));
+	putSlice$bytes_BufMut_mut_slice_u8(self, _3);
 }
 
 /**
@@ -1251,7 +1324,8 @@ export function putU16$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n
  * `self`.
  */
 export function putI16Le$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>, n: rs.i16): void {
-	putSlice$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, rs.byteSliceFrom(rs.i16ToBeBytes(n).reverse()));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.i16ToBeBytes(n).reverse());
+	rs.byteSlicePutSlice(self, _3);
 }
 
 /**
@@ -1275,7 +1349,8 @@ export function putI16Le$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Plac
  * `self`.
  */
 export function putI16Le$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n: rs.i16): void {
-	putSlice$bytes_BufMut_mut_slice_u8(self, rs.byteSliceFrom(rs.i16ToBeBytes(n).reverse()));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.i16ToBeBytes(n).reverse());
+	putSlice$bytes_BufMut_mut_slice_u8(self, _3);
 }
 
 /**
@@ -1299,7 +1374,8 @@ export function putI16Le$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>,
  * `self`.
  */
 export function putU32$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>, n: rs.u32): void {
-	putSlice$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, rs.byteSliceFrom(rs.u32ToBeBytes(n)));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(n));
+	rs.byteSlicePutSlice(self, _3);
 }
 
 /**
@@ -1323,7 +1399,8 @@ export function putU32$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<
  * `self`.
  */
 export function putU32$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n: rs.u32): void {
-	putSlice$bytes_BufMut_mut_slice_u8(self, rs.byteSliceFrom(rs.u32ToBeBytes(n)));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(n));
+	putSlice$bytes_BufMut_mut_slice_u8(self, _3);
 }
 
 /**
@@ -1347,7 +1424,8 @@ export function putU32$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n
  * `self`.
  */
 export function putU32Le$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>, n: rs.u32): void {
-	putSlice$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, rs.byteSliceFrom(rs.u32ToBeBytes(n).reverse()));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(n).reverse());
+	rs.byteSlicePutSlice(self, _3);
 }
 
 /**
@@ -1371,7 +1449,8 @@ export function putU32Le$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Plac
  * `self`.
  */
 export function putU32Le$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n: rs.u32): void {
-	putSlice$bytes_BufMut_mut_slice_u8(self, rs.byteSliceFrom(rs.u32ToBeBytes(n).reverse()));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(n).reverse());
+	putSlice$bytes_BufMut_mut_slice_u8(self, _3);
 }
 
 /**
@@ -1395,7 +1474,8 @@ export function putU32Le$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>,
  * `self`.
  */
 export function putI32Le$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>, n: rs.i32): void {
-	putSlice$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, rs.byteSliceFrom(rs.i32ToBeBytes(n).reverse()));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.i32ToBeBytes(n).reverse());
+	rs.byteSlicePutSlice(self, _3);
 }
 
 /**
@@ -1419,7 +1499,8 @@ export function putI32Le$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Plac
  * `self`.
  */
 export function putI32Le$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n: rs.i32): void {
-	putSlice$bytes_BufMut_mut_slice_u8(self, rs.byteSliceFrom(rs.i32ToBeBytes(n).reverse()));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.i32ToBeBytes(n).reverse());
+	putSlice$bytes_BufMut_mut_slice_u8(self, _3);
 }
 
 /**
@@ -1443,7 +1524,8 @@ export function putI32Le$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>,
  * `self`.
  */
 export function putU64$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>, n: rs.u64): void {
-	putSlice$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, rs.byteSliceFrom(rs.u64ToBeBytes(n)));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.u64ToBeBytes(n));
+	rs.byteSlicePutSlice(self, _3);
 }
 
 /**
@@ -1467,7 +1549,8 @@ export function putU64$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<
  * `self`.
  */
 export function putU64$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n: rs.u64): void {
-	putSlice$bytes_BufMut_mut_slice_u8(self, rs.byteSliceFrom(rs.u64ToBeBytes(n)));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.u64ToBeBytes(n));
+	putSlice$bytes_BufMut_mut_slice_u8(self, _3);
 }
 
 /**
@@ -1491,7 +1574,8 @@ export function putU64$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n
  * `self`.
  */
 export function putU64Le$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>, n: rs.u64): void {
-	putSlice$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, rs.byteSliceFrom(rs.u64ToBeBytes(n).reverse()));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.u64ToBeBytes(n).reverse());
+	rs.byteSlicePutSlice(self, _3);
 }
 
 /**
@@ -1515,7 +1599,8 @@ export function putU64Le$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Plac
  * `self`.
  */
 export function putU64Le$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n: rs.u64): void {
-	putSlice$bytes_BufMut_mut_slice_u8(self, rs.byteSliceFrom(rs.u64ToBeBytes(n).reverse()));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.u64ToBeBytes(n).reverse());
+	putSlice$bytes_BufMut_mut_slice_u8(self, _3);
 }
 
 /**
@@ -1539,7 +1624,8 @@ export function putU64Le$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>,
  * `self`.
  */
 export function putI64$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>, n: rs.i64): void {
-	putSlice$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, rs.byteSliceFrom(rs.i64ToBeBytes(n)));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.i64ToBeBytes(n));
+	rs.byteSlicePutSlice(self, _3);
 }
 
 /**
@@ -1563,7 +1649,8 @@ export function putI64$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<
  * `self`.
  */
 export function putI64$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n: rs.i64): void {
-	putSlice$bytes_BufMut_mut_slice_u8(self, rs.byteSliceFrom(rs.i64ToBeBytes(n)));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.i64ToBeBytes(n));
+	putSlice$bytes_BufMut_mut_slice_u8(self, _3);
 }
 
 /**
@@ -1587,7 +1674,8 @@ export function putI64$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n
  * `self`.
  */
 export function putU128Le$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.u128): void {
-	putSlice$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self, rs.byteSliceFrom(rs.u128ToBeBytes(n).reverse()));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.u128ToBeBytes(n).reverse());
+	putSlice$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self, _3);
 }
 
 /**
@@ -1611,7 +1699,8 @@ export function putU128Le$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs
  * `self`.
  */
 export function putU128Le$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.u128): void {
-	putSlice$bytes_BufMut_mut_mut_slice_u8(self, rs.byteSliceFrom(rs.u128ToBeBytes(n).reverse()));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.u128ToBeBytes(n).reverse());
+	putSlice$bytes_BufMut_mut_mut_slice_u8(self, _3);
 }
 
 /**
@@ -1635,7 +1724,8 @@ export function putU128Le$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<
  * `self`.
  */
 export function putU128Le$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>, n: rs.u128): void {
-	putSlice$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, rs.byteSliceFrom(rs.u128ToBeBytes(n).reverse()));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.u128ToBeBytes(n).reverse());
+	rs.byteSlicePutSlice(self, _3);
 }
 
 /**
@@ -1659,7 +1749,8 @@ export function putU128Le$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Pla
  * `self`.
  */
 export function putU128Le$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n: rs.u128): void {
-	putSlice$bytes_BufMut_mut_slice_u8(self, rs.byteSliceFrom(rs.u128ToBeBytes(n).reverse()));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.u128ToBeBytes(n).reverse());
+	putSlice$bytes_BufMut_mut_slice_u8(self, _3);
 }
 
 /**
@@ -1683,11 +1774,16 @@ export function putU128Le$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>
  * `self` or if `nbytes` is greater than 8.
  */
 export function putUint$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.u64, nbytes: rs.usize): void {
-	const _4: rs.usize | undefined = rs.usizeCheckedSub(8, nbytes);
+	const _5: rs.usize = 8;
+	const _4: rs.usize | undefined = rs.usizeCheckedSub(_5, nbytes);
 	if (_4 === undefined) {
-		panicDoesNotFit(nbytes, 8);
+		const _10: rs.usize = 8;
+		panicDoesNotFit(nbytes, _10);
 	} else {
-		putSlice$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self, rs.byteSliceRange(rs.byteSliceFrom(rs.u64ToBeBytes(n)), _4));
+		const start: rs.usize = _4;
+		const _14: rs.ByteSlice = rs.byteSliceFrom(rs.u64ToBeBytes(n));
+		const _13: rs.ByteSlice = rs.byteSliceRange(_14, start);
+		putSlice$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self, _13);
 	}
 }
 
@@ -1712,11 +1808,16 @@ export function putUint$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.P
  * `self` or if `nbytes` is greater than 8.
  */
 export function putUint$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.u64, nbytes: rs.usize): void {
-	const _4: rs.usize | undefined = rs.usizeCheckedSub(8, nbytes);
+	const _5: rs.usize = 8;
+	const _4: rs.usize | undefined = rs.usizeCheckedSub(_5, nbytes);
 	if (_4 === undefined) {
-		panicDoesNotFit(nbytes, 8);
+		const _10: rs.usize = 8;
+		panicDoesNotFit(nbytes, _10);
 	} else {
-		putSlice$bytes_BufMut_mut_mut_slice_u8(self, rs.byteSliceRange(rs.byteSliceFrom(rs.u64ToBeBytes(n)), _4));
+		const start: rs.usize = _4;
+		const _14: rs.ByteSlice = rs.byteSliceFrom(rs.u64ToBeBytes(n));
+		const _13: rs.ByteSlice = rs.byteSliceRange(_14, start);
+		putSlice$bytes_BufMut_mut_mut_slice_u8(self, _13);
 	}
 }
 
@@ -1741,11 +1842,16 @@ export function putUint$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs
  * `self` or if `nbytes` is greater than 8.
  */
 export function putUint$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>, n: rs.u64, nbytes: rs.usize): void {
-	const _4: rs.usize | undefined = rs.usizeCheckedSub(8, nbytes);
+	const _5: rs.usize = 8;
+	const _4: rs.usize | undefined = rs.usizeCheckedSub(_5, nbytes);
 	if (_4 === undefined) {
-		panicDoesNotFit(nbytes, 8);
+		const _10: rs.usize = 8;
+		panicDoesNotFit(nbytes, _10);
 	} else {
-		putSlice$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, rs.byteSliceRange(rs.byteSliceFrom(rs.u64ToBeBytes(n)), _4));
+		const start: rs.usize = _4;
+		const _14: rs.ByteSlice = rs.byteSliceFrom(rs.u64ToBeBytes(n));
+		const _13: rs.ByteSlice = rs.byteSliceRange(_14, start);
+		rs.byteSlicePutSlice(self, _13);
 	}
 }
 
@@ -1770,11 +1876,16 @@ export function putUint$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place
  * `self` or if `nbytes` is greater than 8.
  */
 export function putUint$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n: rs.u64, nbytes: rs.usize): void {
-	const _4: rs.usize | undefined = rs.usizeCheckedSub(8, nbytes);
+	const _5: rs.usize = 8;
+	const _4: rs.usize | undefined = rs.usizeCheckedSub(_5, nbytes);
 	if (_4 === undefined) {
-		panicDoesNotFit(nbytes, 8);
+		const _10: rs.usize = 8;
+		panicDoesNotFit(nbytes, _10);
 	} else {
-		putSlice$bytes_BufMut_mut_slice_u8(self, rs.byteSliceRange(rs.byteSliceFrom(rs.u64ToBeBytes(n)), _4));
+		const start: rs.usize = _4;
+		const _14: rs.ByteSlice = rs.byteSliceFrom(rs.u64ToBeBytes(n));
+		const _13: rs.ByteSlice = rs.byteSliceRange(_14, start);
+		putSlice$bytes_BufMut_mut_slice_u8(self, _13);
 	}
 }
 
@@ -1800,9 +1911,11 @@ export function putUint$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, 
  */
 export function putUintLe$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.u64, nbytes: rs.usize): void {
 	const slice: Uint8Array = rs.u64ToBeBytes(n).reverse();
-	const _5: rs.ByteSlice | undefined = rs.byteSliceGetRange(rs.byteSliceFrom(slice), 0, nbytes);
+	const _6: rs.ByteSlice = rs.byteSliceFrom(slice);
+	const _5: rs.ByteSlice | undefined = rs.byteSliceGetRange(_6, 0, nbytes);
 	if (_5 === undefined) {
-		panicDoesNotFit(nbytes, rs.byteSliceFrom(slice).length);
+		const _12: rs.usize = rs.byteSliceFrom(slice).length;
+		panicDoesNotFit(nbytes, _12);
 	} else {
 		putSlice$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self, _5);
 	}
@@ -1830,9 +1943,11 @@ export function putUintLe$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs
  */
 export function putUintLe$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.u64, nbytes: rs.usize): void {
 	const slice: Uint8Array = rs.u64ToBeBytes(n).reverse();
-	const _5: rs.ByteSlice | undefined = rs.byteSliceGetRange(rs.byteSliceFrom(slice), 0, nbytes);
+	const _6: rs.ByteSlice = rs.byteSliceFrom(slice);
+	const _5: rs.ByteSlice | undefined = rs.byteSliceGetRange(_6, 0, nbytes);
 	if (_5 === undefined) {
-		panicDoesNotFit(nbytes, rs.byteSliceFrom(slice).length);
+		const _12: rs.usize = rs.byteSliceFrom(slice).length;
+		panicDoesNotFit(nbytes, _12);
 	} else {
 		putSlice$bytes_BufMut_mut_mut_slice_u8(self, _5);
 	}
@@ -1860,11 +1975,13 @@ export function putUintLe$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<
  */
 export function putUintLe$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>, n: rs.u64, nbytes: rs.usize): void {
 	const slice: Uint8Array = rs.u64ToBeBytes(n).reverse();
-	const _5: rs.ByteSlice | undefined = rs.byteSliceGetRange(rs.byteSliceFrom(slice), 0, nbytes);
+	const _6: rs.ByteSlice = rs.byteSliceFrom(slice);
+	const _5: rs.ByteSlice | undefined = rs.byteSliceGetRange(_6, 0, nbytes);
 	if (_5 === undefined) {
-		panicDoesNotFit(nbytes, rs.byteSliceFrom(slice).length);
+		const _12: rs.usize = rs.byteSliceFrom(slice).length;
+		panicDoesNotFit(nbytes, _12);
 	} else {
-		putSlice$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, _5);
+		rs.byteSlicePutSlice(self, _5);
 	}
 }
 
@@ -1890,9 +2007,11 @@ export function putUintLe$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Pla
  */
 export function putUintLe$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n: rs.u64, nbytes: rs.usize): void {
 	const slice: Uint8Array = rs.u64ToBeBytes(n).reverse();
-	const _5: rs.ByteSlice | undefined = rs.byteSliceGetRange(rs.byteSliceFrom(slice), 0, nbytes);
+	const _6: rs.ByteSlice = rs.byteSliceFrom(slice);
+	const _5: rs.ByteSlice | undefined = rs.byteSliceGetRange(_6, 0, nbytes);
 	if (_5 === undefined) {
-		panicDoesNotFit(nbytes, rs.byteSliceFrom(slice).length);
+		const _12: rs.usize = rs.byteSliceFrom(slice).length;
+		panicDoesNotFit(nbytes, _12);
 	} else {
 		putSlice$bytes_BufMut_mut_slice_u8(self, _5);
 	}
@@ -1919,11 +2038,16 @@ export function putUintLe$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>
  * `self` or if `nbytes` is greater than 8.
  */
 export function putInt$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.i64, nbytes: rs.usize): void {
-	const _4: rs.usize | undefined = rs.usizeCheckedSub(8, nbytes);
+	const _5: rs.usize = 8;
+	const _4: rs.usize | undefined = rs.usizeCheckedSub(_5, nbytes);
 	if (_4 === undefined) {
-		panicDoesNotFit(nbytes, 8);
+		const _10: rs.usize = 8;
+		panicDoesNotFit(nbytes, _10);
 	} else {
-		putSlice$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self, rs.byteSliceRange(rs.byteSliceFrom(rs.i64ToBeBytes(n)), _4));
+		const start: rs.usize = _4;
+		const _14: rs.ByteSlice = rs.byteSliceFrom(rs.i64ToBeBytes(n));
+		const _13: rs.ByteSlice = rs.byteSliceRange(_14, start);
+		putSlice$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self, _13);
 	}
 }
 
@@ -1948,11 +2072,16 @@ export function putInt$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Pl
  * `self` or if `nbytes` is greater than 8.
  */
 export function putInt$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.i64, nbytes: rs.usize): void {
-	const _4: rs.usize | undefined = rs.usizeCheckedSub(8, nbytes);
+	const _5: rs.usize = 8;
+	const _4: rs.usize | undefined = rs.usizeCheckedSub(_5, nbytes);
 	if (_4 === undefined) {
-		panicDoesNotFit(nbytes, 8);
+		const _10: rs.usize = 8;
+		panicDoesNotFit(nbytes, _10);
 	} else {
-		putSlice$bytes_BufMut_mut_mut_slice_u8(self, rs.byteSliceRange(rs.byteSliceFrom(rs.i64ToBeBytes(n)), _4));
+		const start: rs.usize = _4;
+		const _14: rs.ByteSlice = rs.byteSliceFrom(rs.i64ToBeBytes(n));
+		const _13: rs.ByteSlice = rs.byteSliceRange(_14, start);
+		putSlice$bytes_BufMut_mut_mut_slice_u8(self, _13);
 	}
 }
 
@@ -1977,11 +2106,16 @@ export function putInt$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.
  * `self` or if `nbytes` is greater than 8.
  */
 export function putInt$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>, n: rs.i64, nbytes: rs.usize): void {
-	const _4: rs.usize | undefined = rs.usizeCheckedSub(8, nbytes);
+	const _5: rs.usize = 8;
+	const _4: rs.usize | undefined = rs.usizeCheckedSub(_5, nbytes);
 	if (_4 === undefined) {
-		panicDoesNotFit(nbytes, 8);
+		const _10: rs.usize = 8;
+		panicDoesNotFit(nbytes, _10);
 	} else {
-		putSlice$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, rs.byteSliceRange(rs.byteSliceFrom(rs.i64ToBeBytes(n)), _4));
+		const start: rs.usize = _4;
+		const _14: rs.ByteSlice = rs.byteSliceFrom(rs.i64ToBeBytes(n));
+		const _13: rs.ByteSlice = rs.byteSliceRange(_14, start);
+		rs.byteSlicePutSlice(self, _13);
 	}
 }
 
@@ -2006,11 +2140,16 @@ export function putInt$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<
  * `self` or if `nbytes` is greater than 8.
  */
 export function putInt$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n: rs.i64, nbytes: rs.usize): void {
-	const _4: rs.usize | undefined = rs.usizeCheckedSub(8, nbytes);
+	const _5: rs.usize = 8;
+	const _4: rs.usize | undefined = rs.usizeCheckedSub(_5, nbytes);
 	if (_4 === undefined) {
-		panicDoesNotFit(nbytes, 8);
+		const _10: rs.usize = 8;
+		panicDoesNotFit(nbytes, _10);
 	} else {
-		putSlice$bytes_BufMut_mut_slice_u8(self, rs.byteSliceRange(rs.byteSliceFrom(rs.i64ToBeBytes(n)), _4));
+		const start: rs.usize = _4;
+		const _14: rs.ByteSlice = rs.byteSliceFrom(rs.i64ToBeBytes(n));
+		const _13: rs.ByteSlice = rs.byteSliceRange(_14, start);
+		putSlice$bytes_BufMut_mut_slice_u8(self, _13);
 	}
 }
 
@@ -2036,9 +2175,11 @@ export function putInt$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n
  */
 export function putIntLe$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.i64, nbytes: rs.usize): void {
 	const slice: Uint8Array = rs.i64ToBeBytes(n).reverse();
-	const _5: rs.ByteSlice | undefined = rs.byteSliceGetRange(rs.byteSliceFrom(slice), 0, nbytes);
+	const _6: rs.ByteSlice = rs.byteSliceFrom(slice);
+	const _5: rs.ByteSlice | undefined = rs.byteSliceGetRange(_6, 0, nbytes);
 	if (_5 === undefined) {
-		panicDoesNotFit(nbytes, rs.byteSliceFrom(slice).length);
+		const _12: rs.usize = rs.byteSliceFrom(slice).length;
+		panicDoesNotFit(nbytes, _12);
 	} else {
 		putSlice$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self, _5);
 	}
@@ -2066,9 +2207,11 @@ export function putIntLe$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.
  */
 export function putIntLe$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.i64, nbytes: rs.usize): void {
 	const slice: Uint8Array = rs.i64ToBeBytes(n).reverse();
-	const _5: rs.ByteSlice | undefined = rs.byteSliceGetRange(rs.byteSliceFrom(slice), 0, nbytes);
+	const _6: rs.ByteSlice = rs.byteSliceFrom(slice);
+	const _5: rs.ByteSlice | undefined = rs.byteSliceGetRange(_6, 0, nbytes);
 	if (_5 === undefined) {
-		panicDoesNotFit(nbytes, rs.byteSliceFrom(slice).length);
+		const _12: rs.usize = rs.byteSliceFrom(slice).length;
+		panicDoesNotFit(nbytes, _12);
 	} else {
 		putSlice$bytes_BufMut_mut_mut_slice_u8(self, _5);
 	}
@@ -2096,11 +2239,13 @@ export function putIntLe$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<r
  */
 export function putIntLe$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>, n: rs.i64, nbytes: rs.usize): void {
 	const slice: Uint8Array = rs.i64ToBeBytes(n).reverse();
-	const _5: rs.ByteSlice | undefined = rs.byteSliceGetRange(rs.byteSliceFrom(slice), 0, nbytes);
+	const _6: rs.ByteSlice = rs.byteSliceFrom(slice);
+	const _5: rs.ByteSlice | undefined = rs.byteSliceGetRange(_6, 0, nbytes);
 	if (_5 === undefined) {
-		panicDoesNotFit(nbytes, rs.byteSliceFrom(slice).length);
+		const _12: rs.usize = rs.byteSliceFrom(slice).length;
+		panicDoesNotFit(nbytes, _12);
 	} else {
-		putSlice$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, _5);
+		rs.byteSlicePutSlice(self, _5);
 	}
 }
 
@@ -2126,9 +2271,11 @@ export function putIntLe$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Plac
  */
 export function putIntLe$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n: rs.i64, nbytes: rs.usize): void {
 	const slice: Uint8Array = rs.i64ToBeBytes(n).reverse();
-	const _5: rs.ByteSlice | undefined = rs.byteSliceGetRange(rs.byteSliceFrom(slice), 0, nbytes);
+	const _6: rs.ByteSlice = rs.byteSliceFrom(slice);
+	const _5: rs.ByteSlice | undefined = rs.byteSliceGetRange(_6, 0, nbytes);
 	if (_5 === undefined) {
-		panicDoesNotFit(nbytes, rs.byteSliceFrom(slice).length);
+		const _12: rs.usize = rs.byteSliceFrom(slice).length;
+		panicDoesNotFit(nbytes, _12);
 	} else {
 		putSlice$bytes_BufMut_mut_slice_u8(self, _5);
 	}
@@ -2156,7 +2303,8 @@ export function putIntLe$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>,
  * `self`.
  */
 export function putF32$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.f32): void {
-	putU32$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self, rs.f32ToBits(n));
+	const _4: rs.u32 = rs.f32ToBits(n);
+	putU32$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self, _4);
 }
 
 /**
@@ -2181,7 +2329,8 @@ export function putF32$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Pl
  * `self`.
  */
 export function putF32$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.f32): void {
-	putU32$bytes_BufMut_mut_mut_slice_u8(self, rs.f32ToBits(n));
+	const _4: rs.u32 = rs.f32ToBits(n);
+	putU32$bytes_BufMut_mut_mut_slice_u8(self, _4);
 }
 
 /**
@@ -2206,7 +2355,8 @@ export function putF32$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.
  * `self`.
  */
 export function putF32$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>, n: rs.f32): void {
-	putU32$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, rs.f32ToBits(n));
+	const _4: rs.u32 = rs.f32ToBits(n);
+	putU32$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, _4);
 }
 
 /**
@@ -2231,7 +2381,8 @@ export function putF32$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<
  * `self`.
  */
 export function putF32$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n: rs.f32): void {
-	putU32$bytes_BufMut_mut_slice_u8(self, rs.f32ToBits(n));
+	const _4: rs.u32 = rs.f32ToBits(n);
+	putU32$bytes_BufMut_mut_slice_u8(self, _4);
 }
 
 /**
@@ -2256,7 +2407,8 @@ export function putF32$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n
  * `self`.
  */
 export function putF64$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.f64): void {
-	putU64$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self, rs.f64ToBits(n));
+	const _4: rs.u64 = rs.f64ToBits(n);
+	putU64$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self, _4);
 }
 
 /**
@@ -2281,7 +2433,8 @@ export function putF64$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Pl
  * `self`.
  */
 export function putF64$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.f64): void {
-	putU64$bytes_BufMut_mut_mut_slice_u8(self, rs.f64ToBits(n));
+	const _4: rs.u64 = rs.f64ToBits(n);
+	putU64$bytes_BufMut_mut_mut_slice_u8(self, _4);
 }
 
 /**
@@ -2306,7 +2459,8 @@ export function putF64$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.
  * `self`.
  */
 export function putF64$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>, n: rs.f64): void {
-	putU64$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, rs.f64ToBits(n));
+	const _4: rs.u64 = rs.f64ToBits(n);
+	putU64$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, _4);
 }
 
 /**
@@ -2331,7 +2485,8 @@ export function putF64$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<
  * `self`.
  */
 export function putF64$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n: rs.f64): void {
-	putU64$bytes_BufMut_mut_slice_u8(self, rs.f64ToBits(n));
+	const _4: rs.u64 = rs.f64ToBits(n);
+	putU64$bytes_BufMut_mut_slice_u8(self, _4);
 }
 
 /**
@@ -2378,7 +2533,8 @@ export function putF64$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, n
  * A call with `cnt == 0` should never panic and be a no-op.
  */
 export function advanceMut$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, cnt: rs.usize): void {
-	rs.byteVecAdvanceMut(self.v, cnt);
+	const _3: rs.ByteVec = self.v;
+	rs.byteVecAdvanceMut(_3, cnt);
 }
 
 /**
@@ -2425,7 +2581,8 @@ export function advanceMut$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, c
  * A call with `cnt == 0` should never panic and be a no-op.
  */
 export function advanceMut$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.BytesMut>, cnt: rs.usize): void {
-	rs.bytesMutAdvanceMut(self.v, cnt);
+	const _3: rs.BytesMut = self.v;
+	rs.bytesMutAdvanceMut(_3, cnt);
 }
 
 /**
@@ -2472,7 +2629,8 @@ export function advanceMut$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.Byt
  * A call with `cnt == 0` should never panic and be a no-op.
  */
 export function advanceMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, cnt: rs.usize): void {
-	advanceMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self.v, cnt);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	advanceMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(_3, cnt);
 }
 
 /**
@@ -2519,7 +2677,8 @@ export function advanceMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: r
  * A call with `cnt == 0` should never panic and be a no-op.
  */
 export function advanceMut$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, cnt: rs.usize): void {
-	advanceMut$bytes_BufMut_mut_slice_u8(self.v, cnt);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	advanceMut$bytes_BufMut_mut_slice_u8(_3, cnt);
 }
 
 /**
@@ -2569,7 +2728,8 @@ export function advanceMut$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place
  * memory and fails to do so.
  */
 export function chunkMut$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>): rs.ByteSlice {
-	return rs.byteVecChunkMut(self.v);
+	const _2: rs.ByteVec = self.v;
+	return rs.byteVecChunkMut(_2);
 }
 
 /**
@@ -2619,7 +2779,8 @@ export function chunkMut$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>): rs
  * memory and fails to do so.
  */
 export function chunkMut$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.BytesMut>): rs.ByteSlice {
-	return rs.bytesMutChunkMut(self.v);
+	const _2: rs.BytesMut = self.v;
+	return rs.bytesMutChunkMut(_2);
 }
 
 /**
@@ -2669,7 +2830,8 @@ export function chunkMut$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.Bytes
  * memory and fails to do so.
  */
 export function chunkMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>): rs.ByteSlice {
-	return chunkMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self.v);
+	const _2: rs.Place<rs.ByteSlice> = self.v;
+	return chunkMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(_2);
 }
 
 /**
@@ -2719,7 +2881,8 @@ export function chunkMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.
  * memory and fails to do so.
  */
 export function chunkMut$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>): rs.ByteSlice {
-	return chunkMut$bytes_BufMut_mut_slice_u8(self.v);
+	const _2: rs.Place<rs.ByteSlice> = self.v;
+	return chunkMut$bytes_BufMut_mut_slice_u8(_2);
 }
 
 /**
@@ -2743,7 +2906,8 @@ export function chunkMut$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<r
  * `self`.
  */
 export function putI16Le$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs.i16): void {
-	rs.byteVecPutWord(self.v, n, 2, true);
+	const _3: rs.ByteVec = self.v;
+	rs.byteVecPutWord(_3, n, 2, true);
 }
 
 /**
@@ -2767,7 +2931,8 @@ export function putI16Le$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, n: 
  * `self`.
  */
 export function putI16Le$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.BytesMut>, n: rs.i16): void {
-	rs.bytesMutPutWord(self.v, n, 2, true);
+	const _3: rs.BytesMut = self.v;
+	rs.bytesMutPutWord(_3, n, 2, true);
 }
 
 /**
@@ -2791,7 +2956,8 @@ export function putI16Le$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.Bytes
  * `self`.
  */
 export function putI16Le$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.i16): void {
-	putI16Le$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putI16Le$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(_3, n);
 }
 
 /**
@@ -2815,7 +2981,8 @@ export function putI16Le$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.
  * `self`.
  */
 export function putI16Le$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.i16): void {
-	putI16Le$bytes_BufMut_mut_slice_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putI16Le$bytes_BufMut_mut_slice_u8(_3, n);
 }
 
 /**
@@ -2839,7 +3006,8 @@ export function putI16Le$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<r
  * `self`.
  */
 export function putI32Le$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs.i32): void {
-	rs.byteVecPutWord(self.v, n, 4, true);
+	const _3: rs.ByteVec = self.v;
+	rs.byteVecPutWord(_3, n, 4, true);
 }
 
 /**
@@ -2863,7 +3031,8 @@ export function putI32Le$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, n: 
  * `self`.
  */
 export function putI32Le$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.BytesMut>, n: rs.i32): void {
-	rs.bytesMutPutWord(self.v, n, 4, true);
+	const _3: rs.BytesMut = self.v;
+	rs.bytesMutPutWord(_3, n, 4, true);
 }
 
 /**
@@ -2887,7 +3056,8 @@ export function putI32Le$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.Bytes
  * `self`.
  */
 export function putI32Le$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.i32): void {
-	putI32Le$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putI32Le$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(_3, n);
 }
 
 /**
@@ -2911,7 +3081,8 @@ export function putI32Le$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.
  * `self`.
  */
 export function putI32Le$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.i32): void {
-	putI32Le$bytes_BufMut_mut_slice_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putI32Le$bytes_BufMut_mut_slice_u8(_3, n);
 }
 
 /**
@@ -2935,7 +3106,8 @@ export function putI32Le$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<r
  * `self`.
  */
 export function putI64$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs.i64): void {
-	rs.byteVecPutBytes(self.v, rs.i64ToBeBytes(n), false);
+	const _3: rs.ByteVec = self.v;
+	rs.byteVecPutBytes(_3, rs.i64ToBeBytes(n), false);
 }
 
 /**
@@ -2959,7 +3131,8 @@ export function putI64$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs
  * `self`.
  */
 export function putI64$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.BytesMut>, n: rs.i64): void {
-	rs.bytesMutPutBytes(self.v, rs.i64ToBeBytes(n), false);
+	const _3: rs.BytesMut = self.v;
+	rs.bytesMutPutBytes(_3, rs.i64ToBeBytes(n), false);
 }
 
 /**
@@ -2983,7 +3156,8 @@ export function putI64$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.BytesMu
  * `self`.
  */
 export function putI64$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.i64): void {
-	putI64$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putI64$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(_3, n);
 }
 
 /**
@@ -3007,7 +3181,8 @@ export function putI64$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Pl
  * `self`.
  */
 export function putI64$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.i64): void {
-	putI64$bytes_BufMut_mut_slice_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putI64$bytes_BufMut_mut_slice_u8(_3, n);
 }
 
 /**
@@ -3031,7 +3206,8 @@ export function putI64$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.
  * `self`.
  */
 export function putI8$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs.i8): void {
-	rs.byteVecPutWord(self.v, n, 1, false);
+	const _3: rs.ByteVec = self.v;
+	rs.byteVecPutWord(_3, n, 1, false);
 }
 
 /**
@@ -3055,7 +3231,8 @@ export function putI8$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs.
  * `self`.
  */
 export function putI8$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.BytesMut>, n: rs.i8): void {
-	rs.bytesMutPutWord(self.v, n, 1, false);
+	const _3: rs.BytesMut = self.v;
+	rs.bytesMutPutWord(_3, n, 1, false);
 }
 
 /**
@@ -3079,7 +3256,8 @@ export function putI8$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.BytesMut
  * `self`.
  */
 export function putI8$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.i8): void {
-	putI8$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putI8$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(_3, n);
 }
 
 /**
@@ -3103,7 +3281,8 @@ export function putI8$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Pla
  * `self`.
  */
 export function putI8$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.i8): void {
-	putI8$bytes_BufMut_mut_slice_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putI8$bytes_BufMut_mut_slice_u8(_3, n);
 }
 
 /**
@@ -3128,7 +3307,8 @@ export function putI8$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.B
  * ```
  */
 export function putSlice$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, src: rs.ByteSlice): void {
-	rs.byteVecExtendFromSlice(self.v, src);
+	const _3: rs.ByteVec = self.v;
+	rs.byteVecExtendFromSlice(_3, src);
 }
 
 /**
@@ -3153,7 +3333,8 @@ export function putSlice$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, src
  * ```
  */
 export function putSlice$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.BytesMut>, src: rs.ByteSlice): void {
-	rs.bytesMutExtend(self.v, src);
+	const _3: rs.BytesMut = self.v;
+	rs.bytesMutExtend(_3, src);
 }
 
 /**
@@ -3178,7 +3359,8 @@ export function putSlice$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.Bytes
  * ```
  */
 export function putSlice$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, src: rs.ByteSlice): void {
-	putSlice$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self.v, src);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	rs.byteSlicePutSlice(_3, src);
 }
 
 /**
@@ -3203,7 +3385,8 @@ export function putSlice$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.
  * ```
  */
 export function putSlice$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, src: rs.ByteSlice): void {
-	putSlice$bytes_BufMut_mut_slice_u8(self.v, src);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putSlice$bytes_BufMut_mut_slice_u8(_3, src);
 }
 
 /**
@@ -3227,7 +3410,8 @@ export function putSlice$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<r
  * `self`.
  */
 export function putU16$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs.u16): void {
-	rs.byteVecPutWord(self.v, n, 2, false);
+	const _3: rs.ByteVec = self.v;
+	rs.byteVecPutWord(_3, n, 2, false);
 }
 
 /**
@@ -3251,7 +3435,8 @@ export function putU16$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs
  * `self`.
  */
 export function putU16$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.BytesMut>, n: rs.u16): void {
-	rs.bytesMutPutWord(self.v, n, 2, false);
+	const _3: rs.BytesMut = self.v;
+	rs.bytesMutPutWord(_3, n, 2, false);
 }
 
 /**
@@ -3275,7 +3460,8 @@ export function putU16$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.BytesMu
  * `self`.
  */
 export function putU16$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.u16): void {
-	putU16$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putU16$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(_3, n);
 }
 
 /**
@@ -3299,7 +3485,8 @@ export function putU16$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Pl
  * `self`.
  */
 export function putU16$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.u16): void {
-	putU16$bytes_BufMut_mut_slice_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putU16$bytes_BufMut_mut_slice_u8(_3, n);
 }
 
 /**
@@ -3323,7 +3510,8 @@ export function putU16$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.
  * `self`.
  */
 export function putU32$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs.u32): void {
-	rs.byteVecPutWord(self.v, n, 4, false);
+	const _3: rs.ByteVec = self.v;
+	rs.byteVecPutWord(_3, n, 4, false);
 }
 
 /**
@@ -3347,7 +3535,8 @@ export function putU32$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs
  * `self`.
  */
 export function putU32$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.BytesMut>, n: rs.u32): void {
-	rs.bytesMutPutWord(self.v, n, 4, false);
+	const _3: rs.BytesMut = self.v;
+	rs.bytesMutPutWord(_3, n, 4, false);
 }
 
 /**
@@ -3371,7 +3560,8 @@ export function putU32$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.BytesMu
  * `self`.
  */
 export function putU32$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.u32): void {
-	putU32$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putU32$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(_3, n);
 }
 
 /**
@@ -3395,7 +3585,8 @@ export function putU32$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Pl
  * `self`.
  */
 export function putU32$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.u32): void {
-	putU32$bytes_BufMut_mut_slice_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putU32$bytes_BufMut_mut_slice_u8(_3, n);
 }
 
 /**
@@ -3419,7 +3610,8 @@ export function putU32$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.
  * `self`.
  */
 export function putU32Le$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs.u32): void {
-	rs.byteVecPutWord(self.v, n, 4, true);
+	const _3: rs.ByteVec = self.v;
+	rs.byteVecPutWord(_3, n, 4, true);
 }
 
 /**
@@ -3443,7 +3635,8 @@ export function putU32Le$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, n: 
  * `self`.
  */
 export function putU32Le$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.BytesMut>, n: rs.u32): void {
-	rs.bytesMutPutWord(self.v, n, 4, true);
+	const _3: rs.BytesMut = self.v;
+	rs.bytesMutPutWord(_3, n, 4, true);
 }
 
 /**
@@ -3467,7 +3660,8 @@ export function putU32Le$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.Bytes
  * `self`.
  */
 export function putU32Le$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.u32): void {
-	putU32Le$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putU32Le$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(_3, n);
 }
 
 /**
@@ -3491,7 +3685,8 @@ export function putU32Le$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.
  * `self`.
  */
 export function putU32Le$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.u32): void {
-	putU32Le$bytes_BufMut_mut_slice_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putU32Le$bytes_BufMut_mut_slice_u8(_3, n);
 }
 
 /**
@@ -3515,7 +3710,8 @@ export function putU32Le$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<r
  * `self`.
  */
 export function putU64$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.u64): void {
-	putU64$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putU64$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(_3, n);
 }
 
 /**
@@ -3539,7 +3735,8 @@ export function putU64$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Pl
  * `self`.
  */
 export function putU64$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.u64): void {
-	putU64$bytes_BufMut_mut_slice_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putU64$bytes_BufMut_mut_slice_u8(_3, n);
 }
 
 /**
@@ -3563,7 +3760,8 @@ export function putU64$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.
  * `self`.
  */
 export function putU64Le$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs.u64): void {
-	rs.byteVecPutBytes(self.v, rs.u64ToBeBytes(n), true);
+	const _3: rs.ByteVec = self.v;
+	rs.byteVecPutBytes(_3, rs.u64ToBeBytes(n), true);
 }
 
 /**
@@ -3587,7 +3785,8 @@ export function putU64Le$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, n: 
  * `self`.
  */
 export function putU64Le$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.BytesMut>, n: rs.u64): void {
-	rs.bytesMutPutBytes(self.v, rs.u64ToBeBytes(n), true);
+	const _3: rs.BytesMut = self.v;
+	rs.bytesMutPutBytes(_3, rs.u64ToBeBytes(n), true);
 }
 
 /**
@@ -3611,7 +3810,8 @@ export function putU64Le$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.Bytes
  * `self`.
  */
 export function putU64Le$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.u64): void {
-	putU64Le$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putU64Le$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(_3, n);
 }
 
 /**
@@ -3635,7 +3835,8 @@ export function putU64Le$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.
  * `self`.
  */
 export function putU64Le$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.u64): void {
-	putU64Le$bytes_BufMut_mut_slice_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putU64Le$bytes_BufMut_mut_slice_u8(_3, n);
 }
 
 /**
@@ -3659,7 +3860,8 @@ export function putU64Le$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<r
  * `self`.
  */
 export function putU8$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs.u8): void {
-	rs.byteVecPutWord(self.v, n, 1, false);
+	const _3: rs.ByteVec = self.v;
+	rs.byteVecPutWord(_3, n, 1, false);
 }
 
 /**
@@ -3683,7 +3885,8 @@ export function putU8$bytes_BufMut_mut_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs.
  * `self`.
  */
 export function putU8$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.BytesMut>, n: rs.u8): void {
-	rs.bytesMutPutWord(self.v, n, 1, false);
+	const _3: rs.BytesMut = self.v;
+	rs.bytesMutPutWord(_3, n, 1, false);
 }
 
 /**
@@ -3707,7 +3910,8 @@ export function putU8$bytes_BufMut_mut_bytes_BytesMut(self: rs.Place<rs.BytesMut
  * `self`.
  */
 export function putU8$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.u8): void {
-	putU8$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putU8$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(_3, n);
 }
 
 /**
@@ -3731,7 +3935,8 @@ export function putU8$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Pla
  * `self`.
  */
 export function putU8$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>, n: rs.u8): void {
-	putU8$bytes_BufMut_mut_slice_u8(self.v, n);
+	const _3: rs.Place<rs.ByteSlice> = self.v;
+	putU8$bytes_BufMut_mut_slice_u8(_3, n);
 }
 
 /**
@@ -3770,7 +3975,8 @@ export function putU8$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.B
  * `remaining_mut` may return value smaller than actual available space.
  */
 export function remainingMut$bytes_BufMut_mut_Vec_u8(self: rs.ByteVec): rs.usize {
-	return 0x7fffffff - self.length as rs.usize;
+	const _3: rs.ByteVec = self;
+	return 0x7fffffff - _3.length as rs.usize;
 }
 
 /**
@@ -3809,7 +4015,8 @@ export function remainingMut$bytes_BufMut_mut_Vec_u8(self: rs.ByteVec): rs.usize
  * `remaining_mut` may return value smaller than actual available space.
  */
 export function remainingMut$bytes_BufMut_mut_boxed_Box_Vec_u8(self: rs.Place<rs.ByteVec>): rs.usize {
-	return remainingMut$bytes_BufMut_boxed_Box_Vec_u8(self.v);
+	const _3: rs.Place<rs.ByteVec> = self;
+	return remainingMut$bytes_BufMut_boxed_Box_Vec_u8(_3.v);
 }
 
 /**
@@ -3848,7 +4055,8 @@ export function remainingMut$bytes_BufMut_mut_boxed_Box_Vec_u8(self: rs.Place<rs
  * `remaining_mut` may return value smaller than actual available space.
  */
 export function remainingMut$bytes_BufMut_mut_boxed_Box_bytes_BytesMut(self: rs.Place<rs.BytesMut>): rs.usize {
-	return remainingMut$bytes_BufMut_boxed_Box_bytes_BytesMut(self.v);
+	const _3: rs.Place<rs.BytesMut> = self;
+	return remainingMut$bytes_BufMut_boxed_Box_bytes_BytesMut(_3.v);
 }
 
 /**
@@ -3887,7 +4095,8 @@ export function remainingMut$bytes_BufMut_mut_boxed_Box_bytes_BytesMut(self: rs.
  * `remaining_mut` may return value smaller than actual available space.
  */
 export function remainingMut$bytes_BufMut_mut_boxed_Box_mut_bytes_BytesMut(self: rs.Place<rs.BytesMut>): rs.usize {
-	return remainingMut$bytes_BufMut_boxed_Box_mut_bytes_BytesMut(self.v);
+	const _3: rs.Place<rs.BytesMut> = self;
+	return remainingMut$bytes_BufMut_boxed_Box_mut_bytes_BytesMut(_3.v);
 }
 
 /**
@@ -3926,7 +4135,8 @@ export function remainingMut$bytes_BufMut_mut_boxed_Box_mut_bytes_BytesMut(self:
  * `remaining_mut` may return value smaller than actual available space.
  */
 export function remainingMut$bytes_BufMut_mut_boxed_Box_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>): rs.usize {
-	return remainingMut$bytes_BufMut_boxed_Box_mut_mut_slice_mem_MaybeUninit_u8(self.v);
+	const _3: rs.Place<rs.Place<rs.ByteSlice>> = self;
+	return remainingMut$bytes_BufMut_boxed_Box_mut_mut_slice_mem_MaybeUninit_u8(_3.v);
 }
 
 /**
@@ -3965,7 +4175,8 @@ export function remainingMut$bytes_BufMut_mut_boxed_Box_mut_mut_slice_mem_MaybeU
  * `remaining_mut` may return value smaller than actual available space.
  */
 export function remainingMut$bytes_BufMut_mut_boxed_Box_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>): rs.usize {
-	return remainingMut$bytes_BufMut_boxed_Box_mut_mut_slice_u8(self.v);
+	const _3: rs.Place<rs.Place<rs.ByteSlice>> = self;
+	return remainingMut$bytes_BufMut_boxed_Box_mut_mut_slice_u8(_3.v);
 }
 
 /**
@@ -4004,7 +4215,8 @@ export function remainingMut$bytes_BufMut_mut_boxed_Box_mut_mut_slice_u8(self: r
  * `remaining_mut` may return value smaller than actual available space.
  */
 export function remainingMut$bytes_BufMut_mut_bytes_BytesMut(self: rs.BytesMut): rs.usize {
-	return 0x7fffffff - self.length as rs.usize;
+	const _3: rs.BytesMut = self;
+	return 0x7fffffff - _3.length as rs.usize;
 }
 
 /**
@@ -4043,7 +4255,8 @@ export function remainingMut$bytes_BufMut_mut_bytes_BytesMut(self: rs.BytesMut):
  * `remaining_mut` may return value smaller than actual available space.
  */
 export function remainingMut$bytes_BufMut_mut_mut_Vec_u8(self: rs.Place<rs.ByteVec>): rs.usize {
-	return remainingMut$bytes_BufMut_mut_Vec_u8(self.v);
+	const _3: rs.Place<rs.ByteVec> = self;
+	return remainingMut$bytes_BufMut_mut_Vec_u8(_3.v);
 }
 
 /**
@@ -4082,7 +4295,8 @@ export function remainingMut$bytes_BufMut_mut_mut_Vec_u8(self: rs.Place<rs.ByteV
  * `remaining_mut` may return value smaller than actual available space.
  */
 export function remainingMut$bytes_BufMut_mut_mut_bytes_BytesMut(self: rs.Place<rs.BytesMut>): rs.usize {
-	return remainingMut$bytes_BufMut_mut_bytes_BytesMut(self.v);
+	const _3: rs.Place<rs.BytesMut> = self;
+	return remainingMut$bytes_BufMut_mut_bytes_BytesMut(_3.v);
 }
 
 /**
@@ -4121,7 +4335,8 @@ export function remainingMut$bytes_BufMut_mut_mut_bytes_BytesMut(self: rs.Place<
  * `remaining_mut` may return value smaller than actual available space.
  */
 export function remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.Place<rs.ByteSlice>>): rs.usize {
-	return remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self.v);
+	const _3: rs.Place<rs.Place<rs.ByteSlice>> = self;
+	return remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(_3.v);
 }
 
 /**
@@ -4160,7 +4375,8 @@ export function remainingMut$bytes_BufMut_mut_mut_mut_slice_mem_MaybeUninit_u8(s
  * `remaining_mut` may return value smaller than actual available space.
  */
 export function remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self: rs.Place<rs.Place<rs.ByteSlice>>): rs.usize {
-	return remainingMut$bytes_BufMut_mut_mut_slice_u8(self.v);
+	const _3: rs.Place<rs.Place<rs.ByteSlice>> = self;
+	return remainingMut$bytes_BufMut_mut_mut_slice_u8(_3.v);
 }
 
 /**
@@ -4199,7 +4415,8 @@ export function remainingMut$bytes_BufMut_mut_mut_mut_slice_u8(self: rs.Place<rs
  * `remaining_mut` may return value smaller than actual available space.
  */
 export function remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>): rs.usize {
-	return remainingMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self.v);
+	const _3: rs.Place<rs.ByteSlice> = self;
+	return remainingMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(_3.v);
 }
 
 /**
@@ -4238,7 +4455,8 @@ export function remainingMut$bytes_BufMut_mut_mut_slice_mem_MaybeUninit_u8(self:
  * `remaining_mut` may return value smaller than actual available space.
  */
 export function remainingMut$bytes_BufMut_mut_mut_slice_u8(self: rs.Place<rs.ByteSlice>): rs.usize {
-	return remainingMut$bytes_BufMut_mut_slice_u8(self.v);
+	const _3: rs.Place<rs.ByteSlice> = self;
+	return remainingMut$bytes_BufMut_mut_slice_u8(_3.v);
 }
 
 /**
@@ -4553,7 +4771,8 @@ export function chunkMut$bytes_BufMut_boxed_Box_mut_mut_slice_u8(self: rs.Place<
  * `self`.
  */
 export function putI16Le$bytes_BufMut_boxed_Box_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs.i16): void {
-	rs.byteVecPutWord(self.v, n, 2, true);
+	const _4: rs.ByteVec = self.v;
+	rs.byteVecPutWord(_4, n, 2, true);
 }
 
 /**
@@ -4577,7 +4796,8 @@ export function putI16Le$bytes_BufMut_boxed_Box_Vec_u8(self: rs.Place<rs.ByteVec
  * `self`.
  */
 export function putI16Le$bytes_BufMut_boxed_Box_bytes_BytesMut(self: rs.Place<rs.BytesMut>, n: rs.i16): void {
-	rs.bytesMutPutWord(self.v, n, 2, true);
+	const _4: rs.BytesMut = self.v;
+	rs.bytesMutPutWord(_4, n, 2, true);
 }
 
 /**
@@ -4601,7 +4821,8 @@ export function putI16Le$bytes_BufMut_boxed_Box_bytes_BytesMut(self: rs.Place<rs
  * `self`.
  */
 export function putI32Le$bytes_BufMut_boxed_Box_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs.i32): void {
-	rs.byteVecPutWord(self.v, n, 4, true);
+	const _4: rs.ByteVec = self.v;
+	rs.byteVecPutWord(_4, n, 4, true);
 }
 
 /**
@@ -4625,7 +4846,8 @@ export function putI32Le$bytes_BufMut_boxed_Box_Vec_u8(self: rs.Place<rs.ByteVec
  * `self`.
  */
 export function putI32Le$bytes_BufMut_boxed_Box_bytes_BytesMut(self: rs.Place<rs.BytesMut>, n: rs.i32): void {
-	rs.bytesMutPutWord(self.v, n, 4, true);
+	const _4: rs.BytesMut = self.v;
+	rs.bytesMutPutWord(_4, n, 4, true);
 }
 
 /**
@@ -4649,7 +4871,8 @@ export function putI32Le$bytes_BufMut_boxed_Box_bytes_BytesMut(self: rs.Place<rs
  * `self`.
  */
 export function putI64$bytes_BufMut_boxed_Box_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs.i64): void {
-	rs.byteVecPutBytes(self.v, rs.i64ToBeBytes(n), false);
+	const _4: rs.ByteVec = self.v;
+	rs.byteVecPutBytes(_4, rs.i64ToBeBytes(n), false);
 }
 
 /**
@@ -4673,7 +4896,8 @@ export function putI64$bytes_BufMut_boxed_Box_Vec_u8(self: rs.Place<rs.ByteVec>,
  * `self`.
  */
 export function putI64$bytes_BufMut_boxed_Box_bytes_BytesMut(self: rs.Place<rs.BytesMut>, n: rs.i64): void {
-	rs.bytesMutPutBytes(self.v, rs.i64ToBeBytes(n), false);
+	const _4: rs.BytesMut = self.v;
+	rs.bytesMutPutBytes(_4, rs.i64ToBeBytes(n), false);
 }
 
 /**
@@ -4697,7 +4921,8 @@ export function putI64$bytes_BufMut_boxed_Box_bytes_BytesMut(self: rs.Place<rs.B
  * `self`.
  */
 export function putI8$bytes_BufMut_boxed_Box_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs.i8): void {
-	rs.byteVecPutWord(self.v, n, 1, false);
+	const _4: rs.ByteVec = self.v;
+	rs.byteVecPutWord(_4, n, 1, false);
 }
 
 /**
@@ -4721,7 +4946,8 @@ export function putI8$bytes_BufMut_boxed_Box_Vec_u8(self: rs.Place<rs.ByteVec>, 
  * `self`.
  */
 export function putI8$bytes_BufMut_boxed_Box_bytes_BytesMut(self: rs.Place<rs.BytesMut>, n: rs.i8): void {
-	rs.bytesMutPutWord(self.v, n, 1, false);
+	const _4: rs.BytesMut = self.v;
+	rs.bytesMutPutWord(_4, n, 1, false);
 }
 
 /**
@@ -4746,7 +4972,8 @@ export function putI8$bytes_BufMut_boxed_Box_bytes_BytesMut(self: rs.Place<rs.By
  * ```
  */
 export function putSlice$bytes_BufMut_boxed_Box_Vec_u8(self: rs.Place<rs.ByteVec>, src: rs.ByteSlice): void {
-	rs.byteVecExtendFromSlice(self.v, src);
+	const _4: rs.ByteVec = self.v;
+	rs.byteVecExtendFromSlice(_4, src);
 }
 
 /**
@@ -4771,7 +4998,8 @@ export function putSlice$bytes_BufMut_boxed_Box_Vec_u8(self: rs.Place<rs.ByteVec
  * ```
  */
 export function putSlice$bytes_BufMut_boxed_Box_bytes_BytesMut(self: rs.Place<rs.BytesMut>, src: rs.ByteSlice): void {
-	rs.bytesMutExtend(self.v, src);
+	const _4: rs.BytesMut = self.v;
+	rs.bytesMutExtend(_4, src);
 }
 
 /**
@@ -4870,7 +5098,8 @@ export function putSlice$bytes_BufMut_boxed_Box_mut_mut_slice_u8(self: rs.Place<
  * `self`.
  */
 export function putU16$bytes_BufMut_boxed_Box_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs.u16): void {
-	rs.byteVecPutWord(self.v, n, 2, false);
+	const _4: rs.ByteVec = self.v;
+	rs.byteVecPutWord(_4, n, 2, false);
 }
 
 /**
@@ -4894,7 +5123,8 @@ export function putU16$bytes_BufMut_boxed_Box_Vec_u8(self: rs.Place<rs.ByteVec>,
  * `self`.
  */
 export function putU16$bytes_BufMut_boxed_Box_bytes_BytesMut(self: rs.Place<rs.BytesMut>, n: rs.u16): void {
-	rs.bytesMutPutWord(self.v, n, 2, false);
+	const _4: rs.BytesMut = self.v;
+	rs.bytesMutPutWord(_4, n, 2, false);
 }
 
 /**
@@ -4918,7 +5148,8 @@ export function putU16$bytes_BufMut_boxed_Box_bytes_BytesMut(self: rs.Place<rs.B
  * `self`.
  */
 export function putU32$bytes_BufMut_boxed_Box_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs.u32): void {
-	rs.byteVecPutWord(self.v, n, 4, false);
+	const _4: rs.ByteVec = self.v;
+	rs.byteVecPutWord(_4, n, 4, false);
 }
 
 /**
@@ -4942,7 +5173,8 @@ export function putU32$bytes_BufMut_boxed_Box_Vec_u8(self: rs.Place<rs.ByteVec>,
  * `self`.
  */
 export function putU32$bytes_BufMut_boxed_Box_bytes_BytesMut(self: rs.Place<rs.BytesMut>, n: rs.u32): void {
-	rs.bytesMutPutWord(self.v, n, 4, false);
+	const _4: rs.BytesMut = self.v;
+	rs.bytesMutPutWord(_4, n, 4, false);
 }
 
 /**
@@ -5038,7 +5270,8 @@ export function putU32Le$bytes_BufMut_boxed_Box_mut_mut_slice_u8(self: rs.Place<
  * `self`.
  */
 export function putU64Le$bytes_BufMut_boxed_Box_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs.u64): void {
-	rs.byteVecPutBytes(self.v, rs.u64ToBeBytes(n), true);
+	const _4: rs.ByteVec = self.v;
+	rs.byteVecPutBytes(_4, rs.u64ToBeBytes(n), true);
 }
 
 /**
@@ -5062,7 +5295,8 @@ export function putU64Le$bytes_BufMut_boxed_Box_Vec_u8(self: rs.Place<rs.ByteVec
  * `self`.
  */
 export function putU64Le$bytes_BufMut_boxed_Box_bytes_BytesMut(self: rs.Place<rs.BytesMut>, n: rs.u64): void {
-	rs.bytesMutPutBytes(self.v, rs.u64ToBeBytes(n), true);
+	const _4: rs.BytesMut = self.v;
+	rs.bytesMutPutBytes(_4, rs.u64ToBeBytes(n), true);
 }
 
 /**
@@ -5086,7 +5320,8 @@ export function putU64Le$bytes_BufMut_boxed_Box_bytes_BytesMut(self: rs.Place<rs
  * `self`.
  */
 export function putU8$bytes_BufMut_boxed_Box_Vec_u8(self: rs.Place<rs.ByteVec>, n: rs.u8): void {
-	rs.byteVecPutWord(self.v, n, 1, false);
+	const _4: rs.ByteVec = self.v;
+	rs.byteVecPutWord(_4, n, 1, false);
 }
 
 /**
@@ -5110,7 +5345,8 @@ export function putU8$bytes_BufMut_boxed_Box_Vec_u8(self: rs.Place<rs.ByteVec>, 
  * `self`.
  */
 export function putU8$bytes_BufMut_boxed_Box_bytes_BytesMut(self: rs.Place<rs.BytesMut>, n: rs.u8): void {
-	rs.bytesMutPutWord(self.v, n, 1, false);
+	const _4: rs.BytesMut = self.v;
+	rs.bytesMutPutWord(_4, n, 1, false);
 }
 
 /**
@@ -5149,7 +5385,8 @@ export function putU8$bytes_BufMut_boxed_Box_bytes_BytesMut(self: rs.Place<rs.By
  * `remaining_mut` may return value smaller than actual available space.
  */
 export function remainingMut$bytes_BufMut_boxed_Box_Vec_u8(self: rs.ByteVec): rs.usize {
-	return 0x7fffffff - self.length as rs.usize;
+	const _3: rs.ByteVec = self;
+	return 0x7fffffff - _3.length as rs.usize;
 }
 
 /**
@@ -5188,7 +5425,8 @@ export function remainingMut$bytes_BufMut_boxed_Box_Vec_u8(self: rs.ByteVec): rs
  * `remaining_mut` may return value smaller than actual available space.
  */
 export function remainingMut$bytes_BufMut_boxed_Box_bytes_BytesMut(self: rs.BytesMut): rs.usize {
-	return 0x7fffffff - self.length as rs.usize;
+	const _3: rs.BytesMut = self;
+	return 0x7fffffff - _3.length as rs.usize;
 }
 
 /**
@@ -5394,7 +5632,7 @@ export function remainingMut$bytes_BufMut_mut_slice_u8(self: rs.ByteSlice): rs.u
  * memory and fails to do so.
  */
 export function chunkMut$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>): rs.ByteSlice {
-	return UninitSlice.new(self.v);
+	return self.v;
 }
 
 /**
@@ -5444,9 +5682,11 @@ export function advanceMut$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice
 	if (!(self.v.length < cnt)) {
 		const taken = self.v;
 		self.v = rs.byteSliceFrom(new Uint8Array(0));
-		self.v = rs.byteSliceSplitAt(taken, cnt)[1];
+		const _13: rs.ByteSlice = taken;
+		self.v = rs.byteSliceSplitAt(_13, cnt)[1];
 	} else {
-		panicAdvance({ requested: cnt, available: self.v.length });
+		const _8: TryGetError.TryGetError = { requested: cnt, available: self.v.length };
+		panicAdvance(_8);
 	}
 }
 
@@ -5473,46 +5713,13 @@ export function advanceMut$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice
  */
 export function putSlice$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, src: rs.ByteSlice): void {
 	if (!(self.v.length < src.length)) {
-		rs.byteSliceCopyFromSlice(rs.byteSliceRange(self.v, 0, src.length), src);
+		const _21: rs.ByteSlice = self.v;
+		const _14: rs.ByteSlice = rs.byteSliceRange(_21, 0, src.length);
+		rs.byteSliceCopyFromSlice(_14, src);
 		advanceMut$bytes_BufMut_mut_slice_u8(self, src.length);
 	} else {
-		panicAdvance({ requested: src.length, available: self.v.length });
-	}
-}
-
-/**
- * Put `cnt` bytes `val` into `self`.
- *
- * Logically equivalent to calling `self.put_u8(val)` `cnt` times, but may work faster.
- *
- * `self` must have at least `cnt` remaining capacity.
- *
- * ```
- * use bytes::BufMut;
- *
- * let mut dst = [0; 6];
- *
- * {
- *     let mut buf = &mut dst[..];
- *     buf.put_bytes(b'a', 4);
- *
- *     assert_eq!(2, buf.remaining_mut());
- * }
- *
- * assert_eq!(b"aaaa\0\0", &dst);
- * ```
- *
- * # Panics
- *
- * This function panics if there is not enough remaining capacity in
- * `self`.
- */
-export function putBytes$bytes_BufMut_mut_slice_u8(self: rs.Place<rs.ByteSlice>, val: rs.u8, cnt: rs.usize): void {
-	if (!(self.v.length < cnt)) {
-		rs.ptrWriteBytes(rs.byteSliceAsPtr(self.v), val, cnt);
-		advanceMut$bytes_BufMut_mut_slice_u8(self, cnt);
-	} else {
-		panicAdvance({ requested: cnt, available: self.v.length });
+		const _9: TryGetError.TryGetError = { requested: src.length, available: self.v.length };
+		panicAdvance(_9);
 	}
 }
 
@@ -5602,7 +5809,7 @@ export function remainingMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.
  * memory and fails to do so.
  */
 export function chunkMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>): rs.ByteSlice {
-	return UninitSlice.uninit(self.v);
+	return self.v;
 }
 
 /**
@@ -5652,75 +5859,11 @@ export function advanceMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Pl
 	if (!(self.v.length < cnt)) {
 		const taken = self.v;
 		self.v = rs.byteSliceFrom(new Uint8Array(0));
-		self.v = rs.byteSliceSplitAt(taken, cnt)[1];
+		const _13: rs.ByteSlice = taken;
+		self.v = rs.byteSliceSplitAt(_13, cnt)[1];
 	} else {
-		panicAdvance({ requested: cnt, available: self.v.length });
-	}
-}
-
-/**
- * Transfer bytes into `self` from `src` and advance the cursor by the
- * number of bytes written.
- *
- * `self` must have enough remaining capacity to contain all of `src`.
- *
- * ```
- * use bytes::BufMut;
- *
- * let mut dst = [0; 6];
- *
- * {
- *     let mut buf = &mut dst[..];
- *     buf.put_slice(b"hello");
- *
- *     assert_eq!(1, buf.remaining_mut());
- * }
- *
- * assert_eq!(b"hello\0", &dst);
- * ```
- */
-export function putSlice$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>, src: rs.ByteSlice): void {
-	if (!(self.v.length < src.length)) {
-		rs.ptrCopy(rs.byteSliceAsPtr(src), rs.byteSliceAsPtr(self.v), src.length);
-		advanceMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, src.length);
-	} else {
-		panicAdvance({ requested: src.length, available: self.v.length });
-	}
-}
-
-/**
- * Put `cnt` bytes `val` into `self`.
- *
- * Logically equivalent to calling `self.put_u8(val)` `cnt` times, but may work faster.
- *
- * `self` must have at least `cnt` remaining capacity.
- *
- * ```
- * use bytes::BufMut;
- *
- * let mut dst = [0; 6];
- *
- * {
- *     let mut buf = &mut dst[..];
- *     buf.put_bytes(b'a', 4);
- *
- *     assert_eq!(2, buf.remaining_mut());
- * }
- *
- * assert_eq!(b"aaaa\0\0", &dst);
- * ```
- *
- * # Panics
- *
- * This function panics if there is not enough remaining capacity in
- * `self`.
- */
-export function putBytes$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self: rs.Place<rs.ByteSlice>, val: rs.u8, cnt: rs.usize): void {
-	if (!(self.v.length < cnt)) {
-		rs.ptrWriteBytes(rs.byteSliceAsPtr(self.v), val, cnt);
-		advanceMut$bytes_BufMut_mut_slice_mem_MaybeUninit_u8(self, cnt);
-	} else {
-		panicAdvance({ requested: cnt, available: self.v.length });
+		const _8: TryGetError.TryGetError = { requested: cnt, available: self.v.length };
+		panicAdvance(_8);
 	}
 }
 

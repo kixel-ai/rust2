@@ -3,16 +3,36 @@
 import * as rs from "./rs.ts";
 import { splits } from "./splits.ts";
 
-export const out$tuple2_ref_slice_u8_ref_slice_u8: { p_0Data: Uint8Array; p_0Start: number; p_0Len: number; p_1Data: Uint8Array; p_1Start: number; p_1Len: number } = { p_0Data: undefined as never, p_0Start: undefined as never, p_0Len: undefined as never, p_1Data: undefined as never, p_1Start: undefined as never, p_1Len: undefined as never };
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
+}
 
-export const out$tuple3_u8_u16_ref_slice_u8: { err: unknown; p_1: rs.u16; p_2Data: Uint8Array; p_2Start: number; p_2Len: number } = { err: undefined, p_1: undefined as never, p_2Data: undefined as never, p_2Start: undefined as never, p_2Len: undefined as never };
+export function copy$tuple2_ref_array2_u8_ref_slice_u8(v: [rs.ByteSlice, rs.ByteSlice]): [rs.ByteSlice, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_array4_u8_ref_slice_u8(v: [rs.ByteSlice, rs.ByteSlice]): [rs.ByteSlice, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_slice_u8_ref_slice_u8(v: [rs.ByteSlice, rs.ByteSlice]): [rs.ByteSlice, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_u8_ref_slice_u8(v: [rs.u8, rs.ByteSlice]): [rs.u8, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
 
 /**
  * Each case's name and what it runs. The first two bytes, big-endian, pick one modulo
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["splits::splits", splits as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["splits::splits", splits as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

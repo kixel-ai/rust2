@@ -7,23 +7,28 @@ export interface Pair {
 }
 
 export function tally$refs_Tally(self: Pair, n: rs.u8): void {
-	self.n = rs.u8WrappingAdd(self.n, n);
+	const _4: rs.u8 = self.n;
+	self.n = rs.u8WrappingAdd(_4, n);
 }
 
 export function total$refs_Tally(self: Pair): rs.u32 {
-	return self.n as rs.u32;
+	const _2: rs.u8 = self.n;
+	return _2 as rs.u32;
 }
 
 export function tally$refs_Tally_mut(self: rs.Place<Pair>, n: rs.u8): void {
-	tally$refs_Tally(self.v, n);
+	const _4: Pair = self.v;
+	tally$refs_Tally(_4, n);
 }
 
 export function total$refs_Tally_mut(self: Pair): rs.u32 {
-	return total$refs_Tally(self);
+	const _3: Pair = self;
+	return total$refs_Tally(_3);
 }
 
 export function total$refs_Tally_mut_mut(self: rs.Place<Pair>): rs.u32 {
-	return total$refs_Tally_mut(self.v);
+	const _3: rs.Place<Pair> = self;
+	return total$refs_Tally_mut(_3.v);
 }
 
 //# sourceMappingURL=refs.Pair.ts.map

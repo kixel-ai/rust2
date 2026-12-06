@@ -17,9 +17,11 @@ export class Item {
 }
 
 export function drop$ops_Drop(self: Item): void {
-	rs.localKeyWithBorrowMut(LOG, (log: rs.ByteVec): undefined => {
-		rs.byteVecPush(log, self.tag);
-	});
+	const _4: (a0: rs.ByteVec) => undefined = (log: rs.ByteVec): undefined => {
+		const _32: rs.u8 = self.tag;
+		rs.byteVecPush(log, _32);
+	};
+	rs.localKeyWithBorrowMut(LOG, _4);
 }
 
 //# sourceMappingURL=slices.Item.ts.map

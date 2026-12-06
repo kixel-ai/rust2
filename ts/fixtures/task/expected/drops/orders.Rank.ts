@@ -12,7 +12,9 @@ export function eq$cmp_PartialEq(self: Rank, other: Rank): boolean {
 }
 
 export function cmp$cmp_Ord(self: Rank, other: Rank): rs.Ordering {
-	return rs.cmp(rs.u8Rem(self._0, 4), rs.u8Rem(other._0, 4));
+	const _4: rs.u8 = rs.u8Rem(self._0, 4);
+	const _8: rs.u8 = rs.u8Rem(other._0, 4);
+	return rs.cmp(_4, _8);
 }
 
 //# sourceMappingURL=orders.Rank.ts.map

@@ -3,10 +3,17 @@
 import * as rs from "./rs.ts";
 import { hashMaps, sets, btreeMaps, deques, dequeRanges, vecs, stores, optionals, setOps, unlikeEqs, ownNes, cellEqs, unlikeCompares, refOrders, extracts, btreeExtracts, btreeSearches, btreeBorrows, btreeDrops, btreeEqs, btreeAppends } from "./collections.ts";
 import type * as Bumped from "./collections.Bumped.ts";
+import type * as Clash from "./collections.Clash.ts";
+import type * as Counted from "./collections.Counted.ts";
+import type * as Lent from "./collections.Lent.ts";
 import type * as Logged from "./collections.Logged.ts";
 import type * as Loud from "./collections.Loud.ts";
+import type * as Nibble from "./collections.Nibble.ts";
+import type * as Pair from "./collections.Pair.ts";
 import type * as Picky from "./collections.Picky.ts";
+import type * as Probe from "./collections.Probe.ts";
 import type * as Quirky from "./collections.Quirky.ts";
+import type * as Rank from "./collections.Rank.ts";
 import type * as Tagged from "./collections.Tagged.ts";
 import type * as Tally from "./collections.Tally.ts";
 import * as Wrap from "./collections.Wrap.ts";
@@ -17,6 +24,14 @@ export function copy$Option_collections_Tally(v: Tally.Tally | undefined): Tally
 
 export function copy$array_collections_Quirky(v: Quirky.Quirky[]): Quirky.Quirky[] {
 	return v.map(copy$collections_Quirky);
+}
+
+export function copy$array_tuple2_ops_Bound_collections_Probe_ops_Bound_collections_Probe(v: [rs.RangeBound<Probe.Probe>, rs.RangeBound<Probe.Probe>][]): [rs.RangeBound<Probe.Probe>, rs.RangeBound<Probe.Probe>][] {
+	return v.map(copy$tuple2_ops_Bound_collections_Probe_ops_Bound_collections_Probe);
+}
+
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
 }
 
 export function copy$array_tuple2_u8_u16(v: [rs.u8, rs.u16][]): [rs.u8, rs.u16][] {
@@ -35,8 +50,38 @@ export function copy$collections_Bumped(v: Bumped.Bumped): Bumped.Bumped {
 	return { _0: v._0 };
 }
 
+export function copy$collections_Clash(v: Clash.Clash): Clash.Clash {
+	return { _0: v._0 };
+}
+
+export function copy$collections_Counted(v: Counted.Counted): Counted.Counted {
+	return { _0: v._0 };
+}
+
+export function copy$collections_Nibble(v: Nibble.Nibble): Nibble.Nibble {
+	return { _0: v._0 };
+}
+
+export function copy$collections_Pair(v: Pair.Pair): Pair.Pair {
+	return { a: v.a, b: v.b };
+}
+
+export function copy$collections_Probe(v: Probe.Probe): Probe.Probe {
+	return { _0: v._0, _1: v._1 };
+}
+
 export function copy$collections_Quirky(v: Quirky.Quirky): Quirky.Quirky {
 	return { _0: v._0, _1: v._1 };
+}
+
+export function copy$collections_Rank(v: Rank.Rank): Rank.Rank {
+	if (v.tag === "Mid") {
+		return { tag: "Mid", _0: v._0 };
+	}
+	if (v.tag === "High") {
+		return { tag: "High", x: v.x, y: v.y };
+	}
+	return v;
 }
 
 export function copy$collections_Tally(v: Tally.Tally): Tally.Tally {
@@ -47,8 +92,52 @@ export function copy$collections_Wrap_u8(v: Wrap.Wrap<rs.u8>): Wrap.Wrap<rs.u8> 
 	return new Wrap.Wrap(v.value, v.count);
 }
 
+export function copy$ops_Bound_collections_Probe(v: rs.RangeBound<Probe.Probe>): rs.RangeBound<Probe.Probe> {
+	return v.tag === "Unbounded" ? v : { tag: v.tag, _0: copy$collections_Probe(v._0) } as rs.RangeBound<Probe.Probe>;
+}
+
+export function copy$ops_Bound_u16(v: rs.RangeBound<rs.u16>): rs.RangeBound<rs.u16> {
+	return v.tag === "Unbounded" ? v : { tag: v.tag, _0: v._0 } as rs.RangeBound<rs.u16>;
+}
+
+export function copy$tuple2_collections_Probe_u16(v: [Probe.Probe, rs.u16]): [Probe.Probe, rs.u16] {
+	return [copy$collections_Probe(v[0]), v[1]];
+}
+
+export function copy$tuple2_collections_Rank_collections_Tally(v: [Rank.Rank, Tally.Tally]): [Rank.Rank, Tally.Tally] {
+	return [copy$collections_Rank(v[0]), copy$collections_Tally(v[1])];
+}
+
+export function copy$tuple2_ops_Bound_collections_Probe_ops_Bound_collections_Probe(v: [rs.RangeBound<Probe.Probe>, rs.RangeBound<Probe.Probe>]): [rs.RangeBound<Probe.Probe>, rs.RangeBound<Probe.Probe>] {
+	return [copy$ops_Bound_collections_Probe(v[0]), copy$ops_Bound_collections_Probe(v[1])];
+}
+
+export function copy$tuple2_ops_Bound_u16_ops_Bound_u16(v: [rs.RangeBound<rs.u16>, rs.RangeBound<rs.u16>]): [rs.RangeBound<rs.u16>, rs.RangeBound<rs.u16>] {
+	return [copy$ops_Bound_u16(v[0]), copy$ops_Bound_u16(v[1])];
+}
+
+export function copy$tuple2_ref_collections_Lent_ref_u16(v: [Lent.Lent, rs.u16]): [Lent.Lent, rs.u16] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_u8_ref_u8(v: [rs.u8, rs.u8]): [rs.u8, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_u8_bool(v: [rs.u8, boolean]): [rs.u8, boolean] {
+	return [v[0], v[1]];
+}
+
 export function copy$tuple2_u8_collections_Tally(v: [rs.u8, Tally.Tally]): [rs.u8, Tally.Tally] {
 	return [v[0], copy$collections_Tally(v[1])];
+}
+
+export function copy$tuple2_u8_ref_str(v: [rs.u8, string]): [rs.u8, string] {
+	return [v[0], v[1]];
 }
 
 export function copy$tuple2_u8_u16(v: [rs.u8, rs.u16]): [rs.u8, rs.u16] {
@@ -115,15 +204,13 @@ export function drop$tuple2_u16_collections_Tagged(_1: [rs.u16, Tagged.Tagged]):
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["collections::hash_maps", hashMaps as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::sets", sets as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::btree_maps", btreeMaps as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::deques", (_210: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["collections::hash_maps", hashMaps as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::sets", sets as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::btree_maps", btreeMaps as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::deques", (_210: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
 		deques(data, out);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::vecs", (_211: rs.u8, data2: rs.ByteSlice, out2: rs.ByteVec): undefined => {
 		vecs(data2, out2);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::stores", (_212: rs.u8, data3: rs.ByteSlice, out3: rs.ByteVec): undefined => {
 		stores(data3, out3);
-	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::optionals", optionals as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::set_ops", setOps as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::unlike_eqs", unlikeEqs as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::own_nes", ownNes as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::cell_eqs", cellEqs as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::unlike_compares", unlikeCompares as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::ref_orders", refOrders as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::deque_ranges", dequeRanges as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::extracts", extracts as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::btree_extracts", btreeExtracts as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::btree_searches", btreeSearches as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::btree_borrows", btreeBorrows as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::btree_drops", btreeDrops as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::btree_eqs", (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec): undefined => {
-		btreeEqs(a0, a1.data, a1.start, a1.length, a2);
-	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::btree_appends", btreeAppends as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::optionals", optionals as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::set_ops", setOps as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::unlike_eqs", unlikeEqs as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::own_nes", ownNes as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::cell_eqs", cellEqs as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::unlike_compares", unlikeCompares as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::ref_orders", refOrders as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::deque_ranges", dequeRanges as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::extracts", extracts as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::btree_extracts", btreeExtracts as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::btree_searches", btreeSearches as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::btree_borrows", btreeBorrows as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::btree_drops", btreeDrops as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::btree_eqs", btreeEqs as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["collections::btree_appends", btreeAppends as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

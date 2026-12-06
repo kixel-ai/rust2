@@ -4,7 +4,10 @@
 //! by, an array of bytes to read, `format_args!`'s parts, and `?`'s `ControlFlow`.
 
 use rustc_abi::{FieldIdx, VariantIdx};
-use rustc_middle::mir::{Operand, Place, ProjectionElem};
+use rustc_middle::mir::visit::{MutatingUseContext, PlaceContext, Visitor};
+use rustc_middle::mir::{
+	self, BasicBlock, Local, Operand, Place, ProjectionElem, Rvalue, StatementKind, TerminatorKind,
+};
 use rustc_middle::ty::{self, GenericArgs, Instance, Ty, TyCtxt};
 use rustc_span::{Span, Spanned};
 
@@ -31,33 +34,9 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 	) {
 		let tcx = self.tcx;
 		self.arguments.clear();
-		if self.forwards(dest) {
-			self.forward_call(args, span, out);
-			return;
-		}
-		if let Some(local) = dest.as_local()
-			&& self.scalars.contains_key(&local)
-		{
-			self.scalar_call(local, func, args, span, out);
-			return;
-		}
 		let fn_ty = func.ty(&self.mir.local_decls, tcx);
 		let result = dest.ty(&self.mir.local_decls, tcx).ty;
 		let mut pre = Vec::new();
-		// A consumer of a chain that may fuse into one loop, its chain's type, and a fold's
-		// accumulator's: its value is held in a variable, which `fuse` then computes.
-		let fusing = match *fn_ty.kind() {
-			ty::FnDef(def_id, gargs) if dest.as_local().is_some() && self.fuses(def_id, gargs.skip_binder()) => {
-				let gargs = gargs.skip_binder();
-				let acc = library::key(tcx, def_id)
-					.filter(|(_, name)| matches!(name.as_str(), "fold" | "rfold" | "sum" | "product"))
-					.map(|_| gargs.type_at(1));
-				Some((gargs.type_at(0), acc))
-			}
-			_ => None,
-		};
-		// A chain only `next` reads, whose parts `fuse` holds in variables as it is made.
-		let fused_loop = dest.as_local().filter(|l| self.fused_loops.contains(l));
 		let (value, effect) = match *fn_ty.kind() {
 			// A binding's export, which takes what JS passes, as std's mappings do not.
 			ty::FnDef(def_id, gargs) if self.b.t.binds(def_id, gargs.skip_binder()) => (
@@ -70,29 +49,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 					"`{path}` of a reference to an array of bytes it is generic over, which its mapping would take as the array, not as a slice of it"
 				);
 				(self.err(span, msg), true)
-			}
-			// `next` of a fused chain, from its parts.
-			ty::FnDef(def_id, _)
-				if crate::lower::iter::is_next(tcx, def_id)
-					&& let Some(value) = self.fused_next(&args[0].node, span, &mut pre) =>
-			{
-				(value, true)
-			}
-			// `next_back` of a fused chain read from the back, from its parts, as an `Option`.
-			ty::FnDef(def_id, gargs)
-				if super::fuse::is_next_back(tcx, def_id)
-					&& let Some(value) = self.fused_next(&args[0].node, span, &mut pre) =>
-			{
-				let item = self
-					.b
-					.t
-					.iter_item(gargs.skip_binder().type_at(0))
-					.expect("an iterator's item");
-				let none = self.b.t.none_arg(item);
-				(
-					Expr::rs("iterToOption", [value].into_iter().chain(none).collect()),
-					true,
-				)
 			}
 			// `next` into a local that holds the protocol's item or `rs.DONE`, unconverted.
 			ty::FnDef(def_id, gargs)
@@ -141,15 +97,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 				self.call_def(def_id, gargs.skip_binder(), args, result, span, &mut pre),
 				true,
 			),
-			ty::FnDef(def_id, gargs) if let Some(why) = self.stray(def_id, gargs.skip_binder(), args) => {
-				(self.err(span, why), true)
-			}
-			ty::FnDef(def_id, _) if let Some(why) = self.alloc_leak(def_id, args, dest) => (self.err(span, why), true),
-			ty::FnDef(def_id, gargs)
-				if let Some(cast) = self.alloc_cast_call(def_id, gargs.skip_binder(), args, span, &mut pre) =>
-			{
-				(cast, true)
-			}
 			ty::FnDef(def_id, gargs) => match self.intercept(def_id, gargs.skip_binder(), args, dest, span, &mut pre) {
 				// Where std's function panics, as its library mapping is located: at its
 				// caller's call, not where the statement starts, which may be its receiver.
@@ -186,57 +133,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			Some(loc) if effect => Expr::Located(loc, Box::new(value)),
 			_ => value,
 		};
-		if let Some(local) = fused_loop {
-			self.make_fused(local, value, pre, span, out);
-			return;
-		}
-		let mut effect = effect;
-		let (mut value, fused) = match fusing {
-			Some((ty, acc)) => {
-				let name = self.b.fresh("fused");
-				pre.push(StmtKind::decl(false, &name, None, Some(value)).at(None));
-				(Expr::ident(&name), Some((name, ty, acc)))
-			}
-			None => (value, None),
-		};
-		if !pre.is_empty() {
-			self.emit(pre, false, out);
-		}
-		// The consumer, once its chain is folded into it, as one loop, or else its value.
-		if let Some((name, ty, acc)) = fused
-			&& let Some(Stmt {
-				kind: StmtKind::Decl {
-					name: decl,
-					init: Some(_),
-					..
-				},
-				..
-			}) = out.last()
-			&& *decl == name
-			&& let Some(Stmt {
-				kind: StmtKind::Decl { init: Some(init), .. },
-				..
-			}) = out.pop()
-		{
-			let mut init = init;
-			// Only a consumer's: what wraps one, as `rs.dropAfter` wraps one that drops its
-			// closure, takes the closure first.
-			if let Expr::Call(f, args) = peel_mut(&mut init)
-				&& super::fuse::consumes(f)
-				&& let Some(chain) = args.first_mut()
-			{
-				self.take_held(chain, out);
-			}
-			value = match self.fuse(&init, ty, acc, span) {
-				// What the call does is the loop's now, and its value only a variable's.
-				Some((stmts, result)) => {
-					out.extend(stmts);
-					effect = false;
-					result
-				}
-				None => init,
-			};
-		}
+		self.emit(pre, false, out);
 		// What an `Iterator::next` returns, by the protocol, unless a `next` made it already.
 		let value = match dest.as_local() {
 			Some(rustc_middle::mir::RETURN_PLACE)
@@ -279,7 +176,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 		span: Span,
 		out: &mut Vec<Stmt>,
 	) -> Vec<Expr> {
-		let saved = std::mem::replace(&mut self.into_frozen, true);
 		let mut values = Vec::with_capacity(args.len());
 		for (i, arg) in args.iter().enumerate() {
 			if pointees.get(i) == Some(&true)
@@ -317,7 +213,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 				self.arguments.push((value.clone(), loc));
 			}
 		}
-		self.into_frozen = saved;
 		values
 	}
 
@@ -426,73 +321,35 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			}
 			return f.call(values);
 		}
+		let call = library::Call {
+			def_id,
+			args: gargs,
+			span,
+		};
+		if let Some(comparison) = crate::lower::pointer::Comparison::of(tcx, &call)
+			&& let [left, right] = args
+		{
+			if let Err(error) = self.check_pointer_comparison([&left.node, &right.node], span) {
+				return error;
+			}
+			let x = self.operand_frozen(&left.node, span, out);
+			let y = self.operand_frozen(&right.node, span, out);
+			return comparison.lower(self.b, x, y, span);
+		}
+		if let [pointer] = args
+			&& result.is_raw_ptr()
+			&& library::is_std(tcx, def_id)
+			&& library::key(tcx, def_id).is_some_and(|(owner, name)| owner == "ptr" && name == "cast")
+			&& let Some(erased) = self.erase_pointer(&pointer.node, result, span, out)
+		{
+			return erased;
+		}
 		let local = self.b.t.translated(def_id, gargs);
 		let pointees = match self.b.t.mapped(def_id, gargs) {
 			false => Vec::new(),
 			true => {
 				if let Some(err) = self.std_places(def_id, gargs, result, span) {
 					return err;
-				}
-				// `raw_get`'s pointer must be made of places of its cell, as one into memory
-				// holding no cell yet, such as a `Vec`'s room past its length, or one moved off
-				// the cell it was made of, has no cell to give. Each is judged as `get` of it.
-				if library::key(tcx, def_id).is_some_and(|(o, n)| o == "UnsafeCell" && n == "raw_get") {
-					let cell = tcx.type_of(tcx.parent(def_id)).instantiate(tcx, gargs).skip_norm_wip();
-					let origins = args[0]
-						.node
-						.place()
-						.and_then(|p| self.raw_origins(p.as_local()?, &mut Vec::new()))
-						.filter(|o| {
-							o.iter().all(|at| {
-								// Or a `MaybeUninit` of it, which `as_ptr` points into.
-								let ty = at.ty(&self.mir.local_decls, tcx).ty;
-								ty == cell
-									|| matches!(ty.kind(), ty::Adt(adt, args) if Std::of(tcx, adt.did()) == Some(Std::MaybeUninit) && args.type_at(0) == cell)
-							})
-						});
-					let Some(origins) = origins else {
-						return self.err(
-							span,
-							format!(
-								"`UnsafeCell::raw_get` of a pointer not made of a place of `{cell}`, such as a parameter, a vector's or a slice's, or one moved by arithmetic, which may point where no cell is"
-							),
-						);
-					};
-					let judged =
-						origins
-							.into_iter()
-							.find_map(|at| match at.ty(&self.mir.local_decls, tcx).ty == cell {
-								true => self.made_out_of_step(def_id, gargs, at),
-								// What holds the slot, which holds the cell, is judged whole.
-								false => self.out_of_step(at, true),
-							});
-					if let Some(why) = judged {
-						return self.err(span, why);
-					}
-				}
-				// The cell `get`'s reference points at is judged as each place the pointer it
-				// reborrows, as `(*p).get()` does, may have been made of, where all are known,
-				// and else as what the reference points at.
-				let reborrowed = |l: rustc_middle::mir::Local| match self.def_rvalue(l) {
-					Some(rustc_middle::mir::Rvalue::Ref(_, _, at))
-						if self.defs[l] == 1 && at.projection.as_slice() == [ProjectionElem::Deref] =>
-					{
-						Some(at.local)
-					}
-					_ => None,
-				};
-				if crate::lower::pointer::from_reference(tcx, def_id, gargs)
-					&& let Some(why) = args[0].node.place().and_then(|p| {
-						let origins = p
-							.as_local()
-							.and_then(reborrowed)
-							.and_then(|l| self.raw_origins(l, &mut Vec::new()));
-						origins
-							.unwrap_or_else(|| vec![tcx.mk_place_deref(p)])
-							.into_iter()
-							.find_map(|at| self.made_out_of_step(def_id, gargs, at))
-					}) {
-					return self.err(span, why);
 				}
 				crate::lower::pointer::pointees(self.b.t, def_id, gargs)
 			}
@@ -546,6 +403,8 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 								| Std::Option
 								| Std::Result
 								| Std::HashMap
+								| Std::LinkedHashMap
+								| Std::LruCache
 								| Std::HashTable
 								| Std::BTreeMap
 								| Std::VecDeque
@@ -692,29 +551,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 					&& crate::lower::pointer::raw_pointee(tcx, dest.ty(&self.mir.local_decls, tcx).ty)
 						.is_some_and(|pointee| self.behind_place(r, pointee)) =>
 			{
-				if let Some(why) = self.made_out_of_step(def_id, gargs, tcx.mk_place_deref(r)) {
-					return done(self.err(span, why), false);
-				}
 				done(self.behind_reference(r, span, out), false)
-			}
-			// `get` of the cell a reference points at, which the pointer it was made into
-			// would only be where that cell is kept.
-			("UnsafeCell", "raw_get")
-				if let Some(cell) = args[0]
-					.node
-					.place()
-					.and_then(|p| self.raw_cells.get(&p.as_local()?).copied()) =>
-			{
-				if let Some(why) = self.made_out_of_step(def_id, gargs, cell) {
-					return Some(Some((self.err(span, why), false)));
-				}
-				let cell = self.place_expr(cell, span, out);
-				let get = tcx
-					.associated_items(tcx.parent(def_id))
-					.filter_by_name_unhygienic(rustc_span::Symbol::intern("get"))
-					.next()?
-					.def_id;
-				done(self.b.call_def(get, gargs, vec![cell], span, out), false)
 			}
 			// A place of no bytes has nothing to read or write, and every value of its type
 			// is the one it holds. What made the `&mut` still runs, as its unread temporary.
@@ -1172,7 +1009,14 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 					return done(target, true);
 				};
 				let none = target.clone().binary("===", self.b.t.none(targ(0)?));
-				let place = self.make_place(payload, target, span, out);
+				let inner = if name == "as_deref_mut" {
+					targ(0)?.boxed_ty()?
+				} else {
+					targ(0)?
+				};
+				let ty = self.b.t.ty(inner, span);
+				let target = self.stable_target(payload, target, span, out);
+				let place = self.place_of(target, Some(ty));
 				let lent = Expr::Cond(Box::new(none), Box::new(Expr::undefined()), Box::new(place));
 				match name.as_str() {
 					"iter_mut" => done(Expr::rs("iterOption", vec![lent]), true),
@@ -1603,109 +1447,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 		};
 		self.materialize(&borrowed.0, out);
 		Some(borrowed)
-	}
-
-	/// The places the raw pointer `local` may have been made of: by `&raw` or a reference of
-	/// one, through copies and casts, or by `MaybeUninit::as_ptr` or `as_mut_ptr` of one,
-	/// which points at its value. `None` if it is a parameter, is written through, or any
-	/// assignment of it is something else.
-	fn raw_origins(
-		&self,
-		local: rustc_middle::mir::Local,
-		seen: &mut Vec<rustc_middle::mir::Local>,
-	) -> Option<Vec<Place<'tcx>>> {
-		use rustc_middle::mir::{Rvalue, StatementKind, TerminatorKind};
-		let tcx = self.tcx;
-		// A cycle, whose places the path to it already has.
-		if seen.contains(&local) {
-			return Some(Vec::new());
-		}
-		seen.push(local);
-		if (1..=self.mir.arg_count).contains(&local.as_usize()) || self.mutated[local] {
-			return None;
-		}
-		let (mut found, mut origins) = (0, Vec::new());
-		for (bb, data) in self.mir.basic_blocks.iter_enumerated() {
-			for (i, stmt) in data.statements.iter().enumerate() {
-				let StatementKind::Assign(assign) = &stmt.kind else {
-					continue;
-				};
-				let (place, rvalue) = &**assign;
-				if place.as_local() != Some(local)
-					|| self.noops.contains(&(bb, i))
-					|| self.in_ignored(stmt.source_info.span)
-				{
-					continue;
-				}
-				found += 1;
-				match rvalue {
-					Rvalue::RawPtr(_, made) | Rvalue::Ref(_, _, made) => {
-						origins.extend(self.place_origins(*made, seen)?)
-					}
-					Rvalue::Use(Operand::Copy(from) | Operand::Move(from), _)
-					| Rvalue::Cast(_, Operand::Copy(from) | Operand::Move(from), _) => {
-						origins.extend(self.raw_origins(from.as_local()?, seen)?)
-					}
-					_ => return None,
-				}
-			}
-			let TerminatorKind::Call {
-				func,
-				args,
-				destination,
-				..
-			} = &data.terminator().kind
-			else {
-				continue;
-			};
-			if destination.as_local() != Some(local) {
-				continue;
-			}
-			found += 1;
-			let ty::FnDef(def_id, _) = *func.ty(&self.mir.local_decls, tcx).kind() else {
-				return None;
-			};
-			let as_ptr = library::is_std(tcx, def_id)
-				&& library::key(tcx, def_id)
-					.is_some_and(|(o, n)| o == "MaybeUninit" && matches!(n.as_str(), "as_ptr" | "as_mut_ptr"));
-			let r = args
-				.first()?
-				.node
-				.place()?
-				.as_local()
-				.filter(|&r| as_ptr && self.defs[r] == 1)?;
-			let Some(Rvalue::Ref(_, _, made)) = self.def_rvalue(r) else {
-				return None;
-			};
-			origins.extend(self.place_origins(*made, seen)?);
-		}
-		// Off the path, as another branch may reach it again.
-		seen.pop();
-		(found == self.defs[local]).then_some(origins)
-	}
-
-	/// The places `made`, which a pointer is made of, may be: itself, or where it derefs a
-	/// raw pointer first, each place that one may have been made of, projected the same way.
-	/// `None` if it derefs a raw pointer of unknown origin, or one anywhere else.
-	fn place_origins(&self, made: Place<'tcx>, seen: &mut Vec<rustc_middle::mir::Local>) -> Option<Vec<Place<'tcx>>> {
-		let tcx = self.tcx;
-		let raw = |i: usize| {
-			made.projection[i] == ProjectionElem::Deref
-				&& Place::ty_from(made.local, &made.projection[..i], &self.mir.local_decls, tcx)
-					.ty
-					.is_raw_ptr()
-		};
-		match (0..made.projection.len()).find(|&i| raw(i)) {
-			None => return Some(vec![made]),
-			Some(0) => {}
-			Some(_) => return None,
-		}
-		let rest = &made.projection[1..];
-		let mut places = Vec::new();
-		for at in self.raw_origins(made.local, seen)? {
-			places.extend(self.place_origins(at.project_deeper(rest, tcx), seen)?);
-		}
-		Some(places)
 	}
 
 	/// The slice `place`, an array a reference points at, is, whose copy `read`
@@ -2635,10 +2376,328 @@ fn copied_slice(read: &Expr) -> Option<Expr> {
 	}
 }
 
-/// `e` within any locations around it.
-fn peel_mut(e: &mut Expr) -> &mut Expr {
-	match e {
-		Expr::Located(_, e) => peel_mut(e),
-		e => e,
+impl<'tcx> Fx<'_, '_, '_, 'tcx> {
+	pub(super) fn arc_raw(&mut self, reference: &Operand<'tcx>, span: Span, out: &mut Vec<Stmt>) -> Option<Expr> {
+		let (arc, _) = self.arc_of(reference)?;
+		let ty = reference.ty(&self.mir.local_decls, self.tcx).builtin_deref(true)?;
+		if self.b.t.pointee(ty) != crate::lower::pointer::Pointee::Place {
+			return None;
+		}
+		let arc = self.place_expr(arc, span, out);
+		Some(Expr::rs("arcPlace", vec![arc]))
+	}
+
+	/// The place holding the `Arc` or `Rc` whose value the shared reference `op` is, as
+	/// `Deref` lends it, and which of the two it is, if the body shows it. The borrow keeps
+	/// that place holding the same one while `op` lives.
+	pub(super) fn arc_of(&self, op: &Operand<'tcx>) -> Option<(mir::Place<'tcx>, String)> {
+		let local = self.traced(op)?;
+		if self.def_at[local].is_some() {
+			return match self.def_rvalue(local)? {
+				Rvalue::Use(op, _) => self.arc_of(op),
+				// `&*r`, of the reference `r`.
+				Rvalue::Ref(_, mir::BorrowKind::Shared, place) => match place.projection.as_slice() {
+					[ProjectionElem::Deref] if self.mir.local_decls[place.local].ty.is_ref() => {
+						self.arc_of(&Operand::Copy(mir::Place::from(place.local)))
+					}
+					_ => None,
+				},
+				_ => None,
+			};
+		}
+		let (def_id, gargs, args) = self.def_call(local)?;
+		if library::key(self.tcx, def_id)? != ("Deref".into(), "deref".into()) {
+			return None;
+		}
+		let ty::Adt(adt, _) = gargs.type_at(0).kind() else {
+			return None;
+		};
+		if Std::of(self.tcx, adt.did()) != Some(Std::Arc) {
+			return None;
+		}
+		let owner = self.tcx.item_name(adt.did()).to_string();
+		Some((self.referent(&args.first()?.node)?, owner))
+	}
+
+	/// The place the shared reference `r` borrows, if the body shows it and that it holds the
+	/// same value while the borrow lives: one a borrow here took, or what a reference it is
+	/// given or assigns once points at.
+	fn referent(&self, r: &Operand<'tcx>) -> Option<mir::Place<'tcx>> {
+		let place = match self.traced(r) {
+			Some(r) if self.def_at[r].is_none() => return Some(self.tcx.mk_place_deref(mir::Place::from(r))),
+			Some(r) => match self.def_rvalue(r)? {
+				Rvalue::Use(op, _) => return self.referent(op),
+				Rvalue::Ref(_, _, place) => *place,
+				_ => return None,
+			},
+			// A reference the function is given and never assigns.
+			None => {
+				let r = r.place()?.as_local()?;
+				if !self.is_arg(r) || self.defs[r] != 0 {
+					return None;
+				}
+				self.tcx.mk_place_deref(mir::Place::from(r))
+			}
+		};
+		// Only through boxes, which the borrow keeps where they are, and a reference in a
+		// variable the body never points elsewhere, by assigning or borrowing it, as it may
+		// one the borrow went through.
+		let l = place.local;
+		let fixed = !self.borrowed[l]
+			&& !self.mutated[l]
+			&& match self.is_arg(l) {
+				true => self.defs[l] == 0,
+				false => self.defs[l] == 1,
+			};
+		let stays = place
+			.iter_projections()
+			.enumerate()
+			.all(|(i, (base, elem))| match elem {
+				ProjectionElem::Field(..) => true,
+				ProjectionElem::Deref => {
+					let ty = base.ty(&self.mir.local_decls, self.tcx).ty;
+					ty.is_box() || (i == 0 && fixed && ty.is_ref())
+				}
+				_ => false,
+			});
+		stays.then_some(place)
+	}
+
+	/// The place the shared reference `r` borrows, as [`Self::referent`] has it, or the
+	/// element `v[i]` it is where it is `&v[i]` of a `Vec` or slice by an index the body
+	/// assigns once, which the borrow keeps where it is: two such borrows lend one element.
+	fn lent(&self, r: &Operand<'tcx>) -> Option<mir::Place<'tcx>> {
+		let indexed = self.traced(r).filter(|&l| self.def_at[l].is_none()).and_then(|l| {
+			let (def_id, gargs, args) = self.def_call(l)?;
+			let by_usize = gargs
+				.types()
+				.nth(1)
+				.is_some_and(|ty| matches!(ty.kind(), ty::Uint(ty::UintTy::Usize)));
+			if !by_usize || library::key(self.tcx, def_id)? != ("Index".into(), "index".into()) {
+				return None;
+			}
+			let elem = match &args.get(1)?.node {
+				Operand::Constant(_) => {
+					let offset = u64::try_from(self.const_int(&args[1].node)?).ok()?;
+					ProjectionElem::ConstantIndex {
+						offset,
+						min_length: offset + 1,
+						from_end: false,
+					}
+				}
+				op => {
+					let i = op.place()?.as_local()?;
+					let fixed = match self.is_arg(i) {
+						true => self.defs[i] == 0,
+						false => self.defs[i] == 1,
+					};
+					if !fixed || self.mutated[i] {
+						return None;
+					}
+					ProjectionElem::Index(i)
+				}
+			};
+			Some(self.lent(&args.first()?.node)?.project_deeper(&[elem], self.tcx))
+		});
+		indexed.or_else(|| self.referent(r))
+	}
+
+	/// The place of the `Bytes` whose storage the `Bytes` at `place` shares, as the body
+	/// shows: through a move, or `slice` or `clone`, of one never assigned again,
+	/// into a variable assigned once and never changed in place, which keeps that storage.
+	fn storage(&self, place: mir::Place<'tcx>) -> mir::Place<'tcx> {
+		let Some(local) = place.as_local() else {
+			return place;
+		};
+		if self.defs[local] != 1 || self.is_arg(local) || self.mutated[local] {
+			return place;
+		}
+		// A source never assigned again, and lent mutably only to `Bytes`' own methods, which
+		// keep its storage, unlike `mem::swap` or `replace`.
+		let fixed = |from: &mir::Place<'tcx>| {
+			self.defs[from.local] == u32::from(!self.is_arg(from.local)) && self.only_own_edits(from.local)
+		};
+		if self.def_at[local].is_some() {
+			return match self.def_rvalue(local) {
+				Some(Rvalue::Use(Operand::Copy(from) | Operand::Move(from), _)) if fixed(from) => self.storage(*from),
+				_ => place,
+			};
+		}
+		let Some(bb) = self.def_block(local) else {
+			return place;
+		};
+		let TerminatorKind::Call { func, args, .. } = &self.mir.basic_blocks[bb].terminator().kind else {
+			return place;
+		};
+		let Some((def_id, gargs)) = func.const_fn_def() else {
+			return place;
+		};
+		let shares = match library::key(self.tcx, def_id) {
+			Some((owner, name)) => match (owner.as_str(), name.as_str()) {
+				("Bytes", "slice") => library::inherent_std(self.tcx, def_id) == Some(Std::Bytes),
+				("Clone", "clone") => gargs
+					.types()
+					.next()
+					.is_some_and(|ty| self.b.t.std_of(ty) == Some(Std::Bytes)),
+				_ => false,
+			},
+			None => false,
+		};
+		match args.first().filter(|_| shares).and_then(|a| self.referent(&a.node)) {
+			Some(from) if fixed(&from) => self.storage(from),
+			_ => place,
+		}
+	}
+
+	/// Whether every `&mut` of the `Bytes` at `local` goes only to a method of `Bytes`, its own
+	/// or a trait's, rather than to a generic function such as `mem::swap`.
+	fn only_own_edits(&self, local: Local) -> bool {
+		let lent: Vec<Local> = self
+			.mir
+			.basic_blocks
+			.iter()
+			.flat_map(|data| &data.statements)
+			.filter_map(|stmt| match &stmt.kind {
+				StatementKind::Assign(assign) => match &**assign {
+					(to, Rvalue::Ref(_, mir::BorrowKind::Mut { .. }, place) | Rvalue::RawPtr(_, place))
+						if place.local == local =>
+					{
+						Some(to.as_local())
+					}
+					_ => None,
+				},
+				_ => None,
+			})
+			.collect::<Option<_>>()
+			.unwrap_or_else(|| vec![local]);
+		lent.iter().all(|&r| {
+			r != local
+				&& self.mir.basic_blocks.iter().all(|data| {
+					let read = |op: &Operand<'tcx>| op.place().is_some_and(|p| p.local == r);
+					// Any use of the borrow in a statement, a copy, cast, or reborrow among them,
+					// carries it where this check can't follow.
+					let used = |at: &dyn Fn(&mut Uses)| {
+						let mut uses = Uses { local: r, used: false };
+						at(&mut uses);
+						uses.used
+					};
+					let in_stmt = data
+						.statements
+						.iter()
+						.any(|stmt| used(&|u| u.visit_statement(stmt, mir::Location::START)));
+					let ok_call = match &data.terminator().kind {
+						TerminatorKind::Call { func, args, .. } => {
+							let rest = args.iter().skip(1).any(|a| read(&a.node));
+							let own = |def_id, gargs: GenericArgs<'tcx>| {
+								library::inherent_std(self.tcx, def_id) == Some(Std::Bytes)
+									|| (self.tcx.trait_of_assoc(def_id).is_some()
+										&& gargs
+											.types()
+											.next()
+											.is_some_and(|ty| self.b.t.std_of(ty) == Some(Std::Bytes)))
+							};
+							!rest
+								&& (!args.first().is_some_and(|a| read(&a.node))
+									|| func.const_fn_def().is_some_and(|(def_id, gargs)| own(def_id, gargs)))
+						}
+						// Any other terminator that uses the borrow, it escapes through.
+						_ => !used(&|u| u.visit_terminator(data.terminator(), mir::Location::START)),
+					};
+					!in_stmt && ok_call
+				})
+		})
+	}
+
+	/// Whether the shared slice `subset` is of the storage of the `Bytes` the shared
+	/// reference `bytes` is to, as the body shows: through the `Deref` or `as_ref`, or a slice
+	/// of one, of that `Bytes` or one sharing its storage, as [`Self::storage`] has it. Only
+	/// then does JS keep both in one buffer where Rust does.
+	fn bytes_of(&self, subset: &Operand<'tcx>, bytes: &Operand<'tcx>) -> bool {
+		let Some(local) = self.traced(subset) else {
+			return false;
+		};
+		if self.def_at[local].is_some() {
+			return match self.def_rvalue(local) {
+				Some(Rvalue::Use(op, _)) => self.bytes_of(op, bytes),
+				// `&*s`, of the shared slice `s`.
+				Some(Rvalue::Ref(_, mir::BorrowKind::Shared, place))
+					if let [ProjectionElem::Deref] = place.projection.as_slice() =>
+				{
+					self.bytes_of(&Operand::Copy(mir::Place::from(place.local)), bytes)
+				}
+				_ => false,
+			};
+		}
+		let Some((def_id, gargs, args)) = self.def_call(local) else {
+			return false;
+		};
+		let Some(of) = args.first().map(|a| &a.node) else {
+			return false;
+		};
+		let Some(self_ty) = gargs.types().next() else {
+			return false;
+		};
+		match library::key(self.tcx, def_id) {
+			Some((owner, name)) => match (owner.as_str(), name.as_str()) {
+				("Index", "index") if self_ty.is_slice() => self.bytes_of(of, bytes),
+				("Deref", "deref") | ("AsRef", "as_ref") if self.b.t.std_of(self_ty) == Some(Std::Bytes) => {
+					let storage = |r| self.lent(r).map(|place| self.storage(place));
+					storage(of).is_some_and(|place| storage(bytes) == Some(place))
+				}
+				_ => false,
+			},
+			None => false,
+		}
+	}
+
+	/// The local `op` reads whole, if the body assigns it once.
+	pub(super) fn traced(&self, op: &Operand<'tcx>) -> Option<Local> {
+		let local = op.place()?.as_local()?;
+		(self.defs[local] == 1 && !self.is_arg(local)).then_some(local)
+	}
+
+	/// The function, its generic arguments, and its arguments, of the call of std's that
+	/// assigns `local`.
+	pub(super) fn def_call(
+		&self,
+		local: Local,
+	) -> Option<(rustc_hir::def_id::DefId, GenericArgs<'tcx>, &[Spanned<Operand<'tcx>>])> {
+		let bb = self.def_block(local)?;
+		let TerminatorKind::Call { func, args, .. } = &self.mir.basic_blocks[bb].terminator().kind else {
+			return None;
+		};
+		let ty::FnDef(def_id, gargs) = *func.ty(&self.mir.local_decls, self.tcx).kind() else {
+			return None;
+		};
+		library::is_std(self.tcx, def_id).then_some((def_id, gargs.skip_binder(), args))
+	}
+
+	/// The block whose call assigns `local`.
+	fn def_block(&self, local: Local) -> Option<BasicBlock> {
+		self.mir
+			.basic_blocks
+			.iter_enumerated()
+			.find_map(|(bb, data)| match &data.terminator().kind {
+				TerminatorKind::Call { destination, .. } if destination.as_local() == Some(local) => Some(bb),
+				_ => None,
+			})
+	}
+}
+
+/// Whether a statement or terminator uses `local`, other than to assign it whole.
+struct Uses {
+	local: Local,
+	used: bool,
+}
+
+impl<'tcx> Visitor<'tcx> for Uses {
+	fn visit_local(&mut self, local: Local, cx: PlaceContext, _: mir::Location) {
+		if local == self.local
+			&& !matches!(
+				cx,
+				PlaceContext::NonUse(_) | PlaceContext::MutatingUse(MutatingUseContext::Store)
+			) {
+			self.used = true;
+		}
 	}
 }

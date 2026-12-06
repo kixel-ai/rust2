@@ -6,17 +6,21 @@ import { copy$array_u8 } from "./lib.ts";
 export function fmt$fmt_Debug_2(self: Small, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "Inline") {
 		const __self0: rs.ByteSlice = rs.byteSliceFrom(self._0);
-		return rs.fmtDebugFields(f, "Inline", [(f: rs.Formatter) => rs.fmtList(rs.byteSliceView(__self0), f, rs.u8Debug), (f: rs.Formatter) => rs.u8Debug(self._1, f)]);
+		const _8: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self._1, f);
+		return rs.fmtDebugFields(f, "Inline", [(f: rs.Formatter) => rs.fmtList(rs.byteSliceView(__self0), f, rs.u8Debug), _8]);
 	}
-	return rs.fmtDebugFields(f, "Heap", [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(self._0), f, rs.u8Debug)]);
+	const _12: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteVecView(self._0), f, rs.u8Debug);
+	return rs.fmtDebugFields(f, "Heap", [_12]);
 }
 
 export function fmt$fmt_Debug_4(self: Small, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "Inline") {
 		const __self0: rs.ByteSlice = rs.byteSliceFrom(self._0);
-		return rs.fmtDebugFields(f, "Inline", [(f: rs.Formatter) => rs.fmtList(rs.byteSliceView(__self0), f, rs.u8Debug), (f: rs.Formatter) => rs.u8Debug(self._1, f)]);
+		const _8: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self._1, f);
+		return rs.fmtDebugFields(f, "Inline", [(f: rs.Formatter) => rs.fmtList(rs.byteSliceView(__self0), f, rs.u8Debug), _8]);
 	}
-	return rs.fmtDebugFields(f, "Heap", [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(self._0), f, rs.u8Debug)]);
+	const _12: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteVecView(self._0), f, rs.u8Debug);
+	return rs.fmtDebugFields(f, "Heap", [_12]);
 }
 
 /** What `N` bytes hold, inline or else on the heap, as an enum generic over its length. */
@@ -27,7 +31,9 @@ export function from$2(data: rs.ByteSlice): Small {
 		return { tag: "Heap", _0: rs.byteSliceToByteVec(data) } as Small;
 	}
 	const bytes: Uint8Array = rs.bytes(2);
-	rs.byteSliceCopyFromSlice(rs.byteSliceRange(rs.byteSliceFrom(bytes), 0, data.length), data);
+	const _7: rs.ByteSlice = rs.byteSliceFrom(bytes);
+	const _6: rs.ByteSlice = rs.byteSliceRange(_7, 0, data.length);
+	rs.byteSliceCopyFromSlice(_6, data);
 	return { tag: "Inline", _0: copy$array_u8(bytes), _1: data.length & 0xff } as Small;
 }
 
@@ -36,20 +42,26 @@ export function from$4(data: rs.ByteSlice): Small {
 		return { tag: "Heap", _0: rs.byteSliceToByteVec(data) } as Small;
 	}
 	const bytes: Uint8Array = rs.bytes(4);
-	rs.byteSliceCopyFromSlice(rs.byteSliceRange(rs.byteSliceFrom(bytes), 0, data.length), data);
+	const _7: rs.ByteSlice = rs.byteSliceFrom(bytes);
+	const _6: rs.ByteSlice = rs.byteSliceRange(_7, 0, data.length);
+	rs.byteSliceCopyFromSlice(_6, data);
 	return { tag: "Inline", _0: copy$array_u8(bytes), _1: data.length & 0xff } as Small;
 }
 
 export function bytes$2(self: Small): rs.ByteSlice {
 	if (self.tag === "Inline") {
-		return rs.byteSliceRange(rs.byteSliceFrom(self._0), 0, self._1 as rs.usize);
+		const bytes: rs.ByteSlice = rs.byteSliceFrom(self._0);
+		const _9: rs.u8 = self._1;
+		return rs.byteSliceRange(bytes, 0, _9 as rs.usize);
 	}
 	return rs.byteVecSlice(self._0);
 }
 
 export function bytes$4(self: Small): rs.ByteSlice {
 	if (self.tag === "Inline") {
-		return rs.byteSliceRange(rs.byteSliceFrom(self._0), 0, self._1 as rs.usize);
+		const bytes: rs.ByteSlice = rs.byteSliceFrom(self._0);
+		const _9: rs.u8 = self._1;
+		return rs.byteSliceRange(bytes, 0, _9 as rs.usize);
 	}
 	return rs.byteVecSlice(self._0);
 }

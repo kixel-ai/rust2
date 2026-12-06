@@ -11,18 +11,20 @@ export function err$0y6pmjv(self: rs.Result<undefined, rs.String>): rs.String | 
 	return self.error;
 }
 
-export function mapErr$0p98idx(self: rs.Result<undefined, Item.Item>, op: (a0: Item.Item) => rs.u8): rs.Result<undefined, rs.u8> {
+export function mapErr$00g6sic(self: rs.Result<undefined, Item.Item>, op: (a0: Item.Item) => rs.u8): rs.Result<undefined, rs.u8> {
 	if (self.ok) {
 		return rs.OK;
 	}
-	return rs.Err(op(self.error));
+	const e: Item.Item = self.error;
+	return rs.Err(op(e));
 }
 
-export function mapErr$0c5223x(self: rs.Result<undefined, TrySendError.TrySendError<Item.Item>>, op: (a0: TrySendError.TrySendError<Item.Item>) => rs.String): rs.Result<undefined, rs.String> {
+export function mapErr$1ju3cd7(self: rs.Result<undefined, TrySendError.TrySendError<Item.Item>>, op: (a0: TrySendError.TrySendError<Item.Item>) => rs.String): rs.Result<undefined, rs.String> {
 	if (self.ok) {
 		return rs.OK;
 	}
-	return rs.Err(op(self.error));
+	const e: TrySendError.TrySendError<Item.Item> = self.error;
+	return rs.Err(op(e));
 }
 
 export function clone$1vu4uk8(self: rs.Result<undefined, rs.String>): rs.Result<undefined, rs.String> {

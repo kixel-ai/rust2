@@ -25,8 +25,13 @@ export class Loud {
 }
 
 export function drop$ops_Drop(self: Loud): void {
-	const _5: rs.RefCell<rs.Vec<rs.u32>> = rs.refCellBorrowMut(self._2);
-	_5.value.items.push(((((self._0 as rs.u32) << 8) >>> 0) | self._1 as rs.u32) >>> 0);
+	const _14: rs.RefCell<rs.Vec<rs.u32>> = self._2;
+	const _5: rs.RefCell<rs.Vec<rs.u32>> = rs.refCellBorrowMut(_14);
+	const _9: rs.u16 = self._0;
+	const _7: rs.u32 = ((_9 as rs.u32) << 8) >>> 0;
+	const _13: rs.u8 = self._1;
+	const _6: rs.u32 = (_7 | _13 as rs.u32) >>> 0;
+	_5.value.items.push(_6);
 	rs.refMutRelease(_5);
 }
 
@@ -40,7 +45,14 @@ export function partialCmp$cmp_PartialOrd(self: Loud, other: Loud): rs.Ordering 
 
 export function cmp$cmp_Ord(self: Loud, other: Loud): rs.Ordering {
 	rs.atomicFetch(CMPS, rs.u32WrappingAdd, 1, 4);
-	rs.atomicStore(HASH, rs.u32WrappingAdd(rs.u32WrappingMul(rs.atomicLoad(HASH, 4), 31), rs.u32Add(rs.u32Mul(self._0 as rs.u32, 257), other._0 as rs.u32)), 4);
+	const h: rs.u32 = rs.atomicLoad(HASH, 4);
+	const _12: rs.u32 = rs.u32WrappingMul(h, 31);
+	const _16: rs.u16 = self._0;
+	const _14: rs.u32 = rs.u32Mul(_16 as rs.u32, 257);
+	const _19: rs.u16 = other._0;
+	const _13: rs.u32 = rs.u32Add(_14, _19 as rs.u32);
+	const _11: rs.u32 = rs.u32WrappingAdd(_12, _13);
+	rs.atomicStore(HASH, _11, 4);
 	return rs.cmp(self._0, other._0);
 }
 

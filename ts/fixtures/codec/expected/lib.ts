@@ -2,27 +2,66 @@
 
 import * as rs from "./rs.ts";
 import type * as Timestamp from "./bench.Timestamp.ts";
+import type * as Form from "./coding/varint.Form.ts";
+import type * as coding_version_Version from "./coding/version.Version.ts";
+
+export function copy$array_tuple2_ref_str_forabfnau8bmutstdvecVecu8(v: [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined][]): [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnau8bmutstdvecVecu8);
+}
+
+export function copy$array_u8(v: Uint8Array): Uint8Array {
+	return v.slice();
+}
 
 export function copy$bench_Timestamp(v: Timestamp.Timestamp): Timestamp.Timestamp {
 	return { value: v.value, scale: v.scale };
 }
 
-export const out$Option_u64: { p: rs.u64 | undefined } = { p: undefined as never };
+export function copy$coding_varint_Form(v: Form.Form): Form.Form {
+	if (v.tag === "LeadingOnes") {
+		return { tag: "LeadingOnes", seven: v.seven };
+	}
+	return v;
+}
 
-export const out$bool: { p: boolean } = { p: undefined as never };
+export function copy$coding_version_Version(v: coding_version_Version.Version): coding_version_Version.Version {
+	return { _0: v._0 };
+}
 
-export const out$ref_slice_u8: { pData: Uint8Array; pStart: number; pLen: number } = { pData: undefined as never, pStart: undefined as never, pLen: undefined as never };
+export function copy$tuple2_ref_array2_u8_ref_slice_u8(v: [rs.ByteSlice, rs.ByteSlice]): [rs.ByteSlice, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
 
-export const out$tuple2_i64_u64: { err: unknown; p_1: rs.u64 } = { err: undefined, p_1: undefined as never };
+export function copy$tuple2_ref_array3_u8_ref_slice_u8(v: [rs.ByteSlice, rs.ByteSlice]): [rs.ByteSlice, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
 
-export const out$tuple2_u64_ref_slice_u8: { err: unknown; p_1Data: Uint8Array; p_1Start: number; p_1Len: number } = { err: undefined, p_1Data: undefined as never, p_1Start: undefined as never, p_1Len: undefined as never };
+export function copy$tuple2_ref_array4_u8_ref_slice_u8(v: [rs.ByteSlice, rs.ByteSlice]): [rs.ByteSlice, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
 
-export const out$u16: { err: unknown } = { err: undefined };
+export function copy$tuple2_ref_array5_u8_ref_slice_u8(v: [rs.ByteSlice, rs.ByteSlice]): [rs.ByteSlice, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
 
-export const out$u64: { err: unknown } = { err: undefined };
+export function copy$tuple2_ref_array6_u8_ref_slice_u8(v: [rs.ByteSlice, rs.ByteSlice]): [rs.ByteSlice, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
 
-export const out$u8: { err: unknown } = { err: undefined };
+export function copy$tuple2_ref_array7_u8_ref_slice_u8(v: [rs.ByteSlice, rs.ByteSlice]): [rs.ByteSlice, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
 
-export const out$usize: { err: unknown } = { err: undefined };
+export function copy$tuple2_ref_array8_u8_ref_slice_u8(v: [rs.ByteSlice, rs.ByteSlice]): [rs.ByteSlice, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_array9_u8_ref_slice_u8(v: [rs.ByteSlice, rs.ByteSlice]): [rs.ByteSlice, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_str_forabfnau8bmutstdvecVecu8(v: [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined]): [string, (a0: rs.ByteSlice, a1: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
+}
 
 //# sourceMappingURL=lib.ts.map

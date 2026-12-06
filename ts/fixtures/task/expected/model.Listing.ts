@@ -3,11 +3,14 @@
 import * as rs from "./rs.ts";
 
 export function default$Default(): Listing {
-	return { last: undefined, listed: new rs.Vec() };
+	const _1: rs.u64 | undefined = undefined;
+	return { last: _1, listed: new rs.Vec() };
 }
 
 export function fmt$fmt_Debug(self: Listing, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Listing last listed", [(f: rs.Formatter) => rs.fmtOption(self.last, f, rs.u64Debug), (f: rs.Formatter) => rs.fmtList(self.listed.items, f, rs.u64Debug)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(self.last, f, rs.u64Debug);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtList(self.listed.items, f, rs.u64Debug);
+	return rs.fmtDebugFields(f, "Listing last listed", [_4, _6]);
 }
 
 /** What [`front`] lists. */

@@ -19,11 +19,16 @@ export function rising(self: Dir): boolean {
 }
 
 export function eq$cmp_PartialEq(self: Dir, other: Dir): boolean {
-	return rising(self) === rising(other);
+	const _4: Dir = self;
+	const _3: boolean = rising(_4);
+	const _6: Dir = other;
+	return _3 === rising(_6);
 }
 
 export function hash$Hash_hash_DefaultHasher(self: Dir, state: rs.Hasher): void {
-	rs.hash8(rising(self), state);
+	const _6: Dir = self;
+	const _5: boolean = rising(_6);
+	rs.hash8(_5, state);
 }
 
 //# sourceMappingURL=collections.Dir.ts.map

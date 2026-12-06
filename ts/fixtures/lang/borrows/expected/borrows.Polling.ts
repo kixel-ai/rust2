@@ -3,7 +3,8 @@
 import * as rs from "./rs.ts";
 
 export function default$Default(): Polling {
-	return { current: new rs.Cell(undefined), held: new rs.RefCell(new rs.ByteVec()) };
+	const _1: rs.Cell<[rs.u64, rs.u64] | undefined> = new rs.Cell(undefined);
+	return { current: _1, held: new rs.RefCell(new rs.ByteVec()) };
 }
 
 /** What a shared reference changes, as kio's `Polling` holds it. */

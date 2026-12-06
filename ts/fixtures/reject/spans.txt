@@ -1,14 +1,14 @@
-ts/fixtures/reject/src/spans.rs:chained+1:2: spans.ts:23:2 doesn't type-check, which is a bug in rust2-ts: error TS2322: a return
-ts/fixtures/reject/src/spans.rs:chained+1:2: spans.ts:23:82 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, v
-ts/fixtures/reject/src/spans.rs:chained+1:4: spans.ts:23:55 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, rs.iterSlice(rs.sliceItems(v))
-ts/fixtures/reject/src/spans.rs:chained+1:4: spans.ts:23:68 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, rs.sliceItems(v)
-ts/fixtures/reject/src/spans.rs:chained+1:11: spans.ts:23:44 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, rs.iterMap(rs.iterSlice(rs.sliceItems(v)), (x: rs.u32): rs.u32 => {
-ts/fixtures/reject/src/spans.rs:chained+1:11: spans.ts:23:87 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, (x: rs.u32): rs.u32 => {
-ts/fixtures/reject/src/spans.rs:chained+1:19: spans.ts:24:29 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, x
-ts/fixtures/reject/src/spans.rs:chained+1:19: spans.ts:24:3 doesn't type-check, which is a bug in rust2-ts: error TS2322: a return
-ts/fixtures/reject/src/spans.rs:chained+1:38: spans.ts:23:33 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, rs.iterMax(rs.iterMap(rs.iterSlice(rs.sliceItems(v)), (x: rs.u32): rs.u32 => {
-ts/fixtures/reject/src/spans.rs:chained+1:38: spans.ts:25:6 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, rs.lt
-ts/fixtures/reject/src/spans.rs:chained+1:44: spans.ts:25:14 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, 0
+ts/fixtures/reject/src/spans.rs:chained+1:2: spans.ts:25:57 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, v
+ts/fixtures/reject/src/spans.rs:chained+1:2: spans.ts:26:41 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, _4
+ts/fixtures/reject/src/spans.rs:chained+1:2: spans.ts:30:44 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, _3
+ts/fixtures/reject/src/spans.rs:chained+1:2: spans.ts:31:2 doesn't type-check, which is a bug in rust2-ts: error TS2322: a return
+ts/fixtures/reject/src/spans.rs:chained+1:2: spans.ts:31:33 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, _2
+ts/fixtures/reject/src/spans.rs:chained+1:4: spans.ts:25:43 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, rs.sliceItems(v)
+ts/fixtures/reject/src/spans.rs:chained+1:11: spans.ts:26:45 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, (x: rs.u32): rs.u32 => {
+ts/fixtures/reject/src/spans.rs:chained+1:19: spans.ts:28:29 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, _32
+ts/fixtures/reject/src/spans.rs:chained+1:19: spans.ts:28:3 doesn't type-check, which is a bug in rust2-ts: error TS2322: a return
+ts/fixtures/reject/src/spans.rs:chained+1:38: spans.ts:30:48 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, rs.lt
+ts/fixtures/reject/src/spans.rs:chained+1:44: spans.ts:31:37 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, 0
 ts/fixtures/reject/src/spans.rs:early+2:10: spans.ts:15:2 doesn't type-check, which is a bug in rust2-ts: error TS2322: a return
 ts/fixtures/reject/src/spans.rs:early+2:10: spans.ts:15:26 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, a
 ts/fixtures/reject/src/spans.rs:early+2:12: spans.ts:15:29 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, 2
@@ -18,25 +18,25 @@ ts/fixtures/reject/src/spans.rs:early+4:2: spans.ts:13:26 doesn't type-check, wh
 ts/fixtures/reject/src/spans.rs:early+4:2: spans.ts:13:3 doesn't type-check, which is a bug in rust2-ts: error TS2322: a return
 ts/fixtures/reject/src/spans.rs:early+4:4: spans.ts:13:29 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, 32
 ts/fixtures/reject/src/spans.rs:early+4:4: spans.ts:13:33 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, false
-ts/fixtures/reject/src/spans.rs:impl Meter+2:3: spans.Meter.ts:10:19 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, self.reads.items[rs.idx(self.reads.items, at)]
-ts/fixtures/reject/src/spans.rs:impl Meter+2:3: spans.Meter.ts:10:2 doesn't type-check, which is a bug in rust2-ts: error TS2322: a return
-ts/fixtures/reject/src/spans.rs:impl Meter+2:3: spans.Meter.ts:10:43 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, self.reads.items
-ts/fixtures/reject/src/spans.rs:impl Meter+2:3: spans.Meter.ts:10:61 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, at
-ts/fixtures/reject/src/spans.rs:impl Meter+2:3: spans.Meter.ts:10:67 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, by
-ts/fixtures/reject/src/spans.rs:method+1:2: spans.ts:19:2 doesn't type-check, which is a bug in rust2-ts: error TS2322: a return
-ts/fixtures/reject/src/spans.rs:method+1:2: spans.ts:19:22 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, m
-ts/fixtures/reject/src/spans.rs:method+1:11: spans.ts:19:43 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, a
-ts/fixtures/reject/src/spans.rs:method+1:13: spans.ts:19:25 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, rs.u32WrappingAdd(a, 1)
-ts/fixtures/reject/src/spans.rs:method+1:13: spans.ts:19:46 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, 1
-ts/fixtures/reject/src/spans.rs:method+1:30: spans.ts:19:50 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, rs.usizeSub(m.reads.items.length, 1)
-ts/fixtures/reject/src/spans.rs:method+1:30: spans.ts:19:84 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, 1
-ts/fixtures/reject/src/spans.rs:method+1:38: spans.ts:19:62 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, m.reads.items.length
-ts/fixtures/reject/src/spans.rs:operators+1:2: spans.ts:29:2 doesn't type-check, which is a bug in rust2-ts: error TS2322: a return
-ts/fixtures/reject/src/spans.rs:operators+1:2: spans.ts:29:22 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, m
-ts/fixtures/reject/src/spans.rs:operators+1:11: spans.ts:29:25 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, (a ^ 7) >>> 0
-ts/fixtures/reject/src/spans.rs:operators+1:18: spans.ts:29:40 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, rs.usizeDiv(at, 2)
-ts/fixtures/reject/src/spans.rs:operators+1:18: spans.ts:29:52 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, at
-ts/fixtures/reject/src/spans.rs:operators+1:18: spans.ts:29:56 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, 2
+ts/fixtures/reject/src/spans.rs:impl Meter+1:2: spans.Meter.ts:10:21 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, self.reads.items
+ts/fixtures/reject/src/spans.rs:impl Meter+1:2: spans.Meter.ts:10:39 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, at
+ts/fixtures/reject/src/spans.rs:impl Meter+2:3: spans.Meter.ts:11:19 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, self.reads.items[at2]
+ts/fixtures/reject/src/spans.rs:impl Meter+2:3: spans.Meter.ts:11:2 doesn't type-check, which is a bug in rust2-ts: error TS2322: a return
+ts/fixtures/reject/src/spans.rs:impl Meter+2:3: spans.Meter.ts:11:42 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, by
+ts/fixtures/reject/src/spans.rs:method+1:2: spans.ts:21:2 doesn't type-check, which is a bug in rust2-ts: error TS2322: a return
+ts/fixtures/reject/src/spans.rs:method+1:2: spans.ts:21:22 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, m
+ts/fixtures/reject/src/spans.rs:method+1:11: spans.ts:19:39 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, a
+ts/fixtures/reject/src/spans.rs:method+1:11: spans.ts:21:25 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, _3
+ts/fixtures/reject/src/spans.rs:method+1:13: spans.ts:19:42 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, 1
+ts/fixtures/reject/src/spans.rs:method+1:30: spans.ts:20:57 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, 1
+ts/fixtures/reject/src/spans.rs:method+1:30: spans.ts:21:29 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, _4
+ts/fixtures/reject/src/spans.rs:method+1:38: spans.ts:20:35 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, m.reads.items.length
+ts/fixtures/reject/src/spans.rs:operators+1:2: spans.ts:36:2 doesn't type-check, which is a bug in rust2-ts: error TS2322: a return
+ts/fixtures/reject/src/spans.rs:operators+1:2: spans.ts:36:22 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, m
+ts/fixtures/reject/src/spans.rs:operators+1:11: spans.ts:36:25 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, (a ^ 7) >>> 0
+ts/fixtures/reject/src/spans.rs:operators+1:18: spans.ts:35:35 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, at
+ts/fixtures/reject/src/spans.rs:operators+1:18: spans.ts:35:39 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, 2
+ts/fixtures/reject/src/spans.rs:operators+1:18: spans.ts:36:40 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, _5
 ts/fixtures/reject/src/spans.rs:tail+2:2: spans.ts:8:2 doesn't type-check, which is a bug in rust2-ts: error TS2322: a return
 ts/fixtures/reject/src/spans.rs:tail+2:2: spans.ts:8:37 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, (a ^ b) >>> 0
 ts/fixtures/reject/src/spans.rs:tail+2:2: spans.ts:8:56 doesn't type-check, which is a bug in rust2-ts: error TS2345: an argument, b

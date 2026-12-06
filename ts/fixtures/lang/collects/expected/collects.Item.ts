@@ -18,9 +18,12 @@ export class Item {
 }
 
 export function drop$ops_Drop(self: Item): void {
-	const _5: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(self.log);
+	const _15: rs.RefCell<rs.Vec<rs.String>> = self.log;
+	const _5: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_15);
 	const arg = self.v;
-	const _6: rs.String = rs.fmtFormat(["drop ", (f: rs.Formatter) => rs.u8Display(arg, f)]);
+	const args3 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
+	const _7: rs.String = rs.fmtFormat(["drop ", args3[0]]);
+	const _6: rs.String = _7;
 	_5.value.items.push(_6);
 	rs.refMutRelease(_5);
 }

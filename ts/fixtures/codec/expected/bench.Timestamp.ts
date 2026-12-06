@@ -17,11 +17,14 @@ export function checkedAdd(self: Timestamp, rhs: Timestamp): Timestamp | undefin
 	const _4: rs.u64 = self.scale;
 	const _5: rs.u64 = rhs.scale;
 	if (!(typeof _4 === "number" && typeof _5 === "number" ? _4 !== _5 : rs.u64Ne(_4, _5))) {
-		const _6: rs.u64 | undefined = rs.u64CheckedAdd(self.value, rhs.value);
+		const _7: rs.u64 = self.value;
+		const _8: rs.u64 = rhs.value;
+		const _6: rs.u64 | undefined = rs.u64CheckedAdd(_7, _8);
 		if (_6 === undefined) {
 			return undefined;
 		}
-		const _11: rs.u64 | undefined = bounded(rs.u128Cast(_6));
+		const _12: rs.u128 = rs.u128Cast(_6);
+		const _11: rs.u64 | undefined = bounded(_12);
 		if (_11 === undefined) {
 			return undefined;
 		}
@@ -42,9 +45,13 @@ export function cmp$cmp_Ord(self: Timestamp, other: Timestamp): rs.Ordering {
 	const _4: rs.u64 = self.scale;
 	const _5: rs.u64 = other.scale;
 	if (!(typeof _4 === "number" && typeof _5 === "number" ? _4 === _5 : rs.u64Eq(_4, _5))) {
-		return rs.orderingThen(rs.orderingThen(rs.cmp(rs.u128Mul(rs.u128Cast(self.value), rs.u128Cast(other.scale)), rs.u128Mul(rs.u128Cast(other.value), rs.u128Cast(self.scale))), (): rs.Ordering => {
+		const lhs: rs.u128 = rs.u128Mul(rs.u128Cast(self.value), rs.u128Cast(other.scale));
+		const rhs: rs.u128 = rs.u128Mul(rs.u128Cast(other.value), rs.u128Cast(self.scale));
+		const _21: rs.Ordering = rs.cmp(lhs, rhs);
+		const _20: rs.Ordering = rs.orderingThen(_21, (): rs.Ordering => {
 			return rs.cmp(self.scale, other.scale);
-		}, true), (): rs.Ordering => {
+		}, true);
+		return rs.orderingThen(_20, (): rs.Ordering => {
 			return rs.cmp(self.value, other.value);
 		}, true);
 	}

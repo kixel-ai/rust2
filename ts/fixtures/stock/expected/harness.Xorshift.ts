@@ -11,10 +11,14 @@ export interface Xorshift {
 }
 
 export function step(self: Xorshift): rs.u64 {
-	self._0 = rs.u64Xor(self._0, rs.u64Shr(self._0, 12));
-	self._0 = rs.u64Xor(self._0, rs.u64Shl(self._0, 25));
-	self._0 = rs.u64Xor(self._0, rs.u64Shr(self._0, 27));
-	return rs.u64WrappingMul(self._0, { hi: 0x2545f491, lo: 0x4f6cdd1d } as rs.u64);
+	const _2: rs.u64 = rs.u64Shr(self._0, 12);
+	self._0 = rs.u64Xor(self._0, _2);
+	const _6: rs.u64 = rs.u64Shl(self._0, 25);
+	self._0 = rs.u64Xor(self._0, _6);
+	const _10: rs.u64 = rs.u64Shr(self._0, 27);
+	self._0 = rs.u64Xor(self._0, _10);
+	const _14: rs.u64 = self._0;
+	return rs.u64WrappingMul(_14, { hi: 0x2545f491, lo: 0x4f6cdd1d } as rs.u64);
 }
 
 /** Return the next random `u32`. */
@@ -33,7 +37,8 @@ export function tryFillBytes$rand_TryRng(self: Xorshift, dst: rs.ByteSlice): rs.
 	let iterI: number = dst.start;
 	const iterE: number = dst.start + dst.length;
 	while (iterI < iterE) {
-		iterS[iterI++] = rs.u64Low(step(self)) & 0xff;
+		const _5: number = iterI++;
+		iterS[_5] = rs.u64Low(step(self)) & 0xff;
 	}
 	return rs.OK;
 }

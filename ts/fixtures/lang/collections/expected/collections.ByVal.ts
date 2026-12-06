@@ -12,15 +12,20 @@ export function eq$cmp_PartialEq(self: ByVal, other: ByVal): boolean {
 }
 
 export function partialCmp$cmp_PartialOrd(self: ByVal, other: ByVal): rs.Ordering | undefined {
-	return rs.cmp(rs.u16Rem(self._0, 3), rs.u16Rem(other._0, 3));
+	const _4: rs.u16 = rs.u16Rem(self._0, 3);
+	const _8: rs.u16 = rs.u16Rem(other._0, 3);
+	return rs.cmp(_4, _8);
 }
 
 export function cmp$cmp_Ord(self: ByVal, other: ByVal): rs.Ordering {
-	return rs.cmp(rs.u16Rem(other._0, 4), rs.u16Rem(self._0, 4));
+	const _4: rs.u16 = rs.u16Rem(other._0, 4);
+	const _8: rs.u16 = rs.u16Rem(self._0, 4);
+	return rs.cmp(_4, _8);
 }
 
 export function hash$Hash_hash_DefaultHasher(self: ByVal, state: rs.Hasher): void {
-	rs.hash16(rs.u16Rem(self._0, 2), state);
+	const _5: rs.u16 = rs.u16Rem(self._0, 2);
+	rs.hash16(_5, state);
 }
 
 //# sourceMappingURL=collections.ByVal.ts.map

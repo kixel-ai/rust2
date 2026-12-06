@@ -9,8 +9,11 @@ export interface Owner {
 }
 
 export function asRef$convert_AsRef_slice_u8(self: Owner): rs.ByteSlice {
-	const part = rs.min(self.skip, self.data.length);
-	return rs.byteSliceRange(rs.byteVecSlice(self.data), part);
+	const _5: rs.usize = self.skip;
+	const _6: rs.usize = self.data.length;
+	const part = rs.min(_5, _6);
+	const slice = rs.byteVecSlice(self.data);
+	return rs.byteSliceRange(slice, part);
 }
 
 //# sourceMappingURL=harness.Owner.ts.map

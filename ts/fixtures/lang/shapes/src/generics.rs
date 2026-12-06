@@ -1,7 +1,7 @@
 //! Methods on generic structs and enums, each instance its own method.
 
 use std::borrow::Cow;
-use std::cell::{RefCell, UnsafeCell};
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::task::Poll;
 
@@ -393,7 +393,7 @@ pub fn runs(data: &[u8], out: &mut Vec<u8>) {
 struct Parked<T> {
 	parked: Option<T>,
 	ready: Poll<T>,
-	value: UnsafeCell<Option<T>>,
+	value: Cell<Option<T>>,
 }
 
 impl<T: Copy + PartialEq> Parked<T> {
@@ -401,7 +401,7 @@ impl<T: Copy + PartialEq> Parked<T> {
 		Self {
 			parked: None,
 			ready: Poll::Pending,
-			value: UnsafeCell::new(None),
+			value: Cell::new(None),
 		}
 	}
 
@@ -419,8 +419,7 @@ impl<T: Copy + PartialEq> Parked<T> {
 
 	/// Sends `value` through the cell, returning what was there, as a oneshot's sender does.
 	fn send(&self, value: Option<T>) -> Option<T> {
-		// SAFETY: nothing else borrows the cell.
-		unsafe { std::mem::replace(&mut *self.value.get(), value) }
+		self.value.replace(value)
 	}
 
 	/// Unparks it and takes what the cell holds, leaving `Pending`.

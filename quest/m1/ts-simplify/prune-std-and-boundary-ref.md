@@ -2,7 +2,7 @@
 
 ## Goal
 
-Prune unused exotic `std` mirrors from `ts/src/lower/` and `ts/runtime/` (`LinkedList`, `std::alloc`, `Location::caller` stack-path parsing, `rs/alloc.ts`, and unused panic-hook location tables) while retaining every safe `std`/ecosystem mirror that `moq`'s model and codec fixtures depend on (`smallvec`, `hashbrown::HashTable`, `BinaryHeap`) and keeping the `LONE`/`sliceOfPlace` backing retained by [cut-opts-and-unsafe](/quest/m1/ts-simplify/cut-opts-and-unsafe.md), align `rust2-ts`'s public crate-boundary types (`Bytes`, `Duration`, `u64`/`u128`, `Ref<T>`, `RefMut<T>`, `Symbol.dispose`) with `@rust2/std` so separate `rust2-ts` and `rust2-wasm` outputs interoperate seamlessly, and add a `FinalizationRegistry` safety net for forgotten `using` / `[Symbol.dispose]` at the JS boundary.
+Prune unused exotic `std` mirrors from `ts/src/lower/` and `ts/runtime/` (`LinkedList`, `Location::caller` stack-path parsing, and unused panic-hook location tables) while retaining every safe `std`/ecosystem mirror that `moq`'s model and codec fixtures depend on (`smallvec`, `hashbrown::HashTable`, `BinaryHeap`) and keeping the `LONE`/`sliceOfPlace` backing, align `rust2-ts`'s public crate-boundary types (`Bytes`, `Duration`, `u64`/`u128`, `Ref<T>`, `RefMut<T>`, `Symbol.dispose`) with `@rust2/std` so separate `rust2-ts` and `rust2-wasm` outputs interoperate seamlessly, and add a `FinalizationRegistry` safety net for forgotten `using` / `[Symbol.dispose]` at the JS boundary.
 
 Non-goals: adding runtime borrow checks to internal translated calls (internal code stays unchecked using `rustc`'s borrow proofs), removing `smallvec`, `HashTable`, or `BinaryHeap` (reached by `kio`, `hashlink`, and `codec`), or adding automatic/CLI WASM fallback inside `rust2-ts`.
 
@@ -17,5 +17,4 @@ Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`): ✅ prune unused exot
 
 ## Required
 
-- [Cut rust2-ts CPU micro-opt, raw-pointer-deref, and copy-fixpoint passes](/quest/m1/ts-simplify/cut-opts-and-unsafe.md) - removes raw-pointer-deref and optimizer code first
 - [TypeScript 7.0 native surface](/quest/m1/ffi-native-surfaces/ts.md) - defines `@rust2/std`'s TypeScript 7.0 `Ref`/`RefMut`/`Owned`, `ScopedRef`, `ReadonlyBytes`, and zero-`as` smart-constructor boundary contract

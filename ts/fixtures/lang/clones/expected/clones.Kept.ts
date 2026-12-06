@@ -24,8 +24,10 @@ export function clone$Clone(self: Kept): Kept {
 }
 
 export function cloneFrom$Clone(self: Kept, source: Kept): void {
-	const _6: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self._0.log.value);
-	rs.iterExtendBytes(_6.value, rs.iterSlice(Uint8Array.of(252, source._0.id)), undefined, true);
+	const _7: rs.RefCell<rs.ByteVec> = self._0.log.value;
+	const _6: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_7);
+	const _9: Uint8Array = Uint8Array.of(252, source._0.id);
+	rs.iterExtendBytes(_6.value, rs.iterSlice(_9), undefined, true);
 	rs.refMutRelease(_6);
 	self._0.id = source._0.id;
 }

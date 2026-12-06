@@ -2,10 +2,11 @@
 
 import * as rs from "./rs.ts";
 import { DROPPED } from "./errors.ts";
-import { set$1ljkjlf, get$0q7640n } from "./std/thread/local.ts";
+import { set$0myy5ge, get$0q7640n } from "./std/thread/local.ts";
 
 export function fmt$fmt_Debug(self: Leaf, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Leaf code", [(f: rs.Formatter) => rs.u8Debug(self.code, f)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self.code, f);
+	return rs.fmtDebugFields(f, "Leaf code", [_4]);
 }
 
 /** The crate's error without a source of its own, which counts its drops. */
@@ -23,11 +24,17 @@ export class Leaf {
 
 export function fmt$fmt_Display(self: Leaf, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const arg = self.code;
-	return rs.fmtWriteFmt(f, ["leaf ", (f: rs.Formatter) => rs.u8Display(arg, f)]);
+	const args3 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
+	return rs.fmtWriteFmt(f, ["leaf ", args3[0]]);
 }
 
 export function drop$ops_Drop(self: Leaf): void {
-	set$1ljkjlf(DROPPED, rs.u32WrappingAdd(rs.u32WrappingMul(get$0q7640n(DROPPED), 10), rs.u8Rem(self.code, 10) as rs.u32));
+	const _6: rs.u32 = get$0q7640n(DROPPED);
+	const _5: rs.u32 = rs.u32WrappingMul(_6, 10);
+	const _9: rs.u8 = rs.u8Rem(self.code, 10);
+	const _8: rs.u32 = _9 as rs.u32;
+	const _4: rs.u32 = rs.u32WrappingAdd(_5, _8);
+	set$0myy5ge(DROPPED, _4);
 }
 
 //# sourceMappingURL=errors.Leaf.ts.map

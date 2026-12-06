@@ -53,7 +53,8 @@ export function isEmpty(self: Prefix): boolean {
  * path (slashes trimmed and collapsed).
  */
 export function matches(self: Prefix, path: string): boolean {
-	return beneath(path, self.text.v);
+	const _3: string = self.text.v;
+	return beneath(path, _3);
 }
 
 /**
@@ -61,8 +62,10 @@ export function matches(self: Prefix, path: string): boolean {
  * The path is normalized like a broadcast path.
  */
 export function overlaps(self: Prefix, path: string): boolean {
-	if (!beneath(path, self.text.v)) {
-		return beneath(self.text.v, path);
+	const _4: string = self.text.v;
+	if (!beneath(path, _4)) {
+		const _6: string = self.text.v;
+		return beneath(_6, path);
 	}
 	return true;
 }
@@ -74,19 +77,30 @@ export function overlaps(self: Prefix, path: string): boolean {
  */
 export function rooted(self: Prefix, root: string): rs.Result<Prefix, InvalidPrefix.InvalidPrefix> {
 	let _0!: rs.Result<Prefix, InvalidPrefix.InvalidPrefix>;
-	const _4: rs.Result<Prefix, InvalidPrefix.InvalidPrefix> = str_parse$18lk1wc(rs.strCowStr(normalize(root)));
+	const _8: rs.StrCow = normalize(root);
+	const _6: string = rs.strCowStr(_8);
+	const _5: rs.Result<Prefix, InvalidPrefix.InvalidPrefix> = str_parse$18lk1wc(_6);
+	const _4: rs.Result<Prefix, InvalidPrefix.InvalidPrefix> = _5;
 	b1: {
 		if (_4.ok) {
-			const root2: Prefix = _4.value;
-			const _12: [boolean, boolean] = [isEmpty(root2), isEmpty(self)];
-			if (!_12[0]) {
+			const val: Prefix = _4.value;
+			const root2: Prefix = val;
+			const _13: boolean = isEmpty(root2);
+			const _12: [boolean, boolean] = [_13, isEmpty(self)];
+			if (!_13) {
 				if (!_12[1]) {
-					if (!(rs.usizeAdd(rs.iterCount(rs.iterFrom(parts(root2.text.v), Parts.next$iter_Iterator, undefined, { back: (it: Parts.Parts) => rs.iterFromOption(Parts.nextBack$iter_DoubleEndedIterator(it)) })), rs.iterCount(rs.iterFrom(parts(self.text.v), Parts.next$iter_Iterator, undefined, { back: (it: Parts.Parts) => rs.iterFromOption(Parts.nextBack$iter_DoubleEndedIterator(it)) }))) > 32)) {
+					const _22: string = root2.text.v;
+					const _21: Parts.Parts = parts(_22);
+					const _20: rs.usize = rs.iterCount(rs.iterFrom(_21, Parts.next$iter_Iterator, undefined, { back: (it: Parts.Parts) => rs.iterFromOption(Parts.nextBack$iter_DoubleEndedIterator(it)) }));
+					const _26: string = self.text.v;
+					const _25: Parts.Parts = parts(_26);
+					if (!(rs.usizeAdd(_20, rs.iterCount(rs.iterFrom(_25, Parts.next$iter_Iterator, undefined, { back: (it: Parts.Parts) => rs.iterFromOption(Parts.nextBack$iter_DoubleEndedIterator(it)) }))) > 32)) {
 						const arg = root2.text;
 						const _38: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, arg.v);
 						const arg2 = self.text;
 						const args3 = [_38, (f: rs.Formatter) => rs.fmtPad(f, arg2.v)];
-						_0 = rs.Ok({ text: rs.fmtFormat([args3[0], "/", args3[1]]) });
+						const _32: rs.String = rs.fmtFormat([args3[0], "/", args3[1]]);
+						_0 = rs.Ok({ text: _32 });
 					} else {
 						_0 = rs.Err({ tag: "TooManySegments" } as InvalidPrefix.InvalidPrefix);
 						break b1;
@@ -99,7 +113,8 @@ export function rooted(self: Prefix, root: string): rs.Result<Prefix, InvalidPre
 			}
 			return _0;
 		}
-		_0 = _4;
+		const residual: rs.Result<never, InvalidPrefix.InvalidPrefix> = _4;
+		_0 = residual;
 	}
 	return _0;
 }
@@ -110,29 +125,37 @@ export function rooted(self: Prefix, root: string): rs.Result<Prefix, InvalidPre
  * share no path.
  */
 export function rebase(self: Prefix, root: string): Prefix | undefined {
-	const root2: rs.Iter<string> = rs.iterFilter(rs.iterFrom(parts(root), Parts.next$iter_Iterator, undefined, { back: (it: Parts.Parts) => rs.iterFromOption(Parts.nextBack$iter_DoubleEndedIterator(it)) }), (part: string): boolean => {
-		return !(part.length === 0);
+	const _4: Parts.Parts = parts(root);
+	const root2: rs.Iter<string> = rs.iterFilter(rs.iterFrom(_4, Parts.next$iter_Iterator, undefined, { back: (it: Parts.Parts) => rs.iterFromOption(Parts.nextBack$iter_DoubleEndedIterator(it)) }), (part: string): boolean => {
+		const _42: string = part;
+		return !(_42.length === 0);
 	});
-	const mine: Parts.Parts = parts(self.text.v);
+	const _6: string = self.text.v;
+	const mine: Parts.Parts = parts(_6);
 	let end: rs.usize = 0;
 	while (true) {
-		const _9: [string | undefined, string | undefined] = [rs.iterToOption(root2.next()), rs.iterToOption(Parts.next$iter_Iterator(mine))];
-		if (_9[1] === undefined) {
+		const _10: string | undefined = rs.iterToOption(root2.next());
+		const _9: [string | undefined, string | undefined] = [_10, rs.iterToOption(Parts.next$iter_Iterator(mine))];
+		const scrutinee = _9[1];
+		if (scrutinee === undefined) {
 			break;
 		}
-		if (_9[0] === undefined) {
-			return { text: rs.stringFrom(rs.strSlice(self.text.v, end)) };
+		if (_10 === undefined) {
+			const _19: string = rs.strSlice(self.text.v, end);
+			return { text: rs.stringFrom(_19) };
 		}
-		if (!(_9[0] === _9[1])) {
+		if (!(_10 === _9[1] as string)) {
 			return undefined;
 		}
-		end = rs.usizeAdd(end, rs.usizeAdd(rs.stringLen(_9[1]), 1));
+		end = rs.usizeAdd(end, rs.usizeAdd(rs.stringLen(_9[1] as string), 1));
 	}
 	return all();
 }
 
 export function cmp$cmp_Ord(self: Prefix, other: Prefix): rs.Ordering {
-	return prefix_order(self.text.v, other.text.v);
+	const _3: string = self.text.v;
+	const _5: string = other.text.v;
+	return prefix_order(_3, _5);
 }
 
 export function partialCmp$cmp_PartialOrd(self: Prefix, other: Prefix): rs.Ordering | undefined {
@@ -147,7 +170,10 @@ export function partialCmp$cmp_PartialOrd(self: Prefix, other: Prefix): rs.Order
 export function fromStr$str_FromStr(text: string): rs.Result<Prefix, InvalidPrefix.InvalidPrefix> {
 	if (!rs.strContains(text, "*")) {
 		let count: rs.usize = 0;
-		const iter: rs.Iter<string> = rs.iterTake(rs.iterFrom(parts(text), Parts.next$iter_Iterator, undefined, { back: (it: Parts.Parts) => rs.iterFromOption(Parts.nextBack$iter_DoubleEndedIterator(it)) }), 32 + 1);
+		const _8: Parts.Parts = parts(text);
+		const _9: rs.usize = 32 + 1;
+		const _7: rs.Iter<string> = rs.iterTake(rs.iterFrom(_8, Parts.next$iter_Iterator, undefined, { back: (it: Parts.Parts) => rs.iterFromOption(Parts.nextBack$iter_DoubleEndedIterator(it)) }), _9);
+		const iter: rs.Iter<string> = _7;
 		while (true) {
 			const _12: string | rs.Done = iter.next();
 			if (_12 === rs.DONE) {

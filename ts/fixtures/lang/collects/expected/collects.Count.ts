@@ -12,7 +12,9 @@ export interface Count {
 export function intoIter$iter_IntoIterator(self: Count): Down.Down {
 	const _5: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(self.log);
 	const arg = self.n;
-	const _6: rs.String = rs.fmtFormat(["count ", (f: rs.Formatter) => rs.u8Display(arg, f)]);
+	const args3 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
+	const _7: rs.String = rs.fmtFormat(["count ", args3[0]]);
+	const _6: rs.String = _7;
 	_5.value.items.push(_6);
 	rs.refMutRelease(_5);
 	return new Down.Down(self.n, self.log);

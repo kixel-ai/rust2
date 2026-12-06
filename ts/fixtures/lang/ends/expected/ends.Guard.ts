@@ -16,7 +16,8 @@ export class Guard {
 }
 
 export function drop$ops_Drop(self: Guard): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self._0);
+	const _6: rs.RefCell<rs.ByteVec> = self._0;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_6);
 	rs.byteVecPush(_5.value, 71);
 	rs.refMutRelease(_5);
 }
