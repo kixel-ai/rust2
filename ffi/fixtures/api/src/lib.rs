@@ -2630,6 +2630,51 @@ pub fn log_on_drop(log: Box<dyn Log>) -> impl Future<Output = ()> + use<> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+/// A thread keeping a foreign implementation, which it drops as it stops, until its owner
+/// drops, which stops and joins it and counts in [`dropped`], as a token's drop does.
+pub struct LogKeeper {
+	stop: Arc<std::sync::atomic::AtomicBool>,
+	thread: Option<std::thread::JoinHandle<()>>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl LogKeeper {
+	pub fn new(log: Box<dyn Log>) -> Self {
+		let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+		let stopped = stop.clone();
+		let thread = std::thread::spawn(move || {
+			while !stopped.load(std::sync::atomic::Ordering::Acquire) {
+				std::thread::park();
+			}
+			drop(log);
+		});
+		Self {
+			stop,
+			thread: Some(thread),
+		}
+	}
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Drop for LogKeeper {
+	fn drop(&mut self) {
+		self.stop.store(true, std::sync::atomic::Ordering::Release);
+		if let Some(thread) = self.thread.take() {
+			thread.thread().unpark();
+			thread.join().expect("the thread finishes");
+		}
+		DROPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+	}
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+/// A future that never finishes, holding `token` until it drops.
+pub async fn pend_holding(token: Token) {
+	let _token = token;
+	std::future::pending().await
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 /// A waker whose wake and drop each log a line to `log` on another thread they wait on.
 pub fn log_waker(log: Box<dyn Log>) -> Waker {
 	Waker::from(Arc::new(LogWake(log)))

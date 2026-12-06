@@ -381,12 +381,16 @@ unsafe extern "C" fn native_commit(env: Env, info: Info) -> Value {
 // between the read and the call. Each slot counts the calls holding it, so one JavaScript
 // closes meanwhile is freed by its last.
 
-/// A handle's slot: its address, its generation, how many calls hold it, and, once
-/// JavaScript closed it while a call held it, the free its last hold makes.
+/// A handle's slot: its address, its generation, how many calls hold it, the free its
+/// environment's teardown makes, and, once JavaScript closed it while a call held it, the
+/// free its last hold makes.
 struct Slot {
 	p: *const c_void,
 	generation: u32,
 	holds: u32,
+	/// The free of its handle, as [`close`] takes it, which [`Home::teardown`] makes of a
+	/// handle JavaScript never closed: its type's, or 0 for a lent handle's.
+	free: u32,
 	/// [`OPEN`], or once closed while held, the free [`close`] takes.
 	closing: u32,
 }
@@ -403,17 +407,29 @@ struct Table {
 	free: Vec<u32>,
 }
 
-/// Each object type's free, which [`close`] takes by its index plus one, 0 being a lent
-/// handle's, which forgets its id alone.
+/// Each object type's free, then each future's, which [`close`] takes by its index plus one,
+/// 0 being a lent handle's, which forgets its id alone.
 static FREES: OnceLock<&'static [unsafe fn(*const c_void)]> = OnceLock::new();
 
+/// The free of index `free` plus one in [`FREES`], or none for 0, a lent handle's.
+fn freer(free: u32) -> Option<unsafe fn(*const c_void)> {
+	if free == 0 {
+		return None;
+	}
+	match FREES.get().copied().unwrap_or_default().get(free as usize - 1) {
+		Some(&f) => Some(f),
+		None => rt::fail("node", "a handle's free is not the addon's"),
+	}
+}
+
 impl Home {
-	/// The id of a new slot holding `p`, or 0 for null.
+	/// The id of a new slot holding `p`, or 0 for null, which teardown frees with `free`, as
+	/// [`close`] takes it, unless JavaScript closed it first.
 	///
 	/// # Safety
 	/// On JavaScript's thread.
 	#[inline]
-	unsafe fn index(&self, p: *const c_void) -> i64 {
+	unsafe fn index(&self, p: *const c_void, free: u32) -> i64 {
 		if p.is_null() {
 			return 0;
 		}
@@ -427,6 +443,7 @@ impl Home {
 						p: null(),
 						generation: 0,
 						holds: 0,
+						free: 0,
 						closing: OPEN,
 					});
 				}
@@ -434,6 +451,7 @@ impl Home {
 					p: null(),
 					generation: 0,
 					holds: 0,
+					free: 0,
 					closing: OPEN,
 				});
 				(table.slots.len() - 1) as u32
@@ -441,6 +459,7 @@ impl Home {
 		};
 		let slot = &mut table.slots[i as usize];
 		slot.p = p;
+		slot.free = free;
 		slot.closing = OPEN;
 		i64::from(slot.generation) << 32 | i64::from(i)
 	}
@@ -540,11 +559,7 @@ impl Home {
 	unsafe fn close(&'static self, i: u32, free: u32) {
 		// SAFETY: the caller's contract.
 		let p = unsafe { self.forget(i) };
-		if free != 0 {
-			let frees = FREES.get().copied().unwrap_or_default();
-			let Some(&f) = frees.get(free as usize - 1) else {
-				rt::fail("node", "a handle's free is not the addon's");
-			};
+		if let Some(f) = freer(free) {
 			// SAFETY: a handle of the type the free is of, which no call holds.
 			unsafe { self.serve(|| f(p)) };
 		}
@@ -707,7 +722,7 @@ impl<const N: usize> Cx<N> {
 		}
 	}
 
-	/// Argument `n`, an `rt.u64`: a safe integer, or else what `rt.ts`'s `u64Big` makes of
+	/// Argument `n`, a `std.u64`: a safe integer, or else what `std.ts`'s `u64Big` makes of
 	/// it, which throws for what no `u64` is.
 	#[inline]
 	pub fn u64(&self, n: usize) -> Result<u64, ()> {
@@ -717,7 +732,7 @@ impl<const N: usize> Cx<N> {
 		}
 	}
 
-	/// Argument `n`, an `rt.i64`, as [`Cx::u64`] takes a `u64`.
+	/// Argument `n`, a `std.i64`, as [`Cx::u64`] takes a `u64`.
 	#[inline]
 	pub fn i64(&self, n: usize) -> Result<i64, ()> {
 		match self.safe(n) {
@@ -760,7 +775,7 @@ impl<const N: usize> Cx<N> {
 		}
 	}
 
-	/// `v` as an `rt.u64`: a number while a safe integer, and its limbs past that.
+	/// `v` as a `std.u64`: a number while a safe integer, and its limbs past that.
 	#[inline]
 	pub fn u64v(&self, v: u64) -> Value {
 		match v as f64 <= MAX_SAFE {
@@ -769,7 +784,7 @@ impl<const N: usize> Cx<N> {
 		}
 	}
 
-	/// `v` as an `rt.i64`, as [`Cx::u64v`] makes a `u64`'s.
+	/// `v` as a `std.i64`, as [`Cx::u64v`] makes a `u64`'s.
 	#[inline]
 	pub fn i64v(&self, v: i64) -> Value {
 		match (v as f64).abs() <= MAX_SAFE {
@@ -778,7 +793,7 @@ impl<const N: usize> Cx<N> {
 		}
 	}
 
-	/// The limbs `{ hi, lo }` of a 64-bit integer past 2^53, as `rt.ts` makes them.
+	/// The limbs `{ hi, lo }` of a 64-bit integer past 2^53, as `std.ts` makes them.
 	#[cold]
 	fn limbs(&self, hi: Value, lo: u32) -> Value {
 		let mut o = null_mut();
@@ -881,15 +896,16 @@ impl<const N: usize> Cx<N> {
 		v
 	}
 
-	/// The id of a new slot of the handle `p`.
+	/// The id of a new slot of the handle `p`, which teardown frees with `free`, as [`close`]
+	/// takes it, unless JavaScript closed it first.
 	///
 	/// # Safety
-	/// On JavaScript's thread, and `p` is a live handle the slot now holds: JavaScript passes
-	/// its id back to calls that use it as one.
+	/// On JavaScript's thread, and `p` is a live handle the slot now holds, of the type `free`
+	/// frees: JavaScript passes its id back to calls that use it as one.
 	#[inline]
-	pub unsafe fn indexed(&self, p: *const c_void) -> Value {
+	pub unsafe fn indexed(&self, p: *const c_void, free: u32) -> Value {
 		// SAFETY: the caller's contract.
-		self.number(unsafe { self.home.index(p) } as f64)
+		self.number(unsafe { self.home.index(p, free) } as f64)
 	}
 
 	/// Argument `n`, a typed array: its bytes.
@@ -972,7 +988,7 @@ pub const RUNTIME_IMPORTS: [&CStr; 9] = [
 	c"rust2_i64",
 ];
 
-/// The index of `rust2_u64`, before `rust2_i64`'s: `rt.ts`'s `u64Big` and `i64Big`, which
+/// The index of `rust2_u64`, before `rust2_i64`'s: `std.ts`'s `u64Big` and `i64Big`, which
 /// make a `bigint` of a 64-bit integer that is no safe one, or throw for what is no integer.
 const WIDE: usize = 7;
 
@@ -1086,12 +1102,12 @@ impl Out {
 		self.cx().boolean(b)
 	}
 
-	/// `v` as an `rt.u64`.
+	/// `v` as a `std.u64`.
 	pub fn u64v(&self, v: u64) -> Value {
 		self.cx().u64v(v)
 	}
 
-	/// `v` as an `rt.i64`.
+	/// `v` as a `std.i64`.
 	pub fn i64v(&self, v: i64) -> Value {
 		self.cx().i64v(v)
 	}
@@ -1101,13 +1117,13 @@ impl Out {
 		self.number(data as usize as f64)
 	}
 
-	/// The id of a new slot of the handle `p`.
+	/// The id of a new slot of the handle `p`, which teardown frees with `free`.
 	///
 	/// # Safety
-	/// `p` is a live handle the slot now holds, as [`Cx::indexed`] takes one.
-	pub unsafe fn handle(&self, p: *const c_void) -> Value {
+	/// As [`Cx::indexed`] takes `p` and `free`.
+	pub unsafe fn handle(&self, p: *const c_void, free: u32) -> Value {
 		// SAFETY: on JavaScript's thread, as an `Out` is, and the caller's contract.
-		self.number(unsafe { self.home.index(p) } as f64)
+		self.number(unsafe { self.home.index(p, free) } as f64)
 	}
 
 	/// The offset of a place for a `T`, holding a copy of what `src` points to where `copy`,
@@ -1278,7 +1294,7 @@ impl Out {
 		.big(0)
 	}
 
-	/// What JavaScript returned, an `rt.u64`, aborting on what is none, as on what it throws.
+	/// What JavaScript returned, a `std.u64`, aborting on what is none, as on what it throws.
 	///
 	/// # Safety
 	/// `v` is a value this `Out` made, or a call into JavaScript returned to it.
@@ -1298,7 +1314,7 @@ impl Out {
 		}
 	}
 
-	/// What JavaScript returned, an `rt.i64`, as [`Out::u64`] reads a `u64`.
+	/// What JavaScript returned, a `std.i64`, as [`Out::u64`] reads a `u64`.
 	///
 	/// # Safety
 	/// `v` is a value this `Out` made, or a call into JavaScript returned to it.
@@ -1487,8 +1503,8 @@ impl Home {
 	}
 
 	/// Let go of the environment as it is torn down: what is queued and every token of it
-	/// reach nothing, its workers stop, and its scratch memory is released. A handle its
-	/// table held leaks, as its free may call into the JavaScript that is gone.
+	/// reach nothing, its workers stop, each handle its table holds is freed, and its scratch
+	/// memory is released.
 	///
 	/// # Safety
 	/// On JavaScript's thread, which calls nothing of the environment after.
@@ -1515,10 +1531,28 @@ impl Home {
 			for import in self.imports.get().drain(..) {
 				ok((api().delete_reference)(env, import), "an import's reference");
 			}
-			*self.table.get() = Table {
-				slots: Vec::new(),
-				free: Vec::new(),
-			};
+			// Freed once no token reaches this environment, so a free that wakes, drops, or
+			// frees what JavaScript implements does nothing, and on this thread, where each
+			// object that is not `Send` was made. One that calls into JavaScript aborts, as
+			// any call into an environment that exited does.
+			let table = std::mem::replace(
+				self.table.get(),
+				Table {
+					slots: Vec::new(),
+					free: Vec::new(),
+				},
+			);
+			for slot in table.slots {
+				let free = match slot.closing {
+					OPEN => slot.free,
+					closing => closing,
+				};
+				if !slot.p.is_null()
+					&& let Some(f) = freer(free)
+				{
+					f(slot.p);
+				}
+			}
 			unreserve(self.base);
 		}
 	}
@@ -2378,12 +2412,13 @@ unsafe extern "C" fn native_tokens(env: Env, info: Info) -> Value {
 	}
 }
 
-/// `$handle(at)`: the id of a new slot of the handle at `at`.
+/// `$handle(at, free)`: the id of a new slot of the handle at `at`, which teardown frees with
+/// `free`, as [`close`] takes it.
 unsafe extern "C" fn native_handle(env: Env, info: Info) -> Value {
-	// SAFETY: a call from JavaScript, whose place holds a handle.
+	// SAFETY: a call from JavaScript, whose place holds a handle of the type `free` frees.
 	unsafe {
-		let cx = Cx::<1>::new(env, info);
-		cx.indexed(*cx.at(0).cast::<*const c_void>())
+		let cx = Cx::<2>::new(env, info);
+		cx.indexed(*cx.at(0).cast::<*const c_void>(), cx.int(1) as u32)
 	}
 }
 

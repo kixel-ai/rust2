@@ -1749,6 +1749,9 @@ final class LogThread extends _Object {
 	factory LogThread(Log log, String line);
 	bool join();
 }
+final class LogKeeper extends _Object {
+	factory LogKeeper(Log log);
+}
 final class Pinned extends _Object {
 	U64 get valueGet;
 	void valueSet(U64 value);
@@ -2195,6 +2198,7 @@ Cancelable<int> emitLater(Log log, typed$.Uint8List lines);
 void logReleased(Log log, String line);
 void releaseLogs();
 Cancelable<void> logOnDrop(Log log);
+Cancelable<void> pendHolding(Token token);
 Waker logWaker(Log log);
 void hook(void Function() f);
 void unhook();

@@ -1550,6 +1550,9 @@ public struct LogThread: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new(_ log: any Log, _ line: Swift.String) throws -> LogThread
 	@inlinable public consuming func join() throws -> Swift.Bool
 }
+public struct LogKeeper: ~Copyable, @unchecked Sendable {
+	@inlinable public static func new(_ log: any Log) throws -> LogKeeper
+}
 public struct Pinned: ~Copyable {
 	@inlinable public func valueGet() throws -> Swift.UInt64
 	@inlinable public mutating func valueSet(_ value: Swift.UInt64) throws
@@ -2007,6 +2010,7 @@ public let WORD: Swift.UInt
 @inlinable public func logReleased(_ log: any Log, _ line: Swift.String) throws
 @inlinable public func releaseLogs() throws
 @inlinable nonisolated(nonsending) public func logOnDrop(_ log: any Log) async throws
+@inlinable nonisolated(nonsending) public func pendHolding(_ token: consuming Token) async throws
 @inlinable public func logWaker(_ log: any Log) throws -> @Sendable () -> Void
 @inlinable public func hook(_ f: @escaping @Sendable () -> Void) throws
 @inlinable public func unhook() throws

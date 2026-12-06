@@ -2078,6 +2078,9 @@ namespace Api {
 		public static LogThread New(Log log, Str line);
 		public bool Join();
 	}
+	public sealed unsafe partial class LogKeeper : RustObject {
+		public static LogKeeper New(Log log);
+	}
 	public sealed unsafe partial class Pinned : RustObject {
 		public ulong Value { get; set; }
 		public static Pinned New(ulong value);
@@ -2540,6 +2543,7 @@ namespace Api {
 		public static void LogReleased(Log log, Str line);
 		public static void ReleaseLogs();
 		public static ValueTask LogOnDrop(Log log, CancellationToken cancellationToken = default);
+		public static ValueTask PendHolding(Token token, CancellationToken cancellationToken = default);
 		public static Waker LogWaker(Log log);
 		public static void Hook(Action f);
 		public static void Unhook();

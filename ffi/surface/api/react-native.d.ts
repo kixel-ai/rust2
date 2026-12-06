@@ -1071,6 +1071,13 @@ export type LogCount = {
 export declare function debug(self: LogCount): string;
 export declare function eq(a: LogCount, b: LogCount): boolean;
 
+// LogKeeper.ts
+import * as rt from "./rt.ts";
+import type { Log } from "./Log.ts";
+export type LogKeeper = rt.Handle<"LogKeeper">;
+export declare function new$(log: Log): LogKeeper;
+export { new$ as new };
+
 // LogThread.ts
 import * as rt from "./rt.ts";
 import type { Log } from "./Log.ts";
@@ -2193,6 +2200,7 @@ import type { TlsCert } from "./TlsCert.ts";
 import type { TlsConfig } from "./TlsConfig.ts";
 import type { TlsResolver } from "./TlsResolver.ts";
 import type { TlsSession } from "./TlsSession.ts";
+import type { Token } from "./Token.ts";
 import type { Turner } from "./Turner.ts";
 import type { Undo } from "./Undo.ts";
 import type { Url } from "./Url.ts";
@@ -2599,6 +2607,7 @@ export declare function emitLater(log: Log, lines: Uint8Array | std.Bytes): std.
 export declare function logReleased(log: Log, line: string): void;
 export declare function releaseLogs(): void;
 export declare function logOnDrop(log: Log): std.Call<void>;
+export declare function pendHolding(token: Token): std.Call<void>;
 export declare function logWaker(log: Log): std.Waker;
 export declare function hook(f: () => void): void;
 export declare function unhook(): void;

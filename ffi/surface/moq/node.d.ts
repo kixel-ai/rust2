@@ -14162,7 +14162,7 @@ export declare function mirror(p: number, n: number, align: number): number;
 type Block = Uint8Array | Int8Array | Uint16Array | Int16Array | Uint32Array | Int32Array | BigUint64Array | BigInt64Array | Float32Array | Float64Array;
 export declare function readInto(p: number, out: Block): void;
 export declare function putList(p: number, at: number, n: number): void;
-export declare function handleAt(p: number): number;
+export declare function handleAt(p: number, free: number): number;
 export declare function u64Plain(v: u64): u64;
 export declare function i64Plain(v: i64): i64;
 export declare function putHandle(p: number, h: Handle | undefined): void;

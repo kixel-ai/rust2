@@ -2,8 +2,9 @@
 // the addon the crate's `node` feature builds, which tests/fixtures.rs runs with a copy of
 // api.ts importing it, on Node, Bun, and Deno, from the directory holding node/. With an
 // argument, it runs the case of that name, `threads` among them: what Rust calls from its
-// other threads, which the web's module has none of; and `workers`, several environments
-// each loading the addon at once.
+// other threads, which the web's module has none of; `workers`, several environments
+// each loading the addon at once; and `teardown`, what a worker's environment held as it
+// exited.
 
 import * as api from "./node/index.ts";
 // A second copy of the binding, as its `.js` beside its `.ts` would be.
@@ -16,9 +17,11 @@ import * as Counter from "./node/Counter.ts";
 import * as Barrier from "./node/Barrier.ts";
 import type { Log } from "./node/Log.ts";
 import * as Logger from "./node/Logger.ts";
+import * as LogKeeper from "./node/LogKeeper.ts";
 import * as LogThread from "./node/LogThread.ts";
 import * as Spawned from "./node/Spawned.ts";
 import * as Tally from "./node/Tally.ts";
+import * as Token from "./node/Token.ts";
 
 /** A worker of `node:worker_threads`: what `workers` needs of one. */
 type Worker = {
@@ -339,6 +342,32 @@ async function workers(): Promise<void> {
 	await crossing();
 }
 
+/** What `held` keeps from the garbage collector, so only its environment's teardown frees it. */
+const kept: unknown[] = [];
+
+/**
+ * Exit, as a worker, holding what `teardown` counts the drops of: a token it closed, one it
+ * never did, a thread keeping an implementation, and a future pending on a token it took.
+ */
+function held(): void {
+	Token.new(1)[Symbol.dispose]();
+	kept.push(Token.new(2), LogKeeper.new$(new CountLog()), api.pendHolding(Token.new(3)));
+	process.exit(0);
+}
+
+/**
+ * A worker's environment frees each handle it never closed as it is torn down, a future's
+ * and a thread's keeper's included, which stops its thread, and the process goes on: what
+ * it closed itself is not freed again.
+ */
+async function teardown(): Promise<void> {
+	const before = api.dropped();
+	await within(inWorkers(1, "held"), "a worker exiting with handles it never closed");
+	const dropped = api.dropped() - before;
+	ok(dropped === 4, `each token, keeper, and future the worker held dropped once: ${dropped}`);
+	await crossing();
+}
+
 async function main(): Promise<void> {
 	// A path from the working directory, not from the binding's modules, as a caller means it.
 	await api.load("node/api.node");
@@ -362,6 +391,10 @@ async function main(): Promise<void> {
 			return crossing();
 		case "workers":
 			return workers();
+		case "held":
+			return held();
+		case "teardown":
+			return teardown();
 		case "futures":
 			return check.futures();
 		case "owned":

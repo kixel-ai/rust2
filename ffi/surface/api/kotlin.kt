@@ -1543,6 +1543,12 @@ class LogThread internal constructor(raw: Long, lent: Boolean = false) : AutoClo
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(log: api.Log, line: kotlin.String): api.LogThread
 	}
 }
+class LogKeeper internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(log: api.Log): api.LogKeeper
+	}
+}
 class Pinned internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@get:kotlin.jvm.JvmName("getValueGet") val valueGet: kotlin.ULong
@@ -2089,6 +2095,7 @@ suspend fun emitLater(log: api.Log, lines: rust2.std.Bytes): kotlin.UInt
 fun logReleased(log: api.Log, line: kotlin.String)
 fun releaseLogs()
 suspend fun logOnDrop(log: api.Log)
+suspend fun pendHolding(token: api.Token)
 fun logWaker(log: api.Log): rust2.std.Waker
 fun hook(f: () -> kotlin.Unit)
 fun unhook()

@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x08651ecb50b69e41ULL)
+#define API_CONTRACT ((uint64_t)0x9fda14570b53f069ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -127,6 +127,7 @@ typedef struct api_tls_Resolver api_tls_Resolver;
 typedef struct api_tls_Codec api_tls_Codec;
 typedef struct api_Spawned api_Spawned;
 typedef struct api_LogThread api_LogThread;
+typedef struct api_LogKeeper api_LogKeeper;
 typedef struct api_Pinned api_Pinned;
 typedef struct api_Guarded api_Guarded;
 typedef struct api_Barrier api_Barrier;
@@ -2379,6 +2380,8 @@ void api_LogThread_free(api_LogThread *self);
 void api_LogThread_drop(api_LogThread *self, std_status *status);
 API_MUST_USE api_LogThread *api_LogThread_new(api_Log log, std_buf line);
 bool api_LogThread_join(api_LogThread *self, std_status *status);
+void api_LogKeeper_free(api_LogKeeper *self);
+API_MUST_USE api_LogKeeper *api_LogKeeper_new(api_Log log);
 void api_Pinned_free(api_Pinned *self);
 void api_Pinned_drop(api_Pinned *self, std_status *status);
 uint64_t api_Pinned_value_get(const api_Pinned *self, std_status *status);
@@ -2881,6 +2884,11 @@ API_MUST_USE api_log_on_drop_future *api_log_on_drop(api_Log log);
 API_MUST_USE std_poll api_log_on_drop_start(api_Log log, api_log_on_drop_future **future);
 API_MUST_USE std_poll api_log_on_drop_poll(api_log_on_drop_future *future, std_waker waker);
 void api_log_on_drop_future_free(api_log_on_drop_future *future);
+typedef struct api_pend_holding_future api_pend_holding_future;
+API_MUST_USE api_pend_holding_future *api_pend_holding(api_Token *token, std_status *status);
+API_MUST_USE std_poll api_pend_holding_start(api_Token *token, api_pend_holding_future **future, std_status *status);
+API_MUST_USE std_poll api_pend_holding_poll(api_pend_holding_future *future, std_waker waker);
+void api_pend_holding_future_free(api_pend_holding_future *future);
 API_MUST_USE std_waker api_log_waker(api_Log log);
 void api_hook(void (*f)(void *data), void *f_data, void (*f_free)(void *data));
 void api_unhook(void);

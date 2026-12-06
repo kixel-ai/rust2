@@ -195,6 +195,7 @@ func Parents(paths []string) ([]*string, error)
 func ParseCert(text string) (uint32, error)
 func ParseLater(ctx context.Context, text string) (uint32, error)
 func Peek(tally *Tally, peek func(*Tally) uint32) (uint32, error)
+func PendHolding(ctx context.Context, token *Token) error
 func PointGetX() int32
 func PointerBits(platform Platform) uint32
 func PollTripled(ctx context.Context, n uint32) (uint32, error)
@@ -1384,6 +1385,11 @@ type LogCount struct {
 }
 func (self LogCount) Equal(other LogCount) bool
 func (self LogCount) GoString() string
+type LogKeeper struct {
+	Handle_ *p_rt.Handle_
+}
+func NewLogKeeper(log Log) (*LogKeeper, error)
+func (self *LogKeeper) Close() error
 type LogThread struct {
 	Handle_ *p_rt.Handle_
 }

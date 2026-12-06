@@ -351,9 +351,13 @@ export function putList(p: number, at: number, n: number): void {
 	lenPut(p + 2 * WORD, 0);
 }
 
-/** The id of the handle at `p`, which the addon's table holds until it is freed. */
-export function handleAt(p: number): number {
-	return w.$handle(p);
+/**
+ * The id of the handle at `p`, which the addon's table holds until it is freed, or until its
+ * environment's teardown frees it with `free`, its free's index among the addon's, 0 for a
+ * lent one.
+ */
+export function handleAt(p: number, free: number): number {
+	return w.$handle(p, free);
 }
 
 /**
