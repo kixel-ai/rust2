@@ -1,16 +1,12 @@
 # The ABI of rust2-std, which ffi/tests/abi.rs renders from its source: each #[repr(C)]
-# or #[repr(<integer>)] item it defines, with private fields, and each constant outside a
-# function, private ones too, as a binding may hard-code one. A type only its own
-# library reads through a handle shows no fields. Once crates.io holds a version of an
-# ABI, a change to any bumps ABI and the crate's minor version.
+# or #[repr(<integer>)] item it defines, with private fields, and each pub constant outside
+# a function, with the private ones a binding hard-codes. A type only its own library
+# reads through a handle shows no fields. Once crates.io holds a version of an ABI, a
+# change to any bumps ABI and the crate's minor version.
 abi 2
-android.rs: const FATAL : c_int = 7 ;
-android.rs: const CANNOT_UNWIND : & str = "panic in a function that cannot unwind" ;
 borrow.rs: pub const EXCLUSIVE : usize = usize : : MAX ;
 borrow.rs: pub const TAKEN : usize = usize : : MAX - 1 ;
 borrow.rs: pub const RESERVED : usize = usize : : MAX - 2 ;
-borrow.rs: const REVOKING : usize = usize : : MAX - 3 ;
-borrow.rs: const PENDING : usize = 1 ;
 dart.rs: const WAKE : i64 = 0 ;
 dart.rs: const DROP : i64 = 1 ;
 dart.rs: const RUN : i64 = 2 ;
@@ -48,23 +44,11 @@ lib.rs: const UNBOUNDED : i32 = 0 ;
 lib.rs: const INCLUDED : i32 = 1 ;
 lib.rs: const EXCLUDED : i32 = 2 ;
 lib.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy ) ] pub struct Bounds < T > { pub start : Bound < T > , pub end : Bound < T > , }
-lib.rs: const COLUMNS : usize = 64 ;
-lib.rs: const ROWS : usize = 64 ;
-lib.rs: const NO_COLUMN : usize = usize : : MAX ;
-lib.rs: const LEVELS : u32 = u64 : : BITS - COLUMNS . trailing_zeros ( ) ;
 lib.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy ) ] pub struct ForeignFuture { pub poll : Option < unsafe extern "C" fn ( * mut c_void , Waker ) - > bool > , pub free : Option < unsafe extern "C" fn ( * mut c_void ) > , pub data : * mut c_void , }
 lib.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy ) ] pub struct ForeignReader { pub read : Option < unsafe extern "C" fn ( * mut c_void , * mut u8 , usize , * mut usize , * mut Buf ) - > bool > , pub seek : Option < unsafe extern "C" fn ( * mut c_void , std : : ffi : : c_int , i64 , * mut u64 , * mut Buf ) - > bool > , pub data : * mut c_void , }
-node.rs: # [ cfg ( any ( target_os = "linux" , target_os = "android" ) ) ] const RTLD_DEFAULT : * mut c_void = null_mut ( ) ;
-node.rs: # [ cfg ( all ( unix , not ( any ( target_os = "linux" , target_os = "android" ) ) ) ) ] const RTLD_DEFAULT : * mut c_void = - 2isize as * mut c_void ;
-node.rs: const SCRATCH : usize = 1 < < 32 ;
-node.rs: const CHUNK : usize = 1 < < 20 ;
-node.rs: const OPEN : u32 = u32 : : MAX ;
-node.rs: const GENERATIONS : u32 = 1 < < 21 ;
 node.rs: pub const THROWN : Value = null_mut ( ) ;
-node.rs: const MAX_SAFE : f64 = 9_007_199_254_740_991.0 ;
 node.rs: pub const RUNTIME_IMPORTS : [ & CStr ; 9 ] = [ c"rust2_wake" , c"rust2_waker_drop" , c"rust2_free" , c"rust2_future_poll" , c"rust2_reader_read" , c"rust2_reader_seek" , c"rust2_idle" , c"rust2_u64" , c"rust2_i64" , ] ;
 node.rs: const WIDE : usize = 7 ;
 node.rs: pub const FIRST : usize = RUNTIME_IMPORTS . len ( ) ;
-node.rs: const SPIN : Duration = Duration : : from_micros ( 20 ) ;
 node.rs: # [ repr ( C ) ] pub struct Fns { wake : unsafe extern "C" fn ( * mut c_void ) , waker_drop : unsafe extern "C" fn ( * mut c_void ) , free : unsafe extern "C" fn ( * mut c_void ) , future_poll : unsafe extern "C" fn ( * mut c_void , rt : : Waker ) - > bool , reader_read : unsafe extern "C" fn ( * mut c_void , * mut u8 , usize , * mut usize , * mut rt : : Buf ) - > bool , reader_seek : unsafe extern "C" fn ( * mut c_void , std : : ffi : : c_int , i64 , * mut u64 , * mut rt : : Buf ) - > bool , }
 node.rs: pub const FREE : unsafe extern "C" fn ( * mut c_void ) = rust2_free ;

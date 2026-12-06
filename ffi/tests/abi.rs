@@ -68,17 +68,32 @@ fn minor_is_abi() {
 }
 
 /// The `#[repr(C)]` types a library reads only through its own handles, whose fields no other
-/// library or binding sees, which the snapshot shows without fields.
-const OPAQUE: [&str; 2] = ["Future", "Typed"];
+/// library or binding sees, by file and name, which the snapshot shows without fields.
+const OPAQUE: [(&str, &str); 2] = [("future.rs", "Future"), ("future.rs", "Typed")];
+
+/// The private constants a binding hard-codes, by file and name, which the snapshot holds
+/// beside every `pub` one. A private constant apart from these is the runtime's own.
+const WIRE: [(&str, &str); 7] = [
+	// rt.dart's reading of a message posted to an isolate's port.
+	("dart.rs", "WAKE"),
+	("dart.rs", "DROP"),
+	("dart.rs", "RUN"),
+	// A `Bound`'s kinds.
+	("lib.rs", "UNBOUNDED"),
+	("lib.rs", "INCLUDED"),
+	("lib.rs", "EXCLUDED"),
+	// rt.ts's `u64Big` and `i64Big`, by their import's index.
+	("node.rs", "WIDE"),
+];
 
 #[test]
 fn layout() {
 	let mut out = format!(
 		"# The ABI of rust2-std, which ffi/tests/abi.rs renders from its source: each #[repr(C)]\n\
-		# or #[repr(<integer>)] item it defines, with private fields, and each constant outside a\n\
-		# function, private ones too, as a binding may hard-code one. A type only its own\n\
-		# library reads through a handle shows no fields. Once crates.io holds a version of an\n\
-		# ABI, a change to any bumps ABI and the crate's minor version.\nabi {}\n",
+		# or #[repr(<integer>)] item it defines, with private fields, and each pub constant outside\n\
+		# a function, with the private ones a binding hard-codes. A type only its own library\n\
+		# reads through a handle shows no fields. Once crates.io holds a version of an ABI, a\n\
+		# change to any bumps ABI and the crate's minor version.\nabi {}\n",
 		rust2_std::ABI
 	);
 	let root = runtime();
@@ -93,7 +108,7 @@ fn layout() {
 			.unwrap()
 			.replace(std::path::MAIN_SEPARATOR, "/");
 		let source = std::fs::read_to_string(path).unwrap();
-		for item in snapshot(&source).unwrap_or_else(|err| panic!("parsing {file}: {err}")) {
+		for item in snapshot(&file, &source).unwrap_or_else(|err| panic!("parsing {file}: {err}")) {
 			out.push_str(&format!("{file}: {item}\n"));
 		}
 	}
@@ -110,38 +125,49 @@ fn layout() {
 	);
 }
 
-/// What `source`, one file of the runtime, holds of the ABI, rendered.
-fn snapshot(source: &str) -> syn::Result<Vec<String>> {
+/// What `source`, the runtime's `file`, holds of the ABI, rendered.
+fn snapshot(file: &str, source: &str) -> syn::Result<Vec<String>> {
 	let parsed = syn::parse_file(source)?;
 	let mut items = Vec::new();
-	abi(&parsed.items, true, &mut items);
+	abi(file, &parsed.items, true, &mut items);
 	Ok(items)
 }
 
-/// Each `#[repr(C)]` or `#[repr(<integer>)]` item among `items`, at any depth, and each constant
-/// among them or in their impls while `consts`, as it is outside functions, rendered.
-fn abi(items: &[syn::Item], consts: bool, out: &mut Vec<String>) {
+/// Whether the constant `name` of `file`, of visibility `vis`, is in the ABI.
+fn wire(file: &str, vis: &syn::Visibility, name: &syn::Ident) -> bool {
+	matches!(vis, syn::Visibility::Public(_)) || WIRE.contains(&(file, name.to_string().as_str()))
+}
+
+/// Each `#[repr(C)]` or `#[repr(<integer>)]` item among `items` of `file`, at any depth, and each
+/// constant of the ABI among them or in their impls while `consts`, as it is outside functions,
+/// rendered.
+fn abi(file: &str, items: &[syn::Item], consts: bool, out: &mut Vec<String>) {
 	for item in items {
 		let attrs = match item {
 			syn::Item::Struct(s) => &s.attrs,
 			syn::Item::Enum(e) => &e.attrs,
 			syn::Item::Union(u) => &u.attrs,
-			syn::Item::Const(c) if consts => &c.attrs,
+			syn::Item::Const(c) if consts && wire(file, &c.vis, &c.ident) => &c.attrs,
 			syn::Item::Mod(m) => {
-				abi(m.content.as_ref().map_or(&[][..], |(_, items)| items), consts, out);
+				abi(
+					file,
+					m.content.as_ref().map_or(&[][..], |(_, items)| items),
+					consts,
+					out,
+				);
 				continue;
 			}
 			syn::Item::Fn(f) => {
-				block(&f.block, out);
+				block(file, &f.block, out);
 				continue;
 			}
 			syn::Item::Impl(i) => {
 				for item in &i.items {
 					match item {
-						syn::ImplItem::Fn(f) => block(&f.block, out),
+						syn::ImplItem::Fn(f) => block(file, &f.block, out),
 						// An impl's constant, such as a C type's `NONE`, may be a value a
 						// binding hard-codes, under its type's name.
-						syn::ImplItem::Const(c) if consts => {
+						syn::ImplItem::Const(c) if consts && wire(file, &c.vis, &c.ident) => {
 							let mut c = c.clone();
 							c.attrs.retain(|a| !a.path().is_ident("doc"));
 							let mut text = String::new();
@@ -174,7 +200,7 @@ fn abi(items: &[syn::Item], consts: bool, out: &mut Vec<String>) {
 			attrs.retain(|a| !a.path().is_ident("doc"));
 			strip_docs(&mut item);
 			if let syn::Item::Struct(s) = &mut item
-				&& OPAQUE.contains(&s.ident.to_string().as_str())
+				&& OPAQUE.contains(&(file, s.ident.to_string().as_str()))
 			{
 				s.fields = syn::Fields::Unit;
 				s.semi_token = Some(Default::default());
@@ -192,14 +218,14 @@ const REPRS: [&str; 13] = [
 ];
 
 /// The types a function's body defines; its constants are its own.
-fn block(block: &syn::Block, out: &mut Vec<String>) {
+fn block(file: &str, block: &syn::Block, out: &mut Vec<String>) {
 	let items: Vec<syn::Item> = (block.stmts.iter())
 		.filter_map(|stmt| match stmt {
 			syn::Stmt::Item(item) => Some(item.clone()),
 			_ => None,
 		})
 		.collect();
-	abi(&items, false, out);
+	abi(file, &items, false, out);
 }
 
 /// `item` without the docs of its fields and variants.
@@ -251,9 +277,14 @@ fn render(tokens: TokenStream, out: &mut String) {
 	}
 }
 
-/// Whether the snapshot of `before` differs from `after`'s.
+/// Whether the snapshot of `before` differs from `after`'s, each as the runtime's `file`.
+fn changes_in(file: &str, before: &str, after: &str) -> bool {
+	snapshot(file, before).unwrap() != snapshot(file, after).unwrap()
+}
+
+/// Whether the snapshot of `before` differs from `after`'s, each as `lib.rs`.
 fn changes(before: &str, after: &str) -> bool {
-	snapshot(before).unwrap() != snapshot(after).unwrap()
+	changes_in("lib.rs", before, after)
 }
 
 #[test]
@@ -266,7 +297,10 @@ fn snapshot_sees_a_discriminant() {
 
 #[test]
 fn snapshot_sees_a_constant() {
-	assert!(changes("const WAKE: i64 = 0;", "const WAKE: i64 = 4;"));
+	// A private one a binding hard-codes, and any `pub` one, but no other private one.
+	assert!(changes_in("dart.rs", "const WAKE: i64 = 0;", "const WAKE: i64 = 4;"));
+	assert!(!changes("const WAKE: i64 = 0;", "const WAKE: i64 = 4;"));
+	assert!(!changes_in("node.rs", "const SPIN: u64 = 20;", "const SPIN: u64 = 50;"));
 	assert!(changes(
 		"pub mod dart { pub const RUN: i64 = 2; }",
 		"pub mod dart { pub const RUN: i64 = 3; }"
@@ -297,11 +331,23 @@ fn snapshot_sees_a_private_field_of_a_shared_type() {
 
 #[test]
 fn snapshot_skips_the_fields_of_a_handle_only_type() {
-	assert!(!changes(
-		"#[repr(C)] pub struct Future { poll: fn(), polling: AtomicBool }",
-		"#[repr(C)] pub struct Future { poll: fn(), polling: AtomicBool, owner: Option<Arc<Thread>> }",
-	));
+	assert!(
+		!changes(
+			"#[repr(C)] pub struct Future { poll: fn(), polling: AtomicBool }",
+			"#[repr(C)] pub struct Future { poll: fn(), polling: AtomicBool, owner: Option<Arc<Thread>> }",
+		) == changes_in(
+			"future.rs",
+			"#[repr(C)] pub struct Future { poll: fn(), polling: AtomicBool }",
+			"#[repr(C)] pub struct Future { poll: fn(), polling: AtomicBool, owner: Option<Arc<Thread>> }",
+		)
+	);
+	// Only future.rs's: a type of that name elsewhere shows its fields.
 	assert!(changes(
+		"#[repr(C)] pub struct Future { poll: fn() }",
+		"#[repr(C)] pub struct Future { poll: fn(), polling: AtomicBool }",
+	));
+	assert!(changes_in(
+		"future.rs",
 		"#[repr(C)] pub struct Future { poll: fn() }",
 		"#[repr(C)] pub struct Future<T> { poll: fn(T) }"
 	));
@@ -310,7 +356,7 @@ fn snapshot_skips_the_fields_of_a_handle_only_type() {
 #[test]
 fn snapshot_skips_docs() {
 	assert!(!changes(
-		"#[repr(i32)] pub enum Status { Moved = 1 } const A: i32 = 0;",
-		"/// Why.\n#[repr(i32)] pub enum Status { /// Moved.\nMoved = 1 } /// A.\nconst A: i32 = 0;",
+		"#[repr(i32)] pub enum Status { Moved = 1 } pub const A: i32 = 0;",
+		"/// Why.\n#[repr(i32)] pub enum Status { /// Moved.\nMoved = 1 } /// A.\npub const A: i32 = 0;",
 	));
 }

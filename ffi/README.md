@@ -668,11 +668,12 @@ maintainer dispatches it, so `main` gathers changes, a new ABI's among them, und
 crates.io lacks until then. That script, which `just ci` runs too, refuses a version crates.io
 holds with other contents, one older than the merge base's, and a new one whose ABI number
 crates.io holds with another [`abi.txt`](runtime/std/abi.txt) or with a Rust API it breaks,
-as `cargo-semver-checks` finds on a Unix, a WASI, and a Windows target with the features an
-export's glue enables on each. `abi.txt` holds the crate's `#[repr(C)]` and
+as `cargo-semver-checks` finds on a Unix, a WASI, and a Windows target with each feature set
+an export's glue may enable there. `abi.txt` holds the crate's `#[repr(C)]` and
 `#[repr(<integer>)]` items, private fields included except on the types only their own
-library reads through a handle, and its constants outside functions, an impl's too, private ones
-included as a binding may hard-code one; `tests/abi.rs` checks it against the source and the
+library reads through a handle, and its `pub` constants outside functions, an impl's too,
+with the private ones a binding hard-codes, which `tests/abi.rs` lists in `WIRE`; that test
+checks it against the source and the
 crate's minor version against `ABI`. rust2's own exports, through `just` and the tests, build with the
 checkout's runtime, which crates.io may not hold yet: `RUST2_STD`, a path to it, patches it
 in, named relative to the export like any other path, so two checkouts write the same

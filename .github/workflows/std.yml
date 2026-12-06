@@ -11,7 +11,8 @@ name: rust2-std
 # workflow in the `release` environment, which only main may deploy to, as the trusted
 # publisher, so no token is stored; Maven Central, which has no trusted publishing, takes the
 # environment's Portal token and signing key. ffi/release/std.py refuses a version crates.io holds with
-# other contents, and a change to abi.txt within an ABI number crates.io holds; `just ci` runs it
+# other contents, and a change to abi.txt or a break of its Rust API (as cargo-semver-checks finds)
+# within an ABI number crates.io holds; `just ci` runs it
 # too, so main never holds such a version, and `package.py std --check` refuses a change to a
 # package's files under a version its registry, or its tag, already holds. A package job skips
 # a version already published. If publishing fails, re-run the failed jobs. `@rust2/std`, which the exporter compiles, builds in a job apart from the one holding

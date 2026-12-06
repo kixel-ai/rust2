@@ -129,13 +129,19 @@ def api(baseline):
         for target, features in TARGETS:
             # From the crate's directory, so rustup builds with its own toolchain's rustdoc.
             command = ["cargo", "semver-checks", "check-release", "--manifest-path", str(CRATE / "Cargo.toml"),
-                       "--baseline-root", root, "--release-type", "minor", "--only-explicit-features", "--features", features,
-                       "--target", target, "--color", "never"]
+                       "--baseline-root", root, "--release-type", "minor", "--only-explicit-features",
+                       "--features", features, "--target", target, "--color", "never"]
             result = subprocess.run(command, cwd=CRATE, capture_output=True, text=True)
+            output = f"{result.stdout}{result.stderr}"
+            # A failed lint prints a `--- failure <id>: <name> ---` block; anything else that
+            # fails, such as a missing tool or target, is no break and calls for no ABI.
+            if result.returncode and "--- failure " in result.stdout:
+                raise SystemExit(f"{NAME}'s Rust API on {target} with features [{features}] breaks the "
+                                 f"one crates.io holds on its ABI line: bump ABI in lib.rs and the minor "
+                                 f"version in {CRATE / 'Cargo.toml'}\n{output}")
             if result.returncode:
-                raise SystemExit(f"{NAME}'s Rust API on {target} with features [{features}] breaks the one crates.io holds on its ABI "
-                                 f"line, or cargo-semver-checks failed: bump ABI in lib.rs and the minor "
-                                 f"version in {CRATE / 'Cargo.toml'}\n{result.stdout}{result.stderr}")
+                raise SystemExit(f"cargo-semver-checks failed on {target} with features [{features}] "
+                                 f"(`nix develop` provides it and each target's std):\n{output}")
 
 
 def check(base=None):
