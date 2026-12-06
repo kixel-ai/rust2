@@ -1527,7 +1527,7 @@ def std_published_go():
             raise
     raise SystemExit(f"{STD_GO_PROXY} does not serve {STD_GO} v{version}, which this export's Go module requires: "
                      f"check that https://{STD_GO}?go-get=1 serves its go-import page and that std.yml tagged "
-                     f"{std_go_tag()} on rust2's main, dispatching std.yml there if not or re-running its Go job, then this one")
+                     f"{std_go_tag()} from rust2's release branch, re-running its Go job if not, then this one")
 
 
 def std_published(repo, languages=("c", "python", "swift")):
@@ -1535,7 +1535,7 @@ def std_published(repo, languages=("c", "python", "swift")):
     for C, Python, and Swift, this checkout's version up to the next ABI's. One std.yml has not
     published, as while it is queued or after it failed, would leave the export's package
     uninstallable, so none in range fails. A newer one serves, since a std release publishes
-    only the version main holds when it is dispatched."""
+    only the version the release branch holds."""
     checks = {"c": lambda: std_published_c(repo), "python": std_published_python, "swift": std_published_swift,
               "go": std_published_go}
     return [checks[language]() for language in languages]
@@ -1553,7 +1553,7 @@ def std_published_c(repo):
         if low <= version_key(version) < high and f"rust2-std-{version}.tar.gz" in {a["name"] for a in release["assets"]}:
             return release["tag_name"]
     raise SystemExit(f"{repo} has released no C std package from {std_version('c')} below {std_requirement(std_version('c'))[1]}, "
-                     f"which this export's C archive requires: dispatch std.yml on {repo}'s main, or re-run its failed run, then this one")
+                     f"which this export's C archive requires: release it from {repo}'s release branch, or re-run std.yml's failed run there, then this one")
 
 
 def pypi_files(project):
@@ -1573,7 +1573,7 @@ def std_published_python():
         if found and SEMVER.fullmatch(found.group(1)) and low <= version_key(found.group(1)) < high:
             return f"{STD_PYTHON} {found.group(1)} on PyPI"
     raise SystemExit(f"PyPI holds no {STD_PYTHON} from {version} below {std_requirement(version)[1]}, which this "
-                     f"export's wheels require: dispatch std.yml on rust2's main, or re-run its failed run, then this one")
+                     f"export's wheels require: release it from rust2's release branch, or re-run std.yml's failed run there, then this one")
 
 
 def std_published_swift():
@@ -1585,7 +1585,7 @@ def std_published_swift():
         if SEMVER.fullmatch(tag) and low <= version_key(tag) < high:
             return f"{STD_SWIFT_REPO} {tag}"
     raise SystemExit(f"{STD_SWIFT_REPO} holds no tag from {version} below {std_requirement(version)[1]}, which this "
-                     f"export's Swift package requires: dispatch std.yml on rust2's main, or re-run its failed run, then this one")
+                     f"export's Swift package requires: release it from rust2's release branch, or re-run std.yml's failed run there, then this one")
 
 
 def std_pypi(wheel):
@@ -2022,7 +2022,7 @@ def std_central_published():
         if SEMVER.fullmatch(found) and version_key(low) <= version_key(found) < version_key(high):
             return f"{STD_MAVEN_GROUP}:{STD_MAVEN_ARTIFACT}:{found} on Central"
     raise SystemExit(f"Central serves no {STD_MAVEN_GROUP}:{STD_MAVEN_ARTIFACT} from {version} below {high}, which "
-                     f"this export's Maven package requires: dispatch std.yml on rust2's main, or re-run its failed run, then this one")
+                     f"this export's Maven package requires: release it from rust2's release branch, or re-run std.yml's failed run there, then this one")
 
 
 def fetch_found(url, headers=None):
