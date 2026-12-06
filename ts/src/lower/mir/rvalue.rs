@@ -567,6 +567,9 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 				if let (Some(a), Some(b)) = (from.builtin_deref(true), to.builtin_deref(true))
 					&& from.is_raw_ptr() =>
 			{
+				if let Some(erased) = self.erase_pointer(op, to, span, out) {
+					return erased;
+				}
 				let p = self.operand(op, span, out);
 				crate::lower::pointer::cast(self.b, p, a, b, span)
 			}

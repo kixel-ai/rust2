@@ -527,7 +527,7 @@ pub(crate) fn place_call<'tcx>(b: &Body<'_, '_, 'tcx>, call: &Call<'tcx>) -> boo
 		),
 		Std::HashMap => (&["get_mut", "iter_mut", "values_mut", "retain", "extract_if"], 1),
 		Std::LinkedHashMap => (&["to_back", "iter_mut", "values_mut", "retain"], 1),
-		Std::LruCache => (&["iter_mut"], 1),
+		Std::LruCache => (&["get_mut", "iter_mut"], 1),
 		Std::HashTable => (&["find_mut", "iter_mut", "retain"], 0),
 		Std::TableEntry => (&["get_mut", "into_mut", "and_modify"], 0),
 		Std::BTreeMap => (
@@ -1127,6 +1127,9 @@ pub(super) fn hashlink<'tcx>(
 	};
 	let coll = this.peel_refs();
 	let std = b.t.std_of(coll)?;
+	if (owner, name) == ("IntoIterator", "into_iter") {
+		return linked_into_iter(b, this, args.pop()?, span);
+	}
 	let set = match std {
 		Std::LinkedHashSet => true,
 		Std::LinkedHashMap | Std::LruCache => false,
@@ -1137,7 +1140,10 @@ pub(super) fn hashlink<'tcx>(
 	let place = b.t.needs_place(value);
 	let flag = |on: bool| Expr::lit(on.to_string());
 	let droppers = |b: &mut Body<'_, '_, 'tcx>| vec![b.t.dropper(key, span), b.t.dropper(value, span)];
-	if matches!(name, "remove" | "to_back") {
+	if matches!(
+		name,
+		"contains" | "contains_key" | "get" | "get_mut" | "remove" | "to_back"
+	) {
 		let by = b.t.sig(call.def_id, call.args).inputs().get(1)?.builtin_deref(true)?;
 		let lookup = args.get_mut(1)?;
 		if let Some(inner) = arc_of(b, key)
@@ -1216,8 +1222,12 @@ pub(super) fn hashlink<'tcx>(
 			args.extend(b.t.none_arg(value));
 			"linkedHashRemove"
 		}
-		("LinkedHashMap", "to_back") if place => "linkedHashToBack",
-		("LinkedHashMap", "to_back") => "linkedHashToBackValue",
+		("LinkedHashMap" | "LruCache", "contains_key") | ("LinkedHashSet", "contains") => {
+			args[0] = args[0].clone().member("index");
+			"hashContains"
+		}
+		("LinkedHashMap", "to_back") | ("LruCache", "get_mut") if place => "linkedHashToBack",
+		("LinkedHashMap", "to_back") | ("LruCache", "get" | "get_mut") => "linkedHashToBackValue",
 		("LinkedHashMap", "pop_back" | "pop_front" | "front" | "back") => {
 			args.push(flag(matches!(name, "pop_back" | "back")));
 			if name.starts_with("pop_") {
@@ -1245,23 +1255,14 @@ pub(super) fn hashlink<'tcx>(
 			args.extend(droppers(b));
 			"linkedHashSetCapacity"
 		}
-		("IntoIterator", "into_iter") if !set && !this.is_ref() => {
-			args.extend(droppers(b));
-			args.extend(state_dropper(b, coll, span));
-			"linkedHashIntoIter"
-		}
-		("LinkedHashMap" | "LinkedHashSet" | "LruCache", "iter" | "iter_mut" | "keys" | "values" | "values_mut")
-		| ("IntoIterator", "into_iter")
-			if name != "into_iter" || this.is_ref() =>
-		{
+		("LinkedHashMap" | "LinkedHashSet" | "LruCache", "iter" | "iter_mut" | "keys" | "values" | "values_mut") => {
 			let pick = match name {
-				"iter" | "into_iter" if set => "keys",
+				"iter" if set => "keys",
 				"keys" => "keys",
 				"values" => "values",
 				"values_mut" if place => "valuePlaces",
 				"values_mut" => "values",
 				"iter_mut" if place => "places",
-				"into_iter" if place && this.ref_mutability() == Some(ty::Mutability::Mut) => "places",
 				_ => "entries",
 			};
 			args.push(Expr::lit(format!("{pick:?}")));
@@ -1270,14 +1271,34 @@ pub(super) fn hashlink<'tcx>(
 		_ => return None,
 	};
 	let value = Expr::rs(runtime, args);
-	if name == "into_iter" && this.is_ref() {
-		let iter = b.t.sig(call.def_id, call.args).output();
-		return Some(super::lend::lend(b, iter, iter, value, span));
-	}
 	Some(match lent.and_then(|lent| lent.output) {
 		Some((generic, ty)) => super::lend::lend(b, generic, ty, value, span),
 		None => value,
 	})
+}
+
+/// Make a linked collection's iterator for both a direct call and an iterator adapter.
+fn linked_into_iter<'tcx>(b: &mut Body<'_, '_, 'tcx>, ty: Ty<'tcx>, value: Expr, span: Span) -> Option<Expr> {
+	let coll = ty.peel_refs();
+	let set = b.t.std_of(coll) == Some(Std::LinkedHashSet);
+	if ty.is_ref() {
+		let pick = if set {
+			"\"keys\""
+		} else if ty.ref_mutability() == Some(ty::Mutability::Mut) && b.t.needs_place(arg(coll, 1)) {
+			"\"places\""
+		} else {
+			"\"entries\""
+		};
+		let value = Expr::rs("linkedHashIter", vec![value, Expr::lit(pick)]);
+		let iter = super::iter::iter_of(b.t, ty)?;
+		return Some(super::lend::lend(b, iter, iter, value, span));
+	}
+	if set {
+		return None;
+	}
+	let mut args = vec![value, b.t.dropper(arg(coll, 0), span), b.t.dropper(arg(coll, 1), span)];
+	args.extend(state_dropper(b, coll, span));
+	Some(Expr::rs("linkedHashIntoIter", args))
 }
 
 /// `new`, as an empty collection of type `coll`: TS infers a generic key's type, as of
@@ -3732,6 +3753,7 @@ pub(crate) fn into_iter<'tcx>(b: &mut Body<'_, '_, 'tcx>, ty: Ty<'tcx>, value: E
 		Std::BTreeSet => "btreeKeys",
 		Std::VecDeque => "dequeIter",
 		Std::LinkedList => "listIter",
+		Std::LinkedHashMap | Std::LinkedHashSet | Std::LruCache => return linked_into_iter(b, ty, value, span),
 		_ => return None,
 	};
 	if !ty.is_ref() {

@@ -336,6 +336,14 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			let y = self.operand_frozen(&right.node, span, out);
 			return comparison.lower(self.b, x, y, span);
 		}
+		if let [pointer] = args
+			&& result.is_raw_ptr()
+			&& library::is_std(tcx, def_id)
+			&& library::key(tcx, def_id).is_some_and(|(owner, name)| owner == "ptr" && name == "cast")
+			&& let Some(erased) = self.erase_pointer(&pointer.node, result, span, out)
+		{
+			return erased;
+		}
 		let local = self.b.t.translated(def_id, gargs);
 		let pointees = match self.b.t.mapped(def_id, gargs) {
 			false => Vec::new(),
@@ -395,6 +403,8 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 								| Std::Option
 								| Std::Result
 								| Std::HashMap
+								| Std::LinkedHashMap
+								| Std::LruCache
 								| Std::HashTable
 								| Std::BTreeMap
 								| Std::VecDeque
@@ -428,11 +438,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 					"RefMut" | "MutexGuard" | "MappedMutexGuard" | "RwLockWriteGuard" | "MappedRwLockWriteGuard",
 					"map" | "filter_map" | "try_map" | "map_split",
 				) => true,
-				("IntoIterator", "into_iter") => gargs.types().next().is_some_and(|ty| {
-					into_places(ty)
-						|| ty.ref_mutability() == Some(ty::Mutability::Mut)
-							&& matches!(t.std_of(ty.peel_refs()), Some(Std::LinkedHashMap | Std::LruCache))
-				}),
+				("IntoIterator", "into_iter") => gargs.types().next().is_some_and(into_places),
 				("Iterator", "zip") => gargs.types().nth(1).is_some_and(into_places),
 				("zip", "zip") => gargs.types().take(2).any(into_places),
 				("Default", "default") => gargs.types().next().is_some_and(|ty| library::empty_default(tcx, ty)),

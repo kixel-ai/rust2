@@ -31,6 +31,9 @@ pub(crate) fn mapped(tcx: TyCtxt<'_>, did: DefId) -> bool {
 				!matches!(
 					(tcx.item_name(trait_id).as_str(), name.as_str()),
 					("Write", "write_char" | "write_str")
+						| ("Display" | "Debug", "fmt")
+						| ("PartialEq", "eq")
+						| ("Hash", "hash")
 				)
 			}
 		}

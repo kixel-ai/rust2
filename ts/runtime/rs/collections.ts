@@ -1318,7 +1318,7 @@ export type LruCache<K, V> = LinkedHashMap<K, V>;
 
 /** An empty linked map, with the capacity limit of an LRU cache if given. */
 export function linkedHashNew<K, V>(hash?: Hashing<NoInfer<K>>, state?: unknown, limit?: number): LinkedHashMap<K, V> {
-	return { index: hashNew(hash, state), limit };
+	return { index: hashNew(hash, state), front: undefined, back: undefined, limit };
 }
 
 function linkedDetach<K, V>(m: LinkedHashMap<K, V>, node: LinkedEntry<K, V>): void {

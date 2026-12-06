@@ -114,8 +114,7 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 	}
 
 	/// Why pointers to `ty` that are not null can't compare, if they can't: Rust leaves
-	/// where a value of no bytes is unspecified, but a pointer to `()` is an identity. Notes
-	/// the comparison of objects, for [`Self::taken`].
+	/// where a value of no bytes is unspecified, but a pointer to `()` can carry an identity.
 	pub(crate) fn incomparable(&mut self, ty: Ty<'tcx>) -> Option<String> {
 		if self.identity_pointee(ty) {
 			return None;
@@ -873,6 +872,15 @@ fn unmodeled<'tcx>(b: &Body<'_, '_, 'tcx>, ty: Ty<'tcx>, what: &str) -> Option<S
 	}
 }
 
+/// Erase the pointee type while preserving the address identity of `p`.
+pub(crate) fn erase<'tcx>(b: &Body<'_, '_, 'tcx>, p: Expr, ty: Ty<'tcx>) -> Expr {
+	let align =
+		b.t.tcx
+			.layout_of(b.t.typing_env_pub().as_query_input(ty))
+			.map_or(1, |layout| layout.align.bytes());
+	Expr::rs("erasePointer", vec![p, Expr::lit(align.to_string())])
+}
+
 /// The pointer `p` to `from`, as one to `to`: the same pointer, as one to what a
 /// `MaybeUninit` holds or the other way, erased to or back from a `*const ()`, the pointer
 /// to the first element of the array or slice it points at, or one to a slice as one to an
@@ -885,11 +893,17 @@ pub(crate) fn cast<'tcx>(b: &mut Body<'_, '_, 'tcx>, p: Expr, from: Ty<'tcx>, to
 		return p;
 	}
 	let tcx = b.t.tcx;
-	if b.t.identity_pointee(into) && matches!(b.t.pointee(inner), Pointee::Object | Pointee::Place) {
-		let align = tcx
-			.layout_of(b.t.typing_env_pub().as_query_input(inner))
-			.map_or(1, |layout| layout.align.bytes());
-		return Expr::rs("erasePointer", vec![p, Expr::lit(align.to_string())]);
+	if b.t.identity_pointee(into) {
+		match b.t.pointee(inner) {
+			Pointee::Object => return erase(b, p, inner),
+			Pointee::Place => {
+				return b.err(
+					span,
+					format!("erasing a pointer to `{from}` requires an allocation's pointer or null"),
+				);
+			}
+			Pointee::Array | Pointee::Slice => {}
+		}
 	}
 	// A pointer to a slice as one to an array of its elements, which reinterprets nothing:
 	// `N` elements from its first, read through only where Rust reads.

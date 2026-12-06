@@ -2,16 +2,16 @@
 
 use rustc_middle::mir::interpret::Scalar;
 use rustc_middle::mir::{
-	self, AssertKind, BinOp, BorrowKind, CastKind, Local, Operand, Place, ProjectionElem, Rvalue, StatementKind,
-	TerminatorKind, UnOp, VarDebugInfoContents,
+	self, AssertKind, BasicBlock, BinOp, BorrowKind, CastKind, Local, Operand, Place, ProjectionElem, Rvalue,
+	StatementKind, TerminatorKind, UnOp, VarDebugInfoContents,
 };
 use rustc_middle::ty::{self, Instance};
 use rustc_span::Span;
 
 use super::Fx;
 use crate::lower::library::{self, Std};
-use crate::lower::pointer::FRESH_COMPARISON;
-use crate::ts::Expr;
+use crate::lower::pointer::{FRESH_COMPARISON, Pointee};
+use crate::ts::{Expr, Stmt};
 
 impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 	/// Refuse an address comparison unless both pointers were made in its inert MIR window.
@@ -35,7 +35,7 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 						let (place, value) = &**assign;
 						let dest = self.comparison_temp(*place)?;
 						if needed.contains(&Some(dest)) {
-							let source = self.pointer_source(value)?;
+							let source = self.pointer_source(value, at.block)?;
 							for local in needed.iter_mut().filter(|l| **l == Some(dest)) {
 								*local = source;
 							}
@@ -82,7 +82,7 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 								let operand = &args.first()?.node;
 								let from = operand.ty(&self.mir.local_decls, self.tcx);
 								let to = self.mir.local_decls[dest].ty;
-								if self.erases_comparison_pointee(from, to) {
+								if self.erases_pointee(from, to) && !self.erasable_pointer(operand, pred) {
 									return None;
 								}
 								let source = self.pointer_input(operand)?;
@@ -116,9 +116,67 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 	}
 
 	/// Erasure can hide an incomparable place or equate an object and a field at its start.
-	fn erases_comparison_pointee(&self, from: ty::Ty<'tcx>, to: ty::Ty<'tcx>) -> bool {
+	fn erases_pointee(&self, from: ty::Ty<'tcx>, to: ty::Ty<'tcx>) -> bool {
 		matches!((from.kind(), to.kind()), (ty::RawPtr(from, _), ty::RawPtr(to, _))
 			if self.b.t.identity_pointee(*to) && !self.b.t.identity_pointee(*from))
+	}
+
+	/// An allocation's pointer, or null, made directly before its cast.
+	fn erasable_pointer(&self, operand: &Operand<'tcx>, at: BasicBlock) -> bool {
+		let from = operand.ty(&self.mir.local_decls, self.tcx);
+		if !from
+			.builtin_deref(true)
+			.is_some_and(|ty| matches!(self.b.t.pointee(ty), Pointee::Object | Pointee::Place))
+		{
+			return false;
+		}
+		let local = match self.pointer_input(operand) {
+			Some(Some(local)) => local,
+			Some(None) => return true,
+			None => return false,
+		};
+		let blocks = &self.mir.basic_blocks;
+		let &[pred] = blocks.predecessors()[at].as_slice() else {
+			return false;
+		};
+		let TerminatorKind::Call {
+			func,
+			destination,
+			target: Some(target),
+			..
+		} = &blocks[pred].terminator().kind
+		else {
+			return false;
+		};
+		if *target != at || destination.as_local() != Some(local) {
+			return false;
+		}
+		func.const_fn_def().is_some_and(|(def_id, _)| {
+			library::is_std(self.tcx, def_id)
+				&& library::key(self.tcx, def_id).is_some_and(|(owner, name)| {
+					matches!(
+						(owner.as_str(), name.as_str()),
+						("Arc" | "Rc" | "Weak", "as_ptr" | "into_raw") | ("ptr", "null" | "null_mut")
+					)
+				})
+		})
+	}
+
+	/// Erase a pointer whose identity is known from its producer in this body.
+	pub(super) fn erase_pointer(
+		&mut self,
+		operand: &Operand<'tcx>,
+		to: ty::Ty<'tcx>,
+		span: Span,
+		out: &mut Vec<Stmt>,
+	) -> Option<Expr> {
+		let from = operand.ty(&self.mir.local_decls, self.tcx);
+		if !self.erases_pointee(from, to) || !self.erasable_pointer(operand, self.at.block) {
+			return None;
+		}
+		let ty = from.builtin_deref(true)?;
+		let value = self.operand(operand, span, out);
+		Some(crate::lower::pointer::erase(self.b, value, ty))
 	}
 
 	/// A compiler temporary with a single definition. A source binding stores its pointer.
@@ -147,7 +205,7 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 	}
 
 	/// A fresh definition, or the earlier temporary a borrow, copy, or cast forwards.
-	fn pointer_source(&self, value: &Rvalue<'tcx>) -> Option<Option<Local>> {
+	fn pointer_source(&self, value: &Rvalue<'tcx>, block: BasicBlock) -> Option<Option<Local>> {
 		match value {
 			Rvalue::Use(op, _) => self.pointer_input(op),
 			Rvalue::Ref(_, BorrowKind::Shared, place) => Some(Some(self.comparison_temp(*place)?)),
@@ -169,7 +227,8 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 				op,
 				to,
 			) if op.ty(&self.mir.local_decls, self.tcx).is_raw_ptr()
-				&& !self.erases_comparison_pointee(op.ty(&self.mir.local_decls, self.tcx), *to) =>
+				&& (!self.erases_pointee(op.ty(&self.mir.local_decls, self.tcx), *to)
+					|| self.erasable_pointer(op, block)) =>
 			{
 				self.pointer_input(op)
 			}
