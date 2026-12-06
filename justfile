@@ -60,6 +60,10 @@ gate:
 test $BASE="":
     sh/dispatch.sh test "$BASE"
 
+# Move mise.windows.toml's pins to the flake's tool versions and refresh mise.windows.lock.
+fix-mise:
+    nix eval --json .#toolVersions | nix shell .#mise --command {{ python }} -I sh/check-mise.py --fix
+
 # Measure Rust build time on the pinned corpus; see bench/build/README.md.
 bench *args:
     bench/build/run.sh {{ args }}
