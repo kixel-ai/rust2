@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x08651ecb50b69e41ULL)
+#define API_CONTRACT ((uint64_t)0xd25dfde98859a3edULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -2591,6 +2591,7 @@ void api_local_or_new_later_future_free(api_local_or_new_later_future *future);
 API_MUST_USE api_local_or_new_later_future *api_local_or_new_later_homed(const api_Local *local, std_status *status);
 API_MUST_USE std_poll api_local_or_new_later_start_homed(const api_Local *local, api_Local **out, api_local_or_new_later_future **future, std_status *status);
 uint32_t api_bump_either(const api_Local *first, const api_Local *second, std_status *status);
+uint32_t api_with_local(uint32_t (*f)(void *data, const api_Local *), void *f_data);
 typedef struct api_local_after_future api_local_after_future;
 API_MUST_USE api_local_after_future *api_local_after(void);
 API_MUST_USE std_poll api_local_after_start(api_Local **out, api_local_after_future **future);

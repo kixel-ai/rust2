@@ -3,9 +3,10 @@
 // implements for Rust. rust2-ffi copies it into each module, inside the export's namespace,
 // after the module names the export's C items: `c_buf` for `<prefix>_buf`, and so on.
 //
-// JavaScript runs on one thread, the runtime's, which every jsi value is touched on: a
-// call Rust makes into JavaScript from another thread posts to it through the
-// `CallInvoker` React Native gives the module, and waits for its result.
+// JavaScript runs on one thread, the runtime's, which every jsi value is touched on, on its
+// own stack: a call Rust makes into JavaScript from another thread queues a task there and
+// waits for its result, which that thread runs as it serves a call into Rust or, posted
+// through the `CallInvoker` React Native gives the module, from its event loop.
 
 namespace r {
 
@@ -51,19 +52,30 @@ struct values {
 // The runtime the module is installed in. A reload installs the module into a new one, and
 // the old one's teardown marks it gone, so what Rust still holds of it checks `alive`, and
 // leaks its jsi values rather than touch a runtime that is gone.
+struct task;
+
 struct world {
 	jsi::Runtime *rt;
 	::std::thread::id js;
 	post_t post;
 	::std::atomic<bool> alive{true};
 	::std::unique_ptr<values> v;
-	// Who holds the runtime, a stack of threads: the JavaScript thread at its bottom, and above
-	// it each thread that took it while the one below waited in a call into Rust. `depth` is
-	// how many took it, and `free` whether the top one waits in a call into Rust now.
+	// How many values of JavaScript Rust holds that it may call into from another thread and
+	// wait on: closures, implementations, readers, and promises, but not wakers, whose wake
+	// posts: counted as Rust takes one, and uncounted as it lets go, before the posted delete.
+	::std::atomic<::std::size_t> relays{0};
 	::std::mutex m;
-	::std::condition_variable cv;
-	bool free = false;
-	::std::size_t depth = 0;
+	// The calls into JavaScript other threads wait on, and whether a run of them is posted to
+	// the event loop and not yet started.
+	::std::deque<task *> tasks;
+	bool told = false;
+	// How many tasks are queued, which the JavaScript thread reads as it spins, and whether it
+	// waits on `serve` for one or for its worker's call to return.
+	::std::atomic<::std::size_t> queued{0};
+	::std::atomic<bool> parked{false};
+	::std::condition_variable serve;
+	// What a thread waits on for its task.
+	::std::condition_variable ran;
 
 	world(jsi::Runtime &rt, post_t post, jsi::Object kit)
 	    : rt(&rt), js(::std::this_thread::get_id()), post(::std::move(post)),
@@ -74,6 +86,60 @@ struct world {
 	}
 };
 
+struct lent;
+
+// A call into JavaScript another thread waits on: the JavaScript thread runs `job` as
+// `thread`, the waiter's `rt::thread()` id, so what it borrows in Rust counts as the waiter's,
+// which waits meanwhile.
+struct task {
+	world *w;
+	::std::function<void(jsi::Runtime &)> *job;
+	::std::size_t thread;
+	// Whether the waiter is a home, which runs what other threads ask of its values as it
+	// waits, so a call into Rust `job` makes runs on a worker, leaving the home to serve.
+	bool home;
+	// Queued, ran, or abandoned unrun as its runtime went.
+	enum : int { queued, ran, gone };
+	::std::atomic<int> state{queued};
+	// A call into Rust `job` makes, lent back to a waiter that is no home to run on its own
+	// thread, as a Rust callback's call would: what the waiter made there, though not `Send`,
+	// is its own.
+	::std::atomic<lent *> lend{nullptr};
+	// What ends a home's wait for it: `c_thread_wait`'s.
+	c_waker wake{};
+
+	// Whether its waiter has something to do: run a call lent it, or return.
+	bool ready() const {
+		return lend.load(::std::memory_order_acquire) != nullptr ||
+		       state.load(::std::memory_order_acquire) != queued;
+	}
+};
+
+// Under `w.m`, run `then` on `t`, then wake its waiter, touching nothing of `t` after, as the
+// waiter may then return.
+template <class F>
+inline void poke(task *t, F &&then) {
+	world &w = *t->w;
+	c_waker wake;
+	{
+		::std::lock_guard<::std::mutex> lock(w.m);
+		wake = ::std::exchange(t->wake, c_waker{});
+		then();
+		w.ran.notify_all();
+	}
+	if (wake.wake != nullptr) {
+		wake.wake(wake.data);
+	}
+	if (wake.drop != nullptr) {
+		wake.drop(wake.data);
+	}
+}
+
+// Settle `t` as `state`.
+inline void settle(task *t, int state) {
+	poke(t, [&] { t->state.store(state, ::std::memory_order_release); });
+}
+
 // What a runtime holds of the module until it is destroyed, which then marks its world gone
 // and releases its values while it still can.
 struct teardown {
@@ -82,12 +148,17 @@ struct teardown {
 	teardown(const teardown &) = delete;
 	teardown &operator=(const teardown &) = delete;
 	~teardown() {
+		::std::deque<task *> left;
 		{
 			::std::lock_guard<::std::mutex> lock(w->m);
 			w->alive.store(false, ::std::memory_order_release);
+			left.swap(w->tasks);
+			w->queued.store(0, ::std::memory_order_relaxed);
 		}
-		// A thread waiting for the runtime to run a call into JavaScript never gets it now.
-		w->cv.notify_all();
+		// A thread waiting on a call into JavaScript never gets it now.
+		for (task *t : left) {
+			settle(t, task::gone);
+		}
 		w->v.reset();
 	}
 };
@@ -123,59 +194,282 @@ inline values &W(jsi::Runtime &rt) {
 // JavaScript.
 inline thread_local world *running = nullptr;
 
-// Who runs JavaScript, which one thread does at a time: the JavaScript thread, but while
-// it waits in a call into Rust, which frees the runtime for a call Rust makes into
-// JavaScript from any thread meanwhile, as a lent closure may be called on another thread
-// until its call returns. Each thread that takes it runs on top of the one it took it from,
-// as nested calls do, so a call into Rust takes the runtime back only once each thread
-// that took it meanwhile gave it back, even one that waits in a call into Rust itself.
+// Who runs what. Each jsi value is touched on the JavaScript thread alone, on its own stack,
+// whose limit JSC's and Hermes's checks expect. A call into Rust runs there too while Rust
+// holds nothing of JavaScript that it may call from another thread, so nothing it waits on
+// can wait on JavaScript. Otherwise it runs on a worker, acting as the JavaScript thread for
+// the handles it borrows, while that thread acts as a stand-in and runs each call into
+// JavaScript another thread queues, as a lent closure may be called on another thread until
+// its call returns: as the waiter, which waits meanwhile. A call into Rust such a task makes
+// runs on the waiter, as a Rust callback's would, while the JavaScript thread serves again,
+// unless the waiter is a home, which serves what the call asks of its values as it waits,
+// so the call runs on a worker.
 
-// Run the call into Rust `f` with the runtime freed, taking it back once `f` returns and
-// every thread that took it meanwhile gave it back.
-template <class F>
-decltype(auto) unlocked(jsi::Runtime &rt, F &&f) {
-	world &w = *of(rt);
-	::std::size_t at;
-	{
-		::std::lock_guard<::std::mutex> lock(w.m);
-		at = w.depth;
-		w.free = true;
+// What `ready` returns once it holds within 20 µs of spinning, else what it returned last:
+// a handoff between spinning threads costs a tenth of one through a park, as rust2-std's
+// Node bridge measures, so a run of calls keeps both threads awake, while an idle one parks.
+template <class P>
+auto spin(P &&ready) -> decltype(ready()) {
+	auto start = ::std::chrono::steady_clock::now();
+	for (::std::uint32_t i = 1;; i++) {
+		if (auto v = ready()) {
+			return v;
+		}
+		// The clock costs a few dozen spins, so it is read once in 64.
+		if (i % 64 == 0 && ::std::chrono::steady_clock::now() - start >= ::std::chrono::microseconds(20)) {
+			return decltype(ready()){};
+		}
+#if defined(__x86_64__) || defined(__i386__)
+		__builtin_ia32_pause();
+#elif defined(__aarch64__) || defined(__arm__)
+		__asm__ __volatile__("yield");
+#endif
 	}
-	w.cv.notify_all();
-	struct relock {
-		world &w;
-		::std::size_t at;
-		world *was;
-		~relock() {
-			::std::unique_lock<::std::mutex> lock(w.m);
-			w.cv.wait(lock, [&] { return w.free && w.depth == at; });
-			w.free = false;
-			running = was;
-		}
-	} back{w, at, ::std::exchange(running, nullptr)};
-	return f();
 }
 
-// Take the runtime a call into Rust freed, holding `lock` on `w.m`.
-inline void taken(world &w) {
-	w.free = false;
-	w.depth++;
+// A call into Rust lent to a worker or a task's waiter, which runs it acting as `acting`, the
+// JavaScript thread's id, then sets `done`.
+struct lent {
+	void (*call)(void *);
+	void *data;
+	::std::size_t acting;
+	// Held by what runs it until it told the JavaScript thread, which may destroy the world
+	// once the call returns.
+	::std::shared_ptr<world> w;
+	::std::atomic<bool> done{false};
+};
+
+// Run `l` on this thread, then tell the JavaScript thread, touching nothing of `l` after.
+inline void perform(lent *l) {
+	// Even a task's waiter, which is the thread `acting` names already, acts as it, so it frees
+	// a future that is not `Send` as the JavaScript thread would; passing back what this
+	// returned restores it exactly.
+	::std::size_t own = c_thread_act(l->acting);
+	l->call(l->data);
+	c_thread_act(own);
+	::std::shared_ptr<world> w = ::std::move(l->w);
+	// The last of `l`, which the JavaScript thread may leave once it sees this.
+	l->done.store(true, ::std::memory_order_seq_cst);
+	// Against its store of `parked` and load of `done`, so one sees the other's.
+	if (w->parked.load(::std::memory_order_seq_cst)) {
+		// Under the lock its wait holds until it waits, so this wakes it.
+		::std::lock_guard<::std::mutex> lock(w->m);
+		w->serve.notify_all();
+	}
 }
 
-// Give back the runtime this thread took.
-struct given {
-	world &w;
-	world *was = ::std::exchange(running, &w);
-	~given() {
-		running = was;
-		{
-			::std::lock_guard<::std::mutex> lock(w.m);
-			w.depth--;
-			w.free = true;
+// A thread that runs a call into Rust while the JavaScript thread serves: idle ones wait in a
+// pool every JavaScript thread shares, as a spawn per call costs about three times a handoff.
+struct worker {
+	::std::atomic<lent *> call{nullptr};
+	// Whether it waits on `ready`, under `m`: else it spins, and nothing need wake it.
+	::std::atomic<bool> parked{false};
+	::std::mutex m;
+	::std::condition_variable ready;
+
+	void lend(lent *l) {
+		// Against `next`'s store of `parked` and load of `call`, so one sees the other's.
+		call.store(l, ::std::memory_order_seq_cst);
+		if (parked.load(::std::memory_order_seq_cst)) {
+			::std::lock_guard<::std::mutex> lock(m);
+			ready.notify_one();
 		}
-		w.cv.notify_all();
+	}
+
+	// The next call lent, spinning for it a while before parking.
+	lent *next() {
+		auto take = [&] { return call.exchange(nullptr, ::std::memory_order_seq_cst); };
+		if (lent *l = spin(take)) {
+			return l;
+		}
+		::std::unique_lock<::std::mutex> lock(m);
+		parked.store(true, ::std::memory_order_seq_cst);
+		for (;;) {
+			if (lent *l = take()) {
+				parked.store(false, ::std::memory_order_relaxed);
+				return l;
+			}
+			ready.wait(lock);
+		}
+	}
+
+	[[noreturn]] void serve() {
+		for (;;) {
+			perform(next());
+		}
 	}
 };
+
+// The idle workers, leaked, as a worker outlives every static's destruction.
+inline ::std::mutex &pool_lock() {
+	static auto *m = new ::std::mutex;
+	return *m;
+}
+
+inline ::std::vector<worker *> &pool() {
+	static auto *p = new ::std::vector<worker *>;
+	return *p;
+}
+
+inline worker *hire() {
+	{
+		::std::lock_guard<::std::mutex> lock(pool_lock());
+		if (!pool().empty()) {
+			worker *k = pool().back();
+			pool().pop_back();
+			return k;
+		}
+	}
+	auto *k = new worker;
+	// A thread of Rust's, with the stack a call into Rust may need as on any of its threads: a
+	// platform's default for another thread is as little as 512 KiB, as on iOS.
+	if (!c_thread_spawn([](void *p) noexcept { static_cast<worker *>(p)->serve(); }, k)) {
+		fail("a call into Rust: its worker's thread could not be spawned");
+	}
+	return k;
+}
+
+inline void retire(worker *k) {
+	::std::lock_guard<::std::mutex> lock(pool_lock());
+	pool().push_back(k);
+}
+
+// The task the JavaScript thread runs now, whose waiter runs each call into Rust it makes.
+inline thread_local task *current = nullptr;
+
+// Run `t` on the JavaScript thread as its waiter.
+inline void run(world &w, task *t) {
+	::std::size_t was = c_thread_act(t->thread);
+	world *before = ::std::exchange(running, &w);
+	task *outer = ::std::exchange(current, t);
+	try {
+		(*t->job)(*w.rt);
+	} catch (const ::std::exception &e) {
+		fail(::std::string("a call into JavaScript another thread waited on threw ") + e.what());
+	}
+	current = outer;
+	running = before;
+	c_thread_act(was);
+	settle(t, task::ran);
+}
+
+// The task first in the queue, if any.
+inline task *pop(world &w) {
+	::std::lock_guard<::std::mutex> lock(w.m);
+	if (w.tasks.empty()) {
+		return nullptr;
+	}
+	task *t = w.tasks.front();
+	w.tasks.pop_front();
+	w.queued.store(w.tasks.size(), ::std::memory_order_relaxed);
+	return t;
+}
+
+// The event loop's run of the tasks queued by now, but none queued meanwhile, so a steady
+// producer can't hold the thread.
+inline void run_queued(world &w) {
+	::std::size_t n;
+	{
+		::std::lock_guard<::std::mutex> lock(w.m);
+		w.told = false;
+		n = w.tasks.size();
+	}
+	for (; n > 0; n--) {
+		task *t = pop(w);
+		if (t == nullptr) {
+			break;
+		}
+		run(w, t);
+	}
+}
+
+// Queue `t` for the JavaScript thread, telling its event loop unless told: false, with
+// nothing queued, once the runtime is gone.
+inline bool push(const ::std::shared_ptr<world> &w, task *t) {
+	bool tell;
+	{
+		::std::lock_guard<::std::mutex> lock(w->m);
+		if (!w->alive.load(::std::memory_order_relaxed)) {
+			return false;
+		}
+		w->tasks.push_back(t);
+		w->queued.store(w->tasks.size(), ::std::memory_order_seq_cst);
+		tell = !::std::exchange(w->told, true);
+		if (w->parked.load(::std::memory_order_seq_cst)) {
+			w->serve.notify_all();
+		}
+	}
+	if (tell) {
+		w->post([w](jsi::Runtime &) { run_queued(*w); });
+	}
+	return true;
+}
+
+// Run `call` acting as this thread, the JavaScript thread, which meanwhile acts as a stand-in
+// and runs each task queued until `call` returns, leaving the rest to the event loop they
+// told: on the waiter of the task this thread runs, if any and not a home, else on a worker.
+inline void served(world &w, void (*call)(void *), void *data) {
+	// The stand-in's id: the address of this, which no live thread's id shares, and even.
+	alignas(2) ::std::uint16_t stand = 0;
+	lent l{call, data, 0, of(*w.rt)};
+	task *waited = current != nullptr && current->w == &w && !current->home ? current : nullptr;
+	worker *k = waited == nullptr ? hire() : nullptr;
+	::std::size_t was = c_thread_act(reinterpret_cast<::std::uintptr_t>(&stand));
+	l.acting = was & ~::std::size_t{1};
+	if (k != nullptr) {
+		k->lend(&l);
+	} else {
+		poke(waited, [&] { waited->lend.store(&l, ::std::memory_order_release); });
+	}
+	auto ready = [&] {
+		return l.done.load(::std::memory_order_seq_cst) || w.queued.load(::std::memory_order_seq_cst) != 0;
+	};
+	for (;;) {
+		if (!spin(ready)) {
+			::std::unique_lock<::std::mutex> lock(w.m);
+			w.parked.store(true, ::std::memory_order_seq_cst);
+			w.serve.wait(lock, ready);
+			w.parked.store(false, ::std::memory_order_relaxed);
+		}
+		if (l.done.load(::std::memory_order_acquire)) {
+			break;
+		}
+		if (task *t = pop(w)) {
+			run(w, t);
+		}
+	}
+	c_thread_act(was);
+	if (k != nullptr) {
+		retire(k);
+	}
+}
+
+// Run `f`, a call into Rust, returning what it returns: on the JavaScript thread while Rust
+// holds nothing of JavaScript it may call from another thread and no task runs, else as
+// `served` does.
+template <class F>
+decltype(auto) rust(jsi::Runtime &rt, F &&f) {
+	world &w = *of(rt);
+	struct back {
+		world *was;
+		~back() {
+			running = was;
+		}
+	} restore{::std::exchange(running, nullptr)};
+	using R = decltype(f());
+	if (w.relays.load(::std::memory_order_relaxed) == 0 && (current == nullptr || current->w != &w)) {
+		return f();
+	}
+	if constexpr (::std::is_void_v<R>) {
+		auto call = [&] { f(); };
+		served(w, [](void *p) { (*static_cast<decltype(call) *>(p))(); }, &call);
+	} else {
+		::std::optional<R> out;
+		auto call = [&] { out.emplace(f()); };
+		served(w, [](void *p) { (*static_cast<decltype(call) *>(p))(); }, &call);
+		return R(::std::move(*out));
+	}
+}
 
 // Run `drop`, a drop of Rust's that the collector made, on a posted job: Hermes finalizes on
 // a thread of its own, and an engine that finalizes in a collection runs it inside
@@ -183,7 +477,7 @@ struct given {
 // gone it is leaked, as nothing of JavaScript is left to run it with.
 inline void collected(const ::std::shared_ptr<world> &w, ::std::function<void()> drop) {
 	if (w->alive.load(::std::memory_order_acquire)) {
-		w->post([drop = ::std::move(drop)](jsi::Runtime &rt) { unlocked(rt, drop); });
+		w->post([drop = ::std::move(drop)](jsi::Runtime &rt) { rust(rt, drop); });
 	}
 }
 
@@ -561,7 +855,7 @@ struct cell : jsi::NativeState {
 	void release(jsi::Runtime &rt) {
 		if (--h == 0 && owned && !freed) {
 			freed = true;
-			unlocked(rt, [&] { k->free(p); });
+			rust(rt, [&] { k->free(p); });
 		}
 	}
 };
@@ -862,8 +1156,8 @@ struct frame {
 			return c_buf{empty, 0, nullptr};
 		}
 		// A copy, as the web's is: Rust holds the array as a slice no one writes while it
-		// does, but JavaScript a closure the call runs, or another thread the call frees the
-		// runtime for, may write the array meanwhile.
+		// does, but JavaScript a closure the call runs, or a task another thread queues while the
+		// call runs, may write the array meanwhile.
 		struct alignas(16) block {
 			::std::uint8_t b[16];
 		};
@@ -1030,11 +1324,25 @@ inline bool none(jsi::Runtime &rt, const jsi::Value &v) {
 // What JavaScript implements for Rust: values Rust holds, freed on the JavaScript thread.
 
 // A JavaScript value Rust holds, freed on the JavaScript thread: in a runtime since gone,
-// leaked.
+// leaked. A relay, unless Rust only posts to it.
 struct remote {
 	::std::shared_ptr<world> w;
 	jsi::Value v;
-	remote(jsi::Runtime &rt, const jsi::Value &v) : w(of(rt)), v(rt, v) {}
+	bool relay;
+	remote(jsi::Runtime &rt, const jsi::Value &v, bool relay = true) : w(of(rt)), v(rt, v), relay(relay) {
+		w->relays.fetch_add(relay, ::std::memory_order_relaxed);
+	}
+	remote(const remote &) = delete;
+	remote &operator=(const remote &) = delete;
+	~remote() {
+		let_go();
+	}
+	// Uncount it, as nothing calls it any more, once.
+	void let_go() {
+		if (::std::exchange(relay, false)) {
+			w->relays.fetch_sub(1, ::std::memory_order_relaxed);
+		}
+	}
 };
 
 // Run `job` on the JavaScript thread later, unless its runtime is gone.
@@ -1047,67 +1355,75 @@ inline void post(const ::std::shared_ptr<world> &w, ::std::function<void(jsi::Ru
 // Free `r` on its thread, later, as a drop may run inside the garbage collector's sweep;
 // in a runtime since gone, leaked.
 inline void release(remote *r) {
+	r->let_go();
 	auto w = r->w;
 	post(w, [r](jsi::Runtime &) { delete r; });
 }
 
-// Run `job` for Rust: on the JavaScript thread, which takes the runtime from the call into
-// Rust it waits in; or from another thread, posted to the JavaScript thread, or run on this
-// one once a call into Rust frees the runtime, whichever comes first. Nothing, where the
-// runtime is gone before the job runs.
+// Run `job` for Rust on the JavaScript thread: at once on it, or else from another thread as
+// a task, which this thread waits on, running meanwhile each call into Rust the job makes,
+// and each call queued for it if it is a home, as the JavaScript may call back into a value
+// the home holds through another thread. Nothing, where the runtime is gone before the job
+// runs.
 template <class T>
-::std::optional<T> try_js(const ::std::shared_ptr<world> &w, ::std::function<T(jsi::Runtime &)> &job) {
-	auto take = [&]() -> T {
-		given back{*w};
-		return job(*w->rt);
-	};
+::std::optional<T> try_js(::std::shared_ptr<world> w, ::std::function<T(jsi::Runtime &)> &job) {
 	if (!w->alive.load(::std::memory_order_acquire)) {
 		return ::std::nullopt;
 	}
-	if (running == w.get()) {
-		// This thread runs this runtime's JavaScript already.
+	if (running == w.get() || w->here()) {
+		// The JavaScript thread, running JavaScript or a call into Rust on its own stack.
+		struct back {
+			world *was;
+			~back() {
+				running = was;
+			}
+		} restore{::std::exchange(running, w.get())};
 		return job(*w->rt);
 	}
-	if (w->here()) {
-		{
-			::std::unique_lock<::std::mutex> lock(w->m);
-			w->cv.wait(lock, [&] { return w->free; });
-			taken(*w);
-		}
-		return take();
-	}
-	struct state {
-		::std::atomic<bool> taken{false};
-		bool done = false;
-		::std::optional<T> out;
-	};
-	auto s = ::std::make_shared<state>();
-	auto *f = &job;
-	w->post([s, f, w](jsi::Runtime &rt) {
-		// Run here only if the other thread still waits for it, which then keeps `f` alive.
-		if (s->taken.exchange(true)) {
-			return;
-		}
-		T v = (*f)(rt);
-		{
-			::std::lock_guard<::std::mutex> lock(w->m);
-			s->out.emplace(::std::move(v));
-			s->done = true;
-		}
-		w->cv.notify_all();
-	});
-	::std::unique_lock<::std::mutex> lock(w->m);
-	w->cv.wait(lock, [&] { return s->done || w->free || !w->alive.load(::std::memory_order_relaxed); });
-	if (!s->done && !w->alive.load(::std::memory_order_relaxed) && !s->taken.exchange(true)) {
+	::std::optional<T> out;
+	::std::function<void(jsi::Runtime &)> run = [&](jsi::Runtime &rt) { out.emplace(job(rt)); };
+	// Whether this thread is a home, which `c_thread_wait` says at once of a wait already done.
+	bool home = c_thread_wait(
+	    [](void *, c_waker wake) {
+		    if (wake.drop != nullptr) {
+			    wake.drop(wake.data);
+		    }
+	    },
+	    [](void *) { return true; }, nullptr);
+	task t{w.get(), &run, c_thread_act(0) & ~::std::size_t{1}, home};
+	if (!push(w, &t)) {
 		return ::std::nullopt;
 	}
-	if (!s->done && !s->taken.exchange(true)) {
-		taken(*w);
-		lock.unlock();
-		return take();
+	auto ready = [](void *p) { return static_cast<task *>(p)->ready(); };
+	// A home's waker, kept unless the waiter has something to do already.
+	auto waiting = [](void *p, c_waker wake) {
+		auto *t = static_cast<task *>(p);
+		{
+			::std::lock_guard<::std::mutex> lock(t->w->m);
+			if (!t->ready()) {
+				t->wake = wake;
+				return;
+			}
+		}
+		if (wake.drop != nullptr) {
+			wake.drop(wake.data);
+		}
+	};
+	for (;;) {
+		if (!c_thread_wait(waiting, ready, &t) && !spin([&] { return t.ready(); })) {
+			::std::unique_lock<::std::mutex> lock(w->m);
+			w->ran.wait(lock, [&] { return t.ready(); });
+		}
+		lent *l = t.lend.exchange(nullptr, ::std::memory_order_acquire);
+		if (l == nullptr) {
+			break;
+		}
+		perform(l);
 	}
-	w->cv.wait(lock, [&] { return s->done; });
-	return ::std::move(*s->out);
+	if (t.state.load(::std::memory_order_acquire) == task::gone) {
+		return ::std::nullopt;
+	}
+	return out;
 }
 
 // `try_js`, which a call needs the result of: a runtime gone aborts.
@@ -1209,7 +1525,7 @@ inline c_waker waker_of(jsi::Runtime &rt, const jsi::Value &v) {
 	if (!v.isObject() || !v.getObject(rt).isFunction(rt)) {
 		type(rt, shown(rt, v) + " is no function");
 	}
-	return lend(new js_waker(new remote(rt, v)));
+	return lend(new js_waker(new remote(rt, v, false)));
 }
 
 // A waker Rust returned, the state of a `std.Waker`: disposed, and dropped in Rust once no
@@ -1231,7 +1547,7 @@ struct waker_cell : jsi::NativeState {
 			error(rt, "Waker is closed");
 		}
 		waking++;
-		unlocked(rt, [&] { w.wake(w.data); });
+		rust(rt, [&] { w.wake(w.data); });
 		waking--;
 		settle(rt);
 	}
@@ -1244,7 +1560,7 @@ struct waker_cell : jsi::NativeState {
 		if (closed && waking == 0 && !dropped) {
 			dropped = true;
 			if (w.drop != nullptr) {
-				unlocked(rt, [&] { w.drop(w.data); });
+				rust(rt, [&] { w.drop(w.data); });
 			}
 		}
 	}
@@ -1288,7 +1604,7 @@ struct foreign {
 			rejected = failed;
 			w = ::std::exchange(this->w, c_waker{});
 		}
-		unlocked(rt, [&] {
+		rust(rt, [&] {
 			if (w.wake != nullptr) {
 				w.wake(w.data);
 			}
@@ -1663,11 +1979,11 @@ struct pending final : node {
 		reject.reset();
 	}
 
-	// `f` is detached while this thread holds the runtime, so a `cancel` from a thread that
-	// takes it during the free finds it gone.
+	// `f` is detached before the free, so a `cancel` from a task the JavaScript thread runs
+	// while it serves the free finds it gone.
 	void finish(jsi::Runtime &rt) {
 		if (void *g = ::std::exchange(f, nullptr)) {
-			unlocked(rt, [&] { free_(g); });
+			rust(rt, [&] { free_(g); });
 		}
 	}
 
@@ -1720,12 +2036,13 @@ inline jsi::Value failed(jsi::Runtime &rt, jsi::Value e) {
 }
 
 // A value that is not `Send`, freed on another thread, drops on its own: the JavaScript
-// thread drains what other threads freed of its values on a job Rust's wake posts.
+// thread drains what other threads freed of its values on a job Rust's wake posts, on that
+// thread itself, whose queue it drains, never a worker.
 struct drainer final : node {
 	::std::shared_ptr<world> w;
 	explicit drainer(::std::shared_ptr<world> w) : w(::std::move(w)) {}
 	void wake() override {
-		post(w, [](jsi::Runtime &rt) { unlocked(rt, [] { c_thread_drain(); }); });
+		post(w, [](jsi::Runtime &) { c_thread_drain(); });
 	}
 };
 
@@ -1740,6 +2057,9 @@ inline void install(jsi::Runtime &rt, post_t post, jsi::Object kit) {
 	auto w = ::std::make_shared<world>(rt, ::std::move(post), ::std::move(kit));
 	rt.setRuntimeData(key(), ::std::make_shared<teardown>(w));
 	running = w.get();
+	// The JavaScript thread acts as itself, as its workers act as it, so a future that is not
+	// `Send` it frees waits for its home to drop it, freeing what the future borrowed.
+	c_thread_act(c_thread_act(0) & ~::std::size_t{1});
 	if (c_drains) {
 		auto *d = new drainer(w);
 		c_thread_wake(lend(d));
@@ -1762,7 +2082,7 @@ inline void natives(jsi::Runtime &rt, jsi::Object &n) {
 			c->closed = true;
 			c->h++;
 			::std::int32_t s = 0;
-			unlocked(rt, [&] { c->k->drop(c->p, &s); });
+			rust(rt, [&] { c->k->drop(c->p, &s); });
 			c->h--;
 			if (s != 0) {
 				c->closed = false;

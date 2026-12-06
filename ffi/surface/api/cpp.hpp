@@ -1905,6 +1905,7 @@ namespace api {
 	inline ::api::Local local_or_new(const ::api::Local *local);
 	inline ::api::local_or_new_later_future local_or_new_later(const ::api::Local *local);
 	inline ::std::uint32_t bump_either(const ::api::Local *first, const ::api::Local &second);
+	template <class F0> inline ::std::uint32_t with_local(F0 &&f);
 	inline ::api::local_after_future local_after();
 	inline ::api::local_later_future local_later(::std::uint32_t n);
 	inline ::api::found_later_future found_later(::std::uint32_t n);

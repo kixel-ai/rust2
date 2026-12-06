@@ -5,20 +5,26 @@
 
 import * as api from "./react-native/index.ts";
 import * as check from "./api.ts";
+import * as Barrier from "./react-native/Barrier.ts";
 import * as Channel from "./react-native/Channel.ts";
 import * as Epilogue from "./react-native/Epilogue.ts";
+import * as Local from "./react-native/Local.ts";
+import type { Log } from "./react-native/Log.ts";
+import * as Logger from "./react-native/Logger.ts";
 import * as rt from "./react-native/rt.ts";
 import * as std from "@rust2/std";
 import * as Spawned from "./react-native/Spawned.ts";
+import * as Tally from "./react-native/Tally.ts";
 import { TurboModuleRegistry } from "react-native";
 
 declare const process: { argv: string[]; exit(code: number): never; stderr: { write(text: string): boolean } };
 
 /**
- * A thread that takes the runtime while the JavaScript thread waits in a call into Rust gives
- * it back before that call returns, even while its own JavaScript waits in a call into Rust:
- * two threads' JavaScript never interleaves. The spawned thread's task takes the runtime
- * during one of the JavaScript thread's short calls, then makes a long one of its own.
+ * A call into JavaScript another thread makes while the JavaScript thread waits in a call
+ * into Rust runs as that call serves it, and ends before the call returns, even while it
+ * waits in a call into Rust of its own: two threads' JavaScript never interleaves. The
+ * spawned thread's task runs during one of the JavaScript thread's short calls, then makes a
+ * long one of its own.
  */
 function interleaved(): void {
 	let inside = false;
@@ -35,6 +41,106 @@ function interleaved(): void {
 		if (inside) throw new Error("a call into Rust returned while another thread's JavaScript was in one");
 	}
 	Spawned.join(spawned);
+}
+
+/**
+ * A call made while Rust holds an implementation runs on a worker acting as the JavaScript
+ * thread, which meanwhile acts as another but in a call into JavaScript the worker waits on.
+ * The close the call's drop waits on reuses the tally the call borrows, as Rust's own drop
+ * would on its thread; a call into JavaScript another thread makes meanwhile is refused it,
+ * rather than racing the call.
+ */
+function reentered(): void {
+	const tally = Tally.new$();
+	const barrier = Barrier.new$();
+	let bumped = 0;
+	let overlapped = "";
+	let spawned: Spawned.Spawned | undefined;
+	const closing: Log = {
+		log: () => true,
+		close(): void {
+			bumped = Tally.bump(tally);
+			spawned = Spawned.new(() => {
+				try {
+					Tally.bump(tally);
+				} catch (e) {
+					overlapped = (e as Error).message;
+				}
+				Barrier.open(barrier);
+				return 0;
+			});
+		},
+	};
+	const held = Tally.holdDropping(tally, closing, barrier);
+	Spawned.join(spawned!);
+	if (bumped !== 1 || held !== 1) throw new Error(`a close the call waits on bumped ${bumped}, and the call saw ${held}`);
+	if (overlapped !== "api_Tally_bump: a handle is borrowed on another thread") {
+		throw new Error(`another thread's use of what the call borrows: ${overlapped || "passed"}`);
+	}
+	if (Tally.bump(tally) !== 2) throw new Error("the tally is not free once the call returns");
+	tally[Symbol.dispose]();
+	barrier[Symbol.dispose]();
+}
+
+/**
+ * A value that is not `Send`, made on the worker a call taking a closure runs on and lent to
+ * the closure, is the worker's: the closure's calls into Rust run on that worker, as a Rust
+ * callback's would on its caller's thread, rather than on another that the value refuses.
+ */
+function lent(): void {
+	const bumped = api.withLocal((local) => Local.bump(local) * 10 + Local.bump(local));
+	if (bumped !== 12) throw new Error(`a lent local counted ${bumped}`);
+}
+
+/**
+ * A call into Rust made by a callback a home waits on runs on a worker, not on the home, which
+ * stays free to run what other threads ask of its values meanwhile: here a logger's thread
+ * the call joins, bumping the local the home holds.
+ */
+function joined(): void {
+	const local = Local.new$();
+	const logger = Logger.new$({ log: () => Local.bump(local) > 0 });
+	const wrote = Local.visit(local, () => (Logger.writeFromThread(logger, "line") ? 1 : 0));
+	if (wrote !== 1 || Local.bump(local) !== 2) throw new Error("a logger's thread could not reach the waiting home");
+	logger[Symbol.dispose]();
+	local[Symbol.dispose]();
+}
+
+/**
+ * A future that is not `Send`, cancelled by a callback another thread waits on, is dropped
+ * before the cancel returns, as on the JavaScript thread, so what it borrowed is free at once.
+ */
+function uncancelled(): void {
+	const tally = Tally.new$();
+	let bumped = 0;
+	const spawned = Spawned.new(() => {
+		for (let i = 0; i < 100; i++) {
+			const later = Tally.bumpLater(tally);
+			later.catch(() => {});
+			later.cancel();
+			bumped = Tally.bump(tally);
+		}
+		return 0;
+	});
+	Spawned.join(spawned);
+	if (bumped !== 100) throw new Error(`a tally bumped after its futures were cancelled counted ${bumped}`);
+	tally[Symbol.dispose]();
+}
+
+/**
+ * Calls into Rust still pending as the runtime goes, whose polls were posted and never run,
+ * touch nothing of it once the host drops those posts after it is gone, as React Native's
+ * `CallInvoker` may: one never polled, and one woken after its first poll.
+ */
+async function abandoned(): Promise<void> {
+	const woken = Channel.new();
+	const fresh = Channel.new();
+	const first = Channel.recv(woken);
+	await new Promise<void>((resolve) => setTimeout(resolve, 0));
+	Channel.send(woken, Uint8Array.of(1));
+	const never = Channel.recv(fresh);
+	(globalThis as { kept?: unknown }).kept = [woken, fresh, first, never];
+	process.exit(0);
 }
 
 /**
@@ -464,6 +570,11 @@ function word(): void {
 const cases: Record<string, () => void | Promise<void>> = {
 	word,
 	interleaved,
+	reentered,
+	lent,
+	joined,
+	uncancelled,
+	abandoned,
 	foreign,
 	sliced,
 	faked,
