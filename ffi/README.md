@@ -406,8 +406,9 @@ in the [generation benchmark](../bench/generation/README.md).
   and `<prefix>_status_message` names it. After `STD_STATUS_EXCLUSIVE` or
   `STD_STATUS_BORROWED`, `<prefix>_status_holder` gives the C name of the function whose
   running call, unfinished future, or returned value holds the borrow the check met, on
-  the thread that made the failed call, or NULL if none is known, as for a call's shared
-  borrow. Each binding's error names the call, and that holder, as its own language
+  the thread that made the failed call, or NULL if none is known: a call's shared borrow
+  names none, nor does a lender a future pins through a handle lent from it, and two
+  futures of one function sharing a value leave none once either ends. Each binding's error names the call, and that holder, as its own language
   names them, such as `Counter.offset`, rather than by C name. A call that passes its checks leaves `*status`
   as it was, so a caller zeroes it before each call it reads it after. A NULL `status` aborts with the message, naming
   the function, as C++ passes; each other binding raises its language's own error, as

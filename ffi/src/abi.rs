@@ -199,21 +199,34 @@ pub(crate) fn is_status(ty: &Ty) -> bool {
 
 /// Whether a call of `function` may hold a handle's value past a shared borrow for the
 /// call, as `<prefix>_status_holder` then names it to a check that meets the borrow: a
-/// future it makes, a value it returns borrowing its receiver, or an exclusive borrow.
+/// future it makes, a value it returns borrowing its receiver, or an exclusive borrow, of
+/// a parameter or `Some` of one.
 pub(crate) fn holds(function: &Function) -> bool {
+	let exclusive = |ty: &Type| matches!(ty, Type::Ref(Mutability::Mut, inner) if matches!(**inner, Type::Object(_)));
 	function.future
 		|| function.lends_mut
 		|| function.receiver == Some(Receiver::Mut)
-		|| (function.params.iter())
-			.any(|param| matches!(&param.ty, Type::Ref(Mutability::Mut, inner) if matches!(**inner, Type::Object(_))))
+		|| (function.params.iter()).any(|param| match &param.ty {
+			Type::Option(inner) => exclusive(inner),
+			ty => exclusive(ty),
+		})
 }
 
 /// The Rust function of a binding's glue in Rust, Kotlin's and Python's, naming what holds
 /// the borrow a failed check met, from `holders`, by the C function `<prefix>_status_holder`
 /// names, or else by that C name, which its error's message ends with.
 pub(crate) fn holder_fn(holders: &BTreeMap<String, String>) -> String {
+	// A byte string holds only ASCII, and a C name may hold more.
+	let bytes = |c: &str| -> String {
+		(c.bytes())
+			.map(|b| match b.is_ascii_alphanumeric() || b == b'_' {
+				true => char::from(b).to_string(),
+				false => format!("\\x{b:02x}"),
+			})
+			.collect()
+	};
 	let arms: String = (holders.iter())
-		.map(|(c, holder)| format!("\t\tb\"{c}\" => ::std::borrow::Cow::Borrowed(\"{holder}\"),\n"))
+		.map(|(c, holder)| format!("\t\tb\"{}\" => ::std::borrow::Cow::Borrowed({holder:?}),\n", bytes(c)))
 		.collect();
 	format!(
 		"\n/// What holds the borrow this thread's last failed check met, as the binding names it,\n/// if `<prefix>_status_holder` names one: the call it made, or its C name.\n#[allow(dead_code, reason = \"an API may hold no borrow past a call\")]\npub(crate) fn holder() -> Option<::std::borrow::Cow<'static, str>> {{\n\tlet c = crate::rt::status_holder()?;\n\tSome(match c.to_bytes() {{\n{arms}\t\t_ => c.to_string_lossy(),\n\t}})\n}}\n"

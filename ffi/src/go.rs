@@ -820,9 +820,10 @@ impl<'a> Gen<'a> {
 			// Supported_ is the error a call of what returns, matching errors.ErrUnsupported,\n\
 			// unless the library's target is among those of on, as the item what is.\n\
 			func Supported_(on uint64, what string) error {{\n\tif on>>target_&1 == 0 {{\n\t\treturn std.Check_(what, \"it is not on this library's target\", 0)\n\t}}\n\treturn nil\n}}\n\n\
-			// Status_ is the error a call of what returns, given the status it wrote: nil for\n\
-			// none.\n\
-			func Status_(status int32, what string) error {{\n\tif status == 0 {{\n\t\treturn nil\n\t}}\n\tmessage := C.GoString(C.{p}_status_message(C.std_status(status)))\n\tif holder := C.{p}_status_holder(); holder != nil {{\n\t\tmessage += \" by \" + holder_(C.GoString(holder))\n\t}}\n\treturn std.Check_(what, message, status)\n}}\n\n\
+			// Status_ is the error a call of what returns, given the status it wrote and the C\n\
+			// name of what holds the borrow it met, if any, which its shim read in the same\n\
+			// crossing, as the goroutine may run on another thread after: nil for no status.\n\
+			func Status_(status int32, holder string, what string) error {{\n\tif status == 0 {{\n\t\treturn nil\n\t}}\n\tmessage := C.GoString(C.{p}_status_message(C.std_status(status)))\n\tif holder != \"\" {{\n\t\tmessage += \" by \" + holder_(holder)\n\t}}\n\treturn std.Check_(what, message, status)\n}}\n\n\
 			// holder_ is what holds the borrow a failed check met, by the C function\n\
 			// <prefix>_status_holder names: the call Go made, or for one Go names no other way,\n\
 			// its C name.\n\
@@ -930,9 +931,13 @@ impl<'a> Gen<'a> {
 			};
 			fields.push((field, (**inner).clone(), Some(bind)));
 		}
+		// A status comes with the C name of what holds the borrow its check met, read in the
+		// same crossing, since `<prefix>_status_holder` is the thread's, and the goroutine may
+		// run on another thread once the call returns.
+		let checked = fields.iter().any(|(field, _, _)| field == "status");
 		// No result returns nothing, and a lone one returns by itself, as `r`; more return in a
 		// struct.
-		let lone = fields.len() == 1;
+		let lone = fields.len() == 1 && !checked;
 		let place = |field: &str| match lone {
 			true => "r".to_string(),
 			false => format!("r.{field}"),
@@ -940,7 +945,7 @@ impl<'a> Gen<'a> {
 		let shim = format!("C.{name}({args})");
 		let (stmts, value) = match &fields[..] {
 			[] | [(_, _, None)] => (String::new(), shim),
-			[(_, _, Some(bind))] => (format!("{bind} {shim}"), String::new()),
+			[(_, _, Some(bind))] if !checked => (format!("{bind} {shim}"), String::new()),
 			fields => {
 				let mut stmts = vec![format!("c_ret_ := {shim}")];
 				let mut value = String::new();
@@ -995,18 +1000,25 @@ impl<'a> Gen<'a> {
 		let (r, typedef) = match lone {
 			true => (crate::c::decl(self.abi, &fields[0].1, ""), String::new()),
 			false => {
-				let members: String = (fields.iter())
+				let mut members: String = (fields.iter())
 					.map(|(field, ty, _)| format!("\t{};\n", crate::c::decl(self.abi, ty, field)))
 					.collect();
+				if checked {
+					members.push_str("\tconst char *holder;\n");
+				}
 				(
 					returned.clone(),
 					format!("typedef struct {{\n{members}}} {returned};\n\n"),
 				)
 			}
 		};
+		let held = match checked {
+			true => format!("\tif (r.status != 0) {{\n\t\tr.holder = {p}_status_holder();\n\t}}\n"),
+			false => String::new(),
+		};
 		// Zeroed, so Go never reads a stale pointer from what C left unwritten.
 		self.decls.push(format!(
-			"{typedef}static inline {r} {name}({decls}) {{\n\t{r} r = {{0}};\n\t{made}\n{back}\treturn r;\n}}\n"
+			"{typedef}static inline {r} {name}({decls}) {{\n\t{r} r = {{0}};\n\t{made}\n{back}{held}\treturn r;\n}}\n"
 		));
 		(stmts, value)
 	}
@@ -1033,7 +1045,7 @@ impl<'a> Gen<'a> {
 		}
 		self.decls.push(format!(
 			"extern void {c_}_drop_signal({decl}, {status} *status, void (*commit)(void *), void *data);\n\
-			static inline {status} {name}({decl}, int64_t *state) {{\n\t{status} r = 0;\n\t{c_}_drop_signal(self, &r, state ? {committed} : NULL, state);\n\tif (r == 0 && state) {{\n\t\t{c_}_free(self);\n\t}}\n\treturn r;\n}}\n"
+			static inline {status} {name}({decl}, int64_t *state, const char **holder) {{\n\t{status} r = 0;\n\t{c_}_drop_signal(self, &r, state ? {committed} : NULL, state);\n\tif (r != 0) {{\n\t\t*holder = {p}_status_holder();\n\t}} else if (state) {{\n\t\t{c_}_free(self);\n\t}}\n\treturn r;\n}}\n"
 		));
 		name
 	}
@@ -1993,7 +2005,7 @@ impl<'a> Gen<'a> {
 				true => format!(
 					"if c_status_ != 0 {{\n\treturn {}\n}}\n",
 					failed(&format!(
-						"{status_error}(int32(c_status_), \"{}.{}\")",
+						"{status_error}(int32(c_status_), C.GoString(c_ret_.holder), \"{}.{}\")",
 						name.trim_start_matches('*'),
 						member_of(&sig.name)
 					))
@@ -2721,7 +2733,7 @@ impl<'a> Gen<'a> {
 				format!(
 					"// drop_{c} drops the value of the handle p, which Rust checks, then, given its state,\n\
 					// frees p if the drop passed, storing closed to state once it can no longer fail.\n\
-					func drop_{c}(p, state unsafe.Pointer) error {{\n\treturn {status_}(int32(C.{shim}((*C.{c})(p), (*C.int64_t)(state))), \"{local}.Close\")\n}}\n\n",
+					func drop_{c}(p, state unsafe.Pointer) error {{\n\tvar holder *C.char\n\tstatus := C.{shim}((*C.{c})(p), (*C.int64_t)(state), &holder)\n\treturn {status_}(int32(status), C.GoString(holder), \"{local}.Close\")\n}}\n\n",
 					shim = self.close_c(&c),
 					status_ = self.qualify(Packages::RT, "Status_"),
 				),
@@ -3381,7 +3393,7 @@ impl<'a> Gen<'a> {
 		// each handle the call moved out of closes.
 		let status_error = match status {
 			true => format!(
-				"{}(int32(c_status_), \"{host}\")",
+				"{}(int32(c_status_), C.GoString(c_ret_.holder), \"{host}\")",
 				self.qualify(Packages::RT, "Status_")
 			),
 			false => String::new(),
@@ -3458,7 +3470,7 @@ impl<'a> Gen<'a> {
 			// only for one a callback made elsewhere.
 			if poll.status().is_some() {
 				let error = format!(
-					"{}(int32(c_status_), \"{host}\")",
+					"{}(int32(c_status_), C.GoString(c_ret_.holder), \"{host}\")",
 					self.qualify(Packages::RT, "Status_"),
 				);
 				rest = format!("if c_status_ != 0 {{\n\treturn true, {error}\n}}\n{rest}");

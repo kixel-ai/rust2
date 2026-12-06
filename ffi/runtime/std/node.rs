@@ -803,17 +803,6 @@ impl<const N: usize> Cx<N> {
 		v
 	}
 
-	/// Throw the error of the C function `what`'s failed check, its status `status`.
-	#[cold]
-	#[inline(never)]
-	pub fn failed(&self, status: i32, what: &str) -> Value {
-		let why = (status as usize)
-			.checked_sub(1)
-			.and_then(|i| rt::Status::ALL.get(i))
-			.map(|s| s.message());
-		self.throw(&format!("{what}: {}", why.unwrap_or("an unknown status")))
-	}
-
 	/// Throw an `Error` of `message`.
 	#[cold]
 	#[inline(never)]
