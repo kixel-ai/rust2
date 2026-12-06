@@ -515,10 +515,15 @@ fun checks() {
 	check(kept.get() == 1uL, "an object passed beside text that threw stays open")
 	kept.close()
 
-	// Paths: any bytes on Unix, and text only where it is UTF-8.
-	val stray = stray()
-	check(stray.toByteArray().contentEquals(byteArrayOf(-1)) && stray == PathBuf(byteArrayOf(-1)), "a path keeps bytes no String holds")
-	check(rejects { stray.toText() } && rejects { stray.toPath() } && stray.toString() == "�", "a path that is not UTF-8 has no text")
+	// Paths: any bytes on Unix, and text only where it is UTF-8. Windows, whose paths are
+	// WTF-8, lacks `stray`.
+	if (java.io.File.separatorChar == '\\') {
+		check(runCatching { stray() }.exceptionOrNull() is UnsupportedOperationException, "a path that is not UTF-8 is not on Windows")
+	} else {
+		val stray = stray()
+		check(stray.toByteArray().contentEquals(byteArrayOf(-1)) && stray == PathBuf(byteArrayOf(-1)), "a path keeps bytes no String holds")
+		check(rejects { stray.toText() } && rejects { stray.toPath() } && stray.toString() == "�", "a path that is not UTF-8 has no text")
+	}
 	check(rejects { PathBuf("\ud800") }, "a lone surrogate has no path")
 	check(PathBuf("a/é").toText() == "a/é", "a UTF-8 path converts")
 	// `java.nio.file` is on Android from API 26.
