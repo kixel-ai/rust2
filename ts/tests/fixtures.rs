@@ -263,7 +263,9 @@ fn maps(out: &Path) {
 				"{} names {source} with the host's separator",
 				path.display()
 			);
-			let file = path.parent().unwrap().join(source);
+			// Resolved from the map's path as written, as a URL is, rather than through any link
+			// on it, which a target directory linked into a cache would be.
+			let file = lexical(&path.parent().unwrap().join(source));
 			assert_eq!(
 				std::fs::read_to_string(&file).ok().as_deref(),
 				content,
@@ -272,6 +274,19 @@ fn maps(out: &Path) {
 			);
 		}
 	}
+}
+
+/// `path` with each `..` taking the component before it away, with no file system to read.
+fn lexical(path: &Path) -> PathBuf {
+	let mut out = PathBuf::new();
+	for component in path.components() {
+		match component {
+			std::path::Component::CurDir => {}
+			std::path::Component::ParentDir => assert!(out.pop(), "{} climbs above its root", path.display()),
+			other => out.push(other),
+		}
+	}
+	out
 }
 
 /// Whether fixture `name`'s snapshot keeps the generated file `rel`. Every `lang` fixture
@@ -1623,4 +1638,23 @@ fn regenerate() {
 	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
 	assert!(sources(&out).is_empty());
 	assert!(out.join("rs/bind.json").is_symlink());
+}
+
+/// A map names its sources from the output's path as written, as a consumer resolving them
+/// as URLs does, even where a link puts the output elsewhere, here at another depth, as a
+/// target directory linked into a cache does.
+#[test]
+fn maps_through_a_link() {
+	let dir = scratch().join("names").join("linked");
+	let _ = std::fs::remove_dir_all(&dir);
+	let real = dir.join("elsewhere").join("deeper");
+	std::fs::create_dir_all(&real).unwrap();
+	let out = dir.join("out");
+	symlink(&real, &out);
+	let config = fixture("names").join("ts.toml");
+	// Its own build, which a concurrent translation of the same fixture would race.
+	let output = driver("names", &config, &["--out".as_ref(), out.as_ref()], "linked");
+	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+	assert!(!sources(&out).is_empty());
+	maps(&out);
 }
