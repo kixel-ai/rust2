@@ -141,8 +141,9 @@ fn package(
 	// hold the requirements a versioned dev-dependency must meet, from the batch or the latest
 	// published version that the staged registry holds.
 	let edited = Workspace::load(Some(&workspace.root.join("Cargo.toml")))?;
-	let latest = |name: &str| Ok(published.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone()));
-	for krate in crate::publish::order(&edited, latest)? {
+	let ships = |name: &str| release.iter().any(|r| r == name);
+	let latest = |name: &str| published.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone());
+	for krate in crate::publish::order(&edited, ships, latest)? {
 		let name = krate.name.as_str();
 		if !release.iter().any(|r| r == name) {
 			continue;

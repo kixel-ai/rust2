@@ -669,23 +669,23 @@ fn a_versioned_dev_dependency_packages_after_its_sibling() {
 	assert_fixed_point(&fixture, &plan);
 }
 
-/// `alpha` and `beta`, published at 0.1.0, then made each a versioned dev-dependency of the other.
-fn mutual() -> Fixture {
-	let fixture = Fixture::new(
-		"\n[workspace.dependencies]\nalpha = { path = \"alpha\", version = \"0.1.0\" }\nbeta = { path = \"beta\", version = \"0.1.0\" }\n",
-		&[
-			("alpha", "version = \"0.1.0\"", ""),
-			("beta", "version = \"0.1.0\"", ""),
-		],
-	);
+/// `crates`, published at 0.1.0 with the workspace requiring each, then given `dev` as
+/// `(crate, dev-dependencies table body)`.
+fn dev_linked(crates: &[(&str, &str)], dev: &[(&str, &str)]) -> Fixture {
+	let root: String = crates
+		.iter()
+		.map(|(name, _)| format!("{name} = {{ path = \"{name}\", version = \"0.1.0\" }}\n"))
+		.collect();
+	let members: Vec<(&str, &str, &str)> = crates
+		.iter()
+		.map(|(name, extra)| (*name, "version = \"0.1.0\"", *extra))
+		.collect();
+	let fixture = Fixture::new(&format!("\n[workspace.dependencies]\n{root}"), &members);
 	fixture.publish_by_hand();
-	for (name, other) in [("alpha", "beta"), ("beta", "alpha")] {
+	for (name, table) in dev {
 		let path = format!("{name}/Cargo.toml");
 		let manifest = fixture.read(&path);
-		fixture.edit(
-			&path,
-			&format!("{manifest}\n[dev-dependencies]\n{other}.workspace = true\n"),
-		);
+		fixture.edit(&path, &format!("{manifest}\n[dev-dependencies]\n{table}"));
 	}
 	let status = fixture
 		.cargo()
@@ -694,8 +694,83 @@ fn mutual() -> Fixture {
 		.status()
 		.unwrap();
 	assert!(status.success());
-	fixture.commit("test: mutual dev-dependencies");
+	fixture.commit("test: dev-dependencies");
 	fixture
+}
+
+/// `alpha` and `beta`, each a versioned dev-dependency of the other.
+fn mutual() -> Fixture {
+	dev_linked(
+		&[("alpha", ""), ("beta", "")],
+		&[
+			("alpha", "beta.workspace = true\n"),
+			("beta", "alpha.workspace = true\n"),
+		],
+	)
+}
+
+#[test]
+fn a_crate_outside_the_batch_never_waits_in_the_order() {
+	// `alpha` tests with `beta`, which depends on `alpha`; only `beta` releases, so `alpha`'s
+	// raised requirement on the unreleased `beta` 0.2.0 orders nothing.
+	let fixture = dev_linked(
+		&[("alpha", ""), ("beta", "\n[dependencies]\nalpha.workspace = true\n")],
+		&[("alpha", "beta.workspace = true\n")],
+	);
+	fixture.edit("beta/src/lib.rs", "pub fn g() {}\n");
+	fixture.commit("feat(beta)!: rename f");
+
+	let plan = fixture.bump().unwrap();
+	assert_eq!(
+		versions(&plan),
+		[
+			("alpha".into(), "0.1.0".into(), "0.1.0".into()),
+			("beta".into(), "0.1.0".into(), "0.2.0".into()),
+		]
+	);
+	assert_fixed_point(&fixture, &plan);
+}
+
+#[test]
+fn a_dev_dependency_off_the_cycle_still_waits_for_its_sibling() {
+	// `beta` and `gamma` test with each other, which only relaxing one of them can order; `alpha`
+	// tests with a feature only `beta`'s next version has, so it must still wait for `beta`.
+	let fixture = dev_linked(
+		&[("alpha", ""), ("beta", ""), ("gamma", "")],
+		&[
+			("beta", "gamma.workspace = true\n"),
+			("gamma", "beta.workspace = true\n"),
+		],
+	);
+	let beta = fixture.read("beta/Cargo.toml");
+	fixture.edit("beta/Cargo.toml", &format!("{beta}\n[features]\nnew = []\n"));
+	fixture.edit("beta/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.edit("gamma/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	let alpha = fixture.read("alpha/Cargo.toml");
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&format!("{alpha}\n[dev-dependencies]\nbeta = {{ workspace = true, features = [\"new\"] }}\n"),
+	);
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	let status = fixture
+		.cargo()
+		.args(["update", "--workspace", "--offline", "--quiet", "--manifest-path"])
+		.arg(fixture.root.join("Cargo.toml"))
+		.status()
+		.unwrap();
+	assert!(status.success());
+	fixture.commit("fix: edges");
+
+	let plan = fixture.bump().unwrap();
+	assert_eq!(
+		versions(&plan),
+		[
+			("alpha".into(), "0.1.0".into(), "0.1.1".into()),
+			("beta".into(), "0.1.0".into(), "0.1.1".into()),
+			("gamma".into(), "0.1.0".into(), "0.1.1".into()),
+		]
+	);
+	assert_fixed_point(&fixture, &plan);
 }
 
 #[test]
