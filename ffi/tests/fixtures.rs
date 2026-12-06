@@ -3772,8 +3772,8 @@ fn api_web_protocol_nightly() {
 	web_protocol("node", "nightly", PROTOCOL_SEEDS, 5000, 400);
 }
 
-/// `count` scripts from `first` of `steps` each, through `tests/protocol.ts` in one process
-/// of `runtime`, Node or Deno.
+/// `count` scripts from `first` of `steps` each, through `tests/protocol.ts` in processes
+/// of `runtime`, Node or Deno, a batch of `check_all`'s each.
 fn web_protocol(runtime: &str, name: &str, first: u64, count: u64, steps: usize) {
 	let web = web();
 	let scripts = protocol::scripts(first, count, steps, protocol::Profile::TS);
@@ -4194,8 +4194,8 @@ fn api_node_protocol_nightly() {
 	node_protocol("node", "nightly", PROTOCOL_SEEDS, 5000, 400);
 }
 
-/// `count` scripts from `first` of `steps` each, through `tests/protocol.ts` in one process
-/// of `runtime`, Node, Deno, or Bun, over Node's binding.
+/// `count` scripts from `first` of `steps` each, through `tests/protocol.ts` in processes
+/// of `runtime`, Node, Deno, or Bun, a batch of `check_all`'s each, over Node's binding.
 fn node_protocol(runtime: &str, name: &str, first: u64, count: u64, steps: usize) {
 	let dir = node_dir();
 	let scripts = protocol::scripts(first, count, steps, protocol::Profile::TS);
