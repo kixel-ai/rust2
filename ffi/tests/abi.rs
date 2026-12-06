@@ -1,6 +1,6 @@
 //! `rust2-std`'s ABI: its version is `0.<ABI>.<patch>`, and `runtime/std/abi.txt` holds every
-//! `#[repr(C)]` or `#[repr(<integer>)]` item it defines and every constant outside a function
-//! or impl, as its source has them, without their docs. crates.io keeps each release's
+//! `#[repr(C)]` or `#[repr(<integer>)]` item it defines and every constant outside a function,
+//! an impl's included, as its source has them, without their docs. crates.io keeps each release's
 //! `abi.txt`, which `release/std.py` refuses to change within one ABI number.
 //! `UPDATE_EXPECT=1` writes it anew.
 
@@ -76,7 +76,7 @@ fn layout() {
 	let mut out = format!(
 		"# The ABI of rust2-std, which ffi/tests/abi.rs renders from its source: each #[repr(C)]\n\
 		# or #[repr(<integer>)] item it defines, with private fields, and each constant outside a\n\
-		# function or impl, private ones too, as a binding may hard-code one. A type only its own\n\
+		# function, private ones too, as a binding may hard-code one. A type only its own\n\
 		# library reads through a handle shows no fields. Once crates.io holds a version of an\n\
 		# ABI, a change to any bumps ABI and the crate's minor version.\nabi {}\n",
 		rust2_std::ABI
@@ -119,7 +119,7 @@ fn snapshot(source: &str) -> syn::Result<Vec<String>> {
 }
 
 /// Each `#[repr(C)]` or `#[repr(<integer>)]` item among `items`, at any depth, and each constant
-/// among them while `consts`, as it is outside functions, rendered.
+/// among them or in their impls while `consts`, as it is outside functions, rendered.
 fn abi(items: &[syn::Item], consts: bool, out: &mut Vec<String>) {
 	for item in items {
 		let attrs = match item {
@@ -137,8 +137,20 @@ fn abi(items: &[syn::Item], consts: bool, out: &mut Vec<String>) {
 			}
 			syn::Item::Impl(i) => {
 				for item in &i.items {
-					if let syn::ImplItem::Fn(f) = item {
-						block(&f.block, out);
+					match item {
+						syn::ImplItem::Fn(f) => block(&f.block, out),
+						// An impl's constant, such as a C type's `NONE`, may be a value a
+						// binding hard-codes, under its type's name.
+						syn::ImplItem::Const(c) if consts => {
+							let mut c = c.clone();
+							c.attrs.retain(|a| !a.path().is_ident("doc"));
+							let mut text = String::new();
+							render(quote::ToTokens::to_token_stream(&i.self_ty), &mut text);
+							text.push_str(":: ");
+							render(quote::ToTokens::to_token_stream(&c), &mut text);
+							out.push(text.trim_end().to_string());
+						}
+						_ => {}
 					}
 				}
 				continue;
@@ -259,12 +271,13 @@ fn snapshot_sees_a_constant() {
 		"pub mod dart { pub const RUN: i64 = 2; }",
 		"pub mod dart { pub const RUN: i64 = 3; }"
 	));
-	// A function's or impl's own constants are its own.
+	// A function's own constants are its own.
 	assert!(!changes(
 		"fn f() { const FLAGS: i32 = 1; }",
 		"fn f() { const FLAGS: i32 = 2; }"
 	));
-	assert!(!changes(
+	// An impl's count, as the sentinel `Buf::NONE` crosses the ABI.
+	assert!(changes(
 		"impl Buf { pub const NONE: Self = Self { len: 0 }; }",
 		"impl Buf { pub const NONE: Self = Self { len: 1 }; }",
 	));

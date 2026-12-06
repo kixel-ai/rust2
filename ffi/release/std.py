@@ -29,14 +29,14 @@ NAME = "rust2-std"
 # commit it packaged.
 GENERATED = {"Cargo.toml", "Cargo.lock", ".cargo_vcs_info.json"}
 # A target of each class of `cfg` rust2-std's public items differ by, Unix (Linux, macOS,
-# Android), WASI, and neither (Windows), with the features an export's glue may enable on it:
-# `web` builds only for wasm32-wasip1 and `node` only for a 64-bit target. The features only
-# add items, so each target checks with all of its own on.
-TARGETS = {
-    "x86_64-unknown-linux-gnu": "dart,node",
-    "wasm32-wasip1": "web",
-    "x86_64-pc-windows-msvc": "dart,node",
-}
+# Android), WASI, and neither (Windows), with each feature set an export's glue may build it
+# with there: `web` builds only for wasm32-wasip1, and `node` only for a 64-bit target. The
+# features only add items, so each alone, and none, covers every combination of them.
+TARGETS = [
+    (target, features)
+    for target in ("x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc")
+    for features in ("", "dart", "node")
+] + [("wasm32-wasip1", "web")]
 
 
 def ours(relative):
@@ -126,14 +126,14 @@ def api(baseline):
         for path, body in baseline.items():
             (Path(root) / path).parent.mkdir(parents=True, exist_ok=True)
             (Path(root) / path).write_bytes(body)
-        for target, features in TARGETS.items():
+        for target, features in TARGETS:
             # From the crate's directory, so rustup builds with its own toolchain's rustdoc.
             command = ["cargo", "semver-checks", "check-release", "--manifest-path", str(CRATE / "Cargo.toml"),
                        "--baseline-root", root, "--release-type", "minor", "--only-explicit-features", "--features", features,
                        "--target", target, "--color", "never"]
             result = subprocess.run(command, cwd=CRATE, capture_output=True, text=True)
             if result.returncode:
-                raise SystemExit(f"{NAME}'s Rust API on {target} breaks the one crates.io holds on its ABI "
+                raise SystemExit(f"{NAME}'s Rust API on {target} with features [{features}] breaks the one crates.io holds on its ABI "
                                  f"line, or cargo-semver-checks failed: bump ABI in lib.rs and the minor "
                                  f"version in {CRATE / 'Cargo.toml'}\n{result.stdout}{result.stderr}")
 

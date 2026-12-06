@@ -671,7 +671,7 @@ crates.io holds with another [`abi.txt`](runtime/std/abi.txt) or with a Rust API
 as `cargo-semver-checks` finds on a Unix, a WASI, and a Windows target with the features an
 export's glue enables on each. `abi.txt` holds the crate's `#[repr(C)]` and
 `#[repr(<integer>)]` items, private fields included except on the types only their own
-library reads through a handle, and its constants outside functions and impls, private ones
+library reads through a handle, and its constants outside functions, an impl's too, private ones
 included as a binding may hard-code one; `tests/abi.rs` checks it against the source and the
 crate's minor version against `ABI`. rust2's own exports, through `just` and the tests, build with the
 checkout's runtime, which crates.io may not hold yet: `RUST2_STD`, a path to it, patches it

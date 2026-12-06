@@ -171,26 +171,27 @@ class Api(unittest.TestCase):
         for path, body in self.baseline.items():
             (std.CRATE / path).parent.mkdir(parents=True, exist_ok=True)
             (std.CRATE / path).write_bytes(body)
-        # The host's target alone, with a native glue's features: the others differ only in cfg.
+        # The host's target alone, without features: the others differ only in cfg.
         host = subprocess.run(["rustc", "-vV"], cwd=RUNTIME, capture_output=True, text=True, check=True)
         targets = std.TARGETS
         self.addCleanup(setattr, std, "TARGETS", targets)
         host = next(line.split(": ")[1] for line in host.stdout.splitlines() if line.startswith("host: "))
-        std.TARGETS = {host: "dart,node"}
+        std.TARGETS = [(host, "")]
 
     def test_same_api_passes(self):
         std.api(self.baseline)
 
-    def test_rust_only_signature_break_needs_an_abi(self):
-        # `Status::message` crosses no C ABI, so abi.txt keeps; Rust callers of it break.
+    def test_rust_only_break_needs_an_abi(self):
+        # `Status::message` crosses no C ABI, so abi.txt keeps, but Rust callers of it break.
+        # The crate's own calls still compile, so rustdoc builds and the lint is what fails.
         lib = std.CRATE / "lib.rs"
         old = "pub fn message(self) -> &'static str {"
         source = lib.read_text(encoding="utf-8")
         self.assertIn(old, source)
-        lib.write_text(source.replace(old, "pub fn message(self, _: bool) -> &'static str {"), encoding="utf-8")
-        with self.assertRaisesRegex(SystemExit, r"(?s)breaks the one crates\.io holds.*bump ABI.*message"):
+        lib.write_text(source.replace(old, "pub(crate) fn message(self) -> &'static str {"), encoding="utf-8")
+        with self.assertRaisesRegex(SystemExit, r"(?s)breaks the one crates\.io holds.*bump ABI.*"
+                                    r"inherent_method_missing.*Status::message"):
             std.api(self.baseline)
-
 
 if __name__ == "__main__":
     unittest.main()

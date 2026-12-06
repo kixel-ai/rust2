@@ -19,7 +19,8 @@ old contents.
   metadata must match what `release`'s builder writes. It keeps refusing a version off the ABI's
   line and one older than `release`'s.
 - `std.py` refuses a changed packaged `rust2-std` under the version `release` holds, and a
-  changed `abi.txt` within the ABI number `release` holds.
+  changed `abi.txt` within the ABI number `release` holds. Its Rust API check (`api`) moves
+  its baseline from crates.io's newest patch on the ABI line to the crate `release` holds.
 - `just ci` stops asking registries and tags: `package.py std --check` drops its
   `std_released` calls, and `std.py`'s `just ci` mode drops its crates.io comparison, so the
   checks need no network beyond fetching `release`. The lookups `std.yml` and an export's tagged

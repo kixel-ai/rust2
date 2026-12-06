@@ -42,10 +42,14 @@ jobs:
         with:
           persist-credentials: false
 
+      # The release shell's cargo-semver-checks and stable toolchain, with each target's std,
+      # check a new patch's Rust API against its ABI line's newest.
+      - uses: ./.github/actions/nix
+
       - name: Check
         id: check
         run: |
-          state=$(python3 -I ffi/release/std.py)
+          state=$(nix develop .#release --command python3 -I ffi/release/std.py)
           echo "state=$state" >> "$GITHUB_OUTPUT"
 
       - name: Authenticate
