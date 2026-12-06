@@ -1,6 +1,6 @@
 //! `rust2-release run`: the release branch's one entry point. It finishes every trusted batch
-//! still unpublished, then plans from `HEAD` and either pushes and publishes a patch-only release
-//! directly, or opens the gated Release PR a breaking release or a first release needs.
+//! still unpublished, then plans from `HEAD`, and pushes and publishes the next batch directly,
+//! breaking bumps and first releases included: merging the promotion already chose them.
 
 use std::cell::OnceCell;
 use std::collections::BTreeMap;
@@ -10,7 +10,6 @@ use std::process::{Command, Stdio};
 use anyhow::{Context, Result, ensure};
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 use crate::git::{self, git};
 use crate::github::GitHub;
@@ -29,7 +28,7 @@ pub struct Options<'a> {
 	pub index_location: &'a str,
 	/// The release GitHub App's bot account, such as `kixel-release[bot]`.
 	pub bot: &'a str,
-	/// Plan, bump, and commit, but push, open, and publish nothing.
+	/// Plan, bump, and commit, but push and publish nothing.
 	pub dry_run: bool,
 }
 
@@ -37,10 +36,8 @@ pub struct Options<'a> {
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Record {
-	/// The branch commit the batch was planned from, the release commit's first parent.
+	/// The branch commit the batch was planned from, the release commit's only parent.
 	base_sha: String,
-	/// The batch went through a Release PR.
-	gated: bool,
 	crates: Vec<Member>,
 }
 
@@ -72,7 +69,7 @@ pub fn run(options: &Options) -> Result<String> {
 		.context("the workspace is outside its repository")?
 		.to_path_buf();
 	let branch = git(&root, &["symbolic-ref", "--short", "HEAD"])
-		.context("run releases a branch, such as stable, but HEAD is detached")?
+		.context("run releases a branch, such as release, but HEAD is detached")?
 		.trim()
 		.to_string();
 	let mut run = Run {
@@ -114,11 +111,6 @@ impl Run<'_> {
 			path.push('/');
 		}
 		path + RECORD
-	}
-
-	/// The branch a Release PR comes from.
-	fn release_branch(&self) -> String {
-		format!("rust2-release/{}", self.branch)
 	}
 
 	/// The record at `rev`, if it has one, or why it does not parse.
@@ -188,51 +180,28 @@ impl Run<'_> {
 		Ok(())
 	}
 
-	/// Whether `sha`'s record came from the release itself: a direct release commit pushed by
-	/// the bot onto its base, or the merge commit of the bot's Release PR into the branch, made
-	/// while the branch still stood at the base the PR was planned from. `Err` says why not.
+	/// Whether `sha`'s record came from the release itself: a single-parent commit on its base,
+	/// authored by the bot, that no pull request into the branch landed (a rebase merge keeps a
+	/// commit's author). `Err` says why not.
 	fn verify(&self, sha: &str, record: &Record) -> Result<std::result::Result<(), String>> {
 		let parents = git(&self.root, &["rev-list", "--parents", "-n1", sha])?;
 		let parents: Vec<&str> = parents.split_whitespace().skip(1).collect();
-		if parents.first() != Some(&record.base_sha.as_str()) {
+		if parents != [record.base_sha.as_str()] {
 			return Ok(Err(format!(
-				"was planned from {}, not its first parent (the branch moved before it landed)",
+				"was planned from {}, which is not its only parent",
 				record.base_sha
 			)));
 		}
-		let (bot, branch, release_branch) = (self.options.bot, &self.branch, self.release_branch());
+		let (bot, branch) = (self.options.bot, &self.branch);
 		let github = self.github()?;
-		let pulls = github.pulls_of(sha)?;
-		let into: Vec<_> = pulls.iter().filter(|p| p.base.name == *branch).collect();
-		if !record.gated {
-			if parents.len() != 1 {
-				return Ok(Err("records a direct release but is a merge".into()));
-			}
-			if let Some(pull) = into.first() {
-				return Ok(Err(format!(
-					"records a direct release but came through pull request #{}",
-					pull.number
-				)));
-			}
-			let author = github.author(sha)?;
-			if author.as_deref() != Some(bot) {
-				return Ok(Err(format!(
-					"records a direct release but its author is {}, not {bot}",
-					author.as_deref().unwrap_or("no GitHub account")
-				)));
-			}
-			return Ok(Ok(()));
+		if let Some(pull) = github.pulls_of(sha)?.iter().find(|p| p.base.name == *branch) {
+			return Ok(Err(format!("came through pull request #{}", pull.number)));
 		}
-		let Some(pull) = into
-			.iter()
-			.find(|p| p.merged_at.is_some() && p.merge_commit_sha.as_deref() == Some(sha))
-		else {
-			return Ok(Err(format!("is no merged pull request's merge commit into {branch}")));
-		};
-		if pull.user.login != bot || pull.head.name != release_branch {
+		let author = github.author(sha)?;
+		if author.as_deref() != Some(bot) {
 			return Ok(Err(format!(
-				"merged pull request #{} from {}, by {}, not the Release PR from {release_branch} by {bot}",
-				pull.number, pull.head.name, pull.user.login
+				"is authored by {}, not {bot}",
+				author.as_deref().unwrap_or("no GitHub account")
 			)));
 		}
 		Ok(Ok(()))
@@ -276,8 +245,8 @@ impl Run<'_> {
 		Ok(())
 	}
 
-	/// Plan and bump `HEAD` in a scratch worktree, commit it with its record, and push and publish
-	/// a patch-only release, or open or update the Release PR for a gated one.
+	/// Plan and bump `HEAD` in a scratch worktree, commit it with its record, push it onto the
+	/// branch, and publish it.
 	fn release(&mut self) -> Result<String> {
 		let head = git::commit(&self.root, "HEAD")?;
 		let checkout = git::Checkout::worktree(&self.root, &head)?;
@@ -314,15 +283,12 @@ impl Run<'_> {
 		}
 		let record = Record {
 			base_sha: head.clone(),
-			gated: plan.requires_gate,
 			crates: members,
 		};
 		let mut json = serde_json::to_string_pretty(&record)?;
 		json.push('\n');
 		std::fs::write(dir.join(RECORD), json).with_context(|| format!("writing {RECORD}"))?;
-		if !record.gated {
-			self.gate()?;
-		}
+		self.gate()?;
 
 		let versions: Vec<String> = record
 			.crates
@@ -357,124 +323,40 @@ impl Run<'_> {
 			.iter()
 			.map(|m| format!("{}@{}", m.name, m.version))
 			.collect();
-		if !record.gated {
-			if self.options.dry_run {
-				eprintln!(
-					"dry run: would push {sha} to {} and publish {}",
-					self.branch,
-					batch.join(", ")
-				);
-				return Ok(text);
-			}
-			// Never forced: if the branch moved, the next run plans from its new head.
-			git(
-				&self.root,
-				&[
-					"push",
-					"--quiet",
-					"origin",
-					&format!("{sha}:refs/heads/{}", self.branch),
-				],
-			)
-			.with_context(|| {
-				format!(
-					"pushing the release commit {sha} to {} failed; if the branch moved, the next run releases from its new head",
-					self.branch
-				)
-			})?;
-			eprintln!("pushed {sha} to {}", self.branch);
-			drop(checkout);
-			self.gate()?;
-			publish::publish(publish::Options {
-				manifest: self.options.manifest,
-				index: self.options.index,
-				commit: Some(&sha),
-				notes: None,
-				batch: &batch,
-			})?;
-			return Ok(text);
-		}
-
-		let release_branch = self.release_branch();
-		let body = pull_body(&self.branch, &head, &plan);
 		if self.options.dry_run {
 			eprintln!(
-				"dry run: would open a Release PR from {release_branch} at {sha} into {}:\n{title}\n\n{body}",
-				self.branch
+				"dry run: would push {sha} to {} and publish {}",
+				self.branch,
+				batch.join(", ")
 			);
 			return Ok(text);
 		}
-		let open = self.github()?.open_pull(&release_branch, &self.branch)?;
-		if let Some(pull) = &open {
-			// A Release PR planned from the same base for the same batch is still current, so
-			// commits added on top of it, such as `MIGRATE.md`, stay.
-			git(
-				&self.root,
-				&[
-					"fetch",
-					"--quiet",
-					"--no-tags",
-					"origin",
-					&format!("refs/heads/{release_branch}"),
-				],
-			)?;
-			if self.record_at("FETCH_HEAD").and_then(Result::ok).as_ref() == Some(&record) {
-				eprintln!("the Release PR {} is current", pull.html_url);
-				return Ok(text);
-			}
-		}
-		// The bot's own branch, replaced whenever the plan or its base changed.
+		// Never forced: if the branch moved, the next run plans from its new head.
 		git(
 			&self.root,
 			&[
 				"push",
 				"--quiet",
-				"--force",
 				"origin",
-				&format!("{sha}:refs/heads/{release_branch}"),
+				&format!("{sha}:refs/heads/{}", self.branch),
 			],
-		)?;
-		let github = self.github()?;
-		match open {
-			Some(pull) => {
-				github.update_pull(pull.number, &title, &body)?;
-				eprintln!("updated the Release PR {}", pull.html_url);
-			}
-			None => {
-				let url = github.create_pull(&release_branch, &self.branch, &title, &body)?;
-				eprintln!("opened the Release PR {url}");
-			}
-		}
+		)
+		.with_context(|| {
+			format!(
+				"pushing the release commit {sha} to {} failed; if the branch moved, the next run releases from its new head",
+				self.branch
+			)
+		})?;
+		eprintln!("pushed {sha} to {}", self.branch);
+		drop(checkout);
+		self.gate()?;
+		publish::publish(publish::Options {
+			manifest: self.options.manifest,
+			index: self.options.index,
+			commit: Some(&sha),
+			notes: None,
+			batch: &batch,
+		})?;
 		Ok(text)
 	}
-}
-
-/// The Release PR's description, for a human to read: the record in the branch, not this text,
-/// is what publishes.
-fn pull_body(branch: &str, head: &str, plan: &Plan) -> String {
-	let mut body = format!(
-		"Releases `{branch}` at {head}. Merging this publishes each crate it bumps at the merge commit; `{RECORD}` in the branch is the batch, so editing this description changes nothing.
-
-```
-{}```
-",
-		plan.summary()
-	);
-	let breaks: Vec<String> = plan
-		.crates
-		.iter()
-		.flat_map(|c| {
-			c.breaks.iter().map(move |b| {
-				let source = serde_json::to_value(b.source).ok();
-				let source = source.as_ref().and_then(Value::as_str).unwrap_or_default();
-				format!("- `{}`: {} ({source})", c.name, b.message)
-			})
-		})
-		.collect();
-	if !breaks.is_empty() {
-		body.push_str("\n## Breaks\n\n");
-		body.push_str(&breaks.join("\n"));
-		body.push('\n');
-	}
-	body
 }

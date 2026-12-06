@@ -20,7 +20,7 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
 
-const USAGE: &str = "usage: rust2-release plan [--json] [--manifest-path PATH] [--index URL|DIR]
+const USAGE: &str = "usage: rust2-release plan [--json] [--candidate REV] [--manifest-path PATH] [--index URL|DIR]
        rust2-release bump [--json] [--manifest-path PATH] [--index URL|DIR]
        rust2-release publish [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
        rust2-release run --bot LOGIN [--dry-run] [--json] [--manifest-path PATH] [--index URL]
@@ -28,17 +28,18 @@ const USAGE: &str = "usage: rust2-release plan [--json] [--manifest-path PATH] [
 plan     plan each publishable crate's next version from its changes since its latest crates.io release
 bump     apply the plan to the manifests and Cargo.lock, run post-bump, and package each crate to publish
 publish  upload, tag, and release each crate of the release commit not yet released, in dependency order
-run      on the release branch: publish each trusted batch not yet released, then push and publish a
-         patch-only release, or open the Release PR a breaking or first release needs
+run      on the release branch: publish each trusted batch not yet released, then push and publish
+         the next batch, breaking bumps and first releases included
 
   --json                print the plan as JSON
+  --candidate REV       plan a trial merge of REV into HEAD, as promoting REV would leave it
   --manifest-path PATH  the workspace's Cargo.toml (default: the one around the current directory)
   --index URL|DIR       a sparse index to read published versions from (default: crates.io's)
   --commit REV          the release commit to publish (default: HEAD)
   --notes FILE          text each new GitHub Release opens with, before GitHub's generated notes
   --bot LOGIN           the release GitHub App's bot account, such as my-release[bot], which commits
-                        and opens release PRs, and whose release commits alone are trusted
-  --dry-run             plan, bump, and commit in a scratch worktree, but push, open, and publish nothing
+                        and pushes release commits, and whose release commits alone are trusted
+  --dry-run             plan, bump, and commit in a scratch worktree, but push and publish nothing
   NAME@VERSION          a recorded batch to publish, each member's version at the commit (default:
                         each crate at the commit not yet released from it)";
 
@@ -67,12 +68,13 @@ fn run(args: Vec<String>) -> Result<()> {
 	};
 	let (mut json, mut manifest, mut index) = (false, None, index::CRATES_IO.to_string());
 	let (mut commit, mut notes, mut batch) = (None, None, Vec::new());
-	let (mut bot, mut dry_run) = (None, false);
+	let (mut bot, mut dry_run, mut candidate) = (None, false, None);
 	while let Some(arg) = args.next() {
 		match (command.as_str(), arg.as_str()) {
 			("plan" | "bump" | "run", "--json") => json = true,
 			("run", "--bot") => bot = Some(args.next().context("--bot takes a login")?),
 			("run", "--dry-run") => dry_run = true,
+			("plan", "--candidate") => candidate = Some(args.next().context("--candidate takes a revision")?),
 			(_, "--manifest-path") => {
 				manifest = Some(PathBuf::from(args.next().context("--manifest-path takes a path")?))
 			}
@@ -99,7 +101,10 @@ fn run(args: Vec<String>) -> Result<()> {
 		return Ok(());
 	}
 	let plan = match command.as_str() {
-		"plan" => plan::plan(manifest.as_deref(), &index)?,
+		"plan" => match &candidate {
+			Some(rev) => plan::candidate(manifest.as_deref(), &index, rev)?,
+			None => plan::plan(manifest.as_deref(), &index)?,
+		},
 		"bump" => bump::bump(manifest.as_deref(), &index)?,
 		_ => {
 			return publish::publish(publish::Options {
