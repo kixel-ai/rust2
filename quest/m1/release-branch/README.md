@@ -50,7 +50,3 @@ Decided 2026-12-05 (agent, maintainer-authorized `/quest-plan`):
 - ✅ No automated `release -> main` back-sync: `release` only takes promotions of `main` and
   cherry-picks of `main` commits, so a promotion resolves any conflict toward `main` (rejected:
   Kixel Quest's back-sync PR now).
-
-A release holding a new ABI waits for that ABI's
-[snapshot and API checks](/quest/m1/ffi-rs/std-abi2-checks.md), since `abi.txt` can't change
-within an ABI `release` holds.

@@ -60,7 +60,10 @@ DRIFTS = {
     "pyright": ("1.1.415", "1.1.414", "npm never published the 1.1.415 the flake builds from its tag"),
 }
 # Pins with no flake tool, and what each is for.
-HELPERS = {"uv": "installs the pypi: tools"}
+HELPERS = {
+    "uv": "installs the pypi: tools",
+    "http:mingw": "the GCC and ar cgo links with on Windows, where the flake has no MinGW",
+}
 
 
 def pinned(spec):

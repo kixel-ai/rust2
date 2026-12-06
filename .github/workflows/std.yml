@@ -14,12 +14,13 @@ name: rust2-std
 # the environment's Portal token and signing key. ffi/release/std.py refuses a version crates.io
 # holds with other contents, and a change to abi.txt within an ABI number crates.io holds. `just
 # ci` freezes every version the release branch holds, from git alone (sh/frozen.py for the crate,
-# `std.py --release` for abi.txt, and `package.py std --check --release` for each package), so
-# any release commit holding a version holds the same contents, and publishing from the pushed
-# commit is exact, even for a version an earlier run skipped. A package job skips a version
-# already published. If publishing fails, re-run the failed jobs or dispatch this on release.
-# `@rust2/std`, which the exporter compiles, builds in a job apart from the one holding the
-# release identity, so no build script or proc macro can mint it.
+# `std.py --release` for abi.txt and, for a newer patch on its ABI line, the crate's Rust API,
+# and `package.py std --check --release` for each package), so any release commit holding a
+# version holds the same contents, and publishing from the pushed commit is exact, even for a
+# version an earlier run skipped. A package job skips a version already published. If publishing
+# fails, re-run the failed jobs or dispatch this on release. `@rust2/std`, which the exporter
+# compiles, builds in a job apart from the one holding the release identity, so no build script
+# or proc macro can mint it.
 on:
   push:
     branches: [release]

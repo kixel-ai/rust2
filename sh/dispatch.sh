@@ -5,9 +5,13 @@
 # one module at a time. --paths takes the changed paths on stdin, one per line, each a
 # modification or, led by `A` or `D` and a tab, an addition or deletion, as sh/coverage.py
 # asks of one path. --query prints the selected modules instead.
+# A step, lane, or test the host can't run, as its `needs` declares, is refused rather than run:
+# the run's last lines name each with its reason, and a run whose only shortfall is refusals
+# exits 3, which no failure does. `refused LANE` prints the tests LANE's recipe leaves out here,
+# each with its reason after a tab.
 set -euo pipefail
 
-usage="usage: sh/dispatch.sh check|test|ci [BASE|--all|--only=MODULE,...|--paths] [--query]"
+usage="usage: sh/dispatch.sh check|test|ci [BASE|--all|--only=MODULE,...|--paths] [--query] | refused LANE"
 action=${1:-}
 base=${2:-}
 query=${3:-}
@@ -15,17 +19,42 @@ query=${3:-}
 if [[ "$base" == --query && $# -eq 2 ]]; then
     base='' query=--query
 fi
-if [[ $# -gt 3 || ! "$action" =~ ^(check|test|ci)$ || (-n "$query" && "$query" != --query) ]]; then
+if [[ "$action" != refused && ($# -gt 3 || ! "$action" =~ ^(check|test|ci)$ || (-n "$query" && "$query" != --query)) ]] ||
+    [[ "$action" == refused && ($# -ne 2 || ! "$base" =~ ^test_[a-z_]+$) ]]; then
     echo "$usage" >&2
     exit 2
 fi
 
+host=$(uname -sm)
+# Why this host can't run what NEED names, if it can't: a command on PATH, or host=<uname -sm>.
+refusal() {
+    if [[ "$1" == host=* ]]; then
+        [[ "$host" == "${1#host=}" ]] || echo "runs only on ${1#host=}, not $host"
+    elif ! command -v "$1" >/dev/null; then
+        echo "needs $1, which is not on PATH"
+    fi
+}
+
+# Read from this script's `needs` lines, before anything Bash 3.2 lacks: macOS's /bin/bash runs
+# `just ffi test` where no Nix shell supplies a newer one.
+if [[ "$action" == refused ]]; then
+    while read -r line; do
+        eval "set -- ${line#needs }"
+        [[ "$1" == "$base:"* ]] || continue
+        reason=$(refusal "$2")
+        [[ -z "$reason" ]] || printf '%s\t%s\n' "${1#"$base:"}" "$reason"
+    done < <(grep '^needs ' "${BASH_SOURCE[0]}")
+    exit
+fi
+
 cd "$(git rev-parse --show-toplevel)"
-# Python for Windows installs `python`; its `python3` is usually the Store's install stub.
-case "$(uname -s)" in
-    MINGW* | MSYS*) python=python ;;
-    *) python=python3 ;;
+windows=''
+case "$host" in
+    MINGW* | MSYS* | CYGWIN*) windows=1 ;;
 esac
+# Python for Windows installs `python`; its `python3` is usually the Store's install stub.
+python=python3
+[[ -z "$windows" ]] || python=python
 
 # The nightly workspace's own files: its manifest, lockfile, toolchain, and nextest's config,
 # which every module on it reads.
@@ -68,6 +97,14 @@ modules=(lint quest sh package release kla driver ffi ts lean)
 # not, since cargo looks for one, and neither are .gitignore and .gitattributes, which git reads.
 # The Windows tool pins are among them: only the lint reads them where Nix is.
 lints='^(quest/|sh/check-toolchains\.py$|mise\.windows\.(toml|lock)$|\.miserc\.toml$|\.mise/|bench/(build|ffi|generation)/|\.agents/|\.claude/|\.codex/|[^/]+\.md$|\.(editorconfig|taplo\.toml)$)'
+
+# Whether any line of TEXT matches the extended regex PATTERN: `grep -qE` without a process,
+# which costs Windows tens of milliseconds each.
+matches() {
+    local line
+    while IFS= read -r line; do [[ "$line" =~ $1 ]] && return 0; done <<<"$2"
+    return 1
+}
 
 selected=()
 if [[ "$base" == --all ]]; then
@@ -127,7 +164,7 @@ else
     if [[ -n "$shared" ]]; then
         echo "$action: running everything but lean for $(paste -sd ' ' <<<"$shared")" >&2
         for module in "${modules[@]}"; do
-            if [[ ! "$module" =~ $own ]] || grep -qE "${scope[$module]}" <<<"$changed"; then
+            if [[ ! "$module" =~ $own ]] || matches "${scope[$module]}" "$changed"; then
                 selected+=("$module")
             fi
         done
@@ -159,7 +196,7 @@ else
             if [[ "$module" == ffi || "$module" == ts ]]; then
                 ours=$front
             fi
-            if [[ -z "$pattern" ]] || grep -qE "$pattern" <<<"$ours" ||
+            if [[ -z "$pattern" ]] || matches "$pattern" "$ours" ||
                 [[ "$module" =~ ^(driver|ffi|ts)$ && -n "$members" ]]; then
                 selected+=("$module")
             fi
@@ -172,21 +209,40 @@ if [[ -n "$query" ]]; then
     exit
 fi
 
+# What a step, lane, or test needs that a host may lack, declared beside it as `needs ITEM NEED
+# [PATHS]`. ITEM is a lane (test_<module>[_<lane>]) or a phase's function (check_<module>), or
+# a step within one as FUNCTION:STEP, which the function runs only if `runs ITEM`. A lane's
+# recipe asks `refused LANE` for the steps it leaves out, each a test's nextest name, which reads
+# each `needs` line as text, so each stays one line of literal words. NEED is a command on PATH,
+# such as nix, or host=<uname -sm>. PATHS, a pattern of changed paths, runs a step only when one
+# matches, and always under --all and --only.
+declare -A need=() paths=() refused=()
+declared=()
+needs() {
+    need[$1]=$2
+    paths[$1]=${3:-}
+    declared+=("$1")
+}
+# Whether ITEM's paths changed.
+wanted() { [[ -z "${paths[$1]}" || -z "${touched+set}" ]] || matches "${paths[$1]}" "$touched"; }
+# Whether to run ITEM here: wanted and not refused.
+runs() { [[ -z "${refused[$1]+set}" ]] && wanted "$1"; }
+
 # One function per module and phase; a module skips a phase it has none for.
+# nixfmt, which flake.lock pins, checks only the flake.
+needs check_lint:nixfmt nixfmt '^flake\.(nix|lock)$'
+# mise.windows.toml's pins against the flake's versions, only when a diff touches either side:
+# it evaluates nixpkgs and asks GitHub for quest's release tag.
+needs check_lint:check-mise nix '^(flake\.(nix|lock)|mise\.windows\.(toml|lock)|sh/check-mise\.py)$'
 check_lint() {
     local scripts=(bench/*/*.sh ffi/release/*.sh sh/*.sh)
     actionlint
     shellcheck "${scripts[@]}"
     shfmt -d "${scripts[@]}"
     taplo format --check
-    nixfmt --check flake.nix
+    if runs check_lint:nixfmt; then nixfmt --check flake.nix; fi
     "$python" -I sh/check-toolchains.py
-    # mise.windows.toml's pins against the flake's versions, only when a diff touches either side:
-    # it evaluates nixpkgs and asks GitHub for quest's release tag.
-    if [[ -z "${touched+set}" ]] ||
-        grep -qE '^(flake\.(nix|lock)|mise\.windows\.(toml|lock)|sh/check-mise\.py)$' <<<"$touched"; then
-        nix eval --json .#toolVersions | "$python" -I sh/check-mise.py
-    fi
+    if runs check_lint:check-mise; then nix eval --json .#toolVersions | "$python" -I sh/check-mise.py; fi
     # The nightly workspace's manifests, every member's at once, which reads no source's types.
     cargo shear
     cargo sort --workspace --check --no-format
@@ -228,8 +284,9 @@ test_package() {
     "$python" -I ffi/release/test_std.py
 }
 # The versions release holds are frozen: a change to rust2-std, kla, or a std package under one
-# needs a new version, and rust2-std's abi.txt a new ABI within one's ABI number. Read from git,
-# never a registry, so no publish races the check.
+# needs a new version, rust2-std's abi.txt a new ABI within one's ABI number, and a newer
+# rust2-std patch on that number a Rust API that keeps release's. Read from git, never a
+# registry, so no publish races the check.
 release=origin/release
 test_package_std() {
     "$python" -I sh/frozen.py "$release" ffi/runtime/std
@@ -243,16 +300,18 @@ test_driver() { just driver test; }
 # ffi/target/surface, ffi/target/moq-c-*, and ffi/.work, apart from the tests' target/tmp, so
 # they run beside the tests. Both build rust2-ffi into target/debug, one unit while `cargo build
 # --bin` and nextest resolve it alike, so neither relinks the binary the other runs.
+needs test_ffi_exports:surface 'host=Linux x86_64'
 test_ffi_exports() {
     "$python" -I ffi/surface/test_surface.py
-    if [[ "$(uname -sm)" == "Linux x86_64" ]]; then
+    if runs test_ffi_exports:surface; then
         # One invocation, so the export both read runs once: moq-c's checkout comes first.
         just ffi moq-c '' surface --check
     else
-        echo "test: the surface files are x86_64 Linux's exports, which the queue checks" >&2
         just ffi moq-c
     fi
 }
+# The api fixture's rendered API, which its committed surface files lock as x86_64 Linux's.
+needs test_ffi:api_surface 'host=Linux x86_64'
 test_ffi() { just ffi test; }
 test_kla() { just kla test; }
 test_kla_frozen() { "$python" -I sh/frozen.py "$release" kla; }
@@ -266,9 +325,19 @@ test_ts() {
 # builds rust2-lean, which cargo's lock on the workspace's target builds once, then works in
 # its own target/lean-* directory.
 in_lean() { nix develop .#lean --command just driver "$@"; }
+needs test_lean_kio nix
+needs test_lean_moq nix
+needs test_lean_fixture nix
 test_lean_kio() { in_lean lean-kio; }
 test_lean_moq() { in_lean lean-moq; }
 test_lean_fixture() { in_lean lean-fixture; }
+
+# Windows has no Nix: its tools, and the inputs the dev shells pass outside PATH, are
+# mise.windows.toml's pins, whose [env] marks them.
+if [[ -n "$windows" && "${RUST2_TOOLS:-}" != mise ]]; then
+    echo "error: on Windows, run within mise.windows.toml's pins: mise exec -- quest gate just ci" >&2
+    exit 1
+fi
 
 # Run each function at once, each line it prints led by its name, and return the first
 # failure once all have ended: a module's lanes read nothing another writes, so the slowest
@@ -285,7 +354,30 @@ end_lanes() {
     wait || true
     running=()
 }
-trap end_lanes EXIT
+# Ends whatever still runs and names each refusal last, after a failure too, so no refusal hides
+# behind one. A run that refused something but failed nothing exits 3, which no failure may: a
+# step or lane's own 3 becomes 1.
+current=''
+finish() {
+    local status=$? item fn
+    end_lanes
+    if ((status)) && [[ -n "$current" ]]; then
+        echo "==> $current failed with $status" >&2
+    fi
+    for item in "${declared[@]}"; do
+        [[ -n "${refused[$item]+set}" ]] || continue
+        fn=${item%%:*}
+        echo "==> refused ${fn%%_*} ${fn#*_}${item#"$fn"}: ${refused[$item]}" >&2
+    done
+    if ((status == 3)); then
+        status=1
+    elif ((status == 0 && ${#refused[@]})); then
+        echo "==> everything else passed; record the refused items in the PR's ## Validation" >&2
+        status=3
+    fi
+    exit "$status"
+}
+trap finish EXIT
 trap 'end_lanes; exit 130' INT TERM
 lanes() {
     local lane pid status failed=0
@@ -309,18 +401,34 @@ lanes() {
     return "$failed"
 }
 
-# Every check runs before any test, so within one run a lint fails before the test builds.
+# Every refusal among the selected modules' phases, before anything runs.
 case "$action" in
     check | test) phases=("$action") ;;
     ci) phases=(check test) ;;
 esac
+for item in "${declared[@]}"; do
+    fn=${item%%:*}
+    phase=${fn%%_*}
+    [[ " ${phases[*]} " == *" $phase "* ]] || continue
+    for module in "${selected[@]}"; do
+        if [[ "$fn" == "${phase}_$module" || "$fn" == "${phase}_${module}_"* ]] && wanted "$item"; then
+            reason=$(refusal "${need[$item]}")
+            [[ -z "$reason" ]] || refused[$item]=$reason
+        fi
+    done
+done
+
+# Every check runs before any test, so within one run a lint fails before the test builds.
 for phase in "${phases[@]}"; do
     case "$phase" in
         check)
             for module in "${selected[@]}"; do
                 declare -F "check_$module" >/dev/null || continue
+                [[ -z "${refused[check_$module]+set}" ]] || continue
                 echo "==> check $module" >&2
+                current="check $module"
                 "check_$module"
+                current=''
             done
             ;;
         test)
@@ -335,7 +443,8 @@ for phase in "${phases[@]}"; do
             for module in "${selected[@]}"; do
                 tests=()
                 while read -r _ _ lane; do
-                    if [[ "$lane" == "test_$module" || "$lane" == "test_${module}_"* ]]; then
+                    if [[ "$lane" == "test_$module" || "$lane" == "test_${module}_"* ]] &&
+                        [[ -z "${refused[$lane]+set}" ]]; then
                         tests+=("$lane")
                     fi
                 done <<<"$functions"

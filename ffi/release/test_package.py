@@ -16,6 +16,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import textwrap
 import tomllib
 import unittest
 import urllib.error
@@ -799,9 +800,9 @@ class Go(unittest.TestCase):
             root = Path(root)
             built = export(root / "export")
             (root / "LICENSE-MIT").write_text("MIT\n")
-            # As the export writes it, requiring this checkout's std module.
+            # As the export writes it, with `\n` on every host, requiring this checkout's std module.
             (built / "go/go.mod").write_text(f"module moq.dev/moq-ffi/v2\n\ngo 1.24\n\nrequire {package.STD_GO} "
-                                             f"v{package.std_version('go')}\n")
+                                             f"v{package.std_version('go')}\n", newline="\n")
             facts = info(root, version="2.0.1")
             proxy = root / "proxy"
             main, *archives = package.go_modules(facts, built, go_libs(root), proxy)
@@ -835,7 +836,7 @@ class Go(unittest.TestCase):
             with mock.patch.object(package, "std_version", return_value=f"{abi}.2.0"):
                 for patch in (3, 1):
                     (built / "go/go.mod").write_text(f"module moq.dev/moq-ffi/v2\n\ngo 1.24\n\n"
-                                                     f"require {package.STD_GO} v{abi}.{patch}.0\n")
+                                                     f"require {package.STD_GO} v{abi}.{patch}.0\n", newline="\n")
                     if patch > 2:
                         with self.assertRaisesRegex(SystemExit, "bump the rust2 pin"):
                             package.go_modules(facts, built, root / "libs", root / "pinned")
@@ -873,7 +874,7 @@ class Go(unittest.TestCase):
         goos, goarch, cc = subprocess.run(["go", "env", "GOHOSTOS", "GOHOSTARCH", "CC"], env=go_env,
                                           capture_output=True, text=True, check=True).stdout.splitlines()
         host, cc = f"{goos}_{goarch}", shlex.split(cc)
-        if (host not in package.GO_TARGETS.values() or host.startswith("windows") or not cc
+        if (host not in package.GO_TARGETS.values() or not cc
                 or shutil.which(cc[0]) is None or shutil.which("ar") is None):
             self.skipTest(f"builds a C archive for {host} with Go's C compiler and ar")
         with tempfile.TemporaryDirectory() as root:
@@ -2257,7 +2258,9 @@ class Backend(unittest.TestCase):
 class Template(unittest.TestCase):
     def test_fills_every_identity(self):
         text = package.template(info("/src"), "rs/moq-ffi/Cargo.toml", "a" * 40, "moq-dev/moq-swift-ffi", "moq.dev/moq-ffi")
-        self.assertIn("uses: kixel-ai/rust2/.github/workflows/bindings.yml@" + "a" * 40, text)
+        self.assertIn("uses: *builder\n", text)
+        self.assertIn("BUILDER: &builder kixel-ai/rust2/.github/workflows/bindings.yml@" + "a" * 40 + "\n", text)
+        self.assertIn(f"ROOT: {package.RELEASE_ROOT}\n", text)
         self.assertIn('- "moq-ffi-v*"', text)
         self.assertIn("url: https://pypi.org/p/moq-ffi", text)
         self.assertIn("owner: moq-dev\n", text)
@@ -2732,6 +2735,46 @@ class SizeReport(unittest.TestCase):
     def test_refuses_a_missing_package(self):
         with self.assertRaises(SystemExit):
             package.size_report("None", ["/nonexistent/package.tgz"])
+
+
+class ReleasePin(unittest.TestCase):
+    def test_only_cuts_on_release_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*args):
+                return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+                                       *args], cwd=tmp, check=True, capture_output=True, text=True).stdout.strip()
+
+            def commit(message):
+                git("commit", "-q", "--allow-empty", "-m", message)
+                return git("rev-parse", "HEAD")
+
+            git("init", "-q", "-b", "main")
+            before = commit("before release")
+            root = commit("release created here")
+            git("branch", "release")
+            merged = commit("main, promoted")
+            unreleased = commit("main, never promoted")
+            git("switch", "-q", "release")
+            git("merge", "-q", "--no-ff", "-m", "cut", merged)
+            cut = git("rev-parse", "HEAD")
+            backport = commit("backport")
+            repo = Path(tmp).as_uri()
+            # The caller's own check, which `init` writes, as its tagged run's step runs it.
+            text = package.template(info("/src"), "Cargo.toml", root, "moq-dev/moq-swift-ffi", "moq.dev/moq-ffi")
+            step = re.search(r"name: Pinned to a release cut\n.*?run: \|\n(.*?)\n\n", text, re.S).group(1)
+            script = "set -eo pipefail\n" + textwrap.dedent(step).replace("https://github.com/kixel-ai/rust2", repo)
+            bash = shutil.which("bash")
+            for sha in (root, cut, backport, before, merged, unreleased):
+                accepted = sha in (root, cut, backport)
+                package.release_pin(repo, sha, root) if accepted else self.assertRaisesRegex(
+                    SystemExit, "no cut", package.release_pin, repo, sha, root)
+                if bash:
+                    with tempfile.TemporaryDirectory() as work:
+                        ran = subprocess.run([bash, "-c", script], cwd=work, capture_output=True, text=True,
+                                             env={**os.environ, "RUST2": sha, "ROOT": root})
+                    self.assertEqual(ran.returncode == 0, accepted, ran.stdout + ran.stderr)
+            with self.assertRaisesRegex(SystemExit, "no full commit SHA"):
+                package.release_pin(repo, cut[:12], root)
 
 
 if __name__ == "__main__":
