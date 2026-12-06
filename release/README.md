@@ -107,7 +107,9 @@ but for [`--candidate`](#plan---candidate)'s trial merge.
     does, the crate breaks now, even if every type keeps its shape and path. Positions inside an
     unordered list, a trait bound or a `where` predicate, are keyed by the trait's path and its
     arguments (using each resolved type's defining crate and module path), or by the generic they
-    bound. Reordering bounds or respelling a type through an alias keeps the same position.
+    bound. Reordering bounds or respelling a type through an alias keeps the same position. When a
+    type moves to another defining module, unmatched positions can pair by the last segments of
+    their arguments' written paths if the match is unique in both signatures.
     Each direct requirement on an exposed registry package is paired across the sides by name,
     rename, and target. Dropping a SemVer line breaks the crate even before that line has a release.
     When an unconditional declaration splits across target tables, each new target requirement must

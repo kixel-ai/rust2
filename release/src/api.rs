@@ -134,8 +134,11 @@ pub fn check(workspace: &Workspace, baselines: &Baselines, crates: &[&Crate]) ->
 					items: Vec::new(),
 				}),
 		);
-		let before = instances(&read_exposed(&published.json)?, &published.artifacts);
-		let after = instances(&read_exposed(&current.json)?, &current.artifacts);
+		let before = read_exposed(&published.json)?;
+		let mut after = read_exposed(&current.json)?;
+		rustdoc::align(&before, &mut after);
+		let before = instances(&before, &published.artifacts);
+		let after = instances(&after, &current.artifacts);
 		let mut report = dependencies(workspace, &base.krate, krate, &before, &after)?;
 		breaks.append(&mut report.breaks);
 		report.breaks = breaks;
@@ -183,7 +186,7 @@ pub fn has_api(kind: &[String]) -> bool {
 		.any(|k| matches!(k.as_str(), "lib" | "rlib" | "dylib" | "proc-macro"))
 }
 
-fn read_exposed(path: &Path) -> Result<BTreeMap<String, BTreeSet<String>>> {
+fn read_exposed(path: &Path) -> Result<rustdoc::Exposed> {
 	let text = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
 	let doc: serde_json::Value =
 		serde_json::from_slice(&text).with_context(|| format!("parsing {}", path.display()))?;
@@ -326,10 +329,10 @@ fn features(baseline: &BTreeMap<String, Vec<String>>, current: &BTreeMap<String,
 type Exposure = BTreeMap<String, BTreeMap<String, BTreeSet<Instance>>>;
 
 /// The package instances behind the artifacts each public item exposes.
-fn instances(exposed: &BTreeMap<String, BTreeSet<String>>, artifacts: &Artifacts) -> Exposure {
+fn instances(exposed: &rustdoc::Exposed, artifacts: &Artifacts) -> Exposure {
 	let mut out = Exposure::new();
-	for (item, files) in exposed {
-		for instance in files.iter().filter_map(|file| artifacts.get(file)) {
+	for (item, exposure) in exposed {
+		for instance in exposure.files.iter().filter_map(|file| artifacts.get(file)) {
 			out.entry(item.clone())
 				.or_default()
 				.entry(instance.package.clone())
