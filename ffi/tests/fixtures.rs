@@ -1365,10 +1365,7 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 		("moved from", "api_Counter_get: a handle is null"),
 		("shared moved from", "api_Gauge_into_level: a handle is null"),
 		("payload moved from", "api_awaited_poll: a future is null"),
-		(
-			"shared moved out",
-			"Gauge::into_level: a handle's value was moved out",
-		),
+		("shared moved out", "Gauge::into_level: a handle's value was moved out"),
 		("lent copied", "a lent object was copied past its call"),
 		("value", "value() of a result that holds an error"),
 		(
@@ -1383,7 +1380,10 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 		("overread", "api_tail: a reader read more than it was asked"),
 		("null view", "a view of null bytes has a length"),
 		("outlived", outlived!("Meter::count")),
-		("lent ledger", "Ledger::published: a handle is borrowed exclusively by the value Ledger::edit returned"),
+		(
+			"lent ledger",
+			"Ledger::published: a handle is borrowed exclusively by the value Ledger::edit returned",
+		),
 	] {
 		let output = native_case(&exe, Some(case), false);
 		failed(&output, &format!("C++{standard} {case}"));
@@ -2886,10 +2886,7 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 	}
 	for (case, message) in [
 		("moved", "ValueError: Counter.get: a handle's value was moved out"),
-		(
-			"boxed moved",
-			"ValueError: Node.sum: a handle's value was moved out",
-		),
+		("boxed moved", "ValueError: Node.sum: a handle's value was moved out"),
 		("lent kept", "ValueError: Counter is closed"),
 		("lent held", "Counter: a call still holds it when its lend ends"),
 		(
@@ -2898,10 +2895,7 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 		),
 		("callback threw", "api::Log::log: a call into Python raised"),
 		("foreign cancelled", "a future Rust polls raised"),
-		(
-			"outlived",
-			concat!("ValueError: ", outlived!("Meter.count")),
-		),
+		("outlived", concat!("ValueError: ", outlived!("Meter.count"))),
 		("family", "ValueError: an IPv6 address has no Rust SocketAddrV4"),
 		("ip family", "ValueError: an IPv6 address has no Rust Ipv4Addr"),
 		(
@@ -5050,10 +5044,7 @@ fn api_dart() {
 			"reader threw",
 			"a reader's seek: a call into Dart threw Bad state: a seek failed",
 		),
-		(
-			"outlived",
-			concat!("Bad state: ", outlived!("Meter.count")),
-		),
+		("outlived", concat!("Bad state: ", outlived!("Meter.count"))),
 		("isolate exited", "the Dart isolate it calls into has exited"),
 	] {
 		let output = dart_run(&exe, &[case]).output().unwrap();
