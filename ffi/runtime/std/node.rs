@@ -1631,7 +1631,8 @@ impl Home {
 				let out = unsafe { Out::new(self) };
 				let t = out.token(token as *mut c_void);
 				// A wake, waker drop, or free needs no result: one JavaScript refuses is
-				// abandoned. The binding's imports never throw, so a failure is a refusal.
+				// abandoned. The binding's imports abort the process rather than throw, as
+				// `rt.ts`'s `out` does, so a failure is a refusal.
 				// SAFETY: `out` made the value.
 				if unsafe { out.attempt(import, &[t]) }.is_err() {
 					out.refused();

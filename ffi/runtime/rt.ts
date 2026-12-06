@@ -1104,10 +1104,18 @@ export function out<T>(what: string, f: () => T): T {
 	}
 }
 
-/** What `e` says, with its stack: V8's begins with its message, which SpiderMonkey's lacks. */
+/**
+ * What `e` says, with its stack: V8's begins with its message, which SpiderMonkey's lacks.
+ * It never throws, so [out] always aborts: a stack `Error.prepareStackTrace` made no string,
+ * or a value no string shows, says so instead.
+ */
 function thrown(e: unknown): string {
-	if (!(e instanceof Error) || e.stack === undefined) return String(e);
-	return e.stack.startsWith(String(e)) ? e.stack : `${e}\n${e.stack}`;
+	try {
+		if (!(e instanceof Error) || typeof e.stack !== "string") return String(e);
+		return e.stack.startsWith(String(e)) ? e.stack : `${e}\n${e.stack}`;
+	} catch {
+		return "what no string shows";
+	}
 }
 
 /** Write a waker of `t`'s wakes at `dst`. */
