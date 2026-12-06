@@ -5650,6 +5650,27 @@ def template(info, manifest, rust2, mirror, go_module, scope=None, group=None):
     return text
 
 
+# The commit rust2's `release` branch was created at, its oldest cut: the first-parent history
+# before it is `main`'s, which no release published as it stands.
+RELEASE_ROOT = "250bf78b9bf9c4354c8f1fb9f9783c0d9ba19709"
+
+
+def release_pin(repo, sha, root=RELEASE_ROOT):
+    """Fail unless the rust2 commit `sha` is a cut on `repo`'s `release`: `root` or a commit on
+    `release`'s first-parent history after it, a promotion or backport whose std versions the
+    freeze keeps exactly as `release` publishes them, not a `main` commit a promotion merged in."""
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise SystemExit(f"{sha!r} is no full commit SHA: pin rust2 by one")
+    with tempfile.TemporaryDirectory() as tmp:
+        run("git", "-C", tmp, "init", "-q")
+        # Commits alone: the history, not its files.
+        run("git", "-C", tmp, "fetch", "-q", "--filter=tree:0", repo, "release", capture_output=True)
+        cuts = output("git", "-C", tmp, "rev-list", "--first-parent", "FETCH_HEAD", f"^{root}").split()
+    if sha != root and sha not in cuts:
+        raise SystemExit(f"rust2 {sha} is no cut on {repo}'s release branch, so a tagged build refuses it: "
+                         "pin a commit on release's first-parent history, such as its tip")
+
+
 def init(args):
     """Write .github/workflows/release-<crate>.yml into the repository holding the crate."""
     manifest = Path(args.manifest_path)
@@ -5957,6 +5978,9 @@ def main():
     for command in ("sizes", "go", "web"):
         sub.choices[command].add_argument("--size-limit-percent", type=size_limit_percent, default=100, metavar="PERCENT",
                                           help="fail past this percentage of each registry's package cap (default: 100)")
+    p = sub.add_parser("release-pin", help="fail unless a rust2 commit is a cut on its release branch")
+    p.add_argument("--repo", default="https://github.com/kixel-ai/rust2", help="the rust2 repository's URL")
+    p.add_argument("--sha", required=True, help="the full rust2 commit SHA to check")
     p = sub.add_parser("init", help="write the release workflow into the crate's repository")
     p.add_argument("--manifest-path", required=True)
     p.add_argument("--swift-mirror", required=True, metavar="OWNER/REPO",
@@ -6077,6 +6101,8 @@ def main():
         consume_flutter(args.package, args.libs, pub_name(args.package), args.check, args.native, args.device)
     elif args.command == "compare":
         compare(Path(args.native).read_bytes(), Path(args.actual).read_bytes(), "installed Swift package")
+    elif args.command == "release-pin":
+        release_pin(args.repo, args.sha)
     elif args.command == "init":
         init(args)
     elif args.command == "sizes":

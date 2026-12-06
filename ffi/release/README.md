@@ -18,14 +18,19 @@ on npm. Two halves, split where Cargo's knowledge ends:
 
 ## Adopting it
 
-From a rust2 checkout at the commit to pin, in the repository holding the crate:
+From a rust2 checkout of `release`, the commit to pin, in the repository holding the crate:
 
 ```sh
 python3 <rust2>/ffi/release/package.py init --manifest-path rs/moq-ffi/Cargo.toml --swift-mirror moq-dev/moq-swift-ffi --go-module moq.dev/moq-ffi --scope moq --maven-group dev.moq
 ```
 
 It writes `.github/workflows/release-<crate>.yml`, calling the builder at that commit, and
-refuses to overwrite a different file. `--scope` ships the crate's web package as
+refuses to overwrite a different file. A tag releases only a build pinned to a cut on rust2's
+`release` branch, a commit on its first-parent history, whose std versions are exactly what
+rust2 published: both the workflow's `pin` job, with `release`'s own `package.py release-pin`,
+and the builder's `facts` refuse any other. An untagged build takes any commit, so `init` pins
+one from `main` to try unreleased work, such as a new ABI. Move a pin forward by replacing the
+SHA, every occurrence in the file, with a newer `release` commit. `--scope` ships the crate's web package as
 `@<scope>/<crate>` and its React Native package as `@<scope>/<crate>-rn`, since one npm name
 cannot hold both a wasm32 module and a TurboModule, and `--maven-group` its Kotlin library as
 `<group>:<crate>`; without

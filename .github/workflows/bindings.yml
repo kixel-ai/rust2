@@ -182,6 +182,14 @@ jobs:
           ref: ${{ steps.identity.outputs.workflow_sha }}
           path: rust2
           persist-credentials: false
+      # A release is built only by a cut on rust2's release branch, whose std versions are
+      # exactly what rust2 published; an untagged build takes any commit, such as main's.
+      - name: Pinned to a release cut
+        if: inputs.tag != ''
+        env:
+          RUST2: ${{ steps.identity.outputs.workflow_repository }}
+          SHA: ${{ steps.identity.outputs.workflow_sha }}
+        run: python3 -I rust2/ffi/release/package.py release-pin --repo "https://github.com/$RUST2" --sha "$SHA"
       - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
         if: steps.mode.outputs.fixture == 'true'
         with:

@@ -2258,6 +2258,7 @@ class Template(unittest.TestCase):
     def test_fills_every_identity(self):
         text = package.template(info("/src"), "rs/moq-ffi/Cargo.toml", "a" * 40, "moq-dev/moq-swift-ffi", "moq.dev/moq-ffi")
         self.assertIn("uses: kixel-ai/rust2/.github/workflows/bindings.yml@" + "a" * 40, text)
+        self.assertIn("package.py release-pin --sha " + "a" * 40 + "\n", text)
         self.assertIn('- "moq-ffi-v*"', text)
         self.assertIn("url: https://pypi.org/p/moq-ffi", text)
         self.assertIn("owner: moq-dev\n", text)
@@ -2732,6 +2733,37 @@ class SizeReport(unittest.TestCase):
     def test_refuses_a_missing_package(self):
         with self.assertRaises(SystemExit):
             package.size_report("None", ["/nonexistent/package.tgz"])
+
+
+class ReleasePin(unittest.TestCase):
+    def test_only_cuts_on_release_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*args):
+                return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+                                       *args], cwd=tmp, check=True, capture_output=True, text=True).stdout.strip()
+
+            def commit(message):
+                git("commit", "-q", "--allow-empty", "-m", message)
+                return git("rev-parse", "HEAD")
+
+            git("init", "-q", "-b", "main")
+            before = commit("before release")
+            root = commit("release created here")
+            git("branch", "release")
+            merged = commit("main, promoted")
+            unreleased = commit("main, never promoted")
+            git("switch", "-q", "release")
+            git("merge", "-q", "--no-ff", "-m", "cut", merged)
+            cut = git("rev-parse", "HEAD")
+            backport = commit("backport")
+            repo = Path(tmp).as_uri()
+            for sha in (root, cut, backport):
+                package.release_pin(repo, sha, root)
+            for sha in (before, merged, unreleased):
+                with self.assertRaisesRegex(SystemExit, "no cut"):
+                    package.release_pin(repo, sha, root)
+            with self.assertRaisesRegex(SystemExit, "no full commit SHA"):
+                package.release_pin(repo, cut[:12], root)
 
 
 if __name__ == "__main__":

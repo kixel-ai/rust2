@@ -59,7 +59,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A tag releases only a build pinned to a cut on rust2's release branch, checked by that
+  # branch's own package.py, as an older builder's lacks the check; untagged, any pin builds.
+  pin:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.ref_type == 'tag'
+        with:
+          repository: kixel-ai/rust2
+          ref: release
+          path: rust2
+          sparse-checkout: ffi/release
+          persist-credentials: false
+      - if: github.ref_type == 'tag'
+        run: python3 -I rust2/ffi/release/package.py release-pin --sha @RUST2@
+
   build:
+    needs: pin
     uses: kixel-ai/rust2/.github/workflows/bindings.yml@@RUST2@
     with:
       manifest-path: @MANIFEST@
