@@ -73,8 +73,9 @@ impl Fixture {
 		write(
 			&repo.join("Cargo.toml"),
 			&format!(
-				"[workspace]\nmembers = [{}]\nresolver = \"3\"\n{root}",
-				members.join(", ")
+				"[workspace]\nmembers = [{}]\nresolver = \"3\"\n{}",
+				members.join(", "),
+				root.replace("{base}", &slashed(base))
 			),
 		);
 		for (name, version, tail) in crates {
@@ -137,10 +138,11 @@ done
 	}
 
 	/// The `alpha`, `beta`, `gamma`, `internal` workspace whose `pre-release` gate logs `gate`,
-	/// and fails once `../block` exists or runs `../gate.sh` when it exists.
+	/// and fails once `block` exists or runs `gate.sh` when it exists, both beside the repository,
+	/// from whichever checkout `run` gates.
 	fn gated() -> Self {
 		Fixture::chain_with(&format!(
-			"{ROOT}\n[workspace.metadata.release]\npre-release = [\"sh\", \"-c\", \"test ! -e ../block && {{ test ! -e ../gate.sh || sh ../gate.sh; }} && echo gate >> ../log\"]\n"
+			"{ROOT}\n[workspace.metadata.release]\npre-release = [\"sh\", \"-c\", \"test ! -e {{base}}/block && {{ test ! -e {{base}}/gate.sh || sh {{base}}/gate.sh; }} && echo gate >> {{base}}/log\"]\n"
 		))
 	}
 
@@ -1394,8 +1396,19 @@ fn run_pushes_and_publishes_a_patch_release_behind_the_gate() {
 	fixture.publish_by_hand();
 	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
 	let head = fixture.commit("fix(alpha): edge");
+	// The gate records the alpha version in the tree it checks.
+	let base = fixture.root.parent().unwrap();
+	write(
+		&base.join("gate.sh"),
+		&format!("grep -m1 '^version' alpha/Cargo.toml >> {}/seen\n", slashed(base)),
+	);
 
 	mock.run(&fixture, &[]).unwrap();
+	// Both gates check the release commit's tree, the bump included, not the branch's.
+	assert_eq!(
+		std::fs::read_to_string(base.join("seen")).unwrap(),
+		"version = \"0.1.1\"\nversion = \"0.1.1\"\n"
+	);
 	let release = origin_main(&fixture);
 	assert_eq!(fixture.git(&["rev-parse", &format!("{release}^")]).trim(), head);
 	assert_eq!(

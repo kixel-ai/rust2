@@ -163,11 +163,11 @@ impl Run<'_> {
 				.collect();
 			if self.options.dry_run {
 				eprintln!("dry run: would publish {} at {sha}", batch.join(", "));
-				self.gate()?;
+				self.gate(&self.workspace.root)?;
 				continue;
 			}
 			eprintln!("publishing {} at {sha}", batch.join(", "));
-			self.gate()?;
+			self.gate(&self.workspace.root)?;
 			publish::publish(publish::Options {
 				manifest: self.options.manifest,
 				index: self.options.index,
@@ -227,14 +227,14 @@ impl Run<'_> {
 		Ok(true)
 	}
 
-	/// Run the `pre-release` gate, if the workspace has one.
-	fn gate(&self) -> Result<()> {
+	/// Run the `pre-release` gate, if the workspace has one, in the workspace at `dir`.
+	fn gate(&self, dir: &Path) -> Result<()> {
 		let Some(gate) = &self.workspace.config.pre_release else {
 			return Ok(());
 		};
 		let status = Command::new(&gate[0])
 			.args(&gate[1..])
-			.current_dir(&self.workspace.root)
+			.current_dir(dir)
 			.stdout(Stdio::from(std::io::stderr()))
 			.status()
 			.with_context(|| format!("running pre-release {gate:?}"))?;
@@ -288,7 +288,8 @@ impl Run<'_> {
 		let mut json = serde_json::to_string_pretty(&record)?;
 		json.push('\n');
 		std::fs::write(dir.join(RECORD), json).with_context(|| format!("writing {RECORD}"))?;
-		self.gate()?;
+		// The gate checks the tree it lets through, the post-bump hook's edits included.
+		self.gate(&dir)?;
 
 		let versions: Vec<String> = record
 			.crates
@@ -348,8 +349,8 @@ impl Run<'_> {
 			)
 		})?;
 		eprintln!("pushed {sha} to {}", self.branch);
+		self.gate(&dir)?;
 		drop(checkout);
-		self.gate()?;
 		publish::publish(publish::Options {
 			manifest: self.options.manifest,
 			index: self.options.index,

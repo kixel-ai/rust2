@@ -305,7 +305,8 @@ It releases the branch checked out at `HEAD` in three steps:
    [`bump`](#bump) does, then write the record of each crate whose next version is not published,
    and commit both as `--bot` (its `noreply` email, so GitHub maps it to the account). Nothing to
    release ends the run.
-3. **Release it**, breaking bumps and first releases alike: the `pre-release` gate, a plain push
+3. **Release it**, breaking bumps and first releases alike: the `pre-release` gate, run in the
+   release commit's tree so it checks what ships, a plain push
    of the commit to the branch (never forced: if the branch moved, the push fails and the next
    run plans from its new head), the gate again, then [`publish`](#publish) at the commit. If
    publishing fails after the push, the next run finishes the batch in step 1.

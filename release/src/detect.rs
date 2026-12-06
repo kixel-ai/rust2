@@ -154,6 +154,8 @@ impl Repo<'_> {
 				"--manifest-path",
 			])
 			.arg(krate.dir.join("Cargo.toml"))
+			// The workspace's own toolchain and Cargo configuration, as `cargo metadata` read it.
+			.current_dir(self.workspace)
 			.output()
 			.context("running cargo package --list")?;
 		ensure!(
