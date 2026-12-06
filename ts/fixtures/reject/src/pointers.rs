@@ -317,7 +317,8 @@ pub fn byte_pointer_parts(a: [u8; 4], b: [[u8; 2]; 3]) -> bool {
 
 /// Pointers to arrays of one, which JS makes of its own for a value, compared.
 pub fn array_of_one(n: u32) -> bool {
-	std::ptr::eq(std::array::from_ref(&n), std::array::from_ref(&n))
+	let one = std::array::from_ref(&n);
+	std::ptr::eq(one, one)
 }
 
 /// Pointers to an array of bytes in a variable assigned again while they point there,
@@ -654,4 +655,99 @@ pub fn uninit_part_mut(words: &mut [u32]) -> u32 {
 	let pair = unsafe { wrapped.assume_init_mut() };
 	pair[0] = 99;
 	pair[1]
+}
+
+pub struct Addressed(u8);
+
+fn compare_parameters(a: *const Addressed, b: *const Addressed) -> bool {
+	std::ptr::eq(a, b)
+}
+
+pub fn compare_reassigned() -> bool {
+	let mut s = Addressed(1);
+	let before = std::ptr::from_ref(&s);
+	s = Addressed(2);
+	compare_parameters(before, std::ptr::from_ref(&s))
+}
+
+pub fn compare_arc_helper(owner: &std::sync::Arc<Addressed>) -> bool {
+	// A different helper body is refused even when this caller makes both pointers.
+	fn same(a: *const Addressed, b: *const Addressed) -> bool {
+		a == b
+	}
+	same(std::sync::Arc::as_ptr(owner), std::sync::Arc::as_ptr(owner))
+}
+
+pub fn compare_moved(s: Addressed) -> bool {
+	let before = std::ptr::from_ref(&s);
+	let t = s;
+	std::ptr::eq(before, &t)
+}
+
+pub fn compare_field_write(new: Addressed) -> bool {
+	struct Holder {
+		field: Addressed,
+	}
+	let mut s = Holder { field: Addressed(1) };
+	std::ptr::eq(&s.field, {
+		s.field = new;
+		&s.field
+	})
+}
+
+pub fn compare_stored(a: &[u8; 2]) -> bool {
+	let p: *const [u8; 2] = a;
+	std::ptr::eq(p, a)
+}
+
+pub fn compare_arc_after_make_mut(owner: &mut std::sync::Arc<(u8, u8)>) -> bool {
+	let before = std::sync::Arc::as_ptr(owner);
+	std::sync::Arc::make_mut(owner).1 ^= 1;
+	std::ptr::addr_eq(before, std::sync::Arc::as_ptr(owner))
+}
+
+pub fn compare_box_before_write() -> bool {
+	let mut slot = Box::<Addressed>::new_uninit();
+	let before = slot.as_mut_ptr();
+	let value = Box::write(slot, Addressed(1));
+	std::ptr::eq(before, &*value)
+}
+
+pub fn compare_pointer_elements(a: &[*const Addressed], b: &[*const Addressed]) -> bool {
+	a == b
+}
+
+pub fn compare_nonnull_elements(a: &[std::ptr::NonNull<Addressed>], b: &[std::ptr::NonNull<Addressed>]) -> bool {
+	a == b
+}
+
+pub fn compare_atomic(slot: &std::sync::atomic::AtomicPtr<Addressed>) -> bool {
+	let old = slot.load(std::sync::atomic::Ordering::Relaxed);
+	slot.compare_exchange(
+		old,
+		std::ptr::null_mut(),
+		std::sync::atomic::Ordering::AcqRel,
+		std::sync::atomic::Ordering::Acquire,
+	)
+	.is_ok()
+}
+
+pub fn compare_cell(a: &std::cell::Cell<Addressed>, b: &Addressed) -> bool {
+	std::ptr::eq(a.as_ptr(), b)
+}
+
+pub fn compare_unsafe_cell(a: &std::cell::UnsafeCell<Addressed>, b: &Addressed) -> bool {
+	std::ptr::eq(a.get(), b)
+}
+
+pub fn compare_waker_data(a: &std::task::Waker, b: &std::task::Waker) -> bool {
+	a.data() == b.data()
+}
+
+pub fn compare_waker_vtables(a: &std::task::Waker, b: &std::task::Waker) -> bool {
+	std::ptr::eq(a.vtable(), b.vtable())
+}
+
+pub fn compare_dangling() -> bool {
+	std::ptr::null::<()>() == std::ptr::dangling()
 }

@@ -112,6 +112,9 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 				if let ty::RawPtr(pointee, _) = lty.kind()
 					&& matches!(op, BinOp::Eq | BinOp::Ne)
 				{
+					if let Err(error) = self.check_pointer_comparison([l, r], span) {
+						return Some(error);
+					}
 					let x = self.operand(l, span, out);
 					let y = self.operand(r, span, out);
 					let same = crate::lower::pointer::compare(self.b, x, y, *pointee, span);

@@ -26,4 +26,9 @@ export function element$ref_str(self: CapacityError<string>): string {
 	return self.element;
 }
 
+export function fmt$fmt_Debug_char(_self: CapacityError<rs.char>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
+	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, "insufficient capacity")];
+	return rs.fmtWriteFmt(f, ["CapacityError: ", args3[0]]);
+}
+
 //# sourceMappingURL=errors.CapacityError.ts.map

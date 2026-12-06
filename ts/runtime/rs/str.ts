@@ -1339,7 +1339,8 @@ export function arrayStringTryPush(s: RsString, c: char): boolean {
 /** `ArrayString::push_str`, which panics on overflow. */
 export function arrayStringPushStr(s: RsString, text: string, at?: Location): void {
 	if (!arrayStringTryPushStr(s, text)) {
-		panic("called `Result::unwrap()` on an `Err` value: CapacityError: insufficient capacity", at, true);
+		const error = fmtOwned("CapacityError: insufficient capacity", (value, f) => f.out.writeStr(value));
+		panicFmt(["called `Result::unwrap()` on an `Err` value", ": ", error], at);
 	}
 }
 
@@ -1675,9 +1676,9 @@ export function stringPop(s: RsString): char | undefined {
 }
 
 /** `String::remove`: the char at byte `i`. */
-export function stringRemove(s: RsString, i: usize, at?: Location): char {
+export function stringRemove(s: RsString, i: usize, at?: Location, indexAt = at): char {
 	const pos = unitAt(s.v, 0, 0, i);
-	if (pos < 0) sliceFailed(s.v, i, s.len, at);
+	if (pos < 0) sliceFailed(s.v, i, s.len, indexAt);
 	if (pos === s.v.length) panic("cannot remove a char from the end of a string", at);
 	const c = s.v.codePointAt(pos) as char;
 	s.v = s.v.slice(0, pos) + s.v.slice(pos + (c > 0xffff ? 2 : 1));

@@ -18,10 +18,6 @@ export function copy$Option_model_Guard(v: Guard.Guard | undefined): Guard.Guard
 	return v === undefined ? v : copy$model_Guard(v);
 }
 
-export function copy$Option_tuple2_ptr_unit_ptr_task_RawWakerVTable(v: [rs.Place<undefined>, rs.WakerVTable] | undefined): [rs.Place<undefined>, rs.WakerVTable] | undefined {
-	return v === undefined ? v : copy$tuple2_ptr_unit_ptr_task_RawWakerVTable(v);
-}
-
 export function copy$array_u32(v: rs.u32[]): rs.u32[] {
 	return v.slice();
 }
@@ -40,10 +36,6 @@ export function copy$model_Guard(v: Guard.Guard): Guard.Guard {
 
 export function copy$model_Tally(v: Tally.Tally): Tally.Tally {
 	return { n: v.n };
-}
-
-export function copy$tuple2_ptr_unit_ptr_task_RawWakerVTable(v: [rs.Place<undefined>, rs.WakerVTable]): [rs.Place<undefined>, rs.WakerVTable] {
-	return [v[0], v[1]];
 }
 
 export function drop$Option_Result_boxed_Box_model_Guard_boxed_Box_dyn_Any(_1: rs.Result<Guard.Guard, Any.Any> | undefined): void {

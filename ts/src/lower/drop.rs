@@ -579,9 +579,10 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 				Std::LazyCell | Std::LazyLock => ("lazyDrop", vec![value, each(self, 0)?, each(self, 1)?]),
 				// Its own `BuildHasher` last, which the runtime drops first, as hashbrown's field.
 				Std::HashMap => ("hashDrop", vec![value, each(self, 0)?, each(self, 1)?, each(self, 2)?]),
-				Std::LinkedHashMap | Std::LruCache => {
-					("linkedHashDrop", vec![value, each(self, 0)?, each(self, 1)?, each(self, 2)?])
-				}
+				Std::LinkedHashMap | Std::LruCache => (
+					"linkedHashDrop",
+					vec![value, each(self, 0)?, each(self, 1)?, each(self, 2)?],
+				),
 				Std::LinkedHashSet => (
 					"linkedHashDrop",
 					vec![value, each(self, 0)?, Expr::undefined(), each(self, 1)?],

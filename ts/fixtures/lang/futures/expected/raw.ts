@@ -3,7 +3,7 @@
 import * as rs from "./rs.ts";
 import { copy$task_RawWakerVTable, drop$tuple2_task_Waker_task_Waker } from "./lib.ts";
 import { unwrapOr$1fr498u as option_unwrapOr$1fr498u } from "./core/option.ts";
-import { eq$1ohvggu as wake_eq$1ohvggu, eq$1obrnmy as wake_eq$1obrnmy } from "./core/task/wake.ts";
+import { eq$1obrnmy as wake_eq$1obrnmy } from "./core/task/wake.ts";
 import * as Counter from "./raw.Counter.ts";
 import * as Yields from "./raw.Yields.ts";
 import { set$0kmoo2q, get$1htgqdl, take$1snv7rd } from "./std/thread/local.ts";
@@ -457,64 +457,55 @@ export function vtables(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _57: boolean = rs.willWake(wl, wr);
 		const _56: rs.u8 = _57 ? 1 : 0;
 		rs.byteVecPush(out, _56);
-		const _65: rs.Place<undefined> = dataOf(byte);
-		const _64: rs.RawWaker = { data: _65, vtable: l };
-		const _69: rs.u8 = byte >> 1;
-		const _68: rs.Place<undefined> = dataOf(_69);
-		const _67: rs.RawWaker = { data: _68, vtable: r };
-		const _62: boolean = wake_eq$1ohvggu(_64, _67);
-		const _61: rs.u8 = _62 ? 1 : 0;
-		rs.byteVecPush(out, _61);
 	}
 	const copy: rs.WakerVTable = copy$task_RawWakerVTable(A);
-	const _77: rs.Place<undefined> = rs.NULL;
-	const raw: rs.RawWaker = { data: _77, vtable: A };
 	const iterS2: Uint8Array = rs.byteSliceView(data);
 	for (const byte2 of iterS2) {
-		const _88: rs.u8 = rs.u8Rem(byte2, 4);
-		const _87: rs.usize = _88 as rs.usize;
-		if (!(_87 < 4)) {
-			rs.panic("index out of bounds: the len is " + 4 + " but the index is " + _87);
+		const _73: rs.u8 = rs.u8Rem(byte2, 4);
+		const _72: rs.usize = _73 as rs.usize;
+		if (!(_72 < 4)) {
+			rs.panic("index out of bounds: the len is " + 4 + " but the index is " + _72);
 		}
-		replace(copy, tables[_87]);
+		replace(copy, tables[_72]);
+		const _78: boolean = wake_eq$1obrnmy(copy, B);
+		const _77: rs.u8 = _78 ? 1 : 0;
+		rs.byteVecPush(out, _77);
+		const _82: rs.Place<undefined> = rs.NULL;
+		const raw: rs.RawWaker = { data: _82, vtable: A };
 		replaceRaw(raw, byte2);
-		const _95: boolean = wake_eq$1obrnmy(copy, B);
-		const _94: rs.u8 = _95 ? 1 : 0;
-		rs.byteVecPush(out, _94);
-		const _104: rs.Place<undefined> = dataOf(byte2);
-		const _103: rs.RawWaker = { data: _104, vtable: B };
-		const _100: boolean = wake_eq$1ohvggu(raw, _103);
-		const _99: rs.u8 = _100 ? 1 : 0;
-		rs.byteVecPush(out, _99);
+		const _89: rs.RawWaker = raw;
+		const _88: rs.Waker = rs.wakerFromRaw(_89);
+		_88.wakeByRef();
+		_88[Symbol.dispose]();
 	}
-	const _108: boolean = wake_eq$1obrnmy(A, A_AGAIN);
-	const _107: rs.u8 = _108 ? 1 : 0;
-	rs.byteVecPush(out, _107);
+	const _92: boolean = wake_eq$1obrnmy(A, A_AGAIN);
+	const _91: rs.u8 = _92 ? 1 : 0;
+	rs.byteVecPush(out, _91);
 	const noop: rs.Waker = rs.NOOP_WAKER;
-	const _115: rs.WakerVTable = noop.vtable;
-	const _117: rs.Waker = rs.NOOP_WAKER;
-	const _116: rs.WakerVTable = _117.vtable;
-	const _114: boolean = wake_eq$1obrnmy(_115, _116);
-	const _113: rs.u8 = _114 ? 1 : 0;
-	rs.byteVecPush(out, _113);
-	const _121: rs.WakerVTable = noop.vtable;
-	const _120: boolean = wake_eq$1obrnmy(_121, A);
+	const _99: rs.WakerVTable = noop.vtable;
+	const _101: rs.Waker = rs.NOOP_WAKER;
+	const _100: rs.WakerVTable = _101.vtable;
+	const _98: boolean = wake_eq$1obrnmy(_99, _100);
+	const _97: rs.u8 = _98 ? 1 : 0;
+	rs.byteVecPush(out, _97);
+	const _105: rs.WakerVTable = noop.vtable;
+	const _104: boolean = wake_eq$1obrnmy(_105, A);
+	const _103: rs.u8 = _104 ? 1 : 0;
+	rs.byteVecPush(out, _103);
+	const _110: rs.Place<undefined> = noop.data as rs.Place<undefined>;
+	const _109: boolean = _110 === rs.NULL;
+	const _108: rs.u8 = _109 ? 1 : 0;
+	rs.byteVecPush(out, _108);
+	const _113: rs.Place<undefined> = noop.data as rs.Place<undefined>;
+	const _114: rs.WakerVTable = noop.vtable;
+	const _112: rs.Waker = new rs.VTableWaker(_113, _114);
+	const borrowed: rs.Waker = _112;
+	const _116: rs.Waker = borrowed;
+	_116.wakeByRef();
+	const _121: rs.Waker = borrowed;
+	const _120: boolean = rs.willWake(_121, noop);
 	const _119: rs.u8 = _120 ? 1 : 0;
 	rs.byteVecPush(out, _119);
-	const _126: rs.Place<undefined> = noop.data as rs.Place<undefined>;
-	const _125: boolean = _126 === rs.NULL;
-	const _124: rs.u8 = _125 ? 1 : 0;
-	rs.byteVecPush(out, _124);
-	const _129: rs.Place<undefined> = noop.data as rs.Place<undefined>;
-	const _130: rs.WakerVTable = noop.vtable;
-	const _128: rs.Waker = new rs.VTableWaker(_129, _130);
-	const borrowed: rs.Waker = _128;
-	const _132: rs.Waker = borrowed;
-	_132.wakeByRef();
-	const _137: rs.Waker = borrowed;
-	const _136: boolean = rs.willWake(_137, noop);
-	const _135: rs.u8 = _136 ? 1 : 0;
-	rs.byteVecPush(out, _135);
 }
 
 /** Write `by`'s functions over `table`'s. */
@@ -542,60 +533,51 @@ export function arcs(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _14: Counter.Counter = { _0: new rs.Atomic(0) };
 	const _13: rs.Arc<Counter.Counter> = new rs.Arc(_14);
 	const other: rs.RawWaker = rs.arcRawWaker(_13, Counter.wake$task_Wake as (a0: rs.Arc<Counter.Counter>) => undefined, (arc3: rs.Arc<Counter.Counter>) => arc3[Symbol.dispose]());
-	const _22: rs.Place<undefined> = from.data as rs.Place<undefined>;
-	const _24: rs.WakerVTable = from.vtable;
-	const _21: rs.RawWaker = { data: _22, vtable: _24 };
-	const _18: boolean = wake_eq$1ohvggu(raw, _21);
-	const _17: rs.u8 = _18 ? 1 : 0;
-	rs.byteVecPush(out, _17);
-	const _28: boolean = wake_eq$1ohvggu(raw, other);
-	const _27: rs.u8 = _28 ? 1 : 0;
-	rs.byteVecPush(out, _27);
 	const w: rs.Waker = rs.wakerFromRaw(raw);
-	const _34: boolean = rs.willWake(w, from);
-	const _33: rs.u8 = _34 ? 1 : 0;
-	rs.byteVecPush(out, _33);
-	const _40: rs.WakerVTable = w.vtable;
-	const _42: rs.WakerVTable = from.vtable;
-	const _39: boolean = wake_eq$1obrnmy(_40, _42);
-	const _38: rs.u8 = _39 ? 1 : 0;
+	const _19: boolean = rs.willWake(w, from);
+	const _18: rs.u8 = _19 ? 1 : 0;
+	rs.byteVecPush(out, _18);
+	const _25: rs.WakerVTable = w.vtable;
+	const _27: rs.WakerVTable = from.vtable;
+	const _24: boolean = wake_eq$1obrnmy(_25, _27);
+	const _23: rs.u8 = _24 ? 1 : 0;
+	rs.byteVecPush(out, _23);
+	const _32: rs.WakerVTable = w.vtable;
+	const _31: boolean = wake_eq$1obrnmy(_32, A);
+	const _30: rs.u8 = _31 ? 1 : 0;
+	rs.byteVecPush(out, _30);
+	const _36: rs.Waker = rs.wakerFromRaw(other);
+	_36[Symbol.dispose]();
+	const _38: rs.u8 = count.strong & 0xff;
 	rs.byteVecPush(out, _38);
-	const _47: rs.WakerVTable = w.vtable;
-	const _46: boolean = wake_eq$1obrnmy(_47, A);
-	const _45: rs.u8 = _46 ? 1 : 0;
-	rs.byteVecPush(out, _45);
-	const _51: rs.Waker = rs.wakerFromRaw(other);
-	_51[Symbol.dispose]();
-	const _53: rs.u8 = count.strong & 0xff;
-	rs.byteVecPush(out, _53);
 	const iterS: Uint8Array = rs.byteSliceView(data);
-	for (const _58 of iterS) {
-		const _63: rs.u8 = rs.u8Rem(_58, 4);
-		if (_63 === 0) {
+	for (const _43 of iterS) {
+		const _48: rs.u8 = rs.u8Rem(_43, 4);
+		if (_48 === 0) {
 			w.wakeByRef();
-		} else if (_63 === 1) {
-			const _66: rs.Waker = w.clone();
-			_66.wake();
-		} else if (_63 === 2) {
-			const _68: rs.Waker = w.clone();
-			_68[Symbol.dispose]();
+		} else if (_48 === 1) {
+			const _51: rs.Waker = w.clone();
+			_51.wake();
+		} else if (_48 === 2) {
+			const _53: rs.Waker = w.clone();
+			_53[Symbol.dispose]();
 		} else {
-			const _74: rs.Place<undefined> = w.data as rs.Place<undefined>;
-			const _76: rs.WakerVTable = w.vtable;
-			const _73: rs.Waker = new rs.VTableWaker(_74, _76);
-			const _72: rs.Waker = _73;
-			const _70: rs.Waker = _72;
-			_70.wakeByRef();
+			const _59: rs.Place<undefined> = w.data as rs.Place<undefined>;
+			const _61: rs.WakerVTable = w.vtable;
+			const _58: rs.Waker = new rs.VTableWaker(_59, _61);
+			const _57: rs.Waker = _58;
+			const _55: rs.Waker = _57;
+			_55.wakeByRef();
 		}
-		const _79: rs.u8 = count.strong & 0xff;
-		rs.byteVecPush(out, _79);
+		const _64: rs.u8 = count.strong & 0xff;
+		rs.byteVecPush(out, _64);
 	}
-	const _83: [rs.Waker, rs.Waker] = [w, from];
-	drop$tuple2_task_Waker_task_Waker(_83);
-	const _88: Counter.Counter = count.value;
-	const _86: rs.u8 = rs.atomicLoad(_88._0, 0);
-	const _85: Uint8Array = Uint8Array.of(_86, count.strong & 0xff);
-	rs.iterExtendBytes(out, rs.iterSlice(_85), undefined, true);
+	const _68: [rs.Waker, rs.Waker] = [w, from];
+	drop$tuple2_task_Waker_task_Waker(_68);
+	const _73: Counter.Counter = count.value;
+	const _71: rs.u8 = rs.atomicLoad(_73._0, 0);
+	const _70: Uint8Array = Uint8Array.of(_71, count.strong & 0xff);
+	rs.iterExtendBytes(out, rs.iterSlice(_70), undefined, true);
 	count[Symbol.dispose]();
 }
 

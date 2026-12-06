@@ -75,14 +75,14 @@ export function strings(data: rs.ByteSlice, out: rs.ByteVec): void {
 				const _64: rs.usize = rs.usizeRem(_65, ends.items.length);
 				const at = rs.idx(ends.items, _64);
 				const _61: rs.usize = ends.items[at];
-				rs.stringTruncate(_60, _61, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrayvec-0.7.8/src/array_string.rs", line: 343, col: 13 });
+				rs.stringTruncate(_60, _61, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrayvec-0.7.9/src/array_string.rs", line: 340, col: 13 });
 				break b2;
 			}
 			if (_23 === 4) {
 				const _73: rs.String = s;
 				if (!(_73.len === 0)) {
 					const _79: rs.String = s;
-					const _78: rs.char = rs.stringRemove(_79, 0, undefined);
+					const _78: rs.char = rs.stringRemove(_79, 0, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrayvec-0.7.9/src/array_string.rs", line: 371, col: 21 }, { file: "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f/arrayvec-0.7.9/src/array_string.rs", line: 369, col: 28 });
 					const _77: rs.u32 = _78 as rs.u32;
 					const _74: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(_77).reverse());
 					rs.byteVecExtendFromSlice(out, _74);
@@ -112,7 +112,7 @@ export function strings(data: rs.ByteSlice, out: rs.ByteVec): void {
 						const _98: Uint8Array = rs.bytes(4);
 						const _96: rs.ByteSlice = rs.byteSliceFrom(_98);
 						const _95: rs.Place<string> = rs.charEncodeUtf8(c, _96);
-						rs.arrayStringPushStr(_93, _95.v, { file: "ts/fixtures/stock/src/fixed.rs", line: 37, col: 62 });
+						rs.arrayStringPushStr(_93, _95.v, { file: "ts/fixtures/stock/src/fixed.rs", line: 36, col: 62 });
 						break b2;
 					}
 				}
@@ -133,6 +133,39 @@ export function strings(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _113: string = _114.v;
 	const _112: rs.ByteSlice = rs.stringAsBytes(_113);
 	rs.byteVecExtendFromSlice(out, _112);
+}
+
+/** Copies of the inline buffer accept independent edits, even when their UTF-8 widths differ. */
+export function copies(data: rs.ByteSlice, out: rs.ByteVec): void {
+	const original: rs.String = copy$arrayvec_ArrayString_12(rs.arrayStringNew(12));
+	const _6: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _5: rs.Iter<rs.u8> = rs.iterTake(_6, 2);
+	const iter: rs.Iter<rs.u8> = _5;
+	while (true) {
+		const _8: rs.u8 | rs.Done = iter.next();
+		if (_8 === rs.DONE) {
+			break;
+		}
+		const b: rs.u8 = _8;
+		const _17: rs.usize = rs.usizeRem(b as rs.usize, rs.sliceFrom([47, 97, 233, 2048, 128512]).length);
+		if (!(_17 < 5)) {
+			rs.panic("index out of bounds: the len is " + 5 + " but the index is " + _17);
+		}
+		const payload = [47, 97, 233, 2048, 128512][_17];
+		const _13: rs.Result<undefined, CapacityError.CapacityError<rs.char>> = rs.arrayStringTryPush(original, payload) ? rs.OK : rs.Err(CapacityError.new$char(payload));
+		rs.resultUnwrap(_13, (value: CapacityError.CapacityError<rs.char>, f: rs.Formatter) => CapacityError.fmt$fmt_Debug_char(value, f));
+	}
+	const copy: rs.String = copy$arrayvec_ArrayString_12(original);
+	rs.arrayStringPushStr(original, "é", { file: "ts/fixtures/stock/src/fixed.rs", line: 51, col: 14 });
+	rs.arrayStringPushStr(copy, "😀", { file: "ts/fixtures/stock/src/fixed.rs", line: 52, col: 10 });
+	const _32: rs.u8 = original.len & 0xff;
+	rs.byteVecPush(out, _32);
+	const _37: string = original.v;
+	const _36: rs.ByteSlice = rs.stringAsBytes(_37);
+	rs.byteVecExtendFromSlice(out, _36);
+	const _41: string = copy.v;
+	const _40: rs.ByteSlice = rs.stringAsBytes(_41);
+	rs.byteVecExtendFromSlice(out, _40);
 }
 
 //# sourceMappingURL=fixed.ts.map

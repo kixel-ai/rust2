@@ -15,6 +15,13 @@ export function isSomeAnd$092to45(self: Guard.Guard | undefined, f: (a0: Guard.G
 	return f(x);
 }
 
+export function isSomeAnd$1968h0f(self: rs.Waker | undefined, f: (a0: rs.Waker) => boolean): boolean {
+	if (self === undefined) {
+		return false;
+	}
+	return f(self);
+}
+
 export function unwrapOr$0v6ziq2(self: Guard.Guard | undefined, default_: Guard.Guard): Guard.Guard {
 	let _0!: Guard.Guard;
 	let _5: boolean = false;

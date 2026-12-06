@@ -1131,9 +1131,7 @@ pub(super) fn hashlink<'tcx>(
 	let value = if set { tcx.types.unit } else { arg(coll, 1) };
 	let place = b.t.needs_place(value);
 	let flag = |on: bool| Expr::lit(on.to_string());
-	let droppers = |b: &mut Body<'_, '_, 'tcx>| {
-		vec![b.t.dropper(key, span), b.t.dropper(value, span)]
-	};
+	let droppers = |b: &mut Body<'_, '_, 'tcx>| vec![b.t.dropper(key, span), b.t.dropper(value, span)];
 	if matches!(name, "remove" | "to_back") {
 		let by = b.t.sig(call.def_id, call.args).inputs().get(1)?.builtin_deref(true)?;
 		let lookup = args.get_mut(1)?;
@@ -1143,7 +1141,10 @@ pub(super) fn hashlink<'tcx>(
 			let text = std::mem::replace(lookup, Expr::undefined());
 			*lookup = Expr::New(Box::new(Expr::Rs("Arc".into())), vec![text]);
 		} else if !same_key(b, key, by) || text_key(b, key, by) {
-			return Some(b.err(span, format!("`{owner}::{name}` of `{coll}` by `{by}`, which is not supported yet")));
+			return Some(b.err(
+				span,
+				format!("`{owner}::{name}` of `{coll}` by `{by}`, which is not supported yet"),
+			));
 		}
 	}
 	let runtime = match (owner, name) {
@@ -1167,7 +1168,11 @@ pub(super) fn hashlink<'tcx>(
 		}
 		("LinkedHashSet", "insert" | "remove") => {
 			args.push(b.t.dropper(key, span));
-			if name == "insert" { "linkedHashSetInsert" } else { "linkedHashSetRemove" }
+			if name == "insert" {
+				"linkedHashSetInsert"
+			} else {
+				"linkedHashSetRemove"
+			}
 		}
 		("LinkedHashMap" | "LruCache", "insert" | "insert_front") => {
 			args.push(flag(name == "insert_front"));
@@ -1184,7 +1189,11 @@ pub(super) fn hashlink<'tcx>(
 		("LinkedHashMap", "to_back") => "linkedHashToBackValue",
 		("LinkedHashMap", "pop_back" | "pop_front" | "front" | "back") => {
 			args.push(flag(matches!(name, "pop_back" | "back")));
-			if name.starts_with("pop_") { "linkedHashPop" } else { "linkedHashEnd" }
+			if name.starts_with("pop_") {
+				"linkedHashPop"
+			} else {
+				"linkedHashEnd"
+			}
 		}
 		("LinkedHashMap", "retain") => {
 			args.push(flag(place));
@@ -3297,10 +3306,7 @@ pub(crate) fn eq_fn<'tcx>(b: &mut Body<'_, '_, 'tcx>, ty: Ty<'tcx>, span: Span) 
 			let fns = tys.iter().map(|t| eq_fn(b, t, span)).collect();
 			Expr::rs("eqTuple", vec![Expr::Array(fns)])
 		}
-		_ if let Some(pointee) = raw_pointee(tcx, ty) => match b.t.incomparable(pointee) {
-			Some(why) => b.err(span, why),
-			None => b.t.same_fn(pointee).unwrap_or_else(|| Expr::Rs("same".into())),
-		},
+		_ if raw_pointee(tcx, ty).is_some() => b.err(span, super::pointer::FRESH_COMPARISON),
 		ty::Adt(..) if let Some(inner) = option_of(b, ty) => match eq_fn(b, inner, span) {
 			// `None` is no value of `inner`, so `===` tells it from each.
 			Expr::Rs(same) if same == "same" => Expr::Rs(same),

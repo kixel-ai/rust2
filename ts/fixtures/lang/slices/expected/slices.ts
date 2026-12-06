@@ -5377,9 +5377,9 @@ export function arrayParts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): vo
 		const pointer5 = rs.cellArray(cell, rs.sliceFrom);
 		rs.sliceSet(pointer5, _95(rs.sliceToArray(pointer5)));
 		const pointer6 = rs.cellArray(cell, rs.sliceFrom);
-		rs.sliceSet(pointer6, ((_216: rs.u32[]): rs.u32[] => {
-			const x3: rs.u32 = _216[0];
-			const y3: rs.u32 = _216[1];
+		rs.sliceSet(pointer6, ((_215: rs.u32[]): rs.u32[] => {
+			const x3: rs.u32 = _215[0];
+			const y3: rs.u32 = _215[1];
 			return [y3, x3];
 		})(rs.sliceToArray(pointer6)));
 		const value2 = Array.from({ length: 2 }, (): rs.u32 => {
@@ -5471,74 +5471,69 @@ export function arrayParts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): vo
 		});
 		rs.iterExtendBytes(out, _183, undefined, true);
 		const _191: [rs.u8, rs.u8] = [n & 0xff, 1];
-		const pinned: [rs.u8, rs.u8] = _191;
-		const at: [rs.u8, rs.u8] = pinned;
-		const _197: [rs.u8, rs.u8][][] = [[pinned]];
-		const boxes: rs.Cell<[rs.u8, rs.u8][][]> = new rs.Cell(_197);
-		const _205: [rs.u8, rs.u8] = [2, n & 0xff];
-		const _202: [rs.u8, rs.u8][][] = [[_205]];
+		const _194: [rs.u8, rs.u8][][] = [[_191]];
+		const boxes: rs.Cell<[rs.u8, rs.u8][][]> = new rs.Cell(_194);
+		const _202: [rs.u8, rs.u8] = [2, n & 0xff];
+		const _199: [rs.u8, rs.u8][][] = [[_202]];
 		const pointer3 = rs.cellArray(boxes, rs.arraySliceOf(rs.sliceFrom));
 		const old8 = rs.arraySliceCopy(pointer3, rs.objectCopy);
-		rs.arraySliceSet(pointer3, _202);
+		rs.arraySliceSet(pointer3, _199);
 		const old6: [rs.u8, rs.u8] = old8[0][0];
-		const _211: [rs.u8, rs.u8] = old6;
-		const _210: boolean = at === _211;
-		const _209: rs.u8 = _210 ? 1 : 0;
-		const _208: Uint8Array = Uint8Array.of(_209, old6[0]);
-		rs.iterExtendBytes(out, rs.iterSlice(_208), undefined, true);
+		const _205: rs.u8 = old6[0];
+		rs.byteVecPush(out, _205);
 	} else {
 		const slice = rs.sliceFrom(words.items);
-		const _221: rs.Slice<rs.u32> = rs.sliceRange(slice, 1);
-		const _220: [rs.Slice<rs.u32>, rs.Slice<rs.u32>] | undefined = rs.sliceSplitAtChecked(_221, 2);
-		const _219: [rs.Slice<rs.u32>, rs.Slice<rs.u32>] = rs.optionUnwrap(_220);
-		rs.idx(_219[1], 0);
-		_219[1].data[_219[1].start + 0] = n;
-		kept.v = _219[0];
-		const _229: rs.Place<rs.Slice<rs.u32>> | undefined = kept.v === undefined ? undefined : rs.place<rs.Slice<rs.u32>>(() => kept.v as rs.Slice<rs.u32>, (value) => kept.v = value);
-		if (_229 !== undefined) {
-			const _233: rs.u32 = rs.u32Add(n, 1);
-			const _278: rs.Slice<rs.u32> = _229.v;
-			_278.data[_278.start + 0] = _233;
+		const _212: rs.Slice<rs.u32> = rs.sliceRange(slice, 1);
+		const _211: [rs.Slice<rs.u32>, rs.Slice<rs.u32>] | undefined = rs.sliceSplitAtChecked(_212, 2);
+		const _210: [rs.Slice<rs.u32>, rs.Slice<rs.u32>] = rs.optionUnwrap(_211);
+		rs.idx(_210[1], 0);
+		_210[1].data[_210[1].start + 0] = n;
+		kept.v = _210[0];
+		const _220: rs.Place<rs.Slice<rs.u32>> | undefined = kept.v === undefined ? undefined : rs.place<rs.Slice<rs.u32>>(() => kept.v as rs.Slice<rs.u32>, (value) => kept.v = value);
+		if (_220 !== undefined) {
+			const _224: rs.u32 = rs.u32Add(n, 1);
+			const _269: rs.Slice<rs.u32> = _220.v;
+			_269.data[_269.start + 0] = _224;
 		}
-		const _237: rs.Slice<rs.u32> | undefined = kept.v;
-		const _238: (a0: rs.Slice<rs.u32>) => undefined = (a4: rs.Slice<rs.u32>): undefined => {
+		const _228: rs.Slice<rs.u32> | undefined = kept.v;
+		const _229: (a0: rs.Slice<rs.u32>) => undefined = (a4: rs.Slice<rs.u32>): undefined => {
 			const _4: rs.u32 = rs.u32Add(n, 2);
 			a4.data[a4.start + 1] = _4;
 		};
-		option_map$0cigbgc(_237, _238);
+		option_map$0cigbgc(_228, _229);
 		const v: rs.Vec<rs.Slice<rs.u32>> = new rs.Vec();
-		const _244: rs.Slice<rs.u32> = rs.sliceFrom(words.items);
-		const _243: [rs.Slice<rs.u32>, rs.Slice<rs.u32>] = rs.sliceSplitAt(_244, 2);
-		const _249: rs.Slice<rs.u32> | undefined = rs.sliceGetRange(_243[1], 0, 2);
-		const _248: rs.Slice<rs.u32> = rs.optionUnwrap(_249);
-		v.items.push(_248);
-		const _253: rs.Slice<rs.u32> | undefined = rs.sliceGetRange(_243[0], 0, 2);
-		const _252: rs.Slice<rs.u32> = rs.optionUnwrap(_253);
-		v.items.push(_252);
-		const _255: rs.Vec<rs.Slice<rs.u32>> = v;
-		const iterS: rs.Slice<rs.u32>[] = _255.items;
-		for (const _262 of iterS) {
-			rs.sliceSwap(_262, 0, 1);
+		const _235: rs.Slice<rs.u32> = rs.sliceFrom(words.items);
+		const _234: [rs.Slice<rs.u32>, rs.Slice<rs.u32>] = rs.sliceSplitAt(_235, 2);
+		const _240: rs.Slice<rs.u32> | undefined = rs.sliceGetRange(_234[1], 0, 2);
+		const _239: rs.Slice<rs.u32> = rs.optionUnwrap(_240);
+		v.items.push(_239);
+		const _244: rs.Slice<rs.u32> | undefined = rs.sliceGetRange(_234[0], 0, 2);
+		const _243: rs.Slice<rs.u32> = rs.optionUnwrap(_244);
+		v.items.push(_243);
+		const _246: rs.Vec<rs.Slice<rs.u32>> = v;
+		const iterS: rs.Slice<rs.u32>[] = _246.items;
+		for (const _253 of iterS) {
+			rs.sliceSwap(_253, 0, 1);
 		}
 	}
-	const _264: rs.Slice<rs.u32> = rs.sliceFrom(words.items);
-	putWords(_264, out);
-	const _270: rs.Slice<rs.String> = rs.sliceFrom(names.items);
-	const _269: rs.Iter<rs.String> = rs.iterSlice(rs.sliceItems(_270));
-	const _268: rs.Iter<rs.usize> = rs.iterMap(_269, (a04: rs.String): rs.usize => {
+	const _255: rs.Slice<rs.u32> = rs.sliceFrom(words.items);
+	putWords(_255, out);
+	const _261: rs.Slice<rs.String> = rs.sliceFrom(names.items);
+	const _260: rs.Iter<rs.String> = rs.iterSlice(rs.sliceItems(_261));
+	const _259: rs.Iter<rs.usize> = rs.iterMap(_260, (a04: rs.String): rs.usize => {
 		return a04.len;
 	});
-	const _267: rs.Iter<rs.u8> = rs.iterMap(_268, (l3: rs.usize): rs.u8 => {
+	const _258: rs.Iter<rs.u8> = rs.iterMap(_259, (l3: rs.usize): rs.u8 => {
 		return l3 & 0xff;
 	});
-	rs.iterExtendBytes(out, _267, undefined, true);
-	const _276: rs.ArraySlice<rs.Slice<rs.u32>> = rs.arraySliceFrom(rows.items, rs.sliceFrom);
-	const _275: rs.Iter<rs.Slice<rs.u32>> = rs.arraySliceIter(_276);
-	const _274: rs.Iter<rs.u32> = rs.iterFlatten(_275, (value: rs.Slice<rs.u32>) => rs.iterSlice(rs.sliceItems(value)), true, 2);
-	const _273: rs.Iter<rs.u8> = rs.iterMap(_274, (_217: rs.u32): rs.u8 => {
-		return _217 & 0xff;
+	rs.iterExtendBytes(out, _258, undefined, true);
+	const _267: rs.ArraySlice<rs.Slice<rs.u32>> = rs.arraySliceFrom(rows.items, rs.sliceFrom);
+	const _266: rs.Iter<rs.Slice<rs.u32>> = rs.arraySliceIter(_267);
+	const _265: rs.Iter<rs.u32> = rs.iterFlatten(_266, (value: rs.Slice<rs.u32>) => rs.iterSlice(rs.sliceItems(value)), true, 2);
+	const _264: rs.Iter<rs.u8> = rs.iterMap(_265, (_219: rs.u32): rs.u8 => {
+		return _219 & 0xff;
 	});
-	rs.iterExtendBytes(out, _273, undefined, true);
+	rs.iterExtendBytes(out, _264, undefined, true);
 }
 
 //# sourceMappingURL=slices.ts.map

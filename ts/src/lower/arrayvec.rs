@@ -68,9 +68,17 @@ pub(crate) fn call<'tcx>(
 				let empty = Expr::rs("arrayStringNew", vec![capacity(b, result.type_at(0))]);
 				let value = b.spill(empty, "text", out);
 				let fits = Expr::rs("arrayStringTryPushStr", vec![value.clone(), payload]);
-				return Some(Expr::Cond(Box::new(fits), Box::new(Expr::rs("Ok", vec![value])), Box::new(error)));
+				return Some(Expr::Cond(
+					Box::new(fits),
+					Box::new(Expr::rs("Ok", vec![value])),
+					Box::new(error),
+				));
 			}
-			let f = if name == "try_push" { "arrayStringTryPush" } else { "arrayStringTryPushStr" };
+			let f = if name == "try_push" {
+				"arrayStringTryPush"
+			} else {
+				"arrayStringTryPushStr"
+			};
 			args.push(payload);
 			Some(Expr::Cond(
 				Box::new(Expr::rs(f, args)),
@@ -92,8 +100,18 @@ pub(crate) fn call<'tcx>(
 		("ArrayString", "pop") => rs("stringPop", args),
 		("ArrayString", "clear") => rs("stringClear", args),
 		("ArrayString", "truncate" | "remove") => {
-			args.push(super::caller::own_panic(tcx, call.def_id).unwrap_or_else(Expr::undefined));
-			rs(if name == "truncate" { "stringTruncate" } else { "stringRemove" }, args)
+			let Some(at) = super::caller::own_panic(tcx, call.def_id) else {
+				return Some(b.err(span, format!("cannot locate the panic in `ArrayString::{name}`")));
+			};
+			args.push(at);
+			if name == "truncate" {
+				return rs("stringTruncate", args);
+			}
+			let Some(index_at) = super::caller::own_index(tcx, call.def_id) else {
+				return Some(b.err(span, "cannot locate the indexing in `ArrayString::remove`"));
+			};
+			args.push(index_at);
+			rs("stringRemove", args)
 		}
 		_ => None,
 	}

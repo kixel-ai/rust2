@@ -110,7 +110,7 @@ crate translation reaches is refused, and so are two versions of one crate it re
 | `Vec<T>` | `rs.Vec<T>`: its items, the array `items`, and the capacity std's holds; `rs.vecFrom(items)` makes one of an array with room for exactly them. `rs.ByteVec` of bytes |
 | `Cow<[T]>`, `Cow<str>` | `rs.Cow<T>`: the `Vec` it owns, or an `rs.Borrowed` holding the slice it borrows, `rs.Cow<T, rs.ArraySlice<S>>` holding the arrays of a slice of arrays; `rs.ByteCow` for bytes, an `rs.ByteVec` or an `rs.ByteSlice`; `rs.StrCow` for text, the `rs.String` it owns or an `rs.Borrowed` holding the string it borrows, whose text `rs.strCowStr` reads |
 | `&T`, `&mut T`, `Box<T>`, `Reverse<T>`, `NonZero<T>`, `AssertUnwindSafe<T>` | the value; a `&mut` to a value JS copies, such as a number, an `Option`, or a reference, or to an `Arc`, a `Waker`, or a `LocalKey`, whose copies share what it points at, is an `rs.Place<T>`, which for what a box holds is the place holding the box |
-| `*const T`, `*mut T`, `NonNull<T>` | An object, an `rs.Place<T>`, or a view of an array or slice. Object pointers compare by identity. Pointers to supported fixed arrays compare by storage and offset. `rs.NULL` represents null and `rs.DANGLING` represents a dangling address. A `*const ()` can carry an opaque identity such as a waker's data. Raw-pointer dereference and arithmetic fail translation at the source span. |
+| `*const T`, `*mut T`, `NonNull<T>` | An object, an `rs.Place<T>`, or a view of an array or slice. Object pointers compare by identity and supported fixed-array pointers by storage and offset, when both are made at the comparison from live references, `Arc::as_ptr`, `Rc::as_ptr`, `Weak::as_ptr`, or null. `rs.NULL` represents null and `rs.DANGLING` represents a dangling address. A `*const ()` can carry an opaque identity such as a waker's data. |
 | `MaybeUninit<T>` | `T`: `undefined` until written, `0` for a byte, or an object whose parts kept as objects are there, holding `undefined`, as `Box::new_uninit` and each of `Box::new_uninit_slice`'s is; a slice's `write_clone_of_slice` clones into its slots without dropping what they held. `Box::new_zeroed`'s holds the value of zero bytes in each part they are one of, such as a number, `false`, `None`, a null pointer, or an enum's variant of a tag or niche of zero, and `undefined` in each part they are none of, such as a reference, for a write to fill before a read |
 | `ManuallyDrop<T>` | `T`, which nothing drops but its own `drop`; its `Debug`, comparisons, and constants are refused |
 | an iterator | `rs.Iter<Item>`, whose adaptors are runtime functions: `rs.iterMap(rs.iterSlice(v), f)` |
@@ -141,7 +141,7 @@ crate translation reaches is refused, and so are two versions of one crate it re
 | `OnceCell<T>`, `OnceLock<T>` | `rs.OnceCell` and `rs.OnceLock`, holding the `Option<T>` in `v`, which is the place `get_mut` lends where JS copies the value; a `OnceLock` initialized from within its own initialization panics, as wasm32's does, and `get_or_try_init`'s error leaves either empty |
 | `Once`, `OnceState` | `rs.Once`, an `rs.OnceLock` that holds `true` once `call_once` or `call_once_force` ran its function, and panics as wasm32's does if run again from within it; `rs.OnceState`, that `Once`, which a panic never poisons, as it aborts |
 | `LazyCell<T>`, `LazyLock<T>` | `rs.LazyCell` and `rs.LazyLock`, which run their function on the first `force` or `Deref`, once, and drop it then, or with the cell if it never ran; forced from within it, either panics as std's does |
-| `AtomicU32` and the others of `bool` and integers, `AtomicPtr<T>` | `rs.Atomic<T>`, the `rs.Place` of its value; an `atomic::Ordering` is its discriminant, and one an operation can't take panics as std's does. An `AtomicPtr` compares pointers only to what JS keeps as an object or bytes, as raw pointers do. A spin-wait's `hint::spin_loop` and `thread::yield_now` do nothing, as neither promises anything observable |
+| `AtomicU32` and the others of `bool` and integers, `AtomicPtr<T>` | `rs.Atomic<T>`, the `rs.Place` of its value; an `atomic::Ordering` is its discriminant, and one an operation can't take panics as std's does. `AtomicPtr` supports load, store, and swap. A spin-wait's `hint::spin_loop` and `thread::yield_now` do nothing, as neither promises anything observable |
 | `async fn` | a function returning `rs.Future<T>`: a class of its own, its coroutine's state machine |
 | async closure | a closure returning the future of each call, with what makes the future of a call that consumes it if it owns a value that drops and `Fn` or `FnMut` call it |
 | `Poll<T>`, `Waker`, `Context`, `RawWaker`, `RawWakerVTable` | `T \| typeof rs.Pending`; `T \| rs.OuterPending` where `T` can already be pending, as `Poll<Poll<u8>>` can, so `Ready(Pending)` keeps apart from `Pending`; `rs.Waker`, which is also the context, and whose `data` and `vtable` are its identity, which `Waker::data`, `Waker::vtable`, and `will_wake` read, and `clone_from` keeps where the waker it has `will_wake` the source; `rs.RawWaker` and `rs.WakerVTable`, records of their fields under std's names, compared by their derived `==` |
@@ -1225,9 +1225,12 @@ they need.
 ## Not yet
 
 Raw-pointer dereference and arithmetic, pointer addresses, byte reinterpretation, unions,
-and explicit `std::alloc` operations fail translation at their spans. Raw pointers can
-carry identity, including through `Arc::as_ptr` and `ptr::eq` where their representations
-preserve it. See [the unsafe policy](/quest/m3/README.md).
+and explicit `std::alloc` operations fail translation at their spans. Pointer comparisons
+also fail at their spans unless both pointers are made in the comparing body and only
+storage markers, shared borrows, temporary copies, bounds checks, or allow-listed pure
+standard-library accessors intervene. This excludes stored pointers, comparisons of raw
+pointer or `NonNull` elements, and `AtomicPtr` compare-exchange. Bind both references
+first, then compare their addresses. See [the unsafe policy](/quest/m3/README.md).
 
 Trait objects of a trait
 with a const parameter, of an array, or behind a pointer other than `&`, `&mut`, `Box`, `Arc`, `Rc`,

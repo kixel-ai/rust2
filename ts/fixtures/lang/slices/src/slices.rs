@@ -1839,10 +1839,9 @@ pub fn array_parts(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 			held.set([[3, n], [n, 4]]);
 			out.extend(held.get().iter().flatten().map(|&w| w as u8));
 			let pinned = Box::pin((n as u8, 1));
-			let at: *const (u8, u8) = &*pinned;
 			let boxes = Cell::new([[pinned]]);
 			let [[old]] = boxes.replace([[Box::pin((2, n as u8))]]);
-			out.extend([u8::from(std::ptr::eq(at, &*old)), old.0]);
+			out.push(old.0);
 		}
 		_ => {
 			let (a, b) = words[1..].split_first_chunk_mut::<2>().unwrap();

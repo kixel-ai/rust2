@@ -228,18 +228,18 @@ fn vtables(data: &[u8], out: &mut Vec<u8>) {
 		let (wl, wr) = (waker(byte % 3), waker(byte / 4 % 3));
 		out.push((*wl.vtable() == *wr.vtable()).into());
 		out.push(wl.will_wake(&wr).into());
-		out.push((RawWaker::new(data_of(byte), l) == RawWaker::new(data_of(byte >> 1), r)).into());
 		mem::forget((wl, wr));
 	}
 	// Written whole through a `&mut`, into a copy of a static, which keeps its own, and into
 	// a raw waker.
 	let mut copy = A;
-	let mut raw = RawWaker::new(ptr::null(), &A);
 	for &byte in data {
 		replace(&mut copy, tables[usize::from(byte % 4)]);
-		replace_raw(&mut raw, byte);
 		out.push((copy == B).into());
-		out.push((raw == RawWaker::new(data_of(byte), &B)).into());
+		let mut raw = RawWaker::new(ptr::null(), &A);
+		replace_raw(&mut raw, byte);
+		// SAFETY: B's functions log whether the data is null without dereferencing it.
+		unsafe { Waker::from_raw(raw) }.wake_by_ref();
 	}
 	out.push((A == A_AGAIN).into());
 	let noop = Waker::noop();
@@ -278,8 +278,6 @@ fn arcs(data: &[u8], out: &mut Vec<u8>) {
 	let from = Waker::from(count.clone());
 	let raw = RawWaker::from(count.clone());
 	let other = RawWaker::from(Arc::new(Counter(AtomicU8::new(0))));
-	out.push((raw == RawWaker::new(from.data(), from.vtable())).into());
-	out.push((raw == other).into());
 	let w = unsafe { Waker::from_raw(raw) };
 	out.push(w.will_wake(&from).into());
 	out.push((*w.vtable() == *from.vtable()).into());

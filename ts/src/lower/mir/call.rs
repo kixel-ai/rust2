@@ -321,6 +321,21 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			}
 			return f.call(values);
 		}
+		let call = library::Call {
+			def_id,
+			args: gargs,
+			span,
+		};
+		if let Some(comparison) = crate::lower::pointer::Comparison::of(tcx, &call)
+			&& let [left, right] = args
+		{
+			if let Err(error) = self.check_pointer_comparison([&left.node, &right.node], span) {
+				return error;
+			}
+			let x = self.operand_frozen(&left.node, span, out);
+			let y = self.operand_frozen(&right.node, span, out);
+			return comparison.lower(self.b, x, y, span);
+		}
 		let local = self.b.t.translated(def_id, gargs);
 		let pointees = match self.b.t.mapped(def_id, gargs) {
 			false => Vec::new(),

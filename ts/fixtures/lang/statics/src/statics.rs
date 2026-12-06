@@ -59,7 +59,11 @@ pub fn statics(data: &[u8], out: &mut Vec<u8>) {
 			}
 			5 if n % 2 == 0 => out.push(next(false)),
 			// One table, wherever it is borrowed.
-			_ => out.extend([table()[usize::from(n) % 4], u8::from(std::ptr::eq(table(), table()))]),
+			_ => {
+				let first = table();
+				let second = table();
+				out.extend([first[usize::from(n) % 4], u8::from(std::ptr::eq(first, second))]);
+			}
 		}
 	}
 	COUNT.store(u64::MAX - 2, Relaxed);
@@ -225,15 +229,9 @@ pub fn cells(data: &[u8], out: &mut Vec<u8>) {
 				let address = ptr::from_mut(&mut node);
 				let old = SLOT.swap(address, AcqRel);
 				out.push(u8::from(old.is_null()));
-				out.push(u8::from(ptr::eq(SLOT.load(Acquire), address)));
-				match SLOT.compare_exchange(old, NONE, AcqRel, Acquire) {
-					Ok(_) => out.push(0xfd),
-					Err(seen) => out.push(u8::from(seen == address)),
-				}
-				match SLOT.compare_exchange(address, NONE, AcqRel, Acquire) {
-					Ok(_) => out.push(node.value),
-					Err(_) => out.push(0xfc),
-				}
+				out.push(u8::from(SLOT.load(Acquire).is_null()));
+				out.push(u8::from(SLOT.swap(NONE, AcqRel).is_null()));
+				out.push(node.value);
 				out.push(u8::from(SLOT.load(Relaxed).is_null()));
 			}
 			5 => {

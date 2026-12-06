@@ -18,6 +18,7 @@ pub(super) mod holders;
 mod memory;
 mod mirror;
 mod place;
+mod pointer;
 mod rvalue;
 mod step;
 mod vec;

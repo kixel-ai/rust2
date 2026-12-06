@@ -3054,11 +3054,12 @@ export function converted(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 	const cells2: rs.Slice<rs.Cell<rs.u64>> = rs.cellsOf(rs.cellArray(wide2, rs.sliceFrom));
 	const _112: rs.u64 = rs.u64Shl(cells2.data[cells2.start + 0].v, 40);
 	rs.cellSet(cells2.data[cells2.start + 1], _112);
-	const _122: rs.Slice<rs.Cell<rs.u64>> = cells2;
-	const _123: rs.Slice<rs.Cell<rs.u64>> = rs.cellsOf(rs.cellArray(wide2, rs.sliceFrom));
-	const _121: boolean = rs.sliceSame(_122, _123);
-	const _120: rs.u8 = _121 ? 1 : 0;
-	rs.byteVecPush(out, _120);
+	const same: rs.Slice<rs.Cell<rs.u64>> = rs.cellsOf(rs.cellArray(wide2, rs.sliceFrom));
+	const _124: rs.Slice<rs.Cell<rs.u64>> = cells2;
+	const _125: rs.Slice<rs.Cell<rs.u64>> = same;
+	const _123: boolean = rs.sliceSame(_124, _125);
+	const _122: rs.u8 = _123 ? 1 : 0;
+	rs.byteVecPush(out, _122);
 	const _129: rs.Slice<rs.u64> = rs.sliceFrom(copy$array_u64(wide2.v));
 	const _128: rs.Iter<rs.u64> = rs.iterSlice(rs.sliceItems(_129));
 	const _127: rs.Iter<rs.u8> = rs.iterFlatMap(_128, (w3: rs.u64): Uint8Array => {

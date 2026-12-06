@@ -109,8 +109,11 @@ ever rarer `unsafe`:
    `hashbrown`, `bytes`, [tokio's channels](/ts/src/lower/tokio.rs), and
    [smallvec](/ts/src/lower/smallvec.rs) are, rather than translated.
 3. ✅ Rust-to-TypeScript translation refuses raw-pointer dereferences and arithmetic, unions,
-   and explicit `std::alloc` operations at the source span. Raw pointers can still carry
-   identity where the translator can preserve it.
+   and explicit `std::alloc` operations at the source span. Raw-pointer equality requires both
+   operands to be made in the comparing body from live references, `Arc::as_ptr`, `Rc::as_ptr`,
+   `Weak::as_ptr`, or null. Only storage markers, shared borrows, temporary copies, bounds
+   checks, and allow-listed pure standard-library accessors may intervene. Bind both references
+   first so the pointers are made at the comparison.
 4. ✅ An `unsafe`-heavy crate a consumer needs is compiled to WASM behind its public API
    rather than fixed construct by construct, through
    [rust2-wasm](/quest/m2/wasm/README.md) once it exists. Mixing a translated crate with

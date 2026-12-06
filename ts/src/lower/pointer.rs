@@ -8,6 +8,44 @@ use super::library::{Call, Std, targ};
 use super::{AdtRepr, ObjectKind, Translator};
 use crate::ts::{Expr, Key, Stmt, StmtKind, Type};
 
+pub(crate) const FRESH_COMPARISON: &str =
+	"raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first";
+
+/// A std comparison that needs the original MIR operands.
+pub(crate) enum Comparison<'tcx> {
+	Eq(Ty<'tcx>),
+	AddrEq(Ty<'tcx>, Ty<'tcx>),
+	Ne(Ty<'tcx>),
+}
+
+impl<'tcx> Comparison<'tcx> {
+	pub(crate) fn of(tcx: ty::TyCtxt<'tcx>, call: &Call<'tcx>) -> Option<Self> {
+		if !super::library::is_std(tcx, call.def_id) {
+			return None;
+		}
+		let (owner, name) = super::library::key(tcx, call.def_id)?;
+		Some(match (owner.as_str(), name.as_str()) {
+			("ptr", "eq") => Self::Eq(targ(call.args, 0)),
+			("ptr", "addr_eq") => Self::AddrEq(targ(call.args, 0), targ(call.args, 1)),
+			("PartialEq", "eq") => Self::Eq(raw_pointee(tcx, call.args.types().next()?)?),
+			("PartialEq", "ne") => Self::Ne(raw_pointee(tcx, call.args.types().next()?)?),
+			_ => return None,
+		})
+	}
+
+	pub(crate) fn lower(self, b: &mut Body<'_, '_, 'tcx>, x: Expr, y: Expr, span: Span) -> Expr {
+		match self {
+			Self::Eq(ty) => compare(b, x, y, ty, span),
+			Self::Ne(ty) => compare(b, x, y, ty, span).not(),
+			Self::AddrEq(a, c) if a == c => compare(b, x, y, a, span),
+			Self::AddrEq(a, c) => b.err(
+				span,
+				format!("comparing the addresses of pointers to `{a}` and to `{c}`, which JS keeps apart"),
+			),
+		}
+	}
+}
+
 /// What a type that [keeps cells](Translator::keeps_cells) holds.
 pub(crate) enum KeptCells<'tcx> {
 	/// A cell's value.
@@ -479,6 +517,10 @@ pub(crate) fn call<'tcx>(
 	out: &mut Vec<Stmt>,
 ) -> Result<Option<Expr>, Vec<Expr>> {
 	let span = call.span;
+	if Comparison::of(b.t.tcx, call).is_some() {
+		// Calls through a function value or a forwarding impl have no fresh operands here.
+		return Ok(Some(b.err(span, FRESH_COMPARISON)));
+	}
 	let gargs = call.args;
 	let pointee = || targ(gargs, 0);
 	let kind = |b: &Body<'_, '_, 'tcx>, ty: Ty<'tcx>| Some(b.t.pointee(ty));
@@ -676,31 +718,6 @@ pub(crate) fn call<'tcx>(
 			Some(Pointee::Array) if name == "into_raw" => to_pointer(b, arg()),
 			_ => arg(),
 		},
-		("ptr", "eq") => {
-			let (x, y) = (arg(), arg());
-			compare(b, x, y, pointee(), span)
-		}
-		// Only the addresses, which JS compares only between pointers to one type.
-		("ptr", "addr_eq") if pointee() != targ(gargs, 1) => b.err(
-			span,
-			format!(
-				"comparing the addresses of pointers to `{}` and to `{}`, which JS keeps apart",
-				pointee(),
-				targ(gargs, 1)
-			),
-		),
-		("ptr", "addr_eq") => {
-			let (x, y) = (arg(), arg());
-			compare(b, x, y, pointee(), span)
-		}
-		("PartialEq", "eq" | "ne") if let Some(ty) = pointer_self(b, call) => {
-			let (x, y) = (arg(), arg());
-			let same = compare(b, x, y, ty, span);
-			match name {
-				"eq" => same,
-				_ => same.not(),
-			}
-		}
 		("MaybeUninit", "uninit") => b.t.uninit(Ty::new_maybe_uninit(b.t.tcx, pointee()), span),
 		// A shared reference to a value JS copies is the value, which no write changes.
 		("MaybeUninit", "as_ptr") if kind(b, pointee()) == Some(Pointee::Place) => {

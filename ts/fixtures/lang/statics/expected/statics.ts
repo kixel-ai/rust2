@@ -91,17 +91,18 @@ export function statics(data: rs.ByteSlice, out: rs.ByteVec): void {
 				continue;
 			}
 		}
-		const _83: rs.ByteSlice = table();
-		const _84: rs.usize = rs.usizeRem(n as rs.usize, 4);
-		if (!(_84 < 4)) {
-			rs.panic("index out of bounds: the len is " + 4 + " but the index is " + _84);
+		const first: rs.ByteSlice = table();
+		const second: rs.ByteSlice = table();
+		const _86: rs.usize = rs.usizeRem(n as rs.usize, 4);
+		if (!(_86 < 4)) {
+			rs.panic("index out of bounds: the len is " + 4 + " but the index is " + _86);
 		}
-		const _82: rs.u8 = _83.data[_83.start + _84];
-		const _90: rs.ByteSlice = table();
-		const _92: rs.ByteSlice = table();
-		const _89: boolean = rs.byteSliceSame(_90, _92);
-		const _81: Uint8Array = Uint8Array.of(_82, _89 ? 1 : 0);
-		rs.iterExtendBytes(out, rs.iterSlice(_81), undefined, true);
+		const _85: rs.u8 = first.data[first.start + _86];
+		const _92: rs.ByteSlice = first;
+		const _93: rs.ByteSlice = second;
+		const _91: boolean = rs.byteSliceSame(_92, _93);
+		const _84: Uint8Array = Uint8Array.of(_85, _91 ? 1 : 0);
+		rs.iterExtendBytes(out, rs.iterSlice(_84), undefined, true);
 	}
 	const _96: rs.u64 = { hi: 0xffffffff, lo: 0xfffffffd } as rs.u64;
 	rs.atomicStore(COUNT, _96, 0);
@@ -157,8 +158,8 @@ export const FORCED: rs.Atomic<rs.u8> = /* @__PURE__ */ new rs.Atomic(0);
 
 /** Each byte an operation on statics and constants read from memory; each puts what it read. */
 export function cells(data: rs.ByteSlice, out: rs.ByteVec): void {
-	const _214: string = COUNTER.name;
-	const _4: rs.ByteSlice = rs.stringAsBytes(_214);
+	const _204: string = COUNTER.name;
+	const _4: rs.ByteSlice = rs.stringAsBytes(_204);
 	rs.iterExtendBytes(out, rs.iterSlice(rs.byteSliceView(_4)), undefined, true);
 	const _7: Uint8Array = copy$array_u8(COUNTER.steps);
 	rs.iterExtendBytes(out, rs.iterSlice(_7), undefined, true);
@@ -236,40 +237,31 @@ export function cells(data: rs.ByteSlice, out: rs.ByteVec): void {
 			const _108: rs.u8 = _109 ? 1 : 0;
 			rs.byteVecPush(out, _108);
 			const _113: Node.Node = rs.atomicLoad(SLOT, 2);
-			const _112: boolean = _113 === address;
+			const _112: boolean = _113 === rs.NULL;
 			const _111: rs.u8 = _112 ? 1 : 0;
 			rs.byteVecPush(out, _111);
-			const _119: rs.Result<Node.Node, Node.Node> = rs.atomicCompareExchange(SLOT, old, rs.NULL, 3, 2);
-			if (_119.ok) {
-				rs.byteVecPush(out, 253);
-			} else {
-				const _126: boolean = _119.error === address;
-				const _125: rs.u8 = _126 ? 1 : 0;
-				rs.byteVecPush(out, _125);
-			}
-			const _128: rs.Result<Node.Node, Node.Node> = rs.atomicCompareExchange(SLOT, address, rs.NULL, 3, 2);
-			if (_128.ok) {
-				const _133: rs.u8 = node.value;
-				rs.byteVecPush(out, _133);
-			} else {
-				rs.byteVecPush(out, 252);
-			}
-			const _137: Node.Node = rs.atomicLoad(SLOT, 0);
-			const _136: boolean = _137 === rs.NULL;
-			const _135: rs.u8 = _136 ? 1 : 0;
-			rs.byteVecPush(out, _135);
+			const _119: Node.Node = rs.atomicSwap(SLOT, rs.NULL, 3);
+			const _118: boolean = _119 === rs.NULL;
+			const _117: rs.u8 = _118 ? 1 : 0;
+			rs.byteVecPush(out, _117);
+			const _123: rs.u8 = node.value;
+			rs.byteVecPush(out, _123);
+			const _127: Node.Node = rs.atomicLoad(SLOT, 0);
+			const _126: boolean = _127 === rs.NULL;
+			const _125: rs.u8 = _126 ? 1 : 0;
+			rs.byteVecPush(out, _125);
 			continue;
 		}
 		if (_68 === 5) {
-			const _142: [rs.u8, rs.u32] = rs.onceGetOrInit(ONCE, (): [rs.u8, rs.u32] => {
+			const _132: [rs.u8, rs.u32] = rs.onceGetOrInit(ONCE, (): [rs.u8, rs.u32] => {
 				return [3, 9] as [rs.u8, rs.u32];
 			});
-			const _146: rs.u8 = _142[0];
-			const _147: rs.u8 = _142[1] & 0xff;
-			const _152: [rs.u8, rs.u32] | undefined = ONCE.v;
-			const _150: boolean = _152 !== undefined;
-			const _145: Uint8Array = Uint8Array.of(_146, _147, _150 ? 1 : 0);
-			rs.iterExtendBytes(out, rs.iterSlice(_145), undefined, true);
+			const _136: rs.u8 = _132[0];
+			const _137: rs.u8 = _132[1] & 0xff;
+			const _142: [rs.u8, rs.u32] | undefined = ONCE.v;
+			const _140: boolean = _142 !== undefined;
+			const _135: Uint8Array = Uint8Array.of(_136, _137, _140 ? 1 : 0);
+			rs.iterExtendBytes(out, rs.iterSlice(_135), undefined, true);
 			continue;
 		}
 		if (_68 === 6) {
@@ -279,24 +271,24 @@ export function cells(data: rs.ByteSlice, out: rs.ByteVec): void {
 			const y: rs.LazyCell<rs.u8> = new rs.LazyCell((): rs.u8 => {
 				return rs.u8Add(rs.atomicFetch(FORCED, rs.u8WrappingAdd, 1, 0), 10);
 			});
-			const _157: rs.u8 = rs.atomicLoad(FORCED, 0);
-			rs.byteVecPush(out, _157);
-			const _162: rs.u8 = y.force();
-			const _165: rs.u8 = x.force();
-			const _168: rs.u8 = y.force();
-			const _161: Uint8Array = Uint8Array.of(_162, _165, _168, x.force());
-			rs.iterExtendBytes(out, rs.iterSlice(_161), undefined, true);
-			const _175: rs.u8 = rs.atomicSwap(FORCED, 0, 0);
-			rs.byteVecPush(out, _175);
+			const _147: rs.u8 = rs.atomicLoad(FORCED, 0);
+			rs.byteVecPush(out, _147);
+			const _152: rs.u8 = y.force();
+			const _155: rs.u8 = x.force();
+			const _158: rs.u8 = y.force();
+			const _151: Uint8Array = Uint8Array.of(_152, _155, _158, x.force());
+			rs.iterExtendBytes(out, rs.iterSlice(_151), undefined, true);
+			const _165: rs.u8 = rs.atomicSwap(FORCED, 0, 0);
+			rs.byteVecPush(out, _165);
 			continue;
 		}
 		if (_68 === 7) {
 			if (rs.u8Rem(n2, 2) === 0) {
-				const _216: rs.Atomic<rs.u8> = SHARED.force();
-				const _183: rs.u8 = rs.atomicFetch(_216, rs.u8WrappingAdd, n2, 0);
-				const _186: rs.u8 = rs.atomicLoad(LATER, 0);
-				const _182: Uint8Array = Uint8Array.of(_183, _186, read());
-				rs.iterExtendBytes(out, rs.iterSlice(_182), undefined, true);
+				const _206: rs.Atomic<rs.u8> = SHARED.force();
+				const _173: rs.u8 = rs.atomicFetch(_206, rs.u8WrappingAdd, n2, 0);
+				const _176: rs.u8 = rs.atomicLoad(LATER, 0);
+				const _172: Uint8Array = Uint8Array.of(_173, _176, read());
+				rs.iterExtendBytes(out, rs.iterSlice(_172), undefined, true);
 				rs.atomicStore(LATER, 40, 0);
 				continue;
 			}
@@ -309,20 +301,20 @@ export function cells(data: rs.ByteSlice, out: rs.ByteVec): void {
 		if (!(i < 3)) {
 			rs.panic("index out of bounds: the len is " + 3 + " but the index is " + i);
 		}
-		const _200: rs.u16 = rs.u16Mul(n2 as rs.u16, 300);
+		const _190: rs.u16 = rs.u16Mul(n2 as rs.u16, 300);
 		const uninit = rs.place(() => slots[i], (value) => slots[i] = value);
-		uninit.v = _200;
+		uninit.v = _190;
 		uninit;
 		if (!(i < 3)) {
 			rs.panic("index out of bounds: the len is " + 3 + " but the index is " + i);
 		}
-		const _206: rs.u16 = slots[i];
-		const _205: rs.u16 = _206;
-		const _204: Uint8Array = rs.u16ToBeBytes(_205).reverse();
-		rs.iterExtendBytes(out, rs.iterSlice(_204), undefined, true);
+		const _196: rs.u16 = slots[i];
+		const _195: rs.u16 = _196;
+		const _194: Uint8Array = rs.u16ToBeBytes(_195).reverse();
+		rs.iterExtendBytes(out, rs.iterSlice(_194), undefined, true);
 	}
-	const _211: rs.u32 = 4294967295 - 1;
-	rs.atomicStore(COUNTER.hits, _211, 0);
+	const _201: rs.u32 = 4294967295 - 1;
+	rs.atomicStore(COUNTER.hits, _201, 0);
 }
 
 export const COLLECTOR: rs.OnceLock<Collector.Collector> = /* @__PURE__ */ new rs.OnceLock(undefined);

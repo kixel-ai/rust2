@@ -601,39 +601,61 @@ fn bytes_sites(t: &mut Translator<'_, '_>, span: Span) -> Vec<(Key, Expr)> {
 /// which `assert!` makes too, and if `tracked`, of a function of its own crate that takes its
 /// caller's location, whose panics are at the call. None without that MIR.
 fn panics(tcx: TyCtxt<'_>, def_id: DefId, tracked: bool, include: impl Fn(Span) -> bool) -> Vec<Span> {
-	if !tcx.is_mir_available(def_id) {
-		return Vec::new();
-	}
-	let mir = tcx.optimized_mir(def_id);
-	let mut spans: Vec<Span> = (mir.basic_blocks.iter())
-		.filter_map(|block| {
-			let terminator = block.terminator();
-			let TerminatorKind::Call { func, .. } = &terminator.kind else {
-				return None;
-			};
-			let (callee, _) = func.const_fn_def()?;
-			let panics = [LangItem::PanicFmt, LangItem::Panic, LangItem::PanicDisplay]
+	let mut spans: Vec<_> = own_calls(tcx, def_id)
+		.filter(|&(callee, span)| {
+			include(span)
+				&& ([
+					LangItem::PanicFmt,
+					LangItem::Panic,
+					LangItem::PanicDisplay,
+					LangItem::BeginPanic,
+				]
 				.into_iter()
 				.any(|item| tcx.is_lang_item(callee, item))
-				|| (library::is_std(tcx, callee)
-					&& tcx.item_name(callee).as_str() == "assert_failed"
-					&& tcx.item_name(tcx.parent(callee)).as_str() == "panicking")
-				|| (tracked
-					&& callee.krate == def_id.krate
-					&& tcx
-						.codegen_fn_attrs(callee)
-						.flags
-						.contains(CodegenFnAttrFlags::TRACK_CALLER));
-			let own = (terminator.source_info.scope)
-				.inlined_instance(&mir.source_scopes)
-				.is_none();
-			let span = terminator.source_info.span;
-			(panics && own && include(span)).then(|| span.ctxt().outer_expn().expansion_cause().unwrap_or(span))
+					|| (library::is_std(tcx, callee)
+						&& tcx.item_name(callee).as_str() == "assert_failed"
+						&& tcx.item_name(tcx.parent(callee)).as_str() == "panicking")
+					|| (tracked
+						&& callee.krate == def_id.krate
+						&& tcx
+							.codegen_fn_attrs(callee)
+							.flags
+							.contains(CodegenFnAttrFlags::TRACK_CALLER)))
 		})
+		.map(|(_, span)| span.ctxt().outer_expn().expansion_cause().unwrap_or(span))
 		.collect();
 	spans.sort_by_key(|span| span.lo());
 	spans.dedup();
 	spans
+}
+
+fn own_calls(tcx: TyCtxt<'_>, def_id: DefId) -> impl Iterator<Item = (DefId, Span)> {
+	tcx.is_mir_available(def_id)
+		.then(|| tcx.optimized_mir(def_id))
+		.into_iter()
+		.flat_map(|mir| {
+			mir.basic_blocks.iter().filter_map(move |block| {
+				let terminator = block.terminator();
+				let TerminatorKind::Call { func, .. } = &terminator.kind else {
+					return None;
+				};
+				let (callee, _) = func.const_fn_def()?;
+				let own = (terminator.source_info.scope)
+					.inlined_instance(&mir.source_scopes)
+					.is_none();
+				own.then_some((callee, terminator.source_info.span))
+			})
+		})
+}
+
+/// The caller location of the sole indexing expression in a dependency's function.
+pub(crate) fn own_index(tcx: TyCtxt<'_>, def_id: DefId) -> Option<Expr> {
+	let mut sites = own_calls(tcx, def_id).filter_map(|(callee, span)| {
+		let tr = tcx.trait_of_assoc(callee)?;
+		tcx.is_lang_item(tr, LangItem::Index).then_some(span)
+	});
+	let at = sites.next()?;
+	sites.next().is_none().then(|| location(tcx, at))
 }
 
 /// Where `def_id`, a dependency's function that takes no caller's location, makes its one

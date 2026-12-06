@@ -42,3 +42,8 @@ pub fn waker_debug(w: &std::task::Waker) -> String {
 pub fn raw_waker_debug(w: &std::task::Waker) -> String {
 	format!("{:?}", std::task::RawWaker::new(w.data(), w.vtable()))
 }
+
+/// Raw waker equality compares the data pointers the wakers store.
+pub fn raw_waker_eq(a: &std::task::RawWaker, b: &std::task::RawWaker) -> bool {
+	a == b
+}

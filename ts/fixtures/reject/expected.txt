@@ -3,13 +3,11 @@ no item `clones::slice_of_object` in the crate
 no item `lopsided` in the crate
 no item `missing` in the crate
 ts/fixtures/reject/src/alloc.rs:addressed+1:17: a pointer's address, which JS has no counterpart of
-ts/fixtures/reject/src/alloc.rs:alloc_leaked+1:6: `std::alloc::Layout` is not supported
 ts/fixtures/reject/src/alloc.rs:alloc_leaked+1:15: `std::alloc::Layout::new` is not supported
 ts/fixtures/reject/src/alloc.rs:alloc_leaked+4:11: `std::alloc::alloc` is not supported
 ts/fixtures/reject/src/alloc.rs:alloc_leaked+6:8: `std::alloc::alloc` is not supported
 ts/fixtures/reject/src/alloc.rs:alloc_leaked+7:3: `std::alloc::dealloc` is not supported
 ts/fixtures/reject/src/alloc.rs:alloc_leaked+8:3: `std::alloc::alloc` is not supported
-ts/fixtures/reject/src/alloc.rs:alloc_retyped+1:6: `std::alloc::Layout` is not supported
 ts/fixtures/reject/src/alloc.rs:alloc_retyped+1:15: `std::alloc::Layout::new` is not supported
 ts/fixtures/reject/src/alloc.rs:alloc_retyped+3:13: `std::alloc::alloc` is not supported
 ts/fixtures/reject/src/alloc.rs:alloc_retyped+4:7: a cast from a pointer to `u8` to one to `u32`, which reads the bytes of one type as another
@@ -23,15 +21,10 @@ ts/fixtures/reject/src/alloc.rs:alloc_retyped+8:21: a cast from a pointer to `u8
 ts/fixtures/reject/src/alloc.rs:alloc_retyped+9:15: `std::alloc::realloc` is not supported
 ts/fixtures/reject/src/alloc.rs:alloc_retyped+9:41: a cast from a pointer to `u32` to one to `u8`, which reads the bytes of one type as another
 ts/fixtures/reject/src/alloc.rs:alloc_retyped+9:55: `std::alloc::Layout::array` is not supported
-ts/fixtures/reject/src/alloc.rs:alloc_retyped+9:55: `std::alloc::Layout` is not supported
-ts/fixtures/reject/src/alloc.rs:alloc_retyped+9:55: `std::alloc::Layout` is not supported
 ts/fixtures/reject/src/alloc.rs:alloc_retyped+10:17: a cast from a pointer to `u8` to one to `i32`, which reads the bytes of one type as another
 ts/fixtures/reject/src/alloc.rs:alloc_retyped+10:31: `ptr::read`: raw pointer dereference is not supported
 ts/fixtures/reject/src/alloc.rs:alloc_retyped+11:3: `std::alloc::dealloc` is not supported
 ts/fixtures/reject/src/alloc.rs:alloc_retyped+11:30: `std::alloc::Layout::array` is not supported
-ts/fixtures/reject/src/alloc.rs:alloc_retyped+11:30: `std::alloc::Layout` is not supported
-ts/fixtures/reject/src/alloc.rs:alloc_retyped+11:30: `std::alloc::Layout` is not supported
-ts/fixtures/reject/src/alloc.rs:alloc_untraced+1:6: `std::alloc::Layout` is not supported
 ts/fixtures/reject/src/alloc.rs:alloc_untraced+1:15: `std::alloc::Layout::new` is not supported
 ts/fixtures/reject/src/alloc.rs:alloc_untraced+3:15: `std::alloc::alloc` is not supported
 ts/fixtures/reject/src/alloc.rs:alloc_untraced+4:3: raw pointer dereference is not supported
@@ -40,7 +33,6 @@ ts/fixtures/reject/src/alloc.rs:alloc_untraced+6:7: `std::alloc::alloc` is not s
 ts/fixtures/reject/src/alloc.rs:alloc_untraced+7:13: `std::alloc::alloc` is not supported
 ts/fixtures/reject/src/alloc.rs:alloc_untraced+8:3: `std::alloc::dealloc` is not supported
 ts/fixtures/reject/src/alloc.rs:alloc_untraced+9:3: `std::alloc::dealloc` is not supported
-ts/fixtures/reject/src/alloc.rs:allocated+1:6: `std::alloc::Layout` is not supported
 ts/fixtures/reject/src/alloc.rs:allocated+1:15: `std::alloc::Layout::new` is not supported
 ts/fixtures/reject/src/alloc.rs:allocated+3:11: `std::alloc::alloc` is not supported
 ts/fixtures/reject/src/alloc.rs:allocated+4:3: raw pointer dereference is not supported
@@ -54,7 +46,6 @@ ts/fixtures/reject/src/alloc.rs:beside_reference+2:14: `ptr::wrapping_add`: raw 
 ts/fixtures/reject/src/alloc.rs:beside_reference+2:32: raw pointer dereference is not supported
 ts/fixtures/reject/src/alloc.rs:beside_reference+2:35: `ptr::add`: raw pointer arithmetic is not supported
 ts/fixtures/reject/src/alloc.rs:beside_reference+2:44: `raw::from_raw_parts`: raw pointer dereference is not supported
-ts/fixtures/reject/src/alloc.rs:bytes_as_values+1:6: `std::alloc::Layout` is not supported
 ts/fixtures/reject/src/alloc.rs:bytes_as_values+1:15: `std::alloc::Layout::new` is not supported
 ts/fixtures/reject/src/alloc.rs:bytes_as_values+3:3: `ptr::write`: raw pointer dereference is not supported
 ts/fixtures/reject/src/alloc.rs:bytes_as_values+3:19: `std::alloc::alloc` is not supported
@@ -114,13 +105,11 @@ ts/fixtures/reject/src/alloc.rs:past_reference+1:30: `ptr::add`: raw pointer ari
 ts/fixtures/reject/src/alloc.rs:peeked_moved+3:26: `ptr::read`: raw pointer dereference is not supported
 ts/fixtures/reject/src/alloc.rs:pinned_lent+1:32: `UnsafeCell::get_mut` of `std::pin::Pin<std::boxed::Box<(u8, u8)>>`, an object a whole write through the reference changes in place, so a value read out before would be a copy at another address
 ts/fixtures/reject/src/alloc.rs:pinned_lent+2:43: `UnsafeCell::as_mut_unchecked` of `std::pin::Pin<std::boxed::Box<(u8, u8)>>`, an object a whole write through the reference changes in place, so a value read out before would be a copy at another address
-ts/fixtures/reject/src/alloc.rs:realloc_retyped+1:6: `std::alloc::Layout` is not supported
 ts/fixtures/reject/src/alloc.rs:realloc_retyped+1:15: `std::alloc::Layout::new` is not supported
 ts/fixtures/reject/src/alloc.rs:realloc_retyped+2:11: `std::alloc::realloc` is not supported
 ts/fixtures/reject/src/alloc.rs:realloc_retyped+2:31: a cast from a pointer to `u32` to one to `u8`, which reads the bytes of one type as another
 ts/fixtures/reject/src/alloc.rs:realloc_retyped+2:60: a cast from a pointer to `u8` to one to `i32`, which reads the bytes of one type as another
 ts/fixtures/reject/src/alloc.rs:realloc_retyped+2:74: `ptr::read`: raw pointer dereference is not supported
-ts/fixtures/reject/src/alloc.rs:realloc_twice_retyped+1:6: `std::alloc::Layout` is not supported
 ts/fixtures/reject/src/alloc.rs:realloc_twice_retyped+1:15: `std::alloc::Layout::new` is not supported
 ts/fixtures/reject/src/alloc.rs:realloc_twice_retyped+3:15: `std::alloc::realloc` is not supported
 ts/fixtures/reject/src/alloc.rs:realloc_twice_retyped+3:35: a cast from a pointer to `u32` to one to `u8`, which reads the bytes of one type as another
@@ -159,7 +148,6 @@ ts/fixtures/reject/src/alloc.rs:zeroed+1:11: raw pointer dereference is not supp
 ts/fixtures/reject/src/alloc.rs:zeroed+1:12: a cast from a pointer to `u8` to one to `u32`, which reads the bytes of one type as another
 ts/fixtures/reject/src/alloc.rs:zeroed+1:13: `std::alloc::alloc_zeroed` is not supported
 ts/fixtures/reject/src/alloc.rs:zeroed+1:38: `std::alloc::Layout::new` is not supported
-ts/fixtures/reject/src/alloc.rs:zeroed+1:38: `std::alloc::Layout` is not supported
 ts/fixtures/reject/src/buffers.rs:blank_bytes+1:2: `Buf::copy_to_bytes` of `buffers::Blank`, a value JS copies, which is not supported
 ts/fixtures/reject/src/buffers.rs:sliced_elsewhere+4:4: `Bytes::slice_ref` of bytes the body doesn't show it borrowed from that `Bytes`'s storage, through `Deref`, `as_ref`, or a slice of one, which JS may keep apart where Rust shares them
 ts/fixtures/reject/src/buffers.rs:sliced_elsewhere+4:47: `Bytes::slice_ref` of bytes the body doesn't show it borrowed from that `Bytes`'s storage, through `Deref`, `as_ref`, or a slice of one, which JS may keep apart where Rust shares them
@@ -182,6 +170,7 @@ ts/fixtures/reject/src/fmt.rs:pointer+1:11: `Pointer` formatting, as in `{:p}`, 
 ts/fixtures/reject/src/futures.rs:nested_poll+0:20: `Poll<std::option::Option<std::task::Poll<std::task::Poll<u8>>>>` is not supported: its `Pending` and `Ready` would both be `rs.OuterPending`
 ts/fixtures/reject/src/futures.rs:pending_output+0:34: a future of `std::task::Poll<u8>`, which can be `rs.Pending`, as the future's own `Pending` is
 ts/fixtures/reject/src/futures.rs:raw_waker_debug+1:11: `Debug` of `std::task::RawWaker`, which writes addresses, which JS has no counterpart of
+ts/fixtures/reject/src/futures.rs:raw_waker_eq+1:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first, in `<std::task::RawWaker as std::cmp::PartialEq>::eq`
 ts/fixtures/reject/src/futures.rs:ready_pending+0:27: a future of `std::task::Poll<u8>`, which can be `rs.Pending`, as the future's own `Pending` is
 ts/fixtures/reject/src/futures.rs:waker_debug+1:11: `Debug` of `std::task::Waker`, which writes addresses, which JS has no counterpart of
 ts/fixtures/reject/src/iters.rs:backs+1:8: `DoubleEndedIterator::rfind` of `iters::Backs`, whose closure takes a reference to `[u8; 2]`, which is not supported yet
@@ -199,6 +188,7 @@ ts/fixtures/reject/src/iters.rs:parts_summed+1:17: unsupported call to `<std::ve
 ts/fixtures/reject/src/iters.rs:parts_summed+1:38: unsupported call to `<std::vec::IntoIter<iters::Part> as std::iter::Iterator>::sum::<u64>`
 ts/fixtures/reject/src/iters.rs:tens+1:31: `Extend` of `(std::vec::Vec<u8>, iters::Tens)` by `(u8, u8)`, whose `iters::Tens` of `u8` is not supported yet
 ts/fixtures/reject/src/kept.rs:atomic_exchanged+4:22: raw pointer dereference is not supported
+ts/fixtures/reject/src/kept.rs:atomic_exchanged+6:25: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
 ts/fixtures/reject/src/kept.rs:atomic_exchanged+7:12: raw pointer dereference is not supported
 ts/fixtures/reject/src/kept.rs:atomic_exchanged+9:11: raw pointer dereference is not supported
 ts/fixtures/reject/src/kept.rs:atomic_swapped+3:22: raw pointer dereference is not supported
@@ -277,7 +267,7 @@ ts/fixtures/reject/src/keys.rs:place_bounds+1:9: unsupported call to `std::ops::
 ts/fixtures/reject/src/keys.rs:places_sorted+1:15: unsupported call to `<std::slice::IterMut<'_, u8> as std::iter::Iterator>::is_sorted`
 ts/fixtures/reject/src/keys.rs:set_keys+1:75: hashing `std::collections::BTreeSet<u8>` as a key, which is not supported yet
 ts/fixtures/reject/src/objects.rs:array_object+1:2: a trait object of `[u16; 2]`, which is not supported yet
-ts/fixtures/reject/src/objects.rs:dyn_compared+3:2: comparing pointers to `dyn objects::Reading`, each an object JS makes of its own as it unsizes
+ts/fixtures/reject/src/objects.rs:dyn_compared+2:2: comparing pointers to `dyn objects::Reading`, each an object JS makes of its own as it unsizes
 ts/fixtures/reject/src/objects.rs:dyn_size+1:2: unsupported call to `std::mem::size_of_val::<dyn std::fmt::Debug>`
 ts/fixtures/reject/src/objects.rs:dynamic+2:4: unsupported call to `<std::vec::Vec<u8> as std::io::Write>::write`
 ts/fixtures/reject/src/objects.rs:dynamic+2:4: unsupported type `std::io::Error` from another crate
@@ -334,8 +324,8 @@ ts/fixtures/reject/src/places.rs:arc_dyn_pointer+1:2: a raw pointer to the `dyn 
 ts/fixtures/reject/src/places.rs:copied_closure+6:14: a copy of a closure that changes what it captured
 ts/fixtures/reject/src/places.rs:mapped_closure+2:10: a mapped guard of `{closure@ts/fixtures/reject/src/places.rs:mapped_closure+1:38: +1:50}`, which JS can't write in place
 ts/fixtures/reject/src/places.rs:ok_passed+1:12: a mutable reference into a `Result`'s payload, passed on or kept
-ts/fixtures/reject/src/places.rs:optional_places_compared+2:2: comparing pointers to `u32`, each a place JS makes of its own
-ts/fixtures/reject/src/places.rs:places_compared+3:2: comparing pointers to `u32`, each a place JS makes of its own
+ts/fixtures/reject/src/places.rs:optional_places_compared+2:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/places.rs:places_compared+1:2: comparing pointers to `u32`, each a place JS makes of its own
 ts/fixtures/reject/src/places.rs:places_equal+1:2: unsupported call to `<std::option::Option<&mut u32> as std::cmp::PartialEq>::eq`
 ts/fixtures/reject/src/places.rs:rc_places_compared+1:2: comparing pointers to `u32`, each a place JS makes of its own
 ts/fixtures/reject/src/places.rs:rebound_reference+7:14: a copy of a closure that changes what it captured
@@ -346,7 +336,7 @@ ts/fixtures/reject/src/places.rs:replace_guard+1:2: an assignment through a refe
 ts/fixtures/reject/src/places.rs:replace_pinned_ref+1:2: an assignment through a reference to `std::pin::Pin<&mut places::Noisy>`
 ts/fixtures/reject/src/places.rs:swap_guards+1:2: replacing the value behind a reference to `std::sync::MutexGuard<'_, u8>`
 ts/fixtures/reject/src/pointers.rs:arc_from_borrow+1:12: `Arc::from_raw`: raw pointer dereference is not supported
-ts/fixtures/reject/src/pointers.rs:array_of_one+1:2: comparing pointers to `[u32; 1]`, an array of one JS may make of its own for a value, as `array::from_ref` does
+ts/fixtures/reject/src/pointers.rs:array_of_one+2:2: comparing pointers to `[u32; 1]`, an array of one JS may make of its own for a value, as `array::from_ref` does
 ts/fixtures/reject/src/pointers.rs:assigned_through+5:11: raw pointer dereference is not supported
 ts/fixtures/reject/src/pointers.rs:byte_pointer_ops+5:3: `ptr::copy`: raw pointer dereference is not supported
 ts/fixtures/reject/src/pointers.rs:byte_pointer_ops+6:3: `ptr::copy_nonoverlapping`: raw pointer dereference is not supported
@@ -372,13 +362,33 @@ ts/fixtures/reject/src/pointers.rs:cell_replaced+4:11: raw pointer dereference i
 ts/fixtures/reject/src/pointers.rs:cell_taken+4:11: raw pointer dereference is not supported
 ts/fixtures/reject/src/pointers.rs:closure_replaced+3:19: raw pointer dereference is not supported
 ts/fixtures/reject/src/pointers.rs:closure_replaced+5:11: raw pointer dereference is not supported
+ts/fixtures/reject/src/pointers.rs:compare_arc_after_make_mut+3:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/pointers.rs:compare_arc_helper+3:3: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/pointers.rs:compare_atomic+2:7: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/pointers.rs:compare_box_before_write+4:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/pointers.rs:compare_cell+1:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/pointers.rs:compare_dangling+1:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/pointers.rs:compare_field_write+5:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/pointers.rs:compare_moved+3:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/pointers.rs:compare_nonnull_elements+1:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/pointers.rs:compare_parameters+1:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/pointers.rs:compare_pointer_elements+1:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/pointers.rs:compare_stored+2:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/pointers.rs:compare_unsafe_cell+1:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/pointers.rs:compare_waker_data+1:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/pointers.rs:compare_waker_vtables+1:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
 ts/fixtures/reject/src/pointers.rs:cyclic_pointed+1:17: `Weak::as_ptr` of a `pointers::Cyclic` that `Rc::new_cyclic` makes, whose JS object isn't there to point at until its closure returns
 ts/fixtures/reject/src/pointers.rs:element_pointer+3:11: raw pointer dereference is not supported
 ts/fixtures/reject/src/pointers.rs:element_to_array+1:11: raw pointer dereference is not supported
 ts/fixtures/reject/src/pointers.rs:element_to_array+1:13: a cast from a pointer to `u32` to one to `[u32; 2]`, which reads the bytes of one type as another
 ts/fixtures/reject/src/pointers.rs:elements_replaced+6:11: raw pointer dereference is not supported
 ts/fixtures/reject/src/pointers.rs:elements_replaced+6:16: raw pointer dereference is not supported
+ts/fixtures/reject/src/pointers.rs:erased_borrows+2:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/pointers.rs:erased_borrows+2:47: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/pointers.rs:erased_box+2:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
 ts/fixtures/reject/src/pointers.rs:erased_bytes+1:22: a cast from a pointer to `[u8; 4]` to one to `()`, which reads the bytes of one type as another
+ts/fixtures/reject/src/pointers.rs:erased_place+2:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/pointers.rs:erased_start+2:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
 ts/fixtures/reject/src/pointers.rs:impl<T: Default> Reset for Bin<T>+2:12: raw pointer dereference is not supported
 ts/fixtures/reject/src/pointers.rs:made_part_replaced+9:13: `NonNull::as_ref`: raw pointer dereference is not supported
 ts/fixtures/reject/src/pointers.rs:made_part_replaced+9:28: `NonNull::as_ref`: raw pointer dereference is not supported
@@ -407,8 +417,8 @@ ts/fixtures/reject/src/pointers.rs:pointers_apart+11:24: `ptr::offset_from`: raw
 ts/fixtures/reject/src/pointers.rs:pointers_apart+12:23: `ptr::offset_from`: raw pointer arithmetic is not supported
 ts/fixtures/reject/src/pointers.rs:pointers_apart+13:20: `ptr::offset_from`: raw pointer arithmetic is not supported
 ts/fixtures/reject/src/pointers.rs:pointers_apart+14:21: `ptr::offset_from`: raw pointer arithmetic is not supported
-ts/fixtures/reject/src/pointers.rs:pointers_ordered+2:2: comparing pointers to `u32`, each a place JS makes of its own
 ts/fixtures/reject/src/pointers.rs:pointers_ordered+2:2: ordering `*const u32` by its address, which JS has no counterpart of, in `std::cmp::max`
+ts/fixtures/reject/src/pointers.rs:pointers_ordered+2:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
 ts/fixtures/reject/src/pointers.rs:put_replaced+4:11: raw pointer dereference is not supported
 ts/fixtures/reject/src/pointers.rs:rc_raw_bytes+1:11: `Rc::from_raw`: raw pointer dereference is not supported
 ts/fixtures/reject/src/pointers.rs:reached_out+4:3: `ptr::copy_nonoverlapping`: raw pointer dereference is not supported
@@ -433,8 +443,12 @@ ts/fixtures/reject/src/pointers.rs:variable_swapped+5:11: raw pointer dereferenc
 ts/fixtures/reject/src/pointers.rs:weak_slice+1:4: `Weak::as_ptr` of `[u32]`, whose length JS keeps nowhere for a `Weak::new` unsized to one
 ts/fixtures/reject/src/pointers.rs:written_bytes+2:3: `ptr::write_bytes`: raw pointer dereference is not supported
 ts/fixtures/reject/src/pointers.rs:written_bytes+3:16: `ptr::write_bytes`: raw pointer dereference is not supported
+ts/fixtures/reject/src/rebound.rs:bytes_compared_rebound+4:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
 ts/fixtures/reject/src/rebound.rs:cell_rebound+4:11: raw pointer dereference is not supported
+ts/fixtures/reject/src/rebound.rs:chosen_compared_rebound+6:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
+ts/fixtures/reject/src/rebound.rs:compared_rebound+4:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
 ts/fixtures/reject/src/rebound.rs:deep_cell_rebound+8:11: raw pointer dereference is not supported
+ts/fixtures/reject/src/rebound.rs:enclosed_compared_rebound+4:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
 ts/fixtures/reject/src/rebound.rs:generic_cell_rebound+4:11: raw pointer dereference is not supported
 ts/fixtures/reject/src/rebound.rs:inside_cell_rebound+4:11: raw pointer dereference is not supported
 ts/fixtures/reject/src/rebound.rs:inside_cell_rebound+4:20: raw pointer dereference is not supported
@@ -450,7 +464,7 @@ ts/fixtures/reject/src/rebound.rs:retargeted+7:11: raw pointer dereference is no
 ts/fixtures/reject/src/rebound.rs:swap_retargeted+8:11: raw pointer dereference is not supported
 ts/fixtures/reject/src/rebound.rs:swapped_in_loop+10:11: raw pointer dereference is not supported
 ts/fixtures/reject/src/rebound.rs:unboxed_rebound+4:11: raw pointer dereference is not supported
-ts/fixtures/reject/src/statics.rs:pointer_statics+3:15: comparing pointers to `u32` in an atomic, which JS has no address of
+ts/fixtures/reject/src/statics.rs:pointer_statics+3:15: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
 ts/fixtures/reject/src/statics.rs:pointer_statics+4:3: a constant of type `&u32`, a pointer into memory translation can't name
 ts/fixtures/reject/src/statics.rs:statics+1:11: a mutable static, which any code may write
 ts/fixtures/reject/src/statics.rs:statics+1:11: raw pointer dereference is not supported
@@ -508,6 +522,7 @@ ts/fixtures/reject/src/values.rs:projected_outside+0:26: `values::Projected<()>`
 ts/fixtures/reject/src/values.rs:projected_spread+1:6: `values::Spread<values::Wrapped<u8>>` is not supported: its projections' values nest instances past the crate's recursion limit
 ts/fixtures/reject/src/values.rs:projected_uninit+1:2: `values::Projected<u32>` is not supported: its field `value` is `std::option::Option<<S as values::Holds>::Held>`, typed `rs.OptionOf<<S as values::Holds>::Held>`, which decides by TypeScript's type of `std::mem::MaybeUninit<u32>` otherwise than `std::option::Option<std::mem::MaybeUninit<u32>>` erases
 ts/fixtures/reject/src/values.rs:projected_uninit_slot+0:30: `values::Slot<std::mem::MaybeUninit<u32>>` is not supported: its field `value` is `std::option::Option<T>`, typed `rs.OptionOf<T>`, which decides by TypeScript's type of `std::mem::MaybeUninit<u32>` otherwise than `std::option::Option<std::mem::MaybeUninit<u32>>` erases
+ts/fixtures/reject/src/values.rs:units_compared+2:2: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first
 ts/fixtures/reject/src/values.rs:units_compared+2:15: a raw pointer to a place of `()`, which has no address of its own
 ts/fixtures/reject/src/values.rs:units_compared+2:29: a raw pointer to a place of `()`, which has no address of its own
-ts/fixtures/reject/src/values.rs:units_compared+2:70: comparing pointers to `places::Bare`, which has no bytes and so no address of its own
+ts/fixtures/reject/src/values.rs:units_compared+2:70: raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first

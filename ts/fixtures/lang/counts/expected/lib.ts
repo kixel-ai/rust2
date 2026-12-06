@@ -98,14 +98,6 @@ export function drop$tuple2_Option_sync_Weak_tuple2_u16_u8_Option_sync_Arc_tuple
 	rs.drop(_1[1]);
 }
 
-export function drop$tuple2_ptr_counts_ArcEntry_sync_Weak_counts_ArcEntry(_1: [ArcEntry.ArcEntry, rs.Weak<ArcEntry.ArcEntry>]): void {
-	_1[1][Symbol.dispose]();
-}
-
-export function drop$tuple2_ptr_counts_RcEntry_rc_Weak_counts_RcEntry(_1: [RcEntry.RcEntry, rs.Weak<RcEntry.RcEntry>]): void {
-	_1[1][Symbol.dispose]();
-}
-
 export function drop$tuple2_rc_Weak_unit_rc_Weak_array2_u8(_1: [rs.Weak<undefined>, rs.Weak<Uint8Array>]): void {
 	_1[0][Symbol.dispose]();
 	_1[1][Symbol.dispose]();
@@ -116,16 +108,16 @@ export function drop$tuple2_sync_Weak_unit_sync_Weak_array2_u8(_1: [rs.Weak<unde
 	_1[1][Symbol.dispose]();
 }
 
-export function drop$tuple3_Vec_Rc_counts_RcEntry_Vec_rc_Weak_counts_RcEntry_Vec_tuple2_ptr_counts_RcEntry_rc_Weak_counts_RcEntry(_1: [rs.Vec<rs.Arc<RcEntry.RcEntry>>, rs.Vec<rs.Weak<RcEntry.RcEntry>>, rs.Vec<[RcEntry.RcEntry, rs.Weak<RcEntry.RcEntry>]>]): void {
+export function drop$tuple3_Vec_Rc_counts_RcEntry_Vec_rc_Weak_counts_RcEntry_Vec_rc_Weak_counts_RcEntry(_1: [rs.Vec<rs.Arc<RcEntry.RcEntry>>, rs.Vec<rs.Weak<RcEntry.RcEntry>>, rs.Vec<rs.Weak<RcEntry.RcEntry>>]): void {
 	rs.dropVec(_1[0]);
 	rs.dropVec(_1[1]);
-	rs.dropVec(_1[2], drop$tuple2_ptr_counts_RcEntry_rc_Weak_counts_RcEntry);
+	rs.dropVec(_1[2]);
 }
 
-export function drop$tuple3_Vec_sync_Arc_counts_ArcEntry_Vec_sync_Weak_counts_ArcEntry_Vec_tuple2_ptr_counts_ArcEntry_sync_Weak_counts_ArcEntry(_1: [rs.Vec<rs.Arc<ArcEntry.ArcEntry>>, rs.Vec<rs.Weak<ArcEntry.ArcEntry>>, rs.Vec<[ArcEntry.ArcEntry, rs.Weak<ArcEntry.ArcEntry>]>]): void {
+export function drop$tuple3_Vec_sync_Arc_counts_ArcEntry_Vec_sync_Weak_counts_ArcEntry_Vec_sync_Weak_counts_ArcEntry(_1: [rs.Vec<rs.Arc<ArcEntry.ArcEntry>>, rs.Vec<rs.Weak<ArcEntry.ArcEntry>>, rs.Vec<rs.Weak<ArcEntry.ArcEntry>>]): void {
 	rs.dropVec(_1[0]);
 	rs.dropVec(_1[1]);
-	rs.dropVec(_1[2], drop$tuple2_ptr_counts_ArcEntry_sync_Weak_counts_ArcEntry);
+	rs.dropVec(_1[2]);
 }
 
 export function drop$tuple5_Vec_Rc_counts_Noisy_Vec_Rc_counts_Noisy_Vec_counts_RcShared_Vec_counts_Noisy_Vec_Vec_Rc_counts_Noisy(_1: [rs.Vec<rs.Arc<Noisy.Noisy>>, rs.Vec<rs.Arc<Noisy.Noisy>>, rs.Vec<RcShared.RcShared>, rs.Vec<Noisy.Noisy>, rs.Vec<rs.Vec<rs.Arc<Noisy.Noisy>>>]): void {

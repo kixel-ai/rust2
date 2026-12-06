@@ -158,9 +158,8 @@ pub fn boxed_one(data: &[u8], out: &mut Vec<u8>) {
 	let text = Box::write(Box::new_uninit(), format!("{first:x}"));
 	out.extend_from_slice(text.as_bytes());
 
-	// `Box::write` writes into the box, where a pointer taken before it still points.
-	let mut slot = Box::<Pair>::new_uninit();
-	let p = slot.as_mut_ptr();
+	// `Box::write` initializes the allocation.
+	let slot = Box::<Pair>::new_uninit();
 	let kept = Box::write(
 		slot,
 		Pair {
@@ -168,13 +167,10 @@ pub fn boxed_one(data: &[u8], out: &mut Vec<u8>) {
 			name: String::from("kept"),
 		},
 	);
-	out.push(u8::from(std::ptr::eq(p, &*kept)));
 	out.push(kept.tag);
 	out.extend_from_slice(kept.name.as_bytes());
-	let mut slots = Box::<[u16; 3]>::new_uninit();
-	let p = slots.as_mut_ptr();
+	let slots = Box::<[u16; 3]>::new_uninit();
 	let kept = Box::write(slots, [1, 2, u16::from(first)]);
-	out.push(u8::from(std::ptr::eq(p, &*kept)));
 	out.extend_from_slice(&kept[2].to_le_bytes());
 
 	let mut words = Box::<[u16; 3]>::new_uninit();
