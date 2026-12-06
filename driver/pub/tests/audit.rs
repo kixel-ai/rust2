@@ -21,6 +21,7 @@ fn fixture() {
 		.arg("--out")
 		.arg(&out)
 		.current_dir(&original)
+		.env("CARGO_HOME", dir.join("cargo-home"))
 		.status()
 		.unwrap();
 	assert!(status.success());
@@ -246,6 +247,10 @@ fn cargo(dir: &Path) -> Command {
 	let mut cmd = Command::new(env!("CARGO"));
 	cmd.current_dir(dir)
 		.env("CARGO_TARGET_DIR", dir.join("target"))
+		// The fixture has only path dependencies, so a test-local home keeps its cargo off the
+		// shared `~/.cargo/.package-cache` lock, which concurrent cargos on a host can hold past
+		// nextest's timeout. Rustup's toolchain lookup uses `RUSTUP_HOME`, not this.
+		.env("CARGO_HOME", dir.parent().unwrap().join("cargo-home"))
 		.env_remove("RUSTC_WORKSPACE_WRAPPER")
 		.env_remove("CARGO_BUILD_WARNINGS");
 	cmd
