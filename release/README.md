@@ -252,7 +252,7 @@ temporary worktree unless it is a clean `HEAD`. The batch is each `NAME@VERSION`
 release record lists it, each of which must be that crate's version at the commit; or else each
 publishable crate whose version there is not on the index, or whose archive on the index was
 packaged from that commit (its `.cargo_vcs_info.json`), or names none but is tagged there. Any
-other published version is another batch's. Crates go in dependency order (normal and build), each through three steps that
+other published version is another batch's. Crates go in dependency order: each one still to upload waits for the others still to upload that it depends on (normal and build) or names as a versioned dev-dependency, which `cargo publish` keeps and resolves on the registry. A dev-dependency stops waiting only when nothing else can go and the sibling's latest published version meets it, preferring a crate on the cycle; mutual dev-dependencies that no published version meets have no order and fail `bump` (make one path-only). Each crate goes through three steps that
 a rerun resumes from:
 
 1. **Upload**: `cargo publish --locked`, then poll the index (backing off, up to 10 minutes) until

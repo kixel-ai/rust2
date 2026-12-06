@@ -636,6 +636,179 @@ fn a_build_script_resolves_unpublished_and_published_siblings() {
 	);
 }
 
+#[test]
+fn a_versioned_dev_dependency_packages_after_its_sibling() {
+	// `alpha` sorts first and depends on `beta` only for its tests, by version, so `cargo package`
+	// keeps the requirement and needs `beta`'s next version staged before `alpha`.
+	let fixture = Fixture::new(
+		"\n[workspace.dependencies]\nbeta = { path = \"beta\", version = \"0.1.0\" }\n",
+		&[
+			(
+				"alpha",
+				"version = \"0.1.0\"",
+				"\n[dev-dependencies]\nbeta.workspace = true\n",
+			),
+			("beta", "version = \"0.1.0\"", ""),
+		],
+	);
+	fixture.publish_by_hand();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(alpha): edge");
+	fixture.edit("beta/src/lib.rs", "pub fn g() {}\n");
+	fixture.commit("feat(beta)!: rename f");
+
+	let plan = fixture.bump().unwrap();
+	assert_eq!(
+		versions(&plan),
+		[
+			("alpha".into(), "0.1.0".into(), "0.1.1".into()),
+			("beta".into(), "0.1.0".into(), "0.2.0".into()),
+		]
+	);
+	assert!(fixture.read("Cargo.toml").contains("version = \"0.2.0\" }"));
+	assert_fixed_point(&fixture, &plan);
+}
+
+/// `crates`, published at 0.1.0 with the workspace requiring each, then given `dev` as
+/// `(crate, dev-dependencies table body)`.
+fn dev_linked(crates: &[(&str, &str)], dev: &[(&str, &str)]) -> Fixture {
+	let root: String = crates
+		.iter()
+		.map(|(name, _)| format!("{name} = {{ path = \"{name}\", version = \"0.1.0\" }}\n"))
+		.collect();
+	let members: Vec<(&str, &str, &str)> = crates
+		.iter()
+		.map(|(name, extra)| (*name, "version = \"0.1.0\"", *extra))
+		.collect();
+	let fixture = Fixture::new(&format!("\n[workspace.dependencies]\n{root}"), &members);
+	fixture.publish_by_hand();
+	for (name, table) in dev {
+		let path = format!("{name}/Cargo.toml");
+		let manifest = fixture.read(&path);
+		fixture.edit(&path, &format!("{manifest}\n[dev-dependencies]\n{table}"));
+	}
+	let status = fixture
+		.cargo()
+		.args(["update", "--workspace", "--offline", "--quiet", "--manifest-path"])
+		.arg(fixture.root.join("Cargo.toml"))
+		.status()
+		.unwrap();
+	assert!(status.success());
+	fixture.commit("test: dev-dependencies");
+	fixture
+}
+
+/// `alpha` and `beta`, each a versioned dev-dependency of the other.
+fn mutual() -> Fixture {
+	dev_linked(
+		&[("alpha", ""), ("beta", "")],
+		&[
+			("alpha", "beta.workspace = true\n"),
+			("beta", "alpha.workspace = true\n"),
+		],
+	)
+}
+
+#[test]
+fn a_crate_outside_the_batch_never_waits_in_the_order() {
+	// `alpha` tests with `beta`, which depends on `alpha`; only `beta` releases, so `alpha`'s
+	// raised requirement on the unreleased `beta` 0.2.0 orders nothing.
+	let fixture = dev_linked(
+		&[("alpha", ""), ("beta", "\n[dependencies]\nalpha.workspace = true\n")],
+		&[("alpha", "beta.workspace = true\n")],
+	);
+	fixture.edit("beta/src/lib.rs", "pub fn g() {}\n");
+	fixture.commit("feat(beta)!: rename f");
+
+	let plan = fixture.bump().unwrap();
+	assert_eq!(
+		versions(&plan),
+		[
+			("alpha".into(), "0.1.0".into(), "0.1.0".into()),
+			("beta".into(), "0.1.0".into(), "0.2.0".into()),
+		]
+	);
+	assert_fixed_point(&fixture, &plan);
+}
+
+#[test]
+fn a_dev_dependency_off_the_cycle_still_waits_for_its_sibling() {
+	// `beta` and `gamma` test with each other, which only relaxing one of them can order; `alpha`
+	// tests with a feature only `beta`'s next version has, so it must still wait for `beta`.
+	let fixture = dev_linked(
+		&[("alpha", ""), ("beta", ""), ("gamma", "")],
+		&[
+			("beta", "gamma.workspace = true\n"),
+			("gamma", "beta.workspace = true\n"),
+		],
+	);
+	let beta = fixture.read("beta/Cargo.toml");
+	fixture.edit("beta/Cargo.toml", &format!("{beta}\n[features]\nnew = []\n"));
+	fixture.edit("beta/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.edit("gamma/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	let alpha = fixture.read("alpha/Cargo.toml");
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&format!("{alpha}\n[dev-dependencies]\nbeta = {{ workspace = true, features = [\"new\"] }}\n"),
+	);
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	let status = fixture
+		.cargo()
+		.args(["update", "--workspace", "--offline", "--quiet", "--manifest-path"])
+		.arg(fixture.root.join("Cargo.toml"))
+		.status()
+		.unwrap();
+	assert!(status.success());
+	fixture.commit("fix: edges");
+
+	let plan = fixture.bump().unwrap();
+	assert_eq!(
+		versions(&plan),
+		[
+			("alpha".into(), "0.1.0".into(), "0.1.1".into()),
+			("beta".into(), "0.1.0".into(), "0.1.1".into()),
+			("gamma".into(), "0.1.0".into(), "0.1.1".into()),
+		]
+	);
+	assert_fixed_point(&fixture, &plan);
+}
+
+#[test]
+fn mutual_dev_dependencies_publish_the_one_a_published_version_meets_first() {
+	// `beta`'s requirement on `alpha` still accepts the published 0.1.0, so `beta` goes first,
+	// though `alpha` sorts first and its requirement on `beta` rises to 0.2.0.
+	let fixture = mutual();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(alpha): edge");
+	fixture.edit("beta/src/lib.rs", "pub fn g() {}\n");
+	fixture.commit("feat(beta)!: rename f");
+
+	let plan = fixture.bump().unwrap();
+	assert_eq!(
+		versions(&plan),
+		[
+			("alpha".into(), "0.1.0".into(), "0.1.1".into()),
+			("beta".into(), "0.1.0".into(), "0.2.0".into()),
+		]
+	);
+	assert_fixed_point(&fixture, &plan);
+}
+
+#[test]
+fn mutual_dev_dependencies_no_published_version_meets_are_refused() {
+	let fixture = mutual();
+	fixture.edit("alpha/src/lib.rs", "pub fn g() {}\n");
+	fixture.edit("beta/src/lib.rs", "pub fn g() {}\n");
+	fixture.commit("feat!: rename f");
+
+	let error = fixture.bump().unwrap_err();
+	assert!(
+		error.contains("no publish order among [\"alpha\", \"beta\"]")
+			&& error.contains("alpha on beta ^0.2.0, beta on alpha ^0.2.0"),
+		"{error}"
+	);
+}
+
 /// The fixture with `alpha` published and a fix committed, with `post-bump` running `script`.
 fn hooked(script: &str) -> Fixture {
 	let root = format!("{ROOT}\n[workspace.metadata.release]\npost-bump = [\"sh\", \"-c\", {script:?}]\n");

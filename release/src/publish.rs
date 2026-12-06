@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
-use semver::Version;
+use semver::{Version, VersionReq};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -95,15 +95,28 @@ pub fn publish(options: Options) -> Result<()> {
 	let cache = here.target_dir.join("rust2-release/crates");
 	std::fs::create_dir_all(&cache).with_context(|| format!("creating {}", cache.display()))?;
 	let mut steps = Vec::new();
-	for krate in order(&workspace)? {
-		if !listed.is_empty() && !listed.contains_key(&krate.name) {
-			continue;
-		}
-		let tag = format!("{}-v{}", krate.name, krate.version);
+	// A listed batch looks up only its members, so an unrelated crate's lookup can't fail it.
+	let mut index = BTreeMap::new();
+	let batch = |name: &str| listed.is_empty() || listed.contains_key(name);
+	for krate in workspace.crates.iter().filter(|c| c.publish && batch(&c.name)) {
 		let entries = options
 			.index
 			.versions(&krate.name)
 			.with_context(|| format!("looking up {} in the index", krate.name))?;
+		index.insert(krate.name.as_str(), entries);
+	}
+	// Only a crate still to upload waits on its siblings.
+	let ships = |name: &str| {
+		let version = &workspace.get(name).expect("a workspace crate").version;
+		batch(name) && !index[name].iter().any(|e| e.vers == *version)
+	};
+	let latest = |name: &str| crate::index::latest(&index[name]).map(|e| e.vers.clone());
+	for krate in order(&workspace, ships, latest)? {
+		if !batch(&krate.name) {
+			continue;
+		}
+		let tag = format!("{}-v{}", krate.name, krate.version);
+		let entries = &index[krate.name.as_str()];
 		let uploaded = entries.iter().find(|e| e.vers == krate.version);
 		let tagged = tags.get(&tag);
 		if let Some(entry) = uploaded {
@@ -163,7 +176,7 @@ pub fn publish(options: Options) -> Result<()> {
 			release: false,
 			krate,
 			tag,
-			entries,
+			entries: entries.clone(),
 		});
 	}
 	if steps.is_empty() {
@@ -283,27 +296,100 @@ fn local_tag(root: &Path, tag: &str, commit: &str) -> Result<bool> {
 	}
 }
 
-/// The publishable crates, each after every crate it depends on (normal and build).
-pub fn order(workspace: &Workspace) -> Result<Vec<&Crate>> {
-	let mut pending: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
+/// The publishable crates: first each one `ships` leaves out, then each one it keeps (still to
+/// package or upload) after every kept crate it depends on (normal and build) and every kept crate
+/// it names as a versioned dev-dependency, unless `published` (a crate's latest published version)
+/// already meets that dev-dependency's requirement.
+///
+/// `cargo publish` keeps a dev-dependency that has a version and resolves it on the registry, so
+/// a crate packaged before such a sibling needs a published version of it that the requirement
+/// accepts. Mutual dev-dependencies leave no other way to break their cycle, so one is relaxed
+/// only when nothing else can go, preferring a crate on the cycle.
+pub fn order(
+	workspace: &Workspace,
+	ships: impl Fn(&str) -> bool,
+	published: impl Fn(&str) -> Option<Version>,
+) -> Result<Vec<&Crate>> {
+	let mut order: Vec<&Crate> = Vec::new();
+	let mut pending: BTreeMap<&str, Edges> = BTreeMap::new();
 	for krate in workspace.crates.iter().filter(|c| c.publish) {
-		let deps = workspace.edges(krate)?.into_iter().map(|(dep, _)| dep).collect();
-		pending.insert(&krate.name, deps);
+		if !ships(&krate.name) {
+			order.push(krate);
+			continue;
+		}
+		let hard = workspace.edges(krate)?.into_iter().map(|(dep, _)| dep).collect();
+		let mut soft = Vec::new();
+		for dep in &krate.deps {
+			let sibling = workspace
+				.get(&dep.package)
+				.filter(|t| t.publish && t.name != krate.name);
+			if dep.kind != "dev" || !dep.path || dep.req == "*" || sibling.is_none() {
+				continue;
+			}
+			let req = VersionReq::parse(&dep.req)
+				.with_context(|| format!("{}'s requirement on {}", krate.name, dep.package))?;
+			soft.push((dep.package.clone(), req));
+		}
+		pending.insert(&krate.name, (hard, soft));
 	}
-	let mut order = Vec::new();
+	let kept: BTreeSet<String> = pending.keys().map(|k| k.to_string()).collect();
+	for (hard, soft) in pending.values_mut() {
+		hard.retain(|dep| kept.contains(dep));
+		soft.retain(|(dep, _)| kept.contains(dep));
+	}
 	while !pending.is_empty() {
+		let relaxable = |(_, (hard, soft)): &(&&str, &Edges)| {
+			hard.is_empty()
+				&& soft
+					.iter()
+					.all(|(dep, req)| published(dep).is_some_and(|v| req.matches(&v)))
+		};
 		let ready = pending
 			.iter()
-			.find(|(_, deps)| deps.is_empty())
-			.map(|(name, _)| *name)
-			.with_context(|| format!("a dependency cycle among {:?}", pending.keys()))?;
+			.find(|(_, (hard, soft))| hard.is_empty() && soft.is_empty())
+			.or_else(|| pending.iter().find(|c| relaxable(c) && on_cycle(&pending, c.0)))
+			.or_else(|| pending.iter().find(relaxable))
+			.map(|(name, _)| *name);
+		let Some(ready) = ready else {
+			let blocked: Vec<String> = pending
+				.iter()
+				.flat_map(|(name, (_, soft))| soft.iter().map(move |(dep, req)| format!("{name} on {dep} {req}")))
+				.collect();
+			bail!(
+				"no publish order among {:?}: a dependency cycle, or dev-dependencies no published version meets ({}); make such a dev-dependency path-only so `cargo publish` strips it",
+				pending.keys().collect::<Vec<_>>(),
+				blocked.join(", ")
+			);
+		};
 		pending.remove(ready);
-		for deps in pending.values_mut() {
-			deps.remove(ready);
+		for (hard, soft) in pending.values_mut() {
+			hard.remove(ready);
+			soft.retain(|(dep, _)| dep != ready);
 		}
 		order.push(workspace.get(ready).expect("a workspace crate"));
 	}
 	Ok(order)
+}
+
+/// A crate's pending normal and build dependencies, and its versioned dev-dependencies.
+type Edges = (BTreeSet<String>, Vec<(String, VersionReq)>);
+
+/// Whether `start` reaches itself through the pending crates' remaining edges.
+fn on_cycle(pending: &BTreeMap<&str, Edges>, start: &str) -> bool {
+	let mut seen = BTreeSet::new();
+	let mut stack = vec![start];
+	while let Some(name) = stack.pop() {
+		let (hard, soft) = &pending[name];
+		for next in hard.iter().chain(soft.iter().map(|(dep, _)| dep)) {
+			if next == start {
+				return true;
+			}
+			if seen.insert(next.as_str()) {
+				stack.push(next);
+			}
+		}
+	}
+	false
 }
 
 /// The commit an archive's `.cargo_vcs_info.json` says it was packaged from, if clean.
