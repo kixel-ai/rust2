@@ -229,7 +229,7 @@ pub unsafe fn home(port: i64, dropped: unsafe extern "C" fn(i64)) -> &'static Ho
 	if exit == 0 {
 		rt::fail("dart", "Dart made no native port");
 	}
-	let home = Box::leak(Box::new(Home {
+	let home: &'static Home = Box::leak(Box::new(Home {
 		port,
 		isolate,
 		exit,
@@ -239,7 +239,19 @@ pub unsafe fn home(port: i64, dropped: unsafe extern "C" fn(i64)) -> &'static Ho
 		tasks: Mutex::default(),
 		ready: Condvar::new(),
 	}));
-	EXITS.lock().unwrap_or_else(|e| e.into_inner()).push(home);
+	// No two live isolates share an address, so a home listed at this one's is of an isolate
+	// that exited before its exit listener ran: abandon what waits on it now. It stays listed
+	// for [`exited`] to close its port.
+	let stale: Vec<&'static Home> = {
+		let mut exits = EXITS.lock().unwrap_or_else(|e| e.into_inner());
+		let stale = exits.iter().copied().filter(|h| h.isolate == isolate).collect();
+		exits.push(home);
+		stale
+	};
+	for h in stale {
+		h.exited.store(true, Ordering::SeqCst);
+		h.abandon();
+	}
 	home
 }
 
@@ -288,11 +300,13 @@ impl Home {
 		unsafe { (api().post)(self.port, message) }
 	}
 
-	/// Whether the calling thread is in this isolate, so it may call into Dart. Never once it
-	/// exited, as a later isolate may reuse its address.
+	/// Whether the calling thread is in this isolate, so it may call into Dart: in a call
+	/// from Dart that [`Inside`] marks as this home's, which a later isolate reusing an
+	/// exited one's address never is, and not in a finalizer the garbage collector runs
+	/// there with no current isolate.
 	fn here(&self) -> bool {
 		// SAFETY: Dart's API may be called from any thread.
-		!self.exited.load(Ordering::SeqCst) && unsafe { (api().isolate)() as usize == self.isolate }
+		std::ptr::eq(HERE.get(), self) && unsafe { (api().isolate)() as usize == self.isolate }
 	}
 
 	fn lock(&self) -> MutexGuard<'_, VecDeque<Task>> {
@@ -393,6 +407,7 @@ impl Home {
 	/// thread may then receive, use, and drop what `f` returned. `R` is not bound by `Send`
 	/// because a C value, such as a handle's pointer, is not.
 	pub unsafe fn serve<R>(&'static self, f: impl FnOnce() -> R) -> R {
+		let _inside = Inside::enter(self);
 		// Only this thread makes a relay, so none appears before `f` returns.
 		if self.relays.load(Ordering::Acquire) == 0 {
 			return f();
@@ -522,6 +537,27 @@ impl Worker {
 
 thread_local!(static ACTING: Cell<usize> = const { Cell::new(0) });
 
+// The home of the call from Dart this thread runs, if any.
+thread_local!(static HERE: Cell<*const Home> = const { Cell::new(std::ptr::null()) });
+
+/// Marks this thread as running a call from Dart in a home's isolate until dropped, which
+/// restores the call it interrupted, if any.
+struct Inside(*const Home);
+
+impl Inside {
+	#[inline]
+	fn enter(home: &Home) -> Self {
+		Inside(HERE.replace(home))
+	}
+}
+
+impl Drop for Inside {
+	#[inline]
+	fn drop(&mut self) {
+		HERE.set(self.0);
+	}
+}
+
 /// The thread this one acts as for the handles it borrows, if another: one waiting on it.
 pub fn acting() -> Option<usize> {
 	Some(ACTING.get()).filter(|&id| id != 0)
@@ -595,6 +631,7 @@ impl Job {
 /// # Safety
 /// Called from Dart in `home`'s isolate.
 pub unsafe fn run(home: &Home) {
+	let _inside = Inside::enter(home);
 	let task = home.lock().pop_front();
 	if let Some(task) = task {
 		// SAFETY: the caller's contract.
@@ -811,7 +848,175 @@ pub unsafe fn future_done(data: *const c_void, failed: bool) -> bool {
 	foreign.done.store(true, Ordering::Release);
 	let waker = foreign.waker().take();
 	if let Some(waker) = waker {
+		// Dart calls this outside any served call, and a wake that polls at once may call
+		// into the isolate, which would otherwise queue onto itself and wait forever.
+		let _inside = Inside::enter(foreign.home);
 		waker.wake();
 	}
 	true
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	thread_local!(static ISOLATE: Cell<usize> = const { Cell::new(0) });
+
+	/// Dart's API as these tests need it: the current isolate is the one the thread set.
+	fn fake() {
+		unsafe extern "C" fn post(_: i64, _: i64) -> bool {
+			true
+		}
+		unsafe extern "C" fn isolate() -> *mut c_void {
+			ISOLATE.get() as *mut c_void
+		}
+		unsafe extern "C" fn finalizable(_: *mut c_void, _: *mut c_void, _: isize, _: Finalize) -> *mut c_void {
+			unreachable!()
+		}
+		unsafe extern "C" fn unfinalize(_: *mut c_void, _: *mut c_void) {
+			unreachable!()
+		}
+		unsafe extern "C" fn native_port(_: *const c_char, _: Handler, _: bool) -> i64 {
+			static NEXT: AtomicUsize = AtomicUsize::new(1);
+			NEXT.fetch_add(1, Ordering::Relaxed) as i64
+		}
+		unsafe extern "C" fn close_native_port(_: i64) -> bool {
+			true
+		}
+		unsafe extern "C" fn send_port(_: i64) -> *mut c_void {
+			unreachable!()
+		}
+		let _ = API.set(Api {
+			post,
+			isolate,
+			finalizable,
+			unfinalize,
+			native_port,
+			close_native_port,
+			send_port,
+		});
+	}
+
+	unsafe extern "C" fn dropped(_: i64) {}
+
+	/// Home `a` of an isolate that exited unheard of, then `b` of one reusing its address,
+	/// `address`, as the calling thread's current isolate. Each test takes its own address,
+	/// since `EXITS` is shared.
+	fn reused(address: usize) -> (&'static Home, &'static Home) {
+		fake();
+		ISOLATE.set(address);
+		// SAFETY: the fake API, whose isolate is the thread's.
+		let a = unsafe { home(1, dropped) };
+		// SAFETY: as above.
+		let b = unsafe { home(2, dropped) };
+		(a, b)
+	}
+
+	#[test]
+	fn here_only_inside_own_call() {
+		let (a, b) = reused(0x1000);
+		assert!(!a.here() && !b.here(), "outside any call from Dart");
+		// SAFETY: the fake isolate is this thread's.
+		let (in_a, in_b) = unsafe { b.serve(|| (a.here(), b.here())) };
+		assert!(!in_a && in_b, "a served call of b is b's alone");
+		// SAFETY: as above.
+		let (in_a, in_b) = unsafe { a.serve(|| b.serve(|| (a.here(), b.here()))) };
+		assert!(!in_a && in_b, "the innermost call wins");
+		// SAFETY: as above.
+		assert!(
+			unsafe { a.serve(|| a.here()) } && !a.here(),
+			"leaving restores the outer call"
+		);
+	}
+
+	#[test]
+	fn here_not_in_finalizer() {
+		let (_, b) = reused(0x2000);
+		// SAFETY: as above; the finalizer runs with no current isolate.
+		let here = unsafe {
+			b.serve(|| {
+				ISOLATE.set(0);
+				let here = b.here();
+				ISOLATE.set(0x2000);
+				here
+			})
+		};
+		assert!(!here);
+	}
+
+	#[test]
+	fn here_not_on_worker() {
+		let (_, b) = reused(0x3000);
+		let r = relay(b, std::ptr::null(), 1);
+		// SAFETY: with a relay held, `f` runs on a worker, never in the isolate.
+		let here = unsafe { b.serve(|| b.here()) };
+		// SAFETY: made above, freed once.
+		unsafe { relay_free(r) };
+		assert!(!here);
+	}
+
+	#[test]
+	fn here_in_run() {
+		let (a, b) = reused(0x4000);
+		let seen = Arc::new(Mutex::new(None));
+		let job = {
+			let seen = seen.clone();
+			let mut f = ManuallyDrop::new(move || *seen.lock().unwrap() = Some((a.here(), b.here())));
+			Arc::new(Job {
+				// SAFETY: `f` lives until `run` below returns.
+				run: Mutex::new(Some(unsafe { Run::new(&mut f) })),
+				thread: 0,
+				waiter: std::thread::current(),
+				done: Mutex::new(false),
+				ran: Condvar::new(),
+			})
+		};
+		b.lock().push_back(Task::Call(job));
+		// SAFETY: the fake isolate is this thread's.
+		unsafe { run(b) };
+		assert_eq!(*seen.lock().unwrap(), Some((false, true)));
+	}
+
+	#[test]
+	fn here_in_future_done_wake() {
+		struct Probe(&'static Home, &'static Home, Mutex<Option<(bool, bool)>>);
+		impl std::task::Wake for Probe {
+			fn wake(self: Arc<Self>) {
+				self.wake_by_ref();
+			}
+			fn wake_by_ref(self: &Arc<Self>) {
+				*self.2.lock().unwrap() = Some((self.0.here(), self.1.here()));
+			}
+		}
+		let (a, b) = reused(0x5000);
+		let probe = Arc::new(Probe(a, b, Mutex::new(None)));
+		let f = future(b, 1);
+		*unsafe { &*f.data.cast::<Foreign>() }.waker() = Some(probe.clone().into());
+		// SAFETY: Dart's half, done once.
+		assert!(unsafe { future_done(f.data, false) });
+		assert_eq!(*probe.2.lock().unwrap(), Some((false, true)));
+		assert!(!b.here(), "the wake's scope ends with it");
+		// SAFETY: Rust's half, freed once.
+		unsafe { (f.free.unwrap())(f.data) };
+	}
+
+	#[test]
+	fn home_abandons_stale_same_address() {
+		fake();
+		ISOLATE.set(0x6000);
+		// SAFETY: the fake API, whose isolate is the thread's.
+		let a = unsafe { home(1, dropped) };
+		a.lock().push_back(Task::Drop(7));
+		ISOLATE.set(0x6001);
+		// SAFETY: as above.
+		let other = unsafe { home(2, dropped) };
+		assert!(!a.exited.load(Ordering::SeqCst), "another address leaves it be");
+		ISOLATE.set(0x6000);
+		// SAFETY: as above.
+		let b = unsafe { home(3, dropped) };
+		assert!(a.exited.load(Ordering::SeqCst) && a.lock().is_empty());
+		assert!(!b.exited.load(Ordering::SeqCst) && !other.exited.load(Ordering::SeqCst));
+		let listed = EXITS.lock().unwrap().iter().any(|h| std::ptr::eq(*h, a));
+		assert!(listed, "its exit listener still closes its port");
+	}
 }

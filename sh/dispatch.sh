@@ -286,6 +286,8 @@ test_sh() {
     "$python" -I sh/frozen.test.py
 }
 test_package() {
+    # rust2-std's own workspace, whose root holds no nextest config of its own.
+    cargo nextest run --locked --manifest-path ffi/runtime/std/Cargo.toml --all-features --config-file .config/nextest.toml
     "$python" -I ffi/release/test_package.py
     "$python" -I ffi/release/test_std.py
 }
