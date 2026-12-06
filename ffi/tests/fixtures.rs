@@ -2942,8 +2942,8 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 /// A CPython refuses a library it cannot run with an `ImportError`, where loading it by its
 /// path would crash: a free-threaded one before 3.15, `PYTHON_314T`, any, which `api.py`
 /// refuses, as no stable ABI covers it; the free-threaded 3.15, `PYTHON_315T`, the `abi3`
-/// library, whose declared ABI it checks; and one before 3.15 the `abi3t` library, whose
-/// symbols it lacks.
+/// library; and one before 3.15 the `abi3t` library. On Windows the loader must resolve the
+/// library's `python3.dll` or `python3t.dll` before CPython can inspect its declared ABI.
 #[test]
 fn api_free_threaded() {
 	let probe = |python: &std::ffi::OsStr, dir: &Path, code: &str| {
@@ -2981,15 +2981,20 @@ fn api_free_threaded() {
 		abi3,
 		"ImportError: api.py loads a library for CPython's stable ABI, which a free-threaded CPython has from 3.15",
 	);
+	let missing_dll = "ImportError: DLL load failed while importing _api:";
 	refused(
 		&interpreter("PYTHON_315T", "python3.15t"),
 		abi3,
-		"ImportError: _api: incompatible with free-threaded CPython",
+		if cfg!(windows) {
+			missing_dll
+		} else {
+			"ImportError: _api: incompatible with free-threaded CPython"
+		},
 	);
 	// The loader refuses the first `abi3t` symbol a CPython before 3.15 lacks, or on Windows
 	// the free-threaded `python3t.dll` the library links.
 	let missing = match (cfg!(windows), cfg!(target_os = "macos")) {
-		(true, _) => "ImportError: DLL load failed while importing".to_string(),
+		(true, _) => missing_dll.to_string(),
 		(_, true) => "symbol not found in flat namespace '_Py".to_string(),
 		_ => format!("{PYTHON_LIB}: undefined symbol: Py"),
 	};
@@ -3090,7 +3095,8 @@ fn api_py_types() {
 	mypy.args(["--strict", "--python-version", "3.11", "--cache-dir"])
 		.arg(scratch().join("mypy"))
 		.args([&module, &caller, &std]);
-	let mut pyright = Command::new("pyright");
+	// npm installs a batch launcher on Windows.
+	let mut pyright = Command::new(if cfg!(windows) { "pyright.cmd" } else { "pyright" });
 	pyright.arg("-p").arg(&config).args([&module, &caller, &std]);
 	for (checker, mut cmd) in [("mypy", mypy), ("pyright", pyright)] {
 		let step = Step {
