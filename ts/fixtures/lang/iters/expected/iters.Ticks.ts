@@ -13,13 +13,16 @@ export type Ticks = { tag: "Left"; _0: rs.u8; _1: Noted.Noted } | { tag: "Done" 
 export function next$iter_Iterator(self: rs.Place<Ticks>): rs.u8 | rs.Done {
 	if (self.v.tag === "Left") {
 		if (self.v._0 === 0) {
-			self.v._1._1 = rs.u8Add(self.v._1._1, 1);
+			const _4: rs.u8 = rs.u8Add(self.v._1._1, 1);
+			self.v._1._1 = _4;
 			drop$iters_Ticks(self.v);
 			self.v = { tag: "Done" } as Ticks;
 			return rs.DONE;
 		}
-		self.v._0 = rs.u8Sub(self.v._0, 1);
-		self.v._1._1 = rs.u8Add(self.v._1._1, 1);
+		const _8: rs.u8 = rs.u8Sub(self.v._0, 1);
+		self.v._0 = _8;
+		const _9: rs.u8 = rs.u8Add(self.v._1._1, 1);
+		self.v._1._1 = _9;
 		return self.v._0;
 	}
 	return rs.DONE;

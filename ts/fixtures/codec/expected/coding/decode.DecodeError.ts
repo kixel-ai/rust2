@@ -17,7 +17,8 @@ export function fmt$fmt_Display(self: DecodeError, __formatter: rs.Formatter): r
 	}
 	if (self.tag === "InvalidMessage") {
 		const arg = self._0;
-		return rs.fmtWriteFmt(__formatter, ["invalid message: ", (f: rs.Formatter) => rs.u64Debug(arg, f)]);
+		const args6 = [(f: rs.Formatter) => rs.u64Debug(arg, f)];
+		return rs.fmtWriteFmt(__formatter, ["invalid message: ", args6[0]]);
 	}
 	if (self.tag === "InvalidSubscribeLocation") {
 		return rs.fmtWriteStr(__formatter, "invalid subscribe location");
@@ -37,7 +38,8 @@ export function fmt$fmt_Display(self: DecodeError, __formatter: rs.Formatter): r
 	if (self.tag === "MessageTooLarge") {
 		const _26: rs.usize = asDisplay$thiserror___private21_AsDisplay_ref_usize(self.size);
 		const _28: rs.usize = asDisplay$thiserror___private21_AsDisplay_ref_usize(self.max);
-		const args5 = [(f: rs.Formatter) => rs.usizeDisplay(_26, f), (f: rs.Formatter) => rs.usizeDisplay(_28, f)];
+		const _37: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(_26, f);
+		const args5 = [_37, (f: rs.Formatter) => rs.usizeDisplay(_28, f)];
 		return rs.fmtWriteFmt(__formatter, ["message too large: ", args5[0], " bytes exceeds ", args5[1], " byte limit"]);
 	}
 	if (self.tag === "ExpectedData") {
@@ -79,10 +81,12 @@ export function fmt$fmt_Debug(self: DecodeError, f: rs.Formatter): rs.Result<und
 		return rs.fmtWriteStr(f, "Long");
 	}
 	if (self.tag === "InvalidString") {
-		return rs.fmtDebugFields(f, "InvalidString", [(f: rs.Formatter) => rs.fmtFromUtf8ErrorDebug(self._0, f)]);
+		const _8: rs.Fmt = (f: rs.Formatter) => rs.fmtFromUtf8ErrorDebug(self._0, f);
+		return rs.fmtDebugFields(f, "InvalidString", [_8]);
 	}
 	if (self.tag === "InvalidMessage") {
-		return rs.fmtDebugFields(f, "InvalidMessage", [(f: rs.Formatter) => rs.u64Debug(self._0, f)]);
+		const _12: rs.Fmt = (f: rs.Formatter) => rs.u64Debug(self._0, f);
+		return rs.fmtDebugFields(f, "InvalidMessage", [_12]);
 	}
 	if (self.tag === "InvalidSubscribeLocation") {
 		return rs.fmtWriteStr(f, "InvalidSubscribeLocation");
@@ -100,7 +104,9 @@ export function fmt$fmt_Debug(self: DecodeError, f: rs.Formatter): rs.Result<und
 		return rs.fmtWriteStr(f, "ExpectedEnd");
 	}
 	if (self.tag === "MessageTooLarge") {
-		return rs.fmtDebugFields(f, "MessageTooLarge size max", [(f: rs.Formatter) => rs.usizeDebug(self.size, f), (f: rs.Formatter) => rs.usizeDebug(self.max, f)]);
+		const _22: rs.Fmt = (f: rs.Formatter) => rs.usizeDebug(self.size, f);
+		const _23: rs.Fmt = (f: rs.Formatter) => rs.usizeDebug(self.max, f);
+		return rs.fmtDebugFields(f, "MessageTooLarge size max", [_22, _23]);
 	}
 	if (self.tag === "ExpectedData") {
 		return rs.fmtWriteStr(f, "ExpectedData");
@@ -121,7 +127,8 @@ export function fmt$fmt_Debug(self: DecodeError, f: rs.Formatter): rs.Result<und
 		return rs.fmtWriteStr(f, "Version");
 	}
 	if (self.tag === "Session") {
-		return rs.fmtDebugFields(f, "Session", [(f: rs.Formatter) => SessionError.fmt$fmt_Debug(self._0, f)]);
+		const _33: rs.Fmt = (f: rs.Formatter) => SessionError.fmt$fmt_Debug(self._0, f);
+		return rs.fmtDebugFields(f, "Session", [_33]);
 	}
 	if (self.tag === "MalformedAuthToken") {
 		return rs.fmtWriteStr(f, "MalformedAuthToken");

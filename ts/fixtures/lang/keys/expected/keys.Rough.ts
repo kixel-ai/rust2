@@ -22,7 +22,9 @@ export function partialCmp$cmp_PartialOrd(self: Rough, other: Rough): rs.Orderin
 		_3 = true;
 	}
 	if (!_3) {
-		return rs.cmp(rs.u8Div(self._0, 4), rs.u8Div(other._0, 4));
+		const _8: rs.u8 = rs.u8Div(self._0, 4);
+		const _12: rs.u8 = rs.u8Div(other._0, 4);
+		return rs.cmp(_8, _12);
 	}
 	return undefined;
 }

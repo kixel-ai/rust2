@@ -13,12 +13,6 @@ pub(crate) struct Body<'b, 'a, 'tcx> {
 	pub(crate) t: &'b mut Translator<'a, 'tcx>,
 	/// Every name in the function, so none shadows another.
 	names: FxHashSet<String>,
-	/// Which of the function's parameters are byte slices it takes as their parts, by
-	/// [`Translator::parted`], until its own body takes them.
-	pub(crate) parted: Vec<bool>,
-	/// Where the function hands back its `Ok`'s parts, by [`Translator::slotted`], until
-	/// its own body takes it.
-	pub(crate) slotted: Option<super::mir::Slotted<'tcx>>,
 	/// The function the call being lowered calls, if it takes its caller's location, and
 	/// the location the call passes, until a call of it takes it.
 	pub(crate) site: Option<(Instance<'tcx>, Expr)>,
@@ -35,8 +29,6 @@ impl<'b, 'a, 'tcx> Body<'b, 'a, 'tcx> {
 		Body {
 			t,
 			names: FxHashSet::default(),
-			parted: Vec::new(),
-			slotted: None,
 			site: None,
 			std_site: None,
 			panic_at: None,
@@ -157,7 +149,11 @@ impl<'b, 'a, 'tcx> Body<'b, 'a, 'tcx> {
 				}
 				return Expr::New(Box::new(Expr::Sym(class)), values);
 			}
-			let call = self.direct_call(instance, values, span, out);
+			let mut values = values;
+			if super::caller::tracks(self.t, instance) {
+				values.push(self.caller_arg(instance, span));
+			}
+			let call = Expr::Sym(self.t.callee(instance, span)).call(values);
 			// The crate's own `next` returns an item or `rs.DONE`, and its caller an `Option`.
 			if super::iter::is_next(tcx, did) {
 				let option = self.t.sig(did, instance.args).output();
@@ -167,17 +163,6 @@ impl<'b, 'a, 'tcx> Body<'b, 'a, 'tcx> {
 				};
 				let none = self.t.none_arg(option_args.type_at(0));
 				return Expr::rs("iterToOption", [call].into_iter().chain(none).collect());
-			}
-			// One that hands back its `Ok`'s parts, made whole here, before anything else can
-			// write its slot.
-			if let Some(slotted) = self.t.slotted(instance) {
-				let ret = self.fresh(if slotted.returned { "part" } else { "err" });
-				out.push(StmtKind::decl(false, ret.clone(), None, Some(call)).at(None));
-				let value = slotted.rebuild(self.t, &ret, span);
-				let result = self.fresh("result");
-				let ty = self.t.ty(slotted.ret, span);
-				out.push(StmtKind::decl(false, result.clone(), Some(ty), Some(value)).at(None));
-				return Expr::ident(result);
 			}
 			return call;
 		}
@@ -329,7 +314,7 @@ impl<'b, 'a, 'tcx> Body<'b, 'a, 'tcx> {
 				let ts_ty = self.t.ty(ty, span);
 				Expr::As(Box::new(Expr::Str(adt.variant(variant).name.to_string())), ts_ty)
 			}
-			AdtRepr::Slots(_) => self.err(span, format!("constructing union `{}`", tcx.def_path_str(adt_id))),
+			AdtRepr::Refused => self.err(span, format!("constructing union `{}`", tcx.def_path_str(adt_id))),
 			AdtRepr::Union => {
 				let mut props = vec![(
 					Key::Name("tag".into()),
@@ -342,66 +327,6 @@ impl<'b, 'a, 'tcx> Body<'b, 'a, 'tcx> {
 				Expr::As(Box::new(Expr::Object(props)), ts_ty)
 			}
 		}
-	}
-
-	/// A call of `instance`, whose body translates, with `values`, each byte slice it takes
-	/// as its parts split into them.
-	pub(crate) fn direct_call(
-		&mut self,
-		instance: Instance<'tcx>,
-		values: Vec<Expr>,
-		span: Span,
-		out: &mut Vec<Stmt>,
-	) -> Expr {
-		let parted = self.t.parted(instance);
-		let mut values = match parted.is_empty() {
-			true => values,
-			false => self.slice_args(values, &parted, out),
-		};
-		if super::caller::tracks(self.t, instance) {
-			values.push(self.caller_arg(instance, span));
-		}
-		Expr::Sym(self.t.callee(instance, span)).call(values)
-	}
-
-	/// `values`, with each byte slice `parted` marks as its `data`, `start`, and `length`,
-	/// evaluated in the order `values` are: a slice made in place gives its parts, and a
-	/// path or a tuple's part is read three times, but anything else is held first, after
-	/// what comes before it.
-	fn slice_args(&mut self, values: Vec<Expr>, parted: &[bool], out: &mut Vec<Stmt>) -> Vec<Expr> {
-		let mut args: Vec<Expr> = Vec::with_capacity(values.len() + 2);
-		for (value, &parted) in values.into_iter().zip(parted) {
-			if !parted {
-				args.push(value);
-				continue;
-			}
-			let mut made = &value;
-			while let Expr::Located(_, e) | Expr::As(e, _) = made {
-				made = e;
-			}
-			if let Some(parts) = super::mir::made_slice(made) {
-				args.extend(parts.iter().cloned());
-				continue;
-			}
-			let slice = match &value {
-				Expr::Index(base, i) if base.is_path() && i.is_constant() => value,
-				_ if value.is_path() => value,
-				_ => {
-					for arg in &mut args {
-						if !arg.is_constant() {
-							let name = self.fresh("arg");
-							let value = std::mem::replace(arg, Expr::ident(&name));
-							out.push(StmtKind::decl(false, name, None, Some(value)).at(None));
-						}
-					}
-					let name = self.fresh("slice");
-					out.push(StmtKind::decl(false, name.clone(), None, Some(value)).at(None));
-					Expr::ident(name)
-				}
-			};
-			args.extend(["data", "start", "length"].map(|key| slice.clone().member(key)));
-		}
-		args
 	}
 
 	/// A value of one of std's types made of zero-sized `values`, which MIR reads as a
@@ -465,12 +390,8 @@ impl<'b, 'a, 'tcx> Body<'b, 'a, 'tcx> {
 			}
 			let sym = match self.t.bound_fn(instance, span) {
 				Some(sym) => Some(sym),
-				// One that takes byte slices as their parts, hands back its `Ok`'s parts, or is a
-				// `next`, which returns an item or `rs.DONE`, is wrapped to take and return what
-				// a call does.
+				// A `next` returns an item or `rs.DONE`, so it needs a wrapper.
 				None => (self.t.lowers(self.t.typing_env_pub(), instance)
-					&& self.t.parted(instance).is_empty()
-					&& self.t.slotted(instance).is_none()
 					&& !super::iter::is_next(tcx, instance.def_id()))
 				.then(|| self.t.callee(instance, span)),
 			};

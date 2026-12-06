@@ -9,9 +9,9 @@ import * as Loud from "./zeros.Loud.ts";
  */
 export class Lock<T> {
 	set: boolean;
-	value: rs.Cell<T>;
+	value: T;
 
-	constructor(set: boolean, value: rs.Cell<T>) {
+	constructor(set: boolean, value: T) {
 		this.set = set;
 		this.value = value;
 	}
@@ -23,9 +23,10 @@ export function new$u32(value: rs.u32 | undefined): Lock<rs.u32> {
 	if (value === undefined) {
 		value2 = (undefined as unknown) as rs.u32;
 	} else {
-		value2 = value;
+		const v: rs.u32 = value;
+		value2 = v;
 	}
-	return new Lock(set, new rs.Cell(value2));
+	return new Lock(set, value2);
 }
 
 export function new$zeros_Loud(value: Loud.Loud | undefined): Lock<Loud.Loud> {
@@ -34,17 +35,21 @@ export function new$zeros_Loud(value: Loud.Loud | undefined): Lock<Loud.Loud> {
 	if (value === undefined) {
 		value2 = (new Loud.Loud() as unknown) as Loud.Loud;
 	} else {
-		value2 = value;
+		const v: Loud.Loud = value;
+		value2 = v;
 	}
-	return new Lock(set, new rs.Cell(value2));
+	return new Lock(set, value2);
 }
 
-export function drop$ops_Drop_u32(_self: Lock<rs.u32>): void {
+export function drop$ops_Drop_u32(self: Lock<rs.u32>): void {
+	if (self.set) {
+		undefined;
+	}
 }
 
 export function drop$ops_Drop_zeros_Loud(self: Lock<Loud.Loud>): void {
 	if (self.set) {
-		self.value.v[Symbol.dispose]();
+		self.value[Symbol.dispose]();
 	}
 }
 

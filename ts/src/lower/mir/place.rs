@@ -16,7 +16,7 @@ use rustc_middle::ty::{self, Instance, Ty, TyCtxt, TypeVisitableExt};
 use rustc_span::Span;
 
 use super::{Env, Fx, Pending, Slot};
-use crate::lower::library::{self, Flow, Std};
+use crate::lower::library::{Flow, Std};
 use crate::lower::num::Int;
 use crate::lower::{AdtRepr, ObjectKind, StructField, Translator, byte_array};
 use crate::program::{SymKind, Symbol};
@@ -38,6 +38,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 		match &self.slots[local] {
 			Slot::Var(name) => Expr::ident(name),
 			Slot::Byte(name) => Expr::ident(name).index(Expr::lit("0")),
+			Slot::Boxed(name) => Expr::ident(name).member("v"),
 			// A value of type `!`, as a generic instantiated at `!` reads: native code never
 			// gets here, and `tsc` sees that through `rs.unreachable`.
 			Slot::Unit if self.mir.local_decls[local].ty.is_never() => Expr::rs("unreachable", vec![Expr::undefined()]),
@@ -57,25 +58,22 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			}
 			Slot::Alias(Some(target)) => target.clone(),
 			Slot::Alias(None) => self.err(span, "a reference read before its borrow"),
-			Slot::Discr(_) | Slot::Flag(_) => self.err(span, "a discriminant read other than by a switch"),
+			Slot::Discr(_) => self.err(span, "a discriminant read other than by a switch"),
 		}
+	}
+
+	/// Whether a projection dereferences a source-level raw pointer.
+	fn raw_deref(&self, place: Place<'tcx>) -> bool {
+		place.iter_projections().any(|(base, projection)| {
+			projection == ProjectionElem::Deref
+				&& base.ty(&self.mir.local_decls, self.tcx).ty.is_raw_ptr()
+				&& !(base.projection.is_empty() && (self.box_pointer(base.local) || self.glue_pointer(base.local)))
+		})
 	}
 
 	/// The JS expression of `place`, read without a copy.
 	pub(crate) fn place_expr(&mut self, place: Place<'tcx>, span: Span, out: &mut Vec<Stmt>) -> Expr {
 		let tcx = self.tcx;
-		if let Some(why) = self.alloc_bytes(place).map(String::from).or_else(|| self.beside(place)) {
-			return self.err(span, why);
-		}
-		// A local held as its parts reads them, as far as they go.
-		if self.scalars.contains_key(&place.local) {
-			let (e, n) = self.scalar_place(place, span);
-			let mut pty = PlaceTy::from_ty(self.mir.local_decls[place.local].ty);
-			for elem in &place.projection[..n] {
-				pty = pty.projection_ty(tcx, *elem);
-			}
-			return self.project(e, pty, place, n, span, out);
-		}
 		// Drop glue's pointer read whole, which a `&mut` to a value JS copies is: the place of
 		// the value it drops, which its parameter is.
 		if self.glue_pointer(place.local)
@@ -193,44 +191,20 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 		// Whether `e` is an `rs.Slice` or `rs.ByteSlice` of the place's elements: a `[T]`, or
 		// a `[T; N]` behind a reference or raw pointer.
 		let mut in_slice = false;
-		// The projections a union's field consumed with it, down to a slot.
-		let mut consumed = 0;
 		for (read, elem) in place.projection.iter().enumerate().skip(from) {
 			let ty = pty.ty;
-			if consumed > 0 {
-				consumed -= 1;
-				pty = pty.projection_ty(tcx, elem);
-				continue;
-			}
 			in_slice = in_slice || ty.is_slice();
 			match elem {
-				ProjectionElem::Field(field, field_ty)
-					if let ty::Adt(adt, args) = ty.kind()
-						&& adt.is_union() =>
-				{
-					let rest = &place.projection[read + 1..];
-					let (parts, n, part_ty) = self.union_part(*adt, *args, field.as_usize(), field_ty, rest, span);
-					consumed = n;
-					e = self.b.t.of_slots(e, part_ty, &parts, span);
-				}
 				ProjectionElem::Deref => {
 					// Drop glue's pointer is the value it drops.
-					let glue = self.glue_pointer(place.local) && pty.ty == decls[place.local].ty;
+					let glue = read == 0 && self.glue_pointer(place.local) && pty.ty == decls[place.local].ty;
 					// A box's pointer is the box, which is its contents.
-					let boxed = self.box_pointer(place.local);
+					let boxed = read == 0 && self.box_pointer(place.local);
+					if ty.is_raw_ptr() && !glue && !boxed {
+						return self.err(span, "raw pointer dereference is not supported");
+					}
 					if self.b.t.place_pointee(ty).is_some() && !glue && !boxed {
 						e = e.member("v");
-					}
-					// A raw pointer to a slice is where it starts, read through as the slice.
-					if let ty::RawPtr(pointee, _) = ty.kind()
-						&& !glue
-						&& !boxed
-						&& self.b.t.pointee(*pointee) == crate::lower::pointer::Pointee::Slice
-					{
-						e = match crate::lower::pointer::slice_of_bytes(*pointee) {
-							true => e.member("derefBytes").call(vec![Expr::lit("false")]),
-							false => e.member("deref").call(Vec::new()),
-						};
 					}
 				}
 				ProjectionElem::Field(field, _) => {
@@ -268,7 +242,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 					};
 					let i = match from_end {
 						false => Expr::lit(offset.to_string()),
-						true => super::scalar::sub(slice_member(base.clone(), "length"), Expr::lit(offset.to_string())),
+						true => slice_member(base.clone(), "length").binary("-", Expr::lit(offset.to_string())),
 					};
 					e = match in_slice {
 						true => self.slice_elem(base, i, ty),
@@ -287,8 +261,8 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 						let end = base.clone().member("length").binary("-", Expr::lit(to.to_string()));
 						e = Expr::rs("arraySlicePart", vec![base, Expr::lit(from.to_string()), end]);
 					} else if let Some([data, start, length]) = made_slice(&base) {
-						let len = super::scalar::sub(length.clone(), Expr::lit((from + to).to_string()));
-						let start = super::scalar::add(start.clone(), Expr::lit(from.to_string()));
+						let len = length.clone().binary("-", Expr::lit((from + to).to_string()));
+						let start = start.clone().binary("+", Expr::lit(from.to_string()));
 						e = Expr::New(
 							Box::new(Expr::Rs(slice_class(*elem_ty).into())),
 							vec![data.clone(), start, len],
@@ -325,7 +299,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 							Box::new(Expr::Rs(slice_class(elem).into())),
 							vec![
 								data.clone(),
-								super::scalar::add(start.clone(), Expr::lit(from.to_string())),
+								start.clone().binary("+", Expr::lit(from.to_string())),
 								Expr::lit((end - from).to_string()),
 							],
 						),
@@ -375,55 +349,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			ty::Slice(elem) | ty::Array(elem, _) if elem.is_array() => Expr::rs("arraySliceAt", vec![base, i]),
 			_ => slice_at(base, i),
 		}
-	}
-
-	/// The parts of field `field` of union `adt` that `rest`, the projections after it,
-	/// go down to, how many of them that takes, and the type they make: one slot, or the
-	/// parts of an aggregate kept in several.
-	pub(super) fn union_part(
-		&mut self,
-		adt: ty::AdtDef<'tcx>,
-		args: ty::GenericArgs<'tcx>,
-		field: usize,
-		field_ty: Ty<'tcx>,
-		rest: &[ProjectionElem<Local, Ty<'tcx>>],
-		span: Span,
-	) -> (Vec<crate::lower::unions::Part>, usize, Ty<'tcx>) {
-		let mut parts = self.b.t.union_field(adt, args, field, span);
-		let (mut n, mut ty) = (0, field_ty);
-		while !crate::lower::unions::whole(&parts)
-			&& let Some(ProjectionElem::Field(inner, inner_ty)) = rest.get(n)
-		{
-			parts = crate::lower::unions::within(&parts, inner.as_usize());
-			(n, ty) = (n + 1, *inner_ty);
-		}
-		(parts, n, ty)
-	}
-
-	/// The union field part `place` ends in, if it ends in one kept in more than one slot:
-	/// the union's place and the parts.
-	pub(super) fn union_whole(
-		&mut self,
-		place: Place<'tcx>,
-		span: Span,
-	) -> Option<(Place<'tcx>, Vec<crate::lower::unions::Part>)> {
-		let tcx = self.tcx;
-		for (i, (base, elem)) in place.iter_projections().enumerate() {
-			let ProjectionElem::Field(field, field_ty) = elem else {
-				continue;
-			};
-			let ty::Adt(adt, args) = base.ty(&self.mir.local_decls, tcx).ty.kind() else {
-				continue;
-			};
-			if !adt.is_union() {
-				continue;
-			}
-			let rest = &place.projection[i + 1..];
-			let (parts, n, _) = self.union_part(*adt, *args, field.as_usize(), field_ty, rest, span);
-			let whole = crate::lower::unions::whole(&parts);
-			return (n == rest.len() && !whole).then(|| (base.to_place(tcx), parts));
-		}
-		None
 	}
 
 	/// Whether `place` is a `[T; N]` read through a reference or raw pointer, or a
@@ -518,7 +443,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			let all = crate::lower::slice_items_from(base, *elem);
 			return Some(Expr::rs("arraySlicePart", vec![all, from, end]));
 		}
-		let length = super::scalar::sub(end, from.clone());
+		let length = end.binary("-", from.clone());
 		Some(Expr::New(Box::new(Expr::Rs("Slice".into())), vec![base, from, length]))
 	}
 
@@ -530,7 +455,10 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 		match ty.kind() {
 			ty::Adt(adt, _)
 				if self.b.t.crates.translates(adt.did())
-					|| Std::of(self.tcx, adt.did()) == Some(Std::Result)
+					|| matches!(
+						Std::of(self.tcx, adt.did()),
+						Some(Std::Option | Std::Poll | Std::Result)
+					)
 					|| matches!(base, Expr::As(..)) =>
 			{
 				match self.variant_ty(ty, variant, span) {
@@ -758,7 +686,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 								Translator::read_field(base, parts)
 							}
 						},
-						AdtRepr::Slots(_) => {
+						AdtRepr::Refused => {
 							return self.err(span, format!("a field of union `{ty}` read apart from its place"));
 						}
 						AdtRepr::Union | AdtRepr::Tags => {
@@ -783,9 +711,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 				let ty = place.ty(&self.mir.local_decls, self.tcx).ty;
 				self.b.t.array_copy(value, ty, span)
 			}
-			// JS shares objects where Rust copies, so a `Copy` aggregate is copied where
-			// either side could change in place: into a local changed in place, or out of a
-			// place that could change; or where pointers to it compare.
 			Operand::Copy(place) => {
 				let ty = place.ty(&self.mir.local_decls, self.tcx).ty;
 				// Optimized MIR also copies what isn't `Copy`, where it is a move: copy
@@ -794,21 +719,9 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 					return self.err(span, "a copy of a closure that changes what it captured");
 				}
 				let value = self.place_expr(*place, span, out);
-				let shared = self.force_share || self.into_frozen && self.frozen(*place);
-				match shared && !self.b.t.held_addressed(ty) {
-					true => value,
-					false => self.b.t.copied(value, ty, span),
-				}
+				self.b.t.copied(value, ty, span)
 			}
-			// Moved out of a local's own value changed in place, which is its own.
-			Operand::Move(place) => {
-				let ty = place.ty(&self.mir.local_decls, self.tcx).ty;
-				let value = self.place_expr(*place, span, out);
-				match self.into_frozen || super::own(*place) && self.mutated[place.local] {
-					true => value,
-					false => self.b.t.copied(value, ty, span),
-				}
-			}
+			Operand::Move(place) => self.place_expr(*place, span, out),
 			Operand::Constant(c) => self.constant(c, span),
 			Operand::RuntimeChecks(_) => Expr::lit("false"),
 		}
@@ -822,6 +735,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 		};
 		// A byte's buffer is the same one throughout.
 		self.byte_named(name)
+			|| self.box_named(name)
 			|| self.local_named(name).is_some_and(|local| {
 				let assigned = self.defs[local] + u32::from(self.is_arg(local));
 				assigned <= 1 && !self.mutated[local]
@@ -854,26 +768,8 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 	pub(super) fn store(&mut self, place: Place<'tcx>, value: Expr, span: Span) -> Vec<Stmt> {
 		let (place, value) = self.rebuilt(place, value, span);
 		let mut out = Vec::new();
-		if let Some(why) = self.alloc_bytes(place).map(String::from).or_else(|| self.beside(place)) {
-			out.push(StmtKind::Expr(self.err(span, why)).at(None));
-			return out;
-		}
-		// A raw pointer to a value of no bytes may dangle, and a write through it writes nothing.
-		if let [.., ProjectionElem::Deref] = place.projection.as_slice()
-			&& matches!(self.mir.local_decls[place.local].ty.kind(), ty::RawPtr(..))
-			&& self.b.t.zero_sized(place.ty(&self.mir.local_decls, self.tcx).ty)
-		{
-			return out;
-		}
-		// A union's field written whole is written into each slot it is kept in.
-		if let Some((union, parts)) = self.union_whole(place, span) {
-			let ty = place.ty(&self.mir.local_decls, self.tcx).ty;
-			let value = self.path(value, "field", &mut out);
-			let target = self.place_expr(union, span, &mut out);
-			let target = self.path(target, "union", &mut out);
-			for (slot, part) in self.b.t.slots_of(value, ty, &parts, span) {
-				out.push(StmtKind::Expr(target.clone().member(slot).assign(part)).at(self.b.t.loc(span)));
-			}
+		if self.raw_deref(place) {
+			self.err(span, "raw pointer dereference is not supported");
 			return out;
 		}
 		// An array through a reference is copied into the slice of it it holds.
@@ -882,24 +778,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			let target = self.slice_path(target, &mut out);
 			out.push(self.store_in_slice(place, target, value, span));
 			return out;
-		}
-		// A whole write through a raw pointer keeps the cells a value keeps, as `ptr::write`
-		// does, and is refused where it would not.
-		if let [ProjectionElem::Deref] = place.projection.as_slice()
-			&& matches!(self.mir.local_decls[place.local].ty.kind(), ty::RawPtr(..))
-			&& let pointee = place.ty(&self.mir.local_decls, self.tcx).ty
-		{
-			if self.b.t.wraps_cells(pointee) {
-				let err = crate::lower::pointer::wrapped_write(self.b, pointee, span);
-				out.push(StmtKind::Expr(err).at(self.b.t.loc(span)));
-				return out;
-			}
-			if self.b.t.keeps_cells(pointee) {
-				let at = self.place_expr(place, span, &mut out);
-				let at = self.path(at, "kept", &mut out);
-				crate::lower::pointer::write_kept_at(self.b, at, value, pointee, span, &mut out);
-				return out;
-			}
 		}
 		// `*r = v` replaces the object `r` points at in place, which other references and
 		// captures share. An alias of a borrowed place assigns the place, and an `rs.Place`
@@ -1257,6 +1135,14 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 	/// The `rs.Place` that reads and writes `target`, a path that stays put, read as
 	/// `payload` if it is a variant's.
 	pub(super) fn place_of(&mut self, target: Expr, payload: Option<crate::ts::Type>) -> Expr {
+		if payload.is_none()
+			&& let Expr::Member(base, crate::ts::Key::Name(key)) = target.unlocated()
+			&& key == "v"
+			&& let Expr::Ident(name) = base.unlocated()
+			&& self.box_named(name)
+		{
+			return *base.clone();
+		}
 		if let Some(p) = self.byte_place(&target) {
 			return p;
 		}
@@ -1274,9 +1160,13 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			name: value.clone(),
 			ty: None,
 		};
-		let read = match payload {
-			Some(ty) => Expr::As(Box::new(target.clone()), ty),
-			None => target.clone(),
+		let place = Expr::Rs("place".into());
+		let (place, read) = match payload {
+			Some(ty) => (
+				Expr::Instantiate(Box::new(place), vec![ty.clone()]),
+				Expr::As(Box::new(target.clone()), ty),
+			),
+			None => (place, target.clone()),
 		};
 		let get = Expr::Lambda(Vec::new(), Box::new(read));
 		let set = match split_target(&target) {
@@ -1294,7 +1184,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			}
 			None => Expr::Lambda(vec![param], Box::new(target.assign(Expr::ident(value)))),
 		};
-		Expr::rs("place", vec![get, set])
+		place.call(vec![get, set])
 	}
 
 	/// The pointer to the byte `target` reads, if it is a [`Slot::Byte`]'s: element 0 of its
@@ -1308,6 +1198,12 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 		};
 		(self.byte_named(name) && matches!(index.unlocated(), Expr::Lit(i) if i == "0"))
 			.then(|| Expr::rs("arrayAsPtr", vec![Expr::ident(name)]))
+	}
+
+	fn box_named(&self, name: &str) -> bool {
+		self.slots
+			.iter()
+			.any(|slot| matches!(slot, Slot::Boxed(n) if n == name))
 	}
 
 	/// Whether `name` is a [`Slot::Byte`]'s buffer.
@@ -1411,7 +1307,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 						match info.repr {
 							AdtRepr::Tags => scrut.clone().binary("===", name),
 							AdtRepr::Union => scrut.clone().member("tag").binary("===", name),
-							AdtRepr::Struct { .. } | AdtRepr::Slots(_) => self.err(span, format!("a switch on `{ty}`")),
+							AdtRepr::Struct { .. } | AdtRepr::Refused => self.err(span, format!("a switch on `{ty}`")),
 						}
 					}
 					Some(Std::ControlFlow) => super::call::control_flow_test(self, scrut, ty, index, next),
@@ -2141,7 +2037,6 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 			name: name.clone(),
 			value: slice,
 			parts: None,
-			copy: false,
 			decl: true,
 			..p
 		});
@@ -2189,7 +2084,7 @@ pub(crate) fn slice_class(elem: Ty<'_>) -> &'static str {
 
 /// Element `i` of `slice`, an `rs.Slice` or `rs.ByteSlice` that reading twice reads the same.
 pub(crate) fn slice_at(slice: Expr, i: Expr) -> Expr {
-	let at = super::scalar::add(slice_member(slice.clone(), "start"), i);
+	let at = slice_member(slice.clone(), "start").binary("+", i);
 	slice_member(slice, "data").index(at)
 }
 
@@ -2355,318 +2250,6 @@ fn from_held(path: Expr, held: &Expr) -> Expr {
 	}
 }
 
-impl<'tcx> Fx<'_, '_, '_, 'tcx> {
-	/// Why a raw pointer made of `place` here would not keep pointing where Rust's does, if
-	/// it would not: JS keeps each part on its path that is an object, from what the last
-	/// pointer on it points at or from a local, in an object the crate may give another
-	/// object in its place, which the pointer would not see. With `cells`, an `rs.Cell` on
-	/// the path is such an object, as one is for the pointer `UnsafeCell::get` gives. A
-	/// place read through a reference to a place this body borrows is that place.
-	pub(super) fn out_of_step(&self, place: Place<'tcx>, cells: bool) -> Option<String> {
-		self.borrowed_places(place).into_iter().find_map(|place| {
-			self.parts_out_of_step(place, cells, false)
-				.or_else(|| self.reassigned(place, cells))
-		})
-	}
-
-	/// Why a reference made of `place` here would not keep pointing where Rust's does, if
-	/// a raw pointer the crate's code can't follow back here may be made through it, as
-	/// one a callee takes and returns, into a part JS keeps as an object that holds an
-	/// `UnsafeCell`, as [`Self::out_of_step`] judges the pointer: a part on its path that
-	/// the crate, here or in any other body, may put another object in place of, or the
-	/// variable it is in assigned again while the reference, or what is made of it, may
-	/// still be read. A read through a pointer into any other part after is undefined. A
-	/// part is not judged for `reference`, what holds the reference, read only by std: to
-	/// make a raw pointer of it, which [`Self::made_out_of_step`] judges, or to give what
-	/// it points at another value, which keeps no pointer.
-	pub(super) fn lent_out_of_step(&self, place: Place<'tcx>, reference: Place<'tcx>) -> Option<String> {
-		let ty = place.ty(&self.mir.local_decls, self.tcx).ty;
-		if !self
-			.b
-			.t
-			.taken(self.mir.source.def_id(), ty, &|part| self.pointed_object(part, true))
-		{
-			return None;
-		}
-		let by_std = reference.as_local().is_some_and(|local| self.read_by_std(local));
-		self.borrowed_places(place).into_iter().find_map(|place| {
-			(!by_std)
-				.then(|| self.parts_out_of_step(place, true, true))
-				.flatten()
-				.or_else(|| {
-				self.assigned_after(place, past_pointers(place)).then(|| {
-					format!("a reference to `{ty}`, through which a raw pointer may be made, in a variable assigned again while that pointer may point there")
-				})
-			})
-		})
-	}
-
-	/// Whether `local` is read once, as the reference std makes a raw pointer of, or as
-	/// one that [`rebinds`] says std may give what it points at another value through.
-	fn read_by_std(&self, local: Local) -> bool {
-		use crate::lower::pointer::{from_reference, rebinds};
-		self.uses[local] == 1
-			&& self.mir.basic_blocks.iter().any(|data| {
-				let mir::TerminatorKind::Call { func, args, .. } = &data.terminator().kind else {
-					return false;
-				};
-				let Some((def_id, gargs)) = func.const_fn_def() else {
-					return false;
-				};
-				let given = args
-					.iter()
-					.position(|a| a.node.place().and_then(|p| p.as_local()) == Some(local));
-				given.is_some_and(|i| {
-					i == 0 && from_reference(self.tcx, def_id, gargs) || rebinds(self.tcx, def_id).contains(&i)
-				})
-			})
-	}
-
-	/// The places a pointer made of `place` here may point into, as
-	/// [`copy::borrowed_places`] reads them through this body's borrows.
-	fn borrowed_places(&self, place: Place<'tcx>) -> Vec<Place<'tcx>> {
-		crate::lower::copy::borrowed_places(self.tcx, self.mir, place, self.at, &|local| {
-			self.borrow_of(local, false)
-		})
-	}
-
-	/// Why a raw pointer to `place`, read through no borrow of this body's, would not keep
-	/// pointing where Rust's does by a part on its path past its last pointer, if it would
-	/// not: one in a payload, a union field, or an object the crate may give another in its
-	/// place, or one in an element unless `lent`. With `lent`, the pointer is one a
-	/// callee may make through a reference to `place`, of the object there, and so of no
-	/// other element.
-	fn parts_out_of_step(&self, place: Place<'tcx>, cells: bool, lent: bool) -> Option<String> {
-		let (tcx, decls, t) = (self.tcx, &self.mir.local_decls, &self.b.t);
-		let elems = place.projection.as_slice();
-		let start = past_pointers(place);
-		for i in start..elems.len() {
-			let base = Place::ty_from(place.local, &elems[..i], decls, tcx).ty;
-			let ty = Place::ty_from(place.local, &elems[..=i], decls, tcx).ty;
-			if !self.pointed_object(ty, cells)
-				|| matches!(
-					elems[i],
-					ProjectionElem::OpaqueCast(_) | ProjectionElem::UnwrapUnsafeBinder(_)
-				) {
-				continue;
-			}
-			let at = match elems[i] {
-				ProjectionElem::Field(field, _)
-					if matches!(base.kind(), ty::Tuple(_) | ty::Adt(..))
-						&& !base.is_union()
-						&& !base.is_enum()
-						&& elems[..i]
-							.last()
-							.is_none_or(|e| !matches!(e, ProjectionElem::Downcast(..))) =>
-				{
-					Some(Some(field))
-				}
-				// A view of its base's bytes, which is no object of its own.
-				ProjectionElem::Subslice { .. } if lent && (byte_array(ty) || byte_slice(ty)) => {
-					continue;
-				}
-				ProjectionElem::Index(_) | ProjectionElem::ConstantIndex { .. } | ProjectionElem::Subslice { .. }
-					if lent =>
-				{
-					Some(None)
-				}
-				_ => None,
-			};
-			let what = match lent {
-				true => format!("a reference through which a raw pointer may be made into `{ty}`"),
-				false => format!("a raw pointer to `{ty}`"),
-			};
-			let Some(at) = at else {
-				return Some(format!(
-					"{what} in an element, a payload, or a union field, which is not supported yet"
-				));
-			};
-			if t.replaced(base, at) {
-				return Some(format!(
-					"{what} in `{base}`, which the crate may put another object in place of"
-				));
-			}
-		}
-		None
-	}
-
-	/// Why a raw pointer made of `place` here, read through no borrow of this body's, would
-	/// not see the object it points at given another, if it would not: the variable it is
-	/// in, or a part on its path, assigned again while it, or what is made of it, may still
-	/// be read.
-	fn reassigned(&self, place: Place<'tcx>, cells: bool) -> Option<String> {
-		let ty = place.ty(&self.mir.local_decls, self.tcx).ty;
-		(self.pointed_object(ty, cells) && self.assigned_after(place, past_pointers(place)))
-			.then(|| format!("a raw pointer to `{ty}` in a variable assigned again while it may point there"))
-	}
-
-	/// Whether a raw pointer to a `ty` is, or is a slice of, the object JS keeps it in, or
-	/// with `cells`, is or holds an `rs.Cell`, through any `MaybeUninit`s, which JS keeps as
-	/// what they hold. Only an instance decides what a parameter is.
-	fn pointed_object(&self, ty: Ty<'tcx>, cells: bool) -> bool {
-		let t = &self.b.t;
-		!(t.polymorphic() && ty.has_param())
-			&& (t.pointee(ty) != crate::lower::pointer::Pointee::Place
-				|| cells && t.std_of(t.uninit_inner(ty)) == Some(Std::Cell))
-	}
-
-	/// Why the pointer std's `def_id` makes of `pointee`, what a reference points at, would
-	/// not keep pointing where Rust's does, if it would not, judged as [`Self::out_of_step`]
-	/// judges a raw pointer: `UnsafeCell::get`'s, holding a `T`, is the `rs.Cell` itself or
-	/// the object it holds.
-	pub(super) fn made_out_of_step(
-		&self,
-		def_id: rustc_hir::def_id::DefId,
-		gargs: ty::GenericArgs<'tcx>,
-		pointee: Place<'tcx>,
-	) -> Option<String> {
-		let tcx = self.tcx;
-		let owner = library::key(tcx, def_id).map(|(owner, _)| owner);
-		let cell = matches!(owner.as_deref(), Some("UnsafeCell" | "Cell"));
-		let held = gargs.type_at(0);
-		let place = match cell && self.b.t.pointee(held) != crate::lower::pointer::Pointee::Place {
-			// A `Cell` holds its value in its `UnsafeCell`.
-			true if owner.as_deref() == Some("Cell")
-				&& let ty::Adt(adt, args) = pointee.ty(&self.mir.local_decls, tcx).ty.kind() =>
-			{
-				let unsafe_cell = adt.non_enum_variant().fields[FieldIdx::ZERO]
-					.ty(tcx, *args)
-					.skip_norm_wip();
-				tcx.mk_place_field(
-					tcx.mk_place_field(pointee, FieldIdx::ZERO, unsafe_cell),
-					FieldIdx::ZERO,
-					held,
-				)
-			}
-			true => tcx.mk_place_field(pointee, FieldIdx::ZERO, held),
-			false => pointee,
-		};
-		self.out_of_step(place, cell)
-	}
-
-	/// `place`, read through each reference that the body borrows a place into, as that
-	/// place, or with `aliases`, only through each alias of one, which a whole write through
-	/// assigns. A reference something borrows may be pointed elsewhere, so it is no such one.
-	fn through_borrows(&self, place: Place<'tcx>, aliases: bool) -> Place<'tcx> {
-		crate::lower::copy::through_borrows(self.tcx, place, |local| self.borrow_of(local, aliases))
-	}
-
-	/// The place the reference `local` borrows, as [`Self::through_borrows`] reads it.
-	fn borrow_of(&self, local: Local, aliases: bool) -> Option<Place<'tcx>> {
-		match self.def_rvalue(local) {
-			Some(mir::Rvalue::Ref(_, _, borrowed))
-				if self.defs[local] == 1 && !self.borrowed[local] && (!aliases || self.alias_of_place(local)) =>
-			{
-				Some(*borrowed)
-			}
-			_ => None,
-		}
-	}
-
-	/// Whether something on the path of `place` from its `start`, a part with no pointer
-	/// on its path after, may be assigned whole after the statement being lowered, before
-	/// its local's storage ends, while what holds the pointer made there may still be read:
-	/// by an assignment, directly or through an alias of it, or by a std call whose
-	/// lowering gives what its `&mut` argument borrows another value. A whole value written
-	/// through a reference that is no alias is written into the object there, which gives
-	/// only its parts other objects.
-	fn assigned_after(&self, place: Place<'tcx>, start: usize) -> bool {
-		use rustc_mir_dataflow::Analysis;
-		let tcx = self.tcx;
-		// Rustc drops the storage markers of locals it merges, so in a loop the search may
-		// reach the next iteration's assignments, where the pointer made in this one may be
-		// dead.
-		let mut liveness = None;
-		let mut read_after = |at: mir::Location| {
-			let (holders, live) = liveness.get_or_insert_with(|| {
-				let live = rustc_mir_dataflow::impls::MaybeLiveLocals
-					.iterate_to_fixpoint(tcx, self.mir, None)
-					.into_results_cursor(self.mir);
-				(self.holders(), live)
-			});
-			let Some(holders) = holders else {
-				return true;
-			};
-			live.seek_before_primary_effect(at);
-			holders.iter().any(|h| live.get().contains(h))
-		};
-		let assigns = |written: Place<'tcx>| {
-			let written = self.through_borrows(written, true);
-			let len = written.projection.len();
-			let through = matches!(written.projection.last(), Some(ProjectionElem::Deref));
-			written.local == place.local
-				&& len >= start
-				&& place.projection.starts_with(written.projection)
-				&& !(through && len == place.projection.len())
-		};
-		let blocks = &self.mir.basic_blocks;
-		let mut seen = FxHashSet::default();
-		let mut stack = vec![(self.at.block, self.at.statement_index + 1)];
-		while let Some((bb, from)) = stack.pop() {
-			let data = &blocks[bb];
-			let mut ended = false;
-			for (i, stmt) in data.statements.iter().enumerate().skip(from) {
-				match &stmt.kind {
-					mir::StatementKind::StorageDead(l) | mir::StatementKind::StorageLive(l) if *l == place.local => {
-						ended = true;
-						break;
-					}
-					mir::StatementKind::Assign(assign)
-						if assigns(assign.0)
-							&& read_after(mir::Location {
-								block: bb,
-								statement_index: i,
-							}) =>
-					{
-						return true;
-					}
-					_ => {}
-				}
-			}
-			if ended {
-				continue;
-			}
-			let term = data.terminator();
-			if let mir::TerminatorKind::Call {
-				func,
-				args,
-				destination,
-				..
-			} = &term.kind
-			{
-				let rebound = func
-					.const_fn_def()
-					.map_or(&[][..], |(def_id, _)| crate::lower::pointer::rebinds(tcx, def_id));
-				if (assigns(*destination)
-					|| rebound
-						.iter()
-						.filter_map(|&i| args.get(i)?.node.place())
-						.any(|r| assigns(tcx.mk_place_deref(r))))
-					&& read_after(self.mir.terminator_loc(bb))
-				{
-					return true;
-				}
-			}
-			for next in term.successors() {
-				if seen.insert(next) {
-					stack.push((next, 0));
-				}
-			}
-		}
-		false
-	}
-}
-
-/// Where the path of `place` starts past the last pointer on it.
-fn past_pointers(place: Place<'_>) -> usize {
-	place
-		.projection
-		.iter()
-		.rposition(|e| matches!(e, ProjectionElem::Deref))
-		.map_or(0, |i| i + 1)
-}
-
-/// An `rs.ByteSlice` of `bytes`.
 fn bytes_lit(bytes: &[u8]) -> Expr {
 	let items = bytes.iter().map(|b| Expr::lit(b.to_string())).collect();
 	Expr::rs(

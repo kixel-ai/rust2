@@ -10,7 +10,10 @@ export interface Fails {
 export function fmt$fmt_Display(self: Fails, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (!(rs.u8Rem(self._0, 2) === 0)) {
 		const arg = self._0;
-		if (rs.fmtWriteFmt(f, ["half ", (f: rs.Formatter) => rs.u8Display(arg, f)]).ok) {
+		const args3 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
+		const _9: rs.Result<undefined, rs.FmtError> = rs.fmtWriteFmt(f, ["half ", args3[0]]);
+		const _8: rs.Result<undefined, rs.FmtError> = _9;
+		if (_8.ok) {
 			return rs.Err(new rs.FmtError());
 		}
 		return rs.Err(new rs.FmtError());

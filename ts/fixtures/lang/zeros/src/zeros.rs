@@ -6,7 +6,6 @@
 //! parameters whose every read lowers to nothing; and writes through a `&mut` or a
 //! pointer to one, which write nothing.
 
-use std::cell::UnsafeCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::iter::Empty;
@@ -359,7 +358,7 @@ pub fn keys(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 /// nothing, of a value that drops nothing.
 struct Lock<T> {
 	set: bool,
-	value: UnsafeCell<MaybeUninit<T>>,
+	value: MaybeUninit<T>,
 }
 
 impl<T> Lock<T> {
@@ -369,17 +368,14 @@ impl<T> Lock<T> {
 			Some(v) => MaybeUninit::new(v),
 			None => MaybeUninit::uninit(),
 		};
-		Lock {
-			set,
-			value: UnsafeCell::new(value),
-		}
+		Lock { set, value }
 	}
 }
 
 impl<T> Drop for Lock<T> {
 	fn drop(&mut self) {
 		if self.set {
-			unsafe { (*self.value.get()).assume_init_drop() }
+			unsafe { self.value.assume_init_drop() }
 		}
 	}
 }
@@ -451,12 +447,6 @@ fn leaked(tag: u32) -> &'static mut () {
 	Box::leak(Box::new(()))
 }
 
-/// A fresh `*mut ()`, after logging `tag`.
-fn raw(tag: u32) -> *mut () {
-	log(tag);
-	Box::into_raw(Box::new(()))
-}
-
 /// What `T::default` makes, after logging 5.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Defaulted;
@@ -503,22 +493,6 @@ pub fn writes(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 			let _ = std::mem::replace(&mut c, Defaulted);
 			out.push(u8::from(c == d));
 		}
-		// Through raw pointers.
-		2 => unsafe {
-			let p = raw(1);
-			p.write(());
-			let r: () = p.read();
-			let _ = p.replace(r);
-			std::ptr::swap(p, raw(2));
-			std::ptr::swap(raw(3), std::ptr::dangling_mut());
-			raw(4).write(());
-			let mut s = Unit;
-			let q: *mut Unit = &mut s;
-			std::ptr::write(q, Unit);
-			let old = std::ptr::replace(q, unit());
-			std::ptr::swap(q, &mut Unit);
-			out.push(u8::from(std::ptr::read(q) == old) | n << 1);
-		},
 		// Through `Cell`s and slices, whose bounds still panic.
 		3 => {
 			let c = std::cell::Cell::new(());

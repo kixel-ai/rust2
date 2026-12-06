@@ -5,9 +5,42 @@ import { keys, overrides, bytes, lentKeys, lentValues, arrays, byteRefs } from "
 import type * as Hop from "./keys.Hop.ts";
 import type * as Horizon from "./keys.Horizon.ts";
 import type * as Lopsided from "./keys.Lopsided.ts";
+import type * as Rough from "./keys.Rough.ts";
+
+export function copy$Option_array0_u32(v: rs.u32[] | undefined): rs.u32[] | undefined {
+	return v === undefined ? v : copy$array_u32(v);
+}
+
+export function copy$Option_array275_u32(v: rs.u32[] | undefined): rs.u32[] | undefined {
+	return v === undefined ? v : copy$array_u32(v);
+}
+
+export function copy$Option_array2_Option_u8(v: Array<rs.u8 | undefined> | undefined): Array<rs.u8 | undefined> | undefined {
+	return v === undefined ? v : copy$array_Option_u8(v);
+}
+
+export function copy$Option_array2_bool(v: boolean[] | undefined): boolean[] | undefined {
+	return v === undefined ? v : copy$array_bool(v);
+}
+
+export function copy$Option_array2_char(v: rs.char[] | undefined): rs.char[] | undefined {
+	return v === undefined ? v : copy$array_char(v);
+}
+
+export function copy$Option_array2_i32(v: rs.i32[] | undefined): rs.i32[] | undefined {
+	return v === undefined ? v : copy$array_i32(v);
+}
 
 export function copy$Option_array2_keys_Hop(v: Hop.Hop[] | undefined): Hop.Hop[] | undefined {
 	return v === undefined ? v : copy$array_keys_Hop(v);
+}
+
+export function copy$Option_array2_u16(v: rs.u16[] | undefined): rs.u16[] | undefined {
+	return v === undefined ? v : copy$array_u16(v);
+}
+
+export function copy$Option_array2_u64(v: rs.u64[] | undefined): rs.u64[] | undefined {
+	return v === undefined ? v : copy$array_u64(v);
 }
 
 export function copy$Option_array2_u8(v: Uint8Array | undefined): Uint8Array | undefined {
@@ -18,12 +51,52 @@ export function copy$Option_keys_Hop(v: Hop.Hop | undefined): Hop.Hop | undefine
 	return v === undefined ? v : copy$keys_Hop(v);
 }
 
+export function copy$Option_tuple2_u64_u64(v: [rs.u64, rs.u64] | undefined): [rs.u64, rs.u64] | undefined {
+	return v === undefined ? v : copy$tuple2_u64_u64(v);
+}
+
+export function copy$array_Option_u8(v: Array<rs.u8 | undefined>): Array<rs.u8 | undefined> {
+	return v.slice();
+}
+
+export function copy$array_bool(v: boolean[]): boolean[] {
+	return v.slice();
+}
+
+export function copy$array_char(v: rs.char[]): rs.char[] {
+	return v.slice();
+}
+
+export function copy$array_i32(v: rs.i32[]): rs.i32[] {
+	return v.slice();
+}
+
 export function copy$array_keys_Hop(v: Hop.Hop[]): Hop.Hop[] {
 	return v.map(copy$keys_Hop);
 }
 
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
+}
+
+export function copy$array_u16(v: rs.u16[]): rs.u16[] {
+	return v.slice();
+}
+
+export function copy$array_u32(v: rs.u32[]): rs.u32[] {
+	return v.slice();
+}
+
+export function copy$array_u64(v: rs.u64[]): rs.u64[] {
+	return v.slice();
+}
+
 export function copy$array_u8(v: Uint8Array): Uint8Array {
 	return v.slice();
+}
+
+export function copy$cmp_Reverse_keys_Lopsided(v: Lopsided.Lopsided): Lopsided.Lopsided {
+	return copy$keys_Lopsided(v);
 }
 
 export function copy$keys_Hop(v: Hop.Hop): Hop.Hop {
@@ -32,6 +105,102 @@ export function copy$keys_Hop(v: Hop.Hop): Hop.Hop {
 
 export function copy$keys_Horizon(v: Horizon.Horizon): Horizon.Horizon {
 	return { exclude: copy$Option_keys_Hop(v.exclude), local: v.local };
+}
+
+export function copy$keys_Lopsided(v: Lopsided.Lopsided): Lopsided.Lopsided {
+	return { _0: v._0 };
+}
+
+export function copy$keys_Rough(v: Rough.Rough): Rough.Rough {
+	return { _0: v._0 };
+}
+
+export function copy$tuple2_array0_u32_u8(v: [rs.u32[], rs.u8]): [rs.u32[], rs.u8] {
+	return [copy$array_u32(v[0]), v[1]];
+}
+
+export function copy$tuple2_array275_u32_u8(v: [rs.u32[], rs.u8]): [rs.u32[], rs.u8] {
+	return [copy$array_u32(v[0]), v[1]];
+}
+
+export function copy$tuple2_array2_Option_u8_u8(v: [Array<rs.u8 | undefined>, rs.u8]): [Array<rs.u8 | undefined>, rs.u8] {
+	return [copy$array_Option_u8(v[0]), v[1]];
+}
+
+export function copy$tuple2_array2_bool_u8(v: [boolean[], rs.u8]): [boolean[], rs.u8] {
+	return [copy$array_bool(v[0]), v[1]];
+}
+
+export function copy$tuple2_array2_char_u8(v: [rs.char[], rs.u8]): [rs.char[], rs.u8] {
+	return [copy$array_char(v[0]), v[1]];
+}
+
+export function copy$tuple2_array2_i32_u8(v: [rs.i32[], rs.u8]): [rs.i32[], rs.u8] {
+	return [copy$array_i32(v[0]), v[1]];
+}
+
+export function copy$tuple2_array2_keys_Hop_u8(v: [Hop.Hop[], rs.u8]): [Hop.Hop[], rs.u8] {
+	return [copy$array_keys_Hop(v[0]), v[1]];
+}
+
+export function copy$tuple2_array2_u16_u8(v: [rs.u16[], rs.u8]): [rs.u16[], rs.u8] {
+	return [copy$array_u16(v[0]), v[1]];
+}
+
+export function copy$tuple2_array2_u64_u8(v: [rs.u64[], rs.u8]): [rs.u64[], rs.u8] {
+	return [copy$array_u64(v[0]), v[1]];
+}
+
+export function copy$tuple2_ref_array0_u32_ref_u8(v: [rs.Slice<rs.u32>, rs.u8]): [rs.Slice<rs.u32>, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_array275_u32_ref_u8(v: [rs.Slice<rs.u32>, rs.u8]): [rs.Slice<rs.u32>, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_array2_Option_u8_ref_u8(v: [rs.Slice<rs.u8 | undefined>, rs.u8]): [rs.Slice<rs.u8 | undefined>, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_array2_bool_ref_u8(v: [rs.Slice<boolean>, rs.u8]): [rs.Slice<boolean>, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_array2_char_ref_u8(v: [rs.Slice<rs.char>, rs.u8]): [rs.Slice<rs.char>, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_array2_i32_ref_u8(v: [rs.Slice<rs.i32>, rs.u8]): [rs.Slice<rs.i32>, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_array2_keys_Hop_ref_u8(v: [rs.Slice<Hop.Hop>, rs.u8]): [rs.Slice<Hop.Hop>, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_array2_u16_ref_u8(v: [rs.Slice<rs.u16>, rs.u8]): [rs.Slice<rs.u16>, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_array2_u64_ref_u8(v: [rs.Slice<rs.u64>, rs.u8]): [rs.Slice<rs.u64>, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_array2_u8_ref_u8(v: [rs.ByteSlice, rs.u8]): [rs.ByteSlice, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_u64_u64(v: [rs.u64, rs.u64]): [rs.u64, rs.u64] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_u8_cmp_Reverse_keys_Lopsided(v: [rs.u8, Lopsided.Lopsided]): [rs.u8, Lopsided.Lopsided] {
+	return [v[0], copy$cmp_Reverse_keys_Lopsided(v[1])];
 }
 
 export function copy$tuple2_u8_keys_Horizon(v: [rs.u8, Horizon.Horizon]): [rs.u8, Horizon.Horizon] {
@@ -47,7 +216,7 @@ export function drop$tuple2_u8_cmp_Reverse_sync_Arc_keys_Lopsided(_1: [rs.u8, rs
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["keys::keys", keys as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["keys::overrides", overrides as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["keys::bytes", bytes as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["keys::lent_keys", lentKeys as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["keys::lent_values", lentValues as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["keys::arrays", arrays as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["keys::byte_refs", byteRefs as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["keys::keys", keys as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["keys::overrides", overrides as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["keys::bytes", bytes as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["keys::lent_keys", lentKeys as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["keys::lent_values", lentValues as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["keys::arrays", arrays as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["keys::byte_refs", byteRefs as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

@@ -5,7 +5,8 @@ import * as Fnv from "./hashes.Fnv.ts";
 import * as Tally from "./hashes.Tally.ts";
 
 export function clone$Clone(self: Key): Key {
-	return { _0: self._0, _1: rs.stringClone(self._1) };
+	const _2: rs.u16 = self._0;
+	return { _0: _2, _1: rs.stringClone(self._1) };
 }
 
 export function eq$cmp_PartialEq(self: Key, other: Key): boolean {

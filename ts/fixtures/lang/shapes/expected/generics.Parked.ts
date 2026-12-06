@@ -95,34 +95,22 @@ export function ready$unit(self: Parked<undefined>, _: undefined): rs.Poll<undef
 
 /** Sends `value` through the cell, returning what was there, as a oneshot's sender does. */
 export function send$Option_u8(self: Parked<rs.u8 | undefined>, value: rs.u8 | undefined | rs.None): rs.u8 | undefined | rs.None {
-	const _4: rs.Place<rs.u8 | undefined | rs.None> = self.value;
-	const old: rs.u8 | undefined | rs.None = _4.v;
-	_4.v = value;
-	return old;
+	return rs.cellReplace(self.value, value);
 }
 
 /** Sends `value` through the cell, returning what was there, as a oneshot's sender does. */
 export function send$task_Poll_u8(self: Parked<rs.Poll<rs.u8>>, value: rs.Poll<rs.u8> | undefined): rs.Poll<rs.u8> | undefined {
-	const _4: rs.Place<rs.Poll<rs.u8> | undefined> = self.value;
-	const old = _4.v;
-	_4.v = value;
-	return old;
+	return rs.cellReplace(self.value, value);
 }
 
 /** Sends `value` through the cell, returning what was there, as a oneshot's sender does. */
 export function send$u8(self: Parked<rs.u8>, value: rs.u8 | undefined): rs.u8 | undefined {
-	const _4: rs.Place<rs.u8 | undefined> = self.value;
-	const old = _4.v;
-	_4.v = value;
-	return old;
+	return rs.cellReplace(self.value, value);
 }
 
 /** Sends `value` through the cell, returning what was there, as a oneshot's sender does. */
 export function send$unit(self: Parked<undefined>, value: undefined | rs.None): undefined | rs.None {
-	const _4: rs.Place<undefined | rs.None> = self.value;
-	const old: undefined | rs.None = _4.v;
-	_4.v = value;
-	return old;
+	return rs.cellReplace(self.value, value);
 }
 
 /** Unparks it and takes what the cell holds, leaving `Pending`. */

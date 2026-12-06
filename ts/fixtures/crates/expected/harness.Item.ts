@@ -16,7 +16,8 @@ export function add$crates_dep_Tally(self: Item, by: rs.u8): void {
 }
 
 export function count$crates_dep_Tally(self: Item): rs.u32 {
-	return self._0 as rs.u32;
+	const _2: rs.u8 = self._0;
+	return _2 as rs.u32;
 }
 
 /** Provided, and overridden by one impl. */

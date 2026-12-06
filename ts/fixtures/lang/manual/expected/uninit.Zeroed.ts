@@ -48,7 +48,9 @@ export function drop$ops_Drop(self: Zeroed): void {
 	if (self.seen !== undefined) {
 		const seen: rs.Cell<[rs.u8, rs.u8]> = self.seen;
 		const _6: [rs.u8, rs.u8] = copy$tuple2_u8_u8(seen.v);
-		const _8: [rs.u8, rs.u8] = [_6[0], rs.u8WrappingAdd(_6[1], 1)];
+		const c: rs.u8 = _6[0];
+		const d: rs.u8 = _6[1];
+		const _8: [rs.u8, rs.u8] = [c, rs.u8WrappingAdd(d, 1)];
 		rs.ptrWrite(seen.v, _8);
 	}
 }

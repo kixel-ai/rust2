@@ -23,27 +23,42 @@ export class Stack<T> {
 }
 
 export function fromIter$iter_FromIterator_collects_Item_collects_Item_iter_Map_iter_Take_slice_Iter_u8_collects_collects_closure8(iter: rs.Iter<Item.Item>): Stack<Item.Item> {
-	const items: rs.Vec<Item.Item> = rs.iterToVec(iter, undefined, 8, true);
-	rs.sliceReverse(rs.sliceFrom(items.items));
-	return new Stack(items, items.items.length);
+	const _3: rs.Iter<Item.Item> = iter;
+	const items: rs.Vec<Item.Item> = rs.iterToVec(_3, undefined, 8, true);
+	const _5: rs.Slice<Item.Item> = rs.sliceFrom(items.items);
+	rs.sliceReverse(_5);
+	const count: rs.usize = items.items.length;
+	const _9: rs.Vec<Item.Item> = items;
+	return new Stack(_9, count);
 }
 
 export function fromIter$iter_FromIterator_u16_u16_iter_Map_slice_Iter_u8_collects_collects_closure7(iter: rs.Iter<rs.u16>): Stack<rs.u16> {
-	const items: rs.Vec<rs.u16> = rs.iterToVec(iter, undefined, 2, true);
-	rs.sliceReverse(rs.sliceFrom(items.items));
-	return new Stack(items, items.items.length);
+	const _3: rs.Iter<rs.u16> = iter;
+	const items: rs.Vec<rs.u16> = rs.iterToVec(_3, undefined, 2, true);
+	const _5: rs.Slice<rs.u16> = rs.sliceFrom(items.items);
+	rs.sliceReverse(_5);
+	const count: rs.usize = items.items.length;
+	const _9: rs.Vec<rs.u16> = items;
+	return new Stack(_9, count);
 }
 
 export function fromIter$iter_FromIterator_u8_u8_collects_Down(iter: Down.Down): Stack<rs.u8> {
 	const items: rs.ByteVec = rs.iterToByteVec(rs.iterFrom(iter, Down.next$iter_Iterator, rs.drop), "next");
-	rs.byteSliceView(rs.byteVecSlice(items)).reverse();
-	return new Stack(items, items.length);
+	const _5: rs.ByteSlice = rs.byteVecSlice(items);
+	rs.byteSliceView(_5).reverse();
+	const count: rs.usize = items.length;
+	const _9: rs.ByteVec = items;
+	return new Stack(_9, count);
 }
 
 export function fromIter$iter_FromIterator_u8_u8_iter_Take_mut_collects_Down(iter: rs.Iter<rs.u8>): Stack<rs.u8> {
-	const items: rs.ByteVec = rs.iterToByteVec(iter, "next");
-	rs.byteSliceView(rs.byteVecSlice(items)).reverse();
-	return new Stack(items, items.length);
+	const _3: rs.Iter<rs.u8> = iter;
+	const items: rs.ByteVec = rs.iterToByteVec(_3, "next");
+	const _5: rs.ByteSlice = rs.byteVecSlice(items);
+	rs.byteSliceView(_5).reverse();
+	const count: rs.usize = items.length;
+	const _9: rs.ByteVec = items;
+	return new Stack(_9, count);
 }
 
 //# sourceMappingURL=collects.Stack.ts.map

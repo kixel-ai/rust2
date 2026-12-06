@@ -18,8 +18,10 @@ export class Plain {
 }
 
 export function wake$task_Wake(self: rs.Arc<Plain>): void {
-	Guard.note(self.value._0.guard, "plain wake");
-	self.value._0.task.wakeByRef();
+	const _4: Plain = self.value;
+	Guard.note(_4._0.guard, "plain wake");
+	const _9: Plain = self.value;
+	_9._0.task.wakeByRef();
 	self[Symbol.dispose]();
 }
 

@@ -13,12 +13,17 @@ export interface Sided {
 }
 
 export function hash$Hash_hash_DefaultHasher(self: Sided, state: rs.Hasher): void {
-	call(104, self.side, 0, self.n);
+	const _4: rs.u8 = self.side;
+	const _5: rs.u8 = self.n;
+	call(104, _4, 0, _5);
 	rs.hash8(self.n, state);
 }
 
 export function eq$cmp_PartialEq(self: Sided, other: Sided): boolean {
-	call(101, self.side, other.side, self.n);
+	const _4: rs.u8 = self.side;
+	const _5: rs.u8 = other.side;
+	const _6: rs.u8 = self.n;
+	call(101, _4, _5, _6);
 	return self.n === other.n;
 }
 

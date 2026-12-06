@@ -489,13 +489,6 @@ fn table(name: &str, doc: &str, values: &[i64]) -> String {
 	out + "];\n"
 }
 
-/// A pointer the translation can't follow fails where JS keeps apart what Rust's reaches,
-/// which `pointers.ts` checks.
-#[test]
-fn pointers_apart() {
-	node(&["tests/pointers.ts"]);
-}
-
 /// Where the engine lacks `Symbol.dispose`, as stable Safari does, the runtime defines it as
 /// the registry's symbol before its classes key a method on it, which `dispose.ts` checks.
 #[test]

@@ -3,22 +3,27 @@
 import * as rs from "./rs.ts";
 import { statics, cells, onces, lazies, writes } from "./statics.ts";
 import type * as Dropped from "./statics.Dropped.ts";
-import * as Lock from "./statics.Lock.ts";
+
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
+}
 
 export function copy$array_u8(v: Uint8Array): Uint8Array {
 	return v.slice();
 }
 
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
+}
+
+export function drop$Option_tuple2_u8_Rc_unit(_1: [rs.u8, rs.Arc<undefined>] | undefined): void {
+	if (_1 !== undefined) {
+		drop$tuple2_u8_Rc_unit(_1);
+	}
+}
+
 export function drop$cell_LazyCell_statics_Dropped_statics_cell_closure0(value: rs.LazyCell<Dropped.Dropped>): void {
 	rs.lazyDrop(value, rs.drop);
-}
-
-export function drop$statics_Lock_Rc_unit(_1: Lock.Lock<rs.Arc<undefined>>): void {
-	Lock.drop$ops_Drop_Rc_unit(_1);
-}
-
-export function drop$statics_Lock_tuple2_u8_Rc_unit(_1: Lock.Lock<[rs.u8, rs.Arc<undefined>]>): void {
-	Lock.drop$ops_Drop_tuple2_u8_Rc_unit(_1);
 }
 
 export function drop$sync_LazyLock_statics_Dropped_statics_lock_closure0(value: rs.LazyLock<Dropped.Dropped>): void {
@@ -34,7 +39,7 @@ export function drop$tuple2_u8_Rc_unit(_1: [rs.u8, rs.Arc<undefined>]): void {
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["statics::statics", (_22: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["statics::statics", (_22: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
 		statics(data, out);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["statics::cells", (_23: rs.u8, data2: rs.ByteSlice, out2: rs.ByteVec): undefined => {
 		cells(data2, out2);
@@ -44,7 +49,7 @@ export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.By
 		lazies(data4, out4);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["statics::writes", (_26: rs.u8, data5: rs.ByteSlice, out5: rs.ByteVec): undefined => {
 		writes(data5, out5);
-	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

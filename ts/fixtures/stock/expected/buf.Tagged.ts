@@ -25,16 +25,21 @@ export class Tagged {
 }
 
 export function asRef$convert_AsRef_slice_u8(self: Tagged): rs.ByteSlice {
-	return rs.byteVecSlice(self.data.value);
+	const _2: rs.ByteVec = self.data.value;
+	return rs.byteVecSlice(_2);
 }
 
 export function drop$ops_Drop(self: Tagged): void {
-	const _5: rs.Mutex<rs.ByteVec> = rs.mutexLock(self.log.value);
-	rs.byteVecPush(_5.value, self.tag);
+	const _7: rs.Mutex<rs.ByteVec> = self.log.value;
+	const _6: rs.Result<rs.Mutex<rs.ByteVec>, rs.Mutex<rs.ByteVec>> = rs.Ok(rs.mutexLock(_7));
+	const _5: rs.Mutex<rs.ByteVec> = rs.resultUnwrap(_6, rs.fmtPoisonErrorDebug);
+	const _9: rs.u8 = self.tag;
+	rs.byteVecPush(_5.value, _9);
 	rs.mutexUnlock(_5);
 	const _10: rs.ByteVec | undefined = rs.arcGetMut(self.data);
 	if (_10 !== undefined) {
-		rs.byteSliceFill(rs.byteVecSlice(_10), 0);
+		const _15: rs.ByteSlice = rs.byteVecSlice(_10);
+		rs.byteSliceFill(_15, 0);
 	}
 }
 

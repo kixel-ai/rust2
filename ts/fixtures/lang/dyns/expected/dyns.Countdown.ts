@@ -17,7 +17,9 @@ export class Countdown {
 }
 
 export function next$iter_Iterator(self: Countdown): rs.u8 | rs.Done {
-	const _2: rs.u8 | undefined = rs.u8CheckedSub(self._0, 1);
+	const _4: rs.u8 = self._0;
+	const _3: rs.u8 | undefined = rs.u8CheckedSub(_4, 1);
+	const _2: rs.u8 | undefined = _3;
 	if (_2 !== undefined) {
 		self._0 = _2;
 		return self._0;

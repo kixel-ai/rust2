@@ -2,8 +2,118 @@
 
 import * as rs from "./rs.ts";
 import { adaptors, consumers, reducers, peekedOthers, skips, ranked, ranges, options, optionItems, own, values, returned, zips, zipsBack, rangeFroms, rangeMethods, compares, lent, byValue, heldFields, unfused, fused, fusedOwned, fusedBack, fusedLeaves, fusedCuts } from "./iters.ts";
+import type * as Bumped from "./iters.Bumped.ts";
 import type * as Noted from "./iters.Noted.ts";
 import type * as Ticks from "./iters.Ticks.ts";
+import type * as Tilt from "./iters.Tilt.ts";
+
+export function copy$Option_array2_u8(v: Uint8Array | undefined): Uint8Array | undefined {
+	return v === undefined ? v : copy$array_u8(v);
+}
+
+export function copy$Option_tuple2_u8_cmp_Reverse_Option_u8(v: [rs.u8, rs.u8 | undefined] | undefined): [rs.u8, rs.u8 | undefined] | undefined {
+	return v === undefined ? v : copy$tuple2_u8_cmp_Reverse_Option_u8(v);
+}
+
+export function copy$Option_tuple2_u8_u8(v: [rs.u8, rs.u8] | undefined): [rs.u8, rs.u8] | undefined {
+	return v === undefined ? v : copy$tuple2_u8_u8(v);
+}
+
+export function copy$Option_tuple2_usize_ref_u8(v: [rs.usize, rs.u8] | undefined): [rs.usize, rs.u8] | undefined {
+	return v === undefined ? v : copy$tuple2_usize_ref_u8(v);
+}
+
+export function copy$Option_tuple2_usize_u8(v: [rs.usize, rs.u8] | undefined): [rs.usize, rs.u8] | undefined {
+	return v === undefined ? v : copy$tuple2_usize_u8(v);
+}
+
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
+}
+
+export function copy$array_u8(v: Uint8Array): Uint8Array {
+	return v.slice();
+}
+
+export function copy$iters_Bumped(v: Bumped.Bumped): Bumped.Bumped {
+	return { _0: v._0 };
+}
+
+export function copy$iters_Tilt(v: Tilt.Tilt): Tilt.Tilt {
+	return { _0: v._0 };
+}
+
+export function copy$tuple2_ref_slice_u8_tuple2_usize_ref_u8(v: [rs.ByteSlice, [rs.usize, rs.u8]]): [rs.ByteSlice, [rs.usize, rs.u8]] {
+	return [v[0], copy$tuple2_usize_ref_u8(v[1])];
+}
+
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_u8_ref_String(v: [rs.u8, rs.String]): [rs.u8, rs.String] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_u8_ref_slice_u8(v: [rs.u8, rs.ByteSlice]): [rs.u8, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_u8_ref_u16(v: [rs.u8, rs.u16]): [rs.u8, rs.u16] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_u16_ref_u8(v: [rs.u16, rs.u8]): [rs.u16, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_u8_cmp_Reverse_Option_u8(v: [rs.u8, rs.u8 | undefined]): [rs.u8, rs.u8 | undefined] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_u8_ref_slice_u8(v: [rs.u8, rs.ByteSlice]): [rs.u8, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_u8_ref_u8(v: [rs.u8, rs.u8]): [rs.u8, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_u8_tuple2_u8_usize(v: [rs.u8, [rs.u8, rs.usize]]): [rs.u8, [rs.u8, rs.usize]] {
+	return [v[0], copy$tuple2_u8_usize(v[1])];
+}
+
+export function copy$tuple2_u8_tuple2_usize_ref_slice_u8(v: [rs.u8, [rs.usize, rs.ByteSlice]]): [rs.u8, [rs.usize, rs.ByteSlice]] {
+	return [v[0], copy$tuple2_usize_ref_slice_u8(v[1])];
+}
+
+export function copy$tuple2_u8_u8(v: [rs.u8, rs.u8]): [rs.u8, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_u8_usize(v: [rs.u8, rs.usize]): [rs.u8, rs.usize] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_usize_ref_slice_u8(v: [rs.usize, rs.ByteSlice]): [rs.usize, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_usize_ref_u8(v: [rs.usize, rs.u8]): [rs.usize, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_usize_tuple2_ref_u8_ref_slice_u8(v: [rs.usize, [rs.u8, rs.ByteSlice]]): [rs.usize, [rs.u8, rs.ByteSlice]] {
+	return [v[0], copy$tuple2_ref_u8_ref_slice_u8(v[1])];
+}
+
+export function copy$tuple2_usize_tuple2_u8_u8(v: [rs.usize, [rs.u8, rs.u8]]): [rs.usize, [rs.u8, rs.u8]] {
+	return [v[0], copy$tuple2_u8_u8(v[1])];
+}
+
+export function copy$tuple2_usize_u8(v: [rs.usize, rs.u8]): [rs.usize, rs.u8] {
+	return [v[0], v[1]];
+}
 
 export function drop$iters_Ticks(_1: Ticks.Ticks): void {
 	if (_1.tag === "Left") {
@@ -37,7 +147,7 @@ export class of$u8 {
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["iters::adaptors", adaptors as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::consumers", consumers as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::ranges", (_210: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["iters::adaptors", adaptors as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::consumers", consumers as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::ranges", (_210: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
 		ranges(data, out);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::options", (_211: rs.u8, data2: rs.ByteSlice, out2: rs.ByteVec): undefined => {
 		options(data2, out2);
@@ -55,7 +165,7 @@ export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.By
 		optionItems(data8, out8);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::lent", (_218: rs.u8, data9: rs.ByteSlice, out9: rs.ByteVec): undefined => {
 		lent(data9, out9);
-	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::by_value", byValue as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::held_fields", heldFields as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::unfused", unfused as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::fused", fused as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::fused_owned", fusedOwned as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::fused_back", fusedBack as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::fused_leaves", fusedLeaves as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::fused_cuts", fusedCuts as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::by_value", byValue as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::held_fields", heldFields as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::unfused", unfused as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::fused", fused as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::fused_owned", fusedOwned as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::fused_back", fusedBack as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::fused_leaves", fusedLeaves as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["iters::fused_cuts", fusedCuts as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

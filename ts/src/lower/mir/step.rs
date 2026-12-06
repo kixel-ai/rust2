@@ -442,7 +442,7 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 					None if let Some([data, start, length]) = super::place::made_slice(peel(&slice)) => {
 						let (data, length) = (data.clone(), length.clone());
 						let start = self.path(start.clone(), "start", out);
-						let end = super::scalar::add(start.clone(), length);
+						let end = start.clone().binary("+", length);
 						(data, start, end)
 					}
 					None => {

@@ -8,7 +8,9 @@ export interface Later {
 }
 
 export function intoFuture$future_IntoFuture(self: Later): rs.Ready<rs.u8> {
-	return new rs.Ready(rs.u8WrappingAdd(self._0, 1));
+	const _3: rs.u8 = self._0;
+	const _2: rs.u8 = rs.u8WrappingAdd(_3, 1);
+	return new rs.Ready(_2);
 }
 
 //# sourceMappingURL=futures.Later.ts.map

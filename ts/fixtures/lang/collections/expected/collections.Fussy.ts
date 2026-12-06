@@ -16,7 +16,8 @@ export function clone$Clone(self: Fussy): Fussy {
 		return { _0: self._0 };
 	}
 	const arg = self._0;
-	rs.panicFmt(["cloning ", (f: rs.Formatter) => rs.u8Display(arg, f)]);
+	const args3 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
+	rs.panicFmt(["cloning ", args3[0]]);
 }
 
 //# sourceMappingURL=collections.Fussy.ts.map

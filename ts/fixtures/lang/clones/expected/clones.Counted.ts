@@ -9,10 +9,13 @@ export interface Counted {
 }
 
 export function clone$Clone(self: Counted): Counted {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log);
-	rs.byteVecPush(_5.value, 128 | self.id);
+	const _11: rs.RefCell<rs.ByteVec> = self.log;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_11);
+	const _6: rs.u8 = 128 | self.id;
+	rs.byteVecPush(_5.value, _6);
 	rs.refMutRelease(_5);
-	return { id: rs.u8WrappingAdd(self.id, 1), log: self.log };
+	const _9: rs.u8 = self.id;
+	return { id: rs.u8WrappingAdd(_9, 1), log: self.log };
 }
 
 //# sourceMappingURL=clones.Counted.ts.map

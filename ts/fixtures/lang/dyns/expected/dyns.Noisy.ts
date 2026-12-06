@@ -8,19 +8,24 @@ export function sides$dyns_Shape(_self: Noisy): rs.u8 {
 }
 
 export function intoArea$dyns_Shape(self: Noisy): rs.u32 {
-	const _0: rs.u32 = rs.u32WrappingAdd(area$dyns_Shape(self), 1);
+	const _2: rs.u32 = area$dyns_Shape(self);
+	const _0: rs.u32 = rs.u32WrappingAdd(_2, 1);
 	self[Symbol.dispose]();
 	return _0;
 }
 
 /** Over early-bound lifetimes, which its signature takes as arguments too. */
 export function larger$dyns_Shape(self: Noisy, other: rs.u32): rs.u32 {
-	return rs.max(area$dyns_Shape(self), other);
+	const _3: rs.u32 = area$dyns_Shape(self);
+	const _4: rs.u32 = other;
+	return rs.max(_3, _4);
 }
 
 /** Writes through a `&mut` to a number, which is an `rs.Place`. */
 export function tally$dyns_Shape(self: Noisy, sum: rs.Place<rs.u32>): void {
-	sum.v = rs.u32WrappingAdd(sum.v, area$dyns_Shape(self));
+	const _4: rs.u32 = sum.v;
+	const _5: rs.u32 = area$dyns_Shape(self);
+	sum.v = rs.u32WrappingAdd(_4, _5);
 }
 
 /** A shape that notes its id in a log as it drops. */
@@ -40,22 +45,27 @@ export class Noisy {
 }
 
 export function area$dyns_Shape(self: Noisy): rs.u32 {
-	return self._0 as rs.u32;
+	const _2: rs.u8 = self._0;
+	return _2 as rs.u32;
 }
 
 export function grow$dyns_Shape(self: Noisy, by: rs.u8): void {
-	self._0 = rs.u8WrappingAdd(self._0, by);
+	const _4: rs.u8 = self._0;
+	self._0 = rs.u8WrappingAdd(_4, by);
 }
 
 export function drop$ops_Drop(self: Noisy): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self._1.value);
-	rs.byteVecPush(_5.value, self._0);
+	const _6: rs.RefCell<rs.ByteVec> = self._1.value;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_6);
+	const _8: rs.u8 = self._0;
+	rs.byteVecPush(_5.value, _8);
 	rs.refMutRelease(_5);
 }
 
 export function fmt$fmt_Debug(self: Noisy, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const arg = self._0;
-	return rs.fmtWriteFmt(f, ["N", (f: rs.Formatter) => rs.u8Display(arg, f)]);
+	const args3 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
+	return rs.fmtWriteFmt(f, ["N", args3[0]]);
 }
 
 //# sourceMappingURL=dyns.Noisy.ts.map

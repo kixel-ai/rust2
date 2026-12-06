@@ -47,16 +47,23 @@ export function ways$drops_Chain_drops_Logged_drops_drops_closure12(make: (a0: r
 		mark();
 		a[Symbol.dispose]();
 	} else if (_5 === 2) {
-		const v: rs.Vec<Chain.Chain<Logged.Logged>> = rs.vecFrom([make(0), make(64), make(128)]);
-		rs.vecTruncate(v, rs.usizeRem(how >> 2 as rs.usize, 3), rs.drop);
+		const _29: Chain.Chain<Logged.Logged> = make(0);
+		const _32: Chain.Chain<Logged.Logged> = make(64);
+		const _28: Chain.Chain<Logged.Logged>[] = [_29, _32, make(128)];
+		const v: rs.Vec<Chain.Chain<Logged.Logged>> = rs.vecFrom(_28);
+		const _42: rs.u8 = how >> 2;
+		const _40: rs.usize = rs.usizeRem(_42 as rs.usize, 3);
+		rs.vecTruncate(v, _40, rs.drop);
 		mark();
 		if (!(v.items.length === 0)) {
-			rs.vecSwapRemove(v, 0)[Symbol.dispose]();
+			const _51: Chain.Chain<Logged.Logged> = rs.vecSwapRemove(v, 0);
+			_51[Symbol.dispose]();
 			mark();
 		}
 		rs.dropVec(v);
 	} else {
-		const a2: rs.Arc<Chain.Chain<Logged.Logged>> = new rs.Arc(make(0));
+		const _56: Chain.Chain<Logged.Logged> = make(0);
+		const a2: rs.Arc<Chain.Chain<Logged.Logged>> = new rs.Arc(_56);
 		const b: rs.Arc<Chain.Chain<Logged.Logged>> = rs.arcClone(a2);
 		a2[Symbol.dispose]();
 		mark();
@@ -91,16 +98,23 @@ export function ways$drops_Deep_drops_Logged_drops_drops_closure9(make: (a0: rs.
 		mark();
 		drop$drops_Deep_drops_Logged(a);
 	} else if (_5 === 2) {
-		const v: rs.Vec<Deep.Deep<Logged.Logged>> = rs.vecFrom([make(0), make(64), make(128)]);
-		rs.vecTruncate(v, rs.usizeRem(how >> 2 as rs.usize, 3), drop$drops_Deep_drops_Logged);
+		const _29: Deep.Deep<Logged.Logged> = make(0);
+		const _32: Deep.Deep<Logged.Logged> = make(64);
+		const _28: Deep.Deep<Logged.Logged>[] = [_29, _32, make(128)];
+		const v: rs.Vec<Deep.Deep<Logged.Logged>> = rs.vecFrom(_28);
+		const _42: rs.u8 = how >> 2;
+		const _40: rs.usize = rs.usizeRem(_42 as rs.usize, 3);
+		rs.vecTruncate(v, _40, drop$drops_Deep_drops_Logged);
 		mark();
 		if (!(v.items.length === 0)) {
-			drop$drops_Deep_drops_Logged(rs.vecSwapRemove(v, 0));
+			const _51: Deep.Deep<Logged.Logged> = rs.vecSwapRemove(v, 0);
+			drop$drops_Deep_drops_Logged(_51);
 			mark();
 		}
 		rs.dropVec(v, drop$drops_Deep_drops_Logged);
 	} else {
-		const a2: rs.Arc<Deep.Deep<Logged.Logged>> = new rs.Arc(make(0));
+		const _56: Deep.Deep<Logged.Logged> = make(0);
+		const a2: rs.Arc<Deep.Deep<Logged.Logged>> = new rs.Arc(_56);
 		const b: rs.Arc<Deep.Deep<Logged.Logged>> = rs.arcClone(a2);
 		rs.arcDrop(a2, drop$drops_Deep_drops_Logged);
 		mark();
@@ -135,16 +149,23 @@ export function ways$drops_InBox_drops_Logged_drops_drops_closure8(make: (a0: rs
 		mark();
 		drop$drops_InBox_drops_Logged(a);
 	} else if (_5 === 2) {
-		const v: rs.Vec<InBox.InBox<Logged.Logged>> = rs.vecFrom([make(0), make(64), make(128)]);
-		rs.vecTruncate(v, rs.usizeRem(how >> 2 as rs.usize, 3), drop$drops_InBox_drops_Logged);
+		const _29: InBox.InBox<Logged.Logged> = make(0);
+		const _32: InBox.InBox<Logged.Logged> = make(64);
+		const _28: InBox.InBox<Logged.Logged>[] = [_29, _32, make(128)];
+		const v: rs.Vec<InBox.InBox<Logged.Logged>> = rs.vecFrom(_28);
+		const _42: rs.u8 = how >> 2;
+		const _40: rs.usize = rs.usizeRem(_42 as rs.usize, 3);
+		rs.vecTruncate(v, _40, drop$drops_InBox_drops_Logged);
 		mark();
 		if (!(v.items.length === 0)) {
-			drop$drops_InBox_drops_Logged(rs.vecSwapRemove(v, 0));
+			const _51: InBox.InBox<Logged.Logged> = rs.vecSwapRemove(v, 0);
+			drop$drops_InBox_drops_Logged(_51);
 			mark();
 		}
 		rs.dropVec(v, drop$drops_InBox_drops_Logged);
 	} else {
-		const a2: rs.Arc<InBox.InBox<Logged.Logged>> = new rs.Arc(make(0));
+		const _56: InBox.InBox<Logged.Logged> = make(0);
+		const a2: rs.Arc<InBox.InBox<Logged.Logged>> = new rs.Arc(_56);
 		const b: rs.Arc<InBox.InBox<Logged.Logged>> = rs.arcClone(a2);
 		rs.arcDrop(a2, drop$drops_InBox_drops_Logged);
 		mark();
@@ -179,16 +200,23 @@ export function ways$drops_InEnum_drops_Logged_drops_drops_closure4(make: (a0: r
 		mark();
 		drop$drops_InEnum_drops_Logged(a);
 	} else if (_5 === 2) {
-		const v: rs.Vec<InEnum.InEnum<Logged.Logged>> = rs.vecFrom([make(0), make(64), make(128)]);
-		rs.vecTruncate(v, rs.usizeRem(how >> 2 as rs.usize, 3), drop$drops_InEnum_drops_Logged);
+		const _29: InEnum.InEnum<Logged.Logged> = make(0);
+		const _32: InEnum.InEnum<Logged.Logged> = make(64);
+		const _28: InEnum.InEnum<Logged.Logged>[] = [_29, _32, make(128)];
+		const v: rs.Vec<InEnum.InEnum<Logged.Logged>> = rs.vecFrom(_28);
+		const _42: rs.u8 = how >> 2;
+		const _40: rs.usize = rs.usizeRem(_42 as rs.usize, 3);
+		rs.vecTruncate(v, _40, drop$drops_InEnum_drops_Logged);
 		mark();
 		if (!(v.items.length === 0)) {
-			drop$drops_InEnum_drops_Logged(rs.vecSwapRemove(v, 0));
+			const _51: InEnum.InEnum<Logged.Logged> = rs.vecSwapRemove(v, 0);
+			drop$drops_InEnum_drops_Logged(_51);
 			mark();
 		}
 		rs.dropVec(v, drop$drops_InEnum_drops_Logged);
 	} else {
-		const a2: rs.Arc<InEnum.InEnum<Logged.Logged>> = new rs.Arc(make(0));
+		const _56: InEnum.InEnum<Logged.Logged> = make(0);
+		const a2: rs.Arc<InEnum.InEnum<Logged.Logged>> = new rs.Arc(_56);
 		const b: rs.Arc<InEnum.InEnum<Logged.Logged>> = rs.arcClone(a2);
 		rs.arcDrop(a2, drop$drops_InEnum_drops_Logged);
 		mark();
@@ -223,16 +251,23 @@ export function ways$drops_InGuard_drops_Logged_drops_drops_closure3(make: (a0: 
 		mark();
 		drop$drops_InGuard_drops_Logged(a);
 	} else if (_5 === 2) {
-		const v: rs.Vec<InGuard.InGuard<Logged.Logged>> = rs.vecFrom([make(0), make(64), make(128)]);
-		rs.vecTruncate(v, rs.usizeRem(how >> 2 as rs.usize, 3), drop$drops_InGuard_drops_Logged);
+		const _29: InGuard.InGuard<Logged.Logged> = make(0);
+		const _32: InGuard.InGuard<Logged.Logged> = make(64);
+		const _28: InGuard.InGuard<Logged.Logged>[] = [_29, _32, make(128)];
+		const v: rs.Vec<InGuard.InGuard<Logged.Logged>> = rs.vecFrom(_28);
+		const _42: rs.u8 = how >> 2;
+		const _40: rs.usize = rs.usizeRem(_42 as rs.usize, 3);
+		rs.vecTruncate(v, _40, drop$drops_InGuard_drops_Logged);
 		mark();
 		if (!(v.items.length === 0)) {
-			drop$drops_InGuard_drops_Logged(rs.vecSwapRemove(v, 0));
+			const _51: InGuard.InGuard<Logged.Logged> = rs.vecSwapRemove(v, 0);
+			drop$drops_InGuard_drops_Logged(_51);
 			mark();
 		}
 		rs.dropVec(v, drop$drops_InGuard_drops_Logged);
 	} else {
-		const a2: rs.Arc<InGuard.InGuard<Logged.Logged>> = new rs.Arc(make(0));
+		const _56: InGuard.InGuard<Logged.Logged> = make(0);
+		const a2: rs.Arc<InGuard.InGuard<Logged.Logged>> = new rs.Arc(_56);
 		const b: rs.Arc<InGuard.InGuard<Logged.Logged>> = rs.arcClone(a2);
 		rs.arcDrop(a2, drop$drops_InGuard_drops_Logged);
 		mark();
@@ -267,16 +302,23 @@ export function ways$drops_InOption_drops_Logged_drops_drops_closure6(make: (a0:
 		mark();
 		drop$drops_InOption_drops_Logged(a);
 	} else if (_5 === 2) {
-		const v: rs.Vec<InOption.InOption<Logged.Logged>> = rs.vecFrom([make(0), make(64), make(128)]);
-		rs.vecTruncate(v, rs.usizeRem(how >> 2 as rs.usize, 3), drop$drops_InOption_drops_Logged);
+		const _29: InOption.InOption<Logged.Logged> = make(0);
+		const _32: InOption.InOption<Logged.Logged> = make(64);
+		const _28: InOption.InOption<Logged.Logged>[] = [_29, _32, make(128)];
+		const v: rs.Vec<InOption.InOption<Logged.Logged>> = rs.vecFrom(_28);
+		const _42: rs.u8 = how >> 2;
+		const _40: rs.usize = rs.usizeRem(_42 as rs.usize, 3);
+		rs.vecTruncate(v, _40, drop$drops_InOption_drops_Logged);
 		mark();
 		if (!(v.items.length === 0)) {
-			drop$drops_InOption_drops_Logged(rs.vecSwapRemove(v, 0));
+			const _51: InOption.InOption<Logged.Logged> = rs.vecSwapRemove(v, 0);
+			drop$drops_InOption_drops_Logged(_51);
 			mark();
 		}
 		rs.dropVec(v, drop$drops_InOption_drops_Logged);
 	} else {
-		const a2: rs.Arc<InOption.InOption<Logged.Logged>> = new rs.Arc(make(0));
+		const _56: InOption.InOption<Logged.Logged> = make(0);
+		const a2: rs.Arc<InOption.InOption<Logged.Logged>> = new rs.Arc(_56);
 		const b: rs.Arc<InOption.InOption<Logged.Logged>> = rs.arcClone(a2);
 		rs.arcDrop(a2, drop$drops_InOption_drops_Logged);
 		mark();
@@ -311,16 +353,23 @@ export function ways$drops_InPlain_drops_Logged_drops_drops_closure7(make: (a0: 
 		mark();
 		drop$drops_InPlain_drops_Logged(a);
 	} else if (_5 === 2) {
-		const v: rs.Vec<InPlain.InPlain<Logged.Logged>> = rs.vecFrom([make(0), make(64), make(128)]);
-		rs.vecTruncate(v, rs.usizeRem(how >> 2 as rs.usize, 3), drop$drops_InPlain_drops_Logged);
+		const _29: InPlain.InPlain<Logged.Logged> = make(0);
+		const _32: InPlain.InPlain<Logged.Logged> = make(64);
+		const _28: InPlain.InPlain<Logged.Logged>[] = [_29, _32, make(128)];
+		const v: rs.Vec<InPlain.InPlain<Logged.Logged>> = rs.vecFrom(_28);
+		const _42: rs.u8 = how >> 2;
+		const _40: rs.usize = rs.usizeRem(_42 as rs.usize, 3);
+		rs.vecTruncate(v, _40, drop$drops_InPlain_drops_Logged);
 		mark();
 		if (!(v.items.length === 0)) {
-			drop$drops_InPlain_drops_Logged(rs.vecSwapRemove(v, 0));
+			const _51: InPlain.InPlain<Logged.Logged> = rs.vecSwapRemove(v, 0);
+			drop$drops_InPlain_drops_Logged(_51);
 			mark();
 		}
 		rs.dropVec(v, drop$drops_InPlain_drops_Logged);
 	} else {
-		const a2: rs.Arc<InPlain.InPlain<Logged.Logged>> = new rs.Arc(make(0));
+		const _56: InPlain.InPlain<Logged.Logged> = make(0);
+		const a2: rs.Arc<InPlain.InPlain<Logged.Logged>> = new rs.Arc(_56);
 		const b: rs.Arc<InPlain.InPlain<Logged.Logged>> = rs.arcClone(a2);
 		rs.arcDrop(a2, drop$drops_InPlain_drops_Logged);
 		mark();
@@ -355,16 +404,23 @@ export function ways$drops_InResult_drops_Logged_drops_drops_closure5(make: (a0:
 		mark();
 		drop$drops_InResult_drops_Logged(a);
 	} else if (_5 === 2) {
-		const v: rs.Vec<InResult.InResult<Logged.Logged>> = rs.vecFrom([make(0), make(64), make(128)]);
-		rs.vecTruncate(v, rs.usizeRem(how >> 2 as rs.usize, 3), drop$drops_InResult_drops_Logged);
+		const _29: InResult.InResult<Logged.Logged> = make(0);
+		const _32: InResult.InResult<Logged.Logged> = make(64);
+		const _28: InResult.InResult<Logged.Logged>[] = [_29, _32, make(128)];
+		const v: rs.Vec<InResult.InResult<Logged.Logged>> = rs.vecFrom(_28);
+		const _42: rs.u8 = how >> 2;
+		const _40: rs.usize = rs.usizeRem(_42 as rs.usize, 3);
+		rs.vecTruncate(v, _40, drop$drops_InResult_drops_Logged);
 		mark();
 		if (!(v.items.length === 0)) {
-			drop$drops_InResult_drops_Logged(rs.vecSwapRemove(v, 0));
+			const _51: InResult.InResult<Logged.Logged> = rs.vecSwapRemove(v, 0);
+			drop$drops_InResult_drops_Logged(_51);
 			mark();
 		}
 		rs.dropVec(v, drop$drops_InResult_drops_Logged);
 	} else {
-		const a2: rs.Arc<InResult.InResult<Logged.Logged>> = new rs.Arc(make(0));
+		const _56: InResult.InResult<Logged.Logged> = make(0);
+		const a2: rs.Arc<InResult.InResult<Logged.Logged>> = new rs.Arc(_56);
 		const b: rs.Arc<InResult.InResult<Logged.Logged>> = rs.arcClone(a2);
 		rs.arcDrop(a2, drop$drops_InResult_drops_Logged);
 		mark();
@@ -399,16 +455,23 @@ export function ways$drops_Ping_drops_Logged_drops_drops_closure11(make: (a0: rs
 		mark();
 		drop$drops_Ping_drops_Logged(a);
 	} else if (_5 === 2) {
-		const v: rs.Vec<Ping.Ping<Logged.Logged>> = rs.vecFrom([make(0), make(64), make(128)]);
-		rs.vecTruncate(v, rs.usizeRem(how >> 2 as rs.usize, 3), drop$drops_Ping_drops_Logged);
+		const _29: Ping.Ping<Logged.Logged> = make(0);
+		const _32: Ping.Ping<Logged.Logged> = make(64);
+		const _28: Ping.Ping<Logged.Logged>[] = [_29, _32, make(128)];
+		const v: rs.Vec<Ping.Ping<Logged.Logged>> = rs.vecFrom(_28);
+		const _42: rs.u8 = how >> 2;
+		const _40: rs.usize = rs.usizeRem(_42 as rs.usize, 3);
+		rs.vecTruncate(v, _40, drop$drops_Ping_drops_Logged);
 		mark();
 		if (!(v.items.length === 0)) {
-			drop$drops_Ping_drops_Logged(rs.vecSwapRemove(v, 0));
+			const _51: Ping.Ping<Logged.Logged> = rs.vecSwapRemove(v, 0);
+			drop$drops_Ping_drops_Logged(_51);
 			mark();
 		}
 		rs.dropVec(v, drop$drops_Ping_drops_Logged);
 	} else {
-		const a2: rs.Arc<Ping.Ping<Logged.Logged>> = new rs.Arc(make(0));
+		const _56: Ping.Ping<Logged.Logged> = make(0);
+		const a2: rs.Arc<Ping.Ping<Logged.Logged>> = new rs.Arc(_56);
 		const b: rs.Arc<Ping.Ping<Logged.Logged>> = rs.arcClone(a2);
 		rs.arcDrop(a2, drop$drops_Ping_drops_Logged);
 		mark();
@@ -443,16 +506,23 @@ export function ways$drops_Tree_drops_Logged_drops_drops_closure10(make: (a0: rs
 		mark();
 		drop$drops_Tree_drops_Logged(a);
 	} else if (_5 === 2) {
-		const v: rs.Vec<Tree.Tree<Logged.Logged>> = rs.vecFrom([make(0), make(64), make(128)]);
-		rs.vecTruncate(v, rs.usizeRem(how >> 2 as rs.usize, 3), drop$drops_Tree_drops_Logged);
+		const _29: Tree.Tree<Logged.Logged> = make(0);
+		const _32: Tree.Tree<Logged.Logged> = make(64);
+		const _28: Tree.Tree<Logged.Logged>[] = [_29, _32, make(128)];
+		const v: rs.Vec<Tree.Tree<Logged.Logged>> = rs.vecFrom(_28);
+		const _42: rs.u8 = how >> 2;
+		const _40: rs.usize = rs.usizeRem(_42 as rs.usize, 3);
+		rs.vecTruncate(v, _40, drop$drops_Tree_drops_Logged);
 		mark();
 		if (!(v.items.length === 0)) {
-			drop$drops_Tree_drops_Logged(rs.vecSwapRemove(v, 0));
+			const _51: Tree.Tree<Logged.Logged> = rs.vecSwapRemove(v, 0);
+			drop$drops_Tree_drops_Logged(_51);
 			mark();
 		}
 		rs.dropVec(v, drop$drops_Tree_drops_Logged);
 	} else {
-		const a2: rs.Arc<Tree.Tree<Logged.Logged>> = new rs.Arc(make(0));
+		const _56: Tree.Tree<Logged.Logged> = make(0);
+		const a2: rs.Arc<Tree.Tree<Logged.Logged>> = new rs.Arc(_56);
 		const b: rs.Arc<Tree.Tree<Logged.Logged>> = rs.arcClone(a2);
 		rs.arcDrop(a2, drop$drops_Tree_drops_Logged);
 		mark();
@@ -467,9 +537,14 @@ export function ways$drops_Tree_drops_Logged_drops_drops_closure10(make: (a0: rs
  */
 export function drops(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	let _99: boolean = false;
-	const log: rs.RefCell<rs.ByteVec> = new rs.RefCell(new rs.ByteVec());
-	const pick: rs.u8 = option_unwrapOr$1fr498u(rs.byteSliceFirst(data), 0);
-	const how: rs.u8 = option_unwrapOr$1fr498u(rs.byteSliceGet(data, 1), 0);
+	const _5: rs.ByteVec = new rs.ByteVec();
+	const log: rs.RefCell<rs.ByteVec> = new rs.RefCell(_5);
+	const _8: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const _7: rs.u8 | undefined = _8;
+	const pick: rs.u8 = option_unwrapOr$1fr498u(_7, 0);
+	const _11: rs.u8 | undefined = rs.byteSliceGet(data, 1);
+	const _10: rs.u8 | undefined = _11;
+	const how: rs.u8 = option_unwrapOr$1fr498u(_10, 0);
 	const l: (a0: rs.u8) => Logged.Logged = (id: rs.u8): Logged.Logged => {
 		return new Logged.Logged(id, log);
 	};
@@ -479,7 +554,9 @@ export function drops(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			return { tag: "Left", _0: l(id2) } as Either.Either<Logged.Logged>;
 		}
 		if (_3 === 1) {
-			return { tag: "Right", _0: l(id2), _1: l(rs.u8Add(id2, 1)) } as Either.Either<Logged.Logged>;
+			const _82: Logged.Logged = l(id2);
+			const part = rs.u8Add(id2, 1);
+			return { tag: "Right", _0: _82, _1: l(part) } as Either.Either<Logged.Logged>;
 		}
 		return { tag: "Neither" } as Either.Either<Logged.Logged>;
 	};
@@ -487,10 +564,16 @@ export function drops(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		return new Guard.Guard(id3 | 32, l(id3), log);
 	};
 	const inGuard: (a0: rs.u8) => InGuard.InGuard<Logged.Logged> = (b: rs.u8): InGuard.InGuard<Logged.Logged> => {
-		return new InGuard.InGuard(guard(rs.u8Add(b, 1)), l(rs.u8Add(b, 2)));
+		const part2 = rs.u8Add(b, 1);
+		const _33: Guard.Guard<Logged.Logged> = guard(part2);
+		const part3 = rs.u8Add(b, 2);
+		return new InGuard.InGuard(_33, l(part3));
 	};
 	const inEnum: (a0: rs.u8) => InEnum.InEnum<Logged.Logged> = (b2: rs.u8): InEnum.InEnum<Logged.Logged> => {
-		return new InEnum.InEnum(either(rs.u8Add(b2, 1)), l(rs.u8Add(b2, 3)));
+		const part4 = rs.u8Add(b2, 1);
+		const _34: Either.Either<Logged.Logged> = either(part4);
+		const part5 = rs.u8Add(b2, 3);
+		return new InEnum.InEnum(_34, l(part5));
 	};
 	const _27: rs.u8 = rs.u8Rem(kind, 12);
 	if (_27 === 0) {
@@ -498,72 +581,112 @@ export function drops(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	} else if (_27 === 1) {
 		ways$drops_InEnum_drops_Logged_drops_drops_closure4(inEnum, how, log);
 	} else if (_27 === 2) {
-		ways$drops_InResult_drops_Logged_drops_drops_closure5((b10: rs.u8): InResult.InResult<Logged.Logged> => {
+		const _31: (a0: rs.u8) => InResult.InResult<Logged.Logged> = (b10: rs.u8): InResult.InResult<Logged.Logged> => {
 			let _318!: rs.Result<Logged.Logged, Logged.Logged>;
 			if (!((pick & 1) === 0)) {
-				_318 = rs.Err(l(rs.u8Add(b10, 1)));
+				const part23 = rs.u8Add(b10, 1);
+				_318 = rs.Err(l(part23));
 			} else {
-				_318 = rs.Ok(l(rs.u8Add(b10, 1)));
+				const part22 = rs.u8Add(b10, 1);
+				_318 = rs.Ok(l(part22));
 			}
-			return new InResult.InResult(_318, l(rs.u8Add(b10, 2)));
-		}, how, log);
+			const part24 = rs.u8Add(b10, 2);
+			return new InResult.InResult(_318, l(part24));
+		};
+		ways$drops_InResult_drops_Logged_drops_drops_closure5(_31, how, log);
 	} else if (_27 === 3) {
-		ways$drops_InOption_drops_Logged_drops_drops_closure6((b9: rs.u8): InOption.InOption<Logged.Logged> => {
+		const _35: (a0: rs.u8) => InOption.InOption<Logged.Logged> = (b9: rs.u8): InOption.InOption<Logged.Logged> => {
 			const cell: rs.OnceCell<Either.Either<Logged.Logged>> = new rs.OnceCell(undefined);
 			if ((pick & 4) !== 0) {
-				const _915: Either.Either<Logged.Logged> = either(rs.u8Add(b9, 4));
+				const part20 = rs.u8Add(b9, 4);
+				const _915: Either.Either<Logged.Logged> = either(part20);
 				drop$Result_unit_drops_Either_drops_Logged(rs.onceSet(cell, _915));
 			}
-			return new InOption.InOption(then$1nn0mgt((pick & 8) !== 0, (): Either.Either<Logged.Logged> => {
-				return either(rs.u8Add(b9, 1));
-			}), cell);
-		}, how, log);
+			const _145: boolean = (pick & 8) !== 0;
+			const _174: () => Either.Either<Logged.Logged> = (): Either.Either<Logged.Logged> => {
+				const part21 = rs.u8Add(b9, 1);
+				return either(part21);
+			};
+			return new InOption.InOption(then$1nn0mgt(_145, _174), cell);
+		};
+		ways$drops_InOption_drops_Logged_drops_drops_closure6(_35, how, log);
 	} else if (_27 === 4) {
-		ways$drops_InPlain_drops_Logged_drops_drops_closure7((b8: rs.u8): InPlain.InPlain<Logged.Logged> => {
-			return new InPlain.InPlain(new Plain.Plain(rs.vecFrom([l(rs.u8Add(b8, 1)), l(rs.u8Add(b8, 2))]), b8) as Plain.Plain<rs.VecOf<Logged.Logged>>, [either(rs.u8Add(b8, 3)), l(rs.u8Add(b8, 5))] as [Either.Either<Logged.Logged>, Logged.Logged]);
-		}, how, log);
+		const _39: (a0: rs.u8) => InPlain.InPlain<Logged.Logged> = (b8: rs.u8): InPlain.InPlain<Logged.Logged> => {
+			const part16 = rs.u8Add(b8, 1);
+			const _615: Logged.Logged = l(part16);
+			const part17 = rs.u8Add(b8, 2);
+			const _516: Logged.Logged[] = [_615, l(part17)];
+			const _316: Plain.Plain<rs.Vec<Logged.Logged>> = new Plain.Plain(rs.vecFrom(_516), b8);
+			const part18 = rs.u8Add(b8, 3);
+			const _153: Either.Either<Logged.Logged> = either(part18);
+			const part19 = rs.u8Add(b8, 5);
+			return new InPlain.InPlain(_316 as Plain.Plain<rs.VecOf<Logged.Logged>>, [_153, l(part19)] as [Either.Either<Logged.Logged>, Logged.Logged]);
+		};
+		ways$drops_InPlain_drops_Logged_drops_drops_closure7(_39, how, log);
 	} else if (_27 === 5) {
-		ways$drops_InBox_drops_Logged_drops_drops_closure8((b7: rs.u8): InBox.InBox<Logged.Logged> => {
-			const _314: Guard.Guard<Logged.Logged> = guard(rs.u8Add(b7, 1));
-			let start2 = 0;
-			let end2 = rs.u8Rem(pick, 3);
-			const v2: rs.Vec<Guard.Guard<Logged.Logged>> = rs.vecWithCapacity(Math.max(end2 - start2, 0), 16);
-			while (!(start2 >= end2)) {
-				const x2 = start2++;
-				const y2: Guard.Guard<Logged.Logged> = guard(rs.u8Add(rs.u8Add(b7, 2), x2));
-				v2.items.push(y2);
-			}
-			return new InBox.InBox(_314, v2);
-		}, how, log);
+		const _43: (a0: rs.u8) => InBox.InBox<Logged.Logged> = (b7: rs.u8): InBox.InBox<Logged.Logged> => {
+			const part14 = rs.u8Add(b7, 1);
+			const _414: Guard.Guard<Logged.Logged> = guard(part14);
+			const _314: Guard.Guard<Logged.Logged> = _414;
+			const _109: rs.Range<rs.u8> = new rs.Range(0, rs.u8Rem(pick, 3));
+			const _143: (a0: rs.u8) => Guard.Guard<Logged.Logged> = (i2: rs.u8): Guard.Guard<Logged.Logged> => {
+				const part15 = rs.u8Add(rs.u8Add(b7, 2), i2);
+				return guard(part15);
+			};
+			const _913: rs.Iter<Guard.Guard<Logged.Logged>> = rs.iterMap(_109, _143);
+			return new InBox.InBox(_314, rs.iterToVec(_913, undefined, 16, true));
+		};
+		ways$drops_InBox_drops_Logged_drops_drops_closure8(_43, how, log);
 	} else if (_27 === 6) {
-		ways$drops_Deep_drops_Logged_drops_drops_closure9((b6: rs.u8): Deep.Deep<Logged.Logged> => {
-			return new Deep.Deep(inGuard(b6), l(rs.u8Add(b6, 3)));
-		}, how, log);
+		const _47: (a0: rs.u8) => Deep.Deep<Logged.Logged> = (b6: rs.u8): Deep.Deep<Logged.Logged> => {
+			const _313: InGuard.InGuard<Logged.Logged> = inGuard(b6);
+			const part13 = rs.u8Add(b6, 3);
+			return new Deep.Deep(_313, l(part13));
+		};
+		ways$drops_Deep_drops_Logged_drops_drops_closure9(_47, how, log);
 	} else if (_27 === 7) {
-		ways$drops_Tree_drops_Logged_drops_drops_closure10((b5: rs.u8): Tree.Tree<Logged.Logged> => {
-			const _311: Either.Either<Logged.Logged> = either(rs.u8Add(b5, 1));
-			let start = 0;
-			let end = rs.u8Rem(pick, 3);
-			const v: rs.Vec<Tree.Tree<Logged.Logged>> = rs.vecWithCapacity(Math.max(end - start, 0), 32);
-			while (!(start >= end)) {
-				const x = start++;
-				const y: Tree.Tree<Logged.Logged> = new Tree.Tree(either(rs.u8Add(rs.u8Add(b5, 3), rs.u8Mul(2, x))), new rs.Vec());
-				v.items.push(y);
-			}
-			return new Tree.Tree(_311, v);
-		}, how, log);
+		const _51: (a0: rs.u8) => Tree.Tree<Logged.Logged> = (b5: rs.u8): Tree.Tree<Logged.Logged> => {
+			const part11 = rs.u8Add(b5, 1);
+			const _311: Either.Either<Logged.Logged> = either(part11);
+			const _911: rs.Range<rs.u8> = new rs.Range(0, rs.u8Rem(pick, 3));
+			const _133: (a0: rs.u8) => Tree.Tree<Logged.Logged> = (i: rs.u8): Tree.Tree<Logged.Logged> => {
+				const part12 = rs.u8Add(rs.u8Add(b5, 3), rs.u8Mul(2, i));
+				const _312: Either.Either<Logged.Logged> = either(part12);
+				return new Tree.Tree(_312, new rs.Vec());
+			};
+			const _813: rs.Iter<Tree.Tree<Logged.Logged>> = rs.iterMap(_911, _133);
+			return new Tree.Tree(_311, rs.iterToVec(_813, undefined, 32, true));
+		};
+		ways$drops_Tree_drops_Logged_drops_drops_closure10(_51, how, log);
 	} else if (_27 === 8) {
-		ways$drops_Ping_drops_Logged_drops_drops_closure11((b4: rs.u8): Ping.Ping<Logged.Logged> => {
-			return new Ping.Ping(new Pong.Pong(then$1xsk056((pick & 8) !== 0, (): Ping.Ping<Logged.Logged> => {
-				return new Ping.Ping(undefined, l(rs.u8Add(b4, 3)));
-			}), either(rs.u8Add(b4, 1))), l(rs.u8Add(b4, 4)));
-		}, how, log);
+		const _55: (a0: rs.u8) => Ping.Ping<Logged.Logged> = (b4: rs.u8): Ping.Ping<Logged.Logged> => {
+			const _711: boolean = (pick & 8) !== 0;
+			const _106: () => Ping.Ping<Logged.Logged> = (): Ping.Ping<Logged.Logged> => {
+				const part8 = rs.u8Add(b4, 3);
+				const _22: Ping.Ping<Logged.Logged> = new Ping.Ping(undefined, l(part8));
+				return _22;
+			};
+			const _67: Ping.Ping<Logged.Logged> | undefined = then$1xsk056(_711, _106);
+			const part9 = rs.u8Add(b4, 1);
+			const _59: Pong.Pong<Logged.Logged> = new Pong.Pong(_67, either(part9));
+			const _38: Pong.Pong<Logged.Logged> | undefined = _59;
+			const part10 = rs.u8Add(b4, 4);
+			return new Ping.Ping(_38, l(part10));
+		};
+		ways$drops_Ping_drops_Logged_drops_drops_closure11(_55, how, log);
 	} else if (_27 === 9) {
-		ways$drops_Chain_drops_Logged_drops_drops_closure12((b3: rs.u8): Chain.Chain<Logged.Logged> => {
-			return new Chain.Chain(l(rs.u8Add(b3, 1)), then$1luo4u8((pick & 8) !== 0, (): Chain.Chain<Logged.Logged> => {
-				return new Chain.Chain(l(rs.u8Add(b3, 2)), undefined);
-			}));
-		}, how, log);
+		const _60: (a0: rs.u8) => Chain.Chain<Logged.Logged> = (b3: rs.u8): Chain.Chain<Logged.Logged> => {
+			const part6 = rs.u8Add(b3, 1);
+			const _36: Logged.Logged = l(part6);
+			const _88: boolean = (pick & 8) !== 0;
+			const _113: () => Chain.Chain<Logged.Logged> = (): Chain.Chain<Logged.Logged> => {
+				const part7 = rs.u8Add(b3, 2);
+				const _2: Chain.Chain<Logged.Logged> = new Chain.Chain(l(part7), undefined);
+				return _2;
+			};
+			return new Chain.Chain(_36, then$1luo4u8(_88, _113));
+		};
+		ways$drops_Chain_drops_Logged_drops_drops_closure12(_60, how, log);
 	} else if (_27 === 10) {
 		const s: InGuard.InGuard<Logged.Logged> = inGuard(0);
 		_99 = true;
@@ -593,7 +716,10 @@ export function drops(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		after2[Symbol.dispose]();
 	}
 	const _97: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(log);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.byteSliceView(rs.byteVecSlice(_97.value))), undefined, true);
+	const _95: rs.ByteVec = _97.value;
+	const _94: rs.ByteSlice = rs.byteVecSlice(_95);
+	const _93: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_94));
+	rs.iterExtendBytes(out, _93, undefined, true);
 	rs.refRelease(_97);
 }
 
@@ -603,33 +729,51 @@ export function drops(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
  * at the end of the statement.
  */
 export function ifLets(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
-	const log: rs.RefCell<rs.ByteVec> = new rs.RefCell(new rs.ByteVec());
-	const pick: rs.u8 = option_unwrapOr$1fr498u(rs.byteSliceFirst(data), 0);
+	const _5: rs.ByteVec = new rs.ByteVec();
+	const log: rs.RefCell<rs.ByteVec> = new rs.RefCell(_5);
+	const _8: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const _7: rs.u8 | undefined = _8;
+	const pick: rs.u8 = option_unwrapOr$1fr498u(_7, 0);
 	const l: (a0: rs.u8) => Logged.Logged = (id: rs.u8): Logged.Logged => {
 		return new Logged.Logged(id, log);
 	};
 	const _12: rs.u8 = rs.u8Rem(kind, 3);
 	if (_12 === 0) {
-		bind$if_lets_drops_Logged_drops_if_lets_closure1((): Picked.Picked<Logged.Logged> | undefined => {
-			return picked$if_lets_drops_Logged_drops_if_lets_closure1_closure0(pick, l(0), (): Logged.Logged => {
+		const _14: () => Picked.Picked<Logged.Logged> | undefined = (): Picked.Picked<Logged.Logged> | undefined => {
+			const _26: rs.u8 = pick;
+			const _35: Logged.Logged = l(0);
+			const _54: () => Logged.Logged = (): Logged.Logged => {
 				return l(1);
-			});
-		}, log);
+			};
+			return picked$if_lets_drops_Logged_drops_if_lets_closure1_closure0(_26, _35, _54);
+		};
+		bind$if_lets_drops_Logged_drops_if_lets_closure1(_14, log);
 	} else if (_12 === 1) {
-		bind$if_lets_Option_drops_Logged_drops_if_lets_closure2((): Picked.Picked<Logged.Logged | undefined> | undefined => {
-			return picked$if_lets_Option_drops_Logged_drops_if_lets_closure2_closure0(pick, l(0), (): Logged.Logged | undefined => {
+		const _18: () => Picked.Picked<Logged.Logged | undefined> | undefined = (): Picked.Picked<Logged.Logged | undefined> | undefined => {
+			const _24: rs.u8 = pick;
+			const _33: Logged.Logged = l(0);
+			const _53: () => Logged.Logged | undefined = (): Logged.Logged | undefined => {
 				return l(2);
-			});
-		}, log);
+			};
+			return picked$if_lets_Option_drops_Logged_drops_if_lets_closure2_closure0(_24, _33, _53);
+		};
+		bind$if_lets_Option_drops_Logged_drops_if_lets_closure2(_18, log);
 	} else {
-		bind$if_lets_drops_Plain_drops_Logged_drops_if_lets_closure3((): Picked.Picked<Plain.Plain<Logged.Logged>> | undefined => {
-			return picked$if_lets_drops_Plain_drops_Logged_drops_if_lets_closure3_closure0(pick, l(0), (): Plain.Plain<Logged.Logged> => {
+		const _22: () => Picked.Picked<Plain.Plain<Logged.Logged>> | undefined = (): Picked.Picked<Plain.Plain<Logged.Logged>> | undefined => {
+			const _2: rs.u8 = pick;
+			const _3: Logged.Logged = l(0);
+			const _52: () => Plain.Plain<Logged.Logged> = (): Plain.Plain<Logged.Logged> => {
 				return new Plain.Plain(l(3), pick);
-			});
-		}, log);
+			};
+			return picked$if_lets_drops_Plain_drops_Logged_drops_if_lets_closure3_closure0(_2, _3, _52);
+		};
+		bind$if_lets_drops_Plain_drops_Logged_drops_if_lets_closure3(_22, log);
 	}
 	const _31: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(log);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.byteSliceView(rs.byteVecSlice(_31.value))), undefined, true);
+	const _29: rs.ByteVec = _31.value;
+	const _28: rs.ByteSlice = rs.byteVecSlice(_29);
+	const _27: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_28));
+	rs.iterExtendBytes(out, _27, undefined, true);
 	rs.refRelease(_31);
 }
 

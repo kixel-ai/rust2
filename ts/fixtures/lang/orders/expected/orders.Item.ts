@@ -22,21 +22,25 @@ export class Item {
 }
 
 export function drop$ops_Drop(self: Item): void {
-	log(Uint8Array.of(100, self.tag, 0));
+	const _3: Uint8Array = Uint8Array.of(100, self.tag, 0);
+	log(_3);
 }
 
 export function lt$cmp_PartialOrd(self: Item, other: Item): boolean {
-	log(Uint8Array.of(60, self.tag, other.tag));
+	const _4: Uint8Array = Uint8Array.of(60, self.tag, other.tag);
+	log(_4);
 	return self.key < other.key;
 }
 
 export function le$cmp_PartialOrd(self: Item, other: Item): boolean {
-	log(Uint8Array.of(108, self.tag, other.tag));
+	const _4: Uint8Array = Uint8Array.of(108, self.tag, other.tag);
+	log(_4);
 	return self.key <= other.key;
 }
 
 export function ge$cmp_PartialOrd(self: Item, other: Item): boolean {
-	log(Uint8Array.of(103, self.tag, other.tag));
+	const _4: Uint8Array = Uint8Array.of(103, self.tag, other.tag);
+	log(_4);
 	return self.key >= other.key;
 }
 

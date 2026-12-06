@@ -14,6 +14,7 @@ import { unwrapOr$0yvilko as option_unwrapOr$0yvilko, unwrapOr$1fr498u as option
  * 1 slices out of order, which panics.
  */
 export function run(input: rs.ByteSlice): rs.ByteVec {
+	const at: rs.Place<rs.usize> = { v: undefined as never };
 	let _128: boolean = false;
 	const out: rs.ByteVec = new rs.ByteVec();
 	const bytes: Blob.Blob = Blob.copyFromSlice(input);
@@ -30,43 +31,55 @@ export function run(input: rs.ByteSlice): rs.ByteVec {
 	rs.byteVecExtendFromSlice(out, _30);
 	const _34: rs.u8 = Blob.eq$cmp_PartialEq(head, tail) ? 1 : 0;
 	rs.byteVecPush(out, _34);
-	const _40: rs.u8 = Blob.eq$cmp_PartialEq(Blob.clone$Clone(head), head) ? 1 : 0;
+	const _43: Blob.Blob = Blob.clone$Clone(head);
+	const _40: rs.u8 = Blob.eq$cmp_PartialEq(_43, head) ? 1 : 0;
 	rs.byteVecPush(out, _40);
-	const _48: rs.u8 = Blob.eq$cmp_PartialEq(Blob.from$convert_From_Vec_u8(rs.byteSliceToByteVec(input)), bytes) ? 1 : 0;
+	const _52: rs.ByteVec = rs.byteSliceToByteVec(input);
+	const _51: Blob.Blob = Blob.from$convert_From_Vec_u8(_52);
+	const _48: rs.u8 = Blob.eq$cmp_PartialEq(_51, bytes) ? 1 : 0;
 	rs.byteVecPush(out, _48);
 	const _56: rs.u8 = Blob.isEmpty(bytes) ? 1 : 0;
 	rs.byteVecPush(out, _56);
-	const sum: rs.u32 = checksum.checksum(Blob.deref$ops_Deref(tail));
+	const _60: rs.ByteSlice = Blob.deref$ops_Deref(tail);
+	const sum: rs.u32 = checksum.checksum(_60);
 	const iter: rs.Iter<rs.i32> = rs.iterSlice([0, 8, 16, 24]);
 	while (true) {
 		const _65: rs.i32 | rs.Done = iter.next();
 		if (_65 === rs.DONE) {
 			break;
 		}
-		rs.byteVecPush(out, rs.u32Shr(sum, _65) & 0xff);
+		const shift: rs.i32 = _65;
+		const _71: rs.u8 = rs.u32Shr(sum, shift) & 0xff;
+		rs.byteVecPush(out, _71);
 	}
-	let at: rs.usize = 0;
-	skip.skip(input, rs.place(() => at, (value) => at = value));
-	rs.byteVecPush(out, at & 0xff);
-	if (rs.byteSliceFirst(input) === 1) {
+	at.v = 0;
+	skip.skip(input, at);
+	const _80: rs.u8 = at.v & 0xff;
+	rs.byteVecPush(out, _80);
+	const _84: rs.u8 | undefined = rs.byteSliceFirst(input);
+	if (_84 === 1) {
 		const _88: rs.Range<rs.usize> = new rs.Range(mid, rs.usizeSaturatingSub(mid, 1));
 		Blob.slice(bytes, _88);
 	}
 	const count: rs.Arc<rs.u32> = new rs.Arc(input.length as rs.u32);
 	const a: Tally.Tally = Tally.new(count);
 	const b: Tally.Tally = Tally.new(count);
-	rs.byteVecPush(out, count.strong & 0xff);
+	const _99: rs.u8 = count.strong & 0xff;
+	rs.byteVecPush(out, _99);
 	a[Symbol.dispose]();
-	rs.byteVecPush(out, count.strong & 0xff);
+	const _105: rs.u8 = count.strong & 0xff;
+	rs.byteVecPush(out, _105);
 	const _110: rs.u8 = Tally.get(b) & 0xff;
 	rs.byteVecPush(out, _110);
 	_128 = true;
 	const held: Tally.Tally | undefined = b;
-	if (rs.byteSliceFirst(input) === 2) {
+	const _116: rs.u8 | undefined = rs.byteSliceFirst(input);
+	if (_116 === 2) {
 		_128 = false;
 		rs.drop(held);
 	}
-	rs.byteVecPush(out, count.strong & 0xff);
+	const _122: rs.u8 = count.strong & 0xff;
+	rs.byteVecPush(out, _122);
 	keys(input, bytes, out);
 	const _0: rs.ByteVec = out;
 	if (_128) {
@@ -93,58 +106,96 @@ export function keys(input: rs.ByteSlice, bytes: Blob.Blob, out: rs.ByteVec): vo
 	const iterEnd: rs.usize = _10;
 	while ((_12 = iterStart++) < iterEnd) {
 		const at: rs.usize = _12;
-		const part: Blob.Blob = Blob.slice(bytes, new rs.Range(at, rs.min(rs.usizeAdd(at, 2), Blob.len(bytes))));
+		const _19: rs.usize = rs.usizeAdd(at, 2);
+		const _21: rs.usize = Blob.len(bytes);
+		const _17: rs.Range<rs.usize> = new rs.Range(at, rs.min(_19, _21));
+		const part: Blob.Blob = Blob.slice(bytes, _17);
 		const _26: Blob.Blob = Blob.clone$Clone(part);
-		rs.byteVecPush(out, rs.hashAdd(seen, _26) ? 1 : 0);
+		const _23: rs.u8 = rs.hashAdd(seen, _26) ? 1 : 0;
+		rs.byteVecPush(out, _23);
 		const _31: Blob.Blob = Blob.clone$Clone(part);
-		const _28: rs.Place<rs.u8> = rs.entryOrInsertMut(rs.entry(counts, _31), 0);
+		const _29: rs.Entry<Blob.Blob, rs.u8> = rs.entry(counts, _31);
+		const _28: rs.Place<rs.u8> = rs.entryOrInsertMut(_29, 0);
 		_28.v = rs.u8Add(_28.v, 1);
 		const _36: Blob.Blob = Blob.clone$Clone(part);
 		rs.btreeAdd(sorted, _36);
-		rs.entryOrInsertMut(rs.entry(firsts, part), at & 0xff);
+		const _39: rs.Entry<Blob.Blob, rs.u8> = rs.entry(firsts, part);
+		rs.entryOrInsertMut(_39, at & 0xff);
 	}
-	rs.byteVecPush(out, rs.hashLen(seen) & 0xff);
-	rs.byteVecPush(out, rs.hashLen(counts) & 0xff);
-	const probe: Blob.Blob = Blob.copyFromSlice(option_unwrapOr$0yvilko(rs.byteSliceGetRange(input, 0, 2), input));
-	rs.byteVecPush(out, rs.hashContains(seen, probe) ? 1 : 0);
-	rs.byteVecPush(out, option_unwrapOr$1fr498u(rs.hashGet(counts, probe), 0));
-	rs.byteVecPush(out, rs.btreeContains(sorted, probe) ? 1 : 0);
-	rs.byteVecPush(out, option_unwrapOr$1fr498u(rs.btreeGet(firsts, probe), 255));
+	const _43: rs.u8 = rs.hashLen(seen) & 0xff;
+	rs.byteVecPush(out, _43);
+	const _47: rs.u8 = rs.hashLen(counts) & 0xff;
+	rs.byteVecPush(out, _47);
+	const _52: rs.ByteSlice | undefined = rs.byteSliceGetRange(input, 0, 2);
+	const _51: rs.ByteSlice = option_unwrapOr$0yvilko(_52, input);
+	const probe: Blob.Blob = Blob.copyFromSlice(_51);
+	const _55: rs.u8 = rs.hashContains(seen, probe) ? 1 : 0;
+	rs.byteVecPush(out, _55);
+	const _62: rs.u8 | undefined = rs.hashGet(counts, probe);
+	const _61: rs.u8 | undefined = _62;
+	const _60: rs.u8 = option_unwrapOr$1fr498u(_61, 0);
+	rs.byteVecPush(out, _60);
+	const _66: rs.u8 = rs.btreeContains(sorted, probe) ? 1 : 0;
+	rs.byteVecPush(out, _66);
+	const _73: rs.u8 | undefined = rs.btreeGet(firsts, probe);
+	const _72: rs.u8 | undefined = _73;
+	const _71: rs.u8 = option_unwrapOr$1fr498u(_72, 255);
+	rs.byteVecPush(out, _71);
 	const _81: rs.RangeFrom<Blob.Blob> = new rs.RangeFrom(Blob.clone$Clone(probe));
-	rs.byteVecPush(out, rs.iterCount(rs.btreeRangeKeys(sorted, _81, Blob.eq$cmp_PartialEq, rs.cmpGt(Blob.partialCmp$cmp_PartialOrd))) & 0xff);
+	const _79: rs.Iter<Blob.Blob> = rs.btreeRangeKeys(sorted, _81, Blob.eq$cmp_PartialEq, rs.cmpGt(Blob.partialCmp$cmp_PartialOrd));
+	const _77: rs.u8 = rs.iterCount(_79) & 0xff;
+	rs.byteVecPush(out, _77);
 	const iter2: rs.Iter<[Blob.Blob, rs.u8]> = rs.btreeIter(firsts);
 	while (true) {
 		const _87: [Blob.Blob, rs.u8] | rs.Done = iter2.next();
 		if (_87 === rs.DONE) {
 			break;
 		}
-		rs.byteVecPush(out, Blob.len(_87[0]) & 0xff);
-		rs.byteVecExtendFromSlice(out, Blob.deref$ops_Deref(_87[0]));
-		rs.byteVecPush(out, _87[1]);
+		const _93: rs.u8 = Blob.len(_87[0]) & 0xff;
+		rs.byteVecPush(out, _93);
+		const _96: rs.ByteSlice = Blob.deref$ops_Deref(_87[0]);
+		rs.byteVecExtendFromSlice(out, _96);
+		const _98: rs.u8 = _87[1];
+		rs.byteVecPush(out, _98);
 	}
-	rs.byteVecPush(out, rs.hashDelete(seen, probe) ? 1 : 0);
-	rs.byteVecPush(out, rs.btreeDelete(sorted, probe) ? 1 : 0);
-	rs.byteVecPush(out, rs.hashLen(seen) & 0xff);
+	const _100: rs.u8 = rs.hashDelete(seen, probe) ? 1 : 0;
+	rs.byteVecPush(out, _100);
+	const _105: rs.u8 = rs.btreeDelete(sorted, probe) ? 1 : 0;
+	rs.byteVecPush(out, _105);
+	const _110: rs.u8 = rs.hashLen(seen) & 0xff;
+	rs.byteVecPush(out, _110);
 	const nibbles: rs.HashSet<Nibble.Nibble> = rs.hashNew(rs.hashing(Nibble.hash$Hash as (a0: Nibble.Nibble, a1: rs.Hasher) => undefined, Nibble.eq$cmp_PartialEq, true)) as rs.HashSet<Nibble.Nibble>;
 	const lasts: rs.HashMap<Nibble.Nibble, rs.u8> = rs.hashNew(rs.hashing(Nibble.hash$Hash as (a0: Nibble.Nibble, a1: rs.Hasher) => undefined, Nibble.eq$cmp_PartialEq, true)) as rs.HashMap<Nibble.Nibble, rs.u8>;
 	const ordered: rs.BTreeSet<Nibble.Nibble> = rs.btreeNew(Nibble.cmp$cmp_Ord) as rs.BTreeSet<Nibble.Nibble>;
 	const values: rs.BTreeMap<Nibble.Nibble, rs.u8> = rs.btreeNew(Nibble.cmp$cmp_Ord) as rs.BTreeMap<Nibble.Nibble, rs.u8>;
-	for (const byte of rs.byteSliceView(input)) {
+	const iterS: Uint8Array = rs.byteSliceView(input);
+	for (const byte of iterS) {
 		const key: Nibble.Nibble = Nibble.new(byte);
-		rs.byteVecPush(out, rs.hashAdd(nibbles, key) ? 1 : 0);
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(rs.hashInsert(lasts, key, byte), 255));
+		const _125: rs.u8 = rs.hashAdd(nibbles, key) ? 1 : 0;
+		rs.byteVecPush(out, _125);
+		const _130: rs.u8 | undefined = rs.hashInsert(lasts, key, byte);
+		const _129: rs.u8 = option_unwrapOr$1fr498u(_130, 255);
+		rs.byteVecPush(out, _129);
 		rs.btreeAdd(ordered, key);
 		rs.btreeInsert(values, key, byte);
 	}
-	rs.byteVecPush(out, rs.hashLen(nibbles) & 0xff);
+	const _137: rs.u8 = rs.hashLen(nibbles) & 0xff;
+	rs.byteVecPush(out, _137);
 	let iterStart2: rs.u8 = 0;
 	const iterEnd2: rs.u8 = 16;
 	while ((_143 = iterStart2++) < iterEnd2) {
-		const key3: Nibble.Nibble = Nibble.new(rs.u8Mul(_143, 17));
-		rs.byteVecPush(out, option_mapOr$0oywhrg(rs.hashKey(nibbles, key3), 255, (n: Nibble.Nibble): rs.u8 => {
-			return Nibble.get(n);
-		}));
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(rs.hashGet(lasts, key3), 255));
+		const _148: rs.u8 = rs.u8Mul(_143, 17);
+		const key3: Nibble.Nibble = Nibble.new(_148);
+		const _152: Nibble.Nibble | undefined = rs.hashKey(nibbles, key3);
+		const _151: rs.u8 = option_mapOr$0oywhrg(_152, 255, (n: Nibble.Nibble): rs.u8 => {
+			const _3: Nibble.Nibble = n;
+			return Nibble.get(_3);
+		});
+		rs.byteVecPush(out, _151);
+		const _158: rs.u8 | undefined = rs.hashGet(lasts, key3);
+		const _157: rs.u8 | undefined = _158;
+		const _156: rs.u8 = option_unwrapOr$1fr498u(_157, 255);
+		rs.byteVecPush(out, _156);
 	}
 	const iter5: rs.Iter<[Nibble.Nibble, rs.u8]> = rs.btreeIter(values);
 	while (true) {
@@ -152,12 +203,18 @@ export function keys(input: rs.ByteSlice, bytes: Blob.Blob, out: rs.ByteVec): vo
 		if (_164 === rs.DONE) {
 			break;
 		}
-		rs.byteVecPush(out, Nibble.get(_164[0]));
-		rs.byteVecPush(out, _164[1]);
+		const _171: Nibble.Nibble = _164[0];
+		const _170: rs.u8 = Nibble.get(_171);
+		rs.byteVecPush(out, _170);
+		const _173: rs.u8 = _164[1];
+		rs.byteVecPush(out, _173);
 	}
-	rs.iterExtendBytes(out, rs.iterMap(rs.btreeKeys(ordered), (n2: Nibble.Nibble): rs.u8 => {
-		return Nibble.get(n2);
-	}), undefined, true);
+	const _176: rs.Iter<Nibble.Nibble> = rs.btreeKeys(ordered);
+	const _175: rs.Iter<rs.u8> = rs.iterMap(_176, (n2: Nibble.Nibble): rs.u8 => {
+		const _32: Nibble.Nibble = n2;
+		return Nibble.get(_32);
+	});
+	rs.iterExtendBytes(out, _175, undefined, true);
 }
 
 //# sourceMappingURL=harness.ts.map

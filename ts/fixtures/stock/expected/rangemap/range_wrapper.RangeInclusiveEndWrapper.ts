@@ -19,17 +19,27 @@ export function new$u64(range: rs.RangeInclusive<rs.u64>): RangeInclusiveEndWrap
 }
 
 export function eq$cmp_PartialEq_u64(self: RangeInclusiveEndWrapper<rs.u64>, other: RangeInclusiveEndWrapper<rs.u64>): boolean {
-	const _4: rs.u64 = rs.rangeInclusiveEnd(deref$ops_Deref_u64(self));
-	const _7: rs.u64 = rs.rangeInclusiveEnd(deref$ops_Deref_u64(other));
+	const _5: rs.RangeInclusive<rs.u64> = deref$ops_Deref_u64(self);
+	const _4: rs.u64 = rs.rangeInclusiveEnd(_5);
+	const _8: rs.RangeInclusive<rs.u64> = deref$ops_Deref_u64(other);
+	const _7: rs.u64 = rs.rangeInclusiveEnd(_8);
 	return typeof _4 === "number" && typeof _7 === "number" ? _4 === _7 : rs.u64Eq(_4, _7);
 }
 
 export function cmp$cmp_Ord_u64(self: RangeInclusiveEndWrapper<rs.u64>, other: RangeInclusiveEndWrapper<rs.u64>): rs.Ordering {
-	return rs.cmp(rs.rangeInclusiveEnd(deref$ops_Deref_u64(self)), rs.rangeInclusiveEnd(deref$ops_Deref_u64(other)));
+	const _4: rs.RangeInclusive<rs.u64> = deref$ops_Deref_u64(self);
+	const _3: rs.u64 = rs.rangeInclusiveEnd(_4);
+	const _6: rs.RangeInclusive<rs.u64> = deref$ops_Deref_u64(other);
+	const _5: rs.u64 = rs.rangeInclusiveEnd(_6);
+	return rs.cmp(_3, _5);
 }
 
 export function partialCmp$cmp_PartialOrd_u64(self: RangeInclusiveEndWrapper<rs.u64>, other: RangeInclusiveEndWrapper<rs.u64>): rs.Ordering | undefined {
-	return rs.cmp(rs.rangeInclusiveEnd(deref$ops_Deref_u64(self)), rs.rangeInclusiveEnd(deref$ops_Deref_u64(other)));
+	const _4: rs.RangeInclusive<rs.u64> = deref$ops_Deref_u64(self);
+	const _3: rs.u64 = rs.rangeInclusiveEnd(_4);
+	const _6: rs.RangeInclusive<rs.u64> = deref$ops_Deref_u64(other);
+	const _5: rs.u64 = rs.rangeInclusiveEnd(_6);
+	return rs.cmp(_3, _5);
 }
 
 export function deref$ops_Deref_u64(self: RangeInclusiveEndWrapper<rs.u64>): rs.RangeInclusive<rs.u64> {

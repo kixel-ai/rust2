@@ -17,8 +17,10 @@ export class Guard<T> {
 }
 
 export function drop$ops_Drop_drops_Logged(self: Guard<Logged.Logged>): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log);
-	rs.byteVecPush(_5.value, self.mark);
+	const _7: rs.RefCell<rs.ByteVec> = self.log;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_7);
+	const _6: rs.u8 = self.mark;
+	rs.byteVecPush(_5.value, _6);
 	rs.refMutRelease(_5);
 }
 

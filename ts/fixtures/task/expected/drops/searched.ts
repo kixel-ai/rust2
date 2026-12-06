@@ -7,9 +7,14 @@ import * as Guard from "../model.Guard.ts";
 /** Run scenario `arg % 9`. */
 export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 	let f!: Guard.Guard;
+	const lent: rs.Place<(a0: rs.char) => boolean> = { v: undefined as never };
 	let p!: (a0: rs.char) => boolean;
+	const b4: rs.Place<(a0: rs.char) => boolean> = { v: undefined as never };
+	const counted: rs.Place<(a0: rs.char) => boolean> = { v: undefined as never };
 	const guard: (a0: rs.u32) => Guard.Guard = (n4: rs.u32): Guard.Guard => {
-		return Guard.new(rs.u32Add(id, n4), Log.clone$Clone(log));
+		const _3: rs.u32 = rs.u32Add(id, n4);
+		const _6: Log.Log = Log.clone$Clone(log);
+		return Guard.new(_3, _6);
 	};
 	const text: string = "a,b;c,,d";
 	const _8: rs.u8 = rs.u8Rem(arg, 9);
@@ -34,10 +39,14 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			captured55[Symbol.dispose]();
 		});
 		const missing: boolean = rs.dropAfter(_19, () => rs.strContains(text, _19));
-		const args201 = [(f: rs.Formatter) => rs.fmtBool(found, f), (f: rs.Formatter) => rs.fmtBool(missing, f)];
-		Log.note(log, rs.fmtFormat(["contains ", args201[0], " ", args201[1]]));
-		const _34: [Guard.Guard, Guard.Guard] = [guard(3), guard(4)];
-		const c: Guard.Guard = _34[0];
+		const _28: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(found, f);
+		const args201 = [_28, (f: rs.Formatter) => rs.fmtBool(missing, f)];
+		const _22: rs.String = rs.fmtFormat(["contains ", args201[0], " ", args201[1]]);
+		const _21: rs.String = _22;
+		Log.note(log, _21);
+		const _35: Guard.Guard = guard(3);
+		const _34: [Guard.Guard, Guard.Guard] = [_35, guard(4)];
+		const c: Guard.Guard = _35;
 		const d: Guard.Guard = _34[1];
 		const captured56 = (c54: rs.char): boolean => {
 			if (!(c54 === 44)) {
@@ -71,9 +80,13 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			captured59[Symbol.dispose]();
 		});
 		const part14 = [_42, rs.dropAfter(_45, () => rs.strRfind(text, _45))] as [rs.usize | undefined, rs.usize | undefined];
-		Log.note(log, rs.fmtFormat(["find ", (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(part14[0], f, rs.usizeDebug), (f: rs.Formatter) => rs.fmtOption(part14[1], f, rs.usizeDebug)], f)]));
-		const _58: [Guard.Guard, Guard.Guard] = [guard(5), guard(6)];
-		const e: Guard.Guard = _58[0];
+		const args202 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(part14[0], f, rs.usizeDebug), (f: rs.Formatter) => rs.fmtOption(part14[1], f, rs.usizeDebug)], f)];
+		const _48: rs.String = rs.fmtFormat(["find ", args202[0]]);
+		const _47: rs.String = _48;
+		Log.note(log, _47);
+		const _59: Guard.Guard = guard(5);
+		const _58: [Guard.Guard, Guard.Guard] = [_59, guard(6)];
+		const e: Guard.Guard = _59;
 		f = _58[1];
 		const captured60 = e;
 		const _67: (a0: rs.char) => boolean = rs.closure((c57: rs.char): boolean => {
@@ -101,9 +114,13 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			captured62[Symbol.dispose]();
 		});
 		const part15 = [_66, rs.dropAfter(_69, () => rs.strEndsWith(text, _69))] as [boolean, boolean];
-		Log.note(log, rs.fmtFormat(["ends ", (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(part15[0], f), (f: rs.Formatter) => rs.fmtBool(part15[1], f)], f)]));
-		const _82: [Guard.Guard, Guard.Guard] = [guard(7), guard(8)];
-		const g: Guard.Guard = _82[0];
+		const args203 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(part15[0], f), (f: rs.Formatter) => rs.fmtBool(part15[1], f)], f)];
+		const _72: rs.String = rs.fmtFormat(["ends ", args203[0]]);
+		const _71: rs.String = _72;
+		Log.note(log, _71);
+		const _83: Guard.Guard = guard(7);
+		const _82: [Guard.Guard, Guard.Guard] = [_83, guard(8)];
+		const g: Guard.Guard = _83;
 		const h: Guard.Guard = _82[1];
 		const captured63 = g;
 		const _91: (a0: rs.char) => boolean = rs.closure((c60: rs.char): boolean => {
@@ -125,9 +142,13 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			captured64[Symbol.dispose]();
 		});
 		const part16 = [_90, rs.dropAfter(_93, () => rs.strStripSuffix(text, _93))] as [string | undefined, string | undefined];
-		Log.note(log, rs.fmtFormat(["strip ", (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(part16[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(part16[1], f, rs.fmtStr)], f)]));
-		const _106: [Guard.Guard, Guard.Guard] = [guard(9), guard(10)];
-		const i: Guard.Guard = _106[0];
+		const args204 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(part16[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(part16[1], f, rs.fmtStr)], f)];
+		const _96: rs.String = rs.fmtFormat(["strip ", args204[0]]);
+		const _95: rs.String = _96;
+		Log.note(log, _95);
+		const _107: Guard.Guard = guard(9);
+		const _106: [Guard.Guard, Guard.Guard] = [_107, guard(10)];
+		const i: Guard.Guard = _107;
 		const j: Guard.Guard = _106[1];
 		const captured65 = (c62: rs.char): boolean => {
 			if (!(c62 === 44)) {
@@ -161,10 +182,15 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			captured68[Symbol.dispose]();
 		});
 		const part17 = [_114, rs.dropAfter(_117, () => rs.strRsplitOnce(text, _117))] as [[string, string] | undefined, [string, string] | undefined];
-		Log.note(log, rs.fmtFormat(["once ", (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(part17[0], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(part17[1], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f)]));
-		const _131: [Guard.Guard, Guard.Guard, Guard.Guard] = [guard(11), guard(12), guard(13)];
-		const k: Guard.Guard = _131[0];
-		const l: Guard.Guard = _131[1];
+		const args205 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(part17[0], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(part17[1], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f)];
+		const _120: rs.String = rs.fmtFormat(["once ", args205[0]]);
+		const _119: rs.String = _120;
+		Log.note(log, _119);
+		const _132: Guard.Guard = guard(11);
+		const _135: Guard.Guard = guard(12);
+		const _131: [Guard.Guard, Guard.Guard, Guard.Guard] = [_132, _135, guard(13)];
+		const k: Guard.Guard = _132;
+		const l: Guard.Guard = _135;
 		const m: Guard.Guard = _131[2];
 		const _143: string = ",a,";
 		const captured69 = k;
@@ -199,9 +225,13 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			captured71[Symbol.dispose]();
 		});
 		const part18 = [_142, _145, rs.dropAfter(_150, () => rs.strTrimEndMatches(_149, _150))] as [string, string, string];
-		Log.note(log, rs.fmtFormat(["trim ", (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(part18[0], f), (f: rs.Formatter) => rs.fmtStr(part18[1], f), (f: rs.Formatter) => rs.fmtStr(part18[2], f)], f)]));
-		const _163: [Guard.Guard, Guard.Guard] = [guard(14), guard(15)];
-		const n: Guard.Guard = _163[0];
+		const args206 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(part18[0], f), (f: rs.Formatter) => rs.fmtStr(part18[1], f), (f: rs.Formatter) => rs.fmtStr(part18[2], f)], f)];
+		const _153: rs.String = rs.fmtFormat(["trim ", args206[0]]);
+		const _152: rs.String = _153;
+		Log.note(log, _152);
+		const _164: Guard.Guard = guard(14);
+		const _163: [Guard.Guard, Guard.Guard] = [_164, guard(15)];
+		const n: Guard.Guard = _164;
 		const o: Guard.Guard = _163[1];
 		const captured72 = (c69: rs.char): boolean => {
 			if (!(c69 === 44)) {
@@ -237,7 +267,10 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		});
 		const _176: string = "+";
 		const part19 = [_171, rs.dropAfter(_175, () => rs.strReplacen(text, _175, _176, 2))] as [rs.String, rs.String];
-		Log.note(log, rs.fmtFormat(["replace ", (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(part19[0].v, f), (f: rs.Formatter) => rs.fmtStr(part19[1].v, f)], f)]));
+		const args207 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(part19[0].v, f), (f: rs.Formatter) => rs.fmtStr(part19[1].v, f)], f)];
+		const _179: rs.String = rs.fmtFormat(["replace ", args207[0]]);
+		const _178: rs.String = _179;
+		Log.note(log, _178);
 	} else if (_8 === 1) {
 		const a2: Guard.Guard = guard(1);
 		const captured32 = (c31: rs.char): boolean => {
@@ -257,9 +290,13 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		}));
 		const _198: string | undefined = rs.iterToOption(split.next());
 		const _201: string | undefined = rs.iterToOption(split.nextBack());
-		const args193 = [(f: rs.Formatter) => rs.fmtOption(_198, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(_201, f, rs.fmtStr)];
-		Log.note(log, rs.fmtFormat(["split ", args193[0], " ", args193[1]]));
-		rs.drop(split);
+		const _204: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(_198, f, rs.fmtStr);
+		const args193 = [_204, (f: rs.Formatter) => rs.fmtOption(_201, f, rs.fmtStr)];
+		const _194: rs.String = rs.fmtFormat(["split ", args193[0], " ", args193[1]]);
+		const _193: rs.String = _194;
+		Log.note(log, _193);
+		const _209: rs.Iter<string> = split;
+		rs.drop(_209);
 		const b2: Guard.Guard = guard(2);
 		const captured34 = (c33: rs.char): boolean => {
 			if (!(c33 === 44)) {
@@ -268,17 +305,22 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			return true;
 		};
 		const captured35 = b2;
-		const part10 = rs.iterToVec(rs.strRsplit(text, rs.closure((c34: rs.char): boolean => {
+		const _214: rs.Iter<string> = rs.strRsplit(text, rs.closure((c34: rs.char): boolean => {
 			if (!captured34(c34)) {
 				return false;
 			}
 			return Guard.id(captured35) > 0;
 		}, (): void => {
 			captured35[Symbol.dispose]();
-		})), "next", 8);
-		Log.note(log, rs.fmtFormat(["rsplit ", (f: rs.Formatter) => rs.fmtList(part10.items, f, rs.fmtStr)]));
-		const _228: [Guard.Guard, Guard.Guard] = [guard(3), guard(4)];
-		const c2: Guard.Guard = _228[0];
+		}));
+		const part10 = rs.iterToVec(_214, "next", 8);
+		const args194 = [(f: rs.Formatter) => rs.fmtList(part10.items, f, rs.fmtStr)];
+		const _218: rs.String = rs.fmtFormat(["rsplit ", args194[0]]);
+		const _217: rs.String = _218;
+		Log.note(log, _217);
+		const _229: Guard.Guard = guard(3);
+		const _228: [Guard.Guard, Guard.Guard] = [_229, guard(4)];
+		const c2: Guard.Guard = _229;
 		const d2: Guard.Guard = _228[1];
 		const captured36 = (c35: rs.char): boolean => {
 			if (!(c35 === 44)) {
@@ -287,14 +329,15 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			return true;
 		};
 		const captured37 = d2;
-		const _236: rs.usize = rs.ownedCount(rs.strSplitn(text, 2, rs.closure((c36: rs.char): boolean => {
+		const _237: rs.Iter<string> = rs.strSplitn(text, 2, rs.closure((c36: rs.char): boolean => {
 			if (!captured36(c36)) {
 				return false;
 			}
 			return Guard.id(captured37) > 0;
 		}, (): void => {
 			captured37[Symbol.dispose]();
-		})));
+		}));
+		const _236: rs.usize = rs.ownedCount(_237);
 		const captured38 = (c37: rs.char): boolean => {
 			if (!(c37 === 44)) {
 				return c37 === 59;
@@ -302,15 +345,19 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			return true;
 		};
 		const captured39 = c2;
-		const part11 = [_236, rs.ownedLast(rs.strRsplitn(text, 3, rs.closure((ch2: rs.char): boolean => {
+		const _240: rs.Iter<string> = rs.strRsplitn(text, 3, rs.closure((ch2: rs.char): boolean => {
 			if (!captured38(ch2)) {
 				return false;
 			}
 			return Guard.id(captured39) > 0;
 		}, (): void => {
 			captured39[Symbol.dispose]();
-		})))] as [rs.usize, string | undefined];
-		Log.note(log, rs.fmtFormat(["splitn ", (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(part11[0], f), (f: rs.Formatter) => rs.fmtOption(part11[1], f, rs.fmtStr)], f)]));
+		}));
+		const part11 = [_236, rs.ownedLast(_240)] as [rs.usize, string | undefined];
+		const args195 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(part11[0], f), (f: rs.Formatter) => rs.fmtOption(part11[1], f, rs.fmtStr)], f)];
+		const _244: rs.String = rs.fmtFormat(["splitn ", args195[0]]);
+		const _243: rs.String = _244;
+		Log.note(log, _243);
 		const e2: Guard.Guard = guard(5);
 		const captured40 = (c38: rs.char): boolean => {
 			if (!(c38 === 44)) {
@@ -319,7 +366,7 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			return true;
 		};
 		const captured41 = e2;
-		const iter: rs.Iter<string> = rs.strSplitTerminator(text, rs.closure((c39: rs.char): boolean => {
+		const _256: rs.Iter<string> = rs.strSplitTerminator(text, rs.closure((c39: rs.char): boolean => {
 			if (!captured40(c39)) {
 				return false;
 			}
@@ -327,13 +374,17 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		}, (): void => {
 			captured41[Symbol.dispose]();
 		}));
+		const iter: rs.Iter<string> = _256;
 		while (true) {
 			const _259: string | rs.Done = iter.next();
 			if (_259 === rs.DONE) {
 				break;
 			}
 			const part: string = _259;
-			Log.note(log, rs.fmtFormat(["part ", (f: rs.Formatter) => rs.fmtPad(f, part)]));
+			const args196 = [(f: rs.Formatter) => rs.fmtPad(f, part)];
+			const _265: rs.String = rs.fmtFormat(["part ", args196[0]]);
+			const _264: rs.String = _265;
+			Log.note(log, _264);
 			if (part === "c") {
 				break;
 			}
@@ -356,8 +407,12 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			captured43[Symbol.dispose]();
 		}));
 		const part12 = rs.iterNth(terminated, 1);
-		Log.note(log, rs.fmtFormat(["rsplit_terminator ", (f: rs.Formatter) => rs.fmtOption(part12, f, rs.fmtStr)]));
-		rs.drop(terminated);
+		const args197 = [(f: rs.Formatter) => rs.fmtOption(part12, f, rs.fmtStr)];
+		const _283: rs.String = rs.fmtFormat(["rsplit_terminator ", args197[0]]);
+		const _282: rs.String = _283;
+		Log.note(log, _282);
+		const _294: rs.Iter<string> = terminated;
+		rs.drop(_294);
 		const g2: Guard.Guard = guard(7);
 		const captured44 = (c42: rs.char): boolean => {
 			if (!(c42 === 44)) {
@@ -366,19 +421,26 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			return true;
 		};
 		const captured45 = g2;
-		const part13 = rs.iterToVec(rs.iterMap(rs.iterRev(rs.strSplitInclusive(text, rs.closure((c43: rs.char): boolean => {
+		const _301: rs.Iter<string> = rs.strSplitInclusive(text, rs.closure((c43: rs.char): boolean => {
 			if (!captured44(c43)) {
 				return false;
 			}
 			return Guard.id(captured45) > 0;
 		}, (): void => {
 			captured45[Symbol.dispose]();
-		}))), (s2: string): string => {
+		}));
+		const _300: rs.Iter<string> = rs.iterRev(_301);
+		const _299: rs.Iter<string> = rs.iterMap(_300, (s2: string): string => {
 			return rs.strTrimEndMatches(s2, ",");
-		}), "next", 8);
-		Log.note(log, rs.fmtFormat(["split_inclusive ", (f: rs.Formatter) => rs.fmtList(part13.items, f, rs.fmtStr)]));
-		const _315: [Guard.Guard, Guard.Guard] = [guard(8), guard(9)];
-		const h2: Guard.Guard = _315[0];
+		});
+		const part13 = rs.iterToVec(_299, "next", 8);
+		const args198 = [(f: rs.Formatter) => rs.fmtList(part13.items, f, rs.fmtStr)];
+		const _305: rs.String = rs.fmtFormat(["split_inclusive ", args198[0]]);
+		const _304: rs.String = _305;
+		Log.note(log, _304);
+		const _316: Guard.Guard = guard(8);
+		const _315: [Guard.Guard, Guard.Guard] = [_316, guard(9)];
+		const h2: Guard.Guard = _316;
 		const i2: Guard.Guard = _315[1];
 		const captured46 = (c44: rs.char): boolean => {
 			if (!(c44 === 44)) {
@@ -413,11 +475,16 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		const last: string | undefined = rs.iterToOption(_326.next());
 		rs.drop(_326);
 		const _334: string | undefined = rs.iterToOption(matched.next());
-		const args199 = [(f: rs.Formatter) => rs.fmtOption(_334, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(last, f, rs.fmtStr)];
-		Log.note(log, rs.fmtFormat(["matches ", args199[0], " ", args199[1]]));
-		rs.drop(matched);
-		const _346: [Guard.Guard, Guard.Guard] = [guard(10), guard(11)];
-		const j2: Guard.Guard = _346[0];
+		const _338: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(_334, f, rs.fmtStr);
+		const args199 = [_338, (f: rs.Formatter) => rs.fmtOption(last, f, rs.fmtStr)];
+		const _330: rs.String = rs.fmtFormat(["matches ", args199[0], " ", args199[1]]);
+		const _329: rs.String = _330;
+		Log.note(log, _329);
+		const _343: rs.Iter<string> = matched;
+		rs.drop(_343);
+		const _347: Guard.Guard = guard(10);
+		const _346: [Guard.Guard, Guard.Guard] = [_347, guard(11)];
+		const j2: Guard.Guard = _347;
 		const k2: Guard.Guard = _346[1];
 		const captured50 = (c48: rs.char): boolean => {
 			if (!(c48 === 44)) {
@@ -453,7 +520,10 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		const indices: [[rs.usize, string] | undefined, [rs.usize, string] | undefined] = [_354, rs.iterToOption(_360.next())];
 		rs.drop(_360);
 		rs.drop(_356);
-		Log.note(log, rs.fmtFormat(["indices ", (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(indices[0], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(indices[1], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f)]));
+		const args200 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(indices[0], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(indices[1], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f)];
+		const _364: rs.String = rs.fmtFormat(["indices ", args200[0]]);
+		const _363: rs.String = _364;
+		Log.note(log, _363);
 	} else if (_8 === 2) {
 		const a3: Guard.Guard = guard(1);
 		const s: rs.String = rs.stringFrom(text);
@@ -465,14 +535,22 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			return true;
 		};
 		const _378: (a0: rs.char) => boolean = rs.closure((c30: rs.char): boolean => {
-			Guard.note(captured27, rs.fmtFormat(["retain ", (f: rs.Formatter) => rs.fmtCharDisplay(c30, f)]).v);
-			return !captured28(c30);
+			const args188 = [(f: rs.Formatter) => rs.fmtCharDisplay(c30, f)];
+			const _810: rs.String = rs.fmtFormat(["retain ", args188[0]]);
+			const _714: rs.String = _810;
+			const _520: string = _714.v;
+			Guard.note(captured27, _520);
+			const part9 = c30;
+			return !captured28(part9);
 		}, (): void => {
 			captured27[Symbol.dispose]();
 		});
 		rs.stringRetain(s, _378);
 		rs.drop(_378);
-		Log.note(log, rs.fmtFormat(["retained ", (f: rs.Formatter) => rs.fmtPad(f, s.v)]));
+		const args189 = [(f: rs.Formatter) => rs.fmtPad(f, s.v)];
+		const _381: rs.String = rs.fmtFormat(["retained ", args189[0]]);
+		const _380: rs.String = _381;
+		Log.note(log, _380);
 		const b3: Guard.Guard = guard(2);
 		let captured29: rs.i32 = 0;
 		const captured30 = b3;
@@ -486,10 +564,17 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			captured30[Symbol.dispose]();
 		});
 		rs.stringRetain(s, everyOther);
-		Log.note(log, rs.fmtFormat(["every other ", (f: rs.Formatter) => rs.fmtPad(f, s.v)]));
+		const args190 = [(f: rs.Formatter) => rs.fmtPad(f, s.v)];
+		const _398: rs.String = rs.fmtFormat(["every other ", args190[0]]);
+		const _397: rs.String = _398;
+		Log.note(log, _397);
 		rs.stringRetain(s, everyOther);
-		Log.note(log, rs.fmtFormat(["every other ", (f: rs.Formatter) => rs.fmtPad(f, s.v)]));
-		rs.drop(everyOther);
+		const args191 = [(f: rs.Formatter) => rs.fmtPad(f, s.v)];
+		const _411: rs.String = rs.fmtFormat(["every other ", args191[0]]);
+		const _410: rs.String = _411;
+		Log.note(log, _410);
+		const _420: (a0: rs.char) => boolean = everyOther;
+		rs.drop(_420);
 		const c3: Guard.Guard = guard(3);
 		const empty: rs.String = rs.stringNew();
 		const captured31 = c3;
@@ -500,7 +585,10 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		});
 		rs.stringRetain(empty, _427);
 		rs.drop(_427);
-		Log.note(log, rs.fmtFormat(["empty ", (f: rs.Formatter) => rs.fmtStr(empty.v, f)]));
+		const args192 = [(f: rs.Formatter) => rs.fmtStr(empty.v, f)];
+		const _430: rs.String = rs.fmtFormat(["empty ", args192[0]]);
+		const _429: rs.String = _430;
+		Log.note(log, _429);
 	} else if (_8 === 3) {
 		const a4: Guard.Guard = guard(1);
 		const captured25 = (c27: rs.char): boolean => {
@@ -518,51 +606,106 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		}, (): void => {
 			captured26[Symbol.dispose]();
 		});
-		const part7 = [rs.strContains(text, f3), rs.strFind(text, f3), rs.strRfind(text, f3)] as [boolean, rs.usize | undefined, rs.usize | undefined];
-		Log.note(log, rs.fmtFormat(["contains ", (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(part7[0], f), (f: rs.Formatter) => rs.fmtOption(part7[1], f, rs.usizeDebug), (f: rs.Formatter) => rs.fmtOption(part7[2], f, rs.usizeDebug)], f)]));
-		const ends2: [boolean, boolean] = [rs.strStartsWith(text, f3), rs.strEndsWith(text, f3)];
-		const stripped2: [string | undefined, string | undefined] = [rs.strStripPrefix(text, f3), rs.strStripSuffix(",a", f3)];
-		const args177 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(ends2[0], f), (f: rs.Formatter) => rs.fmtBool(ends2[1], f)], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(stripped2[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(stripped2[1], f, rs.fmtStr)], f)];
-		Log.note(log, rs.fmtFormat(["ends ", args177[0], " ", args177[1]]));
-		const once2: [[string, string] | undefined, [string, string] | undefined] = [rs.strSplitOnce(text, f3), rs.strRsplitOnce(text, f3)];
-		const trimmed2: [string, string, string] = [rs.strTrimMatches(",a,", f3), rs.strTrimStartMatches(",a,", f3), rs.strTrimEndMatches(",a,", f3)];
-		const replaced2: [rs.String, rs.String] = [rs.strReplace(text, f3, "+", false), rs.strReplacen(text, f3, "+", 2)];
-		const args178 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(once2[0], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(once2[1], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(trimmed2[0], f), (f: rs.Formatter) => rs.fmtStr(trimmed2[1], f), (f: rs.Formatter) => rs.fmtStr(trimmed2[2], f)], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(replaced2[0].v, f), (f: rs.Formatter) => rs.fmtStr(replaced2[1].v, f)], f)];
-		Log.note(log, rs.fmtFormat(["once ", args178[0], " ", args178[1], " ", args178[2]]));
+		const _443: boolean = rs.strContains(text, f3);
+		const _445: rs.usize | undefined = rs.strFind(text, f3);
+		const part7 = [_443, _445, rs.strRfind(text, f3)] as [boolean, rs.usize | undefined, rs.usize | undefined];
+		const args176 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(part7[0], f), (f: rs.Formatter) => rs.fmtOption(part7[1], f, rs.usizeDebug), (f: rs.Formatter) => rs.fmtOption(part7[2], f, rs.usizeDebug)], f)];
+		const _451: rs.String = rs.fmtFormat(["contains ", args176[0]]);
+		const _450: rs.String = _451;
+		Log.note(log, _450);
+		const _460: boolean = rs.strStartsWith(text, f3);
+		const ends2: [boolean, boolean] = [_460, rs.strEndsWith(text, f3)];
+		const _465: string | undefined = rs.strStripPrefix(text, f3);
+		const stripped2: [string | undefined, string | undefined] = [_465, rs.strStripSuffix(",a", f3)];
+		const _478: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(ends2[0], f), (f: rs.Formatter) => rs.fmtBool(ends2[1], f)], f);
+		const args177 = [_478, (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(stripped2[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(stripped2[1], f, rs.fmtStr)], f)];
+		const _472: rs.String = rs.fmtFormat(["ends ", args177[0], " ", args177[1]]);
+		const _471: rs.String = _472;
+		Log.note(log, _471);
+		const _483: [string, string] | undefined = rs.strSplitOnce(text, f3);
+		const once2: [[string, string] | undefined, [string, string] | undefined] = [_483, rs.strRsplitOnce(text, f3)];
+		const _488: string = rs.strTrimMatches(",a,", f3);
+		const _491: string = rs.strTrimStartMatches(",a,", f3);
+		const trimmed2: [string, string, string] = [_488, _491, rs.strTrimEndMatches(",a,", f3)];
+		const _498: rs.String = rs.strReplace(text, f3, "+", false);
+		const replaced2: [rs.String, rs.String] = [_498, rs.strReplacen(text, f3, "+", 2)];
+		const _513: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(once2[0], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(once2[1], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f);
+		const _514: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(trimmed2[0], f), (f: rs.Formatter) => rs.fmtStr(trimmed2[1], f), (f: rs.Formatter) => rs.fmtStr(trimmed2[2], f)], f);
+		const args178 = [_513, _514, (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(replaced2[0].v, f), (f: rs.Formatter) => rs.fmtStr(replaced2[1].v, f)], f)];
+		const _506: rs.String = rs.fmtFormat(["once ", args178[0], " ", args178[1], " ", args178[2]]);
+		const _505: rs.String = _506;
+		Log.note(log, _505);
 		const split2: rs.Iter<string> = rs.strSplit(text, rs.lent(f3));
 		const _526: string | undefined = rs.iterToOption(split2.next());
 		const _529: string | undefined = rs.iterToOption(split2.nextBack());
-		const args179 = [(f: rs.Formatter) => rs.fmtOption(_526, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(_529, f, rs.fmtStr)];
-		Log.note(log, rs.fmtFormat(["split ", args179[0], " ", args179[1]]));
-		const rsplit2: rs.Vec<string> = rs.iterToVec(rs.strRsplit(text, rs.lent(f3)), "next", 8);
-		const counts2: [rs.usize, string | undefined] = [rs.iterCount(rs.strSplitn(text, 2, rs.lent(f3))), rs.iterLast(rs.strRsplitn(text, 3, rs.lent(f3)))];
-		const args180 = [(f: rs.Formatter) => rs.fmtList(rsplit2.items, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(counts2[0], f), (f: rs.Formatter) => rs.fmtOption(counts2[1], f, rs.fmtStr)], f)];
-		Log.note(log, rs.fmtFormat(["rsplit ", args180[0], " ", args180[1]]));
-		const terminated2: [string | undefined, string | undefined] = [rs.iterNth(rs.strSplitTerminator(text, rs.lent(f3)), 3), rs.iterNth(rs.strRsplitTerminator(text, rs.lent(f3)), 1)];
-		const inclusive2: rs.Vec<string> = rs.iterToVec(rs.iterRev(rs.strSplitInclusive(text, rs.lent(f3))), "next", 8);
-		const args181 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(terminated2[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(terminated2[1], f, rs.fmtStr)], f), (f: rs.Formatter) => rs.fmtList(inclusive2.items, f, rs.fmtStr)];
-		Log.note(log, rs.fmtFormat(["terminated ", args181[0], " ", args181[1]]));
+		const _532: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(_526, f, rs.fmtStr);
+		const args179 = [_532, (f: rs.Formatter) => rs.fmtOption(_529, f, rs.fmtStr)];
+		const _522: rs.String = rs.fmtFormat(["split ", args179[0], " ", args179[1]]);
+		const _521: rs.String = _522;
+		Log.note(log, _521);
+		const _539: rs.Iter<string> = rs.strRsplit(text, rs.lent(f3));
+		const rsplit2: rs.Vec<string> = rs.iterToVec(_539, "next", 8);
+		const _543: rs.Iter<string> = rs.strSplitn(text, 2, rs.lent(f3));
+		const _542: rs.usize = rs.iterCount(_543);
+		const _546: rs.Iter<string> = rs.strRsplitn(text, 3, rs.lent(f3));
+		const counts2: [rs.usize, string | undefined] = [_542, rs.iterLast(_546)];
+		const _556: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rsplit2.items, f, rs.fmtStr);
+		const args180 = [_556, (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(counts2[0], f), (f: rs.Formatter) => rs.fmtOption(counts2[1], f, rs.fmtStr)], f)];
+		const _550: rs.String = rs.fmtFormat(["rsplit ", args180[0], " ", args180[1]]);
+		const _549: rs.String = _550;
+		Log.note(log, _549);
+		const _563: rs.Iter<string> = rs.strSplitTerminator(text, rs.lent(f3));
+		const _561: string | undefined = rs.iterNth(_563, 3);
+		const _567: rs.Iter<string> = rs.strRsplitTerminator(text, rs.lent(f3));
+		const terminated2: [string | undefined, string | undefined] = [_561, rs.iterNth(_567, 1)];
+		const _571: rs.Iter<string> = rs.strSplitInclusive(text, rs.lent(f3));
+		const _570: rs.Iter<string> = rs.iterRev(_571);
+		const inclusive2: rs.Vec<string> = rs.iterToVec(_570, "next", 8);
+		const _581: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(terminated2[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(terminated2[1], f, rs.fmtStr)], f);
+		const args181 = [_581, (f: rs.Formatter) => rs.fmtList(inclusive2.items, f, rs.fmtStr)];
+		const _575: rs.String = rs.fmtFormat(["terminated ", args181[0], " ", args181[1]]);
+		const _574: rs.String = _575;
+		Log.note(log, _574);
 		const matched2: rs.Iter<string> = rs.strMatches(text, rs.lent(f3));
-		const last2: string | undefined = rs.iterToOption(rs.strRmatches(text, rs.lent(f3)).next());
+		const _589: rs.Iter<string> = rs.strRmatches(text, rs.lent(f3));
+		const last2: string | undefined = rs.iterToOption(_589.next());
 		const _597: string | undefined = rs.iterToOption(matched2.next());
-		const args182 = [(f: rs.Formatter) => rs.fmtOption(_597, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(last2, f, rs.fmtStr)];
-		Log.note(log, rs.fmtFormat(["matches ", args182[0], " ", args182[1]]));
-		const part8 = [rs.iterNth(rs.strMatchIndices(text, rs.lent(f3)), 2), rs.iterToOption(rs.strRmatchIndices(text, rs.lent(f3)).next())] as [[rs.usize, string] | undefined, [rs.usize, string] | undefined];
-		Log.note(log, rs.fmtFormat(["indices ", (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(part8[0], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(part8[1], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f)]));
+		const _601: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(_597, f, rs.fmtStr);
+		const args182 = [_601, (f: rs.Formatter) => rs.fmtOption(last2, f, rs.fmtStr)];
+		const _593: rs.String = rs.fmtFormat(["matches ", args182[0], " ", args182[1]]);
+		const _592: rs.String = _593;
+		Log.note(log, _592);
+		const _610: rs.Iter<[rs.usize, string]> = rs.strMatchIndices(text, rs.lent(f3));
+		const _608: [rs.usize, string] | undefined = rs.iterNth(_610, 2);
+		const _614: rs.Iter<[rs.usize, string]> = rs.strRmatchIndices(text, rs.lent(f3));
+		const part8 = [_608, rs.iterToOption(_614.next())] as [[rs.usize, string] | undefined, [rs.usize, string] | undefined];
+		const args183 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(part8[0], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(part8[1], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f)];
+		const _618: rs.String = rs.fmtFormat(["indices ", args183[0]]);
+		const _617: rs.String = _618;
+		Log.note(log, _617);
 		const parts: rs.Iter<string> = rs.strSplit(text, rs.lent(f3));
 		parts.next();
-		const rest: rs.Vec<string> = rs.iterToVec(parts.clone(), "next", 8);
+		const _631: rs.Iter<string> = parts.clone();
+		const rest: rs.Vec<string> = rs.iterToVec(_631, "next", 8);
 		const _639: string | undefined = rs.iterToOption(parts.next());
-		const args184 = [(f: rs.Formatter) => rs.fmtList(rest.items, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(_639, f, rs.fmtStr)];
-		Log.note(log, rs.fmtFormat(["cloned ", args184[0], " ", args184[1]]));
-		const spaced: rs.Vec<string> = rs.iterToVec(rs.strSplit("a b\tc", (a02: rs.char): boolean => {
+		const _643: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rest.items, f, rs.fmtStr);
+		const args184 = [_643, (f: rs.Formatter) => rs.fmtOption(_639, f, rs.fmtStr)];
+		const _635: rs.String = rs.fmtFormat(["cloned ", args184[0], " ", args184[1]]);
+		const _634: rs.String = _635;
+		Log.note(log, _634);
+		const _650: rs.Iter<string> = rs.strSplit("a b\tc", (a02: rs.char): boolean => {
 			return rs.charIsWhitespace(a02);
-		}), "next", 8);
+		});
+		const spaced: rs.Vec<string> = rs.iterToVec(_650, "next", 8);
 		const _659: boolean = f3(59);
-		const args185 = [(f: rs.Formatter) => rs.fmtList(spaced.items, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtBool(_659, f)];
-		Log.note(log, rs.fmtFormat(["spaced ", args185[0], " ", args185[1]]));
+		const _664: rs.Fmt = (f: rs.Formatter) => rs.fmtList(spaced.items, f, rs.fmtStr);
+		const args185 = [_664, (f: rs.Formatter) => rs.fmtBool(_659, f)];
+		const _655: rs.String = rs.fmtFormat(["spaced ", args185[0], " ", args185[1]]);
+		const _654: rs.String = _655;
+		Log.note(log, _654);
 		rs.drop(f3);
-		Log.note(log, rs.stringFrom("dropped"));
+		const _670: rs.String = rs.stringFrom("dropped");
+		Log.note(log, _670);
 	} else if (_8 === 4) {
 		const a5: Guard.Guard = guard(1);
 		let captured22: rs.i32 = 0;
@@ -584,53 +727,111 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		}, (): void => {
 			captured24[Symbol.dispose]();
 		});
-		const found3: [boolean, rs.usize | undefined, rs.usize | undefined] = [rs.strContains(text, f4), rs.strFind(text, f4), rs.strRfind(text, f4)];
+		const _677: boolean = rs.strContains(text, f4);
+		const _679: rs.usize | undefined = rs.strFind(text, f4);
+		const found3: [boolean, rs.usize | undefined, rs.usize | undefined] = [_677, _679, rs.strRfind(text, f4)];
 		const _689: boolean = f4(120);
-		const args167 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(found3[0], f), (f: rs.Formatter) => rs.fmtOption(found3[1], f, rs.usizeDebug), (f: rs.Formatter) => rs.fmtOption(found3[2], f, rs.usizeDebug)], f), (f: rs.Formatter) => rs.fmtBool(_689, f)];
-		Log.note(log, rs.fmtFormat(["contains ", args167[0], " ", args167[1]]));
-		const ends3: [boolean, boolean] = [rs.strStartsWith(text, f4), rs.strEndsWith(text, f4)];
-		const stripped3: [string | undefined, string | undefined] = [rs.strStripPrefix(",a", f4), rs.strStripSuffix(",a", f4)];
+		const _694: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(found3[0], f), (f: rs.Formatter) => rs.fmtOption(found3[1], f, rs.usizeDebug), (f: rs.Formatter) => rs.fmtOption(found3[2], f, rs.usizeDebug)], f);
+		const args167 = [_694, (f: rs.Formatter) => rs.fmtBool(_689, f)];
+		const _685: rs.String = rs.fmtFormat(["contains ", args167[0], " ", args167[1]]);
+		const _684: rs.String = _685;
+		Log.note(log, _684);
+		const _699: boolean = rs.strStartsWith(text, f4);
+		const ends3: [boolean, boolean] = [_699, rs.strEndsWith(text, f4)];
+		const _704: string | undefined = rs.strStripPrefix(",a", f4);
+		const stripped3: [string | undefined, string | undefined] = [_704, rs.strStripSuffix(",a", f4)];
 		const _716: boolean = f4(120);
-		const args168 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(ends3[0], f), (f: rs.Formatter) => rs.fmtBool(ends3[1], f)], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(stripped3[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(stripped3[1], f, rs.fmtStr)], f), (f: rs.Formatter) => rs.fmtBool(_716, f)];
-		Log.note(log, rs.fmtFormat(["ends ", args168[0], " ", args168[1], " ", args168[2]]));
-		const once3: [[string, string] | undefined, [string, string] | undefined] = [rs.strSplitOnce(text, f4), rs.strRsplitOnce(text, f4)];
-		const trimmed3: [string, string] = [rs.strTrimMatches(",,a,,", f4), rs.strTrimStartMatches(",,a", f4)];
-		const replaced3: [rs.String, rs.String] = [rs.strReplace(text, f4, "+", false), rs.strReplacen(text, f4, "+", 2)];
+		const _722: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(ends3[0], f), (f: rs.Formatter) => rs.fmtBool(ends3[1], f)], f);
+		const _723: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(stripped3[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(stripped3[1], f, rs.fmtStr)], f);
+		const args168 = [_722, _723, (f: rs.Formatter) => rs.fmtBool(_716, f)];
+		const _712: rs.String = rs.fmtFormat(["ends ", args168[0], " ", args168[1], " ", args168[2]]);
+		const _711: rs.String = _712;
+		Log.note(log, _711);
+		const _728: [string, string] | undefined = rs.strSplitOnce(text, f4);
+		const once3: [[string, string] | undefined, [string, string] | undefined] = [_728, rs.strRsplitOnce(text, f4)];
+		const _733: string = rs.strTrimMatches(",,a,,", f4);
+		const trimmed3: [string, string] = [_733, rs.strTrimStartMatches(",,a", f4)];
+		const _740: rs.String = rs.strReplace(text, f4, "+", false);
+		const replaced3: [rs.String, rs.String] = [_740, rs.strReplacen(text, f4, "+", 2)];
 		const end: string = rs.strTrimEndMatches(",a,,", f4);
 		const _755: boolean = f4(120);
-		const args169 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(once3[0], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(once3[1], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(trimmed3[0], f), (f: rs.Formatter) => rs.fmtStr(trimmed3[1], f)], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(replaced3[0].v, f), (f: rs.Formatter) => rs.fmtStr(replaced3[1].v, f)], f), (f: rs.Formatter) => rs.fmtStr(end, f), (f: rs.Formatter) => rs.fmtBool(_755, f)];
-		Log.note(log, rs.fmtFormat(["once ", args169[0], " ", args169[1], " ", args169[2], " ", args169[3], " ", args169[4]]));
+		const _763: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(once3[0], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(once3[1], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f);
+		const _764: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(trimmed3[0], f), (f: rs.Formatter) => rs.fmtStr(trimmed3[1], f)], f);
+		const _765: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(replaced3[0].v, f), (f: rs.Formatter) => rs.fmtStr(replaced3[1].v, f)], f);
+		const _766: rs.Fmt = (f: rs.Formatter) => rs.fmtStr(end, f);
+		const args169 = [_763, _764, _765, _766, (f: rs.Formatter) => rs.fmtBool(_755, f)];
+		const _751: rs.String = rs.fmtFormat(["once ", args169[0], " ", args169[1], " ", args169[2], " ", args169[3], " ", args169[4]]);
+		const _750: rs.String = _751;
+		Log.note(log, _750);
 		const split3: rs.Iter<string> = rs.strSplit(text, rs.lent(f4));
 		const _778: string | undefined = rs.iterToOption(split3.next());
 		const _781: string | undefined = rs.iterToOption(split3.nextBack());
-		const args170 = [(f: rs.Formatter) => rs.fmtOption(_778, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(_781, f, rs.fmtStr)];
-		Log.note(log, rs.fmtFormat(["split ", args170[0], " ", args170[1]]));
-		const rsplit3: rs.Vec<string> = rs.iterToVec(rs.strRsplit(text, rs.lent(f4)), "next", 8);
-		const n2: rs.usize = rs.iterCount(rs.strSplitn(text, 2, rs.lent(f4)));
-		const last3: string | undefined = rs.iterLast(rs.strRsplitn(text, 3, rs.lent(f4)));
+		const _784: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(_778, f, rs.fmtStr);
+		const args170 = [_784, (f: rs.Formatter) => rs.fmtOption(_781, f, rs.fmtStr)];
+		const _774: rs.String = rs.fmtFormat(["split ", args170[0], " ", args170[1]]);
+		const _773: rs.String = _774;
+		Log.note(log, _773);
+		const _791: rs.Iter<string> = rs.strRsplit(text, rs.lent(f4));
+		const rsplit3: rs.Vec<string> = rs.iterToVec(_791, "next", 8);
+		const _794: rs.Iter<string> = rs.strSplitn(text, 2, rs.lent(f4));
+		const n2: rs.usize = rs.iterCount(_794);
+		const _797: rs.Iter<string> = rs.strRsplitn(text, 3, rs.lent(f4));
+		const last3: string | undefined = rs.iterLast(_797);
 		const _805: boolean = f4(120);
-		const args171 = [(f: rs.Formatter) => rs.fmtList(rsplit3.items, f, rs.fmtStr), (f: rs.Formatter) => rs.usizeDisplay(n2, f), (f: rs.Formatter) => rs.fmtOption(last3, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtBool(_805, f)];
-		Log.note(log, rs.fmtFormat(["rsplit ", args171[0], " ", args171[1], " ", args171[2], " ", args171[3]]));
-		const forward: string | undefined = rs.iterNth(rs.strSplitTerminator(text, rs.lent(f4)), 3);
-		const back: string | undefined = rs.iterNth(rs.strRsplitTerminator(text, rs.lent(f4)), 1);
-		const inclusive3: rs.Vec<string> = rs.iterToVec(rs.iterRev(rs.strSplitInclusive(text, rs.lent(f4))), "next", 8);
+		const _812: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rsplit3.items, f, rs.fmtStr);
+		const _813: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(n2, f);
+		const _814: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(last3, f, rs.fmtStr);
+		const args171 = [_812, _813, _814, (f: rs.Formatter) => rs.fmtBool(_805, f)];
+		const _801: rs.String = rs.fmtFormat(["rsplit ", args171[0], " ", args171[1], " ", args171[2], " ", args171[3]]);
+		const _800: rs.String = _801;
+		Log.note(log, _800);
+		const _820: rs.Iter<string> = rs.strSplitTerminator(text, rs.lent(f4));
+		const forward: string | undefined = rs.iterNth(_820, 3);
+		const _824: rs.Iter<string> = rs.strRsplitTerminator(text, rs.lent(f4));
+		const back: string | undefined = rs.iterNth(_824, 1);
+		const _828: rs.Iter<string> = rs.strSplitInclusive(text, rs.lent(f4));
+		const _827: rs.Iter<string> = rs.iterRev(_828);
+		const inclusive3: rs.Vec<string> = rs.iterToVec(_827, "next", 8);
 		const _836: boolean = f4(120);
-		const args172 = [(f: rs.Formatter) => rs.fmtOption(forward, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(back, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtList(inclusive3.items, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtBool(_836, f)];
-		Log.note(log, rs.fmtFormat(["terminated ", args172[0], " ", args172[1], " ", args172[2], " ", args172[3]]));
-		const part6 = rs.iterToOption(rs.strMatches(text, rs.lent(f4)).next());
-		Log.note(log, rs.fmtFormat(["matches ", (f: rs.Formatter) => rs.fmtOption(part6, f, rs.fmtStr)]));
-		const last4: string | undefined = rs.iterToOption(rs.strRmatches(text, rs.lent(f4)).next());
-		const indices3: [[rs.usize, string] | undefined, [rs.usize, string] | undefined] = [rs.iterNth(rs.strMatchIndices(text, rs.lent(f4)), 2), rs.iterToOption(rs.strRmatchIndices(text, rs.lent(f4)).next())];
+		const _843: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(forward, f, rs.fmtStr);
+		const _844: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(back, f, rs.fmtStr);
+		const _845: rs.Fmt = (f: rs.Formatter) => rs.fmtList(inclusive3.items, f, rs.fmtStr);
+		const args172 = [_843, _844, _845, (f: rs.Formatter) => rs.fmtBool(_836, f)];
+		const _832: rs.String = rs.fmtFormat(["terminated ", args172[0], " ", args172[1], " ", args172[2], " ", args172[3]]);
+		const _831: rs.String = _832;
+		Log.note(log, _831);
+		const matched3: rs.Iter<string> = rs.strMatches(text, rs.lent(f4));
+		const part6 = rs.iterToOption(matched3.next());
+		const args173 = [(f: rs.Formatter) => rs.fmtOption(part6, f, rs.fmtStr)];
+		const _853: rs.String = rs.fmtFormat(["matches ", args173[0]]);
+		const _852: rs.String = _853;
+		Log.note(log, _852);
+		const _867: rs.Iter<string> = rs.strRmatches(text, rs.lent(f4));
+		const last4: string | undefined = rs.iterToOption(_867.next());
+		const _872: rs.Iter<[rs.usize, string]> = rs.strMatchIndices(text, rs.lent(f4));
+		const _870: [rs.usize, string] | undefined = rs.iterNth(_872, 2);
+		const _876: rs.Iter<[rs.usize, string]> = rs.strRmatchIndices(text, rs.lent(f4));
+		const indices3: [[rs.usize, string] | undefined, [rs.usize, string] | undefined] = [_870, rs.iterToOption(_876.next())];
 		const _884: boolean = f4(120);
-		const args174 = [(f: rs.Formatter) => rs.fmtOption(last4, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(indices3[0], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(indices3[1], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f), (f: rs.Formatter) => rs.fmtBool(_884, f)];
-		Log.note(log, rs.fmtFormat(["indices ", args174[0], " ", args174[1], " ", args174[2]]));
-		let lent: (a0: rs.char) => boolean = f4;
-		const parts2: rs.Vec<string> = rs.iterToVec(rs.strSplit(text, rs.lent(rs.place(() => lent, (value29) => lent = value29).v)), "next", 8);
+		const _890: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(last4, f, rs.fmtStr);
+		const _891: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(indices3[0], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(indices3[1], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f);
+		const args174 = [_890, _891, (f: rs.Formatter) => rs.fmtBool(_884, f)];
+		const _880: rs.String = rs.fmtFormat(["indices ", args174[0], " ", args174[1], " ", args174[2]]);
+		const _879: rs.String = _880;
+		Log.note(log, _879);
+		lent.v = f4;
+		const _897: rs.Iter<string> = rs.strSplit(text, rs.lent(lent.v));
+		const parts2: rs.Vec<string> = rs.iterToVec(_897, "next", 8);
 		const _905: boolean = f4(120);
-		const args175 = [(f: rs.Formatter) => rs.fmtList(parts2.items, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtBool(_905, f)];
-		Log.note(log, rs.fmtFormat(["lent ", args175[0], " ", args175[1]]));
-		rs.drop(f4);
-		Log.note(log, rs.stringFrom("dropped"));
+		const _910: rs.Fmt = (f: rs.Formatter) => rs.fmtList(parts2.items, f, rs.fmtStr);
+		const args175 = [_910, (f: rs.Formatter) => rs.fmtBool(_905, f)];
+		const _901: rs.String = rs.fmtFormat(["lent ", args175[0], " ", args175[1]]);
+		const _900: rs.String = _901;
+		Log.note(log, _900);
+		const _915: (a0: rs.char) => boolean = f4;
+		rs.drop(_915);
+		const _917: rs.String = rs.stringFrom("dropped");
+		Log.note(log, _917);
 	} else if (_8 === 5) {
 		if (!(id < 4294967295)) {
 			p = (a0: rs.char): boolean => {
@@ -639,33 +840,101 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		} else {
 			p = isSep;
 		}
-		const found4: [boolean, rs.usize | undefined, rs.usize | undefined] = [rs.strContains(text, p), rs.strFind(text, p), rs.strRfind(text, p)];
-		const ends4: [boolean, boolean] = [rs.strStartsWith(text, p), rs.strEndsWith(text, p)];
-		const stripped4: [string | undefined, string | undefined] = [rs.strStripPrefix(",a", p), rs.strStripSuffix(",a", p)];
-		const args161 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(found4[0], f), (f: rs.Formatter) => rs.fmtOption(found4[1], f, rs.usizeDebug), (f: rs.Formatter) => rs.fmtOption(found4[2], f, rs.usizeDebug)], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(ends4[0], f), (f: rs.Formatter) => rs.fmtBool(ends4[1], f)], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(stripped4[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(stripped4[1], f, rs.fmtStr)], f)];
-		Log.note(log, rs.fmtFormat(["contains ", args161[0], " ", args161[1], " ", args161[2]]));
-		const once4: [[string, string] | undefined, [string, string] | undefined] = [rs.strSplitOnce(text, p), rs.strRsplitOnce(text, p)];
-		const trimmed4: [string, string, string] = [rs.strTrimMatches(",a,", p), rs.strTrimStartMatches(",a,", p), rs.strTrimEndMatches(",a,", p)];
-		const replaced4: [rs.String, rs.String] = [rs.strReplace(text, p, "+", false), rs.strReplacen(text, p, "+", 2)];
-		const args162 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(once4[0], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(once4[1], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(trimmed4[0], f), (f: rs.Formatter) => rs.fmtStr(trimmed4[1], f), (f: rs.Formatter) => rs.fmtStr(trimmed4[2], f)], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(replaced4[0].v, f), (f: rs.Formatter) => rs.fmtStr(replaced4[1].v, f)], f)];
-		Log.note(log, rs.fmtFormat(["once ", args162[0], " ", args162[1], " ", args162[2]]));
-		const split4: rs.Iter<string> = rs.strSplit(text, p);
+		const _923: (a0: rs.char) => boolean = p;
+		const _922: boolean = rs.strContains(text, _923);
+		const _925: (a0: rs.char) => boolean = p;
+		const _924: rs.usize | undefined = rs.strFind(text, _925);
+		const _927: (a0: rs.char) => boolean = p;
+		const found4: [boolean, rs.usize | undefined, rs.usize | undefined] = [_922, _924, rs.strRfind(text, _927)];
+		const _930: (a0: rs.char) => boolean = p;
+		const _929: boolean = rs.strStartsWith(text, _930);
+		const _932: (a0: rs.char) => boolean = p;
+		const ends4: [boolean, boolean] = [_929, rs.strEndsWith(text, _932)];
+		const _936: (a0: rs.char) => boolean = p;
+		const _934: string | undefined = rs.strStripPrefix(",a", _936);
+		const _939: (a0: rs.char) => boolean = p;
+		const stripped4: [string | undefined, string | undefined] = [_934, rs.strStripSuffix(",a", _939)];
+		const _949: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(found4[0], f), (f: rs.Formatter) => rs.fmtOption(found4[1], f, rs.usizeDebug), (f: rs.Formatter) => rs.fmtOption(found4[2], f, rs.usizeDebug)], f);
+		const _950: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(ends4[0], f), (f: rs.Formatter) => rs.fmtBool(ends4[1], f)], f);
+		const args161 = [_949, _950, (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(stripped4[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(stripped4[1], f, rs.fmtStr)], f)];
+		const _942: rs.String = rs.fmtFormat(["contains ", args161[0], " ", args161[1], " ", args161[2]]);
+		const _941: rs.String = _942;
+		Log.note(log, _941);
+		const _956: (a0: rs.char) => boolean = p;
+		const _955: [string, string] | undefined = rs.strSplitOnce(text, _956);
+		const _958: (a0: rs.char) => boolean = p;
+		const once4: [[string, string] | undefined, [string, string] | undefined] = [_955, rs.strRsplitOnce(text, _958)];
+		const _962: (a0: rs.char) => boolean = p;
+		const _960: string = rs.strTrimMatches(",a,", _962);
+		const _965: (a0: rs.char) => boolean = p;
+		const _963: string = rs.strTrimStartMatches(",a,", _965);
+		const _968: (a0: rs.char) => boolean = p;
+		const trimmed4: [string, string, string] = [_960, _963, rs.strTrimEndMatches(",a,", _968)];
+		const _971: (a0: rs.char) => boolean = p;
+		const _970: rs.String = rs.strReplace(text, _971, "+", false);
+		const _974: (a0: rs.char) => boolean = p;
+		const replaced4: [rs.String, rs.String] = [_970, rs.strReplacen(text, _974, "+", 2)];
+		const _985: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(once4[0], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(once4[1], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f);
+		const _986: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(trimmed4[0], f), (f: rs.Formatter) => rs.fmtStr(trimmed4[1], f), (f: rs.Formatter) => rs.fmtStr(trimmed4[2], f)], f);
+		const args162 = [_985, _986, (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(replaced4[0].v, f), (f: rs.Formatter) => rs.fmtStr(replaced4[1].v, f)], f)];
+		const _978: rs.String = rs.fmtFormat(["once ", args162[0], " ", args162[1], " ", args162[2]]);
+		const _977: rs.String = _978;
+		Log.note(log, _977);
+		const _991: (a0: rs.char) => boolean = p;
+		const split4: rs.Iter<string> = rs.strSplit(text, _991);
 		const _998: string | undefined = rs.iterToOption(split4.next());
 		const _1001: string | undefined = rs.iterToOption(split4.nextBack());
-		const args163 = [(f: rs.Formatter) => rs.fmtOption(_998, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(_1001, f, rs.fmtStr)];
-		Log.note(log, rs.fmtFormat(["split ", args163[0], " ", args163[1]]));
-		const rsplit4: rs.Vec<string> = rs.iterToVec(rs.strRsplit(text, p), "next", 8);
-		const counts3: [rs.usize, string | undefined] = [rs.iterCount(rs.strSplitn(text, 2, p)), rs.iterLast(rs.strRsplitn(text, 3, p))];
-		const args164 = [(f: rs.Formatter) => rs.fmtList(rsplit4.items, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(counts3[0], f), (f: rs.Formatter) => rs.fmtOption(counts3[1], f, rs.fmtStr)], f)];
-		Log.note(log, rs.fmtFormat(["rsplit ", args164[0], " ", args164[1]]));
-		const terminated3: [string | undefined, string | undefined] = [rs.iterNth(rs.strSplitTerminator(text, p), 3), rs.iterNth(rs.strRsplitTerminator(text, p), 1)];
-		const inclusive4: rs.Vec<string> = rs.iterToVec(rs.iterRev(rs.strSplitInclusive(text, p)), "next", 8);
-		const args165 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(terminated3[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(terminated3[1], f, rs.fmtStr)], f), (f: rs.Formatter) => rs.fmtList(inclusive4.items, f, rs.fmtStr)];
-		Log.note(log, rs.fmtFormat(["terminated ", args165[0], " ", args165[1]]));
-		const matched4: [string | undefined, string | undefined] = [rs.iterToOption(rs.strMatches(text, p).next()), rs.iterToOption(rs.strRmatches(text, p).next())];
-		const indices4: [[rs.usize, string] | undefined, [rs.usize, string] | undefined] = [rs.iterNth(rs.strMatchIndices(text, p), 2), rs.iterToOption(rs.strRmatchIndices(text, p).next())];
-		const args166 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(matched4[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(matched4[1], f, rs.fmtStr)], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(indices4[0], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(indices4[1], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f)];
-		Log.note(log, rs.fmtFormat(["matches ", args166[0], " ", args166[1]]));
+		const _1004: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(_998, f, rs.fmtStr);
+		const args163 = [_1004, (f: rs.Formatter) => rs.fmtOption(_1001, f, rs.fmtStr)];
+		const _994: rs.String = rs.fmtFormat(["split ", args163[0], " ", args163[1]]);
+		const _993: rs.String = _994;
+		Log.note(log, _993);
+		const _1010: (a0: rs.char) => boolean = p;
+		const _1009: rs.Iter<string> = rs.strRsplit(text, _1010);
+		const rsplit4: rs.Vec<string> = rs.iterToVec(_1009, "next", 8);
+		const _1014: (a0: rs.char) => boolean = p;
+		const _1013: rs.Iter<string> = rs.strSplitn(text, 2, _1014);
+		const _1012: rs.usize = rs.iterCount(_1013);
+		const _1017: (a0: rs.char) => boolean = p;
+		const _1016: rs.Iter<string> = rs.strRsplitn(text, 3, _1017);
+		const counts3: [rs.usize, string | undefined] = [_1012, rs.iterLast(_1016)];
+		const _1026: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rsplit4.items, f, rs.fmtStr);
+		const args164 = [_1026, (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(counts3[0], f), (f: rs.Formatter) => rs.fmtOption(counts3[1], f, rs.fmtStr)], f)];
+		const _1020: rs.String = rs.fmtFormat(["rsplit ", args164[0], " ", args164[1]]);
+		const _1019: rs.String = _1020;
+		Log.note(log, _1019);
+		const _1034: (a0: rs.char) => boolean = p;
+		const _1033: rs.Iter<string> = rs.strSplitTerminator(text, _1034);
+		const _1031: string | undefined = rs.iterNth(_1033, 3);
+		const _1038: (a0: rs.char) => boolean = p;
+		const _1037: rs.Iter<string> = rs.strRsplitTerminator(text, _1038);
+		const terminated3: [string | undefined, string | undefined] = [_1031, rs.iterNth(_1037, 1)];
+		const _1042: (a0: rs.char) => boolean = p;
+		const _1041: rs.Iter<string> = rs.strSplitInclusive(text, _1042);
+		const _1040: rs.Iter<string> = rs.iterRev(_1041);
+		const inclusive4: rs.Vec<string> = rs.iterToVec(_1040, "next", 8);
+		const _1051: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(terminated3[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(terminated3[1], f, rs.fmtStr)], f);
+		const args165 = [_1051, (f: rs.Formatter) => rs.fmtList(inclusive4.items, f, rs.fmtStr)];
+		const _1045: rs.String = rs.fmtFormat(["terminated ", args165[0], " ", args165[1]]);
+		const _1044: rs.String = _1045;
+		Log.note(log, _1044);
+		const _1059: (a0: rs.char) => boolean = p;
+		const _1058: rs.Iter<string> = rs.strMatches(text, _1059);
+		const _1056: string | undefined = rs.iterToOption(_1058.next());
+		const _1063: (a0: rs.char) => boolean = p;
+		const _1062: rs.Iter<string> = rs.strRmatches(text, _1063);
+		const matched4: [string | undefined, string | undefined] = [_1056, rs.iterToOption(_1062.next())];
+		const _1068: (a0: rs.char) => boolean = p;
+		const _1067: rs.Iter<[rs.usize, string]> = rs.strMatchIndices(text, _1068);
+		const _1065: [rs.usize, string] | undefined = rs.iterNth(_1067, 2);
+		const _1072: (a0: rs.char) => boolean = p;
+		const _1071: rs.Iter<[rs.usize, string]> = rs.strRmatchIndices(text, _1072);
+		const indices4: [[rs.usize, string] | undefined, [rs.usize, string] | undefined] = [_1065, rs.iterToOption(_1071.next())];
+		const _1081: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(matched4[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(matched4[1], f, rs.fmtStr)], f);
+		const args166 = [_1081, (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(indices4[0], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(indices4[1], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f)];
+		const _1075: rs.String = rs.fmtFormat(["matches ", args166[0], " ", args166[1]]);
+		const _1074: rs.String = _1075;
+		Log.note(log, _1074);
 	} else if (_8 === 6) {
 		const boxed: (a0: rs.u32) => (a0: rs.char) => boolean = (n5: rs.u32): (a0: rs.char) => boolean => {
 			const g4: Guard.Guard = guard(n5);
@@ -691,31 +960,37 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		const _1093: rs.usize | undefined = rs.dropAfter(_1094, () => rs.strFind(text, _1094));
 		const _1098: (a0: rs.char) => boolean = boxed(3);
 		const part5 = [_1089, _1093, rs.dropAfter(_1098, () => rs.strRfind(text, _1098))] as [boolean, rs.usize | undefined, rs.usize | undefined];
-		Log.note(log, rs.fmtFormat(["contains ", (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(part5[0], f), (f: rs.Formatter) => rs.fmtOption(part5[1], f, rs.usizeDebug), (f: rs.Formatter) => rs.fmtOption(part5[2], f, rs.usizeDebug)], f)]));
+		const args152 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(part5[0], f), (f: rs.Formatter) => rs.fmtOption(part5[1], f, rs.usizeDebug), (f: rs.Formatter) => rs.fmtOption(part5[2], f, rs.usizeDebug)], f)];
+		const _1103: rs.String = rs.fmtFormat(["contains ", args152[0]]);
+		const _1102: rs.String = _1103;
+		Log.note(log, _1102);
 		const _1113: (a0: rs.char) => boolean = boxed(4);
 		const _1112: boolean = rs.dropAfter(_1113, () => rs.strStartsWith(text, _1113));
 		const _1117: (a0: rs.char) => boolean = boxed(5);
 		const ends5: [boolean, boolean] = [_1112, rs.dropAfter(_1117, () => rs.strEndsWith(text, _1117))];
-		const _1122: string = ",a";
 		const _1123: (a0: rs.char) => boolean = boxed(6);
+		const _1122: string = ",a";
 		const _1121: string | undefined = rs.dropAfter(_1123, () => rs.strStripPrefix(_1122, _1123));
-		const _1127: string = ",a";
 		const _1128: (a0: rs.char) => boolean = boxed(7);
+		const _1127: string = ",a";
 		const stripped5: [string | undefined, string | undefined] = [_1121, rs.dropAfter(_1128, () => rs.strStripSuffix(_1127, _1128))];
-		const args153 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(ends5[0], f), (f: rs.Formatter) => rs.fmtBool(ends5[1], f)], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(stripped5[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(stripped5[1], f, rs.fmtStr)], f)];
-		Log.note(log, rs.fmtFormat(["ends ", args153[0], " ", args153[1]]));
+		const _1139: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(ends5[0], f), (f: rs.Formatter) => rs.fmtBool(ends5[1], f)], f);
+		const args153 = [_1139, (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(stripped5[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(stripped5[1], f, rs.fmtStr)], f)];
+		const _1133: rs.String = rs.fmtFormat(["ends ", args153[0], " ", args153[1]]);
+		const _1132: rs.String = _1133;
+		Log.note(log, _1132);
 		const _1145: (a0: rs.char) => boolean = boxed(8);
 		const _1144: [string, string] | undefined = rs.dropAfter(_1145, () => rs.strSplitOnce(text, _1145));
 		const _1149: (a0: rs.char) => boolean = boxed(9);
 		const once5: [[string, string] | undefined, [string, string] | undefined] = [_1144, rs.dropAfter(_1149, () => rs.strRsplitOnce(text, _1149))];
-		const _1154: string = ",a,";
 		const _1155: (a0: rs.char) => boolean = boxed(10);
+		const _1154: string = ",a,";
 		const _1153: string = rs.dropAfter(_1155, () => rs.strTrimMatches(_1154, _1155));
-		const _1159: string = ",a,";
 		const _1160: (a0: rs.char) => boolean = boxed(11);
+		const _1159: string = ",a,";
 		const _1158: string = rs.dropAfter(_1160, () => rs.strTrimStartMatches(_1159, _1160));
-		const _1164: string = ",a,";
 		const _1165: (a0: rs.char) => boolean = boxed(12);
+		const _1164: string = ",a,";
 		const trimmed5: [string, string, string] = [_1153, _1158, rs.dropAfter(_1165, () => rs.strTrimEndMatches(_1164, _1165))];
 		const _1170: (a0: rs.char) => boolean = boxed(13);
 		const _1173: string = "+";
@@ -723,43 +998,82 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		const _1175: (a0: rs.char) => boolean = boxed(14);
 		const _1178: string = "+";
 		const replaced5: [rs.String, rs.String] = [_1169, rs.dropAfter(_1175, () => rs.strReplacen(text, _1175, _1178, 2))];
-		const args154 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(once5[0], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(once5[1], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(trimmed5[0], f), (f: rs.Formatter) => rs.fmtStr(trimmed5[1], f), (f: rs.Formatter) => rs.fmtStr(trimmed5[2], f)], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(replaced5[0].v, f), (f: rs.Formatter) => rs.fmtStr(replaced5[1].v, f)], f)];
-		Log.note(log, rs.fmtFormat(["once ", args154[0], " ", args154[1], " ", args154[2]]));
-		const split5: rs.Iter<string> = rs.strSplit(text, boxed(15));
+		const _1188: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(once5[0], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(once5[1], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f);
+		const _1189: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(trimmed5[0], f), (f: rs.Formatter) => rs.fmtStr(trimmed5[1], f), (f: rs.Formatter) => rs.fmtStr(trimmed5[2], f)], f);
+		const args154 = [_1188, _1189, (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(replaced5[0].v, f), (f: rs.Formatter) => rs.fmtStr(replaced5[1].v, f)], f)];
+		const _1181: rs.String = rs.fmtFormat(["once ", args154[0], " ", args154[1], " ", args154[2]]);
+		const _1180: rs.String = _1181;
+		Log.note(log, _1180);
+		const _1194: (a0: rs.char) => boolean = boxed(15);
+		const split5: rs.Iter<string> = rs.strSplit(text, _1194);
 		const _1203: string | undefined = rs.iterToOption(split5.next());
 		const _1206: string | undefined = rs.iterToOption(split5.nextBack());
-		const args155 = [(f: rs.Formatter) => rs.fmtOption(_1203, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(_1206, f, rs.fmtStr)];
-		Log.note(log, rs.fmtFormat(["split ", args155[0], " ", args155[1]]));
-		rs.drop(split5);
-		const rsplit5: rs.Vec<string> = rs.iterToVec(rs.strRsplit(text, boxed(16)), "next", 8);
-		const counts4: [rs.usize, string | undefined] = [rs.ownedCount(rs.strSplitn(text, 2, boxed(17))), rs.ownedLast(rs.strRsplitn(text, 3, boxed(18)))];
-		const args156 = [(f: rs.Formatter) => rs.fmtList(rsplit5.items, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(counts4[0], f), (f: rs.Formatter) => rs.fmtOption(counts4[1], f, rs.fmtStr)], f)];
-		Log.note(log, rs.fmtFormat(["rsplit ", args156[0], " ", args156[1]]));
-		const _1246: rs.Iter<string> = rs.strSplitTerminator(text, boxed(19));
+		const _1209: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(_1203, f, rs.fmtStr);
+		const args155 = [_1209, (f: rs.Formatter) => rs.fmtOption(_1206, f, rs.fmtStr)];
+		const _1199: rs.String = rs.fmtFormat(["split ", args155[0], " ", args155[1]]);
+		const _1198: rs.String = _1199;
+		Log.note(log, _1198);
+		const _1214: rs.Iter<string> = split5;
+		rs.drop(_1214);
+		const _1217: (a0: rs.char) => boolean = boxed(16);
+		const _1216: rs.Iter<string> = rs.strRsplit(text, _1217);
+		const rsplit5: rs.Vec<string> = rs.iterToVec(_1216, "next", 8);
+		const _1223: (a0: rs.char) => boolean = boxed(17);
+		const _1222: rs.Iter<string> = rs.strSplitn(text, 2, _1223);
+		const _1221: rs.usize = rs.ownedCount(_1222);
+		const _1228: (a0: rs.char) => boolean = boxed(18);
+		const _1227: rs.Iter<string> = rs.strRsplitn(text, 3, _1228);
+		const counts4: [rs.usize, string | undefined] = [_1221, rs.ownedLast(_1227)];
+		const _1239: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rsplit5.items, f, rs.fmtStr);
+		const args156 = [_1239, (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(counts4[0], f), (f: rs.Formatter) => rs.fmtOption(counts4[1], f, rs.fmtStr)], f)];
+		const _1233: rs.String = rs.fmtFormat(["rsplit ", args156[0], " ", args156[1]]);
+		const _1232: rs.String = _1233;
+		Log.note(log, _1232);
+		const _1247: (a0: rs.char) => boolean = boxed(19);
+		const _1246: rs.Iter<string> = rs.strSplitTerminator(text, _1247);
 		const _1244: string | undefined = rs.iterNth(_1246, 3);
-		const _1252: rs.Iter<string> = rs.strRsplitTerminator(text, boxed(20));
+		const _1253: (a0: rs.char) => boolean = boxed(20);
+		const _1252: rs.Iter<string> = rs.strRsplitTerminator(text, _1253);
 		const terminated4: [string | undefined, string | undefined] = [_1244, rs.iterNth(_1252, 1)];
 		rs.drop(_1252);
 		rs.drop(_1246);
-		const inclusive5: rs.Vec<string> = rs.iterToVec(rs.iterRev(rs.strSplitInclusive(text, boxed(21))), "next", 8);
-		const args157 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(terminated4[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(terminated4[1], f, rs.fmtStr)], f), (f: rs.Formatter) => rs.fmtList(inclusive5.items, f, rs.fmtStr)];
-		Log.note(log, rs.fmtFormat(["terminated ", args157[0], " ", args157[1]]));
-		const matched5: rs.Iter<string> = rs.strMatches(text, boxed(22));
-		const _1280: rs.Iter<string> = rs.strRmatches(text, boxed(23));
+		const _1259: (a0: rs.char) => boolean = boxed(21);
+		const _1258: rs.Iter<string> = rs.strSplitInclusive(text, _1259);
+		const _1257: rs.Iter<string> = rs.iterRev(_1258);
+		const inclusive5: rs.Vec<string> = rs.iterToVec(_1257, "next", 8);
+		const _1270: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(terminated4[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(terminated4[1], f, rs.fmtStr)], f);
+		const args157 = [_1270, (f: rs.Formatter) => rs.fmtList(inclusive5.items, f, rs.fmtStr)];
+		const _1264: rs.String = rs.fmtFormat(["terminated ", args157[0], " ", args157[1]]);
+		const _1263: rs.String = _1264;
+		Log.note(log, _1263);
+		const _1275: (a0: rs.char) => boolean = boxed(22);
+		const matched5: rs.Iter<string> = rs.strMatches(text, _1275);
+		const _1281: (a0: rs.char) => boolean = boxed(23);
+		const _1280: rs.Iter<string> = rs.strRmatches(text, _1281);
 		const last5: string | undefined = rs.iterToOption(_1280.next());
 		rs.drop(_1280);
 		const _1290: string | undefined = rs.iterToOption(matched5.next());
-		const args158 = [(f: rs.Formatter) => rs.fmtOption(_1290, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(last5, f, rs.fmtStr)];
-		Log.note(log, rs.fmtFormat(["matches ", args158[0], " ", args158[1]]));
-		rs.drop(matched5);
-		const _1303: rs.Iter<[rs.usize, string]> = rs.strMatchIndices(text, boxed(24));
+		const _1294: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(_1290, f, rs.fmtStr);
+		const args158 = [_1294, (f: rs.Formatter) => rs.fmtOption(last5, f, rs.fmtStr)];
+		const _1286: rs.String = rs.fmtFormat(["matches ", args158[0], " ", args158[1]]);
+		const _1285: rs.String = _1286;
+		Log.note(log, _1285);
+		const _1299: rs.Iter<string> = matched5;
+		rs.drop(_1299);
+		const _1304: (a0: rs.char) => boolean = boxed(24);
+		const _1303: rs.Iter<[rs.usize, string]> = rs.strMatchIndices(text, _1304);
 		const _1301: [rs.usize, string] | undefined = rs.iterNth(_1303, 2);
-		const _1309: rs.Iter<[rs.usize, string]> = rs.strRmatchIndices(text, boxed(25));
+		const _1310: (a0: rs.char) => boolean = boxed(25);
+		const _1309: rs.Iter<[rs.usize, string]> = rs.strRmatchIndices(text, _1310);
 		const indices5: [[rs.usize, string] | undefined, [rs.usize, string] | undefined] = [_1301, rs.iterToOption(_1309.next())];
 		rs.drop(_1309);
 		rs.drop(_1303);
-		Log.note(log, rs.fmtFormat(["indices ", (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(indices5[0], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(indices5[1], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f)]));
-		const split6: rs.Iter<string> = rs.strSplit(text, isSep);
+		const args159 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(indices5[0], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(indices5[1], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f)];
+		const _1315: rs.String = rs.fmtFormat(["indices ", args159[0]]);
+		const _1314: rs.String = _1315;
+		Log.note(log, _1314);
+		const plain: (a0: rs.char) => boolean = isSep;
+		const split6: rs.Iter<string> = rs.strSplit(text, plain);
 		const _1327: (a0: rs.char) => boolean = (c24: rs.char): boolean => {
 			if (!(c24 === 44)) {
 				return c24 === 59;
@@ -768,9 +1082,13 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		};
 		const found6: boolean = rs.dropAfter(_1327, () => rs.strContains(text, _1327));
 		const _1335: string | undefined = rs.iterToOption(split6.next());
-		const args160 = [(f: rs.Formatter) => rs.fmtOption(_1335, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtBool(found6, f)];
-		Log.note(log, rs.fmtFormat(["plain ", args160[0], " ", args160[1]]));
-		rs.drop(split6);
+		const _1339: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(_1335, f, rs.fmtStr);
+		const args160 = [_1339, (f: rs.Formatter) => rs.fmtBool(found6, f)];
+		const _1331: rs.String = rs.fmtFormat(["plain ", args160[0], " ", args160[1]]);
+		const _1330: rs.String = _1331;
+		Log.note(log, _1330);
+		const _1344: rs.Iter<string> = split6;
+		rs.drop(_1344);
 	} else if (_8 === 7) {
 		const a6: Guard.Guard = guard(1);
 		let captured17: rs.i32 = 0;
@@ -781,7 +1099,7 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			return true;
 		};
 		const captured19 = a6;
-		let b4: (a0: rs.char) => boolean = rs.closure((c21: rs.char): boolean => {
+		const _1349: (a0: rs.char) => boolean = rs.closure((c21: rs.char): boolean => {
 			captured17 = rs.i32Add(captured17, 1);
 			if (captured18(c21)) {
 				if (rs.i32Rem(captured17, 3) !== 0) {
@@ -792,52 +1110,109 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		}, (): void => {
 			captured19[Symbol.dispose]();
 		});
-		const found7: [boolean, rs.usize | undefined, rs.usize | undefined] = [rs.strContains(text, rs.place(() => b4, (value4) => b4 = value4).v), rs.strFind(text, rs.place(() => b4, (value5) => b4 = value5).v), rs.strRfind(text, rs.place(() => b4, (value6) => b4 = value6).v)];
-		const _1364: boolean = b4(120);
-		const args144 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(found7[0], f), (f: rs.Formatter) => rs.fmtOption(found7[1], f, rs.usizeDebug), (f: rs.Formatter) => rs.fmtOption(found7[2], f, rs.usizeDebug)], f), (f: rs.Formatter) => rs.fmtBool(_1364, f)];
-		Log.note(log, rs.fmtFormat(["contains ", args144[0], " ", args144[1]]));
-		const ends6: [boolean, boolean] = [rs.strStartsWith(text, rs.place(() => b4, (value7) => b4 = value7).v), rs.strEndsWith(text, rs.place(() => b4, (value8) => b4 = value8).v)];
-		const stripped6: [string | undefined, string | undefined] = [rs.strStripPrefix(",a", rs.place(() => b4, (value9) => b4 = value9).v), rs.strStripSuffix(",a", rs.place(() => b4, (value10) => b4 = value10).v)];
-		const _1391: boolean = b4(120);
-		const args145 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(ends6[0], f), (f: rs.Formatter) => rs.fmtBool(ends6[1], f)], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(stripped6[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(stripped6[1], f, rs.fmtStr)], f), (f: rs.Formatter) => rs.fmtBool(_1391, f)];
-		Log.note(log, rs.fmtFormat(["ends ", args145[0], " ", args145[1], " ", args145[2]]));
-		const once6: [[string, string] | undefined, [string, string] | undefined] = [rs.strSplitOnce(text, rs.place(() => b4, (value11) => b4 = value11).v), rs.strRsplitOnce(text, rs.place(() => b4, (value12) => b4 = value12).v)];
-		const trimmed6: [string, string] = [rs.strTrimMatches(",,a,,", rs.place(() => b4, (value13) => b4 = value13).v), rs.strTrimStartMatches(",,a", rs.place(() => b4, (value14) => b4 = value14).v)];
-		const replaced6: [rs.String, rs.String] = [rs.strReplace(text, rs.place(() => b4, (value15) => b4 = value15).v, "+", false), rs.strReplacen(text, rs.place(() => b4, (value16) => b4 = value16).v, "+", 2)];
-		const end2: string = rs.strTrimEndMatches(",a,,", rs.place(() => b4, (value17) => b4 = value17).v);
-		const _1430: boolean = b4(120);
-		const args146 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(once6[0], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(once6[1], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(trimmed6[0], f), (f: rs.Formatter) => rs.fmtStr(trimmed6[1], f)], f), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(replaced6[0].v, f), (f: rs.Formatter) => rs.fmtStr(replaced6[1].v, f)], f), (f: rs.Formatter) => rs.fmtStr(end2, f), (f: rs.Formatter) => rs.fmtBool(_1430, f)];
-		Log.note(log, rs.fmtFormat(["once ", args146[0], " ", args146[1], " ", args146[2], " ", args146[3], " ", args146[4]]));
-		const split7: rs.Iter<string> = rs.strSplit(text, rs.lent(rs.place(() => b4, (value18) => b4 = value18).v));
+		b4.v = _1349;
+		const _1352: boolean = rs.strContains(text, b4.v);
+		const _1354: rs.usize | undefined = rs.strFind(text, b4.v);
+		const found7: [boolean, rs.usize | undefined, rs.usize | undefined] = [_1352, _1354, rs.strRfind(text, b4.v)];
+		const _1364: boolean = b4.v(120);
+		const _1369: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(found7[0], f), (f: rs.Formatter) => rs.fmtOption(found7[1], f, rs.usizeDebug), (f: rs.Formatter) => rs.fmtOption(found7[2], f, rs.usizeDebug)], f);
+		const args144 = [_1369, (f: rs.Formatter) => rs.fmtBool(_1364, f)];
+		const _1360: rs.String = rs.fmtFormat(["contains ", args144[0], " ", args144[1]]);
+		const _1359: rs.String = _1360;
+		Log.note(log, _1359);
+		const _1374: boolean = rs.strStartsWith(text, b4.v);
+		const ends6: [boolean, boolean] = [_1374, rs.strEndsWith(text, b4.v)];
+		const _1379: string | undefined = rs.strStripPrefix(",a", b4.v);
+		const stripped6: [string | undefined, string | undefined] = [_1379, rs.strStripSuffix(",a", b4.v)];
+		const _1391: boolean = b4.v(120);
+		const _1397: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtBool(ends6[0], f), (f: rs.Formatter) => rs.fmtBool(ends6[1], f)], f);
+		const _1398: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(stripped6[0], f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(stripped6[1], f, rs.fmtStr)], f);
+		const args145 = [_1397, _1398, (f: rs.Formatter) => rs.fmtBool(_1391, f)];
+		const _1387: rs.String = rs.fmtFormat(["ends ", args145[0], " ", args145[1], " ", args145[2]]);
+		const _1386: rs.String = _1387;
+		Log.note(log, _1386);
+		const _1403: [string, string] | undefined = rs.strSplitOnce(text, b4.v);
+		const once6: [[string, string] | undefined, [string, string] | undefined] = [_1403, rs.strRsplitOnce(text, b4.v)];
+		const _1408: string = rs.strTrimMatches(",,a,,", b4.v);
+		const trimmed6: [string, string] = [_1408, rs.strTrimStartMatches(",,a", b4.v)];
+		const _1415: rs.String = rs.strReplace(text, b4.v, "+", false);
+		const replaced6: [rs.String, rs.String] = [_1415, rs.strReplacen(text, b4.v, "+", 2)];
+		const end2: string = rs.strTrimEndMatches(",a,,", b4.v);
+		const _1430: boolean = b4.v(120);
+		const _1438: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(once6[0], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(once6[1], f, (value: [string, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f);
+		const _1439: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(trimmed6[0], f), (f: rs.Formatter) => rs.fmtStr(trimmed6[1], f)], f);
+		const _1440: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtStr(replaced6[0].v, f), (f: rs.Formatter) => rs.fmtStr(replaced6[1].v, f)], f);
+		const _1441: rs.Fmt = (f: rs.Formatter) => rs.fmtStr(end2, f);
+		const args146 = [_1438, _1439, _1440, _1441, (f: rs.Formatter) => rs.fmtBool(_1430, f)];
+		const _1426: rs.String = rs.fmtFormat(["once ", args146[0], " ", args146[1], " ", args146[2], " ", args146[3], " ", args146[4]]);
+		const _1425: rs.String = _1426;
+		Log.note(log, _1425);
+		const split7: rs.Iter<string> = rs.strSplit(text, rs.lent(b4.v));
 		const _1453: string | undefined = rs.iterToOption(split7.next());
 		const _1456: string | undefined = rs.iterToOption(split7.nextBack());
-		const args147 = [(f: rs.Formatter) => rs.fmtOption(_1453, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(_1456, f, rs.fmtStr)];
-		Log.note(log, rs.fmtFormat(["split ", args147[0], " ", args147[1]]));
-		const rsplit6: rs.Vec<string> = rs.iterToVec(rs.strRsplit(text, rs.lent(rs.place(() => b4, (value19) => b4 = value19).v)), "next", 8);
-		const n3: rs.usize = rs.iterCount(rs.strSplitn(text, 2, rs.lent(rs.place(() => b4, (value20) => b4 = value20).v)));
-		const last6: string | undefined = rs.iterLast(rs.strRsplitn(text, 3, rs.lent(rs.place(() => b4, (value21) => b4 = value21).v)));
-		const _1480: boolean = b4(120);
-		const args148 = [(f: rs.Formatter) => rs.fmtList(rsplit6.items, f, rs.fmtStr), (f: rs.Formatter) => rs.usizeDisplay(n3, f), (f: rs.Formatter) => rs.fmtOption(last6, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtBool(_1480, f)];
-		Log.note(log, rs.fmtFormat(["rsplit ", args148[0], " ", args148[1], " ", args148[2], " ", args148[3]]));
-		const forward2: string | undefined = rs.iterNth(rs.strSplitTerminator(text, rs.lent(rs.place(() => b4, (value22) => b4 = value22).v)), 3);
-		const back2: string | undefined = rs.iterNth(rs.strRsplitTerminator(text, rs.lent(rs.place(() => b4, (value23) => b4 = value23).v)), 1);
-		const inclusive6: rs.Vec<string> = rs.iterToVec(rs.iterRev(rs.strSplitInclusive(text, rs.lent(rs.place(() => b4, (value24) => b4 = value24).v))), "next", 8);
-		const _1511: boolean = b4(120);
-		const args149 = [(f: rs.Formatter) => rs.fmtOption(forward2, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(back2, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtList(inclusive6.items, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtBool(_1511, f)];
-		Log.note(log, rs.fmtFormat(["terminated ", args149[0], " ", args149[1], " ", args149[2], " ", args149[3]]));
-		const part4 = rs.iterToOption(rs.strMatches(text, rs.lent(rs.place(() => b4, (value25) => b4 = value25).v)).next());
-		Log.note(log, rs.fmtFormat(["matches ", (f: rs.Formatter) => rs.fmtOption(part4, f, rs.fmtStr)]));
-		const last7: string | undefined = rs.iterToOption(rs.strRmatches(text, rs.lent(rs.place(() => b4, (value26) => b4 = value26).v)).next());
-		const indices6: [[rs.usize, string] | undefined, [rs.usize, string] | undefined] = [rs.iterNth(rs.strMatchIndices(text, rs.lent(rs.place(() => b4, (value27) => b4 = value27).v)), 2), rs.iterToOption(rs.strRmatchIndices(text, rs.lent(rs.place(() => b4, (value28) => b4 = value28).v)).next())];
-		const _1559: boolean = b4(120);
-		const args151 = [(f: rs.Formatter) => rs.fmtOption(last7, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(indices6[0], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(indices6[1], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f), (f: rs.Formatter) => rs.fmtBool(_1559, f)];
-		Log.note(log, rs.fmtFormat(["indices ", args151[0], " ", args151[1], " ", args151[2]]));
-		rs.drop(b4);
-		Log.note(log, rs.stringFrom("dropped"));
+		const _1459: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(_1453, f, rs.fmtStr);
+		const args147 = [_1459, (f: rs.Formatter) => rs.fmtOption(_1456, f, rs.fmtStr)];
+		const _1449: rs.String = rs.fmtFormat(["split ", args147[0], " ", args147[1]]);
+		const _1448: rs.String = _1449;
+		Log.note(log, _1448);
+		const _1466: rs.Iter<string> = rs.strRsplit(text, rs.lent(b4.v));
+		const rsplit6: rs.Vec<string> = rs.iterToVec(_1466, "next", 8);
+		const _1469: rs.Iter<string> = rs.strSplitn(text, 2, rs.lent(b4.v));
+		const n3: rs.usize = rs.iterCount(_1469);
+		const _1472: rs.Iter<string> = rs.strRsplitn(text, 3, rs.lent(b4.v));
+		const last6: string | undefined = rs.iterLast(_1472);
+		const _1480: boolean = b4.v(120);
+		const _1487: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rsplit6.items, f, rs.fmtStr);
+		const _1488: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(n3, f);
+		const _1489: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(last6, f, rs.fmtStr);
+		const args148 = [_1487, _1488, _1489, (f: rs.Formatter) => rs.fmtBool(_1480, f)];
+		const _1476: rs.String = rs.fmtFormat(["rsplit ", args148[0], " ", args148[1], " ", args148[2], " ", args148[3]]);
+		const _1475: rs.String = _1476;
+		Log.note(log, _1475);
+		const _1495: rs.Iter<string> = rs.strSplitTerminator(text, rs.lent(b4.v));
+		const forward2: string | undefined = rs.iterNth(_1495, 3);
+		const _1499: rs.Iter<string> = rs.strRsplitTerminator(text, rs.lent(b4.v));
+		const back2: string | undefined = rs.iterNth(_1499, 1);
+		const _1503: rs.Iter<string> = rs.strSplitInclusive(text, rs.lent(b4.v));
+		const _1502: rs.Iter<string> = rs.iterRev(_1503);
+		const inclusive6: rs.Vec<string> = rs.iterToVec(_1502, "next", 8);
+		const _1511: boolean = b4.v(120);
+		const _1518: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(forward2, f, rs.fmtStr);
+		const _1519: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(back2, f, rs.fmtStr);
+		const _1520: rs.Fmt = (f: rs.Formatter) => rs.fmtList(inclusive6.items, f, rs.fmtStr);
+		const args149 = [_1518, _1519, _1520, (f: rs.Formatter) => rs.fmtBool(_1511, f)];
+		const _1507: rs.String = rs.fmtFormat(["terminated ", args149[0], " ", args149[1], " ", args149[2], " ", args149[3]]);
+		const _1506: rs.String = _1507;
+		Log.note(log, _1506);
+		const matched6: rs.Iter<string> = rs.strMatches(text, rs.lent(b4.v));
+		const part4 = rs.iterToOption(matched6.next());
+		const args150 = [(f: rs.Formatter) => rs.fmtOption(part4, f, rs.fmtStr)];
+		const _1528: rs.String = rs.fmtFormat(["matches ", args150[0]]);
+		const _1527: rs.String = _1528;
+		Log.note(log, _1527);
+		const _1542: rs.Iter<string> = rs.strRmatches(text, rs.lent(b4.v));
+		const last7: string | undefined = rs.iterToOption(_1542.next());
+		const _1547: rs.Iter<[rs.usize, string]> = rs.strMatchIndices(text, rs.lent(b4.v));
+		const _1545: [rs.usize, string] | undefined = rs.iterNth(_1547, 2);
+		const _1551: rs.Iter<[rs.usize, string]> = rs.strRmatchIndices(text, rs.lent(b4.v));
+		const indices6: [[rs.usize, string] | undefined, [rs.usize, string] | undefined] = [_1545, rs.iterToOption(_1551.next())];
+		const _1559: boolean = b4.v(120);
+		const _1565: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(last7, f, rs.fmtStr);
+		const _1566: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(indices6[0], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f)), (f: rs.Formatter) => rs.fmtOption(indices6[1], f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))], f);
+		const args151 = [_1565, _1566, (f: rs.Formatter) => rs.fmtBool(_1559, f)];
+		const _1555: rs.String = rs.fmtFormat(["indices ", args151[0], " ", args151[1], " ", args151[2]]);
+		const _1554: rs.String = _1555;
+		Log.note(log, _1554);
+		const _1571: (a0: rs.char) => boolean = b4.v;
+		rs.drop(_1571);
+		const _1573: rs.String = rs.stringFrom("dropped");
+		Log.note(log, _1573);
 	} else {
-		const _1578: [Guard.Guard, Guard.Guard, Guard.Guard] = [guard(1), guard(2), guard(3)];
-		const a7: Guard.Guard = _1578[0];
-		const b5: Guard.Guard = _1578[1];
+		const _1579: Guard.Guard = guard(1);
+		const _1582: Guard.Guard = guard(2);
+		const _1578: [Guard.Guard, Guard.Guard, Guard.Guard] = [_1579, _1582, guard(3)];
+		const a7: Guard.Guard = _1579;
+		const b5: Guard.Guard = _1582;
 		const c4: Guard.Guard = _1578[2];
 		const captured = a7;
 		const _1589: (a0: rs.char) => boolean = rs.closure((c6: rs.char): boolean => {
@@ -882,8 +1257,12 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		});
 		const _1597: string = "+";
 		const replaced7: rs.String = rs.dropAfter(_1595, () => rs.strReplacen(text, _1595, _1597, 2));
-		const args137 = [(f: rs.Formatter) => rs.fmtBool(found8, f), (f: rs.Formatter) => rs.fmtOption(at, f, rs.usizeDebug), (f: rs.Formatter) => rs.fmtPad(f, replaced7.v)];
-		Log.note(log, rs.fmtFormat(["contains ", args137[0], " ", args137[1], " ", args137[2]]));
+		const _1607: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(found8, f);
+		const _1608: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(at, f, rs.usizeDebug);
+		const args137 = [_1607, _1608, (f: rs.Formatter) => rs.fmtPad(f, replaced7.v)];
+		const _1600: rs.String = rs.fmtFormat(["contains ", args137[0], " ", args137[1], " ", args137[2]]);
+		const _1599: rs.String = _1600;
+		Log.note(log, _1599);
 		const d3: Guard.Guard = guard(4);
 		const captured6 = (c10: rs.char): boolean => {
 			if (!(c10 === 44)) {
@@ -892,19 +1271,24 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			return true;
 		};
 		const captured7 = d3;
-		const split8: rs.Iter<string> = rs.strSplit(text, rs.closure((c11: rs.char): boolean => {
+		const _1616: (a0: rs.char) => boolean = rs.closure((c11: rs.char): boolean => {
 			if (!captured6(c11)) {
 				return false;
 			}
 			return Guard.id(captured7) > 0;
 		}, (): void => {
 			captured7[Symbol.dispose]();
-		}));
+		});
+		const split8: rs.Iter<string> = rs.strSplit(text, _1616);
 		const _1624: string | undefined = rs.iterToOption(split8.next());
 		const _1627: string | undefined = rs.iterToOption(split8.nextBack());
-		const args138 = [(f: rs.Formatter) => rs.fmtOption(_1624, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(_1627, f, rs.fmtStr)];
-		Log.note(log, rs.fmtFormat(["split ", args138[0], " ", args138[1]]));
-		rs.drop(split8);
+		const _1630: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(_1624, f, rs.fmtStr);
+		const args138 = [_1630, (f: rs.Formatter) => rs.fmtOption(_1627, f, rs.fmtStr)];
+		const _1620: rs.String = rs.fmtFormat(["split ", args138[0], " ", args138[1]]);
+		const _1619: rs.String = _1620;
+		Log.note(log, _1619);
+		const _1635: rs.Iter<string> = split8;
+		rs.drop(_1635);
 		const e3: Guard.Guard = guard(5);
 		const captured8 = (c12: rs.char): boolean => {
 			if (!(c12 === 44)) {
@@ -913,15 +1297,20 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			return true;
 		};
 		const captured9 = e3;
-		const part2 = rs.iterToVec(rs.strRmatchIndices(text, rs.closure((c13: rs.char): boolean => {
+		const _1641: (a0: rs.char) => boolean = rs.closure((c13: rs.char): boolean => {
 			if (!captured8(c13)) {
 				return false;
 			}
 			return Guard.id(captured9) > 0;
 		}, (): void => {
 			captured9[Symbol.dispose]();
-		})), "next", 12);
-		Log.note(log, rs.fmtFormat(["indices ", (f: rs.Formatter) => rs.fmtList(part2.items, f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))]));
+		});
+		const _1640: rs.Iter<[rs.usize, string]> = rs.strRmatchIndices(text, _1641);
+		const part2 = rs.iterToVec(_1640, "next", 12);
+		const args139 = [(f: rs.Formatter) => rs.fmtList(part2.items, f, (value: [rs.usize, string], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.fmtStr(value[1], f)], f))];
+		const _1645: rs.String = rs.fmtFormat(["indices ", args139[0]]);
+		const _1644: rs.String = _1645;
+		Log.note(log, _1644);
 		const f5: Guard.Guard = guard(6);
 		let captured10: rs.i32 = 0;
 		const captured11 = (c14: rs.char): boolean => {
@@ -931,7 +1320,7 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 			return true;
 		};
 		const captured12 = f5;
-		let counted: (a0: rs.char) => boolean = rs.closure((c15: rs.char): boolean => {
+		counted.v = rs.closure((c15: rs.char): boolean => {
 			captured10 = rs.i32Add(captured10, 1);
 			if (captured11(c15)) {
 				if (rs.i32Rem(captured10, 2) === 0) {
@@ -942,12 +1331,20 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		}, (): void => {
 			captured12[Symbol.dispose]();
 		});
-		const found9: [rs.usize | undefined, boolean] = [rs.strFind(text, rs.place(() => counted, (value) => counted = value).v), rs.strContains(text, rs.place(() => counted, (value2) => counted = value2).v)];
-		const parts3: rs.Vec<string> = rs.iterToVec(rs.strSplit(text, rs.lent(rs.place(() => counted, (value3) => counted = value3).v)), "next", 8);
-		const _1672: boolean = counted(120);
-		const args140 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(found9[0], f, rs.usizeDebug), (f: rs.Formatter) => rs.fmtBool(found9[1], f)], f), (f: rs.Formatter) => rs.fmtList(parts3.items, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtBool(_1672, f)];
-		Log.note(log, rs.fmtFormat(["counted ", args140[0], " ", args140[1], " ", args140[2]]));
-		rs.drop(counted);
+		const _1659: rs.usize | undefined = rs.strFind(text, counted.v);
+		const found9: [rs.usize | undefined, boolean] = [_1659, rs.strContains(text, counted.v)];
+		const _1664: rs.Iter<string> = rs.strSplit(text, rs.lent(counted.v));
+		const parts3: rs.Vec<string> = rs.iterToVec(_1664, "next", 8);
+		const _1888: (a0: rs.char) => boolean = counted.v;
+		const _1672: boolean = _1888(120);
+		const _1678: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(found9[0], f, rs.usizeDebug), (f: rs.Formatter) => rs.fmtBool(found9[1], f)], f);
+		const _1679: rs.Fmt = (f: rs.Formatter) => rs.fmtList(parts3.items, f, rs.fmtStr);
+		const args140 = [_1678, _1679, (f: rs.Formatter) => rs.fmtBool(_1672, f)];
+		const _1668: rs.String = rs.fmtFormat(["counted ", args140[0], " ", args140[1], " ", args140[2]]);
+		const _1667: rs.String = _1668;
+		Log.note(log, _1667);
+		const _1684: (a0: rs.char) => boolean = counted.v;
+		rs.drop(_1684);
 		const make = (captured13: rs.i32, captured14: (a0: rs.char) => boolean): (a0: rs.char) => boolean => {
 			return rs.cloning((c17: rs.char): boolean => {
 				captured13 = rs.i32Add(captured13, 1);
@@ -957,19 +1354,26 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 				return captured13 !== 2;
 			}, () => make(captured13, captured14));
 		};
-		const split9: rs.Iter<string> = rs.strSplit(text, make(0, (c16: rs.char): boolean => {
+		const _1686: (a0: rs.char) => boolean = make(0, (c16: rs.char): boolean => {
 			if (!(c16 === 44)) {
 				return c16 === 59;
 			}
 			return true;
-		}));
+		});
+		const split9: rs.Iter<string> = rs.strSplit(text, _1686);
 		const cloned: rs.Iter<string> = split9.clone({ f: rs.closureClone });
 		const part3 = rs.iterToOption(split9.next());
-		Log.note(log, rs.fmtFormat(["first ", (f: rs.Formatter) => rs.fmtOption(part3, f, rs.fmtStr)]));
+		const args141 = [(f: rs.Formatter) => rs.fmtOption(part3, f, rs.fmtStr)];
+		const _1692: rs.String = rs.fmtFormat(["first ", args141[0]]);
+		const _1691: rs.String = _1692;
+		Log.note(log, _1691);
 		const rest2: rs.Vec<string> = rs.iterToVec(cloned, "next", 8);
 		const _1709: string | undefined = rs.iterToOption(split9.next());
-		const args142 = [(f: rs.Formatter) => rs.fmtList(rest2.items, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(_1709, f, rs.fmtStr)];
-		Log.note(log, rs.fmtFormat(["cloned ", args142[0], " ", args142[1]]));
+		const _1713: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rest2.items, f, rs.fmtStr);
+		const args142 = [_1713, (f: rs.Formatter) => rs.fmtOption(_1709, f, rs.fmtStr)];
+		const _1705: rs.String = rs.fmtFormat(["cloned ", args142[0], " ", args142[1]]);
+		const _1704: rs.String = _1705;
+		Log.note(log, _1704);
 		const g3: Guard.Guard = guard(7);
 		const captured15 = (c18: rs.char): boolean => {
 			if (!(c18 === 44)) {
@@ -986,14 +1390,20 @@ export function searched(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		}, (): void => {
 			captured16[Symbol.dispose]();
 		});
-		const parts4: rs.Vec<string> = rs.iterToVec(rs.strRsplit(text, rs.lent(shared)), "next", 8);
+		const _1726: rs.Iter<string> = rs.strRsplit(text, rs.lent(shared));
+		const parts4: rs.Vec<string> = rs.iterToVec(_1726, "next", 8);
 		const p2: (a0: rs.char) => boolean = isSep;
 		const _1736: rs.usize | undefined = rs.strRfind(text, shared);
 		const _1739: rs.usize | undefined = rs.strFind(text, p2);
-		const args143 = [(f: rs.Formatter) => rs.fmtOption(_1736, f, rs.usizeDebug), (f: rs.Formatter) => rs.fmtList(parts4.items, f, rs.fmtStr), (f: rs.Formatter) => rs.fmtOption(_1739, f, rs.usizeDebug)];
-		Log.note(log, rs.fmtFormat(["shared ", args143[0], " ", args143[1], " ", args143[2]]));
+		const _1742: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(_1736, f, rs.usizeDebug);
+		const _1743: rs.Fmt = (f: rs.Formatter) => rs.fmtList(parts4.items, f, rs.fmtStr);
+		const args143 = [_1742, _1743, (f: rs.Formatter) => rs.fmtOption(_1739, f, rs.usizeDebug)];
+		const _1732: rs.String = rs.fmtFormat(["shared ", args143[0], " ", args143[1], " ", args143[2]]);
+		const _1731: rs.String = _1732;
+		Log.note(log, _1731);
 		rs.drop(shared);
-		Log.note(log, rs.stringFrom("dropped"));
+		const _1749: rs.String = rs.stringFrom("dropped");
+		Log.note(log, _1749);
 	}
 }
 

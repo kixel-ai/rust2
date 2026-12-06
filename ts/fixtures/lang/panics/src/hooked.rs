@@ -587,3 +587,15 @@ pub fn tokio_stock(_kind: u8, data: &[u8], out: &mut Vec<u8>) {
 		}
 	}
 }
+
+/// Fixed-capacity overflow and invalid removals report their respective panic sites.
+pub fn fixed_panics(kind: u8, _: &[u8], out: &mut Vec<u8>) {
+	hook();
+	let mut text = arrayvec::ArrayString::<3>::new();
+	text.push_str("é");
+	match kind % 3 {
+		0 => text.push_str("é"),
+		1 => out.push(text.remove(1) as u8),
+		_ => out.push(text.remove(2) as u8),
+	}
+}

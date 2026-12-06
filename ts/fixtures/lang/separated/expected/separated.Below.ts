@@ -20,15 +20,18 @@ export class Below {
 }
 
 export function test(self: Below, b: rs.u8): boolean {
-	const _6: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log);
+	const _9: rs.RefCell<rs.ByteVec> = self.log;
+	const _6: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_9);
 	rs.byteVecPush(_6.value, b);
 	rs.refMutRelease(_6);
 	return (b as rs.u16) < self.bound;
 }
 
 export function drop$ops_Drop(self: Below): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log);
-	rs.byteVecPush(_5.value, self.tag);
+	const _7: rs.RefCell<rs.ByteVec> = self.log;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_7);
+	const _6: rs.u8 = self.tag;
+	rs.byteVecPush(_5.value, _6);
 	rs.refMutRelease(_5);
 }
 

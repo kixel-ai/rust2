@@ -6,19 +6,24 @@ import type * as Any from "./core/any.Any.ts";
 
 /** Over early-bound lifetimes, which its signature takes as arguments too. */
 export function larger$dyns_Shape(self: Tri, other: rs.u32): rs.u32 {
-	return rs.max(area$dyns_Shape(self), other);
+	const _3: rs.u32 = area$dyns_Shape(self);
+	const _4: rs.u32 = other;
+	return rs.max(_3, _4);
 }
 
 /** Writes through a `&mut` to a number, which is an `rs.Place`. */
 export function tally$dyns_Shape(self: Tri, sum: rs.Place<rs.u32>): void {
-	sum.v = rs.u32WrappingAdd(sum.v, area$dyns_Shape(self));
+	const _4: rs.u32 = sum.v;
+	const _5: rs.u32 = area$dyns_Shape(self);
+	sum.v = rs.u32WrappingAdd(_4, _5);
 }
 
 export function fmt$fmt_Debug(self: Tri, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "Flat") {
 		return rs.fmtWriteStr(f, "Flat");
 	}
-	return rs.fmtDebugFields(f, "Tall", [(f: rs.Formatter) => rs.u8Debug(self._0, f)]);
+	const _7: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self._0, f);
+	return rs.fmtDebugFields(f, "Tall", [_7]);
 }
 
 /** An enum, which JS copies, so `&mut self` reaches it through a place. */
@@ -28,7 +33,8 @@ export function area$dyns_Shape(self: Tri): rs.u32 {
 	if (self.tag === "Flat") {
 		return 0;
 	}
-	return rs.u32Mul(self._0 as rs.u32, 3);
+	const _5: rs.u8 = self._0;
+	return rs.u32Mul(_5 as rs.u32, 3);
 }
 
 export function grow$dyns_Shape(self: rs.Place<Tri>, by: rs.u8): void {
@@ -40,7 +46,8 @@ export function grow$dyns_Shape(self: rs.Place<Tri>, by: rs.u8): void {
 			_3 = { tag: "Flat" } as Tri;
 		}
 	} else {
-		_3 = { tag: "Tall", _0: rs.u8WrappingAdd(self.v._0, by) } as Tri;
+		const h: rs.u8 = self.v._0;
+		_3 = { tag: "Tall", _0: rs.u8WrappingAdd(h, by) } as Tri;
 	}
 	self.v = _3;
 }
@@ -51,11 +58,14 @@ export function sides$dyns_Shape(_self: Tri): rs.u8 {
 }
 
 export function intoArea$dyns_Shape(self: Tri): rs.u32 {
-	return rs.u32WrappingMul(area$dyns_Shape(self), 2);
+	const _2: rs.u32 = area$dyns_Shape(self);
+	return rs.u32WrappingMul(_2, 2);
 }
 
 export function label$dyns_Named(self: Tri): rs.String {
-	return rs.fmtFormat(["tri ", (f: rs.Formatter) => fmt$fmt_Debug(self, f)]);
+	const args3 = [(f: rs.Formatter) => fmt$fmt_Debug(self, f)];
+	const _2: rs.String = rs.fmtFormat(["tri ", args3[0]]);
+	return _2;
 }
 
 export function asAny$dyns_Erased(self: Tri): Any.Any {
@@ -71,18 +81,23 @@ export function asAnyMut$dyns_Erased(self: rs.Place<Tri>): Any.Any {
  * takes in each form a reference may be.
  */
 export function apply$dyns_Scaled_String(self: Tri, f: (a0: rs.String) => rs.String, x: rs.String): rs.String {
-	return f(scale$dyns_Scaled_String(self, x));
+	const _5: rs.String = scale$dyns_Scaled_String(self, x);
+	return f(_5);
 }
 
 export function scale$dyns_Scaled_String(self: Tri, by: rs.String): rs.String {
-	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, by.v), (f: rs.Formatter) => fmt$fmt_Debug(self, f)];
-	return rs.fmtFormat([args3[0], args3[1]]);
+	const _9: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, by.v);
+	const args3 = [_9, (f: rs.Formatter) => fmt$fmt_Debug(self, f)];
+	const _3: rs.String = rs.fmtFormat([args3[0], args3[1]]);
+	return _3;
 }
 
 /** Writes through a `&mut` to the argument, an `rs.Place` for a number. */
 export function bump$dyns_Scaled_String(self: Tri, at: rs.String): void {
 	const _8: rs.u32 = area$dyns_Shape(self);
-	rs.stringPushStr(at, rs.fmtToString((f: rs.Formatter) => rs.u32Display(_8, f), 0).v);
+	const _6: rs.String = rs.fmtToString((f: rs.Formatter) => rs.u32Display(_8, f), 0);
+	const _4: string = _6.v;
+	rs.stringPushStr(at, _4);
 }
 
 /**
@@ -90,7 +105,8 @@ export function bump$dyns_Scaled_String(self: Tri, at: rs.String): void {
  * form a reference may be.
  */
 export function pick$dyns_Scaled_String(_self: Tri, a: rs.String, b: rs.String): rs.String {
-	if (!(a.len >= b.len)) {
+	const _5: rs.usize = a.len;
+	if (!(_5 >= b.len)) {
 		return b;
 	}
 	return a;

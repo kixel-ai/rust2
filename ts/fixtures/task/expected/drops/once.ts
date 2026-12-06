@@ -2,7 +2,7 @@
 
 import * as rs from "../rs.ts";
 import { drop$Option_drops_Held as lib_drop$Option_drops_Held, drop$Result_unit_Option_model_Guard as lib_drop$Result_unit_Option_model_Guard, drop$Result_unit_drops_Held as lib_drop$Result_unit_drops_Held, drop$Result_unit_model_Guard as lib_drop$Result_unit_model_Guard } from "../lib.ts";
-import { mapOr$1re20rq as option_mapOr$1re20rq } from "../core/option.ts";
+import { mapOr$0e5znzj as option_mapOr$0e5znzj, mapOr$1re20rq as option_mapOr$1re20rq } from "../core/option.ts";
 import * as Cached from "../drops/once.Cached.ts";
 import type * as Held from "../drops.Held.ts";
 import * as Log from "../log.Log.ts";
@@ -11,69 +11,102 @@ import * as Guard from "../model.Guard.ts";
 /** Run scenario `arg % 6`: what each cell drops, where Rust drops it, and in Rust's order. */
 export function run(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 	const guard: (a0: rs.u32) => Guard.Guard = (n: rs.u32): Guard.Guard => {
-		return Guard.new(rs.u32Add(id, n), Log.clone$Clone(log));
+		const _3: rs.u32 = rs.u32Add(id, n);
+		const _64: Log.Log = Log.clone$Clone(log);
+		return Guard.new(_3, _64);
 	};
 	const _6: rs.u8 = rs.u8Rem(arg, 6);
 	if (_6 === 0) {
 		const cell: rs.OnceCell<Guard.Guard> = new rs.OnceCell(undefined);
 		const _19: Guard.Guard = guard(1);
 		const _17: rs.Result<undefined, Guard.Guard> = rs.onceSet(cell, _19);
-		const part13 = _17.ok;
-		const _11: rs.String = rs.fmtFormat(["set ", (f: rs.Formatter) => rs.fmtBool(part13, f)]);
+		const part9 = _17.ok;
+		const args50 = [(f: rs.Formatter) => rs.fmtBool(part9, f)];
+		const _11: rs.String = rs.fmtFormat(["set ", args50[0]]);
 		lib_drop$Result_unit_model_Guard(_17);
-		Log.note(log, _11);
+		const _10: rs.String = _11;
+		Log.note(log, _10);
 		const _28: Guard.Guard = guard(2);
 		const refused: rs.Result<undefined, Guard.Guard> = rs.onceSet(cell, _28);
-		const part14 = !refused.ok;
-		Log.note(log, rs.fmtFormat(["refused ", (f: rs.Formatter) => rs.fmtBool(part14, f)]));
+		const part10 = !refused.ok;
+		const args51 = [(f: rs.Formatter) => rs.fmtBool(part10, f)];
+		const _33: rs.String = rs.fmtFormat(["refused ", args51[0]]);
+		const _32: rs.String = _33;
+		Log.note(log, _32);
 		lib_drop$Result_unit_model_Guard(refused);
-		const part15 = option_mapOr$1re20rq(cell.v, 0, (g2: Guard.Guard): rs.u32 => {
+		const _51: Guard.Guard | undefined = cell.v;
+		const _53: (a0: Guard.Guard) => rs.u32 = (g2: Guard.Guard): rs.u32 => {
 			return rs.u32Sub(Guard.id(g2), id);
-		});
-		Log.note(log, rs.fmtFormat(["held ", (f: rs.Formatter) => rs.u32Display(part15, f)]));
-		cell[Symbol.dispose]();
-		const lock: rs.OnceLock<Held.Held> = new rs.OnceLock({ tag: "Two", _0: guard(3), _1: guard(4) } as Held.Held);
+		};
+		const part11 = option_mapOr$1re20rq(_51, 0, _53);
+		const args52 = [(f: rs.Formatter) => rs.u32Display(part11, f)];
+		const _46: rs.String = rs.fmtFormat(["held ", args52[0]]);
+		const _45: rs.String = _46;
+		Log.note(log, _45);
+		const _60: rs.OnceCell<Guard.Guard> = cell;
+		_60[Symbol.dispose]();
+		const _63: Guard.Guard = guard(3);
+		const _62 = { tag: "Two", _0: _63, _1: guard(4) } as Held.Held;
+		const lock: rs.OnceLock<Held.Held> = new rs.OnceLock(_62);
 		const _71 = { tag: "One", _0: guard(5) } as Held.Held;
 		lib_drop$Result_unit_drops_Held(rs.onceSet(lock, _71));
-		const part16 = lock.v !== undefined;
-		Log.note(log, rs.fmtFormat(["kept ", (f: rs.Formatter) => rs.fmtBool(part16, f)]));
+		const _83: Held.Held | undefined = lock.v;
+		const arg5 = _83 !== undefined;
+		const args53 = [(f: rs.Formatter) => rs.fmtBool(arg5, f)];
+		const _77: rs.String = rs.fmtFormat(["kept ", args53[0]]);
+		const _76: rs.String = _77;
+		Log.note(log, _76);
 		lib_drop$Option_drops_Held(lock.v);
 	} else if (_6 === 1) {
 		const cell2: rs.OnceLock<Guard.Guard> = new rs.OnceLock(undefined);
 		const captured3 = guard(11);
 		const captured4 = guard;
-		const part11 = rs.u32Sub(Guard.id(rs.onceGetOrInit(cell2, rs.closure((): Guard.Guard => {
+		const _95: () => Guard.Guard = rs.closure((): Guard.Guard => {
 			Guard.note(captured3, "init");
 			const _05: Guard.Guard = captured4(12);
 			captured3[Symbol.dispose]();
 			return _05;
 		}, (): void => {
 			captured3[Symbol.dispose]();
-		}), rs.drop)), id);
-		Log.note(log, rs.fmtFormat(["made ", (f: rs.Formatter) => rs.u32Display(part11, f)]));
+		});
+		const made: Guard.Guard = rs.onceGetOrInit(cell2, _95, rs.drop);
+		const part7 = rs.u32Sub(Guard.id(made), id);
+		const args47 = [(f: rs.Formatter) => rs.u32Display(part7, f)];
+		const _98: rs.String = rs.fmtFormat(["made ", args47[0]]);
+		const _97: rs.String = _98;
+		Log.note(log, _97);
 		const captured5 = guard(13);
 		const captured6 = guard;
-		const part12 = rs.u32Sub(Guard.id(rs.onceGetOrInit(cell2, rs.closure((): Guard.Guard => {
+		const _114: () => Guard.Guard = rs.closure((): Guard.Guard => {
 			Guard.note(captured5, "init");
 			const _06: Guard.Guard = captured6(14);
 			captured5[Symbol.dispose]();
 			return _06;
 		}, (): void => {
 			captured5[Symbol.dispose]();
-		}), rs.drop)), id);
-		Log.note(log, rs.fmtFormat(["kept ", (f: rs.Formatter) => rs.u32Display(part12, f)]));
+		});
+		const kept: Guard.Guard = rs.onceGetOrInit(cell2, _114, rs.drop);
+		const part8 = rs.u32Sub(Guard.id(kept), id);
+		const args48 = [(f: rs.Formatter) => rs.u32Display(part8, f)];
+		const _117: rs.String = rs.fmtFormat(["kept ", args48[0]]);
+		const _116: rs.String = _117;
+		Log.note(log, _116);
 		const other: rs.OnceCell<Held.Held> = new rs.OnceCell(undefined);
 		const captured7 = guard(15);
 		const captured8 = guard;
-		rs.onceGetOrInit(other, rs.closure((): Held.Held => {
-			return { tag: "Two", _0: captured7, _1: captured8(16) } as Held.Held;
+		const _134: () => Held.Held = rs.closure((): Held.Held => {
+			const _26: Guard.Guard = captured7;
+			return { tag: "Two", _0: _26, _1: captured8(16) } as Held.Held;
 		}, (): void => {
 			captured7[Symbol.dispose]();
-		}), rs.drop);
-		lib_drop$Option_drops_Held(other.v);
+		});
+		rs.onceGetOrInit(other, _134, rs.drop);
+		const _136: rs.OnceCell<Held.Held> = other;
+		lib_drop$Option_drops_Held(_136.v);
 		const fresh: rs.OnceCell<Guard.Guard> = new rs.OnceCell(undefined);
-		const _140: [Guard.Guard, Guard.Guard] = [guard(17), guard(18)];
-		const first: Guard.Guard = _140[0];
+		const _141: Guard.Guard = guard(17);
+		const _140: [Guard.Guard, Guard.Guard] = [_141, guard(18)];
+		const first: Guard.Guard = _141;
 		const second: Guard.Guard = _140[1];
 		const captured9 = first;
 		const captured10 = guard;
@@ -91,92 +124,148 @@ export function run(log: Log.Log, id: rs.u32, arg: rs.u8): void {
 		}, (): void => {
 			captured11[Symbol.dispose]();
 		});
-		const made2: rs.u32 = rs.u32Sub(Guard.id(rs.onceGetOrInit(fresh, rs.once(first2), rs.drop)), id);
-		const _160: rs.u32 = rs.u32Sub(Guard.id(rs.onceGetOrInit(fresh, rs.once(second2), rs.drop)), id);
-		const args49 = [(f: rs.Formatter) => rs.u32Display(made2, f), (f: rs.Formatter) => rs.u32Display(_160, f)];
-		Log.note(log, rs.fmtFormat(["by ref ", args49[0], " ", args49[1]]));
+		const _151: Guard.Guard = rs.onceGetOrInit(fresh, rs.once(first2), rs.drop);
+		const made2: rs.u32 = rs.u32Sub(Guard.id(_151), id);
+		const _162: Guard.Guard = rs.onceGetOrInit(fresh, rs.once(second2), rs.drop);
+		const _160: rs.u32 = rs.u32Sub(Guard.id(_162), id);
+		const _167: rs.Fmt = (f: rs.Formatter) => rs.u32Display(made2, f);
+		const args49 = [_167, (f: rs.Formatter) => rs.u32Display(_160, f)];
+		const _156: rs.String = rs.fmtFormat(["by ref ", args49[0], " ", args49[1]]);
+		const _155: rs.String = _156;
+		Log.note(log, _155);
 		fresh[Symbol.dispose]();
 		cell2[Symbol.dispose]();
 	} else if (_6 === 2) {
-		const cell3: rs.OnceCell<Guard.Guard> = new rs.OnceCell(guard(21));
+		const _172: Guard.Guard = guard(21);
+		const cell3: rs.OnceCell<Guard.Guard> = new rs.OnceCell(_172);
 		const taken: Guard.Guard | undefined = rs.onceTake(cell3);
-		const part8 = taken !== undefined;
-		Log.note(log, rs.fmtFormat(["taken ", (f: rs.Formatter) => rs.fmtBool(part8, f)]));
+		const part4 = taken !== undefined;
+		const args44 = [(f: rs.Formatter) => rs.fmtBool(part4, f)];
+		const _179: rs.String = rs.fmtFormat(["taken ", args44[0]]);
+		const _178: rs.String = _179;
+		Log.note(log, _178);
 		rs.drop(taken);
 		const _198: Guard.Guard | undefined = rs.onceTake(cell3);
-		const part9 = _198 === undefined;
-		const _192: rs.String = rs.fmtFormat(["empty ", (f: rs.Formatter) => rs.fmtBool(part9, f)]);
+		const part5 = _198 === undefined;
+		const args45 = [(f: rs.Formatter) => rs.fmtBool(part5, f)];
+		const _192: rs.String = rs.fmtFormat(["empty ", args45[0]]);
 		rs.drop(_198);
-		Log.note(log, _192);
+		const _191: rs.String = _192;
+		Log.note(log, _191);
 		const _206: Guard.Guard = guard(22);
 		lib_drop$Result_unit_model_Guard(rs.onceSet(cell3, _206));
-		rs.drop(new rs.OnceLock(guard(23)).v);
-		const part10 = option_mapOr$1re20rq(cell3.v, 0, (g: Guard.Guard): rs.u32 => {
+		const _210: Guard.Guard = guard(23);
+		const lock2: rs.OnceLock<Guard.Guard> = new rs.OnceLock(_210);
+		const _214: Guard.Guard | undefined = lock2.v;
+		rs.drop(_214);
+		const _223: rs.OnceCell<Guard.Guard> = cell3;
+		const _222: Guard.Guard | undefined = _223.v;
+		const _224: (a0: Guard.Guard) => rs.u32 = (g: Guard.Guard): rs.u32 => {
 			const _04: rs.u32 = rs.u32Sub(Guard.id(g), id);
 			g[Symbol.dispose]();
 			return _04;
-		});
-		Log.note(log, rs.fmtFormat(["inner ", (f: rs.Formatter) => rs.u32Display(part10, f)]));
+		};
+		const part6 = option_mapOr$0e5znzj(_222, 0, _224);
+		const args46 = [(f: rs.Formatter) => rs.u32Display(part6, f)];
+		const _217: rs.String = rs.fmtFormat(["inner ", args46[0]]);
+		const _216: rs.String = _217;
+		Log.note(log, _216);
 	} else if (_6 === 3) {
 		const cell4: rs.OnceCell<Guard.Guard> = new rs.OnceCell(undefined);
 		const owned3: Guard.Guard = guard(31);
 		const captured = guard;
 		const captured2 = owned3;
-		rs.onceGetOrInit(cell4, rs.closure((): Guard.Guard => {
-			lib_drop$Result_unit_model_Guard(rs.onceSet(cell4, captured(32)));
+		const _237: () => Guard.Guard = rs.closure((): Guard.Guard => {
+			const _36: Guard.Guard = captured(32);
+			lib_drop$Result_unit_model_Guard(rs.onceSet(cell4, _36));
 			Guard.note(captured2, "init");
 			const _03: Guard.Guard = captured(33);
 			captured2[Symbol.dispose]();
 			return _03;
 		}, (): void => {
 			captured2[Symbol.dispose]();
-		}), rs.drop);
+		});
+		rs.onceGetOrInit(cell4, _237, rs.drop);
 		cell4[Symbol.dispose]();
 	} else if (_6 === 4) {
-		const shared: rs.Arc<Cached.Cached> = new rs.Arc(new Cached.Cached(new rs.OnceLock(undefined), guard(61)));
+		const _240: rs.OnceLock<Held.Held> = new rs.OnceLock(undefined);
+		const _239: Cached.Cached = new Cached.Cached(_240, guard(61));
+		const shared: rs.Arc<Cached.Cached> = new rs.Arc(_239);
 		const other2: rs.Arc<Cached.Cached> = rs.arcClone(shared);
-		rs.onceGetOrInit(shared.value.sweep, (): Held.Held => {
+		const _248: Cached.Cached = shared.value;
+		const _250: () => Held.Held = (): Held.Held => {
 			return { tag: "One", _0: guard(62) } as Held.Held;
-		});
+		};
+		rs.onceGetOrInit(_248.sweep, _250);
 		shared[Symbol.dispose]();
-		const part6 = other2.value.sweep.v !== undefined;
-		Log.note(log, rs.fmtFormat(["swept ", (f: rs.Formatter) => rs.fmtBool(part6, f)]));
+		const _263: Cached.Cached = other2.value;
+		const _261: Held.Held | undefined = _263.sweep.v;
+		const arg4 = _261 !== undefined;
+		const args42 = [(f: rs.Formatter) => rs.fmtBool(arg4, f)];
+		const _255: rs.String = rs.fmtFormat(["swept ", args42[0]]);
+		const _254: rs.String = _255;
+		Log.note(log, _254);
 		other2[Symbol.dispose]();
 		const v: rs.Vec<rs.OnceCell<Guard.Guard>> = new rs.Vec();
-		const _274: rs.OnceCell<Guard.Guard> = new rs.OnceCell(guard(63));
+		const _275: Guard.Guard = guard(63);
+		const _274: rs.OnceCell<Guard.Guard> = new rs.OnceCell(_275);
 		v.items.push(_274);
 		const _280: rs.OnceCell<Guard.Guard> = new rs.OnceCell(undefined);
 		v.items.push(_280);
-		const _283: rs.OnceCell<Guard.Guard> = new rs.OnceCell(guard(64));
+		const _284: Guard.Guard = guard(64);
+		const _283: rs.OnceCell<Guard.Guard> = new rs.OnceCell(_284);
 		v.items.push(_283);
 		const cells: rs.Vec<rs.OnceCell<Guard.Guard>> = v;
-		const part7 = cells.items.length;
-		Log.note(log, rs.fmtFormat(["cells ", (f: rs.Formatter) => rs.usizeDisplay(part7, f)]));
+		const part3 = cells.items.length;
+		const args43 = [(f: rs.Formatter) => rs.usizeDisplay(part3, f)];
+		const _289: rs.String = rs.fmtFormat(["cells ", args43[0]]);
+		const _288: rs.String = _289;
+		Log.note(log, _288);
 		rs.dropVec(cells);
-		rs.drop(new rs.OnceLock(guard(65)));
+		const _302: Guard.Guard = guard(65);
+		const maybe: rs.OnceLock<Guard.Guard> | undefined = new rs.OnceLock(_302);
+		rs.drop(maybe);
 	} else {
 		const cell5: rs.OnceCell<Guard.Guard | undefined, rs.None> = new rs.OnceCell(rs.None);
 		const _315: rs.Result<undefined, Guard.Guard | undefined> = rs.onceSet(cell5, undefined as Guard.Guard | undefined, rs.None);
 		const part = _315.ok;
-		const _309: rs.String = rs.fmtFormat(["none ", (f: rs.Formatter) => rs.fmtBool(part, f)]);
+		const args37 = [(f: rs.Formatter) => rs.fmtBool(part, f)];
+		const _309: rs.String = rs.fmtFormat(["none ", args37[0]]);
 		lib_drop$Result_unit_Option_model_Guard(_315);
-		Log.note(log, _309);
+		const _308: rs.String = _309;
+		Log.note(log, _308);
 		const _332: Guard.Guard | undefined = guard(71);
 		const _330: rs.Result<undefined, Guard.Guard | undefined> = rs.onceSet(cell5, _332, rs.None);
 		const part2 = !_330.ok;
-		const _324: rs.String = rs.fmtFormat(["full ", (f: rs.Formatter) => rs.fmtBool(part2, f)]);
+		const args38 = [(f: rs.Formatter) => rs.fmtBool(part2, f)];
+		const _324: rs.String = rs.fmtFormat(["full ", args38[0]]);
 		lib_drop$Result_unit_Option_model_Guard(_330);
-		Log.note(log, _324);
+		const _323: rs.String = _324;
+		Log.note(log, _323);
 		const unit: rs.OnceLock<undefined, rs.None> = new rs.OnceLock(rs.None);
-		const part3 = rs.onceSet(unit, undefined, rs.None).ok;
-		Log.note(log, rs.fmtFormat(["unit ", (f: rs.Formatter) => rs.fmtBool(part3, f)]));
-		const part4 = !rs.onceSet(unit, undefined, rs.None).ok;
-		Log.note(log, rs.fmtFormat(["again ", (f: rs.Formatter) => rs.fmtBool(part4, f)]));
-		const part5 = cell5.v !== rs.None;
-		Log.note(log, rs.fmtFormat(["got ", (f: rs.Formatter) => rs.fmtBool(part5, f)]));
+		const _349: rs.Result<undefined, undefined> = rs.onceSet(unit, undefined, rs.None);
+		const args39 = [(f: rs.Formatter) => rs.fmtBool(_349.ok, f)];
+		const _343: rs.String = rs.fmtFormat(["unit ", args39[0]]);
+		const _342: rs.String = _343;
+		Log.note(log, _342);
+		const _363: rs.Result<undefined, undefined> = rs.onceSet(unit, undefined, rs.None);
+		const arg2 = !_363.ok;
+		const args40 = [(f: rs.Formatter) => rs.fmtBool(arg2, f)];
+		const _357: rs.String = rs.fmtFormat(["again ", args40[0]]);
+		const _356: rs.String = _357;
+		Log.note(log, _356);
+		const _377: Guard.Guard | undefined | rs.None = cell5.v;
+		const arg3 = _377 !== rs.None;
+		const args41 = [(f: rs.Formatter) => rs.fmtBool(arg3, f)];
+		const _371: rs.String = rs.fmtFormat(["got ", args41[0]]);
+		const _370: rs.String = _371;
+		Log.note(log, _370);
 		cell5[Symbol.dispose]();
 	}
-	Log.note(log, rs.fmtFormat(["d", (f: rs.Formatter) => rs.u32Display(id, f), " cells done"]));
+	const args54 = [(f: rs.Formatter) => rs.u32Display(id, f)];
+	const _385: rs.String = rs.fmtFormat(["d", args54[0], " cells done"]);
+	const _384: rs.String = _385;
+	Log.note(log, _384);
 }
 
 //# sourceMappingURL=once.ts.map

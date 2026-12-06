@@ -11,7 +11,10 @@ export interface Gaps {
 }
 
 export function next$iter_Iterator(self: Gaps): rs.u8 | undefined | rs.Done {
-	const _3: rs.u8 | undefined = rs.byteSliceGet(new rs.ByteSlice(self.dataData, self.dataStart, self.dataLen), self.at);
+	const _12: rs.ByteSlice = new rs.ByteSlice(self.dataData, self.dataStart, self.dataLen);
+	const _5: rs.usize = self.at;
+	const _4: rs.u8 | undefined = rs.byteSliceGet(_12, _5);
+	const _3: rs.u8 | undefined = _4;
 	if (_3 !== undefined) {
 		const b: rs.u8 = _3;
 		self.at = rs.usizeAdd(self.at, 1);

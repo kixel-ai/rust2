@@ -6,15 +6,16 @@ import * as Held from "./boxes.Held.ts";
 import * as Logged from "./boxes.Logged.ts";
 import type * as Owner from "./boxes.Owner.ts";
 import { then$0apfzgv } from "./core/bool.ts";
-import { unwrapOr$1iemzn8 as option_unwrapOr$1iemzn8, unwrapOr$1szdyfq as option_unwrapOr$1szdyfq, unwrapOr$1b5hww3 as option_unwrapOr$1b5hww3, unwrapOr$1fr498u as option_unwrapOr$1fr498u, mapOr$14runhi as option_mapOr$14runhi, asDeref$0r30y86 as option_asDeref$0r30y86, asDeref$0w8at8i as option_asDeref$0w8at8i, asDeref$13yyv6y as option_asDeref$13yyv6y, flatten$1s0exy3 as option_flatten$1s0exy3 } from "./core/option.ts";
-import { map$0v9s95z as result_map$0v9s95z, asDeref$15ue8vz as result_asDeref$15ue8vz, asDeref$1qd1pp0 as result_asDeref$1qd1pp0, unwrapOr$1n4fvf5 as result_unwrapOr$1n4fvf5, copied$1m63478 } from "./core/result.ts";
+import { unwrapOr$1iemzn8 as option_unwrapOr$1iemzn8, unwrapOr$1szdyfq as option_unwrapOr$1szdyfq, unwrapOr$1b5hww3 as option_unwrapOr$1b5hww3, unwrapOr$1fr498u as option_unwrapOr$1fr498u, mapOr$0p0isgh as option_mapOr$0p0isgh, asDeref$0461ar2 as option_asDeref$0461ar2, asDeref$0o2duw4 as option_asDeref$0o2duw4, asDeref$1rv4jli as option_asDeref$1rv4jli, flatten$1s0exy3 as option_flatten$1s0exy3 } from "./core/option.ts";
+import { map$0tosd1k as result_map$0tosd1k, asDeref$1v7jijj as result_asDeref$1v7jijj, asDeref$0l498rd as result_asDeref$0l498rd, unwrapOr$1n4fvf5 as result_unwrapOr$1n4fvf5, copied$1m63478 } from "./core/result.ts";
 import { put, text } from "./harness.ts";
 
 /** Puts what was logged since the last flush, after a marker. */
 export function flush(log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
 	rs.byteVecPush(out, 253);
 	const _8: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
-	rs.iterExtendBytes(out, rs.byteVecDrain(_8.value, undefined), "fold", true);
+	const _5: rs.Iter<rs.u8> = rs.byteVecDrain(_8.value, undefined);
+	rs.iterExtendBytes(out, _5, "fold", true);
 	rs.refMutRelease(_8);
 }
 
@@ -63,23 +64,29 @@ export function bytes(b: rs.ByteSlice, out: rs.ByteVec): void {
 /** Puts `b`'s length and each `u16`'s bytes. */
 export function wides(b: rs.Slice<rs.u16>, out: rs.ByteVec): void {
 	rs.byteVecPush(out, b.length & 0xff);
-	for (const _8 of rs.sliceItems(b)) {
-		rs.iterExtendBytes(out, rs.iterSlice(rs.u16ToBeBytes(_8).reverse()), undefined, true);
+	const iterS: rs.u16[] = rs.sliceItems(b);
+	for (const _14 of iterS) {
+		const _13: Uint8Array = rs.u16ToBeBytes(_14).reverse();
+		rs.iterExtendBytes(out, rs.iterSlice(_13), undefined, true);
 	}
 }
 
 /** Puts the ids of `b`. */
 export function ids(b: rs.Slice<Logged.Logged>, out: rs.ByteVec): void {
 	rs.byteVecPush(out, b.length & 0xff);
-	rs.iterExtendBytes(out, rs.iterMap(rs.iterSlice(rs.sliceItems(b)), (l: Logged.Logged): rs.u8 => {
+	const _8: rs.Iter<Logged.Logged> = rs.iterSlice(rs.sliceItems(b));
+	const _7: rs.Iter<rs.u8> = rs.iterMap(_8, (l: Logged.Logged): rs.u8 => {
 		return l.id;
-	}), undefined, true);
+	});
+	rs.iterExtendBytes(out, _7, undefined, true);
 }
 
 /** Writes through `DerefMut` of a boxed slice of bytes. */
 export function scramble(b: rs.Place<rs.ByteSlice>): void {
-	rs.byteSliceView(b.v).reverse();
-	const _4: rs.Place<rs.u8> | undefined = rs.sliceFirstMut(b.v);
+	const _34: rs.ByteSlice = b.v;
+	rs.byteSliceView(_34).reverse();
+	const _35: rs.ByteSlice = b.v;
+	const _4: rs.Place<rs.u8> | undefined = rs.sliceFirstMut(_35);
 	if (_4 !== undefined) {
 		_4.v = _4.v ^ 255;
 	}
@@ -89,9 +96,12 @@ export function scramble(b: rs.Place<rs.ByteSlice>): void {
 	const iterE: number = _36.start + _36.length;
 	while (iterI < iterE) {
 		const _12: number = iterI++;
-		iterS[_12] = rs.u8WrappingAdd(iterS[_12], 1);
+		const _17: rs.u8 = iterS[_12];
+		iterS[_12] = rs.u8WrappingAdd(_17, 1);
 	}
-	rs.iterForEach(rs.byteSliceChunksExact(b.v, 2), (c: rs.ByteSlice): undefined => {
+	const _37: rs.ByteSlice = b.v;
+	const _19: rs.Iter<rs.ByteSlice> = rs.byteSliceChunksExact(_37, 2);
+	rs.iterForEach(_19, (c: rs.ByteSlice): undefined => {
 		rs.byteSliceSwap(c, 0, 1);
 	});
 	const n: rs.usize = b.v.length;
@@ -100,7 +110,9 @@ export function scramble(b: rs.Place<rs.ByteSlice>): void {
 		rs.idx(b.v, _24);
 		const _40: rs.ByteSlice = b.v;
 		_40.data[_40.start + _24] = 66;
-		rs.byteSliceCopyFromSlice(rs.byteSliceRange(b.v, 0, 2), rs.byteSliceFrom(Uint8Array.of(7, 8)));
+		const _41: rs.ByteSlice = b.v;
+		const _29: rs.ByteSlice = rs.byteSliceRange(_41, 0, 2);
+		rs.byteSliceCopyFromSlice(_29, rs.byteSliceFrom(Uint8Array.of(7, 8)));
 	}
 }
 
@@ -121,125 +133,203 @@ export function set$u8(slot: rs.Place<rs.ByteSlice>, value: rs.ByteSlice): void 
 }
 
 export function boxes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
-	const data2: rs.ByteSlice = rs.byteSliceRange(data, 0, rs.usizeRem(kind >> 3 as rs.usize, rs.usizeAdd(data.length, 1)));
+	const fromRef: rs.Place<rs.ByteSlice> = { v: undefined as never };
+	const fromVec: rs.Place<rs.ByteSlice> = { v: undefined as never };
+	const boxed: rs.Place<rs.ByteSlice> = { v: undefined as never };
+	const fromArray: rs.Place<rs.ByteSlice> = { v: undefined as never };
+	const cloned: rs.Place<rs.ByteSlice> = { v: undefined as never };
+	const slot: rs.Place<rs.ByteSlice> = { v: undefined as never };
+	const other: rs.Place<rs.ByteSlice> = { v: undefined as never };
+	const slot2: rs.Place<rs.Slice<rs.u16>> = { v: undefined as never };
+	const collected3: rs.Place<rs.Slice<Logged.Logged>> = { v: undefined as never };
+	const _8: rs.u8 = kind >> 3;
+	const part = rs.usizeRem(_8 as rs.usize, rs.usizeAdd(data.length, 1));
+	const data2: rs.ByteSlice = rs.byteSliceRange(data, 0, part);
 	const _15: rs.u8 = rs.u8Rem(kind, 6);
 	if (_15 === 0) {
 		const source: rs.ByteVec = rs.byteSliceToByteVec(data2);
-		let fromRef: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(data2));
-		scramble(rs.place(() => fromRef, (value3) => fromRef = value3));
-		bytes(fromRef, out);
-		const fromMut: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(rs.byteSliceRange(rs.byteVecSlice(source), 0)));
+		fromRef.v = rs.byteSliceFrom(rs.byteSliceToArray(data2));
+		scramble(fromRef);
+		const _720: rs.ByteSlice = fromRef.v;
+		bytes(_720, out);
+		const slice = rs.byteVecSlice(source);
+		const _25: rs.ByteSlice = rs.byteSliceRange(slice, 0);
+		const fromMut: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(_25));
 		rs.byteSliceView(fromMut).sort();
-		bytes(fromMut, out);
-		bytes(rs.byteVecSlice(source), out);
-		bytes(rs.byteSliceFrom(rs.byteSliceToArray(data2)), out);
+		const _721: rs.ByteSlice = fromMut;
+		bytes(_721, out);
+		const _33: rs.ByteSlice = rs.byteVecSlice(source);
+		bytes(_33, out);
+		const _722: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(data2));
+		bytes(_722, out);
 		const spare: rs.ByteVec = rs.byteVecWithCapacity(64);
 		rs.byteVecExtendFromSlice(spare, data2);
-		let fromVec: rs.ByteSlice = rs.byteVecSlice(spare);
-		scramble(rs.place(() => fromVec, (value4) => fromVec = value4));
-		bytes(fromVec, out);
-		let boxed: rs.ByteSlice = rs.byteVecSlice(rs.byteVecFrom(rs.byteVecView(source)));
-		scramble(rs.place(() => boxed, (value5) => boxed = value5));
-		bytes(boxed, out);
-		const array: Uint8Array = Uint8Array.of(option_unwrapOr$1fr498u(rs.byteSliceFirst(data2), 1), 2, 3, 4);
-		let fromArray: rs.ByteSlice = rs.byteSliceFrom(copy$array_u8(array));
-		scramble(rs.place(() => fromArray, (value6) => fromArray = value6));
-		bytes(fromArray, out);
-		bytes(rs.byteSliceFrom(array), out);
+		const _43: rs.ByteVec = spare;
+		fromVec.v = rs.byteVecSlice(_43);
+		scramble(fromVec);
+		const _723: rs.ByteSlice = fromVec.v;
+		bytes(_723, out);
+		const _50: rs.ByteVec = rs.byteVecFrom(rs.byteVecView(source));
+		boxed.v = rs.byteVecSlice(_50);
+		scramble(boxed);
+		const _724: rs.ByteSlice = boxed.v;
+		bytes(_724, out);
+		const _60: rs.u8 | undefined = rs.byteSliceFirst(data2);
+		const _59: rs.u8 | undefined = _60;
+		const array: Uint8Array = Uint8Array.of(option_unwrapOr$1fr498u(_59, 1), 2, 3, 4);
+		fromArray.v = rs.byteSliceFrom(copy$array_u8(array));
+		scramble(fromArray);
+		const _725: rs.ByteSlice = fromArray.v;
+		bytes(_725, out);
+		const _68: rs.ByteSlice = rs.byteSliceFrom(array);
+		bytes(_68, out);
 		const coerced: rs.ByteSlice = rs.byteSliceFrom(copy$array_u8(array));
 		rs.idx(coerced, 0);
-		coerced.data[coerced.start] = 9;
-		bytes(coerced, out);
-		bytes(rs.byteSliceFrom(array), out);
-		const collected: rs.ByteSlice = rs.byteVecSlice(rs.iterToByteVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(data2)), (_27: rs.u8): rs.u8 => {
+		coerced.data[coerced.start + 0] = 9;
+		const _726: rs.ByteSlice = coerced;
+		bytes(_726, out);
+		const _79: rs.ByteSlice = rs.byteSliceFrom(array);
+		bytes(_79, out);
+		const _83: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data2));
+		const _82: rs.Iter<rs.u8> = rs.iterMap(_83, (_27: rs.u8): rs.u8 => {
 			return _27 ^ 85;
-		}), undefined, true));
-		bytes(collected, out);
-		let cloned: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(collected));
-		scramble(rs.place(() => cloned, (value7) => cloned = value7));
-		bytes(cloned, out);
-		bytes(collected, out);
+		});
+		const collected: rs.ByteSlice = rs.byteVecSlice(rs.iterToByteVec(_82, undefined, true));
+		const _727: rs.ByteSlice = collected;
+		bytes(_727, out);
+		cloned.v = rs.byteSliceFrom(rs.byteSliceToArray(collected));
+		scramble(cloned);
+		const _728: rs.ByteSlice = cloned.v;
+		bytes(_728, out);
+		const _729: rs.ByteSlice = collected;
+		bytes(_729, out);
 		const empty: rs.ByteSlice = rs.byteSliceFrom(new Uint8Array(0));
-		bytes(empty, out);
-		bytes(rs.byteSliceFrom(rs.byteSliceToArray(empty)), out);
-		bytes(rs.byteVecSlice(rs.byteCowIntoOwned(data2)), out);
-		bytes(rs.byteVecSlice(rs.byteCowIntoOwned(rs.byteSliceToByteVec(data2))), out);
-		const v: rs.ByteVec = rs.byteSliceToByteVec(fromRef);
+		const _730: rs.ByteSlice = empty;
+		bytes(_730, out);
+		const _731: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(empty));
+		bytes(_731, out);
+		const _732: rs.ByteSlice = rs.byteVecSlice(rs.byteCowIntoOwned(data2));
+		bytes(_732, out);
+		const _112: rs.ByteCow = rs.byteSliceToByteVec(data2);
+		const _733: rs.ByteSlice = rs.byteVecSlice(rs.byteCowIntoOwned(_112));
+		bytes(_733, out);
+		const _118: rs.ByteSlice = fromRef.v;
+		const v: rs.ByteVec = rs.byteSliceToByteVec(_118);
 		rs.byteVecPush(v, 238);
-		rs.byteVecExtendFromSlice(v, fromVec);
-		bytes(rs.byteVecSlice(v), out);
-		bytes(rs.byteVecSlice(rs.byteSliceToByteVec(cloned)), out);
-		let slot: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(data2));
+		const _734: rs.ByteSlice = fromVec.v;
+		rs.byteVecExtendFromSlice(v, _734);
+		const _126: rs.ByteSlice = rs.byteVecSlice(v);
+		bytes(_126, out);
+		const _129: rs.ByteSlice = cloned.v;
+		const v2: rs.ByteVec = rs.byteSliceToByteVec(_129);
+		const _131: rs.ByteSlice = rs.byteVecSlice(v2);
+		bytes(_131, out);
+		slot.v = rs.byteSliceFrom(rs.byteSliceToArray(data2));
 		const _136: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(1, 2, 3));
-		set$u8(rs.place(() => slot, (value8) => slot = value8), _136);
-		bytes(slot, out);
+		set$u8(slot, _136);
+		const _735: rs.ByteSlice = slot.v;
+		bytes(_735, out);
 		const _143: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(data2));
-		const old2 = slot;
-		slot = _143;
-		bytes(old2, out);
-		const taken2 = slot;
-		slot = rs.byteSliceFrom(new Uint8Array(0));
-		bytes(taken2, out);
-		bytes(slot, out);
-		let other: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(9));
-		const swapped = slot;
-		slot = other;
-		other = swapped;
-		bytes(slot, out);
-		bytes(other, out);
+		const old2 = slot.v;
+		slot.v = _143;
+		const _736: rs.ByteSlice = old2;
+		bytes(_736, out);
+		const taken2 = slot.v;
+		slot.v = rs.byteSliceFrom(new Uint8Array(0));
+		const _737: rs.ByteSlice = taken2;
+		bytes(_737, out);
+		const _738: rs.ByteSlice = slot.v;
+		bytes(_738, out);
+		other.v = rs.byteSliceFrom(Uint8Array.of(9));
+		const swapped = slot.v;
+		slot.v = other.v;
+		other.v = swapped;
+		const _739: rs.ByteSlice = slot.v;
+		bytes(_739, out);
+		const _740: rs.ByteSlice = other.v;
+		bytes(_740, out);
 		let sum: rs.u8 = 0;
-		const iter: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(boxed));
+		const _168: rs.ByteSlice = boxed.v;
+		const iter: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_168));
 		while (true) {
 			const _170: rs.u8 | rs.Done = iter.next();
 			if (_170 === rs.DONE) {
 				break;
 			}
-			sum = rs.u8WrappingAdd(sum, _170);
+			const x: rs.u8 = _170;
+			sum = rs.u8WrappingAdd(sum, x);
 		}
 		rs.byteVecPush(out, sum);
 	} else if (_15 === 1) {
 		const a: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(data2));
-		const b: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(rs.byteSliceRange(data2, 0, rs.usizeDiv(data2.length, 2))));
-		rs.byteVecPush(out, rs.eqBytes(a, b) ? 1 : 0);
-		rs.byteVecPush(out, !rs.eqBytes(a, b) ? 1 : 0);
-		rs.byteVecPush(out, rs.cmpBytes(a, b) === -1 ? 1 : 0);
+		const part2 = rs.usizeDiv(data2.length, 2);
+		const half: rs.ByteSlice = rs.byteSliceRange(data2, 0, part2);
+		const b: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(half));
+		const _187: boolean = rs.eqBytes(a, b);
+		const _186: rs.u8 = _187 ? 1 : 0;
+		rs.byteVecPush(out, _186);
+		const _192: boolean = !rs.eqBytes(a, b);
+		const _191: rs.u8 = _192 ? 1 : 0;
+		rs.byteVecPush(out, _191);
+		const _197: boolean = rs.cmpBytes(a, b) === -1;
+		const _196: rs.u8 = _197 ? 1 : 0;
+		rs.byteVecPush(out, _196);
 		const order = rs.cmpBytes(a, b);
-		rs.byteVecPush(out, order !== undefined && order >= 0 ? 1 : 0);
-		rs.byteVecPush(out, rs.cmpBytes(a, b) & 0xff);
-		rs.byteVecPush(out, option_mapOr$14runhi(rs.cmpBytes(b, a), 9, (o: rs.Ordering): rs.u8 => {
+		const _202: boolean = order !== undefined && order >= 0;
+		const _201: rs.u8 = _202 ? 1 : 0;
+		rs.byteVecPush(out, _201);
+		const _206: rs.u8 = rs.cmpBytes(a, b) & 0xff;
+		rs.byteVecPush(out, _206);
+		const _213: rs.Ordering | undefined = rs.cmpBytes(b, a);
+		const _212: rs.u8 = option_mapOr$0p0isgh(_213, 9, (o: rs.Ordering): rs.u8 => {
 			return o & 0xff;
-		}));
-		rs.byteVecPush(out, rs.byteSliceEq(a, data2) ? 1 : 0);
+		});
+		rs.byteVecPush(out, _212);
+		const _218: boolean = rs.byteSliceEq(a, data2);
+		const _217: rs.u8 = _218 ? 1 : 0;
+		rs.byteVecPush(out, _217);
 		const _223: rs.u64 = hash$boxed_Box_slice_u8(a);
 		const _225: rs.u64 = hash$slice_u8(data2);
-		rs.byteVecPush(out, (typeof _223 === "number" && typeof _225 === "number" ? _223 === _225 : rs.u64Eq(_223, _225)) ? 1 : 0);
-		rs.iterExtendBytes(out, rs.iterSlice(rs.u64ToBeBytes(hash$boxed_Box_slice_u8(b)).reverse()), undefined, true);
-		rs.byteVecPush(out, a.length & 0xff);
-		rs.byteVecPush(out, a.length === 0 ? 1 : 0);
-		const s5 = rs.byteSliceView(a);
-		let front4 = 0;
-		let back6 = s5.length;
-		let acc: rs.u8 = 0;
-		while (!(front4 >= back6)) {
-			acc = rs.u8WrappingAdd(acc, s5[front4++]);
-		}
-		rs.byteVecPush(out, acc);
-		rs.byteVecPush(out, rs.byteSliceView(a).includes(0) ? 1 : 0);
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(rs.byteSliceFirst(a), 170));
+		const _222: boolean = typeof _223 === "number" && typeof _225 === "number" ? _223 === _225 : rs.u64Eq(_223, _225);
+		const _221: rs.u8 = _222 ? 1 : 0;
+		rs.byteVecPush(out, _221);
+		const _228: rs.u64 = hash$boxed_Box_slice_u8(b);
+		const _227: Uint8Array = rs.u64ToBeBytes(_228).reverse();
+		rs.iterExtendBytes(out, rs.iterSlice(_227), undefined, true);
+		const _231: rs.u8 = a.length & 0xff;
+		rs.byteVecPush(out, _231);
+		const _236: boolean = a.length === 0;
+		const _235: rs.u8 = _236 ? 1 : 0;
+		rs.byteVecPush(out, _235);
+		const _241: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(a));
+		const _240: rs.Iter<rs.u8> = _241;
+		const _239: rs.u8 = rs.iterFold(_240, 0, (a0: rs.u8, a1: rs.u8): rs.u8 => {
+			return rs.u8WrappingAdd(a0, a1);
+		});
+		rs.byteVecPush(out, _239);
+		const _244: rs.u8 = rs.byteSliceView(a).includes(0) ? 1 : 0;
+		rs.byteVecPush(out, _244);
+		const _251: rs.u8 | undefined = rs.byteSliceFirst(a);
+		const _250: rs.u8 | undefined = _251;
+		const _249: rs.u8 = option_unwrapOr$1fr498u(_250, 170);
+		rs.byteVecPush(out, _249);
 		const _261: rs.ByteSlice = rs.byteSliceFrom(new Uint8Array(0));
-		const args9 = [(f: rs.Formatter) => rs.fmtList(rs.byteSliceView(a), f, rs.u8Debug), (f: rs.Formatter) => rs.fmtList(rs.byteSliceView(b), f, rs.u8Debug), (f: rs.Formatter) => rs.fmtList(rs.byteSliceView(_261), f, rs.u8Debug)];
-		put(out, rs.fmtFormat([args9[0], "|", args9[1], "|", args9[2]]).v);
+		const _265: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteSliceView(a), f, rs.u8Debug);
+		const _266: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteSliceView(b), f, rs.u8Debug);
+		const args9 = [_265, _266, (f: rs.Formatter) => rs.fmtList(rs.byteSliceView(_261), f, rs.u8Debug)];
+		const _257: rs.String = rs.fmtFormat([args9[0], "|", args9[1], "|", args9[2]]);
+		const _256: rs.String = _257;
+		const _254: string = _256.v;
+		put(out, _254);
 	} else if (_15 === 2) {
-		const s4 = rs.byteSliceView(data2);
-		let front3 = 0;
-		let back5 = s4.length;
-		const v7: rs.Vec<rs.u16> = rs.vecWithCapacity(back5 - front3, 2);
-		while (!(front3 >= back5)) {
-			const x5 = s4[front3++];
-			v7.items.push(rs.u16Mul(x5 as rs.u16, 257));
-		}
-		const wide: rs.Vec<rs.u16> = v7;
-		const fromRef2: rs.Slice<rs.u16> = rs.sliceFrom(wide.items.slice());
+		const _272: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data2));
+		const _271: rs.Iter<rs.u16> = rs.iterMap(_272, (_24: rs.u8): rs.u16 => {
+			const x2: rs.u8 = _24;
+			return rs.u16Mul(x2 as rs.u16, 257);
+		});
+		const wide: rs.Vec<rs.u16> = rs.iterToVec(_271, undefined, 2, true);
+		const _274: rs.Slice<rs.u16> = rs.sliceFrom(wide.items);
+		const fromRef2: rs.Slice<rs.u16> = rs.sliceFrom(rs.sliceToArray(_274));
 		rs.sliceReverse(fromRef2);
 		const iterS: rs.u16[] = fromRef2.data;
 		let iterI: number = fromRef2.start;
@@ -248,134 +338,193 @@ export function boxes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			const _282: number = iterI++;
 			iterS[_282] = iterS[_282] ^ 3855;
 		}
-		wides(fromRef2, out);
-		wides(rs.sliceFrom(wide.items), out);
-		const fromVec2: rs.Slice<rs.u16> = rs.sliceFrom(rs.vecFrom(wide.items.slice()).items);
+		const _744: rs.Slice<rs.u16> = fromRef2;
+		wides(_744, out);
+		const _290: rs.Slice<rs.u16> = rs.sliceFrom(wide.items);
+		wides(_290, out);
+		const _293: rs.Vec<rs.u16> = rs.vecFrom(wide.items.slice());
+		const fromVec2: rs.Slice<rs.u16> = rs.sliceFrom(_293.items);
 		const _295: rs.Place<rs.u16> | undefined = rs.sliceLastMut(fromVec2);
 		if (_295 !== undefined) {
 			_295.v = 48879;
 		}
-		wides(fromVec2, out);
+		const _745: rs.Slice<rs.u16> = fromVec2;
+		wides(_745, out);
 		const array2: rs.u16[] = [1, 2, 768];
 		const fromArray2: rs.Slice<rs.u16> = rs.sliceFrom(copy$array_u16(array2));
 		rs.idx(fromArray2, 2);
 		fromArray2.data[fromArray2.start + 2] = 7;
-		wides(fromArray2, out);
-		wides(rs.sliceFrom(array2), out);
-		const collected2: rs.Slice<rs.u16> = rs.sliceFrom(rs.iterToVec(rs.iterMap(rs.iterSlice(wide.items), (_26: rs.u16): rs.u16 => {
-			return rs.intRotateLeft(_26, 3, 16, false);
-		}), undefined, 2, true).items);
+		const _746: rs.Slice<rs.u16> = fromArray2;
+		wides(_746, out);
+		const _311: rs.Slice<rs.u16> = rs.sliceFrom(array2);
+		wides(_311, out);
+		const _316: rs.Slice<rs.u16> = rs.sliceFrom(wide.items);
+		const _315: rs.Iter<rs.u16> = rs.iterSlice(rs.sliceItems(_316));
+		const _314: rs.Iter<rs.u16> = rs.iterMap(_315, (_26: rs.u16): rs.u16 => {
+			const x3: rs.u16 = _26;
+			return rs.intRotateLeft(x3, 3, 16, false);
+		});
+		const collected2: rs.Slice<rs.u16> = rs.sliceFrom(rs.iterToVec(_314, undefined, 2, true).items);
 		const cloned2: rs.Slice<rs.u16> = rs.sliceFrom(rs.sliceToArray(collected2));
 		rs.sliceSortUnstable(cloned2, rs.lt, 2, true, true);
-		wides(cloned2, out);
-		wides(collected2, out);
-		wides(rs.sliceFrom([]), out);
-		rs.byteVecPush(out, rs.eqSlice(rs.same)(collected2, cloned2) ? 1 : 0);
-		rs.byteVecPush(out, rs.cmpSlice(rs.cmp)(collected2, cloned2) & 0xff);
+		const _747: rs.Slice<rs.u16> = cloned2;
+		wides(_747, out);
+		const _748: rs.Slice<rs.u16> = collected2;
+		wides(_748, out);
+		const _749: rs.Slice<rs.u16> = rs.sliceFrom([]);
+		wides(_749, out);
+		const _334: boolean = rs.eqSlice(rs.same)(collected2, cloned2);
+		const _333: rs.u8 = _334 ? 1 : 0;
+		rs.byteVecPush(out, _333);
+		const _338: rs.u8 = rs.cmpSlice(rs.cmp)(collected2, cloned2) & 0xff;
+		rs.byteVecPush(out, _338);
 		const _346: rs.u64 = hash$boxed_Box_slice_u16(collected2);
-		const _348: rs.u64 = hash$slice_u16(collected2);
-		rs.byteVecPush(out, (typeof _346 === "number" && typeof _348 === "number" ? _346 === _348 : rs.u64Eq(_346, _348)) ? 1 : 0);
-		put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtList(rs.sliceItems(collected2), f, rs.u16Debug)]).v);
+		const _349: rs.Slice<rs.u16> = collected2;
+		const _348: rs.u64 = hash$slice_u16(_349);
+		const _345: boolean = typeof _346 === "number" && typeof _348 === "number" ? _346 === _348 : rs.u64Eq(_346, _348);
+		const _344: rs.u8 = _345 ? 1 : 0;
+		rs.byteVecPush(out, _344);
+		const args8 = [(f: rs.Formatter) => rs.fmtList(rs.sliceItems(collected2), f, rs.u16Debug)];
+		const _355: rs.String = rs.fmtFormat([args8[0]]);
+		const _354: rs.String = _355;
+		const _352: string = _354.v;
+		put(out, _352);
 		const v3: rs.Vec<rs.u16> = rs.vecFrom(rs.sliceItems(fromVec2));
 		v3.items.push(5);
-		wides(rs.sliceFrom(v3.items), out);
-		let slot2: rs.Slice<rs.u16> = fromArray2;
+		const _367: rs.Slice<rs.u16> = rs.sliceFrom(v3.items);
+		wides(_367, out);
+		slot2.v = fromArray2;
 		const _372: rs.Slice<rs.u16> = rs.sliceFrom(rs.sliceToArray(collected2));
-		set$u16(rs.place(() => slot2, (value2) => slot2 = value2), _372);
-		wides(slot2, out);
-		const taken = slot2;
-		slot2 = rs.sliceFrom([]);
-		wides(taken, out);
-		const it: rs.Iter<rs.u16> = rs.iterSlice(wide.items);
-		rs.iterExtendBytes(out, rs.iterSlice(rs.u16ToBeBytes(option_unwrapOr$1szdyfq(rs.iterToOption(it.nextBack()), 0)).reverse()), undefined, true);
-		rs.byteVecPush(out, it.len() & 0xff);
-		rs.iterExtendBytes(out, rs.iterMap(it, (x7: rs.u16): rs.u8 => {
-			return x7 & 0xff;
-		}), undefined, true);
+		set$u16(slot2, _372);
+		const _751: rs.Slice<rs.u16> = slot2.v;
+		wides(_751, out);
+		const taken = slot2.v;
+		slot2.v = rs.sliceFrom([]);
+		const _752: rs.Slice<rs.u16> = taken;
+		wides(_752, out);
+		const _383: rs.Slice<rs.u16> = rs.sliceFrom(wide.items);
+		const it: rs.Iter<rs.u16> = rs.iterSlice(rs.sliceItems(_383));
+		const _387: rs.u16 | undefined = rs.iterToOption(it.nextBack());
+		const _386: rs.u16 = option_unwrapOr$1szdyfq(_387, 0);
+		const _385: Uint8Array = rs.u16ToBeBytes(_386).reverse();
+		rs.iterExtendBytes(out, rs.iterSlice(_385), undefined, true);
+		const _390: rs.u8 = it.len() & 0xff;
+		rs.byteVecPush(out, _390);
+		const _395: rs.Iter<rs.u16> = it;
+		const _394: rs.Iter<rs.u8> = rs.iterMap(_395, (x4: rs.u16): rs.u8 => {
+			return x4 & 0xff;
+		});
+		rs.iterExtendBytes(out, _394, undefined, true);
 	} else if (_15 === 3) {
-		const log: rs.Arc<rs.RefCell<rs.ByteVec>> = new rs.Arc(new rs.RefCell(new rs.ByteVec()));
+		const _398: rs.ByteVec = new rs.ByteVec();
+		const _397: rs.RefCell<rs.ByteVec> = new rs.RefCell(_398);
+		const log: rs.Arc<rs.RefCell<rs.ByteVec>> = new rs.Arc(_397);
 		const logged: (a0: rs.u8) => Logged.Logged = (id: rs.u8): Logged.Logged => {
 			return new Logged.Logged(id, rs.arcClone(log));
 		};
-		const s3 = rs.byteSliceView(data2);
-		let front2 = 0;
-		let back4 = s3.length;
-		const v6: rs.Vec<Logged.Logged> = rs.vecWithCapacity(back4 - front2, 8);
-		while (!(front2 >= back4)) {
-			const x3 = s3[front2++];
-			const y2: Logged.Logged = logged(x3 & 126);
-			v6.items.push(y2);
-		}
-		const boxed2: rs.Slice<Logged.Logged> = rs.sliceFrom(v6.items);
-		ids(boxed2, out);
+		const _403: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data2));
+		const _404: (a0: rs.u8) => Logged.Logged = (_22: rs.u8): Logged.Logged => {
+			return logged(_22 & 126);
+		};
+		const _402: rs.Iter<Logged.Logged> = rs.iterMap(_403, _404);
+		const items: rs.Vec<Logged.Logged> = rs.iterToVec(_402, undefined, 8, true);
+		const boxed2: rs.Slice<Logged.Logged> = rs.sliceFrom(items.items);
+		const _753: rs.Slice<Logged.Logged> = boxed2;
+		ids(_753, out);
 		const cloned3: rs.Slice<Logged.Logged> = rs.sliceFrom(rs.sliceItems(boxed2).map(Logged.clone$Clone));
-		flush(log.value, out);
+		const _413: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_413, out);
 		rs.dropAll(boxed2);
-		flush(log.value, out);
-		const fromRef3: rs.Slice<Logged.Logged> = rs.sliceFrom(rs.sliceItems(cloned3).map(Logged.clone$Clone));
-		flush(log.value, out);
-		let collected3: rs.Slice<Logged.Logged> = rs.sliceFrom(rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(data2)), (_23: rs.u8): Logged.Logged => {
+		const _417: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_417, out);
+		const _420: rs.Slice<Logged.Logged> = cloned3;
+		const fromRef3: rs.Slice<Logged.Logged> = rs.sliceFrom(rs.sliceItems(_420).map(Logged.clone$Clone));
+		const _423: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_423, out);
+		const _427: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data2));
+		const _428: (a0: rs.u8) => Logged.Logged = (_23: rs.u8): Logged.Logged => {
 			return logged(_23 | 1);
-		}), undefined, 8, true).items);
-		ids(collected3, out);
-		const _433: rs.Slice<Logged.Logged> = rs.sliceFrom([logged(16), logged(18)]);
-		rs.dropAll(collected3);
-		collected3 = _433;
-		flush(log.value, out);
+		};
+		const _426: rs.Iter<Logged.Logged> = rs.iterMap(_427, _428);
+		collected3.v = rs.sliceFrom(rs.iterToVec(_426, undefined, 8, true).items);
+		const _754: rs.Slice<Logged.Logged> = collected3.v;
+		ids(_754, out);
+		const _435: Logged.Logged = logged(16);
+		const _434: Logged.Logged[] = [_435, logged(18)];
+		const _433: rs.Slice<Logged.Logged> = rs.sliceFrom(_434);
+		rs.dropAll(collected3.v);
+		collected3.v = _433;
+		const _442: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_442, out);
 		const _444: Logged.Logged = logged(20);
-		rs.idx(collected3, 0);
-		const _817: rs.Slice<Logged.Logged> = collected3;
-		_817.data[_817.start][Symbol.dispose]();
-		const _818: rs.Slice<Logged.Logged> = collected3;
-		_818.data[_818.start] = _444;
-		flush(log.value, out);
+		rs.idx(collected3.v, 0);
+		const _817: rs.Slice<Logged.Logged> = collected3.v;
+		_817.data[_817.start + 0][Symbol.dispose]();
+		const _818: rs.Slice<Logged.Logged> = collected3.v;
+		_818.data[_818.start + 0] = _444;
+		const _451: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_451, out);
 		const it2: rs.Iter<Logged.Logged> = rs.iterSlice(rs.sliceItems(cloned3), rs.drop);
 		const _454: Logged.Logged | rs.Done = it2.next();
 		if (_454 !== rs.DONE) {
 			const first: Logged.Logged = _454;
-			rs.byteVecPush(out, first.id);
+			const _459: rs.u8 = first.id;
+			rs.byteVecPush(out, _459);
 			first[Symbol.dispose]();
 		}
 		const back: Logged.Logged | undefined = rs.iterToOption(it2.nextBack());
-		flush(log.value, out);
-		rs.drop(it2);
-		flush(log.value, out);
+		const _463: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_463, out);
+		const _466: rs.Iter<Logged.Logged> = it2;
+		rs.drop(_466);
+		const _468: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_468, out);
 		rs.drop(back);
 		const v4: rs.Vec<Logged.Logged> = rs.vecFrom(rs.sliceItems(fromRef3));
-		ids(rs.sliceFrom(v4.items), out);
+		const _473: rs.Slice<Logged.Logged> = rs.sliceFrom(v4.items);
+		ids(_473, out);
 		rs.dropVec(v4);
-		flush(log.value, out);
-		const held: Held.Held = new Held.Held(rs.sliceFrom([logged(32), logged(34)]), logged(36));
-		rs.byteVecPush(out, held.items.length & 0xff);
-		rs.byteVecPush(out, held.last.id);
+		const _477: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_477, out);
+		const _483: Logged.Logged = logged(32);
+		const _482: Logged.Logged[] = [_483, logged(34)];
+		const _480: rs.Slice<Logged.Logged> = rs.sliceFrom(_482);
+		const held: Held.Held = new Held.Held(_480, logged(36));
+		const _493: rs.u8 = held.items.length & 0xff;
+		rs.byteVecPush(out, _493);
+		const _497: rs.u8 = held.last.id;
+		rs.byteVecPush(out, _497);
 		held[Symbol.dispose]();
-		flush(log.value, out);
+		const _500: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_500, out);
 		const empty3: rs.Slice<Logged.Logged> = rs.sliceFrom([]);
 		const _506: rs.Slice<Logged.Logged> = rs.sliceFrom(rs.sliceItems(empty3).map(Logged.clone$Clone));
-		ids(_506, out);
+		const _756: rs.Slice<Logged.Logged> = _506;
+		ids(_756, out);
 		rs.dropAll(_506);
-		set$boxes_Logged(rs.place(() => collected3, (value) => collected3 = value), rs.sliceFrom([logged(48)]));
-		flush(log.value, out);
-		rs.dropAll(collected3);
-		flush(log.value, out);
+		const _509: rs.Place<rs.Slice<Logged.Logged>> = collected3;
+		const _511: Logged.Logged[] = [logged(48)];
+		const _510: rs.Slice<Logged.Logged> = rs.sliceFrom(_511);
+		set$boxes_Logged(_509, _510);
+		const _516: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_516, out);
+		const _519: rs.Slice<Logged.Logged> = collected3.v;
+		rs.dropAll(_519);
+		const _521: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_521, out);
 		rs.dropAll(empty3);
 		log[Symbol.dispose]();
 	} else if (_15 === 4) {
-		const s2 = rs.byteSliceView(data2);
-		let front = 0;
-		let back3 = s2.length;
-		const f = (_2: rs.u8): [rs.u8, rs.u16] => {
+		const _525: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data2));
+		const _524: rs.Iter<[rs.u8, rs.u16]> = rs.iterMap(_525, (_2: rs.u8): [rs.u8, rs.u16] => {
 			const b2: rs.u8 = _2;
 			return [b2, ((b2 as rs.u16) << 4) & 0xffff] as [rs.u8, rs.u16];
-		};
-		const v5: rs.Vec<[rs.u8, rs.u16]> = rs.vecWithCapacity(back3 - front, 4);
-		while (!(front >= back3)) {
-			const y: [rs.u8, rs.u16] = f(s2[front++]);
-			v5.items.push(y);
-		}
-		const pairs: rs.Vec<[rs.u8, rs.u16]> = v5;
-		const boxed3: rs.Slice<[rs.u8, rs.u16]> = rs.sliceFrom(pairs.items.map(copy$tuple2_u8_u16));
-		for (const _533 of rs.sliceItems(boxed3)) {
+		});
+		const pairs: rs.Vec<[rs.u8, rs.u16]> = rs.iterToVec(_524, undefined, 4, true);
+		const _527: rs.Slice<[rs.u8, rs.u16]> = rs.sliceFrom(pairs.items);
+		const boxed3: rs.Slice<[rs.u8, rs.u16]> = rs.sliceFrom(rs.sliceItems(_527).map(copy$tuple2_u8_u16));
+		const iterS2: [rs.u8, rs.u16][] = rs.sliceItems(boxed3);
+		for (const _533 of iterS2) {
 			_533[0] = _533[0] ^ 255;
 		}
 		const _537: [rs.u8, rs.u16] | undefined = rs.sliceFirst(boxed3);
@@ -385,83 +534,138 @@ export function boxes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		const array3: [rs.u8, rs.u16][] = [[1, 2] as [rs.u8, rs.u16], [3, 4] as [rs.u8, rs.u16]];
 		const fromArray3: rs.Slice<[rs.u8, rs.u16]> = rs.sliceFrom(copy$array_tuple2_u8_u16(array3));
 		rs.idx(fromArray3, 0);
-		fromArray3.data[fromArray3.start][0] = 9;
-		const quads: rs.ArraySlice<rs.ByteSlice> = rs.arraySliceFrom(rs.iterToVec(rs.iterMap(rs.byteSliceChunksExact(data2, 2), (c: rs.ByteSlice): Uint8Array => {
+		fromArray3.data[fromArray3.start + 0][0] = 9;
+		const _550: rs.Iter<rs.ByteSlice> = rs.byteSliceChunksExact(data2, 2);
+		const _549: rs.Iter<Uint8Array> = rs.iterMap(_550, (c: rs.ByteSlice): Uint8Array => {
 			rs.idx(c, 0);
-			const _3: rs.u8 = c.data[c.start];
+			const _3: rs.u8 = c.data[c.start + 0];
 			rs.idx(c, 1);
 			return Uint8Array.of(_3, c.data[c.start + 1]);
-		}), undefined, 2, true).items, rs.byteSliceFrom);
-		const quadsV: rs.Vec<Uint8Array> = rs.vecFrom(rs.arraySliceItems(rs.arraySliceFrom(rs.arraySliceItems(quads).map(copy$array_u8), rs.byteSliceFrom)));
-		const _554: rs.ByteSlice | undefined = rs.arraySliceFirst(rs.arraySliceFrom(quadsV.items, rs.byteSliceFrom));
+		});
+		const quads: rs.ArraySlice<rs.ByteSlice> = rs.arraySliceFrom(rs.iterToVec(_549, undefined, 2, true).items, rs.byteSliceFrom);
+		const _552: rs.ArraySlice<rs.ByteSlice> = rs.arraySliceFrom(rs.arraySliceItems(quads).map(copy$array_u8), rs.byteSliceFrom);
+		const quadsV: rs.Vec<Uint8Array> = rs.vecFrom(rs.arraySliceItems(_552));
+		const _555: rs.ArraySlice<rs.ByteSlice> = rs.arraySliceFrom(quadsV.items, rs.byteSliceFrom);
+		const _554: rs.ByteSlice | undefined = rs.arraySliceFirst(_555);
 		if (_554 !== undefined) {
-			_554.data[_554.start] = 119;
+			_554.data[_554.start + 0] = 119;
 		}
-		const iter4: rs.Iter<[rs.u8, rs.u16]> = rs.iterChain(rs.iterChain(rs.iterChain(rs.iterSlice(rs.sliceItems(boxed3)), rs.iterSlice(pairs.items)), rs.iterSlice(rs.sliceItems(fromArray3))), rs.iterSlice(array3));
+		const _565: rs.Iter<[rs.u8, rs.u16]> = rs.iterSlice(rs.sliceItems(boxed3));
+		const _568: rs.Slice<[rs.u8, rs.u16]> = rs.sliceFrom(pairs.items);
+		const _567: rs.Iter<[rs.u8, rs.u16]> = rs.iterSlice(rs.sliceItems(_568));
+		const _564: rs.Iter<[rs.u8, rs.u16]> = rs.iterChain(_565, _567);
+		const _570: rs.Iter<[rs.u8, rs.u16]> = rs.iterSlice(rs.sliceItems(fromArray3));
+		const _563: rs.Iter<[rs.u8, rs.u16]> = rs.iterChain(_564, _570);
+		const _573: rs.Slice<[rs.u8, rs.u16]> = rs.sliceFrom(array3);
+		const _572: rs.Iter<[rs.u8, rs.u16]> = rs.iterSlice(rs.sliceItems(_573));
+		const _562: rs.Iter<[rs.u8, rs.u16]> = rs.iterChain(_563, _572);
+		const iter4: rs.Iter<[rs.u8, rs.u16]> = _562;
 		while (true) {
 			const _576: [rs.u8, rs.u16] | rs.Done = iter4.next();
 			if (_576 === rs.DONE) {
 				break;
 			}
-			rs.byteVecPush(out, _576[0]);
-			rs.iterExtendBytes(out, rs.iterSlice(rs.u16ToBeBytes(_576[1]).reverse()), undefined, true);
+			const _582: rs.u8 = _576[0];
+			rs.byteVecPush(out, _582);
+			const _585: rs.u16 = _576[1];
+			const _584: Uint8Array = rs.u16ToBeBytes(_585).reverse();
+			rs.iterExtendBytes(out, rs.iterSlice(_584), undefined, true);
 		}
-		const iter5: rs.Iter<rs.ByteSlice> = rs.iterChain(rs.arraySliceIter(quads), rs.arraySliceIter(rs.arraySliceFrom(quadsV.items, rs.byteSliceFrom)));
+		const _588: rs.Iter<rs.ByteSlice> = rs.arraySliceIter(quads);
+		const _591: rs.ArraySlice<rs.ByteSlice> = rs.arraySliceFrom(quadsV.items, rs.byteSliceFrom);
+		const _590: rs.Iter<rs.ByteSlice> = rs.arraySliceIter(_591);
+		const _587: rs.Iter<rs.ByteSlice> = rs.iterChain(_588, _590);
+		const iter5: rs.Iter<rs.ByteSlice> = _587;
 		while (true) {
 			const _594: rs.ByteSlice | rs.Done = iter5.next();
 			if (_594 === rs.DONE) {
 				break;
 			}
-			rs.byteVecExtendFromSlice(out, _594);
+			const _599: rs.ByteSlice = _594;
+			rs.byteVecExtendFromSlice(out, _599);
 		}
 		const _603: rs.Slice<[rs.u8, rs.u16]> = boxed3;
 		const _605: rs.Slice<[rs.u8, rs.u16]> = rs.sliceFrom(pairs.items);
-		rs.byteVecPush(out, rs.eqSlice(rs.eqTuple([rs.same, rs.same]))(_603, _605) ? 1 : 0);
-		const p: [rs.u8, rs.u16] = [option_unwrapOr$1fr498u(rs.byteSliceFirst(data2), 5), 6];
+		const _602: boolean = rs.eqSlice(rs.eqTuple([rs.same, rs.same]))(_603, _605);
+		const _601: rs.u8 = _602 ? 1 : 0;
+		rs.byteVecPush(out, _601);
+		const _610: rs.u8 | undefined = rs.byteSliceFirst(data2);
+		const _609: rs.u8 | undefined = _610;
+		const p: [rs.u8, rs.u16] = [option_unwrapOr$1fr498u(_609, 5), 6];
 		const twins: rs.Slice<[rs.u8, rs.u16]> = rs.sliceFrom([copy$tuple2_u8_u16(p), copy$tuple2_u8_u16(p)]);
 		rs.idx(twins, 0);
-		twins.data[twins.start][0] = twins.data[twins.start][0] ^ 1;
+		twins.data[twins.start + 0][0] = twins.data[twins.start + 0][0] ^ 1;
 		const coerced2: rs.Slice<[rs.u8, rs.u16]> = rs.sliceFrom([copy$tuple2_u8_u16(p), copy$tuple2_u8_u16(p)]);
 		rs.idx(coerced2, 1);
 		coerced2.data[coerced2.start + 1][1] = 0;
-		const iter6: rs.Iter<[rs.u8, rs.u16]> = rs.iterChain(rs.iterChain(rs.iterSlice(rs.sliceItems(twins)), rs.iterSlice(rs.sliceItems(coerced2))), rs.iterSlice([p]));
+		const _625: rs.Iter<[rs.u8, rs.u16]> = rs.iterSlice(rs.sliceItems(twins));
+		const _627: rs.Iter<[rs.u8, rs.u16]> = rs.iterSlice(rs.sliceItems(coerced2));
+		const _624: rs.Iter<[rs.u8, rs.u16]> = rs.iterChain(_625, _627);
+		const _629: rs.Iter<[rs.u8, rs.u16]> = rs.iterSlice([copy$tuple2_u8_u16(p)]);
+		const _623: rs.Iter<[rs.u8, rs.u16]> = rs.iterChain(_624, _629);
+		const iter6: rs.Iter<[rs.u8, rs.u16]> = _623;
 		while (true) {
 			const _634: [rs.u8, rs.u16] | rs.Done = iter6.next();
 			if (_634 === rs.DONE) {
 				break;
 			}
-			rs.byteVecPush(out, _634[0]);
-			rs.iterExtendBytes(out, rs.iterSlice(rs.u16ToBeBytes(_634[1]).reverse()), undefined, true);
+			const _640: rs.u8 = _634[0];
+			rs.byteVecPush(out, _640);
+			const _643: rs.u16 = _634[1];
+			const _642: Uint8Array = rs.u16ToBeBytes(_643).reverse();
+			rs.iterExtendBytes(out, rs.iterSlice(_642), undefined, true);
 		}
 	} else {
 		const s: rs.String = text(data2);
-		const fromRef4: string = s.v;
-		const fromString: string = rs.stringClone(s).v;
-		const into2: string = rs.stringClone(s).v;
-		const collected4: string = rs.stringFromChars(rs.iterRev(rs.strChars(s.v))).v;
+		const _646: string = s.v;
+		const fromRef4: string = _646;
+		const _649: rs.String = rs.stringClone(s);
+		const fromString: string = _649.v;
+		const _652: rs.String = rs.stringClone(s);
+		const into2: string = _652.v;
+		const _657: string = s.v;
+		const _656: rs.Iter<rs.char> = rs.strChars(_657);
+		const _655: rs.Iter<rs.char> = rs.iterRev(_656);
+		const collected4: string = rs.stringFromChars(_655).v;
 		const empty4: string = "";
 		put(out, fromRef4);
-		put(out, fromString);
+		const _666: string = fromString;
+		put(out, _666);
 		put(out, into2);
 		put(out, collected4);
 		put(out, empty4);
-		rs.byteVecPush(out, fromRef4 === into2 ? 1 : 0);
-		rs.byteVecPush(out, rs.cmpStr(collected4, fromRef4) & 0xff);
+		const _679: boolean = fromRef4 === into2;
+		const _678: rs.u8 = _679 ? 1 : 0;
+		rs.byteVecPush(out, _678);
+		const _683: rs.u8 = rs.cmpStr(collected4, fromRef4) & 0xff;
+		rs.byteVecPush(out, _683);
 		const _691: rs.u64 = hash$boxed_Box_str(fromRef4);
-		const _693: rs.u64 = hash$str(s.v);
-		rs.byteVecPush(out, (typeof _691 === "number" && typeof _693 === "number" ? _691 === _693 : rs.u64Eq(_691, _693)) ? 1 : 0);
-		const args7 = [(f: rs.Formatter) => rs.fmtPad(f, fromRef4), (f: rs.Formatter) => rs.fmtStr(collected4, f)];
-		put(out, rs.fmtFormat([args7[0], "|", args7[1]]).v);
+		const _694: string = s.v;
+		const _693: rs.u64 = hash$str(_694);
+		const _690: boolean = typeof _691 === "number" && typeof _693 === "number" ? _691 === _693 : rs.u64Eq(_691, _693);
+		const _689: rs.u8 = _690 ? 1 : 0;
+		rs.byteVecPush(out, _689);
+		const _706: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, fromRef4);
+		const args7 = [_706, (f: rs.Formatter) => rs.fmtStr(collected4, f)];
+		const _700: rs.String = rs.fmtFormat([args7[0], "|", args7[1]]);
+		const _699: rs.String = _700;
+		const _697: string = _699.v;
+		put(out, _697);
 		const back2: rs.String = rs.stringFrom(into2);
 		rs.stringPush(back2, 33);
-		put(out, back2.v);
-		put(out, rs.stringFrom(collected4).v);
+		const _714: string = back2.v;
+		put(out, _714);
+		const _719: rs.String = rs.stringFrom(collected4);
+		const _717: string = _719.v;
+		put(out, _717);
 	}
 }
 
 /** Adds `by` to what `x` borrows. */
 export function bump(x: rs.Place<rs.u32>, by: rs.u8): void {
-	x.v = rs.u32WrappingAdd(x.v, by as rs.u32);
+	const _4: rs.u32 = x.v;
+	const _5: rs.u32 = by as rs.u32;
+	x.v = rs.u32WrappingAdd(_4, _5);
 }
 
 /** Writes through a `&mut` to what a `Box<str>` holds, and to a part of it. */
@@ -496,8 +700,10 @@ export function reaimed(a: rs.Place<rs.u32>, b: rs.Place<rs.u32>, by: rs.u8): vo
 		p = rs.place(() => _9.v, (value) => _9.v = value);
 	}
 	r = b;
-	p.v = (p.v ^ by as rs.u32) >>> 0;
-	r.v = rs.u32WrappingAdd(r.v, 1);
+	const _10: rs.u32 = by as rs.u32;
+	p.v = (p.v ^ _10) >>> 0;
+	const _12: rs.u32 = r.v;
+	r.v = rs.u32WrappingAdd(_12, 1);
 }
 
 /** What `&mut Owner` reaches of its boxes, each written by `by`. */
@@ -506,11 +712,15 @@ export function reach(b: Owner.Owner, by: rs.u8): void {
 	if (_3 === 0) {
 		bump(rs.place(() => b.n, (value2) => b.n = value2), by);
 	} else if (_3 === 1) {
-		b.n = (b.n ^ by as rs.u32) >>> 0;
+		const _6: rs.u32 = by as rs.u32;
+		b.n = (b.n ^ _6) >>> 0;
 	} else if (_3 === 2) {
 		bump(rs.place(() => b.nested, (value) => b.nested = value), by);
 	} else {
-		rs.stringPush(b.s, rs.u8Add(97, rs.u8Rem(by, 26)) as rs.char);
+		const _14: rs.String = b.s;
+		const _10: rs.u8 = rs.u8Add(97, rs.u8Rem(by, 26));
+		const _9: rs.char = _10 as rs.char;
+		rs.stringPush(_14, _9);
 	}
 }
 
@@ -521,51 +731,88 @@ export function reach(b: Owner.Owner, by: rs.u8): void {
  * itself.
  */
 export function places(_1: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
-	let n: rs.u32 = 7;
+	const n: rs.Place<rs.u32> = { v: undefined as never };
+	const s: rs.Place<rs.String> = { v: undefined as never };
+	const t: rs.Place<string> = { v: undefined as never };
+	const o: rs.Place<rs.u32 | undefined> = { v: undefined as never };
+	const res: rs.Place<rs.Result<rs.u32, rs.u8>> = { v: undefined as never };
+	const said: rs.Place<rs.Result<rs.String, rs.u8>> = { v: undefined as never };
+	const someWords: rs.Place<rs.Slice<rs.u32> | undefined> = { v: undefined as never };
+	const named: rs.Place<string | undefined> = { v: undefined as never };
+	const deep: rs.Place<rs.u32 | undefined | rs.None> = { v: undefined as never };
+	const tup: rs.Place<rs.Result<[rs.u32, rs.u32], rs.u8>> = { v: undefined as never };
+	const boxedOpt: rs.Place<rs.u32 | undefined> = { v: undefined as never };
+	n.v = 7;
 	const pair: Uint8Array = Uint8Array.of(1, 2);
-	const s: rs.String = rs.stringFrom("b");
-	let t: string = "aBc/D";
-	let nested: rs.u32 = 3;
+	const _8: rs.String = rs.stringFrom("b");
+	s.v = _8;
+	t.v = "aBc/D";
+	const _11: rs.u32 = 3;
+	let nested: rs.u32 = _11;
 	let maybe: rs.u32 | undefined = undefined as rs.u32 | undefined;
-	const held: Owner.Owner = { n: 5, s: rs.stringNew(), nested: 9 };
-	const v: rs.Vec<rs.u32> = rs.vecFrom([1, 2]);
-	let o: rs.u32 | undefined = 4;
-	let res: rs.Result<rs.u32, rs.u8> = rs.Ok(2);
-	let said: rs.Result<rs.String, rs.u8> = rs.Ok(rs.stringFrom("r"));
+	const _15: rs.u32 = 5;
+	const _17: rs.String = rs.stringNew();
+	const _16: rs.String = _17;
+	const _19: rs.u32 = 9;
+	const held: Owner.Owner = { n: _15, s: _16, nested: _19 };
+	const _22: rs.u32 = 1;
+	const _21: rs.u32[] = [_22, 2];
+	const v: rs.Vec<rs.u32> = rs.vecFrom(_21);
+	const _25: rs.u32 = 4;
+	o.v = _25;
+	const _27: rs.u32 = 2;
+	res.v = rs.Ok(_27);
+	const _30: rs.String = rs.stringFrom("r");
+	const _29: rs.String = _30;
+	said.v = rs.Ok(_29);
 	const words: rs.Slice<rs.u32> = rs.sliceFrom([6, 8]);
-	const someWords: rs.Slice<rs.u32> | undefined = rs.sliceFrom([3, 5]);
-	let named: string | undefined = "xY/z";
-	const leaked: rs.Place<rs.u32> = { v: 11 };
-	let deep = 1 as rs.u32 | undefined | rs.None;
-	const tup: rs.Result<[rs.u32, rs.u32], rs.u8> = rs.Ok([1, 2]);
-	let boxedOpt: rs.u32 | undefined = 3;
-	const s2: Uint8Array = rs.byteSliceView(data);
-	let front: number = 0;
-	const back: number = s2.length;
-	let count: number = 0;
-	while (!(front >= back)) {
-		const x = s2[front++];
-		const i: rs.usize = count++;
-		const by: rs.u8 = x;
+	const _34: rs.Slice<rs.u32> = rs.sliceFrom([3, 5]);
+	someWords.v = _34;
+	const _37: string = "xY/z";
+	named.v = _37;
+	const _39: rs.u32 = 11;
+	const leaked: rs.Place<rs.u32> = { v: _39 };
+	const _41: rs.u32 | undefined = 1;
+	deep.v = _41 as rs.u32 | undefined | rs.None;
+	const _44: [rs.u32, rs.u32] = [1, 2];
+	tup.v = rs.Ok(_44);
+	boxedOpt.v = 3;
+	const _50: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _49: rs.Iter<[rs.usize, rs.u8]> = rs.iterEnumerate(_50);
+	const iter: rs.Iter<[rs.usize, rs.u8]> = _49;
+	while (true) {
+		const _52: [rs.usize, rs.u8] | rs.Done = iter.next();
+		if (_52 === rs.DONE) {
+			break;
+		}
+		const i: rs.usize = _52[0];
+		const by: rs.u8 = _52[1];
 		const _58: rs.u8 = rs.u8Rem(by, 26);
 		if (_58 === 0) {
-			const r: rs.Place<rs.u32> = rs.place(() => n, (value27) => n = value27);
-			r.v = rs.u32WrappingMul(r.v, 3);
+			const r: rs.Place<rs.u32> = n;
+			const _62: rs.u32 = r.v;
+			r.v = rs.u32WrappingMul(_62, 3);
 		} else if (_58 === 1) {
-			bump(rs.place(() => n, (value26) => n = value26), by);
+			const _63: rs.Place<rs.u32> = n;
+			bump(_63, by);
 		} else if (_58 === 2) {
-			const _65: rs.Place<rs.u32> = rs.place(() => n, (value24) => n = value24);
-			bump(rs.place(() => _65.v, (value25) => _65.v = value25), by);
+			const _65: rs.Place<rs.u32> = n;
+			bump(rs.place(() => _65.v, (value14) => _65.v = value14), by);
 		} else if (_58 === 3) {
-			const _67: rs.Place<rs.u32> = rs.place(() => n, (value22) => n = value22);
-			bump(rs.place(() => _67.v, (value23) => _67.v = value23), by);
+			const _67: rs.Place<rs.u32> = n;
+			bump(rs.place(() => _67.v, (value13) => _67.v = value13), by);
 		} else if (_58 === 4) {
-			const _69: rs.Place<rs.u32> = rs.place(() => n, (value20) => n = value20);
-			bump(rs.place(() => _69.v, (value21) => _69.v = value21), by);
+			const _69: rs.Place<rs.u32> = n;
+			bump(rs.place(() => _69.v, (value12) => _69.v = value12), by);
 		} else if (_58 === 5) {
-			n = (n ^ by as rs.u32) >>> 0;
+			const _70: rs.u32 = by as rs.u32;
+			n.v = (n.v ^ _70) >>> 0;
 		} else if (_58 === 6) {
-			n = rs.u32WrappingAdd(by as rs.u32, n);
+			const _73: rs.u32 = by as rs.u32;
+			const _74: rs.u32 = n.v;
+			const _72: rs.u32 = rs.u32WrappingAdd(_73, _74);
+			const _71: rs.u32 = _72;
+			n.v = _71;
 		} else if (_58 === 7) {
 			const r2: rs.ByteSlice = rs.byteSliceFrom(pair);
 			const _76: rs.usize = rs.usizeRem(by as rs.usize, 2);
@@ -574,25 +821,35 @@ export function places(_1: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			}
 			r2.data[r2.start + _76] = r2.data[r2.start + _76] ^ by;
 		} else if (_58 === 8) {
-			rs.stringPush(s, rs.u8Add(97, rs.u8Rem(by, 26)) as rs.char);
+			const _377: rs.String = s.v;
+			const _82: rs.u8 = rs.u8Add(97, rs.u8Rem(by, 26));
+			const _81: rs.char = _82 as rs.char;
+			rs.stringPush(_377, _81);
 		} else if (_58 === 9) {
-			rs.stringPushStr(s, "!?");
+			const _376: rs.String = s.v;
+			rs.stringPushStr(_376, "!?");
 		} else if (_58 === 10) {
-			rs.stringInsertStr(s, 0, "<");
+			rs.stringInsertStr(s.v, 0, "<");
 		} else if (_58 === 11) {
-			shout(rs.place(() => t, (value19) => t = value19), by);
+			const _90: rs.Place<string> = t;
+			shout(_90, by);
 		} else if (_58 === 12) {
-			const _92: rs.Place<string> = rs.place(() => t, (value17) => t = value17);
-			shout(rs.place(() => _92.v, (value18) => _92.v = value18), by);
+			const _92: rs.Place<string> = t;
+			shout(rs.place(() => _92.v, (value11) => _92.v = value11), by);
 		} else if (_58 === 13) {
-			const _94: rs.Place<string> = rs.place(() => t, (value16) => t = value16);
+			const _94: rs.Place<string> = t;
 			_94.v = rs.strToAsciiLowercase(_94.v);
 		} else if (_58 === 14) {
-			t = rs.strSlice(s.v, 0);
+			const _374: rs.String = s.v;
+			const _96: string = rs.strSlice(_374.v, 0);
+			const _95: string = _96;
+			t.v = _95;
 		} else if (_58 === 15) {
-			bump(rs.place(() => nested, (value15) => nested = value15), by);
+			bump(rs.place(() => nested, (value10) => nested = value10), by);
 		} else if (_58 === 16) {
-			nested = rs.u32WrappingAdd(nested, by as rs.u32);
+			const _100: rs.u32 = nested;
+			const _101: rs.u32 = by as rs.u32;
+			nested = rs.u32WrappingAdd(_100, _101);
 		} else if (_58 === 17) {
 			const _104: rs.u32 = by as rs.u32;
 			if (maybe === undefined) {
@@ -600,16 +857,19 @@ export function places(_1: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			}
 			maybe = rs.u32Add(maybe as rs.u32, 1);
 			if (maybe !== undefined) {
-				bump(rs.place(() => maybe as rs.u32, (value14) => maybe = value14), by);
+				bump(rs.place<rs.u32>(() => maybe as rs.u32, (value9) => maybe = value9), by);
 			}
 		} else if (_58 === 18) {
 			reach(held, by);
 		} else if (_58 === 19) {
-			const at2 = rs.idx(v.items, rs.usizeRem(by as rs.usize, v.items.length));
+			const _112: rs.usize = by as rs.usize;
+			const at: rs.usize = rs.usizeRem(_112, v.items.length);
+			const at2 = rs.idx(v.items, at);
 			const borrowed2 = v.items;
 			const borrowed3 = at2;
-			bump(rs.place(() => borrowed2[borrowed3], (value13) => borrowed2[borrowed3] = value13), by);
-			const _120: rs.Place<rs.u32> | undefined = rs.sliceLastMut(rs.sliceFrom(v.items));
+			bump(rs.place(() => borrowed2[borrowed3], (value8) => borrowed2[borrowed3] = value8), by);
+			const _121: rs.Slice<rs.u32> = rs.sliceFrom(v.items);
+			const _120: rs.Place<rs.u32> | undefined = rs.sliceLastMut(_121);
 			if (_120 !== undefined) {
 				_120.v = (_120.v ^ 16) >>> 0;
 			}
@@ -618,56 +878,75 @@ export function places(_1: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			let iterI: number = 0;
 			const iterE: number = v.items.length;
 			while (iterI < iterE) {
-				bump(rs.arrayAsPtr(iterS, iterI++), by);
+				const _130: number = iterI++;
+				const borrowed = iterS;
+				bump(rs.arrayAsPtr(borrowed, _130), by);
 			}
-			v.items.push(by as rs.u32);
+			const _139: rs.u32 = by as rs.u32;
+			const _138: rs.u32 = _139;
+			v.items.push(_138);
 		} else if (_58 === 21) {
-			const _140: rs.Place<rs.u32 | undefined> = rs.place(() => o, (value9) => o = value9);
+			const _140: rs.Place<rs.u32 | undefined> = o;
 			if (_140.v !== undefined) {
-				_140.v = rs.u32WrappingAdd(_140.v, by as rs.u32);
+				const _144: rs.u32 = _140.v;
+				const _145: rs.u32 = by as rs.u32;
+				_140.v = rs.u32WrappingAdd(_144, _145);
 			}
-			const _147: rs.Place<rs.u32 | undefined> = rs.place(() => o, (value10) => o = value10);
-			const _146: rs.Place<rs.u32> | undefined = _147.v === undefined ? undefined : rs.place(() => _147.v as rs.u32, (value11) => _147.v = value11);
+			const _147: rs.Place<rs.u32 | undefined> = o;
+			const _146: rs.Place<rs.u32> | undefined = _147.v === undefined ? undefined : rs.place<rs.u32>(() => _147.v as rs.u32, (value7) => _147.v = value7);
 			if (_146 !== undefined) {
 				bump(_146, by);
 			}
 			if (rs.usizeRem(i, 3) === 0) {
-				o = then$0apfzgv(o === undefined, (): rs.u32 => {
-					return by as rs.u32;
-				});
+				const _156: rs.u32 | undefined = o.v;
+				const _155: boolean = _156 === undefined;
+				const _157: () => rs.u32 = (): rs.u32 => {
+					const _3: rs.u8 = by;
+					const _2: rs.u32 = _3 as rs.u32;
+					return _2;
+				};
+				const _154: rs.u32 | undefined = then$0apfzgv(_155, _157);
+				o.v = _154;
 			}
-			if (res.ok) {
-				res = { ok: true, value: rs.u32WrappingMul(res.value, by as rs.u32) };
+			if (res.v.ok) {
+				const _163: rs.u32 = res.v.value;
+				const _164: rs.u32 = by as rs.u32;
+				const _162: rs.u32 = rs.u32WrappingMul(_163, _164);
+				res.v = { ok: true, value: _162 };
 			}
-			const _165: rs.Place<rs.Result<rs.String, rs.u8>> = rs.place(() => said, (value12) => said = value12);
+			const _165: rs.Place<rs.Result<rs.String, rs.u8>> = said;
 			if (_165.v.ok) {
-				rs.stringPush(_165.v.value, rs.u8Add(97, rs.u8Rem(by, 26)) as rs.char);
+				const _351: rs.String = _165.v.value;
+				const _171: rs.u8 = rs.u8Add(97, rs.u8Rem(by, 26));
+				const _170: rs.char = _171 as rs.char;
+				rs.stringPush(_351, _170);
 			}
 			if (rs.usizeRem(i, 5) === 4) {
-				said = rs.Err(by);
+				said.v = rs.Err(by);
 			}
 		} else if (_58 === 22) {
 			const _180: rs.u32 = by as rs.u32;
 			const _181: rs.usize = rs.usizeRem(by as rs.usize, 2);
 			rs.idx(words, _181);
-			words.data[words.start + _181] = rs.u32Add(words.data[words.start + _181], _180);
-			const _188: rs.Slice<rs.u32> | undefined = someWords;
+			const _187: rs.u32 = rs.u32Add(words.data[words.start + _181], _180);
+			words.data[words.start + _181] = _187;
+			const _188: rs.Slice<rs.u32> | undefined = someWords.v;
 			if (_188 !== undefined) {
 				const _192: rs.u32 = by as rs.u32;
 				rs.idx(_188, 1);
 				_188.data[_188.start + 1] = (_188.data[_188.start + 1] ^ _192) >>> 0;
 			}
-			const _197: rs.Place<string> | undefined = named === undefined ? undefined : rs.place(() => named as string, (value4) => named = value4);
+			const _197: rs.Place<string> | undefined = named.v === undefined ? undefined : rs.place<string>(() => named.v as string, (value2) => named.v = value2);
 			if (_197 !== undefined) {
 				shout(_197, by);
 			}
-			const _202: rs.Place<rs.u32 | undefined> | undefined = deep === rs.None ? undefined : rs.place(() => deep as rs.u32 | undefined, (value5) => deep = value5);
+			const _202: rs.Place<rs.u32 | undefined> | undefined = deep.v === rs.None ? undefined : rs.place<rs.u32 | undefined>(() => deep.v as rs.u32 | undefined, (value3) => deep.v = value3);
 			if (_202 !== undefined) {
 				if (_202.v !== undefined) {
 					_202.v = rs.u32Add(_202.v, by as rs.u32);
 				}
 			}
-			const _209: rs.Place<rs.u32 | undefined> | undefined = deep === rs.None ? undefined : rs.place(() => deep as rs.u32 | undefined, (value6) => deep = value6);
+			const _209: rs.Place<rs.u32 | undefined> | undefined = deep.v === rs.None ? undefined : rs.place<rs.u32 | undefined>(() => deep.v as rs.u32 | undefined, (value4) => deep.v = value4);
 			if (_209 !== undefined) {
 				if (!(rs.u8Rem(by, 4) === 0)) {
 					if (_209.v === undefined) {
@@ -677,64 +956,129 @@ export function places(_1: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 					_209.v = undefined;
 				}
 			}
-			if (tup.ok) {
-				tup.value[0] = rs.u32Add(tup.value[0], by as rs.u32);
-				const _357: [rs.u32, rs.u32] = tup.value;
-				bump(rs.place(() => _357[1], (value7) => _357[1] = value7), by);
+			if (tup.v.ok) {
+				const _223: rs.u32 = by as rs.u32;
+				const _354: [rs.u32, rs.u32] = tup.v.value;
+				const _224: rs.u32 = rs.u32Add(_354[0], _223);
+				const _356: [rs.u32, rs.u32] = tup.v.value;
+				_356[0] = _224;
+				const _357: [rs.u32, rs.u32] = tup.v.value;
+				bump(rs.place(() => _357[1], (value5) => _357[1] = value5), by);
 			}
-			const _227: rs.Place<rs.u32> | undefined = boxedOpt === undefined ? undefined : rs.place(() => boxedOpt as rs.u32, (value8) => boxedOpt = value8);
+			const _227: rs.Place<rs.u32> | undefined = boxedOpt.v === undefined ? undefined : rs.place<rs.u32>(() => boxedOpt.v as rs.u32, (value6) => boxedOpt.v = value6);
 			if (_227 !== undefined) {
 				bump(_227, by);
 			}
-			if (boxedOpt !== undefined) {
-				boxedOpt = rs.u32Add(boxedOpt, 1);
+			if (boxedOpt.v !== undefined) {
+				const _236: rs.u32 = rs.u32Add(boxedOpt.v, 1);
+				boxedOpt.v = _236;
 			}
 		} else if (_58 === 23) {
-			const _238: rs.Place<rs.u32> = rs.place(() => n, (value3) => n = value3);
+			const _238: rs.Place<rs.u32> = n;
 			const f: (a0: rs.u8) => undefined = (by2: rs.u8): undefined => {
 				bump(_238, by2);
 			};
-			f(by);
+			const part = by;
+			f(part);
 			f(1);
 		} else if (_58 === 24) {
-			n = took(n, by);
-			reaimed(rs.place(() => n, (value) => n = value), rs.place(() => held.n, (value2) => held.n = value2), by);
+			const _246: rs.u32 = n.v;
+			const _245: rs.u32 = took(_246, by);
+			n.v = _245;
+			const _248: rs.Place<rs.u32> = n;
+			reaimed(_248, rs.place(() => held.n, (value) => held.n = value), by);
 		} else {
 			bump(leaked, by);
 		}
-		rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(n).reverse()), undefined, true);
-		rs.byteVecExtendFromSlice(out, rs.byteSliceFrom(pair));
-		put(out, s.v);
-		put(out, t);
-		rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(nested).reverse()), undefined, true);
-		rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(option_unwrapOr$1b5hww3(maybe, 238)).reverse()), undefined, true);
-		rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(held.n).reverse()), undefined, true);
-		put(out, held.s.v);
-		rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(held.nested).reverse()), undefined, true);
-		rs.iterExtendBytes(out, rs.iterFlatMap(rs.iterSlice(v.items), (b: rs.u32): Uint8Array => {
-			return rs.u32ToBeBytes(b).reverse();
-		}, (value: Uint8Array) => rs.iterSlice(value), true, 4), undefined, true);
-		rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(option_unwrapOr$1b5hww3(option_asDeref$13yyv6y(o), 238)).reverse()), undefined, true);
-		rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(result_unwrapOr$1n4fvf5(copied$1m63478(result_asDeref$1qd1pp0(res)), 238)).reverse()), undefined, true);
-		const _298: rs.Result<rs.String, rs.u8> = said;
+		const _252: rs.u32 = n.v;
+		const _251: Uint8Array = rs.u32ToBeBytes(_252).reverse();
+		rs.iterExtendBytes(out, rs.iterSlice(_251), undefined, true);
+		const _254: rs.ByteSlice = rs.byteSliceFrom(pair);
+		rs.byteVecExtendFromSlice(out, _254);
+		const _358: rs.String = s.v;
+		const _257: string = _358.v;
+		put(out, _257);
+		const _262: string = t.v;
+		put(out, _262);
+		const _265: rs.u32 = nested;
+		const _264: Uint8Array = rs.u32ToBeBytes(_265).reverse();
+		rs.iterExtendBytes(out, rs.iterSlice(_264), undefined, true);
+		const _269: rs.u32 | undefined = maybe;
+		const _268: rs.u32 = option_unwrapOr$1b5hww3(_269, 238);
+		const _267: Uint8Array = rs.u32ToBeBytes(_268).reverse();
+		rs.iterExtendBytes(out, rs.iterSlice(_267), undefined, true);
+		const _272: rs.u32 = held.n;
+		const _271: Uint8Array = rs.u32ToBeBytes(_272).reverse();
+		rs.iterExtendBytes(out, rs.iterSlice(_271), undefined, true);
+		const _362: rs.String = held.s;
+		const _274: string = _362.v;
+		put(out, _274);
+		const _279: rs.u32 = held.nested;
+		const _278: Uint8Array = rs.u32ToBeBytes(_279).reverse();
+		rs.iterExtendBytes(out, rs.iterSlice(_278), undefined, true);
+		const _283: rs.Slice<rs.u32> = rs.sliceFrom(v.items);
+		const _282: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_283));
+		const _281: rs.Iter<rs.u8> = rs.iterFlatMap(_282, (b: rs.u32): Uint8Array => {
+			const _33: rs.u32 = b;
+			return rs.u32ToBeBytes(_33).reverse();
+		}, (value: Uint8Array) => rs.iterSlice(value), true, 4);
+		rs.iterExtendBytes(out, _281, undefined, true);
+		const _290: rs.u32 | undefined = o.v;
+		const _289: rs.u32 | undefined = option_asDeref$1rv4jli(_290);
+		const _288: rs.u32 | undefined = _289;
+		const _287: rs.u32 = option_unwrapOr$1b5hww3(_288, 238);
+		const _286: Uint8Array = rs.u32ToBeBytes(_287).reverse();
+		rs.iterExtendBytes(out, rs.iterSlice(_286), undefined, true);
+		const _295: rs.Result<rs.u32, rs.u8> = result_asDeref$0l498rd(res.v);
+		const _294: rs.Result<rs.u32, rs.u8> = copied$1m63478(_295);
+		const _293: rs.u32 = result_unwrapOr$1n4fvf5(_294, 238);
+		const _292: Uint8Array = rs.u32ToBeBytes(_293).reverse();
+		rs.iterExtendBytes(out, rs.iterSlice(_292), undefined, true);
+		const _298: rs.Result<rs.String, rs.u8> = said.v;
 		if (_298.ok) {
-			put(out, _298.value.v);
+			const _365: rs.String = _298.value;
+			const _301: string = _365.v;
+			put(out, _301);
 		} else {
-			rs.byteVecPush(out, _298.error);
+			const _304: rs.u8 = _298.error;
+			rs.byteVecPush(out, _304);
 		}
-		rs.iterExtendBytes(out, rs.iterFlatMap(rs.iterSlice(rs.sliceItems(words)), (w: rs.u32): Uint8Array => {
-			return rs.u32ToBeBytes(w).reverse();
-		}, (value: Uint8Array) => rs.iterSlice(value), true, 4), undefined, true);
-		rs.iterExtendBytes(out, rs.iterFlatMap(rs.iterFlatten(rs.iterOption(someWords), (value: rs.Slice<rs.u32>) => rs.iterSlice(rs.sliceItems(value)), true), (w2: rs.u32): Uint8Array => {
-			return rs.u32ToBeBytes(w2).reverse();
-		}, (value: Uint8Array) => rs.iterSlice(value), true, 4), "next");
-		put(out, option_unwrapOr$1iemzn8(option_asDeref$0w8at8i(named), "-"));
-		rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(leaked.v).reverse()), undefined, true);
-		rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(option_unwrapOr$1b5hww3(option_flatten$1s0exy3(option_asDeref$0r30y86(deep)), 238)).reverse()), undefined, true);
-		rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(result_unwrapOr$1n4fvf5(result_map$0v9s95z(result_asDeref$15ue8vz(tup), (t2: [rs.u32, rs.u32]): rs.u32 => {
+		const _307: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(words));
+		const _306: rs.Iter<rs.u8> = rs.iterFlatMap(_307, (w: rs.u32): Uint8Array => {
+			const _36: rs.u32 = w;
+			return rs.u32ToBeBytes(_36).reverse();
+		}, (value: Uint8Array) => rs.iterSlice(value), true, 4);
+		rs.iterExtendBytes(out, _306, undefined, true);
+		const _312: rs.Iter<rs.Slice<rs.u32>> = rs.iterOption(someWords.v);
+		const _311: rs.Iter<rs.u32> = rs.iterFlatten(_312, (value: rs.Slice<rs.u32>) => rs.iterSlice(rs.sliceItems(value)), true);
+		const _310: rs.Iter<rs.u8> = rs.iterFlatMap(_311, (w2: rs.u32): Uint8Array => {
+			const _38: rs.u32 = w2;
+			return rs.u32ToBeBytes(_38).reverse();
+		}, (value: Uint8Array) => rs.iterSlice(value), true, 4);
+		rs.iterExtendBytes(out, _310, "next");
+		const _316: string | undefined = option_asDeref$0o2duw4(named.v);
+		const _315: string = option_unwrapOr$1iemzn8(_316, "-");
+		put(out, _315);
+		const _321: rs.u32 = leaked.v;
+		const _320: Uint8Array = rs.u32ToBeBytes(_321).reverse();
+		rs.iterExtendBytes(out, rs.iterSlice(_320), undefined, true);
+		const _327: rs.u32 | undefined | rs.None = option_asDeref$0461ar2(deep.v);
+		const _326: rs.u32 | undefined | rs.None = _327;
+		const _325: rs.u32 | undefined = option_flatten$1s0exy3(_326);
+		const _324: rs.u32 = option_unwrapOr$1b5hww3(_325, 238);
+		const _323: Uint8Array = rs.u32ToBeBytes(_324).reverse();
+		rs.iterExtendBytes(out, rs.iterSlice(_323), undefined, true);
+		const _333: rs.Result<[rs.u32, rs.u32], rs.u8> = result_asDeref$1v7jijj(tup.v);
+		const _332: rs.Result<rs.u32, rs.u8> = result_map$0tosd1k(_333, (t2: [rs.u32, rs.u32]): rs.u32 => {
 			return (t2[0] ^ t2[1]) >>> 0;
-		}), 238)).reverse()), undefined, true);
-		rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(option_unwrapOr$1b5hww3(boxedOpt, 238)).reverse()), undefined, true);
+		});
+		const _331: rs.u32 = result_unwrapOr$1n4fvf5(_332, 238);
+		const _330: Uint8Array = rs.u32ToBeBytes(_331).reverse();
+		rs.iterExtendBytes(out, rs.iterSlice(_330), undefined, true);
+		const _338: rs.u32 | undefined = boxedOpt.v;
+		const _337: rs.u32 = option_unwrapOr$1b5hww3(_338, 238);
+		const _336: Uint8Array = rs.u32ToBeBytes(_337).reverse();
+		rs.iterExtendBytes(out, rs.iterSlice(_336), undefined, true);
 	}
 }
 
@@ -750,14 +1094,12 @@ export function refill$boxed_Box_slice_u8(slot: rs.Place<rs.ByteSlice>, from: rs
 
 /** The sum of the bytes `x` lends by its `AsRef`. */
 export function sum$boxed_Box_slice_u8(x: rs.ByteSlice): rs.u8 {
-	const s = rs.byteSliceView(x);
-	let front = 0;
-	let back = s.length;
-	let acc: rs.u8 = 0;
-	while (!(front >= back)) {
-		acc = rs.u8WrappingAdd(acc, s[front++]);
-	}
-	return acc;
+	const _3: rs.ByteSlice = x;
+	const _2: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_3));
+	return rs.iterFold(_2, 0, (a: rs.u8, _32: rs.u8): rs.u8 => {
+		const b: rs.u8 = _32;
+		return rs.u8WrappingAdd(a, b);
+	});
 }
 
 /** Writes through what `x` lends by its `AsMut`. */
@@ -776,15 +1118,18 @@ export function flip$boxed_Box_slice_u8(x: rs.Place<rs.ByteSlice>): void {
 export function boxed$0_boxed_Box_slice_u8(r: rs.Result<Uint8Array, rs.ByteSlice>, out: rs.ByteVec): void {
 	if (r.ok) {
 		const a: Uint8Array = r.value;
-		const _5: rs.Place<rs.u8> | undefined = rs.sliceFirstMut(rs.byteSliceFrom(a));
+		const _6: rs.ByteSlice = rs.byteSliceFrom(a);
+		const _5: rs.Place<rs.u8> | undefined = rs.sliceFirstMut(_6);
 		if (_5 !== undefined) {
 			_5.v = _5.v ^ 255;
 		}
-		bytes(rs.byteSliceFrom(a), out);
+		const _11: rs.ByteSlice = rs.byteSliceFrom(a);
+		bytes(_11, out);
 	} else {
 		const e: rs.ByteSlice = r.error;
 		rs.byteVecPush(out, 238);
-		bytes(e, out);
+		const _16: rs.ByteSlice = e;
+		bytes(_16, out);
 	}
 }
 
@@ -792,15 +1137,18 @@ export function boxed$0_boxed_Box_slice_u8(r: rs.Result<Uint8Array, rs.ByteSlice
 export function boxed$3_boxed_Box_slice_u8(r: rs.Result<Uint8Array, rs.ByteSlice>, out: rs.ByteVec): void {
 	if (r.ok) {
 		const a: Uint8Array = r.value;
-		const _5: rs.Place<rs.u8> | undefined = rs.sliceFirstMut(rs.byteSliceFrom(a));
+		const _6: rs.ByteSlice = rs.byteSliceFrom(a);
+		const _5: rs.Place<rs.u8> | undefined = rs.sliceFirstMut(_6);
 		if (_5 !== undefined) {
 			_5.v = _5.v ^ 255;
 		}
-		bytes(rs.byteSliceFrom(a), out);
+		const _11: rs.ByteSlice = rs.byteSliceFrom(a);
+		bytes(_11, out);
 	} else {
 		const e: rs.ByteSlice = r.error;
 		rs.byteVecPush(out, 238);
-		bytes(e, out);
+		const _16: rs.ByteSlice = e;
+		bytes(_16, out);
 	}
 }
 
@@ -808,15 +1156,18 @@ export function boxed$3_boxed_Box_slice_u8(r: rs.Result<Uint8Array, rs.ByteSlice
 export function boxed$4_Vec_u8(r: rs.Result<Uint8Array, rs.ByteVec>, out: rs.ByteVec): void {
 	if (r.ok) {
 		const a: Uint8Array = r.value;
-		const _5: rs.Place<rs.u8> | undefined = rs.sliceFirstMut(rs.byteSliceFrom(a));
+		const _6: rs.ByteSlice = rs.byteSliceFrom(a);
+		const _5: rs.Place<rs.u8> | undefined = rs.sliceFirstMut(_6);
 		if (_5 !== undefined) {
 			_5.v = _5.v ^ 255;
 		}
-		bytes(rs.byteSliceFrom(a), out);
+		const _11: rs.ByteSlice = rs.byteSliceFrom(a);
+		bytes(_11, out);
 	} else {
 		const e: rs.ByteVec = r.error;
 		rs.byteVecPush(out, 238);
-		bytes(rs.byteVecSlice(e), out);
+		const _16: rs.ByteSlice = rs.byteVecSlice(e);
+		bytes(_16, out);
 	}
 }
 
@@ -828,247 +1179,417 @@ export function boxed$4_Vec_u8(r: rs.Result<Uint8Array, rs.ByteVec>, out: rs.Byt
  * not, with what drops dropped in std's order.
  */
 export function impls(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
-	const data2: rs.ByteSlice = rs.byteSliceRange(data, 0, rs.usizeRem(kind >> 3 as rs.usize, rs.usizeAdd(data.length, 1)));
+	const a: rs.Place<rs.ByteSlice> = { v: undefined as never };
+	const w: rs.Place<rs.Slice<rs.u16>> = { v: undefined as never };
+	const p: rs.Place<rs.Slice<[rs.u8, rs.u16]>> = { v: undefined as never };
+	const s: rs.Place<rs.Slice<rs.String>> = { v: undefined as never };
+	const l: rs.Place<rs.Slice<Logged.Logged>> = { v: undefined as never };
+	const t2: rs.Place<string> = { v: undefined as never };
+	const a2: rs.Place<rs.ByteSlice> = { v: undefined as never };
+	const n: rs.Place<rs.u32> = { v: undefined as never };
+	const pair: rs.Place<[rs.u8, rs.u16]> = { v: undefined as never };
+	const array: rs.Place<Uint8Array> = { v: undefined as never };
+	const v3: rs.Place<rs.ByteVec> = { v: undefined as never };
+	const s2: rs.Place<rs.String> = { v: undefined as never };
+	const w2: rs.Place<rs.Slice<rs.u16>> = { v: undefined as never };
+	const l2: rs.Place<rs.Slice<Logged.Logged>> = { v: undefined as never };
+	const o: rs.Place<rs.u8 | undefined> = { v: undefined as never };
+	const _8: rs.u8 = kind >> 3;
+	const part = rs.usizeRem(_8 as rs.usize, rs.usizeAdd(data.length, 1));
+	const data2: rs.ByteSlice = rs.byteSliceRange(data, 0, part);
 	const half: rs.usize = rs.usizeDiv(data2.length, 2);
-	const log: rs.Arc<rs.RefCell<rs.ByteVec>> = new rs.Arc(new rs.RefCell(new rs.ByteVec()));
+	const _20: rs.ByteVec = new rs.ByteVec();
+	const _19: rs.RefCell<rs.ByteVec> = new rs.RefCell(_20);
+	const log: rs.Arc<rs.RefCell<rs.ByteVec>> = new rs.Arc(_19);
 	const logged: (a0: rs.u8) => Logged.Logged = (id: rs.u8): Logged.Logged => {
 		return new Logged.Logged(id, rs.arcClone(log));
 	};
 	const _23: rs.u8 = rs.u8Rem(kind, 4);
 	if (_23 === 0) {
-		let a: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(rs.byteSliceRange(data2, 0, half)));
-		const b: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(rs.byteSliceRange(data2, half, rs.usizeMul(half, 2))));
-		a = rs.byteBoxSliceCloneFrom(a, b);
-		const _36: rs.Place<rs.u8> | undefined = rs.sliceFirstMut(a);
+		const _26: rs.ByteSlice = rs.byteSliceRange(data2, 0, half);
+		a.v = rs.byteSliceFrom(rs.byteSliceToArray(_26));
+		const part2 = rs.usizeMul(half, 2);
+		const _29: rs.ByteSlice = rs.byteSliceRange(data2, half, part2);
+		const b: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(_29));
+		a.v = rs.byteBoxSliceCloneFrom(a.v, b);
+		const _522: rs.ByteSlice = a.v;
+		const _36: rs.Place<rs.u8> | undefined = rs.sliceFirstMut(_522);
 		if (_36 !== undefined) {
 			_36.v = _36.v ^ 255;
 		}
-		bytes(a, out);
-		bytes(b, out);
+		const _504: rs.ByteSlice = a.v;
+		bytes(_504, out);
+		const _505: rs.ByteSlice = b;
+		bytes(_505, out);
 		const _49: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(data2));
-		refill$boxed_Box_slice_u8(rs.place(() => a, (value2) => a = value2), _49);
-		rs.byteSliceView(a).reverse();
-		bytes(a, out);
-		let w: rs.Slice<rs.u16> = rs.sliceFrom(rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(data2, half))), (_216: rs.u8): rs.u16 => {
-			return rs.u16Mul(_216 as rs.u16, 257);
-		}), undefined, 2, true).items);
-		const v: rs.Slice<rs.u16> = rs.sliceFrom(rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(data2, 0, rs.usizeSub(data2.length, half)))), (_218: rs.u8): rs.u16 => {
-			return ((_218 as rs.u16) << 3) & 0xffff;
-		}), undefined, 2, true).items);
-		w = rs.boxSliceCloneFrom(w, v);
-		rs.sliceReverse(w);
-		wides(w, out);
-		wides(v, out);
+		refill$boxed_Box_slice_u8(a, _49);
+		const _525: rs.ByteSlice = a.v;
+		rs.byteSliceView(_525).reverse();
+		const _506: rs.ByteSlice = a.v;
+		bytes(_506, out);
+		const _58: rs.ByteSlice = rs.byteSliceRange(data2, half);
+		const _57: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_58));
+		const _56: rs.Iter<rs.u16> = rs.iterMap(_57, (_216: rs.u8): rs.u16 => {
+			const x6: rs.u8 = _216;
+			return rs.u16Mul(x6 as rs.u16, 257);
+		});
+		w.v = rs.sliceFrom(rs.iterToVec(_56, undefined, 2, true).items);
+		const part3 = rs.usizeSub(data2.length, half);
+		const _63: rs.ByteSlice = rs.byteSliceRange(data2, 0, part3);
+		const _62: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_63));
+		const _61: rs.Iter<rs.u16> = rs.iterMap(_62, (_218: rs.u8): rs.u16 => {
+			const x7: rs.u8 = _218;
+			return ((x7 as rs.u16) << 3) & 0xffff;
+		});
+		const v: rs.Slice<rs.u16> = rs.sliceFrom(rs.iterToVec(_61, undefined, 2, true).items);
+		w.v = rs.boxSliceCloneFrom(w.v, v);
+		const _527: rs.Slice<rs.u16> = w.v;
+		rs.sliceReverse(_527);
+		const _507: rs.Slice<rs.u16> = w.v;
+		wides(_507, out);
+		const _508: rs.Slice<rs.u16> = v;
+		wides(_508, out);
 		const _82: rs.Slice<rs.u16> = rs.sliceFrom([1, 2, 3]);
-		w = rs.boxSliceCloneFrom(w, _82);
-		wides(w, out);
-		let p: rs.Slice<[rs.u8, rs.u16]> = rs.sliceFrom(rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(data2, 0, half))), (_220: rs.u8): [rs.u8, rs.u16] => {
+		w.v = rs.boxSliceCloneFrom(w.v, _82);
+		const _509: rs.Slice<rs.u16> = w.v;
+		wides(_509, out);
+		const _90: rs.ByteSlice = rs.byteSliceRange(data2, 0, half);
+		const _89: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_90));
+		const _88: rs.Iter<[rs.u8, rs.u16]> = rs.iterMap(_89, (_220: rs.u8): [rs.u8, rs.u16] => {
 			return [_220, 7] as [rs.u8, rs.u16];
-		}), undefined, 4, true).items);
-		const q: rs.Slice<[rs.u8, rs.u16]> = rs.sliceFrom(rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(data2, half, rs.usizeMul(half, 2)))), (_221: rs.u8): [rs.u8, rs.u16] => {
+		});
+		p.v = rs.sliceFrom(rs.iterToVec(_88, undefined, 4, true).items);
+		const part4 = rs.usizeMul(half, 2);
+		const _95: rs.ByteSlice = rs.byteSliceRange(data2, half, part4);
+		const _94: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_95));
+		const _93: rs.Iter<[rs.u8, rs.u16]> = rs.iterMap(_94, (_221: rs.u8): [rs.u8, rs.u16] => {
 			return [_221 ^ 1, 9] as [rs.u8, rs.u16];
-		}), undefined, 4, true).items);
-		p = rs.boxSliceCloneFrom(p, q, copy$tuple2_u8_u16);
-		const _102: [rs.u8, rs.u16] | undefined = rs.sliceFirst(p);
+		});
+		const q: rs.Slice<[rs.u8, rs.u16]> = rs.sliceFrom(rs.iterToVec(_93, undefined, 4, true).items);
+		p.v = rs.boxSliceCloneFrom(p.v, q, copy$tuple2_u8_u16);
+		const _531: rs.Slice<[rs.u8, rs.u16]> = p.v;
+		const _102: [rs.u8, rs.u16] | undefined = rs.sliceFirst(_531);
 		if (_102 !== undefined) {
 			_102[0] = 51;
 			_102[1] = 68;
 		}
-		const iter: rs.Iter<[rs.u8, rs.u16]> = rs.iterChain(rs.iterSlice(rs.sliceItems(p)), rs.iterSlice(rs.sliceItems(q)));
+		const _532: rs.Slice<[rs.u8, rs.u16]> = p.v;
+		const _108: rs.Iter<[rs.u8, rs.u16]> = rs.iterSlice(rs.sliceItems(_532));
+		const _110: rs.Iter<[rs.u8, rs.u16]> = rs.iterSlice(rs.sliceItems(q));
+		const _107: rs.Iter<[rs.u8, rs.u16]> = rs.iterChain(_108, _110);
+		const iter: rs.Iter<[rs.u8, rs.u16]> = _107;
 		while (true) {
 			const _113: [rs.u8, rs.u16] | rs.Done = iter.next();
 			if (_113 === rs.DONE) {
 				break;
 			}
-			rs.byteVecPush(out, _113[0]);
-			rs.iterExtendBytes(out, rs.iterSlice(rs.u16ToBeBytes(_113[1]).reverse()), undefined, true);
+			const _119: rs.u8 = _113[0];
+			rs.byteVecPush(out, _119);
+			const _122: rs.u16 = _113[1];
+			const _121: Uint8Array = rs.u16ToBeBytes(_122).reverse();
+			rs.iterExtendBytes(out, rs.iterSlice(_121), undefined, true);
 		}
-		let s: rs.Slice<rs.String> = rs.sliceFrom(rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(data2, 0, half))), (_222: rs.u8): rs.String => {
-			return text(rs.byteSliceFrom(Uint8Array.of(_222)));
-		}), undefined, 12, true).items);
-		const t: rs.Slice<rs.String> = rs.sliceFrom(rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(data2, half, rs.usizeMul(half, 2)))), (_223: rs.u8): rs.String => {
-			const x12: rs.u8 = _223;
-			return text(rs.byteSliceFrom(Uint8Array.of(x12, x12)));
-		}), undefined, 12, true).items);
-		s = rs.boxSliceCloneFrom(s, t, (a0: rs.String): rs.String => {
+		const _126: rs.ByteSlice = rs.byteSliceRange(data2, 0, half);
+		const _125: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_126));
+		const _124: rs.Iter<rs.String> = rs.iterMap(_125, (_222: rs.u8): rs.String => {
+			const _411: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_222));
+			return text(_411);
+		});
+		s.v = rs.sliceFrom(rs.iterToVec(_124, undefined, 12, true).items);
+		const part5 = rs.usizeMul(half, 2);
+		const _131: rs.ByteSlice = rs.byteSliceRange(data2, half, part5);
+		const _130: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_131));
+		const _129: rs.Iter<rs.String> = rs.iterMap(_130, (_223: rs.u8): rs.String => {
+			const x11: rs.u8 = _223;
+			return text(rs.byteSliceFrom(Uint8Array.of(x11, x11)));
+		});
+		const t: rs.Slice<rs.String> = rs.sliceFrom(rs.iterToVec(_129, undefined, 12, true).items);
+		s.v = rs.boxSliceCloneFrom(s.v, t, (a0: rs.String): rs.String => {
 			return rs.stringClone(a0);
 		}, undefined, rs.stringCloneFromFn());
-		const _138: rs.String | undefined = rs.sliceFirst(s);
+		const _534: rs.Slice<rs.String> = s.v;
+		const _138: rs.String | undefined = rs.sliceFirst(_534);
 		if (_138 !== undefined) {
 			rs.stringPush(_138, 33);
 		}
-		const iter2: rs.Iter<rs.String> = rs.iterChain(rs.iterSlice(rs.sliceItems(s)), rs.iterSlice(rs.sliceItems(t)));
+		const _535: rs.Slice<rs.String> = s.v;
+		const _145: rs.Iter<rs.String> = rs.iterSlice(rs.sliceItems(_535));
+		const _147: rs.Iter<rs.String> = rs.iterSlice(rs.sliceItems(t));
+		const _144: rs.Iter<rs.String> = rs.iterChain(_145, _147);
+		const iter2: rs.Iter<rs.String> = _144;
 		while (true) {
 			const _150: rs.String | rs.Done = iter2.next();
 			if (_150 === rs.DONE) {
 				break;
 			}
-			put(out, _150.v);
+			const _155: string = _150.v;
+			put(out, _155);
 		}
-		let l: rs.Slice<Logged.Logged> = rs.sliceFrom(rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(data2, 0, half))), (_224: rs.u8): Logged.Logged => {
+		const _159: rs.ByteSlice = rs.byteSliceRange(data2, 0, half);
+		const _158: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_159));
+		const _161: (a0: rs.u8) => Logged.Logged = (_224: rs.u8): Logged.Logged => {
 			return logged(_224 & 126);
-		}), undefined, 8, true).items);
-		const m: rs.Slice<Logged.Logged> = rs.sliceFrom(rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(data2, half, rs.usizeMul(half, 2)))), (_226: rs.u8): Logged.Logged => {
+		};
+		const _157: rs.Iter<Logged.Logged> = rs.iterMap(_158, _161);
+		l.v = rs.sliceFrom(rs.iterToVec(_157, undefined, 8, true).items);
+		const part6 = rs.usizeMul(half, 2);
+		const _166: rs.ByteSlice = rs.byteSliceRange(data2, half, part6);
+		const _165: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_166));
+		const _170: (a0: rs.u8) => Logged.Logged = (_226: rs.u8): Logged.Logged => {
 			return logged(_226 | 1);
-		}), undefined, 8, true).items);
-		flush(log.value, out);
-		l = rs.boxSliceCloneFrom(l, m, Logged.clone$Clone, rs.drop);
-		flush(log.value, out);
-		ids(l, out);
-		const _187: rs.Slice<Logged.Logged> = rs.sliceFrom([logged(16), logged(18), logged(20)]);
-		refill$boxed_Box_slice_boxes_Logged(rs.place(() => l, (value3) => l = value3), _187);
+		};
+		const _164: rs.Iter<Logged.Logged> = rs.iterMap(_165, _170);
+		const m: rs.Slice<Logged.Logged> = rs.sliceFrom(rs.iterToVec(_164, undefined, 8, true).items);
+		const _173: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_173, out);
+		l.v = rs.boxSliceCloneFrom(l.v, m, Logged.clone$Clone, rs.drop);
+		const _179: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_179, out);
+		const _512: rs.Slice<Logged.Logged> = l.v;
+		ids(_512, out);
+		const _189: Logged.Logged = logged(16);
+		const _192: Logged.Logged = logged(18);
+		const _188: Logged.Logged[] = [_189, _192, logged(20)];
+		const _187: rs.Slice<Logged.Logged> = rs.sliceFrom(_188);
+		refill$boxed_Box_slice_boxes_Logged(l, _187);
 		rs.dropAll(_187);
-		flush(log.value, out);
-		ids(l, out);
-		const held: Held.Held = new Held.Held(rs.sliceFrom(rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(data2, 0, rs.usizeSub(data2.length, half)))), (_227: rs.u8): Logged.Logged => {
+		const _199: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_199, out);
+		const _513: rs.Slice<Logged.Logged> = l.v;
+		ids(_513, out);
+		const part7 = rs.usizeSub(data2.length, half);
+		const _208: rs.ByteSlice = rs.byteSliceRange(data2, 0, part7);
+		const _207: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_208));
+		const _213: (a0: rs.u8) => Logged.Logged = (_227: rs.u8): Logged.Logged => {
 			return logged(_227 & 126);
-		}), undefined, 8, true).items), logged(80));
-		flush(log.value, out);
+		};
+		const _206: rs.Iter<Logged.Logged> = rs.iterMap(_207, _213);
+		const _205: rs.Slice<Logged.Logged> = rs.sliceFrom(rs.iterToVec(_206, undefined, 8, true).items);
+		const held: Held.Held = new Held.Held(_205, logged(80));
+		const _219: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_219, out);
 		held.items = rs.boxSliceCloneFrom(held.items, m, Logged.clone$Clone, rs.drop);
-		flush(log.value, out);
-		ids(held.items, out);
-		held[Symbol.dispose]();
-		flush(log.value, out);
-		const v2: rs.Vec<rs.ByteSlice> = rs.vecFrom([rs.byteSliceFrom(rs.byteSliceToArray(rs.byteSliceRange(data2, 0, half))), rs.byteSliceFrom(rs.byteSliceToArray(data2))]);
+		const _225: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_225, out);
+		const _514: rs.Slice<Logged.Logged> = held.items;
+		ids(_514, out);
+		const _231: Held.Held = held;
+		_231[Symbol.dispose]();
+		const _233: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_233, out);
+		const _238: rs.ByteSlice = rs.byteSliceRange(data2, 0, half);
+		const _237: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(_238));
+		const _236: rs.ByteSlice[] = [_237, rs.byteSliceFrom(rs.byteSliceToArray(data2))];
+		const v2: rs.Vec<rs.ByteSlice> = rs.vecFrom(_236);
 		const at = rs.idx(v2.items, 1);
 		v2.items[at] = rs.byteBoxSliceCloneFrom(v2.items[at], b);
 		const at2 = rs.idx(v2.items, 0);
-		v2.items[at2] = rs.byteBoxSliceCloneFrom(v2.items[at2], a);
-		for (const _252 of v2.items) {
-			bytes(_252, out);
+		v2.items[at2] = rs.byteBoxSliceCloneFrom(v2.items[at2], a.v);
+		const iterS: rs.ByteSlice[] = v2.items;
+		for (const _515 of iterS) {
+			bytes(_515, out);
 		}
-		rs.dropAll(l);
+		const _259: rs.Slice<Logged.Logged> = l.v;
+		rs.dropAll(_259);
 		rs.dropAll(m);
-		flush(log.value, out);
-		let t2: string = "ab";
-		t2 = text(data2).v;
-		put(out, t2);
+		const _262: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_262, out);
+		t2.v = "ab";
+		const _271: rs.String = text(data2);
+		const _269: string = _271.v;
+		const _268: string = _269;
+		t2.v = _268;
+		put(out, t2.v);
 	} else if (_23 === 1) {
-		let a2: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(data2));
-		bytes(a2, out);
-		rs.byteSliceView(a2).reverse();
-		flip$boxed_Box_slice_u8(rs.place(() => a2, (value) => a2 = value));
-		rs.byteVecPush(out, sum$boxed_Box_slice_u8(a2));
-		bytes(a2, out);
-		let n: rs.u32 = data2.length as rs.u32;
-		n = rs.u32Add(n, 7);
-		rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(n).reverse()), undefined, true);
-		const pair: [rs.u8, rs.u16] = [option_unwrapOr$1fr498u(rs.byteSliceFirst(data2), 1), 2];
-		const _306: [rs.u8, rs.u16] = pair;
+		a2.v = rs.byteSliceFrom(rs.byteSliceToArray(data2));
+		const _277: rs.ByteSlice = a2.v;
+		bytes(_277, out);
+		const _280: rs.ByteSlice = a2.v;
+		rs.byteSliceView(_280).reverse();
+		flip$boxed_Box_slice_u8(a2);
+		const _285: rs.u8 = sum$boxed_Box_slice_u8(a2.v);
+		rs.byteVecPush(out, _285);
+		const _517: rs.ByteSlice = a2.v;
+		bytes(_517, out);
+		n.v = data2.length as rs.u32;
+		const _295: rs.u32 = rs.u32Add(n.v, 7);
+		n.v = _295;
+		const _298: rs.u32 = n.v;
+		const _297: Uint8Array = rs.u32ToBeBytes(_298).reverse();
+		rs.iterExtendBytes(out, rs.iterSlice(_297), undefined, true);
+		const _305: rs.u8 | undefined = rs.byteSliceFirst(data2);
+		const _304: rs.u8 | undefined = _305;
+		const _302: [rs.u8, rs.u16] = [option_unwrapOr$1fr498u(_304, 1), 2];
+		pair.v = _302;
+		const _306: [rs.u8, rs.u16] = pair.v;
 		_306[1] = _306[1] ^ 257;
-		const copy: [rs.u8, rs.u16] = copy$tuple2_u8_u16(pair);
-		pair[0] = 9;
-		rs.byteVecPush(out, copy[0]);
-		rs.iterExtendBytes(out, rs.iterSlice(rs.u16ToBeBytes(copy[1]).reverse()), undefined, true);
-		rs.byteVecPush(out, pair[0]);
-		const array: Uint8Array = Uint8Array.of(1, 2, 3, 4);
-		const _322: rs.ByteSlice = rs.byteSliceFrom(array);
+		const copy: [rs.u8, rs.u16] = copy$tuple2_u8_u16(pair.v);
+		pair.v[0] = 9;
+		const _314: rs.u8 = copy[0];
+		rs.byteVecPush(out, _314);
+		const _317: rs.u16 = copy[1];
+		const _316: Uint8Array = rs.u16ToBeBytes(_317).reverse();
+		rs.iterExtendBytes(out, rs.iterSlice(_316), undefined, true);
+		const _319: rs.u8 = pair.v[0];
+		rs.byteVecPush(out, _319);
+		array.v = Uint8Array.of(1, 2, 3, 4);
+		const _322: rs.ByteSlice = rs.byteSliceFrom(array.v);
 		const _324: rs.usize = rs.usizeRem(kind as rs.usize, 4);
 		if (!(_324 < 4)) {
 			rs.panic("index out of bounds: the len is " + 4 + " but the index is " + _324);
 		}
 		_322.data[_322.start + _324] = 85;
-		rs.byteSliceView(rs.byteSliceFrom(array)).reverse();
-		bytes(rs.byteSliceFrom(array), out);
-		const v3: rs.ByteVec = rs.byteSliceToByteVec(data2);
-		rs.byteVecPush(v3, 102);
-		bytes(rs.byteVecSlice(v3), out);
-		const s2: rs.String = text(data2);
-		rs.stringPush(s2, 35);
-		put(out, s2.v);
-		const w2: rs.Slice<rs.u16> = rs.sliceFrom(rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(data2)), (_28: rs.u8): rs.u16 => {
-			return rs.u16Add(_28 as rs.u16, 1);
-		}), undefined, 2, true).items);
-		rs.sliceSortUnstable(w2, rs.lt, 2, true, true);
-		wides(w2, out);
-		const l2: rs.Slice<Logged.Logged> = rs.sliceFrom(rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(data2)), (_214: rs.u8): Logged.Logged => {
+		const _329: rs.ByteSlice = rs.byteSliceFrom(array.v);
+		rs.byteSliceView(_329).reverse();
+		const _333: rs.ByteSlice = rs.byteSliceFrom(array.v);
+		bytes(_333, out);
+		const _337: rs.ByteVec = rs.byteSliceToByteVec(data2);
+		v3.v = _337;
+		const _339: rs.ByteVec = v3.v;
+		rs.byteVecPush(_339, 102);
+		const _343: rs.ByteVec = v3.v;
+		const _342: rs.ByteSlice = rs.byteVecSlice(_343);
+		bytes(_342, out);
+		const _346: rs.String = text(data2);
+		s2.v = _346;
+		const _348: rs.String = s2.v;
+		rs.stringPush(_348, 35);
+		const _352: rs.String = s2.v;
+		const _351: string = _352.v;
+		put(out, _351);
+		const _356: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data2));
+		const _355: rs.Iter<rs.u16> = rs.iterMap(_356, (_28: rs.u8): rs.u16 => {
+			const x4: rs.u8 = _28;
+			return rs.u16Add(x4 as rs.u16, 1);
+		});
+		w2.v = rs.sliceFrom(rs.iterToVec(_355, undefined, 2, true).items);
+		const _358: rs.Slice<rs.u16> = w2.v;
+		rs.sliceSortUnstable(_358, rs.lt, 2, true, true);
+		const _361: rs.Slice<rs.u16> = w2.v;
+		wides(_361, out);
+		const _365: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data2));
+		const _366: (a0: rs.u8) => Logged.Logged = (_214: rs.u8): Logged.Logged => {
 			return logged(_214);
-		}), undefined, 8, true).items);
-		const _368: rs.Slice<Logged.Logged> = l2;
+		};
+		const _364: rs.Iter<Logged.Logged> = rs.iterMap(_365, _366);
+		l2.v = rs.sliceFrom(rs.iterToVec(_364, undefined, 8, true).items);
+		const _368: rs.Slice<Logged.Logged> = l2.v;
 		if (_368.length >= 2) {
-			rs.sliceSwapAcross(_368.data, _368.start, _368.data, _368.start + (_368.length - 1));
+			rs.sliceSwapAcross(_368.data, _368.start + 0, _368.data, _368.start + (_368.length - 1));
 		}
-		ids(l2, out);
-		let o: rs.u8 | undefined = rs.byteSliceFirst(data2);
-		if (o !== undefined) {
-			o = rs.u8WrappingAdd(o, 1);
+		const _377: rs.Slice<Logged.Logged> = l2.v;
+		ids(_377, out);
+		const _381: rs.u8 | undefined = rs.byteSliceFirst(data2);
+		const _380: rs.u8 | undefined = _381;
+		o.v = _380;
+		if (o.v !== undefined) {
+			const _387: rs.u8 = o.v;
+			const _386: rs.u8 = rs.u8WrappingAdd(_387, 1);
+			o.v = _386;
 		}
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(o, 238));
-		rs.dropAll(l2);
+		const _390: rs.u8 | undefined = o.v;
+		const _389: rs.u8 = option_unwrapOr$1fr498u(_390, 238);
+		rs.byteVecPush(out, _389);
+		rs.dropAll(l2.v);
 	} else if (_23 === 2) {
 		const _395: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(data2));
-		boxed$3_boxed_Box_slice_u8(_395.length === 3 ? rs.Ok(rs.byteSliceView(_395)) : rs.Err(_395), out);
+		const _394: rs.Result<Uint8Array, rs.ByteSlice> = _395.length === 3 ? rs.Ok(rs.byteSliceView(_395)) : rs.Err(_395);
+		boxed$3_boxed_Box_slice_u8(_394, out);
 		const _398: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(data2));
-		boxed$0_boxed_Box_slice_u8(_398.length === 0 ? rs.Ok(rs.byteSliceView(_398)) : rs.Err(_398), out);
+		const _397: rs.Result<Uint8Array, rs.ByteSlice> = _398.length === 0 ? rs.Ok(rs.byteSliceView(_398)) : rs.Err(_398);
+		boxed$0_boxed_Box_slice_u8(_397, out);
 		const _400: rs.ByteVec = rs.byteSliceToByteVec(data2);
 		const r: rs.Result<Uint8Array, rs.ByteVec> = _400.length === 2 ? rs.Ok(rs.byteSliceView(rs.byteVecSlice(_400))) : rs.Err(_400);
 		if (r.ok) {
-			bytes(rs.byteSliceFrom(r.value), out);
+			const _404: rs.ByteSlice = rs.byteSliceFrom(r.value);
+			bytes(_404, out);
 		} else {
 			const v4: rs.ByteVec = r.error;
 			rs.byteVecPush(v4, 119);
-			bytes(rs.byteVecSlice(v4), out);
+			const _410: rs.ByteSlice = rs.byteVecSlice(v4);
+			bytes(_410, out);
 		}
 		const spare: rs.ByteVec = rs.byteVecWithCapacity(32);
 		rs.byteVecExtendFromSlice(spare, data2);
 		const _417: rs.ByteVec = spare;
-		boxed$4_Vec_u8(_417.length === 4 ? rs.Ok(rs.byteSliceView(rs.byteVecSlice(_417))) : rs.Err(_417), out);
-		const w3: rs.Slice<rs.u16> = rs.sliceFrom(rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(data2)), (_2: rs.u8): rs.u16 => {
-			return rs.u16Mul(_2 as rs.u16, 3);
-		}), undefined, 2, true).items);
+		const _416: rs.Result<Uint8Array, rs.ByteVec> = _417.length === 4 ? rs.Ok(rs.byteSliceView(rs.byteVecSlice(_417))) : rs.Err(_417);
+		boxed$4_Vec_u8(_416, out);
+		const _420: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data2));
+		const _419: rs.Iter<rs.u16> = rs.iterMap(_420, (_2: rs.u8): rs.u16 => {
+			const x: rs.u8 = _2;
+			return rs.u16Mul(x as rs.u16, 3);
+		});
+		const w3: rs.Slice<rs.u16> = rs.sliceFrom(rs.iterToVec(_419, undefined, 2, true).items);
 		const _422: rs.Result<rs.u16[], rs.Slice<rs.u16>> = w3.length === 2 ? rs.Ok(rs.sliceItems(w3)) : rs.Err(w3);
 		if (_422.ok) {
 			const a4: rs.u16[] = _422.value;
 			a4[1] = 4660;
-			wides(rs.sliceFrom(a4), out);
+			const _428: rs.Slice<rs.u16> = rs.sliceFrom(a4);
+			wides(_428, out);
 		} else {
-			wides(_422.error, out);
+			const _518: rs.Slice<rs.u16> = _422.error;
+			wides(_518, out);
 		}
-		const s4 = rs.byteSliceView(data2);
-		let front = 0;
-		let back = s4.length;
-		const v6: rs.Vec<Logged.Logged> = rs.vecWithCapacity(back - front, 8);
-		while (!(front >= back)) {
-			const x3 = s4[front++];
-			const y: Logged.Logged = logged(x3 & 126);
-			v6.items.push(y);
-		}
-		const l3: rs.Vec<Logged.Logged> = v6;
+		const _435: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data2));
+		const _436: (a0: rs.u8) => Logged.Logged = (_22: rs.u8): Logged.Logged => {
+			return logged(_22 & 126);
+		};
+		const _434: rs.Iter<Logged.Logged> = rs.iterMap(_435, _436);
+		const l3: rs.Vec<Logged.Logged> = rs.iterToVec(_434, undefined, 8, true);
 		const _438: rs.Result<Logged.Logged[], rs.Vec<Logged.Logged>> = l3.items.length === 2 ? rs.Ok(l3.items) : rs.Err(l3);
 		if (_438.ok) {
 			const a5: Logged.Logged[] = _438.value;
-			ids(rs.sliceFrom(a5), out);
-			flush(log.value, out);
+			const _442: rs.Slice<Logged.Logged> = rs.sliceFrom(a5);
+			ids(_442, out);
+			const _445: rs.RefCell<rs.ByteVec> = log.value;
+			flush(_445, out);
 			rs.dropAll(a5);
 		} else {
 			const l4: rs.Vec<Logged.Logged> = _438.error;
-			ids(rs.sliceFrom(l4.items), out);
-			flush(log.value, out);
+			const _450: rs.Slice<Logged.Logged> = rs.sliceFrom(l4.items);
+			ids(_450, out);
+			const _453: rs.RefCell<rs.ByteVec> = log.value;
+			flush(_453, out);
 			rs.dropVec(l4);
 		}
-		flush(log.value, out);
-		const l5: rs.Slice<Logged.Logged> = rs.sliceFrom(rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(data2)), (_25: rs.u8): Logged.Logged => {
+		const _457: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_457, out);
+		const _461: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data2));
+		const _462: (a0: rs.u8) => Logged.Logged = (_25: rs.u8): Logged.Logged => {
 			return logged(_25 | 1);
-		}), undefined, 8, true).items);
+		};
+		const _460: rs.Iter<Logged.Logged> = rs.iterMap(_461, _462);
+		const l5: rs.Slice<Logged.Logged> = rs.sliceFrom(rs.iterToVec(_460, undefined, 8, true).items);
 		const r2: rs.Result<Logged.Logged[], rs.Slice<Logged.Logged>> = l5.length === 1 ? rs.Ok(rs.sliceItems(l5)) : rs.Err(l5);
-		flush(log.value, out);
+		const _466: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_466, out);
 		drop$Result_boxed_Box_array1_boxes_Logged_boxed_Box_slice_boxes_Logged(r2);
-		flush(log.value, out);
+		const _470: rs.RefCell<rs.ByteVec> = log.value;
+		flush(_470, out);
 	} else {
-		const s3: string = text(data2).v;
-		const a6: rs.ByteSlice = rs.stringAsBytes(s3);
+		const _473: rs.String = text(data2);
+		const s3: string = _473.v;
+		const _475: string = s3;
+		const a6: rs.ByteSlice = rs.stringAsBytes(_475);
 		rs.byteSliceView(a6).reverse();
-		bytes(a6, out);
-		const b2: rs.ByteSlice = rs.stringAsBytes(s3);
+		const _519: rs.ByteSlice = a6;
+		bytes(_519, out);
+		const _483: string = s3;
+		const b2: rs.ByteSlice = rs.stringAsBytes(_483);
 		const _485: rs.Place<rs.u8> | undefined = rs.sliceLastMut(b2);
 		if (_485 !== undefined) {
 			_485.v = 33;
 		}
-		bytes(b2, out);
-		const v5: rs.ByteVec = rs.byteSliceToByteVec(rs.stringAsBytes(s3));
+		const _520: rs.ByteSlice = b2;
+		bytes(_520, out);
+		const c: rs.ByteSlice = rs.stringAsBytes(s3);
+		const v5: rs.ByteVec = rs.byteSliceToByteVec(c);
 		rs.byteVecPush(v5, 46);
-		bytes(rs.byteVecSlice(v5), out);
-		bytes(rs.stringAsBytes(""), out);
+		const _497: rs.ByteSlice = rs.byteVecSlice(v5);
+		bytes(_497, out);
+		const _500: string = "";
+		const _521: rs.ByteSlice = rs.stringAsBytes(_500);
+		bytes(_521, out);
 	}
 	log[Symbol.dispose]();
 }

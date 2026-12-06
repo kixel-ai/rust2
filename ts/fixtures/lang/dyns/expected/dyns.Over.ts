@@ -21,11 +21,17 @@ export class Over<T> {
 }
 
 export function run$String(self: Over<rs.String>): rs.String | undefined {
-	const _3: rs.String | undefined = self.source.take$Source() as rs.String | undefined;
+	const _17: Source.Source<rs.String> = self.source;
+	const _4: rs.String | undefined = _17.take$Source() as rs.String | undefined;
+	const _3: rs.String | undefined = _4;
 	if (_3 !== undefined) {
 		const next: rs.String = _3;
-		const other: rs.String = self.scale.scale$Scaled(rs.stringClone(next));
-		return rs.stringClone(self.scale.pick$Scaled(next as rs.Ptr<rs.String>, other as rs.Ptr<rs.String>) as rs.String);
+		const _18: Scaled.Scaled<rs.String> = self.scale;
+		const _10: rs.String = rs.stringClone(next);
+		const other: rs.String = _18.scale$Scaled(_10);
+		const _19: Scaled.Scaled<rs.String> = self.scale;
+		const _13: rs.String = _19.pick$Scaled(next as rs.Ptr<rs.String>, other as rs.Ptr<rs.String>) as rs.String;
+		return rs.stringClone(_13);
 	}
 	return undefined;
 }

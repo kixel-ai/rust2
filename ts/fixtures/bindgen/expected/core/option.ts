@@ -17,11 +17,12 @@ export function unwrapOr$1b5hww3(self: rs.u32 | undefined, default_: rs.u32): rs
 	return self;
 }
 
-export function map$1izrkip(self: rs.f64 | undefined, _: (a0: rs.f64) => rs.u64): rs.u64 | undefined {
+export function map$1fxcrd6(self: rs.f64 | undefined, _: (a0: rs.f64) => rs.u64): rs.u64 | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return rs.f64ToBits(self);
+	const x: rs.f64 = self;
+	return rs.f64ToBits(x);
 }
 
 export function map$0wjyljl(self: rs.JsValue | rs.None, _: (a0: rs.JsValue) => rs.u32): rs.u32 | undefined {
@@ -38,18 +39,20 @@ export function map$01bkz05(self: rs.JsValue | rs.None, f: (a0: rs.JsValue) => r
 	return f(self);
 }
 
-export function map$1tgzvu4(self: rs.u32 | undefined, f: (a0: rs.u32) => rs.JsValue): rs.JsValue | rs.None {
+export function map$1jpgltt(self: rs.u32 | undefined, f: (a0: rs.u32) => rs.JsValue): rs.JsValue | rs.None {
 	if (self === undefined) {
 		return rs.None;
 	}
-	return f(self);
+	const x: rs.u32 = self;
+	return f(x);
 }
 
-export function mapOr$09yh1c6(self: rs.u8 | undefined, default_: rs.JsValue, _: (a0: rs.u8) => rs.JsValue): rs.JsValue {
+export function mapOr$1cn6xxs(self: rs.u8 | undefined, default_: rs.JsValue, _: (a0: rs.u8) => rs.JsValue): rs.JsValue {
 	if (self === undefined) {
 		return default_;
 	}
-	return wasm_bindgen_from$convert_From_u8_wasm_bindgen_JsValue(self);
+	const t: rs.u8 = self;
+	return wasm_bindgen_from$convert_From_u8_wasm_bindgen_JsValue(t);
 }
 
 //# sourceMappingURL=option.ts.map

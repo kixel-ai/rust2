@@ -6,11 +6,25 @@ import { clone$14vwxlf as option_clone$14vwxlf, clone$0e53k5z as option_clone$0e
 import type * as Run from "./generics.Run.ts";
 
 export function clone$Clone_u16(self: Runs<rs.u16>): Runs<rs.u16> {
-	return new Runs(copy$array_u16((self.array as rs.u16[]).slice()), rs.vecFrom((self.list as rs.Vec<rs.u16>).items.slice()), self.view as rs.Slice<rs.u16>, rs.sliceFrom(rs.sliceToArray(self.boxed as rs.Slice<rs.u16>)), rs.cowClone(self.cow as rs.Cow<rs.u16>), rs.vecFrom((self.pairs as rs.Vec<rs.u16[]>).items.map(copy$array_u16)) as rs.Vec<rs.ArrayOf<rs.u16>>, option_clone$14vwxlf(self.maybe as rs.Vec<rs.u16> | undefined));
+	const _3: rs.Slice<rs.u16> = rs.sliceFrom(self.array as rs.u16[]);
+	const _2: rs.u16[] = copy$array_u16(rs.sliceToArray(_3));
+	const _4: rs.Vec<rs.u16> = rs.vecFrom((self.list as rs.Vec<rs.u16>).items.slice());
+	const _6: rs.Slice<rs.u16> = self.view as rs.Slice<rs.u16>;
+	const _8: rs.Slice<rs.u16> = rs.sliceFrom(rs.sliceToArray(self.boxed as rs.Slice<rs.u16>));
+	const _10: rs.Cow<rs.u16> = rs.cowClone(self.cow as rs.Cow<rs.u16>);
+	const _12: rs.Vec<rs.u16[]> = rs.vecFrom((self.pairs as rs.Vec<rs.u16[]>).items.map(copy$array_u16));
+	return new Runs(_2, _4, _6, _8, _10, _12 as rs.Vec<rs.ArrayOf<rs.u16>>, option_clone$14vwxlf(self.maybe as rs.Vec<rs.u16> | undefined));
 }
 
 export function clone$Clone_u8(self: Runs<rs.u8>): Runs<rs.u8> {
-	return new Runs(copy$array_u8(rs.byteSliceToArray(rs.byteSliceFrom(self.array as Uint8Array))), rs.byteVecFrom(rs.byteVecView(self.list as rs.ByteVec)), self.view as rs.ByteSlice, rs.byteSliceFrom(rs.byteSliceToArray(self.boxed as rs.ByteSlice)), rs.byteCowClone(self.cow as rs.ByteCow), rs.vecFrom((self.pairs as rs.Vec<Uint8Array>).items.map(copy$array_u8)) as rs.Vec<rs.ArrayOf<rs.u8>>, option_clone$0e53k5z(self.maybe as rs.ByteVec | undefined));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(self.array as Uint8Array);
+	const _2: Uint8Array = copy$array_u8(rs.byteSliceToArray(_3));
+	const _4: rs.ByteVec = rs.byteVecFrom(rs.byteVecView(self.list as rs.ByteVec));
+	const _6: rs.ByteSlice = self.view as rs.ByteSlice;
+	const _8: rs.ByteSlice = rs.byteSliceFrom(rs.byteSliceToArray(self.boxed as rs.ByteSlice));
+	const _10: rs.ByteCow = rs.byteCowClone(self.cow as rs.ByteCow);
+	const _12: rs.Vec<Uint8Array> = rs.vecFrom((self.pairs as rs.Vec<Uint8Array>).items.map(copy$array_u8));
+	return new Runs(_2, _4, _6, _8, _10, _12 as rs.Vec<rs.ArrayOf<rs.u8>>, option_clone$0e53k5z(self.maybe as rs.ByteVec | undefined));
 }
 
 export function fmt$fmt_Debug_u16(self: Runs<rs.u16>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
@@ -27,7 +41,8 @@ export function fmt$fmt_Debug_u16(self: Runs<rs.u16>, f: rs.Formatter): rs.Resul
 	const arg5 = self.pairs as rs.Vec<rs.u16[]>;
 	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtList(arg5.items, f, (value: rs.u16[], f: rs.Formatter) => rs.fmtList(value, f, rs.u16Debug));
 	const arg6 = self.maybe as rs.Vec<rs.u16> | undefined;
-	return rs.fmtDebugFields(f, names, [(f: rs.Formatter) => rs.fmtList(rs.sliceItems(_8), f, rs.u16Debug), _9, _11, _13, _15, _17, (f: rs.Formatter) => rs.fmtOption(arg6, f, (value: rs.Vec<rs.u16>, f: rs.Formatter) => rs.fmtList(value.items, f, rs.u16Debug))]);
+	const values: rs.Slice<rs.Fmt> = rs.sliceFrom([(f: rs.Formatter) => rs.fmtList(rs.sliceItems(_8), f, rs.u16Debug), _9, _11, _13, _15, _17, (f: rs.Formatter) => rs.fmtOption(arg6, f, (value: rs.Vec<rs.u16>, f: rs.Formatter) => rs.fmtList(value.items, f, rs.u16Debug))]);
+	return rs.fmtDebugFields(f, names, rs.sliceItems(values));
 }
 
 export function fmt$fmt_Debug_u8(self: Runs<rs.u8>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
@@ -44,7 +59,8 @@ export function fmt$fmt_Debug_u8(self: Runs<rs.u8>, f: rs.Formatter): rs.Result<
 	const arg5 = self.pairs as rs.Vec<Uint8Array>;
 	const _17: rs.Fmt = (f: rs.Formatter) => rs.fmtList(arg5.items, f, (value: Uint8Array, f: rs.Formatter) => rs.fmtList(value, f, rs.u8Debug));
 	const arg6 = self.maybe as rs.ByteVec | undefined;
-	return rs.fmtDebugFields(f, names, [(f: rs.Formatter) => rs.fmtList(rs.byteSliceView(_8), f, rs.u8Debug), _9, _11, _13, _15, _17, (f: rs.Formatter) => rs.fmtOption(arg6, f, (value: rs.ByteVec, f: rs.Formatter) => rs.fmtList(rs.byteVecView(value), f, rs.u8Debug))]);
+	const values: rs.Slice<rs.Fmt> = rs.sliceFrom([(f: rs.Formatter) => rs.fmtList(rs.byteSliceView(_8), f, rs.u8Debug), _9, _11, _13, _15, _17, (f: rs.Formatter) => rs.fmtOption(arg6, f, (value: rs.ByteVec, f: rs.Formatter) => rs.fmtList(rs.byteVecView(value), f, rs.u8Debug))]);
+	return rs.fmtDebugFields(f, names, rs.sliceItems(values));
 }
 
 export function eq$cmp_PartialEq_u16(self: Runs<rs.u16>, other: Runs<rs.u16>): boolean {
@@ -67,7 +83,9 @@ export function eq$cmp_PartialEq_u16(self: Runs<rs.u16>, other: Runs<rs.u16>): b
 }
 
 export function eq$cmp_PartialEq_u8(self: Runs<rs.u8>, other: Runs<rs.u8>): boolean {
-	if (rs.eqBytes(rs.byteSliceFrom(self.array as Uint8Array), rs.byteSliceFrom(other.array as Uint8Array))) {
+	const _4: rs.ByteSlice = rs.byteSliceFrom(self.array as Uint8Array);
+	const _5: rs.ByteSlice = rs.byteSliceFrom(other.array as Uint8Array);
+	if (rs.eqBytes(_4, _5)) {
 		if (rs.eqBytes(self.list as rs.ByteVec, other.list as rs.ByteVec)) {
 			if (rs.byteSliceEq(self.view as rs.ByteSlice, other.view as rs.ByteSlice)) {
 				if (rs.eqBytes(self.boxed as rs.ByteSlice, other.boxed as rs.ByteSlice)) {
@@ -117,27 +135,36 @@ export class Runs<T> {
 }
 
 export function total$u16(self: Runs<rs.u16>): rs.usize {
-	return rs.usizeAdd(rs.usizeAdd(rs.usizeAdd(rs.usizeAdd(rs.usizeAdd(rs.sliceFrom(self.array as rs.u16[]).length, (self.list as rs.Vec<rs.u16>).items.length), (self.view as rs.Slice<rs.u16>).length), (self.boxed as rs.Slice<rs.u16>).length), rs.cowSlice(self.cow as rs.Cow<rs.u16>).length), (self.pairs as rs.Vec<rs.u16[]>).items.length);
+	const _6: rs.usize = rs.sliceFrom(self.array as rs.u16[]).length;
+	const _3: rs.usize = rs.usizeAdd(rs.usizeAdd(rs.usizeAdd(_6, (self.list as rs.Vec<rs.u16>).items.length), (self.view as rs.Slice<rs.u16>).length), (self.boxed as rs.Slice<rs.u16>).length);
+	const _2: rs.usize = rs.usizeAdd(_3, rs.cowSlice(self.cow as rs.Cow<rs.u16>).length);
+	return rs.usizeAdd(_2, (self.pairs as rs.Vec<rs.u16[]>).items.length);
 }
 
 export function total$u8(self: Runs<rs.u8>): rs.usize {
-	return rs.usizeAdd(rs.usizeAdd(rs.usizeAdd(rs.usizeAdd(rs.usizeAdd(rs.byteSliceFrom(self.array as Uint8Array).length, (self.list as rs.ByteVec).length), (self.view as rs.ByteSlice).length), (self.boxed as rs.ByteSlice).length), rs.byteCowSlice(self.cow as rs.ByteCow).length), (self.pairs as rs.Vec<Uint8Array>).items.length);
+	const _6: rs.usize = rs.byteSliceFrom(self.array as Uint8Array).length;
+	const _3: rs.usize = rs.usizeAdd(rs.usizeAdd(rs.usizeAdd(_6, (self.list as rs.ByteVec).length), (self.view as rs.ByteSlice).length), (self.boxed as rs.ByteSlice).length);
+	const _2: rs.usize = rs.usizeAdd(_3, rs.byteCowSlice(self.cow as rs.ByteCow).length);
+	return rs.usizeAdd(_2, (self.pairs as rs.Vec<Uint8Array>).items.length);
 }
 
 export function push$u16(self: Runs<rs.u16>, item: rs.u16): void {
 	(self.list as rs.Vec<rs.u16>).items.push(item);
 	const owned = rs.cowIntoOwned(self.cow as rs.Cow<rs.u16>);
 	(self.cow as rs.Cow<rs.u16>) = owned;
-	owned.items.push(item);
+	const _6: rs.Vec<rs.u16> = owned;
+	_6.items.push(item);
 	(self.pairs as rs.Vec<rs.u16[]>).items.push(Array.from({ length: 2 }, (): rs.u16 => {
 		return item;
 	}));
-	rs.sliceRotateLeft(rs.sliceFrom(self.array as rs.u16[]), 1);
+	const _12: rs.Slice<rs.u16> = rs.sliceFrom(self.array as rs.u16[]);
+	rs.sliceRotateLeft(_12, 1);
 	(self.array as rs.u16[])[2] = item;
 	rs.idx(self.boxed as rs.Slice<rs.u16>, 0);
 	const _24: rs.Slice<rs.u16> = self.boxed as rs.Slice<rs.u16>;
-	_24.data[_24.start] = item;
-	if ((self.maybe as rs.Vec<rs.u16> | undefined) !== undefined) {
+	_24.data[_24.start + 0] = item;
+	const scrutinee = self.maybe as rs.Vec<rs.u16> | undefined;
+	if (scrutinee !== undefined) {
 		((self.maybe as rs.Vec<rs.u16> | undefined) as rs.Vec<rs.u16>).items.push(item);
 	}
 }
@@ -146,14 +173,17 @@ export function push$u8(self: Runs<rs.u8>, item: rs.u8): void {
 	rs.byteVecPush(self.list as rs.ByteVec, item);
 	const owned = rs.byteCowIntoOwned(self.cow as rs.ByteCow);
 	(self.cow as rs.ByteCow) = owned;
-	rs.byteVecPush(owned, item);
+	const _6: rs.ByteVec = owned;
+	rs.byteVecPush(_6, item);
 	(self.pairs as rs.Vec<Uint8Array>).items.push(rs.bytes(2).fill(item));
-	rs.byteSliceRotateLeft(rs.byteSliceFrom(self.array as Uint8Array), 1);
+	const _12: rs.ByteSlice = rs.byteSliceFrom(self.array as Uint8Array);
+	rs.byteSliceRotateLeft(_12, 1);
 	(self.array as Uint8Array)[2] = item;
 	rs.idx(self.boxed as rs.ByteSlice, 0);
 	const _24: rs.ByteSlice = self.boxed as rs.ByteSlice;
-	_24.data[_24.start] = item;
-	if ((self.maybe as rs.ByteVec | undefined) !== undefined) {
+	_24.data[_24.start + 0] = item;
+	const scrutinee = self.maybe as rs.ByteVec | undefined;
+	if (scrutinee !== undefined) {
 		rs.byteVecPush((self.maybe as rs.ByteVec | undefined) as rs.ByteVec, item);
 	}
 }
@@ -164,7 +194,8 @@ export function run$u16(self: Runs<rs.u16>): Run.Run<rs.u16> {
 		return { tag: "Listed", _0: rs.vecFrom((self.list as rs.Vec<rs.u16>).items.slice()) } as Run.Run<rs.u16>;
 	}
 	if (_2 === 1) {
-		return { tag: "Fixed", array: [(self.array as rs.u16[])[0], (self.array as rs.u16[])[2]] } as Run.Run<rs.u16>;
+		const _9: rs.u16 = (self.array as rs.u16[])[0];
+		return { tag: "Fixed", array: [_9, (self.array as rs.u16[])[2]] } as Run.Run<rs.u16>;
 	}
 	return { tag: "Empty" } as Run.Run<rs.u16>;
 }
@@ -175,7 +206,8 @@ export function run$u8(self: Runs<rs.u8>): Run.Run<rs.u8> {
 		return { tag: "Listed", _0: rs.byteVecFrom(rs.byteVecView(self.list as rs.ByteVec)) } as Run.Run<rs.u8>;
 	}
 	if (_2 === 1) {
-		return { tag: "Fixed", array: Uint8Array.of((self.array as Uint8Array)[0], (self.array as Uint8Array)[2]) } as Run.Run<rs.u8>;
+		const _9: rs.u8 = (self.array as Uint8Array)[0];
+		return { tag: "Fixed", array: Uint8Array.of(_9, (self.array as Uint8Array)[2]) } as Run.Run<rs.u8>;
 	}
 	return { tag: "Empty" } as Run.Run<rs.u8>;
 }

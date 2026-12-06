@@ -3,11 +3,16 @@
 import * as rs from "./rs.ts";
 
 export function default$Default(): Listing {
-	return { source: undefined, listed: new rs.ByteVec(), stale: new rs.ByteVec() };
+	const _1: rs.u8 | undefined = undefined;
+	const _2: rs.ByteVec = new rs.ByteVec();
+	return { source: _1, listed: _2, stale: new rs.ByteVec() };
 }
 
 export function fmt$fmt_Debug(self: Listing, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Listing source listed stale", [(f: rs.Formatter) => rs.fmtOption(self.source, f, rs.u8Debug), (f: rs.Formatter) => rs.fmtList(rs.byteVecView(self.listed), f, rs.u8Debug), (f: rs.Formatter) => rs.fmtList(rs.byteVecView(self.stale), f, rs.u8Debug)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(self.source, f, rs.u8Debug);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteVecView(self.listed), f, rs.u8Debug);
+	const _8: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteVecView(self.stale), f, rs.u8Debug);
+	return rs.fmtDebugFields(f, "Listing source listed stale", [_4, _6, _8]);
 }
 
 /** moq-net's listing: a crate type's default, made in place only while there is none. */

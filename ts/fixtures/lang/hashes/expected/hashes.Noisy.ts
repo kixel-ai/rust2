@@ -17,12 +17,14 @@ export class Noisy {
 }
 
 export function clone$Clone(self: Noisy): Noisy {
-	event(67, self._0);
+	const _3: rs.u8 = self._0;
+	event(67, _3);
 	return new Noisy(self._0);
 }
 
 export function drop$ops_Drop(self: Noisy): void {
-	event(68, self._0);
+	const _3: rs.u8 = self._0;
+	event(68, _3);
 }
 
 //# sourceMappingURL=hashes.Noisy.ts.map

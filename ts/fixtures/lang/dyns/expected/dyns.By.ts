@@ -7,7 +7,8 @@ import * as rs from "./rs.ts";
  * takes in each form a reference may be.
  */
 export function apply$dyns_Scaled_u8(self: By, f: (a0: rs.u8) => rs.u8, x: rs.u8): rs.u8 {
-	return f(scale$dyns_Scaled_u8(self, x));
+	const _5: rs.u8 = scale$dyns_Scaled_u8(self, x);
+	return f(_5);
 }
 
 export interface By {
@@ -15,12 +16,15 @@ export interface By {
 }
 
 export function scale$dyns_Scaled_u8(self: By, by: rs.u8): rs.u8 {
-	return rs.u8WrappingMul(self._0, by);
+	const _3: rs.u8 = self._0;
+	return rs.u8WrappingMul(_3, by);
 }
 
 /** Writes through a `&mut` to the argument, an `rs.Place` for a number. */
 export function bump$dyns_Scaled_u8(self: By, at: rs.Place<rs.u8>): void {
-	at.v = rs.u8WrappingAdd(at.v, self._0);
+	const _4: rs.u8 = at.v;
+	const _5: rs.u8 = self._0;
+	at.v = rs.u8WrappingAdd(_4, _5);
 }
 
 /**
