@@ -1094,21 +1094,20 @@ impl<'a> Gen<'a> {
 			pub unsafe extern \"C\" fn {future}(home: *const c_void, token: i64) -> {c_future} {{\n\
 			\t// SAFETY: Dart passes its isolate's home.\n\
 			\tlet future = runtime::future(unsafe {{ &*home.cast() }}, token);\n\
-			\tlet f = {c_slot}::settled(future, {future:?});\n\
-			\t{c_future} {{ poll: f.poll, free: f.free, data: f.data }}\n\
+			\t{stem}_settled(future, {future:?})\n\
 			}}\n\n\
 			/// The slot of the future `{future}` made of `data`, which Dart sets once, before `{done}`.\n\
 			#[unsafe(no_mangle)]\n\
 			pub unsafe extern \"C\" fn {slot}(data: *mut c_void) -> *mut {c_slot} {{\n\
 			\t// SAFETY: Dart's half of a future `{future}` made, not yet done.\n\
-			\tunsafe {{ {c_slot}::held(data) }}\n\
+			\tunsafe {{ {stem}_held(data) }}\n\
 			}}\n\n\
 			/// Dart completed the future `{future}` made of `data`, having set its slot, or it `failed`,\n\
 			/// or Rust dropped it first, freeing Dart's half: as `runtime::future_done`.\n\
 			#[unsafe(no_mangle)]\n\
 			pub unsafe extern \"C\" fn {done}(data: *mut c_void, failed: bool) -> bool {{\n\
 			\t// SAFETY: Dart's half of a future `{future}` made, done once, as is its own future's.\n\
-			\tunsafe {{ {c_slot}::settle(data, |inner| runtime::future_done(inner, failed)) }}\n\
+			\tunsafe {{ {stem}_settle(data, |inner| runtime::future_done(inner, failed)) }}\n\
 			}}\n\n"
 		);
 		let value_future = self.struct_class(&Ty::ValueFuture(c_future.clone()));

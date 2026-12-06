@@ -942,6 +942,35 @@ def payloads():
 	asyncio.run(run())
 
 
+def outputs():
+	"""Functions taking a future of a concrete output, over coroutines of that output, each
+	line as `fixtures/api/examples/outputs.rs` prints it natively: a `Result`'s error raises
+	the exception it is the error of."""
+
+	async def value(output):
+		return output
+
+	async def failed(error):
+		raise api.ErrorException(error)
+
+	async def run():
+		print(f"widened {await api.widened(value(21))}")
+		print(f"quoted {await api.quoted(value('moved'))}")
+		home = api.Label(name="home", at=api.Point(x=1, y=-2), ttl=api.Duration(1, 500_000_000))
+		print(f"located {await api.located(value(home))}")
+		print(f"located {await api.located(value(api.Label(name='', at=None, ttl=None)))}")
+		print(f"adopted {await api.adopted(value(api.Counter.new('kept', 41)))}")
+		print(f"placed {await api.placed(value(api.Point(x=3, y=4)))}")
+		print(f"placed {await api.placed(failed(api.Error.Underflow(by=5)))}")
+		for outcome in [value(None), failed(api.Error.Overflow())]:
+			try:
+				print(f"verified ok {await api.verified(outcome)}")
+			except api.ErrorException as e:
+				print(f"verified error {e}")
+
+	asyncio.run(run())
+
+
 async def foreign():
 	"""Awaitables Rust polls as futures, each run as a task on the loop it was passed on."""
 	ran = []
@@ -1863,6 +1892,8 @@ match sys.argv[1:]:
 		futures()
 	case ["payloads"]:
 		payloads()
+	case ["outputs"]:
+		outputs()
 	case ["owned"]:
 		owned()
 	case ["values"]:

@@ -904,7 +904,7 @@ impl Crate<'_> {
 		let (cpp, kotlin, python, swift, go, dart, csharp, web, react_native, node, jsi) = std::thread::scope(|s| {
 			let cpp = s.spawn(|| crate::cpp::headers(full, packages));
 			let kotlin = s.spawn(|| crate::kotlin::generate(&kotlin_abi, packages, contract));
-			let python = s.spawn(|| crate::python::generate(rest, packages, contract));
+			let python = s.spawn(|| crate::python::generate(full, packages, contract));
 			let swift = s.spawn(|| crate::swift::generate(full, packages, contract));
 			let go = s.spawn(|| crate::go::generate(full, packages, contract, module));
 			let dart = s.spawn(|| crate::dart::generate(full, packages, contract));
@@ -1784,8 +1784,9 @@ impl Gen<'_> {
 			Type::PayloadFuture(_) => format!(
 				"/* SAFETY: the header hands the call this future, which it now owns, and its functions may be called from any thread, one at a time; a ready poll writes the payload it hands over. */ unsafe {{ rt::ForeignOutput {{ poll: {e}.poll, free: {e}.free, data: {e}.data }}.lift(w, payload_in) }}"
 			),
-			Type::ValueFuture(_) => format!(
-				"/* SAFETY: the header hands the call this future, which it now owns, and its functions may be called from any thread, one at a time; a ready poll sets its slot through its setter. */ unsafe {{ rt::ForeignSlot {{ poll: {e}.poll, free: {e}.free, data: {e}.data }}.lift(w) }}"
+			Type::ValueFuture(output) => format!(
+				"/* SAFETY: the header hands the call this future, which it now owns, and its functions may be called from any thread, one at a time; a ready poll sets its slot, of its output, through its setter. */ unsafe {{ rt::ForeignSlot {{ poll: {e}.poll, free: {e}.free, data: {e}.data }}.lift::<{}>(w) }}",
+				self.output_rust(output)
 			),
 			Type::Payload => unreachable!("a payload is only returned"),
 			Type::Reader => format!(
@@ -2347,16 +2348,15 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				"#[repr(C)]\n#[derive(Clone, Copy)]\npub struct {name} {{\n\tpub some: bool,\n\tpub value: {value},\n}}\n"
 			));
 		}
-		// Each future C implements of a value: its slot, the Rust value its setters set, and
-		// the struct C passes.
-		for (stem, output) in &self.abi.outputs.clone() {
-			self.on = self.output_on(output);
+		// Each future C implements of a value: its slot, opaque, as only its setters, which
+		// name the Rust value, touch it, and the struct C passes.
+		for stem in self.abi.outputs.keys() {
 			let slot = Abi::output_slot(stem);
 			let future = Abi::output_future(stem);
-			let value = self.output_rust(output);
-			self.item(format!("pub type {slot} = rt::Slot<{value}>;
-"));
-			self.item(format!(
+			self.line(format!(
+				"/// The slot a poll of `{future}` sets its output in: an `rt::Slot`.\n#[repr(C)]\npub struct {slot} {{\n\t_slot: [u8; 0],\n}}\n"
+			));
+			self.line(format!(
 				"#[repr(C)]\n#[derive(Clone, Copy)]\npub struct {future} {{\n\tpub poll: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void, rt::Waker, *mut {slot}) -> bool>,\n\tpub free: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void)>,\n\tpub data: *mut ::std::ffi::c_void,\n}}\n"
 			));
 		}
@@ -2427,8 +2427,9 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		for function in &api.functions {
 			self.function(function, None);
 		}
-		for output in self.abi.outputs.clone().values() {
+		for (stem, output) in &self.abi.outputs.clone() {
 			self.setters(output);
+			self.settled(stem, output);
 		}
 		if !self.variants.is_empty() {
 			let variants = crate::c::indent(&std::mem::take(&mut self.variants));
@@ -2475,8 +2476,42 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				});
 			}
 			let on = std::mem::replace(&mut self.on, function.on);
-			self.function_as(&function, None, Some(Setter { sig, wrap }));
+			let rust = self.output_rust(output);
+			self.function_as(&function, None, Some(Setter { sig, output: rust, wrap }));
 			self.on = on;
+		}
+	}
+
+	/// What a binding whose values only its own thread lowers makes a future of `output`
+	/// with, as `rt::Slot::settled` says, named by its stem and naming no Rust type, so the
+	/// binding's glue reads alike on each target: one the output is not on aborts.
+	fn settled(&mut self, stem: &str, output: &FutureOutput) {
+		let (slot, future) = (Abi::output_slot(stem), Abi::output_future(stem));
+		let data = "*mut ::std::ffi::c_void";
+		let heads = [
+			(
+				format!("/// A future of `{future}`'s output whose binding sets its own slot, then completes `inner`.\npub fn {stem}_settled(inner: rt::ForeignFuture, what: &'static str) -> {future}"),
+				format!("let f = rt::Slot::<{}>::settled::<{slot}>(inner, what);\n\t{future} {{ poll: f.poll, free: f.free, data: f.data }}", self.output_rust(output)),
+			),
+			(
+				format!("/// The slot of the future of `data`, which `{stem}_settled` made, that its binding sets.\n///\n/// # Safety\n/// As `rt::Slot::held`'s.\npub unsafe fn {stem}_held(data: {data}) -> *mut {slot}"),
+				format!("// SAFETY: the caller's contract.\n\tunsafe {{ rt::Slot::<{}>::held(data) }}.cast()", self.output_rust(output)),
+			),
+			(
+				format!("/// Let go of the binding's half of the future of `data`, which `{stem}_settled` made.\n///\n/// # Safety\n/// As `rt::Slot::settle`'s.\npub unsafe fn {stem}_settle<R>(data: {data}, complete: impl FnOnce({data}) -> R) -> R"),
+				format!("// SAFETY: the caller's contract.\n\tunsafe {{ rt::Slot::<{}>::settle(data, complete) }}", self.output_rust(output)),
+			),
+		];
+		let cfg = self.cfg(self.output_on(output));
+		for (head, body) in heads {
+			let Some(cfg) = &cfg else {
+				self.line(format!("{head} {{\n\t{body}\n}}\n"));
+				continue;
+			};
+			self.line(format!("#[cfg({cfg})]\n{head} {{\n\t{body}\n}}\n"));
+			self.line(format!(
+				"#[cfg(not({cfg}))]\n#[allow(unused_variables, reason = \"a call fails before reading any\")]\n{head} {{\n\trt::fail(\"{stem}\", \"it is not on this library's target\")\n}}\n"
+			));
 		}
 	}
 
@@ -3864,7 +3899,8 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					None => value,
 				};
 				format!(
-					"/* SAFETY: the header lends a setter the slot of the poll calling it. */ unsafe {{ rt::Slot::set(slot, {value}, w) }}"
+					"/* SAFETY: the header lends a setter the slot, of its output, of the poll calling it. */ unsafe {{ rt::Slot::<{}>::set(slot.cast(), {value}, w) }}",
+					setter.output
 				)
 			}
 			None => call,
@@ -4119,6 +4155,8 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 /// A slot's setter, which [`Gen::function_as`] writes from a function taking what it sets.
 struct Setter<'a> {
 	sig: abi::Sig,
+	/// The Rust type of the output it sets.
+	output: String,
 	/// The `Result` variant the value is, for a future of a `Result`.
 	wrap: Option<&'a str>,
 }
