@@ -95,8 +95,10 @@ pub fn publish(options: Options) -> Result<()> {
 	let cache = here.target_dir.join("rust2-release/crates");
 	std::fs::create_dir_all(&cache).with_context(|| format!("creating {}", cache.display()))?;
 	let mut steps = Vec::new();
+	// A listed batch looks up only its members, so an unrelated crate's lookup can't fail it.
 	let mut index = BTreeMap::new();
-	for krate in workspace.crates.iter().filter(|c| c.publish) {
+	let batch = |name: &str| listed.is_empty() || listed.contains_key(name);
+	for krate in workspace.crates.iter().filter(|c| c.publish && batch(&c.name)) {
 		let entries = options
 			.index
 			.versions(&krate.name)
@@ -106,11 +108,11 @@ pub fn publish(options: Options) -> Result<()> {
 	// Only a crate still to upload waits on its siblings.
 	let ships = |name: &str| {
 		let version = &workspace.get(name).expect("a workspace crate").version;
-		(listed.is_empty() || listed.contains_key(name)) && !index[name].iter().any(|e| e.vers == *version)
+		batch(name) && !index[name].iter().any(|e| e.vers == *version)
 	};
 	let latest = |name: &str| crate::index::latest(&index[name]).map(|e| e.vers.clone());
 	for krate in order(&workspace, ships, latest)? {
-		if !listed.is_empty() && !listed.contains_key(&krate.name) {
+		if !batch(&krate.name) {
 			continue;
 		}
 		let tag = format!("{}-v{}", krate.name, krate.version);
