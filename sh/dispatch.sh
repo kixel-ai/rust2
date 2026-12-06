@@ -68,9 +68,11 @@ declare -A scope=(
     [quest]=''
     # dispatch's tests copy the root manifest, whose globbed members it reads.
     [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen)\.test|cut|check-mise|frozen)\.py|Cargo\.toml$)'
-    # The binding release builder's inputs and rust2-std, with the licenses it ships, and the std
-    # packages' files beside it (`runtime/std.h`, `std.hpp`, `std.py`, `rust2_std/`, `go/std/`), whose versions it checks.
-    [package]='^(ffi/(release/|runtime/(std|go/std|rust2_std/))|LICENSE-|sh/frozen\.py$)'
+    # The binding release builder's inputs and rust2-std, with the licenses it ships, the std
+    # packages' files beside it (`runtime/std.h`, `std.hpp`, `std.py`, `types.kt`, `module.modulemap`,
+    # `rust2_std/`, `go/std/`), whose versions it checks, and the configs cargo, clippy, rustfmt, and
+    # git look for in rust2-std's directories above it.
+    [package]='^(ffi/(release/|runtime/(std|types\.kt$|module\.modulemap$|go/std|rust2_std/)|(runtime/)?(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$)'
     # rust2-release, the workspace release planner, on the repo's stable toolchain.
     [release]='^release/'
     # The model checker, on the repo's stable toolchain, and the freeze checker its lane runs.
@@ -174,7 +176,8 @@ else
         # of those files added or removed, reaches every module on it. Members include the path
         # dependencies cargo adds unlisted, so every crate under the modules counts but one in a
         # standalone workspace, whose own manifest has `[workspace]`, such as a fixture with its
-        # own lockfile.
+        # own lockfile. The main.rs at a standalone workspace's root is the exception, since one
+        # under a member's tests/, examples/, benches/, or src/bin/ is that member's target.
         standalone=$(git ls-files --cached --others --exclude-standard -- '*/Cargo.toml' |
             grep -E '^(driver|ffi|ts)/' | while read -r manifest; do
             [[ ! -f "$manifest" ]] || ! grep -q '^\[workspace\]' "$manifest" || dirname "$manifest"
@@ -186,7 +189,10 @@ else
             grep -E '^(driver|ffi|ts)/(.+/)?Cargo\.toml$' <<<"$changed"
             [[ -z "$globs" ]] || grep -E "^($globs)/[^/]+\$" <<<"$added"
             grep -E '^(driver|ffi|ts)/(.+/)?(build\.rs|README(\.md|\.txt)?|src/(lib|main)\.rs|(src/bin|tests|examples|benches)(/[^/]+(/main\.rs)?)?)$' <<<"$added"
-        } | { if [[ -n "$standalone" ]]; then grep -vE "^($standalone)/"; else cat; fi; } | grep . || true)
+        } | while IFS= read -r path; do
+            [[ -n "$standalone" && "$path" =~ ^($standalone)/ && ! "$path" =~ ^($standalone)/main\.rs$ ]] ||
+                echo "$path"
+        done | grep . || true)
         # ffi and ts build the driver front end, without its Just recipes or the
         # rust2-lean and rust2-pub tools beside it.
         front=$(grep -vE '^driver/((lean|pub)/|justfile$)' <<<"$changed" || true)
