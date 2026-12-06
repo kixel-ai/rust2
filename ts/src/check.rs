@@ -11,7 +11,7 @@ use rustc_span::{BytePos, Span};
 
 use crate::lower::check_module;
 use crate::print::Printed;
-use crate::program::{Program, item_sym, module_file};
+use crate::program::{Program, item_sym, module_file, slashed};
 use crate::ts::Loc;
 
 /// The project `tsc` checks the output in, beside the check module: the runtime's own
@@ -61,7 +61,7 @@ pub(crate) fn typecheck(tcx: TyCtxt<'_>, program: &Program, out: &Path, written:
 	}
 	// `tsc` names each file from its working directory, which the OS resolves through any
 	// symlink, so it's given the project by the real path too.
-	let real = match out.canonicalize() {
+	let real = match crate::program::real(out) {
 		Ok(real) => real,
 		Err(err) => return failed(format!("resolving {}: {err}", out.display())),
 	};
@@ -120,7 +120,7 @@ pub(crate) fn typecheck(tcx: TyCtxt<'_>, program: &Program, out: &Path, written:
 		.collect();
 	let text = String::from_utf8_lossy(&output.stdout);
 	// Where the output is, which a message naming a module spells out.
-	let real_dir = format!("{}/", real.display());
+	let real_dir = format!("{}/", slashed(&real));
 	// Each error, at its Rust span if it has one: those of the bindings and those of the
 	// translated modules apart. Each item's instances of a generic function fail alike, so
 	// each failure is reported once.
