@@ -941,8 +941,9 @@ def local_manifest(state, package, framework, std):
     if std.name != STD_SWIFT_PACKAGE:
         raise SystemExit(f"SwiftPM names a package by its directory: unpack the std package as {STD_SWIFT_PACKAGE}, not {std.name}")
     state = json.loads(Path(state).read_text(encoding="utf-8"))
-    binary = f'.binaryTarget(name: "{state["module"]}FFI", path: {json.dumps(os.path.relpath(framework, package))})'
-    std = f'.package(path: {json.dumps(os.path.relpath(std, package))})'
+    # SwiftPM reads a manifest's paths with `/` on every host.
+    binary = f'.binaryTarget(name: "{state["module"]}FFI", path: {json.dumps(Path(os.path.relpath(framework, package)).as_posix())})'
+    std = f'.package(path: {json.dumps(Path(os.path.relpath(std, package)).as_posix())})'
     (package / "Package.swift").write_text(package_swift(state["module"], state["collections"], state["settings"], binary, std),
                                            encoding="utf-8")
 
