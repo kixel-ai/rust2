@@ -662,10 +662,10 @@ export, as does a facade whose lockfile pins a `rust2-std` the glue cannot use.
 The crate is its own workspace, with its own lockfile, on moq's stable toolchain rather
 than the exporter's nightly, so the build `just ci` lints is the one crates.io's users make.
 
-[`std.yml`](/.github/workflows/std.yml) publishes `main`'s version through crates.io's
-trusted publishing, once [`release/std.py`](release/std.py) finds it new, only when a
-maintainer dispatches it, so `main` gathers changes, a new ABI's among them, under a version
-crates.io lacks until then. That script refuses a version crates.io holds with other contents,
+[`std.yml`](/.github/workflows/std.yml) publishes the `release` branch's version through
+crates.io's trusted publishing, once [`release/std.py`](release/std.py) finds it new, on each
+push to `release`, so `main` gathers changes, a new ABI's among them, under a version
+crates.io lacks until a maintainer cuts a release. That script refuses a version crates.io holds with other contents,
 and a new one whose ABI number crates.io holds with another [`abi.txt`](runtime/std/abi.txt).
 `just ci` asks no registry: [`sh/frozen.py`](/sh/frozen.py) refuses a change to what cargo
 packages under the version the `release` branch holds, or a version older than it, and
@@ -2042,7 +2042,7 @@ Into another export's React Native library it throws, as that library's JSI runt
 recognizes only the bytes it lent. Its version, `0.<ABI>.<patch>`, is its own, in
 [`release/std.json`](release/std.json), sharing only `0.<ABI>` with the runtime crate; a
 compatible change bumps the patch ([std packages](release/README.md#std-packages)).
-rust2 publishes a version once, from main, when a maintainer dispatches
+rust2 publishes a version once, from the `release` branch, through
 [`std.yml`](/.github/workflows/std.yml); `rust2-ffi --std <dir>` writes it into
 `<dir>/web` as this rust2-ffi holds it, which rust2's own tests install into each binding's
 `node_modules`, as npm would, and the release builder packs beside a binding for its

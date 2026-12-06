@@ -895,8 +895,8 @@ jobs:
           python-version: '3.13'
       # A tagged release's archive, wheels, and Swift package require a C, a Python, and a Swift
       # std package from its rust2 checkout's version to the next ABI's, which std.yml publishes
-      # from rust2's main when a maintainer dispatches it: fail here rather than upload one no one
-      # can install before that release, or while it is queued or failed.
+      # from rust2's release branch: fail here rather than upload one no one can install before
+      # that release, or while it is queued or failed.
       - name: Std package
         if: inputs.tag != ''
         env:
@@ -1074,11 +1074,10 @@ jobs:
           go-version: stable
           cache: false
       # A tagged release's module requires rust2-std's Go module at exactly its rust2
-      # checkout's version, which std.yml tags from rust2's main when a maintainer dispatches
-      # it, as Go reads a required version's go.mod even where it selects a newer one: fail
-      # here, unless Go's module mirror serves it, rather than publish one no go command can
-      # resolve before that release, or while its tag is queued or failed, or rust2.kixel.ai
-      # does not serve its page.
+      # checkout's version, which std.yml tags from rust2's release branch, as Go reads a
+      # required version's go.mod even where it selects a newer one: fail here, unless Go's
+      # module mirror serves it, rather than publish one no go command can resolve before that
+      # release, or while its tag is queued or failed, or rust2.kixel.ai does not serve its page.
       - name: Std package
         if: inputs.tag != ''
         env:
@@ -1245,9 +1244,9 @@ jobs:
             python3 -I rust2/ffi/release/package.py same dist again/dist
           fi
       # A tagged release's package requires a Kotlin std package from its rust2 checkout's
-      # version to the next ABI's, which std.yml publishes from rust2's main when a maintainer
-      # dispatches it: fail here rather than publish one no app can resolve before that
-      # release, or while it is queued or failed.
+      # version to the next ABI's, which std.yml publishes from rust2's release branch: fail
+      # here rather than publish one no app can resolve before that release, or while it is
+      # queued or failed.
       - name: Std package
         if: inputs.tag != ''
         run: python3 -I rust2/ffi/release/package.py std --central-published

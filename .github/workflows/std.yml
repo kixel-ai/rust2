@@ -1,22 +1,28 @@
 name: rust2-std
 
-# Cuts a std release when a maintainer dispatches it on main, never on a merge, so main can
-# gather changes, a new ABI's breaking ones among them, under versions not yet released: it
-# publishes rust2-std, the runtime every rust2-ffi export's glue depends on, to crates.io if
-# main holds a version crates.io lacks (ffi/README.md, "The runtime crate"), and each language's
-# std package if main holds a version of it not yet released, which every export's package of
-# the language requires at least (ffi/release/README.md, "std packages"). Each package's
-# version, in ffi/release/std.json, is its own, on the std ABI's line. crates.io,
+# Publishes a std release on each push to the release branch, every one a promotion or backport a
+# maintainer merged through its queue, and on a dispatch there to retry a failed run; never from
+# main, so main can gather changes, a new ABI's breaking ones among them, under versions not yet
+# released. It publishes rust2-std, the runtime every rust2-ffi export's glue depends on, to
+# crates.io if release holds a version crates.io lacks (ffi/README.md, "The runtime crate"), and
+# each language's std package if release holds a version of it not yet published, which every
+# export's package of the language requires at least (ffi/release/README.md, "std packages").
+# Each package's version, in ffi/release/std.json, is its own, on the std ABI's line. crates.io,
 # nuget.org for the C# package, npm for the web package, and PyPI for the Python one trust this
-# workflow in the `release` environment, which only main may deploy to, as the trusted
-# publisher, so no token is stored; Maven Central, which has no trusted publishing, takes the
-# environment's Portal token and signing key. ffi/release/std.py refuses a version crates.io holds with
-# other contents, and a change to abi.txt within an ABI number crates.io holds. `just ci` freezes
-# every version the release branch holds, from git alone (sh/frozen.py for the crate, `std.py
-# --release` for abi.txt, and `package.py std --check --release` for each package), so a change
-# under one needs a new version. A package job skips a version already published. If publishing fails, re-run the failed jobs. `@rust2/std`, which the exporter compiles, builds in a job apart from the one holding
-# the release identity, so no build script or proc macro can mint it.
+# workflow in the `release` environment, which only the release branch may deploy to, as the
+# trusted publisher, so no token is stored; Maven Central, which has no trusted publishing, takes
+# the environment's Portal token and signing key. ffi/release/std.py refuses a version crates.io
+# holds with other contents, and a change to abi.txt within an ABI number crates.io holds. `just
+# ci` freezes every version the release branch holds, from git alone (sh/frozen.py for the crate,
+# `std.py --release` for abi.txt, and `package.py std --check --release` for each package), so
+# any release commit holding a version holds the same contents, and publishing from the pushed
+# commit is exact, even for a version an earlier run skipped. A package job skips a version
+# already published. If publishing fails, re-run the failed jobs or dispatch this on release.
+# `@rust2/std`, which the exporter compiles, builds in a job apart from the one holding the
+# release identity, so no build script or proc macro can mint it.
 on:
+  push:
+    branches: [release]
   workflow_dispatch:
 
 permissions:
@@ -29,6 +35,7 @@ concurrency:
 jobs:
   publish:
     name: Publish rust2-std
+    if: github.ref == 'refs/heads/release'
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 15
@@ -66,6 +73,7 @@ jobs:
   # as a release of this repository, `rust2-std-c-v<version>`, at the C package's own version.
   c:
     name: Publish rust2-std for C and C++
+    if: github.ref == 'refs/heads/release'
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 10
@@ -108,6 +116,7 @@ jobs:
   # `rust2-std-dart-v<version>` and starts std-pub.yml on the tag, which publishes it.
   dart:
     name: Tag rust2-std for Dart
+    if: github.ref == 'refs/heads/release'
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 10
@@ -151,6 +160,7 @@ jobs:
   # one it holds but does not list yet, while it indexes it.
   csharp:
     name: Publish rust2-std for C#
+    if: github.ref == 'refs/heads/release'
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 30
@@ -215,6 +225,7 @@ jobs:
   # never changes.
   web:
     name: Build @rust2/std
+    if: github.ref == 'refs/heads/release'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
@@ -254,7 +265,7 @@ jobs:
   npm:
     name: Publish @rust2/std
     needs: web
-    if: needs.web.outputs.state == 'new'
+    if: github.ref == 'refs/heads/release' && needs.web.outputs.state == 'new'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: release
@@ -296,6 +307,7 @@ jobs:
   # bytes, as a published version never changes.
   kotlin:
     name: Publish rust2-std for Kotlin
+    if: github.ref == 'refs/heads/release'
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 30
@@ -352,6 +364,7 @@ jobs:
   # and the `release` environment.
   python:
     name: Publish rust2-std for Python
+    if: github.ref == 'refs/heads/release'
     runs-on: ubuntu-24.04
     environment:
       name: release
@@ -392,6 +405,7 @@ jobs:
   # mirror serves it to any `go get`. A tag never moves.
   go:
     name: Publish rust2-std for Go
+    if: github.ref == 'refs/heads/release'
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 10
@@ -429,6 +443,7 @@ jobs:
   # key live in the `release` environment.
   swift:
     name: Publish rust2-std for Swift
+    if: github.ref == 'refs/heads/release'
     runs-on: ubuntu-24.04
     environment: release
     timeout-minutes: 10
