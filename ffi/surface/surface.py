@@ -961,7 +961,7 @@ def go_doc(root):
         # A workspace with the checkout's std module, which the proxy may not hold yet.
         work = Path(tmp) / "go.work"
         # Quoted, as a path may hold a space: JSON's string escapes are Go's.
-        uses = "".join(f"\t{json.dumps(str(path))}\n" for path in (root, GO_STD))
+        uses = "".join(f"\t{json.dumps(str(path), ensure_ascii=False)}\n" for path in (root, GO_STD))
         work.write_text(f"go 1.24\n\nuse (\n{uses})\n", encoding="utf-8")
         for cwd, package in [(root, f"./{p.relative_to(root).as_posix()}") for p in packages] + [(GO_STD, ".")]:
             result = subprocess.run(["go", "doc", "-all", package], cwd=cwd, capture_output=True, text=True,
