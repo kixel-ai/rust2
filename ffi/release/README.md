@@ -500,7 +500,7 @@ each language, published once by rust2, so two exports in one program share it: 
   `--central-published` for the Kotlin package beside the Maven repository), since `main` may
   hold a version no std release has published yet. It checks the version, not its contents,
   and `main` may change a version `release` lacks, so a release pins a `release` commit,
-  whose std versions are frozen as `std.yml` published them. Go's
+  whose std versions `just ci` freezes. Go's
   requirement is exactly the checkout's version, which Go's module mirror must serve, since Go
   reads a required version's `go.mod` even where it selects a newer one; `package.py go` refuses an
   export's `go.mod` pinning a newer one: bump the rust2 pin instead.

@@ -18,7 +18,9 @@ name: rust2-std
 # and `package.py std --check --release` for each package), so any release commit holding a
 # version holds the same contents, and publishing from the pushed commit is exact, even for a
 # version an earlier run skipped. A package job skips a version already published. If publishing
-# fails, re-run the failed jobs or dispatch this on release. `@rust2/std`, which the exporter
+# fails, re-run the failed jobs. The concurrency group keeps one run waiting, so a third push
+# while one runs cancels the waiting run, whose versions a later commit may no longer hold:
+# re-run that cancelled run, which publishes its own commit. `@rust2/std`, which the exporter
 # compiles, builds in a job apart from the one holding the release identity, so no build script
 # or proc macro can mint it.
 on:

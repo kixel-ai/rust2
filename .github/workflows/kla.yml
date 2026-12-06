@@ -2,7 +2,8 @@ name: kla
 
 # Publishes kla when the release branch holds a version crates.io lacks, on each push to release
 # (a promotion or backport a maintainer merged) and on a dispatch there to retry a failed run;
-# never from main, so main can bump kla without releasing it until a cut.
+# never from main, so main can bump kla without releasing it until a cut. A run a later push
+# cancelled while it waited is re-run, as a failed one is, to publish its own commit's version.
 on:
   push:
     branches: [release]
