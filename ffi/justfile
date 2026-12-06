@@ -76,16 +76,29 @@ lint:
     {{ own }}cargo fmt --check $packages
 
 # Export each fixture, build it, and run its C test, and the unit tests of the crates the exporter is split into, enforcing clippy from the same compile. A test this host can't run, as sh/dispatch.sh's `needs` declares, is left out and named last, as `just ci` refuses it.
+[positional-arguments]
 test *args:
     #!/usr/bin/env bash
     set -euo pipefail
     refused=$(bash ../sh/dispatch.sh refused test_ffi)
-    skip=()
     if [ -n "$refused" ]; then
-        skip=(-E "not ($(awk -F '\t' '{ printf "%stest(=%s)", (NR > 1 ? " | " : ""), $1 }' <<<"$refused"))")
+        # nextest unions filtersets, so the caller's join the exclusion in one, which name filters narrow.
+        args=() filters=()
+        while [ $# -gt 0 ]; do
+            case "$1" in
+                -E | --filterset | --filter-expr) filters+=("($2)") && shift 2 ;;
+                -E?*) filters+=("(${1#-E})") && shift ;;
+                --filterset=* | --filter-expr=*) filters+=("(${1#*=})") && shift ;;
+                --) args+=("$@") && break ;;
+                *) args+=("$1") && shift ;;
+            esac
+        done
+        filter="not ($(awk -F '\t' '{ printf "%stest(=%s)", (NR > 1 ? " | " : ""), $1 }' <<<"$refused"))"
+        if [ ${#filters[@]} -gt 0 ]; then filter="($(printf ' or %s' "${filters[@]}" | cut -c5-)) and $filter"; fi
+        set -- -E "$filter" ${args[@]+"${args[@]}"}
         trap 'awk -F "\t" "{ print \"left out \" \$1 \": \" \$2 }" <<<"$refused" >&2' EXIT
     fi
-    {{ nextest }} {{ crates }} ${skip[@]+"${skip[@]}"} {{ args }}
+    {{ nextest }} {{ crates }} "$@"
 
 # Round-trip every sampled type shape in every language, as the nightly does; the gate runs a subset.
 shapes:
