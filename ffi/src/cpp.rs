@@ -2041,9 +2041,10 @@ impl<'a> Header<'a> {
 			args.push(format!("&c_{name}_"));
 		}
 		// A failed check aborts with its message, naming the call by its C++ name.
-		let host = match &owner_c {
-			Some(c) => format!("{}::{member}", self.name(c)),
-			None => member.clone(),
+		// An enum's methods are free functions, which no class qualifies.
+		let host = match (&owner_c, free) {
+			(Some(c), false) => format!("{}::{member}", self.name(c)),
+			_ => member.clone(),
 		};
 		if export.call.status().is_some() && abi::holds(function) {
 			self.holders.insert(export.held.clone(), abi::holder(function, &host));

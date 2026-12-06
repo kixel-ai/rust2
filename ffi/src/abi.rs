@@ -235,9 +235,11 @@ pub(crate) fn holder_fn(holders: &BTreeMap<String, String>) -> String {
 
 /// What holds a borrow a call of `function` took, which a binding names `name`, as its
 /// error for a check meeting the borrow says after "by": a future it made, the value it
-/// returned, or the call, still running.
+/// returned, or the call, still running. An eager future that keeps no argument borrows
+/// them only for the call, as glue's does.
 pub(crate) fn holder(function: &Function, name: &str) -> String {
-	match (function.future, function.lends_mut) {
+	let future = function.future && (!function.eager || function.holds);
+	match (future, function.lends_mut) {
 		(true, _) => format!("an unfinished future of {name}"),
 		(false, true) => format!("the value {name} returned"),
 		(false, false) => format!("a running call of {name}"),
@@ -3097,5 +3099,25 @@ mod tests {
 		reversed.reverse();
 		assert_eq!(forward, ["x_foo", "y_foo", "bar"]);
 		assert_eq!(forward, reversed);
+	}
+
+	#[test]
+	fn holders_name_what_keeps_the_borrow() {
+		let named = |future: bool, eager: bool, holds: bool, lends_mut: bool| {
+			let function = Function {
+				future,
+				eager,
+				holds,
+				lends_mut,
+				..Function::bare("make")
+			};
+			super::holder(&function, "Counter.make")
+		};
+		assert_eq!(named(true, false, false, false), "an unfinished future of Counter.make");
+		assert_eq!(named(true, true, true, false), "an unfinished future of Counter.make");
+		// An eager future that keeps no argument borrowed them only for its call.
+		assert_eq!(named(true, true, false, false), "a running call of Counter.make");
+		assert_eq!(named(false, false, false, true), "the value Counter.make returned");
+		assert_eq!(named(false, false, false, false), "a running call of Counter.make");
 	}
 }

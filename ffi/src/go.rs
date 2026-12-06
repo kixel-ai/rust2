@@ -524,6 +524,17 @@ struct Method {
 	params: Vec<(String, String)>,
 	results: Vec<String>,
 	body: String,
+	/// The name its failed checks' errors and its holder give it, as `Type.Member`, which a
+	/// method its type renames then follows.
+	host: Option<Host>,
+}
+
+/// A method's name in what a failed check reports: its type's and its own, and the C name
+/// `<prefix>_status_holder` gives a borrow it holds, if it has one.
+struct Host {
+	ty: String,
+	member: String,
+	held: Option<String>,
 }
 
 impl Method {
@@ -1715,6 +1726,7 @@ impl<'a> Gen<'a> {
 		};
 		Method {
 			key: None,
+			host: None,
 			docs: deprecation(
 				&format!(
 					"All ranges over the items {next} returns, calling it once for each, until it returns none\n\
@@ -1960,6 +1972,7 @@ impl<'a> Gen<'a> {
 		let method =
 			|docs: &str, member: &str, params: Vec<(String, String)>, results: Vec<String>, body: String| Method {
 				key: None,
+				host: None,
 				docs: docs.to_string(),
 				receiver: Some(format!("self {name}")),
 				name: member.to_string(),
@@ -2183,6 +2196,7 @@ impl<'a> Gen<'a> {
 			};
 			Method {
 				key: None,
+				host: None,
 				docs: format!("{func} is Rust's Default."),
 				receiver: None,
 				name: func,
@@ -2352,6 +2366,24 @@ impl<'a> Gen<'a> {
 		)
 	}
 
+	/// Make `method`'s failed checks and holder name it by the name its type gave it, if that
+	/// renamed it, as a clash with a field or another method does.
+	fn rehost(&mut self, method: &mut Method) {
+		let Some(host) = method.host.as_mut().filter(|host| host.member != method.name) else {
+			return;
+		};
+		let (old, new) = (
+			format!("{}.{}", host.ty, host.member),
+			format!("{}.{}", host.ty, method.name),
+		);
+		method.body = method.body.replace(&format!("\"{old}\")"), &format!("\"{new}\")"));
+		if let Some(holder) = host.held.as_ref().and_then(|held| self.holders.get_mut(held)) {
+			let described = holder.strip_suffix(&old).expect("a holder ends with its call's name");
+			*holder = format!("{described}{new}");
+		}
+		host.member = method.name.clone();
+	}
+
 	/// The methods and functions of a record, plain enum, or object, written after its type,
 	/// returning its methods' names. A method named as one of its `fields` or an earlier
 	/// method, as its traits' come first, takes a trailing `_`.
@@ -2409,7 +2441,8 @@ impl<'a> Gen<'a> {
 		}
 		// Each method's final name and receiver, by its lock key, which a stream's adapter calls.
 		let mut named = BTreeMap::new();
-		for method in methods {
+		for mut method in methods {
+			self.rehost(&mut method);
 			if let Some(key) = &method.key {
 				self.locked.insert(key.clone(), method.name.clone());
 				named.insert(key.clone(), (method.name.clone(), method.receiver.clone()));
@@ -2491,6 +2524,7 @@ impl<'a> Gen<'a> {
 			};
 			methods.push(Method {
 				key: None,
+				host: None,
 				docs: "Error is its message, as an error Rust returned.".to_string(),
 				receiver: Some(format!("self {}", self.go(ty))),
 				name: "Error".to_string(),
@@ -2552,6 +2586,7 @@ impl<'a> Gen<'a> {
 			while method.vetted(error) || !taken.insert(method.name.clone()) {
 				method.name.push('_');
 			}
+			self.rehost(method);
 			if let Some(key) = &method.key {
 				self.locked.insert(key.clone(), method.name.clone());
 			}
@@ -2567,6 +2602,7 @@ impl<'a> Gen<'a> {
 			);
 			let mut function = Method {
 				key: None,
+				host: None,
 				docs: String::new(),
 				receiver: None,
 				name: format!("{c}_{}", abi::snake(&method.name)),
@@ -2603,6 +2639,7 @@ impl<'a> Gen<'a> {
 				let call = format!("{c}_{}({})", abi::snake(&method.name), args.join(", "));
 				let forward = Method {
 					key: None,
+					host: None,
 					docs: String::new(),
 					receiver: Some(format!("self {vname}")),
 					name: method.name.clone(),
@@ -3103,9 +3140,15 @@ impl<'a> Gen<'a> {
 			(Some(_), Some(t)) => format!("{t}.{member}"),
 			_ => member.clone(),
 		};
-		if export.call.status().is_some() && abi::holds(function) {
+		let held = export.call.status().is_some() && abi::holds(function);
+		if held {
 			self.holders.insert(export.held.clone(), abi::holder(function, &host));
 		}
+		let host_of = type_name.as_ref().filter(|_| receiver.is_some()).map(|t| Host {
+			ty: t.clone(),
+			member: member.clone(),
+			held: held.then(|| export.held.clone()),
+		});
 
 		// A future whose output a type parameter leaves free takes a Go function of any
 		// result: one type parameter for every input whose output the call returns, and one
@@ -3714,6 +3757,7 @@ impl<'a> Gen<'a> {
 			params,
 			results,
 			body: body.join("\n"),
+			host: host_of,
 		}
 	}
 
