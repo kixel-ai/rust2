@@ -28,7 +28,7 @@ Measured on this epic's Windows 11 host on 2026-12-05 at `23b1338a`, without SSH
 | kla | passes in 6 s | | none |
 | driver | passes in 19 s, warm | | none |
 | ffi | the check refuses, and the tests hang | rust2-ir's stable check reads the root's nightly `rustc`. 18 `api_*` fixtures time out at 600 s together, though `api_c` alone fails in 50 s with `cc is not on PATH`. `lock` compares `\` paths with `/`. `moq-c` needs `cc` | [ffi-harness](/quest/m0/windows-checks/ffi-harness.md), then the language quests |
-| ts | its lint and tests fail | `tsc` is missing. `ts/tests/fixtures.rs` uses `std::os::unix`. `scratch` is dead code on Windows | fixed by [#1444](https://github.com/kixel-ai/rust2/pull/1444) |
+| ts | its lint and tests fail | `tsc` is missing. `ts/tests/fixtures.rs` uses `std::os::unix`. `scratch` is dead code on Windows | fixed by [#1444](https://github.com/kixel-ai/rust2/pull/1444), after which `just ts test` takes 198 s warm, against Linux's 182 s |
 | lean | can't run | `nix develop .#lean` | refused by [#1438](https://github.com/kixel-ai/rust2/pull/1438) |
 
 `quest gate` can't spawn a shebang script on Windows (`EFTYPE`). Use `quest gate bash sh/dispatch.sh ...` or `quest gate just ...`, as [kixel-ai/quest#1444](https://github.com/kixel-ai/quest/issues/1444) tracks.
