@@ -24,6 +24,8 @@ The queue's build is `.github/workflows/queue-build.yml` on the host's self-host
 A PR the queue drops for a failed build or a conflict gets a Codex fixer, which requeues it or hands it back with a diagnosis.
 The admin bypass of `main`'s ruleset is for emergencies.
 Run `just ci` before every push, through `quest gate` when `quest` is installed. It selects what the diff touches by `sh/dispatch.sh`'s map; `just gate` runs the full suite; nightly, the gate job runs lean and `sh/coverage.py` every other module, failing where a module reads a path whose diff the map does not select it for.
+Where Nix is, run it in the dev shell: `nix develop --command quest gate just ci`.
+On Windows, which has no Nix, run `mise exec -- quest gate just ci`: `.miserc.toml` loads `mise.windows.toml` there alone, which pins the dev shell's tools at the flake's versions, and `sh/check-mise.py` fails the lint when the two drift. After moving a pin, run `mise lock --platform windows-x64` to refresh `mise.windows.lock`.
 
 # Releases
 

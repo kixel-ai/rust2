@@ -2,7 +2,7 @@
 
 ## Goal
 
-Both package lanes, `test_package` and `test_package_std`, and its check pass on Windows under the [pinned tools](/quest/m0/windows-checks/tools.md), running every case they run on Linux.
+Both package lanes, `test_package` and `test_package_std`, and its check pass on Windows under the pinned tools of `mise.windows.toml`, running every case they run on Linux.
 
 ## Plan
 
@@ -15,7 +15,3 @@ Both package lanes, `test_package` and `test_package_std`, and its check pass on
 ## Hosts
 
 - windows - the failures exist only there.
-
-## Required
-
-- [tools](/quest/m0/windows-checks/tools.md) - deno, go and dotnet

@@ -2,7 +2,7 @@
 
 ## Goal
 
-`just ts lint`, `just ts moq` and `just ts test` pass on Windows under the [pinned tools](/quest/m0/windows-checks/tools.md), so the ts module's `just ci` lanes give the queue's verdict there. The generated TypeScript and its source maps are byte-identical to Linux's.
+`just ts lint`, `just ts moq` and `just ts test` pass on Windows under the pinned tools of `mise.windows.toml`, so the ts module's `just ci` lanes give the queue's verdict there. The generated TypeScript and its source maps are byte-identical to Linux's.
 
 ## Plan
 
@@ -19,7 +19,6 @@
 
 ## Required
 
-- [tools](/quest/m0/windows-checks/tools.md) - tsc, node, bun, deno, esbuild and wasm-bindgen
 - [dispatch](/quest/m0/windows-checks/dispatch.md) - the jq `--binary` selector fix in `ts/justfile`
 
 ## Related

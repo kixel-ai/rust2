@@ -99,6 +99,7 @@ class SelectTests(unittest.TestCase):
             (["quest/m0/example.md"], ["lint", "quest"]),
             (["sh/dispatch.test.py"], ["lint", "quest", "sh"]),
             (["sh/coverage.test.py"], ["lint", "quest", "sh"]),
+            (["sh/check-mise.py"], ["lint", "quest", "sh"]),
             # Cargo fingerprints ffi's package files, including the binding release module's inputs.
             (["ffi/release/package.py"], ["lint", "quest", "package", "ffi"]),
             (["ffi/release/README.md"], ["lint", "quest", "package", "ffi"]),
@@ -256,6 +257,10 @@ class SelectTests(unittest.TestCase):
             "bench/generation/README.md",
             "bench/generation/run.py",
             "sh/check-toolchains.py",
+            "mise.windows.toml",
+            "mise.windows.lock",
+            ".miserc.toml",
+            ".mise/locks/mise.windows/npm-typescript/7.0.2/package.json",
             "README.md",
             ".claude/settings.json",
         ):

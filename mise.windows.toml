@@ -1,0 +1,63 @@
+# The tools `nix develop` gives `just ci`, pinned for Windows, which has no Nix: run
+# `mise exec -- quest gate just ci` there. .miserc.toml's auto_env loads this file on Windows
+# alone, so Linux and macOS keep the flake. sh/check-mise.py fails when a pin drifts from the
+# flake's version, and names each tool Windows goes without. `mise lock --platform windows-x64`
+# refreshes mise.windows.lock and .mise/locks after a pin moves.
+
+[settings]
+# Install only what mise.windows.lock records, at its checksums.
+locked = true
+
+[env]
+# sh/dispatch.sh's sign that it runs inside these pins.
+RUST2_TOOLS = "mise"
+DOTNET_CLI_TELEMETRY_OPTOUT = "1"
+DOTNET_NOLOGO = "1"
+# The inputs the dev shells pass outside PATH.
+KOTLINX_COROUTINES = { value = "{{ tools['http:kotlinx-coroutines'].path }}/kotlinx-coroutines-core-jvm-{{ tools['http:kotlinx-coroutines'].version }}.jar", tools = true }
+XZ_JAVA = { value = "{{ tools['http:xz-java'].path }}/xz-{{ tools['http:xz-java'].version }}.jar", tools = true }
+NETSTANDARD_REF = { value = "{{ tools['http:netstandard-ref'].path }}/ref/netstandard2.1", tools = true }
+PYTHON_314T = { value = "{{ tools['http:python-314t'].path }}/python3.14t.exe", tools = true }
+PYTHON_315T = { value = "{{ tools['http:python-315t'].path }}/python3.15t.exe", tools = true }
+PYTHON_315 = { value = "{{ tools['http:python-315'].path }}/python.exe", tools = true }
+RUST2_CLANG = { value = "{{ tools['http:clang'].path }}/bin/clang++.exe", tools = true }
+
+# In PATH order: python's python3.exe and python.exe come before the interpreters below.
+[tools]
+"aqua:rhysd/actionlint" = "1.7.12"
+"aqua:mvdan/sh" = "3.14.1"
+"aqua:koalaman/shellcheck" = "0.11.0"
+"aqua:tamasfe/taplo" = "0.10.0"
+"aqua:casey/just" = "1.59.0"
+"aqua:jqlang/jq" = "1.8.2"
+"aqua:cli/cli" = "2.105.0"
+"github:kixel-ai/quest" = { version = "0.37.0", rev = "2529d6f" }
+"aqua:nextest-rs/nextest/cargo-nextest" = "0.9.149"
+"github:Boshen/cargo-shear" = "1.14.1"
+"github:DevinR528/cargo-sort" = "2.1.5"
+"aqua:EmbarkStudios/cargo-deny" = "0.21.0"
+"github:obi1kenobi/cargo-semver-checks" = "0.51.0"
+python = "3.14.10"
+node = "24.22.2"
+"npm:typescript" = "7.0.2"
+"npm:esbuild" = "0.27.2"
+"npm:pyright" = "1.1.414"
+# Installs the pypi: tools.
+uv = "0.13.13"
+"pypi:mypy" = "2.3.1"
+deno = "2.9.8"
+bun = "1.4.4"
+"github:wasm-bindgen/wasm-bindgen" = "0.2.129"
+go = "1.27.3"
+dotnet = "10.0.404"
+java = "temurin-21.0.13+9.0.LTS"
+kotlin = "2.4.21"
+dart = "3.14.0"
+"http:kotlinx-coroutines" = { version = "1.10.2", url = "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/{{ version }}/kotlinx-coroutines-core-jvm-{{ version }}.jar" }
+"http:xz-java" = { version = "1.12", url = "https://repo1.maven.org/maven2/org/tukaani/xz/{{ version }}/xz-{{ version }}.jar" }
+# The rest stay off PATH, as in the dev shells, through a bin_path that never exists.
+"http:netstandard-ref" = { version = "2.1.0", url = "https://www.nuget.org/api/v2/package/NETStandard.Library.Ref/{{ version }}", format = "zip", bin_path = "nobin" }
+"http:python-314t" = { version = "3.14.10", url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-{{ version }}+20261201-x86_64-pc-windows-msvc-freethreaded-install_only_stripped.tar.gz", strip_components = 1, bin_path = "nobin" }
+"http:python-315t" = { version = "3.15.2", url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-{{ version }}+20261201-x86_64-pc-windows-msvc-freethreaded-install_only_stripped.tar.gz", strip_components = 1, bin_path = "nobin" }
+"http:python-315" = { version = "3.15.2", url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-{{ version }}+20261201-x86_64-pc-windows-msvc-install_only_stripped.tar.gz", strip_components = 1, bin_path = "nobin" }
+"http:clang" = { version = "23.1.3", url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-{{ version }}/clang+llvm-{{ version }}-x86_64-pc-windows-msvc.tar.zst", strip_components = 1, bin_path = "nobin" }

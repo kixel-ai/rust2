@@ -2,7 +2,7 @@
 
 ## Goal
 
-`api_csharp`, `api_csharp_protocol`, `api_kotlin`, `api_dart`, `api_go`, `api_go_protocol`, `shapes::gate`'s Go case, and the `go_module_resolves_missing_parent` unit test in `ffi/src/glue.rs` pass in `just ffi test` on Windows under the [pinned](/quest/m0/windows-checks/tools.md) .NET SDK, JDK with Kotlin, Dart, and Go.
+`api_csharp`, `api_csharp_protocol`, `api_kotlin`, `api_dart`, `api_go`, `api_go_protocol`, `shapes::gate`'s Go case, and the `go_module_resolves_missing_parent` unit test in `ffi/src/glue.rs` pass in `just ffi test` on Windows under the `mise.windows.toml`'s pinned .NET SDK, JDK with Kotlin, Dart, and Go.
 
 ## Plan
 

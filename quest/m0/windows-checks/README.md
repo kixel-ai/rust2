@@ -12,7 +12,7 @@ Non-goals: a Windows leg in the merge queue (dotfiles' [runner-classes/windows](
 
 Decided 2026-12-05 in `/quest-plan`, under the maintainer's authorization to take the recommended option. The PR's `## Decisions` lists the rejected alternatives.
 
-- ✅ **Tools come from a repository-owned mise config.** It pins, for Windows only, the versions the flake's dev shells carry, and a lint compares the two. Agents run `mise exec -- quest gate just ci` on Windows, just as they run `nix develop --command` elsewhere. [tools](/quest/m0/windows-checks/tools.md) owns this. Rejected alternatives: host-wide WinGet pins, a hand-rolled downloader, pixi, Nix in WSL, and SSH to a Linux host.
+- ✅ **Tools come from a repository-owned mise config.** It pins, for Windows only, the versions the flake's dev shells carry, and a lint compares the two. Agents run `mise exec -- quest gate just ci` on Windows, just as they run `nix develop --command` elsewhere. `mise.windows.toml` holds the pins, and `sh/check-mise.py` the lint. Rejected alternatives: host-wide WinGet pins, a hand-rolled downloader, pixi, Nix in WSL, and SSH to a Linux host.
 - ✅ **One refusal mechanism, owned by the dispatcher.** A lane that can't run on the host is declared with its reason in `sh/dispatch.sh`. The run runs what it can, prints the refused items last even after a failure, and exits 3 only if nothing failed. [dispatch](/quest/m0/windows-checks/dispatch.md) owns it. Rejected alternatives: exiting 0 with a warning, which is a skip in practice, and refusing before running anything.
 - ✅ **Split by module and toolchain**, so quests run in parallel once tools and dispatch land. The driver and kla modules pass on Windows today and need no quest.
 
@@ -20,8 +20,8 @@ Measured on this epic's Windows 11 host on 2026-12-05 at `23b1338a`, without SSH
 
 | Module | Result on Windows | Cause | Quest |
 |---|---|---|---|
-| lint | fails at its first step | `actionlint`, `taplo` and `nixfmt` are missing. WinGet's shfmt 3.15.0 reformats `sh/dispatch.sh`. `python3` is the Windows Store stub | [tools](/quest/m0/windows-checks/tools.md), [dispatch](/quest/m0/windows-checks/dispatch.md) |
-| quest | `quest check` flags every `.claude/skills` stub | the host's quest is 0.36.0, but `flake.lock` pins 0.37.0 | [tools](/quest/m0/windows-checks/tools.md) |
+| lint | fails at its first step | `actionlint`, `taplo` and `nixfmt` are missing. WinGet's shfmt 3.15.0 reformats `sh/dispatch.sh`. `python3` is the Windows Store stub | [dispatch](/quest/m0/windows-checks/dispatch.md) |
+| quest | `quest check` flags every `.claude/skills` stub | the host's quest is 0.36.0, but `flake.lock` pins 0.37.0 | fixed by `mise.windows.toml` |
 | sh | `dispatch.test.py` hangs, at 13 s a test before that | the tests build `PATH` with `:` and leave lane loops behind on timeout | [dispatch](/quest/m0/windows-checks/dispatch.md) |
 | package | 13 of 157 tests error | `deno`, `go` and `dotnet` are missing, and a Swift test assumes `/` | [package](/quest/m0/windows-checks/package.md) |
 | release | its tests don't compile | `std::os::unix` in `release/tests/plan.rs`, and 7 publish and `run` tests fail | [release](/quest/m0/windows-checks/release.md) |
