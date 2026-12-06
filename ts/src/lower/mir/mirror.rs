@@ -19,7 +19,7 @@ use rustc_middle::ty::{self, Ty};
 use rustc_mir_dataflow::Analysis;
 use rustc_mir_dataflow::impls::MaybeLiveLocals;
 
-use super::holders::Trace;
+use super::holders::PointerTypes;
 use super::{Fx, Slot};
 use crate::lower::library;
 use crate::ts::{Expr, Stmt, StmtKind};
@@ -160,17 +160,6 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 			}
 			mirrors.made.insert(bb, Made::Var(name));
 		}
-		// A call that returns its result as is returns before its target block starts, so
-		// one with a mirror due there returns through that block instead.
-		self.returning
-			.retain(|at| match &mir.basic_blocks[at.block].terminator().kind {
-				TerminatorKind::Call { target: Some(to), .. }
-					if at.statement_index == mir[at.block].statements.len() =>
-				{
-					!mirrors.entry.contains_key(to)
-				}
-				_ => true,
-			});
 		self.mirrors = mirrors;
 	}
 
@@ -267,8 +256,10 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 	fn slice_holders(&self, made: mir::Place<'tcx>) -> Option<DenseBitSet<Local>> {
 		let mir = self.mir;
 		let tcx = self.tcx;
-		let memo = Default::default();
-		let trace = Trace::new(self.b.t, mir, self.b.t.typing_env_pub(), &memo);
+		let types = PointerTypes {
+			tcx,
+			env: self.b.t.typing_env_pub(),
+		};
 		let mut held = DenseBitSet::new_empty(mir.local_decls.len());
 		// Whether `place`, given one, is a newly found holder's: by a value read out of a
 		// holder, or with `taken`, by what a call returns or writes through one of its
@@ -276,8 +267,8 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 		let keep = |held: &mut DenseBitSet<Local>, place: mir::Place<'tcx>, taken: bool| -> Option<bool> {
 			let ty = place.ty(&mir.local_decls, tcx).ty;
 			if !(match taken {
-				true => trace.takes_pointer(ty),
-				false => trace.carries(ty),
+				true => types.takes_pointer(ty),
+				false => types.carries(ty),
 			}) {
 				return Some(false);
 			}
@@ -331,15 +322,15 @@ impl<'tcx> Fx<'_, '_, '_, 'tcx> {
 							continue;
 						}
 						grew |= keep(&mut held, *destination, true)?;
-						for j in self.call_keeps(func, args.len(), &given, |ty| trace.hides_raw_pointer(ty)) {
+						for j in self.call_keeps(func, args.len(), &given, |ty| types.hides_raw_pointer(ty)) {
 							// What the argument points at may be given one, if this body owns
 							// it; memory reached through more pointers can't be followed.
 							let ty = args[j].node.ty(&mir.local_decls, tcx);
 							match (args[j].node.place(), ty.builtin_deref(true)) {
-								(Some(p), Some(pointee)) if !trace.points_at_taker(pointee) => {
+								(Some(p), Some(pointee)) if !types.points_at_taker(pointee) => {
 									grew |= keep(&mut held, tcx.mk_place_deref(p), true)?;
 								}
-								_ if trace.points_at_taker(ty) => return None,
+								_ if types.points_at_taker(ty) => return None,
 								_ => {}
 							}
 						}

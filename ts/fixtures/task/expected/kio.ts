@@ -92,13 +92,16 @@ export class waitFuture$kio_Consumer_model_watch_closure0_closure1_usize {
 		if (this.#state === 0) {
 			const self: Consumer.Consumer = this.#self;
 			let captured = this.#f;
-			this.#awaitee = wait$kio_Consumer_wait_closure0_closure0_model_watch_closure0_closure1_usize_Result_usize_kio_Closed((waiter: Waiter.Waiter): rs.Poll<rs.Result<rs.usize, Closed.Closed>> => {
+			const _6: Pending.Pending<(a0: Waiter.Waiter) => rs.Poll<rs.Result<rs.usize, Closed.Closed>>> = wait$kio_Consumer_wait_closure0_closure0_model_watch_closure0_closure1_usize_Result_usize_kio_Closed((waiter: Waiter.Waiter): rs.Poll<rs.Result<rs.usize, Closed.Closed>> => {
 				return Consumer.poll$mut_model_watch_closure0_closure1_usize(self, waiter, captured);
 			});
+			this.#awaitee = _6;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _8: rs.Poll<rs.Result<rs.usize, Closed.Closed>> = Pending.poll$Future_kio_Consumer_wait_closure0_closure0_model_watch_closure0_closure1_usize(this.#awaitee, _2);
+		const _9: Pending.Pending<(a0: Waiter.Waiter) => rs.Poll<rs.Result<rs.usize, Closed.Closed>>> = this.#awaitee;
+		const _11: rs.Context = _2;
+		const _8: rs.Poll<rs.Result<rs.usize, Closed.Closed>> = Pending.poll$Future_kio_Consumer_wait_closure0_closure0_model_watch_closure0_closure1_usize(_9, _11);
 		if (_8 !== rs.Pending) {
 			this.#awaitee[Symbol.dispose]();
 			this.#state = 1;
@@ -127,13 +130,18 @@ export class closedFuture$kio_Consumer {
 	poll(_2: rs.Context): rs.Poll<undefined> {
 		if (this.#state === 0) {
 			const self: Consumer.Consumer = this.#self;
-			this.#awaitee = wait$kio_Consumer_closed_closure0_closure0_unit((waiter: Waiter.Waiter): rs.Poll<undefined> => {
+			const _6: (a0: Waiter.Waiter) => rs.Poll<undefined> = (waiter: Waiter.Waiter): rs.Poll<undefined> => {
 				return Consumer.pollClosed(self, waiter);
-			});
+			};
+			const _5: Pending.Pending<(a0: Waiter.Waiter) => rs.Poll<undefined>> = wait$kio_Consumer_closed_closure0_closure0_unit(_6);
+			this.#awaitee = _5;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		if (Pending.poll$Future_kio_Consumer_closed_closure0_closure0(this.#awaitee, _2) !== rs.Pending) {
+		const _8: Pending.Pending<(a0: Waiter.Waiter) => rs.Poll<undefined>> = this.#awaitee;
+		const _10: rs.Context = _2;
+		const _7: rs.Poll<undefined> = Pending.poll$Future_kio_Consumer_closed_closure0_closure0(_8, _10);
+		if (_7 !== rs.Pending) {
 			this.#awaitee[Symbol.dispose]();
 			this.#state = 1;
 			return undefined;
@@ -161,13 +169,17 @@ export class recvFuture$kio_Consumer {
 	poll(_2: rs.Context): rs.Poll<rs.u64 | undefined> {
 		if (this.#state === 0) {
 			const self: Consumer.Consumer = this.#self;
-			this.#awaitee = wait$kio_Consumer_recv_closure0_closure0_Option_u64((waiter: Waiter.Waiter): rs.Poll<rs.u64 | undefined> => {
+			const _6: (a0: Waiter.Waiter) => rs.Poll<rs.u64 | undefined> = (waiter: Waiter.Waiter): rs.Poll<rs.u64 | undefined> => {
 				return Consumer.pollRecv(self, waiter);
-			});
+			};
+			const _5: Pending.Pending<(a0: Waiter.Waiter) => rs.Poll<rs.u64 | undefined>> = wait$kio_Consumer_recv_closure0_closure0_Option_u64(_6);
+			this.#awaitee = _5;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _7: rs.Poll<rs.u64 | undefined> = Pending.poll$Future_kio_Consumer_recv_closure0_closure0(this.#awaitee, _2);
+		const _8: Pending.Pending<(a0: Waiter.Waiter) => rs.Poll<rs.u64 | undefined>> = this.#awaitee;
+		const _10: rs.Context = _2;
+		const _7: rs.Poll<rs.u64 | undefined> = Pending.poll$Future_kio_Consumer_recv_closure0_closure0(_8, _10);
 		if (_7 !== rs.Pending) {
 			this.#awaitee[Symbol.dispose]();
 			this.#state = 1;

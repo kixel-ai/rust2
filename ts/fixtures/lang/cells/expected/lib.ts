@@ -3,18 +3,20 @@
 import * as rs from "./rs.ts";
 import { cells } from "./cells.ts";
 
-export const out$Option_u8: { p: rs.u8 | undefined } = { p: undefined as never };
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
+}
 
-export const out$u64: { err: unknown } = { err: undefined };
-
-export const out$u8: { err: unknown } = { err: undefined };
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
+}
 
 /**
  * Each case's name and what it runs. The first two bytes, big-endian, pick one modulo
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["cells::cells", cells as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["cells::cells", cells as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

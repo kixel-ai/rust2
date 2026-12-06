@@ -3,15 +3,29 @@
 import * as rs from "./rs.ts";
 import { addressedArcs, arcs, clonedArcs, cyclicArcs, pointedArcs, uniqueArcs, addressedRcs, clonedRcs, cyclicRcs, pointedRcs, rcs, uniqueRcs, copies } from "./counts.ts";
 import * as ArcEntry from "./counts.ArcEntry.ts";
-import type * as ArcReleasing from "./counts.ArcReleasing.ts";
+import * as ArcReleasing from "./counts.ArcReleasing.ts";
 import type * as ArcShared from "./counts.ArcShared.ts";
+import type * as Counted from "./counts.Counted.ts";
 import * as Noisy from "./counts.Noisy.ts";
 import * as RcEntry from "./counts.RcEntry.ts";
-import type * as RcReleasing from "./counts.RcReleasing.ts";
+import * as RcReleasing from "./counts.RcReleasing.ts";
 import type * as RcShared from "./counts.RcShared.ts";
+import type * as Twin from "./counts.Twin.ts";
+
+export function copy$Option_counts_Counted(v: Counted.Counted | undefined): Counted.Counted | undefined {
+	return v === undefined ? v : copy$counts_Counted(v);
+}
+
+export function copy$Option_counts_Twin(v: Twin.Twin | undefined): Twin.Twin | undefined {
+	return v === undefined ? v : copy$counts_Twin(v);
+}
 
 export function copy$Option_tuple2_u8_u8(v: [rs.u8, rs.u8] | undefined): [rs.u8, rs.u8] | undefined {
 	return v === undefined ? v : copy$tuple2_u8_u8(v);
+}
+
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
 }
 
 export function copy$array_u8(v: Uint8Array): Uint8Array {
@@ -22,8 +36,32 @@ export function copy$counts_ArcEntry(v: ArcEntry.ArcEntry): ArcEntry.ArcEntry {
 	return new ArcEntry.ArcEntry(v.id, v.slot, v.log);
 }
 
+export function copy$counts_ArcReleasing(v: ArcReleasing.ArcReleasing): ArcReleasing.ArcReleasing {
+	return new ArcReleasing.ArcReleasing(v.id, v.others, v.log);
+}
+
+export function copy$counts_Counted(v: Counted.Counted): Counted.Counted {
+	return { id: v.id, clones: v.clones };
+}
+
+export function copy$counts_Noisy(v: Noisy.Noisy): Noisy.Noisy {
+	return new Noisy.Noisy(v.id, v.log);
+}
+
 export function copy$counts_RcEntry(v: RcEntry.RcEntry): RcEntry.RcEntry {
 	return new RcEntry.RcEntry(v.id, v.slot, v.log);
+}
+
+export function copy$counts_RcReleasing(v: RcReleasing.RcReleasing): RcReleasing.RcReleasing {
+	return new RcReleasing.RcReleasing(v.id, v.others, v.log);
+}
+
+export function copy$counts_Twin(v: Twin.Twin): Twin.Twin {
+	return { _0: v._0, _1: v._1 };
+}
+
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
 }
 
 export function copy$tuple2_u16_u8(v: [rs.u16, rs.u8]): [rs.u16, rs.u8] {
@@ -60,14 +98,6 @@ export function drop$tuple2_Option_sync_Weak_tuple2_u16_u8_Option_sync_Arc_tuple
 	rs.drop(_1[1]);
 }
 
-export function drop$tuple2_ptr_counts_ArcEntry_sync_Weak_counts_ArcEntry(_1: [ArcEntry.ArcEntry, rs.Weak<ArcEntry.ArcEntry>]): void {
-	_1[1][Symbol.dispose]();
-}
-
-export function drop$tuple2_ptr_counts_RcEntry_rc_Weak_counts_RcEntry(_1: [RcEntry.RcEntry, rs.Weak<RcEntry.RcEntry>]): void {
-	_1[1][Symbol.dispose]();
-}
-
 export function drop$tuple2_rc_Weak_unit_rc_Weak_array2_u8(_1: [rs.Weak<undefined>, rs.Weak<Uint8Array>]): void {
 	_1[0][Symbol.dispose]();
 	_1[1][Symbol.dispose]();
@@ -78,16 +108,16 @@ export function drop$tuple2_sync_Weak_unit_sync_Weak_array2_u8(_1: [rs.Weak<unde
 	_1[1][Symbol.dispose]();
 }
 
-export function drop$tuple3_Vec_Rc_counts_RcEntry_Vec_rc_Weak_counts_RcEntry_Vec_tuple2_ptr_counts_RcEntry_rc_Weak_counts_RcEntry(_1: [rs.Vec<rs.Arc<RcEntry.RcEntry>>, rs.Vec<rs.Weak<RcEntry.RcEntry>>, rs.Vec<[RcEntry.RcEntry, rs.Weak<RcEntry.RcEntry>]>]): void {
+export function drop$tuple3_Vec_Rc_counts_RcEntry_Vec_rc_Weak_counts_RcEntry_Vec_rc_Weak_counts_RcEntry(_1: [rs.Vec<rs.Arc<RcEntry.RcEntry>>, rs.Vec<rs.Weak<RcEntry.RcEntry>>, rs.Vec<rs.Weak<RcEntry.RcEntry>>]): void {
 	rs.dropVec(_1[0]);
 	rs.dropVec(_1[1]);
-	rs.dropVec(_1[2], drop$tuple2_ptr_counts_RcEntry_rc_Weak_counts_RcEntry);
+	rs.dropVec(_1[2]);
 }
 
-export function drop$tuple3_Vec_sync_Arc_counts_ArcEntry_Vec_sync_Weak_counts_ArcEntry_Vec_tuple2_ptr_counts_ArcEntry_sync_Weak_counts_ArcEntry(_1: [rs.Vec<rs.Arc<ArcEntry.ArcEntry>>, rs.Vec<rs.Weak<ArcEntry.ArcEntry>>, rs.Vec<[ArcEntry.ArcEntry, rs.Weak<ArcEntry.ArcEntry>]>]): void {
+export function drop$tuple3_Vec_sync_Arc_counts_ArcEntry_Vec_sync_Weak_counts_ArcEntry_Vec_sync_Weak_counts_ArcEntry(_1: [rs.Vec<rs.Arc<ArcEntry.ArcEntry>>, rs.Vec<rs.Weak<ArcEntry.ArcEntry>>, rs.Vec<rs.Weak<ArcEntry.ArcEntry>>]): void {
 	rs.dropVec(_1[0]);
 	rs.dropVec(_1[1]);
-	rs.dropVec(_1[2], drop$tuple2_ptr_counts_ArcEntry_sync_Weak_counts_ArcEntry);
+	rs.dropVec(_1[2]);
 }
 
 export function drop$tuple5_Vec_Rc_counts_Noisy_Vec_Rc_counts_Noisy_Vec_counts_RcShared_Vec_counts_Noisy_Vec_Vec_Rc_counts_Noisy(_1: [rs.Vec<rs.Arc<Noisy.Noisy>>, rs.Vec<rs.Arc<Noisy.Noisy>>, rs.Vec<RcShared.RcShared>, rs.Vec<Noisy.Noisy>, rs.Vec<rs.Vec<rs.Arc<Noisy.Noisy>>>]): void {
@@ -127,7 +157,7 @@ export class of$counts_Noisy {
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["counts::arcs", (_210: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["counts::arcs", (_210: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
 		arcs(data, out);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["counts::rcs", (_211: rs.u8, data2: rs.ByteSlice, out2: rs.ByteVec): undefined => {
 		rcs(data2, out2);
@@ -153,7 +183,7 @@ export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.By
 		pointedArcs(data12, out12);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["counts::pointed_rcs", (_222: rs.u8, data13: rs.ByteSlice, out13: rs.ByteVec): undefined => {
 		pointedRcs(data13, out13);
-	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

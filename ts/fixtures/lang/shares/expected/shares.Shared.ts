@@ -33,20 +33,23 @@ export function collected$u16_iter_Map_slice_Iter_u8_shares_generics_closure0(it
 }
 
 export function first$shares_Logged(self: Shared<Logged.Logged>): Logged.Logged | undefined {
-	return rs.sliceFirst((self.items as rs.Arc<rs.Slice<Logged.Logged>>).value);
+	const _2: rs.Slice<Logged.Logged> = (self.items as rs.Arc<rs.Slice<Logged.Logged>>).value;
+	return rs.sliceFirst(_2);
 }
 
 export function first$u8(self: Shared<rs.u8>): rs.u8 | undefined {
-	return rs.byteSliceFirst((self.items as rs.Arc<rs.ByteSlice>).value);
+	const _2: rs.ByteSlice = (self.items as rs.Arc<rs.ByteSlice>).value;
+	return rs.byteSliceFirst(_2);
 }
 
 /** Its items, made its own, with `item` in place of its last. */
 export function setLast$shares_Logged(self: Shared<Logged.Logged>, item: Logged.Logged): void {
 	let _9: boolean = false;
 	_9 = true;
-	const _3: Logged.Logged | undefined = rs.sliceLast(rs.arcMakeMut(rs.place(() => self.items as rs.Arc<rs.Slice<Logged.Logged>>, (value) => (self.items as rs.Arc<rs.Slice<Logged.Logged>>) = value), (a0: rs.Slice<Logged.Logged>): rs.Slice<Logged.Logged> => {
+	const _4: rs.Slice<Logged.Logged> = rs.arcMakeMut(rs.place(() => self.items as rs.Arc<rs.Slice<Logged.Logged>>, (value) => (self.items as rs.Arc<rs.Slice<Logged.Logged>>) = value), (a0: rs.Slice<Logged.Logged>): rs.Slice<Logged.Logged> => {
 		return rs.sliceFrom(rs.sliceItems(a0).map(Logged.clone$Clone));
-	}, drop$Rc_slice_shares_Logged));
+	}, drop$Rc_slice_shares_Logged);
+	const _3: Logged.Logged | undefined = rs.sliceLast(_4);
 	if (_3 !== undefined) {
 		_9 = false;
 		_3[Symbol.dispose]();
@@ -59,9 +62,10 @@ export function setLast$shares_Logged(self: Shared<Logged.Logged>, item: Logged.
 
 /** Its items, made its own, with `item` in place of its last. */
 export function setLast$u16(self: Shared<rs.u16>, item: rs.u16): void {
-	const _3: rs.Place<rs.u16> | undefined = rs.sliceLastMut(rs.arcMakeMut(rs.place(() => self.items as rs.Arc<rs.Slice<rs.u16>>, (value) => (self.items as rs.Arc<rs.Slice<rs.u16>>) = value), (a0: rs.Slice<rs.u16>): rs.Slice<rs.u16> => {
+	const _4: rs.Slice<rs.u16> = rs.arcMakeMut(rs.place(() => self.items as rs.Arc<rs.Slice<rs.u16>>, (value) => (self.items as rs.Arc<rs.Slice<rs.u16>>) = value), (a0: rs.Slice<rs.u16>): rs.Slice<rs.u16> => {
 		return rs.sliceFrom(rs.sliceToArray(a0));
-	}, rs.drop));
+	}, rs.drop);
+	const _3: rs.Place<rs.u16> | undefined = rs.sliceLastMut(_4);
 	if (_3 !== undefined) {
 		_3.v = item;
 	}
@@ -69,9 +73,10 @@ export function setLast$u16(self: Shared<rs.u16>, item: rs.u16): void {
 
 /** Its items, made its own, with `item` in place of its last. */
 export function setLast$u8(self: Shared<rs.u8>, item: rs.u8): void {
-	const _3: rs.Place<rs.u8> | undefined = rs.sliceLastMut(rs.arcMakeMut(rs.place(() => self.items as rs.Arc<rs.ByteSlice>, (value) => (self.items as rs.Arc<rs.ByteSlice>) = value), (a0: rs.ByteSlice): rs.ByteSlice => {
+	const _4: rs.ByteSlice = rs.arcMakeMut(rs.place(() => self.items as rs.Arc<rs.ByteSlice>, (value) => (self.items as rs.Arc<rs.ByteSlice>) = value), (a0: rs.ByteSlice): rs.ByteSlice => {
 		return rs.byteSliceFrom(rs.byteSliceToArray(a0));
-	}, rs.drop));
+	}, rs.drop);
+	const _3: rs.Place<rs.u8> | undefined = rs.sliceLastMut(_4);
 	if (_3 !== undefined) {
 		_3.v = item;
 	}

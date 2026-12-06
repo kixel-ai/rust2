@@ -3,7 +3,8 @@
 import * as rs from "./rs.ts";
 
 export function tally$tally_Tally_u32(self: rs.Place<rs.u32>, n: rs.u8): void {
-	self.v = rs.u32Add(self.v, n as rs.u32);
+	const _3: rs.u32 = n as rs.u32;
+	self.v = rs.u32Add(self.v, _3);
 }
 
 export function total$tally_Tally_u32(self: rs.u32): rs.u32 {
@@ -11,28 +12,34 @@ export function total$tally_Tally_u32(self: rs.u32): rs.u32 {
 }
 
 export function tally$tally_Tally_mut_u32(self: rs.Place<rs.Place<rs.u32>>, n: rs.u8): void {
-	tally$tally_Tally_u32(self.v, n);
+	const _4: rs.Place<rs.u32> = self.v;
+	tally$tally_Tally_u32(_4, n);
 }
 
 export function total$tally_Tally_mut_mut_u32(self: rs.Place<rs.Place<rs.u32>>): rs.u32 {
-	return total$tally_Tally_mut_u32(self.v);
+	const _3: rs.Place<rs.Place<rs.u32>> = self;
+	return total$tally_Tally_mut_u32(_3.v);
 }
 
 export function total$tally_Tally_mut_u32(self: rs.Place<rs.u32>): rs.u32 {
-	return total$tally_Tally_u32(self.v);
+	const _3: rs.Place<rs.u32> = self;
+	return total$tally_Tally_u32(_3.v);
 }
 
 export function tallyAll$mut_u32(t: rs.Place<rs.Place<rs.u32>>, data: rs.ByteSlice): rs.u32 {
-	for (const _5 of rs.byteSliceView(data)) {
-		tally$tally_Tally_mut_u32(t, _5);
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const b of iterS) {
+		tally$tally_Tally_mut_u32(t, b);
 	}
 	return total$tally_Tally_mut_mut_u32(t);
 }
 
 export function run(data: rs.ByteSlice): rs.u32 {
-	let count: rs.u32 = 0;
-	let _4: rs.Place<rs.u32> = rs.place(() => count, (value) => count = value);
-	return tallyAll$mut_u32(rs.place(() => _4, (value2) => _4 = value2), data);
+	const count: rs.Place<rs.u32> = { v: undefined as never };
+	const _4: rs.Place<rs.Place<rs.u32>> = { v: undefined as never };
+	count.v = 0;
+	_4.v = count;
+	return tallyAll$mut_u32(_4, data);
 }
 
 //# sourceMappingURL=tally.ts.map

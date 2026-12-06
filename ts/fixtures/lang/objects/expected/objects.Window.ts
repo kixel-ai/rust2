@@ -3,7 +3,8 @@
 import * as rs from "./rs.ts";
 
 export function default$Default(): Window {
-	return new Window(0, new rs.Vec());
+	const _1: rs.u8 = 0;
+	return new Window(_1, new rs.Vec());
 }
 
 /** The crate's own struct, taken apart and put back, as moq-net's `apply` does. */

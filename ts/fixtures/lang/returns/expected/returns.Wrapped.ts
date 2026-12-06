@@ -11,7 +11,10 @@ export interface Wrapped {
 
 export function from$convert_From_tuple2_ref_slice_u8_u8(_1: [rs.ByteSlice, rs.u8]): Wrapped {
 	const n: rs.u8 = _1[1];
-	return { _0: (_1[0].length & 0xff) ^ option_unwrapOr$1fr498u(rs.byteSliceFirst(_1[0]), 90), _1: n };
+	const _5: rs.u8 = _1[0].length & 0xff;
+	const _9: rs.u8 | undefined = rs.byteSliceFirst(_1[0]);
+	const _8: rs.u8 | undefined = _9;
+	return { _0: _5 ^ option_unwrapOr$1fr498u(_8, 90), _1: n };
 }
 
 //# sourceMappingURL=returns.Wrapped.ts.map

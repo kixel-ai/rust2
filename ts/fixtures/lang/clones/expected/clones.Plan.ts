@@ -12,9 +12,16 @@ export interface Plan {
 }
 
 export function next(self: Plan): rs.u8 {
-	const b: rs.u8 = option_unwrapOr$1fr498u(rs.byteSliceGet(new rs.ByteSlice(self.dataData, self.dataStart, self.dataLen), rs.usizeRem(self.at, rs.max(self.dataLen, 1))), 0);
+	const _14: rs.ByteSlice = new rs.ByteSlice(self.dataData, self.dataStart, self.dataLen);
+	const _6: rs.usize = self.at;
+	const _8: rs.usize = new rs.ByteSlice(self.dataData, self.dataStart, self.dataLen).length;
+	const _5: rs.usize = rs.usizeRem(_6, rs.max(_8, 1));
+	const _4: rs.u8 | undefined = rs.byteSliceGet(_14, _5);
+	const _3: rs.u8 | undefined = _4;
+	const b: rs.u8 = option_unwrapOr$1fr498u(_3, 0);
 	self.at = rs.usizeAdd(self.at, 1);
-	return b ^ rs.u8WrappingMul(self.at & 0xff, 29);
+	const _12: rs.u8 = self.at & 0xff;
+	return b ^ rs.u8WrappingMul(_12, 29);
 }
 
 //# sourceMappingURL=clones.Plan.ts.map

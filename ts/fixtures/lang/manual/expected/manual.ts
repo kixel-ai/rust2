@@ -7,7 +7,8 @@ import * as ByHand from "./manual.ByHand.ts";
 
 /** A value's `ManuallyDrop`, as a generic one makes it, which only an instance lays out. */
 export function held$sync_Arc_u8(value: rs.Arc<rs.u8>): rs.Arc<rs.u8> {
-	return rs.arcClone(value);
+	const _2: rs.Arc<rs.u8> = rs.arcClone(value);
+	return _2;
 }
 
 /**
@@ -16,65 +17,101 @@ export function held$sync_Arc_u8(value: rs.Arc<rs.u8>): rs.Arc<rs.u8> {
  * drops, beside values JS copies written through it and copied while it may hold none.
  */
 export function arcs(data: rs.ByteSlice, out: rs.ByteVec): void {
+	const m2: rs.Place<rs.Arc<rs.u8>> = { v: undefined as never };
+	const m3: rs.Place<rs.Arc<rs.u8>> = { v: undefined as never };
 	const shared: rs.Arc<rs.u8> = new rs.Arc(7);
 	const kept: rs.Vec<rs.Arc<rs.u8>> = new rs.Vec();
-	for (const b of rs.byteSliceView(data)) {
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const b of iterS) {
 		const _12: rs.u8 = rs.u8Rem(b, 9);
 		if (_12 === 0) {
 			rs.arcClone(shared);
 		} else if (_12 === 1) {
-			held$sync_Arc_u8(shared)[Symbol.dispose]();
+			const _18: rs.Arc<rs.u8> = held$sync_Arc_u8(shared);
+			const _17: rs.Arc<rs.u8> = _18;
+			_17[Symbol.dispose]();
 		} else if (_12 === 2) {
 			const m: rs.Arc<rs.u8> = held$sync_Arc_u8(shared);
 			const _24: rs.Arc<rs.u8> = ((a0: rs.Arc<rs.u8>): rs.Arc<rs.u8> => {
 				return rs.arcClone(a0);
 			})(m);
 			kept.items.push(_24);
-			rs.byteVecPush(out, m.value);
+			const _29: rs.Arc<rs.u8> = m;
+			const _27: rs.u8 = _29.value;
+			rs.byteVecPush(out, _27);
 			kept.items.push(m);
 		} else if (_12 === 3) {
-			let m2: rs.Arc<rs.u8> = held$sync_Arc_u8(shared);
-			rs.place(() => m2, (value2) => m2 = value2).v[Symbol.dispose]();
+			m2.v = held$sync_Arc_u8(shared);
+			m2.v[Symbol.dispose]();
 		} else if (_12 === 4) {
-			let m3: rs.Arc<rs.u8> = held$sync_Arc_u8(shared);
-			const taken: rs.Arc<rs.u8> = rs.place(() => m3, (value) => m3 = value).v;
-			rs.byteVecPush(out, rs.u8Add(taken.value, taken.strong & 0xff));
+			m3.v = held$sync_Arc_u8(shared);
+			const taken: rs.Arc<rs.u8> = m3.v;
+			const _43: rs.u8 = taken.value;
+			const _42: rs.u8 = rs.u8Add(_43, taken.strong & 0xff);
+			rs.byteVecPush(out, _42);
 			taken[Symbol.dispose]();
 		} else if (_12 === 5) {
-			const h: ByHand.ByHand = new ByHand.ByHand(held$sync_Arc_u8(shared), b as rs.u32, copy$tuple2_u8_u16([b, ((b as rs.u16) << 4) & 0xffff] as [rs.u8, rs.u16]));
-			h.count = rs.u32Add(h.count, 3);
+			const _51: rs.Arc<rs.u8> = held$sync_Arc_u8(shared);
+			const _54: rs.u32 = b as rs.u32;
+			const _53: rs.u32 = _54;
+			const _56: [rs.u8, rs.u16] = [b, ((b as rs.u16) << 4) & 0xffff];
+			const h: ByHand.ByHand = new ByHand.ByHand(_51, _53, copy$tuple2_u8_u16(_56));
+			const _63: rs.u32 = rs.u32Add(h.count, 3);
+			h.count = _63;
 			const _64: [rs.u8, rs.u16] = h.pair;
 			_64[0] = _64[0] ^ 90;
 			const pair: [rs.u8, rs.u16] = h.pair;
-			rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(h.count).reverse()), undefined, true);
-			rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(pair[0], pair[1] & 0xff, h.shared.value)), undefined, true);
+			const _70: rs.u32 = h.count;
+			const _69: Uint8Array = rs.u32ToBeBytes(_70).reverse();
+			rs.iterExtendBytes(out, rs.iterSlice(_69), undefined, true);
+			const _75: rs.u8 = pair[0];
+			const _76: rs.u8 = pair[1] & 0xff;
+			const _80: rs.Arc<rs.u8> = h.shared;
+			const _74: Uint8Array = Uint8Array.of(_75, _76, _80.value);
+			rs.iterExtendBytes(out, rs.iterSlice(_74), undefined, true);
 			h[Symbol.dispose]();
 		} else if (_12 === 6) {
-			rs.arcDrop(new rs.Arc(held$sync_Arc_u8(shared)));
+			const _83: rs.Arc<rs.u8> = held$sync_Arc_u8(shared);
+			const _82: rs.Arc<rs.Arc<rs.u8>> = new rs.Arc(_83);
+			rs.arcDrop(_82);
 		} else if (_12 === 7) {
-			const slot: [rs.u8, rs.u16] = copy$mem_MaybeUninit_mem_ManuallyDrop_tuple2_u8_u16(copy$tuple2_u8_u16([b, ((b as rs.u16) << 3) & 0xffff] as [rs.u8, rs.u16]));
+			const _87: [rs.u8, rs.u16] = [b, ((b as rs.u16) << 3) & 0xffff];
+			const _86: [rs.u8, rs.u16] = copy$tuple2_u8_u16(_87);
+			const slot: [rs.u8, rs.u16] = copy$mem_MaybeUninit_mem_ManuallyDrop_tuple2_u8_u16(_86);
 			const copy: [rs.u8, rs.u16] = copy$mem_MaybeUninit_mem_ManuallyDrop_tuple2_u8_u16(slot);
-			const _93: [rs.u8, rs.u16] = slot;
+			const _94: [rs.u8, rs.u16] = slot;
+			const _93: [rs.u8, rs.u16] = _94;
 			_93[0] = _93[0] ^ 51;
-			const _98: [[rs.u8, rs.u16], [rs.u8, rs.u16]] = [copy$mem_MaybeUninit_mem_ManuallyDrop_tuple2_u8_u16(copy), copy$mem_MaybeUninit_mem_ManuallyDrop_tuple2_u8_u16(slot)];
-			const a: [rs.u8, rs.u16] = _98[0];
-			const c: [rs.u8, rs.u16] = _98[1];
-			rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(a[0], a[1] & 0xff, c[0], c[1] & 0xff)), undefined, true);
+			const _99: [rs.u8, rs.u16] = copy$mem_MaybeUninit_mem_ManuallyDrop_tuple2_u8_u16(copy);
+			const _101: [rs.u8, rs.u16] = copy$mem_MaybeUninit_mem_ManuallyDrop_tuple2_u8_u16(slot);
+			const _98: [[rs.u8, rs.u16], [rs.u8, rs.u16]] = [_99, _101];
+			const a: [rs.u8, rs.u16] = copy$tuple2_u8_u16(_99);
+			const c: [rs.u8, rs.u16] = copy$tuple2_u8_u16(_98[1]);
+			const _104: rs.u8 = a[0];
+			const _107: rs.u8 = a[1] & 0xff;
+			const _111: rs.u8 = c[0];
+			const _103: Uint8Array = Uint8Array.of(_104, _107, _111, c[1] & 0xff);
+			rs.iterExtendBytes(out, rs.iterSlice(_103), undefined, true);
 		} else {
 			const m4: Uint8Array = copy$array_u8(Uint8Array.of(b, b ^ 1));
 			const _123: rs.ByteSlice = rs.byteSliceFrom(m4);
-			const _121: rs.u8 = rs.u8WrappingAdd(_123.data[_123.start], 9);
+			const _122: rs.u8 = _123.data[_123.start + 0];
+			const _121: rs.u8 = rs.u8WrappingAdd(_122, 9);
 			const _127: rs.ByteSlice = rs.byteSliceFrom(m4);
 			_127.data[_127.start + 1] = _121;
-			const copy2: Uint8Array = copy$array_u8(rs.byteSliceToArray(rs.byteSliceFrom(m4)));
+			const copy2: Uint8Array = rs.byteSliceToArray(rs.byteSliceFrom(m4));
 			const _134: rs.ByteSlice = rs.byteSliceFrom(m4);
-			_134.data[_134.start] = 0;
+			_134.data[_134.start + 0] = 0;
 			rs.iterExtendBytes(out, rs.iterSlice(copy2), undefined, true);
-			rs.iterExtendBytes(out, rs.iterSlice(m4), undefined, true);
+			const _141: Uint8Array = copy$array_u8(m4);
+			const _140: Uint8Array = _141;
+			rs.iterExtendBytes(out, rs.iterSlice(_140), undefined, true);
 		}
-		rs.byteVecPush(out, shared.strong & 0xff);
+		const _143: rs.u8 = shared.strong & 0xff;
+		rs.byteVecPush(out, _143);
 	}
-	rs.byteVecPush(out, shared.strong & 0xff);
+	const _149: rs.u8 = shared.strong & 0xff;
+	rs.byteVecPush(out, _149);
 	shared[Symbol.dispose]();
 }
 
@@ -104,33 +141,76 @@ export function needs$unit(): boolean {
  * generic body that branches on it does, as std's collections do; and types' names.
  */
 export function needsDrops(data: rs.ByteSlice, out: rs.ByteVec): void {
-	const captured = rs.stringFromChars(rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (_2: rs.u8): rs.char => {
-		return _2 as rs.char;
-	}));
+	const _5: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _4: rs.Iter<rs.char> = rs.iterMap(_5, (_2: rs.u8): rs.char => {
+		const b: rs.u8 = _2;
+		return b as rs.char;
+	});
+	const captured = rs.stringFromChars(_4);
 	const named: () => rs.usize = (): rs.usize => {
 		return captured.len;
 	};
 	const copied: () => rs.usize = (): rs.usize => {
 		return data.length;
 	};
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, false, true, false, false, false, true, true, true, true, true, true, false, true, true, false, true, false, false, true, false, false, false, true, true, false, needs$String(), needs$u8(), needs$manual_ByHand(), needs$unit(), needsDropOf$manual_needs_drops_closure1(named), needsDropOf$manual_needs_drops_closure2(copied)], (a0: boolean): rs.u8 => {
+	const _9: boolean = false;
+	const _10: boolean = false;
+	const _11: boolean = true;
+	const _12: boolean = false;
+	const _13: boolean = false;
+	const _14: boolean = false;
+	const _15: boolean = true;
+	const _16: boolean = true;
+	const _17: boolean = true;
+	const _18: boolean = true;
+	const _19: boolean = true;
+	const _20: boolean = true;
+	const _21: boolean = false;
+	const _22: boolean = true;
+	const _23: boolean = true;
+	const _24: boolean = false;
+	const _25: boolean = true;
+	const _26: boolean = false;
+	const _27: boolean = false;
+	const _28: boolean = true;
+	const _29: boolean = false;
+	const _30: boolean = false;
+	const _31: boolean = false;
+	const _32: boolean = true;
+	const _33: boolean = true;
+	const _34: boolean = false;
+	const _35: boolean = needs$String();
+	const _36: boolean = needs$u8();
+	const _37: boolean = needs$manual_ByHand();
+	const _38: boolean = needs$unit();
+	const _39: boolean = needsDropOf$manual_needs_drops_closure1(named);
+	const flags: boolean[] = [_9, _10, _11, _12, _13, _14, _15, _16, _17, _18, _19, _20, _21, _22, _23, _24, _25, _26, _27, _28, _29, _30, _31, _32, _33, _34, _35, _36, _37, _38, _39, needsDropOf$manual_needs_drops_closure2(copied)];
+	const _44: Uint8Array = rs.bytesMap(flags, (a0: boolean): rs.u8 => {
 		return a0 ? 1 : 0;
-	})), undefined, true);
-	rs.byteVecPush(out, (named() & 0xff) ^ (copied() & 0xff));
-	const s = rs.byteSliceView(data);
-	let front = 0;
-	let back = s.length;
-	const f = (b2: rs.u8): rs.String => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_44), undefined, true);
+	const _47: rs.u8 = named() & 0xff;
+	const _46: rs.u8 = _47 ^ (copied() & 0xff);
+	rs.byteVecPush(out, _46);
+	const _55: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _54: rs.Iter<rs.String> = rs.iterMap(_55, (b2: rs.u8): rs.String => {
 		return rs.fmtToString((f: rs.Formatter) => rs.u8Display(b2, f), 0);
-	};
-	const v: rs.Vec<rs.String> = rs.vecWithCapacity(back - front, 12);
-	while (!(front >= back)) {
-		const y: rs.String = f(s[front++]);
-		v.items.push(y);
-	}
-	rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(droppedByHand$String(v)).reverse()), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.u32ToBeBytes(droppedByHand$u8(rs.byteSliceToByteVec(data))).reverse()), undefined, true);
-	const iter: rs.Iter<string> = rs.iterSlice(["lang_manual_fixture::manual::ByHand", "core::option::Option<&[alloc::string::String]>", "lang_manual_fixture::manual::needs_drops::{{closure}}", "[u8]", nameOf$u8(), nameOf$String()]);
+	});
+	const strings: rs.Vec<rs.String> = rs.iterToVec(_54, undefined, 12, true);
+	const _58: rs.u32 = droppedByHand$String(strings);
+	const _57: Uint8Array = rs.u32ToBeBytes(_58).reverse();
+	rs.iterExtendBytes(out, rs.iterSlice(_57), undefined, true);
+	const _62: rs.ByteVec = rs.byteSliceToByteVec(data);
+	const _61: rs.u32 = droppedByHand$u8(_62);
+	const _60: Uint8Array = rs.u32ToBeBytes(_61).reverse();
+	rs.iterExtendBytes(out, rs.iterSlice(_60), undefined, true);
+	const _65: string = "lang_manual_fixture::manual::ByHand";
+	const _66: string = "core::option::Option<&[alloc::string::String]>";
+	const _67: string = "lang_manual_fixture::manual::needs_drops::{{closure}}";
+	const _69: string = "[u8]";
+	const _70: string = nameOf$u8();
+	const _64: string[] = [_65, _66, _67, _69, _70, nameOf$String()];
+	const iter: rs.Iter<string> = rs.iterSlice(_64);
 	while (true) {
 		const _73: string | rs.Done = iter.next();
 		if (_73 === rs.DONE) {
@@ -169,7 +249,8 @@ export function droppedByHand$String(items: rs.Vec<rs.String>): rs.u32 {
 		return 0;
 	}
 	let n: rs.u32 = 0;
-	for (const _7 of items.items) {
+	const iterS: rs.String[] = items.items;
+	for (const _7 of iterS) {
 		n = rs.u32Add(n, 1);
 	}
 	return n;
@@ -184,7 +265,8 @@ export function droppedByHand$u8(items: rs.ByteVec): rs.u32 {
 		return 0;
 	}
 	let n: rs.u32 = 0;
-	for (const _7 of rs.byteVecView(items)) {
+	const iterS: Uint8Array = rs.byteVecView(items);
+	for (const _7 of iterS) {
 		n = rs.u32Add(n, 1);
 	}
 	return n;

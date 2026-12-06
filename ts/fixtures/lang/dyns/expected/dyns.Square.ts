@@ -10,21 +10,27 @@ export function sides$dyns_Shape(_self: Square): rs.u8 {
 }
 
 export function intoArea$dyns_Shape(self: Square): rs.u32 {
-	return rs.u32WrappingAdd(area$dyns_Shape(self), 1);
+	const _2: rs.u32 = area$dyns_Shape(self);
+	return rs.u32WrappingAdd(_2, 1);
 }
 
 /** Over early-bound lifetimes, which its signature takes as arguments too. */
 export function larger$dyns_Shape(self: Square, other: rs.u32): rs.u32 {
-	return rs.max(area$dyns_Shape(self), other);
+	const _3: rs.u32 = area$dyns_Shape(self);
+	const _4: rs.u32 = other;
+	return rs.max(_3, _4);
 }
 
 /** Writes through a `&mut` to a number, which is an `rs.Place`. */
 export function tally$dyns_Shape(self: Square, sum: rs.Place<rs.u32>): void {
-	sum.v = rs.u32WrappingAdd(sum.v, area$dyns_Shape(self));
+	const _4: rs.u32 = sum.v;
+	const _5: rs.u32 = area$dyns_Shape(self);
+	sum.v = rs.u32WrappingAdd(_4, _5);
 }
 
 export function fmt$fmt_Debug(self: Square, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Square side", [(f: rs.Formatter) => rs.u16Debug(self.side, f)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.u16Debug(self.side, f);
+	return rs.fmtDebugFields(f, "Square side", [_4]);
 }
 
 export interface Square {
@@ -32,16 +38,23 @@ export interface Square {
 }
 
 export function area$dyns_Shape(self: Square): rs.u32 {
-	return rs.u32Mul(self.side as rs.u32, self.side as rs.u32);
+	const _3: rs.u16 = self.side;
+	const _2: rs.u32 = _3 as rs.u32;
+	const _5: rs.u16 = self.side;
+	return rs.u32Mul(_2, _5 as rs.u32);
 }
 
 export function grow$dyns_Shape(self: Square, by: rs.u8): void {
-	self.side = rs.u16WrappingAdd(self.side, by as rs.u16);
+	const _4: rs.u16 = self.side;
+	const _5: rs.u16 = by as rs.u16;
+	self.side = rs.u16WrappingAdd(_4, _5);
 }
 
 export function label$dyns_Named(self: Square): rs.String {
 	const arg = self.side;
-	return rs.fmtFormat(["square ", (f: rs.Formatter) => rs.u16Display(arg, f)]);
+	const args3 = [(f: rs.Formatter) => rs.u16Display(arg, f)];
+	const _2: rs.String = rs.fmtFormat(["square ", args3[0]]);
+	return _2;
 }
 
 export function asAny$dyns_Erased(self: Square): Any.Any {
@@ -53,11 +66,13 @@ export function asAnyMut$dyns_Erased(self: Square): Any.Any {
 }
 
 export function key$dyns_Keyed(self: Square): rs.u32 {
-	return self.side as rs.u32;
+	const _2: rs.u16 = self.side;
+	return _2 as rs.u32;
 }
 
 export function run$dyns_Task_u32(self: Square): rs.u32 {
-	self.side = rs.u16WrappingAdd(self.side, 1);
+	const _3: rs.u16 = self.side;
+	self.side = rs.u16WrappingAdd(_3, 1);
 	return area$dyns_Shape(self);
 }
 

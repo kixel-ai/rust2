@@ -2,7 +2,6 @@
 
 import * as rs from "./rs.ts";
 
-/** A struct written field by field through a pointer to it. */
 export interface Pair {
 	tag: rs.u8;
 	name: rs.String;

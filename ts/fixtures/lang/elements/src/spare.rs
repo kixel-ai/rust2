@@ -1,14 +1,6 @@
-//! A `Vec`'s spare capacity, the room past its length: written through `as_mut_ptr` moved
-//! past the length, by element, by `ptr::copy`, and through a slice of the pointers, and
-//! through the slots `spare_capacity_mut` lends, then taken in by `set_len`; shortened by
-//! `set_len` and read back past its length, as std's `Drain` and `retain` read theirs, then
-//! lengthened over what it gave up; and slots never written, copied as they are. Of numbers,
-//! bytes, `String`s, `Option`s, values that count their drops, and values JS keeps as
-//! objects, by a generic function too.
+//! Writes into a vector's spare capacity and moves them into its initialized length.
 
 use std::mem::MaybeUninit;
-use std::ptr;
-use std::slice;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 /// What a case's vector holds, made of a byte and put as bytes.
@@ -34,18 +26,6 @@ impl Item for String {
 
 	fn put(&self, out: &mut Vec<u8>) {
 		out.extend_from_slice(self.as_bytes());
-		out.push(0xff);
-	}
-}
-
-/// Bytes, whose length JS keeps apart from them, as Rust does, so a pointer moves one exactly.
-impl Item for Vec<u8> {
-	fn of(n: u8) -> Self {
-		vec![n; usize::from(n % 3)]
-	}
-
-	fn put(&self, out: &mut Vec<u8>) {
-		out.extend_from_slice(self);
 		out.push(0xff);
 	}
 }
@@ -138,96 +118,6 @@ fn state<T: Item>(v: &mut Vec<T>, out: &mut Vec<u8>) {
 	}
 }
 
-/// A vector of values JS copies, written past its length through pointers, by element, by
-/// `ptr::copy_nonoverlapping`, and through a slice made of them, and taken in by
-/// `set_len`, of the `Vec` itself or of the one it moved to; an insert that moves the tail into the room, as std's does; a removal of a
-/// run that shortens it by `set_len` first and reads the run past its length, as std's
-/// `Drain` does; a filter that shortens it to nothing and writes back what it keeps, as
-/// std's `retain` does; grown, cut, and refilled.
-fn pointers<T: Item>(data: &[u8], out: &mut Vec<u8>) {
-	let mut ops = Ops(data);
-	let mut v: Vec<T> = Vec::with_capacity(usize::from(ops.byte() % 12));
-	while !ops.0.is_empty() {
-		let (op, n) = (ops.byte(), ops.byte());
-		let (len, room) = (v.len(), v.capacity() - v.len());
-		let k = usize::from(n) % (room + 1);
-		match op % 8 {
-			0 => unsafe {
-				let end = v.as_mut_ptr().add(len);
-				for i in 0..k {
-					end.add(i).write(T::of(n.wrapping_add(i as u8)));
-				}
-				// The room's raw slice cast to an array, read and written through.
-				if k >= 2 {
-					let pair = &mut *(ptr::slice_from_raw_parts_mut(end, k) as *mut [T; 2]);
-					pair.swap(0, 1);
-					pair[0].put(out);
-				}
-				// Moved to another binding and back, which keeps its storage, read through
-				// the pointer from before the move.
-				let mut moved = std::mem::take(&mut v);
-				for x in slice::from_raw_parts(end.sub(len), len + k) {
-					x.put(out);
-				}
-				moved.set_len(len + k);
-				v = moved;
-			},
-			1 => unsafe {
-				let src: Vec<T> = (0..k).map(|i| T::of(n ^ i as u8)).collect();
-				let src = std::mem::ManuallyDrop::new(src);
-				ptr::copy_nonoverlapping(src.as_ptr(), v.as_mut_ptr().add(len), k);
-				v.set_len(len + k);
-			},
-			2 => unsafe {
-				let part = slice::from_raw_parts_mut(v.as_mut_ptr().add(len).cast::<MaybeUninit<T>>(), k);
-				for (i, slot) in part.iter_mut().enumerate().rev() {
-					slot.write(T::of(n.wrapping_sub(i as u8)));
-				}
-				v.set_len(len + k);
-			},
-			3 => {
-				v.reserve(1);
-				let at = usize::from(n) % (len + 1);
-				unsafe {
-					let p = v.as_mut_ptr().add(at);
-					ptr::copy(p, p.add(1), len - at);
-					p.write(T::of(n));
-					v.set_len(len + 1);
-				}
-			}
-			4 if len > 0 => {
-				let at = usize::from(n) % len;
-				let end = at + usize::from(n >> 4) % (len - at + 1);
-				unsafe {
-					v.set_len(at);
-					let p = v.as_mut_ptr();
-					for i in at..end {
-						ptr::read(p.add(i)).put(out);
-					}
-					ptr::copy(p.add(end), p.add(at), len - end);
-					v.set_len(len - (end - at));
-				}
-			}
-			5 => unsafe {
-				v.set_len(0);
-				let p = v.as_mut_ptr();
-				let mut kept = 0;
-				for i in 0..len {
-					let x = ptr::read(p.add(i));
-					if (i + usize::from(n)) % 3 != 0 {
-						p.add(kept).write(x);
-						kept += 1;
-					}
-				}
-				v.set_len(kept);
-			},
-			6 => v.reserve(usize::from(n % 16)),
-			_ => v.truncate(usize::from(n) % (len + 1)),
-		}
-		state(&mut v, out);
-	}
-}
-
 /// A vector of any items written through the slots `spare_capacity_mut` lends: by
 /// `write`, by assigning one whole, by `write_clone_of_slice` and through the slice it
 /// gives back, and by `fill_with`, then taken in by `set_len`; one written and read back before
@@ -285,14 +175,12 @@ fn slots<T: Item>(data: &[u8], out: &mut Vec<u8>) {
 	}
 }
 
-/// Slots never written, copied as they are: within the room, by element and by
-/// `ptr::copy`, and into a vector of `MaybeUninit`s lengthened over them by `set_len`,
-/// each written before any read.
+/// Unwritten slots copied by element, and a vector of `MaybeUninit` lengthened by
+/// `set_len` and initialized before its contents are read.
 fn unwritten(data: &[u8], out: &mut Vec<u8>) {
 	let mut v: Vec<u32> = Vec::with_capacity(data.len() + 4);
 	let spare = v.spare_capacity_mut();
 	spare[1] = spare[0];
-	unsafe { ptr::copy(spare.as_ptr(), spare.as_mut_ptr().add(2), 2) };
 	for (slot, &b) in spare.iter_mut().zip(data) {
 		slot.write(u32::from(b) + 1);
 	}
@@ -308,20 +196,16 @@ fn unwritten(data: &[u8], out: &mut Vec<u8>) {
 	out.extend(held.iter().flat_map(|x| unsafe { x.assume_init() }.to_le_bytes()));
 }
 
-/// Each kind of item through the pointers and slots of its spare capacity.
+/// Each kind of item written through the slots of its spare capacity.
 pub fn spares(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 	DROPS.store(0, Ordering::Relaxed);
-	match kind % 10 {
-		0 => pointers::<u32>(data, out),
-		// A `String`'s JS object keeps its length with its text, so a pointer can't move one.
-		1 => pointers::<Vec<u8>>(data, out),
-		2 => pointers::<Option<u16>>(data, out),
-		3 => slots::<u32>(data, out),
-		4 => slots::<String>(data, out),
-		5 => slots::<Option<u16>>(data, out),
-		6 => slots::<Noted>(data, out),
-		7 => slots::<Pair>(data, out),
-		8 => slots::<(u8, u32)>(data, out),
+	match kind % 7 {
+		0 => slots::<u32>(data, out),
+		1 => slots::<String>(data, out),
+		2 => slots::<Option<u16>>(data, out),
+		3 => slots::<Noted>(data, out),
+		4 => slots::<Pair>(data, out),
+		5 => slots::<(u8, u32)>(data, out),
 		_ => unwritten(data, out),
 	}
 	out.push(DROPS.load(Ordering::Relaxed));

@@ -9,16 +9,21 @@ export interface Parts {
 }
 
 export function next$iter_Iterator(self: Parts): string | rs.Done {
-	const _2: string | undefined = self.rest;
+	const _3: string | undefined = self.rest;
+	const _2: string | undefined = _3;
 	if (_2 !== undefined) {
 		const bytes: rs.ByteSlice = rs.stringAsBytes(_2);
 		let from: rs.usize = 0;
 		while (true) {
-			const _8: rs.usize | undefined = rs.strFind(rs.strSlice(_2, from), "/");
+			const _9: string = rs.strSlice(_2, from);
+			const _8: rs.usize | undefined = rs.strFind(_9, "/");
 			if (_8 !== undefined) {
-				const at: rs.usize = rs.usizeAdd(from, _8);
+				const i: rs.usize = _8;
+				const _15: rs.usize = from;
+				const at: rs.usize = rs.usizeAdd(_15, i);
 				if (!escaped(bytes, at)) {
-					self.rest = rs.strSlice(_2, rs.usizeAdd(at, 1));
+					const part = rs.usizeAdd(at, 1);
+					self.rest = rs.strSlice(_2, part);
 					return rs.strSlice(_2, 0, at);
 				}
 				from = rs.usizeAdd(at, 1);
@@ -33,17 +38,20 @@ export function next$iter_Iterator(self: Parts): string | rs.Done {
 }
 
 export function nextBack$iter_DoubleEndedIterator(self: Parts): string | undefined {
-	const _2: string | undefined = self.rest;
+	const _3: string | undefined = self.rest;
+	const _2: string | undefined = _3;
 	if (_2 !== undefined) {
 		const bytes: rs.ByteSlice = rs.stringAsBytes(_2);
 		let to: rs.usize = rs.stringLen(_2);
 		while (true) {
-			const _8: rs.usize | undefined = rs.strRfind(rs.strSlice(_2, 0, to), "/");
+			const _9: string = rs.strSlice(_2, 0, to);
+			const _8: rs.usize | undefined = rs.strRfind(_9, "/");
 			if (_8 !== undefined) {
 				const at: rs.usize = _8;
 				if (!escaped(bytes, at)) {
 					self.rest = rs.strSlice(_2, 0, at);
-					return rs.strSlice(_2, rs.usizeAdd(at, 1));
+					const part = rs.usizeAdd(at, 1);
+					return rs.strSlice(_2, part);
 				}
 				to = at;
 			} else {

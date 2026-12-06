@@ -14,16 +14,21 @@ export interface Loud {
 
 export function clone$Clone(self: Loud): Loud {
 	rs.localKeyWithBorrowMut(CLONES, (log: rs.ByteVec): undefined => {
-		rs.iterExtendBytes(log, rs.iterSlice(rs.u16ToBeBytes(self._0).reverse()), undefined, true);
+		const _42: rs.u16 = self._0;
+		const _32: Uint8Array = rs.u16ToBeBytes(_42).reverse();
+		rs.iterExtendBytes(log, rs.iterSlice(_32), undefined, true);
 	});
 	if (!(self._0 === 255)) {
-		return { _0: rs.u16WrappingAdd(self._0, 1) };
+		const _18: rs.u16 = self._0;
+		return { _0: rs.u16WrappingAdd(_18, 1) };
 	}
 	rs.assertFailed("!=", (f: rs.Formatter) => rs.u16Debug(self._0, f), (f: rs.Formatter) => rs.u16Debug(255, f), ["a clone of 0xff"]);
 }
 
 export function put$lengths_Put(self: Loud, out: rs.ByteVec): void {
-	rs.iterExtendBytes(out, rs.iterSlice(rs.u16ToBeBytes(self._0).reverse()), undefined, true);
+	const _5: rs.u16 = self._0;
+	const _4: Uint8Array = rs.u16ToBeBytes(_5).reverse();
+	rs.iterExtendBytes(out, rs.iterSlice(_4), undefined, true);
 }
 
 //# sourceMappingURL=lengths.Loud.ts.map

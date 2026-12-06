@@ -12,7 +12,8 @@ export interface Cloned {
 }
 
 export function clone$Clone(self: Cloned): Cloned {
-	return { depth: rs.u8Add(self.depth, 1), name: rs.stringClone(self.name) };
+	const _2: rs.u8 = rs.u8Add(self.depth, 1);
+	return { depth: _2, name: rs.stringClone(self.name) };
 }
 
 //# sourceMappingURL=collections.Cloned.ts.map

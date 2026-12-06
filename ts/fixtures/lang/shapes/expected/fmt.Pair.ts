@@ -3,7 +3,9 @@
 import * as rs from "./rs.ts";
 
 export function fmt$fmt_Debug(self: Pair, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Pair", [(f: rs.Formatter) => rs.u8Debug(self._0, f), (f: rs.Formatter) => rs.i64Debug(self._1, f)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self._0, f);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(self._1, f);
+	return rs.fmtDebugFields(f, "Pair", [_4, _6]);
 }
 
 export function eq$cmp_PartialEq(self: Pair, other: Pair): boolean {

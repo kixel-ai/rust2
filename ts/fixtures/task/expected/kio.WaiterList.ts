@@ -27,22 +27,28 @@ export function register(self: WaiterList, waiter: Waiter.Waiter): void {
 	let _57: boolean = false;
 	const weak: rs.Weak<rs.Waker> = new rs.Weak(waiter.shared);
 	_58 = true;
+	const iterS: rs.Weak<rs.Waker>[] = self.entries.items;
 	b0: {
 		b1: {
-			for (const _8 of self.entries.items) {
+			for (const _8 of iterS) {
 				if (_8.arc === weak.arc) {
 					break b1;
 				}
 			}
-			let probes: rs.usize = rs.min(self.entries.items.length, 2);
+			const _15: rs.usize = self.entries.items.length;
+			let probes: rs.usize = rs.min(_15, 2);
 			while (probes > 0) {
-				if (!(self.entries.items[rs.idx(self.entries.items, self.cursor)].arc.strong === 0)) {
-					self.cursor = rs.usizeRem(rs.usizeAdd(self.cursor, 1), self.entries.items.length);
+				const _23: rs.usize = self.cursor;
+				const at = rs.idx(self.entries.items, _23);
+				if (!(self.entries.items[at].arc.strong === 0)) {
+					const _28: rs.usize = rs.usizeAdd(self.cursor, 1);
+					self.cursor = rs.usizeRem(_28, self.entries.items.length);
 					probes = rs.usizeSub(probes, 1);
 				} else {
 					_58 = false;
 					const _24: rs.Weak<rs.Waker> = weak;
-					const at2 = rs.idx(self.entries.items, self.cursor);
+					const _27: rs.usize = self.cursor;
+					const at2 = rs.idx(self.entries.items, _27);
 					self.entries.items[at2][Symbol.dispose]();
 					self.entries.items[at2] = _24;
 					break b1;
@@ -52,12 +58,15 @@ export function register(self: WaiterList, waiter: Waiter.Waiter): void {
 				const live: rs.Vec<rs.Weak<rs.Waker>> = new rs.Vec();
 				const taken = self.entries;
 				self.entries = new rs.Vec();
-				for (const _43 of taken.items) {
+				const _40: rs.Vec<rs.Weak<rs.Waker>> = taken;
+				const iterS2: rs.Weak<rs.Waker>[] = _40.items;
+				for (const _43 of iterS2) {
 					_57 = true;
 					const entry: rs.Weak<rs.Waker> = _43;
 					if (entry.arc.strong > 0) {
 						_57 = false;
-						live.items.push(entry);
+						const _52: rs.Weak<rs.Waker> = entry;
+						live.items.push(_52);
 					}
 					if (_57) {
 						entry[Symbol.dispose]();
@@ -70,7 +79,8 @@ export function register(self: WaiterList, waiter: Waiter.Waiter): void {
 				self.cursor = 0;
 			}
 			_58 = false;
-			self.entries.items.push(weak);
+			const _56: rs.Weak<rs.Waker> = weak;
+			self.entries.items.push(_56);
 			_58 = false;
 			break b0;
 		}
@@ -94,11 +104,14 @@ export function wake(self: WaiterList): void {
 	self.cursor = 0;
 	const taken = self.entries;
 	self.entries = new rs.Vec();
-	for (const entry of taken.items) {
+	const _3: rs.Vec<rs.Weak<rs.Waker>> = taken;
+	const iterS: rs.Weak<rs.Waker>[] = _3.items;
+	for (const entry of iterS) {
 		const _10: rs.Arc<rs.Waker> | undefined = rs.weakUpgrade(entry);
 		if (_10 !== undefined) {
 			const waker: rs.Arc<rs.Waker> = _10;
-			waker.value.wakeByRef();
+			const _15: rs.Waker = waker.value;
+			_15.wakeByRef();
 			waker[Symbol.dispose]();
 		}
 		entry[Symbol.dispose]();

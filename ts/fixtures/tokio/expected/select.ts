@@ -3,7 +3,7 @@
 import * as rs from "./rs.ts";
 import { drop$Result_log_Item_tokio_sync_oneshot_error_RecvError, drop$Result_unit_tokio_sync_mpsc_error_SendError_log_Item, drop$tokio_sync_mpsc_error_TrySendError_log_Item, drop$tuple2_tokio_sync_mpsc_Receiver_T_recv_closure0_log_Item_mut_tokio_sync_oneshot_Receiver_log_Item, drop$tuple2_tokio_sync_mpsc_UnboundedReceiver_T_recv_closure0_log_Item_tokio_sync_watch_Receiver_T_changed_closure0_Result_unit_String } from "./lib.ts";
 import { unwrapOr$1fr498u as option_unwrapOr$1fr498u } from "./core/option.ts";
-import { err$0y6pmjv, mapErr$0p98idx as result_mapErr$0p98idx, mapErr$0c5223x as result_mapErr$0c5223x, clone$1vu4uk8 as result_clone$1vu4uk8 } from "./core/result.ts";
+import { err$0y6pmjv, mapErr$00g6sic as result_mapErr$00g6sic, mapErr$1ju3cd7 as result_mapErr$1ju3cd7, clone$1vu4uk8 as result_clone$1vu4uk8 } from "./core/result.ts";
 import * as Executor from "./exec.Executor.ts";
 import { note, take as log_take } from "./log.ts";
 import * as Item from "./log.Item.ts";
@@ -36,11 +36,18 @@ export class nextFuture$select_Decoded {
 		let _41!: rs.Result<Item.Item | undefined, rs.String>;
 		if (this.#state === 0) {
 			this.#disabled = 0;
-			const futuresInit: [rs.Future<Item.Item | undefined>, rs.Future<rs.Result<undefined, watch_error_RecvError.RecvError>>] = [rs.mpscRecv(this.#self.frames), rs.watchChanged(this.#self.closed, { _0: undefined })];
-			this.#futures = [futuresInit[0], futuresInit[1]] as [rs.Future<Item.Item | undefined>, rs.Future<rs.Result<undefined, watch_error_RecvError.RecvError>>];
-			this.#awaitee = new rs.PollFn((cx: rs.Context): rs.Poll<next___tokio_select_util_Out.Out<Item.Item | undefined, rs.Result<undefined, watch_error_RecvError.RecvError>>> => {
+			const _44: Decoded.Decoded = this.#self;
+			const _6: rs.Future<Item.Item | undefined> = rs.mpscRecv(_44.frames);
+			const _45: Decoded.Decoded = this.#self;
+			const futuresInit: [rs.Future<Item.Item | undefined>, rs.Future<rs.Result<undefined, watch_error_RecvError.RecvError>>] = [_6, rs.watchChanged(_45.closed, { _0: undefined })];
+			const _11: rs.Future<Item.Item | undefined> = _6;
+			const _10: rs.Future<Item.Item | undefined> = _11;
+			const _13: rs.Future<rs.Result<undefined, watch_error_RecvError.RecvError>> = futuresInit[1];
+			this.#futures = [_10, _13] as [rs.Future<Item.Item | undefined>, rs.Future<rs.Result<undefined, watch_error_RecvError.RecvError>>];
+			const _17: (a0: rs.Context) => rs.Poll<next___tokio_select_util_Out.Out<Item.Item | undefined, rs.Result<undefined, watch_error_RecvError.RecvError>>> = (cx: rs.Context): rs.Poll<next___tokio_select_util_Out.Out<Item.Item | undefined, rs.Result<undefined, watch_error_RecvError.RecvError>>> => {
 				let _9!: rs.u32;
-				if (undefined !== rs.Pending) {
+				const _3: rs.Poll<undefined> = undefined;
+				if (_3 !== rs.Pending) {
 					let isPending: boolean = false;
 					let iterStart: rs.u32 = 0;
 					const iterEnd: rs.u32 = 2;
@@ -49,7 +56,8 @@ export class nextFuture$select_Decoded {
 						if (branch === 0) {
 							const mask3: rs.u8 = rs.u8Shl(1, branch);
 							if (!((this.#disabled & mask3) === mask3)) {
-								const _262: rs.Poll<Item.Item | undefined> = this.#futures[0].poll(cx);
+								const fut: rs.Future<Item.Item | undefined> = this.#futures[0];
+								const _262: rs.Poll<Item.Item | undefined> = fut.poll(cx);
 								if (_262 !== rs.Pending) {
 									const out: Item.Item | undefined = _262;
 									this.#disabled = this.#disabled | mask3;
@@ -60,7 +68,8 @@ export class nextFuture$select_Decoded {
 						} else if (branch === 1) {
 							const mask4: rs.u8 = rs.u8Shl(1, branch);
 							if (!((this.#disabled & mask4) === mask4)) {
-								const _39: rs.Poll<rs.Result<undefined, watch_error_RecvError.RecvError>> = this.#futures[1].poll(cx);
+								const fut2: rs.Future<rs.Result<undefined, watch_error_RecvError.RecvError>> = this.#futures[1];
+								const _39: rs.Poll<rs.Result<undefined, watch_error_RecvError.RecvError>> = fut2.poll(cx);
 								if (_39 !== rs.Pending) {
 									const out3: rs.Result<undefined, watch_error_RecvError.RecvError> = _39;
 									this.#disabled = this.#disabled | mask4;
@@ -81,11 +90,15 @@ export class nextFuture$select_Decoded {
 					return rs.Pending;
 				}
 				return rs.Pending;
-			});
+			};
+			const _16: rs.Future<next___tokio_select_util_Out.Out<Item.Item | undefined, rs.Result<undefined, watch_error_RecvError.RecvError>>> = new rs.PollFn(_17);
+			this.#awaitee = _16;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _19: rs.Poll<next___tokio_select_util_Out.Out<Item.Item | undefined, rs.Result<undefined, watch_error_RecvError.RecvError>>> = this.#awaitee.poll(_2);
+		const _20: rs.Future<next___tokio_select_util_Out.Out<Item.Item | undefined, rs.Result<undefined, watch_error_RecvError.RecvError>>> = this.#awaitee;
+		const _22: rs.Context = _2;
+		const _19: rs.Poll<next___tokio_select_util_Out.Out<Item.Item | undefined, rs.Result<undefined, watch_error_RecvError.RecvError>>> = _20.poll(_22);
 		if (_19 !== rs.Pending) {
 			const output: next___tokio_select_util_Out.Out<Item.Item | undefined, rs.Result<undefined, watch_error_RecvError.RecvError>> = _19;
 			drop$tuple2_tokio_sync_mpsc_UnboundedReceiver_T_recv_closure0_log_Item_tokio_sync_watch_Receiver_T_changed_closure0_Result_unit_String(this.#futures);
@@ -93,8 +106,12 @@ export class nextFuture$select_Decoded {
 				_41 = rs.Ok(output._0);
 			} else if (output.tag === "_1") {
 				if (output._0.ok) {
-					const _35: rs.WatchRef<rs.Result<undefined, rs.String>> = rs.watchBorrow(this.#self.closed);
-					_41 = rs.Err(rs.optionUnwrap(err$0y6pmjv(result_clone$1vu4uk8(_35.value))));
+					const _46: Decoded.Decoded = this.#self;
+					const _35: rs.WatchRef<rs.Result<undefined, rs.String>> = rs.watchBorrow(_46.closed);
+					const _33: rs.Result<undefined, rs.String> = _35.value;
+					const _32: rs.Result<undefined, rs.String> = result_clone$1vu4uk8(_33);
+					const _31: rs.String | undefined = err$0y6pmjv(_32);
+					_41 = rs.Err(rs.optionUnwrap(_31));
 					_35[Symbol.dispose]();
 				} else {
 					rs.panicFmt(["internal error: entered unreachable code: failed to match bind"]);
@@ -126,45 +143,59 @@ export function decoded(data: rs.ByteSlice, out: rs.String): void {
 	let closedTx2: rs.WatchSender<rs.Result<undefined, rs.String>> | undefined = closedTx;
 	const exec: Executor.Executor = Executor.default$Default();
 	Executor.spawn$select_decoded_closure0(exec, new decodedFuture$closure0(new Decoded.Decoded(frames, closed)));
-	const iter: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(data, 2);
+	const _18: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(data, 2);
+	const iter: rs.Iter<rs.ByteSlice> = _18;
 	while (true) {
 		const _20: rs.ByteSlice | rs.Done = iter.next();
 		if (_20 === rs.DONE) {
 			break;
 		}
 		rs.idx(_20, 0);
-		const _26: [rs.u8, rs.u8] = [_20.data[_20.start], option_unwrapOr$1fr498u(rs.byteSliceGet(_20, 1), 0)];
-		const op: rs.u8 = _26[0];
+		const _27: rs.u8 = _20.data[_20.start + 0];
+		const _33: rs.u8 | undefined = rs.byteSliceGet(_20, 1);
+		const _32: rs.u8 | undefined = _33;
+		const _26: [rs.u8, rs.u8] = [_27, option_unwrapOr$1fr498u(_32, 0)];
+		const op: rs.u8 = _27;
 		const arg: rs.u8 = _26[1];
 		const _35: rs.u8 = rs.u8Rem(op, 6);
 		if (_35 === 0) {
 			const _37: rs.MpscSender<Item.Item> | undefined = framesTx2;
 			if (_37 !== undefined) {
-				const _48: rs.Result<undefined, mpsc_error_SendError.SendError<Item.Item>> = rs.mpscUnboundedSend(_37, new Item.Item(arg), (a0: Item.Item): mpsc_error_SendError.SendError<Item.Item> => {
+				const _49: Item.Item = new Item.Item(arg);
+				const _48: rs.Result<undefined, mpsc_error_SendError.SendError<Item.Item>> = rs.mpscUnboundedSend(_37, _49, (a0: Item.Item): mpsc_error_SendError.SendError<Item.Item> => {
 					return new mpsc_error_SendError.SendError(a0);
 				});
 				const part2 = _48.ok;
-				const _42: rs.String = rs.fmtFormat(["send ", (f: rs.Formatter) => rs.fmtBool(part2, f)]);
+				const args11 = [(f: rs.Formatter) => rs.fmtBool(part2, f)];
+				const _42: rs.String = rs.fmtFormat(["send ", args11[0]]);
 				drop$Result_unit_tokio_sync_mpsc_error_SendError_log_Item(_48);
-				note(_42);
+				const _41: rs.String = _42;
+				note(_41);
 			}
 		} else if (_35 === 1) {
 			const _54: rs.WatchSender<rs.Result<undefined, rs.String>> | undefined = closedTx2;
 			if (_54 !== undefined) {
 				if (!(arg === 90)) {
-					value = rs.Err(rs.fmtFormat(["e", (f: rs.Formatter) => rs.u8Display(arg, f)]));
+					const args9 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
+					const _60: rs.String = rs.fmtFormat(["e", args9[0]]);
+					value = rs.Err(_60);
 				} else {
 					value = rs.OK;
 				}
 				const part = rs.watchSendReplace(_54, value);
-				note(rs.fmtFormat(["replaced ", (f: rs.Formatter) => rs.fmtResult(part, f, rs.fmtUnit, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f))]));
+				const args10 = [(f: rs.Formatter) => rs.fmtResult(part, f, rs.fmtUnit, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f))];
+				const _70: rs.String = rs.fmtFormat(["replaced ", args10[0]]);
+				const _69: rs.String = _70;
+				note(_69);
 			}
 		} else if (_35 === 2) {
-			note(rs.stringFrom("drop frames"));
+			const _81: rs.String = rs.stringFrom("drop frames");
+			note(_81);
 			rs.drop(framesTx2);
 			framesTx2 = undefined;
 		} else if (_35 === 3) {
-			note(rs.stringFrom("drop closed"));
+			const _85: rs.String = rs.stringFrom("drop closed");
+			note(_85);
 			rs.drop(closedTx2);
 			closedTx2 = undefined;
 		} else if (_35 === 4) {
@@ -174,14 +205,22 @@ export function decoded(data: rs.ByteSlice, out: rs.String): void {
 		}
 		const woken: rs.String = Executor.woken(exec);
 		if (!(woken.len === 0)) {
-			note(rs.fmtFormat(["woke ", (f: rs.Formatter) => rs.fmtPad(f, woken.v)]));
+			const args12 = [(f: rs.Formatter) => rs.fmtPad(f, woken.v)];
+			const _96: rs.String = rs.fmtFormat(["woke ", args12[0]]);
+			const _95: rs.String = _96;
+			note(_95);
 		}
 	}
-	note(rs.stringFrom("end"));
+	const _105: rs.String = rs.stringFrom("end");
+	note(_105);
 	Executor.clear(exec);
-	rs.drop(framesTx2);
-	rs.drop(closedTx2);
-	rs.stringPushStr(out, log_take().v);
+	const _110: rs.MpscSender<Item.Item> | undefined = framesTx2;
+	rs.drop(_110);
+	const _112: rs.WatchSender<rs.Result<undefined, rs.String>> | undefined = closedTx2;
+	rs.drop(_112);
+	const _116: rs.String = log_take();
+	const _114: string = _116.v;
+	rs.stringPushStr(out, _114);
 	exec[Symbol.dispose]();
 }
 
@@ -220,11 +259,14 @@ export class decodedFuture$closure0 {
 						continue;
 					}
 				case 1:
-					this.#awaitee = new nextFuture$select_Decoded(this.#decoded);
+					const _5: rs.Future<rs.Result<Item.Item | undefined, rs.String>> = new nextFuture$select_Decoded(this.#decoded);
+					this.#awaitee = _5;
 					bb0 = 4;
 					continue;
 				case 4:
-					const _7: rs.Poll<rs.Result<Item.Item | undefined, rs.String>> = this.#awaitee.poll(_2);
+					const _8: rs.Future<rs.Result<Item.Item | undefined, rs.String>> = this.#awaitee;
+					const _10: rs.Context = _2;
+					const _7: rs.Poll<rs.Result<Item.Item | undefined, rs.String>> = _8.poll(_10);
 					if (_7 !== rs.Pending) {
 						const result: rs.Result<Item.Item | undefined, rs.String> = _7;
 						rs.drop(this.#awaitee);
@@ -235,13 +277,18 @@ export class decodedFuture$closure0 {
 								continue;
 							}
 							const frame: Item.Item = result.value;
-							note(rs.fmtFormat(["frame ", (f: rs.Formatter) => Item.fmt$fmt_Display(frame, f)]));
+							const args6 = [(f: rs.Formatter) => Item.fmt$fmt_Display(frame, f)];
+							const _19: rs.String = rs.fmtFormat(["frame ", args6[0]]);
+							const _18: rs.String = _19;
+							note(_18);
 							frame[Symbol.dispose]();
 							bb0 = 1;
 							continue;
 						}
 						const arg = result.error;
-						_41 = rs.fmtFormat(["closed ", (f: rs.Formatter) => rs.fmtPad(f, arg.v)]);
+						const args5 = [(f: rs.Formatter) => rs.fmtPad(f, arg.v)];
+						const _29: rs.String = rs.fmtFormat(["closed ", args5[0]]);
+						_41 = _29;
 						bb0 = 30;
 						continue;
 					}
@@ -261,6 +308,7 @@ export class decodedFuture$closure0 {
  * done, each step followed by a run, so at most one branch is newly ready at each poll.
  */
 export function unbiased(data: rs.ByteSlice, out: rs.String): void {
+	const bTx2: rs.Place<rs.OneshotSender<Item.Item> | undefined> = { v: undefined as never };
 	const _5: [rs.MpscSender<Item.Item>, rs.MpscReceiver<Item.Item>] = rs.mpscChannel<Item.Item>(1, rs.drop);
 	const aTx: rs.MpscSender<Item.Item> = _5[0];
 	const a: rs.MpscReceiver<Item.Item> = _5[1];
@@ -268,66 +316,86 @@ export function unbiased(data: rs.ByteSlice, out: rs.String): void {
 	const bTx: rs.OneshotSender<Item.Item> = _8[0];
 	const b: rs.OneshotReceiver<Item.Item> = _8[1];
 	let aTx2: rs.MpscSender<Item.Item> | undefined = aTx;
-	let bTx2: rs.OneshotSender<Item.Item> | undefined = bTx;
+	bTx2.v = bTx;
 	const exec: Executor.Executor = Executor.default$Default();
 	Executor.spawn$select_unbiased_closure0(exec, new unbiasedFuture$closure0(a, b));
 	Executor.run(exec);
-	const iter: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(data, 2);
+	const _18: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(data, 2);
+	const iter: rs.Iter<rs.ByteSlice> = _18;
 	while (true) {
 		const _20: rs.ByteSlice | rs.Done = iter.next();
 		if (_20 === rs.DONE) {
 			break;
 		}
 		rs.idx(_20, 0);
-		const _26: [rs.u8, rs.u8] = [_20.data[_20.start], option_unwrapOr$1fr498u(rs.byteSliceGet(_20, 1), 0)];
-		const op: rs.u8 = _26[0];
+		const _27: rs.u8 = _20.data[_20.start + 0];
+		const _33: rs.u8 | undefined = rs.byteSliceGet(_20, 1);
+		const _32: rs.u8 | undefined = _33;
+		const _26: [rs.u8, rs.u8] = [_27, option_unwrapOr$1fr498u(_32, 0)];
+		const op: rs.u8 = _27;
 		const arg: rs.u8 = _26[1];
 		const _35: rs.u8 = rs.u8Rem(op, 5);
 		if (_35 === 0) {
 			const _37: rs.MpscSender<Item.Item> | undefined = aTx2;
 			if (_37 !== undefined) {
-				const part2 = result_mapErr$0c5223x(rs.mpscTrySend(_37, new Item.Item(arg), (a0: Item.Item): TrySendError.TrySendError<Item.Item> => {
+				const _47: rs.Result<undefined, TrySendError.TrySendError<Item.Item>> = rs.mpscTrySend(_37, new Item.Item(arg), (a0: Item.Item): TrySendError.TrySendError<Item.Item> => {
 					return { tag: "Full", _0: a0 };
 				}, (a02: Item.Item): TrySendError.TrySendError<Item.Item> => {
 					return { tag: "Closed", _0: a02 };
-				}), (e: TrySendError.TrySendError<Item.Item>): rs.String => {
+				});
+				const part2 = result_mapErr$1ju3cd7(_47, (e: TrySendError.TrySendError<Item.Item>): rs.String => {
 					const _02: rs.String = rs.fmtToString((f: rs.Formatter) => TrySendError.fmt$fmt_Display_log_Item(e, f));
 					drop$tokio_sync_mpsc_error_TrySendError_log_Item(e);
 					return _02;
 				});
-				note(rs.fmtFormat(["try_send ", (f: rs.Formatter) => rs.fmtResult(part2, f, rs.fmtUnit, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f))]));
+				const args6 = [(f: rs.Formatter) => rs.fmtResult(part2, f, rs.fmtUnit, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f))];
+				const _42: rs.String = rs.fmtFormat(["try_send ", args6[0]]);
+				const _41: rs.String = _42;
+				note(_41);
 			}
 		} else if (_35 === 1) {
-			const _54: rs.Place<rs.OneshotSender<Item.Item> | undefined> = rs.place(() => bTx2, (value) => bTx2 = value);
+			const _54: rs.Place<rs.OneshotSender<Item.Item> | undefined> = bTx2;
 			const taken = _54.v;
 			_54.v = undefined;
 			const _53: rs.OneshotSender<Item.Item> | undefined = taken;
 			if (_53 !== undefined) {
-				const part = result_mapErr$0p98idx(rs.oneshotSend(_53, new Item.Item(arg)), (v: Item.Item): rs.u8 => {
+				const tx: rs.OneshotSender<Item.Item> = _53;
+				const _64: rs.Result<undefined, Item.Item> = rs.oneshotSend(tx, new Item.Item(arg));
+				const part = result_mapErr$00g6sic(_64, (v: Item.Item): rs.u8 => {
 					const _0: rs.u8 = v._0;
 					v[Symbol.dispose]();
 					return _0;
 				});
-				note(rs.fmtFormat(["send ", (f: rs.Formatter) => rs.fmtResult(part, f, rs.fmtUnit, rs.u8Debug)]));
+				const args5 = [(f: rs.Formatter) => rs.fmtResult(part, f, rs.fmtUnit, rs.u8Debug)];
+				const _59: rs.String = rs.fmtFormat(["send ", args5[0]]);
+				const _58: rs.String = _59;
+				note(_58);
 			}
 		} else if (_35 === 2) {
-			note(rs.stringFrom("drop a"));
+			const _71: rs.String = rs.stringFrom("drop a");
+			note(_71);
 			rs.drop(aTx2);
 			aTx2 = undefined;
 		} else if (_35 === 3) {
-			note(rs.stringFrom("drop b"));
-			rs.drop(bTx2);
-			bTx2 = undefined;
+			const _75: rs.String = rs.stringFrom("drop b");
+			note(_75);
+			rs.drop(bTx2.v);
+			bTx2.v = undefined;
 		} else {
 			Executor.cancel(exec, arg);
 		}
 		Executor.run(exec);
 	}
-	note(rs.stringFrom("end"));
+	const _82: rs.String = rs.stringFrom("end");
+	note(_82);
 	Executor.clear(exec);
-	rs.drop(aTx2);
-	rs.drop(bTx2);
-	rs.stringPushStr(out, log_take().v);
+	const _87: rs.MpscSender<Item.Item> | undefined = aTx2;
+	rs.drop(_87);
+	const _89: rs.OneshotSender<Item.Item> | undefined = bTx2.v;
+	rs.drop(_89);
+	const _93: rs.String = log_take();
+	const _91: string = _93.v;
+	rs.stringPushStr(out, _91);
 	exec[Symbol.dispose]();
 }
 
@@ -379,15 +447,19 @@ export class unbiasedFuture$closure0 {
 						bb0 = 5;
 						continue;
 					}
-					this.#disabled = this.#disabled | (1 << 1);
+					const mask2: rs.u8 = 1 << 1;
+					this.#disabled = this.#disabled | mask2;
 					bb0 = 5;
 					continue;
 				case 5:
 					const futuresInit: [rs.Future<Item.Item | undefined>, rs.OneshotReceiver<Item.Item>] = [rs.mpscRecv(this.#a), this.#b];
-					this.#futures = [futuresInit[0], this.#b] as [rs.Future<Item.Item | undefined>, rs.OneshotReceiver<Item.Item>];
-					this.#awaitee = new rs.PollFn((cx: rs.Context): rs.Poll<unbiased___tokio_select_util_Out.Out<Item.Item | undefined, rs.Result<Item.Item, oneshot_error_RecvError.RecvError>>> => {
+					const _14: rs.Future<Item.Item | undefined> = futuresInit[0];
+					const _13: rs.Future<Item.Item | undefined> = _14;
+					this.#futures = [_13, this.#b] as [rs.Future<Item.Item | undefined>, rs.OneshotReceiver<Item.Item>];
+					const _20: (a0: rs.Context) => rs.Poll<unbiased___tokio_select_util_Out.Out<Item.Item | undefined, rs.Result<Item.Item, oneshot_error_RecvError.RecvError>>> = (cx: rs.Context): rs.Poll<unbiased___tokio_select_util_Out.Out<Item.Item | undefined, rs.Result<Item.Item, oneshot_error_RecvError.RecvError>>> => {
 						let _102!: rs.u32;
-						if (undefined !== rs.Pending) {
+						const _3: rs.Poll<undefined> = undefined;
+						if (_3 !== rs.Pending) {
 							let isPending: boolean = false;
 							const start: rs.u32 = rs.selectStart(2) as rs.u32;
 							let iterStart: rs.u32 = 0;
@@ -397,7 +469,8 @@ export class unbiasedFuture$closure0 {
 								if (branch === 0) {
 									const mask3: rs.u8 = rs.u8Shl(1, branch);
 									if (!((this.#disabled & mask3) === mask3)) {
-										const _26: rs.Poll<Item.Item | undefined> = this.#futures[0].poll(cx);
+										const fut: rs.Future<Item.Item | undefined> = this.#futures[0];
+										const _26: rs.Poll<Item.Item | undefined> = fut.poll(cx);
 										if (_26 !== rs.Pending) {
 											const out: Item.Item | undefined = _26;
 											this.#disabled = this.#disabled | mask3;
@@ -412,7 +485,9 @@ export class unbiasedFuture$closure0 {
 								} else if (branch === 1) {
 									const mask4: rs.u8 = rs.u8Shl(1, branch);
 									if (!((this.#disabled & mask4) === mask4)) {
-										const _422: rs.Poll<rs.Result<Item.Item, oneshot_error_RecvError.RecvError>> = rs.oneshotPoll(this.#futures[1], cx, { _0: undefined });
+										const borrowed = this.#futures;
+										const fut2: rs.Place<rs.OneshotReceiver<Item.Item>> = rs.place(() => borrowed[1], (value) => borrowed[1] = value);
+										const _422: rs.Poll<rs.Result<Item.Item, oneshot_error_RecvError.RecvError>> = rs.oneshotPoll(fut2.v, cx, { _0: undefined });
 										if (_422 !== rs.Pending) {
 											const out3: rs.Result<Item.Item, oneshot_error_RecvError.RecvError> = _422;
 											this.#disabled = this.#disabled | mask4;
@@ -430,18 +505,24 @@ export class unbiasedFuture$closure0 {
 							return rs.Pending;
 						}
 						return rs.Pending;
-					});
+					};
+					const _19: rs.Future<unbiased___tokio_select_util_Out.Out<Item.Item | undefined, rs.Result<Item.Item, oneshot_error_RecvError.RecvError>>> = new rs.PollFn(_20);
+					this.#awaitee = _19;
 					bb0 = 11;
 					continue;
 				case 11:
-					const _22: rs.Poll<unbiased___tokio_select_util_Out.Out<Item.Item | undefined, rs.Result<Item.Item, oneshot_error_RecvError.RecvError>>> = this.#awaitee.poll(_2);
+					const _23: rs.Future<unbiased___tokio_select_util_Out.Out<Item.Item | undefined, rs.Result<Item.Item, oneshot_error_RecvError.RecvError>>> = this.#awaitee;
+					const _25: rs.Context = _2;
+					const _22: rs.Poll<unbiased___tokio_select_util_Out.Out<Item.Item | undefined, rs.Result<Item.Item, oneshot_error_RecvError.RecvError>>> = _23.poll(_25);
 					if (_22 !== rs.Pending) {
 						const output: unbiased___tokio_select_util_Out.Out<Item.Item | undefined, rs.Result<Item.Item, oneshot_error_RecvError.RecvError>> = _22;
 						drop$tuple2_tokio_sync_mpsc_Receiver_T_recv_closure0_log_Item_mut_tokio_sync_oneshot_Receiver_log_Item(this.#futures);
 						if (output.tag === "_0") {
 							if (output._0 !== undefined) {
 								const v: Item.Item = output._0;
-								line = rs.fmtFormat(["a ", (f: rs.Formatter) => Item.fmt$fmt_Display(v, f)]);
+								const args6 = [(f: rs.Formatter) => Item.fmt$fmt_Display(v, f)];
+								const _33: rs.String = rs.fmtFormat(["a ", args6[0]]);
+								line = _33;
 								v[Symbol.dispose]();
 								bb0 = 37;
 								continue;
@@ -451,7 +532,9 @@ export class unbiasedFuture$closure0 {
 							if (output.tag === "_1") {
 								const v2: rs.Result<Item.Item, oneshot_error_RecvError.RecvError> = output._0;
 								this.#bDone = true;
-								line = rs.fmtFormat(["b ", (f: rs.Formatter) => rs.fmtResult(v2, f, (value: Item.Item, f: rs.Formatter) => Item.fmt$fmt_Debug(value, f), (value: oneshot_error_RecvError.RecvError, f: rs.Formatter) => oneshot_error_RecvError.fmt$fmt_Debug(value, f))]);
+								const args5 = [(f: rs.Formatter) => rs.fmtResult(v2, f, (value: Item.Item, f: rs.Formatter) => Item.fmt$fmt_Debug(value, f), (value: oneshot_error_RecvError.RecvError, f: rs.Formatter) => oneshot_error_RecvError.fmt$fmt_Debug(value, f))];
+								const _42: rs.String = rs.fmtFormat(["b ", args5[0]]);
+								line = _42;
 								drop$Result_log_Item_tokio_sync_oneshot_error_RecvError(v2);
 								bb0 = 37;
 								continue;

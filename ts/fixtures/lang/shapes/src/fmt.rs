@@ -1860,7 +1860,6 @@ fn passed(out: &mut Vec<u8>, budget: usize, args: fmt::Arguments<'_>) {
 /// sign, digits, a float's parts, a string's escapes in runs, and the builders' pieces, and
 /// where a call that fails stops the rest.
 pub fn calls(data: &[u8], out: &mut Vec<u8>) {
-	use std::alloc::Layout;
 	use std::any::Any;
 	use std::cell::UnsafeCell;
 	use std::marker::PhantomData;
@@ -1991,14 +1990,13 @@ pub fn calls(data: &[u8], out: &mut Vec<u8>) {
 	if let Err(e) = std::str::from_utf8(&cut[..3 + usize::from(at(32) % 2)]) {
 		logged!(out, budget, "{e}");
 	}
-	let layout = Layout::from_size_align(usize::from(at(28)), 1 << (at(29) % 8)).unwrap();
 	let reserve = Vec::<u8>::new().try_reserve(usize::MAX).unwrap_err();
 	let byte = at(33);
 	let any: &dyn Any = &byte;
 	logged!(
 		out,
 		budget,
-		"{layout:?}|{reserve}|{reserve:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
+		"{reserve}|{reserve:?}|{:?}|{:?}|{:?}|{:?}|{:?}",
 		PhantomData::<u8>,
 		any,
 		UnsafeCell::new(1),

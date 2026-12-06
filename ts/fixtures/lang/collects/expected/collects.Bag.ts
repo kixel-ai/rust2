@@ -20,11 +20,14 @@ export class Bag {
 }
 
 export function fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Filter_iter_Rev_slice_Iter_u8_collects_collects_closure1_collects_collects_closure2(iter: rs.Iter<Item.Item>): Bag {
+	const iter3: rs.Place<rs.Iter<Item.Item>> = { v: undefined as never };
 	const iter2: rs.Iter<Item.Item> = iter;
 	const items: rs.Vec<Item.Item> = new rs.Vec();
-	const iter3: rs.Iter<Item.Item> = iter2;
+	const _5: rs.Iter<Item.Item> = iter2;
+	const _4: rs.Iter<Item.Item> = _5;
+	iter3.v = _4;
 	while (true) {
-		const _8: Item.Item | rs.Done = iter3.next();
+		const _8: Item.Item | rs.Done = iter3.v.next();
 		if (_8 === rs.DONE) {
 			break;
 		}
@@ -36,11 +39,15 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Filter_it
 			break;
 		}
 	}
-	const _17: Item.Item | undefined = rs.sliceFirst(rs.sliceFrom(items.items));
+	const _18: rs.Slice<Item.Item> = rs.sliceFrom(items.items);
+	const _17: Item.Item | undefined = rs.sliceFirst(_18);
 	if (_17 !== undefined) {
-		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_17.log);
+		const _38: rs.RefCell<rs.Vec<rs.String>> = _17.log;
+		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_38);
 		const part = items.items.length;
-		const _26: rs.String = rs.fmtFormat(["bag of ", (f: rs.Formatter) => rs.usizeDisplay(part, f)]);
+		const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+		const _27: rs.String = rs.fmtFormat(["bag of ", args3[0]]);
+		const _26: rs.String = _27;
 		_25.value.items.push(_26);
 		rs.refMutRelease(_25);
 	}
@@ -48,11 +55,14 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Filter_it
 }
 
 export function fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Rev_slice_Iter_u8_collects_chains_closure2(iter: rs.Iter<Item.Item>): Bag {
+	const iter3: rs.Place<rs.Iter<Item.Item>> = { v: undefined as never };
 	const iter2: rs.Iter<Item.Item> = iter;
 	const items: rs.Vec<Item.Item> = new rs.Vec();
-	const iter3: rs.Iter<Item.Item> = iter2;
+	const _5: rs.Iter<Item.Item> = iter2;
+	const _4: rs.Iter<Item.Item> = _5;
+	iter3.v = _4;
 	while (true) {
-		const _8: Item.Item | rs.Done = iter3.next();
+		const _8: Item.Item | rs.Done = iter3.v.next();
 		if (_8 === rs.DONE) {
 			break;
 		}
@@ -64,11 +74,15 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Rev_slice
 			break;
 		}
 	}
-	const _17: Item.Item | undefined = rs.sliceFirst(rs.sliceFrom(items.items));
+	const _18: rs.Slice<Item.Item> = rs.sliceFrom(items.items);
+	const _17: Item.Item | undefined = rs.sliceFirst(_18);
 	if (_17 !== undefined) {
-		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_17.log);
+		const _38: rs.RefCell<rs.Vec<rs.String>> = _17.log;
+		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_38);
 		const part = items.items.length;
-		const _26: rs.String = rs.fmtFormat(["bag of ", (f: rs.Formatter) => rs.usizeDisplay(part, f)]);
+		const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+		const _27: rs.String = rs.fmtFormat(["bag of ", args3[0]]);
+		const _26: rs.String = _27;
 		_25.value.items.push(_26);
 		rs.refMutRelease(_25);
 	}
@@ -76,11 +90,14 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Rev_slice
 }
 
 export function fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Skip_slice_Iter_u8_collects_chains_closure1(iter: rs.Iter<Item.Item>): Bag {
+	const iter3: rs.Place<rs.Iter<Item.Item>> = { v: undefined as never };
 	const iter2: rs.Iter<Item.Item> = iter;
 	const items: rs.Vec<Item.Item> = new rs.Vec();
-	const iter3: rs.Iter<Item.Item> = iter2;
+	const _5: rs.Iter<Item.Item> = iter2;
+	const _4: rs.Iter<Item.Item> = _5;
+	iter3.v = _4;
 	while (true) {
-		const _8: Item.Item | rs.Done = iter3.next();
+		const _8: Item.Item | rs.Done = iter3.v.next();
 		if (_8 === rs.DONE) {
 			break;
 		}
@@ -92,11 +109,15 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Skip_slic
 			break;
 		}
 	}
-	const _17: Item.Item | undefined = rs.sliceFirst(rs.sliceFrom(items.items));
+	const _18: rs.Slice<Item.Item> = rs.sliceFrom(items.items);
+	const _17: Item.Item | undefined = rs.sliceFirst(_18);
 	if (_17 !== undefined) {
-		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_17.log);
+		const _38: rs.RefCell<rs.Vec<rs.String>> = _17.log;
+		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_38);
 		const part = items.items.length;
-		const _26: rs.String = rs.fmtFormat(["bag of ", (f: rs.Formatter) => rs.usizeDisplay(part, f)]);
+		const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+		const _27: rs.String = rs.fmtFormat(["bag of ", args3[0]]);
+		const _26: rs.String = _27;
 		_25.value.items.push(_26);
 		rs.refMutRelease(_25);
 	}
@@ -104,11 +125,14 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Skip_slic
 }
 
 export function fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Take_slice_Iter_u8_collects_chains_closure0(iter: rs.Iter<Item.Item>): Bag {
+	const iter3: rs.Place<rs.Iter<Item.Item>> = { v: undefined as never };
 	const iter2: rs.Iter<Item.Item> = iter;
 	const items: rs.Vec<Item.Item> = new rs.Vec();
-	const iter3: rs.Iter<Item.Item> = iter2;
+	const _5: rs.Iter<Item.Item> = iter2;
+	const _4: rs.Iter<Item.Item> = _5;
+	iter3.v = _4;
 	while (true) {
-		const _8: Item.Item | rs.Done = iter3.next();
+		const _8: Item.Item | rs.Done = iter3.v.next();
 		if (_8 === rs.DONE) {
 			break;
 		}
@@ -120,11 +144,15 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Take_slic
 			break;
 		}
 	}
-	const _17: Item.Item | undefined = rs.sliceFirst(rs.sliceFrom(items.items));
+	const _18: rs.Slice<Item.Item> = rs.sliceFrom(items.items);
+	const _17: Item.Item | undefined = rs.sliceFirst(_18);
 	if (_17 !== undefined) {
-		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_17.log);
+		const _38: rs.RefCell<rs.Vec<rs.String>> = _17.log;
+		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_38);
 		const part = items.items.length;
-		const _26: rs.String = rs.fmtFormat(["bag of ", (f: rs.Formatter) => rs.usizeDisplay(part, f)]);
+		const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+		const _27: rs.String = rs.fmtFormat(["bag of ", args3[0]]);
+		const _26: rs.String = _27;
 		_25.value.items.push(_26);
 		rs.refMutRelease(_25);
 	}
@@ -132,11 +160,14 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Take_slic
 }
 
 export function fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_collects_chains_closure3(iter: rs.Iter<Item.Item>): Bag {
+	const iter3: rs.Place<rs.Iter<Item.Item>> = { v: undefined as never };
 	const iter2: rs.Iter<Item.Item> = iter;
 	const items: rs.Vec<Item.Item> = new rs.Vec();
-	const iter3: rs.Iter<Item.Item> = iter2;
+	const _5: rs.Iter<Item.Item> = iter2;
+	const _4: rs.Iter<Item.Item> = _5;
+	iter3.v = _4;
 	while (true) {
-		const _8: Item.Item | rs.Done = iter3.next();
+		const _8: Item.Item | rs.Done = iter3.v.next();
 		if (_8 === rs.DONE) {
 			break;
 		}
@@ -148,11 +179,15 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_
 			break;
 		}
 	}
-	const _17: Item.Item | undefined = rs.sliceFirst(rs.sliceFrom(items.items));
+	const _18: rs.Slice<Item.Item> = rs.sliceFrom(items.items);
+	const _17: Item.Item | undefined = rs.sliceFirst(_18);
 	if (_17 !== undefined) {
-		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_17.log);
+		const _38: rs.RefCell<rs.Vec<rs.String>> = _17.log;
+		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_38);
 		const part = items.items.length;
-		const _26: rs.String = rs.fmtFormat(["bag of ", (f: rs.Formatter) => rs.usizeDisplay(part, f)]);
+		const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+		const _27: rs.String = rs.fmtFormat(["bag of ", args3[0]]);
+		const _26: rs.String = _27;
 		_25.value.items.push(_26);
 		rs.refMutRelease(_25);
 	}
@@ -160,11 +195,14 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_
 }
 
 export function fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_collects_collects_closure0(iter: rs.Iter<Item.Item>): Bag {
+	const iter3: rs.Place<rs.Iter<Item.Item>> = { v: undefined as never };
 	const iter2: rs.Iter<Item.Item> = iter;
 	const items: rs.Vec<Item.Item> = new rs.Vec();
-	const iter3: rs.Iter<Item.Item> = iter2;
+	const _5: rs.Iter<Item.Item> = iter2;
+	const _4: rs.Iter<Item.Item> = _5;
+	iter3.v = _4;
 	while (true) {
-		const _8: Item.Item | rs.Done = iter3.next();
+		const _8: Item.Item | rs.Done = iter3.v.next();
 		if (_8 === rs.DONE) {
 			break;
 		}
@@ -176,11 +214,15 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_
 			break;
 		}
 	}
-	const _17: Item.Item | undefined = rs.sliceFirst(rs.sliceFrom(items.items));
+	const _18: rs.Slice<Item.Item> = rs.sliceFrom(items.items);
+	const _17: Item.Item | undefined = rs.sliceFirst(_18);
 	if (_17 !== undefined) {
-		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_17.log);
+		const _38: rs.RefCell<rs.Vec<rs.String>> = _17.log;
+		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_38);
 		const part = items.items.length;
-		const _26: rs.String = rs.fmtFormat(["bag of ", (f: rs.Formatter) => rs.usizeDisplay(part, f)]);
+		const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+		const _27: rs.String = rs.fmtFormat(["bag of ", args3[0]]);
+		const _26: rs.String = _27;
 		_25.value.items.push(_26);
 		rs.refMutRelease(_25);
 	}
@@ -188,11 +230,14 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_
 }
 
 export function fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_collects_flattens_closure0_closure0(iter: rs.Iter<Item.Item>): Bag {
+	const iter3: rs.Place<rs.Iter<Item.Item>> = { v: undefined as never };
 	const iter2: rs.Iter<Item.Item> = iter;
 	const items: rs.Vec<Item.Item> = new rs.Vec();
-	const iter3: rs.Iter<Item.Item> = iter2;
+	const _5: rs.Iter<Item.Item> = iter2;
+	const _4: rs.Iter<Item.Item> = _5;
+	iter3.v = _4;
 	while (true) {
-		const _8: Item.Item | rs.Done = iter3.next();
+		const _8: Item.Item | rs.Done = iter3.v.next();
 		if (_8 === rs.DONE) {
 			break;
 		}
@@ -204,11 +249,15 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_
 			break;
 		}
 	}
-	const _17: Item.Item | undefined = rs.sliceFirst(rs.sliceFrom(items.items));
+	const _18: rs.Slice<Item.Item> = rs.sliceFrom(items.items);
+	const _17: Item.Item | undefined = rs.sliceFirst(_18);
 	if (_17 !== undefined) {
-		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_17.log);
+		const _38: rs.RefCell<rs.Vec<rs.String>> = _17.log;
+		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_38);
 		const part = items.items.length;
-		const _26: rs.String = rs.fmtFormat(["bag of ", (f: rs.Formatter) => rs.usizeDisplay(part, f)]);
+		const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+		const _27: rs.String = rs.fmtFormat(["bag of ", args3[0]]);
+		const _26: rs.String = _27;
 		_25.value.items.push(_26);
 		rs.refMutRelease(_25);
 	}
@@ -216,11 +265,14 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_
 }
 
 export function fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_collects_flattens_closure2_closure0(iter: rs.Iter<Item.Item>): Bag {
+	const iter3: rs.Place<rs.Iter<Item.Item>> = { v: undefined as never };
 	const iter2: rs.Iter<Item.Item> = iter;
 	const items: rs.Vec<Item.Item> = new rs.Vec();
-	const iter3: rs.Iter<Item.Item> = iter2;
+	const _5: rs.Iter<Item.Item> = iter2;
+	const _4: rs.Iter<Item.Item> = _5;
+	iter3.v = _4;
 	while (true) {
-		const _8: Item.Item | rs.Done = iter3.next();
+		const _8: Item.Item | rs.Done = iter3.v.next();
 		if (_8 === rs.DONE) {
 			break;
 		}
@@ -232,11 +284,15 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_
 			break;
 		}
 	}
-	const _17: Item.Item | undefined = rs.sliceFirst(rs.sliceFrom(items.items));
+	const _18: rs.Slice<Item.Item> = rs.sliceFrom(items.items);
+	const _17: Item.Item | undefined = rs.sliceFirst(_18);
 	if (_17 !== undefined) {
-		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_17.log);
+		const _38: rs.RefCell<rs.Vec<rs.String>> = _17.log;
+		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_38);
 		const part = items.items.length;
-		const _26: rs.String = rs.fmtFormat(["bag of ", (f: rs.Formatter) => rs.usizeDisplay(part, f)]);
+		const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+		const _27: rs.String = rs.fmtFormat(["bag of ", args3[0]]);
+		const _26: rs.String = _27;
 		_25.value.items.push(_26);
 		rs.refMutRelease(_25);
 	}
@@ -244,11 +300,14 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_
 }
 
 export function fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_collects_flattens_closure4_closure0(iter: rs.Iter<Item.Item>): Bag {
+	const iter3: rs.Place<rs.Iter<Item.Item>> = { v: undefined as never };
 	const iter2: rs.Iter<Item.Item> = iter;
 	const items: rs.Vec<Item.Item> = new rs.Vec();
-	const iter3: rs.Iter<Item.Item> = iter2;
+	const _5: rs.Iter<Item.Item> = iter2;
+	const _4: rs.Iter<Item.Item> = _5;
+	iter3.v = _4;
 	while (true) {
-		const _8: Item.Item | rs.Done = iter3.next();
+		const _8: Item.Item | rs.Done = iter3.v.next();
 		if (_8 === rs.DONE) {
 			break;
 		}
@@ -260,11 +319,15 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_
 			break;
 		}
 	}
-	const _17: Item.Item | undefined = rs.sliceFirst(rs.sliceFrom(items.items));
+	const _18: rs.Slice<Item.Item> = rs.sliceFrom(items.items);
+	const _17: Item.Item | undefined = rs.sliceFirst(_18);
 	if (_17 !== undefined) {
-		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_17.log);
+		const _38: rs.RefCell<rs.Vec<rs.String>> = _17.log;
+		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_38);
 		const part = items.items.length;
-		const _26: rs.String = rs.fmtFormat(["bag of ", (f: rs.Formatter) => rs.usizeDisplay(part, f)]);
+		const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+		const _27: rs.String = rs.fmtFormat(["bag of ", args3[0]]);
+		const _26: rs.String = _27;
 		_25.value.items.push(_26);
 		rs.refMutRelease(_25);
 	}
@@ -272,11 +335,14 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_
 }
 
 export function fromIter$iter_FromIterator_collects_Item_iter_Skip_vec_IntoIter_collects_Item(iter: rs.Iter<Item.Item>): Bag {
+	const iter3: rs.Place<rs.Iter<Item.Item>> = { v: undefined as never };
 	const iter2: rs.Iter<Item.Item> = iter;
 	const items: rs.Vec<Item.Item> = new rs.Vec();
-	const iter3: rs.Iter<Item.Item> = iter2;
+	const _5: rs.Iter<Item.Item> = iter2;
+	const _4: rs.Iter<Item.Item> = _5;
+	iter3.v = _4;
 	while (true) {
-		const _8: Item.Item | rs.Done = iter3.next();
+		const _8: Item.Item | rs.Done = iter3.v.next();
 		if (_8 === rs.DONE) {
 			break;
 		}
@@ -288,11 +354,15 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Skip_vec_IntoIter_
 			break;
 		}
 	}
-	const _17: Item.Item | undefined = rs.sliceFirst(rs.sliceFrom(items.items));
+	const _18: rs.Slice<Item.Item> = rs.sliceFrom(items.items);
+	const _17: Item.Item | undefined = rs.sliceFirst(_18);
 	if (_17 !== undefined) {
-		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_17.log);
+		const _38: rs.RefCell<rs.Vec<rs.String>> = _17.log;
+		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_38);
 		const part = items.items.length;
-		const _26: rs.String = rs.fmtFormat(["bag of ", (f: rs.Formatter) => rs.usizeDisplay(part, f)]);
+		const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+		const _27: rs.String = rs.fmtFormat(["bag of ", args3[0]]);
+		const _26: rs.String = _27;
 		_25.value.items.push(_26);
 		rs.refMutRelease(_25);
 	}
@@ -302,11 +372,14 @@ export function fromIter$iter_FromIterator_collects_Item_iter_Skip_vec_IntoIter_
 }
 
 export function fromIter$iter_FromIterator_collects_Item_iter_adapters_GenericShunt_iter_Map_slice_Iter_u8_collects_collects_closure4_Result_never_u8(iter: rs.Iter<Item.Item>): Bag {
+	const iter3: rs.Place<rs.Iter<Item.Item>> = { v: undefined as never };
 	const iter2: rs.Iter<Item.Item> = iter;
 	const items: rs.Vec<Item.Item> = new rs.Vec();
-	const iter3: rs.Iter<Item.Item> = iter2;
+	const _5: rs.Iter<Item.Item> = iter2;
+	const _4: rs.Iter<Item.Item> = _5;
+	iter3.v = _4;
 	while (true) {
-		const _8: Item.Item | rs.Done = iter3.next();
+		const _8: Item.Item | rs.Done = iter3.v.next();
 		if (_8 === rs.DONE) {
 			break;
 		}
@@ -318,11 +391,15 @@ export function fromIter$iter_FromIterator_collects_Item_iter_adapters_GenericSh
 			break;
 		}
 	}
-	const _17: Item.Item | undefined = rs.sliceFirst(rs.sliceFrom(items.items));
+	const _18: rs.Slice<Item.Item> = rs.sliceFrom(items.items);
+	const _17: Item.Item | undefined = rs.sliceFirst(_18);
 	if (_17 !== undefined) {
-		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_17.log);
+		const _38: rs.RefCell<rs.Vec<rs.String>> = _17.log;
+		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_38);
 		const part = items.items.length;
-		const _26: rs.String = rs.fmtFormat(["bag of ", (f: rs.Formatter) => rs.usizeDisplay(part, f)]);
+		const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+		const _27: rs.String = rs.fmtFormat(["bag of ", args3[0]]);
+		const _26: rs.String = _27;
 		_25.value.items.push(_26);
 		rs.refMutRelease(_25);
 	}
@@ -330,11 +407,14 @@ export function fromIter$iter_FromIterator_collects_Item_iter_adapters_GenericSh
 }
 
 export function fromIter$iter_FromIterator_collects_Item_iter_adapters_GenericShunt_iter_Map_slice_Iter_u8_collects_collects_closure5_Option_never(iter: rs.Iter<Item.Item>): Bag {
+	const iter3: rs.Place<rs.Iter<Item.Item>> = { v: undefined as never };
 	const iter2: rs.Iter<Item.Item> = iter;
 	const items: rs.Vec<Item.Item> = new rs.Vec();
-	const iter3: rs.Iter<Item.Item> = iter2;
+	const _5: rs.Iter<Item.Item> = iter2;
+	const _4: rs.Iter<Item.Item> = _5;
+	iter3.v = _4;
 	while (true) {
-		const _8: Item.Item | rs.Done = iter3.next();
+		const _8: Item.Item | rs.Done = iter3.v.next();
 		if (_8 === rs.DONE) {
 			break;
 		}
@@ -346,11 +426,15 @@ export function fromIter$iter_FromIterator_collects_Item_iter_adapters_GenericSh
 			break;
 		}
 	}
-	const _17: Item.Item | undefined = rs.sliceFirst(rs.sliceFrom(items.items));
+	const _18: rs.Slice<Item.Item> = rs.sliceFrom(items.items);
+	const _17: Item.Item | undefined = rs.sliceFirst(_18);
 	if (_17 !== undefined) {
-		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_17.log);
+		const _38: rs.RefCell<rs.Vec<rs.String>> = _17.log;
+		const _25: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_38);
 		const part = items.items.length;
-		const _26: rs.String = rs.fmtFormat(["bag of ", (f: rs.Formatter) => rs.usizeDisplay(part, f)]);
+		const args3 = [(f: rs.Formatter) => rs.usizeDisplay(part, f)];
+		const _27: rs.String = rs.fmtFormat(["bag of ", args3[0]]);
+		const _26: rs.String = _27;
 		_25.value.items.push(_26);
 		rs.refMutRelease(_25);
 	}
@@ -358,11 +442,13 @@ export function fromIter$iter_FromIterator_collects_Item_iter_adapters_GenericSh
 }
 
 export function intoIter$iter_IntoIterator(self: Bag): rs.Iter<Item.Item> {
-	return rs.vecIntoIter(self.items, rs.drop);
+	const _2: rs.Vec<Item.Item> = self.items;
+	return rs.vecIntoIter(_2, rs.drop);
 }
 
 export function intoIter$iter_IntoIterator_ref(self: Bag): rs.Iter<Item.Item> {
-	return rs.iterSlice(self.items.items);
+	const _2: rs.Slice<Item.Item> = rs.sliceFrom(self.items.items);
+	return rs.iterSlice(rs.sliceItems(_2));
 }
 
 //# sourceMappingURL=collects.Bag.ts.map

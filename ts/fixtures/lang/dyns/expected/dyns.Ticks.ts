@@ -24,20 +24,26 @@ export class Ticks {
 }
 
 export function poll$Future(self: Ticks, cx: rs.Context): rs.Poll<rs.u8> {
-	const _3: rs.u8 = rs.u8WrappingAdd(self.polls, 1);
+	const _4: rs.u8 = self.polls;
+	const _3: rs.u8 = rs.u8WrappingAdd(_4, 1);
 	self.polls = _3;
-	const _9: rs.u8 | undefined = rs.u8CheckedSub(self.left, 1);
+	const _10: rs.u8 = self.left;
+	const _9: rs.u8 | undefined = rs.u8CheckedSub(_10, 1);
 	if (_9 === undefined) {
 		return self.polls;
 	}
-	self.left = _9;
-	cx.wakeByRef();
+	const left: rs.u8 = _9;
+	self.left = left;
+	const _18: rs.Waker = cx;
+	_18.wakeByRef();
 	return rs.Pending;
 }
 
 export function drop$ops_Drop(self: Ticks): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log.value);
-	rs.byteVecPush(_5.value, 240 | self.polls);
+	const _6: rs.RefCell<rs.ByteVec> = self.log.value;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_6);
+	const _8: rs.u8 = 240 | self.polls;
+	rs.byteVecPush(_5.value, _8);
 	rs.refMutRelease(_5);
 }
 

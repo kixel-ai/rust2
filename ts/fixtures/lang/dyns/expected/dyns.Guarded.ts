@@ -17,19 +17,22 @@ export class Guarded<T> {
 }
 
 export function drop$ops_Drop_dyn_dyns_Shape(self: Guarded<Shape.Shape>): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log.value);
+	const _6: rs.RefCell<rs.ByteVec> = self.log.value;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_6);
 	rs.byteVecPush(_5.value, 238);
 	rs.refMutRelease(_5);
 }
 
 export function drop$ops_Drop_dyns_Held(self: Guarded<Held.Held>): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log.value);
+	const _6: rs.RefCell<rs.ByteVec> = self.log.value;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_6);
 	rs.byteVecPush(_5.value, 238);
 	rs.refMutRelease(_5);
 }
 
 export function drop$ops_Drop_dyns_Noisy(self: Guarded<Noisy.Noisy>): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log.value);
+	const _6: rs.RefCell<rs.ByteVec> = self.log.value;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_6);
 	rs.byteVecPush(_5.value, 238);
 	rs.refMutRelease(_5);
 }

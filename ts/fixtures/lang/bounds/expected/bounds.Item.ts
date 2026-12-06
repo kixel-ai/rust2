@@ -17,7 +17,8 @@ export class Item {
 }
 
 export function drop$ops_Drop(self: Item): void {
-	log(self.tag);
+	const _3: rs.u8 = self.tag;
+	log(_3);
 }
 
 //# sourceMappingURL=bounds.Item.ts.map

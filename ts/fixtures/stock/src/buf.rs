@@ -595,12 +595,13 @@ pub fn vec_spares(data: &[u8], out: &mut Vec<u8>) {
 				spare[..k].write_copy_of_slice(&src).reverse();
 				unsafe { vec.advance_mut(if n % 16 == 15 { room + 1 } else { k }) };
 			}
-			2 => unsafe {
+			2 => {
 				let src = [n; 64];
 				let k = k.min(src.len());
-				std::ptr::copy_nonoverlapping(src.as_ptr(), spare.as_mut_ptr().cast::<u8>(), k);
-				vec.set_len(vec.len() + k);
-			},
+				spare[..k].write_copy_of_slice(&src[..k]);
+				// SAFETY: the first `k` spare bytes were initialized above.
+				unsafe { vec.set_len(vec.len() + k) };
+			}
 			3 => {
 				spare[..k].fill(MaybeUninit::new(n));
 				if let Some(slot) = spare[..k].split_at_mut(k / 2).0.last_mut() {
@@ -700,8 +701,6 @@ fn chunk_write(chunk: &mut UninitSlice, op: u8, n: u8, out: &mut Vec<u8>) -> usi
 			}
 		}
 		1 => chunk[..k].copy_from_slice(&src),
-		// SAFETY: `k` is at most the chunk's length.
-		2 => unsafe { std::ptr::copy_nonoverlapping(src.as_ptr(), chunk.as_mut_ptr(), k) },
 		// SAFETY: only initialized bytes are written.
 		3 => {
 			unsafe { chunk.as_uninit_slice_mut()[..k].write_copy_of_slice(&src) };
@@ -760,7 +759,7 @@ unsafe impl BufMut for Fixed {
 }
 
 /// A writer of the crate's own into a vector's spare room, lent as `bytes` lends a
-/// vector's, by its pointer, or by `spare_capacity_mut` if `.1`: none once it is full.
+/// vector's, by its spare-capacity slice or the slice's `From` conversion.
 struct Spare(Vec<u8>, bool);
 
 // SAFETY: the chunk is the vector's spare room, which `advance_mut` takes in.
@@ -779,9 +778,7 @@ unsafe impl BufMut for Spare {
 		if self.1 {
 			return self.0.spare_capacity_mut().into();
 		}
-		let (len, cap) = (self.0.len(), self.0.capacity());
-		// SAFETY: the room past the length is within the allocation.
-		unsafe { UninitSlice::from_raw_parts_mut(self.0.as_mut_ptr().add(len), cap - len) }
+		UninitSlice::uninit(self.0.spare_capacity_mut())
 	}
 }
 

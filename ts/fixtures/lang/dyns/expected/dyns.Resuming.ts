@@ -8,7 +8,8 @@ export interface Resuming {
 }
 
 export function next$iter_Iterator(self: Resuming): rs.u8 | rs.Done {
-	const _2: rs.u8 | undefined = rs.u8CheckedSub(self._0, 1);
+	const _3: rs.u8 = self._0;
+	const _2: rs.u8 | undefined = rs.u8CheckedSub(_3, 1);
 	if (_2 === undefined) {
 		self._0 = 2;
 		return rs.DONE;

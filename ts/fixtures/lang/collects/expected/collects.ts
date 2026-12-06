@@ -8,113 +8,204 @@ import * as Item from "./collects.Item.ts";
 import * as Stack from "./collects.Stack.ts";
 import * as Tries from "./collects.Tries.ts";
 import { then$0bmzd6l } from "./core/bool.ts";
-import { map$1hm93qk as option_map$1hm93qk, map$1yttib1 as option_map$1yttib1, map$0a0rmxp as option_map$0a0rmxp, mapOr$0vxw5sq as option_mapOr$0vxw5sq } from "./core/option.ts";
+import { map$0sq45ps as option_map$0sq45ps, map$1x6sq6q as option_map$1x6sq6q, map$0a0rmxp as option_map$0a0rmxp, map$1hm93qk as option_map$1hm93qk, mapOr$0vxw5sq as option_mapOr$0vxw5sq } from "./core/option.ts";
 import { put } from "./harness.ts";
 
 /** What `values` reads, each at most `limit`, and the log. */
 export function write$Option_ref_collects_Item(out: rs.ByteVec, log: rs.RefCell<rs.Vec<rs.String>>, values: Item.Item | undefined): void {
-	const part = rs.iterToByteVec(rs.iterMap(rs.iterOption(values), (item: Item.Item): rs.u8 => {
+	const _6: rs.Iter<Item.Item> = rs.iterOption(values);
+	const _5: rs.Iter<rs.u8> = rs.iterMap(_6, (item: Item.Item): rs.u8 => {
 		return item.v;
-	}), undefined, true);
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part), f, rs.u8Debug)]).v);
+	});
+	const part = rs.iterToByteVec(_5, undefined, true);
+	const args3 = [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part), f, rs.u8Debug)];
+	const _11: rs.String = rs.fmtFormat([args3[0]]);
+	const _10: rs.String = _11;
+	const _8: string = _10.v;
+	put(out, _8);
 	const _29: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(log);
-	put(out, rs.strsJoin(rs.iterToVec(rs.vecDrain(_29.value, undefined), "fold", 12, true).items, ", ").v);
+	const _26: rs.Iter<rs.String> = rs.vecDrain(_29.value, undefined);
+	const _25: rs.Vec<rs.String> = rs.iterToVec(_26, "fold", 12, true);
+	const _23: rs.Slice<rs.String> = rs.sliceFrom(_25.items);
+	const _22: rs.String = rs.strsJoin(rs.sliceItems(_23), ", ");
+	const _20: string = _22.v;
+	put(out, _20);
 	rs.refMutRelease(_29);
 }
 
 /** What `values` reads, each at most `limit`, and the log. */
 export function write$array0_ref_collects_Item(out: rs.ByteVec, log: rs.RefCell<rs.Vec<rs.String>>, values: Item.Item[]): void {
-	const s = values;
-	let front = 0;
-	let back = s.length;
-	const v: rs.ByteVec = rs.byteVecWithCapacity(back - front);
-	while (!(front >= back)) {
-		rs.byteVecPush(v, s[front++].v);
-	}
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtList(rs.byteVecView(v), f, rs.u8Debug)]).v);
+	const _6: rs.Iter<Item.Item> = rs.iterSlice(values);
+	const _5: rs.Iter<rs.u8> = rs.iterMap(_6, (item: Item.Item): rs.u8 => {
+		return item.v;
+	});
+	const part = rs.iterToByteVec(_5, undefined, true);
+	const args3 = [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part), f, rs.u8Debug)];
+	const _11: rs.String = rs.fmtFormat([args3[0]]);
+	const _10: rs.String = _11;
+	const _8: string = _10.v;
+	put(out, _8);
 	const _29: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(log);
-	put(out, rs.strsJoin(rs.iterToVec(rs.vecDrain(_29.value, undefined), "fold", 12, true).items, ", ").v);
+	const _26: rs.Iter<rs.String> = rs.vecDrain(_29.value, undefined);
+	const _25: rs.Vec<rs.String> = rs.iterToVec(_26, "fold", 12, true);
+	const _23: rs.Slice<rs.String> = rs.sliceFrom(_25.items);
+	const _22: rs.String = rs.strsJoin(rs.sliceItems(_23), ", ");
+	const _20: string = _22.v;
+	put(out, _20);
 	rs.refMutRelease(_29);
 }
 
 /** What `values` reads, each at most `limit`, and the log. */
 export function write$iter_Chain_slice_Iter_collects_Item_slice_Iter_collects_Item(out: rs.ByteVec, log: rs.RefCell<rs.Vec<rs.String>>, values: rs.Iter<Item.Item>): void {
-	const part = rs.iterToByteVec(rs.iterMap(values, (item: Item.Item): rs.u8 => {
+	const _6: rs.Iter<Item.Item> = values;
+	const _5: rs.Iter<rs.u8> = rs.iterMap(_6, (item: Item.Item): rs.u8 => {
 		return item.v;
-	}), undefined, true);
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part), f, rs.u8Debug)]).v);
+	});
+	const part = rs.iterToByteVec(_5, undefined, true);
+	const args3 = [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part), f, rs.u8Debug)];
+	const _11: rs.String = rs.fmtFormat([args3[0]]);
+	const _10: rs.String = _11;
+	const _8: string = _10.v;
+	put(out, _8);
 	const _29: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(log);
-	put(out, rs.strsJoin(rs.iterToVec(rs.vecDrain(_29.value, undefined), "fold", 12, true).items, ", ").v);
+	const _26: rs.Iter<rs.String> = rs.vecDrain(_29.value, undefined);
+	const _25: rs.Vec<rs.String> = rs.iterToVec(_26, "fold", 12, true);
+	const _23: rs.Slice<rs.String> = rs.sliceFrom(_25.items);
+	const _22: rs.String = rs.strsJoin(rs.sliceItems(_23), ", ");
+	const _20: string = _22.v;
+	put(out, _20);
 	rs.refMutRelease(_29);
 }
 
 /** What `values` reads, each at most `limit`, and the log. */
 export function write$iter_Flatten_option_Iter_collects_Bag(out: rs.ByteVec, log: rs.RefCell<rs.Vec<rs.String>>, values: rs.Iter<Item.Item>): void {
-	const part = rs.iterToByteVec(rs.iterMap(values, (item: Item.Item): rs.u8 => {
+	const _6: rs.Iter<Item.Item> = values;
+	const _5: rs.Iter<rs.u8> = rs.iterMap(_6, (item: Item.Item): rs.u8 => {
 		return item.v;
-	}), "next");
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part), f, rs.u8Debug)]).v);
+	});
+	const part = rs.iterToByteVec(_5, "next");
+	const args3 = [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part), f, rs.u8Debug)];
+	const _11: rs.String = rs.fmtFormat([args3[0]]);
+	const _10: rs.String = _11;
+	const _8: string = _10.v;
+	put(out, _8);
 	const _29: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(log);
-	put(out, rs.strsJoin(rs.iterToVec(rs.vecDrain(_29.value, undefined), "fold", 12, true).items, ", ").v);
+	const _26: rs.Iter<rs.String> = rs.vecDrain(_29.value, undefined);
+	const _25: rs.Vec<rs.String> = rs.iterToVec(_26, "fold", 12, true);
+	const _23: rs.Slice<rs.String> = rs.sliceFrom(_25.items);
+	const _22: rs.String = rs.strsJoin(rs.sliceItems(_23), ", ");
+	const _20: string = _22.v;
+	put(out, _20);
 	rs.refMutRelease(_29);
 }
 
 /** What `values` reads, each at most `limit`, and the log. */
 export function write$iter_Skip_iter_Flatten_slice_Iter_collects_Bag(out: rs.ByteVec, log: rs.RefCell<rs.Vec<rs.String>>, values: rs.Iter<Item.Item>): void {
-	const part = rs.iterToByteVec(rs.iterMap(values, (item: Item.Item): rs.u8 => {
+	const _6: rs.Iter<Item.Item> = values;
+	const _5: rs.Iter<rs.u8> = rs.iterMap(_6, (item: Item.Item): rs.u8 => {
 		return item.v;
-	}), "next");
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part), f, rs.u8Debug)]).v);
+	});
+	const part = rs.iterToByteVec(_5, "next");
+	const args3 = [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part), f, rs.u8Debug)];
+	const _11: rs.String = rs.fmtFormat([args3[0]]);
+	const _10: rs.String = _11;
+	const _8: string = _10.v;
+	put(out, _8);
 	const _29: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(log);
-	put(out, rs.strsJoin(rs.iterToVec(rs.vecDrain(_29.value, undefined), "fold", 12, true).items, ", ").v);
+	const _26: rs.Iter<rs.String> = rs.vecDrain(_29.value, undefined);
+	const _25: rs.Vec<rs.String> = rs.iterToVec(_26, "fold", 12, true);
+	const _23: rs.Slice<rs.String> = rs.sliceFrom(_25.items);
+	const _22: rs.String = rs.strsJoin(rs.sliceItems(_23), ", ");
+	const _20: string = _22.v;
+	put(out, _20);
 	rs.refMutRelease(_29);
 }
 
 /** What `values` reads, each at most `limit`, and the log. */
 export function write$iter_StepBy_iter_FlatMap_iter_Rev_ops_Range_usize_ref_collects_Bag_collects_flattens_closure5(out: rs.ByteVec, log: rs.RefCell<rs.Vec<rs.String>>, values: rs.Iter<Item.Item>): void {
-	const part = rs.iterToByteVec(rs.iterMap(values, (item: Item.Item): rs.u8 => {
+	const _6: rs.Iter<Item.Item> = values;
+	const _5: rs.Iter<rs.u8> = rs.iterMap(_6, (item: Item.Item): rs.u8 => {
 		return item.v;
-	}), "next");
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part), f, rs.u8Debug)]).v);
+	});
+	const part = rs.iterToByteVec(_5, "next");
+	const args3 = [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part), f, rs.u8Debug)];
+	const _11: rs.String = rs.fmtFormat([args3[0]]);
+	const _10: rs.String = _11;
+	const _8: string = _10.v;
+	put(out, _8);
 	const _29: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(log);
-	put(out, rs.strsJoin(rs.iterToVec(rs.vecDrain(_29.value, undefined), "fold", 12, true).items, ", ").v);
+	const _26: rs.Iter<rs.String> = rs.vecDrain(_29.value, undefined);
+	const _25: rs.Vec<rs.String> = rs.iterToVec(_26, "fold", 12, true);
+	const _23: rs.Slice<rs.String> = rs.sliceFrom(_25.items);
+	const _22: rs.String = rs.strsJoin(rs.sliceItems(_23), ", ");
+	const _20: string = _22.v;
+	put(out, _20);
 	rs.refMutRelease(_29);
 }
 
 /** What `values` reads, each at most `limit`, and the log. */
 export function write$iter_Take_slice_Iter_collects_Item(out: rs.ByteVec, log: rs.RefCell<rs.Vec<rs.String>>, values: rs.Iter<Item.Item>): void {
-	const part = rs.iterToByteVec(rs.iterMap(values, (item: Item.Item): rs.u8 => {
+	const _6: rs.Iter<Item.Item> = values;
+	const _5: rs.Iter<rs.u8> = rs.iterMap(_6, (item: Item.Item): rs.u8 => {
 		return item.v;
-	}), undefined, true);
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part), f, rs.u8Debug)]).v);
+	});
+	const part = rs.iterToByteVec(_5, undefined, true);
+	const args3 = [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part), f, rs.u8Debug)];
+	const _11: rs.String = rs.fmtFormat([args3[0]]);
+	const _10: rs.String = _11;
+	const _8: string = _10.v;
+	put(out, _8);
 	const _29: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(log);
-	put(out, rs.strsJoin(rs.iterToVec(rs.vecDrain(_29.value, undefined), "fold", 12, true).items, ", ").v);
+	const _26: rs.Iter<rs.String> = rs.vecDrain(_29.value, undefined);
+	const _25: rs.Vec<rs.String> = rs.iterToVec(_26, "fold", 12, true);
+	const _23: rs.Slice<rs.String> = rs.sliceFrom(_25.items);
+	const _22: rs.String = rs.strsJoin(rs.sliceItems(_23), ", ");
+	const _20: string = _22.v;
+	put(out, _20);
 	rs.refMutRelease(_29);
 }
 
 /** What `values` reads, each at most `limit`, and the log. */
 export function write$ref_Vec_collects_Item(out: rs.ByteVec, log: rs.RefCell<rs.Vec<rs.String>>, values: rs.Vec<Item.Item>): void {
-	const s = values.items;
-	let front = 0;
-	let back = s.length;
-	const v: rs.ByteVec = rs.byteVecWithCapacity(back - front);
-	while (!(front >= back)) {
-		rs.byteVecPush(v, s[front++].v);
-	}
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtList(rs.byteVecView(v), f, rs.u8Debug)]).v);
+	const _6: rs.Iter<Item.Item> = rs.iterSlice(values.items);
+	const _5: rs.Iter<rs.u8> = rs.iterMap(_6, (item: Item.Item): rs.u8 => {
+		return item.v;
+	});
+	const part = rs.iterToByteVec(_5, undefined, true);
+	const args3 = [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part), f, rs.u8Debug)];
+	const _11: rs.String = rs.fmtFormat([args3[0]]);
+	const _10: rs.String = _11;
+	const _8: string = _10.v;
+	put(out, _8);
 	const _29: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(log);
-	put(out, rs.strsJoin(rs.iterToVec(rs.vecDrain(_29.value, undefined), "fold", 12, true).items, ", ").v);
+	const _26: rs.Iter<rs.String> = rs.vecDrain(_29.value, undefined);
+	const _25: rs.Vec<rs.String> = rs.iterToVec(_26, "fold", 12, true);
+	const _23: rs.Slice<rs.String> = rs.sliceFrom(_25.items);
+	const _22: rs.String = rs.strsJoin(rs.sliceItems(_23), ", ");
+	const _20: string = _22.v;
+	put(out, _20);
 	rs.refMutRelease(_29);
 }
 
 /** What `values` reads, each at most `limit`, and the log. */
 export function write$ref_collects_Bag(out: rs.ByteVec, log: rs.RefCell<rs.Vec<rs.String>>, values: Bag.Bag): void {
-	const part = rs.iterToByteVec(rs.iterMap(Bag.intoIter$iter_IntoIterator_ref(values), (item: Item.Item): rs.u8 => {
+	const _6: rs.Iter<Item.Item> = Bag.intoIter$iter_IntoIterator_ref(values);
+	const _5: rs.Iter<rs.u8> = rs.iterMap(_6, (item: Item.Item): rs.u8 => {
 		return item.v;
-	}), undefined, true);
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part), f, rs.u8Debug)]).v);
+	});
+	const part = rs.iterToByteVec(_5, undefined, true);
+	const args3 = [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part), f, rs.u8Debug)];
+	const _11: rs.String = rs.fmtFormat([args3[0]]);
+	const _10: rs.String = _11;
+	const _8: string = _10.v;
+	put(out, _8);
 	const _29: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(log);
-	put(out, rs.strsJoin(rs.iterToVec(rs.vecDrain(_29.value, undefined), "fold", 12, true).items, ", ").v);
+	const _26: rs.Iter<rs.String> = rs.vecDrain(_29.value, undefined);
+	const _25: rs.Vec<rs.String> = rs.iterToVec(_26, "fold", 12, true);
+	const _23: rs.Slice<rs.String> = rs.sliceFrom(_25.items);
+	const _22: rs.String = rs.strsJoin(rs.sliceItems(_23), ", ");
+	const _20: string = _22.v;
+	put(out, _20);
 	rs.refMutRelease(_29);
 }
 
@@ -126,145 +217,213 @@ export function collects(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 	const log: rs.RefCell<rs.Vec<rs.String>> = new rs.RefCell(new rs.Vec());
 	const item: (a0: rs.u8) => Item.Item = (v: rs.u8): Item.Item => {
 		const _6: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(log);
-		const _7: rs.String = rs.fmtFormat(["make ", (f: rs.Formatter) => rs.u8Display(v, f)]);
+		const args19 = [(f: rs.Formatter) => rs.u8Display(v, f)];
+		const _82: rs.String = rs.fmtFormat(["make ", args19[0]]);
+		const _7: rs.String = _82;
 		_6.value.items.push(_7);
 		rs.refMutRelease(_6);
 		return new Item.Item(v, log);
 	};
-	const k: rs.usize = kind >> 3 as rs.usize;
+	const _8: rs.u8 = kind >> 3;
+	const k: rs.usize = _8 as rs.usize;
 	const _12: rs.u8 = rs.u8Rem(kind, 8);
 	if (_12 === 0) {
-		const bag: Bag.Bag = Bag.fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_collects_collects_closure0(rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (_218: rs.u8): Item.Item => {
+		const _16: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _17: (a0: rs.u8) => Item.Item = (_218: rs.u8): Item.Item => {
 			return item(_218);
-		}));
+		};
+		const _15: rs.Iter<Item.Item> = rs.iterMap(_16, _17);
+		const bag: Bag.Bag = Bag.fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_collects_collects_closure0(_15);
 		write$ref_collects_Bag(out, log, bag);
 		bag[Symbol.dispose]();
 	} else if (_12 === 1) {
-		const bag2: Bag.Bag = Bag.fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Filter_iter_Rev_slice_Iter_u8_collects_collects_closure1_collects_collects_closure2(rs.iterMap(rs.iterFilter(rs.iterRev(rs.iterSlice(rs.byteSliceView(data))), (_216: rs.u8): boolean => {
+		const _26: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _25: rs.Iter<rs.u8> = rs.iterRev(_26);
+		const _24: rs.Iter<rs.u8> = rs.iterFilter(_25, (_216: rs.u8): boolean => {
 			return rs.u8Rem(_216, 3) !== 1;
-		}), (_217: rs.u8): Item.Item => {
+		});
+		const _27: (a0: rs.u8) => Item.Item = (_217: rs.u8): Item.Item => {
 			return item(_217);
-		}));
-		const _31: rs.Iter<Item.Item> = rs.iterTake(rs.iterSlice(bag2.items.items), k);
+		};
+		const _23: rs.Iter<Item.Item> = rs.iterMap(_24, _27);
+		const bag2: Bag.Bag = Bag.fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Filter_iter_Rev_slice_Iter_u8_collects_collects_closure1_collects_collects_closure2(_23);
+		const _33: rs.Slice<Item.Item> = rs.sliceFrom(bag2.items.items);
+		const _32: rs.Iter<Item.Item> = rs.iterSlice(rs.sliceItems(_33));
+		const _31: rs.Iter<Item.Item> = rs.iterTake(_32, k);
 		write$iter_Take_slice_Iter_collects_Item(out, log, _31);
 		bag2[Symbol.dispose]();
 	} else if (_12 === 2) {
-		const s2 = rs.byteSliceView(data);
-		let front2 = 0;
-		let back2 = s2.length;
-		const v11: rs.Vec<Item.Item> = rs.vecWithCapacity(back2 - front2, 8);
-		while (!(front2 >= back2)) {
-			const x2 = s2[front2++];
-			const y2: Item.Item = item(x2);
-			v11.items.push(y2);
-		}
-		const bag3: Bag.Bag = Bag.fromIter$iter_FromIterator_collects_Item_iter_Skip_vec_IntoIter_collects_Item(rs.iterSkip(rs.vecIntoIter(v11, rs.drop), k, rs.drop));
+		const _37: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _38: (a0: rs.u8) => Item.Item = (_215: rs.u8): Item.Item => {
+			return item(_215);
+		};
+		const _36: rs.Iter<Item.Item> = rs.iterMap(_37, _38);
+		const items: rs.Vec<Item.Item> = rs.iterToVec(_36, undefined, 8, true);
+		const _42: rs.Iter<Item.Item> = rs.vecIntoIter(items, rs.drop);
+		const _41: rs.Iter<Item.Item> = rs.iterSkip(_42, k, rs.drop);
+		const bag3: Bag.Bag = Bag.fromIter$iter_FromIterator_collects_Item_iter_Skip_vec_IntoIter_collects_Item(_41);
 		write$ref_collects_Bag(out, log, bag3);
 		bag3[Symbol.dispose]();
 	} else if (_12 === 3) {
-		const bag4: rs.Result<Bag.Bag, rs.u8> = rs.iterCollectResult(rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (_214: rs.u8): rs.Result<Item.Item, rs.u8> => {
-			const v9: rs.u8 = _214;
-			if (!(240 <= v9)) {
-				return rs.Ok(item(v9));
+		const _48: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _49: (a0: rs.u8) => rs.Result<Item.Item, rs.u8> = (_214: rs.u8): rs.Result<Item.Item, rs.u8> => {
+			const v8: rs.u8 = _214;
+			if (!(240 <= v8)) {
+				return rs.Ok(item(v8));
 			}
-			return rs.Err(v9);
-		}), (values: rs.Iter<Item.Item>) => Bag.fromIter$iter_FromIterator_collects_Item_iter_adapters_GenericShunt_iter_Map_slice_Iter_u8_collects_collects_closure4_Result_never_u8(values), rs.drop);
+			return rs.Err(v8);
+		};
+		const _47: rs.Iter<rs.Result<Item.Item, rs.u8>> = rs.iterMap(_48, _49);
+		const bag4: rs.Result<Bag.Bag, rs.u8> = rs.iterCollectResult(_47, (values: rs.Iter<Item.Item>) => Bag.fromIter$iter_FromIterator_collects_Item_iter_adapters_GenericShunt_iter_Map_slice_Iter_u8_collects_collects_closure4_Result_never_u8(values), rs.drop);
 		if (bag4.ok) {
 			const bag5: Bag.Bag = bag4.value;
 			write$ref_collects_Bag(out, log, bag5);
 			bag5[Symbol.dispose]();
 		} else {
 			const arg5 = bag4.error;
-			put(out, rs.fmtFormat(["err ", (f: rs.Formatter) => rs.u8Display(arg5, f)]).v);
+			const args27 = [(f: rs.Formatter) => rs.u8Display(arg5, f)];
+			const _59: rs.String = rs.fmtFormat(["err ", args27[0]]);
+			const _58: rs.String = _59;
+			const _56: string = _58.v;
+			put(out, _56);
 		}
 	} else if (_12 === 4) {
-		const bag6: Bag.Bag | undefined = rs.iterCollectOption(rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (_212: rs.u8): Item.Item | undefined => {
-			const v8: rs.u8 = _212;
-			return then$0bmzd6l(v8 < 240, (): Item.Item => {
-				return item(v8);
-			});
-		}), (values: rs.Iter<Item.Item>) => Bag.fromIter$iter_FromIterator_collects_Item_iter_adapters_GenericShunt_iter_Map_slice_Iter_u8_collects_collects_closure5_Option_never(values), rs.drop);
-		const part6 = option_map$0a0rmxp(bag6, (bag7: Bag.Bag): rs.usize => {
+		const _69: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _70: (a0: rs.u8) => Item.Item | undefined = (_212: rs.u8): Item.Item | undefined => {
+			const v7: rs.u8 = _212;
+			const _411: boolean = v7 < 240;
+			const _55: () => Item.Item = (): Item.Item => {
+				return item(v7);
+			};
+			return then$0bmzd6l(_411, _55);
+		};
+		const _68: rs.Iter<Item.Item | undefined> = rs.iterMap(_69, _70);
+		const bag6: Bag.Bag | undefined = rs.iterCollectOption(_68, (values: rs.Iter<Item.Item>) => Bag.fromIter$iter_FromIterator_collects_Item_iter_adapters_GenericShunt_iter_Map_slice_Iter_u8_collects_collects_closure5_Option_never(values), rs.drop);
+		const _73: Bag.Bag | undefined = bag6;
+		const part6 = option_map$0a0rmxp(_73, (bag7: Bag.Bag): rs.usize => {
 			return bag7.items.items.length;
 		});
-		put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtOption(part6, f, rs.usizeDebug)]).v);
-		const _89: rs.Iter<Item.Item> = rs.iterFlatten(rs.iterOption(bag6), (value: Bag.Bag) => Bag.intoIter$iter_IntoIterator_ref(value), true);
+		const args26 = [(f: rs.Formatter) => rs.fmtOption(part6, f, rs.usizeDebug)];
+		const _79: rs.String = rs.fmtFormat([args26[0]]);
+		const _78: rs.String = _79;
+		const _76: string = _78.v;
+		put(out, _76);
+		const _90: rs.Iter<Bag.Bag> = rs.iterOption(bag6);
+		const _89: rs.Iter<Item.Item> = rs.iterFlatten(_90, (value: Bag.Bag) => Bag.intoIter$iter_IntoIterator_ref(value), true);
 		write$iter_Flatten_option_Iter_collects_Bag(out, log, _89);
 		rs.drop(bag6);
 	} else if (_12 === 5) {
-		const stack: Stack.Stack<rs.u16> = Stack.fromIter$iter_FromIterator_u16_u16_iter_Map_slice_Iter_u8_collects_collects_closure7(rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (_210: rs.u8): rs.u16 => {
-			return rs.u16Mul(_210 as rs.u16, 3);
-		}));
+		const _94: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _93: rs.Iter<rs.u16> = rs.iterMap(_94, (_210: rs.u8): rs.u16 => {
+			const v5: rs.u8 = _210;
+			return rs.u16Mul(v5 as rs.u16, 3);
+		});
+		const stack: Stack.Stack<rs.u16> = Stack.fromIter$iter_FromIterator_u16_u16_iter_Map_slice_Iter_u8_collects_collects_closure7(_93);
 		const part5 = stack.items as rs.Vec<rs.u16>;
 		const _105: rs.Fmt = (f: rs.Formatter) => rs.fmtList(part5.items, f, rs.u16Debug);
 		const arg4 = stack.count;
 		const args25 = [_105, (f: rs.Formatter) => rs.usizeDisplay(arg4, f)];
-		put(out, rs.fmtFormat([args25[0], " ", args25[1]]).v);
-		const stack2: Stack.Stack<Item.Item> = Stack.fromIter$iter_FromIterator_collects_Item_collects_Item_iter_Map_iter_Take_slice_Iter_u8_collects_collects_closure8(rs.iterMap(rs.iterTake(rs.iterSlice(rs.byteSliceView(data)), k), (_211: rs.u8): Item.Item => {
+		const _99: rs.String = rs.fmtFormat([args25[0], " ", args25[1]]);
+		const _98: rs.String = _99;
+		const _96: string = _98.v;
+		put(out, _96);
+		const _112: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _111: rs.Iter<rs.u8> = rs.iterTake(_112, k);
+		const _113: (a0: rs.u8) => Item.Item = (_211: rs.u8): Item.Item => {
 			return item(_211);
-		}));
+		};
+		const _110: rs.Iter<Item.Item> = rs.iterMap(_111, _113);
+		const stack2: Stack.Stack<Item.Item> = Stack.fromIter$iter_FromIterator_collects_Item_collects_Item_iter_Map_iter_Take_slice_Iter_u8_collects_collects_closure8(_110);
 		write$ref_Vec_collects_Item(out, log, stack2.items as rs.Vec<Item.Item>);
 		stack2[Symbol.dispose]();
 	} else if (_12 === 6) {
-		const n: rs.u8 = option_mapOr$0vxw5sq(rs.byteSliceFirst(data), 0, (v5: rs.u8): rs.u8 => {
-			return rs.u8Rem(v5, 9);
+		const _119: rs.u8 | undefined = rs.byteSliceFirst(data);
+		const n: rs.u8 = option_mapOr$0vxw5sq(_119, 0, (v4: rs.u8): rs.u8 => {
+			return rs.u8Rem(v4, 9);
 		});
-		const stack3: Stack.Stack<rs.u8> = Stack.fromIter$iter_FromIterator_u8_u8_collects_Down(new Down.Down(n, log));
+		const _121: Down.Down = new Down.Down(n, log);
+		const stack3: Stack.Stack<rs.u8> = Stack.fromIter$iter_FromIterator_u8_u8_collects_Down(_121);
 		const part3 = stack3.items as rs.ByteVec;
 		const _133: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteVecView(part3), f, rs.u8Debug);
 		const arg2 = stack3.count;
 		const args23 = [_133, (f: rs.Formatter) => rs.usizeDisplay(arg2, f)];
-		put(out, rs.fmtFormat([args23[0], " ", args23[1]]).v);
+		const _127: rs.String = rs.fmtFormat([args23[0], " ", args23[1]]);
+		const _126: rs.String = _127;
+		const _124: string = _126.v;
+		put(out, _124);
 		const down: Down.Down = new Down.Down(n, log);
-		const stack4: Stack.Stack<rs.u8> = Stack.fromIter$iter_FromIterator_u8_u8_iter_Take_mut_collects_Down(rs.iterTake(rs.iterFrom(down, Down.next$iter_Iterator), k));
+		const _141: Down.Down = down;
+		const _140: rs.Iter<rs.u8> = rs.iterTake(rs.iterFrom(_141, Down.next$iter_Iterator), k);
+		const stack4: Stack.Stack<rs.u8> = Stack.fromIter$iter_FromIterator_u8_u8_iter_Take_mut_collects_Down(_140);
 		const _153: rs.u8 | undefined = rs.iterToOption(Down.next$iter_Iterator(down));
 		const part4 = stack4.items as rs.ByteVec;
 		const _156: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteVecView(part4), f, rs.u8Debug);
 		const arg3 = stack4.count;
-		const args24 = [_156, (f: rs.Formatter) => rs.usizeDisplay(arg3, f), (f: rs.Formatter) => rs.fmtOption(_153, f, rs.u8Debug)];
-		put(out, rs.fmtFormat([args24[0], " ", args24[1], " ", args24[2]]).v);
+		const _157: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(arg3, f);
+		const args24 = [_156, _157, (f: rs.Formatter) => rs.fmtOption(_153, f, rs.u8Debug)];
+		const _147: rs.String = rs.fmtFormat([args24[0], " ", args24[1], " ", args24[2]]);
+		const _146: rs.String = _147;
+		const _144: string = _146.v;
+		put(out, _144);
 		down[Symbol.dispose]();
 	} else {
-		const tries: rs.Result<Tries.Tries<rs.u8>, Item.Item> = rs.iterCollectResult(rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (_2: rs.u8): rs.Result<rs.u8, Item.Item> => {
+		const _163: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _164: (a0: rs.u8) => rs.Result<rs.u8, Item.Item> = (_2: rs.u8): rs.Result<rs.u8, Item.Item> => {
 			const v2: rs.u8 = _2;
 			if (!(rs.u8Rem(v2, 3) === 0)) {
 				return rs.Ok(v2);
 			}
 			return rs.Err(item(v2));
-		}), (values: rs.Iter<rs.u8>) => Tries.fromIter$iter_FromIterator_u8_u8_iter_adapters_GenericShunt_iter_Map_slice_Iter_u8_collects_collects_closure10_Result_never_collects_Item(values), undefined, rs.drop);
+		};
+		const _162: rs.Iter<rs.Result<rs.u8, Item.Item>> = rs.iterMap(_163, _164);
+		const tries: rs.Result<Tries.Tries<rs.u8>, Item.Item> = rs.iterCollectResult(_162, (values: rs.Iter<rs.u8>) => Tries.fromIter$iter_FromIterator_u8_u8_iter_adapters_GenericShunt_iter_Map_slice_Iter_u8_collects_collects_closure10_Result_never_collects_Item(values), undefined, rs.drop);
 		if (tries.ok) {
 			const part = tries.value._0;
-			put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtList(part.items, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug))]).v);
+			const args21 = [(f: rs.Formatter) => rs.fmtList(part.items, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug))];
+			const _172: rs.String = rs.fmtFormat([args21[0]]);
+			const _171: rs.String = _172;
+			const _169: string = _171.v;
+			put(out, _169);
 		} else {
 			const e2: Item.Item = tries.error;
 			const arg = e2.v;
-			put(out, rs.fmtFormat(["err ", (f: rs.Formatter) => rs.u8Display(arg, f)]).v);
+			const args20 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
+			const _184: rs.String = rs.fmtFormat(["err ", args20[0]]);
+			const _183: rs.String = _184;
+			const _181: string = _183.v;
+			put(out, _181);
 			e2[Symbol.dispose]();
 		}
-		const part2 = option_map$1yttib1(rs.iterCollectOption(rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (_22: rs.u8): Item.Item | undefined => {
+		const _194: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _195: (a0: rs.u8) => Item.Item | undefined = (_22: rs.u8): Item.Item | undefined => {
 			const v3: rs.u8 = _22;
-			return then$0bmzd6l(rs.u8Rem(v3, 3) !== 0, (): Item.Item => {
+			const _44: boolean = rs.u8Rem(v3, 3) !== 0;
+			const _74: () => Item.Item = (): Item.Item => {
 				return item(v3);
-			});
-		}), (values: rs.Iter<Item.Item>) => Tries.fromIter$iter_FromIterator_collects_Item_collects_Item_iter_adapters_GenericShunt_iter_Map_slice_Iter_u8_collects_collects_closure11_Option_never(values), rs.drop), (_29: Tries.Tries<Item.Item>): rs.Vec<rs.u8 | undefined> => {
+			};
+			return then$0bmzd6l(_44, _74);
+		};
+		const _193: rs.Iter<Item.Item | undefined> = rs.iterMap(_194, _195);
+		const tries2: Tries.Tries<Item.Item> | undefined = rs.iterCollectOption(_193, (values: rs.Iter<Item.Item>) => Tries.fromIter$iter_FromIterator_collects_Item_collects_Item_iter_adapters_GenericShunt_iter_Map_slice_Iter_u8_collects_collects_closure11_Option_never(values), rs.drop);
+		const part2 = option_map$1x6sq6q(tries2, (_29: Tries.Tries<Item.Item>): rs.Vec<rs.u8 | undefined> => {
 			const values3: rs.Vec<Item.Item | undefined> = _29._0;
-			const s = values3.items;
-			let front = 0;
-			let back = s.length;
-			const f = (item2: Item.Item | undefined): rs.u8 | undefined => {
-				return option_map$1hm93qk(item2, (item3: Item.Item): rs.u8 => {
+			const _67: rs.Slice<Item.Item | undefined> = rs.sliceFrom(values3.items);
+			const _53: rs.Iter<Item.Item | undefined> = rs.iterSlice(rs.sliceItems(_67));
+			const _45: rs.Iter<rs.u8 | undefined> = rs.iterMap(_53, (item2: Item.Item | undefined): rs.u8 | undefined => {
+				const _34: Item.Item | undefined = item2;
+				return option_map$1hm93qk(_34, (item3: Item.Item): rs.u8 => {
 					return item3.v;
 				});
-			};
-			const v4: rs.Vec<rs.u8 | undefined> = rs.vecWithCapacity(back - front, 2);
-			while (!(front >= back)) {
-				const y: rs.u8 | undefined = f(s[front++]);
-				v4.items.push(y);
-			}
+			});
+			const _05: rs.Vec<rs.u8 | undefined> = rs.iterToVec(_45, undefined, 2, true);
 			rs.dropVec(values3);
-			return v4;
+			return _05;
 		});
-		put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtOption(part2, f, (value: rs.Vec<rs.u8 | undefined>, f: rs.Formatter) => rs.fmtList(value.items, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug)))]).v);
+		const args22 = [(f: rs.Formatter) => rs.fmtOption(part2, f, (value: rs.Vec<rs.u8 | undefined>, f: rs.Formatter) => rs.fmtList(value.items, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug)))];
+		const _202: rs.String = rs.fmtFormat([args22[0]]);
+		const _201: rs.String = _202;
+		const _199: string = _201.v;
+		put(out, _199);
 	}
 	write$array0_ref_collects_Item(out, log, []);
 }
@@ -277,70 +436,125 @@ export function flattens(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 	const log: rs.RefCell<rs.Vec<rs.String>> = new rs.RefCell(new rs.Vec());
 	const item: (a0: rs.u8) => Item.Item = (v: rs.u8): Item.Item => {
 		const _6: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(log);
-		const _7: rs.String = rs.fmtFormat(["make ", (f: rs.Formatter) => rs.u8Display(v, f)]);
+		const args9 = [(f: rs.Formatter) => rs.u8Display(v, f)];
+		const _82: rs.String = rs.fmtFormat(["make ", args9[0]]);
+		const _7: rs.String = _82;
 		_6.value.items.push(_7);
 		rs.refMutRelease(_6);
 		return new Item.Item(v, log);
 	};
-	const k: rs.usize = kind >> 3 as rs.usize;
+	const _8: rs.u8 = kind >> 3;
+	const k: rs.usize = _8 as rs.usize;
 	const _11: rs.u8 = rs.u8Rem(kind, 8);
 	if (_11 === 0) {
-		const it: rs.Iter<Item.Item> = rs.iterFlatMap(rs.byteSliceChunks(data, 3), (chunk3: rs.ByteSlice): Bag.Bag => {
-			return Bag.fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_collects_flattens_closure0_closure0(rs.iterMap(rs.iterSlice(rs.byteSliceView(chunk3)), (_28: rs.u8): Item.Item => {
+		const _14: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(data, 3);
+		const _15: (a0: rs.ByteSlice) => Bag.Bag = (chunk3: rs.ByteSlice): Bag.Bag => {
+			const _413: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(chunk3));
+			const _512: (a0: rs.u8) => Item.Item = (_28: rs.u8): Item.Item => {
 				return item(_28);
-			}));
-		}, (value: Bag.Bag) => Bag.intoIter$iter_IntoIterator(value), true);
-		const front: rs.Vec<Item.Item> = rs.iterToVec(rs.iterTake(rs.iterBorrow(it), k, rs.drop), "next", 8);
-		const back: rs.u8 | undefined = option_map$1hm93qk(rs.iterToOption(it.nextBack()), (item3: Item.Item): rs.u8 => {
+			};
+			const _34: rs.Iter<Item.Item> = rs.iterMap(_413, _512);
+			return Bag.fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_collects_flattens_closure0_closure0(_34);
+		};
+		const it: rs.Iter<Item.Item> = rs.iterFlatMap(_14, _15, (value: Bag.Bag) => Bag.intoIter$iter_IntoIterator(value), true);
+		const _19: rs.Iter<Item.Item> = it;
+		const _18: rs.Iter<Item.Item> = rs.iterTake(rs.iterBorrow(_19), k, rs.drop);
+		const front: rs.Vec<Item.Item> = rs.iterToVec(_18, "next", 8);
+		const _22: Item.Item | undefined = rs.iterToOption(it.nextBack());
+		const back: rs.u8 | undefined = option_map$0sq45ps(_22, (item3: Item.Item): rs.u8 => {
 			const _013: rs.u8 = item3.v;
 			item3[Symbol.dispose]();
 			return _013;
 		});
 		const _27: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(log);
-		const _29: rs.String = rs.fmtFormat(["back ", (f: rs.Formatter) => rs.fmtOption(back, f, rs.u8Debug)]);
+		const args12 = [(f: rs.Formatter) => rs.fmtOption(back, f, rs.u8Debug)];
+		const _30: rs.String = rs.fmtFormat(["back ", args12[0]]);
+		const _29: rs.String = _30;
 		_27.value.items.push(_29);
 		rs.refMutRelease(_27);
-		rs.drop(it);
+		const _39: rs.Iter<Item.Item> = it;
+		rs.drop(_39);
 		write$ref_Vec_collects_Item(out, log, front);
 		rs.dropVec(front);
 	} else if (_11 === 1) {
-		const bags: rs.Vec<Bag.Bag> = rs.iterToVec(rs.iterMap(rs.byteSliceChunks(data, 2), (chunk2: rs.ByteSlice): Bag.Bag => {
-			return Bag.fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_collects_flattens_closure2_closure0(rs.iterMap(rs.iterSlice(rs.byteSliceView(chunk2)), (_26: rs.u8): Item.Item => {
+		const _45: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(data, 2);
+		const _46: (a0: rs.ByteSlice) => Bag.Bag = (chunk2: rs.ByteSlice): Bag.Bag => {
+			const _410: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(chunk2));
+			const _510: (a0: rs.u8) => Item.Item = (_26: rs.u8): Item.Item => {
 				return item(_26);
-			}));
-		}), undefined, 12, true);
-		const _50: rs.Iter<Item.Item> = rs.iterSkip(rs.iterFlatten(rs.iterSlice(bags.items), (value: Bag.Bag) => Bag.intoIter$iter_IntoIterator_ref(value), true), k);
+			};
+			const _32: rs.Iter<Item.Item> = rs.iterMap(_410, _510);
+			return Bag.fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_collects_flattens_closure2_closure0(_32);
+		};
+		const _44: rs.Iter<Bag.Bag> = rs.iterMap(_45, _46);
+		const bags: rs.Vec<Bag.Bag> = rs.iterToVec(_44, undefined, 12, true);
+		const _53: rs.Slice<Bag.Bag> = rs.sliceFrom(bags.items);
+		const _52: rs.Iter<Bag.Bag> = rs.iterSlice(rs.sliceItems(_53));
+		const _51: rs.Iter<Item.Item> = rs.iterFlatten(_52, (value: Bag.Bag) => Bag.intoIter$iter_IntoIterator_ref(value), true);
+		const _50: rs.Iter<Item.Item> = rs.iterSkip(_51, k);
 		write$iter_Skip_iter_Flatten_slice_Iter_collects_Bag(out, log, _50);
-		const _57: rs.Iter<Item.Item> = rs.iterFlatten(rs.vecIntoIter(bags, rs.drop), (value: Bag.Bag) => Bag.intoIter$iter_IntoIterator(value), true);
-		const found: Item.Item | undefined = rs.iterFind(_57, (item2: Item.Item): boolean => {
-			return (item2.v as rs.usize) === k;
-		}, rs.drop);
+		const _58: rs.Iter<Bag.Bag> = rs.vecIntoIter(bags, rs.drop);
+		const _57: rs.Iter<Item.Item> = rs.iterFlatten(_58, (value: Bag.Bag) => Bag.intoIter$iter_IntoIterator(value), true);
+		const _59: (a0: Item.Item) => boolean = (item2: Item.Item): boolean => {
+			const _412: rs.u8 = item2.v;
+			return (_412 as rs.usize) === k;
+		};
+		const found: Item.Item | undefined = rs.iterFind(_57, _59, rs.drop);
 		rs.drop(_57);
-		write$Option_ref_collects_Item(out, log, found);
+		const _63: Item.Item | undefined = found;
+		write$Option_ref_collects_Item(out, log, _63);
 		rs.drop(found);
 	} else if (_11 === 2) {
-		const bags2: rs.Vec<Bag.Bag> = rs.iterToVec(rs.iterMap(rs.byteSliceChunks(data, 2), (chunk: rs.ByteSlice): Bag.Bag => {
-			return Bag.fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_collects_flattens_closure4_closure0(rs.iterMap(rs.iterSlice(rs.byteSliceView(chunk)), (_24: rs.u8): Item.Item => {
+		const _67: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(data, 2);
+		const _68: (a0: rs.ByteSlice) => Bag.Bag = (chunk: rs.ByteSlice): Bag.Bag => {
+			const _48: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(chunk));
+			const _56: (a0: rs.u8) => Item.Item = (_24: rs.u8): Item.Item => {
 				return item(_24);
-			}));
-		}), undefined, 12, true);
-		const _72: rs.Iter<Item.Item> = rs.iterStepBy(rs.iterFlatMap(rs.iterRev(new rs.Range(0, bags2.items.length)), (i: rs.usize): Bag.Bag => {
-			return bags2.items[rs.idx(bags2.items, i)];
-		}, (value: Bag.Bag) => Bag.intoIter$iter_IntoIterator_ref(value), true), rs.usizeAdd(k, 1));
+			};
+			const _3: rs.Iter<Item.Item> = rs.iterMap(_48, _56);
+			return Bag.fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_collects_flattens_closure4_closure0(_3);
+		};
+		const _66: rs.Iter<Bag.Bag> = rs.iterMap(_67, _68);
+		const bags2: rs.Vec<Bag.Bag> = rs.iterToVec(_66, undefined, 12, true);
+		const _75: rs.Range<rs.usize> = new rs.Range(0, bags2.items.length);
+		const _74: rs.Iter<rs.usize> = rs.iterRev(_75);
+		const _78: (a0: rs.usize) => Bag.Bag = (i: rs.usize): Bag.Bag => {
+			const at = rs.idx(bags2.items, i);
+			return bags2.items[at];
+		};
+		const _73: rs.Iter<Item.Item> = rs.iterFlatMap(_74, _78, (value: Bag.Bag) => Bag.intoIter$iter_IntoIterator_ref(value), true);
+		const _80: rs.usize = rs.usizeAdd(k, 1);
+		const _72: rs.Iter<Item.Item> = rs.iterStepBy(_73, _80);
 		write$iter_StepBy_iter_FlatMap_iter_Rev_ops_Range_usize_ref_collects_Bag_collects_flattens_closure5(out, log, _72);
 		rs.dropVec(bags2);
 	} else if (_11 === 3) {
-		const part2 = rs.iterToByteVec(rs.iterTake(rs.iterFlatMap(rs.iterSlice(rs.byteSliceView(data)), (_23: rs.u8): Count.Count => {
+		const _85: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _86: (a0: rs.u8) => Count.Count = (_23: rs.u8): Count.Count => {
 			return { n: rs.u8Rem(_23, 5), log };
-		}, (value: Count.Count) => rs.iterFrom(Count.intoIter$iter_IntoIterator(value), Down.next$iter_Iterator, rs.drop), true), k), "next");
-		put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part2), f, rs.u8Debug)]).v);
+		};
+		const _84: rs.Iter<rs.u8> = rs.iterFlatMap(_85, _86, (value: Count.Count) => rs.iterFrom(Count.intoIter$iter_IntoIterator(value), Down.next$iter_Iterator, rs.drop), true);
+		const _83: rs.Iter<rs.u8> = rs.iterTake(_84, k);
+		const part2 = rs.iterToByteVec(_83, "next");
+		const args11 = [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part2), f, rs.u8Debug)];
+		const _92: rs.String = rs.fmtFormat([args11[0]]);
+		const _91: rs.String = _92;
+		const _89: string = _91.v;
+		put(out, _89);
 	} else if (_11 === 4) {
-		const part = rs.iterFold(rs.iterFlatten(rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (_2: rs.u8): Count.Count => {
+		const _101: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _102: (a0: rs.u8) => Count.Count = (_2: rs.u8): Count.Count => {
 			return { n: rs.u8Rem(_2, 4), log };
-		}), (value: Count.Count) => rs.iterFrom(Count.intoIter$iter_IntoIterator(value), Down.next$iter_Iterator, rs.drop), true), 0, (sum2: rs.u32, v3: rs.u8): rs.u32 => {
+		};
+		const counts2: rs.Iter<Count.Count> = rs.iterMap(_101, _102);
+		const _105: rs.Iter<rs.u8> = rs.iterFlatten(counts2, (value: Count.Count) => rs.iterFrom(Count.intoIter$iter_IntoIterator(value), Down.next$iter_Iterator, rs.drop), true);
+		const part = rs.iterFold(_105, 0, (sum2: rs.u32, v3: rs.u8): rs.u32 => {
 			return rs.u32Add(sum2, v3 as rs.u32);
 		}, true);
-		put(out, rs.fmtFormat([(f: rs.Formatter) => rs.u32Display(part, f)]).v);
+		const args10 = [(f: rs.Formatter) => rs.u32Display(part, f)];
+		const _110: rs.String = rs.fmtFormat([args10[0]]);
+		const _109: rs.String = _110;
+		const _107: string = _109.v;
+		put(out, _107);
 	}
 	write$array0_ref_collects_Item(out, log, []);
 }
@@ -350,43 +564,79 @@ export function chains(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	const log: rs.RefCell<rs.Vec<rs.String>> = new rs.RefCell(new rs.Vec());
 	const item: (a0: rs.u8) => Item.Item = (v: rs.u8): Item.Item => {
 		const _6: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(log);
-		const _7: rs.String = rs.fmtFormat(["make ", (f: rs.Formatter) => rs.u8Display(v, f)]);
+		const args7 = [(f: rs.Formatter) => rs.u8Display(v, f)];
+		const _85: rs.String = rs.fmtFormat(["make ", args7[0]]);
+		const _7: rs.String = _85;
 		_6.value.items.push(_7);
 		rs.refMutRelease(_6);
 		return new Item.Item(v, log);
 	};
-	const k: rs.usize = kind >> 1 as rs.usize;
+	const _8: rs.u8 = kind >> 1;
+	const k: rs.usize = _8 as rs.usize;
 	if (rs.u8Rem(kind, 2) === 0) {
-		const bag: Bag.Bag = Bag.fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Take_slice_Iter_u8_collects_chains_closure0(rs.iterMap(rs.iterTake(rs.iterSlice(rs.byteSliceView(data)), k), (_26: rs.u8): Item.Item => {
+		const _16: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _15: rs.Iter<rs.u8> = rs.iterTake(_16, k);
+		const _17: (a0: rs.u8) => Item.Item = (_26: rs.u8): Item.Item => {
 			return item(_26);
-		}));
-		const other: Bag.Bag = Bag.fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Skip_slice_Iter_u8_collects_chains_closure1(rs.iterMap(rs.iterSkip(rs.iterSlice(rs.byteSliceView(data)), k), (_210: rs.u8): Item.Item => {
+		};
+		const _14: rs.Iter<Item.Item> = rs.iterMap(_15, _17);
+		const bag: Bag.Bag = Bag.fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Take_slice_Iter_u8_collects_chains_closure0(_14);
+		const _22: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _21: rs.Iter<rs.u8> = rs.iterSkip(_22, k);
+		const _23: (a0: rs.u8) => Item.Item = (_210: rs.u8): Item.Item => {
 			return item(_210);
-		}));
-		const _27: rs.Iter<Item.Item> = rs.iterChain(rs.iterSlice(bag.items.items), Bag.intoIter$iter_IntoIterator_ref(other));
+		};
+		const _20: rs.Iter<Item.Item> = rs.iterMap(_21, _23);
+		const other: Bag.Bag = Bag.fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Skip_slice_Iter_u8_collects_chains_closure1(_20);
+		const _29: rs.Slice<Item.Item> = rs.sliceFrom(bag.items.items);
+		const _28: rs.Iter<Item.Item> = rs.iterSlice(rs.sliceItems(_29));
+		const _27: rs.Iter<Item.Item> = rs.iterChain(_28, Bag.intoIter$iter_IntoIterator_ref(other));
 		write$iter_Chain_slice_Iter_collects_Item_slice_Iter_collects_Item(out, log, _27);
-		const items: rs.Vec<Item.Item> = rs.iterToVec(rs.iterChain(Bag.intoIter$iter_IntoIterator(bag), Bag.intoIter$iter_IntoIterator(other)), "fold", 8, true);
-		const more: Bag.Bag = Bag.fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Rev_slice_Iter_u8_collects_chains_closure2(rs.iterMap(rs.iterRev(rs.iterSlice(rs.byteSliceView(data))), (_211: rs.u8): Item.Item => {
+		const _34: rs.Iter<Item.Item> = Bag.intoIter$iter_IntoIterator(bag);
+		const _33: rs.Iter<Item.Item> = rs.iterChain(_34, Bag.intoIter$iter_IntoIterator(other));
+		const items: rs.Vec<Item.Item> = rs.iterToVec(_33, "fold", 8, true);
+		const _38: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _37: rs.Iter<rs.u8> = rs.iterRev(_38);
+		const _39: (a0: rs.u8) => Item.Item = (_211: rs.u8): Item.Item => {
 			return item(_211);
-		}));
+		};
+		const _36: rs.Iter<Item.Item> = rs.iterMap(_37, _39);
+		const more: Bag.Bag = Bag.fromIter$iter_FromIterator_collects_Item_iter_Map_iter_Rev_slice_Iter_u8_collects_chains_closure2(_36);
 		rs.iterExtend(items, Bag.intoIter$iter_IntoIterator(more), "fold", 8, true);
 		write$ref_Vec_collects_Item(out, log, items);
 		rs.dropVec(items);
 	} else {
-		const bag2: Bag.Bag = Bag.fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_collects_chains_closure3(rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (_2: rs.u8): Item.Item => {
+		const _48: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _49: (a0: rs.u8) => Item.Item = (_2: rs.u8): Item.Item => {
 			return item(_2);
-		}));
-		const part = rs.iterToVec(rs.iterMap(rs.iterZip(rs.iterSlice(rs.byteSliceView(data)), rs.iterFrom(Count.intoIter$iter_IntoIterator({ n: 4, log }), Down.next$iter_Iterator, rs.drop)), (_24: [rs.u8, rs.u8]): [rs.u8, rs.u8] => {
+		};
+		const _47: rs.Iter<Item.Item> = rs.iterMap(_48, _49);
+		const bag2: Bag.Bag = Bag.fromIter$iter_FromIterator_collects_Item_iter_Map_slice_Iter_u8_collects_chains_closure3(_47);
+		const _54: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _55: Count.Count = { n: 4, log };
+		const _53: rs.Iter<[rs.u8, rs.u8]> = rs.iterZip(_54, rs.iterFrom(Count.intoIter$iter_IntoIterator(_55), Down.next$iter_Iterator, rs.drop));
+		const _52: rs.Iter<[rs.u8, rs.u8]> = rs.iterMap(_53, (_24: [rs.u8, rs.u8]): [rs.u8, rs.u8] => {
 			return [_24[0], _24[1]] as [rs.u8, rs.u8];
-		}), "next", 2);
-		put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtList(part.items, f, (value: [rs.u8, rs.u8], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(value[0], f), (f: rs.Formatter) => rs.u8Debug(value[1], f)], f))]).v);
-		const part2 = rs.iterToByteVec(rs.iterMap(rs.iterZip(new rs.Range(0, k), Bag.intoIter$iter_IntoIterator(bag2), "len", undefined, rs.drop), (_25: [rs.usize, Item.Item]): rs.u8 => {
+		});
+		const part = rs.iterToVec(_52, "next", 2);
+		const args8 = [(f: rs.Formatter) => rs.fmtList(part.items, f, (value: [rs.u8, rs.u8], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(value[0], f), (f: rs.Formatter) => rs.u8Debug(value[1], f)], f))];
+		const _61: rs.String = rs.fmtFormat([args8[0]]);
+		const _60: rs.String = _61;
+		const _58: string = _60.v;
+		put(out, _58);
+		const _71: rs.Iter<[rs.usize, Item.Item]> = rs.iterZip(new rs.Range(0, k), Bag.intoIter$iter_IntoIterator(bag2), "len", undefined, rs.drop);
+		const _70: rs.Iter<rs.u8> = rs.iterMap(_71, (_25: [rs.usize, Item.Item]): rs.u8 => {
 			const item2: Item.Item = _25[1];
 			const _04: rs.u8 = item2.v;
 			item2[Symbol.dispose]();
 			return _04;
-		}), "fold", true);
-		put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part2), f, rs.u8Debug)]).v);
+		});
+		const part2 = rs.iterToByteVec(_70, "fold", true);
+		const args9 = [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(part2), f, rs.u8Debug)];
+		const _77: rs.String = rs.fmtFormat([args9[0]]);
+		const _76: rs.String = _77;
+		const _74: string = _76.v;
+		put(out, _74);
 	}
 	write$array0_ref_collects_Item(out, log, []);
 }

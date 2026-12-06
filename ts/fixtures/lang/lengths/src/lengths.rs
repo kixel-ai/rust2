@@ -125,12 +125,10 @@ fn filled<T: Copy + Put, const N: usize>(data: &[u8], fill: [T; N], out: &mut Ve
 	for &byte in data {
 		let slot = unsafe { slots[usize::from(byte) % 3].assume_init_mut() };
 		slot.0.rotate_left(usize::from(byte) % N.max(1));
-		let tags = &raw mut slot.1;
-		unsafe {
-			(*tags).0 ^= byte;
-			(*tags).1 = (*tags).1.wrapping_add(byte);
-			out.extend([(*tags).0, (*tags).1]);
-		}
+		let tags = &mut slot.1;
+		tags.0 ^= byte;
+		tags.1 = tags.1.wrapping_add(byte);
+		out.extend([tags.0, tags.1]);
 	}
 	for slot in &slots {
 		let (values, (a, b)) = unsafe { slot.assume_init_ref() };
@@ -224,15 +222,15 @@ impl Put for Loud {
 #[derive(Clone, Copy)]
 struct Row<T>(T, (u8, u8));
 
-/// A vector's length, its first row written whole and its tags changed through a pointer
+/// A vector's length, its first row written whole and its tags changed through a reference
 /// to them, the second's changed in place, and each row put as the vector is moved out.
 macro_rules! rewritten {
 	($rows:ident, $x:expr, $out:ident) => {
 		$out.push($rows.len() as u8);
 		if let Some(first) = $rows.first_mut() {
 			*first = Row($x, (0x30, 0x31));
-			let tags = &raw mut first.1;
-			unsafe { (*tags).0 ^= 0x10 }
+			let tags = &mut first.1;
+			tags.0 ^= 0x10;
 		}
 		if let Some(Row(_, (_, b))) = $rows.get_mut(1) {
 			*b ^= 0x20;
@@ -274,7 +272,7 @@ fn loud(data: &[u8], out: &mut Vec<u8>) {
 
 /// [`filled`]'s zips in a body generic over none: slots of rows of bytes written whole
 /// beside rows collected from `data`, beside a row repeated by `vec!`, and beside a row's
-/// bytes copied, then their tags changed through a pointer and each slot read back.
+/// bytes copied, then their tags changed through a reference and each slot read back.
 fn zipped(data: &[u8], out: &mut Vec<u8>) {
 	let fill: [u8; 3] = std::array::from_fn(|i| data.get(i).copied().unwrap_or(i as u8));
 	let rows: Vec<[u8; 3]> = data.chunks(2).map(|c| [c[0], !c[0], c.len() as u8]).collect();
@@ -291,11 +289,9 @@ fn zipped(data: &[u8], out: &mut Vec<u8>) {
 	for &byte in data {
 		let slot = unsafe { slots[usize::from(byte) % 3].assume_init_mut() };
 		slot.0.rotate_left(usize::from(byte) % 3);
-		let tags = &raw mut slot.1;
-		unsafe {
-			(*tags).0 ^= byte;
-			out.extend([(*tags).0, (*tags).1]);
-		}
+		let tags = &mut slot.1;
+		tags.0 ^= byte;
+		out.extend([tags.0, tags.1]);
 	}
 	for slot in &slots {
 		let (row, (a, b)) = unsafe { slot.assume_init_ref() };

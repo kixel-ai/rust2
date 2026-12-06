@@ -2,7 +2,7 @@
 
 import * as rs from "./rs.ts";
 import { eq$1enuhj8 as string_eq$1enuhj8 } from "./alloc/string.ts";
-import { mapOr$188iunt as option_mapOr$188iunt } from "./core/option.ts";
+import { mapOr$1cbhbhx as option_mapOr$1cbhbhx } from "./core/option.ts";
 import { eq$1kzzmg3 as lossy_eq$1kzzmg3 } from "./core/str/lossy.ts";
 import { put } from "./harness.ts";
 
@@ -11,64 +11,81 @@ export function input(kind: rs.u8, data: rs.ByteSlice): rs.ByteVec {
 	if (rs.u8Rem(kind, 2) === 0) {
 		return rs.byteSliceToByteVec(data);
 	}
-	const s = rs.byteSliceView(data);
-	let front = 0;
-	let back = s.length;
-	const f = (_2: rs.u8): rs.u8 => {
+	const _6: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _5: rs.Iter<rs.u8> = rs.iterMap(_6, (_2: rs.u8): rs.u8 => {
 		const _52: rs.usize = rs.u8Rem(_2, 32) as rs.usize;
 		if (!(_52 < 32)) {
 			rs.panic("index out of bounds: the len is " + 32 + " but the index is " + _52);
 		}
 		return Uint8Array.of(0, 65, 127, 192, 193, 194, 223, 224, 225, 237, 238, 239, 240, 241, 244, 245, 128, 143, 144, 159, 160, 191, 128, 143, 144, 159, 160, 191, 128, 191, 152, 187)[_52];
-	};
-	const v: rs.ByteVec = rs.byteVecWithCapacity(back - front);
-	while (!(front >= back)) {
-		rs.byteVecPush(v, f(s[front++]));
-	}
-	return v;
+	});
+	return rs.iterToByteVec(_5, undefined, true);
 }
 
 export function decodes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	const bytes: rs.ByteVec = input(kind, data);
-	const iter: rs.RangeInclusive<rs.usize> = new rs.RangeInclusive(0, bytes.length, rs.usizeStep);
+	const _7: rs.usize = bytes.length;
+	const _6: rs.RangeInclusive<rs.usize> = new rs.RangeInclusive(0, _7, rs.usizeStep);
+	const iter: rs.RangeInclusive<rs.usize> = _6;
 	while (true) {
 		const _10: rs.usize | rs.Done = iter.next();
 		if (_10 === rs.DONE) {
 			break;
 		}
-		const _14: rs.Result<string, rs.Utf8Error> = rs.strFromUtf8(rs.byteSliceRange(rs.byteVecSlice(bytes), _10));
+		const slice = rs.byteVecSlice(bytes);
+		const _15: rs.ByteSlice = rs.byteSliceRange(slice, _10);
+		const _14: rs.Result<string, rs.Utf8Error> = rs.strFromUtf8(_15);
 		if (_14.ok) {
 			const s: string = _14.value;
-			put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtStr(s, f)]).v);
-			rs.byteVecPush(out, rs.stringLen(s) & 0xff);
+			const args6 = [(f: rs.Formatter) => rs.fmtStr(s, f)];
+			const _24: rs.String = rs.fmtFormat([args6[0]]);
+			const _23: rs.String = _24;
+			const _21: string = _23.v;
+			put(out, _21);
+			const _33: rs.u8 = rs.stringLen(s) & 0xff;
+			rs.byteVecPush(out, _33);
 		} else {
 			const e: rs.Utf8Error = _14.error;
-			rs.byteVecPush(out, e.validUpTo & 0xff);
-			rs.byteVecPush(out, option_mapOr$188iunt(e.errorLen, 255, (n: rs.usize): rs.u8 => {
+			const _37: rs.u8 = e.validUpTo & 0xff;
+			rs.byteVecPush(out, _37);
+			const _42: rs.usize | undefined = e.errorLen;
+			const _41: rs.u8 = option_mapOr$1cbhbhx(_42, 255, (n: rs.usize): rs.u8 => {
 				return n & 0xff;
-			}));
-			const args5 = [(f: rs.Formatter) => rs.fmtUtf8ErrorDisplay(e, f), (f: rs.Formatter) => rs.fmtUtf8ErrorDebug(e, f)];
-			put(out, rs.fmtFormat([args5[0], "|", rs.fmtSpec({ align: ">", width: 64 }, args5[0]), "|", args5[1], "|", rs.fmtSpec({ alternate: true }, args5[1])]).v);
+			});
+			rs.byteVecPush(out, _41);
+			const _53: rs.Fmt = (f: rs.Formatter) => rs.fmtUtf8ErrorDisplay(e, f);
+			const args5 = [_53, (f: rs.Formatter) => rs.fmtUtf8ErrorDebug(e, f)];
+			const _48: rs.String = rs.fmtFormat([args5[0], "|", rs.fmtSpec({ align: ">", width: 64 }, args5[0]), "|", args5[1], "|", rs.fmtSpec({ alternate: true }, args5[1])]);
+			const _47: rs.String = _48;
+			const _45: string = _47.v;
+			put(out, _45);
 		}
 	}
-	const _57: rs.Result<string, rs.Utf8Error> = rs.strFromUtf8(rs.byteVecSlice(bytes));
+	const _58: rs.ByteSlice = rs.byteVecSlice(bytes);
+	const _57: rs.Result<string, rs.Utf8Error> = rs.strFromUtf8(_58);
 	if (_57.ok) {
-		rs.byteVecPush(out, rs.stringLen(_57.value) & 0xff);
+		const _62: rs.u8 = rs.stringLen(_57.value) & 0xff;
+		rs.byteVecPush(out, _62);
 	} else {
-		rs.byteVecPush(out, _57.error.validUpTo & 0xff);
+		const e2: rs.Utf8Error = _57.error;
+		const _65: rs.u8 = e2.validUpTo & 0xff;
+		rs.byteVecPush(out, _65);
 	}
 }
 
 export function lossy(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	let _20!: boolean;
 	const bytes: rs.ByteVec = input(kind, data);
-	const iter: rs.RangeInclusive<rs.usize> = new rs.RangeInclusive(0, bytes.length, rs.usizeStep);
+	const _7: rs.usize = bytes.length;
+	const _6: rs.RangeInclusive<rs.usize> = new rs.RangeInclusive(0, _7, rs.usizeStep);
+	const iter: rs.RangeInclusive<rs.usize> = _6;
 	while (true) {
 		const _10: rs.usize | rs.Done = iter.next();
 		if (_10 === rs.DONE) {
 			break;
 		}
-		const rest: rs.ByteSlice = rs.byteSliceRange(rs.byteVecSlice(bytes), _10);
+		const slice = rs.byteVecSlice(bytes);
+		const rest: rs.ByteSlice = rs.byteSliceRange(slice, _10);
 		const text: rs.StrCow = rs.stringFromUtf8Lossy(rest);
 		if (text instanceof rs.Borrowed) {
 			_20 = true;
@@ -76,56 +93,113 @@ export function lossy(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			_20 = false;
 		}
 		rs.byteVecPush(out, _20 ? 1 : 0);
-		const args13 = [(f: rs.Formatter) => rs.fmtPad(f, rs.strCowStr(text)), (f: rs.Formatter) => rs.fmtStr(rs.strCowStr(text), f)];
-		put(out, rs.fmtFormat([args13[0], "|", args13[1]]).v);
-		rs.byteVecPush(out, rs.stringLen(rs.strCowStr(text)) & 0xff);
+		const _31: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, rs.strCowStr(text));
+		const args13 = [_31, (f: rs.Formatter) => rs.fmtStr(rs.strCowStr(text), f)];
+		const _26: rs.String = rs.fmtFormat([args13[0], "|", args13[1]]);
+		const _25: rs.String = _26;
+		const _23: string = _25.v;
+		put(out, _23);
+		const _38: string = rs.strCowStr(text);
+		const _36: rs.u8 = rs.stringLen(_38) & 0xff;
+		rs.byteVecPush(out, _36);
 		const owned: rs.String = rs.strCowIntoOwned(text);
-		put(out, owned.v);
-		put(out, rs.strFromUtf8Unchecked(rs.stringAsBytes(owned.v)));
-		rs.byteVecExtendFromSlice(out, rs.byteVecSlice(rs.stringIntoBytes(rs.stringClone(owned))));
-		rs.byteVecExtendFromSlice(out, rs.byteVecSlice(rs.strToBytes(owned.v)));
-		put(out, rs.stringFromUtf8Unchecked(rs.stringIntoBytes(owned)).v);
+		const _42: string = owned.v;
+		put(out, _42);
+		const _46: rs.ByteSlice = rs.stringAsBytes(owned.v);
+		const _45: string = rs.strFromUtf8Unchecked(_46);
+		put(out, _45);
+		const _49: rs.String = rs.stringClone(owned);
+		const from: rs.ByteVec = rs.stringIntoBytes(_49);
+		const _52: rs.ByteSlice = rs.byteVecSlice(from);
+		rs.byteVecExtendFromSlice(out, _52);
+		const _58: string = owned.v;
+		const _57: rs.ByteVec = rs.strToBytes(_58);
+		const _55: rs.ByteSlice = rs.byteVecSlice(_57);
+		rs.byteVecExtendFromSlice(out, _55);
+		const _64: rs.ByteVec = rs.stringIntoBytes(owned);
+		const _63: rs.String = rs.stringFromUtf8Unchecked(_64);
+		const _61: string = _63.v;
+		put(out, _61);
 		const chunks: rs.Iter<rs.Utf8Chunk> = rs.byteSliceUtf8Chunks(rest);
 		const args14 = [(f: rs.Formatter) => rs.fmtUtf8Chunks(chunks, f)];
-		put(out, rs.fmtFormat([args14[0], "|", rs.fmtSpec({ alternate: true }, args14[0])]).v);
+		const _70: rs.String = rs.fmtFormat([args14[0], "|", rs.fmtSpec({ alternate: true }, args14[0])]);
+		const _69: rs.String = _70;
+		const _67: string = _69.v;
+		put(out, _67);
 		let last: rs.Utf8Chunk | undefined = undefined;
 		while (true) {
 			const _79: rs.Utf8Chunk | rs.Done = chunks.next();
 			if (_79 !== rs.DONE) {
 				const chunk: rs.Utf8Chunk = _79;
-				put(out, chunk.valid);
-				rs.byteVecExtendFromSlice(out, chunk.invalid);
-				rs.byteVecPush(out, chunk.invalid.length & 0xff);
+				const _84: string = chunk.valid;
+				put(out, _84);
+				const _87: rs.ByteSlice = chunk.invalid;
+				rs.byteVecExtendFromSlice(out, _87);
+				const _90: rs.u8 = chunk.invalid.length & 0xff;
+				rs.byteVecPush(out, _90);
 				const args15 = [(f: rs.Formatter) => rs.fmtUtf8ChunkDebug(chunk, f)];
-				put(out, rs.fmtFormat([args15[0], "|", rs.fmtSpec({ alternate: true }, args15[0])]).v);
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtUtf8Chunks(chunks, f)]).v);
-				rs.byteVecPush(out, rs.iterCount(chunks.clone()) & 0xff);
-				rs.byteVecPush(out, lossy_eq$1kzzmg3(chunk, chunk) ? 1 : 0);
+				const _98: rs.String = rs.fmtFormat([args15[0], "|", rs.fmtSpec({ alternate: true }, args15[0])]);
+				const _97: rs.String = _98;
+				const _95: string = _97.v;
+				put(out, _95);
+				const args16 = [(f: rs.Formatter) => rs.fmtUtf8Chunks(chunks, f)];
+				const _110: rs.String = rs.fmtFormat([args16[0]]);
+				const _109: rs.String = _110;
+				const _107: string = _109.v;
+				put(out, _107);
+				const _121: rs.Iter<rs.Utf8Chunk> = chunks.clone();
+				const _119: rs.u8 = rs.iterCount(_121) & 0xff;
+				rs.byteVecPush(out, _119);
+				const _127: rs.Utf8Chunk = chunk;
+				const _124: rs.u8 = lossy_eq$1kzzmg3(_127, chunk) ? 1 : 0;
+				rs.byteVecPush(out, _124);
 				const _134: rs.Utf8Chunk | undefined = last;
 				const _137: rs.Utf8Chunk | undefined = chunk;
-				rs.byteVecPush(out, rs.eqOption(lossy_eq$1kzzmg3)(_134, _137) ? 1 : 0);
+				const _131: rs.u8 = rs.eqOption(lossy_eq$1kzzmg3)(_134, _137) ? 1 : 0;
+				rs.byteVecPush(out, _131);
 				last = chunk;
 			} else {
 				break;
 			}
 		}
-		put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtUtf8Chunks(chunks, f)]).v);
+		const args17 = [(f: rs.Formatter) => rs.fmtUtf8Chunks(chunks, f)];
+		const _144: rs.String = rs.fmtFormat([args17[0]]);
+		const _143: rs.String = _144;
+		const _141: string = _143.v;
+		put(out, _141);
 	}
 	const _152: rs.Result<rs.String, rs.FromUtf8Error> = rs.stringFromUtf8(bytes);
 	if (_152.ok) {
-		put(out, _152.value.v);
+		const s: rs.String = _152.value;
+		const _155: string = s.v;
+		put(out, _155);
 	} else {
 		const e: rs.FromUtf8Error = _152.error;
-		rs.byteVecExtendFromSlice(out, rs.byteVecSlice(e.bytes));
+		const _159: rs.ByteSlice = rs.byteVecSlice(e.bytes);
+		rs.byteVecExtendFromSlice(out, _159);
 		const u: rs.Utf8Error = e.error;
-		rs.byteVecPush(out, u.validUpTo & 0xff);
-		rs.byteVecPush(out, option_mapOr$188iunt(u.errorLen, 255, (n: rs.usize): rs.u8 => {
+		const _164: rs.u8 = u.validUpTo & 0xff;
+		rs.byteVecPush(out, _164);
+		const _169: rs.usize | undefined = u.errorLen;
+		const _168: rs.u8 = option_mapOr$1cbhbhx(_169, 255, (n: rs.usize): rs.u8 => {
 			return n & 0xff;
-		}));
-		put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtUtf8ErrorDisplay(u, f)]).v);
-		put(out, rs.strCowStr(rs.stringFromUtf8Lossy(rs.byteVecSlice(e.bytes))));
-		rs.byteVecPush(out, string_eq$1enuhj8(rs.fromUtf8ErrorClone(e), e) ? 1 : 0);
-		rs.byteVecExtendFromSlice(out, rs.byteVecSlice(e.bytes));
+		});
+		rs.byteVecPush(out, _168);
+		const args18 = [(f: rs.Formatter) => rs.fmtUtf8ErrorDisplay(u, f)];
+		const _175: rs.String = rs.fmtFormat([args18[0]]);
+		const _174: rs.String = _175;
+		const _172: string = _174.v;
+		put(out, _172);
+		const _187: rs.ByteSlice = rs.byteVecSlice(e.bytes);
+		const _186: rs.StrCow = rs.stringFromUtf8Lossy(_187);
+		const _184: string = rs.strCowStr(_186);
+		put(out, _184);
+		const _193: rs.FromUtf8Error = rs.fromUtf8ErrorClone(e);
+		const _190: rs.u8 = string_eq$1enuhj8(_193, e) ? 1 : 0;
+		rs.byteVecPush(out, _190);
+		const back: rs.ByteVec = e.bytes;
+		const _198: rs.ByteSlice = rs.byteVecSlice(back);
+		rs.byteVecExtendFromSlice(out, _198);
 	}
 }
 

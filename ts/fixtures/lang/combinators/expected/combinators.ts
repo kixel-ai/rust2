@@ -2,18 +2,24 @@
 
 import * as rs from "./rs.ts";
 import { copy$Result_array2_u32_u16, copy$array_u32 } from "./lib.ts";
-import { isSomeAnd$1s2u5lz, isNoneOr$0xn3i4j, unwrapOr$1fr498u as option_unwrapOr$1fr498u, unwrapOrElse$1va5cjo as option_unwrapOrElse$1va5cjo, unwrapOrElse$0wd124z as option_unwrapOrElse$0wd124z, unwrapOrDefault$1exlfpa as option_unwrapOrDefault$1exlfpa, unwrapOrDefault$0w012ed as option_unwrapOrDefault$0w012ed, unwrapOrDefault$03apme8 as option_unwrapOrDefault$03apme8, map$0n6ziv9 as option_map$0n6ziv9, map$1px2rk4 as option_map$1px2rk4, map$1ek423e as option_map$1ek423e, map$1yjmt5m as option_map$1yjmt5m, inspect$1sa9a1m as option_inspect$1sa9a1m, mapOr$1h9hu6n as option_mapOr$1h9hu6n, mapOr$031uhqp as option_mapOr$031uhqp, mapOr$0vxw5sq as option_mapOr$0vxw5sq, mapOrElse$0moj49b as option_mapOrElse$0moj49b, okOr$12zia2c as option_okOr$12zia2c, okOr$19jxvkb as option_okOr$19jxvkb, okOr$1j8owgb as option_okOr$1j8owgb, okOrElse$1xtou7y as option_okOrElse$1xtou7y, okOrElse$0cs4x8k as option_okOrElse$0cs4x8k, and$02hlbkj as option_and$02hlbkj, andThen$195hx6l as option_andThen$195hx6l, filter$0hpv4s6, filter$0hq86nl, or$0ar58vy as option_or$0ar58vy, orElse$12s7nhv as option_orElse$12s7nhv, orElse$1xazu5k as option_orElse$1xazu5k, xor$0x5qjg4, zip$0p00b0o, clone$0dg4ec5 as option_clone$0dg4ec5 } from "./core/option.ts";
-import { isOkAnd$1poqzjs, isErrAnd$0ecrrmy, ok$08qo4au, err$0zs6b4d, asRef$0qzh9or, map$022lpi2 as result_map$022lpi2, map$044vsgj as result_map$044vsgj, mapOr$1yz3viz as result_mapOr$1yz3viz, mapOrElse$0eu5k5b as result_mapOrElse$0eu5k5b, mapErr$12sqndm as result_mapErr$12sqndm, mapErr$16o3r40 as result_mapErr$16o3r40, inspect$1lvk7wu as result_inspect$1lvk7wu, inspectErr$0nqm52c, unwrapOrDefault$0ysbycw as result_unwrapOrDefault$0ysbycw, and$1cozx1j as result_and$1cozx1j, andThen$19hld68 as result_andThen$19hld68, or$1sapa01 as result_or$1sapa01, orElse$009jxpk as result_orElse$009jxpk, unwrapOr$137i3aj as result_unwrapOr$137i3aj, unwrapOrElse$1d4fano as result_unwrapOrElse$1d4fano, unwrapOrElse$1iet7cd as result_unwrapOrElse$1iet7cd, copied$10r3llp, clone$1mincpv as result_clone$1mincpv } from "./core/result.ts";
+import { isSomeAnd$168m6ye, isNoneOr$1f3jqv0, unwrapOr$1fr498u as option_unwrapOr$1fr498u, unwrapOrElse$1va5cjo as option_unwrapOrElse$1va5cjo, unwrapOrElse$0wd124z as option_unwrapOrElse$0wd124z, unwrapOrDefault$1exlfpa as option_unwrapOrDefault$1exlfpa, unwrapOrDefault$0w012ed as option_unwrapOrDefault$0w012ed, unwrapOrDefault$03apme8 as option_unwrapOrDefault$03apme8, map$04qeo49 as option_map$04qeo49, map$0v4858c as option_map$0v4858c, map$12kf658 as option_map$12kf658, map$0qov5v6 as option_map$0qov5v6, inspect$1lemwnq as option_inspect$1lemwnq, mapOr$0l0ox8g as option_mapOr$0l0ox8g, mapOr$0ijpfal as option_mapOr$0ijpfal, mapOr$0844e4z as option_mapOr$0844e4z, mapOrElse$12e2660 as option_mapOrElse$12e2660, okOr$0niglo2 as option_okOr$0niglo2, okOr$19jxvkb as option_okOr$19jxvkb, okOr$1j8owgb as option_okOr$1j8owgb, okOrElse$1xtou7y as option_okOrElse$1xtou7y, okOrElse$0cs4x8k as option_okOrElse$0cs4x8k, and$02hlbkj as option_and$02hlbkj, andThen$11fh6rd as option_andThen$11fh6rd, filter$1n8fcn9, filter$17oqlm6, or$0ar58vy as option_or$0ar58vy, orElse$12s7nhv as option_orElse$12s7nhv, orElse$1xazu5k as option_orElse$1xazu5k, xor$0x5qjg4, zip$13y6yu2, clone$0dg4ec5 as option_clone$0dg4ec5 } from "./core/option.ts";
+import { isOkAnd$0hr8q9h, isErrAnd$1qhg7fg, ok$08qo4au, err$0zs6b4d, asRef$0qzh9or, map$0fpliau as result_map$0fpliau, map$1pvqs6u as result_map$1pvqs6u, mapOr$1erqqrh as result_mapOr$1erqqrh, mapOrElse$1pwusf4 as result_mapOrElse$1pwusf4, mapErr$09tf5t9 as result_mapErr$09tf5t9, mapErr$07n32ap as result_mapErr$07n32ap, mapErr$0xf5z3y as result_mapErr$0xf5z3y, inspect$1owjv76 as result_inspect$1owjv76, inspectErr$0ysgk5w, unwrapOrDefault$0ysbycw as result_unwrapOrDefault$0ysbycw, and$1cozx1j as result_and$1cozx1j, andThen$1eztkev as result_andThen$1eztkev, or$1sapa01 as result_or$1sapa01, orElse$1jk2jjh as result_orElse$1jk2jjh, unwrapOr$137i3aj as result_unwrapOr$137i3aj, unwrapOrElse$1fxazfx as result_unwrapOrElse$1fxazfx, unwrapOrElse$1o2d85s as result_unwrapOrElse$1o2d85s, copied$10r3llp, clone$1mincpv as result_clone$1mincpv } from "./core/result.ts";
 
 /** Run case `kind % 4` over `data`, whose bytes pick each `Some` or `None`, `Ok` or `Err`. */
 export function combinators(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
-	const a: rs.u8 | undefined = filter$0hq86nl(rs.byteSliceFirst(data), (x: rs.u8): boolean => {
+	const _6: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const _5: rs.u8 | undefined = _6;
+	const a: rs.u8 | undefined = filter$17oqlm6(_5, (x: rs.u8): boolean => {
 		return rs.u8Rem(x, 3) !== 0;
 	});
-	const b: rs.u8 | undefined = filter$0hq86nl(rs.byteSliceGet(data, 1), (x2: rs.u8): boolean => {
+	const _9: rs.u8 | undefined = rs.byteSliceGet(data, 1);
+	const _8: rs.u8 | undefined = _9;
+	const b: rs.u8 | undefined = filter$17oqlm6(_8, (x2: rs.u8): boolean => {
 		return rs.u8Rem(x2, 5) !== 0;
 	});
-	const limit: rs.u8 = option_unwrapOr$1fr498u(rs.byteSliceGet(data, 2), 128);
+	const _12: rs.u8 | undefined = rs.byteSliceGet(data, 2);
+	const _11: rs.u8 | undefined = _12;
+	const limit: rs.u8 = option_unwrapOr$1fr498u(_11, 128);
 	const _13: rs.u8 = rs.u8Rem(kind, 4);
 	if (_13 === 0) {
 		options(a, b, limit, out);
@@ -27,143 +33,224 @@ export function combinators(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): v
 }
 
 export function options(a: rs.u8 | undefined, b: rs.u8 | undefined, limit: rs.u8, out: rs.ByteVec): void {
-	rs.byteVecPush(out, isSomeAnd$1s2u5lz(a, (x: rs.u8): boolean => {
+	const _6: (a0: rs.u8) => boolean = (x: rs.u8): boolean => {
 		rs.byteVecPush(out, 160);
 		return x > limit;
-	}) ? 1 : 0);
-	rs.byteVecPush(out, isNoneOr$0xn3i4j(b, (x2: rs.u8): boolean => {
+	};
+	const _9: rs.u8 = isSomeAnd$168m6ye(a, _6) ? 1 : 0;
+	rs.byteVecPush(out, _9);
+	const _11: (a0: rs.u8) => boolean = (x2: rs.u8): boolean => {
 		rs.byteVecPush(out, 161);
 		return x2 < limit;
-	}) ? 1 : 0);
-	rs.byteVecPush(out, option_unwrapOr$1fr498u(option_andThen$195hx6l(option_andThen$195hx6l(a, (x3: rs.u8): rs.u8 | undefined => {
-		return rs.u8CheckedAdd(x3, limit);
-	}), (x4: rs.u8): rs.u8 | undefined => {
+	};
+	const _14: rs.u8 = isNoneOr$1f3jqv0(b, _11) ? 1 : 0;
+	rs.byteVecPush(out, _14);
+	const _17: (a0: rs.u8) => rs.u8 | undefined = (x3: rs.u8): rs.u8 | undefined => {
+		const _3: rs.u8 = limit;
+		return rs.u8CheckedAdd(x3, _3);
+	};
+	const _16: rs.u8 | undefined = option_andThen$11fh6rd(a, _17);
+	const _19: (a0: rs.u8) => rs.u8 | undefined = (x4: rs.u8): rs.u8 | undefined => {
 		rs.byteVecPush(out, 162);
-		return option_map$1yjmt5m(b, (y: rs.u8): rs.u8 => {
+		const _47: rs.u8 | undefined = b;
+		const _5: (a0: rs.u8) => rs.u8 = (y: rs.u8): rs.u8 => {
 			return x4 ^ y;
-		});
-	}), 238));
-	rs.byteVecPush(out, option_mapOr$0vxw5sq(filter$0hq86nl(a, (x5: rs.u8): boolean => {
+		};
+		return option_map$0qov5v6(_47, _5);
+	};
+	const chained: rs.u8 | undefined = option_andThen$11fh6rd(_16, _19);
+	const _22: rs.u8 = option_unwrapOr$1fr498u(chained, 238);
+	rs.byteVecPush(out, _22);
+	const _24: (a0: rs.u8) => boolean = (x5: rs.u8): boolean => {
 		rs.byteVecPush(out, 163);
 		return x5 > limit;
-	}), 221, (x6: rs.u8): rs.u8 => {
+	};
+	const kept: rs.u8 | undefined = filter$17oqlm6(a, _24);
+	const _27: rs.u8 = option_mapOr$0844e4z(kept, 221, (x6: rs.u8): rs.u8 => {
 		return rs.u8Div(x6, 3);
-	}));
-	rs.byteVecPush(out, option_mapOrElse$0moj49b(option_orElse$1xazu5k(a, (): rs.u8 | undefined => {
+	});
+	rs.byteVecPush(out, _27);
+	const _29: () => rs.u8 | undefined = (): rs.u8 | undefined => {
 		rs.byteVecPush(out, 164);
 		return b;
-	}), (): rs.u8 => {
+	};
+	const either: rs.u8 | undefined = option_orElse$1xazu5k(a, _29);
+	const shown: rs.u8 = option_mapOrElse$12e2660(either, (): rs.u8 => {
 		rs.byteVecPush(out, 165);
 		return 204;
 	}, (x7: rs.u8): rs.u8 => {
 		return rs.u8WrappingAdd(x7, 3);
-	}));
-	rs.byteVecPush(out, option_unwrapOrDefault$03apme8(xor$0x5qjg4(a, b)));
-	rs.byteVecPush(out, option_unwrapOrElse$0wd124z(option_and$02hlbkj(a, b), (): rs.u8 => {
+	});
+	rs.byteVecPush(out, shown);
+	const _36: rs.u8 | undefined = xor$0x5qjg4(a, b);
+	const _35: rs.u8 = option_unwrapOrDefault$03apme8(_36);
+	rs.byteVecPush(out, _35);
+	const _38: rs.u8 | undefined = option_and$02hlbkj(a, b);
+	const both: rs.u8 = option_unwrapOrElse$0wd124z(_38, (): rs.u8 => {
 		rs.byteVecPush(out, 166);
 		return 187;
-	}));
-	rs.byteVecPush(out, option_unwrapOr$1fr498u(option_or$0ar58vy(a, b), 170));
-	rs.byteVecPush(out, option_mapOr$1h9hu6n(zip$0p00b0o(a, b), 0, (_2: [rs.u8, rs.u8]): rs.u8 => {
-		return rs.u8WrappingAdd(_2[0], _2[1]);
-	}));
-	rs.byteVecPush(out, option_inspect$1sa9a1m(a, (x9: rs.u8): undefined => {
-		rs.byteVecPush(out, x9);
-	}) !== undefined ? 1 : 0);
-	push(result_map$044vsgj(option_okOrElse$0cs4x8k(b, (): rs.u16 => {
+	});
+	rs.byteVecPush(out, both);
+	const _43: rs.u8 | undefined = option_or$0ar58vy(a, b);
+	const _42: rs.u8 = option_unwrapOr$1fr498u(_43, 170);
+	rs.byteVecPush(out, _42);
+	const _46: [rs.u8, rs.u8] | undefined = zip$13y6yu2(a, b);
+	const _45: rs.u8 = option_mapOr$0l0ox8g(_46, 0, (_2: [rs.u8, rs.u8]): rs.u8 => {
+		const x8: rs.u8 = _2[0];
+		const y2: rs.u8 = _2[1];
+		return rs.u8WrappingAdd(x8, y2);
+	});
+	rs.byteVecPush(out, _45);
+	const seen: rs.u8 | undefined = option_inspect$1lemwnq(a, (x9: rs.u8): undefined => {
+		const _37: rs.u8 = x9;
+		rs.byteVecPush(out, _37);
+	});
+	const _50: rs.u8 = seen !== undefined ? 1 : 0;
+	rs.byteVecPush(out, _50);
+	const _54: () => rs.u16 = (): rs.u16 => {
 		rs.byteVecPush(out, 167);
-		return ((limit as rs.u16) << 1) & 0xffff;
-	}), (x10: rs.u8): rs.u8 => {
+		const _410: rs.u8 = limit;
+		return ((_410 as rs.u16) << 1) & 0xffff;
+	};
+	const error: rs.Result<rs.u8, rs.u16> = option_okOrElse$0cs4x8k(b, _54);
+	const _58: (a0: rs.u8) => rs.u8 = (x10: rs.u8): rs.u8 => {
 		return x10 ^ limit;
-	}), out);
+	};
+	const _57: rs.Result<rs.u8, rs.u16> = result_map$1pvqs6u(error, _58);
+	push(_57, out);
 }
 
 export function results(a: rs.u8 | undefined, b: rs.u8 | undefined, limit: rs.u8, out: rs.ByteVec): void {
-	const r: rs.Result<rs.u8, rs.u16> = option_okOr$19jxvkb(a, rs.u16Mul(limit as rs.u16, 3));
+	const _6: rs.u16 = rs.u16Mul(limit as rs.u16, 3);
+	const r: rs.Result<rs.u8, rs.u16> = option_okOr$19jxvkb(a, _6);
 	const s: rs.Result<rs.u8, rs.u16> = option_okOrElse$0cs4x8k(b, (): rs.u16 => {
 		return 511;
 	});
-	push(result_mapErr$16o3r40(result_map$044vsgj(r, (x: rs.u8): rs.u8 => {
+	const _12: (a0: rs.u8) => rs.u8 = (x: rs.u8): rs.u8 => {
 		rs.byteVecPush(out, 177);
-		return rs.u8WrappingAdd(x, limit);
-	}), (e: rs.u16): rs.u16 => {
+		const _4: rs.u8 = limit;
+		return rs.u8WrappingAdd(x, _4);
+	};
+	const _11: rs.Result<rs.u8, rs.u16> = result_map$1pvqs6u(r, _12);
+	const mapped: rs.Result<rs.u8, rs.u16> = result_mapErr$0xf5z3y(_11, (e: rs.u16): rs.u16 => {
 		rs.byteVecPush(out, 178);
 		return rs.u16WrappingAdd(e, 1);
-	}), out);
-	push(result_orElse$009jxpk(result_andThen$19hld68(r, (x2: rs.u8): rs.Result<rs.u8, rs.u16> => {
-		return option_okOr$19jxvkb(rs.u8CheckedMul(x2, limit), 7);
-	}), (e2: rs.u16): rs.Result<rs.u8, rs.u16> => {
+	});
+	push(mapped, out);
+	const _18: (a0: rs.u8) => rs.Result<rs.u8, rs.u16> = (x2: rs.u8): rs.Result<rs.u8, rs.u16> => {
+		const _42: rs.u8 = limit;
+		const _3: rs.u8 | undefined = rs.u8CheckedMul(x2, _42);
+		return option_okOr$19jxvkb(_3, 7);
+	};
+	const _17: rs.Result<rs.u8, rs.u16> = result_andThen$1eztkev(r, _18);
+	const chained: rs.Result<rs.u8, rs.u16> = result_orElse$1jk2jjh(_17, (e2: rs.u16): rs.Result<rs.u8, rs.u16> => {
 		rs.byteVecPush(out, 179);
 		if (rs.u16Rem(e2, 2) === 0) {
 			return rs.Ok(1);
 		}
 		return rs.Err(e2);
-	}), out);
-	rs.byteVecPush(out, isOkAnd$1poqzjs(r, (v: rs.u8): boolean => {
+	});
+	push(chained, out);
+	const _23: rs.u8 = isOkAnd$0hr8q9h(r, (v: rs.u8): boolean => {
 		return v > 3;
-	}) ? 1 : 0);
-	rs.byteVecPush(out, isErrAnd$0ecrrmy(s, (e3: rs.u16): boolean => {
+	}) ? 1 : 0;
+	rs.byteVecPush(out, _23);
+	const _28: rs.u8 = isErrAnd$1qhg7fg(s, (e3: rs.u16): boolean => {
 		rs.byteVecPush(out, 180);
 		return e3 > 256;
-	}) ? 1 : 0);
-	rs.byteVecPush(out, result_mapOr$1yz3viz(r, 17, (v2: rs.u8): rs.u8 => {
+	}) ? 1 : 0;
+	rs.byteVecPush(out, _28);
+	const _30: rs.u8 = result_mapOr$1erqqrh(r, 17, (v2: rs.u8): rs.u8 => {
 		return rs.u8Div(v2, 2);
-	}));
-	rs.byteVecPush(out, result_mapOrElse$0eu5k5b(s, (e4: rs.u16): rs.u8 => {
+	});
+	rs.byteVecPush(out, _30);
+	const _32: rs.u8 = result_mapOrElse$1pwusf4(s, (e4: rs.u16): rs.u8 => {
 		return e4 & 0xff;
 	}, (v3: rs.u8): rs.u8 => {
 		return v3 ^ 85;
-	}));
-	rs.byteVecPush(out, option_unwrapOr$1fr498u(ok$08qo4au(r), 0));
-	rs.byteVecPush(out, option_mapOr$031uhqp(err$0zs6b4d(s), 0, (e5: rs.u16): rs.u8 => {
+	});
+	rs.byteVecPush(out, _32);
+	const _35: rs.u8 | undefined = ok$08qo4au(r);
+	const _34: rs.u8 = option_unwrapOr$1fr498u(_35, 0);
+	rs.byteVecPush(out, _34);
+	const _38: rs.u16 | undefined = err$0zs6b4d(s);
+	const _37: rs.u8 = option_mapOr$0ijpfal(_38, 0, (e5: rs.u16): rs.u8 => {
 		return (e5 >> 8) & 0xff;
-	}));
-	rs.byteVecPush(out, result_unwrapOrDefault$0ysbycw(result_and$1cozx1j(r, s)));
-	rs.byteVecPush(out, result_unwrapOrElse$1d4fano(result_or$1sapa01(r, s), (e6: rs.u16): rs.u8 => {
+	});
+	rs.byteVecPush(out, _37);
+	const _41: rs.Result<rs.u8, rs.u16> = result_and$1cozx1j(r, s);
+	const _40: rs.u8 = result_unwrapOrDefault$0ysbycw(_41);
+	rs.byteVecPush(out, _40);
+	const _44: rs.Result<rs.u8, rs.u16> = result_or$1sapa01(r, s);
+	const _43: rs.u8 = result_unwrapOrElse$1fxazfx(_44, (e6: rs.u16): rs.u8 => {
 		return e6 & 0xff;
-	}));
-	rs.byteVecPush(out, inspectErr$0nqm52c(result_inspect$1lvk7wu(s, (v4: rs.u8): undefined => {
-		rs.byteVecPush(out, v4);
-	}), (e7: rs.u16): undefined => {
-		rs.byteVecPush(out, e7 & 0xff);
-	}).ok ? 1 : 0);
-	rs.byteVecPush(out, result_unwrapOr$137i3aj(copied$10r3llp(result_mapErr$16o3r40(asRef$0qzh9or(r), (e8: rs.u16): rs.u16 => {
+	});
+	rs.byteVecPush(out, _43);
+	const _46: rs.Result<rs.u8, rs.u16> = result_inspect$1owjv76(s, (v4: rs.u8): undefined => {
+		const _39: rs.u8 = v4;
+		rs.byteVecPush(out, _39);
+	});
+	const inspected: rs.Result<rs.u8, rs.u16> = inspectErr$0ysgk5w(_46, (e7: rs.u16): undefined => {
+		const _310: rs.u8 = e7 & 0xff;
+		rs.byteVecPush(out, _310);
+	});
+	const _50: rs.u8 = inspected.ok ? 1 : 0;
+	rs.byteVecPush(out, _50);
+	const _54: rs.Result<rs.u8, rs.u16> = asRef$0qzh9or(r);
+	const byRef: rs.Result<rs.u8, rs.u16> = result_mapErr$07n32ap(_54, (e8: rs.u16): rs.u16 => {
 		return e8;
-	})), 34));
+	});
+	const _58: rs.Result<rs.u8, rs.u16> = copied$10r3llp(byRef);
+	const _57: rs.u8 = result_unwrapOr$137i3aj(_58, 34);
+	rs.byteVecPush(out, _57);
 }
 
 /** Values JS shares where Rust clones or moves them. */
 export function owned(a: rs.u8 | undefined, b: rs.u8 | undefined, out: rs.ByteVec): void {
+	const copy: rs.Place<rs.Result<rs.ByteVec, rs.String>> = { v: undefined as never };
 	let matched!: rs.Result<rs.u32[], rs.u16>;
-	const s: rs.String | undefined = option_map$0n6ziv9(a, (x2: rs.u8): rs.String => {
+	const s: rs.String | undefined = option_map$04qeo49(a, (x2: rs.u8): rs.String => {
 		return rs.fmtToString((f: rs.Formatter) => rs.u8Display(x2, f), 0);
 	});
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(option_unwrapOrDefault$1exlfpa(filter$0hpv4s6(option_clone$0dg4ec5(s), (s2: rs.String): boolean => {
+	const _6: rs.String | undefined = option_clone$0dg4ec5(s);
+	const kept: rs.String | undefined = filter$1n8fcn9(_6, (s2: rs.String): boolean => {
 		return s2.len > 1;
-	})).v));
+	});
+	const _11: rs.String = option_unwrapOrDefault$1exlfpa(kept);
+	const _9: rs.ByteSlice = rs.stringAsBytes(_11.v);
+	rs.byteVecExtendFromSlice(out, _9);
 	rs.byteVecPush(out, 124);
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(option_unwrapOrElse$1va5cjo(option_orElse$12s7nhv(s, (): rs.String | undefined => {
-		return option_map$0n6ziv9(b, (y2: rs.u8): rs.String => {
+	const _14: () => rs.String | undefined = (): rs.String | undefined => {
+		const _2: rs.u8 | undefined = b;
+		return option_map$04qeo49(_2, (y2: rs.u8): rs.String => {
 			return rs.fmtToString((f: rs.Formatter) => rs.u8Display(y2, f), 0);
 		});
-	}), (): rs.String => {
+	};
+	const other: rs.String | undefined = option_orElse$12s7nhv(s, _14);
+	const _19: rs.String = option_unwrapOrElse$1va5cjo(other, (): rs.String => {
 		return rs.stringFrom("-");
-	}).v));
+	});
+	const _17: rs.ByteSlice = rs.stringAsBytes(_19.v);
+	rs.byteVecExtendFromSlice(out, _17);
 	rs.byteVecPush(out, 124);
-	const v: rs.Result<rs.ByteVec, rs.String> = option_okOrElse$1xtou7y(option_map$1px2rk4(a, (x3: rs.u8): rs.ByteVec => {
+	const _22: rs.ByteVec | undefined = option_map$0v4858c(a, (x3: rs.u8): rs.ByteVec => {
 		return rs.byteVecOf(x3, 2);
-	}), (): rs.String => {
+	});
+	const v: rs.Result<rs.ByteVec, rs.String> = option_okOrElse$1xtou7y(_22, (): rs.String => {
 		return rs.stringFrom("none");
 	});
-	const copy: rs.Result<rs.ByteVec, rs.String> = result_clone$1mincpv(v);
-	if (copy.ok) {
-		rs.byteVecPush(copy.value, 7);
+	copy.v = result_clone$1mincpv(v);
+	if (copy.v.ok) {
+		rs.byteVecPush(copy.v.value, 7);
 	}
-	const grown: rs.Result<rs.ByteVec, rs.String> = result_map$022lpi2(result_clone$1mincpv(v), (v3: rs.ByteVec): rs.ByteVec => {
+	const _30: rs.Result<rs.ByteVec, rs.String> = result_clone$1mincpv(v);
+	const grown: rs.Result<rs.ByteVec, rs.String> = result_map$0fpliau(_30, (v3: rs.ByteVec): rs.ByteVec => {
 		rs.byteVecPush(v3, 9);
 		return v3;
 	});
-	const iter: rs.Iter<rs.Result<rs.ByteVec, rs.String>> = rs.iterSlice([v, copy, grown]);
+	const _34: rs.Result<rs.ByteVec, rs.String> = copy.v;
+	const _33: rs.Result<rs.ByteVec, rs.String>[] = [v, _34, grown];
+	const iter: rs.Iter<rs.Result<rs.ByteVec, rs.String>> = rs.iterSlice(_33);
 	while (true) {
 		const _36: rs.Result<rs.ByteVec, rs.String> | rs.Done = iter.next();
 		if (_36 === rs.DONE) {
@@ -171,94 +258,100 @@ export function owned(a: rs.u8 | undefined, b: rs.u8 | undefined, out: rs.ByteVe
 		}
 		const r: rs.Result<rs.ByteVec, rs.String> = _36;
 		if (r.ok) {
-			rs.byteVecExtendFromSlice(out, rs.byteVecSlice(r.value));
+			const v2: rs.ByteVec = r.value;
+			const _43: rs.ByteSlice = rs.byteVecSlice(v2);
+			rs.byteVecExtendFromSlice(out, _43);
 		} else {
-			rs.byteVecExtendFromSlice(out, rs.stringAsBytes(r.error.v));
+			const e: rs.String = r.error;
+			const _46: rs.ByteSlice = rs.stringAsBytes(e.v);
+			rs.byteVecExtendFromSlice(out, _46);
 		}
 		rs.byteVecPush(out, 124);
 	}
-	rs.byteVecPush(out, option_unwrapOrDefault$0w012ed(option_map$1px2rk4(filter$0hq86nl(b, (y3: rs.u8): boolean => {
+	const _50: rs.u8 | undefined = filter$17oqlm6(b, (y3: rs.u8): boolean => {
 		return rs.u8Rem(y3, 2) === 0;
-	}), (y4: rs.u8): rs.ByteVec => {
+	});
+	const empty: rs.ByteVec | undefined = option_map$0v4858c(_50, (y4: rs.u8): rs.ByteVec => {
 		return rs.byteVecFrom(Uint8Array.of(y4));
-	})).length & 0xff);
-	const pair: rs.Result<rs.u32[], rs.u8> = option_okOr$12zia2c(option_map$1ek423e(a, (x4: rs.u8): rs.u32[] => {
+	});
+	const _55: rs.ByteVec = option_unwrapOrDefault$0w012ed(empty);
+	const _52: rs.u8 = _55.length & 0xff;
+	rs.byteVecPush(out, _52);
+	const _57: rs.u32[] | undefined = option_map$12kf658(a, (x4: rs.u8): rs.u32[] => {
 		return [x4 as rs.u32, 2];
-	}), 3);
-	const wide: rs.Result<rs.u32[], rs.u16> = copy$Result_array2_u32_u16(result_mapErr$12sqndm(pair, (a0: rs.u8): rs.u16 => {
+	});
+	const pair: rs.Result<rs.u32[], rs.u8> = option_okOr$0niglo2(_57, 3);
+	const wide: rs.Result<rs.u32[], rs.u16> = copy$Result_array2_u32_u16(result_mapErr$09tf5t9(pair, (a0: rs.u8): rs.u16 => {
 		return a0 as rs.u16;
 	}));
 	if (wide.ok) {
 		const p: rs.Slice<rs.u32> = rs.sliceFrom(wide.value);
-		p.data[p.start] = 9;
+		p.data[p.start + 0] = 9;
 	}
 	if (pair.ok) {
-		matched = rs.Ok(copy$array_u32(pair.value));
+		matched = rs.Ok(copy$array_u32(copy$array_u32(pair.value)));
 	} else {
-		matched = rs.Err(pair.error as rs.u16);
+		const e2: rs.u8 = pair.error;
+		matched = rs.Err(e2 as rs.u16);
 	}
 	if (matched.ok) {
 		const p3: rs.Slice<rs.u32> = rs.sliceFrom(matched.value);
 		p3.data[p3.start + 1] = 8;
 	}
-	const iter2: rs.Iter<rs.Result<rs.u32[], rs.u16>> = rs.iterSlice([copy$Result_array2_u32_u16(result_mapErr$12sqndm(pair, (a02: rs.u8): rs.u16 => {
+	const _73: rs.Result<rs.u32[], rs.u16>[] = [copy$Result_array2_u32_u16(result_mapErr$09tf5t9(pair, (a02: rs.u8): rs.u16 => {
 		return a02 as rs.u16;
-	})), copy$Result_array2_u32_u16(wide), copy$Result_array2_u32_u16(matched)]);
+	})), copy$Result_array2_u32_u16(wide), copy$Result_array2_u32_u16(matched)];
+	const iter2: rs.Iter<rs.Result<rs.u32[], rs.u16>> = rs.iterSlice(_73);
 	while (true) {
 		const _79: rs.Result<rs.u32[], rs.u16> | rs.Done = iter2.next();
 		if (_79 === rs.DONE) {
 			break;
 		}
-		const r2: rs.Result<rs.u32[], rs.u16> = _79;
+		const r2: rs.Result<rs.u32[], rs.u16> = copy$Result_array2_u32_u16(_79);
 		if (r2.ok) {
-			const dst = out;
-			const byte = r2.value[0] & 0xff;
-			const byte2 = r2.value[1] & 0xff;
-			rs.byteVecReserve(dst, 2 as rs.usize);
-			const pos = dst.length;
-			dst.data[pos + 0] = byte;
-			dst.data[pos + 1] = byte2;
-			dst.length = dst.length + 2;
+			const x: rs.u32 = r2.value[0];
+			const y: rs.u32 = r2.value[1];
+			const _86: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(x & 0xff, y & 0xff));
+			rs.byteVecExtendFromSlice(out, _86);
 		} else {
-			rs.byteVecPush(out, r2.error & 0xff);
+			const _92: rs.u8 = r2.error & 0xff;
+			rs.byteVecPush(out, _92);
 		}
 	}
 }
 
 /** A panic inside a closure std calls. */
 export function panics(a: rs.u8 | undefined, b: rs.u8 | undefined, limit: rs.u8, out: rs.ByteVec): void {
-	rs.byteVecPush(out, option_unwrapOr$1fr498u(option_andThen$195hx6l(a, (x: rs.u8): rs.u8 | undefined => {
+	const _6: (a0: rs.u8) => rs.u8 | undefined = (x: rs.u8): rs.u8 | undefined => {
 		if (!(x === limit)) {
 			return b;
 		}
-		rs.panicFmt(["closure saw ", (f: rs.Formatter) => rs.u8Display(x, f)]);
-	}), 1));
-	rs.byteVecPush(out, result_unwrapOrElse$1iet7cd(option_okOr$1j8owgb(b, limit), (e: rs.u8): rs.u8 => {
+		const args3 = [(f: rs.Formatter) => rs.u8Display(x, f)];
+		rs.panicFmt(["closure saw ", args3[0]]);
+	};
+	const v: rs.u8 | undefined = option_andThen$11fh6rd(a, _6);
+	const _10: rs.u8 = option_unwrapOr$1fr498u(v, 1);
+	rs.byteVecPush(out, _10);
+	const r: rs.Result<rs.u8, rs.u8> = option_okOr$1j8owgb(b, limit);
+	const w: rs.u8 = result_unwrapOrElse$1o2d85s(r, (e: rs.u8): rs.u8 => {
 		if (rs.u8Rem(e, 4) === 0) {
-			rs.panicFmt(["error ", (f: rs.Formatter) => rs.u8Display(e, f)]);
+			const args6 = [(f: rs.Formatter) => rs.u8Display(e, f)];
+			rs.panicFmt(["error ", args6[0]]);
 		} else {
 			return e;
 		}
-	}));
+	});
+	rs.byteVecPush(out, w);
 }
 
 export function push(r: rs.Result<rs.u8, rs.u16>, out: rs.ByteVec): void {
 	if (r.ok) {
-		const dst = out;
-		const byte = r.value;
-		rs.byteVecReserve(dst, 2 as rs.usize);
-		const pos = dst.length;
-		dst.data[pos + 0] = 1;
-		dst.data[pos + 1] = byte;
-		dst.length = dst.length + 2;
+		const _5: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(1, r.value));
+		rs.byteVecExtendFromSlice(out, _5);
 	} else {
-		const dst2 = out;
-		const word = r.error;
-		rs.byteVecReserve(dst2, 2 as rs.usize);
-		const pos2 = dst2.length;
-		dst2.data[pos2 + 0] = (word >>> 8) & 255;
-		dst2.data[pos2 + 1] = word & 255;
-		dst2.length = dst2.length + 2;
+		const e: rs.u16 = r.error;
+		const _9: rs.ByteSlice = rs.byteSliceFrom(rs.u16ToBeBytes(e));
+		rs.byteVecExtendFromSlice(out, _9);
 	}
 }
 

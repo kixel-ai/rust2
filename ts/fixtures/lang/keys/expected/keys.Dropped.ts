@@ -23,12 +23,15 @@ export function live(self: Dropped): boolean {
 }
 
 export function clone$Clone(self: Dropped): Dropped {
-	return new Dropped(rs.u8WrappingAdd(self._0, 16), self._1);
+	const _3: rs.u8 = self._0;
+	return new Dropped(rs.u8WrappingAdd(_3, 16), self._1);
 }
 
 export function drop$ops_Drop(self: Dropped): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self._1);
-	rs.byteVecPush(_5.value, self._0);
+	const _7: rs.RefCell<rs.ByteVec> = self._1;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_7);
+	const _6: rs.u8 = self._0;
+	rs.byteVecPush(_5.value, _6);
 	rs.refMutRelease(_5);
 }
 

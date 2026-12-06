@@ -6,48 +6,82 @@ import * as rs from "./rs.ts";
 export function against$u16(out: rs.ByteVec): void {
 	let _255!: rs.u8;
 	let _259!: rs.u8;
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([true, false, false, true, false, true], (a0: boolean): rs.u8 => {
+	const _5: boolean = true;
+	const _7: boolean = false;
+	const _9: boolean = false;
+	const _11: boolean = true;
+	const _13: boolean = false;
+	const _4: boolean[] = [_5, _7, _9, _11, _13, true];
+	const _3: Uint8Array = rs.bytesMap(_4, (a0: boolean): rs.u8 => {
 		return a0 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([true, false, false, true, false, true], (a02: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_3), undefined, true);
+	const _21: rs.usize = 2;
+	const _20: boolean = _21 === 2;
+	const _24: rs.usize = 2;
+	const _23: boolean = _24 !== 2;
+	const _27: rs.usize = 2;
+	const _26: boolean = _27 < 2;
+	const _30: rs.usize = 2;
+	const _29: boolean = _30 <= 2;
+	const _33: rs.usize = 2;
+	const _32: boolean = _33 > 2;
+	const _36: rs.usize = 2;
+	const _19: boolean[] = [_20, _23, _26, _29, _32, _36 >= 2];
+	const _18: Uint8Array = rs.bytesMap(_19, (a02: boolean): rs.u8 => {
 		return a02 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([true, false, false, true, false, true], (a03: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_18), undefined, true);
+	const _39: Uint8Array = rs.bytesMap([true, false, false, true, false, true], (a03: boolean): rs.u8 => {
 		return a03 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([true, false, false, true, false, true], (a04: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_39), undefined, true);
+	const _48: Uint8Array = rs.bytesMap([true, false, false, true, false, true], (a04: boolean): rs.u8 => {
 		return a04 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([true, false, rs.u64Lt(2, 2), rs.u64Le(2, 2), rs.u64Gt(2, 2), rs.u64Ge(2, 2)], (a05: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_48), undefined, true);
+	const _57: Uint8Array = rs.bytesMap([true, false, rs.u64Lt(2, 2), rs.u64Le(2, 2), rs.u64Gt(2, 2), rs.u64Ge(2, 2)], (a05: boolean): rs.u8 => {
 		return a05 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([true, false, rs.i128Lt(0, 0), rs.i128Le(0, 0), rs.i128Gt(0, 0), rs.i128Ge(0, 0)], (a06: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_57), undefined, true);
+	const _66: Uint8Array = rs.bytesMap([true, false, rs.i128Lt(0, 0), rs.i128Le(0, 0), rs.i128Gt(0, 0), rs.i128Ge(0, 0)], (a06: boolean): rs.u8 => {
 		return a06 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([true, false, false, true, false, true], (a07: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_66), undefined, true);
+	const _75: Uint8Array = rs.bytesMap([true, false, false, true, false, true], (a07: boolean): rs.u8 => {
 		return a07 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([true, false, false, true, false, true], (a08: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_75), undefined, true);
+	const _84: Uint8Array = rs.bytesMap([true, false, false, true, false, true], (a08: boolean): rs.u8 => {
 		return a08 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([true, false, false, true, false, true], (a09: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_84), undefined, true);
+	const _93: Uint8Array = rs.bytesMap([true, false, false, true, false, true], (a09: boolean): rs.u8 => {
 		return a09 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([true, false, false, true, false, true], (a010: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_93), undefined, true);
+	const _102: Uint8Array = rs.bytesMap([true, false, false, true, false, true], (a010: boolean): rs.u8 => {
 		return a010 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([true, false, false, true, false, true], (a011: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_102), undefined, true);
+	const _111: Uint8Array = rs.bytesMap([true, false, false, true, false, true], (a011: boolean): rs.u8 => {
 		return a011 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([(2 as rs.char) === 2 as rs.char, (2 as rs.char) !== 2 as rs.char, (2 as rs.char) < (2 as rs.char), (2 as rs.char) <= (2 as rs.char), (2 as rs.char) > (2 as rs.char), (2 as rs.char) >= (2 as rs.char)], (a012: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_111), undefined, true);
+	const _132: Uint8Array = rs.bytesMap([(2 as rs.char) === 2 as rs.char, (2 as rs.char) !== 2 as rs.char, (2 as rs.char) < (2 as rs.char), (2 as rs.char) <= (2 as rs.char), (2 as rs.char) > (2 as rs.char), (2 as rs.char) >= (2 as rs.char)], (a012: boolean): rs.u8 => {
 		return a012 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([true, false, false, true, false, true], (a013: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_132), undefined, true);
+	const _154: boolean[] = [true, false, false, true, false, true];
+	const _153: Uint8Array = rs.bytesMap(_154, (a013: boolean): rs.u8 => {
 		return a013 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([true, false, false, true, false, true], (a014: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_153), undefined, true);
+	const _187: boolean[] = [true, false, false, true, false, true];
+	const _186: Uint8Array = rs.bytesMap(_187, (a014: boolean): rs.u8 => {
 		return a014 ? 1 : 0;
-	})), undefined, true);
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_186), undefined, true);
 	if (false) {
 		_255 = 0;
 	} else {
@@ -66,48 +100,82 @@ export function against$u16(out: rs.ByteVec): void {
 export function against$u64(out: rs.ByteVec): void {
 	let _255!: rs.u8;
 	let _259!: rs.u8;
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, false, false, true, true], (a0: boolean): rs.u8 => {
+	const _5: boolean = false;
+	const _7: boolean = true;
+	const _9: boolean = false;
+	const _11: boolean = false;
+	const _13: boolean = true;
+	const _4: boolean[] = [_5, _7, _9, _11, _13, true];
+	const _3: Uint8Array = rs.bytesMap(_4, (a0: boolean): rs.u8 => {
 		return a0 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, false, false, true, true], (a02: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_3), undefined, true);
+	const _21: rs.usize = 8;
+	const _20: boolean = _21 === 2;
+	const _24: rs.usize = 8;
+	const _23: boolean = _24 !== 2;
+	const _27: rs.usize = 8;
+	const _26: boolean = _27 < 2;
+	const _30: rs.usize = 8;
+	const _29: boolean = _30 <= 2;
+	const _33: rs.usize = 8;
+	const _32: boolean = _33 > 2;
+	const _36: rs.usize = 8;
+	const _19: boolean[] = [_20, _23, _26, _29, _32, _36 >= 2];
+	const _18: Uint8Array = rs.bytesMap(_19, (a02: boolean): rs.u8 => {
 		return a02 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, false, false, true, true], (a03: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_18), undefined, true);
+	const _39: Uint8Array = rs.bytesMap([false, true, false, false, true, true], (a03: boolean): rs.u8 => {
 		return a03 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, false, false, true, true], (a04: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_39), undefined, true);
+	const _48: Uint8Array = rs.bytesMap([false, true, false, false, true, true], (a04: boolean): rs.u8 => {
 		return a04 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, rs.u64Lt(3, 2), rs.u64Le(3, 2), rs.u64Gt(3, 2), rs.u64Ge(3, 2)], (a05: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_48), undefined, true);
+	const _57: Uint8Array = rs.bytesMap([false, true, rs.u64Lt(3, 2), rs.u64Le(3, 2), rs.u64Gt(3, 2), rs.u64Ge(3, 2)], (a05: boolean): rs.u8 => {
 		return a05 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, rs.i128Lt(1, 0), rs.i128Le(1, 0), rs.i128Gt(1, 0), rs.i128Ge(1, 0)], (a06: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_57), undefined, true);
+	const _66: Uint8Array = rs.bytesMap([false, true, rs.i128Lt(1, 0), rs.i128Le(1, 0), rs.i128Gt(1, 0), rs.i128Ge(1, 0)], (a06: boolean): rs.u8 => {
 		return a06 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([true, false, false, true, false, true], (a07: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_66), undefined, true);
+	const _75: Uint8Array = rs.bytesMap([true, false, false, true, false, true], (a07: boolean): rs.u8 => {
 		return a07 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, false, false, true, true], (a08: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_75), undefined, true);
+	const _84: Uint8Array = rs.bytesMap([false, true, false, false, true, true], (a08: boolean): rs.u8 => {
 		return a08 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, false, false, true, true], (a09: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_84), undefined, true);
+	const _93: Uint8Array = rs.bytesMap([false, true, false, false, true, true], (a09: boolean): rs.u8 => {
 		return a09 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, false, false, true, true], (a010: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_93), undefined, true);
+	const _102: Uint8Array = rs.bytesMap([false, true, false, false, true, true], (a010: boolean): rs.u8 => {
 		return a010 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, false, false, true, true], (a011: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_102), undefined, true);
+	const _111: Uint8Array = rs.bytesMap([false, true, false, false, true, true], (a011: boolean): rs.u8 => {
 		return a011 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([(3 as rs.char) === 2 as rs.char, (3 as rs.char) !== 2 as rs.char, (3 as rs.char) < (2 as rs.char), (3 as rs.char) <= (2 as rs.char), (3 as rs.char) > (2 as rs.char), (3 as rs.char) >= (2 as rs.char)], (a012: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_111), undefined, true);
+	const _132: Uint8Array = rs.bytesMap([(3 as rs.char) === 2 as rs.char, (3 as rs.char) !== 2 as rs.char, (3 as rs.char) < (2 as rs.char), (3 as rs.char) <= (2 as rs.char), (3 as rs.char) > (2 as rs.char), (3 as rs.char) >= (2 as rs.char)], (a012: boolean): rs.u8 => {
 		return a012 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([true, false, false, true, false, true], (a013: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_132), undefined, true);
+	const _154: boolean[] = [true, false, false, true, false, true];
+	const _153: Uint8Array = rs.bytesMap(_154, (a013: boolean): rs.u8 => {
 		return a013 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, true, true, false, false], (a014: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_153), undefined, true);
+	const _187: boolean[] = [false, true, true, true, false, false];
+	const _186: Uint8Array = rs.bytesMap(_187, (a014: boolean): rs.u8 => {
 		return a014 ? 1 : 0;
-	})), undefined, true);
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_186), undefined, true);
 	if (true) {
 		_255 = 0;
 	} else {
@@ -126,48 +194,82 @@ export function against$u64(out: rs.ByteVec): void {
 export function against$u8(out: rs.ByteVec): void {
 	let _255!: rs.u8;
 	let _259!: rs.u8;
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, true, true, false, false], (a0: boolean): rs.u8 => {
+	const _5: boolean = false;
+	const _7: boolean = true;
+	const _9: boolean = true;
+	const _11: boolean = true;
+	const _13: boolean = false;
+	const _4: boolean[] = [_5, _7, _9, _11, _13, false];
+	const _3: Uint8Array = rs.bytesMap(_4, (a0: boolean): rs.u8 => {
 		return a0 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, true, true, false, false], (a02: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_3), undefined, true);
+	const _21: rs.usize = 1;
+	const _20: boolean = _21 === 2;
+	const _24: rs.usize = 1;
+	const _23: boolean = _24 !== 2;
+	const _27: rs.usize = 1;
+	const _26: boolean = _27 < 2;
+	const _30: rs.usize = 1;
+	const _29: boolean = _30 <= 2;
+	const _33: rs.usize = 1;
+	const _32: boolean = _33 > 2;
+	const _36: rs.usize = 1;
+	const _19: boolean[] = [_20, _23, _26, _29, _32, _36 >= 2];
+	const _18: Uint8Array = rs.bytesMap(_19, (a02: boolean): rs.u8 => {
 		return a02 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, true, true, false, false], (a03: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_18), undefined, true);
+	const _39: Uint8Array = rs.bytesMap([false, true, true, true, false, false], (a03: boolean): rs.u8 => {
 		return a03 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, true, true, false, false], (a04: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_39), undefined, true);
+	const _48: Uint8Array = rs.bytesMap([false, true, true, true, false, false], (a04: boolean): rs.u8 => {
 		return a04 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, rs.u64Lt(1, 2), rs.u64Le(1, 2), rs.u64Gt(1, 2), rs.u64Ge(1, 2)], (a05: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_48), undefined, true);
+	const _57: Uint8Array = rs.bytesMap([false, true, rs.u64Lt(1, 2), rs.u64Le(1, 2), rs.u64Gt(1, 2), rs.u64Ge(1, 2)], (a05: boolean): rs.u8 => {
 		return a05 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, rs.i128Lt(-1, 0), rs.i128Le(-1, 0), rs.i128Gt(-1, 0), rs.i128Ge(-1, 0)], (a06: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_57), undefined, true);
+	const _66: Uint8Array = rs.bytesMap([false, true, rs.i128Lt(-1, 0), rs.i128Le(-1, 0), rs.i128Gt(-1, 0), rs.i128Ge(-1, 0)], (a06: boolean): rs.u8 => {
 		return a06 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, true, true, false, false], (a07: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_66), undefined, true);
+	const _75: Uint8Array = rs.bytesMap([false, true, true, true, false, false], (a07: boolean): rs.u8 => {
 		return a07 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, true, true, false, false], (a08: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_75), undefined, true);
+	const _84: Uint8Array = rs.bytesMap([false, true, true, true, false, false], (a08: boolean): rs.u8 => {
 		return a08 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, true, true, false, false], (a09: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_84), undefined, true);
+	const _93: Uint8Array = rs.bytesMap([false, true, true, true, false, false], (a09: boolean): rs.u8 => {
 		return a09 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, true, true, false, false], (a010: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_93), undefined, true);
+	const _102: Uint8Array = rs.bytesMap([false, true, true, true, false, false], (a010: boolean): rs.u8 => {
 		return a010 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, true, true, false, false], (a011: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_102), undefined, true);
+	const _111: Uint8Array = rs.bytesMap([false, true, true, true, false, false], (a011: boolean): rs.u8 => {
 		return a011 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([(1 as rs.char) === 2 as rs.char, (1 as rs.char) !== 2 as rs.char, (1 as rs.char) < (2 as rs.char), (1 as rs.char) <= (2 as rs.char), (1 as rs.char) > (2 as rs.char), (1 as rs.char) >= (2 as rs.char)], (a012: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_111), undefined, true);
+	const _132: Uint8Array = rs.bytesMap([(1 as rs.char) === 2 as rs.char, (1 as rs.char) !== 2 as rs.char, (1 as rs.char) < (2 as rs.char), (1 as rs.char) <= (2 as rs.char), (1 as rs.char) > (2 as rs.char), (1 as rs.char) >= (2 as rs.char)], (a012: boolean): rs.u8 => {
 		return a012 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, true, true, false, false], (a013: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_132), undefined, true);
+	const _154: boolean[] = [false, true, true, true, false, false];
+	const _153: Uint8Array = rs.bytesMap(_154, (a013: boolean): rs.u8 => {
 		return a013 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, true, true, false, false], (a014: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_153), undefined, true);
+	const _187: boolean[] = [false, true, true, true, false, false];
+	const _186: Uint8Array = rs.bytesMap(_187, (a014: boolean): rs.u8 => {
 		return a014 ? 1 : 0;
-	})), undefined, true);
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_186), undefined, true);
 	if (true) {
 		_255 = 0;
 	} else {
@@ -186,48 +288,82 @@ export function against$u8(out: rs.ByteVec): void {
 export function against$unit(out: rs.ByteVec): void {
 	let _255!: rs.u8;
 	let _259!: rs.u8;
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, true, true, false, false], (a0: boolean): rs.u8 => {
+	const _5: boolean = false;
+	const _7: boolean = true;
+	const _9: boolean = true;
+	const _11: boolean = true;
+	const _13: boolean = false;
+	const _4: boolean[] = [_5, _7, _9, _11, _13, false];
+	const _3: Uint8Array = rs.bytesMap(_4, (a0: boolean): rs.u8 => {
 		return a0 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, true, true, false, false], (a02: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_3), undefined, true);
+	const _21: rs.usize = 0;
+	const _20: boolean = _21 === 2;
+	const _24: rs.usize = 0;
+	const _23: boolean = _24 !== 2;
+	const _27: rs.usize = 0;
+	const _26: boolean = _27 < 2;
+	const _30: rs.usize = 0;
+	const _29: boolean = _30 <= 2;
+	const _33: rs.usize = 0;
+	const _32: boolean = _33 > 2;
+	const _36: rs.usize = 0;
+	const _19: boolean[] = [_20, _23, _26, _29, _32, _36 >= 2];
+	const _18: Uint8Array = rs.bytesMap(_19, (a02: boolean): rs.u8 => {
 		return a02 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, false, false, true, true], (a03: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_18), undefined, true);
+	const _39: Uint8Array = rs.bytesMap([false, true, false, false, true, true], (a03: boolean): rs.u8 => {
 		return a03 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, true, true, false, false], (a04: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_39), undefined, true);
+	const _48: Uint8Array = rs.bytesMap([false, true, true, true, false, false], (a04: boolean): rs.u8 => {
 		return a04 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64) === 2, ({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64) !== 2, rs.u64Lt({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64, 2), rs.u64Le({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64, 2), rs.u64Gt({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64, 2), rs.u64Ge({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64, 2)], (a05: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_48), undefined, true);
+	const _57: Uint8Array = rs.bytesMap([({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64) === 2, ({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64) !== 2, rs.u64Lt({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64, 2), rs.u64Le({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64, 2), rs.u64Gt({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64, 2), rs.u64Ge({ hi: 0xffffffff, lo: 0xffffffff } as rs.u64, 2)], (a05: boolean): rs.u8 => {
 		return a05 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([({ hi: 0x7fffffff, w2: 0xffffffff, w1: 0xffffffff, lo: 0xffffffff } as rs.i128) === 0, ({ hi: 0x7fffffff, w2: 0xffffffff, w1: 0xffffffff, lo: 0xffffffff } as rs.i128) !== 0, rs.i128Lt({ hi: 0x7fffffff, w2: 0xffffffff, w1: 0xffffffff, lo: 0xffffffff } as rs.i128, 0), rs.i128Le({ hi: 0x7fffffff, w2: 0xffffffff, w1: 0xffffffff, lo: 0xffffffff } as rs.i128, 0), rs.i128Gt({ hi: 0x7fffffff, w2: 0xffffffff, w1: 0xffffffff, lo: 0xffffffff } as rs.i128, 0), rs.i128Ge({ hi: 0x7fffffff, w2: 0xffffffff, w1: 0xffffffff, lo: 0xffffffff } as rs.i128, 0)], (a06: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_57), undefined, true);
+	const _66: Uint8Array = rs.bytesMap([({ hi: 0x7fffffff, w2: 0xffffffff, w1: 0xffffffff, lo: 0xffffffff } as rs.i128) === 0, ({ hi: 0x7fffffff, w2: 0xffffffff, w1: 0xffffffff, lo: 0xffffffff } as rs.i128) !== 0, rs.i128Lt({ hi: 0x7fffffff, w2: 0xffffffff, w1: 0xffffffff, lo: 0xffffffff } as rs.i128, 0), rs.i128Le({ hi: 0x7fffffff, w2: 0xffffffff, w1: 0xffffffff, lo: 0xffffffff } as rs.i128, 0), rs.i128Gt({ hi: 0x7fffffff, w2: 0xffffffff, w1: 0xffffffff, lo: 0xffffffff } as rs.i128, 0), rs.i128Ge({ hi: 0x7fffffff, w2: 0xffffffff, w1: 0xffffffff, lo: 0xffffffff } as rs.i128, 0)], (a06: boolean): rs.u8 => {
 		return a06 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, true, true, false, false], (a07: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_66), undefined, true);
+	const _75: Uint8Array = rs.bytesMap([false, true, true, true, false, false], (a07: boolean): rs.u8 => {
 		return a07 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, false, false, true, true], (a08: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_75), undefined, true);
+	const _84: Uint8Array = rs.bytesMap([false, true, false, false, true, true], (a08: boolean): rs.u8 => {
 		return a08 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([true, false, false, true, false, true], (a09: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_84), undefined, true);
+	const _93: Uint8Array = rs.bytesMap([true, false, false, true, false, true], (a09: boolean): rs.u8 => {
 		return a09 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, false, false, false, false], (a010: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_93), undefined, true);
+	const _102: Uint8Array = rs.bytesMap([false, true, false, false, false, false], (a010: boolean): rs.u8 => {
 		return a010 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, true, true, false, false], (a011: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_102), undefined, true);
+	const _111: Uint8Array = rs.bytesMap([false, true, true, true, false, false], (a011: boolean): rs.u8 => {
 		return a011 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([(255 as rs.char) === 2 as rs.char, (255 as rs.char) !== 2 as rs.char, (255 as rs.char) < (2 as rs.char), (255 as rs.char) <= (2 as rs.char), (255 as rs.char) > (2 as rs.char), (255 as rs.char) >= (2 as rs.char)], (a012: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_111), undefined, true);
+	const _132: Uint8Array = rs.bytesMap([(255 as rs.char) === 2 as rs.char, (255 as rs.char) !== 2 as rs.char, (255 as rs.char) < (2 as rs.char), (255 as rs.char) <= (2 as rs.char), (255 as rs.char) > (2 as rs.char), (255 as rs.char) >= (2 as rs.char)], (a012: boolean): rs.u8 => {
 		return a012 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([false, true, false, false, true, true], (a013: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_132), undefined, true);
+	const _154: boolean[] = [false, true, false, false, true, true];
+	const _153: Uint8Array = rs.bytesMap(_154, (a013: boolean): rs.u8 => {
 		return a013 ? 1 : 0;
-	})), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([true, false, false, true, false, true], (a014: boolean): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_153), undefined, true);
+	const _187: boolean[] = [true, false, false, true, false, true];
+	const _186: Uint8Array = rs.bytesMap(_187, (a014: boolean): rs.u8 => {
 		return a014 ? 1 : 0;
-	})), undefined, true);
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_186), undefined, true);
 	if (true) {
 		_255 = 0;
 	} else {

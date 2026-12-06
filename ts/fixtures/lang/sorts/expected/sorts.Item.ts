@@ -30,72 +30,100 @@ export function partialCmp$cmp_PartialOrd_u8(self: Item<rs.u8>, other: Item<rs.u
 }
 
 export function lt$cmp_PartialOrd_Cell_u32(self: Item<rs.Cell<rs.u32>>, other: Item<rs.Cell<rs.u32>>): boolean {
-	note(60, self.tag, other.tag);
+	const _4: rs.u16 = self.tag;
+	const _5: rs.u16 = other.tag;
+	note(60, _4, _5);
 	return self.key < other.key;
 }
 
 export function lt$cmp_PartialOrd_array10_u32(self: Item<rs.u32[]>, other: Item<rs.u32[]>): boolean {
-	note(60, self.tag, other.tag);
+	const _4: rs.u16 = self.tag;
+	const _5: rs.u16 = other.tag;
+	note(60, _4, _5);
 	return self.key < other.key;
 }
 
 export function lt$cmp_PartialOrd_array1100_u32(self: Item<rs.u32[]>, other: Item<rs.u32[]>): boolean {
-	note(60, self.tag, other.tag);
+	const _4: rs.u16 = self.tag;
+	const _5: rs.u16 = other.tag;
+	note(60, _4, _5);
 	return self.key < other.key;
 }
 
 export function lt$cmp_PartialOrd_array22_u32(self: Item<rs.u32[]>, other: Item<rs.u32[]>): boolean {
-	note(60, self.tag, other.tag);
+	const _4: rs.u16 = self.tag;
+	const _5: rs.u16 = other.tag;
+	note(60, _4, _5);
 	return self.key < other.key;
 }
 
 export function lt$cmp_PartialOrd_array30_u32(self: Item<rs.u32[]>, other: Item<rs.u32[]>): boolean {
-	note(60, self.tag, other.tag);
+	const _4: rs.u16 = self.tag;
+	const _5: rs.u16 = other.tag;
+	note(60, _4, _5);
 	return self.key < other.key;
 }
 
 export function lt$cmp_PartialOrd_sorts_Held(self: Item<Held.Held>, other: Item<Held.Held>): boolean {
-	note(60, self.tag, other.tag);
+	const _4: rs.u16 = self.tag;
+	const _5: rs.u16 = other.tag;
+	note(60, _4, _5);
 	return self.key < other.key;
 }
 
 export function lt$cmp_PartialOrd_unit(self: Item<undefined>, other: Item<undefined>): boolean {
-	note(60, self.tag, other.tag);
+	const _4: rs.u16 = self.tag;
+	const _5: rs.u16 = other.tag;
+	note(60, _4, _5);
 	return self.key < other.key;
 }
 
 export function cmp$cmp_Ord_Cell_u32(self: Item<rs.Cell<rs.u32>>, other: Item<rs.Cell<rs.u32>>): rs.Ordering {
-	note(99, self.tag, other.tag);
+	const _4: rs.u16 = self.tag;
+	const _5: rs.u16 = other.tag;
+	note(99, _4, _5);
 	return rs.cmp(self.key, other.key);
 }
 
 export function cmp$cmp_Ord_array10_u32(self: Item<rs.u32[]>, other: Item<rs.u32[]>): rs.Ordering {
-	note(99, self.tag, other.tag);
+	const _4: rs.u16 = self.tag;
+	const _5: rs.u16 = other.tag;
+	note(99, _4, _5);
 	return rs.cmp(self.key, other.key);
 }
 
 export function cmp$cmp_Ord_array22_u32(self: Item<rs.u32[]>, other: Item<rs.u32[]>): rs.Ordering {
-	note(99, self.tag, other.tag);
+	const _4: rs.u16 = self.tag;
+	const _5: rs.u16 = other.tag;
+	note(99, _4, _5);
 	return rs.cmp(self.key, other.key);
 }
 
 export function cmp$cmp_Ord_array30_u32(self: Item<rs.u32[]>, other: Item<rs.u32[]>): rs.Ordering {
-	note(99, self.tag, other.tag);
+	const _4: rs.u16 = self.tag;
+	const _5: rs.u16 = other.tag;
+	note(99, _4, _5);
 	return rs.cmp(self.key, other.key);
 }
 
 export function cmp$cmp_Ord_sorts_Held(self: Item<Held.Held>, other: Item<Held.Held>): rs.Ordering {
-	note(99, self.tag, other.tag);
+	const _4: rs.u16 = self.tag;
+	const _5: rs.u16 = other.tag;
+	note(99, _4, _5);
 	return rs.cmp(self.key, other.key);
 }
 
 export function cmp$cmp_Ord_u8(self: Item<rs.u8>, other: Item<rs.u8>): rs.Ordering {
-	note(99, self.tag, other.tag);
+	const _4: rs.u16 = self.tag;
+	const _5: rs.u16 = other.tag;
+	note(99, _4, _5);
 	return rs.cmp(self.key, other.key);
 }
 
 export function cmp$cmp_Ord_unit(self: Item<undefined>, other: Item<undefined>): rs.Ordering {
-	note(99, self.tag, other.tag);
+	const _4: rs.u16 = self.tag;
+	const _5: rs.u16 = other.tag;
+	note(99, _4, _5);
 	return rs.cmp(self.key, other.key);
 }
 
