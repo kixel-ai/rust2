@@ -243,8 +243,12 @@ fn snapshot(name: &str, out: &Path) {
 /// from the map with `/` between directories, which the snapshot can't hold, as it depends
 /// on where the output is: on every host, each names the file whose text the map embeds.
 fn maps(out: &Path) {
-	for (rel, _) in sources(out) {
-		let path = out.join(format!("{}.map", rel.display()));
+	for (rel, text) in sources(out) {
+		// A binding's file, copied in as it is, names no map.
+		let Some((_, named)) = text.trim_end().rsplit_once("\n//# sourceMappingURL=") else {
+			continue;
+		};
+		let path = out.join(&rel).with_file_name(named);
 		let text = std::fs::read_to_string(&path).unwrap_or_else(|err| panic!("reading {}: {err}", path.display()));
 		let map = oxc_sourcemap::SourceMap::from_json_string(&text).unwrap();
 		assert_eq!(
@@ -384,26 +388,6 @@ fn native(workspace: &Path, package: &str, build: &[&str], flags: &str) -> PathB
 		.join(TARGET)
 		.join(PROFILE)
 		.join(format!("{}.wasm", package.replace('-', "_")))
-}
-
-/// `path`, absolute, as a `file:` URL, which Node's loader takes on every host, where it
-/// reads `D:\` as a URL's scheme.
-fn file_url(path: &Path) -> String {
-	let mut url = String::from("file://");
-	let path = path
-		.to_str()
-		.expect("a UTF-8 path")
-		.replace(std::path::MAIN_SEPARATOR, "/");
-	if !path.starts_with('/') {
-		url.push('/');
-	}
-	for byte in path.bytes() {
-		match byte {
-			b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' | b':' => url.push(byte as char),
-			_ => url.push_str(&format!("%{byte:02X}")),
-		}
-	}
-	url
 }
 
 /// Run the native module `wasm` and the translation in `out`, through its module `entry`,
@@ -807,24 +791,28 @@ fn task() {
 }
 
 fn task_differential(out: &Path) {
-	let harness = file_url(&manifest_dir().join("tests").join("task.ts"));
-	let text = format!(
-		r#"import * as rs from "./rs.ts";
+	// Beside the translation, which `tsc` and Node both import it from on every host, by a
+	// name no module's file can have.
+	std::fs::copy(
+		manifest_dir().join("tests").join("task.ts"),
+		out.join("task-harness.ts"),
+	)
+	.unwrap();
+	let text = r#"import * as rs from "./rs.ts";
 import * as Log from "./log.Log.ts";
 import * as Channel from "./model.Channel.ts";
 import * as Guard from "./model.Guard.ts";
-import {{ blocks, drain, front, sum, watch }} from "./model.ts";
+import { blocks, drain, front, sum, watch } from "./model.ts";
 import * as drops from "./drops.ts";
 import * as futures from "./futures.ts";
 import * as closures from "./closures.ts";
-import {{ harness }} from {harness:?};
+import { harness } from "./task-harness.ts";
 
-export {{ cases, input, ops }} from {harness:?};
-const fixture = {{ Pending: rs.Pending, u64: {{ of: rs.u64Of }}, string: rs.stringFrom, Log, Channel, Guard, sum, drain, blocks, watch, front, drops, futures, closures }};
+export { cases, input, ops } from "./task-harness.ts";
+const fixture = { Pending: rs.Pending, u64: { of: rs.u64Of }, string: rs.stringFrom, Log, Channel, Guard, sum, drain, blocks, watch, front, drops, futures, closures };
 const script = harness(fixture);
 export const run = (input: rs.ByteSlice) => script(rs.byteSliceView(input));
-"#
-	);
+"#;
 	std::fs::write(out.join("caller.ts"), text).unwrap();
 	typecheck(out);
 	// Each step as often in random scripts as its share of 20,000 that mixed every step.
