@@ -239,6 +239,18 @@ specifiers = ["1.10.2"]
 checksum = "sha256:5ca175b38df331fd64155b35cd8cae1251fa9ee369709b36d42e0a288ccce3fd"
 url = "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.10.2/kotlinx-coroutines-core-jvm-1.10.2.jar"
 
+[[tools."http:mingw"]]
+version = "16.2.0-rt_v14-rev1"
+backend = "http:mingw"
+specifiers = ["16.2.0-rt_v14-rev1"]
+
+[tools."http:mingw".options]
+strip_components = "1"
+
+[tools."http:mingw"."platforms.windows-x64"]
+checksum = "sha256:26788998d615856a915e1eeacb0854fce87bc608fa9a0c16f96bcbfdcf3415c0"
+url = "https://github.com/niXman/mingw-builds-binaries/releases/download/16.2.0-rt_v14-rev1/x86_64-16.2.0-release-posix-seh-ucrt-rt_v14-rev1.7z"
+
 [[tools."http:netstandard-ref"]]
 version = "2.1.0"
 backend = "http:netstandard-ref"

@@ -799,9 +799,9 @@ class Go(unittest.TestCase):
             root = Path(root)
             built = export(root / "export")
             (root / "LICENSE-MIT").write_text("MIT\n")
-            # As the export writes it, requiring this checkout's std module.
+            # As the export writes it, with `\n` on every host, requiring this checkout's std module.
             (built / "go/go.mod").write_text(f"module moq.dev/moq-ffi/v2\n\ngo 1.24\n\nrequire {package.STD_GO} "
-                                             f"v{package.std_version('go')}\n")
+                                             f"v{package.std_version('go')}\n", newline="\n")
             facts = info(root, version="2.0.1")
             proxy = root / "proxy"
             main, *archives = package.go_modules(facts, built, go_libs(root), proxy)
@@ -835,7 +835,7 @@ class Go(unittest.TestCase):
             with mock.patch.object(package, "std_version", return_value=f"{abi}.2.0"):
                 for patch in (3, 1):
                     (built / "go/go.mod").write_text(f"module moq.dev/moq-ffi/v2\n\ngo 1.24\n\n"
-                                                     f"require {package.STD_GO} v{abi}.{patch}.0\n")
+                                                     f"require {package.STD_GO} v{abi}.{patch}.0\n", newline="\n")
                     if patch > 2:
                         with self.assertRaisesRegex(SystemExit, "bump the rust2 pin"):
                             package.go_modules(facts, built, root / "libs", root / "pinned")
@@ -873,7 +873,7 @@ class Go(unittest.TestCase):
         goos, goarch, cc = subprocess.run(["go", "env", "GOHOSTOS", "GOHOSTARCH", "CC"], env=go_env,
                                           capture_output=True, text=True, check=True).stdout.splitlines()
         host, cc = f"{goos}_{goarch}", shlex.split(cc)
-        if (host not in package.GO_TARGETS.values() or host.startswith("windows") or not cc
+        if (host not in package.GO_TARGETS.values() or not cc
                 or shutil.which(cc[0]) is None or shutil.which("ar") is None):
             self.skipTest(f"builds a C archive for {host} with Go's C compiler and ar")
         with tempfile.TemporaryDirectory() as root:
