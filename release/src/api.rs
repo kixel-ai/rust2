@@ -112,9 +112,10 @@ pub fn check(workspace: &Workspace, baselines: &Baselines, crates: &[&Crate]) ->
 		];
 		for item in breaks.iter_mut().flat_map(|b| &mut b.items) {
 			// Windows spans read `src\lib.rs`; report `/`, as on every other host, touching only
-			// the span so a quoted value keeps its backslashes.
+			// the span (`... in [file ]src\lib.rs:1`, always last) so a quoted value keeps its
+			// backslashes.
 			if cfg!(windows)
-				&& let Some(at) = item.rfind(" in file ")
+				&& let Some(at) = item.rfind(" in ")
 			{
 				let span = item.split_off(at).replace('\\', "/");
 				item.push_str(&span);

@@ -17,7 +17,7 @@ pub fn canonicalize(path: impl AsRef<Path>) -> std::io::Result<PathBuf> {
 	if let Some(std::path::Component::Prefix(prefix)) = path.components().next()
 		&& let std::path::Prefix::VerbatimDisk(_) = prefix.kind()
 		&& let Some(rest) = path.to_str().and_then(|p| p.strip_prefix(r"\\?\"))
-		&& rest.len() < 260
+		&& rest.encode_utf16().count() < 260
 	{
 		return Ok(PathBuf::from(rest));
 	}

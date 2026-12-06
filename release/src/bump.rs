@@ -180,7 +180,8 @@ fn vendor(workspace: &Workspace, staged: &Path) -> Result<()> {
 	std::fs::create_dir_all(staged).with_context(|| format!("creating {}", staged.display()))?;
 	// One directory per registry Cargo fetched from, named after its URL's hash.
 	let home = match std::env::var_os("CARGO_HOME") {
-		Some(home) => PathBuf::from(home),
+		// Relative to where `cargo fetch` ran.
+		Some(home) => workspace.root.join(home),
 		None => std::env::home_dir()
 			.context("no home directory to find Cargo's in")?
 			.join(".cargo"),
@@ -257,10 +258,23 @@ struct Config {
 }
 
 impl Config {
+	/// Marks the file as `bump`'s, so one a killed run left is replaced and any other refused.
+	const MARKER: &str = "# Written by rust2-release bump, and removed when it finishes.\n";
+
 	/// Write it to `path`, also replacing the registry at `publish`, if any, that `bump` packages for.
 	fn write(path: &Path, staged: &Path, publish: Option<&str>) -> Result<Self> {
+		match std::fs::read_to_string(path) {
+			Ok(old) => ensure!(
+				old.starts_with(Self::MARKER),
+				"{} exists, and bump needs it for the staged registry: move it elsewhere",
+				path.display()
+			),
+			Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+			Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
+		}
 		let mut text = format!(
-			"[source.crates-io]\nreplace-with = \"rust2-release-staged\"\n\n[source.rust2-release-staged]\ndirectory = {}\n",
+			"{}[source.crates-io]\nreplace-with = \"rust2-release-staged\"\n\n[source.rust2-release-staged]\ndirectory = {}\n",
+			Self::MARKER,
 			toml_edit::Value::from(staged.to_string_lossy().as_ref())
 		);
 		if let Some(url) = publish {
