@@ -2,7 +2,7 @@
 
 ## Goal
 
-`api_node`, `api_node_protocol`, `api_web`, `api_web_package` and `api_web_protocol` pass in `just ffi test` on Windows under the `mise.windows.toml`'s pinned Node, Deno, Bun, TypeScript and esbuild. `api_react_native_host` (Hermes) is out of scope: the default run ignores it, and only the `react-native-host` recipe selects it.
+`api_node`, `api_node_protocol`, `api_web`, `api_web_package` and `api_web_protocol` pass in `just ffi test` on Windows under `mise.windows.toml`'s pinned Node, Deno, Bun, TypeScript and esbuild. `api_react_native_host` (Hermes) is out of scope: the default run ignores it, and only the `react-native-host` recipe selects it.
 
 ## Plan
 

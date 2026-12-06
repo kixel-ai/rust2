@@ -16,7 +16,8 @@ class CheckTests(unittest.TestCase):
         self.flake = {name: "1.0.0" for name in mise.PINS.keys() | mise.UNPINNED.keys()}
         self.tools = {key: "1.0.0" for key in mise.PINS.values()} | {key: "0.1.0" for key in mise.HELPERS}
         self.flake["quest-cli"] = "abc1234"
-        self.tools["github:kixel-ai/quest"] = {"version": "0.37.0", "rev": "abc1234"}
+        self.tools["github:kixel-ai/quest"] = "0.37.0"
+        self.tags = {"0.37.0": "abc1234"}
         self.flake["jdk"] = "21.0.13.0.2+1"
         self.tools["java"] = "temurin-21.0.13+9.0.LTS"
         for name, (flake, pin, _) in mise.DRIFTS.items():
@@ -24,7 +25,7 @@ class CheckTests(unittest.TestCase):
             self.tools[mise.PINS[name]] = pin
 
     def errors(self):
-        return mise.check(self.flake, self.tools)
+        return mise.check(self.flake, self.tools, tagged=self.tags.get)
 
     def test_matching_pins_pass(self):
         self.assertEqual(self.errors(), [])
@@ -37,11 +38,22 @@ class CheckTests(unittest.TestCase):
         self.tools["http:clang"] = {"version": "1.0.1", "url": "https://example.com/clang.tar.zst"}
         self.assertEqual(self.errors(), ["clang: mise.windows.toml pins http:clang at 1.0.1, but the flake has 1.0.0"])
 
-    def test_quest_compares_the_commit(self):
+    def test_quest_compares_its_tags_commit(self):
         self.flake["quest-cli"] = "def5678"
         self.assertEqual(
             self.errors(),
-            ["quest-cli: mise.windows.toml pins github:kixel-ai/quest at rev abc1234, but the flake has def5678"],
+            ["quest-cli: mise.windows.toml pins github:kixel-ai/quest at 0.37.0, but the flake has def5678"],
+        )
+        self.tags["0.38.0"] = "def5678"
+        self.tools["github:kixel-ai/quest"] = "0.38.0"
+        self.assertEqual(self.errors(), [])
+
+    def test_build_metadata_names_only_the_download(self):
+        self.tools["http:python-315"] = {"version": "1.0.0+20261201", "url": "https://example.com/python.tar.gz"}
+        self.assertEqual(self.errors(), [])
+        self.tools["http:python-315"] = {"version": "1.0.1+20261201", "url": "https://example.com/python.tar.gz"}
+        self.assertEqual(
+            self.errors(), ["python315: mise.windows.toml pins http:python-315 at 1.0.1+20261201, but the flake has 1.0.0"]
         )
 
     def test_the_jdk_compares_its_update(self):

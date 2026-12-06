@@ -13,6 +13,8 @@ locked = true
 RUST2_TOOLS = "mise"
 DOTNET_CLI_TELEMETRY_OPTOUT = "1"
 DOTNET_NOLOGO = "1"
+# The SDK's own directory, so no other SDK mise installs can stand in for it.
+DOTNET_ROOT = { value = "{{ tools['http:dotnet'].path }}", tools = true }
 # The inputs the dev shells pass outside PATH.
 KOTLINX_COROUTINES = { value = "{{ tools['http:kotlinx-coroutines'].path }}/kotlinx-coroutines-core-jvm-{{ tools['http:kotlinx-coroutines'].version }}.jar", tools = true }
 XZ_JAVA = { value = "{{ tools['http:xz-java'].path }}/xz-{{ tools['http:xz-java'].version }}.jar", tools = true }
@@ -22,7 +24,10 @@ PYTHON_315T = { value = "{{ tools['http:python-315t'].path }}/python3.15t.exe", 
 PYTHON_315 = { value = "{{ tools['http:python-315'].path }}/python.exe", tools = true }
 RUST2_CLANG = { value = "{{ tools['http:clang'].path }}/bin/clang++.exe", tools = true }
 
-# In PATH order: python's python3.exe and python.exe come before the interpreters below.
+# In PATH order: python's python3.exe and python.exe come before the interpreters below. Rust's
+# Command finds only an .exe by a bare name, so tools a Rust caller runs come as native
+# executables where one exists, such as npm's platform packages of tsc and esbuild, not npm's
+# .cmd launchers.
 [tools]
 "aqua:rhysd/actionlint" = "1.7.12"
 "aqua:mvdan/sh" = "3.14.1"
@@ -31,7 +36,7 @@ RUST2_CLANG = { value = "{{ tools['http:clang'].path }}/bin/clang++.exe", tools 
 "aqua:casey/just" = "1.59.0"
 "aqua:jqlang/jq" = "1.8.2"
 "aqua:cli/cli" = "2.105.0"
-"github:kixel-ai/quest" = { version = "0.37.0", rev = "2529d6f" }
+"github:kixel-ai/quest" = "0.37.0"
 "aqua:nextest-rs/nextest/cargo-nextest" = "0.9.149"
 "github:Boshen/cargo-shear" = "1.14.1"
 "github:DevinR528/cargo-sort" = "2.1.5"
@@ -39,8 +44,8 @@ RUST2_CLANG = { value = "{{ tools['http:clang'].path }}/bin/clang++.exe", tools 
 "github:obi1kenobi/cargo-semver-checks" = "0.51.0"
 python = "3.14.10"
 node = "24.22.2"
-"npm:typescript" = "7.0.2"
-"npm:esbuild" = "0.27.2"
+"http:typescript" = { version = "7.0.2", url = "https://registry.npmjs.org/@typescript/typescript-win32-x64/-/typescript-win32-x64-{{ version }}.tgz", strip_components = 1, bin_path = "lib" }
+"http:esbuild" = { version = "0.27.2", url = "https://registry.npmjs.org/@esbuild/win32-x64/-/win32-x64-{{ version }}.tgz", strip_components = 1 }
 "npm:pyright" = "1.1.414"
 # Installs the pypi: tools.
 uv = "0.13.13"
@@ -49,7 +54,7 @@ deno = "2.9.8"
 bun = "1.4.4"
 "github:wasm-bindgen/wasm-bindgen" = "0.2.129"
 go = "1.27.3"
-dotnet = "10.0.404"
+"http:dotnet" = { version = "10.0.404", url = "https://builds.dotnet.microsoft.com/dotnet/Sdk/{{ version }}/dotnet-sdk-{{ version }}-win-x64.zip" }
 java = "temurin-21.0.13+9.0.LTS"
 kotlin = "2.4.21"
 dart = "3.14.0"
@@ -57,7 +62,7 @@ dart = "3.14.0"
 "http:xz-java" = { version = "1.12", url = "https://repo1.maven.org/maven2/org/tukaani/xz/{{ version }}/xz-{{ version }}.jar" }
 # The rest stay off PATH, as in the dev shells, through a bin_path that never exists.
 "http:netstandard-ref" = { version = "2.1.0", url = "https://www.nuget.org/api/v2/package/NETStandard.Library.Ref/{{ version }}", format = "zip", bin_path = "nobin" }
-"http:python-314t" = { version = "3.14.10", url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-{{ version }}+20261201-x86_64-pc-windows-msvc-freethreaded-install_only_stripped.tar.gz", strip_components = 1, bin_path = "nobin" }
-"http:python-315t" = { version = "3.15.2", url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-{{ version }}+20261201-x86_64-pc-windows-msvc-freethreaded-install_only_stripped.tar.gz", strip_components = 1, bin_path = "nobin" }
-"http:python-315" = { version = "3.15.2", url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-{{ version }}+20261201-x86_64-pc-windows-msvc-install_only_stripped.tar.gz", strip_components = 1, bin_path = "nobin" }
+"http:python-314t" = { version = "3.14.10+20261201", url = "https://github.com/astral-sh/python-build-standalone/releases/download/{{ version | split(pat='+') | last }}/cpython-{{ version }}-x86_64-pc-windows-msvc-freethreaded-install_only_stripped.tar.gz", strip_components = 1, bin_path = "nobin" }
+"http:python-315t" = { version = "3.15.2+20261201", url = "https://github.com/astral-sh/python-build-standalone/releases/download/{{ version | split(pat='+') | last }}/cpython-{{ version }}-x86_64-pc-windows-msvc-freethreaded-install_only_stripped.tar.gz", strip_components = 1, bin_path = "nobin" }
+"http:python-315" = { version = "3.15.2+20261201", url = "https://github.com/astral-sh/python-build-standalone/releases/download/{{ version | split(pat='+') | last }}/cpython-{{ version }}-x86_64-pc-windows-msvc-install_only_stripped.tar.gz", strip_components = 1, bin_path = "nobin" }
 "http:clang" = { version = "23.1.3", url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-{{ version }}/clang+llvm-{{ version }}-x86_64-pc-windows-msvc.tar.zst", strip_components = 1, bin_path = "nobin" }

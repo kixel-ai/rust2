@@ -544,7 +544,12 @@
             in
             assert pkgs.lib.assertMsg (missing == [ ])
               "toolVersions lacks ${pkgs.lib.concatMapStringsSep ", " (package: package.name) missing}";
-            builtins.mapAttrs (_: pkgs.lib.getVersion) packages // fetched;
+            builtins.mapAttrs (_: pkgs.lib.getVersion) packages
+            // fetched
+            // {
+              # quest reports a short commit as its version; the full one is what a release tag names.
+              quest-cli = quest.rev;
+            };
         in
         {
           packages = {

@@ -133,11 +133,6 @@ specifiers = ["2.9.8"]
 checksum = "sha256:b0f654158ad3edaee34cf6aa8d39695f242d3b122753f6fb965261b9c7986f24"
 url = "https://dl.deno.land/release/v2.9.8/deno-x86_64-pc-windows-msvc.zip"
 
-[[tools.dotnet]]
-version = "10.0.404"
-backend = "core:dotnet"
-specifiers = ["10.0.404"]
-
 [[tools."github:Boshen/cargo-shear"]]
 version = "1.14.1"
 backend = "github:Boshen/cargo-shear"
@@ -214,6 +209,27 @@ strip_components = "1"
 checksum = "sha256:7e69dc07a4536b79ff24a651a2611990bf8eaab17ea560f1092707c4f31ba01d"
 url = "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.3/clang+llvm-23.1.3-x86_64-pc-windows-msvc.tar.zst"
 
+[[tools."http:dotnet"]]
+version = "10.0.404"
+backend = "http:dotnet"
+specifiers = ["10.0.404"]
+
+[tools."http:dotnet"."platforms.windows-x64"]
+checksum = "sha256:f94f02eb8451605a893164bbd9c14e7f00ac8914c370c322822e6ac91b106bcc"
+url = "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.404/dotnet-sdk-10.0.404-win-x64.zip"
+
+[[tools."http:esbuild"]]
+version = "0.27.2"
+backend = "http:esbuild"
+specifiers = ["0.27.2"]
+
+[tools."http:esbuild".options]
+strip_components = "1"
+
+[tools."http:esbuild"."platforms.windows-x64"]
+checksum = "sha256:2e673c044499751f79cfa2a45b85d8fe7ad52885bd17fa4c544053ee3d4a32b8"
+url = "https://registry.npmjs.org/@esbuild/win32-x64/-/win32-x64-0.27.2.tgz"
+
 [[tools."http:kotlinx-coroutines"]]
 version = "1.10.2"
 backend = "http:kotlinx-coroutines"
@@ -236,9 +252,9 @@ checksum = "sha256:46ea2fcbd10a817685b85af7ce0c397d12944bdc81209e272de1e05efd33c
 url = "https://www.nuget.org/api/v2/package/NETStandard.Library.Ref/2.1.0"
 
 [[tools."http:python-314t"]]
-version = "3.14.10"
+version = "3.14.10+20261201"
 backend = "http:python-314t"
-specifiers = ["3.14.10"]
+specifiers = ["3.14.10+20261201"]
 
 [tools."http:python-314t".options]
 strip_components = "1"
@@ -248,9 +264,9 @@ checksum = "sha256:58f3da30a5e03d05d92cc1f102c95791007b3d243d528ccc7ee17d4d8a52f
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.14.10+20261201-x86_64-pc-windows-msvc-freethreaded-install_only_stripped.tar.gz"
 
 [[tools."http:python-315"]]
-version = "3.15.2"
+version = "3.15.2+20261201"
 backend = "http:python-315"
-specifiers = ["3.15.2"]
+specifiers = ["3.15.2+20261201"]
 
 [tools."http:python-315".options]
 strip_components = "1"
@@ -260,9 +276,9 @@ checksum = "sha256:7090d58def76409618387254c06a0201a2a6edc87c6cda1e3b743d2449293
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.15.2+20261201-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
 
 [[tools."http:python-315t"]]
-version = "3.15.2"
+version = "3.15.2+20261201"
 backend = "http:python-315t"
-specifiers = ["3.15.2"]
+specifiers = ["3.15.2+20261201"]
 
 [tools."http:python-315t".options]
 strip_components = "1"
@@ -270,6 +286,18 @@ strip_components = "1"
 [tools."http:python-315t"."platforms.windows-x64"]
 checksum = "sha256:8b3178deb543a2c5a34d43e72d745649f7f202cfd7317d8fa4c78730a2ce1621"
 url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.15.2+20261201-x86_64-pc-windows-msvc-freethreaded-install_only_stripped.tar.gz"
+
+[[tools."http:typescript"]]
+version = "7.0.2"
+backend = "http:typescript"
+specifiers = ["7.0.2"]
+
+[tools."http:typescript".options]
+strip_components = "1"
+
+[tools."http:typescript"."platforms.windows-x64"]
+checksum = "sha256:61fc4e141d2bc687db580e71bbfa63b9c209f0310645d82ca1b457eb3a24fd19"
+url = "https://registry.npmjs.org/@typescript/typescript-win32-x64/-/typescript-win32-x64-7.0.2.tgz"
 
 [[tools."http:xz-java"]]
 version = "1.12"
@@ -312,23 +340,11 @@ specifiers = ["24.22.2"]
 checksum = "sha256:ca1bff5d8ead13c9f2ea404a176db46bd430704d5b5113734049fa365e7799e2"
 url = "https://nodejs.org/dist/v24.22.2/node-v24.22.2-win-x64.zip"
 
-[[tools."npm:esbuild"]]
-version = "0.27.2"
-aube = { path = ".mise/locks/mise.windows/npm-esbuild/0.27.2", digest = "sha256:9370579db57968195bd67d49960ae2c8e2c27b743e4f45b24a5e565859b07ced" }
-backend = "npm:esbuild"
-specifiers = ["0.27.2"]
-
 [[tools."npm:pyright"]]
 version = "1.1.414"
 aube = { path = ".mise/locks/mise.windows/npm-pyright/1.1.414", digest = "sha256:69cd62e5613c907964fbb78b05a85eb9d12a503285d716f6529144cc884cf656" }
 backend = "npm:pyright"
 specifiers = ["1.1.414"]
-
-[[tools."npm:typescript"]]
-version = "7.0.2"
-aube = { path = ".mise/locks/mise.windows/npm-typescript/7.0.2", digest = "sha256:3d06b3b23564c68cdad7815c356edb1506fab1c42bfb8c54234134fd9650ec17" }
-backend = "npm:typescript"
-specifiers = ["7.0.2"]
 
 [[tools."pypi:mypy"]]
 version = "2.3.1"

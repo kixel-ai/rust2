@@ -5,6 +5,7 @@ Reads `nix eval --json .#toolVersions` on stdin, and the mise config at the path
 
 import json
 import re
+import subprocess
 import sys
 import tomllib
 from pathlib import Path
@@ -26,15 +27,15 @@ PINS = {
     "cargo-semver-checks": "github:obi1kenobi/cargo-semver-checks",
     "python3": "python",
     "nodejs": "node",
-    "typescript": "npm:typescript",
-    "esbuild": "npm:esbuild",
+    "typescript": "http:typescript",
+    "esbuild": "http:esbuild",
     "pyright": "npm:pyright",
     "mypy": "pypi:mypy",
     "deno": "deno",
     "bun": "bun",
     "wasm-bindgen-cli": "github:wasm-bindgen/wasm-bindgen",
     "go": "go",
-    "dotnet-sdk": "dotnet",
+    "dotnet-sdk": "http:dotnet",
     "jdk": "java",
     "kotlin": "kotlin",
     "dart": "dart",
@@ -63,26 +64,37 @@ HELPERS = {"uv": "installs the pypi: tools"}
 
 
 def pinned(spec):
-    """A pin's version and options, from either form mise takes."""
-    if isinstance(spec, dict):
-        return str(spec["version"]), spec
-    return str(spec), {}
+    """A pin's version, from either form mise takes."""
+    return str(spec["version"] if isinstance(spec, dict) else spec)
 
 
-def same(name, flake, version, options):
+def tagged(version):
+    """The commit quest's release tag for version names, from GitHub."""
+    tag = f"refs/tags/v{version}"
+    listed = subprocess.run(
+        ["git", "ls-remote", "https://github.com/kixel-ai/quest", tag, f"{tag}^{{}}"],
+        check=True, capture_output=True, text=True,
+    ).stdout.split()
+    refs = dict(zip(listed[1::2], listed[::2]))
+    # An annotated tag's own object comes first; the commit is its peeled ref.
+    return refs.get(f"{tag}^{{}}", refs.get(tag))
+
+
+def same(name, flake, version, tagged):
     """Whether the pin installs the flake's version of the tool."""
     if name == "quest-cli":
-        # The flake's quest reports the commit flake.lock pins; the pin records it beside its tag.
-        return options.get("rev") == flake
+        # The flake's quest reports the commit flake.lock pins, which the pinned release's tag must name.
+        return tagged(version) == flake
     if name == "jdk":
         # Temurin's build numbers are its own: compare the feature, interim, and update.
         release = re.compile(r"(?:temurin-)?(\d+\.\d+\.\d+)")
         ours, theirs = release.match(version), release.match(flake)
         return bool(ours and theirs) and ours[1] == theirs[1]
-    return version == flake
+    # A pin's build metadata, such as python-build-standalone's release date, names its download.
+    return version.partition("+")[0] == flake
 
 
-def check(flake, tools):
+def check(flake, tools, tagged=tagged):
     """Every mismatch between the flake's tool versions and the mise pins."""
     errors = []
     for name in sorted((PINS.keys() | UNPINNED.keys()) - flake.keys()):
@@ -97,7 +109,7 @@ def check(flake, tools):
         if key not in tools:
             errors.append(f"{name}: mise.windows.toml has no {key} for the flake's {flake_version}")
             continue
-        version, options = pinned(tools[key])
+        version = pinned(tools[key])
         want = flake_version
         if name in DRIFTS:
             drifted_from, drifted_to, _ = DRIFTS[name]
@@ -105,9 +117,8 @@ def check(flake, tools):
                 errors.append(f"{name}: the flake moved to {flake_version}; pin it and drop its drift")
                 continue
             flake_version = drifted_to
-        if not same(name, flake_version, version, options):
-            shown = f"rev {options.get('rev')}" if name == "quest-cli" else version
-            errors.append(f"{name}: mise.windows.toml pins {key} at {shown}, but the flake has {want}")
+        if not same(name, flake_version, version, tagged):
+            errors.append(f"{name}: mise.windows.toml pins {key} at {version}, but the flake has {want}")
     pins = set(PINS.values()) | HELPERS.keys()
     for key in sorted(tools.keys() - pins):
         errors.append(f"{key}: mise.windows.toml pins it, but the flake has no such tool")
