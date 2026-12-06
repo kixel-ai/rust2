@@ -1571,7 +1571,21 @@ int payloads() {
 	return 0;
 }
 
-#if defined(__cpp_exceptions)
+// ThreadSanitizer's runtime defines every replaceable allocation function, so a program built
+// under it cannot replace them; that build leaves out `eager`, whose failures the replacement makes.
+// GCC names it by a macro, and clang by a feature.
+#if defined(__SANITIZE_THREAD__)
+#define THREAD_SANITIZER
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define THREAD_SANITIZER
+#endif
+#endif
+#if defined(__cpp_exceptions) && !defined(THREAD_SANITIZER)
+#define FAILS_ALLOCATIONS
+#endif
+
+#ifdef FAILS_ALLOCATIONS
 // How many allocations from now the one that fails is, none at 0.
 std::atomic<int> fail_in{0};
 
@@ -1598,7 +1612,7 @@ int eager() {
 
 } // namespace
 
-#if defined(__cpp_exceptions)
+#ifdef FAILS_ALLOCATIONS
 void *operator new(std::size_t size) {
 	int left = fail_in.load();
 	if (left > 0 && fail_in.fetch_sub(1) == 1) {
@@ -1630,7 +1644,7 @@ int main(int argc, char **argv) {
 	if (argc > 1 && std::strcmp(argv[1], "payloads") == 0) {
 		return payloads();
 	}
-#if defined(__cpp_exceptions)
+#ifdef FAILS_ALLOCATIONS
 	if (argc > 1 && std::strcmp(argv[1], "eager") == 0) {
 		return eager();
 	}

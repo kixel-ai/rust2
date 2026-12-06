@@ -32,6 +32,14 @@ root cause:
 | Packages (Encoder in Chromium) | 2026-11-29 | its snapshot predates [#1110](https://github.com/kixel-ai/rust2/pull/1110)'s `fmtDebugFields` lowering, and only this nightly-only step compares it | fixed by [#1303](https://github.com/kixel-ai/rust2/pull/1303) |
 | Export moq-net to C++ (MSVC) | 2026-12-03, behind an earlier failure | `ffi/tests/protocol.py` wrote its transcript in Windows' text mode, as CRLF | fixed by [#1303](https://github.com/kixel-ai/rust2/pull/1303) |
 | Export moq-net to C++ (MSVC), Binding packages (api fixture, c, Windows) | 2026-12-05 | MSVC finds `fail()` in `rt.hpp` ambiguous between `rs::fail` and `rs::detail::fail` ([#1392](https://github.com/kixel-ai/rust2/issues/1392)) | fixed by [#1445](https://github.com/kixel-ai/rust2/pull/1445) |
+| Export to C under sanitizers and Miri | 2026-12-05 | `ffi/tests/api.cpp` replaces `operator new` and `delete`, which ThreadSanitizer's runtime defines too, so `api_tsan` fails to link ([#1239](https://github.com/kixel-ai/rust2/pull/1239)) | fixed by [#1319](https://github.com/kixel-ai/rust2/pull/1319) |
+| Dispatch coverage (ffi), (ts) | 2026-12-04 | dispatch drops an added `main.rs` at a standalone workspace's root, such as `driver/pub/tests/fixture/`, which cargo takes as the enclosing member's test target ([#1300](https://github.com/kixel-ai/rust2/pull/1300)) | fixed by [#1319](https://github.com/kixel-ai/rust2/pull/1319) |
+| Dispatch coverage (lint quest sh package release driver kla) | 2026-12-04 | `package`'s pattern misses the configs cargo, clippy, rustfmt, and git look for above rust2-std, and its std packages' `types.kt` and `module.modulemap` | fixed by [#1319](https://github.com/kixel-ai/rust2/pull/1319) |
+| Dispatch coverage (lint quest sh package release driver kla) | 2026-12-05 | strace aborts the trace with `ptrace(PTRACE_LISTEN)`'s `Input/output error` during `package`, in 1 of 2 runs here and 1 of 3 locally | [#1453](https://github.com/kixel-ai/rust2/issues/1453) |
+| React Native on Android and on iOS, Binding packages (moq stand-in, react-native-android and -ios) | 2026-12-05 | an object a script disposes has no method under `Symbol.dispose` in Hermes since `@rust2/std` took over its polyfill ([#1147](https://github.com/kixel-ai/rust2/pull/1147)) | [#1380](https://github.com/kixel-ai/rust2/issues/1380) |
+| Binding packages (moq stand-in, web) | 2026-12-04 | `@kixel-ai/moq-ffi`'s jsr package is 91.5% of jsr's 20 MiB cap, past [#1154](https://github.com/kixel-ai/rust2/pull/1154)'s alert at 90% | [#1454](https://github.com/kixel-ai/rust2/issues/1454) |
+
+Valgrind's scheduled runs pass every job since 2026-12-04, after [#1303](https://github.com/kixel-ai/rust2/pull/1303).
 
 Seen once and gone since, with no quest: on 2026-11-27 rustup's download of a channel
 manifest and an artifact listing timed out on macOS (Binding packages); on 2026-11-28 the
