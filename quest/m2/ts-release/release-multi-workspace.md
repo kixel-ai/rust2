@@ -2,7 +2,7 @@
 
 ## Goal
 
-`rust2-release` supports `--manifest-path` (and multi-workspace repo configs) across `plan`, `bump`, `publish`, and `run`, and `kixel-ai/rust2` switches its publishable crates (`kla`, `rust2-std`, `rust2-release`, and the unified nightly workspace) onto `rust2-release`, retiring `.github/workflows/kla.yml` and `std.yml`'s crate job. `std.yml` keeps publishing each language's std package, which `rust2-release` leaves to its own publisher ([release-branch](/quest/m1/release-branch/README.md)).
+`rust2-release` supports `--manifest-path` (and multi-workspace repo configs) across `plan`, `bump`, `publish`, and `run`, and `kixel-ai/rust2` switches its publishable crates (`kla`, `rust2-std`, `rust2-release`, and the unified nightly workspace) onto `rust2-release`, retiring `.github/workflows/kla.yml` and `std.yml`'s crate job. `std.yml` keeps publishing each language's std package, which `rust2-release` leaves to its own publisher ([Releases](/CONTRIBUTING.md#releases)).
 
 Non-goals: adding `rustc_private` to `rust2-release` (it stays pure stable Rust), or publishing `rust2-ts`/`rust2-driver` `0.1.0` yet (owned by [publish](/quest/m2/ts-release/publish.md)).
 
@@ -19,7 +19,3 @@ Implements the `rust2-release` alignment for [prebuilt rust2-ts releases](/quest
 - **Move the trusted publisher before retiring the old jobs:** the `release` environment already admits only the `release` branch, where `rust2-release run` runs. Register the `rust2-release` workflow and that environment as the trusted publisher for `kla` and `rust2-std`, give the release App a bypass for its direct push to `release` (a `repo-settings` change, as Kixel Quest's shared contract plans), push the `<crate>-v<version>` tag `rust2-release` needs for each crate's latest published version at the commit it was published from (`kla.yml` and `std.yml` push none), and verify a run publishes from `release`, **before** deleting `kla.yml` and `std.yml`'s crate job.
 
 Tests: fixture tests covering (1) two separate workspaces in one git repository (including an artifact crate in a shared-minor group with a workspace lib crate) exercising `plan`, `bump`, `publish`, and `run --dry-run`, (2) a `rustc_private` / nightly-bump breaking transition skipping baseline `rustdoc` and producing `0.(N+1).0` cleanly without aborting while same-nightly patches still run API checks, and (3) `rust2-release plan --dry-run` against `kixel-ai/rust2` itself.
-
-## Required
-
-- [Cut releases from a release branch](/quest/m1/release-branch/README.md) - the branch and environment `rust2-release run` publishes from
