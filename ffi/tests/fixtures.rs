@@ -1857,7 +1857,8 @@ fn api_kotlin() {
 
 	let kotlin_returns = run(&mut java(&[&classes], &["returns"]));
 	assert_eq!(
-		kotlin_returns.stdout, native_returns.stdout,
+		printed(&kotlin_returns),
+		printed(&native_returns),
 		"Kotlin composite returns differ from native Rust"
 	);
 	let generated = std::fs::read_to_string(api.out.join("kotlin/api.kt")).expect("generated Kotlin");
@@ -2271,7 +2272,7 @@ fn bundled_library(api: &Api, classpath: &[&Path]) {
 	let caller = |index: String| caller_with(index, &[]);
 	let loaded = caller(format!("aarch64-apple-darwin lib.dylib\n{} {file}\n", host()));
 	assert!(
-		loaded.status.success() && loaded.stdout == b"java\n",
+		loaded.status.success() && printed(&loaded) == "java\n",
 		"the bundled library loads: {}",
 		String::from_utf8_lossy(&loaded.stderr)
 	);
@@ -2326,7 +2327,7 @@ fn bundled_library(api: &Api, classpath: &[&Path]) {
 	let index = format!("{} {file}.xz\n", host());
 	let unpacked = caller_with(index.clone(), &[xz.as_path()]);
 	assert!(
-		unpacked.status.success() && unpacked.stdout == b"java\n",
+		unpacked.status.success() && printed(&unpacked) == "java\n",
 		"the XZ-compressed library loads: {}",
 		String::from_utf8_lossy(&unpacked.stderr)
 	);
