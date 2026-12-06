@@ -52,7 +52,7 @@ impl Fixture {
 		std::fs::create_dir_all(&fixture.dl).unwrap();
 		write(
 			&fixture.index.join("config.json"),
-			&json!({"dl": format!("file://{}/{{crate}}-{{version}}.crate", fixture.dl.display())}).to_string(),
+			&json!({"dl": format!("{}/{{crate}}-{{version}}.crate", file_url(&fixture.dl))}).to_string(),
 		);
 		write(&fixture.log, "");
 		write(&fixture.reject, "");
@@ -78,7 +78,7 @@ impl Fixture {
 			),
 		);
 		for (name, version, tail) in crates {
-			let tail = tail.replace("{ext}", &format!("file:///{}", slashed(&ext).trim_start_matches('/')));
+			let tail = tail.replace("{ext}", &file_url(&ext));
 			write(
 				&repo.join(name).join("Cargo.toml"),
 				&format!(
@@ -357,6 +357,11 @@ fn git_in(dir: &Path, args: &[&str]) -> String {
 /// `path` with `/` separators, as file URLs and the origin's shell hook need on Windows too.
 fn slashed(path: &Path) -> String {
 	path.display().to_string().replace('\\', "/")
+}
+
+/// The `file:` URL of the absolute `path`, such as `file:///C:/dir` on Windows.
+fn file_url(path: &Path) -> String {
+	format!("file:///{}", slashed(path).trim_start_matches('/'))
 }
 
 fn write(path: &Path, text: &str) {
