@@ -180,13 +180,13 @@ function throws(f: () => unknown, type: new (...args: never[]) => Error, what: s
 }
 
 /** `f` throws the error of a closed `type`: the binding's own, for a value whose calls only
- * borrow it, or else Rust's check of a moved value, naming the function. */
-function closed(f: () => unknown, type: string, what: string): void {
+ * borrow it, or else Rust's check of a moved value, naming the function, which starts `call`. */
+function closed(f: () => unknown, type: string, what: string, call = `${type}.`): void {
 	throws(
 		f,
 		Error,
 		what,
-		(m) => m === `${type} is closed` || (m.startsWith("api_") && m.endsWith(": a handle's value was moved out")),
+		(m) => m === `${type} is closed` || (m.startsWith(call) && m.endsWith(": a handle's value was moved out")),
 	);
 }
 
@@ -964,10 +964,10 @@ export async function closedObjects(): Promise<void> {
 	check(Counter.get(second) === 2, "a call that throws moves nothing in");
 
 	// An argument, alone, or in a list, beside others the call then moves none of.
-	closed(() => api.bumpBoth(Tally.new(), tally), "Tally", "a disposed argument");
+	closed(() => api.bumpBoth(Tally.new(), tally), "Tally", "a disposed argument", "bumpBoth:");
 	const open = Counter.new("open", 3);
-	closed(() => api.worth([open, c], []), "Counter", "a disposed object in a list");
-	closed(() => api.worth([open], [c]), "Counter", "a disposed object in a later list");
+	closed(() => api.worth([open, c], []), "Counter", "a disposed object in a list", "worth:");
+	closed(() => api.worth([open], [c]), "Counter", "a disposed object in a later list", "worth:");
 	// Disposed while a later argument lowers, after its pointer was passed: the call fails
 	// Rust's check of it, and its handle is freed only once the call lets it go, so no other
 	// handle made meanwhile takes its place.
@@ -982,7 +982,7 @@ export async function closedObjects(): Promise<void> {
 			return Reflect.get(target, key, receiver);
 		},
 	});
-	closed(() => api.worth([early], disposing), "Counter", "an object disposed while a later argument lowers");
+	closed(() => api.worth([early], disposing), "Counter", "an object disposed while a later argument lowers", "worth:");
 	check(Counter.get(kept[0]!) === 5, "a handle made meanwhile is its own");
 	close(kept[0]!);
 	closed(
@@ -1003,13 +1003,13 @@ export async function closedObjects(): Promise<void> {
 	throws(() => Digest.flipped(digest, bytes(1, 2, 3)), RangeError, "3 bytes are no [u8; 4]");
 	close(digest);
 	throws(() => api.logCounts(spared, 256, open, []), RangeError, "an integer out of range beside an implementation");
-	closed(() => api.logCounts(spared, 0, c, []), "Counter", "a disposed object beside an implementation");
+	closed(() => api.logCounts(spared, 0, c, []), "Counter", "a disposed object beside an implementation", "logCounts:");
 	check(spared.closes === 0, "a call the binding refuses gives Rust no implementation");
 	// A moved value's handle stays open, so Rust's own check refuses it.
 	const taken = Counter.new("taken", 1);
 	Counter.intoLabel(taken, undefined);
-	closed(() => api.logCounts(spared, 0, taken, []), "Counter", "a moved object beside an implementation");
-	closed(() => api.logCounts(spared, 0, open, [taken]), "Counter", "a moved object in a list beside an implementation");
+	closed(() => api.logCounts(spared, 0, taken, []), "Counter", "a moved object beside an implementation", "logCounts:");
+	closed(() => api.logCounts(spared, 0, open, [taken]), "Counter", "a moved object in a list beside an implementation", "logCounts:");
 	check(spared.closes === 2, "a call whose check throws drops the implementation it gave Rust");
 	check(api.onFirstThread(), "a call after one that threw");
 	check(api.logCounts(spared, 0, open, []) === 1, "an implementation a call that threw gave none of");
@@ -1156,7 +1156,7 @@ export async function lent(): Promise<void> {
 		close(big);
 		check(api.dropped() === before, "disposing them again frees nothing");
 		closed(() => big.slice(), "Bytes", "disposed lent bytes refuse a read");
-		closed(() => api.len(big), "Bytes", "disposed lent bytes refuse a call");
+		closed(() => api.len(big), "Bytes", "disposed lent bytes refuse a call", "len:");
 	}
 	// Disposed while a read converts its index, lent bytes refuse the read rather than read
 	// what Rust freed.

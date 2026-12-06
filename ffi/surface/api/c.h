@@ -18,12 +18,13 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x08651ecb50b69e41ULL)
+#define API_CONTRACT ((uint64_t)0x9b963937608c552eULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
 uint32_t api_std_abi(void);
 const char *api_status_message(std_status status);
+const char *api_status_holder(void);
 void api_buf_free(std_buf buf);
 API_MUST_USE std_buf api_buf_copy(std_buf view);
 API_MUST_USE std_buf api_buf_clone(std_buf buf);

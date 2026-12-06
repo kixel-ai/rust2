@@ -39,12 +39,12 @@ void throws<T extends Object>(void Function() f, String what) {
 }
 
 /// `f` throws the StateError of a closed `type`: Dart's own, for a value whose calls only
-/// borrow it, or else Rust's check of a moved value, naming the function.
-void closed(void Function() f, String type, String what) {
+/// borrow it, or else Rust's check of a moved value, naming the function, which starts `call`.
+void closed(void Function() f, String type, String what, [String? call]) {
   try {
     f();
   } on StateError catch (e) {
-    final moved = e.message.startsWith('$type.') && e.message.endsWith(": a handle's value was moved out");
+    final moved = e.message.startsWith(call ?? '$type.') && e.message.endsWith(": a handle's value was moved out");
     check(e.message == '$type is closed' || moved, '$what: $e');
     return;
   }
@@ -993,10 +993,10 @@ void closedObjects() {
   check(second.get() == 2, 'a call that throws moves nothing in');
 
   // An argument, alone, or in a list, beside others the call then moves none of.
-  closed(() => api.bumpBoth(api.Tally(), tally), 'Tally', 'a closed argument');
+  closed(() => api.bumpBoth(api.Tally(), tally), 'Tally', 'a closed argument', 'bumpBoth:');
   final open = api.Counter('open', api.U64(3));
-  closed(() => api.worth([open, c], []), 'Counter', 'a closed object in a list');
-  closed(() => api.worth([open], [c]), 'Counter', 'a closed object in a later list');
+  closed(() => api.worth([open, c], []), 'Counter', 'a closed object in a list', 'worth:');
+  closed(() => api.worth([open], [c]), 'Counter', 'a closed object in a later list', 'worth:');
   closed(() => api.Board([('open', open), ('closed', c)]), 'Counter', 'a closed object in a tuple');
   check(open.get() == 3, 'a call that throws moves none of its other arguments');
 
@@ -1008,14 +1008,14 @@ void closedObjects() {
   throws<ArgumentError>(() => api.ArrayU8x4([1, 2, 3]), '3 bytes are no [u8; 4]');
   throws<ArgumentError>(() => api.ArrayU8x4([1, 2, 3, 256]), '256 is no byte');
   throws<RangeError>(() => api.logCounts(spared, 256, open, []), 'an integer out of range after an implementation');
-  closed(() => api.logCounts(spared, 0, c, []), 'Counter', 'a closed object after an implementation');
-  closed(() => api.logCounts(spared, 0, open, [c]), 'Counter', 'a closed object in a list after an implementation');
+  closed(() => api.logCounts(spared, 0, c, []), 'Counter', 'a closed object after an implementation', 'logCounts:');
+  closed(() => api.logCounts(spared, 0, open, [c]), 'Counter', 'a closed object in a list after an implementation', 'logCounts:');
   check(spared.closes == 0, 'a call Dart refuses gives Rust no implementation');
   // Moved out by a call, which only Rust's check sees.
   final gone = api.Counter('g', api.U64(0));
   gone.intoLabel(null);
-  closed(() => api.logCounts(spared, 0, gone, []), 'Counter', 'a moved object after an implementation');
-  closed(() => api.logCounts(spared, 0, open, [gone]), 'Counter', 'a moved object in a list after an implementation');
+  closed(() => api.logCounts(spared, 0, gone, []), 'Counter', 'a moved object after an implementation', 'logCounts:');
+  closed(() => api.logCounts(spared, 0, open, [gone]), 'Counter', 'a moved object in a list after an implementation', 'logCounts:');
   check(spared.closes == 2, 'a call whose check throws drops the implementation it gave Rust');
   check(api.onFirstThread(), "a call after one that threw runs on the isolate's thread");
   check(api.logCounts(spared, 0, open, []) == 1, 'an implementation a call that threw gave none of');
@@ -1028,6 +1028,7 @@ void closedObjects() {
     () => api.worth([early], ReadingList(early.close)),
     'Counter',
     'an object closed while its call lowers the rest',
+    'worth:',
   );
   closed(early.get, 'Counter', 'an object closed during a call, after it');
 
