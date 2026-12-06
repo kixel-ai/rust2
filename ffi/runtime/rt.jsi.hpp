@@ -1623,6 +1623,12 @@ struct foreign {
 
 // Subscribe to the promise of `self` on its JavaScript thread: the first poll's job, or the
 // acceptance of a payload's promise, whose rejection is its outcome and so never unhandled.
+// What a payload's promise settled to, from its callback's arguments: no relay, as Rust
+// only hands it back to this thread or releases it, which posts.
+inline remote *settled_of(jsi::Runtime &rt, ::std::size_t n, const jsi::Value *a) {
+	return new remote(rt, n > 0 ? jsi::Value(rt, a[0]) : jsi::Value::undefined(), false);
+}
+
 inline void subscribe(jsi::Runtime &rt, const ::std::shared_ptr<foreign> &self) {
 	// Settled, or cancelled if the promise is a call into Rust, whose `Cancelled` it
 	// stands for; any other rejection aborts.
@@ -1630,7 +1636,7 @@ inline void subscribe(jsi::Runtime &rt, const ::std::shared_ptr<foreign> &self) 
 	    rt, jsi::PropNameID::forAscii(rt, "settled"), 1,
 	    [self](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *a, ::std::size_t n) {
 		    if (self->payload) {
-			    self->settle(rt, new remote(rt, n > 0 ? jsi::Value(rt, a[0]) : jsi::Value::undefined()));
+			    self->settle(rt, settled_of(rt, n, a));
 		    } else {
 			    self->settle(rt);
 		    }
@@ -1641,7 +1647,7 @@ inline void subscribe(jsi::Runtime &rt, const ::std::shared_ptr<foreign> &self) 
 	    [self](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *a, ::std::size_t n) {
 		    // A payload's rejection, its original reason, is what Rust hands back.
 		    if (self->payload) {
-			    self->settle(rt, new remote(rt, n > 0 ? jsi::Value(rt, a[0]) : jsi::Value::undefined()), true);
+			    self->settle(rt, settled_of(rt, n, a), true);
 			    return jsi::Value::undefined();
 		    }
 		    // Once Rust dropped it, nothing waits for what it settles to.
