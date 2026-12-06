@@ -11,6 +11,7 @@ missing `release` would otherwise pass every version as unreleased.
 """
 
 import io
+import posixpath
 import re
 import subprocess
 import sys
@@ -71,7 +72,12 @@ def check(ref, crate):
     if numbers > before:
         return
     with tempfile.TemporaryDirectory() as tmp:
-        archive = git("archive", "--format=tar", ref, "--", crate)
+        # With what the crate's symlinks name, such as rust2-std's licenses at the root.
+        links = [line.split("\t", 1)[1] for line in git("ls-tree", "-r", ref, "--", crate).decode().splitlines()
+                 if line.startswith("120000 ")]
+        targets = {posixpath.normpath(posixpath.join(posixpath.dirname(link), git("show", f"{ref}:{link}").decode()))
+                   for link in links}
+        archive = git("archive", "--format=tar", ref, "--", crate, *sorted(targets))
         with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
             tar.extractall(tmp, filter="data")
         released = packaged(Path(tmp) / crate)

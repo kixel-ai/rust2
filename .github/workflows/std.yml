@@ -135,8 +135,8 @@ jobs:
             echo "pub.dev hosts rust2_std $version"
             exit 0
           fi
-          # A tag an earlier run left holds the same package, as `just ci` freezes a version's
-          # files once the release branch holds it.
+          # A tag an earlier run left holds the same package only for a version the release
+          # branch holds, which `just ci` freezes: dispatch this only for such a version.
           if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2>&1; then
             gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > /dev/null
           fi

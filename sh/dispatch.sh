@@ -41,11 +41,11 @@ declare -A scope=(
     [sh]='^(sh/((dispatch|coverage|cut|frozen)\.test|cut|frozen)\.py|Cargo\.toml$)'
     # The binding release builder's inputs and rust2-std, with the licenses it ships, and the std
     # packages' files beside it (`runtime/std.h`, `std.hpp`, `std.py`, `rust2_std/`, `go/std/`), whose versions it checks.
-    [package]='^(ffi/(release/|runtime/(std|go/std|rust2_std/))|LICENSE-)'
+    [package]='^(ffi/(release/|runtime/(std|go/std|rust2_std/))|LICENSE-|sh/frozen\.py$)'
     # rust2-release, the workspace release planner, on the repo's stable toolchain.
     [release]='^release/'
-    # The model checker, on the repo's stable toolchain.
-    [kla]='^kla/'
+    # The model checker, on the repo's stable toolchain, and the freeze checker its lane runs.
+    [kla]='^(kla/|sh/frozen\.py$)'
     # The driver, ffi, and ts build on the nightly workspace, and the others on the driver's
     # front end.
     [driver]="^(driver/|$nightly)"
