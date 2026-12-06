@@ -839,8 +839,8 @@ fn api_valgrind() {
 	};
 	cxx(&link, 17, true, &manifest_dir().join("tests").join("api.cpp"), &cpp);
 	for (exe, cases) in [
-		(&c, &["statuses", "threads"][..]),
-		(&cpp, &["futures", "lifetimes", "checks"]),
+		(&c, &["statuses", "threads", "outputs"][..]),
+		(&cpp, &["futures", "lifetimes", "checks", "outputs"]),
 	] {
 		for case in std::iter::once(None).chain(cases.iter().copied().map(Some)) {
 			let output = run(Command::new("valgrind")
@@ -923,12 +923,12 @@ fn sanitized(sanitizer: &str) {
 	// Each language's generated script, which its test includes.
 	let scripts = [c_transcript(), cpp_transcript()];
 	for (compiler, std, src, args) in [
-		("clang", "-std=c11", "api.c", &["threads"][..]),
+		("clang", "-std=c11", "api.c", &["threads", "outputs"][..]),
 		(
 			"clang++",
 			"-std=c++17",
 			"api.cpp",
-			&["futures", "lifetimes", "checks"][..],
+			&["futures", "lifetimes", "checks", "outputs"][..],
 		),
 	] {
 		let exe = dir.join(src.replace('.', "-"));
