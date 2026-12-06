@@ -2290,8 +2290,9 @@ target but wasm32's, whose layouts its TypeScript reads.
   wake, waker drop, or free reaching it as it exits, such as a terminated worker's, is
   dropped. Each
   thread holds one live environment, and a second copy of the binding in one throws. A
-  Rust value or future still in an exited environment's table drops as it exits, on its
-  JavaScript thread, once no token reaches it: a wake, waker drop, or free its drop makes
+  Rust value or future still in an environment's table drops as the environment exits, the
+  main thread's as the process ends included, on its JavaScript thread, once no token
+  reaches it: a wake, waker drop, or free its drop makes
   reaches nothing, and a call into JavaScript its drop makes aborts, as any call into an
   exited environment does.
 

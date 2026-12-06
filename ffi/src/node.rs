@@ -260,9 +260,17 @@ fn import(out: &mut String, i: usize, name: &str, sig: &NodeSig, kinds: &[String
 			Cross::Big => format!("out.bigint({p} as i64)"),
 			Cross::Wide if signed(ty) => format!("out.i64v({p} as i64)"),
 			Cross::Wide => format!("out.u64v({p} as u64)"),
-			// One the closure owns, or one lent for the call, which JavaScript closes, with no
-			// free, before the call returns, so teardown, which runs no call, never frees it.
-			Cross::Handle => format!("out.handle({p} as *const c_void, {})", slot_free(kinds, ty)),
+			// One the closure owns, or one lent for the call: a `&T` frees nothing, and one
+			// passed as `*mut T`, a `&mut T` or a `T` the closure owns, as closures of one C
+			// signature share the import, JavaScript closes with no free before the call
+			// returns, if lent, so teardown, which runs no call, never frees it.
+			Cross::Handle => {
+				let free = match ty {
+					Ty::Handle { constant: true, .. } => 0,
+					ty => slot_free(kinds, ty),
+				};
+				format!("out.handle({p} as *const c_void, {free})")
+			}
 			Cross::Token => format!("out.token({p})"),
 			Cross::Raw | Cross::OneBig => format!("out.bigint(runtime::bits({p}) as i64)"),
 			Cross::OneNumber => format!("out.int32(runtime::bits({p}) as i32)"),

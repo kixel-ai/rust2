@@ -381,22 +381,18 @@ unsafe extern "C" fn native_commit(env: Env, info: Info) -> Value {
 // between the read and the call. Each slot counts the calls holding it, so one JavaScript
 // closes meanwhile is freed by its last.
 
-/// A handle's slot: its address, its generation, how many calls hold it, the free its
-/// environment's teardown makes, and, once JavaScript closed it while a call held it, the
-/// free its last hold makes.
+/// A handle's slot: its address, its generation, how many calls hold it, its free, and
+/// whether JavaScript closed it while a call held it, so its last hold frees it.
 struct Slot {
 	p: *const c_void,
 	generation: u32,
 	holds: u32,
-	/// The free of its handle, as [`close`] takes it, which [`Home::teardown`] makes of a
-	/// handle JavaScript never closed: its type's, or 0 for a lent handle's.
+	/// The free of its handle, as [`close`] takes it: its type's, or 0 for a lent handle's,
+	/// which [`Home::teardown`] makes of one JavaScript never closed, or the free JavaScript
+	/// closed it with while held.
 	free: u32,
-	/// [`OPEN`], or once closed while held, the free [`close`] takes.
-	closing: u32,
+	closing: bool,
 }
-
-/// A slot no one closed.
-const OPEN: u32 = u32::MAX;
 
 /// How many generations a slot has, so an id stays a safe integer, 2^53 at most: a slot freed
 /// in its last is never reused, so no id names two objects.
@@ -444,7 +440,7 @@ impl Home {
 						generation: 0,
 						holds: 0,
 						free: 0,
-						closing: OPEN,
+						closing: false,
 					});
 				}
 				table.slots.push(Slot {
@@ -452,7 +448,7 @@ impl Home {
 					generation: 0,
 					holds: 0,
 					free: 0,
-					closing: OPEN,
+					closing: false,
 				});
 				(table.slots.len() - 1) as u32
 			}
@@ -460,7 +456,7 @@ impl Home {
 		let slot = &mut table.slots[i as usize];
 		slot.p = p;
 		slot.free = free;
-		slot.closing = OPEN;
+		slot.closing = false;
 		i64::from(slot.generation) << 32 | i64::from(i)
 	}
 
@@ -544,8 +540,8 @@ impl Home {
 		// SAFETY: the caller's contract.
 		let slot = unsafe { &mut self.table.get().slots[i as usize] };
 		slot.holds -= 1;
-		if slot.holds == 0 && slot.closing != OPEN {
-			let free = slot.closing;
+		if slot.holds == 0 && slot.closing {
+			let free = slot.free;
 			// SAFETY: as above.
 			unsafe { self.close(i, free) };
 		}
@@ -1519,6 +1515,25 @@ impl Home {
 			}
 			drop(blocks);
 			self.exit();
+			// Freed once no token reaches this environment, so a free that wakes, drops, or
+			// frees what JavaScript implements does nothing, and on this thread, where each
+			// object that is not `Send` was made, before the workers stop, so the drop of one a
+			// worker made runs as that worker exits. One that calls into JavaScript aborts, as
+			// any call into an environment that exited does.
+			let table = std::mem::replace(
+				self.table.get(),
+				Table {
+					slots: Vec::new(),
+					free: Vec::new(),
+				},
+			);
+			for slot in table.slots {
+				if !slot.p.is_null()
+					&& let Some(f) = freer(slot.free)
+				{
+					f(slot.p);
+				}
+			}
 			for (worker, thread) in self.workers.get().all.drain(..) {
 				worker.stop();
 				if thread.join().is_err() {
@@ -1530,28 +1545,6 @@ impl Home {
 			let env = *self.env.get();
 			for import in self.imports.get().drain(..) {
 				ok((api().delete_reference)(env, import), "an import's reference");
-			}
-			// Freed once no token reaches this environment, so a free that wakes, drops, or
-			// frees what JavaScript implements does nothing, and on this thread, where each
-			// object that is not `Send` was made. One that calls into JavaScript aborts, as
-			// any call into an environment that exited does.
-			let table = std::mem::replace(
-				self.table.get(),
-				Table {
-					slots: Vec::new(),
-					free: Vec::new(),
-				},
-			);
-			for slot in table.slots {
-				let free = match slot.closing {
-					OPEN => slot.free,
-					closing => closing,
-				};
-				if !slot.p.is_null()
-					&& let Some(f) = freer(free)
-				{
-					f(slot.p);
-				}
 			}
 			unreserve(self.base);
 		}
@@ -2460,7 +2453,8 @@ unsafe extern "C" fn native_close(env: Env, info: Info) -> Value {
 		if slot.holds == 0 {
 			cx.home.close(i, free);
 		} else if force {
-			slot.closing = free;
+			slot.free = free;
+			slot.closing = true;
 		} else {
 			return cx.boolean(false);
 		}
