@@ -3063,7 +3063,7 @@ fn round_trip(built: &Built, language: &str) {
 			let mut classpath = classes.into_os_string();
 			classpath.push(if cfg!(windows) { ";" } else { ":" });
 			classpath.push(super::coroutines());
-			run(super::kotlin_tool("kotlin")
+			run(super::kotlin_run()
 				.arg(format!("-Djava.library.path={}", built.lib.display()))
 				.arg("-cp")
 				.arg(&classpath)

@@ -1315,7 +1315,7 @@ fn two_exports_share_kotlin_std() {
 			.arg(&classes),
 	);
 	let libs = std::env::join_paths([api.lib.as_path(), &glue.join("debug")]).unwrap();
-	run(kotlin_tool("kotlin")
+	run(kotlin_run()
 		.arg("-J-Xcheck:jni")
 		.arg(format!("-Djava.library.path={}", libs.to_string_lossy()))
 		.arg("-cp")
@@ -2173,7 +2173,7 @@ const KOTLIN_PROTOCOL_SEEDS: u64 = 100;
 
 /// `tests/protocol.kt`, compiled into `classes` with the api fixture's Kotlin, on the JVM.
 fn protocol_kotlin(api: &Api, classes: &Path) -> Command {
-	let mut cmd = kotlin_tool("kotlin");
+	let mut cmd = kotlin_run();
 	cmd.arg(format!("-Djava.library.path={}", api.lib.display()))
 		.arg("-cp")
 		.arg(std::env::join_paths([classes.as_os_str(), &coroutines()]).unwrap())
@@ -2184,7 +2184,7 @@ fn protocol_kotlin(api: &Api, classes: &Path) -> Command {
 /// The JVM running the api fixture's Kotlin from `classpath` with `args`.
 fn kotlin_vm(lib: &Path, classpath: &[&Path], args: &[&str]) -> Command {
 	let jar = PathBuf::from(coroutines());
-	let mut cmd = kotlin_tool("kotlin");
+	let mut cmd = kotlin_run();
 	cmd.arg("-J-Xcheck:jni")
 		.arg(format!("-Djava.library.path={}", lib.display()))
 		.arg("-cp")
@@ -2612,6 +2612,14 @@ fn kotlin_tool(tool: &str) -> Command {
 		true => format!("{tool}.bat"),
 		false => tool.to_string(),
 	})
+}
+
+/// The `kotlin` runner, printing UTF-8 as native Rust does, not the console's encoding,
+/// which on Windows is not.
+fn kotlin_run() -> Command {
+	let mut cmd = kotlin_tool("kotlin");
+	cmd.args(["-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"]);
+	cmd
 }
 
 /// The Kotlin standard library's jar, beside the `kotlinc` on `PATH`, which plain Java
