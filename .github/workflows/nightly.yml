@@ -607,7 +607,7 @@ jobs:
       # neither restores nor saves a cache, and its cold rows bypass mbx.
       - uses: jdx/mr-boxington-action@b3ef673bd77c5426927fe8836c6185cdae04c2dd # v1.7.4
         with:
-          version: 1.31.0
+          version: 2.0.0
           backend: local
       - name: Cargo shim
         run: |
