@@ -166,8 +166,13 @@ impl Api {
 
 	/// This API without its functions taking a JNI value, which only Kotlin exports.
 	pub fn without_jni(&self) -> Api {
+		self.without(|f| f.jni())
+	}
+
+	// TODO(value-future): drop once every binding takes a future of a value.
+	pub fn without(&self, dropped: impl Fn(&Function) -> bool) -> Api {
 		let mut api = self.clone();
-		let keep = |methods: &mut Vec<Function>| methods.retain(|f| !f.jni());
+		let keep = |methods: &mut Vec<Function>| methods.retain(|f| !dropped(f));
 		api.records.iter_mut().for_each(|r| keep(&mut r.methods));
 		api.enums.iter_mut().for_each(|e| keep(&mut e.methods));
 		api.objects.iter_mut().for_each(|o| keep(&mut o.methods));
@@ -187,6 +192,23 @@ impl Api {
 				.chain(objects)
 				.chain(&self.functions)
 				.any(|f| f.future && !f.send)
+	}
+
+	/// The output of each future C implements of a value that a function takes, each once, in
+	/// the order the functions take them.
+	pub fn outputs(&self) -> Vec<&FutureOutput> {
+		let records = self.records.iter().flat_map(|r| &r.methods);
+		let enums = self.enums.iter().flat_map(|e| &e.methods);
+		let objects = self.objects.iter().flat_map(|o| &o.methods);
+		let mut outputs: Vec<&FutureOutput> = Vec::new();
+		for param in (records.chain(enums).chain(objects).chain(&self.functions)).flat_map(|f| &f.params) {
+			if let Type::ValueFuture(output) = &param.ty
+				&& !outputs.contains(&&**output)
+			{
+				outputs.push(output);
+			}
+		}
+		outputs
 	}
 
 	/// Whether a function takes a future C implements of a payload, which C's runtime then
@@ -846,6 +868,11 @@ pub enum Type {
 	/// future the call returns produces its output, which every input of that type parameter
 	/// then shares, or Rust only drops it.
 	PayloadFuture(bool),
+	/// A future the foreign side implements whose output is a concrete value Rust reads, not
+	/// `()`: only as a parameter, which Rust takes as `Pin<Box<dyn Future<Output = T> +
+	/// Send>>`. Its ready poll sets the output in the slot it is lent, through a setter that
+	/// takes the value as a parameter by value takes it.
+	ValueFuture(Box<FutureOutput>),
 	/// What a [`Type::PayloadFuture`] produced, which Rust only holds and hands back: the
 	/// foreign side's data and the function that releases it, only as a return.
 	Payload,
@@ -890,6 +917,17 @@ pub struct Closure {
 	/// Whether Rust keeps it past the call, calling it from any thread until it frees it,
 	/// rather than only during the call.
 	pub kept: bool,
+}
+
+/// A [`Type::ValueFuture`]'s output: what its ready poll sets.
+#[derive(Clone, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize)]
+pub struct FutureOutput {
+	/// What it produces, or for a `Result`, its value: a value the foreign side hands Rust
+	/// as a parameter taken by value, or `()` beside an error.
+	pub ok: Type,
+	/// The error of a `Result` it produces, which the foreign side hands Rust as it does the
+	/// value.
+	pub err: Option<Type>,
 }
 
 /// A [`Type::Jni`]: what of the calling Java thread a function takes.
@@ -1001,6 +1039,12 @@ pub fn each(ty: &Type, f: &mut dyn FnMut(&Type)) {
 		Type::Tuple(elements) => {
 			for element in elements {
 				each(element, f);
+			}
+		}
+		Type::ValueFuture(output) => {
+			each(&output.ok, f);
+			if let Some(err) = &output.err {
+				each(err, f);
 			}
 		}
 		_ => {}

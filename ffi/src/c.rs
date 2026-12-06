@@ -303,6 +303,10 @@ impl Header<'_> {
 			));
 		}
 
+		for (stem, output) in &abi.outputs {
+			self.output(stem, output);
+		}
+
 		for constant in &api.constants {
 			let value = match constant.value {
 				Literal::Bool(b) => b.to_string(),
@@ -424,6 +428,48 @@ impl Header<'_> {
 		for function in &api.functions {
 			self.function(function, None);
 		}
+	}
+
+	/// A future C implements of `output`, whose names' stem is `stem`: its slot, its struct,
+	/// and the setters of its slot.
+	fn output(&mut self, stem: &str, output: &crate::ir::FutureOutput) {
+		let abi = self.abi;
+		let slot = Abi::output_slot(stem);
+		let future = Abi::output_future(stem);
+		let set = abi.slot_set(output);
+		let fail = abi.slot_fail(output);
+		let setters = match &fail {
+			Some(fail) => format!("{}, or its error through {}", set.name, fail.name),
+			None => set.name.clone(),
+		};
+		self.line(format!(
+			"/** A future C implements of a value: as a std_foreign_future, but as its poll returns
+ * true it sets its output in the slot it is lent through {setters}. */
+typedef struct {slot} {slot};
+typedef struct {future} {{
+	{poll};
+	void (*free)(void *data);
+	void *data;
+}} {future};
+",
+			poll = self.signature(&Sig::slot_poll(&slot)),
+		));
+		let lent = "Call it once, from the poll slot was lent to, before it returns true; Rust reads slot only once the poll returns, and the poll's caller aborts on a ready poll that set nothing or a pending one that set something.";
+		let what = match (&output.ok, &fail) {
+			(crate::ir::Type::Unit, _) => "Set slot's output to the Result's Ok(())".to_string(),
+			(_, Some(_)) => "Set slot's output to the Result's Ok of value, which it takes as a parameter taken by value is".to_string(),
+			(_, None) => "Set slot's output to value, which it takes as a parameter taken by value is".to_string(),
+		};
+		self.line(format!("/** {what}. {lent} */
+{}", self.prototype(&set, false, false)));
+		if let Some(fail) = fail {
+			self.line(format!(
+				"/** Set slot's output to the Result's Err of error, which it takes as a parameter taken by value is. {lent} */
+{}",
+				self.prototype(&fail, false, false)
+			));
+		}
+		self.line("");
 	}
 
 	/// A value struct, after the structs its fields hold.
@@ -751,6 +797,8 @@ pub(crate) fn decl(abi: &Abi<'_>, ty: &Ty, name: &str) -> String {
 		Ty::ForeignFuture => space(&abi::std_c("foreign_future")),
 		Ty::PayloadFuture => space(&abi.rt("payload_future")),
 		Ty::Payload => space(&abi.rt("payload")),
+		Ty::ValueFuture(n) => space(n),
+		Ty::Slot(n) => format!("{n} *{name}"),
 		Ty::ForeignReader => space(&abi::std_c("foreign_reader")),
 		Ty::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 		Ty::Poll => space(&abi::std_c("poll")),

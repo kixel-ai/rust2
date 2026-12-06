@@ -588,6 +588,7 @@ impl<'a> Gen<'a> {
 	fn cs_(&self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
+			Type::ValueFuture(_) => todo!("TODO(value-future)"),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Unit => "void".to_string(),
@@ -673,6 +674,7 @@ impl<'a> Gen<'a> {
 	/// The raw C# type of a C type, as a `DllImport` or a C struct's field takes it.
 	fn raw(&self, ty: &Ty) -> String {
 		match ty {
+			Ty::ValueFuture(_) | Ty::Slot(_) => todo!("TODO(value-future)"),
 			Ty::Void => "void".to_string(),
 			Ty::Bool => "byte".to_string(),
 			Ty::Int(int) => cs_int(*int).to_string(),

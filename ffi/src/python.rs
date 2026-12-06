@@ -607,6 +607,7 @@ impl<'a> Gen<'a> {
 	fn py_ty(&self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
+			Type::ValueFuture(_) => todo!("TODO(value-future)"),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => Abi::array_class(*n),
@@ -697,6 +698,7 @@ impl<'a> Gen<'a> {
 	fn lift(&mut self, ty: &Type, o: &str, t: &str) -> String {
 		let abi = self.abi;
 		match ty {
+			Type::ValueFuture(_) => todo!("TODO(value-future)"),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => format!(
@@ -768,6 +770,7 @@ impl<'a> Gen<'a> {
 	fn lower(&mut self, ty: &Type, v: &str) -> String {
 		let abi = self.abi;
 		match ty {
+			Type::ValueFuture(_) => todo!("TODO(value-future)"),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => format!("rt::array_out(&{v}.items, {})", self.t(&abi.array(*n))),

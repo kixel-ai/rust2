@@ -1055,6 +1055,7 @@ impl<'a> Gen<'a> {
 	/// The Go type of `ty`, as a value, a parameter, or a result.
 	fn go(&mut self, ty: &Type) -> String {
 		match ty {
+			Type::ValueFuture(_) => todo!("TODO(value-future)"),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => format!("[{n}]byte"),
@@ -1261,6 +1262,7 @@ impl<'a> Gen<'a> {
 	fn lower(&mut self, ty: &Type, e: &str) -> String {
 		let abi = self.abi;
 		match ty {
+			Type::ValueFuture(_) => todo!("TODO(value-future)"),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => {

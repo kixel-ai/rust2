@@ -312,6 +312,7 @@ impl<'a> Header<'a> {
 	fn owned(&self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
+			Type::ValueFuture(_) => todo!("TODO(value-future)"),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => format!("::std::array<::std::uint8_t, {n}>"),
@@ -521,6 +522,7 @@ impl<'a> Header<'a> {
 			return format!("{d}::access::raw(::{ns}::view({e}))");
 		}
 		match ty {
+			Type::ValueFuture(_) => todo!("TODO(value-future)"),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => format!("{d}::lower_array<::{}>({e})", abi.array(*n)),

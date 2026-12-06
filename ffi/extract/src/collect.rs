@@ -33,8 +33,9 @@ use rust2_ir::help::{BOTH, DEEPER, NOT_INFERRED, UNHELD, UNMET};
 use rust2_ir::report::{Refusal, Report, Why};
 
 use crate::ir::{
-	Access, Api, Callback, Closure, Collection, Constant, Dyn, Enum, Family, Field, Function, Held, Home, Int, Jni,
-	Literal, Mutability, Object, On, Order, Param, Path, Read, Receiver, Record, Task, TaskKind, Traits, Type, Variant,
+	Access, Api, Callback, Closure, Collection, Constant, Dyn, Enum, Family, Field, Function, FutureOutput, Held, Home,
+	Int, Jni, Literal, Mutability, Object, On, Order, Param, Path, Read, Receiver, Record, Task, TaskKind, Traits, Type,
+	Variant,
 };
 use crate::span::Spans;
 
@@ -298,31 +299,32 @@ struct Futures<'tcx> {
 	payload: Option<Known<'tcx>>,
 }
 
+/// `Pin<Box<dyn Future<Output = output> + Send>>`: what Rust takes a future C implements as.
+fn future_of<'tcx>(tcx: TyCtxt<'tcx>, output: Ty<'tcx>) -> Option<Ty<'tcx>> {
+	let lang = tcx.lang_items();
+	let future = ty::ExistentialTraitRef::new(tcx, lang.future_trait()?, ty::List::<ty::GenericArg<'tcx>>::empty());
+	let output = ty::ExistentialProjection::new(
+		tcx,
+		lang.future_output()?,
+		ty::List::<ty::GenericArg<'tcx>>::empty(),
+		output.into(),
+	);
+	let preds = tcx.mk_poly_existential_predicates(&[
+		ty::Binder::dummy(ty::ExistentialPredicate::Trait(future)),
+		ty::Binder::dummy(ty::ExistentialPredicate::Projection(output)),
+		ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Send)?)),
+	]);
+	let boxed = Ty::new_box(tcx, Ty::new_dynamic(tcx, preds, tcx.lifetimes.re_static));
+	Some(Ty::new_adt(
+		tcx,
+		tcx.adt_def(lang.pin_type()?),
+		tcx.mk_args(&[boxed.into()]),
+	))
+}
+
 impl<'tcx> Futures<'tcx> {
 	fn new(tcx: TyCtxt<'tcx>) -> Self {
-		// `Pin<Box<dyn Future<Output = output> + Send>>`.
-		let future_of = |output: Ty<'tcx>| {
-			let lang = tcx.lang_items();
-			let future =
-				ty::ExistentialTraitRef::new(tcx, lang.future_trait()?, ty::List::<ty::GenericArg<'tcx>>::empty());
-			let output = ty::ExistentialProjection::new(
-				tcx,
-				lang.future_output()?,
-				ty::List::<ty::GenericArg<'tcx>>::empty(),
-				output.into(),
-			);
-			let preds = tcx.mk_poly_existential_predicates(&[
-				ty::Binder::dummy(ty::ExistentialPredicate::Trait(future)),
-				ty::Binder::dummy(ty::ExistentialPredicate::Projection(output)),
-				ty::Binder::dummy(ty::ExistentialPredicate::AutoTrait(tcx.get_diagnostic_item(sym::Send)?)),
-			]);
-			let boxed = Ty::new_box(tcx, Ty::new_dynamic(tcx, preds, tcx.lifetimes.re_static));
-			Some(Ty::new_adt(
-				tcx,
-				tcx.adt_def(lang.pin_type()?),
-				tcx.mk_args(&[boxed.into()]),
-			))
-		};
+		let future_of = |output: Ty<'tcx>| future_of(tcx, output);
 		let payload = (|| {
 			let any = ty::ExistentialTraitRef::new(
 				tcx,
@@ -4034,6 +4036,9 @@ impl<'tcx> Collector<'_, 'tcx> {
 					{
 						errs.push(why("Box<dyn Any> but as a foreign future's output", ty.to_string()));
 					}
+					if callback && matches!(mapped, Type::ValueFuture(_)) {
+						errs.push(why("foreign future a callback takes", ty.to_string()));
+					}
 					// Rust writes back what the call left in a value C passes, which a
 					// future, a callback, or a null pointer for `None` would complicate
 					// with no use for it.
@@ -4623,7 +4628,18 @@ impl<'tcx> Collector<'_, 'tcx> {
 				if let Some(fixed) = fixed {
 					return Err(why("Box<dyn Any> but as a foreign future's output", fixed.to_string()));
 				}
-				if !self.lends_pinned(def_id, param) && self.payload_output(def_id, param) {
+				// An output a bound fixes to a concrete type other than `()`, which Rust reads.
+				let concrete = (self.generic_clauses(def_id).into_iter())
+					.filter_map(|clause| clause.as_projection_clause())
+					.map(|pred| pred.skip_binder())
+					.filter(|pred| self.own(pred.projection_term.self_ty()) == param && self.is_output(pred.def_id()))
+					.filter_map(|pred| pred.term.as_type())
+					.find(|ty| !ty.is_unit() && !ty.has_non_region_param() && !ty.has_aliases());
+				let pinned = self.lends_pinned(def_id, param);
+				if let Some(output) = concrete.filter(|_| !pinned) {
+					candidates.extend(future_of(tcx, output).map(|ty| (ty, None)));
+				}
+				if !pinned && self.payload_output(def_id, param) {
 					candidates.extend(self.payload_future().map(|ty| (ty, None)));
 				}
 				candidates.extend(self.foreign_future().map(|ty| (ty, None)));
@@ -5356,10 +5372,75 @@ impl<'tcx> Collector<'_, 'tcx> {
 				&& matches!(args.type_at(0).kind(), ty::Ref(_, inner, ty::Mutability::Mut) if self.same(self.futures.foreign, *inner)))
 	}
 
-	/// Whether `ty` is a future C implements, [`Self::foreign_future`] or
-	/// [`Self::payload_future`], whatever its lifetime.
+	/// Whether `ty` is a future C implements, [`Self::foreign_future`],
+	/// [`Self::payload_future`], or one of a concrete output, whatever its lifetime.
 	fn is_foreign_future(&self, ty: Ty<'tcx>) -> bool {
-		self.same(self.futures.foreign, ty) || self.same(self.futures.payload_future, ty)
+		self.same(self.futures.foreign, ty) || self.same(self.futures.payload_future, ty) || self.boxed_output(ty).is_some()
+	}
+
+	/// The output of `ty`, if it is `Pin<Box<dyn Future<Output = T> + Send>>`, whatever its
+	/// lifetimes: what Rust takes a future C implements of `T` as.
+	fn boxed_output(&self, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
+		let tcx = self.tcx;
+		let ty::Adt(adt, args) = ty.kind() else {
+			return None;
+		};
+		if tcx.lang_items().pin_type() != Some(adt.did()) {
+			return None;
+		}
+		let boxed = args.type_at(0).boxed_ty()?;
+		let ty::Dynamic(preds, ..) = boxed.kind() else {
+			return None;
+		};
+		let output = preds.projection_bounds().find_map(|pred| {
+			let pred = pred.skip_binder();
+			(tcx.lang_items().future_output() == Some(pred.def_id)).then(|| pred.term.as_type()).flatten()
+		})?;
+		// Exactly that form, with no other bound.
+		let expected = future_of(tcx, output)?;
+		(tcx.erase_and_anonymize_regions(ty) == tcx.erase_and_anonymize_regions(expected)).then_some(output)
+	}
+
+	/// The output of a future C implements of `output`, a concrete type other than `()`: a
+	/// value Rust takes as a parameter by value, or a `Result` of such values, `()` among
+	/// them, which C hands Rust through the setters of its slot.
+	fn output(&self, output: Ty<'tcx>) -> Result<FutureOutput, Why> {
+		let tcx = self.tcx;
+		let (ok, err) = match output.kind() {
+			ty::Adt(adt, args) if tcx.is_diagnostic_item(sym::Result, adt.did()) => {
+				(args.type_at(0), Some(args.type_at(1)))
+			}
+			_ => (output, None),
+		};
+		// What C hands over owns all it holds: a borrow could not outlive the poll, and a
+		// future, callback, or reader would cross back the other way.
+		let value = |ty: Ty<'tcx>| -> Result<Type, Why> {
+			let mapped = self.ty(ty, Pos::Param)?;
+			let mut handed = !borrows(&mapped);
+			crate::ir::each(&mapped, &mut |t| {
+				handed &= !matches!(
+					t,
+					Type::Ref(..)
+						| Type::Str | Type::Slice
+						| Type::Path | Type::Waker
+						| Type::Future | Type::PayloadFuture(_)
+						| Type::ValueFuture(_)
+						| Type::Payload | Type::Reader
+						| Type::Jni(_) | Type::Callback(..)
+						| Type::Closure(_) | Type::List(Collection::Iter | Collection::IterRef, _)
+				)
+			});
+			match handed {
+				true => Ok(mapped),
+				false => Err(why("foreign future's output C cannot hand over", ty.to_string())),
+			}
+		};
+		let ok = match ok.is_unit() && err.is_some() {
+			true => Type::Unit,
+			false => value(ok)?,
+		};
+		let err = err.map(value).transpose()?;
+		Ok(FutureOutput { ok, err })
 	}
 
 	/// Whether `ty` is `expected`, whatever their lifetimes.
@@ -6715,6 +6796,9 @@ impl<'tcx> Collector<'_, 'tcx> {
 					match pos {
 						Pos::Param if self.same(self.futures.foreign, ty) => Type::Future,
 						Pos::Param if self.same(self.futures.payload_future, ty) => Type::PayloadFuture(false),
+						Pos::Param if let Some(output) = self.boxed_output(ty) => {
+							Type::ValueFuture(Box::new(self.output(output)?))
+						}
 						_ => return Err(why("Pin", ty.to_string())),
 					}
 				} else if let Some(level) = self.level.filter(|l| l.level == did || l.filter == did) {
@@ -7114,6 +7198,9 @@ fn renumber(ty: &mut Type, gone: usize, value: bool) {
 			.chain([&mut closure.ok])
 			.chain(&mut closure.err))
 		.for_each(|ty| renumber(ty, gone, value)),
+		Type::ValueFuture(output) => {
+			std::iter::once(&mut output.ok).chain(&mut output.err).for_each(|ty| renumber(ty, gone, value))
+		}
 		_ => {}
 	}
 }
@@ -7168,6 +7255,7 @@ fn names(ty: &Type, named: &Type) -> bool {
 			Type::Closure(closure) => {
 				(closure.params.iter().chain([&closure.ok]).chain(&closure.err)).any(|ty| names(ty, named))
 			}
+			Type::ValueFuture(output) => std::iter::once(&output.ok).chain(&output.err).any(|ty| names(ty, named)),
 			_ => false,
 		}
 }

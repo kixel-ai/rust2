@@ -752,6 +752,7 @@ impl<'a> Gen<'a> {
 	fn kt(&mut self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
+			Type::ValueFuture(_) => todo!("TODO(value-future)"),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Array(n) => Abi::array_class(*n),
 			Type::Unit => "kotlin.Unit".to_string(),
@@ -1057,6 +1058,7 @@ impl<'a> Gen<'a> {
 		arg.jni.push(jni);
 		arg.native.push(native.to_string());
 		match c {
+			Ty::ValueFuture(_) | Ty::Slot(_) => todo!("TODO(value-future)"),
 			Ty::Bool => {
 				arg.exprs.push(e.to_string());
 				arg.rust_args.push(p);
@@ -4400,6 +4402,7 @@ fn non_zero(e: &str) -> String {
 /// The JNI type and the Kotlin native type of the C type `c`, of IR type `ty`.
 fn jni_type(abi: &Abi<'_>, c: &Ty, ty: &Type) -> (&'static str, &'static str) {
 	match c {
+		Ty::ValueFuture(_) | Ty::Slot(_) => todo!("TODO(value-future)"),
 		Ty::Struct(_) | Ty::In(_) if opaque_of(abi, c).is_some_and(|o| one_word(&o)) => ("jlong", "Long"),
 		Ty::Void => ("()", "Unit"),
 		Ty::Bool => ("jboolean", "Boolean"),

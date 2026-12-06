@@ -271,6 +271,9 @@ struct Api {
 	/// `within` over futures of several outputs, run natively, which each binding's
 	/// `payloads` case prints too, some without the `drop` lines.
 	payloads: String,
+	/// Each function taking a future of a concrete output over futures of that output, run
+	/// natively, which each binding's `outputs` case prints too.
+	outputs: String,
 }
 
 impl Api {
@@ -446,6 +449,7 @@ fn api() -> &'static Api {
 			native,
 			transcript: example("transcript"),
 			payloads: example("payloads"),
+			outputs: example("outputs"),
 		}
 	})
 }
@@ -592,6 +596,12 @@ fn api_c() {
 		String::from_utf8_lossy(&orphan.stderr),
 		"rust2-ffi: api::Local leaks: it is not Send, and its thread exited before it was freed\n"
 	);
+	let outputs = native_case(&exe, Some("outputs"), true);
+	assert_eq!(
+		String::from_utf8_lossy(&outputs.stdout),
+		api.outputs,
+		"the C outputs differ from the native ones"
+	);
 
 	// Each broken contract aborts, naming the function and what broke.
 	for (case, message) in [
@@ -631,6 +641,10 @@ fn api_c() {
 			"api_is_family: the variant is not on this library's target",
 		),
 		("zero", "api_next_hop: a NonZero is zero"),
+		("unset", "api_widened_start: a future's ready poll set no output"),
+		("set twice", "api_u32_slot_set: a future's slot is set twice"),
+		("pending set", "api_widened_start: a future's pending poll set an output"),
+		("null slot", "api_u32_slot_set: a future's slot is null"),
 	] {
 		let output = native_case(&exe, Some(case), false);
 		failed(&output, case);

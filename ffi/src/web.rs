@@ -996,6 +996,7 @@ impl<'a> Gen<'a> {
 	fn tt(&mut self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
+			Type::ValueFuture(_) => todo!("TODO(value-future)"),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Unit => "void".to_string(),
@@ -1095,6 +1096,7 @@ impl<'a> Gen<'a> {
 		// Node's targets are 64-bit: a pointer and a `usize` are 8 bytes.
 		let word = if self.node { 8 } else { 4 };
 		match ty {
+			Ty::ValueFuture(_) | Ty::Slot(_) => todo!("TODO(value-future)"),
 			Ty::Int(Int::Usize | Int::Isize)
 			| Ty::Handle { .. }
 			| Ty::Future(_)
@@ -1245,6 +1247,7 @@ impl<'a> Gen<'a> {
 	/// The scalar C's wasm32 ABI passes a C type as, if it is one, or a struct of exactly one.
 	fn wasm(&self, ty: &Ty) -> Option<Wasm> {
 		match ty {
+			Ty::ValueFuture(_) | Ty::Slot(_) => todo!("TODO(value-future)"),
 			Ty::Void => None,
 			// Node's `usize` is 64 bits, and a function's address crosses whole.
 			Ty::Int(Int::Usize | Int::Isize) | Ty::Fn(..) if self.node => Some(Wasm::I64),

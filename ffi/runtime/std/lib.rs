@@ -2571,6 +2571,60 @@ impl<C: 'static> ForeignOutput<C> {
 	}
 }
 
+/// Where a future C implements sets its output: lent to each of its polls, whose ready one
+/// sets it once, through the setter the header declares beside it, before returning.
+pub struct Slot<T> {
+	value: Option<T>,
+}
+
+impl<T> Slot<T> {
+	/// Set the output of the poll `slot` is lent to.
+	///
+	/// # Safety
+	/// `slot` is null or a slot a poll lent the caller, during that poll.
+	pub unsafe fn set(slot: *mut Self, value: T, what: &str) {
+		// SAFETY: the caller's contract.
+		let slot = unsafe { slot.as_mut() }.unwrap_or_else(|| fail(what, "a future's slot is null"));
+		if slot.value.is_some() {
+			fail(what, "a future's slot is set twice");
+		}
+		slot.value = Some(value);
+	}
+}
+
+/// A future C implements whose ready poll sets its output, a `T`, in the slot it is lent.
+/// Only its poll's slot differs by output, which C names by type, so it is not in the ABI.
+pub struct ForeignSlot<T> {
+	pub poll: Option<unsafe extern "C" fn(*mut c_void, Waker, *mut Slot<T>) -> bool>,
+	pub free: Option<unsafe extern "C" fn(*mut c_void)>,
+	pub data: *mut c_void,
+}
+
+impl<T: 'static> ForeignSlot<T> {
+	/// The Rust future around it, whose ready poll takes the output C set, which frees it when
+	/// dropped. A ready poll that set nothing, or a pending one that set an output, aborts.
+	///
+	/// # Safety
+	/// As [`ForeignFuture::lift`], and the slot is set as its setter's contract says.
+	pub unsafe fn lift(self, what: &'static str) -> Pin<Box<dyn std::future::Future<Output = T> + Send>> {
+		let poll = self.poll.unwrap_or_else(|| fail(what, "a future's poll is null"));
+		// SAFETY: the caller's contract.
+		unsafe {
+			owned(self.free, self.data, move |data, waker| {
+				let mut slot = Slot { value: None };
+				// SAFETY: the caller's contract. C owns the waker even on a pending poll.
+				let ready = unsafe { poll(data, waker, &mut slot) };
+				match (ready, slot.value) {
+					(true, Some(value)) => Poll::Ready(value),
+					(true, None) => fail(what, "a future's ready poll set no output"),
+					(false, Some(_)) => fail(what, "a future's pending poll set an output"),
+					(false, None) => Poll::Pending,
+				}
+			})
+		}
+	}
+}
+
 /// A future polling `data` through `call` with a waker of each poll's own, which frees `data`
 /// through `free` when dropped, polled or not.
 ///
