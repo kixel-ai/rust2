@@ -5401,6 +5401,12 @@ fn api_csharp() {
 			api.payloads,
 			"the C# payloads differ from the native ones"
 		);
+		let outputs = run(&mut csharp_run(exe, &["outputs"]));
+		assert_eq!(
+			String::from_utf8_lossy(&outputs.stdout),
+			api.outputs,
+			"the C# outputs differ from the native ones"
+		);
 	}
 	for (case, message) in [
 		(

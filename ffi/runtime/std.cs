@@ -81,6 +81,16 @@ public static unsafe partial class Ffi
 		public void* data;
 	}
 
+	/// `&lt;prefix&gt;_&lt;output&gt;_future`: a future of a value, laid out alike whatever its output,
+	/// whose ready poll sets the value in the slot it is lent.
+	[StructLayout(LayoutKind.Sequential)]
+	public struct CValueFuture
+	{
+		public IntPtr poll;
+		public IntPtr free;
+		public void* data;
+	}
+
 	/// `std_foreign_reader`: a stream C# lends Rust for a call.
 	[StructLayout(LayoutKind.Sequential)]
 	public struct CForeignReader
@@ -595,6 +605,25 @@ public static unsafe partial class Ffi
 	/// The C future of `run`, which Rust polls from any thread until it drops it.
 	public static CForeignFuture Future(Func<CancellationToken, Task> run) =>
 		new CForeignFuture { poll = Callbacks.FuturePoll, free = Callbacks.FutureFree, data = Give(new ForeignFuture(run)) };
+
+	/// The C future of a value of `run`, whose ready poll hands the task it ended with to `set`,
+	/// with the slot that poll was lent, which sets its output there, or its error for a
+	/// `Result`. What `set` throws aborts, as nothing awaits the poll to throw to.
+	public static CValueFuture ValueFuture(Func<CancellationToken, Task> run, Action<IntPtr, Task> set) =>
+		new CValueFuture { poll = Callbacks.SlotPoll, free = Callbacks.FutureFree, data = Give(new ForeignFuture(run, set)) };
+
+	/// The output of `task`, a future of a value's, or the exception it ended with, thrown again.
+	public static T Settled<T>(Task task)
+	{
+		if (task is Task<T> typed)
+		{
+			return typed.GetAwaiter().GetResult();
+		}
+		// `Run`'s proxy, which holds what the function threw before returning a task.
+		task.GetAwaiter().GetResult();
+		Abort("a future of a value C# implements returned a task of another output");
+		return default!;
+	}
 
 	/// What tells a payload C# produced from any other before its data is read: an address
 	/// unique to this runtime, as another binding in the process has its own. Every export's
@@ -2411,14 +2440,19 @@ public static unsafe partial class Ffi
 		/// Whether the task wakes the latest waker once it ends, which one continuation does.
 		bool watched;
 
-		internal ForeignFuture(Func<CancellationToken, Task> run)
+		/// For a future of a value, what sets the task it ended with in the slot of a ready poll.
+		readonly Action<IntPtr, Task>? set;
+
+		internal ForeignFuture(Func<CancellationToken, Task> run, Action<IntPtr, Task>? set = null)
 		{
 			this.run = run;
+			this.set = set;
 		}
 
 		/// Polls the task, which aborts once done unless it ran to completion. With `payload`,
-		/// it writes the finished task there instead, whatever its end, which the payload holds.
-		internal bool Poll(CWaker w, CPayload* payload = null)
+		/// it writes the finished task there instead, whatever its end, which the payload holds;
+		/// for a future of a value, it hands it to `set`, with `slot`.
+		internal bool Poll(CWaker w, CPayload* payload = null, void* slot = null)
 		{
 			lock (this)
 			{
@@ -2441,7 +2475,11 @@ public static unsafe partial class Ffi
 				hasWaker = true;
 				if (task.IsCompleted)
 				{
-					if (payload == null)
+					if (set != null)
+					{
+						set((IntPtr)slot, returned ?? task);
+					}
+					else if (payload == null)
 					{
 						Check(task);
 					}
@@ -2513,6 +2551,10 @@ public static unsafe partial class Ffi
 		[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
 		internal delegate byte PayloadPollFn(void* data, CWaker waker, CPayload* payload);
 		static readonly PayloadPollFn payloadPoll = PayloadPollImpl;
+		[UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+		internal delegate byte SlotPollFn(void* data, CWaker waker, void* slot);
+		static readonly SlotPollFn slotPoll = SlotPollImpl;
+		internal static readonly IntPtr SlotPoll = Marshal.GetFunctionPointerForDelegate(slotPoll);
 		static readonly DataFn payloadFree = PayloadFreeImpl;
 		internal static readonly IntPtr PayloadPoll = Marshal.GetFunctionPointerForDelegate(payloadPoll);
 		internal static readonly IntPtr PayloadFree = Marshal.GetFunctionPointerForDelegate(payloadFree);
@@ -2550,6 +2592,7 @@ public static unsafe partial class Ffi
 		internal static readonly IntPtr FuturePoll = (IntPtr)(delegate* unmanaged[Cdecl]<void*, CWaker, byte>)&FuturePollImpl;
 		internal static readonly IntPtr FutureFree = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&FutureFreeImpl;
 		internal static readonly IntPtr PayloadPoll = (IntPtr)(delegate* unmanaged[Cdecl]<void*, CWaker, CPayload*, byte>)&PayloadPollImpl;
+		internal static readonly IntPtr SlotPoll = (IntPtr)(delegate* unmanaged[Cdecl]<void*, CWaker, void*, byte>)&SlotPollImpl;
 		internal static readonly IntPtr PayloadFree = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&PayloadFreeImpl;
 		public static readonly IntPtr Release = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&ReleaseImpl;
 		internal static readonly IntPtr Commit = (IntPtr)(delegate* unmanaged[Cdecl]<void*, void>)&CommitImpl;
@@ -2771,6 +2814,24 @@ public static unsafe partial class Ffi
 			try
 			{
 				return Ffi.Held<ForeignFuture>(data).Poll(waker, payload) ? (byte)1 : (byte)0;
+			}
+			catch (Exception e)
+			{
+				Ffi.Abort("a future C# implements threw", e);
+				return 0;
+			}
+		}
+
+#if !NET
+		[AOT.MonoPInvokeCallback(typeof(SlotPollFn))]
+#else
+		[UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+#endif
+		static byte SlotPollImpl(void* data, CWaker waker, void* slot)
+		{
+			try
+			{
+				return Ffi.Held<ForeignFuture>(data).Poll(waker, null, slot) ? (byte)1 : (byte)0;
 			}
 			catch (Exception e)
 			{

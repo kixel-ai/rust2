@@ -908,7 +908,7 @@ impl Crate<'_> {
 			let swift = s.spawn(|| crate::swift::generate(full, packages, contract));
 			let go = s.spawn(|| crate::go::generate(full, packages, contract, module));
 			let dart = s.spawn(|| crate::dart::generate(full, packages, contract));
-			let csharp = s.spawn(|| crate::csharp::generate(rest, packages, contract));
+			let csharp = s.spawn(|| crate::csharp::generate(full, packages, contract));
 			let web = s.spawn(|| crate::web::generate(rest, facade, contract));
 			let react_native = s.spawn(|| crate::web::react_native(rest, facade, contract));
 			let node = s.spawn(|| crate::web::node(rest, facade, contract));

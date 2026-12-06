@@ -138,6 +138,9 @@ static partial class Script
 			case "payloads":
 				Payloads().GetAwaiter().GetResult();
 				break;
+			case "outputs":
+				Outputs().GetAwaiter().GetResult();
+				break;
 			case string which:
 				Fail(which);
 				break;
@@ -758,6 +761,39 @@ static partial class Script
 	{
 		Check(error is api.ErrorException e && e.Error is api.Error.Overflow, "within fails only by its deadline: " + error);
 		return "timeout";
+	}
+
+	/// What each function taking a future of a concrete output makes of a task C# implements
+	/// of that output: each line as `fixtures/api/examples/outputs.rs` prints it natively.
+	static async Task Outputs()
+	{
+		Console.WriteLine("widened " + await api.Lib.Widened(async _ => { await Task.Yield(); return 21u; }));
+		Console.WriteLine("quoted " + await api.Lib.Quoted(_ => Task.FromResult<std.Str>("moved")));
+		var home = new api.Label("home", new api.Point(1, -2), new std.Duration(1, 500_000_000));
+		Console.WriteLine("located " + await api.Lib.Located(async _ => { await Task.Yield(); return home; }));
+		Console.WriteLine("located " + await api.Lib.Located(_ => Task.FromResult(new api.Label("", null, null))));
+		Console.WriteLine("adopted " + await api.Lib.Adopted(async _ => { await Task.Yield(); return api.Counter.New("kept", 41); }));
+		Console.WriteLine("placed " + await api.Lib.Placed(async _ => { await Task.Yield(); return new api.Point(3, 4); }));
+		Console.WriteLine("placed " + await api.Lib.Placed(_ => throw new api.ErrorException(new api.Error.Underflow(5))));
+		foreach (var error in new api.Error?[] { null, new api.Error.Overflow() })
+		{
+			try
+			{
+				var n = await api.Lib.Verified(async _ =>
+				{
+					await Task.Yield();
+					if (error != null)
+					{
+						throw new api.ErrorException(error);
+					}
+				});
+				Console.WriteLine("verified ok " + n);
+			}
+			catch (api.ErrorException e)
+			{
+				Console.WriteLine("verified error " + e.Message);
+			}
+		}
 	}
 
 	/// What `within` and its kin make of tasks C# implements: each line as
