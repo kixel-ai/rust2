@@ -72,12 +72,23 @@ fn binding_targets() -> Vec<&'static str> {
 }
 
 /// The target whose static library Go links: the host's, but on Windows MinGW's, which Go
-/// links through, with the GCC and `ar` mise.windows.toml pins.
+/// links through, with the GCC and `ar` mise.windows.toml pins. Another than the host's is
+/// added to the toolchain first, once a run, as package.py adds its own: the toolchain file
+/// names only the targets every host needs.
 fn go_target() -> &'static str {
-	match host() {
+	let target = match host() {
 		"x86_64-pc-windows-msvc" => "x86_64-pc-windows-gnu",
 		host => host,
+	};
+	if target != host() {
+		static ADDED: OnceLock<()> = OnceLock::new();
+		step::once(&ADDED, "go-target", || {
+			run(Command::new("rustup")
+				.args(["target", "add", target])
+				.current_dir(workspace_dir()));
+		});
 	}
+	target
 }
 
 /// The static library Go links of the glue crate `lib` in the export `out`: `host`'s,
@@ -87,13 +98,6 @@ fn go_staticlib(out: &Path, glue: &Path, lib: &str, host_lib: PathBuf) -> PathBu
 	if go_target() == host() {
 		return host_lib;
 	}
-	// The toolchain file names only the targets every host needs, as package.py adds its own.
-	static ADDED: OnceLock<()> = OnceLock::new();
-	step::once(&ADDED, "go-target", || {
-		run(Command::new("rustup")
-			.args(["target", "add", go_target()])
-			.current_dir(workspace_dir()));
-	});
 	run(cargo()
 		.args(["build", "--quiet", "--locked", "--manifest-path"])
 		.arg(out.join("Cargo.toml"))
