@@ -592,7 +592,7 @@ in the [generation benchmark](../bench/generation/README.md).
   requires of a 64-bit library from 2027-02-01 and an NDK before r28 does not do itself. A
   panic or a failed check that aborts goes to logcat as `rust2-ffi` and to bionic's abort
   message, which shows in the tombstone, `ApplicationExitInfo`, and Play vitals, since an
-  app's stderr goes nowhere.
+  app's stderr goes nowhere. A C++ build links `log`, which the header's failed check calls.
 - **Apple**: the build script links the library with room in its header for the longest
   install name, as Dart and Flutter rename it to the path they bundle it at.
 - **Names** are the prefix, then the item's path from the facade's root, each segment in
