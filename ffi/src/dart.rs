@@ -3621,9 +3621,14 @@ impl<'a> Gen<'a> {
 		};
 		crate::lock::function(&mut self.locked, function, &member);
 		// Its Dart name, which a failed check's error names the call by, once final.
-		let host = match &owner_c {
-			Some(c) => format!("{}.{member}", self.class(c)),
-			None => member.clone(),
+		// The lock key's `static ` and `new ` prefixes are not part of it: a constructor is its
+		// class's name, or the class's and its name after a dot.
+		let shown = member.strip_prefix("static ").unwrap_or(&member);
+		let shown = shown.strip_prefix("new ").unwrap_or(shown);
+		let host = match (&owner_c, shown) {
+			(Some(c), "") => self.class(c),
+			(Some(c), shown) => format!("{}.{shown}", self.class(c)),
+			(None, shown) => shown.to_string(),
 		};
 		// As a string literal names it, where a `$`, as a tuple field's `$0` has, interpolates.
 		let literal = host.replace('$', "\\$");

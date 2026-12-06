@@ -1043,9 +1043,17 @@ impl<'a> Gen<'a> {
 				"static void {committed}(void *state) {{\n\t__atomic_store_n((int64_t *)state, 1, __ATOMIC_RELEASE);\n}}\n"
 			));
 		}
+		// The status and holder come back by value, as a call's do, so Go's locals stay on its
+		// stack: passing the address of one to cgo would put it on the heap at every close.
+		let closed = format!("{p}GoClosed");
+		if self.shims.insert(closed.clone()) {
+			self.decls.push(format!(
+				"typedef struct {{\n\t{status} status;\n\tconst char *holder;\n}} {closed};\n"
+			));
+		}
 		self.decls.push(format!(
 			"extern void {c_}_drop_signal({decl}, {status} *status, void (*commit)(void *), void *data);\n\
-			static inline {status} {name}({decl}, int64_t *state, const char **holder) {{\n\t{status} r = 0;\n\t{c_}_drop_signal(self, &r, state ? {committed} : NULL, state);\n\tif (r != 0) {{\n\t\t*holder = {p}_status_holder();\n\t}} else if (state) {{\n\t\t{c_}_free(self);\n\t}}\n\treturn r;\n}}\n"
+			static inline {closed} {name}({decl}, int64_t *state) {{\n\t{closed} r = {{0}};\n\t{c_}_drop_signal(self, &r.status, state ? {committed} : NULL, state);\n\tif (r.status != 0) {{\n\t\tr.holder = {p}_status_holder();\n\t}} else if (state) {{\n\t\t{c_}_free(self);\n\t}}\n\treturn r;\n}}\n"
 		));
 		name
 	}
@@ -2733,7 +2741,7 @@ impl<'a> Gen<'a> {
 				format!(
 					"// drop_{c} drops the value of the handle p, which Rust checks, then, given its state,\n\
 					// frees p if the drop passed, storing closed to state once it can no longer fail.\n\
-					func drop_{c}(p, state unsafe.Pointer) error {{\n\tvar holder *C.char\n\tstatus := C.{shim}((*C.{c})(p), (*C.int64_t)(state), &holder)\n\treturn {status_}(int32(status), C.GoString(holder), \"{local}.Close\")\n}}\n\n",
+					func drop_{c}(p, state unsafe.Pointer) error {{\n\tclosed := C.{shim}((*C.{c})(p), (*C.int64_t)(state))\n\treturn {status_}(int32(closed.status), C.GoString(closed.holder), \"{local}.Close\")\n}}\n\n",
 					shim = self.close_c(&c),
 					status_ = self.qualify(Packages::RT, "Status_"),
 				),

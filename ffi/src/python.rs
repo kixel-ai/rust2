@@ -1376,7 +1376,7 @@ impl<'a> Gen<'a> {
 				2,
 				&format!(
 					"let this = {this}?;\n\t\tlet other = {other}?;\n\t\t{status}let ret = {call};{}\n\t\ts.done();\n\t\trt::int_out(ret.into())",
-					check("__lt__")
+					check("partial_cmp")
 				),
 			);
 			for (dunder, test) in [

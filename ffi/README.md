@@ -411,7 +411,7 @@ in the [generation benchmark](../bench/generation/README.md).
   futures of one function sharing a value leave none once either ends. Each binding's error names the call, and that holder, as its own language
   names them, such as `Counter.offset`, rather than by C name. A call that passes its checks leaves `*status`
   as it was, so a caller zeroes it before each call it reads it after. A NULL `status` aborts with the message, naming
-  the function, as C++ passes; each other binding raises its language's own error, as
+  the function, as a plain C caller may pass; each other binding raises its language's own error, as
   below. A null handle aborts. Whether a call takes a `status` depends on its signature
   alone, so an export added elsewhere, such as a `&mut self` method, changes no other
   call's. Only a type some export can misuse is checked at run time: one that is
@@ -2187,7 +2187,7 @@ consumers, so neither waits on a registry.
   value, never thrown. Calls of `next` never overlap, and `return`, as a loop's `break`
   calls, cancels a pending one in Rust and resolves it as done; one that finished first
   still gives its item.
-- **Failure**: a run-time check that fails throws an `Error` naming the C function and the
+- **Failure**: a run-time check that fails throws an `Error` naming the TypeScript member and the
   check, as each binding raises. Rust's panic aborts the module, as do a throw out of a
   closure, trait, or reader, since Rust has nowhere to unwind to: the message goes to
   `console.error`, and every later call throws, since nothing of Rust's state is sound.
