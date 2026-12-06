@@ -128,7 +128,8 @@ public path names, or an error taken by value, is held by value as an opaque han
 | a `pub` trait | a callback interface: a table of C functions and their data; a trait C cannot implement, such as one with a blanket impl, an associated type, or a supertrait but a marker, is left out, since C never passes one, and a signature taking one from C is refused |
 | a type parameter or `impl` bounded by `Fn`, `FnMut`, or `FnOnce` alone, taking what a callback takes, objects by reference, or opaque values, and returning a scalar, a `String`, an opaque value, an `Option` of one, or a `Result` of one and a `String` | a C function and its `void *` data; one a lifetime bound or the return lets outlive the call, as kio's `clock::drive` and a spawned task's are, adds a `free` Rust calls once it drops it; a closure of any other signature is refused |
 | a type parameter or `impl` taken by value and bounded by `Future` or `IntoFuture`, whose output no bound fixes and nothing but the returned output names, as kio's `clock::timeout` takes | `<prefix>_payload_future`: a future C implements of a `<prefix>_payload`, its own data, the function releasing it, and a tag Rust only carries, which tells its producer's payloads from others' before data is read, which Rust takes as `Pin<Box<dyn Future<Output = Box<dyn Any + Send + Sync>> + Send>>` and hands back where the function returns that output. Every binding carries any output through it as a generic input, its value or its error: TypeScript's through `<prefix>_payload_future_from`, which makes one of a `std_foreign_future` whose own data, once ready, is the payload, tagged with its poll |
-| one whose every bound `Pin<Box<dyn Future<Output = ()> + Send>>` meets otherwise, or taken as `Pin<&mut F>` by a poll, as kio's `Waiter::poll_future` takes | `std_foreign_future`: a future of `()` C implements, which Rust takes as that type, or which the future the poll makes owns and pins; a future of another output is refused |
+| one whose every bound `Pin<Box<dyn Future<Output = ()> + Send>>` meets otherwise, or taken as `Pin<&mut F>` by a poll, as kio's `Waiter::poll_future` takes | `std_foreign_future`: a future of `()` C implements, which Rust takes as that type, or which the future the poll makes owns and pins; a future of another output is the next row's |
+| one whose output a bound fixes to a type other than `()`, or `Pin<Box<dyn Future<Output = T> + Send>>`, as `impl Future<Output = Result<Frame, Error>>` | `<prefix>_<output>_future`: a future C implements of that output, named for it as `<prefix>_u32_future` or `<prefix>_result_Point_Error_future`, which Rust takes as that boxed future. Its `poll` is lent a `<prefix>_<output>_slot *`, and sets the output through `<prefix>_<output>_slot_set(slot, value)`, or a `Result`'s error through `<prefix>_<output>_slot_fail(slot, error)`, each taking its value as a parameter taken by value is, so every binding lowers it as it lowers an argument. An output holding a borrow, a future, a callback, a closure, a reader, or another crate's type a handle holds is refused, since C cannot hand it over or the glue cannot name it, as is such a future a callback's method takes |
 | a type parameter or `impl` bounded by `Read` and `Seek` alone, behind `&mut`, which no lifetime bound or return lets outlive the call, as moq-mux's `container::mp4::repair` takes | `std_foreign_reader`: a `read` and a `seek` C implements and their data, lent for the call; any other reader is refused |
 | `fn` and inherent `pub` methods | functions named through their type |
 | an object's `Deref` to an exported type, followed as far as the chain reaches | the target's `pub` methods and fields, a record's too, on the object, as auto-deref finds them: a method the object or a nearer target has, exported or not, hides a method, and a field a field; a `&mut self` method or a setter only while every `Deref` on the way is a `DerefMut`; and the census names each by the object's path |
@@ -527,6 +528,12 @@ in the [generation benchmark](../bench/generation/README.md).
   its producer tell its own payloads from others' without reading `data`: C++ aborts on one
   whose tag is not the one its call's module gave its output type, as one Rust kept from
   another call or producer is, wherever the call's future is polled.
+  A future of a value's `poll` is lent a slot, valid for that call alone, and a ready one
+  sets it once before returning true, through the slot's setter: a value lent as any
+  call's argument is, so a buffer is copied and an object moved out of its handle. A ready
+  poll that set nothing, a pending one that set the output, or a second set aborts. A
+  setter taking a status, as one whose value holds a handle does, writes a failed check to
+  it; a null status aborts instead, naming the setter, as every binding's poll passes.
 - **Callbacks** are a struct of a table and its data. Rust calls `free` once it drops the
   implementation, and may call the others from any thread. A callback takes scalars and
   buffers lent for the call, and returns a scalar. Each method is its table's member by
@@ -860,7 +867,9 @@ operations carry what the executor needs of its library's threads.
   `std::optional<T> poll(const api::waker &)` for a function generic over its output, such
   as a binding's `future` of `void`, which Rust takes by value, polls from any thread until it
   returns true, and destroys once done with it. One a poll borrows pinned, as
-  `Waiter::poll_future` does, the future that poll makes owns.
+  `Waiter::poll_future` does, the future that poll makes owns. One of a concrete output
+  `T` has `std::optional<T> poll(const api::waker &)`, for a `Result` an `api::result<T, E>`,
+  whose value or error the ready poll lowers and sets on the polling thread; a throw aborts.
 - A **waker** is a shared callable, which Rust may call from any thread. One Rust returns
   wakes through Rust and drops with its last copy.
 - **The contract** is checked when the program loads, before any other call: a header
@@ -1094,6 +1103,9 @@ the rest cross encoded.
   starts never runs. Once cancelled, it ends unfinished, so a cancelled call reports the
   cancel even if the lambda returns. One that throws otherwise aborts. A poll borrowing
   one, as `Waiter.pollFuture` does, is a `suspend fun` taking it, whose future owns it.
+  One of a concrete output is a `suspend () -> T`, whose value the ready poll lowers on
+  the polling thread, attached to the JVM; for a `Result`, the lambda fails by throwing the
+  error's exception, as a call throws it, whose error Rust takes, and any other aborts.
 - A function **generic over its input future's output**, as `within` is, takes a
   `suspend () -> T` and returns `T`: `suspend fun <T> within(polls: UInt, future: suspend
   () -> T): T`. What the lambda returns, or what it throws, crosses Rust as a payload
@@ -1267,7 +1279,10 @@ caller imports it with no ignores.
   traceback where the returned future is awaited. An input whose output Rust only drops is
   an `Awaitable[object]`, and Rust releases what it produced. A value that is not
   awaitable, or a future of another loop, raises at the call. A poll lent one pinned,
-  as `Waiter.poll_future`, is an `async def` taking it, whose future owns it.
+  as `Waiter.poll_future`, is an `async def` taking it, whose future owns it. One of a
+  concrete output is an `Awaitable[T]`, whose value the ready poll lowers holding the
+  interpreter; for a `Result`, it fails by raising the error's exception, as a call raises
+  it, whose `error` Rust takes, and any other exception aborts.
 - A **stream** is its own async iterator: `async for item in feed` awaits `next()` once
   per item through `__anext__`, which raises `StopAsyncIteration` at `None` and the
   error of a `Result`'s `Err`.
@@ -1445,7 +1460,9 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   threw, under a tag of the module's own, and the call returns that value or throws that
   error again where Rust hands it back. A payload of another module or type traps before
   its data is read. An input whose output Rust only drops, as `both`'s first, returns
-  `any Sendable`.
+  `any Sendable`. One of a concrete output is an `@escaping @Sendable () async -> T`, for a
+  `Result` one that `throws(E)` the error's own type, which the ready poll lowers and sets
+  on the polling thread.
 - A **waker** is a `@Sendable () -> Void`, which Rust may call from any thread. One Rust
   returns wakes through Rust and drops once Swift releases it.
 - **The contract** is checked once, at the first call into the library: a Swift file and a
@@ -1682,7 +1699,12 @@ take this one through a `go.work`.
   it back; one in a payload Rust drops instead, as `Both`'s first or a timed-out input's,
   is dropped with it, as Rust drops that output's own error. A payload Rust hands back that another runtime or type made panics. A poll
   taking one pinned through a waiter's own method, as kio's `Waiter::poll_future` does, is
-  a call of the package taking it (`WaiterPollFuture`), whose future owns it.
+  a call of the package taking it (`WaiterPollFuture`), whose future owns it. One of a
+  concrete output is a `func(context.Context) T`, for a `Result` a `func(context.Context)
+  (T, error)`, or `error` alone for `()`, whose value the ready poll lowers and sets on the
+  polling thread. Its error is the one `errors.As` finds of the Rust error's type, so a
+  wrapped one passes; any other error panics there, ending the program as a panic in the
+  function does, since nothing awaits the poll to raise it in.
 - A **waker** is a `func()`, which Rust may call from any thread. One Rust returns wakes
   through Rust, and the garbage collector drops it.
 - **The contract** is checked when `rt` loads, before any other call: Go packages and a
@@ -1846,7 +1868,11 @@ fails.
   Future<T> future)`, and takes a `Future<T>` whose value, or the error it completes with,
   Rust holds as its payload: the returned call completes with that value, or with that
   error and its stack trace, and a payload Rust drops is released on the isolate's event
-  loop. An input whose output Rust only drops is a `Future<Object?>`.
+  loop. An input whose output Rust only drops is a `Future<Object?>`. One of a concrete
+  output is a `Future<T>`, which fails, for a `Result`, by completing with the Rust error's
+  own type, and aborts with any other error. Dart lowers a value only on its isolate, so
+  its value sets the future's own slot there as it completes, which the ready poll then
+  moves out on Rust's thread.
 - A **waker** is a `void Function()`, which runs on the isolate's event loop. One Rust
   returns is a `Waker`, an object whose `call()` wakes through Rust and whose `close()`
   drops it; one never closed is dropped once the garbage collector finds it unreachable,
@@ -1950,6 +1976,10 @@ static constructor checks the package's std ABI as it does the library's
   the call returns its output or rethrows its exception, while the timeout's own error
   throws as any Rust error does. The type parameter takes a trailing `_` while an exported
   type or a data enum's variant class has its name. A payload from another binding, or of another output, aborts.
+  One of a concrete output is a `Func<CancellationToken, Task<T>>`, or a `Task` for a
+  `Result` of `()`, whose value the ready poll lowers and sets on the polling thread; for
+  a `Result`, the task fails by throwing the error's exception, as a call throws it, whose
+  `Error` Rust takes, and any other exception aborts.
 - **Threads**: a value that is not `Send` throws when used on another thread than the one
   that made it, as Kotlin's does. A future that is not `Send` made from none lives on a home,
   so a wake on any thread polls it; one a value's method makes stays on that value's thread,
@@ -2172,8 +2202,10 @@ consumers, so neither waits on a registry.
   generic over its input future's output, as `within<T>(polls, future: Promise<T>):
   std.Call<std.Result<T, Error_>>` is, keeps what the promise settled to as its payload:
   handed back, the call resolves with the very value or rejects with the very reason, apart
-  from a Rust `Err`. A payload no promise of this runtime produced aborts. Only a promise of
-  `()` aborts on a rejection while Rust holds it.
+  from a Rust `Err`. A payload no promise of this runtime produced aborts. A promise of a
+  concrete output is a `Promise<T>`, for a `Result` a `Promise<std.Result<T, E>>`, since
+  an error is a value, never thrown, which the ready poll lowers and sets as it returns.
+  A promise of `()` or of a concrete output aborts on a rejection while Rust holds it.
 - **Streams** are an `AsyncIterableIterator` from the type's `values(self)`, as a
   `ReadableStream`'s `values()` is, which `for await` takes: of `T` for `Option<T>`, and for
   `Result<Option<T>, E>` of `std.Result<T, E>`, whose `Err` comes last, since an error is a
