@@ -95,7 +95,8 @@ moq checkout="":
     fi
     out=target/moq-ts
     CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER={{ quote(clippy_driver) }} cargo run --locked --quiet -- --config moq/ts.toml --manifest-path "$src/rs/moq-net/Cargo.toml" --out "$out"
-    printf '{ "extends": "%s/runtime/tsconfig.json", "files": [], "include": ["**/*.ts"] }\n' "$PWD" > "$out/tsconfig.json"
+    # By its path from $out, which Windows' tsc reads, as it can't Git Bash's $PWD.
+    printf '{ "extends": "../../runtime/tsconfig.json", "files": [], "include": ["**/*.ts"] }\n' > "$out/tsconfig.json"
     tsc -p "$out"
 
 # Census what translation refuses in moq-net, its model, and kio into target/census, from the pinned moq revision or a checkout.
