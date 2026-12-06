@@ -26,12 +26,14 @@ The admin bypass of `main`'s ruleset is for emergencies.
 Run `just ci` before every push, through `quest gate` when `quest` is installed. It selects what the diff touches by `sh/dispatch.sh`'s map; `just gate` runs the full suite; nightly, the gate job runs lean and `sh/coverage.py` every other module, failing where a module reads a path whose diff the map does not select it for.
 Where Nix is, run it in the dev shell: `nix develop --command quest gate just ci`.
 On Windows, which has no Nix, run `mise exec -- quest gate just ci`: `.miserc.toml` loads `mise.windows.toml` there alone, which pins the dev shell's tools at the flake's versions, and `sh/check-mise.py` fails the lint when the two drift. After moving a pin, run `mise lock --platform windows-x64` to refresh `mise.windows.lock`.
+The host needs Developer Mode on (Settings, System, For developers), since rust2-ts's tests make symbolic links, which Windows otherwise lets only an administrator make.
 A step, lane, or test the host can't run, such as `nixfmt` or the lean lanes on Windows, is declared beside it in `sh/dispatch.sh` with what it needs, and refused rather than run or skipped. The run's last lines name each refusal with its reason, after a failure too. Exit 3 means every runnable item passed, and the merge queue (or, for lean, the nightly) covers the named ones: record them under the PR's `## Validation` and push, since it isn't a failure to retry. No failure exits 3: a step or lane's own 3 becomes 1. `quest gate` passes the status through. `just ffi test` reads the same declarations, leaving out and naming the tests the host can't run.
 
 # Releases
 
 Releases are cut into the protected `release` branch, which changes only through its merge queue.
-Until [publishing](quest/m1/release-branch/publish.md) moves to `release`, `kla.yml` and `std.yml` publish only when dispatched on `main`.
+Each push to `release` runs `kla.yml` and `std.yml`, which publish every version `release` holds that its registry or tag lacks; the `release` environment their publishers trust admits only the `release` branch, so a merge to `main` releases nothing.
+If a publish fails, re-run its failed jobs. A run cancelled while waiting, because a later push to `release` replaced it in the workflow's concurrency group, is re-run with **Re-run all jobs**, as its versions may be gone from the newer commit.
 
 - **Cut**: `just cut [<main-sha>]` pushes `promote/<sha>` (default: `origin/main`'s tip), a merge of that commit into `release` holding `main`'s tree, and opens its PR into `release`.
   The body lists each package version the cut changes from what `release` holds (every std package in `ffi/release/std.json`, `rust2-std`, and `kla`), marking a new ABI line; `just cut --dry-run` prints it without pushing.

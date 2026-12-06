@@ -467,9 +467,10 @@ each language, published once by rust2, so two exports in one program share it: 
   that capsule's name and layout: removing, renaming, or narrowing one, such as
   `rust2_std.register_node`, bumps the ABI, since an export's package takes any version on its
   line.
-- **Publishing.** [`std.yml`](/.github/workflows/std.yml), in the main-only `release`
-  environment, cuts a release when a maintainer dispatches it on main, never on a merge: it
-  publishes each language's package if main holds a version of it not yet released, with
+- **Publishing.** [`std.yml`](/.github/workflows/std.yml), in the `release` environment,
+  which only the `release` branch may deploy to, runs on each push to `release`, never from
+  `main`: it publishes each language's package if `release` holds a version of it not yet
+  published, with
   `package.py std`, which writes each package from the checkout's runtime. A
   language's package goes where its exports' packages are found, but Go's: an export's Go
   modules are on a proxy its caller runs, while the std module is this public repository's
@@ -496,10 +497,10 @@ each language, published once by rust2, so two exports in one program share it: 
   at run time. A tagged build checks that rust2 has released a version in that range
   (`package.py std --published`, before anything is uploaded, and for Swift also the release's
   `swift-resolve`, which resolves the package by URL before the mirror points anyone at it, and
-  `--central-published` for the Kotlin package beside the Maven repository), since main may
+  `--central-published` for the Kotlin package beside the Maven repository), since `main` may
   hold a version no std release has published yet. It checks the version, not its contents,
-  and main may change an unreleased version until a release publishes it, so a release pins a
-  rust2 commit whose std versions a std release published as that commit holds them. Go's
+  and `main` may change a version `release` lacks, so a release pins a `release` commit,
+  whose std versions `just ci` freezes. Go's
   requirement is exactly the checkout's version, which Go's module mirror must serve, since Go
   reads a required version's `go.mod` even where it selects a newer one; `package.py go` refuses an
   export's `go.mod` pinning a newer one: bump the rust2 pin instead.
