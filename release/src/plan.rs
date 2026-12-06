@@ -223,7 +223,7 @@ fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 
 	let mut breaks: Vec<Vec<Break>> = vec![Vec::new(); inputs.len()];
 	if let Some(command) = &workspace.config.check {
-		for (package, finding) in external::run(command, &workspace.root)? {
+		for (package, finding) in external::run(command, &workspace.root, &workspace.target_dir)? {
 			let Some(i) = inputs.iter().position(|input| input.name == package) else {
 				bail!("the check command names {package}, which is not a published workspace crate");
 			};

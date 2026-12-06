@@ -232,7 +232,12 @@ impl Run<'_> {
 		let Some(gate) = &self.workspace.config.pre_release else {
 			return Ok(());
 		};
-		let status = Command::new(&gate[0])
+		let mut command = Command::new(&gate[0]);
+		if std::env::var_os("CARGO_TARGET_DIR").is_none() {
+			// A scratch worktree builds into the workspace's own target directory, warm.
+			command.env("CARGO_TARGET_DIR", &self.workspace.target_dir);
+		}
+		let status = command
 			.args(&gate[1..])
 			.current_dir(dir)
 			.stdout(Stdio::from(std::io::stderr()))
@@ -288,8 +293,6 @@ impl Run<'_> {
 		let mut json = serde_json::to_string_pretty(&record)?;
 		json.push('\n');
 		std::fs::write(dir.join(RECORD), json).with_context(|| format!("writing {RECORD}"))?;
-		// The gate checks the tree it lets through, the post-bump hook's edits included.
-		self.gate(&dir)?;
 
 		let versions: Vec<String> = record
 			.crates
@@ -318,6 +321,9 @@ impl Run<'_> {
 			.context("running git commit")?;
 		ensure!(commit.success(), "committing the release failed");
 		let sha = git::commit(work, "HEAD")?;
+		// The gate checks the committed tree it lets through, the post-bump hook's edits
+		// included, and nothing it writes can join the release.
+		self.gate(&dir)?;
 
 		let batch: Vec<String> = record
 			.crates

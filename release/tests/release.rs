@@ -1396,11 +1396,14 @@ fn run_pushes_and_publishes_a_patch_release_behind_the_gate() {
 	fixture.publish_by_hand();
 	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
 	let head = fixture.commit("fix(alpha): edge");
-	// The gate records the alpha version in the tree it checks.
+	// The gate records the alpha version in the tree it checks, and leaves a stray file there.
 	let base = fixture.root.parent().unwrap();
 	write(
 		&base.join("gate.sh"),
-		&format!("grep -m1 '^version' alpha/Cargo.toml >> {}/seen\n", slashed(base)),
+		&format!(
+			"grep -m1 '^version' alpha/Cargo.toml >> {}/seen\necho stray > stray.txt\n",
+			slashed(base)
+		),
 	);
 
 	mock.run(&fixture, &[]).unwrap();
@@ -1411,6 +1414,8 @@ fn run_pushes_and_publishes_a_patch_release_behind_the_gate() {
 	);
 	let release = origin_main(&fixture);
 	assert_eq!(fixture.git(&["rev-parse", &format!("{release}^")]).trim(), head);
+	// It gates the committed release, so nothing it writes ships.
+	assert_eq!(fixture.git(&["ls-tree", "--name-only", &release, "stray.txt"]), "");
 	assert_eq!(
 		record(&fixture, &release),
 		json!({"base_sha": head, "crates": [
