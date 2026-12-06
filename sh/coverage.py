@@ -162,7 +162,14 @@ def trace(module, root, scratch):
          "sh/dispatch.sh", "ci", f"--only={module}"],
         cwd=root)
     if result.returncode != 0:
-        raise SystemExit(f"{module} failed under strace, so what it reads is unknown")
+        # Each process's trace, named by its pid as strace's own error names it, outlives the
+        # scratch directory, and the nightly uploads it.
+        kept = root / ".tmp" / "coverage" / module
+        shutil.rmtree(kept, ignore_errors=True)
+        kept.mkdir(parents=True)
+        for file in scratch.glob("trace.*"):
+            shutil.move(file, kept / file.name)
+        raise SystemExit(f"{module} failed under strace, so what it reads is unknown; its traces are in {kept}")
     traces = {}
     for file in scratch.glob("trace.*"):
         with open(file, encoding="utf-8", errors="surrogateescape") as lines:

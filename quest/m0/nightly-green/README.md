@@ -34,7 +34,7 @@ root cause:
 | Export moq-net to C++ (MSVC), Binding packages (api fixture, c, Windows) | 2026-12-05 | MSVC finds `fail()` in `rt.hpp` ambiguous between `rs::fail` and `rs::detail::fail` ([#1392](https://github.com/kixel-ai/rust2/issues/1392)) | fixed by [#1445](https://github.com/kixel-ai/rust2/pull/1445) |
 | Binding packages (moq stand-in, react-native-android/ios), React Native on Android/iOS | 2026-12-03 | Metro `inlineRequires` evaluates `[Symbol.dispose]()` before requiring `@rust2/std` ([#1380](https://github.com/kixel-ai/rust2/issues/1380)) | [rn-symbol-dispose](/quest/m0/nightly-green/rn-symbol-dispose.md) |
 | Binding packages (moq stand-in, web) | 2026-12-04 | JSR web package crossed 90% of JSR's 20 MiB cap ([#1454](https://github.com/kixel-ai/rust2/issues/1454)) | [jsr-web-size](/quest/m0/nightly-green/jsr-web-size.md) |
-| Dispatch coverage (package) | 2026-12-05 | `strace` aborts tracing `package` with `PTRACE_LISTEN: Input/output error` ([#1453](https://github.com/kixel-ai/rust2/issues/1453)) | [coverage-strace](/quest/m0/nightly-green/coverage-strace.md) |
+| Dispatch coverage (package) | 2026-12-05 | `strace` aborts tracing `package` with `PTRACE_LISTEN: Input/output error` ([#1453](https://github.com/kixel-ai/rust2/issues/1453)) | fixed by [#1458](https://github.com/kixel-ai/rust2/pull/1458) |
 
 Seen once and gone since, with no quest: on 2026-11-27 rustup's download of a channel
 manifest and an artifact listing timed out on macOS (Binding packages); on 2026-11-28 the

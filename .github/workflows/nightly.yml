@@ -80,10 +80,20 @@ jobs:
       - name: Coverage
         env:
           MODULES: ${{ matrix.modules }}
-        # The flake's own nixpkgs, so strace is pinned with everything else.
+        # The flake's strace, patched for a race 7.3 aborts the trace on.
         run: |
           read -ra modules <<<"$MODULES"
-          nix develop --command nix shell --inputs-from . nixpkgs#strace --command python3 -I sh/coverage.py "${modules[@]}"
+          nix develop --command nix shell .#strace --command python3 -I sh/coverage.py "${modules[@]}"
+
+      - name: Upload the failed traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-traces-${{ strategy.job-index }}
+          path: .tmp/coverage/
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
 
   driver-windows:
     name: Driver tests (Windows MSVC)
