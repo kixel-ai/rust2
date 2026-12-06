@@ -1067,6 +1067,45 @@ func pending(_ name: String) -> @Sendable () async throws -> UInt32 {
 	}
 }
 
+/// Each function taking a future of a concrete output, over Swift async functions of that
+/// output, each line as `fixtures/api/examples/outputs.rs` prints it natively.
+func outputs() {
+	let q = Queue()
+	func run(_ body: @escaping @Sendable () async throws -> String) {
+		let line = Cell<String?>(nil)
+		q.launch { line.value = try await body() }
+		until {
+			q.drain()
+			return line.value != nil
+		}
+		print(line.value ?? "an outputs case never ended")
+	}
+	run { "widened \(try await widened { 21 })" }
+	run { "quoted \(try await quoted { "moved" })" }
+	run {
+		let ttl = try! RustDuration(secs: 1, nanos: 500_000_000)
+		return "located \(try await located { Label(name: "home", at: Point(x: 1, y: -2), ttl: ttl) })"
+	}
+	run { "located \(try await located { Label(name: "", at: nil, ttl: nil) })" }
+	run { "adopted \(try await adopted { Counter.new("kept", 41) })" }
+	run { "placed \(try await placed { () async throws(Api.Error) in Point(x: 3, y: 4) })" }
+	run { "placed \(try await placed { () async throws(Api.Error) -> Point in throw .underflow(by: 5) })" }
+	run {
+		do {
+			return "verified ok \(try await verified { () async throws(Api.Error) in })"
+		} catch let error as Api.Error {
+			return "verified error \(error)"
+		}
+	}
+	run {
+		do {
+			return "verified ok \(try await verified { () async throws(Api.Error) in throw .overflow })"
+		} catch let error as Api.Error {
+			return "verified error \(error)"
+		}
+	}
+}
+
 /// What `within` makes of Swift futures, each line as `fixtures/api/examples/payloads.rs`
 /// prints it natively. Swift's futures run as tasks, which Rust's polls do not step, so
 /// how many polls an input takes is not Rust's to count: an input that is ready meets a
@@ -1459,6 +1498,7 @@ struct Main {
 		case "checks": checks()
 		case "futures": futures()
 		case "payloads": payloads()
+		case "outputs": outputs()
 		case "owned": owned()
 		case "shared": shared()
 		case let which?: broken(which)

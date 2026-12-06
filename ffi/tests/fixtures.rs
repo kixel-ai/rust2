@@ -3182,6 +3182,12 @@ fn api_swift() {
 		api.payloads,
 		"the Swift payloads differ from the native ones"
 	);
+	let outputs = run(Command::new(&exe).arg("outputs"));
+	assert_eq!(
+		String::from_utf8_lossy(&outputs.stdout),
+		api.outputs,
+		"the Swift outputs differ from the native ones"
+	);
 	run(Command::new(&exe).arg("owned"));
 	run(Command::new(&exe).arg("shared"));
 	// What only wasm32 has, a program of its own, which the test leaves out so that it

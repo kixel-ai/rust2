@@ -905,7 +905,7 @@ impl Crate<'_> {
 			let cpp = s.spawn(|| crate::cpp::headers(full, packages));
 			let kotlin = s.spawn(|| crate::kotlin::generate(&kotlin_abi, packages, contract));
 			let python = s.spawn(|| crate::python::generate(rest, packages, contract));
-			let swift = s.spawn(|| crate::swift::generate(rest, packages, contract));
+			let swift = s.spawn(|| crate::swift::generate(full, packages, contract));
 			let go = s.spawn(|| crate::go::generate(rest, packages, contract, module));
 			let dart = s.spawn(|| crate::dart::generate(rest, packages, contract));
 			let csharp = s.spawn(|| crate::csharp::generate(rest, packages, contract));
