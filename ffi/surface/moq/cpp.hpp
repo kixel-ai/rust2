@@ -8553,6 +8553,10 @@ namespace std {
 #define MOQ_HPP_RT
 #include "../moq.h"
 #include "rust2/std.hpp"
+#ifdef __ANDROID__
+#include <android/log.h>
+#include <android/set_abort_message.h>
+#endif
 namespace moq {
 	using namespace ::rs;
 	using bound = ::std_bound;
