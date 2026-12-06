@@ -174,7 +174,8 @@ class Released(unittest.TestCase):
         (std.REPO / "other.txt").write_bytes(b"not the crate\n")
 
         def git(*args):
-            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *args], cwd=std.REPO,
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
+                            "-c", "core.hooksPath=", *args], cwd=std.REPO,
                            check=True, capture_output=True)
         git("init", "-q")
         git("add", "-A")
@@ -198,17 +199,26 @@ class Api(unittest.TestCase):
         for path, body in self.baseline.items():
             (std.CRATE / path).parent.mkdir(parents=True, exist_ok=True)
             (std.CRATE / path).write_bytes(body)
-        # The host's target alone, without features: the others differ only in cfg.
-        host = subprocess.run(["rustc", "-vV"], cwd=RUNTIME, capture_output=True, text=True, check=True)
         targets = std.TARGETS
         self.addCleanup(setattr, std, "TARGETS", targets)
-        host = next(line.split(": ")[1] for line in host.stdout.splitlines() if line.startswith("host: "))
-        std.TARGETS = [(host, "")]
 
-    def test_same_api_passes(self):
+    def test_same_api_passes_on_every_target(self):
+        # Every target and feature set builds, so `frozen` never fails for want of one.
         std.api(self.baseline, "release")
 
+    def test_dropped_feature_needs_an_abi(self):
+        manifest = std.CRATE / "Cargo.toml"
+        source = manifest.read_text(encoding="utf-8")
+        self.assertIn("\nweb = []\n", source)
+        manifest.write_text(source.replace("\nweb = []\n", "\n"), encoding="utf-8")
+        with self.assertRaisesRegex(SystemExit, r"drops the features web of the one release holds.*bump ABI"):
+            std.api(self.baseline, "release")
+
     def test_rust_only_break_needs_an_abi(self):
+        # The host's target alone, without features: the others differ only in cfg.
+        host = subprocess.run(["rustc", "-vV"], cwd=RUNTIME, capture_output=True, text=True, check=True)
+        host = next(line.split(": ")[1] for line in host.stdout.splitlines() if line.startswith("host: "))
+        std.TARGETS = [(host, "")]
         # `Status::message` crosses no C ABI, so abi.txt keeps, but Rust callers of it break.
         # The crate's own calls still compile, so rustdoc builds and the lint is what fails.
         lib = std.CRATE / "lib.rs"

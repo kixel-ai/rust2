@@ -143,6 +143,14 @@ def api(baseline, holder):
     `baseline`, which `holder` holds, on any of TARGETS: Cargo takes a new patch as compatible,
     so a break bumps the ABI, and `--release-type minor` fails only lints needing an
     incompatible release."""
+    # cargo-semver-checks refuses a feature either side lacks as a usage error, not a lint.
+    def features(manifest):
+        return set(tomllib.loads(manifest.decode("utf-8")).get("features", {}))
+    removed = features(baseline["Cargo.toml"]) - features((CRATE / "Cargo.toml").read_bytes())
+    if removed:
+        raise SystemExit(f"{NAME} drops the features {', '.join(sorted(removed))} of the one {holder} "
+                         f"holds on its ABI line: bump ABI in lib.rs and the minor version in "
+                         f"{CRATE / 'Cargo.toml'}")
     with tempfile.TemporaryDirectory() as root:
         for path, body in baseline.items():
             (Path(root) / path).parent.mkdir(parents=True, exist_ok=True)
