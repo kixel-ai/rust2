@@ -14,6 +14,7 @@ rest, any change to the packaged crate under REF's version and a version older t
 import gzip
 import io
 import json
+import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
@@ -151,6 +152,14 @@ def api(baseline, holder):
         raise SystemExit(f"{NAME} drops the features {', '.join(sorted(removed))} of the one {holder} "
                          f"holds on its ABI line: bump ABI in lib.rs and the minor version in "
                          f"{CRATE / 'Cargo.toml'}")
+    # cargo-semver-checks before 0.52, as nixpkgs and mise pin, builds under `RUSTFLAGS` ending in
+    # `--cap-lints=allow`, which hides the unsupported-crate-type warnings cargo's probe of a
+    # target reads, so wasm32-wasip1, which lacks `dylib` and `proc-macro`, fails to build
+    # (obi1kenobi/cargo-semver-checks#1068). Cargo prefers `CARGO_ENCODED_RUSTFLAGS` over
+    # `RUSTFLAGS`, so these, 0.52's own, replace them; any flags the caller set come first.
+    caller = os.environ.get("CARGO_ENCODED_RUSTFLAGS") or "\x1f".join(os.environ.get("RUSTFLAGS", "").split())
+    env = {**os.environ, "CARGO_ENCODED_RUSTFLAGS": "\x1f".join(
+        flag for flag in (caller, "--cap-lints=warn", "-Awarnings") if flag)}
     with tempfile.TemporaryDirectory() as root:
         for path, body in baseline.items():
             (Path(root) / path).parent.mkdir(parents=True, exist_ok=True)
@@ -160,7 +169,7 @@ def api(baseline, holder):
             command = ["cargo", "semver-checks", "check-release", "--manifest-path", str(CRATE / "Cargo.toml"),
                        "--baseline-root", root, "--release-type", "minor", "--only-explicit-features",
                        "--features", features, "--target", target, "--color", "never"]
-            result = subprocess.run(command, cwd=CRATE, capture_output=True, text=True)
+            result = subprocess.run(command, cwd=CRATE, env=env, capture_output=True, text=True)
             output = f"{result.stdout}{result.stderr}"
             # A failed lint prints a `--- failure <id>: <name> ---` block; anything else that
             # fails, such as a missing tool or target, is no break and calls for no ABI.
