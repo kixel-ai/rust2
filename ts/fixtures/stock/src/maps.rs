@@ -456,6 +456,12 @@ pub fn linked(data: &[u8], out: &mut Vec<u8>) {
 	if let Some((_, value)) = arrays.front() {
 		out.push(value[0]);
 	}
+	for (_, value) in &mut arrays {
+		value[0] ^= n;
+	}
+	for (_, value) in &arrays {
+		out.push(value[0]);
+	}
 	if let Some(value) = arrays.to_back("key") {
 		value[1] ^= n;
 	}
@@ -468,6 +474,12 @@ pub fn linked(data: &[u8], out: &mut Vec<u8>) {
 	cache.insert(1u8, n);
 	cache.insert(2u8, n ^ 1);
 	cache.insert(3u8, n ^ 2);
+	for (key, value) in &mut cache {
+		*value ^= *key;
+	}
+	for (key, value) in cache.iter_mut() {
+		*value ^= *key / 2;
+	}
 	put(out, cache.len());
 	put(out, cache.capacity());
 	if let Some((key, value)) = cache.remove_lru() {

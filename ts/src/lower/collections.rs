@@ -527,6 +527,7 @@ pub(crate) fn place_call<'tcx>(b: &Body<'_, '_, 'tcx>, call: &Call<'tcx>) -> boo
 		),
 		Std::HashMap => (&["get_mut", "iter_mut", "values_mut", "retain", "extract_if"], 1),
 		Std::LinkedHashMap => (&["to_back", "iter_mut", "values_mut", "retain"], 1),
+		Std::LruCache => (&["iter_mut"], 1),
 		Std::HashTable => (&["find_mut", "iter_mut", "retain"], 0),
 		Std::TableEntry => (&["get_mut", "into_mut", "and_modify"], 0),
 		Std::BTreeMap => (
@@ -1269,6 +1270,10 @@ pub(super) fn hashlink<'tcx>(
 		_ => return None,
 	};
 	let value = Expr::rs(runtime, args);
+	if name == "into_iter" && this.is_ref() {
+		let iter = b.t.sig(call.def_id, call.args).output();
+		return Some(super::lend::lend(b, iter, iter, value, span));
+	}
 	Some(match lent.and_then(|lent| lent.output) {
 		Some((generic, ty)) => super::lend::lend(b, generic, ty, value, span),
 		None => value,

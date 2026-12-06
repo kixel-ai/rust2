@@ -428,7 +428,11 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 					"RefMut" | "MutexGuard" | "MappedMutexGuard" | "RwLockWriteGuard" | "MappedRwLockWriteGuard",
 					"map" | "filter_map" | "try_map" | "map_split",
 				) => true,
-				("IntoIterator", "into_iter") => gargs.types().next().is_some_and(into_places),
+				("IntoIterator", "into_iter") => gargs.types().next().is_some_and(|ty| {
+					into_places(ty)
+						|| ty.ref_mutability() == Some(ty::Mutability::Mut)
+							&& matches!(t.std_of(ty.peel_refs()), Some(Std::LinkedHashMap | Std::LruCache))
+				}),
 				("Iterator", "zip") => gargs.types().nth(1).is_some_and(into_places),
 				("zip", "zip") => gargs.types().take(2).any(into_places),
 				("Default", "default") => gargs.types().next().is_some_and(|ty| library::empty_default(tcx, ty)),

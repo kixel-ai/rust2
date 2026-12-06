@@ -814,7 +814,7 @@ export function capacity(data: rs.ByteSlice, out: rs.ByteVec): void {
  * front. Beside it, one keyed by `Arc<str>` and found by `&str`, as moq's are.
  */
 export function linked(data: rs.ByteSlice, out: rs.ByteVec): void {
-	let _176!: boolean;
+	let _196!: boolean;
 	const m: rs.LinkedHashMap<rs.u16, rs.u32> = rs.linkedHashNew(undefined) as rs.LinkedHashMap<rs.u16, rs.u32>;
 	const named: rs.LinkedHashMap<rs.Arc<string>, rs.u32> = rs.linkedHashNew(rs.hashing(rs.hashArc(rs.hashStr), rs.eqArc(rs.same, true))) as rs.LinkedHashMap<rs.Arc<string>, rs.u32>;
 	const _6: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(data, 2);
@@ -975,7 +975,7 @@ export function linked(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const n: rs.u8 = option_unwrapOr$1fr498u(_132, 1);
 	const shared: rs.Arc<rs.u8> = new rs.Arc(n);
 	const captured2 = rs.arcClone(shared);
-	const edit: (a0: rs.String, a1: rs.ByteSlice) => boolean = rs.closure((_210: rs.String, value3: rs.ByteSlice): boolean => {
+	const edit: (a0: rs.String, a1: rs.ByteSlice) => boolean = rs.closure((_212: rs.String, value3: rs.ByteSlice): boolean => {
 		const _47: rs.u8 = captured2.value;
 		value3.data[value3.start + 0] = value3.data[value3.start + 0] ^ _47;
 		return true;
@@ -995,35 +995,74 @@ export function linked(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _157: rs.u8 = _152[1].data[_152[1].start + 0];
 		rs.byteVecPush(out, _157);
 	}
-	const _160: rs.ByteSlice | undefined = rs.optionMap(rs.linkedHashToBackValue(arrays, ("key" as unknown) as rs.String), rs.byteSliceFrom);
-	if (_160 !== undefined) {
-		_160.data[_160.start + 1] = _160.data[_160.start + 1] ^ n;
+	const iter3: rs.Iter<[rs.String, rs.ByteSlice]> = rs.iterLend(rs.linkedHashIter(arrays, "entries"), (held4): [rs.String, rs.ByteSlice] => {
+		return [held4[0], rs.byteSliceFrom(held4[1])];
+	});
+	while (true) {
+		const _163: [rs.String, rs.ByteSlice] | rs.Done = iter3.next();
+		if (_163 === rs.DONE) {
+			break;
+		}
+		_163[1].data[_163[1].start + 0] = _163[1].data[_163[1].start + 0] ^ n;
 	}
-	const _167: Uint8Array | undefined = rs.linkedHashRemove(arrays, ("key" as unknown) as rs.String, undefined);
-	if (_167 !== undefined) {
-		const value: Uint8Array = copy$array_u8(_167);
+	const iter4: rs.Iter<[rs.String, rs.ByteSlice]> = rs.iterLend(rs.linkedHashIter(arrays, "entries"), (held5): [rs.String, rs.ByteSlice] => {
+		return [held5[0], rs.byteSliceFrom(held5[1])];
+	});
+	while (true) {
+		const _172: [rs.String, rs.ByteSlice] | rs.Done = iter4.next();
+		if (_172 === rs.DONE) {
+			break;
+		}
+		const _177: rs.u8 = _172[1].data[_172[1].start + 0];
+		rs.byteVecPush(out, _177);
+	}
+	const _180: rs.ByteSlice | undefined = rs.optionMap(rs.linkedHashToBackValue(arrays, ("key" as unknown) as rs.String), rs.byteSliceFrom);
+	if (_180 !== undefined) {
+		_180.data[_180.start + 1] = _180.data[_180.start + 1] ^ n;
+	}
+	const _187: Uint8Array | undefined = rs.linkedHashRemove(arrays, ("key" as unknown) as rs.String, undefined);
+	if (_187 !== undefined) {
+		const value: Uint8Array = copy$array_u8(_187);
 		rs.iterExtendBytes(out, rs.iterSlice(value), undefined, true);
 	}
 	const cache: rs.LruCache<rs.u8, rs.u8> = rs.linkedHashNew(undefined) as rs.LruCache<rs.u8, rs.u8>;
 	if (!((cache.limit ?? 4294967295) === 4294967295)) {
-		_176 = false;
+		_196 = false;
 	} else {
-		_176 = rs.hashLen(cache.index) === 0;
+		_196 = rs.hashLen(cache.index) === 0;
 	}
-	const _175: rs.u8 = _176 ? 1 : 0;
-	rs.byteVecPush(out, _175);
+	const _195: rs.u8 = _196 ? 1 : 0;
+	rs.byteVecPush(out, _195);
 	rs.linkedHashSetCapacity(cache, 2, undefined, undefined);
 	rs.linkedHashInsert(cache, 1, n, false, undefined, undefined);
 	rs.linkedHashInsert(cache, 2, n ^ 1, false, undefined, undefined);
 	rs.linkedHashInsert(cache, 3, n ^ 2, false, undefined, undefined);
-	const _192: rs.usize = rs.hashLen(cache.index);
-	put(out, _192);
-	const _195: rs.usize = cache.limit ?? 4294967295;
-	put(out, _195);
-	const _197: [rs.u8, rs.u8] | undefined = rs.linkedHashPop(cache, false);
-	if (_197 !== undefined) {
-		const _203: Uint8Array = Uint8Array.of(_197[0], _197[1]);
-		rs.iterExtendBytes(out, rs.iterSlice(_203), undefined, true);
+	const iter5: rs.Iter<[rs.u8, rs.Place<rs.u8>]> = rs.linkedHashIter(cache, "places");
+	while (true) {
+		const _214: [rs.u8, rs.Place<rs.u8>] | rs.Done = iter5.next();
+		if (_214 === rs.DONE) {
+			break;
+		}
+		_214[1].v = _214[1].v ^ _214[0];
+	}
+	const _221: rs.Iter<[rs.u8, rs.Place<rs.u8>]> = rs.linkedHashIter(cache, "places");
+	const iter6: rs.Iter<[rs.u8, rs.Place<rs.u8>]> = _221;
+	while (true) {
+		const _224: [rs.u8, rs.Place<rs.u8>] | rs.Done = iter6.next();
+		if (_224 === rs.DONE) {
+			break;
+		}
+		const _229: rs.u8 = rs.u8Div(_224[0], 2);
+		_224[1].v = _224[1].v ^ _229;
+	}
+	const _233: rs.usize = rs.hashLen(cache.index);
+	put(out, _233);
+	const _236: rs.usize = cache.limit ?? 4294967295;
+	put(out, _236);
+	const _238: [rs.u8, rs.u8] | undefined = rs.linkedHashPop(cache, false);
+	if (_238 !== undefined) {
+		const _244: Uint8Array = Uint8Array.of(_238[0], _238[1]);
+		rs.iterExtendBytes(out, rs.iterSlice(_244), undefined, true);
 	}
 	rs.drop(edit);
 	shared[Symbol.dispose]();
