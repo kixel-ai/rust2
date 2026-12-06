@@ -667,11 +667,6 @@ impl<'a> Abi<'a> {
 	/// as every language but Kotlin exports it: each name stays the one the whole API gives
 	/// it, so the C its glue calls keeps the names the crate defines.
 	pub(crate) fn without_jni<'b>(&self, api: &'b Api) -> Abi<'b> {
-		self.without(api, |f| f.jni())
-	}
-
-	// TODO(value-future): drop once every binding takes a future of a value.
-	pub(crate) fn without<'b>(&self, api: &'b Api, dropped: impl Fn(&Function) -> bool) -> Abi<'b> {
 		// Each function's address in `self.api`, by its address in `api`, which lists the
 		// same functions in the same order but those taking a JNI value.
 		let lists = |api: &'a Api| -> Vec<&'a [Function]> {
@@ -689,7 +684,7 @@ impl<'a> Abi<'a> {
 		let mut moved = HashMap::new();
 		for (ours, theirs) in ours.into_iter().zip(theirs) {
 			let mut theirs = theirs.iter();
-			for function in ours.iter().filter(|f| !dropped(f)) {
+			for function in ours.iter().filter(|f| !f.jni()) {
 				let to = theirs.next().expect("the API without JNI keeps every other function");
 				moved.insert(function as *const Function as usize, to as *const Function as usize);
 			}

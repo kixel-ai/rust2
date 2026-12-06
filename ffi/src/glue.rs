@@ -889,27 +889,22 @@ impl Crate<'_> {
 		let rest = self.abi.without_jni(&rest);
 		let (header, contract, c) = crate::c::header(&rest, &self.packages());
 		let GoModule { module, go_mod } = self.go;
-		// TODO(value-future): drop once every binding takes a future of a value.
-		let valued = |f: &Function| f.params.iter().any(|p| matches!(p.ty, Type::ValueFuture(_)));
-		let bare_api = rest.api.without(valued);
-		let bare = rest.without(&bare_api, valued);
-		let full = &rest;
-		let rest = &bare;
+		let rest = &rest;
 		// Each language's binding reads only the ABI, so they are generated at once, each on
 		// a thread of its own; the first error in this order fails the export.
 		let packages = self.packages();
 		let (packages, facade) = (&packages, &self.cargo.facade);
 		let (cpp, kotlin, python, swift, go, dart, csharp, web, react_native, node, jsi) = std::thread::scope(|s| {
-			let cpp = s.spawn(|| crate::cpp::headers(full, packages));
+			let cpp = s.spawn(|| crate::cpp::headers(rest, packages));
 			let kotlin = s.spawn(|| crate::kotlin::generate(self.abi, packages, contract));
-			let python = s.spawn(|| crate::python::generate(full, packages, contract));
-			let swift = s.spawn(|| crate::swift::generate(full, packages, contract));
-			let go = s.spawn(|| crate::go::generate(full, packages, contract, module));
-			let dart = s.spawn(|| crate::dart::generate(full, packages, contract));
-			let csharp = s.spawn(|| crate::csharp::generate(full, packages, contract));
-			let web = s.spawn(|| crate::web::generate(full, facade, contract));
+			let python = s.spawn(|| crate::python::generate(rest, packages, contract));
+			let swift = s.spawn(|| crate::swift::generate(rest, packages, contract));
+			let go = s.spawn(|| crate::go::generate(rest, packages, contract, module));
+			let dart = s.spawn(|| crate::dart::generate(rest, packages, contract));
+			let csharp = s.spawn(|| crate::csharp::generate(rest, packages, contract));
+			let web = s.spawn(|| crate::web::generate(rest, facade, contract));
 			let react_native = s.spawn(|| crate::web::react_native(rest, facade, contract));
-			let node = s.spawn(|| crate::web::node(full, facade, contract));
+			let node = s.spawn(|| crate::web::node(rest, facade, contract));
 			let jsi = s.spawn(|| {
 				let mask = crate::web::native_mask(rest.api);
 				(mask != 0)

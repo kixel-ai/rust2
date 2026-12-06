@@ -3826,6 +3826,8 @@ impl Gen<'_> {
 					args.push(a);
 				}
 				// A promise whose value, once Rust's poll is ready, the glue sets in its slot.
+				// The JSI module converts it itself.
+				(Type::ValueFuture(_), _) if self.jsi => {}
 				(Type::ValueFuture(output), c) => {
 					let l = self.layout(c);
 					let set = self.value_future(output);

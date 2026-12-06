@@ -4410,6 +4410,9 @@ fn api_react_native_host() {
 		undropped(&api.payloads),
 		"Hermes's payloads differ from the native ones"
 	);
+	let outputs = script(Some("outputs"));
+	assert!(outputs.ok, "Hermes's outputs failed:\n{}", outputs.stderr);
+	assert_eq!(outputs.stdout, api.outputs, "Hermes's outputs differ from the native ones");
 	// A reload: the runtime destroyed with what the module holds of it, and the module
 	// installed again in a new one.
 	let reload = hermes(&["--reload", "bundle.js"], "reload");

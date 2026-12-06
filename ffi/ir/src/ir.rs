@@ -166,13 +166,8 @@ impl Api {
 
 	/// This API without its functions taking a JNI value, which only Kotlin exports.
 	pub fn without_jni(&self) -> Api {
-		self.without(|f| f.jni())
-	}
-
-	// TODO(value-future): drop once every binding takes a future of a value.
-	pub fn without(&self, dropped: impl Fn(&Function) -> bool) -> Api {
 		let mut api = self.clone();
-		let keep = |methods: &mut Vec<Function>| methods.retain(|f| !dropped(f));
+		let keep = |methods: &mut Vec<Function>| methods.retain(|f| !f.jni());
 		api.records.iter_mut().for_each(|r| keep(&mut r.methods));
 		api.enums.iter_mut().for_each(|e| keep(&mut e.methods));
 		api.objects.iter_mut().for_each(|o| keep(&mut o.methods));
