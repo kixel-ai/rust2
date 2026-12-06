@@ -348,7 +348,12 @@ impl<M: Machine + fmt::Debug> fmt::Debug for Violation<M> {
 		if cycle.is_empty() {
 			writeln!(f, " that then stutters forever:")?;
 		} else {
-			writeln!(f, " that then repeats {} steps forever:", cycle.len())?;
+			writeln!(
+				f,
+				" that then repeats steps {} to {} forever:",
+				stem + 1,
+				stem + cycle.len()
+			)?;
 		}
 		write_steps(f, self.replay(), stem + cycle.len())
 	}
@@ -1263,17 +1268,12 @@ fn verdict<M: Explore>(init: &M, nodes: &[Node], search: Search<M>) -> Result<St
 
 /// Replay the path to `end` from `init`.
 fn trace<M: Explore>(init: &M, nodes: &[Node], end: End<M>) -> Trace<M> {
-	let (mut events, mut state) = path(init, nodes, end.index);
+	let (mut events, state) = path(init, nodes, end.index);
 	assert!(
 		state == end.state,
 		"a replayed path reached a different state: `events` or `step` is not deterministic"
 	);
-	if let Some(event) = end.last {
-		state
-			.step(event.clone(), &mut Vec::new())
-			.expect("a recorded step replays");
-		events.push(event);
-	}
+	events.extend(end.last);
 	Trace {
 		init: init.clone(),
 		events,
