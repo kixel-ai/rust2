@@ -19,8 +19,10 @@ jobs:
     name: Build
     # A caller's own event decides this. On a pull request the job skips
     # without a runner, which reports the required context as passed so GitHub
-    # admits the PR to the queue.
-    if: github.event_name == 'merge_group'
+    # admits the PR to the queue. The `public` group is shared, and GitHub's
+    # workflow restriction matches this called workflow, not its caller, so the
+    # job admits only this repository's merge groups itself.
+    if: github.repository == 'kixel-ai/rust2' && github.event_name == 'merge_group'
     runs-on: [self-hosted, public]
     # Below the queue's 90-minute response window, so a hung build reports
     # before the group expires.
