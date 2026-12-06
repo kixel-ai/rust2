@@ -23,6 +23,7 @@ Work, given the decided layout:
 - The web ships a `default` module beside the `all` one (for moq: 1,642 KiB brotli'd against 2,951).
 - `ffi/release/package.py` publishes per-crate packages over the [shared std packages](/quest/m1/ffi-rs/std-packages/README.md), plus automatic `default` and `all` native variants on targets that cannot dead-strip (dynamic registries and WASM) when `default` is a strict subset of the full feature set (while static targets publish one `all` archive).
 - A family's packages build from one Cargo resolution per target, so each shared crate has the features the full feature set turns on: moq-mux turns on `moq-net/async`.
+- Once the stand-in splits, drop `moq-size-limit-percent: 95` from `.github/workflows/nightly.yml` and the input from `bindings-test.yml`, restoring its 90% alert.
 
 Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1123](https://github.com/kixel-ai/rust2/pull/1123) pick and follow-up `/quest-plan`):
 

@@ -10,6 +10,10 @@ on:
         description: Fail when a package passes this percentage of its registry's cap
         default: 100
         type: number
+      moq-size-limit-percent:
+        description: The same for the moq stand-in's packages
+        default: 100
+        type: number
 
 permissions:
   contents: read
@@ -70,9 +74,7 @@ jobs:
     name: moq stand-in
     uses: ./.github/workflows/bindings.yml
     with:
-      # At least 95: moq's own growth carries its one JSR package past 90% (bench/ffi/README.md's
-      # size gate) until quest/m1/ffi-rs/moq-packages.md splits it per crate.
-      size-limit-percent: ${{ inputs.size-limit-percent < 95 && 95 || inputs.size-limit-percent }}
+      size-limit-percent: ${{ inputs.moq-size-limit-percent }}
       checkout-std: true
       manifest-path: ffi/.work/moq-ffi/Cargo.toml
       python-check: ffi/moq/moq.py

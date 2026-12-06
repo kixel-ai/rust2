@@ -1721,7 +1721,7 @@ At rust2 `a704207e3`, packaging the stand-in from the old pin (`1aa86d5e`) and t
 | `1aa86d5e` | 16.07 MiB (80.37%) | 11.69 MiB | 493 |
 | `ad55afde` | 18.33 MiB (91.63%) | 13.14 MiB | 537 |
 
-rust2's own changes over the range added nothing, and the module still builds at `opt-level = "s"` with symbols stripped, so the growth is moq's.
+The old pin at today's rust2 is within 0.03 MiB of the 16.04 MiB measured above, so rust2's own changes since added almost nothing, and the module still builds at `opt-level = "s"` with symbols stripped, so the growth is moq's.
 The stand-in's nightly alert sits at 95% until [moq-packages](/quest/m1/ffi-rs/moq-packages.md) splits it per crate.
 
 ## BoltFFI comparison
