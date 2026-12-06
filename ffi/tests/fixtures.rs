@@ -341,10 +341,12 @@ fn transcripts() {
 /// They are x86_64 Linux's, whose targets they name, so another host checks nothing.
 #[test]
 fn api_surface() {
-	if host() != "x86_64-unknown-linux-gnu" {
-		eprintln!("the surface files are x86_64 Linux's exports, which the queue checks");
-		return;
-	}
+	// `just ffi test` leaves it out elsewhere, as sh/dispatch.sh declares.
+	assert_eq!(
+		host(),
+		"x86_64-unknown-linux-gnu",
+		"the surface files are x86_64 Linux's exports"
+	);
 	let check = std::env::var_os("UPDATE_EXPECT").is_none().then_some("--check");
 	run(Command::new("python3")
 		.arg("-I")

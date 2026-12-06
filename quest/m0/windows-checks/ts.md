@@ -17,10 +17,6 @@
 
 - windows - the failures exist only there.
 
-## Required
-
-- [dispatch](/quest/m0/windows-checks/dispatch.md) - the jq `--binary` selector fix in `ts/justfile`
-
 ## Related
 
 - [Cross-platform rust2-ts spike](/quest/m2/ts-release/cross-platform-spike.md) - keeps the launcher, DLL and `crabx` checks

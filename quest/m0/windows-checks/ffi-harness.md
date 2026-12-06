@@ -20,15 +20,11 @@ On Windows, `just ffi lint`, rust2-ir's stable check, the `ffi_exports` lane (in
 - **Surface check.** Other agents regenerated the contract hashes by exporting for `x86_64-unknown-linux-gnu` from Windows. There are two snapshots, and each must be verified before its guard comes off:
   - moq's surface files, by an explicit Linux-target export from Windows compared byte for byte, which lets `test_ffi_exports` drop its `uname -sm` gate;
   - `api_surface`, which compares the api fixture's host-plus-WASM export with its own committed snapshot, so it needs its own Linux-target export or stays Linux-only.
-  Whatever stays host-bound is a declared refusal through [dispatch](/quest/m0/windows-checks/dispatch.md) on every host but x86_64 Linux.
+  Both are declared refusals in `sh/dispatch.sh` on every host but x86_64 Linux (`test_ffi_exports:surface` and `test_ffi:api_surface`). Drop a declaration once its snapshot is verified; whatever stays host-bound keeps it.
 
 ## Hosts
 
 - windows - the Windows lanes and C/C++ compilers.
-
-## Required
-
-- [dispatch](/quest/m0/windows-checks/dispatch.md) - the refusal mechanism and the jq `--binary` selector fix in `ffi/justfile`
 
 ## Closes
 
