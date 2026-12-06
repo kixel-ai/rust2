@@ -158,27 +158,63 @@ fn publish_url(index: &Index) -> Option<&str> {
 	index.url().filter(|url| *url != crate::index::CRATES_IO)
 }
 
-/// Vendor every registry package in `Cargo.lock` into `staged`, a directory source, dropping
-/// those vendored from git, which nothing published can depend on.
+/// Stage every registry package in `Cargo.lock` into `staged`, a directory source, from the
+/// `.crate` files `cargo fetch` caches, each checked against the lockfile's checksum. Git packages
+/// stay out: nothing published depends on one, and one may share a registry package's name and
+/// version, as moq's patched `uniffi` does, which `cargo vendor` refuses.
 fn vendor(workspace: &Workspace, staged: &Path) -> Result<()> {
-	run(cargo(workspace)
-		.args([
-			"vendor",
-			"--locked",
-			"--versioned-dirs",
-			"--respect-source-config",
-			"--quiet",
-		])
-		.arg(staged))
-	.context("cargo vendor failed")?;
+	#[derive(serde::Deserialize)]
+	struct Lock {
+		#[serde(default)]
+		package: Vec<Locked>,
+	}
+	#[derive(serde::Deserialize)]
+	struct Locked {
+		name: String,
+		version: Version,
+		source: Option<String>,
+		checksum: Option<String>,
+	}
+
+	run(cargo(workspace).args(["fetch", "--locked", "--quiet"])).context("cargo fetch failed")?;
 	std::fs::create_dir_all(staged).with_context(|| format!("creating {}", staged.display()))?;
-	for entry in std::fs::read_dir(staged).with_context(|| format!("reading {}", staged.display()))? {
-		let dir = entry?.path();
-		if checksum(&dir)?.is_none() {
-			std::fs::remove_dir_all(&dir).with_context(|| format!("removing {}", dir.display()))?;
+	// One directory per registry Cargo fetched from, named after its URL's hash.
+	let home = match std::env::var_os("CARGO_HOME") {
+		Some(home) => PathBuf::from(home),
+		None => std::env::home_dir()
+			.context("no home directory to find Cargo's in")?
+			.join(".cargo"),
+	};
+	let cache = home.join("registry/cache");
+	let registries: Vec<PathBuf> = match std::fs::read_dir(&cache) {
+		Ok(dirs) => dirs.map(|d| d.map(|d| d.path())).collect::<Result<_, _>>()?,
+		Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+		Err(e) => return Err(e).with_context(|| format!("reading {}", cache.display())),
+	};
+
+	let path = workspace.root.join("Cargo.lock");
+	let text = std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+	let lock: Lock = toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+	for package in lock.package {
+		let (Some(source), Some(checksum)) = (&package.source, &package.checksum) else {
+			continue;
+		};
+		if !source.starts_with("registry+") && !source.starts_with("sparse+") {
+			continue;
 		}
+		let file = format!("{}-{}.crate", package.name, package.version);
+		let bytes = registries
+			.iter()
+			.filter_map(|dir| std::fs::read(dir.join(&file)).ok())
+			.find(|bytes| sha256(bytes) == *checksum)
+			.with_context(|| format!("{} holds no {file} with Cargo.lock's checksum", cache.display()))?;
+		stage(staged, &package.name, &package.version, &bytes)?;
 	}
 	Ok(())
+}
+
+fn sha256(bytes: &[u8]) -> String {
+	sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// The `.crate` checksum a directory source's package records, none for a git package.
@@ -197,7 +233,7 @@ fn checksum(dir: &Path) -> Result<Option<String>> {
 /// A package already there, vendored from the registry, must be the same archive.
 fn stage(staged: &Path, name: &str, version: &Version, bytes: &[u8]) -> Result<()> {
 	let prefix = format!("{name}-{version}");
-	let cksum: String = sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
+	let cksum = sha256(bytes);
 	let dir = staged.join(&prefix);
 	if dir.exists() {
 		let vendored = checksum(&dir)?;

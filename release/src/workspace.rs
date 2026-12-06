@@ -9,13 +9,15 @@ use semver::{Version, VersionReq};
 use serde::Deserialize;
 
 /// `path` resolved, without the `\\?\` prefix Windows adds, since Git and Cargo report and match
-/// `C:\` paths: `cargo package` given a `\\?\` manifest finds none of its files in Git.
+/// `C:\` paths: `cargo package` given a `\\?\` manifest finds none of its files in Git. A path
+/// past `MAX_PATH` keeps it, since only the prefix reaches it without long-path support.
 pub fn canonicalize(path: impl AsRef<Path>) -> std::io::Result<PathBuf> {
 	let path = std::fs::canonicalize(path)?;
 	#[cfg(windows)]
 	if let Some(std::path::Component::Prefix(prefix)) = path.components().next()
 		&& let std::path::Prefix::VerbatimDisk(_) = prefix.kind()
 		&& let Some(rest) = path.to_str().and_then(|p| p.strip_prefix(r"\\?\"))
+		&& rest.len() < 260
 	{
 		return Ok(PathBuf::from(rest));
 	}
