@@ -300,13 +300,17 @@ impl Home {
 		unsafe { (api().post)(self.port, message) }
 	}
 
-	/// Whether the calling thread is in this isolate, so it may call into Dart: in a call
-	/// from Dart that [`Inside`] marks as this home's, which a later isolate reusing an
-	/// exited one's address never is, and not in a finalizer the garbage collector runs
-	/// there with no current isolate.
+	/// Whether the calling thread is in this isolate, so it may call into Dart, never in a
+	/// finalizer the garbage collector runs there with no current isolate. In a call from
+	/// Dart that [`Inside`] marks, only if it marks this home, which a later isolate reusing
+	/// an exited one's address never is. In one it doesn't, such as a buffer's free, only if
+	/// this home has not exited, which [`home`] marks before the later isolate runs any of
+	/// the library.
 	fn here(&self) -> bool {
-		// SAFETY: Dart's API may be called from any thread.
-		std::ptr::eq(HERE.get(), self) && unsafe { (api().isolate)() as usize == self.isolate }
+		let inside = HERE.get();
+		(std::ptr::eq(inside, self) || (inside.is_null() && !self.exited.load(Ordering::SeqCst)))
+			// SAFETY: Dart's API may be called from any thread.
+			&& unsafe { (api().isolate)() as usize == self.isolate }
 	}
 
 	fn lock(&self) -> MutexGuard<'_, VecDeque<Task>> {
@@ -915,7 +919,7 @@ mod tests {
 	#[test]
 	fn here_only_inside_own_call() {
 		let (a, b) = reused(0x1000);
-		assert!(!a.here() && !b.here(), "outside any call from Dart");
+		assert!(!a.here() && b.here(), "an unmarked call from Dart is the live home's");
 		// SAFETY: the fake isolate is this thread's.
 		let (in_a, in_b) = unsafe { b.serve(|| (a.here(), b.here())) };
 		assert!(!in_a && in_b, "a served call of b is b's alone");
@@ -959,18 +963,16 @@ mod tests {
 	fn here_in_run() {
 		let (a, b) = reused(0x4000);
 		let seen = Arc::new(Mutex::new(None));
-		let job = {
-			let seen = seen.clone();
-			let mut f = ManuallyDrop::new(move || *seen.lock().unwrap() = Some((a.here(), b.here())));
-			Arc::new(Job {
-				// SAFETY: `f` lives until `run` below returns.
-				run: Mutex::new(Some(unsafe { Run::new(&mut f) })),
-				thread: 0,
-				waiter: std::thread::current(),
-				done: Mutex::new(false),
-				ran: Condvar::new(),
-			})
-		};
+		let probe = seen.clone();
+		let mut f = ManuallyDrop::new(move || *probe.lock().unwrap() = Some((a.here(), b.here())));
+		let job = Arc::new(Job {
+			// SAFETY: `f` lives until `run` below returns.
+			run: Mutex::new(Some(unsafe { Run::new(&mut f) })),
+			thread: 0,
+			waiter: std::thread::current(),
+			done: Mutex::new(false),
+			ran: Condvar::new(),
+		});
 		b.lock().push_back(Task::Call(job));
 		// SAFETY: the fake isolate is this thread's.
 		unsafe { run(b) };
@@ -995,7 +997,7 @@ mod tests {
 		// SAFETY: Dart's half, done once.
 		assert!(unsafe { future_done(f.data, false) });
 		assert_eq!(*probe.2.lock().unwrap(), Some((false, true)));
-		assert!(!b.here(), "the wake's scope ends with it");
+		assert_eq!(HERE.get(), std::ptr::null(), "the wake's scope ends with it");
 		// SAFETY: Rust's half, freed once.
 		unsafe { (f.free.unwrap())(f.data) };
 	}
