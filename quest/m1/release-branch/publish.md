@@ -14,9 +14,8 @@ every version `release` holds that its registry or tag lacks.
   [the freeze](/CONTRIBUTING.md#releases), any `release` commit holding a version holds
   the same contents, so publishing from the pushed commit is exact, including a C, Dart, Go, or
   NuGet version an earlier run skipped.
-- `kla.yml` moves from `main` pushes touching `kla/Cargo.toml` to every push to `release` plus
-  dispatch, publishing when crates.io lacks `kla`'s version. This retires the last path that
-  releases on a merge to `main`.
+- `kla.yml` moves from dispatch on `main` to every push to `release` plus dispatch there,
+  publishing when crates.io lacks `kla`'s version.
 - Change the `release` environment's deployment policy from `main` to `release`. Its trusted
   publishers (crates.io for `rust2-std` and `kla`, nuget.org, npm, PyPI) name the workflow file and
   environment, which stay, so none is registered again; check each registry's configuration

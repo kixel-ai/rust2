@@ -28,7 +28,7 @@ Run `just ci` before every push, through `quest gate` when `quest` is installed.
 # Releases
 
 Releases are cut into the protected `release` branch, which changes only through its merge queue.
-Until [publishing](quest/m1/release-branch/publish.md) moves to `release`, `kla.yml` still publishes `kla` on each push to `main` that bumps it, and `std.yml` publishes only when dispatched.
+Until [publishing](quest/m1/release-branch/publish.md) moves to `release`, `kla.yml` and `std.yml` publish only when dispatched on `main`.
 
 - **Cut**: `just cut [<main-sha>]` pushes `promote/<sha>` (default: `origin/main`'s tip), a merge of that commit into `release` holding `main`'s tree, and opens its PR into `release`.
   The body lists each package version the cut changes from what `release` holds (every std package in `ffi/release/std.json`, `rust2-std`, and `kla`), marking a new ABI line; `just cut --dry-run` prints it without pushing.
