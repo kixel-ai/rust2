@@ -816,6 +816,7 @@ export function capacity(data: rs.ByteSlice, out: rs.ByteVec): void {
 export function linked(data: rs.ByteSlice, out: rs.ByteVec): void {
 	let _203!: boolean;
 	let _240!: boolean;
+	let _312!: boolean;
 	const m: rs.LinkedHashMap<rs.u16, rs.u32> = rs.linkedHashNew(undefined) as rs.LinkedHashMap<rs.u16, rs.u32>;
 	const named: rs.LinkedHashMap<rs.Arc<string>, rs.u32> = rs.linkedHashNew(rs.hashing(rs.hashArc(rs.hashStr), rs.eqArc(rs.same, true))) as rs.LinkedHashMap<rs.Arc<string>, rs.u32>;
 	const _6: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(data, 2);
@@ -1114,6 +1115,24 @@ export function linked(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _305: Uint8Array = Uint8Array.of(_299[0], _299[1]);
 		rs.iterExtendBytes(out, rs.iterSlice(_305), undefined, true);
 	}
+	const optional: rs.LruCache<rs.u8, rs.u8 | undefined> = rs.linkedHashNew(undefined, undefined, 2) as rs.LruCache<rs.u8, rs.u8 | undefined>;
+	rs.linkedHashInsert(optional, 1, undefined, false, undefined, undefined, rs.None);
+	const _313: rs.u8 | undefined | rs.None = rs.linkedHashToBackValue(optional, 1, rs.None);
+	b24: {
+		if (_313 !== rs.None) {
+			if (_313 === undefined) {
+				_312 = true;
+				break b24;
+			}
+		}
+		_312 = false;
+	}
+	const _311: rs.u8 = _312 ? 1 : 0;
+	rs.byteVecPush(out, _311);
+	const _322: rs.u8 | undefined | rs.None = rs.linkedHashToBackValue(optional, 2, rs.None);
+	const _320: boolean = _322 === rs.None;
+	const _319: rs.u8 = _320 ? 1 : 0;
+	rs.byteVecPush(out, _319);
 	rs.drop(edit);
 	shared[Symbol.dispose]();
 	rs.linkedHashDrop(named, rs.drop);

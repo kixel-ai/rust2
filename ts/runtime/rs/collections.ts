@@ -1411,9 +1411,12 @@ export function linkedHashToBack<K, V>(m: LinkedHashMap<K, V>, key: K): Place<V>
 	return node;
 }
 
-/** Move the entry to the back and lend its in-place value. */
-export function linkedHashToBackValue<K, V>(m: LinkedHashMap<K, V>, key: K): V | undefined {
-	return linkedHashToBack(m, key)?.v;
+/** Move the entry to the back and lend its in-place value, returning `none` on a miss. */
+export function linkedHashToBackValue<K, V>(m: LinkedHashMap<K, V>, key: K): V | undefined;
+export function linkedHashToBackValue<K, V>(m: LinkedHashMap<K, V>, key: K, none: None): V | None;
+export function linkedHashToBackValue<K, V>(m: LinkedHashMap<K, V>, key: K, none?: None): V | None | undefined {
+	const node = linkedHashToBack(m, key);
+	return node === undefined ? none : node.v;
 }
 
 /** Lend the entry at the requested end. */

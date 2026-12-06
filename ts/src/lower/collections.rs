@@ -1227,7 +1227,10 @@ pub(super) fn hashlink<'tcx>(
 			"hashContains"
 		}
 		("LinkedHashMap", "to_back") | ("LruCache", "get_mut") if place => "linkedHashToBack",
-		("LinkedHashMap", "to_back") | ("LruCache", "get" | "get_mut") => "linkedHashToBackValue",
+		("LinkedHashMap", "to_back") | ("LruCache", "get" | "get_mut") => {
+			args.extend(b.t.none_arg(value));
+			"linkedHashToBackValue"
+		}
 		("LinkedHashMap", "pop_back" | "pop_front" | "front" | "back") => {
 			args.push(flag(matches!(name, "pop_back" | "back")));
 			if name.starts_with("pop_") {

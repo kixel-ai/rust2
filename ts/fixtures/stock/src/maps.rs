@@ -499,6 +499,10 @@ pub fn linked(data: &[u8], out: &mut Vec<u8>) {
 	if let Some((key, value)) = cache.remove_lru() {
 		out.extend([key, value]);
 	}
+	let mut optional = LruCache::new(2);
+	optional.insert(1u8, None::<u8>);
+	out.push(u8::from(matches!(optional.get(&1), Some(None))));
+	out.push(u8::from(optional.get(&2).is_none()));
 }
 
 fn reset_linked(map: &mut LinkedHashMap<String, [u8; 2]>) {
