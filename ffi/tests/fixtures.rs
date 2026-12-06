@@ -61,6 +61,9 @@ const WASM: &str = "wasm32-unknown-unknown";
 /// imports its platform, which the web binding implements with web APIs.
 const WEB: &str = "wasm32-wasip1";
 
+/// npm, which Windows installs as a batch launcher alone, which Rust finds only by its full name.
+const NPM: &str = if cfg!(windows) { "npm.cmd" } else { "npm" };
+
 /// Cargo, on a `PATH` without what changes each run, as a Cargo shim's session does: build
 /// scripts that read `PATH`, such as pyo3's, would otherwise run again each time, and
 /// rebuild the glue.
@@ -3769,8 +3772,8 @@ fn api_web_protocol_nightly() {
 	web_protocol("node", "nightly", PROTOCOL_SEEDS, 5000, 400);
 }
 
-/// `count` scripts from `first` of `steps` each, through `tests/protocol.ts` in one process
-/// of `runtime`, Node or Deno.
+/// `count` scripts from `first` of `steps` each, through `tests/protocol.ts` in processes
+/// of `runtime`, Node or Deno, a batch of `check_all`'s each.
 fn web_protocol(runtime: &str, name: &str, first: u64, count: u64, steps: usize) {
 	let web = web();
 	let scripts = protocol::scripts(first, count, steps, protocol::Profile::TS);
@@ -3939,7 +3942,7 @@ fn api_web_package() {
 		serde_json::from_str(&std::fs::read_to_string(package.join("package.json")).unwrap()).unwrap();
 	let name = manifest["name"].as_str().expect("package.json names the package");
 	let npm = |dir: &Path| {
-		let mut cmd = Command::new("npm");
+		let mut cmd = Command::new(NPM);
 		cmd.current_dir(dir)
 			.env("npm_config_cache", scratch().join("npm"))
 			.env("npm_config_update_notifier", "false")
@@ -4085,7 +4088,19 @@ fn node_check() -> String {
 	let start = check.find("\t// #region wasm32").expect("api.ts has wasm32's region");
 	let end = "\t// #endregion wasm32\n";
 	let stop = check.find(end).expect("api.ts ends wasm32's region") + end.len();
-	format!("{}{}", &check[..start], &check[stop..])
+	let check = format!("{}{}", &check[..start], &check[stop..]);
+	// Windows has no `stray`, which only Unix and WASI paths spell: its unspelled path is a
+	// lone surrogate, which is WTF-8's `ed a0 80`, as the native transcript's is.
+	if cfg!(windows) {
+		let stray = "\treturn api.stray();\n";
+		assert_eq!(
+			check.matches(stray).count(),
+			1,
+			"api.ts takes its unspelled path from stray"
+		);
+		return check.replace(stray, "\treturn { bytes: bytes(0xed, 0xa0, 0x80) };\n");
+	}
+	check
 }
 
 /// `tests/protocol.ts` running its scripts through Node's binding: importing it, and loading
@@ -4179,8 +4194,8 @@ fn api_node_protocol_nightly() {
 	node_protocol("node", "nightly", PROTOCOL_SEEDS, 5000, 400);
 }
 
-/// `count` scripts from `first` of `steps` each, through `tests/protocol.ts` in one process
-/// of `runtime`, Node, Deno, or Bun, over Node's binding.
+/// `count` scripts from `first` of `steps` each, through `tests/protocol.ts` in processes
+/// of `runtime`, Node, Deno, or Bun, a batch of `check_all`'s each, over Node's binding.
 fn node_protocol(runtime: &str, name: &str, first: u64, count: u64, steps: usize) {
 	let dir = node_dir();
 	let scripts = protocol::scripts(first, count, steps, protocol::Profile::TS);
@@ -4667,13 +4682,13 @@ fn react_native_export(dir: &Path, target: &str) -> PathBuf {
 /// A new React Native app in `dir`, depending on the packed `package`, which runs
 /// `tests/react-native.ts` and its checks over the package.
 fn react_native_app(dir: &Path, package: &Path) -> PathBuf {
-	let packed = run(Command::new("npm")
+	let packed = run(Command::new(NPM)
 		.args(["pack", "--silent", "--pack-destination"])
 		.arg(dir)
 		.arg(package));
 	let tarball = dir.join(String::from_utf8_lossy(&packed.stdout).trim());
 	// `@rust2/std` as npm packs this rust2-ffi's, which the package depends on.
-	let packed_std = run(Command::new("npm")
+	let packed_std = run(Command::new(NPM)
 		.args(["pack", "--silent", "--pack-destination"])
 		.arg(dir)
 		.arg(std_web()));
@@ -4698,7 +4713,7 @@ fn react_native_app(dir: &Path, package: &Path) -> PathBuf {
 			])
 			.current_dir(dir));
 	}
-	run(Command::new("npm")
+	run(Command::new(NPM)
 		.args([
 			"install",
 			"--silent",
