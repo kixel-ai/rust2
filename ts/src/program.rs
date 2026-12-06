@@ -689,12 +689,40 @@ pub(crate) fn type_module(module: &[String], ty: &str) -> ModPath {
 	path
 }
 
-/// The file a module is written to, relative to the output directory.
+/// The file a module is written to, relative to the output directory, with `/` between its
+/// directories, which every host takes, so it reads alike everywhere: in imports, in `tsc`'s
+/// diagnostics, and in messages.
 pub(crate) fn module_file(module: &[String]) -> PathBuf {
 	match module {
 		[] => PathBuf::from("lib.ts"),
-		[parents @ .., last] => parents.iter().collect::<PathBuf>().join(format!("{last}.ts")),
+		_ => PathBuf::from(format!("{}.ts", module.join("/"))),
 	}
+}
+
+/// `path` with `/` for each separator, as TypeScript, source maps, and `tsc` spell one on
+/// every host, so output never depends on the host's.
+pub(crate) fn slashed(path: &Path) -> String {
+	let text = path.to_string_lossy();
+	match std::path::MAIN_SEPARATOR {
+		'/' => text.into_owned(),
+		sep => text.replace(sep, "/"),
+	}
+}
+
+/// `path` resolved through any link, without the `\\?\` prefix Windows' `canonicalize` adds,
+/// which `tsc` reads as a directory named `?`. A path past `MAX_PATH` keeps it, since only the
+/// prefix reaches it without long-path support.
+pub(crate) fn real(path: &Path) -> std::io::Result<PathBuf> {
+	let path = path.canonicalize()?;
+	#[cfg(windows)]
+	if let Some(std::path::Component::Prefix(prefix)) = path.components().next()
+		&& let std::path::Prefix::VerbatimDisk(_) = prefix.kind()
+		&& let Some(rest) = path.to_str().and_then(|p| p.strip_prefix(r"\\?\"))
+		&& rest.encode_utf16().count() < 260
+	{
+		return Ok(PathBuf::from(rest));
+	}
+	Ok(path)
 }
 
 /// Whether `path` is a regular file, not a link.
@@ -830,7 +858,9 @@ pub(crate) fn write_file(path: &Path, text: &str) -> Result<(), String> {
 	std::fs::write(path, text).map_err(|err| format!("writing {}: {err}", path.display()))
 }
 
-#[cfg(test)]
+// Its one test is of the file identity `same_file` compares on Unix; elsewhere it compares
+// names alone.
+#[cfg(all(test, unix))]
 mod tests {
 	use super::*;
 
@@ -853,7 +883,6 @@ mod tests {
 	/// and `ς`). A host whose directories don't ignore case stands a hard link in for
 	/// the equated names.
 	#[test]
-	#[cfg(unix)]
 	fn map_named_as_the_file_system_equates() {
 		for (new, old) in [("lib.CafÉ", "lib.Café"), ("lib.Τύπος", "lib.Τύποσ")] {
 			let dir = scratch();

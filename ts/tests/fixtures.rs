@@ -22,6 +22,26 @@ fn scratch() -> PathBuf {
 	dir
 }
 
+/// Link `link` to `target`, an existing directory or file.
+fn symlink(target: &Path, link: &Path) {
+	#[cfg(unix)]
+	let made = std::os::unix::fs::symlink(target, link);
+	#[cfg(windows)]
+	let made = match target.is_dir() {
+		true => std::os::windows::fs::symlink_dir(target, link),
+		false => std::os::windows::fs::symlink_file(target, link),
+	};
+	if let Err(err) = made {
+		// ERROR_PRIVILEGE_NOT_HELD: Windows lets only an administrator, or anyone in
+		// Developer Mode, make a link.
+		let hint = match err.raw_os_error() {
+			Some(1314) if cfg!(windows) => ", which needs Developer Mode on: Settings, System, For developers",
+			_ => "",
+		};
+		panic!("linking {} to {}: {err}{hint}", link.display(), target.display());
+	}
+}
+
 fn cargo() -> Command {
 	let mut cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
 	cmd.env_remove("RUSTC_WORKSPACE_WRAPPER")
@@ -184,8 +204,9 @@ fn sources(dir: &Path) -> Vec<(PathBuf, String)> {
 	files
 }
 
-/// Compare the output with the fixture's `expected/` directory.
+/// Compare the output with the fixture's `expected/` directory, and check its source maps.
 fn snapshot(name: &str, out: &Path) {
+	maps(out);
 	let expected = fixture(name).join("expected");
 	let got: Vec<_> = sources(out)
 		.into_iter()
@@ -215,6 +236,37 @@ fn snapshot(name: &str, out: &Path) {
 			rel.display(),
 			diff(want, got)
 		);
+	}
+}
+
+/// Each module's source map in `out` names its module, and each Rust source by its path
+/// from the map with `/` between directories, which the snapshot can't hold, as it depends
+/// on where the output is: on every host, each names the file whose text the map embeds.
+fn maps(out: &Path) {
+	for (rel, _) in sources(out) {
+		let path = out.join(format!("{}.map", rel.display()));
+		let text = std::fs::read_to_string(&path).unwrap_or_else(|err| panic!("reading {}: {err}", path.display()));
+		let map = oxc_sourcemap::SourceMap::from_json_string(&text).unwrap();
+		assert_eq!(
+			map.get_file(),
+			rel.file_name().and_then(|name| name.to_str()),
+			"{}",
+			path.display()
+		);
+		for (source, content) in map.get_sources().zip(map.get_source_contents()) {
+			assert!(
+				!source.contains('\\'),
+				"{} names {source} with the host's separator",
+				path.display()
+			);
+			let file = path.parent().unwrap().join(source);
+			assert_eq!(
+				std::fs::read_to_string(&file).ok().as_deref(),
+				content,
+				"{} names {source}, which doesn't hold the text it embeds",
+				path.display()
+			);
+		}
 	}
 }
 
@@ -332,6 +384,26 @@ fn native(workspace: &Path, package: &str, build: &[&str], flags: &str) -> PathB
 		.join(TARGET)
 		.join(PROFILE)
 		.join(format!("{}.wasm", package.replace('-', "_")))
+}
+
+/// `path`, absolute, as a `file:` URL, which Node's loader takes on every host, where it
+/// reads `D:\` as a URL's scheme.
+fn file_url(path: &Path) -> String {
+	let mut url = String::from("file://");
+	let path = path
+		.to_str()
+		.expect("a UTF-8 path")
+		.replace(std::path::MAIN_SEPARATOR, "/");
+	if !path.starts_with('/') {
+		url.push('/');
+	}
+	for byte in path.bytes() {
+		match byte {
+			b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' | b':' => url.push(byte as char),
+			_ => url.push_str(&format!("%{byte:02X}")),
+		}
+	}
+	url
 }
 
 /// Run the native module `wasm` and the translation in `out`, through its module `entry`,
@@ -735,7 +807,7 @@ fn task() {
 }
 
 fn task_differential(out: &Path) {
-	let harness = manifest_dir().join("tests").join("task.ts").display().to_string();
+	let harness = file_url(&manifest_dir().join("tests").join("task.ts"));
 	let text = format!(
 		r#"import * as rs from "./rs.ts";
 import * as Log from "./log.Log.ts";
@@ -922,16 +994,33 @@ fn spans() {
 	let bin = scratch().join("spans").join("bin");
 	std::fs::create_dir_all(&bin).unwrap();
 	std::fs::write(bin.join("diagnostics.txt"), diagnostics).unwrap();
-	let tsc = bin.join("tsc");
+	// An executable, since rust2-ts runs `tsc` by its bare name, which on Windows finds only
+	// an `.exe`.
+	let stub = bin.join("tsc.rs");
 	std::fs::write(
-		&tsc,
+		&stub,
 		format!(
-			"#!/bin/sh\ncase \"$1\" in --version) echo 'Version 7.0.0' ;; *) cat {:?}; exit 2 ;; esac\n",
+			r#"fn main() {{
+	if std::env::args().nth(1).as_deref() == Some("--version") {{
+		println!("Version 7.0.0");
+	}} else {{
+		print!("{{}}", std::fs::read_to_string({:?}).unwrap());
+		std::process::exit(2);
+	}}
+}}
+"#,
 			bin.join("diagnostics.txt")
 		),
 	)
 	.unwrap();
-	std::fs::set_permissions(&tsc, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+	let tsc = bin.join(format!("tsc{}", std::env::consts::EXE_SUFFIX));
+	let status = Command::new("rustc")
+		.args(["--edition=2024", "-o"])
+		.arg(&tsc)
+		.arg(&stub)
+		.status()
+		.expect("running rustc");
+	assert!(status.success(), "building the stand-in tsc failed");
 	let path =
 		std::env::join_paths(std::iter::once(bin).chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())))
 			.unwrap();
@@ -1033,7 +1122,7 @@ fn bind() {
 	let linked = scratch().join("bind").join("linked");
 	std::fs::create_dir_all(&real).unwrap();
 	if !linked.exists() {
-		std::os::unix::fs::symlink(&real, &linked).unwrap();
+		symlink(&real, &linked);
 	}
 	for config in ["wrong", "refused"] {
 		let out = linked.join(config);
@@ -1112,8 +1201,10 @@ fn rejected(out: &Path, output: &Output, expected: &Path) {
 				.peek()
 				.and_then(|l| l.trim_start().strip_prefix("--> "))
 				.map(|at| {
+					// rustc names a file with the host's separators.
+					let at = at.replace(std::path::MAIN_SEPARATOR, "/");
 					at.split_once("/registry/src/")
-						.map_or(at, |(_, rest)| rest.split_once('/').map_or(rest, |(_, path)| path))
+						.map_or(&*at, |(_, rest)| rest.split_once('/').map_or(rest, |(_, path)| path))
 						.to_string()
 				});
 			errors.push((at, message));
@@ -1191,9 +1282,11 @@ fn keyed(at: &str) -> (String, String, i64, i64) {
 		panic!("{at} is no file:line:col");
 	};
 	let (line, col): (i64, i64) = (line.parse().unwrap(), col.parse().unwrap());
+	// rustc names a file with the host's separators.
+	let file = file.replace(std::path::MAIN_SEPARATOR, "/");
 	// Relative to the nightly workspace's root, where cargo runs rustc.
-	let Ok(text) = std::fs::read_to_string(manifest_dir().parent().unwrap().join(file)) else {
-		return (file.to_string(), String::new(), line, col);
+	let Ok(text) = std::fs::read_to_string(manifest_dir().parent().unwrap().join(&file)) else {
+		return (file, String::new(), line, col);
 	};
 	let lines: Vec<&str> = text.lines().collect();
 	// Each item's name, the line its docs and attributes start at, and its header's.
@@ -1216,7 +1309,7 @@ fn keyed(at: &str) -> (String, String, i64, i64) {
 		items.iter().filter(|(n, ..)| n == name).count() == 1,
 		"{file} has two items named {name}, which errors in it can't tell apart"
 	);
-	(file.to_string(), name.clone(), line - *header as i64 - 1, col)
+	(file, name.clone(), line - *header as i64 - 1, col)
 }
 
 /// The name of the item a line at the top level of a file starts, if it starts one: a
@@ -1412,10 +1505,8 @@ fn tokio() {
 /// A translation over earlier output retires its stale modules and their maps, and leaves
 /// everything else, including what links lead to, as it was; a destination it didn't
 /// write, or behind a link, fails the translation before anything changes.
-#[cfg(unix)]
 #[test]
 fn regenerate() {
-	use std::os::unix::fs::symlink;
 	const HEADER: &str = "// Generated by rust2-ts. Do not edit.\n";
 	let dir = scratch().join("names").join("regenerate");
 	let _ = std::fs::remove_dir_all(&dir);
@@ -1459,8 +1550,8 @@ fn regenerate() {
 	for (file, text) in linked {
 		write(&outside.join(file), text);
 	}
-	symlink(&outside, out.join("link")).unwrap();
-	symlink(outside.join("linked.ts"), out.join("file.ts")).unwrap();
+	symlink(&outside, &out.join("link"));
+	symlink(&outside.join("linked.ts"), &out.join("file.ts"));
 
 	let output = run();
 	assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
@@ -1493,7 +1584,7 @@ fn regenerate() {
 	refused("bytes.ts isn't from rust2-ts");
 	assert_eq!(std::fs::read_to_string(&bytes).unwrap(), "// mine\n");
 	std::fs::remove_file(&bytes).unwrap();
-	symlink(outside.join("target.ts"), &bytes).unwrap();
+	symlink(&outside.join("target.ts"), &bytes);
 	refused("bytes.ts is a link");
 	assert_eq!(std::fs::read_to_string(outside.join("target.ts")).unwrap(), HEADER);
 	std::fs::remove_file(&bytes).unwrap();
@@ -1511,7 +1602,7 @@ fn regenerate() {
 	assert_eq!(sources(&out), first);
 
 	// The type check's scratch project, behind a link.
-	symlink(outside.join("target.ts"), out.join("rs/bind.json")).unwrap();
+	symlink(&outside.join("target.ts"), &out.join("rs/bind.json"));
 	refused("bind.json is a link");
 	assert_eq!(std::fs::read_to_string(outside.join("target.ts")).unwrap(), HEADER);
 
