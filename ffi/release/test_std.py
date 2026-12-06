@@ -5,11 +5,13 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import subprocess
 import tarfile
 import tempfile
 import unittest
 
 HERE = Path(__file__).resolve().parent
+RUNTIME = HERE.parent / "runtime" / "std"
 spec = importlib.util.spec_from_file_location("std", HERE / "std.py")
 std = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(std)
@@ -44,6 +46,11 @@ class Check(unittest.TestCase):
             version = url.rsplit(f"{std.NAME}-", 1)[1].removesuffix(".crate")
             return self.crates.get(version)
         std.fetch = fetch
+        # The Rust API each new version is checked against, by its baseline's lib.rs.
+        self.checked = []
+        api = std.api
+        std.api = lambda baseline: self.checked.append(baseline["lib.rs"])
+        self.addCleanup(setattr, std, "api", api)
 
     def write(self, version, abi=b"abi 1\n", lib=b"// lib\n"):
         files = {"Cargo.toml": MANIFEST.format(version).encode(), "abi.txt": abi, "lib.rs": lib}
@@ -76,6 +83,22 @@ class Check(unittest.TestCase):
         self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
         self.write("0.1.1", lib=b"// changed\n")
         self.assertEqual(std.check(), "new")
+        self.assertEqual(self.checked, [b"// lib\n"])
+
+    def test_api_is_checked_against_the_newest_on_the_abi_line(self):
+        self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0", lib=b"// 0.1.0\n"))
+        self.crates["0.1.1"] = crate("0.1.1", self.write("0.1.1", lib=b"// 0.1.1\n"))
+        self.crates["0.2.0"] = crate("0.2.0", self.write("0.2.0", abi=b"abi 2\n", lib=b"// 0.2.0\n"))
+        self.write("0.1.2")
+        self.assertEqual(std.check(), "new")
+        self.assertEqual(self.checked, [b"// 0.1.1\n"])
+
+    def test_api_is_not_checked_on_a_new_line_or_a_published_version(self):
+        self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
+        self.assertEqual(std.check(), "published")
+        self.write("0.2.0", abi=b"abi 2\n")
+        self.assertEqual(std.check(), "new")
+        self.assertEqual(self.checked, [])
 
     def test_changed_abi_needs_a_minor_version(self):
         self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
@@ -132,6 +155,41 @@ class Check(unittest.TestCase):
                     std.check()
         self.write("0.1.11")
         self.assertEqual(std.check(), "new")
+
+
+class Api(unittest.TestCase):
+    """`api` with the real cargo-semver-checks, on a copy of the checkout's crate against itself."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        crate = std.CRATE
+        self.addCleanup(setattr, std, "CRATE", crate)
+        std.CRATE = RUNTIME
+        self.baseline = std.local()
+        std.CRATE = Path(self.dir.name) / "std"
+        for path, body in self.baseline.items():
+            (std.CRATE / path).parent.mkdir(parents=True, exist_ok=True)
+            (std.CRATE / path).write_bytes(body)
+        # The host's target alone, with a native glue's features: the others differ only in cfg.
+        host = subprocess.run(["rustc", "-vV"], cwd=RUNTIME, capture_output=True, text=True, check=True)
+        targets = std.TARGETS
+        self.addCleanup(setattr, std, "TARGETS", targets)
+        host = next(line.split(": ")[1] for line in host.stdout.splitlines() if line.startswith("host: "))
+        std.TARGETS = {host: "dart,node"}
+
+    def test_same_api_passes(self):
+        std.api(self.baseline)
+
+    def test_rust_only_signature_break_needs_an_abi(self):
+        # `Status::message` crosses no C ABI, so abi.txt keeps; Rust callers of it break.
+        lib = std.CRATE / "lib.rs"
+        old = "pub fn message(self) -> &'static str {"
+        source = lib.read_text(encoding="utf-8")
+        self.assertIn(old, source)
+        lib.write_text(source.replace(old, "pub fn message(self, _: bool) -> &'static str {"), encoding="utf-8")
+        with self.assertRaisesRegex(SystemExit, r"(?s)breaks the one crates\.io holds.*bump ABI.*message"):
+            std.api(self.baseline)
 
 
 if __name__ == "__main__":

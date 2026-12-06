@@ -2,8 +2,9 @@
 
 Its versions are `0.<ABI>.<patch>`, so Cargo's compatible line, the 0.x minor version, is the
 ABI. It refuses a version crates.io holds with other contents, and a new version of an ABI
-number whose `abi.txt` differs from the one crates.io holds for that number; main may change
-both while crates.io lacks them, as the release workflow publishes only when dispatched. Given
+number whose `abi.txt` differs from the newest crates.io holds for that number or whose Rust
+API breaks that version's, as `cargo-semver-checks` finds; main may change all three while
+crates.io lacks them, as the release workflow publishes only when dispatched. Given
 a git BASE, as `just ci` passes the merge base, it also refuses a version older than BASE's.
 Else it prints `new`, a version the release workflow publishes, or `published`.
 """
@@ -16,6 +17,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import tempfile
 import tomllib
 import urllib.error
 import urllib.request
@@ -26,6 +28,15 @@ NAME = "rust2-std"
 # text depends on cargo's version, a lockfile, which depends on when it resolved, and the
 # commit it packaged.
 GENERATED = {"Cargo.toml", "Cargo.lock", ".cargo_vcs_info.json"}
+# A target of each class of `cfg` rust2-std's public items differ by, Unix (Linux, macOS,
+# Android), WASI, and neither (Windows), with the features an export's glue may enable on it:
+# `web` builds only for wasm32-wasip1 and `node` only for a 64-bit target. The features only
+# add items, so each target checks with all of its own on.
+TARGETS = {
+    "x86_64-unknown-linux-gnu": "dart,node",
+    "wasm32-wasip1": "web",
+    "x86_64-pc-windows-msvc": "dart,node",
+}
 
 
 def ours(relative):
@@ -107,6 +118,26 @@ def parts(version):
     raise SystemExit(f"{NAME} {version} is not 0.<ABI>.<patch> with unsigned 64-bit components")
 
 
+def api(baseline):
+    """Exit if the checkout's Rust API breaks that of the crate whose files, by path, are
+    `baseline`, on any of TARGETS: Cargo takes a new patch as compatible, so a break bumps the
+    ABI, and `--release-type minor` fails only lints needing an incompatible release."""
+    with tempfile.TemporaryDirectory() as root:
+        for path, body in baseline.items():
+            (Path(root) / path).parent.mkdir(parents=True, exist_ok=True)
+            (Path(root) / path).write_bytes(body)
+        for target, features in TARGETS.items():
+            # From the crate's directory, so rustup builds with its own toolchain's rustdoc.
+            command = ["cargo", "semver-checks", "check-release", "--manifest-path", str(CRATE / "Cargo.toml"),
+                       "--baseline-root", root, "--release-type", "minor", "--only-explicit-features", "--features", features,
+                       "--target", target, "--color", "never"]
+            result = subprocess.run(command, cwd=CRATE, capture_output=True, text=True)
+            if result.returncode:
+                raise SystemExit(f"{NAME}'s Rust API on {target} breaks the one crates.io holds on its ABI "
+                                 f"line, or cargo-semver-checks failed: bump ABI in lib.rs and the minor "
+                                 f"version in {CRATE / 'Cargo.toml'}\n{result.stdout}{result.stderr}")
+
+
 def check(base=None):
     """`new` if crates.io lacks the checkout's version, which may publish, or `published` if it
     holds it with the same contents; else exit with why neither holds."""
@@ -132,9 +163,11 @@ def check(base=None):
             raise SystemExit(f"crates.io holds {NAME} {version} with other contents ({', '.join(changed)}): "
                              f"bump its version in {CRATE / 'Cargo.toml'}")
         return "published"
-    if files(newest).get("abi.txt") != ours["abi.txt"]:
+    theirs = files(newest)
+    if theirs.get("abi.txt") != ours["abi.txt"]:
         raise SystemExit(f"{NAME} {version} changes abi.txt from {newest}'s, which shares its ABI {number}: "
                          f"bump ABI in lib.rs and the minor version in {CRATE / 'Cargo.toml'}")
+    api(theirs)
     return "new"
 
 
