@@ -4,6 +4,18 @@ import * as rs from "./rs.ts";
 import { joins } from "./joins.ts";
 import type * as Logged from "./joins.Logged.ts";
 
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
+}
+
+export function copy$array_u8(v: Uint8Array): Uint8Array {
+	return v.slice();
+}
+
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
+}
+
 export function drop$Vec_joins_Logged(value: rs.Vec<Logged.Logged>): void {
 	rs.dropVec(value);
 }
@@ -28,7 +40,7 @@ export function drop$tuple4_Vec_Vec_joins_Logged_array2_array2_joins_Logged_join
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["joins::joins", joins as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["joins::joins", joins as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

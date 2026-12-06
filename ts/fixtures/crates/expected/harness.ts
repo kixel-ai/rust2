@@ -12,90 +12,119 @@ import type * as Tally from "./crates_dep.Tally.ts";
 import type * as Item from "./harness.Item.ts";
 
 export function run(input: rs.ByteSlice): rs.ByteVec {
+	const n: rs.Place<rs.u32> = { v: undefined as never };
 	const out: rs.ByteVec = new rs.ByteVec();
 	if (input.length >= 2) {
-		const p: Point.Point = { x: input.data[input.start] as rs.i32, y: input.data[input.start + 1] as rs.i32 };
+		const p: Point.Point = { x: input.data[input.start + 0] as rs.i32, y: input.data[input.start + 1] as rs.i32 };
 		const q: Point.Point = copy$crates_dep_Point(p);
 		Point.shift(q, 1, -1);
-		rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(p.x & 0xff, p.y & 0xff, q.x & 0xff, q.y & 0xff)), undefined, true);
+		const _17: Uint8Array = Uint8Array.of(p.x & 0xff, p.y & 0xff, q.x & 0xff, q.y & 0xff);
+		rs.iterExtendBytes(out, rs.iterSlice(_17), undefined, true);
 	}
-	const s = rs.byteSliceView(input);
-	let front = 0;
-	let back = s.length;
-	const v: rs.Vec<Item.Item> = rs.vecWithCapacity(back - front, 1);
-	while (!(front >= back)) {
-		const y: Item.Item = { _0: s[front++] };
-		v.items.push(y);
-	}
-	const _29: Item.Item | undefined = heaviest$harness_Item(rs.sliceFrom(v.items));
+	const _28: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(input));
+	const _27: rs.Iter<Item.Item> = rs.iterMap(_28, (_2: rs.u8): Item.Item => {
+		return { _0: _2 };
+	});
+	const items: rs.Vec<Item.Item> = rs.iterToVec(_27, undefined, 1, true);
+	const _30: rs.Slice<Item.Item> = rs.sliceFrom(items.items);
+	const _29: Item.Item | undefined = heaviest$harness_Item(_30);
 	if (_29 !== undefined) {
-		rs.byteVecPush(out, _29._0);
+		const _36: rs.u8 = _29._0;
+		rs.byteVecPush(out, _36);
 	}
-	const log: rs.Arc<rs.Mutex<rs.ByteVec>> = new rs.Arc(new rs.Mutex(new rs.ByteVec()));
-	const s2 = rs.byteSliceView(input);
-	let front2 = 0;
-	let back2 = s2.length;
-	let take = 3;
-	const v2: rs.Vec<Guard.Guard> = rs.vecWithCapacity(Math.min(back2 - front2, take), 8);
-	while (take !== 0) {
-		take--;
-		if (front2 >= back2) {
-			break;
-		}
-		const y2: Guard.Guard = Guard.new(s2[front2++], log);
-		v2.items.push(y2);
-	}
-	const guards: rs.Vec<Guard.Guard> = v2;
+	const _39: rs.ByteVec = new rs.ByteVec();
+	const _38: rs.Mutex<rs.ByteVec> = new rs.Mutex(_39);
+	const log: rs.Arc<rs.Mutex<rs.ByteVec>> = new rs.Arc(_38);
+	const _43: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(input));
+	const _42: rs.Iter<rs.u8> = rs.iterTake(_43, 3);
+	const _44: (a0: rs.u8) => Guard.Guard = (_26: rs.u8): Guard.Guard => {
+		const id: rs.u8 = _26;
+		return Guard.new(id, log);
+	};
+	const _41: rs.Iter<Guard.Guard> = rs.iterMap(_42, _44);
+	const guards: rs.Vec<Guard.Guard> = rs.iterToVec(_41, undefined, 8, true);
 	const held: Guard.Guard = Guard.new(255, log);
 	rs.dropVec(guards);
 	const _late: Guard.Guard = Guard.new(254, log);
 	held[Symbol.dispose]();
 	_late[Symbol.dispose]();
-	const _58: rs.Mutex<rs.ByteVec> = rs.mutexLock(log.value);
-	const _54: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(rs.byteVecSlice(_58.value)));
+	const _60: rs.Mutex<rs.ByteVec> = log.value;
+	const _59: rs.Result<rs.Mutex<rs.ByteVec>, rs.Mutex<rs.ByteVec>> = rs.Ok(rs.mutexLock(_60));
+	const _58: rs.Mutex<rs.ByteVec> = rs.resultUnwrap(_59, rs.fmtPoisonErrorDebug);
+	const _56: rs.ByteVec = _58.value;
+	const _55: rs.ByteSlice = rs.byteVecSlice(_56);
+	const _54: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_55));
 	rs.iterExtendBytes(out, _54, undefined, true);
 	rs.mutexUnlock(_58);
 	if (input.length >= 3) {
-		const item: Item.Item = { _0: input.data[input.start] };
-		let n: rs.u32 = input.data[input.start + 1] as rs.u32;
-		const guard: Guard.Guard = Guard.new(input.data[input.start + 2], log);
-		const _77: Tally.Tally[] = [new of$harness_Item(item), new ofPlace$u32(rs.place(() => n, (value) => n = value)), new of$crates_dep_Guard(guard)];
-		const _87: Uint8Array = rs.u32ToBeBytes(tally(rs.sliceFrom(_77), input.data[input.start])).reverse();
+		const item: Item.Item = { _0: input.data[input.start + 0] };
+		const _70: rs.u8 = input.data[input.start + 1];
+		n.v = _70 as rs.u32;
+		const _72: rs.u8 = input.data[input.start + 2];
+		const guard: Guard.Guard = Guard.new(_72, log);
+		const _77: Tally.Tally[] = [new of$harness_Item(item), new ofPlace$u32(n), new of$crates_dep_Guard(guard)];
+		const _75: rs.Slice<Tally.Tally> = rs.sliceFrom(_77);
+		const _84: rs.u8 = input.data[input.start + 0];
+		const sum: rs.u32 = tally(_75, _84);
+		const _87: Uint8Array = rs.u32ToBeBytes(sum).reverse();
 		rs.iterExtendBytes(out, rs.iterSlice(_87), undefined, true);
-		rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(item._0, n & 0xff)), undefined, true);
-		const boxed: rs.Vec<Tally.Tally> = rs.vecFrom([new of$crates_dep_Guard(guard), new of$harness_Item(item), new of$u32(n)]);
-		rs.sliceSwap(rs.sliceFrom(boxed.items), 0, 2);
+		const _90: Uint8Array = Uint8Array.of(item._0, n.v & 0xff);
+		rs.iterExtendBytes(out, rs.iterSlice(_90), undefined, true);
+		const _98: Guard.Guard = guard;
+		const _96: Tally.Tally = new of$crates_dep_Guard(_98);
+		const _101: Item.Item = item;
+		const _99: Tally.Tally = new of$harness_Item(_101);
+		const _104: rs.u32 = n.v;
+		const _95: Tally.Tally[] = [_96, _99, new of$u32(_104)];
+		const boxed: rs.Vec<Tally.Tally> = rs.vecFrom(_95);
+		const _106: rs.Slice<Tally.Tally> = rs.sliceFrom(boxed.items);
+		rs.sliceSwap(_106, 0, 2);
 		rs.vecTruncate(boxed, 2, rs.drop);
 		const iterS: Tally.Tally[] = boxed.items;
 		let iterI: number = 0;
 		const iterE: number = boxed.items.length;
 		while (iterI < iterE) {
 			const _113: number = iterI++;
-			iterS[_113].add$Tally(input.data[input.start + 2]);
-			const _122: rs.u8 = iterS[_113].count$Tally() & 0xff;
+			const _207: Tally.Tally = iterS[_113];
+			const _119: rs.u8 = input.data[input.start + 2];
+			_207.add$Tally(_119);
+			const _208: Tally.Tally = iterS[_113];
+			const _122: rs.u8 = _208.count$Tally() & 0xff;
 			rs.byteVecPush(out, _122);
 		}
-		rs.dropVec(boxed);
-		const _133: rs.Mutex<rs.ByteVec> = rs.mutexLock(log.value);
-		const _129: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(rs.byteVecSlice(_133.value)));
+		const _126: rs.Vec<Tally.Tally> = boxed;
+		rs.dropVec(_126);
+		const _135: rs.Mutex<rs.ByteVec> = log.value;
+		const _134: rs.Result<rs.Mutex<rs.ByteVec>, rs.Mutex<rs.ByteVec>> = rs.Ok(rs.mutexLock(_135));
+		const _133: rs.Mutex<rs.ByteVec> = rs.resultUnwrap(_134, rs.fmtPoisonErrorDebug);
+		const _131: rs.ByteVec = _133.value;
+		const _130: rs.ByteSlice = rs.byteVecSlice(_131);
+		const _129: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_130));
 		rs.iterExtendBytes(out, _129, undefined, true);
 		rs.mutexUnlock(_133);
 	}
-	const iter2: Countdown.Countdown = Countdown.new(rs.min(input.length, 4) & 0xff);
+	const _139: rs.u8 = rs.min(input.length, 4) & 0xff;
+	const _138: Countdown.Countdown = Countdown.new(_139);
+	const iter2: Countdown.Countdown = _138;
 	while (true) {
 		const _143: rs.u8 | rs.Done = Countdown.next$iter_Iterator(iter2);
 		if (_143 === rs.DONE) {
 			break;
 		}
-		rs.byteVecPush(out, _143);
+		const n2: rs.u8 = _143;
+		rs.byteVecPush(out, n2);
 	}
-	const _151: rs.Iter<rs.u8> = rs.iterRev(rs.iterFrom(Countdown.new(rs.min(input.length, 5) & 0xff), Countdown.next$iter_Iterator, undefined, { back: (it: Countdown.Countdown) => rs.iterFromOption(Countdown.nextBack$iter_DoubleEndedIterator(it)) }));
+	const _153: rs.u8 = rs.min(input.length, 5) & 0xff;
+	const _152: Countdown.Countdown = Countdown.new(_153);
+	const _151: rs.Iter<rs.u8> = rs.iterRev(rs.iterFrom(_152, Countdown.next$iter_Iterator, undefined, { back: (it: Countdown.Countdown) => rs.iterFromOption(Countdown.nextBack$iter_DoubleEndedIterator(it)) }));
 	rs.iterExtendBytes(out, _151, "next");
-	const both: Countdown.Countdown = Countdown.new(rs.min(input.length, 6) & 0xff);
+	const _157: rs.u8 = rs.min(input.length, 6) & 0xff;
+	const both: Countdown.Countdown = Countdown.new(_157);
 	while (true) {
 		const _160: rs.u8 | undefined = Countdown.nextBack$iter_DoubleEndedIterator(both);
 		if (_160 !== undefined) {
-			rs.byteVecPush(out, _160);
+			const n3: rs.u8 = _160;
+			rs.byteVecPush(out, n3);
 			const _168: rs.u8 | undefined = rs.iterToOption(Countdown.next$iter_Iterator(both));
 			rs.iterExtendBytes(out, rs.iterOption(_168), undefined, true);
 		} else {
@@ -104,9 +133,16 @@ export function run(input: rs.ByteSlice): rs.ByteVec {
 	}
 	const kept: rs.i16[] = [(input.length << 16) >> 16, 7];
 	const filled: rs.i16[] = copy$array_i16(kept);
-	Slots.fill(Slots.withBase(kept[0]), rs.sliceFrom(filled));
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(kept[0] & 0xff, kept[1] & 0xff, filled[0] & 0xff, filled[1] & 0xff)), undefined, true);
-	const _202: rs.u8 = first(input.data, input.start, input.length);
+	const _177: rs.i16 = kept[0];
+	const _176: Slots.Slots = Slots.withBase(_177);
+	const _180: rs.Slice<rs.i16> = rs.sliceFrom(filled);
+	Slots.fill(_176, _180);
+	const _184: rs.u8 = kept[0] & 0xff;
+	const _188: rs.u8 = kept[1] & 0xff;
+	const _192: rs.u8 = filled[0] & 0xff;
+	const _183: Uint8Array = Uint8Array.of(_184, _188, _192, filled[1] & 0xff);
+	rs.iterExtendBytes(out, rs.iterSlice(_183), undefined, true);
+	const _202: rs.u8 = first(input);
 	rs.byteVecPush(out, _202);
 	const _205: rs.u8 = last.last(input);
 	rs.byteVecPush(out, _205);

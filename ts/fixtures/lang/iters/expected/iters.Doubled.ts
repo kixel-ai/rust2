@@ -11,10 +11,13 @@ export interface Doubled {
 
 export function fmt$fmt_Debug(self: Doubled, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const _5: rs.DebugList = rs.fmtDebugList(f);
-	const _6: rs.Iter<rs.u16> = rs.iterMap(rs.iterSlice(rs.byteSliceView(new rs.ByteSlice(self._0Data, self._0Start, self._0Len))), (_2: rs.u8): rs.u16 => {
+	const _8: rs.ByteSlice = new rs.ByteSlice(self._0Data, self._0Start, self._0Len);
+	const _7: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_8));
+	const _6: rs.Iter<rs.u16> = rs.iterMap(_7, (_2: rs.u8): rs.u16 => {
 		return rs.u16Mul(_2 as rs.u16, 2);
 	});
-	return rs.debugListFinish(rs.debugListEntries(_5, _6, rs.u16Debug));
+	const _3: rs.DebugList = rs.debugListEntries(_5, _6, rs.u16Debug);
+	return rs.debugListFinish(_3);
 }
 
 //# sourceMappingURL=iters.Doubled.ts.map

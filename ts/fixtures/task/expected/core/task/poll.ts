@@ -2,23 +2,26 @@
 
 import * as rs from "../../rs.ts";
 
-export function map$0u2hwi8(self: rs.Poll<rs.u64 | undefined>, f: (a0: rs.u64 | undefined) => rs.Result<rs.u64, rs.u64> | undefined): rs.Poll<rs.Result<rs.u64, rs.u64> | undefined> {
+export function map$1bph744(self: rs.Poll<rs.u64 | undefined>, f: (a0: rs.u64 | undefined) => rs.Result<rs.u64, rs.u64> | undefined): rs.Poll<rs.Result<rs.u64, rs.u64> | undefined> {
 	if (self !== rs.Pending) {
-		return f(self);
+		const t: rs.u64 | undefined = self;
+		return f(t);
 	}
 	return rs.Pending;
 }
 
-export function map$124wjfo(self: rs.Poll<rs.u64 | undefined>, f: (a0: rs.u64 | undefined) => rs.Result<rs.u64, rs.u64>): rs.Poll<rs.Result<rs.u64, rs.u64>> {
+export function map$05xq2qk(self: rs.Poll<rs.u64 | undefined>, f: (a0: rs.u64 | undefined) => rs.Result<rs.u64, rs.u64>): rs.Poll<rs.Result<rs.u64, rs.u64>> {
 	if (self !== rs.Pending) {
-		return f(self);
+		const t: rs.u64 | undefined = self;
+		return f(t);
 	}
 	return rs.Pending;
 }
 
-export function map$1a7g3ip(self: rs.Poll<rs.u64 | undefined>, f: (a0: rs.u64 | undefined) => rs.u64): rs.Poll<rs.u64> {
+export function map$0qjh7am(self: rs.Poll<rs.u64 | undefined>, f: (a0: rs.u64 | undefined) => rs.u64): rs.Poll<rs.u64> {
 	if (self !== rs.Pending) {
-		return f(self);
+		const t: rs.u64 | undefined = self;
+		return f(t);
 	}
 	return rs.Pending;
 }
@@ -30,9 +33,10 @@ export function map$1wr0dnp(self: rs.Poll<rs.u64>, _: (a0: rs.u64) => rs.u64 | u
 	return rs.Pending;
 }
 
-export function map$1a7lmes(self: rs.Poll<rs.u64>, f: (a0: rs.u64) => rs.u64): rs.Poll<rs.u64> {
+export function map$1o5fnjh(self: rs.Poll<rs.u64>, f: (a0: rs.u64) => rs.u64): rs.Poll<rs.u64> {
 	if (self !== rs.Pending) {
-		return f(self);
+		const t: rs.u64 = self;
+		return f(t);
 	}
 	return rs.Pending;
 }
@@ -66,22 +70,24 @@ export function isPending$04edpij(self: rs.Poll<rs.u64>): boolean {
 	return !isReady$158fdyi(self);
 }
 
-export function mapOk$0q2t3zp(self: rs.Poll<rs.Result<rs.u64, rs.u64>>, f: (a0: rs.u64) => rs.u64): rs.Poll<rs.Result<rs.u64, rs.u64>> {
+export function mapOk$0gd4t96(self: rs.Poll<rs.Result<rs.u64, rs.u64>>, f: (a0: rs.u64) => rs.u64): rs.Poll<rs.Result<rs.u64, rs.u64>> {
 	if (self !== rs.Pending) {
 		if (self.ok) {
-			return rs.Ok(f(self.value));
+			const t: rs.u64 = self.value;
+			return rs.Ok(f(t));
 		}
 		return self;
 	}
 	return rs.Pending;
 }
 
-export function mapErr$1s7wmg4(self: rs.Poll<rs.Result<rs.u64, rs.u64>>, f: (a0: rs.u64) => rs.u64): rs.Poll<rs.Result<rs.u64, rs.u64>> {
+export function mapErr$0e7t4jc(self: rs.Poll<rs.Result<rs.u64, rs.u64>>, f: (a0: rs.u64) => rs.u64): rs.Poll<rs.Result<rs.u64, rs.u64>> {
 	if (self !== rs.Pending) {
 		if (self.ok) {
 			return self;
 		}
-		return rs.Err(f(self.error));
+		const e: rs.u64 = self.error;
+		return rs.Err(f(e));
 	}
 	return rs.Pending;
 }

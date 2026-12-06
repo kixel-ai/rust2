@@ -26,8 +26,11 @@ export function repeats$array1_u16_iter_Map_slice_Iter_u8_generics_projections_c
 		const _2: rs.u8 | rs.Done = self.iter.next();
 		if (_2 !== rs.DONE) {
 			const item: rs.u8 = _2;
-			if (rs.peekablePeek(self.iter) === item) {
-				rs.byteVecPush(self.seen as rs.ByteVec, item);
+			const _8: rs.u8 | undefined = rs.peekablePeek(self.iter);
+			const _11: rs.u8 | undefined = item;
+			if (_8 === _11) {
+				const _15: rs.u8 = item;
+				rs.byteVecPush(self.seen as rs.ByteVec, _15);
 			}
 		} else {
 			break;
@@ -42,7 +45,9 @@ export function repeats$generics_Flags_slice_Iter_u8(self: Ahead<Flags.Flags, rs
 		const _2: rs.u8 | rs.Done = self.iter.next();
 		if (_2 !== rs.DONE) {
 			const item: rs.u8 = _2;
-			if (rs.peekablePeek(self.iter) === item) {
+			const _8: rs.u8 | undefined = rs.peekablePeek(self.iter);
+			const _11: rs.u8 | undefined = item;
+			if (_8 === _11) {
 				(self.seen as rs.Vec<rs.u8>).items.push(item);
 			}
 		} else {

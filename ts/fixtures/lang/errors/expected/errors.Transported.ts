@@ -5,7 +5,8 @@ import type * as Error from "./core/error.Error.ts";
 import type * as Coded from "./errors.Coded.ts";
 
 export function fmt$fmt_Debug(self: Transported, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Transported", [(f: rs.Formatter) => self._0.fmt$Debug(f)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => self._0.fmt$Debug(f);
+	return rs.fmtDebugFields(f, "Transported", [_4]);
 }
 
 /** A boxed `Coded`, forwarding `Error` to it, as moq's boxed transport error does. */
@@ -26,7 +27,8 @@ export function fmt$fmt_Display(self: Transported, f: rs.Formatter): rs.Result<u
 }
 
 export function source$Error(self: Transported): Error.Error | undefined {
-	return self._0.source$Error();
+	const _3: Coded.Coded = self._0;
+	return _3.source$Error();
 }
 
 //# sourceMappingURL=errors.Transported.ts.map

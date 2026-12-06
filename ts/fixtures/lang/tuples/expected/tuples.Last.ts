@@ -49,7 +49,10 @@ export function put(self: Last, out: rs.ByteVec): void {
 	if (self.tag === "Empty") {
 		rs.byteVecPush(out, 248);
 	} else {
-		rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(self._0 & 0xff, self._1)), undefined, true);
+		const c: rs.char = self._0;
+		const n: rs.u8 = self._1;
+		const _6: Uint8Array = Uint8Array.of(c & 0xff, n);
+		rs.iterExtendBytes(out, rs.iterSlice(_6), undefined, true);
 	}
 }
 

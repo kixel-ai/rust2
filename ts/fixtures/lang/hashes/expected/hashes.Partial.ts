@@ -12,8 +12,10 @@ export interface Partial {
 }
 
 export function finish$hash_Hasher(self: Partial): rs.u64 {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(self._0);
-	const _0: rs.u64 = _5.value.length as rs.u64;
+	const _6: rs.RefCell<rs.ByteVec> = self._0;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(_6);
+	const _3: rs.ByteVec = _5.value;
+	const _0: rs.u64 = _3.length as rs.u64;
 	rs.refRelease(_5);
 	return _0;
 }
@@ -22,19 +24,25 @@ export function finish$hash_Hasher(self: Partial): rs.u64 {
 export const hasher$hash_Hasher: rs.HasherImpl<Partial> = { write: write$hash_Hasher as (a0: Partial, a1: rs.ByteSlice) => undefined, finish: finish$hash_Hasher, u8: writeU8$hash_Hasher as (a0: Partial, a1: rs.u8) => undefined, u64: writeU64$hash_Hasher as (a0: Partial, a1: rs.u64) => undefined, usize: writeUsize$hash_Hasher as (a0: Partial, a1: rs.usize) => undefined };
 
 export function write$hash_Hasher(self: Partial, bytes: rs.ByteSlice): void {
-	record(self._0, 119, bytes);
+	const _4: rs.RefCell<rs.ByteVec> = self._0;
+	record(_4, 119, bytes);
 }
 
 export function writeU8$hash_Hasher(self: Partial, i: rs.u8): void {
-	record(self._0, 1, rs.byteSliceFrom(Uint8Array.of(i)));
+	const _7: rs.RefCell<rs.ByteVec> = self._0;
+	record(_7, 1, rs.byteSliceFrom(Uint8Array.of(i)));
 }
 
 export function writeU64$hash_Hasher(self: Partial, i: rs.u64): void {
-	record(self._0, 4, rs.byteSliceFrom(rs.u64ToBeBytes(i).reverse()));
+	const _7: rs.RefCell<rs.ByteVec> = self._0;
+	const _4: rs.ByteSlice = rs.byteSliceFrom(rs.u64ToBeBytes(i).reverse());
+	record(_7, 4, _4);
 }
 
 export function writeUsize$hash_Hasher(self: Partial, i: rs.usize): void {
-	record(self._0, 6, rs.byteSliceFrom(rs.usizeToBeBytes(i).reverse()));
+	const _7: rs.RefCell<rs.ByteVec> = self._0;
+	const _4: rs.ByteSlice = rs.byteSliceFrom(rs.usizeToBeBytes(i).reverse());
+	record(_7, 6, _4);
 }
 
 //# sourceMappingURL=hashes.Partial.ts.map

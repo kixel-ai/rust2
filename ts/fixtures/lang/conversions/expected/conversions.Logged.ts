@@ -23,15 +23,21 @@ export class Logged {
 }
 
 export function clone$Clone(self: Logged): Logged {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log.value);
-	rs.byteVecPush(_5.value, 128 | self.id);
+	const _6: rs.RefCell<rs.ByteVec> = self.log.value;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_6);
+	const _8: rs.u8 = 128 | self.id;
+	rs.byteVecPush(_5.value, _8);
 	rs.refMutRelease(_5);
-	return new Logged(rs.u8WrappingAdd(self.id, 1), rs.arcClone(self.log));
+	const _11: rs.u8 = self.id;
+	const _10: rs.u8 = rs.u8WrappingAdd(_11, 1);
+	return new Logged(_10, rs.arcClone(self.log));
 }
 
 export function drop$ops_Drop(self: Logged): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log.value);
-	rs.byteVecPush(_5.value, self.id);
+	const _6: rs.RefCell<rs.ByteVec> = self.log.value;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_6);
+	const _8: rs.u8 = self.id;
+	rs.byteVecPush(_5.value, _8);
 	rs.refMutRelease(_5);
 }
 
@@ -49,17 +55,21 @@ export function eq$cmp_PartialEq(self: Logged, other: Logged): boolean {
 
 /** The value `data` makes from `at`. */
 export function make$conversions_Value(data: rs.ByteSlice, at: rs.usize): Logged {
-	return new Logged(byte(data, at) & 127, ((a0: rs.Arc<rs.RefCell<rs.ByteVec>>): rs.Arc<rs.RefCell<rs.ByteVec>> => {
+	const _3: rs.u8 = byte(data, at) & 127;
+	return new Logged(_3, ((a0: rs.Arc<rs.RefCell<rs.ByteVec>>): rs.Arc<rs.RefCell<rs.ByteVec>> => {
 		return rs.arcClone(a0);
 	})(LOG.get()));
 }
 
 /** Its bytes. */
 export function put$conversions_Value(self: Logged, out: rs.ByteVec): void {
-	rs.byteVecPush(out, self.id);
+	const _4: rs.u8 = self.id;
+	rs.byteVecPush(out, _4);
 	rs.byteVecPush(out, 253);
-	const _10: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log.value);
-	rs.iterExtendBytes(out, rs.byteVecDrain(_10.value, undefined), "fold", true);
+	const _11: rs.RefCell<rs.ByteVec> = self.log.value;
+	const _10: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_11);
+	const _7: rs.Iter<rs.u8> = rs.byteVecDrain(_10.value, undefined);
+	rs.iterExtendBytes(out, _7, "fold", true);
 	rs.refMutRelease(_10);
 }
 

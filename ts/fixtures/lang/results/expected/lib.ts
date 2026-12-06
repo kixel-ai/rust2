@@ -16,8 +16,16 @@ export function copy$Result_array5_u8_u8(v: rs.Result<Uint8Array, rs.u8>): rs.Re
 	return v.ok ? rs.Ok(copy$array_u8(v.value)) : rs.Err(v.error);
 }
 
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
+}
+
 export function copy$array_u8(v: Uint8Array): Uint8Array {
 	return v.slice();
+}
+
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
 }
 
 export function drop$Result_results_Logged_results_Logged(_1: rs.Result<Logged.Logged, Logged.Logged>): void {
@@ -28,14 +36,12 @@ export function drop$Result_results_Logged_results_Logged(_1: rs.Result<Logged.L
 	}
 }
 
-export const out$u8: { err: unknown } = { err: undefined };
-
 /**
  * Each case's name and what it runs. The first two bytes, big-endian, pick one modulo
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["results::results", results as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["results::option_slices", optionSlices as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["results::results", results as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["results::option_slices", optionSlices as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

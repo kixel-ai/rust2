@@ -17,13 +17,18 @@ import type * as Parts from "../../moq_net/path/parts.Parts.ts";
  * ```
  */
 export function parts(path: string): Parts.Parts {
-	return { rest: thenSome$07a02x0(!(path.length === 0), path) };
+	const _3: boolean = !(path.length === 0);
+	return { rest: thenSome$07a02x0(_3, path) };
 }
 
 export function escaped(bytes: rs.ByteSlice, at: rs.usize): boolean {
-	return rs.usizeRem(rs.iterCount(rs.iterTakeWhile(rs.iterRev(rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(bytes, 0, at)))), (_2: rs.u8): boolean => {
+	const _8: rs.ByteSlice = rs.byteSliceRange(bytes, 0, at);
+	const _7: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_8));
+	const _6: rs.Iter<rs.u8> = rs.iterRev(_7);
+	const _5: rs.Iter<rs.u8> = rs.iterTakeWhile(_6, (_2: rs.u8): boolean => {
 		return _2 === 92;
-	})), 2) === 1;
+	});
+	return rs.usizeRem(rs.iterCount(_5), 2) === 1;
 }
 
 export function isSegment(segment: string): boolean {

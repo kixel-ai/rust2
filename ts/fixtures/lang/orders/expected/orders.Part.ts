@@ -14,13 +14,15 @@ export interface Part {
 }
 
 export function eq$cmp_PartialEq(self: Part, other: Part): boolean {
-	log(Uint8Array.of(61, self.tag, other.tag));
+	const _4: Uint8Array = Uint8Array.of(61, self.tag, other.tag);
+	log(_4);
 	return self.key === other.key;
 }
 
 export function partialCmp$cmp_PartialOrd(self: Part, other: Part): rs.Ordering | undefined {
 	let _7!: boolean;
-	log(Uint8Array.of(112, self.tag, other.tag));
+	const _4: Uint8Array = Uint8Array.of(112, self.tag, other.tag);
+	log(_4);
 	if (!(self.key === 7)) {
 		_7 = other.key === 7;
 	} else {
@@ -33,7 +35,8 @@ export function partialCmp$cmp_PartialOrd(self: Part, other: Part): rs.Ordering 
 }
 
 export function cmp$cmp_Ord(self: Part, other: Part): rs.Ordering {
-	log(Uint8Array.of(99, self.tag, other.tag));
+	const _4: Uint8Array = Uint8Array.of(99, self.tag, other.tag);
+	log(_4);
 	return rs.cmp(other.key, self.key);
 }
 

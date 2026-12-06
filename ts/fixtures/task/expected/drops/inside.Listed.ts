@@ -24,40 +24,33 @@ export class Listed {
 
 export function fmt$fmt_Debug(self: Listed, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const guard: (a0: rs.u8) => Shown.Shown = (n: rs.u8): Shown.Shown => {
-		return new Shown.Shown(Guard.new(rs.u32Add(self._0, n as rs.u32), Log.clone$Clone(self._1)));
+		const _5: rs.u32 = self._0;
+		const _6: rs.u32 = n as rs.u32;
+		const _4: rs.u32 = rs.u32Add(_5, _6);
+		const _7: Log.Log = Log.clone$Clone(self._1);
+		return new Shown.Shown(Guard.new(_4, _7));
 	};
 	const list: rs.DebugList = rs.fmtDebugList(f);
-	const _11: rs.Iter<Shown.Shown> = rs.iterMap(new rs.Range(0, self._2), guard);
+	const _12: rs.Range<rs.u8> = new rs.Range(0, self._2);
+	const _11: rs.Iter<Shown.Shown> = rs.iterMap(_12, guard);
 	rs.debugListEntries(list, _11, (value: Shown.Shown, f: rs.Formatter) => Shown.fmt$fmt_Debug(value, f), rs.drop);
-	let start = 10;
-	let end = rs.u8Add(10, self._2);
-	const v: rs.Vec<Shown.Shown> = rs.vecWithCapacity(Math.max(end - start, 0), 8);
-	while (!(start >= end)) {
-		const y: Shown.Shown = guard(start++);
-		v.items.push(y);
-	}
-	rs.debugListEntries(list, v.items, (value: Shown.Shown, f: rs.Formatter) => Shown.fmt$fmt_Debug(value, f), rs.drop);
-	let start2 = 20;
-	let end2 = rs.u8Add(20, self._2);
-	const v2: rs.Vec<Shown.Shown> = rs.vecWithCapacity(Math.max(end2 - start2, 0), 8);
-	while (!(start2 >= end2)) {
-		const y2: Shown.Shown = guard(start2++);
-		v2.items.push(y2);
-	}
-	const _24: rs.Iter<rs.u32> = rs.iterMap(rs.vecIntoIter(v2, rs.drop), (g: Shown.Shown): rs.u32 => {
+	const _18: rs.Range<rs.u8> = new rs.Range(10, rs.u8Add(10, self._2));
+	const _17: rs.Iter<Shown.Shown> = rs.iterMap(_18, guard);
+	const _16: rs.Vec<Shown.Shown> = rs.iterToVec(_17, undefined, 8, true);
+	rs.debugListEntries(list, _16.items, (value: Shown.Shown, f: rs.Formatter) => Shown.fmt$fmt_Debug(value, f), rs.drop);
+	const _28: rs.Range<rs.u8> = new rs.Range(20, rs.u8Add(20, self._2));
+	const _27: rs.Iter<Shown.Shown> = rs.iterMap(_28, guard);
+	const _26: rs.Vec<Shown.Shown> = rs.iterToVec(_27, undefined, 8, true);
+	const _25: rs.Iter<Shown.Shown> = rs.vecIntoIter(_26, rs.drop);
+	const _24: rs.Iter<rs.u32> = rs.iterMap(_25, (g: Shown.Shown): rs.u32 => {
 		const _03: rs.u32 = Guard.id(g._0);
 		g[Symbol.dispose]();
 		return _03;
 	});
 	rs.debugListEntries(list, _24, rs.u32Debug);
-	let start3 = 30;
-	let end3 = rs.u8Add(30, self._2);
-	const v3: rs.Vec<Shown.Shown> = rs.vecWithCapacity(Math.max(end3 - start3, 0), 8);
-	while (!(start3 >= end3)) {
-		const y3: Shown.Shown = guard(start3++);
-		v3.items.push(y3);
-	}
-	const kept: rs.Vec<Shown.Shown> = v3;
+	const _34: rs.Range<rs.u8> = new rs.Range(30, rs.u8Add(30, self._2));
+	const _33: rs.Iter<Shown.Shown> = rs.iterMap(_34, guard);
+	const kept: rs.Vec<Shown.Shown> = rs.iterToVec(_33, undefined, 8, true);
 	rs.debugListEntries(list, kept.items, (value: Shown.Shown, f: rs.Formatter) => Shown.fmt$fmt_Debug(value, f));
 	const _0: rs.Result<undefined, rs.FmtError> = rs.debugListFinish(list);
 	rs.dropVec(kept);

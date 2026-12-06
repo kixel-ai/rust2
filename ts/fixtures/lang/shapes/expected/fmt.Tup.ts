@@ -9,9 +9,17 @@ export interface Tup {
 
 export function fmt$fmt_Debug(self: Tup, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self._1 === undefined) {
-		return rs.debugTupleFinishNonExhaustive(rs.debugTupleField(rs.fmtDebugTuple(f, "Tup"), (f: rs.Formatter) => rs.u8Debug(self._0, f)));
+		const _15: rs.DebugTuple = rs.fmtDebugTuple(f, "Tup");
+		const _17: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self._0, f);
+		const _13: rs.DebugTuple = rs.debugTupleField(_15, _17);
+		return rs.debugTupleFinishNonExhaustive(_13);
 	}
-	return rs.debugTupleFinish(rs.debugTupleField(rs.debugTupleField(rs.fmtDebugTuple(f, "Tup"), (f: rs.Formatter) => rs.u8Debug(self._0, f)), (f: rs.Formatter) => rs.fmtOption(self._1, f, rs.u8Debug)));
+	const _7: rs.DebugTuple = rs.fmtDebugTuple(f, "Tup");
+	const _9: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self._0, f);
+	const _5: rs.DebugTuple = rs.debugTupleField(_7, _9);
+	const _11: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(self._1, f, rs.u8Debug);
+	const _4: rs.DebugTuple = rs.debugTupleField(_5, _11);
+	return rs.debugTupleFinish(_4);
 }
 
 //# sourceMappingURL=fmt.Tup.ts.map

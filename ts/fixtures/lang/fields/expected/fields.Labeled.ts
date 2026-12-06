@@ -18,14 +18,15 @@ export class Labeled<T> {
 }
 
 export function sum$u8(self: Labeled<rs.u8>): rs.u32 {
-	const s = rs.byteSliceView(new rs.ByteSlice(self.bytesData, self.bytesStart, self.bytesLen));
-	let front = 0;
-	let back = s.length;
-	let acc: rs.u32 = 0;
-	while (!(front >= back)) {
-		acc = rs.u32Add(acc, s[front++] as rs.u32);
-	}
-	return rs.u32Add(acc, self.tag as rs.u32);
+	const _8: rs.ByteSlice = new rs.ByteSlice(self.bytesData, self.bytesStart, self.bytesLen);
+	const _4: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_8));
+	const _3: rs.Iter<rs.u32> = rs.iterMap(_4, (_22: rs.u8): rs.u32 => {
+		const b: rs.u8 = _22;
+		return b as rs.u32;
+	});
+	const _2: rs.u32 = rs.iterSum(_3, rs.u32Add, 0);
+	const _6: rs.u8 = self.tag;
+	return rs.u32Add(_2, _6 as rs.u32);
 }
 
 //# sourceMappingURL=fields.Labeled.ts.map

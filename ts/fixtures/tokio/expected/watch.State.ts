@@ -26,50 +26,50 @@ export class State {
 }
 
 export function item(self: State): Item.Item {
-	self.next = rs.u8WrappingAdd(self.next, 1);
+	const _3: rs.u8 = self.next;
+	self.next = rs.u8WrappingAdd(_3, 1);
 	return new Item.Item(self.next);
 }
 
 export function sender(self: State, arg: rs.u8): rs.WatchSender<Item.Item> | undefined {
-	const live: rs.Vec<rs.WatchSender<Item.Item>> = rs.iterToVec(rs.iterFlatten(rs.iterSlice(self.senders.items), (value: rs.WatchSender<Item.Item> | undefined) => rs.iterOption(value), true, undefined, true), "next", 4);
-	return then$1r68mrf(!(live.items.length === 0), (): rs.WatchSender<Item.Item> => {
-		return live.items[rs.idx(live.items, rs.usizeRem(arg as rs.usize, live.items.length))];
-	});
+	const _6: rs.Slice<rs.WatchSender<Item.Item> | undefined> = rs.sliceFrom(self.senders.items);
+	const _5: rs.Iter<rs.WatchSender<Item.Item> | undefined> = rs.iterSlice(rs.sliceItems(_6));
+	const _4: rs.Iter<rs.WatchSender<Item.Item>> = rs.iterFlatten(_5, (value: rs.WatchSender<Item.Item> | undefined) => rs.iterOption(value), true, undefined, true);
+	const live: rs.Vec<rs.WatchSender<Item.Item>> = rs.iterToVec(_4, "next", 4);
+	const _8: boolean = !(live.items.length === 0);
+	const _11: () => rs.WatchSender<Item.Item> = (): rs.WatchSender<Item.Item> => {
+		const _52: rs.u8 = arg;
+		const _42: rs.usize = _52 as rs.usize;
+		const _3: rs.usize = rs.usizeRem(_42, live.items.length);
+		const at = rs.idx(live.items, _3);
+		return live.items[at];
+	};
+	return then$1r68mrf(_8, _11);
 }
 
 export function slot(self: State, arg: rs.u8): rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>> | undefined {
-	const s2 = self.receivers.items;
-	let front = 0;
-	let back = s2.length;
-	const f = (s: rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>>): boolean => {
-		const _52: rs.RefCell<rs.WatchReceiver<Item.Item> | undefined> = rs.refCellBorrow(s.value);
-		const _02: boolean = _52.value !== undefined;
+	const _6: rs.Slice<rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>>> = rs.sliceFrom(self.receivers.items);
+	const _5: rs.Iter<rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>>> = rs.iterSlice(rs.sliceItems(_6));
+	const _4: rs.Iter<rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>>> = rs.iterFilter(_5, (s: rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>>): boolean => {
+		const _7: rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>> = s;
+		const _62: rs.RefCell<rs.WatchReceiver<Item.Item> | undefined> = _7.value;
+		const _52: rs.RefCell<rs.WatchReceiver<Item.Item> | undefined> = rs.refCellBorrow(_62);
+		const _3: rs.WatchReceiver<Item.Item> | undefined = _52.value;
+		const _02: boolean = _3 !== undefined;
 		rs.refRelease(_52);
 		return _02;
-	};
-	const d: rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>>[] = [];
-	let cap = 0;
-	fused2: while (true) {
-		let y!: rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>>;
-		while (true) {
-			if (front >= back) {
-				break fused2;
-			}
-			const x = s2[front++];
-			if (f(x)) {
-				y = x;
-				break;
-			}
-		}
-		if (d.length === cap) {
-			cap = rs.capReserve(d.length, cap, 1, 4);
-		}
-		d.push(y);
-	}
-	const live: rs.Vec<rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>>> = new rs.Vec(d, cap);
-	return then$1nwtvlk(!(live.items.length === 0), (): rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>> => {
-		return rs.arcClone(live.items[rs.idx(live.items, rs.usizeRem(arg as rs.usize, live.items.length))]);
 	});
+	const live: rs.Vec<rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>>> = rs.iterToVec(_4, "next", 4);
+	const _8: boolean = !(live.items.length === 0);
+	const _11: () => rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>> = (): rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>> => {
+		const _53: rs.u8 = arg;
+		const _42: rs.usize = _53 as rs.usize;
+		const _32: rs.usize = rs.usizeRem(_42, live.items.length);
+		const at = rs.idx(live.items, _32);
+		const _112: rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>> = live.items[at];
+		return rs.arcClone(_112);
+	};
+	return then$1nwtvlk(_8, _11);
 }
 
 //# sourceMappingURL=watch.State.ts.map

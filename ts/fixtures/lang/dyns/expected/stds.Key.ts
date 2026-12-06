@@ -31,7 +31,8 @@ export interface Key {
 }
 
 export function dynHash$stds_DynHash(self: Key, h: Hasher.Hasher): void {
-	hash$Hash_mut_dyn_hash_Hasher(self, rs.place(() => h, (value) => h = value));
+	const h2 = { v: h };
+	hash$Hash_mut_dyn_hash_Hasher(self, h2);
 }
 
 //# sourceMappingURL=stds.Key.ts.map

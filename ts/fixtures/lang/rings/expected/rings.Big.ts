@@ -13,7 +13,9 @@ export function partialCmp$cmp_PartialOrd(self: Big, other: Big): rs.Ordering | 
 export function cmp$cmp_Ord(self: Big, other: Big): rs.Ordering {
 	const cmp: rs.Ordering = rs.cmp(self.id, other.id);
 	if (cmp === 0) {
-		return rs.cmpBytes(rs.byteSliceFrom(self.pad), rs.byteSliceFrom(other.pad));
+		const _7: rs.ByteSlice = rs.byteSliceFrom(self.pad);
+		const _8: rs.ByteSlice = rs.byteSliceFrom(other.pad);
+		return rs.cmpBytes(_7, _8);
 	}
 	return cmp;
 }
@@ -27,7 +29,8 @@ export interface Big {
 export function fmt$fmt_Debug(self: Big, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const part = self.pad[1099];
 	const arg = self.id;
-	const args3 = [(f: rs.Formatter) => rs.u8Display(arg, f), (f: rs.Formatter) => rs.u8Display(part, f)];
+	const _10: rs.Fmt = (f: rs.Formatter) => rs.u8Display(arg, f);
+	const args3 = [_10, (f: rs.Formatter) => rs.u8Display(part, f)];
 	return rs.fmtWriteFmt(f, ["B", args3[0], ".", args3[1]]);
 }
 
@@ -36,7 +39,8 @@ export function make$rings_Item(b: rs.u8): Big {
 }
 
 export function bump$rings_Item(self: Big): void {
-	self.id = rs.u8WrappingAdd(self.id, 1);
+	const _3: rs.u8 = self.id;
+	self.id = rs.u8WrappingAdd(_3, 1);
 }
 
 //# sourceMappingURL=rings.Big.ts.map

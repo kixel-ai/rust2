@@ -22,7 +22,8 @@ export function eq$cmp_PartialEq(self: Rank, other: Rank): boolean {
 }
 
 export function hash$Hash_hash_DefaultHasher(self: Rank, state: rs.Hasher): void {
-	rs.hashIsize({ Low: 0, Mid: 1, High: 2 }[self.tag], state);
+	const _5: rs.isize = { Low: 0, Mid: 1, High: 2 }[self.tag];
+	rs.hashIsize(_5, state);
 	if (self.tag === "Mid") {
 		rs.hash8(self._0, state);
 	} else if (self.tag === "High") {
@@ -45,7 +46,9 @@ export function cmp$cmp_Ord(self: Rank, other: Rank): rs.Ordering {
 			return cmp;
 		}
 	}
-	return rs.cmp({ Low: 0, Mid: 1, High: 2 }[self.tag], { Low: 0, Mid: 1, High: 2 }[other.tag]);
+	const _16: rs.isize = { Low: 0, Mid: 1, High: 2 }[self.tag];
+	const _18: rs.isize = { Low: 0, Mid: 1, High: 2 }[other.tag];
+	return rs.cmp(_16, _18);
 }
 
 export type Rank = { tag: "Low" } | { tag: "Mid"; _0: rs.u8 } | { tag: "High"; x: rs.u8; y: rs.u8 };

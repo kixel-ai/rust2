@@ -11,18 +11,15 @@ export interface Cursor {
 
 /** Fills `buf` from the front, or leaves it as it is if too few are left. */
 export function readExact(self: Cursor, buf: rs.ByteSlice): boolean {
-	if (!(self.dataLen < buf.length)) {
-		const _14Data: Uint8Array = self.dataData;
-		const _14Start: number = self.dataStart;
-		const _14Len: number = self.dataLen;
-		const mid: number = buf.length;
-		if (mid > _14Len) {
-			rs.panic("mid > len");
-		}
-		rs.byteSliceCopyFromSlice(buf, new rs.ByteSlice(_14Data, _14Start, mid));
-		self.dataData = _14Data;
-		self.dataStart = _14Start + mid;
-		self.dataLen = _14Len - mid;
+	if (!(new rs.ByteSlice(self.dataData, self.dataStart, self.dataLen).length < buf.length)) {
+		const _14: rs.ByteSlice = new rs.ByteSlice(self.dataData, self.dataStart, self.dataLen);
+		const _10: rs.usize = buf.length;
+		const _9: [rs.ByteSlice, rs.ByteSlice] = rs.byteSliceSplitAt(_14, _10);
+		rs.byteSliceCopyFromSlice(buf, _9[0]);
+		const slice = _9[1];
+		self.dataData = slice.data;
+		self.dataStart = slice.start;
+		self.dataLen = slice.length;
 		return true;
 	}
 	return false;

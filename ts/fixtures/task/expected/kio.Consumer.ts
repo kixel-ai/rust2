@@ -27,8 +27,12 @@ export class Consumer {
 /** The next value, or `None` once the channel closed and every value was read. */
 export function pollRecv(self: Consumer, waiter: Waiter.Waiter): rs.Poll<rs.u64 | undefined> {
 	let _0!: rs.Poll<rs.u64 | undefined>;
-	const state: rs.Mutex<State.State> = rs.mutexLock(self.state.value);
-	if (!(self.next < state.value.queue.items.length)) {
+	const _5: rs.Mutex<State.State> = self.state.value;
+	const _4: rs.Result<rs.Mutex<State.State>, rs.Mutex<State.State>> = rs.Ok(rs.mutexLock(_5));
+	const state: rs.Mutex<State.State> = rs.resultUnwrap(_4, rs.fmtPoisonErrorDebug);
+	const _8: rs.usize = self.next;
+	const _11: State.State = state.value;
+	if (!(_8 < _11.queue.items.length)) {
 		if (!state.value.closed) {
 			Waiter.register(waiter, state.value.waiters);
 			rs.mutexUnlock(state);
@@ -37,7 +41,9 @@ export function pollRecv(self: Consumer, waiter: Waiter.Waiter): rs.Poll<rs.u64 
 		_0 = undefined;
 	} else {
 		const _16: State.State = state.value;
-		const value: rs.u64 = _16.queue.items[rs.idx(_16.queue.items, self.next)];
+		const _18: rs.usize = self.next;
+		const at = rs.idx(_16.queue.items, _18);
+		const value: rs.u64 = _16.queue.items[at];
 		self.next = rs.usizeAdd(self.next, 1);
 		_0 = value;
 	}
@@ -51,8 +57,12 @@ export function pollRecv(self: Consumer, waiter: Waiter.Waiter): rs.Poll<rs.u64 
  */
 export function poll$model_held_closure0_task_Poll_u64(self: Consumer, waiter: Waiter.Waiter, f: (a0: rs.Slice<rs.u64>) => rs.Poll<rs.u64> | rs.OuterPending): rs.Poll<rs.Result<rs.Poll<rs.u64>, Closed.Closed>> {
 	let _0!: rs.Poll<rs.Result<rs.Poll<rs.u64>, Closed.Closed>>;
-	const state: rs.Mutex<State.State> = rs.mutexLock(self.state.value);
-	const _8: rs.Poll<rs.u64> | rs.OuterPending = f(rs.sliceFrom(state.value.queue.items));
+	const _6: rs.Mutex<State.State> = self.state.value;
+	const _5: rs.Result<rs.Mutex<State.State>, rs.Mutex<State.State>> = rs.Ok(rs.mutexLock(_6));
+	const state: rs.Mutex<State.State> = rs.resultUnwrap(_5, rs.fmtPoisonErrorDebug);
+	const _12: State.State = state.value;
+	const part = rs.sliceFrom(_12.queue.items);
+	const _8: rs.Poll<rs.u64> | rs.OuterPending = f(part);
 	if (_8 !== rs.OuterPending) {
 		_0 = rs.Ok(_8);
 	} else {
@@ -73,8 +83,12 @@ export function poll$model_held_closure0_task_Poll_u64(self: Consumer, waiter: W
  */
 export function poll$mut_model_watch_closure0_closure1_usize(self: Consumer, waiter: Waiter.Waiter, f: (a0: rs.Slice<rs.u64>) => rs.Poll<rs.usize>): rs.Poll<rs.Result<rs.usize, Closed.Closed>> {
 	let _0!: rs.Poll<rs.Result<rs.usize, Closed.Closed>>;
-	const state: rs.Mutex<State.State> = rs.mutexLock(self.state.value);
-	const _8: rs.Poll<rs.usize> = f(rs.sliceFrom(state.value.queue.items));
+	const _6: rs.Mutex<State.State> = self.state.value;
+	const _5: rs.Result<rs.Mutex<State.State>, rs.Mutex<State.State>> = rs.Ok(rs.mutexLock(_6));
+	const state: rs.Mutex<State.State> = rs.resultUnwrap(_5, rs.fmtPoisonErrorDebug);
+	const _12: State.State = state.value;
+	const part = rs.sliceFrom(_12.queue.items);
+	const _8: rs.Poll<rs.usize> = f(part);
 	if (_8 !== rs.Pending) {
 		_0 = rs.Ok(_8);
 	} else {
@@ -91,7 +105,9 @@ export function poll$mut_model_watch_closure0_closure1_usize(self: Consumer, wai
 
 /** Ready once the channel closed, registering `waiter` until then. */
 export function pollClosed(self: Consumer, waiter: Waiter.Waiter): rs.Poll<undefined> {
-	const state: rs.Mutex<State.State> = rs.mutexLock(self.state.value);
+	const _5: rs.Mutex<State.State> = self.state.value;
+	const _4: rs.Result<rs.Mutex<State.State>, rs.Mutex<State.State>> = rs.Ok(rs.mutexLock(_5));
+	const state: rs.Mutex<State.State> = rs.resultUnwrap(_4, rs.fmtPoisonErrorDebug);
 	if (!state.value.closed) {
 		Waiter.register(waiter, state.value.waiters);
 		rs.mutexUnlock(state);

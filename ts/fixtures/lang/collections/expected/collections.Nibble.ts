@@ -15,11 +15,14 @@ export function eq$cmp_PartialEq(self: Nibble, other: Nibble): boolean {
 }
 
 export function hash$Hash_hash_DefaultHasher(self: Nibble, state: rs.Hasher): void {
-	rs.hash8(self._0 & 15, state);
+	const _5: rs.u8 = self._0 & 15;
+	rs.hash8(_5, state);
 }
 
 export function cmp$cmp_Ord(self: Nibble, other: Nibble): rs.Ordering {
-	return rs.cmp(other._0 & 15, self._0 & 15);
+	const _4: rs.u8 = other._0 & 15;
+	const _7: rs.u8 = self._0 & 15;
+	return rs.cmp(_4, _7);
 }
 
 export function partialCmp$cmp_PartialOrd(self: Nibble, other: Nibble): rs.Ordering | undefined {

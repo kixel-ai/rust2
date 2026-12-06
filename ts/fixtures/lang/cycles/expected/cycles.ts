@@ -2,7 +2,7 @@
 
 import * as rs from "./rs.ts";
 import { thenSome$0quywni } from "./core/bool.ts";
-import { unwrapOr$0yvilko as option_unwrapOr$0yvilko, unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$191eeea as option_map$191eeea, map$14ju55r as option_map$14ju55r, mapOr$15g5xra as option_mapOr$15g5xra, mapOr$0vxw5sq as option_mapOr$0vxw5sq, mapOr$0i0fno7 as option_mapOr$0i0fno7, mapOr$188iunt as option_mapOr$188iunt } from "./core/option.ts";
+import { unwrapOr$0yvilko as option_unwrapOr$0yvilko, unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$10jjlqy as option_map$10jjlqy, map$12q5ihl as option_map$12q5ihl, mapOr$1n7zxg7 as option_mapOr$1n7zxg7, mapOr$0vxw5sq as option_mapOr$0vxw5sq, mapOr$0i8b4va as option_mapOr$0i8b4va, mapOr$0844e4z as option_mapOr$0844e4z, mapOr$1cbhbhx as option_mapOr$1cbhbhx } from "./core/option.ts";
 import * as Countdown from "./cycles.Countdown.ts";
 import * as Logged from "./cycles.Logged.ts";
 
@@ -10,7 +10,8 @@ import * as Logged from "./cycles.Logged.ts";
 export function flush(log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
 	rs.byteVecPush(out, 253);
 	const _8: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
-	rs.iterExtendBytes(out, rs.byteVecDrain(_8.value, undefined), "fold", true);
+	const _5: rs.Iter<rs.u8> = rs.byteVecDrain(_8.value, undefined);
+	rs.iterExtendBytes(out, _5, "fold", true);
 	rs.refMutRelease(_8);
 }
 
@@ -20,28 +21,33 @@ export function flush(log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
  * 0xee for none.
  */
 export function read$cycles_Countdown_cycles_cycles_closure4(it: Countdown.Countdown, steps: rs.ByteSlice, put: (a0: rs.u8) => rs.u8, out: rs.ByteVec): void {
+	const left: rs.Place<rs.usize> = { v: undefined as never };
 	let item!: rs.u8 | undefined;
 	const it2: rs.Iter<rs.u8> = rs.iterCycle(rs.iterFrom(it, Countdown.next$iter_Iterator), { v: Countdown.clone$Clone });
 	const _8: [rs.usize, rs.usize | undefined] = it2.sizeHint();
 	const lower: rs.usize = _8[0];
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(lower & 0xff, (lower >>> 24) & 0xff, option_mapOr$188iunt(_8[1], 254, (n2: rs.usize): rs.u8 => {
+	const upper: rs.usize | undefined = _8[1];
+	const _13: rs.u8 = (lower >>> 24) & 0xff;
+	const _11: Uint8Array = Uint8Array.of(lower & 0xff, _13, option_mapOr$1cbhbhx(upper, 254, (n2: rs.usize): rs.u8 => {
 		return n2 & 0xff;
-	}))), undefined, true);
-	const s: Uint8Array = rs.byteSliceView(steps);
-	let front: number = 0;
-	const back: number = s.length;
-	let take: number = 12;
-	while (take !== 0) {
-		take--;
-		if (front >= back) {
+	}));
+	rs.iterExtendBytes(out, rs.iterSlice(_11), undefined, true);
+	const _20: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(steps));
+	const _19: rs.Iter<rs.u8> = rs.iterTake(_20, 12);
+	const iter: rs.Iter<rs.u8> = _19;
+	while (true) {
+		const _22: rs.u8 | rs.Done = iter.next();
+		if (_22 === rs.DONE) {
 			break;
 		}
-		const step: rs.u8 = s[front++];
-		const n: rs.usize = rs.usizeRem(step >> 2 as rs.usize, 9);
-		let left: rs.usize = n;
+		const step: rs.u8 = _22;
+		const _28: rs.u8 = step >> 2;
+		const n: rs.usize = rs.usizeRem(_28 as rs.usize, 9);
+		left.v = n;
 		const nth: (a0: rs.u8) => boolean = (_2: rs.u8): boolean => {
-			const hit: boolean = left === 0;
-			left = rs.usizeWrappingSub(left, 1);
+			const hit: boolean = left.v === 0;
+			const _5: rs.usize = left.v;
+			left.v = rs.usizeWrappingSub(_5, 1);
 			return hit;
 		};
 		const _36: rs.u8 = step & 3;
@@ -50,18 +56,23 @@ export function read$cycles_Countdown_cycles_cycles_closure4(it: Countdown.Count
 		} else if (_36 === 1) {
 			item = rs.iterNth(it2, n);
 		} else if (_36 === 2) {
-			item = rs.iterFind(it2, (item3: rs.u8): boolean => {
+			const _40: (a0: rs.u8) => boolean = (item3: rs.u8): boolean => {
 				return nth(item3);
-			});
+			};
+			item = rs.iterFind(it2, _40);
 		} else {
-			rs.byteVecPush(out, option_mapOr$188iunt(rs.iterPosition(it2, (item2: rs.u8): boolean => {
+			const _46: (a0: rs.u8) => boolean = (item2: rs.u8): boolean => {
 				return nth(item2);
-			}), 238, (i: rs.usize): rs.u8 => {
+			};
+			const _44: rs.usize | undefined = rs.iterPosition(it2, _46);
+			const _43: rs.u8 = option_mapOr$1cbhbhx(_44, 238, (i: rs.usize): rs.u8 => {
 				return i & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _43);
 			continue;
 		}
-		rs.byteVecPush(out, option_mapOr$0vxw5sq(item, 238, put));
+		const _49: rs.u8 = option_mapOr$0844e4z(item, 238, put);
+		rs.byteVecPush(out, _49);
 	}
 }
 
@@ -71,28 +82,33 @@ export function read$cycles_Countdown_cycles_cycles_closure4(it: Countdown.Count
  * 0xee for none.
  */
 export function read$iter_Chain_slice_Iter_u8_iter_Take_iter_Rev_slice_Iter_u8_cycles_cycles_closure1(it: rs.Iter<rs.u8>, steps: rs.ByteSlice, put: (a0: rs.u8) => rs.u8, out: rs.ByteVec): void {
+	const left: rs.Place<rs.usize> = { v: undefined as never };
 	let item!: rs.u8 | undefined;
 	const it2: rs.Iter<rs.u8> = rs.iterCycle(it);
 	const _8: [rs.usize, rs.usize | undefined] = it2.sizeHint();
 	const lower: rs.usize = _8[0];
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(lower & 0xff, (lower >>> 24) & 0xff, option_mapOr$188iunt(_8[1], 254, (n2: rs.usize): rs.u8 => {
+	const upper: rs.usize | undefined = _8[1];
+	const _13: rs.u8 = (lower >>> 24) & 0xff;
+	const _11: Uint8Array = Uint8Array.of(lower & 0xff, _13, option_mapOr$1cbhbhx(upper, 254, (n2: rs.usize): rs.u8 => {
 		return n2 & 0xff;
-	}))), undefined, true);
-	const s: Uint8Array = rs.byteSliceView(steps);
-	let front: number = 0;
-	const back: number = s.length;
-	let take: number = 12;
-	while (take !== 0) {
-		take--;
-		if (front >= back) {
+	}));
+	rs.iterExtendBytes(out, rs.iterSlice(_11), undefined, true);
+	const _20: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(steps));
+	const _19: rs.Iter<rs.u8> = rs.iterTake(_20, 12);
+	const iter: rs.Iter<rs.u8> = _19;
+	while (true) {
+		const _22: rs.u8 | rs.Done = iter.next();
+		if (_22 === rs.DONE) {
 			break;
 		}
-		const step: rs.u8 = s[front++];
-		const n: rs.usize = rs.usizeRem(step >> 2 as rs.usize, 9);
-		let left: rs.usize = n;
+		const step: rs.u8 = _22;
+		const _28: rs.u8 = step >> 2;
+		const n: rs.usize = rs.usizeRem(_28 as rs.usize, 9);
+		left.v = n;
 		const nth: (a0: rs.u8) => boolean = (_2: rs.u8): boolean => {
-			const hit: boolean = left === 0;
-			left = rs.usizeWrappingSub(left, 1);
+			const hit: boolean = left.v === 0;
+			const _5: rs.usize = left.v;
+			left.v = rs.usizeWrappingSub(_5, 1);
 			return hit;
 		};
 		const _36: rs.u8 = step & 3;
@@ -101,18 +117,23 @@ export function read$iter_Chain_slice_Iter_u8_iter_Take_iter_Rev_slice_Iter_u8_c
 		} else if (_36 === 1) {
 			item = rs.iterNth(it2, n);
 		} else if (_36 === 2) {
-			item = rs.iterFind(it2, (item3: rs.u8): boolean => {
+			const _40: (a0: rs.u8) => boolean = (item3: rs.u8): boolean => {
 				return nth(item3);
-			});
+			};
+			item = rs.iterFind(it2, _40);
 		} else {
-			rs.byteVecPush(out, option_mapOr$188iunt(rs.iterPosition(it2, (item2: rs.u8): boolean => {
+			const _46: (a0: rs.u8) => boolean = (item2: rs.u8): boolean => {
 				return nth(item2);
-			}), 238, (i: rs.usize): rs.u8 => {
+			};
+			const _44: rs.usize | undefined = rs.iterPosition(it2, _46);
+			const _43: rs.u8 = option_mapOr$1cbhbhx(_44, 238, (i: rs.usize): rs.u8 => {
 				return i & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _43);
 			continue;
 		}
-		rs.byteVecPush(out, option_mapOr$0vxw5sq(item, 238, put));
+		const _49: rs.u8 = option_mapOr$0vxw5sq(item, 238, put);
+		rs.byteVecPush(out, _49);
 	}
 }
 
@@ -122,28 +143,33 @@ export function read$iter_Chain_slice_Iter_u8_iter_Take_iter_Rev_slice_Iter_u8_c
  * 0xee for none.
  */
 export function read$iter_Cycle_slice_Iter_u8_cycles_cycles_closure1(it: rs.Iter<rs.u8>, steps: rs.ByteSlice, put: (a0: rs.u8) => rs.u8, out: rs.ByteVec): void {
+	const left: rs.Place<rs.usize> = { v: undefined as never };
 	let item!: rs.u8 | undefined;
 	const it2: rs.Iter<rs.u8> = rs.iterCycle(it);
 	const _8: [rs.usize, rs.usize | undefined] = it2.sizeHint();
 	const lower: rs.usize = _8[0];
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(lower & 0xff, (lower >>> 24) & 0xff, option_mapOr$188iunt(_8[1], 254, (n2: rs.usize): rs.u8 => {
+	const upper: rs.usize | undefined = _8[1];
+	const _13: rs.u8 = (lower >>> 24) & 0xff;
+	const _11: Uint8Array = Uint8Array.of(lower & 0xff, _13, option_mapOr$1cbhbhx(upper, 254, (n2: rs.usize): rs.u8 => {
 		return n2 & 0xff;
-	}))), undefined, true);
-	const s: Uint8Array = rs.byteSliceView(steps);
-	let front: number = 0;
-	const back: number = s.length;
-	let take: number = 12;
-	while (take !== 0) {
-		take--;
-		if (front >= back) {
+	}));
+	rs.iterExtendBytes(out, rs.iterSlice(_11), undefined, true);
+	const _20: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(steps));
+	const _19: rs.Iter<rs.u8> = rs.iterTake(_20, 12);
+	const iter: rs.Iter<rs.u8> = _19;
+	while (true) {
+		const _22: rs.u8 | rs.Done = iter.next();
+		if (_22 === rs.DONE) {
 			break;
 		}
-		const step: rs.u8 = s[front++];
-		const n: rs.usize = rs.usizeRem(step >> 2 as rs.usize, 9);
-		let left: rs.usize = n;
+		const step: rs.u8 = _22;
+		const _28: rs.u8 = step >> 2;
+		const n: rs.usize = rs.usizeRem(_28 as rs.usize, 9);
+		left.v = n;
 		const nth: (a0: rs.u8) => boolean = (_2: rs.u8): boolean => {
-			const hit: boolean = left === 0;
-			left = rs.usizeWrappingSub(left, 1);
+			const hit: boolean = left.v === 0;
+			const _5: rs.usize = left.v;
+			left.v = rs.usizeWrappingSub(_5, 1);
 			return hit;
 		};
 		const _36: rs.u8 = step & 3;
@@ -152,18 +178,23 @@ export function read$iter_Cycle_slice_Iter_u8_cycles_cycles_closure1(it: rs.Iter
 		} else if (_36 === 1) {
 			item = rs.iterNth(it2, n);
 		} else if (_36 === 2) {
-			item = rs.iterFind(it2, (item3: rs.u8): boolean => {
+			const _40: (a0: rs.u8) => boolean = (item3: rs.u8): boolean => {
 				return nth(item3);
-			});
+			};
+			item = rs.iterFind(it2, _40);
 		} else {
-			rs.byteVecPush(out, option_mapOr$188iunt(rs.iterPosition(it2, (item2: rs.u8): boolean => {
+			const _46: (a0: rs.u8) => boolean = (item2: rs.u8): boolean => {
 				return nth(item2);
-			}), 238, (i: rs.usize): rs.u8 => {
+			};
+			const _44: rs.usize | undefined = rs.iterPosition(it2, _46);
+			const _43: rs.u8 = option_mapOr$1cbhbhx(_44, 238, (i: rs.usize): rs.u8 => {
 				return i & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _43);
 			continue;
 		}
-		rs.byteVecPush(out, option_mapOr$0vxw5sq(item, 238, put));
+		const _49: rs.u8 = option_mapOr$0vxw5sq(item, 238, put);
+		rs.byteVecPush(out, _49);
 	}
 }
 
@@ -173,28 +204,33 @@ export function read$iter_Cycle_slice_Iter_u8_cycles_cycles_closure1(it: rs.Iter
  * 0xee for none.
  */
 export function read$iter_Cycle_vec_IntoIter_cycles_Logged_cycles_owned_closure6(it: rs.Iter<Logged.Logged>, steps: rs.ByteSlice, put: (a0: Logged.Logged) => rs.u8, out: rs.ByteVec): void {
+	const left: rs.Place<rs.usize> = { v: undefined as never };
 	let item!: Logged.Logged | undefined;
 	const it2: rs.Iter<Logged.Logged> = rs.iterCycle(it, { i: { v: Logged.clone$Clone } });
 	const _8: [rs.usize, rs.usize | undefined] = it2.sizeHint();
 	const lower: rs.usize = _8[0];
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(lower & 0xff, (lower >>> 24) & 0xff, option_mapOr$188iunt(_8[1], 254, (n2: rs.usize): rs.u8 => {
+	const upper: rs.usize | undefined = _8[1];
+	const _13: rs.u8 = (lower >>> 24) & 0xff;
+	const _11: Uint8Array = Uint8Array.of(lower & 0xff, _13, option_mapOr$1cbhbhx(upper, 254, (n2: rs.usize): rs.u8 => {
 		return n2 & 0xff;
-	}))), undefined, true);
-	const s: Uint8Array = rs.byteSliceView(steps);
-	let front: number = 0;
-	const back: number = s.length;
-	let take: number = 12;
-	while (take !== 0) {
-		take--;
-		if (front >= back) {
+	}));
+	rs.iterExtendBytes(out, rs.iterSlice(_11), undefined, true);
+	const _20: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(steps));
+	const _19: rs.Iter<rs.u8> = rs.iterTake(_20, 12);
+	const iter: rs.Iter<rs.u8> = _19;
+	while (true) {
+		const _22: rs.u8 | rs.Done = iter.next();
+		if (_22 === rs.DONE) {
 			break;
 		}
-		const step: rs.u8 = s[front++];
-		const n: rs.usize = rs.usizeRem(step >> 2 as rs.usize, 9);
-		let left: rs.usize = n;
+		const step: rs.u8 = _22;
+		const _28: rs.u8 = step >> 2;
+		const n: rs.usize = rs.usizeRem(_28 as rs.usize, 9);
+		left.v = n;
 		const nth: (a0: Logged.Logged) => boolean = (_2: Logged.Logged): boolean => {
-			const hit: boolean = left === 0;
-			left = rs.usizeWrappingSub(left, 1);
+			const hit: boolean = left.v === 0;
+			const _5: rs.usize = left.v;
+			left.v = rs.usizeWrappingSub(_5, 1);
 			return hit;
 		};
 		const _36: rs.u8 = step & 3;
@@ -203,20 +239,26 @@ export function read$iter_Cycle_vec_IntoIter_cycles_Logged_cycles_owned_closure6
 		} else if (_36 === 1) {
 			item = rs.iterNth(it2, n, rs.drop);
 		} else if (_36 === 2) {
-			item = rs.iterFind(it2, (item3: Logged.Logged): boolean => {
+			const _40: (a0: Logged.Logged) => boolean = (item3: Logged.Logged): boolean => {
 				return nth(item3);
-			}, rs.drop);
+			};
+			item = rs.iterFind(it2, _40, rs.drop);
 		} else {
-			rs.byteVecPush(out, option_mapOr$188iunt(rs.iterPosition(it2, (item2: Logged.Logged): boolean => {
-				const _02: boolean = nth(item2);
+			const _46: (a0: Logged.Logged) => boolean = (item2: Logged.Logged): boolean => {
+				const part = item2;
+				const _02: boolean = nth(part);
 				item2[Symbol.dispose]();
 				return _02;
-			}), 238, (i: rs.usize): rs.u8 => {
+			};
+			const _44: rs.usize | undefined = rs.iterPosition(it2, _46);
+			const _43: rs.u8 = option_mapOr$1cbhbhx(_44, 238, (i: rs.usize): rs.u8 => {
 				return i & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _43);
 			continue;
 		}
-		rs.byteVecPush(out, option_mapOr$15g5xra(item, 238, put));
+		const _49: rs.u8 = option_mapOr$1n7zxg7(item, 238, put);
+		rs.byteVecPush(out, _49);
 	}
 	rs.drop(it2);
 }
@@ -227,28 +269,33 @@ export function read$iter_Cycle_vec_IntoIter_cycles_Logged_cycles_owned_closure6
  * 0xee for none.
  */
 export function read$iter_Empty_u8_cycles_cycles_closure3(it: rs.Iter<rs.u8>, steps: rs.ByteSlice, put: (a0: rs.u8) => rs.u8, out: rs.ByteVec): void {
+	const left: rs.Place<rs.usize> = { v: undefined as never };
 	let item!: rs.u8 | undefined;
 	const it2: rs.Iter<rs.u8> = rs.iterCycle(it);
 	const _8: [rs.usize, rs.usize | undefined] = it2.sizeHint();
 	const lower: rs.usize = _8[0];
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(lower & 0xff, (lower >>> 24) & 0xff, option_mapOr$188iunt(_8[1], 254, (n2: rs.usize): rs.u8 => {
+	const upper: rs.usize | undefined = _8[1];
+	const _13: rs.u8 = (lower >>> 24) & 0xff;
+	const _11: Uint8Array = Uint8Array.of(lower & 0xff, _13, option_mapOr$1cbhbhx(upper, 254, (n2: rs.usize): rs.u8 => {
 		return n2 & 0xff;
-	}))), undefined, true);
-	const s: Uint8Array = rs.byteSliceView(steps);
-	let front: number = 0;
-	const back: number = s.length;
-	let take: number = 12;
-	while (take !== 0) {
-		take--;
-		if (front >= back) {
+	}));
+	rs.iterExtendBytes(out, rs.iterSlice(_11), undefined, true);
+	const _20: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(steps));
+	const _19: rs.Iter<rs.u8> = rs.iterTake(_20, 12);
+	const iter: rs.Iter<rs.u8> = _19;
+	while (true) {
+		const _22: rs.u8 | rs.Done = iter.next();
+		if (_22 === rs.DONE) {
 			break;
 		}
-		const step: rs.u8 = s[front++];
-		const n: rs.usize = rs.usizeRem(step >> 2 as rs.usize, 9);
-		let left: rs.usize = n;
+		const step: rs.u8 = _22;
+		const _28: rs.u8 = step >> 2;
+		const n: rs.usize = rs.usizeRem(_28 as rs.usize, 9);
+		left.v = n;
 		const nth: (a0: rs.u8) => boolean = (_2: rs.u8): boolean => {
-			const hit: boolean = left === 0;
-			left = rs.usizeWrappingSub(left, 1);
+			const hit: boolean = left.v === 0;
+			const _5: rs.usize = left.v;
+			left.v = rs.usizeWrappingSub(_5, 1);
 			return hit;
 		};
 		const _36: rs.u8 = step & 3;
@@ -257,18 +304,23 @@ export function read$iter_Empty_u8_cycles_cycles_closure3(it: rs.Iter<rs.u8>, st
 		} else if (_36 === 1) {
 			item = rs.iterNth(it2, n);
 		} else if (_36 === 2) {
-			item = rs.iterFind(it2, (item3: rs.u8): boolean => {
+			const _40: (a0: rs.u8) => boolean = (item3: rs.u8): boolean => {
 				return nth(item3);
-			});
+			};
+			item = rs.iterFind(it2, _40);
 		} else {
-			rs.byteVecPush(out, option_mapOr$188iunt(rs.iterPosition(it2, (item2: rs.u8): boolean => {
+			const _46: (a0: rs.u8) => boolean = (item2: rs.u8): boolean => {
 				return nth(item2);
-			}), 238, (i: rs.usize): rs.u8 => {
+			};
+			const _44: rs.usize | undefined = rs.iterPosition(it2, _46);
+			const _43: rs.u8 = option_mapOr$1cbhbhx(_44, 238, (i: rs.usize): rs.u8 => {
 				return i & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _43);
 			continue;
 		}
-		rs.byteVecPush(out, option_mapOr$0vxw5sq(item, 238, put));
+		const _49: rs.u8 = option_mapOr$0844e4z(item, 238, put);
+		rs.byteVecPush(out, _49);
 	}
 }
 
@@ -278,28 +330,33 @@ export function read$iter_Empty_u8_cycles_cycles_closure3(it: rs.Iter<rs.u8>, st
  * 0xee for none.
  */
 export function read$iter_Enumerate_slice_Iter_u8_cycles_cycles_closure9(it: rs.Iter<[rs.usize, rs.u8]>, steps: rs.ByteSlice, put: (a0: [rs.usize, rs.u8]) => rs.u8, out: rs.ByteVec): void {
+	const left: rs.Place<rs.usize> = { v: undefined as never };
 	let item!: [rs.usize, rs.u8] | undefined;
 	const it2: rs.Iter<[rs.usize, rs.u8]> = rs.iterCycle(it);
 	const _8: [rs.usize, rs.usize | undefined] = it2.sizeHint();
 	const lower: rs.usize = _8[0];
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(lower & 0xff, (lower >>> 24) & 0xff, option_mapOr$188iunt(_8[1], 254, (n2: rs.usize): rs.u8 => {
+	const upper: rs.usize | undefined = _8[1];
+	const _13: rs.u8 = (lower >>> 24) & 0xff;
+	const _11: Uint8Array = Uint8Array.of(lower & 0xff, _13, option_mapOr$1cbhbhx(upper, 254, (n2: rs.usize): rs.u8 => {
 		return n2 & 0xff;
-	}))), undefined, true);
-	const s: Uint8Array = rs.byteSliceView(steps);
-	let front: number = 0;
-	const back: number = s.length;
-	let take: number = 12;
-	while (take !== 0) {
-		take--;
-		if (front >= back) {
+	}));
+	rs.iterExtendBytes(out, rs.iterSlice(_11), undefined, true);
+	const _20: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(steps));
+	const _19: rs.Iter<rs.u8> = rs.iterTake(_20, 12);
+	const iter: rs.Iter<rs.u8> = _19;
+	while (true) {
+		const _22: rs.u8 | rs.Done = iter.next();
+		if (_22 === rs.DONE) {
 			break;
 		}
-		const step: rs.u8 = s[front++];
-		const n: rs.usize = rs.usizeRem(step >> 2 as rs.usize, 9);
-		let left: rs.usize = n;
+		const step: rs.u8 = _22;
+		const _28: rs.u8 = step >> 2;
+		const n: rs.usize = rs.usizeRem(_28 as rs.usize, 9);
+		left.v = n;
 		const nth: (a0: [rs.usize, rs.u8]) => boolean = (_2: [rs.usize, rs.u8]): boolean => {
-			const hit: boolean = left === 0;
-			left = rs.usizeWrappingSub(left, 1);
+			const hit: boolean = left.v === 0;
+			const _5: rs.usize = left.v;
+			left.v = rs.usizeWrappingSub(_5, 1);
 			return hit;
 		};
 		const _36: rs.u8 = step & 3;
@@ -308,18 +365,23 @@ export function read$iter_Enumerate_slice_Iter_u8_cycles_cycles_closure9(it: rs.
 		} else if (_36 === 1) {
 			item = rs.iterNth(it2, n);
 		} else if (_36 === 2) {
-			item = rs.iterFind(it2, (item3: [rs.usize, rs.u8]): boolean => {
+			const _40: (a0: [rs.usize, rs.u8]) => boolean = (item3: [rs.usize, rs.u8]): boolean => {
 				return nth(item3);
-			});
+			};
+			item = rs.iterFind(it2, _40);
 		} else {
-			rs.byteVecPush(out, option_mapOr$188iunt(rs.iterPosition(it2, (item2: [rs.usize, rs.u8]): boolean => {
+			const _46: (a0: [rs.usize, rs.u8]) => boolean = (item2: [rs.usize, rs.u8]): boolean => {
 				return nth(item2);
-			}), 238, (i: rs.usize): rs.u8 => {
+			};
+			const _44: rs.usize | undefined = rs.iterPosition(it2, _46);
+			const _43: rs.u8 = option_mapOr$1cbhbhx(_44, 238, (i: rs.usize): rs.u8 => {
 				return i & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _43);
 			continue;
 		}
-		rs.byteVecPush(out, option_mapOr$0i0fno7(item, 238, put));
+		const _49: rs.u8 = option_mapOr$0i8b4va(item, 238, put);
+		rs.byteVecPush(out, _49);
 	}
 }
 
@@ -329,28 +391,33 @@ export function read$iter_Enumerate_slice_Iter_u8_cycles_cycles_closure9(it: rs.
  * 0xee for none.
  */
 export function read$iter_Filter_iter_Map_iter_Take_slice_Iter_u8_cycles_closures_closure5_cycles_closures_closure6_cycles_closures_closure7(it: rs.Iter<rs.u8>, steps: rs.ByteSlice, put: (a0: rs.u8) => rs.u8, out: rs.ByteVec): void {
+	const left: rs.Place<rs.usize> = { v: undefined as never };
 	let item!: rs.u8 | undefined;
 	const it2: rs.Iter<rs.u8> = rs.iterCycle(it, { i: { f: rs.closureClone }, f: rs.closureClone });
 	const _8: [rs.usize, rs.usize | undefined] = it2.sizeHint();
 	const lower: rs.usize = _8[0];
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(lower & 0xff, (lower >>> 24) & 0xff, option_mapOr$188iunt(_8[1], 254, (n2: rs.usize): rs.u8 => {
+	const upper: rs.usize | undefined = _8[1];
+	const _13: rs.u8 = (lower >>> 24) & 0xff;
+	const _11: Uint8Array = Uint8Array.of(lower & 0xff, _13, option_mapOr$1cbhbhx(upper, 254, (n2: rs.usize): rs.u8 => {
 		return n2 & 0xff;
-	}))), undefined, true);
-	const s: Uint8Array = rs.byteSliceView(steps);
-	let front: number = 0;
-	const back: number = s.length;
-	let take: number = 12;
-	while (take !== 0) {
-		take--;
-		if (front >= back) {
+	}));
+	rs.iterExtendBytes(out, rs.iterSlice(_11), undefined, true);
+	const _20: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(steps));
+	const _19: rs.Iter<rs.u8> = rs.iterTake(_20, 12);
+	const iter: rs.Iter<rs.u8> = _19;
+	while (true) {
+		const _22: rs.u8 | rs.Done = iter.next();
+		if (_22 === rs.DONE) {
 			break;
 		}
-		const step: rs.u8 = s[front++];
-		const n: rs.usize = rs.usizeRem(step >> 2 as rs.usize, 9);
-		let left: rs.usize = n;
+		const step: rs.u8 = _22;
+		const _28: rs.u8 = step >> 2;
+		const n: rs.usize = rs.usizeRem(_28 as rs.usize, 9);
+		left.v = n;
 		const nth: (a0: rs.u8) => boolean = (_2: rs.u8): boolean => {
-			const hit: boolean = left === 0;
-			left = rs.usizeWrappingSub(left, 1);
+			const hit: boolean = left.v === 0;
+			const _5: rs.usize = left.v;
+			left.v = rs.usizeWrappingSub(_5, 1);
 			return hit;
 		};
 		const _36: rs.u8 = step & 3;
@@ -359,18 +426,23 @@ export function read$iter_Filter_iter_Map_iter_Take_slice_Iter_u8_cycles_closure
 		} else if (_36 === 1) {
 			item = rs.iterNth(it2, n);
 		} else if (_36 === 2) {
-			item = rs.iterFind(it2, (item3: rs.u8): boolean => {
+			const _40: (a0: rs.u8) => boolean = (item3: rs.u8): boolean => {
 				return nth(item3);
-			});
+			};
+			item = rs.iterFind(it2, _40);
 		} else {
-			rs.byteVecPush(out, option_mapOr$188iunt(rs.iterPosition(it2, (item2: rs.u8): boolean => {
+			const _46: (a0: rs.u8) => boolean = (item2: rs.u8): boolean => {
 				return nth(item2);
-			}), 238, (i: rs.usize): rs.u8 => {
+			};
+			const _44: rs.usize | undefined = rs.iterPosition(it2, _46);
+			const _43: rs.u8 = option_mapOr$1cbhbhx(_44, 238, (i: rs.usize): rs.u8 => {
 				return i & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _43);
 			continue;
 		}
-		rs.byteVecPush(out, option_mapOr$0vxw5sq(item, 238, put));
+		const _49: rs.u8 = option_mapOr$0844e4z(item, 238, put);
+		rs.byteVecPush(out, _49);
 	}
 	rs.drop(it2);
 }
@@ -381,28 +453,33 @@ export function read$iter_Filter_iter_Map_iter_Take_slice_Iter_u8_cycles_closure
  * 0xee for none.
  */
 export function read$iter_Filter_slice_Iter_u8_cycles_cycles_closure8_cycles_cycles_closure1(it: rs.Iter<rs.u8>, steps: rs.ByteSlice, put: (a0: rs.u8) => rs.u8, out: rs.ByteVec): void {
+	const left: rs.Place<rs.usize> = { v: undefined as never };
 	let item!: rs.u8 | undefined;
 	const it2: rs.Iter<rs.u8> = rs.iterCycle(it);
 	const _8: [rs.usize, rs.usize | undefined] = it2.sizeHint();
 	const lower: rs.usize = _8[0];
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(lower & 0xff, (lower >>> 24) & 0xff, option_mapOr$188iunt(_8[1], 254, (n2: rs.usize): rs.u8 => {
+	const upper: rs.usize | undefined = _8[1];
+	const _13: rs.u8 = (lower >>> 24) & 0xff;
+	const _11: Uint8Array = Uint8Array.of(lower & 0xff, _13, option_mapOr$1cbhbhx(upper, 254, (n2: rs.usize): rs.u8 => {
 		return n2 & 0xff;
-	}))), undefined, true);
-	const s: Uint8Array = rs.byteSliceView(steps);
-	let front: number = 0;
-	const back: number = s.length;
-	let take: number = 12;
-	while (take !== 0) {
-		take--;
-		if (front >= back) {
+	}));
+	rs.iterExtendBytes(out, rs.iterSlice(_11), undefined, true);
+	const _20: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(steps));
+	const _19: rs.Iter<rs.u8> = rs.iterTake(_20, 12);
+	const iter: rs.Iter<rs.u8> = _19;
+	while (true) {
+		const _22: rs.u8 | rs.Done = iter.next();
+		if (_22 === rs.DONE) {
 			break;
 		}
-		const step: rs.u8 = s[front++];
-		const n: rs.usize = rs.usizeRem(step >> 2 as rs.usize, 9);
-		let left: rs.usize = n;
+		const step: rs.u8 = _22;
+		const _28: rs.u8 = step >> 2;
+		const n: rs.usize = rs.usizeRem(_28 as rs.usize, 9);
+		left.v = n;
 		const nth: (a0: rs.u8) => boolean = (_2: rs.u8): boolean => {
-			const hit: boolean = left === 0;
-			left = rs.usizeWrappingSub(left, 1);
+			const hit: boolean = left.v === 0;
+			const _5: rs.usize = left.v;
+			left.v = rs.usizeWrappingSub(_5, 1);
 			return hit;
 		};
 		const _36: rs.u8 = step & 3;
@@ -411,18 +488,23 @@ export function read$iter_Filter_slice_Iter_u8_cycles_cycles_closure8_cycles_cyc
 		} else if (_36 === 1) {
 			item = rs.iterNth(it2, n);
 		} else if (_36 === 2) {
-			item = rs.iterFind(it2, (item3: rs.u8): boolean => {
+			const _40: (a0: rs.u8) => boolean = (item3: rs.u8): boolean => {
 				return nth(item3);
-			});
+			};
+			item = rs.iterFind(it2, _40);
 		} else {
-			rs.byteVecPush(out, option_mapOr$188iunt(rs.iterPosition(it2, (item2: rs.u8): boolean => {
+			const _46: (a0: rs.u8) => boolean = (item2: rs.u8): boolean => {
 				return nth(item2);
-			}), 238, (i: rs.usize): rs.u8 => {
+			};
+			const _44: rs.usize | undefined = rs.iterPosition(it2, _46);
+			const _43: rs.u8 = option_mapOr$1cbhbhx(_44, 238, (i: rs.usize): rs.u8 => {
 				return i & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _43);
 			continue;
 		}
-		rs.byteVecPush(out, option_mapOr$0vxw5sq(item, 238, put));
+		const _49: rs.u8 = option_mapOr$0vxw5sq(item, 238, put);
+		rs.byteVecPush(out, _49);
 	}
 }
 
@@ -432,28 +514,33 @@ export function read$iter_Filter_slice_Iter_u8_cycles_cycles_closure8_cycles_cyc
  * 0xee for none.
  */
 export function read$iter_Flatten_slice_Chunks_u8_cycles_cycles_closure1(it: rs.Iter<rs.u8>, steps: rs.ByteSlice, put: (a0: rs.u8) => rs.u8, out: rs.ByteVec): void {
+	const left: rs.Place<rs.usize> = { v: undefined as never };
 	let item!: rs.u8 | undefined;
 	const it2: rs.Iter<rs.u8> = rs.iterCycle(it);
 	const _8: [rs.usize, rs.usize | undefined] = it2.sizeHint();
 	const lower: rs.usize = _8[0];
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(lower & 0xff, (lower >>> 24) & 0xff, option_mapOr$188iunt(_8[1], 254, (n2: rs.usize): rs.u8 => {
+	const upper: rs.usize | undefined = _8[1];
+	const _13: rs.u8 = (lower >>> 24) & 0xff;
+	const _11: Uint8Array = Uint8Array.of(lower & 0xff, _13, option_mapOr$1cbhbhx(upper, 254, (n2: rs.usize): rs.u8 => {
 		return n2 & 0xff;
-	}))), undefined, true);
-	const s: Uint8Array = rs.byteSliceView(steps);
-	let front: number = 0;
-	const back: number = s.length;
-	let take: number = 12;
-	while (take !== 0) {
-		take--;
-		if (front >= back) {
+	}));
+	rs.iterExtendBytes(out, rs.iterSlice(_11), undefined, true);
+	const _20: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(steps));
+	const _19: rs.Iter<rs.u8> = rs.iterTake(_20, 12);
+	const iter: rs.Iter<rs.u8> = _19;
+	while (true) {
+		const _22: rs.u8 | rs.Done = iter.next();
+		if (_22 === rs.DONE) {
 			break;
 		}
-		const step: rs.u8 = s[front++];
-		const n: rs.usize = rs.usizeRem(step >> 2 as rs.usize, 9);
-		let left: rs.usize = n;
+		const step: rs.u8 = _22;
+		const _28: rs.u8 = step >> 2;
+		const n: rs.usize = rs.usizeRem(_28 as rs.usize, 9);
+		left.v = n;
 		const nth: (a0: rs.u8) => boolean = (_2: rs.u8): boolean => {
-			const hit: boolean = left === 0;
-			left = rs.usizeWrappingSub(left, 1);
+			const hit: boolean = left.v === 0;
+			const _5: rs.usize = left.v;
+			left.v = rs.usizeWrappingSub(_5, 1);
 			return hit;
 		};
 		const _36: rs.u8 = step & 3;
@@ -462,18 +549,23 @@ export function read$iter_Flatten_slice_Chunks_u8_cycles_cycles_closure1(it: rs.
 		} else if (_36 === 1) {
 			item = rs.iterNth(it2, n);
 		} else if (_36 === 2) {
-			item = rs.iterFind(it2, (item3: rs.u8): boolean => {
+			const _40: (a0: rs.u8) => boolean = (item3: rs.u8): boolean => {
 				return nth(item3);
-			});
+			};
+			item = rs.iterFind(it2, _40);
 		} else {
-			rs.byteVecPush(out, option_mapOr$188iunt(rs.iterPosition(it2, (item2: rs.u8): boolean => {
+			const _46: (a0: rs.u8) => boolean = (item2: rs.u8): boolean => {
 				return nth(item2);
-			}), 238, (i: rs.usize): rs.u8 => {
+			};
+			const _44: rs.usize | undefined = rs.iterPosition(it2, _46);
+			const _43: rs.u8 = option_mapOr$1cbhbhx(_44, 238, (i: rs.usize): rs.u8 => {
 				return i & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _43);
 			continue;
 		}
-		rs.byteVecPush(out, option_mapOr$0vxw5sq(item, 238, put));
+		const _49: rs.u8 = option_mapOr$0vxw5sq(item, 238, put);
+		rs.byteVecPush(out, _49);
 	}
 }
 
@@ -483,28 +575,33 @@ export function read$iter_Flatten_slice_Chunks_u8_cycles_cycles_closure1(it: rs.
  * 0xee for none.
  */
 export function read$iter_Peekable_slice_Iter_u8_cycles_cycles_closure1(it: rs.Peekable<rs.u8>, steps: rs.ByteSlice, put: (a0: rs.u8) => rs.u8, out: rs.ByteVec): void {
+	const left: rs.Place<rs.usize> = { v: undefined as never };
 	let item!: rs.u8 | undefined;
 	const it2: rs.Iter<rs.u8> = rs.iterCycle(it);
 	const _8: [rs.usize, rs.usize | undefined] = it2.sizeHint();
 	const lower: rs.usize = _8[0];
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(lower & 0xff, (lower >>> 24) & 0xff, option_mapOr$188iunt(_8[1], 254, (n2: rs.usize): rs.u8 => {
+	const upper: rs.usize | undefined = _8[1];
+	const _13: rs.u8 = (lower >>> 24) & 0xff;
+	const _11: Uint8Array = Uint8Array.of(lower & 0xff, _13, option_mapOr$1cbhbhx(upper, 254, (n2: rs.usize): rs.u8 => {
 		return n2 & 0xff;
-	}))), undefined, true);
-	const s: Uint8Array = rs.byteSliceView(steps);
-	let front: number = 0;
-	const back: number = s.length;
-	let take: number = 12;
-	while (take !== 0) {
-		take--;
-		if (front >= back) {
+	}));
+	rs.iterExtendBytes(out, rs.iterSlice(_11), undefined, true);
+	const _20: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(steps));
+	const _19: rs.Iter<rs.u8> = rs.iterTake(_20, 12);
+	const iter: rs.Iter<rs.u8> = _19;
+	while (true) {
+		const _22: rs.u8 | rs.Done = iter.next();
+		if (_22 === rs.DONE) {
 			break;
 		}
-		const step: rs.u8 = s[front++];
-		const n: rs.usize = rs.usizeRem(step >> 2 as rs.usize, 9);
-		let left: rs.usize = n;
+		const step: rs.u8 = _22;
+		const _28: rs.u8 = step >> 2;
+		const n: rs.usize = rs.usizeRem(_28 as rs.usize, 9);
+		left.v = n;
 		const nth: (a0: rs.u8) => boolean = (_2: rs.u8): boolean => {
-			const hit: boolean = left === 0;
-			left = rs.usizeWrappingSub(left, 1);
+			const hit: boolean = left.v === 0;
+			const _5: rs.usize = left.v;
+			left.v = rs.usizeWrappingSub(_5, 1);
 			return hit;
 		};
 		const _36: rs.u8 = step & 3;
@@ -513,18 +610,23 @@ export function read$iter_Peekable_slice_Iter_u8_cycles_cycles_closure1(it: rs.P
 		} else if (_36 === 1) {
 			item = rs.iterNth(it2, n);
 		} else if (_36 === 2) {
-			item = rs.iterFind(it2, (item3: rs.u8): boolean => {
+			const _40: (a0: rs.u8) => boolean = (item3: rs.u8): boolean => {
 				return nth(item3);
-			});
+			};
+			item = rs.iterFind(it2, _40);
 		} else {
-			rs.byteVecPush(out, option_mapOr$188iunt(rs.iterPosition(it2, (item2: rs.u8): boolean => {
+			const _46: (a0: rs.u8) => boolean = (item2: rs.u8): boolean => {
 				return nth(item2);
-			}), 238, (i: rs.usize): rs.u8 => {
+			};
+			const _44: rs.usize | undefined = rs.iterPosition(it2, _46);
+			const _43: rs.u8 = option_mapOr$1cbhbhx(_44, 238, (i: rs.usize): rs.u8 => {
 				return i & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _43);
 			continue;
 		}
-		rs.byteVecPush(out, option_mapOr$0vxw5sq(item, 238, put));
+		const _49: rs.u8 = option_mapOr$0vxw5sq(item, 238, put);
+		rs.byteVecPush(out, _49);
 	}
 }
 
@@ -534,28 +636,33 @@ export function read$iter_Peekable_slice_Iter_u8_cycles_cycles_closure1(it: rs.P
  * 0xee for none.
  */
 export function read$iter_Skip_slice_Iter_u8_cycles_cycles_closure1(it: rs.Iter<rs.u8>, steps: rs.ByteSlice, put: (a0: rs.u8) => rs.u8, out: rs.ByteVec): void {
+	const left: rs.Place<rs.usize> = { v: undefined as never };
 	let item!: rs.u8 | undefined;
 	const it2: rs.Iter<rs.u8> = rs.iterCycle(it);
 	const _8: [rs.usize, rs.usize | undefined] = it2.sizeHint();
 	const lower: rs.usize = _8[0];
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(lower & 0xff, (lower >>> 24) & 0xff, option_mapOr$188iunt(_8[1], 254, (n2: rs.usize): rs.u8 => {
+	const upper: rs.usize | undefined = _8[1];
+	const _13: rs.u8 = (lower >>> 24) & 0xff;
+	const _11: Uint8Array = Uint8Array.of(lower & 0xff, _13, option_mapOr$1cbhbhx(upper, 254, (n2: rs.usize): rs.u8 => {
 		return n2 & 0xff;
-	}))), undefined, true);
-	const s: Uint8Array = rs.byteSliceView(steps);
-	let front: number = 0;
-	const back: number = s.length;
-	let take: number = 12;
-	while (take !== 0) {
-		take--;
-		if (front >= back) {
+	}));
+	rs.iterExtendBytes(out, rs.iterSlice(_11), undefined, true);
+	const _20: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(steps));
+	const _19: rs.Iter<rs.u8> = rs.iterTake(_20, 12);
+	const iter: rs.Iter<rs.u8> = _19;
+	while (true) {
+		const _22: rs.u8 | rs.Done = iter.next();
+		if (_22 === rs.DONE) {
 			break;
 		}
-		const step: rs.u8 = s[front++];
-		const n: rs.usize = rs.usizeRem(step >> 2 as rs.usize, 9);
-		let left: rs.usize = n;
+		const step: rs.u8 = _22;
+		const _28: rs.u8 = step >> 2;
+		const n: rs.usize = rs.usizeRem(_28 as rs.usize, 9);
+		left.v = n;
 		const nth: (a0: rs.u8) => boolean = (_2: rs.u8): boolean => {
-			const hit: boolean = left === 0;
-			left = rs.usizeWrappingSub(left, 1);
+			const hit: boolean = left.v === 0;
+			const _5: rs.usize = left.v;
+			left.v = rs.usizeWrappingSub(_5, 1);
 			return hit;
 		};
 		const _36: rs.u8 = step & 3;
@@ -564,18 +671,23 @@ export function read$iter_Skip_slice_Iter_u8_cycles_cycles_closure1(it: rs.Iter<
 		} else if (_36 === 1) {
 			item = rs.iterNth(it2, n);
 		} else if (_36 === 2) {
-			item = rs.iterFind(it2, (item3: rs.u8): boolean => {
+			const _40: (a0: rs.u8) => boolean = (item3: rs.u8): boolean => {
 				return nth(item3);
-			});
+			};
+			item = rs.iterFind(it2, _40);
 		} else {
-			rs.byteVecPush(out, option_mapOr$188iunt(rs.iterPosition(it2, (item2: rs.u8): boolean => {
+			const _46: (a0: rs.u8) => boolean = (item2: rs.u8): boolean => {
 				return nth(item2);
-			}), 238, (i: rs.usize): rs.u8 => {
+			};
+			const _44: rs.usize | undefined = rs.iterPosition(it2, _46);
+			const _43: rs.u8 = option_mapOr$1cbhbhx(_44, 238, (i: rs.usize): rs.u8 => {
 				return i & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _43);
 			continue;
 		}
-		rs.byteVecPush(out, option_mapOr$0vxw5sq(item, 238, put));
+		const _49: rs.u8 = option_mapOr$0vxw5sq(item, 238, put);
+		rs.byteVecPush(out, _49);
 	}
 }
 
@@ -585,28 +697,33 @@ export function read$iter_Skip_slice_Iter_u8_cycles_cycles_closure1(it: rs.Iter<
  * 0xee for none.
  */
 export function read$iter_StepBy_slice_Iter_u8_cycles_cycles_closure1(it: rs.Iter<rs.u8>, steps: rs.ByteSlice, put: (a0: rs.u8) => rs.u8, out: rs.ByteVec): void {
+	const left: rs.Place<rs.usize> = { v: undefined as never };
 	let item!: rs.u8 | undefined;
 	const it2: rs.Iter<rs.u8> = rs.iterCycle(it);
 	const _8: [rs.usize, rs.usize | undefined] = it2.sizeHint();
 	const lower: rs.usize = _8[0];
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(lower & 0xff, (lower >>> 24) & 0xff, option_mapOr$188iunt(_8[1], 254, (n2: rs.usize): rs.u8 => {
+	const upper: rs.usize | undefined = _8[1];
+	const _13: rs.u8 = (lower >>> 24) & 0xff;
+	const _11: Uint8Array = Uint8Array.of(lower & 0xff, _13, option_mapOr$1cbhbhx(upper, 254, (n2: rs.usize): rs.u8 => {
 		return n2 & 0xff;
-	}))), undefined, true);
-	const s: Uint8Array = rs.byteSliceView(steps);
-	let front: number = 0;
-	const back: number = s.length;
-	let take: number = 12;
-	while (take !== 0) {
-		take--;
-		if (front >= back) {
+	}));
+	rs.iterExtendBytes(out, rs.iterSlice(_11), undefined, true);
+	const _20: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(steps));
+	const _19: rs.Iter<rs.u8> = rs.iterTake(_20, 12);
+	const iter: rs.Iter<rs.u8> = _19;
+	while (true) {
+		const _22: rs.u8 | rs.Done = iter.next();
+		if (_22 === rs.DONE) {
 			break;
 		}
-		const step: rs.u8 = s[front++];
-		const n: rs.usize = rs.usizeRem(step >> 2 as rs.usize, 9);
-		let left: rs.usize = n;
+		const step: rs.u8 = _22;
+		const _28: rs.u8 = step >> 2;
+		const n: rs.usize = rs.usizeRem(_28 as rs.usize, 9);
+		left.v = n;
 		const nth: (a0: rs.u8) => boolean = (_2: rs.u8): boolean => {
-			const hit: boolean = left === 0;
-			left = rs.usizeWrappingSub(left, 1);
+			const hit: boolean = left.v === 0;
+			const _5: rs.usize = left.v;
+			left.v = rs.usizeWrappingSub(_5, 1);
 			return hit;
 		};
 		const _36: rs.u8 = step & 3;
@@ -615,18 +732,23 @@ export function read$iter_StepBy_slice_Iter_u8_cycles_cycles_closure1(it: rs.Ite
 		} else if (_36 === 1) {
 			item = rs.iterNth(it2, n);
 		} else if (_36 === 2) {
-			item = rs.iterFind(it2, (item3: rs.u8): boolean => {
+			const _40: (a0: rs.u8) => boolean = (item3: rs.u8): boolean => {
 				return nth(item3);
-			});
+			};
+			item = rs.iterFind(it2, _40);
 		} else {
-			rs.byteVecPush(out, option_mapOr$188iunt(rs.iterPosition(it2, (item2: rs.u8): boolean => {
+			const _46: (a0: rs.u8) => boolean = (item2: rs.u8): boolean => {
 				return nth(item2);
-			}), 238, (i: rs.usize): rs.u8 => {
+			};
+			const _44: rs.usize | undefined = rs.iterPosition(it2, _46);
+			const _43: rs.u8 = option_mapOr$1cbhbhx(_44, 238, (i: rs.usize): rs.u8 => {
 				return i & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _43);
 			continue;
 		}
-		rs.byteVecPush(out, option_mapOr$0vxw5sq(item, 238, put));
+		const _49: rs.u8 = option_mapOr$0vxw5sq(item, 238, put);
+		rs.byteVecPush(out, _49);
 	}
 }
 
@@ -636,28 +758,33 @@ export function read$iter_StepBy_slice_Iter_u8_cycles_cycles_closure1(it: rs.Ite
  * 0xee for none.
  */
 export function read$iter_Take_slice_Iter_u8_cycles_cycles_closure1(it: rs.Iter<rs.u8>, steps: rs.ByteSlice, put: (a0: rs.u8) => rs.u8, out: rs.ByteVec): void {
+	const left: rs.Place<rs.usize> = { v: undefined as never };
 	let item!: rs.u8 | undefined;
 	const it2: rs.Iter<rs.u8> = rs.iterCycle(it);
 	const _8: [rs.usize, rs.usize | undefined] = it2.sizeHint();
 	const lower: rs.usize = _8[0];
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(lower & 0xff, (lower >>> 24) & 0xff, option_mapOr$188iunt(_8[1], 254, (n2: rs.usize): rs.u8 => {
+	const upper: rs.usize | undefined = _8[1];
+	const _13: rs.u8 = (lower >>> 24) & 0xff;
+	const _11: Uint8Array = Uint8Array.of(lower & 0xff, _13, option_mapOr$1cbhbhx(upper, 254, (n2: rs.usize): rs.u8 => {
 		return n2 & 0xff;
-	}))), undefined, true);
-	const s: Uint8Array = rs.byteSliceView(steps);
-	let front: number = 0;
-	const back: number = s.length;
-	let take: number = 12;
-	while (take !== 0) {
-		take--;
-		if (front >= back) {
+	}));
+	rs.iterExtendBytes(out, rs.iterSlice(_11), undefined, true);
+	const _20: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(steps));
+	const _19: rs.Iter<rs.u8> = rs.iterTake(_20, 12);
+	const iter: rs.Iter<rs.u8> = _19;
+	while (true) {
+		const _22: rs.u8 | rs.Done = iter.next();
+		if (_22 === rs.DONE) {
 			break;
 		}
-		const step: rs.u8 = s[front++];
-		const n: rs.usize = rs.usizeRem(step >> 2 as rs.usize, 9);
-		let left: rs.usize = n;
+		const step: rs.u8 = _22;
+		const _28: rs.u8 = step >> 2;
+		const n: rs.usize = rs.usizeRem(_28 as rs.usize, 9);
+		left.v = n;
 		const nth: (a0: rs.u8) => boolean = (_2: rs.u8): boolean => {
-			const hit: boolean = left === 0;
-			left = rs.usizeWrappingSub(left, 1);
+			const hit: boolean = left.v === 0;
+			const _5: rs.usize = left.v;
+			left.v = rs.usizeWrappingSub(_5, 1);
 			return hit;
 		};
 		const _36: rs.u8 = step & 3;
@@ -666,18 +793,23 @@ export function read$iter_Take_slice_Iter_u8_cycles_cycles_closure1(it: rs.Iter<
 		} else if (_36 === 1) {
 			item = rs.iterNth(it2, n);
 		} else if (_36 === 2) {
-			item = rs.iterFind(it2, (item3: rs.u8): boolean => {
+			const _40: (a0: rs.u8) => boolean = (item3: rs.u8): boolean => {
 				return nth(item3);
-			});
+			};
+			item = rs.iterFind(it2, _40);
 		} else {
-			rs.byteVecPush(out, option_mapOr$188iunt(rs.iterPosition(it2, (item2: rs.u8): boolean => {
+			const _46: (a0: rs.u8) => boolean = (item2: rs.u8): boolean => {
 				return nth(item2);
-			}), 238, (i: rs.usize): rs.u8 => {
+			};
+			const _44: rs.usize | undefined = rs.iterPosition(it2, _46);
+			const _43: rs.u8 = option_mapOr$1cbhbhx(_44, 238, (i: rs.usize): rs.u8 => {
 				return i & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _43);
 			continue;
 		}
-		rs.byteVecPush(out, option_mapOr$0vxw5sq(item, 238, put));
+		const _49: rs.u8 = option_mapOr$0vxw5sq(item, 238, put);
+		rs.byteVecPush(out, _49);
 	}
 }
 
@@ -687,28 +819,33 @@ export function read$iter_Take_slice_Iter_u8_cycles_cycles_closure1(it: rs.Iter<
  * 0xee for none.
  */
 export function read$ops_RangeInclusive_u8_cycles_cycles_closure6(it: rs.RangeInclusive<rs.u8>, steps: rs.ByteSlice, put: (a0: rs.u8) => rs.u8, out: rs.ByteVec): void {
+	const left: rs.Place<rs.usize> = { v: undefined as never };
 	let item!: rs.u8 | undefined;
 	const it2: rs.Iter<rs.u8> = rs.iterCycle(it);
 	const _8: [rs.usize, rs.usize | undefined] = it2.sizeHint();
 	const lower: rs.usize = _8[0];
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(lower & 0xff, (lower >>> 24) & 0xff, option_mapOr$188iunt(_8[1], 254, (n2: rs.usize): rs.u8 => {
+	const upper: rs.usize | undefined = _8[1];
+	const _13: rs.u8 = (lower >>> 24) & 0xff;
+	const _11: Uint8Array = Uint8Array.of(lower & 0xff, _13, option_mapOr$1cbhbhx(upper, 254, (n2: rs.usize): rs.u8 => {
 		return n2 & 0xff;
-	}))), undefined, true);
-	const s: Uint8Array = rs.byteSliceView(steps);
-	let front: number = 0;
-	const back: number = s.length;
-	let take: number = 12;
-	while (take !== 0) {
-		take--;
-		if (front >= back) {
+	}));
+	rs.iterExtendBytes(out, rs.iterSlice(_11), undefined, true);
+	const _20: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(steps));
+	const _19: rs.Iter<rs.u8> = rs.iterTake(_20, 12);
+	const iter: rs.Iter<rs.u8> = _19;
+	while (true) {
+		const _22: rs.u8 | rs.Done = iter.next();
+		if (_22 === rs.DONE) {
 			break;
 		}
-		const step: rs.u8 = s[front++];
-		const n: rs.usize = rs.usizeRem(step >> 2 as rs.usize, 9);
-		let left: rs.usize = n;
+		const step: rs.u8 = _22;
+		const _28: rs.u8 = step >> 2;
+		const n: rs.usize = rs.usizeRem(_28 as rs.usize, 9);
+		left.v = n;
 		const nth: (a0: rs.u8) => boolean = (_2: rs.u8): boolean => {
-			const hit: boolean = left === 0;
-			left = rs.usizeWrappingSub(left, 1);
+			const hit: boolean = left.v === 0;
+			const _5: rs.usize = left.v;
+			left.v = rs.usizeWrappingSub(_5, 1);
 			return hit;
 		};
 		const _36: rs.u8 = step & 3;
@@ -717,18 +854,23 @@ export function read$ops_RangeInclusive_u8_cycles_cycles_closure6(it: rs.RangeIn
 		} else if (_36 === 1) {
 			item = rs.iterNth(it2, n);
 		} else if (_36 === 2) {
-			item = rs.iterFind(it2, (item3: rs.u8): boolean => {
+			const _40: (a0: rs.u8) => boolean = (item3: rs.u8): boolean => {
 				return nth(item3);
-			});
+			};
+			item = rs.iterFind(it2, _40);
 		} else {
-			rs.byteVecPush(out, option_mapOr$188iunt(rs.iterPosition(it2, (item2: rs.u8): boolean => {
+			const _46: (a0: rs.u8) => boolean = (item2: rs.u8): boolean => {
 				return nth(item2);
-			}), 238, (i: rs.usize): rs.u8 => {
+			};
+			const _44: rs.usize | undefined = rs.iterPosition(it2, _46);
+			const _43: rs.u8 = option_mapOr$1cbhbhx(_44, 238, (i: rs.usize): rs.u8 => {
 				return i & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _43);
 			continue;
 		}
-		rs.byteVecPush(out, option_mapOr$0vxw5sq(item, 238, put));
+		const _49: rs.u8 = option_mapOr$0844e4z(item, 238, put);
+		rs.byteVecPush(out, _49);
 	}
 }
 
@@ -738,28 +880,33 @@ export function read$ops_RangeInclusive_u8_cycles_cycles_closure6(it: rs.RangeIn
  * 0xee for none.
  */
 export function read$ops_RangeInclusive_u8_cycles_cycles_closure7(it: rs.RangeInclusive<rs.u8>, steps: rs.ByteSlice, put: (a0: rs.u8) => rs.u8, out: rs.ByteVec): void {
+	const left: rs.Place<rs.usize> = { v: undefined as never };
 	let item!: rs.u8 | undefined;
 	const it2: rs.Iter<rs.u8> = rs.iterCycle(it);
 	const _8: [rs.usize, rs.usize | undefined] = it2.sizeHint();
 	const lower: rs.usize = _8[0];
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(lower & 0xff, (lower >>> 24) & 0xff, option_mapOr$188iunt(_8[1], 254, (n2: rs.usize): rs.u8 => {
+	const upper: rs.usize | undefined = _8[1];
+	const _13: rs.u8 = (lower >>> 24) & 0xff;
+	const _11: Uint8Array = Uint8Array.of(lower & 0xff, _13, option_mapOr$1cbhbhx(upper, 254, (n2: rs.usize): rs.u8 => {
 		return n2 & 0xff;
-	}))), undefined, true);
-	const s: Uint8Array = rs.byteSliceView(steps);
-	let front: number = 0;
-	const back: number = s.length;
-	let take: number = 12;
-	while (take !== 0) {
-		take--;
-		if (front >= back) {
+	}));
+	rs.iterExtendBytes(out, rs.iterSlice(_11), undefined, true);
+	const _20: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(steps));
+	const _19: rs.Iter<rs.u8> = rs.iterTake(_20, 12);
+	const iter: rs.Iter<rs.u8> = _19;
+	while (true) {
+		const _22: rs.u8 | rs.Done = iter.next();
+		if (_22 === rs.DONE) {
 			break;
 		}
-		const step: rs.u8 = s[front++];
-		const n: rs.usize = rs.usizeRem(step >> 2 as rs.usize, 9);
-		let left: rs.usize = n;
+		const step: rs.u8 = _22;
+		const _28: rs.u8 = step >> 2;
+		const n: rs.usize = rs.usizeRem(_28 as rs.usize, 9);
+		left.v = n;
 		const nth: (a0: rs.u8) => boolean = (_2: rs.u8): boolean => {
-			const hit: boolean = left === 0;
-			left = rs.usizeWrappingSub(left, 1);
+			const hit: boolean = left.v === 0;
+			const _5: rs.usize = left.v;
+			left.v = rs.usizeWrappingSub(_5, 1);
 			return hit;
 		};
 		const _36: rs.u8 = step & 3;
@@ -768,18 +915,23 @@ export function read$ops_RangeInclusive_u8_cycles_cycles_closure7(it: rs.RangeIn
 		} else if (_36 === 1) {
 			item = rs.iterNth(it2, n);
 		} else if (_36 === 2) {
-			item = rs.iterFind(it2, (item3: rs.u8): boolean => {
+			const _40: (a0: rs.u8) => boolean = (item3: rs.u8): boolean => {
 				return nth(item3);
-			});
+			};
+			item = rs.iterFind(it2, _40);
 		} else {
-			rs.byteVecPush(out, option_mapOr$188iunt(rs.iterPosition(it2, (item2: rs.u8): boolean => {
+			const _46: (a0: rs.u8) => boolean = (item2: rs.u8): boolean => {
 				return nth(item2);
-			}), 238, (i: rs.usize): rs.u8 => {
+			};
+			const _44: rs.usize | undefined = rs.iterPosition(it2, _46);
+			const _43: rs.u8 = option_mapOr$1cbhbhx(_44, 238, (i: rs.usize): rs.u8 => {
 				return i & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _43);
 			continue;
 		}
-		rs.byteVecPush(out, option_mapOr$0vxw5sq(item, 238, put));
+		const _49: rs.u8 = option_mapOr$0844e4z(item, 238, put);
+		rs.byteVecPush(out, _49);
 	}
 }
 
@@ -789,28 +941,33 @@ export function read$ops_RangeInclusive_u8_cycles_cycles_closure7(it: rs.RangeIn
  * 0xee for none.
  */
 export function read$ops_Range_u8_cycles_cycles_closure5(it: rs.Range<rs.u8>, steps: rs.ByteSlice, put: (a0: rs.u8) => rs.u8, out: rs.ByteVec): void {
+	const left: rs.Place<rs.usize> = { v: undefined as never };
 	let item!: rs.u8 | undefined;
 	const it2: rs.Iter<rs.u8> = rs.iterCycle(it);
 	const _8: [rs.usize, rs.usize | undefined] = it2.sizeHint();
 	const lower: rs.usize = _8[0];
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(lower & 0xff, (lower >>> 24) & 0xff, option_mapOr$188iunt(_8[1], 254, (n2: rs.usize): rs.u8 => {
+	const upper: rs.usize | undefined = _8[1];
+	const _13: rs.u8 = (lower >>> 24) & 0xff;
+	const _11: Uint8Array = Uint8Array.of(lower & 0xff, _13, option_mapOr$1cbhbhx(upper, 254, (n2: rs.usize): rs.u8 => {
 		return n2 & 0xff;
-	}))), undefined, true);
-	const s: Uint8Array = rs.byteSliceView(steps);
-	let front: number = 0;
-	const back: number = s.length;
-	let take: number = 12;
-	while (take !== 0) {
-		take--;
-		if (front >= back) {
+	}));
+	rs.iterExtendBytes(out, rs.iterSlice(_11), undefined, true);
+	const _20: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(steps));
+	const _19: rs.Iter<rs.u8> = rs.iterTake(_20, 12);
+	const iter: rs.Iter<rs.u8> = _19;
+	while (true) {
+		const _22: rs.u8 | rs.Done = iter.next();
+		if (_22 === rs.DONE) {
 			break;
 		}
-		const step: rs.u8 = s[front++];
-		const n: rs.usize = rs.usizeRem(step >> 2 as rs.usize, 9);
-		let left: rs.usize = n;
+		const step: rs.u8 = _22;
+		const _28: rs.u8 = step >> 2;
+		const n: rs.usize = rs.usizeRem(_28 as rs.usize, 9);
+		left.v = n;
 		const nth: (a0: rs.u8) => boolean = (_2: rs.u8): boolean => {
-			const hit: boolean = left === 0;
-			left = rs.usizeWrappingSub(left, 1);
+			const hit: boolean = left.v === 0;
+			const _5: rs.usize = left.v;
+			left.v = rs.usizeWrappingSub(_5, 1);
 			return hit;
 		};
 		const _36: rs.u8 = step & 3;
@@ -819,18 +976,23 @@ export function read$ops_Range_u8_cycles_cycles_closure5(it: rs.Range<rs.u8>, st
 		} else if (_36 === 1) {
 			item = rs.iterNth(it2, n);
 		} else if (_36 === 2) {
-			item = rs.iterFind(it2, (item3: rs.u8): boolean => {
+			const _40: (a0: rs.u8) => boolean = (item3: rs.u8): boolean => {
 				return nth(item3);
-			});
+			};
+			item = rs.iterFind(it2, _40);
 		} else {
-			rs.byteVecPush(out, option_mapOr$188iunt(rs.iterPosition(it2, (item2: rs.u8): boolean => {
+			const _46: (a0: rs.u8) => boolean = (item2: rs.u8): boolean => {
 				return nth(item2);
-			}), 238, (i: rs.usize): rs.u8 => {
+			};
+			const _44: rs.usize | undefined = rs.iterPosition(it2, _46);
+			const _43: rs.u8 = option_mapOr$1cbhbhx(_44, 238, (i: rs.usize): rs.u8 => {
 				return i & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _43);
 			continue;
 		}
-		rs.byteVecPush(out, option_mapOr$0vxw5sq(item, 238, put));
+		const _49: rs.u8 = option_mapOr$0844e4z(item, 238, put);
+		rs.byteVecPush(out, _49);
 	}
 }
 
@@ -840,28 +1002,33 @@ export function read$ops_Range_u8_cycles_cycles_closure5(it: rs.Range<rs.u8>, st
  * 0xee for none.
  */
 export function read$option_IntoIter_u8_cycles_cycles_closure2(it: rs.Iter<rs.u8>, steps: rs.ByteSlice, put: (a0: rs.u8) => rs.u8, out: rs.ByteVec): void {
+	const left: rs.Place<rs.usize> = { v: undefined as never };
 	let item!: rs.u8 | undefined;
 	const it2: rs.Iter<rs.u8> = rs.iterCycle(it);
 	const _8: [rs.usize, rs.usize | undefined] = it2.sizeHint();
 	const lower: rs.usize = _8[0];
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(lower & 0xff, (lower >>> 24) & 0xff, option_mapOr$188iunt(_8[1], 254, (n2: rs.usize): rs.u8 => {
+	const upper: rs.usize | undefined = _8[1];
+	const _13: rs.u8 = (lower >>> 24) & 0xff;
+	const _11: Uint8Array = Uint8Array.of(lower & 0xff, _13, option_mapOr$1cbhbhx(upper, 254, (n2: rs.usize): rs.u8 => {
 		return n2 & 0xff;
-	}))), undefined, true);
-	const s: Uint8Array = rs.byteSliceView(steps);
-	let front: number = 0;
-	const back: number = s.length;
-	let take: number = 12;
-	while (take !== 0) {
-		take--;
-		if (front >= back) {
+	}));
+	rs.iterExtendBytes(out, rs.iterSlice(_11), undefined, true);
+	const _20: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(steps));
+	const _19: rs.Iter<rs.u8> = rs.iterTake(_20, 12);
+	const iter: rs.Iter<rs.u8> = _19;
+	while (true) {
+		const _22: rs.u8 | rs.Done = iter.next();
+		if (_22 === rs.DONE) {
 			break;
 		}
-		const step: rs.u8 = s[front++];
-		const n: rs.usize = rs.usizeRem(step >> 2 as rs.usize, 9);
-		let left: rs.usize = n;
+		const step: rs.u8 = _22;
+		const _28: rs.u8 = step >> 2;
+		const n: rs.usize = rs.usizeRem(_28 as rs.usize, 9);
+		left.v = n;
 		const nth: (a0: rs.u8) => boolean = (_2: rs.u8): boolean => {
-			const hit: boolean = left === 0;
-			left = rs.usizeWrappingSub(left, 1);
+			const hit: boolean = left.v === 0;
+			const _5: rs.usize = left.v;
+			left.v = rs.usizeWrappingSub(_5, 1);
 			return hit;
 		};
 		const _36: rs.u8 = step & 3;
@@ -870,18 +1037,23 @@ export function read$option_IntoIter_u8_cycles_cycles_closure2(it: rs.Iter<rs.u8
 		} else if (_36 === 1) {
 			item = rs.iterNth(it2, n);
 		} else if (_36 === 2) {
-			item = rs.iterFind(it2, (item3: rs.u8): boolean => {
+			const _40: (a0: rs.u8) => boolean = (item3: rs.u8): boolean => {
 				return nth(item3);
-			});
+			};
+			item = rs.iterFind(it2, _40);
 		} else {
-			rs.byteVecPush(out, option_mapOr$188iunt(rs.iterPosition(it2, (item2: rs.u8): boolean => {
+			const _46: (a0: rs.u8) => boolean = (item2: rs.u8): boolean => {
 				return nth(item2);
-			}), 238, (i: rs.usize): rs.u8 => {
+			};
+			const _44: rs.usize | undefined = rs.iterPosition(it2, _46);
+			const _43: rs.u8 = option_mapOr$1cbhbhx(_44, 238, (i: rs.usize): rs.u8 => {
 				return i & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _43);
 			continue;
 		}
-		rs.byteVecPush(out, option_mapOr$0vxw5sq(item, 238, put));
+		const _49: rs.u8 = option_mapOr$0844e4z(item, 238, put);
+		rs.byteVecPush(out, _49);
 	}
 }
 
@@ -891,28 +1063,33 @@ export function read$option_IntoIter_u8_cycles_cycles_closure2(it: rs.Iter<rs.u8
  * 0xee for none.
  */
 export function read$slice_Iter_u8_cycles_cycles_closure1(it: rs.Iter<rs.u8>, steps: rs.ByteSlice, put: (a0: rs.u8) => rs.u8, out: rs.ByteVec): void {
+	const left: rs.Place<rs.usize> = { v: undefined as never };
 	let item!: rs.u8 | undefined;
 	const it2: rs.Iter<rs.u8> = rs.iterCycle(it);
 	const _8: [rs.usize, rs.usize | undefined] = it2.sizeHint();
 	const lower: rs.usize = _8[0];
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(lower & 0xff, (lower >>> 24) & 0xff, option_mapOr$188iunt(_8[1], 254, (n2: rs.usize): rs.u8 => {
+	const upper: rs.usize | undefined = _8[1];
+	const _13: rs.u8 = (lower >>> 24) & 0xff;
+	const _11: Uint8Array = Uint8Array.of(lower & 0xff, _13, option_mapOr$1cbhbhx(upper, 254, (n2: rs.usize): rs.u8 => {
 		return n2 & 0xff;
-	}))), undefined, true);
-	const s: Uint8Array = rs.byteSliceView(steps);
-	let front: number = 0;
-	const back: number = s.length;
-	let take: number = 12;
-	while (take !== 0) {
-		take--;
-		if (front >= back) {
+	}));
+	rs.iterExtendBytes(out, rs.iterSlice(_11), undefined, true);
+	const _20: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(steps));
+	const _19: rs.Iter<rs.u8> = rs.iterTake(_20, 12);
+	const iter: rs.Iter<rs.u8> = _19;
+	while (true) {
+		const _22: rs.u8 | rs.Done = iter.next();
+		if (_22 === rs.DONE) {
 			break;
 		}
-		const step: rs.u8 = s[front++];
-		const n: rs.usize = rs.usizeRem(step >> 2 as rs.usize, 9);
-		let left: rs.usize = n;
+		const step: rs.u8 = _22;
+		const _28: rs.u8 = step >> 2;
+		const n: rs.usize = rs.usizeRem(_28 as rs.usize, 9);
+		left.v = n;
 		const nth: (a0: rs.u8) => boolean = (_2: rs.u8): boolean => {
-			const hit: boolean = left === 0;
-			left = rs.usizeWrappingSub(left, 1);
+			const hit: boolean = left.v === 0;
+			const _5: rs.usize = left.v;
+			left.v = rs.usizeWrappingSub(_5, 1);
 			return hit;
 		};
 		const _36: rs.u8 = step & 3;
@@ -921,18 +1098,23 @@ export function read$slice_Iter_u8_cycles_cycles_closure1(it: rs.Iter<rs.u8>, st
 		} else if (_36 === 1) {
 			item = rs.iterNth(it2, n);
 		} else if (_36 === 2) {
-			item = rs.iterFind(it2, (item3: rs.u8): boolean => {
+			const _40: (a0: rs.u8) => boolean = (item3: rs.u8): boolean => {
 				return nth(item3);
-			});
+			};
+			item = rs.iterFind(it2, _40);
 		} else {
-			rs.byteVecPush(out, option_mapOr$188iunt(rs.iterPosition(it2, (item2: rs.u8): boolean => {
+			const _46: (a0: rs.u8) => boolean = (item2: rs.u8): boolean => {
 				return nth(item2);
-			}), 238, (i: rs.usize): rs.u8 => {
+			};
+			const _44: rs.usize | undefined = rs.iterPosition(it2, _46);
+			const _43: rs.u8 = option_mapOr$1cbhbhx(_44, 238, (i: rs.usize): rs.u8 => {
 				return i & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _43);
 			continue;
 		}
-		rs.byteVecPush(out, option_mapOr$0vxw5sq(item, 238, put));
+		const _49: rs.u8 = option_mapOr$0vxw5sq(item, 238, put);
+		rs.byteVecPush(out, _49);
 	}
 }
 
@@ -942,110 +1124,201 @@ export function read$slice_Iter_u8_cycles_cycles_closure1(it: rs.Iter<rs.u8>, st
  */
 export function cycles(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	let item!: rs.u8 | undefined;
-	const n: rs.usize = option_mapOr$0vxw5sq(rs.byteSliceFirst(data), 0, (_2: rs.u8): rs.u8 => {
+	const _6: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const _5: rs.u8 = option_mapOr$0vxw5sq(_6, 0, (_2: rs.u8): rs.u8 => {
 		return rs.u8Rem(_2, 5);
-	}) as rs.usize;
-	const steps: rs.ByteSlice = option_unwrapOr$0yvilko(rs.byteSliceGetRange(data, 1), rs.byteSliceFrom(Uint8Array.of()));
+	});
+	const n: rs.usize = _5 as rs.usize;
+	const _8: rs.ByteSlice | undefined = rs.byteSliceGetRange(data, 1);
+	const steps: rs.ByteSlice = option_unwrapOr$0yvilko(_8, rs.byteSliceFrom(Uint8Array.of()));
 	const _12: rs.u8 = rs.u8Rem(kind, 6);
 	if (_12 === 0) {
 		const it: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 		rs.iterNth(it, n);
-		read$slice_Iter_u8_cycles_cycles_closure1(it, steps, (x19: rs.u8): rs.u8 => {
-			return x19;
+		const _18: rs.Iter<rs.u8> = it;
+		read$slice_Iter_u8_cycles_cycles_closure1(_18, steps, (x18: rs.u8): rs.u8 => {
+			return x18;
 		}, out);
 		const it2: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-		rs.iterForEach(rs.iterBorrow(it2), (_a03: rs.u8): undefined => {
+		const _21: rs.Iter<rs.u8> = it2;
+		rs.iterForEach(rs.iterBorrow(_21), (_a03: rs.u8): undefined => {
 			undefined;
 		});
-		read$slice_Iter_u8_cycles_cycles_closure1(it2, steps, (x20: rs.u8): rs.u8 => {
+		const _24: rs.Iter<rs.u8> = it2;
+		read$slice_Iter_u8_cycles_cycles_closure1(_24, steps, (x19: rs.u8): rs.u8 => {
+			return x19;
+		}, out);
+		const _27: rs.ByteSlice = rs.byteSliceRange(data, 0, 0);
+		const _26: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_27));
+		read$slice_Iter_u8_cycles_cycles_closure1(_26, steps, (x20: rs.u8): rs.u8 => {
 			return x20;
 		}, out);
-		read$slice_Iter_u8_cycles_cycles_closure1(rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(data, 0, 0))), steps, (x21: rs.u8): rs.u8 => {
+		const _31: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _30: rs.Iter<rs.u8> = rs.iterTake(_31, n);
+		read$iter_Take_slice_Iter_u8_cycles_cycles_closure1(_30, steps, (x21: rs.u8): rs.u8 => {
 			return x21;
 		}, out);
-		read$iter_Take_slice_Iter_u8_cycles_cycles_closure1(rs.iterTake(rs.iterSlice(rs.byteSliceView(data)), n), steps, (x22: rs.u8): rs.u8 => {
+		const _33: rs.Iter<rs.u8> = rs.iterOption(n & 0xff);
+		read$option_IntoIter_u8_cycles_cycles_closure2(_33, steps, (x22: rs.u8): rs.u8 => {
 			return x22;
 		}, out);
-		read$option_IntoIter_u8_cycles_cycles_closure2(rs.iterOption(n & 0xff), steps, (x23: rs.u8): rs.u8 => {
+		rs.iterEmpty();
+		read$iter_Empty_u8_cycles_cycles_closure3(rs.iterEmpty() as rs.Iter<rs.u8>, steps, (x23: rs.u8): rs.u8 => {
 			return x23;
 		}, out);
-		rs.iterEmpty();
-		read$iter_Empty_u8_cycles_cycles_closure3(rs.iterEmpty() as rs.Iter<rs.u8>, steps, (x24: rs.u8): rs.u8 => {
+		const _39: Countdown.Countdown = { _0: rs.u8Mul(n & 0xff, 2) };
+		read$cycles_Countdown_cycles_cycles_closure4(_39, steps, (x24: rs.u8): rs.u8 => {
 			return x24;
 		}, out);
-		read$cycles_Countdown_cycles_cycles_closure4({ _0: rs.u8Mul(n & 0xff, 2) }, steps, (x25: rs.u8): rs.u8 => {
-			return x25;
-		}, out);
 	} else if (_12 === 1) {
-		const lo: rs.u8 = rs.u8Rem(option_unwrapOr$1fr498u(rs.byteSliceFirst(data), 0), 8);
-		const hi: rs.u8 = rs.u8Rem(option_unwrapOr$1fr498u(rs.byteSliceGet(data, 1), 9), 12);
-		read$ops_Range_u8_cycles_cycles_closure5(new rs.Range(lo, hi), steps, (x9: rs.u8): rs.u8 => {
-			return x9;
+		const _46: rs.u8 | undefined = rs.byteSliceFirst(data);
+		const _45: rs.u8 | undefined = _46;
+		const lo: rs.u8 = rs.u8Rem(option_unwrapOr$1fr498u(_45, 0), 8);
+		const _51: rs.u8 | undefined = rs.byteSliceGet(data, 1);
+		const _50: rs.u8 | undefined = _51;
+		const hi: rs.u8 = rs.u8Rem(option_unwrapOr$1fr498u(_50, 9), 12);
+		read$ops_Range_u8_cycles_cycles_closure5(new rs.Range(lo, hi), steps, (x8: rs.u8): rs.u8 => {
+			return x8;
 		}, out);
 		const range: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo, hi, rs.u8Step);
 		range.next();
-		read$ops_RangeInclusive_u8_cycles_cycles_closure6(range.clone(), steps, (x10: rs.u8): rs.u8 => {
-			return x10;
+		const _59: rs.RangeInclusive<rs.u8> = range.clone();
+		read$ops_RangeInclusive_u8_cycles_cycles_closure6(_59, steps, (x9: rs.u8): rs.u8 => {
+			return x9;
 		}, out);
-		rs.iterForEach(rs.iterBorrow(range), (_a02: rs.u8): undefined => {
+		const _62: rs.RangeInclusive<rs.u8> = range;
+		rs.iterForEach(rs.iterBorrow(_62), (_a02: rs.u8): undefined => {
 			undefined;
 		});
-		read$ops_RangeInclusive_u8_cycles_cycles_closure7(range, steps, (x11: rs.u8): rs.u8 => {
-			return x11;
+		const _65: rs.RangeInclusive<rs.u8> = range;
+		read$ops_RangeInclusive_u8_cycles_cycles_closure7(_65, steps, (x10: rs.u8): rs.u8 => {
+			return x10;
 		}, out);
-		read$iter_Filter_slice_Iter_u8_cycles_cycles_closure8_cycles_cycles_closure1(rs.iterFilter(rs.iterSlice(rs.byteSliceView(data)), (_25: rs.u8): boolean => {
+		const _68: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _67: rs.Iter<rs.u8> = rs.iterFilter(_68, (_25: rs.u8): boolean => {
 			return rs.u8Rem(_25, 3) !== 0;
-		}), steps, (x13: rs.u8): rs.u8 => {
+		});
+		read$iter_Filter_slice_Iter_u8_cycles_cycles_closure8_cycles_cycles_closure1(_67, steps, (x12: rs.u8): rs.u8 => {
+			return x12;
+		}, out);
+		const _71: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _74: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _73: rs.Iter<rs.u8> = rs.iterRev(_74);
+		const _72: rs.Iter<rs.u8> = rs.iterTake(_73, 2);
+		const _70: rs.Iter<rs.u8> = rs.iterChain(_71, _72);
+		read$iter_Chain_slice_Iter_u8_iter_Take_iter_Rev_slice_Iter_u8_cycles_cycles_closure1(_70, steps, (x13: rs.u8): rs.u8 => {
 			return x13;
 		}, out);
-		read$iter_Chain_slice_Iter_u8_iter_Take_iter_Rev_slice_Iter_u8_cycles_cycles_closure1(rs.iterChain(rs.iterSlice(rs.byteSliceView(data)), rs.iterTake(rs.iterRev(rs.iterSlice(rs.byteSliceView(data))), 2)), steps, (x14: rs.u8): rs.u8 => {
+		const _77: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _78: rs.usize = rs.usizeAdd(n, 1);
+		const _76: rs.Iter<rs.u8> = rs.iterStepBy(_77, _78);
+		read$iter_StepBy_slice_Iter_u8_cycles_cycles_closure1(_76, steps, (x14: rs.u8): rs.u8 => {
 			return x14;
 		}, out);
-		read$iter_StepBy_slice_Iter_u8_cycles_cycles_closure1(rs.iterStepBy(rs.iterSlice(rs.byteSliceView(data)), rs.usizeAdd(n, 1)), steps, (x15: rs.u8): rs.u8 => {
+		const _82: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _81: rs.Iter<rs.u8> = rs.iterSkip(_82, n);
+		read$iter_Skip_slice_Iter_u8_cycles_cycles_closure1(_81, steps, (x15: rs.u8): rs.u8 => {
 			return x15;
 		}, out);
-		read$iter_Skip_slice_Iter_u8_cycles_cycles_closure1(rs.iterSkip(rs.iterSlice(rs.byteSliceView(data)), n), steps, (x16: rs.u8): rs.u8 => {
+		const _85: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _84: rs.Iter<[rs.usize, rs.u8]> = rs.iterEnumerate(_85);
+		read$iter_Enumerate_slice_Iter_u8_cycles_cycles_closure9(_84, steps, (_29: [rs.usize, rs.u8]): rs.u8 => {
+			const _55: rs.u8 = _29[0] & 0xff;
+			return _55 ^ _29[1];
+		}, out);
+		const _87: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const peeked: rs.Peekable<rs.u8> = rs.iterPeekable(_87);
+		rs.peekablePeek(peeked);
+		const _91: rs.Peekable<rs.u8> = peeked;
+		read$iter_Peekable_slice_Iter_u8_cycles_cycles_closure1(_91, steps, (x16: rs.u8): rs.u8 => {
 			return x16;
 		}, out);
-		read$iter_Enumerate_slice_Iter_u8_cycles_cycles_closure9(rs.iterEnumerate(rs.iterSlice(rs.byteSliceView(data))), steps, (_29: [rs.usize, rs.u8]): rs.u8 => {
-			return (_29[0] & 0xff) ^ _29[1];
-		}, out);
-		const peeked: rs.Peekable<rs.u8> = rs.iterPeekable(rs.iterSlice(rs.byteSliceView(data)));
-		rs.peekablePeek(peeked);
-		read$iter_Peekable_slice_Iter_u8_cycles_cycles_closure1(peeked, steps, (x17: rs.u8): rs.u8 => {
+		const _95: rs.usize = rs.usizeAdd(n, 1);
+		const _94: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(data, _95);
+		const _93: rs.Iter<rs.u8> = rs.iterFlatten(_94, (value: rs.ByteSlice) => rs.iterSlice(rs.byteSliceView(value)), true);
+		read$iter_Flatten_slice_Chunks_u8_cycles_cycles_closure1(_93, steps, (x17: rs.u8): rs.u8 => {
 			return x17;
 		}, out);
-		read$iter_Flatten_slice_Chunks_u8_cycles_cycles_closure1(rs.iterFlatten(rs.byteSliceChunks(data, rs.usizeAdd(n, 1)), (value: rs.ByteSlice) => rs.iterSlice(rs.byteSliceView(value)), true), steps, (x18: rs.u8): rs.u8 => {
-			return x18;
-		}, out);
 	} else if (_12 === 2) {
-		const m: rs.usize = rs.u8Rem(option_unwrapOr$1fr498u(rs.byteSliceLast(data), 0), 40) as rs.usize;
-		rs.iterExtendBytes(out, rs.iterTake(rs.iterCycle(rs.iterSlice(rs.byteSliceView(data))), m), "next");
-		rs.byteVecPush(out, rs.ownedCount(rs.iterTake(rs.iterCycle(rs.iterSlice(rs.byteSliceView(data))), m)) & 0xff);
-		rs.byteVecPush(out, rs.iterFold(rs.iterTake(rs.iterCycle(rs.iterSlice(rs.byteSliceView(data))), m), 0, (a: rs.u8, _3: rs.u8): rs.u8 => {
-			return rs.u8WrappingAdd(a, _3);
-		}));
-		rs.iterExtendBytes(out, rs.iterMap(rs.iterZip(rs.iterSlice(rs.byteSliceView(data)), rs.iterCycle(rs.iterSlice(rs.byteSliceView(rs.byteSliceFrom(Uint8Array.of(107, 101, 121)))))), (_22: [rs.u8, rs.u8]): rs.u8 => {
+		const _101: rs.u8 | undefined = rs.byteSliceLast(data);
+		const _100: rs.u8 | undefined = _101;
+		const _98: rs.u8 = rs.u8Rem(option_unwrapOr$1fr498u(_100, 0), 40);
+		const m: rs.usize = _98 as rs.usize;
+		const _106: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _105: rs.Iter<rs.u8> = rs.iterCycle(_106);
+		const _104: rs.Iter<rs.u8> = rs.iterTake(_105, m);
+		rs.iterExtendBytes(out, _104, "next");
+		const _112: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _111: rs.Iter<rs.u8> = rs.iterCycle(_112);
+		const _110: rs.Iter<rs.u8> = rs.iterTake(_111, m);
+		const _108: rs.u8 = rs.ownedCount(_110) & 0xff;
+		rs.byteVecPush(out, _108);
+		const _117: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _116: rs.Iter<rs.u8> = rs.iterCycle(_117);
+		const _115: rs.Iter<rs.u8> = rs.iterTake(_116, m);
+		const _114: rs.u8 = rs.iterFold(_115, 0, (a: rs.u8, _3: rs.u8): rs.u8 => {
+			const x4: rs.u8 = _3;
+			return rs.u8WrappingAdd(a, x4);
+		});
+		rs.byteVecPush(out, _114);
+		const _121: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _123: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(rs.byteSliceFrom(Uint8Array.of(107, 101, 121))));
+		const _122: rs.Iter<rs.u8> = rs.iterCycle(_123);
+		const _120: rs.Iter<[rs.u8, rs.u8]> = rs.iterZip(_121, _122);
+		const _119: rs.Iter<rs.u8> = rs.iterMap(_120, (_22: [rs.u8, rs.u8]): rs.u8 => {
 			return _22[0] ^ _22[1];
-		}), "next");
-		rs.iterExtendBytes(out, rs.iterTake(rs.iterStepBy(rs.iterSkip(rs.iterCycle(new rs.RangeInclusive(1, 3, rs.u8Step)), n), 2), m), "next");
-		rs.iterExtendBytes(out, rs.byteVecIntoIter(rs.iterToByteVec(rs.iterTake(rs.iterCycle(rs.iterSlice(rs.byteSliceView(data))), m), "next")), undefined, true);
-		rs.byteVecPush(out, rs.iterAny(rs.iterTake(rs.iterCycle(rs.iterSlice(rs.byteSliceView(data))), m), (_23: rs.u8): boolean => {
+		});
+		rs.iterExtendBytes(out, _119, "next");
+		const _131: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(1, 3, rs.u8Step);
+		const _130: rs.Iter<rs.u8> = rs.iterCycle(_131);
+		const _129: rs.Iter<rs.u8> = rs.iterSkip(_130, n);
+		const _128: rs.Iter<rs.u8> = rs.iterStepBy(_129, 2);
+		const _127: rs.Iter<rs.u8> = rs.iterTake(_128, m);
+		rs.iterExtendBytes(out, _127, "next");
+		const _136: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _135: rs.Iter<rs.u8> = _136;
+		const _134: rs.Iter<rs.u8> = rs.iterCycle(_135);
+		const _133: rs.Iter<rs.u8> = rs.iterTake(_134, m);
+		const v: rs.ByteVec = rs.iterToByteVec(_133, "next");
+		rs.iterExtendBytes(out, rs.byteVecIntoIter(v), undefined, true);
+		const _144: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _143: rs.Iter<rs.u8> = rs.iterCycle(_144);
+		const _142: rs.Iter<rs.u8> = rs.iterTake(_143, m);
+		const _139: rs.u8 = rs.iterAny(_142, (_23: rs.u8): boolean => {
 			return _23 === 7;
-		}) ? 1 : 0);
-		rs.byteVecPush(out, rs.ownedCount(rs.iterCycle(rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(data, 0, 0))))) & 0xff);
-		rs.iterExtendBytes(out, rs.iterOption(rs.iterLast(rs.iterCycle(rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(data, 0, 0)))))), undefined, true);
-		rs.iterExtendBytes(out, rs.iterTake(rs.iterCycle(rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(data, 0, 0)))), m), "next");
-		const at: rs.Arc<rs.Cell<rs.u8>> = new rs.Arc(new rs.Cell(0));
+		}) ? 1 : 0;
+		rs.byteVecPush(out, _139);
+		const _150: rs.ByteSlice = rs.byteSliceRange(data, 0, 0);
+		const _149: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_150));
+		const _148: rs.Iter<rs.u8> = rs.iterCycle(_149);
+		const _146: rs.u8 = rs.ownedCount(_148) & 0xff;
+		rs.byteVecPush(out, _146);
+		const _156: rs.ByteSlice = rs.byteSliceRange(data, 0, 0);
+		const _155: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_156));
+		const _154: rs.Iter<rs.u8> = rs.iterCycle(_155);
+		const _153: rs.u8 | undefined = rs.iterLast(_154);
+		rs.iterExtendBytes(out, rs.iterOption(_153), undefined, true);
+		const _162: rs.ByteSlice = rs.byteSliceRange(data, 0, 0);
+		const _161: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_162));
+		const _160: rs.Iter<rs.u8> = rs.iterCycle(_161);
+		const _159: rs.Iter<rs.u8> = rs.iterTake(_160, m);
+		rs.iterExtendBytes(out, _159, "next");
+		const _165: rs.Cell<rs.u8> = new rs.Cell(0);
+		const at: rs.Arc<rs.Cell<rs.u8>> = new rs.Arc(_165);
 		const make = (captured: rs.Arc<rs.Cell<rs.u8>>): () => rs.u8 | undefined => {
 			return rs.closure(rs.cloning((): rs.u8 | undefined => {
-				const a2: rs.u8 = captured.value.v;
-				rs.cellSet(captured.value, rs.u8WrappingAdd(a2, 1));
-				const _1110: rs.usize = rs.u8Rem(a2, 5) as rs.usize;
+				const _32: rs.Cell<rs.u8> = captured.value;
+				const a2: rs.u8 = _32.v;
+				const _63: rs.Cell<rs.u8> = captured.value;
+				const _83: rs.u8 = rs.u8WrappingAdd(a2, 1);
+				rs.cellSet(_63, _83);
+				const _1210: rs.u8 = rs.u8Rem(a2, 5);
+				const _1110: rs.usize = _1210 as rs.usize;
 				if (!(_1110 < 5)) {
 					rs.panic("index out of bounds: the len is " + 5 + " but the index is " + _1110);
 				}
-				return thenSome$0quywni([true, false, true, false, false][_1110], a2);
+				const _92: boolean = [true, false, true, false, false][_1110];
+				return thenSome$0quywni(_92, a2);
 			}, () => make(((a0: rs.Arc<rs.Cell<rs.u8>>): rs.Arc<rs.Cell<rs.u8>> => {
 				return rs.arcClone(a0);
 			})(captured))), (): void => {
@@ -1053,59 +1326,86 @@ export function cycles(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			});
 		};
 		const pausing: rs.Iter<rs.u8> = rs.iterFromFn(make(at));
-		rs.byteVecPush(out, rs.ownedCount(rs.iterTake(rs.iterCycle(pausing.clone({ v: rs.closureClone }), { v: rs.closureClone }), m)) & 0xff);
-		const it3: rs.Iter<rs.u8> = rs.iterCycle(pausing.clone({ v: rs.closureClone }), { v: rs.closureClone });
+		const _173: rs.Iter<rs.u8> = pausing.clone({ v: rs.closureClone });
+		const _172: rs.Iter<rs.u8> = rs.iterCycle(_173, { v: rs.closureClone });
+		const _171: rs.Iter<rs.u8> = rs.iterTake(_172, m);
+		const _169: rs.u8 = rs.ownedCount(_171) & 0xff;
+		rs.byteVecPush(out, _169);
+		const _176: rs.Iter<rs.u8> = pausing.clone({ v: rs.closureClone });
+		const it3: rs.Iter<rs.u8> = rs.iterCycle(_176, { v: rs.closureClone });
 		const _180: rs.usize = rs.usizeRem(m, 9);
 		let iterStart: rs.usize = 0;
 		const iterEnd: rs.usize = _180;
 		while (iterStart++ < iterEnd) {
-			rs.byteVecPush(out, option_mapOr$0vxw5sq(rs.iterToOption(it3.next()), 238, (x7: rs.u8): rs.u8 => {
-				return x7;
-			}));
+			const _188: rs.u8 | undefined = rs.iterToOption(it3.next());
+			const _187: rs.u8 = option_mapOr$0844e4z(_188, 238, (x6: rs.u8): rs.u8 => {
+				return x6;
+			});
+			rs.byteVecPush(out, _187);
 		}
-		rs.byteVecPush(out, rs.ownedCount(rs.iterTake(rs.iterBorrow(it3), m)) & 0xff);
-		rs.byteVecPush(out, rs.iterFold(rs.iterTake(rs.iterCycle(pausing, { v: rs.closureClone }), m), 0, (a3: rs.u8, x8: rs.u8): rs.u8 => {
-			return rs.u8WrappingAdd(a3, x8);
-		}, true));
+		const _194: rs.Iter<rs.u8> = it3;
+		const _193: rs.Iter<rs.u8> = rs.iterTake(rs.iterBorrow(_194), m);
+		const _191: rs.u8 = rs.ownedCount(_193) & 0xff;
+		rs.byteVecPush(out, _191);
+		const _199: rs.Iter<rs.u8> = rs.iterCycle(pausing, { v: rs.closureClone });
+		const _198: rs.Iter<rs.u8> = rs.iterTake(_199, m);
+		const _197: rs.u8 = rs.iterFold(_198, 0, (a3: rs.u8, x7: rs.u8): rs.u8 => {
+			return rs.u8WrappingAdd(a3, x7);
+		}, true);
+		rs.byteVecPush(out, _197);
 		rs.drop(it3);
 	} else if (_12 === 3) {
 		closures(data, steps, out);
 	} else if (_12 === 4) {
 		owned(data, n, steps, out);
 	} else {
-		const it4: rs.Iter<rs.u8> = rs.iterCycle(rs.iterSlice(rs.byteSliceView(data)));
+		const _201: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const it4: rs.Iter<rs.u8> = rs.iterCycle(_201);
 		rs.iterNth(it4, n);
 		const clone: rs.Iter<rs.u8> = it4.clone();
-		const s: Uint8Array = rs.byteSliceView(steps);
-		let front: number = 0;
-		const back: number = s.length;
-		let take: number = 16;
-		while (take !== 0) {
-			take--;
-			if (front >= back) {
+		const _208: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(steps));
+		const _207: rs.Iter<rs.u8> = rs.iterTake(_208, 16);
+		const iter2: rs.Iter<rs.u8> = _207;
+		while (true) {
+			const _210: rs.u8 | rs.Done = iter2.next();
+			if (_210 === rs.DONE) {
 				break;
 			}
-			const step: rs.u8 = s[front++];
+			const step: rs.u8 = _210;
 			const _215: rs.u8 = step & 3;
 			if (_215 === 0) {
 				item = rs.iterToOption(it4.next());
 			} else if (_215 === 1) {
 				item = rs.iterToOption(clone.next());
 			} else if (_215 === 2) {
-				item = rs.iterNth(it4, rs.usizeRem(step >> 2 as rs.usize, 9));
+				const _221: rs.u8 = step >> 2;
+				const _219: rs.usize = rs.usizeRem(_221 as rs.usize, 9);
+				item = rs.iterNth(it4, _219);
 			} else {
-				item = rs.iterNth(clone, rs.usizeRem(step >> 2 as rs.usize, 9));
+				const _228: rs.u8 = step >> 2;
+				const _226: rs.usize = rs.usizeRem(_228 as rs.usize, 9);
+				item = rs.iterNth(clone, _226);
 			}
-			rs.byteVecPush(out, option_mapOr$0vxw5sq(item, 238, (x2: rs.u8): rs.u8 => {
-				return x2;
-			}));
+			const _233: rs.u8 = option_mapOr$0vxw5sq(item, 238, (x: rs.u8): rs.u8 => {
+				return x;
+			});
+			rs.byteVecPush(out, _233);
 		}
-		rs.byteVecPush(out, rs.iterCycle(rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(data, 0, 0)))).clone().sizeHint()[0] & 0xff);
-		read$iter_Cycle_slice_Iter_u8_cycles_cycles_closure1(it4.clone(), steps, (x3: rs.u8): rs.u8 => {
-			return x3;
+		const _239: rs.ByteSlice = rs.byteSliceRange(data, 0, 0);
+		const _238: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_239));
+		const _237: rs.Iter<rs.u8> = rs.iterCycle(_238);
+		const clone2: rs.Iter<rs.u8> = _237.clone();
+		const _242: rs.u8 = clone2.sizeHint()[0] & 0xff;
+		rs.byteVecPush(out, _242);
+		const _247: rs.Iter<rs.u8> = it4.clone();
+		read$iter_Cycle_slice_Iter_u8_cycles_cycles_closure1(_247, steps, (x2: rs.u8): rs.u8 => {
+			return x2;
 		}, out);
-		read$iter_Cycle_slice_Iter_u8_cycles_cycles_closure1(rs.iterCycle(rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(data, 0, 0)))), steps, (x4: rs.u8): rs.u8 => {
-			return x4;
+		const _252: rs.ByteSlice = rs.byteSliceRange(data, 0, 0);
+		const _251: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_252));
+		const _250: rs.Iter<rs.u8> = rs.iterCycle(_251);
+		read$iter_Cycle_slice_Iter_u8_cycles_cycles_closure1(_250, steps, (x3: rs.u8): rs.u8 => {
+			return x3;
 		}, out);
 	}
 }
@@ -1115,55 +1415,80 @@ export function cycles(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
  * cloned and dropped: when each clone of them is made, and when each drops.
  */
 export function closures(data: rs.ByteSlice, steps: rs.ByteSlice, out: rs.ByteVec): void {
-	const log: rs.Arc<rs.RefCell<rs.ByteVec>> = new rs.Arc(new rs.RefCell(new rs.ByteVec()));
+	const left: rs.Place<rs.usize> = { v: undefined as never };
+	const left2: rs.Place<rs.usize> = { v: undefined as never };
+	const _6: rs.ByteVec = new rs.ByteVec();
+	const _5: rs.RefCell<rs.ByteVec> = new rs.RefCell(_6);
+	const log: rs.Arc<rs.RefCell<rs.ByteVec>> = new rs.Arc(_5);
 	const logged: (a0: rs.u8) => Logged.Logged = (id: rs.u8): Logged.Logged => {
 		return new Logged.Logged(id, rs.arcClone(log));
 	};
 	const tag: Logged.Logged = logged(16);
-	const _13: rs.Iter<rs.u8> = rs.iterTake(rs.iterSlice(rs.byteSliceView(data)), 3);
+	const _14: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _13: rs.Iter<rs.u8> = rs.iterTake(_14, 3);
 	const make = (captured: Logged.Logged): (a0: rs.u8) => rs.u8 => {
 		return rs.closure(rs.cloning((_2: rs.u8): rs.u8 => {
-			return Logged.called(captured, _2);
+			const x: rs.u8 = _2;
+			return Logged.called(captured, x);
 		}, () => make(Logged.clone$Clone(captured))), (): void => {
 			captured[Symbol.dispose]();
 		});
 	};
 	const it: rs.Iter<rs.u8> = rs.iterMap(_13, make(tag));
 	it.next();
-	const it2: rs.Iter<rs.u8> = rs.iterCycle(it, { f: rs.closureClone });
-	flush(log.value, out);
+	const _19: rs.Iter<rs.u8> = it;
+	const it2: rs.Iter<rs.u8> = rs.iterCycle(_19, { f: rs.closureClone });
+	const _21: rs.RefCell<rs.ByteVec> = log.value;
+	flush(_21, out);
 	let iterStart: rs.i32 = 0;
 	const iterEnd: rs.i32 = 7;
 	while (iterStart++ < iterEnd) {
-		rs.iterExtendBytes(out, rs.iterOption(rs.iterToOption(it2.next())), undefined, true);
+		const _30: rs.u8 | undefined = rs.iterToOption(it2.next());
+		rs.iterExtendBytes(out, rs.iterOption(_30), undefined, true);
 	}
-	flush(log.value, out);
-	let left: rs.usize = rs.usizeRem(data.length, 5);
-	rs.iterExtendBytes(out, rs.iterOption(rs.iterFind(it2, (_22: rs.u8): boolean => {
-		left = rs.usizeWrappingSub(left, 1);
-		return left === 4294967295;
-	})), undefined, true);
-	flush(log.value, out);
-	let left2: rs.usize = rs.usizeRem(data.length, 7);
-	rs.iterExtendBytes(out, rs.iterOption(option_map$14ju55r(rs.iterPosition(it2, (_25: rs.u8): boolean => {
-		left2 = rs.usizeWrappingSub(left2, 1);
-		return left2 === 4294967295;
-	}), (i: rs.usize): rs.u8 => {
+	const _33: rs.RefCell<rs.ByteVec> = log.value;
+	flush(_33, out);
+	left.v = rs.usizeRem(data.length, 5);
+	const _41: (a0: rs.u8) => boolean = (_22: rs.u8): boolean => {
+		const _4: rs.usize = left.v;
+		left.v = rs.usizeWrappingSub(_4, 1);
+		return left.v === 4294967295;
+	};
+	const _39: rs.u8 | undefined = rs.iterFind(it2, _41);
+	rs.iterExtendBytes(out, rs.iterOption(_39), undefined, true);
+	const _44: rs.RefCell<rs.ByteVec> = log.value;
+	flush(_44, out);
+	left2.v = rs.usizeRem(data.length, 7);
+	const _53: (a0: rs.u8) => boolean = (_25: rs.u8): boolean => {
+		const _42: rs.usize = left2.v;
+		left2.v = rs.usizeWrappingSub(_42, 1);
+		return left2.v === 4294967295;
+	};
+	const _51: rs.usize | undefined = rs.iterPosition(it2, _53);
+	const _50: rs.u8 | undefined = option_map$12q5ihl(_51, (i: rs.usize): rs.u8 => {
 		return i & 0xff;
-	})), undefined, true);
-	flush(log.value, out);
-	rs.iterExtendBytes(out, rs.iterOption(rs.iterNth(it2, 5)), undefined, true);
-	flush(log.value, out);
-	rs.drop(it2);
-	flush(log.value, out);
+	});
+	rs.iterExtendBytes(out, rs.iterOption(_50), undefined, true);
+	const _56: rs.RefCell<rs.ByteVec> = log.value;
+	flush(_56, out);
+	const _59: rs.u8 | undefined = rs.iterNth(it2, 5);
+	rs.iterExtendBytes(out, rs.iterOption(_59), undefined, true);
+	const _62: rs.RefCell<rs.ByteVec> = log.value;
+	flush(_62, out);
+	const _65: rs.Iter<rs.u8> = it2;
+	rs.drop(_65);
+	const _67: rs.RefCell<rs.ByteVec> = log.value;
+	flush(_67, out);
 	const _71: [Logged.Logged, rs.u8] = [logged(32), 0];
 	const tag2: Logged.Logged = _71[0];
 	const count: rs.u8 = 0;
-	const _76: rs.Iter<rs.u8> = rs.iterTake(rs.iterSlice(rs.byteSliceView(data)), 4);
+	const _77: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _76: rs.Iter<rs.u8> = rs.iterTake(_77, 4);
 	const make2 = (captured2: rs.u8, captured3: Logged.Logged): (a0: rs.u8) => rs.u8 => {
 		return rs.closure(rs.cloning((_27: rs.u8): rs.u8 => {
 			const x2: rs.u8 = _27;
-			captured2 = rs.u8WrappingAdd(captured2, 1);
+			const _55: rs.u8 = captured2;
+			captured2 = rs.u8WrappingAdd(_55, 1);
 			return Logged.called(captured3, x2) ^ captured2;
 		}, () => make2(captured2, Logged.clone$Clone(captured3))), (): void => {
 			captured3[Symbol.dispose]();
@@ -1173,23 +1498,32 @@ export function closures(data: rs.ByteSlice, steps: rs.ByteSlice, out: rs.ByteVe
 	const gate: Logged.Logged = logged(48);
 	const make3 = (captured4: Logged.Logged): (a0: rs.u8) => boolean => {
 		return rs.closure(rs.cloning((_28: rs.u8): boolean => {
-			return (Logged.called(captured4, _28) & 3) !== 0;
+			const x3: rs.u8 = _28;
+			return (Logged.called(captured4, x3) & 3) !== 0;
 		}, () => make3(Logged.clone$Clone(captured4))), (): void => {
 			captured4[Symbol.dispose]();
 		});
 	};
-	read$iter_Filter_iter_Map_iter_Take_slice_Iter_u8_cycles_closures_closure5_cycles_closures_closure6_cycles_closures_closure7(rs.iterFilter(it3, make3(gate)), steps, (x4: rs.u8): rs.u8 => {
+	const it4: rs.Iter<rs.u8> = rs.iterFilter(it3, make3(gate));
+	read$iter_Filter_iter_Map_iter_Take_slice_Iter_u8_cycles_closures_closure5_cycles_closures_closure6_cycles_closures_closure7(it4, steps, (x4: rs.u8): rs.u8 => {
 		return x4;
 	}, out);
-	flush(log.value, out);
-	const left3: rs.Arc<rs.Cell<rs.usize>> = new rs.Arc(new rs.Cell(rs.usizeRem(data.length, 4)));
+	const _86: rs.RefCell<rs.ByteVec> = log.value;
+	flush(_86, out);
+	const _90: rs.usize = rs.usizeRem(data.length, 4);
+	const _89: rs.Cell<rs.usize> = new rs.Cell(_90);
+	const left3: rs.Arc<rs.Cell<rs.usize>> = new rs.Arc(_89);
 	const tag3: Logged.Logged = logged(56);
 	const make4 = (captured5: rs.Arc<rs.Cell<rs.usize>>, captured6: Logged.Logged): () => rs.u8 | undefined => {
 		return rs.closure(rs.cloning((): rs.u8 | undefined => {
-			const _29: rs.usize | undefined = rs.usizeCheckedSub(captured5.value.v, 1);
+			const _58: rs.Cell<rs.usize> = captured5.value;
+			const _46: rs.usize = _58.v;
+			const _35: rs.usize | undefined = rs.usizeCheckedSub(_46, 1);
+			const _29: rs.usize | undefined = _35;
 			if (_29 !== undefined) {
 				const l: rs.usize = _29;
-				rs.cellSet(captured5.value, l);
+				const _10: rs.Cell<rs.usize> = captured5.value;
+				rs.cellSet(_10, l);
 				return Logged.called(captured6, l & 0xff);
 			}
 			return undefined;
@@ -1200,18 +1534,31 @@ export function closures(data: rs.ByteSlice, steps: rs.ByteSlice, out: rs.ByteVe
 			captured6[Symbol.dispose]();
 		});
 	};
-	const it6: rs.Iter<rs.u8> = rs.iterCycle(rs.iterFromFn(make4(left3, tag3)), { v: rs.closureClone });
-	flush(log.value, out);
-	rs.iterExtendBytes(out, rs.iterOption(rs.iterToOption(it6.next())), undefined, true);
-	rs.byteVecPush(out, rs.iterPosition(it6, (_210: rs.u8): boolean => {
+	const it5: rs.Iter<rs.u8> = rs.iterFromFn(make4(left3, tag3));
+	const it6: rs.Iter<rs.u8> = rs.iterCycle(it5, { v: rs.closureClone });
+	const _100: rs.RefCell<rs.ByteVec> = log.value;
+	flush(_100, out);
+	const _103: rs.u8 | undefined = rs.iterToOption(it6.next());
+	rs.iterExtendBytes(out, rs.iterOption(_103), undefined, true);
+	const _109: rs.usize | undefined = rs.iterPosition(it6, (_210: rs.u8): boolean => {
 		return false;
-	}) === undefined ? 1 : 0);
-	flush(log.value, out);
-	rs.byteVecPush(out, rs.iterToOption(it6.next()) === undefined ? 1 : 0);
-	rs.byteVecPush(out, rs.iterNth(it6, 2) === undefined ? 1 : 0);
-	flush(log.value, out);
-	rs.drop(it6);
-	flush(log.value, out);
+	});
+	const _106: rs.u8 = _109 === undefined ? 1 : 0;
+	rs.byteVecPush(out, _106);
+	const _112: rs.RefCell<rs.ByteVec> = log.value;
+	flush(_112, out);
+	const _118: rs.u8 | undefined = rs.iterToOption(it6.next());
+	const _115: rs.u8 = _118 === undefined ? 1 : 0;
+	rs.byteVecPush(out, _115);
+	const _124: rs.u8 | undefined = rs.iterNth(it6, 2);
+	const _121: rs.u8 = _124 === undefined ? 1 : 0;
+	rs.byteVecPush(out, _121);
+	const _127: rs.RefCell<rs.ByteVec> = log.value;
+	flush(_127, out);
+	const _130: rs.Iter<rs.u8> = it6;
+	rs.drop(_130);
+	const _132: rs.RefCell<rs.ByteVec> = log.value;
+	flush(_132, out);
 	log[Symbol.dispose]();
 }
 
@@ -1220,73 +1567,98 @@ export function closures(data: rs.ByteSlice, steps: rs.ByteSlice, out: rs.ByteVe
  * dropped as `nth` skips them and as the cycle drops what it holds and its clone.
  */
 export function owned(data: rs.ByteSlice, n: rs.usize, steps: rs.ByteSlice, out: rs.ByteVec): void {
-	const log: rs.Arc<rs.RefCell<rs.ByteVec>> = new rs.Arc(new rs.RefCell(new rs.ByteVec()));
+	const left: rs.Place<rs.usize> = { v: undefined as never };
+	const _7: rs.ByteVec = new rs.ByteVec();
+	const _6: rs.RefCell<rs.ByteVec> = new rs.RefCell(_7);
+	const log: rs.Arc<rs.RefCell<rs.ByteVec>> = new rs.Arc(_6);
 	const logged: (a0: rs.u8) => Logged.Logged = (id: rs.u8): Logged.Logged => {
 		return new Logged.Logged(id, rs.arcClone(log));
 	};
-	const s = rs.byteSliceView(data);
-	let front = 0;
-	let back = s.length;
-	let take = 4;
-	const v: rs.Vec<Logged.Logged> = rs.vecWithCapacity(Math.min(back - front, take), 8);
-	while (take !== 0) {
-		take--;
-		if (front >= back) {
-			break;
-		}
-		const y: Logged.Logged = logged(s[front++] & 112);
-		v.items.push(y);
-	}
-	const it: rs.Iter<Logged.Logged> = rs.vecIntoIter(v, rs.drop);
+	const _13: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _12: rs.Iter<rs.u8> = rs.iterTake(_13, 4);
+	const _14: (a0: rs.u8) => Logged.Logged = (_2: rs.u8): Logged.Logged => {
+		return logged(_2 & 112);
+	};
+	const _11: rs.Iter<Logged.Logged> = rs.iterMap(_12, _14);
+	const items: rs.Vec<Logged.Logged> = rs.iterToVec(_11, undefined, 8, true);
+	const it: rs.Iter<Logged.Logged> = rs.vecIntoIter(items, rs.drop);
 	rs.drop(rs.iterToOption(it.next()));
-	flush(log.value, out);
-	const it2: rs.Iter<Logged.Logged> = rs.iterCycle(it, { v: Logged.clone$Clone });
-	flush(log.value, out);
-	rs.iterExtendBytes(out, rs.iterOption(option_map$191eeea(rs.iterNth(it2, n, rs.drop), (x2: Logged.Logged): rs.u8 => {
-		const _03: rs.u8 = Logged.id(x2);
-		x2[Symbol.dispose]();
+	const _20: rs.RefCell<rs.ByteVec> = log.value;
+	flush(_20, out);
+	const _23: rs.Iter<Logged.Logged> = it;
+	const it2: rs.Iter<Logged.Logged> = rs.iterCycle(_23, { v: Logged.clone$Clone });
+	const _25: rs.RefCell<rs.ByteVec> = log.value;
+	flush(_25, out);
+	const _29: Logged.Logged | undefined = rs.iterNth(it2, n, rs.drop);
+	const _28: rs.u8 | undefined = option_map$10jjlqy(_29, (x: Logged.Logged): rs.u8 => {
+		const _03: rs.u8 = Logged.id(x);
+		x[Symbol.dispose]();
 		return _03;
-	})), undefined, true);
-	flush(log.value, out);
-	rs.iterExtendBytes(out, rs.iterOption(option_map$191eeea(rs.iterNth(it2, rs.usizeAdd(n, 3), rs.drop), (x3: Logged.Logged): rs.u8 => {
-		const _04: rs.u8 = Logged.id(x3);
-		x3[Symbol.dispose]();
+	});
+	rs.iterExtendBytes(out, rs.iterOption(_28), undefined, true);
+	const _32: rs.RefCell<rs.ByteVec> = log.value;
+	flush(_32, out);
+	const _38: rs.usize = rs.usizeAdd(n, 3);
+	const _36: Logged.Logged | undefined = rs.iterNth(it2, _38, rs.drop);
+	const _35: rs.u8 | undefined = option_map$10jjlqy(_36, (x2: Logged.Logged): rs.u8 => {
+		const _04: rs.u8 = Logged.id(x2);
+		x2[Symbol.dispose]();
 		return _04;
-	})), undefined, true);
-	flush(log.value, out);
-	let left: rs.usize = rs.usizeMul(n, 2);
-	rs.iterExtendBytes(out, rs.iterOption(option_map$191eeea(rs.iterFind(it2, (_22: Logged.Logged): boolean => {
-		left = rs.usizeWrappingSub(left, 1);
-		return left === 4294967295;
-	}, rs.drop), (x4: Logged.Logged): rs.u8 => {
-		const _06: rs.u8 = Logged.id(x4);
-		x4[Symbol.dispose]();
+	});
+	rs.iterExtendBytes(out, rs.iterOption(_35), undefined, true);
+	const _41: rs.RefCell<rs.ByteVec> = log.value;
+	flush(_41, out);
+	const _44: rs.usize = rs.usizeMul(n, 2);
+	left.v = _44;
+	const _49: (a0: Logged.Logged) => boolean = (_22: Logged.Logged): boolean => {
+		const _42: rs.usize = left.v;
+		left.v = rs.usizeWrappingSub(_42, 1);
+		return left.v === 4294967295;
+	};
+	const _47: Logged.Logged | undefined = rs.iterFind(it2, _49, rs.drop);
+	const _46: rs.u8 | undefined = option_map$10jjlqy(_47, (x3: Logged.Logged): rs.u8 => {
+		const _06: rs.u8 = Logged.id(x3);
+		x3[Symbol.dispose]();
 		return _06;
-	})), undefined, true);
-	flush(log.value, out);
+	});
+	rs.iterExtendBytes(out, rs.iterOption(_46), undefined, true);
+	const _52: rs.RefCell<rs.ByteVec> = log.value;
+	flush(_52, out);
 	const clone: rs.Iter<Logged.Logged> = it2.clone({ i: { v: Logged.clone$Clone } });
-	flush(log.value, out);
-	rs.drop(it2);
-	flush(log.value, out);
-	read$iter_Cycle_vec_IntoIter_cycles_Logged_cycles_owned_closure6(clone, steps, (x5: Logged.Logged): rs.u8 => {
-		const _07: rs.u8 = Logged.id(x5);
-		x5[Symbol.dispose]();
+	const _57: rs.RefCell<rs.ByteVec> = log.value;
+	flush(_57, out);
+	const _60: rs.Iter<Logged.Logged> = it2;
+	rs.drop(_60);
+	const _62: rs.RefCell<rs.ByteVec> = log.value;
+	flush(_62, out);
+	read$iter_Cycle_vec_IntoIter_cycles_Logged_cycles_owned_closure6(clone, steps, (x4: Logged.Logged): rs.u8 => {
+		const _07: rs.u8 = Logged.id(x4);
+		x4[Symbol.dispose]();
 		return _07;
 	}, out);
-	flush(log.value, out);
-	const it3: rs.Iter<Logged.Logged> = rs.iterCycle(rs.vecIntoIter(new rs.Vec(), rs.drop), { v: Logged.clone$Clone });
+	const _66: rs.RefCell<rs.ByteVec> = log.value;
+	flush(_66, out);
+	const empty: rs.Vec<Logged.Logged> = new rs.Vec();
+	const _70: rs.Iter<Logged.Logged> = rs.vecIntoIter(empty, rs.drop);
+	const it3: rs.Iter<Logged.Logged> = rs.iterCycle(_70, { v: Logged.clone$Clone });
 	const _75: Logged.Logged | undefined = rs.iterNth(it3, 3, rs.drop);
-	rs.byteVecPush(out, _75 === undefined ? 1 : 0);
+	const _72: rs.u8 = _75 === undefined ? 1 : 0;
+	rs.byteVecPush(out, _72);
 	rs.drop(_75);
 	const _81: Logged.Logged | undefined = rs.iterFind(it3, (_24: Logged.Logged): boolean => {
 		return true;
 	}, rs.drop);
-	rs.byteVecPush(out, _81 === undefined ? 1 : 0);
+	const _78: rs.u8 = _81 === undefined ? 1 : 0;
+	rs.byteVecPush(out, _78);
 	rs.drop(_81);
 	const _85: [rs.usize, rs.usize | undefined] = it3.sizeHint();
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(_85[0] & 0xff, option_mapOr$188iunt(_85[1], 254, (n2: rs.usize): rs.u8 => {
+	const lower: rs.usize = _85[0];
+	const upper: rs.usize | undefined = _85[1];
+	const _89: rs.u8 = lower & 0xff;
+	const _88: Uint8Array = Uint8Array.of(_89, option_mapOr$1cbhbhx(upper, 254, (n2: rs.usize): rs.u8 => {
 		return n2 & 0xff;
-	}))), undefined, true);
+	}));
+	rs.iterExtendBytes(out, rs.iterSlice(_88), undefined, true);
 	rs.drop(it3);
 	log[Symbol.dispose]();
 }

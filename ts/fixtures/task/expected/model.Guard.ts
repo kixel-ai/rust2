@@ -5,7 +5,8 @@ import * as Log from "./log.Log.ts";
 
 /** Consumes the box, dropping it on return. */
 export function take$drops_objects_Part(self: Guard): rs.u32 {
-	const _0: rs.u32 = rs.u32WrappingAdd(id$drops_objects_Part(self), 1);
+	const _2: rs.u32 = id$drops_objects_Part(self);
+	const _0: rs.u32 = rs.u32WrappingAdd(_2, 1);
 	self[Symbol.dispose]();
 	return _0;
 }
@@ -45,8 +46,10 @@ export function log(self: Guard): Log.Log {
 /** Log `event` as this guard's. */
 export function note(self: Guard, event: string): void {
 	const arg = self.id;
-	const args3 = [(f: rs.Formatter) => rs.u32Display(arg, f), (f: rs.Formatter) => rs.fmtPad(f, event)];
-	const _5: rs.String = rs.fmtFormat(["g", args3[0], " ", args3[1]]);
+	const _12: rs.Fmt = (f: rs.Formatter) => rs.u32Display(arg, f);
+	const args3 = [_12, (f: rs.Formatter) => rs.fmtPad(f, event)];
+	const _6: rs.String = rs.fmtFormat(["g", args3[0], " ", args3[1]]);
+	const _5: rs.String = _6;
 	Log.note(self.log, _5);
 }
 
@@ -60,12 +63,16 @@ export function finish(self: Guard, event: string): rs.u32 {
 
 /** [`Self::finish`], moved out of its box: freeing the box must not drop it again. */
 export function unbox(self: Guard, event: string): rs.u32 {
-	return finish(self, event);
+	const self2 = { v: self };
+	const _3: Guard = self2.v;
+	return finish(_3, event);
 }
 
 export function drop$ops_Drop(self: Guard): void {
 	const arg = self.id;
-	const _4: rs.String = rs.fmtFormat(["g", (f: rs.Formatter) => rs.u32Display(arg, f), " drop"]);
+	const args3 = [(f: rs.Formatter) => rs.u32Display(arg, f)];
+	const _5: rs.String = rs.fmtFormat(["g", args3[0], " drop"]);
+	const _4: rs.String = _5;
 	Log.note(self.log, _4);
 }
 

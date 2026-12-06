@@ -29,11 +29,13 @@ export function default$Default(): Made {
 }
 
 export function drop$ops_Drop(self: Made): void {
-	((made: rs.RefCell<rs.ByteVec>): undefined => {
+	const _4: (a0: rs.RefCell<rs.ByteVec>) => undefined = (made: rs.RefCell<rs.ByteVec>): undefined => {
 		const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(made);
-		rs.iterExtendBytes(_5.value, rs.iterSlice(Uint8Array.of(120, self._0)), undefined, true);
+		const _6: Uint8Array = Uint8Array.of(120, self._0);
+		rs.iterExtendBytes(_5.value, rs.iterSlice(_6), undefined, true);
 		rs.refMutRelease(_5);
-	})(MADE.get());
+	};
+	_4(MADE.get());
 }
 
 //# sourceMappingURL=maps.Made.ts.map

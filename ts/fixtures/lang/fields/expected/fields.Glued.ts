@@ -6,7 +6,8 @@ export function fmt$fmt_Debug(self: Glued, f: rs.Formatter): rs.Result<undefined
 	const arg = new rs.ByteSlice(self._0Data, self._0Start, self._0Len);
 	const _4: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteSliceView(arg), f, rs.u8Debug);
 	const arg2 = new rs.ByteSlice(self._1Data, self._1Start, self._1Len);
-	return rs.fmtDebugFields(f, "Glued", [_4, (f: rs.Formatter) => rs.fmtList(rs.byteSliceView(arg2), f, rs.u8Debug)]);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteSliceView(arg2), f, rs.u8Debug);
+	return rs.fmtDebugFields(f, "Glued", [_4, _6]);
 }
 
 /** A tuple struct of two slices, one a constant's. */

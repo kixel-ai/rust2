@@ -10,9 +10,12 @@ export interface Noted {
 
 export function fmt$fmt_Display(self: Noted, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const log: rs.ByteVec = new rs.ByteVec();
-	const _7: rs.u8 = note(log, self._0);
+	const _9: rs.u8 = self._0;
+	const _7: rs.u8 = note(log, _9);
 	const _11: boolean = note(log, 1) === self._0;
-	const args3 = [(f: rs.Formatter) => rs.u8Display(_7, f), (f: rs.Formatter) => rs.fmtBool(_11, f), (f: rs.Formatter) => rs.fmtList(rs.byteVecView(log), f, rs.u8Debug)];
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.u8Display(_7, f);
+	const _18: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_11, f);
+	const args3 = [_17, _18, (f: rs.Formatter) => rs.fmtList(rs.byteVecView(log), f, rs.u8Debug)];
 	return rs.fmtWriteFmt(f, [args3[0], " ", args3[1], " ", args3[2]]);
 }
 

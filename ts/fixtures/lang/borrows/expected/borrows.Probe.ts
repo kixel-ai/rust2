@@ -20,15 +20,20 @@ export class Probe {
 }
 
 export function fmt$fmt_Debug(self: Probe, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	const cell: rs.Arc<rs.RefCell<Probe>> = rs.optionUnwrap(rs.weakUpgrade(self._0));
-	const _8: rs.Result<rs.RefCell<Probe>, rs.BorrowError> = rs.refCellTryBorrow(cell.value);
+	const _4: rs.Arc<rs.RefCell<Probe>> | undefined = rs.weakUpgrade(self._0);
+	const cell: rs.Arc<rs.RefCell<Probe>> = rs.optionUnwrap(_4);
+	const _9: rs.RefCell<Probe> = cell.value;
+	const _8: rs.Result<rs.RefCell<Probe>, rs.BorrowError> = rs.refCellTryBorrow(_9);
 	const shared: boolean = _8.ok;
 	drop$Result_cell_Ref_borrows_Probe_cell_BorrowError(_8);
-	const _13: rs.Result<rs.RefCell<Probe>, rs.BorrowMutError> = rs.refCellTryBorrowMut(cell.value);
+	const _14: rs.RefCell<Probe> = cell.value;
+	const _13: rs.Result<rs.RefCell<Probe>, rs.BorrowMutError> = rs.refCellTryBorrowMut(_14);
 	const exclusive: boolean = _13.ok;
 	drop$Result_cell_RefMut_borrows_Probe_cell_BorrowMutError(_13);
 	const _19: boolean = rs.fmtAlternate(f);
-	const args3 = [(f: rs.Formatter) => rs.fmtBool(shared, f), (f: rs.Formatter) => rs.fmtBool(exclusive, f), (f: rs.Formatter) => rs.fmtBool(_19, f)];
+	const _24: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(shared, f);
+	const _25: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(exclusive, f);
+	const args3 = [_24, _25, (f: rs.Formatter) => rs.fmtBool(_19, f)];
 	const _0: rs.Result<undefined, rs.FmtError> = rs.fmtWriteFmt(f, [args3[0], " ", args3[1], " ", args3[2]]);
 	cell[Symbol.dispose]();
 	return _0;

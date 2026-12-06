@@ -8,7 +8,8 @@ export interface Shown {
 }
 
 export function fmt$fmt_Debug(self: Shown, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return self._0(f);
+	const _3: rs.Fmt = self._0;
+	return _3(f);
 }
 
 //# sourceMappingURL=dyns.Shown.ts.map

@@ -13,12 +13,14 @@ export function hash$Hash_hash_DefaultHasher(self: Touchy, state: rs.Hasher): vo
 
 export function eq$cmp_PartialEq(self: Touchy, _2: Touchy): boolean {
 	const arg = self._0;
-	rs.panicFmt(["compared ", (f: rs.Formatter) => rs.u8Display(arg, f)]);
+	const args3 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
+	rs.panicFmt(["compared ", args3[0]]);
 }
 
 export function cmp$cmp_Ord(self: Touchy, _2: Touchy): rs.Ordering {
 	const arg = self._0;
-	rs.panicFmt(["ordered ", (f: rs.Formatter) => rs.u8Display(arg, f)]);
+	const args3 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
+	rs.panicFmt(["ordered ", args3[0]]);
 }
 
 //# sourceMappingURL=keys.Touchy.ts.map

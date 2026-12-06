@@ -318,6 +318,14 @@ test_ffi_exports() {
     "$python" -I ffi/surface/test_surface.py
     just ffi moq-c '' surface --check
 }
+# Windows has no pinned Swift: swift.org ships its toolchain only as an installer, which mise's
+# swift backend can't unpack there (`todo!("install from exe")`), and these need swiftc.
+needs test_ffi:api_swift swiftc
+needs test_ffi:api_swift_protocol swiftc
+needs test_ffi:std_swift_unsafe_bridge swiftc
+needs test_ffi:two_exports_share_std_swift swiftc
+needs test_ffi:shapes::gate::swift swiftc
+needs test_ffi:corpus::runtime_names_swift swiftc
 test_ffi() { just ffi test; }
 test_kla() { just kla test; }
 test_kla_frozen() { "$python" -I sh/frozen.py "$release" kla; }

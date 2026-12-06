@@ -560,7 +560,19 @@ fn bytes_sites(t: &mut Translator<'_, '_>, span: Span) -> Vec<(Key, Expr)> {
 		}
 		let mut props = Vec::new();
 		for &(key, path, nth) in BYTES {
-			let found = fns.get(path).map(|&f| panics(tcx, f, true).into_iter().nth(nth));
+			let found = fns.get(path).map(|&f| {
+				// The reservation overflow checks run with or without debug assertions.
+				let reserve = path == "bytes::BytesMut::reserve_inner";
+				panics(tcx, f, true, |span| {
+					!reserve
+						|| !span.macro_backtrace().any(|expansion| {
+							matches!(expansion.kind, rustc_span::hygiene::ExpnKind::Macro(_, name)
+								if matches!(name.as_str(), "debug_assert" | "debug_assert_eq" | "debug_assert_ne"))
+						})
+				})
+				.into_iter()
+				.nth(nth)
+			});
 			match found {
 				Some(Some(at)) => props.push((Key::Name(key.into()), location(tcx, at))),
 				Some(None) if BYTES_DEBUG.contains(&key) => {}
@@ -589,37 +601,62 @@ fn bytes_sites(t: &mut Translator<'_, '_>, span: Span) -> Vec<(Key, Expr)> {
 /// inlined, in the order of its source, by the macro call each came from: of std's `panic!`,
 /// which `assert!` makes too, and if `tracked`, of a function of its own crate that takes its
 /// caller's location, whose panics are at the call. None without that MIR.
-fn panics(tcx: TyCtxt<'_>, def_id: DefId, tracked: bool) -> Vec<Span> {
-	if !tcx.is_mir_available(def_id) {
-		return Vec::new();
-	}
-	let mir = tcx.optimized_mir(def_id);
-	let mut spans: Vec<Span> = (mir.basic_blocks.iter())
-		.filter_map(|block| {
-			let terminator = block.terminator();
-			let TerminatorKind::Call { func, .. } = &terminator.kind else {
-				return None;
-			};
-			let (callee, _) = func.const_fn_def()?;
-			let panics = [LangItem::PanicFmt, LangItem::Panic, LangItem::PanicDisplay]
+fn panics(tcx: TyCtxt<'_>, def_id: DefId, tracked: bool, include: impl Fn(Span) -> bool) -> Vec<Span> {
+	let mut spans: Vec<_> = own_calls(tcx, def_id)
+		.filter(|&(callee, span)| {
+			include(span)
+				&& ([
+					LangItem::PanicFmt,
+					LangItem::Panic,
+					LangItem::PanicDisplay,
+					LangItem::BeginPanic,
+				]
 				.into_iter()
 				.any(|item| tcx.is_lang_item(callee, item))
-				|| (tracked
-					&& callee.krate == def_id.krate
-					&& tcx
-						.codegen_fn_attrs(callee)
-						.flags
-						.contains(CodegenFnAttrFlags::TRACK_CALLER));
-			let own = (terminator.source_info.scope)
-				.inlined_instance(&mir.source_scopes)
-				.is_none();
-			let span = terminator.source_info.span;
-			(panics && own).then(|| span.ctxt().outer_expn().expansion_cause().unwrap_or(span))
+					|| (library::is_std(tcx, callee)
+						&& tcx.item_name(callee).as_str() == "assert_failed"
+						&& tcx.item_name(tcx.parent(callee)).as_str() == "panicking")
+					|| (tracked
+						&& callee.krate == def_id.krate
+						&& tcx
+							.codegen_fn_attrs(callee)
+							.flags
+							.contains(CodegenFnAttrFlags::TRACK_CALLER)))
 		})
+		.map(|(_, span)| span.ctxt().outer_expn().expansion_cause().unwrap_or(span))
 		.collect();
 	spans.sort_by_key(|span| span.lo());
 	spans.dedup();
 	spans
+}
+
+fn own_calls(tcx: TyCtxt<'_>, def_id: DefId) -> impl Iterator<Item = (DefId, Span)> {
+	tcx.is_mir_available(def_id)
+		.then(|| tcx.optimized_mir(def_id))
+		.into_iter()
+		.flat_map(|mir| {
+			mir.basic_blocks.iter().filter_map(move |block| {
+				let terminator = block.terminator();
+				let TerminatorKind::Call { func, .. } = &terminator.kind else {
+					return None;
+				};
+				let (callee, _) = func.const_fn_def()?;
+				let own = (terminator.source_info.scope)
+					.inlined_instance(&mir.source_scopes)
+					.is_none();
+				own.then_some((callee, terminator.source_info.span))
+			})
+		})
+}
+
+/// The caller location of the sole indexing expression in a dependency's function.
+pub(crate) fn own_index(tcx: TyCtxt<'_>, def_id: DefId) -> Option<Expr> {
+	let mut sites = own_calls(tcx, def_id).filter_map(|(callee, span)| {
+		let tr = tcx.trait_of_assoc(callee)?;
+		tcx.is_lang_item(tr, LangItem::Index).then_some(span)
+	});
+	let at = sites.next()?;
+	sites.next().is_none().then(|| location(tcx, at))
 }
 
 /// Where `def_id`, a dependency's function that takes no caller's location, makes its one
@@ -627,7 +664,7 @@ fn panics(tcx: TyCtxt<'_>, def_id: DefId, tracked: bool) -> Vec<Span> {
 /// named as the native build names it under any `--remap-path-prefix`. `None` without that
 /// MIR, or with other than one such call.
 pub(crate) fn own_panic(tcx: TyCtxt<'_>, def_id: DefId) -> Option<Expr> {
-	match panics(tcx, def_id, false)[..] {
+	match panics(tcx, def_id, false, |_| true)[..] {
 		[span] => Some(location(tcx, span)),
 		_ => None,
 	}

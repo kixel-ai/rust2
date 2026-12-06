@@ -23,15 +23,19 @@ export class Tracked {
 }
 
 export function clone$Clone(self: Tracked): Tracked {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log);
-	rs.iterExtendBytes(_5.value, rs.iterSlice(Uint8Array.of(204, self.id)), undefined, true);
+	const _12: rs.RefCell<rs.ByteVec> = self.log;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_12);
+	const _6: Uint8Array = Uint8Array.of(204, self.id);
+	rs.iterExtendBytes(_5.value, rs.iterSlice(_6), undefined, true);
 	rs.refMutRelease(_5);
 	return new Tracked(self.id, rs.u8Add(self.copies, 1), self.log);
 }
 
 export function drop$ops_Drop(self: Tracked): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log);
-	rs.iterExtendBytes(_5.value, rs.iterSlice(Uint8Array.of(self.id, self.copies)), undefined, true);
+	const _9: rs.RefCell<rs.ByteVec> = self.log;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_9);
+	const _6: Uint8Array = Uint8Array.of(self.id, self.copies);
+	rs.iterExtendBytes(_5.value, rs.iterSlice(_6), undefined, true);
 	rs.refMutRelease(_5);
 }
 

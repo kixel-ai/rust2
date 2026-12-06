@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 use anyhow::{Context, Result, ensure};
 use semver::Version;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
 /// What `cargo-semver-checks` passes rustdoc, so its lints see the items they expect.
@@ -341,24 +341,69 @@ pub fn toolchain(dir: &Path) -> Result<String> {
 	Ok(String::from_utf8(output.stdout)?)
 }
 
+/// The external artifacts named at one public signature position.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Exposure {
+	pub files: BTreeSet<String>,
+	alternate: Option<String>,
+}
+
+/// External artifacts named at each public signature position.
+pub type Exposed = BTreeMap<String, Exposure>;
+
+/// Pair otherwise unmatched positions by their written names if both signatures name them once.
+/// A dependency can move a type to a different defining module while retaining its public path.
+pub fn align(published: &Exposed, current: &mut Exposed) {
+	fn unique(exposed: &Exposed) -> BTreeMap<&str, Option<&str>> {
+		let mut out = BTreeMap::new();
+		for (key, exposure) in exposed {
+			if let Some(alternate) = exposure.alternate.as_deref() {
+				out.entry(alternate)
+					.and_modify(|key| *key = None)
+					.or_insert(Some(key.as_str()));
+			}
+		}
+		out
+	}
+
+	let current_names = unique(current);
+	let mut pairs = Vec::new();
+	for (name, then) in unique(published) {
+		if let Some(then) = then
+			&& let Some(Some(now)) = current_names.get(name)
+			&& !current.contains_key(then)
+			&& !published.contains_key(*now)
+		{
+			pairs.push((then, now.to_string()));
+		}
+	}
+	for (then, now) in pairs {
+		let exposure = current
+			.remove(&now)
+			.expect("each alternate selects one current position");
+		current.insert(then.to_string(), exposure);
+	}
+}
+
 /// The external crates the crate's public API names, by the file name of the artifact rustdoc
 /// read each from (see [`Artifacts`]), for each public item that names them: reachable from its
 /// root through public items, their signatures, fields, variants, trait items, and every
 /// non-blanket impl on them. An item is keyed by its path, or under the item that reached it when
 /// it has none, as a field, an impl (`S::<impl Trait>`), or its items do, and a crate its
 /// signature names by where it names it (`f at sig.inputs.1.1.resolved_path`).
-pub fn exposed(doc: &Value) -> Result<BTreeMap<String, BTreeSet<String>>> {
+pub fn exposed(doc: &Value) -> Result<Exposed> {
 	let index = doc["index"].as_object().context("rustdoc JSON has no index")?;
 	let paths = doc["paths"].as_object().context("rustdoc JSON has no paths")?;
 	let crates = doc["external_crates"]
 		.as_object()
 		.context("rustdoc JSON has no external_crates")?;
 	let root = doc["root"].as_u64().context("rustdoc JSON has no root")?;
+	let names = Names { paths, crates };
 	let mut seen = BTreeSet::new();
 	// Each item to visit, with the key of the item that reached it and where in that item's
 	// signature, if it was named there.
-	let mut stack = vec![(root, String::new(), String::new())];
-	let mut found: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+	let mut stack = vec![(root, String::new(), Position::default())];
+	let mut found = Exposed::new();
 	while let Some((id, from, at)) = stack.pop() {
 		let key = id.to_string();
 		// An item from another crate, named by its path summary or inlined where this crate
@@ -369,8 +414,25 @@ pub fn exposed(doc: &Value) -> Result<BTreeMap<String, BTreeSet<String>>> {
 		};
 		if let Some(krate) = krate.filter(|&k| k != 0) {
 			if let Some(name) = artifact(crates, krate) {
-				let key = if at.is_empty() { from } else { format!("{from} at {at}") };
-				found.entry(key).or_default().insert(name);
+				let alternate = at.alternate.map(|at| format!("{from} at {at}"));
+				let key = if at.exact.is_empty() {
+					from
+				} else {
+					format!("{from} at {}", at.exact)
+				};
+				found
+					.entry(key)
+					.and_modify(|exposure| {
+						if exposure.alternate != alternate {
+							exposure.alternate = None;
+						}
+					})
+					.or_insert_with(|| Exposure {
+						alternate,
+						files: BTreeSet::new(),
+					})
+					.files
+					.insert(name);
 			}
 			continue;
 		}
@@ -423,11 +485,11 @@ pub fn exposed(doc: &Value) -> Result<BTreeMap<String, BTreeSet<String>>> {
 		for child in children {
 			match index.get(&child.to_string()) {
 				Some(c) if !matches!(c["visibility"].as_str(), Some("public" | "default")) => {}
-				_ => stack.push((child, path.clone(), String::new())),
+				_ => stack.push((child, path.clone(), Position::default())),
 			}
 		}
 		let mut named = Vec::new();
-		references(inner, "", &mut named);
+		references(&names, inner, &Position::default(), &mut named);
 		stack.extend(named.into_iter().map(|(id, at)| (id, path.clone(), at)));
 	}
 	Ok(found)
@@ -500,34 +562,61 @@ fn impls(index: &serde_json::Map<String, Value>, list: &Value) -> Vec<u64> {
 		.collect()
 }
 
+struct Names<'a> {
+	paths: &'a Map<String, Value>,
+	crates: &'a Map<String, Value>,
+}
+
+#[derive(Clone, Default)]
+struct Position {
+	exact: String,
+	alternate: Option<String>,
+}
+
+impl Position {
+	fn step(&self, exact: &dyn std::fmt::Display, alternate: Option<&str>) -> Self {
+		let append = |path: &str, step: &dyn std::fmt::Display| {
+			if path.is_empty() {
+				step.to_string()
+			} else {
+				format!("{path}.{step}")
+			}
+		};
+		Self {
+			exact: append(&self.exact, exact),
+			alternate: match alternate {
+				Some(step) => Some(append(self.alternate.as_deref().unwrap_or(&self.exact), &step)),
+				None => self.alternate.as_deref().map(|path| append(path, exact)),
+			},
+		}
+	}
+}
+
 /// Every path this item's own signature names (a type, trait, or bound), with where it names it
 /// (such as `sig.inputs.1.1`), skipping the child lists the walk follows itself.
-fn references(value: &Value, at: &str, out: &mut Vec<(u64, String)>) {
-	let child = |step: &dyn std::fmt::Display| match at {
-		"" => step.to_string(),
-		_ => format!("{at}.{step}"),
-	};
+fn references(names: &Names, value: &Value, at: &Position, out: &mut Vec<(u64, Position)>) {
 	match value {
 		Value::Array(a) => {
 			for (i, v) in a.iter().enumerate() {
-				match unordered(at, v) {
-					Some(key) => references(v, &child(&key), out),
-					None => references(v, &child(&i), out),
-				}
+				let child = match unordered(names, &at.exact, v) {
+					Some(key) => at.step(&key.exact, key.alternate.as_deref()),
+					None => at.step(&i, None),
+				};
+				references(names, v, &child, out);
 			}
 		}
 		Value::Object(o) => {
 			if o.get("path").is_some_and(Value::is_string)
 				&& let Some(id) = o.get("id").and_then(Value::as_u64)
 			{
-				out.push((id, at.to_string()));
+				out.push((id, at.clone()));
 			}
 			for (key, v) in o {
 				if !matches!(
 					key.as_str(),
 					"items" | "impls" | "variants" | "fields" | "implementations"
 				) {
-					references(v, &child(key), out);
+					references(names, v, &at.step(key, None), out);
 				}
 			}
 		}
@@ -536,42 +625,68 @@ fn references(value: &Value, at: &str, out: &mut Vec<(u64, String)>) {
 }
 
 /// The key of an element of a list whose order means nothing, so reordering it moves no
-/// position: a bound by its trait's path and arguments as written, and a `where` predicate by the
+/// position: a bound by its trait's path and normalized arguments, and a `where` predicate by the
 /// generic it bounds.
-fn unordered(at: &str, element: &Value) -> Option<String> {
+fn unordered(names: &Names, at: &str, element: &Value) -> Option<Position> {
 	let path = match at.rsplit('.').next()? {
 		"bounds" | "impl_trait" => &element["trait_bound"]["trait"],
 		"traits" => &element["trait"],
 		"where_predicates" => {
 			return element["bound_predicate"]["type"]["generic"]
 				.as_str()
-				.map(|g| format!("<{g}>"));
+				.map(|g| Position {
+					exact: format!("<{g}>"),
+					alternate: None,
+				});
 		}
 		_ => return None,
 	};
 	let name = path["path"].as_str()?;
-	if path["args"].is_null() {
-		return Some(format!("<{name}>"));
-	}
-	// Ids differ between the two sides' builds, and a module path may be respelled with a
-	// dependency's alias, so the arguments as written keep only each path's last segment.
-	let mut args = path["args"].clone();
-	as_written(&mut args);
-	let hash = Sha256::digest(args.to_string());
-	Some(format!("<{name}#{:02x}{:02x}{:02x}>", hash[0], hash[1], hash[2]))
+	let key = |names| {
+		let mut args = path["args"].clone();
+		normalize_args(names, &mut args);
+		let hash = Sha256::digest(args.to_string());
+		format!("<{name}#{:02x}{:02x}{:02x}>", hash[0], hash[1], hash[2])
+	};
+	Some(if path["args"].is_null() {
+		Position {
+			exact: format!("<{name}>"),
+			alternate: None,
+		}
+	} else {
+		Position {
+			exact: key(Some(names)),
+			alternate: Some(key(None)),
+		}
+	})
 }
 
-fn as_written(value: &mut Value) {
+/// Replace argument paths with their defining crate and module path. Neither item ids nor
+/// the alias used to reach a type are stable across builds.
+fn normalize_args(names: Option<&Names>, value: &mut Value) {
 	match value {
-		Value::Array(a) => a.iter_mut().for_each(as_written),
+		Value::Array(a) => a.iter_mut().for_each(|arg| normalize_args(names, arg)),
 		Value::Object(o) => {
-			o.remove("id");
-			if let Some(Value::String(path)) = o.get_mut("path")
+			let id = o.remove("id");
+			if let Some(path @ Value::String(_)) = o.get_mut("path")
+				&& let Some(names) = names
+				&& let Some(id) = id.and_then(|id| id.as_u64())
+				&& let Some(summary) = names.paths.get(&id.to_string())
+				&& let Some((root, module_path)) = summary["path"].as_array().and_then(|p| p.split_first())
+			{
+				let defining_crate = summary["crate_id"]
+					.as_u64()
+					.and_then(|id| names.crates.get(&id.to_string()))
+					.and_then(|krate| krate.get("name"))
+					.unwrap_or(root);
+				*path = serde_json::json!([defining_crate, module_path]);
+			} else if names.is_none()
+				&& let Some(Value::String(path)) = o.get_mut("path")
 				&& let Some((_, last)) = path.rsplit_once("::")
 			{
 				*path = last.to_string();
 			}
-			o.values_mut().for_each(as_written);
+			o.values_mut().for_each(|arg| normalize_args(names, arg));
 		}
 		_ => {}
 	}
@@ -601,7 +716,11 @@ mod tests {
 				"0": {"crate_id": 0, "path": ["lib"], "kind": "module"},
 				"1": {"crate_id": 0, "path": ["lib", "S"], "kind": "struct"},
 				"40": {"crate_id": 0, "path": ["lib", "Local"], "kind": "struct"},
+				"50": {"crate_id": 0, "path": ["lib", "inbound", "Frame"], "kind": "struct"},
+				"51": {"crate_id": 0, "path": ["lib", "outbound", "Frame"], "kind": "struct"},
 				"100": {"crate_id": 1, "path": ["pubdep", "P"], "kind": "struct"},
+				"110": {"crate_id": 7, "path": ["pubdep", "P"], "kind": "struct"},
+				"111": {"crate_id": 7, "path": ["pubdep", "relocated", "P"], "kind": "struct"},
 				"101": {"crate_id": 2, "path": ["privdep", "Q"], "kind": "struct"},
 				"102": {"crate_id": 3, "path": ["traitdep", "T"], "kind": "trait"},
 				"103": {"crate_id": 4, "path": ["blanket", "B"], "kind": "trait"},
@@ -615,6 +734,7 @@ mod tests {
 				"4": {"name": "blanket", "path": "/t/deps/libblanket-4.rmeta"},
 				"5": {"name": "reexported", "path": "/t/deps/libreexported-5.rmeta"},
 				"6": {"name": "hidden", "path": "/t/deps/libhidden-6.rmeta"},
+				"7": {"name": "pubdep", "path": "/t/deps/libpubdep-7.rmeta"},
 			},
 		})
 	}
@@ -758,7 +878,12 @@ mod tests {
 		.into_iter()
 		.map(|(item, file)| (item.to_string(), BTreeSet::from([file.to_string()])))
 		.collect();
-		assert_eq!(exposed(&doc).unwrap(), expected);
+		let files = exposed(&doc)
+			.unwrap()
+			.into_iter()
+			.map(|(key, exposure)| (key, exposure.files))
+			.collect::<BTreeMap<_, _>>();
+		assert_eq!(expected, files);
 	}
 
 	#[test]
@@ -785,30 +910,54 @@ mod tests {
 		let (a, b) = (bound("traitdep::T", 102), bound("pubdep::P", 100));
 		assert_eq!(encode(vec![a.clone(), b.clone()]), encode(vec![b, a]));
 
-		// Two instantiations of one trait stay apart, each keyed by its arguments as written.
+		// Two instantiations of one trait stay apart even when the arguments share their last name.
 		let handle = |marker: &str, id: u64| {
 			json!({"trait_bound": {"trait": {"path": "Handle", "id": 103, "args": {"angle_bracketed": {"args": [
 				{"type": {"resolved_path": {"path": marker, "id": id, "args": null}}},
 				{"type": {"resolved_path": {"path": "P", "id": 100, "args": null}}},
 			], "constraints": []}}}, "generic_params": [], "modifier": "none"}})
 		};
-		let (dst, src) = (handle("Destination", 50), handle("Source", 51));
+		let (dst, src) = (handle("inbound::Frame", 50), handle("outbound::Frame", 51));
+		let inbound_keys = encode(vec![dst.clone()]);
 		let keys = encode(vec![dst.clone(), src.clone()]);
 		assert_eq!(keys, encode(vec![src, dst]));
 		let pubdep = keys
 			.values()
-			.filter(|files| files.contains("libpubdep-1.rmeta"))
+			.filter(|exposure| exposure.files.contains("libpubdep-1.rmeta"))
 			.count();
 		// Each bound's `P` in the parameter and in both `where` predicates.
 		assert_eq!(pubdep, 6);
-		// An argument respelled through another alias keeps its bound's key.
-		let respelled = |marker: &str, id: u64| {
-			let mut bound = handle(marker, id);
-			bound["trait_bound"]["trait"]["args"]["angle_bracketed"]["args"][1]["type"]["resolved_path"]["path"] =
-				json!("http1::P");
+		// The inbound bound's dependency moves versions and is respelled through an alias.
+		let inbound = |id: u64| {
+			let mut bound = handle("Frame", 50);
+			bound["trait_bound"]["trait"]["args"]["angle_bracketed"]["args"][1]["type"]["resolved_path"] =
+				json!({"path": "alternate::P", "id": id, "args": null});
 			bound
 		};
-		let moved = encode(vec![respelled("Destination", 50), handle("Source", 51)]);
-		assert_eq!(moved.keys().collect::<Vec<_>>(), keys.keys().collect::<Vec<_>>());
+
+		// A type may move to a new defining module under the same public name.
+		let mut relocated = encode(vec![inbound(111)]);
+		assert_ne!(
+			relocated.keys().collect::<Vec<_>>(),
+			inbound_keys.keys().collect::<Vec<_>>()
+		);
+		align(&inbound_keys, &mut relocated);
+		assert_eq!(
+			relocated.keys().collect::<Vec<_>>(),
+			inbound_keys.keys().collect::<Vec<_>>()
+		);
+		let mut ambiguous = encode(vec![inbound(111), handle("outbound::Frame", 51)]);
+		let exact: Vec<_> = ambiguous.keys().cloned().collect();
+		align(&keys, &mut ambiguous);
+		assert_eq!(ambiguous.keys().cloned().collect::<Vec<_>>(), exact);
+
+		let moved = encode(vec![inbound(110), handle("outbound::Frame", 51)]);
+		let mut expected = keys;
+		for (position, exposure) in &mut expected {
+			if exposure.files.contains("libpubdep-1.rmeta") && inbound_keys.contains_key(position) {
+				exposure.files = BTreeSet::from(["libpubdep-7.rmeta".into()]);
+			}
+		}
+		assert_eq!(moved, expected);
 	}
 }

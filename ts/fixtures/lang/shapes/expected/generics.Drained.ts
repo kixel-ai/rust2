@@ -41,7 +41,8 @@ export function new$generics_Flags(first: boolean, items: rs.Slice<boolean>): Dr
 }
 
 export function next$array1_Option_u8(self: Drained<Array<rs.u8 | undefined>, rs.u8 | undefined>): rs.u8 | undefined | rs.None {
-	const _3: rs.u8 | undefined | rs.Done = (self.iter as rs.Iter<rs.u8 | undefined>).next();
+	const _4: rs.u8 | undefined | rs.Done = (self.iter as rs.Iter<rs.u8 | undefined>).next();
+	const _3: rs.u8 | undefined | rs.Done = _4;
 	if (_3 !== rs.DONE) {
 		const item: rs.u8 | undefined = _3;
 		self.last = item;
@@ -51,7 +52,8 @@ export function next$array1_Option_u8(self: Drained<Array<rs.u8 | undefined>, rs
 }
 
 export function next$array2_u16(self: Drained<rs.u16[], rs.u16>): rs.u16 | undefined {
-	const _3: rs.u16 | rs.Done = (self.iter as rs.Iter<rs.u16>).next();
+	const _4: rs.u16 | rs.Done = (self.iter as rs.Iter<rs.u16>).next();
+	const _3: rs.u16 | rs.Done = _4;
 	if (_3 !== rs.DONE) {
 		const item: rs.u16 = _3;
 		self.last = item;
@@ -61,7 +63,9 @@ export function next$array2_u16(self: Drained<rs.u16[], rs.u16>): rs.u16 | undef
 }
 
 export function next$array3_unit(self: Drained<undefined[], undefined>): undefined | rs.None {
-	if ((self.iter as rs.Iter<undefined>).next() !== rs.DONE) {
+	const _4: undefined | rs.Done = (self.iter as rs.Iter<undefined>).next();
+	const _3: undefined | rs.Done = _4;
+	if (_3 !== rs.DONE) {
 		self.last = undefined;
 		return undefined;
 	}
@@ -69,7 +73,8 @@ export function next$array3_unit(self: Drained<undefined[], undefined>): undefin
 }
 
 export function next$array4_u8(self: Drained<Uint8Array, rs.u8>): rs.u8 | undefined {
-	const _3: rs.u8 | rs.Done = (self.iter as rs.Iter<rs.u8>).next();
+	const _4: rs.u8 | rs.Done = (self.iter as rs.Iter<rs.u8>).next();
+	const _3: rs.u8 | rs.Done = _4;
 	if (_3 !== rs.DONE) {
 		const item: rs.u8 = _3;
 		self.last = item;
@@ -79,7 +84,8 @@ export function next$array4_u8(self: Drained<Uint8Array, rs.u8>): rs.u8 | undefi
 }
 
 export function next$generics_Flags(self: Drained<Flags.Flags, boolean>): boolean | undefined {
-	const _3: boolean | rs.Done = (self.iter as rs.Iter<boolean>).next();
+	const _4: boolean | rs.Done = (self.iter as rs.Iter<boolean>).next();
+	const _3: boolean | rs.Done = _4;
 	if (_3 !== rs.DONE) {
 		const item: boolean = _3;
 		self.last = item;

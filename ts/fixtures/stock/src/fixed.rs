@@ -1,6 +1,5 @@
-//! arrayvec's `ArrayString`, which translates from its source: text pushed into a fixed
-//! buffer of bytes through `str::as_ptr` and `ptr::copy_nonoverlapping`, and read back
-//! through `slice::from_raw_parts`, as moq-net's `Path::concat` joins a long path.
+//! arrayvec's `ArrayString` mapped to checked, fixed-capacity UTF-8 string storage,
+//! as moq-net's `Path::concat` uses to join a path.
 
 use arrayvec::ArrayString;
 
@@ -40,4 +39,22 @@ pub fn strings(data: &[u8], out: &mut Vec<u8>) {
 		out.extend([s.len() as u8, s.remaining_capacity() as u8, u8::from(s.is_full())]);
 	}
 	out.extend_from_slice(s.as_bytes());
+}
+
+/// Copies of the inline buffer accept independent edits, even when their UTF-8 widths differ.
+pub fn copies(data: &[u8], out: &mut Vec<u8>) {
+	let mut original = ArrayString::<12>::new();
+	for &b in data.iter().take(2) {
+		original.try_push(CHARS[usize::from(b) % CHARS.len()]).unwrap();
+	}
+	let mut copy = original;
+	original.push('é');
+	copy.push_str("😀");
+	out.push(u8::from(std::fmt::Write::write_char(&mut original, 'a').is_ok()));
+	out.push(u8::from(std::fmt::Write::write_str(&mut copy, "b").is_ok()));
+	out.push(original.len() as u8);
+	out.extend_from_slice(original.as_bytes());
+	out.extend_from_slice(copy.as_bytes());
+	out.extend_from_slice(format!("{original}|{copy:?}").as_bytes());
+	out.push(u8::from(original == copy));
 }

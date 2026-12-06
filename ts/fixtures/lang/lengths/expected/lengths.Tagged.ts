@@ -15,7 +15,8 @@ export class Tagged<T> {
 
 export function put$lengths_Put_u32(self: Tagged<rs.u32>, out: rs.ByteVec): void {
 	lengths_put$lengths_Put_u32(self._0, out);
-	rs.byteVecPush(out, self._1);
+	const _6: rs.u8 = self._1;
+	rs.byteVecPush(out, _6);
 }
 
 //# sourceMappingURL=lengths.Tagged.ts.map

@@ -18,7 +18,9 @@ export class Logged {
 }
 
 export function next$iter_Iterator(self: Logged): rs.u8 | rs.Done {
-	const _2: rs.u8 | undefined = rs.u8CheckedSub(self.left, 1);
+	const _4: rs.u8 = self.left;
+	const _3: rs.u8 | undefined = rs.u8CheckedSub(_4, 1);
+	const _2: rs.u8 | undefined = _3;
 	if (_2 !== undefined) {
 		self.left = _2;
 		return rs.u8Add(self.left, 64);
@@ -27,8 +29,10 @@ export function next$iter_Iterator(self: Logged): rs.u8 | rs.Done {
 }
 
 export function drop$ops_Drop(self: Logged): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log);
-	rs.byteVecPush(_5.value, 128 | self.left);
+	const _8: rs.RefCell<rs.ByteVec> = self.log;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8);
+	const _6: rs.u8 = 128 | self.left;
+	rs.byteVecPush(_5.value, _6);
 	rs.refMutRelease(_5);
 }
 

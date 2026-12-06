@@ -7,7 +7,8 @@ import { thenSome$0quywni } from "./core/bool.ts";
 export type Phase = "Three" | "Two" | "One" | "Done";
 
 export function of(b: rs.u8): Phase {
-	const _7: rs.usize = rs.u8Rem(b, 4) as rs.usize;
+	const _8: rs.u8 = rs.u8Rem(b, 4);
+	const _7: rs.usize = _8 as rs.usize;
 	if (!(_7 < 4)) {
 		rs.panic("index out of bounds: the len is " + 4 + " but the index is " + _7);
 	}
@@ -29,7 +30,8 @@ export function left(self: Phase): rs.u8 {
 
 export function next$iter_Iterator(self: rs.Place<Phase>): rs.u8 | rs.Done {
 	let _4!: Phase;
-	const left_: rs.u8 = left(self.v);
+	const _3: Phase = self.v;
+	const left_: rs.u8 = left(_3);
 	if (self.v === "Three") {
 		_4 = "Two" as Phase;
 	} else if (self.v === "Two") {
@@ -42,19 +44,25 @@ export function next$iter_Iterator(self: rs.Place<Phase>): rs.u8 | rs.Done {
 }
 
 export function sizeHint$iter_Iterator(self: Phase): [rs.usize, rs.usize | undefined] {
-	const left_: rs.usize = left(self) as rs.usize;
+	const _4: Phase = self;
+	const _3: rs.u8 = left(_4);
+	const left_: rs.usize = _3 as rs.usize;
 	return [left_, left_] as [rs.usize, rs.usize | undefined];
 }
 
 export function count$iter_Iterator(self: Phase): rs.usize {
-	return rs.usizeAdd(left(self) as rs.usize, 10);
+	const _3: rs.u8 = left(self);
+	return rs.usizeAdd(_3 as rs.usize, 10);
 }
 
 /** From the back, it counts up, ending where the front would. */
 export function nextBack$iter_DoubleEndedIterator(self: rs.Place<Phase>): rs.u8 | undefined {
-	const left_: rs.u8 = left(self.v);
-	self.v = of(rs.u8Add(rs.u8Sub(4, rs.min(left_, 3)), 1));
-	return thenSome$0quywni(left_ !== 0, rs.u8Sub(4, left_));
+	const _3: Phase = self.v;
+	const left_: rs.u8 = left(_3);
+	const _5: rs.u8 = rs.u8Add(rs.u8Sub(4, rs.min(left_, 3)), 1);
+	self.v = of(_5);
+	const _11: rs.u8 = rs.u8Sub(4, left_);
+	return thenSome$0quywni(left_ !== 0, _11);
 }
 
 //# sourceMappingURL=iters.Phase.ts.map

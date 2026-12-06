@@ -9,8 +9,11 @@ export interface Gauge {
 
 export function fmt$fmt_Debug(self: Gauge, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const _5: rs.DebugTuple = rs.fmtDebugTuple(f, "Gauge");
-	const _9: rs.u8 = self._0.v;
-	return rs.debugTupleFinish(rs.debugTupleField(_5, (f: rs.Formatter) => rs.u8Debug(_9, f)));
+	const _10: rs.Cell<rs.u8> = self._0;
+	const _9: rs.u8 = _10.v;
+	const _7: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_9, f);
+	const _3: rs.DebugTuple = rs.debugTupleField(_5, _7);
+	return rs.debugTupleFinish(_3);
 }
 
 //# sourceMappingURL=fmt.Gauge.ts.map

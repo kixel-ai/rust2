@@ -316,7 +316,7 @@ fn item<'tcx>(t: &Translator<'_, 'tcx>, ty: Ty<'tcx>) -> Option<(Option<Ty<'tcx>
 		Ok(Some(Instance {
 			def: ty::InstanceKind::Item(did),
 			..
-		})) if library::is_std(tcx, did) => {
+		})) if library::is_std(tcx, did) || tcx.crate_name(did.krate).as_str() == "hashlink" => {
 			let sig = tcx.fn_sig(did).instantiate_identity().skip_norm_wip();
 			let sig = tcx.instantiate_bound_regions_with_erased(sig);
 			option_of(t, normalize(tcx, TypingEnv::post_analysis(tcx, did), sig.output()))

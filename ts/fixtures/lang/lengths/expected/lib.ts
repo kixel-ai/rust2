@@ -6,6 +6,22 @@ import type * as Loud from "./lengths.Loud.ts";
 import * as Row from "./lengths.Row.ts";
 import * as Tagged from "./lengths.Tagged.ts";
 
+export function copy$Option_array0_u8(v: Uint8Array | undefined): Uint8Array | undefined {
+	return v === undefined ? v : copy$array_u8(v);
+}
+
+export function copy$Option_array17_u8(v: Uint8Array | undefined): Uint8Array | undefined {
+	return v === undefined ? v : copy$array_u8(v);
+}
+
+export function copy$Option_array1_u8(v: Uint8Array | undefined): Uint8Array | undefined {
+	return v === undefined ? v : copy$array_u8(v);
+}
+
+export function copy$Option_array3_u8(v: Uint8Array | undefined): Uint8Array | undefined {
+	return v === undefined ? v : copy$array_u8(v);
+}
+
 export function copy$Option_lengths_Tagged_array0_u32(v: Tagged.Tagged<rs.u32[]> | undefined): Tagged.Tagged<rs.u32[]> | undefined {
 	return v === undefined ? v : copy$lengths_Tagged_array0_u32(v);
 }
@@ -38,6 +54,10 @@ export function copy$Option_lengths_Tagged_array3_u8(v: Tagged.Tagged<Uint8Array
 	return v === undefined ? v : copy$lengths_Tagged_array3_u8(v);
 }
 
+export function copy$Option_lengths_Tagged_u32(v: Tagged.Tagged<rs.u32> | undefined): Tagged.Tagged<rs.u32> | undefined {
+	return v === undefined ? v : copy$lengths_Tagged_u32(v);
+}
+
 export function copy$array_array0_u8(v: Uint8Array[]): Uint8Array[] {
 	return v.map(copy$array_u8);
 }
@@ -63,7 +83,11 @@ export function copy$array_lengths_Row_u8(v: Row.Row<rs.u8>[]): Row.Row<rs.u8>[]
 }
 
 export function copy$array_lengths_Tagged_u32(v: Tagged.Tagged<rs.u32>[]): Tagged.Tagged<rs.u32>[] {
-	return v.slice();
+	return v.map(copy$lengths_Tagged_u32);
+}
+
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
 }
 
 export function copy$array_u32(v: rs.u32[]): rs.u32[] {
@@ -74,8 +98,12 @@ export function copy$array_u8(v: Uint8Array): Uint8Array {
 	return v.slice();
 }
 
+export function copy$lengths_Loud(v: Loud.Loud): Loud.Loud {
+	return { _0: v._0 };
+}
+
 export function copy$lengths_Row_lengths_Loud(v: Row.Row<Loud.Loud>): Row.Row<Loud.Loud> {
-	return new Row.Row(v._0, copy$tuple2_u8_u8(v._1));
+	return new Row.Row(copy$lengths_Loud(v._0), copy$tuple2_u8_u8(v._1));
 }
 
 export function copy$lengths_Row_u8(v: Row.Row<rs.u8>): Row.Row<rs.u8> {
@@ -114,6 +142,10 @@ export function copy$lengths_Tagged_array3_u8(v: Tagged.Tagged<Uint8Array>): Tag
 	return new Tagged.Tagged(copy$array_u8(v._0), v._1);
 }
 
+export function copy$lengths_Tagged_u32(v: Tagged.Tagged<rs.u32>): Tagged.Tagged<rs.u32> {
+	return new Tagged.Tagged(v._0, v._1);
+}
+
 export function copy$mem_MaybeUninit_array_array0_u8(v: Uint8Array[]): Uint8Array[] {
 	if (v === undefined) {
 		return v;
@@ -146,7 +178,7 @@ export function copy$mem_MaybeUninit_array_lengths_Tagged_u32(v: Tagged.Tagged<r
 	if (v === undefined) {
 		return v;
 	}
-	return v.slice();
+	return v.map(copy$mem_MaybeUninit_lengths_Tagged_u32);
 }
 
 export function copy$mem_MaybeUninit_array_u32(v: rs.u32[]): rs.u32[] {
@@ -161,6 +193,13 @@ export function copy$mem_MaybeUninit_array_u8(v: Uint8Array): Uint8Array {
 		return v;
 	}
 	return v.slice();
+}
+
+export function copy$mem_MaybeUninit_lengths_Tagged_u32(v: Tagged.Tagged<rs.u32>): Tagged.Tagged<rs.u32> {
+	if (v === undefined) {
+		return v;
+	}
+	return new Tagged.Tagged(v._0, v._1);
 }
 
 export function copy$mem_MaybeUninit_tuple2_array0_array0_u8_tuple2_u8_u8(v: [Uint8Array[], [rs.u8, rs.u8]]): [Uint8Array[], [rs.u8, rs.u8]] {
@@ -282,6 +321,10 @@ export function copy$mem_MaybeUninit_tuple2_u8_u8(v: [rs.u8, rs.u8]): [rs.u8, rs
 	return [v[0], v[1]];
 }
 
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
+}
+
 export function copy$tuple2_u8_u8(v: [rs.u8, rs.u8]): [rs.u8, rs.u8] {
 	return [v[0], v[1]];
 }
@@ -291,7 +334,7 @@ export function copy$tuple2_u8_u8(v: [rs.u8, rs.u8]): [rs.u8, rs.u8] {
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["lengths::lengths", lengths as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["lengths::lengths", lengths as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

@@ -1299,9 +1299,12 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 			.arg(krate.dir.join("Cargo.toml"))
 			.arg("--out")
 			.arg(&out)
-			// One binding for the host and the target the web binding serves, as the api
-			// fixture's.
-			.args(["--target", super::host(), "--target", super::WEB])
+			// One binding for the targets the api fixture's serves.
+			.args(
+				super::binding_targets()
+					.into_iter()
+					.flat_map(|target| ["--target", target]),
+			)
 			.env("CARGO_TARGET_DIR", krate.dir.join("build")),
 		&krate.dir,
 		&out,
@@ -3048,7 +3051,7 @@ fn round_trip(built: &Built, language: &str) {
 			};
 			step.run(
 				// The nightly's binding is past what kotlinc's default heap of 512 MB compiles.
-				Command::new("kotlinc")
+				super::kotlin_tool("kotlinc")
 					.args(["-J-Xmx4g", "-Werror", "-cp"])
 					.arg(&jar)
 					.arg(&generated)
@@ -3060,7 +3063,7 @@ fn round_trip(built: &Built, language: &str) {
 			let mut classpath = classes.into_os_string();
 			classpath.push(if cfg!(windows) { ";" } else { ":" });
 			classpath.push(super::coroutines());
-			run(Command::new("kotlin")
+			run(super::kotlin_run()
 				.arg(format!("-Djava.library.path={}", built.lib.display()))
 				.arg("-cp")
 				.arg(&classpath)
@@ -3115,7 +3118,8 @@ fn round_trip(built: &Built, language: &str) {
 			let module = dir.join("module");
 			let export = module.join("export");
 			step::mirror(&built.out.join("go"), &export);
-			super::go_library(&built.staticlib(), &export);
+			let lib = super::go_staticlib(&built.out, &built.krate.dir.join("glue-go"), &name, built.staticlib());
+			super::go_library(&lib, &export);
 			let source = std::fs::read_to_string(export.join(&name).join(format!("{name}.go"))).unwrap();
 			let rt = std::fs::read_to_string(export.join("rt").join("types.go")).unwrap_or_default();
 			step::write(&module.join("main.go"), go(built, calls, &source, &rt));
@@ -3130,7 +3134,7 @@ fn round_trip(built: &Built, language: &str) {
 			);
 			let step = Step {
 				stamp: &step::stamp(&exe),
-				reads: &[&module, &built.staticlib()],
+				reads: &[&module, &lib],
 				writes: &[&exe],
 			};
 			step.run(
@@ -3156,12 +3160,13 @@ fn round_trip(built: &Built, language: &str) {
 			step::write(&main, csharp(built, calls));
 			let binding = built.out.join("csharp").join(format!("{name}.cs"));
 			// As Unity's code, on CoreCLR: its callbacks delegates and its arithmetic checked.
-			let unity = dir.join("net-unity").join("shapes.dll");
+			// Not the native library's name, `shapes.dll` on Windows, which .NET would find first.
+			let unity = dir.join("net-unity").join("test.dll");
 			let stubs = manifest_dir().join("tests/unity.cs");
 			super::csc(super::Dotnet::NetUnity, &unity, &[&binding, &main, &stubs]);
 			let ran = run(&mut super::dotnet_run(&unity, &[], &built.lib));
 			built.check("C# as Unity's", &expected, &ran);
-			let net = dir.join("net").join("shapes.dll");
+			let net = dir.join("net").join("test.dll");
 			super::csc(super::Dotnet::Net, &net, &[&binding, &main]);
 			run(&mut super::dotnet_run(&net, &[], &built.lib))
 		}

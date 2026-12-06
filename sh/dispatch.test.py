@@ -439,6 +439,11 @@ class LaneTests(unittest.TestCase):
         self.bin = self.repo / "bin"
         self.host("Linux x86_64")
         self.env["PATH"] = f"{self.bin}{os.pathsep}{self.env['PATH']}"
+        # The commands ffi's tests need, met whatever the host lacks, so only what a test
+        # declares is refused.
+        for line in DISPATCH.read_text().splitlines():
+            if line.startswith("needs test_ffi:") and not line.split()[2].startswith("'host="):
+                self.write(f"bin/{line.split()[2]}", "#!/usr/bin/env bash\n")
 
     def write(self, path, body):
         file = self.repo / path

@@ -10,14 +10,14 @@ export interface Ops {
 }
 
 export function byte(self: Ops): rs.u8 {
-	const _6Data: Uint8Array = self._0Data;
-	const _6Start: number = self._0Start;
-	const _6Len: number = self._0Len;
-	if (_6Len !== 0) {
-		const b: rs.u8 = _6Data[_6Start];
-		self._0Data = _6Data;
-		self._0Start = _6Start + 1;
-		self._0Len = _6Len - 1;
+	const _6: rs.ByteSlice = new rs.ByteSlice(self._0Data, self._0Start, self._0Len);
+	const _4: [rs.u8, rs.ByteSlice] | undefined = rs.byteSliceSplitFirst(_6);
+	if (_4 !== undefined) {
+		const b: rs.u8 = _4[0];
+		const slice = _4[1];
+		self._0Data = slice.data;
+		self._0Start = slice.start;
+		self._0Len = slice.length;
 		return b;
 	}
 	return 0;

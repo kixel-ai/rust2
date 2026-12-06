@@ -8,12 +8,14 @@ export interface Flag {
 }
 
 export function wake$task_Wake(self: rs.Arc<Flag>): void {
-	rs.atomicStore(self.value._0, true, 0);
+	const _4: Flag = self.value;
+	rs.atomicStore(_4._0, true, 0);
 	self[Symbol.dispose]();
 }
 
 export function wakeByRef$task_Wake(self: rs.Arc<Flag>): void {
-	rs.atomicStore(self.value._0, true, 0);
+	const _4: Flag = self.value;
+	rs.atomicStore(_4._0, true, 0);
 }
 
 //# sourceMappingURL=exec.Flag.ts.map

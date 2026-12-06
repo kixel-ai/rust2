@@ -10,16 +10,24 @@ export interface Intersection<T, _L, _R> {
 }
 
 export function new$ops_Range_u64_rangemap_set_Iter_u64_rangemap_set_Iter_u64(left: set_Iter.Iter<rs.u64>, right: set_Iter.Iter<rs.u64>): Intersection<rs.Range<rs.u64>, set_Iter.Iter<rs.u64>, set_Iter.Iter<rs.u64>> {
-	return { left: rs.iterPeekable(rs.iterFrom(left, set_Iter.next$iter_Iterator_u64, undefined, { hint: set_Iter.sizeHint$iter_Iterator_u64, back: (it: set_Iter.Iter<rs.u64>) => rs.iterFromOption(set_Iter.nextBack$iter_DoubleEndedIterator_u64(it)) })) as rs.Peekable<rs.Ptr<rs.Range<rs.u64>>>, right: rs.iterPeekable(rs.iterFrom(right, set_Iter.next$iter_Iterator_u64, undefined, { hint: set_Iter.sizeHint$iter_Iterator_u64, back: (it: set_Iter.Iter<rs.u64>) => rs.iterFromOption(set_Iter.nextBack$iter_DoubleEndedIterator_u64(it)) })) as rs.Peekable<rs.Ptr<rs.Range<rs.u64>>> };
+	const _3: rs.Peekable<rs.Range<rs.u64>> = rs.iterPeekable(rs.iterFrom(left, set_Iter.next$iter_Iterator_u64, undefined, { hint: set_Iter.sizeHint$iter_Iterator_u64, back: (it: set_Iter.Iter<rs.u64>) => rs.iterFromOption(set_Iter.nextBack$iter_DoubleEndedIterator_u64(it)) }));
+	return { left: _3 as rs.Peekable<rs.Ptr<rs.Range<rs.u64>>>, right: rs.iterPeekable(rs.iterFrom(right, set_Iter.next$iter_Iterator_u64, undefined, { hint: set_Iter.sizeHint$iter_Iterator_u64, back: (it: set_Iter.Iter<rs.u64>) => rs.iterFromOption(set_Iter.nextBack$iter_DoubleEndedIterator_u64(it)) })) as rs.Peekable<rs.Ptr<rs.Range<rs.u64>>> };
 }
 
 export function next$iter_Iterator_ops_Range_u64_rangemap_set_Iter_u64_rangemap_set_Iter_u64(self: Intersection<rs.Range<rs.u64>, set_Iter.Iter<rs.u64>, set_Iter.Iter<rs.u64>>): rs.Range<rs.u64> | rs.Done {
 	while (true) {
-		const _4: [rs.Range<rs.u64> | undefined, rs.Range<rs.u64> | undefined] = [rs.peekablePeek(self.left as rs.Peekable<rs.Range<rs.u64>>), rs.peekablePeek(self.right as rs.Peekable<rs.Range<rs.u64>>)];
-		if (_4[0] !== undefined) {
-			if (_4[1] !== undefined) {
-				const intersection: rs.Range<rs.u64> | undefined = intersect$rangemap_operations_RangeIntersect_ops_Range_u64(_4[0], _4[1]);
-				if (!(orderEnd$rangemap_operations_RangeOrder_ops_Range_u64(_4[0], _4[1]) < 0)) {
+		const _5: rs.Range<rs.u64> | undefined = rs.peekablePeek(self.left as rs.Peekable<rs.Range<rs.u64>>);
+		const _4: [rs.Range<rs.u64> | undefined, rs.Range<rs.u64> | undefined] = [_5, rs.peekablePeek(self.right as rs.Peekable<rs.Range<rs.u64>>)];
+		if (_5 !== undefined) {
+			const scrutinee = _4[1];
+			if (scrutinee !== undefined) {
+				const _20: rs.Range<rs.u64> = _5;
+				const _21: rs.Range<rs.u64> = _4[1] as rs.Range<rs.u64>;
+				const intersection: rs.Range<rs.u64> | undefined = intersect$rangemap_operations_RangeIntersect_ops_Range_u64(_20, _21);
+				const _22: rs.Range<rs.u64> = _5;
+				const _23: rs.Range<rs.u64> = _4[1] as rs.Range<rs.u64>;
+				const _13: rs.Ordering = orderEnd$rangemap_operations_RangeOrder_ops_Range_u64(_22, _23);
+				if (!(_13 < 0)) {
 					(self.right as rs.Peekable<rs.Range<rs.u64>>).next();
 				} else {
 					(self.left as rs.Peekable<rs.Range<rs.u64>>).next();
