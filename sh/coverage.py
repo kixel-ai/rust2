@@ -246,7 +246,8 @@ def holes(module, paths, root, select):
 
 def main():
     modules = sys.argv[1:]
-    if not modules or any(m.startswith("-") for m in modules):
+    # A module's name also names the directory its failed traces are kept in.
+    if not modules or not all(re.fullmatch(r"[a-z]+", m) for m in modules):
         raise SystemExit(__doc__.split("\n\n")[1])
     if "lean" in modules:
         raise SystemExit("only lean's own diff selects it, by design")

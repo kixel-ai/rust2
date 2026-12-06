@@ -560,17 +560,22 @@
             release = rust2-release;
             # Built only when a recipe running on it asks: it compiles from source.
             inherit hermes;
+          }
+          // pkgs.lib.optionalAttrs pkgs.stdenv.isLinux {
             # sh/coverage.py's tracer. strace 7.3 takes a tracee that left its signal-delivery-stop,
             # as one whose thread called exit_group does, for a group-stop, and aborts the trace
-            # when the PTRACE_LISTEN that follows fails; drop the patch once a release holds it.
+            # when the PTRACE_LISTEN that follows fails. The fix is on strace's master, so the
+            # first release after 7.3 holds it.
             strace = pkgs.strace.overrideAttrs (old: {
-              patches = (old.patches or [ ]) ++ [
-                (pkgs.fetchpatch {
-                  url = "https://github.com/strace/strace/commit/3a4f0c7c3969ec6e25e729ed6b36a0391764a375.patch";
-                  includes = [ "src/strace.c" ];
-                  hash = "sha256-M++KfCz3XC5U74X8PASzL2vYU57TDXZNbfp5fBw3bRA=";
-                })
-              ];
+              patches =
+                (old.patches or [ ])
+                ++ pkgs.lib.optional (pkgs.lib.versionOlder old.version "7.4") (
+                  pkgs.fetchpatch {
+                    url = "https://github.com/strace/strace/commit/3a4f0c7c3969ec6e25e729ed6b36a0391764a375.patch";
+                    includes = [ "src/strace.c" ];
+                    hash = "sha256-M++KfCz3XC5U74X8PASzL2vYU57TDXZNbfp5fBw3bRA=";
+                  }
+                );
             });
           };
           # `just bench` enters this shell; the nightly toolchain stays off PATH
