@@ -11,10 +11,10 @@ name: rust2-std
 # workflow in the `release` environment, which only main may deploy to, as the trusted
 # publisher, so no token is stored; Maven Central, which has no trusted publishing, takes the
 # environment's Portal token and signing key. ffi/release/std.py refuses a version crates.io holds with
-# other contents, and a change to abi.txt within an ABI number crates.io holds; `just ci` runs it
-# too, so main never holds such a version, and `package.py std --check` refuses a change to a
-# package's files under a version its registry, or its tag, already holds. A package job skips
-# a version already published. If publishing fails, re-run the failed jobs. `@rust2/std`, which the exporter compiles, builds in a job apart from the one holding
+# other contents, and a change to abi.txt within an ABI number crates.io holds. `just ci` freezes
+# every version the release branch holds, from git alone (sh/frozen.py for the crate, `std.py
+# --release` for abi.txt, and `package.py std --check --release` for each package), so a change
+# under one needs a new version. A package job skips a version already published. If publishing fails, re-run the failed jobs. `@rust2/std`, which the exporter compiles, builds in a job apart from the one holding
 # the release identity, so no build script or proc macro can mint it.
 on:
   workflow_dispatch:
@@ -135,8 +135,8 @@ jobs:
             echo "pub.dev hosts rust2_std $version"
             exit 0
           fi
-          # A tag an earlier run left holds the same package: `package.py std --check` keeps a
-          # version's files.
+          # A tag an earlier run left holds the same package, as `just ci` freezes a version's
+          # files once the release branch holds it.
           if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2>&1; then
             gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" > /dev/null
           fi

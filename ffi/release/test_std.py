@@ -89,20 +89,26 @@ class Check(unittest.TestCase):
         self.write("0.2.0", abi=b"abi 2\n")
         self.assertEqual(std.check(), "new")
 
-    def test_unreleased_version_may_change_past_the_bases(self):
-        # Main accumulates changes under a version, and an ABI, crates.io lacks until a release.
-        self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
-        std.version_at = lambda ref: "0.2.0"
-        self.write("0.2.0", abi=b"abi 2\nchanged\n", lib=b"// changed\n")
-        self.assertEqual(std.check("main"), "new")
-        # Released, the version and its ABI's abi.txt are fixed.
-        self.crates["0.2.0"] = crate("0.2.0", self.write("0.2.0", abi=b"abi 2\n"))
-        self.write("0.2.0", abi=b"abi 2\n", lib=b"// changed again\n")
-        with self.assertRaisesRegex(SystemExit, r"other contents \(lib\.rs\)"):
-            std.check("main")
+    def release(self, version, abi=b"abi 2\n"):
+        """Stub git ref `release` holding `version` with `abi`, or holding no crate if None."""
+        files = {"Cargo.toml": MANIFEST.format(version).encode(), "abi.txt": abi} if version else {}
+        std.at = lambda ref, name: files.get(name) if ref == "release" else self.fail(ref)
+
+    def test_release_freezes_abi_within_its_number(self):
+        # main changes an ABI release holds only through a new minor version.
+        self.release("0.2.0")
+        self.write("0.2.1", abi=b"abi 2\n", lib=b"// changed\n")
+        std.frozen("release")
         self.write("0.2.1", abi=b"abi 2\nchanged\n")
-        with self.assertRaisesRegex(SystemExit, r"changes abi\.txt from 0\.2\.0's.*bump ABI"):
-            std.check("main")
+        with self.assertRaisesRegex(SystemExit, r"changes abi.txt from 0.2.0's, which release holds within ABI 2"):
+            std.frozen("release")
+        self.write("0.3.0", abi=b"abi 3\n")
+        std.frozen("release")
+
+    def test_release_without_the_crate_freezes_nothing(self):
+        self.release(None)
+        self.write("0.2.0", abi=b"abi 2\nchanged\n")
+        std.frozen("release")
 
     def test_version_is_canonical_with_u64_components(self):
         for version in ("1.0.0", "0.1", "0.1.0.0", "0.01.0", "0.1.00", "0.-1.0", "0.1.+1",
@@ -113,14 +119,6 @@ class Check(unittest.TestCase):
                     std.check()
         self.write(f"0.{2**64 - 1}.{2**64 - 1}")
         self.assertEqual(std.check(), "new")
-
-    def test_version_must_not_regress_from_base(self):
-        std.version_at = lambda ref: "0.10.10"
-        for version in ("0.9.20", "0.10.2"):
-            with self.subTest(version=version):
-                self.write(version)
-                with self.assertRaisesRegex(SystemExit, "older than 0.10.10 at main"):
-                    std.check("main")
 
     def test_version_must_not_regress_from_newest_on_abi_line(self):
         for version in ("0.1.10", "0.1.2", "0.2.0"):

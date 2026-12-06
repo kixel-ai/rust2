@@ -17,7 +17,7 @@ for an unreleased change under a released version.
 - `bindings.yml`'s facts job, on a tagged build, fails unless the pinned rust2 commit is on
   `release`'s first-parent history (a promotion or backport commit, not any `main` commit a
   promotion merged in), before any build. With
-  [the freeze](/quest/m1/release-branch/freeze.md), a `release` commit's std versions match what
+  [the freeze](/CONTRIBUTING.md#releases), a `release` commit's std versions match what
   `release` publishes, and `--published` keeps checking that the release has run.
 - `ffi/release/README.md`'s Adopting it runs `package.py init` from a checkout of `release`, and
   says to move a pin forward to a newer `release` commit. `init` itself still pins any commit, for
@@ -28,7 +28,3 @@ for an unreleased change under a released version.
   older builder, which lacks the check, can't be tagged either.
 - Cover a tagged build pinned to a `main`-only commit failing in facts and one pinned to a
   `release` commit passing, in `package.py`'s tests or by a real `bindings.yml` call.
-
-## Required
-
-- [Freeze](/quest/m1/release-branch/freeze.md) - makes a `release` commit's std versions final
