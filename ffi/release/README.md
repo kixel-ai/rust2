@@ -451,12 +451,13 @@ each language, published once by rust2, so two exports in one program share it: 
   advances its patch for its own fixes, with no crate release. Go's is `<ABI>.<patch>.0`
   instead: its major version is the ABI, as Go's semantic import versioning bounds a
   requirement by its major alone. `package.py std --check`, which
-  `just ci` runs against the merge base, refuses a version off the ABI's line that `std.h`
-  declares, one older than the base's, and, at the base's version once its registry or its
-  tag holds it (`package.py`'s `std_released`), a package other than the one the base's own
-  builder writes: a change to what a released package ships, its files, licenses, or
-  metadata, needs its next patch, and a published version never changes. An unreleased
-  version changes freely. A package's public names are part of the ABI, as is what each
+  `just ci` runs with `--release origin/release` on both `main`'s and `release`'s merge
+  queues, refuses a version off the ABI's line that `std.h` declares, one older than
+  `release`'s, and, at the version `release` holds, a package other than the one `release`'s
+  own builder writes: a change to what a release ships, its files, licenses, or metadata,
+  needs its next patch, so a version `release` holds never changes. It reads `release` from
+  git, never a registry or tag, so no publish in flight races it; a checkout lacking
+  `release` fetches it, and fails if it can't. A version `release` lacks changes freely. A package's public names are part of the ABI, as is what each
   export's binding reads from it, such as Python's `Waker._node`, its node's `std_waker()`, and
   that capsule's name and layout: removing, renaming, or narrowing one, such as
   `rust2_std.register_node`, bumps the ABI, since an export's package takes any version on its
@@ -525,10 +526,10 @@ compiles it:
   [`std/`](std) records what npm packs instead: its declarations, `web.d.ts`, and the SHA-256
   of each other file, `web.json`, which the `api_web_package` fixture holds to the checkout's
   build (`UPDATE_EXPECT=1 just ffi test api_web_package` refreshes them). `std --check`
-  compares that record with the base's, refusing a change under a version npm holds, and
-  type-checks each use of the declarations of the newest version npm holds on the ABI's line
-  against the new ones ([`web_abi.mjs`](web_abi.mjs)), so a removed export or an incompatible
-  signature needs the next ABI, while one no release holds yet may still change.
+  compares that record with `release`'s, refusing a change under the version `release` holds,
+  and type-checks each use of `release`'s declarations on the ABI's line against the new ones
+  ([`web_abi.mjs`](web_abi.mjs)), so a removed export or an incompatible signature needs the
+  next ABI, while one `release` lacks may still change.
 - **Depending on it.** A binding takes `^<version>` as a peer, which asks for the app's one
   copy, and the app adds it as its own dependency to pin that copy, since npm may resolve a
   conflicting peer out of range, pnpm may install a copy per parent, and Yarn installs no

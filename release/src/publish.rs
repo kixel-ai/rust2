@@ -284,7 +284,7 @@ fn local_tag(root: &Path, tag: &str, commit: &str) -> Result<bool> {
 }
 
 /// The publishable crates, each after every crate it depends on (normal and build).
-fn order(workspace: &Workspace) -> Result<Vec<&Crate>> {
+pub fn order(workspace: &Workspace) -> Result<Vec<&Crate>> {
 	let mut pending: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
 	for krate in workspace.crates.iter().filter(|c| c.publish) {
 		let deps = workspace.edges(krate)?.into_iter().map(|(dep, _)| dep).collect();

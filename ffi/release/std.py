@@ -2,11 +2,13 @@
 
 Its versions are `0.<ABI>.<patch>`, so Cargo's compatible line, the 0.x minor version, is the
 ABI. It refuses a version crates.io holds with other contents, and a new version of an ABI
-number whose `abi.txt` differs from the newest crates.io holds for that number or whose Rust
-API breaks that version's, as `cargo-semver-checks` finds; main may change all three while
-crates.io lacks them, as the release workflow publishes only when dispatched. Given
-a git BASE, as `just ci` passes the merge base, it also refuses a version older than BASE's.
-Else it prints `new`, a version the release workflow publishes, or `published`.
+number whose `abi.txt` differs from the one crates.io holds for that number. Else it prints
+`new`, a version the release workflow publishes, or `published`.
+
+With `--release REF`, as `just ci` passes `origin/release`, it asks no registry: it refuses an
+`abi.txt` other than REF's within the ABI number REF's version holds, and a newer patch on that
+line whose Rust API breaks REF's crate, as `cargo-semver-checks` finds. sh/frozen.py refuses the
+rest, any change to the packaged crate under REF's version and a version older than REF's.
 """
 
 import gzip
@@ -91,17 +93,34 @@ def local():
     return {relative: p.read_bytes() for relative, p in files if ours(relative)}
 
 
-def version_at(base):
-    """The version the crate's manifest named at git ref `base`, or None if it had none then."""
+def released(ref):
+    """The files the crate packages as written at git ref `ref`, by path, as `local` names them."""
     repo = Path(__file__).resolve().parent.parent.parent
-    manifest = (CRATE / "Cargo.toml").relative_to(repo).as_posix()
+    prefix = CRATE.relative_to(repo).as_posix() + "/"
+    listing = subprocess.run(["git", "ls-tree", "-r", "--name-only", ref, "--", prefix], cwd=repo,
+                             capture_output=True, text=True, check=True).stdout
+    names = (path.removeprefix(prefix) for path in listing.splitlines())
+    return {name: at(ref, name) for name in names if ours(name)}
+
+
+def at(ref, name):
+    """The bytes of the crate's file `name` at git ref `ref`, or None if ref lacks it; a ref that
+    names no commit fails, as every version would otherwise pass as unreleased."""
+    repo = Path(__file__).resolve().parent.parent.parent
+    path = (CRATE / name).relative_to(repo).as_posix()
 
     def git(*args):
-        return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True).stdout
+        result = subprocess.run(["git", *args], cwd=repo, capture_output=True)
+        if result.returncode:
+            raise SystemExit(f"git {' '.join(args)}: {result.stderr.decode().strip()}")
+        return result.stdout
 
-    if not git("ls-tree", base, "--", manifest):
+    if subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"], cwd=repo,
+                      capture_output=True).returncode:
+        raise SystemExit(f"{ref} names no commit")
+    if not git("ls-tree", ref, "--", path):
         return None
-    return version_of(git("show", f"{base}:{manifest}"))
+    return git("show", f"{ref}:{path}")
 
 
 def version_of(manifest):
@@ -119,10 +138,11 @@ def parts(version):
     raise SystemExit(f"{NAME} {version} is not 0.<ABI>.<patch> with unsigned 64-bit components")
 
 
-def api(baseline):
+def api(baseline, holder):
     """Exit if the checkout's Rust API breaks that of the crate whose files, by path, are
-    `baseline`, on any of TARGETS: Cargo takes a new patch as compatible, so a break bumps the
-    ABI, and `--release-type minor` fails only lints needing an incompatible release."""
+    `baseline`, which `holder` holds, on any of TARGETS: Cargo takes a new patch as compatible,
+    so a break bumps the ABI, and `--release-type minor` fails only lints needing an
+    incompatible release."""
     with tempfile.TemporaryDirectory() as root:
         for path, body in baseline.items():
             (Path(root) / path).parent.mkdir(parents=True, exist_ok=True)
@@ -138,24 +158,39 @@ def api(baseline):
             # fails, such as a missing tool or target, is no break and calls for no ABI.
             if result.returncode and "--- failure " in result.stdout:
                 raise SystemExit(f"{NAME}'s Rust API on {target} with features [{features}] breaks the "
-                                 f"one crates.io holds on its ABI line: bump ABI in lib.rs and the minor "
+                                 f"one {holder} holds on its ABI line: bump ABI in lib.rs and the minor "
                                  f"version in {CRATE / 'Cargo.toml'}\n{output}")
             if result.returncode:
                 raise SystemExit(f"cargo-semver-checks failed on {target} with features [{features}] "
                                  f"(`nix develop` provides it and each target's std):\n{output}")
 
 
-def check(base=None):
+def frozen(release):
+    """Fail if the checkout changes `abi.txt` within the ABI number of the version git ref
+    `release` holds, or, as a newer patch on that line, breaks the Rust API of `release`'s crate;
+    sh/frozen.py holds the crate itself to `release`'s under the same version."""
+    manifest = at(release, "Cargo.toml")
+    if manifest is None:
+        return
+    before = version_of(manifest)
+    current = parts(version_of((CRATE / "Cargo.toml").read_bytes()))
+    number, _ = current
+    if number != parts(before)[0]:
+        return
+    if at(release, "abi.txt") != (CRATE / "abi.txt").read_bytes():
+        raise SystemExit(f"{NAME} changes abi.txt from {before}'s, which {release} holds within ABI {number}: "
+                         f"bump ABI in lib.rs and the minor version in {CRATE / 'Cargo.toml'}")
+    if current > parts(before):
+        api(released(release), release)
+
+
+def check():
     """`new` if crates.io lacks the checkout's version, which may publish, or `published` if it
     holds it with the same contents; else exit with why neither holds."""
     version = version_of((CRATE / "Cargo.toml").read_bytes())
     current = parts(version)
     number, _ = current
     ours = local()
-    if base:
-        before = version_at(base)
-        if before is not None and current < parts(before):
-            raise SystemExit(f"{NAME} {version} is older than {before} at {base}")
     versions = map(parts, published())
     latest = max((v for v in versions if v[0] == number), default=None)
     if latest is None:
@@ -170,15 +205,16 @@ def check(base=None):
             raise SystemExit(f"crates.io holds {NAME} {version} with other contents ({', '.join(changed)}): "
                              f"bump its version in {CRATE / 'Cargo.toml'}")
         return "published"
-    theirs = files(newest)
-    if theirs.get("abi.txt") != ours["abi.txt"]:
+    if files(newest).get("abi.txt") != ours["abi.txt"]:
         raise SystemExit(f"{NAME} {version} changes abi.txt from {newest}'s, which shares its ABI {number}: "
                          f"bump ABI in lib.rs and the minor version in {CRATE / 'Cargo.toml'}")
-    api(theirs)
     return "new"
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 2:
-        raise SystemExit("usage: std.py [BASE]")
-    print(check(sys.argv[1] if len(sys.argv) > 1 else None))
+    if len(sys.argv) == 3 and sys.argv[1] == "--release":
+        frozen(sys.argv[2])
+    elif len(sys.argv) == 1:
+        print(check())
+    else:
+        raise SystemExit("usage: std.py [--release REF]")

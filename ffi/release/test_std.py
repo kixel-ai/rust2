@@ -46,11 +46,11 @@ class Check(unittest.TestCase):
             version = url.rsplit(f"{std.NAME}-", 1)[1].removesuffix(".crate")
             return self.crates.get(version)
         std.fetch = fetch
-        # The Rust API each new version is checked against, by its baseline's lib.rs.
+        # The Rust API each new patch is checked against, by its baseline's lib.rs and holder.
         self.checked = []
-        api = std.api
-        std.api = lambda baseline: self.checked.append(baseline["lib.rs"])
-        self.addCleanup(setattr, std, "api", api)
+        for name in ("api", "at", "released"):
+            self.addCleanup(setattr, std, name, getattr(std, name))
+        std.api = lambda baseline, holder: self.checked.append((baseline["lib.rs"], holder))
 
     def write(self, version, abi=b"abi 1\n", lib=b"// lib\n"):
         files = {"Cargo.toml": MANIFEST.format(version).encode(), "abi.txt": abi, "lib.rs": lib}
@@ -83,22 +83,6 @@ class Check(unittest.TestCase):
         self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
         self.write("0.1.1", lib=b"// changed\n")
         self.assertEqual(std.check(), "new")
-        self.assertEqual(self.checked, [b"// lib\n"])
-
-    def test_api_is_checked_against_the_newest_on_the_abi_line(self):
-        self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0", lib=b"// 0.1.0\n"))
-        self.crates["0.1.1"] = crate("0.1.1", self.write("0.1.1", lib=b"// 0.1.1\n"))
-        self.crates["0.2.0"] = crate("0.2.0", self.write("0.2.0", abi=b"abi 2\n", lib=b"// 0.2.0\n"))
-        self.write("0.1.2")
-        self.assertEqual(std.check(), "new")
-        self.assertEqual(self.checked, [b"// 0.1.1\n"])
-
-    def test_api_is_not_checked_on_a_new_line_or_a_published_version(self):
-        self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
-        self.assertEqual(std.check(), "published")
-        self.write("0.2.0", abi=b"abi 2\n")
-        self.assertEqual(std.check(), "new")
-        self.assertEqual(self.checked, [])
 
     def test_changed_abi_needs_a_minor_version(self):
         self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
@@ -112,20 +96,43 @@ class Check(unittest.TestCase):
         self.write("0.2.0", abi=b"abi 2\n")
         self.assertEqual(std.check(), "new")
 
-    def test_unreleased_version_may_change_past_the_bases(self):
-        # Main accumulates changes under a version, and an ABI, crates.io lacks until a release.
-        self.crates["0.1.0"] = crate("0.1.0", self.write("0.1.0"))
-        std.version_at = lambda ref: "0.2.0"
-        self.write("0.2.0", abi=b"abi 2\nchanged\n", lib=b"// changed\n")
-        self.assertEqual(std.check("main"), "new")
-        # Released, the version and its ABI's abi.txt are fixed.
-        self.crates["0.2.0"] = crate("0.2.0", self.write("0.2.0", abi=b"abi 2\n"))
-        self.write("0.2.0", abi=b"abi 2\n", lib=b"// changed again\n")
-        with self.assertRaisesRegex(SystemExit, r"other contents \(lib\.rs\)"):
-            std.check("main")
+    def release(self, version, abi=b"abi 2\n"):
+        """Stub git ref `release` holding `version` with `abi`, or holding no crate if None."""
+        files = {"Cargo.toml": MANIFEST.format(version).encode(), "abi.txt": abi,
+                 "lib.rs": f"// {version}\n".encode()} if version else {}
+        std.at = lambda ref, name: files.get(name) if ref == "release" else self.fail(ref)
+        std.released = lambda ref: files if ref == "release" else self.fail(ref)
+
+    def test_release_freezes_abi_within_its_number(self):
+        # main changes an ABI release holds only through a new minor version.
+        self.release("0.2.0")
+        self.write("0.2.1", abi=b"abi 2\n", lib=b"// changed\n")
+        std.frozen("release")
         self.write("0.2.1", abi=b"abi 2\nchanged\n")
-        with self.assertRaisesRegex(SystemExit, r"changes abi\.txt from 0\.2\.0's.*bump ABI"):
-            std.check("main")
+        with self.assertRaisesRegex(SystemExit, r"changes abi.txt from 0.2.0's, which release holds within ABI 2"):
+            std.frozen("release")
+        self.write("0.3.0", abi=b"abi 3\n")
+        std.frozen("release")
+
+    def test_release_checks_a_newer_patchs_api_against_its_crate(self):
+        self.release("0.2.0")
+        self.write("0.2.1", abi=b"abi 2\n")
+        std.frozen("release")
+        self.assertEqual(self.checked, [(b"// 0.2.0\n", "release")])
+
+    def test_release_checks_no_api_under_its_version_or_on_another_line(self):
+        # sh/frozen.py holds the crate under release's version to release's bytes.
+        self.release("0.2.0")
+        self.write("0.2.0", abi=b"abi 2\n")
+        std.frozen("release")
+        self.write("0.3.0", abi=b"abi 3\n")
+        std.frozen("release")
+        self.assertEqual(self.checked, [])
+
+    def test_release_without_the_crate_freezes_nothing(self):
+        self.release(None)
+        self.write("0.2.0", abi=b"abi 2\nchanged\n")
+        std.frozen("release")
 
     def test_version_is_canonical_with_u64_components(self):
         for version in ("1.0.0", "0.1", "0.1.0.0", "0.01.0", "0.1.00", "0.-1.0", "0.1.+1",
@@ -136,14 +143,6 @@ class Check(unittest.TestCase):
                     std.check()
         self.write(f"0.{2**64 - 1}.{2**64 - 1}")
         self.assertEqual(std.check(), "new")
-
-    def test_version_must_not_regress_from_base(self):
-        std.version_at = lambda ref: "0.10.10"
-        for version in ("0.9.20", "0.10.2"):
-            with self.subTest(version=version):
-                self.write(version)
-                with self.assertRaisesRegex(SystemExit, "older than 0.10.10 at main"):
-                    std.check("main")
 
     def test_version_must_not_regress_from_newest_on_abi_line(self):
         for version in ("0.1.10", "0.1.2", "0.2.0"):
@@ -178,8 +177,13 @@ class Api(unittest.TestCase):
         host = next(line.split(": ")[1] for line in host.stdout.splitlines() if line.startswith("host: "))
         std.TARGETS = [(host, "")]
 
+    def test_released_files_are_the_committed_crate(self):
+        std.CRATE = RUNTIME
+        self.assertEqual(std.released("HEAD").keys(), self.baseline.keys())
+        self.assertEqual(std.released("HEAD")["abi.txt"], self.baseline["abi.txt"])
+
     def test_same_api_passes(self):
-        std.api(self.baseline)
+        std.api(self.baseline, "release")
 
     def test_rust_only_break_needs_an_abi(self):
         # `Status::message` crosses no C ABI, so abi.txt keeps, but Rust callers of it break.
@@ -189,9 +193,9 @@ class Api(unittest.TestCase):
         source = lib.read_text(encoding="utf-8")
         self.assertIn(old, source)
         lib.write_text(source.replace(old, "pub(crate) fn message(self) -> &'static str {"), encoding="utf-8")
-        with self.assertRaisesRegex(SystemExit, r"(?s)breaks the one crates\.io holds.*bump ABI.*"
+        with self.assertRaisesRegex(SystemExit, r"(?s)breaks the one release holds.*bump ABI.*"
                                     r"inherent_method_missing.*Status::message"):
-            std.api(self.baseline)
+            std.api(self.baseline, "release")
 
 if __name__ == "__main__":
     unittest.main()

@@ -162,7 +162,17 @@ impl Repo<'_> {
 			krate.name,
 			String::from_utf8_lossy(&output.stderr)
 		);
-		Ok(String::from_utf8(output.stdout)?.lines().map(str::to_string).collect())
+		// Windows lists `src\lib.rs`; every other path here is `/`-separated, as the archive's are.
+		Ok(String::from_utf8(output.stdout)?
+			.lines()
+			.map(|f| {
+				if cfg!(windows) {
+					f.replace('\\', "/")
+				} else {
+					f.to_string()
+				}
+			})
+			.collect())
 	}
 
 	/// Detect what changed in `krate` since `baseline`, published at `version`.
@@ -190,24 +200,18 @@ impl Repo<'_> {
 				&& (!copied.contains(f) || (compiled.contains(f) && krate.dir.join(f).is_file()))
 		};
 		for inner in baseline.files.iter().filter(|f| shipped_code(f)) {
-			match std::fs::read(krate.dir.join(inner)) {
+			let path = krate.dir.join(inner);
+			match std::fs::read(&path) {
 				Ok(now) => {
 					if now != std::fs::read(baseline.dir.join(inner))? {
 						files.insert(inner.clone());
 					}
 				}
 				// Gone, or replaced by a directory, or under a directory a file replaced.
-				Err(e)
-					if matches!(
-						e.kind(),
-						std::io::ErrorKind::NotFound
-							| std::io::ErrorKind::IsADirectory
-							| std::io::ErrorKind::NotADirectory
-					) =>
-				{
+				Err(e) if no_file(&e, &path) => {
 					files.insert(inner.clone());
 				}
-				Err(e) => return Err(e).with_context(|| format!("reading {}", krate.dir.join(inner).display())),
+				Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
 			}
 		}
 		// The set of shipped files moves only with a new file, or an edit to the manifest or a
@@ -597,6 +601,17 @@ fn gitignore(path: &str) -> bool {
 	path.rsplit('/').next() == Some(".gitignore")
 }
 
+/// Whether reading `path` failed because no file is there: it is gone, a directory, or under
+/// a file. Windows reports reading a directory as `PermissionDenied`, so that case asks the disk.
+fn no_file(e: &std::io::Error, path: &Path) -> bool {
+	use std::io::ErrorKind;
+	match e.kind() {
+		ErrorKind::NotFound | ErrorKind::IsADirectory | ErrorKind::NotADirectory => true,
+		ErrorKind::PermissionDenied => cfg!(windows) && path.is_dir(),
+		_ => false,
+	}
+}
+
 /// The Markdown files, relative to the crate, that a shipped source in `dirs` (the archive and
 /// the working crate) compiles in as data with `include_str!` or `include_bytes!`. An include
 /// in a `doc = ...` attribute is documentation, as `README.md` included into rustdoc is.
@@ -604,19 +619,11 @@ fn compiled_inputs(dirs: &[&Path], files: &BTreeSet<String>) -> Result<BTreeSet<
 	let mut found = BTreeSet::new();
 	for file in files.iter().filter(|f| f.ends_with(".rs") && code(f)) {
 		for dir in dirs {
-			let text = match std::fs::read(dir.join(file)) {
+			let path = dir.join(file);
+			let text = match std::fs::read(&path) {
 				Ok(text) => text,
-				Err(e)
-					if matches!(
-						e.kind(),
-						std::io::ErrorKind::NotFound
-							| std::io::ErrorKind::IsADirectory
-							| std::io::ErrorKind::NotADirectory
-					) =>
-				{
-					continue;
-				}
-				Err(e) => return Err(e).with_context(|| format!("reading {}", dir.join(file).display())),
+				Err(e) if no_file(&e, &path) => continue,
+				Err(e) => return Err(e).with_context(|| format!("reading {}", path.display())),
 			};
 			// Not UTF-8 is not Rust source that compiles.
 			let Ok(text) = String::from_utf8(text) else { continue };
@@ -624,6 +631,11 @@ fn compiled_inputs(dirs: &[&Path], files: &BTreeSet<String>) -> Result<BTreeSet<
 			found.extend(
 				data_includes(&text)
 					.into_iter()
+					// Windows reads an include's `\` as a separator, which the package list spells `/`.
+					.map(|(crate_relative, path)| match cfg!(windows) {
+						true => (crate_relative, path.replace('\\', "/")),
+						false => (crate_relative, path),
+					})
 					.filter_map(|(crate_relative, path)| match crate_relative {
 						true => normalize("", &path),
 						// An absolute path is outside the package.
