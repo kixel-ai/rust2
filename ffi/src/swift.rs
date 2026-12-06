@@ -2787,8 +2787,6 @@ impl<'a> Gen<'a> {
 		Some(format!("``{path}``"))
 	}
 
-	/// How an error of type `err` is thrown: as itself if an exported type, which then
-	/// conforms to `Swift.Error`, or else in a struct of its own.
 	/// The Swift type a function throws for the error `err`, which [`Self::thrown`] named.
 	fn thrown_type(&self, err: &Type) -> String {
 		match err.base() {
@@ -2890,6 +2888,8 @@ impl<'a> Gen<'a> {
 		lines.join("\n")
 	}
 
+	/// How an error of type `err` is thrown: as itself if an exported type, which then
+	/// conforms to `Swift.Error`, or else in a struct of its own.
 	fn thrown(&mut self, err: &Type) -> Thrown {
 		match err.base() {
 			Type::Record(_) | Type::Enum(_) | Type::Object(_) => {
@@ -2972,7 +2972,7 @@ pub(crate) fn refusals<'a>(abi: &Abi<'a>) -> Vec<Refusal<'a>> {
 				),
 			});
 		}
-		if function.err.as_ref().is_some_and(|err| unique(&structs, err)) {
+		if function.errors().any(|err| unique(&structs, err)) {
 			refusals.push(Refusal {
 				function,
 				kind,
@@ -3008,15 +3008,16 @@ fn lent_option(structs: &BTreeSet<usize>, ty: &Type) -> bool {
 }
 
 /// The objects Swift holds as noncopyable structs: each but those `Copy`, and those thrown
-/// as errors, which `Swift.Error` requires be copyable.
+/// as errors, a call's or a future's it takes, which `Swift.Error` requires be copyable.
 pub(crate) fn structs(abi: &Abi<'_>) -> BTreeSet<usize> {
 	let api = abi.api;
 	let methods = (api.records.iter().flat_map(|r| &r.methods))
 		.chain(api.enums.iter().flat_map(|e| &e.methods))
 		.chain(api.objects.iter().flat_map(|o| &o.methods));
 	let thrown: BTreeSet<usize> = (api.functions.iter().chain(methods))
-		.filter_map(|f| match f.err.as_ref().map(Type::base) {
-			Some(Type::Object(i)) => Some(*i),
+		.flat_map(|f| f.errors())
+		.filter_map(|err| match err.base() {
+			Type::Object(i) => Some(*i),
 			_ => None,
 		})
 		.collect();

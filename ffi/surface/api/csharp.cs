@@ -26,6 +26,14 @@ namespace Api {
 		public override bool Equals(object? obj);
 		public override int GetHashCode();
 	}
+	public struct RangeU32 : IEquatable<RangeU32> {
+		public uint Start;
+		public uint End;
+		public RangeU32(uint start, uint end);
+		public bool Equals(RangeU32 other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+	}
 	public struct RangeU64 : IEquatable<RangeU64> {
 		public ulong Start;
 		public ulong End;
@@ -2285,6 +2293,9 @@ namespace Api {
 		public static ValueTask<Str> Adopted(Func<CancellationToken, Task<Counter>> future, CancellationToken cancellationToken = default);
 		public static ValueTask<Str> Placed(Func<CancellationToken, Task<Point>> future, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> Verified(Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
+		public static ValueTask<Str> Framed(Func<CancellationToken, Task<Bytes>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<Str> Chunked(Func<CancellationToken, Task<Bytes>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<Str> Spanned(Func<CancellationToken, Task<RangeU32>> future, CancellationToken cancellationToken = default);
 		public static ValueTask<TOutput_> Started<TOutput_>(Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
 		public static uint Starts();
 		public static ValueTask<TOutput_> Labeled<TOutput_>(Str label, Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);

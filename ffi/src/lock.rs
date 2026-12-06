@@ -182,7 +182,8 @@ pub(crate) fn name_breaks(base: &Names, now: &Names, base_api: &Api, abi: &Abi<'
 				format!("exception class for `{}`", key.strip_prefix("error ").unwrap()),
 			));
 		};
-		if let Some(err) = &function.err {
+		// A call's error, and each a future it takes fails with.
+		for err in function.errors() {
 			record(err);
 		}
 		for param in &function.params {

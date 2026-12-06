@@ -9,6 +9,11 @@ public struct BoundsU64: Hashable, Sendable {
 	public var end: BoundU64
 	@inlinable public init(start: BoundU64, end: BoundU64)
 }
+public struct RangeU32: Hashable, Sendable {
+	public var start: Swift.UInt32
+	public var end: Swift.UInt32
+	@inlinable public init(start: Swift.UInt32, end: Swift.UInt32)
+}
 public struct RangeU64: Hashable, Sendable {
 	public var start: Swift.UInt64
 	public var end: Swift.UInt64
@@ -1748,6 +1753,9 @@ public let WORD: Swift.UInt
 @inlinable nonisolated(nonsending) public func adopted(_ future: @escaping @Sendable () async -> Counter) async throws -> Swift.String
 @inlinable nonisolated(nonsending) public func placed(_ future: @escaping @Sendable () async throws(Error) -> Point) async throws -> Swift.String
 @inlinable nonisolated(nonsending) public func verified(_ future: @escaping @Sendable () async throws(Error) -> Void) async throws -> Swift.UInt32
+@inlinable nonisolated(nonsending) public func framed(_ future: @escaping @Sendable () async -> Bytes) async throws -> Swift.String
+@inlinable nonisolated(nonsending) public func chunked(_ future: @escaping @Sendable () async -> Bytes) async throws -> Swift.String
+@inlinable nonisolated(nonsending) public func spanned(_ future: @escaping @Sendable () async -> RangeU32) async throws -> Swift.String
 @inlinable nonisolated(nonsending) public func started<T: Sendable>(_ future: @escaping @Sendable () async throws -> T) async throws -> T
 @inlinable public func starts() -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func labeled<T: Sendable>(_ label: Swift.String, _ future: @escaping @Sendable () async throws -> T) async throws -> T

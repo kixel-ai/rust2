@@ -267,6 +267,8 @@ typedef struct {
 	/* Whether a Result's output is its error, error. */
 	bool fails;
 	api_Error error;
+	std_buf bytes;
+	api_range_u32 range;
 } valued;
 
 static bool u32_poll(void *data, std_waker waker, api_u32_slot *slot) {
@@ -330,6 +332,33 @@ static bool unit_poll(void *data, std_waker waker, api_result_unit_Error_slot *s
 	} else {
 		api_result_unit_Error_slot_set(slot);
 	}
+	return true;
+}
+
+static bool vec_u8_poll(void *data, std_waker waker, api_vec_u8_slot *slot) {
+	valued *v = data;
+	if (!foreign_poll(&v->f, waker)) {
+		return false;
+	}
+	api_vec_u8_slot_set(slot, v->bytes);
+	return true;
+}
+
+static bool bytes_poll(void *data, std_waker waker, api_bytes_slot *slot) {
+	valued *v = data;
+	if (!foreign_poll(&v->f, waker)) {
+		return false;
+	}
+	api_bytes_slot_set(slot, v->bytes);
+	return true;
+}
+
+static bool range_poll(void *data, std_waker waker, api_box_range_u32_slot *slot) {
+	valued *v = data;
+	if (!foreign_poll(&v->f, waker)) {
+		return false;
+	}
+	api_box_range_u32_slot_set(slot, v->range);
 	return true;
 }
 
@@ -427,6 +456,33 @@ static int outputs(void) {
 			api_Error_free(&err);
 		}
 	}
+
+	/* Rust copies each buffer, which stays C's. */
+	static const uint8_t framed_bytes[] = {1, 2, 3};
+	valued framed = {.f = {.ready = 2}, .bytes = {.ptr = framed_bytes, .len = sizeof framed_bytes}};
+	api_framed_future *framing =
+		api_framed((api_vec_u8_future){.poll = vec_u8_poll, .free = valued_free, .data = &framed});
+	while (api_framed_poll(framing, waker, &out) == STD_POLL_PENDING) {
+	}
+	api_framed_future_free(framing);
+	print("framed ", out, "\n");
+
+	static const uint8_t chunked_bytes[] = {255, 0};
+	valued chunked = {.f = {.ready = 1}, .bytes = {.ptr = chunked_bytes, .len = sizeof chunked_bytes}};
+	api_chunked_future *chunking =
+		api_chunked((api_bytes_future){.poll = bytes_poll, .free = valued_free, .data = &chunked});
+	while (api_chunked_poll(chunking, waker, &out) == STD_POLL_PENDING) {
+	}
+	api_chunked_future_free(chunking);
+	print("chunked ", out, "\n");
+
+	valued spanned = {.f = {.ready = 2}, .range = {.start = 3, .end = 7}};
+	api_spanned_future *spanning =
+		api_spanned((api_box_range_u32_future){.poll = range_poll, .free = valued_free, .data = &spanned});
+	while (api_spanned_poll(spanning, waker, &out) == STD_POLL_PENDING) {
+	}
+	api_spanned_future_free(spanning);
+	print("spanned ", out, "\n");
 	return 0;
 }
 

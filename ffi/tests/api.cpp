@@ -1470,6 +1470,10 @@ int outputs() {
 			hook::print("verified error ", api::Error_to_string(verified.error()), "\n");
 		}
 	}
+	using bytes = std::vector<std::uint8_t>;
+	hook::print("framed ", api::framed(counted<bytes>(nullptr, 2, {1, 2, 3})).get(), "\n");
+	hook::print("chunked ", api::chunked(counted<bytes>(nullptr, 1, {255, 0})).get(), "\n");
+	hook::print("spanned ", api::spanned(counted<api::range_u32>(nullptr, 2, api::range_u32{3, 7})).get(), "\n");
 	return 0;
 }
 

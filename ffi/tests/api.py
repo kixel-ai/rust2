@@ -967,6 +967,9 @@ def outputs():
 				print(f"verified ok {await api.verified(outcome)}")
 			except api.ErrorException as e:
 				print(f"verified error {e}")
+		print(f"framed {await api.framed(value(bytes([1, 2, 3])))}")
+		print(f"chunked {await api.chunked(value(bytes([255, 0])))}")
+		print(f"spanned {await api.spanned(value(range(3, 7)))}")
 
 	asyncio.run(run())
 

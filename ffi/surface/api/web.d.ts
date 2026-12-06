@@ -2310,6 +2310,7 @@ export declare function p_awaited(f: number, w$: number): [boolean, unknown];
 export declare function p_awaited_send(f: number, w$: number): [boolean, unknown];
 export declare function p_both(f: number, w$: number): [boolean, unknown];
 export declare function p_byte_len(f: number, w$: number): [boolean, number];
+export declare function p_chunked(f: number, w$: number): [boolean, string];
 export declare function p_clash_Tank_awaited(f: number, w$: number): [boolean, unknown];
 export declare function p_consume(f: number, w$: number): [boolean, number];
 export declare function p_corner_later(f: number, w$: number): [boolean, [number, number]];
@@ -2319,6 +2320,7 @@ export declare function p_either_later(f: number, w$: number): [boolean, number]
 export declare function p_fill_2(f: number, w$: number): [boolean, Uint32Array];
 export declare function p_fill_4(f: number, w$: number): [boolean, Uint32Array];
 export declare function p_found_later(f: number, w$: number): [boolean, std.Result<number, IoError>];
+export declare function p_framed(f: number, w$: number): [boolean, string];
 export declare function p_halved(f: number, w$: number): [boolean, number | undefined];
 export declare function p_labeled(f: number, w$: number): [boolean, unknown];
 export declare function p_level_later(f: number, w$: number): [boolean, std.u64];
@@ -2331,6 +2333,7 @@ export declare function p_parse_later(f: number, w$: number): [boolean, std.Resu
 export declare function p_placed(f: number, w$: number): [boolean, string];
 export declare function p_poll_tripled(f: number, w$: number): [boolean, number];
 export declare function p_quoted(f: number, w$: number): [boolean, string];
+export declare function p_spanned(f: number, w$: number): [boolean, string];
 export declare function p_started(f: number, w$: number): [boolean, unknown];
 export declare function p_unescaped_later(f: number, w$: number): [boolean, string];
 export declare function p_unescaped_maybe(f: number, w$: number): [boolean, string | undefined];
@@ -2525,10 +2528,13 @@ export declare function t_Ticket(p: number, v: Ticket): void;
 export declare function t_option_Moment(p: number, v: Moment | undefined): void;
 export declare function v_Counter(slot: number, v$: unknown): void;
 export declare function v_Label(slot: number, v$: unknown): void;
+export declare function v_box_range_u32(slot: number, v$: unknown): void;
+export declare function v_bytes(slot: number, v$: unknown): void;
 export declare function v_result_Point_Error(slot: number, v$: unknown): void;
 export declare function v_result_unit_Error(slot: number, v$: unknown): void;
 export declare function v_string(slot: number, v$: unknown): void;
 export declare function v_u32(slot: number, v$: unknown): void;
+export declare function v_vec_u8(slot: number, v$: unknown): void;
 export declare function vt_Beat(): number;
 export declare function vt_Log(): number;
 export declare function vt_Scan(): number;
@@ -2673,6 +2679,10 @@ export declare function w_option_tuple_tuple_u8_u16_u32_(p: number, v: [[number,
 export declare function w_option_u32(p: number, v: number | undefined): void;
 export declare function w_polar_Point(p: number, v: PolarPoint): void;
 export declare function w_polar_Turn(p: number, v: Polar_Turn): void;
+export declare function w_range_u32(p: number, v: {
+    start: number;
+    end: number;
+}): void;
 export declare function w_range_u64(p: number, v: {
     start: std.u64;
     end: std.u64;
@@ -3022,6 +3032,12 @@ export declare function located(future: Promise<Label>): std.Call<string>;
 export declare function adopted(future: Promise<Counter>): std.Call<string>;
 export declare function placed(future: Promise<std.Result<Point, Error_>>): std.Call<string>;
 export declare function verified(future: Promise<std.Result<undefined, Error_>>): std.Call<std.Result<number, Error_>>;
+export declare function framed(future: Promise<Uint8Array | std.Bytes>): std.Call<string>;
+export declare function chunked(future: Promise<Uint8Array | std.Bytes>): std.Call<string>;
+export declare function spanned(future: Promise<{
+    start: number;
+    end: number;
+}>): std.Call<string>;
 export declare function started<T>(future: Promise<T>): std.Call<T>;
 export declare function starts(): number;
 export declare function labeled<T>(label: string, future: Promise<T>): std.Call<T>;

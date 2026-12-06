@@ -1350,6 +1350,15 @@ function rust2(extra: Record<string, (...args: number[]) => unknown>): Record<st
 			return out("a future's poll", () => {
 				const f = find<Foreign>(t);
 				if (!polled(f, waker)) return 0;
+				// One that ended with no value aborts, as JSI's does: cancelled, or rejected
+				// before Rust took it.
+				if (f.failed !== undefined) {
+					abort(
+						f.failed instanceof Cancelled
+							? "a future of a value given to Rust: it was cancelled, so it has no value"
+							: `a future given to Rust: it rejected with ${f.failed}`,
+					);
+				}
 				f.set!(slot, f.settled);
 				return 1;
 			});

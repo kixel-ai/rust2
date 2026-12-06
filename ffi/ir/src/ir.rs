@@ -189,23 +189,6 @@ impl Api {
 				.any(|f| f.future && !f.send)
 	}
 
-	/// The output of each future C implements of a value that a function takes, each once, in
-	/// the order the functions take them.
-	pub fn outputs(&self) -> Vec<&FutureOutput> {
-		let records = self.records.iter().flat_map(|r| &r.methods);
-		let enums = self.enums.iter().flat_map(|e| &e.methods);
-		let objects = self.objects.iter().flat_map(|o| &o.methods);
-		let mut outputs: Vec<&FutureOutput> = Vec::new();
-		for param in (records.chain(enums).chain(objects).chain(&self.functions)).flat_map(|f| &f.params) {
-			if let Type::ValueFuture(output) = &param.ty
-				&& !outputs.contains(&&**output)
-			{
-				outputs.push(output);
-			}
-		}
-		outputs
-	}
-
 	/// Whether a function takes a future C implements of a payload, which C's runtime then
 	/// declares, with its payload and the adapter that hands a future's own data over as one.
 	pub fn payloads(&self) -> bool {
@@ -1125,7 +1108,8 @@ fn yes() -> bool {
 	true
 }
 
-/// Constructors for tests, which the generators' tests share.
+/// Constructors for tests, which the generators' tests share, and for the functions a
+/// generator makes of its own, as the glue's slot setters.
 impl Function {
 	/// A free function `name` of the crate `ns`, taking and returning nothing.
 	pub fn bare(name: &str) -> Self {

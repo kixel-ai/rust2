@@ -1104,6 +1104,9 @@ func outputs() {
 			return "verified error \(error)"
 		}
 	}
+	run { "framed \(try await framed { Bytes([1, 2, 3]) })" }
+	run { "chunked \(try await chunked { Bytes([255, 0]) })" }
+	run { "spanned \(try await spanned { RangeU32(start: 3, end: 7) })" }
 }
 
 /// What `within` makes of Swift futures, each line as `fixtures/api/examples/payloads.rs`

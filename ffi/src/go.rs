@@ -165,13 +165,14 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64, module: &st
 	let mut locked = crate::lock::types(abi, &types);
 	let classes = classes(abi, &types);
 	let thrown = thrown(abi, &classes);
-	// Every error a function returns, under each spelling that shares its exception.
+	// Every error a function returns, or a future it takes fails with, under each spelling
+	// that shares its exception.
 	let api = abi.api;
 	let errors = (api.records.iter().flat_map(|r| &r.methods))
 		.chain(api.enums.iter().flat_map(|e| &e.methods))
 		.chain(api.objects.iter().flat_map(|o| &o.methods))
 		.chain(&api.functions)
-		.filter_map(|f| f.err.as_ref());
+		.flat_map(Function::errors);
 	for err in errors {
 		let key = abi.key(err);
 		if let Some((name, (home, _))) = thrown.iter().find(|(_, (_, ty))| abi.key(ty) == key) {

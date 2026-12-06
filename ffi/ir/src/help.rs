@@ -135,6 +135,9 @@ pub fn of(construct: &str) -> Option<&'static str> {
 		"foreign future's output holding another crate's type" => {
 			"wrap the other crate's type in a type of this crate, which the future outputs instead: the glue names a future's output, and never another crate's type a handle holds"
 		}
+		"foreign future's output that is not Send" => {
+			"make the future's output `Send`, or output a `Send` value Rust makes it from: the foreign side makes the value on its own thread, and Rust takes it on the one that polls"
+		}
 		"foreign future a callback takes" => {
 			"take the future in an exported function instead: a callback C implements gets nothing to poll"
 		}

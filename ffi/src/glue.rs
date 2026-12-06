@@ -1660,8 +1660,9 @@ impl Gen<'_> {
 		}
 	}
 
-	/// The Rust spelling of a type a callback's method takes or returns, or a type
-	/// argument: a type with its instance's arguments, and an object's lifetimes `'static`.
+	/// The Rust spelling of a type a callback's method takes or returns, a type argument, or
+	/// a foreign future's output: a type with its instance's arguments, and an object's
+	/// lifetimes `'static`.
 	fn rust(&self, ty: &Type) -> String {
 		let api = self.abi.api;
 		let generic = |path: &[String], lifetimes: usize, args: &[Type]| {
@@ -1717,6 +1718,10 @@ impl Gen<'_> {
 			),
 			Type::Ref(Mutability::Not, inner) => format!("&{}", self.rust(inner)),
 			Type::Ref(Mutability::Mut, inner) => format!("&mut {}", self.rust(inner)),
+			Type::Box(inner) => format!("::std::boxed::Box<{}>", self.rust(inner)),
+			Type::Range(int) => format!("::std::ops::Range<{}>", int.rust()),
+			Type::Bound(int) => format!("::std::ops::Bound<{}>", int.rust()),
+			Type::Bounds(int) => format!("(::std::ops::Bound<{0}>, ::std::ops::Bound<{0}>)", int.rust()),
 			Type::Record(i) => match &api.records[*i].opaque {
 				Some(opaque) if opaque.foreign => foreign_path(&api.records[*i].path),
 				Some(opaque) => generic(&api.records[*i].path, opaque.lifetimes, &api.records[*i].args),
@@ -2449,6 +2454,9 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		for (sig, value, wrap) in setters {
 			let mut function = Function::bare(&sig.name);
 			function.on = self.abi.output_on(output);
+			// The value outlives the setter in the call's future, so a handle an exclusive
+			// lend returned fails its check, rather than giving the lend back as it returns.
+			function.ties = true;
 			if *value != Type::Unit {
 				function.params.push(crate::ir::Param {
 					name: sig.params[1].0.clone(),
@@ -2471,9 +2479,9 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		}
 	}
 
-	/// What a binding whose values only its own thread lowers makes a future of `output`
-	/// with, as `rt::Slot::settled` says, named by its stem and naming no Rust type, so the
-	/// binding's glue reads alike on each target: one the output is not on aborts.
+	/// What a binding whose values only its own thread lowers, Dart, makes a future of
+	/// `output` with, as `rt::Slot::settled` says, named by its stem and naming no Rust type,
+	/// so the binding's glue reads alike on each target: one the output is not on aborts.
 	fn settled(&mut self, stem: &str, output: &FutureOutput) {
 		let (slot, future) = (Abi::output_slot(stem), Abi::output_future(stem));
 		let data = "*mut ::std::ffi::c_void";
@@ -2506,15 +2514,17 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				),
 			),
 		];
+		// Only Dart's glue calls them.
+		let dart = "feature = \"dart\"";
 		let cfg = self.cfg(self.abi.output_on(output));
 		for (head, body) in heads {
 			let Some(cfg) = &cfg else {
-				self.line(format!("{head} {{\n\t{body}\n}}\n"));
+				self.line(format!("#[cfg({dart})]\n{head} {{\n\t{body}\n}}\n"));
 				continue;
 			};
-			self.line(format!("#[cfg({cfg})]\n{head} {{\n\t{body}\n}}\n"));
+			self.line(format!("#[cfg(all({dart}, {cfg}))]\n{head} {{\n\t{body}\n}}\n"));
 			self.line(format!(
-				"#[cfg(not({cfg}))]\n#[allow(unused_variables, reason = \"a call fails before reading any\")]\n{head} {{\n\trt::fail(\"{stem}\", \"it is not on this library's target\")\n}}\n"
+				"#[cfg(all({dart}, not({cfg})))]\n#[allow(unused_variables, reason = \"a call fails before reading any\")]\n{head} {{\n\trt::fail(\"{stem}\", \"it is not on this library's target\")\n}}\n"
 			));
 		}
 	}
@@ -4153,9 +4163,6 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 	}
 }
 
-/// The body of a C function returning `ret`, which runs `body`, statements then the value
-/// returned: if it takes `status`, as a closure whose failed check `?` returns, written
-/// through `status`.
 /// A slot's setter, which [`Gen::function_as`] writes from a function taking what it sets.
 struct Setter<'a> {
 	sig: abi::Sig,
@@ -4165,6 +4172,9 @@ struct Setter<'a> {
 	wrap: Option<&'a str>,
 }
 
+/// The body of a C function returning `ret`, which runs `body`, statements then the value
+/// returned: if it takes `status`, as a closure whose failed check `?` returns, written
+/// through `status`.
 fn wrap(status: Option<&str>, ret: &str, body: &str) -> String {
 	let Some(status) = status else {
 		return body.to_string();

@@ -817,6 +817,9 @@ export async function outputs(): Promise<void> {
 		const r = await api.verified(Promise.resolve(outcome));
 		print(r.ok ? `verified ok ${r.value}` : `verified error ${Error_.toString(r.error)}`);
 	}
+	print(`framed ${await api.framed(Promise.resolve(new Uint8Array([1, 2, 3])))}`);
+	print(`chunked ${await api.chunked(Promise.resolve(new Uint8Array([255, 0])))}`);
+	print(`spanned ${await api.spanned(Promise.resolve({ start: 3, end: 7 }))}`);
 }
 
 /** The garbage collector: a global one, as Hermes and a browser with V8's flag have, Bun's

@@ -2642,9 +2642,6 @@ impl<'a> Gen<'a> {
 	}
 }
 
-/// The glue's name for a socket address family.
-/// The runtime's name for the converters of a socket or IP address of `family`, before
-/// `_in` or `_out`.
 /// The arguments of a call of the slot setter `sig` with the slot `slot` and its value `p`,
 /// but for `()`: a failed check aborts, naming the setter.
 fn setter_args(sig: &abi::Sig) -> String {
@@ -2658,6 +2655,9 @@ fn setter_args(sig: &abi::Sig) -> String {
 	args.join(", ")
 }
 
+/// The glue's name for a socket address family.
+/// The runtime's name for the converters of a socket or IP address of `family`, before
+/// `_in` or `_out`.
 fn addr_fn(ty: &Type, family: Family) -> &'static str {
 	match (ty, family) {
 		(Type::SocketAddr(_), Family::Any) => "addr",

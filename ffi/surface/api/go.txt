@@ -49,6 +49,7 @@ func CertLen(cert *p_tls.Cert) (uint, error)
 func Certify(der p_std.Bytes) *p_tls.Cert
 func ChainLen(chain []*p_tls.Cert) (uint, error)
 func Choose(choice Choice) (uint64, error)
+func Chunked(ctx context.Context, future func(context.Context) p_std.Bytes) (string, error)
 func Chunks(bytes p_std.Bytes, size uint) []p_std.Bytes
 func ClashAudioEncoderFinish() uint8
 func ClashAudioEncoderFinish_() uint8
@@ -123,6 +124,7 @@ func Fingerprint(hex string) ([4]byte, error)
 func FirstOf(items []string) (*string, error)
 func Flip(ip p_std.IpAddr) p_std.IpAddr
 func FoundLater(ctx context.Context, n uint32) (uint32, error)
+func Framed(ctx context.Context, future func(context.Context) p_std.Bytes) (string, error)
 func GREETINGS() []string
 func Greet(name string, shape Shape) (string, error)
 func Grow(area *p_dep.Area, by uint32) (*p_dep.Area, error)
@@ -262,6 +264,7 @@ func Sentence(words *[]string) (string, error)
 func Shift(by func() uint32, cBy uint32) uint32
 func Since(later *p_std_.Instant, earlier *p_std_.Instant) (p_std.Duration, error)
 func Span_(start uint32, end uint32) uint32
+func Spanned(ctx context.Context, future func(context.Context) p_rt.RangeU32) (string, error)
 func Spell(filter *p_tracingcore.Level) string
 func Spend(e *Counter, it *Counter) (uint64, error)
 func SplitLast(items []int32) ([]int32, uint32)
@@ -2314,6 +2317,10 @@ func (h *Handle_) Own()
 func (h *Handle_) Release(s Slot_)
 func (h *Handle_) Uncount()
 func (h *Handle_) Unlist(s Slot_)
+type RangeU32 struct {
+	Start uint32
+	End   uint32
+}
 type RangeU64 struct {
 	Start uint64
 	End   uint64

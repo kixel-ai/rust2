@@ -1123,8 +1123,8 @@ impl<'a> Gen<'a> {
 				};
 				let failed = self.setter(&fail, err, &value);
 				format!(
-					"\t\t\tif (e is {class}) {{\n\t\t\t\tclaimed = true;\n\t\t\t\tfinal slot = {slot_}(data);\n\t\t\t\t{}\n\t\t\t\t{done_}(data, false);\n\t\t\t\treturn;\n\t\t\t}}\n",
-					failed.replace('\n', "\n\t\t\t\t")
+					"\t\t\tif (e is {class}) {{\n\t\t\t\tclaimed = true;\n\t\t\t\ttry {{\n\t\t\t\t\tfinal slot = {slot_}(data);\n\t\t\t\t\t{}\n\t\t\t\t}} catch (e, s) {{\n\t\t\t\t\t_n.abort('a future given to Rust: its error', e, s);\n\t\t\t\t}}\n\t\t\t\t{done_}(data, false);\n\t\t\t\treturn;\n\t\t\t}}\n",
+					failed.replace('\n', "\n\t\t\t\t\t")
 				)
 			}
 			_ => String::new(),
@@ -1159,8 +1159,13 @@ impl<'a> Gen<'a> {
 			\t\t({param}) {{\n\
 			\t\t\tif (claimed) return;\n\
 			\t\t\tclaimed = true;\n\
-			\t\t\tfinal slot = {slot_}(data);\n\
-			\t\t\t{}\n\
+			\t\t\t// A value Rust cannot hold, or a closed object, aborts: nothing awaits the setter.\n\
+			\t\t\ttry {{\n\
+			\t\t\t\tfinal slot = {slot_}(data);\n\
+			\t\t\t\t{}\n\
+			\t\t\t}} catch (e, s) {{\n\
+			\t\t\t\t_n.abort('a future given to Rust: its value', e, s);\n\
+			\t\t\t}}\n\
 			\t\t\t{done_}(data, false);\n\
 			\t\t}},\n\
 			\t\tonError: (Object e, StackTrace s) {{\n\
@@ -1173,7 +1178,7 @@ impl<'a> Gen<'a> {
 			\t);\n\
 			\treturn f;\n\
 			}}\n\n",
-			set.replace('\n', "\n\t\t\t")
+			set.replace('\n', "\n\t\t\t\t")
 		);
 		self.helpers.insert(helper.clone(), code);
 		helper

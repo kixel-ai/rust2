@@ -5431,6 +5431,11 @@ impl<'tcx> Collector<'_, 'tcx> {
 					ty.to_string(),
 				));
 			}
+			// The value is made where the binding's thread made it, and Rust takes it on
+			// whichever thread polls.
+			if !self.is_send(ty, TypingEnv::fully_monomorphized()) {
+				return Err(why("foreign future's output that is not Send", ty.to_string()));
+			}
 			let mut handed = !borrows(&mapped);
 			crate::ir::each(&mapped, &mut |t| {
 				handed &= !matches!(

@@ -1653,6 +1653,9 @@ func outputs() {
 			fmt.Printf("verified error %s\n", err)
 		}
 	}
+	fmt.Printf("framed %s\n", must(api.Framed(ctx, func(context.Context) std.Bytes { return std.NewBytes([]byte{1, 2, 3}) })))
+	fmt.Printf("chunked %s\n", must(api.Chunked(ctx, func(context.Context) std.Bytes { return std.NewBytes([]byte{255, 0}) })))
+	fmt.Printf("spanned %s\n", must(api.Spanned(ctx, func(context.Context) rt.RangeU32 { return rt.RangeU32{Start: 3, End: 7} })))
 }
 
 // payloads prints what Within and the other functions generic over their input's output

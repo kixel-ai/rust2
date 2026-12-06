@@ -2662,7 +2662,13 @@ impl<'a> Gen<'a> {
 		let mut arena = false;
 		if let Some((_, c)) = sig.params.get(1).filter(|_| *ty != Type::Unit) {
 			self.c_struct(c);
-			let (arg, needs) = self.arg(ty, c, e, 0);
+			// A task's value is of the type a call returns, `Bytes` for bytes, whose span is
+			// what a parameter of them takes.
+			let e = match ty.base() {
+				Type::Slice | Type::Vec | Type::Bytes => format!("{e}.Span"),
+				_ => e.to_string(),
+			};
+			let (arg, needs) = self.arg(ty, c, &e, 0);
 			arena = needs;
 			args.push(arg);
 		}

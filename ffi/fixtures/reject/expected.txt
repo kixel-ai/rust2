@@ -185,6 +185,8 @@ ffi/fixtures/reject/src/lib.rs:1737:1: rust2-ffi: cannot export fn `lent_text`: 
 ffi/fixtures/reject/src/lib.rs:1748:1: rust2-ffi: cannot export fn `await_with`: trait object `dyn Awaiter`
 	ffi/fixtures/reject/src/lib.rs:1743:1: note: C cannot implement `Awaiter`: foreign future a callback takes `std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = u32> + std::marker::Send>>`
 	help: take a generic `impl Trait` or an `Arc<dyn Trait>` of one of the crate's traits C can implement, or a closure `impl Fn(..)`
+ffi/fixtures/reject/src/lib.rs:1769:1: rust2-ffi: cannot export fn `homebound`: foreign future's output that is not Send `Homebound`
+	help: make the future's output `Send`, or output a `Send` value Rust makes it from: the foreign side makes the value on its own thread, and Rust takes it on the one that polls
 ffi/fixtures/reject/src/lib.rs:199:1: rust2-ffi: cannot export fn `echo`: borrowing output of a future from a function that is not async `&str`
 	help: make it an `async fn`, or return an output that borrows nothing
 ffi/fixtures/reject/src/lib.rs:204:1: rust2-ffi: cannot export fn `blame`: borrowing output of a future from a function that is not async `std::result::Result<u32, tls::held::Wrapped<'_, u8>>`

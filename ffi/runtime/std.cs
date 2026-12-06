@@ -2460,9 +2460,9 @@ public static unsafe partial class Ffi
 				{
 					task = Task.Run(() => returned = run(cancel.Token));
 					// `Run`'s proxy faults with the task `run` returned, whose own fault the payload
-					// carries: observed here, so a fault the caller already caught, or one in a payload
-					// Rust drops, never reaches `TaskScheduler.UnobservedTaskException`.
-					if (payload != null)
+					// or the setter carries: observed here, so a fault the caller already caught, or one
+					// in a payload Rust drops, never reaches `TaskScheduler.UnobservedTaskException`.
+					if (payload != null || set != null)
 					{
 						task.ContinueWith(static t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 					}

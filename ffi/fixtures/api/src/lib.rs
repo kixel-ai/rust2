@@ -1889,6 +1889,35 @@ pub async fn verified(future: impl Future<Output = Result<(), Error>> + Send) ->
 	Ok(1)
 }
 
+/// How many bytes `future` produced and their sum: a future of a byte buffer the caller hands
+/// Rust.
+pub async fn framed(future: impl Future<Output = Vec<u8>> + Send) -> String {
+	let bytes = future.await;
+	format!(
+		"{} bytes summing {}",
+		bytes.len(),
+		bytes.iter().map(|&b| u32::from(b)).sum::<u32>()
+	)
+}
+
+/// The same of `bytes::Bytes`, which C passes as it passes a `Vec<u8>`, yet is a type of its
+/// own.
+pub async fn chunked(future: impl Future<Output = bytes::Bytes> + Send) -> String {
+	let bytes = future.await;
+	format!(
+		"{} bytes summing {}",
+		bytes.len(),
+		bytes.iter().map(|&b| u32::from(b)).sum::<u32>()
+	)
+}
+
+/// The bounds and length of the range `future` produced, boxed: a future of a box, whose
+/// output is a type apart from the range's own.
+pub async fn spanned(future: impl Future<Output = Box<std::ops::Range<u32>>> + Send) -> String {
+	let range = future.await;
+	format!("{}..{} of {}", range.start, range.end, range.len())
+}
+
 static STARTS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 /// `future`, counted in `starts` as the call is made, before any poll: a function that is

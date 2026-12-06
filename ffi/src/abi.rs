@@ -21,8 +21,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use rust2_ir::SourceSpan;
 
 use crate::ir::{
-	Access, Api, Closure, Dyn, Family, Function, FutureOutput, Home, Int, Jni, Literal, Mutability, On, Order, Param,
-	Receiver, Type,
+	Access, Api, Closure, Collection, Dyn, Family, Function, FutureOutput, Home, Int, Jni, Literal, Mutability, On,
+	Order, Param, Receiver, Type,
 };
 
 /// A C name one item claims twice, which no rename can tell apart: the name, then what
@@ -1229,14 +1229,49 @@ impl<'a> Abi<'a> {
 	}
 
 	/// The stem of the C names of a future C implements of `output`: `<prefix>_u32` for a
-	/// `u32`, `<prefix>_result_Point_Error` for a `Result<Point, Error>`.
+	/// `u32`, `<prefix>_result_Point_Error` for a `Result<Point, Error>`. Each output has its
+	/// own, as its setter writes the very type the call reads: one an earlier output spelled
+	/// alike took is stepped past it.
 	pub(crate) fn output(&self, output: &FutureOutput) -> String {
+		(self.outputs.iter())
+			.find(|(_, other)| *other == output)
+			.map(|(stem, _)| stem.clone())
+			.unwrap_or_else(|| self.output_spelled(output))
+	}
+
+	/// The stem `output`'s types spell, which two outputs may share.
+	fn output_spelled(&self, output: &FutureOutput) -> String {
 		match &output.err {
-			None => join(&self.prefix, &self.key(&output.ok)),
+			None => join(&self.prefix, &self.exact(&output.ok)),
 			Some(err) => join(
-				&join(&format!("{}_result", self.prefix), &self.key(&output.ok)),
-				&self.key(err),
+				&join(&format!("{}_result", self.prefix), &self.exact(&output.ok)),
+				&self.exact(err),
 			),
+		}
+	}
+
+	/// The key of `ty`, as [`Self::key`], but apart for each Rust type one C type holds, as
+	/// `Vec<u8>` and `Bytes`, `T` and `Box<T>`, or a `Vec` and a set are.
+	fn exact(&self, ty: &Type) -> String {
+		match ty {
+			Type::Vec => "vec_u8".to_string(),
+			Type::Box(inner) => format!("box_{}", self.exact(inner)),
+			Type::Option(inner) => format!("option_{}", self.exact(inner)),
+			Type::List(collection, inner) => {
+				let kind = match collection {
+					Collection::Box => "boxed",
+					Collection::BTreeSet => "set",
+					Collection::BTreeMap => "map",
+					Collection::JsonMap => "json_map",
+					_ => "vec",
+				};
+				format!("{kind}_{}", self.exact(inner))
+			}
+			Type::Tuple(elements) => {
+				let keys: Vec<String> = elements.iter().map(|e| self.exact(e)).collect();
+				format!("tuple_{}", keys.join("_"))
+			}
+			ty => self.key(ty),
 		}
 	}
 
@@ -2176,7 +2211,15 @@ impl<'a> Abi<'a> {
 					stack.extend(&closure.err);
 				}
 				Type::ValueFuture(output) => {
-					outputs.insert(self.output(output), (**output).clone());
+					// Numbered, as a `_` a join would drop.
+					let spelled = self.output_spelled(output);
+					let mut stem = spelled.clone();
+					let mut n = 1;
+					while outputs.get(&stem).is_some_and(|other| other != &**output) {
+						n += 1;
+						stem = format!("{spelled}_{n}");
+					}
+					outputs.insert(stem, (**output).clone());
 					stack.push(&output.ok);
 					stack.extend(&output.err);
 				}
@@ -2218,7 +2261,9 @@ impl<'a> Abi<'a> {
 			self.claim(name.clone(), "a Vec".to_string(), crate_span, owner());
 			self.claim(join(name, "free"), "a Vec".to_string(), crate_span, owner());
 		}
-		for (stem, output) in &outputs {
+		// Before their claims, so each setter is named by its output's own stem.
+		self.outputs = outputs;
+		for (stem, output) in &self.outputs.clone() {
 			// Renamed with what it is made of, as an option is.
 			let item = self
 				.item_of(&output.ok)
@@ -2250,7 +2295,6 @@ impl<'a> Abi<'a> {
 		self.lists = lists;
 		self.tuples = tuples;
 		self.arrays = arrays;
-		self.outputs = outputs;
 	}
 
 	/// Claim the functions a type's std traits export.
@@ -2921,6 +2965,42 @@ mod tests {
 		let abi = super::Abi::new(&api, "ns");
 		let names = (api.functions.iter()).map(|f| abi.export(f, None).call.name).collect();
 		(names, abi.clashes)
+	}
+
+	/// Each output a future C implements takes a stem of its own, as its setter writes the
+	/// very type the call reads: `Vec<u8>` apart from `Bytes`, and two nestings of tuples a
+	/// key spells alike apart from each other.
+	#[test]
+	fn outputs_keep_apart() {
+		let u8_ = || Type::Int(Int::U8);
+		let outputs = [
+			Type::Vec,
+			Type::Bytes,
+			Type::Box(Box::new(u8_())),
+			u8_(),
+			Type::Tuple(vec![Type::Tuple(vec![u8_()]), u8_()]),
+			Type::Tuple(vec![Type::Tuple(vec![u8_(), u8_()])]),
+		];
+		let output = |ok: &Type| crate::ir::FutureOutput {
+			ok: ok.clone(),
+			err: None,
+		};
+		let functions = (outputs.iter().enumerate())
+			.map(|(i, ok)| {
+				let mut function = Function::bare(&format!("f{i}"));
+				function.params = vec![crate::ir::Param {
+					name: "future".to_string(),
+					ty: Type::ValueFuture(Box::new(output(ok))),
+					interned: false,
+				}];
+				function
+			})
+			.collect();
+		let api = crate::ir::Api::of(functions);
+		let abi = super::Abi::new(&api, "ns");
+		let stems: std::collections::BTreeSet<String> = outputs.iter().map(|ok| abi.output(&output(ok))).collect();
+		assert_eq!(stems.len(), outputs.len(), "{stems:?}");
+		assert!(stems.contains("ns_vec_u8") && stems.contains("ns_bytes"), "{stems:?}");
 	}
 
 	/// A name a join respells steps past those Rust spells so, and past each name a step

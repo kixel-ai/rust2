@@ -1748,3 +1748,24 @@ pub trait Awaiter: Send + Sync {
 pub fn await_with(awaiter: Box<dyn Awaiter>) -> u32 {
 	awaiter.wait(Box::pin(async { 1 }))
 }
+
+/// An object that is not `Send`, which stays on the thread that made it.
+pub struct Homebound(std::rc::Rc<u32>);
+
+impl Homebound {
+	pub fn new() -> Self {
+		Self(std::rc::Rc::new(1))
+	}
+}
+
+impl Default for Homebound {
+	fn default() -> Self {
+		Self::new()
+	}
+}
+
+/// Refused: a future of a value that is not `Send`, which the foreign side makes on its own
+/// thread and Rust takes on the one that polls.
+pub async fn homebound(future: impl Future<Output = Homebound> + Send) -> u32 {
+	*future.await.0
+}

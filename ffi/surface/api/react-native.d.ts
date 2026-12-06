@@ -2350,6 +2350,12 @@ export declare function located(future: Promise<Label>): std.Call<string>;
 export declare function adopted(future: Promise<Counter>): std.Call<string>;
 export declare function placed(future: Promise<std.Result<Point, Error_>>): std.Call<string>;
 export declare function verified(future: Promise<std.Result<undefined, Error_>>): std.Call<std.Result<number, Error_>>;
+export declare function framed(future: Promise<Uint8Array | std.Bytes>): std.Call<string>;
+export declare function chunked(future: Promise<Uint8Array | std.Bytes>): std.Call<string>;
+export declare function spanned(future: Promise<{
+    start: number;
+    end: number;
+}>): std.Call<string>;
 export declare function started<T>(future: Promise<T>): std.Call<T>;
 export declare function starts(): number;
 export declare function labeled<T>(label: string, future: Promise<T>): std.Call<T>;

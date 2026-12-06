@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x32a490daadd52c41ULL)
+#define API_CONTRACT ((uint64_t)0x24b62b1a0d158483ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -411,6 +411,10 @@ typedef struct api_bounds_u64 {
 	api_bound_u64 start;
 	api_bound_u64 end;
 } api_bounds_u64;
+typedef struct api_range_u32 {
+	uint32_t start;
+	uint32_t end;
+} api_range_u32;
 typedef struct api_range_u64 {
 	uint64_t start;
 	uint64_t end;
@@ -1285,6 +1289,20 @@ typedef struct api_Label_future {
 	void *data;
 } api_Label_future;
 void api_Label_slot_set(api_Label_slot *slot, api_Label value);
+typedef struct api_box_range_u32_slot api_box_range_u32_slot;
+typedef struct api_box_range_u32_future {
+	bool (*poll)(void *data, std_waker waker, api_box_range_u32_slot *slot);
+	void (*free)(void *data);
+	void *data;
+} api_box_range_u32_future;
+void api_box_range_u32_slot_set(api_box_range_u32_slot *slot, api_range_u32 value);
+typedef struct api_bytes_slot api_bytes_slot;
+typedef struct api_bytes_future {
+	bool (*poll)(void *data, std_waker waker, api_bytes_slot *slot);
+	void (*free)(void *data);
+	void *data;
+} api_bytes_future;
+void api_bytes_slot_set(api_bytes_slot *slot, std_buf value);
 typedef struct api_result_Point_Error_slot api_result_Point_Error_slot;
 typedef struct api_result_Point_Error_future {
 	bool (*poll)(void *data, std_waker waker, api_result_Point_Error_slot *slot);
@@ -1315,6 +1333,13 @@ typedef struct api_u32_future {
 	void *data;
 } api_u32_future;
 void api_u32_slot_set(api_u32_slot *slot, uint32_t value);
+typedef struct api_vec_u8_slot api_vec_u8_slot;
+typedef struct api_vec_u8_future {
+	bool (*poll)(void *data, std_waker waker, api_vec_u8_slot *slot);
+	void (*free)(void *data);
+	void *data;
+} api_vec_u8_future;
+void api_vec_u8_slot_set(api_vec_u8_slot *slot, std_buf value);
 #define API_LIMIT ((uint64_t)1000ULL)
 #define API_FAR ((int64_t)9223372036854775807LL)
 #if UINTPTR_MAX == 0xFFFFFFFFu
@@ -2601,6 +2626,21 @@ API_MUST_USE api_verified_future *api_verified(api_result_unit_Error_future futu
 API_MUST_USE std_poll api_verified_start(api_result_unit_Error_future future_, uint32_t *out, api_Error *err, api_verified_future **future);
 API_MUST_USE std_poll api_verified_poll(api_verified_future *future, std_waker waker, uint32_t *out, api_Error *err);
 void api_verified_future_free(api_verified_future *future);
+typedef struct api_framed_future api_framed_future;
+API_MUST_USE api_framed_future *api_framed(api_vec_u8_future future_);
+API_MUST_USE std_poll api_framed_start(api_vec_u8_future future_, std_buf *out, api_framed_future **future);
+API_MUST_USE std_poll api_framed_poll(api_framed_future *future, std_waker waker, std_buf *out);
+void api_framed_future_free(api_framed_future *future);
+typedef struct api_chunked_future api_chunked_future;
+API_MUST_USE api_chunked_future *api_chunked(api_bytes_future future_);
+API_MUST_USE std_poll api_chunked_start(api_bytes_future future_, std_buf *out, api_chunked_future **future);
+API_MUST_USE std_poll api_chunked_poll(api_chunked_future *future, std_waker waker, std_buf *out);
+void api_chunked_future_free(api_chunked_future *future);
+typedef struct api_spanned_future api_spanned_future;
+API_MUST_USE api_spanned_future *api_spanned(api_box_range_u32_future future_);
+API_MUST_USE std_poll api_spanned_start(api_box_range_u32_future future_, std_buf *out, api_spanned_future **future);
+API_MUST_USE std_poll api_spanned_poll(api_spanned_future *future, std_waker waker, std_buf *out);
+void api_spanned_future_free(api_spanned_future *future);
 typedef struct api_started_future api_started_future;
 API_MUST_USE api_started_future *api_started(api_payload_future future_);
 API_MUST_USE std_poll api_started_start(api_payload_future future_, api_payload *out, api_started_future **future);

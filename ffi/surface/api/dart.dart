@@ -27,6 +27,14 @@ final class BoundsU64 {
 	@override bool operator ==(Object other);
 	@override int get hashCode;
 }
+final class RangeU32 {
+	final int start;
+	final int end;
+	const RangeU32(this.start, this.end);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
 final class RangeU64 {
 	final U64 start;
 	final U64 end;
@@ -1940,6 +1948,9 @@ Cancelable<String> located(Future<Label> future);
 Cancelable<String> adopted(Future<Counter> future);
 Cancelable<String> placed(Future<Point> future);
 Cancelable<int> verified(Future<void> future);
+Cancelable<String> framed(Future<typed$.Uint8List> future);
+Cancelable<String> chunked(Future<typed$.Uint8List> future);
+Cancelable<String> spanned(Future<RangeU32> future);
 Cancelable<T> started<T>(Future<T> future);
 int starts();
 Cancelable<T> labeled<T>(String label, Future<T> future);

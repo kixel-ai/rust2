@@ -1770,6 +1770,9 @@ fun outputs() = runBlocking {
 			println("verified error ${e.message}")
 		}
 	}
+	println("framed ${framed { Bytes(byteArrayOf(1, 2, 3)) }}")
+	println("chunked ${chunked { Bytes(byteArrayOf(-1, 0)) }}")
+	println("spanned ${spanned { RangeU32(3u, 7u) }}")
 }
 
 fun main(args: Array<String>) {

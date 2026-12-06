@@ -1429,7 +1429,9 @@ inline bool value_poll(void *data, c_waker w, ::std::function<void(jsi::Runtime 
 	if (settled == nullptr) {
 		fail("a future of a value given to Rust: it was cancelled, so it has no value");
 	}
-	out<bool>(settled->w, "a future's poll", [&](jsi::Runtime &rt) -> bool {
+	// A world of its own, which `out` reads after the job deletes `settled`.
+	auto world = settled->w;
+	out<bool>(world, "a future's poll", [&](jsi::Runtime &rt) -> bool {
 		set(rt, settled->v);
 		delete settled;
 		return true;
