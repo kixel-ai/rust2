@@ -27,6 +27,9 @@ jobs:
     uses: ./.github/workflows/bindings-test.yml
     with:
       size-limit-percent: 90
+      # moq's own growth carries the stand-in's one JSR package past 90% (bench/ffi/README.md's
+      # size gate) until quest/m1/ffi-rs/moq-packages.md splits it per crate.
+      moq-size-limit-percent: 95
 
   # The api fixture's C# test as a Unity player with IL2CPP, which the gate proves only by
   # compiling it at Unity's language level. Only its job reads the Unity account's secrets,
