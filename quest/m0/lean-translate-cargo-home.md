@@ -7,7 +7,7 @@ Run `rust2-lean::translate`'s nested Cargo invocations with a test-local `CARGO_
 ## Plan
 
 - All four crates under `driver/lean/tests/fixture/` (`fixture`, `fixture-dep`, `kio`, `moq-net`) use only path dependencies and have zero crates.io dependencies (`driver/lean/tests/fixture/Cargo.lock`).
-- Mirror [PR #1462](https://github.com/kixel-ai/rust2/pull/1462) (`driver/pub/tests/audit.rs`): set `CARGO_HOME` to a test-local directory under `CARGO_TARGET_TMPDIR` in `driver/lean/tests/translate.rs`'s `run()` helper, leaving `RUSTUP_HOME` and `CARGO` untouched so toolchain discovery works on Linux, macOS, and Windows.
+- Follow the isolation pattern described in [pub-audit-cargo-home](/quest/m0/pub-audit-cargo-home.md) (and `ffi/release/package.py:2179`): in `driver/lean/tests/translate.rs`'s `run()` helper, set `CARGO_HOME` to a per-test directory under `CARGO_TARGET_TMPDIR` keyed on `name` (just as `CARGO_TARGET_DIR` uses `lean-{name}` at line 12, so parallel `translates` and `refuses` runs do not lock each other's `.package-cache`), leaving `RUSTUP_HOME` and `CARGO` untouched so toolchain discovery works on Linux, macOS, and Windows.
 - Verify both `translates` and `refuses` resolve cleanly against an empty offline `CARGO_HOME` and pass while an unrelated Cargo process holds `~/.cargo/.package-cache` on the same host.
 
 ## Closes
