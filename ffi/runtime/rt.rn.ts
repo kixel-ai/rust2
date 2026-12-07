@@ -8,6 +8,7 @@ import {
 	bytesCopy,
 	bytesFromCopy,
 	bytesFromLender,
+	callCancel,
 	Cancelled,
 	char,
 	i64Halves,
@@ -15,6 +16,7 @@ import {
 	None,
 	failed,
 	ready,
+	registerCall,
 	u64Halves,
 	type Call,
 	type f32,
@@ -114,9 +116,6 @@ class Wakes {
 
 // Futures.
 
-/** The calls pending in Rust, whose `cancel` a future given back to Rust calls once dropped. */
-const calls = new WeakSet<Promise<unknown>>();
-
 /** The JSI module's: a `Call` that `cancel` cancels in Rust, and how it settles. */
 function pending(cancel: () => void): [Call<unknown>, (v: unknown) => void, (e: unknown) => void] {
 	let resolve!: (v: unknown) => void;
@@ -125,10 +124,9 @@ function pending(cancel: () => void): [Call<unknown>, (v: unknown) => void, (e: 
 		resolve = res;
 		reject = rej;
 	}) as Call<unknown>;
-	promise.cancel = cancel;
+	registerCall(promise, cancel);
 	// A cancelled call rejects with `Cancelled`, which a caller that stopped waiting ignores.
 	promise.catch(() => {});
-	calls.add(promise);
 	return [promise, resolve, reject];
 }
 
@@ -240,9 +238,7 @@ const kit = {
 	failed,
 	cancelled: () => new Cancelled(),
 	isCancelled: (e: unknown) => e instanceof Cancelled,
-	cancelCall: (p: unknown) => {
-		if (calls.has(p as Promise<unknown>)) (p as Call<unknown>).cancel();
-	},
+	cancelCall: (p: Promise<unknown>) => callCancel(p)?.(),
 };
 
 /** A `u128`'s 32-bit words, low first: one out of range throws. */

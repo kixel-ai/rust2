@@ -7,6 +7,7 @@
 import * as a from "./a/index.ts";
 import * as b from "./b/index.ts";
 import * as BChannel from "./b/Channel.ts";
+import { cancelSibling } from "./call-cancel.ts";
 
 // Node's globals, which the binding's types leave out.
 declare const process: {
@@ -84,6 +85,12 @@ const echoed = a.prefixed(patterned, undefined);
 check(same(echoed.slice(), pattern), "b's lent bytes read in a as b's");
 close(echoed);
 close(patterned);
+
+const message = Uint8Array.of(7);
+await cancelSibling(BChannel.recv(channel), a.within, () => BChannel.send(channel, message));
+const kept = await BChannel.recv(channel);
+check(same(kept.slice(), message), "a's drop leaves b's next message for its next receive");
+close(kept);
 close(channel);
 
 // Bytes a copy holds, up to the most, cross as they cross within one instance.
