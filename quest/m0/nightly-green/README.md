@@ -43,7 +43,7 @@ root cause:
 | Export to Kotlin on Android (API 35, 16 KB pages) | 2026-12-07 | `dalvikvm` segfaults in the api fixture's `owned` case about 1 run in 25 on that image, after a fresh push ([#1521](https://github.com/kixel-ai/rust2/issues/1521)) | open: [#1521](https://github.com/kixel-ai/rust2/issues/1521) |
 | Unity / api fixture under IL2CPP, Dispatch coverage (lint …), Valgrind's Count | 2026-12-06 | `nix.kixel.quest` answers a resumed download's `Range` request with a 200 after an HTTP/2 stream error, so nix gives up on the substituter ([dotfiles#736](https://github.com/kixel-ai/dotfiles/issues/736)) | open in kixel-ai/dotfiles |
 
-Valgrind's scheduled runs passed every job on 2026-12-04 and 2026-12-05, after [#1303](https://github.com/kixel-ai/rust2/pull/1303), and failed on 2026-12-06 only on the cache row above.
+Valgrind's scheduled runs passed every job on 2026-12-04, 2026-12-05, and 2026-12-07, after [#1303](https://github.com/kixel-ai/rust2/pull/1303), and failed on 2026-12-06 only on the cache row above.
 
 Seen once and gone since, with no quest: on 2026-11-27 rustup's download of a channel
 manifest and an artifact listing timed out on macOS (Binding packages); on 2026-11-28 the
@@ -58,6 +58,8 @@ progress (most of them `api::WORD` missing on React Native's 32-bit targets on 2
 which [#993](https://github.com/kixel-ai/rust2/pull/993) fixed), and no agent has dispatched it since
 the merge queue became the only CI build on 2026-11-28
 ([#1078](https://github.com/kixel-ai/rust2/pull/1078)).
+
+The scheduled Nightly at `696f2e2d` (2026-12-07, [47902752081](https://github.com/kixel-ai/rust2/actions/runs/47902752081)) was the first with every earlier row fixed, and it failed only the jobs the last four rows name.
 
 Each quest reproduces its failure before fixing it, with the job's own command on a host of
 its platform, and validates the fix the same way, since pull requests run no CI. The epic
