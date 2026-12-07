@@ -103,6 +103,8 @@ class SelectTests(unittest.TestCase):
             (["sh/dispatch.test.py"], ["lint", "quest", "sh"]),
             (["sh/coverage.test.py"], ["lint", "quest", "sh"]),
             (["sh/check-mise.py"], ["lint", "quest", "sh"]),
+            (["sh/promotion.py"], ["lint", "quest", "sh"]),
+            (["sh/promotion.test.py"], ["lint", "quest", "sh"]),
             # Cargo fingerprints ffi's package files, including the binding release module's inputs.
             (["ffi/release/package.py"], ["lint", "quest", "package", "ffi"]),
             (["ffi/release/README.md"], ["lint", "quest", "package", "ffi"]),
