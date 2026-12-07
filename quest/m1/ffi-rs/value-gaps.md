@@ -10,6 +10,8 @@ another type and `Result<T, ()>`; and `&mut self` on an all-`pub` record or data
 
 ## Plan
 
+Decided 2026-12-07 (maintainer, `/quest-run`): this quest starts without waiting on the std packages' first registry publishes, as for ffi-refs/references, since only those publishes remain there (rejected: keeping the std-packages epic as a blocker).
+
 From the [rs.* spike](/bench/ffi/rs.md)'s answers: a value Rust passes by value or returns
 crosses as the language's own type, eagerly, as a record's fields do today, so none of
 these needs a handle or disposal.
@@ -40,6 +42,6 @@ Decided 2026-11-30 (maintainer, /quest-run):
 
 - deps
 
-## Required
+## Related
 
-- [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - where `std.Option`, `std.Result`, and `std.I128` live
+- [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - where `std.Option`, `std.Result`, and `std.I128` live; the packages' code is in the tree, and only the first NuGet publish and the first automated pub.dev publish remain, which this quest does not need
