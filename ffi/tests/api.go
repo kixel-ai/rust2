@@ -788,6 +788,32 @@ func futures() {
 	}))
 	check(nested == 6, "a home waiting on another runs a call back into its own local")
 	ok(other.Close())
+	// A call handing its closure a value that is not Send runs on a home, so a value the
+	// closure makes from it and keeps stays usable, and drops, there once the call returns,
+	// rather than on the goroutine's thread. The lent value itself is closed past its call.
+	// The call's goroutine holds its thread, so the other goroutine below runs on another.
+	runtime.LockOSThread()
+	var lent, saved *api.Local
+	counted := api.WithLocal(func(l *api.Local) uint32 {
+		lent = l
+		saved = must(l.Share())
+		return must(l.Bump())
+	})
+	check(counted == 1, "a closure's lent local counts")
+	_, err = lent.Bump()
+	check(errors.Is(err, std.ErrClosed), fmt.Sprintf("a lent local kept past its closure: %v", err))
+	kept := api.LocalsDropped()
+	var keeper sync.WaitGroup
+	keeper.Add(1)
+	go func() {
+		defer keeper.Done()
+		check(must(saved.Bump()) == 2, "a local a closure kept counts once its call returned")
+		check(must(saved.OnOwnThread()), "a local a closure kept stays on its home")
+		ok(saved.Close())
+	}()
+	keeper.Wait()
+	runtime.UnlockOSThread()
+	check(api.LocalsDropped() == kept+1, "a local a closure kept drops on its home")
 	made := must(api.LocalAfter(ctx))
 	check(must(made.OnOwnThread()), "a future's output that is not Send is made on its home")
 	ok(made.Close())

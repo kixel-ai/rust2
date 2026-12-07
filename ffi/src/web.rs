@@ -3762,8 +3762,8 @@ impl Gen<'_> {
 				(Some(back), export, name)
 			}
 			None => {
-				// Node's, by a twin that runs it on a home if it makes a value that is not
-				// `Send` from none, as a call may run on a worker while JavaScript's thread
+				// Node's, by a twin that runs it on a home if a value that is not `Send` may
+				// escape it, as a call may run on a worker while JavaScript's thread
 				// serves what Rust's other threads call, as Dart's does.
 				let export = match self.node {
 					true => abi.export(function, owner).on_home(),

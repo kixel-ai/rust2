@@ -275,8 +275,8 @@ pub(crate) struct Export {
 	pub(crate) named: String,
 	/// For a future: its handle type and the functions over it.
 	pub(crate) future: Option<Future>,
-	/// Whether it makes a value that is not `Send` from none: its call, or for a future its
-	/// start, has a twin of the same signature, `<name>_homed`, that runs it on a home, a
+	/// Whether it makes a value that is not `Send` from none, or hands one to a callback or
+	/// `&mut` place it takes, from which it may escape: its call, or for a future its start, has a twin of the same signature, `<name>_homed`, that runs it on a home, a
 	/// thread Rust owns, which the value then stays on. A binding with no thread that stays
 	/// put calls that one.
 	pub(crate) homed: bool,
@@ -286,7 +286,7 @@ pub(crate) struct Export {
 }
 
 impl Export {
-	/// The twin of its call that runs it on a home, if it makes a value that is not `Send`.
+	/// The twin of its call that runs it on a home, if it is [`Self::homed`].
 	pub(crate) fn homed_call(&self) -> Option<Sig> {
 		self.homed.then(|| self.call.homed())
 	}
@@ -1731,11 +1731,19 @@ impl<'a> Abi<'a> {
 	}
 
 	/// Whether a call of `function`, a method of `owner` if it has one, makes a value that
-	/// is not `Send`, an object or a future, without taking one: see [`Export::homed`].
+	/// is not `Send`, an object or a future, or hands one to a callback or `&mut` place it
+	/// takes, without taking one it must: see [`Export::homed`].
 	pub(crate) fn homed(&self, function: &Function, owner: Option<&Ty>) -> bool {
 		let unsent = |ty: &Type| self.unsent(ty);
-		let makes =
-			(function.future && !function.send) || unsent(&function.ok) || function.err.as_ref().is_some_and(unsent);
+		// A value that is not `Send` a callback is handed, or a `&mut` place holds, may be
+		// kept past the call, or one made from it, so it must stay on a thread that lasts.
+		let escapes = |ty: &Type| {
+			self.lends_unsent(ty, &mut Vec::new()) || matches!(ty, Type::Ref(Mutability::Mut, inner) if unsent(inner))
+		};
+		let makes = (function.future && !function.send)
+			|| unsent(&function.ok)
+			|| function.err.as_ref().is_some_and(unsent)
+			|| function.params.iter().any(|p| escapes(&p.ty));
 		let receiver = match (function.receiver, owner) {
 			(Some(_), Some(Ty::Handle { name, .. })) => {
 				(self.types_named(name).iter()).any(|ty| matches!(ty, Type::Object(i) if !self.api.objects[*i].send))
@@ -1744,17 +1752,41 @@ impl<'a> Abi<'a> {
 			_ => false,
 		};
 		// A handle that may be absent leaves the call to a home when it is: the twin runs it
-		// where the first present one stays, else on a home.
-		let optional = |ty: &Type| match ty {
-			Type::Option(inner) => match &**inner {
-				Type::Object(i) => !self.api.objects[*i].send,
-				Type::Ref(_, inner) => matches!(&**inner, Type::Object(i) if !self.api.objects[*i].send),
-				_ => false,
-			},
+		// where the first present one stays, else on a home. A JNI env is its thread's, so a
+		// call taking one stays there.
+		makes && !receiver && !function.jni() && function.params.iter().all(|p| self.optional(&p.ty) || !unsent(&p.ty))
+	}
+
+	/// Whether `ty` holds a callback or closure that is handed a value holding a handle that
+	/// is not `Send`, owned or borrowed, which it may keep or make another from.
+	fn lends_unsent(&self, ty: &Type, seen: &mut Vec<usize>) -> bool {
+		match ty {
+			Type::Closure(closure) => (closure.params.iter()).any(|ty| self.unsent(ty) || self.lends_unsent(ty, seen)),
+			Type::Callback(i, _) if !seen.contains(i) => {
+				seen.push(*i);
+				(self.api.callbacks[*i].methods.iter().flat_map(|m| &m.params))
+					.any(|p| self.unsent(&p.ty) || self.lends_unsent(&p.ty, seen))
+			}
+			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => {
+				self.lends_unsent(inner, seen)
+			}
+			Type::Tuple(elements) => elements.iter().any(|ty| self.lends_unsent(ty, seen)),
 			_ => false,
-		};
-		// A JNI env is its thread's, so a call taking one stays there.
-		makes && !receiver && !function.jni() && function.params.iter().all(|p| optional(&p.ty) || !unsent(&p.ty))
+		}
+	}
+
+	/// Whether `ty` is an optional handle that is not `Send`, owned, borrowed, or in a `&mut`
+	/// place that may start empty, which leaves the call to a home when absent.
+	fn optional(&self, ty: &Type) -> bool {
+		let unsent = |ty: &Type| matches!(ty, Type::Object(i) if !self.api.objects[*i].send);
+		match ty {
+			Type::Option(inner) => match &**inner {
+				Type::Ref(_, inner) => unsent(inner),
+				inner => unsent(inner),
+			},
+			Type::Ref(Mutability::Mut, inner) => matches!(&**inner, Type::Option(inner) if unsent(inner)),
+			_ => false,
+		}
 	}
 
 	/// Whether a call of `function`, a method of `owner` if it has one, takes a `status` to
@@ -3386,5 +3418,96 @@ mod tests {
 		assert_eq!(named(true, true, false, false), "a running call of Counter.make");
 		assert_eq!(named(false, false, false, true), "the value Counter.make returned");
 		assert_eq!(named(false, false, false, false), "a running call of Counter.make");
+	}
+
+	/// A call runs on a home when a value that is not `Send` may escape it: one it returns,
+	/// one a callback it takes is handed, or one a `&mut` place it takes holds, unless a
+	/// handle it takes that must be present decides its thread.
+	#[test]
+	fn homes_calls_a_value_that_is_not_send_may_escape() {
+		use crate::ir::{Callback, Closure, Dyn, Home, Mutability, Object, On, Param, Traits};
+		use rust2_ir::SourceSpan;
+
+		let object = |name: &str, send: bool| Object {
+			path: vec!["ns".into(), name.into()],
+			shown: vec!["ns".into(), name.into()],
+			home: Home {
+				krate: "ns".into(),
+				outside: 1,
+			},
+			args: vec![],
+			span: SourceSpan::DUMMY,
+			on: On::ALL,
+			docs: String::new(),
+			deprecated: None,
+			sync: send,
+			send,
+			copy: false,
+			shared: false,
+			lifetimes: 0,
+			methods: vec![],
+			traits: Traits::default(),
+			variants: vec![],
+			foreign: false,
+			opaque: None,
+		};
+		let param = |ty: Type| Param {
+			name: "p".into(),
+			ty,
+			interned: false,
+		};
+		let local = || Type::Object(0);
+		let counter = || Type::Object(1);
+		let boxed = Box::new;
+		let lent = |ty: Type| Type::Ref(Mutability::Not, boxed(ty));
+		let place = |ty: Type| Type::Ref(Mutability::Mut, boxed(ty));
+		let closure = |params: Vec<Type>| {
+			Type::Closure(Box::new(Closure {
+				params,
+				ok: Type::Int(Int::U32),
+				err: None,
+				kept: false,
+			}))
+		};
+		let mut api = crate::ir::Api::of(vec![]);
+		api.objects = vec![object("Local", false), object("Counter", true)];
+		let mut visit = Function::bare("visit");
+		visit.params = vec![param(lent(local()))];
+		api.callbacks = vec![Callback {
+			path: vec!["ns".into(), "Visitor".into()],
+			home: Home {
+				krate: "ns".into(),
+				outside: 1,
+			},
+			span: SourceSpan::DUMMY,
+			on: On::ALL,
+			deprecated: None,
+			docs: String::new(),
+			methods: vec![visit],
+		}];
+		let abi = super::Abi::new(&api, "ns");
+		let homed = |params: Vec<Type>| {
+			let mut function = Function::bare("f");
+			function.params = params.into_iter().map(param).collect();
+			abi.homed(&function, None)
+		};
+
+		// Handed to a closure, lent or owned, directly or nested, or to a callback trait's method.
+		assert!(homed(vec![closure(vec![lent(local())])]));
+		assert!(homed(vec![closure(vec![local()])]));
+		assert!(homed(vec![closure(vec![Type::Option(boxed(lent(local())))])]));
+		assert!(homed(vec![Type::Option(boxed(closure(vec![lent(local())])))]));
+		assert!(homed(vec![Type::Callback(0, Dyn::Impl)]));
+		// A closure handed only `Send` values, or none, keeps the call where it is.
+		assert!(!homed(vec![closure(vec![lent(counter())])]));
+		assert!(!homed(vec![closure(vec![])]));
+		// A `&mut` place that may be empty runs where its handle stays if it holds one, else
+		// on a home: the twin decides.
+		assert!(homed(vec![place(Type::Option(boxed(local())))]));
+		// One that must hold a handle, or a handle taken beside the closure, decides the thread.
+		assert!(!homed(vec![place(local())]));
+		assert!(!homed(vec![lent(local()), closure(vec![lent(local())])]));
+		// A `&mut` place of `Send` values only escapes nothing.
+		assert!(!homed(vec![place(Type::Option(boxed(counter())))]));
 	}
 }

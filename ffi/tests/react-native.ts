@@ -116,13 +116,34 @@ function badged(): void {
 }
 
 /**
- * A value that is not `Send`, made on the worker a call taking a closure runs on and lent to
- * the closure, is the worker's: the closure's calls into Rust run on that worker, as a Rust
- * callback's would on its caller's thread, rather than on another that the value refuses.
+ * A value that is not `Send`, lent to a closure, is made on the home the call taking the
+ * closure runs on: the closure's calls into Rust run there, as a Rust callback's would on
+ * its caller's thread, and a value it makes from the lent one and keeps stays usable, and
+ * drops, there once the call returns. The lent value itself is refused past its call.
  */
 function lent(): void {
 	const bumped = api.withLocal((local) => Local.bump(local) * 10 + Local.bump(local));
 	if (bumped !== 12) throw new Error(`a lent local counted ${bumped}`);
+	let kept: Local.Local | undefined;
+	let saved: Local.Local | undefined;
+	const counted = api.withLocal((local) => {
+		kept = local;
+		saved = Local.share(local);
+		return Local.bump(local);
+	});
+	if (counted !== 1 || Local.bump(saved!) !== 2 || !Local.onOwnThread(saved!)) {
+		throw new Error("a local a callback kept could not be used once its call returned");
+	}
+	let ended = "";
+	try {
+		Local.bump(kept!);
+	} catch (e) {
+		ended = (e as Error).message;
+	}
+	if (ended !== "Local is closed") throw new Error(`a lent local kept past its callback: ${ended}`);
+	const before = api.localsDropped();
+	saved![Symbol.dispose]();
+	if (api.localsDropped() !== before + 1) throw new Error("a local a callback kept did not drop on its home");
 }
 
 /**

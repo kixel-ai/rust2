@@ -742,6 +742,23 @@ Future<void> futures() async {
   final relayed = api.logOnDrop(relayLog);
   check(local.bump() == 4 && local.onOwnThread(), 'a call through the relay runs on its home');
   check(local.visit(() => local.bump()) == 5, 'a callback on a home calls back into its local');
+  // A call handing its callback a value that is not Send runs on a home, even while the
+  // relay has calls run on a worker, so a value the callback makes from it and keeps stays
+  // usable, and drops, there once the call returns. The lent value is closed past its call.
+  late api.Local lent;
+  late api.Local saved;
+  final counted = api.withLocal((l) {
+    lent = l;
+    saved = l.share();
+    return l.bump();
+  });
+  check(counted == 1, "a callback's lent local counts");
+  check(saved.bump() == 2, 'a local a callback kept counts once its call returned');
+  check(saved.onOwnThread(), 'a local a callback kept stays on its home');
+  closed(lent.bump, 'Local', 'a lent local kept past its callback is closed');
+  final savedBefore = api.localsDropped();
+  saved.close();
+  check(api.localsDropped() == savedBefore + 1, 'a local a callback kept drops on its home');
   // A record's or enum's Default holding a value that is not Send makes it on a home, as a
   // function returning one does, never on the relay's thread, so its calls still run there
   // once the relay ends.
