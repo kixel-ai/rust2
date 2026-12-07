@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xa369e06e53a5efc3ULL)
+#define API_CONTRACT ((uint64_t)0x1350096a44f45fdeULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -434,6 +434,10 @@ typedef struct api_range_u64 {
 typedef struct api_array_u8_4 {
 	uint8_t items[4];
 } api_array_u8_4;
+typedef struct api_option_Badged {
+	bool some;
+	api_Badged value;
+} api_option_Badged;
 typedef struct api_option_Level {
 	bool some;
 	api_Level value;
@@ -2757,6 +2761,8 @@ bool api_on_first_thread(void);
 uint32_t api_locals_dropped(void);
 bool api_badges_on_own_thread(api_vec_Badged badges, std_status *status);
 api_option_u32 api_badges_held(api_vec_Badged badges, std_status *status);
+bool api_badged_fill(api_option_Badged slot, api_option_Badged *slot_out, std_status *status);
+bool api_badged_fill_homed(api_option_Badged slot, api_option_Badged *slot_out, std_status *status);
 API_MUST_USE api_Local *api_local_or_new(const api_Local *local, std_status *status);
 API_MUST_USE api_Local *api_local_or_new_homed(const api_Local *local, std_status *status);
 typedef struct api_local_or_new_later_future api_local_or_new_later_future;

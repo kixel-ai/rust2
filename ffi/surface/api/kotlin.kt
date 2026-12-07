@@ -1900,6 +1900,7 @@ fun onFirstThread(): kotlin.Boolean
 fun localsDropped(): kotlin.UInt
 fun badgesOnOwnThread(badges: kotlin.collections.List<api.Badged>): kotlin.Boolean
 fun badgesHeld(badges: kotlin.collections.List<api.Badged>?): kotlin.UInt?
+fun badgedFill(slot: rust2.std.Mut<api.Badged?>): kotlin.Boolean
 fun localOrNew(local: api.Local?): api.Local
 suspend fun localOrNewLater(local: api.Local?): api.Local
 fun bumpEither(first: api.Local?, second: api.Local): kotlin.UInt

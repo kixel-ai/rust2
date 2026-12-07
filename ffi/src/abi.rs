@@ -323,9 +323,20 @@ pub(crate) struct Handed {
 	tuple: bool,
 	/// Whether both take a status last, as a call taking a handle does.
 	status: bool,
+	/// Whether the method's function has a twin that runs it on a home: see [`Export::homed`].
+	homed: bool,
 }
 
 impl Handed {
+	/// It as a binding with no thread that stays put calls it: by the method's twin that runs
+	/// on a home, if it has one.
+	pub(crate) fn on_home(mut self) -> Self {
+		if self.homed {
+			self.name = join(&self.name, "homed");
+		}
+		self
+	}
+
 	/// The glue's expression, of the handed-back export's C return, calling the C function
 	/// in place on a copy of the value that `args[0]` points to and handing the copy back.
 	/// `args` are of that export's C signature: `self`, what both take after it, then the outs the value and
@@ -1716,7 +1727,7 @@ impl<'a> Abi<'a> {
 				ret: Ty::Poll,
 			};
 			// A poll of a future that is not `Send` fails on another thread than its own.
-			if !function.send {
+			if self.unsent_future(function) {
 				poll_params.push(("status".to_string(), Ty::Out(Box::new(Ty::Status))));
 			}
 			let poll = Sig {
@@ -1788,7 +1799,7 @@ impl<'a> Abi<'a> {
 		let escapes = |ty: &Type| {
 			self.lends_unsent(ty, &mut Vec::new()) || matches!(ty, Type::Ref(Mutability::Mut, inner) if unsent(inner))
 		};
-		let makes = (function.future && !function.send)
+		let makes = self.unsent_future(function)
 			|| unsent(&function.ok)
 			|| function.err.as_ref().is_some_and(unsent)
 			|| function.params.iter().any(|p| escapes(&p.ty));
@@ -1803,6 +1814,18 @@ impl<'a> Abi<'a> {
 		// where the first present one stays, else on a home. A JNI env is its thread's, so a
 		// call taking one stays there.
 		makes && !receiver && !function.jni() && function.params.iter().all(|p| self.optional(&p.ty) || !unsent(&p.ty))
+	}
+
+	/// Whether `function` is `async` and its future stays on the thread that made it: one that
+	/// is not `Send`, or one that hands a callback it takes a value that is not `Send`, which
+	/// any poll may make, so each polls where the first did.
+	pub(crate) fn unsent_future(&self, function: &Function) -> bool {
+		function.future
+			&& (!function.send
+				|| function
+					.params
+					.iter()
+					.any(|p| self.lends_unsent(&p.ty, &mut Vec::new())))
 	}
 
 	/// Whether `ty` holds a callback or closure that is handed a value holding a handle that
@@ -1823,16 +1846,12 @@ impl<'a> Abi<'a> {
 		}
 	}
 
-	/// Whether `ty` is an optional handle that is not `Send`, owned, borrowed, or in a `&mut`
-	/// place that may start empty, which leaves the call to a home when absent.
+	/// Whether `ty` is an `Option` holding a handle that is not `Send`, by value or in a
+	/// `&mut` place, which leaves the call to a home when absent.
 	fn optional(&self, ty: &Type) -> bool {
-		let unsent = |ty: &Type| matches!(ty, Type::Object(i) if !self.api.objects[*i].send);
 		match ty {
-			Type::Option(inner) => match &**inner {
-				Type::Ref(_, inner) => unsent(inner),
-				inner => unsent(inner),
-			},
-			Type::Ref(Mutability::Mut, inner) => matches!(&**inner, Type::Option(inner) if unsent(inner)),
+			Type::Option(_) => self.unsent(ty),
+			Type::Ref(Mutability::Mut, inner) => matches!(&**inner, Type::Option(_)) && self.unsent(inner),
 			_ => false,
 		}
 	}
@@ -2003,6 +2022,7 @@ impl<'a> Abi<'a> {
 			lead: real.call.params.len() - 1 - elements - status,
 			status: status == 1,
 			name: real.call.name,
+			homed: real.homed,
 			unit: function.ok == Type::Unit,
 			tuple: elements > 0,
 		};
@@ -3553,7 +3573,19 @@ mod tests {
 		// One that must hold a handle, or a handle taken beside the closure, decides the thread.
 		assert!(!homed(vec![place(local())]));
 		assert!(!homed(vec![lent(local()), closure(vec![lent(local())])]));
+		assert!(homed(vec![place(Type::Option(boxed(Type::Tuple(vec![
+			local(),
+			counter()
+		]))))]));
 		// A `&mut` place of `Send` values only escapes nothing.
 		assert!(!homed(vec![place(Type::Option(boxed(counter())))]));
+		// A `Send` future handing its callback such a value polls where it was made, as one
+		// that is not `Send` does.
+		let mut later = Function::bare("later");
+		later.future = true;
+		later.params = vec![param(closure(vec![lent(local())]))];
+		assert!(abi.unsent_future(&later) && abi.homed(&later, None));
+		later.params = vec![param(closure(vec![lent(counter())]))];
+		assert!(!abi.unsent_future(&later) && !abi.homed(&later, None));
 	}
 }

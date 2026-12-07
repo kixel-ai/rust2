@@ -144,6 +144,11 @@ function lent(): void {
 	const before = api.localsDropped();
 	saved![Symbol.dispose]();
 	if (api.localsDropped() !== before + 1) throw new Error("a local a callback kept did not drop on its home");
+	// A record holding a value that is not Send, made in an empty `&mut` place, is made on a
+	// home too, as one made from none is.
+	const slot: std.Place<Badged.Badged | undefined> = { v: undefined };
+	if (!api.badgedFill(slot) || !Badged.onOwnThread(slot.v!)) throw new Error("a record made in an empty place is off its home");
+	slot.v!.badge[Symbol.dispose]();
 }
 
 /**

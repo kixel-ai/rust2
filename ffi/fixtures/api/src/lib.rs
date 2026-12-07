@@ -3072,6 +3072,13 @@ pub fn badges_held(badges: Option<Vec<Badged>>) -> Option<u32> {
 	badges.map(|badges| u32::try_from(badges.len()).expect("fewer badges than u32::MAX"))
 }
 
+/// Whether `slot`'s badged record, made now if it holds none, is on its badge's thread: a
+/// new one is made on a home, as a call making one from none is, and a kept one is used where
+/// its badge stays.
+pub fn badged_fill(slot: &mut Option<Badged>) -> bool {
+	slot.get_or_insert_with(Badged::default).on_own_thread()
+}
+
 /// An enum whose `Default` makes the variant holding a [`Badge`], on a home as
 /// [`Badged`]'s: a derived one could select only a unit variant.
 #[derive(Clone, Copy)]

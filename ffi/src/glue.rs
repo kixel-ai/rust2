@@ -4068,9 +4068,9 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			// function C called.
 			let make = format!(
 				"{body}{now}\n\trt::Future::{}(async move {{ {later} }}, move |result, outs: &[*mut ::std::ffi::c_void], err: *mut ::std::ffi::c_void| -> i32 {{\n\t\tlet _ = (outs, err);\n\t\t{bind}{}\n\t}})",
-				match function.send {
-					true => "new",
-					false => "unsent",
+				match self.abi.unsent_future(function) {
+					false => "new",
+					true => "unsent",
 				},
 				self.finish(function, &ok, ("v", "rt::READY", "rt::ERROR"))
 			);
@@ -4326,8 +4326,9 @@ fn homed(name: &str, params: &[String], ret: &str, homes: &[String], unwind: &st
 	let stem = crate::abi::stem(name);
 	let present = match homes.is_empty() {
 		true => String::new(),
+		// `w` names the call to a lift of a list or record its homes read.
 		false => format!(
-			"if {}.is_some() {{\n\t\t#[cfg(feature = \"kotlin\")]\n\t\tlet f = {unwind}_{name};\n\t\t#[cfg(not(feature = \"kotlin\"))]\n\t\tlet f = {name};\n\t\treturn unsafe {{ f({}) }};\n\t}}\n\t",
+			"let w = \"{name}\";\n\tlet _ = w;\n\tif {}.is_some() {{\n\t\t#[cfg(feature = \"kotlin\")]\n\t\tlet f = {unwind}_{name};\n\t\t#[cfg(not(feature = \"kotlin\"))]\n\t\tlet f = {name};\n\t\treturn unsafe {{ f({}) }};\n\t}}\n\t",
 			first(homes),
 			names(params)
 		),

@@ -803,10 +803,15 @@ func futures() {
 	_, err = lent.Bump()
 	check(errors.Is(err, std.ErrClosed), fmt.Sprintf("a lent local kept past its closure: %v", err))
 	kept := api.LocalsDropped()
+	// A record holding a value that is not Send, made in an empty `&mut` place, is made on a
+	// home too, as one made from none is.
+	var slot *api.Badged
+	check(must(api.BadgedFill(&slot)) && slot != nil, "a call filling an empty place runs on its home")
 	var keeper sync.WaitGroup
 	keeper.Add(1)
 	go func() {
 		defer keeper.Done()
+		check(must(slot.OnOwnThread()), "a record made in an empty place lives on a home")
 		check(must(saved.Bump()) == 2, "a local a closure kept counts once its call returned")
 		check(must(saved.OnOwnThread()), "a local a closure kept stays on its home")
 		ok(saved.Close())

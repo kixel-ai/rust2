@@ -759,6 +759,10 @@ Future<void> futures() async {
   final savedBefore = api.localsDropped();
   saved.close();
   check(api.localsDropped() == savedBefore + 1, 'a local a callback kept drops on its home');
+  // A record holding a value that is not Send, made in an empty `&mut` place, is made on a
+  // home too, as one made from none is.
+  final slot = api.Mut<api.Badged?>(null);
+  check(api.badgedFill(slot), 'a call filling an empty place runs on its home');
   // A record's or enum's Default holding a value that is not Send makes it on a home, as a
   // function returning one does, never on the relay's thread, so its calls still run there
   // once the relay ends.
@@ -778,6 +782,8 @@ Future<void> futures() async {
   check(api.badgesOnOwnThread([badged, badged]), 'a call taking a list of records holding a value that is not Send runs on its home');
   check(badged == api.Badged(badge: badged.badge), "a record's PartialEq holding a value that is not Send runs on its home");
   badged.badge.close();
+  check(slot.value!.onOwnThread(), 'a record made in an empty place lives on a home');
+  slot.value!.badge.close();
   (badging as api.BadgingBadge).$0.close();
   final localsBefore = api.localsDropped();
   local.close();

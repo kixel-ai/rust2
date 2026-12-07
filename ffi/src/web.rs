@@ -3769,6 +3769,12 @@ impl Gen<'_> {
 		let handed = (owner.zip(owner_ty)).and_then(|(owner, ty)| abi.handed_back(function, owner, ty));
 		let (handed, export, call_name) = match handed {
 			Some((back, export, handed)) => {
+				// Node's runs the method on a home where a value that is not `Send` may escape
+				// it, as a plain call does below.
+				let handed = match self.node {
+					true => handed.on_home(),
+					false => handed,
+				};
 				let name = format!("{}_h_{}", self.space, self.bare(&export.call.name));
 				let decls: Vec<String> = (export.call.params.iter().enumerate())
 					.map(|(n, (_, ty))| format!("p{n}: {}", rs(ty)))

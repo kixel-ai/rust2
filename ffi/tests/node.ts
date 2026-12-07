@@ -276,7 +276,13 @@ async function threads(): Promise<void> {
 		saved = Local.share(local);
 		return Local.bump(local);
 	});
+	// A record holding a value that is not Send, made in an empty `&mut` place, is made on a
+	// home too, as one made from none is.
+	const slot: std.Place<Badged.Badged | undefined> = { v: undefined };
+	ok(api.badgedFill(slot), "a call filling an empty place runs on its home");
 	holder[Symbol.dispose]();
+	ok(Badged.onOwnThread(slot.v!), "a record made in an empty place lives on a home");
+	slot.v!.badge[Symbol.dispose]();
 	ok(counted === 1, "a callback's lent local counts");
 	ok(Local.bump(saved!) === 2, "a local a callback kept counts once its call returned");
 	ok(Local.onOwnThread(saved!), "a local a callback kept stays on its home");

@@ -2429,6 +2429,7 @@ export declare function onFirstThread(): boolean;
 export declare function localsDropped(): number;
 export declare function badgesOnOwnThread(badges: Badged[]): boolean;
 export declare function badgesHeld(badges: Badged[] | undefined): number | undefined;
+export declare function badgedFill(slot: std.Place<Badged | undefined>): boolean;
 export declare function localOrNew(local: Local | undefined): Local;
 export declare function localOrNewLater(local: Local | undefined): std.Call<Local>;
 export declare function bumpEither(first: Local | undefined, second: Local): number;
