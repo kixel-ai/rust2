@@ -1478,7 +1478,7 @@ class Std(unittest.TestCase):
                     self.assertEqual(package.std_central(), state)
                 self.assertNotIn("repo1.maven.org", " ".join(call.args[0] for call in fetched.call_args_list))
             # An answer the Portal gives wrongly, or does not give, never reads as new.
-            for answer in (None, b"{}", b'{"published": "no"}'):
+            for answer in (None, b"{}", b"[]", b"<html>", b'{"published": "no"}'):
                 with mock.patch.object(package, "fetch_found", side_effect=central(None, answer)):
                     with self.assertRaisesRegex(SystemExit, "no published flag"):
                         package.std_central()
@@ -1488,6 +1488,7 @@ class Std(unittest.TestCase):
             if request.full_url.startswith(package.CENTRAL):
                 raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, io.BytesIO())
             self.assertIn("Bearer ", request.get_header("Authorization"))
+            self.assertNotIn("Authorization", request.headers)
             raise error
 
         for error, message in ((urllib.error.HTTPError("https://x", 429, "Too Many Requests", {}, io.BytesIO()), "answered 429"),

@@ -461,8 +461,7 @@ each language, published once by rust2, so two exports in one program share it: 
   `release`'s, and, at the version `release` holds, a package other than the one `release`'s
   own builder writes: a change to what a release ships, its files, licenses, or metadata,
   needs its next patch, so a version `release` holds never changes. It reads `release` from
-  git, never a registry or tag, so no publish in flight races it; a checkout lacking
-  `release` fetches it, and fails if it can't. A version `release` lacks changes freely. A package's public names are part of the ABI, as is what each
+  git, never a registry or tag, so no publish in flight races it; it refreshes `origin/release` on each run (`sh/dispatch.sh`), and if the fetch fails warns and checks the ref the checkout holds, or fails if it holds none. A version `release` lacks changes freely. A package's public names are part of the ABI, as is what each
   export's binding reads from it, such as Python's `Waker._node`, its node's `std_waker()`, and
   that capsule's name and layout: removing, renaming, or narrowing one, such as
   `rust2_std.register_node`, bumps the ABI, since an export's package takes any version on its

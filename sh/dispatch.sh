@@ -452,7 +452,8 @@ for phase in "${phases[@]}"; do
             # fetched once here, as concurrent fetches would contend for git's locks. A fetch
             # that fails (offline) leaves a held ref to check against, with a warning.
             if [[ " ${selected[*]} " =~ \ (package|kla)\  ]] &&
-                ! git fetch --quiet origin "+refs/heads/release:refs/remotes/$release"; then
+                ! GIT_TERMINAL_PROMPT=0 git fetch --quiet --no-tags --no-prune --no-write-fetch-head origin \
+                    "+refs/heads/release:refs/remotes/$release"; then
                 if ! git rev-parse --verify --quiet "$release^{commit}" >/dev/null; then
                     echo "==> $release is neither fetched nor held: the freeze needs it" >&2
                     exit 1

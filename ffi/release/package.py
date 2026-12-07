@@ -2017,7 +2017,10 @@ def std_central():
         raise SystemExit(f"{missing.args[0]} is unset: the Portal's user token says whether Central has published {version}")
     query = urllib.parse.urlencode({"namespace": STD_MAVEN_GROUP, "name": STD_MAVEN_ARTIFACT, "version": version})
     body = fetch_found(f"{PORTAL}/published?{query}", {"Authorization": f"Bearer {token}"})
-    published = json.loads(body).get("published") if body else None
+    try:
+        published = json.loads(body or b"").get("published")
+    except (ValueError, AttributeError):
+        published = None
     if not isinstance(published, bool):
         raise SystemExit(f"the Portal's answer for {version} has no published flag: re-run once it answers")
     return "published" if published else "new"
@@ -2041,7 +2044,10 @@ def std_central_published():
 
 def fetch_found(url, headers=None):
     """The body at `url`, or None if it is not found."""
-    request = urllib.request.Request(url, headers={"User-Agent": "rust2-ffi-release", **(headers or {})})
+    request = urllib.request.Request(url, headers={"User-Agent": "rust2-ffi-release"})
+    # Unredirected, so a credential in `headers` never follows a redirect to another host.
+    for name, value in (headers or {}).items():
+        request.add_unredirected_header(name, value)
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
             return response.read()
