@@ -116,13 +116,50 @@ function badged(): void {
 }
 
 /**
- * A value that is not `Send`, made on the worker a call taking a closure runs on and lent to
- * the closure, is the worker's: the closure's calls into Rust run on that worker, as a Rust
- * callback's would on its caller's thread, rather than on another that the value refuses.
+ * A value that is not `Send`, lent to a closure, is made on the home the call taking the
+ * closure runs on: the closure's calls into Rust run there, as a Rust callback's would on
+ * its caller's thread, and a value it makes from the lent one and keeps stays usable, and
+ * drops, there once the call returns. The lent value itself is refused past its call.
  */
-function lent(): void {
+async function lent(): Promise<void> {
 	const bumped = api.withLocal((local) => Local.bump(local) * 10 + Local.bump(local));
 	if (bumped !== 12) throw new Error(`a lent local counted ${bumped}`);
+	let kept: Local.Local | undefined;
+	let saved: Local.Local | undefined;
+	const counted = api.withLocal((local) => {
+		kept = local;
+		saved = Local.share(local);
+		return Local.bump(local);
+	});
+	if (counted !== 1 || Local.bump(saved!) !== 2 || !Local.onOwnThread(saved!)) {
+		throw new Error("a local a callback kept could not be used once its call returned");
+	}
+	let ended = "";
+	try {
+		Local.bump(kept!);
+	} catch (e) {
+		ended = (e as Error).message;
+	}
+	if (ended !== "Local is closed") throw new Error(`a lent local kept past its callback: ${ended}`);
+	const before = api.localsDropped();
+	saved![Symbol.dispose]();
+	if (api.localsDropped() !== before + 1) throw new Error("a local a callback kept did not drop on its home");
+	// A record holding a value that is not Send, made in an empty `&mut` place, is made on a
+	// home too, as one made from none is.
+	const slot: std.Place<Badged.Badged | undefined> = { v: undefined };
+	if (!api.badgedFill(slot) || !Badged.onOwnThread(slot.v!)) throw new Error("a record made in an empty place is off its home");
+	slot.v!.badge[Symbol.dispose]();
+	// A future lending a value that is not Send after a yield polls on the home it was made on,
+	// so what its callback keeps stays there too.
+	let later: Local.Local | undefined;
+	const laterCounted = await api.withLocalLater((local) => {
+		later = Local.share(local);
+		return Local.bump(local);
+	});
+	if (laterCounted !== 1 || Local.bump(later!) !== 2 || !Local.onOwnThread(later!)) {
+		throw new Error("a local a future's callback kept could not be used once it finished");
+	}
+	later![Symbol.dispose]();
 }
 
 /**

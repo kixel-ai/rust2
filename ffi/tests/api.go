@@ -788,6 +788,52 @@ func futures() {
 	}))
 	check(nested == 6, "a home waiting on another runs a call back into its own local")
 	ok(other.Close())
+	// A call handing its closure a value that is not Send runs on a home, so a value the
+	// closure makes from it and keeps stays usable, and drops, there once the call returns,
+	// rather than on the goroutine's thread. The lent value itself is closed past its call.
+	// The call's goroutine holds its thread, so the other goroutine below runs on another.
+	runtime.LockOSThread()
+	var lent, saved *api.Local
+	counted := api.WithLocal(func(l *api.Local) uint32 {
+		lent = l
+		saved = must(l.Share())
+		return must(l.Bump())
+	})
+	check(counted == 1, "a closure's lent local counts")
+	_, err = lent.Bump()
+	check(errors.Is(err, std.ErrClosed), fmt.Sprintf("a lent local kept past its closure: %v", err))
+	kept := api.LocalsDropped()
+	// A record holding a value that is not Send, made in an empty `&mut` place, is made on a
+	// home too, as one made from none is.
+	var slot *api.Badged
+	check(must(api.BadgedFill(&slot)) && slot != nil, "a call filling an empty place runs on its home")
+	var keeper sync.WaitGroup
+	keeper.Add(1)
+	go func() {
+		defer keeper.Done()
+		check(must(slot.OnOwnThread()), "a record made in an empty place lives on a home")
+		check(must(saved.Bump()) == 2, "a local a closure kept counts once its call returned")
+		check(must(saved.OnOwnThread()), "a local a closure kept stays on its home")
+		ok(saved.Close())
+	}()
+	keeper.Wait()
+	check(api.LocalsDropped() == kept+1, "a local a closure kept drops on its home")
+	// A future lending a value that is not Send after a yield polls on the home it was made
+	// on, so what its closure keeps stays there too.
+	var later *api.Local
+	laterCounted := must(api.WithLocalLater(ctx, func(l *api.Local) uint32 {
+		later = must(l.Share())
+		return must(l.Bump())
+	}))
+	check(laterCounted == 1, "a future's lent local counts")
+	keeper.Add(1)
+	go func() {
+		defer keeper.Done()
+		check(must(later.Bump()) == 2, "a local a future's closure kept counts once it finished")
+		ok(later.Close())
+	}()
+	keeper.Wait()
+	runtime.UnlockOSThread()
 	made := must(api.LocalAfter(ctx))
 	check(must(made.OnOwnThread()), "a future's output that is not Send is made on its home")
 	ok(made.Close())

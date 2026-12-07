@@ -742,6 +742,37 @@ Future<void> futures() async {
   final relayed = api.logOnDrop(relayLog);
   check(local.bump() == 4 && local.onOwnThread(), 'a call through the relay runs on its home');
   check(local.visit(() => local.bump()) == 5, 'a callback on a home calls back into its local');
+  // A call handing its callback a value that is not Send runs on a home, even while the
+  // relay has calls run on a worker, so a value the callback makes from it and keeps stays
+  // usable, and drops, there once the call returns. The lent value is closed past its call.
+  late api.Local lent;
+  late api.Local saved;
+  final counted = api.withLocal((l) {
+    lent = l;
+    saved = l.share();
+    return l.bump();
+  });
+  check(counted == 1, "a callback's lent local counts");
+  check(saved.bump() == 2, 'a local a callback kept counts once its call returned');
+  check(saved.onOwnThread(), 'a local a callback kept stays on its home');
+  closed(lent.bump, 'Local', 'a lent local kept past its callback is closed');
+  final savedBefore = api.localsDropped();
+  saved.close();
+  check(api.localsDropped() == savedBefore + 1, 'a local a callback kept drops on its home');
+  // A record holding a value that is not Send, made in an empty `&mut` place, is made on a
+  // home too, as one made from none is.
+  final slot = api.Mut<api.Badged?>(null);
+  check(api.badgedFill(slot), 'a call filling an empty place runs on its home');
+  // A future lending a value that is not Send after a yield polls on the home it was made
+  // on, so what its callback keeps stays there too.
+  late api.Local later;
+  final laterCounted = await api.withLocalLater((l) {
+    later = l.share();
+    return l.bump();
+  });
+  check(laterCounted == 1 && later.bump() == 2, "a local a future's callback kept counts once it finished");
+  check(later.onOwnThread(), "a local a future's callback kept stays on its home");
+  later.close();
   // A record's or enum's Default holding a value that is not Send makes it on a home, as a
   // function returning one does, never on the relay's thread, so its calls still run there
   // once the relay ends.
@@ -761,6 +792,8 @@ Future<void> futures() async {
   check(api.badgesOnOwnThread([badged, badged]), 'a call taking a list of records holding a value that is not Send runs on its home');
   check(badged == api.Badged(badge: badged.badge), "a record's PartialEq holding a value that is not Send runs on its home");
   badged.badge.close();
+  check(slot.value!.onOwnThread(), 'a record made in an empty place lives on a home');
+  slot.value!.badge.close();
   (badging as api.BadgingBadge).$0.close();
   final localsBefore = api.localsDropped();
   local.close();

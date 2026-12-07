@@ -311,7 +311,7 @@ jobs:
 
   # Kotlin: the classes of the package rust2.std, as ai.kixel:rust2-std on Maven Central, at the
   # Kotlin package's own version, which every export's Maven package requires at least. A
-  # version Central serves is never rebuilt, as a newer kotlinc would compile other bytes;
+  # version Central has published is never rebuilt, as a newer kotlinc would compile other bytes;
   # central.sh signs and publishes the rest, and fails on a file Central serves with other
   # bytes, as a published version never changes.
   kotlin:
@@ -335,6 +335,9 @@ jobs:
 
       - name: Check
         id: check
+        env:
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
         run: |
           state=$(python -I ffi/release/package.py std --central)
           echo "state=$state" >> "$GITHUB_OUTPUT"

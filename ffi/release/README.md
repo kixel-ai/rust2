@@ -461,8 +461,7 @@ each language, published once by rust2, so two exports in one program share it: 
   `release`'s, and, at the version `release` holds, a package other than the one `release`'s
   own builder writes: a change to what a release ships, its files, licenses, or metadata,
   needs its next patch, so a version `release` holds never changes. It reads `release` from
-  git, never a registry or tag, so no publish in flight races it; a checkout lacking
-  `release` fetches it, and fails if it can't. A version `release` lacks changes freely. A package's public names are part of the ABI, as is what each
+  git, never a registry or tag, so no publish in flight races it; it refreshes `origin/release` on each run (`sh/dispatch.sh`), and if the fetch fails warns and checks the ref the checkout holds, or fails if it holds none. A version `release` lacks changes freely. A package's public names are part of the ABI, as is what each
   export's binding reads from it, such as Python's `Waker._node`, its node's `std_waker()`, and
   that capsule's name and layout: removing, renaming, or narrowing one, such as
   `rust2_std.register_node`, bumps the ABI, since an export's package takes any version on its
@@ -487,7 +486,7 @@ each language, published once by rust2, so two exports in one program share it: 
   proxy such as Go's default, not directly (`GOPROXY=direct`, or `rust2.kixel.ai` in
   `GOPRIVATE`). The Kotlin package's classes, which a newer kotlinc
   compiles to other bytes, are compiled and published only for a version Central does not
-  serve yet (`package.py std --central`), so its sources stand for it in `--check`. Central
+  publish yet (`package.py std --central`, asking Google's mirror, then the Portal with the token), so its sources stand for it in `--check`. Central
   has no trusted publishing, so rust2's `release` environment, not an export's `publish`,
   holds the `ai.kixel` namespace's Portal user token and signing key, under the names the
   Kotlin library's setup above gives them.

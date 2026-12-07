@@ -2,6 +2,7 @@
 """Check sh/dispatch.sh's selection against real diffs in a scratch repository."""
 
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -599,6 +600,70 @@ class LaneTests(unittest.TestCase):
         for args in (["refused"], ["refused", "check_lint"], ["refused", "test_ffi", "extra"]):
             with self.subTest(args=args):
                 self.assertEqual(self.dispatch(*args).returncode, 2)
+
+    def remote(self):
+        """Make `origin` a bare repository whose release branch is a commit, held here as
+        origin/release, and stub the freeze lanes to name the commit they would compare with."""
+        origin = self.repo.parent / (self.repo.name + "-origin.git")
+        self.addCleanup(shutil.rmtree, origin, ignore_errors=True)
+        subprocess.run(["git", "init", "-q", "--bare", origin], env=self.env, check=True)
+        self.git("remote", "add", "origin", str(origin))
+        self.git("push", "-q", "origin", "HEAD:refs/heads/release")
+        self.git("fetch", "-q", "origin", "release")
+        script = self.repo / "sh/dispatch.sh"
+        text = script.read_text()
+        stubs = {
+            "test_package": 'echo "package $(git rev-parse "$release")"',
+            "test_package_std": ":",
+            "test_kla_frozen": 'echo "kla $(git rev-parse "$release")"',
+        }
+        for lane, body in stubs.items():
+            text, count = re.subn(rf"^{lane}\(\) \{{[^\n]*\}}$|^{lane}\(\) \{{.*?^\}}$", f"{lane}() {{ {body}; }}", text, count=1,
+                                  flags=re.M | re.S)
+            self.assertEqual(count, 1, lane)
+        script.write_text(text, newline="\n")
+        self.write("bin/just", "#!/usr/bin/env bash\n")
+        return origin
+
+    def advance_release(self, origin):
+        """Commit on the remote's release branch, from another clone, and return its id."""
+        other = self.repo.parent / (self.repo.name + "-other")
+        self.addCleanup(shutil.rmtree, other, ignore_errors=True)
+        subprocess.run(["git", "clone", "-q", "--branch", "release", origin, other], env=self.env, check=True)
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "next"],
+                       cwd=other, env=self.env, check=True)
+        subprocess.run(["git", "push", "-q", "origin", "release"], cwd=other, env=self.env, check=True)
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=other, env=self.env, text=True, capture_output=True, check=True).stdout.strip()
+
+    def test_the_freeze_checks_against_a_fresh_release(self):
+        origin = self.remote()
+        stale = self.git("rev-parse", "origin/release")
+        fresh = self.advance_release(origin)
+        self.assertNotEqual(stale, fresh)
+        for module in ("package", "kla"):
+            with self.subTest(module=module):
+                self.git("update-ref", "refs/remotes/origin/release", stale)
+                result = self.dispatch("test", f"--only={module}")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), f"[{module}] {module} {fresh}" if module == "package" else f"[kla_frozen] kla {fresh}")
+                self.assertNotIn("warning", result.stderr)
+
+    def test_an_unreachable_remote_leaves_the_held_release_with_a_warning(self):
+        origin = self.remote()
+        held = self.git("rev-parse", "origin/release")
+        shutil.rmtree(origin)
+        result = self.dispatch("test", "--only=package")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"package {held}", result.stdout)
+        self.assertIn("warning: fetching origin/release failed", result.stderr)
+
+    def test_an_unreachable_remote_without_release_fails(self):
+        origin = self.remote()
+        self.git("update-ref", "-d", "refs/remotes/origin/release")
+        shutil.rmtree(origin)
+        result = self.dispatch("test", "--only=package")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("origin/release is neither fetched nor held", result.stderr)
 
     def test_windows_runs_only_within_the_mise_pins(self):
         self.host("MINGW64_NT-10.0-26300 x86_64")

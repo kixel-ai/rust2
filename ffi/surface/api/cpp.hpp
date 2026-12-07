@@ -1947,10 +1947,12 @@ namespace api {
 	inline ::std::uint32_t locals_dropped();
 	inline bool badges_on_own_thread(const ::std::vector<::api::Badged> &badges);
 	inline ::std::optional<::std::uint32_t> badges_held(const ::std::optional<::std::vector<::api::Badged>> &badges);
+	inline bool badged_fill(::std::optional<::api::Badged> &slot);
 	inline ::api::Local local_or_new(const ::api::Local *local);
 	inline ::api::local_or_new_later_future local_or_new_later(const ::api::Local *local);
 	inline ::std::uint32_t bump_either(const ::api::Local *first, const ::api::Local &second);
 	template <class F0> inline ::std::uint32_t with_local(F0 &&f);
+	template <class F0> inline ::api::with_local_later_future with_local_later(F0 &&f);
 	inline ::api::local_after_future local_after();
 	inline ::api::local_later_future local_later(::std::uint32_t n);
 	inline ::api::found_later_future found_later(::std::uint32_t n);
@@ -2661,6 +2663,7 @@ namespace api {
 	using counted_future = ::api::future<detail::counted_future_op>;
 	using log_later_future = ::api::future<detail::log_later_future_op>;
 	using local_or_new_later_future = ::api::future<detail::local_or_new_later_future_op>;
+	using with_local_later_future = ::api::future<detail::with_local_later_future_op>;
 	using local_after_future = ::api::future<detail::local_after_future_op>;
 	using local_later_future = ::api::future<detail::local_later_future_op>;
 	using found_later_future = ::api::future<detail::found_later_future_op>;

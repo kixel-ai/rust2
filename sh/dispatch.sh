@@ -449,11 +449,17 @@ for phase in "${phases[@]}"; do
             done
             ;;
         test)
-            # The freeze's lanes compare with release, which a checkout may lack; fetched once
-            # here, as concurrent fetches would contend for git's locks.
+            # The freeze's lanes compare with release, which a checkout may hold stale or lack;
+            # fetched once here, as concurrent fetches would contend for git's locks. A fetch
+            # that fails (offline) leaves a held ref to check against, with a warning.
             if [[ " ${selected[*]} " =~ \ (package|kla)\  ]] &&
-                ! git rev-parse --verify --quiet "$release^{commit}" >/dev/null; then
-                git fetch --quiet origin "+refs/heads/release:refs/remotes/$release"
+                ! GIT_TERMINAL_PROMPT=0 git fetch --quiet --no-tags --no-prune --no-write-fetch-head origin \
+                    "+refs/heads/release:refs/remotes/$release"; then
+                if ! git rev-parse --verify --quiet "$release^{commit}" >/dev/null; then
+                    echo "==> $release is neither fetched nor held: the freeze needs it" >&2
+                    exit 1
+                fi
+                echo "==> warning: fetching $release failed, so the freeze checks run against a possibly stale ref" >&2
             fi
             # A module's lanes are test_<module> and each test_<module>_<lane>.
             functions=$(declare -F)

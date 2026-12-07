@@ -10,6 +10,8 @@ glue's own UTF-8 check on every string, which a checked `rs.Str` lets it skip.
 
 ## Plan
 
+Decided 2026-12-07 (maintainer, `/quest-run`): this quest starts without waiting on the std packages' first registry publishes, as for ffi-refs/references, since only those publishes remain there (rejected: keeping the std-packages epic as a blocker).
+
 The [rs.* spike](/bench/ffi/rs.md#check-once-audit) audited each binding: Swift and C# hold
 the rule already, the other managed bindings check text, `char`, and `NonZero` in every
 call, Go returns an `error` from every call taking text for it alone, and the glue's
@@ -38,6 +40,6 @@ Decided 2026-11-30 (maintainer, /quest-run):
 
 - deps
 
-## Required
+## Related
 
-- [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - where `std.Str` and the wrappers live
+- [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - where `std.Str` and the wrappers live; the packages' code is in the tree, and only the first NuGet publish and the first automated pub.dev publish remain, which this quest does not need
