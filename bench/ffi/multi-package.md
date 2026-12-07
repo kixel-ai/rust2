@@ -262,10 +262,10 @@ reaches the library that owns a value.
    borrow tables for one moq-net value, and exclusivity checks would miss each other.
 2. **One native library per family per process, with one ABI in every variant.** A family is
    the crates that release together: moq's. Its binding packages share that library's C
-   symbols, named per crate (`moq_net_*`, `moq_mux_*`). A crate's C signatures depend on the
-   whole family's API, not just its own. Exported alone, net declares
-   `bool moqnet_broadcast_Consumer_is_closed(const moqnet_broadcast_Consumer *self)`. In mono
-   it takes a `moq_status *status` too, because mux's API makes the handle a checked one. So
+   symbols, named per crate (`moq_net_*`, `moq_mux_*`). A crate's C names and items depend on
+   the whole family's API and features, not just its own: a C name depends on every item
+   exported, and features unify across the family. Its `status` parameters no longer do,
+   since every call taking a handle takes one. So
    each crate's ABI and its contract hash come from the full family export, and every variant
    holding that crate reuses them unchanged. A net-only variant is the full family's ABI with
    the other crates' functions left out, never net exported alone.

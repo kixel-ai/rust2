@@ -9,7 +9,9 @@ export interface Halves {
 }
 
 export function next$iter_Iterator(self: Halves): rs.u8 | undefined | rs.Done {
-	const _2: rs.u8 | undefined = rs.u8CheckedSub(self._0, 1);
+	const _4: rs.u8 = self._0;
+	const _3: rs.u8 | undefined = rs.u8CheckedSub(_4, 1);
+	const _2: rs.u8 | undefined = _3;
 	if (_2 !== undefined) {
 		const n: rs.u8 = _2;
 		self._0 = n;

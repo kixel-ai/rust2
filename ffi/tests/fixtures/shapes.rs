@@ -61,7 +61,7 @@ enum Shape {
 	Object(Box<Shape>),
 }
 
-/// Each variant of the IR's `Type` (`src/ir.rs`), and how the shapes cover it: the
+/// Each variant of the IR's `Type` (`ir/src/ir.rs`), and how the shapes cover it: the
 /// [`Shape`] that builds it, or why none does. A new variant fails [`ir_covered`] until it
 /// is named here.
 const COVERED: &[(&str, &str)] = &[
@@ -90,6 +90,10 @@ const COVERED: &[(&str, &str)] = &[
 	(
 		"PayloadFuture",
 		"none: a foreign future of a payload, which `within` in the api fixture and its payloads example prove",
+	),
+	(
+		"ValueFuture",
+		"none: a foreign future of a concrete output, which the api fixture's `outputs` example proves in each binding",
 	),
 	(
 		"Payload",
@@ -1249,7 +1253,7 @@ fn cfg_out(lib: &str, path: &str) -> String {
 
 /// Each variant of the IR's `Type`, from its source.
 fn ir_variants() -> Vec<String> {
-	let ir = std::fs::read_to_string(manifest_dir().join("src").join("ir.rs")).unwrap();
+	let ir = std::fs::read_to_string(manifest_dir().join("ir").join("src").join("ir.rs")).unwrap();
 	// The declaration whatever its visibility, which only the crate needs.
 	let body = ir.split_once("enum Type {").expect("ir.rs declares Type").1;
 	let body = &body[..body.find("\n}").unwrap()];
@@ -1299,9 +1303,12 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 			.arg(krate.dir.join("Cargo.toml"))
 			.arg("--out")
 			.arg(&out)
-			// One binding for the host and the target the web binding serves, as the api
-			// fixture's.
-			.args(["--target", super::host(), "--target", super::WEB])
+			// One binding for the targets the api fixture's serves.
+			.args(
+				super::binding_targets()
+					.into_iter()
+					.flat_map(|target| ["--target", target]),
+			)
 			.env("CARGO_TARGET_DIR", krate.dir.join("build")),
 		&krate.dir,
 		&out,
@@ -1326,13 +1333,7 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 	step::copy(&glue_python.join("debug").join(&lib), &python.join(&lib));
 	super::copy_python(&out, name, &python);
 	let built = build(&target, "kotlin,dart");
-	let native = String::from_utf8_lossy(&built.stderr)
-		.lines()
-		.find_map(|line| line.strip_prefix("note: native-static-libs: "))
-		.expect("rustc prints the static library's native libraries")
-		.split_whitespace()
-		.map(str::to_string)
-		.collect();
+	let native = super::native_libs(&built);
 	Built {
 		krate,
 		out,
@@ -3008,7 +3009,6 @@ fn round_trip(built: &Built, language: &str) {
 		"c" => {
 			let main = dir.join("main.c");
 			step::write(&main, c(built, calls));
-			let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
 			let include = built.out.join("include");
 			let step = Step {
 				stamp: &step::stamp(&exe),
@@ -3016,12 +3016,12 @@ fn round_trip(built: &Built, language: &str) {
 				writes: &[&exe],
 			};
 			step.run(
-				Command::new(cc)
+				super::cc()
 					.args(["-std=c23", "-pedantic", "-Wall", "-Wextra", "-Werror", "-I"])
 					.arg(&include)
 					.arg(&main)
 					.arg(built.staticlib())
-					.args(&built.native)
+					.args(super::c_native(&built.native))
 					.arg("-o")
 					.arg(&exe),
 			);
@@ -3055,7 +3055,7 @@ fn round_trip(built: &Built, language: &str) {
 			};
 			step.run(
 				// The nightly's binding is past what kotlinc's default heap of 512 MB compiles.
-				Command::new("kotlinc")
+				super::kotlin_tool("kotlinc")
 					.args(["-J-Xmx4g", "-Werror", "-cp"])
 					.arg(&jar)
 					.arg(&generated)
@@ -3067,7 +3067,7 @@ fn round_trip(built: &Built, language: &str) {
 			let mut classpath = classes.into_os_string();
 			classpath.push(if cfg!(windows) { ";" } else { ":" });
 			classpath.push(super::coroutines());
-			run(Command::new("kotlin")
+			run(super::kotlin_run()
 				.arg(format!("-Djava.library.path={}", built.lib.display()))
 				.arg("-cp")
 				.arg(&classpath)
@@ -3089,7 +3089,7 @@ fn round_trip(built: &Built, language: &str) {
 			step::copy(&module.join(format!("{name}.swift")), &generated);
 			let source = std::fs::read_to_string(&generated).unwrap();
 			step::write(&main, swift(calls, &source));
-			let collections = super::swift_collections();
+			let collections = super::swift_libs();
 			let include = built.out.join("include");
 			let step = Step {
 				stamp: &step::stamp(&exe),
@@ -3099,6 +3099,7 @@ fn round_trip(built: &Built, language: &str) {
 					&module,
 					&include,
 					&super::collections_dir(),
+					&super::std_swift_dir(),
 					&built.staticlib(),
 				],
 				writes: &[&exe],
@@ -3121,7 +3122,8 @@ fn round_trip(built: &Built, language: &str) {
 			let module = dir.join("module");
 			let export = module.join("export");
 			step::mirror(&built.out.join("go"), &export);
-			super::go_library(&built.staticlib(), &export);
+			let lib = super::go_staticlib(&built.out, &built.krate.dir.join("glue-go"), &name, built.staticlib());
+			super::go_library(&lib, &export);
 			let source = std::fs::read_to_string(export.join(&name).join(format!("{name}.go"))).unwrap();
 			let rt = std::fs::read_to_string(export.join("rt").join("types.go")).unwrap_or_default();
 			step::write(&module.join("main.go"), go(built, calls, &source, &rt));
@@ -3136,7 +3138,7 @@ fn round_trip(built: &Built, language: &str) {
 			);
 			let step = Step {
 				stamp: &step::stamp(&exe),
-				reads: &[&module, &built.staticlib()],
+				reads: &[&module, &lib],
 				writes: &[&exe],
 			};
 			step.run(
@@ -3162,12 +3164,13 @@ fn round_trip(built: &Built, language: &str) {
 			step::write(&main, csharp(built, calls));
 			let binding = built.out.join("csharp").join(format!("{name}.cs"));
 			// As Unity's code, on CoreCLR: its callbacks delegates and its arithmetic checked.
-			let unity = dir.join("net-unity").join("shapes.dll");
+			// Not the native library's name, `shapes.dll` on Windows, which .NET would find first.
+			let unity = dir.join("net-unity").join("test.dll");
 			let stubs = manifest_dir().join("tests/unity.cs");
 			super::csc(super::Dotnet::NetUnity, &unity, &[&binding, &main, &stubs]);
 			let ran = run(&mut super::dotnet_run(&unity, &[], &built.lib));
 			built.check("C# as Unity's", &expected, &ran);
-			let net = dir.join("net").join("shapes.dll");
+			let net = dir.join("net").join("test.dll");
 			super::csc(super::Dotnet::Net, &net, &[&binding, &main]);
 			run(&mut super::dotnet_run(&net, &[], &built.lib))
 		}

@@ -25,13 +25,15 @@ export function finish$hash_Hasher(self: Switch): rs.u64 {
 		const log: rs.RefCell<rs.ByteVec> = self._0;
 		record(log, 102, rs.byteSliceFrom(Uint8Array.of()));
 		const _10: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(log);
-		const _0: rs.u64 = _10.value.length as rs.u64;
+		const _8: rs.ByteVec = _10.value;
+		const _0: rs.u64 = _8.length as rs.u64;
 		rs.refRelease(_10);
 		return _0;
 	}
 	const log2: rs.RefCell<rs.ByteVec> = self._0;
 	const sum: rs.u64 = self._1;
-	record(log2, 70, rs.byteSliceFrom(rs.u64ToBeBytes(sum).reverse()));
+	const _14: rs.ByteSlice = rs.byteSliceFrom(rs.u64ToBeBytes(sum).reverse());
+	record(log2, 70, _14);
 	return sum;
 }
 
@@ -40,10 +42,13 @@ export const hasher$hash_Hasher: rs.HasherImpl<rs.Place<Switch>> = { write: writ
 
 export function write$hash_Hasher(self: rs.Place<Switch>, bytes: rs.ByteSlice): void {
 	if (self.v.tag === "Log") {
-		record(self.v._0, 119, bytes);
+		const _16: rs.RefCell<rs.ByteVec> = self.v._0;
+		record(_16, 119, bytes);
 	} else {
-		for (const b of rs.byteSliceView(bytes)) {
-			const _13: rs.u64 = rs.u64WrappingMul(self.v._1, 31);
+		const iterS: Uint8Array = rs.byteSliceView(bytes);
+		for (const b of iterS) {
+			const _14: rs.u64 = self.v._1;
+			const _13: rs.u64 = rs.u64WrappingMul(_14, 31);
 			const _15: rs.u64 = b as rs.u64;
 			const _12: rs.u64 = (typeof _13 === "number" && typeof _15 === "number" && _13 + _15 <= 9007199254740991 ? _13 + _15 : rs.u64WrappingAdd(_13, _15)) as rs.u64;
 			self.v._1 = _12;
@@ -54,14 +59,16 @@ export function write$hash_Hasher(self: rs.Place<Switch>, bytes: rs.ByteSlice): 
 export function writeU8$hash_Hasher(self: rs.Place<Switch>, i: rs.u8): void {
 	if (self.v.tag === "Log") {
 		if (!(rs.u8Rem(i, 4) === 0)) {
-			record(self.v._0, 1, rs.byteSliceFrom(Uint8Array.of(i)));
+			const log2: rs.RefCell<rs.ByteVec> = self.v._0;
+			record(log2, 1, rs.byteSliceFrom(Uint8Array.of(i)));
 		} else {
 			const _9: Switch = { tag: "Sum", _0: self.v._0, _1: i as rs.u64 };
 			drop$hashes_Switch(self.v);
 			self.v = _9;
 		}
 	} else {
-		self.v._1 = rs.u64Xor(self.v._1, rs.u64Shl(i as rs.u64, 56));
+		const _16: rs.u64 = rs.u64Shl(i as rs.u64, 56);
+		self.v._1 = rs.u64Xor(self.v._1, _16);
 	}
 }
 

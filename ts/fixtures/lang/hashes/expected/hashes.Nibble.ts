@@ -12,23 +12,28 @@ export interface Nibble {
 }
 
 export function hash$Hash_hash_DefaultHasher(self: Nibble, state: rs.Hasher): void {
-	rs.hash8(self._0 & 15, state);
+	const _5: rs.u8 = self._0 & 15;
+	rs.hash8(_5, state);
 }
 
 export function hash$Hash_hashes_Bare(self: Nibble, state: Bare.Bare): void {
-	rs.hash8(self._0 & 15, new rs.OwnHasher(state, Bare.hasher$hash_Hasher));
+	const _5: rs.u8 = self._0 & 15;
+	rs.hash8(_5, new rs.OwnHasher(state, Bare.hasher$hash_Hasher));
 }
 
 export function hash$Hash_hashes_Full(self: Nibble, state: Full.Full): void {
-	rs.hash8(self._0 & 15, new rs.OwnHasher(state, Full.hasher$hash_Hasher));
+	const _5: rs.u8 = self._0 & 15;
+	rs.hash8(_5, new rs.OwnHasher(state, Full.hasher$hash_Hasher));
 }
 
 export function hash$Hash_hashes_Partial(self: Nibble, state: Partial.Partial): void {
-	rs.hash8(self._0 & 15, new rs.OwnHasher(state, Partial.hasher$hash_Hasher));
+	const _5: rs.u8 = self._0 & 15;
+	rs.hash8(_5, new rs.OwnHasher(state, Partial.hasher$hash_Hasher));
 }
 
 export function hash$Hash_hashes_Switch(self: Nibble, state: rs.Place<Switch.Switch>): void {
-	rs.hash8(self._0 & 15, new rs.OwnHasher(state, Switch.hasher$hash_Hasher));
+	const _5: rs.u8 = self._0 & 15;
+	rs.hash8(_5, new rs.OwnHasher(state, Switch.hasher$hash_Hasher));
 }
 
 //# sourceMappingURL=hashes.Nibble.ts.map

@@ -10,7 +10,8 @@ export interface Rendered {
 }
 
 export function fmt$fmt_Display(self: Rendered, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return render(new of$fmt_Formatter(f), self._0, "f");
+	const _4: rs.u8 = self._0;
+	return render(new of$fmt_Formatter(f), _4, "f");
 }
 
 //# sourceMappingURL=stds.Rendered.ts.map

@@ -22,7 +22,8 @@ export function isSome(self: Held): boolean {
 
 /** Consumes the box, dropping it on return. */
 export function take$drops_objects_Part(self: Held): rs.u32 {
-	const _0: rs.u32 = rs.u32WrappingAdd(id$drops_objects_Part(self), 1);
+	const _2: rs.u32 = id$drops_objects_Part(self);
+	const _0: rs.u32 = rs.u32WrappingAdd(_2, 1);
 	lib_drop$drops_Held(self);
 	return _0;
 }
@@ -32,7 +33,8 @@ export function id$drops_objects_Part(self: Held): rs.u32 {
 		return Guard.id(self._0);
 	}
 	if (self.tag === "Two") {
-		return rs.u32Add(Guard.id(self._0), Guard.id(self._1));
+		const _6: rs.u32 = Guard.id(self._0);
+		return rs.u32Add(_6, Guard.id(self._1));
 	}
 	return 0;
 }

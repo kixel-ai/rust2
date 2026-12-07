@@ -1,5 +1,8 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
+# Python for Windows installs `python`; its `python3` is usually the Store's install stub.
+python := if os_family() == "windows" { "python" } else { "python3" }
+
 # List the available development commands.
 default:
     @just --list
@@ -16,11 +19,6 @@ ts *args:
 [no-cd, positional-arguments]
 ffi *args:
     @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "ffi/justfile") }} "$@"
-
-# Run a Go translator recipe.
-[no-cd, positional-arguments]
-go *args:
-    @exec {{ quote(just_executable()) }} --justfile {{ quote(source_directory() / "go/justfile") }} "$@"
 
 # Run a model checker recipe.
 [no-cd, positional-arguments]
@@ -49,6 +47,11 @@ ci $BASE="":
 ci-select $BASE="":
     sh/dispatch.sh ci "$BASE" --query
 
+# Open the PR promoting SHA (default: origin/main's tip) into release, or print it with --dry-run.
+[positional-arguments]
+cut *args:
+    {{ python }} -I sh/cut.py "$@"
+
 # Lint and test every module.
 gate:
     sh/dispatch.sh ci --all
@@ -73,7 +76,6 @@ fix:
     cargo sort --no-format ffi/runtime/std
     just ts fix
     just ffi fix
-    just go fix
     just driver fix
     just kla fix
     just release fix

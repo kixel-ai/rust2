@@ -8,7 +8,8 @@ export interface Mark {
 
 export function fmt$fmt_Display_u1f600_true(_self: Mark, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (false) {
-		return rs.fmtWriteFmt(f, [(f: rs.Formatter) => rs.fmtCharDisplay(128512, f)]);
+		const args6 = [(f: rs.Formatter) => rs.fmtCharDisplay(128512, f)];
+		return rs.fmtWriteFmt(f, [args6[0]]);
 	}
 	const args5 = [(f: rs.Formatter) => rs.fmtCharDisplay(128512, f)];
 	return rs.fmtWriteFmt(f, [args5[0], args5[0]]);
@@ -16,7 +17,8 @@ export function fmt$fmt_Display_u1f600_true(_self: Mark, f: rs.Formatter): rs.Re
 
 export function fmt$fmt_Display_ue9_true(_self: Mark, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (false) {
-		return rs.fmtWriteFmt(f, [(f: rs.Formatter) => rs.fmtCharDisplay(233, f)]);
+		const args6 = [(f: rs.Formatter) => rs.fmtCharDisplay(233, f)];
+		return rs.fmtWriteFmt(f, [args6[0]]);
 	}
 	const args5 = [(f: rs.Formatter) => rs.fmtCharDisplay(233, f)];
 	return rs.fmtWriteFmt(f, [args5[0], args5[0]]);
@@ -24,7 +26,8 @@ export function fmt$fmt_Display_ue9_true(_self: Mark, f: rs.Formatter): rs.Resul
 
 export function fmt$fmt_Display_x_false(_self: Mark, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (true) {
-		return rs.fmtWriteFmt(f, [(f: rs.Formatter) => rs.fmtCharDisplay(120, f)]);
+		const args6 = [(f: rs.Formatter) => rs.fmtCharDisplay(120, f)];
+		return rs.fmtWriteFmt(f, [args6[0]]);
 	}
 	const args5 = [(f: rs.Formatter) => rs.fmtCharDisplay(120, f)];
 	return rs.fmtWriteFmt(f, [args5[0], args5[0]]);

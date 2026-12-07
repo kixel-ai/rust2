@@ -9,9 +9,25 @@ invariant, a rule about each step's event, resulting state, and outputs, and a r
 state where nothing is enabled, which by default reports every such state as a deadlock, as TLC
 does; a machine meant to stop overrides it. A broken rule comes back with a shortest trace to it.
 `find` returns a shortest trace to a state a goal holds in, a witness that the search reaches
-what a rule is about. Each trace step records its event, resulting state, and outputs in
-emission order. `.max_states(n)` and `.max_depth(d)` stop a search that outgrows what its model
+what a rule is about. A trace keeps its initial state and events and replays them one step
+at a time, lending each state reached and its outputs in emission order, so it holds one state
+however long it runs; `replay().steps()` clones every state where that is wanted. A trace's
+`Display` and a violation's `Debug` show only the first 16 and last 48 steps of a longer one. `.max_states(n)` and `.max_depth(d)` stop a search that outgrows what its model
 was meant to cover with a trace into the excess, rather than letting it exhaust memory.
+`.parallel()` and `.threads(n)` run `check` and `find` on several threads, all expanding one
+level at a time over a sharded visited set, for the same verdict, trace, and counts as one
+thread, but for a passing search's `queue`, the largest level. Only they need a `Send + Sync` machine, and `live` after them does not compile, since it
+runs on one thread. On a 10.97 M-state model of moq's send credit, 8 threads checked it 5.6
+times as fast as one.
+
+`.canonical(|state| key)` is a symmetry reduction: it matches visited states by the key each
+maps to, such as the state with its interchangeable peers sorted, so a search visits one state
+of each set sharing a key. It still steps the states themselves, so traces need no unrenaming
+and the same model checks with and without it. The keys must name a true symmetry, which the
+checker takes on trust: rules and goals answer the same across a key, and renaming a state
+renames its steps. It composes with `.exact()`, which then keeps keys, and with `.threads(n)`,
+and `live` after it does not compile. On a relay deduplicating three interchangeable
+subscribers, it visits 295 states of the 1,333 reachable.
 
 A machine's `Hash` must feed every field its `Eq` compares: the checker takes states with equal
 fingerprints to be equal unless told `.exact()`.
@@ -56,5 +72,5 @@ liveness spec needs (`WarmSettle` and `ReceiveCredit` are fair only to the syste
 steps).
 
 So kla builds liveness itself rather than adopting stateright. Nothing of stateright's
-liveness carries over. Its symmetry reduction would fit kla's search, as TLC's
-does for moq's `SubscribeDedup.tla`, if that model's port needs it.
+liveness carries over. Its symmetry reduction, like TLC's for moq's `SubscribeDedup.tla`,
+is what kla's `.canonical` does, for safety searches only.

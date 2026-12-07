@@ -11,9 +11,14 @@ export interface Cursor {
 }
 
 export function next(self: Cursor): rs.u8 | undefined {
-	const _3: rs.u8 | undefined = rs.byteSliceGet(new rs.ByteSlice(self.dataData, self.dataStart, self.dataLen), self.at.v);
+	const _9: rs.ByteSlice = new rs.ByteSlice(self.dataData, self.dataStart, self.dataLen);
+	const _5: rs.usize = self.at.v;
+	const _4: rs.u8 | undefined = rs.byteSliceGet(_9, _5);
+	const _3: rs.u8 | undefined = _4;
 	if (_3 !== undefined) {
-		self.at.v = rs.usizeAdd(self.at.v, 1);
+		const _8: rs.usize = rs.usizeAdd(self.at.v, 1);
+		const _13: rs.Place<rs.usize> = self.at;
+		_13.v = _8;
 		return _3;
 	}
 	return undefined;

@@ -2,7 +2,7 @@
 
 import * as rs from "./rs.ts";
 import { copy$array_u8 } from "./lib.ts";
-import { unwrapOr$1fr498u as option_unwrapOr$1fr498u, mapOr$188iunt as option_mapOr$188iunt } from "./core/option.ts";
+import { unwrapOr$1fr498u as option_unwrapOr$1fr498u, mapOr$1cbhbhx as option_mapOr$1cbhbhx } from "./core/option.ts";
 import type * as Row from "./holds.Row.ts";
 
 export function set(x: rs.Place<rs.u8>, v: rs.u8): void {
@@ -10,12 +10,17 @@ export function set(x: rs.Place<rs.u8>, v: rs.u8): void {
 }
 
 export function whole(p: [string, Row.Row, rs.u8]): rs.u8 {
-	return (rs.stringLen(p[0]) & 0xff) ^ p[1].cells[1] ^ p[2];
+	const _3: rs.u8 = rs.stringLen(p[0]) & 0xff;
+	return _3 ^ p[1].cells[1] ^ p[2];
 }
 
 export function holds(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
-	const a: rs.u8 = option_unwrapOr$1fr498u(rs.byteSliceFirst(data), 0);
-	const b: rs.u8 = option_unwrapOr$1fr498u(rs.byteSliceGet(data, 1), 0);
+	const _6: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const _5: rs.u8 | undefined = _6;
+	const a: rs.u8 = option_unwrapOr$1fr498u(_5, 0);
+	const _9: rs.u8 | undefined = rs.byteSliceGet(data, 1);
+	const _8: rs.u8 | undefined = _9;
+	const b: rs.u8 = option_unwrapOr$1fr498u(_8, 0);
 	const _10: rs.u8 = rs.u8Rem(kind, 7);
 	if (_10 === 0) {
 		places(a, b, data, out);
@@ -30,7 +35,7 @@ export function holds(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	} else if (_10 === 5) {
 		parts(a, b, data, out);
 	} else {
-		ranges(data.data, data.start, data.length, out);
+		ranges(data, out);
 	}
 }
 
@@ -39,15 +44,19 @@ export function holds(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
  * it lives, and one through a reference assigned another.
  */
 export function places(a: rs.u8, b: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
-	const item = copy$array_u8(rs.bytes(4));
+	const _6: Uint8Array = rs.bytes(4);
 	const grid: Uint8Array[] = Array.from({ length: 4 }, (): Uint8Array => {
-		return copy$array_u8(item);
+		return copy$array_u8(_6);
 	});
 	const rows: Row.Row[] = [{ cells: rs.bytes(4) }, { cells: rs.bytes(4) }, { cells: rs.bytes(4) }];
-	const _16: [rs.usize, rs.usize] = [rs.u8Rem(a, 4) as rs.usize, rs.u8Rem(b, 4) as rs.usize];
-	let i: rs.usize = _16[0];
+	const _18: rs.u8 = rs.u8Rem(a, 4);
+	const _17: rs.usize = _18 as rs.usize;
+	const _21: rs.u8 = rs.u8Rem(b, 4);
+	const _16: [rs.usize, rs.usize] = [_17, _21 as rs.usize];
+	let i: rs.usize = _17;
 	let j: rs.usize = _16[1];
-	for (const k of rs.byteSliceView(data)) {
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const k of iterS) {
 		const _30: rs.usize = i;
 		if (!(_30 < 4)) {
 			rs.panic("index out of bounds: the len is " + 4 + " but the index is " + _30);
@@ -69,14 +78,21 @@ export function places(a: rs.u8, b: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 		set(rs.place(() => grid[_30][_32], (value) => grid[_30][_32] = value), k);
 		set(rs.place(() => rows[_35].cells[_39], (value2) => rows[_35].cells[_39] = value2), k ^ 1);
 	}
-	rs.iterExtendBytes(out, rs.iterFlatten(rs.arraySliceIter(rs.arraySliceFrom(grid, rs.byteSliceFrom)), (value: rs.ByteSlice) => rs.iterSlice(rs.byteSliceView(value)), true, 4), undefined, true);
-	for (const _61 of rows) {
-		rs.iterExtendBytes(out, rs.iterSlice(_61.cells), undefined, true);
+	const _56: rs.ArraySlice<rs.ByteSlice> = rs.arraySliceFrom(grid, rs.byteSliceFrom);
+	const _55: rs.Iter<rs.ByteSlice> = rs.arraySliceIter(_56);
+	const _54: rs.Iter<rs.u8> = rs.iterFlatten(_55, (value: rs.ByteSlice) => rs.iterSlice(rs.byteSliceView(value)), true, 4);
+	rs.iterExtendBytes(out, _54, undefined, true);
+	const _59: rs.Slice<Row.Row> = rs.sliceFrom(rows);
+	const iterS2: Row.Row[] = rs.sliceItems(_59);
+	for (const _61 of iterS2) {
+		const _66: Uint8Array = copy$array_u8(_61.cells);
+		rs.iterExtendBytes(out, rs.iterSlice(_66), undefined, true);
 	}
 	const x: Uint8Array = rs.bytes(4).fill(a);
 	const y: Uint8Array = rs.bytes(4).fill(b);
 	let r: rs.ByteSlice = rs.byteSliceFrom(x);
-	const _72: rs.usize = rs.u8Rem(a, 4) as rs.usize;
+	const _73: rs.u8 = rs.u8Rem(a, 4);
+	const _72: rs.usize = _73 as rs.usize;
 	const _76: rs.usize = r.length;
 	if (!(_72 < _76)) {
 		rs.panic("index out of bounds: the len is " + _76 + " but the index is " + _72);
@@ -90,14 +106,17 @@ export function places(a: rs.u8, b: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 	if (!(0 < _84)) {
 		rs.panic("index out of bounds: the len is " + _84 + " but the index is " + 0);
 	}
-	const _80: rs.u8 = rs.u8WrappingAdd(r.data[r.start], 1);
+	const _81: rs.u8 = r.data[r.start + 0];
+	const _80: rs.u8 = rs.u8WrappingAdd(_81, 1);
 	const _88: rs.usize = r.length;
 	if (!(0 < _88)) {
 		rs.panic("index out of bounds: the len is " + _88 + " but the index is " + 0);
 	}
-	r.data[r.start] = _80;
-	rs.iterExtendBytes(out, rs.iterSlice(x), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(y), undefined, true);
+	r.data[r.start + 0] = _80;
+	const _91: Uint8Array = copy$array_u8(x);
+	rs.iterExtendBytes(out, rs.iterSlice(_91), undefined, true);
+	const _93: Uint8Array = copy$array_u8(y);
+	rs.iterExtendBytes(out, rs.iterSlice(_93), undefined, true);
 }
 
 /**
@@ -111,19 +130,26 @@ export function indexed(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _9: rs.usize = i;
 		rs.idx(data, _9);
 		i = rs.usizeAdd(i, 1);
-		rs.byteVecPush(out, data.data[data.start + _9]);
+		const _14: rs.u8 = data.data[data.start + _9];
+		rs.byteVecPush(out, _14);
 		kept.items.push(data.data[data.start + _9]);
 	}
-	rs.iterExtendBytes(out, rs.vecIntoIter(kept), undefined, true);
+	const _20: rs.Vec<rs.u8> = kept;
+	const _19: rs.Iter<rs.u8> = rs.vecIntoIter(_20);
+	const _18: rs.Iter<rs.u8> = _19;
+	rs.iterExtendBytes(out, _18, undefined, true);
 	const v: rs.ByteVec = rs.byteSliceToByteVec(data);
 	let i2: rs.usize = 0;
 	while (i2 < v.length) {
-		const at = rs.idx(v, i2);
+		const _29: rs.usize = i2;
+		const at = rs.idx(v, _29);
 		i2 = rs.usizeAdd(i2, 2);
-		const _31: rs.u8 = rs.u8WrappingAdd(v.data[at], i2 & 0xff);
+		const _32: rs.u8 = v.data[at];
+		const _31: rs.u8 = rs.u8WrappingAdd(_32, i2 & 0xff);
 		v.data[at] = _31;
 	}
-	rs.iterExtendBytes(out, rs.byteVecIntoIter(v), undefined, true);
+	const _36: rs.ByteVec = v;
+	rs.iterExtendBytes(out, rs.byteVecIntoIter(_36), undefined, true);
 }
 
 /**
@@ -131,23 +157,33 @@ export function indexed(data: rs.ByteSlice, out: rs.ByteVec): void {
  * loop.
  */
 export function reborrows(a: rs.u8, b: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
-	let x: rs.u8 = a;
-	let y: rs.u8 = b;
-	let r: rs.Place<rs.u8> = rs.place(() => x, (value) => x = value);
+	const x: rs.Place<rs.u8> = { v: undefined as never };
+	const y: rs.Place<rs.u8> = { v: undefined as never };
+	x.v = a;
+	y.v = b;
+	let r: rs.Place<rs.u8> = x;
 	const s: rs.Place<rs.u8> = r;
-	r = rs.place(() => y, (value2) => y = value2);
-	s.v = rs.u8WrappingAdd(s.v, 1);
-	r.v = rs.u8WrappingAdd(r.v, 2);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(x, y)), undefined, true);
+	r = y;
+	const _13: rs.u8 = s.v;
+	s.v = rs.u8WrappingAdd(_13, 1);
+	const _15: rs.u8 = r.v;
+	r.v = rs.u8WrappingAdd(_15, 2);
+	const _17: Uint8Array = Uint8Array.of(x.v, y.v);
+	rs.iterExtendBytes(out, rs.iterSlice(_17), undefined, true);
 	let r2: rs.u8 = a;
 	const kept: rs.Vec<rs.u8> = new rs.Vec();
-	for (const _25 of rs.byteSliceView(data)) {
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const _25 of iterS) {
 		const s2: rs.u8 = r2;
 		r2 = _25;
-		rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(s2, r2)), undefined, true);
+		const _31: Uint8Array = Uint8Array.of(s2, r2);
+		rs.iterExtendBytes(out, rs.iterSlice(_31), undefined, true);
 		kept.items.push(s2);
 	}
-	rs.iterExtendBytes(out, rs.vecIntoIter(kept), undefined, true);
+	const _39: rs.Vec<rs.u8> = kept;
+	const _38: rs.Iter<rs.u8> = rs.vecIntoIter(_39);
+	const _37: rs.Iter<rs.u8> = _38;
+	rs.iterExtendBytes(out, _37, undefined, true);
 }
 
 /**
@@ -157,29 +193,39 @@ export function reborrows(a: rs.u8, b: rs.u8, data: rs.ByteSlice, out: rs.ByteVe
 export function copies(a: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	let r: rs.u8 = a;
 	const kept: rs.Vec<rs.u8> = new rs.Vec();
-	for (const _9 of rs.byteSliceView(data)) {
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const _9 of iterS) {
 		const s: rs.u8 = r;
 		r = _9;
 		kept.items.push(s);
 	}
-	rs.iterExtendBytes(out, rs.vecIntoIter(kept), undefined, true);
+	const _19: rs.Vec<rs.u8> = kept;
+	const _18: rs.Iter<rs.u8> = rs.vecIntoIter(_19);
+	const _17: rs.Iter<rs.u8> = _18;
+	rs.iterExtendBytes(out, _17, undefined, true);
 	const range: rs.Range<rs.usize> = new rs.Range(0, data.length);
 	let cur: rs.usize | undefined = range.start < range.end ? range.start++ : undefined;
-	const some: boolean = cur !== undefined;
+	const _25: rs.usize | undefined = cur;
+	const some: boolean = _25 !== undefined;
 	const copied: rs.usize | undefined = cur;
 	cur = range.start < range.end ? range.start++ : undefined;
-	rs.byteVecPush(out, some ? 1 : 0);
-	rs.byteVecPush(out, option_mapOr$188iunt(copied, 255, (c: rs.usize): rs.u8 => {
+	const _30: rs.u8 = some ? 1 : 0;
+	rs.byteVecPush(out, _30);
+	const _32: rs.u8 = option_mapOr$1cbhbhx(copied, 255, (c: rs.usize): rs.u8 => {
 		return c & 0xff;
-	}));
+	});
+	rs.byteVecPush(out, _32);
 	while (true) {
 		const was: rs.usize | undefined = cur;
 		cur = range.start < range.end ? range.start++ : undefined;
 		if (was !== undefined) {
-			rs.byteVecPush(out, was & 0xff);
-			rs.byteVecPush(out, option_mapOr$188iunt(cur, 255, (c2: rs.usize): rs.u8 => {
+			const _39: rs.u8 = was & 0xff;
+			rs.byteVecPush(out, _39);
+			const _42: rs.usize | undefined = cur;
+			const _41: rs.u8 = option_mapOr$1cbhbhx(_42, 255, (c2: rs.usize): rs.u8 => {
 				return c2 & 0xff;
-			}));
+			});
+			rs.byteVecPush(out, _41);
 		} else {
 			break;
 		}
@@ -197,19 +243,25 @@ export function closures(a: rs.u8, b: rs.u8, data: rs.ByteSlice, out: rs.ByteVec
 	const rows: Row.Row[] = [{ cells: rs.bytes(4).fill(a) }, { cells: rs.bytes(4).fill(b) }, { cells: rs.bytes(4).fill(7) }];
 	const v: rs.ByteVec = rs.byteSliceToByteVec(data);
 	const fs: rs.Vec<() => rs.u8> = new rs.Vec();
-	for (const _17 of rs.byteSliceView(data)) {
-		fs.items.push((): rs.u8 => {
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const _17 of iterS) {
+		const _25: () => rs.u8 = (): rs.u8 => {
 			return _17;
-		});
+		};
+		const _23: () => rs.u8 = _25;
+		fs.items.push(_23);
 	}
 	const _28: rs.usize = v.length;
 	let iterStart: rs.usize = 0;
 	const iterEnd: rs.usize = _28;
 	while ((_31 = iterStart++) < iterEnd) {
-		const at = rs.idx(v, _31);
-		const _39: () => rs.u8 = (): rs.u8 => {
-			return rs.u8WrappingAdd(v.data[at], 1);
+		const i: rs.usize = _31;
+		const at = rs.idx(v, i);
+		const _41: () => rs.u8 = (): rs.u8 => {
+			const _2: rs.u8 = v.data[at];
+			return rs.u8WrappingAdd(_2, 1);
 		};
+		const _39: () => rs.u8 = _41;
 		fs.items.push(_39);
 	}
 	const _43: rs.usize = rs.byteSliceFrom(arr).length;
@@ -220,51 +272,67 @@ export function closures(a: rs.u8, b: rs.u8, data: rs.ByteSlice, out: rs.ByteVec
 		if (!(i2 < 8)) {
 			rs.panic("index out of bounds: the len is " + 8 + " but the index is " + i2);
 		}
-		fs.items.push((): rs.u8 => {
+		const _56: () => rs.u8 = (): rs.u8 => {
 			return arr[i2];
-		});
-	}
-	const s: Uint8Array = rs.byteSliceView(data);
-	let front: number = 0;
-	const back: number = s.length;
-	let count: number = 0;
-	while (!(front >= back)) {
-		const x = s[front++];
-		const captured = count++;
-		const _68: () => rs.u8 = (): rs.u8 => {
-			return rs.u8WrappingAdd(x, captured & 0xff);
 		};
+		const _54: () => rs.u8 = _56;
+		fs.items.push(_54);
+	}
+	const _59: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _58: rs.Iter<[rs.usize, rs.u8]> = rs.iterEnumerate(_59);
+	const iter3: rs.Iter<[rs.usize, rs.u8]> = _58;
+	while (true) {
+		const _61: [rs.usize, rs.u8] | rs.Done = iter3.next();
+		if (_61 === rs.DONE) {
+			break;
+		}
+		const captured = _61[0];
+		const _70: () => rs.u8 = (): rs.u8 => {
+			const _22: rs.u8 = _61[1];
+			const _3: rs.u8 = captured & 0xff;
+			return rs.u8WrappingAdd(_22, _3);
+		};
+		const _68: () => rs.u8 = _70;
 		fs.items.push(_68);
 	}
-	const itS: Row.Row[] = rows;
+	const _72: rs.Slice<Row.Row> = rs.sliceFrom(rows);
+	const itS: Row.Row[] = rs.sliceItems(_72);
 	let itI: number = 0;
 	while (true) {
 		const _74: Row.Row | rs.Done = itI < itS.length ? itS[itI++] : rs.DONE;
 		if (_74 !== rs.DONE) {
 			const cells: rs.ByteSlice = rs.byteSliceFrom(_74.cells);
-			fs.items.push((): rs.u8 => {
+			const _83: () => rs.u8 = (): rs.u8 => {
 				return cells.data[cells.start + 1];
-			});
+			};
+			const _81: () => rs.u8 = _83;
+			fs.items.push(_81);
 		} else {
 			break;
 		}
 	}
-	for (const _86 of rs.byteSliceView(data)) {
+	const iterS2: Uint8Array = rs.byteSliceView(data);
+	for (const _86 of iterS2) {
 		let n: rs.u8 = _86;
 		while (!(rs.u8Rem(n, 3) === 0)) {
 			n = rs.u8WrappingAdd(n, 1);
 		}
-		const _96: rs.usize = rs.usizeRem(_86 as rs.usize, 3);
+		const _98: rs.u8 = _86;
+		const _96: rs.usize = rs.usizeRem(_98 as rs.usize, 3);
 		if (!(_96 < 3)) {
 			rs.panic("index out of bounds: the len is " + 3 + " but the index is " + _96);
 		}
 		const captured2 = n;
-		fs.items.push((): rs.u8 => {
+		const _107: () => rs.u8 = (): rs.u8 => {
 			return rows[_96].cells[0] ^ captured2;
-		});
+		};
+		const _105: () => rs.u8 = _107;
+		fs.items.push(_105);
 	}
-	for (const _111 of fs.items) {
-		rs.byteVecPush(out, _111());
+	const iterS3: Array<() => rs.u8> = fs.items;
+	for (const _111 of iterS3) {
+		const _116: rs.u8 = _111();
+		rs.byteVecPush(out, _116);
 	}
 	rs.dropVec(fs);
 }
@@ -284,30 +352,41 @@ export function parts(a: rs.u8, b: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): 
 	s = "zzz";
 	x = rows[1];
 	n = rs.u8WrappingAdd(n, 1);
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(_17));
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(_18.cells[0], pair[2], whole(pair))), undefined, true);
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(s));
-	rs.byteVecPush(out, x.cells[0] ^ n);
+	const _27: rs.ByteSlice = rs.stringAsBytes(_17);
+	rs.byteVecExtendFromSlice(out, _27);
+	const _30: rs.u8 = _18.cells[0];
+	const _33: rs.u8 = pair[2];
+	const _29: Uint8Array = Uint8Array.of(_30, _33, whole(pair));
+	rs.iterExtendBytes(out, rs.iterSlice(_29), undefined, true);
+	const _36: rs.ByteSlice = rs.stringAsBytes(s);
+	rs.byteVecExtendFromSlice(out, _36);
+	const _39: rs.u8 = x.cells[0] ^ n;
+	rs.byteVecPush(out, _39);
 	let total: rs.u8 = 0;
-	for (const _47 of rs.byteSliceView(data)) {
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const _47 of iterS) {
 		const p: [rs.u8, rs.u8] = [n, _47];
 		n = rs.u8WrappingMul(n, 3);
-		total = rs.u8WrappingAdd(rs.u8WrappingAdd(total, p[0]), _47);
+		const _59: rs.u8 = p[0];
+		const _57: rs.u8 = rs.u8WrappingAdd(total, _59);
+		const _60: rs.u8 = _47;
+		total = rs.u8WrappingAdd(_57, _60);
 	}
 	rs.byteVecPush(out, total);
 }
 
 /** A range's start read, then the range stepped, once and in a loop. */
-export function ranges(_dataData: Uint8Array, _dataStart: number, dataLen: number, out: rs.ByteVec): void {
+export function ranges(data: rs.ByteSlice, out: rs.ByteVec): void {
 	let _16!: rs.usize;
-	const range: rs.Range<rs.usize> = new rs.Range(0, dataLen);
+	const range: rs.Range<rs.usize> = new rs.Range(0, data.length);
 	const before: rs.usize = range.start;
 	const first: rs.usize | undefined = range.start < range.end ? range.start++ : undefined;
 	rs.byteVecPush(out, before & 0xff);
-	rs.byteVecPush(out, option_mapOr$188iunt(first, 255, (f: rs.usize): rs.u8 => {
+	const _11: rs.u8 = option_mapOr$1cbhbhx(first, 255, (f: rs.usize): rs.u8 => {
 		return f & 0xff;
-	}));
-	const range2: rs.Range<rs.usize> = new rs.Range(0, dataLen);
+	});
+	rs.byteVecPush(out, _11);
+	const range2: rs.Range<rs.usize> = new rs.Range(0, data.length);
 	while (true) {
 		const before2: rs.usize = range2.start;
 		const _16Some: boolean = range2.start < range2.end;
@@ -315,7 +394,8 @@ export function ranges(_dataData: Uint8Array, _dataStart: number, dataLen: numbe
 			_16 = range2.start++;
 		}
 		if (_16Some) {
-			rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(before2 & 0xff, _16 & 0xff)), undefined, true);
+			const _20: Uint8Array = Uint8Array.of(before2 & 0xff, _16 & 0xff);
+			rs.iterExtendBytes(out, rs.iterSlice(_20), undefined, true);
 		} else {
 			break;
 		}

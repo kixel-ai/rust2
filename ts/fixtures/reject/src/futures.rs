@@ -42,3 +42,13 @@ pub fn waker_debug(w: &std::task::Waker) -> String {
 pub fn raw_waker_debug(w: &std::task::Waker) -> String {
 	format!("{:?}", std::task::RawWaker::new(w.data(), w.vtable()))
 }
+
+/// Raw waker equality compares the data pointers the wakers store.
+pub fn raw_waker_eq(a: &std::task::RawWaker, b: &std::task::RawWaker) -> bool {
+	a == b
+}
+
+/// An erased scalar place does not preserve the address a waker would compare.
+pub fn raw_waker_scalar(data: &u32) -> std::task::RawWaker {
+	std::task::RawWaker::new(std::ptr::from_ref(data).cast(), std::task::Waker::noop().vtable())
+}

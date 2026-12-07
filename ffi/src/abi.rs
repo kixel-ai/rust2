@@ -18,15 +18,16 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use rustc_span::Span;
+use rust2_ir::SourceSpan;
 
 use crate::ir::{
-	Access, Api, Closure, Dyn, Family, Function, Home, Int, Jni, Literal, Mutability, On, Order, Param, Receiver, Type,
+	Access, Api, Closure, Collection, Dyn, Family, Function, FutureOutput, Home, Int, Jni, Literal, Mutability, On,
+	Order, Param, Receiver, Type,
 };
 
 /// A C name one item claims twice, which no rename can tell apart: the name, then what
 /// claimed it first and second.
-pub(crate) type Clash = (String, (String, Span), (String, Span));
+pub(crate) type Clash = (String, (String, SourceSpan), (String, SourceSpan));
 
 /// What a C name names, which a clash renames: a type, a function by its address in the
 /// API, a constant by its path, or a tuple by its elements.
@@ -54,7 +55,7 @@ struct Owner {
 struct Claim {
 	name: String,
 	what: String,
-	span: Span,
+	span: SourceSpan,
 	owner: Option<Owner>,
 }
 
@@ -97,6 +98,11 @@ pub(crate) enum Ty {
 	PayloadFuture,
 	/// `<prefix>_payload`: what a payload future produced, which Rust holds and hands back.
 	Payload,
+	/// `<stem>_future`: a future C implements of a value, whose ready poll sets it in the
+	/// slot it is lent, by its struct's C name.
+	ValueFuture(String),
+	/// `<stem>_slot *`: where a future of a value sets it, opaque, by the slot's C name.
+	Slot(String),
 	/// `<prefix>_foreign_reader`: a reader C implements, which Rust reads and seeks.
 	ForeignReader,
 	/// `<prefix>_poll`
@@ -141,6 +147,20 @@ impl Sig {
 		}
 	}
 
+	/// The poll member of a future C implements of a value, which sets it in `slot`, the
+	/// slot's C name, through the slot's setter once it returns true.
+	pub(crate) fn slot_poll(slot: &str) -> Self {
+		Self {
+			name: "(*poll)".to_string(),
+			params: vec![
+				("data".to_string(), Ty::Data),
+				("waker".to_string(), Ty::Waker),
+				("slot".to_string(), Ty::Slot(slot.to_string())),
+			],
+			ret: Ty::Bool,
+		}
+	}
+
 	/// Its twin that runs it on a home: `<name>_homed`, of the same signature.
 	pub(crate) fn homed(&self) -> Sig {
 		Sig {
@@ -150,7 +170,7 @@ impl Sig {
 		}
 	}
 
-	/// The `status` parameter it takes last, if a call can fail a check of a handle.
+	/// The `status` parameter it takes last, if it takes a handle, whose check may fail.
 	pub(crate) fn status(&self) -> Option<&str> {
 		self.params
 			.last()
@@ -197,6 +217,55 @@ pub(crate) fn is_status(ty: &Ty) -> bool {
 	matches!(ty, Ty::Out(inner) if **inner == Ty::Status)
 }
 
+/// Whether a call of `function` may hold a handle's value past a shared borrow for the
+/// call, as `<prefix>_status_holder` then names it to a check that meets the borrow: a
+/// future it makes, a value it returns borrowing its receiver, or an exclusive borrow, of
+/// a parameter or `Some` of one.
+pub(crate) fn holds(function: &Function) -> bool {
+	let exclusive = |ty: &Type| matches!(ty, Type::Ref(Mutability::Mut, inner) if matches!(**inner, Type::Object(_)));
+	function.future
+		|| function.lends_mut
+		|| function.receiver == Some(Receiver::Mut)
+		|| (function.params.iter()).any(|param| match &param.ty {
+			Type::Option(inner) => exclusive(inner),
+			ty => exclusive(ty),
+		})
+}
+
+/// The Rust function of a binding's glue in Rust, Kotlin's and Python's, naming what holds
+/// the borrow a failed check met, from `holders`, by the C function `<prefix>_status_holder`
+/// names, or else by that C name, which its error's message ends with.
+pub(crate) fn holder_fn(holders: &BTreeMap<String, String>) -> String {
+	// A byte string holds only ASCII, and a C name may hold more.
+	let bytes = |c: &str| -> String {
+		(c.bytes())
+			.map(|b| match b.is_ascii_alphanumeric() || b == b'_' {
+				true => char::from(b).to_string(),
+				false => format!("\\x{b:02x}"),
+			})
+			.collect()
+	};
+	let arms: String = (holders.iter())
+		.map(|(c, holder)| format!("\t\tb\"{}\" => ::std::borrow::Cow::Borrowed({holder:?}),\n", bytes(c)))
+		.collect();
+	format!(
+		"\n/// What holds the borrow this thread's last failed check met, as the binding names it,\n/// if `<prefix>_status_holder` names one: the call it made, or its C name.\n#[allow(dead_code, reason = \"an API may hold no borrow past a call\")]\npub(crate) fn holder() -> Option<::std::borrow::Cow<'static, str>> {{\n\tlet c = crate::rt::status_holder()?;\n\tSome(match c.to_bytes() {{\n{arms}\t\t_ => c.to_string_lossy(),\n\t}})\n}}\n"
+	)
+}
+
+/// What holds a borrow a call of `function` took, which a binding names `name`, as its
+/// error for a check meeting the borrow says after "by": a future it made, the value it
+/// returned, or the call, still running. An eager future that keeps no argument borrows
+/// them only for the call, as glue's does.
+pub(crate) fn holder(function: &Function, name: &str) -> String {
+	let future = function.future && (!function.eager || function.holds);
+	match (future, function.lends_mut) {
+		(true, _) => format!("an unfinished future of {name}"),
+		(false, true) => format!("the value {name} returned"),
+		(false, false) => format!("a running call of {name}"),
+	}
+}
+
 /// The C side of an exported function.
 pub(crate) struct Export {
 	/// The function itself: for a future, the call that makes it.
@@ -211,6 +280,9 @@ pub(crate) struct Export {
 	/// thread Rust owns, which the value then stays on. A binding with no thread that stays
 	/// put calls that one.
 	pub(crate) homed: bool,
+	/// The C name `<prefix>_status_holder` gives a borrow its call holds past a check: its
+	/// own, whichever twin a binding calls.
+	pub(crate) held: String,
 }
 
 impl Export {
@@ -249,7 +321,7 @@ pub(crate) struct Handed {
 	unit: bool,
 	/// Whether it returns a tuple, which the C function writes through its outs.
 	tuple: bool,
-	/// Whether both take a status last, as a call that can fail a check does.
+	/// Whether both take a status last, as a call taking a handle does.
 	status: bool,
 }
 
@@ -297,6 +369,11 @@ pub(crate) struct Future {
 	pub(crate) free: Sig,
 }
 
+/// The revision of the rules this C ABI follows, which an export stamps its `api.json` with
+/// so a later `--baseline` tells a rule's change from an API's: 1 since each call taking a
+/// handle takes a `status`, where before only one taking a handle [`checked`] at run time did.
+pub(crate) const RULES: u32 = 1;
+
 /// Each `<prefix>_status` a call can fail with, numbered from 1, and what it means, as
 /// the runtime's `Status` names them.
 pub(crate) const STATUSES: [(&str, &str); 7] = [
@@ -305,19 +382,24 @@ pub(crate) const STATUSES: [(&str, &str); 7] = [
 	("borrowed", "another call or future borrows the value"),
 	("thread", "a value that is not Sync is borrowed on another thread"),
 	("lent", "a handle a call lent is borrowed exclusively or moved out"),
-	("outlived", "a handle lent from another outlived it"),
+	(
+		"outlived",
+		"a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since",
+	),
 	(
 		"not_send",
 		"a value that is not Send is used on another thread than the one that made it",
 	),
 ];
 
-/// Whether a call can fail a check of each object's handle, by Rust's rules alone: its
-/// value is not `Sync`, so a borrow on another thread fails; an export borrows it
-/// exclusively or moves it out, so a borrow beside another call's fails; or a handle to
-/// it is lent, by a call returning a borrow or to a closure or trait for a call, so a use
-/// past the lend fails, as may a trait's method returning it. Every other object's handles
-/// are only ever borrowed shared, which never fails, so a call borrows them uncounted.
+/// Whether a check of each object's handle can fail, by Rust's rules alone: its value is
+/// not `Sync`, so a borrow on another thread fails; an export borrows it exclusively or
+/// moves it out, so a borrow beside another call's fails; or a handle to it is lent, by a
+/// call returning a borrow or to a closure or trait for a call, so a use past the lend
+/// fails, as may a trait's method returning it. Every other object's handles are only ever
+/// borrowed shared, which never fails, so a call borrows them uncounted and it has no
+/// `_drop`. It looks at every export, so it decides only what no signature shows: every call
+/// taking a handle takes a `status` either way (see [`Abi::status`]).
 fn checked(api: &Api) -> Vec<bool> {
 	/// Mark each object a parameter of type `ty` borrows exclusively, moves, or lends,
 	/// `owned` when `ty` is passed by value rather than behind a shared reference.
@@ -334,6 +416,10 @@ fn checked(api: &Api) -> Vec<bool> {
 			Type::Option(inner) | Type::Box(inner) | Type::List(_, inner) => param(api, inner, owned, checked),
 			Type::Tuple(elements) => elements.iter().for_each(|ty| param(api, ty, owned, checked)),
 			Type::Closure(closure) => closure.params.iter().for_each(|ty| lent(api, ty, checked)),
+			// Its slot's setters take the output by value.
+			Type::ValueFuture(output) => std::iter::once(&output.ok)
+				.chain(&output.err)
+				.for_each(|ty| param(api, ty, true, checked)),
 			// A record or data enum passed by value moves each object it holds.
 			Type::Record(_) | Type::Enum(_) if owned => lent(api, ty, checked),
 			_ => {}
@@ -499,7 +585,10 @@ pub(crate) struct Abi<'a> {
 	pub(crate) tuples: BTreeMap<String, Vec<Type>>,
 	/// Each `[u8; N]` struct by C name, with `N`.
 	pub(crate) arrays: BTreeMap<String, usize>,
-	/// Whether a call can fail a check of each object's handle: see [`checked`].
+	/// The output of each future C implements of a value, by the stem of its C names, as
+	/// [`Abi::output`] makes it.
+	pub(crate) outputs: BTreeMap<String, FutureOutput>,
+	/// Whether a check of each object's handle can fail, so it is counted: see [`checked`].
 	pub(crate) checked: Vec<bool>,
 	/// Whether an exclusive lend returns each object, whose handle may then hold its
 	/// receiver's borrow.
@@ -542,6 +631,7 @@ impl<'a> Abi<'a> {
 			lists: BTreeMap::new(),
 			tuples: BTreeMap::new(),
 			arrays: BTreeMap::new(),
+			outputs: BTreeMap::new(),
 			checked: checked(api),
 			held: held(api),
 			affine: affine(api),
@@ -669,6 +759,7 @@ impl<'a> Abi<'a> {
 			lists: self.lists.clone(),
 			tuples: self.tuples.clone(),
 			arrays: self.arrays.clone(),
+			outputs: self.outputs.clone(),
 			// Its names, for [`Self::declared`], but not their owners, which are `self.api`'s.
 			claims: (self.claims.iter())
 				.map(|claim| Claim {
@@ -792,7 +883,7 @@ impl<'a> Abi<'a> {
 	fn scoped(&self) -> Vec<Clash> {
 		let api = self.api;
 		let mut clashes = Vec::new();
-		let mut scope = |names: Vec<(String, String)>, span: Span| {
+		let mut scope = |names: Vec<(String, String)>, span: SourceSpan| {
 			for (k, (name, what)) in names.iter().enumerate() {
 				if let Some((_, first)) = names[..k].iter().find(|(other, _)| other == name) {
 					clashes.push((name.clone(), (first.clone(), span), (what.clone(), span)));
@@ -1013,7 +1104,7 @@ impl<'a> Abi<'a> {
 
 	/// A function's C name: a method's through its type's, then each argument of the
 	/// instance it is. A field's getter adds `_get`, and its setter `_set`.
-	fn function_name(&self, function: &Function, owner: Option<&Ty>) -> String {
+	pub(crate) fn function_name(&self, function: &Function, owner: Option<&Ty>) -> String {
 		// An item of the API it is, which outlives this, so its address names it.
 		let item = Item::Function(function as *const Function as usize);
 		self.renamed(item, || self.unrenamed_function(function, owner))
@@ -1192,6 +1283,124 @@ impl<'a> Abi<'a> {
 		})
 	}
 
+	/// The stem of the C names of a future C implements of `output`: `<prefix>_u32` for a
+	/// `u32`, `<prefix>_result_Point_Error` for a `Result<Point, Error>`. Each output has its
+	/// own, as its setter writes the very type the call reads: one an earlier output spelled
+	/// alike took is stepped past it.
+	pub(crate) fn output(&self, output: &FutureOutput) -> String {
+		(self.outputs.iter())
+			.find(|(_, other)| *other == output)
+			.map(|(stem, _)| stem.clone())
+			.unwrap_or_else(|| self.output_spelled(output))
+	}
+
+	/// The stem `output`'s types spell, which two outputs may share. Without a trailing `_`,
+	/// which [`join`] drops, so two stems apart only by one are told alike and stepped apart.
+	fn output_spelled(&self, output: &FutureOutput) -> String {
+		let spelled = match &output.err {
+			None => join(&self.prefix, &self.exact(&output.ok)),
+			Some(err) => join(
+				&join(&format!("{}_result", self.prefix), &self.exact(&output.ok)),
+				&self.exact(err),
+			),
+		};
+		stem(&spelled).to_string()
+	}
+
+	/// The key of `ty`, as [`Self::key`], but apart for each Rust type one C type holds, as
+	/// `Vec<u8>` and `Bytes`, `T` and `Box<T>`, or a `Vec` and a set are.
+	fn exact(&self, ty: &Type) -> String {
+		match ty {
+			Type::Vec => "vec_u8".to_string(),
+			Type::Box(inner) => format!("box_{}", self.exact(inner)),
+			Type::Option(inner) => format!("option_{}", self.exact(inner)),
+			Type::List(collection, inner) => {
+				let kind = match collection {
+					Collection::Box => "boxed",
+					Collection::BTreeSet => "set",
+					Collection::BTreeMap => "map",
+					Collection::JsonMap => "json_map",
+					_ => "vec",
+				};
+				format!("{kind}_{}", self.exact(inner))
+			}
+			Type::Tuple(elements) => {
+				let keys: Vec<String> = elements.iter().map(|e| self.exact(e)).collect();
+				format!("tuple_{}", keys.join("_"))
+			}
+			ty => self.key(ty),
+		}
+	}
+
+	/// The targets a future of `output` is on: those every type it names is on.
+	pub(crate) fn output_on(&self, output: &FutureOutput) -> On {
+		let mut on = self.on(&output.ok);
+		if let Some(err) = &output.err {
+			on.0 &= self.on(err).0;
+		}
+		on
+	}
+
+	/// The C struct of a future C implements of the output whose names' stem is `stem`.
+	pub(crate) fn output_future(stem: &str) -> String {
+		join(stem, "future")
+	}
+
+	/// The C type of its slot, which the struct's poll is lent.
+	pub(crate) fn output_slot(stem: &str) -> String {
+		join(stem, "slot")
+	}
+
+	/// The setter a ready poll of a future of `output` calls with its value, or its `Result`'s,
+	/// lent as a parameter taken by value is, before it returns: `<stem>_slot_set`, taking the
+	/// slot, then the value but for `()`, then a `status` where the value holds a handle.
+	pub(crate) fn slot_set(&self, output: &FutureOutput) -> Sig {
+		self.setter(output, "set", "value", &output.ok)
+	}
+
+	/// For a `Result`, the setter of its error, as [`Self::slot_set`]: `<stem>_slot_fail`,
+	/// taking the slot, then the `error`.
+	pub(crate) fn slot_fail(&self, output: &FutureOutput) -> Option<Sig> {
+		(output.err.as_ref()).map(|err| self.setter(output, "fail", "error", err))
+	}
+
+	fn setter(&self, output: &FutureOutput, verb: &str, param: &str, value: &Type) -> Sig {
+		let stem = self.output(output);
+		let slot = Self::output_slot(&stem);
+		let mut params = vec![("slot".to_string(), Ty::Slot(slot.clone()))];
+		if *value != Type::Unit {
+			params.push((param.to_string(), self.copied(value)));
+		}
+		if self.value_status(value) {
+			params.push(("status".to_string(), Ty::Out(Box::new(Ty::Status))));
+		}
+		Sig {
+			name: join(&slot, verb),
+			params,
+			ret: Ty::Void,
+		}
+	}
+
+	/// The C type a parameter of `ty` taken by value is: a `Copy` object's handle, or `Some`
+	/// of one, borrowed, as its value is copied out, leaving its handle as it was.
+	pub(crate) fn copied(&self, ty: &Type) -> Ty {
+		let copied = match ty {
+			Type::Object(i) => Some(*i),
+			Type::Option(inner) => match **inner {
+				Type::Object(i) => Some(i),
+				_ => None,
+			},
+			_ => None,
+		};
+		match copied {
+			Some(i) if self.api.objects[i].copy => Ty::Handle {
+				name: self.object(i),
+				constant: true,
+			},
+			_ => self.ty(ty),
+		}
+	}
+
 	/// The C name of `[u8; n]`'s struct: `<prefix>_array_u8_32`.
 	pub(crate) fn array(&self, n: usize) -> String {
 		format!("{}_array_u8_{n}", self.prefix)
@@ -1320,6 +1529,7 @@ impl<'a> Abi<'a> {
 			Type::Waker => Ty::Waker,
 			Type::Future => Ty::ForeignFuture,
 			Type::PayloadFuture(_) => Ty::PayloadFuture,
+			Type::ValueFuture(output) => Ty::ValueFuture(Self::output_future(&self.output(output))),
 			Type::Payload => Ty::Payload,
 			Type::Reader => Ty::ForeignReader,
 			Type::Jni(jni) => Ty::Jni(*jni),
@@ -1401,22 +1611,7 @@ impl<'a> Abi<'a> {
 		// What Rust writes back for each value C passes for `&mut`, after every parameter.
 		let mut written = Vec::new();
 		for param in &function.params {
-			let copied = match &param.ty {
-				Type::Object(i) => Some(*i),
-				Type::Option(inner) => match **inner {
-					Type::Object(i) => Some(i),
-					_ => None,
-				},
-				_ => None,
-			};
-			let ty = match copied {
-				// Taken by value, a `Copy` object is copied out, leaving its handle as it was.
-				Some(i) if self.api.objects[i].copy => Ty::Handle {
-					name: self.object(i),
-					constant: true,
-				},
-				_ => self.ty(&param.ty),
-			};
+			let ty = self.copied(&param.ty);
 			let name = escape(&param.name);
 			if let Type::Closure(closure) = &param.ty {
 				let taken: Vec<String> = params.iter().map(|(name, _)| name.clone()).collect();
@@ -1487,6 +1682,7 @@ impl<'a> Abi<'a> {
 				ret: Ty::Void,
 			};
 			return Export {
+				held: name.clone(),
 				call: Sig {
 					name,
 					params,
@@ -1518,6 +1714,7 @@ impl<'a> Abi<'a> {
 		};
 		params.extend(status);
 		Export {
+			held: name.clone(),
 			call: Sig { name, params, ret },
 			future: None,
 			named,
@@ -1556,52 +1753,34 @@ impl<'a> Abi<'a> {
 		makes && !receiver && !function.jni() && function.params.iter().all(|p| optional(&p.ty) || !unsent(&p.ty))
 	}
 
-	/// Whether a call of `function`, a method of `owner` if it has one, can fail a check of
-	/// a handle it borrows or moves, so it takes a `status` to write why.
+	/// Whether a call of `function`, a method of `owner` if it has one, takes a `status` to
+	/// write a failed check of a handle it borrows or moves: whenever it takes one, as its
+	/// receiver or held in any value it takes. It depends on the signature alone, never on
+	/// what other exports do with the handle's type, so adding a `&mut self` method or
+	/// exporting another crate changes no other call's C signature, nor Swift's `throws`.
 	pub(crate) fn status(&self, function: &Function, owner: Option<&Ty>) -> bool {
-		let mut handles = Vec::new();
-		let mut seen = Vec::new();
 		match (function.receiver, owner) {
 			(Some(_), Some(Ty::Handle { name, .. })) => {
-				handles.extend(self.types_named(name).iter().find_map(|ty| match ty {
-					Type::Object(i) => Some(*i),
-					_ => None,
-				}))
+				if self.types_named(name).iter().any(|ty| matches!(ty, Type::Object(_))) {
+					return true;
+				}
 			}
 			// A record's or enum's receiver lifts each handle it holds.
-			(Some(_), Some(owner)) => {
-				if let Some(ty) = self.value_named(owner) {
-					self.api.handles(&ty, &mut handles, &mut seen);
-				}
+			(Some(_), Some(owner)) if self.value_named(owner).is_some_and(|ty| self.value_status(&ty)) => {
+				return true;
 			}
 			_ => {}
 		}
-		for param in &function.params {
-			self.api.handles(&param.ty, &mut handles, &mut seen);
-		}
-		handles.iter().any(|&i| self.checked[i])
+		function.params.iter().any(|param| self.value_status(&param.ty))
 	}
 
-	/// Whether `<T>_clone`, `_eq`, `_to_string`, `_debug`, and `_copy` of object `i` take a
-	/// `status`, as each borrows its handles shared.
-	pub(crate) fn traits_status(&self, i: usize) -> bool {
-		self.checked[i]
-	}
-
-	/// Whether a record's or enum's `<T>_eq`, `_to_string`, and `_debug` take a `status`,
-	/// as each borrows the handles it holds shared.
+	/// Whether the std trait functions of `ty`, an object, record, or enum, such as `<T>_eq`,
+	/// `_clone`, `_to_string`, and `_debug`, take a `status`: whenever it holds a handle,
+	/// which each borrows shared, as [`Self::status`] decides for a call.
 	pub(crate) fn value_status(&self, ty: &Type) -> bool {
 		let mut handles = Vec::new();
 		self.api.handles(ty, &mut handles, &mut Vec::new());
-		handles.iter().any(|&i| self.checked[i])
-	}
-
-	/// Whether the std trait functions of `ty`, an object, record, or enum, take a `status`.
-	pub(crate) fn traits_status_of(&self, ty: &Type) -> bool {
-		match ty {
-			Type::Object(i) => self.traits_status(*i),
-			ty => self.value_status(ty),
-		}
+		!handles.is_empty()
 	}
 
 	/// Whether a call of `function`, a method of `owner` if it has one, is a leaf: proven to
@@ -1748,7 +1927,7 @@ impl<'a> Abi<'a> {
 		Some((back, export, handed))
 	}
 
-	fn claim(&mut self, name: String, what: String, span: Span, owner: Option<Owner>) {
+	fn claim(&mut self, name: String, what: String, span: SourceSpan, owner: Option<Owner>) {
 		self.claims.push(Claim {
 			name,
 			what,
@@ -1801,7 +1980,7 @@ impl<'a> Abi<'a> {
 			.first()
 			.map(|r| r.span)
 			.or_else(|| api.objects.first().map(|o| o.span))
-			.unwrap_or(rustc_span::DUMMY_SP);
+			.unwrap_or(SourceSpan::DUMMY);
 		// C's runtime, then what C++'s adds in the namespace its types share, Kotlin's in its
 		// package, and Swift's in its module and the atomics header its runtime adds.
 		for runtime in [
@@ -1810,6 +1989,7 @@ impl<'a> Abi<'a> {
 			"std_abi",
 			"status",
 			"status_message",
+			"status_holder",
 			"buf",
 			"buf_free",
 			"u128",
@@ -1854,7 +2034,7 @@ impl<'a> Abi<'a> {
 		}
 		// The payload's, which C declares only for an export that takes a payload future.
 		if api.payloads() {
-			for runtime in ["payload", "payload_future", "payload_future_of"] {
+			for runtime in ["payload", "payload_future", "payload_future_from"] {
 				self.claim(self.rt(runtime), "the runtime".to_string(), crate_span, None);
 			}
 		}
@@ -2053,6 +2233,7 @@ impl<'a> Abi<'a> {
 		let mut lists = BTreeMap::new();
 		let mut tuples: BTreeMap<String, Vec<Type>> = BTreeMap::new();
 		let mut arrays = BTreeMap::new();
+		let mut outputs = BTreeMap::new();
 		let mut mixed = Vec::new();
 		let mut stack = types;
 		while let Some(ty) = stack.pop() {
@@ -2088,6 +2269,19 @@ impl<'a> Abi<'a> {
 					stack.extend(&closure.params);
 					stack.push(&closure.ok);
 					stack.extend(&closure.err);
+				}
+				Type::ValueFuture(output) => {
+					// Numbered, as a `_` a join would drop.
+					let spelled = self.output_spelled(output);
+					let mut stem = spelled.clone();
+					let mut n = 1;
+					while outputs.get(&stem).is_some_and(|other| other != &**output) {
+						n += 1;
+						stem = format!("{spelled}_{n}");
+					}
+					outputs.insert(stem, (**output).clone());
+					stack.push(&output.ok);
+					stack.extend(&output.err);
 				}
 				Type::Range(_) | Type::Bound(_) => {
 					ranges.insert(self.range(ty), ty.clone());
@@ -2127,6 +2321,25 @@ impl<'a> Abi<'a> {
 			self.claim(name.clone(), "a Vec".to_string(), crate_span, owner());
 			self.claim(join(name, "free"), "a Vec".to_string(), crate_span, owner());
 		}
+		// Before their claims, so each setter is named by its output's own stem.
+		self.outputs = outputs;
+		for (stem, output) in &self.outputs.clone() {
+			// Renamed with what it is made of, as an option is.
+			let item = self
+				.item_of(&output.ok)
+				.or_else(|| output.err.as_ref().and_then(|err| self.item_of(err)));
+			let owner = || item.as_ref().and_then(Self::made);
+			let what = "a future of a value".to_string();
+			let mut names = vec![
+				Self::output_future(stem),
+				Self::output_slot(stem),
+				self.slot_set(output).name,
+			];
+			names.extend(self.slot_fail(output).map(|sig| sig.name));
+			for name in names {
+				self.claim(name, what.clone(), crate_span, owner());
+			}
+		}
 		if ranges.values().any(|ty| matches!(ty, Type::Bound(_))) {
 			let bound = self.rt("bound");
 			for kind in ["", "_UNBOUNDED", "_INCLUDED", "_EXCLUDED"] {
@@ -2150,7 +2363,7 @@ impl<'a> Abi<'a> {
 		item: &Item,
 		name: &str,
 		what: &str,
-		span: Span,
+		span: SourceSpan,
 		traits: crate::ir::Traits,
 		owned: bool,
 	) {
@@ -2814,6 +3027,90 @@ mod tests {
 		(names, abi.clashes)
 	}
 
+	/// Each output a future C implements takes a stem of its own, as its setter writes the
+	/// very type the call reads: `Vec<u8>` apart from `Bytes`, and two nestings of tuples a
+	/// key spells alike apart from each other.
+	#[test]
+	fn outputs_keep_apart() {
+		let u8_ = || Type::Int(Int::U8);
+		let outputs = [
+			Type::Vec,
+			Type::Bytes,
+			Type::Box(Box::new(u8_())),
+			u8_(),
+			Type::Tuple(vec![Type::Tuple(vec![u8_()]), u8_()]),
+			Type::Tuple(vec![Type::Tuple(vec![u8_(), u8_()])]),
+		];
+		let output = |ok: &Type| crate::ir::FutureOutput {
+			ok: ok.clone(),
+			err: None,
+		};
+		let functions = (outputs.iter().enumerate())
+			.map(|(i, ok)| {
+				let mut function = Function::bare(&format!("f{i}"));
+				function.params = vec![crate::ir::Param {
+					name: "future".to_string(),
+					ty: Type::ValueFuture(Box::new(output(ok))),
+					interned: false,
+				}];
+				function
+			})
+			.collect();
+		let api = crate::ir::Api::of(functions);
+		let abi = super::Abi::new(&api, "ns");
+		let stems: std::collections::BTreeSet<String> = outputs.iter().map(|ok| abi.output(&output(ok))).collect();
+		assert_eq!(stems.len(), outputs.len(), "{stems:?}");
+		assert!(stems.contains("ns_vec_u8") && stems.contains("ns_bytes"), "{stems:?}");
+	}
+
+	/// Two outputs whose stems differ only by a trailing `_`, as a tuple of a record `X_` and
+	/// a record `tuple_u8_X` spell, which every name joined to them would share, step apart.
+	#[test]
+	fn outputs_keep_apart_past_a_trailing_underscore() {
+		let record = |name: &str| crate::ir::Record {
+			path: vec!["ns".into(), name.into()],
+			home: crate::ir::Home {
+				krate: "ns".into(),
+				outside: 1,
+			},
+			shown: vec!["ns".into(), name.into()],
+			args: vec![],
+			span: rust2_ir::SourceSpan::DUMMY,
+			on: crate::ir::On::ALL,
+			docs: String::new(),
+			deprecated: None,
+			fields: vec![],
+			tuple: false,
+			methods: vec![],
+			traits: Default::default(),
+			opaque: None,
+			sizes: Default::default(),
+		};
+		let outputs = [Type::Tuple(vec![Type::Int(Int::U8), Type::Record(0)]), Type::Record(1)];
+		let output = |ok: &Type| crate::ir::FutureOutput {
+			ok: ok.clone(),
+			err: None,
+		};
+		let functions = (outputs.iter().enumerate())
+			.map(|(i, ok)| {
+				let mut function = Function::bare(&format!("f{i}"));
+				function.params = vec![crate::ir::Param {
+					name: "future".to_string(),
+					ty: Type::ValueFuture(Box::new(output(ok))),
+					interned: false,
+				}];
+				function
+			})
+			.collect();
+		let mut api = crate::ir::Api::of(functions);
+		api.records = vec![record("X_"), record("tuple_u8_X")];
+		let abi = super::Abi::new(&api, "ns");
+		let futures: std::collections::BTreeSet<String> = (outputs.iter())
+			.map(|ok| super::Abi::output_future(&abi.output(&output(ok))))
+			.collect();
+		assert_eq!(futures.len(), outputs.len(), "{futures:?}");
+	}
+
 	/// A name a join respells steps past those Rust spells so, and past each name a step
 	/// already took, never making `__`.
 	#[test]
@@ -3052,5 +3349,25 @@ mod tests {
 		reversed.reverse();
 		assert_eq!(forward, ["x_foo", "y_foo", "bar"]);
 		assert_eq!(forward, reversed);
+	}
+
+	#[test]
+	fn holders_name_what_keeps_the_borrow() {
+		let named = |future: bool, eager: bool, holds: bool, lends_mut: bool| {
+			let function = Function {
+				future,
+				eager,
+				holds,
+				lends_mut,
+				..Function::bare("make")
+			};
+			super::holder(&function, "Counter.make")
+		};
+		assert_eq!(named(true, false, false, false), "an unfinished future of Counter.make");
+		assert_eq!(named(true, true, true, false), "an unfinished future of Counter.make");
+		// An eager future that keeps no argument borrowed them only for its call.
+		assert_eq!(named(true, true, false, false), "a running call of Counter.make");
+		assert_eq!(named(false, false, false, true), "the value Counter.make returned");
+		assert_eq!(named(false, false, false, false), "a running call of Counter.make");
 	}
 }

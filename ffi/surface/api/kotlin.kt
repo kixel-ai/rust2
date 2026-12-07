@@ -8,6 +8,9 @@ data class BoundU64(val kind: Bound, @get:kotlin.jvm.JvmName("getValue") val val
 	companion object {}
 }
 data class BoundsU64(val start: BoundU64, val end: BoundU64)
+data class RangeU32(@get:kotlin.jvm.JvmName("getStart") val start: UInt, @get:kotlin.jvm.JvmName("getEnd") val end: UInt) {
+	companion object {}
+}
 data class RangeU64(@get:kotlin.jvm.JvmName("getStart") val start: ULong, @get:kotlin.jvm.JvmName("getEnd") val end: ULong) {
 	companion object {}
 }
@@ -19,6 +22,10 @@ class ArrayU8x4(bytes: ByteArray) {
 	override fun toString(): String
 }
 data class Parcel(val mark: api.Mark, val payload: rust2.std.Bytes)
+data class NeedleF32(val level: kotlin.Float) {
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+}
 data class Weighted(@get:kotlin.jvm.JvmName("getScore-kotlin") val score: api.Score, @get:kotlin.jvm.JvmName("getWeight") val weight: kotlin.UInt) {
 	@kotlin.jvm.JvmName("total") fun total(): kotlin.ULong
 	companion object {}
@@ -671,6 +678,16 @@ sealed class ClashChange {
 	}
 	data object Clear : ClashChange()
 	fun debug(): kotlin.String
+}
+sealed class ClashTank {
+	data class TOutput(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.UByte) : ClashTank() {
+		companion object {}
+	}
+	data object Empty : ClashTank()
+	fun debug(): kotlin.String
+	companion object {
+		@kotlin.jvm.JvmStatic suspend fun <T> awaited(future: suspend () -> T): T
+	}
 }
 sealed class ClashShift {
 	data class Up(@get:kotlin.jvm.JvmName("get_0") val _0: kotlin.UByte) : ClashShift() {
@@ -1816,14 +1833,25 @@ fun isKept(status: api.Status): kotlin.Boolean
 @kotlin.jvm.JvmName("halved") suspend fun halved(n: kotlin.UInt): kotlin.UInt?
 @kotlin.jvm.JvmName("yielded") suspend fun yielded(value: kotlin.UInt): kotlin.UInt
 @kotlin.jvm.JvmName("after") suspend fun after(first: suspend () -> kotlin.Unit, value: kotlin.UInt): kotlin.UInt
-suspend fun awaited(future: suspend () -> kotlin.Unit)
-suspend fun awaitedSend(future: suspend () -> kotlin.Unit)
-suspend fun started(future: suspend () -> kotlin.Unit)
+suspend fun <T> awaited(future: suspend () -> T): T
+suspend fun <T> awaitedSend(future: suspend () -> T): T
+suspend fun widened(future: suspend () -> kotlin.UInt): kotlin.ULong
+suspend fun quoted(future: suspend () -> kotlin.String): kotlin.String
+suspend fun located(future: suspend () -> api.Label): kotlin.String
+suspend fun adopted(future: suspend () -> api.Counter): kotlin.String
+suspend fun placed(future: suspend () -> api.Point): kotlin.String
+@kotlin.jvm.Throws(ErrorException::class) suspend fun verified(future: suspend () -> kotlin.Unit): kotlin.UInt
+suspend fun framed(future: suspend () -> rust2.std.Bytes): kotlin.String
+suspend fun chunked(future: suspend () -> rust2.std.Bytes): kotlin.String
+suspend fun spanned(future: suspend () -> api.RangeU32): kotlin.String
+suspend fun gauged(future: suspend () -> api.NeedleF32): kotlin.String
+suspend fun <T> started(future: suspend () -> T): T
 fun starts(): kotlin.UInt
-suspend fun both(first: suspend () -> kotlin.Unit, second: suspend () -> kotlin.Unit)
+suspend fun <T> labeled(label: kotlin.String, future: suspend () -> T): T
+suspend fun <T> both(first: suspend () -> kotlin.Any?, second: suspend () -> T): T
 suspend fun consume(future: suspend () -> kotlin.Unit): kotlin.UInt
-@kotlin.jvm.JvmName("within") @kotlin.jvm.Throws(ErrorException::class) suspend fun within(polls: kotlin.UInt, future: suspend () -> kotlin.Unit)
-@kotlin.jvm.JvmName("withinAt-kotlin") @kotlin.jvm.Throws(ErrorException::class) suspend fun withinAt(now: api.Stamp, deadline: api.Stamp, future: suspend () -> kotlin.Unit)
+@kotlin.jvm.JvmName("within") @kotlin.jvm.Throws(ErrorException::class) suspend fun <T> within(polls: kotlin.UInt, future: suspend () -> T): T
+@kotlin.jvm.JvmName("withinAt-kotlin") @kotlin.jvm.Throws(ErrorException::class) suspend fun <T> withinAt(now: api.Stamp, deadline: api.Stamp, future: suspend () -> T): T
 @kotlin.jvm.JvmName("past-kotlin") @kotlin.jvm.Throws(StampException::class) fun past(at: api.Stamp, deadline: api.Stamp): api.Stamp
 @kotlin.jvm.JvmName("odd") @kotlin.jvm.Throws(UIntException::class) fun odd(n: kotlin.UInt): kotlin.UInt
 @kotlin.jvm.JvmName("momentAt") @kotlin.jvm.Throws(StringException::class) fun momentAt(ticks: kotlin.ULong, rate: kotlin.ULong): api.Moment

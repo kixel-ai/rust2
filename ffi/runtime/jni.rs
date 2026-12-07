@@ -183,10 +183,13 @@ const REFUSED_METHOD: (&CStr, &CStr) = (c"__refused", c"(Ljava/lang/String;)Ljav
 /// the call moved nothing.
 #[cold]
 pub fn refuse<R>(env: *mut JNIEnv, status: i32, what: &str) -> R {
-	let message = match rt::Status::of(status) {
+	let mut message = match rt::Status::of(status) {
 		Some(status) => format!("{what}: {}", status.message()),
 		None => format!("{what}: an unknown status {status}"),
 	};
+	if let Some(holder) = super::holder() {
+		message = format!("{message} by {holder}");
+	}
 	let message = std::ffi::CString::new(message).expect("no NUL in a message");
 	let id = method(env, &REFUSED, REFUSED_METHOD.0, REFUSED_METHOD.1);
 	// SAFETY: `env` is this thread's, and `__refused` takes the message.
@@ -1315,8 +1318,18 @@ pub fn future(env: *mut JNIEnv, pollable: jobject) -> rt::ForeignFuture {
 	}
 }
 
-/// A Kotlin `Pollable` as the future of the empty payload a function generic over its input
-/// future's output takes: Kotlin's futures produce nothing.
+/// What tells a payload this library's Kotlin made from any other before its data is read,
+/// where Rust may hand back one of another producer: its address, writable so no linker
+/// folds it into another's.
+static TAG: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+fn tag() -> *const c_void {
+	(&raw const TAG).cast()
+}
+
+/// A Kotlin `Pollable` as the future of a payload, which a function generic over its input
+/// future's output takes: once it ends, its payload holds a global reference to its
+/// `__Outcome`, what it returned or threw.
 pub fn payload_future(env: *mut JNIEnv, pollable: jobject) -> crate::PayloadFuture {
 	crate::PayloadFuture {
 		poll: Some(poll_payload_future),
@@ -1325,15 +1338,82 @@ pub fn payload_future(env: *mut JNIEnv, pollable: jobject) -> crate::PayloadFutu
 	}
 }
 
-/// Poll a Kotlin `Pollable` as [`poll_future`] does, writing the empty payload once it is ready.
+static OUTCOME: OnceLock<usize> = OnceLock::new();
+static SET: OnceLock<usize> = OnceLock::new();
+
+/// Poll a Kotlin `Pollable` of a value, of the glue's `__settable_` wrapping, as
+/// [`poll_future`] does: once it is ready, Kotlin's `__Setter` it ended with sets what it
+/// ended with in `slot`, Rust's slot of `S`, through the output's setter, on this thread, as
+/// the JVM lets any thread lower a value. Anything it throws aborts, as no caller awaits the
+/// poll to throw to.
+///
+/// # Safety
+/// As [`poll_future`]'s, and `slot` is the slot Rust lent the poll.
+pub unsafe extern "C" fn poll_value<S>(data: *mut c_void, waker: rt::Waker, slot: *mut S) -> bool {
+	// SAFETY: the caller's contract.
+	let ready = unsafe { poll_future(data, waker) };
+	if ready {
+		upcall("poll", |env| {
+			let id = method(env, &SET, c"__set", c"(Ljava/lang/Object;J)V");
+			let args = [jvalue { l: data.cast() }, jvalue { j: slot as usize as jlong }];
+			// SAFETY: `__set` takes the `Pollable`, which has ended, and the slot's pointer.
+			unsafe { ((**env).v1_2.CallStaticVoidMethodA)(env, class(), id, args.as_ptr()) };
+			threw(env, "poll");
+		});
+	}
+	ready
+}
+
+/// Poll a Kotlin `Pollable` as [`poll_future`] does, writing its outcome's payload once it
+/// is ready.
 unsafe extern "C" fn poll_payload_future(data: *mut c_void, waker: rt::Waker, out: *mut crate::Payload) -> bool {
 	// SAFETY: the foreign future's contract, as Rust polls this one.
 	let ready = unsafe { poll_future(data, waker) };
 	if ready {
-		// SAFETY: a ready poll writes the payload Rust reads.
-		unsafe { out.write(crate::Payload::EMPTY) };
+		let outcome = upcall("poll", |env| {
+			let id = method(env, &OUTCOME, c"__outcome", c"(Ljava/lang/Object;)Ljava/lang/Object;");
+			let args = [jvalue { l: data.cast() }];
+			// SAFETY: `__outcome` takes the `Pollable`, which has ended.
+			let local = unsafe { ((**env).v1_2.CallStaticObjectMethodA)(env, class(), id, args.as_ptr()) };
+			threw(env, "poll");
+			global(env, local)
+		});
+		// SAFETY: a ready poll writes the payload Rust reads. Rust releases the global
+		// reference once, from any thread, unless it hands it back.
+		unsafe {
+			out.write(crate::Payload {
+				data: outcome.cast(),
+				free: Some(free_global),
+				tag: tag(),
+			})
+		};
 	}
 	ready
+}
+
+/// The payload Rust hands back, as the global reference to the `__Outcome` Kotlin takes
+/// with [`payload_take`]: one this library's Kotlin made, or the call aborts before
+/// reading data another producer owns.
+pub fn payload_out(payload: crate::Payload) -> jlong {
+	if payload.tag != tag() || payload.data.is_null() {
+		rt::fail("payload", "a payload Kotlin did not make reached Kotlin");
+	}
+	payload.data as usize as jlong
+}
+
+/// The `__Outcome` the global reference `raw`, which [`payload_out`] gave, holds: as a
+/// local reference, the global one deleted.
+///
+/// # Safety
+/// `raw` is a global reference [`payload_out`] gave, taken once.
+pub unsafe fn payload_take(env: *mut JNIEnv, raw: jlong) -> jobject {
+	let global: jobject = raw as usize as _;
+	// SAFETY: the caller's contract.
+	unsafe {
+		let local = ((**env).v1_2.NewLocalRef)(env, global);
+		((**env).v1_2.DeleteGlobalRef)(env, global);
+		local
+	}
 }
 
 /// Poll a Kotlin `Pollable`, from any thread, handing it Rust's waker as [`returned`]

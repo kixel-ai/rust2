@@ -20,9 +20,12 @@ export class Full {
 }
 
 export function finish$hash_Hasher(self: Full): rs.u64 {
-	record(self._0, 102, rs.byteSliceFrom(Uint8Array.of()));
-	const _9: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(self._0);
-	const _0: rs.u64 = rs.u64Mul(_9.value.length as rs.u64, { hi: 0x9e3779b9, lo: 0x7f4a7c15 } as rs.u64);
+	const _11: rs.RefCell<rs.ByteVec> = self._0;
+	record(_11, 102, rs.byteSliceFrom(Uint8Array.of()));
+	const _12: rs.RefCell<rs.ByteVec> = self._0;
+	const _9: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(_12);
+	const _7: rs.ByteVec = _9.value;
+	const _0: rs.u64 = rs.u64Mul(_7.length as rs.u64, { hi: 0x9e3779b9, lo: 0x7f4a7c15 } as rs.u64);
 	rs.refRelease(_9);
 	return _0;
 }
@@ -31,67 +34,97 @@ export function finish$hash_Hasher(self: Full): rs.u64 {
 export const hasher$hash_Hasher: rs.HasherImpl<Full> = { write: write$hash_Hasher as (a0: Full, a1: rs.ByteSlice) => undefined, finish: finish$hash_Hasher, u8: writeU8$hash_Hasher as (a0: Full, a1: rs.u8) => undefined, u16: writeU16$hash_Hasher as (a0: Full, a1: rs.u16) => undefined, u32: writeU32$hash_Hasher as (a0: Full, a1: rs.u32) => undefined, u64: writeU64$hash_Hasher as (a0: Full, a1: rs.u64) => undefined, u128: writeU128$hash_Hasher as (a0: Full, a1: rs.u128) => undefined, usize: writeUsize$hash_Hasher as (a0: Full, a1: rs.usize) => undefined, i8: writeI8$hash_Hasher as (a0: Full, a1: rs.i8) => undefined, i16: writeI16$hash_Hasher as (a0: Full, a1: rs.i16) => undefined, i32: writeI32$hash_Hasher as (a0: Full, a1: rs.i32) => undefined, i64: writeI64$hash_Hasher as (a0: Full, a1: rs.i64) => undefined, i128: writeI128$hash_Hasher as (a0: Full, a1: rs.i128) => undefined, isize: writeIsize$hash_Hasher as (a0: Full, a1: rs.isize) => undefined, prefix: writeLengthPrefix$hash_Hasher as (a0: Full, a1: rs.usize) => undefined, str: writeStr$hash_Hasher as (a0: Full, a1: string) => undefined };
 
 export function write$hash_Hasher(self: Full, bytes: rs.ByteSlice): void {
-	record(self._0, 119, bytes);
+	const _4: rs.RefCell<rs.ByteVec> = self._0;
+	record(_4, 119, bytes);
 }
 
 export function writeU8$hash_Hasher(self: Full, i: rs.u8): void {
-	record(self._0, 1, rs.byteSliceFrom(rs.u8ToBeBytes(i).reverse()));
+	const _7: rs.RefCell<rs.ByteVec> = self._0;
+	const _4: rs.ByteSlice = rs.byteSliceFrom(rs.u8ToBeBytes(i).reverse());
+	record(_7, 1, _4);
 }
 
 export function writeU16$hash_Hasher(self: Full, i: rs.u16): void {
-	record(self._0, 2, rs.byteSliceFrom(rs.u16ToBeBytes(i).reverse()));
+	const _7: rs.RefCell<rs.ByteVec> = self._0;
+	const _4: rs.ByteSlice = rs.byteSliceFrom(rs.u16ToBeBytes(i).reverse());
+	record(_7, 2, _4);
 }
 
 export function writeU32$hash_Hasher(self: Full, i: rs.u32): void {
-	record(self._0, 3, rs.byteSliceFrom(rs.u32ToBeBytes(i).reverse()));
+	const _7: rs.RefCell<rs.ByteVec> = self._0;
+	const _4: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(i).reverse());
+	record(_7, 3, _4);
 }
 
 export function writeU64$hash_Hasher(self: Full, i: rs.u64): void {
-	record(self._0, 4, rs.byteSliceFrom(rs.u64ToBeBytes(i).reverse()));
+	const _7: rs.RefCell<rs.ByteVec> = self._0;
+	const _4: rs.ByteSlice = rs.byteSliceFrom(rs.u64ToBeBytes(i).reverse());
+	record(_7, 4, _4);
 }
 
 export function writeU128$hash_Hasher(self: Full, i: rs.u128): void {
-	record(self._0, 5, rs.byteSliceFrom(rs.u128ToBeBytes(i).reverse()));
+	const _7: rs.RefCell<rs.ByteVec> = self._0;
+	const _4: rs.ByteSlice = rs.byteSliceFrom(rs.u128ToBeBytes(i).reverse());
+	record(_7, 5, _4);
 }
 
 export function writeUsize$hash_Hasher(self: Full, i: rs.usize): void {
-	record(self._0, 6, rs.byteSliceFrom(rs.usizeToBeBytes(i).reverse()));
+	const _7: rs.RefCell<rs.ByteVec> = self._0;
+	const _4: rs.ByteSlice = rs.byteSliceFrom(rs.usizeToBeBytes(i).reverse());
+	record(_7, 6, _4);
 }
 
 export function writeI8$hash_Hasher(self: Full, i: rs.i8): void {
-	record(self._0, 7, rs.byteSliceFrom(rs.i8ToBeBytes(i).reverse()));
+	const _7: rs.RefCell<rs.ByteVec> = self._0;
+	const _4: rs.ByteSlice = rs.byteSliceFrom(rs.i8ToBeBytes(i).reverse());
+	record(_7, 7, _4);
 }
 
 export function writeI16$hash_Hasher(self: Full, i: rs.i16): void {
-	record(self._0, 8, rs.byteSliceFrom(rs.i16ToBeBytes(i).reverse()));
+	const _7: rs.RefCell<rs.ByteVec> = self._0;
+	const _4: rs.ByteSlice = rs.byteSliceFrom(rs.i16ToBeBytes(i).reverse());
+	record(_7, 8, _4);
 }
 
 export function writeI32$hash_Hasher(self: Full, i: rs.i32): void {
-	record(self._0, 9, rs.byteSliceFrom(rs.i32ToBeBytes(i).reverse()));
+	const _7: rs.RefCell<rs.ByteVec> = self._0;
+	const _4: rs.ByteSlice = rs.byteSliceFrom(rs.i32ToBeBytes(i).reverse());
+	record(_7, 9, _4);
 }
 
 export function writeI64$hash_Hasher(self: Full, i: rs.i64): void {
-	record(self._0, 10, rs.byteSliceFrom(rs.i64ToBeBytes(i).reverse()));
+	const _7: rs.RefCell<rs.ByteVec> = self._0;
+	const _4: rs.ByteSlice = rs.byteSliceFrom(rs.i64ToBeBytes(i).reverse());
+	record(_7, 10, _4);
 }
 
 export function writeI128$hash_Hasher(self: Full, i: rs.i128): void {
-	record(self._0, 11, rs.byteSliceFrom(rs.i128ToBeBytes(i).reverse()));
+	const _7: rs.RefCell<rs.ByteVec> = self._0;
+	const _4: rs.ByteSlice = rs.byteSliceFrom(rs.i128ToBeBytes(i).reverse());
+	record(_7, 11, _4);
 }
 
 export function writeIsize$hash_Hasher(self: Full, i: rs.isize): void {
-	record(self._0, 12, rs.byteSliceFrom(rs.isizeToBeBytes(i).reverse()));
+	const _7: rs.RefCell<rs.ByteVec> = self._0;
+	const _4: rs.ByteSlice = rs.byteSliceFrom(rs.isizeToBeBytes(i).reverse());
+	record(_7, 12, _4);
 }
 
 export function writeLengthPrefix$hash_Hasher(self: Full, len: rs.usize): void {
-	record(self._0, 112, rs.byteSliceFrom(rs.usizeToBeBytes(len).reverse()));
+	const _7: rs.RefCell<rs.ByteVec> = self._0;
+	const _4: rs.ByteSlice = rs.byteSliceFrom(rs.usizeToBeBytes(len).reverse());
+	record(_7, 112, _4);
 }
 
 export function writeStr$hash_Hasher(self: Full, s: string): void {
-	record(self._0, 115, rs.stringAsBytes(s));
+	const _5: rs.RefCell<rs.ByteVec> = self._0;
+	const _4: rs.ByteSlice = rs.stringAsBytes(s);
+	record(_5, 115, _4);
 }
 
 export function drop$ops_Drop(self: Full): void {
-	record(self._0, 100, rs.byteSliceFrom(Uint8Array.of()));
+	const _5: rs.RefCell<rs.ByteVec> = self._0;
+	record(_5, 100, rs.byteSliceFrom(Uint8Array.of()));
 }
 
 //# sourceMappingURL=hashes.Full.ts.map

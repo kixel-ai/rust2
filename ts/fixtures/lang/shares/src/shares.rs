@@ -592,7 +592,7 @@ pub fn addresses(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 	if let Some(last) = Arc::make_mut(&mut bytes).last_mut() {
 		*last ^= kind;
 	}
-	let (wide, bytes) = unsafe { (&*Rc::as_ptr(&wide), &*Arc::as_ptr(&bytes)) };
+	let (wide, bytes) = (&*wide, &*bytes);
 	out.extend(wide.iter().flat_map(|w| w.to_le_bytes()));
 	put_bytes(bytes, out);
 	out.push(u8::from(

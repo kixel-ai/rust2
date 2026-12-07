@@ -18,6 +18,7 @@ import ast
 import difflib
 import json
 import multiprocessing
+import multiprocessing.pool
 import os
 import re
 import subprocess
@@ -25,6 +26,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+# rust2-std's Swift package's source, which no export carries.
+STD_SWIFT = Path(__file__).resolve().parent.parent / "runtime" / "std.swift"
 # Rust2.Std's source, which every export's C# references rather than holds.
 STD_CSHARP = Path(__file__).resolve().parent.parent / "runtime" / "std.cs"
 
@@ -949,12 +952,17 @@ GO_STD = Path(__file__).resolve().parent.parent / "runtime" / "go" / "std"
 
 
 def go_doc(root):
-    packages = sorted({p.parent for p in root.rglob("*.go")})
+    # Real, as the workspace names it: the go command finds a module from its working
+    # directory's spelling, which through a link would be outside it.
+    root = root.resolve()
+    packages = sorted({p.parent for p in root.rglob("*.go")}, key=posix)
     parts = []
     with tempfile.TemporaryDirectory() as tmp:
         # A workspace with the checkout's std module, which the proxy may not hold yet.
         work = Path(tmp) / "go.work"
-        work.write_text(f"go 1.24\n\nuse (\n\t{root.resolve()}\n\t{GO_STD}\n)\n", encoding="utf-8")
+        # Quoted, as a path may hold a space: JSON's string escapes are Go's.
+        uses = "".join(f"\t{json.dumps(str(path), ensure_ascii=False)}\n" for path in (root, GO_STD))
+        work.write_text(f"go 1.24\n\nuse (\n{uses})\n", encoding="utf-8")
         for cwd, package in [(root, f"./{p.relative_to(root).as_posix()}") for p in packages] + [(GO_STD, ".")]:
             result = subprocess.run(["go", "doc", "-all", package], cwd=cwd, capture_output=True, text=True,
                                     env={**os.environ, "GOWORK": str(work), "GOTOOLCHAIN": "local"})
@@ -993,9 +1001,15 @@ REACT_NATIVE = """declare module "react-native" {
 """
 
 
+def posix(path):
+    """`path`'s sort key: its POSIX spelling, which orders case-sensitively, as on Linux,
+    where Windows' own paths order without case."""
+    return path.as_posix()
+
+
 def web_declarations(root, std):
     """`root`'s modules declared, each import of `@rust2/std` read from `std`'s declarations."""
-    sources = sorted(p for p in root.glob("*.ts") if not p.name.endswith(".d.ts"))
+    sources = sorted((p for p in root.glob("*.ts") if not p.name.endswith(".d.ts")), key=posix)
     with tempfile.TemporaryDirectory(dir=root.parent) as tmp:
         ambient = Path(tmp) / "ambient" / "react-native.d.ts"
         ambient.parent.mkdir()
@@ -1038,14 +1052,16 @@ def files(export, std=None):
     runtime = include / "rust2"
     def shown(source):
         return source.relative_to(include).as_posix() if source.parent == runtime else source.name
-    headers = sorted(include.glob("*.h")) + sorted(runtime.glob("*.h"))
+    headers = sorted(include.glob("*.h"), key=posix) + sorted(runtime.glob("*.h"), key=posix)
     if headers:
         surfaces["c.h"] = lambda: joined(headers, c_header, "/* {} */", shown)
-    hpp = sorted(p for p in include.glob("*/*.hpp") if p.parent != runtime) + sorted(runtime.glob("*.hpp"))
+    hpp = (sorted((p for p in include.glob("*/*.hpp") if p.parent != runtime), key=posix)
+           + sorted(runtime.glob("*.hpp"), key=posix))
     if hpp:
         surfaces["cpp.hpp"] = lambda: joined(hpp, lambda t: braced(t, "cpp"), "// {}", shown)
     # The rust2.std package's sources, which every export's Kotlin imports, last, by their path.
-    kotlin = sorted(export.glob("kotlin/*.kt")) + sorted(export.glob("kotlin/rust2/std/*.kt"))
+    kotlin = (sorted(export.glob("kotlin/*.kt"), key=posix)
+              + sorted(export.glob("kotlin/rust2/std/*.kt"), key=posix))
     if kotlin:
         surfaces["kotlin.kt"] = lambda: joined(kotlin, lambda t: indented(t, "kotlin"), "// {}",
                                                lambda source: source.relative_to(export / "kotlin").as_posix())
@@ -1054,13 +1070,17 @@ def files(export, std=None):
         ("dart", "dart/lib/*.dart", "dart.dart", lambda t: braced(t, "dart"), "// {}"),
         ("csharp", "csharp/*.cs", "csharp.cs", lambda t: braced(t, "csharp"), "// {}"),
     ]:
-        sources = sorted(export.glob(glob))
+        sources = sorted(export.glob(glob), key=posix)
         if sources and lang == "dart":
             # rust2-std's Dart package, which every export's imports and exports, last.
             sources.append(DART_STD)
+        # rust2-std's Swift, Rust2Std, which every export's imports and re-exports, last.
+        if sources and lang == "swift":
+            sources.append(STD_SWIFT)
+        std_names = {DART_STD: "rust2_std/std.dart", STD_SWIFT: "Rust2Std/std.swift"}
         if sources:
             surfaces[name] = lambda sources=sources, outline=outline, label=label: joined(
-                sources, outline, label, lambda source: "rust2_std/std.dart" if source == DART_STD else source.name)
+                sources, outline, label, lambda source: std_names.get(source, source.name))
     if "csharp.cs" in surfaces:
         # Rust2.Std, the package every export's C# references, last, built with .NET 10's `NET`
         # and without, for .NET Standard 2.1.
@@ -1068,7 +1088,8 @@ def files(export, std=None):
         surfaces["csharp.cs"] = lambda: export_cs() + "\n" + joined(
             [STD_CSHARP], lambda t: cs_flavors(t, "NET"), "// {}", lambda _: "Rust2.Std")
     # rust2_std's module, which every export's imports, last, by its path.
-    python = sorted(export.glob("python/*.py")) + sorted(export.glob("python/rust2_std/*.py"))
+    python = (sorted(export.glob("python/*.py"), key=posix)
+              + sorted(export.glob("python/rust2_std/*.py"), key=posix))
     if python:
         surfaces["python.pyi"] = lambda: joined(python, python_stub, "# {}",
                                                 lambda source: source.relative_to(export / "python").as_posix())
@@ -1114,7 +1135,13 @@ def rendered(renders):
     """Each surface of `renders`, rendered at once, since each is a few CPU-bound seconds."""
     RENDERS.update(renders)
     width = min(len(renders), os.cpu_count() or 1)
-    with multiprocessing.get_context("fork").Pool(width) as pool:
+    # Windows has no fork, and a spawned worker could not take the renders, which are
+    # closures, so they run on threads there, which share nothing a render changes.
+    if sys.platform == "win32":
+        pool = multiprocessing.pool.ThreadPool(width)
+    else:
+        pool = multiprocessing.get_context("fork").Pool(width)
+    with pool:
         results = dict(zip(renders, pool.map(render, renders)))
     for name, (_, err) in sorted(results.items()):
         if err is not None:

@@ -1,20 +1,22 @@
 # rust2-release
 
-A releaser for Rust workspaces, replacing release-plz ([epic](/quest/m1/release/README.md)).
+A releaser for Rust workspaces, replacing release-plz.
 `rust2-release plan` reads git history, crates.io's sparse index, and each crate's published
 `.crate`, checks each changed library's API against the published one, and prints each publishable
 crate's next version and why, without writing anything. [`bump`](#bump) applies that plan to the
-manifests and `Cargo.lock`, and [`publish`](#publish) uploads, tags, and releases a release commit's
-crates.
+manifests and `Cargo.lock`, [`publish`](#publish) uploads, tags, and releases a release commit's
+crates, and [`run`](#run) drives all three as a release branch's one CI step.
 
 ```bash
-rust2-release plan [--json] [--manifest-path PATH] [--index URL|DIR]
+rust2-release plan [--json] [--candidate REV] [--manifest-path PATH] [--index URL|DIR]
 rust2-release bump [--json] [--manifest-path PATH] [--index URL|DIR]
 rust2-release publish [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
+rust2-release run --bot LOGIN [--dry-run] [--json] [--manifest-path PATH] [--index URL]
 ```
 
 `--index` reads published versions and archives from another sparse index, or a directory in its
-layout with its own `config.json`. Planning never writes to the repository or its `.git/config`.
+layout with its own `config.json`. Planning never writes to the repository or its `.git/config`,
+but for [`--candidate`](#plan---candidate)'s trial merge.
 
 ## What it plans
 
@@ -59,7 +61,7 @@ layout with its own `config.json`. Planning never writes to the repository or it
 - **Conservative attribution**: an unchanged crate never takes a breaking floor, and a clean
   revert plans nothing. Attribution is by key, not value, so a breaking edit, its revert, and a
   different surviving edit to the same file, listing, manifest, or inherited key in one window
-  still count the breaking commit: one human-reviewed Release PR rather than a missed one.
+  still count the breaking commit: an over-reported break rather than a missed one.
 - **Hand bumps**: a manifest version above the published one is kept unless a rule needs more.
   A group's members are bumped together, since their manifests must share one `MAJOR.MINOR`.
 - **Groups**: a member below the highest line any member reaches moves to that line's `.0`, so a
@@ -104,30 +106,32 @@ layout with its own `config.json`. Planning never writes to the repository or it
     item instead, the crate breaks once that member's next version leaves the line; when nothing
     does, the crate breaks now, even if every type keeps its shape and path. Positions inside an
     unordered list, a trait bound or a `where` predicate, are keyed by the trait's path and its
-    arguments' last path segments, or by the generic they bound, so reordering one, or respelling an
-    argument's module, moves nothing. Each direct requirement on an exposed registry package, paired
-    across the sides by name, rename, and target (or, with no such pair, against every current
-    declaration of the same rename, as when it moved to another target's table), breaks the crate
-    when it no longer accepts a SemVer line it accepted, whether or not that line has a release yet.
-    It need not be the declaration that supplies the exposed version, so a narrowed private alias
-    over-reports a major, which the Release PR gate then checks, while a removed declaration reports
-    nothing. Two narrower cases can still miss a break
-    ([#1352](https://github.com/kixel-ai/rust2/issues/1352)): bounds of one trait whose arguments
-    share last path segments (`Handle<inbound::Frame, _>` and `Handle<outbound::Frame, _>`) share a
-    key, so one moving its dependency can be masked by the other; and a declaration split across
-    target tables is compared against all of its rename's current declarations together, so another
-    target's wider range can cover a narrowed one.
+    arguments (using each resolved type's defining crate and module path), or by the generic they
+    bound. Reordering bounds or respelling a type through an alias keeps the same position. When a
+    type moves to another defining module, unmatched positions can pair by the last segments of
+    their arguments' written paths if the match is unique in both signatures.
+    Each direct requirement on an exposed registry package is paired across the sides by name,
+    rename, and target. Dropping a SemVer line breaks the crate even before that line has a release.
+    When an unconditional declaration splits across target tables, each new target requirement must
+    cover the old lines on its own. A declaration that moves to the unconditional table is compared
+    with its new requirement. When the unconditional declaration already existed, removing an
+    additional target declaration leaves only the unconditional comparison. Other unmatched target
+    declarations are compared with the union of the remaining requirements of the same rename,
+    if any. This covers moves between target tables without solving `cfg` overlap. A surviving
+    declaration can cover a line lost on another target, and removing a private target declaration
+    can still report a break when only target-specific declarations remain. A narrowed private
+    alias can also report a break, which the promotion preview shows.
   - The baseline build caps its members' lints through a `RUSTC_WORKSPACE_WRAPPER` (this binary,
     chaining the workspace wrapper the environment or Cargo configuration sets), so no rustflags
     configuration can fail published code.
 
 All rules run in one fixed-point solver, so planning the plan's own result again changes nothing.
-A Release PR is needed (`requires_gate`) when any crate's next version is a minor, major, or
-incompatible jump over its published one, or a first release (`new`): crates.io Trusted
-Publishing can be configured only for a crate that already exists, so a new crate's first version
-publishes with a token, after which its trusted publisher is registered and OIDC publishing
-resumes. Otherwise the release is patch-only. Prereleases are
-not planned: a next version already on crates.io, yanked or a prerelease, is an error.
+Every bump releases the same way, breaking ones included: merging a promotion into the release
+branch is the human gate, and [`plan --candidate`](#plan---candidate) shows that merge's bumps
+before it lands. A first release (`new`) publishes with a token, since crates.io Trusted
+Publishing can be configured only for a crate that already exists; its trusted publisher is then
+registered and OIDC publishing resumes. Prereleases are not planned: a next version already on
+crates.io, yanked or a prerelease, is an error.
 
 ## Configuration
 
@@ -139,6 +143,8 @@ None is needed. A workspace may add, in its root `Cargo.toml`:
 groups = { kuic = ["kuic", "kuic-sock", "kongest"], kio = ["kio", "kio-macros"] }
 # Run by the bumper after it edits manifests.
 post-bump = ["just", "rs", "cargo-nix"]
+# Run by `run` before each push and before publishing any batch.
+pre-release = ["quest", "check", "--release"]
 # An external API checker, for what rustdoc cannot see.
 check = ["just", "api-diff", "--json"]
 ```
@@ -155,7 +161,7 @@ and `breaks`, allowed only with `major`, lists what broke for the release notes.
 `patch` takes a patch, a `major` an incompatible bump. Any other exit, output that is not this
 JSON, or a package that is not a publishable workspace member fails the plan: a checker that exits
 nonzero on a break, as `just api-diff --deny` and `rust2-ffi --baseline` do, needs a mode or a
-wrapper that reports the break this way instead, so the break gates a Release PR rather than
+wrapper that reports the break this way instead, so the break raises the bump rather than
 aborting the release.
 
 An unknown key, a group naming a crate that is not a published member or is in two groups, or a
@@ -165,7 +171,6 @@ group whose members' manifests differ in `MAJOR.MINOR` is an error.
 
 ```json
 {
-  "requires_gate": false,
   "crates": [{
     "name": "moq-relay", "group": null,
     "published": "0.17.18", "current": "0.17.18", "next": "0.17.19",
@@ -183,8 +188,10 @@ group whose members' manifests differ in `MAJOR.MINOR` is an error.
 ```
 
 `kind` is `none`, `patch`, `minor`, `major`, or `new` (never published: the manifest's version
-publishes as is). `requirement_updates` lists `{dependency, req, version}`. `api_checked` says the
-API checks ran on the crate, and `breaks` lists each break they or `check` found as
+publishes as is). `breaking` says `next` is SemVer-incompatible with `published` (on `0.x` a
+minor is), so its callers need migration notes; a first release breaks no one.
+`requirement_updates` lists `{dependency, req, version}`. `api_checked` says the API checks ran
+on the crate, and `breaks` lists each break they or `check` found as
 `{source, id, message, items}`: `source` is `cargo-semver-checks` (with the lint's `id`, its
 title as `message`, and each `items` entry naming an item and its file and line, relative to the
 crate), `feature`, `public-dependency`, `library` (the library target was removed), or
@@ -193,6 +200,18 @@ the pull request its subject names as `(#N)`. Planning stays credential-free, so
 pull request: the step that writes release notes or `MIGRATE.md` fetches each
 `pr`'s description for its `## Impact` section, or reads the commit's own body by `sha` when `pr`
 is null, as for a direct push or a cherry-pick.
+
+## `plan --candidate`
+
+`plan --candidate <rev>` plans what promoting `<rev>` (such as `origin/main`) into the release
+branch checked out at `HEAD` would release, before anyone merges it: a trial merge of the two,
+`git merge-tree --write-tree` for the tree and `git commit-tree` for an unreferenced merge commit
+with `HEAD` and `<rev>` as parents, checked out in a scratch worktree that builds into the
+workspace's own target directory. The history scan so sees `<rev>`'s commits, `!:` subjects
+included, and the API checks see the merged tree. A conflicting merge is an error naming the
+conflicted paths. Only committed changes count, and no crate lists the trial merge among its
+`commits`, since nothing could cite it. It writes only the merge's objects, which nothing
+references, and the worktree, which it removes.
 
 ## `bump`
 
@@ -212,8 +231,28 @@ tree to match, and prints the plan as `plan` does:
   `--locked` expects (Cargo may reorder same-named entries), and `bump` refuses the result if any
   package outside the workspace changed its version, source, or checksum.
 - The `post-bump` hook, when manifests changed, runs from the workspace root.
-- `cargo package --locked --allow-dirty` then packages every crate to publish together, so an
-  unpublished sibling resolves from Cargo's local overlay rather than crates.io, and builds each.
+- `cargo package --locked --allow-dirty` then packages and builds every crate to publish against a
+  staged registry, `<target-dir>/package/rust2-release-staged`: a directory source replacing
+  crates.io (and the `--index` registry) that holds `Cargo.lock`'s registry packages from
+  `cargo fetch`'s cache (checked against the lockfile's checksums, git packages left out), each
+  crate's latest published version, and the batch, packaged one crate at a time after its
+  dependencies. `<target-dir>/package/.cargo/config.toml` names it while `bump` runs, so a build
+  script's own Cargo, such as cbindgen's `cargo metadata`, resolves the batch's unpublished
+  versions too, with the same registry identity and checksums as the outer build, whether it
+  builds a packaged crate or a staged dependency. A `bump` sharing the target directory with
+  another waits on `<target-dir>/rust2-release/bump.lock` until the other finishes packaging.
+
+The stage supports three layouts no consumer has yet only by accident, and otherwise fails the
+run before anything is published:
+
+- A registry dependency under `[patch.crates-io]`: `Cargo.lock` records the patch's source, which
+  the stage leaves out, so packaging fails unless another staged version satisfies the packaged
+  manifest's registry requirement.
+- One package name and version from two registries: both stage to one directory, so differing
+  checksums fail with "vendored as ... but staged as ...".
+- A workspace building from vendored sources (`cargo vendor`): `cargo fetch` caches no `.crate`
+  for them, so staging fails with "holds no ... with Cargo.lock's checksum" unless Cargo's cache
+  already holds the matching archives.
 
 If any step fails, `bump` stops and leaves the tree as it is for inspection. Once anything worth
 keeping is saved (a hook may have moved local files), `git reset --hard && git clean -fd` in the
@@ -227,7 +266,7 @@ temporary worktree unless it is a clean `HEAD`. The batch is each `NAME@VERSION`
 release record lists it, each of which must be that crate's version at the commit; or else each
 publishable crate whose version there is not on the index, or whose archive on the index was
 packaged from that commit (its `.cargo_vcs_info.json`), or names none but is tagged there. Any
-other published version is another batch's. Crates go in dependency order (normal and build), each through three steps that
+other published version is another batch's. Crates go in dependency order: each one still to upload waits for the others still to upload that it depends on (normal and build) or names as a versioned dev-dependency, which `cargo publish` keeps and resolves on the registry. A dev-dependency stops waiting only when nothing else can go and the sibling's latest published version meets it, preferring a crate on the cycle; mutual dev-dependencies that no published version meets have no order and fail `bump` (make one path-only). Each crate goes through three steps that
 a rerun resumes from:
 
 1. **Upload**: `cargo publish --locked`, then poll the index (backing off, up to 10 minutes) until
@@ -237,7 +276,14 @@ a rerun resumes from:
    only for a crate's first version, before a trusted publisher can be configured for it.
 2. **Tag**: push `<crate>-v<version>` at the commit to `origin`, only once the index lists the
    version, so tag-triggered workflows never ship a version that failed to publish.
-3. **Release**: create the tag's GitHub Release (`GITHUB_REPOSITORY`, `GITHUB_TOKEN`, and
+3. **Release**: for a crate whose only version on the index is this one, first register its crates.io
+   Trusted Publishing, unless an identical registration exists: this repository's workflow
+   (`GITHUB_REPOSITORY`, `GITHUB_WORKFLOW_REF`) in the job's GitHub environment, read from the
+   `environment` claim of its OIDC token (none when the job has no environment), with
+   `CARGO_REGISTRY_TOKEN`, which needs crates.io's `trusted-publishing` scope. A released crate so
+   always trusts the workflow, however the release ran, and a finished release needs no token once
+   it is revoked. A first release, or recreating its lost GitHub Release, so has to run in the
+   release workflow with `CARGO_REGISTRY_TOKEN`. Then create the tag's GitHub Release (`GITHUB_REPOSITORY`, `GITHUB_TOKEN`, and
    `GITHUB_API_URL` when not github.com) unless it exists, its notes the `--notes` file's text, then
    GitHub's generated notes since the crate's previous tag. A prerelease version makes a
    prerelease, and no crate's release becomes the repository's Latest.
@@ -248,3 +294,77 @@ and an untagged version published from an earlier commit in its history: that ba
 `--commit` at its own commit, never by tagging a newer one. An untagged version published from a
 commit outside that history, or one the repository lacks, is skipped with a warning. Publishing needs an http(s) index whose `config.json` names its
 `api`; a non-crates.io one is passed to Cargo as the registry `rust2-release`.
+
+## `run`
+
+`run` is the release branch's one entry point, such as `release`'s, run by CI on each push to it.
+It releases the branch checked out at `HEAD` in three steps:
+
+1. **Finish recorded batches.** Each release commit carries `.rust2-release.json` at the
+   workspace root, the authoritative record of its batch:
+
+   ```json
+   {"base_sha": "<the branch commit it was planned from>",
+    "crates": [{"name": "moq-relay", "version": "0.17.19"}, {"name": "kuic", "version": "0.3.0"}]}
+   ```
+
+   `run` walks the branch's first-parent commits that changed the record, newest first, and
+   trusts one only when GitHub says the release itself made it: a single-parent commit whose
+   parent is `base_sha`, authored by the `--bot` account, that no pull request into the branch
+   landed (a rebase merge keeps a commit's author).
+   An untrusted or unparsable record is skipped with a warning; the plan from `HEAD` covers its
+   changes, so a promotion that edits the record or bumps by hand never skips the API checks.
+   Each trusted batch missing an upload, its tag at its own commit, or its GitHub Release is
+   finished oldest first: the `pre-release` gate, then [`publish`](#publish) at that commit with
+   the record's members. The walk stops at the newest trusted batch already finished.
+2. **Plan and bump `HEAD`** in a scratch worktree (into the workspace's own target directory), as
+   [`bump`](#bump) does, then write the record of each crate whose next version is not published,
+   and commit both as `--bot` (its `noreply` email, so GitHub maps it to the account). Nothing to
+   release ends the run.
+3. **Release it**, breaking bumps and first releases alike: the `pre-release` gate, run in the
+   committed release's worktree (into the workspace's target directory) so it checks what ships
+   and nothing it writes ships, a plain push
+   of the commit to the branch (never forced: if the branch moved, the push fails and the next
+   run plans from its new head), the gate again, then [`publish`](#publish) at the commit. If
+   publishing fails after the push, the next run finishes the batch in step 1.
+
+`--dry-run` does all of it but pushing and publishing, running the gate where a real run would.
+`--json` prints the plan from `HEAD` on stdout.
+
+`run` needs a branch checked out (not a detached `HEAD`) with its full history and tags, `origin`
+pushable by the bot, `GITHUB_REPOSITORY` and `GITHUB_TOKEN` (the bot's) once it reads commits or
+releases, `CARGO_REGISTRY_TOKEN` for a first release, and what [`publish`](#publish) needs. A
+minimal workflow:
+
+```yaml
+name: release
+on:
+  push:
+    branches: [release]
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - id: app
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_KEY }}
+      - uses: actions/checkout@v5
+        with:
+          ref: release
+          fetch-depth: 0
+          token: ${{ steps.app.outputs.token }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: cachix/install-nix-action@v31
+      - run: nix run github:kixel-ai/rust2#release -- run --bot '${{ steps.app.outputs.app-slug }}[bot]'
+        env:
+          GITHUB_TOKEN: ${{ steps.app.outputs.token }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+```
+
+The App must be a bypass actor of the branch's ruleset, so its release commit lands without a
+pull request, and `concurrency` serializes runs so two never release one batch.

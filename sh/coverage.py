@@ -10,13 +10,14 @@ directory stands for a file added to it, which changes what a listing of it read
 the module only looked at, never opened, for its addition or removal, which is all such a look
 reads, as cargo looks for every workspace member's targets.
 
-Ignored paths, such as target directories, are no source a diff touches. The parked go and
-rust2-lean's comparisons, lean, which only their own diff selects by design, have nothing to
-check here. A module's builds must run cold, outside a compilation cache, since a cached build
-reads no source it would compile.
+Ignored paths, such as target directories, are no source a diff touches. rust2-lean's
+comparisons, lean, which only its own diff selects by design, have nothing to check here. A
+module's builds must run cold, outside a compilation cache, since a cached build reads no
+source it would compile.
 """
 
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -24,6 +25,8 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+# strace reports Linux paths, so they are joined with posixpath on any host the tests run on.
 
 # The syscalls that name a path, and those that make a process, whose working directory a
 # relative path in it resolves against.
@@ -98,7 +101,7 @@ def events(lines):
             base, path = at.group(1), unescape(at.group(2))
             if args.startswith("AT_FDCWD"):
                 out.append(("cwd", base))
-            out.append(("path", os.path.join(base, path), True, name.startswith("open")))
+            out.append(("path", posixpath.join(base, path), True, name.startswith("open")))
         else:
             string = STRING.search(args)
             if not string:
@@ -108,7 +111,7 @@ def events(lines):
                 if ok:
                     out.append(("chdir", path))
                 continue
-            out.append(("path", path, os.path.isabs(path), name in ("open", "creat")))
+            out.append(("path", path, posixpath.isabs(path), name in ("open", "creat")))
         opened = OPENED.match(result)
         if opened:
             out.append(("path", opened.group(1), True, True))
@@ -129,7 +132,7 @@ def resolve(traces, root):
     if len(first) != 1:
         raise SystemExit(f"expected one first process in the trace, found {sorted(first)}")
     paths = {}
-    start = {first[0]: str(root)}
+    start = {first[0]: root.as_posix()}
     pending = [first[0]]
     while pending:
         pid = pending.pop()
@@ -138,12 +141,12 @@ def resolve(traces, root):
             if ev[0] == "cwd":
                 cwd = ev[1]
             elif ev[0] == "chdir":
-                cwd = os.path.normpath(os.path.join(cwd, ev[1]))
+                cwd = posixpath.normpath(posixpath.join(cwd, ev[1]))
             elif ev[0] == "clone":
                 start[ev[1]] = cwd
                 pending.append(ev[1])
             else:
-                path = os.path.normpath(ev[1] if ev[2] else os.path.join(cwd, ev[1]))
+                path = posixpath.normpath(ev[1] if ev[2] else posixpath.join(cwd, ev[1]))
                 paths[path] = paths.get(path, False) or ev[3]
     unreached = set(traces) - set(start)
     if unreached:
@@ -183,7 +186,7 @@ def sources(paths, root):
         for base in {str(root), real}:
             if path == base:
                 add(".", opened)
-            elif path.startswith(base + os.sep):
+            elif path.startswith(base + "/"):
                 add(path[len(base) + 1:], opened)
     # A path through a link in the checkout is the link's and its target's, which git names
     # apart: the link itself is what a diff changes.
@@ -238,9 +241,8 @@ def main():
     modules = sys.argv[1:]
     if not modules or any(m.startswith("-") for m in modules):
         raise SystemExit(__doc__.split("\n\n")[1])
-    for module in ("go", "lean"):
-        if module in modules:
-            raise SystemExit(f"only {module}'s own diff selects it, by design")
+    if "lean" in modules:
+        raise SystemExit("only lean's own diff selects it, by design")
     if shutil.which("strace") is None:
         raise SystemExit("strace is not on PATH")
     root = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,

@@ -135,6 +135,12 @@ static partial class Script
 			case "futures":
 				Futures().GetAwaiter().GetResult();
 				break;
+			case "payloads":
+				Payloads().GetAwaiter().GetResult();
+				break;
+			case "outputs":
+				Outputs().GetAwaiter().GetResult();
+				break;
 			case string which:
 				Fail(which);
 				break;
@@ -616,7 +622,7 @@ static partial class Script
 		// Refused under a Rust borrow, it leaves the object open.
 		var ledger = api.Ledger.New();
 		var draft = ledger.Edit();
-		const string borrowed = "Ledger.Dispose: a handle is already borrowed";
+		const string borrowed = "Ledger.Dispose: a handle is already borrowed by the value Ledger.Edit returned";
 		Throws<InvalidOperationException>(ledger.Dispose, "a dispose under a borrow throws", e => e.Message == borrowed);
 		// Two disposes under the borrow both throw: one meeting the other's crossing waits out
 		// its refusal rather than report the object disposed.
@@ -665,7 +671,7 @@ static partial class Script
 		var latch = api.Latch.Default();
 		latch.Set(5);
 		Race(latch, l => l.Get() == 5, "Latch.Dispose: a handle is already borrowed", null);
-		Race(api.Token.New(5), t => t.Id == 5, "Token.Dispose: a handle is already borrowed", "api_Token_id_get: a handle's value was moved out");
+		Race(api.Token.New(5), t => t.Id == 5, "Token.Dispose: a handle is already borrowed", "Token.Id: a handle's value was moved out");
 		Check(api.Lib.Dropped() == before + 1, "a dispose racing calls drops Rust's value once");
 	}
 
@@ -723,6 +729,198 @@ static partial class Script
 		Check(failed == 8, "every call after a dispose throws");
 		made.Dispose();
 	}
+
+	/// An input task named `name`, which says when Rust frees it, as `fixtures/api/examples/payloads.rs`'s
+	/// `Countdown` says when it drops: Rust's free cancels its token, which runs the
+	/// registration on Rust's thread, before the call it fed completes. `dropped` completes then too.
+	sealed class Countdown
+	{
+		readonly string name;
+		readonly TaskCompletionSource<bool> dropped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+		internal Countdown(string name) => this.name = name;
+
+		/// The task of `body`, its token watched from its start.
+		internal Func<CancellationToken, Task<T>> Of<T>(Func<CancellationToken, Task<T>> body) => token =>
+		{
+			token.Register(() =>
+			{
+				Console.WriteLine("drop " + name);
+				dropped.SetResult(true);
+			});
+			return body(token);
+		};
+
+		/// Waits until Rust freed it, which a task Rust freed before it started reaches only
+		/// once the thread pool runs it.
+		internal Task Dropped() => Bounded(dropped.Task);
+	}
+
+	/// `error`, a deadline's, as the native transcript names it.
+	static string Deadline(Exception error)
+	{
+		Check(error is api.ErrorException e && e.Error is api.Error.Overflow, "within fails only by its deadline: " + error);
+		return "timeout";
+	}
+
+	/// What each function taking a future of a concrete output makes of a task C# implements
+	/// of that output: each line as `fixtures/api/examples/outputs.rs` prints it natively.
+	static async Task Outputs()
+	{
+		Console.WriteLine("widened " + await api.Lib.Widened(async _ => { await Task.Yield(); return 21u; }));
+		Console.WriteLine("quoted " + await api.Lib.Quoted(_ => Task.FromResult<std.Str>("moved")));
+		var home = new api.Label("home", new api.Point(1, -2), new std.Duration(1, 500_000_000));
+		Console.WriteLine("located " + await api.Lib.Located(async _ => { await Task.Yield(); return home; }));
+		Console.WriteLine("located " + await api.Lib.Located(_ => Task.FromResult(new api.Label("", null, null))));
+		Console.WriteLine("adopted " + await api.Lib.Adopted(async _ => { await Task.Yield(); return api.Counter.New("kept", 41); }));
+		Console.WriteLine("placed " + await api.Lib.Placed(async _ => { await Task.Yield(); return new api.Point(3, 4); }));
+		Console.WriteLine("placed " + await api.Lib.Placed(_ => throw new api.ErrorException(new api.Error.Underflow(5))));
+		foreach (var error in new api.Error?[] { null, new api.Error.Overflow() })
+		{
+			try
+			{
+				var n = await api.Lib.Verified(async _ =>
+				{
+					await Task.Yield();
+					if (error != null)
+					{
+						throw new api.ErrorException(error);
+					}
+				});
+				Console.WriteLine("verified ok " + n);
+			}
+			catch (api.ErrorException e)
+			{
+				Console.WriteLine("verified error " + e.Message);
+			}
+		}
+		Console.WriteLine("framed " + await api.Lib.Framed(async _ => { await Task.Yield(); return new std.Bytes(new byte[] { 1, 2, 3 }); }));
+		Console.WriteLine("chunked " + await api.Lib.Chunked(_ => Task.FromResult(new std.Bytes(new byte[] { 255, 0 }))));
+		Console.WriteLine("spanned " + await api.Lib.Spanned(async _ => { await Task.Yield(); return new api.RangeU32(3, 7); }));
+		Console.WriteLine("gauged " + await api.Lib.Gauged(async _ => { await Task.Yield(); return new api.NeedleF32(3.25f); }));
+	}
+
+	/// What `within` and its kin make of tasks C# implements: each line as
+	/// `fixtures/api/examples/payloads.rs` prints it natively.
+	static async Task Payloads()
+	{
+		// The call polls twice before any wake, its start's poll and one with its waker, and a
+		// task already done may still pend in both, as the thread pool runs it: so each input
+		// that ends has two pending polls to spare, where the native one may have fewer.
+		var value = new Countdown("value");
+		try
+		{
+			Console.WriteLine("value ok " + await api.Lib.Within(3, value.Of(async _ => { await Task.Yield(); return 7u; })));
+		}
+		catch (Exception e)
+		{
+			Console.WriteLine("value " + Deadline(e));
+		}
+		// Pending at the first poll, with no poll to spare: its free may run before it starts.
+		var late = new Countdown("late");
+		try
+		{
+			var got = await api.Lib.Within(0, late.Of(async token => { await Task.Delay(System.Threading.Timeout.Infinite, token); return 1u; }));
+			await late.Dropped();
+			Console.WriteLine("late ok " + got);
+		}
+		catch (Exception e)
+		{
+			await late.Dropped();
+			Console.WriteLine("late " + Deadline(e));
+		}
+		var text = new Countdown("text");
+		try
+		{
+			Console.WriteLine("text ok " + await api.Lib.Within(2, text.Of(async _ => { await Task.Yield(); return "moved"; })));
+		}
+		catch (Exception e)
+		{
+			Console.WriteLine("text " + Deadline(e));
+		}
+		var unit = new Countdown("unit");
+		try
+		{
+			await api.Lib.Within(2, unit.Of(_ => Task.FromResult(new ValueTuple())));
+			Console.WriteLine("unit ok");
+		}
+		catch (Exception e)
+		{
+			Console.WriteLine("unit " + Deadline(e));
+		}
+		var awaited = new Countdown("awaited");
+		Console.WriteLine("awaited ok " + await api.Lib.Awaited(awaited.Of(async _ => { await Task.Yield(); return 9u; })));
+		var awaitedUnit = new Countdown("awaited unit");
+		await api.Lib.Awaited(awaitedUnit.Of(async _ => { await Task.Yield(); return new ValueTuple(); }));
+		Console.WriteLine("awaited unit ok");
+		// A binding's own task as the input, of a task C# implements.
+		var nested = new Countdown("nested");
+		Console.WriteLine("nested ok " + await api.Lib.Awaited(token => api.Lib.Awaited(nested.Of(async _ => { await Task.Yield(); return 4u; }), token).AsTask()));
+		var sent = new Countdown("sent");
+		Console.WriteLine("sent ok " + await api.Lib.AwaitedSend(sent.Of(async _ => { await Task.Yield(); return 6u; })));
+		var first = new Countdown("first");
+		var second = new Countdown("second");
+		Console.WriteLine("both ok " + await api.Lib.Both(first.Of(async _ => { await Task.Yield(); return "dropped"; }), second.Of(_ => Task.FromResult(5u))));
+		// An input that throws: its own exception, apart from the deadline's, as the native
+		// input's `Err` is.
+		var failed = new Countdown("failed");
+		try
+		{
+			Console.WriteLine("failed ok " + await api.Lib.Within(3, failed.Of<uint>(async _ => { await Task.Yield(); throw new InvalidOperationException("boom"); })));
+		}
+		catch (api.ErrorException e)
+		{
+			Console.WriteLine("failed " + Deadline(e));
+		}
+		catch (InvalidOperationException e)
+		{
+			Console.WriteLine("failed error " + e.Message);
+		}
+		var got_ = new Countdown("got");
+		try
+		{
+			Console.WriteLine("got ok " + await api.Lib.Within(3, got_.Of<uint>(_ => throw new InvalidOperationException("boom"))));
+		}
+		catch (api.ErrorException e)
+		{
+			Console.WriteLine("got " + Deadline(e));
+		}
+		catch (InvalidOperationException e)
+		{
+			Console.WriteLine("got error " + e.Message);
+		}
+		// A cancelled input stays cancelled, with its own exception, ready at the first poll or not.
+		var cancelled = new OperationCanceledException("input");
+		var call = api.Lib.Within<uint>(1000, async _ => { await Task.CompletedTask; throw cancelled; }).AsTask();
+		try
+		{
+			await call;
+			Check(false, "a cancelled input completes");
+		}
+		catch (OperationCanceledException e)
+		{
+			Check(ReferenceEquals(e, cancelled), "a cancelled input's own exception comes back");
+		}
+		Check(call.IsCanceled, "a cancelled input's call is cancelled");
+		// A task faulted, not cancelled, with an `OperationCanceledException` is cancelled
+		// too, as the pending path reports it, which `Task.Run` above may take instead.
+		var faulted = new OperationCanceledException("faulted");
+		var ready = ReadyPayload(Task.FromException<uint>(faulted));
+		try
+		{
+			await ready;
+			Check(false, "a faulted input completes");
+		}
+		catch (OperationCanceledException e)
+		{
+			Check(ReferenceEquals(e, faulted), "a faulted input's own exception comes back");
+		}
+		Check(ready.IsCanceled, "an input faulted with a cancellation is cancelled at the first poll");
+	}
+
+	/// What a call returns when Rust finds its input `task` done at the first poll.
+	static unsafe Task<uint> ReadyPayload(Task<uint> task) =>
+		std.Ffi.Payload<uint>(new std.Ffi.CPayload { data = std.Ffi.Give(task), tag = std.Ffi.PayloadTag }).AsTask();
 
 	/// Futures: a cancel frees the Rust future and loses nothing, and a wake during a poll
 	/// polls again.
@@ -893,7 +1091,7 @@ static partial class Script
 			var other = api.Channel.New();
 			var held = other.Recv();
 			var sender = other.Clone();
-			Throws<InvalidOperationException>(other.Dispose, "a dispose under a pending call throws", e => e.Message == "Channel.Dispose: a handle is already borrowed");
+			Throws<InvalidOperationException>(other.Dispose, "a dispose under a pending call throws", e => e.Message == "Channel.Dispose: a handle is already borrowed by an unfinished future of Channel.Recv");
 			sender.Send(Utf8("held"));
 			Check(_Text(await held) == "held", "the pending call ends as it would");
 			other.Dispose();

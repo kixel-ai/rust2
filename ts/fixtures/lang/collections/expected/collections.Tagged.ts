@@ -21,8 +21,10 @@ export class Tagged {
 }
 
 export function drop$ops_Drop(self: Tagged): void {
-	const _5: rs.RefCell<rs.Vec<rs.u16>> = rs.refCellBorrowMut(self._1);
-	_5.value.items.push(self._0);
+	const _7: rs.RefCell<rs.Vec<rs.u16>> = self._1;
+	const _5: rs.RefCell<rs.Vec<rs.u16>> = rs.refCellBorrowMut(_7);
+	const _6: rs.u16 = self._0;
+	_5.value.items.push(_6);
 	rs.refMutRelease(_5);
 }
 

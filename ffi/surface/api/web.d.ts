@@ -458,6 +458,18 @@ export declare function debug(self: ClashTag): string;
 export declare function eq(a: ClashTag, b: ClashTag): boolean;
 export declare function number(self: ClashTag): number;
 
+// ClashTank.ts
+import * as std from "@rust2/std";
+export type ClashTank = {
+    tag: "TOutput";
+    _0: number;
+} | {
+    tag: "Empty";
+};
+export declare function debug(self: ClashTank): string;
+export declare function eq(a: ClashTank, b: ClashTank): boolean;
+export declare function awaited<T>(future: Promise<T>): std.Call<T>;
+
 // ClashTone.ts
 export type ClashTone = {
     hz: number;
@@ -1161,6 +1173,12 @@ export declare function join(self: Name, other: Name): Name;
 export declare function borrowed(text: string): Name;
 export declare function shares(self: Name, other: Name): boolean;
 export declare function rename(self: Name, text: string): void;
+
+// NeedleF32.ts
+import * as std from "@rust2/std";
+export type NeedleF32 = {
+    level: std.f32;
+};
 
 // Node.ts
 import * as rt from "./rt.ts";
@@ -2059,6 +2077,7 @@ import type { ClashOp } from "./ClashOp.ts";
 import type { ClashShift } from "./ClashShift.ts";
 import type { ClashSpan } from "./ClashSpan.ts";
 import type { ClashTag } from "./ClashTag.ts";
+import type { ClashTank } from "./ClashTank.ts";
 import type { ClashTone } from "./ClashTone.ts";
 import type { ClashTone_ } from "./ClashTone_.ts";
 import type { ClashUnderscored } from "./ClashUnderscored.ts";
@@ -2097,6 +2116,7 @@ import type { MacrosStreams } from "./MacrosStreams.ts";
 import type { Mark } from "./Mark.ts";
 import type { Measure } from "./Measure.ts";
 import type { Moment } from "./Moment.ts";
+import type { NeedleF32 } from "./NeedleF32.ts";
 import type { NonZeros } from "./NonZeros.ts";
 import type { Note } from "./Note.ts";
 import type { Numbers } from "./Numbers.ts";
@@ -2290,12 +2310,15 @@ export declare function p_Meter_sum_later(f: number, w$: number): [boolean, std.
 export declare function p_Retired_next(f: number, w$: number): [boolean, number | undefined];
 export declare function p_Tally_bump_later(f: number, w$: number): [boolean, number];
 export declare function p_Waiter_poll_future(f: number, w$: number): [boolean, void];
+export declare function p_adopted(f: number, w$: number): [boolean, string];
 export declare function p_after(f: number, w$: number): [boolean, number];
 export declare function p_after_counter(f: number, w$: number): [boolean, std.u64];
-export declare function p_awaited(f: number, w$: number): [boolean, void];
-export declare function p_awaited_send(f: number, w$: number): [boolean, void];
-export declare function p_both(f: number, w$: number): [boolean, void];
+export declare function p_awaited(f: number, w$: number): [boolean, unknown];
+export declare function p_awaited_send(f: number, w$: number): [boolean, unknown];
+export declare function p_both(f: number, w$: number): [boolean, unknown];
 export declare function p_byte_len(f: number, w$: number): [boolean, number];
+export declare function p_chunked(f: number, w$: number): [boolean, string];
+export declare function p_clash_Tank_awaited(f: number, w$: number): [boolean, unknown];
 export declare function p_consume(f: number, w$: number): [boolean, number];
 export declare function p_corner_later(f: number, w$: number): [boolean, [number, number]];
 export declare function p_counted(f: number, w$: number): [boolean, std.Result<number, Error_>];
@@ -2304,19 +2327,28 @@ export declare function p_either_later(f: number, w$: number): [boolean, number]
 export declare function p_fill_2(f: number, w$: number): [boolean, Uint32Array];
 export declare function p_fill_4(f: number, w$: number): [boolean, Uint32Array];
 export declare function p_found_later(f: number, w$: number): [boolean, std.Result<number, IoError>];
+export declare function p_framed(f: number, w$: number): [boolean, string];
+export declare function p_gauged(f: number, w$: number): [boolean, string];
 export declare function p_halved(f: number, w$: number): [boolean, number | undefined];
+export declare function p_labeled(f: number, w$: number): [boolean, unknown];
 export declare function p_level_later(f: number, w$: number): [boolean, std.u64];
 export declare function p_local_after(f: number, w$: number): [boolean, Local];
 export declare function p_local_later(f: number, w$: number): [boolean, number];
 export declare function p_local_or_new_later(f: number, w$: number): [boolean, Local];
+export declare function p_located(f: number, w$: number): [boolean, string];
 export declare function p_log_later(f: number, w$: number): [boolean, boolean];
 export declare function p_parse_later(f: number, w$: number): [boolean, std.Result<number, string>];
+export declare function p_placed(f: number, w$: number): [boolean, string];
 export declare function p_poll_tripled(f: number, w$: number): [boolean, number];
-export declare function p_started(f: number, w$: number): [boolean, void];
+export declare function p_quoted(f: number, w$: number): [boolean, string];
+export declare function p_spanned(f: number, w$: number): [boolean, string];
+export declare function p_started(f: number, w$: number): [boolean, unknown];
 export declare function p_unescaped_later(f: number, w$: number): [boolean, string];
 export declare function p_unescaped_maybe(f: number, w$: number): [boolean, string | undefined];
-export declare function p_within(f: number, w$: number): [boolean, std.Result<undefined, Error_>];
-export declare function p_within_at(f: number, w$: number): [boolean, std.Result<undefined, Error_>];
+export declare function p_verified(f: number, w$: number): [boolean, std.Result<number, Error_>];
+export declare function p_widened(f: number, w$: number): [boolean, std.u64];
+export declare function p_within(f: number, w$: number): [boolean, std.Result<unknown, Error_>];
+export declare function p_within_at(f: number, w$: number): [boolean, std.Result<unknown, Error_>];
 export declare function p_yielded(f: number, w$: number): [boolean, number];
 export declare function r_Atlas(p: number, o: boolean): Atlas;
 export declare function r_Boxed_u16(p: number, o: boolean): BoxedU16;
@@ -2502,6 +2534,16 @@ export declare function t9(f: (a0: Moment) => Moment, r$: number, p0: number): v
 export declare function t_Moment(p: number, v: Moment): void;
 export declare function t_Ticket(p: number, v: Ticket): void;
 export declare function t_option_Moment(p: number, v: Moment | undefined): void;
+export declare function v_Counter(slot: number, v$: unknown): void;
+export declare function v_Label(slot: number, v$: unknown): void;
+export declare function v_Needle_f32(slot: number, v$: unknown): void;
+export declare function v_box_range_u32(slot: number, v$: unknown): void;
+export declare function v_bytes(slot: number, v$: unknown): void;
+export declare function v_result_Point_Error(slot: number, v$: unknown): void;
+export declare function v_result_unit_Error(slot: number, v$: unknown): void;
+export declare function v_string(slot: number, v$: unknown): void;
+export declare function v_u32(slot: number, v$: unknown): void;
+export declare function v_vec_u8(slot: number, v$: unknown): void;
 export declare function vt_Beat(): number;
 export declare function vt_Log(): number;
 export declare function vt_Scan(): number;
@@ -2544,6 +2586,7 @@ export declare function w_LongArray(p: number, v: LongArray): void;
 export declare function w_Loose(p: number, v: Loose): void;
 export declare function w_Measure(p: number, v: Measure): void;
 export declare function w_Moment(p: number, v: Moment): void;
+export declare function w_Needle_f32(p: number, v: NeedleF32): void;
 export declare function w_NonZeros(p: number, v: NonZeros): void;
 export declare function w_Note(p: number, v: Note): void;
 export declare function w_Numbers(p: number, v: Numbers): void;
@@ -2626,6 +2669,7 @@ export declare function w_clash_Shift_(p: number, v: ClashShift): void;
 export declare function w_clash_Span(p: number, v: ClashSpan): void;
 export declare function w_clash_TONE(p: number, v: ClashTone_): void;
 export declare function w_clash_Tag(p: number, v: ClashTag): void;
+export declare function w_clash_Tank(p: number, v: ClashTank): void;
 export declare function w_clash_Tone(p: number, v: ClashTone): void;
 export declare function w_clash_Underscored(p: number, v: ClashUnderscored): void;
 export declare function w_macros_Streams(p: number, v: MacrosStreams): void;
@@ -2645,6 +2689,10 @@ export declare function w_option_tuple_tuple_u8_u16_u32_(p: number, v: [[number,
 export declare function w_option_u32(p: number, v: number | undefined): void;
 export declare function w_polar_Point(p: number, v: PolarPoint): void;
 export declare function w_polar_Turn(p: number, v: Polar_Turn): void;
+export declare function w_range_u32(p: number, v: {
+    start: number;
+    end: number;
+}): void;
 export declare function w_range_u64(p: number, v: {
     start: std.u64;
     end: std.u64;
@@ -2800,6 +2848,7 @@ import type { MacrosStreams } from "./MacrosStreams.ts";
 import type { Mark } from "./Mark.ts";
 import type { Moment } from "./Moment.ts";
 import type { Name } from "./Name.ts";
+import type { NeedleF32 } from "./NeedleF32.ts";
 import type { NonZeros } from "./NonZeros.ts";
 import type { Note } from "./Note.ts";
 import type { OptIn } from "./OptIn.ts";
@@ -2986,14 +3035,28 @@ export declare function seekTo(file: std.Reader, at: std.u64): std.Result<std.u6
 export declare function halved(n: number): std.Call<number | undefined>;
 export declare function yielded(value: number): std.Call<number>;
 export declare function after(first: Promise<unknown>, value: number): std.Call<number>;
-export declare function awaited(future: Promise<unknown>): std.Call<void>;
-export declare function awaitedSend(future: Promise<unknown>): std.Call<void>;
-export declare function started(future: Promise<unknown>): std.Call<void>;
+export declare function awaited<T>(future: Promise<T>): std.Call<T>;
+export declare function awaitedSend<T>(future: Promise<T>): std.Call<T>;
+export declare function widened(future: Promise<number>): std.Call<std.u64>;
+export declare function quoted(future: Promise<string>): std.Call<string>;
+export declare function located(future: Promise<Label>): std.Call<string>;
+export declare function adopted(future: Promise<Counter>): std.Call<string>;
+export declare function placed(future: Promise<std.Result<Point, Error_>>): std.Call<string>;
+export declare function verified(future: Promise<std.Result<undefined, Error_>>): std.Call<std.Result<number, Error_>>;
+export declare function framed(future: Promise<Uint8Array | std.Bytes>): std.Call<string>;
+export declare function chunked(future: Promise<Uint8Array | std.Bytes>): std.Call<string>;
+export declare function spanned(future: Promise<{
+    start: number;
+    end: number;
+}>): std.Call<string>;
+export declare function gauged(future: Promise<NeedleF32>): std.Call<string>;
+export declare function started<T>(future: Promise<T>): std.Call<T>;
 export declare function starts(): number;
-export declare function both(first: Promise<unknown>, second: Promise<unknown>): std.Call<void>;
+export declare function labeled<T>(label: string, future: Promise<T>): std.Call<T>;
+export declare function both<T>(first: Promise<unknown>, second: Promise<T>): std.Call<T>;
 export declare function consume(future: Promise<unknown>): std.Call<number>;
-export declare function within(polls: number, future: Promise<unknown>): std.Call<std.Result<undefined, Error_>>;
-export declare function withinAt(now: Stamp, deadline: Stamp, future: Promise<unknown>): std.Call<std.Result<undefined, Error_>>;
+export declare function within<T>(polls: number, future: Promise<T>): std.Call<std.Result<T, Error_>>;
+export declare function withinAt<T>(now: Stamp, deadline: Stamp, future: Promise<T>): std.Call<std.Result<T, Error_>>;
 export declare function past(at: Stamp, deadline: Stamp): std.Result<Stamp, Stamp>;
 export declare function odd(n: number): std.Result<number, number>;
 export declare function momentAt(ticks: std.u64, rate: std.u64): std.Result<Moment, string>;
@@ -3354,6 +3417,7 @@ export declare const fn: {
     poll: Addr;
     read: Addr;
     seek: Addr;
+    valuePoll: Addr;
 };
 export declare function out<T>(what: string, f: () => T): T;
 export declare function wakerOf(dst: number, wake: () => void): void;
@@ -3366,10 +3430,16 @@ type Foreign = {
     drop: Addr;
     data: Addr;
     call?: Call<unknown>;
+    payload: boolean;
+    rejected: boolean;
+    settled: unknown;
+    set: ((slot: Addr, value: unknown) => void) | undefined;
 };
-export declare function futurePrepare(promise: Promise<unknown>): Foreign;
+export declare function futurePrepare(promise: Promise<unknown>, payload?: boolean, set?: (slot: Addr, value: unknown) => void): Foreign;
 export declare function futurePut(dst: number, f: Foreign): void;
 export declare function futureOf(dst: number, promise: Promise<unknown>): void;
+export declare function payloadGet(p: number): unknown;
+export declare function readyWith<T>(value: () => T): Call<T>;
 export declare function readerOf(dst: number, reader: Reader): void;
 export declare function pending<T>(f: number, poll: (f: number, waker: number) => [boolean, T], free: string): Call<T>;
 export type Source = WebAssembly.Module | BufferSource | Response | PromiseLike<Response> | URL;
@@ -3381,6 +3451,7 @@ export type Glue = {
     readonly stdAbi: number;
     readonly target: number;
     readonly imports: Record<string, (...args: never[]) => unknown>;
+    readonly holders: Readonly<Record<string, string>>;
 };
 export declare function load(source: Source, glue: Glue): Promise<void>;
 export {};

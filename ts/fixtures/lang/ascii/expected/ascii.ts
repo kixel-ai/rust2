@@ -2,33 +2,51 @@
 
 import * as rs from "./rs.ts";
 import type * as Held from "./ascii.Held.ts";
-import { isSomeAnd$1s2u5lz, unwrapOr$1iemzn8 as option_unwrapOr$1iemzn8, unwrapOr$1fr498u as option_unwrapOr$1fr498u, unwrapOr$05jq4mv as option_unwrapOr$05jq4mv, mapOr$1d4bp7c as option_mapOr$1d4bp7c, mapOr$0p20wlb as option_mapOr$0p20wlb, mapOr$188iunt as option_mapOr$188iunt, asDeref$0wpj87j as option_asDeref$0wpj87j } from "./core/option.ts";
+import { isSomeAnd$1s2u5lz, unwrapOr$1iemzn8 as option_unwrapOr$1iemzn8, unwrapOr$1fr498u as option_unwrapOr$1fr498u, unwrapOr$05jq4mv as option_unwrapOr$05jq4mv, mapOr$1d4bp7c as option_mapOr$1d4bp7c, mapOr$0ylrhlw as option_mapOr$0ylrhlw, mapOr$1cbhbhx as option_mapOr$1cbhbhx, asDeref$11nuum9 as option_asDeref$11nuum9 } from "./core/option.ts";
 import { put } from "./harness.ts";
 
 /** Each test of `b`, a bit apiece. */
 export function byteTests(b: rs.u8): rs.u16 {
-	const s = [rs.isAscii(b), rs.isAsciiAlphabetic(b), rs.isAsciiUppercase(b), rs.isAsciiLowercase(b), rs.isAsciiAlphanumeric(b), rs.isAsciiDigit(b), rs.isAsciiHexdigit(b), rs.isAsciiPunctuation(b), rs.isAsciiGraphic(b), rs.isAsciiWhitespace(b), rs.isAsciiControl(b)];
-	let front = 0;
-	let back = s.length;
-	let count = 0;
-	let acc: rs.u16 = 0;
-	while (!(front >= back)) {
-		acc = acc | rs.u16Shl(s[front++] ? 1 : 0, count++);
-	}
-	return acc;
+	const _7: boolean = rs.isAscii(b);
+	const _9: boolean = rs.isAsciiAlphabetic(b);
+	const _11: boolean = rs.isAsciiUppercase(b);
+	const _13: boolean = rs.isAsciiLowercase(b);
+	const _15: boolean = rs.isAsciiAlphanumeric(b);
+	const _17: boolean = rs.isAsciiDigit(b);
+	const _19: boolean = rs.isAsciiHexdigit(b);
+	const _21: boolean = rs.isAsciiPunctuation(b);
+	const _23: boolean = rs.isAsciiGraphic(b);
+	const _25: boolean = rs.isAsciiWhitespace(b);
+	const _4: rs.Slice<boolean> = rs.sliceFrom([_7, _9, _11, _13, _15, _17, _19, _21, _23, _25, rs.isAsciiControl(b)]);
+	const _3: rs.Iter<boolean> = rs.iterSlice(rs.sliceItems(_4));
+	const _2: rs.Iter<[rs.usize, boolean]> = rs.iterEnumerate(_3);
+	return rs.iterFold(_2, 0, (bits: rs.u16, _32: [rs.usize, boolean]): rs.u16 => {
+		const i: rs.usize = _32[0];
+		const t: boolean = _32[1];
+		return bits | rs.u16Shl(t ? 1 : 0, i);
+	});
 }
 
 /** Each test of `c`, a bit apiece. */
 export function charTests(c: rs.char): rs.u16 {
-	const s = [rs.isAscii(c), rs.isAsciiAlphabetic(c), rs.isAsciiUppercase(c), rs.isAsciiLowercase(c), rs.isAsciiAlphanumeric(c), rs.isAsciiDigit(c), rs.isAsciiHexdigit(c), rs.isAsciiPunctuation(c), rs.isAsciiGraphic(c), rs.isAsciiWhitespace(c), rs.isAsciiControl(c)];
-	let front = 0;
-	let back = s.length;
-	let count = 0;
-	let acc: rs.u16 = 0;
-	while (!(front >= back)) {
-		acc = acc | rs.u16Shl(s[front++] ? 1 : 0, count++);
-	}
-	return acc;
+	const _7: boolean = rs.isAscii(c);
+	const _9: boolean = rs.isAsciiAlphabetic(c);
+	const _11: boolean = rs.isAsciiUppercase(c);
+	const _13: boolean = rs.isAsciiLowercase(c);
+	const _15: boolean = rs.isAsciiAlphanumeric(c);
+	const _17: boolean = rs.isAsciiDigit(c);
+	const _19: boolean = rs.isAsciiHexdigit(c);
+	const _21: boolean = rs.isAsciiPunctuation(c);
+	const _23: boolean = rs.isAsciiGraphic(c);
+	const _25: boolean = rs.isAsciiWhitespace(c);
+	const _4: rs.Slice<boolean> = rs.sliceFrom([_7, _9, _11, _13, _15, _17, _19, _21, _23, _25, rs.isAsciiControl(c)]);
+	const _3: rs.Iter<boolean> = rs.iterSlice(rs.sliceItems(_4));
+	const _2: rs.Iter<[rs.usize, boolean]> = rs.iterEnumerate(_3);
+	return rs.iterFold(_2, 0, (bits: rs.u16, _32: [rs.usize, boolean]): rs.u16 => {
+		const i: rs.usize = _32[0];
+		const t: boolean = _32[1];
+		return bits | rs.u16Shl(t ? 1 : 0, i);
+	});
 }
 
 export function upperByte(b: rs.Place<rs.u8>): void {
@@ -52,29 +70,39 @@ export function steps$ascii_EscapeDefault(e: rs.Iter<rs.u8>, data: rs.ByteSlice,
 	let next!: rs.u8 | undefined;
 	let i: rs.usize = 0;
 	while (true) {
-		rs.byteVecPush(out, e.len() & 0xff);
+		const _6: rs.u8 = e.len() & 0xff;
+		rs.byteVecPush(out, _6);
 		const _11: [rs.usize, rs.usize | undefined] = e.sizeHint();
 		const lo: rs.usize = _11[0];
 		const hi: rs.usize | undefined = _11[1];
-		rs.byteVecPush(out, lo & 0xff);
-		rs.byteVecPush(out, option_mapOr$188iunt(hi, 255, (h: rs.usize): rs.u8 => {
+		const _14: rs.u8 = lo & 0xff;
+		rs.byteVecPush(out, _14);
+		const _16: rs.u8 = option_mapOr$1cbhbhx(hi, 255, (h: rs.usize): rs.u8 => {
 			return h & 0xff;
-		}));
-		const _18: rs.u8 | undefined = rs.byteSliceGet(data, rs.usizeRem(i, rs.max(data.length, 1)));
+		});
+		rs.byteVecPush(out, _16);
+		const _20: rs.usize = i;
+		const _19: rs.usize = rs.usizeRem(_20, rs.max(data.length, 1));
+		const _18: rs.u8 | undefined = rs.byteSliceGet(data, _19);
 		const _25: rs.usize = i;
-		if (!isSomeAnd$1s2u5lz(_18, (b2: rs.u8): boolean => {
-			return (rs.u8Shr(b2, rs.usizeRem(_25, 8)) & 1) === 1;
-		})) {
+		const _24: (a0: rs.u8) => boolean = (b2: rs.u8): boolean => {
+			const _5: rs.usize = rs.usizeRem(_25, 8);
+			return (rs.u8Shr(b2, _5) & 1) === 1;
+		};
+		if (!isSomeAnd$1s2u5lz(_18, _24)) {
 			next = rs.iterToOption(e.next());
 		} else {
 			next = rs.iterToOption(e.nextBack());
 		}
 		if (next !== undefined) {
-			rs.byteVecPush(out, next);
+			const b: rs.u8 = next;
+			rs.byteVecPush(out, b);
 			const shown: rs.String = rs.stringNew();
 			const args3 = [(f: rs.Formatter) => rs.fmtEscapeAscii(e, f)];
-			rs.resultUnwrap(rs.fmtWriteString(shown, [args3[0]]), rs.fmtErrorDebug);
-			put(out, shown.v);
+			const _34: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(shown, [args3[0]]);
+			rs.resultUnwrap(_34, rs.fmtErrorDebug);
+			const _44: string = shown.v;
+			put(out, _44);
 			i = rs.usizeAdd(i, 1);
 		} else {
 			return;
@@ -84,51 +112,54 @@ export function steps$ascii_EscapeDefault(e: rs.Iter<rs.u8>, data: rs.ByteSlice,
 
 /** Every byte, through each method of `u8`. */
 export function bytes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
+	const local: rs.Place<rs.u8> = { v: undefined as never };
 	let _67!: rs.usize;
-	const all: rs.ByteVec = rs.iterToByteVec(new rs.RangeInclusive(0, 255, rs.u8Step), undefined, true);
+	const _5: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(0, 255, rs.u8Step);
+	const all: rs.ByteVec = rs.iterToByteVec(_5, undefined, true);
 	const _6: rs.u8 = rs.u8Rem(kind, 4);
 	if (_6 === 0) {
-		const iter: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(0, 255, rs.u8Step);
+		const _9: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(0, 255, rs.u8Step);
+		const iter: rs.RangeInclusive<rs.u8> = _9;
 		while (true) {
 			const _11: rs.u8 | rs.Done = iter.next();
 			if (_11 === rs.DONE) {
 				break;
 			}
 			const b: rs.u8 = _11;
-			const dst = out;
-			const word = byteTests(b);
-			rs.byteVecReserve(dst, 2 as rs.usize);
-			const pos = dst.length;
-			dst.data[pos + 0] = (word >>> 8) & 255;
-			dst.data[pos + 1] = word & 255;
-			dst.length = dst.length + 2;
-			rs.byteVecPush(out, rs.toAsciiUppercase(b));
-			rs.byteVecPush(out, rs.toAsciiLowercase(b));
-			const other: rs.u8 = option_unwrapOr$1fr498u(rs.byteSliceFirst(data), b ^ 32);
-			rs.byteVecPush(out, rs.eqIgnoreAsciiCase(b, other) ? 1 : 0);
-			rs.byteVecPush(out, rs.eqIgnoreAsciiCase(b, b ^ 32) ? 1 : 0);
+			const _19: rs.u16 = byteTests(b);
+			const _16: rs.ByteSlice = rs.byteSliceFrom(rs.u16ToBeBytes(_19));
+			rs.byteVecExtendFromSlice(out, _16);
+			const _21: rs.u8 = rs.toAsciiUppercase(b);
+			rs.byteVecPush(out, _21);
+			const _24: rs.u8 = rs.toAsciiLowercase(b);
+			rs.byteVecPush(out, _24);
+			const _28: rs.u8 | undefined = rs.byteSliceFirst(data);
+			const _27: rs.u8 | undefined = _28;
+			const _29: rs.u8 = b ^ 32;
+			const other: rs.u8 = option_unwrapOr$1fr498u(_27, _29);
+			const _31: rs.u8 = rs.eqIgnoreAsciiCase(b, other) ? 1 : 0;
+			rs.byteVecPush(out, _31);
+			const _40: rs.u8 = b ^ 32;
+			const _36: rs.u8 = rs.eqIgnoreAsciiCase(b, _40) ? 1 : 0;
+			rs.byteVecPush(out, _36);
 		}
 	} else if (_6 === 1) {
-		const iter2: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(0, 255, rs.u8Step);
+		const _42: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(0, 255, rs.u8Step);
+		const iter2: rs.RangeInclusive<rs.u8> = _42;
 		while (true) {
 			const _44: rs.u8 | rs.Done = iter2.next();
 			if (_44 === rs.DONE) {
 				break;
 			}
 			const b2: rs.u8 = _44;
-			let local: rs.u8 = b2;
-			local = rs.toAsciiUppercase(local);
-			rs.byteVecPush(out, local);
+			local.v = b2;
+			local.v = rs.toAsciiUppercase(local.v);
+			const _52: rs.u8 = local.v;
+			rs.byteVecPush(out, _52);
 			const pair: [rs.u8, rs.u8] = [b2, b2];
 			pair[1] = rs.toAsciiLowercase(pair[1]);
-			const dst2 = out;
-			const byte = pair[0];
-			const byte2 = pair[1];
-			rs.byteVecReserve(dst2, 2 as rs.usize);
-			const pos2 = dst2.length;
-			dst2.data[pos2 + 0] = byte;
-			dst2.data[pos2 + 1] = byte2;
-			dst2.length = dst2.length + 2;
+			const _57: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(pair[0], pair[1]));
+			rs.byteVecExtendFromSlice(out, _57);
 		}
 		const _64: rs.usize = all.length;
 		let iterStart: rs.usize = 0;
@@ -143,7 +174,14 @@ export function bytes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				all.data[at] = rs.toAsciiLowercase(all.data[at]);
 			}
 		}
-		const iter4: rs.Iter<rs.Place<rs.u8>> = rs.iterSkip(rs.iterSliceMut(rs.byteVecSlice(all)), option_unwrapOr$1fr498u(rs.byteSliceFirst(data), 0) as rs.usize);
+		const _83: rs.ByteSlice = rs.byteVecSlice(all);
+		const _82: rs.Iter<rs.Place<rs.u8>> = rs.iterSliceMut(_83);
+		const _88: rs.u8 | undefined = rs.byteSliceFirst(data);
+		const _87: rs.u8 | undefined = _88;
+		const _86: rs.u8 = option_unwrapOr$1fr498u(_87, 0);
+		const _85: rs.usize = _86 as rs.usize;
+		const _81: rs.Iter<rs.Place<rs.u8>> = rs.iterSkip(_82, _85);
+		const iter4: rs.Iter<rs.Place<rs.u8>> = _81;
 		while (true) {
 			const _90: rs.Place<rs.u8> | rs.Done = iter4.next();
 			if (_90 === rs.DONE) {
@@ -151,9 +189,11 @@ export function bytes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			}
 			_90.v = rs.toAsciiUppercase(_90.v);
 		}
-		rs.byteVecExtendFromSlice(out, rs.byteVecSlice(all));
+		const _96: rs.ByteSlice = rs.byteVecSlice(all);
+		rs.byteVecExtendFromSlice(out, _96);
 	} else if (_6 === 2) {
-		const iter5: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(0, 255, rs.u8Step);
+		const _99: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(0, 255, rs.u8Step);
+		const iter5: rs.RangeInclusive<rs.u8> = _99;
 		while (true) {
 			const _101: rs.u8 | rs.Done = iter5.next();
 			if (_101 === rs.DONE) {
@@ -163,23 +203,39 @@ export function bytes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			const e: rs.Iter<rs.u8> = rs.escapeAscii(b3);
 			const shown: rs.String = rs.stringNew();
 			const _113: rs.Iter<rs.u8> = rs.escapeAscii(b3);
-			const _115: rs.usize = rs.iterCount(e.clone());
-			const args3 = [(f: rs.Formatter) => rs.fmtEscapeAscii(e, f), (f: rs.Formatter) => rs.fmtEscapeAscii(_113, f), (f: rs.Formatter) => rs.usizeDisplay(_115, f)];
-			rs.resultUnwrap(rs.fmtWriteString(shown, [args3[0], "|", rs.fmtSpec({ align: ">", width: 6 }, args3[1]), "|", args3[2]]), rs.fmtErrorDebug);
-			put(out, shown.v);
-			rs.iterExtendBytes(out, e.clone(), "next");
-			rs.iterExtendBytes(out, rs.iterRev(e.clone()), "next");
-			rs.byteVecPush(out, rs.optionUnwrap(rs.iterLast(e.clone())));
-			rs.byteVecPush(out, rs.fmtToString((f: rs.Formatter) => rs.fmtEscapeAscii(e, f)).len & 0xff);
+			const _116: rs.Iter<rs.u8> = e.clone();
+			const _115: rs.usize = rs.iterCount(_116);
+			const _120: rs.Fmt = (f: rs.Formatter) => rs.fmtEscapeAscii(e, f);
+			const _121: rs.Fmt = (f: rs.Formatter) => rs.fmtEscapeAscii(_113, f);
+			const args3 = [_120, _121, (f: rs.Formatter) => rs.usizeDisplay(_115, f)];
+			const _108: rs.Result<undefined, rs.FmtError> = rs.fmtWriteString(shown, [args3[0], "|", rs.fmtSpec({ align: ">", width: 6 }, args3[1]), "|", args3[2]]);
+			rs.resultUnwrap(_108, rs.fmtErrorDebug);
+			const _126: string = shown.v;
+			put(out, _126);
+			const _129: rs.Iter<rs.u8> = e.clone();
+			rs.iterExtendBytes(out, _129, "next");
+			const _133: rs.Iter<rs.u8> = e.clone();
+			const _132: rs.Iter<rs.u8> = rs.iterRev(_133);
+			rs.iterExtendBytes(out, _132, "next");
+			const _138: rs.Iter<rs.u8> = e.clone();
+			const _137: rs.u8 | undefined = rs.iterLast(_138);
+			const _136: rs.u8 = rs.optionUnwrap(_137);
+			rs.byteVecPush(out, _136);
+			const _144: rs.String = rs.fmtToString((f: rs.Formatter) => rs.fmtEscapeAscii(e, f));
+			const _141: rs.u8 = _144.len & 0xff;
+			rs.byteVecPush(out, _141);
 		}
 	} else {
-		const iter6: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(0, 255, rs.u8Step);
+		const _147: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(0, 255, rs.u8Step);
+		const iter6: rs.RangeInclusive<rs.u8> = _147;
 		while (true) {
 			const _149: rs.u8 | rs.Done = iter6.next();
 			if (_149 === rs.DONE) {
 				break;
 			}
-			steps$ascii_EscapeDefault(rs.escapeAscii(_149), data, out);
+			const b4: rs.u8 = _149;
+			const _154: rs.Iter<rs.u8> = rs.escapeAscii(b4);
+			steps$ascii_EscapeDefault(_154, data, out);
 		}
 	}
 }
@@ -189,77 +245,72 @@ export function bytes(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
  * each method of `char`.
  */
 export function chars(_1: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
+	const local: rs.Place<rs.char> = { v: undefined as never };
 	const all: rs.Vec<rs.char> = rs.vecFrom([0, 9, 10, 11, 12, 13, 31, 32, 33, 47, 48, 55, 56, 57, 58, 64, 65, 70, 71, 90, 91, 96, 97, 102, 103, 122, 123, 126, 127, 128, 192, 255, 256, 383, 304, 8490, 55295, 57344, 65535, 65536, 1114111].slice());
-	const _9: rs.Iter<rs.char> = rs.iterFilterMap(rs.byteSliceChunks(data, 4), (c2: rs.ByteSlice): rs.char | undefined => {
-		return rs.charFromU32(rs.u32FromBeBytes(rs.bytesFromFn(4, (i2: rs.usize): rs.u8 => {
-			return option_unwrapOr$1fr498u(rs.byteSliceGet(c2, i2), 0);
-		})));
+	const _10: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(data, 4);
+	const _9: rs.Iter<rs.char> = rs.iterFilterMap(_10, (c2: rs.ByteSlice): rs.char | undefined => {
+		const _4: Uint8Array = rs.bytesFromFn(4, (i2: rs.usize): rs.u8 => {
+			const _42: rs.u8 | undefined = rs.byteSliceGet(c2, i2);
+			const _35: rs.u8 | undefined = _42;
+			return option_unwrapOr$1fr498u(_35, 0);
+		});
+		return rs.charFromU32(rs.u32FromBeBytes(_4));
 	});
 	rs.iterExtend(all, _9, "next", 4);
 	const others: rs.Vec<rs.char> = rs.vecFrom(all.items.slice());
-	const s: rs.char[] = all.items;
-	let front: number = 0;
-	const back: number = s.length;
-	let count: number = 0;
-	while (!(front >= back)) {
-		const x = s[front++];
-		const i: rs.usize = count++;
-		const c: rs.char = x;
-		const dst = out;
-		const word = charTests(c);
-		rs.byteVecReserve(dst, 2 as rs.usize);
-		const pos = dst.length;
-		dst.data[pos + 0] = (word >>> 8) & 255;
-		dst.data[pos + 1] = word & 255;
-		dst.length = dst.length + 2;
-		const dst2 = out;
-		const word2 = rs.toAsciiUppercase(c) as rs.u32;
-		rs.byteVecReserve(dst2, 4 as rs.usize);
-		const pos2 = dst2.length;
-		dst2.data[pos2 + 0] = (word2 >>> 24) & 255;
-		dst2.data[pos2 + 1] = (word2 >>> 16) & 255;
-		dst2.data[pos2 + 2] = (word2 >>> 8) & 255;
-		dst2.data[pos2 + 3] = word2 & 255;
-		dst2.length = dst2.length + 4;
-		const dst3 = out;
-		const word3 = rs.toAsciiLowercase(c) as rs.u32;
-		rs.byteVecReserve(dst3, 4 as rs.usize);
-		const pos3 = dst3.length;
-		dst3.data[pos3 + 0] = (word3 >>> 24) & 255;
-		dst3.data[pos3 + 1] = (word3 >>> 16) & 255;
-		dst3.data[pos3 + 2] = (word3 >>> 8) & 255;
-		dst3.data[pos3 + 3] = word3 & 255;
-		dst3.length = dst3.length + 4;
-		let local: rs.char = c;
-		local = rs.toAsciiUppercase(local);
-		const dst4 = out;
-		const word4 = local as rs.u32;
-		rs.byteVecReserve(dst4, 4 as rs.usize);
-		const pos4 = dst4.length;
-		dst4.data[pos4 + 0] = (word4 >>> 24) & 255;
-		dst4.data[pos4 + 1] = (word4 >>> 16) & 255;
-		dst4.data[pos4 + 2] = (word4 >>> 8) & 255;
-		dst4.data[pos4 + 3] = word4 & 255;
-		dst4.length = dst4.length + 4;
-		const held: rs.Vec<rs.char> = rs.vecFrom([c, c]);
+	const _16: rs.Slice<rs.char> = rs.sliceFrom(all.items);
+	const _15: rs.Iter<rs.char> = rs.iterSlice(rs.sliceItems(_16));
+	const _14: rs.Iter<[rs.usize, rs.char]> = rs.iterEnumerate(_15);
+	const iter: rs.Iter<[rs.usize, rs.char]> = _14;
+	while (true) {
+		const _19: [rs.usize, rs.char] | rs.Done = iter.next();
+		if (_19 === rs.DONE) {
+			break;
+		}
+		const i: rs.usize = _19[0];
+		const c: rs.char = _19[1];
+		const _28: rs.u16 = charTests(c);
+		const _25: rs.ByteSlice = rs.byteSliceFrom(rs.u16ToBeBytes(_28));
+		rs.byteVecExtendFromSlice(out, _25);
+		const _34: rs.char = rs.toAsciiUppercase(c);
+		const _33: rs.u32 = _34 as rs.u32;
+		const _30: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(_33));
+		rs.byteVecExtendFromSlice(out, _30);
+		const _41: rs.char = rs.toAsciiLowercase(c);
+		const _40: rs.u32 = _41 as rs.u32;
+		const _37: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(_40));
+		rs.byteVecExtendFromSlice(out, _37);
+		local.v = c;
+		local.v = rs.toAsciiUppercase(local.v);
+		const _51: rs.char = local.v;
+		const _50: rs.u32 = _51 as rs.u32;
+		const _47: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(_50));
+		rs.byteVecExtendFromSlice(out, _47);
+		const _53: rs.char[] = [c, c];
+		const held: rs.Vec<rs.char> = rs.vecFrom(_53);
 		const at = rs.idx(held.items, 1);
 		lowerChar(rs.place(() => held.items[at], (value) => held.items[at] = value));
-		const dst5 = out;
-		const word5 = held.items[rs.idx(held.items, 1)] as rs.u32;
-		rs.byteVecReserve(dst5, 4 as rs.usize);
-		const pos5 = dst5.length;
-		dst5.data[pos5 + 0] = (word5 >>> 24) & 255;
-		dst5.data[pos5 + 1] = (word5 >>> 16) & 255;
-		dst5.data[pos5 + 2] = (word5 >>> 8) & 255;
-		dst5.data[pos5 + 3] = word5 & 255;
-		dst5.length = dst5.length + 4;
-		const iter2: rs.Iter<rs.char> = rs.iterSlice([others.items[rs.idx(others.items, rs.usizeRem(rs.usizeAdd(i, 1), others.items.length))], local, held.items[rs.idx(held.items, 1)]]);
+		const at2 = rs.idx(held.items, 1);
+		const _62: rs.char = held.items[at2];
+		const _61: rs.u32 = _62 as rs.u32;
+		const _58: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(_61));
+		rs.byteVecExtendFromSlice(out, _58);
+		const _71: rs.usize = rs.usizeAdd(i, 1);
+		const _70: rs.usize = rs.usizeRem(_71, others.items.length);
+		const at3 = rs.idx(others.items, _70);
+		const _67: rs.char = others.items[at3];
+		const _76: rs.char = local.v;
+		const at4 = rs.idx(held.items, 1);
+		const _66: rs.char[] = [_67, _76, held.items[at4]];
+		const iter2: rs.Iter<rs.char> = rs.iterSlice(_66);
 		while (true) {
 			const _81: rs.char | rs.Done = iter2.next();
 			if (_81 === rs.DONE) {
 				break;
 			}
-			rs.byteVecPush(out, rs.eqIgnoreAsciiCase(c, _81) ? 1 : 0);
+			const other: rs.char = _81;
+			const _86: rs.u8 = rs.eqIgnoreAsciiCase(c, other) ? 1 : 0;
+			rs.byteVecPush(out, _86);
 		}
 	}
 }
@@ -271,99 +322,170 @@ export function chars(_1: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 export function slices(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	let next!: rs.u8 | undefined;
 	const half: rs.usize = rs.usizeDiv(data.length, 2);
-	if (half > data.length) {
-		rs.panic("mid > len");
-	}
-	const a: rs.ByteSlice = new rs.ByteSlice(data.data, data.start, half);
-	const b: rs.ByteSlice = new rs.ByteSlice(data.data, data.start + half, data.length - half);
+	const _9: [rs.ByteSlice, rs.ByteSlice] = rs.byteSliceSplitAt(data, half);
 	b0: {
 		const _10: rs.u8 = rs.u8Rem(kind, 4);
 		if (_10 === 0) {
-			rs.byteVecPush(out, rs.byteSliceIsAscii(data) ? 1 : 0);
-			const s2 = rs.byteSliceView(data);
-			let front = 0;
-			let back = s2.length;
-			let found = true;
-			while (!(front >= back)) {
-				if (!rs.isAsciiHexdigit(s2[front++])) {
-					found = false;
-					break;
-				}
-			}
-			rs.byteVecPush(out, found ? 1 : 0);
-			rs.iterExtendBytes(out, rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (a03: rs.u8): rs.u8 => {
+			const _13: rs.u8 = rs.byteSliceIsAscii(data) ? 1 : 0;
+			rs.byteVecPush(out, _13);
+			const _19: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+			const _16: rs.u8 = rs.iterAll(_19, (a02: rs.u8): boolean => {
+				return rs.isAsciiHexdigit(a02);
+			}) ? 1 : 0;
+			rs.byteVecPush(out, _16);
+			const _22: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+			const _21: rs.Iter<rs.u8> = rs.iterMap(_22, (a03: rs.u8): rs.u8 => {
 				return rs.toAsciiUppercase(a03);
-			}), undefined, true);
-			rs.byteVecPush(out, rs.byteSliceEqIgnoreAsciiCase(a, b) ? 1 : 0);
-			rs.byteVecPush(out, rs.byteSliceEqIgnoreAsciiCase(a, rs.byteVecSlice(rs.byteSliceToAsciiLowercase(b))) ? 1 : 0);
-			rs.byteVecExtendFromSlice(out, rs.byteVecSlice(rs.byteSliceToAsciiUppercase(data)));
-			rs.byteVecExtendFromSlice(out, rs.byteVecSlice(rs.byteSliceToAsciiLowercase(data)));
-			const iter: rs.Iter<rs.ByteSlice> = rs.iterSlice([rs.byteSliceTrimAsciiStart(data), rs.byteSliceTrimAsciiEnd(data), rs.byteSliceTrimAscii(data)]);
+			});
+			rs.iterExtendBytes(out, _21, undefined, true);
+			const _24: rs.u8 = rs.byteSliceEqIgnoreAsciiCase(_9[0], _9[1]) ? 1 : 0;
+			rs.byteVecPush(out, _24);
+			const _31: rs.ByteVec = rs.byteSliceToAsciiLowercase(_9[1]);
+			const _29: rs.ByteSlice = rs.byteVecSlice(_31);
+			const _27: rs.u8 = rs.byteSliceEqIgnoreAsciiCase(_9[0], _29) ? 1 : 0;
+			rs.byteVecPush(out, _27);
+			const _35: rs.ByteVec = rs.byteSliceToAsciiUppercase(data);
+			const _33: rs.ByteSlice = rs.byteVecSlice(_35);
+			rs.byteVecExtendFromSlice(out, _33);
+			const _39: rs.ByteVec = rs.byteSliceToAsciiLowercase(data);
+			const _37: rs.ByteSlice = rs.byteVecSlice(_39);
+			rs.byteVecExtendFromSlice(out, _37);
+			const _42: rs.ByteSlice = rs.byteSliceTrimAsciiStart(data);
+			const _43: rs.ByteSlice = rs.byteSliceTrimAsciiEnd(data);
+			const _41: rs.ByteSlice[] = [_42, _43, rs.byteSliceTrimAscii(data)];
+			const iter: rs.Iter<rs.ByteSlice> = rs.iterSlice(_41);
 			while (true) {
 				const _46: rs.ByteSlice | rs.Done = iter.next();
 				if (_46 === rs.DONE) {
 					break;
 				}
-				rs.byteVecPush(out, _46.length & 0xff);
+				const _51: rs.u8 = _46.length & 0xff;
+				rs.byteVecPush(out, _51);
 				rs.byteVecExtendFromSlice(out, _46);
 			}
 			const v: rs.ByteVec = rs.byteSliceToByteVec(data);
-			rs.byteSliceMakeAsciiUppercase(rs.byteSliceRange(rs.byteVecSlice(v), half));
-			rs.byteVecExtendFromSlice(out, rs.byteVecSlice(v));
-			rs.byteSliceMakeAsciiLowercase(rs.byteVecSlice(v));
-			rs.byteVecExtendFromSlice(out, rs.byteVecSlice(v));
+			const slice = rs.byteVecSlice(v);
+			const _56: rs.ByteSlice = rs.byteSliceRange(slice, half);
+			rs.byteSliceMakeAsciiUppercase(_56);
+			const _60: rs.ByteSlice = rs.byteVecSlice(v);
+			rs.byteVecExtendFromSlice(out, _60);
+			const _63: rs.ByteSlice = rs.byteVecSlice(v);
+			rs.byteSliceMakeAsciiLowercase(_63);
+			const _66: rs.ByteSlice = rs.byteVecSlice(v);
+			rs.byteVecExtendFromSlice(out, _66);
 			const array: Uint8Array = rs.bytes(4);
-			rs.byteSliceCopyFromSlice(rs.byteSliceFrom(array), rs.byteVecSlice(rs.iterToByteVec(rs.iterTake(rs.iterChain(rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(data, 0, rs.min(4, data.length)))), rs.iterSlice(rs.byteSliceView(rs.byteSliceFrom(Uint8Array.of(97, 97, 97, 97))))), 4), undefined, true)));
-			rs.byteSliceMakeAsciiUppercase(rs.byteSliceFrom(array));
-			rs.byteVecExtendFromSlice(out, rs.byteSliceFrom(array));
+			const _70: rs.ByteSlice = rs.byteSliceFrom(array);
+			const part = rs.min(4, data.length);
+			const _79: rs.ByteSlice = rs.byteSliceRange(data, 0, part);
+			const _78: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_79));
+			const _83: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(rs.byteSliceFrom(Uint8Array.of(97, 97, 97, 97))));
+			const _77: rs.Iter<rs.u8> = rs.iterChain(_78, _83);
+			const _76: rs.Iter<rs.u8> = _77;
+			const _75: rs.Iter<rs.u8> = rs.iterTake(_76, 4);
+			const _74: rs.ByteVec = rs.iterToByteVec(_75, undefined, true);
+			const _72: rs.ByteSlice = rs.byteVecSlice(_74);
+			rs.byteSliceCopyFromSlice(_70, _72);
+			const _87: rs.ByteSlice = rs.byteSliceFrom(array);
+			rs.byteSliceMakeAsciiUppercase(_87);
+			const _90: rs.ByteSlice = rs.byteSliceFrom(array);
+			rs.byteVecExtendFromSlice(out, _90);
 		} else if (_10 === 1) {
 			const s: rs.String = rs.stringNew();
-			for (const _95 of rs.byteSliceView(data)) {
-				const _103: rs.usize = rs.usizeRem(_95 as rs.usize, rs.sliceFrom([0, 9, 10, 11, 12, 13, 31, 32, 33, 47, 48, 55, 56, 57, 58, 64, 65, 70, 71, 90, 91, 96, 97, 102, 103, 122, 123, 126, 127, 128, 192, 255, 256, 383, 304, 8490, 55295, 57344, 65535, 65536, 1114111]).length);
+			const iterS: Uint8Array = rs.byteSliceView(data);
+			for (const b of iterS) {
+				const _103: rs.usize = rs.usizeRem(b as rs.usize, rs.sliceFrom([0, 9, 10, 11, 12, 13, 31, 32, 33, 47, 48, 55, 56, 57, 58, 64, 65, 70, 71, 90, 91, 96, 97, 102, 103, 122, 123, 126, 127, 128, 192, 255, 256, 383, 304, 8490, 55295, 57344, 65535, 65536, 1114111]).length);
 				if (!(_103 < 41)) {
 					rs.panic("index out of bounds: the len is " + 41 + " but the index is " + _103);
 				}
-				rs.stringPush(s, [0, 9, 10, 11, 12, 13, 31, 32, 33, 47, 48, 55, 56, 57, 58, 64, 65, 70, 71, 90, 91, 96, 97, 102, 103, 122, 123, 126, 127, 128, 192, 255, 256, 383, 304, 8490, 55295, 57344, 65535, 65536, 1114111][_103]);
+				const _101: rs.char = [0, 9, 10, 11, 12, 13, 31, 32, 33, 47, 48, 55, 56, 57, 58, 64, 65, 70, 71, 90, 91, 96, 97, 102, 103, 122, 123, 126, 127, 128, 192, 255, 256, 383, 304, 8490, 55295, 57344, 65535, 65536, 1114111][_103];
+				rs.stringPush(s, _101);
 			}
-			const mid: rs.usize = option_unwrapOr$05jq4mv(rs.iterFind(rs.iterRev(new rs.RangeInclusive(0, rs.usizeDiv(s.len, 2), rs.usizeStep)), (_2: rs.usize): boolean => {
-				return rs.strIsCharBoundary(s.v, _2);
-			}), 0);
+			const _115: rs.usize = rs.usizeDiv(s.len, 2);
+			const _114: rs.RangeInclusive<rs.usize> = new rs.RangeInclusive(0, _115, rs.usizeStep);
+			const _113: rs.Iter<rs.usize> = rs.iterRev(_114);
+			const _119: (a0: rs.usize) => boolean = (_2: rs.usize): boolean => {
+				const i2: rs.usize = _2;
+				const _4: string = s.v;
+				return rs.strIsCharBoundary(_4, i2);
+			};
+			const _111: rs.usize | undefined = rs.iterFind(_113, _119);
+			const mid: rs.usize = option_unwrapOr$05jq4mv(_111, 0);
 			const _124: string = rs.strSlice(s.v, 0, mid);
 			const _127: string = rs.strSlice(s.v, mid);
-			rs.byteVecPush(out, rs.strIsAscii(s.v) ? 1 : 0);
-			rs.byteVecPush(out, rs.strEqIgnoreAsciiCase(_124, _127) ? 1 : 0);
-			rs.byteVecPush(out, rs.strEqIgnoreAsciiCase(_124, rs.stringFrom(rs.strToAsciiUppercase(_127)).v) ? 1 : 0);
-			put(out, rs.stringFrom(rs.strToAsciiUppercase(s.v)).v);
-			put(out, rs.stringFromChars(rs.iterFilter(rs.strChars(s.v), (a0: rs.char): boolean => {
+			const _133: string = s.v;
+			const _131: rs.u8 = rs.strIsAscii(_133) ? 1 : 0;
+			rs.byteVecPush(out, _131);
+			const _136: rs.u8 = rs.strEqIgnoreAsciiCase(_124, _127) ? 1 : 0;
+			rs.byteVecPush(out, _136);
+			const _143: rs.String = rs.stringFrom(rs.strToAsciiUppercase(_127));
+			const _141: string = _143.v;
+			const _139: rs.u8 = rs.strEqIgnoreAsciiCase(_124, _141) ? 1 : 0;
+			rs.byteVecPush(out, _139);
+			const _148: string = s.v;
+			const _147: rs.String = rs.stringFrom(rs.strToAsciiUppercase(_148));
+			const _145: string = _147.v;
+			put(out, _145);
+			const _156: string = s.v;
+			const _155: rs.Iter<rs.char> = rs.strChars(_156);
+			const _154: rs.Iter<rs.char> = rs.iterFilter(_155, (a0: rs.char): boolean => {
 				return rs.isAsciiAlphanumeric(a0);
-			})).v);
-			put(out, rs.stringFrom(rs.strToAsciiLowercase(s.v)).v);
-			put(out, rs.strTrimAsciiStart(s.v));
-			put(out, rs.strTrimAsciiEnd(s.v));
-			put(out, rs.strTrimAscii(s.v));
+			});
+			const _153: rs.String = rs.stringFromChars(_154);
+			const _151: string = _153.v;
+			put(out, _151);
+			const _162: string = s.v;
+			const _161: rs.String = rs.stringFrom(rs.strToAsciiLowercase(_162));
+			const _159: string = _161.v;
+			put(out, _159);
+			const _166: string = s.v;
+			const _165: string = rs.strTrimAsciiStart(_166);
+			put(out, _165);
+			const _170: string = s.v;
+			const _169: string = rs.strTrimAsciiEnd(_170);
+			put(out, _169);
+			const _174: string = s.v;
+			const _173: string = rs.strTrimAscii(_174);
+			put(out, _173);
 			const t: rs.String = rs.stringClone(s);
 			const _179: rs.Place<string> = t;
 			_179.v = rs.strToAsciiUppercase(_179.v);
-			put(out, t.v);
+			const _182: string = t.v;
+			put(out, _182);
 			const _186: rs.Place<string> = t;
 			_186.v = rs.strToAsciiLowercase(_186.v);
-			put(out, t.v);
+			const _188: string = t.v;
+			put(out, _188);
 			const held: Held.Held = { n: 0, text: t };
 			upperText(held.text);
-			put(out, held.text.v);
+			const _195: string = held.text.v;
+			put(out, _195);
 			const _198: rs.Place<string> = held.text;
 			_198.v = rs.strToAsciiLowercase(_198.v);
-			put(out, held.text.v);
+			const _201: string = held.text.v;
+			put(out, _201);
 			held.n = rs.toAsciiUppercase(held.n);
-			rs.byteVecPush(out, held.n);
+			const _206: rs.u8 = held.n;
+			rs.byteVecPush(out, _206);
 		} else if (_10 === 2) {
 			const e: rs.Iter<rs.u8> = rs.byteSliceEscapeAscii(data);
-			put(out, rs.fmtToString((f: rs.Formatter) => rs.fmtEscapeAscii(e, f)).v);
-			const _221: rs.usize = rs.iterCount(e.clone());
-			const args3 = [(f: rs.Formatter) => rs.fmtEscapeAscii(e, f), (f: rs.Formatter) => rs.usizeDisplay(_221, f)];
-			put(out, rs.fmtFormat([rs.fmtSpec({ align: ">", width: 40 }, args3[0]), "|", args3[1]]).v);
-			rs.iterExtendBytes(out, rs.iterRev(e.clone()), "next");
-			rs.byteVecPush(out, option_unwrapOr$1fr498u(rs.iterLast(e.clone()), 255));
+			const _211: rs.String = rs.fmtToString((f: rs.Formatter) => rs.fmtEscapeAscii(e, f));
+			const _209: string = _211.v;
+			put(out, _209);
+			const _222: rs.Iter<rs.u8> = e.clone();
+			const _221: rs.usize = rs.iterCount(_222);
+			const _226: rs.Fmt = (f: rs.Formatter) => rs.fmtEscapeAscii(e, f);
+			const args3 = [_226, (f: rs.Formatter) => rs.usizeDisplay(_221, f)];
+			const _217: rs.String = rs.fmtFormat([rs.fmtSpec({ align: ">", width: 40 }, args3[0]), "|", args3[1]]);
+			const _216: rs.String = _217;
+			const _214: string = _216.v;
+			put(out, _214);
+			const _232: rs.Iter<rs.u8> = e.clone();
+			const _231: rs.Iter<rs.u8> = rs.iterRev(_232);
+			rs.iterExtendBytes(out, _231, "next");
+			const _237: rs.Iter<rs.u8> = e.clone();
+			const _236: rs.u8 | undefined = rs.iterLast(_237);
+			const _235: rs.u8 = option_unwrapOr$1fr498u(_236, 255);
+			rs.byteVecPush(out, _235);
 		} else {
 			const e2: rs.Iter<rs.u8> = rs.byteSliceEscapeAscii(data);
 			let i: rs.usize = 0;
@@ -371,36 +493,30 @@ export function slices(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				const _243: [rs.usize, rs.usize | undefined] = e2.sizeHint();
 				const lo: rs.usize = _243[0];
 				const hi: rs.usize | undefined = _243[1];
-				const dst = out;
-				rs.byteVecReserve(dst, 4 as rs.usize);
-				const pos = dst.length;
-				dst.data[pos + 0] = ((lo as rs.u32) >>> 24) & 255;
-				dst.data[pos + 1] = ((lo as rs.u32) >>> 16) & 255;
-				dst.data[pos + 2] = ((lo as rs.u32) >>> 8) & 255;
-				dst.data[pos + 3] = (lo as rs.u32) & 255;
-				dst.length = dst.length + 4;
-				const dst2 = out;
-				const word = option_mapOr$0p20wlb(hi, 4294967295, (h: rs.usize): rs.u32 => {
+				const _249: rs.u32 = lo as rs.u32;
+				const _246: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(_249));
+				rs.byteVecExtendFromSlice(out, _246);
+				const _254: rs.u32 = option_mapOr$0ylrhlw(hi, 4294967295, (h: rs.usize): rs.u32 => {
 					return h as rs.u32;
 				});
-				rs.byteVecReserve(dst2, 4 as rs.usize);
-				const pos2 = dst2.length;
-				dst2.data[pos2 + 0] = (word >>> 24) & 255;
-				dst2.data[pos2 + 1] = (word >>> 16) & 255;
-				dst2.data[pos2 + 2] = (word >>> 8) & 255;
-				dst2.data[pos2 + 3] = word & 255;
-				dst2.length = dst2.length + 4;
-				if (!isSomeAnd$1s2u5lz(rs.byteSliceGet(data, i), (b4: rs.u8): boolean => {
-					return (b4 & 1) === 1;
+				const _251: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(_254));
+				rs.byteVecExtendFromSlice(out, _251);
+				const _257: rs.u8 | undefined = rs.byteSliceGet(data, i);
+				if (!isSomeAnd$1s2u5lz(_257, (b3: rs.u8): boolean => {
+					return (b3 & 1) === 1;
 				})) {
 					next = rs.iterToOption(e2.next());
 				} else {
 					next = rs.iterToOption(e2.nextBack());
 				}
 				if (next !== undefined) {
-					rs.byteVecPush(out, next);
-					put(out, rs.fmtToString((f: rs.Formatter) => rs.fmtEscapeAscii(e2, f)).v);
-					rs.iterExtendBytes(out, e2.clone(), "next");
+					const b2: rs.u8 = next;
+					rs.byteVecPush(out, b2);
+					const _267: rs.String = rs.fmtToString((f: rs.Formatter) => rs.fmtEscapeAscii(e2, f));
+					const _265: string = _267.v;
+					put(out, _265);
+					const _270: rs.Iter<rs.u8> = e2.clone();
+					rs.iterExtendBytes(out, _270, "next");
 					i = rs.usizeAdd(i, 1);
 				} else {
 					break b0;
@@ -437,6 +553,7 @@ export function putUpper(out: rs.ByteVec, part: rs.Place<string> | undefined): v
  */
 export function parts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	let text!: string;
+	const held: rs.Place<rs.String | undefined> = { v: undefined as never };
 	if ((kind & 16) === 0) {
 		text = "aÉbࠀc😀dZ";
 	} else {
@@ -444,94 +561,160 @@ export function parts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	}
 	const _7: string = text;
 	const at: (a0: rs.usize) => rs.usize = (i: rs.usize): rs.usize => {
-		return option_mapOr$1d4bp7c(rs.byteSliceGet(data, i), 0, (_2: rs.u8): rs.usize => {
-			return rs.usizeRem(_2 as rs.usize, rs.usizeAdd(rs.stringLen(_7), 3));
-		});
+		const _3: rs.u8 | undefined = rs.byteSliceGet(data, i);
+		const _4: (a0: rs.u8) => rs.usize = (_2: rs.u8): rs.usize => {
+			const b2: rs.u8 = _2;
+			const _42: rs.usize = b2 as rs.usize;
+			return rs.usizeRem(_42, rs.usizeAdd(rs.stringLen(_7), 3));
+		};
+		return option_mapOr$1d4bp7c(_3, 0, _4);
 	};
-	const _10: [rs.usize, rs.usize] = [at(0), at(1)];
-	const a: rs.usize = _10[0];
+	const _11: rs.usize = at(0);
+	const _10: [rs.usize, rs.usize] = [_11, at(1)];
+	const a: rs.usize = _11;
 	const b: rs.usize = _10[1];
 	const s: rs.String = rs.stringFrom(text);
-	const pair: [rs.u8, rs.String] = [7, rs.stringFrom(text)];
-	const array: rs.String[] = [rs.stringFrom("q"), rs.stringFrom(text)];
-	const v: rs.Vec<rs.String> = rs.vecFrom([rs.stringFrom(text), rs.stringFrom(text)]);
+	const _20: rs.String = rs.stringFrom(text);
+	const pair: [rs.u8, rs.String] = [7, _20];
+	const _23: rs.String = rs.stringFrom("q");
+	const array: rs.String[] = [_23, rs.stringFrom(text)];
+	const _28: rs.String = rs.stringFrom(text);
+	const _27: rs.String[] = [_28, rs.stringFrom(text)];
+	const v: rs.Vec<rs.String> = rs.vecFrom(_27);
 	const _32: rs.u8 = rs.u8Rem(kind, 8);
 	if (_32 === 0) {
 		const _35: rs.Place<string> = s;
 		_35.v = rs.strToAsciiUppercase(_35.v);
-		put(out, s.v);
+		const _38: string = s.v;
+		put(out, _38);
 		const _41: rs.Place<string> = rs.strPart(s, a, b);
 		_41.v = rs.strToAsciiLowercase(_41.v);
-		put(out, s.v);
+		const _45: string = s.v;
+		put(out, _45);
 	} else if (_32 === 1) {
 		const _48: rs.Place<string> = pair[1];
 		_48.v = rs.strToAsciiUppercase(_48.v);
-		put(out, pair[1].v);
-		const _54: rs.Place<string> = rs.strPart(pair[1], a);
+		const _51: string = pair[1].v;
+		put(out, _51);
+		const s5 = pair[1];
+		const _54: rs.Place<string> = rs.strPart(s5, a);
 		_54.v = rs.strToAsciiLowercase(_54.v);
-		put(out, pair[1].v);
-		rs.byteVecPush(out, pair[0]);
+		const _58: string = pair[1].v;
+		put(out, _58);
+		const _61: rs.u8 = pair[0];
+		rs.byteVecPush(out, _61);
 	} else if (_32 === 2) {
 		const _63: rs.Place<string> = array[1];
 		_63.v = rs.strToAsciiUppercase(_63.v);
-		put(out, array[1].v);
-		const _73: rs.Place<string> = rs.strPart(array[1], 0, b);
+		const _68: string = array[1].v;
+		put(out, _68);
+		const s4 = array[1];
+		const _73: rs.Place<string> = rs.strPart(s4, 0, b);
 		_73.v = rs.strToAsciiLowercase(_73.v);
-		put(out, array[1].v);
-		put(out, array[0].v);
+		const _79: string = array[1].v;
+		put(out, _79);
+		const _84: string = array[0].v;
+		put(out, _84);
 	} else if (_32 === 3) {
-		for (const _98 of v.items) {
+		const _90: rs.Slice<rs.String> = rs.sliceFrom(v.items);
+		const iterS: rs.String[] = rs.sliceItems(_90);
+		for (const _98 of iterS) {
 			_98.v = rs.strToAsciiUppercase(_98.v);
 		}
-		const _100: rs.Place<string> = rs.strPart(v.items[rs.idx(v.items, 0)], 0);
+		const at6 = rs.idx(v.items, 0);
+		const _101: rs.Place<string> = v.items[at6];
+		const _100: rs.Place<string> = rs.strPart(_101, 0);
 		_100.v = rs.strToAsciiLowercase(_100.v);
-		const _105: rs.Place<string> = rs.strPart(v.items[rs.idx(v.items, 1)], a, b);
+		const at7 = rs.idx(v.items, 1);
+		const s3 = v.items[at7];
+		const _105: rs.Place<string> = rs.strPart(s3, a, b);
 		_105.v = rs.strToAsciiLowercase(_105.v);
-		put(out, v.items[rs.idx(v.items, 0)].v);
-		put(out, v.items[rs.idx(v.items, 1)].v);
+		const at8 = rs.idx(v.items, 0);
+		const _110: string = v.items[at8].v;
+		put(out, _110);
+		const at9 = rs.idx(v.items, 1);
+		const _114: string = v.items[at9].v;
+		put(out, _114);
 	} else if (_32 === 4) {
-		const _119: [rs.Place<string>, rs.Place<string>] = rs.strSplitAtMut(s, a);
+		const _120: rs.Place<string> = s;
+		const _119: [rs.Place<string>, rs.Place<string>] = rs.strSplitAtMut(_120, a);
 		_119[0].v = rs.strToAsciiUppercase(_119[0].v);
 		_119[1].v = rs.strToAsciiUppercase(_119[1].v);
 		_119[0].v = rs.strToAsciiLowercase(_119[0].v);
 		put(out, _119[0].v);
 		put(out, _119[1].v);
-		const _131: [rs.Place<string>, rs.Place<string>] = rs.strSplitAtMut(_119[1], rs.usizeSaturatingSub(b, a));
+		const _132: rs.usize = rs.usizeSaturatingSub(b, a);
+		const _131: [rs.Place<string>, rs.Place<string>] = rs.strSplitAtMut(_119[1], _132);
 		_131[1].v = rs.strToAsciiLowercase(_131[1].v);
 		put(out, _131[0].v);
 		put(out, _131[1].v);
-		put(out, s.v);
+		const _139: string = s.v;
+		put(out, _139);
 	} else if (_32 === 5) {
-		putUpper(out, rs.strGetMut(s, a, b));
-		putUpper(out, rs.strGetMut(pair[1], a));
-		putUpper(out, rs.strGetMut(v.items[rs.idx(v.items, 1)], 0, b));
-		put(out, s.v);
-		put(out, pair[1].v);
-		put(out, v.items[rs.idx(v.items, 1)].v);
+		const _143: rs.Place<string> = s;
+		const _142: rs.Place<string> | undefined = rs.strGetMut(_143, a, b);
+		putUpper(out, _142);
+		const _148: rs.Place<string> = pair[1];
+		const _147: rs.Place<string> | undefined = rs.strGetMut(_148, a);
+		putUpper(out, _147);
+		const at4 = rs.idx(v.items, 1);
+		const _153: rs.Place<string> = v.items[at4];
+		const _152: rs.Place<string> | undefined = rs.strGetMut(_153, 0, b);
+		putUpper(out, _152);
+		const _158: string = s.v;
+		put(out, _158);
+		const _161: string = pair[1].v;
+		put(out, _161);
+		const at5 = rs.idx(v.items, 1);
+		const _164: string = v.items[at5].v;
+		put(out, _164);
 	} else if (_32 === 6) {
-		const _168: [rs.Place<string>, rs.Place<string>] | undefined = rs.strSplitAtMutChecked(array[1], a);
+		const _169: rs.Place<string> = array[1];
+		const _168: [rs.Place<string>, rs.Place<string>] | undefined = rs.strSplitAtMutChecked(_169, a);
 		if (_168 === undefined) {
 			rs.byteVecPush(out, 253);
 		} else {
 			_168[1].v = rs.strToAsciiUppercase(_168[1].v);
-			putUpper(out, rs.strGetMut(_168[0], rs.min(b, rs.stringLen(_168[0].v))));
+			const _181: rs.usize = rs.stringLen(_168[0].v);
+			const part2 = rs.min(b, _181);
+			const _178: rs.Place<string> | undefined = rs.strGetMut(_168[0], part2);
+			putUpper(out, _178);
 		}
-		put(out, array[1].v);
-		const held: rs.String | undefined = rs.stringFrom(text);
-		const _191: rs.String | undefined = held;
+		const _184: string = array[1].v;
+		put(out, _184);
+		const _189: rs.String = rs.stringFrom(text);
+		held.v = _189;
+		const _191: rs.String | undefined = held.v;
 		if (_191 !== undefined) {
 			const _196: rs.Place<string> = _191;
 			_196.v = rs.strToAsciiUppercase(_196.v);
 		}
-		put(out, option_unwrapOr$1iemzn8(option_asDeref$0wpj87j(held), "-"));
+		const _199: string | undefined = option_asDeref$11nuum9(held.v);
+		const _198: string = option_unwrapOr$1iemzn8(_199, "-");
+		put(out, _198);
 	} else {
-		upperPart(rs.strPart(v.items[rs.idx(v.items, 1)], a), 0, rs.usizeSaturatingSub(b, a));
-		put(out, v.items[rs.idx(v.items, 1)].v);
-		upperPart(s, a, b);
-		put(out, rs.stringFrom(rs.strPart(s, 0, a).v).v);
-		put(out, rs.stringFrom(rs.strPart(s, a).v).v);
-		const leaked: rs.Place<string> = pair[1];
-		const _234: rs.Place<string> = rs.strPart(leaked, rs.min(b, a));
+		const at2 = rs.idx(v.items, 1);
+		const s2 = v.items[at2];
+		const _203: rs.Place<string> = rs.strPart(s2, a);
+		const _207: rs.usize = rs.usizeSaturatingSub(b, a);
+		upperPart(_203, 0, _207);
+		const at3 = rs.idx(v.items, 1);
+		const _209: string = v.items[at3].v;
+		put(out, _209);
+		const _213: rs.Place<string> = s;
+		upperPart(_213, a, b);
+		const _219: rs.Place<string> = rs.strPart(s, 0, a);
+		const _218: rs.String = rs.stringFrom(_219.v);
+		const _216: string = _218.v;
+		put(out, _216);
+		const _228: rs.Place<string> = rs.strPart(s, a);
+		const _225: rs.String = rs.stringFrom(_228.v);
+		const _223: string = _225.v;
+		put(out, _223);
+		const _232: rs.String = pair[1];
+		const leaked: rs.Place<string> = _232;
+		const part = rs.min(b, a);
+		const _234: rs.Place<string> = rs.strPart(leaked, part);
 		_234.v = rs.strToAsciiUppercase(_234.v);
 		put(out, leaked.v);
 		const empty: rs.Place<string> = { v: "" };

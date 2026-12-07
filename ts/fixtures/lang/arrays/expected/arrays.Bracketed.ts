@@ -8,8 +8,13 @@ export interface Bracketed {
 }
 
 export function fmt$fmt_Debug(self: Bracketed, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	if (rs.fmtWriteStr(f, "<").ok) {
-		if (rs.fmtList(rs.byteSliceView(rs.byteSliceFrom(self._0)), f, rs.u8Debug).ok) {
+	const _4: rs.Result<undefined, rs.FmtError> = rs.fmtWriteStr(f, "<");
+	const _3: rs.Result<undefined, rs.FmtError> = _4;
+	if (_3.ok) {
+		const _9: rs.ByteSlice = rs.byteSliceFrom(self._0);
+		const _8: rs.Result<undefined, rs.FmtError> = rs.fmtList(rs.byteSliceView(_9), f, rs.u8Debug);
+		const _7: rs.Result<undefined, rs.FmtError> = _8;
+		if (_7.ok) {
 			return rs.fmtWriteStr(f, ">");
 		}
 		return rs.Err(new rs.FmtError());

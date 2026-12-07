@@ -7,9 +7,11 @@ import { sides$dyns_Shape_u32, intoArea$dyns_Shape_u32, larger$dyns_Shape_u32, t
 import * as Beats from "./dyns.Beats.ts";
 import * as By from "./dyns.By.ts";
 import * as Drained from "./dyns.Drained.ts";
+import type * as dyns_Erased from "./dyns.Erased.ts";
 import * as Guarded from "./dyns.Guarded.ts";
 import * as Held from "./dyns.Held.ts";
 import * as Hits from "./dyns.Hits.ts";
+import type * as Keyed from "./dyns.Keyed.ts";
 import * as Leaf from "./dyns.Leaf.ts";
 import * as Lease from "./dyns.Lease.ts";
 import * as Looped from "./dyns.Looped.ts";
@@ -24,6 +26,7 @@ import type * as Tagged from "./dyns.Tagged.ts";
 import * as Tri from "./dyns.Tri.ts";
 import { tag$ids_Marked_u8, ids } from "./ids.ts";
 import * as Byte from "./ids.Byte.ts";
+import type * as Marked from "./ids.Marked.ts";
 import type * as Mood from "./ids.Mood.ts";
 import { dynHash$stds_DynHash_ref_str, dynHash$stds_DynHash_u8, stds } from "./stds.ts";
 import * as Counter from "./stds.Counter.ts";
@@ -32,11 +35,55 @@ import * as Key from "./stds.Key.ts";
 import * as stds_Sum from "./stds.Sum.ts";
 import * as Upper from "./stds.Upper.ts";
 
+export function copy$array_ref_dyn_Any(v: Any.Any[]): Any.Any[] {
+	return v.slice();
+}
+
+export function copy$array_ref_dyn_dyns_Erased(v: dyns_Erased.Erased[]): dyns_Erased.Erased[] {
+	return v.slice();
+}
+
+export function copy$array_ref_dyn_dyns_Keyed(v: Keyed.Keyed[]): Keyed.Keyed[] {
+	return v.slice();
+}
+
+export function copy$array_ref_dyn_ids_Marked(v: Marked.Marked[]): Marked.Marked[] {
+	return v.slice();
+}
+
+export function copy$array_ref_dyn_iter_Iterator_u8(v: rs.Iter<rs.u8>[]): rs.Iter<rs.u8>[] {
+	return v.slice();
+}
+
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
+}
+
 export function copy$dyns_Tri(v: Tri.Tri): Tri.Tri {
 	if (v.tag === "Tall") {
 		return { tag: "Tall", _0: v._0 };
 	}
 	return v;
+}
+
+export function copy$ids_Byte(v: Byte.Byte): Byte.Byte {
+	return { _0: v._0 };
+}
+
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_u8_ref_slice_u8(v: [rs.u8, rs.ByteSlice]): [rs.u8, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_usize_u32(v: [rs.usize, rs.u32]): [rs.usize, rs.u32] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_usize_u8(v: [rs.usize, rs.u8]): [rs.usize, rs.u8] {
+	return [v[0], v[1]];
 }
 
 export function drop$Result_Rc_dyns_Noisy_Rc_dyn_Any(_1: rs.Result<rs.Arc<Noisy.Noisy>, rs.Arc<Any.Any>>): void {
@@ -212,73 +259,73 @@ export const hasher$boxed_Box_dyn_hash_Hasher: rs.HasherImpl<rs.Place<Hasher.Has
 } };
 
 /** The methods of `&mut dyn std::hash::Hasher`, which forward to what it points at. */
-export const hasher$mut_dyn_hash_Hasher: rs.HasherImpl<rs.Place<Hasher.Hasher>> = { write: (h2: rs.Place<Hasher.Hasher>, value2: rs.ByteSlice): void => {
-	return h2.v.write$Hasher(value2);
-}, finish: (h3: rs.Place<Hasher.Hasher>): rs.u64 => {
-	return h3.v.finish$Hasher();
-}, u8: (h4: rs.Place<Hasher.Hasher>, value3: rs.u8): void => {
-	return h4.v.writeU8$Hasher(value3);
-}, u16: (h5: rs.Place<Hasher.Hasher>, value4: rs.u16): void => {
-	return h5.v.writeU16$Hasher(value4);
-}, u32: (h6: rs.Place<Hasher.Hasher>, value5: rs.u32): void => {
-	return h6.v.writeU32$Hasher(value5);
-}, u64: (h7: rs.Place<Hasher.Hasher>, value6: rs.u64): void => {
-	return h7.v.writeU64$Hasher(value6);
-}, u128: (h8: rs.Place<Hasher.Hasher>, value7: rs.u128): void => {
-	return h8.v.writeU128$Hasher(value7);
-}, usize: (h9: rs.Place<Hasher.Hasher>, value8: rs.usize): void => {
-	return h9.v.writeUsize$Hasher(value8);
-}, i8: (h10: rs.Place<Hasher.Hasher>, value9: rs.i8): void => {
-	return h10.v.writeI8$Hasher(value9);
-}, i16: (h11: rs.Place<Hasher.Hasher>, value10: rs.i16): void => {
-	return h11.v.writeI16$Hasher(value10);
-}, i32: (h12: rs.Place<Hasher.Hasher>, value11: rs.i32): void => {
-	return h12.v.writeI32$Hasher(value11);
-}, i64: (h13: rs.Place<Hasher.Hasher>, value12: rs.i64): void => {
-	return h13.v.writeI64$Hasher(value12);
-}, i128: (h14: rs.Place<Hasher.Hasher>, value13: rs.i128): void => {
-	return h14.v.writeI128$Hasher(value13);
-}, isize: (h15: rs.Place<Hasher.Hasher>, value14: rs.isize): void => {
-	return h15.v.writeIsize$Hasher(value14);
-}, prefix: (h16: rs.Place<Hasher.Hasher>, value15: rs.usize): void => {
-	return h16.v.writeLengthPrefix$Hasher(value15);
-}, str: (h17: rs.Place<Hasher.Hasher>, value16: string): void => {
-	return h17.v.writeStr$Hasher(value16);
+export const hasher$mut_dyn_hash_Hasher: rs.HasherImpl<rs.Place<Hasher.Hasher>> = { write: (h3: rs.Place<Hasher.Hasher>, value: rs.ByteSlice): void => {
+	return h3.v.write$Hasher(value);
+}, finish: (h4: rs.Place<Hasher.Hasher>): rs.u64 => {
+	return h4.v.finish$Hasher();
+}, u8: (h5: rs.Place<Hasher.Hasher>, value2: rs.u8): void => {
+	return h5.v.writeU8$Hasher(value2);
+}, u16: (h6: rs.Place<Hasher.Hasher>, value3: rs.u16): void => {
+	return h6.v.writeU16$Hasher(value3);
+}, u32: (h7: rs.Place<Hasher.Hasher>, value4: rs.u32): void => {
+	return h7.v.writeU32$Hasher(value4);
+}, u64: (h8: rs.Place<Hasher.Hasher>, value5: rs.u64): void => {
+	return h8.v.writeU64$Hasher(value5);
+}, u128: (h9: rs.Place<Hasher.Hasher>, value6: rs.u128): void => {
+	return h9.v.writeU128$Hasher(value6);
+}, usize: (h10: rs.Place<Hasher.Hasher>, value7: rs.usize): void => {
+	return h10.v.writeUsize$Hasher(value7);
+}, i8: (h11: rs.Place<Hasher.Hasher>, value8: rs.i8): void => {
+	return h11.v.writeI8$Hasher(value8);
+}, i16: (h12: rs.Place<Hasher.Hasher>, value9: rs.i16): void => {
+	return h12.v.writeI16$Hasher(value9);
+}, i32: (h13: rs.Place<Hasher.Hasher>, value10: rs.i32): void => {
+	return h13.v.writeI32$Hasher(value10);
+}, i64: (h14: rs.Place<Hasher.Hasher>, value11: rs.i64): void => {
+	return h14.v.writeI64$Hasher(value11);
+}, i128: (h15: rs.Place<Hasher.Hasher>, value12: rs.i128): void => {
+	return h15.v.writeI128$Hasher(value12);
+}, isize: (h16: rs.Place<Hasher.Hasher>, value13: rs.isize): void => {
+	return h16.v.writeIsize$Hasher(value13);
+}, prefix: (h17: rs.Place<Hasher.Hasher>, value14: rs.usize): void => {
+	return h17.v.writeLengthPrefix$Hasher(value14);
+}, str: (h18: rs.Place<Hasher.Hasher>, value15: string): void => {
+	return h18.v.writeStr$Hasher(value15);
 } };
 
 /** The methods of `&mut std::hash::DefaultHasher`, which forward to what it points at. */
-export const hasher$mut_hash_DefaultHasher: rs.HasherImpl<rs.Place<rs.Hasher>> = { write: (h: rs.Place<rs.Hasher>, value3: rs.ByteSlice): void => {
-	return rs.hashWrite(value3, h.v);
+export const hasher$mut_hash_DefaultHasher: rs.HasherImpl<rs.Place<rs.Hasher>> = { write: (h: rs.Place<rs.Hasher>, value: rs.ByteSlice): void => {
+	return rs.hashWrite(value, h.v);
 }, finish: (h2: rs.Place<rs.Hasher>): rs.u64 => {
 	return rs.hashFinish(h2.v);
-}, u8: (h3: rs.Place<rs.Hasher>, value4: rs.u8): void => {
-	return rs.hash8(value4, h3.v);
-}, u16: (h4: rs.Place<rs.Hasher>, value5: rs.u16): void => {
-	return rs.hash16(value5, h4.v);
-}, u32: (h5: rs.Place<rs.Hasher>, value6: rs.u32): void => {
-	return rs.hash32(value6, h5.v);
-}, u64: (h6: rs.Place<rs.Hasher>, value7: rs.u64): void => {
-	return rs.hash64(value7, h6.v);
-}, u128: (h7: rs.Place<rs.Hasher>, value8: rs.u128): void => {
-	return rs.hash128(value8, h7.v);
-}, usize: (h8: rs.Place<rs.Hasher>, value9: rs.usize): void => {
-	return rs.hashUsize(value9, h8.v);
-}, i8: (h9: rs.Place<rs.Hasher>, value10: rs.i8): void => {
-	return rs.hashI8(value10, h9.v);
-}, i16: (h10: rs.Place<rs.Hasher>, value11: rs.i16): void => {
-	return rs.hashI16(value11, h10.v);
-}, i32: (h11: rs.Place<rs.Hasher>, value12: rs.i32): void => {
-	return rs.hashI32(value12, h11.v);
-}, i64: (h12: rs.Place<rs.Hasher>, value13: rs.i64): void => {
-	return rs.hashI64(value13, h12.v);
-}, i128: (h13: rs.Place<rs.Hasher>, value14: rs.i128): void => {
-	return rs.hashI128(value14, h13.v);
-}, isize: (h14: rs.Place<rs.Hasher>, value15: rs.isize): void => {
-	return rs.hashIsize(value15, h14.v);
-}, prefix: (h15: rs.Place<rs.Hasher>, value16: rs.usize): void => {
-	return rs.hashPrefix(value16, h15.v);
-}, str: (h16: rs.Place<rs.Hasher>, value17: string): void => {
-	return rs.hashStr(value17, h16.v);
+}, u8: (h3: rs.Place<rs.Hasher>, value2: rs.u8): void => {
+	return rs.hash8(value2, h3.v);
+}, u16: (h4: rs.Place<rs.Hasher>, value3: rs.u16): void => {
+	return rs.hash16(value3, h4.v);
+}, u32: (h5: rs.Place<rs.Hasher>, value4: rs.u32): void => {
+	return rs.hash32(value4, h5.v);
+}, u64: (h6: rs.Place<rs.Hasher>, value5: rs.u64): void => {
+	return rs.hash64(value5, h6.v);
+}, u128: (h7: rs.Place<rs.Hasher>, value6: rs.u128): void => {
+	return rs.hash128(value6, h7.v);
+}, usize: (h8: rs.Place<rs.Hasher>, value7: rs.usize): void => {
+	return rs.hashUsize(value7, h8.v);
+}, i8: (h9: rs.Place<rs.Hasher>, value8: rs.i8): void => {
+	return rs.hashI8(value8, h9.v);
+}, i16: (h10: rs.Place<rs.Hasher>, value9: rs.i16): void => {
+	return rs.hashI16(value9, h10.v);
+}, i32: (h11: rs.Place<rs.Hasher>, value10: rs.i32): void => {
+	return rs.hashI32(value10, h11.v);
+}, i64: (h12: rs.Place<rs.Hasher>, value11: rs.i64): void => {
+	return rs.hashI64(value11, h12.v);
+}, i128: (h13: rs.Place<rs.Hasher>, value12: rs.i128): void => {
+	return rs.hashI128(value12, h13.v);
+}, isize: (h14: rs.Place<rs.Hasher>, value13: rs.isize): void => {
+	return rs.hashIsize(value13, h14.v);
+}, prefix: (h15: rs.Place<rs.Hasher>, value14: rs.usize): void => {
+	return rs.hashPrefix(value14, h15.v);
+}, str: (h16: rs.Place<rs.Hasher>, value15: string): void => {
+	return rs.hashStr(value15, h16.v);
 } };
 
 /** The methods of `&mut stds::Sum`, which forward to what it points at. */
@@ -1488,16 +1535,16 @@ export class ofPlace$unit {
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["dyns::dyns", (_210: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
-		dyns(data.data, data.start, data.length, out);
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["dyns::dyns", (_210: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
+		dyns(data, out);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["dyns::shared", (_211: rs.u8, data2: rs.ByteSlice, out2: rs.ByteVec): undefined => {
-		shared(data2.data, data2.start, data2.length, out2);
+		shared(data2, out2);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["dyns::anys", (_212: rs.u8, data3: rs.ByteSlice, out3: rs.ByteVec): undefined => {
-		anys(data3.data, data3.start, data3.length, out3);
+		anys(data3, out3);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["dyns::fns", (_213: rs.u8, data4: rs.ByteSlice, out4: rs.ByteVec): undefined => {
 		fns(data4, out4);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["dyns::pointers", (_214: rs.u8, data5: rs.ByteSlice, out5: rs.ByteVec): undefined => {
-		pointers(data5.data, data5.start, data5.length, out5);
+		pointers(data5, out5);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["dyns::iters", (_215: rs.u8, data6: rs.ByteSlice, out6: rs.ByteVec): undefined => {
 		iters(data6, out6);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["dyns::boxes", (_216: rs.u8, data7: rs.ByteSlice, out7: rs.ByteVec): undefined => {
@@ -1505,7 +1552,7 @@ export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.By
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["dyns::tails", (_217: rs.u8, data8: rs.ByteSlice, out8: rs.ByteVec): undefined => {
 		tails(data8, out8);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["dyns::rests", (_218: rs.u8, data9: rs.ByteSlice, out9: rs.ByteVec): undefined => {
-		rests(data9.data, data9.start, data9.length, out9);
+		rests(data9, out9);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["dyns::generics", (_219: rs.u8, data10: rs.ByteSlice, out10: rs.ByteVec): undefined => {
 		generics(data10, out10);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["stds::stds", (_220: rs.u8, data11: rs.ByteSlice, out11: rs.ByteVec): undefined => {
@@ -1513,10 +1560,10 @@ export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.By
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["dyns::options", (_221: rs.u8, data12: rs.ByteSlice, out12: rs.ByteVec): undefined => {
 		options(data12, out12);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["ids::ids", (_222: rs.u8, data13: rs.ByteSlice, out13: rs.ByteVec): undefined => {
-		ids(data13.data, data13.start, data13.length, out13);
+		ids(data13, out13);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["dyns::besides", (_223: rs.u8, data14: rs.ByteSlice, out14: rs.ByteVec): undefined => {
 		besides(data14, out14);
-	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

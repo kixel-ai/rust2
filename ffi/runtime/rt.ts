@@ -6,13 +6,14 @@
 
 import {
 	Bytes,
+	bytesArg,
 	bytesClosed,
 	bytesFromCopy,
 	bytesFromLender,
 	bytesIsLent,
-	bytesRead,
 	bytesRelease,
 	Cancelled,
+	failed,
 	i64OfBig,
 	statusError,
 	u64Of,
@@ -27,6 +28,7 @@ import {
 	i64Of,
 	i64Halves,
 	int,
+	ready,
 	u64Halves,
 	type IpAddr,
 	type Ipv4Addr,
@@ -45,6 +47,11 @@ import {
 } from "@rust2/std";
 
 // #region shared
+// `Symbol.dispose` as `@rust2/std` defines it, though a bundler that evaluates a module at its
+// first use, as Metro's `inlineRequires` does, runs that module only after the classes below
+// key a method on it, under the string "undefined" where the engine lacks the symbol.
+if (!Symbol.dispose) Object.defineProperty(Symbol, "dispose", { value: Symbol.for("Symbol.dispose") });
+
 declare const brand: unique symbol;
 
 /** The path of `text`, as UTF-8: a lone surrogate throws, as no Rust string holds one. */
@@ -314,7 +321,21 @@ export function alloc(size: number, align: number): number {
 /** Throw unless the call `what` wrote no status at `p`: a run-time check failed. */
 export function status(p: number, what: string): void {
 	const n = dv().getInt32(p, true);
-	if (n !== 0) throw statusError(n, what);
+	if (n !== 0) throw statusError(n, what, holder());
+}
+
+/** What holds each borrow a call takes past it, as an error names it, by the C name `<prefix>_status_holder` gives. */
+let holders: Readonly<Record<string, string>> = {};
+
+/** What holds the borrow the check that failed last met, if `<prefix>_status_holder` names one: the call the binding made, or its C name. */
+function holder(): string | undefined {
+	const p = w[`${prefix}_status_holder`]() as number;
+	if (p === 0) return undefined;
+	const m = mem();
+	let end = p;
+	while (m[end] !== 0) end++;
+	const c = loose.decode(m.subarray(p, end));
+	return Object.hasOwn(holders, c) ? holders[c] : c;
 }
 
 /**
@@ -475,7 +496,7 @@ export class Handle<T extends string = string> {
 				s.d++;
 				w[this.k.drop!](this.p, st);
 				s.d--;
-				status(st, this.k.drop!);
+				status(st, `${this.k.name}[Symbol.dispose]`);
 			} catch (e) {
 				this.closed = false;
 				if (this.n === UNREGISTERED) this.evict();
@@ -708,12 +729,13 @@ export function putStr(dst: number, text: string): void {
  */
 export function putBytes(dst: number, data: Uint8Array | Bytes): void {
 	if (data instanceof Bytes) {
-		const read = bytesRead(data, lender, true);
-		if (bytesIsLent(data)) {
-			const l = read as Lent;
+		// This runtime's own buffer, or else a copy: of copied bytes, or of another library's
+		// buffer, which this one's memory may not hold, as another web instance's does not.
+		const read = bytesArg(data, lender, true);
+		if (read instanceof Lent) {
 			held.push(data);
-			addrPut(dst, l.ptr);
-			lenPut(dst + WORD, l.length);
+			addrPut(dst, read.ptr);
+			lenPut(dst + WORD, read.length);
 			lenPut(dst + 2 * WORD, 0);
 			return;
 		}
@@ -734,8 +756,9 @@ export function putBytes(dst: number, data: Uint8Array | Bytes): void {
  * so nothing that throws after leaves the owner given.
  */
 export function shared(dst: number, data: Uint8Array | Bytes | undefined): void {
-	if (!(data instanceof Bytes) || !bytesIsLent(data)) return;
-	const l = bytesRead(data, lender, false) as Lent;
+	// Bytes the call holds are the buffers this runtime lent that [putBytes] viewed in place.
+	if (!(data instanceof Bytes) || !bytesIsLent(data) || held.lastIndexOf(data) < 0) return;
+	const l = bytesArg(data, lender, false) as Lent;
 	const m = top;
 	const view = alloc(3 * WORD, WORD);
 	addrPut(view, l.ptr);
@@ -1029,7 +1052,15 @@ export function socketPut(p: number, v: SocketAddr): void {
 /** Each value Rust holds or a call lends, by token, and what Rust's drop of it calls. */
 const tokens = new Map<number, unknown>();
 const drops = new Map<number, () => void>();
+/** The last token handed out. */
 let token = 0;
+
+// #region web token
+/** A new token. */
+function fresh(): number {
+	return ++token;
+}
+// #endregion web token
 
 // #region web hooks
 /** Tell Rust how many tokens JavaScript holds, once that changes: the module has no other thread to call them. */
@@ -1041,7 +1072,7 @@ function pends(_pending: boolean): void {}
 
 /** A token for `value`, which Rust frees through `free`, calling `drop` then. */
 export function give(value: unknown, drop?: () => void): number {
-	const t = ++token;
+	const t = fresh();
 	tokens.set(t, value);
 	relayed();
 	if (drop) drops.set(t, drop);
@@ -1058,7 +1089,7 @@ export function callbackPut(p: number, vtable: Addr, value: { close?(): void }):
 
 /** A token for `value`, forgotten once the running call returns. */
 export function lend(value: unknown): number {
-	const t = ++token;
+	const t = fresh();
 	tokens.set(t, value);
 	relayed();
 	lent.push(t);
@@ -1071,7 +1102,7 @@ export function find<T>(t: number): T {
 }
 
 /** The table index of each C function the runtime's values take, as `fns` gives them. */
-export const fn: { wake: Addr; wakerDrop: Addr; free: Addr; poll: Addr; read: Addr; seek: Addr } = { wake: NULL, wakerDrop: NULL, free: NULL, poll: NULL, read: NULL, seek: NULL };
+export const fn: { wake: Addr; wakerDrop: Addr; free: Addr; poll: Addr; read: Addr; seek: Addr; valuePoll: Addr } = { wake: NULL, wakerDrop: NULL, free: NULL, poll: NULL, read: NULL, seek: NULL, valuePoll: NULL };
 
 /**
  * Run `f`, which JavaScript does for Rust inside a call, aborting the module on what it
@@ -1092,10 +1123,18 @@ export function out<T>(what: string, f: () => T): T {
 	}
 }
 
-/** What `e` says, with its stack: V8's begins with its message, which SpiderMonkey's lacks. */
+/**
+ * What `e` says, with its stack: V8's begins with its message, which SpiderMonkey's lacks.
+ * It never throws, so [out] always aborts: a stack `Error.prepareStackTrace` made no string,
+ * or a value no string shows, says so instead.
+ */
 function thrown(e: unknown): string {
-	if (!(e instanceof Error) || e.stack === undefined) return String(e);
-	return e.stack.startsWith(String(e)) ? e.stack : `${e}\n${e.stack}`;
+	try {
+		if (!(e instanceof Error) || typeof e.stack !== "string") return String(e);
+		return e.stack.startsWith(String(e)) ? e.stack : `${e}\n${e.stack}`;
+	} catch {
+		return "what no string shows";
+	}
 }
 
 /** Write a waker of `t`'s wakes at `dst`. */
@@ -1110,7 +1149,7 @@ const wakes = new Map<number, () => void>();
 
 /** Write at `dst` a waker Rust holds until it drops it, calling `wake` on a microtask. */
 export function wakerOf(dst: number, wake: () => void): void {
-	const t = ++token;
+	const t = fresh();
 	wakes.set(t, wake);
 	drops.set(t, () => wakes.delete(t));
 	putWaker(dst, t);
@@ -1153,16 +1192,40 @@ const wakers = new FinalizationRegistry<[Addr, Addr]>(([drop, data]) => {
 	s.d--;
 });
 
-/** A future JavaScript gave Rust: its promise's outcome, and the waker of Rust's last poll. */
-type Foreign = { given: boolean; done: boolean; failed: unknown; wake: Addr; drop: Addr; data: Addr; call?: Call<unknown> };
+/**
+ * A future JavaScript gave Rust: its promise's outcome, and the waker of Rust's last poll. One
+ * of a payload keeps what its promise settled to, which Rust hands back as its payload; one of
+ * a value keeps what its promise resolved to, which Rust's ready poll lends `set` the slot of.
+ */
+type Foreign = {
+	given: boolean;
+	done: boolean;
+	failed: unknown;
+	wake: Addr;
+	drop: Addr;
+	data: Addr;
+	call?: Call<unknown>;
+	payload: boolean;
+	rejected: boolean;
+	settled: unknown;
+	set: ((slot: Addr, value: unknown) => void) | undefined;
+};
 
-/** Subscribe to a future before validating handles or transferring any value to Rust. */
-export function futurePrepare(promise: Promise<unknown>): Foreign {
-	const f: Foreign = { given: false, done: false, failed: undefined, wake: NULL, drop: NULL, data: NULL };
+/**
+ * Subscribe to a future before validating handles or transferring any value to Rust: of a
+ * payload if `payload`, whose value or rejection Rust hands back, or else of nothing, or of a
+ * value `set` sets in the slot of Rust's ready poll, whose rejection aborts.
+ */
+export function futurePrepare(
+	promise: Promise<unknown>,
+	payload = false,
+	set?: (slot: Addr, value: unknown) => void,
+): Foreign {
+	const f: Foreign = { given: false, done: false, failed: undefined, wake: NULL, drop: NULL, data: NULL, payload, rejected: false, settled: undefined, set };
 	if (calls.has(promise)) f.call = promise as Call<unknown>;
 	promise.then(
-		() => settle(f, undefined),
-		(e) => settle(f, e ?? new Error("a future given to Rust rejected")),
+		(v) => settle(f, false, v),
+		(e) => settle(f, true, e),
 	);
 	return f;
 }
@@ -1176,7 +1239,7 @@ export function futurePut(dst: number, f: Foreign): void {
 		release(f);
 		f.call?.cancel();
 	});
-	addrPut(dst, fn.poll);
+	addrPut(dst, f.set === undefined ? fn.poll : fn.valuePoll);
 	addrPut(dst + WORD, fn.free);
 	lenPut(dst + 2 * WORD, t);
 }
@@ -1186,9 +1249,42 @@ export function futureOf(dst: number, promise: Promise<unknown>): void {
 	futurePut(dst, futurePrepare(promise));
 }
 
-function settle(f: Foreign, failed: unknown): void {
+/**
+ * The value of the payload Rust handed back at `p`, which a future of a payload this runtime
+ * gave Rust produced, released here as Rust's drop would: it throws what its promise rejected
+ * with. Any other payload aborts, before its data is read.
+ */
+export function payloadGet(p: number): unknown {
+	const t = lenGet(p);
+	const f = tokens.get(t) as Foreign | undefined;
+	if (addrGet(p + 2 * WORD) !== fn.poll || f === undefined || !f.payload) {
+		return abort("a payload Rust handed back: no future of this runtime produced it");
+	}
+	tokens.delete(t);
+	relayed();
+	const drop = drops.get(t);
+	drops.delete(t);
+	drop?.();
+	if (f.rejected) throw f.settled;
+	return f.settled;
+}
+
+/** The `Call` of a future ready at its first poll, whose value `value` gives, or else which rejects with what it throws. */
+export function readyWith<T>(value: () => T): Call<T> {
+	try {
+		return ready(value());
+	} catch (e) {
+		return failed(e);
+	}
+}
+
+function settle(f: Foreign, rejected: boolean, outcome: unknown): void {
 	if (f.done) return;
-	if (failed !== undefined) {
+	if (f.payload || (f.set !== undefined && !rejected)) {
+		f.rejected = rejected;
+		f.settled = outcome;
+	} else if (rejected) {
+		const failed = outcome ?? new Error("a future given to Rust rejected");
 		if (f.given && !(failed instanceof Cancelled)) abort(`a future given to Rust: it rejected with ${failed}`);
 		f.failed = failed;
 	}
@@ -1229,6 +1325,21 @@ function readerError(err: number, e: unknown): false {
 	return false;
 }
 
+/** Poll `f` with the waker at `waker`, which it holds until it is done: whether it is. */
+function polled(f: Foreign, waker: number): boolean {
+	release(f);
+	if (f.done) {
+		s.d++;
+		w[`${space}_call`](addrGet(waker + WORD), addrGet(waker + 2 * WORD));
+		s.d--;
+		return true;
+	}
+	f.wake = addrGet(waker);
+	f.drop = addrGet(waker + WORD);
+	f.data = addrGet(waker + 2 * WORD);
+	return false;
+}
+
 /** The functions the module imports from `rust2`: the C functions of what JavaScript implements. */
 function rust2(extra: Record<string, (...args: number[]) => unknown>): Record<string, unknown> {
 	return {
@@ -1251,19 +1362,24 @@ function rust2(extra: Record<string, (...args: number[]) => unknown>): Record<st
 			});
 		},
 		rust2_future_poll(t: number, waker: number): number {
+			return out("a future's poll", () => (polled(find<Foreign>(t), waker) ? 1 : 0));
+		},
+		// A future of a value's: once ready, it sets what its promise resolved to in `slot`.
+		rust2_value_poll(t: number, waker: number, slot: Addr): number {
 			return out("a future's poll", () => {
 				const f = find<Foreign>(t);
-				release(f);
-				if (f.done) {
-					s.d++;
-					w[`${space}_call`](addrGet(waker + WORD), addrGet(waker + 2 * WORD));
-					s.d--;
-					return 1;
+				if (!polled(f, waker)) return 0;
+				// One that ended with no value aborts, as JSI's does: cancelled, or rejected
+				// before Rust took it.
+				if (f.failed !== undefined) {
+					abort(
+						f.failed instanceof Cancelled
+							? "a future of a value given to Rust: it was cancelled, so it has no value"
+							: `a future given to Rust: it rejected with ${f.failed}`,
+					);
 				}
-				f.wake = addrGet(waker);
-				f.drop = addrGet(waker + WORD);
-				f.data = addrGet(waker + 2 * WORD);
-				return 0;
+				f.set!(slot, f.settled);
+				return 1;
 			});
 		},
 		rust2_reader_read(t: number, buf: Addr, len: number, n: number, err: number): number {
@@ -1396,7 +1512,7 @@ export function pending<T>(f: number, poll: (f: number, waker: number) => [boole
 	p.promise = promise;
 	calls.set(promise, p as Pending<unknown>);
 	if (calls.size === 1) pends(true);
-	p.t = ++token;
+	p.t = fresh();
 	wakes.set(p.t, p.wake);
 	p.step();
 	return promise;
@@ -1521,6 +1637,7 @@ export type Glue = {
 	readonly stdAbi: number;
 	readonly target: number;
 	readonly imports: Record<string, (...args: never[]) => unknown>;
+	readonly holders: Readonly<Record<string, string>>;
 };
 
 /**
@@ -1576,6 +1693,7 @@ async function instantiate(source: Source, glue: Glue): Promise<void> {
 	bytes = new Uint8Array(0);
 	prefix = glue.prefix;
 	space = glue.space;
+	holders = glue.holders;
 	exports._initialize?.();
 	if (exports[`${prefix}_contract`]() !== BigInt.asIntN(64, glue.contract)) {
 		throw new Error(`${glue.file} and the module are from different builds`);
@@ -1590,7 +1708,7 @@ async function instantiate(source: Source, glue: Glue): Promise<void> {
 	base = exports[`${space}_alloc`](STACK, 16);
 	const p = exports[`${space}_fns`]();
 	const d = dv();
-	const names = ["wake", "wakerDrop", "free", "poll", "read", "seek"] as const;
+	const names = ["wake", "wakerDrop", "free", "poll", "read", "seek", "valuePoll"] as const;
 	names.forEach((name, i) => {
 		fn[name] = d.getUint32(p + 4 * i, true);
 	});

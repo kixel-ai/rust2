@@ -43,10 +43,6 @@ jobs:
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: nix develop --command bash -c 'just ffi check && just ffi test'
 
-      - name: Go
-        if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
-        run: nix develop --command bash -c 'just go check && just go test'
-
       - name: TypeScript
         if: ${{ !cancelled() && steps.toolchain.outcome == 'success' }}
         run: nix develop --command bash -c 'just ts check && just ts moq && just ts test'

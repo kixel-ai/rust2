@@ -581,6 +581,61 @@ type pollable_ struct {
 	// Whether a poll ran it, whether it returned, and whether the latest poll's waker is held.
 	started, done, held bool
 	waker               cWaker
+	// For one PayloadPollable_ made, its outcome_, which its payload holds once done.
+	outcome any
+	// For one SlotPollable_ made, what sets its result in the slot a ready poll was lent.
+	deliver func(slot unsafe.Pointer)
+}
+
+// SlotPollable_ is run as a future Rust polls, as Pollable_ makes it, whose ready poll hands
+// its result and error to set, with the slot that poll was lent, which sets it there. A
+// panic in run ends the program, as nothing awaits the poll to raise it in. For the
+// generated packages: use none of it.
+func SlotPollable_[T any](parent context.Context, run func(context.Context) (T, error), set func(unsafe.Pointer, T, error)) io.Closer {
+	var value T
+	var err error
+	p := Pollable_(parent, func(ctx context.Context) {
+		value, err = run(ctx)
+	}).(*pollable_)
+	p.deliver = func(slot unsafe.Pointer) {
+		set(slot, value, err)
+	}
+	return p
+}
+
+// PayloadPollable_ is run as a future Rust polls, as Pollable_ makes it, whose payload is
+// its result, or the panic that took its place, which PayloadOut_ raises again where Rust
+// hands it back. For the generated packages: use none of it.
+func PayloadPollable_[T any](parent context.Context, run func(context.Context) T) io.Closer {
+	outcome := &outcome_[T]{}
+	p := Pollable_(parent, func(ctx context.Context) {
+		defer func() {
+			// Nil only for runtime.Goexit, which never finishes the future, as before.
+			if r := recover(); r != nil {
+				outcome.panicked, outcome.panic = true, r
+			}
+		}()
+		outcome.value = run(ctx)
+	}).(*pollable_)
+	p.outcome = outcome
+	return p
+}
+
+// outcome_ is what a Go function Rust polls as a future of a payload produced: its value, or
+// the panic that took its place. Its poll's mutex orders the goroutine's write before the
+// poll that reads it.
+type outcome_[T any] struct {
+	value    T
+	panicked bool
+	panic    any
+}
+
+// result is its value, or its panic raised again.
+func (o *outcome_[T]) result() T {
+	if o.panicked {
+		panic(o.panic)
+	}
+	return o.value
 }
 
 func (p *pollable_) poll(waker cWaker) bool {

@@ -13,10 +13,14 @@ export interface Shown {
 
 export function fmt$fmt_Display(self: Shown, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const part = rs.panicking();
-	const line: rs.String = rs.fmtFormat(["shown ", (f: rs.Formatter) => rs.fmtBool(part, f), "\n"]);
-	rs.localKeyWithBorrowMut(NOTE, (note: rs.String): undefined => {
-		rs.stringPushStr(note, line.v);
-	}, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/std/src/thread/local.rs", line: 721, col: 38 });
+	const args3 = [(f: rs.Formatter) => rs.fmtBool(part, f)];
+	const _4: rs.String = rs.fmtFormat(["shown ", args3[0], "\n"]);
+	const line: rs.String = _4;
+	const _15: (a0: rs.String) => undefined = (note: rs.String): undefined => {
+		const _3: string = line.v;
+		rs.stringPushStr(note, _3);
+	};
+	rs.localKeyWithBorrowMut(NOTE, _15, { file: "/rustc/3ef0c22cdb86ac42dc6b8f0f1ec36857daa6f2a1/library/std/src/thread/local.rs", line: 721, col: 38 });
 	if (!self.again) {
 		return rs.fmtWriteStr(f, "shown");
 	}

@@ -30,7 +30,7 @@ import (
 	"moq/tokio"
 	"moq/url"
 
-	"rust2.kixel.ai/std"
+	"rust2.kixel.ai/std/v2"
 )
 
 var failures = 0

@@ -13,58 +13,79 @@ export function script(data: rs.ByteSlice, out: rs.String): void {
 	const _5: [rs.OneshotSender<Item.Item>, rs.OneshotReceiver<Item.Item>] = rs.oneshotChannel<Item.Item>(rs.drop);
 	const tx: rs.OneshotSender<Item.Item> = _5[0];
 	const rx: rs.OneshotReceiver<Item.Item> = _5[1];
-	const args15 = [(f: rs.Formatter) => rs.oneshotDebug(tx, f, "Sender"), (f: rs.Formatter) => rs.oneshotDebug(rx, f, "Receiver")];
-	note(rs.fmtFormat([args15[0], " ", args15[1]]));
-	const tx2: rs.Arc<rs.RefCell<rs.OneshotSender<Item.Item> | undefined>> = new rs.Arc(new rs.RefCell(tx));
-	const rx2: rs.Arc<rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined>> = new rs.Arc(new rs.RefCell(rx));
+	const _14: rs.Fmt = (f: rs.Formatter) => rs.oneshotDebug(tx, f, "Sender");
+	const args15 = [_14, (f: rs.Formatter) => rs.oneshotDebug(rx, f, "Receiver")];
+	const _8: rs.String = rs.fmtFormat([args15[0], " ", args15[1]]);
+	const _7: rs.String = _8;
+	note(_7);
+	const _20: rs.OneshotSender<Item.Item> | undefined = tx;
+	const _19: rs.RefCell<rs.OneshotSender<Item.Item> | undefined> = new rs.RefCell(_20);
+	const tx2: rs.Arc<rs.RefCell<rs.OneshotSender<Item.Item> | undefined>> = new rs.Arc(_19);
+	const _23: rs.OneshotReceiver<Item.Item> | undefined = rx;
+	const _22: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = new rs.RefCell(_23);
+	const rx2: rs.Arc<rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined>> = new rs.Arc(_22);
 	const exec: Executor.Executor = Executor.default$Default();
-	const iter: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(data, 2);
+	const _26: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(data, 2);
+	const iter: rs.Iter<rs.ByteSlice> = _26;
 	while (true) {
 		const _28: rs.ByteSlice | rs.Done = iter.next();
 		if (_28 === rs.DONE) {
 			break;
 		}
 		rs.idx(_28, 0);
-		const _34: [rs.u8, rs.u8] = [_28.data[_28.start], option_unwrapOr$1fr498u(rs.byteSliceGet(_28, 1), 0)];
-		const op: rs.u8 = _34[0];
+		const _35: rs.u8 = _28.data[_28.start + 0];
+		const _41: rs.u8 | undefined = rs.byteSliceGet(_28, 1);
+		const _40: rs.u8 | undefined = _41;
+		const _34: [rs.u8, rs.u8] = [_35, option_unwrapOr$1fr498u(_40, 0)];
+		const op: rs.u8 = _35;
 		const arg: rs.u8 = _34[1];
 		const _43: rs.u8 = rs.u8Rem(op, 11);
 		if (_43 === 0) {
-			const _48: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rs.refCellBorrowMut(rx2.value);
+			const _49: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rx2.value;
+			const _48: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rs.refCellBorrowMut(_49);
 			const taken6 = _48.value;
 			_48.value = undefined;
 			const _45: rs.OneshotReceiver<Item.Item> | undefined = taken6;
 			if (_45 !== undefined) {
-				const _57: rs.Future<rs.String> = new scriptFuture$closure0(_45, rs.arcClone(rx2));
+				const r: rs.OneshotReceiver<Item.Item> = _45;
+				const _57: rs.Future<rs.String> = new scriptFuture$closure0(r, rs.arcClone(rx2));
 				Executor.spawn$oneshot_script_closure0(exec, _57);
 				rs.refMutRelease(_48);
 			} else {
 				rs.refMutRelease(_48);
 			}
 		} else if (_43 === 1) {
-			const _61: rs.RefCell<rs.OneshotSender<Item.Item> | undefined> = rs.refCellBorrowMut(tx2.value);
+			const _62: rs.RefCell<rs.OneshotSender<Item.Item> | undefined> = tx2.value;
+			const _61: rs.RefCell<rs.OneshotSender<Item.Item> | undefined> = rs.refCellBorrowMut(_62);
 			const taken5 = _61.value;
 			_61.value = undefined;
 			const _58: rs.OneshotSender<Item.Item> | undefined = taken5;
 			if (_58 !== undefined) {
-				const _70: rs.Future<rs.String> = new scriptFuture$closure1(arg, _58, rs.arcClone(tx2));
+				const t: rs.OneshotSender<Item.Item> = _58;
+				const _70: rs.Future<rs.String> = new scriptFuture$closure1(arg, t, rs.arcClone(tx2));
 				Executor.spawn$oneshot_script_closure1(exec, _70);
 				rs.refMutRelease(_61);
 			} else {
 				rs.refMutRelease(_61);
 			}
 		} else if (_43 === 2) {
-			const _74: rs.RefCell<rs.OneshotSender<Item.Item> | undefined> = rs.refCellBorrowMut(tx2.value);
+			const _75: rs.RefCell<rs.OneshotSender<Item.Item> | undefined> = tx2.value;
+			const _74: rs.RefCell<rs.OneshotSender<Item.Item> | undefined> = rs.refCellBorrowMut(_75);
 			const taken4 = _74.value;
 			_74.value = undefined;
 			const _71: rs.OneshotSender<Item.Item> | undefined = taken4;
 			if (_71 !== undefined) {
-				const _79: rs.Result<undefined, Item.Item> = rs.oneshotSend(_71, new Item.Item(arg));
+				const t2: rs.OneshotSender<Item.Item> = _71;
+				const _79: rs.Result<undefined, Item.Item> = rs.oneshotSend(t2, new Item.Item(arg));
 				if (_79.ok) {
-					note(rs.stringFrom("sent"));
+					const _82: rs.String = rs.stringFrom("sent");
+					note(_82);
 				} else {
 					const v: Item.Item = _79.error;
-					note(rs.fmtFormat(["send back ", (f: rs.Formatter) => Item.fmt$fmt_Display(v, f)]));
+					const args20 = [(f: rs.Formatter) => Item.fmt$fmt_Display(v, f)];
+					const _86: rs.String = rs.fmtFormat(["send back ", args20[0]]);
+					const _85: rs.String = _86;
+					note(_85);
 					v[Symbol.dispose]();
 				}
 				rs.refMutRelease(_74);
@@ -72,25 +93,33 @@ export function script(data: rs.ByteSlice, out: rs.String): void {
 				rs.refMutRelease(_74);
 			}
 		} else if (_43 === 3) {
-			const _97: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rs.refCellBorrowMut(rx2.value);
+			const _98: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rx2.value;
+			const _97: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rs.refCellBorrowMut(_98);
 			const _94: rs.OneshotReceiver<Item.Item> | undefined = _97.value;
 			if (_94 !== undefined) {
 				const _102: rs.Result<Item.Item, oneshot_error_TryRecvError.TryRecvError> = rs.oneshotTryRecv(_94, "Empty" as oneshot_error_TryRecvError.TryRecvError, "Closed" as oneshot_error_TryRecvError.TryRecvError);
 				if (_102.ok) {
 					const v2: Item.Item = _102.value;
-					note(rs.fmtFormat(["try_recv ", (f: rs.Formatter) => Item.fmt$fmt_Display(v2, f)]));
+					const args19 = [(f: rs.Formatter) => Item.fmt$fmt_Display(v2, f)];
+					const _106: rs.String = rs.fmtFormat(["try_recv ", args19[0]]);
+					const _105: rs.String = _106;
+					note(_105);
 					v2[Symbol.dispose]();
 				} else {
 					const e: oneshot_error_TryRecvError.TryRecvError = _102.error;
-					const args18 = [(f: rs.Formatter) => oneshot_error_TryRecvError.fmt$fmt_Display(e, f), (f: rs.Formatter) => oneshot_error_TryRecvError.fmt$fmt_Debug(e, f)];
-					note(rs.fmtFormat(["try_recv ", args18[0], " ", args18[1]]));
+					const _121: rs.Fmt = (f: rs.Formatter) => oneshot_error_TryRecvError.fmt$fmt_Display(e, f);
+					const args18 = [_121, (f: rs.Formatter) => oneshot_error_TryRecvError.fmt$fmt_Debug(e, f)];
+					const _116: rs.String = rs.fmtFormat(["try_recv ", args18[0], " ", args18[1]]);
+					const _115: rs.String = _116;
+					note(_115);
 				}
 				rs.refMutRelease(_97);
 			} else {
 				rs.refMutRelease(_97);
 			}
 		} else if (_43 === 4) {
-			const _128: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rs.refCellBorrowMut(rx2.value);
+			const _129: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rx2.value;
+			const _128: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rs.refCellBorrowMut(_129);
 			const _125: rs.OneshotReceiver<Item.Item> | undefined = _128.value;
 			if (_125 !== undefined) {
 				rs.oneshotClose(_125);
@@ -99,59 +128,81 @@ export function script(data: rs.ByteSlice, out: rs.String): void {
 				rs.refMutRelease(_128);
 			}
 		} else if (_43 === 5) {
-			note(rs.stringFrom("drop sender"));
-			const _141: rs.RefCell<rs.OneshotSender<Item.Item> | undefined> = rs.refCellBorrowMut(tx2.value);
+			const _135: rs.String = rs.stringFrom("drop sender");
+			note(_135);
+			const _142: rs.RefCell<rs.OneshotSender<Item.Item> | undefined> = tx2.value;
+			const _141: rs.RefCell<rs.OneshotSender<Item.Item> | undefined> = rs.refCellBorrowMut(_142);
 			const taken3 = _141.value;
 			_141.value = undefined;
-			rs.drop(taken3);
+			const _138: rs.OneshotSender<Item.Item> | undefined = taken3;
+			rs.drop(_138);
 			rs.refMutRelease(_141);
 		} else if (_43 === 6) {
-			note(rs.stringFrom("drop receiver"));
-			const _151: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rs.refCellBorrowMut(rx2.value);
+			const _145: rs.String = rs.stringFrom("drop receiver");
+			note(_145);
+			const _152: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rx2.value;
+			const _151: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rs.refCellBorrowMut(_152);
 			const taken2 = _151.value;
 			_151.value = undefined;
-			rs.drop(taken2);
+			const _148: rs.OneshotReceiver<Item.Item> | undefined = taken2;
+			rs.drop(_148);
 			rs.refMutRelease(_151);
 		} else if (_43 === 7) {
 			Executor.cancel(exec, arg);
 		} else if (_43 === 8) {
 			Executor.run(exec);
 		} else if (_43 === 9) {
-			const _159: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rs.refCellBorrow(rx2.value);
-			const _156: rs.OneshotReceiver<Item.Item> | undefined = _159.value;
+			const _160: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rx2.value;
+			const _159: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rs.refCellBorrow(_160);
+			const _157: rs.OneshotReceiver<Item.Item> | undefined = _159.value;
+			const _156: rs.OneshotReceiver<Item.Item> | undefined = _157;
 			if (_156 !== undefined) {
 				const r2: rs.OneshotReceiver<Item.Item> = _156;
 				const _170: boolean = rs.oneshotIsEmpty(r2);
 				const _172: boolean = rs.oneshotIsTerminated(r2);
-				const args16 = [(f: rs.Formatter) => rs.fmtBool(_170, f), (f: rs.Formatter) => rs.fmtBool(_172, f), (f: rs.Formatter) => rs.oneshotDebug(r2, f, "Receiver")];
-				note(rs.fmtFormat(["rx empty ", args16[0], " terminated ", args16[1], " ", args16[2]]));
+				const _175: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_170, f);
+				const _176: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_172, f);
+				const args16 = [_175, _176, (f: rs.Formatter) => rs.oneshotDebug(r2, f, "Receiver")];
+				const _166: rs.String = rs.fmtFormat(["rx empty ", args16[0], " terminated ", args16[1], " ", args16[2]]);
+				const _165: rs.String = _166;
+				note(_165);
 				rs.refRelease(_159);
 			} else {
 				rs.refRelease(_159);
 			}
-			const _183: rs.RefCell<rs.OneshotSender<Item.Item> | undefined> = rs.refCellBorrow(tx2.value);
-			const _180: rs.OneshotSender<Item.Item> | undefined = _183.value;
+			const _184: rs.RefCell<rs.OneshotSender<Item.Item> | undefined> = tx2.value;
+			const _183: rs.RefCell<rs.OneshotSender<Item.Item> | undefined> = rs.refCellBorrow(_184);
+			const _181: rs.OneshotSender<Item.Item> | undefined = _183.value;
+			const _180: rs.OneshotSender<Item.Item> | undefined = _181;
 			if (_180 !== undefined) {
 				const t3: rs.OneshotSender<Item.Item> = _180;
 				const _194: boolean = rs.oneshotIsClosed(t3);
-				const args17 = [(f: rs.Formatter) => rs.fmtBool(_194, f), (f: rs.Formatter) => rs.oneshotDebug(t3, f, "Sender")];
-				note(rs.fmtFormat(["tx closed ", args17[0], " ", args17[1]]));
+				const _197: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_194, f);
+				const args17 = [_197, (f: rs.Formatter) => rs.oneshotDebug(t3, f, "Sender")];
+				const _190: rs.String = rs.fmtFormat(["tx closed ", args17[0], " ", args17[1]]);
+				const _189: rs.String = _190;
+				note(_189);
 				rs.refRelease(_183);
 			} else {
 				rs.refRelease(_183);
 			}
 		} else {
-			const _205: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rs.refCellBorrow(rx2.value);
-			const done: boolean = isSomeAnd$1jrr4l1(_205.value, (r4: rs.OneshotReceiver<Item.Item>): boolean => {
+			const _206: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rx2.value;
+			const _205: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rs.refCellBorrow(_206);
+			const _203: rs.OneshotReceiver<Item.Item> | undefined = _205.value;
+			const _202: rs.OneshotReceiver<Item.Item> | undefined = _203;
+			const done: boolean = isSomeAnd$1jrr4l1(_202, (r4: rs.OneshotReceiver<Item.Item>): boolean => {
 				return rs.oneshotIsTerminated(r4);
 			});
 			rs.refRelease(_205);
 			if (done) {
 				if (arg === 90) {
-					const _213: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rs.refCellBorrowMut(rx2.value);
+					const _214: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rx2.value;
+					const _213: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rs.refCellBorrowMut(_214);
 					const taken = _213.value;
 					_213.value = undefined;
-					const r3: rs.OneshotReceiver<Item.Item> = rs.optionExpect(taken, "live");
+					const _210: rs.OneshotReceiver<Item.Item> | undefined = taken;
+					const r3: rs.OneshotReceiver<Item.Item> = rs.optionExpect(_210, "live");
 					rs.refMutRelease(_213);
 					Executor.spawn$oneshot_script_closure3(exec, new scriptFuture$closure3(r3));
 					Executor.run(exec);
@@ -160,23 +211,34 @@ export function script(data: rs.ByteSlice, out: rs.String): void {
 		}
 		const woken: rs.String = Executor.woken(exec);
 		if (!(woken.len === 0)) {
-			note(rs.fmtFormat(["woke ", (f: rs.Formatter) => rs.fmtPad(f, woken.v)]));
+			const args21 = [(f: rs.Formatter) => rs.fmtPad(f, woken.v)];
+			const _228: rs.String = rs.fmtFormat(["woke ", args21[0]]);
+			const _227: rs.String = _228;
+			note(_227);
 		}
 	}
-	note(rs.stringFrom("end"));
+	const _237: rs.String = rs.stringFrom("end");
+	note(_237);
 	Executor.clear(exec);
-	const _245: rs.RefCell<rs.OneshotSender<Item.Item> | undefined> = rs.refCellBorrowMut(tx2.value);
+	const _246: rs.RefCell<rs.OneshotSender<Item.Item> | undefined> = tx2.value;
+	const _245: rs.RefCell<rs.OneshotSender<Item.Item> | undefined> = rs.refCellBorrowMut(_246);
 	const taken7 = _245.value;
 	_245.value = undefined;
-	rs.drop(taken7);
+	const _242: rs.OneshotSender<Item.Item> | undefined = taken7;
+	rs.drop(_242);
 	rs.refMutRelease(_245);
-	const _252: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rs.refCellBorrowMut(rx2.value);
+	const _253: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rx2.value;
+	const _252: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rs.refCellBorrowMut(_253);
 	const taken8 = _252.value;
 	_252.value = undefined;
-	rs.drop(taken8);
+	const _249: rs.OneshotReceiver<Item.Item> | undefined = taken8;
+	rs.drop(_249);
 	rs.refMutRelease(_252);
-	note(rs.stringFrom("dropped"));
-	rs.stringPushStr(out, log_take().v);
+	const _256: rs.String = rs.stringFrom("dropped");
+	note(_256);
+	const _261: rs.String = log_take();
+	const _259: string = _261.v;
+	rs.stringPushStr(out, _259);
 	exec[Symbol.dispose]();
 	rx2[Symbol.dispose]();
 	tx2[Symbol.dispose]();
@@ -209,15 +271,19 @@ export class scriptFuture$closure0 {
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _6: rs.Poll<rs.Result<Item.Item, oneshot_error_RecvError.RecvError>> = rs.oneshotPoll(this.#awaitee, _2, { _0: undefined });
+		const _7: rs.Place<rs.OneshotReceiver<Item.Item>> = rs.place(() => this.#awaitee, (value) => this.#awaitee = value);
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<rs.Result<Item.Item, oneshot_error_RecvError.RecvError>> = rs.oneshotPoll(_7.v, _9, { _0: undefined });
 		if (_6 !== rs.Pending) {
 			const got: rs.Result<Item.Item, oneshot_error_RecvError.RecvError> = _6;
 			const _21: rs.Fmt = (f: rs.Formatter) => rs.fmtResult(got, f, (value: Item.Item, f: rs.Formatter) => Item.fmt$fmt_Debug(value, f), (value: oneshot_error_RecvError.RecvError, f: rs.Formatter) => oneshot_error_RecvError.fmt$fmt_Debug(value, f));
 			const arg = this.#r;
 			const args3 = [_21, (f: rs.Formatter) => rs.oneshotDebug(arg, f, "Receiver")];
-			const line: rs.String = rs.fmtFormat(["recv ", args3[0], " ", args3[1]]);
+			const _15: rs.String = rs.fmtFormat(["recv ", args3[0], " ", args3[1]]);
+			const line: rs.String = _15;
 			const _25: rs.OneshotReceiver<Item.Item> | undefined = this.#r;
-			const _29: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rs.refCellBorrowMut(this.#slot.value);
+			const _30: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = this.#slot.value;
+			const _29: rs.RefCell<rs.OneshotReceiver<Item.Item> | undefined> = rs.refCellBorrowMut(_30);
 			rs.drop(_29.value);
 			_29.value = _25;
 			rs.refMutRelease(_29);
@@ -264,24 +330,33 @@ export class scriptFuture$closure1 {
 			b1: {
 				if (this.#state === 0) {
 					if ((this.#arg & 1) === 0) {
-						this.#awaitee = rs.oneshotClosed(this.#t);
+						const _6: rs.Future<undefined> = rs.oneshotClosed(this.#t);
+						this.#awaitee = _6;
 						break b1;
 					}
-					this.#awaitee = new rs.PollFn((cx: rs.Context): rs.Poll<undefined> => {
+					const _18: (a0: rs.Context) => rs.Poll<undefined> = (cx: rs.Context): rs.Poll<undefined> => {
 						return rs.oneshotPollClosed(this.#t, cx);
-					});
+					};
+					const _17: rs.Future<undefined> = new rs.PollFn(_18);
+					this.#awaitee = _17;
 				} else if (this.#state === 1) {
 					rs.asyncFnResumed();
 				} else if (this.#state === 3) {
 					break b1;
 				}
-				if (this.#awaitee.poll(_2) !== rs.Pending) {
+				const _21: rs.Future<undefined> = this.#awaitee;
+				const _23: rs.Context = _2;
+				const _20: rs.Poll<undefined> = _21.poll(_23);
+				if (_20 !== rs.Pending) {
 					break b0;
 				}
 				this.#state = 4;
 				return rs.Pending;
 			}
-			if (this.#awaitee.poll(_2) !== rs.Pending) {
+			const _9: rs.Future<undefined> = this.#awaitee;
+			const _11: rs.Context = _2;
+			const _8: rs.Poll<undefined> = _9.poll(_11);
+			if (_8 !== rs.Pending) {
 				rs.drop(this.#awaitee);
 			} else {
 				this.#state = 3;
@@ -289,9 +364,12 @@ export class scriptFuture$closure1 {
 			}
 		}
 		const part = rs.oneshotIsClosed(this.#t);
-		const line: rs.String = rs.fmtFormat(["closed ", (f: rs.Formatter) => rs.fmtBool(part, f)]);
+		const args3 = [(f: rs.Formatter) => rs.fmtBool(part, f)];
+		const _29: rs.String = rs.fmtFormat(["closed ", args3[0]]);
+		const line: rs.String = _29;
 		const _39: rs.OneshotSender<Item.Item> | undefined = this.#t;
-		const _43: rs.RefCell<rs.OneshotSender<Item.Item> | undefined> = rs.refCellBorrowMut(this.#slot.value);
+		const _44: rs.RefCell<rs.OneshotSender<Item.Item> | undefined> = this.#slot.value;
+		const _43: rs.RefCell<rs.OneshotSender<Item.Item> | undefined> = rs.refCellBorrowMut(_44);
 		rs.drop(_43.value);
 		_43.value = _39;
 		rs.refMutRelease(_43);
@@ -324,10 +402,13 @@ export class scriptFuture$closure3 {
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _10: rs.Poll<rs.Result<Item.Item, oneshot_error_RecvError.RecvError>> = rs.oneshotPoll(this.#awaitee, _2, { _0: undefined });
+		const _11: rs.Place<rs.OneshotReceiver<Item.Item>> = rs.place(() => this.#awaitee, (value) => this.#awaitee = value);
+		const _13: rs.Context = _2;
+		const _10: rs.Poll<rs.Result<Item.Item, oneshot_error_RecvError.RecvError>> = rs.oneshotPoll(_11.v, _13, { _0: undefined });
 		if (_10 !== rs.Pending) {
 			const _7: rs.Result<Item.Item, oneshot_error_RecvError.RecvError> = _10;
-			const _3: rs.String = rs.fmtFormat([(f: rs.Formatter) => rs.fmtResult(_7, f, (value: Item.Item, f: rs.Formatter) => Item.fmt$fmt_Debug(value, f), (value: oneshot_error_RecvError.RecvError, f: rs.Formatter) => oneshot_error_RecvError.fmt$fmt_Debug(value, f))]);
+			const args3 = [(f: rs.Formatter) => rs.fmtResult(_7, f, (value: Item.Item, f: rs.Formatter) => Item.fmt$fmt_Debug(value, f), (value: oneshot_error_RecvError.RecvError, f: rs.Formatter) => oneshot_error_RecvError.fmt$fmt_Debug(value, f))];
+			const _3: rs.String = rs.fmtFormat([args3[0]]);
 			drop$Result_log_Item_tokio_sync_oneshot_error_RecvError(_7);
 			const _23: rs.String = _3;
 			this.#r[Symbol.dispose]();

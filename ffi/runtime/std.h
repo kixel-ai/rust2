@@ -17,7 +17,7 @@ extern "C" {
 /** The number of rust2-std's ABI these types are: their layouts, and a buffer owner's
  * vtable's. An export's header refuses to compile beside another, and each library's
  * <prefix>_std_abi returns the one it was built with. */
-#define STD_ABI 1
+#define STD_ABI 2
 
 /** Bytes. Returned, an owned buffer to free once, through its owner's vtable or any rust2
  * library's <prefix>_buf_free, or pass back to Rust by value, ptr and len narrowed to any range of its bytes. Passed by value, one whose owner is

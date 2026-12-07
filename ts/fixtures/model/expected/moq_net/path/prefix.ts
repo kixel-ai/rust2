@@ -6,22 +6,31 @@ import * as Parts from "../../moq_net/path/parts.Parts.ts";
 
 export function beneath(path: string, prefix: string): boolean {
 	const path2: rs.Iter<string> = segments(path);
-	return rs.iterAll(segments(prefix), (segment: string): boolean => {
-		return rs.iterToOption(path2.next()) === segment;
-	});
+	const _5: rs.Iter<string> = segments(prefix);
+	const _6: (a0: string) => boolean = (segment: string): boolean => {
+		const _4: string | undefined = rs.iterToOption(path2.next());
+		return _4 === segment;
+	};
+	return rs.iterAll(_5, _6);
 }
 
 export function segments(path: string): rs.Iter<string> {
-	return rs.iterFilter(rs.iterFrom(parts(path), Parts.next$iter_Iterator, undefined, { back: (it: Parts.Parts) => rs.iterFromOption(Parts.nextBack$iter_DoubleEndedIterator(it)) }), (part: string): boolean => {
-		return !(part.length === 0);
+	const _2: Parts.Parts = parts(path);
+	return rs.iterFilter(rs.iterFrom(_2, Parts.next$iter_Iterator, undefined, { back: (it: Parts.Parts) => rs.iterFromOption(Parts.nextBack$iter_DoubleEndedIterator(it)) }), (part: string): boolean => {
+		const _4: string = part;
+		return !(_4.length === 0);
 	});
 }
 
 export function normalize(path: string): rs.StrCow {
-	if (!rs.iterAll(rs.iterFrom(parts(path), Parts.next$iter_Iterator, undefined, { back: (it: Parts.Parts) => rs.iterFromOption(Parts.nextBack$iter_DoubleEndedIterator(it)) }), (part: string): boolean => {
+	const _4: Parts.Parts = parts(path);
+	if (!rs.iterAll(rs.iterFrom(_4, Parts.next$iter_Iterator, undefined, { back: (it: Parts.Parts) => rs.iterFromOption(Parts.nextBack$iter_DoubleEndedIterator(it)) }), (part: string): boolean => {
 		return !(part.length === 0);
 	})) {
-		return rs.strsJoin(rs.iterToVec(segments(path), "next", 8).items, "/");
+		const _9: rs.Iter<string> = segments(path);
+		const _8: rs.Vec<string> = rs.iterToVec(_9, "next", 8);
+		const _6: rs.Slice<string> = rs.sliceFrom(_8.items);
+		return rs.strsJoin(rs.sliceItems(_6), "/");
 	}
 	return new rs.Borrowed(path);
 }

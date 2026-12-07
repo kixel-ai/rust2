@@ -26,21 +26,25 @@ export function poll$Future(self: Yields, cx: rs.Context): rs.Poll<rs.u8> {
 	_5._1 = undefined;
 	const _3: rs.Waker | undefined = taken;
 	if (_3 !== undefined) {
-		_3.wake();
+		const held: rs.Waker = _3;
+		held.wake();
 	}
 	if (!(self._0 === 0)) {
 		const _14: Yields = self;
 		_14._0 = rs.u8Sub(_14._0, 1);
 		const _18: rs.u8 = rs.u8Rem(self._0, 3);
 		if (_18 === 0) {
-			cx.wakeByRef();
+			const _23: rs.Waker = cx;
+			_23.wakeByRef();
 		} else if (_18 === 1) {
-			const _25: rs.Waker | undefined = cx.clone();
+			const _27: rs.Waker = cx;
+			const _25: rs.Waker | undefined = _27.clone();
 			const _29: Yields = self;
 			rs.drop(_29._1);
 			_29._1 = _25;
 		} else {
-			const w: rs.Waker = cx.clone();
+			const _32: rs.Waker = cx;
+			const w: rs.Waker = _32.clone();
 			w.wakeByRef();
 			w[Symbol.dispose]();
 		}

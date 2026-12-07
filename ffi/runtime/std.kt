@@ -15,7 +15,7 @@ package rust2.std
  * reads the package on the class path rather than the one the binding compiled against.
  */
 @kotlin.jvm.JvmField
-val ABI: Int = 1
+val ABI: Int = 2
 
 /**
  * Marks what only rust2's generated bindings use: how a [Bytes] or a value of types.kt

@@ -16,7 +16,7 @@ import (
 
 	"api/api"
 
-	"rust2.kixel.ai/std"
+	"rust2.kixel.ai/std/v2"
 )
 
 // A failed check's message, after the function's name, and the status it names.
@@ -26,7 +26,7 @@ var statuses = []struct{ text, name string }{
 	{"a handle is borrowed exclusively", "exclusive"},
 	{"a handle is already borrowed", "borrowed"},
 	{"a handle is borrowed on another thread", "thread"},
-	{"a handle lent from another outlived it", "outlived"},
+	{"a handle lent from another is invalid", "outlived"},
 	{"a value that is not Send is used on another thread", "not_send"},
 }
 

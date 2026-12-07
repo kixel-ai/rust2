@@ -9129,8 +9129,8 @@ fun clockInterval(period: rust2.std.Duration): moq.ClockInterval
 @kotlin.jvm.JvmName("clockIntervalAt-kotlin") fun clockIntervalAt(start: moq.ClockInstant, period: rust2.std.Duration): moq.ClockInterval
 suspend fun clockSleep(duration: rust2.std.Duration)
 @kotlin.jvm.JvmName("clockSleepUntil-kotlin") suspend fun clockSleepUntil(at: moq.ClockInstant)
-@kotlin.jvm.Throws(ClockElapsedException::class) suspend fun clockTimeout(duration: rust2.std.Duration, future: suspend () -> kotlin.Unit)
-@kotlin.jvm.JvmName("clockTimeoutAt-kotlin") @kotlin.jvm.Throws(ClockElapsedException::class) suspend fun clockTimeoutAt(deadline: moq.ClockInstant, future: suspend () -> kotlin.Unit)
+@kotlin.jvm.Throws(ClockElapsedException::class) suspend fun <T> clockTimeout(duration: rust2.std.Duration, future: suspend () -> T): T
+@kotlin.jvm.JvmName("clockTimeoutAt-kotlin") @kotlin.jvm.Throws(ClockElapsedException::class) suspend fun <T> clockTimeoutAt(deadline: moq.ClockInstant, future: suspend () -> T): T
 fun pathEscape(content: kotlin.String): kotlin.String
 fun pathUnescape(segment: kotlin.String): kotlin.String
 val SERVERDEFAULTTIMEOUT: rust2.std.Duration

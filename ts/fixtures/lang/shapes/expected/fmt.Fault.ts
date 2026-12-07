@@ -9,12 +9,16 @@ export function fmt$fmt_Debug(self: Fault, f: rs.Formatter): rs.Result<undefined
 		return rs.fmtWriteStr(f, "Short");
 	}
 	if (self.tag === "Code") {
-		return rs.fmtDebugFields(f, "Code", [(f: rs.Formatter) => rs.u16Debug(self._0, f)]);
+		const _7: rs.Fmt = (f: rs.Formatter) => rs.u16Debug(self._0, f);
+		return rs.fmtDebugFields(f, "Code", [_7]);
 	}
 	if (self.tag === "TooLarge") {
-		return rs.fmtDebugFields(f, "TooLarge size max", [(f: rs.Formatter) => rs.usizeDebug(self.size, f), (f: rs.Formatter) => rs.usizeDebug(self.max, f)]);
+		const _12: rs.Fmt = (f: rs.Formatter) => rs.usizeDebug(self.size, f);
+		const _13: rs.Fmt = (f: rs.Formatter) => rs.usizeDebug(self.max, f);
+		return rs.fmtDebugFields(f, "TooLarge size max", [_12, _13]);
 	}
-	return rs.fmtDebugFields(f, "At", [(f: rs.Formatter) => Pair.fmt$fmt_Debug(self._0, f)]);
+	const _17: rs.Fmt = (f: rs.Formatter) => Pair.fmt$fmt_Debug(self._0, f);
+	return rs.fmtDebugFields(f, "At", [_17]);
 }
 
 /**
@@ -33,7 +37,8 @@ export function fmt$fmt_Display(self: Fault, f: rs.Formatter): rs.Result<undefin
 	}
 	if (self.tag === "Code") {
 		const arg4 = self._0;
-		return rs.fmtWriteFmt(f, ["code=", rs.fmtSpec({ alternate: true, zero: true, width: 6 }, (f: rs.Formatter) => rs.u16LowerHex(arg4, f))]);
+		const args9 = [(f: rs.Formatter) => rs.u16LowerHex(arg4, f)];
+		return rs.fmtWriteFmt(f, ["code=", rs.fmtSpec({ alternate: true, zero: true, width: 6 }, args9[0])]);
 	}
 	if (self.tag === "TooLarge") {
 		const arg2 = self.size;
@@ -43,25 +48,37 @@ export function fmt$fmt_Display(self: Fault, f: rs.Formatter): rs.Result<undefin
 		return rs.fmtWriteFmt(f, [args8[0], " bytes exceeds the ", args8[1], " byte limit"]);
 	}
 	const arg = self._0;
-	return rs.fmtWriteFmt(f, ["at ", (f: rs.Formatter) => Pair.fmt$fmt_Debug(arg, f)]);
+	const args7 = [(f: rs.Formatter) => Pair.fmt$fmt_Debug(arg, f)];
+	return rs.fmtWriteFmt(f, ["at ", args7[0]]);
 }
 
 /** The fault `data` picks. */
 function new_(data: rs.ByteSlice): Fault {
 	const at: (a0: rs.usize) => rs.u8 = (i: rs.usize): rs.u8 => {
-		return option_unwrapOr$1fr498u(rs.byteSliceGet(data, i), 0);
+		const _44: rs.u8 | undefined = rs.byteSliceGet(data, i);
+		const _34: rs.u8 | undefined = _44;
+		return option_unwrapOr$1fr498u(_34, 0);
 	};
 	const _3: rs.u8 = rs.u8Rem(at(0), 4);
 	if (_3 === 0) {
 		return { tag: "Short" } as Fault;
 	}
 	if (_3 === 1) {
-		return { tag: "Code", _0: (at(1) << 8) | at(2) } as Fault;
+		const _10: rs.u8 = at(1);
+		const part = at(2);
+		return { tag: "Code", _0: (_10 << 8) | part } as Fault;
 	}
 	if (_3 === 2) {
-		return { tag: "TooLarge", size: ((((at(1) as rs.usize) << 24) >>> 0) | at(2) as rs.usize) >>> 0, max: at(3) as rs.usize } as Fault;
+		const _19: rs.u8 = at(1);
+		const _17: rs.usize = ((_19 as rs.usize) << 24) >>> 0;
+		const _25: rs.u8 = at(2);
+		const _16: rs.usize = (_17 | _25 as rs.usize) >>> 0;
+		const _29: rs.u8 = at(3);
+		return { tag: "TooLarge", size: _16, max: _29 as rs.usize } as Fault;
 	}
-	return { tag: "At", _0: { _0: at(1), _1: rs.i64Shl((at(2) << 24) >> 24 as rs.i64, 40) } } as Fault;
+	const _33: rs.u8 = at(1);
+	const _38: rs.i8 = (at(2) << 24) >> 24;
+	return { tag: "At", _0: { _0: _33, _1: rs.i64Shl(_38 as rs.i64, 40) } } as Fault;
 }
 
 export { new_ as new };

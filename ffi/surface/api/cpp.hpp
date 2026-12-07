@@ -893,6 +893,9 @@ namespace api {
 		::api::Mark mark;
 		::api::buf payload;
 	};
+	struct Needle_f32 {
+		float level;
+	};
 	class Score {
 		::api::buf debug() const;
 		static ::api::Score of(::std::uint64_t count);
@@ -1615,6 +1618,11 @@ namespace api {
 	};
 	struct clash_Change_Clear {
 	};
+	struct clash_Tank_TOutput {
+		::std::uint8_t _0;
+	};
+	struct clash_Tank_Empty {
+	};
 	struct clash_Shift_Up {
 		::std::uint8_t _0;
 	};
@@ -1800,6 +1808,10 @@ namespace api {
 	inline bool operator==(const ::api::clash_Change &a_2, const ::api::clash_Change &b_);
 	inline bool operator!=(const ::api::clash_Change &a_2, const ::api::clash_Change &b_);
 	inline ::api::buf clash_Change_debug(const ::api::clash_Change &self);
+	inline bool operator==(const ::api::clash_Tank &a_2, const ::api::clash_Tank &b_);
+	inline bool operator!=(const ::api::clash_Tank &a_2, const ::api::clash_Tank &b_);
+	inline ::api::buf clash_Tank_debug(const ::api::clash_Tank &self);
+	template <class F0> inline ::api::clash_Tank_awaited_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> clash_Tank_awaited(F0 future_);
 	inline bool operator==(const ::api::clash_Shift_ &a_2, const ::api::clash_Shift_ &b_);
 	inline bool operator!=(const ::api::clash_Shift_ &a_2, const ::api::clash_Shift_ &b_);
 	inline ::api::buf clash_Shift_debug(const ::api::clash_Shift_ &self);
@@ -1871,8 +1883,19 @@ namespace api {
 	template <class F0> inline ::api::after_future after(F0 first, ::std::uint32_t value);
 	template <class F0> inline ::api::awaited_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> awaited(F0 future_);
 	template <class F0> inline ::api::awaited_send_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> awaited_send(F0 future_);
+	template <class F0> inline ::api::widened_future widened(F0 future_);
+	template <class F0> inline ::api::quoted_future quoted(F0 future_);
+	template <class F0> inline ::api::located_future located(F0 future_);
+	template <class F0> inline ::api::adopted_future adopted(F0 future_);
+	template <class F0> inline ::api::placed_future placed(F0 future_);
+	template <class F0> inline ::api::verified_future verified(F0 future_);
+	template <class F0> inline ::api::framed_future framed(F0 future_);
+	template <class F0> inline ::api::chunked_future chunked(F0 future_);
+	template <class F0> inline ::api::spanned_future spanned(F0 future_);
+	template <class F0> inline ::api::gauged_future gauged(F0 future_);
 	template <class F0> inline ::api::started_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> started(F0 future_);
 	inline ::std::uint32_t starts();
+	template <class F0> inline ::api::labeled_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> labeled(::api::input label, F0 future_);
 	template <class F0, class F1> inline ::api::both_future<::api::detail::payload_t<F1>, (::api::detail::payload_throws<F1>)> both(F0 first, F1 second);
 	template <class F0> inline ::api::consume_future consume(F0 future_);
 	template <class F0> inline ::api::within_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> within(::std::uint32_t polls, F0 future_);
@@ -2273,11 +2296,16 @@ namespace api {
 #endif
 #include "../api.h"
 #include "rust2/std.hpp"
+#ifdef __ANDROID__
+#include <android/log.h>
+#include <android/set_abort_message.h>
+#endif
 namespace api {
 	using namespace ::rs;
 	using bound = ::std_bound;
 	using bound_u64 = ::api_bound_u64;
 	using bounds_u64 = ::api_bounds_u64;
+	using range_u32 = ::api_range_u32;
 	using range_u64 = ::api_range_u64;
 	enum class Shape;
 	enum class Status_2;
@@ -2288,6 +2316,7 @@ namespace api {
 	enum class clash_Op;
 	enum class Level;
 	struct Parcel;
+	struct Needle_f32;
 	struct Weighted;
 	struct Stamped;
 	struct CancellationError;
@@ -2532,12 +2561,16 @@ namespace api {
 	struct clash_Change_Set;
 	struct clash_Change_Clear;
 	using clash_Change = ::std::variant<clash_Change_Set, clash_Change_Clear>;
+	struct clash_Tank_TOutput;
+	struct clash_Tank_Empty;
+	using clash_Tank = ::std::variant<clash_Tank_TOutput, clash_Tank_Empty>;
 	struct clash_Shift_Up;
 	struct clash_Shift_Down;
 	struct clash_Shift_Tag;
 	using clash_Shift_ = ::std::variant<clash_Shift_Up, clash_Shift_Down, clash_Shift_Tag>;
 	using Clash_after_future = ::api::future<detail::Clash_after_future_op>;
 	using Clash_tagged_future = ::api::future<detail::Clash_tagged_future_op>;
+	template <class T, bool Throws = false> using clash_Tank_awaited_future = ::api::future<detail::clash_Tank_awaited_future_op<T, Throws>>;
 	using Waiter_poll_future_future = ::api::future<detail::Waiter_poll_future_future_op>;
 	using Feed_next_future = ::api::future<detail::Feed_next_future_op>;
 	using Countdown_next_future = ::api::future<detail::Countdown_next_future_op>;
@@ -2569,7 +2602,18 @@ namespace api {
 	using after_future = ::api::future<detail::after_future_op>;
 	template <class T, bool Throws = false> using awaited_future = ::api::future<detail::awaited_future_op<T, Throws>>;
 	template <class T, bool Throws = false> using awaited_send_future = ::api::future<detail::awaited_send_future_op<T, Throws>>;
+	using widened_future = ::api::future<detail::widened_future_op>;
+	using quoted_future = ::api::future<detail::quoted_future_op>;
+	using located_future = ::api::future<detail::located_future_op>;
+	using adopted_future = ::api::future<detail::adopted_future_op>;
+	using placed_future = ::api::future<detail::placed_future_op>;
+	using verified_future = ::api::future<detail::verified_future_op>;
+	using framed_future = ::api::future<detail::framed_future_op>;
+	using chunked_future = ::api::future<detail::chunked_future_op>;
+	using spanned_future = ::api::future<detail::spanned_future_op>;
+	using gauged_future = ::api::future<detail::gauged_future_op>;
 	template <class T, bool Throws = false> using started_future = ::api::future<detail::started_future_op<T, Throws>>;
+	template <class T, bool Throws = false> using labeled_future = ::api::future<detail::labeled_future_op<T, Throws>>;
 	template <class T, bool Throws = false> using both_future = ::api::future<detail::both_future_op<T, Throws>>;
 	using consume_future = ::api::future<detail::consume_future_op>;
 	template <class T, bool Throws = false> using within_future = ::api::future<detail::within_future_op<T, Throws>>;

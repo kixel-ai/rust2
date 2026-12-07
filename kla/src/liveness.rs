@@ -19,7 +19,7 @@ use std::hash::Hash;
 use std::num::NonZeroU32;
 
 use crate::matching::{Exact, Matching, States, Wide};
-use crate::{Bounds, Checker, Error, Explore, Node, Record, Search, Stats, Step, Violation, search, trace};
+use crate::{Bounds, Checker, Error, Explore, Identity, Node, Record, Stats, Trace, Violation, path, search, verdict};
 
 /// A machine whose environment promises some of its events fairness.
 pub trait Fair: Explore {
@@ -102,7 +102,9 @@ impl<M: Fair> Checker<M> {
 	///
 	/// # Panics
 	///
-	/// If [`step`](crate::Machine::step) changes a machine it refuses an event in.
+	/// If [`step`](crate::Machine::step) changes a machine it refuses an event in, or if a
+	/// replay ends somewhere else because [`events`](Explore::events) or `step` is not
+	/// deterministic.
 	///
 	/// ```
 	/// use kla::{Disabled, Explore, Fair, Machine, Property};
@@ -178,7 +180,7 @@ impl<M: Fair> Checker<M> {
 	///     panic!("expected a broken property");
 	/// };
 	/// assert_eq!(violation.rule, "Acked");
-	/// assert!(violation.trace.steps.is_empty());
+	/// assert!(violation.trace.events.is_empty());
 	/// assert_eq!(violation.cycle.unwrap().len(), 2);
 	/// ```
 	pub fn live(self, properties: &[Property<M>]) -> Result<Stats, Error<M>> {
@@ -192,12 +194,9 @@ impl<M: Fair> Checker<M> {
 
 fn live<M: Fair, K: Matching<M>>(init: M, bounds: Bounds, properties: &[Property<M>]) -> Result<Stats, Error<M>> {
 	let mut graph = Graph::<M, K>::new(properties);
-	let (stats, nodes) = match search(init.clone(), bounds, true, |_, _| false, &mut graph) {
-		Search::Done(stats, nodes) => (stats, nodes),
-		Search::Broken(violation) => return Err(Error::Violation(violation)),
-		Search::Exceeded(exceeded) => return Err(Error::Exceeded(exceeded)),
-		Search::Found(_) => unreachable!("nothing to find"),
-	};
+	let mut nodes = Vec::new();
+	let done = search(&init, bounds, true, |_, _| false, &Identity, &mut graph, &mut nodes);
+	let stats = verdict(&init, &nodes, done)?;
 	graph.offsets.push(graph.edges.len());
 
 	// Nodes are in visiting order, so a parent precedes each child.
@@ -249,7 +248,7 @@ struct Graph<'p, M: Fair, K: Matching<M>> {
 	steps: Vec<Vec<bool>>,
 }
 
-impl<M: Fair, K: Matching<M>> Record<M, K> for Graph<'_, M, K> {
+impl<M: Fair, K: Matching<M>> Record<M, M, K> for Graph<'_, M, K> {
 	fn visit(&mut self, state: &M, probe: K::Probe, index: u32) -> bool {
 		self.index.insert(state, probe, index)
 	}
@@ -580,19 +579,21 @@ impl<'p, M: Fair, K: Matching<M>> Graph<'p, M, K> {
 	}
 
 	/// Replay a lasso from `init`, finding each hop's event by stepping into its edge's state
-	/// with its edge's class.
-	fn replay(&self, init: &M, nodes: &[Node<M::Event>], lasso: Lasso, rule: &'static str) -> Violation<M> {
-		let mut trace = trace(init, nodes, lasso.start, None);
-		let mut state = trace
-			.steps
-			.last()
-			.map_or_else(|| init.clone(), |step| step.state.clone());
-		let hop = |state: &mut M, e: usize| {
+	/// with its edge's class, so the violation holds the events alone and replays without the
+	/// graph.
+	fn replay(&self, init: &M, nodes: &[Node], lasso: Lasso, rule: &'static str) -> Violation<M> {
+		let (mut events, mut state) = path(init, nodes, lasso.start);
+		assert!(
+			self.index.get(&state, K::probe(&state)) == Some(&lasso.start),
+			"a replayed path reached a different state: `events` or `step` is not deterministic"
+		);
+		let mut offered = Vec::new();
+		let mut outputs = Vec::new();
+		let mut hop = |state: &mut M, e: usize| {
 			let Edge { to, class } = self.edges[e];
-			let mut events = Vec::new();
-			state.events(&mut events);
-			let mut outputs = Vec::new();
-			for event in events {
+			offered.clear();
+			state.events(&mut offered);
+			for event in offered.drain(..) {
 				let mut next = state.clone();
 				outputs.clear();
 				if next.step(event.clone(), &mut outputs).is_err()
@@ -602,23 +603,22 @@ impl<'p, M: Fair, K: Matching<M>> Graph<'p, M, K> {
 				}
 				let recorded = state.fairness(&event).map(|c| self.classes[&c]);
 				if recorded == class {
-					*state = next.clone();
-					return Step {
-						event,
-						state: next,
-						outputs,
-					};
+					*state = next;
+					return event;
 				}
 			}
 			unreachable!("a recorded step replays");
 		};
 		for (_, e) in lasso.stem {
-			trace.steps.push(hop(&mut state, e));
+			events.push(hop(&mut state, e));
 		}
 		let cycle = lasso.cycle.into_iter().map(|(_, e)| hop(&mut state, e)).collect();
 		Violation {
 			rule,
-			trace,
+			trace: Trace {
+				init: init.clone(),
+				events,
+			},
 			cycle: Some(cycle),
 		}
 	}
@@ -996,20 +996,17 @@ mod tests {
 		let mut at = init.clone();
 		assert_eq!(violation.trace.init, at);
 		let mut path = vec![at.at];
-		for step in violation.trace.steps.iter().chain(cycle) {
-			let mut outputs = Vec::new();
-			at.step(step.event, &mut outputs).expect("replays");
-			assert_eq!(at, step.state);
-			assert_eq!(outputs, step.outputs);
+		for &event in violation.trace.events.iter().chain(cycle) {
+			at.step(event, &mut Vec::new()).expect("replays");
 			path.push(at.at);
 		}
-		let stem = violation.trace.steps.len();
+		let stem = violation.trace.events.len();
 		assert_eq!(at.at, path[stem], "the cycle closes");
 
 		let looped = &path[stem..];
 		let taken: Vec<&WalkStep> = cycle
 			.iter()
-			.map(|step| &spec.steps[step.event])
+			.map(|&event| &spec.steps[event])
 			.filter(|(a, b, _)| a != b)
 			.collect();
 		for class in moves(spec).filter_map(|(_, _, c)| c.as_ref()) {
@@ -1045,11 +1042,10 @@ mod tests {
 		}
 		let violation = violation(result);
 		validate(init, prop, &violation);
-		let nodes = |steps: &[Step<Walk>]| steps.iter().map(|step| step.state.at).collect();
-		Some((
-			nodes(&violation.trace.steps),
-			nodes(violation.cycle.as_ref().expect("a lasso")),
-		))
+		// The stem's states, then the cycle's, as one replay through both reaches them.
+		let mut nodes: Vec<u8> = violation.replay().steps().iter().map(|step| step.state.at).collect();
+		let cycle = nodes.split_off(violation.trace.events.len());
+		Some((nodes, cycle))
 	}
 
 	const W: Option<Promise> = Some(Promise::Weak(0));
@@ -1187,9 +1183,14 @@ mod tests {
 		let at_one = [Property::eventually("AtOne", |c: &Colliding| c.at == 1)];
 		let violation = violation(checker(init.clone()).exact().live(&at_one));
 		assert_eq!(violation.rule, "AtOne");
-		assert!(violation.trace.steps.is_empty());
-		let cycle = violation.cycle.expect("a lasso");
-		assert_eq!(cycle.iter().map(|step| step.state.at).collect::<Vec<_>>(), [2, 0]);
+		assert!(violation.trace.events.is_empty());
+		let states = violation
+			.replay()
+			.steps()
+			.iter()
+			.map(|step| step.state.at)
+			.collect::<Vec<_>>();
+		assert_eq!(states, [2, 0]);
 
 		// A fingerprint merges 2 into 1, so the cycle through 2 goes unseen.
 		let stats = checker(init).live(&at_one).unwrap();
@@ -1204,7 +1205,7 @@ mod tests {
 			panic!("expected the bound exceeded");
 		};
 		assert_eq!(exceeded.bound, crate::Bound::States(2));
-		assert_eq!(exceeded.trace.steps.len(), 2);
+		assert_eq!(exceeded.trace.events.len(), 2);
 	}
 
 	/// Random graphs of up to six nodes, every property kind, against [`oracle`].

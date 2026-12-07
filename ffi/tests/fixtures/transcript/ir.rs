@@ -122,7 +122,6 @@ pub(crate) struct Object {
 	#[serde(default)]
 	pub(crate) shown: Option<Vec<String>>,
 	pub(crate) args: Vec<Type>,
-	pub(crate) sync: bool,
 	pub(crate) copy: bool,
 	pub(crate) shared: bool,
 	pub(crate) methods: Vec<Function>,
@@ -135,7 +134,6 @@ pub(crate) struct Object {
 pub(crate) struct Callback {
 	pub(crate) path: Vec<String>,
 	pub(crate) home: Home,
-	pub(crate) methods: Vec<Function>,
 }
 
 #[derive(Clone, Copy, Default, serde::Deserialize)]
@@ -167,9 +165,6 @@ pub(crate) struct Function {
 	pub(crate) ok: Type,
 	pub(crate) err: Option<Type>,
 	pub(crate) future: bool,
-	pub(crate) lends: bool,
-	#[serde(default)]
-	pub(crate) lends_mut: bool,
 	pub(crate) access: Access,
 	pub(crate) instance: Option<Instance>,
 }
@@ -244,6 +239,8 @@ pub(crate) enum Type {
 	Waker,
 	Future,
 	PayloadFuture(bool),
+	/// A foreign future of a concrete output, which the transcript never passes.
+	ValueFuture(serde_json::Value),
 	Payload,
 	Reader,
 	Jni(serde_json::Value),

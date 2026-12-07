@@ -9,7 +9,7 @@ The same holds for `async fn made<F: Future + Make>(future: F) -> F::Value`.
 ## Plan
 
 The collector records the trait's associated-type refusal
-(`ffi/src/collect.rs`, near `ty::AssocKind::Type`), but the function vanishes from
+(`ffi/extract/src/collect.rs`, near `ty::AssocKind::Type`), but the function vanishes from
 `api.json` with no diagnostic. A trait without an associated type is refused as a
 "callback bound", as expected. Possible paths, to be checked: `choose` folds
 `Decl::Refused` into `UNMET`, so `refuse` routes it into the unheld census; or `instances`

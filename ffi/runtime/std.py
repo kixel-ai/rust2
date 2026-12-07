@@ -13,7 +13,7 @@ if typing.TYPE_CHECKING:
 
 __all__ = ["ABI", "Const", "Duration", "ForeignReader", "Mut", "Record", "Waker", "register_node"]
 
-ABI = 1
+ABI = 2
 """The number of rust2-std's ABI these types are, which each export checks as it loads."""
 
 _T = typing.TypeVar("_T")

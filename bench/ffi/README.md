@@ -326,7 +326,7 @@ still pays it.
 ### Leaf bodies
 
 A method's body, and a `Deref`'s on the way to a member, is a leaf when its MIR
-([`leaf.rs`](../../ffi/src/leaf.rs)) calls only bodies proven the same way and core's
+([`leaf.rs`](../../ffi/extract/src/leaf.rs)) calls only bodies proven the same way and core's
 intrinsics that only compute, drops nothing whose drop runs other code, has no loop, no
 recursion, no assertion, and no static. So `demand.start()` and `group::Producer`'s
 `start`, through its `Deref`, are leaves, as are 91 more of the stand-in's methods and
@@ -1712,6 +1712,17 @@ individual package against its registry cap. [Nightly artifacts](https://github.
 
 The binding and eight Go archive ZIPs total 118.43 MiB. The JSR Wasm module
 uses 11.68 MiB. The npm copy retains the function names for symbolized debugging.
+
+The moq pin refresh in [kixel-ai/rust2#1284](https://github.com/kixel-ai/rust2/pull/1284), 919 moq commits, grew the JSR package to 18.33 MiB (91.63%).
+At rust2 `a704207e3`, packaging the stand-in from the old pin (`1aa86d5e`) and the new one (`ad55afde`) gave:
+
+| moq pin | JSR package | Wasm module | Files |
+|---|---:|---:|---:|
+| `1aa86d5e` | 16.07 MiB (80.37%) | 11.69 MiB | 493 |
+| `ad55afde` | 18.33 MiB (91.63%) | 13.14 MiB | 537 |
+
+The old pin at today's rust2 is within 0.03 MiB of the 16.04 MiB measured above, so rust2's own changes since added almost nothing, and the module still builds at `opt-level = "s"` with symbols stripped, so the growth is moq's.
+The stand-in's nightly alert sits at 95% until [moq-packages](/quest/m1/ffi-rs/moq-packages.md) splits it per crate.
 
 ## BoltFFI comparison
 

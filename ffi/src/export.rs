@@ -1,0 +1,362 @@
+//! The export past collection, which rust2-extract hands rust2-ffi once it has the API: its
+//! census, or its bindings and the errors each generator finds in it.
+
+use std::path::Path;
+
+use rust2_extract::wasm::Host;
+use rust2_extract::{Backend, Diagnostics, Job};
+use rust2_ir::ir::{self, Api};
+use rust2_ir::report::{Refusal, Report, Why};
+use rust2_ir::{API_FILE, Diagnostic, Names, SourceSpan, Target};
+
+use crate::abi::Abi;
+use crate::{census, glue};
+
+/// rust2-ffi's generators, as rust2-extract runs them.
+pub(crate) struct Ffi;
+
+impl Backend for Ffi {
+	fn host(&self, target: &str) -> Option<&'static Host> {
+		crate::wasm::host(target)
+	}
+
+	fn refuses(&self, lib: &str) -> Option<String> {
+		crate::abi::prefix(lib).is_none().then(|| {
+			format!("the library `{lib}` names no C prefix: without its leading `_`s, its name starts with no letter")
+		})
+	}
+
+	fn census(&self, api: &Api, report: &mut Report, lib: &str, at: &dyn Fn(SourceSpan) -> String) -> String {
+		let abi = Abi::new(api, lib);
+		// What Swift refuses fails the export too, so the census lists it with the rest.
+		let (api, swift) = swift_refused(api, lib);
+		report.refusals.extend(swift);
+		census::render(&api, report, &abi.clashes, at)
+	}
+
+	/// Without a baseline or an error, an export of the same inputs as the last one into its
+	/// directory, whose files are all as it wrote them, writes only its API again: the checks
+	/// it skips passed on those inputs, as the last export recorded them only once all had.
+	fn export(&self, job: Job<'_>, diagnostics: &mut Diagnostics) -> Result<(), String> {
+		let Job {
+			mut target,
+			out,
+			cargo,
+			reuse,
+			baseline,
+		} = job;
+		target.rules = crate::abi::RULES;
+		let lib = &cargo.facade.lib;
+		let prefix = crate::abi::prefix(lib).expect("checked before collecting");
+		let (reuse, go) = match (reuse, &baseline) {
+			(Some(path), None) if !diagnostics.failed() => {
+				let go = glue::go_module(out, &prefix)?;
+				let inputs = crate::reuse::Inputs {
+					target: &target,
+					cargo,
+					out,
+					resolved: glue::resolve(out)?,
+					go: &go,
+				};
+				(Some(crate::reuse::Reuse::new(path.to_path_buf(), &inputs)?), Some(go))
+			}
+			_ => (None, None),
+		};
+		if let Some(reuse) = &reuse {
+			if let Some(names) = reuse.reused(out, &glue::Owned::of(out, &prefix))? {
+				target.names = Some(names);
+				return target.write(&out.join(API_FILE));
+			}
+			reuse.forget()?;
+		}
+		let api = &target.api;
+		let abi = Abi::new(api, lib);
+		for (name, (first, first_span), (second, second_span)) in &abi.clashes {
+			let what = format!("rust2-ffi: {second} and {first} are both `{name}` in C");
+			diagnostics
+				.push(Diagnostic::new(Some(*second_span), what).note(Some(*first_span), format!("{first} is here")));
+		}
+		// Swift exports the API without what takes a JNI value, which only Kotlin passes.
+		let rest = api.without_jni();
+		for refusal in crate::swift::refusals(&abi.without_jni(&rest)) {
+			let what = format!(
+				"rust2-ffi: cannot export {} `{}`: {}",
+				refusal.kind,
+				refusal.function.shown[1..].join("::"),
+				refusal.why
+			);
+			let mut err = Diagnostic::new(Some(refusal.function.span), what);
+			if let Some(help) = rust2_ir::help::of(refusal.construct) {
+				err = err.help(help);
+			}
+			diagnostics.push(err);
+		}
+		for (constant, why) in crate::gate::refusals(api) {
+			let targets = api.named(constant.on).join(", ");
+			let what = format!(
+				"rust2-ffi: cannot export const `{}`, only on {targets}: {why}",
+				constant.path.join("::")
+			);
+			diagnostics.push(Diagnostic::new(Some(constant.span), what));
+		}
+		let can_generate = !diagnostics.failed();
+		// Read and validated once before comparing either compatibility layer.
+		let baseline = match baseline {
+			None => None,
+			Some((_, Err(err))) => {
+				diagnostics.push(Diagnostic::new(None, format!("rust2-ffi: the baseline: {err}")));
+				return Ok(());
+			}
+			Some((path, Ok(base))) if base.rules > target.rules => {
+				let what = format!(
+					"rust2-ffi: the baseline {} follows the C ABI's rules {}, which a later rust2-ffi wrote; this one follows {}",
+					path.display(),
+					base.rules,
+					target.rules
+				);
+				diagnostics.push(Diagnostic::new(None, what));
+				return Ok(());
+			}
+			Some((path, Ok(base))) if base.package != target.package => {
+				let what = format!(
+					"rust2-ffi: the baseline {} is package `{}`'s API, not `{}`'s",
+					path.display(),
+					base.package,
+					target.package
+				);
+				diagnostics.push(Diagnostic::new(None, what));
+				return Ok(());
+			}
+			Some((path, Ok(base))) => Some((path, base)),
+		};
+		let structure_kept =
+			(baseline.as_ref()).is_none_or(|(path, base)| locked(diagnostics, lib, path, base, &abi, None));
+		// A baseline without names fails the export, but the generators still run, so their
+		// own refusals show now rather than after the baseline is exported again.
+		let names = baseline.as_ref().map(|(_, base)| baseline_names(diagnostics, base));
+		let names_complete = names.is_none_or(|names| names.is_some());
+		let baseline = baseline.as_ref().zip(names.flatten());
+		if !can_generate {
+			return Ok(());
+		}
+		let go = match go {
+			Some(go) => go,
+			None => glue::go_module(out, &prefix)?,
+		};
+		let glue = glue::Crate {
+			abi: &abi,
+			cargo,
+			go: &go,
+		};
+		let generated = glue.generate(out)?;
+		if let Some(((path, _), _)) = &baseline {
+			generated.check_baseline(path)?;
+		}
+		let names_kept = baseline.is_none_or(|((path, base), names)| {
+			locked(diagnostics, lib, path, base, &abi, Some((names, &generated.names)))
+		});
+		if !structure_kept || !names_complete || !names_kept {
+			return Ok(());
+		}
+		let hashed = (reuse.as_ref())
+			.map(|_| crate::reuse::hashed(out, generated.files()))
+			.transpose()?;
+		let names = generated.write()?;
+		if let (Some(reuse), Some(files)) = (&reuse, hashed) {
+			reuse.record(files, &names)?;
+		}
+		target.names = Some(names);
+		target.write(&out.join(API_FILE))
+	}
+}
+
+/// The baseline's binding names, or an error if it lacks any language's. A baseline from
+/// before names were kept still has its structure checked first, so its re-export accepts
+/// no break that check would have reported.
+fn baseline_names<'b>(diagnostics: &mut Diagnostics, base: &'b Target) -> Option<&'b Names> {
+	let Some(names) = &base.names else {
+		let what = "rust2-ffi: the baseline lacks binding names; export it again with this rust2-ffi";
+		diagnostics.push(Diagnostic::new(None, what));
+		return None;
+	};
+	if ["C++", "Kotlin", "Swift", "Go", "Dart", "Python"]
+		.iter()
+		.any(|language| !names.contains_key(*language))
+	{
+		let what = "rust2-ffi: the baseline lacks a binding's name table; export it again with this rust2-ffi";
+		diagnostics.push(Diagnostic::new(None, what));
+		return None;
+	}
+	Some(names)
+}
+
+/// Compare one compatibility layer against the baseline at `path`: its structure, or with
+/// `names`, the baseline's binding names and the export's, the names the generators made.
+fn locked(
+	diagnostics: &mut Diagnostics,
+	lib: &str,
+	path: &Path,
+	base: &Target,
+	abi: &Abi<'_>,
+	names: Option<(&Names, &Names)>,
+) -> bool {
+	let breaks = match names {
+		None => crate::lock::breaks(&base.api, base.rules, abi.api, lib),
+		Some((then, now)) => crate::lock::name_breaks(then, now, &base.api, abi),
+	};
+	let help = format!(
+		"to accept the break, export without --baseline and replace {} with the export's {API_FILE}",
+		path.display()
+	);
+	for b in &breaks {
+		let what = format!("rust2-ffi: the API breaks the baseline at {}", b.what);
+		let span = (!b.span.is_dummy()).then_some(b.span);
+		diagnostics.push(Diagnostic::new(span, what).help(help.clone()));
+	}
+	breaks.is_empty()
+}
+
+/// `api` without what Swift refuses, and each it refuses as a census refusal: to a fixed
+/// point, since leaving out a function that throws an object bare can make that object
+/// noncopyable, refusing another that throws it inside a value. Swift exports the API
+/// without what takes a JNI value, as the export does.
+fn swift_refused(api: &Api, lib: &str) -> (Api, Vec<Refusal>) {
+	let mut api = api.clone();
+	let mut refused = Vec::new();
+	loop {
+		let abi = Abi::new(&api, lib);
+		let rest = api.without_jni();
+		// A function refused for each of several reasons is one refusal of them all, its
+		// reasons in a row. A field's accessors are apart from a method of its name.
+		let mut found: Vec<(bool, Refusal)> = Vec::new();
+		for r in crate::swift::refusals(&abi.without_jni(&rest)) {
+			let why = Why {
+				construct: r.construct,
+				detail: String::new(),
+				note: None,
+			};
+			let path = r.function.shown[1..].join("::");
+			let field = matches!(r.function.access, ir::Access::Field { .. });
+			match found.last_mut() {
+				Some((was, last)) if *was == field && last.path == path => last.why.push(why),
+				_ => found.push((
+					field,
+					Refusal {
+						path,
+						kind: r.kind,
+						span: r.function.span,
+						why: vec![why],
+					},
+				)),
+			}
+		}
+		if found.is_empty() {
+			return (api, refused);
+		}
+		let gone: std::collections::HashSet<(bool, &str)> =
+			found.iter().map(|(field, r)| (*field, r.path.as_str())).collect();
+		let keep = |methods: &mut Vec<ir::Function>| {
+			methods.retain(|f| {
+				let field = matches!(f.access, ir::Access::Field { .. });
+				!gone.contains(&(field, f.shown[1..].join("::").as_str()))
+			})
+		};
+		api.records.iter_mut().for_each(|r| keep(&mut r.methods));
+		api.enums.iter_mut().for_each(|e| keep(&mut e.methods));
+		api.objects.iter_mut().for_each(|o| keep(&mut o.methods));
+		keep(&mut api.functions);
+		refused.extend(found.into_iter().map(|(_, r)| r));
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use proc_macro2::{Delimiter, TokenStream, TokenTree};
+
+	use rust2_ir::help::{BOTH, NOT_INFERRED, UNHELD};
+
+	/// Each string literal's value, which `tokens` holds at `i`, if it is one.
+	fn string(tokens: &[TokenTree], i: usize) -> Option<String> {
+		let TokenTree::Literal(lit) = tokens.get(i)? else {
+			return None;
+		};
+		let text = lit.to_string();
+		Some(text.strip_prefix('"')?.strip_suffix('"')?.to_string())
+	}
+
+	/// Every construct `source` names: the first argument of `why(..)`, the value of a
+	/// `construct:` field, the arms of a `let construct = match`, and what `left_out.insert`
+	/// takes.
+	fn constructs(stream: TokenStream, found: &mut Vec<String>) {
+		let tokens: Vec<TokenTree> = stream.into_iter().collect();
+		for (i, token) in tokens.iter().enumerate() {
+			match token {
+				TokenTree::Ident(ident) if ident == "why" => {
+					if let Some(TokenTree::Group(group)) = tokens.get(i + 1)
+						&& group.delimiter() == Delimiter::Parenthesis
+					{
+						let inner: Vec<TokenTree> = group.stream().into_iter().collect();
+						found.extend(string(&inner, 0));
+					}
+				}
+				TokenTree::Ident(ident) if ident == "construct" => {
+					// `construct: "a" | "b"` in a struct or a pattern.
+					if matches!(tokens.get(i + 1), Some(TokenTree::Punct(p)) if p.as_char() == ':') {
+						let mut at = i + 2;
+						while let Some(value) = string(&tokens, at) {
+							found.push(value);
+							match tokens.get(at + 1) {
+								Some(TokenTree::Punct(p)) if p.as_char() == '|' => at += 2,
+								_ => break,
+							}
+						}
+					}
+					// `let construct = match .. { .. => "a", .. }`.
+					if matches!(tokens.get(i + 1), Some(TokenTree::Punct(p)) if p.as_char() == '=')
+						&& matches!(tokens.get(i + 2), Some(TokenTree::Ident(m)) if m == "match")
+						&& let Some(TokenTree::Group(arms)) = tokens[i + 3..]
+							.iter()
+							.find(|t| matches!(t, TokenTree::Group(g) if g.delimiter() == Delimiter::Brace))
+					{
+						let arms: Vec<TokenTree> = arms.stream().into_iter().collect();
+						for (j, arm) in arms.iter().enumerate() {
+							if matches!(arm, TokenTree::Punct(p) if p.as_char() == '>')
+								&& matches!(arms.get(j.wrapping_sub(1)), Some(TokenTree::Punct(p)) if p.as_char() == '=')
+							{
+								found.extend(string(&arms, j + 1));
+							}
+						}
+					}
+				}
+				TokenTree::Ident(ident) if ident == "left_out" => {
+					if let Some(TokenTree::Group(group)) = tokens.get(i + 3)
+						&& group.delimiter() == Delimiter::Parenthesis
+					{
+						let inner: Vec<TokenTree> = group.stream().into_iter().collect();
+						found.extend(string(&inner, inner.len().wrapping_sub(1)));
+					}
+				}
+				TokenTree::Group(group) => constructs(group.stream(), found),
+				_ => {}
+			}
+		}
+	}
+
+	/// Every construct the collector or Swift refuses an item for has a note saying how to
+	/// change the facade, so a new construct lands with its note.
+	#[test]
+	fn every_refusal_has_help() {
+		let mut found = vec![BOTH.to_string()];
+		for source in [include_str!("../extract/src/collect.rs"), include_str!("swift.rs")] {
+			let stream: TokenStream = source.parse().expect("the source tokenizes");
+			constructs(stream, &mut found);
+		}
+		// A sanity floor: the scan must still find the constructs it reads.
+		assert!(found.len() > 100, "the scan found {} constructs", found.len());
+		let missing: Vec<&String> = found
+			.iter()
+			.filter(|c| !UNHELD.contains(&c.as_str()) && c.as_str() != NOT_INFERRED && rust2_ir::help::of(c).is_none())
+			.collect();
+		assert!(missing.is_empty(), "no `help` for the constructs {missing:?}");
+	}
+}

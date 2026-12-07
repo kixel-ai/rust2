@@ -11,65 +11,123 @@ import { unwrapOr$1fr498u as option_unwrapOr$1fr498u } from "./core/option.ts";
  * polls until one is ready, with what each drop logs.
  */
 export function awaits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
-	const data2: rs.ByteSlice = rs.byteSliceRange(data, 0, rs.min(data.length, 16));
-	const log: rs.Arc<rs.RefCell<rs.ByteVec>> = new rs.Arc(new rs.RefCell(new rs.ByteVec()));
+	const part = rs.min(data.length, 16);
+	const data2: rs.ByteSlice = rs.byteSliceRange(data, 0, part);
+	const _10: rs.ByteVec = new rs.ByteVec();
+	const _9: rs.RefCell<rs.ByteVec> = new rs.RefCell(_10);
+	const log: rs.Arc<rs.RefCell<rs.ByteVec>> = new rs.Arc(_9);
 	const items: () => rs.Iter<Noted.Noted> = (): rs.Iter<Noted.Noted> => {
-		return rs.iterMap(rs.iterSlice(rs.byteSliceView(data2)), (_22: rs.u8): Noted.Noted => {
-			return new Noted.Noted(_22, rs.arcClone(log));
-		});
+		const _2: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data2));
+		const _3: (a0: rs.u8) => Noted.Noted = (_22: rs.u8): Noted.Noted => {
+			const b: rs.u8 = _22;
+			return new Noted.Noted(b, rs.arcClone(log));
+		};
+		return rs.iterMap(_2, _3);
 	};
 	const _13: rs.u8 = rs.u8Rem(kind, 11);
 	if (_13 === 0) {
-		run$awaits_each_closure0_Vec_awaits_Noted_awaits_awaits_closure1((): rs.Future<rs.u8> => {
-			return new eachFuture$Vec_awaits_Noted(rs.iterToVec(items(), undefined, 8, true));
-		}, log.value, out);
+		const _15: () => rs.Future<rs.u8> = (): rs.Future<rs.u8> => {
+			const _317: rs.Iter<Noted.Noted> = items();
+			const _216: rs.Vec<Noted.Noted> = rs.iterToVec(_317, undefined, 8, true);
+			return new eachFuture$Vec_awaits_Noted(_216);
+		};
+		const _17: rs.RefCell<rs.ByteVec> = log.value;
+		run$awaits_each_closure0_Vec_awaits_Noted_awaits_awaits_closure1(_15, _17, out);
 	} else if (_13 === 1) {
-		run$awaits_each_closure0_collections_VecDeque_awaits_Noted_awaits_awaits_closure2((): rs.Future<rs.u8> => {
-			return new eachFuture$collections_VecDeque_awaits_Noted(rs.dequeFromVec(rs.iterToVec(items(), undefined, 8, true), 8) as rs.VecDeque<Noted.Noted>);
-		}, log.value, out);
+		const _19: () => rs.Future<rs.u8> = (): rs.Future<rs.u8> => {
+			const _316: rs.Iter<Noted.Noted> = items();
+			const _215: rs.VecDeque<Noted.Noted> = rs.dequeFromVec(rs.iterToVec(_316, undefined, 8, true), 8) as rs.VecDeque<Noted.Noted>;
+			return new eachFuture$collections_VecDeque_awaits_Noted(_215);
+		};
+		const _21: rs.RefCell<rs.ByteVec> = log.value;
+		run$awaits_each_closure0_collections_VecDeque_awaits_Noted_awaits_awaits_closure2(_19, _21, out);
 	} else if (_13 === 2) {
-		run$awaits_each_closure0_collections_btree_set_IntoIter_awaits_Noted_awaits_awaits_closure3((): rs.Future<rs.u8> => {
+		const _23: () => rs.Future<rs.u8> = (): rs.Future<rs.u8> => {
 			const _413: rs.Iter<Noted.Noted> = items();
-			return new eachFuture$collections_btree_set_IntoIter_awaits_Noted(rs.btreeKeys(rs.btreeCollectKeys(rs.btreeNew(Noted.cmp$cmp_Ord) as rs.BTreeSet<Noted.Noted>, rs.iterToVec(_413, undefined, 8, true).items, 8, true, rs.cmpLt(Noted.partialCmp$cmp_PartialOrd), Noted.eq$cmp_PartialEq, rs.drop), rs.drop));
-		}, log.value, out);
+			const _315: rs.BTreeSet<Noted.Noted> = rs.btreeCollectKeys(rs.btreeNew(Noted.cmp$cmp_Ord) as rs.BTreeSet<Noted.Noted>, rs.iterToVec(_413, undefined, 8, true).items, 8, true, rs.cmpLt(Noted.partialCmp$cmp_PartialOrd), Noted.eq$cmp_PartialEq, rs.drop);
+			const _214: rs.Iter<Noted.Noted> = rs.btreeKeys(_315, rs.drop);
+			return new eachFuture$collections_btree_set_IntoIter_awaits_Noted(_214);
+		};
+		const _25: rs.RefCell<rs.ByteVec> = log.value;
+		run$awaits_each_closure0_collections_btree_set_IntoIter_awaits_Noted_awaits_awaits_closure3(_23, _25, out);
 	} else if (_13 === 3) {
-		run$awaits_each_closure0_collections_btree_map_IntoValues_u8_awaits_Noted_awaits_awaits_closure4((): rs.Future<rs.u8> => {
-			const _412: rs.Iter<[rs.u8, Noted.Noted]> = rs.iterMap(items(), (l2: Noted.Noted): [rs.u8, Noted.Noted] => {
+		const _27: () => rs.Future<rs.u8> = (): rs.Future<rs.u8> => {
+			const _510: rs.Iter<Noted.Noted> = items();
+			const _412: rs.Iter<[rs.u8, Noted.Noted]> = rs.iterMap(_510, (l2: Noted.Noted): [rs.u8, Noted.Noted] => {
 				return [l2._0, l2] as [rs.u8, Noted.Noted];
 			});
-			return new eachFuture$collections_btree_map_IntoValues_u8_awaits_Noted(rs.btreeValues(rs.btreeCollect(rs.btreeNew(rs.cmp) as rs.BTreeMap<rs.u8, Noted.Noted>, rs.iterToVec(_412, undefined, 12, true).items, 12, true, undefined, undefined, rs.drop), undefined, rs.drop));
-		}, log.value, out);
+			const _313: rs.BTreeMap<rs.u8, Noted.Noted> = rs.btreeCollect(rs.btreeNew(rs.cmp) as rs.BTreeMap<rs.u8, Noted.Noted>, rs.iterToVec(_412, undefined, 12, true).items, 12, true, undefined, undefined, rs.drop);
+			const _213: rs.Iter<Noted.Noted> = rs.btreeValues(_313, undefined, rs.drop);
+			return new eachFuture$collections_btree_map_IntoValues_u8_awaits_Noted(_213);
+		};
+		const _29: rs.RefCell<rs.ByteVec> = log.value;
+		run$awaits_each_closure0_collections_btree_map_IntoValues_u8_awaits_Noted_awaits_awaits_closure4(_27, _29, out);
 	} else if (_13 === 4) {
-		run$awaits_each_closure0_awaits_Countdown_awaits_awaits_closure5((): rs.Future<rs.u8> => {
-			return new eachFuture$awaits_Countdown(new Countdown.Countdown(data2.length & 0xff, rs.arcClone(log)));
-		}, log.value, out);
+		const _31: () => rs.Future<rs.u8> = (): rs.Future<rs.u8> => {
+			const _312: rs.u8 = data2.length & 0xff;
+			const _212: Countdown.Countdown = new Countdown.Countdown(_312, rs.arcClone(log));
+			return new eachFuture$awaits_Countdown(_212);
+		};
+		const _33: rs.RefCell<rs.ByteVec> = log.value;
+		run$awaits_each_closure0_awaits_Countdown_awaits_awaits_closure5(_31, _33, out);
 	} else if (_13 === 5) {
-		run$awaits_each_closure0_iter_StepBy_iter_Skip_iter_Rev_vec_IntoIter_awaits_Noted_awaits_awaits_closure6((): rs.Future<rs.u8> => {
-			return new eachFuture$iter_StepBy_iter_Skip_iter_Rev_vec_IntoIter_awaits_Noted(rs.iterStepBy(rs.iterSkip(rs.iterRev(rs.vecIntoIter(rs.iterToVec(items(), undefined, 8, true), rs.drop)), 1, rs.drop), 2, rs.drop));
-		}, log.value, out);
+		const _35: () => rs.Future<rs.u8> = (): rs.Future<rs.u8> => {
+			const _73: rs.Iter<Noted.Noted> = items();
+			const _64: rs.Vec<Noted.Noted> = rs.iterToVec(_73, undefined, 8, true);
+			const _58: rs.Iter<Noted.Noted> = rs.vecIntoIter(_64, rs.drop);
+			const _410: rs.Iter<Noted.Noted> = rs.iterRev(_58);
+			const _311: rs.Iter<Noted.Noted> = rs.iterSkip(_410, 1, rs.drop);
+			const _211: rs.Iter<Noted.Noted> = rs.iterStepBy(_311, 2, rs.drop);
+			return new eachFuture$iter_StepBy_iter_Skip_iter_Rev_vec_IntoIter_awaits_Noted(_211);
+		};
+		const _37: rs.RefCell<rs.ByteVec> = log.value;
+		run$awaits_each_closure0_iter_StepBy_iter_Skip_iter_Rev_vec_IntoIter_awaits_Noted_awaits_awaits_closure6(_35, _37, out);
 	} else if (_13 === 6) {
-		run$awaits_each_closure0_iter_Chain_iter_Filter_vec_IntoIter_awaits_Noted_awaits_awaits_closure7_closure0_collections_vec_deque_IntoIter_awaits_Noted_awaits_awaits_closure7((): rs.Future<rs.u8> => {
-			return new eachFuture$iter_Chain_iter_Filter_vec_IntoIter_awaits_Noted_awaits_awaits_closure7_closure0_collections_vec_deque_IntoIter_awaits_Noted(rs.iterChain(rs.iterFilter(rs.vecIntoIter(rs.iterToVec(items(), undefined, 8, true), rs.drop), (l: Noted.Noted): boolean => {
+		const _39: () => rs.Future<rs.u8> = (): rs.Future<rs.u8> => {
+			const _56: rs.Iter<Noted.Noted> = items();
+			const _46: rs.Vec<Noted.Noted> = rs.iterToVec(_56, undefined, 8, true);
+			const _38: rs.Iter<Noted.Noted> = rs.vecIntoIter(_46, rs.drop);
+			const kept: rs.Iter<Noted.Noted> = rs.iterFilter(_38, (l: Noted.Noted): boolean => {
 				return rs.u8Rem(l._0, 3) !== 0;
-			}, rs.drop), rs.dequeIntoIter(rs.dequeFromVec(rs.iterToVec(items(), undefined, 8, true), 8) as rs.VecDeque<Noted.Noted>, rs.drop)));
-		}, log.value, out);
+			}, rs.drop);
+			const _8: rs.Iter<Noted.Noted> = items();
+			const _72: rs.VecDeque<Noted.Noted> = rs.dequeFromVec(rs.iterToVec(_8, undefined, 8, true), 8) as rs.VecDeque<Noted.Noted>;
+			const _63: rs.Iter<Noted.Noted> = rs.iterChain(kept, rs.dequeIntoIter(_72, rs.drop));
+			return new eachFuture$iter_Chain_iter_Filter_vec_IntoIter_awaits_Noted_awaits_awaits_closure7_closure0_collections_vec_deque_IntoIter_awaits_Noted(_63);
+		};
+		const _41: rs.RefCell<rs.ByteVec> = log.value;
+		run$awaits_each_closure0_iter_Chain_iter_Filter_vec_IntoIter_awaits_Noted_awaits_awaits_closure7_closure0_collections_vec_deque_IntoIter_awaits_Noted_awaits_awaits_closure7(_39, _41, out);
 	} else if (_13 === 7) {
-		run$awaits_drain_closure0_awaits_awaits_closure8((): rs.Future<rs.u8> => {
-			return new drainFuture(rs.iterToVec(items(), undefined, 8, true), rs.usizeDiv(data2.length, 2));
-		}, log.value, out);
+		const _43: () => rs.Future<rs.u8> = (): rs.Future<rs.u8> => {
+			const _36: rs.Iter<Noted.Noted> = items();
+			const _210: rs.Vec<Noted.Noted> = rs.iterToVec(_36, undefined, 8, true);
+			const _44: rs.usize = rs.usizeDiv(data2.length, 2);
+			return new drainFuture(_210, _44);
+		};
+		const _45: rs.RefCell<rs.ByteVec> = log.value;
+		run$awaits_drain_closure0_awaits_awaits_closure8(_43, _45, out);
 	} else if (_13 === 8) {
+		const _48: rs.RefCell<rs.ByteVec> = log.value;
 		run$awaits_inline_closure0_awaits_awaits_closure9((): rs.Future<rs.u8> => {
-			return inline(rs.byteSliceToByteVec(data2));
-		}, log.value, out);
+			const _28: rs.ByteVec = rs.byteSliceToByteVec(data2);
+			return inline(_28);
+		}, _48, out);
 	} else if (_13 === 9) {
-		run$awaits_borrowed_closure0_awaits_awaits_closure10((): rs.Future<rs.u8> => {
-			return new borrowedFuture(rs.iterToVec(items(), undefined, 8, true));
-		}, log.value, out);
+		const _50: () => rs.Future<rs.u8> = (): rs.Future<rs.u8> => {
+			const _34: rs.Iter<Noted.Noted> = items();
+			const _26: rs.Vec<Noted.Noted> = rs.iterToVec(_34, undefined, 8, true);
+			return new borrowedFuture(_26);
+		};
+		const _52: rs.RefCell<rs.ByteVec> = log.value;
+		run$awaits_borrowed_closure0_awaits_awaits_closure10(_50, _52, out);
 	} else {
+		const _55: rs.RefCell<rs.ByteVec> = log.value;
 		run$awaits_hashed_closure0_awaits_awaits_closure11((): rs.Future<rs.u8> => {
-			const _32: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data2));
-			return new hashedFuture(rs.hashExtendKeys(rs.hashNew() as rs.HashSet<rs.u8>, _32, undefined, undefined, 469762048));
-		}, log.value, out);
+			const _42: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data2));
+			const _32: rs.Iter<rs.u8> = _42;
+			const _24: rs.HashSet<rs.u8> = rs.hashExtendKeys(rs.hashNew() as rs.HashSet<rs.u8>, _32, undefined, undefined, 469762048);
+			return new hashedFuture(_24);
+		}, _55, out);
 	}
 	log[Symbol.dispose]();
 }
@@ -79,30 +137,40 @@ export function awaits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
  * dropped: what it gives, or that it is still pending, and what dropping it logs.
  */
 export function run$awaits_borrowed_closure0_awaits_awaits_closure10(make: () => rs.Future<rs.u8>, log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
-	const cx: rs.Context = rs.NOOP_WAKER;
+	const _5: rs.Waker = rs.NOOP_WAKER;
+	const cx: rs.Context = _5;
 	const iter: rs.RangeFrom<rs.i32> = new rs.RangeFrom(0, rs.i32Step);
-	while (true) {
-		const _9: rs.i32 | rs.Done = iter.next();
-		if (_9 === rs.DONE) {
-			break;
-		}
-		const polls: rs.i32 = _9;
-		const f: rs.Future<rs.u8> = make();
-		const ready: rs.u8 | undefined = rs.iterFindMap(new rs.Range(0, polls), (_2: rs.i32): rs.u8 | undefined => {
-			const _3: rs.Poll<rs.u8> = f.poll(cx);
-			if (_3 !== rs.Pending) {
-				return _3;
+	b0: {
+		while (true) {
+			const _9: rs.i32 | rs.Done = iter.next();
+			if (_9 === rs.DONE) {
+				break;
 			}
-			return undefined;
-		});
-		const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
-		rs.byteVecPush(_25.value, 254);
-		rs.refMutRelease(_25);
-		rs.drop(f);
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(ready, 238));
-		rs.byteVecAppend(out, rs.refCellReplace(log, new rs.ByteVec()));
-		if (ready !== undefined) {
-			break;
+			const polls: rs.i32 = _9;
+			const _14: rs.Future<rs.u8> = make();
+			const f: rs.Future<rs.u8> = _14;
+			const _18: rs.Range<rs.i32> = new rs.Range(0, polls);
+			const _19: (a0: rs.i32) => rs.u8 | undefined = (_2: rs.i32): rs.u8 | undefined => {
+				const _4: rs.Future<rs.u8> = f;
+				const _3: rs.Poll<rs.u8> = _4.poll(cx);
+				if (_3 !== rs.Pending) {
+					return _3;
+				}
+				return undefined;
+			};
+			const ready: rs.u8 | undefined = rs.iterFindMap(_18, _19);
+			const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
+			rs.byteVecPush(_25.value, 254);
+			rs.refMutRelease(_25);
+			const _27: rs.Future<rs.u8> = f;
+			rs.drop(_27);
+			const _29: rs.u8 = option_unwrapOr$1fr498u(ready, 238);
+			rs.byteVecPush(out, _29);
+			const _32: rs.ByteVec = rs.refCellReplace(log, new rs.ByteVec());
+			rs.byteVecAppend(out, _32);
+			if (ready !== undefined) {
+				break b0;
+			}
 		}
 	}
 }
@@ -112,30 +180,40 @@ export function run$awaits_borrowed_closure0_awaits_awaits_closure10(make: () =>
  * dropped: what it gives, or that it is still pending, and what dropping it logs.
  */
 export function run$awaits_drain_closure0_awaits_awaits_closure8(make: () => rs.Future<rs.u8>, log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
-	const cx: rs.Context = rs.NOOP_WAKER;
+	const _5: rs.Waker = rs.NOOP_WAKER;
+	const cx: rs.Context = _5;
 	const iter: rs.RangeFrom<rs.i32> = new rs.RangeFrom(0, rs.i32Step);
-	while (true) {
-		const _9: rs.i32 | rs.Done = iter.next();
-		if (_9 === rs.DONE) {
-			break;
-		}
-		const polls: rs.i32 = _9;
-		const f: rs.Future<rs.u8> = make();
-		const ready: rs.u8 | undefined = rs.iterFindMap(new rs.Range(0, polls), (_2: rs.i32): rs.u8 | undefined => {
-			const _3: rs.Poll<rs.u8> = f.poll(cx);
-			if (_3 !== rs.Pending) {
-				return _3;
+	b0: {
+		while (true) {
+			const _9: rs.i32 | rs.Done = iter.next();
+			if (_9 === rs.DONE) {
+				break;
 			}
-			return undefined;
-		});
-		const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
-		rs.byteVecPush(_25.value, 254);
-		rs.refMutRelease(_25);
-		rs.drop(f);
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(ready, 238));
-		rs.byteVecAppend(out, rs.refCellReplace(log, new rs.ByteVec()));
-		if (ready !== undefined) {
-			break;
+			const polls: rs.i32 = _9;
+			const _14: rs.Future<rs.u8> = make();
+			const f: rs.Future<rs.u8> = _14;
+			const _18: rs.Range<rs.i32> = new rs.Range(0, polls);
+			const _19: (a0: rs.i32) => rs.u8 | undefined = (_2: rs.i32): rs.u8 | undefined => {
+				const _4: rs.Future<rs.u8> = f;
+				const _3: rs.Poll<rs.u8> = _4.poll(cx);
+				if (_3 !== rs.Pending) {
+					return _3;
+				}
+				return undefined;
+			};
+			const ready: rs.u8 | undefined = rs.iterFindMap(_18, _19);
+			const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
+			rs.byteVecPush(_25.value, 254);
+			rs.refMutRelease(_25);
+			const _27: rs.Future<rs.u8> = f;
+			rs.drop(_27);
+			const _29: rs.u8 = option_unwrapOr$1fr498u(ready, 238);
+			rs.byteVecPush(out, _29);
+			const _32: rs.ByteVec = rs.refCellReplace(log, new rs.ByteVec());
+			rs.byteVecAppend(out, _32);
+			if (ready !== undefined) {
+				break b0;
+			}
 		}
 	}
 }
@@ -145,30 +223,40 @@ export function run$awaits_drain_closure0_awaits_awaits_closure8(make: () => rs.
  * dropped: what it gives, or that it is still pending, and what dropping it logs.
  */
 export function run$awaits_each_closure0_Vec_awaits_Noted_awaits_awaits_closure1(make: () => rs.Future<rs.u8>, log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
-	const cx: rs.Context = rs.NOOP_WAKER;
+	const _5: rs.Waker = rs.NOOP_WAKER;
+	const cx: rs.Context = _5;
 	const iter: rs.RangeFrom<rs.i32> = new rs.RangeFrom(0, rs.i32Step);
-	while (true) {
-		const _9: rs.i32 | rs.Done = iter.next();
-		if (_9 === rs.DONE) {
-			break;
-		}
-		const polls: rs.i32 = _9;
-		const f: rs.Future<rs.u8> = make();
-		const ready: rs.u8 | undefined = rs.iterFindMap(new rs.Range(0, polls), (_2: rs.i32): rs.u8 | undefined => {
-			const _3: rs.Poll<rs.u8> = f.poll(cx);
-			if (_3 !== rs.Pending) {
-				return _3;
+	b0: {
+		while (true) {
+			const _9: rs.i32 | rs.Done = iter.next();
+			if (_9 === rs.DONE) {
+				break;
 			}
-			return undefined;
-		});
-		const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
-		rs.byteVecPush(_25.value, 254);
-		rs.refMutRelease(_25);
-		rs.drop(f);
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(ready, 238));
-		rs.byteVecAppend(out, rs.refCellReplace(log, new rs.ByteVec()));
-		if (ready !== undefined) {
-			break;
+			const polls: rs.i32 = _9;
+			const _14: rs.Future<rs.u8> = make();
+			const f: rs.Future<rs.u8> = _14;
+			const _18: rs.Range<rs.i32> = new rs.Range(0, polls);
+			const _19: (a0: rs.i32) => rs.u8 | undefined = (_2: rs.i32): rs.u8 | undefined => {
+				const _4: rs.Future<rs.u8> = f;
+				const _3: rs.Poll<rs.u8> = _4.poll(cx);
+				if (_3 !== rs.Pending) {
+					return _3;
+				}
+				return undefined;
+			};
+			const ready: rs.u8 | undefined = rs.iterFindMap(_18, _19);
+			const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
+			rs.byteVecPush(_25.value, 254);
+			rs.refMutRelease(_25);
+			const _27: rs.Future<rs.u8> = f;
+			rs.drop(_27);
+			const _29: rs.u8 = option_unwrapOr$1fr498u(ready, 238);
+			rs.byteVecPush(out, _29);
+			const _32: rs.ByteVec = rs.refCellReplace(log, new rs.ByteVec());
+			rs.byteVecAppend(out, _32);
+			if (ready !== undefined) {
+				break b0;
+			}
 		}
 	}
 }
@@ -178,30 +266,40 @@ export function run$awaits_each_closure0_Vec_awaits_Noted_awaits_awaits_closure1
  * dropped: what it gives, or that it is still pending, and what dropping it logs.
  */
 export function run$awaits_each_closure0_awaits_Countdown_awaits_awaits_closure5(make: () => rs.Future<rs.u8>, log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
-	const cx: rs.Context = rs.NOOP_WAKER;
+	const _5: rs.Waker = rs.NOOP_WAKER;
+	const cx: rs.Context = _5;
 	const iter: rs.RangeFrom<rs.i32> = new rs.RangeFrom(0, rs.i32Step);
-	while (true) {
-		const _9: rs.i32 | rs.Done = iter.next();
-		if (_9 === rs.DONE) {
-			break;
-		}
-		const polls: rs.i32 = _9;
-		const f: rs.Future<rs.u8> = make();
-		const ready: rs.u8 | undefined = rs.iterFindMap(new rs.Range(0, polls), (_2: rs.i32): rs.u8 | undefined => {
-			const _3: rs.Poll<rs.u8> = f.poll(cx);
-			if (_3 !== rs.Pending) {
-				return _3;
+	b0: {
+		while (true) {
+			const _9: rs.i32 | rs.Done = iter.next();
+			if (_9 === rs.DONE) {
+				break;
 			}
-			return undefined;
-		});
-		const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
-		rs.byteVecPush(_25.value, 254);
-		rs.refMutRelease(_25);
-		rs.drop(f);
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(ready, 238));
-		rs.byteVecAppend(out, rs.refCellReplace(log, new rs.ByteVec()));
-		if (ready !== undefined) {
-			break;
+			const polls: rs.i32 = _9;
+			const _14: rs.Future<rs.u8> = make();
+			const f: rs.Future<rs.u8> = _14;
+			const _18: rs.Range<rs.i32> = new rs.Range(0, polls);
+			const _19: (a0: rs.i32) => rs.u8 | undefined = (_2: rs.i32): rs.u8 | undefined => {
+				const _4: rs.Future<rs.u8> = f;
+				const _3: rs.Poll<rs.u8> = _4.poll(cx);
+				if (_3 !== rs.Pending) {
+					return _3;
+				}
+				return undefined;
+			};
+			const ready: rs.u8 | undefined = rs.iterFindMap(_18, _19);
+			const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
+			rs.byteVecPush(_25.value, 254);
+			rs.refMutRelease(_25);
+			const _27: rs.Future<rs.u8> = f;
+			rs.drop(_27);
+			const _29: rs.u8 = option_unwrapOr$1fr498u(ready, 238);
+			rs.byteVecPush(out, _29);
+			const _32: rs.ByteVec = rs.refCellReplace(log, new rs.ByteVec());
+			rs.byteVecAppend(out, _32);
+			if (ready !== undefined) {
+				break b0;
+			}
 		}
 	}
 }
@@ -211,30 +309,40 @@ export function run$awaits_each_closure0_awaits_Countdown_awaits_awaits_closure5
  * dropped: what it gives, or that it is still pending, and what dropping it logs.
  */
 export function run$awaits_each_closure0_collections_VecDeque_awaits_Noted_awaits_awaits_closure2(make: () => rs.Future<rs.u8>, log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
-	const cx: rs.Context = rs.NOOP_WAKER;
+	const _5: rs.Waker = rs.NOOP_WAKER;
+	const cx: rs.Context = _5;
 	const iter: rs.RangeFrom<rs.i32> = new rs.RangeFrom(0, rs.i32Step);
-	while (true) {
-		const _9: rs.i32 | rs.Done = iter.next();
-		if (_9 === rs.DONE) {
-			break;
-		}
-		const polls: rs.i32 = _9;
-		const f: rs.Future<rs.u8> = make();
-		const ready: rs.u8 | undefined = rs.iterFindMap(new rs.Range(0, polls), (_2: rs.i32): rs.u8 | undefined => {
-			const _3: rs.Poll<rs.u8> = f.poll(cx);
-			if (_3 !== rs.Pending) {
-				return _3;
+	b0: {
+		while (true) {
+			const _9: rs.i32 | rs.Done = iter.next();
+			if (_9 === rs.DONE) {
+				break;
 			}
-			return undefined;
-		});
-		const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
-		rs.byteVecPush(_25.value, 254);
-		rs.refMutRelease(_25);
-		rs.drop(f);
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(ready, 238));
-		rs.byteVecAppend(out, rs.refCellReplace(log, new rs.ByteVec()));
-		if (ready !== undefined) {
-			break;
+			const polls: rs.i32 = _9;
+			const _14: rs.Future<rs.u8> = make();
+			const f: rs.Future<rs.u8> = _14;
+			const _18: rs.Range<rs.i32> = new rs.Range(0, polls);
+			const _19: (a0: rs.i32) => rs.u8 | undefined = (_2: rs.i32): rs.u8 | undefined => {
+				const _4: rs.Future<rs.u8> = f;
+				const _3: rs.Poll<rs.u8> = _4.poll(cx);
+				if (_3 !== rs.Pending) {
+					return _3;
+				}
+				return undefined;
+			};
+			const ready: rs.u8 | undefined = rs.iterFindMap(_18, _19);
+			const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
+			rs.byteVecPush(_25.value, 254);
+			rs.refMutRelease(_25);
+			const _27: rs.Future<rs.u8> = f;
+			rs.drop(_27);
+			const _29: rs.u8 = option_unwrapOr$1fr498u(ready, 238);
+			rs.byteVecPush(out, _29);
+			const _32: rs.ByteVec = rs.refCellReplace(log, new rs.ByteVec());
+			rs.byteVecAppend(out, _32);
+			if (ready !== undefined) {
+				break b0;
+			}
 		}
 	}
 }
@@ -244,30 +352,40 @@ export function run$awaits_each_closure0_collections_VecDeque_awaits_Noted_await
  * dropped: what it gives, or that it is still pending, and what dropping it logs.
  */
 export function run$awaits_each_closure0_collections_btree_map_IntoValues_u8_awaits_Noted_awaits_awaits_closure4(make: () => rs.Future<rs.u8>, log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
-	const cx: rs.Context = rs.NOOP_WAKER;
+	const _5: rs.Waker = rs.NOOP_WAKER;
+	const cx: rs.Context = _5;
 	const iter: rs.RangeFrom<rs.i32> = new rs.RangeFrom(0, rs.i32Step);
-	while (true) {
-		const _9: rs.i32 | rs.Done = iter.next();
-		if (_9 === rs.DONE) {
-			break;
-		}
-		const polls: rs.i32 = _9;
-		const f: rs.Future<rs.u8> = make();
-		const ready: rs.u8 | undefined = rs.iterFindMap(new rs.Range(0, polls), (_2: rs.i32): rs.u8 | undefined => {
-			const _3: rs.Poll<rs.u8> = f.poll(cx);
-			if (_3 !== rs.Pending) {
-				return _3;
+	b0: {
+		while (true) {
+			const _9: rs.i32 | rs.Done = iter.next();
+			if (_9 === rs.DONE) {
+				break;
 			}
-			return undefined;
-		});
-		const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
-		rs.byteVecPush(_25.value, 254);
-		rs.refMutRelease(_25);
-		rs.drop(f);
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(ready, 238));
-		rs.byteVecAppend(out, rs.refCellReplace(log, new rs.ByteVec()));
-		if (ready !== undefined) {
-			break;
+			const polls: rs.i32 = _9;
+			const _14: rs.Future<rs.u8> = make();
+			const f: rs.Future<rs.u8> = _14;
+			const _18: rs.Range<rs.i32> = new rs.Range(0, polls);
+			const _19: (a0: rs.i32) => rs.u8 | undefined = (_2: rs.i32): rs.u8 | undefined => {
+				const _4: rs.Future<rs.u8> = f;
+				const _3: rs.Poll<rs.u8> = _4.poll(cx);
+				if (_3 !== rs.Pending) {
+					return _3;
+				}
+				return undefined;
+			};
+			const ready: rs.u8 | undefined = rs.iterFindMap(_18, _19);
+			const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
+			rs.byteVecPush(_25.value, 254);
+			rs.refMutRelease(_25);
+			const _27: rs.Future<rs.u8> = f;
+			rs.drop(_27);
+			const _29: rs.u8 = option_unwrapOr$1fr498u(ready, 238);
+			rs.byteVecPush(out, _29);
+			const _32: rs.ByteVec = rs.refCellReplace(log, new rs.ByteVec());
+			rs.byteVecAppend(out, _32);
+			if (ready !== undefined) {
+				break b0;
+			}
 		}
 	}
 }
@@ -277,30 +395,40 @@ export function run$awaits_each_closure0_collections_btree_map_IntoValues_u8_awa
  * dropped: what it gives, or that it is still pending, and what dropping it logs.
  */
 export function run$awaits_each_closure0_collections_btree_set_IntoIter_awaits_Noted_awaits_awaits_closure3(make: () => rs.Future<rs.u8>, log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
-	const cx: rs.Context = rs.NOOP_WAKER;
+	const _5: rs.Waker = rs.NOOP_WAKER;
+	const cx: rs.Context = _5;
 	const iter: rs.RangeFrom<rs.i32> = new rs.RangeFrom(0, rs.i32Step);
-	while (true) {
-		const _9: rs.i32 | rs.Done = iter.next();
-		if (_9 === rs.DONE) {
-			break;
-		}
-		const polls: rs.i32 = _9;
-		const f: rs.Future<rs.u8> = make();
-		const ready: rs.u8 | undefined = rs.iterFindMap(new rs.Range(0, polls), (_2: rs.i32): rs.u8 | undefined => {
-			const _3: rs.Poll<rs.u8> = f.poll(cx);
-			if (_3 !== rs.Pending) {
-				return _3;
+	b0: {
+		while (true) {
+			const _9: rs.i32 | rs.Done = iter.next();
+			if (_9 === rs.DONE) {
+				break;
 			}
-			return undefined;
-		});
-		const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
-		rs.byteVecPush(_25.value, 254);
-		rs.refMutRelease(_25);
-		rs.drop(f);
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(ready, 238));
-		rs.byteVecAppend(out, rs.refCellReplace(log, new rs.ByteVec()));
-		if (ready !== undefined) {
-			break;
+			const polls: rs.i32 = _9;
+			const _14: rs.Future<rs.u8> = make();
+			const f: rs.Future<rs.u8> = _14;
+			const _18: rs.Range<rs.i32> = new rs.Range(0, polls);
+			const _19: (a0: rs.i32) => rs.u8 | undefined = (_2: rs.i32): rs.u8 | undefined => {
+				const _4: rs.Future<rs.u8> = f;
+				const _3: rs.Poll<rs.u8> = _4.poll(cx);
+				if (_3 !== rs.Pending) {
+					return _3;
+				}
+				return undefined;
+			};
+			const ready: rs.u8 | undefined = rs.iterFindMap(_18, _19);
+			const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
+			rs.byteVecPush(_25.value, 254);
+			rs.refMutRelease(_25);
+			const _27: rs.Future<rs.u8> = f;
+			rs.drop(_27);
+			const _29: rs.u8 = option_unwrapOr$1fr498u(ready, 238);
+			rs.byteVecPush(out, _29);
+			const _32: rs.ByteVec = rs.refCellReplace(log, new rs.ByteVec());
+			rs.byteVecAppend(out, _32);
+			if (ready !== undefined) {
+				break b0;
+			}
 		}
 	}
 }
@@ -310,30 +438,40 @@ export function run$awaits_each_closure0_collections_btree_set_IntoIter_awaits_N
  * dropped: what it gives, or that it is still pending, and what dropping it logs.
  */
 export function run$awaits_each_closure0_iter_Chain_iter_Filter_vec_IntoIter_awaits_Noted_awaits_awaits_closure7_closure0_collections_vec_deque_IntoIter_awaits_Noted_awaits_awaits_closure7(make: () => rs.Future<rs.u8>, log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
-	const cx: rs.Context = rs.NOOP_WAKER;
+	const _5: rs.Waker = rs.NOOP_WAKER;
+	const cx: rs.Context = _5;
 	const iter: rs.RangeFrom<rs.i32> = new rs.RangeFrom(0, rs.i32Step);
-	while (true) {
-		const _9: rs.i32 | rs.Done = iter.next();
-		if (_9 === rs.DONE) {
-			break;
-		}
-		const polls: rs.i32 = _9;
-		const f: rs.Future<rs.u8> = make();
-		const ready: rs.u8 | undefined = rs.iterFindMap(new rs.Range(0, polls), (_2: rs.i32): rs.u8 | undefined => {
-			const _3: rs.Poll<rs.u8> = f.poll(cx);
-			if (_3 !== rs.Pending) {
-				return _3;
+	b0: {
+		while (true) {
+			const _9: rs.i32 | rs.Done = iter.next();
+			if (_9 === rs.DONE) {
+				break;
 			}
-			return undefined;
-		});
-		const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
-		rs.byteVecPush(_25.value, 254);
-		rs.refMutRelease(_25);
-		rs.drop(f);
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(ready, 238));
-		rs.byteVecAppend(out, rs.refCellReplace(log, new rs.ByteVec()));
-		if (ready !== undefined) {
-			break;
+			const polls: rs.i32 = _9;
+			const _14: rs.Future<rs.u8> = make();
+			const f: rs.Future<rs.u8> = _14;
+			const _18: rs.Range<rs.i32> = new rs.Range(0, polls);
+			const _19: (a0: rs.i32) => rs.u8 | undefined = (_2: rs.i32): rs.u8 | undefined => {
+				const _4: rs.Future<rs.u8> = f;
+				const _3: rs.Poll<rs.u8> = _4.poll(cx);
+				if (_3 !== rs.Pending) {
+					return _3;
+				}
+				return undefined;
+			};
+			const ready: rs.u8 | undefined = rs.iterFindMap(_18, _19);
+			const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
+			rs.byteVecPush(_25.value, 254);
+			rs.refMutRelease(_25);
+			const _27: rs.Future<rs.u8> = f;
+			rs.drop(_27);
+			const _29: rs.u8 = option_unwrapOr$1fr498u(ready, 238);
+			rs.byteVecPush(out, _29);
+			const _32: rs.ByteVec = rs.refCellReplace(log, new rs.ByteVec());
+			rs.byteVecAppend(out, _32);
+			if (ready !== undefined) {
+				break b0;
+			}
 		}
 	}
 }
@@ -343,30 +481,40 @@ export function run$awaits_each_closure0_iter_Chain_iter_Filter_vec_IntoIter_awa
  * dropped: what it gives, or that it is still pending, and what dropping it logs.
  */
 export function run$awaits_each_closure0_iter_StepBy_iter_Skip_iter_Rev_vec_IntoIter_awaits_Noted_awaits_awaits_closure6(make: () => rs.Future<rs.u8>, log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
-	const cx: rs.Context = rs.NOOP_WAKER;
+	const _5: rs.Waker = rs.NOOP_WAKER;
+	const cx: rs.Context = _5;
 	const iter: rs.RangeFrom<rs.i32> = new rs.RangeFrom(0, rs.i32Step);
-	while (true) {
-		const _9: rs.i32 | rs.Done = iter.next();
-		if (_9 === rs.DONE) {
-			break;
-		}
-		const polls: rs.i32 = _9;
-		const f: rs.Future<rs.u8> = make();
-		const ready: rs.u8 | undefined = rs.iterFindMap(new rs.Range(0, polls), (_2: rs.i32): rs.u8 | undefined => {
-			const _3: rs.Poll<rs.u8> = f.poll(cx);
-			if (_3 !== rs.Pending) {
-				return _3;
+	b0: {
+		while (true) {
+			const _9: rs.i32 | rs.Done = iter.next();
+			if (_9 === rs.DONE) {
+				break;
 			}
-			return undefined;
-		});
-		const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
-		rs.byteVecPush(_25.value, 254);
-		rs.refMutRelease(_25);
-		rs.drop(f);
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(ready, 238));
-		rs.byteVecAppend(out, rs.refCellReplace(log, new rs.ByteVec()));
-		if (ready !== undefined) {
-			break;
+			const polls: rs.i32 = _9;
+			const _14: rs.Future<rs.u8> = make();
+			const f: rs.Future<rs.u8> = _14;
+			const _18: rs.Range<rs.i32> = new rs.Range(0, polls);
+			const _19: (a0: rs.i32) => rs.u8 | undefined = (_2: rs.i32): rs.u8 | undefined => {
+				const _4: rs.Future<rs.u8> = f;
+				const _3: rs.Poll<rs.u8> = _4.poll(cx);
+				if (_3 !== rs.Pending) {
+					return _3;
+				}
+				return undefined;
+			};
+			const ready: rs.u8 | undefined = rs.iterFindMap(_18, _19);
+			const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
+			rs.byteVecPush(_25.value, 254);
+			rs.refMutRelease(_25);
+			const _27: rs.Future<rs.u8> = f;
+			rs.drop(_27);
+			const _29: rs.u8 = option_unwrapOr$1fr498u(ready, 238);
+			rs.byteVecPush(out, _29);
+			const _32: rs.ByteVec = rs.refCellReplace(log, new rs.ByteVec());
+			rs.byteVecAppend(out, _32);
+			if (ready !== undefined) {
+				break b0;
+			}
 		}
 	}
 }
@@ -376,30 +524,40 @@ export function run$awaits_each_closure0_iter_StepBy_iter_Skip_iter_Rev_vec_Into
  * dropped: what it gives, or that it is still pending, and what dropping it logs.
  */
 export function run$awaits_hashed_closure0_awaits_awaits_closure11(make: () => rs.Future<rs.u8>, log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
-	const cx: rs.Context = rs.NOOP_WAKER;
+	const _5: rs.Waker = rs.NOOP_WAKER;
+	const cx: rs.Context = _5;
 	const iter: rs.RangeFrom<rs.i32> = new rs.RangeFrom(0, rs.i32Step);
-	while (true) {
-		const _9: rs.i32 | rs.Done = iter.next();
-		if (_9 === rs.DONE) {
-			break;
-		}
-		const polls: rs.i32 = _9;
-		const f: rs.Future<rs.u8> = make();
-		const ready: rs.u8 | undefined = rs.iterFindMap(new rs.Range(0, polls), (_2: rs.i32): rs.u8 | undefined => {
-			const _3: rs.Poll<rs.u8> = f.poll(cx);
-			if (_3 !== rs.Pending) {
-				return _3;
+	b0: {
+		while (true) {
+			const _9: rs.i32 | rs.Done = iter.next();
+			if (_9 === rs.DONE) {
+				break;
 			}
-			return undefined;
-		});
-		const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
-		rs.byteVecPush(_25.value, 254);
-		rs.refMutRelease(_25);
-		rs.drop(f);
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(ready, 238));
-		rs.byteVecAppend(out, rs.refCellReplace(log, new rs.ByteVec()));
-		if (ready !== undefined) {
-			break;
+			const polls: rs.i32 = _9;
+			const _14: rs.Future<rs.u8> = make();
+			const f: rs.Future<rs.u8> = _14;
+			const _18: rs.Range<rs.i32> = new rs.Range(0, polls);
+			const _19: (a0: rs.i32) => rs.u8 | undefined = (_2: rs.i32): rs.u8 | undefined => {
+				const _4: rs.Future<rs.u8> = f;
+				const _3: rs.Poll<rs.u8> = _4.poll(cx);
+				if (_3 !== rs.Pending) {
+					return _3;
+				}
+				return undefined;
+			};
+			const ready: rs.u8 | undefined = rs.iterFindMap(_18, _19);
+			const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
+			rs.byteVecPush(_25.value, 254);
+			rs.refMutRelease(_25);
+			const _27: rs.Future<rs.u8> = f;
+			rs.drop(_27);
+			const _29: rs.u8 = option_unwrapOr$1fr498u(ready, 238);
+			rs.byteVecPush(out, _29);
+			const _32: rs.ByteVec = rs.refCellReplace(log, new rs.ByteVec());
+			rs.byteVecAppend(out, _32);
+			if (ready !== undefined) {
+				break b0;
+			}
 		}
 	}
 }
@@ -409,30 +567,40 @@ export function run$awaits_hashed_closure0_awaits_awaits_closure11(make: () => r
  * dropped: what it gives, or that it is still pending, and what dropping it logs.
  */
 export function run$awaits_inline_closure0_awaits_awaits_closure9(make: () => rs.Future<rs.u8>, log: rs.RefCell<rs.ByteVec>, out: rs.ByteVec): void {
-	const cx: rs.Context = rs.NOOP_WAKER;
+	const _5: rs.Waker = rs.NOOP_WAKER;
+	const cx: rs.Context = _5;
 	const iter: rs.RangeFrom<rs.i32> = new rs.RangeFrom(0, rs.i32Step);
-	while (true) {
-		const _9: rs.i32 | rs.Done = iter.next();
-		if (_9 === rs.DONE) {
-			break;
-		}
-		const polls: rs.i32 = _9;
-		const f: rs.Future<rs.u8> = make();
-		const ready: rs.u8 | undefined = rs.iterFindMap(new rs.Range(0, polls), (_2: rs.i32): rs.u8 | undefined => {
-			const _3: rs.Poll<rs.u8> = f.poll(cx);
-			if (_3 !== rs.Pending) {
-				return _3;
+	b0: {
+		while (true) {
+			const _9: rs.i32 | rs.Done = iter.next();
+			if (_9 === rs.DONE) {
+				break;
 			}
-			return undefined;
-		});
-		const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
-		rs.byteVecPush(_25.value, 254);
-		rs.refMutRelease(_25);
-		rs.drop(f);
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(ready, 238));
-		rs.byteVecAppend(out, rs.refCellReplace(log, new rs.ByteVec()));
-		if (ready !== undefined) {
-			break;
+			const polls: rs.i32 = _9;
+			const _14: rs.Future<rs.u8> = make();
+			const f: rs.Future<rs.u8> = _14;
+			const _18: rs.Range<rs.i32> = new rs.Range(0, polls);
+			const _19: (a0: rs.i32) => rs.u8 | undefined = (_2: rs.i32): rs.u8 | undefined => {
+				const _4: rs.Future<rs.u8> = f;
+				const _3: rs.Poll<rs.u8> = _4.poll(cx);
+				if (_3 !== rs.Pending) {
+					return _3;
+				}
+				return undefined;
+			};
+			const ready: rs.u8 | undefined = rs.iterFindMap(_18, _19);
+			const _25: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
+			rs.byteVecPush(_25.value, 254);
+			rs.refMutRelease(_25);
+			const _27: rs.Future<rs.u8> = f;
+			rs.drop(_27);
+			const _29: rs.u8 = option_unwrapOr$1fr498u(ready, 238);
+			rs.byteVecPush(out, _29);
+			const _32: rs.ByteVec = rs.refCellReplace(log, new rs.ByteVec());
+			rs.byteVecAppend(out, _32);
+			if (ready !== undefined) {
+				break b0;
+			}
 		}
 	}
 }
@@ -489,8 +657,13 @@ export class eachFuture$Vec_awaits_Noted {
 					bb0 = 8;
 					continue;
 				case 8:
-					if (Yield.poll$Future(this.#awaitee, _2) !== rs.Pending) {
-						this.#sum = rs.u8WrappingAdd(this.#sum, this.#item._0);
+					const _11: Yield.Yield = this.#awaitee;
+					const _13: rs.Context = _2;
+					const _10: rs.Poll<undefined> = Yield.poll$Future(_11, _13);
+					if (_10 !== rs.Pending) {
+						const _19: rs.u8 = this.#sum;
+						const _20: rs.u8 = this.#item._0;
+						this.#sum = rs.u8WrappingAdd(_19, _20);
 						this.#item[Symbol.dispose]();
 						bb0 = 2;
 						continue;
@@ -554,8 +727,13 @@ export class eachFuture$awaits_Countdown {
 					bb0 = 8;
 					continue;
 				case 8:
-					if (Yield.poll$Future(this.#awaitee, _2) !== rs.Pending) {
-						this.#sum = rs.u8WrappingAdd(this.#sum, this.#item._0);
+					const _11: Yield.Yield = this.#awaitee;
+					const _13: rs.Context = _2;
+					const _10: rs.Poll<undefined> = Yield.poll$Future(_11, _13);
+					if (_10 !== rs.Pending) {
+						const _19: rs.u8 = this.#sum;
+						const _20: rs.u8 = this.#item._0;
+						this.#sum = rs.u8WrappingAdd(_19, _20);
 						this.#item[Symbol.dispose]();
 						bb0 = 2;
 						continue;
@@ -619,8 +797,13 @@ export class eachFuture$collections_VecDeque_awaits_Noted {
 					bb0 = 8;
 					continue;
 				case 8:
-					if (Yield.poll$Future(this.#awaitee, _2) !== rs.Pending) {
-						this.#sum = rs.u8WrappingAdd(this.#sum, this.#item._0);
+					const _11: Yield.Yield = this.#awaitee;
+					const _13: rs.Context = _2;
+					const _10: rs.Poll<undefined> = Yield.poll$Future(_11, _13);
+					if (_10 !== rs.Pending) {
+						const _19: rs.u8 = this.#sum;
+						const _20: rs.u8 = this.#item._0;
+						this.#sum = rs.u8WrappingAdd(_19, _20);
 						this.#item[Symbol.dispose]();
 						bb0 = 2;
 						continue;
@@ -684,8 +867,13 @@ export class eachFuture$collections_btree_map_IntoValues_u8_awaits_Noted {
 					bb0 = 8;
 					continue;
 				case 8:
-					if (Yield.poll$Future(this.#awaitee, _2) !== rs.Pending) {
-						this.#sum = rs.u8WrappingAdd(this.#sum, this.#item._0);
+					const _11: Yield.Yield = this.#awaitee;
+					const _13: rs.Context = _2;
+					const _10: rs.Poll<undefined> = Yield.poll$Future(_11, _13);
+					if (_10 !== rs.Pending) {
+						const _19: rs.u8 = this.#sum;
+						const _20: rs.u8 = this.#item._0;
+						this.#sum = rs.u8WrappingAdd(_19, _20);
 						this.#item[Symbol.dispose]();
 						bb0 = 2;
 						continue;
@@ -749,8 +937,13 @@ export class eachFuture$collections_btree_set_IntoIter_awaits_Noted {
 					bb0 = 8;
 					continue;
 				case 8:
-					if (Yield.poll$Future(this.#awaitee, _2) !== rs.Pending) {
-						this.#sum = rs.u8WrappingAdd(this.#sum, this.#item._0);
+					const _11: Yield.Yield = this.#awaitee;
+					const _13: rs.Context = _2;
+					const _10: rs.Poll<undefined> = Yield.poll$Future(_11, _13);
+					if (_10 !== rs.Pending) {
+						const _19: rs.u8 = this.#sum;
+						const _20: rs.u8 = this.#item._0;
+						this.#sum = rs.u8WrappingAdd(_19, _20);
 						this.#item[Symbol.dispose]();
 						bb0 = 2;
 						continue;
@@ -814,8 +1007,13 @@ export class eachFuture$iter_Chain_iter_Filter_vec_IntoIter_awaits_Noted_awaits_
 					bb0 = 8;
 					continue;
 				case 8:
-					if (Yield.poll$Future(this.#awaitee, _2) !== rs.Pending) {
-						this.#sum = rs.u8WrappingAdd(this.#sum, this.#item._0);
+					const _11: Yield.Yield = this.#awaitee;
+					const _13: rs.Context = _2;
+					const _10: rs.Poll<undefined> = Yield.poll$Future(_11, _13);
+					if (_10 !== rs.Pending) {
+						const _19: rs.u8 = this.#sum;
+						const _20: rs.u8 = this.#item._0;
+						this.#sum = rs.u8WrappingAdd(_19, _20);
 						this.#item[Symbol.dispose]();
 						bb0 = 2;
 						continue;
@@ -879,8 +1077,13 @@ export class eachFuture$iter_StepBy_iter_Skip_iter_Rev_vec_IntoIter_awaits_Noted
 					bb0 = 8;
 					continue;
 				case 8:
-					if (Yield.poll$Future(this.#awaitee, _2) !== rs.Pending) {
-						this.#sum = rs.u8WrappingAdd(this.#sum, this.#item._0);
+					const _11: Yield.Yield = this.#awaitee;
+					const _13: rs.Context = _2;
+					const _10: rs.Poll<undefined> = Yield.poll$Future(_11, _13);
+					if (_10 !== rs.Pending) {
+						const _19: rs.u8 = this.#sum;
+						const _20: rs.u8 = this.#item._0;
+						this.#sum = rs.u8WrappingAdd(_19, _20);
 						this.#item[Symbol.dispose]();
 						bb0 = 2;
 						continue;
@@ -924,7 +1127,8 @@ export class drainFuture {
 					if (this.#state === 0) {
 						const from: rs.usize = this.#from;
 						this.#sum = 0;
-						this.#iter = rs.vecDrain(this.#v, new rs.RangeFrom(from, rs.usizeStep), rs.drop);
+						const _5: rs.Iter<Noted.Noted> = rs.vecDrain(this.#v, new rs.RangeFrom(from, rs.usizeStep), rs.drop);
+						this.#iter = _5;
 						bb0 = 3;
 						continue;
 					}
@@ -938,7 +1142,9 @@ export class drainFuture {
 					const _8: Noted.Noted | rs.Done = this.#iter.next();
 					if (_8 === rs.DONE) {
 						rs.drop(this.#iter);
-						const _28: rs.u8 = rs.u8WrappingAdd(this.#sum, this.#v.items.length & 0xff);
+						const _24: rs.u8 = this.#sum;
+						const _25: rs.u8 = this.#v.items.length & 0xff;
+						const _28: rs.u8 = rs.u8WrappingAdd(_24, _25);
 						rs.dropVec(this.#v);
 						this.#state = 1;
 						return _28;
@@ -948,8 +1154,13 @@ export class drainFuture {
 					bb0 = 9;
 					continue;
 				case 9:
-					if (Yield.poll$Future(this.#awaitee, _2) !== rs.Pending) {
-						this.#sum = rs.u8WrappingAdd(this.#sum, this.#item._0);
+					const _14: Yield.Yield = this.#awaitee;
+					const _16: rs.Context = _2;
+					const _13: rs.Poll<undefined> = Yield.poll$Future(_14, _16);
+					if (_13 !== rs.Pending) {
+						const _22: rs.u8 = this.#sum;
+						const _23: rs.u8 = this.#item._0;
+						this.#sum = rs.u8WrappingAdd(_22, _23);
 						this.#item[Symbol.dispose]();
 						bb0 = 3;
 						continue;
@@ -994,7 +1205,8 @@ export class inlineFuture$closure0 {
 					if (this.#state === 0) {
 						this.#sum = 0;
 						this.#len = this.#v.length;
-						this.#iter = rs.byteVecIntoIter(this.#v);
+						const _5: rs.ByteVec = this.#v;
+						this.#iter = rs.byteVecIntoIter(_5);
 						bb0 = 3;
 						continue;
 					}
@@ -1015,19 +1227,24 @@ export class inlineFuture$closure0 {
 				case 3:
 					const _6: rs.u8 | rs.Done = this.#iter.next();
 					if (_6 === rs.DONE) {
-						this.#iter$2 = new rs.Range(0, this.#len);
+						const _32: rs.Range<rs.usize> = new rs.Range(0, this.#len);
+						this.#iter$2 = _32;
 						bb0 = 24;
 						continue;
 					}
 					const n: rs.u8 = _6;
 					this.#saved = this.#sum;
-					this.#awaitee = new rs.Ready(n);
+					const _12: rs.Ready<rs.u8> = new rs.Ready(n);
+					this.#awaitee = _12;
 					bb0 = 10;
 					continue;
 				case 10:
-					const _13: rs.Poll<rs.u8> = this.#awaitee.poll(_2);
+					const _14: rs.Ready<rs.u8> = this.#awaitee;
+					const _16: rs.Context = _2;
+					const _13: rs.Poll<rs.u8> = _14.poll(_16);
 					if (_13 !== rs.Pending) {
-						this.#sum = rs.u8WrappingAdd(this.#saved, _13);
+						const result: rs.u8 = _13;
+						this.#sum = rs.u8WrappingAdd(this.#saved, result);
 						this.#awaitee$2 = { _0: false };
 						bb0 = 17;
 						continue;
@@ -1035,7 +1252,10 @@ export class inlineFuture$closure0 {
 					this.#state = 3;
 					return rs.Pending;
 				case 17:
-					if (Yield.poll$Future(this.#awaitee$2, _2) !== rs.Pending) {
+					const _24: Yield.Yield = this.#awaitee$2;
+					const _26: rs.Context = _2;
+					const _23: rs.Poll<undefined> = Yield.poll$Future(_24, _26);
+					if (_23 !== rs.Pending) {
 						bb0 = 3;
 						continue;
 					}
@@ -1056,8 +1276,14 @@ export class inlineFuture$closure0 {
 					bb0 = 29;
 					continue;
 				case 29:
-					if (Yield.poll$Future(this.#awaitee$2, _2) !== rs.Pending) {
-						this.#sum = rs.u8WrappingAdd(rs.u8WrappingMul(this.#sum, 3), this.#i & 0xff);
+					const _40: Yield.Yield = this.#awaitee$2;
+					const _42: rs.Context = _2;
+					const _39: rs.Poll<undefined> = Yield.poll$Future(_40, _42);
+					if (_39 !== rs.Pending) {
+						const _49: rs.u8 = this.#sum;
+						const _48: rs.u8 = rs.u8WrappingMul(_49, 3);
+						const _50: rs.u8 = this.#i & 0xff;
+						this.#sum = rs.u8WrappingAdd(_48, _50);
 						bb0 = 24;
 						continue;
 					}
@@ -1125,9 +1351,14 @@ export class borrowedFuture {
 					bb0 = 8;
 					continue;
 				case 8:
-					if (Yield.poll$Future(this.#awaitee, _2) !== rs.Pending) {
-						const _18: rs.u8 = rs.u8WrappingAdd(this.#item._0, 1);
-						this.#item._0 = _18;
+					const _11: Yield.Yield = this.#awaitee;
+					const _13: rs.Context = _2;
+					const _10: rs.Poll<undefined> = Yield.poll$Future(_11, _13);
+					if (_10 !== rs.Pending) {
+						const _19: rs.u8 = this.#item._0;
+						const _18: rs.u8 = rs.u8WrappingAdd(_19, 1);
+						const _64: Noted.Noted = this.#item;
+						_64._0 = _18;
 						bb0 = 2;
 						continue;
 					}
@@ -1136,7 +1367,10 @@ export class borrowedFuture {
 				case 15:
 					const _22: Noted.Noted | rs.Done = this.#iter.next();
 					if (_22 === rs.DONE) {
-						this.#iter = rs.iterRev(rs.iterSlice(this.#v.items));
+						const _41: rs.Slice<Noted.Noted> = rs.sliceFrom(this.#v.items);
+						const _40: rs.Iter<Noted.Noted> = rs.iterSlice(rs.sliceItems(_41));
+						const _39: rs.Iter<Noted.Noted> = rs.iterRev(_40);
+						this.#iter = _39;
 						bb0 = 30;
 						continue;
 					}
@@ -1145,8 +1379,13 @@ export class borrowedFuture {
 					bb0 = 20;
 					continue;
 				case 20:
-					if (Yield.poll$Future(this.#awaitee, _2) !== rs.Pending) {
-						this.#sum = rs.u8WrappingAdd(this.#sum, this.#item._0);
+					const _28: Yield.Yield = this.#awaitee;
+					const _30: rs.Context = _2;
+					const _27: rs.Poll<undefined> = Yield.poll$Future(_28, _30);
+					if (_27 !== rs.Pending) {
+						const _36: rs.u8 = this.#sum;
+						const _37: rs.u8 = this.#item._0;
+						this.#sum = rs.u8WrappingAdd(_36, _37);
 						bb0 = 15;
 						continue;
 					}
@@ -1165,8 +1404,14 @@ export class borrowedFuture {
 					bb0 = 35;
 					continue;
 				case 35:
-					if (Yield.poll$Future(this.#awaitee, _2) !== rs.Pending) {
-						this.#sum = rs.u8WrappingAdd(rs.u8WrappingMul(this.#sum, 7), this.#item._0);
+					const _49: Yield.Yield = this.#awaitee;
+					const _51: rs.Context = _2;
+					const _48: rs.Poll<undefined> = Yield.poll$Future(_49, _51);
+					if (_48 !== rs.Pending) {
+						const _58: rs.u8 = this.#sum;
+						const _57: rs.u8 = rs.u8WrappingMul(_58, 7);
+						const _59: rs.u8 = this.#item._0;
+						this.#sum = rs.u8WrappingAdd(_57, _59);
 						bb0 = 30;
 						continue;
 					}
@@ -1224,8 +1469,13 @@ export class hashedFuture {
 					bb0 = 8;
 					continue;
 				case 8:
-					if (Yield.poll$Future(this.#awaitee, _2) !== rs.Pending) {
-						this.#sum = rs.u8WrappingAdd(this.#sum, this.#n);
+					const _12: Yield.Yield = this.#awaitee;
+					const _14: rs.Context = _2;
+					const _11: rs.Poll<undefined> = Yield.poll$Future(_12, _14);
+					if (_11 !== rs.Pending) {
+						const _20: rs.u8 = this.#sum;
+						const _21: rs.u8 = this.#n;
+						this.#sum = rs.u8WrappingAdd(_20, _21);
 						this.#count = rs.u8Add(this.#count, 1);
 						bb0 = 2;
 						continue;

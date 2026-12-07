@@ -456,7 +456,7 @@ def checks():
 		ledger.published()
 		check(False, "a lent ledger refuses a read")
 	except RuntimeError as e:
-		check(str(e) == "api_Ledger_published: a handle is borrowed exclusively", repr(e))
+		check(str(e) == "Ledger.published: a handle is borrowed exclusively by the value Ledger.edit returned", repr(e))
 	del draft
 	# Each counter moves in, so a later call raises.
 	counters = api.counters(["x", "y"])
@@ -601,7 +601,7 @@ def futures():
 	thread = threading.Thread(target=elsewhere)
 	thread.start()
 	thread.join()
-	check(raised == ["api_Local_bump: a value that is not Send is used on another thread than the one that made it"], "a local used elsewhere raises")
+	check(raised == ["Local.bump: a value that is not Send is used on another thread than the one that made it"], "a local used elsewhere raises")
 	before = api.locals_dropped()
 	held = [local]
 	del local
@@ -866,6 +866,115 @@ def reading():
 		pass
 
 
+class Countdown:
+	"""An awaitable whose task steps `ready` times before it returns `output`, or raises
+	`RuntimeError(raises)`, which says when it is freed, as `fixtures/api/examples/payloads.rs`'s
+	`Countdown` says when it drops. Rust's polls of it are not its task's steps: any that
+	pends at Rust's first poll is ready at its second, the end of its task waking Rust."""
+
+	def __init__(self, name, ready, output=None, raises=None):
+		self.name, self.ready, self.output, self.raises = name, ready, output, raises
+
+	def __await__(self):
+		for _ in range(self.ready - 1):
+			yield
+		if self.raises is not None:
+			raise RuntimeError(self.raises)
+		return self.output
+
+	def __del__(self):
+		print(f"drop {self.name}")
+
+
+class Done(asyncio.Future):
+	"""A future already done, which Rust's first poll finds ready, and which says when it is
+	freed."""
+
+	def __init__(self, name, output=None, raises=None):
+		super().__init__()
+		self.name = name
+		if raises is None:
+			self.set_result(output)
+		else:
+			self.set_exception(RuntimeError(raises))
+
+	def __del__(self):
+		print(f"drop {self.name}")
+		super().__del__()
+
+
+async def settled(name, awaitable, shown=lambda value: f" {value}"):
+	"""Print what `awaitable` produces, or the message of the `RuntimeError` it raises, once
+	each awaitable Rust dropped is freed: a few turns of the loop after Rust closes it."""
+	try:
+		line = f"{name} ok{shown(await awaitable)}"
+	except RuntimeError as e:
+		line = f"{name} error {e}"
+	except api.ErrorException.Overflow:
+		line = f"{name} timeout"
+	for _ in range(8):
+		await asyncio.sleep(0)
+	print(line)
+
+
+def payloads():
+	"""`within` and the other functions generic over their input future's output, over
+	awaitables of several outputs, each line as `fixtures/api/examples/payloads.rs` prints it
+	natively. Each deadline is one Rust's polls reach as the native ones do: `late` never
+	wakes Rust, so it runs out at its first poll, and `unit` is done before it."""
+
+	def nothing(_):
+		return ""
+
+	async def run():
+		await settled("value", api.within(3, Countdown("value", 2, 7)))
+		await settled("late", api.within(0, Countdown("late", 1000, 1)))
+		await settled("text", api.within(1, Countdown("text", 2, "moved")))
+		await settled("unit", api.within(0, Done("unit")), nothing)
+		await settled("awaited", api.awaited(Countdown("awaited", 2, 9)))
+		await settled("awaited unit", api.awaited(Countdown("awaited unit", 2)), nothing)
+		await settled("nested", api.awaited(api.awaited(Countdown("nested", 2, 4))))
+		await settled("sent", api.awaited_send(Countdown("sent", 2, 6)))
+		await settled("both", api.both(Countdown("first", 2, "dropped"), Countdown("second", 1, 5)))
+		await settled("failed", api.within(3, Countdown("failed", 2, raises="boom")))
+		await settled("got", api.within(3, Done("got", raises="boom")))
+
+	asyncio.run(run())
+
+
+def outputs():
+	"""Functions taking a future of a concrete output, over coroutines of that output, each
+	line as `fixtures/api/examples/outputs.rs` prints it natively: a `Result`'s error raises
+	the exception it is the error of."""
+
+	async def value(output):
+		return output
+
+	async def failed(error):
+		raise api.ErrorException(error)
+
+	async def run():
+		print(f"widened {await api.widened(value(21))}")
+		print(f"quoted {await api.quoted(value('moved'))}")
+		home = api.Label(name="home", at=api.Point(x=1, y=-2), ttl=api.Duration(1, 500_000_000))
+		print(f"located {await api.located(value(home))}")
+		print(f"located {await api.located(value(api.Label(name='', at=None, ttl=None)))}")
+		print(f"adopted {await api.adopted(value(api.Counter.new('kept', 41)))}")
+		print(f"placed {await api.placed(value(api.Point(x=3, y=4)))}")
+		print(f"placed {await api.placed(failed(api.Error.Underflow(by=5)))}")
+		for outcome in [value(None), failed(api.Error.Overflow())]:
+			try:
+				print(f"verified ok {await api.verified(outcome)}")
+			except api.ErrorException as e:
+				print(f"verified error {e}")
+		print(f"framed {await api.framed(value(bytes([1, 2, 3])))}")
+		print(f"chunked {await api.chunked(value(bytes([255, 0])))}")
+		print(f"spanned {await api.spanned(value(range(3, 7)))}")
+		print(f"gauged {await api.gauged(value(api.NeedleF32(level=3.25)))}")
+
+	asyncio.run(run())
+
+
 async def foreign():
 	"""Awaitables Rust polls as futures, each run as a task on the loop it was passed on."""
 	ran = []
@@ -889,6 +998,13 @@ async def foreign():
 		raise AssertionError("a pending future must lose at an expired deadline")
 	await asyncio.sleep(0)
 	check(pending.cancelled(), "the deadline cancels the supplied future")
+	# A value that is itself a Rust future, done before the first poll, comes back as is,
+	# never awaited in its place.
+	inner = api.within(5, asyncio.sleep(0, 3))
+	holding: asyncio.Future[typing.Awaitable[int]] = asyncio.get_running_loop().create_future()
+	holding.set_result(inner)
+	check(await api.awaited(holding) is inner, "a payload that is a Rust future returns as is")
+	check(await inner == 3, "a Rust future a payload carried still runs")
 	untaken: asyncio.Future[None] = asyncio.get_running_loop().create_future()
 	try:
 		await api.after(untaken, "not a u32")  # type: ignore[arg-type]
@@ -1615,12 +1731,13 @@ def threads():
 				try:
 					check(counter.name() == "shared", "a shared borrow")
 				except RuntimeError as e:
-					check(str(e) == "api_Counter_name: a handle is borrowed exclusively", repr(e))
+					# The add holding it is named unless it ended as the check met it.
+					check(str(e).removesuffix(" by a running call of Counter.add") == "Counter.name: a handle is borrowed exclusively", repr(e))
 				try:
 					counter.add(1)
 					added[k] += 1
 				except RuntimeError as e:
-					check(str(e) == "api_Counter_add: a handle is already borrowed", repr(e))
+					check(str(e).removesuffix(" by a running call of Counter.add") == "Counter.add: a handle is already borrowed", repr(e))
 					refused[k] += 1
 				own = api.Counter.new(f"own{k}", k)
 				check(own.get() == k and api.only(own)[0].get() == k, "an object moved through a call")
@@ -1778,6 +1895,10 @@ match sys.argv[1:]:
 		leaks()
 	case ["futures"]:
 		futures()
+	case ["payloads"]:
+		payloads()
+	case ["outputs"]:
+		outputs()
 	case ["owned"]:
 		owned()
 	case ["values"]:

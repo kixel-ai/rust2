@@ -20,14 +20,18 @@ export class Relay {
 }
 
 export function wake$task_Wake(self: rs.Arc<Relay>): void {
-	Guard.note(self.value.guard, "relay wake");
-	self.value.task.wakeByRef();
+	const _4: Relay = self.value;
+	Guard.note(_4.guard, "relay wake");
+	const _9: Relay = self.value;
+	_9.task.wakeByRef();
 	self[Symbol.dispose]();
 }
 
 export function wakeByRef$task_Wake(self: rs.Arc<Relay>): void {
-	Guard.note(self.value.guard, "relay wake_by_ref");
-	self.value.task.wakeByRef();
+	const _4: Relay = self.value;
+	Guard.note(_4.guard, "relay wake_by_ref");
+	const _8: Relay = self.value;
+	_8.task.wakeByRef();
 }
 
 //# sourceMappingURL=futures.Relay.ts.map

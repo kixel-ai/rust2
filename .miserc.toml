@@ -1,0 +1,2 @@
+# Load mise.windows.toml on Windows alone. mise 2026.12.0 warns that it does so by default from 2027.6.0.
+auto_env = true
