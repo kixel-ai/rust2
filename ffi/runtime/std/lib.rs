@@ -2623,13 +2623,19 @@ impl<T: 'static> Slot<T> {
 	}
 
 	/// The slot of the future of `data`, which [`Slot::settled`] made, that its binding sets
-	/// once, before it completes the future's `inner`.
+	/// once, before it completes the future's `inner`; null once `freed` finds Rust freed
+	/// `inner`, whose data it is passed, as Rust then never reads the slot, so the binding
+	/// keeps its value.
 	///
 	/// # Safety
 	/// `data` is the binding's half of such a future, not yet settled.
-	pub unsafe fn held(data: *mut c_void) -> *mut Self {
+	pub unsafe fn held(data: *mut c_void, freed: impl FnOnce(*mut c_void) -> bool) -> *mut Self {
 		// SAFETY: the caller's contract.
-		unsafe { (*data.cast::<Settled<T>>()).slot.get() }
+		let settled = unsafe { &*data.cast::<Settled<T>>() };
+		match freed(settled.inner.data) {
+			true => std::ptr::null_mut(),
+			false => settled.slot.get(),
+		}
 	}
 
 	/// The binding's half of the future of `data`, which it lets go of once, after it set the

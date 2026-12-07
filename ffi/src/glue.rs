@@ -2497,10 +2497,10 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			),
 			(
 				format!(
-					"/// The slot of the future of `data`, which `{stem}_settled` made, that its binding sets.\n///\n/// # Safety\n/// As `rt::Slot::held`'s.\npub unsafe fn {stem}_held(data: {data}) -> *mut {slot}"
+					"/// The slot of the future of `data`, which `{stem}_settled` made, that its binding sets.\n///\n/// # Safety\n/// As `rt::Slot::held`'s.\npub unsafe fn {stem}_held(data: {data}, freed: impl FnOnce({data}) -> bool) -> *mut {slot}"
 				),
 				format!(
-					"// SAFETY: the caller's contract.\n\tunsafe {{ rt::Slot::<{}>::held(data) }}.cast()",
+					"// SAFETY: the caller's contract.\n\tunsafe {{ rt::Slot::<{}>::held(data, freed) }}.cast()",
 					self.output_rust(output)
 				),
 			),

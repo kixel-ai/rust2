@@ -1096,11 +1096,13 @@ impl<'a> Gen<'a> {
 			\tlet future = runtime::future(unsafe {{ &*home.cast() }}, token);\n\
 			\t{stem}_settled(future, {future:?})\n\
 			}}\n\n\
-			/// The slot of the future `{future}` made of `data`, which Dart sets once, before `{done}`.\n\
+			/// The slot of the future `{future}` made of `data`, which Dart sets once, before `{done}`:\n\
+			/// null once Rust freed it, before Dart hears of it, so Dart keeps its value.\n\
 			#[unsafe(no_mangle)]\n\
 			pub unsafe extern \"C\" fn {slot}(data: *mut c_void) -> *mut {c_slot} {{\n\
-			\t// SAFETY: Dart's half of a future `{future}` made, not yet done.\n\
-			\tunsafe {{ {stem}_held(data) }}\n\
+			\t// SAFETY: Dart's half of a future `{future}` made, not yet done, whose inner one\n\
+			\t// `runtime::future` made.\n\
+			\tunsafe {{ {stem}_held(data, |inner| runtime::future_freed(inner)) }}\n\
 			}}\n\n\
 			/// Dart completed the future `{future}` made of `data`, having set its slot, or it `failed`,\n\
 			/// or Rust dropped it first, freeing Dart's half: as `runtime::future_done`.\n\
@@ -1123,8 +1125,8 @@ impl<'a> Gen<'a> {
 				};
 				let failed = self.setter(&fail, err, &value);
 				format!(
-					"\t\t\tif (e is {class}) {{\n\t\t\t\tclaimed = true;\n\t\t\t\ttry {{\n\t\t\t\t\tfinal slot = {slot_}(data);\n\t\t\t\t\t{}\n\t\t\t\t}} catch (e, s) {{\n\t\t\t\t\t_n.abort('a future given to Rust: its error', e, s);\n\t\t\t\t}}\n\t\t\t\t{done_}(data, false);\n\t\t\t\treturn;\n\t\t\t}}\n",
-					failed.replace('\n', "\n\t\t\t\t\t")
+					"\t\t\tif (e is {class}) {{\n\t\t\t\tclaimed = true;\n\t\t\t\ttry {{\n\t\t\t\t\tfinal slot = {slot_}(data);\n\t\t\t\t\tif (slot != ffi$.nullptr) {{\n\t\t\t\t\t\t{}\n\t\t\t\t\t}}\n\t\t\t\t}} catch (e, s) {{\n\t\t\t\t\t_n.abort('a future given to Rust: its error', e, s);\n\t\t\t\t}}\n\t\t\t\t{done_}(data, false);\n\t\t\t\treturn;\n\t\t\t}}\n",
+					failed.replace('\n', "\n\t\t\t\t\t\t")
 				)
 			}
 			_ => String::new(),
@@ -1161,8 +1163,11 @@ impl<'a> Gen<'a> {
 			\t\t\tclaimed = true;\n\
 			\t\t\t// A value Rust cannot hold, or a closed object, aborts: nothing awaits the setter.\n\
 			\t\t\ttry {{\n\
+			\t\t\t\t// Null once Rust freed it, never to read it: the value stays Dart's.\n\
 			\t\t\t\tfinal slot = {slot_}(data);\n\
-			\t\t\t\t{}\n\
+			\t\t\t\tif (slot != ffi$.nullptr) {{\n\
+			\t\t\t\t\t{}\n\
+			\t\t\t\t}}\n\
 			\t\t\t}} catch (e, s) {{\n\
 			\t\t\t\t_n.abort('a future given to Rust: its value', e, s);\n\
 			\t\t\t}}\n\
@@ -1178,7 +1183,7 @@ impl<'a> Gen<'a> {
 			\t);\n\
 			\treturn f;\n\
 			}}\n\n",
-			set.replace('\n', "\n\t\t\t\t")
+			set.replace('\n', "\n\t\t\t\t\t")
 		);
 		self.helpers.insert(helper.clone(), code);
 		helper

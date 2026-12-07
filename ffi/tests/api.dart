@@ -1442,6 +1442,14 @@ Future<void> outputs() async {
   print('chunked ${await api.chunked(Future<Uint8List>.value(bytes([255, 0])))}');
   print('spanned ${await api.spanned(Future<api.RangeU32>.value(const api.RangeU32(3, 7)))}');
   print('gauged ${await api.gauged(Future<api.NeedleF32>.value(const api.NeedleF32(level: 3.25)))}');
+  // Cancelled in the turn its value completes, before Dart hears Rust freed it: Rust never
+  // reads the value, so the counter stays Dart's.
+  final kept = api.Counter('kept', api.U64(41));
+  final dropped = api.adopted(Future<api.Counter>.value(kept));
+  dropped.cancel();
+  await cancelled(dropped, 'a value future cancelled in its turn completes with Cancelled');
+  check(kept.get() == 41, "a value future Rust freed first leaves Dart's value its own");
+  kept.close();
 }
 
 /// What `within` and the others generic over their input future's output make of Dart
