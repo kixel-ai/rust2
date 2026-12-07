@@ -276,9 +276,10 @@ unsafe extern "C" fn exited(port: i64, _: *mut c_void) {
 		let Some(at) = exits.iter().position(|home| home.exit == port) else {
 			return;
 		};
+		// Under the lock, so a later isolate at its address finds it listed or exited.
+		exits[at].exited.store(true, Ordering::SeqCst);
 		exits.swap_remove(at)
 	};
-	home.exited.store(true, Ordering::SeqCst);
 	home.abandon();
 	// SAFETY: the port is this home's, closed once; Dart defers its handler's deletion until
 	// this returns.
