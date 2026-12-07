@@ -114,6 +114,17 @@ impl Api {
 		}
 	}
 
+	/// The defining crate home of a named exported type, if `ty` names one.
+	pub fn type_home(&self, ty: &Type) -> Option<&Home> {
+		match ty {
+			Type::Record(i) => Some(&self.records[*i].home),
+			Type::Enum(i) => Some(&self.enums[*i].home),
+			Type::Object(i) => Some(&self.objects[*i].home),
+			Type::Callback(i, _) => Some(&self.callbacks[*i].home),
+			_ => None,
+		}
+	}
+
 	/// Each object whose handle a call borrows or moves as it lifts a value of `ty`, into
 	/// `out`: its own, and those its records and enums hold. `seen` holds the records and
 	/// enums already walked, as `(is_enum, index)`.

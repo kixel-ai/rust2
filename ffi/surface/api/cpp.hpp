@@ -795,6 +795,11 @@ namespace api {
 		static ::api::LogThread new_(::std::unique_ptr<::api::Log> log, ::api::input line);
 		RUST2_FFI_CONSUMES bool join() &&;
 	};
+	class RUST2_FFI_CONSUMABLE LogKeeper {
+		RUST2_FFI_UNCONSUMED LogKeeper(LogKeeper &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		LogKeeper &operator=(LogKeeper &&other) noexcept = default;
+		static ::api::LogKeeper new_(::std::unique_ptr<::api::Log> log);
+	};
 	class RUST2_FFI_CONSUMABLE Pinned {
 		RUST2_FFI_UNCONSUMED Pinned(Pinned &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Pinned &operator=(Pinned &&other) noexcept = default;
@@ -2184,6 +2189,7 @@ namespace api {
 	inline void log_released(::std::unique_ptr<::api::Log> log, ::api::input line);
 	inline void release_logs();
 	inline ::api::log_on_drop_future log_on_drop(::std::unique_ptr<::api::Log> log);
+	inline ::api::pend_holding_future pend_holding(::api::Token token);
 	inline ::api::waker log_waker(::std::unique_ptr<::api::Log> log);
 	template <class F0> inline void hook(F0 &&f);
 	inline void unhook();
@@ -2515,6 +2521,7 @@ namespace api {
 	class tls_Codec;
 	class Spawned;
 	class LogThread;
+	class LogKeeper;
 	class Pinned;
 	class Guarded;
 	class Barrier;
@@ -2668,6 +2675,7 @@ namespace api {
 	using level_later_future = ::api::future<detail::level_later_future_op>;
 	using emit_later_future = ::api::future<detail::emit_later_future_op>;
 	using log_on_drop_future = ::api::future<detail::log_on_drop_future_op>;
+	using pend_holding_future = ::api::future<detail::pend_holding_future_op>;
 }
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic pop

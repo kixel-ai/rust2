@@ -2358,8 +2358,11 @@ links, against the runtime's, before `$init` or any other call.
   wake, waker drop, or free reaching it as it exits, such as a terminated worker's, is
   dropped. Each
   thread holds one live environment, and a second copy of the binding in one throws. A
-  Rust value still in an exited environment's table leaks, since its drop may call into
-  JavaScript that is gone.
+  Rust value or future still in an environment's table drops as Node tears the environment
+  down, as a worker exits or the main thread's event loop ends, on the thread that owns it,
+  once no token reaches the environment: a wake, waker drop, or free its drop makes
+  reaches nothing, and a call into JavaScript its drop makes aborts, as any call into an
+  exited environment does.
 
 ## Tests
 

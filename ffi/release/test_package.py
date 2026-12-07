@@ -1254,14 +1254,14 @@ class Std(unittest.TestCase):
         changed = tarball({**recorded, "std.js": b"export const x = 1;\n"})
         version = package.std_version("web")
 
-        def registry(versions, data=b""):
+        def registry(versions, data=b"", tags=None):
             def urlopen(request, timeout):
                 url = request if isinstance(request, str) else request.full_url
                 if url != "https://registry.npmjs.org/@rust2%2Fstd":
                     return io.BytesIO(data)
                 if versions is None:
                     raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
-                return io.BytesIO(json.dumps({"versions": versions}).encode())
+                return io.BytesIO(json.dumps({"versions": versions, "dist-tags": tags or {}}).encode())
             return mock.patch.object(package.urllib.request, "urlopen", urlopen)
 
         def hosted(data, integrity=None):
@@ -1299,6 +1299,23 @@ class Std(unittest.TestCase):
                 self.assertEqual(package.std_npm(), "new")
             with registry({"0.0.1": {}}):
                 self.assertEqual(package.std_npm(), "new")
+            # A version that passes no tag npm holds, a skipped patch or an older ABI line's backport,
+            # publishes under a tag that moves no tag back, so npm accepts it and latest stays.
+            abi, patch = package.std_parts("web", version)
+            ours = f"0.{abi}.{patch}"
+            for tags, tag in [({}, "latest"), ({"latest": ours}, "latest"), ({"latest": f"0.{abi - 1}.9"}, "latest"),
+                              ({"latest": f"0.{abi}.{patch + 1}"}, f"abi-{abi}"), ({"latest": f"0.{abi + 1}.0"}, f"abi-{abi}"),
+                              ({"latest": f"0.{abi + 1}.0", f"abi-{abi}": f"0.{abi}.{patch + 1}"}, "recovered"),
+                              ({"latest": f"0.{abi + 1}.0", f"abi-{abi}": f"0.{abi}.{patch}"}, f"abi-{abi}")]:
+                with self.subTest(tags=tags), registry({}, tags=tags):
+                    self.assertEqual(package.std_npm_tag(), tag)
+            with registry(None):
+                self.assertEqual(package.std_npm_tag(), "latest")
+            with registry({}, tags={"latest": "1.0.0"}), self.assertRaisesRegex(SystemExit, "is not 0.<ABI>.<patch>"):
+                package.std_npm_tag()
+            with mock.patch.object(package.urllib.request, "urlopen", side_effect=urllib.error.URLError("down")), \
+                    self.assertRaises(urllib.error.URLError):
+                package.std_npm_tag()
             with hosted(packed):
                 self.assertEqual(package.std_npm(), "published")
             # Even under UPDATE_EXPECT, npm's copy is compared, never recorded.

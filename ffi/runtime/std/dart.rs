@@ -19,6 +19,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 
 use crate as rt;
+pub use crate::relay::Job;
+use crate::relay::{ActingGuard, Kind, Outcome, Run};
 
 /// What an integer posted to an isolate's port asks, in its low two bits.
 const WAKE: i64 = 0;
@@ -342,7 +344,7 @@ impl Home {
 		let tasks = std::mem::take(&mut *self.lock());
 		for task in tasks {
 			if let Task::Call(job) = task {
-				job.finish();
+				job.abandon();
 			}
 		}
 	}
@@ -355,7 +357,7 @@ impl Home {
 		// Only a job's own Dart lends its calls into Rust to the job's waiter: a task no thread
 		// waits on, run meanwhile, lends to none.
 		let waited = match &task {
-			Task::Call(job) if !job.home => Arc::as_ptr(job),
+			Task::Call(job) if job.lends() => Arc::as_ptr(job),
 			_ => std::ptr::null(),
 		};
 		let was = WAITED.replace(waited);
@@ -383,34 +385,21 @@ impl Home {
 		let mut run = ManuallyDrop::new(|| {
 			out.write(f());
 		});
-		let job = Arc::new(Job {
-			// SAFETY: this thread waits below until the job ran, so `run` outlives its use.
-			run: Mutex::new(Some(unsafe { Run::new(&mut run) })),
-			thread: rt::thread(),
-			waiter: std::thread::current(),
-			home: rt::Thread::homed(),
-			lend: Mutex::new(None),
-			done: Mutex::new(false),
-			ran: Condvar::new(),
-		});
+		// SAFETY: this thread waits below until the job ran, so `run` outlives its use.
+		let (job, submitted) = Job::submit(unsafe { Run::new(&mut run) }, Kind::Dart);
 		// An isolate that exited abandoned the job, unless it ran first: its outcome below
 		// says which.
-		self.push(Task::Call(job.clone()));
-		match job.home {
-			// A home runs meanwhile what the Dart it calls asks of the values it holds.
-			true => {
-				rt::Thread::serve_until(|| *job.done.lock().unwrap_or_else(|e| e.into_inner()));
+		self.push(Task::Call(job));
+		// A home runs meanwhile what the Dart it calls asks of the values it holds, and a
+		// waiter that is no home each call into Rust the Dart makes, as a Rust callback's
+		// would run on its caller.
+		match submitted.wait() {
+			Outcome::Completed => {
+				// SAFETY: the job is completed only once it ran.
+				unsafe { out.assume_init() }
 			}
-			// Another thread runs meanwhile each call into Rust the Dart makes, as a Rust
-			// callback's would run on its caller.
-			false => job.serve(),
+			Outcome::Abandoned => rt::fail(what, "the Dart isolate it calls into has exited"),
 		}
-		// A job done with its call still in it was abandoned unrun.
-		if job.run.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
-			rt::fail(what, "the Dart isolate it calls into has exited");
-		}
-		// SAFETY: the job is done only once it ran.
-		unsafe { out.assume_init() }
 	}
 
 	/// Run `f`, a call from Dart, at once if Rust holds no relay of this isolate, since
@@ -463,30 +452,33 @@ impl Home {
 			holder: holder.clone(),
 		};
 		let waited = WAITED.get();
+		// The waiter takes it from here, so it lives until the waiter is done with `lent`.
+		let mut perform;
 		match waited.is_null() {
 			true => Worker::lend(lent),
-			// SAFETY: the job runs, its waiter waiting, until this returns, which waits below
-			// until the waiter is done with `lent`.
-			false => unsafe { (*waited).lend(lent) },
+			false => {
+				perform = ManuallyDrop::new(move || lent.perform());
+				// SAFETY: the job runs, its waiter waiting, until this returns, which waits
+				// below until the waiter is done with `lent`, so `perform` outlives its use.
+				unsafe { (*waited).lend(Run::new(&mut perform)) }
+			}
 		}
 		// The worker is this thread now, so what this one runs meanwhile but a job the worker
 		// waits on, which acts as the worker, acts as another.
 		let stand = rt::Stand::default();
-		let was = ACTING.replace(stand.id());
+		let mut acting = Some(ActingGuard::enter(stand.id(), Kind::Dart));
 		let mut tasks = self.lock();
-		let mut ended = false;
 		loop {
 			// Once the worker is done, this thread is itself again for what is left.
-			if !ended && done.load(Ordering::Acquire) {
-				ended = true;
-				ACTING.set(was);
+			if acting.is_some() && done.load(Ordering::Acquire) {
+				acting = None;
 			}
 			if let Some(task) = tasks.pop_front() {
 				drop(tasks);
 				// SAFETY: the caller's contract.
 				unsafe { self.run(task) };
 				tasks = self.lock();
-			} else if ended {
+			} else if acting.is_none() {
 				holder.give();
 				break;
 			} else {
@@ -562,14 +554,15 @@ impl Lent {
 			acting,
 			holder,
 		} = self;
-		let was = ACTING.replace(acting);
-		// A panic here would leave the lending thread waiting forever, so it aborts, as one
-		// through the C ABI would.
-		// SAFETY: the lending thread waits until `done`.
-		if std::panic::catch_unwind(AssertUnwindSafe(|| unsafe { run.run() })).is_err() {
-			rt::fail("dart", "a call from Dart panicked");
+		{
+			let _acting = ActingGuard::enter(acting, Kind::Dart);
+			// A panic here would leave the lending thread waiting forever, so it aborts, as
+			// one through the C ABI would.
+			// SAFETY: the lending thread waits until `done`.
+			if std::panic::catch_unwind(AssertUnwindSafe(|| unsafe { run.run() })).is_err() {
+				rt::fail("dart", "a call from Dart panicked");
+			}
 		}
-		ACTING.set(was);
 		holder.keep();
 		let tasks = home.lock();
 		done.store(true, Ordering::Release);
@@ -578,7 +571,10 @@ impl Lent {
 	}
 }
 
-thread_local!(static ACTING: Cell<usize> = const { Cell::new(0) });
+/// The thread this one acts as for the handles it borrows, if another: one waiting on it.
+pub fn acting() -> Option<usize> {
+	Kind::Dart.acting()
+}
 
 // The job the isolate's thread runs whose waiter is no home, if any: a call into Rust it
 // makes is lent back to that waiter.
@@ -602,115 +598,6 @@ impl Drop for Inside {
 	#[inline]
 	fn drop(&mut self) {
 		HERE.set(self.0);
-	}
-}
-
-/// The thread this one acts as for the handles it borrows, if another: one waiting on it.
-pub fn acting() -> Option<usize> {
-	Some(ACTING.get()).filter(|&id| id != 0)
-}
-
-/// A closure another thread calls once, erased to a function and its data rather than a
-/// `dyn FnOnce`, whose vtable would compile an unused shim of every call's closure.
-struct Run {
-	call: unsafe fn(*mut ()),
-	data: *mut (),
-}
-
-// SAFETY: the thread that made it waits until it ran.
-unsafe impl Send for Run {}
-
-impl Run {
-	/// # Safety
-	/// `f` outlives the call, which takes it, and is not otherwise called or dropped.
-	unsafe fn new<F: FnOnce()>(f: &mut ManuallyDrop<F>) -> Self {
-		unsafe fn call<F: FnOnce()>(data: *mut ()) {
-			// SAFETY: `new`'s contract.
-			unsafe { ManuallyDrop::take(&mut *data.cast::<ManuallyDrop<F>>())() }
-		}
-		Run {
-			call: call::<F>,
-			data: std::ptr::from_mut(f).cast(),
-		}
-	}
-
-	/// # Safety
-	/// What made it is still alive, as [`Run::new`] requires.
-	unsafe fn run(self) {
-		// SAFETY: the caller's contract.
-		unsafe { (self.call)(self.data) }
-	}
-}
-
-/// A call into Dart another thread waits on.
-pub struct Job {
-	run: Mutex<Option<Run>>,
-	/// The waiting thread, which the isolate's acts as while it runs the call.
-	thread: usize,
-	/// The waiting thread, which a home's wait parks.
-	waiter: std::thread::Thread,
-	/// Whether the waiting thread is a home, which runs what other threads ask of its values
-	/// as it waits, so a call into Rust the job makes runs on a worker instead.
-	home: bool,
-	/// A call into Rust the job makes, lent to the waiting thread, which is no home, to run
-	/// as a Rust callback's would on its caller: what it made there, though not `Send`, and
-	/// its thread locals, are its own.
-	lend: Mutex<Option<Lent>>,
-	done: Mutex<bool>,
-	ran: Condvar,
-}
-
-impl Job {
-	fn run(&self) {
-		let run = self.run.lock().unwrap_or_else(|e| e.into_inner()).take();
-		if let Some(run) = run {
-			let was = ACTING.replace(self.thread);
-			// SAFETY: the waiting thread keeps it alive until `done`.
-			unsafe { run.run() };
-			ACTING.set(was);
-		}
-		self.finish();
-	}
-
-	/// Lend `call` to the waiting thread, which is no home.
-	fn lend(&self, call: Lent) {
-		// The isolate's thread waits on each call it lends until it is done, so none is pending.
-		if self
-			.lend
-			.lock()
-			.unwrap_or_else(|e| e.into_inner())
-			.replace(call)
-			.is_some()
-		{
-			rt::fail("dart", "a call into Rust was lent to a waiter with one pending");
-		}
-		// Under the lock the waiter holds until it waits, so this wakes it.
-		let _done = self.done.lock().unwrap_or_else(|e| e.into_inner());
-		self.ran.notify_all();
-	}
-
-	/// On the waiting thread, which is no home, run each call lent it until the job is done.
-	fn serve(&self) {
-		let mut done = self.done.lock().unwrap_or_else(|e| e.into_inner());
-		loop {
-			let call = self.lend.lock().unwrap_or_else(|e| e.into_inner()).take();
-			if let Some(call) = call {
-				drop(done);
-				call.perform();
-				done = self.done.lock().unwrap_or_else(|e| e.into_inner());
-			} else if *done {
-				return;
-			} else {
-				done = self.ran.wait(done).unwrap_or_else(|e| e.into_inner());
-			}
-		}
-	}
-
-	/// Wake the waiting thread: the job ran, or else was abandoned with its call in it.
-	fn finish(&self) {
-		*self.done.lock().unwrap_or_else(|e| e.into_inner()) = true;
-		self.ran.notify_all();
-		self.waiter.unpark();
 	}
 }
 
@@ -1060,19 +947,12 @@ mod tests {
 		let seen = Arc::new(Mutex::new(None));
 		let probe = seen.clone();
 		let mut f = ManuallyDrop::new(move || *probe.lock().unwrap() = Some((a.here(), b.here())));
-		let job = Arc::new(Job {
-			// SAFETY: `f` lives until `run` below returns.
-			run: Mutex::new(Some(unsafe { Run::new(&mut f) })),
-			thread: 0,
-			waiter: std::thread::current(),
-			home: false,
-			lend: Mutex::new(None),
-			done: Mutex::new(false),
-			ran: Condvar::new(),
-		});
+		// SAFETY: `f` lives until `run` below returns.
+		let (job, submitted) = Job::submit(unsafe { Run::new(&mut f) }, Kind::Dart);
 		b.lock().push_back(Task::Call(job));
 		// SAFETY: the fake isolate is this thread's.
 		unsafe { run(b) };
+		assert!(matches!(submitted.wait(), Outcome::Completed));
 		assert_eq!(*seen.lock().unwrap(), Some((false, true)));
 	}
 
