@@ -2382,11 +2382,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					true => String::new(),
 					false => {
 						let params = ["this", "status", "commit", "data"].map(String::from);
-						away(
-							&format!("{stem}_drop_signal"),
-							&params,
-							&[owner(&path, "this")],
-						)
+						away(&format!("{stem}_drop_signal"), &params, &[owner(&path, "this")])
 					}
 				};
 				self.export(format!(
@@ -4232,10 +4228,12 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			Type::Option(inner) => match inner.base() {
 				// A null handle holds none, and a null array no items.
 				base if Abi::nullable(base) => self.home(inner, e),
-				_ => (self.home(inner, &format!("{e}.value"))).map(|home| format!("if {e}.some {{ {home} }} else {{ None }}")),
+				_ => (self.home(inner, &format!("{e}.value")))
+					.map(|home| format!("if {e}.some {{ {home} }} else {{ None }}")),
 			},
-			Type::List(_, inner) => (self.home(inner, "(*c)"))
-				.map(|home| format!("unsafe {{ {e}.items(w) }}.iter().find_map(|c| {home})")),
+			Type::List(_, inner) => {
+				(self.home(inner, "(*c)")).map(|home| format!("unsafe {{ {e}.items(w) }}.iter().find_map(|c| {home})"))
+			}
 			Type::Tuple(elements) => {
 				let homes: Vec<String> = (elements.iter().enumerate())
 					.filter_map(|(n, ty)| self.home(ty, &format!("{e}._{n}")))
@@ -4287,7 +4285,9 @@ fn owner(holder: &str, handle: &str) -> String {
 /// The first present of `homes`, each an `Option<&rt::Thread>`: `None` if there are none.
 fn first(homes: &[String]) -> String {
 	match homes.split_first() {
-		Some((first, rest)) => rest.iter().fold(first.clone(), |chain, next| format!("{chain}.or_else(|| {next})")),
+		Some((first, rest)) => rest
+			.iter()
+			.fold(first.clone(), |chain, next| format!("{chain}.or_else(|| {next})")),
 		None => "None".to_string(),
 	}
 }
