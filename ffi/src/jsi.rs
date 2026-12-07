@@ -20,8 +20,8 @@ use std::fmt::Write;
 
 use crate::abi::{self, Abi, Ty, pascal};
 use crate::c::strip_refs;
-use crate::ir::{Closure, Family, Function, Int, Type};
-use crate::web::{field_names, lends, method_names, undefinable, variant_fields};
+use crate::ir::{Closure, Family, Function, FutureOutput, Int, Type};
+use crate::web::{GLUE, field_names, lends, method_names, undefinable, variant_fields};
 
 const RUNTIME: &str = include_str!("../runtime/rt.jsi.hpp");
 
@@ -36,10 +36,19 @@ pub(crate) fn module(prefix: &str) -> String {
 }
 
 /// The module's C++ files, by their names under `cpp/`, serving the targets of `mask`.
-pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(String, String)>, String> {
+/// `hosts` and `holders` are React Native's TypeScript's names for what a failed check
+/// names: see [`crate::web::Output`].
+pub(crate) fn generate(
+	abi: &Abi<'_>,
+	packages: &str,
+	mask: u64,
+	hosts: &HashMap<String, String>,
+	holders: &BTreeMap<String, String>,
+) -> Result<Vec<(String, String)>, String> {
 	let mut g = Gen {
 		abi,
 		mask,
+		hosts,
 		classes: crate::web::classes(abi),
 		protos: Vec::new(),
 		defs: BTreeMap::new(),
@@ -118,6 +127,19 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 		out,
 		"\ninline void c_buf_free(c_buf b) {{\n\t::{p}_buf_free(b);\n}}\n\ninline c_buf c_buf_copy(c_buf b) {{\n\treturn ::{p}_buf_copy(b);\n}}\n\ninline c_buf c_buf_clone(c_buf b) {{\n\treturn ::{p}_buf_clone(b);\n}}\n\ninline ::std::uint32_t c_target() {{\n\treturn ::{p}_target();\n}}\n\ninline ::std::size_t c_thread_act(::std::size_t id) {{\n\treturn ::{p}_thread_act(id);\n}}\n\ninline bool c_thread_spawn(void (*run)(void *), void *data) {{\n\treturn ::{p}_thread_spawn(run, data);\n}}\n\n"
 	);
+	let holder_cases: String = (holders.iter())
+		.map(|(c, holder)| {
+			format!(
+				"\tif (::std::strcmp(c, {}) == 0) {{\n\t\treturn {};\n\t}}\n",
+				lit(c),
+				lit(&format!(" by {holder}"))
+			)
+		})
+		.collect();
+	let _ = write!(
+		out,
+		"// What holds the borrow the check that failed last met, as \" by \" and the call\n// JavaScript made, or its C name for one it names no other way; empty if\n// `{p}_status_holder` names none.\ninline ::std::string c_held() {{\n\tconst char *c = ::{p}_status_holder();\n\tif (c == nullptr) {{\n\t\treturn \"\";\n\t}}\n{holder_cases}\treturn ::std::string(\" by \") + c;\n}}\n\n"
+	);
 	match abi.api.unsent() {
 		true => {
 			let _ = write!(
@@ -149,12 +171,24 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 	let _ = write!(
 		out,
 		"void install(jsi::Runtime &rt, ::std::function<void(::std::function<void(jsi::Runtime &)>)> post, jsi::Object kit) {{\n\
+		\t// A second install is refused before any check, as the first passed them.\n\
+		\tr::once(rt);\n\
 		\t// Checked before the runtime passes the library its first value, a waker.\n\
 		\tif (::{p}_contract() != {upper}_CONTRACT) {{\n\
 		\t\tthrow jsi::JSError(rt, \"the JSI module of {p} and the library are from different builds\");\n\
 		\t}}\n\
 		\tif (::{p}_std_abi() != {upper}_STD_ABI) {{\n\
 		\t\tthrow jsi::JSError(rt, \"the JSI module of {p} and the library use different std ABIs\");\n\
+		\t}}\n\
+		\t// The TypeScript's glue contract, which its kit carries: every file of the binding,\n\
+		\t// hashed, so a module and TypeScript of different generations refuse each other.\n\
+		\tconstexpr ::std::uint64_t glue = 0x{GLUE}ULL;\n\
+		\tjsi::Value theirs = kit.getProperty(rt, \"glue\");\n\
+		\tif (!jsi::Value::strictEquals(rt, theirs, jsi::Value(jsi::BigInt::fromUint64(rt, glue)))) {{\n\
+		\t\tchar own[19];\n\
+		\t\t::std::snprintf(own, sizeof own, \"0x%016llx\", static_cast<unsigned long long>(glue));\n\
+		\t\t::std::string given = theirs.isBigInt() ? \"0x\" + theirs.getBigInt(rt).toString(rt, 16).utf8(rt) : theirs.toString(rt).utf8(rt);\n\
+		\t\tthrow jsi::JSError(rt, ::std::string(\"the JSI module of {p} and its TypeScript are from different builds: the module's glue contract is \") + own + \", but the TypeScript's is \" + given + \": rebuild one of them\");\n\
 		\t}}\n\
 		\tr::install(rt, ::std::move(post), ::std::move(kit));\n\
 		\tjsi::Object n = r::W(rt).kit.getPropertyAsObject(rt, \"natives\");\n\
@@ -334,6 +368,9 @@ struct Gen<'a> {
 	/// Each host function, by its name, and how many arguments it takes.
 	fns: Vec<(String, usize)>,
 	errors: Vec<String>,
+	/// The TypeScript member each C function serves, by C name, which a failed check's
+	/// error names the call by.
+	hosts: &'a HashMap<String, String>,
 }
 
 /// Each line of `code` indented one tab more.
@@ -371,6 +408,12 @@ fn text(s: &str) -> String {
 impl<'a> Gen<'a> {
 	fn bare<'n>(&self, c: &'n str) -> &'n str {
 		&c[self.abi.prefix.len() + 1..]
+	}
+
+	/// What a failed check of a call of the C function `c` names it by: the TypeScript
+	/// member it serves.
+	fn shown(&self, c: &str) -> String {
+		self.hosts.get(c).cloned().unwrap_or_else(|| c.to_string())
 	}
 
 	fn class(&self, c: &str) -> String {
@@ -535,7 +578,7 @@ impl<'a> Gen<'a> {
 				format!(
 					"const r::kind {name}{{{}, [](void *p) {{ ::{c_}_free(static_cast<{c} *>(p)); }}, {drop}, {}}};\n\n",
 					lit(&class),
-					lit(&format!("{c_}_drop")),
+					lit(&format!("{class}[Symbol.dispose]")),
 				),
 			);
 		}
@@ -1160,6 +1203,15 @@ impl Gen<'_> {
 					call.gives.push(format!("{} = f.future({v});", self.decl(c, &a)));
 					call.args.push(a);
 				}
+				// A promise whose value, once Rust's poll is ready, the module sets in its slot.
+				(Type::ValueFuture(output), c) => {
+					let poll = self.value_future(output);
+					call.gives.push(format!(
+						"c_foreign_future {a}f = f.future({v}, false, true);\n{} = {{&{poll}, {a}f.free, {a}f.data}};",
+						self.decl(c, &a)
+					));
+					call.args.push(a);
+				}
 				// A promise whose value or rejection, kept with its future, becomes the payload.
 				// Made in the call itself, once every argument converted: the frame frees only the
 				// future it staged.
@@ -1237,7 +1289,7 @@ impl Gen<'_> {
 				pargs.join(", ")
 			));
 			if poll_status {
-				p.push(format!("r::status(rt, s_, {});", lit(&poll.name)));
+				p.push(format!("r::status(rt, s_, {});", lit(&self.shown(&poll.name))));
 			}
 			let mut cases = vec![format!("case 1:\n\tresolve.call(rt, {ready});\n\treturn true;")];
 			if let Some(failed) = &failed {
@@ -1266,7 +1318,7 @@ impl Gen<'_> {
 			if start.status().is_some() {
 				lines.push(format!(
 					"r::status(rt, s_, {});",
-					lit(start_name.as_ref().unwrap_or(&start.name))
+					lit(&self.shown(start_name.as_ref().unwrap_or(&start.name)))
 				));
 			}
 			// A payload's read throws what its promise rejected with, which the call rejects with.
@@ -1301,7 +1353,7 @@ impl Gen<'_> {
 				_ => lines.push(format!("auto r_ = r::rust(rt, [&] {{ return {invoke}; }});")),
 			}
 			if status {
-				lines.push(format!("r::status(rt, s_, {});", lit(&c_name)));
+				lines.push(format!("r::status(rt, s_, {});", lit(&self.shown(&c_name))));
 			}
 			lines.extend(std::mem::take(&mut call.writes));
 			if handed {
@@ -1429,7 +1481,10 @@ impl Gen<'_> {
 				args.join(", ")
 			));
 			if has_status {
-				lines.push(format!("r::status(rt, s_, {});", lit(&format!("{c_}_{member}"))));
+				lines.push(format!(
+					"r::status(rt, s_, {});",
+					lit(&g.shown(&format!("{c_}_{member}")))
+				));
 			}
 			lines.push(format!("return {};", ret(g)));
 			let body: Vec<String> = lines.into_iter().filter(|l| !l.is_empty()).collect();
@@ -1510,6 +1565,67 @@ impl Gen<'_> {
 		let body = self.trampoline(&c_ret, "a closure", &lines.join("\n"));
 		self.define(&name, proto.clone(), format!("{proto} {{\n{}\n}}\n\n", indent(&body)));
 		name
+	}
+
+	/// The poll of a future of a value of `output`, defined once: once its promise resolved,
+	/// it sets the value, or for a `Result`, its `Err`'s error, in the slot of Rust's poll,
+	/// through the setter Rust exports, as a call passes a parameter taken by value, on the
+	/// JavaScript thread. A value Rust cannot hold, or a failed check, aborts, as no caller
+	/// awaits the poll to throw to.
+	fn value_future(&mut self, output: &FutureOutput) -> String {
+		let abi = self.abi;
+		let stem = abi.output(output);
+		let name = format!("v_{}", self.bare(&stem));
+		if self.defs.contains_key(&name) {
+			return name;
+		}
+		let set = abi.slot_set(output);
+		let body = match (&output.err, abi.slot_fail(output)) {
+			(Some(err), Some(fail)) => {
+				let set = self.setter(&set, &output.ok, "res_.getProperty(rt, \"value\")");
+				let fail = self.setter(&fail, err, "res_.getProperty(rt, \"error\")");
+				format!(
+					"jsi::Object res_ = r::obj(rt, v_, \"Result\");\nif (r::bool_(rt, res_.getProperty(rt, \"ok\"))) {{\n{}\n}} else {{\n{}\n}}",
+					indent(&set),
+					indent(&fail)
+				)
+			}
+			_ => self.setter(&set, &output.ok, "v_"),
+		};
+		let proto = format!(
+			"bool {name}(void *data, c_waker w, ::{} *slot)",
+			Abi::output_slot(&stem)
+		);
+		let def = format!(
+			"{proto} {{\n\treturn r::value_poll(data, w, [&](jsi::Runtime &rt, const jsi::Value &v_) {{\n{}\n\t}});\n}}\n\n",
+			indent(&indent(&body))
+		);
+		self.define(&name, proto, def);
+		name
+	}
+
+	/// Statements calling the setter `sig` with `slot` and the JavaScript value `v` of `ty`,
+	/// as a call passes a parameter taken by value, in a frame of their own.
+	fn setter(&mut self, sig: &abi::Sig, ty: &Type, v: &str) -> String {
+		let mut lines = vec!["r::frame f(rt);".to_string()];
+		let mut args = vec!["slot".to_string()];
+		if *ty != Type::Unit {
+			let (_, c) = &sig.params[1];
+			lines.push(format!("const jsi::Value &x_ = {v};\n{}{{}};", self.decl(c, "a_")));
+			lines.push(self.lower(ty, "x_", "a_", false));
+			// Rust takes `Bytes` by value, as a call's parameter.
+			if matches!(ty, Type::Bytes) || matches!(ty, Type::Option(inner) if **inner == Type::Bytes) {
+				lines.push("a_ = f.give(a_);".to_string());
+			}
+			args.push("a_".to_string());
+		}
+		lines.push("f.passed();".to_string());
+		// A failed check aborts, naming the setter.
+		if sig.status().is_some() {
+			args.push("nullptr".to_string());
+		}
+		lines.push(format!("::{}({});", sig.name, args.join(", ")));
+		format!("{{\n{}\n}}", indent(&lines.join("\n")))
 	}
 
 	/// Statements calling the JavaScript function `callee`, as `callee(rt, this, args, n)`

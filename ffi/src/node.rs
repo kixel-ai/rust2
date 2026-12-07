@@ -11,9 +11,13 @@ use crate::glue::rs;
 use crate::ir::Int;
 use crate::web::{Cross, NodeSig};
 
+/// rust2-std's Node-API runtime, which the addon links, and whose natives Node's runtime calls.
+pub(crate) const STD: &str = include_str!("../runtime/std/node.rs");
+
 /// The addon's glue, `src/node/mod.rs`, of the TypeScript's `calls` and `externs` and the
-/// Rust `rust` the web's generator wrote for them; `frees` free the future each takes first,
-/// and `kinds` are each object type's free, which the addon calls by its index.
+/// Rust `rust` the web's generator wrote for them, its `holder` among them; `frees` free the
+/// future each takes first, and `kinds` are each object type's free, which the addon calls by
+/// its index.
 pub(crate) fn glue(
 	prefix: &str,
 	space: &str,
@@ -38,12 +42,17 @@ pub(crate) fn glue(
 		params,
 		ret,
 		direct,
+		what: String::new(),
 	};
 	calls.insert(format!("{prefix}_buf_free"), sig(vec![buf.clone()], void, false));
 	calls.insert(format!("{prefix}_buf_copy"), sig(vec![buf.clone()], buf.clone(), true));
 	calls.insert(format!("{prefix}_buf_clone"), sig(vec![buf.clone()], buf, true));
 	calls.insert(
 		format!("{prefix}_contract"),
+		sig(vec![], (Ty::Int(Int::U64), Cross::Big), true),
+	);
+	calls.insert(
+		format!("{space}_contract"),
 		sig(vec![], (Ty::Int(Int::U64), Cross::Big), true),
 	);
 	calls.insert(
@@ -68,6 +77,18 @@ pub(crate) fn glue(
 		#[unsafe(no_mangle)]\n\
 		pub unsafe extern \"C\" fn napi_register_module_v1(env: runtime::Env, exports: runtime::Value) -> runtime::Value {{\n\
 		\tunsafe {{ runtime::register(env, exports, CALLS, EXTERNS, FREES) }}\n\
+		}}\n\n\
+		/// The error of the call `what`, whose check failed with status `s`, naming what holds\n\
+		/// the borrow it met if known.\n\
+		#[cold]\n\
+		#[inline(never)]\n\
+		#[allow(dead_code, reason = \"an API may check no handle\")]\n\
+		fn status_error(s: i32, what: &str) -> String {{\n\
+		\tlet why = rt::Status::of(s).map_or(\"an unknown status\", rt::Status::message);\n\
+		\tmatch holder() {{\n\
+		\t\tSome(holder) => format!(\"{{what}}: {{why}} by {{holder}}\"),\n\
+		\t\tNone => format!(\"{{what}}: {{why}}\"),\n\
+		\t}}\n\
 		}}\n\n{rust}"
 	);
 	let mut table = Vec::new();
@@ -197,7 +218,10 @@ fn stub(out: &mut String, i: usize, name: &str, sig: &NodeSig, free: bool) {
 		));
 	}
 	if status {
-		lines.push(format!("if s != 0 {{\n\treturn cx.failed(s, \"{name}\");\n}}"));
+		lines.push(format!(
+			"if s != 0 {{\n\treturn cx.throw(&status_error(s, \"{}\"));\n}}",
+			sig.what
+		));
 	}
 	let ret = match cross {
 		Cross::Void => "cx.undefined()".to_string(),
@@ -297,7 +321,7 @@ fn import(out: &mut String, i: usize, name: &str, sig: &NodeSig) {
 		.collect();
 	let _ = write!(
 		out,
-		"unsafe extern \"C\" fn {name}(data: *mut c_void{params}) -> {t} {{\n\t// SAFETY: Rust calls it as the header's C function, with `data` JavaScript's token: each handle is live, each pointer null or a place of its type, and each raw value an initialized C value. Each value `out.invoke` takes `out` made, and the import's result is one it returned. The closure captures only those arguments and returns a C value, each of which JavaScript's thread may use while this one waits, and this thread may use and drop once returned.\n\tunsafe {{\n\t\truntime::call(\"{name}\", |out| {{\n\t\t\t{}\n\t\t}})\n\t}}\n}}\n\n",
+		"unsafe extern \"C\" fn {name}(data: *mut c_void{params}) -> {t} {{\n\t// SAFETY: Rust calls it as the header's C function, with `data` JavaScript's token: each handle is live, each pointer null or a place of its type, and each raw value an initialized C value. Each value `out.invoke` takes `out` made, and the import's result is one it returned. The closure captures only those arguments and returns a C value, each of which JavaScript's thread may use while this one waits, and this thread may use and drop once returned.\n\tunsafe {{\n\t\truntime::call(data, \"{name}\", |out| {{\n\t\t\t{}\n\t\t}})\n\t}}\n}}\n\n",
 		lines.join("\n\t\t\t")
 	);
 }

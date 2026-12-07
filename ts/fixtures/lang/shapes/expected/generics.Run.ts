@@ -5,11 +5,13 @@ import * as rs from "./rs.ts";
 export function fmt$fmt_Debug_u16(self: Run<rs.u16>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "Listed") {
 		const arg = self._0 as rs.Vec<rs.u16>;
-		return rs.fmtDebugFields(f, "Listed", [(f: rs.Formatter) => rs.fmtList(arg.items, f, rs.u16Debug)]);
+		const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtList(arg.items, f, rs.u16Debug);
+		return rs.fmtDebugFields(f, "Listed", [_6]);
 	}
 	if (self.tag === "Fixed") {
 		const __self0: rs.Slice<rs.u16> = rs.sliceFrom(self.array as rs.u16[]);
-		return rs.fmtDebugFields(f, "Fixed array", [(f: rs.Formatter) => rs.fmtList(rs.sliceItems(__self0), f, rs.u16Debug)]);
+		const _10: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.sliceItems(__self0), f, rs.u16Debug);
+		return rs.fmtDebugFields(f, "Fixed array", [_10]);
 	}
 	return rs.fmtWriteStr(f, "Empty");
 }
@@ -17,11 +19,13 @@ export function fmt$fmt_Debug_u16(self: Run<rs.u16>, f: rs.Formatter): rs.Result
 export function fmt$fmt_Debug_u8(self: Run<rs.u8>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "Listed") {
 		const arg = self._0 as rs.ByteVec;
-		return rs.fmtDebugFields(f, "Listed", [(f: rs.Formatter) => rs.fmtList(rs.byteVecView(arg), f, rs.u8Debug)]);
+		const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteVecView(arg), f, rs.u8Debug);
+		return rs.fmtDebugFields(f, "Listed", [_6]);
 	}
 	if (self.tag === "Fixed") {
 		const __self0: rs.ByteSlice = rs.byteSliceFrom(self.array as Uint8Array);
-		return rs.fmtDebugFields(f, "Fixed array", [(f: rs.Formatter) => rs.fmtList(rs.byteSliceView(__self0), f, rs.u8Debug)]);
+		const _10: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.byteSliceView(__self0), f, rs.u8Debug);
+		return rs.fmtDebugFields(f, "Fixed array", [_10]);
 	}
 	return rs.fmtWriteStr(f, "Empty");
 }
@@ -34,22 +38,26 @@ export type Run<T> =
 
 export function first$u16(self: Run<rs.u16>): rs.u16 | undefined {
 	if (self.tag === "Listed") {
-		return rs.sliceFirst(rs.sliceFrom((self._0 as rs.Vec<rs.u16>).items));
+		const _5: rs.Slice<rs.u16> = rs.sliceFrom((self._0 as rs.Vec<rs.u16>).items);
+		const _4: rs.u16 | undefined = rs.sliceFirst(_5);
+		return _4;
 	}
 	if (self.tag === "Fixed") {
 		const array: rs.Slice<rs.u16> = rs.sliceFrom(self.array as rs.u16[]);
-		return array.data[array.start];
+		return array.data[array.start + 0];
 	}
 	return undefined;
 }
 
 export function first$u8(self: Run<rs.u8>): rs.u8 | undefined {
 	if (self.tag === "Listed") {
-		return rs.byteSliceFirst(rs.byteVecSlice(self._0 as rs.ByteVec));
+		const _5: rs.ByteSlice = rs.byteVecSlice(self._0 as rs.ByteVec);
+		const _4: rs.u8 | undefined = rs.byteSliceFirst(_5);
+		return _4;
 	}
 	if (self.tag === "Fixed") {
 		const array: rs.ByteSlice = rs.byteSliceFrom(self.array as Uint8Array);
-		return array.data[array.start];
+		return array.data[array.start + 0];
 	}
 	return undefined;
 }

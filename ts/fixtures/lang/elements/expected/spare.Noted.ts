@@ -32,7 +32,8 @@ export function of$spare_Item(n: rs.u8): Noted {
 }
 
 export function put$spare_Item(self: Noted, out: rs.ByteVec): void {
-	rs.byteVecPush(out, self._0);
+	const _4: rs.u8 = self._0;
+	rs.byteVecPush(out, _4);
 }
 
 //# sourceMappingURL=spare.Noted.ts.map

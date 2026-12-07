@@ -19,7 +19,10 @@ export class Counted {
 }
 
 export function drop$ops_Drop(self: Counted): void {
-	rs.cellSet(self._0, rs.u32Add(self._0.v, 1));
+	const _6: rs.Cell<rs.u32> = self._0;
+	const _7: rs.Cell<rs.u32> = self._0;
+	const _3: rs.u32 = rs.u32Add(_7.v, 1);
+	rs.cellSet(_6, _3);
 }
 
 //# sourceMappingURL=maps.Counted.ts.map

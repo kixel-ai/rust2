@@ -3,7 +3,9 @@
 import * as rs from "./rs.ts";
 
 export function fmt$fmt_Debug(self: Reading, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Reading level history", [(f: rs.Formatter) => rs.f32Debug(self.level, f), (f: rs.Formatter) => rs.fmtList(self.history.items, f, rs.f32Debug)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.f32Debug(self.level, f);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtList(self.history.items, f, rs.f32Debug);
+	return rs.fmtDebugFields(f, "Reading level history", [_4, _6]);
 }
 
 /** A reading whose derived `Debug` writes each `f32` with the placeholder's options. */

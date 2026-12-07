@@ -388,7 +388,11 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 			let text = match text {
 				Ok(text) => text,
 				Err(err) => {
-					let msg = format!("reading {}: {err}", file.path.display());
+					// The OS's own text for a missing file differs between hosts.
+					let msg = match err.kind() {
+						std::io::ErrorKind::NotFound => format!("{} doesn't exist", file.path.display()),
+						_ => format!("reading {}: {err}", file.path.display()),
+					};
 					self.err(span, msg);
 					String::new()
 				}

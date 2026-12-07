@@ -8,11 +8,58 @@ use anyhow::{Context, Result, bail, ensure};
 use semver::{Version, VersionReq};
 use serde::Deserialize;
 
+/// `path` resolved, without the `\\?\` prefix Windows adds, since Git and Cargo report and match
+/// `C:\` paths: `cargo package` given a `\\?\` manifest finds none of its files in Git. A path
+/// past `MAX_PATH` keeps it, since only the prefix reaches it without long-path support.
+pub fn canonicalize(path: impl AsRef<Path>) -> std::io::Result<PathBuf> {
+	let path = std::fs::canonicalize(path)?;
+	#[cfg(windows)]
+	if let Some(std::path::Component::Prefix(prefix)) = path.components().next()
+		&& let std::path::Prefix::VerbatimDisk(_) = prefix.kind()
+		&& let Some(rest) = path.to_str().and_then(|p| p.strip_prefix(r"\\?\"))
+		&& rest.encode_utf16().count() < 260
+	{
+		return Ok(PathBuf::from(rest));
+	}
+	Ok(path)
+}
+
+/// `path` below `base`, like [`Path::strip_prefix`] but reading `\\?\C:\` and `C:\` as one
+/// drive, since [`canonicalize`] keeps the verbatim prefix only on a path past `MAX_PATH`, so a
+/// root under the limit may hold a member over it.
+pub fn strip_prefix<'a>(path: &'a Path, base: &Path) -> Option<&'a Path> {
+	let mut rest = path.components();
+	for want in base.components() {
+		let have = rest.next()?;
+		if !same(have, want) {
+			return None;
+		}
+	}
+	Some(rest.as_path())
+}
+
+fn same(a: std::path::Component, b: std::path::Component) -> bool {
+	#[cfg(windows)]
+	if let (std::path::Component::Prefix(a), std::path::Component::Prefix(b)) = (a, b) {
+		use std::path::Prefix::{Disk, VerbatimDisk};
+		let drive = |p: std::path::Prefix| match p {
+			Disk(d) | VerbatimDisk(d) => Some(d.to_ascii_uppercase()),
+			_ => None,
+		};
+		if let (Some(x), Some(y)) = (drive(a.kind()), drive(b.kind())) {
+			return x == y;
+		}
+	}
+	a == b
+}
+
 /// A workspace member.
 #[derive(Debug)]
 pub struct Crate {
 	pub name: String,
 	pub version: Version,
+	/// Whether this member takes its version from `[workspace.package]`.
+	pub inherits_version: bool,
 	/// The directory holding its manifest.
 	pub dir: PathBuf,
 	pub publish: bool,
@@ -64,7 +111,7 @@ pub struct Config {
 	pub groups: BTreeMap<String, Vec<String>>,
 	/// Run after the bumper edits manifests.
 	pub post_bump: Option<Vec<String>>,
-	/// Run by `run` before a direct patch push and before publishing any batch; a failure stops both.
+	/// Run by `run` before pushing and before publishing any batch; a failure stops both.
 	pub pre_release: Option<Vec<String>>,
 	/// An external semver checker.
 	pub check: Option<Vec<String>>,
@@ -178,6 +225,8 @@ fn crates(packages: Vec<Package>) -> Vec<Crate> {
 			Crate {
 				name: p.name,
 				version: p.version,
+				// Cargo metadata flattens inheritance. Workspace::load reads the manifests.
+				inherits_version: false,
 				dir,
 				// `publish = false` lists no registry; any list without crates.io skips it too.
 				publish: p.publish.is_none_or(|r| r.iter().any(|r| r == "crates-io")),
@@ -226,7 +275,7 @@ impl Workspace {
 	/// Read the workspace at `manifest`, or the one around the current directory.
 	pub fn load(manifest: Option<&Path>) -> Result<Self> {
 		let manifest = manifest
-			.map(|m| std::fs::canonicalize(m).with_context(|| format!("reading {}", m.display())))
+			.map(|m| canonicalize(m).with_context(|| format!("reading {}", m.display())))
 			.transpose()?;
 		let mut args: Vec<&std::ffi::OsStr> = vec!["--locked".as_ref()];
 		if let Some(manifest) = &manifest {
@@ -239,9 +288,18 @@ impl Workspace {
 		let (mut crates, root, target_dir, meta) = metadata(&dir, &args)?;
 		// Git and cargo report resolved paths, so compare against resolved ones.
 		for krate in &mut crates {
-			krate.dir = std::fs::canonicalize(&krate.dir)?;
+			krate.dir = canonicalize(&krate.dir)?;
+			let path = krate.dir.join("Cargo.toml");
+			let text = std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+			let doc: toml::Table = text.parse().with_context(|| format!("parsing {}", path.display()))?;
+			krate.inherits_version = doc
+				.get("package")
+				.and_then(|p| p.get("version"))
+				.and_then(|v| v.get("workspace"))
+				.and_then(toml::Value::as_bool)
+				== Some(true);
 		}
-		Self::new(std::fs::canonicalize(root)?, target_dir, crates, meta)
+		Self::new(canonicalize(root)?, target_dir, crates, meta)
 	}
 
 	fn new(root: PathBuf, target_dir: PathBuf, crates: Vec<Crate>, meta: Option<serde_json::Value>) -> Result<Self> {
@@ -345,6 +403,24 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn strip_prefix_matches_whole_components() {
+		let p = |s: &str| PathBuf::from(s);
+		assert_eq!(strip_prefix(&p("/w/a/b"), &p("/w")), Some(Path::new("a/b")));
+		assert_eq!(strip_prefix(&p("/w/a"), &p("/w/a")), Some(Path::new("")));
+		assert_eq!(strip_prefix(&p("/wx/a"), &p("/w")), None);
+		assert_eq!(strip_prefix(&p("/w"), &p("/w/a")), None);
+	}
+
+	#[cfg(windows)]
+	#[test]
+	fn strip_prefix_reads_verbatim_and_plain_drives_as_one() {
+		let p = |s: &str| PathBuf::from(s);
+		assert_eq!(strip_prefix(&p(r"\\?\C:\w\a\b"), &p(r"C:\w")), Some(Path::new(r"a\b")));
+		assert_eq!(strip_prefix(&p(r"C:\w\a"), &p(r"\\?\c:\w")), Some(Path::new("a")));
+		assert_eq!(strip_prefix(&p(r"\\?\D:\w\a"), &p(r"C:\w")), None);
+	}
 
 	fn workspace(release: serde_json::Value) -> Result<Workspace> {
 		let package = |name: &str, version: &str, publish: serde_json::Value| {

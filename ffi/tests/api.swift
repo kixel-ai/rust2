@@ -487,11 +487,11 @@ func checks() {
 		again.append(TupleCounterRefusal(Counter.new("d", 4), kept))
 		do {
 			_ = try reasons(again, nil)
-			check(false, "api_reasons of a closed Refusal throws")
+			check(false, "reasons of a closed Refusal throws")
 		} catch let e as CheckError {
-			check(e.function == "api_reasons" && e.message == "Refusal is closed", "api_reasons threw \(e)")
+			check(e.function == "reasons" && e.message == "Refusal is closed", "reasons threw \(e)")
 		} catch {
-			check(false, "api_reasons threw \(error)")
+			check(false, "reasons threw \(error)")
 		}
 		// A call that throws before Rust runs changes none of its arguments: it closes no
 		// class it would move, and writes back no value Rust would.
@@ -499,7 +499,7 @@ func checks() {
 		var mixed = UniqueArray<TupleCounterRefusal>()
 		mixed.append(TupleCounterRefusal(Counter.new("e", 5), live))
 		mixed.append(TupleCounterRefusal(Counter.new("f", 6), kept))
-		check((try? reasons(mixed, nil)) == nil, "api_reasons of a closed Refusal beside a live one throws")
+		check((try? reasons(mixed, nil)) == nil, "reasons of a closed Refusal beside a live one throws")
 		check(live.description == "refused: live", "a refused call leaves the class it would move open")
 		// Nor does it keep a callback it gave before the throw.
 		let drops = Cell(0)
@@ -537,7 +537,9 @@ func checks() {
 			check(false, "a lent ledger refuses a read")
 		} catch let e as CheckError {
 			check(
-				e.function == "api_Ledger_published" && e.message == "a handle is borrowed exclusively",
+				e.function == "Ledger.published"
+					&& e.message == "a handle is borrowed exclusively by the value Ledger.edit returned",
+
 				"a lent ledger threw \(e)"
 			)
 		} catch {
@@ -745,7 +747,7 @@ func futures() {
 		}
 		done.wait()
 		check(
-			thrown.value == "api_Local_bump: a value that is not Send is used on another thread than the one that made it",
+			thrown.value == "Local.bump: a value that is not Send is used on another thread than the one that made it",
 			"a local used elsewhere throws: \(String(describing: thrown.value))"
 		)
 		let before = localsDropped()
@@ -1065,6 +1067,49 @@ func pending(_ name: String) -> @Sendable () async throws -> UInt32 {
 		try await Task.sleep(nanoseconds: 60_000_000_000)
 		return 0
 	}
+}
+
+/// Each function taking a future of a concrete output, over Swift async functions of that
+/// output, each line as `fixtures/api/examples/outputs.rs` prints it natively.
+func outputs() {
+	let q = Queue()
+	func run(_ body: @escaping @Sendable () async throws -> String) {
+		let line = Cell<String?>(nil)
+		q.launch { line.value = try await body() }
+		until {
+			q.drain()
+			return line.value != nil
+		}
+		print(line.value ?? "an outputs case never ended")
+	}
+	run { "widened \(try await widened { 21 })" }
+	run { "quoted \(try await quoted { "moved" })" }
+	run {
+		let ttl = try! RustDuration(secs: 1, nanos: 500_000_000)
+		return "located \(try await located { Label(name: "home", at: Point(x: 1, y: -2), ttl: ttl) })"
+	}
+	run { "located \(try await located { Label(name: "", at: nil, ttl: nil) })" }
+	run { "adopted \(try await adopted { Counter.new("kept", 41) })" }
+	run { "placed \(try await placed { () async throws(Api.Error) in Point(x: 3, y: 4) })" }
+	run { "placed \(try await placed { () async throws(Api.Error) -> Point in throw .underflow(by: 5) })" }
+	run {
+		do {
+			return "verified ok \(try await verified { () async throws(Api.Error) in })"
+		} catch let error as Api.Error {
+			return "verified error \(error)"
+		}
+	}
+	run {
+		do {
+			return "verified ok \(try await verified { () async throws(Api.Error) in throw .overflow })"
+		} catch let error as Api.Error {
+			return "verified error \(error)"
+		}
+	}
+	run { "framed \(try await framed { Bytes([1, 2, 3]) })" }
+	run { "chunked \(try await chunked { Bytes([255, 0]) })" }
+	run { "spanned \(try await spanned { RangeU32(start: 3, end: 7) })" }
+	run { "gauged \(try await gauged { NeedleF32(level: 3.25) })" }
 }
 
 /// What `within` makes of Swift futures, each line as `fixtures/api/examples/payloads.rs`
@@ -1434,7 +1479,7 @@ func broken(_ which: String) {
 			_ = try first.count()
 		} catch let e as CheckError {
 			// Rust ran nothing, so its meters still clear.
-			check(e.function == "api_Meter_count", "a check names its function")
+			check(e.function == "Meter.count", "a check names its function")
 			try! meters.clear()
 			fatalError(e.description)
 		} catch {
@@ -1459,6 +1504,7 @@ struct Main {
 		case "checks": checks()
 		case "futures": futures()
 		case "payloads": payloads()
+		case "outputs": outputs()
 		case "owned": owned()
 		case "shared": shared()
 		case let which?: broken(which)

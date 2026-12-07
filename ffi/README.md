@@ -128,7 +128,8 @@ public path names, or an error taken by value, is held by value as an opaque han
 | a `pub` trait | a callback interface: a table of C functions and their data; a trait C cannot implement, such as one with a blanket impl, an associated type, or a supertrait but a marker, is left out, since C never passes one, and a signature taking one from C is refused |
 | a type parameter or `impl` bounded by `Fn`, `FnMut`, or `FnOnce` alone, taking what a callback takes, objects by reference, or opaque values, and returning a scalar, a `String`, an opaque value, an `Option` of one, or a `Result` of one and a `String` | a C function and its `void *` data; one a lifetime bound or the return lets outlive the call, as kio's `clock::drive` and a spawned task's are, adds a `free` Rust calls once it drops it; a closure of any other signature is refused |
 | a type parameter or `impl` taken by value and bounded by `Future` or `IntoFuture`, whose output no bound fixes and nothing but the returned output names, as kio's `clock::timeout` takes | `<prefix>_payload_future`: a future C implements of a `<prefix>_payload`, its own data, the function releasing it, and a tag Rust only carries, which tells its producer's payloads from others' before data is read, which Rust takes as `Pin<Box<dyn Future<Output = Box<dyn Any + Send + Sync>> + Send>>` and hands back where the function returns that output. Every binding carries any output through it as a generic input, its value or its error: TypeScript's through `<prefix>_payload_future_from`, which makes one of a `std_foreign_future` whose own data, once ready, is the payload, tagged with its poll |
-| one whose every bound `Pin<Box<dyn Future<Output = ()> + Send>>` meets otherwise, or taken as `Pin<&mut F>` by a poll, as kio's `Waiter::poll_future` takes | `std_foreign_future`: a future of `()` C implements, which Rust takes as that type, or which the future the poll makes owns and pins; a future of another output is refused |
+| one whose every bound `Pin<Box<dyn Future<Output = ()> + Send>>` meets otherwise, or taken as `Pin<&mut F>` by a poll, as kio's `Waiter::poll_future` takes | `std_foreign_future`: a future of `()` C implements, which Rust takes as that type, or which the future the poll makes owns and pins; a boxed future of another output is the next row's, but a poll's pinned loan of one is refused |
+| one whose output a bound fixes to a type other than `()`, or `Pin<Box<dyn Future<Output = T> + Send>>`, as `impl Future<Output = Result<Frame, Error>>` | `<prefix>_<output>_future`: a future C implements of that output, named for it as `<prefix>_u32_future` or `<prefix>_result_Point_Error_future`, apart for each Rust type, so `Vec<u8>`'s is `<prefix>_vec_u8_future` and `Bytes`'s `<prefix>_bytes_future`, which Rust takes as that boxed future. Its `poll` is lent a `<prefix>_<output>_slot *`, and sets the output through `<prefix>_<output>_slot_set(slot, value)`, or a `Result`'s error through `<prefix>_<output>_slot_fail(slot, error)`, each taking its value as a parameter taken by value is, so every binding lowers it as it lowers an argument: a `()` value is no parameter, as `<prefix>_result_unit_Error_slot_set(slot)` takes none, and a value holding a handle adds a last `std_status *`, as a function taking one does, where null aborts on a failed check. An output holding a borrow, a future, a callback, a closure, a reader, or another crate's type a handle holds is refused, since C cannot hand it over or the glue cannot name it, as is one that is not `Send`, which the binding's thread makes and the polling thread takes, and such a future a callback's method takes |
 | a type parameter or `impl` bounded by `Read` and `Seek` alone, behind `&mut`, which no lifetime bound or return lets outlive the call, as moq-mux's `container::mp4::repair` takes | `std_foreign_reader`: a `read` and a `seek` C implements and their data, lent for the call; any other reader is refused |
 | `fn` and inherent `pub` methods | functions named through their type |
 | an object's `Deref` to an exported type, followed as far as the chain reaches | the target's `pub` methods and fields, a record's too, on the object, as auto-deref finds them: a method the object or a nearer target has, exported or not, hides a method, and a field a field; a `&mut self` method or a setter only while every `Deref` on the way is a `DerefMut`; and the census names each by the object's path |
@@ -403,9 +404,15 @@ in the [generation benchmark](../bench/generation/README.md).
   a function taking a handle, as its receiver or held in any value it takes, takes a
   trailing `std_status *status`,
   through which it writes the `STD_STATUS_*` that failed, returning a zeroed value,
-  and `<prefix>_status_message` names it. A call that passes its checks leaves `*status`
+  and `<prefix>_status_message` names it. After `STD_STATUS_EXCLUSIVE` or
+  `STD_STATUS_BORROWED`, `<prefix>_status_holder` gives the C name of the function whose
+  running call, unfinished future, or returned value holds the borrow the check met, on
+  the thread that made the failed call, or NULL if none is known: a call's shared borrow
+  names none, nor does a lender a future pins through a handle lent from it, and two
+  futures of one function sharing a value leave none once either ends. Each binding's error names the call, and that holder, as its own language
+  names them, such as `Counter.offset`, rather than by C name. A call that passes its checks leaves `*status`
   as it was, so a caller zeroes it before each call it reads it after. A NULL `status` aborts with the message, naming
-  the function, as C++ passes; each other binding raises its language's own error, as
+  the function, as a plain C caller may pass; each other binding raises its language's own error, as
   below. A null handle aborts. Whether a call takes a `status` depends on its signature
   alone, so an export added elsewhere, such as a `&mut self` method, changes no other
   call's. Only a type some export can misuse is checked at run time: one that is
@@ -527,6 +534,13 @@ in the [generation benchmark](../bench/generation/README.md).
   its producer tell its own payloads from others' without reading `data`: C++ aborts on one
   whose tag is not the one its call's module gave its output type, as one Rust kept from
   another call or producer is, wherever the call's future is polled.
+  A future of a value's `poll` is lent a slot, valid for that call alone, and a ready one
+  sets it once before returning true, through the slot's setter: a value lent as any
+  call's argument is, so a buffer is copied and an object moved out of its handle. A ready
+  poll that set nothing, a pending one that set the output, or a second set aborts. A
+  setter taking a status, as one whose value holds a handle does, writes a failed check to
+  it; a null status aborts instead, naming the setter. Every binding's poll passes null but
+  TypeScript's, whose failed check throws inside the poll, which aborts as any throw there does.
 - **Callbacks** are a struct of a table and its data. Rust calls `free` once it drops the
   implementation, and may call the others from any thread. A callback takes scalars and
   buffers lent for the call, and returns a scalar. Each method is its table's member by
@@ -586,7 +600,7 @@ in the [generation benchmark](../bench/generation/README.md).
   requires of a 64-bit library from 2027-02-01 and an NDK before r28 does not do itself. A
   panic or a failed check that aborts goes to logcat as `rust2-ffi` and to bionic's abort
   message, which shows in the tombstone, `ApplicationExitInfo`, and Play vitals, since an
-  app's stderr goes nowhere.
+  app's stderr goes nowhere. A C++ build links `log`, which the header's failed check calls.
 - **Apple**: the build script links the library with room in its header for the longest
   install name, as Dart and Flutter rename it to the path they bundle it at.
 - **Names** are the prefix, then the item's path from the facade's root, each segment in
@@ -646,9 +660,11 @@ in the [generation benchmark](../bench/generation/README.md).
 The glue depends on the runtime, [`rust2-std`](runtime/std/lib.rs), from crates.io, so every
 glue crate one library links, such as each of a family's crates', shares one borrow table,
 one set of thread ids, and one future executor. Its version is `0.<ABI>.<patch>`, so Cargo's
-compatible line, the 0.x minor version, is its ABI, `rust2_std::ABI`: a change to the layout
-of a `#[repr(C)]` type it holds, [`Vtable`](runtime/std/lib.rs) among them, a breaking
-change to its Rust API, or a non-additive change to what a [std package](release/README.md#std-packages)
+compatible line, the 0.x minor version, is its ABI, `rust2_std::ABI`: a change to what
+[`abi.txt`](runtime/std/abi.txt) holds (the layout of a `#[repr(C)]` type,
+[`Vtable`](runtime/std/lib.rs) among them, an enum's discriminants, or a constant a binding
+may read, an added one too, since a library's runtime and the std packages it shares a process
+with match on the ABI alone), a breaking change to its Rust API, or a non-additive change to what a [std package](release/README.md#std-packages)
 gives exports, such as removing or renaming one of `rust2_std`'s Python names, bumps both, and
 any other change to the crate the patch version. The glue depends on the version the exporter
 ships, so on any release of that ABI at least as new, which cargo unifies across a library's
@@ -662,13 +678,20 @@ export, as does a facade whose lockfile pins a `rust2-std` the glue cannot use.
 The crate is its own workspace, with its own lockfile, on moq's stable toolchain rather
 than the exporter's nightly, so the build `just ci` lints is the one crates.io's users make.
 
-[`std.yml`](/.github/workflows/std.yml) publishes `main`'s version through crates.io's
-trusted publishing, once [`release/std.py`](release/std.py) finds it new, only when a
-maintainer dispatches it, so `main` gathers changes, a new ABI's among them, under a version
-crates.io lacks until then. That script, which `just ci` runs too, refuses a version crates.io
-holds with other contents, one older than the merge base's, and a new one whose ABI number
-crates.io holds with another [`abi.txt`](runtime/std/abi.txt), the `#[repr(C)]`
-items the crate defines, which `tests/abi.rs` checks against its source and its minor
+[`std.yml`](/.github/workflows/std.yml) publishes the `release` branch's version through
+crates.io's trusted publishing, once [`release/std.py`](release/std.py) finds it new, on each
+push to `release`, so `main` gathers changes, a new ABI's among them, under a version
+crates.io lacks until a maintainer cuts a release. That script refuses a version crates.io holds with other contents,
+and a new one whose ABI number crates.io holds with another [`abi.txt`](runtime/std/abi.txt).
+`just ci` asks no registry: [`sh/frozen.py`](/sh/frozen.py) refuses a change to what cargo
+packages under the version the `release` branch holds, or a version older than it, and
+`std.py --release` a changed `abi.txt` within that version's ABI number, and a newer patch on
+that line whose Rust API breaks the crate `release` holds, as `cargo-semver-checks` finds on a
+Unix, a WASI, and a Windows target with each feature set an export's glue may enable there.
+`abi.txt` holds the crate's `#[repr(C)]` and `#[repr(<integer>)]` items, private fields
+included except on the types only their own library reads through a handle, and its `pub`
+constants outside functions, an impl's too, with the private ones a binding hard-codes, which
+`tests/abi.rs` lists in `WIRE`; that test checks it against the source and the crate's minor
 version against `ABI`. rust2's own exports, through `just` and the tests, build with the
 checkout's runtime, which crates.io may not hold yet: `RUST2_STD`, a path to it, patches it
 in, named relative to the export like any other path, so two checkouts write the same
@@ -766,8 +789,9 @@ operations carry what the executor needs of its library's threads.
   run-time check, since Clang does not track a returned handle class.
   No export keeps a view or reference past its call, so none carries
   `[[clang::lifetime_capture_by]]`; the first that does adds it.
-- **Checks**: a call passes no `status`, so a borrow or move Rust's rules refuse aborts
-  with its message, naming the function, as C's does with a NULL one: so does a use or
+- **Checks**: a borrow or move Rust's rules refuse aborts with its message, naming the
+  function as C++ calls it, such as `Ledger::published`, and what holds the borrow it met
+  if known, once the call's full expression ends: so does a use or
   poll of a value that is not `Send` on another thread than the one that made it, and
   one destroyed on another drops on its own thread: a job posted to the executor of the
   thread's latest `then` or `via` drops it, while that task lives and if the job runs on
@@ -851,7 +875,9 @@ operations carry what the executor needs of its library's threads.
   `std::optional<T> poll(const api::waker &)` for a function generic over its output, such
   as a binding's `future` of `void`, which Rust takes by value, polls from any thread until it
   returns true, and destroys once done with it. One a poll borrows pinned, as
-  `Waiter::poll_future` does, the future that poll makes owns.
+  `Waiter::poll_future` does, the future that poll makes owns. One of a concrete output
+  `T` has `std::optional<T> poll(const api::waker &)`, for a `Result` an `api::result<T, E>`,
+  whose value or error the ready poll lowers and sets on the polling thread; a throw aborts.
 - A **waker** is a shared callable, which Rust may call from any thread. One Rust returns
   wakes through Rust and drops with its last copy.
 - **The contract** is checked when the program loads, before any other call: a header
@@ -1085,6 +1111,9 @@ the rest cross encoded.
   starts never runs. Once cancelled, it ends unfinished, so a cancelled call reports the
   cancel even if the lambda returns. One that throws otherwise aborts. A poll borrowing
   one, as `Waiter.pollFuture` does, is a `suspend fun` taking it, whose future owns it.
+  One of a concrete output is a `suspend () -> T`, whose value the ready poll lowers on
+  the polling thread, attached to the JVM; for a `Result`, the lambda fails by throwing the
+  error's exception, as a call throws it, whose error Rust takes, and any other aborts.
 - A function **generic over its input future's output**, as `within` is, takes a
   `suspend () -> T` and returns `T`: `suspend fun <T> within(polls: UInt, future: suspend
   () -> T): T`. What the lambda returns, or what it throws, crosses Rust as a payload
@@ -1258,7 +1287,10 @@ caller imports it with no ignores.
   traceback where the returned future is awaited. An input whose output Rust only drops is
   an `Awaitable[object]`, and Rust releases what it produced. A value that is not
   awaitable, or a future of another loop, raises at the call. A poll lent one pinned,
-  as `Waiter.poll_future`, is an `async def` taking it, whose future owns it.
+  as `Waiter.poll_future`, is an `async def` taking it, whose future owns it. One of a
+  concrete output is an `Awaitable[T]`, whose value the ready poll lowers holding the
+  interpreter; for a `Result`, it fails by raising the error's exception, as a call raises
+  it, whose `error` Rust takes, and any other exception aborts.
 - A **stream** is its own async iterator: `async for item in feed` awaits `next()` once
   per item through `__anext__`, which raises `StopAsyncIteration` at `None` and the
   error of a `Result`'s `Err`.
@@ -1436,7 +1468,9 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   threw, under a tag of the module's own, and the call returns that value or throws that
   error again where Rust hands it back. A payload of another module or type traps before
   its data is read. An input whose output Rust only drops, as `both`'s first, returns
-  `any Sendable`.
+  `any Sendable`. One of a concrete output is an `@escaping @Sendable () async -> T`, for a
+  `Result` one that `throws(E)` the error's own type, which the ready poll lowers and sets
+  on the polling thread.
 - A **waker** is a `@Sendable () -> Void`, which Rust may call from any thread. One Rust
   returns wakes through Rust and drops once Swift releases it.
 - **The contract** is checked once, at the first call into the library: a Swift file and a
@@ -1673,7 +1707,12 @@ take this one through a `go.work`.
   it back; one in a payload Rust drops instead, as `Both`'s first or a timed-out input's,
   is dropped with it, as Rust drops that output's own error. A payload Rust hands back that another runtime or type made panics. A poll
   taking one pinned through a waiter's own method, as kio's `Waiter::poll_future` does, is
-  a call of the package taking it (`WaiterPollFuture`), whose future owns it.
+  a call of the package taking it (`WaiterPollFuture`), whose future owns it. One of a
+  concrete output is a `func(context.Context) T`, for a `Result` a `func(context.Context)
+  (T, error)`, or `error` alone for `()`, whose value the ready poll lowers and sets on the
+  polling thread. Its error is the one `errors.As` finds of the Rust error's type, so a
+  wrapped one passes; any other error panics there, ending the program as a panic in the
+  function does, since nothing awaits the poll to raise it in.
 - A **waker** is a `func()`, which Rust may call from any thread. One Rust returns wakes
   through Rust, and the garbage collector drops it.
 - **The contract** is checked when `rt` loads, before any other call: Go packages and a
@@ -1837,7 +1876,11 @@ fails.
   Future<T> future)`, and takes a `Future<T>` whose value, or the error it completes with,
   Rust holds as its payload: the returned call completes with that value, or with that
   error and its stack trace, and a payload Rust drops is released on the isolate's event
-  loop. An input whose output Rust only drops is a `Future<Object?>`.
+  loop. An input whose output Rust only drops is a `Future<Object?>`. One of a concrete
+  output is a `Future<T>`, which fails, for a `Result`, by completing with the Rust error's
+  own type, and aborts with any other error. Dart lowers a value only on its isolate, so
+  its value sets the future's own slot there as it completes, which the ready poll then
+  moves out on Rust's thread.
 - A **waker** is a `void Function()`, which runs on the isolate's event loop. One Rust
   returns is a `Waker`, an object whose `call()` wakes through Rust and whose `close()`
   drops it; one never closed is dropped once the garbage collector finds it unreachable,
@@ -1941,6 +1984,10 @@ static constructor checks the package's std ABI as it does the library's
   the call returns its output or rethrows its exception, while the timeout's own error
   throws as any Rust error does. The type parameter takes a trailing `_` while an exported
   type or a data enum's variant class has its name. A payload from another binding, or of another output, aborts.
+  One of a concrete output is a `Func<CancellationToken, Task<T>>`, or a `Task` for a
+  `Result` of `()`, whose value the ready poll lowers and sets on the polling thread; for
+  a `Result`, the task fails by throwing the error's exception, as a call throws it, whose
+  `Error` Rust takes, and any other exception aborts.
 - **Threads**: a value that is not `Send` throws when used on another thread than the one
   that made it, as Kotlin's does. A future that is not `Send` made from none lives on a home,
   so a wake on any thread polls it; one a value's method makes stays on that value's thread,
@@ -2002,11 +2049,15 @@ and no wasm-bindgen. The binding serves
 `wasm32-wasip1` alone: an item another target has and it lacks is left out, not declared to
 fail. `load(source)` of `index.ts` compiles and instantiates the module, from its bytes, a
 `Response`, a `WebAssembly.Module`, or its URL, before any other call, and checks its
-contract and target there. Without a source it loads `<prefix>.wasm` beside `index.ts`,
-through `new URL("./<prefix>.wasm", import.meta.url)`, which Vite and webpack follow into
-the bundle; a `file:` URL is read through Node's file system, where `process.getBuiltinModule`
-finds one, since Node's `fetch` refuses the scheme. A runtime with source phase imports,
-Node 24 and Deno, may pass `import source module from "<package>/<prefix>.wasm"` instead.
+contract and target there. First, before the module's initializer runs, it checks the glue
+contract, a hash of the C contract with every file the binding generated and the runtime
+sources beside them, which `<space>_contract()` of the module's glue returns, so TypeScript
+and a module of different generations of one C header refuse each other, naming both.
+Without a source it loads `<prefix>.wasm` beside `index.ts`, through
+`new URL("./<prefix>.wasm", import.meta.url)`, which Vite and webpack follow into the bundle;
+a `file:` URL is read through Node's file system, where `process.getBuiltinModule` finds one,
+since Node's `fetch` refuses the scheme. A runtime with source phase imports, Node 24 and
+Deno, may pass `import source module from "<package>/<prefix>.wasm"` instead.
 
 `web/` is an npm package too, since Node strips no type under `node_modules`
 ([nodejs#57215](https://github.com/nodejs/node/issues/57215)): beside each `.ts` the
@@ -2040,7 +2091,7 @@ Into another export's React Native library it throws, as that library's JSI runt
 recognizes only the bytes it lent. Its version, `0.<ABI>.<patch>`, is its own, in
 [`release/std.json`](release/std.json), sharing only `0.<ABI>` with the runtime crate; a
 compatible change bumps the patch ([std packages](release/README.md#std-packages)).
-rust2 publishes a version once, from main, when a maintainer dispatches
+rust2 publishes a version once, from the `release` branch, through
 [`std.yml`](/.github/workflows/std.yml); `rust2-ffi --std <dir>` writes it into
 `<dir>/web` as this rust2-ffi holds it, which rust2's own tests install into each binding's
 `node_modules`, as npm would, and the release builder packs beside a binding for its
@@ -2163,15 +2214,17 @@ consumers, so neither waits on a registry.
   generic over its input future's output, as `within<T>(polls, future: Promise<T>):
   std.Call<std.Result<T, Error_>>` is, keeps what the promise settled to as its payload:
   handed back, the call resolves with the very value or rejects with the very reason, apart
-  from a Rust `Err`. A payload no promise of this runtime produced aborts. Only a promise of
-  `()` aborts on a rejection while Rust holds it.
+  from a Rust `Err`. A payload no promise of this runtime produced aborts. A promise of a
+  concrete output is a `Promise<T>`, for a `Result` a `Promise<std.Result<T, E>>`, since
+  an error is a value, never thrown, which the ready poll lowers and sets as it returns.
+  A promise of `()` or of a concrete output aborts on a rejection while Rust holds it.
 - **Streams** are an `AsyncIterableIterator` from the type's `values(self)`, as a
   `ReadableStream`'s `values()` is, which `for await` takes: of `T` for `Option<T>`, and for
   `Result<Option<T>, E>` of `std.Result<T, E>`, whose `Err` comes last, since an error is a
   value, never thrown. Calls of `next` never overlap, and `return`, as a loop's `break`
   calls, cancels a pending one in Rust and resolves it as done; one that finished first
   still gives its item.
-- **Failure**: a run-time check that fails throws an `Error` naming the C function and the
+- **Failure**: a run-time check that fails throws an `Error` naming the TypeScript member and the
   check, as each binding raises. Rust's panic aborts the module, as do a throw out of a
   closure, trait, or reader, since Rust has nowhere to unwind to: the message goes to
   `console.error`, and every later call throws, since nothing of Rust's state is sound.
@@ -2199,8 +2252,9 @@ the header's wrappers would, and it needs only `jsi.h`.
   `@<scope>/<crate>-rn`. `load()` installs the module
   through `TurboModuleRegistry`, or from `globalThis.__rust2_<prefix>` where a host
   without React Native installed it, then checks the contract and target as the web's
-  does. The module installs once in a runtime, and checks each value its runtime's helpers
-  return, so no JavaScript that installs it first with a kit of its own reaches memory.
+  does. The module checks the glue contract the kit carries against its own before it
+  installs anything, as the web's checks its module's. The module installs once in a
+  runtime, and checks each value its runtime's helpers return, so no JavaScript that installs it first with a kit of its own reaches memory.
 - **Values** are the web's, but for `usize` and `isize`, which are `std.u64` and `std.i64`,
   since one package serves 64-bit targets as well as 32-bit ones, where a value past 32 bits
   fails as it crosses in. A constant only some of the package's targets have is a function
@@ -2245,7 +2299,9 @@ the header's wrappers would, and it needs only `jsi.h`.
 Bun, and Deno load: the library the crate builds with `--features node`, as
 `node/<prefix>.node`, finds Node-API in the process that loads it rather than linking it,
 so no other language loads it. It serves each 64-bit little-endian
-target but wasm32's, whose layouts its TypeScript reads.
+target but wasm32's, whose layouts its TypeScript reads. `load` checks the glue contract as
+the web's does, and `$protocol`, the version of the natives of the rust2-std the addon
+links, against the runtime's, before `$init` or any other call.
 
 - **Calls**: each C function is a native function of the addon, whose arguments are numbers,
   `boolean`s, handles' ids, and offsets, never a JavaScript object made per call. The
@@ -2283,9 +2339,17 @@ target but wasm32's, whose layouts its TypeScript reads.
   run on a worker; what a home's call queues for JavaScript, such as a wake its poll makes,
   runs before the call returns, so a future progresses only as JavaScript awaits, and a
   future's `cancel()` outside its own poll waits for the home to drop it, so what it
-  borrowed is free once it returns, as on the web. A call into Rust that pends keeps the event loop alive. The first
-  environment to load the addon keeps it for the process's life: any other's load, such as
-  a worker's, throws, even once the first has exited.
+  borrowed is free once it returns, as on the web. A call into Rust that pends keeps the event loop alive.
+- **Environments**: each Node environment that loads the addon, such as a `worker_threads`
+  worker's, gets its own scratch memory, handle table, imports, worker threads, and queue,
+  which its exit frees. Its tokens come in blocks of 2^20 the addon hands it, never reused,
+  so a token names its environment: a call or wake through it from any thread reaches that
+  environment's JavaScript thread, and a call once that environment exited fails, while a
+  wake, waker drop, or free reaching it as it exits, such as a terminated worker's, is
+  dropped. Each
+  thread holds one live environment, and a second copy of the binding in one throws. A
+  Rust value still in an exited environment's table leaks, since its drop may call into
+  JavaScript that is gone.
 
 ## Tests
 
@@ -2371,7 +2435,8 @@ throw or abort with its message, as the web's must. tsc checks it first, without
 region of `targets`, whose items a binding of native targets lacks. Its `threads` case runs
 what the web's module has none of: a kept and a lent closure called on another thread, a
 send and a wake from one, an implementation called from a thread the call joins and from
-one that calls while JavaScript idles, and a returned waker's wake and close.
+one that calls while JavaScript idles, and a returned waker's wake and close. Its `workers` case runs those calls in 4 workers at
+once beside the main thread, then in a fresh worker once they exit.
 `tests/api.py` runs the script through the Python, in CPython's development mode with
 warnings as errors, checks its futures the same way, what frees an object or bytes nobody
 closed, and the values Python's types bound, and breaks each runtime check, which must raise or

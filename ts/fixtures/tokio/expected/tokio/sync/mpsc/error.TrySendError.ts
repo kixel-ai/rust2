@@ -35,7 +35,8 @@ export function fmt$fmt_Display_log_Item(self: TrySendError<Item.Item>, fmt: rs.
 	} else {
 		_6 = "channel closed";
 	}
-	return rs.fmtWriteFmt(fmt, [(f: rs.Formatter) => rs.fmtPad(f, _6)]);
+	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, _6)];
+	return rs.fmtWriteFmt(fmt, [args3[0]]);
 }
 
 export function fmt$fmt_Display_tokio_sync_mpsc_Sender_log_Item(self: TrySendError<rs.MpscSender<Item.Item>>, fmt: rs.Formatter): rs.Result<undefined, rs.FmtError> {
@@ -45,7 +46,8 @@ export function fmt$fmt_Display_tokio_sync_mpsc_Sender_log_Item(self: TrySendErr
 	} else {
 		_6 = "channel closed";
 	}
-	return rs.fmtWriteFmt(fmt, [(f: rs.Formatter) => rs.fmtPad(f, _6)]);
+	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, _6)];
+	return rs.fmtWriteFmt(fmt, [args3[0]]);
 }
 
 export function fmt$fmt_Display_unit(self: TrySendError<undefined>, fmt: rs.Formatter): rs.Result<undefined, rs.FmtError> {
@@ -55,7 +57,8 @@ export function fmt$fmt_Display_unit(self: TrySendError<undefined>, fmt: rs.Form
 	} else {
 		_6 = "channel closed";
 	}
-	return rs.fmtWriteFmt(fmt, [(f: rs.Formatter) => rs.fmtPad(f, _6)]);
+	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, _6)];
+	return rs.fmtWriteFmt(fmt, [args3[0]]);
 }
 
 //# sourceMappingURL=error.TrySendError.ts.map

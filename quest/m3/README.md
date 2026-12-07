@@ -108,27 +108,16 @@ ever rarer `unsafe`:
 2. ✅ `unsafe` inside std and common crates is wrapped at their safe API, as std,
    `hashbrown`, `bytes`, [tokio's channels](/ts/src/lower/tokio.rs), and
    [smallvec](/ts/src/lower/smallvec.rs) are, rather than translated.
-3. ✅ Other `unsafe` translates only where it fits the translator's existing pointer forms
-   (a place, an array element, a byte in a buffer). A construct needing a new pointer form
-   or pointer metadata is refused with its span, unless a consumer needs it and no library
-   wrapper covers it.
+3. ✅ Rust-to-TypeScript translation refuses raw-pointer dereferences and arithmetic, unions,
+   and explicit `std::alloc` operations at the source span. Raw-pointer equality requires both
+   operands to be made in the comparing body from live references, `Arc::as_ptr`, `Rc::as_ptr`,
+   `Weak::as_ptr`, or null. Only storage markers, shared borrows, temporary copies, bounds
+   checks, and allow-listed pure standard-library accessors may intervene. Bind both references
+   first so the pointers are made at the comparison.
 4. ✅ An `unsafe`-heavy crate a consumer needs is compiled to WASM behind its public API
    rather than fixed construct by construct, through
    [rust2-wasm](/quest/m2/wasm/README.md) once it exists. Mixing a translated crate with
    one compiled so is not planned until a consumer needs it.
-5. ✅ Where translation can't see where an `unsafe` pointer came from, a loud run-time
-   check stands in for the refusal, the exception AGENTS.md names: `ptrUnerase`,
-   `offset_from` across arrays, `AtIndex.reach`, and raw slices of a field's byte
-   (decided 2026-11-07 in [#661](https://github.com/kixel-ai/rust2/pull/661) and
-   [#621](https://github.com/kixel-ai/rust2/pull/621)). Safe code gets no such check: it
-   translates exactly or is refused.
-
-Rejected: an unsafe std gap with no consumer becoming its own quest, as
-`MaybeUninit::zeroed`, `Rc::new_uninit`, and `ptr::write_bytes` would have
-([#647](https://github.com/kixel-ai/rust2/pull/647)), or as `Vec::from_raw_parts`'s adopted
-storage did ([#635](https://github.com/kixel-ai/rust2/pull/635)); and a second, byte-backed
-memory model for values whose address is reinterpreted, without a consumer.
-
 Decided with the maintainer on 2026-11-18, in the per-language audit: ✅
 free-threaded CPython through abi3t went here with no
 consumer, after m1's refusal fixes the crash; the translator's

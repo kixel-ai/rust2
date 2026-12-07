@@ -4,7 +4,8 @@ import * as rs from "./rs.ts";
 import { DROPS } from "./statics.ts";
 
 export function fmt$fmt_Debug(self: Dropped, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Dropped", [(f: rs.Formatter) => rs.u8Debug(self._0, f)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self._0, f);
+	return rs.fmtDebugFields(f, "Dropped", [_4]);
 }
 
 /** Logs its id when it drops. */
@@ -21,9 +22,11 @@ export class Dropped {
 }
 
 export function drop$ops_Drop(self: Dropped): void {
-	rs.localKeyWithBorrowMut(DROPS, (drops: rs.ByteVec): undefined => {
-		rs.byteVecPush(drops, self._0);
-	});
+	const _4: (a0: rs.ByteVec) => undefined = (drops: rs.ByteVec): undefined => {
+		const _32: rs.u8 = self._0;
+		rs.byteVecPush(drops, _32);
+	};
+	rs.localKeyWithBorrowMut(DROPS, _4);
 }
 
 //# sourceMappingURL=statics.Dropped.ts.map

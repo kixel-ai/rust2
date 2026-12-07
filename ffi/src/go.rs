@@ -51,7 +51,8 @@ use crate::abi::{self, Abi, Ty, pascal};
 use crate::c::{c_int, indent, strip_nested_refs};
 use crate::doc;
 use crate::ir::{
-	Access, Closure, Collection, Function, Home, Int, Literal, On, Order, Param, Receiver, Traits, Type, Variant,
+	Access, Closure, Collection, Function, FutureOutput, Home, Int, Literal, On, Order, Param, Receiver, Traits, Type,
+	Variant,
 };
 
 const RUNTIME: &str = include_str!("../runtime/rt.go");
@@ -81,6 +82,7 @@ pub(crate) fn std_version() -> String {
 /// The standard library's packages the generated items name.
 const STD: &[(&str, &str)] = &[
 	("context", "context"),
+	("errors", "errors"),
 	("cgo", "runtime/cgo"),
 	("io", "io"),
 	("iter", "iter"),
@@ -163,13 +165,14 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64, module: &st
 	let mut locked = crate::lock::types(abi, &types);
 	let classes = classes(abi, &types);
 	let thrown = thrown(abi, &classes);
-	// Every error a function returns, under each spelling that shares its exception.
+	// Every error a function returns, or a future it takes fails with, under each spelling
+	// that shares its exception.
 	let api = abi.api;
 	let errors = (api.records.iter().flat_map(|r| &r.methods))
 		.chain(api.enums.iter().flat_map(|e| &e.methods))
 		.chain(api.objects.iter().flat_map(|o| &o.methods))
 		.chain(&api.functions)
-		.filter_map(|f| f.err.as_ref());
+		.flat_map(Function::errors);
 	for err in errors {
 		let key = abi.key(err);
 		if let Some((name, (home, _))) = thrown.iter().find(|(_, (_, ty))| abi.key(ty) == key) {
@@ -224,6 +227,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64, module: &st
 		g.write();
 		locked.append(&mut g.locked);
 		errors.append(&mut g.errors);
+		rt.holders.append(&mut g.holders);
 		tuples.extend(g.tuples.iter().copied());
 		let name = set.name(krate);
 		locked.insert(format!("crate {krate}"), name.to_string());
@@ -359,10 +363,7 @@ fn thrown(abi: &Abi<'_>, classes: &BTreeMap<String, BTreeSet<String>>) -> BTreeM
 		.chain(api.objects.iter().flat_map(|o| &o.methods))
 		.chain(&api.functions);
 	let mut keys = BTreeMap::new();
-	for function in all {
-		let Some(err) = function.err.as_ref().map(strip_nested_refs) else {
-			continue;
-		};
+	for err in all.flat_map(Function::errors).map(strip_nested_refs) {
 		if matches!(err.base(), Type::Record(_) | Type::Enum(_) | Type::Object(_)) {
 			continue;
 		}
@@ -523,6 +524,17 @@ struct Method {
 	params: Vec<(String, String)>,
 	results: Vec<String>,
 	body: String,
+	/// The name its failed checks' errors and its holder give it, as `Type.Member`, which a
+	/// method its type renames then follows.
+	host: Option<Host>,
+}
+
+/// A method's name in what a failed check reports: its type's and its own, and the C name
+/// `<prefix>_status_holder` gives a borrow it holds, if it has one.
+struct Host {
+	ty: String,
+	member: String,
+	held: Option<String>,
 }
 
 impl Method {
@@ -594,6 +606,10 @@ struct Gen<'a> {
 	/// The other packages the package's items name, by crate.
 	imports: BTreeSet<String>,
 	errors: Vec<String>,
+	/// What holds a borrow each function's call takes past it, as an error names it, by
+	/// the function's C name, which `<prefix>_status_holder` gives: the runtime's package
+	/// gathers every package's.
+	holders: BTreeMap<String, String>,
 	/// The struct each error type that is no exported type returns as, by name, with the
 	/// crate it belongs to.
 	thrown: &'a BTreeMap<String, (String, Type)>,
@@ -640,6 +656,7 @@ impl<'a> Gen<'a> {
 			vtables: &shared.vtables,
 			imports: BTreeSet::new(),
 			errors: Vec::new(),
+			holders: BTreeMap::new(),
 			thrown: &shared.thrown,
 			payload: String::new(),
 		}
@@ -712,7 +729,7 @@ impl<'a> Gen<'a> {
 			import (\n\t\"context\"\n\t\"runtime\"\n\t\"runtime/cgo\"\n\t\"unicode/utf8\"\n\t\"unsafe\"\n\n\t\"{rt}\"\n\tstd \"{std}\"\n)\n\n\
 			// The runtime's names for the export's C types and functions.\n\
 			type (\n\tcBuf           = C.std_buf\n\tcWaker         = C.std_waker\n\tcForeignFuture = C.std_foreign_future\n\tcForeignReader = C.std_foreign_reader\n\tcU128          = C.std_u128\n\tcDuration      = C.std_duration\n\tcIpv4Addr      = C.std_ipv4_addr\n\tcIpv6Addr      = C.std_ipv6_addr\n\tcIpAddr        = C.std_ip_addr\n\tcSocketAddrV4  = C.std_socket_addr_v4\n\tcSocketAddrV6  = C.std_socket_addr_v6\n\tcSocketAddr    = C.std_socket_addr\n)\n\n\
-			var (\n\tgoCall    = (*[0]byte)(rt.GoCall_())\n\tgoRelease = (*[0]byte)(rt.GoRelease_())\n\tgoPoll    = (*[0]byte)(rt.GoPoll_())\n\tgoRead    = (*[0]byte)(rt.GoRead_())\n\tgoSeek    = (*[0]byte)(rt.GoSeek_())\n)\n\n\
+			var (\n\tgoCall     = (*[0]byte)(rt.GoCall_())\n\tgoRelease  = (*[0]byte)(rt.GoRelease_())\n\tgoPoll     = (*[0]byte)(rt.GoPoll_())\n\tgoPollSlot = (*[0]byte)(rt.GoPollSlot_())\n\tgoRead     = (*[0]byte)(rt.GoRead_())\n\tgoSeek     = (*[0]byte)(rt.GoSeek_())\n)\n\n\
 			func cBufFree(buf cBuf) {{\n\tC.{p}_buf_free(buf)\n}}\n\n\
 			// cBufCopy is a copy of s Rust owns, as a closure returns it.\n\
 			func cBufCopy(s string) cBuf {{\n\treturn C.{p}_buf_copy(bufString_(s))\n}}\n\n"
@@ -769,13 +786,16 @@ impl<'a> Gen<'a> {
 			),
 		};
 		let std = std_module();
+		let holder_cases: String = (self.holders.iter())
+			.map(|(c, holder)| format!("\tcase \"{c}\":\n\t\treturn \"{holder}\"\n"))
+			.collect();
 		let mut out = format!(
 			"// Code generated by rust2-ffi. DO NOT EDIT.\n\n\
 			// Package rt is what the Go packages of the pub API of {packages} share: the handles\n\
 			// objects own, the library they link, and the types of no crate's.\n\
 			package rt\n\n\
 			/*\n#cgo CFLAGS: -I${{SRCDIR}}\n{links}#include <stdlib.h>\n#include \"{p}.h\"\n\n\
-			extern void {go}_call(void *data);\nextern void {go}_release(void *data);\nextern bool {go}_poll(void *data, std_waker waker);\n\
+			extern void {go}_call(void *data);\nextern void {go}_release(void *data);\nextern bool {go}_poll(void *data, std_waker waker);\nextern bool {go}_poll_slot(void *data, std_waker waker, void *slot);\n\
 			extern bool {go}_read(void *data, uint8_t *buf, size_t len, size_t *n, std_buf *err);\n\
 			extern bool {go}_seek(void *data, int whence, int64_t offset, uint64_t *position, std_buf *err);\n\
 			extern bool {p}_close_drain(const void *handle);\n{payload_c}\n\
@@ -811,12 +831,23 @@ impl<'a> Gen<'a> {
 			// Supported_ is the error a call of what returns, matching errors.ErrUnsupported,\n\
 			// unless the library's target is among those of on, as the item what is.\n\
 			func Supported_(on uint64, what string) error {{\n\tif on>>target_&1 == 0 {{\n\t\treturn std.Check_(what, \"it is not on this library's target\", 0)\n\t}}\n\treturn nil\n}}\n\n\
-			// Status_ is the error a call of what returns, given the status it wrote: nil for\n\
-			// none.\n\
-			func Status_(status int32, what string) error {{\n\tif status == 0 {{\n\t\treturn nil\n\t}}\n\treturn std.Check_(what, C.GoString(C.{p}_status_message(C.std_status(status))), status)\n}}\n\n\
+			// Status_ is the error a call of what returns, given the status it wrote and the C\n\
+			// name of what holds the borrow it met, if any, which its shim read in the same\n\
+			// crossing, as the goroutine may run on another thread after: nil for no status.\n\
+			func Status_(status int32, holder string, what string) error {{\n\tif status == 0 {{\n\t\treturn nil\n\t}}\n\tmessage := C.GoString(C.{p}_status_message(C.std_status(status)))\n\tif holder != \"\" {{\n\t\tmessage += \" by \" + holder_(holder)\n\t}}\n\treturn std.Check_(what, message, status)\n}}\n\n\
+			// holder_ is what holds the borrow a failed check met, by the C function\n\
+			// <prefix>_status_holder names: the call Go made, or for one Go names no other way,\n\
+			// its C name.\n\
+			func holder_(c string) string {{\n\tswitch c {{\n{holder_cases}\t}}\n\treturn c\n}}\n\n\
 			//export {go}_call\nfunc {go}_call(data unsafe.Pointer) {{\n\tgiven_(data).(func())()\n}}\n\n\
 			//export {go}_release\nfunc {go}_release(data unsafe.Pointer) {{\n\trelease_(data)\n}}\n\n\
 			//export {go}_poll\nfunc {go}_poll(data unsafe.Pointer, waker cWaker) C.bool {{\n\treturn C.bool(given_(data).(*pollable_).poll(waker))\n}}\n\n\
+			// {go}_poll_slot polls what SlotPollable_ made, for every future of a value: each C struct\n\
+			// of one differs only in the type its slot points to.\n\
+			//export {go}_poll_slot\nfunc {go}_poll_slot(data unsafe.Pointer, waker cWaker, slot unsafe.Pointer) C.bool {{\n\
+			\tp := given_(data).(*pollable_)\n\tif !p.poll(waker) {{\n\t\treturn false\n\t}}\n\tp.deliver(slot)\n\treturn true\n}}\n\n\
+			// GoPollSlot_ is the C function polling what SlotPollable_ made, for the generated packages.\n\
+			func GoPollSlot_() unsafe.Pointer {{\n\treturn unsafe.Pointer(C.{go}_poll_slot)\n}}\n\n\
 			//export {go}_read\nfunc {go}_read(data unsafe.Pointer, buf *C.uint8_t, n C.size_t, read *C.size_t, err *cBuf) C.bool {{\n\
 			\tgot, e := given_(data).(*reader_).read(unsafe.Slice((*byte)(unsafe.Pointer(buf)), int(n)))\n\
 			\tif e != nil {{\n\t\t*err = cBufCopy(e.Error())\n\t\treturn false\n\t}}\n\
@@ -917,9 +948,13 @@ impl<'a> Gen<'a> {
 			};
 			fields.push((field, (**inner).clone(), Some(bind)));
 		}
+		// A status comes with the C name of what holds the borrow its check met, read in the
+		// same crossing, since `<prefix>_status_holder` is the thread's, and the goroutine may
+		// run on another thread once the call returns.
+		let checked = fields.iter().any(|(field, _, _)| field == "status");
 		// No result returns nothing, and a lone one returns by itself, as `r`; more return in a
 		// struct.
-		let lone = fields.len() == 1;
+		let lone = fields.len() == 1 && !checked;
 		let place = |field: &str| match lone {
 			true => "r".to_string(),
 			false => format!("r.{field}"),
@@ -927,7 +962,7 @@ impl<'a> Gen<'a> {
 		let shim = format!("C.{name}({args})");
 		let (stmts, value) = match &fields[..] {
 			[] | [(_, _, None)] => (String::new(), shim),
-			[(_, _, Some(bind))] => (format!("{bind} {shim}"), String::new()),
+			[(_, _, Some(bind))] if !checked => (format!("{bind} {shim}"), String::new()),
 			fields => {
 				let mut stmts = vec![format!("c_ret_ := {shim}")];
 				let mut value = String::new();
@@ -982,18 +1017,25 @@ impl<'a> Gen<'a> {
 		let (r, typedef) = match lone {
 			true => (crate::c::decl(self.abi, &fields[0].1, ""), String::new()),
 			false => {
-				let members: String = (fields.iter())
+				let mut members: String = (fields.iter())
 					.map(|(field, ty, _)| format!("\t{};\n", crate::c::decl(self.abi, ty, field)))
 					.collect();
+				if checked {
+					members.push_str("\tconst char *holder;\n");
+				}
 				(
 					returned.clone(),
 					format!("typedef struct {{\n{members}}} {returned};\n\n"),
 				)
 			}
 		};
+		let held = match checked {
+			true => format!("\tif (r.status != 0) {{\n\t\tr.holder = {p}_status_holder();\n\t}}\n"),
+			false => String::new(),
+		};
 		// Zeroed, so Go never reads a stale pointer from what C left unwritten.
 		self.decls.push(format!(
-			"{typedef}static inline {r} {name}({decls}) {{\n\t{r} r = {{0}};\n\t{made}\n{back}\treturn r;\n}}\n"
+			"{typedef}static inline {r} {name}({decls}) {{\n\t{r} r = {{0}};\n\t{made}\n{back}{held}\treturn r;\n}}\n"
 		));
 		(stmts, value)
 	}
@@ -1018,9 +1060,17 @@ impl<'a> Gen<'a> {
 				"static void {committed}(void *state) {{\n\t__atomic_store_n((int64_t *)state, 1, __ATOMIC_RELEASE);\n}}\n"
 			));
 		}
+		// The status and holder come back by value, as a call's do, so Go's locals stay on its
+		// stack: passing the address of one to cgo would put it on the heap at every close.
+		let closed = format!("{p}GoClosed");
+		if self.shims.insert(closed.clone()) {
+			self.decls.push(format!(
+				"typedef struct {{\n\t{status} status;\n\tconst char *holder;\n}} {closed};\n"
+			));
+		}
 		self.decls.push(format!(
 			"extern void {c_}_drop_signal({decl}, {status} *status, void (*commit)(void *), void *data);\n\
-			static inline {status} {name}({decl}, int64_t *state) {{\n\t{status} r = 0;\n\t{c_}_drop_signal(self, &r, state ? {committed} : NULL, state);\n\tif (r == 0 && state) {{\n\t\t{c_}_free(self);\n\t}}\n\treturn r;\n}}\n"
+			static inline {closed} {name}({decl}, int64_t *state) {{\n\t{closed} r = {{0}};\n\t{c_}_drop_signal(self, &r.status, state ? {committed} : NULL, state);\n\tif (r.status != 0) {{\n\t\tr.holder = {p}_status_holder();\n\t}} else if (state) {{\n\t\t{c_}_free(self);\n\t}}\n\treturn r;\n}}\n"
 		));
 		name
 	}
@@ -1055,6 +1105,12 @@ impl<'a> Gen<'a> {
 	/// The Go type of `ty`, as a value, a parameter, or a result.
 	fn go(&mut self, ty: &Type) -> String {
 		match ty {
+			// Its error, for a `Result`, is any error that unwraps to the `Result`'s.
+			Type::ValueFuture(output) => match (&output.err, &output.ok) {
+				(Some(_), Type::Unit) => "func(context.Context) error".to_string(),
+				(None, ok) => format!("func(context.Context) {}", self.go(ok)),
+				(Some(_), ok) => format!("func(context.Context) ({}, error)", self.go(ok)),
+			},
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => format!("[{n}]byte"),
@@ -1261,6 +1317,7 @@ impl<'a> Gen<'a> {
 	fn lower(&mut self, ty: &Type, e: &str) -> String {
 		let abi = self.abi;
 		match ty {
+			Type::ValueFuture(_) => unreachable!("a future of a value crosses only as a parameter"),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => {
@@ -1682,6 +1739,7 @@ impl<'a> Gen<'a> {
 		};
 		Method {
 			key: None,
+			host: None,
 			docs: deprecation(
 				&format!(
 					"All ranges over the items {next} returns, calling it once for each, until it returns none\n\
@@ -1927,6 +1985,7 @@ impl<'a> Gen<'a> {
 		let method =
 			|docs: &str, member: &str, params: Vec<(String, String)>, results: Vec<String>, body: String| Method {
 				key: None,
+				host: None,
 				docs: docs.to_string(),
 				receiver: Some(format!("self {name}")),
 				name: member.to_string(),
@@ -1963,12 +2022,27 @@ impl<'a> Gen<'a> {
 		};
 		// The call of `sig` with `args`, binding its result to `r_` after returning `failed`
 		// of its status's error, if it takes a status.
+		// The Go method a trait's C function serves, which its error names the call by.
+		let member_of = |sig: &str| match sig.strip_prefix(c_).and_then(|s| s.strip_prefix('_')) {
+			Some("to_string") => "String",
+			Some("debug") => "GoString",
+			Some("clone") => "Clone",
+			Some("eq") => "Equal",
+			Some("cmp") => "Compare",
+			Some("partial_cmp") => "PartialCompare",
+			Some("hash") => "Hash",
+			_ => unreachable!("a trait's C function is one of these"),
+		};
 		let mut checked = |sig: abi::Sig, args: &[String], failed: &dyn Fn(&str) -> String| {
 			let (call, value) = self.call_sig(&sig, args);
 			let fail = match status {
 				true => format!(
 					"if c_status_ != 0 {{\n\treturn {}\n}}\n",
-					failed(&format!("{status_error}(int32(c_status_), \"{}\")", sig.name))
+					failed(&format!(
+						"{status_error}(int32(c_status_), C.GoString(c_ret_.holder), \"{}.{}\")",
+						name.trim_start_matches('*'),
+						member_of(&sig.name)
+					))
 				),
 				false => String::new(),
 			};
@@ -2135,6 +2209,7 @@ impl<'a> Gen<'a> {
 			};
 			Method {
 				key: None,
+				host: None,
 				docs: format!("{func} is Rust's Default."),
 				receiver: None,
 				name: func,
@@ -2304,6 +2379,26 @@ impl<'a> Gen<'a> {
 		)
 	}
 
+	/// Make `method`'s failed checks and holder name it by the name its type gave it, if that
+	/// renamed it, as a clash with a field or another method does.
+	fn rehost(&mut self, method: &mut Method) {
+		let Some(host) = method.host.as_mut().filter(|host| host.member != method.name) else {
+			return;
+		};
+		let (old, new) = (
+			format!("{}.{}", host.ty, host.member),
+			format!("{}.{}", host.ty, method.name),
+		);
+		method.body = method.body.replace(&format!("\"{old}\")"), &format!("\"{new}\")"));
+		// `abi::holder` names the call once, after a space: last, or before " returned".
+		if let Some(holder) = host.held.as_ref().and_then(|held| self.holders.get_mut(held)) {
+			let renamed = holder.replacen(&format!(" {old}"), &format!(" {new}"), 1);
+			assert_ne!(*holder, renamed, "a holder names its call");
+			*holder = renamed;
+		}
+		host.member = method.name.clone();
+	}
+
 	/// The methods and functions of a record, plain enum, or object, written after its type,
 	/// returning its methods' names. A method named as one of its `fields` or an earlier
 	/// method, as its traits' come first, takes a trailing `_`.
@@ -2361,7 +2456,8 @@ impl<'a> Gen<'a> {
 		}
 		// Each method's final name and receiver, by its lock key, which a stream's adapter calls.
 		let mut named = BTreeMap::new();
-		for method in methods {
+		for mut method in methods {
+			self.rehost(&mut method);
 			if let Some(key) = &method.key {
 				self.locked.insert(key.clone(), method.name.clone());
 				named.insert(key.clone(), (method.name.clone(), method.receiver.clone()));
@@ -2443,6 +2539,7 @@ impl<'a> Gen<'a> {
 			};
 			methods.push(Method {
 				key: None,
+				host: None,
 				docs: "Error is its message, as an error Rust returned.".to_string(),
 				receiver: Some(format!("self {}", self.go(ty))),
 				name: "Error".to_string(),
@@ -2462,7 +2559,7 @@ impl<'a> Gen<'a> {
 			.chain(api.enums.iter().flat_map(|e| &e.methods))
 			.chain(api.objects.iter().flat_map(|o| &o.methods))
 			.chain(&api.functions);
-		all.any(|f| f.err.as_ref().is_some_and(|e| e.base() == ty))
+		all.any(|f| f.errors().any(|e| e.base() == ty))
 	}
 
 	fn enumeration(&mut self, i: usize) {
@@ -2504,6 +2601,7 @@ impl<'a> Gen<'a> {
 			while method.vetted(error) || !taken.insert(method.name.clone()) {
 				method.name.push('_');
 			}
+			self.rehost(method);
 			if let Some(key) = &method.key {
 				self.locked.insert(key.clone(), method.name.clone());
 			}
@@ -2519,6 +2617,7 @@ impl<'a> Gen<'a> {
 			);
 			let mut function = Method {
 				key: None,
+				host: None,
 				docs: String::new(),
 				receiver: None,
 				name: format!("{c}_{}", abi::snake(&method.name)),
@@ -2555,6 +2654,7 @@ impl<'a> Gen<'a> {
 				let call = format!("{c}_{}({})", abi::snake(&method.name), args.join(", "));
 				let forward = Method {
 					key: None,
+					host: None,
 					docs: String::new(),
 					receiver: Some(format!("self {vname}")),
 					name: method.name.clone(),
@@ -2599,9 +2699,11 @@ impl<'a> Gen<'a> {
 		}
 		let mut lifts = Vec::new();
 		let mut lowers = Vec::new();
+		let mut derefs = Vec::new();
 		let (krate, _) = self.named(&ty);
 		for ((n, variant), check) in e.variants.iter().enumerate().zip(checks) {
 			let vname = self.qualify(krate, &self.variants[&(c.clone(), variant.name.clone())]);
+			derefs.push(format!("\tcase *{vname}:\n\t\tif p != nil {{\n\t\t\tv = *p\n\t\t}}\n"));
 			let payload = abi::payload(&c, &variant.name);
 			let check = check.map(|check| format!("\t\t{check}\n")).unwrap_or_default();
 			if variant.fields.is_empty() {
@@ -2634,8 +2736,9 @@ impl<'a> Gen<'a> {
 		let param = self.arena_param(&ty);
 		format!(
 			"func lift_{c}(c C.{c}) {name} {{\n\tswitch c.tag {{\n{}\t}}\n\tpanic(\"{c}: an invalid tag\")\n}}\n\n\
-			func lower_{c}({param}v {name}) C.{c} {{\n\tvar c C.{c}\n\tswitch v := v.(type) {{\n{}\tdefault:\n\t\tpanic(\"a nil {name}\")\n\t}}\n\treturn c\n}}\n\n",
+			func lower_{c}({param}v {name}) C.{c} {{\n\t// A variant's pointer has its methods too, so it is one, as `errors.As` finds it.\n\tswitch p := v.(type) {{\n{}\t}}\n\tvar c C.{c}\n\tswitch v := v.(type) {{\n{}\tdefault:\n\t\tpanic(\"a nil {name}\")\n\t}}\n\treturn c\n}}\n\n",
 			lifts.join(""),
+			derefs.join(""),
 			lowers.join("")
 		)
 	}
@@ -2693,7 +2796,7 @@ impl<'a> Gen<'a> {
 				format!(
 					"// drop_{c} drops the value of the handle p, which Rust checks, then, given its state,\n\
 					// frees p if the drop passed, storing closed to state once it can no longer fail.\n\
-					func drop_{c}(p, state unsafe.Pointer) error {{\n\treturn {status_}(int32(C.{shim}((*C.{c})(p), (*C.int64_t)(state))), \"{c_}_drop\")\n}}\n\n",
+					func drop_{c}(p, state unsafe.Pointer) error {{\n\tclosed := C.{shim}((*C.{c})(p), (*C.int64_t)(state))\n\treturn {status_}(int32(closed.status), C.GoString(closed.holder), \"{local}.Close\")\n}}\n\n",
 					shim = self.close_c(&c),
 					status_ = self.qualify(Packages::RT, "Status_"),
 				),
@@ -3050,6 +3153,20 @@ impl<'a> Gen<'a> {
 		};
 
 		crate::lock::function(&mut self.locked, function, &member);
+		// Its Go name, which a failed check's error names the call by.
+		let host = match (receiver, &type_name) {
+			(Some(_), Some(t)) => format!("{t}.{member}"),
+			_ => member.clone(),
+		};
+		let held = export.call.status().is_some() && abi::holds(function);
+		if held {
+			self.holders.insert(export.held.clone(), abi::holder(function, &host));
+		}
+		let host_of = type_name.as_ref().filter(|_| receiver.is_some()).map(|t| Host {
+			ty: t.clone(),
+			member: member.clone(),
+			held: held.then(|| export.held.clone()),
+		});
 
 		// A future whose output a type parameter leaves free takes a Go function of any
 		// result: one type parameter for every input whose output the call returns, and one
@@ -3257,6 +3374,15 @@ impl<'a> Gen<'a> {
 					};
 					args.push(format!("future_({ctx}, {name})"))
 				}
+				// Its result sets the slot of the poll that finds it ready.
+				(Type::ValueFuture(output), Ty::ValueFuture(c_future)) => {
+					nils.push(format!("if {name} == nil {{\n\tpanic(\"a nil future\")\n}}"));
+					let ctx = match function.future {
+						true => "ctx",
+						false => "context.Background()",
+					};
+					args.push(self.value_future(output, c_future, &name, ctx));
+				}
 				// Its result, or the panic that took its place, is the payload.
 				(Type::PayloadFuture(_), _) => {
 					nils.push(format!("if {name} == nil {{\n\tpanic(\"a nil future\")\n}}"));
@@ -3345,7 +3471,7 @@ impl<'a> Gen<'a> {
 		// each handle the call moved out of closes.
 		let status_error = match status {
 			true => format!(
-				"{}(int32(c_status_), \"{c_name}\")",
+				"{}(int32(c_status_), C.GoString(c_ret_.holder), \"{host}\")",
 				self.qualify(Packages::RT, "Status_")
 			),
 			false => String::new(),
@@ -3422,9 +3548,8 @@ impl<'a> Gen<'a> {
 			// only for one a callback made elsewhere.
 			if poll.status().is_some() {
 				let error = format!(
-					"{}(int32(c_status_), \"{}\")",
+					"{}(int32(c_status_), C.GoString(c_ret_.holder), \"{host}\")",
 					self.qualify(Packages::RT, "Status_"),
-					poll.name
 				);
 				rest = format!("if c_status_ != 0 {{\n\treturn true, {error}\n}}\n{rest}");
 			}
@@ -3659,6 +3784,7 @@ impl<'a> Gen<'a> {
 			params,
 			results,
 			body: body.join("\n"),
+			host: host_of,
 		}
 	}
 
@@ -3696,6 +3822,97 @@ impl<'a> Gen<'a> {
 			}
 		};
 		format!("[{}]", in_package(self.set, self.pkg, krate, name))
+	}
+
+	/// The C future `c_future` of the Go function `e` of `output`, run under `ctx` by
+	/// `SlotPollable_`, whose ready poll sets its result through the setter Rust exports, as a
+	/// call passes a parameter taken by value: for a `Result`, an error that unwraps to the
+	/// `Result`'s sets that. Any other error, a closed object, or a value Rust's type does not
+	/// hold panics, as nothing awaits the poll to return it to.
+	fn value_future(&mut self, output: &FutureOutput, c_future: &str, e: &str, ctx: &str) -> String {
+		let abi = self.abi;
+		let ok = match output.ok {
+			Type::Unit => "struct{}".to_string(),
+			_ => self.go(&output.ok),
+		};
+		let run = match (&output.err, &output.ok) {
+			(None, _) => format!("func(ctx context.Context) ({ok}, error) {{\n\treturn {e}(ctx), nil\n}}"),
+			(Some(_), Type::Unit) => {
+				format!("func(ctx context.Context) ({ok}, error) {{\n\treturn {ok}{{}}, {e}(ctx)\n}}")
+			}
+			(Some(_), _) => e.to_string(),
+		};
+		let set = self.setter(&abi.slot_set(output), &output.ok, "v_");
+		let body = match (&output.err, abi.slot_fail(output)) {
+			(Some(err), Some(fail)) => {
+				let err_ty = self.go(err);
+				let wrapped = match err.base() {
+					Type::Record(_) | Type::Enum(_) | Type::Object(_) => None,
+					_ => {
+						let key = abi.key(err);
+						let (name, (home, _)) = (self.thrown.iter())
+							.find(|(_, (_, thrown))| abi.key(thrown) == key)
+							.expect("each error is thrown");
+						Some(self.qualify(home, name))
+					}
+				};
+				let (target, value) = match &wrapped {
+					Some(name) => (name.clone(), "e_.Value".to_string()),
+					None => (err_ty.clone(), "e_".to_string()),
+				};
+				let failed = self.setter(&fail, err, &value);
+				format!(
+					"if err_ != nil {{\n\tvar e_ {target}\n\tif !errors.As(err_, &e_) {{\n\t\tpanic(\"{}: a future's error is no {}: \" + err_.Error())\n\t}}\n\t{}\n\treturn\n}}\n{set}",
+					fail.name,
+					target.replace('"', "\\\""),
+					failed.replace('\n', "\n\t"),
+				)
+			}
+			_ => set,
+		};
+		let rt = self.qualify(Packages::RT, "SlotPollable_");
+		let unused = match output.ok {
+			Type::Unit => "_",
+			_ => "v_",
+		};
+		let err_param = match output.err {
+			Some(_) => "err_",
+			None => "_",
+		};
+		format!(
+			"C.{c_future}{{poll: goPollSlot, free: goRelease, data: give_({rt}({ctx}, {run}, func(s_ unsafe.Pointer, {unused} {ok}, {err_param} error) {{\n\t{}\n}}))}}",
+			body.replace('\n', "\n\t")
+		)
+	}
+
+	/// The statements calling the setter `sig` with the slot `s_` and the Go value `e` of
+	/// `ty`, lowered in an arena of its own, as a call passes a parameter taken by value.
+	fn setter(&mut self, sig: &abi::Sig, ty: &Type, e: &str) -> String {
+		let slot = match &sig.params[0].1 {
+			Ty::Slot(slot) => slot.clone(),
+			other => unreachable!("a setter takes its slot first, not {other:?}"),
+		};
+		let mut args = vec![format!("(*C.{slot})(s_)")];
+		let mut lines = Vec::new();
+		let mut after = String::new();
+		if *ty != Type::Unit {
+			lines.push("a_ := &arena_{}\ndefer a_.finish()\na_.take = true".to_string());
+			lines.push(format!("l_ := {}", self.lower(ty, e)));
+			lines.push("if a_.err != nil {\n\tpanic(a_.err)\n}\na_.made = true".to_string());
+			args.push("l_".to_string());
+			if moved(self.abi, ty) {
+				after = self.close(ty, e, 0);
+			}
+		}
+		// A failed check aborts, naming the setter.
+		if sig.status().is_some() {
+			args.push("nil".to_string());
+		}
+		lines.push(format!("C.{}({})", sig.name, args.join(", ")));
+		if !after.is_empty() {
+			lines.push(after);
+		}
+		lines.join("\n")
 	}
 
 	/// The Go error of the C error `e` of type `err`: itself if an exported type, which then

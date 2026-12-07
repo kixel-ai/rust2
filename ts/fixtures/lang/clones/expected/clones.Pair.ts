@@ -4,7 +4,9 @@ import * as rs from "./rs.ts";
 import * as Logged from "./clones.Logged.ts";
 
 export function clone$Clone(self: Pair): Pair {
-	return new Pair(self.left.map(Logged.clone$Clone), rs.stringClone(self.tag));
+	const _3: rs.Slice<Logged.Logged> = rs.sliceFrom(self.left);
+	const _2: Logged.Logged[] = rs.sliceItems(_3).map(Logged.clone$Clone);
+	return new Pair(_2, rs.stringClone(self.tag));
 }
 
 /** A derived `Clone`, which clones each field in order. */

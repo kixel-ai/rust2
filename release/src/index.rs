@@ -105,6 +105,11 @@ impl Index {
 	/// An http(s) or file URL; none for the statuses Cargo reads as a name never published.
 	fn fetch(&self, url: &str) -> Result<Option<Vec<u8>>> {
 		if let Some(path) = url.strip_prefix("file://") {
+			// `file:///C:/dir` names `C:/dir` on Windows.
+			let path = match path.strip_prefix('/') {
+				Some(drive) if cfg!(windows) && drive.as_bytes().get(1) == Some(&b':') => drive,
+				_ => path,
+			};
 			return match std::fs::read(path) {
 				Ok(bytes) => Ok(Some(bytes)),
 				Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),

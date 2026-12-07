@@ -2,12 +2,12 @@
 //! methods, and wakers from `Arc<impl Wake>` and `Waker::noop`, and their identities; and
 //! boxed futures, `Pin<Box<dyn Future>>` included.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::future::{self, Future};
+use std::mem;
 use std::pin::{Pin, pin};
 use std::sync::Arc;
-use std::task::{Context, Poll, RawWakerVTable, Wake, Waker};
-use std::{mem, ptr};
+use std::task::{Context, Poll, Wake, Waker};
 
 use kio::Consumer;
 
@@ -107,35 +107,33 @@ impl Wake for Plain {
 	}
 }
 
-/// A waker's identity, as kio's `Polling` keeps it.
-type Identity = (*const (), *const RawWakerVTable);
-
 std::thread_local! {
-	/// The identity of the waker of the innermost `run` on this thread.
-	static POLLING: Cell<Option<Identity>> = const { Cell::new(None) };
+	/// The waker of the innermost `run` on this thread.
+	static POLLING: RefCell<Option<Waker>> = const { RefCell::new(None) };
 }
 
-/// Run `poll` as the task `waker` wakes, as kio's `Polling::run` does.
+/// Run `poll` with `waker` installed as the current waker.
 fn run<R>(waker: &Waker, poll: impl FnOnce() -> R) -> R {
-	let outer = POLLING.replace(Some((waker.data(), waker.vtable())));
+	let outer = POLLING.with(|polling| polling.replace(Some(waker.clone())));
 	let output = poll();
-	POLLING.set(outer);
+	drop(POLLING.with(|polling| polling.replace(outer)));
 	output
 }
 
-/// Whether `waker` is the one the innermost `run` holds, as kio's `Polling::hold` asks.
+/// Whether `waker` wakes the task the innermost `run` holds.
 fn polling(waker: &Waker) -> bool {
-	POLLING.with(|polling| polling.get() == Some((waker.data(), waker.vtable())))
+	POLLING.with(|polling| {
+		polling
+			.borrow()
+			.as_ref()
+			.is_some_and(|current| current.will_wake(waker))
+	})
 }
 
-/// Every value until the channel closes, summed, comparing wakers' identities as kio's
-/// `Polling` does. First, wakers made from one `Arc` and from another, of two `Wake`
-/// impls, `Waker::noop`, and pointers to `()`; then, each poll, the task's waker against
-/// its last poll's, a clone, a `Context` of a clone, and a `run` of `Waker::noop` inside.
-/// Not a clone of an `Arc`'s waker or of `Waker::noop` against its original: the clone's
-/// vtable is another function's constant, whose address is the same only when the build
-/// puts both in one codegen unit, as a non-incremental build does and an incremental one
-/// may not. The executor's vtable is a `static`, so its clones compare reliably.
+/// Every value until the channel closes, summed. Compare wakers made from two `Wake`
+/// impls and `Waker::noop`. Each poll compares the task's waker against its last poll's,
+/// a clone, a `Context` of a clone, and the waker of a nested `run`. The executor's
+/// vtable is a `static`, so its clones compare reliably.
 pub async fn wakers(mut rx: Consumer, guard: Guard) -> u64 {
 	let relay = |id| Relay {
 		task: Waker::noop().clone(),
@@ -146,41 +144,29 @@ pub async fn wakers(mut rx: Consumer, guard: Guard) -> u64 {
 	let other = Waker::from(Arc::new(relay(200)));
 	let plain = Waker::from(Arc::new(Plain(relay(300))));
 	let noop = Waker::noop();
-	let unit = Box::into_raw(Box::new(()));
 	let checks = [
 		a.will_wake(&b),
-		a.data() == b.data(),
 		a.will_wake(&other),
-		a.data() == other.data(),
-		ptr::eq(a.vtable(), other.vtable()),
-		ptr::eq(a.vtable(), plain.vtable()),
+		a.will_wake(&plain),
 		a.will_wake(noop),
 		noop.will_wake(Waker::noop()),
 		noop.data().is_null(),
-		ptr::null::<()>() == ptr::dangling(),
-		ptr::dangling::<()>() == ptr::dangling(),
-		unit.cast_const() == ptr::dangling(),
-		ptr::dangling::<std::mem::MaybeUninit<()>>().cast::<()>() == ptr::dangling(),
 	];
-	// SAFETY: the box's own pointer, which nothing else holds.
-	drop(unsafe { Box::from_raw(unit) });
 	put(Box::leak(Box::new(())), ());
-	// SAFETY: a dangling pointer to a value of no bytes is valid to write.
-	put(unsafe { &mut *ptr::dangling_mut() }, ());
 	guard.note(&format!("wakers {checks:?}"));
 	drop((a, b, other, plain));
-	let mut last: Option<Identity> = None;
+	let mut last: Option<Waker> = None;
 	let mut total = 0;
 	loop {
 		let mut next = pin!(rx.recv());
 		let value = future::poll_fn(|cx| {
 			let waker = cx.waker();
-			let same = last == Some((waker.data(), waker.vtable()));
-			last = Some((waker.data(), waker.vtable()));
+			let same = last.as_ref().is_some_and(|last| last.will_wake(waker));
+			last = Some(waker.clone());
 			run(waker, || {
 				let clone = waker.clone();
 				let lent = Context::from_waker(&clone);
-				let inner = run(noop, || (polling(noop), polling(waker)));
+				let inner = run(&clone, || (polling(noop), polling(waker)));
 				guard.note(&format!(
 					"same {same} clone {} lent {} inner {inner:?} after {}",
 					polling(&clone),
@@ -198,7 +184,7 @@ pub async fn wakers(mut rx: Consumer, guard: Guard) -> u64 {
 	}
 }
 
-/// Write `value` through `slot`, which a dangling pointer to `()` may give.
+/// Write `value` through `slot`, including a reference to a zero-sized type.
 fn put<T>(slot: &mut T, value: T) {
 	*slot = value;
 }

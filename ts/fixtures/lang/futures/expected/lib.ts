@@ -6,10 +6,17 @@ import { futures } from "./futures.ts";
 import type * as Held from "./futures.Held.ts";
 import type * as Logged from "./futures.Logged.ts";
 import { raw } from "./raw.ts";
-import type * as Task from "./raw.Task.ts";
+
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
+}
 
 export function copy$task_RawWakerVTable(v: rs.WakerVTable): rs.WakerVTable {
 	return rs.wakerVTable(v.clone, v.wake, v.wakeByRef, v.drop);
+}
+
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
 }
 
 export function drop$task_Poll_futures_Logged(_1: rs.Poll<Logged.Logged>): void {
@@ -21,11 +28,6 @@ export function drop$task_Poll_futures_Logged(_1: rs.Poll<Logged.Logged>): void 
 export function drop$tuple2_task_Waker_Option_task_Waker(_1: [rs.Waker, rs.Waker | undefined]): void {
 	_1[0][Symbol.dispose]();
 	rs.drop(_1[1]);
-}
-
-export function drop$tuple2_task_Waker_sync_Arc_raw_Task(_1: [rs.Waker, rs.Arc<Task.Task>]): void {
-	_1[0][Symbol.dispose]();
-	_1[1][Symbol.dispose]();
 }
 
 export function drop$tuple2_task_Waker_task_Waker(_1: [rs.Waker, rs.Waker]): void {
@@ -44,7 +46,7 @@ export function drop$tuple3_futures_Held_Option_task_Waker_array2_task_Waker(_1:
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["futures::futures", futures as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["raw::raw", raw as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["awaits::awaits", awaits as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["futures::futures", futures as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["raw::raw", raw as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["awaits::awaits", awaits as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

@@ -93,6 +93,26 @@ impl Diagnostic {
 	}
 }
 
+/// `path` without Windows' verbatim prefix, `\\?\C:\...`, which `canonicalize` adds and
+/// a path spelled otherwise lacks.
+pub fn plain(path: &Path) -> std::path::PathBuf {
+	let text = path.to_str().and_then(|p| p.strip_prefix(r"\\?\"));
+	match text.filter(|p| p.as_bytes().get(1) == Some(&b':')) {
+		Some(text) => std::path::PathBuf::from(text),
+		None => path.to_path_buf(),
+	}
+}
+
+#[test]
+fn plain_paths_drop_the_verbatim_prefix() {
+	assert_eq!(plain(Path::new(r"\\?\C:\w\export")), Path::new(r"C:\w\export"));
+	assert_eq!(
+		plain(Path::new(r"\\?\UNC\host\share")),
+		Path::new(r"\\?\UNC\host\share")
+	);
+	assert_eq!(plain(Path::new("/w/export")), Path::new("/w/export"));
+}
+
 /// Write `text` to `path` unless it already holds it, so its mtime moves only on a change.
 /// A changed file is written beside `path` and renamed over it, so a reader sees the old
 /// content or the new, never neither or part, and a link at `path` goes and leaves what it

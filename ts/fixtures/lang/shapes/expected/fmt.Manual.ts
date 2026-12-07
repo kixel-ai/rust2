@@ -9,7 +9,12 @@ export interface Manual {
 }
 
 export function fmt$fmt_Debug(self: Manual, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.debugStructFinishNonExhaustive(rs.debugStructField(rs.debugStructField(rs.fmtDebugStruct(f, "Manual"), "id", (f: rs.Formatter) => rs.u8Debug(self.id, f)), "list", (f: rs.Formatter) => rs.fmtList(self.list.items, f, rs.u16Debug)));
+	const _6: rs.DebugStruct = rs.fmtDebugStruct(f, "Manual");
+	const _9: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self.id, f);
+	const _4: rs.DebugStruct = rs.debugStructField(_6, "id", _9);
+	const _12: rs.Fmt = (f: rs.Formatter) => rs.fmtList(self.list.items, f, rs.u16Debug);
+	const _3: rs.DebugStruct = rs.debugStructField(_4, "list", _12);
+	return rs.debugStructFinishNonExhaustive(_3);
 }
 
 //# sourceMappingURL=fmt.Manual.ts.map

@@ -3,13 +3,21 @@
  * waker's wakes and drops once every step ran and the worker exited. The model's
  * transcript must match it line for line. */
 
+/* Windows' C runtime would deprecate fopen and strtok for its own `_s` forms. */
+#define _CRT_SECURE_NO_WARNINGS
+
 #include "api.h"
 
-#include <pthread.h>
+#include "thread.h"
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 #define MAX_SLOTS 4096
 #define MAX_LINE 128
@@ -225,6 +233,13 @@ int main(int argc, char **argv) {
 		fprintf(stderr, "usage: protocol <script>\n");
 		return 2;
 	}
+#ifdef _WIN32
+	/* Windows text mode would turn the model's LF line endings into CRLF. */
+	if (_setmode(_fileno(stdout), _O_BINARY) == -1) {
+		perror("set stdout to binary mode");
+		return 2;
+	}
+#endif
 	FILE *script = fopen(argv[1], "r");
 	if (!script) {
 		perror(argv[1]);

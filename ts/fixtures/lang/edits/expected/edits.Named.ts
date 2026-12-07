@@ -3,7 +3,8 @@
 import * as rs from "./rs.ts";
 
 export function clone$Clone(self: Named): Named {
-	return { id: self.id, name: rs.stringClone(self.name) };
+	const _2: rs.u16 = self.id;
+	return { id: _2, name: rs.stringClone(self.name) };
 }
 
 export function eq$cmp_PartialEq(self: Named, other: Named): boolean {

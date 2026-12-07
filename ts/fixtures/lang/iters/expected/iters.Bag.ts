@@ -10,8 +10,10 @@ export interface Bag {
 }
 
 export function intoIter$iter_IntoIterator(self: Bag): rs.Iter<rs.u8> {
-	const _2: Phase.Phase = Phase.of(self._0);
-	const _4: Phase.Phase = Phase.of(self._1);
+	const _3: rs.u8 = self._0;
+	const _2: Phase.Phase = Phase.of(_3);
+	const _5: rs.u8 = self._1;
+	const _4: Phase.Phase = Phase.of(_5);
 	return rs.iterChain(rs.iterFrom({ v: _2 }, Phase.next$iter_Iterator, undefined, { hint: (it: rs.Place<Phase.Phase>) => Phase.sizeHint$iter_Iterator(it.v), count: (it: rs.Place<Phase.Phase>) => Phase.count$iter_Iterator(it.v), back: (it: rs.Place<Phase.Phase>) => rs.iterFromOption(Phase.nextBack$iter_DoubleEndedIterator(it)) }), rs.iterFrom({ v: _4 }, Phase.next$iter_Iterator, undefined, { hint: (it: rs.Place<Phase.Phase>) => Phase.sizeHint$iter_Iterator(it.v), count: (it: rs.Place<Phase.Phase>) => Phase.count$iter_Iterator(it.v), back: (it: rs.Place<Phase.Phase>) => rs.iterFromOption(Phase.nextBack$iter_DoubleEndedIterator(it)) }));
 }
 

@@ -1,4 +1,4 @@
-exclude = ["**/target/**", "**/.work/**", "**/.direnv/**", ".scratch/**", ".tmp/**"]
+exclude = ["**/target/**", "**/.work/**", "**/.direnv/**", ".scratch/**", ".tmp/**", ".mise/**"]
 
 [formatting]
 indent_string = "    "

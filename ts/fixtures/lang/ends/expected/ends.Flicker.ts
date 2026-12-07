@@ -12,13 +12,19 @@ export interface Flicker {
 }
 
 export function next$iter_Iterator(self: Flicker): rs.u8 | rs.Done {
-	self._0 = rs.u8WrappingAdd(self._0, 1);
-	return rs.iterFromOption(thenSome$0quywni(rs.u8Rem(self._0, 2) === 0, self._0));
+	const _3: rs.u8 = self._0;
+	self._0 = rs.u8WrappingAdd(_3, 1);
+	const _4: boolean = rs.u8Rem(self._0, 2) === 0;
+	const _8: rs.u8 = self._0;
+	return rs.iterFromOption(thenSome$0quywni(_4, _8));
 }
 
 export function nextBack$iter_DoubleEndedIterator(self: Flicker): rs.u8 | undefined {
-	self._0 = rs.u8WrappingAdd(self._0, 3);
-	return thenSome$0quywni(rs.u8Rem(self._0, 2) === 0, self._0);
+	const _3: rs.u8 = self._0;
+	self._0 = rs.u8WrappingAdd(_3, 3);
+	const _4: boolean = rs.u8Rem(self._0, 2) === 0;
+	const _8: rs.u8 = self._0;
+	return thenSome$0quywni(_4, _8);
 }
 
 //# sourceMappingURL=ends.Flicker.ts.map

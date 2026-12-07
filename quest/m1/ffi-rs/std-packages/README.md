@@ -7,7 +7,7 @@ Each binding language has one prefix-free `std` package that holds what is the s
 ## Plan
 
 - A shared type reaches the library that owns a value through that value's owner vtable, never through a family's `<prefix>_buf_free`. Where a language must call a C function to free, it calls the one the value's owner names.
-- Follow the C package's pattern, in [`ffi/release/README.md`'s std packages](/ffi/release/README.md#std-packages): each language's package adds its files to `STD_FILES` and its own `0.<ABI>.<patch>` version to `ffi/release/std.json`, which `package.py std --check` holds to the std ABI's line and to a new patch for a changed released package, `package.py std` writes it from the checkout's runtime, `.github/workflows/std.yml` publishes each new version in the `release` environment when a maintainer dispatches it, an export's package requires at least the version of the checkout that built it, up to the next ABI, and rust2's tests and the builder's consumers use the in-tree package.
+- Follow the C package's pattern, in [`ffi/release/README.md`'s std packages](/ffi/release/README.md#std-packages): each language's package adds its files to `STD_FILES` and its own `0.<ABI>.<patch>` version to `ffi/release/std.json`, which `package.py std --check` holds to the std ABI's line and to a new patch for a changed released package, `package.py std` writes it from the checkout's runtime, `.github/workflows/std.yml` publishes each new version in the `release` environment on each push to the `release` branch, an export's package requires at least the version of the checkout that built it, up to the next ABI, and rust2's tests and the builder's consumers use the in-tree package.
 - Coordinate the type list with [mutable containers](/quest/m1/ffi-rs/mut-containers.md), [value gaps](/quest/m1/ffi-rs/value-gaps.md), and [check-once types](/quest/m1/ffi-rs/check-once.md), which add `std.*` types.
 
 Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1123](https://github.com/kixel-ai/rust2/pull/1123) pick):
@@ -20,7 +20,7 @@ Decided 2026-11-30 (maintainer, /quest-run):
 
 Decided 2026-12-01 (maintainer, /quest-run, on [kixel-ai/rust2#1146](https://github.com/kixel-ai/rust2/pull/1146#issuecomment-7300936810)):
 
-- ✅ `std.yml`'s package jobs run in the main-only `release` environment the crates.io publish uses (rejected: no environment; a separate `std` environment; bundling the headers into each export's archive).
+- ✅ `std.yml`'s package jobs run in the `release` environment the crates.io publish uses (rejected: no environment; a separate `std` environment; bundling the headers into each export's archive).
 
 Decided 2026-12-02 (maintainer, /quest-import, [kixel-ai/rust2#1252](https://github.com/kixel-ai/rust2/issues/1252)):
 

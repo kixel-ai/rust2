@@ -14133,6 +14133,7 @@ export declare const fn: {
     poll: Addr;
     read: Addr;
     seek: Addr;
+    valuePoll: Addr;
 };
 export declare function out<T>(what: string, f: () => T): T;
 export declare function wakerOf(dst: number, wake: () => void): void;
@@ -14148,8 +14149,9 @@ type Foreign = {
     payload: boolean;
     rejected: boolean;
     settled: unknown;
+    set: ((slot: Addr, value: unknown) => void) | undefined;
 };
-export declare function futurePrepare(promise: Promise<unknown>, payload?: boolean): Foreign;
+export declare function futurePrepare(promise: Promise<unknown>, payload?: boolean, set?: (slot: Addr, value: unknown) => void): Foreign;
 export declare function futurePut(dst: number, f: Foreign): void;
 export declare function futureOf(dst: number, promise: Promise<unknown>): void;
 export declare function payloadGet(p: number): unknown;
@@ -14171,6 +14173,7 @@ export type Glue = {
     readonly space: string;
     readonly file: string;
     readonly contract: bigint;
+    readonly glue: bigint;
     readonly stdAbi: number;
     readonly targets: readonly number[];
     readonly imports: Record<string, (...args: never[]) => unknown>;

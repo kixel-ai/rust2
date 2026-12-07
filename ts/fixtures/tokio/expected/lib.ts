@@ -5,10 +5,32 @@ import type * as Item from "./log.Item.ts";
 import type * as mpsc_Rx from "./mpsc.Rx.ts";
 import type * as mpsc_Tx from "./mpsc.Tx.ts";
 import type * as Weak from "./mpsc.Weak.ts";
-import type * as mpsc_error_SendError from "./tokio/sync/mpsc/error.SendError.ts";
+import * as mpsc_error_SendError from "./tokio/sync/mpsc/error.SendError.ts";
 import type * as TrySendError from "./tokio/sync/mpsc/error.TrySendError.ts";
 import type * as oneshot_error_RecvError from "./tokio/sync/oneshot/error.RecvError.ts";
 import type * as watch_error_RecvError from "./tokio/sync/watch/error.RecvError.ts";
+
+export function copy$array_tuple2_ref_str_forabfnau8bmutstdstringString(v: [string, (a0: rs.ByteSlice, a1: rs.String) => undefined][]): [string, (a0: rs.ByteSlice, a1: rs.String) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnau8bmutstdstringString);
+}
+
+export function copy$tokio_sync_mpsc_error_SendError_unit(v: mpsc_error_SendError.SendError<undefined>): mpsc_error_SendError.SendError<undefined> {
+	return new mpsc_error_SendError.SendError(v._0);
+}
+
+export function copy$tokio_sync_mpsc_error_TrySendError_unit(v: TrySendError.TrySendError<undefined>): TrySendError.TrySendError<undefined> {
+	if (v.tag === "Full") {
+		return { tag: "Full", _0: v._0 };
+	}
+	if (v.tag === "Closed") {
+		return { tag: "Closed", _0: v._0 };
+	}
+	return v;
+}
+
+export function copy$tuple2_ref_str_forabfnau8bmutstdstringString(v: [string, (a0: rs.ByteSlice, a1: rs.String) => undefined]): [string, (a0: rs.ByteSlice, a1: rs.String) => undefined] {
+	return [v[0], v[1]];
+}
 
 export function drop$Option_Option_mpsc_Weak(_1: Weak.Weak | undefined | rs.None): void {
 	if (_1 !== rs.None) {

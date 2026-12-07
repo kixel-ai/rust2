@@ -525,38 +525,16 @@ fn atomic<'tcx>(
 		args.insert(1, f);
 		Expr::rs("atomicFetch", args)
 	};
-	// A pointer compares as `ptr::eq` does only where it is the object it points at, or
-	// a slice of the array it points at, which `rs.sliceSame` compares.
-	let generics = tcx.generics_of(imp).count();
-	let atomic = tcx
-		.type_of(imp)
-		.instantiate(tcx, &call.args.as_slice()[..generics])
-		.skip_norm_wip();
-	let pointee = match atomic.kind() {
-		ty::Adt(_, atomic_args) => match atomic_args.type_at(0).kind() {
-			ty::RawPtr(pointee, _) => Some(*pointee),
-			_ => None,
-		},
-		_ => None,
-	};
-	if let Some(pointee) = pointee
+	if ty.is_raw_ptr()
 		&& matches!(
 			name,
 			"compare_exchange" | "compare_exchange_weak" | "try_update" | "fetch_update" | "update"
-		)
-		&& b.t.incomparable(pointee).is_some()
-	{
-		return Ok(Some(b.err(
-			call.span,
-			format!("comparing pointers to `{pointee}` in an atomic, which JS has no address of"),
-		)));
+		) {
+		return Ok(Some(b.err(call.span, super::pointer::FRESH_COMPARISON)));
 	}
-	let same = pointee.and_then(|p| b.t.same_fn(p));
-	// A compare-exchange, given what compares a wide integer, whose limbs `===` can't, or
-	// pointers `===` can't.
+	// A compare-exchange, given what compares a wide integer, whose limbs `===` can't.
 	let exchange = |f: &str, mut args: Vec<Expr>| {
 		args.extend(int.filter(|int| int.big()).map(|int| int.func("eq")));
-		args.extend(same.clone());
 		Expr::rs(f, args)
 	};
 	let e = match name {

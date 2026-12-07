@@ -507,14 +507,14 @@ inline void status(jsi::Runtime &rt, ::std::int32_t s, const char *what) {
 	    "a handle is already borrowed",
 	    "a handle is borrowed on another thread",
 	    "a handle a call lent is borrowed exclusively or moved out",
-	    "a handle lent from another outlived it: the other was borrowed exclusively, moved out, or freed",
+	    "a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again",
 	    "a value that is not Send is used on another thread than the one that made it",
 	};
 	if (s == 0) {
 		return;
 	}
 	const char *text = s >= 1 && s <= 7 ? statuses[s - 1] : "an unknown status";
-	error(rt, ::std::string(what) + ": " + text);
+	error(rt, ::std::string(what) + ": " + text + c_held());
 }
 
 // Throw that the library's target lacks `what`, unless it is one of `on`'s.
@@ -827,7 +827,7 @@ struct kind {
 	const char *name;
 	void (*free)(void *);
 	void (*drop)(void *, ::std::int32_t *);
-	// The C function `drop` calls, which a failed status names.
+	// What a failed status of `drop` names the call: its dispose.
 	const char *dropping;
 };
 
@@ -1117,8 +1117,8 @@ struct frame {
 	// The waker of the function `v`, which Rust drops once the call is made.
 	c_waker waker(const jsi::Value &v);
 	// The future of the promise `v`, which Rust frees once the call is made: of a payload if
-	// `payload`.
-	c_foreign_future future(const jsi::Value &v, bool payload = false);
+	// `payload`, or of a value if `value`.
+	c_foreign_future future(const jsi::Value &v, bool payload = false, bool value = false);
 
 	// Rust took what the call gave it: the call is made.
 	void passed() {
@@ -1574,7 +1574,8 @@ inline jsi::Value of_waker(jsi::Runtime &rt, c_waker w) {
 
 // A promise JavaScript gave Rust as a future: settled once, which wakes the waker of Rust's
 // last poll, and polled from any thread. One of a payload keeps what its promise settled to,
-// which Rust hands back as its payload.
+// which Rust hands back as its payload; one of a value keeps what its promise resolved to,
+// which Rust's ready poll sets in its slot.
 struct foreign {
 	::std::mutex m;
 	bool done = false;
@@ -1582,11 +1583,13 @@ struct foreign {
 	c_waker w{};
 	// The promise, and its `then` as the conversion read it.
 	remote *promise, *then;
-	bool payload;
-	// What a payload's promise settled to, and whether it rejected with it.
+	bool payload, value;
+	// What a payload's promise settled to, and whether it rejected with it, or what a value's
+	// resolved to.
 	remote *settled = nullptr;
 	bool rejected = false;
-	foreign(remote *promise, remote *then, bool payload) : promise(promise), then(then), payload(payload) {}
+	foreign(remote *promise, remote *then, bool payload, bool value)
+	    : promise(promise), then(then), payload(payload), value(value) {}
 
 	// Settled, a payload's to `value`, which Rust dropping it first releases.
 	void settle(jsi::Runtime &rt, remote *value = nullptr, bool failed = false) {
@@ -1629,7 +1632,7 @@ inline void subscribe(jsi::Runtime &rt, const ::std::shared_ptr<foreign> &self) 
 	auto then = jsi::Function::createFromHostFunction(
 	    rt, jsi::PropNameID::forAscii(rt, "settled"), 1,
 	    [self](jsi::Runtime &rt, const jsi::Value &, const jsi::Value *a, ::std::size_t n) {
-		    if (self->payload) {
+		    if (self->payload || self->value) {
 			    self->settle(rt, new remote(rt, n > 0 ? jsi::Value(rt, a[0]) : jsi::Value::undefined()));
 		    } else {
 			    self->settle(rt);
@@ -1726,16 +1729,43 @@ inline void foreign_free(void *data) {
 	}
 }
 
+// Poll a future of a value as `foreign_poll` does: once it is ready, `set` sets what its
+// promise resolved to in the slot of Rust's poll, on the JavaScript thread while this one
+// waits. One cancelled, which has no value, aborts, as a rejection does.
+inline bool value_poll(void *data, c_waker w, ::std::function<void(jsi::Runtime &, const jsi::Value &)> set) {
+	if (!foreign_poll(data, w)) {
+		return false;
+	}
+	auto self = *static_cast<::std::shared_ptr<foreign> *>(data);
+	remote *settled;
+	{
+		::std::lock_guard<::std::mutex> lock(self->m);
+		settled = ::std::exchange(self->settled, nullptr);
+	}
+	if (settled == nullptr) {
+		fail("a future of a value given to Rust: it was cancelled, so it has no value");
+	}
+	// A world of its own, which `out` reads after the job deletes `settled`.
+	auto world = settled->w;
+	out<bool>(world, "a future's poll", [&](jsi::Runtime &rt) -> bool {
+		set(rt, settled->v);
+		delete settled;
+		return true;
+	});
+	return true;
+}
+
 inline void future_discard(c_foreign_future future);
 
 // A thenable whose `then` is a function, checked here rather than at Rust's first poll,
-// which runs later on a posted job: of a payload if `payload`.
-inline c_foreign_future future_of(jsi::Runtime &rt, const jsi::Value &v, bool payload) {
+// which runs later on a posted job: of a payload if `payload`, or of a value if `value`.
+inline c_foreign_future future_of(jsi::Runtime &rt, const jsi::Value &v, bool payload = false, bool value = false) {
 	jsi::Value then = v.isObject() ? v.getObject(rt).getProperty(rt, "then") : jsi::Value::undefined();
 	if (!then.isObject() || !then.getObject(rt).isFunction(rt)) {
 		type(rt, shown(rt, v) + " is no Promise");
 	}
-	auto *f = new ::std::shared_ptr<foreign>(::std::make_shared<foreign>(new remote(rt, v), new remote(rt, then), payload));
+	auto *f = new ::std::shared_ptr<foreign>(
+	    ::std::make_shared<foreign>(new remote(rt, v), new remote(rt, then), payload, value));
 	// A payload's promise is subscribed now, as the web's is, so a rejection before Rust's
 	// first poll, or after Rust gave up on it, is its outcome rather than unhandled.
 	c_foreign_future out{&foreign_poll, &foreign_free, f};
@@ -1810,8 +1840,8 @@ inline c_waker frame::waker(const jsi::Value &v) {
 	return w;
 }
 
-inline c_foreign_future frame::future(const jsi::Value &v, bool payload) {
-	c_foreign_future fut = future_of(rt, v, payload);
+inline c_foreign_future frame::future(const jsi::Value &v, bool payload, bool value) {
+	c_foreign_future fut = future_of(rt, v, payload, value);
 	staged.emplace_back([fut] { future_discard(fut); });
 	return fut;
 }
@@ -2046,14 +2076,19 @@ struct drainer final : node {
 	}
 };
 
-// Install the runtime into `rt`, whose `kit` is what `rt.ts` gives it. `rt` holds its world
-// until it is destroyed.
-inline void install(jsi::Runtime &rt, post_t post, jsi::Object kit) {
-	// Once only, so what Rust holds of the world stays the runtime's, and no kit but the first,
-	// the binding's own, which `load` installs before any call, reaches the module.
+// Refuse an install in `rt` after its first: once only, so what Rust holds of the world stays
+// the runtime's, and no kit but the first, the binding's own, which `load` installs before any
+// call, reaches the module.
+inline void once(jsi::Runtime &rt) {
 	if (rt.getRuntimeData(key()) != nullptr) {
 		throw jsi::JSError(rt, "the JSI module is installed in this runtime already");
 	}
+}
+
+// Install the runtime into `rt`, whose `kit` is what `rt.ts` gives it. `rt` holds its world
+// until it is destroyed.
+inline void install(jsi::Runtime &rt, post_t post, jsi::Object kit) {
+	once(rt);
 	auto w = ::std::make_shared<world>(rt, ::std::move(post), ::std::move(kit));
 	rt.setRuntimeData(key(), ::std::make_shared<teardown>(w));
 	running = w.get();

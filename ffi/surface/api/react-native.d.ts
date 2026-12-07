@@ -1220,6 +1220,12 @@ export declare function borrowed(text: string): Name;
 export declare function shares(self: Name, other: Name): boolean;
 export declare function rename(self: Name, text: string): void;
 
+// NeedleF32.ts
+import * as std from "@rust2/std";
+export type NeedleF32 = {
+    level: std.f32;
+};
+
 // Node.ts
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
@@ -2157,6 +2163,7 @@ import type { MacrosStreams } from "./MacrosStreams.ts";
 import type { Mark } from "./Mark.ts";
 import type { Moment } from "./Moment.ts";
 import type { Name } from "./Name.ts";
+import type { NeedleF32 } from "./NeedleF32.ts";
 import type { NonZeros } from "./NonZeros.ts";
 import type { Note } from "./Note.ts";
 import type { OptIn } from "./OptIn.ts";
@@ -2344,6 +2351,19 @@ export declare function yielded(value: number): std.Call<number>;
 export declare function after(first: Promise<unknown>, value: number): std.Call<number>;
 export declare function awaited<T>(future: Promise<T>): std.Call<T>;
 export declare function awaitedSend<T>(future: Promise<T>): std.Call<T>;
+export declare function widened(future: Promise<number>): std.Call<std.u64>;
+export declare function quoted(future: Promise<string>): std.Call<string>;
+export declare function located(future: Promise<Label>): std.Call<string>;
+export declare function adopted(future: Promise<Counter>): std.Call<string>;
+export declare function placed(future: Promise<std.Result<Point, Error_>>): std.Call<string>;
+export declare function verified(future: Promise<std.Result<undefined, Error_>>): std.Call<std.Result<number, Error_>>;
+export declare function framed(future: Promise<Uint8Array | std.Bytes>): std.Call<string>;
+export declare function chunked(future: Promise<Uint8Array | std.Bytes>): std.Call<string>;
+export declare function spanned(future: Promise<{
+    start: number;
+    end: number;
+}>): std.Call<string>;
+export declare function gauged(future: Promise<NeedleF32>): std.Call<string>;
 export declare function started<T>(future: Promise<T>): std.Call<T>;
 export declare function starts(): number;
 export declare function labeled<T>(label: string, future: Promise<T>): std.Call<T>;
@@ -2633,6 +2653,7 @@ export type Module = {
     readonly module: string;
     readonly file: string;
     readonly contract: bigint;
+    readonly glue: bigint;
     readonly stdAbi: number;
     readonly targets: readonly number[];
 };

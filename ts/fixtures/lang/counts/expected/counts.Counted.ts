@@ -9,8 +9,13 @@ export interface Counted {
 }
 
 export function clone$Clone(self: Counted): Counted {
-	rs.cellSet(self.clones, rs.u8WrappingAdd(self.clones.v, 1));
-	return { id: rs.u8WrappingAdd(self.id, 1), clones: self.clones };
+	const _7: rs.Cell<rs.u8> = self.clones;
+	const _8: rs.Cell<rs.u8> = self.clones;
+	const _4: rs.u8 = _8.v;
+	const _3: rs.u8 = rs.u8WrappingAdd(_4, 1);
+	rs.cellSet(_7, _3);
+	const _6: rs.u8 = self.id;
+	return { id: rs.u8WrappingAdd(_6, 1), clones: self.clones };
 }
 
 //# sourceMappingURL=counts.Counted.ts.map

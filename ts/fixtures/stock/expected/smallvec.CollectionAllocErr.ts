@@ -6,7 +6,8 @@ export function fmt$fmt_Debug(self: CollectionAllocErr, f: rs.Formatter): rs.Res
 	if (self.tag === "CapacityOverflow") {
 		return rs.fmtWriteStr(f, "CapacityOverflow");
 	}
-	return rs.fmtDebugFields(f, "AllocErr layout", [(f: rs.Formatter) => rs.fmtLayoutDebug(self.layout, f)]);
+	const _7: rs.Fmt = (f: rs.Formatter) => rs.fmtLayoutDebug(self.layout, f);
+	return rs.fmtDebugFields(f, "AllocErr layout", [_7]);
 }
 
 /** Error type for APIs with fallible heap allocation */
@@ -15,7 +16,8 @@ export type CollectionAllocErr =
 	| { tag: "AllocErr"; layout: rs.Layout };
 
 export function fmt$fmt_Display(self: CollectionAllocErr, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtWriteFmt(f, ["Allocation error: ", (f: rs.Formatter) => fmt$fmt_Debug(self, f)]);
+	const args3 = [(f: rs.Formatter) => fmt$fmt_Debug(self, f)];
+	return rs.fmtWriteFmt(f, ["Allocation error: ", args3[0]]);
 }
 
 //# sourceMappingURL=smallvec.CollectionAllocErr.ts.map

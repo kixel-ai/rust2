@@ -324,26 +324,79 @@
               };
           # The benchmark runner and the Valgrind it counts under.
           swole-pkgs = swole.packages.${system};
+          # The fetched inputs' versions, which toolVersions reports.
+          fetched = {
+            kotlinx-coroutines = "1.10.2";
+            xz-java = "1.12";
+            netstandard-ref = "2.1.0";
+          };
           # rust2-ffi's generated async Kotlin needs coroutines on the
           # classpath; nixpkgs has no jar.
           kotlinx-coroutines = pkgs.fetchurl {
-            url = "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.10.2/kotlinx-coroutines-core-jvm-1.10.2.jar";
+            url = "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/${fetched.kotlinx-coroutines}/kotlinx-coroutines-core-jvm-${fetched.kotlinx-coroutines}.jar";
             hash = "sha256-XKF1s43zMf1kFVs1zYyuElH6nuNpcJs21C4KKIzM4/0=";
           };
           # XZ for Java, which decompresses the libraries a release's desktop jar bundles, at
           # the release's own pin (ffi/release/package.py's XZ_JAVA).
           xz-java = pkgs.fetchurl {
-            url = "https://repo1.maven.org/maven2/org/tukaani/xz/1.12/xz-1.12.jar";
+            url = "https://repo1.maven.org/maven2/org/tukaani/xz/${fetched.xz-java}/xz-${fetched.xz-java}.jar";
             hash = "sha256-PhWKh71z2K+0tugjnAE7fQScSFY/RYYM6ZzS5EjPSms=";
           };
           # .NET Standard 2.1's reference assemblies, the API Unity's scripts compile
           # against, which rust2-ffi's generated C# also builds for; the SDK has none.
           netstandard-ref = pkgs.fetchzip {
-            url = "https://www.nuget.org/api/v2/package/NETStandard.Library.Ref/2.1.0";
+            url = "https://www.nuget.org/api/v2/package/NETStandard.Library.Ref/${fetched.netstandard-ref}";
             extension = "zip";
             stripRoot = false;
             hash = "sha256-YD1IlzeVfK3aHwO9IyiCGnlh/yNIgfoEeezPBLOWV6M=";
           };
+          # mise's own release, which `just fix-mise` refreshes mise.windows.lock with: nixpkgs'
+          # mise predates the lockfile version the Windows pins use.
+          mise =
+            let
+              version = "2026.12.4";
+              release =
+                {
+                  x86_64-linux = [
+                    "linux-x64-musl"
+                    "sha256-1BNNJ9N8PY3/ajZqTdsOq+DhUoxEJt2BWOIxU6/4hGc="
+                  ];
+                  aarch64-linux = [
+                    "linux-arm64-musl"
+                    "sha256-gVRwbYMMEzpxN1+vpptZ/2iGBNMhBq1KoaGILwLOmaE="
+                  ];
+                  x86_64-darwin = [
+                    "macos-x64"
+                    "sha256-sdBwkDQdatws1Ds3iM1xgfp3bNDGvvAnipX4rVfMFaM="
+                  ];
+                  aarch64-darwin = [
+                    "macos-arm64"
+                    "sha256-0r0s6TppQZ1OfvYiFUnl2nzejMsaPXfc73UiUKkoO2Q="
+                  ];
+                }
+                .${system};
+            in
+            pkgs.stdenvNoCC.mkDerivation {
+              pname = "mise";
+              inherit version;
+              src = pkgs.fetchurl {
+                url = "https://github.com/jdx/mise/releases/download/v${version}/mise-v${version}-${builtins.elemAt release 0}.tar.gz";
+                hash = builtins.elemAt release 1;
+              };
+              installPhase = "install -Dm755 bin/mise $out/bin/mise";
+              # Upstream's binaries as released: static on Linux, signed on macOS.
+              dontFixup = true;
+            };
+          # What every shell but the benchmark's carries.
+          basePackages = with pkgs; [
+            toolchain
+            just
+            git
+            jq
+            cargo-nextest
+            cargo-shear
+            cargo-sort
+          ];
           shell =
             {
               tools ? [ ],
@@ -357,16 +410,7 @@
               }
               // {
                 packages = pkgs.lib.unique (
-                  (with pkgs; [
-                    toolchain
-                    just
-                    git
-                    jq
-                    cargo-nextest
-                    cargo-shear
-                    cargo-sort
-                  ])
-                  ++ pkgs.lib.concatMap (group: group.packages or [ ]) tools
+                  basePackages ++ pkgs.lib.concatMap (group: group.packages or [ ]) tools
                 );
                 nativeBuildInputs = pkgs.lib.optionals drivers driverLibs;
                 # The pinned toolchain goes on PATH ahead of everything the host had, which
@@ -466,6 +510,83 @@
               inherit tools;
               drivers = true;
             };
+          # The default shell's, which `just ci` runs in.
+          defaultTools = [
+            {
+              packages = with pkgs; [
+                quest-cli
+                gh
+                cargo-deny
+                actionlint
+                shellcheck
+                shfmt
+                taplo
+                nixfmt
+              ];
+            }
+            releaseTools
+          ]
+          ++ tsTools
+          ++ builtins.attrValues ffiTools;
+          # Each tool the default and Lean shells give `just ci`, with its version, which
+          # sh/check-mise.py holds mise.windows.toml's pins to. Evaluation fails when the default
+          # shell gains a package this map lacks.
+          toolVersions =
+            let
+              packages = {
+                inherit toolchain quest-cli;
+                inherit (pkgs)
+                  just
+                  git
+                  jq
+                  cargo-nextest
+                  cargo-shear
+                  cargo-sort
+                  gh
+                  cargo-deny
+                  actionlint
+                  shellcheck
+                  shfmt
+                  taplo
+                  nixfmt
+                  cargo-semver-checks
+                  nodejs
+                  typescript
+                  bun
+                  esbuild
+                  deno
+                  kotlin
+                  python3
+                  mypy
+                  pyright
+                  swift
+                  go
+                  dart
+                  lean4
+                  ;
+                wasm-bindgen-cli = pkgs.wasm-bindgen-cli_0_2_129;
+                dotnet-sdk = pkgs.dotnet-sdk_10;
+                # Kotlin's, which puts its java on PATH.
+                jdk = pkgs.jre;
+                clang = pkgs.llvmPackages_23.clang;
+                python314t = pkgs.python314FreeThreading;
+                python315t = pkgs.python315FreeThreading;
+                python315 = pkgs.python315;
+              };
+              # By name, which a broken package such as swift on some systems still has.
+              names = map (package: package.name) (builtins.attrValues packages);
+              missing = builtins.filter (package: !builtins.elem package.name names) (
+                basePackages ++ pkgs.lib.concatMap (group: group.packages or [ ]) defaultTools
+              );
+            in
+            assert pkgs.lib.assertMsg (missing == [ ])
+              "toolVersions lacks ${pkgs.lib.concatMapStringsSep ", " (package: package.name) missing}";
+            builtins.mapAttrs (_: pkgs.lib.getVersion) packages
+            // fetched
+            // {
+              # quest reports a short commit as its version; the full one is what a release tag names.
+              quest-cli = quest.rev;
+            };
         in
         {
           packages = {
@@ -475,7 +596,24 @@
             ffi = rust2-ffi;
             release = rust2-release;
             # Built only when a recipe running on it asks: it compiles from source.
-            inherit hermes;
+            inherit hermes mise;
+          }
+          // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            # sh/coverage.py's tracer. strace 7.3 takes a tracee that left its signal-delivery-stop,
+            # as one whose thread called exit_group does, for a group-stop, and aborts the trace
+            # when the PTRACE_LISTEN that follows fails. The fix is on strace's master, so the
+            # first release after 7.3 holds it.
+            strace = pkgs.strace.overrideAttrs (old: {
+              patches =
+                (old.patches or [ ])
+                ++ pkgs.lib.optional (pkgs.lib.versionOlder old.version "7.4") (
+                  pkgs.fetchpatch {
+                    url = "https://github.com/strace/strace/commit/3a4f0c7c3969ec6e25e729ed6b36a0391764a375.patch";
+                    includes = [ "src/strace.c" ];
+                    hash = "sha256-M++KfCz3XC5U74X8PASzL2vYU57TDXZNbfp5fBw3bRA=";
+                  }
+                );
+            });
           };
           # `just bench` enters this shell; the nightly toolchain stays off PATH
           # so stable remains the default. It holds only what the benchmark runs.
@@ -499,25 +637,9 @@
               ];
             RUST2_BENCH_NIGHTLY = "${nightly}/bin";
           };
-          devShells.default = driverShell (
-            [
-              {
-                packages = with pkgs; [
-                  quest-cli
-                  gh
-                  cargo-deny
-                  actionlint
-                  shellcheck
-                  shfmt
-                  taplo
-                  nixfmt
-                ];
-              }
-            ]
-            ++ [ releaseTools ]
-            ++ tsTools
-            ++ builtins.attrValues ffiTools
-          );
+          devShells.default = driverShell defaultTools;
+          # `nix eval --json .#toolVersions`, which sh/check-mise.py reads.
+          legacyPackages = { inherit toolVersions; };
           devShells.kla = shell { };
           devShells.release = shell { tools = [ releaseTools ]; };
           devShells.driver = driverShell [ ];

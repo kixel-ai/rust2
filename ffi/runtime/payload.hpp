@@ -98,6 +98,8 @@ c_payload_future payload_future(F *f) noexcept {
 		}
 		static bool poll(void *data, c_waker w, c_payload *out) noexcept {
 			F &f = *static_cast<F *>(data);
+			// The plain poll in an `else`, which MSVC's /W4 would otherwise find unreachable
+			// after a `try` whose every path returns (C4702).
 #if defined(__cpp_exceptions)
 			if constexpr (payload_throws<F>) {
 				try {
@@ -108,9 +110,11 @@ c_payload_future payload_future(F *f) noexcept {
 					*out = c_payload{k, &kept<T>::release, &kept<T>::tag};
 					return true;
 				}
-			}
+			} else
 #endif
-			return ready(f, w, out);
+			{
+				return ready(f, w, out);
+			}
 		}
 		static void free(void *data) noexcept {
 			delete static_cast<F *>(data);

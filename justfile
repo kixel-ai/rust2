@@ -1,5 +1,8 @@
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
+# Python for Windows installs `python`; its `python3` is usually the Store's install stub.
+python := if os_family() == "windows" { "python" } else { "python3" }
+
 # List the available development commands.
 default:
     @just --list
@@ -44,6 +47,11 @@ ci $BASE="":
 ci-select $BASE="":
     sh/dispatch.sh ci "$BASE" --query
 
+# Open the PR promoting SHA (default: origin/main's tip) into release, or print it with --dry-run.
+[positional-arguments]
+cut *args:
+    {{ python }} -I sh/cut.py "$@"
+
 # Lint and test every module.
 gate:
     sh/dispatch.sh ci --all
@@ -51,6 +59,10 @@ gate:
 # Test what the branch changed since BASE.
 test $BASE="":
     sh/dispatch.sh test "$BASE"
+
+# Move mise.windows.toml's pins to the flake's tool versions and refresh mise.windows.lock.
+fix-mise:
+    nix eval --json .#toolVersions | nix shell --inputs-from . .#mise nixpkgs#uv --command {{ python }} -I sh/check-mise.py --fix
 
 # Measure Rust build time on the pinned corpus; see bench/build/README.md.
 bench *args:

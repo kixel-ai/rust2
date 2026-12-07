@@ -12,16 +12,21 @@ export interface Skips {
 }
 
 export function take$dyns_Source(self: Skips): rs.u8 | undefined | rs.None {
-	const _2: rs.u8 | undefined = rs.u8CheckedSub(self._0, 1);
+	const _4: rs.u8 = self._0;
+	const _3: rs.u8 | undefined = rs.u8CheckedSub(_4, 1);
+	const _2: rs.u8 | undefined = _3;
 	if (_2 !== undefined) {
 		self._0 = _2;
-		return thenSome$0quywni(rs.u8Rem(self._0, 3) !== 0, self._0);
+		const _8: boolean = rs.u8Rem(self._0, 3) !== 0;
+		const _12: rs.u8 = self._0;
+		return thenSome$0quywni(_8, _12);
 	}
 	return rs.None;
 }
 
 export function left$dyns_Source(self: Skips): rs.usize {
-	return self._0 as rs.usize;
+	const _2: rs.u8 = self._0;
+	return _2 as rs.usize;
 }
 
 //# sourceMappingURL=dyns.Skips.ts.map
