@@ -1722,14 +1722,18 @@ impl<'a> Abi<'a> {
 		}
 	}
 
+	/// Whether a value of `ty` holds a handle that is not `Send`, its own or one its records
+	/// and enums hold, so a call making one without taking one runs on a home.
+	pub(crate) fn unsent(&self, ty: &Type) -> bool {
+		let mut handles = Vec::new();
+		self.api.handles(ty, &mut handles, &mut Vec::new());
+		handles.iter().any(|&i| !self.api.objects[i].send)
+	}
+
 	/// Whether a call of `function`, a method of `owner` if it has one, makes a value that
 	/// is not `Send`, an object or a future, without taking one: see [`Export::homed`].
 	pub(crate) fn homed(&self, function: &Function, owner: Option<&Ty>) -> bool {
-		let unsent = |ty: &Type| {
-			let mut handles = Vec::new();
-			self.api.handles(ty, &mut handles, &mut Vec::new());
-			handles.iter().any(|&i| !self.api.objects[i].send)
-		};
+		let unsent = |ty: &Type| self.unsent(ty);
 		let makes =
 			(function.future && !function.send) || unsent(&function.ok) || function.err.as_ref().is_some_and(unsent);
 		let receiver = match (function.receiver, owner) {
@@ -2071,6 +2075,7 @@ impl<'a> Abi<'a> {
 			let segments = self.type_segments(&item);
 			let what = format!("struct `{}`", api.rust(&record.path, &record.args));
 			self.claim_traits(&item, &name, &what, record.span, record.traits, true);
+			self.claim_default_homed(&item, &name, &what, record.span, record.traits, &Type::Record(i));
 			self.claim(
 				name.clone(),
 				what,
@@ -2109,6 +2114,7 @@ impl<'a> Abi<'a> {
 				}
 			}
 			self.claim_traits(&item, &name, &what, e.span, e.traits, !plain);
+			self.claim_default_homed(&item, &name, &what, e.span, e.traits, &Type::Enum(i));
 			self.claim(name.clone(), what, e.span, self.own(&item, &name, segments.clone()));
 			let owner = match plain {
 				true => Ty::Enum(name.clone()),
@@ -2131,15 +2137,7 @@ impl<'a> Abi<'a> {
 				self.claim(join(&name, "borrowed"), what.clone(), object.span, Self::made(&item));
 			}
 			self.claim_traits(&item, &name, &what, object.span, object.traits, false);
-			// `Default` of a value that is not `Send` makes one from none.
-			if object.traits.default && !object.send {
-				self.claim(
-					join(&name, "default_homed"),
-					what.clone(),
-					object.span,
-					Self::made(&item),
-				);
-			}
+			self.claim_default_homed(&item, &name, &what, object.span, object.traits, &Type::Object(i));
 			self.claim(
 				name.clone(),
 				what,
@@ -2355,6 +2353,22 @@ impl<'a> Abi<'a> {
 		self.lists = lists;
 		self.tuples = tuples;
 		self.arrays = arrays;
+	}
+
+	/// `<name>_default_homed`, the twin of `Default` that makes a value of `ty` on a home,
+	/// when it holds a handle that is not `Send`: it makes one from none.
+	fn claim_default_homed(
+		&mut self,
+		item: &Item,
+		name: &str,
+		what: &str,
+		span: SourceSpan,
+		traits: crate::ir::Traits,
+		ty: &Type,
+	) {
+		if traits.default && self.unsent(ty) {
+			self.claim(join(name, "default_homed"), what.to_string(), span, Self::made(item));
+		}
 	}
 
 	/// Claim the functions a type's std traits export.

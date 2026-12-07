@@ -2586,9 +2586,9 @@ impl<'a> Gen<'a> {
 				false => c_ty.clone(),
 			};
 			// A value that is not `Send` is made on a home, which its calls then run on.
-			let homed = match ty {
-				Type::Object(i) if !self.abi.api.objects[*i].send => "_homed",
-				_ => "",
+			let homed = match self.abi.unsent(ty) {
+				true => "_homed",
+				false => "",
 			};
 			let f = self.served_fn(&format!("{c_}_default{homed}"), vec![], ret);
 			let value = match object {
