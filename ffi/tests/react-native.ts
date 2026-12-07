@@ -74,7 +74,7 @@ function reentered(): void {
 	const held = Tally.holdDropping(tally, closing, barrier);
 	Spawned.join(spawned!);
 	if (bumped !== 1 || held !== 1) throw new Error(`a close the call waits on bumped ${bumped}, and the call saw ${held}`);
-	if (overlapped !== "api_Tally_bump: a handle is borrowed on another thread") {
+	if (overlapped !== "Tally.bump: a handle is borrowed on another thread") {
 		throw new Error(`another thread's use of what the call borrows: ${overlapped || "passed"}`);
 	}
 	if (Tally.bump(tally) !== 2) throw new Error("the tally is not free once the call returns");
@@ -616,7 +616,7 @@ async function main(): Promise<void> {
 	if (which === "kept") return kept();
 	// TypeScript of another generation than the module's is refused before the module installs
 	// anything, leaving the next load free to succeed.
-	const stale = await rt.load({ global: "__rust2_api", module: "", file: "stale.ts", contract: 0n, glue: 1n, stdAbi: 0, targets: [] }).then(
+	const stale = await rt.load({ global: "__rust2_api", module: "Rust2Api", file: "stale.ts", contract: 0n, glue: 1n, stdAbi: 0, targets: [] }).then(
 		() => "",
 		(e: unknown) => (e instanceof Error ? e.message : String(e)),
 	);
