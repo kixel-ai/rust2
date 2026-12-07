@@ -1490,12 +1490,18 @@ pub fn thread() -> usize {
 	if let Some(id) = crate::node::acting() {
 		return id;
 	}
+	os_thread()
+}
+
+/// This OS thread's own [`thread`] id, whatever it acts as: a value that is not `Send` is
+/// used on its thread alone, so its borrows there share one id, as Rust's do.
+fn os_thread() -> usize {
 	thread_local!(static ID: u16 = const { 0 });
 	ID.with(|id| std::ptr::from_ref(id) as usize)
 }
 
-/// A [`thread`] id no thread holds, for one that lent its own to a worker to act as
-/// meanwhile: the address of this, on its stack, which no live thread local shares and
+/// A [`thread`] id no thread holds, for one whose id another thread acts as meanwhile, as a
+/// worker it lent a call to or a home its call waits on: the address of this, on its stack, which no live thread local shares and
 /// which is even. A borrow taken under it ends within the call that made it, so before it.
 #[derive(Default)]
 pub(crate) struct Stand(u16);
@@ -1684,7 +1690,7 @@ impl<T> Object<T> {
 	/// Rust allows, and on no other thread meanwhile.
 	fn acquire_local(&self, column: &mut usize, level: u32) -> Result<u64, Status> {
 		self.own()?;
-		self.borrow.local(thread()).map_err(|status| self.met(status))?;
+		self.borrow.local(self.me()).map_err(|status| self.met(status))?;
 		// SAFETY: only the thread in the state touches `depth`.
 		unsafe { *self.depth.get() += 1 };
 		self.hold_lender(column, level + 1, false)
@@ -1701,7 +1707,7 @@ impl<T> Object<T> {
 	/// cross threads: no reference to this value is made, so pins from any threads coexist.
 	fn acquire_pin(&self, column: &mut usize, level: u32) -> Result<u64, Status> {
 		self.own()?;
-		self.borrow.pin(thread).map_err(|status| self.met(status))?;
+		self.borrow.pin(|| self.me()).map_err(|status| self.met(status))?;
 		self.hold_lender(column, level + 1, true)
 			.inspect_err(|_| self.borrow.unpin())
 	}
@@ -1766,6 +1772,15 @@ impl<T> Object<T> {
 	fn release_lender(&self, column: usize, level: u32, listed: u64, pin: bool) {
 		if let Some(lender) = &self.lender {
 			lender.handle.unhold(lender.local, pin, column, level, listed);
+		}
+	}
+
+	/// The id this thread borrows the value by: the one it acts as, unless the value is not
+	/// `Send`, which only its own thread uses.
+	fn me(&self) -> usize {
+		match self.owner {
+			None => thread(),
+			Some(_) => os_thread(),
 		}
 	}
 
@@ -2270,7 +2285,7 @@ impl<T> Object<Unsent<T>> {
 	/// [`Self::lend_local`] of a value that is not `Send`, on this thread.
 	pub fn lend_unsent<R>(value: &T, what: &str, f: impl FnOnce(*const c_void) -> R) -> R {
 		let ptr = std::ptr::from_ref(Unsent::from_ref(value)).cast_mut();
-		Self::lending(ptr, thread(), 1, Some(Thread::here()), what, f)
+		Self::lending(ptr, os_thread(), 1, Some(Thread::here()), what, f)
 	}
 
 	/// [`Self::lend_mut`] of a value that is not `Send`, on this thread.
