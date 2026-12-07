@@ -2312,6 +2312,18 @@ unsafe extern "C" fn native_init(env: Env, info: Info) -> Value {
 	}
 }
 
+/// The protocol of the natives [`register`] makes, which a binding's runtime checks through
+/// `$protocol` before any other: one more on each change to what one takes or gives, which
+/// rt.node.ts's `PROTOCOL` follows.
+const PROTOCOL: u32 = 1;
+
+/// `$protocol()`: [`PROTOCOL`].
+unsafe extern "C" fn native_protocol(env: Env, info: Info) -> Value {
+	// SAFETY: a call from JavaScript.
+	let cx = unsafe { Cx::<0>::new(env, info) };
+	cx.uint32(PROTOCOL)
+}
+
 /// `$base()`: the scratch memory's address.
 unsafe extern "C" fn native_base(env: Env, info: Info) -> Value {
 	// SAFETY: a call from JavaScript.
@@ -2549,7 +2561,8 @@ pub unsafe fn register(
 	let home = Arc::new(Home::new(env, base));
 	let at = Arc::as_ptr(&home);
 	HERE.set(at);
-	let natives: [(&CStr, Callback); 15] = [
+	let natives: [(&CStr, Callback); 16] = [
+		(c"$protocol", native_protocol),
 		(c"$init", native_init),
 		(c"$base", native_base),
 		(c"$fns", native_fns),

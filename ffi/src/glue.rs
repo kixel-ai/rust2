@@ -904,14 +904,7 @@ impl Crate<'_> {
 			let csharp = s.spawn(|| crate::csharp::generate(rest, packages, contract));
 			let web = s.spawn(|| crate::web::generate(rest, facade, contract));
 			// The JSI module throws the errors React Native's TypeScript names, so it follows.
-			let react_native = s.spawn(|| {
-				let rn = crate::web::react_native(rest, facade, contract)?;
-				let mask = crate::web::native_mask(rest.api);
-				let jsi = (rn.as_ref())
-					.map(|rn| crate::jsi::generate(rest, packages, mask, &rn.hosts, &rn.holders))
-					.transpose()?;
-				Ok::<_, String>((rn, jsi))
-			});
+			let react_native = s.spawn(|| crate::web::react_native(rest, facade, contract));
 			let node = s.spawn(|| crate::web::node(rest, facade, contract));
 			Ok::<_, String>((
 				join(cpp)?,
@@ -926,7 +919,6 @@ impl Crate<'_> {
 				join(node)?,
 			))
 		})?;
-		let (react_native, jsi) = react_native;
 		let mut names: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>> = [
 			("C", c),
 			("C++", cpp.names),
@@ -1045,12 +1037,12 @@ impl Crate<'_> {
 				output.file(&out.join("node").join(path), text);
 			}
 		}
-		if let (Some(react_native), Some(jsi)) = (react_native, jsi) {
+		if let Some(react_native) = react_native {
 			let dir = out.join("react-native");
 			for (path, text) in &react_native.files {
 				output.file(&dir.join(path), text);
 			}
-			for (path, text) in &jsi {
+			for (path, text) in &react_native.jsi {
 				output.file(&dir.join(path), text);
 			}
 			// The C header the module calls, which the package's native builds include.

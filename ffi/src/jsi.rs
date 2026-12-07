@@ -21,7 +21,7 @@ use std::fmt::Write;
 use crate::abi::{self, Abi, Ty, pascal};
 use crate::c::strip_refs;
 use crate::ir::{Closure, Family, Function, FutureOutput, Int, Type};
-use crate::web::{field_names, lends, method_names, undefinable, variant_fields};
+use crate::web::{GLUE, field_names, lends, method_names, undefinable, variant_fields};
 
 const RUNTIME: &str = include_str!("../runtime/rt.jsi.hpp");
 
@@ -163,6 +163,13 @@ pub(crate) fn generate(
 		\t}}\n\
 		\tif (::{p}_std_abi() != {upper}_STD_ABI) {{\n\
 		\t\tthrow jsi::JSError(rt, \"the JSI module of {p} and the library use different std ABIs\");\n\
+		\t}}\n\
+		\t// The TypeScript's glue contract, which its kit carries: every file of the binding,\n\
+		\t// hashed, so a module and TypeScript of different generations refuse each other.\n\
+		\tconstexpr ::std::uint64_t glue = 0x{GLUE}ULL;\n\
+		\tjsi::Value theirs = kit.getProperty(rt, \"glue\");\n\
+		\tif (!jsi::Value::strictEquals(rt, theirs, jsi::Value(jsi::BigInt::fromUint64(rt, glue)))) {{\n\
+		\t\tthrow jsi::JSError(rt, \"the JSI module of {p} and its TypeScript are from different builds: the module's glue contract is \" + ::std::to_string(glue) + \", but the TypeScript's is \" + theirs.toString(rt).utf8(rt) + \": rebuild one of them\");\n\
 		\t}}\n\
 		\tr::install(rt, ::std::move(post), ::std::move(kit));\n\
 		\tjsi::Object n = r::W(rt).kit.getPropertyAsObject(rt, \"natives\");\n\

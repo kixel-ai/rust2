@@ -2049,7 +2049,10 @@ and no wasm-bindgen. The binding serves
 `wasm32-wasip1` alone: an item another target has and it lacks is left out, not declared to
 fail. `load(source)` of `index.ts` compiles and instantiates the module, from its bytes, a
 `Response`, a `WebAssembly.Module`, or its URL, before any other call, and checks its
-contract and target there. Without a source it loads `<prefix>.wasm` beside `index.ts`,
+contract and target there. First, before the module's initializer runs, it checks the glue
+contract, a hash of the C contract with every file the binding generated and the runtime
+sources beside them, which `<space>_contract()` of the module's glue returns, so TypeScript
+and a module of different generations of one C header refuse each other, naming both. Without a source it loads `<prefix>.wasm` beside `index.ts`,
 through `new URL("./<prefix>.wasm", import.meta.url)`, which Vite and webpack follow into
 the bundle; a `file:` URL is read through Node's file system, where `process.getBuiltinModule`
 finds one, since Node's `fetch` refuses the scheme. A runtime with source phase imports,
@@ -2248,7 +2251,8 @@ the header's wrappers would, and it needs only `jsi.h`.
   `@<scope>/<crate>-rn`. `load()` installs the module
   through `TurboModuleRegistry`, or from `globalThis.__rust2_<prefix>` where a host
   without React Native installed it, then checks the contract and target as the web's
-  does. The module installs once in a runtime, and checks each value its runtime's helpers
+  does. The module checks the glue contract the kit carries against its own before it
+  installs anything, as the web's checks its module's. The module installs once in a runtime, and checks each value its runtime's helpers
   return, so no JavaScript that installs it first with a kit of its own reaches memory.
 - **Values** are the web's, but for `usize` and `isize`, which are `std.u64` and `std.i64`,
   since one package serves 64-bit targets as well as 32-bit ones, where a value past 32 bits
@@ -2283,7 +2287,9 @@ the header's wrappers would, and it needs only `jsi.h`.
 Bun, and Deno load: the library the crate builds with `--features node`, as
 `node/<prefix>.node`, finds Node-API in the process that loads it rather than linking it,
 so no other language loads it. It serves each 64-bit little-endian
-target but wasm32's, whose layouts its TypeScript reads.
+target but wasm32's, whose layouts its TypeScript reads. `load` checks the glue contract as
+the web's does, and `$protocol`, the version of the natives of the rust2-std the addon
+links, against the runtime's, before `$init` or any other call.
 
 - **Calls**: each C function is a native function of the addon, whose arguments are numbers,
   `boolean`s, handles' ids, and offsets, never a JavaScript object made per call. The

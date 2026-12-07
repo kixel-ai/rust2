@@ -54,3 +54,4 @@ node.rs: pub const FIRST : usize = RUNTIME_IMPORTS . len ( ) ;
 node.rs: const TOKENS : u64 = 1 < < 20 ;
 node.rs: # [ repr ( C ) ] pub struct Fns { wake : unsafe extern "C" fn ( * mut c_void ) , waker_drop : unsafe extern "C" fn ( * mut c_void ) , free : unsafe extern "C" fn ( * mut c_void ) , future_poll : unsafe extern "C" fn ( * mut c_void , rt : : Waker ) - > bool , reader_read : unsafe extern "C" fn ( * mut c_void , * mut u8 , usize , * mut usize , * mut rt : : Buf ) - > bool , reader_seek : unsafe extern "C" fn ( * mut c_void , std : : ffi : : c_int , i64 , * mut u64 , * mut rt : : Buf ) - > bool , value_poll : unsafe extern "C" fn ( * mut c_void , rt : : Waker , * mut c_void ) - > bool , }
 node.rs: pub const FREE : unsafe extern "C" fn ( * mut c_void ) = rust2_free ;
+node.rs: const PROTOCOL : u32 = 1 ;

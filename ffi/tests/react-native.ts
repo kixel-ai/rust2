@@ -490,6 +490,15 @@ async function main(): Promise<void> {
 	// Before the binding loads, which it then refuses to.
 	if (which === "forged") return forged();
 	if (which === "kept") return kept();
+	// TypeScript of another generation than the module's is refused before the module installs
+	// anything, leaving the next load free to succeed.
+	const stale = await rt.load({ global: "__rust2_api", module: "", file: "stale.ts", contract: 0n, glue: 1n, stdAbi: 0, targets: [] }).then(
+		() => "",
+		(e: unknown) => (e instanceof Error ? e.message : String(e)),
+	);
+	if (!/^the JSI module of api and its TypeScript are from different builds: the module's glue contract is \d+, but the TypeScript's is 1: rebuild one of them$/.test(stale)) {
+		throw new Error(`a stale load: ${stale}`);
+	}
 	await api.load();
 	if (which === undefined) return check.script();
 	return (cases[which] ?? (() => check.broken(which)))();
