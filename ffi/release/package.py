@@ -2044,10 +2044,12 @@ def std_central_published():
 
 def fetch_found(url, headers=None):
     """The body at `url`, or None if it is not found."""
-    request = urllib.request.Request(url, headers={"User-Agent": "rust2-ffi-release"})
-    # Unredirected, so a credential in `headers` never follows a redirect to another host.
-    for name, value in (headers or {}).items():
-        request.add_unredirected_header(name, value)
+    headers = dict(headers or {})
+    request = urllib.request.Request(url, headers={"User-Agent": "rust2-ffi-release", **headers})
+    # A credential is unredirected, so it never follows a redirect to another host.
+    if "Authorization" in headers:
+        del request.headers["Authorization"]
+        request.add_unredirected_header("Authorization", headers["Authorization"])
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
             return response.read()
