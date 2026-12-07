@@ -2373,7 +2373,7 @@ nix develop .#bench --command just ffi browsers  # api's TypeScript in headless 
 nix develop .#android --command just ffi android  # the Kotlin test, shrunk by R8, under CheckJNI on the Android device adb reaches
 just ffi react-native-host  # api's script and cases through the React Native binding on Hermes off a device, the flake's `hermes`, which nix builds from source on first use
 nix develop .#android --command just ffi react-native-android  # the same through the React Native package in a new app, built for release, on the 64-bit Android device adb reaches
-just ffi react-native-ios  # the same on the booted iOS simulator, on macOS with Xcode and CocoaPods
+nix develop .#ios --command just ffi react-native-ios  # the same on the booted iOS simulator, on macOS with Xcode, CocoaPods, and the simulator's Rust targets
 nix develop .#android --command just ffi bench-android  # the benchmark's Kotlin rows on HotSpot and, shrunk by R8, on ART on the Android device adb reaches
 nix develop .#bench --command just ffi bench  # the binding benchmark: bench/ffi/README.md's cases from Rust, and through the export from C, C++, Kotlin, Python, Swift, Go, Dart, C#, TypeScript on Node over the wasm32 stand-in and over the Node-API addon, and React Native on Hermes
 nix develop .#bench --command just ffi count run  # each single-threaded case's instructions under Valgrind, by [swole](https://github.com/kixel-ai/swole), as the Valgrind workflow counts them; `count compare main` compares with a commit, back to the hooks' cutover bench/ffi/README.md names

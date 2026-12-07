@@ -731,6 +731,18 @@
               ];
             };
           });
+          # `just ffi react-native-ios` builds the api fixture's library for the iOS simulator of
+          # the host's architecture and installs its app's pods with CocoaPods. Xcode and the
+          # simulator runtime are the host's, as nixpkgs ships neither.
+          devShells.ios = self.devShells.${system}.default.overrideAttrs (old: {
+            nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.cocoapods ];
+            RUST2_TS_TOOLCHAIN = tsToolchain.override {
+              targets = (builtins.fromTOML (builtins.readFile ./rust-toolchain.toml)).toolchain.targets ++ [
+                "aarch64-apple-ios-sim"
+                "x86_64-apple-ios"
+              ];
+            };
+          });
           formatter = pkgs.nixfmt;
         }
       );
