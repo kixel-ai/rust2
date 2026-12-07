@@ -1516,10 +1516,10 @@ impl Home {
 			drop(blocks);
 			self.exit();
 			// Freed once no token reaches this environment, so a free that wakes, drops, or
-			// frees what JavaScript implements does nothing, and on this thread, where each
-			// object that is not `Send` was made, before the workers stop, so the drop of one a
-			// worker made runs as that worker exits. One that calls into JavaScript aborts, as
-			// any call into an environment that exited does.
+			// frees what JavaScript implements does nothing, and before the workers stop: a
+			// value that is not `Send` drops on the thread that owns it, as a worker's as that
+			// worker exits. One that calls into JavaScript aborts, as any call into an
+			// environment that exited does.
 			let table = std::mem::replace(
 				self.table.get(),
 				Table {

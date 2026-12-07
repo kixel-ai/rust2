@@ -13,8 +13,9 @@ use crate::web::{Cross, NodeSig};
 
 /// The addon's glue, `src/node/mod.rs`, of the TypeScript's `calls` and `externs` and the
 /// Rust `rust` the web's generator wrote for them; `frees` free the future each takes first,
-/// and `kinds` are each object type's free, then each future's, which the addon calls by
-/// its index.
+/// `kinds` are each object type's and future's free, which the addon calls by its index plus
+/// one, and `handles` that index of each handle type's free, by its C type.
+#[allow(clippy::too_many_arguments, reason = "the parts of one generator's output")]
 pub(crate) fn glue(
 	prefix: &str,
 	space: &str,
@@ -23,6 +24,7 @@ pub(crate) fn glue(
 	externs: &BTreeMap<String, NodeSig>,
 	frees: &BTreeSet<String>,
 	kinds: &[String],
+	handles: &BTreeMap<String, usize>,
 ) -> String {
 	// The glue's own C functions, `{space}_*`, which the web's wasm exports for its host to
 	// call, are reached here through the tables below, so the addon exports none of them.
@@ -73,7 +75,7 @@ pub(crate) fn glue(
 	);
 	let mut table = Vec::new();
 	for (i, (name, sig)) in calls.iter().enumerate() {
-		stub(&mut out, i, name, sig, frees.contains(name), kinds);
+		stub(&mut out, i, name, sig, frees.contains(name), handles);
 		table.push(format!("\t(c\"{name}\", n{i}),\n"));
 	}
 	table.push(format!("\t(c\"{space}_call\", runtime::native_call),\n"));
@@ -97,7 +99,7 @@ pub(crate) fn glue(
 	);
 	let mut names = String::new();
 	for (i, (name, sig)) in externs.iter().enumerate() {
-		import(&mut out, i, name, sig, kinds);
+		import(&mut out, i, name, sig, handles);
 		let _ = writeln!(names, "\tc\"{name}\",");
 	}
 	let _ = write!(
@@ -116,17 +118,16 @@ fn signed(ty: &Ty) -> bool {
 	}
 }
 
-/// The index plus one, in the addon's `FREES` of `kinds`, of the free of a handle of the C
-/// type `ty`: what the environment's teardown makes of one JavaScript never closed.
-fn slot_free(kinds: &[String], ty: &Ty) -> usize {
-	let free = match ty {
-		Ty::Handle { name, .. } => format!("{}_free", crate::abi::stem(name)),
-		Ty::Future(handle) => crate::abi::join(handle, "free"),
-		other => unreachable!("{other:?} is no handle"),
+/// The index plus one, in the addon's `FREES`, of the free of a handle of the C type `ty`,
+/// as `handles` holds it: what the environment's teardown makes of one JavaScript never
+/// closed.
+fn slot_free(handles: &BTreeMap<String, usize>, ty: &Ty) -> usize {
+	let (Ty::Handle { name, .. } | Ty::Future(name)) = ty else {
+		unreachable!("{ty:?} is no handle")
 	};
-	match kinds.iter().position(|k| *k == free) {
-		Some(i) => i + 1,
-		None => unreachable!("{free} is the free of no handle the TypeScript lifts"),
+	match handles.get(name) {
+		Some(&i) => i,
+		None => unreachable!("{name} is no handle the TypeScript lifts"),
 	}
 }
 
@@ -139,7 +140,7 @@ fn through(cross: Cross) -> bool {
 /// arguments, after the place of a struct it returns, each converted to C, then its return
 /// converted back once it released its handles and threw any status it failed with; a free
 /// frees the id of the future it takes. A `direct` one runs at once, never on a worker.
-fn stub(out: &mut String, i: usize, name: &str, sig: &NodeSig, free: bool, kinds: &[String]) {
+fn stub(out: &mut String, i: usize, name: &str, sig: &NodeSig, free: bool, handles: &BTreeMap<String, usize>) {
 	let shift = usize::from(through(sig.ret.1));
 	let argc = sig.params.iter().filter(|(ty, _)| !is_status(ty)).count() + shift;
 	let mut lines = vec![format!("let cx = runtime::Cx::<{argc}>::new(env, info);")];
@@ -223,7 +224,7 @@ fn stub(out: &mut String, i: usize, name: &str, sig: &NodeSig, free: bool, kinds
 		Cross::Wide if signed(ty) => "cx.i64v(r as i64)".to_string(),
 		Cross::Wide => "cx.u64v(r as u64)".to_string(),
 		// A returned handle is owned.
-		Cross::Handle => format!("cx.indexed(r as *const c_void, {})", slot_free(kinds, ty)),
+		Cross::Handle => format!("cx.indexed(r as *const c_void, {})", slot_free(handles, ty)),
 		Cross::Raw | Cross::OneBig => "cx.bigint(runtime::bits(r) as i64)".to_string(),
 		Cross::Copy | Cross::Float => format!("cx.at(0).cast::<{}>().write(r);\ncx.undefined()", rs(ty)),
 		Cross::OneNumber => "cx.int32(runtime::bits(r) as i32)".to_string(),
@@ -240,7 +241,7 @@ fn stub(out: &mut String, i: usize, name: &str, sig: &NodeSig, free: bool, kinds
 /// The C function `name` JavaScript implements, the `i`th the addon imports after the
 /// runtime's: on JavaScript's thread, it calls the import with each argument converted,
 /// after the place of a struct it returns and its data, then copies back what it wrote.
-fn import(out: &mut String, i: usize, name: &str, sig: &NodeSig, kinds: &[String]) {
+fn import(out: &mut String, i: usize, name: &str, sig: &NodeSig, handles: &BTreeMap<String, usize>) {
 	let mut lines = Vec::new();
 	let mut values = Vec::new();
 	let sret = through(sig.ret.1);
@@ -267,7 +268,7 @@ fn import(out: &mut String, i: usize, name: &str, sig: &NodeSig, kinds: &[String
 			Cross::Handle => {
 				let free = match ty {
 					Ty::Handle { constant: true, .. } => 0,
-					ty => slot_free(kinds, ty),
+					ty => slot_free(handles, ty),
 				};
 				format!("out.handle({p} as *const c_void, {free})")
 			}

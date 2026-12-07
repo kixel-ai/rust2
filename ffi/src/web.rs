@@ -417,6 +417,7 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 		externs: BTreeMap::new(),
 		frees: BTreeSet::new(),
 		kind_frees: Vec::new(),
+		handle_frees: BTreeMap::new(),
 		framed: true,
 		holding: false,
 		payload: "T",
@@ -627,7 +628,16 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 		});
 	}
 	if node {
-		let glue = crate::node::glue(p, &space, &g.rust, &g.calls, &g.externs, &g.frees, &g.kind_frees);
+		let glue = crate::node::glue(
+			p,
+			&space,
+			&g.rust,
+			&g.calls,
+			&g.externs,
+			&g.frees,
+			&g.kind_frees,
+			&g.handle_frees,
+		);
 		return Ok(Output {
 			names: g.locked,
 			files,
@@ -826,6 +836,9 @@ struct Gen<'a> {
 	/// its index plus one in the addon's table of them, which each handle's slot holds for
 	/// the environment's teardown.
 	kind_frees: Vec<String>,
+	/// For Node: [`Self::kind_frees`]'s index plus one of each handle type's free, by the C
+	/// type, which the addon's glue reads for each handle it makes.
+	handle_frees: BTreeMap<String, usize>,
 	/// For Node: whether the call [`Gen::invoke`] wrote last lowers or lifts any value
 	/// through the scratch memory, so its body runs in a frame of the stack.
 	framed: bool,
@@ -1670,16 +1683,18 @@ impl<'a> Gen<'a> {
 		}
 	}
 
-	/// For Node: the index plus one of the C function `free` in the addon's table of frees,
-	/// added if new.
-	fn slot_free(&mut self, free: String) -> usize {
-		match self.kind_frees.iter().position(|f| *f == free) {
+	/// For Node: the index plus one of `free`, the C function freeing a handle of the C type
+	/// `handle`, in the addon's table of frees, added if new.
+	fn slot_free(&mut self, handle: &str, free: String) -> usize {
+		let i = match self.kind_frees.iter().position(|f| *f == free) {
 			Some(i) => i + 1,
 			None => {
 				self.kind_frees.push(free);
 				self.kind_frees.len()
 			}
-		}
+		};
+		self.handle_frees.insert(handle.to_string(), i);
+		i
 	}
 
 	/// For Node: [`Self::slot_free`] of object `i`'s free where its handle is owned, else 0,
@@ -1688,7 +1703,7 @@ impl<'a> Gen<'a> {
 		match self.node && own {
 			true => {
 				let c = self.abi.object(i);
-				self.slot_free(format!("{}_free", crate::abi::stem(&c)))
+				self.slot_free(&c, format!("{}_free", crate::abi::stem(&c)))
 			}
 			false => 0,
 		}
@@ -1707,7 +1722,7 @@ impl<'a> Gen<'a> {
 			};
 			// Node's addon frees a handle itself, by its free's index among its kinds'.
 			let free = match self.node {
-				true => self.slot_free(format!("{c_}_free")).to_string(),
+				true => self.slot_free(&c, format!("{c_}_free")).to_string(),
 				false => {
 					self.called(&format!("{c_}_free"), std::slice::from_ref(&handle), &Ty::Void);
 					self.frees.insert(format!("{c_}_free"));
@@ -3818,7 +3833,13 @@ impl Gen<'_> {
 			None => ok_t.clone(),
 		};
 		let ret_t;
-		if let Some(abi::Future { start, poll, free, .. }) = &export.future {
+		if let Some(abi::Future {
+			handle,
+			start,
+			poll,
+			free,
+		}) = &export.future
+		{
 			ret_t = format!("std.Call<{value_t}>");
 			// Its outputs, without the thread check a future that is not `Send` polls with.
 			let poll_outs: Vec<(String, Ty)> = poll.params[2..]
@@ -3888,7 +3909,7 @@ impl Gen<'_> {
 			self.called(&free.name, &free_params, &free.ret);
 			self.frees.insert(free.name.clone());
 			let owned = match self.node {
-				true => self.slot_free(free.name.clone()),
+				true => self.slot_free(handle, free.name.clone()),
 				false => 0,
 			};
 			let future = self.handle_at("of$", owned);
