@@ -184,19 +184,6 @@ fn publish_url(index: &Index) -> Option<&str> {
 /// stay out: nothing published depends on one, and one may share a registry package's name and
 /// version, as moq's patched `uniffi` does, which `cargo vendor` refuses.
 fn vendor(workspace: &Workspace, staged: &Path) -> Result<()> {
-	#[derive(serde::Deserialize)]
-	struct Lock {
-		#[serde(default)]
-		package: Vec<Locked>,
-	}
-	#[derive(serde::Deserialize)]
-	struct Locked {
-		name: String,
-		version: Version,
-		source: Option<String>,
-		checksum: Option<String>,
-	}
-
 	run(cargo(workspace).args(["fetch", "--locked", "--quiet"])).context("cargo fetch failed")?;
 	std::fs::create_dir_all(staged).with_context(|| format!("creating {}", staged.display()))?;
 	// One directory per registry Cargo fetched from, named after its URL's hash.
@@ -216,7 +203,7 @@ fn vendor(workspace: &Workspace, staged: &Path) -> Result<()> {
 
 	let path = workspace.root.join("Cargo.lock");
 	let text = std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
-	let lock: Lock = toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+	let lock: LockFile = toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
 	for package in lock.package {
 		let (Some(source), Some(checksum)) = (&package.source, &package.checksum) else {
 			continue;
@@ -253,7 +240,7 @@ fn checksum(dir: &Path) -> Result<Option<String>> {
 
 /// Unpack `bytes`, the `.crate` of `name` at `version`, into the directory source `staged`.
 /// A package already there, vendored from the registry, must be the same archive.
-fn stage(staged: &Path, name: &str, version: &Version, bytes: &[u8]) -> Result<()> {
+fn stage(staged: &Path, name: &str, version: impl std::fmt::Display, bytes: &[u8]) -> Result<()> {
 	let prefix = format!("{name}-{version}");
 	let cksum = sha256(bytes);
 	let dir = staged.join(&prefix);
@@ -523,7 +510,13 @@ fn update_lock(workspace: &Workspace, bumps: &Bumps) -> Result<()> {
 	Ok(())
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(serde::Deserialize)]
+struct LockFile {
+	#[serde(default)]
+	package: Vec<LockEntry>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Deserialize)]
 struct LockEntry {
 	name: String,
 	version: String,
@@ -532,21 +525,9 @@ struct LockEntry {
 }
 
 fn lock_entries(text: &str) -> Result<BTreeSet<LockEntry>> {
-	let lock: toml::Table = text.parse().context("parsing Cargo.lock")?;
-	let field = |p: &toml::Value, k: &str| p.get(k).and_then(toml::Value::as_str).map(str::to_string);
-	lock.get("package")
-		.and_then(toml::Value::as_array)
-		.context("Cargo.lock lists no [[package]]")?
-		.iter()
-		.map(|p| {
-			Ok(LockEntry {
-				name: field(p, "name").context("a Cargo.lock package has no name")?,
-				version: field(p, "version").context("a Cargo.lock package has no version")?,
-				source: field(p, "source"),
-				checksum: field(p, "checksum"),
-			})
-		})
-		.collect()
+	let lock: LockFile = toml::from_str(text).context("parsing Cargo.lock")?;
+	ensure!(!lock.package.is_empty(), "Cargo.lock lists no [[package]]");
+	Ok(lock.package.into_iter().collect())
 }
 
 /// Refuse a repository with anything to commit or a git operation in progress, so a failed

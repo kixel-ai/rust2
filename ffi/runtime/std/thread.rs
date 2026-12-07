@@ -30,11 +30,16 @@ pub struct Thread {
 	home: bool,
 }
 
-/// What other threads left a thread to run.
-struct Jobs {
+/// What other threads left a thread to run, until it exits.
+enum Jobs {
+	Alive(Alive),
+	/// The thread exited, so nothing queued runs and no wake is held.
+	Gone,
+}
+
+/// A live thread's pending job queue and optional loop wake callback.
+struct Alive {
 	queue: std::collections::VecDeque<Job>,
-	/// Whether the thread exited, so that nothing queued runs.
-	gone: bool,
 	/// Called, from the thread that queues, as the queue goes from empty to not.
 	wake: Option<Wake>,
 }
@@ -154,13 +159,16 @@ static IDLE: StaticMutex<Vec<Arc<Thread>>> = StaticMutex::new(Vec::new());
 
 impl Thread {
 	fn new(home: bool, gone: bool) -> Self {
-		Self {
-			pending: AtomicBool::new(false),
-			jobs: Mutex::new(Jobs {
+		let jobs = match gone {
+			true => Jobs::Gone,
+			false => Jobs::Alive(Alive {
 				queue: std::collections::VecDeque::new(),
-				gone,
 				wake: None,
 			}),
+		};
+		Self {
+			pending: AtomicBool::new(false),
+			jobs: Mutex::new(jobs),
 			parked: OnceLock::new(),
 			home,
 		}
@@ -193,8 +201,13 @@ impl Thread {
 	pub fn wake_here(wake: Wake) {
 		let thread = Self::record();
 		let mut jobs = thread.lock();
+		let Jobs::Alive(alive) = &mut *jobs else {
+			drop(jobs);
+			drop(wake);
+			return;
+		};
 		let now = thread.pending.load(Ordering::Relaxed).then(|| wake.clone());
-		let old = jobs.wake.replace(wake);
+		let old = alive.wake.replace(wake);
 		drop(jobs);
 		// Outside the lock, as a foreign drop or wake may take its own.
 		drop(old);
@@ -251,12 +264,12 @@ impl Thread {
 	/// Queue `job` for this thread, telling it, unless it exited.
 	fn push(&self, job: Job) -> Result<(), Job> {
 		let mut jobs = self.lock();
-		if jobs.gone {
+		let Jobs::Alive(alive) = &mut *jobs else {
 			return Err(job);
-		}
-		jobs.queue.push_back(job);
+		};
+		alive.queue.push_back(job);
 		let first = !self.pending.swap(true, Ordering::Release);
-		let wake = jobs.wake.clone().filter(|_| first);
+		let wake = alive.wake.clone().filter(|_| first);
 		drop(jobs);
 		if let Some(thread) = self.parked.get() {
 			thread.unpark();
@@ -276,7 +289,11 @@ impl Thread {
 		loop {
 			let job = {
 				let mut jobs = self.lock();
-				match jobs.queue.pop_front() {
+				let next = match &mut *jobs {
+					Jobs::Alive(alive) => alive.queue.pop_front(),
+					Jobs::Gone => None,
+				};
+				match next {
 					Some(job) => job,
 					None => {
 						self.pending.store(false, Ordering::Relaxed);
@@ -294,14 +311,18 @@ impl Thread {
 		loop {
 			let queue = {
 				let mut jobs = self.lock();
-				if jobs.queue.is_empty() {
-					jobs.gone = true;
-					let wake = jobs.wake.take();
+				let Jobs::Alive(alive) = &mut *jobs else {
+					return;
+				};
+				if alive.queue.is_empty() {
+					let Jobs::Alive(alive) = std::mem::replace(&mut *jobs, Jobs::Gone) else {
+						unreachable!("checked alive above");
+					};
 					drop(jobs);
-					drop(wake);
+					drop(alive.wake);
 					return;
 				}
-				std::mem::take(&mut jobs.queue)
+				std::mem::take(&mut alive.queue)
 			};
 			queue.into_iter().for_each(Job::run);
 		}

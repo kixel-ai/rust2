@@ -44,6 +44,8 @@ mod borrow;
 pub mod dart;
 #[cfg(feature = "node")]
 pub mod node;
+#[cfg(any(feature = "dart", feature = "node"))]
+mod relay;
 use borrow::{Borrow, EXCLUSIVE, RESERVED, TAKEN, Table};
 mod thread;
 use thread::Dropped;
@@ -1423,12 +1425,8 @@ impl Ticket {
 /// thread it acts for, which meanwhile takes a stand-in id but in a job the worker waits on,
 /// so no two running threads share an id.
 pub fn thread() -> usize {
-	#[cfg(feature = "dart")]
-	if let Some(id) = crate::dart::acting() {
-		return id;
-	}
-	#[cfg(feature = "node")]
-	if let Some(id) = crate::node::acting() {
+	#[cfg(any(feature = "dart", feature = "node"))]
+	if let Some(id) = crate::relay::acting() {
 		return id;
 	}
 	thread_local!(static ID: u16 = const { 0 });
@@ -1743,7 +1741,7 @@ impl<T> Object<T> {
 		// SAFETY: the caller's contract.
 		let object = unsafe { Self::get(handle, what) };
 		let ticket = object.shared()?;
-		Ok(Shared { object, ticket })
+		Ok(SharedGuard::new(object, ticket))
 	}
 
 	/// Borrow the value shared for a call, uncounted: no export borrows a value of its type
@@ -1780,7 +1778,7 @@ impl<T> Object<T> {
 		// SAFETY: the caller's contract.
 		let object = unsafe { Self::get(handle, what) };
 		object.acquire_from_zero(EXCLUSIVE)?;
-		Ok(Exclusive { object, changed: false })
+		Ok(ExclusiveGuard::new(object))
 	}
 
 	/// Borrow the value shared for as long as a future runs, keeping the handle alive.
@@ -1795,10 +1793,7 @@ impl<T> Object<T> {
 		let object = unsafe { Self::get(handle, what) };
 		let ticket = object.shared()?;
 		// SAFETY: as above.
-		Ok(SharedArc {
-			object: unsafe { Self::arc(handle, what) },
-			ticket,
-		})
+		Ok(SharedGuard::new(unsafe { Self::arc(handle, what) }, ticket))
 	}
 
 	/// Borrow the value exclusively for as long as a future runs.
@@ -1810,10 +1805,7 @@ impl<T> Object<T> {
 		let object = unsafe { Self::get(handle, what) };
 		object.acquire_from_zero(EXCLUSIVE)?;
 		// SAFETY: as above.
-		Ok(ExclusiveArc {
-			object: unsafe { Self::arc(handle, what) },
-			changed: false,
-		})
+		Ok(ExclusiveGuard::new(unsafe { Self::arc(handle, what) }))
 	}
 
 	/// # Safety
@@ -2355,10 +2347,25 @@ impl<T> Drop for Lent<'_, T> {
 	}
 }
 
-pub struct Shared<'a, T> {
-	object: &'a Object<T>,
+/// A shared borrow guard holding an object by reference ([`Shared`]) or owned `Arc` ([`SharedArc`]).
+pub struct SharedGuard<O: Deref<Target = Object<T>>, T> {
+	object: O,
 	ticket: Ticket,
+	_ty: std::marker::PhantomData<fn() -> T>,
 }
+
+impl<O: Deref<Target = Object<T>>, T> SharedGuard<O, T> {
+	fn new(object: O, ticket: Ticket) -> Self {
+		Self {
+			object,
+			ticket,
+			_ty: std::marker::PhantomData,
+		}
+	}
+}
+
+pub type Shared<'a, T> = SharedGuard<&'a Object<T>, T>;
+pub type SharedArc<T> = SharedGuard<Arc<Object<T>>, T>;
 
 impl<T> Shared<'_, T> {
 	/// The exclusive lend the value holds, for a clone of it to share.
@@ -2368,7 +2375,7 @@ impl<T> Shared<'_, T> {
 	}
 }
 
-impl<T> Deref for Shared<'_, T> {
+impl<O: Deref<Target = Object<T>>, T> Deref for SharedGuard<O, T> {
 	type Target = T;
 	fn deref(&self) -> &T {
 		// SAFETY: a shared borrow is held.
@@ -2376,7 +2383,7 @@ impl<T> Deref for Shared<'_, T> {
 	}
 }
 
-impl<T> Drop for Shared<'_, T> {
+impl<O: Deref<Target = Object<T>>, T> Drop for SharedGuard<O, T> {
 	fn drop(&mut self) {
 		self.object.unshared(self.ticket);
 	}
@@ -2419,63 +2426,29 @@ impl<T> Drop for Local<'_, T> {
 	}
 }
 
-/// An exclusive borrow, which once used to change the value ends every handle lent from it.
-pub struct Exclusive<'a, T> {
-	object: &'a Object<T>,
+/// An exclusive borrow guard holding an object by reference ([`Exclusive`]) or owned `Arc`
+/// ([`ExclusiveArc`]), which once used to change the value ends every handle lent from it.
+pub struct ExclusiveGuard<O: Deref<Target = Object<T>>, T> {
+	object: O,
 	changed: bool,
+	_ty: std::marker::PhantomData<fn() -> T>,
 }
 
-impl<T> Deref for Exclusive<'_, T> {
-	type Target = T;
-	fn deref(&self) -> &T {
-		// SAFETY: the exclusive borrow is held.
-		unsafe { &*self.object.value() }
-	}
-}
-
-impl<T> DerefMut for Exclusive<'_, T> {
-	fn deref_mut(&mut self) -> &mut T {
-		self.changed = true;
-		// SAFETY: the exclusive borrow is held.
-		unsafe { &mut *self.object.value() }
-	}
-}
-
-impl<T> Drop for Exclusive<'_, T> {
-	fn drop(&mut self) {
-		if self.changed {
-			self.object.epoch.fetch_add(1, Ordering::Release);
+impl<O: Deref<Target = Object<T>>, T> ExclusiveGuard<O, T> {
+	fn new(object: O) -> Self {
+		Self {
+			object,
+			changed: false,
+			_ty: std::marker::PhantomData,
 		}
-		self.object.borrow.set(0);
 	}
 }
 
-pub struct SharedArc<T> {
-	object: Arc<Object<T>>,
-	ticket: Ticket,
-}
-
-impl<T> Deref for SharedArc<T> {
-	type Target = T;
-	fn deref(&self) -> &T {
-		// SAFETY: a shared borrow is held.
-		unsafe { &*self.object.value() }
-	}
-}
-
-impl<T> Drop for SharedArc<T> {
-	fn drop(&mut self) {
-		self.object.unshared(self.ticket);
-	}
-}
-
+pub type Exclusive<'a, T> = ExclusiveGuard<&'a Object<T>, T>;
 /// [`Exclusive`], for as long as a future runs.
-pub struct ExclusiveArc<T> {
-	object: Arc<Object<T>>,
-	changed: bool,
-}
+pub type ExclusiveArc<T> = ExclusiveGuard<Arc<Object<T>>, T>;
 
-impl<T> Deref for ExclusiveArc<T> {
+impl<O: Deref<Target = Object<T>>, T> Deref for ExclusiveGuard<O, T> {
 	type Target = T;
 	fn deref(&self) -> &T {
 		// SAFETY: the exclusive borrow is held.
@@ -2483,7 +2456,7 @@ impl<T> Deref for ExclusiveArc<T> {
 	}
 }
 
-impl<T> DerefMut for ExclusiveArc<T> {
+impl<O: Deref<Target = Object<T>>, T> DerefMut for ExclusiveGuard<O, T> {
 	fn deref_mut(&mut self) -> &mut T {
 		self.changed = true;
 		// SAFETY: the exclusive borrow is held.
@@ -2491,7 +2464,7 @@ impl<T> DerefMut for ExclusiveArc<T> {
 	}
 }
 
-impl<T> Drop for ExclusiveArc<T> {
+impl<O: Deref<Target = Object<T>>, T> Drop for ExclusiveGuard<O, T> {
 	fn drop(&mut self) {
 		if self.changed {
 			self.object.epoch.fetch_add(1, Ordering::Release);

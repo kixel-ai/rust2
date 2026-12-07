@@ -2019,12 +2019,7 @@ impl<'a> Gen<'a> {
 	/// The Sphinx role and target a link names for `target`, if Python has it.
 	fn link(&self, target: doc::Target<'_>) -> Option<(&'static str, String)> {
 		let abi = self.abi;
-		let owner = |owner: doc::Owner| match owner {
-			doc::Owner::Record(i) => self.class(&abi.record(i)),
-			doc::Owner::Enum(i) => self.class(&abi.enumeration(i)),
-			doc::Owner::Object(i) => self.class(&abi.object(i)),
-			doc::Owner::Callback(i) => self.class(&abi.callback(i)),
-		};
+		let owner = |owner: doc::Owner| self.class(&abi.owner_c_name(owner));
 		Some(match target {
 			doc::Target::Record(i) => ("class", owner(doc::Owner::Record(i))),
 			doc::Target::Enum(i) => ("class", owner(doc::Owner::Enum(i))),

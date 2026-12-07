@@ -491,16 +491,33 @@ fn past_cycles(edges: &[Vec<usize>]) -> Vec<bool> {
 	past
 }
 
-/// `ty` as a clone of each borrow it holds.
-fn owned(ty: &Type) -> Type {
-	match ty {
-		Type::Ref(_, inner) => owned(inner),
-		Type::Option(inner) => Type::Option(Box::new(owned(inner))),
-		Type::Box(inner) => Type::Box(Box::new(owned(inner))),
-		Type::List(c, inner) => Type::List(*c, Box::new(owned(inner))),
-		Type::Tuple(elements) => Type::Tuple(elements.iter().map(owned).collect()),
-		ty => ty.clone(),
+/// Whether `name` is a generated tuple type name (`Tuple1`, `Tuple2`, ...).
+pub(crate) fn is_tuple_name(name: &str) -> bool {
+	name.strip_prefix("Tuple")
+		.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// The Rust method name of `named` on `owner`, stripping `<owner>_` if present.
+pub(crate) fn owner_method_name<'a>(owner: Option<&Ty>, named: &'a str) -> Option<&'a str> {
+	match owner {
+		Some(Ty::Struct(o) | Ty::Enum(o) | Ty::Handle { name: o, .. }) => {
+			named.strip_prefix(o.as_str()).and_then(|r| r.strip_prefix('_'))
+		}
+		_ => None,
 	}
+}
+
+/// Reserve a helper name `base` (or `base_2`, `base_3`, ...) unused in `helpers`.
+pub(crate) fn fresh_helper_name(helpers: &mut BTreeMap<String, String>, base: &str) -> String {
+	let mut name = base.to_string();
+	for k in 2.. {
+		if !helpers.contains_key(&name) {
+			break;
+		}
+		name = format!("{base}_{k}");
+	}
+	helpers.insert(name.clone(), String::new());
+	name
 }
 
 /// The suffix naming each instance of a generic item, by its arguments.
@@ -1222,10 +1239,13 @@ impl<'a> Abi<'a> {
 
 	/// The C name of a tuple's struct: `<prefix>_tuple_string_u64`.
 	pub(crate) fn tuple(&self, elements: &[Type]) -> String {
-		self.renamed(Item::Tuple(elements.iter().map(owned).collect()), || {
-			let keys: Vec<String> = elements.iter().map(|e| self.key(e)).collect();
-			format!("{}_tuple_{}", self.prefix, keys.join("_"))
-		})
+		self.renamed(
+			Item::Tuple(elements.iter().map(crate::c::strip_nested_refs).collect()),
+			|| {
+				let keys: Vec<String> = elements.iter().map(|e| self.key(e)).collect();
+				format!("{}_tuple_{}", self.prefix, keys.join("_"))
+			},
+		)
 	}
 
 	/// The stem of the C names of a future C implements of `output`: `<prefix>_u32` for a
@@ -1529,7 +1549,28 @@ impl<'a> Abi<'a> {
 	/// The C type of `ty` returned: a borrow is returned as a clone, so a handle in it is
 	/// the caller's own.
 	fn returned(&self, ty: &Type) -> Ty {
-		self.ty(&owned(ty))
+		self.ty(&crate::c::strip_nested_refs(ty))
+	}
+
+	/// The C name of a doc link's owning type.
+	pub(crate) fn owner_c_name(&self, owner: crate::doc::Owner) -> String {
+		match owner {
+			crate::doc::Owner::Record(i) => self.record(i),
+			crate::doc::Owner::Enum(i) => self.enumeration(i),
+			crate::doc::Owner::Object(i) => self.object(i),
+			crate::doc::Owner::Callback(i) => self.callback(i),
+		}
+	}
+
+	/// Whether passing `ty` moves an object's value out: by value, boxed, or in an `Option`,
+	/// a list, or a tuple, unless `Copy`, and never through a reference.
+	pub(crate) fn moves(&self, ty: &Type) -> bool {
+		match ty {
+			Type::Object(i) => !self.api.objects[*i].copy,
+			Type::Option(inner) | Type::Box(inner) | Type::List(_, inner) => self.moves(inner),
+			Type::Tuple(elements) => elements.iter().any(|ty| self.moves(ty)),
+			_ => false,
+		}
 	}
 
 	/// The C signature of `function`, a method of the type named `owner` if it has one.
@@ -1721,9 +1762,7 @@ impl<'a> Abi<'a> {
 	/// `_clone`, `_to_string`, and `_debug`, take a `status`: whenever it holds a handle,
 	/// which each borrows shared, as [`Self::status`] decides for a call.
 	pub(crate) fn value_status(&self, ty: &Type) -> bool {
-		let mut handles = Vec::new();
-		self.api.handles(ty, &mut handles, &mut Vec::new());
-		!handles.is_empty()
+		self.holds_handles(ty)
 	}
 
 	/// Whether a call of `function`, a method of `owner` if it has one, is a leaf: proven to
@@ -1909,7 +1948,7 @@ impl<'a> Abi<'a> {
 			Type::Record(i) => Some(Item::Record(*i)),
 			Type::Enum(i) => Some(Item::Enum(*i)),
 			Type::Object(i) => Some(Item::Object(*i)),
-			Type::Tuple(elements) => Some(Item::Tuple(elements.iter().map(owned).collect())),
+			Type::Tuple(elements) => Some(Item::Tuple(elements.iter().map(crate::c::strip_nested_refs).collect())),
 			Type::Ref(_, inner) | Type::Box(inner) => self.item_of(inner),
 			_ => None,
 		}
@@ -2188,13 +2227,13 @@ impl<'a> Abi<'a> {
 				}
 				Type::List(_, inner) => {
 					// A returned `Vec<&T>` holds clones, which its free frees.
-					lists.insert(self.list(inner), owned(inner));
+					lists.insert(self.list(inner), crate::c::strip_nested_refs(inner));
 					stack.push(inner);
 				}
 				Type::Ref(_, inner) | Type::Box(inner) => stack.push(inner),
 				Type::Tuple(elements) => {
 					// A returned tuple of borrows holds clones, as a `Vec` does.
-					let owned: Vec<Type> = elements.iter().map(owned).collect();
+					let owned: Vec<Type> = elements.iter().map(crate::c::strip_nested_refs).collect();
 					let name = self.tuple(elements);
 					let layout = |elements: &[Type]| elements.iter().map(|e| self.ty(e)).collect::<Vec<_>>();
 					match tuples.get(&name) {

@@ -310,12 +310,17 @@ fn absolute(path: &Path) -> Result<PathBuf, String> {
 	std::path::absolute(path).map_err(|err| format!("resolving {}: {err}", path.display()))
 }
 
-fn cargo() -> Command {
+/// A `cargo` command with warning/wrapper gates stripped so analyzed packages inherit none.
+pub fn command() -> Command {
 	let mut cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
 	// Do not leak a caller's clippy/warning gate into an analyzed package's cargo calls.
 	cmd.env_remove("RUSTC_WORKSPACE_WRAPPER")
 		.env_remove("CARGO_BUILD_WARNINGS");
 	cmd
+}
+
+fn cargo() -> Command {
+	command()
 }
 
 /// The cargo args that pick how the workspace resolves, which `cargo clean` resolves it

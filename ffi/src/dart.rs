@@ -3189,12 +3189,7 @@ impl<'a> Gen<'a> {
 			None => (None, abi.export(function, owner)),
 		};
 		let function = back.as_ref().unwrap_or(function);
-		let own = match owner {
-			Some(Ty::Struct(o) | Ty::Enum(o) | Ty::Handle { name: o, .. }) => {
-				export.named.strip_prefix(o.as_str()).and_then(|r| r.strip_prefix('_'))
-			}
-			_ => None,
-		};
+		let own = abi::owner_method_name(owner, &export.named);
 		let mut reserved: Vec<&str> = OBJECT.to_vec();
 		if matches!(owner_ty, Some(Type::Object(_))) {
 			reserved.push("close");
@@ -3862,12 +3857,7 @@ impl<'a> Gen<'a> {
 	/// What a dartdoc link names for `target`, if Dart has it.
 	fn link(&self, target: doc::Target<'_>) -> Option<String> {
 		let abi = self.abi;
-		let owner = |owner: doc::Owner| match owner {
-			doc::Owner::Record(i) => self.class(&abi.record(i)),
-			doc::Owner::Enum(i) => self.class(&abi.enumeration(i)),
-			doc::Owner::Object(i) => self.class(&abi.object(i)),
-			doc::Owner::Callback(i) => self.class(&abi.callback(i)),
-		};
+		let owner = |owner: doc::Owner| self.class(&abi.owner_c_name(owner));
 		Some(match target {
 			doc::Target::Record(i) => owner(doc::Owner::Record(i)),
 			doc::Target::Enum(i) => owner(doc::Owner::Enum(i)),

@@ -2529,41 +2529,59 @@ impl Queue {
 	}
 }
 
-/// What a waker Rust holds wakes: a future polled on an event loop, or a Python
-/// `Waker`. A token names it to the loop; a `Waker`'s negative token says it is gone.
-pub struct Node {
+/// Wake state of a [`FutureNode`] polling on an event loop.
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NodeState {
+	Idle = 0,
+	Polling = 1,
+	Parked = 2,
+	Woken = 3,
+}
+
+impl NodeState {
+	fn from_raw(raw: u8) -> Self {
+		match raw {
+			0 => Self::Idle,
+			1 => Self::Polling,
+			2 => Self::Parked,
+			3 => Self::Woken,
+			_ => unreachable!("NodeState only stores valid discriminants"),
+		}
+	}
+}
+
+/// What a waker Rust holds wakes for a future polled on an event loop: latches wakes while
+/// polling and queues its token once parked.
+struct FutureNode {
 	state: AtomicU8,
 	token: i64,
 	queue: Arc<Queue>,
-	/// Whether it is a `Waker`'s, whose every wake reaches the loop.
-	waker: bool,
 }
 
-const IDLE: u8 = 0;
-const POLLING: u8 = 1;
-const PARKED: u8 = 2;
-const WOKEN: u8 = 3;
+/// What a waker Rust holds wakes for a Python `Waker`: every wake reaches the loop, and
+/// dropping it queues its negative token so the loop knows it is gone.
+struct WakerNode {
+	token: i64,
+	queue: Arc<Queue>,
+}
 
 static TOKENS: AtomicI64 = AtomicI64::new(1);
 
-impl Node {
-	fn new(queue: Arc<Queue>, waker: bool) -> Arc<Self> {
-		if waker {
-			queue.waits.fetch_add(1, Ordering::Relaxed);
-		}
+impl FutureNode {
+	fn new(token: i64, queue: Arc<Queue>) -> Arc<Self> {
 		Arc::new(Self {
-			state: AtomicU8::new(IDLE),
-			token: TOKENS.fetch_add(1, Ordering::Relaxed),
+			state: AtomicU8::new(NodeState::Idle as u8),
+			token,
 			queue,
-			waker,
 		})
 	}
 
-	/// Move to `state`, returning the state it left: a node that leaves `PARKED` no
+	/// Move to `state`, returning the state it left: a node that leaves `Parked` no
 	/// longer waits.
-	fn enter(&self, state: u8) -> u8 {
-		let left = self.state.swap(state, Ordering::AcqRel);
-		if left == PARKED {
+	fn enter(&self, state: NodeState) -> NodeState {
+		let left = NodeState::from_raw(self.state.swap(state as u8, Ordering::AcqRel));
+		if left == NodeState::Parked {
 			self.queue.waits.fetch_sub(1, Ordering::Relaxed);
 		}
 		left
@@ -2575,7 +2593,12 @@ impl Node {
 		self.queue.waits.fetch_add(1, Ordering::Relaxed);
 		let parked = self
 			.state
-			.compare_exchange(POLLING, PARKED, Ordering::AcqRel, Ordering::Acquire)
+			.compare_exchange(
+				NodeState::Polling as u8,
+				NodeState::Parked as u8,
+				Ordering::AcqRel,
+				Ordering::Acquire,
+			)
 			.is_ok();
 		if !parked {
 			self.queue.waits.fetch_sub(1, Ordering::Relaxed);
@@ -2586,8 +2609,8 @@ impl Node {
 	/// A C waker holding a new reference to the node.
 	fn give(self: &Arc<Self>) -> rt::Waker {
 		rt::Waker {
-			wake: Some(node_wake),
-			drop: Some(node_drop),
+			wake: Some(future_node_wake),
+			drop: Some(future_node_drop),
 			data: Arc::into_raw(self.clone()).cast_mut().cast(),
 		}
 	}
@@ -2595,39 +2618,66 @@ impl Node {
 	/// The C waker [`Self::give`] gave, again: the C ABI reuses the one it holds.
 	fn lend(self: &Arc<Self>) -> rt::Waker {
 		rt::Waker {
-			wake: Some(node_wake),
-			drop: Some(node_drop),
+			wake: Some(future_node_wake),
+			drop: Some(future_node_drop),
 			data: Arc::as_ptr(self).cast_mut().cast(),
 		}
 	}
 }
 
-impl Drop for Node {
+impl WakerNode {
+	fn new(queue: Arc<Queue>) -> Arc<Self> {
+		queue.waits.fetch_add(1, Ordering::Relaxed);
+		Arc::new(Self {
+			token: TOKENS.fetch_add(1, Ordering::Relaxed),
+			queue,
+		})
+	}
+
+	fn wake(&self) {
+		self.queue.push(self.token);
+	}
+
+	/// A C waker holding a new reference to the node.
+	fn give(self: &Arc<Self>) -> rt::Waker {
+		rt::Waker {
+			wake: Some(waker_node_wake),
+			drop: Some(waker_node_drop),
+			data: Arc::into_raw(self.clone()).cast_mut().cast(),
+		}
+	}
+}
+
+impl Drop for WakerNode {
 	fn drop(&mut self) {
-		if self.waker {
-			self.queue.waits.fetch_sub(1, Ordering::Relaxed);
-			self.queue.push(-self.token);
-		}
+		self.queue.waits.fetch_sub(1, Ordering::Relaxed);
+		self.queue.push(-self.token);
 	}
 }
 
-/// A wake, from any thread: a future's is latched while it polls, and queued once parked.
-unsafe extern "C" fn node_wake(data: *mut c_void) {
+/// A wake for a future, from any thread: latched while it polls, and queued once parked.
+unsafe extern "C" fn future_node_wake(data: *mut c_void) {
 	// SAFETY: Rust holds a reference to the node while it may wake it.
-	let node = unsafe { &*data.cast::<Node>() };
-	match node.waker {
-		true => node.queue.push(node.token),
-		false => {
-			if node.enter(WOKEN) == PARKED {
-				node.queue.push(node.token);
-			}
-		}
+	let node = unsafe { &*data.cast::<FutureNode>() };
+	if node.enter(NodeState::Woken) == NodeState::Parked {
+		node.queue.push(node.token);
 	}
 }
 
-unsafe extern "C" fn node_drop(data: *mut c_void) {
-	// SAFETY: a reference `give` made, dropped once.
-	drop(unsafe { Arc::from_raw(data.cast::<Node>()) });
+unsafe extern "C" fn future_node_drop(data: *mut c_void) {
+	// SAFETY: a reference `FutureNode::give` made, dropped once.
+	drop(unsafe { Arc::from_raw(data.cast::<FutureNode>()) });
+}
+
+/// A wake for a Python `Waker`, from any thread: always reaches its loop.
+unsafe extern "C" fn waker_node_wake(data: *mut c_void) {
+	// SAFETY: Rust holds a reference to the node while it may wake it.
+	unsafe { &*data.cast::<WakerNode>() }.wake();
+}
+
+unsafe extern "C" fn waker_node_drop(data: *mut c_void) {
+	// SAFETY: a reference `WakerNode::give` made, dropped once.
+	drop(unsafe { Arc::from_raw(data.cast::<WakerNode>()) });
 }
 
 /// `Queue(loop)`: the queue of one event loop, with its socket's file descriptor to read.
@@ -2724,7 +2774,7 @@ unsafe extern "C" fn queue_signaled(obj: *mut PyObject, _: *mut PyObject) -> *mu
 /// `Node`: a Python `Waker`'s node, made on its loop's queue.
 #[repr(C)]
 struct NodeObj {
-	node: Option<Arc<Node>>,
+	node: Option<Arc<WakerNode>>,
 }
 
 /// The node `obj`, a `Node`, holds until it is deallocated.
@@ -2742,7 +2792,7 @@ unsafe extern "C" fn node_new(class: *mut PyTypeObject, args: *mut PyObject, _: 
 		// SAFETY: the thread is attached, and `class` is `Node`.
 		unsafe {
 			let obj = Obj::new(PyType_GenericAlloc(class, 0))?;
-			std::ptr::write(&raw mut (*node_obj(obj.ptr())).node, Some(Node::new(queue, true)));
+			std::ptr::write(&raw mut (*node_obj(obj.ptr())).node, Some(WakerNode::new(queue)));
 			Ok(obj)
 		}
 	})
@@ -2759,8 +2809,7 @@ unsafe extern "C" fn node_obj_dealloc(obj: *mut PyObject) {
 unsafe extern "C" fn node_wake_py(obj: *mut PyObject, _: *mut PyObject) -> *mut PyObject {
 	// SAFETY: Python calls it on a `Node`.
 	let node = unsafe { (*node_obj(obj)).node.as_ref() }.expect("a live node");
-	// SAFETY: the node is live while its `Node` is.
-	unsafe { node_wake(Arc::as_ptr(node).cast_mut().cast()) };
+	node.wake();
 	none().map_or(null_mut(), Obj::into_ptr)
 }
 
@@ -2926,11 +2975,59 @@ impl Ended {
 	}
 }
 
-/// A `_Pollable` Rust polls as a future: its first poll starts it.
+/// A `_Pollable` Rust polls as a future: starts [`Unstarted`] and transitions once to
+/// [`Started`] on its first poll.
 struct Pollable {
-	obj: Obj,
+	state: Option<PollableState>,
 	ended: Arc<Ended>,
-	started: bool,
+}
+
+enum PollableState {
+	Unstarted(Unstarted),
+	Started(Started),
+}
+
+struct Unstarted(Obj);
+struct Started(Obj);
+
+impl Unstarted {
+	fn start(self, ended: &Arc<Ended>) -> Started {
+		upcall("poll", || {
+			let ended = Box::into_raw(Box::new(ended.clone()));
+			// SAFETY: the thread is attached; the capsule owns `ended` until it is collected.
+			let capsule = unsafe { Obj::new(PyCapsule_New(ended.cast(), null(), Some(ended_free))) }?;
+			// SAFETY: as above; the method table lives for the interpreter's life.
+			let ended = unsafe { Obj::new(PyCMethod_New(ENDED_METHODS.ptr(), capsule.ptr(), null_mut(), null_mut())) }?;
+			call_method(self.0.ptr(), &START, vec![Ok(ended)]).map(drop)
+		});
+		Started(self.0)
+	}
+
+	fn discard(self) {
+		upcall("free", || {
+			call_method(self.0.ptr(), &DISCARD, Vec::new())?;
+			drop(self.0);
+			Ok(())
+		});
+	}
+}
+
+impl Pollable {
+	fn ensure_started(&mut self) {
+		if matches!(self.state, Some(PollableState::Unstarted(_))) {
+			let Some(PollableState::Unstarted(unstarted)) = self.state.take() else {
+				unreachable!("checked unstarted above");
+			};
+			self.state = Some(PollableState::Started(unstarted.start(&self.ended)));
+		}
+	}
+
+	fn into_obj(self) -> (Obj, Arc<Ended>) {
+		let obj = match self.state.expect("live pollable") {
+			PollableState::Unstarted(Unstarted(obj)) | PollableState::Started(Started(obj)) => obj,
+		};
+		(obj, self.ended)
+	}
 }
 
 static ENDED_METHODS: Methods<2> = Methods::new([onearg(c"ended", pollable_ended), END]);
@@ -2946,14 +3043,13 @@ fn pollable_in(obj: *mut PyObject, kept: bool, s: &mut Scope) -> R<rt::ForeignFu
 	// SAFETY: the thread is attached, and `obj` is live.
 	let obj = call_py(ty(T_POLLABLE), vec![Ok(unsafe { Obj::borrowed(obj) })])?;
 	let pollable = Box::new(Pollable {
-		obj,
+		state: Some(PollableState::Unstarted(Unstarted(obj))),
 		ended: Arc::new(Ended {
 			done: AtomicBool::new(false),
 			waker: Mutex::new(None),
 			kept,
 			outcome: Mutex::new(None),
 		}),
-		started: false,
 	});
 	let future = rt::ForeignFuture {
 		poll: Some(pollable_poll),
@@ -3115,17 +3211,7 @@ unsafe extern "C" fn pollable_poll(data: *mut c_void, waker: rt::Waker) -> bool 
 		// SAFETY: a waker Rust gave, used no more.
 		unsafe { old.release() };
 	}
-	if !pollable.started {
-		pollable.started = true;
-		upcall("poll", || {
-			let ended = Box::into_raw(Box::new(pollable.ended.clone()));
-			// SAFETY: the thread is attached; the capsule owns `ended` until it is collected.
-			let capsule = unsafe { Obj::new(PyCapsule_New(ended.cast(), null(), Some(ended_free))) }?;
-			// SAFETY: as above; the method table lives for the interpreter's life.
-			let ended = unsafe { Obj::new(PyCMethod_New(ENDED_METHODS.ptr(), capsule.ptr(), null_mut(), null_mut())) }?;
-			call_method(pollable.obj.ptr(), &START, vec![Ok(ended)]).map(drop)
-		});
-	}
+	pollable.ensure_started();
 	// It may have ended before the waker was in place, which it then never woke.
 	if pollable.ended.done.load(Ordering::Acquire) {
 		if let Some(waker) = pollable.ended.take() {
@@ -3145,22 +3231,23 @@ unsafe extern "C" fn pollable_free(data: *mut c_void) {
 		// SAFETY: a waker Rust gave, used no more.
 		unsafe { waker.release() };
 	}
+	let (obj, ended) = pollable.into_obj();
 	upcall("free", || {
-		call_method(pollable.obj.ptr(), &CLOSE, Vec::new())?;
-		drop(pollable);
+		call_method(obj.ptr(), &CLOSE, Vec::new())?;
+		drop(obj);
+		drop(ended);
 		Ok(())
 	});
 }
 
 /// Let go of an awaitable a failed call never handed Rust, which leaves a supplied future alone.
 unsafe fn pollable_discard(data: *mut c_void) {
-	// SAFETY: the scope frees each untaken one once.
+	// SAFETY: the scope frees each untaken one once, before any poll starts it.
 	let pollable = unsafe { Box::from_raw(data.cast::<Pollable>()) };
-	upcall("free", || {
-		call_method(pollable.obj.ptr(), &DISCARD, Vec::new())?;
-		drop(pollable);
-		Ok(())
-	});
+	match pollable.state {
+		Some(PollableState::Unstarted(unstarted)) => unstarted.discard(),
+		_ => unreachable!("an untaken pollable was never started"),
+	}
 }
 
 unsafe extern "C" fn ended_free(capsule: *mut PyObject) {
@@ -3268,38 +3355,94 @@ pub struct Future {
 	claimed: AtomicBool,
 	/// What a poll and a close share, which no Python runs under the lock of: a poll runs
 	/// without the GIL, or under none, while another thread may close it.
-	state: Mutex<Polled>,
+	state: Mutex<FutureState>,
 }
 
-/// What a [`Future`]'s poll and close share.
-struct Polled {
+/// Resources owned by a live (not yet ended) [`Future`].
+struct LiveFuture {
 	raw: *mut c_void,
-	poll: Option<Poll>,
-	free: Option<unsafe fn(*mut c_void)>,
-	node: Option<Arc<Node>>,
-	/// Whether a poll runs, so a close waits for it.
-	polling: bool,
-	/// Whether it was closed while it polled, which the poll then does.
-	closing: bool,
+	poll: Poll,
+	free: unsafe fn(*mut c_void),
 	/// The handles the call holds until the future ends.
 	held: Vec<Obj>,
 }
 
+/// Typestate of a [`Future`]: idle, actively polling, closing while polling, or ended.
+enum FutureState {
+	Idle(IdleFuture),
+	Polling(ActiveFuture<Polling>),
+	Closing(ActiveFuture<Closing>),
+	Ended,
+}
+
+struct IdleFuture {
+	live: LiveFuture,
+	node: Option<Arc<FutureNode>>,
+}
+
+struct Polling;
+struct Closing;
+
+struct ActiveFuture<S> {
+	live: LiveFuture,
+	node: Arc<FutureNode>,
+	_state: std::marker::PhantomData<S>,
+}
+
 /// What a future that ended lets go of, once out of its lock, as each may run Python.
 struct Ending {
-	free: Option<(unsafe fn(*mut c_void), *mut c_void)>,
-	node: Option<Arc<Node>>,
+	free: (unsafe fn(*mut c_void), *mut c_void),
+	node: Option<Arc<FutureNode>>,
 	held: Vec<Obj>,
 }
 
-impl Polled {
-	/// End the future: no poll reaches it after.
-	fn end(&mut self) -> Ending {
-		self.poll = None;
+impl LiveFuture {
+	fn into_ending(self, node: Option<Arc<FutureNode>>) -> Ending {
 		Ending {
-			free: (self.free.take()).map(|free| (free, std::mem::replace(&mut self.raw, null_mut()))),
-			node: self.node.take(),
-			held: std::mem::take(&mut self.held),
+			free: (self.free, self.raw),
+			node,
+			held: self.held,
+		}
+	}
+}
+
+impl IdleFuture {
+	fn start_poll(self, token: i64, queue: Arc<Queue>) -> (ActiveFuture<Polling>, Poll, *mut c_void, Arc<FutureNode>) {
+		let poll = self.live.poll;
+		let raw = self.live.raw;
+		let node = self.node.unwrap_or_else(|| FutureNode::new(token, queue));
+		let next = ActiveFuture {
+			live: self.live,
+			node: node.clone(),
+			_state: std::marker::PhantomData,
+		};
+		(next, poll, raw, node)
+	}
+
+	fn end(self) -> Ending {
+		self.live.into_ending(self.node)
+	}
+}
+
+impl<S> ActiveFuture<S> {
+	fn end(self) -> Ending {
+		self.live.into_ending(Some(self.node))
+	}
+}
+
+impl ActiveFuture<Polling> {
+	fn mark_closing(self) -> ActiveFuture<Closing> {
+		ActiveFuture {
+			live: self.live,
+			node: self.node,
+			_state: std::marker::PhantomData,
+		}
+	}
+
+	fn park(self) -> IdleFuture {
+		IdleFuture {
+			live: self.live,
+			node: Some(self.node),
 		}
 	}
 }
@@ -3309,12 +3452,11 @@ impl Ending {
 	/// makes after queues nothing, and let go of its holds. A parked one is queued, as a
 	/// wake would, so an `await` of it resumes to find it ended.
 	fn finish(self) {
-		if let Some((free, raw)) = self.free {
-			// SAFETY: the future, which ended, is freed once.
-			call(|| unsafe { free(raw) });
-		}
+		let (free, raw) = self.free;
+		// SAFETY: the future, which ended, is freed once.
+		call(|| unsafe { free(raw) });
 		if let Some(node) = self.node
-			&& node.enter(WOKEN) == PARKED
+			&& node.enter(NodeState::Woken) == NodeState::Parked
 		{
 			node.queue.push(node.token);
 		}
@@ -3325,9 +3467,108 @@ impl Ending {
 	}
 }
 
+/// Linear typestate handle proving `future` is currently in `Polling` (or `Closing`),
+/// responsible for driving the poll loop and transitioning `future` out of `Polling`.
+struct ActivePoll<'a> {
+	future: &'a Future,
+	poll: Poll,
+	raw: *mut c_void,
+	node: Arc<FutureNode>,
+}
+
+impl<'a> ActivePoll<'a> {
+	fn drive(self) -> R<Obj> {
+		self.node.queue.here();
+		loop {
+			let first = self.node.enter(NodeState::Polling) == NodeState::Idle;
+			// The first poll with the node gives the C ABI a reference, which it keeps
+			// while it reuses the waker.
+			let waker = match first {
+				true => self.node.give(),
+				false => self.node.lend(),
+			};
+			// SAFETY: the live C future, which no close frees while this poll runs.
+			let done = unsafe { (self.poll)(self.raw, waker) };
+			let mut state = self.future.lock();
+			match std::mem::replace(&mut *state, FutureState::Ended) {
+				FutureState::Closing(closing) => {
+					drop(state);
+					closing.end().finish();
+					// What the poll returned is dropped with the future.
+					return value_error("the future was closed while it polled");
+				}
+				FutureState::Polling(polling) => {
+					if let Some(done) = done.transpose() {
+						drop(state);
+						polling.end().finish();
+						return done;
+					}
+					if self.node.park() {
+						*state = FutureState::Idle(polling.park());
+						drop(state);
+						// SAFETY: a live object.
+						return Ok(unsafe { Obj::borrowed(PENDING.get().expect("loaded").ptr()) });
+					}
+					// Woken while it polled: restore `Polling` and poll again.
+					*state = FutureState::Polling(polling);
+				}
+				FutureState::Idle(_) | FutureState::Ended => {
+					unreachable!("ActivePoll holds the sole Polling/Closing transition");
+				}
+			}
+		}
+	}
+}
+
 impl Future {
-	fn lock(&self) -> std::sync::MutexGuard<'_, Polled> {
+	fn lock(&self) -> std::sync::MutexGuard<'_, FutureState> {
 		self.state.lock().unwrap_or_else(|e| e.into_inner())
+	}
+
+	fn begin_poll(&self, queue: Arc<Queue>) -> Result<ActivePoll<'_>, Refused> {
+		let mut state = self.lock();
+		match std::mem::replace(&mut *state, FutureState::Ended) {
+			FutureState::Ended => Err(Refused::Ended),
+			FutureState::Polling(polling) => {
+				*state = FutureState::Polling(polling);
+				Err(Refused::Polling)
+			}
+			FutureState::Closing(closing) => {
+				*state = FutureState::Closing(closing);
+				Err(Refused::Polling)
+			}
+			FutureState::Idle(idle) => {
+				let (polling, poll, raw, node) = idle.start_poll(self.token, queue);
+				*state = FutureState::Polling(polling);
+				Ok(ActivePoll {
+					future: self,
+					poll,
+					raw,
+					node,
+				})
+			}
+		}
+	}
+
+	fn close(&self) {
+		let ending = {
+			let mut state = self.lock();
+			match std::mem::replace(&mut *state, FutureState::Ended) {
+				FutureState::Idle(idle) => Some(idle.end()),
+				FutureState::Polling(polling) => {
+					*state = FutureState::Closing(polling.mark_closing());
+					None
+				}
+				FutureState::Closing(closing) => {
+					*state = FutureState::Closing(closing);
+					None
+				}
+				FutureState::Ended => None,
+			}
+		};
+		if let Some(ending) = ending {
+			ending.finish();
+		}
 	}
 }
 
@@ -3376,33 +3617,19 @@ pub unsafe fn start(raw: *mut c_void, poll: Poll, free: unsafe fn(*mut c_void), 
 		let future = Future {
 			token: TOKENS.fetch_add(1, Ordering::Relaxed),
 			claimed: AtomicBool::new(false),
-			state: Mutex::new(Polled {
-				raw,
-				poll: Some(poll),
-				free: Some(free),
+			state: Mutex::new(FutureState::Idle(IdleFuture {
+				live: LiveFuture {
+					raw,
+					poll,
+					free,
+					held: s.take_held(),
+				},
 				node: None,
-				polling: false,
-				closing: false,
-				held: s.take_held(),
-			}),
+			})),
 		};
 		std::ptr::write(data::<Future>(obj.ptr(), &FUTURE), future);
 		Ok(obj)
 	}
-}
-
-/// Free a future's C future, cancelling it unless it finished, and let go of its holds:
-/// once its poll returns, if one runs.
-fn future_close(future: &Future) {
-	let ending = {
-		let mut state = future.lock();
-		if state.polling {
-			state.closing = true;
-			return;
-		}
-		state.end()
-	};
-	ending.finish();
 }
 
 /// Why a poll cannot start.
@@ -3420,66 +3647,11 @@ unsafe extern "C" fn future_poll(obj: *mut PyObject, args: *mut *mut PyObject, n
 		// SAFETY: Python's call.
 		let args = unsafe { self::args(args, nargs, 1, "poll") }?;
 		let queue = queue_of(args[0])?;
-		let started = {
-			let mut state = future.lock();
-			match (state.poll, state.polling) {
-				(None, _) => Err(Refused::Ended),
-				(Some(_), true) => Err(Refused::Polling),
-				(Some(poll), false) => {
-					let node = (state.node.get_or_insert_with(|| {
-						Arc::new(Node {
-							state: AtomicU8::new(IDLE),
-							token: future.token,
-							queue,
-							waker: false,
-						})
-					}))
-					.clone();
-					state.polling = true;
-					Ok((poll, state.raw, node))
-				}
-			}
-		};
-		let (poll, raw, node) = match started {
-			Ok(started) => started,
-			Err(Refused::Ended) => return value_error("the future ended"),
+		match future.begin_poll(queue) {
+			Ok(active) => active.drive(),
+			Err(Refused::Ended) => value_error("the future ended"),
 			// SAFETY: a static exception type.
-			Err(Refused::Polling) => return raise(unsafe { PyExc_RuntimeError }, "a Rust future is polled already"),
-		};
-		node.queue.here();
-		loop {
-			let first = node.enter(POLLING) == IDLE;
-			// The first poll with the node gives the C ABI a reference, which it keeps
-			// while it reuses the waker.
-			let waker = match first {
-				true => node.give(),
-				false => node.lend(),
-			};
-			// SAFETY: the live C future, which no close frees while this poll runs.
-			let done = unsafe { poll(raw, waker) };
-			let mut state = future.lock();
-			if std::mem::take(&mut state.closing) {
-				state.polling = false;
-				let ending = state.end();
-				drop(state);
-				ending.finish();
-				// What the poll returned is dropped with the future.
-				return value_error("the future was closed while it polled");
-			}
-			if let Some(done) = done.transpose() {
-				state.polling = false;
-				let ending = state.end();
-				drop(state);
-				ending.finish();
-				return done;
-			}
-			if node.park() {
-				state.polling = false;
-				drop(state);
-				// SAFETY: a live object.
-				return Ok(unsafe { Obj::borrowed(PENDING.get().expect("loaded").ptr()) });
-			}
-			// Woken while it polled: the wake is for this poll's registration, so poll again.
+			Err(Refused::Polling) => raise(unsafe { PyExc_RuntimeError }, "a Rust future is polled already"),
 		}
 	})
 }
@@ -3497,14 +3669,14 @@ unsafe extern "C" fn future_claim(obj: *mut PyObject, _: *mut PyObject) -> *mut 
 
 unsafe extern "C" fn future_close_py(obj: *mut PyObject, _: *mut PyObject) -> *mut PyObject {
 	// SAFETY: Python calls it on a `Future`.
-	future_close(unsafe { future_of(obj) });
+	unsafe { future_of(obj) }.close();
 	none().map_or(null_mut(), Obj::into_ptr)
 }
 
 unsafe extern "C" fn future_dealloc(obj: *mut PyObject) {
 	// SAFETY: Python deallocates a `Future` once, which no poll holds.
 	unsafe {
-		future_close(future_of(obj));
+		future_of(obj).close();
 		std::ptr::drop_in_place(data::<Future>(obj, &FUTURE));
 		dealloc(obj);
 	}

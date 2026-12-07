@@ -881,16 +881,7 @@ impl<'a> Gen<'a> {
 	/// Whether lowering `ty` needs the call's arena: to pin bytes, build an array, or hold a
 	/// handle.
 	fn arena(&self, ty: &Type) -> bool {
-		let api = self.abi.api;
-		match ty {
-			ty if Abi::is_buf(ty) => true,
-			Type::List(..) | Type::Object(_) => true,
-			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) => self.arena(inner),
-			Type::Tuple(elements) => elements.iter().any(|e| self.arena(e)),
-			Type::Record(i) => api.records[*i].fields.iter().any(|f| self.arena(&f.ty)),
-			Type::Enum(i) => (api.enums[*i].variants.iter()).any(|v| v.fields.iter().any(|f| self.arena(&f.ty))),
-			_ => false,
-		}
+		self.abi.returns_owned(ty)
 	}
 
 	/// The C value of the C# value `e` of `ty`, through the arena `a_` where it needs one.
