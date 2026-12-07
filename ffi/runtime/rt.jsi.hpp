@@ -49,11 +49,11 @@ struct values {
 	}
 };
 
+struct task;
+
 // The runtime the module is installed in. A reload installs the module into a new one, and
 // the old one's teardown marks it gone, so what Rust still holds of it checks `alive`, and
 // leaks its jsi values rather than touch a runtime that is gone.
-struct task;
-
 struct world {
 	jsi::Runtime *rt;
 	::std::thread::id js;
@@ -2086,7 +2086,13 @@ struct drainer final : node {
 	::std::shared_ptr<world> w;
 	explicit drainer(::std::shared_ptr<world> w) : w(::std::move(w)) {}
 	void wake() override {
-		post(w, [](jsi::Runtime &) { c_thread_drain(); });
+		// Outside JavaScript, as a call into Rust is, so a drop it drains closes what JavaScript
+		// gave Rust at the drop, rather than on a later job.
+		post(w, [](jsi::Runtime &) {
+			world *was = ::std::exchange(running, nullptr);
+			c_thread_drain();
+			running = was;
+		});
 	}
 };
 

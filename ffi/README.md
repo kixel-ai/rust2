@@ -449,7 +449,7 @@ in the [generation benchmark](../bench/generation/README.md).
   the caller owns is not sent, so a call on it from another thread fails its check. Values from different homes, or one
   nested in a list or a record, are not sent: the call runs on the first's home, where
   any other fails its check with `STD_STATUS_NOT_SEND`. A home waiting on a call into
-  Dart, or on another home, runs meanwhile what that call asks of its own values. A
+  Dart or JavaScript, or on another home, runs meanwhile what that call asks of its own values. A
   binding whose threads move calls the twins: Go, Dart, and React Native for every such value, Kotlin
   and Swift for such a future made from none, which a pool's thread then polls.
 - **Opaque values** are `typedef struct <T> { uintN_t opaque[n]; } <T>;`, the bytes of a
