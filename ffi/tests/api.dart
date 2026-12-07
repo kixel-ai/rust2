@@ -856,6 +856,15 @@ Future<void> futures() async {
   late.completeError(StateError('failed after Rust dropped it'));
   await step();
 
+  // Keep an uncancelable future pending while Rust drops it, then complete it late.
+  final uncancelable = Completer<void>();
+  final abandoned = api.after(uncancelable.future, 5);
+  abandoned.cancel();
+  await cancelled(abandoned, 'Rust drops a pending uncancelable void future');
+  await step();
+  uncancelable.completeError(StateError('failed after the Dart drop notification'));
+  await step();
+
   // A poll of a waiter, of a Dart future, which its future owns.
   final gated = Completer<void>();
   var polled = false;
@@ -873,8 +882,22 @@ Future<void> futures() async {
   outer.cancel();
   await cancelled(outer, 'a poll of a Dart future cancels');
   await cancelled(inner, 'a cancelled poll drops the future it owns');
+  await futureExit();
   await streamChecks();
   print('futures ok');
+}
+
+/// Exit an isolate with all three kinds of pending Dart future still held by Rust.
+Future<void> futureExit() async {
+  final exit = ReceivePort();
+  await Isolate.spawn((_) {
+    api.after(Completer<void>().future, 1).ignore();
+    api.widened(Completer<int>().future).ignore();
+    api.awaited(Completer<int>().future).ignore();
+    Isolate.exit();
+  }, null, onExit: exit.sendPort, onError: exit.sendPort);
+  check(await exit.first == null, 'an isolate exits with pending futures');
+  check(await api.after(Future<void>.value(), 2) == 4, 'another isolate can still complete a future');
 }
 
 /// Allocate until `done()`, so the garbage collector runs, failing past a deadline.

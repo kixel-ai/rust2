@@ -847,18 +847,27 @@ final class _Native {
   }
 
   /// `future` as a future Rust polls until it completes. Rust's free cancels it if it is a
-  /// [Cancelable] still running, whose [Cancelled] then completes it. Any other error
-  /// aborts, as Rust has nowhere to raise it.
+  /// [Cancelable] still running and releases Dart's half even if it cannot cancel it. An
+  /// error while Rust still holds it aborts, as Rust has nowhere to raise it.
   _ForeignFuture future(Future<void> future) {
     final token = next();
     final f = _dartFuture(home, token);
     final data = f.data;
-    _drops[token] = () => std$.cancel(future);
+    var claimed = false;
+    bool done(bool failed) {
+      if (claimed) return true;
+      claimed = true;
+      return _dartFutureDone(data, failed);
+    }
+    _drops[token] = () {
+      std$.cancel(future);
+      done(false);
+    };
     future.then<void>(
-      (_) => _dartFutureDone(data, false),
+      (_) => done(false),
       onError: (Object e, StackTrace s) {
         // Rust's free shows here at once, before its message reaches the isolate.
-        if (!_dartFutureDone(data, true)) abort('a future given to Rust', e, s);
+        if (!done(true)) abort('a future given to Rust', e, s);
       },
     );
     return f;

@@ -1002,8 +1002,7 @@ impl<'a> Gen<'a> {
 			self.glue,
 			"/// A future Dart completes with a payload: the future of the isolate's token, and the\n\
 			/// payload Dart writes before completing it. Rust and Dart each hold it, Rust until it\n\
-			/// frees the future and Dart until it completes, so the payload of one Rust dropped is\n\
-			/// released as Dart's hold ends.\n\
+			/// frees the future and Dart until it completes it or exits.\n\
 			struct DartPayload {{\n\tfuture: rt::ForeignFuture,\n\tpayload: std::sync::Mutex<Option<Payload>>,\n}}\n\n\
 			// SAFETY: the future's functions may be called from any thread, one at a time, and a\n\
 			// payload's `free` releases it from any thread.\n\
@@ -1046,12 +1045,20 @@ impl<'a> Gen<'a> {
 			/// A future of the isolate's `token`, which Dart completes with `{done}`.\n\
 			#[unsafe(no_mangle)]\n\
 			pub unsafe extern \"C\" fn {future}(home: *const c_void, token: i64) -> PayloadFuture {{\n\
+			\tunsafe extern \"C\" fn abandon(data: *mut c_void) {{\n\
+			\t\t// SAFETY: the isolate exited without releasing its half.\n\
+			\t\tdrop(unsafe {{ std::sync::Arc::from_raw(data.cast::<DartPayload>()) }});\n\
+			\t}}\n\
 			\t// SAFETY: Dart passes its isolate's home.\n\
 			\tlet future = runtime::future(unsafe {{ &*home.cast() }}, token);\n\
 			\tlet f = std::sync::Arc::into_raw(std::sync::Arc::new(DartPayload {{ future, payload: std::sync::Mutex::new(None) }}));\n\
-			\t// SAFETY: `f` is live: Dart's half, which `{done}` frees.\n\
-			\tunsafe {{ std::sync::Arc::increment_strong_count(f) }};\n\
-			\tPayloadFuture {{ poll: Some(payload_poll), free: Some(payload_free), data: f.cast_mut().cast() }}\n\
+			\tlet data = f.cast_mut().cast();\n\
+			\t// SAFETY: `f` is live. Dart's half is freed by `{done}` or, on exit, `abandon`.\n\
+			\tunsafe {{\n\
+			\t\tstd::sync::Arc::increment_strong_count(f);\n\
+			\t\truntime::future_on_exit(future.data, data, abandon);\n\
+			\t}};\n\
+			\tPayloadFuture {{ poll: Some(payload_poll), free: Some(payload_free), data }}\n\
 			}}\n\n\
 			/// Dart completed the future `{future}` made of `data`, with the outcome `relay` holds,\n\
 			/// or with none, a null relay, once Rust dropped it first, freeing Dart's half.\n\
@@ -1115,9 +1122,16 @@ impl<'a> Gen<'a> {
 			/// with `{done}`.\n\
 			#[unsafe(no_mangle)]\n\
 			pub unsafe extern \"C\" fn {future}(home: *const c_void, token: i64) -> {c_future} {{\n\
+			\tunsafe extern \"C\" fn abandon(data: *mut c_void) {{\n\
+			\t\t// SAFETY: the isolate exited without releasing its half.\n\
+			\t\tunsafe {{ {stem}_settle(data, |_| ()) }};\n\
+			\t}}\n\
 			\t// SAFETY: Dart passes its isolate's home.\n\
 			\tlet future = runtime::future(unsafe {{ &*home.cast() }}, token);\n\
-			\t{stem}_settled(future, {future:?})\n\
+			\tlet f = {stem}_settled(future, {future:?});\n\
+			\t// SAFETY: Dart's half of the slot is freed by `{done}` or, on exit, `abandon`.\n\
+			\tunsafe {{ runtime::future_on_exit(future.data, f.data, abandon) }};\n\
+			\tf\n\
 			}}\n\n\
 			/// The slot of the future `{future}` made of `data`, which Dart sets once, before `{done}`:\n\
 			/// null once Rust freed it, before Dart hears of it, so Dart keeps its value.\n\

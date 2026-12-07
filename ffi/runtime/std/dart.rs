@@ -11,7 +11,7 @@
 //! thread.
 
 use std::cell::Cell;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::ffi::{CStr, c_char, c_void};
 use std::mem::{ManuallyDrop, MaybeUninit};
 use std::panic::AssertUnwindSafe;
@@ -213,6 +213,8 @@ pub struct Home {
 	relays: AtomicUsize,
 	tasks: Mutex<VecDeque<Task>>,
 	ready: Condvar,
+	/// Dart's half of each future that has yet to settle, by its address.
+	futures: Mutex<HashMap<usize, Pending>>,
 }
 
 /// The isolate the calling thread is in, whose port is `port` and which `dropped` tells
@@ -238,6 +240,7 @@ pub unsafe fn home(port: i64, dropped: unsafe extern "C" fn(i64)) -> &'static Ho
 		relays: AtomicUsize::new(0),
 		tasks: Mutex::default(),
 		ready: Condvar::new(),
+		futures: Mutex::default(),
 	}));
 	// No two live isolates share an address, so a home listed at this one's is of an isolate
 	// that exited before its exit listener ran: abandon what waits on it now. It stays listed
@@ -281,6 +284,16 @@ unsafe extern "C" fn exited(port: i64, _: *mut c_void) {
 		exits.swap_remove(at)
 	};
 	home.abandon();
+	// Only the exit listener guarantees Dart will never use any of these raw handles again.
+	let futures = std::mem::take(&mut *home.futures());
+	for Pending { foreign, abandon } in futures.into_values() {
+		let waker = foreign.waker().take();
+		drop(waker);
+		if let Some((data, release)) = abandon {
+			// SAFETY: Dart exited without settling this future, so its wrapper half is live.
+			unsafe { release(data.get()) };
+		}
+	}
 	// SAFETY: the port is this home's, closed once; Dart defers its handler's deletion until
 	// this returns.
 	unsafe { (api().close_native_port)(port) };
@@ -316,6 +329,10 @@ impl Home {
 
 	fn lock(&self) -> MutexGuard<'_, VecDeque<Task>> {
 		self.tasks.lock().unwrap_or_else(|e| e.into_inner())
+	}
+
+	fn futures(&self) -> MutexGuard<'_, HashMap<usize, Pending>> {
+		self.futures.lock().unwrap_or_else(|e| e.into_inner())
 	}
 
 	/// Queue `task` for a wait in a call from Dart to run, and tell the event loop to run
@@ -785,8 +802,8 @@ pub unsafe fn reader_seek(
 	}
 }
 
-/// A future Dart runs that Rust polls: Rust and Dart each hold it, Rust until it frees the
-/// future and Dart until it completes.
+/// A future Dart runs that Rust polls: Rust holds it until it frees the future, and Dart
+/// until it completes it or exits.
 struct Foreign {
 	home: &'static Home,
 	token: i64,
@@ -795,6 +812,12 @@ struct Foreign {
 	/// does not abort.
 	freed: AtomicBool,
 	waker: Mutex<Option<std::task::Waker>>,
+}
+
+struct Pending {
+	foreign: Arc<Foreign>,
+	/// Dart's half of a payload or output slot wrapper, released here only on exit.
+	abandon: Option<(rt::Data, unsafe extern "C" fn(*mut c_void))>,
 }
 
 impl Foreign {
@@ -808,19 +831,27 @@ unsafe extern "C" fn poll_foreign(data: *mut c_void, waker: rt::Waker) -> bool {
 	let foreign = unsafe { &*data.cast::<Foreign>() };
 	// SAFETY: the future's contract: Rust's poll gives it a waker it owns.
 	let waker = unsafe { waker.lift() };
-	if foreign.done.load(Ordering::Acquire) {
-		return true;
-	}
-	*foreign.waker() = Some(waker);
-	// Dart may have completed it between the check and the store, and found no waker.
-	foreign.done.load(Ordering::Acquire)
+	let previous = {
+		let mut registered = foreign.waker();
+		if foreign.done.load(Ordering::Acquire) {
+			return true;
+		}
+		// Exit drops the last registered waker. No output will arrive to wake a later poll.
+		if foreign.home.exited.load(Ordering::SeqCst) {
+			return false;
+		}
+		registered.replace(waker)
+	};
+	drop(previous);
+	false
 }
 
 unsafe extern "C" fn free_foreign(data: *mut c_void) {
 	// SAFETY: `future` made `data`, Rust's half of which this frees once.
 	let foreign = unsafe { Arc::from_raw(data.cast::<Foreign>()) };
 	foreign.freed.store(true, Ordering::Release);
-	foreign.waker().take();
+	let waker = foreign.waker().take();
+	drop(waker);
 	// Tell Dart, which cancels the future if it is a call into Rust.
 	foreign.home.post((foreign.token << 2) | DROP);
 }
@@ -834,14 +865,32 @@ pub fn future(home: &'static Home, token: i64) -> rt::ForeignFuture {
 		freed: AtomicBool::new(false),
 		waker: Mutex::default(),
 	});
-	let data = Arc::into_raw(foreign);
-	// SAFETY: `data` is live: Dart's half, which `future_done` frees.
-	unsafe { Arc::increment_strong_count(data) };
+	let mut futures = home.futures();
+	if home.exited.load(Ordering::SeqCst) {
+		rt::fail("dart", "a future was registered after its isolate exited");
+	}
+	let data = Arc::into_raw(foreign.clone());
+	futures.insert(data.addr(), Pending { foreign, abandon: None });
 	rt::ForeignFuture {
 		poll: Some(poll_foreign),
 		free: Some(free_foreign),
 		data: data.cast_mut().cast(),
 	}
+}
+
+/// Arrange to release a future's Dart-owned wrapper if its isolate exits before settling it.
+///
+/// # Safety
+/// `data` is Dart's half of a live future made by [`future`]. Its isolate calls this once,
+/// before it hands the future to Rust. On isolate exit `abandon` may release `wrapper`
+/// from any thread, once. On normal settlement Dart releases `wrapper` itself.
+pub unsafe fn future_on_exit(data: *const c_void, wrapper: *mut c_void, abandon: unsafe extern "C" fn(*mut c_void)) {
+	// SAFETY: the caller's contract: the pending entry keeps the data live.
+	let foreign = unsafe { &*data.cast::<Foreign>() };
+	let mut futures = foreign.home.futures();
+	let pending = futures.get_mut(&data.addr()).expect("the Dart future is pending");
+	assert!(pending.abandon.is_none(), "the Dart future already has an exit hook");
+	pending.abandon = Some((rt::Data::new(wrapper), abandon));
 }
 
 /// Whether Rust freed the future `future` made of `data`, which it may have done before Dart
@@ -863,8 +912,9 @@ pub unsafe fn future_freed(data: *const c_void) -> bool {
 ///
 /// `data` is a future's, done once.
 pub unsafe fn future_done(data: *const c_void, failed: bool) -> bool {
-	// SAFETY: the caller's contract.
-	let foreign = unsafe { Arc::from_raw(data.cast::<Foreign>()) };
+	// SAFETY: the caller's contract: Dart's pending entry keeps the data live.
+	let home = unsafe { &*data.cast::<Foreign>() }.home;
+	let Pending { foreign, .. } = home.futures().remove(&data.addr()).expect("the Dart future is pending");
 	if failed && !foreign.freed.load(Ordering::Acquire) {
 		return false;
 	}
@@ -1019,6 +1069,60 @@ mod tests {
 		assert_eq!(HERE.get(), std::ptr::null(), "the wake's scope ends with it");
 		// SAFETY: Rust's half, freed once.
 		unsafe { (f.free.unwrap())(f.data) };
+	}
+
+	#[test]
+	fn exit_releases_future() {
+		struct Probe;
+		impl std::task::Wake for Probe {
+			fn wake(self: Arc<Self>) {
+				panic!("an abandoned future must not wake as if it completed");
+			}
+		}
+
+		unsafe extern "C" fn release(data: *mut c_void) {
+			// SAFETY: the exit hook owns this reference.
+			drop(unsafe { Arc::from_raw(data.cast::<()>()) });
+		}
+
+		fake();
+		ISOLATE.set(0x7000);
+		// SAFETY: the fake API, whose isolate is the thread's.
+		let home = unsafe { home(1, dropped) };
+		let f = future(home, 1);
+		// SAFETY: Rust's half keeps the pointer live while we make a weak reference.
+		let weak = unsafe {
+			let data = f.data.cast::<Foreign>();
+			Arc::increment_strong_count(data);
+			Arc::downgrade(&Arc::from_raw(data))
+		};
+		// SAFETY: Rust's half, freed once, before Dart can handle its drop message.
+		unsafe { (f.free.unwrap())(f.data) };
+		assert_eq!(weak.strong_count(), 1);
+
+		let held = future(home, 2);
+		let wrapper = Arc::new(());
+		let wrapper_weak = Arc::downgrade(&wrapper);
+		let wrapper = Arc::into_raw(wrapper).cast_mut().cast();
+		// SAFETY: the wrapper's Dart half is handed to `release` only on exit.
+		unsafe { future_on_exit(held.data, wrapper, release) };
+		let waker: std::task::Waker = Arc::new(Probe).into();
+		// SAFETY: Rust still holds the future and gives its poll a waker it owns.
+		assert!(!unsafe { (held.poll.unwrap())(held.data, rt::Waker::lower(waker.clone())) });
+		// SAFETY: Rust's half of `held` keeps this reference valid.
+		let held_foreign = unsafe { &*held.data.cast::<Foreign>() };
+		assert!(held_foreign.waker().is_some());
+		ISOLATE.set(0);
+		// SAFETY: simulate Dart delivering this home's exit notification.
+		unsafe { exited(home.exit, std::ptr::null_mut()) };
+		assert_eq!(weak.strong_count(), 0);
+		assert_eq!(wrapper_weak.strong_count(), 0);
+		assert!(held_foreign.waker().is_none());
+		// SAFETY: the Rust half remains valid and the future remains pending on exit.
+		assert!(!unsafe { (held.poll.unwrap())(held.data, rt::Waker::lower(waker)) });
+		assert!(held_foreign.waker().is_none());
+		// SAFETY: Rust's half of `held`, freed once.
+		unsafe { (held.free.unwrap())(held.data) };
 	}
 
 	#[test]
