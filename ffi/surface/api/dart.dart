@@ -2016,6 +2016,7 @@ int? badgesHeld(List<Badged>? badges);
 Local localOrNew(Local? local);
 Cancelable<Local> localOrNewLater(Local? local);
 int bumpEither(Local? first, Local second);
+int withLocal(int Function(Local) f);
 Cancelable<Local> localAfter();
 Cancelable<int> localLater(int n);
 Cancelable<int> foundLater(int n);

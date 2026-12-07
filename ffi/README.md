@@ -451,8 +451,8 @@ in the [generation benchmark](../bench/generation/README.md).
   the caller owns is not sent, so a call on it from another thread fails its check. Values from
   different homes are not sent: the call runs on the first's home, where any other fails its
   check with `STD_STATUS_NOT_SEND`. A home waiting on a call into
-  Dart, or on another home, runs meanwhile what that call asks of its own values. A
-  binding whose threads move calls the twins: Go and Dart for every such value, Kotlin
+  Dart or JavaScript, or on another home, runs meanwhile what that call asks of its own values. A
+  binding whose threads move calls the twins: Go, Dart, and React Native for every such value, Kotlin
   and Swift for such a future made from none, which a pool's thread then polls.
 - **Opaque values** are `typedef struct <T> { uintN_t opaque[n]; } <T>;`, the bytes of a
   `Copy` type with private fields, in units of its alignment up to 8 bytes: C copies one
@@ -2265,18 +2265,29 @@ the header's wrappers would, and it needs only `jsi.h`.
   web's does; up to 4 KiB it holds a copy, which Hermes makes for what a lend's host calls
   cost, as [the benchmark](../bench/ffi/README.md#react-native) measures. JavaScript reads Rust's buffer only through the module, by `at` and `slice`, which check
   it open as they read: no `ArrayBuffer` of it exists, since React Native's Babel preset
-  makes private fields properties any caller can find and keep. A typed array a call takes is copied, as the web's is, since JavaScript on
-  another thread, or a closure the call runs, may write it while Rust reads; text crosses
+  makes private fields properties any caller can find and keep. A typed array a call takes is copied, as the web's is, since a task another
+  thread queues, or a closure the call runs, may write it while Rust reads; text crosses
   through the module, as Hermes has no `TextDecoder`.
-- **Threads**: JavaScript runs on React Native's JS thread alone, while Rust calls a trait,
-  closure, waker, or reader from any. Such a call from another thread posts to the
-  TurboModule's `CallInvoker` and waits; a call into Rust on the JS thread frees the
-  runtime meanwhile, so a callback Rust makes from another thread while that call blocks
-  runs there at once, rather than deadlocking. Such a callback runs on top of the call it
-  took the runtime from, as a nested call does: that call takes the runtime back only once
-  the callback returned, even if the callback waits in a call into Rust of its own. A wake
-  polls on a posted job, never inside the wake, and a drop the collector makes is posted
-  too, so one that calls into JavaScript runs outside the collection. The module keeps what
+- **Threads**: JavaScript runs on React Native's JS thread alone, and the module touches
+  each jsi value there, on that thread's own stack, as JSC's and a debug Hermes's checks of
+  the stack's limit expect, while Rust calls a trait, closure, waker, or reader from any.
+  Such a call from another thread queues a task for the JS thread and waits: the JS thread
+  runs it from its event loop, posted to the TurboModule's `CallInvoker`, or as it waits on
+  a call into Rust. A call into Rust runs on the JS thread while Rust holds no closure,
+  implementation, reader, or promise of JavaScript, as then nothing it waits on can wait on
+  JavaScript; otherwise it runs on a worker thread while the JS thread runs each task queued
+  until it returns, as Node's addon does, both spinning 20 µs for the other before parking.
+  The worker acts as the JS thread for the handles it borrows, and a task acts as the thread
+  waiting on it, so a callback the worker waits on reuses what the worker borrows, as a
+  Rust callback would, while one another thread makes meanwhile is refused it ("a handle is
+  borrowed on another thread"). A call into Rust a task makes runs on the thread waiting on it,
+  as a Rust callback's would, so what that thread made, though not `Send`, is its own; on a
+  worker if that thread is a home, which runs what the call asks of its values as it waits. A value or
+  future that is not `Send` lives on a home, as Node's does; a home waiting on JavaScript runs
+  meanwhile what the JavaScript calls on its values, and a future's free from JavaScript
+  waits for its home to drop it. A wake polls on a posted job, never inside the wake, and a
+  drop the collector makes is posted too, so one that calls into JavaScript runs outside the
+  collection. The module keeps what
   it holds of each runtime apart, so two may be alive at once. What either side still holds
   of a runtime once it is gone is leaked, not freed: there is no JavaScript left to run a
   drop that calls into it.
@@ -2367,7 +2378,7 @@ nix develop .#bench --command just ffi browsers  # api's TypeScript in headless 
 nix develop .#android --command just ffi android  # the Kotlin test, shrunk by R8, under CheckJNI on the Android device adb reaches
 just ffi react-native-host  # api's script and cases through the React Native binding on Hermes off a device, the flake's `hermes`, which nix builds from source on first use
 nix develop .#android --command just ffi react-native-android  # the same through the React Native package in a new app, built for release, on the 64-bit Android device adb reaches
-just ffi react-native-ios  # the same on the booted iOS simulator, on macOS with Xcode and CocoaPods
+nix develop .#ios --command just ffi react-native-ios  # the same on the booted iOS simulator, on macOS with Xcode, CocoaPods, and the simulator's Rust targets
 nix develop .#android --command just ffi bench-android  # the benchmark's Kotlin rows on HotSpot and, shrunk by R8, on ART on the Android device adb reaches
 nix develop .#bench --command just ffi bench  # the binding benchmark: bench/ffi/README.md's cases from Rust, and through the export from C, C++, Kotlin, Python, Swift, Go, Dart, C#, TypeScript on Node over the wasm32 stand-in and over the Node-API addon, and React Native on Hermes
 nix develop .#bench --command just ffi count run  # each single-threaded case's instructions under Valgrind, by [swole](https://github.com/kixel-ai/swole), as the Valgrind workflow counts them; `count compare main` compares with a commit, back to the hooks' cutover bench/ffi/README.md names
@@ -2414,8 +2425,10 @@ API 35, and at API 35 on an image whose kernel pages by 16 KB, and on a 32-bit x
 24, as moq's armv7 build is 32-bit.
 `tests/react-native.ts` runs `tests/api.ts`'s script and its cases through the React Native
 binding on Hermes: `just ffi react-native-host` in `tests/rn_host.cpp`, an event loop of its
-own installing the module as a host does, where the transcript must be native Rust's and
-each contract it breaks must abort with its message; and in a new React Native app
+own installing the module as a host does, where the transcript must be native Rust's,
+each contract it breaks must abort with its message, every call into the runtime must be on
+the JS thread, which a JSI decorator checks, and what the module posted and the host never
+ran is dropped only once the runtime is gone, as a `CallInvoker` may; and in a new React Native app
 depending on the package as `npm pack` makes it, built for release, on an x86_64 emulator
 at API 35 and on an iOS simulator, where the transcript must be native Rust's on that
 device. Nightly runs all three. Nothing in the merge gate runs them, since nixpkgs packages
