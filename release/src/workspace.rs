@@ -58,6 +58,8 @@ fn same(a: std::path::Component, b: std::path::Component) -> bool {
 pub struct Crate {
 	pub name: String,
 	pub version: Version,
+	/// Whether this member takes its version from `[workspace.package]`.
+	pub inherits_version: bool,
 	/// The directory holding its manifest.
 	pub dir: PathBuf,
 	pub publish: bool,
@@ -223,6 +225,8 @@ fn crates(packages: Vec<Package>) -> Vec<Crate> {
 			Crate {
 				name: p.name,
 				version: p.version,
+				// Cargo metadata flattens inheritance. Workspace::load reads the manifests.
+				inherits_version: false,
 				dir,
 				// `publish = false` lists no registry; any list without crates.io skips it too.
 				publish: p.publish.is_none_or(|r| r.iter().any(|r| r == "crates-io")),
@@ -285,6 +289,15 @@ impl Workspace {
 		// Git and cargo report resolved paths, so compare against resolved ones.
 		for krate in &mut crates {
 			krate.dir = canonicalize(&krate.dir)?;
+			let path = krate.dir.join("Cargo.toml");
+			let text = std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+			let doc: toml::Table = text.parse().with_context(|| format!("parsing {}", path.display()))?;
+			krate.inherits_version = doc
+				.get("package")
+				.and_then(|p| p.get("version"))
+				.and_then(|v| v.get("workspace"))
+				.and_then(toml::Value::as_bool)
+				== Some(true);
 		}
 		Self::new(canonicalize(root)?, target_dir, crates, meta)
 	}
