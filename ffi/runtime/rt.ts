@@ -1527,6 +1527,11 @@ let space = "";
 // #region web natives
 // #endregion web natives
 
+/** A glue contract as `load` reports it: `none` for a native build that reports none. */
+function hex(contract: bigint | undefined): string {
+	return contract === undefined ? "none" : `0x${BigInt.asUintN(64, contract).toString(16).padStart(16, "0")}`;
+}
+
 // #region web load
 const text = { out: "", err: "" };
 
@@ -1628,12 +1633,13 @@ async function fetchUrl(url: URL): Promise<BufferSource | Response> {
 	return response;
 }
 
-/** What a binding's `load` passes: its C prefix and glue's namespace, its contract, std ABI, and target, and its imports. */
+/** What a binding's `load` passes: its C prefix and glue's namespace, its contract, glue contract, std ABI, and target, and its imports. */
 export type Glue = {
 	readonly prefix: string;
 	readonly space: string;
 	readonly file: string;
 	readonly contract: bigint;
+	readonly glue: bigint;
 	readonly stdAbi: number;
 	readonly target: number;
 	readonly imports: Record<string, (...args: never[]) => unknown>;
@@ -1694,6 +1700,14 @@ async function instantiate(source: Source, glue: Glue): Promise<void> {
 	prefix = glue.prefix;
 	space = glue.space;
 	holders = glue.holders;
+	// Before the module's initializer runs any Rust: every file of the binding, hashed, so a
+	// module and TypeScript of different generations of one C header refuse each other.
+	const built = exports[`${space}_contract`]?.() as bigint | undefined;
+	if (built !== BigInt.asIntN(64, glue.glue)) {
+		throw new Error(
+			`${glue.file} and the module are from different builds: the module's glue contract is ${hex(built)}, but this binding's is ${hex(glue.glue)}: rebuild one of them`,
+		);
+	}
 	exports._initialize?.();
 	if (exports[`${prefix}_contract`]() !== BigInt.asIntN(64, glue.contract)) {
 		throw new Error(`${glue.file} and the module are from different builds`);

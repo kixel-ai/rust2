@@ -11,6 +11,9 @@ use crate::glue::rs;
 use crate::ir::Int;
 use crate::web::{Cross, NodeSig};
 
+/// rust2-std's Node-API runtime, which the addon links, and whose natives Node's runtime calls.
+pub(crate) const STD: &str = include_str!("../runtime/std/node.rs");
+
 /// The addon's glue, `src/node/mod.rs`, of the TypeScript's `calls` and `externs` and the
 /// Rust `rust` the web's generator wrote for them, its `holder` among them; `frees` free the
 /// future each takes first, and `kinds` are each object type's free, which the addon calls by
@@ -46,6 +49,10 @@ pub(crate) fn glue(
 	calls.insert(format!("{prefix}_buf_clone"), sig(vec![buf.clone()], buf, true));
 	calls.insert(
 		format!("{prefix}_contract"),
+		sig(vec![], (Ty::Int(Int::U64), Cross::Big), true),
+	);
+	calls.insert(
+		format!("{space}_contract"),
 		sig(vec![], (Ty::Int(Int::U64), Cross::Big), true),
 	);
 	calls.insert(

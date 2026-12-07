@@ -340,6 +340,18 @@ async function workers(): Promise<void> {
 }
 
 async function main(): Promise<void> {
+	// TypeScript of another generation than the addon's is refused before `$init`, leaving
+	// the next load free to succeed.
+	const stale = await rt
+		.load("node/api.node", { prefix: "api", space: "api_node", file: "stale.ts", contract: 1n, glue: 1n, stdAbi: 0, targets: [], imports: {} })
+		.then(
+			() => "",
+			(e: unknown) => (e instanceof Error ? e.message : String(e)),
+		);
+	ok(
+		/^stale\.ts and the addon are from different builds: the addon's glue contract is 0x[0-9a-f]{16}, but this binding's is 0x0000000000000001: rebuild one of them$/.test(stale),
+		`a stale load: ${stale}`,
+	);
 	// A path from the working directory, not from the binding's modules, as a caller means it.
 	await api.load("node/api.node");
 	const message = await api.load().then(
