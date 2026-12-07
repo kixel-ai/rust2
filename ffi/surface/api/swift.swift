@@ -1804,6 +1804,7 @@ public let WORD: Swift.UInt
 @inlinable public func onFirstThread() -> Swift.Bool
 @inlinable public func localsDropped() -> Swift.UInt32
 @inlinable public func badgesOnOwnThread(_ badges: [Badged]) throws -> Swift.Bool
+@inlinable public func badgesHeld(_ badges: [Badged]?) throws -> Swift.UInt32?
 @inlinable public func localOrNew() throws -> Local
 @inlinable public func localOrNew(local: borrowing Local) throws -> Local
 @inlinable nonisolated(nonsending) public func localOrNewLater() async throws -> Local

@@ -3021,6 +3021,12 @@ pub fn badges_on_own_thread(badges: Vec<Badged>) -> bool {
 	badges.iter().all(Badged::on_own_thread)
 }
 
+/// How many `badges` there are, if any: a null list is `None` whatever length a C caller
+/// left beside it, both where the call reads which thread to run on and where it converts.
+pub fn badges_held(badges: Option<Vec<Badged>>) -> Option<u32> {
+	badges.map(|badges| u32::try_from(badges.len()).expect("fewer badges than u32::MAX"))
+}
+
 /// An enum whose `Default` makes the variant holding a [`Badge`], on a home as
 /// [`Badged`]'s: a derived one could select only a unit variant.
 #[derive(Clone, Copy)]

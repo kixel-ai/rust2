@@ -1311,6 +1311,13 @@ static std_buf unspelled(void) {
 
 /* What the transcript's output does not show: each check of the ABI's contract beyond it. */
 static void checks(void) {
+	/* A null list of records holding a value that is not Send, with a stale length beside it, is
+	 * no list where the call reads which thread to run on, as where it converts the list. */
+	api_option_u32 held = api_badges_held((api_vec_Badged){.ptr = NULL, .len = 3}, NULL);
+	if (held.some) {
+		tr_fail("a null list with a length is no list");
+	}
+
 	/* Names that differ only by trailing underscores, which C keeps apart, each reaching its own
 	 * Rust. */
 	api_clash_Underscored underscored = {1, 2, 3, 4};

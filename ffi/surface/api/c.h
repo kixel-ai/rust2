@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0xee5dc4183f8b55e5ULL)
+#define API_CONTRACT ((uint64_t)0xace4e425a995e339ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -2753,6 +2753,7 @@ uint32_t api_log_counts(api_Log log, uint8_t level, const api_Counter *counter, 
 bool api_on_first_thread(void);
 uint32_t api_locals_dropped(void);
 bool api_badges_on_own_thread(api_vec_Badged badges, std_status *status);
+api_option_u32 api_badges_held(api_vec_Badged badges, std_status *status);
 API_MUST_USE api_Local *api_local_or_new(const api_Local *local, std_status *status);
 API_MUST_USE api_Local *api_local_or_new_homed(const api_Local *local, std_status *status);
 typedef struct api_local_or_new_later_future api_local_or_new_later_future;

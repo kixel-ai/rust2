@@ -1893,6 +1893,7 @@ suspend fun logLater(log: api.Log): kotlin.Boolean
 fun onFirstThread(): kotlin.Boolean
 fun localsDropped(): kotlin.UInt
 fun badgesOnOwnThread(badges: kotlin.collections.List<api.Badged>): kotlin.Boolean
+fun badgesHeld(badges: kotlin.collections.List<api.Badged>?): kotlin.UInt?
 fun localOrNew(local: api.Local?): api.Local
 suspend fun localOrNewLater(local: api.Local?): api.Local
 fun bumpEither(first: api.Local?, second: api.Local): kotlin.UInt

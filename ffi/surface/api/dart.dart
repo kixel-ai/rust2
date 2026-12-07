@@ -2009,6 +2009,7 @@ int logCounts(Log log, int level, Counter counter, List<Counter> more);
 bool onFirstThread();
 int localsDropped();
 bool badgesOnOwnThread(List<Badged> badges);
+int? badgesHeld(List<Badged>? badges);
 Local localOrNew(Local? local);
 Cancelable<Local> localOrNewLater(Local? local);
 int bumpEither(Local? first, Local second);

@@ -1941,6 +1941,7 @@ namespace api {
 	inline bool on_first_thread();
 	inline ::std::uint32_t locals_dropped();
 	inline bool badges_on_own_thread(const ::std::vector<::api::Badged> &badges);
+	inline ::std::optional<::std::uint32_t> badges_held(const ::std::optional<::std::vector<::api::Badged>> &badges);
 	inline ::api::Local local_or_new(const ::api::Local *local);
 	inline ::api::local_or_new_later_future local_or_new_later(const ::api::Local *local);
 	inline ::std::uint32_t bump_either(const ::api::Local *first, const ::api::Local &second);

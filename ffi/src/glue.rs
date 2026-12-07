@@ -4226,8 +4226,12 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			// A borrowed or boxed value crosses as the value does.
 			Type::Ref(_, inner) | Type::Box(inner) => self.home(inner, e),
 			Type::Option(inner) => match inner.base() {
-				// A null handle holds none, and a null array no items.
-				base if Abi::nullable(base) => self.home(inner, e),
+				// A null handle holds none.
+				Type::Object(_) => self.home(inner, e),
+				// An absent list is read as `None` before its length, as its lift reads it.
+				base if Abi::nullable(base) => {
+					(self.home(inner, e)).map(|home| format!("if {e}.is_none() {{ None }} else {{ {home} }}"))
+				}
 				_ => (self.home(inner, &format!("{e}.value")))
 					.map(|home| format!("if {e}.some {{ {home} }} else {{ None }}")),
 			},
