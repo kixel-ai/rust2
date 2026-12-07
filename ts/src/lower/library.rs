@@ -1608,7 +1608,7 @@ fn mapping<'tcx>(
 	};
 
 	// Methods on integers.
-	if let Some(int) = int_named(&owner) {
+	if let Some(int) = Int::named(&owner) {
 		return int_method(b, call, int, &name, args);
 	}
 	let float = match owner.as_str() {
@@ -3946,25 +3946,6 @@ pub(crate) fn range_step<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>, every: bool) -> 
 		Some(int) => (every || int.big()).then(|| int.func("step")),
 		None => ty.is_char().then(|| Expr::Rs("charStep".into())),
 	}
-}
-
-fn int_named(name: &str) -> Option<Int> {
-	let (signed, bits, pointer) = match name {
-		"u8" => (false, 8, false),
-		"u16" => (false, 16, false),
-		"u32" => (false, 32, false),
-		"u64" => (false, 64, false),
-		"u128" => (false, 128, false),
-		"usize" => (false, 32, true),
-		"i8" => (true, 8, false),
-		"i16" => (true, 16, false),
-		"i32" => (true, 32, false),
-		"i64" => (true, 64, false),
-		"i128" => (true, 128, false),
-		"isize" => (true, 32, true),
-		_ => return None,
-	};
-	Some(Int { bits, signed, pointer })
 }
 
 /// The runtime function of `u8`'s or `char`'s ASCII method `name`, which the two share:

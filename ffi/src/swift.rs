@@ -605,16 +605,7 @@ impl<'a> Gen<'a> {
 	/// Whether lowering a `ty` nested in another value needs the call's arena: to copy
 	/// bytes, build an array, or hold a handle.
 	fn arena(&self, ty: &Type) -> bool {
-		let api = self.abi.api;
-		match ty {
-			ty if Abi::is_buf(ty) => true,
-			Type::List(..) | Type::Object(_) => true,
-			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) => self.arena(inner),
-			Type::Tuple(elements) => elements.iter().any(|e| self.arena(e)),
-			Type::Record(i) => api.records[*i].fields.iter().any(|f| self.arena(&f.ty)),
-			Type::Enum(i) => (api.enums[*i].variants.iter()).any(|v| v.fields.iter().any(|f| self.arena(&f.ty))),
-			_ => false,
-		}
+		self.abi.lowers_in_arena(ty)
 	}
 
 	/// Whether lowering a `ty` nested in another value can throw: it holds a class whose
@@ -2107,12 +2098,7 @@ impl<'a> Gen<'a> {
 		export: &abi::Export,
 	) -> (String, String, bool, bool) {
 		let abi = self.abi;
-		let own = match owner {
-			Some(Ty::Struct(o) | Ty::Enum(o) | Ty::Handle { name: o, .. }) => {
-				export.named.strip_prefix(o.as_str()).and_then(|r| r.strip_prefix('_'))
-			}
-			_ => None,
-		};
+		let own = abi::owner_method_name(owner, &export.named);
 		let reserved: &[&str] = match owner_ty {
 			Some(Type::Object(_)) => &["handle", "init", "deinit"],
 			Some(_) => &["init"],
@@ -2782,12 +2768,7 @@ impl<'a> Gen<'a> {
 	/// The DocC symbol link for `target`, if Swift has it.
 	fn link(&self, target: doc::Target<'_>) -> Option<String> {
 		let abi = self.abi;
-		let owner = |owner: doc::Owner| match owner {
-			doc::Owner::Record(i) => self.class(&abi.record(i)),
-			doc::Owner::Enum(i) => self.class(&abi.enumeration(i)),
-			doc::Owner::Object(i) => self.class(&abi.object(i)),
-			doc::Owner::Callback(i) => self.class(&abi.callback(i)),
-		};
+		let owner = |owner: doc::Owner| self.class(&abi.owner_c_name(owner));
 		let path = match target {
 			doc::Target::Record(i) => owner(doc::Owner::Record(i)),
 			doc::Target::Enum(i) => owner(doc::Owner::Enum(i)),
