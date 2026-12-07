@@ -1,9 +1,10 @@
 //! API checks on each changed library against its published baseline: `cargo-semver-checks`
-//! lints, Cargo feature compatibility, and the dependencies its public API exposes.
+//! lints, the public API surface, Cargo features, and the dependencies its public API exposes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
 
 use anyhow::{Context, Result, bail};
 use semver::{Version, VersionReq};
@@ -11,16 +12,17 @@ use serde::{Deserialize, Serialize};
 
 use crate::archive::{Baseline, Baselines};
 use crate::rustdoc::{self, Artifacts, Instance, Request};
+use crate::surface;
 use crate::workspace::{Crate, Workspace};
 
-/// One reason a crate's next release breaks its callers.
+/// One way a crate's next release breaks its callers, or adds to its API.
 #[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Break {
+pub struct Finding {
 	pub source: Source,
-	/// The lint's id, for `cargo-semver-checks`.
+	/// The lint's id, for `cargo-semver-checks`, or the item kind, for `rustdoc`.
 	pub id: Option<String>,
 	pub message: String,
-	/// Where it broke, such as `function alpha::f, previously in file src/lib.rs:1`.
+	/// Where it happened, such as `function alpha::f, previously in file src/lib.rs:1`.
 	pub items: Vec<String>,
 }
 
@@ -31,14 +33,18 @@ pub enum Source {
 	Feature,
 	PublicDependency,
 	External,
-	/// The crate no longer ships a library.
+	/// The crate no longer ships a library, or newly ships one.
 	Library,
+	/// The public API surface diff over each side's rustdoc JSON.
+	Rustdoc,
 }
 
 /// One crate's verdict.
 #[derive(Debug, Default)]
 pub struct Report {
-	pub breaks: Vec<Break>,
+	pub breaks: Vec<Finding>,
+	/// Each compatible addition to the public API.
+	pub additions: Vec<Finding>,
 	/// Workspace dependencies the published or current public API exposes, with the published
 	/// requirement on each, for the solver to hold against their next versions.
 	pub exposes: Vec<(String, VersionReq)>,
@@ -103,14 +109,14 @@ pub fn check(workspace: &Workspace, baselines: &Baselines, crates: &[&Crate]) ->
 
 	let one = |krate: &Crate, base: &Baseline| -> Result<Report> {
 		let (current, published) = (&current[&krate.name], &published[&krate.name]);
-		let mut breaks = semver_checks(&published.json, &current.json)
+		let (mut breaks, mut additions) = semver_checks(&published.json, &current.json)
 			.with_context(|| format!("running cargo-semver-checks on {}", krate.name))?;
 		// Spans name files from each side's workspace root; make them crate-relative.
 		let prefixes = [
 			base.dir.strip_prefix(baselines.root()).ok(),
 			crate::workspace::strip_prefix(&krate.dir, &workspace.root),
 		];
-		for item in breaks.iter_mut().flat_map(|b| &mut b.items) {
+		for item in breaks.iter_mut().chain(&mut additions).flat_map(|b| &mut b.items) {
 			// Windows spans read `src\lib.rs`; report `/`, as on every other host, touching only
 			// the span (`... in [file ]src\lib.rs:1` or `... at src\lib.rs:1`, always last) so a
 			// quoted value keeps its backslashes.
@@ -124,24 +130,33 @@ pub fn check(workspace: &Workspace, baselines: &Baselines, crates: &[&Crate]) ->
 				*item = item.replace(&format!(" {}/", prefix.display().to_string().replace('\\', "/")), " ");
 			}
 		}
-		breaks.extend(
-			features(&base.krate.features, &krate.features)
-				.into_iter()
-				.map(|message| Break {
-					source: Source::Feature,
-					id: None,
-					message,
-					items: Vec::new(),
-				}),
+		let feature = |message| Finding {
+			source: Source::Feature,
+			id: None,
+			message,
+			items: Vec::new(),
+		};
+		let (lost, gained) = features(&base.krate.features, &krate.features);
+		breaks.extend(lost.into_iter().map(feature));
+		additions.extend(gained.into_iter().map(feature));
+		// Each side's JSON parses once, for both the surface diff and the exposure walk.
+		let (published_doc, current_doc) = (read_json(&published.json)?, read_json(&current.json)?);
+		additions.extend(
+			surface::added(&published_doc, &current_doc)
+				.with_context(|| format!("diffing {}'s public API", krate.name))?,
 		);
-		let before = read_exposed(&published.json)?;
-		let mut after = read_exposed(&current.json)?;
+		let before =
+			rustdoc::exposed(&published_doc).with_context(|| format!("walking {}", published.json.display()))?;
+		let mut after =
+			rustdoc::exposed(&current_doc).with_context(|| format!("walking {}", current.json.display()))?;
+		drop((published_doc, current_doc));
 		rustdoc::align(&before, &mut after);
 		let before = instances(&before, &published.artifacts);
 		let after = instances(&after, &current.artifacts);
 		let mut report = dependencies(workspace, &base.krate, krate, &before, &after)?;
 		breaks.append(&mut report.breaks);
 		report.breaks = breaks;
+		report.additions = additions;
 		Ok(report)
 	};
 	// Each check holds two whole rustdoc JSON files, so at most one per core runs at once.
@@ -186,22 +201,22 @@ pub fn has_api(kind: &[String]) -> bool {
 		.any(|k| matches!(k.as_str(), "lib" | "rlib" | "dylib" | "proc-macro"))
 }
 
-fn read_exposed(path: &Path) -> Result<rustdoc::Exposed> {
+fn read_json(path: &Path) -> Result<serde_json::Value> {
 	let text = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
-	let doc: serde_json::Value =
-		serde_json::from_slice(&text).with_context(|| format!("parsing {}", path.display()))?;
-	rustdoc::exposed(&doc).with_context(|| format!("walking {}", path.display()))
+	serde_json::from_slice(&text).with_context(|| format!("parsing {}", path.display()))
 }
 
-/// Run `cargo-semver-checks` on two rustdoc JSON files, reading each failed lint it prints.
-/// A compatible release is assumed, so only lints needing an incompatible one fail.
-fn semver_checks(baseline: &Path, current: &Path) -> Result<Vec<Break>> {
+/// Run `cargo-semver-checks` on two rustdoc JSON files, reading each failed lint it prints, as
+/// breaks and additions. A patch release is assumed, so every lint needing a minor or a major
+/// fails, and its type in `--list` sorts it.
+fn semver_checks(baseline: &Path, current: &Path) -> Result<(Vec<Finding>, Vec<Finding>)> {
+	let types = lint_types()?;
 	let output = Command::new("cargo-semver-checks")
 		.args([
 			"semver-checks",
 			"check-release",
 			"--release-type",
-			"minor",
+			"patch",
 			"--color",
 			"never",
 		])
@@ -215,17 +230,26 @@ fn semver_checks(baseline: &Path, current: &Path) -> Result<Vec<Break>> {
 		.context("running cargo-semver-checks (is it installed? `nix develop` provides it)")?;
 	let stdout = String::from_utf8_lossy(&output.stdout);
 	match output.status.code() {
-		Some(0) => Ok(Vec::new()),
+		Some(0) => Ok(Default::default()),
 		// Its exit code for failed lints.
 		Some(100) => {
-			let breaks = parse(&stdout);
-			if breaks.is_empty() {
+			let failed = parse(&stdout);
+			if failed.is_empty() {
 				bail!(
 					"cargo-semver-checks failed lints but printed none:\n{stdout}{}",
 					String::from_utf8_lossy(&output.stderr)
 				);
 			}
-			Ok(breaks)
+			let (mut breaks, mut additions) = (Vec::new(), Vec::new());
+			for finding in failed {
+				let id = finding.id.as_deref().expect("a lint has an id");
+				match types.get(id).map(String::as_str) {
+					Some("major") => breaks.push(finding),
+					Some("minor") => additions.push(finding),
+					_ => bail!("cargo-semver-checks failed lint {id}, which its --list names neither major nor minor"),
+				}
+			}
+			Ok((breaks, additions))
 		}
 		_ => bail!(
 			"cargo-semver-checks failed ({}):\n{}",
@@ -235,9 +259,49 @@ fn semver_checks(baseline: &Path, current: &Path) -> Result<Vec<Break>> {
 	}
 }
 
+/// Each lint's type, `major` or `minor`, from `cargo-semver-checks --list`, read once.
+fn lint_types() -> Result<&'static BTreeMap<String, String>> {
+	static TYPES: OnceLock<Result<BTreeMap<String, String>, String>> = OnceLock::new();
+	TYPES
+		.get_or_init(|| {
+			let output = Command::new("cargo-semver-checks")
+				.args(["semver-checks", "--list"])
+				.output()
+				.map_err(|e| {
+					format!("running cargo-semver-checks --list (is it installed? `nix develop` provides it): {e}")
+				})?;
+			if !output.status.success() {
+				return Err(format!(
+					"cargo-semver-checks --list failed ({}):\n{}",
+					output.status,
+					String::from_utf8_lossy(&output.stderr)
+				));
+			}
+			let types = list(&String::from_utf8_lossy(&output.stdout));
+			if types.is_empty() {
+				return Err("cargo-semver-checks --list named no lints".into());
+			}
+			Ok(types)
+		})
+		.as_ref()
+		.map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+/// Each `<id> <type> <description>` row of `--list`'s table whose type is `major` or `minor`.
+fn list(stdout: &str) -> BTreeMap<String, String> {
+	stdout
+		.lines()
+		.filter_map(|line| {
+			let mut words = line.split_whitespace();
+			let (id, kind) = (words.next()?, words.next()?);
+			matches!(kind, "major" | "minor").then(|| (id.to_string(), kind.to_string()))
+		})
+		.collect()
+}
+
 /// Each `--- failure <id>: <name> ---` block and the items under its `Failed in:`.
-fn parse(stdout: &str) -> Vec<Break> {
-	let mut breaks: Vec<Break> = Vec::new();
+fn parse(stdout: &str) -> Vec<Finding> {
+	let mut breaks: Vec<Finding> = Vec::new();
 	// The failure whose `Failed in:` lines are being read, if any.
 	let mut open = false;
 	let mut items = false;
@@ -246,7 +310,7 @@ fn parse(stdout: &str) -> Vec<Break> {
 			(open, items) = (false, false);
 			if let Some((id, name)) = header.strip_prefix("failure ").and_then(|h| h.split_once(": ")) {
 				open = true;
-				breaks.push(Break {
+				breaks.push(Finding {
 					source: Source::CargoSemverChecks,
 					id: Some(id.to_string()),
 					message: name.to_string(),
@@ -299,8 +363,32 @@ fn closure(features: &BTreeMap<String, Vec<String>>, start: &str) -> BTreeSet<St
 }
 
 /// Each way `current`'s features break a caller of `baseline`'s: a public feature removed, or
-/// one (`default` included) that no longer turns on something it did.
-fn features(baseline: &BTreeMap<String, Vec<String>>, current: &BTreeMap<String, Vec<String>>) -> Vec<String> {
+/// one (`default` included) that no longer turns on something it did; and each way they add to
+/// it: a public feature added, or one that turns on a public atom it did not.
+pub fn features(
+	baseline: &BTreeMap<String, Vec<String>>,
+	current: &BTreeMap<String, Vec<String>>,
+) -> (Vec<String>, Vec<String>) {
+	let mut additions = Vec::new();
+	for feature in current.keys().filter(|f| !rustdoc::private(f)) {
+		if feature != "default" && !baseline.contains_key(feature) {
+			additions.push(format!("feature `{feature}` added"));
+			continue;
+		}
+		let then = if baseline.contains_key(feature) {
+			closure(baseline, feature)
+		} else {
+			BTreeSet::new()
+		};
+		let gained: Vec<String> = closure(current, feature)
+			.difference(&then)
+			.filter(|atom| *atom != feature && !rustdoc::private(atom))
+			.map(|a| format!("`{a}`"))
+			.collect();
+		if !gained.is_empty() {
+			additions.push(format!("feature `{feature}` now enables {}", gained.join(", ")));
+		}
+	}
 	let mut breaks = Vec::new();
 	for feature in baseline.keys().filter(|f| !rustdoc::private(f)) {
 		if feature != "default" && !current.contains_key(feature) {
@@ -322,7 +410,7 @@ fn features(baseline: &BTreeMap<String, Vec<String>>, current: &BTreeMap<String,
 			breaks.push(format!("feature `{feature}` no longer enables {}", lost.join(", ")));
 		}
 	}
-	breaks
+	(breaks, additions)
 }
 
 /// The package instances each public item exposes, by package.
@@ -447,7 +535,7 @@ fn dependencies(
 	for (package, (versions, current, items)) in &moved {
 		let then: Vec<String> = versions.iter().map(|v| v.to_string()).collect();
 		let now: Vec<String> = current.iter().map(|v| v.to_string()).collect();
-		report.breaks.push(Break {
+		report.breaks.push(Finding {
 			source: Source::PublicDependency,
 			id: None,
 			message: format!(
@@ -535,7 +623,7 @@ fn dependencies(
 					(major, _) => major.to_string(),
 				})
 				.collect();
-			report.breaks.push(Break {
+			report.breaks.push(Finding {
 				source: Source::PublicDependency,
 				id: None,
 				message: format!(
@@ -583,7 +671,7 @@ mod tests {
 			("serve", &["tokio/net"]),
 			("gone", &[]),
 		]);
-		assert_eq!(features(&base, &same), Vec::<String>::new());
+		assert_eq!(features(&base, &same).0, Vec::<String>::new());
 		let broken = features_of(&[
 			("default", &["server"]),
 			("client", &["dep:reqwest"]),
@@ -593,7 +681,7 @@ mod tests {
 			("serve", &["tokio?/net"]),
 		]);
 		assert_eq!(
-			features(&base, &broken),
+			features(&base, &broken).0,
 			[
 				"feature `default` no longer enables `client`, `dep:hyper`, `dep:reqwest`",
 				"feature `full` no longer enables `dep:tokio`",

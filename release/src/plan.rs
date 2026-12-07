@@ -7,14 +7,14 @@ use anyhow::{Context, Result, bail};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 
-use crate::api::{self, Break, Source};
+use crate::api::{self, Finding, Source};
 use crate::archive;
 use crate::detect::{Changes, Commit, Repo};
 use crate::external::{self, Bump};
 use crate::git;
 use crate::index::{self, Index};
 use crate::solve::{self, Input, Level};
-use crate::workspace::Workspace;
+use crate::workspace::{Ceiling, Workspace};
 
 /// The release plan, as `plan --json` prints it.
 #[derive(Debug, Serialize, Deserialize)]
@@ -39,6 +39,9 @@ pub struct CratePlan {
 	pub kind: Kind,
 	/// `next` is SemVer-incompatible with `published`.
 	pub breaking: bool,
+	/// How far the release moves the API: `fix`, `additive` (a compatible addition, a patch on
+	/// `0.x`), or `breaking`. A first release is `additive`, and an unchanged crate `none`.
+	pub level: Level,
 	pub reasons: Vec<String>,
 	/// Packaged code files changed since `published`, relative to the crate.
 	pub changed_files: Vec<String>,
@@ -52,9 +55,14 @@ pub struct CratePlan {
 	/// dependent of a breaking one.
 	pub api_checked: bool,
 	/// Each way `next` breaks callers of `published`, from the API checks and the check command.
-	pub breaks: Vec<Break>,
+	pub breaks: Vec<Finding>,
+	/// Each compatible addition `next` makes to `published`'s API, from the same sources.
+	pub additions: Vec<Finding>,
 	/// Commits touching the crate since `published`, newest first.
 	pub commits: Vec<Commit>,
+	/// The `[workspace.metadata.release] policy` ceiling on it, for `plan --check`.
+	#[serde(skip)]
+	pub policy: Option<Ceiling>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -106,10 +114,12 @@ pub fn candidate(manifest: Option<&Path>, index: &Index, rev: &str) -> Result<Pl
 	let checkout = git::Checkout::worktree(&root, &merge)?;
 	let mut workspace = Workspace::load(Some(&checkout.dir().join(relative).join("Cargo.toml")))?;
 	// The worktree builds and caches into the workspace's own target directory, warm.
-	workspace.target_dir = here.target_dir;
+	workspace.target_dir = here.target_dir.clone();
 	let mut plan = plan_workspace(workspace, index)?;
 	for krate in &mut plan.crates {
 		krate.commits.retain(|c| c.sha != merge);
+		// The branch being promoted into sets the ceilings, not the promotion's own policy.
+		krate.policy = here.ceiling(&krate.name);
 	}
 	Ok(plan)
 }
@@ -220,7 +230,14 @@ fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 		details.push((entries, changes));
 	}
 
-	let mut breaks: Vec<Vec<Break>> = vec![Vec::new(); inputs.len()];
+	let mut breaks: Vec<Vec<Finding>> = vec![Vec::new(); inputs.len()];
+	let mut additions: Vec<Vec<Finding>> = vec![Vec::new(); inputs.len()];
+	let external = |message| Finding {
+		source: Source::External,
+		id: None,
+		message,
+		items: Vec::new(),
+	};
 	if let Some(command) = &workspace.config.check {
 		for (package, finding) in external::run(command, &workspace.root, &workspace.target_dir)? {
 			let Some(i) = inputs.iter().position(|input| input.name == package) else {
@@ -228,17 +245,13 @@ fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 			};
 			let (level, bump) = match finding.bump {
 				Bump::None => continue,
-				Bump::Patch => (Level::Patch, "patch"),
-				Bump::Minor => (Level::Patch, "minor"),
+				Bump::Patch => (Level::Fix, "patch"),
+				Bump::Minor => (Level::Additive, "minor"),
 				Bump::Major => (Level::Breaking, "major"),
 			};
 			inputs[i].floors.push((level, format!("check: {bump}")));
-			breaks[i].extend(finding.breaks.into_iter().map(|message| Break {
-				source: Source::External,
-				id: None,
-				message,
-				items: Vec::new(),
-			}));
+			breaks[i].extend(finding.breaks.into_iter().map(external));
+			additions[i].extend(finding.additions.into_iter().map(external));
 		}
 	}
 
@@ -247,20 +260,42 @@ fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 	let deps = solve::closure(&inputs);
 	let mut checked = vec![false; inputs.len()];
 	let has_api = |krate: &crate::workspace::Crate| krate.targets.iter().any(|t| api::has_api(&t.kind));
-	// A library dropped since its release breaks every caller; one added breaks none.
+	// A library dropped since its release breaks every caller; one added breaks none, and adds API.
 	for (i, krate) in crates.iter().enumerate() {
-		if let Some(base) = baselines.crates.get(&krate.name)
-			&& has_api(&base.krate)
-			&& !has_api(krate)
-		{
-			inputs[i].floors.push((Level::Breaking, "library removed".into()));
-			breaks[i].push(Break {
-				source: Source::Library,
+		let Some(base) = baselines.crates.get(&krate.name) else {
+			continue;
+		};
+		// A package without a library still has features `cargo install --features` selects;
+		// a library's are checked with its API.
+		if !has_api(&base.krate) && !has_api(krate) {
+			let feature = |message| Finding {
+				source: Source::Feature,
 				id: None,
-				message: "the library target was removed".into(),
+				message,
 				items: Vec::new(),
-			});
+			};
+			let (lost, gained) = api::features(&base.krate.features, &krate.features);
+			if !lost.is_empty() {
+				inputs[i].floors.push((Level::Breaking, "feature compatibility".into()));
+			}
+			if !gained.is_empty() {
+				inputs[i].floors.push((Level::Additive, "feature added".into()));
+			}
+			breaks[i].extend(lost.into_iter().map(feature));
+			additions[i].extend(gained.into_iter().map(feature));
 		}
+		let (level, why, found, list) = match (has_api(&base.krate), has_api(krate)) {
+			(true, false) => (Level::Breaking, "library removed", "removed", &mut breaks),
+			(false, true) => (Level::Additive, "library added", "added", &mut additions),
+			_ => continue,
+		};
+		inputs[i].floors.push((level, why.into()));
+		list[i].push(Finding {
+			source: Source::Library,
+			id: None,
+			message: format!("the library target was {found}"),
+			items: Vec::new(),
+		});
 	}
 	let outputs = loop {
 		let outputs = solve::solve(&inputs);
@@ -295,12 +330,25 @@ fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 					Source::CargoSemverChecks => format!("API: {}", found.id.as_deref().unwrap_or_default()),
 					Source::Feature => "feature compatibility".into(),
 					Source::PublicDependency => "public dependency moved".into(),
-					Source::External => "check".into(),
-					Source::Library => "library removed".into(),
+					Source::External | Source::Library | Source::Rustdoc => {
+						unreachable!("the API checks report no {:?} break", found.source)
+					}
 				};
 				inputs[i].floors.push((Level::Breaking, why));
 			}
+			for found in &report.additions {
+				let why = match found.source {
+					Source::CargoSemverChecks => format!("API: {}", found.id.as_deref().unwrap_or_default()),
+					Source::Rustdoc => "API added".into(),
+					Source::Feature => "feature added".into(),
+					Source::PublicDependency | Source::External | Source::Library => {
+						unreachable!("the API checks report no {:?} addition", found.source)
+					}
+				};
+				inputs[i].floors.push((Level::Additive, why));
+			}
 			breaks[i].extend(report.breaks);
+			additions[i].extend(report.additions);
 			inputs[i].exposes = report.exposes;
 		}
 	};
@@ -308,7 +356,7 @@ fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 		for (dep, req) in &input.exposes {
 			let next = &outputs[inputs.iter().position(|i| &i.name == dep).expect("a workspace crate")].next;
 			if !req.matches(next) {
-				crate_breaks.push(Break {
+				crate_breaks.push(Finding {
 					source: Source::PublicDependency,
 					id: None,
 					message: format!(
@@ -322,8 +370,13 @@ fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 
 	let mut plans = Vec::new();
 	let mut bootstrap = Vec::new();
-	for ((((input, output), (entries, changes)), breaks), api_checked) in
-		inputs.into_iter().zip(outputs).zip(details).zip(breaks).zip(checked)
+	for (((((input, output), (entries, changes)), breaks), additions), api_checked) in inputs
+		.into_iter()
+		.zip(outputs)
+		.zip(details)
+		.zip(breaks)
+		.zip(additions)
+		.zip(checked)
 	{
 		if entries.is_empty() {
 			bootstrap.push(input.name.clone());
@@ -349,6 +402,13 @@ fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 		plans.push(CratePlan {
 			kind: kind(published, &output.next),
 			breaking,
+			// A first release breaks no one but adds its whole API.
+			level: if published.is_some() {
+				output.level
+			} else {
+				Level::Additive
+			},
+			policy: workspace.ceiling(&input.name),
 			published: published.map(Version::to_string),
 			current: input.current.to_string(),
 			next: output.next.to_string(),
@@ -369,6 +429,7 @@ fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 			recheck: output.recheck,
 			api_checked,
 			breaks,
+			additions,
 			commits: changes.commits,
 		});
 	}
@@ -381,21 +442,20 @@ fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 impl Plan {
 	/// A table of every crate, then the crates whose bump breaks and those released first.
 	pub fn summary(&self) -> String {
-		let rows: Vec<[String; 7]> = self
+		let rows: Vec<[String; 8]> = self
 			.crates
 			.iter()
 			.map(|c| {
-				let kind = serde_json::to_value(c.kind)
-					.expect("a kind serializes")
-					.as_str()
-					.unwrap_or_default()
-					.to_string();
+				let name = |v: serde_json::Value| v.as_str().unwrap_or_default().to_string();
+				let kind = name(serde_json::to_value(c.kind).expect("a kind serializes"));
+				let level = name(serde_json::to_value(c.level).expect("a level serializes"));
 				[
 					c.name.clone(),
 					c.published.clone().unwrap_or_else(|| "-".into()),
 					c.current.clone(),
 					c.next.clone(),
 					kind,
+					level,
 					c.group.clone().unwrap_or_else(|| "-".into()),
 					if c.reasons.is_empty() {
 						"-".into()
@@ -405,7 +465,17 @@ impl Plan {
 				]
 			})
 			.collect();
-		let header = ["crate", "published", "current", "next", "kind", "group", "reason"].map(String::from);
+		let header = [
+			"crate",
+			"published",
+			"current",
+			"next",
+			"kind",
+			"level",
+			"group",
+			"reason",
+		]
+		.map(String::from);
 		let mut widths = header.clone().map(|h| h.len());
 		for row in &rows {
 			for (width, cell) in widths.iter_mut().zip(row) {
@@ -439,5 +509,52 @@ impl Plan {
 			.unwrap();
 		}
 		out
+	}
+
+	/// Fail naming every crate whose level exceeds its ceiling: its `policy` entry when `policy`
+	/// is set, `max` when given, and the stricter of the two when both apply.
+	pub fn check(&self, policy: bool, max: Option<Ceiling>) -> Result<()> {
+		let mut offenders = Vec::new();
+		for c in &self.crates {
+			let ceiling = [policy.then_some(c.policy).flatten(), max].into_iter().flatten().min();
+			let Some(ceiling) = ceiling.filter(|ceiling| c.level > ceiling.level()) else {
+				continue;
+			};
+			let level = serde_json::to_value(c.level).expect("a level serializes");
+			let mut why: Vec<String> = Vec::new();
+			let list = |findings: &[Finding]| -> Vec<String> {
+				findings
+					.iter()
+					.map(|f| match f.items.as_slice() {
+						[] => f.message.clone(),
+						items => format!("{} ({})", f.message, items.join(", ")),
+					})
+					.collect()
+			};
+			if c.kind == Kind::New {
+				why.push("first release".into());
+			}
+			if !c.breaks.is_empty() {
+				why.push(format!("breaks: {}", list(&c.breaks).join("; ")));
+			}
+			if c.level < Level::Breaking && !c.additions.is_empty() {
+				why.push(format!("additions: {}", list(&c.additions).join("; ")));
+			}
+			if why.is_empty() {
+				why.push(format!("reasons: {}", c.reasons.join("; ")));
+			}
+			offenders.push(format!(
+				"{} {} -> {} is {}, above its {ceiling} ceiling: {}",
+				c.name,
+				c.published.as_deref().unwrap_or("-"),
+				c.next,
+				level.as_str().unwrap_or_default(),
+				why.join("; ")
+			));
+		}
+		if !offenders.is_empty() {
+			bail!("the plan exceeds its ceilings:\n  {}", offenders.join("\n  "));
+		}
+		Ok(())
 	}
 }

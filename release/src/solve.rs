@@ -4,12 +4,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use semver::{Version, VersionReq};
+use serde::{Deserialize, Serialize};
 
 /// How far a crate's next version must move from its published one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Level {
 	None,
-	Patch,
+	/// A compatible change that adds no API: a patch.
+	Fix,
+	/// A compatible API addition: a minor from `1.0`, a patch on `0.x`, whose minor is breaking.
+	Additive,
+	/// An incompatible change.
 	Breaking,
 }
 
@@ -56,6 +62,9 @@ pub struct Output {
 	pub updates: Vec<Update>,
 	/// A dependency moved out of a requirement, so the crate's public API needs re-checking.
 	pub recheck: bool,
+	/// How far `next` moves from the published version, as the rules required it: an additive
+	/// `0.x` change stays additive though it takes a patch. `None` for a first release.
+	pub level: Level,
 }
 
 /// Whether moving from `from` to `to` crosses Cargo's caret compatibility boundary.
@@ -64,13 +73,16 @@ pub fn incompatible(from: &Version, to: &Version) -> bool {
 		|| (from.major == 0 && (from.minor != to.minor || (from.minor == 0 && from.patch != to.patch)))
 }
 
-fn level_between(published: &Version, next: &Version) -> Level {
+/// The level a move from `published` to `next` reaches: a compatible minor from `1.0` is additive.
+pub fn level_between(published: &Version, next: &Version) -> Level {
 	if published == next {
 		Level::None
 	} else if incompatible(published, next) {
 		Level::Breaking
+	} else if published.minor != next.minor {
+		Level::Additive
 	} else {
-		Level::Patch
+		Level::Fix
 	}
 }
 
@@ -85,10 +97,10 @@ fn breaking_from(v: &Version) -> Version {
 fn required(published: &Version, level: Level) -> Version {
 	match level {
 		Level::None => published.clone(),
-		Level::Patch if !(published.major == 0 && published.minor == 0) => {
-			Version::new(published.major, published.minor, published.patch + 1)
-		}
-		Level::Patch | Level::Breaking => breaking_from(published),
+		Level::Breaking => breaking_from(published),
+		_ if line(published) == (0, 0) => breaking_from(published),
+		Level::Additive if published.major > 0 => Version::new(published.major, published.minor + 1, 0),
+		Level::Fix | Level::Additive => Version::new(published.major, published.minor, published.patch + 1),
 	}
 }
 
@@ -115,15 +127,25 @@ fn group_line(inputs: &[Input], next: &[Version], group: &str) -> (u64, u64) {
 		.expect("a group has members")
 }
 
-/// Move a group's breaking members up to the highest line any member reaches.
+/// The level a member of a group must take to reach the group's `target` line: a compatible
+/// minor within one major from `1.0`, and otherwise a breaking move.
+fn joining(input: &Input, target: (u64, u64)) -> Level {
+	match &input.published {
+		Some(p) if p.major > 0 && p.major == target.0 => Level::Additive,
+		_ => Level::Breaking,
+	}
+}
+
+/// Move each group member whose level lets it reach the highest line any member reaches up to
+/// that line's `.0`.
 fn align_groups(inputs: &[Input], levels: &[Level], next: &mut [Version]) {
 	for (i, input) in inputs.iter().enumerate() {
 		let Some(group) = &input.group else { continue };
-		if levels[i] < Level::Breaking || tiny(inputs, group) {
+		if levels[i] < Level::Additive || tiny(inputs, group) {
 			continue;
 		}
 		let target = group_line(inputs, next, group);
-		if line(&next[i]) < target {
+		if line(&next[i]) < target && levels[i] >= joining(input, target) {
 			next[i] = Version::new(target.0, target.1, 0);
 		}
 	}
@@ -209,7 +231,7 @@ pub fn solve(inputs: &[Input]) -> Vec<Output> {
 			continue;
 		}
 		if input.changed {
-			raise(&mut levels, &mut reasons, i, Level::Patch, "code change".into());
+			raise(&mut levels, &mut reasons, i, Level::Fix, "code change".into());
 		}
 		if input.breaking {
 			raise(&mut levels, &mut reasons, i, Level::Breaking, "breaking commit".into());
@@ -233,7 +255,7 @@ pub fn solve(inputs: &[Input]) -> Vec<Output> {
 						&mut levels,
 						&mut reasons,
 						i,
-						Level::Patch,
+						Level::Fix,
 						format!("requirement on {dep}"),
 					);
 				}
@@ -253,36 +275,39 @@ pub fn solve(inputs: &[Input]) -> Vec<Output> {
 			if input.artifact {
 				for &j in &closure[i] {
 					let bumped = inputs[j].published.as_ref() != Some(&next[j]);
-					if bumped && levels[i] < Level::Patch {
+					if bumped && levels[i] < Level::Fix {
 						moved |= raise(
 							&mut levels,
 							&mut reasons,
 							i,
-							Level::Patch,
+							Level::Fix,
 							format!("artifact of {}", inputs[j].name),
 						);
 					}
 				}
 			}
-			// A member below the group's line breaks to join it, a first release included; in a
-			// 0.0.x group, any member's bump breaks every member.
+			// A member below the group's line moves to join it: a compatible minor within one major
+			// from 1.0, and otherwise a break, a first release included. In a 0.0.x group, any
+			// member's bump breaks every member.
 			if let Some(group) = &input.group {
-				let behind = if tiny(inputs, group) {
+				let join = if tiny(inputs, group) {
 					inputs
 						.iter()
 						.zip(&levels)
 						.any(|(m, &l)| m.group.as_ref() == Some(group) && l == Level::Breaking)
+						.then_some(Level::Breaking)
 				} else {
-					line(&next[i]) < group_line(inputs, &next, group)
+					let target = group_line(inputs, &next, group);
+					(line(&next[i]) < target).then(|| joining(input, target))
 				};
-				if behind && levels[i] < Level::Breaking {
-					moved |= raise(
-						&mut levels,
-						&mut reasons,
-						i,
-						Level::Breaking,
-						format!("group {group} breaks"),
-					);
+				if let Some(level) = join
+					&& levels[i] < level
+				{
+					let why = match level {
+						Level::Breaking => format!("group {group} breaks"),
+						_ => format!("group {group} moves its minor"),
+					};
+					moved |= raise(&mut levels, &mut reasons, i, level, why);
 				}
 			}
 			let Some(published) = &input.published else { continue };
@@ -328,6 +353,11 @@ pub fn solve(inputs: &[Input]) -> Vec<Output> {
 						})
 						.collect(),
 					recheck: recheck[i],
+					level: if input.published.is_some() {
+						levels[i]
+					} else {
+						Level::None
+					},
 				})
 				.collect();
 		}
@@ -789,6 +819,9 @@ mod tests {
 			if rng.below(8) == 0 {
 				input.floors.push((Level::Breaking, "API break".into()));
 			}
+			if rng.below(4) == 0 {
+				input.floors.push((Level::Additive, "API added".into()));
+			}
 			inputs.push(input);
 		}
 		inputs
@@ -818,12 +851,27 @@ mod tests {
 				if let Some(published) = &input.published {
 					assert!(output.next >= *published);
 					let floored = input.floors.iter().any(|(l, _)| *l == Level::Breaking);
+					let added = input.floors.iter().any(|(l, _)| *l == Level::Additive);
 					let exposed = input.exposes.iter().any(|(dep, req)| !req.matches(next[dep.as_str()]));
 					if input.breaking || floored || exposed {
 						assert!(incompatible(published, &output.next), "{input:?} -> {output:?}");
-					} else if input.changed {
+						assert_eq!(output.level, Level::Breaking);
+					} else if added && published.major > 0 {
+						// From 1.0 an addition takes at least the next minor.
+						assert!(
+							output.next >= Version::new(published.major, published.minor + 1, 0),
+							"{input:?} -> {output:?}"
+						);
+						assert!(output.level >= Level::Additive);
+					} else if input.changed || added {
 						assert!(output.next > *published);
+						assert!(output.level >= Level::Fix);
 					}
+					// The level always covers the move it planned.
+					assert!(
+						output.level >= level_between(published, &output.next),
+						"{input:?} -> {output:?}"
+					);
 				}
 				for (dep, req) in &input.deps {
 					if !req.matches(next[dep.as_str()]) {
@@ -870,6 +918,80 @@ mod tests {
 				assert_eq!(input.published.as_ref(), Some(&output.next), "{inputs:#?}");
 			}
 		}
+	}
+
+	#[test]
+	fn additions_take_a_minor_from_1_and_a_patch_on_0() {
+		let added = |name: &str, version: &str| {
+			let mut input = lib(name, version);
+			input.changed = true;
+			input.floors.push((Level::Additive, "API added".into()));
+			input
+		};
+		let mut fixed = lib("fixed", "1.2.3");
+		fixed.changed = true;
+		let inputs = [
+			added("stable", "1.2.3"),
+			added("zero", "0.10.3"),
+			added("tiny", "0.0.3"),
+			fixed,
+		];
+		expect(
+			&inputs,
+			&[
+				("stable", "1.3.0"),
+				("zero", "0.10.4"),
+				("tiny", "0.0.4"),
+				("fixed", "1.2.4"),
+			],
+		);
+		let levels: Vec<Level> = solve(&inputs).iter().map(|o| o.level).collect();
+		// 0.x keeps its addition's level though it takes a patch; 0.0.x breaks, as every bump there does.
+		assert_eq!(levels, [Level::Additive, Level::Additive, Level::Breaking, Level::Fix]);
+		// A hand bump to the next minor counts as an addition, not a break.
+		let mut hand = lib("hand", "1.3.0");
+		hand.published = Some(v("1.2.3"));
+		let outputs = solve(&[hand]);
+		assert_eq!(
+			(outputs[0].next.to_string(), outputs[0].level),
+			("1.3.0".into(), Level::Additive)
+		);
+	}
+
+	#[test]
+	fn additive_member_moves_its_1x_group_compatibly() {
+		let mut adder = grouped(lib("a", "1.2.3"), "g");
+		adder.changed = true;
+		adder.floors.push((Level::Additive, "API added".into()));
+		let mut fixer = grouped(lib("c", "1.2.0"), "g");
+		fixer.changed = true;
+		let inputs = [adder, grouped(lib("b", "1.2.5"), "g"), fixer, lib("solo", "1.0.0")];
+		expect(
+			&inputs,
+			&[("a", "1.3.0"), ("b", "1.3.0"), ("c", "1.3.0"), ("solo", "1.0.0")],
+		);
+		let outputs = solve(&inputs);
+		assert_eq!(
+			outputs.iter().map(|o| o.level).collect::<Vec<_>>(),
+			[Level::Additive, Level::Additive, Level::Additive, Level::None]
+		);
+		assert!(outputs[1].reasons.contains(&"group g moves its minor".to_string()));
+		// A member catching up from an older line in the same major joins compatibly too.
+		let mut lagging = grouped(lib("b", "1.3.0"), "g");
+		lagging.published = Some(v("1.1.4"));
+		lagging.changed = true;
+		let outputs = solve(&[grouped(lib("a", "1.3.0"), "g"), lagging]);
+		assert_eq!(
+			(outputs[1].next.to_string(), outputs[1].level),
+			("1.3.0".into(), Level::Additive)
+		);
+		// On 0.x an addition is a patch, so its siblings stay.
+		let mut zero = grouped(lib("z", "0.3.1"), "z");
+		zero.floors.push((Level::Additive, "API added".into()));
+		expect(
+			&[zero, grouped(lib("y", "0.3.7"), "z")],
+			&[("z", "0.3.2"), ("y", "0.3.7")],
+		);
 	}
 
 	#[test]

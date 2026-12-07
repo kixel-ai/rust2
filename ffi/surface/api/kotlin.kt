@@ -1905,6 +1905,8 @@ fun localOrNew(local: api.Local?): api.Local
 suspend fun localOrNewLater(local: api.Local?): api.Local
 fun bumpEither(first: api.Local?, second: api.Local): kotlin.UInt
 fun withLocal(f: (api.Local) -> kotlin.UInt): kotlin.UInt
+@kotlin.jvm.JvmName("withMark") fun withMark(mark: kotlin.UInt, f: () -> kotlin.UInt): kotlin.UInt
+fun threadMark(): kotlin.UInt
 suspend fun withLocalLater(f: (api.Local) -> kotlin.UInt): kotlin.UInt
 suspend fun localAfter(): api.Local
 @kotlin.jvm.JvmName("localLater") suspend fun localLater(n: kotlin.UInt): kotlin.UInt

@@ -83,6 +83,14 @@ jobs:
             echo "::error::mbx setup installed no Cargo shim: $(mbx setup --status 2>&1)"
             exit 1
           fi
+      # A promotion lands as exactly the tree it was cut from, which a backport that
+      # reached release after the cut can change. main's copy of the check, since a cut of
+      # an older main commit carries none; see sh/promotion.py.
+      - name: Check a promotion's tree
+        if: ${{ startsWith(github.ref, 'refs/heads/gh-readonly-queue/release/') }}
+        # bash runs with pipefail, so a failed lookup of the script fails the step.
+        shell: bash
+        run: git show origin/main:sh/promotion.py | nix develop --command python3 -I -
       - name: Check and test the merge group
         # Every group waits on this build, so it waits only for memory, never
         # behind the host's agent load. A cancel or timeout signals only the

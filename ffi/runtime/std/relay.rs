@@ -133,6 +133,13 @@ pub struct Job {
 	kind: Kind,
 	/// The waiting thread, which a home's wait parks.
 	waiter: std::thread::Thread,
+	/// Whether the waiting thread is a home, which runs what other threads ask of its values
+	/// as it waits, so a call into Rust the job makes runs on a worker instead.
+	home: bool,
+	/// A call into Rust the job makes, lent to the waiting thread, which is no home, to run
+	/// as a Rust callback's would on its caller: what it made there, though not `Send`, and
+	/// its thread locals, are its own.
+	lend: Mutex<Option<Run>>,
 	ran: Condvar,
 }
 
@@ -149,6 +156,8 @@ impl Job {
 			thread: rt::thread(),
 			kind,
 			waiter: std::thread::current(),
+			home: rt::Thread::homed(),
+			lend: Mutex::new(None),
 			ran: Condvar::new(),
 		});
 		let submitted = Submitted { job: job.clone() };
@@ -180,6 +189,69 @@ impl Job {
 		self.end(JobState::Completed);
 	}
 
+	/// Whether a call into Rust the job makes is lent to its waiting thread, as it is no home.
+	pub(crate) fn lends(&self) -> bool {
+		!self.home
+	}
+
+	/// Lend `call`, a call into Rust the job makes, to the waiting thread, which is no home.
+	///
+	/// # Safety
+	/// The job runs, and its host thread keeps what `call` was made of alive until it ran.
+	pub(crate) unsafe fn lend(&self, call: Run) {
+		// The host thread waits on each call it lends until it ran, so none is pending.
+		if self
+			.lend
+			.lock()
+			.unwrap_or_else(|e| e.into_inner())
+			.replace(call)
+			.is_some()
+		{
+			rt::fail("ffi", "a call into Rust was lent to a waiter with one pending");
+		}
+		// Under the lock the waiter holds until it waits, so this wakes it.
+		let _state = self.lock();
+		self.ran.notify_all();
+	}
+
+	/// Whether a call is lent and not yet taken.
+	fn lent(&self) -> bool {
+		self.lend.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+	}
+
+	/// On the waiting thread, which is no home, run each call lent it until the job ends.
+	fn serve(&self) {
+		let mut state = self.lock();
+		loop {
+			let call = self.lend.lock().unwrap_or_else(|e| e.into_inner()).take();
+			if let Some(call) = call {
+				drop(state);
+				// SAFETY: the host thread keeps it alive until it ran.
+				unsafe { call.run() };
+				self.idle();
+				state = self.lock();
+			} else if !matches!(*state, JobState::Pending(_) | JobState::Running) {
+				return;
+			} else {
+				state = self.ran.wait(state).unwrap_or_else(|e| e.into_inner());
+			}
+		}
+	}
+
+	/// After a lent call, until the next or the job's end: Node's waiter spins a while, as
+	/// its worker does, so a run of nested calls hands off through shared memory, while
+	/// Dart's, as nothing of Dart's spins, parks at once.
+	fn idle(&self) {
+		match self.kind {
+			#[cfg(feature = "dart")]
+			Kind::Dart => {}
+			#[cfg(feature = "node")]
+			Kind::Node => {
+				crate::node::spin(|| (self.lent() || self.outcome().is_some()).then_some(()));
+			}
+		}
+	}
+
 	/// Abandon the unrun call, as the host exited, and wake the waiting thread.
 	pub(crate) fn abandon(&self) {
 		self.end(JobState::Abandoned);
@@ -203,15 +275,16 @@ impl Job {
 
 impl Submitted {
 	/// Wait until the host thread ran or abandoned the job, running meanwhile what this
-	/// thread's home is asked, as the call may ask it of the values it holds.
+	/// thread's home is asked, as the call may ask it of the values it holds, or, if this
+	/// thread is no home, each call into Rust the call makes, as a Rust callback's would run
+	/// on its caller.
 	pub(crate) fn wait(self) -> Outcome {
 		let job = &*self.job;
-		if !rt::Thread::serve_until(|| job.outcome().is_some()) {
-			let mut state = job.lock();
-			while matches!(*state, JobState::Pending(_) | JobState::Running) {
-				state = job.ran.wait(state).unwrap_or_else(|e| e.into_inner());
+		match job.home {
+			true => {
+				rt::Thread::serve_until(|| job.outcome().is_some());
 			}
-			drop(state);
+			false => job.serve(),
 		}
 		job.outcome().expect("the job ended")
 	}

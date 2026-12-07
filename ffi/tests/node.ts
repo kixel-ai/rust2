@@ -238,6 +238,17 @@ async function threads(): Promise<void> {
 	ok(closing.closes === 1, "the implementation was closed during the call");
 	ok(overlapped === "Tally.bump: a handle is borrowed on another thread", `a close using what its call borrows: ${overlapped}`);
 	ok(Tally.bump(tally) === 1, "the tally is free once the call returns");
+	// A close a callback's call queues lends none of its own calls into Rust to the thread
+	// waiting on the callback, which that call blocks.
+	const gate = Barrier.new$();
+	const closer = new (class extends CountLog {
+		override close(): void {
+			super.close();
+			Barrier.open(gate);
+		}
+	})();
+	ok(api.withMark(3, () => Tally.holdDropping(tally, closer, gate)) === 1, "a close a callback's call queued opened its barrier");
+	gate[Symbol.dispose]();
 	tally[Symbol.dispose]();
 	barrier[Symbol.dispose]();
 
@@ -264,6 +275,14 @@ async function threads(): Promise<void> {
 		badging._0[Symbol.dispose]();
 	}
 	badged.badge[Symbol.dispose]();
+
+	// A call into Rust a closure makes runs on the thread calling the closure, as a Rust
+	// callback's would: it sees that thread's thread locals.
+	ok(api.withMark(7, () => api.threadMark()) === 7, "a closure's call into Rust sees its caller's thread locals");
+	ok(api.threadMark() === 0, "a call outside the closure sees none");
+	ok(api.withMark(1, () => api.withMark(2, () => api.threadMark()) * 10 + api.threadMark()) === 21, "nested closures' calls run on their callers");
+	const reentered = api.withLocal((local) => Local.bump(local) * 10 + Local.bump(local));
+	ok(reentered === 12, `a local lent a closure counted ${reentered}`);
 
 	// A call handing its callback a value that is not Send runs on a home, even on the worker
 	// that runs calls while Rust holds an implementation, so a value the callback makes from

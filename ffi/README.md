@@ -1901,7 +1901,11 @@ fails.
   caller's for the handles it borrows, while the isolate's thread runs what Rust calls
   into Dart meanwhile, acting as another thread but in a call the worker waits on: a close
   the worker's drop runs while the worker still runs finds a handle the worker borrows
-  `Thread`-borrowed, and one run after it returns finds it free. Once
+  `Thread`-borrowed, and one run after it returns finds it free. A call into Rust that
+  such a call into Dart makes runs on the thread waiting on it, as a Rust callback's would
+  on its caller, so that thread's thread locals and what it made, though not `Send`, are
+  its own; on a worker if that thread is a home, which runs what the call asks of its values
+  as it waits. Once
   the isolate exits, a call another thread queued for it, or queues later, aborts rather
   than wait forever. Any other call runs on the isolate's thread, since nothing it waits
   on can call into Dart. A leaf, as Python keeps the GIL across, is a leaf call (`isLeaf`)
@@ -2341,7 +2345,11 @@ links, against the runtime's, before `$init` or any other call.
   JavaScript waiting in Rust, which runs on a worker thread while JavaScript holds a token
   Rust may call from another thread. The worker acts as JavaScript's thread for the
   handles it borrows, and JavaScript's thread acts as another meanwhile but in a call the
-  worker waits on, so no two running threads share an identity. The worker and
+  worker waits on, so no two running threads share an identity. A call into Rust that a
+  call into JavaScript from another thread makes runs on that thread, as a Rust callback's
+  would on its caller, so its thread locals and what it made, though not `Send`, are its
+  own; on a worker if that thread is a home, which runs what the call asks of its values as
+  it waits. The worker and
   JavaScript's thread each spin 20 µs for the other before parking, so such a call costs a handoff through shared memory, not
   a thread's wake. A wake and a drop from another thread queue the same
   way without waiting. A value or future that is not `Send` lives on a home, as a call may

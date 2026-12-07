@@ -67,7 +67,7 @@ declare -A scope=(
     # which any diff can move, in about a second.
     [quest]=''
     # dispatch's tests copy the root manifest, whose globbed members it reads.
-    [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen)\.test|cut|check-mise|frozen)\.py|Cargo\.toml$)'
+    [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion)\.py|Cargo\.toml$)'
     # The binding release builder's inputs and rust2-std, with the licenses it ships, the std
     # packages' files beside it (`runtime/std.h`, `std.hpp`, `std.py`, `types.kt`, `module.modulemap`,
     # `rust2_std/`, `go/std/`), whose versions it checks, and the configs cargo, clippy, rustfmt, and
@@ -290,6 +290,7 @@ test_sh() {
     "$python" -I sh/cut.test.py
     "$python" -I sh/check-mise.test.py
     "$python" -I sh/frozen.test.py
+    "$python" -I sh/promotion.test.py
 }
 test_package() {
     # rust2-std, its own workspace, which nextest.toml's package filters would refuse.
