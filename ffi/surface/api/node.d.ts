@@ -1103,6 +1103,13 @@ export type LogCount = {
 export declare function debug(self: LogCount): string;
 export declare function eq(a: LogCount, b: LogCount): boolean;
 
+// LogKeeper.ts
+import * as rt from "./rt.ts";
+import type { Log } from "./Log.ts";
+export type LogKeeper = rt.Handle<"LogKeeper">;
+export declare function new$(log: Log): LogKeeper;
+export { new$ as new };
+
 // LogThread.ts
 import * as rt from "./rt.ts";
 import type { Log } from "./Log.ts";
@@ -2341,6 +2348,7 @@ export declare const k_Layered: rt.Kind;
 export declare const k_Ledger: rt.Kind;
 export declare const k_Local: rt.Kind;
 export declare const k_LocalWaiter: rt.Kind;
+export declare const k_LogKeeper: rt.Kind;
 export declare const k_LogThread: rt.Kind;
 export declare const k_Logger: rt.Kind;
 export declare const k_Mark: rt.Kind;
@@ -2446,6 +2454,7 @@ export declare function p_located(f: number, w$: number): [boolean, string];
 export declare function p_log_later(f: number, w$: number): [boolean, boolean];
 export declare function p_log_on_drop(f: number, w$: number): [boolean, void];
 export declare function p_parse_later(f: number, w$: number): [boolean, std.Result<number, string>];
+export declare function p_pend_holding(f: number, w$: number): [boolean, void];
 export declare function p_placed(f: number, w$: number): [boolean, string];
 export declare function p_poll_tripled_homed(f: number, w$: number): [boolean, number];
 export declare function p_quoted(f: number, w$: number): [boolean, string];
@@ -2997,6 +3006,7 @@ import type { TlsCert } from "./TlsCert.ts";
 import type { TlsConfig } from "./TlsConfig.ts";
 import type { TlsResolver } from "./TlsResolver.ts";
 import type { TlsSession } from "./TlsSession.ts";
+import type { Token } from "./Token.ts";
 import type { Turner } from "./Turner.ts";
 import type { Undo } from "./Undo.ts";
 import type { Url } from "./Url.ts";
@@ -3419,6 +3429,7 @@ export declare function emitLater(log: Log, lines: Uint8Array | std.Bytes): std.
 export declare function logReleased(log: Log, line: string): void;
 export declare function releaseLogs(): void;
 export declare function logOnDrop(log: Log): std.Call<void>;
+export declare function pendHolding(token: Token): std.Call<void>;
 export declare function logWaker(log: Log): std.Waker;
 export declare function hook(f: () => void): void;
 export declare function unhook(): void;
@@ -3560,7 +3571,7 @@ export declare function mirror(p: number, n: number, align: number): number;
 type Block = Uint8Array | Int8Array | Uint16Array | Int16Array | Uint32Array | Int32Array | BigUint64Array | BigInt64Array | Float32Array | Float64Array;
 export declare function readInto(p: number, out: Block): void;
 export declare function putList(p: number, at: number, n: number): void;
-export declare function handleAt(p: number): number;
+export declare function handleAt(p: number, free: number): number;
 export declare function u64Plain(v: u64): u64;
 export declare function i64Plain(v: i64): i64;
 export declare function putHandle(p: number, h: Handle | undefined): void;
