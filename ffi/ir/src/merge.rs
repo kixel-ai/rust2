@@ -115,6 +115,12 @@ impl Maps {
 				}
 			}
 			Type::Tuple(elements) => elements.iter_mut().for_each(|e| self.ty(e)),
+			Type::ValueFuture(output) => {
+				self.ty(&mut output.ok);
+				if let Some(err) = &mut output.err {
+					self.ty(err);
+				}
+			}
 			_ => {}
 		}
 	}

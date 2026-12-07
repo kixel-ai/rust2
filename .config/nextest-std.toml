@@ -1,0 +1,5 @@
+# rust2-std's unit tests, its own workspace, whose packages nextest.toml's filters don't name.
+
+# A hung test fails at the bound instead of holding the run until the job's timeout.
+[profile.default]
+slow-timeout = { period = "30s", terminate-after = 2 }

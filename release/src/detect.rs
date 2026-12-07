@@ -1060,8 +1060,7 @@ pub fn compare(now: &Crate, was: &Crate) -> (Vec<String>, BTreeSet<Field>) {
 
 /// `path` relative to `root`, with `/` separators.
 pub fn relative(root: &Path, path: &Path) -> Result<String> {
-	let inner = path
-		.strip_prefix(root)
+	let inner = crate::workspace::strip_prefix(path, root)
 		.with_context(|| format!("{} is outside the repository {}", path.display(), root.display()))?;
 	Ok(inner
 		.components()

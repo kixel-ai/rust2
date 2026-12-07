@@ -1726,3 +1726,46 @@ impl Ledger {
 		self.seed
 	}
 }
+
+/// Refused: a future of another crate's type a handle holds, which the slot's setter would
+/// have to name.
+pub async fn handed<F: Future<Output = tls::held::Handoff> + Send>(future: F) -> u32 {
+	future.await.id
+}
+
+/// Refused: a future of a borrow, which could not outlive the poll that set it.
+pub async fn lent_text(future: impl Future<Output = &'static str> + Send) -> usize {
+	future.await.len()
+}
+
+/// A callback taking a future of a value, which its foreign implementation gets nothing to
+/// poll.
+pub trait Awaiter: Send + Sync {
+	fn wait(&self, future: std::pin::Pin<Box<dyn Future<Output = u32> + Send>>) -> u32;
+}
+
+/// Takes the callback taking a future of a value.
+pub fn await_with(awaiter: Box<dyn Awaiter>) -> u32 {
+	awaiter.wait(Box::pin(async { 1 }))
+}
+
+/// An object that is not `Send`, which stays on the thread that made it.
+pub struct Homebound(std::rc::Rc<u32>);
+
+impl Homebound {
+	pub fn new() -> Self {
+		Self(std::rc::Rc::new(1))
+	}
+}
+
+impl Default for Homebound {
+	fn default() -> Self {
+		Self::new()
+	}
+}
+
+/// Refused: a future of a value that is not `Send`, which the foreign side makes on its own
+/// thread and Rust takes on the one that polls.
+pub async fn homebound(future: impl Future<Output = Homebound> + Send) -> u32 {
+	*future.await.0
+}

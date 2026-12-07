@@ -232,13 +232,27 @@ tree to match, and prints the plan as `plan` does:
   package outside the workspace changed its version, source, or checksum.
 - The `post-bump` hook, when manifests changed, runs from the workspace root.
 - `cargo package --locked --allow-dirty` then packages and builds every crate to publish against a
-  staged registry, `<target-dir>/rust2-release/staged`: a directory source replacing crates.io (and
-  the `--index` registry) that holds `Cargo.lock`'s registry packages from `cargo fetch`'s cache
-  (checked against the lockfile's checksums, git packages left out), each
+  staged registry, `<target-dir>/package/rust2-release-staged`: a directory source replacing
+  crates.io (and the `--index` registry) that holds `Cargo.lock`'s registry packages from
+  `cargo fetch`'s cache (checked against the lockfile's checksums, git packages left out), each
   crate's latest published version, and the batch, packaged one crate at a time after its
   dependencies. `<target-dir>/package/.cargo/config.toml` names it while `bump` runs, so a build
   script's own Cargo, such as cbindgen's `cargo metadata`, resolves the batch's unpublished
-  versions too, with the same registry identity and checksums as the outer build.
+  versions too, with the same registry identity and checksums as the outer build, whether it
+  builds a packaged crate or a staged dependency. A `bump` sharing the target directory with
+  another waits on `<target-dir>/rust2-release/bump.lock` until the other finishes packaging.
+
+The stage supports three layouts no consumer has yet only by accident, and otherwise fails the
+run before anything is published:
+
+- A registry dependency under `[patch.crates-io]`: `Cargo.lock` records the patch's source, which
+  the stage leaves out, so packaging fails unless another staged version satisfies the packaged
+  manifest's registry requirement.
+- One package name and version from two registries: both stage to one directory, so differing
+  checksums fail with "vendored as ... but staged as ...".
+- A workspace building from vendored sources (`cargo vendor`): `cargo fetch` caches no `.crate`
+  for them, so staging fails with "holds no ... with Cargo.lock's checksum" unless Cargo's cache
+  already holds the matching archives.
 
 If any step fails, `bump` stops and leaves the tree as it is for inspection. Once anything worth
 keeping is saved (a hook may have moved local files), `git reset --hard && git clean -fd` in the
@@ -252,7 +266,7 @@ temporary worktree unless it is a clean `HEAD`. The batch is each `NAME@VERSION`
 release record lists it, each of which must be that crate's version at the commit; or else each
 publishable crate whose version there is not on the index, or whose archive on the index was
 packaged from that commit (its `.cargo_vcs_info.json`), or names none but is tagged there. Any
-other published version is another batch's. Crates go in dependency order (normal and build), each through three steps that
+other published version is another batch's. Crates go in dependency order: each one still to upload waits for the others still to upload that it depends on (normal and build) or names as a versioned dev-dependency, which `cargo publish` keeps and resolves on the registry. A dev-dependency stops waiting only when nothing else can go and the sibling's latest published version meets it, preferring a crate on the cycle; mutual dev-dependencies that no published version meets have no order and fail `bump` (make one path-only). Each crate goes through three steps that
 a rerun resumes from:
 
 1. **Upload**: `cargo publish --locked`, then poll the index (backing off, up to 10 minutes) until

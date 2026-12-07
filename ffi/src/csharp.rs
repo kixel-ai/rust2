@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Sig, Ty, pascal};
-use crate::ir::{Access, Closure, Family, Function, Int, Literal, Receiver, Type};
+use crate::ir::{Access, Closure, Family, Function, FutureOutput, Int, Literal, Receiver, Type};
 
 /// What the generator writes: the C# file, and its public names for the API lock.
 pub(crate) struct Output {
@@ -383,6 +383,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\tinternal static global::Rust2.Std.Ffi.CWaker Waker(Action wake) => global::Rust2.Std.Ffi.Waker(wake);\n\n\
 		\tinternal static global::Rust2.Std.Ffi.CForeignFuture Future(Func<CancellationToken, Task> run) => global::Rust2.Std.Ffi.Future(run);\n\n\
 		\tinternal static global::Rust2.Std.Ffi.CPayloadFuture PayloadFuture(Func<CancellationToken, Task> run) => global::Rust2.Std.Ffi.PayloadFuture(run);\n\n\
+		\tinternal static global::Rust2.Std.Ffi.CValueFuture ValueFuture(Func<CancellationToken, Task> run, Action<IntPtr, Task> set) => global::Rust2.Std.Ffi.ValueFuture(run, set);\n\n\
 		\tinternal static void* Give(object target) => global::Rust2.Std.Ffi.Give(target);\n\n",
 		std_abi = crate::glue::STD_ABI,
 	);
@@ -588,6 +589,11 @@ impl<'a> Gen<'a> {
 	fn cs_(&self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
+			// A `Result`'s error is the exception that holds it, which the task ends with.
+			Type::ValueFuture(output) => match &output.ok {
+				Type::Unit => "Func<CancellationToken, Task>".to_string(),
+				ok => format!("Func<CancellationToken, Task<{}>>", self.cs(ok)),
+			},
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Unit => "void".to_string(),
@@ -673,6 +679,8 @@ impl<'a> Gen<'a> {
 	/// The raw C# type of a C type, as a `DllImport` or a C struct's field takes it.
 	fn raw(&self, ty: &Ty) -> String {
 		match ty {
+			Ty::ValueFuture(_) => "global::Rust2.Std.Ffi.CValueFuture".to_string(),
+			Ty::Slot(_) => "void*".to_string(),
 			Ty::Void => "void".to_string(),
 			Ty::Bool => "byte".to_string(),
 			Ty::Int(int) => cs_int(*int).to_string(),
@@ -2495,11 +2503,15 @@ impl<'a> Gen<'a> {
 				arg.exprs.push(r);
 				(arg, false)
 			}
-			(Type::Waker | Type::Future | Type::PayloadFuture(_) | Type::Callback(..), _) => {
+			(Type::Waker | Type::Future | Type::PayloadFuture(_) | Type::ValueFuture(_) | Type::Callback(..), _) => {
 				let give = match ty {
 					Type::Waker => format!("Native.Waker({e})"),
 					Type::Future => format!("Native.Future({e})"),
 					Type::PayloadFuture(_) => format!("Native.PayloadFuture({e})"),
+					Type::ValueFuture(output) => {
+						let set = self.value_future(output);
+						format!("Native.ValueFuture({e}, Native.{set})")
+					}
 					Type::Callback(i, _) => {
 						self.vtable(*i);
 						format!("Native.Lower_{}({e})", abi.callback(*i))
@@ -2595,6 +2607,104 @@ impl<'a> Gen<'a> {
 				(arg, arena)
 			}
 		}
+	}
+
+	/// The `Native` method setting the output of a task a future of a value of `output` ended
+	/// with in the slot of a ready poll, defined once: its value, or for a `Result`, the error
+	/// of the exception that holds it, through the setter Rust exports, as a call passes a
+	/// parameter taken by value. Any other exception, or a failed check, aborts, as nothing
+	/// awaits the poll to throw to.
+	fn value_future(&mut self, output: &FutureOutput) -> String {
+		let abi = self.abi;
+		let stem = abi.output(output);
+		let name = format!("Set_{}", &stem[abi.prefix.len() + 1..]);
+		if !self.helpers.insert(format!("value future {stem}")) {
+			return name;
+		}
+		let set = self.setter(&abi.slot_set(output), &output.ok, "value");
+		let settled = match &output.ok {
+			Type::Unit => "global::Rust2.Std.Ffi.Settled<object>".to_string(),
+			ok => format!("global::Rust2.Std.Ffi.Settled<{}>", self.cs(ok)),
+		};
+		let body = match (&output.err, abi.slot_fail(output)) {
+			(Some(err), Some(fail)) => {
+				let exception = self.exception(err);
+				let failed = self.setter(&fail, err, "e_.Error");
+				let (decl, take) = match &output.ok {
+					Type::Unit => (String::new(), "task.GetAwaiter().GetResult();".to_string()),
+					ok => (
+						format!("\t\t{} value;\n", self.cs(ok)),
+						format!("value = {settled}(task);"),
+					),
+				};
+				format!(
+					"{decl}\t\ttry\n\t\t{{\n\t\t\t{take}\n\t\t}}\n\t\tcatch ({exception} e_)\n\t\t{{\n{}\t\t\treturn;\n\t\t}}\n{set}",
+					failed.replace("\n\t\t", "\n\t\t\t").replacen("\t\t", "\t\t\t", 1)
+				)
+			}
+			_ => format!("\t\tvar value = {settled}(task);\n{set}"),
+		};
+		let _ = write!(
+			self.natives,
+			"\t/// Sets the output of `task`, which a future of a value C# implements ended with, in `slot`.\n\tinternal static void {name}(IntPtr slot_, Task task)\n\t{{\n\t\tvar slot = (void*)slot_;\n{body}\t}}\n\n"
+		);
+		name
+	}
+
+	/// Statements calling the setter `sig` with the slot `slot` and the C# value `e` of `ty`,
+	/// as a call passes a parameter taken by value, each indented for a method's body.
+	fn setter(&mut self, sig: &abi::Sig, ty: &Type, e: &str) -> String {
+		self.declare(sig);
+		let mut args = vec![Arg {
+			exprs: vec!["slot".to_string()],
+			..Arg::default()
+		}];
+		let mut arena = false;
+		if let Some((_, c)) = sig.params.get(1).filter(|_| *ty != Type::Unit) {
+			self.c_struct(c);
+			// A task's value is of the type a call returns, `Bytes` for bytes, which the arena
+			// holds for the call, as a property's `value` is, taking no view of it.
+			let (arg, needs) = match ty.base() {
+				Type::Slice | Type::Vec | Type::Bytes => {
+					let mut arg = Arg::default();
+					arg.exprs.push(self.lower(ty.base(), e));
+					(arg, true)
+				}
+				_ => self.arg(ty, c, e, 0),
+			};
+			arena = needs;
+			args.push(arg);
+		}
+		let mut exprs: Vec<String> = args.iter().flat_map(|a| a.exprs.clone()).collect();
+		// A failed check aborts, naming the setter.
+		if sig.status().is_some() {
+			exprs.push("null".to_string());
+		}
+		let mut inner = vec![format!("{}({});", sig.name, exprs.join(", "))];
+		if arena {
+			inner.push("a_.Ran = true;".to_string());
+		}
+		let gives = args.iter().flat_map(|a| a.gives.iter());
+		let mut code = gives.chain(&inner).map(|l| format!("\t\t{l}\n")).collect::<String>();
+		for arg in args.iter().rev() {
+			for (open, close) in arg.opens.iter().rev() {
+				code = format!("\t\t{open}{code}{close}");
+			}
+		}
+		if arena {
+			code = format!(
+				"\t\tvar a_ = new global::Rust2.Std.Ffi.Arena();\n\t\ttry\n\t\t{{\n{code}\t\t}}\n\t\tfinally\n\t\t{{\n\t\t\ta_.Dispose();\n\t\t}}\n"
+			);
+		}
+		let mut body = String::new();
+		for line in args.iter().flat_map(|a| a.checks.iter()) {
+			let _ = writeln!(body, "\t\t{line}");
+		}
+		body.push_str(&code);
+		for line in args.iter().flat_map(|a| a.after.iter()) {
+			let _ = writeln!(body, "\t\t{line}");
+		}
+		body
 	}
 
 	/// `function`'s C# member, named `name`, a member of `owner` if it has one.
