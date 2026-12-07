@@ -709,12 +709,8 @@ fn order_crates(api: &Api) -> Result<Vec<String>, Cycle> {
 	for (home, on, span, ty) in uses {
 		let Some(home) = index(&home.krate) else { continue };
 		crate::ir::each(ty, &mut |named| {
-			let krate = match named {
-				Type::Record(i) => &api.records[*i].home.krate,
-				Type::Enum(i) => &api.enums[*i].home.krate,
-				Type::Object(i) => &api.objects[*i].home.krate,
-				Type::Callback(i, _) => &api.callbacks[*i].home.krate,
-				_ => return,
+			let Some(krate) = api.type_home(named).map(|h| &h.krate) else {
+				return;
 			};
 			if let Some(named) = index(krate).filter(|&named| named != home) {
 				before[home].entry(named).or_insert((on, span));

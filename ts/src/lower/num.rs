@@ -43,6 +43,26 @@ impl Int {
 		Some(Self { bits, signed, pointer })
 	}
 
+	/// The integer type named by its Rust primitive spelling (`u8`, `usize`, `i32`, ...).
+	pub(crate) fn named(name: &str) -> Option<Self> {
+		let (signed, bits, pointer) = match name {
+			"u8" => (false, 8, false),
+			"u16" => (false, 16, false),
+			"u32" => (false, 32, false),
+			"u64" => (false, 64, false),
+			"u128" => (false, 128, false),
+			"usize" => (false, 32, true),
+			"i8" => (true, 8, false),
+			"i16" => (true, 16, false),
+			"i32" => (true, 32, false),
+			"i64" => (true, 64, false),
+			"i128" => (true, 128, false),
+			"isize" => (true, 32, true),
+			_ => return None,
+		};
+		Some(Self { bits, signed, pointer })
+	}
+
 	/// Whether values past 2^53 are runtime objects rather than numbers.
 	pub(crate) fn big(self) -> bool {
 		self.bits > 32

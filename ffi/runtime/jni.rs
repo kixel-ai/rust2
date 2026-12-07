@@ -981,14 +981,23 @@ pub fn slots(env: *mut JNIEnv, slots: jlongArray, values: &[i64]) {
 	unsafe { ((**env).v1_2.SetLongArrayRegion)(env, slots, 0, values.len() as jsize, values.as_ptr()) }
 }
 
-/// Kotlin's `__Handle` a close drops the value of in one crossing, or null for a close that
-/// frees nothing: a global reference for a value that is not `Send`, whose drop commits on
-/// its home. Once the drop commits, dropping this frees the native handle with `free`,
-/// however the drop then ends, as a `Drop` that unwinds would skip a free after it.
+/// Which Kotlin `__Handle` reference [`Closing`] holds, if any.
+enum ClosingHandle {
+	/// A close that frees nothing.
+	Empty,
+	/// A local reference on `env`, valid for this thread's close alone.
+	Local { env: *mut JNIEnv, handle: jobject },
+	/// A global reference created on `env`, valid from any thread (such as a home) and
+	/// deleted when [`Closing`] drops.
+	Global { env: *mut JNIEnv, handle: jobject },
+}
+
+/// Kotlin's `__Handle` a close drops the value of in one crossing, or [`ClosingHandle::Empty`]
+/// for a close that frees nothing: a global reference for a value that is not `Send`, whose
+/// drop commits on its home. Once the drop commits, dropping this frees the native handle with
+/// `free`, however the drop then ends, as a `Drop` that unwinds would skip a free after it.
 pub struct Closing<F: FnOnce()> {
-	env: *mut JNIEnv,
-	handle: jobject,
-	global: bool,
+	handle: ClosingHandle,
 	committed: AtomicBool,
 	free: Option<F>,
 }
@@ -998,10 +1007,12 @@ static STATE: OnceLock<usize> = OnceLock::new();
 impl<F: FnOnce()> Closing<F> {
 	/// Of a value whose drop commits on this thread.
 	pub fn here(env: *mut JNIEnv, handle: jobject, free: F) -> Self {
+		let handle = match handle.is_null() {
+			true => ClosingHandle::Empty,
+			false => ClosingHandle::Local { env, handle },
+		};
 		Self {
-			env,
 			handle,
-			global: false,
 			committed: AtomicBool::new(false),
 			free: Some(free),
 		}
@@ -1010,13 +1021,14 @@ impl<F: FnOnce()> Closing<F> {
 	/// Of a value that is not `Send`, whose drop may commit on its home.
 	pub fn anywhere(env: *mut JNIEnv, handle: jobject, free: F) -> Self {
 		let handle = match handle.is_null() {
-			true => handle,
-			false => global(env, handle).cast(),
+			true => ClosingHandle::Empty,
+			false => ClosingHandle::Global {
+				env,
+				handle: global(env, handle).cast(),
+			},
 		};
 		Self {
-			env,
 			handle,
-			global: true,
 			committed: AtomicBool::new(false),
 			free: Some(free),
 		}
@@ -1024,9 +1036,11 @@ impl<F: FnOnce()> Closing<F> {
 
 	/// What a drop's commit calls, with what, or nothing for a close that frees nothing.
 	pub fn signal(&self) -> (Option<unsafe extern "C" fn(*mut c_void)>, *mut c_void) {
-		match self.handle.is_null() {
-			true => (None, std::ptr::null_mut()),
-			false => (Some(Self::committed), std::ptr::from_ref(self).cast_mut().cast()),
+		match self.handle {
+			ClosingHandle::Empty => (None, std::ptr::null_mut()),
+			ClosingHandle::Local { .. } | ClosingHandle::Global { .. } => {
+				(Some(Self::committed), std::ptr::from_ref(self).cast_mut().cast())
+			}
 		}
 	}
 
@@ -1038,11 +1052,11 @@ impl<F: FnOnce()> Closing<F> {
 	unsafe extern "C" fn committed(data: *mut c_void) {
 		// SAFETY: the caller's contract.
 		let closing = unsafe { &*data.cast::<Self>() };
-		let env = match closing.global {
-			true => env(),
-			false => closing.env,
+		let (env, handle) = match closing.handle {
+			ClosingHandle::Local { env, handle } => (env, handle),
+			ClosingHandle::Global { handle, .. } => (env(), handle),
+			ClosingHandle::Empty => unreachable!("signal returns None for Empty"),
 		};
-		let handle = closing.handle;
 		let id = *STATE.get_or_init(|| {
 			// SAFETY: `env` is this thread's, and `handle` a live `__Handle`.
 			unsafe {
@@ -1069,9 +1083,9 @@ pub fn close_drain(env: *mut JNIEnv, raw: jlong) -> jboolean {
 
 impl<F: FnOnce()> Drop for Closing<F> {
 	fn drop(&mut self) {
-		if self.global && !self.handle.is_null() {
+		if let ClosingHandle::Global { env, handle } = self.handle {
 			// SAFETY: `anywhere` made it on this thread, and it is deleted once.
-			unsafe { ((**self.env).v1_2.DeleteGlobalRef)(self.env, self.handle) };
+			unsafe { ((**env).v1_2.DeleteGlobalRef)(env, handle) };
 		}
 		if self.committed.load(Ordering::Acquire)
 			&& let Some(free) = self.free.take()

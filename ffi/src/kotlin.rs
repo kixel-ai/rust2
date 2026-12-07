@@ -483,10 +483,7 @@ const TAKEN: &[&str] = &[
 /// Whether the runtime takes the top-level Kotlin name `name`: one of [`TAKEN`], or a
 /// tuple's class, `Tuple<N>`.
 fn taken(name: &str) -> bool {
-	let tuple = name
-		.strip_prefix("Tuple")
-		.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
-	tuple || TAKEN.contains(&name)
+	abi::is_tuple_name(name) || TAKEN.contains(&name)
 }
 
 /// How a function returns a record directly: in an `Option` or not, the slots `a` its
@@ -864,7 +861,7 @@ impl<'a> Gen<'a> {
 				format!("{e}.let {{ {l} -> {w}.i32({l}.size); for ({v} in {l}) {{ {item} }} }}")
 			}
 			Type::Option(inner) => match inner.base() {
-				Type::Object(_) if moves && moved(abi, inner) => format!("{w}.moved({e}?.handle)"),
+				Type::Object(_) if moves && abi.moves(inner) => format!("{w}.moved({e}?.handle)"),
 				Type::Object(_) => format!("{w}.handle({e}?.handle)"),
 				base if Abi::is_buf(base) => self.encode(base, w, e, moves),
 				// None is a length of -1.
@@ -887,7 +884,7 @@ impl<'a> Gen<'a> {
 				true => format!("{w}.i32({e}.value)"),
 				false => format!("w_{}({w}, {e})", abi.enumeration(*i)),
 			},
-			Type::Object(_) if moves && moved(abi, ty) => format!("{w}.moved({e}.handle)"),
+			Type::Object(_) if moves && abi.moves(ty) => format!("{w}.moved({e}.handle)"),
 			Type::Object(_) => format!("{w}.handle({e}.handle)"),
 			Type::Range(_) | Type::Bound(_) | Type::Bounds(_) => format!("w_{}({w}, {e})", abi.range(ty)),
 			Type::Tuple(elements) => {
@@ -1107,7 +1104,7 @@ impl<'a> Gen<'a> {
 					false => format!("{e}.handle.hold {{ {h} ->"),
 				});
 				// Taken by value, the value moves out, leaving the handle only to free.
-				if moved(abi, ty) {
+				if abi.moves(ty) {
 					arg.after.push(match option {
 						true => format!("{e}?.handle?.abandon()"),
 						false => format!("{e}.handle.abandon()"),
@@ -1262,7 +1259,7 @@ impl<'a> Gen<'a> {
 				let w = self.fresh("w");
 				// Taken by value, each object in a list moves out, as one passed alone does: the
 				// writer closes those it encoded, as a callback may change the list meanwhile.
-				let moves = moved(abi, ty);
+				let moves = abi.moves(ty);
 				if moves {
 					arg.after.push(format!("{w}.abandon()"));
 				}
@@ -3012,12 +3009,7 @@ impl<'a> Gen<'a> {
 	/// What a link in KDoc names for `target`, if Kotlin has it.
 	fn link(&self, target: doc::Target<'_>) -> Option<String> {
 		let abi = self.abi;
-		let owner = |owner: doc::Owner| match owner {
-			doc::Owner::Record(i) => self.class(&abi.record(i)),
-			doc::Owner::Enum(i) => self.class(&abi.enumeration(i)),
-			doc::Owner::Object(i) => self.class(&abi.object(i)),
-			doc::Owner::Callback(i) => self.class(&abi.callback(i)),
-		};
+		let owner = |owner: doc::Owner| self.class(&abi.owner_c_name(owner));
 		Some(match target {
 			doc::Target::Record(i) => owner(doc::Owner::Record(i)),
 			doc::Target::Enum(i) => owner(doc::Owner::Enum(i)),
@@ -4501,17 +4493,6 @@ fn bytes(ty: &Type) -> bool {
 	match ty {
 		Type::Slice | Type::Vec | Type::Bytes => true,
 		Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => bytes(inner),
-		_ => false,
-	}
-}
-
-/// Whether passing `ty` moves an object's value out: by value, boxed, or in an `Option`,
-/// a list, or a tuple, unless `Copy`, and never through a reference.
-fn moved(abi: &Abi<'_>, ty: &Type) -> bool {
-	match ty {
-		Type::Object(i) => !abi.api.objects[*i].copy,
-		Type::Option(inner) | Type::Box(inner) | Type::List(_, inner) => moved(abi, inner),
-		Type::Tuple(elements) => elements.iter().any(|ty| moved(abi, ty)),
 		_ => false,
 	}
 }
