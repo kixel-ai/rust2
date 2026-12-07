@@ -7,12 +7,15 @@ import * as Leaf from "./errors.Leaf.ts";
 
 export function fmt$fmt_Debug(self: Failure, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "Short") {
-		return rs.fmtDebugFields(f, "Short", [(f: rs.Formatter) => rs.u8Debug(self._0, f)]);
+		const _6: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self._0, f);
+		return rs.fmtDebugFields(f, "Short", [_6]);
 	}
 	if (self.tag === "Wrapped") {
-		return rs.fmtDebugFields(f, "Wrapped", [(f: rs.Formatter) => Leaf.fmt$fmt_Debug(self._0, f)]);
+		const _10: rs.Fmt = (f: rs.Formatter) => Leaf.fmt$fmt_Debug(self._0, f);
+		return rs.fmtDebugFields(f, "Wrapped", [_10]);
 	}
-	return rs.fmtDebugFields(f, "Parse", [(f: rs.Formatter) => rs.fmtParseIntErrorDebug(self._0, f)]);
+	const _14: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDebug(self._0, f);
+	return rs.fmtDebugFields(f, "Parse", [_14]);
 }
 
 /** An error whose source is the crate's, std's, or none. */
@@ -24,7 +27,8 @@ export type Failure =
 export function fmt$fmt_Display(self: Failure, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "Short") {
 		const arg = self._0;
-		return rs.fmtWriteFmt(f, ["short by ", (f: rs.Formatter) => rs.u8Display(arg, f)]);
+		const args3 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
+		return rs.fmtWriteFmt(f, ["short by ", args3[0]]);
 	}
 	if (self.tag === "Wrapped") {
 		return rs.fmtWriteStr(f, "wrapped");

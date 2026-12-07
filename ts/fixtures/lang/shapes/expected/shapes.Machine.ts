@@ -15,7 +15,8 @@ export function step(self: Machine): void {
 	let _3!: Shape.Shape;
 	self.steps = rs.u8Add(self.steps, 1);
 	if (self.state.tag === "Dot") {
-		_3 = { tag: "Line", _0: copy$shapes_Point(Point.new(1, 2)), _1: copy$shapes_Point(Point.new(3, 4)) } as Shape.Shape;
+		const _5: Point.Point = copy$shapes_Point(Point.new(1, 2));
+		_3 = { tag: "Line", _0: _5, _1: copy$shapes_Point(Point.new(3, 4)) } as Shape.Shape;
 	} else if (self.state.tag === "Line") {
 		_3 = { tag: "Rect", corner: copy$shapes_Point(copy$shapes_Point(self.state._0)), width: 5, height: 6 } as Shape.Shape;
 	} else {
@@ -26,11 +27,13 @@ export function step(self: Machine): void {
 
 /** Reads the state, which a shared borrow can't change. */
 export function peek(self: Machine): rs.u8 {
-	return self.steps ^ (rs.u64Low(Shape.area$shapes_Area(self.state)) & 0xff);
+	const _2: rs.u8 = self.steps;
+	return _2 ^ (rs.u64Low(Shape.area$shapes_Area(self.state)) & 0xff);
 }
 
 export function log(self: Machine, v: rs.u8): rs.u8 {
-	self.steps = rs.u8WrappingAdd(self.steps, v);
+	const _4: rs.u8 = self.steps;
+	self.steps = rs.u8WrappingAdd(_4, v);
 	return self.steps;
 }
 
@@ -44,10 +47,12 @@ export function run(self: Machine, n: rs.u8): rs.u8 {
 	}
 	if (self.state.tag === "Line") {
 		const seen: rs.u8 = peek(self);
-		return (self.state._1.y & 0xff) ^ seen;
+		const _16: rs.u8 = self.state._1.y & 0xff;
+		return _16 ^ seen;
 	}
 	const width: rs.u16 = self.state.width;
-	const logged: rs.u8 = log(self, self.state.height & 0xff);
+	const _20: rs.u8 = self.state.height & 0xff;
+	const logged: rs.u8 = log(self, _20);
 	step(self);
 	if (self.state.tag === "Rect") {
 		return 30;

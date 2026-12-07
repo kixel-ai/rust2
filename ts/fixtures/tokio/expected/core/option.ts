@@ -54,25 +54,28 @@ export function map$1yjmt5m(self: rs.u8 | undefined, f: (a0: rs.u8) => rs.u8): r
 	return f(self);
 }
 
-export function map$1e5jqg6(self: rs.MpscSender<Item.Item> | undefined, _: (a0: rs.MpscSender<Item.Item>) => mpsc_Tx.Tx): mpsc_Tx.Tx | undefined {
+export function map$0aitmnm(self: rs.MpscSender<Item.Item> | undefined, _: (a0: rs.MpscSender<Item.Item>) => mpsc_Tx.Tx): mpsc_Tx.Tx | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return { tag: "Bounded", _0: self } as mpsc_Tx.Tx;
+	const x: rs.MpscSender<Item.Item> = self;
+	return { tag: "Bounded", _0: x } as mpsc_Tx.Tx;
 }
 
-export function map$0m0dsn3(self: rs.MpscSender<Item.Item> | undefined, _: (a0: rs.MpscSender<Item.Item>) => mpsc_Tx.Tx): mpsc_Tx.Tx | undefined {
+export function map$1hro7r5(self: rs.MpscSender<Item.Item> | undefined, _: (a0: rs.MpscSender<Item.Item>) => mpsc_Tx.Tx): mpsc_Tx.Tx | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return { tag: "Unbounded", _0: self } as mpsc_Tx.Tx;
+	const x: rs.MpscSender<Item.Item> = self;
+	return { tag: "Unbounded", _0: x } as mpsc_Tx.Tx;
 }
 
-export function andThen$107o7a3(self: rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>> | undefined, f: (a0: rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>>) => rs.WatchReceiver<Item.Item> | undefined): rs.WatchReceiver<Item.Item> | undefined {
+export function andThen$0aihctc(self: rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>> | undefined, f: (a0: rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>>) => rs.WatchReceiver<Item.Item> | undefined): rs.WatchReceiver<Item.Item> | undefined {
 	if (self === undefined) {
 		return undefined;
 	}
-	return f(self);
+	const x: rs.Arc<rs.RefCell<rs.WatchReceiver<Item.Item> | undefined>> = self;
+	return f(x);
 }
 
 export function clone$0s9vmo9(self: rs.WatchReceiver<Item.Item> | undefined): rs.WatchReceiver<Item.Item> | undefined {

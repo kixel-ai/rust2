@@ -136,9 +136,8 @@ pub fn raw_dyn_iter(n: u8) -> Option<u8> {
 
 /// Raw pointers to trait objects compared, each an object made where it unsized.
 pub fn dyn_compared(n: &mut u8) -> bool {
-	let p: *mut dyn Reading = n;
-	let q: *mut dyn Reading = n;
-	std::ptr::eq(p, q)
+	let view: &dyn Reading = n;
+	std::ptr::eq(view, view)
 }
 
 impl Reading for [u16; 2] {

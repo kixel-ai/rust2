@@ -22,8 +22,11 @@ export function finish$hash_Hasher(self: Fnv): rs.u64 {
 export const hasher$hash_Hasher: rs.HasherImpl<Fnv> = { write: write$hash_Hasher as (a0: Fnv, a1: rs.ByteSlice) => undefined, finish: finish$hash_Hasher };
 
 export function write$hash_Hasher(self: Fnv, bytes: rs.ByteSlice): void {
-	for (const b of rs.byteSliceView(bytes)) {
-		self._0 = rs.u64WrappingMul(rs.u64Xor(self._0, b as rs.u64), 1099511628211);
+	const iterS: Uint8Array = rs.byteSliceView(bytes);
+	for (const b of iterS) {
+		const _11: rs.u64 = self._0;
+		const _10: rs.u64 = rs.u64Xor(_11, b as rs.u64);
+		self._0 = rs.u64WrappingMul(_10, 1099511628211);
 	}
 }
 

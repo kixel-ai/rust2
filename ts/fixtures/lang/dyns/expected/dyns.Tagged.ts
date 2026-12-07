@@ -17,9 +17,11 @@ export class Tagged {
 }
 
 export function drop$ops_Drop(self: Tagged): void {
-	rs.localKeyWithBorrowMut(DROPS, (d: rs.ByteVec): undefined => {
-		rs.byteVecPush(d, self._0);
-	});
+	const _4: (a0: rs.ByteVec) => undefined = (d: rs.ByteVec): undefined => {
+		const _32: rs.u8 = self._0;
+		rs.byteVecPush(d, _32);
+	};
+	rs.localKeyWithBorrowMut(DROPS, _4);
 }
 
 //# sourceMappingURL=dyns.Tagged.ts.map

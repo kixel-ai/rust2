@@ -16,44 +16,55 @@ export class Batch<S, Item> {
 }
 
 export function take$array1_Option_u8(self: Batch<Array<rs.u8 | undefined>, rs.u8 | undefined>): rs.u8 | undefined | rs.None {
-	const _2: rs.u8 | undefined | rs.None = Drained.next$array1_Option_u8(self.drain);
+	const _3: rs.u8 | undefined | rs.None = Drained.next$array1_Option_u8(self.drain);
+	const _2: rs.u8 | undefined | rs.None = _3;
 	if (_2 !== rs.None) {
-		self.taken = rs.u8WrappingAdd(self.taken, 1);
+		const _8: rs.u8 = self.taken;
+		self.taken = rs.u8WrappingAdd(_8, 1);
 		return _2;
 	}
 	return rs.None;
 }
 
 export function take$array2_u16(self: Batch<rs.u16[], rs.u16>): rs.u16 | undefined {
-	const _2: rs.u16 | undefined = Drained.next$array2_u16(self.drain);
+	const _3: rs.u16 | undefined = Drained.next$array2_u16(self.drain);
+	const _2: rs.u16 | undefined = _3;
 	if (_2 !== undefined) {
-		self.taken = rs.u8WrappingAdd(self.taken, 1);
+		const _8: rs.u8 = self.taken;
+		self.taken = rs.u8WrappingAdd(_8, 1);
 		return _2;
 	}
 	return undefined;
 }
 
 export function take$array3_unit(self: Batch<undefined[], undefined>): undefined | rs.None {
-	if (Drained.next$array3_unit(self.drain) !== rs.None) {
-		self.taken = rs.u8WrappingAdd(self.taken, 1);
+	const _3: undefined | rs.None = Drained.next$array3_unit(self.drain);
+	const _2: undefined | rs.None = _3;
+	if (_2 !== rs.None) {
+		const _8: rs.u8 = self.taken;
+		self.taken = rs.u8WrappingAdd(_8, 1);
 		return undefined;
 	}
 	return rs.None;
 }
 
 export function take$array4_u8(self: Batch<Uint8Array, rs.u8>): rs.u8 | undefined {
-	const _2: rs.u8 | undefined = Drained.next$array4_u8(self.drain);
+	const _3: rs.u8 | undefined = Drained.next$array4_u8(self.drain);
+	const _2: rs.u8 | undefined = _3;
 	if (_2 !== undefined) {
-		self.taken = rs.u8WrappingAdd(self.taken, 1);
+		const _8: rs.u8 = self.taken;
+		self.taken = rs.u8WrappingAdd(_8, 1);
 		return _2;
 	}
 	return undefined;
 }
 
 export function take$generics_Flags(self: Batch<Flags.Flags, boolean>): boolean | undefined {
-	const _2: boolean | undefined = Drained.next$generics_Flags(self.drain);
+	const _3: boolean | undefined = Drained.next$generics_Flags(self.drain);
+	const _2: boolean | undefined = _3;
 	if (_2 !== undefined) {
-		self.taken = rs.u8WrappingAdd(self.taken, 1);
+		const _8: rs.u8 = self.taken;
+		self.taken = rs.u8WrappingAdd(_8, 1);
 		return _2;
 	}
 	return undefined;

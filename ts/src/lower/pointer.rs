@@ -1,39 +1,4 @@
-//! Raw pointers, `NonNull`, `MaybeUninit`, and `ManuallyDrop`.
-//!
-//! A raw pointer is what a `&mut` to its pointee is where JS keeps the pointee where Rust
-//! does: the object, a tuple's or the crate's own struct's, or the `rs.Slice` of a
-//! `[T; N]`'s elements, an `rs.ByteSlice` of bytes, which may be part of a larger array or
-//! a slice.
-//! To anything else it is an `rs.Place` of the place holding the value, as a `&mut` to a
-//! value JS copies is, which a `Vec` or an `Arc` also is here: its JS object is what it
-//! owns, not where Rust keeps it. Null is `rs.NULL`, and a dangling pointer `rs.DANGLING`.
-//!
-//! An `rs.Place` into an array, slice, or `Vec` is the `rs.AtIndex` of its element, which
-//! pointer arithmetic moves within the array. A pointer to an element JS keeps as an
-//! object is that object, which knows no array it is in, so arithmetic on one is refused.
-//!
-//! A reference to a value JS copies is the value, not where it is kept, so a pointer made
-//! from one is the place the body shows the reference borrowed, and else a place of its
-//! own: of a shared reference's value, which nothing may write while the pointer lives,
-//! or writing a whole value into the object a `&mut` is in place.
-//!
-//! A pointer to `()`, as std erases one, is an identity that compares as itself: null,
-//! `rs.DANGLING_UNIT`, or a waker's data. One to a place of `()` or from a reference to
-//! one is refused, as an `rs.Place` of it would be an identity of its own each borrow.
-//!
-//! A whole value written through a pointer to an object is copied into that object, so
-//! every pointer to it sees the write. That goes one object deep, as `*r = v` does through
-//! a `&mut`, so a pointer to a part kept as an object is refused wherever the crate may
-//! give that part another object. One to a variable's object is refused wherever the
-//! function may give the variable another after: by assigning it, by writing it whole
-//! through an alias of a borrow of it, or by `mem::replace`, `swap`, or `take` of one. A
-//! value read out is a copy of what the crate writes into in place, so a later write
-//! leaves it be.
-//!
-//! A `MaybeUninit<T>` is a `T`: `undefined` where JS copies a `T` and it holds none yet,
-//! or an object whose parts hold none yet where a pointer to it is the object. A
-//! `ManuallyDrop<T>` is a `T` that nothing drops but its own `drop`. An `UnsafeCell<T>` is
-//! an `rs.Cell`, which is the place a pointer to `T` is, or else holds the object it is.
+//! Raw pointer identity, uninitialized values, and the places behind cells.
 
 use rustc_middle::ty::{self, Ty, TypeVisitableExt};
 use rustc_span::Span;
@@ -42,6 +7,44 @@ use super::body::Body;
 use super::library::{Call, Std, targ};
 use super::{AdtRepr, ObjectKind, Translator};
 use crate::ts::{Expr, Key, Stmt, StmtKind, Type};
+
+pub(crate) const FRESH_COMPARISON: &str =
+	"raw pointer comparison needs two fresh pointers and no intervening effects; bind both references first";
+
+/// A std comparison that needs the original MIR operands.
+pub(crate) enum Comparison<'tcx> {
+	Eq(Ty<'tcx>),
+	AddrEq(Ty<'tcx>, Ty<'tcx>),
+	Ne(Ty<'tcx>),
+}
+
+impl<'tcx> Comparison<'tcx> {
+	pub(crate) fn of(tcx: ty::TyCtxt<'tcx>, call: &Call<'tcx>) -> Option<Self> {
+		if !super::library::is_std(tcx, call.def_id) {
+			return None;
+		}
+		let (owner, name) = super::library::key(tcx, call.def_id)?;
+		Some(match (owner.as_str(), name.as_str()) {
+			("ptr", "eq") => Self::Eq(targ(call.args, 0)),
+			("ptr", "addr_eq") => Self::AddrEq(targ(call.args, 0), targ(call.args, 1)),
+			("PartialEq", "eq") => Self::Eq(raw_pointee(tcx, call.args.types().next()?)?),
+			("PartialEq", "ne") => Self::Ne(raw_pointee(tcx, call.args.types().next()?)?),
+			_ => return None,
+		})
+	}
+
+	pub(crate) fn lower(self, b: &mut Body<'_, '_, 'tcx>, x: Expr, y: Expr, span: Span) -> Expr {
+		match self {
+			Self::Eq(ty) => compare(b, x, y, ty, span),
+			Self::Ne(ty) => compare(b, x, y, ty, span).not(),
+			Self::AddrEq(a, c) if a == c => compare(b, x, y, a, span),
+			Self::AddrEq(a, c) => b.err(
+				span,
+				format!("comparing the addresses of pointers to `{a}` and to `{c}`, which JS keeps apart"),
+			),
+		}
+	}
+}
 
 /// What a type that [keeps cells](Translator::keeps_cells) holds.
 pub(crate) enum KeptCells<'tcx> {
@@ -111,8 +114,7 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 	}
 
 	/// Why pointers to `ty` that are not null can't compare, if they can't: Rust leaves
-	/// where a value of no bytes is unspecified, but a pointer to `()` is an identity. Notes
-	/// the comparison of objects, for [`Self::taken`].
+	/// where a value of no bytes is unspecified, but a pointer to `()` can carry an identity.
 	pub(crate) fn incomparable(&mut self, ty: Ty<'tcx>) -> Option<String> {
 		if self.identity_pointee(ty) {
 			return None;
@@ -138,10 +140,7 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 					"comparing pointers to `{ty}`, an array of one JS may make of its own for a value, as `array::from_ref` does"
 				))
 			}
-			Pointee::Object | Pointee::Array => {
-				self.compare(ty);
-				None
-			}
+			Pointee::Object | Pointee::Array => None,
 			Pointee::Place => Some(format!(
 				"comparing pointers to `{ty}`, each a place JS makes of its own"
 			)),
@@ -346,7 +345,7 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 							.collect();
 						self.construct(info.sym, &ctor, &fields, values)
 					}
-					AdtRepr::Slots(_) => Expr::Object(Vec::new()),
+					AdtRepr::Refused => Expr::Object(Vec::new()),
 					_ => unreachable!("only a struct or union is an object a pointer points at"),
 				}
 			}
@@ -384,94 +383,6 @@ pub(crate) fn from_reference<'tcx>(
 	}
 }
 
-/// What the value std's `def_id` returns points at, if it is a raw pointer, `NonNull`,
-/// `MaybeUninit`, `ManuallyDrop`, `UnsafeCell`, or `Box` function that runs none of the
-/// crate's code and keeps what it is given nowhere but in what it returns.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Derives {
-	/// Where its first argument points, as a whole.
-	Same,
-	/// Anywhere its arguments reach, if anywhere.
-	Other,
-	/// Wherever what it reads where its first argument points does.
-	Loaded,
-}
-
-/// How std's `def_id` derives what it returns, if [`Derives`] describes it.
-pub(crate) fn derives(tcx: ty::TyCtxt<'_>, def_id: rustc_hir::def_id::DefId) -> Option<Derives> {
-	if !super::library::is_std(tcx, def_id) {
-		return None;
-	}
-	let (owner, name) = super::library::key(tcx, def_id)?;
-	match (owner.as_str(), name.as_str()) {
-		("ptr", "cast" | "cast_const" | "cast_mut" | "as_ref" | "as_mut")
-		| ("NonNull", "new" | "new_unchecked" | "as_ptr" | "as_ref" | "as_mut" | "cast" | "cast_const" | "cast_mut")
-		| ("MaybeUninit", "as_ptr" | "as_mut_ptr" | "assume_init_ref" | "assume_init_mut" | "write")
-		| ("Box", "into_raw" | "leak" | "from_raw" | "write") => Some(Derives::Same),
-		(
-			"ptr",
-			"null" | "null_mut" | "dangling" | "dangling_mut" | "is_null" | "eq" | "add" | "sub" | "offset"
-			| "wrapping_add" | "wrapping_sub" | "wrapping_offset" | "write" | "write_unaligned" | "write_volatile",
-		)
-		| ("NonNull", "dangling" | "add" | "sub" | "offset" | "write")
-		| ("MaybeUninit", "new" | "uninit" | "assume_init")
-		| ("ManuallyDrop", "new" | "into_inner")
-		| (
-			"UnsafeCell",
-			"new" | "get" | "raw_get" | "get_mut" | "as_ref_unchecked" | "as_mut_unchecked" | "into_inner",
-		)
-		| ("Cell", "as_ptr" | "get_mut")
-		| ("Box", "new") => Some(Derives::Other),
-		("ptr", "read" | "read_unaligned" | "read_volatile")
-		| ("NonNull", "read")
-		| ("MaybeUninit", "assume_init_read")
-		| ("ManuallyDrop", "take") => Some(Derives::Loaded),
-		_ => None,
-	}
-}
-
-/// Whether std's `def_id`, which [`derives`] describes, keeps its second argument where its
-/// first points.
-pub(crate) fn stores(tcx: ty::TyCtxt<'_>, def_id: rustc_hir::def_id::DefId) -> bool {
-	matches!(
-		super::library::key(tcx, def_id),
-		Some((owner, name)) if matches!(owner.as_str(), "ptr" | "NonNull" | "MaybeUninit" | "Box")
-			&& matches!(name.as_str(), "write" | "write_unaligned" | "write_volatile")
-	)
-}
-
-/// Whether std's `def_id` returns memory nothing points into yet.
-pub(crate) fn allocates(tcx: ty::TyCtxt<'_>, def_id: rustc_hir::def_id::DefId) -> bool {
-	super::library::is_std(tcx, def_id)
-		&& matches!(
-			super::library::key(tcx, def_id),
-			Some((owner, name)) if matches!(
-				(owner.as_str(), name.as_str()),
-				("alloc", "alloc" | "alloc_zeroed") | ("Box", "new" | "new_uninit" | "new_zeroed")
-			)
-		)
-}
-
-/// Which of std's `def_id`'s arguments are `&mut`s whose lowering may give what they
-/// borrow another value, rather than writing into it, where one is an alias of a borrowed
-/// place: the place is assigned again, as `mem::replace`, `clone_from`, and `clone_into`
-/// assign it, and a whole write of what `slice::from_mut`, `array::from_mut`,
-/// `Cell::from_mut`, or `UnsafeCell::from_mut` makes does. `mem::replace`'s value is no
-/// such one.
-pub(crate) fn rebinds(tcx: ty::TyCtxt<'_>, def_id: rustc_hir::def_id::DefId) -> &'static [usize] {
-	match super::library::key(tcx, def_id) {
-		Some((owner, name)) => match (owner.as_str(), name.as_str()) {
-			("mem", "replace" | "take")
-			| ("Clone", "clone_from")
-			| ("raw" | "array" | "Cell" | "UnsafeCell", "from_mut") => &[0],
-			("ToOwned", "clone_into") => &[1],
-			("mem", "swap") => &[0, 1],
-			_ => &[],
-		},
-		_ => &[],
-	}
-}
-
 /// Whether std's `def_id` is one this module maps that lends a place: it makes the
 /// `rs.Place` of the `&mut` it returns.
 pub(crate) fn lends(tcx: ty::TyCtxt<'_>, def_id: rustc_hir::def_id::DefId) -> bool {
@@ -487,40 +398,6 @@ pub(crate) fn lends(tcx: ty::TyCtxt<'_>, def_id: rustc_hir::def_id::DefId) -> bo
 				| ("Box", "leak")
 		)
 	)
-}
-
-/// Whether std's `def_id` with `args` is one that only makes a pointer or points one
-/// elsewhere, reads through it, or drops what it points at, as this module maps them, or
-/// an atomic's, which holds a pointer as a value, so it gives no part another object.
-pub(crate) fn keeps<'tcx>(
-	tcx: ty::TyCtxt<'tcx>,
-	def_id: rustc_hir::def_id::DefId,
-	args: ty::GenericArgs<'tcx>,
-) -> bool {
-	let keeps = matches!(
-		super::library::key(tcx, def_id),
-		Some((owner, name)) if matches!(
-			(owner.as_str(), name.as_str()),
-			(
-				"MaybeUninit",
-				"new" | "uninit" | "as_ptr" | "as_mut_ptr" | "assume_init" | "assume_init_ref" | "assume_init_mut"
-					| "assume_init_read" | "assume_init_drop"
-			) | (
-				"NonNull",
-				"new" | "new_unchecked" | "dangling" | "as_ptr" | "as_ref" | "as_mut" | "cast" | "cast_const" | "cast_mut"
-			) | (
-				"ptr",
-				"null" | "null_mut" | "dangling" | "dangling_mut" | "is_null" | "as_ref" | "as_mut" | "cast" | "cast_const"
-					| "cast_mut" | "eq" | "read" | "read_unaligned" | "read_volatile" | "drop_in_place"
-			) | ("Box", "into_raw" | "leak" | "from_raw")
-				| ("ManuallyDrop", "new" | "into_inner" | "drop" | "take")
-				| (
-					"UnsafeCell",
-					"new" | "get" | "raw_get" | "get_mut" | "as_ref_unchecked" | "as_mut_unchecked" | "into_inner"
-				) | ("Cell", "as_ptr" | "get_mut")
-		) || owner == "Atomic" && super::library::is_std(tcx, def_id)
-	);
-	keeps || from_reference(tcx, def_id, args)
 }
 
 /// Whether std's `def_id` of `args` is one a mapping takes the `rs.Place` a `&mut` is for,
@@ -565,6 +442,68 @@ pub(crate) fn pointees<'tcx>(
 		.collect()
 }
 
+/// Why a standard library operation that uses raw memory is refused.
+pub(crate) fn refusal(owner: &str, name: &str) -> Option<String> {
+	let why = match (owner, name) {
+		(
+			"ptr" | "NonNull",
+			"add"
+			| "sub"
+			| "offset"
+			| "wrapping_add"
+			| "wrapping_sub"
+			| "wrapping_offset"
+			| "byte_add"
+			| "byte_sub"
+			| "byte_offset"
+			| "wrapping_byte_add"
+			| "wrapping_byte_sub"
+			| "wrapping_byte_offset"
+			| "offset_from"
+			| "offset_from_unsigned"
+			| "byte_offset_from"
+			| "byte_offset_from_unsigned",
+		) => "raw pointer arithmetic",
+		(
+			"ptr" | "NonNull",
+			"read"
+			| "read_unaligned"
+			| "read_volatile"
+			| "write"
+			| "write_unaligned"
+			| "write_volatile"
+			| "replace"
+			| "swap"
+			| "swap_nonoverlapping"
+			| "copy"
+			| "copy_nonoverlapping"
+			| "copy_to"
+			| "copy_to_nonoverlapping"
+			| "copy_from"
+			| "copy_from_nonoverlapping"
+			| "write_bytes"
+			| "drop_in_place"
+			| "as_ref"
+			| "as_mut"
+			| "as_ref_unchecked"
+			| "as_mut_unchecked"
+			| "as_uninit_ref"
+			| "as_uninit_mut"
+			| "as_uninit_slice"
+			| "as_uninit_slice_mut",
+		)
+		| ("raw" | "slice" | "str", "from_raw_parts" | "from_raw_parts_mut")
+		| ("UnsafeCell", "raw_get")
+		| (
+			"Box" | "Arc" | "Rc" | "Weak" | "Vec" | "String",
+			"from_raw" | "from_raw_in" | "from_raw_parts" | "from_raw_parts_in",
+		)
+		| ("Arc" | "Rc", "increment_strong_count" | "decrement_strong_count") => "raw pointer dereference",
+		_ => return None,
+	};
+	Some(format!("`{owner}::{name}`: {why} is not supported"))
+}
+
 /// A call of std's raw pointer, `NonNull`, `MaybeUninit`, `ManuallyDrop`, `UnsafeCell`, or
 /// `Box` functions that make or take a raw pointer or what one points at: its mapping,
 /// `None` if it has none, or its arguments back if it is no such call.
@@ -577,6 +516,10 @@ pub(crate) fn call<'tcx>(
 	out: &mut Vec<Stmt>,
 ) -> Result<Option<Expr>, Vec<Expr>> {
 	let span = call.span;
+	if Comparison::of(b.t.tcx, call).is_some() {
+		// Calls through a function value or a forwarding impl have no fresh operands here.
+		return Ok(Some(b.err(span, FRESH_COMPARISON)));
+	}
 	let gargs = call.args;
 	let pointee = || targ(gargs, 0);
 	let kind = |b: &Body<'_, '_, 'tcx>, ty: Ty<'tcx>| Some(b.t.pointee(ty));
@@ -587,18 +530,6 @@ pub(crate) fn call<'tcx>(
 		ty::Array(elem, _) => super::slice_items_from(e, *elem),
 		_ => super::library::slice_from(e),
 	};
-	// A reference to the array a pointer points at: the slice the pointer is, or for one a
-	// `MaybeUninit` or `ManuallyDrop` holds, whose reference is the array, as a reborrow of
-	// `*p` makes it: a view of bytes, and else refused.
-	let to_reference = |b: &mut Body<'_, '_, 'tcx>, p: Expr| {
-		let ty = pointee();
-		let inner = b.t.uninit_inner(ty);
-		match inner {
-			_ if inner == ty => p,
-			_ if super::byte_array(inner) => Expr::rs("byteSliceView", vec![p]),
-			_ => b.err(span, uninit_reborrow(ty)),
-		}
-	};
 	// A raw pointer to a slice, from a reference to one, and the slice a read through it
 	// makes, shared if nothing writes through it.
 	let raw_of = |ty: Ty<'tcx>, s: Expr| match ty {
@@ -606,33 +537,11 @@ pub(crate) fn call<'tcx>(
 		_ if slice_of_arrays(ty) => Expr::rs("rawArraySliceOf", vec![s]),
 		_ => Expr::rs("rawSliceOf", vec![s]),
 	};
-	let deref = |ty: Ty<'tcx>, p: Expr, shared: bool| match slice_of_bytes(ty) {
-		true => p.member("derefBytes").call(vec![Expr::lit(shared.to_string())]),
-		false => p.member("deref").call(Vec::new()),
-	};
-	// `Arc::as_ptr` of `arc`, an `Arc` or an `Rc` as `of` says, of a value no trait object
-	// is in: a pointer to a slice or an array it holds, and else the pointer `from_raw` and
-	// the counts take back to it, made of `arc` spilled if `spill`. One to an object finds
-	// it by that object, which each copy of its type then needs of its own, as a
-	// comparison of pointers to it does.
-	let arc_ptr = |b: &mut Body<'_, '_, 'tcx>, arc: Expr, of: &str, spill: bool, out: &mut Vec<Stmt>| {
-		match kind(b, pointee()) {
-			Some(Pointee::Slice) => return raw_of(pointee(), arc.member("value")),
-			Some(Pointee::Array) => return to_pointer(b, arc.member("value")),
-			_ => {}
-		}
-		let arc = match spill {
-			true => b.spill(arc, "arc", out),
-			false => arc,
-		};
-		let p = match kind(b, pointee()) {
-			Some(Pointee::Place) => Expr::rs("arcPlace", vec![arc.clone()]),
-			_ => {
-				b.t.compare(pointee());
-				arc.clone().member("value")
-			}
-		};
-		Expr::rs("arcRaw", vec![arc, p, Expr::Str(of.into())])
+	let arc_ptr = |b: &Body<'_, '_, 'tcx>, arc: Expr| match b.t.pointee(pointee()) {
+		Pointee::Slice => raw_of(pointee(), arc.member("value")),
+		Pointee::Array => to_pointer(b, arc.member("value")),
+		Pointee::Place => Expr::rs("arcPlace", vec![arc]),
+		Pointee::Object => arc.member("value"),
 	};
 	let mut args = args.into_iter();
 	let mut arg = || args.next().expect("an argument");
@@ -640,7 +549,7 @@ pub(crate) fn call<'tcx>(
 		("ptr", "null" | "null_mut") => Expr::Rs("NULL".into()),
 		// A pointer to `()` is an identity, which the `rs.Place` of a place or a reference
 		// is not. A box of one holds nothing, so its pointer is dangling.
-		("MaybeUninit", "as_ptr" | "as_mut_ptr") | ("UnsafeCell", "get" | "raw_get") | ("Cell", "as_ptr")
+		("MaybeUninit", "as_ptr" | "as_mut_ptr") | ("UnsafeCell", "get") | ("Cell", "as_ptr")
 			if b.t.identity_pointee(pointee()) =>
 		{
 			b.err(
@@ -695,13 +604,6 @@ pub(crate) fn call<'tcx>(
 		("ptr" | "NonNull", "len") => arg().member("length"),
 		("ptr" | "NonNull", "is_empty") => arg().member("length").binary("===", Expr::lit("0")),
 		("ptr", "is_null") => arg().binary("===", Expr::Rs("NULL".into())),
-		("NonNull", "as_ref" | "as_mut") if kind(b, pointee()) == Some(Pointee::Slice) => {
-			deref(pointee(), arg(), name == "as_ref")
-		}
-		("NonNull", "as_mut") if array(b, pointee()) => {
-			let p = arg();
-			to_reference(b, p)
-		}
 		// A `&mut` to a `MaybeUninit` of a cell of a value JS copies is the place the cell is
 		// kept in, but one to the cell is the cell.
 		("MaybeUninit", "assume_init_mut")
@@ -725,7 +627,6 @@ pub(crate) fn call<'tcx>(
 		| ("NonNull", "as_ptr" | "new_unchecked" | "cast_const" | "cast_mut")
 		| ("MaybeUninit", "new" | "assume_init" | "assume_init_mut")
 		| ("ManuallyDrop", "new" | "into_inner")
-		| ("NonNull", "as_mut")
 		| ("Clone", "clone")
 			if owner != "Clone" || pointer_self(b, call).is_some() =>
 		{
@@ -763,72 +664,17 @@ pub(crate) fn call<'tcx>(
 				Box::new(p),
 			)
 		}
-		("ptr", "as_ref" | "as_mut") if kind(b, pointee()) == Some(Pointee::Slice) => {
-			let p = b.spill(arg(), "pointer", out);
-			Expr::Cond(
-				Box::new(p.clone().member("ptr").binary("===", Expr::Rs("NULL".into()))),
-				Box::new(Expr::undefined()),
-				Box::new(deref(pointee(), p, name == "as_ref")),
-			)
-		}
-		// `Option<&T>`: a shared reference to a value JS copies is the value.
-		("ptr", "as_ref" | "as_mut") => {
-			let p = b.spill(arg(), "pointer", out);
-			let shared = name == "as_ref" && kind(b, pointee()) == Some(super::pointer::Pointee::Place);
-			let (some, none) = match shared {
-				true => (p.clone().member("v"), b.t.none(pointee())),
-				// The `None` of an `Option` of the reference, which may be `rs.None` where the
-				// reference is the array a `MaybeUninit` holds.
-				false if array(b, pointee()) => {
-					let lent = b.t.sig(call.def_id, gargs).output();
-					let none = match lent.kind() {
-						ty::Adt(_, args) => b.t.none(args.type_at(0)),
-						_ => Expr::undefined(),
-					};
-					(to_reference(b, p.clone()), none)
-				}
-				false => (p.clone(), Expr::undefined()),
-			};
-			Expr::Cond(
-				Box::new(p.binary("===", Expr::Rs("NULL".into()))),
-				Box::new(none),
-				Box::new(some),
-			)
-		}
-		("NonNull", "as_ref") | ("MaybeUninit", "assume_init_ref") => match kind(b, pointee()) {
-			Some(Pointee::Place) if owner == "NonNull" => arg().member("v"),
-			Some(Pointee::Array) if owner == "NonNull" => {
-				let p = arg();
-				to_reference(b, p)
-			}
-			_ => arg(),
-		},
 		// An `rs.Arc` is its allocation, which has one place of its value: the pointer to a
 		// value JS copies and to `()`, whose pointer is an identity. Otherwise the value is
 		// where a reference to it points, a pointer to which is made as `ptr::from_ref`
 		// makes one.
-		("Arc" | "Rc", "as_ptr" | "into_raw" | "from_raw" | "increment_strong_count" | "decrement_strong_count")
-		| ("Weak", "as_ptr")
+		("Arc" | "Rc", "as_ptr" | "into_raw") | ("Weak", "as_ptr")
 			if pointee().is_trait() || super::dynamic::unsized_object(b.t.tcx, pointee()) =>
 		{
 			b.err(span, format!("a raw pointer to the `{}` an `Arc` holds", pointee()))
 		}
-		("Arc" | "Rc", "as_ptr") if matches!(kind(b, pointee()), Some(Pointee::Slice | Pointee::Array)) => {
-			arc_ptr(b, arg(), owner, false, out)
-		}
-		// A raw pointer `from_raw` takes back to its `Arc` is one JS keeps the identity of.
-		("Arc" | "Rc", "into_raw" | "from_raw" | "increment_strong_count" | "decrement_strong_count")
-			if matches!(kind(b, pointee()), Some(Pointee::Slice | Pointee::Array)) =>
-		{
-			b.err(
-				span,
-				format!(
-					"an `{owner}`'s raw pointer to `{}`, which JS makes anew each time",
-					pointee()
-				),
-			)
-		}
-		("Arc" | "Rc", "as_ptr" | "into_raw") => arc_ptr(b, arg(), owner, true, out),
+		("MaybeUninit", "assume_init_ref") => arg(),
+		("Arc" | "Rc", "as_ptr" | "into_raw") => arc_ptr(b, arg()),
 		// The pointer of the `Arc` it is of, as `Arc::as_ptr` gives it, whether or not any
 		// strong one is left. One of `Weak::new`'s has no allocation, which std's dangling
 		// address says. While `new_cyclic` makes the value, a value JS keeps as an object
@@ -857,29 +703,12 @@ pub(crate) fn call<'tcx>(
 				false => "WEAK_DANGLING",
 			};
 			let arc = b.spill(Expr::rs("weakArc", vec![arg()]), "arc", out);
-			let p = arc_ptr(b, arc.clone(), of, false, out);
+			let p = arc_ptr(b, arc.clone());
 			Expr::Cond(
 				Box::new(arc.binary("===", Expr::undefined())),
 				Box::new(Expr::Rs(dangling.into())),
 				Box::new(p),
 			)
-		}
-		("Arc" | "Rc", "from_raw") => Expr::rs("arcFromRaw", vec![arg(), Expr::Str(owner.into())]),
-		("Arc" | "Rc", "increment_strong_count") => {
-			let arc = Expr::rs("arcFromRaw", vec![arg(), Expr::Str(owner.into())]);
-			out.push(StmtKind::Expr(Expr::rs("arcClone", vec![arc])).at(None));
-			Expr::undefined()
-		}
-		// The `Arc` `from_raw` takes back, dropped.
-		("Arc" | "Rc", "decrement_strong_count") => {
-			let tcx = b.t.tcx;
-			let imp = tcx.inherent_impl_of_assoc(call.def_id).expect("an inherent function");
-			let ty = tcx.type_of(imp).instantiate(tcx, gargs).skip_norm_wip();
-			let arc = Expr::rs("arcFromRaw", vec![arg(), Expr::Str(owner.into())]);
-			match b.t.drop_value(arc.clone(), ty, span) {
-				Some(dropped) => dropped,
-				None => Expr::rs("arcDrop", vec![arc]),
-			}
 		}
 		// A pointer to what a box held, which no box holds any longer.
 		("Box", "into_raw" | "leak") => match kind(b, pointee()) {
@@ -888,99 +717,6 @@ pub(crate) fn call<'tcx>(
 			Some(Pointee::Array) if name == "into_raw" => to_pointer(b, arg()),
 			_ => arg(),
 		},
-		("Box", "from_raw") => match kind(b, pointee()) {
-			Some(Pointee::Slice) => deref(pointee(), arg(), false),
-			Some(Pointee::Place) => arg().member("v"),
-			// A box of an array is the array, all of which `into_raw` pointed at. One of no
-			// bytes owns no allocation, so any pointer of any length makes one: a new array, as
-			// a dangling pointer's is. Arrays `as_chunks` split from one flat array have no
-			// array of their own to box.
-			Some(Pointee::Array) => match b.t.uninit_inner(pointee()) {
-				ty if super::byte_array(ty) => Expr::rs("byteSliceView", vec![arg()]),
-				ty if b.t.zero_sized(ty) => match ty.kind() {
-					ty::Array(elem, len) if b.t.empty(*elem) || len.try_to_target_usize(b.t.tcx) == Some(0) => {
-						b.t.uninit(pointee(), span)
-					}
-					_ => b.err(
-						span,
-						format!("`Box::from_raw` of `{ty}`, a value of no bytes made of more than structs and tuples"),
-					),
-				},
-				ty if super::array_slice::of_arrays(ty) => b.err(
-					span,
-					format!(
-						"`Box::from_raw` of `{ty}`, which may be arrays `as_chunks` split from one flat array, which is not supported yet"
-					),
-				),
-				_ => Expr::rs("boxArrayFromRaw", vec![arg()]),
-			},
-			_ => arg(),
-		},
-		// Refused here rather than in `read`, `replace`, and `swap`, which the safe `Cell`
-		// methods share, as only an unsafe move leaves a pointer into the original.
-		("ptr", "read" | "read_unaligned" | "read_volatile" | "replace" | "swap")
-			if !b.t.zero_sized(pointee())
-				&& let Some(refused) = unsplit(b, pointee(), span) =>
-		{
-			refused
-		}
-		("ptr", "read" | "read_unaligned" | "read_volatile") => {
-			let p = arg();
-			read(b, p, pointee(), span, out)
-		}
-		("ptr", "write" | "write_unaligned" | "write_volatile") => {
-			let (p, value) = (arg(), arg());
-			write(b, p, value, pointee(), span, out)
-		}
-		// A place of no bytes has nothing to read or write, and every value of its type is
-		// the one it holds.
-		("ptr", "replace") if b.t.zero_sized(pointee()) => {
-			let _ = arg();
-			arg()
-		}
-		("ptr", "swap") if b.t.zero_sized(pointee()) => Expr::undefined(),
-		("ptr", "replace") => {
-			let (p, value) = (arg(), arg());
-			replace(b, p, value, pointee(), span, out)
-		}
-		("ptr", "swap") => {
-			let (x, y) = (arg(), arg());
-			swap(b, x, y, pointee(), span, out)
-		}
-		("ptr", "drop_in_place") => {
-			let p = arg();
-			let value = match kind(b, pointee()) {
-				Some(Pointee::Place) => p.member("v"),
-				Some(Pointee::Slice) => deref(pointee(), p, false),
-				_ => p,
-			};
-			b.t.drop_value(value, pointee(), span).unwrap_or_else(Expr::undefined)
-		}
-		("ptr", "eq") => {
-			let (x, y) = (arg(), arg());
-			compare(b, x, y, pointee(), span)
-		}
-		// Only the addresses, which JS compares only between pointers to one type.
-		("ptr", "addr_eq") if pointee() != targ(gargs, 1) => b.err(
-			span,
-			format!(
-				"comparing the addresses of pointers to `{}` and to `{}`, which JS keeps apart",
-				pointee(),
-				targ(gargs, 1)
-			),
-		),
-		("ptr", "addr_eq") => {
-			let (x, y) = (arg(), arg());
-			compare(b, x, y, pointee(), span)
-		}
-		("PartialEq", "eq" | "ne") if let Some(ty) = pointer_self(b, call) => {
-			let (x, y) = (arg(), arg());
-			let same = compare(b, x, y, ty, span);
-			match name {
-				"eq" => same,
-				_ => same.not(),
-			}
-		}
 		("MaybeUninit", "uninit") => b.t.uninit(Ty::new_maybe_uninit(b.t.tcx, pointee()), span),
 		// A shared reference to a value JS copies is the value, which no write changes.
 		("MaybeUninit", "as_ptr") if kind(b, pointee()) == Some(Pointee::Place) => {
@@ -989,14 +725,21 @@ pub(crate) fn call<'tcx>(
 		("MaybeUninit", "as_ptr" | "as_mut_ptr") if array(b, pointee()) => to_pointer(b, arg()),
 		("MaybeUninit", "as_ptr" | "as_mut_ptr") => arg(),
 		("MaybeUninit", "write") => {
+			let ty = pointee();
 			let p = b.spill(arg(), "uninit", out);
 			let value = arg();
-			let write = match array(b, pointee()) {
+			let write = match array(b, ty) {
 				true => Expr::rs("ptrWrite", vec![p.clone(), value]),
-				false => write(b, p.clone(), value, pointee(), span, out),
+				false => write(b, p.clone(), value, ty, span, out),
 			};
 			out.push(StmtKind::Expr(write).at(None));
-			p
+			// Initialization can replace an empty slot. A borrow of the initialized
+			// object uses the object itself, as every other `&mut T` to it does.
+			if b.t.pointee(ty) == Pointee::Place && !b.t.needs_place(ty) {
+				p.member("v")
+			} else {
+				p
+			}
 		}
 		// The box, written into as `MaybeUninit::write` writes, so a pointer into it from
 		// before still points into what it holds; one of a value JS copies is that value.
@@ -1048,22 +791,6 @@ pub(crate) fn call<'tcx>(
 		("UnsafeCell", "new") => Expr::New(Box::new(Expr::Rs("Cell".into())), vec![arg()]),
 		("UnsafeCell", "get") | ("Cell", "as_ptr") => {
 			let cell = arg();
-			cell_pointer(b, cell, pointee())
-		}
-		// `get` of the cell the pointer points at: the cell itself where a pointer to one is
-		// the object, or else the cell in the `rs.Place` of where it is kept. Only a pointer
-		// made of a known place gets here, so the cell is there.
-		("UnsafeCell", "raw_get") => {
-			let tcx = b.t.tcx;
-			let cell = tcx
-				.type_of(tcx.parent(call.def_id))
-				.instantiate(tcx, gargs)
-				.skip_norm_wip();
-			let p = arg();
-			let cell = match b.t.pointee(cell) {
-				Pointee::Object => p,
-				_ => p.member("v"),
-			};
 			cell_pointer(b, cell, pointee())
 		}
 		// `ptr::replace` of the pointer `get` gives.
@@ -1118,191 +845,16 @@ pub(crate) fn call<'tcx>(
 				_ => Expr::rs("vecAsPtr", vec![s, super::iter::size_of(b, elem, span)]),
 			}
 		}
-		("ptr" | "NonNull", "add" | "sub" | "offset" | "wrapping_add" | "wrapping_sub" | "wrapping_offset") => {
-			let (p, n) = (arg(), arg());
-			if b.t.zero_sized(pointee()) {
-				// Every pointer to a value of no bytes is where it was.
-				out.push(StmtKind::Expr(n).at(None));
-				p
-			} else if let Some(why) = unmodeled(b, pointee(), "an offset of a pointer to") {
-				b.err(span, why)
-			} else {
-				let n = match name {
-					"sub" | "wrapping_sub" => Expr::unary("-", n),
-					_ => n,
-				};
-				match name.starts_with("wrapping") {
-					true => match super::iter::layout(b, pointee(), span) {
-						Ok((size, align)) => Expr::rs(
-							"ptrWrappingAdd",
-							vec![p, n, Expr::lit(size.to_string()), Expr::lit(align.to_string())],
-						),
-						Err(e) => e,
-					},
-					false => Expr::rs("ptrAdd", vec![p, n]),
-				}
+		("ptr", "slice_from_raw_parts" | "slice_from_raw_parts_mut") | ("NonNull", "slice_from_raw_parts") => {
+			if let Some(why) = unmodeled(b, pointee(), "a raw slice starting at a pointer to") {
+				return Ok(Some(b.err(span, why)));
 			}
-		}
-		("ptr" | "NonNull", "offset_from" | "offset_from_unsigned") => {
-			let (p, origin) = (arg(), arg());
-			match unmodeled(b, pointee(), "`offset_from` of pointers to") {
-				// std asserts that the pointee has bytes.
-				_ if b.t.zero_sized(pointee()) => b.err(
-					span,
-					format!("`offset_from` of pointers to `{}`, which has no bytes", pointee()),
-				),
-				Some(why) => b.err(span, why),
-				None => Expr::rs("ptrOffsetFrom", vec![p, origin]),
-			}
-		}
-		(
-			"ptr",
-			"copy"
-			| "copy_nonoverlapping"
-			| "copy_to"
-			| "copy_to_nonoverlapping"
-			| "copy_from"
-			| "copy_from_nonoverlapping",
-		)
-		| ("NonNull", "copy_to" | "copy_to_nonoverlapping" | "copy_from" | "copy_from_nonoverlapping") => {
-			let (x, y, n) = (arg(), arg(), arg());
-			let (src, dst) = match name {
-				"copy_from" | "copy_from_nonoverlapping" => (y, x),
-				_ => (x, y),
-			};
-			if b.t.zero_sized(pointee()) {
-				out.push(StmtKind::Expr(n).at(None));
-				Expr::undefined()
-			} else if let Some(why) = unmodeled(b, pointee(), "a copy between pointers to") {
-				b.err(span, why)
-			} else if let Some(refused) = unsplit(b, pointee(), span) {
-				refused
-			} else {
-				let mut args = vec![src, dst, n];
-				args.extend(b.t.snapshot_fn(pointee(), span));
-				Expr::rs("ptrCopy", args)
-			}
-		}
-		("ptr" | "NonNull", "write_bytes") => {
-			let (p, val, n) = (arg(), arg(), arg());
-			if b.t.zero_sized(pointee()) {
-				out.push(StmtKind::Expr(n).at(None));
-				Expr::undefined()
-			} else if super::byte(pointee()) {
-				Expr::rs("ptrWriteBytes", vec![p, val, n])
-			} else {
-				// Only a byte is the byte it is set to: JS keeps any other element as a value.
-				b.err(
-					span,
-					format!(
-						"`write_bytes` of a pointer to `{}`, whose bytes JS keeps as a value",
-						pointee()
-					),
-				)
-			}
-		}
-		("raw", "from_raw_parts" | "from_raw_parts_mut")
-		| ("ptr", "slice_from_raw_parts" | "slice_from_raw_parts_mut")
-		| ("NonNull", "slice_from_raw_parts") => {
-			let (p, len) = (arg(), arg());
-			match unmodeled(b, pointee(), "a slice from a pointer to") {
-				_ if b.t.zero_sized(pointee()) => {
-					return Ok(Some(b.err(
-						span,
-						format!("a slice of `{}`, which has no bytes, from a pointer", pointee()),
-					)));
-				}
-				Some(why) => return Ok(Some(b.err(span, why))),
-				// A raw pointer to a slice is where it starts and how long it is, which
-				// nothing checks until a read through it.
-				None if owner != "raw" => Expr::New(Box::new(Expr::Rs("RawSlice".into())), vec![p, len]),
-				None if super::byte(pointee()) => {
-					let shared = name == "from_raw_parts";
-					Expr::rs("ptrByteSlice", vec![p, len, Expr::lit(shared.to_string())])
-				}
-				None => Expr::rs("ptrSlice", vec![p, len]),
-			}
+			Expr::New(Box::new(Expr::Rs("RawSlice".into())), vec![arg(), arg()])
 		}
 		("mem", "forget") => Expr::undefined(),
 		_ => return Err(args.collect()),
 	};
 	Ok(Some(e))
-}
-
-/// Why a pointer to `ty` can't be erased to a `*const ()`, an identity that compares as
-/// itself, if it can't: one JS reaches through a slice's places, or a view of bytes, is a
-/// new one each borrow, and one to a value of no fixed size loses its size. Of a place,
-/// only an `Arc`'s is the value's one, which the body must show.
-pub(crate) fn unerasable<'tcx>(b: &Body<'_, '_, 'tcx>, ty: Ty<'tcx>) -> Option<String> {
-	if b.t.polymorphic() && ty.has_param() {
-		return None;
-	}
-	let erase = format!("a pointer to `{ty}` cast to one to `()`");
-	if !ty.is_sized(b.t.tcx, b.t.typing_env_pub()) {
-		return Some(format!("{erase}, which loses its size"));
-	}
-	if b.t.zero_sized(ty) {
-		return Some(format!("{erase}, which has no bytes and so no address of its own"));
-	}
-	let what = match b.t.pointee(ty) {
-		_ if b.t.erased(ty) != ty => return Some(format!("{erase}, which JS keeps as what it holds")),
-		Pointee::Object => {
-			return shares_start(b, ty).map(|part| {
-				format!(
-					"{erase}, whose address its `{part}` at its start shares, which JS keeps as an object of its own"
-				)
-			});
-		}
-		Pointee::Place => return None,
-		Pointee::Slice => "a place",
-		Pointee::Array => "a view",
-	};
-	Some(format!("{erase}, whose JS value is {what} of its own each borrow"))
-}
-
-/// Why a borrow's pointer to `ty`, which JS copies, can't be erased to a `*const ()`.
-pub(crate) fn erased_place(ty: Ty<'_>) -> String {
-	format!("a pointer to `{ty}` cast to one to `()`, whose JS value is a place of its own each borrow")
-}
-
-/// A part `ty` holds by value at its start, at any depth, which a pointer to is an object
-/// of its own, or another type JS keeps as what it holds: at `ty`'s address in Rust, but
-/// another identity in JS. Any field of an enum's or a union's may be at the start.
-fn shares_start<'tcx>(b: &Body<'_, '_, 'tcx>, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
-	let (tcx, env) = (b.t.tcx, b.t.typing_env_pub());
-	let normalize = |t: Ty<'tcx>| {
-		tcx.try_normalize_erasing_regions(env, ty::Unnormalized::new_wip(t))
-			.unwrap_or(t)
-	};
-	let at_start = |i: usize| {
-		tcx.layout_of(env.as_query_input(ty))
-			.is_ok_and(|l| l.fields.offset(i) == rustc_abi::Size::ZERO)
-	};
-	let parts: Vec<Ty<'tcx>> = match *ty.kind() {
-		ty::Array(elem, _) | ty::Pat(elem, _) => vec![elem],
-		ty::Tuple(tys) => (tys.iter().enumerate())
-			.filter(|&(i, _)| at_start(i))
-			.map(|(_, t)| t)
-			.collect(),
-		ty::Adt(adt, args) if adt.is_struct() => (adt.non_enum_variant().fields.iter().enumerate())
-			.filter(|&(i, _)| at_start(i))
-			.map(|(_, f)| normalize(f.ty(tcx, args).skip_norm_wip()))
-			.collect(),
-		ty::Adt(adt, args) => adt
-			.all_fields()
-			.map(|f| normalize(f.ty(tcx, args).skip_norm_wip()))
-			.collect(),
-		_ => Vec::new(),
-	};
-	parts
-		.into_iter()
-		.filter(|&part| !b.t.zero_sized(part))
-		.find_map(
-			|part| match b.t.erased(part) != part || b.t.pointee(part) == Pointee::Object {
-				true => Some(part),
-				false => shares_start(b, part),
-			},
-		)
 }
 
 /// Why pointers to `ty` can't point into an array, if they can't: an element JS keeps as
@@ -1320,6 +872,15 @@ fn unmodeled<'tcx>(b: &Body<'_, '_, 'tcx>, ty: Ty<'tcx>, what: &str) -> Option<S
 	}
 }
 
+/// Erase the pointee type while preserving the address identity of `p`.
+pub(crate) fn erase<'tcx>(b: &Body<'_, '_, 'tcx>, p: Expr, ty: Ty<'tcx>) -> Expr {
+	let align =
+		b.t.tcx
+			.layout_of(b.t.typing_env_pub().as_query_input(ty))
+			.map_or(1, |layout| layout.align.bytes());
+	Expr::rs("erasePointer", vec![p, Expr::lit(align.to_string())])
+}
+
 /// The pointer `p` to `from`, as one to `to`: the same pointer, as one to what a
 /// `MaybeUninit` holds or the other way, erased to or back from a `*const ()`, the pointer
 /// to the first element of the array or slice it points at, or one to a slice as one to an
@@ -1331,27 +892,18 @@ pub(crate) fn cast<'tcx>(b: &mut Body<'_, '_, 'tcx>, p: Expr, from: Ty<'tcx>, to
 	if inner == into || byte_slice(inner) && byte_slice(into) {
 		return p;
 	}
-	// The type a pointer to it remembers, which a cast back must name, or fails at run time,
-	// and where a dangling one is.
-	let (tcx, env) = (b.t.tcx, b.t.typing_env_pub());
-	let key = |t: Ty<'tcx>| Expr::Str(tcx.erase_and_anonymize_regions(t).to_string());
-	let align = |t: Ty<'tcx>| {
-		let align = tcx.layout_of(env.as_query_input(t)).map_or(1, |l| l.align.bytes());
-		Expr::lit(align.to_string())
-	};
+	let tcx = b.t.tcx;
 	if b.t.identity_pointee(into) {
-		if let Some(why) = unerasable(b, inner) {
-			return b.err(span, why);
+		match b.t.pointee(inner) {
+			Pointee::Object => return erase(b, p, inner),
+			Pointee::Place => {
+				return b.err(
+					span,
+					format!("erasing a pointer to `{from}` requires an allocation's pointer or null"),
+				);
+			}
+			Pointee::Array | Pointee::Slice => {}
 		}
-		let erase = match b.t.pointee(inner) {
-			Pointee::Place => "arcErase",
-			_ => "ptrErase",
-		};
-		return Expr::rs(erase, vec![p, key(inner), align(inner)]);
-	}
-	if b.t.identity_pointee(inner) {
-		let restored = Expr::rs("ptrUnerase", vec![p, key(into), align(into)]);
-		return Expr::As(Box::new(restored), b.t.pointer_ty(into, span));
 	}
 	// A pointer to a slice as one to an array of its elements, which reinterprets nothing:
 	// `N` elements from its first, read through only where Rust reads.

@@ -19,8 +19,11 @@ export class Noisy {
 }
 
 export function drop$ops_Drop(self: Noisy): void {
-	const _5: rs.Mutex<rs.ByteVec> = rs.mutexLock(self.log.value);
-	rs.byteVecPush(_5.value, self.id);
+	const _7: rs.Mutex<rs.ByteVec> = self.log.value;
+	const _6: rs.Result<rs.Mutex<rs.ByteVec>, rs.Mutex<rs.ByteVec>> = rs.Ok(rs.mutexLock(_7));
+	const _5: rs.Mutex<rs.ByteVec> = rs.resultUnwrap(_6, rs.fmtPoisonErrorDebug);
+	const _9: rs.u8 = self.id;
+	rs.byteVecPush(_5.value, _9);
 	rs.mutexUnlock(_5);
 }
 

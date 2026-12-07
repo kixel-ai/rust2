@@ -1,7 +1,7 @@
 name: Queue
 
 # GitHub's merge queue tests each picked PR on top of its base, main or
-# release, one at a time, on the host's self-hosted runner, and merges exactly
+# release, one at a time, on the self-hosted `public` runners, and merges exactly
 # the tree it tested. It is
 # the only CI build: pull requests run none, and a push to main reruns nothing,
 # since the runner's mbx store keeps the queue warm on its own. When the queue

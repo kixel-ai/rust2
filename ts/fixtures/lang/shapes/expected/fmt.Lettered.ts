@@ -8,8 +8,13 @@ export interface Lettered {
 }
 
 export function fmt$fmt_Display(self: Lettered, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	if (rs.fmtWriteChar(f, self._0).ok) {
-		if (rs.fmtPad(f, "xy").ok) {
+	const _5: rs.char = self._0;
+	const _4: rs.Result<undefined, rs.FmtError> = rs.fmtWriteChar(f, _5);
+	const _3: rs.Result<undefined, rs.FmtError> = _4;
+	if (_3.ok) {
+		const _8: rs.Result<undefined, rs.FmtError> = rs.fmtPad(f, "xy");
+		const _7: rs.Result<undefined, rs.FmtError> = _8;
+		if (_7.ok) {
 			const arg = self._0;
 			const _16: rs.Fmt = (f: rs.Formatter) => rs.fmtCharDisplay(arg, f);
 			const arg2 = self._0;

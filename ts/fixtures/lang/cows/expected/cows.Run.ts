@@ -7,7 +7,8 @@ export function clone$Clone(self: Run): Run {
 }
 
 export function fmt$fmt_Debug(self: Run, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Run words", [(f: rs.Formatter) => rs.fmtList(rs.sliceItems(rs.cowSlice(self.words)), f, rs.u16Debug)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.fmtList(rs.sliceItems(rs.cowSlice(self.words)), f, rs.u16Debug);
+	return rs.fmtDebugFields(f, "Run words", [_4]);
 }
 
 export function default$Default(): Run {
@@ -31,12 +32,14 @@ export interface Run {
 export function bump(self: Run): void {
 	const owned = rs.cowIntoOwned(self.words);
 	self.words = owned;
-	const iterS: rs.u16[] = owned.items;
+	const _5: rs.Vec<rs.u16> = owned;
+	const iterS: rs.u16[] = _5.items;
 	let iterI: number = 0;
-	const iterE: number = owned.items.length;
+	const iterE: number = _5.items.length;
 	while (iterI < iterE) {
 		const _8: number = iterI++;
-		iterS[_8] = rs.u16WrappingAdd(iterS[_8], 1);
+		const _13: rs.u16 = iterS[_8];
+		iterS[_8] = rs.u16WrappingAdd(_13, 1);
 	}
 }
 

@@ -4,7 +4,9 @@ import * as rs from "./rs.ts";
 import { copy$shapes_Point } from "./lib.ts";
 
 export function fmt$fmt_Debug(self: Point, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Point x y", [(f: rs.Formatter) => rs.i32Debug(self.x, f), (f: rs.Formatter) => rs.i32Debug(self.y, f)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.i32Debug(self.x, f);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.i32Debug(self.y, f);
+	return rs.fmtDebugFields(f, "Point x y", [_4, _6]);
 }
 
 export function eq$cmp_PartialEq(self: Point, other: Point): boolean {

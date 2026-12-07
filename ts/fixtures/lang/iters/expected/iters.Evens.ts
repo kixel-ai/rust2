@@ -9,7 +9,8 @@ export interface Evens {
 
 export function next$iter_Iterator(self: Evens): rs.u8 | rs.Done {
 	while (true) {
-		const _2: rs.u8 | rs.Done = self.inner.next();
+		const _3: rs.u8 | rs.Done = self.inner.next();
+		const _2: rs.u8 | rs.Done = _3;
 		if (_2 !== rs.DONE) {
 			const b: rs.u8 = _2;
 			if (rs.u8Rem(b, 2) === 0) {

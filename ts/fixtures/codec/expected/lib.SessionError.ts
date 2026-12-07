@@ -8,14 +8,16 @@ export function fmt$fmt_Display(self: SessionError, __formatter: rs.Formatter): 
 		return rs.fmtWriteStr(__formatter, "protocol violation");
 	}
 	const arg = asDisplay$thiserror___private21_AsDisplay_ref_u16(self._0);
-	return rs.fmtWriteFmt(__formatter, ["app code=", (f: rs.Formatter) => rs.u16Display(arg, f)]);
+	const args3 = [(f: rs.Formatter) => rs.u16Display(arg, f)];
+	return rs.fmtWriteFmt(__formatter, ["app code=", args3[0]]);
 }
 
 export function fmt$fmt_Debug(self: SessionError, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "ProtocolViolation") {
 		return rs.fmtWriteStr(f, "ProtocolViolation");
 	}
-	return rs.fmtDebugFields(f, "App", [(f: rs.Formatter) => rs.u16Debug(self._0, f)]);
+	const _7: rs.Fmt = (f: rs.Formatter) => rs.u16Debug(self._0, f);
+	return rs.fmtDebugFields(f, "App", [_7]);
 }
 
 /** moq-net's session error, trimmed to a few variants: the codec only carries it. */

@@ -3,7 +3,9 @@
 import * as rs from "./rs.ts";
 
 export function fmt$fmt_Debug(self: Made, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Made n tag", [(f: rs.Formatter) => rs.u64Debug(self.n, f), (f: rs.Formatter) => rs.fmtStr(self.tag.v, f)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.u64Debug(self.n, f);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtStr(self.tag.v, f);
+	return rs.fmtDebugFields(f, "Made n tag", [_4, _6]);
 }
 
 /** A type of the crate's own, whose `Default` impl is no zero value. */

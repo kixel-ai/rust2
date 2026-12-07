@@ -7,7 +7,11 @@ on:
   workflow_call:
     inputs:
       size-limit-percent:
-        description: Fail when a package passes this percentage of its registry's cap
+        description: Fail when an api fixture package passes this percentage of its registry's cap
+        default: 100
+        type: number
+      moq-size-limit-percent:
+        description: The same for the moq stand-in's packages
         default: 100
         type: number
 
@@ -70,7 +74,7 @@ jobs:
     name: moq stand-in
     uses: ./.github/workflows/bindings.yml
     with:
-      size-limit-percent: ${{ inputs.size-limit-percent }}
+      size-limit-percent: ${{ inputs.moq-size-limit-percent }}
       checkout-std: true
       manifest-path: ffi/.work/moq-ffi/Cargo.toml
       python-check: ffi/moq/moq.py

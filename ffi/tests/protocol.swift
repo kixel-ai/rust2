@@ -80,7 +80,7 @@ let statuses: [(String, String)] = [
 	("a handle is already borrowed", "borrowed"),
 	("a handle is borrowed on another thread", "thread"),
 	("a handle a call lent is borrowed exclusively or moved out", "lent"),
-	("a handle lent from another outlived it", "outlived"),
+	("a handle lent from another is invalid", "outlived"),
 	("a value that is not Send is used on another thread", "not_send"),
 ]
 

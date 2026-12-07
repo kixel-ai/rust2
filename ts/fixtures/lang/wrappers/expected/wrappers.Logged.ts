@@ -18,15 +18,20 @@ export class Logged {
 }
 
 export function clone$Clone(self: Logged): Logged {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log);
-	rs.byteVecPush(_5.value, self.id | 128);
+	const _11: rs.RefCell<rs.ByteVec> = self.log;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_11);
+	const _6: rs.u8 = self.id | 128;
+	rs.byteVecPush(_5.value, _6);
 	rs.refMutRelease(_5);
-	return new Logged(rs.u8WrappingAdd(self.id, 1) & 127, self.log);
+	const _10: rs.u8 = self.id;
+	return new Logged(rs.u8WrappingAdd(_10, 1) & 127, self.log);
 }
 
 export function drop$ops_Drop(self: Logged): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log);
-	rs.byteVecPush(_5.value, self.id);
+	const _7: rs.RefCell<rs.ByteVec> = self.log;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_7);
+	const _6: rs.u8 = self.id;
+	rs.byteVecPush(_5.value, _6);
 	rs.refMutRelease(_5);
 }
 

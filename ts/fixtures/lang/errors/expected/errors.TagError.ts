@@ -4,9 +4,11 @@ import * as rs from "./rs.ts";
 
 export function fmt$fmt_Debug(self: TagError, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (self.tag === "Deep") {
-		return rs.fmtDebugFields(f, "Deep", [(f: rs.Formatter) => rs.usizeDebug(self._0, f)]);
+		const _6: rs.Fmt = (f: rs.Formatter) => rs.usizeDebug(self._0, f);
+		return rs.fmtDebugFields(f, "Deep", [_6]);
 	}
-	return rs.fmtDebugFields(f, "Char", [(f: rs.Formatter) => rs.fmtCharDebug(self._0, f)]);
+	const _10: rs.Fmt = (f: rs.Formatter) => rs.fmtCharDebug(self._0, f);
+	return rs.fmtDebugFields(f, "Char", [_10]);
 }
 
 export type TagError = { tag: "Deep"; _0: rs.usize } | { tag: "Char"; _0: rs.char };

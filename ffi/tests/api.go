@@ -505,7 +505,7 @@ func checks() {
 		draft := must(ledger.Edit())
 		_, exclusive := ledger.Published()
 		check(
-			errors.Is(exclusive, std.ErrBorrowed) && exclusive.Error() == "api_Ledger_published: a handle is borrowed exclusively",
+			errors.Is(exclusive, std.ErrBorrowed) && exclusive.Error() == "Ledger.Published: a handle is borrowed exclusively by the value Ledger.Edit returned",
 			fmt.Sprintf("a lent ledger refuses a read: %v", exclusive),
 		)
 		// Two closes under the draft's borrow both fail: one meeting the other's crossing
@@ -875,7 +875,7 @@ func futures() {
 		<-watching.waiting
 		sender := must(other.Clone())
 		err := other.Close()
-		check(errors.Is(err, std.ErrBorrowed) && err.Error() == "api_Channel_drop: a handle is already borrowed", "Close under a waiting call fails")
+		check(errors.Is(err, std.ErrBorrowed) && err.Error() == "Channel.Close: a handle is already borrowed by an unfinished future of Channel.Recv", "Close under a waiting call fails")
 		sender.Send(std.NewBytes([]byte("held")))
 		check(<-got == "held", "the waiting call ends as it would")
 		check(other.Close() == nil, "Close passes once no call borrows it")
@@ -1249,7 +1249,7 @@ func closed() {
 	race(token, func() (bool, error) {
 		id, err := token.IdGet()
 		return id == 5, err
-	}, []string{"Token is closed", "api_Token_id_get: a handle's value was moved out"}, "api_Token_drop: a handle is already borrowed")
+	}, []string{"Token is closed", "Token.IdGet: a handle's value was moved out"}, "Token.Close: a handle is already borrowed")
 	check(api.Dropped() == before+1, "Close racing calls drops Rust's value once")
 	fmt.Println("closed ok")
 }
@@ -1385,7 +1385,11 @@ func checked() {
 	_, err = api.Peer{Names: []string{"\xff"}}.Aliases()
 	invalid(err, "a receiver's string that is not UTF-8 fails the call")
 	check(must(api.SameString("é")) == "é" && must(api.SameString("")) == "", "UTF-8 text crosses whole")
-	check(must(api.SamePath("\xff")) == "\xff", "a path is any bytes on Unix")
+	check(must(api.SamePath(unspelled())) == unspelled(), "a path is any bytes on Unix, and any WTF-8 on Windows")
+	if runtime.GOOS == "windows" {
+		_, err = api.SamePath("\xff")
+		invalid(err, "a path that is not WTF-8 fails the call on Windows")
+	}
 	// A rune that is a surrogate, past Unicode, or negative.
 	for _, r := range []rune{0xd800, 0xdfff, unicode.MaxRune + 1, -1} {
 		_, err = api.SameChar(r)
@@ -1600,6 +1604,8 @@ func main() {
 		checks()
 	case os.Args[1] == "payloads":
 		payloads()
+	case os.Args[1] == "outputs":
+		outputs()
 	default:
 		broken(os.Args[1])
 	}
@@ -1623,6 +1629,39 @@ func countdown[T any](name string, output T, failed bool) func(context.Context) 
 func timeout(err error) string {
 	check(errors.Is(err, api.ErrorOverflow{}), "within fails only by its deadline")
 	return "timeout"
+}
+
+// outputs prints what each function taking a future of a concrete output makes of a Go
+// function of that output, each line as fixtures/api/examples/outputs.rs prints it natively.
+func outputs() {
+	ctx := context.Background()
+	fmt.Printf("widened %d\n", must(api.Widened(ctx, func(context.Context) uint32 { return 21 })))
+	fmt.Printf("quoted %s\n", must(api.Quoted(ctx, func(context.Context) string { return "moved" })))
+	ttl := must(std.NewDuration(1, 500_000_000))
+	home := api.Label{Name: "home", At: &api.Point{X: 1, Y: -2}, Ttl: &ttl}
+	fmt.Printf("located %s\n", must(api.Located(ctx, func(context.Context) api.Label { return home })))
+	fmt.Printf("located %s\n", must(api.Located(ctx, func(context.Context) api.Label { return api.Label{} })))
+	counter := must(api.NewCounter("kept", 41))
+	fmt.Printf("adopted %s\n", must(api.Adopted(ctx, func(context.Context) *api.Counter { return counter })))
+	placed := func(point api.Point, err error) func(context.Context) (api.Point, error) {
+		return func(context.Context) (api.Point, error) { return point, err }
+	}
+	fmt.Printf("placed %s\n", must(api.Placed(ctx, placed(api.Point{X: 3, Y: 4}, nil))))
+	// Wrapped, as the Result's error is what it unwraps to.
+	underflow := fmt.Errorf("placing: %w", api.ErrorUnderflow{By: 5})
+	fmt.Printf("placed %s\n", must(api.Placed(ctx, placed(api.Point{}, underflow))))
+	// A variant's pointer, wrapped, as errors.As finds it, is that variant.
+	for _, err := range []error{nil, fmt.Errorf("verifying: %w", &api.ErrorOverflow{})} {
+		if n, err := api.Verified(ctx, func(context.Context) error { return err }); err == nil {
+			fmt.Printf("verified ok %d\n", n)
+		} else {
+			fmt.Printf("verified error %s\n", err)
+		}
+	}
+	fmt.Printf("framed %s\n", must(api.Framed(ctx, func(context.Context) std.Bytes { return std.NewBytes([]byte{1, 2, 3}) })))
+	fmt.Printf("chunked %s\n", must(api.Chunked(ctx, func(context.Context) std.Bytes { return std.NewBytes([]byte{255, 0}) })))
+	fmt.Printf("spanned %s\n", must(api.Spanned(ctx, func(context.Context) rt.RangeU32 { return rt.RangeU32{Start: 3, End: 7} })))
+	fmt.Printf("gauged %s\n", must(api.Gauged(ctx, func(context.Context) api.NeedleF32 { return api.NeedleF32{Level: 3.25} })))
 }
 
 // payloads prints what Within and the other functions generic over their input's output

@@ -12,23 +12,34 @@ export function run(input: rs.ByteSlice): rs.ByteVec {
 	if (!(input.length >= 2)) {
 		return out;
 	}
-	const bytes: Uint8Array = Uint8Array.of(input.data[input.start], input.data[input.start + 1]);
+	const bytes: Uint8Array = Uint8Array.of(input.data[input.start + 0], input.data[input.start + 1]);
 	const copy: Uint8Array = copy$array_u8(bytes);
-	overwrite$array2_u8(rs.byteSliceFrom(copy), Uint8Array.of(rs.u8WrappingAdd(input.data[input.start + 1], 1), ~input.data[input.start] & 0xff));
-	rs.byteVecPush(out, bytes[0]);
-	rs.byteVecPush(out, bytes[1]);
-	rs.byteVecPush(out, copy[0]);
-	rs.byteVecPush(out, copy[1]);
-	const pairs: rs.Vec<Uint8Array> = rs.iterToVec(rs.iterMap(rs.byteSliceWindows(input, 2), (w: rs.ByteSlice): Uint8Array => {
+	const _12: rs.ByteSlice = rs.byteSliceFrom(copy);
+	const _15: rs.u8 = input.data[input.start + 1];
+	const _13: Uint8Array = Uint8Array.of(rs.u8WrappingAdd(_15, 1), ~input.data[input.start + 0] & 0xff);
+	overwrite$array2_u8(_12, _13);
+	const _20: rs.u8 = bytes[0];
+	rs.byteVecPush(out, _20);
+	const _25: rs.u8 = bytes[1];
+	rs.byteVecPush(out, _25);
+	const _30: rs.u8 = copy[0];
+	rs.byteVecPush(out, _30);
+	const _35: rs.u8 = copy[1];
+	rs.byteVecPush(out, _35);
+	const _40: rs.Iter<rs.ByteSlice> = rs.byteSliceWindows(input, 2);
+	const _39: rs.Iter<Uint8Array> = rs.iterMap(_40, (w: rs.ByteSlice): Uint8Array => {
 		rs.idx(w, 0);
-		const _3: rs.u8 = w.data[w.start];
+		const _3: rs.u8 = w.data[w.start + 0];
 		rs.idx(w, 1);
 		return Uint8Array.of(_3, w.data[w.start + 1]);
-	}), undefined, 2, true);
+	});
+	const pairs: rs.Vec<Uint8Array> = rs.iterToVec(_39, undefined, 2, true);
 	const deque: rs.VecDeque<Uint8Array> = rs.dequeNew(2) as rs.VecDeque<Uint8Array>;
 	rs.dequeExtend(deque, rs.iterMap(rs.iterLend(rs.iterSlice(pairs.items), rs.byteSliceFrom), (held) => rs.byteSliceToArray(held)), undefined, true);
-	const _47: rs.Iter<rs.u8> = rs.iterFlatMap(rs.iterLend(rs.dequeIter(deque), rs.byteSliceFrom), (p: rs.ByteSlice): Uint8Array => {
-		return Uint8Array.of(p.data[p.start], p.data[p.start + 1]);
+	const _48: rs.Iter<rs.ByteSlice> = rs.iterLend(rs.dequeIter(deque), rs.byteSliceFrom);
+	const _47: rs.Iter<rs.u8> = rs.iterFlatMap(_48, (p: rs.ByteSlice): Uint8Array => {
+		const _33: rs.u8 = p.data[p.start + 0];
+		return Uint8Array.of(_33, p.data[p.start + 1]);
 	}, (value: Uint8Array) => rs.iterSlice(value), true, 2);
 	rs.iterExtendBytes(out, _47, undefined, true);
 	return out;
