@@ -116,7 +116,7 @@ pub(crate) fn glue(
 	}
 	let _ = write!(
 		out,
-		"/// Each object type's free, then each future's, by the index its handles name less one.\nstatic FREES: &[unsafe fn(*const c_void)] = &[\n{table}];\n\n"
+		"/// Each object type's and future's free, in first use, by the index its handles name less one.\nstatic FREES: &[unsafe fn(*const c_void)] = &[\n{table}];\n\n"
 	);
 	let mut names = String::new();
 	for (i, (name, sig)) in externs.iter().enumerate() {

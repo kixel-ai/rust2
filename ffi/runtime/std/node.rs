@@ -403,7 +403,8 @@ struct Table {
 	free: Vec<u32>,
 }
 
-/// Each object type's free, then each future's, which [`close`] takes by its index plus one,
+/// Each object type's and future's free, in the order the glue first uses each, which
+/// [`close`] takes by its index plus one,
 /// 0 being a lent handle's, which forgets its id alone.
 static FREES: OnceLock<&'static [unsafe fn(*const c_void)]> = OnceLock::new();
 
