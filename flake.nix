@@ -598,7 +598,7 @@
             # Built only when a recipe running on it asks: it compiles from source.
             inherit hermes mise;
           }
-          // pkgs.lib.optionalAttrs pkgs.stdenv.isLinux {
+          // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
             # sh/coverage.py's tracer. strace 7.3 takes a tracee that left its signal-delivery-stop,
             # as one whose thread called exit_group does, for a group-stop, and aborts the trace
             # when the PTRACE_LISTEN that follows fails. The fix is on strace's master, so the
