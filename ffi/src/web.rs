@@ -654,7 +654,7 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 				crate::abi::holder_fn(&g.holders)
 			);
 			let glue = crate::node::glue(p, &space, &rust, &g.calls, &g.externs, &g.frees, &g.kind_frees);
-			(glue, Vec::new(), &[crate::node::STD])
+			(glue, Vec::new(), &[crate::node::STD, crate::node::RELAY])
 		}
 		Mode::Web => {
 			let glue = format!(
@@ -979,12 +979,7 @@ impl<'a> Gen<'a> {
 		if !here {
 			return None;
 		}
-		let owner = |owner: doc::Owner| match owner {
-			doc::Owner::Record(i) => self.class(&abi.record(i)),
-			doc::Owner::Enum(i) => self.class(&abi.enumeration(i)),
-			doc::Owner::Object(i) => self.class(&abi.object(i)),
-			doc::Owner::Callback(i) => self.class(&abi.callback(i)),
-		};
+		let owner = |owner: doc::Owner| self.class(&abi.owner_c_name(owner));
 		let ty = |of: doc::Owner| {
 			let class = owner(of);
 			(class.clone(), class.clone(), class)
@@ -1841,15 +1836,7 @@ impl<'a> Gen<'a> {
 
 	/// A helper's name for `ty`, `base` and a number apart from every other's.
 	fn helper_name(&mut self, base: &str) -> String {
-		let mut name = base.to_string();
-		for k in 2.. {
-			if !self.helpers.contains_key(&name) {
-				break;
-			}
-			name = format!("{base}_{k}");
-		}
-		self.helpers.insert(name.clone(), String::new());
-		name
+		abi::fresh_helper_name(&mut self.helpers, base)
 	}
 
 	/// The glue's function reading a value of type `ty`, a struct's, at a pointer.
@@ -3699,12 +3686,7 @@ impl Gen<'_> {
 					Some((_, export, _)) => export,
 					None => abi.export(function, owner),
 				};
-				let own = match owner {
-					Some(Ty::Struct(o) | Ty::Enum(o) | Ty::Handle { name: o, .. }) => {
-						export.named.strip_prefix(o.as_str()).and_then(|r| r.strip_prefix('_'))
-					}
-					_ => None,
-				};
+				let own = abi::owner_method_name(owner, &export.named);
 				// Named as Rust's path is, whatever C's clashes rename.
 				let rust = own.unwrap_or_else(|| self.bare(&export.named)).to_string();
 				let base = match function.access {

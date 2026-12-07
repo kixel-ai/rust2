@@ -700,6 +700,23 @@ def futures():
 	later = api.log_later(Polls())
 	later.close()
 
+	# A future closed by what its own poll runs is freed once that poll returns, which
+	# raises, and polls no more.
+	class Closes(api.Log):
+		def log(self, level, line):
+			closing.close()
+			return True
+
+	closing = api.log_later(Closes())
+	queue = api._n.Queue(loop)
+	for polled_after in (False, True):
+		try:
+			closing.poll(queue)
+			check(False, "a future closed as it polls raises")
+		except ValueError as e:
+			want = "ended" if polled_after else "closed while it polled"
+			check(want in str(e), f"a future closed as it polls raises {want!r}, not {e!r}")
+
 	# A waker woken from another thread calls back on its loop, once for wakes that land
 	# before the loop gets to them.
 	wakes = []

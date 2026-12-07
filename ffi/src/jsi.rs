@@ -447,15 +447,7 @@ impl<'a> Gen<'a> {
 
 	/// A helper's name, `base` and a number apart from every other's.
 	fn helper_name(&mut self, base: &str) -> String {
-		let mut name = base.to_string();
-		for k in 2.. {
-			if !self.defs.contains_key(&name) {
-				break;
-			}
-			name = format!("{base}_{k}");
-		}
-		self.defs.insert(name.clone(), String::new());
-		name
+		abi::fresh_helper_name(&mut self.defs, base)
 	}
 
 	// Values from C.

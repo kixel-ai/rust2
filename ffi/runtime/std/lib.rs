@@ -44,6 +44,8 @@ mod borrow;
 pub mod dart;
 #[cfg(feature = "node")]
 pub mod node;
+#[cfg(any(feature = "dart", feature = "node"))]
+mod relay;
 use borrow::{Borrow, EXCLUSIVE, RESERVED, TAKEN, Table};
 mod thread;
 use thread::Dropped;
@@ -1483,12 +1485,8 @@ pub fn thread() -> usize {
 	if let Some(id) = thread::acting() {
 		return id;
 	}
-	#[cfg(feature = "dart")]
-	if let Some(id) = crate::dart::acting() {
-		return id;
-	}
-	#[cfg(feature = "node")]
-	if let Some(id) = crate::node::acting() {
+	#[cfg(any(feature = "dart", feature = "node"))]
+	if let Some(id) = crate::relay::acting() {
 		return id;
 	}
 	match ACTED.with(std::cell::Cell::get) {
@@ -1952,7 +1950,7 @@ impl<T> Object<T> {
 		// SAFETY: the caller's contract.
 		let object = unsafe { Self::get(handle, what) };
 		object.acquire_from_zero(EXCLUSIVE)?;
-		Ok(Exclusive { object, changed: false })
+		Ok(ExclusiveGuard::new(object))
 	}
 
 	/// Borrow the value shared for as long as a future runs, keeping the handle alive.
@@ -1983,10 +1981,7 @@ impl<T> Object<T> {
 		let object = unsafe { Self::get(handle, what) };
 		object.acquire_from_zero(EXCLUSIVE)?;
 		// SAFETY: as above.
-		Ok(ExclusiveArc {
-			object: unsafe { Self::arc(handle, what) },
-			changed: false,
-		})
+		Ok(ExclusiveGuard::new(unsafe { Self::arc(handle, what) }))
 	}
 
 	/// # Safety
@@ -2593,13 +2588,37 @@ impl<T> Drop for Local<'_, T> {
 	}
 }
 
-/// An exclusive borrow, which once used to change the value ends every handle lent from it.
-pub struct Exclusive<'a, T> {
-	object: &'a Object<T>,
+/// An exclusive borrow, which once used to change the value ends every handle lent from it:
+/// of an object by reference ([`Exclusive`]) or, for as long as a future runs, by `Arc`
+/// ([`ExclusiveArc`]).
+pub struct ExclusiveGuard<O: Deref<Target = Object<T>>, T> {
+	object: O,
 	changed: bool,
+	_ty: std::marker::PhantomData<fn() -> T>,
 }
 
-impl<T> Deref for Exclusive<'_, T> {
+pub type Exclusive<'a, T> = ExclusiveGuard<&'a Object<T>, T>;
+/// [`Exclusive`], for as long as a future runs.
+pub type ExclusiveArc<T> = ExclusiveGuard<Arc<Object<T>>, T>;
+
+impl<O: Deref<Target = Object<T>>, T> ExclusiveGuard<O, T> {
+	fn new(object: O) -> Self {
+		Self {
+			object,
+			changed: false,
+			_ty: std::marker::PhantomData,
+		}
+	}
+
+	/// This borrow, held by a call, a future, or a returned value the C function `holder`
+	/// made, which a check it refuses meanwhile reports through `<prefix>_status_holder`.
+	pub fn held_by(self, holder: &'static CStr) -> Self {
+		self.object.holder.store(holder.as_ptr().cast_mut(), Ordering::Relaxed);
+		self
+	}
+}
+
+impl<O: Deref<Target = Object<T>>, T> Deref for ExclusiveGuard<O, T> {
 	type Target = T;
 	fn deref(&self) -> &T {
 		// SAFETY: the exclusive borrow is held.
@@ -2607,7 +2626,7 @@ impl<T> Deref for Exclusive<'_, T> {
 	}
 }
 
-impl<T> DerefMut for Exclusive<'_, T> {
+impl<O: Deref<Target = Object<T>>, T> DerefMut for ExclusiveGuard<O, T> {
 	fn deref_mut(&mut self) -> &mut T {
 		self.changed = true;
 		// SAFETY: the exclusive borrow is held.
@@ -2615,16 +2634,7 @@ impl<T> DerefMut for Exclusive<'_, T> {
 	}
 }
 
-impl<T> Exclusive<'_, T> {
-	/// This borrow, held by a call of the C function `holder`, which a check it refuses
-	/// meanwhile reports through `<prefix>_status_holder`.
-	pub fn held_by(self, holder: &'static CStr) -> Self {
-		self.object.holder.store(holder.as_ptr().cast_mut(), Ordering::Relaxed);
-		self
-	}
-}
-
-impl<T> Drop for Exclusive<'_, T> {
+impl<O: Deref<Target = Object<T>>, T> Drop for ExclusiveGuard<O, T> {
 	fn drop(&mut self) {
 		if self.changed {
 			self.object.epoch.fetch_add(1, Ordering::Release);
@@ -2673,48 +2683,6 @@ impl<T> Drop for SharedArc<T> {
 			);
 		}
 		self.object.unshared(self.ticket);
-	}
-}
-
-/// [`Exclusive`], for as long as a future runs.
-pub struct ExclusiveArc<T> {
-	object: Arc<Object<T>>,
-	changed: bool,
-}
-
-impl<T> Deref for ExclusiveArc<T> {
-	type Target = T;
-	fn deref(&self) -> &T {
-		// SAFETY: the exclusive borrow is held.
-		unsafe { &*self.object.value() }
-	}
-}
-
-impl<T> DerefMut for ExclusiveArc<T> {
-	fn deref_mut(&mut self) -> &mut T {
-		self.changed = true;
-		// SAFETY: the exclusive borrow is held.
-		unsafe { &mut *self.object.value() }
-	}
-}
-
-impl<T> ExclusiveArc<T> {
-	/// This borrow, held by a future or a returned value the C function `holder` made, which
-	/// a check it refuses meanwhile reports through `<prefix>_status_holder`.
-	pub fn held_by(self, holder: &'static CStr) -> Self {
-		self.object.holder.store(holder.as_ptr().cast_mut(), Ordering::Relaxed);
-		self
-	}
-}
-
-impl<T> Drop for ExclusiveArc<T> {
-	fn drop(&mut self) {
-		if self.changed {
-			self.object.epoch.fetch_add(1, Ordering::Release);
-		}
-		// Before the borrow ends, as `Exclusive`'s.
-		self.object.holder.store(std::ptr::null_mut(), Ordering::Relaxed);
-		self.object.borrow.set(0);
 	}
 }
 
