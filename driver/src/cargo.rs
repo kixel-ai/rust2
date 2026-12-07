@@ -177,7 +177,7 @@ impl Check<'_> {
 		};
 		let package_dir = (self.dir).unwrap_or_else(|| self.manifest.parent().expect("a manifest path has a parent"));
 		let cargo = |subcommand: &str| {
-			let mut cmd = cargo();
+			let mut cmd = command();
 			// Cargo reads its config from where it runs, so run where the package is.
 			cmd.current_dir(package_dir).envs(self.env.iter().copied());
 			// Cargo sets these for build scripts alone, which a wrapper tells its calls by.
@@ -310,17 +310,15 @@ fn absolute(path: &Path) -> Result<PathBuf, String> {
 	std::path::absolute(path).map_err(|err| format!("resolving {}: {err}", path.display()))
 }
 
-/// A `cargo` command with warning/wrapper gates stripped so analyzed packages inherit none.
+/// A `cargo` command without the caller's `RUSTC_WORKSPACE_WRAPPER` and
+/// `CARGO_BUILD_WARNINGS`, the clippy and warning gates a check runs under, which would
+/// otherwise fail an analyzed package's own build; the rest of the environment passes through.
 pub fn command() -> Command {
 	let mut cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
 	// Do not leak a caller's clippy/warning gate into an analyzed package's cargo calls.
 	cmd.env_remove("RUSTC_WORKSPACE_WRAPPER")
 		.env_remove("CARGO_BUILD_WARNINGS");
 	cmd
-}
-
-fn cargo() -> Command {
-	command()
 }
 
 /// The cargo args that pick how the workspace resolves, which `cargo clean` resolves it
@@ -374,7 +372,7 @@ pub fn profile(args: &[String]) -> Option<&str> {
 
 /// The directory of the workspace `manifest`, or the current directory, belongs to.
 pub fn workspace_root(manifest: Option<&Path>) -> Result<PathBuf, String> {
-	let mut cmd = cargo();
+	let mut cmd = command();
 	cmd.args(["locate-project", "--workspace", "--message-format", "plain"]);
 	if let Some(manifest) = manifest {
 		cmd.arg("--manifest-path").arg(manifest);
