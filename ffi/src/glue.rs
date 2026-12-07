@@ -903,7 +903,6 @@ impl Crate<'_> {
 			let dart = s.spawn(|| crate::dart::generate(rest, packages, contract));
 			let csharp = s.spawn(|| crate::csharp::generate(rest, packages, contract));
 			let web = s.spawn(|| crate::web::generate(rest, facade, contract));
-			// The JSI module throws the errors React Native's TypeScript names, so it follows.
 			let react_native = s.spawn(|| crate::web::react_native(rest, facade, contract));
 			let node = s.spawn(|| crate::web::node(rest, facade, contract));
 			Ok::<_, String>((

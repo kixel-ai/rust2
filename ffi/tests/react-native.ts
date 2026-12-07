@@ -438,10 +438,23 @@ function forged(): void {
 	}
 }
 
+/** The module's glue contract, which an install with a kit lacking it refuses, naming it. */
+function glue(): bigint {
+	try {
+		installer().install({ natives: {} });
+	} catch (e) {
+		const named = e instanceof Error ? /the module's glue contract is (0x[0-9a-f]{16}),/.exec(e.message) : null;
+		if (named) return BigInt(named[1]);
+		throw e;
+	}
+	throw new Error("an install with no glue contract passed");
+}
+
 /** A kit of helpers that each return 0, which a forged install overrides. */
 function kit(): Record<string, unknown> {
 	const no = () => 0;
 	return {
+		glue: glue(),
 		...Object.fromEntries(
 			["pending", "bytes", "int", "char", "u64Halves", "i64Halves", "u128Words", "f32Bits", "f64Bits", "typedTag", "bytesCopy", "opaqueMade", "opaqueBytes", "isCancelled", "cancelCall", "cancelled", "failed", "ready"].map((k) => [k, no]),
 		),
@@ -496,7 +509,7 @@ async function main(): Promise<void> {
 		() => "",
 		(e: unknown) => (e instanceof Error ? e.message : String(e)),
 	);
-	if (!/^the JSI module of api and its TypeScript are from different builds: the module's glue contract is \d+, but the TypeScript's is 1: rebuild one of them$/.test(stale)) {
+	if (!/^the JSI module of api and its TypeScript are from different builds: the module's glue contract is 0x[0-9a-f]{16}, but the TypeScript's is 0x1: rebuild one of them$/.test(stale)) {
 		throw new Error(`a stale load: ${stale}`);
 	}
 	await api.load();

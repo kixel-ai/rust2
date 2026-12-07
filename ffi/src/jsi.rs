@@ -157,6 +157,8 @@ pub(crate) fn generate(
 	let _ = write!(
 		out,
 		"void install(jsi::Runtime &rt, ::std::function<void(::std::function<void(jsi::Runtime &)>)> post, jsi::Object kit) {{\n\
+		\t// A second install is refused before any check, as the first passed them.\n\
+		\tr::once(rt);\n\
 		\t// Checked before the runtime passes the library its first value, a waker.\n\
 		\tif (::{p}_contract() != {upper}_CONTRACT) {{\n\
 		\t\tthrow jsi::JSError(rt, \"the JSI module of {p} and the library are from different builds\");\n\
@@ -169,7 +171,10 @@ pub(crate) fn generate(
 		\tconstexpr ::std::uint64_t glue = 0x{GLUE}ULL;\n\
 		\tjsi::Value theirs = kit.getProperty(rt, \"glue\");\n\
 		\tif (!jsi::Value::strictEquals(rt, theirs, jsi::Value(jsi::BigInt::fromUint64(rt, glue)))) {{\n\
-		\t\tthrow jsi::JSError(rt, \"the JSI module of {p} and its TypeScript are from different builds: the module's glue contract is \" + ::std::to_string(glue) + \", but the TypeScript's is \" + theirs.toString(rt).utf8(rt) + \": rebuild one of them\");\n\
+		\t\tchar own[19];\n\
+		\t\t::std::snprintf(own, sizeof own, \"0x%016llx\", static_cast<unsigned long long>(glue));\n\
+		\t\t::std::string given = theirs.isBigInt() ? \"0x\" + theirs.getBigInt(rt).toString(rt, 16).utf8(rt) : theirs.toString(rt).utf8(rt);\n\
+		\t\tthrow jsi::JSError(rt, ::std::string(\"the JSI module of {p} and its TypeScript are from different builds: the module's glue contract is \") + own + \", but the TypeScript's is \" + given + \": rebuild one of them\");\n\
 		\t}}\n\
 		\tr::install(rt, ::std::move(post), ::std::move(kit));\n\
 		\tjsi::Object n = r::W(rt).kit.getPropertyAsObject(rt, \"natives\");\n\
