@@ -487,7 +487,7 @@ each language, published once by rust2, so two exports in one program share it: 
   proxy such as Go's default, not directly (`GOPROXY=direct`, or `rust2.kixel.ai` in
   `GOPRIVATE`). The Kotlin package's classes, which a newer kotlinc
   compiles to other bytes, are compiled and published only for a version Central does not
-  serve yet (`package.py std --central`), so its sources stand for it in `--check`. Central
+  publish yet (`package.py std --central`, asking Google's mirror, then the Portal with the token), so its sources stand for it in `--check`. Central
   has no trusted publishing, so rust2's `release` environment, not an export's `publish`,
   holds the `ai.kixel` namespace's Portal user token and signing key, under the names the
   Kotlin library's setup above gives them.

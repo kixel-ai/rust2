@@ -1898,6 +1898,8 @@ STD_MAVEN_URL = "https://github.com/kixel-ai/rust2"
 # Where Central's published files are read: Google's mirror, as bindings.yml's Gradle builds
 # read them, since repo1.maven.org blocks some runners' IPs for hours with a 404 or a 429.
 CENTRAL = "https://maven-central.storage-download.googleapis.com/maven2"
+# Central's publishing API, which central.sh uploads through and asks whether a version is published.
+PORTAL = "https://central.sonatype.com/api/v1/publisher"
 
 
 def std_kotlin_licenses():
@@ -1999,14 +2001,26 @@ def maven_metadata(group, artifact, version):
 
 
 def std_central():
-    """`new` if Central serves no POM of this checkout's Kotlin std package's version, which
+    """`new` if Central has not published this checkout's Kotlin std package's version, which
     std.yml then builds and publishes, or else `published`: its classes, which a newer compiler
     would compile to other bytes, are never rebuilt once published."""
     version = std_version("kotlin")
     path = "/".join([*STD_MAVEN_GROUP.split("."), STD_MAVEN_ARTIFACT, version, f"{STD_MAVEN_ARTIFACT}-{version}.pom"])
-    # Central itself too, as Google's mirror lags it by hours.
-    found = any(fetch_found(f"{host}/{path}") is not None for host in (CENTRAL, "https://repo1.maven.org/maven2"))
-    return "published" if found else "new"
+    if fetch_found(f"{CENTRAL}/{path}") is not None:
+        return "published"
+    # Google's mirror lags Central by hours, so a version it lacks is asked of the Portal, which
+    # knows at once, as central.sh does, and which answers the publisher's token where
+    # repo1.maven.org's 429 blocks some runners' IPs for hours.
+    try:
+        token = base64.b64encode(f"{os.environ['MAVEN_CENTRAL_USERNAME']}:{os.environ['MAVEN_CENTRAL_PASSWORD']}".encode()).decode()
+    except KeyError as missing:
+        raise SystemExit(f"{missing.args[0]} is unset: the Portal's user token says whether Central has published {version}")
+    query = urllib.parse.urlencode({"namespace": STD_MAVEN_GROUP, "name": STD_MAVEN_ARTIFACT, "version": version})
+    body = fetch_found(f"{PORTAL}/published?{query}", {"Authorization": f"Bearer {token}"})
+    published = json.loads(body).get("published") if body else None
+    if not isinstance(published, bool):
+        raise SystemExit(f"the Portal's answer for {version} has no published flag: re-run once it answers")
+    return "published" if published else "new"
 
 
 def std_central_published():
@@ -5934,8 +5948,8 @@ def main():
     action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package, PyPI a "
                         "Python one, and rust2-std-swift a Swift one, or with --language go, Go's module mirror serves the Go one, this checkout's exports accept")
     action.add_argument("--maven", metavar="DIR", help="write the Kotlin package's Maven repository in DIR, compiling its classes")
-    action.add_argument("--central", action="store_true", help="print new if Central serves no POM of the Kotlin package's "
-                        "version, or published")
+    action.add_argument("--central", action="store_true", help="print new if Central has not published the Kotlin package's "
+                        "version, or published; reads the Portal's user token from MAVEN_CENTRAL_USERNAME and MAVEN_CENTRAL_PASSWORD")
     action.add_argument("--central-published", action="store_true", help="fail unless Central serves a Kotlin package "
                         "this checkout's exports accept")
     action.add_argument("--pypi", metavar="WHEEL", help="print new if PyPI lacks the Python package's WHEEL, or published "
