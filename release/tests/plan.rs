@@ -2270,6 +2270,27 @@ fn additions_are_api_driven_and_take_a_minor_from_1() {
 	assert_eq!(additions(&plan, "stable"), ["feature: feature `slow` added"]);
 }
 
+#[test]
+fn binary_features_are_api_too() {
+	let bin = "[features]\nfast = []\n[lib]\npath = \"src/lib.rs\"\ncrate-type = [\"staticlib\"]\n";
+	let fixture = Fixture::new("", &[("tool", "1.0.0", bin)]);
+	fixture.publish();
+	let manifest = std::fs::read_to_string(fixture.root.join("tool/Cargo.toml")).unwrap();
+	fixture.edit(
+		"tool/Cargo.toml",
+		&manifest.replace("fast = []\n", "fast = []\nslow = []\n"),
+	);
+	fixture.commit("chore(tool): slow", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("tool", "1.1.0", "minor")]);
+	assert_eq!(additions(&plan, "tool"), ["feature: feature `slow` added"]);
+	fixture.edit("tool/Cargo.toml", &manifest.replace("fast = []\n", ""));
+	fixture.commit("chore(tool): no fast", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("tool", "2.0.0", "major")]);
+	assert_eq!(krate(&plan, "tool")["breaks"][0]["message"], "feature `fast` removed");
+}
+
 /// Plan with `args` after `plan`.
 fn plan_with(fixture: &Fixture, args: &[&str]) -> Result<Value, String> {
 	fixture.run_with(|command| {
@@ -2338,10 +2359,22 @@ fn check_and_max_enforce_ceilings() {
 	let err = plan_with(&fixture, &["--max", "fix"]).unwrap_err();
 	assert!(err.contains("above its fix ceiling: reasons: breaking commit"), "{err}");
 
-	// --max holds a promotion's candidate to the ceiling too.
+	// --max holds a promotion's candidate to the ceiling too, and --check to the policy of the
+	// branch it promotes into, not the one it brings.
 	fixture.edit("solo/src/lib.rs", "pub fn f() {\n    let _ = 2;\n}\n");
+	let root = std::fs::read_to_string(fixture.root.join("Cargo.toml")).unwrap();
+	fixture.edit(
+		"Cargo.toml",
+		&root.replace("solo = \"additive\"", "solo = \"breaking\""),
+	);
 	fixture.commit("fix(solo): f", "");
+	plan_with(&fixture, &["--check"]).unwrap();
 	fixture.git(&["checkout", "-q", "-b", "release", "HEAD~1"]);
+	let err = plan_with(&fixture, &["--check", "--candidate", "main"]).unwrap_err();
+	assert!(
+		err.contains("solo 0.4.0 -> 0.5.0 is breaking, above its additive ceiling"),
+		"{err}"
+	);
 	let err = plan_with(&fixture, &["--max", "fix", "--candidate", "main"]).unwrap_err();
 	assert!(
 		err.contains("solo 0.4.0 -> 0.5.0 is breaking, above its fix ceiling"),
@@ -2386,4 +2419,80 @@ fn refuses_bad_policies() {
 	assert!(
 		refused("{ g = \"fix\", alpha = \"additive\" }").contains("policy gives alpha additive but its group g fix")
 	);
+}
+
+const QUIET_API: &str = "pub struct S(pub u8, u8);
+
+pub trait Handler {}
+
+mod private {
+    pub trait Sealed {}
+}
+
+#[doc(hidden)]
+pub mod __private {
+    pub fn helper() {}
+}
+
+#[deprecated(note = \"use g\")]
+pub fn f() {}
+
+pub mod tools {
+    pub fn t() {}
+}
+
+pub enum Mode {
+    On,
+}
+
+pub struct Checker<T>(pub T);
+
+impl<T: Send + Sync> Checker<T> {
+    pub fn threads(&self) {}
+}
+";
+
+#[test]
+fn internal_changes_add_no_api_and_globs_do() {
+	let fixture = Fixture::new("", &[("quiet", "1.4.0", "")]);
+	fixture.edit("quiet/src/lib.rs", QUIET_API);
+	fixture.commit("chore: api", "");
+	fixture.publish();
+
+	// Hidden helpers, codegen attributes, a deprecation's wording, private fields, and impls of
+	// or for what callers cannot name are no API.
+	let internal = QUIET_API
+		.replace("pub fn helper() {}", "pub fn helper(_: u8) {}")
+		.replace(
+			"pub struct S(pub u8, u8);",
+			"pub struct S(pub u8, u16, u8);\n\nimpl private::Sealed for S {}\n\nstruct Retry;\n\nimpl Handler for Retry {}",
+		)
+		.replace("use g", "use g instead")
+		.replace("pub fn f() {}", "#[inline]\npub fn f() {}");
+	fixture.edit("quiet/src/lib.rs", &internal);
+	fixture.commit("feat(quiet): internals", "");
+	let plan = fixture.plan();
+	assert_eq!(krate(&plan, "quiet")["additions"], json!([]));
+	expect(&plan, &[("quiet", "1.4.1", "patch")]);
+
+	// A glob re-export of a module already public elsewhere, and of an enum, adds paths; dropping
+	// an inherent impl's bound widens its methods.
+	fixture.edit(
+		"quiet/src/lib.rs",
+		&format!(
+			"{}\npub use tools::*;\npub use Mode::*;\n",
+			internal.replace("T: Send + Sync", "T: Send")
+		),
+	);
+	fixture.commit("chore(quiet): globs", "");
+	let plan = fixture.plan();
+	expect(&plan, &[("quiet", "1.5.0", "minor")]);
+	let found = additions(&plan, "quiet");
+	for item in [
+		"rustdoc: function quiet::t",
+		"rustdoc: variant quiet::On",
+		"rustdoc: function quiet::Checker::threads",
+	] {
+		assert!(found.contains(&item.to_string()), "{item} not in {found:#?}");
+	}
 }

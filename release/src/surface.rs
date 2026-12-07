@@ -8,7 +8,7 @@
 //! lints call a break floors the crate at a break anyway. Members of a type callers can reach
 //! but not name (returned from a function, defined in a private module) are not walked.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use anyhow::{Context, Result};
 use serde_json::{Map, Value};
@@ -72,17 +72,19 @@ fn surface(doc: &Value) -> Result<Surface> {
 		keys: BTreeMap::new(),
 	};
 	let mut out = Surface::new();
-	// Every import path of every public item, shortest first, entering each module once so a
-	// module re-exporting itself ends.
+	// Every import path of every public item, shortest first. A module enters once by name, so
+	// a module re-exporting itself ends, and once per prefix a glob imports it under, which adds
+	// no segment.
 	let mut named: Vec<(u64, String)> = Vec::new();
-	let mut entered = std::collections::BTreeSet::from([root]);
+	let mut entered = BTreeSet::from([root]);
+	let mut globbed: BTreeSet<(u64, String)> = BTreeSet::new();
 	let mut queue = VecDeque::from([(root, root_name.to_string())]);
 	while let Some((module, prefix)) = queue.pop_front() {
 		for child in ids(&item(index, module)["inner"]["module"]["items"]) {
 			let Some(it) = index.get(&child.to_string()) else {
 				continue;
 			};
-			if it["visibility"] != "public" {
+			if it["visibility"] != "public" || hidden(it) {
 				continue;
 			}
 			let (kind, inner) = kind(it);
@@ -90,10 +92,27 @@ fn surface(doc: &Value) -> Result<Surface> {
 				let name = inner["name"].as_str().unwrap_or_default();
 				match inner["id"].as_u64().filter(|id| index.contains_key(&id.to_string())) {
 					Some(target) if inner["is_glob"] == true => {
-						// A glob of a module imports its items here; one of an enum, its variants,
-						// which the enum's own atoms already hold.
-						if kind_of(index, target) == "module" && entered.insert(target) {
-							queue.push_back((target, prefix.clone()));
+						// A glob of a module imports its items here; one of an enum, its variants.
+						match self::kind(item(index, target)) {
+							("module", _) => {
+								if globbed.insert((target, prefix.clone())) {
+									queue.push_back((target, prefix.clone()));
+								}
+							}
+							("enum", e) => {
+								for variant in ids(&e["variants"]) {
+									let variant = item(index, variant);
+									if !hidden(variant) {
+										let name = variant["name"].as_str().unwrap_or_default();
+										let path = format!("{prefix}::{name}");
+										out.insert(
+											format!("path {path} variant"),
+											("variant".into(), format!("variant {path}")),
+										);
+									}
+								}
+							}
+							_ => {}
 						}
 						continue;
 					}
@@ -140,6 +159,15 @@ fn surface(doc: &Value) -> Result<Surface> {
 	Ok(out)
 }
 
+/// Whether `#[doc(hidden)]` keeps an item out of the API, as `cargo-semver-checks` reads it.
+fn hidden(it: &Value) -> bool {
+	it["attrs"]
+		.as_array()
+		.into_iter()
+		.flatten()
+		.any(|a| a["other"].as_str().is_some_and(|o| o.contains("doc(hidden)")))
+}
+
 fn item(index: &Map<String, Value>, id: u64) -> &Value {
 	index.get(&id.to_string()).unwrap_or(&Value::Null)
 }
@@ -170,18 +198,21 @@ impl Doc<'_> {
 	/// The atoms of `it`, named `key`, and of its members.
 	fn atoms(&self, it: &Value, key: &str, out: &mut Surface) {
 		let (kind, inner) = kind(it);
-		self.atom(kind, key, it, out);
-		let public = |id: &u64| item(self.index, *id)["visibility"] != "crate";
+		self.atom(kind, key, it, None, out);
+		let public = |id: &u64| {
+			let member = item(self.index, *id);
+			member["visibility"] != "crate" && !hidden(member)
+		};
 		match kind {
 			"struct" | "union" => {
 				self.fields(key, inner, out);
 				self.impls(key, &inner["impls"], out);
 			}
 			"enum" => {
-				for id in ids(&inner["variants"]) {
-					let variant = item(self.index, id);
+				for id in ids(&inner["variants"]).iter().filter(|id| public(id)) {
+					let variant = item(self.index, *id);
 					let path = format!("{key}::{}", variant["name"].as_str().unwrap_or_default());
-					self.atom("variant", &path, variant, out);
+					self.atom("variant", &path, variant, None, out);
 					self.fields(&path, &variant["inner"]["variant"], out);
 				}
 				self.impls(key, &inner["impls"], out);
@@ -190,7 +221,7 @@ impl Doc<'_> {
 				for id in ids(&inner["items"]).iter().filter(|id| public(id)) {
 					let member = item(self.index, *id);
 					let path = format!("{key}::{}", member["name"].as_str().unwrap_or_default());
-					self.atom(kind_of(self.index, *id), &path, member, out);
+					self.atom(kind_of(self.index, *id), &path, member, None, out);
 				}
 				for id in ids(&inner["implementations"]) {
 					self.implementation(&format!("{key} for"), item(self.index, id), out);
@@ -204,9 +235,10 @@ impl Doc<'_> {
 	fn fields(&self, key: &str, inner: &Value, out: &mut Surface) {
 		for id in ids(&inner["kind"]).into_iter().chain(ids(&inner["fields"])) {
 			let field = item(self.index, id);
-			if field["visibility"] == "public" || field["visibility"] == "default" {
+			// A variant's fields are `default`, as public as the variant; a private field is `crate`.
+			if (field["visibility"] == "public" || field["visibility"] == "default") && !hidden(field) {
 				let path = format!("{key}.{}", field["name"].as_str().unwrap_or_default());
-				self.atom("struct_field", &path, field, out);
+				self.atom("struct_field", &path, field, None, out);
 			}
 		}
 	}
@@ -219,13 +251,15 @@ impl Doc<'_> {
 				continue;
 			}
 			if imp["inner"]["impl"]["trait"].is_null() {
+				// An inherent item is callable as far as its impl's bounds allow.
+				let bounds = &imp["inner"]["impl"]["generics"];
 				for member in ids(&imp["inner"]["impl"]["items"]) {
 					let member = item(self.index, member);
-					if member["visibility"] != "public" {
+					if member["visibility"] != "public" || hidden(member) {
 						continue;
 					}
 					let path = format!("{key}::{}", member["name"].as_str().unwrap_or_default());
-					self.atom(kind(member).0, &path, member, out);
+					self.atom(kind(member).0, &path, member, Some(bounds), out);
 				}
 			} else {
 				self.implementation(key, imp, out);
@@ -233,9 +267,24 @@ impl Doc<'_> {
 		}
 	}
 
-	/// One trait impl, shown as `impl Trait for <shown>`.
+	/// Whether `path` (a `{path, id}` object) names a local item callers cannot name.
+	fn unnameable(&self, path: &Value) -> bool {
+		path["id"].as_u64().is_some_and(|id| {
+			let local = match self.index.get(&id.to_string()) {
+				Some(it) => it["crate_id"] == 0,
+				None => self.paths.get(&id.to_string()).is_some_and(|p| p["crate_id"] == 0),
+			};
+			local && !self.keys.contains_key(&id)
+		})
+	}
+
+	/// One trait impl, shown as `impl Trait for <shown>`, unless its trait or type is a local one
+	/// callers cannot name.
 	fn implementation(&self, shown: &str, imp: &Value, out: &mut Surface) {
 		let inner = &imp["inner"]["impl"];
+		if self.unnameable(&inner["trait"]) || self.unnameable(&inner["for"]["resolved_path"]) {
+			return;
+		}
 		let mut normalized = serde_json::json!({
 			"generics": inner["generics"],
 			"trait": inner["trait"],
@@ -256,18 +305,39 @@ impl Doc<'_> {
 		out.insert(format!("impl {normalized}"), ("impl".into(), shown));
 	}
 
-	/// One atom for item `it`, named `key`: its kind, attributes, deprecation, and normalized
-	/// signature, leaving out its members (which take their own atoms) and its bodies.
-	fn atom(&self, kind: &str, key: &str, it: &Value, out: &mut Surface) {
+	/// One atom for item `it`, named `key`: its kind, API attributes, whether it is deprecated,
+	/// its normalized signature, and the bounds of the impl holding it, if any, leaving out its
+	/// members (which take their own atoms) and its bodies.
+	fn atom(&self, kind: &str, key: &str, it: &Value, bounds: Option<&Value>, out: &mut Surface) {
 		let mut inner = it["inner"][kind].clone();
 		if let Value::Object(o) = &mut inner {
 			for member in ["items", "impls", "variants", "implementations", "fields"] {
 				o.remove(member);
 			}
-			// A plain struct's or struct variant's field list too; a tuple's stays, as its arity.
+			// A plain struct's or struct variant's field list too; a tuple's stays as its public
+			// positions and whether it has a private one, since how many it has is not API.
 			if let Some(Value::Object(shape)) = o.get_mut("kind") {
 				for fields in shape.values_mut().filter_map(Value::as_object_mut) {
 					fields.remove("fields");
+				}
+				if let Some(Value::Array(tuple)) = shape.get_mut("tuple") {
+					let public: Vec<bool> = tuple
+						.iter()
+						.map(|f| {
+							f.as_u64()
+								.is_some_and(|id| item(self.index, id)["visibility"] != "crate")
+						})
+						.collect();
+					// As text, since normalizing reads every number as an id.
+					let positions: Vec<String> = (0..public.len())
+						.filter(|&i| public[i])
+						.map(|i| i.to_string())
+						.collect();
+					let private = public.contains(&false);
+					shape.insert(
+						"tuple".into(),
+						serde_json::json!({"public": positions, "private": private}),
+					);
 				}
 			}
 			match kind {
@@ -298,10 +368,19 @@ impl Doc<'_> {
 			// A declarative macro's inner is its source text, whose body is no API.
 			inner = Value::Null;
 		}
+		// Codegen and doc attributes (`other`, such as `#[inline]`) and a deprecation's wording
+		// are no API.
+		let attrs: Vec<&Value> = it["attrs"]
+			.as_array()
+			.into_iter()
+			.flatten()
+			.filter(|a| a.get("other").is_none())
+			.collect();
 		let mut atom = serde_json::json!({
 			"inner": inner,
-			"attrs": it["attrs"],
-			"deprecation": it["deprecation"],
+			"attrs": attrs,
+			"deprecated": !it["deprecation"].is_null(),
+			"bounds": bounds,
 		});
 		self.normalize(&mut atom);
 		out.insert(

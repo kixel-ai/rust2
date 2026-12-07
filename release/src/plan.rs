@@ -114,10 +114,12 @@ pub fn candidate(manifest: Option<&Path>, index: &Index, rev: &str) -> Result<Pl
 	let checkout = git::Checkout::worktree(&root, &merge)?;
 	let mut workspace = Workspace::load(Some(&checkout.dir().join(relative).join("Cargo.toml")))?;
 	// The worktree builds and caches into the workspace's own target directory, warm.
-	workspace.target_dir = here.target_dir;
+	workspace.target_dir = here.target_dir.clone();
 	let mut plan = plan_workspace(workspace, index)?;
 	for krate in &mut plan.crates {
 		krate.commits.retain(|c| c.sha != merge);
+		// The branch being promoted into sets the ceilings, not the promotion's own policy.
+		krate.policy = here.ceiling(&krate.name);
 	}
 	Ok(plan)
 }
@@ -263,6 +265,25 @@ fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 		let Some(base) = baselines.crates.get(&krate.name) else {
 			continue;
 		};
+		// A package without a library still has features `cargo install --features` selects;
+		// a library's are checked with its API.
+		if !has_api(&base.krate) && !has_api(krate) {
+			let feature = |message| Finding {
+				source: Source::Feature,
+				id: None,
+				message,
+				items: Vec::new(),
+			};
+			let (lost, gained) = api::features(&base.krate.features, &krate.features);
+			if !lost.is_empty() {
+				inputs[i].floors.push((Level::Breaking, "feature compatibility".into()));
+			}
+			if !gained.is_empty() {
+				inputs[i].floors.push((Level::Additive, "feature added".into()));
+			}
+			breaks[i].extend(lost.into_iter().map(feature));
+			additions[i].extend(gained.into_iter().map(feature));
+		}
 		let (level, why, found, list) = match (has_api(&base.krate), has_api(krate)) {
 			(true, false) => (Level::Breaking, "library removed", "removed", &mut breaks),
 			(false, true) => (Level::Additive, "library added", "added", &mut additions),

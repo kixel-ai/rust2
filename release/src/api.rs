@@ -139,12 +139,17 @@ pub fn check(workspace: &Workspace, baselines: &Baselines, crates: &[&Crate]) ->
 		let (lost, gained) = features(&base.krate.features, &krate.features);
 		breaks.extend(lost.into_iter().map(feature));
 		additions.extend(gained.into_iter().map(feature));
+		// Each side's JSON parses once, for both the surface diff and the exposure walk.
+		let (published_doc, current_doc) = (read_json(&published.json)?, read_json(&current.json)?);
 		additions.extend(
-			surface::added(&read_json(&published.json)?, &read_json(&current.json)?)
+			surface::added(&published_doc, &current_doc)
 				.with_context(|| format!("diffing {}'s public API", krate.name))?,
 		);
-		let before = read_exposed(&published.json)?;
-		let mut after = read_exposed(&current.json)?;
+		let before =
+			rustdoc::exposed(&published_doc).with_context(|| format!("walking {}", published.json.display()))?;
+		let mut after =
+			rustdoc::exposed(&current_doc).with_context(|| format!("walking {}", current.json.display()))?;
+		drop((published_doc, current_doc));
 		rustdoc::align(&before, &mut after);
 		let before = instances(&before, &published.artifacts);
 		let after = instances(&after, &current.artifacts);
@@ -199,10 +204,6 @@ pub fn has_api(kind: &[String]) -> bool {
 fn read_json(path: &Path) -> Result<serde_json::Value> {
 	let text = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
 	serde_json::from_slice(&text).with_context(|| format!("parsing {}", path.display()))
-}
-
-fn read_exposed(path: &Path) -> Result<rustdoc::Exposed> {
-	rustdoc::exposed(&read_json(path)?).with_context(|| format!("walking {}", path.display()))
 }
 
 /// Run `cargo-semver-checks` on two rustdoc JSON files, reading each failed lint it prints, as
@@ -364,7 +365,7 @@ fn closure(features: &BTreeMap<String, Vec<String>>, start: &str) -> BTreeSet<St
 /// Each way `current`'s features break a caller of `baseline`'s: a public feature removed, or
 /// one (`default` included) that no longer turns on something it did; and each way they add to
 /// it: a public feature added, or one that turns on a public atom it did not.
-fn features(
+pub fn features(
 	baseline: &BTreeMap<String, Vec<String>>,
 	current: &BTreeMap<String, Vec<String>>,
 ) -> (Vec<String>, Vec<String>) {

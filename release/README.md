@@ -104,10 +104,14 @@ but for [`--candidate`](#plan---candidate)'s trial merge.
   - **Surface**: reading rustdoc JSON alone, `cargo-semver-checks` takes no lint configuration, so
     its allow-level minor lints (`function_added`, `inherent_method_added`, `function_now_const`,
     and most others) never fire. Each side's public API is so also read as a set of items, each
-    keyed by its shortest import path and its normalized signature (kind, attributes, deprecation,
-    generics, types; no parameter names, bodies, or constant values): modules, functions,
-    traits and their items, type aliases, constants, statics, macros, re-exports (an import path
-    is an item), fields, variants, inherent items, and trait impls, auto traits included. An item
+    keyed by its shortest import path and its normalized signature (kind, API attributes such as
+    `#[non_exhaustive]` or `#[must_use]`, whether it is deprecated, generics, types, and an
+    inherent item's impl bounds; no parameter names, bodies, constant values, codegen attributes
+    such as `#[inline]`, or deprecation notes): modules, functions, traits and their items, type
+    aliases, constants, statics, macros, re-exports (an import path is an item, globs of modules
+    and enums included), public fields (a tuple struct's by position), variants, inherent items,
+    and trait impls, auto traits included. `#[doc(hidden)]` items, private fields, and impls of a
+    trait or for a type callers cannot name are left out, as `cargo-semver-checks` leaves them. An item
     only the current side has is an addition, so a loosened signature or a removed
     `#[non_exhaustive]` counts, and so does a respelled one (a renamed generic, or an external type
     whose defining module moved): an over-reported addition rather than a missed one. Members of a
@@ -116,7 +120,9 @@ but for [`--candidate`](#plan---candidate)'s trial merge.
     them: removing a public feature, or a public feature (`default` included) no longer enabling,
     transitively, a public feature, dependency, or dependency feature it did, is a break. `x/f`
     counts as enabling both `dep:x` and `x?/f`, so respelling an activation is no break. A new
-    public feature, or one that newly enables a public atom, is an addition.
+    public feature, or one that newly enables a public atom, is an addition. A package without a
+    library is held to the same feature rules whenever it has a baseline, since `cargo install
+    --features` selects them.
   - **Public dependencies**: each public item (reachable from the crate root through public items,
     their signatures, fields, variants, and non-blanket impls), at each position of its signature,
     maps the external crates it names to the exact package instance that built the artifact rustdoc
@@ -242,7 +248,8 @@ is null, as for a direct push or a cherry-pick.
 `--check` fails the plan when any crate's `level` exceeds its `policy` ceiling, and `--max
 <fix|additive|breaking>` when any exceeds that branch-wide ceiling; with both, each crate is held
 to the stricter. They work with `--candidate` too, so a promotion's PR can be held to its target
-branch's ceiling before it lands. The plan prints first, then the run exits nonzero naming each
+branch's ceiling before it lands: the ceilings and groups `--check` reads come from the branch
+checked out at `HEAD`, not from the promotion, so it cannot loosen its own policy. The plan prints first, then the run exits nonzero naming each
 offending crate, its move and level, and its breaks or additions (its reasons when it lists
 neither, such as a breaking commit or a group lift).
 
