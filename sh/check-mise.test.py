@@ -178,9 +178,11 @@ class FixTests(unittest.TestCase):
 
     def run_lock(self, fails=False):
         def lock(argv, cwd, env, **_):
+            if "--check" in argv:
+                if fails:
+                    raise subprocess.CalledProcessError(1, argv)
+                return
             Path(cwd, "mise.windows.lock").write_text(f"{env['MISE_ENV']} {' '.join(argv)}\n")
-            if fails:
-                raise subprocess.CalledProcessError(1, argv)
         return self.enterContext(mock.patch.object(mise.subprocess, "run", side_effect=lock))
 
     def test_it_moves_the_pin_and_relocks(self):

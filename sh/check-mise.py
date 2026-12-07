@@ -194,10 +194,12 @@ def fix(config, flake):
     env = os.environ | {"MISE_ENV": "windows", "MISE_TRUSTED_CONFIG_PATHS": str(config.parent.resolve())}
     try:
         subprocess.run(["mise", "lock", "--platform", "windows-x64"], check=True, cwd=config.parent, env=env)
+        # mise lock only warns when it skips a pypi: tool's dependency graph, such as without uv on PATH.
+        subprocess.run(["mise", "lock", "--check", "--platform", "windows-x64"], check=True, cwd=config.parent, env=env)
     except (OSError, subprocess.CalledProcessError) as error:
         for path, contents in before.items():
             path.write_bytes(contents)
-        return [f"mise lock failed, so no pin moved ({error}); `just fix-mise` runs a mise new enough"]
+        return [f"mise lock failed, so no pin moved ({error}); `just fix-mise` runs a mise and uv new enough"]
     return check(flake, tomllib.loads(config.read_text()).get("tools", {}))
 
 
