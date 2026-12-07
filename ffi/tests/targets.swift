@@ -64,8 +64,8 @@ struct Targets {
 	static func main() {
 		switch CommandLine.arguments.dropFirst().first {
 		case nil:
-			lacks("api_wasm_only") { _ = try wasmOnly() }
-			lacks("api_Page_default") { _ = try Page.default() }
+			lacks("wasmOnly") { _ = try wasmOnly() }
+			lacks("Page.default") { _ = try Page.default() }
 			// Unix and WASI have a path that is not UTF-8, Windows does not, so the builder's
 			// export serves it with a throw.
 			let strayPath = stray()

@@ -448,7 +448,7 @@ fun checks() {
 			draft.write("first")
 			val refused = runCatching { ledger.published() }.exceptionOrNull()
 			check(
-				refused is IllegalStateException && refused.message == "api_Ledger_published: a handle is borrowed exclusively",
+				refused is IllegalStateException && refused.message == "Ledger.published: a handle is borrowed exclusively by the value Ledger.edit returned",
 				"a lent ledger refuses a read: $refused",
 			)
 		}
@@ -653,7 +653,7 @@ fun futures() {
 		var thrown: Throwable? = null
 		thread { thrown = runCatching { local.bump() }.exceptionOrNull() }.join()
 		check(
-			thrown is IllegalStateException && thrown?.message == "api_Local_bump: a value that is not Send is used on another thread than the one that made it",
+			thrown is IllegalStateException && thrown?.message == "Local.bump: a value that is not Send is used on another thread than the one that made it",
 			"a local used elsewhere throws: $thrown",
 		)
 		val before = localsDropped()
@@ -689,7 +689,7 @@ fun futures() {
 		q.drain()
 		val sender = other.clone()
 		val refused = runCatching { other.close() }.exceptionOrNull()
-		check(refused is IllegalStateException && refused.message == "api_Channel_drop: a handle is already borrowed", "a close under an awaiting call throws: $refused")
+		check(refused is IllegalStateException && refused.message == "Channel.close: a handle is already borrowed by an unfinished future of Channel.recv", "a close under an awaiting call throws: $refused")
 		sender.send(Bytes("held".encodeToByteArray()))
 		q.drain()
 		check(got == "held", "the awaiting call ends as it would")
@@ -1014,7 +1014,7 @@ fun owned() {
 	val ledger = Ledger.new()
 	val draft = ledger.edit()
 	val refused = runCatching { ledger.close() }.exceptionOrNull()
-	check(refused is IllegalStateException && refused.message == "api_Ledger_drop: a handle is already borrowed", "a close under a borrow throws: $refused")
+	check(refused is IllegalStateException && refused.message == "Ledger.close: a handle is already borrowed by the value Ledger.edit returned", "a close under a borrow throws: $refused")
 	// Two closes under the borrow both throw: one meeting the other's crossing waits out its
 	// refusal rather than report the object closed.
 	repeat(2000) {
@@ -1028,7 +1028,7 @@ fun owned() {
 		val first = runCatching { ledger.close() }.exceptionOrNull()
 		second.join()
 		for (thrown in listOf(first, late)) {
-			check(thrown is IllegalStateException && thrown.message == "api_Ledger_drop: a handle is already borrowed", "racing closes under a borrow both throw as borrowed: $first, $late")
+			check(thrown is IllegalStateException && thrown.message == "Ledger.close: a handle is already borrowed by the value Ledger.edit returned", "racing closes under a borrow both throw as borrowed: $first, $late")
 		}
 	}
 	draft.close()
@@ -1097,7 +1097,7 @@ fun owned() {
 	// A failed check refuses the call before it moves anything, so the lent counter stays open.
 	Registry.new(Counter.new("r", 3u)).edit { lent ->
 		val refused = runCatching { returnMoved(lent, false) }.exceptionOrNull()
-		check(refused is IllegalStateException && refused.message == "api_return_moved: a handle a call lent is borrowed exclusively or moved out", "a lent counter refuses the move: $refused")
+		check(refused is IllegalStateException && refused.message == "returnMoved: a handle a call lent is borrowed exclusively or moved out", "a lent counter refuses the move: $refused")
 		check(lent.get() == 3uL, "a call a check refused leaves its moved argument open")
 		false
 	}
@@ -1422,8 +1422,8 @@ fun raced() {
 	race(
 		Token.new(5u),
 		{ it.idGet == 5u },
-		setOf("Token is closed", "api_Token_id_get: a handle's value was moved out"),
-		"api_Token_drop: a handle is already borrowed",
+		setOf("Token is closed", "Token.idGet: a handle's value was moved out"),
+		"Token.close: a handle is already borrowed",
 	)
 	check(dropped() == before + 1u, "close racing calls drops Rust's value once")
 
@@ -1754,12 +1754,40 @@ fun payloads() {
 	outcome("got", { within<UInt>(3u) { error("boom") } }) { " $it" }
 }
 
+/**
+ * Functions taking a future of a concrete output, over lambdas of that output, each line as
+ * `fixtures/api/examples/outputs.rs` prints it natively: a `Result`'s error throws the
+ * exception it is the error of.
+ */
+fun outputs() = runBlocking {
+	println("widened ${widened { 21u }}")
+	println("quoted ${quoted { "moved" }}")
+	val home = Label("home", Point(1, -2), Duration(1u, 500_000_000u))
+	println("located ${located { home }}")
+	println("located ${located { Label("", null, null) }}")
+	println("adopted ${adopted { Counter.new("kept", 41u) }}")
+	println("placed ${placed { Point(3, 4) }}")
+	println("placed ${placed { throw ErrorException(Error.Underflow(5uL)) }}")
+	for (outcome in listOf<suspend () -> Unit>({ }, { throw ErrorException(Error.Overflow) })) {
+		try {
+			println("verified ok ${verified(outcome)}")
+		} catch (e: ErrorException) {
+			println("verified error ${e.message}")
+		}
+	}
+	println("framed ${framed { Bytes(byteArrayOf(1, 2, 3)) }}")
+	println("chunked ${chunked { Bytes(byteArrayOf(-1, 0)) }}")
+	println("spanned ${spanned { RangeU32(3u, 7u) }}")
+	println("gauged ${gauged { NeedleF32(3.25f) }}")
+}
+
 fun main(args: Array<String>) {
 	when {
 		args.isEmpty() -> script()
 		args[0] == "returns" -> returns()
 		args[0] == "futures" -> futures()
 		args[0] == "payloads" -> payloads()
+		args[0] == "outputs" -> outputs()
 		args[0] == "owned" -> owned()
 		args[0] == "clash" -> clash()
 		args[0] == "checks" -> checks()

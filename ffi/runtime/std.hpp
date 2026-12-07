@@ -917,6 +917,48 @@ c_foreign_future foreign_future(F *f) noexcept {
 	return c_foreign_future{&calls::poll, &calls::free, f};
 }
 
+// The slot a future of a value's C `poll` is lent, by the type of that `poll`.
+template <class P>
+struct slot_of;
+
+template <class S>
+struct slot_of<bool (*)(void *, c_waker, S *)> {
+	using type = S;
+};
+
+// `f`, a future C++ implements of a value, allocated by the caller, as the C future `Future`
+// Rust polls, as `foreign_future` does: its `poll` returns a `std::optional` of the value once
+// ready. `O`, which the binding declares for the output, sets it in the slot the poll is
+// lent through `O::set`, which takes it as a parameter taken by value does; for a `Result`,
+// the optional's `result` sets its error through `O::fail` instead, and for a `Result` of
+// `()`, its `O::set` takes the slot alone. A throw aborts.
+template <class Future, bool Result, bool Unit, class O, class F>
+Future value_future(F *f) noexcept {
+	using slot = typename slot_of<decltype(Future::poll)>::type;
+	struct calls {
+		static bool poll(void *data, c_waker w, slot *s) noexcept {
+			auto polled = static_cast<F *>(data)->poll(waker(returned(w)));
+			if (!polled) {
+				return false;
+			}
+			if constexpr (!Result) {
+				O::set(s, ::std::move(*polled));
+			} else if (!polled->has_value()) {
+				O::fail(s, ::std::move(*polled).error());
+			} else if constexpr (Unit) {
+				O::set(s);
+			} else {
+				O::set(s, ::std::move(*polled).value());
+			}
+			return true;
+		}
+		static void free(void *data) noexcept {
+			delete static_cast<F *>(data);
+		}
+	};
+	return Future{&calls::poll, &calls::free, f};
+}
+
 } // namespace detail
 
 // What a future poll returns: the output when ready, or nothing yet.

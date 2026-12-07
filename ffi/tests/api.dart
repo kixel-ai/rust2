@@ -39,12 +39,12 @@ void throws<T extends Object>(void Function() f, String what) {
 }
 
 /// `f` throws the StateError of a closed `type`: Dart's own, for a value whose calls only
-/// borrow it, or else Rust's check of a moved value, naming the function.
-void closed(void Function() f, String type, String what) {
+/// borrow it, or else Rust's check of a moved value, naming the function, which starts `call`.
+void closed(void Function() f, String type, String what, [String? call]) {
   try {
     f();
   } on StateError catch (e) {
-    final moved = e.message.startsWith('api_') && e.message.endsWith(": a handle's value was moved out");
+    final moved = e.message.startsWith(call ?? '$type.') && e.message.endsWith(": a handle's value was moved out");
     check(e.message == '$type is closed' || moved, '$what: $e');
     return;
   }
@@ -355,7 +355,7 @@ Future<void> streamChecks() async {
   // next call's.
   final cancelled = feed.asStream().listen((payload) => got.add(text(payload)));
   await step();
-  borrowed(() => feed.next(), 'api_Feed_next: a handle is already borrowed', 'a stream pends one next');
+  borrowed(() => feed.next(), 'Feed.next: a handle is already borrowed by an unfinished future of Feed.next', 'a stream pends one next');
   await cancelled.cancel();
   channel.send(utf8.encode('after cancel'));
   await step();
@@ -453,7 +453,7 @@ void checks() {
     ledger.published();
     check(false, 'a lent ledger refuses a read');
   } on StateError catch (e) {
-    check(e.message == 'api_Ledger_published: a handle is borrowed exclusively', 'a lent ledger: $e');
+    check(e.message == 'Ledger.published: a handle is borrowed exclusively by the value Ledger.edit returned', 'a lent ledger: $e');
   }
   draft.close();
   // Each counter moves in, so a later call throws.
@@ -699,7 +699,7 @@ Future<void> futures() async {
   check(tally.holdDropping(closing, barrier) == 0, 'a tally borrowed while a close it queued runs is untouched');
   check(closing.closes == 1, 'the implementation was closed during the call');
   check(
-    '$refused' == 'Bad state: api_Tally_bump: a handle is borrowed on another thread',
+    '$refused' == 'Bad state: Tally.bump: a handle is borrowed on another thread',
     'a close using what its call borrows: $refused',
   );
   check(tally.bump() == 1, 'the tally is free once the call returns');
@@ -806,7 +806,7 @@ Future<void> futures() async {
     other.close();
     check(false, 'a close under an awaiting call throws');
   } on StateError catch (e) {
-    check(e.message == 'api_Channel_drop: a handle is already borrowed', 'a close under an awaiting call: $e');
+    check(e.message == 'Channel.close: a handle is already borrowed by an unfinished future of Channel.recv', 'a close under an awaiting call: $e');
   }
   sender.send(utf8.encode('held'));
   check(text(await within(held, 'a receive the close left')) == 'held', 'the awaiting call ends as it would');
@@ -993,10 +993,10 @@ void closedObjects() {
   check(second.get() == 2, 'a call that throws moves nothing in');
 
   // An argument, alone, or in a list, beside others the call then moves none of.
-  closed(() => api.bumpBoth(api.Tally(), tally), 'Tally', 'a closed argument');
+  closed(() => api.bumpBoth(api.Tally(), tally), 'Tally', 'a closed argument', 'bumpBoth:');
   final open = api.Counter('open', api.U64(3));
-  closed(() => api.worth([open, c], []), 'Counter', 'a closed object in a list');
-  closed(() => api.worth([open], [c]), 'Counter', 'a closed object in a later list');
+  closed(() => api.worth([open, c], []), 'Counter', 'a closed object in a list', 'worth:');
+  closed(() => api.worth([open], [c]), 'Counter', 'a closed object in a later list', 'worth:');
   closed(() => api.Board([('open', open), ('closed', c)]), 'Counter', 'a closed object in a tuple');
   check(open.get() == 3, 'a call that throws moves none of its other arguments');
 
@@ -1008,14 +1008,14 @@ void closedObjects() {
   throws<ArgumentError>(() => api.ArrayU8x4([1, 2, 3]), '3 bytes are no [u8; 4]');
   throws<ArgumentError>(() => api.ArrayU8x4([1, 2, 3, 256]), '256 is no byte');
   throws<RangeError>(() => api.logCounts(spared, 256, open, []), 'an integer out of range after an implementation');
-  closed(() => api.logCounts(spared, 0, c, []), 'Counter', 'a closed object after an implementation');
-  closed(() => api.logCounts(spared, 0, open, [c]), 'Counter', 'a closed object in a list after an implementation');
+  closed(() => api.logCounts(spared, 0, c, []), 'Counter', 'a closed object after an implementation', 'logCounts:');
+  closed(() => api.logCounts(spared, 0, open, [c]), 'Counter', 'a closed object in a list after an implementation', 'logCounts:');
   check(spared.closes == 0, 'a call Dart refuses gives Rust no implementation');
   // Moved out by a call, which only Rust's check sees.
   final gone = api.Counter('g', api.U64(0));
   gone.intoLabel(null);
-  closed(() => api.logCounts(spared, 0, gone, []), 'Counter', 'a moved object after an implementation');
-  closed(() => api.logCounts(spared, 0, open, [gone]), 'Counter', 'a moved object in a list after an implementation');
+  closed(() => api.logCounts(spared, 0, gone, []), 'Counter', 'a moved object after an implementation', 'logCounts:');
+  closed(() => api.logCounts(spared, 0, open, [gone]), 'Counter', 'a moved object in a list after an implementation', 'logCounts:');
   check(spared.closes == 2, 'a call whose check throws drops the implementation it gave Rust');
   check(api.onFirstThread(), "a call after one that threw runs on the isolate's thread");
   check(api.logCounts(spared, 0, open, []) == 1, 'an implementation a call that threw gave none of');
@@ -1028,6 +1028,7 @@ void closedObjects() {
     () => api.worth([early], ReadingList(early.close)),
     'Counter',
     'an object closed while its call lowers the rest',
+    'worth:',
   );
   closed(early.get, 'Counter', 'an object closed during a call, after it');
 
@@ -1071,7 +1072,7 @@ void closedObjects() {
   // Rust refuses a drop under a borrow, and changes nothing; closed after, it closes.
   final editing = api.Registry(api.Counter('e', api.U64(4)));
   final edited = editing.edit((counter) {
-    borrowed(editing.close, 'api_Registry_drop: a handle is already borrowed', 'a close in a closure the call lends');
+    borrowed(editing.close, 'Registry.close: a handle is already borrowed by a running call of Registry.edit', 'a close in a closure the call lends');
     return counter.get() == 4;
   });
   check(edited, 'the call whose object a close failed on runs on');
@@ -1428,6 +1429,39 @@ Future<void> broken(String which) async {
   }
 }
 
+/// What each function taking a future of a concrete output makes of a Dart future of that
+/// output: each line `fixtures/api/examples/outputs.rs` prints natively.
+Future<void> outputs() async {
+  print('widened ${await api.widened(Future<int>.value(21))}');
+  print('quoted ${await api.quoted(Future<String>.value('moved'))}');
+  final home = api.Label(name: 'home', at: api.Point(x: 1, y: -2), ttl: api.RustDuration(api.U64(1), 500000000));
+  print('located ${await api.located(Future<api.Label>.value(home))}');
+  print('located ${await api.located(Future<api.Label>.value(api.Label(name: '', at: null, ttl: null)))}');
+  print('adopted ${await api.adopted(Future<api.Counter>.value(api.Counter('kept', api.U64(41))))}');
+  print('placed ${await api.placed(Future<api.Point>.value(api.Point(x: 3, y: 4)))}');
+  print('placed ${await api.placed(Future<api.Point>.error(api.ErrorUnderflow(by: api.U64(5))))}');
+  // Each made as it is passed: a failed future with no listener yet reports its error.
+  for (final outcome in [Future<void>.value, () => Future<void>.error(api.ErrorOverflow())]) {
+    try {
+      print('verified ok ${await api.verified(outcome())}');
+    } on api.Error catch (e) {
+      print('verified error $e');
+    }
+  }
+  print('framed ${await api.framed(Future<Uint8List>.value(bytes([1, 2, 3])))}');
+  print('chunked ${await api.chunked(Future<Uint8List>.value(bytes([255, 0])))}');
+  print('spanned ${await api.spanned(Future<api.RangeU32>.value(const api.RangeU32(3, 7)))}');
+  print('gauged ${await api.gauged(Future<api.NeedleF32>.value(const api.NeedleF32(level: 3.25)))}');
+  // Cancelled in the turn its value completes, before Dart hears Rust freed it: Rust never
+  // reads the value, so the counter stays Dart's.
+  final kept = api.Counter('kept', api.U64(41));
+  final dropped = api.adopted(Future<api.Counter>.value(kept));
+  dropped.cancel();
+  await cancelled(dropped, 'a value future cancelled in its turn completes with Cancelled');
+  check(kept.get() == 41, "a value future Rust freed first leaves Dart's value its own");
+  kept.close();
+}
+
 /// What `within` and the others generic over their input future's output make of Dart
 /// futures: each line `fixtures/api/examples/payloads.rs` prints natively, but its drops,
 /// which a Dart future cannot observe. Dart completes a future on its own event loop, not on
@@ -1496,6 +1530,8 @@ Future<void> main(List<String> args) async {
       await futures();
     case ['payloads']:
       await payloads();
+    case ['outputs']:
+      await outputs();
     case ['owned']:
       await owned();
     case ['closed']:

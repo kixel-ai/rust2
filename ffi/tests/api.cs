@@ -138,6 +138,9 @@ static partial class Script
 			case "payloads":
 				Payloads().GetAwaiter().GetResult();
 				break;
+			case "outputs":
+				Outputs().GetAwaiter().GetResult();
+				break;
 			case string which:
 				Fail(which);
 				break;
@@ -619,7 +622,7 @@ static partial class Script
 		// Refused under a Rust borrow, it leaves the object open.
 		var ledger = api.Ledger.New();
 		var draft = ledger.Edit();
-		const string borrowed = "Ledger.Dispose: a handle is already borrowed";
+		const string borrowed = "Ledger.Dispose: a handle is already borrowed by the value Ledger.Edit returned";
 		Throws<InvalidOperationException>(ledger.Dispose, "a dispose under a borrow throws", e => e.Message == borrowed);
 		// Two disposes under the borrow both throw: one meeting the other's crossing waits out
 		// its refusal rather than report the object disposed.
@@ -668,7 +671,7 @@ static partial class Script
 		var latch = api.Latch.Default();
 		latch.Set(5);
 		Race(latch, l => l.Get() == 5, "Latch.Dispose: a handle is already borrowed", null);
-		Race(api.Token.New(5), t => t.Id == 5, "Token.Dispose: a handle is already borrowed", "api_Token_id_get: a handle's value was moved out");
+		Race(api.Token.New(5), t => t.Id == 5, "Token.Dispose: a handle is already borrowed", "Token.Id: a handle's value was moved out");
 		Check(api.Lib.Dropped() == before + 1, "a dispose racing calls drops Rust's value once");
 	}
 
@@ -758,6 +761,43 @@ static partial class Script
 	{
 		Check(error is api.ErrorException e && e.Error is api.Error.Overflow, "within fails only by its deadline: " + error);
 		return "timeout";
+	}
+
+	/// What each function taking a future of a concrete output makes of a task C# implements
+	/// of that output: each line as `fixtures/api/examples/outputs.rs` prints it natively.
+	static async Task Outputs()
+	{
+		Console.WriteLine("widened " + await api.Lib.Widened(async _ => { await Task.Yield(); return 21u; }));
+		Console.WriteLine("quoted " + await api.Lib.Quoted(_ => Task.FromResult<std.Str>("moved")));
+		var home = new api.Label("home", new api.Point(1, -2), new std.Duration(1, 500_000_000));
+		Console.WriteLine("located " + await api.Lib.Located(async _ => { await Task.Yield(); return home; }));
+		Console.WriteLine("located " + await api.Lib.Located(_ => Task.FromResult(new api.Label("", null, null))));
+		Console.WriteLine("adopted " + await api.Lib.Adopted(async _ => { await Task.Yield(); return api.Counter.New("kept", 41); }));
+		Console.WriteLine("placed " + await api.Lib.Placed(async _ => { await Task.Yield(); return new api.Point(3, 4); }));
+		Console.WriteLine("placed " + await api.Lib.Placed(_ => throw new api.ErrorException(new api.Error.Underflow(5))));
+		foreach (var error in new api.Error?[] { null, new api.Error.Overflow() })
+		{
+			try
+			{
+				var n = await api.Lib.Verified(async _ =>
+				{
+					await Task.Yield();
+					if (error != null)
+					{
+						throw new api.ErrorException(error);
+					}
+				});
+				Console.WriteLine("verified ok " + n);
+			}
+			catch (api.ErrorException e)
+			{
+				Console.WriteLine("verified error " + e.Message);
+			}
+		}
+		Console.WriteLine("framed " + await api.Lib.Framed(async _ => { await Task.Yield(); return new std.Bytes(new byte[] { 1, 2, 3 }); }));
+		Console.WriteLine("chunked " + await api.Lib.Chunked(_ => Task.FromResult(new std.Bytes(new byte[] { 255, 0 }))));
+		Console.WriteLine("spanned " + await api.Lib.Spanned(async _ => { await Task.Yield(); return new api.RangeU32(3, 7); }));
+		Console.WriteLine("gauged " + await api.Lib.Gauged(async _ => { await Task.Yield(); return new api.NeedleF32(3.25f); }));
 	}
 
 	/// What `within` and its kin make of tasks C# implements: each line as
@@ -1051,7 +1091,7 @@ static partial class Script
 			var other = api.Channel.New();
 			var held = other.Recv();
 			var sender = other.Clone();
-			Throws<InvalidOperationException>(other.Dispose, "a dispose under a pending call throws", e => e.Message == "Channel.Dispose: a handle is already borrowed");
+			Throws<InvalidOperationException>(other.Dispose, "a dispose under a pending call throws", e => e.Message == "Channel.Dispose: a handle is already borrowed by an unfinished future of Channel.Recv");
 			sender.Send(Utf8("held"));
 			Check(_Text(await held) == "held", "the pending call ends as it would");
 			other.Dispose();

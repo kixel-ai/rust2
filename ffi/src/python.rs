@@ -33,7 +33,7 @@ use rust2_ir::StableHasher;
 use crate::abi::{self, Abi, Ty, pascal};
 use crate::c::{deprecation, indent_by, strip_refs};
 use crate::doc;
-use crate::ir::{Access, Family, Function, Int, Literal, On, Order, Param, Receiver, Traits, Type};
+use crate::ir::{Access, Family, Function, FutureOutput, Int, Literal, On, Order, Param, Receiver, Traits, Type};
 use crate::kotlin::rust_c;
 
 const RUNTIME: &str = include_str!("../runtime/rt.py");
@@ -212,8 +212,10 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		thrown: HashMap::new(),
 		names: BTreeMap::new(),
 		converters: HashMap::new(),
+		helpers: BTreeSet::new(),
 		errors: Vec::new(),
 		on: On::ALL,
+		holders: BTreeMap::new(),
 	};
 	for name in TAKEN {
 		g.names.insert(name.to_string(), "the runtime".to_string());
@@ -226,6 +228,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	if !g.errors.is_empty() {
 		return Err(g.errors.join("\n"));
 	}
+	g.glue.push_str(&crate::abi::holder_fn(&g.holders));
 	let p = &abi.prefix;
 	let registry: String = g.types.iter().map(|t| format!("\t\t{t},\n")).collect();
 	let consts: String = g
@@ -520,6 +523,9 @@ struct Gen<'a> {
 	abi: &'a Abi<'a>,
 	/// Each exported type's name, by its C name.
 	classes: HashMap<String, String>,
+	/// What holds a borrow each function's call takes past it, as an error names it, by
+	/// the function's C name, which `<prefix>_status_holder` gives.
+	holders: BTreeMap<String, String>,
 	/// The classes, then the module-level functions.
 	py: String,
 	top: String,
@@ -550,6 +556,8 @@ struct Gen<'a> {
 	/// its C struct and what the struct holds: types of one struct, such as a `Vec` of
 	/// `SocketAddrV4` and one of `SocketAddr`, convert apart.
 	converters: HashMap<(String, Vec<Type>), String>,
+	/// The glue's helpers defined once, by name.
+	helpers: BTreeSet<String>,
 	errors: Vec<String>,
 	/// The targets of the item being written, whose native functions check theirs.
 	on: On,
@@ -607,6 +615,7 @@ impl<'a> Gen<'a> {
 	fn py_ty(&self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
+			Type::ValueFuture(output) => format!("_typing.Awaitable[{}]", self.py_param(&output.ok)),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => Abi::array_class(*n),
@@ -697,6 +706,13 @@ impl<'a> Gen<'a> {
 	fn lift(&mut self, ty: &Type, o: &str, t: &str) -> String {
 		let abi = self.abi;
 		match ty {
+			Type::ValueFuture(output) => {
+				let poll = self.value_future(output);
+				format!(
+					"rt::value_future_in({o}, s).map(|f| crate::{} {{ poll: Some({poll}), free: f.free, data: f.data }})",
+					Abi::output_future(&abi.output(output))
+				)
+			}
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => format!(
@@ -821,7 +837,12 @@ impl<'a> Gen<'a> {
 			),
 			// What one of its awaitables produced, handed back: its value, or its exception raised.
 			Type::Payload => format!("rt::payload_out({v})"),
-			Type::Callback(..) | Type::Closure(..) | Type::Future | Type::PayloadFuture(_) | Type::Reader => {
+			Type::Callback(..)
+			| Type::Closure(..)
+			| Type::Future
+			| Type::PayloadFuture(_)
+			| Type::ValueFuture(_)
+			| Type::Reader => {
 				unreachable!("{ty:?} is no value Rust returns")
 			}
 		}
@@ -1265,8 +1286,9 @@ impl<'a> Gen<'a> {
 			true => ("let mut status = 0;\n\t\t", ", &mut status"),
 			false => ("", ""),
 		};
-		let check = |suffix: &str| match checked {
-			true => format!("\n\t\ts.status(status, \"{c_}_{suffix}\")?;"),
+		// Each names the call by its Python member.
+		let check = |member: &str| match checked {
+			true => format!("\n\t\ts.status(status, \"{class}.{member}\")?;"),
 			false => String::new(),
 		};
 		// A leaf keeps the GIL, which no part of it can wait on: see `Abi::leaf`.
@@ -1292,7 +1314,7 @@ impl<'a> Gen<'a> {
 				d,
 				&format!(
 					"let this = {this}?;\n\t\t{status}let ret = {call};{}\n\t\ts.done();\n\t\t{lower}",
-					check(suffix)
+					check(member)
 				),
 			);
 		};
@@ -1338,7 +1360,7 @@ impl<'a> Gen<'a> {
 				2,
 				&format!(
 					"let this = {this}?;\n\t\tlet other = {other}?;\n\t\t{status}let ret = {call};{}\n\t\ts.done();\n\t\trt::bool_out(ret)",
-					check("eq")
+					check("__eq__")
 				),
 			);
 			// Python makes a class that defines `__eq__` alone unhashable, as `Eq` without `Hash` is.
@@ -1924,6 +1946,46 @@ impl<'a> Gen<'a> {
 		);
 	}
 
+	/// The glue's poll of an awaitable of a value of `output`, defined once: once the awaitable
+	/// is done, it sets its value, or for a `Result`, the error of the exception holding it,
+	/// in the poll's slot, through the setter Rust exports, as a call passes a parameter taken
+	/// by value. Any other exception, or a value of another type, aborts, as does a failed
+	/// check, naming the setter.
+	fn value_future(&mut self, output: &FutureOutput) -> String {
+		let abi = self.abi;
+		let stem = abi.output(output);
+		let poll = format!("slot_poll_{}", self.bare(&stem));
+		if !self.helpers.insert(poll.clone()) {
+			return poll;
+		}
+		let set = abi.slot_set(output);
+		let value = match &output.ok {
+			Type::Unit => format!("rt::Outcome::Value(_) => crate::{}(slot),", set.name),
+			ok => format!(
+				"rt::Outcome::Value(v) => {{\n\t\t\t\tlet p = {}?;\n\t\t\t\tcrate::{}({});\n\t\t\t}}",
+				self.lift(ok, "v.ptr()", "true"),
+				set.name,
+				setter_args(&set)
+			),
+		};
+		let raised = match (&output.err, abi.slot_fail(output)) {
+			(Some(err), Some(fail)) => format!(
+				"rt::Outcome::Raised(e) => {{\n\t\t\t\tlet e = rt::raised_error(e, {})?;\n\t\t\t\tlet p = {}?;\n\t\t\t\tcrate::{}({});\n\t\t\t}}",
+				self.exception(err),
+				self.lift(err, "e.ptr()", "true"),
+				fail.name,
+				setter_args(&fail)
+			),
+			_ => "rt::Outcome::Raised(e) => return rt::reraise(e),".to_string(),
+		};
+		let slot = Abi::output_slot(&stem);
+		let _ = write!(
+			self.glue,
+			"unsafe extern \"C\" fn {poll}(data: *mut std::ffi::c_void, w: crate::rt::Waker, slot: *mut crate::{slot}) -> bool {{\n\tunsafe {{\n\t\trt::poll_value(data, w, |outcome| {{\n\t\t\tlet s = &mut rt::Scope::default();\n\t\t\tmatch outcome {{\n\t\t\t\t{value}\n\t\t\t\t{raised}\n\t\t\t}}\n\t\t\ts.done();\n\t\t\tOk(())\n\t\t}})\n\t}}\n}}\n\n"
+		);
+		poll
+	}
+
 	/// The glue's expression, an `R<C>`, of the Python object `o` a closure returns as the
 	/// C value of `ty` that Rust then owns: a string copied, as `<prefix>_buf_copy` makes
 	/// one.
@@ -2214,6 +2276,14 @@ impl<'a> Gen<'a> {
 		};
 
 		crate::lock::function(&mut self.locked, function, &member);
+		// Its Python name, which a failed check's error names the call by.
+		let host = match &owner_c {
+			Some(c) => format!("{}.{member}", self.class(c)),
+			None => member.clone(),
+		};
+		if export.call.status().is_some() && abi::holds(function) {
+			self.holders.insert(export.held.clone(), abi::holder(function, &host));
+		}
 
 		// The glue: each argument read, the call, and its value lowered.
 		let mut stmts = Vec::new();
@@ -2317,7 +2387,7 @@ impl<'a> Gen<'a> {
 		let (status, check) = match export.call.status() {
 			Some(_) => (
 				"let mut status = 0;\n\t\t".to_string(),
-				format!("\n\t\ts.status(status, \"{c_name}\")?;"),
+				format!("\n\t\ts.status(status, \"{host}\")?;"),
 			),
 			None => (String::new(), String::new()),
 		};
@@ -2335,7 +2405,7 @@ impl<'a> Gen<'a> {
 				.collect();
 			// A poll of a future that is not `Send` on another thread raises.
 			let (ps, ps_check) = match poll.status() {
-				Some(_) => (", &mut ps", format!("\n\t\trt::check_status(ps, \"{}\")?;", poll.name)),
+				Some(_) => (", &mut ps", format!("\n\t\trt::check_status(ps, \"{host}\")?;")),
 				None => ("", String::new()),
 			};
 			let (decl, ptrs, value) = self.outs(
@@ -2411,6 +2481,14 @@ impl<'a> Gen<'a> {
 						"\nTo fail, it raises `{name}`, whose error Rust takes; any other exception aborts."
 					));
 				}
+			}
+			if let Type::ValueFuture(output) = &param.ty
+				&& let Some(err) = &output.err
+			{
+				let thrown = self.thrown(err);
+				text.push_str(&format!(
+					"\n\nTo fail, `{name}` raises `{thrown}`, whose error Rust takes; any other exception aborts."
+				));
 			}
 			if param.ty == Type::Ref(crate::ir::Mutability::Mut, Box::new(Type::Reader)) {
 				text.push_str(&format!(
@@ -2576,6 +2654,19 @@ impl<'a> Gen<'a> {
 		};
 		(decl.join("\n\t\t"), ptrs, value)
 	}
+}
+
+/// The arguments of a call of the slot setter `sig` with the slot `slot` and its value `p`,
+/// but for `()`: a failed check aborts, naming the setter.
+fn setter_args(sig: &abi::Sig) -> String {
+	let mut args = vec!["slot"];
+	if sig.params.len() > 1 && !abi::is_status(&sig.params[1].1) {
+		args.push("p");
+	}
+	if sig.status().is_some() {
+		args.push("std::ptr::null_mut()");
+	}
+	args.join(", ")
 }
 
 /// The glue's name for a socket address family.
