@@ -1475,10 +1475,13 @@ impl Ticket {
 
 /// This thread's id for [`Object::borrow_local`]: the address of a thread local, which no
 /// other live thread shares and which is neither 0 nor a sentinel, and even, as a pin's
-/// count is odd. A worker Dart's or Node's runtime hands a call to takes the id of the
-/// thread it acts for, which meanwhile takes a stand-in id but in a job the worker waits on,
-/// so no two running threads share an id.
+/// count is odd. A home running a call, or a worker Dart's or Node's runtime hands a call
+/// to, takes the id of the thread it acts for, which meanwhile takes a stand-in id but in a
+/// job the worker waits on, so no two running threads share an id.
 pub fn thread() -> usize {
+	if let Some(id) = thread::acting() {
+		return id;
+	}
 	#[cfg(feature = "dart")]
 	if let Some(id) = crate::dart::acting() {
 		return id;
@@ -1494,11 +1497,9 @@ pub fn thread() -> usize {
 /// A [`thread`] id no thread holds, for one that lent its own to a worker to act as
 /// meanwhile: the address of this, on its stack, which no live thread local shares and
 /// which is even. A borrow taken under it ends within the call that made it, so before it.
-#[cfg(any(feature = "dart", feature = "node"))]
 #[derive(Default)]
 pub(crate) struct Stand(u16);
 
-#[cfg(any(feature = "dart", feature = "node"))]
 impl Stand {
 	/// Its id, which stays its own while it is neither moved nor dropped.
 	pub(crate) fn id(&self) -> usize {

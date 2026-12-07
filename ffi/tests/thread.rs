@@ -257,8 +257,8 @@ fn idles(home: *const Thread) {
 }
 
 /// Two threads lend calls to one home, which makes a value there: each call runs on the
-/// home, the value stays on it, a free elsewhere drops it there, and the home goes idle
-/// once the value and both calls are gone, whichever lets go of it last.
+/// home acting as its caller, the value stays on it, a free elsewhere drops it there, and
+/// the home goes idle once the value and both calls are gone, whichever lets go of it last.
 #[test]
 fn calls_on_a_home() {
 	let Some(_pass) = verdict::needed() else {
@@ -271,9 +271,11 @@ fn calls_on_a_home() {
 		let other = {
 			let home = home.clone();
 			thread::spawn(move || {
+				let me = rt::thread();
 				// SAFETY: a home; the call captures nothing.
-				let here = unsafe { home.run(|| Arc::as_ptr(&Thread::here())) };
+				let (here, acting) = unsafe { home.run(|| (Arc::as_ptr(&Thread::here()), rt::thread())) };
 				assert_eq!(here, at, "a call ran off its home");
+				assert_eq!(acting, me, "a call on a home acts as another than its caller");
 				Thread::release(home);
 			})
 		};
@@ -296,7 +298,8 @@ fn calls_on_a_home() {
 }
 
 /// A call on one home that calls another, which calls back the first, runs: a home waiting
-/// on a call runs each call queued for it meanwhile.
+/// on a call runs each call queued for it meanwhile. Each acts as the thread that first
+/// called, which waits on them all.
 #[test]
 fn homes_call_each_other() {
 	let Some(_pass) = verdict::needed() else {
@@ -307,9 +310,11 @@ fn homes_call_each_other() {
 		let b = Thread::home();
 		let (at_a, at_b) = (Arc::as_ptr(&a), Arc::as_ptr(&b));
 		assert_ne!(at_a, at_b);
+		let me = rt::thread();
+		let id = || (Arc::as_ptr(&Thread::here()), rt::thread());
 		// SAFETY: homes; each call waits on the one it lends.
-		let n = unsafe { a.run(|| b.run(|| a.run(|| Arc::as_ptr(&Thread::here())))) };
-		assert_eq!(n, at_a);
+		let ids = unsafe { a.run(|| (id(), b.run(|| (id(), a.run(id))))) };
+		assert_eq!(ids, ((at_a, me), ((at_b, me), (at_a, me))), "a call ran off its home or acted as another than its caller");
 		Thread::release(a);
 		Thread::release(b);
 		idles(at_a);
