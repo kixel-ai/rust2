@@ -817,8 +817,23 @@ func futures() {
 		ok(saved.Close())
 	}()
 	keeper.Wait()
-	runtime.UnlockOSThread()
 	check(api.LocalsDropped() == kept+1, "a local a closure kept drops on its home")
+	// A future lending a value that is not Send after a yield polls on the home it was made
+	// on, so what its closure keeps stays there too.
+	var later *api.Local
+	laterCounted := must(api.WithLocalLater(ctx, func(l *api.Local) uint32 {
+		later = must(l.Share())
+		return must(l.Bump())
+	}))
+	check(laterCounted == 1, "a future's lent local counts")
+	keeper.Add(1)
+	go func() {
+		defer keeper.Done()
+		check(must(later.Bump()) == 2, "a local a future's closure kept counts once it finished")
+		ok(later.Close())
+	}()
+	keeper.Wait()
+	runtime.UnlockOSThread()
 	made := must(api.LocalAfter(ctx))
 	check(must(made.OnOwnThread()), "a future's output that is not Send is made on its home")
 	ok(made.Close())

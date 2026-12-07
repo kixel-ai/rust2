@@ -195,6 +195,11 @@ impl Thread {
 		Self::record()
 	}
 
+	/// This thread's record, as [`Self::here`], if it is a home: none on any other thread.
+	pub(crate) fn home_here() -> Option<Arc<Thread>> {
+		Self::record().home.then(Self::here)
+	}
+
 	/// This thread's record, as [`Self::here`] without noting a value made.
 	fn record() -> Arc<Thread> {
 		HERE.try_with(|here| here.0.get_or_init(|| Arc::new(Self::new(false, false))).clone())

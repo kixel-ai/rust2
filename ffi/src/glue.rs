@@ -4068,9 +4068,10 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			// function C called.
 			let make = format!(
 				"{body}{now}\n\trt::Future::{}(async move {{ {later} }}, move |result, outs: &[*mut ::std::ffi::c_void], err: *mut ::std::ffi::c_void| -> i32 {{\n\t\tlet _ = (outs, err);\n\t\t{bind}{}\n\t}})",
-				match self.abi.unsent_future(function) {
-					false => "new",
-					true => "unsent",
+				match (function.send, self.abi.unsent_future(function)) {
+					(false, _) => "unsent",
+					(true, true) => "lending",
+					(true, false) => "new",
 				},
 				self.finish(function, &ok, ("v", "rt::READY", "rt::ERROR"))
 			);

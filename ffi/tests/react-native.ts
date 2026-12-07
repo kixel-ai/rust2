@@ -121,7 +121,7 @@ function badged(): void {
  * its caller's thread, and a value it makes from the lent one and keeps stays usable, and
  * drops, there once the call returns. The lent value itself is refused past its call.
  */
-function lent(): void {
+async function lent(): Promise<void> {
 	const bumped = api.withLocal((local) => Local.bump(local) * 10 + Local.bump(local));
 	if (bumped !== 12) throw new Error(`a lent local counted ${bumped}`);
 	let kept: Local.Local | undefined;
@@ -149,6 +149,17 @@ function lent(): void {
 	const slot: std.Place<Badged.Badged | undefined> = { v: undefined };
 	if (!api.badgedFill(slot) || !Badged.onOwnThread(slot.v!)) throw new Error("a record made in an empty place is off its home");
 	slot.v!.badge[Symbol.dispose]();
+	// A future lending a value that is not Send after a yield polls on the home it was made on,
+	// so what its callback keeps stays there too.
+	let later: Local.Local | undefined;
+	const laterCounted = await api.withLocalLater((local) => {
+		later = Local.share(local);
+		return Local.bump(local);
+	});
+	if (laterCounted !== 1 || Local.bump(later!) !== 2 || !Local.onOwnThread(later!)) {
+		throw new Error("a local a future's callback kept could not be used once it finished");
+	}
+	later![Symbol.dispose]();
 }
 
 /**

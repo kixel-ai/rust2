@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x1350096a44f45fdeULL)
+#define API_CONTRACT ((uint64_t)0xd56505a4c8991673ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -2775,6 +2775,13 @@ API_MUST_USE std_poll api_local_or_new_later_start_homed(const api_Local *local,
 uint32_t api_bump_either(const api_Local *first, const api_Local *second, std_status *status);
 uint32_t api_with_local(uint32_t (*f)(void *data, const api_Local *), void *f_data);
 uint32_t api_with_local_homed(uint32_t (*f)(void *data, const api_Local *), void *f_data);
+typedef struct api_with_local_later_future api_with_local_later_future;
+API_MUST_USE api_with_local_later_future *api_with_local_later(uint32_t (*f)(void *data, const api_Local *), void *f_data, void (*f_free)(void *data));
+API_MUST_USE std_poll api_with_local_later_start(uint32_t (*f)(void *data, const api_Local *), void *f_data, void (*f_free)(void *data), uint32_t *out, api_with_local_later_future **future);
+API_MUST_USE std_poll api_with_local_later_poll(api_with_local_later_future *future, std_waker waker, uint32_t *out, std_status *status);
+void api_with_local_later_future_free(api_with_local_later_future *future);
+API_MUST_USE api_with_local_later_future *api_with_local_later_homed(uint32_t (*f)(void *data, const api_Local *), void *f_data, void (*f_free)(void *data));
+API_MUST_USE std_poll api_with_local_later_start_homed(uint32_t (*f)(void *data, const api_Local *), void *f_data, void (*f_free)(void *data), uint32_t *out, api_with_local_later_future **future);
 typedef struct api_local_after_future api_local_after_future;
 API_MUST_USE api_local_after_future *api_local_after(void);
 API_MUST_USE std_poll api_local_after_start(api_Local **out, api_local_after_future **future);

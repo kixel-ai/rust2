@@ -283,6 +283,19 @@ async function threads(): Promise<void> {
 	holder[Symbol.dispose]();
 	ok(Badged.onOwnThread(slot.v!), "a record made in an empty place lives on a home");
 	slot.v!.badge[Symbol.dispose]();
+	// A future lending a value that is not Send after a yield polls on the home it was made on,
+	// so what its callback keeps stays there too.
+	let later: Local.Local | undefined;
+	const laterCounted = await within(
+		api.withLocalLater((local) => {
+			later = Local.share(local);
+			return Local.bump(local);
+		}),
+		"a future lending a local",
+	);
+	ok(laterCounted === 1 && Local.bump(later!) === 2, "a local a future's callback kept counts once it finished");
+	ok(Local.onOwnThread(later!), "a local a future's callback kept stays on its home");
+	later![Symbol.dispose]();
 	ok(counted === 1, "a callback's lent local counts");
 	ok(Local.bump(saved!) === 2, "a local a callback kept counts once its call returned");
 	ok(Local.onOwnThread(saved!), "a local a callback kept stays on its home");

@@ -1816,9 +1816,10 @@ impl<'a> Abi<'a> {
 		makes && !receiver && !function.jni() && function.params.iter().all(|p| self.optional(&p.ty) || !unsent(&p.ty))
 	}
 
-	/// Whether `function` is `async` and its future stays on the thread that made it: one that
-	/// is not `Send`, or one that hands a callback it takes a value that is not `Send`, which
-	/// any poll may make, so each polls where the first did.
+	/// Whether `function` is `async` and its future may stay on the thread that made it, so a
+	/// poll elsewhere takes a status: one that is not `Send`, or one that hands a callback it
+	/// takes a value that is not `Send`, which any poll may make, and which stays on the home
+	/// that made it.
 	pub(crate) fn unsent_future(&self, function: &Function) -> bool {
 		function.future
 			&& (!function.send

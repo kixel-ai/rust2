@@ -3451,6 +3451,13 @@ pub fn with_local(f: impl Fn(&Local) -> u32) -> u32 {
 	f(&Local::new())
 }
 
+/// `with_local` after a yield: the future is `Send`, but the local it lends `f` is made by a
+/// later poll, so the future polls where it was made, which a home keeps.
+pub async fn with_local_later(f: impl Fn(&Local) -> u32 + Send + 'static) -> u32 {
+	yielded(0).await;
+	f(&Local::new())
+}
+
 /// A new local, made after a yield: the future is `Send`, but its output is not, so it is
 /// made where the future is polled.
 pub async fn local_after() -> Local {

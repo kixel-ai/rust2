@@ -763,6 +763,16 @@ Future<void> futures() async {
   // home too, as one made from none is.
   final slot = api.Mut<api.Badged?>(null);
   check(api.badgedFill(slot), 'a call filling an empty place runs on its home');
+  // A future lending a value that is not Send after a yield polls on the home it was made
+  // on, so what its callback keeps stays there too.
+  late api.Local later;
+  final laterCounted = await api.withLocalLater((l) {
+    later = l.share();
+    return l.bump();
+  });
+  check(laterCounted == 1 && later.bump() == 2, "a local a future's callback kept counts once it finished");
+  check(later.onOwnThread(), "a local a future's callback kept stays on its home");
+  later.close();
   // A record's or enum's Default holding a value that is not Send makes it on a home, as a
   // function returning one does, never on the relay's thread, so its calls still run there
   // once the relay ends.
