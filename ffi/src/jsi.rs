@@ -1117,7 +1117,7 @@ impl Gen<'_> {
 		if !self.here(function.on) {
 			return;
 		}
-		// Run on a home where it makes a value that is not `Send` from none, as Node's addon does,
+		// Run on a home where a value that is not `Send` may escape it, as Node's addon does,
 		// as a call may run on a worker while the JavaScript thread serves what Rust's other
 		// threads call: named as the plain one, which the TypeScript calls and a failure names.
 		let plain = abi.export(function, owner.map(|(o, _)| o));

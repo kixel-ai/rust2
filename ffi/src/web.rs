@@ -3769,6 +3769,12 @@ impl Gen<'_> {
 		let handed = (owner.zip(owner_ty)).and_then(|(owner, ty)| abi.handed_back(function, owner, ty));
 		let (handed, export, call_name) = match handed {
 			Some((back, export, handed)) => {
+				// Node's runs the method on a home where a value that is not `Send` may escape
+				// it, as a plain call does below.
+				let handed = match self.node {
+					true => handed.on_home(),
+					false => handed,
+				};
 				let name = format!("{}_h_{}", self.space, self.bare(&export.call.name));
 				let decls: Vec<String> = (export.call.params.iter().enumerate())
 					.map(|(n, (_, ty))| format!("p{n}: {}", rs(ty)))
@@ -3784,8 +3790,8 @@ impl Gen<'_> {
 				(Some(back), export, name)
 			}
 			None => {
-				// Node's, by a twin that runs it on a home if it makes a value that is not
-				// `Send` from none, as a call may run on a worker while JavaScript's thread
+				// Node's, by a twin that runs it on a home if a value that is not `Send` may
+				// escape it, as a call may run on a worker while JavaScript's thread
 				// serves what Rust's other threads call, as Dart's does.
 				let export = match self.node {
 					true => abi.export(function, owner).on_home(),

@@ -2360,10 +2360,12 @@ namespace Api {
 		public static uint LocalsDropped();
 		public static bool BadgesOnOwnThread(Badged[] badges);
 		public static uint? BadgesHeld(Badged[]? badges);
+		public static bool BadgedFill(ref Badged? slot);
 		public static Local LocalOrNew(Local? local);
 		public static ValueTask<Local> LocalOrNewLater(Local? local, CancellationToken cancellationToken = default);
 		public static uint BumpEither(Local? first, Local second);
 		public static uint WithLocal(Func<Local, uint> f);
+		public static ValueTask<uint> WithLocalLater(Func<Local, uint> f, CancellationToken cancellationToken = default);
 		public static ValueTask<Local> LocalAfter(CancellationToken cancellationToken = default);
 		public static ValueTask<uint> LocalLater(uint n, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> FoundLater(uint n, CancellationToken cancellationToken = default);

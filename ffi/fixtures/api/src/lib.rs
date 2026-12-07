@@ -3072,6 +3072,13 @@ pub fn badges_held(badges: Option<Vec<Badged>>) -> Option<u32> {
 	badges.map(|badges| u32::try_from(badges.len()).expect("fewer badges than u32::MAX"))
 }
 
+/// Whether `slot`'s badged record, made now if it holds none, is on its badge's thread: a
+/// new one is made on a home, as a call making one from none is, and a kept one is used where
+/// its badge stays.
+pub fn badged_fill(slot: &mut Option<Badged>) -> bool {
+	slot.get_or_insert_with(Badged::default).on_own_thread()
+}
+
 /// An enum whose `Default` makes the variant holding a [`Badge`], on a home as
 /// [`Badged`]'s: a derived one could select only a unit variant.
 #[derive(Clone, Copy)]
@@ -3441,6 +3448,13 @@ pub fn bump_either(first: Option<&Local>, second: &Local) -> u32 {
 /// What `f` returns of a new local lent it, which it may use as the thread that made it
 /// could: a closure Rust calls runs as its caller.
 pub fn with_local(f: impl Fn(&Local) -> u32) -> u32 {
+	f(&Local::new())
+}
+
+/// `with_local` after a yield: the future is `Send`, but the local it lends `f` is made by a
+/// later poll, so the future polls where it was made, which a home keeps.
+pub async fn with_local_later(f: impl Fn(&Local) -> u32 + Send + 'static) -> u32 {
+	yielded(0).await;
 	f(&Local::new())
 }
 

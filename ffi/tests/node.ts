@@ -19,6 +19,7 @@ import * as Badged from "./node/Badged.ts";
 import * as Badging from "./node/Badging.ts";
 import * as Barrier from "./node/Barrier.ts";
 import type { Log } from "./node/Log.ts";
+import * as Local from "./node/Local.ts";
 import * as Logger from "./node/Logger.ts";
 import * as LogKeeper from "./node/LogKeeper.ts";
 import * as LogThread from "./node/LogThread.ts";
@@ -263,6 +264,51 @@ async function threads(): Promise<void> {
 		badging._0[Symbol.dispose]();
 	}
 	badged.badge[Symbol.dispose]();
+
+	// A call handing its callback a value that is not Send runs on a home, even on the worker
+	// that runs calls while Rust holds an implementation, so a value the callback makes from
+	// it and keeps stays usable, and drops, once the call returns.
+	const holder = Logger.new$(new CountLog());
+	let lent: Local.Local | undefined;
+	let saved: Local.Local | undefined;
+	const counted = api.withLocal((local) => {
+		lent = local;
+		saved = Local.share(local);
+		return Local.bump(local);
+	});
+	// A record holding a value that is not Send, made in an empty `&mut` place, is made on a
+	// home too, as one made from none is.
+	const slot: std.Place<Badged.Badged | undefined> = { v: undefined };
+	ok(api.badgedFill(slot), "a call filling an empty place runs on its home");
+	holder[Symbol.dispose]();
+	ok(Badged.onOwnThread(slot.v!), "a record made in an empty place lives on a home");
+	slot.v!.badge[Symbol.dispose]();
+	// A future lending a value that is not Send after a yield polls on the home it was made on,
+	// so what its callback keeps stays there too.
+	let later: Local.Local | undefined;
+	const laterCounted = await within(
+		api.withLocalLater((local) => {
+			later = Local.share(local);
+			return Local.bump(local);
+		}),
+		"a future lending a local",
+	);
+	ok(laterCounted === 1 && Local.bump(later!) === 2, "a local a future's callback kept counts once it finished");
+	ok(Local.onOwnThread(later!), "a local a future's callback kept stays on its home");
+	later![Symbol.dispose]();
+	ok(counted === 1, "a callback's lent local counts");
+	ok(Local.bump(saved!) === 2, "a local a callback kept counts once its call returned");
+	ok(Local.onOwnThread(saved!), "a local a callback kept stays on its home");
+	let ended = "";
+	try {
+		Local.bump(lent!);
+	} catch (e) {
+		ended = (e as Error).message;
+	}
+	ok(ended === "Local is closed", `a lent local kept past its callback: ${ended}`);
+	const kept = api.localsDropped();
+	saved![Symbol.dispose]();
+	ok(api.localsDropped() === kept + 1, "a local a callback kept drops on its home");
 }
 
 /**

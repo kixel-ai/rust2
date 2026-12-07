@@ -3289,12 +3289,12 @@ impl<'a> Gen<'a> {
 		// it, calling the C function in place on a copy it hands back.
 		let handed = (owner.zip(owner_ty)).and_then(|(owner, ty)| abi.handed_back(function, owner, ty));
 		let (handed, export) = match handed {
+			// Called, as a plain call is, by a twin that runs it on a home if a value that is
+			// not `Send` may escape it, as an isolate moves between threads.
 			Some((back, export, handed)) => {
-				self.handed.insert(export.call.name.clone(), handed);
+				self.handed.insert(export.call.name.clone(), handed.on_home());
 				(Some(back), export)
 			}
-			// Called by a twin that runs it on a home, if it makes a value that is not `Send`
-			// from none, as an isolate moves between threads.
 			None => (None, abi.export(function, owner).on_home()),
 		};
 		let function = handed.as_ref().unwrap_or(function);
