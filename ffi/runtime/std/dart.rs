@@ -352,19 +352,19 @@ impl Home {
 	/// # Safety
 	/// Called from Dart in this isolate.
 	unsafe fn run(&self, task: Task) {
+		// Only a job's own Dart lends its calls into Rust to the job's waiter: a task no thread
+		// waits on, run meanwhile, lends to none.
+		let waited = match &task {
+			Task::Call(job) if !job.home => Arc::as_ptr(job),
+			_ => std::ptr::null(),
+		};
+		let was = WAITED.replace(waited);
 		match task {
-			Task::Call(job) => {
-				let waited = match job.home {
-					true => std::ptr::null(),
-					false => Arc::as_ptr(&job),
-				};
-				let was = WAITED.replace(waited);
-				job.run();
-				WAITED.set(was);
-			}
+			Task::Call(job) => job.run(),
 			// SAFETY: the caller's contract.
 			Task::Drop(token) => unsafe { (self.dropped)(token) },
 		}
+		WAITED.set(was);
 	}
 
 	/// Run `f`, which calls into Dart, on this isolate's thread: at once if called there,
@@ -674,7 +674,16 @@ impl Job {
 
 	/// Lend `call` to the waiting thread, which is no home.
 	fn lend(&self, call: Lent) {
-		*self.lend.lock().unwrap_or_else(|e| e.into_inner()) = Some(call);
+		// The isolate's thread waits on each call it lends until it is done, so none is pending.
+		if self
+			.lend
+			.lock()
+			.unwrap_or_else(|e| e.into_inner())
+			.replace(call)
+			.is_some()
+		{
+			rt::fail("dart", "a call into Rust was lent to a waiter with one pending");
+		}
 		// Under the lock the waiter holds until it waits, so this wakes it.
 		let _done = self.done.lock().unwrap_or_else(|e| e.into_inner());
 		self.ran.notify_all();

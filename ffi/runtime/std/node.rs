@@ -1618,18 +1618,27 @@ impl Home {
 	/// # Safety
 	/// On JavaScript's thread.
 	unsafe fn run(&'static self, task: Task) {
+		// Only a job's own JavaScript lends its calls into Rust to the job's waiter: a task no
+		// thread waits on, run meanwhile, lends to none.
+		let waited = match &task {
+			Task::Call(job) if !job.home => Arc::as_ptr(job),
+			_ => std::ptr::null(),
+		};
+		// SAFETY: the caller's contract.
+		let was = std::mem::replace(unsafe { self.waited.get() }, waited);
+		// SAFETY: as above.
+		unsafe { self.run_task(task) };
+		// SAFETY: as above.
+		unsafe { *self.waited.get() = was };
+	}
+
+	/// [`Home::run`]'s run of `task`.
+	///
+	/// # Safety
+	/// On JavaScript's thread.
+	unsafe fn run_task(&'static self, task: Task) {
 		match task {
-			Task::Call(job) => {
-				let waited = match job.home {
-					true => std::ptr::null(),
-					false => Arc::as_ptr(&job),
-				};
-				// SAFETY: the caller's contract.
-				let was = std::mem::replace(unsafe { self.waited.get() }, waited);
-				job.run();
-				// SAFETY: as above.
-				unsafe { *self.waited.get() = was };
-			}
+			Task::Call(job) => job.run(),
 			Task::Token(import, token) => {
 				// SAFETY: the caller's contract.
 				let out = unsafe { Out::new(self) };
@@ -2083,7 +2092,10 @@ impl Job {
 	/// # Safety
 	/// The job runs, and keeps `call` alive until it is done.
 	unsafe fn lend(&self, call: *const Lent) {
-		self.lend.store(call.cast_mut(), Ordering::Release);
+		// JavaScript's thread waits on each call it lends until it is done, so none is pending.
+		if !self.lend.swap(call.cast_mut(), Ordering::Release).is_null() {
+			rt::fail("node", "a call into Rust was lent to a waiter with one pending");
+		}
 		// Under the lock the waiter holds until it waits, so this wakes it.
 		let _done = self.done.lock().unwrap_or_else(|e| e.into_inner());
 		self.ran.notify_all();
@@ -2098,6 +2110,12 @@ impl Job {
 				drop(done);
 				// SAFETY: JavaScript's thread waits until it is done.
 				unsafe { Lent::perform(call) };
+				// A run of calls keeps both threads awake, as a worker's does, while an idle
+				// waiter parks.
+				spin(|| {
+					let done = self.done.try_lock().is_ok_and(|done| *done);
+					(done || !self.lend.load(Ordering::Acquire).is_null()).then_some(())
+				});
 				done = self.done.lock().unwrap_or_else(|e| e.into_inner());
 			} else if *done {
 				return;

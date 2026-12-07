@@ -235,6 +235,17 @@ async function threads(): Promise<void> {
 	ok(closing.closes === 1, "the implementation was closed during the call");
 	ok(overlapped === "Tally.bump: a handle is borrowed on another thread", `a close using what its call borrows: ${overlapped}`);
 	ok(Tally.bump(tally) === 1, "the tally is free once the call returns");
+	// A close a callback's call queues lends none of its own calls into Rust to the thread
+	// waiting on the callback, which that call blocks.
+	const gate = Barrier.new$();
+	const closer = new (class extends CountLog {
+		override close(): void {
+			super.close();
+			Barrier.open(gate);
+		}
+	})();
+	ok(api.withMark(3, () => Tally.holdDropping(tally, closer, gate)) === 1, "a close a callback's call queued opened its barrier");
+	gate[Symbol.dispose]();
 	tally[Symbol.dispose]();
 	barrier[Symbol.dispose]();
 

@@ -730,6 +730,12 @@ Future<void> futures() async {
     'a close using what its call borrows: $refused',
   );
   check(tally.bump() == 1, 'the tally is free once the call returns');
+  // A close a callback's call queues lends none of its own calls into Rust to the thread
+  // waiting on the callback, which that call blocks.
+  final opening = api.Barrier();
+  final closer = ClosingLog(opening.open);
+  check(api.withMark(3, () => tally.holdDropping(closer, opening)) == 1, "a close a callback's call queued opened its barrier");
+  opening.close();
   tally.close();
   barrier.close();
 
