@@ -479,7 +479,10 @@ each language, published once by rust2, so two exports in one program share it: 
   `rust2.kixel.ai/std`, which rust2.kixel.ai names with a `go-import` meta tag carrying that
   subdirectory (Go 1.25), from [`site/`](site): one page per module path, the path below the
   host with `.html`, which `package.py std --check` holds to the module, so a new ABI's
-  `std/v<N>.html` lands with it. The page's host serves `site/` as it is on main. A go
+  `std/v<N>.html` lands with it. The Cloudflare Pages project `rust2-kixel-ai`, in the
+  account holding kixel.ai, serves `site/`; nothing deploys it yet, so after a change to
+  `site/` lands, deploy main's copy with `nix shell nixpkgs#wrangler -c wrangler pages deploy
+  ffi/release/site --project-name rust2-kixel-ai --branch main`. A go
   command older than 1.25 cannot read that field, so it fetches the module only through a
   proxy such as Go's default, not directly (`GOPROXY=direct`, or `rust2.kixel.ai` in
   `GOPRIVATE`). The Kotlin package's classes, which a newer kotlinc

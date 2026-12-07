@@ -46,6 +46,38 @@ export type B = {
 export declare function debug(self: B): string;
 export declare function eq(a: B, b: B): boolean;
 
+// Badge.ts
+import * as rt from "./rt.ts";
+export type Badge = rt.Handle<"Badge">;
+export declare function clone(self: Badge): Badge;
+export declare function eq(a: Badge, b: Badge): boolean;
+export declare function default$(): Badge;
+export declare function onOwnThread(self: Badge): boolean;
+export { default$ as default };
+
+// Badged.ts
+import type { Badge } from "./Badge.ts";
+export type Badged = {
+    badge: Badge;
+};
+export declare function eq(a: Badged, b: Badged): boolean;
+export declare function default$(): Badged;
+export declare function onOwnThread(self: Badged): boolean;
+export { default$ as default };
+
+// Badging.ts
+import type { Badge } from "./Badge.ts";
+export type Badging = {
+    tag: "Blank";
+} | {
+    tag: "Badge";
+    _0: Badge;
+};
+export declare function default$(): Badging;
+export declare function badge(self: Badging): Badge | undefined;
+export declare function onOwnThread(self: Badging): boolean;
+export { default$ as default };
+
 // Batch.ts
 import * as rt from "./rt.ts";
 export type Batch = rt.Handle<"Batch">;
@@ -2056,6 +2088,8 @@ import * as std from "@rust2/std";
 import type { A } from "./A.ts";
 import type { Atlas } from "./Atlas.ts";
 import type { B } from "./B.ts";
+import type { Badged } from "./Badged.ts";
+import type { Badging } from "./Badging.ts";
 import type { Booth } from "./Booth.ts";
 import type { BoxedU16 } from "./BoxedU16.ts";
 import type { BoxedU8 } from "./BoxedU8.ts";
@@ -2203,6 +2237,7 @@ export declare function f_Level(c: number): Level;
 export declare function f_Shape(c: number): Shape;
 export declare function f_clash_Level(c: number): ClashLevel;
 export declare const k_Area: rt.Kind;
+export declare const k_Badge: rt.Kind;
 export declare const k_Batch: rt.Kind;
 export declare const k_Batch_2: rt.Kind;
 export declare const k_Berth: rt.Kind;
@@ -2351,6 +2386,8 @@ export declare function p_within(f: number, w$: number): [boolean, std.Result<un
 export declare function p_within_at(f: number, w$: number): [boolean, std.Result<unknown, Error_>];
 export declare function p_yielded(f: number, w$: number): [boolean, number];
 export declare function r_Atlas(p: number, o: boolean): Atlas;
+export declare function r_Badged(p: number, o: boolean): Badged;
+export declare function r_Badging(p: number, o: boolean): Badging;
 export declare function r_Boxed_u16(p: number, o: boolean): BoxedU16;
 export declare function r_Boxed_u8(p: number, o: boolean): BoxedU8;
 export declare function r_Clash(p: number, o: boolean): Clash;
@@ -2555,6 +2592,8 @@ export declare function vt_clash_Count_(): number;
 export declare function vt_clash_Eraser(): number;
 export declare function vt_clash_Source(): number;
 export declare function w_Atlas(p: number, v: Atlas): void;
+export declare function w_Badged(p: number, v: Badged): void;
+export declare function w_Badging(p: number, v: Badging): void;
 export declare function w_Booth(p: number, v: Booth): void;
 export declare function w_Boxed_u16(p: number, v: BoxedU16): void;
 export declare function w_Boxed_u8(p: number, v: BoxedU8): void;
@@ -2718,6 +2757,7 @@ export declare function w_tuple_tuple_u8_u16_u32_(p: number, v: [[number, number
 export declare function w_tuple_u32_u32(p: number, v: [number, number]): void;
 export declare function w_tuple_u8_u16(p: number, v: [number, number]): void;
 export declare function w_tuple_u8_u16_u32(p: number, v: [number, number, number]): void;
+export declare function w_vec_Badged(p: number, v: Badged[] | undefined): void;
 export declare function w_vec_Counter(p: number, v: Counter[] | undefined): void;
 export declare function w_vec_Counter_2(p: number, v: Counter[] | undefined): void;
 export declare function w_vec_Point(p: number, v: Point[] | undefined): void;
@@ -2799,6 +2839,7 @@ export declare const imports: {
 import * as rt from "./rt.ts";
 import * as std from "@rust2/std";
 import type { Area } from "./Area.ts";
+import type { Badged } from "./Badged.ts";
 import type { Batch } from "./Batch.ts";
 import type { Batch2 } from "./Batch2.ts";
 import type { Beat } from "./Beat.ts";
@@ -3072,6 +3113,8 @@ export declare function logLater(log: Log): std.Call<boolean>;
 export declare function logCounts(log: Log, level: number, counter: Counter, more: Counter[]): number;
 export declare function onFirstThread(): boolean;
 export declare function localsDropped(): number;
+export declare function badgesOnOwnThread(badges: Badged[]): boolean;
+export declare function badgesHeld(badges: Badged[] | undefined): number | undefined;
 export declare function localOrNew(local: Local | undefined): Local;
 export declare function localOrNewLater(local: Local | undefined): std.Call<Local>;
 export declare function bumpEither(first: Local | undefined, second: Local): number;

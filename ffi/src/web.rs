@@ -3635,9 +3635,9 @@ impl Gen<'_> {
 			};
 			// Node's makes a value that is not `Send` on a home, as a call may run on a worker
 			// while JavaScript's thread serves what Rust's other threads call.
-			let what = match ty {
-				Type::Object(i) if self.node && !abi.api.objects[*i].send => "default_homed",
-				_ => "default",
+			let what = match self.node && abi.unsent(ty) {
+				true => "default_homed",
+				false => "default",
 			};
 			let mut lines = Vec::new();
 			let ret = self.invoke(&sig(what, &[], ret_c, false), Vec::new(), &mut lines);

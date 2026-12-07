@@ -2192,13 +2192,13 @@ impl<'a> Gen<'a> {
 		let default = t.default.then(|| {
 			let func = format!("{}Default", name.trim_start_matches('*'));
 			// A value that is not `Send` is made on a home, which its calls then run on.
-			let homed = match ty {
-				Type::Object(i) if !self.abi.api.objects[*i].send => "_homed",
-				_ => "",
+			let homed = match self.abi.unsent(ty) {
+				true => "_homed",
+				false => "",
 			};
 			let lift = match object {
 				true => format!("own_{c}(C.{c_}_default{homed}())"),
-				false => format!("lift_{c}(C.{c_}_default())"),
+				false => format!("lift_{c}(C.{c_}_default{homed}())"),
 			};
 			let (results, ok) = match limited {
 				true => (vec![name.clone(), "error".to_string()], ", nil"),

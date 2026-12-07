@@ -189,3 +189,157 @@ fn pin_refusals_name_the_conflict() {
 	}
 	chain.free();
 }
+
+mod home {
+	//! A call lent to a home acts as its caller for the handles it borrows, as the runtime,
+	//! `runtime/std/lib.rs`, checks them: the caller's own borrow of a value that is not `Sync`
+	//! admits the call's, and a home waiting on a call it made, which acts as the home, runs
+	//! another thread's call as that thread, which the borrow the waited-on call holds refuses.
+	//! A value that is not `Send` is used on its home alone, so its borrows there share one id.
+
+	use super::rt::{Object, Status, Thread, Unsent};
+	use std::cell::Cell;
+	use std::ffi::c_void;
+	use std::sync::mpsc;
+
+	/// A value that is `Send` but not `Sync`, borrowed on one thread at a time.
+	type Counter = Object<Cell<u32>>;
+	const WHAT: &str = "counter";
+
+	/// Borrow the counter and add one, or say what refused it.
+	///
+	/// # Safety
+	/// `counter` is a live handle.
+	unsafe fn bump(counter: *const c_void) -> Result<u32, Status> {
+		// SAFETY: the caller's contract.
+		let value = unsafe { Counter::borrow_local(counter, WHAT) }?;
+		value.set(value.get() + 1);
+		Ok(value.get())
+	}
+
+	/// A thread holding a borrow of a value calls a home that borrows it too: the call acts as
+	/// the thread, so Rust's reborrow on one thread passes.
+	#[test]
+	fn a_call_on_a_home_shares_its_callers_borrow() {
+		let counter = Counter::new(Cell::new(0));
+		let home = Thread::home();
+		// SAFETY: the handle is live until freed below.
+		let held = unsafe { Counter::borrow_local(counter, WHAT) }.unwrap();
+		// SAFETY: a home; this waits for the call, which uses the live handle.
+		let bumped = unsafe { home.run(|| bump(counter)) };
+		assert!(
+			matches!(bumped, Ok(1)),
+			"the caller's own borrow refused its call on a home"
+		);
+		drop(held);
+		Thread::release(home);
+		// SAFETY: freed once, with no borrow left.
+		unsafe { Counter::free(counter) };
+	}
+
+	/// A call on home `a` holds a borrow and waits on home `b`, which acts as the caller and
+	/// borrows it again, while another thread's call reaches `a`: `a` runs it meanwhile, as
+	/// that thread, so it meets the borrow and is refused rather than racing `b`'s.
+	#[test]
+	fn a_waiting_home_runs_another_callers_call_as_that_caller() {
+		let counter = Counter::new(Cell::new(0));
+		let (a, b) = (Thread::home(), Thread::home());
+		let (ready, on_ready) = mpsc::channel();
+		let (tried, on_tried) = mpsc::channel();
+		std::thread::scope(|scope| {
+			let other = {
+				let a = a.clone();
+				let counter = counter as usize;
+				scope.spawn(move || {
+					on_ready.recv().unwrap();
+					// SAFETY: a home; this waits for the call, which uses the live handle.
+					let bumped = unsafe { a.run(|| bump(counter as *const c_void)) };
+					tried.send(bumped).unwrap();
+					Thread::release(a);
+				})
+			};
+			// SAFETY: homes; each call waits on the one it lends, and uses the live handle.
+			let (outer, inner, refused) = unsafe {
+				a.run(|| {
+					let held = Counter::borrow_local(counter, WHAT).unwrap();
+					let (inner, refused) = b.run(|| {
+						let inner = bump(counter);
+						ready.send(()).unwrap();
+						(inner, on_tried.recv().unwrap())
+					});
+					drop(held);
+					(bump(counter), inner, refused)
+				})
+			};
+			other.join().unwrap();
+			assert!(
+				matches!(inner, Ok(1)),
+				"a call acting as its caller refused the caller's borrow"
+			);
+			assert!(
+				matches!(refused, Err(Status::Thread)),
+				"a waiting home ran another thread's call as itself: {refused:?}"
+			);
+			assert!(matches!(outer, Ok(2)));
+		});
+		Thread::release(a);
+		Thread::release(b);
+		// SAFETY: freed once, with no borrow left.
+		unsafe { Counter::free(counter) };
+	}
+
+	/// A value that is neither `Send` nor `Sync`, used on its home alone.
+	type Pinned = Object<Unsent<Cell<u32>>>;
+
+	/// A call on home `a` holds a borrow of a value `a` owns and waits on home `b`, while
+	/// another thread's call reaches `a` and borrows it too: both run on `a`, which Rust allows,
+	/// so the second passes, whichever thread each acts as.
+	#[test]
+	fn a_waiting_home_shares_its_own_values_borrow() {
+		let (a, b) = (Thread::home(), Thread::home());
+		// SAFETY: a home; this waits for the call.
+		let pinned = unsafe { a.run(|| Pinned::unsent(Cell::new(0)) as usize) } as *const c_void;
+		let (ready, on_ready) = mpsc::channel();
+		let (tried, on_tried) = mpsc::channel();
+		std::thread::scope(|scope| {
+			let other = {
+				let a = a.clone();
+				let pinned = pinned as usize;
+				scope.spawn(move || {
+					on_ready.recv().unwrap();
+					// SAFETY: a home, which owns the live handle; this waits for the call.
+					let bumped = unsafe {
+						a.run(|| {
+							let value = Pinned::borrow_local(pinned as *const c_void, WHAT)?;
+							value.set(value.get() + 1);
+							Ok::<_, Status>(value.get())
+						})
+					};
+					tried.send(bumped).unwrap();
+					Thread::release(a);
+				})
+			};
+			// SAFETY: homes; each call waits on the one it lends, and `a` owns the live handle.
+			let bumped = unsafe {
+				a.run(|| {
+					let held = Pinned::borrow_local(pinned, WHAT).unwrap();
+					let bumped = b.run(|| {
+						ready.send(()).unwrap();
+						on_tried.recv().unwrap()
+					});
+					drop(held);
+					bumped
+				})
+			};
+			other.join().unwrap();
+			assert!(
+				matches!(bumped, Ok(1)),
+				"a home refused its own value's shared borrow: {bumped:?}"
+			);
+		});
+		// SAFETY: freed once, on its home, with no borrow left.
+		unsafe { a.run(|| Pinned::free(pinned)) };
+		Thread::release(a);
+		Thread::release(b);
+	}
+}

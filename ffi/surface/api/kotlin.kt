@@ -224,6 +224,12 @@ class Extent internal constructor() {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(start: kotlin.ULong, len: kotlin.ULong): api.Extent
 	}
 }
+data class Badged(val badge: api.Badge) {
+	fun onOwnThread(): kotlin.Boolean
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Badged
+	}
+}
 class Loose internal constructor() {
 	fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
@@ -578,6 +584,15 @@ enum class Status(internal val value: Int) {
 	KEPT(1);
 	fun debug(): kotlin.String
 	companion object {}
+}
+sealed class Badging {
+	data object Blank : Badging()
+	data class Badge(val _0: api.Badge) : Badging()
+	fun badge(): api.Badge?
+	fun onOwnThread(): kotlin.Boolean
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Badging
+	}
 }
 sealed class Labelled {
 	data class Tagged(@get:kotlin.jvm.JvmName("getTag") val tag: kotlin.UInt) : Labelled() {
@@ -1291,6 +1306,16 @@ class Tallies internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Tallies
 	}
 }
+class Badge internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun clone(): api.Badge
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+	fun onOwnThread(): kotlin.Boolean
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Badge
+	}
+}
 class Fudged internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun debug(): kotlin.String
@@ -1867,6 +1892,8 @@ suspend fun logLater(log: api.Log): kotlin.Boolean
 @kotlin.jvm.JvmName("logCounts") fun logCounts(log: api.Log, level: kotlin.UByte, counter: api.Counter, more: kotlin.collections.List<api.Counter>): kotlin.UInt
 fun onFirstThread(): kotlin.Boolean
 fun localsDropped(): kotlin.UInt
+fun badgesOnOwnThread(badges: kotlin.collections.List<api.Badged>): kotlin.Boolean
+fun badgesHeld(badges: kotlin.collections.List<api.Badged>?): kotlin.UInt?
 fun localOrNew(local: api.Local?): api.Local
 suspend fun localOrNewLater(local: api.Local?): api.Local
 fun bumpEither(first: api.Local?, second: api.Local): kotlin.UInt
