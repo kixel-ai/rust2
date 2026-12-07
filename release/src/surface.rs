@@ -180,6 +180,12 @@ fn kind(item: &Value) -> (&str, &Value) {
 	}
 }
 
+/// Whether a field is as public as its parent: a variant's fields are `default`, and a private
+/// field is `crate` in the crate root but `restricted` inside a module.
+fn field_public(field: &Value) -> bool {
+	field["visibility"] == "public" || field["visibility"] == "default"
+}
+
 fn kind_of(index: &Map<String, Value>, id: u64) -> &str {
 	kind(item(index, id)).0
 }
@@ -235,8 +241,7 @@ impl Doc<'_> {
 	fn fields(&self, key: &str, inner: &Value, out: &mut Surface) {
 		for id in ids(&inner["kind"]).into_iter().chain(ids(&inner["fields"])) {
 			let field = item(self.index, id);
-			// A variant's fields are `default`, as public as the variant; a private field is `crate`.
-			if (field["visibility"] == "public" || field["visibility"] == "default") && !hidden(field) {
+			if field_public(field) && !hidden(field) {
 				let path = format!("{key}.{}", field["name"].as_str().unwrap_or_default());
 				self.atom("struct_field", &path, field, None, out);
 			}
@@ -251,15 +256,18 @@ impl Doc<'_> {
 				continue;
 			}
 			if imp["inner"]["impl"]["trait"].is_null() {
-				// An inherent item is callable as far as its impl's bounds allow.
-				let bounds = &imp["inner"]["impl"]["generics"];
+				// An inherent item is callable as far as its impl's bounds and self type allow.
+				let bounds = serde_json::json!({
+					"generics": imp["inner"]["impl"]["generics"],
+					"for": imp["inner"]["impl"]["for"],
+				});
 				for member in ids(&imp["inner"]["impl"]["items"]) {
 					let member = item(self.index, member);
 					if member["visibility"] != "public" || hidden(member) {
 						continue;
 					}
 					let path = format!("{key}::{}", member["name"].as_str().unwrap_or_default());
-					self.atom(kind(member).0, &path, member, Some(bounds), out);
+					self.atom(kind(member).0, &path, member, Some(&bounds), out);
 				}
 			} else {
 				self.implementation(key, imp, out);
@@ -306,7 +314,7 @@ impl Doc<'_> {
 	}
 
 	/// One atom for item `it`, named `key`: its kind, API attributes, whether it is deprecated,
-	/// its normalized signature, and the bounds of the impl holding it, if any, leaving out its
+	/// its normalized signature, and the bounds and self type of the impl holding it, if any, leaving out its
 	/// members (which take their own atoms) and its bodies.
 	fn atom(&self, kind: &str, key: &str, it: &Value, bounds: Option<&Value>, out: &mut Surface) {
 		let mut inner = it["inner"][kind].clone();
@@ -323,10 +331,7 @@ impl Doc<'_> {
 				if let Some(Value::Array(tuple)) = shape.get_mut("tuple") {
 					let public: Vec<bool> = tuple
 						.iter()
-						.map(|f| {
-							f.as_u64()
-								.is_some_and(|id| item(self.index, id)["visibility"] != "crate")
-						})
+						.map(|f| f.as_u64().is_some_and(|id| field_public(item(self.index, id))))
 						.collect();
 					// As text, since normalizing reads every number as an id.
 					let positions: Vec<String> = (0..public.len())

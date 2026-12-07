@@ -2450,6 +2450,14 @@ pub struct Checker<T>(pub T);
 impl<T: Send + Sync> Checker<T> {
     pub fn threads(&self) {}
 }
+
+impl<T> Checker<Option<T>> {
+    pub fn byte(&self) {}
+}
+
+pub mod conn {
+    pub struct Handle(pub u32, u8);
+}
 ";
 
 #[test]
@@ -2459,13 +2467,18 @@ fn internal_changes_add_no_api_and_globs_do() {
 	fixture.commit("chore: api", "");
 	fixture.publish();
 
-	// Hidden helpers, codegen attributes, a deprecation's wording, private fields, and impls of
+	// Hidden helpers, codegen attributes, a deprecation's wording, private fields (in the root
+	// and in a module), and impls of
 	// or for what callers cannot name are no API.
 	let internal = QUIET_API
 		.replace("pub fn helper() {}", "pub fn helper(_: u8) {}")
 		.replace(
 			"pub struct S(pub u8, u8);",
 			"pub struct S(pub u8, u16, u8);\n\nimpl private::Sealed for S {}\n\nstruct Retry;\n\nimpl Handler for Retry {}",
+		)
+		.replace(
+			"pub struct Handle(pub u32, u8);",
+			"pub struct Handle(pub u32, u8, u16);",
 		)
 		.replace("use g", "use g instead")
 		.replace("pub fn f() {}", "#[inline]\npub fn f() {}");
@@ -2476,12 +2489,14 @@ fn internal_changes_add_no_api_and_globs_do() {
 	expect(&plan, &[("quiet", "1.4.1", "patch")]);
 
 	// A glob re-export of a module already public elsewhere, and of an enum, adds paths; dropping
-	// an inherent impl's bound widens its methods.
+	// an inherent impl's bound or generalizing its self type (with the same generics) widens its methods.
 	fixture.edit(
 		"quiet/src/lib.rs",
 		&format!(
 			"{}\npub use tools::*;\npub use Mode::*;\n",
-			internal.replace("T: Send + Sync", "T: Send")
+			internal
+				.replace("T: Send + Sync", "T: Send")
+				.replace("impl<T> Checker<Option<T>>", "impl<T> Checker<T>")
 		),
 	);
 	fixture.commit("chore(quiet): globs", "");
@@ -2492,6 +2507,7 @@ fn internal_changes_add_no_api_and_globs_do() {
 		"rustdoc: function quiet::t",
 		"rustdoc: variant quiet::On",
 		"rustdoc: function quiet::Checker::threads",
+		"rustdoc: function quiet::Checker::byte",
 	] {
 		assert!(found.contains(&item.to_string()), "{item} not in {found:#?}");
 	}
