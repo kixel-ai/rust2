@@ -1336,6 +1336,30 @@ pub fn payload_future(env: *mut JNIEnv, pollable: jobject) -> crate::PayloadFutu
 }
 
 static OUTCOME: OnceLock<usize> = OnceLock::new();
+static SET: OnceLock<usize> = OnceLock::new();
+
+/// Poll a Kotlin `Pollable` of a value, of the glue's `__settable_` wrapping, as
+/// [`poll_future`] does: once it is ready, Kotlin's `__Setter` it ended with sets what it
+/// ended with in `slot`, Rust's slot of `S`, through the output's setter, on this thread, as
+/// the JVM lets any thread lower a value. Anything it throws aborts, as no caller awaits the
+/// poll to throw to.
+///
+/// # Safety
+/// As [`poll_future`]'s, and `slot` is the slot Rust lent the poll.
+pub unsafe extern "C" fn poll_value<S>(data: *mut c_void, waker: rt::Waker, slot: *mut S) -> bool {
+	// SAFETY: the caller's contract.
+	let ready = unsafe { poll_future(data, waker) };
+	if ready {
+		upcall("poll", |env| {
+			let id = method(env, &SET, c"__set", c"(Ljava/lang/Object;J)V");
+			let args = [jvalue { l: data.cast() }, jvalue { j: slot as usize as jlong }];
+			// SAFETY: `__set` takes the `Pollable`, which has ended, and the slot's pointer.
+			unsafe { ((**env).v1_2.CallStaticVoidMethodA)(env, class(), id, args.as_ptr()) };
+			threw(env, "poll");
+		});
+	}
+	ready
+}
 
 /// Poll a Kotlin `Pollable` as [`poll_future`] does, writing its outcome's payload once it
 /// is ready.

@@ -583,6 +583,24 @@ type pollable_ struct {
 	waker               cWaker
 	// For one PayloadPollable_ made, its outcome_, which its payload holds once done.
 	outcome any
+	// For one SlotPollable_ made, what sets its result in the slot a ready poll was lent.
+	deliver func(slot unsafe.Pointer)
+}
+
+// SlotPollable_ is run as a future Rust polls, as Pollable_ makes it, whose ready poll hands
+// its result and error to set, with the slot that poll was lent, which sets it there. A
+// panic in run ends the program, as nothing awaits the poll to raise it in. For the
+// generated packages: use none of it.
+func SlotPollable_[T any](parent context.Context, run func(context.Context) (T, error), set func(unsafe.Pointer, T, error)) io.Closer {
+	var value T
+	var err error
+	p := Pollable_(parent, func(ctx context.Context) {
+		value, err = run(ctx)
+	}).(*pollable_)
+	p.deliver = func(slot unsafe.Pointer) {
+		set(slot, value, err)
+	}
+	return p
 }
 
 // PayloadPollable_ is run as a future Rust polls, as Pollable_ makes it, whose payload is

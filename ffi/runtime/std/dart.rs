@@ -795,6 +795,17 @@ pub fn future(home: &'static Home, token: i64) -> rt::ForeignFuture {
 	}
 }
 
+/// Whether Rust freed the future `future` made of `data`, which it may have done before Dart
+/// hears of it.
+///
+/// # Safety
+///
+/// `data` is a future's, not yet done.
+pub unsafe fn future_freed(data: *const c_void) -> bool {
+	// SAFETY: the caller's contract: Dart's half keeps it live.
+	unsafe { &*data.cast::<Foreign>() }.freed.load(Ordering::Acquire)
+}
+
 /// Dart completed the future `future` made of `data`, or it `failed`, freeing Dart's half.
 /// False when it failed while Rust still holds it, which Dart then aborts on: Rust never
 /// sees it done.

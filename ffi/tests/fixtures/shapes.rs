@@ -92,6 +92,10 @@ const COVERED: &[(&str, &str)] = &[
 		"none: a foreign future of a payload, which `within` in the api fixture and its payloads example prove",
 	),
 	(
+		"ValueFuture",
+		"none: a foreign future of a concrete output, which the api fixture's `outputs` example proves in each binding",
+	),
+	(
 		"Payload",
 		"none: what a foreign future produced, which only a future returns and the api fixture's `within` proves",
 	),

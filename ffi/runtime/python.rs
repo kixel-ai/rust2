@@ -2890,11 +2890,11 @@ struct Ended {
 	done: AtomicBool,
 	/// The latest poll's waker, which the end wakes.
 	waker: Mutex<Option<rt::Waker>>,
-	/// Whether the awaitable's outcome becomes a payload, which then carries a raise: else
-	/// its output is nothing, and a raise aborts.
-	payload: bool,
-	/// A payload awaitable's outcome, set before `done`, which its ready poll takes. Dropped
-	/// only attached, as the capsule and the `Pollable` sharing it are.
+	/// Whether its ready poll takes the awaitable's outcome, a raise included, as a payload's
+	/// or a value's: else its output is nothing, and a raise aborts.
+	kept: bool,
+	/// A kept outcome, set before `done`, which its ready poll takes. Dropped only attached,
+	/// as the capsule and the `Pollable` sharing it are.
 	outcome: Mutex<Option<Outcome>>,
 }
 
@@ -2904,9 +2904,9 @@ unsafe impl Send for Ended {}
 // SAFETY: as above, and the mutexes guard them.
 unsafe impl Sync for Ended {}
 
-/// What a payload awaitable produced, which its payload carries through Rust and back: its
-/// value, or the exception it raised, its traceback on it.
-enum Outcome {
+/// What an awaitable whose outcome is kept produced: its value, or the exception it raised,
+/// its traceback on it. A payload carries it through Rust and back.
+pub enum Outcome {
 	Value(Obj),
 	Raised(Obj),
 }
@@ -2941,8 +2941,8 @@ pub fn future_in(obj: *mut PyObject, s: &mut Scope) -> R<rt::ForeignFuture> {
 	pollable_in(obj, false, s)
 }
 
-/// An awaitable as [`future_in`] takes one, whose outcome is a payload if `payload`.
-fn pollable_in(obj: *mut PyObject, payload: bool, s: &mut Scope) -> R<rt::ForeignFuture> {
+/// An awaitable as [`future_in`] takes one, whose outcome its ready poll takes if `kept`.
+fn pollable_in(obj: *mut PyObject, kept: bool, s: &mut Scope) -> R<rt::ForeignFuture> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	let obj = call_py(ty(T_POLLABLE), vec![Ok(unsafe { Obj::borrowed(obj) })])?;
 	let pollable = Box::new(Pollable {
@@ -2950,7 +2950,7 @@ fn pollable_in(obj: *mut PyObject, payload: bool, s: &mut Scope) -> R<rt::Foreig
 		ended: Arc::new(Ended {
 			done: AtomicBool::new(false),
 			waker: Mutex::new(None),
-			payload,
+			kept,
 			outcome: Mutex::new(None),
 		}),
 		started: false,
@@ -2975,16 +2975,77 @@ pub fn payload_future_in(obj: *mut PyObject, s: &mut Scope) -> R<crate::PayloadF
 	})
 }
 
+/// The outcome of the awaitable of `data`, which a ready poll takes once.
+///
+/// # Safety
+/// `data` is a live `Pollable` whose outcome is kept, which the poll calling this saw done.
+unsafe fn outcome(data: *mut c_void) -> Outcome {
+	// SAFETY: the caller's contract. The poll that saw it done reads the outcome set before
+	// `done`.
+	let pollable = unsafe { &*data.cast::<Pollable>() };
+	let taken = pollable.ended.outcome.lock().unwrap_or_else(|e| e.into_inner()).take();
+	taken.unwrap_or_else(|| rt::fail("poll", "an awaitable ended with no outcome"))
+}
+
+/// `obj`, an awaitable, as the future of a value: the glue's poll, [`poll_value`], sets its
+/// value, or the error of the exception it raised, in the poll's slot.
+pub fn value_future_in(obj: *mut PyObject, s: &mut Scope) -> R<rt::ForeignFuture> {
+	pollable_in(obj, true, s)
+}
+
+/// Poll an awaitable [`value_future_in`] took as [`pollable_poll`] does, and once it is
+/// ready, pass its outcome to `set`, which sets it in the poll's slot, attached, as Python
+/// lets any thread lower a value: an exception `set` raises aborts, as no caller awaits the
+/// poll to raise it in.
+///
+/// # Safety
+/// As [`pollable_poll`]'s.
+pub unsafe fn poll_value(data: *mut c_void, waker: rt::Waker, set: impl FnOnce(Outcome) -> R<()>) -> bool {
+	// SAFETY: the caller's contract.
+	if !unsafe { pollable_poll(data, waker) } {
+		return false;
+	}
+	// SAFETY: as above, whose outcome `value_future_in` kept.
+	let outcome = unsafe { outcome(data) };
+	upcall("poll", || set(outcome));
+	true
+}
+
+/// The error of `exc`, an exception an awaitable of a value raised, if it is an instance of
+/// the class registered at `index`, the one its `Result`'s error raises: else `exc` raised
+/// again, which aborts the poll.
+pub fn raised_error(exc: Obj, index: usize) -> R<Obj> {
+	// SAFETY: the thread is attached, and `exc` and the class are live.
+	match unsafe { PyObject_IsInstance(exc.ptr(), ty(index)) } {
+		1 => {
+			// SAFETY: as above.
+			unsafe { Obj::new(PyObject_GetAttr(exc.ptr(), ERROR.get()?)) }
+		}
+		0 => reraise(exc),
+		_ => Err(Raised),
+	}
+}
+
+/// Raise `exc` again, with its traceback.
+pub fn reraise<T>(exc: Obj) -> R<T> {
+	let exc = exc.into_ptr();
+	// SAFETY: the thread is attached; the restore steals a reference to each.
+	unsafe {
+		let kind = Py_TYPE(exc).cast::<PyObject>();
+		Py_IncRef(kind);
+		PyErr_Restore(kind, exc, PyException_GetTraceback(exc));
+	}
+	Err(Raised)
+}
+
 /// Poll an awaitable as [`pollable_poll`] does, writing its outcome's payload once it is ready.
 unsafe extern "C" fn pollable_poll_payload(data: *mut c_void, waker: rt::Waker, out: *mut crate::Payload) -> bool {
 	// SAFETY: the foreign future's contract, as Rust polls this one.
 	if !unsafe { pollable_poll(data, waker) } {
 		return false;
 	}
-	// SAFETY: as above. The poll that saw it done reads the outcome set before `done`.
-	let pollable = unsafe { &*data.cast::<Pollable>() };
-	let taken = pollable.ended.outcome.lock().unwrap_or_else(|e| e.into_inner()).take();
-	let outcome = taken.unwrap_or_else(|| rt::fail("poll", "a payload's awaitable ended with no outcome"));
+	// SAFETY: as above, a payload's, whose outcome is kept.
+	let outcome = unsafe { outcome(data) };
 	// SAFETY: a ready poll writes the payload Rust reads, which owns the outcome until
 	// `payload_free` or `payload_out` takes it.
 	unsafe {
@@ -3016,16 +3077,7 @@ pub fn payload_out(payload: crate::Payload) -> R<Obj> {
 	// over.
 	match *unsafe { Box::from_raw(payload.data.cast::<Outcome>()) } {
 		Outcome::Value(value) => Ok(value),
-		Outcome::Raised(exc) => {
-			let exc = exc.into_ptr();
-			// SAFETY: the thread is attached; the restore steals a reference to each.
-			unsafe {
-				let kind = Py_TYPE(exc).cast::<PyObject>();
-				Py_IncRef(kind);
-				PyErr_Restore(kind, exc, PyException_GetTraceback(exc));
-			}
-			Err(Raised)
-		}
+		Outcome::Raised(exc) => reraise(exc),
 	}
 }
 
@@ -3127,14 +3179,14 @@ unsafe extern "C" fn pollable_ended(capsule: *mut PyObject, task: *mut PyObject)
 	let outcome = match call_method(task, &RESULT, Vec::new()) {
 		Ok(value) => Outcome::Value(value),
 		// SAFETY: the thread is attached, and an exception is set.
-		Err(Raised) if ended.payload => Outcome::Raised(unsafe { raised() }),
+		Err(Raised) if ended.kept => Outcome::Raised(unsafe { raised() }),
 		Err(Raised) => {
 			// SAFETY: as above.
 			unsafe { PyErr_Print() };
 			rt::fail("ended", "a future Rust polls raised");
 		}
 	};
-	if ended.payload {
+	if ended.kept {
 		*ended.outcome.lock().unwrap_or_else(|e| e.into_inner()) = Some(outcome);
 	}
 	ended.done.store(true, Ordering::Release);
