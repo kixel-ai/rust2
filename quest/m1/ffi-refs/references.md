@@ -6,6 +6,8 @@
 
 ## Plan
 
+Decided 2026-12-07 (maintainer, `/quest-run`): this quest starts without waiting on the std packages' first registry publishes, to unblock rust2-ts and rust2-wasm (rejected: keeping the std-packages epic as a blocker).
+
 Implement the design the [Ref and iterator spike](/bench/ffi/refs.md) settled:
 
 - Add generalized epoch-checked `Ref<T>` and `RefMut<T>` support (including multi-lender chains and NLL invalidation for `RefMut<T>`) to `rust2-std` and the per-language `std` packages, as plain values over type-stable lender nodes whose one 63-bit epoch is bumped on every invalidation and on node reuse, with join nodes reclaimed under atomic ownership or a refcount, and owned handles' borrow state moved into nodes; a loom model beside `ffi/tests/borrow.rs` covers reclamation and a borrowing struct's handoff.
@@ -23,6 +25,6 @@ Open questions the spike left for this quest to settle against real code and dif
 - A borrow a call stores into an existing argument adds no lender under the return-lifetime rule, so its lender could close while the destination still passes its checks. Examples: `fn replace<'a>(dst: &mut Vec<&'a Entry>, src: &'a Entry)` through `&mut`, or `Slot<'a>::set(&self, src: &'a Entry)` over a `Cell<Option<&'a Entry>>` through a shared reference with interior mutability. The destination must record the new lenders and retain any holds they need before the call releases its locks, whether the write goes through `&mut` or `&`. The likely answer applies rustc's region constraints to lifetimes inside every argument's type as to the return's, so any argument whose type names a lifetime another argument outlives gains that argument's lenders. This quest settles how exactly to identify such writes.
 - What a consuming conversion of a list or record holding handles leaves when one handle fails its check, such as a live handle followed by a moved one: likely the runtime's reserve-then-commit pattern (`ffi/runtime/std/lib.rs`), checking every handle before moving any, so a failure leaves the live handles usable.
 
-## Required
+## Related
 
-- [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - where shared `std.Ref` and `std.RefMut` runtime wrappers live
+- [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - where shared `std.Ref` and `std.RefMut` runtime wrappers live; the packages' code is in the tree, and only the first NuGet publish and the first automated pub.dev publish remain, which this quest does not need
