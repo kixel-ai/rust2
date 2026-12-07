@@ -236,6 +236,8 @@ struct lent {
 	// Held by what runs it until it told the JavaScript thread, which may destroy the world
 	// once the call returns.
 	::std::shared_ptr<world> w;
+	// What `<prefix>_status_holder` named on the thread that ran it, once it returned.
+	const char *holder = nullptr;
 	::std::atomic<bool> done{false};
 };
 
@@ -246,6 +248,7 @@ inline void perform(lent *l) {
 	// returned restores it exactly.
 	::std::size_t own = c_thread_act(l->acting);
 	l->call(l->data);
+	l->holder = c_status_holder();
 	c_thread_act(own);
 	::std::shared_ptr<world> w = ::std::move(l->w);
 	// The last of `l`, which the JavaScript thread may leave once it sees this.
@@ -405,6 +408,15 @@ inline bool push(const ::std::shared_ptr<world> &w, task *t) {
 	return true;
 }
 
+// The holder of the borrow the last call into Rust this thread made met, if another thread
+// ran it: the status it wrote reaches this thread, so the holder named there must too, as
+// rust2-std's `Carry` brings it back for Node and Dart.
+struct carry {
+	bool off = false;
+	const char *holder = nullptr;
+};
+inline thread_local carry carried;
+
 // Run `call` acting as this thread, the JavaScript thread, which meanwhile acts as a stand-in
 // and runs each task queued until `call` returns, leaving the rest to the event loop they
 // told: on the waiter of the task this thread runs, if any and not a home, else on a worker.
@@ -438,6 +450,7 @@ inline void served(world &w, void (*call)(void *), void *data) {
 			run(w, t);
 		}
 	}
+	carried = {true, l.holder};
 	c_thread_act(was);
 	if (k != nullptr) {
 		retire(k);
@@ -458,6 +471,7 @@ decltype(auto) rust(jsi::Runtime &rt, F &&f) {
 	} restore{::std::exchange(running, nullptr)};
 	using R = decltype(f());
 	if (w.relays.load(::std::memory_order_relaxed) == 0 && (current == nullptr || current->w != &w)) {
+		carried.off = false;
 		return f();
 	}
 	if constexpr (::std::is_void_v<R>) {
@@ -514,7 +528,7 @@ inline void status(jsi::Runtime &rt, ::std::int32_t s, const char *what) {
 		return;
 	}
 	const char *text = s >= 1 && s <= 7 ? statuses[s - 1] : "an unknown status";
-	error(rt, ::std::string(what) + ": " + text + c_held());
+	error(rt, ::std::string(what) + ": " + text + c_held(carried.off ? carried.holder : c_status_holder()));
 }
 
 // Throw that the library's target lacks `what`, unless it is one of `on`'s.

@@ -125,7 +125,7 @@ pub(crate) fn generate(
 	}
 	let _ = write!(
 		out,
-		"\ninline void c_buf_free(c_buf b) {{\n\t::{p}_buf_free(b);\n}}\n\ninline c_buf c_buf_copy(c_buf b) {{\n\treturn ::{p}_buf_copy(b);\n}}\n\ninline c_buf c_buf_clone(c_buf b) {{\n\treturn ::{p}_buf_clone(b);\n}}\n\ninline ::std::uint32_t c_target() {{\n\treturn ::{p}_target();\n}}\n\ninline ::std::size_t c_thread_act(::std::size_t id) {{\n\treturn ::{p}_thread_act(id);\n}}\n\ninline bool c_thread_spawn(void (*run)(void *), void *data) {{\n\treturn ::{p}_thread_spawn(run, data);\n}}\n\n"
+		"\ninline void c_buf_free(c_buf b) {{\n\t::{p}_buf_free(b);\n}}\n\ninline c_buf c_buf_copy(c_buf b) {{\n\treturn ::{p}_buf_copy(b);\n}}\n\ninline c_buf c_buf_clone(c_buf b) {{\n\treturn ::{p}_buf_clone(b);\n}}\n\ninline ::std::uint32_t c_target() {{\n\treturn ::{p}_target();\n}}\n\ninline ::std::size_t c_thread_act(::std::size_t id) {{\n\treturn ::{p}_thread_act(id);\n}}\n\ninline bool c_thread_spawn(void (*run)(void *), void *data) {{\n\treturn ::{p}_thread_spawn(run, data);\n}}\n\ninline const char *c_status_holder() {{\n\treturn ::{p}_status_holder();\n}}\n\n"
 	);
 	let holder_cases: String = (holders.iter())
 		.map(|(c, holder)| {
@@ -138,7 +138,7 @@ pub(crate) fn generate(
 		.collect();
 	let _ = write!(
 		out,
-		"// What holds the borrow the check that failed last met, as \" by \" and the call\n// JavaScript made, or its C name for one it names no other way; empty if\n// `{p}_status_holder` names none.\ninline ::std::string c_held() {{\n\tconst char *c = ::{p}_status_holder();\n\tif (c == nullptr) {{\n\t\treturn \"\";\n\t}}\n{holder_cases}\treturn ::std::string(\" by \") + c;\n}}\n\n"
+		"// What holds the borrow the check that failed last met, `c` as `{p}_status_holder` named\n// it, as \" by \" and the call JavaScript made, or its C name for one it names no other way;\n// empty for none.\ninline ::std::string c_held(const char *c) {{\n\tif (c == nullptr) {{\n\t\treturn \"\";\n\t}}\n{holder_cases}\treturn ::std::string(\" by \") + c;\n}}\n\n"
 	);
 	match abi.api.unsent() {
 		true => {
