@@ -624,6 +624,9 @@ mod tests {
 		first.published = None;
 		let mut trigger = grouped(lib("trigger", "0.3.1"), "source");
 		trigger.breaking = true;
+		let mut peer = grouped(lib("peer", "0.3.7"), "peer");
+		// Catching up to 0.3 already satisfies its own breaking floor.
+		peer.published = Some(v("0.2.7"));
 		let mut dependent = dep(lib("dependent", "1.2.0"), "right", "0.3");
 		dependent.exposes = dependent.deps.clone();
 		let inputs = [
@@ -631,7 +634,7 @@ mod tests {
 			trigger,
 			grouped(inheritor("left"), "source"),
 			grouped(inheritor("right"), "peer"),
-			grouped(lib("peer", "0.3.7"), "peer"),
+			peer,
 			dependent,
 		];
 		expect(

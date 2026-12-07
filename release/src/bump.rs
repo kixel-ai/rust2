@@ -351,7 +351,7 @@ fn edit_manifests(workspace: &Workspace, bumps: &mut Bumps) -> Result<bool> {
 		}
 	}
 
-	// Published crates inheriting `[workspace.package] version` must all land on one version.
+	// Publishable crates inheriting `[workspace.package] version` must all land on one version.
 	let mut inheritors = Vec::new();
 	for krate in &workspace.crates {
 		let path = krate.dir.join("Cargo.toml");
