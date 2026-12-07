@@ -1,8 +1,8 @@
 # The tools `nix develop` gives `just ci`, pinned for Windows, which has no Nix: run
 # `mise exec -- quest gate just ci` there. .miserc.toml's auto_env loads this file on Windows
 # alone, so Linux and macOS keep the flake. sh/check-mise.py fails when a pin drifts from the
-# flake's version, and names each tool Windows goes without. `mise lock --platform windows-x64`
-# refreshes mise.windows.lock and .mise/locks after a pin moves.
+# flake's version, and names each tool Windows goes without. `just fix-mise` moves the pins a
+# flake bump moved and refreshes mise.windows.lock and .mise/locks.
 
 [settings]
 # Install only what mise.windows.lock records, at its checksums.
