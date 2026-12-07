@@ -13,7 +13,7 @@ a cancelled future's partial changes included.
 
 ## Plan
 
-Decided 2026-12-07 (maintainer, `/quest-run`): this quest starts without waiting on the std packages' first registry publishes, as for ffi-refs/references, since only those publishes remain there (rejected: keeping the std-packages epic as a blocker).
+Decided 2026-12-07 (maintainer, `/quest-run`): this quest no longer waits on the std packages' first registry publishes, as for ffi-refs/references, since only those publishes remain there, but still waits on ffi-refs/references (rejected: keeping the std-packages epic as a blocker).
 
 The [rs.* spike](/bench/ffi/rs.md) measured a handle against today's copy and writeback in
 every `just ffi bench` binding: a fill of 100 items costs 1.4 to 7 times less as one handle
