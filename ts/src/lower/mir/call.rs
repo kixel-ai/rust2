@@ -1201,7 +1201,7 @@ impl<'m, 'b, 'a, 'tcx> Fx<'m, 'b, 'a, 'tcx> {
 				done(Expr::rs(f, values), true)
 			}
 			// An integer from an array of bytes made in place: its bytes shifted, no array made.
-			(int, "from_be_bytes") if let Some(int) = int_named(int) => {
+			(int, "from_be_bytes") if let Some(int) = Int::named(int) => {
 				let parts = match int.big() {
 					true => None,
 					// Bytes through a reference are read where they are.
@@ -2220,25 +2220,6 @@ fn elem<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>) -> Option<Ty<'tcx>> {
 		ty::Adt(adt, args) if Std::of(tcx, adt.did()) == Some(Std::Vec) => Some(args.type_at(0)),
 		_ => None,
 	}
-}
-
-fn int_named(name: &str) -> Option<Int> {
-	let (signed, bits, pointer) = match name {
-		"u8" => (false, 8, false),
-		"u16" => (false, 16, false),
-		"u32" => (false, 32, false),
-		"u64" => (false, 64, false),
-		"u128" => (false, 128, false),
-		"usize" => (false, 32, true),
-		"i8" => (true, 8, false),
-		"i16" => (true, 16, false),
-		"i32" => (true, 32, false),
-		"i64" => (true, 64, false),
-		"i128" => (true, 128, false),
-		"isize" => (true, 32, true),
-		_ => return None,
-	};
-	Some(Int { bits, signed, pointer })
 }
 
 /// How a `ControlFlow` type is represented.

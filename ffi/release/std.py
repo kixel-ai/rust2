@@ -3,7 +3,8 @@
 Its versions are `0.<ABI>.<patch>`, so Cargo's compatible line, the 0.x minor version, is the
 ABI. It refuses a version crates.io holds with other contents, and a new version of an ABI
 number whose `abi.txt` differs from the one crates.io holds for that number. Else it prints
-`new`, a version the release workflow publishes, or `published`.
+`new`, a version the release workflow publishes, even one below the newest of its ABI number,
+which a re-run of a cancelled release recovers, or `published`.
 
 With `--release REF`, as `just ci` passes `origin/release`, it asks no registry: it refuses an
 `abi.txt` other than REF's within the ABI number REF's version holds, and a newer patch on that
@@ -206,25 +207,26 @@ def frozen(release):
 
 def check():
     """`new` if crates.io lacks the checkout's version, which may publish, or `published` if it
-    holds it with the same contents; else exit with why neither holds."""
+    holds it with the same contents; else exit with why neither holds. A version below the
+    newest of its ABI number that crates.io lacks, a patch a cancelled run skipped, is `new` too,
+    as long as its `abi.txt` is the line's; sh/frozen.py and the cut refuse a version older than
+    `release`'s, so a release commit never lowers the version."""
     version = version_of((CRATE / "Cargo.toml").read_bytes())
     current = parts(version)
     number, _ = current
     ours = local()
-    versions = map(parts, published())
-    latest = max((v for v in versions if v[0] == number), default=None)
+    listed = published()
+    latest = max((v for v in map(parts, listed) if v[0] == number), default=None)
     if latest is None:
         return "new"
-    newest = f"0.{latest[0]}.{latest[1]}"
-    if current < latest:
-        raise SystemExit(f"{NAME} {version} is older than {newest} on crates.io")
-    if current == latest:
+    if version in listed:
         theirs = files(version)
         if theirs != ours:
             changed = sorted(p for p in ours.keys() | theirs.keys() if ours.get(p) != theirs.get(p))
             raise SystemExit(f"crates.io holds {NAME} {version} with other contents ({', '.join(changed)}): "
                              f"bump its version in {CRATE / 'Cargo.toml'}")
         return "published"
+    newest = f"0.{latest[0]}.{latest[1]}"
     if files(newest).get("abi.txt") != ours["abi.txt"]:
         raise SystemExit(f"{NAME} {version} changes abi.txt from {newest}'s, which shares its ABI {number}: "
                          f"bump ABI in lib.rs and the minor version in {CRATE / 'Cargo.toml'}")

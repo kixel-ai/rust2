@@ -704,12 +704,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 				let mut last = home.krate.clone();
 				for ty in types {
 					crate::ir::each(ty, &mut |named| {
-						let krate = match named {
-							Type::Record(i) => &api.records[*i].home.krate,
-							Type::Enum(i) => &api.enums[*i].home.krate,
-							Type::Object(i) => &api.objects[*i].home.krate,
-							Type::Callback(i, _) => &api.callbacks[*i].home.krate,
-							_ => return,
+						let Some(krate) = api.type_home(named).map(|h| &h.krate) else {
+							return;
 						};
 						if rank(krate) > rank(&last) {
 							last = krate.clone();
@@ -754,12 +750,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 					let types = (f.params.iter().map(|p| &p.ty)).chain([&f.ok]).chain(&f.err);
 					for ty in types {
 						crate::ir::each(ty, &mut |named| {
-							let krate = match named {
-								Type::Record(i) => &api.records[*i].home.krate,
-								Type::Enum(i) => &api.enums[*i].home.krate,
-								Type::Object(i) => &api.objects[*i].home.krate,
-								Type::Callback(i, _) => &api.callbacks[*i].home.krate,
-								_ => return,
+							let Some(krate) = api.type_home(named).map(|h| &h.krate) else {
+								return;
 							};
 							if rank(krate) > rank(&last) {
 								last = krate.clone();

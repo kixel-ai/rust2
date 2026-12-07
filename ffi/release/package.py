@@ -1421,11 +1421,24 @@ def std_npm():
     publishes, or `published` if npm holds it with the files `ffi/release/std` records, which
     needs no build; other files fail, as a published version never changes."""
     version = std_version("web")
-    hosted = std_npm_versions().get(version)
+    hosted = std_npm_registry().get("versions", {}).get(version)
     if hosted is None:
         return "new"
     std_web_record(std_npm_tarball(version, hosted), f"npm's {STD_NAME} {version}")
     return "published"
+
+
+def std_npm_tag():
+    """The dist-tag std.yml publishes this checkout's `@rust2/std` version under: the first of
+    `latest` and `abi-<ABI>` that points at no newer version, so a skipped patch or a backport on
+    an older ABI line moves neither back, else `recovered`. npm refuses `latest` for an older
+    version, so the workflow omits `--tag` for it and lets npm's own check decide."""
+    version = std_parts("web", std_version("web"))
+    tags = std_npm_registry().get("dist-tags", {})
+    for tag in ("latest", f"abi-{version[0]}"):
+        if tag not in tags or version >= std_parts("web", tags[tag]):
+            return tag
+    return "recovered"
 
 
 def std_npm_tarball(version, hosted):
@@ -1438,13 +1451,13 @@ def std_npm_tarball(version, hosted):
     return tarball
 
 
-def std_npm_versions():
-    """npm's metadata of each `@rust2/std` version it holds, by version."""
+def std_npm_registry():
+    """npm's metadata of `@rust2/std`: its `versions`, by version, and its `dist-tags`."""
     url = f"https://registry.npmjs.org/{urllib.parse.quote(STD_NAME, safe='@')}"
     try:
         with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": "application/json"}),
                                     timeout=60) as response:
-            return json.load(response).get("versions", {})
+            return json.load(response)
     except urllib.error.HTTPError as error:
         if error.code != 404:
             raise
@@ -5952,6 +5965,8 @@ def main():
                         "ffi/release/std records and nothing else, or with UPDATE_EXPECT set, record them")
     action.add_argument("--npm", action="store_true", help="print new if npm lacks this checkout's @rust2/std version, "
                         "or published if it holds the recorded files")
+    action.add_argument("--npm-tag", action="store_true", help="print the dist-tag to publish this checkout's @rust2/std "
+                        "under: latest, abi-<ABI> when npm's latest is newer, or recovered when that is too")
     action.add_argument("--version", help="print this language's package's version")
     action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package, PyPI a "
                         "Python one, and rust2-std-swift a Swift one, or with --language go, Go's module mirror serves the Go one, this checkout's exports accept")
@@ -6113,6 +6128,8 @@ def main():
             std_web_record(Path(args.record).read_bytes(), args.record, "UPDATE_EXPECT" in os.environ)
         elif args.npm:
             print(std_npm())
+        elif args.npm_tag:
+            print(std_npm_tag())
         else:
             print(std_version(args.version))
     elif args.command == "consume-c":

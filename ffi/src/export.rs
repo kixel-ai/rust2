@@ -58,17 +58,18 @@ impl Backend for Ffi {
 					resolved: glue::resolve(out)?,
 					go: &go,
 				};
-				(Some(crate::reuse::Reuse::new(path.to_path_buf(), &inputs)?), Some(go))
+				match crate::reuse::Reuse::new(path.to_path_buf(), &inputs)?
+					.check(out, &glue::Owned::of(out, &prefix))?
+				{
+					crate::reuse::Checked::Reused(names) => {
+						target.names = Some(names);
+						return target.write(&out.join(API_FILE));
+					}
+					crate::reuse::Checked::Stale(reuse) => (Some(reuse), Some(go)),
+				}
 			}
 			_ => (None, None),
 		};
-		if let Some(reuse) = &reuse {
-			if let Some(names) = reuse.reused(out, &glue::Owned::of(out, &prefix))? {
-				target.names = Some(names);
-				return target.write(&out.join(API_FILE));
-			}
-			reuse.forget()?;
-		}
 		let api = &target.api;
 		let abi = Abi::new(api, lib);
 		for (name, (first, first_span), (second, second_span)) in &abi.clashes {
@@ -162,7 +163,7 @@ impl Backend for Ffi {
 			.map(|_| crate::reuse::hashed(out, generated.files()))
 			.transpose()?;
 		let names = generated.write()?;
-		if let (Some(reuse), Some(files)) = (&reuse, hashed) {
+		if let (Some(reuse), Some(files)) = (reuse, hashed) {
 			reuse.record(files, &names)?;
 		}
 		target.names = Some(names);

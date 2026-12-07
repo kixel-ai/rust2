@@ -106,7 +106,7 @@ impl Workspace {
 	pub(crate) fn load(manifest: &Path, args: &[String]) -> Result<Self, String> {
 		let manifest =
 			&std::fs::canonicalize(manifest).map_err(|err| format!("resolving {}: {err}", manifest.display()))?;
-		let output = cargo()
+		let output = rust2_driver::cargo::command()
 			// From where the checks run, so cargo reads the same config.
 			.current_dir(manifest.parent().expect("a manifest has a directory"))
 			.args(["metadata", "--format-version", "1", "--manifest-path"])
@@ -244,7 +244,7 @@ impl Workspace {
 	}
 
 	fn cargo(&self, subcommand: &str) -> Command {
-		let mut cmd = cargo();
+		let mut cmd = rust2_driver::cargo::command();
 		// Cargo reads its config from where it runs: run where the manifest is, as
 		// `cargo metadata` did.
 		cmd.current_dir(self.manifest.parent().expect("a manifest has a directory"));
@@ -319,14 +319,6 @@ pub(crate) fn units(dir: &Path) -> Result<Vec<Unit>, String> {
 		units.push(serde_json::from_slice(&text).map_err(|err| format!("parsing {}: {err}", path.display()))?);
 	}
 	Ok(units)
-}
-
-fn cargo() -> Command {
-	let mut cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
-	// Do not leak a caller's clippy/warning gate into an analyzed workspace's cargo calls.
-	cmd.env_remove("RUSTC_WORKSPACE_WRAPPER")
-		.env_remove("CARGO_BUILD_WARNINGS");
-	cmd
 }
 
 /// The cargo args `cargo clean` also takes: those that resolve, and the profile and
