@@ -453,8 +453,10 @@ for phase in "${phases[@]}"; do
             # that fails (offline) leaves a held ref to check against, with a warning.
             if [[ " ${selected[*]} " =~ \ (package|kla)\  ]] &&
                 ! git fetch --quiet origin "+refs/heads/release:refs/remotes/$release"; then
-                git rev-parse --verify --quiet "$release^{commit}" >/dev/null ||
-                    { echo "==> $release is neither fetched nor held: the freeze needs it" >&2; exit 1; }
+                if ! git rev-parse --verify --quiet "$release^{commit}" >/dev/null; then
+                    echo "==> $release is neither fetched nor held: the freeze needs it" >&2
+                    exit 1
+                fi
                 echo "==> warning: fetching $release failed, so the freeze checks run against a possibly stale ref" >&2
             fi
             # A module's lanes are test_<module> and each test_<module>_<lane>.
