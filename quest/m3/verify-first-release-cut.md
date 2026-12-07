@@ -21,7 +21,7 @@ After the first promotion into the `release` branch carrying [PR #1440](https://
 ## Required
 
 - [Deploy ffi/release/site to rust2.kixel.ai on main pushes](/quest/m1/ffi-site-deploy.md) - ensures `rust2.kixel.ai/std/v2?go-get=1` serves ABI 2 before Go's std package publishes
-- [Recover a skipped or older-line std version on re-run](/quest/m3/release-std-recover-skipped.md) - re-runs execute the original commit's code, so recovery fixes must land before the first cut
+- [Recover a skipped std version on re-run](/quest/m3/release-std-recover-skipped.md) - re-runs execute the original commit's code, so recovery fixes must land before the first cut
 - [Refuse a release promotion whose queued merge tree differs from the cut's main tree](/quest/m3/release-promotion-tree-check.md) - guards promotion merges into `release`
 - [Fix Kotlin std_central 429 failures and stale origin/release fetches in sh/dispatch.sh](/quest/m3/release-cut-review-leftovers.md) - avoids `repo1.maven.org` 429 stalls during `std.yml`'s Kotlin publish and stale freeze checks
 
