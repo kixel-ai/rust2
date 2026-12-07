@@ -736,6 +736,20 @@
           # simulator runtime are the host's, as nixpkgs ships neither.
           devShells.ios = self.devShells.${system}.default.overrideAttrs (old: {
             nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.cocoapods ];
+            # CocoaPods refuses a locale that isn't UTF-8.
+            LANG = "en_US.UTF-8";
+            # xcodebuild takes the environment as build settings, so the stdenv's compiler, tools,
+            # and macOS SDK would replace Xcode's own for the app: drop them, and put Xcode's xcrun
+            # back ahead of xcbuild's stand-in. Cargo still finds the stdenv's cc on PATH for the
+            # host, and links the simulator's targets with Xcode's clang.
+            shellHook = old.shellHook + ''
+              unset CC CXX LD AR AS NM RANLIB STRIP OBJCOPY OBJDUMP SIZE STRINGS
+              unset SDKROOT DEVELOPER_DIR
+              PATH=$(printf %s "$PATH" | tr : '\n' | grep -v -- '-xcbuild-' | paste -sd: -)
+              export CARGO_TARGET_AARCH64_APPLE_IOS_SIM_LINKER=/usr/bin/clang
+              export CARGO_TARGET_X86_64_APPLE_IOS_LINKER=/usr/bin/clang
+              export CC_aarch64_apple_ios_sim=/usr/bin/clang CC_x86_64_apple_ios=/usr/bin/clang
+            '';
             RUST2_TS_TOOLCHAIN = tsToolchain.override {
               targets = (builtins.fromTOML (builtins.readFile ./rust-toolchain.toml)).toolchain.targets ++ [
                 "aarch64-apple-ios-sim"
