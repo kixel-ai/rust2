@@ -70,7 +70,7 @@ declare -A scope=(
     [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen)\.test|cut|check-mise|frozen)\.py|Cargo\.toml$)'
     # The binding release builder's inputs and rust2-std, with the licenses it ships, and the std
     # packages' files beside it (`runtime/std.h`, `std.hpp`, `std.py`, `rust2_std/`, `go/std/`), whose versions it checks.
-    [package]='^(ffi/(release/|runtime/(std|go/std|rust2_std/))|LICENSE-|sh/frozen\.py$)'
+    [package]='^(ffi/(release/|runtime/(std|go/std|rust2_std/))|LICENSE-|sh/frozen\.py$|\.config/nextest-std\.toml$)'
     # rust2-release, the workspace release planner, on the repo's stable toolchain.
     [release]='^release/'
     # The model checker, on the repo's stable toolchain, and the freeze checker its lane runs.
@@ -286,6 +286,8 @@ test_sh() {
     "$python" -I sh/frozen.test.py
 }
 test_package() {
+    # rust2-std, its own workspace, which nextest.toml's package filters would refuse.
+    cargo nextest run --locked --manifest-path ffi/runtime/std/Cargo.toml --all-features --config-file .config/nextest-std.toml
     "$python" -I ffi/release/test_package.py
     "$python" -I ffi/release/test_std.py
 }
