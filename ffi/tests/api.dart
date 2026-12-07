@@ -464,6 +464,16 @@ void checks() {
   }
   // A kept closure, called on another thread after the call that took it returned.
   check(api.Spawned(() => 7).join() == 7, 'a kept closure runs on another thread');
+  // A call into Rust a closure makes runs on the thread calling the closure, as a Rust
+  // callback's would: it sees that thread's thread locals.
+  check(api.withMark(7, () => api.threadMark()) == 7, 'a closure\'s call into Rust sees its caller\'s thread locals');
+  check(api.threadMark() == 0, 'a call outside the closure sees none');
+  check(
+    api.withMark(1, () => api.withMark(2, () => api.threadMark()) * 10 + api.threadMark()) == 21,
+    'nested closures\' calls run on their callers',
+  );
+  final reentered = api.withLocal((local) => local.bump() * 10 + local.bump());
+  check(reentered == 12, 'a local lent a closure counted $reentered');
   // Names apart from what Dart gives every enum and what a trait gives a type, each
   // reaching its own Rust.
   check(api.ClashLevel.default_() == api.ClashLevel.default__, 'a value named as Default\'s');
@@ -703,6 +713,12 @@ Future<void> futures() async {
     'a close using what its call borrows: $refused',
   );
   check(tally.bump() == 1, 'the tally is free once the call returns');
+  // A close a callback's call queues lends none of its own calls into Rust to the thread
+  // waiting on the callback, which that call blocks.
+  final opening = api.Barrier();
+  final closer = ClosingLog(opening.open);
+  check(api.withMark(3, () => tally.holdDropping(closer, opening)) == 1, "a close a callback's call queued opened its barrier");
+  opening.close();
   tally.close();
   barrier.close();
 

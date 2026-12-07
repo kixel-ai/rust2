@@ -2434,6 +2434,8 @@ export declare function localOrNew(local: Local | undefined): Local;
 export declare function localOrNewLater(local: Local | undefined): std.Call<Local>;
 export declare function bumpEither(first: Local | undefined, second: Local): number;
 export declare function withLocal(f: (a0: Local) => number): number;
+export declare function withMark(mark: number, f: () => number): number;
+export declare function threadMark(): number;
 export declare function withLocalLater(f: (a0: Local) => number): std.Call<number>;
 export declare function localAfter(): std.Call<Local>;
 export declare function localLater(n: number): std.Call<number>;
