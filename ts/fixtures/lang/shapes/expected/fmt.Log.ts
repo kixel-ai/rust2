@@ -26,7 +26,9 @@ export function open(self: Log, kind: rs.char): rs.Result<undefined, rs.FmtError
 }
 
 export function writeStr$fmt_Write(self: Log, s: string): rs.Result<undefined, rs.FmtError> {
-	if (open(self, 115).ok) {
+	const _4: rs.Result<undefined, rs.FmtError> = open(self, 115);
+	const _3: rs.Result<undefined, rs.FmtError> = _4;
+	if (_3.ok) {
 		rs.stringPushStr(self.text, s);
 		rs.stringPush(self.text, 1);
 		return rs.OK;
@@ -35,7 +37,9 @@ export function writeStr$fmt_Write(self: Log, s: string): rs.Result<undefined, r
 }
 
 export function writeChar$fmt_Write(self: Log, c: rs.char): rs.Result<undefined, rs.FmtError> {
-	if (open(self, 99).ok) {
+	const _4: rs.Result<undefined, rs.FmtError> = open(self, 99);
+	const _3: rs.Result<undefined, rs.FmtError> = _4;
+	if (_3.ok) {
 		rs.stringPush(self.text, c);
 		rs.stringPush(self.text, 1);
 		return rs.OK;

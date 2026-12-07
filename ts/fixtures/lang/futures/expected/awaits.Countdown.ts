@@ -20,17 +20,22 @@ export class Countdown {
 }
 
 export function next$iter_Iterator(self: Countdown): Noted.Noted | rs.Done {
-	const _2: rs.u8 | undefined = rs.u8CheckedSub(self._0, 1);
+	const _4: rs.u8 = self._0;
+	const _3: rs.u8 | undefined = rs.u8CheckedSub(_4, 1);
+	const _2: rs.u8 | undefined = _3;
 	if (_2 !== undefined) {
 		self._0 = _2;
-		return new Noted.Noted(self._0, rs.arcClone(self._1));
+		const _8: rs.u8 = self._0;
+		return new Noted.Noted(_8, rs.arcClone(self._1));
 	}
 	return rs.DONE;
 }
 
 export function drop$ops_Drop(self: Countdown): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self._1.value);
-	rs.byteVecPush(_5.value, 192 | self._0);
+	const _6: rs.RefCell<rs.ByteVec> = self._1.value;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_6);
+	const _8: rs.u8 = 192 | self._0;
+	rs.byteVecPush(_5.value, _8);
 	rs.refMutRelease(_5);
 }
 

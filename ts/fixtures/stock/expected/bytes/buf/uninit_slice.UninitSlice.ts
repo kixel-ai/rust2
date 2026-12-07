@@ -23,152 +23,6 @@ export interface UninitSlice {
 }
 
 /**
- * Creates a `&mut UninitSlice` wrapping a slice of initialised memory.
- *
- * # Examples
- *
- * ```
- * use bytes::buf::UninitSlice;
- *
- * let mut buffer = [0u8; 64];
- * let slice = UninitSlice::new(&mut buffer[..]);
- * ```
- */
-function new_(slice: rs.ByteSlice): rs.ByteSlice {
-	return rs.rawByteSliceOf(slice).derefBytes(false);
-}
-
-/**
- * Creates a `&mut UninitSlice` wrapping a slice of uninitialised memory.
- *
- * # Examples
- *
- * ```
- * use bytes::buf::UninitSlice;
- * use core::mem::MaybeUninit;
- *
- * let mut buffer = [MaybeUninit::uninit(); 64];
- * let slice = UninitSlice::uninit(&mut buffer[..]);
- *
- * let mut vec = Vec::with_capacity(1024);
- * let spare: &mut UninitSlice = vec.spare_capacity_mut().into();
- * ```
- */
-export function uninit(slice: rs.ByteSlice): rs.ByteSlice {
-	return rs.rawByteSliceOf(slice).derefBytes(false);
-}
-
-export function uninitRef(slice: rs.ByteSlice): rs.ByteSlice {
-	return rs.rawByteSliceOf(slice).derefBytes(false);
-}
-
-/**
- * Create a `&mut UninitSlice` from a pointer and a length.
- *
- * # Safety
- *
- * The caller must ensure that `ptr` references a valid memory region owned
- * by the caller representing a byte slice for the duration of `'a`.
- *
- * # Examples
- *
- * ```
- * use bytes::buf::UninitSlice;
- *
- * let bytes = b"hello world".to_vec();
- * let ptr = bytes.as_ptr() as *mut _;
- * let len = bytes.len();
- *
- * let slice = unsafe { UninitSlice::from_raw_parts_mut(ptr, len) };
- * ```
- */
-export function fromRawPartsMut(ptr: rs.Place<rs.u8>, len: rs.usize): rs.ByteSlice {
-	return uninit(rs.ptrByteSlice(ptr, len, false));
-}
-
-/**
- * Write a single byte at the specified offset.
- *
- * # Panics
- *
- * The function panics if `index` is out of bounds.
- *
- * # Examples
- *
- * ```
- * use bytes::buf::UninitSlice;
- *
- * let mut data = [b'f', b'o', b'o'];
- * let slice = unsafe { UninitSlice::from_raw_parts_mut(data.as_mut_ptr(), 3) };
- *
- * slice.write_byte(0, b'b');
- *
- * assert_eq!(b"boo", &data[..]);
- * ```
- */
-export function writeByte(self: rs.ByteSlice, index: rs.usize, byte: rs.u8): void {
-	if (!(index < len(self))) {
-		rs.panic("assertion failed: index < self.len()");
-	} else {
-		asMutPtr(indexMut$ops_IndexMut_ops_RangeFrom_usize(self, new rs.RangeFrom(index, rs.usizeStep), { file: "bytes/source/buf/uninit_slice.rs", line: 110, col: 22 })).v = byte;
-	}
-}
-
-/**
- * Copies bytes from `src` into `self`.
- *
- * The length of `src` must be the same as `self`.
- *
- * # Panics
- *
- * The function panics if `src` has a different length than `self`.
- *
- * # Examples
- *
- * ```
- * use bytes::buf::UninitSlice;
- *
- * let mut data = [b'f', b'o', b'o'];
- * let slice = unsafe { UninitSlice::from_raw_parts_mut(data.as_mut_ptr(), 3) };
- *
- * slice.copy_from_slice(b"bar");
- *
- * assert_eq!(b"bar", &data[..]);
- * ```
- */
-export function copyFromSlice(self: rs.ByteSlice, src: rs.ByteSlice): void {
-	const _5: rs.usize = len(self);
-	const _8: rs.usize = src.length;
-	if (!(_5 === _8)) {
-		rs.assertFailed("==", (f: rs.Formatter) => rs.usizeDebug(_5, f), (f: rs.Formatter) => rs.usizeDebug(_8, f), undefined as rs.Arguments | undefined);
-	} else {
-		rs.ptrCopy(rs.byteSliceAsPtr(src), asMutPtr(self), len(self));
-	}
-}
-
-/**
- * Return a raw pointer to the slice's buffer.
- *
- * # Safety
- *
- * The caller **must not** read from the referenced memory and **must not**
- * write **uninitialized** bytes to the slice either.
- *
- * # Examples
- *
- * ```
- * use bytes::BufMut;
- *
- * let mut data = [0, 1, 2];
- * let mut slice = &mut data[..];
- * let ptr = BufMut::chunk_mut(&mut slice).as_mut_ptr();
- * ```
- */
-export function asMutPtr(self: rs.ByteSlice): rs.Place<rs.u8> {
-	return rs.byteSliceAsPtr(self);
-}
-
-/**
  * Return a `&mut [MaybeUninit<u8>]` to this slice's buffer.
  *
  * # Safety
@@ -195,63 +49,43 @@ export function asUninitSliceMut(self: rs.ByteSlice): rs.ByteSlice {
 	return self;
 }
 
-/**
- * Returns the number of bytes in the slice.
- *
- * # Examples
- *
- * ```
- * use bytes::BufMut;
- *
- * let mut data = [0, 1, 2];
- * let mut slice = &mut data[..];
- * let len = BufMut::chunk_mut(&mut slice).len();
- *
- * assert_eq!(len, 3);
- * ```
- */
-export function len(self: rs.ByteSlice): rs.usize {
-	return self.length;
-}
-
 export function fmt$fmt_Debug(_self: rs.ByteSlice, fmt: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.debugStructFinish(rs.fmtDebugStruct(fmt, "UninitSlice[...]"));
+	const _4: rs.DebugStruct = rs.fmtDebugStruct(fmt, "UninitSlice[...]");
+	return rs.debugStructFinish(_4);
 }
 
 export function from$convert_From_mut_slice_mem_MaybeUninit_u8_mut(slice: rs.ByteSlice): rs.ByteSlice {
-	return uninit(slice);
+	return slice;
 }
 
 export function index$ops_Index_ops_RangeTo_usize(self: rs.ByteSlice, index: { end: rs.usize }, _caller: rs.Location): rs.ByteSlice {
-	return uninitRef(rs.byteSliceRange(self, 0, index.end));
+	return rs.byteSliceRange(self, 0, index.end);
 }
 
 export function indexMut$ops_IndexMut_ops_RangeFrom_usize(self: rs.ByteSlice, index: rs.RangeFrom<rs.usize>, _caller: rs.Location): rs.ByteSlice {
-	return uninit(rs.byteSliceRange(self, index.start));
+	return rs.byteSliceRange(self, index.start);
 }
 
 export function indexMut$ops_IndexMut_ops_RangeFull(self: rs.ByteSlice, _: undefined, _caller: rs.Location): rs.ByteSlice {
-	return uninit(rs.byteSliceRange(self, 0));
+	return rs.byteSliceRange(self, 0);
 }
 
 export function indexMut$ops_IndexMut_ops_RangeInclusive_usize(self: rs.ByteSlice, index: rs.RangeInclusive<rs.usize>, _caller: rs.Location): rs.ByteSlice {
 	const bounds = rs.sliceIndexBounds(index, self.length);
-	return uninit(rs.byteSliceRange(self, bounds[0], bounds[1]));
+	return rs.byteSliceRange(self, bounds[0], bounds[1]);
 }
 
 export function indexMut$ops_IndexMut_ops_RangeToInclusive_usize(self: rs.ByteSlice, index: { end: rs.usize; inclusive: true }, _caller: rs.Location): rs.ByteSlice {
 	const bounds = rs.sliceIndexBounds(index, self.length);
-	return uninit(rs.byteSliceRange(self, bounds[0], bounds[1]));
+	return rs.byteSliceRange(self, bounds[0], bounds[1]);
 }
 
 export function indexMut$ops_IndexMut_ops_RangeTo_usize(self: rs.ByteSlice, index: { end: rs.usize }, _caller: rs.Location): rs.ByteSlice {
-	return uninit(rs.byteSliceRange(self, 0, index.end));
+	return rs.byteSliceRange(self, 0, index.end);
 }
 
 export function indexMut$ops_IndexMut_ops_Range_usize(self: rs.ByteSlice, index: rs.Range<rs.usize>, _caller: rs.Location): rs.ByteSlice {
-	return uninit(rs.byteSliceRange(self, index.start, index.end));
+	return rs.byteSliceRange(self, index.start, index.end);
 }
-
-export { new_ as new };
 
 //# sourceMappingURL=uninit_slice.UninitSlice.ts.map

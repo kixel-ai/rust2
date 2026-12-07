@@ -134,8 +134,11 @@ pub fn check(workspace: &Workspace, baselines: &Baselines, crates: &[&Crate]) ->
 					items: Vec::new(),
 				}),
 		);
-		let before = instances(&read_exposed(&published.json)?, &published.artifacts);
-		let after = instances(&read_exposed(&current.json)?, &current.artifacts);
+		let before = read_exposed(&published.json)?;
+		let mut after = read_exposed(&current.json)?;
+		rustdoc::align(&before, &mut after);
+		let before = instances(&before, &published.artifacts);
+		let after = instances(&after, &current.artifacts);
 		let mut report = dependencies(workspace, &base.krate, krate, &before, &after)?;
 		breaks.append(&mut report.breaks);
 		report.breaks = breaks;
@@ -183,7 +186,7 @@ pub fn has_api(kind: &[String]) -> bool {
 		.any(|k| matches!(k.as_str(), "lib" | "rlib" | "dylib" | "proc-macro"))
 }
 
-fn read_exposed(path: &Path) -> Result<BTreeMap<String, BTreeSet<String>>> {
+fn read_exposed(path: &Path) -> Result<rustdoc::Exposed> {
 	let text = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
 	let doc: serde_json::Value =
 		serde_json::from_slice(&text).with_context(|| format!("parsing {}", path.display()))?;
@@ -326,10 +329,10 @@ fn features(baseline: &BTreeMap<String, Vec<String>>, current: &BTreeMap<String,
 type Exposure = BTreeMap<String, BTreeMap<String, BTreeSet<Instance>>>;
 
 /// The package instances behind the artifacts each public item exposes.
-fn instances(exposed: &BTreeMap<String, BTreeSet<String>>, artifacts: &Artifacts) -> Exposure {
+fn instances(exposed: &rustdoc::Exposed, artifacts: &Artifacts) -> Exposure {
 	let mut out = Exposure::new();
-	for (item, files) in exposed {
-		for instance in files.iter().filter_map(|file| artifacts.get(file)) {
+	for (item, exposure) in exposed {
+		for instance in exposure.files.iter().filter_map(|file| artifacts.get(file)) {
 			out.entry(item.clone())
 				.or_default()
 				.entry(instance.package.clone())
@@ -456,9 +459,8 @@ fn dependencies(
 		});
 	}
 
-	// Each declaration on an exposed package, paired across the sides by name, rename, and
-	// target, breaks the crate when it drops a line, whichever declaration supplies the exposed
-	// version: a narrowed private one over-reports, and a removed one reports nothing.
+	// A declaration on an exposed package can drop a line even when the resolved version
+	// stays the same.
 	// A declaration's rename and target.
 	type Declared = (Option<String>, Option<String>);
 	let declarations = |krate: &Crate, package: &str| -> Result<BTreeMap<Declared, VersionReq>> {
@@ -478,38 +480,50 @@ fn dependencies(
 		if moved.contains_key(package.as_str()) || supplied.iter().any(&local) {
 			continue;
 		}
+		let before = declarations(baseline, package)?;
 		let now = declarations(current, package)?;
 		let mut dropped = BTreeSet::new();
 		let mut items = Vec::new();
-		for (key, then) in declarations(baseline, package)? {
-			// Its counterpart, or else every declaration of the same rename, as when it moved to
-			// another target's table.
-			let counterparts: Vec<&VersionReq> = match now.get(&key) {
-				Some(req) => vec![req],
-				None => now
-					.iter()
-					.filter(|((r, _), _)| *r == key.0)
-					.map(|(_, req)| req)
-					.collect(),
-			};
-			if counterparts.is_empty() {
-				continue;
-			}
-			let probes = probes(counterparts.iter().copied().chain([&then]));
-			let counterparts: Vec<VersionReq> = counterparts.into_iter().cloned().collect();
-			let lost: Vec<Version> = lines(std::slice::from_ref(&then), &probes)
-				.difference(&lines(&counterparts, &probes))
-				.cloned()
-				.collect();
-			if !lost.is_empty() {
-				let (rename, target) = key;
-				let mut item = rename.unwrap_or_else(|| package.clone());
-				if let Some(target) = target {
-					item = format!("{item} ({target})");
+		for (key @ (rename, target), then) in &before {
+			let unconditional = (rename.clone(), None);
+			let mut compare = |target: Option<&str>, reqs: &[VersionReq]| {
+				let candidates = probes(reqs.iter().chain([then]));
+				let old = lines(std::slice::from_ref(then), &candidates);
+				let new = lines(reqs, &candidates);
+				let mut lost = old.difference(&new).peekable();
+				if lost.peek().is_none() {
+					return;
 				}
-				let reqs: Vec<String> = counterparts.iter().map(|r| format!("\"{r}\"")).collect();
+				let name = rename.as_ref().unwrap_or(package);
+				let item = target.map_or_else(|| name.clone(), |t| format!("{name} ({t})"));
+				let reqs: Vec<String> = reqs.iter().map(|r| format!("\"{r}\"")).collect();
 				items.push(format!("{item} = {}", reqs.join(" | ")));
-				dropped.extend(lost);
+				dropped.extend(lost.cloned());
+			};
+			if let Some(req) = now.get(key) {
+				compare(target.as_deref(), std::slice::from_ref(req));
+			} else if target.is_none() {
+				// A wider declaration on one target cannot cover a split's narrowing on another.
+				for ((_, target), req) in now.iter().filter(|((r, _), _)| r == rename) {
+					compare(target.as_deref(), std::slice::from_ref(req));
+				}
+			} else if let Some(req) = now.get(&unconditional) {
+				// If the unconditional declaration already existed, its own comparison
+				// covers the change.
+				if !before.contains_key(&unconditional) {
+					compare(target.as_deref(), std::slice::from_ref(req));
+				}
+			} else {
+				// A target selector can change spelling or scope. Without comparing cfg
+				// expressions, take the union of the remaining declarations.
+				let counterparts: Vec<_> = now
+					.iter()
+					.filter(|((r, _), _)| r == rename)
+					.map(|(_, req)| req.clone())
+					.collect();
+				if !counterparts.is_empty() {
+					compare(target.as_deref(), &counterparts);
+				}
 			}
 		}
 		if !dropped.is_empty() {
@@ -759,6 +773,45 @@ mod tests {
 			["public API exposes http, whose requirement no longer accepts 2"]
 		);
 		assert_eq!(report.breaks[0].items, ["http (cfg(unix)) = \"^1\""]);
+		let unconditional = declared(&[(">=1, <3", None, None)]);
+		let report = dependencies(&workspace, &unconditional, &narrowed, &before, &after).unwrap();
+		assert_eq!(
+			messages(&report),
+			["public API exposes http, whose requirement no longer accepts 2"]
+		);
+		assert_eq!(report.breaks[0].items, ["http (cfg(unix)) = \"^1\""]);
+		assert!(
+			dependencies(&workspace, &unconditional, &split, &before, &after)
+				.unwrap()
+				.breaks
+				.is_empty()
+		);
+
+		let unix = declared(&[(">=1, <3", None, Some("cfg(unix)"))]);
+		let moved_wider = declared(&[
+			(">=1, <3", None, Some("cfg(any(unix, wasi))")),
+			("^1", None, Some("cfg(windows)")),
+		]);
+		assert!(
+			dependencies(&workspace, &unix, &moved_wider, &before, &after)
+				.unwrap()
+				.breaks
+				.is_empty()
+		);
+		let moved_narrower = declared(&[("^1", None, Some("cfg(any(unix, windows))"))]);
+		let report = dependencies(&workspace, &unix, &moved_narrower, &before, &after).unwrap();
+		assert_eq!(
+			messages(&report),
+			["public API exposes http, whose requirement no longer accepts 2"]
+		);
+		let private_target = declared(&[("^1", None, None), (">=1, <3", None, Some("cfg(windows)"))]);
+		let private_dropped = declared(&[("^1", None, None)]);
+		assert!(
+			dependencies(&workspace, &private_target, &private_dropped, &before, &after)
+				.unwrap()
+				.breaks
+				.is_empty()
+		);
 		// Moved from the Unix table to every target while narrowing: still compared.
 		let moved = declared(&[("^1", None, None)]);
 		let report = dependencies(&workspace, &split, &moved, &before, &after).unwrap();

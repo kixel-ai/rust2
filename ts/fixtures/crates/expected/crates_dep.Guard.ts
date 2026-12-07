@@ -23,17 +23,22 @@ function new_(id: rs.u8, log: rs.Arc<rs.Mutex<rs.ByteVec>>): Guard {
 }
 
 export function drop$ops_Drop(self: Guard): void {
-	const _5: rs.Mutex<rs.ByteVec> = rs.mutexLock(self.log.value);
-	rs.byteVecPush(_5.value, self.id);
+	const _7: rs.Mutex<rs.ByteVec> = self.log.value;
+	const _6: rs.Result<rs.Mutex<rs.ByteVec>, rs.Mutex<rs.ByteVec>> = rs.Ok(rs.mutexLock(_7));
+	const _5: rs.Mutex<rs.ByteVec> = rs.resultUnwrap(_6, rs.fmtPoisonErrorDebug);
+	const _9: rs.u8 = self.id;
+	rs.byteVecPush(_5.value, _9);
 	rs.mutexUnlock(_5);
 }
 
 export function add$crates_dep_Tally(self: Guard, by: rs.u8): void {
-	self.id = rs.u8WrappingAdd(self.id, by);
+	const _4: rs.u8 = self.id;
+	self.id = rs.u8WrappingAdd(_4, by);
 }
 
 export function count$crates_dep_Tally(self: Guard): rs.u32 {
-	return self.id as rs.u32;
+	const _2: rs.u8 = self.id;
+	return _2 as rs.u32;
 }
 
 /** Provided, and overridden by one impl. */

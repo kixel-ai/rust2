@@ -5444,7 +5444,7 @@ type Bounded<T> =
 	| { readonly lo: T; readonly hi: T; readonly exhausted: boolean }
 	| { readonly start: T; readonly end: T }
 	| { readonly start: T }
-	| { readonly end: T };
+	| { readonly end: T; readonly inclusive?: true };
 
 /**
  * `PartialEq::eq` of std's ranges of one kind, from their bounds' `eq`: each bound's, then

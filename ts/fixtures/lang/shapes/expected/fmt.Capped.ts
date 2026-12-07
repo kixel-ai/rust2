@@ -11,14 +11,17 @@ export interface Capped {
 
 export function writeStr$fmt_Write(self: Capped, s: string): rs.Result<undefined, rs.FmtError> {
 	self.calls = rs.u8Add(self.calls, 1);
-	if (!(rs.usizeAdd(self.text.len, rs.stringLen(s)) > self.cap)) {
-		const iter: rs.Iter<rs.char> = rs.strChars(s);
+	const _6: rs.usize = self.text.len;
+	if (!(rs.usizeAdd(_6, rs.stringLen(s)) > self.cap)) {
+		const _12: rs.Iter<rs.char> = rs.strChars(s);
+		const iter: rs.Iter<rs.char> = _12;
 		while (true) {
 			const _14: rs.char | rs.Done = iter.next();
 			if (_14 === rs.DONE) {
 				break;
 			}
-			rs.stringPush(self.text, _14);
+			const c: rs.char = _14;
+			rs.stringPush(self.text, c);
 		}
 		return rs.OK;
 	}

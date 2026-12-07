@@ -6,7 +6,9 @@ import { unwrapOr$1fr498u as option_unwrapOr$1fr498u } from "./core/option.ts";
 /** Panic as `kind` picks, or write the first byte. */
 export function panicked(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	let _23!: string;
-	const first: rs.u8 = option_unwrapOr$1fr498u(rs.byteSliceFirst(data), 0);
+	const _6: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const _5: rs.u8 | undefined = _6;
+	const first: rs.u8 = option_unwrapOr$1fr498u(_5, 0);
 	const _7: rs.u8 = rs.u8Rem(kind, 7);
 	if (_7 === 0) {
 		rs.panic("explicit panic");
@@ -14,7 +16,10 @@ export function panicked(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		rs.panic("a literal");
 	} else if (_7 === 2) {
 		const arg2 = data.length;
-		rs.panic(rs.fmtFormat([(f: rs.Formatter) => rs.usizeDisplay(arg2, f), " bytes"]).v);
+		const args6 = [(f: rs.Formatter) => rs.usizeDisplay(arg2, f)];
+		const _13: rs.String = rs.fmtFormat([args6[0], " bytes"]);
+		const _12: rs.String = _13;
+		rs.panic(_12.v);
 	} else if (_7 === 3) {
 		if (!(rs.u8Rem(first, 2) === 0)) {
 			_23 = "odd";
@@ -26,7 +31,8 @@ export function panicked(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		rs.panic("Box<dyn Any>");
 	} else if (_7 === 5) {
 		const arg = data.length;
-		rs.panicFmt([(f: rs.Formatter) => rs.usizeDisplay(arg, f), " bytes"]);
+		const args5 = [(f: rs.Formatter) => rs.usizeDisplay(arg, f)];
+		rs.panicFmt([args5[0], " bytes"]);
 	} else if (!(first > 200)) {
 		rs.byteVecPush(out, first);
 	} else {

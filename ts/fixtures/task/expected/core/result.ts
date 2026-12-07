@@ -61,9 +61,10 @@ export function asRef$0auemm6(self: rs.Result<Guard.Guard, rs.u8>): rs.Result<Gu
 	return rs.Err(self.error);
 }
 
-export function map$0k9xqln(self: rs.Result<Guard.Guard, Any.Any>, op: (a0: Guard.Guard) => rs.u32): rs.Result<rs.u32, Any.Any> {
+export function map$1tyqw7c(self: rs.Result<Guard.Guard, Any.Any>, op: (a0: Guard.Guard) => rs.u32): rs.Result<rs.u32, Any.Any> {
 	if (self.ok) {
-		return rs.Ok(op(self.value));
+		const part = self.value;
+		return rs.Ok(op(part));
 	}
 	return self as rs.Result<rs.u32, Any.Any>;
 }
@@ -86,25 +87,29 @@ export function map$1tajsw3(self: rs.Result<rs.u32, rs.u32>, op: (a0: rs.u32) =>
 	return _0;
 }
 
-export function mapOr$1g4n0cf(self: rs.Result<Guard.Guard, rs.u8>, default_: rs.u32, _: (a0: Guard.Guard) => rs.u32): rs.u32 {
+export function mapOr$0ld1fp6(self: rs.Result<Guard.Guard, rs.u8>, default_: rs.u32, _: (a0: Guard.Guard) => rs.u32): rs.u32 {
 	if (self.ok) {
-		return Guard.id(self.value);
+		const part = self.value;
+		return Guard.id(part);
 	}
 	return default_;
 }
 
-export function mapOrElse$0cjv9n5(self: rs.Result<Guard.Guard, Guard.Guard>, default_: (a0: Guard.Guard) => rs.u32, f: (a0: Guard.Guard) => rs.u32): rs.u32 {
+export function mapOrElse$03pqn75(self: rs.Result<Guard.Guard, Guard.Guard>, default_: (a0: Guard.Guard) => rs.u32, f: (a0: Guard.Guard) => rs.u32): rs.u32 {
 	if (self.ok) {
-		return f(self.value);
+		const t: Guard.Guard = self.value;
+		return f(t);
 	}
-	return default_(self.error);
+	const e: Guard.Guard = self.error;
+	return default_(e);
 }
 
-export function mapErr$18fct1o(self: rs.Result<rs.u32, Guard.Guard>, op: (a0: Guard.Guard) => rs.u32): rs.Result<rs.u32, rs.u32> {
+export function mapErr$02sbmi8(self: rs.Result<rs.u32, Guard.Guard>, op: (a0: Guard.Guard) => rs.u32): rs.Result<rs.u32, rs.u32> {
 	if (self.ok) {
 		return self as rs.Result<rs.u32, rs.u32>;
 	}
-	return rs.Err(op(self.error));
+	const e: Guard.Guard = self.error;
+	return rs.Err(op(e));
 }
 
 export function mapErr$04hu1u8(self: rs.Result<rs.u32, rs.u32>, op: (a0: rs.u32) => rs.u32): rs.Result<rs.u32, rs.u32> {
@@ -125,12 +130,13 @@ export function mapErr$04hu1u8(self: rs.Result<rs.u32, rs.u32>, op: (a0: rs.u32)
 	return _0;
 }
 
-export function inspectErr$1vjhjw3(self: rs.Result<rs.u32, rs.u32>, f: (a0: rs.u32) => undefined): rs.Result<rs.u32, rs.u32> {
+export function inspectErr$14pslkv(self: rs.Result<rs.u32, rs.u32>, f: (a0: rs.u32) => undefined): rs.Result<rs.u32, rs.u32> {
 	let _8: boolean = false;
 	_8 = true;
 	if (!self.ok) {
 		_8 = false;
-		f(self.error);
+		const part = self.error;
+		f(part);
 	}
 	const _0: rs.Result<rs.u32, rs.u32> = self;
 	if (_8) {
@@ -140,9 +146,10 @@ export function inspectErr$1vjhjw3(self: rs.Result<rs.u32, rs.u32>, f: (a0: rs.u
 	return _0;
 }
 
-export function andThen$1wsai1p(self: rs.Result<Guard.Guard, Guard.Guard>, _: (a0: Guard.Guard) => rs.Result<Guard.Guard, Guard.Guard>): rs.Result<Guard.Guard, Guard.Guard> {
+export function andThen$1809flu(self: rs.Result<Guard.Guard, Guard.Guard>, _: (a0: Guard.Guard) => rs.Result<Guard.Guard, Guard.Guard>): rs.Result<Guard.Guard, Guard.Guard> {
 	if (self.ok) {
-		return rs.Err(self.value);
+		const t: Guard.Guard = self.value;
+		return rs.Err(t);
 	}
 	return self;
 }

@@ -3,7 +3,8 @@
 import * as rs from "./rs.ts";
 
 export function default$Default(): Logged {
-	return new Logged(0, undefined);
+	const _1: rs.u8 = 0;
+	return new Logged(_1, undefined);
 }
 
 /**
@@ -26,8 +27,10 @@ export class Logged {
 
 export function drop$ops_Drop(self: Logged): void {
 	if (self.log !== undefined) {
-		const _7: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log);
-		rs.byteVecPush(_7.value, self.id);
+		const log: rs.RefCell<rs.ByteVec> = self.log;
+		const _7: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log);
+		const _8: rs.u8 = self.id;
+		rs.byteVecPush(_7.value, _8);
 		rs.refMutRelease(_7);
 	}
 }

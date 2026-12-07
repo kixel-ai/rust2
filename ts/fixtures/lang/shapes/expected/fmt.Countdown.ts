@@ -3,7 +3,8 @@
 import * as rs from "./rs.ts";
 
 export function fmt$fmt_Debug(self: Countdown, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Countdown", [(f: rs.Formatter) => rs.u8Debug(self._0, f)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self._0, f);
+	return rs.fmtDebugFields(f, "Countdown", [_4]);
 }
 
 /**
@@ -15,7 +16,9 @@ export interface Countdown {
 }
 
 export function next$iter_Iterator(self: Countdown): rs.u8 | rs.Done {
-	const _2: rs.u8 | undefined = rs.u8CheckedSub(self._0, 1);
+	const _4: rs.u8 = self._0;
+	const _3: rs.u8 | undefined = rs.u8CheckedSub(_4, 1);
+	const _2: rs.u8 | undefined = _3;
 	if (_2 !== undefined) {
 		self._0 = _2;
 		return self._0;

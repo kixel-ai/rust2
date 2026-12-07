@@ -2,8 +2,8 @@
 
 import * as rs from "./rs.ts";
 import { drop$task_Poll_futures_Logged, drop$tuple2_task_Waker_Option_task_Waker, drop$tuple3_futures_Held_Option_task_Waker_array2_task_Waker } from "./lib.ts";
-import { isSomeAnd$1s2u5lz, filter$0hq86nl } from "./core/option.ts";
-import { eq$1o5v7fd as poll_eq$1o5v7fd, eq$1qrb1lw as poll_eq$1qrb1lw, map$1jzbsum as poll_map$1jzbsum, isReady$1olyx0w, isPending$0bap0yh, isPending$189w6zf } from "./core/task/poll.ts";
+import { isSomeAnd$1s2u5lz, filter$17oqlm6 } from "./core/option.ts";
+import { eq$1o5v7fd as poll_eq$1o5v7fd, eq$1qrb1lw as poll_eq$1qrb1lw, map$09id683 as poll_map$09id683, isReady$1olyx0w, isPending$0bap0yh, isPending$189w6zf } from "./core/task/poll.ts";
 import * as Count from "./futures.Count.ts";
 import * as Held from "./futures.Held.ts";
 import * as Later from "./futures.Later.ts";
@@ -34,131 +34,261 @@ export function futures(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 
 /** What one poll of `f` gives, with a waker that does nothing. */
 export function pollOnce$dyn_Future_usize(f: rs.Future<rs.usize>): rs.Poll<rs.usize> {
-	return f.poll(rs.NOOP_WAKER);
+	const _4: rs.Waker = rs.NOOP_WAKER;
+	const _3: rs.Context = _4;
+	return f.poll(_3);
 }
 
 /** What one poll of `f` gives, with a waker that does nothing. */
 export function pollOnce$future_Pending_futures_Logged(f: rs.Future<Logged.Logged>): rs.Poll<Logged.Logged> {
-	return f.poll(rs.NOOP_WAKER);
+	const _4: rs.Waker = rs.NOOP_WAKER;
+	const _3: rs.Context = _4;
+	return f.poll(_3);
 }
 
 /** What one poll of `f` gives, with a waker that does nothing. */
 export function pollOnce$future_Pending_u8(f: rs.Future<rs.u8>): rs.Poll<rs.u8> {
-	return f.poll(rs.NOOP_WAKER);
+	const _4: rs.Waker = rs.NOOP_WAKER;
+	const _3: rs.Context = _4;
+	return f.poll(_3);
 }
 
 /** What one poll of `f` gives, with a waker that does nothing. */
 export function pollOnce$future_Ready_String(f: rs.Ready<rs.String>): rs.Poll<rs.String> {
-	return f.poll(rs.NOOP_WAKER);
+	const _4: rs.Waker = rs.NOOP_WAKER;
+	const _3: rs.Context = _4;
+	return f.poll(_3);
 }
 
 /** What one poll of `f` gives, with a waker that does nothing. */
 export function pollOnce$future_Ready_Vec_u8(f: rs.Ready<rs.ByteVec>): rs.Poll<rs.ByteVec> {
-	return f.poll(rs.NOOP_WAKER);
+	const _4: rs.Waker = rs.NOOP_WAKER;
+	const _3: rs.Context = _4;
+	return f.poll(_3);
 }
 
 /** What one poll of `f` gives, with a waker that does nothing. */
 export function pollOnce$future_Ready_futures_Logged(f: rs.Ready<Logged.Logged>): rs.Poll<Logged.Logged> {
-	return f.poll(rs.NOOP_WAKER);
+	const _4: rs.Waker = rs.NOOP_WAKER;
+	const _3: rs.Context = _4;
+	return f.poll(_3);
 }
 
 /** What one poll of `f` gives, with a waker that does nothing. */
 export function pollOnce$future_Ready_u8(f: rs.Ready<rs.u8>): rs.Poll<rs.u8> {
-	return f.poll(rs.NOOP_WAKER);
+	const _4: rs.Waker = rs.NOOP_WAKER;
+	const _3: rs.Context = _4;
+	return f.poll(_3);
 }
 
 /** What one poll of `f` gives, with a waker that does nothing. */
 export function pollOnce$futures_dropped_closure0(f: rs.Future<rs.u8>): rs.Poll<rs.u8> {
-	return f.poll(rs.NOOP_WAKER);
+	const _4: rs.Waker = rs.NOOP_WAKER;
+	const _3: rs.Context = _4;
+	return f.poll(_3);
 }
 
 /** What one poll of `f` gives, with a waker that does nothing. */
 export function pollOnce$futures_readies_closure0(f: rs.Future<rs.u8>): rs.Poll<rs.u8> {
-	return f.poll(rs.NOOP_WAKER);
+	const _4: rs.Waker = rs.NOOP_WAKER;
+	const _3: rs.Context = _4;
+	return f.poll(_3);
 }
 
 /** `value` written by `Debug`, plain and with `#`, apart by a byte no UTF-8 holds. */
 export function debug$future_Pending_futures_Logged(out: rs.ByteVec, _value: rs.Future<Logged.Logged>): void {
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtWriteStr(f, "Pending")]).v);
-	put(out, rs.fmtFormat([rs.fmtSpec({ alternate: true }, (f: rs.Formatter) => rs.fmtWriteStr(f, "Pending"))]).v);
+	const args5 = [(f: rs.Formatter) => rs.fmtWriteStr(f, "Pending")];
+	const _7: rs.String = rs.fmtFormat([args5[0]]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const args6 = [(f: rs.Formatter) => rs.fmtWriteStr(f, "Pending")];
+	const _19: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args6[0])]);
+	const _18: rs.String = _19;
+	const _16: string = _18.v;
+	put(out, _16);
 }
 
 /** `value` written by `Debug`, plain and with `#`, apart by a byte no UTF-8 holds. */
 export function debug$future_PollFn_futures_pendings_closure0(out: rs.ByteVec, _value: rs.Future<rs.usize>): void {
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtWriteStr(f, "PollFn")]).v);
-	put(out, rs.fmtFormat([rs.fmtSpec({ alternate: true }, (f: rs.Formatter) => rs.fmtWriteStr(f, "PollFn"))]).v);
+	const args5 = [(f: rs.Formatter) => rs.fmtWriteStr(f, "PollFn")];
+	const _7: rs.String = rs.fmtFormat([args5[0]]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const args6 = [(f: rs.Formatter) => rs.fmtWriteStr(f, "PollFn")];
+	const _19: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args6[0])]);
+	const _18: rs.String = _19;
+	const _16: string = _18.v;
+	put(out, _16);
 }
 
 /** `value` written by `Debug`, plain and with `#`, apart by a byte no UTF-8 holds. */
 export function debug$future_Ready_Option_Option_u8(out: rs.ByteVec, value: rs.Ready<rs.u8 | undefined | rs.None>): void {
-	put(out, rs.fmtFormat([(f: rs.Formatter) => value.debug(f, (value: rs.u8 | undefined | rs.None, f: rs.Formatter) => rs.fmtOption(value, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug), rs.None))]).v);
-	put(out, rs.fmtFormat([rs.fmtSpec({ alternate: true }, (f: rs.Formatter) => value.debug(f, (value: rs.u8 | undefined | rs.None, f: rs.Formatter) => rs.fmtOption(value, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug), rs.None)))]).v);
+	const args5 = [(f: rs.Formatter) => value.debug(f, (value: rs.u8 | undefined | rs.None, f: rs.Formatter) => rs.fmtOption(value, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug), rs.None))];
+	const _7: rs.String = rs.fmtFormat([args5[0]]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const args6 = [(f: rs.Formatter) => value.debug(f, (value: rs.u8 | undefined | rs.None, f: rs.Formatter) => rs.fmtOption(value, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug), rs.None))];
+	const _19: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args6[0])]);
+	const _18: rs.String = _19;
+	const _16: string = _18.v;
+	put(out, _16);
 }
 
 /** `value` written by `Debug`, plain and with `#`, apart by a byte no UTF-8 holds. */
 export function debug$future_Ready_Option_u8(out: rs.ByteVec, value: rs.Ready<rs.u8 | undefined>): void {
-	put(out, rs.fmtFormat([(f: rs.Formatter) => value.debug(f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug))]).v);
-	put(out, rs.fmtFormat([rs.fmtSpec({ alternate: true }, (f: rs.Formatter) => value.debug(f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug)))]).v);
+	const args5 = [(f: rs.Formatter) => value.debug(f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug))];
+	const _7: rs.String = rs.fmtFormat([args5[0]]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const args6 = [(f: rs.Formatter) => value.debug(f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug))];
+	const _19: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args6[0])]);
+	const _18: rs.String = _19;
+	const _16: string = _18.v;
+	put(out, _16);
 }
 
 /** `value` written by `Debug`, plain and with `#`, apart by a byte no UTF-8 holds. */
 export function debug$future_Ready_String(out: rs.ByteVec, value: rs.Ready<rs.String>): void {
-	put(out, rs.fmtFormat([(f: rs.Formatter) => value.debug(f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f))]).v);
-	put(out, rs.fmtFormat([rs.fmtSpec({ alternate: true }, (f: rs.Formatter) => value.debug(f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f)))]).v);
+	const args5 = [(f: rs.Formatter) => value.debug(f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f))];
+	const _7: rs.String = rs.fmtFormat([args5[0]]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const args6 = [(f: rs.Formatter) => value.debug(f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f))];
+	const _19: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args6[0])]);
+	const _18: rs.String = _19;
+	const _16: string = _18.v;
+	put(out, _16);
 }
 
 /** `value` written by `Debug`, plain and with `#`, apart by a byte no UTF-8 holds. */
 export function debug$future_Ready_u8(out: rs.ByteVec, value: rs.Ready<rs.u8>): void {
-	put(out, rs.fmtFormat([(f: rs.Formatter) => value.debug(f, rs.u8Debug)]).v);
-	put(out, rs.fmtFormat([rs.fmtSpec({ alternate: true }, (f: rs.Formatter) => value.debug(f, rs.u8Debug))]).v);
+	const args5 = [(f: rs.Formatter) => value.debug(f, rs.u8Debug)];
+	const _7: rs.String = rs.fmtFormat([args5[0]]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const args6 = [(f: rs.Formatter) => value.debug(f, rs.u8Debug)];
+	const _19: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args6[0])]);
+	const _18: rs.String = _19;
+	const _16: string = _18.v;
+	put(out, _16);
 }
 
 /** `value` written by `Debug`, plain and with `#`, apart by a byte no UTF-8 holds. */
 export function debug$future_Ready_unit(out: rs.ByteVec, value: rs.Ready<undefined>): void {
-	put(out, rs.fmtFormat([(f: rs.Formatter) => value.debug(f, rs.fmtUnit)]).v);
-	put(out, rs.fmtFormat([rs.fmtSpec({ alternate: true }, (f: rs.Formatter) => value.debug(f, rs.fmtUnit))]).v);
+	const args5 = [(f: rs.Formatter) => value.debug(f, rs.fmtUnit)];
+	const _7: rs.String = rs.fmtFormat([args5[0]]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const args6 = [(f: rs.Formatter) => value.debug(f, rs.fmtUnit)];
+	const _19: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args6[0])]);
+	const _18: rs.String = _19;
+	const _16: string = _18.v;
+	put(out, _16);
 }
 
 /** `value` written by `Debug`, plain and with `#`, apart by a byte no UTF-8 holds. */
 export function debug$task_Poll_Option_u8(out: rs.ByteVec, value: rs.Poll<rs.u8 | undefined>): void {
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtPoll(value, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug))]).v);
-	put(out, rs.fmtFormat([rs.fmtSpec({ alternate: true }, (f: rs.Formatter) => rs.fmtPoll(value, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug)))]).v);
+	const args5 = [(f: rs.Formatter) => rs.fmtPoll(value, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug))];
+	const _7: rs.String = rs.fmtFormat([args5[0]]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const args6 = [(f: rs.Formatter) => rs.fmtPoll(value, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug))];
+	const _19: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args6[0])]);
+	const _18: rs.String = _19;
+	const _16: string = _18.v;
+	put(out, _16);
 }
 
 /** `value` written by `Debug`, plain and with `#`, apart by a byte no UTF-8 holds. */
 export function debug$task_Poll_Result_u8_String(out: rs.ByteVec, value: rs.Poll<rs.Result<rs.u8, rs.String>>): void {
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtPoll(value, f, (value: rs.Result<rs.u8, rs.String>, f: rs.Formatter) => rs.fmtResult(value, f, rs.u8Debug, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f)))]).v);
-	put(out, rs.fmtFormat([rs.fmtSpec({ alternate: true }, (f: rs.Formatter) => rs.fmtPoll(value, f, (value: rs.Result<rs.u8, rs.String>, f: rs.Formatter) => rs.fmtResult(value, f, rs.u8Debug, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f))))]).v);
+	const args5 = [(f: rs.Formatter) => rs.fmtPoll(value, f, (value: rs.Result<rs.u8, rs.String>, f: rs.Formatter) => rs.fmtResult(value, f, rs.u8Debug, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f)))];
+	const _7: rs.String = rs.fmtFormat([args5[0]]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const args6 = [(f: rs.Formatter) => rs.fmtPoll(value, f, (value: rs.Result<rs.u8, rs.String>, f: rs.Formatter) => rs.fmtResult(value, f, rs.u8Debug, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f)))];
+	const _19: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args6[0])]);
+	const _18: rs.String = _19;
+	const _16: string = _18.v;
+	put(out, _16);
 }
 
 /** `value` written by `Debug`, plain and with `#`, apart by a byte no UTF-8 holds. */
 export function debug$task_Poll_String(out: rs.ByteVec, value: rs.Poll<rs.String>): void {
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtPoll(value, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f))]).v);
-	put(out, rs.fmtFormat([rs.fmtSpec({ alternate: true }, (f: rs.Formatter) => rs.fmtPoll(value, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f)))]).v);
+	const args5 = [(f: rs.Formatter) => rs.fmtPoll(value, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f))];
+	const _7: rs.String = rs.fmtFormat([args5[0]]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const args6 = [(f: rs.Formatter) => rs.fmtPoll(value, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f))];
+	const _19: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args6[0])]);
+	const _18: rs.String = _19;
+	const _16: string = _18.v;
+	put(out, _16);
 }
 
 /** `value` written by `Debug`, plain and with `#`, apart by a byte no UTF-8 holds. */
 export function debug$task_Poll_array2_u8(out: rs.ByteVec, value: rs.Poll<Uint8Array>): void {
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtPoll(value, f, (value: Uint8Array, f: rs.Formatter) => rs.fmtList(value, f, rs.u8Debug))]).v);
-	put(out, rs.fmtFormat([rs.fmtSpec({ alternate: true }, (f: rs.Formatter) => rs.fmtPoll(value, f, (value: Uint8Array, f: rs.Formatter) => rs.fmtList(value, f, rs.u8Debug)))]).v);
+	const args5 = [(f: rs.Formatter) => rs.fmtPoll(value, f, (value: Uint8Array, f: rs.Formatter) => rs.fmtList(value, f, rs.u8Debug))];
+	const _7: rs.String = rs.fmtFormat([args5[0]]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const args6 = [(f: rs.Formatter) => rs.fmtPoll(value, f, (value: Uint8Array, f: rs.Formatter) => rs.fmtList(value, f, rs.u8Debug))];
+	const _19: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args6[0])]);
+	const _18: rs.String = _19;
+	const _16: string = _18.v;
+	put(out, _16);
 }
 
 /** `value` written by `Debug`, plain and with `#`, apart by a byte no UTF-8 holds. */
 export function debug$task_Poll_task_Poll_u8(out: rs.ByteVec, value: rs.Poll<rs.u8> | rs.OuterPending): void {
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtPoll(value, f, (value: rs.Poll<rs.u8>, f: rs.Formatter) => rs.fmtPoll(value, f, rs.u8Debug), rs.OuterPending)]).v);
-	put(out, rs.fmtFormat([rs.fmtSpec({ alternate: true }, (f: rs.Formatter) => rs.fmtPoll(value, f, (value: rs.Poll<rs.u8>, f: rs.Formatter) => rs.fmtPoll(value, f, rs.u8Debug), rs.OuterPending))]).v);
+	const args5 = [(f: rs.Formatter) => rs.fmtPoll(value, f, (value: rs.Poll<rs.u8>, f: rs.Formatter) => rs.fmtPoll(value, f, rs.u8Debug), rs.OuterPending)];
+	const _7: rs.String = rs.fmtFormat([args5[0]]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const args6 = [(f: rs.Formatter) => rs.fmtPoll(value, f, (value: rs.Poll<rs.u8>, f: rs.Formatter) => rs.fmtPoll(value, f, rs.u8Debug), rs.OuterPending)];
+	const _19: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args6[0])]);
+	const _18: rs.String = _19;
+	const _16: string = _18.v;
+	put(out, _16);
 }
 
 /** `value` written by `Debug`, plain and with `#`, apart by a byte no UTF-8 holds. */
 export function debug$task_Poll_u8(out: rs.ByteVec, value: rs.Poll<rs.u8>): void {
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtPoll(value, f, rs.u8Debug)]).v);
-	put(out, rs.fmtFormat([rs.fmtSpec({ alternate: true }, (f: rs.Formatter) => rs.fmtPoll(value, f, rs.u8Debug))]).v);
+	const args5 = [(f: rs.Formatter) => rs.fmtPoll(value, f, rs.u8Debug)];
+	const _7: rs.String = rs.fmtFormat([args5[0]]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const args6 = [(f: rs.Formatter) => rs.fmtPoll(value, f, rs.u8Debug)];
+	const _19: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args6[0])]);
+	const _18: rs.String = _19;
+	const _16: string = _18.v;
+	put(out, _16);
 }
 
 /** `value` written by `Debug`, plain and with `#`, apart by a byte no UTF-8 holds. */
 export function debug$task_Poll_unit(out: rs.ByteVec, value: rs.Poll<undefined>): void {
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtPoll(value, f, rs.fmtUnit)]).v);
-	put(out, rs.fmtFormat([rs.fmtSpec({ alternate: true }, (f: rs.Formatter) => rs.fmtPoll(value, f, rs.fmtUnit))]).v);
+	const args5 = [(f: rs.Formatter) => rs.fmtPoll(value, f, rs.fmtUnit)];
+	const _7: rs.String = rs.fmtFormat([args5[0]]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const args6 = [(f: rs.Formatter) => rs.fmtPoll(value, f, rs.fmtUnit)];
+	const _19: rs.String = rs.fmtFormat([rs.fmtSpec({ alternate: true }, args6[0])]);
+	const _18: rs.String = _19;
+	const _16: string = _18.v;
+	put(out, _16);
 }
 
 /**
@@ -166,42 +296,62 @@ export function debug$task_Poll_unit(out: rs.ByteVec, value: rs.Poll<undefined>)
  * each written before and after it gives its value.
  */
 export function readies(data: rs.ByteSlice, out: rs.ByteVec): void {
-	for (const b of rs.byteSliceView(data)) {
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const b of iterS) {
 		const r: rs.Ready<rs.u8> = new rs.Ready(b);
 		debug$future_Ready_u8(out, r);
 		const copy: rs.Ready<rs.u8> = r.clone();
-		const _16: rs.Poll<rs.u8> = pollOnce$future_Ready_u8(r);
+		const _17: rs.Ready<rs.u8> = r;
+		const _16: rs.Poll<rs.u8> = pollOnce$future_Ready_u8(_17);
 		if (_16 !== rs.Pending) {
-			rs.byteVecPush(out, _16);
+			const v: rs.u8 = _16;
+			rs.byteVecPush(out, v);
 		} else {
 			rs.byteVecPush(out, 238);
 		}
 		debug$future_Ready_u8(out, r);
-		debug$future_Ready_u8(out, r.clone());
-		rs.byteVecPush(out, copy.intoInner());
+		const _25: rs.Ready<rs.u8> = r.clone();
+		debug$future_Ready_u8(out, _25);
+		const _28: rs.u8 = copy.intoInner();
+		rs.byteVecPush(out, _28);
 		const pinned: rs.Future<rs.u8> = new readiesFuture$closure0(b);
-		const _33: rs.Poll<rs.u8> = pollOnce$futures_readies_closure0(pinned);
+		const awaited: rs.Future<rs.u8> = pinned;
+		const _33: rs.Poll<rs.u8> = pollOnce$futures_readies_closure0(awaited);
 		if (_33 !== rs.Pending) {
-			rs.byteVecPush(out, _33);
+			const v2: rs.u8 = _33;
+			rs.byteVecPush(out, v2);
 		} else {
 			rs.byteVecPush(out, 238);
 		}
 		rs.drop(pinned);
 	}
-	debug$future_Ready_unit(out, new rs.Ready(undefined));
-	debug$future_Ready_Option_u8(out, new rs.Ready(rs.byteSliceFirst(data)));
-	debug$future_Ready_Option_Option_u8(out, new rs.Ready(rs.None as rs.u8 | undefined | rs.None));
-	const text_: rs.Ready<rs.String> = new rs.Ready(text(data));
+	const _38: rs.Ready<undefined> = new rs.Ready(undefined);
+	debug$future_Ready_unit(out, _38);
+	const _43: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const _42: rs.u8 | undefined = _43;
+	const _41: rs.Ready<rs.u8 | undefined> = new rs.Ready(_42);
+	debug$future_Ready_Option_u8(out, _41);
+	const _46: rs.Ready<rs.u8 | undefined | rs.None> = new rs.Ready(rs.None as rs.u8 | undefined | rs.None);
+	debug$future_Ready_Option_Option_u8(out, _46);
+	const _49: rs.String = text(data);
+	const text_: rs.Ready<rs.String> = new rs.Ready(_49);
 	debug$future_Ready_String(out, text_);
-	const _52: rs.Poll<rs.String> = pollOnce$future_Ready_String(text_);
+	const _53: rs.Ready<rs.String> = text_;
+	const _52: rs.Poll<rs.String> = pollOnce$future_Ready_String(_53);
 	if (_52 !== rs.Pending) {
-		rs.iterExtendBytes(out, rs.strBytes(_52.v), undefined, true);
+		const s: rs.String = _52;
+		const _59: string = s.v;
+		const _58: rs.Iter<rs.u8> = rs.strBytes(_59);
+		rs.iterExtendBytes(out, _58, undefined, true);
 	}
 	debug$future_Ready_String(out, text_);
-	const boxed: rs.Future<rs.usize> = new rs.Ready(data.length);
-	const _67: rs.Poll<rs.usize> = pollOnce$dyn_Future_usize(boxed);
+	const _65: rs.Ready<rs.usize> = new rs.Ready(data.length);
+	const boxed: rs.Future<rs.usize> = _65;
+	const _68: rs.Future<rs.usize> = boxed;
+	const _67: rs.Poll<rs.usize> = pollOnce$dyn_Future_usize(_68);
 	if (_67 !== rs.Pending) {
-		rs.byteVecPush(out, _67 & 0xff);
+		const _73: rs.u8 = _67 & 0xff;
+		rs.byteVecPush(out, _73);
 	}
 	rs.drop(boxed);
 }
@@ -222,24 +372,32 @@ export class readiesFuture$closure0 {
 	poll(_2: rs.Context): rs.Poll<rs.u8> {
 		b0: {
 			if (this.#state === 0) {
-				this.#awaitee = new rs.Ready(this.#b ^ 90);
+				const _5: rs.u8 = this.#b ^ 90;
+				const _4: rs.Ready<rs.u8> = new rs.Ready(_5);
+				this.#awaitee = _4;
 			} else if (this.#state === 1) {
 				rs.asyncFnResumed();
 			} else if (this.#state !== 3) {
 				break b0;
 			}
-			const _7: rs.Poll<rs.u8> = this.#awaitee.poll(_2);
+			const _8: rs.Ready<rs.u8> = this.#awaitee;
+			const _10: rs.Context = _2;
+			const _7: rs.Poll<rs.u8> = _8.poll(_10);
 			if (_7 !== rs.Pending) {
 				this.#saved = _7;
-				this.#awaitee = Later.intoFuture$future_IntoFuture({ _0: this.#b });
+				const _16: Later.Later = { _0: this.#b };
+				this.#awaitee = Later.intoFuture$future_IntoFuture(_16);
 			} else {
 				this.#state = 3;
 				return rs.Pending;
 			}
 		}
-		const _18: rs.Poll<rs.u8> = this.#awaitee.poll(_2);
+		const _19: rs.Ready<rs.u8> = this.#awaitee;
+		const _21: rs.Context = _2;
+		const _18: rs.Poll<rs.u8> = _19.poll(_21);
 		if (_18 !== rs.Pending) {
-			const _0: rs.Poll<rs.u8> = rs.u8WrappingAdd(this.#saved, _18);
+			const result2: rs.u8 = _18;
+			const _0: rs.Poll<rs.u8> = rs.u8WrappingAdd(this.#saved, result2);
 			this.#state = 1;
 			return _0;
 		}
@@ -255,17 +413,22 @@ export class readiesFuture$closure0 {
 export function dropped(data: rs.ByteSlice, out: rs.ByteVec): void {
 	let _103: boolean = false;
 	let _102: boolean = false;
-	const log: rs.Arc<rs.RefCell<rs.ByteVec>> = new rs.Arc(new rs.RefCell(new rs.ByteVec()));
-	const s: Uint8Array = rs.byteSliceView(data);
-	let front: number = 0;
-	const back: number = s.length;
-	let count2: number = 0;
-	while (!(front >= back)) {
-		const x = s[front++];
-		const i: rs.usize = count2++;
-		const b: rs.u8 = x;
+	const _5: rs.ByteVec = new rs.ByteVec();
+	const _4: rs.RefCell<rs.ByteVec> = new rs.RefCell(_5);
+	const log: rs.Arc<rs.RefCell<rs.ByteVec>> = new rs.Arc(_4);
+	const _8: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _7: rs.Iter<[rs.usize, rs.u8]> = rs.iterEnumerate(_8);
+	const iter: rs.Iter<[rs.usize, rs.u8]> = _7;
+	while (true) {
+		const _10: [rs.usize, rs.u8] | rs.Done = iter.next();
+		if (_10 === rs.DONE) {
+			break;
+		}
+		const i: rs.usize = _10[0];
+		const b: rs.u8 = _10[1];
 		const before: Logged.Logged = new Logged.Logged(b, rs.arcClone(log));
-		const r: rs.Ready<Logged.Logged> = new rs.Ready(new Logged.Logged(b ^ 128, rs.arcClone(log)), rs.drop);
+		const _19: Logged.Logged = new Logged.Logged(b ^ 128, rs.arcClone(log));
+		const r: rs.Ready<Logged.Logged> = new rs.Ready(_19, rs.drop);
 		_103 = true;
 		const _25: rs.Arc<rs.RefCell<rs.ByteVec>> = rs.arcClone(log);
 		_102 = true;
@@ -274,30 +437,39 @@ export function dropped(data: rs.ByteSlice, out: rs.ByteVec): void {
 		if (_28 !== 0) {
 			if (_28 === 1) {
 				_103 = false;
-				r[Symbol.dispose]();
+				const _30: rs.Ready<Logged.Logged> = r;
+				_30[Symbol.dispose]();
 			} else if (_28 === 2) {
-				const _31: rs.Poll<Logged.Logged> = pollOnce$future_Ready_futures_Logged(r);
+				const _32: rs.Ready<Logged.Logged> = r;
+				const _31: rs.Poll<Logged.Logged> = pollOnce$future_Ready_futures_Logged(_32);
 				if (_31 !== rs.Pending) {
 					const v: Logged.Logged = _31;
-					const _39: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log.value);
+					const _40: rs.RefCell<rs.ByteVec> = log.value;
+					const _39: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_40);
 					rs.byteVecPush(_39.value, 240);
 					rs.refMutRelease(_39);
 					v[Symbol.dispose]();
 				}
-				const _46: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log.value);
+				const _47: rs.RefCell<rs.ByteVec> = log.value;
+				const _46: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_47);
 				rs.byteVecPush(_46.value, 241);
 				rs.refMutRelease(_46);
 			} else if (_28 === 3) {
 				_103 = false;
-				const v2: Logged.Logged = r.intoInner();
+				const _50: rs.Ready<Logged.Logged> = r;
+				const v2: Logged.Logged = _50.intoInner();
 				_102 = false;
 				after[Symbol.dispose]();
-				const _56: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log.value);
-				rs.byteVecPush(_56.value, v2._0);
+				const _57: rs.RefCell<rs.ByteVec> = log.value;
+				const _56: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_57);
+				const _59: rs.u8 = v2._0;
+				rs.byteVecPush(_56.value, _59);
 				rs.refMutRelease(_56);
 				v2[Symbol.dispose]();
 			} else if (_28 === 4) {
-				const clone: rs.Ready<rs.Arc<Logged.Logged>> = new rs.Ready(new rs.Arc(new Logged.Logged(b ^ 32, rs.arcClone(log))), rs.drop);
+				const _62: Logged.Logged = new Logged.Logged(b ^ 32, rs.arcClone(log));
+				const _61: rs.Arc<Logged.Logged> = new rs.Arc(_62);
+				const clone: rs.Ready<rs.Arc<Logged.Logged>> = new rs.Ready(_61, rs.drop);
 				const copy: rs.Ready<rs.Arc<Logged.Logged>> = clone.clone((a0: rs.Arc<Logged.Logged>): rs.Arc<Logged.Logged> => {
 					return rs.arcClone(a0);
 				});
@@ -305,16 +477,19 @@ export function dropped(data: rs.ByteSlice, out: rs.ByteVec): void {
 				const _71: rs.Arc<Logged.Logged> = copy.intoInner();
 				const count: rs.usize = _71.strong;
 				_71[Symbol.dispose]();
-				const _75: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log.value);
+				const _76: rs.RefCell<rs.ByteVec> = log.value;
+				const _75: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_76);
 				rs.byteVecPush(_75.value, count & 0xff);
 				rs.refMutRelease(_75);
 			} else {
 				_103 = false;
 				const pinned: rs.Future<rs.u8> = new droppedFuture$closure0(r);
-				const _83: rs.Poll<rs.u8> = pollOnce$futures_dropped_closure0(pinned);
+				const awaited: rs.Future<rs.u8> = pinned;
+				const _83: rs.Poll<rs.u8> = pollOnce$futures_dropped_closure0(awaited);
 				if (_83 !== rs.Pending) {
 					const v3: rs.u8 = _83;
-					const _89: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(log.value);
+					const _90: rs.RefCell<rs.ByteVec> = log.value;
+					const _89: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_90);
 					rs.byteVecPush(_89.value, v3);
 					rs.refMutRelease(_89);
 				}
@@ -331,8 +506,12 @@ export function dropped(data: rs.ByteSlice, out: rs.ByteVec): void {
 		}
 		_103 = false;
 	}
-	const _98: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(log.value);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.byteSliceView(rs.byteVecSlice(_98.value))), undefined, true);
+	const _99: rs.RefCell<rs.ByteVec> = log.value;
+	const _98: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(_99);
+	const _96: rs.ByteVec = _98.value;
+	const _95: rs.ByteSlice = rs.byteVecSlice(_96);
+	const _94: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_95));
+	rs.iterExtendBytes(out, _94, undefined, true);
 	rs.refRelease(_98);
 	log[Symbol.dispose]();
 }
@@ -356,11 +535,14 @@ export class droppedFuture$closure0 {
 
 	poll(_2: rs.Context): rs.Poll<rs.u8> {
 		if (this.#state === 0) {
-			this.#awaitee = this.#r;
+			const _5: rs.Ready<Logged.Logged> = this.#r;
+			this.#awaitee = _5;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _6: rs.Poll<Logged.Logged> = this.#awaitee.poll(_2);
+		const _7: rs.Ready<Logged.Logged> = this.#awaitee;
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<Logged.Logged> = _7.poll(_9);
 		if (_6 !== rs.Pending) {
 			const _3: Logged.Logged = _6;
 			this.#awaitee[Symbol.dispose]();
@@ -377,25 +559,38 @@ export class droppedFuture$closure0 {
 /** A `Ready` polled after giving its value panics, as std's does, as does `into_inner`. */
 export function repolled(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const r: rs.Ready<rs.u8> = new rs.Ready(data.length & 0xff);
-	const _6: rs.Poll<rs.u8> = pollOnce$future_Ready_u8(r);
+	const _7: rs.Ready<rs.u8> = r;
+	const _6: rs.Poll<rs.u8> = pollOnce$future_Ready_u8(_7);
 	if (_6 !== rs.Pending) {
-		rs.byteVecPush(out, _6);
+		const v: rs.u8 = _6;
+		rs.byteVecPush(out, v);
 	}
-	if (isSomeAnd$1s2u5lz(rs.byteSliceFirst(data), (b: rs.u8): boolean => {
+	const _13: rs.u8 | undefined = rs.byteSliceFirst(data);
+	if (isSomeAnd$1s2u5lz(_13, (b: rs.u8): boolean => {
 		return rs.u8Rem(b, 2) === 0;
 	})) {
-		rs.byteVecPush(out, isReady$1olyx0w(pollOnce$future_Ready_u8(r)) ? 1 : 0);
+		const _19: rs.Ready<rs.u8> = r;
+		const _18: rs.Poll<rs.u8> = pollOnce$future_Ready_u8(_19);
+		const _16: boolean = isReady$1olyx0w(_18);
+		const _15: rs.u8 = _16 ? 1 : 0;
+		rs.byteVecPush(out, _15);
 	}
-	rs.byteVecPush(out, r.intoInner());
+	const _23: rs.Ready<rs.u8> = r;
+	const _22: rs.u8 = _23.intoInner();
+	rs.byteVecPush(out, _22);
 }
 
 /** `into_inner` of a `Ready` a poll already took. */
 export function reread(data: rs.ByteSlice, out: rs.ByteVec): void {
-	const r: rs.Ready<rs.ByteVec> = new rs.Ready(rs.byteSliceToByteVec(data));
+	const _4: rs.ByteVec = rs.byteSliceToByteVec(data);
+	const r: rs.Ready<rs.ByteVec> = new rs.Ready(_4);
 	if (rs.usizeRem(data.length, 2) === 0) {
-		pollOnce$future_Ready_Vec_u8(r);
+		const _10: rs.Ready<rs.ByteVec> = r;
+		pollOnce$future_Ready_Vec_u8(_10);
 	}
-	rs.iterExtendBytes(out, rs.byteVecIntoIter(r.intoInner()), undefined, true);
+	const _14: rs.Ready<rs.ByteVec> = r;
+	const _13: rs.ByteVec = _14.intoInner();
+	rs.iterExtendBytes(out, rs.byteVecIntoIter(_13), undefined, true);
 }
 
 /**
@@ -403,30 +598,50 @@ export function reread(data: rs.ByteSlice, out: rs.ByteVec): void {
  * nothing to drop; `poll_fn`'s future writes only its name.
  */
 export function pendings(data: rs.ByteSlice, out: rs.ByteVec): void {
-	const log: rs.Arc<rs.RefCell<rs.ByteVec>> = new rs.Arc(new rs.RefCell(new rs.ByteVec()));
+	const _5: rs.ByteVec = new rs.ByteVec();
+	const _4: rs.RefCell<rs.ByteVec> = new rs.RefCell(_5);
+	const log: rs.Arc<rs.RefCell<rs.ByteVec>> = new rs.Arc(_4);
 	const _6: rs.Future<Logged.Logged> = rs.NEVER;
 	rs.NEVER;
 	const boxed: rs.Future<rs.u8> = rs.NEVER;
-	for (const _11 of rs.byteSliceView(data)) {
-		const held: Logged.Logged = new Logged.Logged(_11, rs.arcClone(log));
-		const _22: rs.Poll<Logged.Logged> = pollOnce$future_Pending_futures_Logged(_6);
-		rs.byteVecPush(out, isPending$0bap0yh(_22) ? 1 : 0);
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const b of iterS) {
+		const held: Logged.Logged = new Logged.Logged(b, rs.arcClone(log));
+		const _23: rs.Future<Logged.Logged> = _6;
+		const _22: rs.Poll<Logged.Logged> = pollOnce$future_Pending_futures_Logged(_23);
+		const _20: boolean = isPending$0bap0yh(_22);
+		const _19: rs.u8 = _20 ? 1 : 0;
+		rs.byteVecPush(out, _19);
 		drop$task_Poll_futures_Logged(_22);
-		rs.byteVecPush(out, isPending$189w6zf(pollOnce$future_Pending_u8(boxed)) ? 1 : 0);
-		const _38: rs.Poll<Logged.Logged> = pollOnce$future_Pending_futures_Logged(rs.NEVER);
-		rs.byteVecPush(out, isPending$0bap0yh(_38) ? 1 : 0);
+		const _30: rs.Future<rs.u8> = boxed;
+		const _29: rs.Poll<rs.u8> = pollOnce$future_Pending_u8(_30);
+		const _27: boolean = isPending$189w6zf(_29);
+		const _26: rs.u8 = _27 ? 1 : 0;
+		rs.byteVecPush(out, _26);
+		const _32: rs.Future<Logged.Logged> = rs.NEVER;
+		const _39: rs.Future<Logged.Logged> = _32;
+		const _38: rs.Poll<Logged.Logged> = pollOnce$future_Pending_futures_Logged(_39);
+		const _36: boolean = isPending$0bap0yh(_38);
+		const _35: rs.u8 = _36 ? 1 : 0;
+		rs.byteVecPush(out, _35);
 		drop$task_Poll_futures_Logged(_38);
 		held[Symbol.dispose]();
 	}
 	debug$future_Pending_futures_Logged(out, _6);
-	debug$future_Pending_futures_Logged(out, rs.NEVER);
+	const _46: rs.Future<Logged.Logged> = rs.NEVER;
+	debug$future_Pending_futures_Logged(out, _46);
 	const captured = data.length;
-	debug$future_PollFn_futures_pendings_closure0(out, new rs.PollFn((_2: rs.Context): rs.Poll<rs.usize> => {
+	const _51: rs.Future<rs.usize> = new rs.PollFn((_2: rs.Context): rs.Poll<rs.usize> => {
 		return captured;
-	}));
+	});
+	debug$future_PollFn_futures_pendings_closure0(out, _51);
 	undefined;
-	const _59: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(log.value);
-	rs.iterExtendBytes(out, rs.iterSlice(rs.byteSliceView(rs.byteVecSlice(_59.value))), undefined, true);
+	const _60: rs.RefCell<rs.ByteVec> = log.value;
+	const _59: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(_60);
+	const _57: rs.ByteVec = _59.value;
+	const _56: rs.ByteSlice = rs.byteVecSlice(_57);
+	const _55: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_56));
+	rs.iterExtendBytes(out, _55, undefined, true);
 	rs.refRelease(_59);
 	log[Symbol.dispose]();
 }
@@ -438,7 +653,8 @@ export function pendings(data: rs.ByteSlice, out: rs.ByteVec): void {
 export function polls(data: rs.ByteSlice, out: rs.ByteVec): void {
 	let q!: rs.Poll<rs.u8>;
 	let r!: rs.Poll<rs.Result<rs.u8, rs.String>>;
-	for (const b of rs.byteSliceView(data)) {
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const b of iterS) {
 		const p: rs.Poll<rs.u8> = b;
 		if (!(rs.u8Rem(b, 3) === 0)) {
 			q = b;
@@ -446,14 +662,21 @@ export function polls(data: rs.ByteSlice, out: rs.ByteVec): void {
 			q = rs.Pending;
 		}
 		debug$task_Poll_u8(out, p);
-		debug$task_Poll_u8(out, q);
-		const args3 = [(f: rs.Formatter) => rs.fmtPoll(q, f, rs.u8Debug), (f: rs.Formatter) => rs.fmtPoll(p, f, rs.u8Debug)];
-		put(out, rs.fmtFormat([rs.fmtSpec({ align: ">", width: 4 }, args3[0]), "|", rs.fmtSpec({ align: "<", alternate: true, debugHex: "x", width: 5 }, args3[1]), "|", rs.fmtSpec({ zero: true, width: 8 }, args3[1])]).v);
-		debug$task_Poll_Option_u8(out, poll_map$1jzbsum(b as rs.Poll<rs.u8 | undefined>, (o: rs.u8 | undefined): rs.u8 | undefined => {
-			return filter$0hq86nl(o, (v: rs.u8): boolean => {
+		const _17: rs.Poll<rs.u8> = q;
+		debug$task_Poll_u8(out, _17);
+		const _28: rs.Fmt = (f: rs.Formatter) => rs.fmtPoll(q, f, rs.u8Debug);
+		const args3 = [_28, (f: rs.Formatter) => rs.fmtPoll(p, f, rs.u8Debug)];
+		const _22: rs.String = rs.fmtFormat([rs.fmtSpec({ align: ">", width: 4 }, args3[0]), "|", rs.fmtSpec({ align: "<", alternate: true, debugHex: "x", width: 5 }, args3[1]), "|", rs.fmtSpec({ zero: true, width: 8 }, args3[1])]);
+		const _21: rs.String = _22;
+		const _19: string = _21.v;
+		put(out, _19);
+		const _35 = b as rs.Poll<rs.u8 | undefined>;
+		const _34: rs.Poll<rs.u8 | undefined> = poll_map$09id683(_35, (o: rs.u8 | undefined): rs.u8 | undefined => {
+			return filter$17oqlm6(o, (v: rs.u8): boolean => {
 				return rs.u8Rem(v, 2) === 0;
 			});
-		}));
+		});
+		debug$task_Poll_Option_u8(out, _34);
 		const _38: rs.u8 = rs.u8Rem(b, 3);
 		if (_38 === 0) {
 			r = rs.Pending;
@@ -463,10 +686,16 @@ export function polls(data: rs.ByteSlice, out: rs.ByteVec): void {
 			r = rs.Err(rs.fmtToString((f: rs.Formatter) => rs.u8Display(b, f), 0));
 		}
 		debug$task_Poll_Result_u8_String(out, r);
-		debug$task_Poll_task_Poll_u8(out, nested(b));
-		debug$task_Poll_unit(out, undefined);
-		debug$task_Poll_String(out, text(data));
-		debug$task_Poll_array2_u8(out, Uint8Array.of(b, b ^ 1));
+		const _48: rs.Poll<rs.u8> | rs.OuterPending = nested(b);
+		debug$task_Poll_task_Poll_u8(out, _48);
+		const _51: rs.Poll<undefined> = undefined;
+		debug$task_Poll_unit(out, _51);
+		const _55: rs.String = text(data);
+		const _54: rs.Poll<rs.String> = _55;
+		debug$task_Poll_String(out, _54);
+		const _59: Uint8Array = Uint8Array.of(b, b ^ 1);
+		const _58: rs.Poll<Uint8Array> = _59;
+		debug$task_Poll_array2_u8(out, _58);
 	}
 }
 
@@ -487,49 +716,63 @@ export function nested(b: rs.u8): rs.Poll<rs.u8> | rs.OuterPending {
  * writes them.
  */
 export function hashes(data: rs.ByteSlice, out: rs.ByteVec): void {
-	const s = rs.byteSliceView(data);
-	let front = 0;
-	let back = s.length;
-	const f = (_2: rs.u8): rs.Poll<rs.u8> => {
+	const _5: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _4: rs.Iter<rs.Poll<rs.u8>> = rs.iterMap(_5, (_2: rs.u8): rs.Poll<rs.u8> => {
 		const b2: rs.u8 = _2;
 		if (!(rs.u8Rem(b2, 4) === 0)) {
 			return b2;
 		}
 		return rs.Pending;
-	};
-	const v: rs.Vec<rs.Poll<rs.u8>> = rs.vecWithCapacity(back - front, 2);
-	while (!(front >= back)) {
-		const y: rs.Poll<rs.u8> = f(s[front++]);
-		v.items.push(y);
-	}
-	const polls: rs.Vec<rs.Poll<rs.u8>> = v;
-	for (const _9 of polls.items) {
+	});
+	const polls: rs.Vec<rs.Poll<rs.u8>> = rs.iterToVec(_4, undefined, 2, true);
+	const iterS: rs.Poll<rs.u8>[] = polls.items;
+	for (const _9 of iterS) {
 		const h: rs.Hasher = rs.hasher();
 		rs.hashPoll(rs.hash8)(_9, h);
-		rs.iterExtendBytes(out, rs.iterSlice(rs.u64ToBeBytes(rs.hashFinish(h))), undefined, true);
+		const _18: rs.u64 = rs.hashFinish(h);
+		const _17: Uint8Array = rs.u64ToBeBytes(_18);
+		rs.iterExtendBytes(out, rs.iterSlice(_17), undefined, true);
 	}
 	const h2: rs.Hasher = rs.hasher();
 	rs.hashSlice(rs.hashPoll(rs.hash8))(polls, h2);
 	rs.hashPoll(rs.hashOption(rs.hashUsize))(data.length as rs.Poll<rs.usize | undefined>, h2);
 	rs.hashPoll(rs.hashOption(rs.hashStr))(rs.Pending, h2);
-	for (const _35 of rs.byteSliceView(data)) {
-		const _41: rs.Poll<rs.u8> | rs.OuterPending = nested(_35);
+	const iterS2: Uint8Array = rs.byteSliceView(data);
+	for (const b of iterS2) {
+		const _41: rs.Poll<rs.u8> | rs.OuterPending = nested(b);
 		rs.hashPoll(rs.hashPoll(rs.hash8), rs.OuterPending)(_41, h2);
 	}
-	rs.iterExtendBytes(out, rs.iterSlice(rs.u64ToBeBytes(rs.hashFinish(h2))), undefined, true);
-	const _48: rs.Iter<rs.Poll<rs.u8>> = rs.iterSlice(polls.items);
+	const _45: rs.u64 = rs.hashFinish(h2);
+	const _44: Uint8Array = rs.u64ToBeBytes(_45);
+	rs.iterExtendBytes(out, rs.iterSlice(_44), undefined, true);
+	const _50: rs.Slice<rs.Poll<rs.u8>> = rs.sliceFrom(polls.items);
+	const _49: rs.Iter<rs.Poll<rs.u8>> = rs.iterSlice(rs.sliceItems(_50));
+	const _48: rs.Iter<rs.Poll<rs.u8>> = _49;
 	const set: rs.HashSet<rs.Poll<rs.u8>> = rs.hashExtendKeys(rs.hashNew(rs.hashing(rs.hashPoll(rs.hash8), poll_eq$1qrb1lw)) as rs.HashSet<rs.Poll<rs.u8>>, _48, undefined, undefined, 469762048);
-	const _53: rs.Iter<rs.Poll<rs.u8> | rs.OuterPending> = rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (_22: rs.u8): rs.Poll<rs.u8> | rs.OuterPending => {
-		return nested(_22);
+	const _54: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _53: rs.Iter<rs.Poll<rs.u8> | rs.OuterPending> = rs.iterMap(_54, (_22: rs.u8): rs.Poll<rs.u8> | rs.OuterPending => {
+		const b3: rs.u8 = _22;
+		return nested(b3);
 	});
 	const nests: rs.HashSet<rs.Poll<rs.u8> | rs.OuterPending> = rs.hashExtendKeys(rs.hashNew(rs.hashing(rs.hashPoll(rs.hashPoll(rs.hash8), rs.OuterPending), poll_eq$1o5v7fd)) as rs.HashSet<rs.Poll<rs.u8> | rs.OuterPending>, _53, undefined, undefined, 469762048);
-	rs.byteVecPush(out, rs.hashLen(set) & 0xff);
-	rs.byteVecPush(out, rs.hashLen(nests) & 0xff);
-	rs.byteVecPush(out, rs.hashContains(set, rs.Pending) ? 1 : 0);
-	rs.byteVecPush(out, rs.hashContains(nests, rs.Pending) ? 1 : 0);
-	rs.iterExtendBytes(out, rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (_23: rs.u8): rs.u8 => {
-		return rs.hashContains(set, _23 as rs.Poll<rs.u8>) ? 1 : 0;
-	}), undefined, true);
+	const _56: rs.u8 = rs.hashLen(set) & 0xff;
+	rs.byteVecPush(out, _56);
+	const _60: rs.u8 = rs.hashLen(nests) & 0xff;
+	rs.byteVecPush(out, _60);
+	const _65: boolean = rs.hashContains(set, rs.Pending);
+	const _64: rs.u8 = _65 ? 1 : 0;
+	rs.byteVecPush(out, _64);
+	const _70: boolean = rs.hashContains(nests, rs.Pending);
+	const _69: rs.u8 = _70 ? 1 : 0;
+	rs.byteVecPush(out, _69);
+	const _75: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _76: (a0: rs.u8) => rs.u8 = (_23: rs.u8): rs.u8 => {
+		const _63 = _23 as rs.Poll<rs.u8>;
+		const _43: boolean = rs.hashContains(set, _63);
+		return _43 ? 1 : 0;
+	};
+	const _74: rs.Iter<rs.u8> = rs.iterMap(_75, _76);
+	rs.iterExtendBytes(out, _74, undefined, true);
 }
 
 /**
@@ -538,59 +781,91 @@ export function hashes(data: rs.ByteSlice, out: rs.ByteVec): void {
  * `Option`, which clones over what it holds by the waker's own, and an array.
  */
 export function wakers(data: rs.ByteSlice, out: rs.ByteVec): void {
+	const w: rs.Place<rs.Waker> = { v: undefined as never };
+	const maybe: rs.Place<rs.Waker | undefined> = { v: undefined as never };
 	let source!: rs.Waker;
 	let from!: rs.Waker | undefined;
-	const a: rs.Arc<Count.Count> = new rs.Arc({ _0: new rs.Atomic(0) });
-	const b: rs.Arc<Count.Count> = new rs.Arc({ _0: new rs.Atomic(0) });
-	let w: rs.Waker = rs.arcWaker(rs.arcClone(a), Count.wake$task_Wake as (a0: rs.Arc<Count.Count>) => undefined, (arc: rs.Arc<Count.Count>) => arc[Symbol.dispose]());
-	const held: Held.Held = new Held.Held(rs.NOOP_WAKER.clone());
-	let maybe = undefined as rs.Waker | undefined;
-	const pair: rs.Waker[] = [rs.NOOP_WAKER.clone(), rs.arcWaker(rs.arcClone(b), Count.wake$task_Wake as (a0: rs.Arc<Count.Count>) => undefined, (arc2: rs.Arc<Count.Count>) => arc2[Symbol.dispose]())];
-	for (const byte of rs.byteSliceView(data)) {
+	const _4: Count.Count = { _0: new rs.Atomic(0) };
+	const a: rs.Arc<Count.Count> = new rs.Arc(_4);
+	const _7: Count.Count = { _0: new rs.Atomic(0) };
+	const b: rs.Arc<Count.Count> = new rs.Arc(_7);
+	const _10: rs.Arc<Count.Count> = rs.arcClone(a);
+	w.v = rs.arcWaker(_10, Count.wake$task_Wake as (a0: rs.Arc<Count.Count>) => undefined, (arc: rs.Arc<Count.Count>) => arc[Symbol.dispose]());
+	const _14: rs.Waker = rs.NOOP_WAKER;
+	const held: Held.Held = new Held.Held(_14.clone());
+	maybe.v = undefined as rs.Waker | undefined;
+	const _18: rs.Waker = rs.NOOP_WAKER;
+	const _17: rs.Waker = _18.clone();
+	const _20: rs.Arc<Count.Count> = rs.arcClone(b);
+	const pair: rs.Waker[] = [_17, rs.arcWaker(_20, Count.wake$task_Wake as (a0: rs.Arc<Count.Count>) => undefined, (arc2: rs.Arc<Count.Count>) => arc2[Symbol.dispose]())];
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const byte of iterS) {
 		const _29: rs.u8 = rs.u8Rem(byte, 3);
 		if (_29 === 0) {
-			source = rs.arcWaker(rs.arcClone(a), Count.wake$task_Wake as (a0: rs.Arc<Count.Count>) => undefined, (arc4: rs.Arc<Count.Count>) => arc4[Symbol.dispose]());
+			const _31: rs.Arc<Count.Count> = rs.arcClone(a);
+			source = rs.arcWaker(_31, Count.wake$task_Wake as (a0: rs.Arc<Count.Count>) => undefined, (arc4: rs.Arc<Count.Count>) => arc4[Symbol.dispose]());
 		} else if (_29 === 1) {
-			source = rs.arcWaker(rs.arcClone(b), Count.wake$task_Wake as (a0: rs.Arc<Count.Count>) => undefined, (arc3: rs.Arc<Count.Count>) => arc3[Symbol.dispose]());
+			const _33: rs.Arc<Count.Count> = rs.arcClone(b);
+			source = rs.arcWaker(_33, Count.wake$task_Wake as (a0: rs.Arc<Count.Count>) => undefined, (arc3: rs.Arc<Count.Count>) => arc3[Symbol.dispose]());
 		} else {
-			source = rs.NOOP_WAKER.clone();
+			const _35: rs.Waker = rs.NOOP_WAKER;
+			source = _35.clone();
 		}
-		w = rs.wakerCloneFrom(w, source);
-		held.waker = rs.wakerCloneFrom(held.waker, w);
+		w.v = rs.wakerCloneFrom(w.v, source);
+		held.waker = rs.wakerCloneFrom(held.waker, w.v);
 		if (rs.u8Rem(byte, 4) === 0) {
 			from = undefined;
 		} else {
-			from = source.clone();
+			const _46: rs.Waker = source;
+			from = _46.clone();
 		}
-		maybe = rs.optionCloneFrom(maybe, from, (a0: rs.Waker): rs.Waker => {
+		maybe.v = rs.optionCloneFrom(maybe.v, from, (a0: rs.Waker): rs.Waker => {
 			return a0.clone();
 		}, rs.drop, rs.wakerCloneFromFn());
 		const _51: rs.Slice<rs.Waker> = rs.sliceFrom(pair);
-		const _53: rs.Waker[] = [w.clone(), source.clone()];
-		rs.sliceCloneFromSlice(_51, rs.sliceFrom(_53), (a02: rs.Waker): rs.Waker => {
+		const _54: rs.Waker = w.v.clone();
+		const _57: rs.Waker = source;
+		const _53: rs.Waker[] = [_54, _57.clone()];
+		const _52: rs.Slice<rs.Waker> = rs.sliceFrom(_53);
+		rs.sliceCloneFromSlice(_51, _52, (a02: rs.Waker): rs.Waker => {
 			return a02.clone();
 		}, rs.drop, rs.wakerCloneFromFn());
 		rs.dropAll(_53);
-		rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(a.strong & 0xff, b.strong & 0xff)), undefined, true);
-		rs.byteVecPush(out, rs.willWake(w, source) ? 1 : 0);
-		w.wakeByRef();
+		const _60: rs.u8 = a.strong & 0xff;
+		const _59: Uint8Array = Uint8Array.of(_60, b.strong & 0xff);
+		rs.iterExtendBytes(out, rs.iterSlice(_59), undefined, true);
+		const _70: rs.Waker = source;
+		const _68: boolean = rs.willWake(w.v, _70);
+		const _67: rs.u8 = _68 ? 1 : 0;
+		rs.byteVecPush(out, _67);
+		w.v.wakeByRef();
 		held.waker.wakeByRef();
-		if (maybe !== undefined) {
-			maybe.wakeByRef();
+		if (maybe.v !== undefined) {
+			maybe.v.wakeByRef();
 		}
-		const s = pair;
-		let front = 0;
-		let back = s.length;
-		while (!(front >= back)) {
-			s[front++].wakeByRef();
-		}
-		drop$tuple2_task_Waker_Option_task_Waker([source, from] as [rs.Waker, rs.Waker | undefined]);
-		rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(a.strong & 0xff, b.strong & 0xff)), undefined, true);
+		const _81: rs.Slice<rs.Waker> = rs.sliceFrom(pair);
+		const _80: rs.Iter<rs.Waker> = rs.iterSlice(rs.sliceItems(_81));
+		rs.iterForEach(_80, (a03: rs.Waker): undefined => {
+			a03.wakeByRef();
+		});
+		const _84: [rs.Waker, rs.Waker | undefined] = [source, from];
+		drop$tuple2_task_Waker_Option_task_Waker(_84);
+		const _89: rs.u8 = a.strong & 0xff;
+		const _88: Uint8Array = Uint8Array.of(_89, b.strong & 0xff);
+		rs.iterExtendBytes(out, rs.iterSlice(_88), undefined, true);
 	}
-	w[Symbol.dispose]();
-	drop$tuple3_futures_Held_Option_task_Waker_array2_task_Waker([held, maybe, pair] as [Held.Held, rs.Waker | undefined, rs.Waker[]]);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(rs.atomicLoad(a.value._0, 0), rs.atomicLoad(b.value._0, 0))), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(a.strong & 0xff, b.strong & 0xff)), undefined, true);
+	const _96: rs.Waker = w.v;
+	_96[Symbol.dispose]();
+	const _98: [Held.Held, rs.Waker | undefined, rs.Waker[]] = [held, maybe.v, pair];
+	drop$tuple3_futures_Held_Option_task_Waker_array2_task_Waker(_98);
+	const _106: Count.Count = a.value;
+	const _104: rs.u8 = rs.atomicLoad(_106._0, 0);
+	const _111: Count.Count = b.value;
+	const _103: Uint8Array = Uint8Array.of(_104, rs.atomicLoad(_111._0, 0));
+	rs.iterExtendBytes(out, rs.iterSlice(_103), undefined, true);
+	const _116: rs.u8 = a.strong & 0xff;
+	const _115: Uint8Array = Uint8Array.of(_116, b.strong & 0xff);
+	rs.iterExtendBytes(out, rs.iterSlice(_115), undefined, true);
 	b[Symbol.dispose]();
 	a[Symbol.dispose]();
 }

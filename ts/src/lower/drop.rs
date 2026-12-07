@@ -79,6 +79,9 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 					| Std::Ready
 					| Std::HashMap
 					| Std::HashSet
+					| Std::LinkedHashMap
+					| Std::LinkedHashSet
+					| Std::LruCache
 					| Std::HashTable
 					| Std::BTreeMap
 					| Std::BTreeSet
@@ -164,7 +167,7 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 		};
 		matches!(
 			self.tcx.crate_name(adt.did().krate).as_str(),
-			"core" | "alloc" | "std" | "hashbrown" | "smallvec"
+			"core" | "alloc" | "std" | "hashbrown" | "hashlink" | "smallvec"
 		) && self.iter_item(ty).is_some()
 	}
 
@@ -441,8 +444,8 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 			Some(Std::OnceCell | Std::OnceLock) => self.uniform(Ty::new_option(self.tcx, args.type_at(0))),
 			Some(Std::Cow) => library::cow_slice(self.tcx, ty).is_none_or(|elem| self.uniform(elem)),
 			// A hash map's and set's own `BuildHasher` too.
-			Some(Std::HashMap) => held(self, 3),
-			Some(Std::HashSet) => held(self, 2),
+			Some(Std::HashMap | Std::LinkedHashMap | Std::LruCache) => held(self, 3),
+			Some(Std::HashSet | Std::LinkedHashSet) => held(self, 2),
 			Some(Std::LazyCell | Std::LazyLock | Std::BTreeMap) => held(self, 2),
 			Some(
 				Std::Arc
@@ -576,6 +579,14 @@ impl<'a, 'tcx> Translator<'a, 'tcx> {
 				Std::LazyCell | Std::LazyLock => ("lazyDrop", vec![value, each(self, 0)?, each(self, 1)?]),
 				// Its own `BuildHasher` last, which the runtime drops first, as hashbrown's field.
 				Std::HashMap => ("hashDrop", vec![value, each(self, 0)?, each(self, 1)?, each(self, 2)?]),
+				Std::LinkedHashMap | Std::LruCache => (
+					"linkedHashDrop",
+					vec![value, each(self, 0)?, each(self, 1)?, each(self, 2)?],
+				),
+				Std::LinkedHashSet => (
+					"linkedHashDrop",
+					vec![value, each(self, 0)?, Expr::undefined(), each(self, 1)?],
+				),
 				Std::BTreeMap => ("btreeDrop", vec![value, each(self, 0)?, each(self, 1)?]),
 				Std::HashSet => (
 					"hashDrop",

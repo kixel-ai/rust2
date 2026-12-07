@@ -1,7 +1,7 @@
 // Runs scripts tests/protocol/model.rs writes through the api fixture's web binding, from
 // beside its `web` directory: each script named on the command line, writing what each step
 // returned a line to the script's path with `.out` added, which tests/fixtures.rs compares
-// with the model's transcript. One process runs them all, as loading the module costs more
+// with the model's transcript. One process runs each batch of them, as loading the module costs more
 // than a script. RUST2_WASM is the path of the module, built with the crate's `web` feature.
 // tests/fixtures.rs runs it through Node's binding too, importing `./node/` in place of
 // `./web/` and loading the addon beside it.

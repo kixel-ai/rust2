@@ -1178,6 +1178,21 @@ Uint8List carry(Uint8List payload) => api.nextPacket(api.Packet(seq: 1, payload:
 @pragma('vm:never-inline')
 Uint8List subView(int id) => Uint8List.sublistView(api.tokenBytes(id, 65537), 65527);
 
+/// A path that is not UTF-8, which Unix has, crossing both ways as its bytes.
+void strayPaths() {
+  final stray = api.stray();
+  check(api.samePath(stray) == stray && stray.bytes.single == 0xff, 'a path that is not UTF-8');
+  check('$stray' == '\u{fffd}', "a path's display replaces what is not UTF-8");
+  throws<FormatException>(stray.toFilePath, 'a path that is not UTF-8 as a String');
+  api.PathBuf? lent;
+  api.visitStray((path) => lent = path);
+  check(lent == stray, 'a lent path that is not UTF-8');
+  final given = [0xff];
+  final made = api.PathBuf.fromBytes(given);
+  given[0] = 0;
+  check(made == stray && api.samePath(made) == stray, "a caller's bytes make a path, copied");
+}
+
 /// Values at the edges of what Rust takes and returns, and each value Rust's type lacks,
 /// which throws the language's own error rather than reaching Rust.
 void bounds() {
@@ -1227,23 +1242,17 @@ void bounds() {
   throws<RangeError>(() => api.RustDuration(api.U64(9223372036854), 775808000).toDuration(), 'past the longest Duration');
   check(api.RustDuration(api.U64(1)).compareTo(api.RustDuration(api.U64.max)) < 0, 'a Duration compares unsigned');
 
-  // A path is its bytes, which a String may not hold.
-  final stray = api.stray();
-  check(api.samePath(stray) == stray && stray.bytes.single == 0xff, 'a path that is not UTF-8');
-  check('$stray' == '\u{fffd}', "a path's display replaces what is not UTF-8");
-  throws<FormatException>(stray.toFilePath, 'a path that is not UTF-8 as a String');
-  api.PathBuf? lent;
-  api.visitStray((path) => lent = path);
-  check(lent == stray, 'a lent path that is not UTF-8');
+  // A path is its bytes, which a String may not hold, and on Unix need not be UTF-8: Windows,
+  // whose paths are WTF-8, lacks `stray`.
+  if (Platform.isWindows) {
+    throws<UnsupportedError>(api.stray, 'a path that is not UTF-8 on Windows');
+  } else {
+    strayPaths();
+  }
   check(api.PathBuf('a/é').toFilePath() == 'a/é', 'a UTF-8 path as a String');
-  final given = [0xff];
-  final made = api.PathBuf.fromBytes(given);
-  given[0] = 0;
-  check(made == stray && api.samePath(made) == stray, "a caller's bytes make a path, copied");
   throws<ArgumentError>(() => api.PathBuf.fromBytes([0x100]), '256 is no path byte');
   throws<ArgumentError>(() => api.PathBuf.fromBytes([-1]), '-1 is no path byte');
 
-  // An address is its family's, checked out of an InternetAddress.
   final loopback = InternetAddress('::1');
   check(api.IpAddr.from(loopback).toInternetAddress() == loopback, 'an IPv6 address both ways');
   check(api.IpAddr.from(InternetAddress('10.0.0.1')) is api.Ipv4Addr, 'an IPv4 address');

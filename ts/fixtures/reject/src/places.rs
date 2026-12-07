@@ -84,12 +84,10 @@ pub fn rebound_reference(a: &u32, b: &u32) -> (u32, u32) {
 
 /// Two `rs.Place`s of one number, which are two objects.
 pub fn places_compared(n: &mut u32) -> bool {
-	let a = &raw mut *n;
-	let b = &raw mut *n;
-	a == b
+	std::ptr::eq(n, n)
 }
 
-/// An `Option` of pointers to a number, each an `rs.Place` JS makes of its own.
+/// An `Option` that stores a `NonNull` pointer across a comparison.
 pub fn optional_places_compared(n: &mut u32) -> bool {
 	let p = std::ptr::NonNull::from(&mut *n);
 	Some(p) == std::ptr::NonNull::new(&raw mut *n)

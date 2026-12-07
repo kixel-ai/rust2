@@ -15,7 +15,9 @@ export function clone$Clone(self: Tallied): Tallied {
 }
 
 export function fmt$fmt_Debug(self: Tallied, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Tallied tag state", [(f: rs.Formatter) => rs.u8Debug(self.tag, f), (f: rs.Formatter) => rs.fmtWriteStr(f, "BuildHasherDefault")]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self.tag, f);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtWriteStr(f, "BuildHasherDefault");
+	return rs.fmtDebugFields(f, "Tallied tag state", [_4, _6]);
 }
 
 export function eq$cmp_PartialEq(self: Tallied, other: Tallied): boolean {

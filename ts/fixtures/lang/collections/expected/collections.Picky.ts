@@ -16,7 +16,13 @@ export interface Picky {
 }
 
 export function log(self: Picky, other: Picky, by: rs.u16): void {
-	rs.cellSet(self._1, rs.u16WrappingAdd(rs.u16WrappingMul(self._1.v, 31), self._0 ^ ((other._0 << 4) & 0xffff) ^ by));
+	const _15: rs.Cell<rs.u16> = self._1;
+	const _16: rs.Cell<rs.u16> = self._1;
+	const _7: rs.u16 = _16.v;
+	const _6: rs.u16 = rs.u16WrappingMul(_7, 31);
+	const _8: rs.u16 = self._0 ^ ((other._0 << 4) & 0xffff) ^ by;
+	const _5: rs.u16 = rs.u16WrappingAdd(_6, _8);
+	rs.cellSet(_15, _5);
 }
 
 export function eq$cmp_PartialEq(self: Picky, other: Picky): boolean {

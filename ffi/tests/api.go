@@ -1385,7 +1385,11 @@ func checked() {
 	_, err = api.Peer{Names: []string{"\xff"}}.Aliases()
 	invalid(err, "a receiver's string that is not UTF-8 fails the call")
 	check(must(api.SameString("é")) == "é" && must(api.SameString("")) == "", "UTF-8 text crosses whole")
-	check(must(api.SamePath("\xff")) == "\xff", "a path is any bytes on Unix")
+	check(must(api.SamePath(unspelled())) == unspelled(), "a path is any bytes on Unix, and any WTF-8 on Windows")
+	if runtime.GOOS == "windows" {
+		_, err = api.SamePath("\xff")
+		invalid(err, "a path that is not WTF-8 fails the call on Windows")
+	}
 	// A rune that is a surrogate, past Unicode, or negative.
 	for _, r := range []rune{0xd800, 0xdfff, unicode.MaxRune + 1, -1} {
 		_, err = api.SameChar(r)

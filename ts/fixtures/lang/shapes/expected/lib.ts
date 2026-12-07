@@ -2,6 +2,8 @@
 
 import * as rs from "./rs.ts";
 import { ints, strings, derived, written, counts, rounding, panics, wrapped, collections, enums, iters, adaptors, writes, objects, sources, sets, calls, cells, searches } from "./fmt.ts";
+import type * as Clip from "./fmt.Clip.ts";
+import type * as Pair from "./fmt.Pair.ts";
 import { methods, runs, units, projections, projectedCycles, projectedSelves } from "./generics.ts";
 import type * as Either from "./generics.Either.ts";
 import * as Fixed from "./generics.Fixed.ts";
@@ -18,8 +20,21 @@ import type * as Held from "./shapes.Held.ts";
 import type * as Lens from "./shapes.Lens.ts";
 import type * as Level from "./shapes.Level.ts";
 import type * as Mark from "./shapes.Mark.ts";
+import type * as Meters from "./shapes.Meters.ts";
 import type * as Point from "./shapes.Point.ts";
 import type * as Shape from "./shapes.Shape.ts";
+
+export function copy$Option_fmt_Pair(v: Pair.Pair | undefined): Pair.Pair | undefined {
+	return v === undefined ? v : copy$fmt_Pair(v);
+}
+
+export function copy$Option_generics_Wrap_i16(v: Wrap.Wrap<rs.i16> | undefined): Wrap.Wrap<rs.i16> | undefined {
+	return v === undefined ? v : copy$generics_Wrap_i16(v);
+}
+
+export function copy$Option_shapes_Point(v: Point.Point | undefined): Point.Point | undefined {
+	return v === undefined ? v : copy$shapes_Point(v);
+}
 
 export function copy$Option_shapes_Shape(v: Shape.Shape | undefined): Shape.Shape | undefined {
 	return v === undefined ? v : copy$shapes_Shape(v);
@@ -29,8 +44,20 @@ export function copy$Option_tuple2_ref_sync_Mutex_u8_u8(v: [rs.Mutex<rs.u8>, rs.
 	return v === undefined ? v : copy$tuple2_ref_sync_Mutex_u8_u8(v);
 }
 
+export function copy$Result_fmt_Pair_u8(v: rs.Result<Pair.Pair, rs.u8>): rs.Result<Pair.Pair, rs.u8> {
+	return v.ok ? rs.Ok(copy$fmt_Pair(v.value)) : rs.Err(v.error);
+}
+
 export function copy$Result_tuple2_ref_sync_Mutex_u8_u8_u8(v: rs.Result<[rs.Mutex<rs.u8>, rs.u8], rs.u8>): rs.Result<[rs.Mutex<rs.u8>, rs.u8], rs.u8> {
 	return v.ok ? rs.Ok(copy$tuple2_ref_sync_Mutex_u8_u8(v.value)) : rs.Err(v.error);
+}
+
+export function copy$Result_u8_fmt_Pair(v: rs.Result<rs.u8, Pair.Pair>): rs.Result<rs.u8, Pair.Pair> {
+	return v.ok ? rs.Ok(v.value) : rs.Err(copy$fmt_Pair(v.error));
+}
+
+export function copy$array_char(v: rs.char[]): rs.char[] {
+	return v.slice();
 }
 
 export function copy$array_generics_Either_u8_shapes_Point(v: Either.Either<rs.u8, Point.Point>[]): Either.Either<rs.u8, Point.Point>[] {
@@ -45,6 +72,10 @@ export function copy$array_shapes_Point(v: Point.Point[]): Point.Point[] {
 	return v.map(copy$shapes_Point);
 }
 
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
+}
+
 export function copy$array_tuple2_u8_u8(v: [rs.u8, rs.u8][]): [rs.u8, rs.u8][] {
 	return v.map(copy$tuple2_u8_u8);
 }
@@ -55,6 +86,14 @@ export function copy$array_u16(v: rs.u16[]): rs.u16[] {
 
 export function copy$array_u8(v: Uint8Array): Uint8Array {
 	return v.slice();
+}
+
+export function copy$fmt_Clip(v: Clip.Clip): Clip.Clip {
+	return { _0: v._0 };
+}
+
+export function copy$fmt_Pair(v: Pair.Pair): Pair.Pair {
+	return { _0: v._0, _1: v._1 };
 }
 
 export function copy$generics_Either_u8_shapes_Point(v: Either.Either<rs.u8, Point.Point>): Either.Either<rs.u8, Point.Point> {
@@ -75,12 +114,32 @@ export function copy$generics_Fixed_u8(v: Fixed.Fixed<rs.u8>): Fixed.Fixed<rs.u8
 	return new Fixed.Fixed(copy$array_u8(v.pair as Uint8Array), v.tag);
 }
 
+export function copy$generics_Wrap_fmt_Pair(v: Wrap.Wrap<Pair.Pair>): Wrap.Wrap<Pair.Pair> {
+	return new Wrap.Wrap(copy$fmt_Pair(v.value), v.count);
+}
+
+export function copy$generics_Wrap_i16(v: Wrap.Wrap<rs.i16>): Wrap.Wrap<rs.i16> {
+	return new Wrap.Wrap(v.value, v.count);
+}
+
 export function copy$generics_Wrap_shapes_Point(v: Wrap.Wrap<Point.Point>): Wrap.Wrap<Point.Point> {
 	return new Wrap.Wrap(copy$shapes_Point(v.value), v.count);
 }
 
 export function copy$generics_Wrap_u8(v: Wrap.Wrap<rs.u8>): Wrap.Wrap<rs.u8> {
 	return new Wrap.Wrap(v.value, v.count);
+}
+
+export function copy$ops_Bound_fmt_Clip(v: rs.RangeBound<Clip.Clip>): rs.RangeBound<Clip.Clip> {
+	return v.tag === "Unbounded" ? v : { tag: v.tag, _0: copy$fmt_Clip(v._0) } as rs.RangeBound<Clip.Clip>;
+}
+
+export function copy$ops_Bound_ref_str(v: rs.RangeBound<string>): rs.RangeBound<string> {
+	return v.tag === "Unbounded" ? v : { tag: v.tag, _0: v._0 } as rs.RangeBound<string>;
+}
+
+export function copy$ops_Bound_u8(v: rs.RangeBound<rs.u8>): rs.RangeBound<rs.u8> {
+	return v.tag === "Unbounded" ? v : { tag: v.tag, _0: v._0 } as rs.RangeBound<rs.u8>;
 }
 
 export function copy$ops_ControlFlow_ref_sync_Arc_u8_array1_u8(v: rs.Result<Uint8Array, rs.Arc<rs.u8>>): rs.Result<Uint8Array, rs.Arc<rs.u8>> {
@@ -111,6 +170,10 @@ export function copy$shapes_Mark(v: Mark.Mark): Mark.Mark {
 	return { at: v.at };
 }
 
+export function copy$shapes_Meters(v: Meters.Meters): Meters.Meters {
+	return { _0: v._0 };
+}
+
 export function copy$shapes_Point(v: Point.Point): Point.Point {
 	return { x: v.x, y: v.y };
 }
@@ -127,6 +190,10 @@ export function copy$shapes_Shape(v: Shape.Shape): Shape.Shape {
 
 export function copy$task_Poll_array1_u8(v: rs.Poll<Uint8Array>): rs.Poll<Uint8Array> {
 	return v === rs.Pending ? v : copy$array_u8(v);
+}
+
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
 }
 
 export function copy$tuple2_ref_sync_Mutex_u8_u8(v: [rs.Mutex<rs.u8>, rs.u8]): [rs.Mutex<rs.u8>, rs.u8] {
@@ -184,16 +251,12 @@ export class of$u8 {
 	}
 }
 
-export const out$Option_u8: { p: rs.u8 | undefined } = { p: undefined as never };
-
-export const out$u8: { err: unknown } = { err: undefined };
-
 /**
  * Each case's name and what it runs. The first two bytes, big-endian, pick one modulo
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["fmt::ints", ints as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["fmt::strings", (_210: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["fmt::ints", ints as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["fmt::strings", (_210: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
 		strings(data, out);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["fmt::derived", (_211: rs.u8, data2: rs.ByteSlice, out2: rs.ByteVec): undefined => {
 		derived(data2, out2);
@@ -257,7 +320,7 @@ export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.By
 		projectedCycles(data30, out31);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["generics::projected_selves", (_241: rs.u8, data31: rs.ByteSlice, out32: rs.ByteVec): undefined => {
 		projectedSelves(data31, out32);
-	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

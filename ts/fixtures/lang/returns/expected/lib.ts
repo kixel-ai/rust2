@@ -5,6 +5,89 @@ import { returns, options } from "./returns.ts";
 import * as At from "./returns.At.ts";
 import type * as returns_Error from "./returns.Error.ts";
 
+export function copy$Result_Option_u64_returns_Error(v: rs.Result<rs.u64 | undefined, returns_Error.Error>): rs.Result<rs.u64 | undefined, returns_Error.Error> {
+	return v.ok ? rs.Ok(v.value) : rs.Err(copy$returns_Error(v.error));
+}
+
+export function copy$Result_never_returns_Error(v: rs.Result<never, returns_Error.Error>): rs.Result<never, returns_Error.Error> {
+	return v.ok ? rs.Ok(v.value) : rs.Err(copy$returns_Error(v.error));
+}
+
+export function copy$Result_never_tuple2_ref_slice_u8_u8(v: rs.Result<never, [rs.ByteSlice, rs.u8]>): rs.Result<never, [rs.ByteSlice, rs.u8]> {
+	return v.ok ? rs.Ok(v.value) : rs.Err(copy$tuple2_ref_slice_u8_u8(v.error));
+}
+
+export function copy$Result_ref_slice_u8_returns_Error(v: rs.Result<rs.ByteSlice, returns_Error.Error>): rs.Result<rs.ByteSlice, returns_Error.Error> {
+	return v.ok ? rs.Ok(v.value) : rs.Err(copy$returns_Error(v.error));
+}
+
+export function copy$Result_tuple2_u16_ref_slice_u8_returns_Error(v: rs.Result<[rs.u16, rs.ByteSlice], returns_Error.Error>): rs.Result<[rs.u16, rs.ByteSlice], returns_Error.Error> {
+	return v.ok ? rs.Ok(copy$tuple2_u16_ref_slice_u8(v.value)) : rs.Err(copy$returns_Error(v.error));
+}
+
+export function copy$Result_tuple2_u32_ref_slice_u8_returns_Error(v: rs.Result<[rs.u32, rs.ByteSlice], returns_Error.Error>): rs.Result<[rs.u32, rs.ByteSlice], returns_Error.Error> {
+	return v.ok ? rs.Ok(copy$tuple2_u32_ref_slice_u8(v.value)) : rs.Err(copy$returns_Error(v.error));
+}
+
+export function copy$Result_tuple2_u64_ref_slice_u8_returns_Error(v: rs.Result<[rs.u64, rs.ByteSlice], returns_Error.Error>): rs.Result<[rs.u64, rs.ByteSlice], returns_Error.Error> {
+	return v.ok ? rs.Ok(copy$tuple2_u64_ref_slice_u8(v.value)) : rs.Err(copy$returns_Error(v.error));
+}
+
+export function copy$Result_u64_returns_Error(v: rs.Result<rs.u64, returns_Error.Error>): rs.Result<rs.u64, returns_Error.Error> {
+	return v.ok ? rs.Ok(v.value) : rs.Err(copy$returns_Error(v.error));
+}
+
+export function copy$Result_u8_tuple2_ref_slice_u8_u8(v: rs.Result<rs.u8, [rs.ByteSlice, rs.u8]>): rs.Result<rs.u8, [rs.ByteSlice, rs.u8]> {
+	return v.ok ? rs.Ok(v.value) : rs.Err(copy$tuple2_ref_slice_u8_u8(v.error));
+}
+
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
+}
+
+export function copy$returns_Error(v: returns_Error.Error): returns_Error.Error {
+	if (v.tag === "Short") {
+		return { tag: "Short", _0: v._0 };
+	}
+	return v;
+}
+
+export function copy$tuple2_ref_array2_u8_ref_slice_u8(v: [rs.ByteSlice, rs.ByteSlice]): [rs.ByteSlice, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_array8_u8_ref_slice_u8(v: [rs.ByteSlice, rs.ByteSlice]): [rs.ByteSlice, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_slice_u8_ref_slice_u8(v: [rs.ByteSlice, rs.ByteSlice]): [rs.ByteSlice, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_slice_u8_u8(v: [rs.ByteSlice, rs.u8]): [rs.ByteSlice, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_u8_ref_slice_u8(v: [rs.u8, rs.ByteSlice]): [rs.u8, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_u16_ref_slice_u8(v: [rs.u16, rs.ByteSlice]): [rs.u16, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_u32_ref_slice_u8(v: [rs.u32, rs.ByteSlice]): [rs.u32, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_u64_ref_slice_u8(v: [rs.u64, rs.ByteSlice]): [rs.u64, rs.ByteSlice] {
+	return [v[0], v[1]];
+}
+
 export class of$returns_At {
 	v: At.At;
 
@@ -13,82 +96,16 @@ export class of$returns_At {
 	}
 
 	split$Split(a: rs.ByteSlice): rs.Result<[rs.ByteSlice, rs.ByteSlice], returns_Error.Error> {
-		const err = At.split$returns_Split(this.v, a.data, a.start, a.length);
-		const result: rs.Result<[rs.ByteSlice, rs.ByteSlice], returns_Error.Error> = err !== undefined ? rs.Err(err as returns_Error.Error) : rs.Ok([new rs.ByteSlice(out$tuple2_ref_slice_u8_ref_slice_u8.p_0Data, out$tuple2_ref_slice_u8_ref_slice_u8.p_0Start, out$tuple2_ref_slice_u8_ref_slice_u8.p_0Len), new rs.ByteSlice(out$tuple2_ref_slice_u8_ref_slice_u8.p_1Data, out$tuple2_ref_slice_u8_ref_slice_u8.p_1Start, out$tuple2_ref_slice_u8_ref_slice_u8.p_1Len)] as [rs.ByteSlice, rs.ByteSlice]);
-		return result;
+		return At.split$returns_Split(this.v, a);
 	}
 }
-
-export const out$Option_bool: { p: boolean | undefined } = { p: undefined as never };
-
-export const out$Option_char: { p: rs.char | undefined } = { p: undefined as never };
-
-export const out$Option_f32: { p: rs.f32 | undefined } = { p: undefined as never };
-
-export const out$Option_f64: { p: rs.f64 | undefined } = { p: undefined as never };
-
-export const out$Option_i128: { p: rs.i128 | undefined } = { p: undefined as never };
-
-export const out$Option_i16: { p: rs.i16 | undefined } = { p: undefined as never };
-
-export const out$Option_i32: { p: rs.i32 | undefined } = { p: undefined as never };
-
-export const out$Option_i64: { p: rs.i64 | undefined } = { p: undefined as never };
-
-export const out$Option_i8: { p: rs.i8 | undefined } = { p: undefined as never };
-
-export const out$Option_u128: { p: rs.u128 | undefined } = { p: undefined as never };
-
-export const out$Option_u16: { p: rs.u16 | undefined } = { p: undefined as never };
-
-export const out$Option_u32: { p: rs.u32 | undefined } = { p: undefined as never };
-
-export const out$Option_u64: { p: rs.u64 | undefined } = { p: undefined as never };
-
-export const out$Option_u8: { p: rs.u8 | undefined } = { p: undefined as never };
-
-export const out$Option_usize: { p: rs.usize | undefined } = { p: undefined as never };
-
-export const out$bool: { p: boolean } = { p: undefined as never };
-
-export const out$ref_slice_u8: { pData: Uint8Array; pStart: number; pLen: number } = { pData: undefined as never, pStart: undefined as never, pLen: undefined as never };
-
-export const out$tuple2_Option_u16_ref_slice_u8: { p_0: rs.u16 | undefined; p_1Data: Uint8Array; p_1Start: number; p_1Len: number } = { p_0: undefined as never, p_1Data: undefined as never, p_1Start: undefined as never, p_1Len: undefined as never };
-
-export const out$tuple2_Option_u8_u64: { p_0: rs.u8 | undefined; p_1: rs.u64 } = { p_0: undefined as never, p_1: undefined as never };
-
-export const out$tuple2_f64_char: { err: unknown; p_1: rs.char } = { err: undefined, p_1: undefined as never };
-
-export const out$tuple2_i64_u64: { err: unknown; p_1: rs.u64 } = { err: undefined, p_1: undefined as never };
-
-export const out$tuple2_ref_slice_u8_ref_slice_u8: { p_0Data: Uint8Array; p_0Start: number; p_0Len: number; p_1Data: Uint8Array; p_1Start: number; p_1Len: number } = { p_0Data: undefined as never, p_0Start: undefined as never, p_0Len: undefined as never, p_1Data: undefined as never, p_1Start: undefined as never, p_1Len: undefined as never };
-
-export const out$tuple2_u16_ref_slice_u8: { err: unknown; p_1Data: Uint8Array; p_1Start: number; p_1Len: number } = { err: undefined, p_1Data: undefined as never, p_1Start: undefined as never, p_1Len: undefined as never };
-
-export const out$tuple2_u32_ref_slice_u8: { err: unknown; p_1Data: Uint8Array; p_1Start: number; p_1Len: number } = { err: undefined, p_1Data: undefined as never, p_1Start: undefined as never, p_1Len: undefined as never };
-
-export const out$tuple2_u64_Option_i128: { err: unknown; p_1: rs.i128 | undefined } = { err: undefined, p_1: undefined as never };
-
-export const out$tuple2_u64_ref_slice_u8: { err: unknown; p_1Data: Uint8Array; p_1Start: number; p_1Len: number } = { err: undefined, p_1Data: undefined as never, p_1Start: undefined as never, p_1Len: undefined as never };
-
-export const out$tuple2_u8_ref_slice_u8: { err: unknown; p_1Data: Uint8Array; p_1Start: number; p_1Len: number } = { err: undefined, p_1Data: undefined as never, p_1Start: undefined as never, p_1Len: undefined as never };
-
-export const out$tuple3_ref_slice_u8_ref_array2_u8_ref_slice_u8: { p_0Data: Uint8Array; p_0Start: number; p_0Len: number; p_1Data: Uint8Array; p_1Start: number; p_1Len: number; p_2Data: Uint8Array; p_2Start: number; p_2Len: number } = { p_0Data: undefined as never, p_0Start: undefined as never, p_0Len: undefined as never, p_1Data: undefined as never, p_1Start: undefined as never, p_1Len: undefined as never, p_2Data: undefined as never, p_2Start: undefined as never, p_2Len: undefined as never };
-
-export const out$tuple3_u64_u64_ref_slice_u8: { err: unknown; p_1: rs.u64; p_2Data: Uint8Array; p_2Start: number; p_2Len: number } = { err: undefined, p_1: undefined as never, p_2Data: undefined as never, p_2Start: undefined as never, p_2Len: undefined as never };
-
-export const out$u32: { err: unknown } = { err: undefined };
-
-export const out$u64: { err: unknown } = { err: undefined };
-
-export const out$u8: { err: unknown } = { err: undefined };
 
 /**
  * Each case's name and what it runs. The first two bytes, big-endian, pick one modulo
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["returns::returns", returns as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["returns::options", options as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["returns::returns", returns as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["returns::options", options as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map
