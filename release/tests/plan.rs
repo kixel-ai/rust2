@@ -430,7 +430,7 @@ fn breaking_commit_lifts_group() {
 	assert_eq!(kuic["commits"][0]["breaking"], true);
 	assert_eq!(
 		krate(&plan, "kongest")["reasons"],
-		json!(["code change", "group kuic breaks"])
+		json!(["API added", "code change", "group kuic breaks"])
 	);
 }
 
