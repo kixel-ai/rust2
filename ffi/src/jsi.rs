@@ -1471,10 +1471,11 @@ impl Gen<'_> {
 				lines.push("::std::int32_t s_ = 0;".to_string());
 				args.push("&s_".to_string());
 			}
-			// A value that is not `Send` is made on a home, as a function's is.
-			let called = match ty {
-				Type::Object(i) if member == "default" && !abi.api.objects[*i].send => "default_homed",
-				_ => member,
+			// A value that is not `Send`, or a record or enum holding one, is made on a home, as a
+			// function's is.
+			let called = match member == "default" && abi.unsent(ty) {
+				true => "default_homed",
+				false => member,
 			};
 			lines.push(format!(
 				"auto r_ = r::rust(rt, [&] {{ return ::{c_}_{called}({}); }});",

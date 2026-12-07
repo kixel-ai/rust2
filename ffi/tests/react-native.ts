@@ -5,6 +5,9 @@
 
 import * as api from "./react-native/index.ts";
 import * as check from "./api.ts";
+import * as Badge from "./react-native/Badge.ts";
+import * as Badged from "./react-native/Badged.ts";
+import * as Badging from "./react-native/Badging.ts";
 import * as Barrier from "./react-native/Barrier.ts";
 import * as Channel from "./react-native/Channel.ts";
 import * as Epilogue from "./react-native/Epilogue.ts";
@@ -80,6 +83,36 @@ function reentered(): void {
 	if (Tally.bump(tally) !== 2) throw new Error("the tally is not free once the call returns");
 	tally[Symbol.dispose]();
 	barrier[Symbol.dispose]();
+}
+
+/**
+ * A record's or enum's `Default` holding a value that is not `Send` makes it on a home, as a
+ * function returning one does, never on the worker that runs calls while Rust holds an
+ * implementation, so its calls still run there once Rust drops it. A call taking a record,
+ * enum, or list holding such a value runs on its home, as one taking the value itself does.
+ */
+function badged(): void {
+	const ok = (held: boolean, what: string) => {
+		if (!held) throw new Error(what);
+	};
+	const holding = Logger.new$({ log: () => true });
+	const made = Badged.default$();
+	const badging = Badging.default$();
+	holding[Symbol.dispose]();
+	ok(Badge.onOwnThread(made.badge), "a record's Default holding a value that is not Send makes it on a home");
+	ok(badging.tag === "Badge", "an enum's Default makes the variant holding a badge");
+	ok(Badged.onOwnThread(made), "a call on a record holding a value that is not Send runs on its home");
+	ok(Badging.onOwnThread(badging), "a call on an enum holding a value that is not Send runs on its home");
+	const its = Badging.badge(badging);
+	ok(its !== undefined && Badge.onOwnThread(its), "a call on an enum's Default runs on its home");
+	its?.[Symbol.dispose]();
+	ok(api.badgesOnOwnThread([made, made]), "a call taking a list of records holding a value that is not Send runs on its home");
+	ok(Badged.eq(made, { badge: made.badge }), "a record's PartialEq holding a value that is not Send runs on its home");
+	if (badging.tag === "Badge") {
+		ok(Badge.onOwnThread(badging._0), "an enum's Default holding a value that is not Send makes it on a home");
+		badging._0[Symbol.dispose]();
+	}
+	made.badge[Symbol.dispose]();
 }
 
 /**
@@ -585,6 +618,7 @@ const cases: Record<string, () => void | Promise<void>> = {
 	interleaved,
 	reentered,
 	lent,
+	badged,
 	joined,
 	uncancelled,
 	abandoned,
