@@ -10,7 +10,8 @@ export interface Yield {
 export function poll$Future(self: Yield, cx: rs.Context): rs.Poll<undefined> {
 	if (!self._0) {
 		self._0 = true;
-		cx.wakeByRef();
+		const _9: rs.Waker = cx;
+		_9.wakeByRef();
 		return rs.Pending;
 	}
 	return undefined;

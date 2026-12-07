@@ -803,17 +803,6 @@ impl<const N: usize> Cx<N> {
 		v
 	}
 
-	/// Throw the error of the C function `what`'s failed check, its status `status`.
-	#[cold]
-	#[inline(never)]
-	pub fn failed(&self, status: i32, what: &str) -> Value {
-		let why = (status as usize)
-			.checked_sub(1)
-			.and_then(|i| rt::Status::ALL.get(i))
-			.map(|s| s.message());
-		self.throw(&format!("{what}: {}", why.unwrap_or("an unknown status")))
-	}
-
 	/// Throw an `Error` of `message`.
 	#[cold]
 	#[inline(never)]
@@ -960,7 +949,7 @@ pub unsafe fn from_bits<T: Copy>(bits: u64) -> T {
 // The calls into JavaScript, each run on its thread.
 
 /// The runtime's imports, before the glue's `EXTERNS`.
-pub const RUNTIME_IMPORTS: [&CStr; 9] = [
+pub const RUNTIME_IMPORTS: [&CStr; 10] = [
 	c"rust2_wake",
 	c"rust2_waker_drop",
 	c"rust2_free",
@@ -970,6 +959,7 @@ pub const RUNTIME_IMPORTS: [&CStr; 9] = [
 	c"rust2_idle",
 	c"rust2_u64",
 	c"rust2_i64",
+	c"rust2_value_poll",
 ];
 
 /// The index of `rust2_u64`, before `rust2_i64`'s: `rt.ts`'s `u64Big` and `i64Big`, which
@@ -1699,11 +1689,13 @@ impl Home {
 	#[inline(never)]
 	unsafe fn serve_relays(&'static self, run: Run) {
 		let done = AtomicUsize::new(0);
+		let holder = rt::Carry::new();
 		let lent = Lent {
 			run,
 			done: &raw const done,
 			acting: rt::thread(),
 			home: self,
+			holder: &raw const holder,
 		};
 		// SAFETY: the caller's contract; this waits below until the worker is done with `lent`.
 		unsafe { self.lend(&raw const lent) };
@@ -1727,6 +1719,7 @@ impl Home {
 				}
 				// SAFETY: on JavaScript's thread, whose nested calls each ended by now.
 				unsafe { self.workers.get().depth -= 1 };
+				holder.give();
 				break;
 			}
 			if let Some(task) = self.pop() {
@@ -1867,6 +1860,8 @@ struct Lent {
 	done: *const AtomicUsize,
 	acting: usize,
 	home: &'static Home,
+	/// The status holder `run` left, as its status reaches JavaScript's thread.
+	holder: *const rt::Carry,
 }
 
 impl Worker {
@@ -1916,6 +1911,7 @@ impl Worker {
 				done,
 				acting,
 				home,
+				holder,
 			} = unsafe { call.read() };
 			ACTING.set(acting);
 			// A panic here would leave JavaScript's thread waiting forever, so it aborts, as
@@ -1925,6 +1921,8 @@ impl Worker {
 				rt::fail("node", "a call from JavaScript panicked");
 			}
 			ACTING.set(0);
+			// SAFETY: the lender is alive until `done`.
+			unsafe { (*holder).keep() };
 			// SAFETY: the lender is alive until this, after which this touches none of it.
 			unsafe { (*done).store(home.pushed.load(Ordering::SeqCst) + 1, Ordering::SeqCst) };
 			if home.parked.load(Ordering::SeqCst) {
@@ -2137,6 +2135,23 @@ unsafe extern "C" fn rust2_future_poll(data: *mut c_void, waker: rt::Waker) -> b
 	}
 }
 
+/// Poll a future of a value JavaScript implements, as `rust2_future_poll` does, whose ready
+/// poll sets it in `slot`, of any output's type, through its setter, which JavaScript calls
+/// on its thread while this one waits.
+unsafe extern "C" fn rust2_value_poll(data: *mut c_void, waker: rt::Waker, slot: *mut c_void) -> bool {
+	// SAFETY: the closure captures and returns only C values.
+	unsafe {
+		call(data, "a future's poll", |out| {
+			let t = out.token(data);
+			let at = out.value(&waker);
+			let w = out.offset(at);
+			let s = out.bigint(slot as usize as i64);
+			// SAFETY: as in `rust2_future_poll`.
+			unsafe { out.int(out.invoke(9, &[t, w, s])) != 0 }
+		})
+	}
+}
+
 unsafe extern "C" fn rust2_reader_read(
 	data: *mut c_void,
 	buf: *mut u8,
@@ -2206,6 +2221,7 @@ pub struct Fns {
 	future_poll: unsafe extern "C" fn(*mut c_void, rt::Waker) -> bool,
 	reader_read: unsafe extern "C" fn(*mut c_void, *mut u8, usize, *mut usize, *mut rt::Buf) -> bool,
 	reader_seek: unsafe extern "C" fn(*mut c_void, std::ffi::c_int, i64, *mut u64, *mut rt::Buf) -> bool,
+	value_poll: unsafe extern "C" fn(*mut c_void, rt::Waker, *mut c_void) -> bool,
 }
 
 static FNS: Fns = Fns {
@@ -2215,6 +2231,7 @@ static FNS: Fns = Fns {
 	future_poll: rust2_future_poll,
 	reader_read: rust2_reader_read,
 	reader_seek: rust2_reader_seek,
+	value_poll: rust2_value_poll,
 };
 
 /// What a trait's table names for `free`.

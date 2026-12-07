@@ -19,17 +19,20 @@ export class Counted {
 }
 
 export function clone$Clone(self: Counted): Counted {
-	const _4: [rs.u8, rs.u8] = copy$tuple2_u8_u8(self._1.v);
+	const _10: rs.Cell<[rs.u8, rs.u8]> = self._1;
+	const _4: [rs.u8, rs.u8] = copy$tuple2_u8_u8(_10.v);
 	const c: rs.u8 = _4[0];
 	const d: rs.u8 = _4[1];
 	const _11: rs.Cell<[rs.u8, rs.u8]> = self._1;
 	const _6: [rs.u8, rs.u8] = [rs.u8WrappingAdd(c, 1), d];
 	rs.ptrWrite(_11.v, _6);
-	return new Counted(rs.u8WrappingAdd(self._0, 1), self._1);
+	const _9: rs.u8 = self._0;
+	return new Counted(rs.u8WrappingAdd(_9, 1), self._1);
 }
 
 export function drop$ops_Drop(self: Counted): void {
-	const _4: [rs.u8, rs.u8] = copy$tuple2_u8_u8(self._1.v);
+	const _8: rs.Cell<[rs.u8, rs.u8]> = self._1;
+	const _4: [rs.u8, rs.u8] = copy$tuple2_u8_u8(_8.v);
 	const c: rs.u8 = _4[0];
 	const d: rs.u8 = _4[1];
 	const _9: rs.Cell<[rs.u8, rs.u8]> = self._1;

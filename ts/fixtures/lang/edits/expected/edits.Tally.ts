@@ -9,7 +9,8 @@ export interface Tally {
 }
 
 export function default$Default(): Tally {
-	return { n: 7, names: rs.vecFrom([rs.stringFrom("fresh")]) };
+	const _2: rs.String[] = [rs.stringFrom("fresh")];
+	return { n: 7, names: rs.vecFrom(_2) };
 }
 
 //# sourceMappingURL=edits.Tally.ts.map

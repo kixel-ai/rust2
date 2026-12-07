@@ -21,17 +21,21 @@ export class Logged {
 }
 
 export function hash$Hash_hashes_Full(self: Logged, state: Full.Full): void {
-	Full.writeI16$hash_Hasher(state, self._0);
+	const _4: rs.i16 = self._0;
+	Full.writeI16$hash_Hasher(state, _4);
 	Full.writeLengthPrefix$hash_Hasher(state, 2);
 }
 
 export function hash$Hash_hashes_Switch(self: Logged, state: rs.Place<Switch.Switch>): void {
-	rs.hashI16(self._0, new rs.OwnHasher(state, Switch.hasher$hash_Hasher));
+	const _4: rs.i16 = self._0;
+	const state2 = new rs.OwnHasher(state, Switch.hasher$hash_Hasher);
+	rs.hashI16(_4, state2);
 	rs.hashPrefix(2, new rs.OwnHasher(state, Switch.hasher$hash_Hasher));
 }
 
 export function drop$ops_Drop(self: Logged): void {
-	record(self._1, 68, rs.byteSliceFrom(Uint8Array.of()));
+	const _5: rs.RefCell<rs.ByteVec> = self._1;
+	record(_5, 68, rs.byteSliceFrom(Uint8Array.of()));
 }
 
 //# sourceMappingURL=hashes.Logged.ts.map

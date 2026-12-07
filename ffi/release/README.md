@@ -563,7 +563,7 @@ Each job that writes a package adds a table to the run's summary, through `packa
 sizes`: the package's size, the total where it writes several, and each native library it
 holds, raw and compressed, as its ZIP stores it, or deflated alone in a tarball or on its own.
 A package over its registry's limit fails the job after the table. The nightly fails above
-90% of the cap. The table reports each package's share, using the larger of the packed
+90% of the cap, or 95% for the moq stand-in until it splits per crate. The table reports each package's share, using the larger of the packed
 and unpacked sizes when Go caps both. npm caps tarballs at about 192 MiB
 of tarball, as its registry refuses a publish body over 256 MiB, which carries the tarball
 in base64. PyPI caps each file at 100 MiB, GitHub caps a release asset at 2 GiB, Go caps

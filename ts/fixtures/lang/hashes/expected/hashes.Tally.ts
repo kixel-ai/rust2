@@ -25,7 +25,8 @@ export function default$Default(): Tally {
 }
 
 export function finish$hash_Hasher(self: Tally): rs.u64 {
-	event(102, rs.u64Low(self._0) & 0xff);
+	const _3: rs.u8 = rs.u64Low(self._0) & 0xff;
+	event(102, _3);
 	return self._0;
 }
 
@@ -33,16 +34,19 @@ export function finish$hash_Hasher(self: Tally): rs.u64 {
 export const hasher$hash_Hasher: rs.HasherImpl<Tally> = { write: write$hash_Hasher as (a0: Tally, a1: rs.ByteSlice) => undefined, finish: finish$hash_Hasher };
 
 export function write$hash_Hasher(self: Tally, bytes: rs.ByteSlice): void {
-	for (const b of rs.byteSliceView(bytes)) {
+	const iterS: Uint8Array = rs.byteSliceView(bytes);
+	for (const b of iterS) {
 		event(119, b);
-		const _11: rs.u64 = rs.u64WrappingMul(self._0, 31);
+		const _12: rs.u64 = self._0;
+		const _11: rs.u64 = rs.u64WrappingMul(_12, 31);
 		const _13: rs.u64 = b as rs.u64;
 		self._0 = (typeof _11 === "number" && typeof _13 === "number" && _11 + _13 <= 9007199254740991 ? _11 + _13 : rs.u64WrappingAdd(_11, _13)) as rs.u64;
 	}
 }
 
 export function drop$ops_Drop(self: Tally): void {
-	event(100, rs.u64Low(self._0) & 0xff);
+	const _3: rs.u8 = rs.u64Low(self._0) & 0xff;
+	event(100, _3);
 }
 
 //# sourceMappingURL=hashes.Tally.ts.map

@@ -3,11 +3,14 @@
 import * as rs from "./rs.ts";
 
 export function fmt$fmt_Debug(self: Window, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Window start len", [(f: rs.Formatter) => rs.durationDebug(self.start, f), (f: rs.Formatter) => rs.fmtOption(self.len, f, rs.durationDebug)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.durationDebug(self.start, f);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(self.len, f, rs.durationDebug);
+	return rs.fmtDebugFields(f, "Window start len", [_4, _6]);
 }
 
 export function default$Default(): Window {
-	return { start: { secs: 0, nanos: 0 }, len: undefined };
+	const _1: rs.Duration = { secs: 0, nanos: 0 };
+	return { start: _1, len: undefined };
 }
 
 export function eq$cmp_PartialEq(self: Window, other: Window): boolean {

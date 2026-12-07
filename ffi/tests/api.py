@@ -456,7 +456,7 @@ def checks():
 		ledger.published()
 		check(False, "a lent ledger refuses a read")
 	except RuntimeError as e:
-		check(str(e) == "api_Ledger_published: a handle is borrowed exclusively", repr(e))
+		check(str(e) == "Ledger.published: a handle is borrowed exclusively by the value Ledger.edit returned", repr(e))
 	del draft
 	# Each counter moves in, so a later call raises.
 	counters = api.counters(["x", "y"])
@@ -601,7 +601,7 @@ def futures():
 	thread = threading.Thread(target=elsewhere)
 	thread.start()
 	thread.join()
-	check(raised == ["api_Local_bump: a value that is not Send is used on another thread than the one that made it"], "a local used elsewhere raises")
+	check(raised == ["Local.bump: a value that is not Send is used on another thread than the one that made it"], "a local used elsewhere raises")
 	before = api.locals_dropped()
 	held = [local]
 	del local
@@ -938,6 +938,39 @@ def payloads():
 		await settled("both", api.both(Countdown("first", 2, "dropped"), Countdown("second", 1, 5)))
 		await settled("failed", api.within(3, Countdown("failed", 2, raises="boom")))
 		await settled("got", api.within(3, Done("got", raises="boom")))
+
+	asyncio.run(run())
+
+
+def outputs():
+	"""Functions taking a future of a concrete output, over coroutines of that output, each
+	line as `fixtures/api/examples/outputs.rs` prints it natively: a `Result`'s error raises
+	the exception it is the error of."""
+
+	async def value(output):
+		return output
+
+	async def failed(error):
+		raise api.ErrorException(error)
+
+	async def run():
+		print(f"widened {await api.widened(value(21))}")
+		print(f"quoted {await api.quoted(value('moved'))}")
+		home = api.Label(name="home", at=api.Point(x=1, y=-2), ttl=api.Duration(1, 500_000_000))
+		print(f"located {await api.located(value(home))}")
+		print(f"located {await api.located(value(api.Label(name='', at=None, ttl=None)))}")
+		print(f"adopted {await api.adopted(value(api.Counter.new('kept', 41)))}")
+		print(f"placed {await api.placed(value(api.Point(x=3, y=4)))}")
+		print(f"placed {await api.placed(failed(api.Error.Underflow(by=5)))}")
+		for outcome in [value(None), failed(api.Error.Overflow())]:
+			try:
+				print(f"verified ok {await api.verified(outcome)}")
+			except api.ErrorException as e:
+				print(f"verified error {e}")
+		print(f"framed {await api.framed(value(bytes([1, 2, 3])))}")
+		print(f"chunked {await api.chunked(value(bytes([255, 0])))}")
+		print(f"spanned {await api.spanned(value(range(3, 7)))}")
+		print(f"gauged {await api.gauged(value(api.NeedleF32(level=3.25)))}")
 
 	asyncio.run(run())
 
@@ -1698,12 +1731,13 @@ def threads():
 				try:
 					check(counter.name() == "shared", "a shared borrow")
 				except RuntimeError as e:
-					check(str(e) == "api_Counter_name: a handle is borrowed exclusively", repr(e))
+					# The add holding it is named unless it ended as the check met it.
+					check(str(e).removesuffix(" by a running call of Counter.add") == "Counter.name: a handle is borrowed exclusively", repr(e))
 				try:
 					counter.add(1)
 					added[k] += 1
 				except RuntimeError as e:
-					check(str(e) == "api_Counter_add: a handle is already borrowed", repr(e))
+					check(str(e).removesuffix(" by a running call of Counter.add") == "Counter.add: a handle is already borrowed", repr(e))
 					refused[k] += 1
 				own = api.Counter.new(f"own{k}", k)
 				check(own.get() == k and api.only(own)[0].get() == k, "an object moved through a call")
@@ -1863,6 +1897,8 @@ match sys.argv[1:]:
 		futures()
 	case ["payloads"]:
 		payloads()
+	case ["outputs"]:
+		outputs()
 	case ["owned"]:
 		owned()
 	case ["values"]:

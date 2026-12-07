@@ -19,7 +19,9 @@ export class Forward {
 }
 
 export function poll$Future(self: Forward, cx: rs.Context): rs.Poll<rs.u64> {
-	return self.future.poll(cx);
+	const _5: Forward = self;
+	const _3: rs.Future<rs.u64> = _5.future;
+	return _3.poll(cx);
 }
 
 //# sourceMappingURL=futures.Forward.ts.map

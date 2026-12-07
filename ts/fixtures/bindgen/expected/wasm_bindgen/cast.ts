@@ -18,7 +18,8 @@ import { asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue as wasm_b
  * it's recommended to use that instead.
  */
 export function hasType$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Array(self: rs.JsValue): boolean {
-	return js_sys_isTypeOf$__wasm_bindgen_JsCast_js_sys_Array(wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self));
+	const _2: rs.JsValue = wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self);
+	return js_sys_isTypeOf$__wasm_bindgen_JsCast_js_sys_Array(_2);
 }
 
 /**
@@ -35,7 +36,8 @@ export function hasType$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Array(se
  * it's recommended to use that instead.
  */
 export function hasType$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Error(self: rs.JsValue): boolean {
-	return isTypeOf$wasm_bindgen_JsCast_js_sys_Error(wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self));
+	const _2: rs.JsValue = wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self);
+	return isTypeOf$wasm_bindgen_JsCast_js_sys_Error(_2);
 }
 
 /**
@@ -52,7 +54,8 @@ export function hasType$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Error(se
  * it's recommended to use that instead.
  */
 export function hasType$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_JsString(self: rs.JsValue): boolean {
-	return js_sys_isTypeOf$__wasm_bindgen_JsCast_js_sys_JsString(wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self));
+	const _2: rs.JsValue = wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self);
+	return js_sys_isTypeOf$__wasm_bindgen_JsCast_js_sys_JsString(_2);
 }
 
 /**
@@ -69,7 +72,8 @@ export function hasType$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_JsString
  * it's recommended to use that instead.
  */
 export function hasType$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Uint8Array(self: rs.JsValue): boolean {
-	return isTypeOf$wasm_bindgen_JsCast_js_sys_Uint8Array(wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self));
+	const _2: rs.JsValue = wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self);
+	return isTypeOf$wasm_bindgen_JsCast_js_sys_Uint8Array(_2);
 }
 
 /**
@@ -84,7 +88,8 @@ export function dynInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_JsString
 	if (!hasType$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_JsString(self)) {
 		return rs.Err(self);
 	}
-	return rs.Ok(uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_JsString(self));
+	const _5: rs.JsValue = self;
+	return rs.Ok(uncheckedInto$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_JsString(_5));
 }
 
 /**
@@ -264,7 +269,8 @@ export function uncheckedRef$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_Uin
  * instead.
  */
 export function isInstanceOf$wasm_bindgen_JsCast_wasm_bindgen_JsValue_imports_Missing(self: rs.JsValue): boolean {
-	return rs.jsToBool(rs.jsInstanceof(wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self), () => rs.jsGlobal("RustNoSuchClass")));
+	const _2: rs.JsValue = wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self);
+	return rs.jsToBool(rs.jsInstanceof(_2, () => rs.jsGlobal("RustNoSuchClass")));
 }
 
 /**
@@ -279,7 +285,8 @@ export function isInstanceOf$wasm_bindgen_JsCast_wasm_bindgen_JsValue_imports_Mi
  * instead.
  */
 export function isInstanceOf$wasm_bindgen_JsCast_wasm_bindgen_JsValue_imports_Table(self: rs.JsValue): boolean {
-	return rs.jsToBool(rs.jsInstanceof(wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self), () => rs.jsGlobal("Map")));
+	const _2: rs.JsValue = wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self);
+	return rs.jsToBool(rs.jsInstanceof(_2, () => rs.jsGlobal("Map")));
 }
 
 /**
@@ -294,7 +301,8 @@ export function isInstanceOf$wasm_bindgen_JsCast_wasm_bindgen_JsValue_imports_Ta
  * instead.
  */
 export function isInstanceOf$wasm_bindgen_JsCast_wasm_bindgen_JsValue_imports_Vendored(self: rs.JsValue): boolean {
-	return rs.jsToBool(rs.jsInstanceof(wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self), () => rs.jsVendored("RustVendored", ["webkit"])));
+	const _2: rs.JsValue = wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self);
+	return rs.jsToBool(rs.jsInstanceof(_2, () => rs.jsVendored("RustVendored", ["webkit"])));
 }
 
 /**
@@ -309,7 +317,8 @@ export function isInstanceOf$wasm_bindgen_JsCast_wasm_bindgen_JsValue_imports_Ve
  * instead.
  */
 export function isInstanceOf$wasm_bindgen_JsCast_wasm_bindgen_JsValue_js_sys_TypeError(self: rs.JsValue): boolean {
-	return rs.jsToBool(rs.jsInstanceof(wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self), () => rs.jsGlobal("TypeError")));
+	const _2: rs.JsValue = wasm_bindgen_asRef$convert_AsRef_wasm_bindgen_JsValue_wasm_bindgen_JsValue(self);
+	return rs.jsToBool(rs.jsInstanceof(_2, () => rs.jsGlobal("TypeError")));
 }
 
 /**

@@ -107,6 +107,13 @@ class SelectTests(unittest.TestCase):
             (["ffi/release/package.py"], ["lint", "quest", "package", "ffi"]),
             (["ffi/release/README.md"], ["lint", "quest", "package", "ffi"]),
             (["ffi/FACADE.md"], ["lint", "quest", "ffi"]),
+            # Cargo, clippy, rustfmt, and git look for their configs above rust2-std too.
+            (["ffi/.cargo/config.toml"], ["lint", "quest", "package", "ffi"]),
+            (["ffi/runtime/rustfmt.toml"], ["lint", "quest", "package", "ffi"]),
+            (["ffi/runtime/.gitignore"], ["lint", "quest", "package", "ffi"]),
+            (["ffi/runtime/payload.hpp"], ["lint", "quest", "ffi"]),
+            (["ffi/runtime/types.kt"], ["lint", "quest", "package", "ffi"]),
+            (["ffi/runtime/module.modulemap"], ["lint", "quest", "package", "ffi"]),
             (["ts/src/lib.rs", "ffi/src/lib.rs"], ["lint", "quest", "ffi", "ts"]),
         ):
             with self.subTest(paths=paths):
@@ -178,6 +185,8 @@ class SelectTests(unittest.TestCase):
             ("ts/fixtures/bindgen/src/main.rs", ["lint", "quest", "ts"]),
             ("ts/fixtures/bindgen/tests/new.rs", ["lint", "quest", "ts"]),
             ("driver/lean/tests/fixture/build.rs", ["lint", "quest", "driver", "lean"]),
+            # But for the main.rs at its root, which cargo takes as rust2-lean's test target.
+            ("driver/lean/tests/fixture/main.rs", ["lint", "quest", "driver", "ffi", "ts", "lean"]),
         ):
             with self.subTest(path=path):
                 self.add(path)
@@ -430,6 +439,11 @@ class LaneTests(unittest.TestCase):
         self.bin = self.repo / "bin"
         self.host("Linux x86_64")
         self.env["PATH"] = f"{self.bin}{os.pathsep}{self.env['PATH']}"
+        # The commands ffi's tests need, met whatever the host lacks, so only what a test
+        # declares is refused.
+        for line in DISPATCH.read_text().splitlines():
+            if line.startswith("needs test_ffi:") and not line.split()[2].startswith("'host="):
+                self.write(f"bin/{line.split()[2]}", "#!/usr/bin/env bash\n")
 
     def write(self, path, body):
         file = self.repo / path

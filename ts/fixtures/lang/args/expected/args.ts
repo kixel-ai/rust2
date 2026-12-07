@@ -2,32 +2,27 @@
 
 import * as rs from "./rs.ts";
 import * as Scale from "./args.Scale.ts";
-import { map$0a3rlpk as option_map$0a3rlpk, map$05uajnx as option_map$05uajnx, mapOr$1klptgj as option_mapOr$1klptgj } from "./core/option.ts";
+import { map$0a3rlpk as option_map$0a3rlpk, map$0wqifok as option_map$0wqifok, mapOr$0rhd5rb as option_mapOr$0rhd5rb } from "./core/option.ts";
 
 /** A use that needs the slice itself. */
 export function opaque(s: rs.ByteSlice): rs.u8 {
-	const s2 = rs.byteSliceView(s);
-	let front = 0;
-	let back = s2.length;
-	let acc: rs.u8 = s.length & 0xff;
-	while (!(front >= back)) {
-		acc = rs.u8WrappingAdd(acc ^ (acc >> 3), s2[front++]);
-	}
-	return acc;
+	const _2: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(s));
+	return rs.iterFold(_2, s.length & 0xff, (a: rs.u8, b: rs.u8): rs.u8 => {
+		const _42: rs.u8 = a ^ (a >> 3);
+		const _8: rs.u8 = b;
+		return rs.u8WrappingAdd(_42, _8);
+	});
 }
 
 /** A parameter reassigned from its own tail. */
-export function sum(dataData: Uint8Array, dataStart: number, dataLen: number): rs.u8 {
+export function sum(data: rs.ByteSlice): rs.u8 {
 	let sum: rs.u8 = 0;
 	while (true) {
-		const _4Data: Uint8Array = dataData;
-		const _4Start: number = dataStart;
-		const _4Len: number = dataLen;
-		if (_4Len !== 0) {
-			sum = rs.u8WrappingAdd(sum, _4Data[_4Start]);
-			dataData = _4Data;
-			dataStart = _4Start + 1;
-			dataLen = _4Len - 1;
+		const _3: [rs.u8, rs.ByteSlice] | undefined = rs.byteSliceSplitFirst(data);
+		if (_3 !== undefined) {
+			const b: rs.u8 = _3[0];
+			sum = rs.u8WrappingAdd(sum, b);
+			data = _3[1];
 		} else {
 			return sum;
 		}
@@ -35,8 +30,8 @@ export function sum(dataData: Uint8Array, dataStart: number, dataLen: number): r
 }
 
 /** A parameter only measured. */
-export function len(_dataData: Uint8Array, _dataStart: number, dataLen: number): rs.usize {
-	return dataLen;
+export function len(data: rs.ByteSlice): rs.usize {
+	return data.length;
 }
 
 /** A parameter borrowed, which takes it whole. */
@@ -64,12 +59,13 @@ export function kept(data: rs.ByteSlice, n: rs.u8): rs.Vec<rs.ByteSlice> {
 
 /** A reference to an array of bytes. */
 export function word(w: rs.ByteSlice): rs.u32 {
-	return ((w.data[w.start] << 24) | (w.data[w.start + 1] << 16) | (w.data[w.start + 2] << 8) | w.data[w.start + 3]) >>> 0;
+	return ((w.data[w.start + 0] << 24) | (w.data[w.start + 1] << 16) | (w.data[w.start + 2] << 8) | w.data[w.start + 3]) >>> 0;
 }
 
 /** Two slices, perhaps the same. */
-export function both(a: rs.ByteSlice, bData: Uint8Array, bStart: number, bLen: number): rs.u8 {
-	return opaque(a) ^ (len(bData, bStart, bLen) & 0xff);
+export function both(a: rs.ByteSlice, b: rs.ByteSlice): rs.u8 {
+	const _3: rs.u8 = opaque(a);
+	return _3 ^ (len(b) & 0xff);
 }
 
 /** A recursive count of the bytes before a zero. */
@@ -89,8 +85,8 @@ export function relay(data: rs.ByteSlice): rs.u8 {
 }
 
 /** Passed along to one that takes its parts, so taken as parts too. */
-export function relaySum(dataData: Uint8Array, dataStart: number, dataLen: number): rs.u8 {
-	return sum(dataData, dataStart, dataLen);
+export function relaySum(data: rs.ByteSlice): rs.u8 {
+	return sum(data);
 }
 
 /** Recursive, and made whole at the bottom, so taken whole all the way down. */
@@ -105,18 +101,22 @@ export function lastRun(data: rs.ByteSlice): rs.u8 {
 }
 
 /** Mutually recursive, each reading bytes, so both take parts. */
-export function evens(dataData: Uint8Array, dataStart: number, dataLen: number): rs.u8 {
-	if (dataLen === 0) {
+export function evens(data: rs.ByteSlice): rs.u8 {
+	const _2: [rs.u8, rs.ByteSlice] | undefined = rs.byteSliceSplitFirst(data);
+	if (_2 === undefined) {
 		return 0;
 	}
-	return rs.u8WrappingAdd(dataData[dataStart], odds(dataData, dataStart + 1, dataLen - 1));
+	const b: rs.u8 = _2[0];
+	const _6: rs.u8 = odds(_2[1]);
+	return rs.u8WrappingAdd(b, _6);
 }
 
-export function odds(dataData: Uint8Array, dataStart: number, dataLen: number): rs.u8 {
-	if (dataLen === 0) {
+export function odds(data: rs.ByteSlice): rs.u8 {
+	const _2: [rs.u8, rs.ByteSlice] | undefined = rs.byteSliceSplitFirst(data);
+	if (_2 === undefined) {
 		return 0;
 	}
-	return evens(dataData, dataStart + 1, dataLen - 1);
+	return evens(_2[1]);
 }
 
 /** Mutually recursive, where `ping` makes its slice whole and `pong` only splits its own. */
@@ -124,23 +124,26 @@ export function ping(data: rs.ByteSlice): rs.u8 {
 	const _2: [rs.u8, rs.ByteSlice] | undefined = rs.byteSliceSplitFirst(data);
 	if (_2 !== undefined) {
 		if (rs.u8Rem(_2[0], 3) !== 0) {
-			return pong(_2[1].data, _2[1].start, _2[1].length);
+			return pong(_2[1]);
 		}
 	}
 	return opaque(data);
 }
 
-export function pong(dataData: Uint8Array, dataStart: number, dataLen: number): rs.u8 {
-	if (dataLen === 0) {
+export function pong(data: rs.ByteSlice): rs.u8 {
+	const _2: [rs.u8, rs.ByteSlice] | undefined = rs.byteSliceSplitFirst(data);
+	if (_2 === undefined) {
 		return 0;
 	}
-	return dataData[dataStart] ^ ping(new rs.ByteSlice(dataData, dataStart + 1, dataLen - 1));
+	const b: rs.u8 = _2[0];
+	return b ^ ping(_2[1]);
 }
 
 /** A slice chosen by a call that does something. */
 export function pick(out: rs.ByteVec, data: rs.ByteSlice): rs.ByteSlice {
 	rs.byteVecPush(out, 187);
-	return rs.byteSliceRange(data, rs.usizeDiv(data.length, 2));
+	const part = rs.usizeDiv(data.length, 2);
+	return rs.byteSliceRange(data, part);
 }
 
 export function code(out: rs.ByteVec, n: rs.u8): rs.u8 {
@@ -160,98 +163,127 @@ export function args(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	let f!: (a0: rs.ByteSlice) => rs.u8;
 	const _4: rs.u8 = rs.u8Rem(kind, 8);
 	if (_4 === 0) {
-		rs.byteVecPush(out, sum(data.data, data.start, data.length));
-		rs.byteVecPush(out, len(data.data, data.start, data.length) & 0xff);
-		rs.byteVecPush(out, byRef(data) & 0xff);
-		const s3 = kept(data, kind).items;
-		let front2 = 0;
-		let back2 = s3.length;
-		let acc: rs.u8 = 0;
-		while (!(front2 >= back2)) {
-			acc = rs.u8WrappingAdd(acc, opaque(s3[front2++]));
-		}
-		rs.byteVecPush(out, acc);
+		const _7: rs.u8 = sum(data);
+		rs.byteVecPush(out, _7);
+		const _9: rs.u8 = len(data) & 0xff;
+		rs.byteVecPush(out, _9);
+		const _12: rs.u8 = byRef(data) & 0xff;
+		rs.byteVecPush(out, _12);
+		const _20: rs.Vec<rs.ByteSlice> = kept(data, kind);
+		const _18: rs.Slice<rs.ByteSlice> = rs.sliceFrom(_20.items);
+		const _17: rs.Iter<rs.ByteSlice> = rs.iterSlice(rs.sliceItems(_18));
+		const _16: rs.Iter<rs.u8> = rs.iterMap(_17, (s: rs.ByteSlice): rs.u8 => {
+			const _33: rs.ByteSlice = s;
+			return opaque(_33);
+		});
+		const _15: rs.u8 = rs.iterFold(_16, 0, (a0: rs.u8, a1: rs.u8): rs.u8 => {
+			return rs.u8WrappingAdd(a0, a1);
+		});
+		rs.byteVecPush(out, _15);
 	} else if (_4 === 1) {
-		if (data.length >= 4) {
-			const w: rs.ByteSlice = new rs.ByteSlice(data.data, data.start, 4);
-			const dst = out;
-			const word_ = rs.u32WrappingAdd(word(w), 1);
-			rs.byteVecReserve(dst, 4 as rs.usize);
-			const pos = dst.length;
-			dst.data[pos + 0] = (word_ >>> 24) & 255;
-			dst.data[pos + 1] = (word_ >>> 16) & 255;
-			dst.data[pos + 2] = (word_ >>> 8) & 255;
-			dst.data[pos + 3] = word_ & 255;
-			dst.length = dst.length + 4;
-			rs.byteVecPush(out, both(new rs.ByteSlice(data.data, data.start + 4, data.length - 4), data.data, data.start + 4, data.length - 4));
-			rs.byteVecPush(out, both(w, data.data, data.start + 4, data.length - 4));
+		const _21: [rs.ByteSlice, rs.ByteSlice] | undefined = rs.byteSliceSplitAtChecked(data, 4);
+		if (_21 !== undefined) {
+			const _30: rs.u32 = word(_21[0]);
+			const _29: rs.u32 = rs.u32WrappingAdd(_30, 1);
+			const _26: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(_29));
+			rs.byteVecExtendFromSlice(out, _26);
+			const _32: rs.u8 = both(_21[1], _21[1]);
+			rs.byteVecPush(out, _32);
+			const _35: rs.ByteSlice = _21[0];
+			const _34: rs.u8 = both(_35, _21[1]);
+			rs.byteVecPush(out, _34);
 		}
-		rs.byteVecPush(out, depth(rs.byteSliceRange(data, 0, rs.min(data.length, 64))));
+		const part5 = rs.min(data.length, 64);
+		const _38: rs.ByteSlice = rs.byteSliceRange(data, 0, part5);
+		const _37: rs.u8 = depth(_38);
+		rs.byteVecPush(out, _37);
 	} else if (_4 === 2) {
-		rs.iterExtendBytes(out, rs.iterOption(option_map$0a3rlpk(option_map$05uajnx((data.length !== 0 ? [data.data[data.start], new rs.ByteSlice(data.data, data.start + 1, data.length - 1)] as [rs.u8, rs.ByteSlice] : undefined) as [rs.u8, rs.ByteSlice] | undefined, (_2: [rs.u8, rs.ByteSlice]): rs.ByteSlice => {
+		const _45: [rs.u8, rs.ByteSlice] | undefined = rs.byteSliceSplitFirst(data);
+		const _44: rs.ByteSlice | undefined = option_map$0wqifok(_45, (_2: [rs.u8, rs.ByteSlice]): rs.ByteSlice => {
 			return _2[1];
-		}), opaque)), undefined, true);
+		});
+		const _43: rs.u8 | undefined = option_map$0a3rlpk(_44, opaque);
+		rs.iterExtendBytes(out, rs.iterOption(_43), undefined, true);
 		if (!(rs.usizeRem(data.length, 2) === 0)) {
-			f = (a0: rs.ByteSlice): rs.u8 => {
-				return sum(a0.data, a0.start, a0.length);
-			};
+			f = sum;
 		} else {
 			f = opaque;
 		}
-		rs.byteVecPush(out, f(data));
-		rs.byteVecPush(out, option_mapOr$1klptgj(option_map$05uajnx((data.length !== 0 ? [data.data[data.start], new rs.ByteSlice(data.data, data.start + 1, data.length - 1)] as [rs.u8, rs.ByteSlice] : undefined) as [rs.u8, rs.ByteSlice] | undefined, (_22: [rs.u8, rs.ByteSlice]): rs.ByteSlice => {
+		const _52: rs.u8 = f(data);
+		rs.byteVecPush(out, _52);
+		const _58: [rs.u8, rs.ByteSlice] | undefined = rs.byteSliceSplitFirst(data);
+		const _57: rs.ByteSlice | undefined = option_map$0wqifok(_58, (_22: [rs.u8, rs.ByteSlice]): rs.ByteSlice => {
 			return _22[1];
-		}), 0, (a02: rs.ByteSlice): rs.usize => {
-			return len(a02.data, a02.start, a02.length);
-		}) & 0xff);
+		});
+		const _55: rs.u8 = option_mapOr$0rhd5rb(_57, 0, len) & 0xff;
+		rs.byteVecPush(out, _55);
 	} else if (_4 === 3) {
-		rs.byteVecPush(out, pair(code(out, 1), pick(out, data)));
+		const _60: rs.u8 = code(out, 1);
+		const _61: rs.ByteSlice = pick(out, data);
+		const n: rs.u8 = pair(_60, _61);
+		rs.byteVecPush(out, n);
 	} else if (_4 === 4) {
 		const seen: rs.ByteVec = new rs.ByteVec();
 		const note: (a0: rs.u8) => undefined = (b2: rs.u8): undefined => {
-			rs.byteVecPush(seen, b2 ^ opaque(data));
+			const _3: rs.u8 = b2 ^ opaque(data);
+			rs.byteVecPush(seen, _3);
 		};
-		const s: Uint8Array = rs.byteSliceView(data);
-		let front: number = 0;
-		const back: number = s.length;
-		let take: number = 3;
-		while (take !== 0) {
-			take--;
-			if (front >= back) {
+		const _68: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _67: rs.Iter<rs.u8> = rs.iterTake(_68, 3);
+		const iter: rs.Iter<rs.u8> = _67;
+		while (true) {
+			const _70: rs.u8 | rs.Done = iter.next();
+			if (_70 === rs.DONE) {
 				break;
 			}
-			const x = s[front++];
-			note(x);
+			note(_70);
 		}
-		rs.byteVecExtendFromSlice(out, rs.byteVecSlice(seen));
+		const _78: rs.ByteSlice = rs.byteVecSlice(seen);
+		rs.byteVecExtendFromSlice(out, _78);
 	} else if (_4 === 6) {
-		const data2: rs.ByteSlice = rs.byteSliceRange(data, 0, rs.min(data.length, 64));
-		rs.byteVecPush(out, relay(data2));
-		rs.byteVecPush(out, relaySum(data2.data, data2.start, data2.length));
-		rs.byteVecPush(out, lastRun(data2));
-		rs.byteVecPush(out, evens(data2.data, data2.start, data2.length));
-		rs.byteVecPush(out, ping(data2));
-		rs.byteVecPush(out, pong(data2.data, data2.start, data2.length));
+		const part4 = rs.min(data.length, 64);
+		const data2: rs.ByteSlice = rs.byteSliceRange(data, 0, part4);
+		const _85: rs.u8 = relay(data2);
+		rs.byteVecPush(out, _85);
+		const _87: rs.u8 = relaySum(data2);
+		rs.byteVecPush(out, _87);
+		const _89: rs.u8 = lastRun(data2);
+		rs.byteVecPush(out, _89);
+		const _91: rs.u8 = evens(data2);
+		rs.byteVecPush(out, _91);
+		const _93: rs.u8 = ping(data2);
+		rs.byteVecPush(out, _93);
+		const _95: rs.u8 = pong(data2);
+		rs.byteVecPush(out, _95);
 	} else if (_4 === 7) {
-		const mid: number = rs.usizeDiv(data.length, 2);
-		if (mid > data.length) {
-			rs.panic("mid > len");
-		}
-		const mid2: number = rs.usizeDiv(data.length, 2);
-		if (mid2 > data.length) {
-			rs.panic("mid > len");
-		}
-		const halves: rs.ByteSlice[] = [new rs.ByteSlice(data.data, data.start, mid), new rs.ByteSlice(data.data, data.start + mid2, data.length - mid2)];
-		for (const _111 of halves) {
+		const _99: rs.usize = rs.usizeDiv(data.length, 2);
+		const _98: [rs.ByteSlice, rs.ByteSlice] = rs.byteSliceSplitAt(data, _99);
+		const _103: rs.usize = rs.usizeDiv(data.length, 2);
+		const _102: [rs.ByteSlice, rs.ByteSlice] = rs.byteSliceSplitAt(data, _103);
+		const part2 = _98[0];
+		const part3 = _102[1];
+		const halves: rs.ByteSlice[] = [part2, part3];
+		const _108: rs.Slice<rs.ByteSlice> = rs.sliceFrom(halves);
+		const iterS: rs.ByteSlice[] = rs.sliceItems(_108);
+		for (const _111 of iterS) {
 			const _138: rs.ByteSlice = _111;
-			rs.byteVecPush(out, sum(_138.data, _138.start, _138.length));
-			rs.byteVecPush(out, relay(_111));
+			const _116: rs.u8 = sum(_138);
+			rs.byteVecPush(out, _116);
+			const _139: rs.ByteSlice = _111;
+			const _118: rs.u8 = relay(_139);
+			rs.byteVecPush(out, _118);
 		}
-		rs.byteVecPush(out, relaySum(halves[1].data, halves[1].start, halves[1].length));
-		rs.byteVecPush(out, sum(data.data, data.start, data.length));
+		const _120: rs.u8 = relaySum(halves[1]);
+		rs.byteVecPush(out, _120);
+		const _124: rs.u8 = sum(data);
+		rs.byteVecPush(out, _124);
 	} else {
-		rs.byteVecPush(out, weigh$args_Scale({ _0: kind }, data));
-		rs.byteVecPush(out, Scale.weigh$args_Weigh({ _0: 3 }, rs.byteSliceRange(data, rs.min(data.length, 2))));
+		const _126: rs.u8 = weigh$args_Scale({ _0: kind }, data);
+		rs.byteVecPush(out, _126);
+		const part = rs.min(data.length, 2);
+		const _132: rs.ByteSlice = rs.byteSliceRange(data, part);
+		const _130: rs.u8 = Scale.weigh$args_Weigh({ _0: 3 }, _132);
+		rs.byteVecPush(out, _130);
 	}
 }
 

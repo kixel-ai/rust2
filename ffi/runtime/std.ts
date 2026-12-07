@@ -507,13 +507,17 @@ const STATUSES = [
 	"a handle is already borrowed",
 	"a handle is borrowed on another thread",
 	"a handle a call lent is borrowed exclusively or moved out",
-	"a handle lent from another outlived it: the other was borrowed exclusively, moved out, or freed",
+	"a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again",
 	"a value that is not Send is used on another thread than the one that made it",
 ];
 
-/** A binding runtime's only: the error of the call `what`, which failed a run-time check with status `n`. */
-export function statusError(n: number, what: string): Error {
-	return new Error(`${what}: ${STATUSES[n - 1] ?? "an unknown status"}`);
+/**
+ * A binding runtime's only: the error of the call `what`, which failed a run-time check with
+ * status `n`, naming `holder`, what holds the borrow it met, if known.
+ */
+export function statusError(n: number, what: string, holder?: string): Error {
+	const by = holder === undefined ? "" : ` by ${holder}`;
+	return new Error(`${what}: ${STATUSES[n - 1] ?? "an unknown status"}${by}`);
 }
 
 // Futures.

@@ -85,11 +85,11 @@ jobs:
           fails bogus "no such case" "failed: no case no such case"
           fails moved moved "System.ObjectDisposedException: Cannot access a disposed object."
           fails lent-kept "lent kept" "System.ObjectDisposedException: Cannot access a disposed object."
-          fails lent-moved "lent moved" "api_Counter_into_label: a handle a call lent is borrowed exclusively or moved out"
+          fails lent-moved "lent moved" "Counter.IntoLabel: a handle a call lent is borrowed exclusively or moved out"
           fails callback-threw "callback threw" "api::Log::log: a call into C# threw"
           fails closure-threw "closure threw" "a closure: a call into C# threw"
           fails reader-threw "reader threw" "a reader's seek: a call into C# threw"
-          fails outlived outlived "api_Meter_count: a handle lent from another outlived it"
+          fails outlived outlived "Meter.Count: a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again"
 
       - name: Logs
         if: ${{ !cancelled() }}

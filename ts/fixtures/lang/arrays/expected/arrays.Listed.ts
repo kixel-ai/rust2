@@ -8,7 +8,9 @@ export interface Listed {
 }
 
 export function fmt$fmt_Debug(self: Listed, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.debugListFinish(rs.debugListEntries(rs.fmtDebugList(f), rs.iterLend(rs.iterOption(self._0), rs.byteSliceFrom), (value: rs.ByteSlice, f: rs.Formatter) => rs.fmtList(rs.byteSliceView(value), f, rs.u8Debug)));
+	const _5: rs.DebugList = rs.fmtDebugList(f);
+	const _3: rs.DebugList = rs.debugListEntries(_5, rs.iterLend(rs.iterOption(self._0), rs.byteSliceFrom), (value: rs.ByteSlice, f: rs.Formatter) => rs.fmtList(rs.byteSliceView(value), f, rs.u8Debug));
+	return rs.debugListFinish(_3);
 }
 
 //# sourceMappingURL=arrays.Listed.ts.map

@@ -8588,6 +8588,11 @@ namespace Rust2.Std {
 			public IntPtr free;
 			public void* data;
 		}
+		[StructLayout(LayoutKind.Sequential)] public struct CValueFuture {
+			public IntPtr poll;
+			public IntPtr free;
+			public void* data;
+		}
 		[StructLayout(LayoutKind.Sequential)] public struct CForeignReader {
 			public IntPtr read;
 			public IntPtr seek;
@@ -8684,6 +8689,8 @@ namespace Rust2.Std {
 		public static void Drop(CWaker w);
 		public static CWaker Waker(Action wake);
 		public static CForeignFuture Future(Func<CancellationToken, Task> run);
+		public static CValueFuture ValueFuture(Func<CancellationToken, Task> run, Action<IntPtr, Task> set);
+		public static T Settled<T>(Task task);
 		public static readonly void* PayloadTag;
 		public static CPayloadFuture PayloadFuture(Func<CancellationToken, Task> run);
 		public static int TakePayload<T>(CPayload payload, out T value, out Exception? error);

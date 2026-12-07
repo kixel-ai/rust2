@@ -1762,13 +1762,11 @@ fn decided_by_bool(data: &[u8], out: &mut Vec<u8>) {
 			_ => 80,
 		});
 	}
-	// So does a write through a pointer to the `bool`.
+	// So does a write to the matched boolean.
 	let mut seen = matches!(s, Shape::Dot);
-	let at = &raw mut seen;
 	match seen {
 		true => {
-			// SAFETY: `at` points at `seen`, which nothing else borrows.
-			unsafe { *at = data.len() > 4 };
+			seen = data.len() > 4;
 			out.push(match seen {
 				true => 83,
 				false => 84,

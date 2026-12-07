@@ -4,7 +4,8 @@ import * as rs from "./rs.ts";
 import { byte, make$conversions_Value_String, put$conversions_Value_String as conversions_put$conversions_Value_String } from "./conversions.ts";
 
 export function clone$Clone(self: Named): Named {
-	return { id: self.id, name: rs.stringClone(self.name) };
+	const _2: rs.u16 = self.id;
+	return { id: _2, name: rs.stringClone(self.name) };
 }
 
 export function eq$cmp_PartialEq(self: Named, other: Named): boolean {
@@ -34,12 +35,17 @@ export interface Named {
 
 /** The value `data` makes from `at`. */
 export function make$conversions_Value(data: rs.ByteSlice, at: rs.usize): Named {
-	return { id: rs.u8Rem(byte(data, at), 4) as rs.u16, name: make$conversions_Value_String(data, rs.usizeAdd(at, 1)) };
+	const _4: rs.u8 = rs.u8Rem(byte(data, at), 4);
+	const _3: rs.u16 = _4 as rs.u16;
+	const _8: rs.usize = rs.usizeAdd(at, 1);
+	return { id: _3, name: make$conversions_Value_String(data, _8) };
 }
 
 /** Its bytes. */
 export function put$conversions_Value(self: Named, out: rs.ByteVec): void {
-	rs.iterExtendBytes(out, rs.iterSlice(rs.u16ToBeBytes(self.id)), undefined, true);
+	const _5: rs.u16 = self.id;
+	const _4: Uint8Array = rs.u16ToBeBytes(_5);
+	rs.iterExtendBytes(out, rs.iterSlice(_4), undefined, true);
 	conversions_put$conversions_Value_String(self.name, out);
 }
 

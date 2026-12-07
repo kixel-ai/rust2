@@ -10,12 +10,17 @@ export interface Getter {
 }
 
 export function get$generics_Get_u8(self: Getter): rs.u8 | undefined {
-	return thenSome$0quywni(rs.u8Rem(self._0, 3) !== 0, self._0);
+	const _2: boolean = rs.u8Rem(self._0, 3) !== 0;
+	const _6: rs.u8 = self._0;
+	return thenSome$0quywni(_2, _6);
 }
 
 export function holder$generics_Get_u8(self: Getter): Holder.Holder | undefined {
-	return then$1tgze8k(self._0 > 128, (): Holder.Holder => {
-		return Holder.new(rs.u8Div(self._0, 2), rs.u8Div(self._0, 2));
+	const _2: boolean = self._0 > 128;
+	return then$1tgze8k(_2, (): Holder.Holder => {
+		const _22: rs.u8 = rs.u8Div(self._0, 2);
+		const _5: rs.u8 = rs.u8Div(self._0, 2);
+		return Holder.new(_22, _5);
 	});
 }
 

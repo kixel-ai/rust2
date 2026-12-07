@@ -1,7 +1,6 @@
-//! Calls into `bytes`, `hashbrown`, `rand`, `smallvec`, and `tracing`, which translation maps itself,
-//! into `hashlink`, which translates over `hashbrown`, into `rangemap`, which translates
-//! over std's B-tree, and into `arrayvec`'s `ArrayString`, which translates over raw
-//! pointers, so this config binds and leaves out nothing.
+//! Calls into the translator's mappings of `bytes`, `hashbrown`, `hashlink`, `rand`,
+//! `smallvec`, `tracing`, and `arrayvec::ArrayString`. `rangemap` translates over std's
+//! B-tree. This config needs no bindings.
 //!
 //! `harness::run` is the entry point both sides of the differential test run.
 

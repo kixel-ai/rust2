@@ -34,7 +34,7 @@ use crate::abi::{self, Abi, Sig, Ty, pascal};
 use crate::c::{camel, indent, strip_refs};
 use crate::doc;
 use crate::glue::{rs, std_version};
-use crate::ir::{Access, Closure, Family, Function, Int, Literal, Type};
+use crate::ir::{Access, Closure, Family, Function, FutureOutput, Int, Literal, Type};
 use rust2_ir::Package;
 
 const RUNTIME: &str = include_str!("../runtime/rt.ts");
@@ -79,6 +79,11 @@ pub(crate) struct Output {
 	pub(crate) names: BTreeMap<String, String>,
 	pub(crate) files: Vec<(String, String)>,
 	pub(crate) glue: String,
+	/// React Native's names of what a failed check names, which its JSI module throws: the
+	/// TypeScript member each C function serves, and what holds a borrow each function's
+	/// call takes past it, each by C name.
+	pub(crate) hosts: HashMap<String, String>,
+	pub(crate) holders: BTreeMap<String, String>,
 }
 
 /// Names a type may not take: a file beside it, case aside, as a case-insensitive file
@@ -224,6 +229,8 @@ pub(crate) struct NodeSig {
 	pub(crate) ret: (Ty, Cross),
 	/// The type each handle parameter is of, by name, which its error once closed names.
 	pub(crate) names: Vec<String>,
+	/// What a failed check's error names the call by: its TypeScript member.
+	pub(crate) what: String,
 	/// Whether it waits on nothing JavaScript serves, so the addon runs it at once.
 	pub(crate) direct: bool,
 }
@@ -434,6 +441,8 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 		locked: BTreeMap::new(),
 		errors: Vec::new(),
 		wrapped: BTreeSet::new(),
+		hosts: HashMap::new(),
+		holders: BTreeMap::new(),
 	};
 	g.locked = crate::lock::types(abi, &g.classes);
 	g.items();
@@ -505,6 +514,16 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 		let _ = writeln!(index.body, "export {{ {} }};", renames.join(", "));
 	}
 	let std_abi = crate::glue::STD_ABI;
+	// Each C name is an identifier, which keys an object unquoted.
+	let holders = match g.holders.is_empty() {
+		true => String::new(),
+		false => {
+			let entries: Vec<String> = (g.holders.iter())
+				.map(|(c, holder)| format!("{c}: \"{holder}\""))
+				.collect();
+			format!(" {} ", entries.join(", "))
+		}
+	};
 	if jsi {
 		let _ = write!(
 			out,
@@ -524,7 +543,7 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 	} else {
 		let _ = write!(
 			out,
-			"\n/**\n * Compile and instantiate the module `cargo build --target {TARGET} --features web` made of\n * the crate this binding was generated with, from `source`, before any other call: its\n * bytes, a `Response` such as `fetch` gives, a compiled `WebAssembly.Module`, or its URL.\n * By default it is `{p}.wasm` beside this module, as the package holds it, whose URL Vite\n * and webpack follow into the bundle. A runtime with source phase imports passes\n * `import source module from \"<package>/{p}.wasm\"`.\n */\nexport function load(source: rt.Source = new URL(\"./{p}.wasm\", import.meta.url)): Promise<void> {{\n\treturn rt.load(source, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, stdAbi: {std_abi}, target: {}, imports: g.imports }});\n}}\n\n{}",
+			"\n/**\n * Compile and instantiate the module `cargo build --target {TARGET} --features web` made of\n * the crate this binding was generated with, from `source`, before any other call: its\n * bytes, a `Response` such as `fetch` gives, a compiled `WebAssembly.Module`, or its URL.\n * By default it is `{p}.wasm` beside this module, as the package holds it, whose URL Vite\n * and webpack follow into the bundle. A runtime with source phase imports passes\n * `import source module from \"<package>/{p}.wasm\"`.\n */\nexport function load(source: rt.Source = new URL(\"./{p}.wasm\", import.meta.url)): Promise<void> {{\n\treturn rt.load(source, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, stdAbi: {std_abi}, target: {}, imports: g.imports, holders: {{{holders}}} }});\n}}\n\n{}",
 			mask.trailing_zeros(),
 			index.body
 		);
@@ -624,14 +643,19 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 			names: g.locked,
 			files,
 			glue: String::new(),
+			hosts: g.hosts,
+			holders: g.holders,
 		});
 	}
 	if node {
-		let glue = crate::node::glue(p, &space, &g.rust, &g.calls, &g.externs, &g.frees, &g.kind_frees);
+		let rust = format!("{}{}", g.rust, crate::abi::holder_fn(&g.holders));
+		let glue = crate::node::glue(p, &space, &rust, &g.calls, &g.externs, &g.frees, &g.kind_frees);
 		return Ok(Output {
 			names: g.locked,
 			files,
 			glue,
+			hosts: HashMap::new(),
+			holders: BTreeMap::new(),
 		});
 	}
 	let glue = format!(
@@ -652,6 +676,8 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 		names: g.locked,
 		files,
 		glue,
+		hosts: HashMap::new(),
+		holders: BTreeMap::new(),
 	})
 }
 
@@ -863,6 +889,12 @@ struct Gen<'a> {
 	errors: Vec<String>,
 	/// Each wrapper the glue defines, which passes a C function's floats through memory.
 	wrapped: BTreeSet<String>,
+	/// The TypeScript name a failed check's error names a call of each C function by, by
+	/// its C name.
+	hosts: HashMap<String, String>,
+	/// What holds a borrow each function's call takes past it, as an error names it, by
+	/// the function's C name, which `<prefix>_status_holder` gives.
+	holders: BTreeMap<String, String>,
 }
 
 impl<'a> Gen<'a> {
@@ -996,6 +1028,7 @@ impl<'a> Gen<'a> {
 	fn tt(&mut self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
+			Type::ValueFuture(output) => format!("Promise<{}>", self.resolved_t(output)),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Unit => "void".to_string(),
@@ -1096,6 +1129,7 @@ impl<'a> Gen<'a> {
 		let word = if self.node { 8 } else { 4 };
 		match ty {
 			Ty::Int(Int::Usize | Int::Isize)
+			| Ty::Slot(_)
 			| Ty::Handle { .. }
 			| Ty::Future(_)
 			| Ty::Out(_)
@@ -1104,9 +1138,13 @@ impl<'a> Gen<'a> {
 			| Ty::Fn(..)
 			| Ty::Data
 			| Ty::Jni(_) => l(word, word),
-			Ty::Buf | Ty::Waker | Ty::ForeignFuture | Ty::PayloadFuture | Ty::Payload | Ty::ForeignReader => {
-				l(3 * word, word)
-			}
+			Ty::Buf
+			| Ty::Waker
+			| Ty::ForeignFuture
+			| Ty::PayloadFuture
+			| Ty::ValueFuture(_)
+			| Ty::Payload
+			| Ty::ForeignReader => l(3 * word, word),
 			Ty::Void => l(0, 1),
 			Ty::Bool => l(1, 1),
 			Ty::Int(Int::U8 | Int::I8) => l(1, 1),
@@ -1246,8 +1284,8 @@ impl<'a> Gen<'a> {
 	fn wasm(&self, ty: &Ty) -> Option<Wasm> {
 		match ty {
 			Ty::Void => None,
-			// Node's `usize` is 64 bits, and a function's address crosses whole.
-			Ty::Int(Int::Usize | Int::Isize) | Ty::Fn(..) if self.node => Some(Wasm::I64),
+			// Node's `usize` is 64 bits, and a function's address, or a slot's, crosses whole.
+			Ty::Int(Int::Usize | Int::Isize) | Ty::Fn(..) | Ty::Slot(_) if self.node => Some(Wasm::I64),
 			Ty::Int(Int::U64 | Int::I64) => Some(Wasm::I64),
 			Ty::F32 => Some(Wasm::F32),
 			Ty::F64 => Some(Wasm::F64),
@@ -1263,12 +1301,14 @@ impl<'a> Gen<'a> {
 			| Ty::In(_)
 			| Ty::InOut(_)
 			| Ty::Fn(..)
+			| Ty::Slot(_)
 			| Ty::Data
 			| Ty::Jni(_) => Some(Wasm::I32),
 			Ty::Buf
 			| Ty::Waker
 			| Ty::ForeignFuture
 			| Ty::PayloadFuture
+			| Ty::ValueFuture(_)
 			| Ty::Payload
 			| Ty::ForeignReader
 			| Ty::Duration
@@ -1308,7 +1348,8 @@ impl<'a> Gen<'a> {
 			Ty::F32 | Ty::F64 => Cross::Float,
 			Ty::Handle { .. } | Ty::Future(_) => Cross::Handle,
 			Ty::Data => Cross::Token,
-			Ty::Fn(..) => Cross::Raw,
+			// A slot's address, which JavaScript only passes back.
+			Ty::Fn(..) | Ty::Slot(_) => Cross::Raw,
 			Ty::Out(_) | Ty::In(_) | Ty::InOut(_) => Cross::Offset,
 			Ty::Int(Int::U64 | Int::I64 | Int::Usize | Int::Isize) => Cross::Wide,
 			Ty::Jni(_) => unreachable!("only Kotlin's glue passes a JNI value"),
@@ -1337,6 +1378,7 @@ impl<'a> Gen<'a> {
 			ret: (ret.clone(), self.cross(ret)),
 			names,
 			direct: false,
+			what: self.hosts.get(name).cloned().unwrap_or_else(|| name.to_string()),
 		};
 		self.calls.insert(name.to_string(), sig);
 	}
@@ -1356,6 +1398,7 @@ impl<'a> Gen<'a> {
 				| Ty::Waker
 				| Ty::ForeignFuture
 				| Ty::PayloadFuture
+				| Ty::ValueFuture(_)
 				| Ty::Payload
 				| Ty::ForeignReader
 		)
@@ -1689,11 +1732,13 @@ impl<'a> Gen<'a> {
 					format!("\"{c_}_free\"")
 				}
 			};
+			let class = self.class(&c);
 			if abi.checked[i] {
 				let status = Ty::Out(Box::new(Ty::Status));
+				self.hosts
+					.insert(format!("{c_}_drop"), format!("{class}[Symbol.dispose]"));
 				self.called(&format!("{c_}_drop"), &[handle, status], &Ty::Void);
 			}
-			let class = self.class(&c);
 			let drop = match abi.checked[i] {
 				true => format!(", drop: \"{c_}_drop\""),
 				false => String::new(),
@@ -2332,7 +2377,8 @@ impl Gen<'_> {
 			}
 		};
 		if status && !self.node {
-			lines.push(format!("rt.status(s$, \"{name}\");"));
+			let what = self.hosts.get(name).map_or(name.as_str(), String::as_str);
+			lines.push(format!("rt.status(s$, \"{what}\");"));
 		}
 		ret
 	}
@@ -2487,6 +2533,7 @@ impl Gen<'_> {
 				ret: (ret.clone(), self.cross(ret)),
 				names: vec![String::new(); params.len()],
 				direct: false,
+				what: String::new(),
 			};
 			self.externs.insert(name.to_string(), sig);
 			return name.to_string();
@@ -2558,6 +2605,9 @@ impl Gen<'_> {
 		let wrapper = format!("{}_x_{}", self.space, self.bare(name));
 		if !self.wrapped.insert(wrapper.clone()) {
 			return wrapper;
+		}
+		if let Some(host) = self.hosts.get(name).cloned() {
+			self.hosts.insert(wrapper.clone(), host);
 		}
 		// The wrapper's own signature, each float through a pointer.
 		let mut through: Vec<Ty> = Vec::new();
@@ -3199,6 +3249,84 @@ impl Gen<'_> {
 		}
 	}
 
+	/// The TypeScript type a promise of a future of a value of `output` resolves to: a
+	/// `std.Result` for a `Result`.
+	fn resolved_t(&mut self, output: &FutureOutput) -> String {
+		let ok_t = self.param_t(&output.ok);
+		match &output.err {
+			Some(err) => {
+				let err_t = self.tt(err);
+				format!("std.Result<{}, {err_t}>", self.value(&output.ok, &ok_t))
+			}
+			None => ok_t,
+		}
+	}
+
+	/// The glue's function setting what a promise of a future of a value of `output`
+	/// resolved to in the slot of Rust's ready poll, defined once: its value, or for a
+	/// `Result`, its `Err`'s error, through the setter Rust exports, as a call passes a
+	/// parameter taken by value. A failed check, or a value Rust cannot hold, aborts the
+	/// poll, as no caller awaits it to throw to.
+	fn value_future(&mut self, output: &FutureOutput) -> String {
+		let abi = self.abi;
+		let stem = abi.output(output);
+		let name = format!("v_{}", self.bare(&stem));
+		if self.helpers.contains_key(&name) {
+			return format!("g.{name}");
+		}
+		let module = std::mem::replace(&mut self.module, "glue".to_string());
+		let holding = self.holding;
+		let value_t = self.resolved_t(output);
+		let set = abi.slot_set(output);
+		let body = match (&output.err, abi.slot_fail(output)) {
+			(Some(err), Some(fail)) => {
+				let set = self.setter(&set, &output.ok, "v.value");
+				let fail = self.setter(&fail, err, "v.error");
+				format!("if (v.ok) {{\n{}\n}} else {{\n{}\n}}", indent(&set), indent(&fail))
+			}
+			_ => self.setter(&set, &output.ok, "v"),
+		};
+		let slot_t = self.wasm_param(&Ty::Slot(Abi::output_slot(&stem)));
+		self.helpers.insert(
+			name.clone(),
+			format!(
+				"export function {name}(slot: {slot_t}, v$: unknown): void {{\n\tconst v = v$ as {value_t};\n{}\n}}\n\n",
+				indent(&body)
+			),
+		);
+		self.module = module;
+		self.holding = holding;
+		format!("g.{name}")
+	}
+
+	/// Statements calling the setter `sig` with `slot` and the value `e` of `ty`, as a call
+	/// passes a parameter taken by value, in a frame of their own.
+	fn setter(&mut self, sig: &Sig, ty: &Type, e: &str) -> String {
+		self.holding = self.node && self.lowers(sig);
+		let (mut lines, mut gives) = (Vec::new(), Vec::new());
+		let mut args = vec!["slot".to_string()];
+		if *ty != Type::Unit {
+			let (_, c) = &sig.params[1];
+			lines.push(self.pass(ty, c, e, "a$"));
+			// Rust takes `Bytes` by value, as a call's parameter.
+			if matches!(ty, Type::Bytes) || matches!(ty, Type::Option(inner) if **inner == Type::Bytes) {
+				gives.push(format!("rt.shared(a$, {e});"));
+			}
+			args.push("a$".to_string());
+		}
+		lines.extend(gives);
+		self.holding = false;
+		self.invoke(sig, args, &mut lines);
+		// Node's addon runs it at once, as nothing it does waits on JavaScript.
+		if let Some(sig) = self.calls.get_mut(&sig.name) {
+			sig.direct = true;
+		}
+		match self.framed {
+			true => wrap(&lines),
+			false => lines.join("\n"),
+		}
+	}
+
 	/// The TypeScript type of a parameter: bytes may also be a `std.Bytes` a call returned,
 	/// which passes back with no copy.
 	fn param_t(&mut self, ty: &Type) -> String {
@@ -3270,6 +3398,19 @@ impl Gen<'_> {
 			false => Ty::In(Box::new(c_ty.clone())),
 		};
 		let status = abi.value_status(ty);
+		// Each names the call by its member.
+		for (suffix, member) in [
+			("to_string", "toString"),
+			("debug", "debug"),
+			("clone", "clone"),
+			("eq", "eq"),
+			("hash", "hash"),
+			("cmp", "cmp"),
+			("partial_cmp", "partialCmp"),
+		] {
+			self.hosts
+				.insert(format!("{c_}_{suffix}"), format!("{}.{member}", self.class(c)));
+		}
 		// The signature of the trait's C function `what`, taking `params`, then a status if
 		// its receiver's handles are checked.
 		let sig = |what: &str, params: &[&Ty], ret: Ty, status: bool| Sig {
@@ -3619,6 +3760,18 @@ impl Gen<'_> {
 
 		taken.insert(member.clone());
 		crate::lock::function(&mut self.locked, function, &member);
+		// Its TypeScript name, which a failed check's error names each of its calls by.
+		let host = match owner {
+			Some(Ty::Struct(c) | Ty::Enum(c) | Ty::Handle { name: c, .. }) => format!("{}.{member}", self.class(c)),
+			_ => member.clone(),
+		};
+		let future = export.future.iter().flat_map(|f| [&f.start.name, &f.poll.name]);
+		for c in [&c_name, &call_name].into_iter().chain(future) {
+			self.hosts.insert(c.clone(), host.clone());
+		}
+		if export.call.status().is_some() && abi::holds(function) {
+			self.holders.insert(export.held.clone(), abi::holder(function, &host));
+		}
 		let local = match RESERVED.contains(&member.as_str()) {
 			true => format!("{member}$"),
 			false => member.clone(),
@@ -3733,6 +3886,19 @@ impl Gen<'_> {
 					lines.push(format!("const f{k}$ = rt.futurePrepare({name});"));
 					gives.push(format!(
 						"const {a} = rt.alloc({}, {});\nrt.futurePut({a}, f{k}$);",
+						l.size, l.align
+					));
+					args.push(a);
+				}
+				// A promise whose value, once Rust's poll is ready, the glue sets in its slot.
+				// The JSI module converts it itself.
+				(Type::ValueFuture(_), _) if self.jsi => {}
+				(Type::ValueFuture(output), c) => {
+					let l = self.layout(c);
+					let set = self.value_future(output);
+					lines.push(format!("const fv{k}$ = rt.futurePrepare({name}, false, {set});"));
+					gives.push(format!(
+						"const {a} = rt.alloc({}, {});\nrt.futurePut({a}, fv{k}$);",
 						l.size, l.align
 					));
 					args.push(a);
@@ -3949,6 +4115,12 @@ impl Gen<'_> {
 				if closure.err.is_some() {
 					text.push_str("\nIt fails by returning an `Err`; anything it throws aborts.");
 				}
+			}
+			if let Type::ValueFuture(output) = &param.ty {
+				text.push_str(&match output.err {
+					Some(_) => format!("\n\nTo fail, `{name}` resolves to an `Err`; a rejection aborts."),
+					None => format!("\n\nA rejection of `{name}` aborts."),
+				});
 			}
 		}
 		if function.future {

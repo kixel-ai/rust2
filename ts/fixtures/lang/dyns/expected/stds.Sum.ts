@@ -8,17 +8,22 @@ export interface Sum {
 }
 
 export function write$hash_Hasher(self: Sum, bytes: rs.ByteSlice): void {
-	for (const b of rs.byteSliceView(bytes)) {
-		self._0 = (rs.intRotateLeft(self._0, 5, 32, false) ^ b as rs.u32) >>> 0;
+	const iterS: Uint8Array = rs.byteSliceView(bytes);
+	for (const b of iterS) {
+		const _10: rs.u32 = self._0;
+		const _9: rs.u32 = rs.intRotateLeft(_10, 5, 32, false);
+		self._0 = (_9 ^ b as rs.u32) >>> 0;
 	}
 }
 
 export function writeU32$hash_Hasher(self: Sum, x: rs.u32): void {
-	self._0 = rs.u32WrappingAdd(self._0, x);
+	const _4: rs.u32 = self._0;
+	self._0 = rs.u32WrappingAdd(_4, x);
 }
 
 export function finish$hash_Hasher(self: Sum): rs.u64 {
-	return self._0 as rs.u64;
+	const _2: rs.u32 = self._0;
+	return _2 as rs.u64;
 }
 
 /** The methods of `stds::Sum`'s impl, which the runtime's hashing calls. */

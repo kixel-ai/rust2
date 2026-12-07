@@ -2,7 +2,7 @@
 
 import * as rs from "./rs.ts";
 import { drop$Result_sync_MutexGuard_locks_Probe_sync_TryLockError_sync_MutexGuard_locks_Probe, drop$Result_sync_RwLockReadGuard_sync_Mutex_locks_Probe_sync_TryLockError_sync_RwLockReadGuard_sync_Mutex_locks_Probe, drop$Result_sync_RwLockWriteGuard_sync_Mutex_locks_Probe_sync_TryLockError_sync_RwLockWriteGuard_sync_Mutex_locks_Probe } from "./lib.ts";
-import { map$1410a8j as option_map$1410a8j, map$0cdr4co as option_map$0cdr4co } from "./core/option.ts";
+import { map$0r0420t as option_map$0r0420t, map$1qkdkhe as option_map$1qkdkhe } from "./core/option.ts";
 
 /** Writes whether the locks it is in can be locked, and how it writes, while they write it. */
 export class Probe {
@@ -21,29 +21,38 @@ export class Probe {
 }
 
 export function fmt$fmt_Debug(self: Probe, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	const mutex: boolean | undefined = option_map$1410a8j(rs.weakUpgrade(self.mutex), (m: rs.Arc<rs.Mutex<Probe>>): boolean => {
-		const _42: rs.Result<rs.Mutex<Probe>, rs.TryLockError<rs.Mutex<Probe>>> = rs.mutexTryLock(m.value);
+	const _4: rs.Arc<rs.Mutex<Probe>> | undefined = rs.weakUpgrade(self.mutex);
+	const mutex: boolean | undefined = option_map$0r0420t(_4, (m: rs.Arc<rs.Mutex<Probe>>): boolean => {
+		const _5: rs.Mutex<Probe> = m.value;
+		const _42: rs.Result<rs.Mutex<Probe>, rs.TryLockError<rs.Mutex<Probe>>> = rs.mutexTryLock(_5);
 		const _02: boolean = _42.ok;
 		drop$Result_sync_MutexGuard_locks_Probe_sync_TryLockError_sync_MutexGuard_locks_Probe(_42);
 		m[Symbol.dispose]();
 		return _02;
 	});
-	const read: boolean | undefined = option_map$0cdr4co(rs.weakUpgrade(self.lock), (l: rs.Arc<rs.RefCell<rs.Mutex<Probe>>>): boolean => {
-		const _43: rs.Result<rs.RefCell<rs.Mutex<Probe>>, rs.TryLockError<rs.RefCell<rs.Mutex<Probe>>>> = rs.rwLockTryRead(l.value);
+	const _7: rs.Arc<rs.RefCell<rs.Mutex<Probe>>> | undefined = rs.weakUpgrade(self.lock);
+	const read: boolean | undefined = option_map$1qkdkhe(_7, (l: rs.Arc<rs.RefCell<rs.Mutex<Probe>>>): boolean => {
+		const _52: rs.RefCell<rs.Mutex<Probe>> = l.value;
+		const _43: rs.Result<rs.RefCell<rs.Mutex<Probe>>, rs.TryLockError<rs.RefCell<rs.Mutex<Probe>>>> = rs.rwLockTryRead(_52);
 		const _03: boolean = _43.ok;
 		drop$Result_sync_RwLockReadGuard_sync_Mutex_locks_Probe_sync_TryLockError_sync_RwLockReadGuard_sync_Mutex_locks_Probe(_43);
 		l[Symbol.dispose]();
 		return _03;
 	});
-	const written: boolean | undefined = option_map$0cdr4co(rs.weakUpgrade(self.lock), (l2: rs.Arc<rs.RefCell<rs.Mutex<Probe>>>): boolean => {
-		const _44: rs.Result<rs.RefCell<rs.Mutex<Probe>>, rs.TryLockError<rs.RefCell<rs.Mutex<Probe>>>> = rs.rwLockTryWrite(l2.value);
+	const _10: rs.Arc<rs.RefCell<rs.Mutex<Probe>>> | undefined = rs.weakUpgrade(self.lock);
+	const written: boolean | undefined = option_map$1qkdkhe(_10, (l2: rs.Arc<rs.RefCell<rs.Mutex<Probe>>>): boolean => {
+		const _53: rs.RefCell<rs.Mutex<Probe>> = l2.value;
+		const _44: rs.Result<rs.RefCell<rs.Mutex<Probe>>, rs.TryLockError<rs.RefCell<rs.Mutex<Probe>>>> = rs.rwLockTryWrite(_53);
 		const _04: boolean = _44.ok;
 		drop$Result_sync_RwLockWriteGuard_sync_Mutex_locks_Probe_sync_TryLockError_sync_RwLockWriteGuard_sync_Mutex_locks_Probe(_44);
 		l2[Symbol.dispose]();
 		return _04;
 	});
 	const _15: boolean = rs.fmtAlternate(f);
-	const args3 = [(f: rs.Formatter) => rs.fmtOption(mutex, f, rs.fmtBool), (f: rs.Formatter) => rs.fmtOption(read, f, rs.fmtBool), (f: rs.Formatter) => rs.fmtOption(written, f, rs.fmtBool), (f: rs.Formatter) => rs.fmtBool(_15, f)];
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(mutex, f, rs.fmtBool);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(read, f, rs.fmtBool);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(written, f, rs.fmtBool);
+	const args3 = [_21, _22, _23, (f: rs.Formatter) => rs.fmtBool(_15, f)];
 	return rs.fmtWriteFmt(f, [args3[0], " ", args3[1], " ", args3[2], " ", args3[3]]);
 }
 

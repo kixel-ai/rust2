@@ -3,6 +3,7 @@
 import * as rs from "./rs.ts";
 import { panicAdvance } from "./bytes.ts";
 import * as UninitSlice from "./bytes/buf/uninit_slice.UninitSlice.ts";
+import type * as TryGetError from "./bytes.TryGetError.ts";
 
 /** A writer of the crate's own into an array, whose chunk is the room left in it. */
 export interface Fixed {
@@ -95,9 +96,11 @@ export function remainingMut$bytes_BufMut(self: Fixed): rs.usize {
 export function advanceMut$bytes_BufMut(self: Fixed, cnt: rs.usize): void {
 	const _4: rs.usize = remainingMut$bytes_BufMut_mut(self);
 	if (!(cnt <= _4)) {
-		rs.panicFmt(["advanced ", (f: rs.Formatter) => rs.usizeDisplay(cnt, f), " past the array"]);
+		const args3 = [(f: rs.Formatter) => rs.usizeDisplay(cnt, f)];
+		rs.panicFmt(["advanced ", args3[0], " past the array"]);
 	} else {
-		self.len = rs.usizeAdd(self.len, cnt);
+		const _14: rs.usize = rs.usizeAdd(self.len, cnt);
+		self.len = _14;
 	}
 }
 
@@ -148,7 +151,10 @@ export function advanceMut$bytes_BufMut(self: Fixed, cnt: rs.usize): void {
  * memory and fails to do so.
  */
 export function chunkMut$bytes_BufMut(self: Fixed): rs.ByteSlice {
-	return UninitSlice.new(rs.byteSliceRange(rs.byteSliceFrom(self.bytes), self.len));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(self.bytes);
+	const part = self.len;
+	const _2: rs.ByteSlice = rs.byteSliceRange(_3, part);
+	return _2;
 }
 
 /**
@@ -176,13 +182,19 @@ export function putSlice$bytes_BufMut(self: Fixed, src: rs.ByteSlice): void {
 	if (!(remainingMut$bytes_BufMut_mut(self) < src.length)) {
 		while (!(src.length === 0)) {
 			const dst: rs.ByteSlice = chunkMut$bytes_BufMut(self);
-			const cnt: rs.usize = rs.min(src.length, UninitSlice.len(dst));
-			UninitSlice.copyFromSlice(UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(dst, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 258, col: 16 }), rs.byteSliceRange(src, 0, cnt));
-			src = rs.byteSliceRange(src, cnt);
+			const _21: rs.usize = dst.length;
+			const cnt: rs.usize = rs.min(src.length, _21);
+			const _24: rs.ByteSlice = UninitSlice.indexMut$ops_IndexMut_ops_RangeTo_usize(dst, { end: cnt }, { file: "bytes/source/buf/buf_mut.rs", line: 258, col: 16 });
+			const _27: rs.ByteSlice = src;
+			const _26: rs.ByteSlice = rs.byteSliceRange(_27, 0, cnt);
+			rs.uninitSliceCopy(_24, _26, { file: "bytes/source/buf/uninit_slice.rs", line: 137, col: 9 });
+			const _30: rs.ByteSlice = src;
+			src = rs.byteSliceRange(_30, cnt);
 			advanceMut$bytes_BufMut(self, cnt);
 		}
 	} else {
-		panicAdvance({ requested: src.length, available: remainingMut$bytes_BufMut_mut(self) });
+		const _10: TryGetError.TryGetError = { requested: src.length, available: remainingMut$bytes_BufMut_mut(self) };
+		panicAdvance(_10);
 	}
 }
 
@@ -207,7 +219,8 @@ export function putSlice$bytes_BufMut(self: Fixed, src: rs.ByteSlice): void {
  * `self`.
  */
 export function putU32Le$bytes_BufMut(self: Fixed, n: rs.u32): void {
-	putSlice$bytes_BufMut(self, rs.byteSliceFrom(rs.u32ToBeBytes(n).reverse()));
+	const _3: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(n).reverse());
+	putSlice$bytes_BufMut(self, _3);
 }
 
 /**
@@ -246,7 +259,8 @@ export function putU32Le$bytes_BufMut(self: Fixed, n: rs.u32): void {
  * `remaining_mut` may return value smaller than actual available space.
  */
 export function remainingMut$bytes_BufMut_mut(self: Fixed): rs.usize {
-	return remainingMut$bytes_BufMut(self);
+	const _3: Fixed = self;
+	return remainingMut$bytes_BufMut(_3);
 }
 
 //# sourceMappingURL=buf.Fixed.ts.map

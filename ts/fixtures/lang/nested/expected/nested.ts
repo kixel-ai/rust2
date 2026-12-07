@@ -2,8 +2,8 @@
 
 import * as rs from "./rs.ts";
 import { thenSome$0quywni, thenSome$1n1oy1h, then$1uky7mt } from "./core/bool.ts";
-import { isNoneOr$0xn3i4j, unwrapOr$1hs5os9 as option_unwrapOr$1hs5os9, unwrapOr$1la41a6 as option_unwrapOr$1la41a6, unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$008v810 as option_map$008v810, map$16kn1k2 as option_map$16kn1k2, map$1yv0md6 as option_map$1yv0md6, map$057a36e as option_map$057a36e, map$0f5oamy as option_map$0f5oamy, map$1yjmt5m as option_map$1yjmt5m, map$1eqzs00 as option_map$1eqzs00, mapOr$1d4bp7c as option_mapOr$1d4bp7c, mapOr$19a4gco as option_mapOr$19a4gco, mapOr$0vxw5sq as option_mapOr$0vxw5sq, mapOr$0mkqwg8 as option_mapOr$0mkqwg8, okOr$1j8owgb as option_okOr$1j8owgb, okOr$06f2ml7 as option_okOr$06f2ml7, andThen$0xvwl6s as option_andThen$0xvwl6s, andThen$0q72czq as option_andThen$0q72czq, andThen$0jc4o0i as option_andThen$0jc4o0i, filter$1iofxfx, filter$0hq86nl, or$0farkzq as option_or$0farkzq, xor$0ucxb2n, xor$0x5qjg4, flatten$0ux6gqw as option_flatten$0ux6gqw } from "./core/option.ts";
-import { map$1gelxzx as result_map$1gelxzx, mapErr$136pgpq as result_mapErr$136pgpq } from "./core/result.ts";
+import { isNoneOr$1f3jqv0, unwrapOr$1hs5os9 as option_unwrapOr$1hs5os9, unwrapOr$1la41a6 as option_unwrapOr$1la41a6, unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$1ynaazo as option_map$1ynaazo, map$16kn1k2 as option_map$16kn1k2, map$1yv0md6 as option_map$1yv0md6, map$057a36e as option_map$057a36e, map$1mz4yod as option_map$1mz4yod, map$02uo0os as option_map$02uo0os, map$0qov5v6 as option_map$0qov5v6, map$1eqzs00 as option_map$1eqzs00, mapOr$1d4bp7c as option_mapOr$1d4bp7c, mapOr$0gad1qm as option_mapOr$0gad1qm, mapOr$0844e4z as option_mapOr$0844e4z, mapOr$0mkqwg8 as option_mapOr$0mkqwg8, okOr$1j8owgb as option_okOr$1j8owgb, okOr$06f2ml7 as option_okOr$06f2ml7, andThen$0w40np4 as option_andThen$0w40np4, andThen$0q72czq as option_andThen$0q72czq, andThen$0jc4o0i as option_andThen$0jc4o0i, filter$1schi49, filter$17oqlm6, or$0farkzq as option_or$0farkzq, xor$0ucxb2n, xor$0x5qjg4, flatten$0ux6gqw as option_flatten$0ux6gqw } from "./core/option.ts";
+import { map$1gce14u as result_map$1gce14u, mapErr$136pgpq as result_mapErr$136pgpq } from "./core/result.ts";
 import * as Halves from "./nested.Halves.ts";
 import type * as Slot from "./nested.Slot.ts";
 import * as Tagged from "./nested.Tagged.ts";
@@ -18,7 +18,7 @@ export function nested(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	if (_4 === 0) {
 		made(data, out);
 	} else if (_4 === 1) {
-		keys(data.data, data.start, data.length, out);
+		keys(data, out);
 	} else if (_4 === 2) {
 		iters(data, out);
 	} else if (_4 === 3) {
@@ -48,7 +48,8 @@ export function pick(b: rs.u8): rs.u8 | undefined | rs.None {
 
 /** `Some(())` for an even byte. */
 export function unit(b: rs.u8): undefined | rs.None {
-	return thenSome$1n1oy1h(rs.u8Rem(b, 2) === 0, undefined);
+	const _2: boolean = rs.u8Rem(b, 2) === 0;
+	return thenSome$1n1oy1h(_2, undefined);
 }
 
 /** Which of the three `o` is, and its byte. */
@@ -64,10 +65,12 @@ export function code(o: rs.u8 | undefined | rs.None): rs.u8 {
 
 /** `?` on an `Option<()>` and on an `Option<Option<u8>>`, which return their `None`. */
 export function tried(a: undefined | rs.None, b: rs.u8 | undefined | rs.None): rs.u8 | undefined | rs.None {
-	if (a !== rs.None) {
+	const _3: undefined | rs.None = a;
+	if (_3 !== rs.None) {
 		const _5: rs.u8 | undefined | rs.None = b;
 		if (_5 !== rs.None) {
-			return option_map$1yjmt5m(_5, (x: rs.u8): rs.u8 => {
+			const inner: rs.u8 | undefined = _5;
+			return option_map$0qov5v6(inner, (x: rs.u8): rs.u8 => {
 				return rs.u8Div(x, 2);
 			});
 		}
@@ -77,35 +80,59 @@ export function tried(a: undefined | rs.None, b: rs.u8 | undefined | rs.None): r
 }
 
 export function made(data: rs.ByteSlice, out: rs.ByteVec): void {
-	for (const b of rs.byteSliceView(data)) {
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const b of iterS) {
 		const o: rs.u8 | undefined | rs.None = pick(b);
 		const u: undefined | rs.None = unit(b);
-		rs.byteVecPush(out, code(o));
-		rs.byteVecPush(out, (o !== rs.None ? 1 : 0) | (((o === rs.None ? 1 : 0) << 1) & 0xff) | (((u !== rs.None ? 1 : 0) << 2) & 0xff) | (((u === rs.None ? 1 : 0) << 3) & 0xff));
-		rs.byteVecPush(out, code(option_map$008v810(o, (x: rs.u8 | undefined): rs.u8 | undefined => {
-			return option_map$1yjmt5m(x, (y: rs.u8): rs.u8 => {
+		const _12: rs.u8 = code(o);
+		rs.byteVecPush(out, _12);
+		const _17: rs.u8 = o !== rs.None ? 1 : 0;
+		const _16: rs.u8 = _17 | (((o === rs.None ? 1 : 0) << 1) & 0xff);
+		const _15: rs.u8 = _16 | (((u !== rs.None ? 1 : 0) << 2) & 0xff);
+		const _14: rs.u8 = _15 | (((u === rs.None ? 1 : 0) << 3) & 0xff);
+		rs.byteVecPush(out, _14);
+		const _40: rs.u8 | undefined | rs.None = option_map$1ynaazo(o, (x: rs.u8 | undefined): rs.u8 | undefined => {
+			return option_map$0qov5v6(x, (y: rs.u8): rs.u8 => {
 				return y ^ 85;
 			});
-		})));
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(option_flatten$0ux6gqw(o), 240));
-		rs.byteVecPush(out, code(option_andThen$0xvwl6s(o, (x2: rs.u8 | undefined): rs.u8 | undefined | rs.None => {
-			return option_map$1yv0md6(x2, (y2: rs.u8): rs.u8 | undefined => {
+		});
+		const _39: rs.u8 = code(_40);
+		rs.byteVecPush(out, _39);
+		const _43: rs.u8 | undefined = option_flatten$0ux6gqw(o);
+		const _42: rs.u8 = option_unwrapOr$1fr498u(_43, 240);
+		rs.byteVecPush(out, _42);
+		const _46: rs.u8 | undefined | rs.None = option_andThen$0w40np4(o, (x2: rs.u8 | undefined): rs.u8 | undefined | rs.None => {
+			return option_map$02uo0os(x2, (y2: rs.u8): rs.u8 | undefined => {
 				return rs.u8WrappingAdd(y2, 1);
 			});
-		})));
-		rs.byteVecPush(out, code(filter$1iofxfx(o, (x3: rs.u8 | undefined): boolean => {
+		});
+		const _45: rs.u8 = code(_46);
+		rs.byteVecPush(out, _45);
+		const _49: rs.u8 | undefined | rs.None = filter$1schi49(o, (x3: rs.u8 | undefined): boolean => {
 			return x3 !== undefined;
-		})));
-		rs.byteVecPush(out, code(option_or$0farkzq(o, undefined as rs.u8 | undefined | rs.None)));
+		});
+		const _48: rs.u8 = code(_49);
+		rs.byteVecPush(out, _48);
+		const _52: rs.u8 | undefined | rs.None = option_or$0farkzq(o, undefined as rs.u8 | undefined | rs.None);
+		const _51: rs.u8 = code(_52);
+		rs.byteVecPush(out, _51);
 		const _58: rs.u8 | undefined | rs.None = option_map$1eqzs00(u, (_: undefined): rs.u8 | undefined => {
 			return undefined;
 		});
-		rs.byteVecPush(out, code(xor$0ucxb2n(o, _58)));
-		rs.byteVecPush(out, option_mapOr$0mkqwg8(u, 208, (_2: undefined): rs.u8 => {
+		const _57: rs.u8 | undefined | rs.None = xor$0ucxb2n(o, _58);
+		const _56: rs.u8 = code(_57);
+		rs.byteVecPush(out, _56);
+		const _60: rs.u8 = option_mapOr$0mkqwg8(u, 208, (_2: undefined): rs.u8 => {
 			return 209;
-		}));
-		rs.byteVecPush(out, code(tried(u, o)));
-		rs.byteVecPush(out, o === o ? 1 : 0);
+		});
+		rs.byteVecPush(out, _60);
+		const _63: rs.u8 | undefined | rs.None = tried(u, o);
+		const _62: rs.u8 = code(_63);
+		rs.byteVecPush(out, _62);
+		const _65: rs.u8 | undefined | rs.None = o;
+		const copied: rs.u8 | undefined | rs.None = _65;
+		const _68: rs.u8 = copied === o ? 1 : 0;
+		rs.byteVecPush(out, _68);
 		const slot: Slot.Slot = { held: o, flag: u };
 		const taken2: rs.u8 | undefined | rs.None = slot.held;
 		slot.held = rs.None;
@@ -113,17 +140,35 @@ export function made(data: rs.ByteSlice, out: rs.ByteVec): void {
 		const taken3: undefined | rs.None = slot.flag;
 		slot.flag = rs.None;
 		const flag: undefined | rs.None = taken3;
-		rs.byteVecPush(out, code(taken) ^ code(slot.held));
-		rs.byteVecPush(out, (flag !== rs.None ? 1 : 0) | (((slot.flag !== rs.None ? 1 : 0) << 1) & 0xff));
+		const _79: rs.u8 = code(taken);
+		const _81: rs.u8 | undefined | rs.None = slot.held;
+		const _78: rs.u8 = _79 ^ code(_81);
+		rs.byteVecPush(out, _78);
+		const _84: rs.u8 = flag !== rs.None ? 1 : 0;
+		const _83: rs.u8 = _84 | (((slot.flag !== rs.None ? 1 : 0) << 1) & 0xff);
+		rs.byteVecPush(out, _83);
 		const old: rs.u8 | undefined | rs.None = slot.held;
 		slot.held = b as rs.u8 | undefined | rs.None;
-		rs.byteVecPush(out, code(old) ^ code(slot.held));
-		rs.byteVecPush(out, code(rs.None));
+		const replaced: rs.u8 | undefined | rs.None = old;
+		const _99: rs.u8 = code(replaced);
+		const _101: rs.u8 | undefined | rs.None = slot.held;
+		const _98: rs.u8 = _99 ^ code(_101);
+		rs.byteVecPush(out, _98);
+		const default_: rs.u8 | undefined | rs.None = rs.None;
+		const _104: rs.u8 = code(default_);
+		rs.byteVecPush(out, _104);
 		const _106: rs.Ordering = rs.cmp(b, 128);
 		const tagged: Tagged.Tagged<undefined | rs.None> = new Tagged.Tagged(u, _106);
-		rs.byteVecPush(out, (tagged.value !== rs.None ? 1 : 0) | ((order(tagged.order) << 1) & 0xff));
-		const args3 = [(f: rs.Formatter) => rs.fmtOption(o, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug), rs.None), (f: rs.Formatter) => rs.fmtOption(u, f, rs.fmtUnit, rs.None)];
-		rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([args3[0], " ", args3[1]]).v));
+		const _111: rs.u8 = tagged.value !== rs.None ? 1 : 0;
+		const _116: rs.Ordering = tagged.order;
+		const _110: rs.u8 = _111 | ((order(_116) << 1) & 0xff);
+		rs.byteVecPush(out, _110);
+		const _129: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(o, f, (value: rs.u8 | undefined, f: rs.Formatter) => rs.fmtOption(value, f, rs.u8Debug), rs.None);
+		const args3 = [_129, (f: rs.Formatter) => rs.fmtOption(u, f, rs.fmtUnit, rs.None)];
+		const _123: rs.String = rs.fmtFormat([args3[0], " ", args3[1]]);
+		const _122: rs.String = _123;
+		const _120: rs.ByteSlice = rs.stringAsBytes(_122.v);
+		rs.byteVecExtendFromSlice(out, _120);
 	}
 }
 
@@ -147,46 +192,51 @@ export function order(o: rs.Ordering): rs.u8 {
  * Compared, ordered, and hashed: `None` orders before `Some(None)`, which orders before
  * each `Some(Some(_))`.
  */
-export function keys(dataData: Uint8Array, dataStart: number, dataLen: number, out: rs.ByteVec): void {
+export function keys(data: rs.ByteSlice, out: rs.ByteVec): void {
 	let _9!: rs.usize;
 	const hashed: rs.HashMap<[rs.u8, rs.u8 | undefined | rs.None], rs.u8> = rs.hashNew(rs.hashing(rs.hashTuple([rs.hash8, rs.hashOption(rs.hashOption(rs.hash8), rs.None)]), rs.eqTuple([rs.same, rs.same]))) as rs.HashMap<[rs.u8, rs.u8 | undefined | rs.None], rs.u8>;
 	const sorted: rs.BTreeMap<[rs.u8 | undefined | rs.None, rs.u8], rs.u8> = rs.btreeNew(rs.cmpTuple<[rs.u8 | undefined | rs.None, rs.u8], rs.Ordering>([rs.cmpOption(rs.cmpOption(rs.cmp), rs.None), rs.cmp])) as rs.BTreeMap<[rs.u8 | undefined | rs.None, rs.u8], rs.u8>;
 	let iterStart: rs.usize = 1;
-	const iterEnd: rs.usize = dataLen;
+	const iterEnd: rs.usize = data.length;
 	while ((_9 = iterStart++) < iterEnd) {
 		const i: rs.usize = _9;
 		const _18: rs.usize = rs.usizeSub(i, 1);
-		if (_18 >= dataLen) {
-			rs.panic("index out of bounds: the len is " + dataLen + " but the index is " + _18);
-		}
-		const _16: rs.u8 | undefined | rs.None = pick(dataData[dataStart + _18]);
-		if (i >= dataLen) {
-			rs.panic("index out of bounds: the len is " + dataLen + " but the index is " + i);
-		}
-		const _15: [rs.u8 | undefined | rs.None, rs.u8 | undefined | rs.None] = [_16, pick(dataData[dataStart + i])];
+		rs.idx(data, _18);
+		const _17: rs.u8 = data.data[data.start + _18];
+		const _16: rs.u8 | undefined | rs.None = pick(_17);
+		rs.idx(data, i);
+		const _23: rs.u8 = data.data[data.start + i];
+		const _15: [rs.u8 | undefined | rs.None, rs.u8 | undefined | rs.None] = [_16, pick(_23)];
 		const a: rs.u8 | undefined | rs.None = _16;
 		const b: rs.u8 | undefined | rs.None = _15[1];
-		rs.byteVecPush(out, (a === b ? 1 : 0) | (((a !== b ? 1 : 0) << 1) & 0xff) | (((rs.cmpOption(rs.cmpOption(rs.cmp), rs.None)(a, b) === -1 ? 1 : 0) << 2) & 0xff) | ((order(rs.cmpOption(rs.cmpOption(rs.cmp), rs.None)(a, b)) << 3) & 0xff));
-		const _57: rs.u8 = rs.ordMax(a, b, rs.cmpLt(rs.cmpOption(rs.cmpOption(rs.cmp), rs.None))) === b ? 1 : 0;
+		const _30: rs.u8 = a === b ? 1 : 0;
+		const _29: rs.u8 = _30 | (((a !== b ? 1 : 0) << 1) & 0xff);
+		const _28: rs.u8 = _29 | (((rs.cmpOption(rs.cmpOption(rs.cmp), rs.None)(a, b) === -1 ? 1 : 0) << 2) & 0xff);
+		const _50: rs.Ordering = rs.cmpOption(rs.cmpOption(rs.cmp), rs.None)(a, b);
+		const _27: rs.u8 = _28 | ((order(_50) << 3) & 0xff);
+		rs.byteVecPush(out, _27);
+		const _60: rs.u8 | undefined | rs.None = rs.ordMax(a, b, rs.cmpLt(rs.cmpOption(rs.cmpOption(rs.cmp), rs.None)));
+		const _57: rs.u8 = _60 === b ? 1 : 0;
 		const _65: rs.u64 = hashOf$Option_Option_u8(a);
 		const _67: rs.u64 = hashOf$Option_Option_u8(b);
-		rs.byteVecPush(out, _57 | ((((typeof _65 === "number" && typeof _67 === "number" ? _65 === _67 : rs.u64Eq(_65, _67)) ? 1 : 0) << 1) & 0xff));
-		if (i >= dataLen) {
-			rs.panic("index out of bounds: the len is " + dataLen + " but the index is " + i);
-		}
-		const _75: [rs.u8, rs.u8 | undefined | rs.None] = [rs.u8Rem(dataData[dataStart + i], 2), a];
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(rs.hashInsert(hashed, _75, i & 0xff), 204));
-		if (i >= dataLen) {
-			rs.panic("index out of bounds: the len is " + dataLen + " but the index is " + i);
-		}
-		const _86: [rs.u8 | undefined | rs.None, rs.u8] = [a, rs.u8Rem(dataData[dataStart + i], 2)];
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(rs.btreeInsert(sorted, _86, i & 0xff), 204));
+		const _56: rs.u8 = _57 | ((((typeof _65 === "number" && typeof _67 === "number" ? _65 === _67 : rs.u64Eq(_65, _67)) ? 1 : 0) << 1) & 0xff);
+		rs.byteVecPush(out, _56);
+		rs.idx(data, i);
+		const _75: [rs.u8, rs.u8 | undefined | rs.None] = [rs.u8Rem(data.data[data.start + i], 2), a];
+		const _73: rs.u8 | undefined = rs.hashInsert(hashed, _75, i & 0xff);
+		const _72: rs.u8 = option_unwrapOr$1fr498u(_73, 204);
+		rs.byteVecPush(out, _72);
+		rs.idx(data, i);
+		const _87: rs.u8 = rs.u8Rem(data.data[data.start + i], 2);
+		const _86: [rs.u8 | undefined | rs.None, rs.u8] = [a, _87];
+		const _84: rs.u8 | undefined = rs.btreeInsert(sorted, _86, i & 0xff);
+		const _83: rs.u8 = option_unwrapOr$1fr498u(_84, 204);
+		rs.byteVecPush(out, _83);
 		const _101: rs.usize = rs.usizeSub(i, 1);
-		if (_101 >= dataLen) {
-			rs.panic("index out of bounds: the len is " + dataLen + " but the index is " + _101);
-		}
-		const _98: [rs.u8, rs.u8 | undefined | rs.None] = [rs.u8Rem(dataData[dataStart + _101], 2), b];
-		rs.byteVecPush(out, rs.hashContains(hashed, _98) ? 1 : 0);
+		rs.idx(data, _101);
+		const _98: [rs.u8, rs.u8 | undefined | rs.None] = [rs.u8Rem(data.data[data.start + _101], 2), b];
+		const _94: rs.u8 = rs.hashContains(hashed, _98) ? 1 : 0;
+		rs.byteVecPush(out, _94);
 	}
 	const iter2: rs.Iter<[[rs.u8 | undefined | rs.None, rs.u8], rs.u8]> = rs.btreeIter(sorted);
 	while (true) {
@@ -194,69 +244,112 @@ export function keys(dataData: Uint8Array, dataStart: number, dataLen: number, o
 		if (_109 === rs.DONE) {
 			break;
 		}
-		rs.byteVecPush(out, code(_109[0][0]));
-		rs.byteVecPush(out, _109[0][1]);
-		rs.byteVecPush(out, _109[1]);
+		const _117: rs.u8 | undefined | rs.None = _109[0][0];
+		const _116: rs.u8 = code(_117);
+		rs.byteVecPush(out, _116);
+		const _119: rs.u8 = _109[0][1];
+		rs.byteVecPush(out, _119);
+		const _121: rs.u8 = _109[1];
+		rs.byteVecPush(out, _121);
 	}
 }
 
 export function halve(n: rs.u8): rs.u8 | undefined | rs.None {
-	return thenSome$0quywni(rs.u8Rem(n, 2) === 0, rs.u8Div(n, 2));
+	const _3: boolean = rs.u8Rem(n, 2) === 0;
+	const _6: rs.u8 = rs.u8Div(n, 2);
+	return thenSome$0quywni(_3, _6);
 }
 
 export function iters(data: rs.ByteSlice, out: rs.ByteVec): void {
-	const s = rs.byteSliceView(data);
-	let front = 0;
-	let back = s.length;
-	const f = (_2: rs.u8): rs.u8 | undefined => {
+	const _5: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _4: rs.Iter<rs.u8 | undefined> = rs.iterMap(_5, (_2: rs.u8): rs.u8 | undefined => {
 		const b: rs.u8 = _2;
-		return thenSome$0quywni(rs.u8Rem(b, 2) === 0, b);
-	};
-	const v: rs.Vec<rs.u8 | undefined> = rs.vecWithCapacity(back - front, 2);
-	while (!(front >= back)) {
-		const y: rs.u8 | undefined = f(s[front++]);
-		v.items.push(y);
-	}
-	const items: rs.Vec<rs.u8 | undefined> = v;
-	const at: rs.usize = option_mapOr$1d4bp7c(rs.byteSliceFirst(data), 0, (b2: rs.u8): rs.usize => {
-		return rs.usizeRem(b2 as rs.usize, 4);
+		const _42: boolean = rs.u8Rem(b, 2) === 0;
+		return thenSome$0quywni(_42, b);
 	});
-	rs.byteVecPush(out, code(rs.sliceGet(rs.sliceFrom(items.items), at, rs.None)));
-	rs.byteVecPush(out, code(rs.sliceFirst(rs.sliceFrom(items.items), rs.None)));
-	rs.byteVecPush(out, code(then$1uky7mt(at > 1, (): rs.u8 | undefined => {
-		return option_flatten$0ux6gqw(rs.sliceGet(rs.sliceFrom(items.items), at, rs.None));
-	})));
-	const it: rs.Iter<rs.u8 | undefined> = rs.iterSlice(items.items);
-	rs.byteVecPush(out, code(rs.iterToOption(it.next(), rs.None)));
-	rs.byteVecPush(out, code(rs.iterToOption(it.nextBack(), rs.None)));
-	rs.byteVecPush(out, code(rs.iterNthBack(it, 1, undefined, rs.None)));
-	const iter: rs.Iter<rs.u8 | undefined> = it;
+	const items: rs.Vec<rs.u8 | undefined> = rs.iterToVec(_4, undefined, 2, true);
+	const _7: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const at: rs.usize = option_mapOr$1d4bp7c(_7, 0, (b2: rs.u8): rs.usize => {
+		const _45: rs.u8 = b2;
+		return rs.usizeRem(_45 as rs.usize, 4);
+	});
+	const _12: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(items.items);
+	const _11: rs.u8 | undefined | rs.None = rs.sliceGet(_12, at, rs.None);
+	const _10: rs.u8 | undefined | rs.None = _11;
+	const _9: rs.u8 = code(_10);
+	rs.byteVecPush(out, _9);
+	const _18: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(items.items);
+	const _17: rs.u8 | undefined | rs.None = rs.sliceFirst(_18, rs.None);
+	const _16: rs.u8 | undefined | rs.None = _17;
+	const _15: rs.u8 = code(_16);
+	rs.byteVecPush(out, _15);
+	const _23: boolean = at > 1;
+	const _24: () => rs.u8 | undefined = (): rs.u8 | undefined => {
+		const _47: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(items.items);
+		const _58: rs.usize = at;
+		const _34: rs.u8 | undefined | rs.None = rs.sliceGet(_47, _58, rs.None);
+		const _25: rs.u8 | undefined | rs.None = _34;
+		return option_flatten$0ux6gqw(_25);
+	};
+	const _22: rs.u8 | undefined | rs.None = then$1uky7mt(_23, _24);
+	const _21: rs.u8 = code(_22);
+	rs.byteVecPush(out, _21);
+	const _29: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(items.items);
+	const _28: rs.Iter<rs.u8 | undefined> = rs.iterSlice(rs.sliceItems(_29));
+	const it: rs.Iter<rs.u8 | undefined> = _28;
+	const _33: rs.u8 | undefined | rs.None = rs.iterToOption(it.next(), rs.None);
+	const _32: rs.u8 = code(_33);
+	rs.byteVecPush(out, _32);
+	const _37: rs.u8 | undefined | rs.None = rs.iterToOption(it.nextBack(), rs.None);
+	const _36: rs.u8 = code(_37);
+	rs.byteVecPush(out, _36);
+	const _41: rs.u8 | undefined | rs.None = rs.iterNthBack(it, 1, undefined, rs.None);
+	const _40: rs.u8 = code(_41);
+	rs.byteVecPush(out, _40);
+	const _44: rs.Iter<rs.u8 | undefined> = it;
+	const iter: rs.Iter<rs.u8 | undefined> = _44;
 	while (true) {
 		const _46: rs.u8 | undefined | rs.Done = iter.next();
 		if (_46 === rs.DONE) {
 			break;
 		}
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(_46, 225));
+		const item: rs.u8 | undefined = _46;
+		const _51: rs.u8 = option_unwrapOr$1fr498u(item, 225);
+		rs.byteVecPush(out, _51);
 	}
 	const own: Halves.Halves = { _0: rs.u8Rem(data.length & 0xff, 8) };
-	rs.byteVecPush(out, code(rs.iterToOption(Halves.next$iter_Iterator(own), rs.None)));
-	const iter2: Halves.Halves = own;
+	const first: rs.u8 | undefined | rs.None = rs.iterToOption(Halves.next$iter_Iterator(own), rs.None);
+	const _60: rs.u8 = code(first);
+	rs.byteVecPush(out, _60);
+	const _62: Halves.Halves = own;
+	const iter2: Halves.Halves = _62;
 	while (true) {
 		const _64: rs.u8 | undefined | rs.Done = Halves.next$iter_Iterator(iter2);
 		if (_64 === rs.DONE) {
 			break;
 		}
-		rs.byteVecPush(out, option_mapOr$0vxw5sq(_64, 225, (x2: rs.u8): rs.u8 => {
-			return x2;
-		}));
-	}
-	for (const _72 of rs.byteSliceView(data)) {
-		const o: rs.u8 | undefined | rs.None = pick(_72);
-		rs.byteVecPush(out, rs.iterCount(rs.iterOption(o, undefined, rs.None)) & 0xff);
-		rs.iterForEach(rs.iterOption(o, undefined, rs.None), (x3: rs.u8 | undefined): undefined => {
-			rs.byteVecPush(out, option_unwrapOr$1fr498u(x3, 225));
+		const item2: rs.u8 | undefined = _64;
+		const _69: rs.u8 = option_mapOr$0844e4z(item2, 225, (x: rs.u8): rs.u8 => {
+			return x;
 		});
-		rs.iterForEach(rs.iterOption(unit(_72), undefined, rs.None), (_: undefined): undefined => {
+		rs.byteVecPush(out, _69);
+	}
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const _72 of iterS) {
+		const _77: rs.u8 = _72;
+		const o: rs.u8 | undefined | rs.None = pick(_77);
+		const _81: rs.Iter<rs.u8 | undefined> = rs.iterOption(o, undefined, rs.None);
+		const _79: rs.u8 = rs.iterCount(_81) & 0xff;
+		rs.byteVecPush(out, _79);
+		const _84: rs.Iter<rs.u8 | undefined> = rs.iterOption(o, undefined, rs.None);
+		rs.iterForEach(_84, (x2: rs.u8 | undefined): undefined => {
+			const _35: rs.u8 = option_unwrapOr$1fr498u(x2, 225);
+			rs.byteVecPush(out, _35);
+		});
+		const _89: rs.u8 = _72;
+		const _88: undefined | rs.None = unit(_89);
+		const _87: rs.Iter<undefined> = rs.iterOption(_88, undefined, rs.None);
+		rs.iterForEach(_87, (_: undefined): undefined => {
 			rs.byteVecPush(out, 209);
 		});
 	}
@@ -267,112 +360,194 @@ export function iters(data: rs.ByteSlice, out: rs.ByteVec): void {
  * for an odd byte: its `None` apart from its `Some(None)`.
  */
 export function consumers(data: rs.ByteSlice, out: rs.ByteVec): void {
-	const s = rs.byteSliceView(data);
-	let front = 0;
-	let back = s.length;
-	const f = (_2: rs.u8): rs.u8 | undefined => {
+	const tested: rs.Place<rs.u8> = { v: undefined as never };
+	const _5: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _4: rs.Iter<rs.u8 | undefined> = rs.iterMap(_5, (_2: rs.u8): rs.u8 | undefined => {
 		const b: rs.u8 = _2;
-		return thenSome$0quywni(rs.u8Rem(b, 2) === 0, b);
-	};
-	const v: rs.Vec<rs.u8 | undefined> = rs.vecWithCapacity(back - front, 2);
-	while (!(front >= back)) {
-		const y: rs.u8 | undefined = f(s[front++]);
-		v.items.push(y);
-	}
-	const items: rs.Vec<rs.u8 | undefined> = v;
-	const n: rs.usize = option_mapOr$1d4bp7c(rs.byteSliceFirst(data), 0, (b2: rs.u8): rs.usize => {
-		return rs.usizeRem(b2 as rs.usize, 8);
+		const _42: boolean = rs.u8Rem(b, 2) === 0;
+		return thenSome$0quywni(_42, b);
+	});
+	const items: rs.Vec<rs.u8 | undefined> = rs.iterToVec(_4, undefined, 2, true);
+	const _7: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const n: rs.usize = option_mapOr$1d4bp7c(_7, 0, (b2: rs.u8): rs.usize => {
+		const _44: rs.u8 = b2;
+		return rs.usizeRem(_44 as rs.usize, 8);
 	});
 	const it: () => rs.Iter<rs.u8 | undefined> = (): rs.Iter<rs.u8 | undefined> => {
-		return rs.iterSlice(items.items);
+		const _32: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(items.items);
+		const _24: rs.Iter<rs.u8 | undefined> = rs.iterSlice(rs.sliceItems(_32));
+		return _24;
 	};
-	rs.byteVecPush(out, code(rs.iterNth(it(), n, undefined, rs.None)));
-	rs.byteVecPush(out, code(rs.iterLast(it(), rs.None)));
-	rs.byteVecPush(out, code(rs.iterNth(rs.iterRev(it()), n, undefined, rs.None)));
-	let tested: rs.u8 = 0;
-	rs.byteVecPush(out, code(rs.iterFind(it(), (o: rs.u8 | undefined): boolean => {
-		tested = rs.u8Add(tested, 1);
-		return isNoneOr$0xn3i4j(o, (b3: rs.u8): boolean => {
+	const _14: rs.Iter<rs.u8 | undefined> = it();
+	const _12: rs.u8 | undefined | rs.None = rs.iterNth(_14, n, undefined, rs.None);
+	const _11: rs.u8 = code(_12);
+	rs.byteVecPush(out, _11);
+	const _19: rs.Iter<rs.u8 | undefined> = it();
+	const _18: rs.u8 | undefined | rs.None = rs.iterLast(_19, rs.None);
+	const _17: rs.u8 = code(_18);
+	rs.byteVecPush(out, _17);
+	const _26: rs.Iter<rs.u8 | undefined> = it();
+	const _25: rs.Iter<rs.u8 | undefined> = rs.iterRev(_26);
+	const _23: rs.u8 | undefined | rs.None = rs.iterNth(_25, n, undefined, rs.None);
+	const _22: rs.u8 = code(_23);
+	rs.byteVecPush(out, _22);
+	tested.v = 0;
+	const _33: rs.Iter<rs.u8 | undefined> = it();
+	const _35: (a0: rs.u8 | undefined) => boolean = (o: rs.u8 | undefined): boolean => {
+		tested.v = rs.u8Add(tested.v, 1);
+		const _45: rs.u8 | undefined = o;
+		return isNoneOr$1f3jqv0(_45, (b3: rs.u8): boolean => {
 			return b3 > 128;
 		});
-	}, undefined, rs.None)));
-	rs.byteVecPush(out, tested);
-	rs.byteVecPush(out, code(rs.iterRfind(it(), (a0: rs.u8 | undefined): boolean => {
+	};
+	const _31: rs.u8 | undefined | rs.None = rs.iterFind(_33, _35, undefined, rs.None);
+	const _30: rs.u8 = code(_31);
+	rs.byteVecPush(out, _30);
+	const _38: rs.u8 = tested.v;
+	rs.byteVecPush(out, _38);
+	const _43: rs.Iter<rs.u8 | undefined> = it();
+	const _41: rs.u8 | undefined | rs.None = rs.iterRfind(_43, (a0: rs.u8 | undefined): boolean => {
 		return a0 === undefined;
-	}, undefined, rs.None)));
-	rs.byteVecPush(out, code(rs.iterMax(it(), rs.cmpLt(rs.cmpOption(rs.cmp)), undefined, undefined, rs.None)));
-	rs.byteVecPush(out, code(rs.iterMin(it(), rs.cmpLt(rs.cmpOption(rs.cmp)), undefined, undefined, rs.None)));
-	rs.byteVecPush(out, code(rs.iterMaxByKey(it(), (o2: rs.u8 | undefined): rs.u8 | undefined => {
-		return option_map$1yjmt5m(o2, (b4: rs.u8): rs.u8 => {
+	}, undefined, rs.None);
+	const _40: rs.u8 = code(_41);
+	rs.byteVecPush(out, _40);
+	const _48: rs.Iter<rs.u8 | undefined> = it();
+	const _47: rs.u8 | undefined | rs.None = rs.iterMax(_48, rs.cmpLt(rs.cmpOption(rs.cmp)), undefined, undefined, rs.None);
+	const _46: rs.u8 = code(_47);
+	rs.byteVecPush(out, _46);
+	const _53: rs.Iter<rs.u8 | undefined> = it();
+	const _52: rs.u8 | undefined | rs.None = rs.iterMin(_53, rs.cmpLt(rs.cmpOption(rs.cmp)), undefined, undefined, rs.None);
+	const _51: rs.u8 = code(_52);
+	rs.byteVecPush(out, _51);
+	const _58: rs.Iter<rs.u8 | undefined> = it();
+	const _57: rs.u8 | undefined | rs.None = rs.iterMaxByKey(_58, (o2: rs.u8 | undefined): rs.u8 | undefined => {
+		const _36: rs.u8 | undefined = o2;
+		return option_map$0qov5v6(_36, (b4: rs.u8): rs.u8 => {
 			return rs.u8Rem(b4, 4);
 		});
-	}, rs.cmpLt(rs.cmpOption(rs.cmp)), undefined, undefined, undefined, undefined, rs.None)));
-	rs.byteVecPush(out, code(rs.iterMinByKey(it(), (o3: rs.u8 | undefined): rs.u8 | undefined => {
-		return option_map$1yjmt5m(o3, (b5: rs.u8): rs.u8 => {
+	}, rs.cmpLt(rs.cmpOption(rs.cmp)), undefined, undefined, undefined, undefined, rs.None);
+	const _56: rs.u8 = code(_57);
+	rs.byteVecPush(out, _56);
+	const _63: rs.Iter<rs.u8 | undefined> = it();
+	const _62: rs.u8 | undefined | rs.None = rs.iterMinByKey(_63, (o3: rs.u8 | undefined): rs.u8 | undefined => {
+		const _39: rs.u8 | undefined = o3;
+		return option_map$0qov5v6(_39, (b5: rs.u8): rs.u8 => {
 			return rs.u8Rem(b5, 4);
 		});
-	}, rs.cmpLt(rs.cmpOption(rs.cmp)), undefined, undefined, undefined, undefined, rs.None)));
-	rs.byteVecPush(out, code(rs.iterMaxByKey(it(), (o4: rs.u8 | undefined): rs.u8 | undefined | rs.None => {
-		return option_map$1yv0md6(o4, (b6: rs.u8): rs.u8 | undefined => {
-			return thenSome$0quywni(rs.u8Rem(b6, 4) !== 0, rs.u8Rem(b6, 3));
+	}, rs.cmpLt(rs.cmpOption(rs.cmp)), undefined, undefined, undefined, undefined, rs.None);
+	const _61: rs.u8 = code(_62);
+	rs.byteVecPush(out, _61);
+	const _68: rs.Iter<rs.u8 | undefined> = it();
+	const _67: rs.u8 | undefined | rs.None = rs.iterMaxByKey(_68, (o4: rs.u8 | undefined): rs.u8 | undefined | rs.None => {
+		const _311: rs.u8 | undefined = o4;
+		return option_map$02uo0os(_311, (b6: rs.u8): rs.u8 | undefined => {
+			const _312: boolean = rs.u8Rem(b6, 4) !== 0;
+			const _64: rs.u8 = rs.u8Rem(b6, 3);
+			return thenSome$0quywni(_312, _64);
 		});
-	}, rs.cmpLt(rs.cmpOption(rs.cmpOption(rs.cmp), rs.None)), undefined, undefined, undefined, undefined, rs.None)));
-	rs.byteVecPush(out, code(rs.iterMinByKey(it(), (o5: rs.u8 | undefined): rs.u8 | undefined | rs.None => {
-		return option_map$1yv0md6(o5, (b7: rs.u8): rs.u8 | undefined => {
-			return thenSome$0quywni(rs.u8Rem(b7, 4) !== 0, rs.u8Rem(b7, 3));
+	}, rs.cmpLt(rs.cmpOption(rs.cmpOption(rs.cmp), rs.None)), undefined, undefined, undefined, undefined, rs.None);
+	const _66: rs.u8 = code(_67);
+	rs.byteVecPush(out, _66);
+	const _73: rs.Iter<rs.u8 | undefined> = it();
+	const _72: rs.u8 | undefined | rs.None = rs.iterMinByKey(_73, (o5: rs.u8 | undefined): rs.u8 | undefined | rs.None => {
+		const _313: rs.u8 | undefined = o5;
+		return option_map$02uo0os(_313, (b7: rs.u8): rs.u8 | undefined => {
+			const _314: boolean = rs.u8Rem(b7, 4) !== 0;
+			const _65: rs.u8 = rs.u8Rem(b7, 3);
+			return thenSome$0quywni(_314, _65);
 		});
-	}, rs.cmpLt(rs.cmpOption(rs.cmpOption(rs.cmp), rs.None)), undefined, undefined, undefined, undefined, rs.None)));
-	const s2 = items.items;
-	let front2 = 0;
-	let back2 = s2.length;
-	let found: rs.u8 | undefined | rs.Done = rs.DONE;
-	while (!(front2 >= back2)) {
-		const x2 = s2[front2++];
-		if (x2 === undefined) {
-			found = x2;
-			break;
-		}
-	}
-	rs.byteVecPush(out, code(rs.iterToOption(found, rs.None)));
-	rs.byteVecPush(out, code(rs.iterMax(rs.iterSlice(items.items), rs.cmpLt(rs.cmpOption(rs.cmp)), undefined, undefined, rs.None)));
+	}, rs.cmpLt(rs.cmpOption(rs.cmpOption(rs.cmp), rs.None)), undefined, undefined, undefined, undefined, rs.None);
+	const _71: rs.u8 = code(_72);
+	rs.byteVecPush(out, _71);
+	const _81: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(items.items);
+	const _80: rs.Iter<rs.u8 | undefined> = rs.iterSlice(rs.sliceItems(_81));
+	const _78: rs.u8 | undefined | rs.None = rs.iterFind(_80, (o6: rs.u8 | undefined): boolean => {
+		const _315: rs.u8 | undefined = o6;
+		return _315 === undefined;
+	}, undefined, rs.None);
+	const _77: rs.u8 | undefined | rs.None = _78;
+	const _76: rs.u8 = code(_77);
+	rs.byteVecPush(out, _76);
+	const _88: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(items.items);
+	const _87: rs.Iter<rs.u8 | undefined> = rs.iterSlice(rs.sliceItems(_88));
+	const _86: rs.u8 | undefined | rs.None = rs.iterMax(_87, rs.cmpLt(rs.cmpOption(rs.cmp)), undefined, undefined, rs.None);
+	const _85: rs.u8 | undefined | rs.None = _86;
+	const _84: rs.u8 = code(_85);
+	rs.byteVecPush(out, _84);
 	const rest: rs.Iter<rs.u8 | undefined> = it();
-	rs.byteVecPush(out, code(rs.iterNth(rest, n, undefined, rs.None)));
-	rs.byteVecPush(out, code(rs.iterToOption(rest.next(), rs.None)));
-	const peeked: rs.Peekable<rs.u8 | undefined> = rs.iterPeekable(it());
-	rs.byteVecPush(out, code(rs.peekablePeek(peeked, rs.None)));
-	rs.byteVecPush(out, code(rs.peekableNextIf(peeked, (a02: rs.u8 | undefined): boolean => {
+	const _94: rs.u8 | undefined | rs.None = rs.iterNth(rest, n, undefined, rs.None);
+	const _93: rs.u8 = code(_94);
+	rs.byteVecPush(out, _93);
+	const _98: rs.u8 | undefined | rs.None = rs.iterToOption(rest.next(), rs.None);
+	const _97: rs.u8 = code(_98);
+	rs.byteVecPush(out, _97);
+	const _101: rs.Iter<rs.u8 | undefined> = it();
+	const peeked: rs.Peekable<rs.u8 | undefined> = rs.iterPeekable(_101);
+	const _106: rs.u8 | undefined | rs.None = rs.peekablePeek(peeked, rs.None);
+	const _105: rs.u8 | undefined | rs.None = _106;
+	const _104: rs.u8 = code(_105);
+	rs.byteVecPush(out, _104);
+	const _110: rs.u8 | undefined | rs.None = rs.peekableNextIf(peeked, (a02: rs.u8 | undefined): boolean => {
 		return a02 === undefined;
-	}, rs.None)));
-	rs.byteVecPush(out, code(rs.iterToOption(peeked.next(), rs.None)));
-	rs.byteVecPush(out, code(rs.iterMaxBy(it(), (a: rs.u8 | undefined, b8: rs.u8 | undefined): rs.Ordering => {
-		const _511: rs.u8 | undefined = option_map$1yjmt5m(a, (b9: rs.u8): rs.u8 => {
+	}, rs.None);
+	const _109: rs.u8 = code(_110);
+	rs.byteVecPush(out, _109);
+	const _114: rs.u8 | undefined | rs.None = rs.iterToOption(peeked.next(), rs.None);
+	const _113: rs.u8 = code(_114);
+	rs.byteVecPush(out, _113);
+	const _119: rs.Iter<rs.u8 | undefined> = it();
+	const _118: rs.u8 | undefined | rs.None = rs.iterMaxBy(_119, (a: rs.u8 | undefined, b8: rs.u8 | undefined): rs.Ordering => {
+		const _69: rs.u8 | undefined = a;
+		const _511: rs.u8 | undefined = option_map$0qov5v6(_69, (b9: rs.u8): rs.u8 => {
 			return rs.u8Rem(b9, 4);
 		});
-		const _8: rs.u8 | undefined = option_map$1yjmt5m(b8, (b10: rs.u8): rs.u8 => {
+		const _9: rs.u8 | undefined = b8;
+		const _8: rs.u8 | undefined = option_map$0qov5v6(_9, (b10: rs.u8): rs.u8 => {
 			return rs.u8Rem(b10, 4);
 		});
 		return rs.cmpOption(rs.cmp)(_511, _8);
-	}, undefined, undefined, undefined, rs.None)));
-	rs.byteVecPush(out, code(rs.iterMinBy(it(), (a03: rs.u8 | undefined, a1: rs.u8 | undefined): rs.Ordering => {
+	}, undefined, undefined, undefined, rs.None);
+	const _117: rs.u8 = code(_118);
+	rs.byteVecPush(out, _117);
+	const _124: rs.Iter<rs.u8 | undefined> = it();
+	const _123: rs.u8 | undefined | rs.None = rs.iterMinBy(_124, (a03: rs.u8 | undefined, a1: rs.u8 | undefined): rs.Ordering => {
 		return rs.cmpOption(rs.cmp)(a03, a1);
-	}, undefined, undefined, undefined, rs.None)));
-	rs.byteVecPush(out, code(rs.iterMaxBy(it(), (_27: rs.u8 | undefined, _318: rs.u8 | undefined): rs.Ordering => {
+	}, undefined, undefined, undefined, rs.None);
+	const _122: rs.u8 = code(_123);
+	rs.byteVecPush(out, _122);
+	const _129: rs.Iter<rs.u8 | undefined> = it();
+	const _128: rs.u8 | undefined | rs.None = rs.iterMaxBy(_129, (_27: rs.u8 | undefined, _318: rs.u8 | undefined): rs.Ordering => {
 		return 0;
-	}, undefined, undefined, undefined, rs.None)));
-	rs.byteVecPush(out, code(rs.iterReduce(it(), (a2: rs.u8 | undefined, b11: rs.u8 | undefined): rs.u8 | undefined => {
+	}, undefined, undefined, undefined, rs.None);
+	const _127: rs.u8 = code(_128);
+	rs.byteVecPush(out, _127);
+	const _134: rs.Iter<rs.u8 | undefined> = it();
+	const _133: rs.u8 | undefined | rs.None = rs.iterReduce(_134, (a2: rs.u8 | undefined, b11: rs.u8 | undefined): rs.u8 | undefined => {
 		return xor$0x5qjg4(a2, b11);
-	}, undefined, undefined, rs.None)));
-	const written: rs.Peekable<rs.u8 | undefined> = rs.iterPeekable(it());
+	}, undefined, undefined, rs.None);
+	const _132: rs.u8 = code(_133);
+	rs.byteVecPush(out, _132);
+	const _137: rs.Iter<rs.u8 | undefined> = it();
+	const written: rs.Peekable<rs.u8 | undefined> = rs.iterPeekable(_137);
 	const _139: rs.Place<rs.u8 | undefined> | undefined = rs.peekablePeekMut(written, true);
 	if (_139 !== undefined) {
-		_139.v = option_mapOr$19a4gco(_139.v, 66, (_28: rs.u8): rs.u8 | undefined => {
+		const _144: rs.u8 | undefined = _139.v;
+		_139.v = option_mapOr$0gad1qm(_144, 66, (_28: rs.u8): rs.u8 | undefined => {
 			return undefined;
 		});
 	}
-	rs.byteVecPush(out, code(rs.iterToOption(written.next(), rs.None)));
-	rs.byteVecPush(out, code(rs.peekableNextIfEq(written, undefined, rs.same, rs.None)));
-	rs.byteVecPush(out, code(rs.peekableNextIfEq(written, n & 0xff, rs.same, rs.None)));
-	rs.byteVecPush(out, code(rs.iterToOption(written.next(), rs.None)));
+	const _148: rs.u8 | undefined | rs.None = rs.iterToOption(written.next(), rs.None);
+	const _147: rs.u8 = code(_148);
+	rs.byteVecPush(out, _147);
+	const _152: rs.u8 | undefined | rs.None = rs.peekableNextIfEq(written, undefined, rs.same, rs.None);
+	const _151: rs.u8 = code(_152);
+	rs.byteVecPush(out, _151);
+	const _157: rs.u8 | undefined | rs.None = rs.peekableNextIfEq(written, n & 0xff, rs.same, rs.None);
+	const _156: rs.u8 = code(_157);
+	rs.byteVecPush(out, _156);
+	const _164: rs.u8 | undefined | rs.None = rs.iterToOption(written.next(), rs.None);
+	const _163: rs.u8 = code(_164);
+	rs.byteVecPush(out, _163);
 }
 
 /**
@@ -381,125 +556,213 @@ export function consumers(data: rs.ByteSlice, out: rs.ByteVec): void {
  * of the closure's calls.
  */
 export function closures(data: rs.ByteSlice, out: rs.ByteVec): void {
-	let called: rs.u8 = 0;
+	const called: rs.Place<rs.u8> = { v: undefined as never };
+	const left: rs.Place<rs.usize> = { v: undefined as never };
+	const steps: rs.Place<rs.u8> = { v: undefined as never };
+	called.v = 0;
 	const _6: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-	const _8: rs.Place<rs.u8> = rs.place(() => called, (value) => called = value);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(rs.iterFindMap(_6, (_2: rs.u8): rs.u8 | undefined | rs.None => {
+	const _8: rs.Place<rs.u8> = called;
+	const _7: (a0: rs.u8) => rs.u8 | undefined | rs.None = (_2: rs.u8): rs.u8 | undefined | rs.None => {
 		const b2: rs.u8 = _2;
 		_8.v = rs.u8Add(_8.v, 1);
 		return pick(b2);
-	}, rs.None)), called)), undefined, true);
-	rs.byteVecPush(out, option_mapOr$0mkqwg8(rs.iterFindMap(rs.iterSlice(rs.byteSliceView(data)), (_23: rs.u8): undefined | rs.None => {
-		return unit(_23 ^ 1);
-	}, rs.None), 208, (_: undefined): rs.u8 => {
+	};
+	const found: rs.u8 | undefined | rs.None = rs.iterFindMap(_6, _7, rs.None);
+	const _10: Uint8Array = Uint8Array.of(code(found), called.v);
+	rs.iterExtendBytes(out, rs.iterSlice(_10), undefined, true);
+	const _17: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _15: undefined | rs.None = rs.iterFindMap(_17, (_23: rs.u8): undefined | rs.None => {
+		const _42: rs.u8 = _23 ^ 1;
+		return unit(_42);
+	}, rs.None);
+	const _14: rs.u8 = option_mapOr$0mkqwg8(_15, 208, (_: undefined): rs.u8 => {
 		return 209;
-	}));
-	called = 0;
+	});
+	rs.byteVecPush(out, _14);
+	called.v = 0;
 	const _20: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-	const _22: rs.Place<rs.u8> = rs.place(() => called, (value2) => called = value2);
-	rs.iterExtendBytes(out, rs.iterMap(rs.iterSlice(rs.iterToVec(rs.iterFilterMap(_20, (_27: rs.u8): rs.u8 | undefined | rs.None => {
+	const _22: rs.Place<rs.u8> = called;
+	const _21: (a0: rs.u8) => rs.u8 | undefined | rs.None = (_27: rs.u8): rs.u8 | undefined | rs.None => {
 		const b4: rs.u8 = _27;
 		_22.v = rs.u8Add(_22.v, 1);
 		return pick(b4);
-	}, rs.None), "next", 2).items), (_28: rs.u8 | undefined): rs.u8 => {
-		return code(_28);
-	}), undefined, true);
-	rs.byteVecPush(out, called);
-	rs.iterExtendBytes(out, rs.iterMap(rs.iterSlice(rs.iterToVec(rs.iterRev(rs.iterFilterMap(rs.iterSlice(rs.byteSliceView(data)), (_210: rs.u8): rs.u8 | undefined | rs.None => {
-		return pick(_210);
-	}, rs.None)), "next", 2).items), (_211: rs.u8 | undefined): rs.u8 => {
-		return code(_211);
-	}), undefined, true);
-	rs.byteVecPush(out, rs.iterFold(rs.iterFilterMap(rs.iterSlice(rs.byteSliceView(data)), (_212: rs.u8): rs.u8 | undefined | rs.None => {
-		return pick(_212);
-	}, rs.None), 0, (n: rs.u8, o3: rs.u8 | undefined): rs.u8 => {
-		return rs.u8WrappingAdd(rs.u8WrappingMul(n, 3), code(o3));
-	}));
-	rs.byteVecPush(out, rs.iterCount(rs.iterFilterMap(rs.iterSlice(rs.byteSliceView(data)), (_213: rs.u8): undefined | rs.None => {
-		return unit(_213);
-	}, rs.None)) & 0xff);
-	called = 0;
+	};
+	const _19: rs.Iter<rs.u8 | undefined> = rs.iterFilterMap(_20, _21, rs.None);
+	const kept: rs.Vec<rs.u8 | undefined> = rs.iterToVec(_19, "next", 2);
+	const _26: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(kept.items);
+	const _25: rs.Iter<rs.u8 | undefined> = rs.iterSlice(rs.sliceItems(_26));
+	const _24: rs.Iter<rs.u8> = rs.iterMap(_25, (_28: rs.u8 | undefined): rs.u8 => {
+		const _48: rs.u8 | undefined | rs.None = _28;
+		return code(_48);
+	});
+	rs.iterExtendBytes(out, _24, undefined, true);
+	const _29: rs.u8 = called.v;
+	rs.byteVecPush(out, _29);
+	const _33: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _32: rs.Iter<rs.u8 | undefined> = rs.iterFilterMap(_33, (_210: rs.u8): rs.u8 | undefined | rs.None => {
+		const b5: rs.u8 = _210;
+		return pick(b5);
+	}, rs.None);
+	const _31: rs.Iter<rs.u8 | undefined> = rs.iterRev(_32);
+	const back: rs.Vec<rs.u8 | undefined> = rs.iterToVec(_31, "next", 2);
+	const _37: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(back.items);
+	const _36: rs.Iter<rs.u8 | undefined> = rs.iterSlice(rs.sliceItems(_37));
+	const _35: rs.Iter<rs.u8> = rs.iterMap(_36, (_211: rs.u8 | undefined): rs.u8 => {
+		const _410: rs.u8 | undefined | rs.None = _211;
+		return code(_410);
+	});
+	rs.iterExtendBytes(out, _35, undefined, true);
+	const _41: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _40: rs.Iter<rs.u8 | undefined> = rs.iterFilterMap(_41, (_212: rs.u8): rs.u8 | undefined | rs.None => {
+		const b6: rs.u8 = _212;
+		return pick(b6);
+	}, rs.None);
+	const folded: rs.u8 = rs.iterFold(_40, 0, (n: rs.u8, o3: rs.u8 | undefined): rs.u8 => {
+		const _411: rs.u8 = rs.u8WrappingMul(n, 3);
+		const _5: rs.u8 = code(o3);
+		return rs.u8WrappingAdd(_411, _5);
+	});
+	rs.byteVecPush(out, folded);
+	const _47: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _46: rs.Iter<undefined> = rs.iterFilterMap(_47, (_213: rs.u8): undefined | rs.None => {
+		const b7: rs.u8 = _213;
+		return unit(b7);
+	}, rs.None);
+	const _44: rs.u8 = rs.iterCount(_46) & 0xff;
+	rs.byteVecPush(out, _44);
+	called.v = 0;
 	const _50: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-	const _52: rs.Place<rs.u8> = rs.place(() => called, (value3) => called = value3);
-	const whiles: rs.Vec<rs.u8 | undefined> = rs.iterToVec(rs.iterMapWhile(_50, (_214: rs.u8): rs.u8 | undefined | rs.None => {
+	const _52: rs.Place<rs.u8> = called;
+	const _51: (a0: rs.u8) => rs.u8 | undefined | rs.None = (_214: rs.u8): rs.u8 | undefined | rs.None => {
 		const b8: rs.u8 = _214;
 		_52.v = rs.u8Add(_52.v, 1);
 		return pick(b8);
-	}, rs.None), "next", 2);
-	rs.iterExtendBytes(out, rs.iterMap(rs.iterSlice(whiles.items), (_215: rs.u8 | undefined): rs.u8 => {
-		return code(_215);
-	}), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(whiles.items.length & 0xff, called)), undefined, true);
-	rs.byteVecPush(out, rs.iterCount(rs.iterMapWhile(rs.iterSlice(rs.byteSliceView(data)), (_216: rs.u8): undefined | rs.None => {
-		return unit(_216);
-	}, rs.None)) & 0xff);
-	const rest: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-	called = 0;
-	const _72: rs.Place<rs.u8> = rs.place(() => called, (value4) => called = value4);
-	const made: rs.Iter<rs.u8 | undefined> = rs.iterFromFn((): rs.u8 | undefined | rs.None => {
-		_72.v = rs.u8Add(_72.v, 1);
-		const _414: rs.u8 | rs.Done = rest.next();
-		if (_414 !== rs.DONE) {
-			return pick(_414);
-		}
-		return rs.None;
+	};
+	const _49: rs.Iter<rs.u8 | undefined> = rs.iterMapWhile(_50, _51, rs.None);
+	const whiles: rs.Vec<rs.u8 | undefined> = rs.iterToVec(_49, "next", 2);
+	const _56: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(whiles.items);
+	const _55: rs.Iter<rs.u8 | undefined> = rs.iterSlice(rs.sliceItems(_56));
+	const _54: rs.Iter<rs.u8> = rs.iterMap(_55, (_215: rs.u8 | undefined): rs.u8 => {
+		const _413: rs.u8 | undefined | rs.None = _215;
+		return code(_413);
+	});
+	rs.iterExtendBytes(out, _54, undefined, true);
+	const _59: Uint8Array = Uint8Array.of(whiles.items.length & 0xff, called.v);
+	rs.iterExtendBytes(out, rs.iterSlice(_59), undefined, true);
+	const _68: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _67: rs.Iter<undefined> = rs.iterMapWhile(_68, (_216: rs.u8): undefined | rs.None => {
+		const b9: rs.u8 = _216;
+		return unit(b9);
 	}, rs.None);
-	const first: rs.Vec<rs.u8 | undefined> = rs.iterToVec(rs.iterBorrow(made), "next", 2);
+	const _65: rs.u8 = rs.iterCount(_67) & 0xff;
+	rs.byteVecPush(out, _65);
+	const rest: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	called.v = 0;
+	const _72: rs.Place<rs.u8> = called;
+	const _71: () => rs.u8 | undefined | rs.None = (): rs.u8 | undefined | rs.None => {
+		_72.v = rs.u8Add(_72.v, 1);
+		const _53: rs.u8 | rs.Done = rest.next();
+		const _414: rs.u8 | rs.Done = _53;
+		if (_414 !== rs.DONE) {
+			const _3: rs.u8 = _414;
+			return pick(_3);
+		}
+		return rs.None;
+	};
+	const made: rs.Iter<rs.u8 | undefined> = rs.iterFromFn(_71, rs.None);
+	const _75: rs.Iter<rs.u8 | undefined> = made;
+	const first: rs.Vec<rs.u8 | undefined> = rs.iterToVec(rs.iterBorrow(_75), "next", 2);
 	const after: rs.u8 | undefined | rs.None = rs.iterToOption(made.next(), rs.None);
-	rs.iterExtendBytes(out, rs.iterMap(rs.iterSlice(first.items), (_218: rs.u8 | undefined): rs.u8 => {
-		return code(_218);
-	}), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(first.items.length & 0xff, code(after), called)), undefined, true);
-	let left: rs.usize = data.length;
-	rs.byteVecPush(out, rs.iterCount(rs.iterFromFn((): undefined | rs.None => {
-		const _219: rs.usize | undefined = rs.usizeCheckedSub(left, 1);
+	const _82: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(first.items);
+	const _81: rs.Iter<rs.u8 | undefined> = rs.iterSlice(rs.sliceItems(_82));
+	const _80: rs.Iter<rs.u8> = rs.iterMap(_81, (_218: rs.u8 | undefined): rs.u8 => {
+		const _415: rs.u8 | undefined | rs.None = _218;
+		return code(_415);
+	});
+	rs.iterExtendBytes(out, _80, undefined, true);
+	const _86: rs.u8 = first.items.length & 0xff;
+	const _85: Uint8Array = Uint8Array.of(_86, code(after), called.v);
+	rs.iterExtendBytes(out, rs.iterSlice(_85), undefined, true);
+	left.v = data.length;
+	const _96: () => undefined | rs.None = (): undefined | rs.None => {
+		const _416: rs.usize = left.v;
+		const _34: rs.usize | undefined = rs.usizeCheckedSub(_416, 1);
+		const _219: rs.usize | undefined = _34;
 		if (_219 !== undefined) {
-			left = _219;
-			return unit(left & 0xff);
+			left.v = _219;
+			const _73: rs.u8 = left.v & 0xff;
+			return unit(_73);
 		}
 		return rs.None;
-	}, rs.None)) & 0xff);
+	};
+	const _95: rs.Iter<undefined> = rs.iterFromFn(_96, rs.None);
+	const _93: rs.u8 = rs.iterCount(_95) & 0xff;
+	rs.byteVecPush(out, _93);
 	const seen: rs.ByteVec = new rs.ByteVec();
-	const rest2: rs.Iter<rs.u8> = rs.iterSkip(rs.iterSlice(rs.byteSliceView(data)), 1);
-	rs.iterExtendBytes(out, rs.iterMap(rs.iterSlice(rs.iterToVec(rs.iterSuccessors(option_andThen$0jc4o0i(rs.byteSliceFirst(data), (_220: rs.u8): rs.u8 | undefined | rs.None => {
-		return pick(_220);
-	}), (_221: rs.u8 | undefined): rs.u8 | undefined | rs.None => {
-		rs.byteVecPush(seen, code(_221));
-		const _84: rs.u8 | rs.Done = rest2.next();
+	const _100: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const rest2: rs.Iter<rs.u8> = rs.iterSkip(_100, 1);
+	const _104: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const _103: rs.u8 | undefined | rs.None = option_andThen$0jc4o0i(_104, (_220: rs.u8): rs.u8 | undefined | rs.None => {
+		const b10: rs.u8 = _220;
+		return pick(b10);
+	});
+	const _105: (a0: rs.u8 | undefined) => rs.u8 | undefined | rs.None = (_221: rs.u8 | undefined): rs.u8 | undefined | rs.None => {
+		const _64: rs.u8 | undefined | rs.None = _221;
+		const _57: rs.u8 = code(_64);
+		rs.byteVecPush(seen, _57);
+		const _9: rs.u8 | rs.Done = rest2.next();
+		const _84: rs.u8 | rs.Done = _9;
 		if (_84 !== rs.DONE) {
-			return pick(_84);
+			const _74: rs.u8 = _84;
+			return pick(_74);
 		}
 		return rs.None;
-	}, undefined, rs.None), "next", 2).items), (_222: rs.u8 | undefined): rs.u8 => {
-		return code(_222);
-	}), undefined, true);
-	rs.iterExtendBytes(out, rs.byteVecIntoIter(seen), undefined, true);
-	let steps: rs.u8 = 0;
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(rs.iterCount(rs.iterSuccessors(undefined, (_223: undefined): undefined | rs.None => {
-		steps = rs.u8Add(steps, 1);
-		return thenSome$1n1oy1h(steps < 3, undefined);
-	}, undefined, rs.None)) & 0xff, steps)), undefined, true);
+	};
+	const _102: rs.Iter<rs.u8 | undefined> = rs.iterSuccessors(_103, _105, undefined, rs.None);
+	const walked: rs.Vec<rs.u8 | undefined> = rs.iterToVec(_102, "next", 2);
+	const _111: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(walked.items);
+	const _110: rs.Iter<rs.u8 | undefined> = rs.iterSlice(rs.sliceItems(_111));
+	const _109: rs.Iter<rs.u8> = rs.iterMap(_110, (_222: rs.u8 | undefined): rs.u8 => {
+		const _417: rs.u8 | undefined | rs.None = _222;
+		return code(_417);
+	});
+	rs.iterExtendBytes(out, _109, undefined, true);
+	const _114: rs.ByteVec = seen;
+	rs.iterExtendBytes(out, rs.byteVecIntoIter(_114), undefined, true);
+	steps.v = 0;
+	const _118: (a0: undefined) => undefined | rs.None = (_223: undefined): undefined | rs.None => {
+		steps.v = rs.u8Add(steps.v, 1);
+		const _418: boolean = steps.v < 3;
+		return thenSome$1n1oy1h(_418, undefined);
+	};
+	const units: rs.Iter<undefined> = rs.iterSuccessors(undefined, _118, undefined, rs.None);
+	const _121: Uint8Array = Uint8Array.of(rs.iterCount(units) & 0xff, steps.v);
+	rs.iterExtendBytes(out, rs.iterSlice(_121), undefined, true);
 	if (data.length === 1) {
-		if (240 <= data.data[data.start]) {
-			if (data.data[data.start] <= 255) {
-				const b: rs.u8 = data.data[data.start];
+		if (240 <= data.data[data.start + 0]) {
+			if (data.data[data.start + 0] <= 255) {
+				const b: rs.u8 = data.data[data.start + 0];
 				const s: rs.String = rs.stringNew();
 				const rest3: rs.Iter<rs.char> = rs.iterMap(new rs.Range(0, 2147483647), (_224: rs.usize): rs.char => {
 					rs.panicFmt(["read"]);
 				});
 				if (rs.u8Rem(b, 2) === 0) {
-					const _137: rs.Iter<rs.char> = rs.iterChain(rs.iterMap(rs.iterSuccessors(undefined, (_227: undefined): undefined | rs.None => {
+					const _139: rs.Iter<undefined> = rs.iterSuccessors(undefined, (_227: undefined): undefined | rs.None => {
 						return rs.None;
-					}, undefined, rs.None), (_30: undefined): rs.char => {
+					}, undefined, rs.None);
+					const _138: rs.Iter<rs.char> = rs.iterMap(_139, (_30: undefined): rs.char => {
 						return 97;
-					}), rest3);
+					});
+					const _137: rs.Iter<rs.char> = rs.iterChain(_138, rest3);
 					rs.stringExtendChars(s, _137);
 				} else {
-					const _142: rs.Iter<rs.char> = rs.iterChain(rs.iterMap(rs.iterSuccessors(undefined as rs.u8 | undefined | rs.None, (_225: rs.u8 | undefined): rs.u8 | undefined | rs.None => {
+					const _144: rs.Iter<rs.u8 | undefined> = rs.iterSuccessors(undefined as rs.u8 | undefined | rs.None, (_225: rs.u8 | undefined): rs.u8 | undefined | rs.None => {
 						return rs.None;
-					}, undefined, rs.None), (_226: rs.u8 | undefined): rs.char => {
+					}, undefined, rs.None);
+					const _143: rs.Iter<rs.char> = rs.iterMap(_144, (_226: rs.u8 | undefined): rs.char => {
 						return 97;
-					}), rest3);
+					});
+					const _142: rs.Iter<rs.char> = rs.iterChain(_143, rest3);
 					rs.stringExtendChars(s, _142);
 				}
 			}
@@ -514,216 +777,477 @@ export function closures(data: rs.ByteSlice, out: rs.ByteVec): void {
  * `Some(None)`. The first byte is also the index.
  */
 export function elements(data: rs.ByteSlice, out: rs.ByteVec): void {
-	const s = rs.byteSliceView(data);
-	let front = 0;
-	let back = s.length;
-	const f = (_2: rs.u8): rs.u8 | undefined => {
+	const _5: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _4: rs.Iter<rs.u8 | undefined> = rs.iterMap(_5, (_2: rs.u8): rs.u8 | undefined => {
 		const b: rs.u8 = _2;
-		return thenSome$0quywni(rs.u8Rem(b, 2) === 0, b);
-	};
-	const v2: rs.Vec<rs.u8 | undefined> = rs.vecWithCapacity(back - front, 2);
-	while (!(front >= back)) {
-		const y: rs.u8 | undefined = f(s[front++]);
-		v2.items.push(y);
-	}
-	const items: rs.Vec<rs.u8 | undefined> = v2;
-	const at: rs.usize = option_mapOr$1d4bp7c(rs.byteSliceFirst(data), 0, (b2: rs.u8): rs.usize => {
-		return rs.usizeRem(b2 as rs.usize, 8);
+		const _43: boolean = rs.u8Rem(b, 2) === 0;
+		return thenSome$0quywni(_43, b);
+	});
+	const items: rs.Vec<rs.u8 | undefined> = rs.iterToVec(_4, undefined, 2, true);
+	const _7: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const at: rs.usize = option_mapOr$1d4bp7c(_7, 0, (b2: rs.u8): rs.usize => {
+		const _47: rs.u8 = b2;
+		return rs.usizeRem(_47 as rs.usize, 8);
 	});
 	const v: rs.Vec<rs.u8 | undefined> = rs.vecFrom(items.items.slice());
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(rs.sliceFirst(rs.sliceFrom(v.items), rs.None)), code(rs.sliceLast(rs.sliceFrom(v.items), rs.None)), code(rs.sliceGet(rs.sliceFrom(v.items), at, rs.None)))), undefined, true);
+	const _16: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(v.items);
+	const _15: rs.u8 | undefined | rs.None = rs.sliceFirst(_16, rs.None);
+	const _14: rs.u8 | undefined | rs.None = _15;
+	const _13: rs.u8 = code(_14);
+	const _21: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(v.items);
+	const _20: rs.u8 | undefined | rs.None = rs.sliceLast(_21, rs.None);
+	const _19: rs.u8 | undefined | rs.None = _20;
+	const _18: rs.u8 = code(_19);
+	const _26: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(v.items);
+	const _25: rs.u8 | undefined | rs.None = rs.sliceGet(_26, at, rs.None);
+	const _24: rs.u8 | undefined | rs.None = _25;
+	const _12: Uint8Array = Uint8Array.of(_13, _18, code(_24));
+	rs.iterExtendBytes(out, rs.iterSlice(_12), undefined, true);
 	const _8: (a0: rs.Place<rs.u8 | undefined>) => undefined = (o8: rs.Place<rs.u8 | undefined>): undefined => {
-		o8.v = option_mapOr$19a4gco(o8.v, 66, (_22: rs.u8): rs.u8 | undefined => {
+		const _48: rs.u8 | undefined = o8.v;
+		o8.v = option_mapOr$0gad1qm(_48, 66, (_22: rs.u8): rs.u8 | undefined => {
 			return undefined;
 		});
 	};
-	rs.byteVecPush(out, code(option_andThen$0q72czq(rs.sliceGetRange(rs.sliceFrom(v.items), at), (s2: rs.Slice<rs.u8 | undefined>): rs.u8 | undefined | rs.None => {
-		return rs.sliceFirst(s2, rs.None);
-	})));
-	option_map$16kn1k2(rs.sliceFirstMut(rs.sliceFrom(v.items)), (o9: rs.Place<rs.u8 | undefined>): undefined => {
-		o9.v = option_mapOr$19a4gco(o9.v, 66, (_27: rs.u8): rs.u8 | undefined => {
+	const _33: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(v.items);
+	const part = at;
+	const _32: rs.Slice<rs.u8 | undefined> | undefined = rs.sliceGetRange(_33, part);
+	const _31: rs.u8 | undefined | rs.None = option_andThen$0q72czq(_32, (s: rs.Slice<rs.u8 | undefined>): rs.u8 | undefined | rs.None => {
+		return rs.sliceFirst(s, rs.None);
+	});
+	const _30: rs.u8 | undefined | rs.None = _31;
+	const _29: rs.u8 = code(_30);
+	rs.byteVecPush(out, _29);
+	const _38: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(v.items);
+	const _37: rs.Place<rs.u8 | undefined> | undefined = rs.sliceFirstMut(_38);
+	option_map$16kn1k2(_37, (o9: rs.Place<rs.u8 | undefined>): undefined => {
+		const _412: rs.u8 | undefined = o9.v;
+		o9.v = option_mapOr$0gad1qm(_412, 66, (_27: rs.u8): rs.u8 | undefined => {
 			return undefined;
 		});
 	});
-	option_map$16kn1k2(rs.sliceLastMut(rs.sliceFrom(v.items)), (o10: rs.Place<rs.u8 | undefined>): undefined => {
-		o10.v = option_mapOr$19a4gco(o10.v, 66, (_28: rs.u8): rs.u8 | undefined => {
+	const _42: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(v.items);
+	const _41: rs.Place<rs.u8 | undefined> | undefined = rs.sliceLastMut(_42);
+	option_map$16kn1k2(_41, (o10: rs.Place<rs.u8 | undefined>): undefined => {
+		const _413: rs.u8 | undefined = o10.v;
+		o10.v = option_mapOr$0gad1qm(_413, 66, (_28: rs.u8): rs.u8 | undefined => {
 			return undefined;
 		});
 	});
-	option_map$16kn1k2(rs.sliceGetMut(rs.sliceFrom(v.items), at), (o11: rs.Place<rs.u8 | undefined>): undefined => {
-		o11.v = option_mapOr$19a4gco(o11.v, 66, (_212: rs.u8): rs.u8 | undefined => {
+	const _46: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(v.items);
+	const _45: rs.Place<rs.u8 | undefined> | undefined = rs.sliceGetMut(_46, at);
+	option_map$16kn1k2(_45, (o11: rs.Place<rs.u8 | undefined>): undefined => {
+		const _418: rs.u8 | undefined = o11.v;
+		o11.v = option_mapOr$0gad1qm(_418, 66, (_212: rs.u8): rs.u8 | undefined => {
 			return undefined;
 		});
 	});
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(rs.sliceFirst(rs.sliceFrom(v.items), rs.None)), code(rs.sliceLast(rs.sliceFrom(v.items), rs.None)), code(rs.sliceGet(rs.sliceFrom(v.items), at, rs.None)))), undefined, true);
+	const _53: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(v.items);
+	const _52: rs.u8 | undefined | rs.None = rs.sliceFirst(_53, rs.None);
+	const _51: rs.u8 | undefined | rs.None = _52;
+	const _50: rs.u8 = code(_51);
+	const _58: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(v.items);
+	const _57: rs.u8 | undefined | rs.None = rs.sliceLast(_58, rs.None);
+	const _56: rs.u8 | undefined | rs.None = _57;
+	const _55: rs.u8 = code(_56);
+	const _63: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(v.items);
+	const _62: rs.u8 | undefined | rs.None = rs.sliceGet(_63, at, rs.None);
+	const _61: rs.u8 | undefined | rs.None = _62;
+	const _49: Uint8Array = Uint8Array.of(_50, _55, code(_61));
+	rs.iterExtendBytes(out, rs.iterSlice(_49), undefined, true);
 	let iterStart: rs.i32 = 0;
 	const iterEnd: rs.i32 = 2;
 	while (iterStart++ < iterEnd) {
-		rs.byteVecPush(out, code(rs.vecPopIfMut(v, (o12: rs.Place<rs.u8 | undefined>): boolean => {
+		const _75: (a0: rs.Place<rs.u8 | undefined>) => boolean = (o12: rs.Place<rs.u8 | undefined>): boolean => {
 			_8(o12);
 			return o12.v === undefined;
-		}, undefined, rs.None)));
-		rs.byteVecPush(out, code(rs.sliceLast(rs.sliceFrom(v.items), rs.None)));
+		};
+		const _73: rs.u8 | undefined | rs.None = rs.vecPopIfMut(v, _75, undefined, rs.None);
+		const _72: rs.u8 = code(_73);
+		rs.byteVecPush(out, _72);
+		const _81: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(v.items);
+		const _80: rs.u8 | undefined | rs.None = rs.sliceLast(_81, rs.None);
+		const _79: rs.u8 | undefined | rs.None = _80;
+		const _78: rs.u8 = code(_79);
+		rs.byteVecPush(out, _78);
 	}
 	while (true) {
 		const _83: rs.u8 | undefined | rs.None = rs.vecPop(v, rs.None);
 		if (_83 !== rs.None) {
-			rs.byteVecPush(out, code(_83));
+			const _89: rs.u8 | undefined | rs.None = _83;
+			const _88: rs.u8 = code(_89);
+			rs.byteVecPush(out, _88);
 		} else {
 			break;
 		}
 	}
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(rs.vecPop(v, rs.None)), code(rs.vecPopIfMut(v, (_213: rs.Place<rs.u8 | undefined>): boolean => {
+	const _93: rs.u8 | undefined | rs.None = rs.vecPop(v, rs.None);
+	const _92: rs.u8 = code(_93);
+	const _96: rs.u8 | undefined | rs.None = rs.vecPopIfMut(v, (_213: rs.Place<rs.u8 | undefined>): boolean => {
 		return true;
-	}, undefined, rs.None)))), undefined, true);
+	}, undefined, rs.None);
+	const _91: Uint8Array = Uint8Array.of(_92, code(_96));
+	rs.iterExtendBytes(out, rs.iterSlice(_91), undefined, true);
 	const units: rs.Vec<undefined> = rs.vecFromElem(undefined, data.length, undefined);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(rs.sliceFirst(rs.sliceFrom(units.items), rs.None) !== rs.None ? 1 : 0, rs.sliceLast(rs.sliceFrom(units.items), rs.None) !== rs.None ? 1 : 0, rs.sliceGet(rs.sliceFrom(units.items), at, rs.None) !== rs.None ? 1 : 0)), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(rs.sliceFirstMut(rs.sliceFrom(units.items)) !== undefined ? 1 : 0, rs.sliceLastMut(rs.sliceFrom(units.items)) !== undefined ? 1 : 0, rs.sliceGetMut(rs.sliceFrom(units.items), at) !== undefined ? 1 : 0)), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(rs.vecPopIfMut(units, (_217: rs.Place<undefined>): boolean => {
+	const _106: rs.Slice<undefined> = rs.sliceFrom(units.items);
+	const _105: undefined | rs.None = rs.sliceFirst(_106, rs.None);
+	const _102: rs.u8 = _105 !== rs.None ? 1 : 0;
+	const _112: rs.Slice<undefined> = rs.sliceFrom(units.items);
+	const _111: undefined | rs.None = rs.sliceLast(_112, rs.None);
+	const _108: rs.u8 = _111 !== rs.None ? 1 : 0;
+	const _118: rs.Slice<undefined> = rs.sliceFrom(units.items);
+	const _117: undefined | rs.None = rs.sliceGet(_118, at, rs.None);
+	const _101: Uint8Array = Uint8Array.of(_102, _108, _117 !== rs.None ? 1 : 0);
+	rs.iterExtendBytes(out, rs.iterSlice(_101), undefined, true);
+	const _126: rs.Slice<undefined> = rs.sliceFrom(units.items);
+	const _125: rs.Place<undefined> | undefined = rs.sliceFirstMut(_126);
+	const _122: rs.u8 = _125 !== undefined ? 1 : 0;
+	const _132: rs.Slice<undefined> = rs.sliceFrom(units.items);
+	const _131: rs.Place<undefined> | undefined = rs.sliceLastMut(_132);
+	const _128: rs.u8 = _131 !== undefined ? 1 : 0;
+	const _138: rs.Slice<undefined> = rs.sliceFrom(units.items);
+	const _137: rs.Place<undefined> | undefined = rs.sliceGetMut(_138, at);
+	const _121: Uint8Array = Uint8Array.of(_122, _128, _137 !== undefined ? 1 : 0);
+	rs.iterExtendBytes(out, rs.iterSlice(_121), undefined, true);
+	const _147: (a0: rs.Place<undefined>) => boolean = (_217: rs.Place<undefined>): boolean => {
 		return rs.usizeRem(at, 2) === 0;
-	}, undefined, rs.None) !== rs.None ? 1 : 0, units.items.length & 0xff)), undefined, true);
+	};
+	const _145: undefined | rs.None = rs.vecPopIfMut(units, _147, undefined, rs.None);
+	const _142: rs.u8 = _145 !== rs.None ? 1 : 0;
+	const _141: Uint8Array = Uint8Array.of(_142, units.items.length & 0xff);
+	rs.iterExtendBytes(out, rs.iterSlice(_141), undefined, true);
 	let popped: rs.u8 = 0;
-	while (rs.vecPop(units, rs.None) !== rs.None) {
-		popped = rs.u8Add(popped, 1);
+	while (true) {
+		const _153: undefined | rs.None = rs.vecPop(units, rs.None);
+		if (_153 !== rs.None) {
+			popped = rs.u8Add(popped, 1);
+		} else {
+			break;
+		}
 	}
 	rs.byteVecPush(out, popped);
 	const q: rs.VecDeque<rs.u8 | undefined> = rs.dequeNew(2) as rs.VecDeque<rs.u8 | undefined>;
-	const s3: Array<rs.u8 | undefined> = items.items;
-	let front2: number = 0;
-	const back2: number = s3.length;
-	let count: number = 0;
-	while (!(front2 >= back2)) {
-		const x2 = s3[front2++];
-		const i: rs.usize = count++;
-		const o2: rs.u8 | undefined = x2;
+	const _163: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(items.items);
+	const _162: rs.Iter<rs.u8 | undefined> = rs.iterSlice(rs.sliceItems(_163));
+	const _161: rs.Iter<[rs.usize, rs.u8 | undefined]> = rs.iterEnumerate(_162);
+	const iter2: rs.Iter<[rs.usize, rs.u8 | undefined]> = _161;
+	while (true) {
+		const _167: [rs.usize, rs.u8 | undefined] | rs.Done = iter2.next();
+		if (_167 === rs.DONE) {
+			break;
+		}
+		const i: rs.usize = _167[0];
+		const o2: rs.u8 | undefined = _167[1];
 		if (rs.usizeRem(i, 2) === 0) {
 			rs.dequePushBack(q, o2);
 		} else {
 			rs.dequePushFront(q, o2);
 		}
 	}
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(rs.dequeEnd(q, false, rs.None)), code(rs.dequeEnd(q, true, rs.None)), code(rs.dequeGet(q, at, rs.None)))), undefined, true);
-	option_map$16kn1k2(rs.dequeEndMut(q), (o13: rs.Place<rs.u8 | undefined>): undefined => {
-		o13.v = option_mapOr$19a4gco(o13.v, 66, (_220: rs.u8): rs.u8 | undefined => {
+	const _180: rs.u8 | undefined | rs.None = rs.dequeEnd(q, false, rs.None);
+	const _179: rs.u8 | undefined | rs.None = _180;
+	const _178: rs.u8 = code(_179);
+	const _184: rs.u8 | undefined | rs.None = rs.dequeEnd(q, true, rs.None);
+	const _183: rs.u8 | undefined | rs.None = _184;
+	const _182: rs.u8 = code(_183);
+	const _188: rs.u8 | undefined | rs.None = rs.dequeGet(q, at, rs.None);
+	const _187: rs.u8 | undefined | rs.None = _188;
+	const _177: Uint8Array = Uint8Array.of(_178, _182, code(_187));
+	rs.iterExtendBytes(out, rs.iterSlice(_177), undefined, true);
+	const _191: rs.Place<rs.u8 | undefined> | undefined = rs.dequeEndMut(q);
+	option_map$16kn1k2(_191, (o13: rs.Place<rs.u8 | undefined>): undefined => {
+		const _428: rs.u8 | undefined = o13.v;
+		o13.v = option_mapOr$0gad1qm(_428, 66, (_220: rs.u8): rs.u8 | undefined => {
 			return undefined;
 		});
 	});
-	option_map$16kn1k2(rs.dequeEndMut(q, true), (o14: rs.Place<rs.u8 | undefined>): undefined => {
-		o14.v = option_mapOr$19a4gco(o14.v, 66, (_223: rs.u8): rs.u8 | undefined => {
+	const _194: rs.Place<rs.u8 | undefined> | undefined = rs.dequeEndMut(q, true);
+	option_map$16kn1k2(_194, (o14: rs.Place<rs.u8 | undefined>): undefined => {
+		const _434: rs.u8 | undefined = o14.v;
+		o14.v = option_mapOr$0gad1qm(_434, 66, (_223: rs.u8): rs.u8 | undefined => {
 			return undefined;
 		});
 	});
-	option_map$16kn1k2(rs.dequeGetMut(q, at), (o15: rs.Place<rs.u8 | undefined>): undefined => {
-		o15.v = option_mapOr$19a4gco(o15.v, 66, (_225: rs.u8): rs.u8 | undefined => {
+	const _197: rs.Place<rs.u8 | undefined> | undefined = rs.dequeGetMut(q, at);
+	option_map$16kn1k2(_197, (o15: rs.Place<rs.u8 | undefined>): undefined => {
+		const _437: rs.u8 | undefined = o15.v;
+		o15.v = option_mapOr$0gad1qm(_437, 66, (_225: rs.u8): rs.u8 | undefined => {
 			return undefined;
 		});
 	});
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(rs.dequeEnd(q, false, rs.None)), code(rs.dequeEnd(q, true, rs.None)), code(rs.dequeGet(q, at, rs.None)))), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(rs.dequeRemove(q, at, rs.None)), code(rs.dequeSwapRemove(q, at, true, rs.None)), code(rs.dequeSwapRemove(q, at, false, rs.None)))), undefined, true);
+	const _203: rs.u8 | undefined | rs.None = rs.dequeEnd(q, false, rs.None);
+	const _202: rs.u8 | undefined | rs.None = _203;
+	const _201: rs.u8 = code(_202);
+	const _207: rs.u8 | undefined | rs.None = rs.dequeEnd(q, true, rs.None);
+	const _206: rs.u8 | undefined | rs.None = _207;
+	const _205: rs.u8 = code(_206);
+	const _211: rs.u8 | undefined | rs.None = rs.dequeGet(q, at, rs.None);
+	const _210: rs.u8 | undefined | rs.None = _211;
+	const _200: Uint8Array = Uint8Array.of(_201, _205, code(_210));
+	rs.iterExtendBytes(out, rs.iterSlice(_200), undefined, true);
+	const _216: rs.u8 | undefined | rs.None = rs.dequeRemove(q, at, rs.None);
+	const _215: rs.u8 = code(_216);
+	const _219: rs.u8 | undefined | rs.None = rs.dequeSwapRemove(q, at, true, rs.None);
+	const _218: rs.u8 = code(_219);
+	const _222: rs.u8 | undefined | rs.None = rs.dequeSwapRemove(q, at, false, rs.None);
+	const _214: Uint8Array = Uint8Array.of(_215, _218, code(_222));
+	rs.iterExtendBytes(out, rs.iterSlice(_214), undefined, true);
 	while (true) {
 		const _224: rs.u8 | undefined | rs.None = rs.dequePopFront(q, rs.None);
 		if (_224 !== rs.None) {
-			rs.byteVecPush(out, code(_224));
+			const _230: rs.u8 | undefined | rs.None = _224;
+			const _229: rs.u8 = code(_230);
+			rs.byteVecPush(out, _229);
 			const _231: rs.u8 | undefined | rs.None = rs.dequePopBack(q, rs.None);
 			if (_231 !== rs.None) {
-				rs.byteVecPush(out, code(_231));
+				const _237: rs.u8 | undefined | rs.None = _231;
+				const _236: rs.u8 = code(_237);
+				rs.byteVecPush(out, _236);
 			}
 		} else {
 			break;
 		}
 	}
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(rs.dequePopFront(q, rs.None)), code(rs.dequePopBack(q, rs.None)), code(rs.dequeEnd(q, false, rs.None)), code(rs.dequeRemove(q, 0, rs.None)), code(rs.dequeSwapRemove(q, 0, true, rs.None)), code(rs.dequeSwapRemove(q, 0, false, rs.None)))), undefined, true);
-	const unitQ: rs.VecDeque<undefined> = rs.dequeFromVec(rs.vecFromElem(undefined, rs.usizeMul(data.length, 2), undefined), 0) as rs.VecDeque<undefined>;
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(rs.dequeEnd(unitQ, false, rs.None) !== rs.None ? 1 : 0, rs.dequeEnd(unitQ, true, rs.None) !== rs.None ? 1 : 0, rs.dequeGet(unitQ, at, rs.None) !== rs.None ? 1 : 0)), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(rs.dequePopBack(unitQ, rs.None) !== rs.None ? 1 : 0, rs.dequeRemove(unitQ, at, rs.None) !== rs.None ? 1 : 0, rs.dequeSwapRemove(unitQ, at, true, rs.None) !== rs.None ? 1 : 0, rs.dequeSwapRemove(unitQ, at, false, rs.None) !== rs.None ? 1 : 0, rs.dequePopFront(unitQ, rs.None) !== rs.None ? 1 : 0, unitQ.n & 0xff)), undefined, true);
-	const heap: rs.BinaryHeap<rs.u8 | undefined> = rs.heapFrom(rs.iterToVec(rs.iterSlice(items.items), undefined, 2, true), rs.cmpLe(rs.cmpOption(rs.cmp)), rs.cmpGe(rs.cmpOption(rs.cmp)), rs.cmpLt(rs.cmpOption(rs.cmp)));
-	rs.byteVecPush(out, code(rs.heapPeek(heap, rs.None)));
+	const _241: rs.u8 | undefined | rs.None = rs.dequePopFront(q, rs.None);
+	const _240: rs.u8 = code(_241);
+	const _244: rs.u8 | undefined | rs.None = rs.dequePopBack(q, rs.None);
+	const _243: rs.u8 = code(_244);
+	const _248: rs.u8 | undefined | rs.None = rs.dequeEnd(q, false, rs.None);
+	const _247: rs.u8 | undefined | rs.None = _248;
+	const _246: rs.u8 = code(_247);
+	const _251: rs.u8 | undefined | rs.None = rs.dequeRemove(q, 0, rs.None);
+	const _250: rs.u8 = code(_251);
+	const _254: rs.u8 | undefined | rs.None = rs.dequeSwapRemove(q, 0, true, rs.None);
+	const _253: rs.u8 = code(_254);
+	const _257: rs.u8 | undefined | rs.None = rs.dequeSwapRemove(q, 0, false, rs.None);
+	const _239: Uint8Array = Uint8Array.of(_240, _243, _246, _250, _253, code(_257));
+	rs.iterExtendBytes(out, rs.iterSlice(_239), undefined, true);
+	const _261: rs.usize = rs.usizeMul(data.length, 2);
+	const _260: rs.Vec<undefined> = rs.vecFromElem(undefined, _261, undefined);
+	const unitQ: rs.VecDeque<undefined> = rs.dequeFromVec(_260, 0) as rs.VecDeque<undefined>;
+	const _269: undefined | rs.None = rs.dequeEnd(unitQ, false, rs.None);
+	const _266: rs.u8 = _269 !== rs.None ? 1 : 0;
+	const _274: undefined | rs.None = rs.dequeEnd(unitQ, true, rs.None);
+	const _271: rs.u8 = _274 !== rs.None ? 1 : 0;
+	const _279: undefined | rs.None = rs.dequeGet(unitQ, at, rs.None);
+	const _265: Uint8Array = Uint8Array.of(_266, _271, _279 !== rs.None ? 1 : 0);
+	rs.iterExtendBytes(out, rs.iterSlice(_265), undefined, true);
+	const _286: undefined | rs.None = rs.dequePopBack(unitQ, rs.None);
+	const _283: rs.u8 = _286 !== rs.None ? 1 : 0;
+	const _291: undefined | rs.None = rs.dequeRemove(unitQ, at, rs.None);
+	const _288: rs.u8 = _291 !== rs.None ? 1 : 0;
+	const _296: undefined | rs.None = rs.dequeSwapRemove(unitQ, at, true, rs.None);
+	const _293: rs.u8 = _296 !== rs.None ? 1 : 0;
+	const _301: undefined | rs.None = rs.dequeSwapRemove(unitQ, at, false, rs.None);
+	const _298: rs.u8 = _301 !== rs.None ? 1 : 0;
+	const _306: undefined | rs.None = rs.dequePopFront(unitQ, rs.None);
+	const _303: rs.u8 = _306 !== rs.None ? 1 : 0;
+	const _282: Uint8Array = Uint8Array.of(_283, _288, _293, _298, _303, unitQ.n & 0xff);
+	rs.iterExtendBytes(out, rs.iterSlice(_282), undefined, true);
+	const _314: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(items.items);
+	const _313: rs.Iter<rs.u8 | undefined> = rs.iterSlice(rs.sliceItems(_314));
+	const _312: rs.Iter<rs.u8 | undefined> = _313;
+	const heap: rs.BinaryHeap<rs.u8 | undefined> = rs.heapFrom(rs.iterToVec(_312, undefined, 2, true), rs.cmpLe(rs.cmpOption(rs.cmp)), rs.cmpGe(rs.cmpOption(rs.cmp)), rs.cmpLt(rs.cmpOption(rs.cmp)));
+	const _319: rs.u8 | undefined | rs.None = rs.heapPeek(heap, rs.None);
+	const _318: rs.u8 | undefined | rs.None = _319;
+	const _317: rs.u8 = code(_318);
+	rs.byteVecPush(out, _317);
 	while (true) {
 		const _321: rs.u8 | undefined | rs.None = rs.heapPop(heap, rs.cmpLe(rs.cmpOption(rs.cmp)), rs.None);
 		if (_321 !== rs.None) {
-			rs.byteVecPush(out, code(_321));
+			const _327: rs.u8 | undefined | rs.None = _321;
+			const _326: rs.u8 = code(_327);
+			rs.byteVecPush(out, _326);
 		} else {
 			break;
 		}
 	}
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(rs.heapPeek(heap, rs.None)), code(rs.heapPop(heap, rs.cmpLe(rs.cmpOption(rs.cmp)), rs.None)))), undefined, true);
+	const _332: rs.u8 | undefined | rs.None = rs.heapPeek(heap, rs.None);
+	const _331: rs.u8 | undefined | rs.None = _332;
+	const _330: rs.u8 = code(_331);
+	const _335: rs.u8 | undefined | rs.None = rs.heapPop(heap, rs.cmpLe(rs.cmpOption(rs.cmp)), rs.None);
+	const _329: Uint8Array = Uint8Array.of(_330, code(_335));
+	rs.iterExtendBytes(out, rs.iterSlice(_329), undefined, true);
 	const hashed: rs.HashSet<rs.u8 | undefined> = rs.hashNew(rs.hashing(rs.hashOption(rs.hash8), rs.same)) as rs.HashSet<rs.u8 | undefined>;
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(rs.hashKey(hashed, undefined, false, rs.None)), code(rs.hashKey(hashed, undefined, true, rs.None)))), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(rs.hashReplace(hashed, undefined as rs.u8 | undefined, rs.None)), code(rs.hashReplace(hashed, undefined as rs.u8 | undefined, rs.None)))), undefined, true);
-	const _361: rs.Iter<rs.u8 | undefined> = rs.iterSlice(items.items);
+	const _342: rs.u8 | undefined | rs.None = rs.hashKey(hashed, undefined, false, rs.None);
+	const _341: rs.u8 | undefined | rs.None = _342;
+	const _340: rs.u8 = code(_341);
+	const _346: rs.u8 | undefined | rs.None = rs.hashKey(hashed, undefined, true, rs.None);
+	const _339: Uint8Array = Uint8Array.of(_340, code(_346));
+	rs.iterExtendBytes(out, rs.iterSlice(_339), undefined, true);
+	const _352: rs.u8 | undefined | rs.None = rs.hashReplace(hashed, undefined as rs.u8 | undefined, rs.None);
+	const _351: rs.u8 = code(_352);
+	const _356: rs.u8 | undefined | rs.None = rs.hashReplace(hashed, undefined as rs.u8 | undefined, rs.None);
+	const _350: Uint8Array = Uint8Array.of(_351, code(_356));
+	rs.iterExtendBytes(out, rs.iterSlice(_350), undefined, true);
+	const _363: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(items.items);
+	const _362: rs.Iter<rs.u8 | undefined> = rs.iterSlice(rs.sliceItems(_363));
+	const _361: rs.Iter<rs.u8 | undefined> = _362;
 	rs.hashExtendKeys(hashed, _361, undefined, undefined, 469762048);
-	const probe: rs.u8 | undefined | rs.None = option_map$1yv0md6(rs.byteSliceLast(data), (_226: rs.u8): rs.u8 | undefined => {
+	const _366: rs.u8 | undefined = rs.byteSliceLast(data);
+	const probe: rs.u8 | undefined | rs.None = option_map$1yv0md6(_366, (_226: rs.u8): rs.u8 | undefined => {
 		const b3: rs.u8 = _226;
-		return thenSome$0quywni(rs.u8Rem(b3, 2) === 0, b3);
+		const _441: boolean = rs.u8Rem(b3, 2) === 0;
+		return thenSome$0quywni(_441, b3);
 	});
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(rs.hashKey(hashed, undefined, false, rs.None)), code(option_andThen$0xvwl6s(probe, (p: rs.u8 | undefined): rs.u8 | undefined | rs.None => {
+	const _371: rs.u8 | undefined | rs.None = rs.hashKey(hashed, undefined, false, rs.None);
+	const _370: rs.u8 | undefined | rs.None = _371;
+	const _369: rs.u8 = code(_370);
+	const _377: (a0: rs.u8 | undefined) => rs.u8 | undefined | rs.None = (p: rs.u8 | undefined): rs.u8 | undefined | rs.None => {
 		return rs.hashKey(hashed, p, false, rs.None);
-	})))), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(rs.hashKey(hashed, undefined, true, rs.None)), code(rs.hashKey(hashed, undefined, true, rs.None)), code(rs.hashKey(hashed, 1, false, rs.None)))), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(rs.hashReplace(hashed, undefined as rs.u8 | undefined, rs.None)), code(option_andThen$0xvwl6s(probe, (p2: rs.u8 | undefined): rs.u8 | undefined | rs.None => {
+	};
+	const _376: rs.u8 | undefined | rs.None = option_andThen$0w40np4(probe, _377);
+	const _375: rs.u8 | undefined | rs.None = _376;
+	const _368: Uint8Array = Uint8Array.of(_369, code(_375));
+	rs.iterExtendBytes(out, rs.iterSlice(_368), undefined, true);
+	const _382: rs.u8 | undefined | rs.None = rs.hashKey(hashed, undefined, true, rs.None);
+	const _381: rs.u8 = code(_382);
+	const _386: rs.u8 | undefined | rs.None = rs.hashKey(hashed, undefined, true, rs.None);
+	const _385: rs.u8 = code(_386);
+	const _391: rs.u8 | undefined | rs.None = rs.hashKey(hashed, 1, false, rs.None);
+	const _390: rs.u8 | undefined | rs.None = _391;
+	const _380: Uint8Array = Uint8Array.of(_381, _385, code(_390));
+	rs.iterExtendBytes(out, rs.iterSlice(_380), undefined, true);
+	const _397: rs.u8 | undefined | rs.None = rs.hashReplace(hashed, undefined as rs.u8 | undefined, rs.None);
+	const _396: rs.u8 = code(_397);
+	const _402: (a0: rs.u8 | undefined) => rs.u8 | undefined | rs.None = (p2: rs.u8 | undefined): rs.u8 | undefined | rs.None => {
 		return rs.hashReplace(hashed, p2, rs.None);
-	})))), undefined, true);
-	rs.byteVecPush(out, rs.hashLen(hashed) & 0xff);
-	const _409: rs.Iter<rs.u8 | undefined> = rs.iterSlice(items.items);
+	};
+	const _401: rs.u8 | undefined | rs.None = option_andThen$0w40np4(probe, _402);
+	const _395: Uint8Array = Uint8Array.of(_396, code(_401));
+	rs.iterExtendBytes(out, rs.iterSlice(_395), undefined, true);
+	const _405: rs.u8 = rs.hashLen(hashed) & 0xff;
+	rs.byteVecPush(out, _405);
+	const _411: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(items.items);
+	const _410: rs.Iter<rs.u8 | undefined> = rs.iterSlice(rs.sliceItems(_411));
+	const _409: rs.Iter<rs.u8 | undefined> = _410;
 	const sorted: rs.BTreeSet<rs.u8 | undefined> = rs.btreeExtendKeys(rs.btreeNew(rs.cmpOption(rs.cmp)) as rs.BTreeSet<rs.u8 | undefined>, _409, true, undefined, undefined, 2, true);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(rs.btreeFirstKey(sorted, false, rs.None)), code(rs.btreeFirstKey(sorted, true, rs.None)))), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(rs.btreeKey(sorted, undefined, false, rs.None)), code(option_andThen$0xvwl6s(probe, (p3: rs.u8 | undefined): rs.u8 | undefined | rs.None => {
+	const _417: rs.u8 | undefined | rs.None = rs.btreeFirstKey(sorted, false, rs.None);
+	const _416: rs.u8 | undefined | rs.None = _417;
+	const _415: rs.u8 = code(_416);
+	const _421: rs.u8 | undefined | rs.None = rs.btreeFirstKey(sorted, true, rs.None);
+	const _420: rs.u8 | undefined | rs.None = _421;
+	const _414: Uint8Array = Uint8Array.of(_415, code(_420));
+	rs.iterExtendBytes(out, rs.iterSlice(_414), undefined, true);
+	const _427: rs.u8 | undefined | rs.None = rs.btreeKey(sorted, undefined, false, rs.None);
+	const _426: rs.u8 | undefined | rs.None = _427;
+	const _425: rs.u8 = code(_426);
+	const _433: (a0: rs.u8 | undefined) => rs.u8 | undefined | rs.None = (p3: rs.u8 | undefined): rs.u8 | undefined | rs.None => {
 		return rs.btreeKey(sorted, p3, false, rs.None);
-	})), code(rs.btreeReplace(sorted, undefined as rs.u8 | undefined, rs.None)), code(rs.btreeKey(sorted, undefined, true, rs.None)), code(rs.btreeKey(sorted, undefined, true, rs.None)), code(rs.btreeReplace(sorted, undefined as rs.u8 | undefined, rs.None)))), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(rs.btreePopKey(sorted, false, rs.None)), code(rs.btreePopKey(sorted, true, rs.None)))), undefined, true);
+	};
+	const _432: rs.u8 | undefined | rs.None = option_andThen$0w40np4(probe, _433);
+	const _431: rs.u8 | undefined | rs.None = _432;
+	const _430: rs.u8 = code(_431);
+	const _436: rs.u8 | undefined | rs.None = rs.btreeReplace(sorted, undefined as rs.u8 | undefined, rs.None);
+	const _435: rs.u8 = code(_436);
+	const _440: rs.u8 | undefined | rs.None = rs.btreeKey(sorted, undefined, true, rs.None);
+	const _439: rs.u8 = code(_440);
+	const _444: rs.u8 | undefined | rs.None = rs.btreeKey(sorted, undefined, true, rs.None);
+	const _443: rs.u8 = code(_444);
+	const _448: rs.u8 | undefined | rs.None = rs.btreeReplace(sorted, undefined as rs.u8 | undefined, rs.None);
+	const _424: Uint8Array = Uint8Array.of(_425, _430, _435, _439, _443, code(_448));
+	rs.iterExtendBytes(out, rs.iterSlice(_424), undefined, true);
+	const _454: rs.u8 | undefined | rs.None = rs.btreePopKey(sorted, false, rs.None);
+	const _453: rs.u8 = code(_454);
+	const _457: rs.u8 | undefined | rs.None = rs.btreePopKey(sorted, true, rs.None);
+	const _452: Uint8Array = Uint8Array.of(_453, code(_457));
+	rs.iterExtendBytes(out, rs.iterSlice(_452), undefined, true);
 	while (true) {
 		const _459: rs.u8 | undefined | rs.None = rs.btreePopKey(sorted, true, rs.None);
 		if (_459 !== rs.None) {
-			rs.byteVecPush(out, code(_459));
+			const _465: rs.u8 | undefined | rs.None = _459;
+			const _464: rs.u8 = code(_465);
+			rs.byteVecPush(out, _464);
 		} else {
 			break;
 		}
 	}
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(rs.btreeFirstKey(sorted, false, rs.None)), code(rs.btreeFirstKey(sorted, true, rs.None)), code(rs.btreePopKey(sorted, false, rs.None)), code(rs.btreeKey(sorted, undefined, false, rs.None)), code(rs.btreeKey(sorted, undefined, true, rs.None)))), undefined, true);
-	const shared: rs.Arc<rs.u8 | undefined> = new rs.Arc(option_unwrapOr$1hs5os9(rs.sliceFirst(rs.sliceFrom(items.items), rs.None), 51));
+	const _470: rs.u8 | undefined | rs.None = rs.btreeFirstKey(sorted, false, rs.None);
+	const _469: rs.u8 | undefined | rs.None = _470;
+	const _468: rs.u8 = code(_469);
+	const _474: rs.u8 | undefined | rs.None = rs.btreeFirstKey(sorted, true, rs.None);
+	const _473: rs.u8 | undefined | rs.None = _474;
+	const _472: rs.u8 = code(_473);
+	const _477: rs.u8 | undefined | rs.None = rs.btreePopKey(sorted, false, rs.None);
+	const _476: rs.u8 = code(_477);
+	const _481: rs.u8 | undefined | rs.None = rs.btreeKey(sorted, undefined, false, rs.None);
+	const _480: rs.u8 | undefined | rs.None = _481;
+	const _479: rs.u8 = code(_480);
+	const _485: rs.u8 | undefined | rs.None = rs.btreeKey(sorted, undefined, true, rs.None);
+	const _467: Uint8Array = Uint8Array.of(_468, _472, _476, _479, code(_485));
+	rs.iterExtendBytes(out, rs.iterSlice(_467), undefined, true);
+	const _492: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(items.items);
+	const _491: rs.u8 | undefined | rs.None = rs.sliceFirst(_492, rs.None);
+	const _490: rs.u8 | undefined | rs.None = _491;
+	const _489: rs.u8 | undefined = option_unwrapOr$1hs5os9(_490, 51);
+	const shared: rs.Arc<rs.u8 | undefined> = new rs.Arc(_489);
 	const other: rs.Arc<rs.u8 | undefined> = rs.arcClone(shared);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(rs.arcIntoInner(shared, rs.None)), code(rs.arcIntoInner(other, rs.None)))), undefined, true);
+	const _500: rs.u8 | undefined | rs.None = rs.arcIntoInner(shared, rs.None);
+	const _499: rs.u8 = code(_500);
+	const _502: rs.u8 | undefined | rs.None = rs.arcIntoInner(other, rs.None);
+	const _498: Uint8Array = Uint8Array.of(_499, code(_502));
+	rs.iterExtendBytes(out, rs.iterSlice(_498), undefined, true);
 	const unit: rs.Arc<undefined> = new rs.Arc(undefined);
 	const weak: rs.Weak<undefined> = new rs.Weak(unit);
 	const again: rs.Arc<undefined> = rs.arcClone(unit);
-	const _510: rs.u8 = rs.arcIntoInner(unit, rs.None) !== rs.None ? 1 : 0;
+	const _513: undefined | rs.None = rs.arcIntoInner(unit, rs.None);
+	const _510: rs.u8 = _513 !== rs.None ? 1 : 0;
 	const _517: rs.Arc<undefined> | undefined = rs.weakUpgrade(weak);
 	const _514: rs.u8 = _517 !== undefined ? 1 : 0;
-	const _519: rs.u8 = rs.arcIntoInner(again, rs.None) !== rs.None ? 1 : 0;
+	const _522: undefined | rs.None = rs.arcIntoInner(again, rs.None);
+	const _519: rs.u8 = _522 !== rs.None ? 1 : 0;
 	const _526: rs.Arc<undefined> | undefined = rs.weakUpgrade(weak);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(_510, _514, _519, _526 !== undefined ? 1 : 0)), undefined, true);
+	const _509: Uint8Array = Uint8Array.of(_510, _514, _519, _526 !== undefined ? 1 : 0);
+	rs.iterExtendBytes(out, rs.iterSlice(_509), undefined, true);
 	rs.drop(_526);
 	rs.drop(_517);
 	const by: rs.BTreeMap<rs.u8 | undefined, rs.u8> = rs.btreeNew(rs.cmpOption(rs.cmp)) as rs.BTreeMap<rs.u8 | undefined, rs.u8>;
 	const hashBy: rs.HashMap<rs.u8 | undefined, rs.u8> = rs.hashNew(rs.hashing(rs.hashOption(rs.hash8), rs.same)) as rs.HashMap<rs.u8 | undefined, rs.u8>;
-	const s4: Array<rs.u8 | undefined> = items.items;
-	let front3: number = 0;
-	const back3: number = s4.length;
-	let count2: number = 0;
-	while (!(front3 >= back3)) {
-		const x3 = s4[front3++];
-		const i2: rs.usize = count2++;
-		const o7: rs.u8 | undefined = x3;
-		const _542: rs.Place<rs.u8> = rs.entryOrInsertWithMut(rs.entry(by, o7), (): rs.u8 => {
+	const _533: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(items.items);
+	const _532: rs.Iter<rs.u8 | undefined> = rs.iterSlice(rs.sliceItems(_533));
+	const _531: rs.Iter<[rs.usize, rs.u8 | undefined]> = rs.iterEnumerate(_532);
+	const iter3: rs.Iter<[rs.usize, rs.u8 | undefined]> = _531;
+	while (true) {
+		const _536: [rs.usize, rs.u8 | undefined] | rs.Done = iter3.next();
+		if (_536 === rs.DONE) {
+			break;
+		}
+		const i2: rs.usize = _536[0];
+		const o7: rs.u8 | undefined = _536[1];
+		const _543: rs.Entry<rs.u8 | undefined, rs.u8> = rs.entry(by, o7);
+		const _542: rs.Place<rs.u8> = rs.entryOrInsertWithMut(_543, (): rs.u8 => {
 			return 0;
 		});
 		_542.v = rs.u8Add(_542.v, i2 & 0xff);
 		rs.hashInsert(hashBy, o7, i2 & 0xff);
 	}
-	const iter4: rs.Iter<rs.u8 | undefined> = rs.iterSlice([rs.btreeGet(by, undefined), rs.hashGet(hashBy, undefined), rs.btreeGet(by, at & 0xff)]);
+	const _551: rs.u8 | undefined = rs.btreeGet(by, undefined);
+	const _554: rs.u8 | undefined = rs.hashGet(hashBy, undefined);
+	const _560: rs.u8 | undefined = at & 0xff;
+	const _550: Array<rs.u8 | undefined> = [_551, _554, rs.btreeGet(by, _560)];
+	const iter4: rs.Iter<rs.u8 | undefined> = rs.iterSlice(_550);
 	while (true) {
 		const _563: rs.u8 | undefined | rs.Done = iter4.next();
 		if (_563 === rs.DONE) {
 			break;
 		}
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(_563, 204));
+		const n: rs.u8 | undefined = _563;
+		const _569: rs.u8 | undefined = n;
+		const _568: rs.u8 = option_unwrapOr$1fr498u(_569, 204);
+		rs.byteVecPush(out, _568);
 	}
-	rs.byteVecPush(out, option_unwrapOr$1fr498u(rs.hashRemove(hashBy, undefined), 204));
-	rs.iterExtendBytes(out, rs.iterSlice(option_unwrapOr$1la41a6(option_map$0f5oamy(rs.btreeFirst(by), (_227: [rs.u8 | undefined, rs.u8]): Uint8Array => {
+	const _572: rs.u8 | undefined = rs.hashRemove(hashBy, undefined);
+	const _571: rs.u8 = option_unwrapOr$1fr498u(_572, 204);
+	rs.byteVecPush(out, _571);
+	const _578: [rs.u8 | undefined, rs.u8] | undefined = rs.btreeFirst(by);
+	const _577: Uint8Array | undefined = option_map$1mz4yod(_578, (_227: [rs.u8 | undefined, rs.u8]): Uint8Array => {
 		const k2: rs.u8 | undefined = _227[0];
 		const n3: rs.u8 = _227[1];
-		return Uint8Array.of(code(k2), n3);
-	}), rs.bytes(2).fill(204))), undefined, true);
+		const _67: rs.u8 | undefined | rs.None = k2;
+		return Uint8Array.of(code(_67), n3);
+	});
+	const _576: Uint8Array = option_unwrapOr$1la41a6(_577, rs.bytes(2).fill(204));
+	rs.iterExtendBytes(out, rs.iterSlice(_576), undefined, true);
 	const iter5: rs.Iter<[rs.u8 | undefined, rs.u8]> = rs.btreeIter(by);
 	while (true) {
 		const _584: [rs.u8 | undefined, rs.u8] | rs.Done = iter5.next();
@@ -732,17 +1256,28 @@ export function elements(data: rs.ByteSlice, out: rs.ByteVec): void {
 		}
 		const k: rs.u8 | undefined = _584[0];
 		const n2: rs.u8 = _584[1];
-		rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(code(k), n2)), undefined, true);
+		const _592: rs.u8 | undefined | rs.None = k;
+		const _590: Uint8Array = Uint8Array.of(code(_592), n2);
+		rs.iterExtendBytes(out, rs.iterSlice(_590), undefined, true);
 	}
-	rs.byteVecPush(out, rs.hashLen(hashBy) & 0xff);
+	const _594: rs.u8 = rs.hashLen(hashBy) & 0xff;
+	rs.byteVecPush(out, _594);
 	weak[Symbol.dispose]();
 }
 
 export function panics(data: rs.ByteSlice, out: rs.ByteVec): void {
-	for (const b of rs.byteSliceView(data)) {
-		rs.byteVecPush(out, option_unwrapOr$1fr498u(rs.optionExpect(pick(b), "picked none", rs.None), 225));
-		rs.byteVecPush(out, code(rs.optionUnwrap(pick(b), rs.None)));
-		rs.optionUnwrap(unit(b ^ 1), rs.None);
+	const iterS: Uint8Array = rs.byteSliceView(data);
+	for (const b of iterS) {
+		const _12: rs.u8 | undefined | rs.None = pick(b);
+		const _11: rs.u8 | undefined = rs.optionExpect(_12, "picked none", rs.None);
+		const _10: rs.u8 = option_unwrapOr$1fr498u(_11, 225);
+		rs.byteVecPush(out, _10);
+		const _18: rs.u8 | undefined | rs.None = pick(b);
+		const _16: rs.u8 | undefined | rs.None = rs.optionUnwrap(_18, rs.None);
+		const _15: rs.u8 = code(_16);
+		rs.byteVecPush(out, _15);
+		const _20: undefined | rs.None = unit(b ^ 1);
+		rs.optionUnwrap(_20, rs.None);
 	}
 }
 
@@ -755,35 +1290,43 @@ export function half(b: rs.u8): rs.u8 {
 
 /** Each of `data` through `f`, read from its parameter: a function item too. */
 export function each$u8_nested_half(data: rs.ByteSlice, _: (a0: rs.u8) => rs.u8): rs.ByteVec {
-	const s = rs.byteSliceView(data);
-	let front = 0;
-	let back = s.length;
-	const v: rs.ByteVec = rs.byteVecWithCapacity(back - front);
-	while (!(front >= back)) {
-		rs.byteVecPush(v, half(s[front++]));
-	}
-	return v;
+	const _5: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _4: rs.Iter<rs.u8> = _5;
+	const _3: rs.Iter<rs.u8> = rs.iterMap(_4, half);
+	return rs.iterToByteVec(_3, undefined, true);
 }
 
 /** Each of `data` through `f`, read from its parameter: a function item too. */
 export function each$unit_nested_ignore(data: rs.ByteSlice, _: (a0: rs.u8) => undefined): rs.Vec<undefined> {
-	return rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), ignore as (a0: rs.u8) => undefined), undefined, 0, true);
+	const _5: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _4: rs.Iter<rs.u8> = _5;
+	const _3: rs.Iter<undefined> = rs.iterMap(_4, ignore as (a0: rs.u8) => undefined);
+	return rs.iterToVec(_3, undefined, 0, true);
 }
 
 /** Each of `data` through `f`, read from its parameter: a function item too. */
 export function each$unit_nested_units_closure3(data: rs.ByteSlice, f: (a0: rs.u8) => undefined): rs.Vec<undefined> {
-	return rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), f), undefined, 0, true);
+	const _5: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _4: rs.Iter<rs.u8> = _5;
+	const _3: rs.Iter<undefined> = rs.iterMap(_4, f);
+	return rs.iterToVec(_3, undefined, 0, true);
 }
 
 /** Each of `data` through a pointer. */
 export function pointed(data: rs.ByteSlice, f: (a0: rs.u8) => undefined): rs.Vec<undefined> {
-	return rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), f), undefined, 0, true);
+	const _5: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _4: rs.Iter<rs.u8> = _5;
+	const _3: rs.Iter<undefined> = rs.iterMap(_4, f);
+	return rs.iterToVec(_3, undefined, 0, true);
 }
 
 export function madeAll$nested_Unit(m: Unit.Unit, data: rs.ByteSlice): rs.Vec<undefined> {
-	return rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (_2: rs.u8): undefined => {
-		Unit.made$nested_Made(m, _2);
-	}), undefined, 0, true);
+	const _4: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _3: rs.Iter<undefined> = rs.iterMap(_4, (_2: rs.u8): undefined => {
+		const b: rs.u8 = _2;
+		Unit.made$nested_Made(m, b);
+	});
+	return rs.iterToVec(_3, undefined, 0, true);
 }
 
 /**
@@ -792,13 +1335,22 @@ export function madeAll$nested_Unit(m: Unit.Unit, data: rs.ByteSlice): rs.Vec<un
  */
 export function units(data: rs.ByteSlice, out: rs.ByteVec): void {
 	let f!: (a0: rs.u8) => undefined;
-	const units: rs.Vec<undefined> = rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (_2: rs.u8): undefined => {}), undefined, 0, true);
-	const q: rs.VecDeque<undefined> = rs.dequeFromVec(rs.iterToVec(rs.iterMap(rs.iterRev(rs.iterSlice(rs.byteSliceView(data))), (_22: rs.u8): undefined => {}), undefined, 0, true), 0) as rs.VecDeque<undefined>;
-	const named: rs.Vec<undefined> = rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), ignore as (a0: rs.u8) => undefined), undefined, 0, true);
+	const _5: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _4: rs.Iter<undefined> = rs.iterMap(_5, (_2: rs.u8): undefined => {});
+	const units: rs.Vec<undefined> = rs.iterToVec(_4, undefined, 0, true);
+	const _9: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _8: rs.Iter<rs.u8> = rs.iterRev(_9);
+	const _7: rs.Iter<undefined> = rs.iterMap(_8, (_22: rs.u8): undefined => {});
+	const q: rs.VecDeque<undefined> = rs.dequeFromVec(rs.iterToVec(_7, undefined, 0, true), 0) as rs.VecDeque<undefined>;
+	const _13: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _12: rs.Iter<rs.u8> = _13;
+	const _11: rs.Iter<undefined> = rs.iterMap(_12, ignore as (a0: rs.u8) => undefined);
+	const named: rs.Vec<undefined> = rs.iterToVec(_11, undefined, 0, true);
 	const _15: rs.u8 | undefined = rs.byteSliceFirst(data);
 	b0: {
 		if (_15 !== undefined) {
-			if (rs.u8Rem(_15, 2) === 0) {
+			const _21: rs.u8 = _15;
+			if (rs.u8Rem(_21, 2) === 0) {
 				f = ignore as (a0: rs.u8) => undefined;
 				break b0;
 			}
@@ -808,32 +1360,62 @@ export function units(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const byPointer: rs.Vec<undefined> = pointed(data, f);
 	const generic: rs.Vec<undefined> = each$unit_nested_units_closure3(data, (_25: rs.u8): undefined => {});
 	const byName: rs.Vec<undefined> = each$unit_nested_ignore(data, ignore as (a0: rs.u8) => undefined);
-	rs.iterExtendBytes(out, rs.byteVecIntoIter(each$u8_nested_half(data, half)), undefined, true);
+	const _27: rs.ByteVec = each$u8_nested_half(data, half);
+	rs.iterExtendBytes(out, rs.byteVecIntoIter(_27), undefined, true);
 	const methods: rs.Vec<undefined> = madeAll$nested_Unit({}, data);
-	const dynamic: rs.Vec<undefined> = rs.iterToVec(rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), rs.lent(ignore as (a0: rs.u8) => undefined)), undefined, 0, true);
-	const iter: rs.Iter<rs.Vec<undefined>> = rs.iterSlice([units, named, byPointer, generic, byName, methods, dynamic]);
+	const _35: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _34: rs.Iter<rs.u8> = _35;
+	const _33: rs.Iter<undefined> = rs.iterMap(_34, rs.lent(ignore as (a0: rs.u8) => undefined));
+	const dynamic: rs.Vec<undefined> = rs.iterToVec(_33, undefined, 0, true);
+	const _37: rs.Vec<undefined>[] = [units, named, byPointer, generic, byName, methods, dynamic];
+	const iter: rs.Iter<rs.Vec<undefined>> = rs.iterSlice(_37);
 	while (true) {
 		const _46: rs.Vec<undefined> | rs.Done = iter.next();
 		if (_46 === rs.DONE) {
 			break;
 		}
 		const _52: rs.u8 = _46.items.length & 0xff;
-		const _54: rs.u8 = rs.sliceFirst(rs.sliceFrom(_46.items), rs.None) !== rs.None ? 1 : 0;
-		const s = _46.items;
-		let front = 0;
-		let back = s.length;
-		rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(_52, _54, (back - front) & 0xff)), undefined, true);
+		const _58: rs.Slice<undefined> = rs.sliceFrom(_46.items);
+		const _57: undefined | rs.None = rs.sliceFirst(_58, rs.None);
+		const _54: rs.u8 = _57 !== rs.None ? 1 : 0;
+		const _62: rs.Slice<undefined> = rs.sliceFrom(_46.items);
+		const _61: rs.Iter<undefined> = rs.iterSlice(rs.sliceItems(_62));
+		const _51: Uint8Array = Uint8Array.of(_52, _54, rs.iterCount(_61) & 0xff);
+		rs.iterExtendBytes(out, rs.iterSlice(_51), undefined, true);
 	}
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(q.n & 0xff, rs.dequeEnd(q, true, rs.None) !== rs.None ? 1 : 0)), undefined, true);
-	const o: undefined | rs.None = option_map$057a36e(rs.byteSliceFirst(data), (_26: rs.u8): undefined => {});
-	const none: undefined | rs.None = option_map$057a36e(filter$0hq86nl(rs.byteSliceGet(data, 1), (b: rs.u8): boolean => {
+	const _65: rs.u8 = q.n & 0xff;
+	const _71: undefined | rs.None = rs.dequeEnd(q, true, rs.None);
+	const _64: Uint8Array = Uint8Array.of(_65, _71 !== rs.None ? 1 : 0);
+	rs.iterExtendBytes(out, rs.iterSlice(_64), undefined, true);
+	const _74: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const o: undefined | rs.None = option_map$057a36e(_74, (_26: rs.u8): undefined => {});
+	const _77: rs.u8 | undefined = rs.byteSliceGet(data, 1);
+	const _76: rs.u8 | undefined = filter$17oqlm6(_77, (b: rs.u8): boolean => {
 		return rs.u8Rem(b, 2) === 0;
-	}), (_28: rs.u8): undefined => {});
-	const r: rs.Result<undefined, rs.u8> = result_map$1gelxzx(option_okOr$1j8owgb(rs.byteSliceFirst(data), 238), (_210: rs.u8): undefined => {});
-	const e: rs.Result<rs.u8, undefined> = result_mapErr$136pgpq(option_okOr$06f2ml7(rs.byteSliceFirst(data), undefined), (_: undefined): undefined => {});
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(o !== rs.None ? 1 : 0, none !== rs.None ? 1 : 0, r.ok ? 1 : 0, !e.ok ? 1 : 0)), undefined, true);
-	const args3 = [(f: rs.Formatter) => rs.fmtList(units.items, f, rs.fmtUnit), (f: rs.Formatter) => rs.fmtOption(o, f, rs.fmtUnit, rs.None), (f: rs.Formatter) => rs.fmtOption(none, f, rs.fmtUnit, rs.None), (f: rs.Formatter) => rs.fmtResult(r, f, rs.fmtUnit, rs.u8Debug), (f: rs.Formatter) => rs.fmtResult(e, f, rs.u8Debug, rs.fmtUnit)];
-	rs.iterExtendBytes(out, rs.iterSlice(rs.byteSliceView(rs.stringAsBytes(rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v))), undefined, true);
+	});
+	const none: undefined | rs.None = option_map$057a36e(_76, (_28: rs.u8): undefined => {});
+	const _81: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const _80: rs.u8 | undefined = _81;
+	const _79: rs.Result<rs.u8, rs.u8> = option_okOr$1j8owgb(_80, 238);
+	const r: rs.Result<undefined, rs.u8> = result_map$1gce14u(_79, (_210: rs.u8): undefined => {});
+	const _85: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const _84: rs.u8 | undefined = _85;
+	const _83: rs.Result<rs.u8, undefined> = option_okOr$06f2ml7(_84, undefined);
+	const e: rs.Result<rs.u8, undefined> = result_mapErr$136pgpq(_83, (_: undefined): undefined => {});
+	const _88: rs.u8 = o !== rs.None ? 1 : 0;
+	const _91: rs.u8 = none !== rs.None ? 1 : 0;
+	const _94: rs.u8 = r.ok ? 1 : 0;
+	const _87: Uint8Array = Uint8Array.of(_88, _91, _94, !e.ok ? 1 : 0);
+	rs.iterExtendBytes(out, rs.iterSlice(_87), undefined, true);
+	const _113: rs.Fmt = (f: rs.Formatter) => rs.fmtList(units.items, f, rs.fmtUnit);
+	const _114: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(o, f, rs.fmtUnit, rs.None);
+	const _115: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(none, f, rs.fmtUnit, rs.None);
+	const _116: rs.Fmt = (f: rs.Formatter) => rs.fmtResult(r, f, rs.fmtUnit, rs.u8Debug);
+	const args3 = [_113, _114, _115, _116, (f: rs.Formatter) => rs.fmtResult(e, f, rs.u8Debug, rs.fmtUnit)];
+	const _104: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _103: rs.String = _104;
+	const _101: rs.ByteSlice = rs.stringAsBytes(_103.v);
+	rs.iterExtendBytes(out, rs.iterSlice(rs.byteSliceView(_101)), undefined, true);
 }
 
 //# sourceMappingURL=nested.ts.map
