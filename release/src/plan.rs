@@ -72,7 +72,7 @@ pub enum Kind {
 	Patch,
 	Minor,
 	Major,
-	/// Never published: the manifest's version publishes as is.
+	/// Never published: no bump is required beyond the workspace's version constraints.
 	New,
 }
 
@@ -208,6 +208,7 @@ fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 			name: krate.name.clone(),
 			current: krate.version.clone(),
 			published: published.clone(),
+			inherits_version: krate.inherits_version,
 			group: workspace.group_of(&krate.name).map(str::to_string),
 			artifact: krate.artifact,
 			deps: workspace.edges(krate)?,

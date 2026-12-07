@@ -1,5 +1,5 @@
-//! The version solver: one fixed point over change levels, version groups, dependency
-//! requirements, and artifact cascades, so no rule ever undoes another's bump.
+//! The version solver: one fixed point over change levels, shared versions, version groups,
+//! dependency requirements, and artifact cascades, so no rule ever undoes another's bump.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -21,6 +21,8 @@ pub struct Input {
 	pub current: Version,
 	/// The latest non-yanked stable version on crates.io.
 	pub published: Option<Version>,
+	/// Shares the full version from `[workspace.package]`.
+	pub inherits_version: bool,
 	pub group: Option<String>,
 	/// Ships a `bin`, `cdylib`, or `staticlib`, so it rebuilds with its dependencies' fixes.
 	pub artifact: bool,
@@ -113,10 +115,23 @@ fn group_line(inputs: &[Input], next: &[Version], group: &str) -> (u64, u64) {
 		.expect("a group has members")
 }
 
-/// Each crate's next version for the current levels, moving a group's breaking members up to
-/// the highest line any member reaches.
-fn versions(inputs: &[Input], levels: &[Level]) -> Vec<Version> {
-	let own: Vec<Version> = inputs
+/// Move a group's breaking members up to the highest line any member reaches.
+fn align_groups(inputs: &[Input], levels: &[Level], next: &mut [Version]) {
+	for (i, input) in inputs.iter().enumerate() {
+		let Some(group) = &input.group else { continue };
+		if levels[i] < Level::Breaking || tiny(inputs, group) {
+			continue;
+		}
+		let target = group_line(inputs, next, group);
+		if line(&next[i]) < target {
+			next[i] = Version::new(target.0, target.1, 0);
+		}
+	}
+}
+
+/// Each crate's next version for the current levels and workspace constraints.
+fn versions(inputs: &[Input], levels: &[Level], reasons: &mut [BTreeSet<String>]) -> Vec<Version> {
+	let mut next: Vec<Version> = inputs
 		.iter()
 		.zip(levels)
 		.map(|(input, &level)| match &input.published {
@@ -124,16 +139,22 @@ fn versions(inputs: &[Input], levels: &[Level]) -> Vec<Version> {
 			Some(published) => input.current.clone().max(required(published, level)),
 		})
 		.collect();
-	let mut next = own.clone();
-	for (i, input) in inputs.iter().enumerate() {
-		let Some(group) = &input.group else { continue };
-		if levels[i] < Level::Breaking || tiny(inputs, group) {
-			continue;
+	align_groups(inputs, levels, &mut next);
+	let shared = inputs
+		.iter()
+		.zip(&next)
+		.filter_map(|(input, version)| input.inherits_version.then_some(version))
+		.max()
+		.cloned();
+	if let Some(shared) = shared {
+		for (i, input) in inputs.iter().enumerate() {
+			if input.inherits_version && next[i] < shared {
+				next[i] = shared.clone();
+				reasons[i].insert("inherits workspace version".into());
+			}
 		}
-		let target = group_line(inputs, &own, group);
-		if line(&own[i]) < target {
-			next[i] = Version::new(target.0, target.1, 0);
-		}
+		// An inheritor lifted by another group can bring its own group to the new line.
+		align_groups(inputs, levels, &mut next);
 	}
 	next
 }
@@ -201,7 +222,7 @@ pub fn solve(inputs: &[Input]) -> Vec<Output> {
 	let closure = closure(inputs);
 
 	loop {
-		let next = versions(inputs, &levels);
+		let next = versions(inputs, &levels, &mut reasons);
 		let mut moved = false;
 		for (i, input) in inputs.iter().enumerate() {
 			for (dep, req) in &input.deps {
@@ -326,6 +347,7 @@ mod tests {
 			name: name.into(),
 			current: v(version),
 			published: Some(v(version)),
+			inherits_version: false,
 			group: None,
 			artifact: false,
 			deps: Vec::new(),
@@ -593,6 +615,51 @@ mod tests {
 	}
 
 	#[test]
+	fn workspace_version_links_groups_and_dependent_requirements() {
+		let inheritor = |name| Input {
+			inherits_version: true,
+			..lib(name, "0.3.3")
+		};
+		let mut first = inheritor("first");
+		first.published = None;
+		let mut trigger = grouped(lib("trigger", "0.3.1"), "source");
+		trigger.breaking = true;
+		let mut dependent = dep(lib("dependent", "1.2.0"), "right", "0.3");
+		dependent.exposes = dependent.deps.clone();
+		let inputs = [
+			first,
+			trigger,
+			grouped(inheritor("left"), "source"),
+			grouped(inheritor("right"), "peer"),
+			grouped(lib("peer", "0.3.7"), "peer"),
+			dependent,
+		];
+		expect(
+			&inputs,
+			&[
+				("first", "0.4.0"),
+				("trigger", "0.4.0"),
+				("left", "0.4.0"),
+				("right", "0.4.0"),
+				("peer", "0.4.0"),
+				("dependent", "2.0.0"),
+			],
+		);
+		let outputs = solve(&inputs);
+		let dependent = &outputs[5];
+		assert!(dependent.recheck);
+		assert_eq!(
+			dependent.updates,
+			[Update {
+				dependency: "right".into(),
+				req: VersionReq::parse("0.3").unwrap(),
+				version: v("0.4.0"),
+			}]
+		);
+		assert!(dependent.reasons.contains(&"exposes right 0.4.0".to_string()));
+	}
+
+	#[test]
 	fn hand_bumps_are_kept_and_gate() {
 		// The kuic group was bumped to 0.2.0 by hand and never published: keep it.
 		let mut quic = grouped(lib("kuic", "0.2.0"), "kuic");
@@ -663,10 +730,12 @@ mod tests {
 		let count = 2 + rng.below(6) as usize;
 		let lines = [(0, 0), (0, 3), (1, 2)];
 		let group_line = lines[rng.below(3) as usize];
+		let shared = Version::new(group_line.0, group_line.1, 3 + rng.below(3));
 		let mut inputs: Vec<Input> = Vec::new();
 		for i in 0..count {
 			let grouped = rng.below(3) == 0;
-			let (major, minor) = if grouped {
+			let inherits_version = rng.below(3) == 0;
+			let (major, minor) = if grouped || inherits_version {
 				group_line
 			} else {
 				lines[rng.below(3) as usize]
@@ -687,6 +756,10 @@ mod tests {
 				if minor > 0 && input.published.is_some() && rng.below(4) == 0 {
 					input.published = Some(Version::new(major, minor - 1, published.patch));
 				}
+			}
+			if inherits_version {
+				input.inherits_version = true;
+				input.current = shared.clone();
 			}
 			input.artifact = rng.below(3) == 0;
 			input.changed = rng.below(3) == 0;
@@ -724,6 +797,13 @@ mod tests {
 		for _ in 0..2000 {
 			let inputs = random(&mut rng);
 			let outputs = solve(&inputs);
+			let inherited: BTreeSet<_> = inputs
+				.iter()
+				.zip(&outputs)
+				.filter(|(input, _)| input.inherits_version)
+				.map(|(_, output)| &output.next)
+				.collect();
+			assert!(inherited.len() <= 1, "{inputs:#?}");
 			let next: BTreeMap<&str, &Version> = inputs
 				.iter()
 				.zip(&outputs)

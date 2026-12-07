@@ -66,8 +66,10 @@ but for [`--candidate`](#plan---candidate)'s trial merge.
   A group's members are bumped together, since their manifests must share one `MAJOR.MINOR`.
 - **Groups**: a member below the highest line any member reaches moves to that line's `.0`, so a
   breaking member lifts the rest, and a member catching up to a line its siblings already
-  published moves alone. A compatible patch moves only its own member. In a `0.0.x` group, any
-  member's bump moves every member.
+  published moves alone. A compatible patch leaves its siblings' versions alone unless they
+  share a workspace version. In a `0.0.x` group, any member's bump moves every member.
+- Publishable crates using `version.workspace = true` share the highest full version any of
+  them needs. This includes crates preparing their first release.
 - **Requirements**: a workspace requirement that rejects its dependency's next version (a
   `0.0.x` caret, `=` or `~` pins) bumps the dependent at least a patch, lists the requirement for
   the bumper to raise, and flags the dependent for a semver re-check.
@@ -187,8 +189,8 @@ group whose members' manifests differ in `MAJOR.MINOR` is an error.
 }
 ```
 
-`kind` is `none`, `patch`, `minor`, `major`, or `new` (never published: the manifest's version
-publishes as is). `breaking` says `next` is SemVer-incompatible with `published` (on `0.x` a
+`kind` is `none`, `patch`, `minor`, `major`, or `new` (never published).
+`breaking` says `next` is SemVer-incompatible with `published` (on `0.x` a
 minor is), so its callers need migration notes; a first release breaks no one.
 `requirement_updates` lists `{dependency, req, version}`. `api_checked` says the API checks ran
 on the crate, and `breaks` lists each break they or `check` found as
@@ -221,8 +223,8 @@ sequence included), and a workspace without a committed `Cargo.lock`. It then pl
 tree to match, and prints the plan as `plan` does:
 
 - Each crate whose next version differs from its manifest's takes it in `[package] version`, or in
-  `[workspace.package] version` when every publishable crate inheriting it moves to the same
-  version (otherwise an error: give each its own).
+  `[workspace.package] version` for crates inheriting it. That edit also moves private inheritors
+  in `Cargo.lock` and in path requirements that reject the new version.
 - Each path requirement on a bumped crate, in `[workspace.dependencies]` or any crate's normal,
   dev, build, or target dependencies, published or not, moves to the new version only when it
   rejects it, keeping its `=`, `~`, or `^`. A requirement still accepting it is left alone.
