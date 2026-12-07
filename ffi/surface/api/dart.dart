@@ -315,6 +315,14 @@ final class Extent {
 	U64 end();
 	(Extent, U64) slide(U64 by);
 }
+final class Badged {
+	final Badge badge;
+	const Badged({required this.badge});
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	factory Badged.default_();
+	bool onOwnThread();
+}
 final class Loose {
 	String debug();
 	@override bool operator ==(Object other);
@@ -929,6 +937,21 @@ enum Status {
 	kept(1),
 	const Status(this._c);
 	String debug();
+}
+sealed class Badging {
+	const Badging();
+	factory Badging.default_();
+	Badge? badge();
+	bool onOwnThread();
+}
+final class BadgingBlank extends Badging {
+	const BadgingBlank();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+}
+final class BadgingBadge extends Badging {
+	final Badge $0;
+	const BadgingBadge(this.$0);
 }
 sealed class Labelled {
 	const Labelled();
@@ -1550,6 +1573,13 @@ final class Tallies extends _Object {
 	Tally first();
 	Meters meters();
 }
+final class Badge extends _Object {
+	Badge clone();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	factory Badge.default_();
+	bool onOwnThread();
+}
 final class Fudged extends _Object {
 	String debug();
 	Fudged clone();
@@ -1978,6 +2008,8 @@ Cancelable<bool> logLater(Log log);
 int logCounts(Log log, int level, Counter counter, List<Counter> more);
 bool onFirstThread();
 int localsDropped();
+bool badgesOnOwnThread(List<Badged> badges);
+int? badgesHeld(List<Badged>? badges);
 Local localOrNew(Local? local);
 Cancelable<Local> localOrNewLater(Local? local);
 int bumpEither(Local? first, Local second);

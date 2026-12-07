@@ -27,6 +27,8 @@ func AttemptFuturesIo(code int32) (uint32, error)
 func AttemptIo(code int32, message string, invalid bool) (uint32, error)
 func Awaited[T any](ctx context.Context, future func(context.Context) T) (T, error)
 func AwaitedSend[T any](ctx context.Context, future func(context.Context) T) (T, error)
+func BadgesHeld(badges *[]Badged) (*uint32, error)
+func BadgesOnOwnThread(badges []Badged) (bool, error)
 func BeatVtable_() unsafe.Pointer
 func Beats(beat Beat) (uint32, error)
 func Below(n uint64, limit uint64) (uint64, error)
@@ -362,6 +364,34 @@ type BTwo struct {
 }
 func (self BTwo) Equal(other B) bool
 func (self BTwo) GoString() string
+type Badge struct {
+	Handle_ *p_rt.Handle_
+}
+func BadgeDefault() *Badge
+func (self *Badge) Clone() (*Badge, error)
+func (self *Badge) Close() error
+func (self *Badge) Equal(other *Badge) (bool, error)
+func (self *Badge) OnOwnThread() (bool, error)
+type Badged struct {
+	Badge *Badge
+}
+func BadgedDefault() Badged
+func (self Badged) Equal(other Badged) (bool, error)
+func (self Badged) OnOwnThread() (bool, error)
+type Badging interface {
+	Badge() (*Badge, error)
+	OnOwnThread() (bool, error)
+}
+func BadgingDefault() Badging
+type BadgingBadge struct {
+	V0 *Badge
+}
+func (self BadgingBadge) Badge() (*Badge, error)
+func (self BadgingBadge) OnOwnThread() (bool, error)
+type BadgingBlank struct {
+}
+func (self BadgingBlank) Badge() (*Badge, error)
+func (self BadgingBlank) OnOwnThread() (bool, error)
 type Barrier struct {
 	Handle_ *p_rt.Handle_
 }

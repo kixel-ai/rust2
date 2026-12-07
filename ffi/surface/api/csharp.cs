@@ -377,6 +377,17 @@ namespace Api {
 		public ulong End();
 		public ulong Slide(ulong by);
 	}
+	public unsafe partial struct Badged : IEquatable<Badged> {
+		public Badge Badge;
+		public Badged(Badge badge);
+		public bool Equals(Badged other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(Badged a, Badged b);
+		public static bool operator !=(Badged a, Badged b);
+		public static Badged Default();
+		public bool OnOwnThread();
+	}
 	public unsafe partial struct Loose : IEquatable<Loose> {
 		public bool Equals(Loose other);
 		public override bool Equals(object? obj);
@@ -1239,6 +1250,17 @@ namespace Api {
 	public static unsafe partial class StatusExtensions {
 		public static string Debug(this Status self);
 	}
+	public abstract unsafe partial class Badging {
+		public sealed class Blank : Badging {
+		}
+		public sealed class Badge : Badging {
+			public global::Api.Badge _0;
+			public Badge(global::Api.Badge _0);
+		}
+		public static Badging Default();
+		public global::Api.Badge? Badge_();
+		public bool OnOwnThread();
+	}
 	public abstract unsafe partial class Labelled : IEquatable<Labelled> {
 		public sealed class Tagged : Labelled {
 			public uint Tag;
@@ -1855,6 +1877,16 @@ namespace Api {
 		public Tally First();
 		public Meters Meters();
 	}
+	public sealed unsafe partial class Badge : RustObject, IEquatable<Badge> {
+		public Badge Clone();
+		public bool Equals(Badge? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(Badge? a, Badge? b);
+		public static bool operator !=(Badge? a, Badge? b);
+		public static Badge Default();
+		public bool OnOwnThread();
+	}
 	public sealed unsafe partial class Fudged : RustObject {
 		public Fudged Clone();
 		public string Debug();
@@ -2323,6 +2355,8 @@ namespace Api {
 		public static uint LogCounts(Log log, byte level, Counter counter, Counter[] more);
 		public static bool OnFirstThread();
 		public static uint LocalsDropped();
+		public static bool BadgesOnOwnThread(Badged[] badges);
+		public static uint? BadgesHeld(Badged[]? badges);
 		public static Local LocalOrNew(Local? local);
 		public static ValueTask<Local> LocalOrNewLater(Local? local, CancellationToken cancellationToken = default);
 		public static uint BumpEither(Local? first, Local second);

@@ -186,6 +186,26 @@ pub mod thread;
 )]
 pub mod future;
 
+/// The runtime's id of this thread for a handle's borrow, as `std/lib.rs`'s: the one a home
+/// acts as, or else the address of a thread local.
+pub fn thread() -> usize {
+	if let Some(id) = thread::acting() {
+		return id;
+	}
+	loom::thread_local!(static ID: u16 = 0);
+	ID.with(|id| std::ptr::from_ref(id) as usize)
+}
+
+/// A [`thread`] id no thread holds, as `std/lib.rs`'s: the address of this, on its stack.
+#[derive(Default)]
+pub struct Stand(u16);
+
+impl Stand {
+	pub fn id(&self) -> usize {
+		std::ptr::from_ref(&self.0) as usize
+	}
+}
+
 /// Whether this thread acts for a C binding's thread, which no model's does.
 pub fn acts() -> bool {
 	false

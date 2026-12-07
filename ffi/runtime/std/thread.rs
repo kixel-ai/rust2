@@ -8,7 +8,10 @@
 //!
 //! A home is a thread Rust owns, for a binding with no thread of its own that stays put,
 //! as a goroutine or a Dart isolate moves between threads: a call it makes on a value a
-//! home owns runs there while the caller waits, so the value never leaves its thread.
+//! home owns runs there while the caller waits, so the value never leaves its thread. The
+//! call acts as its caller for the handles it borrows, as the caller would if it ran the
+//! call itself, and a home waiting on a call it made acts as another meanwhile, as whatever
+//! runs that call acts as the home.
 //!
 //! The runtime compiles this beside `lib.rs`, and `ffi/tests/thread.rs` under loom, each
 //! with its own locks, atomics, `Arc`, and threads.
@@ -17,7 +20,7 @@ use std::cell::{Cell, OnceCell};
 use std::mem::{ManuallyDrop, MaybeUninit};
 use std::panic::AssertUnwindSafe;
 
-use super::{Arc, AtomicBool, Carry, Mutex, MutexGuard, OnceLock, Ordering, StaticMutex, Status, fail, os};
+use super::{Arc, AtomicBool, Carry, Mutex, MutexGuard, OnceLock, Ordering, Stand, StaticMutex, Status, fail, os};
 
 /// A thread values that are not `Send` stay on.
 pub struct Thread {
@@ -105,6 +108,8 @@ struct Run {
 	call: unsafe fn(*mut ()),
 	data: *mut (),
 	done: *const Done,
+	/// The waiting thread's [`super::thread`] id, which the home acts as while it runs the call.
+	caller: usize,
 }
 
 /// What a thread waiting on a call it lent a home waits for.
@@ -123,10 +128,12 @@ impl Job {
 			Job::Run(run) => {
 				// A panic would leave the waiting thread waiting forever, so it aborts, as
 				// one through the C ABI does.
+				let was = ACTING.with(|acting| acting.replace(run.caller));
 				// SAFETY: the waiting thread keeps the call alive until `ran`.
 				if std::panic::catch_unwind(AssertUnwindSafe(|| unsafe { (run.call)(run.data) })).is_err() {
 					fail("a home", "a call panicked");
 				}
+				ACTING.with(|acting| acting.set(was));
 				// SAFETY: as above; once `ran`, the waiter may return, so it is read first.
 				let done = unsafe { &*run.done };
 				let waiter = done.waiter.clone();
@@ -151,6 +158,18 @@ impl Drop for Here {
 }
 
 thread_local!(static HERE: Here = const { Here(OnceCell::new(), Cell::new(false)) });
+
+// The id a home acts as, if not its own: its caller's in a call it runs, or a stand-in while
+// it waits on a call it made.
+thread_local!(static ACTING: Cell<usize> = const { Cell::new(0) });
+
+/// The [`super::thread`] id this thread acts as for the handles it borrows, if a home acts
+/// as another: the caller of a call it runs, or a stand-in while it waits on a call it made,
+/// which acts as the home.
+#[inline]
+pub fn acting() -> Option<usize> {
+	ACTING.try_with(Cell::get).ok().filter(|&id| id != 0)
+}
 
 /// The homes no value lives on, idle until a call takes one.
 static IDLE: StaticMutex<Vec<Arc<Thread>>> = StaticMutex::new(Vec::new());
@@ -390,14 +409,18 @@ impl Thread {
 	}
 
 	/// Wait until `done`, running each job queued for `home`, this thread, meanwhile:
-	/// whatever makes `done` true then unparks it.
+	/// whatever makes `done` true then unparks it. The call waited on acts as this thread,
+	/// so what runs here meanwhile acts as another: a stand-in, or a call's own caller.
 	fn wait_serving(home: &Thread, done: impl Fn() -> bool) {
+		let stand = Stand::default();
+		let was = ACTING.with(|acting| acting.replace(stand.id()));
 		while !done() {
 			match home.pending.load(Ordering::Acquire) {
 				true => home.drain(),
 				false => os::park(),
 			}
 		}
+		ACTING.with(|acting| acting.set(was));
 	}
 
 	/// Whether this thread is a home.
@@ -445,6 +468,7 @@ impl Thread {
 			call: invoker(&call),
 			data: std::ptr::from_mut(&mut call).cast(),
 			done: &done,
+			caller: super::thread(),
 		};
 		if self.push(Job::Run(run)).is_err() {
 			fail("a home", "its thread exited");

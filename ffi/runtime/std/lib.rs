@@ -1475,10 +1475,14 @@ impl Ticket {
 
 /// This thread's id for [`Object::borrow_local`]: the address of a thread local, which no
 /// other live thread shares and which is neither 0 nor a sentinel, and even, as a pin's
-/// count is odd. A worker a binding's runtime hands a call to takes the id of the thread it
-/// acts for, which meanwhile takes a stand-in id but in a job the worker waits on, so no two
-/// running threads share an id: Dart's and Node's here, and a C binding's through [`act`].
+/// count is odd. A home running a call, or a worker a binding's runtime hands a call to,
+/// takes the id of the thread it acts for, which meanwhile takes a stand-in id but in a job
+/// the worker waits on, so no two running threads share an id: Dart's and Node's here, and a
+/// C binding's through [`act`].
 pub fn thread() -> usize {
+	if let Some(id) = thread::acting() {
+		return id;
+	}
 	#[cfg(feature = "dart")]
 	if let Some(id) = crate::dart::acting() {
 		return id;
@@ -1487,15 +1491,22 @@ pub fn thread() -> usize {
 	if let Some(id) = crate::node::acting() {
 		return id;
 	}
-	ID.with(|id| match id.get() {
-		0 => std::ptr::from_ref(id) as usize,
+	match ACTED.with(std::cell::Cell::get) {
+		0 => os_thread(),
 		acting => acting,
-	})
+	}
+}
+
+/// This OS thread's own [`thread`] id, whatever it acts as: a value that is not `Send` is
+/// used on its thread alone, so its borrows there share one id, as Rust's do.
+fn os_thread() -> usize {
+	thread_local!(static ID: u16 = const { 0 });
+	ID.with(|id| std::ptr::from_ref(id) as usize)
 }
 
 thread_local!(
-	/// The id this thread acts as through [`act`], or 0 for its own, which is this.
-	static ID: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }
+	/// The id this thread acts as through [`act`], or 0 for its own.
+	static ACTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }
 );
 
 /// This thread's [`thread`] id, with its low bit set if the thread acts as no other, after
@@ -1510,15 +1521,15 @@ thread_local!(
 /// id it is waits meanwhile, or acts as a stand-in. An `id` is one this returned, or the
 /// address of a 2-aligned value of the caller's that outlives every borrow taken under it.
 pub unsafe fn act(id: usize) -> usize {
-	let raw = ID.with(std::cell::Cell::get);
+	let raw = ACTED.with(std::cell::Cell::get);
 	let was = match raw {
 		0 => thread() | 1,
 		acting => acting,
 	};
 	match id {
 		0 => {}
-		odd if odd & 1 == 1 => ID.with(|cell| cell.set(0)),
-		id => ID.with(|cell| cell.set(id)),
+		odd if odd & 1 == 1 => ACTED.with(|cell| cell.set(0)),
+		id => ACTED.with(|cell| cell.set(id)),
 	}
 	was
 }
@@ -1527,7 +1538,7 @@ pub unsafe fn act(id: usize) -> usize {
 /// or a thread running a call for it, which frees a future that is not `Send` as its caller
 /// would on the future's own thread, waiting for its home to drop it.
 pub(crate) fn acts() -> bool {
-	ID.with(|id| id.get() != 0)
+	ACTED.with(|id| id.get() != 0)
 }
 
 /// Wait until `done` if this thread is a home, running each job queued for it meanwhile,
@@ -1574,14 +1585,12 @@ pub unsafe fn spawn(run: unsafe extern "C" fn(*mut c_void), data: *mut c_void) -
 		.is_ok()
 }
 
-/// A [`thread`] id no thread holds, for one that lent its own to a worker to act as
-/// meanwhile: the address of this, on its stack, which no live thread local shares and
+/// A [`thread`] id no thread holds, for one whose id another thread acts as meanwhile, as a
+/// worker it lent a call to or a home its call waits on: the address of this, on its stack, which no live thread local shares and
 /// which is even. A borrow taken under it ends within the call that made it, so before it.
-#[cfg(any(feature = "dart", feature = "node"))]
 #[derive(Default)]
 pub(crate) struct Stand(u16);
 
-#[cfg(any(feature = "dart", feature = "node"))]
 impl Stand {
 	/// Its id, which stays its own while it is neither moved nor dropped.
 	pub(crate) fn id(&self) -> usize {
@@ -1766,7 +1775,7 @@ impl<T> Object<T> {
 	/// Rust allows, and on no other thread meanwhile.
 	fn acquire_local(&self, column: &mut usize, level: u32) -> Result<u64, Status> {
 		self.own()?;
-		self.borrow.local(thread()).map_err(|status| self.met(status))?;
+		self.borrow.local(self.me()).map_err(|status| self.met(status))?;
 		// SAFETY: only the thread in the state touches `depth`.
 		unsafe { *self.depth.get() += 1 };
 		self.hold_lender(column, level + 1, false)
@@ -1783,7 +1792,7 @@ impl<T> Object<T> {
 	/// cross threads: no reference to this value is made, so pins from any threads coexist.
 	fn acquire_pin(&self, column: &mut usize, level: u32) -> Result<u64, Status> {
 		self.own()?;
-		self.borrow.pin(thread).map_err(|status| self.met(status))?;
+		self.borrow.pin(|| self.me()).map_err(|status| self.met(status))?;
 		self.hold_lender(column, level + 1, true)
 			.inspect_err(|_| self.borrow.unpin())
 	}
@@ -1848,6 +1857,15 @@ impl<T> Object<T> {
 	fn release_lender(&self, column: usize, level: u32, listed: u64, pin: bool) {
 		if let Some(lender) = &self.lender {
 			lender.handle.unhold(lender.local, pin, column, level, listed);
+		}
+	}
+
+	/// The id this thread borrows the value by: the one it acts as, unless the value is not
+	/// `Send`, which only its own thread uses.
+	fn me(&self) -> usize {
+		match self.owner {
+			None => thread(),
+			Some(_) => os_thread(),
 		}
 	}
 
@@ -2352,7 +2370,7 @@ impl<T> Object<Unsent<T>> {
 	/// [`Self::lend_local`] of a value that is not `Send`, on this thread.
 	pub fn lend_unsent<R>(value: &T, what: &str, f: impl FnOnce(*const c_void) -> R) -> R {
 		let ptr = std::ptr::from_ref(Unsent::from_ref(value)).cast_mut();
-		Self::lending(ptr, thread(), 1, Some(Thread::here()), what, f)
+		Self::lending(ptr, os_thread(), 1, Some(Thread::here()), what, f)
 	}
 
 	/// [`Self::lend_mut`] of a value that is not `Send`, on this thread.

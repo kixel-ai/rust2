@@ -821,6 +821,32 @@ func futures() {
 		runtime.Gosched()
 	}
 
+	// A record's or enum's Default holding a value that is not Send makes it on a home, as a
+	// function returning one does, so its calls from any goroutine run there.
+	badged := api.BadgedDefault()
+	badging, isBadge := api.BadgingDefault().(api.BadgingBadge)
+	check(isBadge, "an enum's Default makes the variant holding a badge")
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			check(must(badged.Badge.OnOwnThread()), "a record's Default holding a value that is not Send makes it on a home")
+			check(must(badging.V0.OnOwnThread()), "an enum's Default holding a value that is not Send makes it on a home")
+			// A call taking a record, enum, or list holding such a value runs on its home,
+			// as one taking the value itself does.
+			check(must(badged.OnOwnThread()), "a call on a record holding a value that is not Send runs on its home")
+			check(must(badging.OnOwnThread()), "a call on an enum holding a value that is not Send runs on its home")
+			its := must(badging.Badge())
+			check(its != nil && must(its.OnOwnThread()), "a call on an enum's Default runs on its home")
+			ok(its.Close())
+			check(must(api.BadgesOnOwnThread([]api.Badged{badged, badged})), "a call taking a list of records holding a value that is not Send runs on its home")
+			check(must(badged.Equal(api.Badged{Badge: badged.Badge})), "a record's PartialEq holding a value that is not Send runs on its home")
+		}()
+	}
+	wg.Wait()
+	ok(badged.Badge.Close())
+	ok(badging.V0.Close())
+
 	// A future's output of None is nil.
 	half := must(api.Halved(ctx, 4))
 	check(half != nil && *half == 2, "a future's Some output reads back")

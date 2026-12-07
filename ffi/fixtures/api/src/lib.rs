@@ -2977,6 +2977,86 @@ pub fn locals_dropped() -> u32 {
 	LOCALS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// A badge of the thread that made it: `Copy`, and not `Send` by its marker, so a record or
+/// enum may hold it.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Badge {
+	thread: std::thread::ThreadId,
+	here: std::marker::PhantomData<*const ()>,
+}
+
+impl Default for Badge {
+	fn default() -> Self {
+		Self {
+			thread: std::thread::current().id(),
+			here: std::marker::PhantomData,
+		}
+	}
+}
+
+impl Badge {
+	/// Whether this runs on the thread that made it, which every use of it must.
+	pub fn on_own_thread(&self) -> bool {
+		std::thread::current().id() == self.thread
+	}
+}
+
+/// A record holding a [`Badge`], whose derived `Default` makes one: on a home, where its
+/// calls then run, rather than on the thread that asked.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct Badged {
+	pub badge: Badge,
+}
+
+impl Badged {
+	/// Whether this runs on its badge's thread, as a call on a record holding it must.
+	pub fn on_own_thread(&self) -> bool {
+		self.badge.on_own_thread()
+	}
+}
+
+/// Whether this runs on the thread of every badge in `badges`, which a call taking them
+/// runs on the first's thread for.
+pub fn badges_on_own_thread(badges: Vec<Badged>) -> bool {
+	badges.iter().all(Badged::on_own_thread)
+}
+
+/// How many `badges` there are, if any: a null list is `None` whatever length a C caller
+/// left beside it, both where the call reads which thread to run on and where it converts.
+pub fn badges_held(badges: Option<Vec<Badged>>) -> Option<u32> {
+	badges.map(|badges| u32::try_from(badges.len()).expect("fewer badges than u32::MAX"))
+}
+
+/// An enum whose `Default` makes the variant holding a [`Badge`], on a home as
+/// [`Badged`]'s: a derived one could select only a unit variant.
+#[derive(Clone, Copy)]
+pub enum Badging {
+	Blank,
+	Badge(Badge),
+}
+
+impl Default for Badging {
+	fn default() -> Self {
+		Self::Badge(Badge::default())
+	}
+}
+
+impl Badging {
+	/// Its badge, if it holds one.
+	pub fn badge(&self) -> Option<Badge> {
+		match self {
+			Self::Blank => None,
+			Self::Badge(badge) => Some(*badge),
+		}
+	}
+
+	/// Whether this runs on its badge's thread, if it holds one, as a call on an enum
+	/// holding it must.
+	pub fn on_own_thread(&self) -> bool {
+		self.badge().is_none_or(|badge| badge.on_own_thread())
+	}
+}
+
 /// What [`Hooked`]'s and [`Forged`]'s `PartialEq` and [`Pinned`]'s drop run, on another thread they wait
 /// for: a call reaching either deadlocks if its binding kept its lock or its thread across
 /// it, as one taken for a leaf call would.
