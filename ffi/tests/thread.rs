@@ -314,7 +314,11 @@ fn homes_call_each_other() {
 		let id = || (Arc::as_ptr(&Thread::here()), rt::thread());
 		// SAFETY: homes; each call waits on the one it lends.
 		let ids = unsafe { a.run(|| (id(), b.run(|| (id(), a.run(id))))) };
-		assert_eq!(ids, ((at_a, me), ((at_b, me), (at_a, me))), "a call ran off its home or acted as another than its caller");
+		assert_eq!(
+			ids,
+			((at_a, me), ((at_b, me), (at_a, me))),
+			"a call ran off its home or acted as another than its caller"
+		);
 		Thread::release(a);
 		Thread::release(b);
 		idles(at_a);

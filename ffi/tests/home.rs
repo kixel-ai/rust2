@@ -42,7 +42,10 @@ fn a_call_on_a_home_shares_its_callers_borrow() {
 	let held = unsafe { Counter::borrow_local(counter, WHAT) }.unwrap();
 	// SAFETY: a home; this waits for the call, which uses the live handle.
 	let bumped = unsafe { home.run(|| bump(counter)) };
-	assert!(matches!(bumped, Ok(1)), "the caller's own borrow refused its call on a home");
+	assert!(
+		matches!(bumped, Ok(1)),
+		"the caller's own borrow refused its call on a home"
+	);
 	drop(held);
 	Thread::release(home);
 	// SAFETY: freed once, with no borrow left.
@@ -84,7 +87,10 @@ fn a_waiting_home_runs_another_callers_call_as_that_caller() {
 			})
 		};
 		other.join().unwrap();
-		assert!(matches!(inner, Ok(1)), "a call acting as its caller refused the caller's borrow");
+		assert!(
+			matches!(inner, Ok(1)),
+			"a call acting as its caller refused the caller's borrow"
+		);
 		assert!(
 			matches!(refused, Err(Status::Thread)),
 			"a waiting home ran another thread's call as itself: {refused:?}"
