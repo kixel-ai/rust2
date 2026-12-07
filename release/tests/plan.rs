@@ -354,6 +354,35 @@ fn docs_tests_and_lockfile_edits_plan_nothing() {
 }
 
 #[test]
+fn breaking_commit_touching_only_unshipped_manifest_parts_plans_nothing() {
+	// A crate whose published source is unchanged takes no bump, however its commits are marked:
+	// `cargo publish` strips a path-only dev-dependency, and `repository` is metadata, not code.
+	let fixture = chain();
+	let manifest = std::fs::read_to_string(fixture.root.join("alpha/Cargo.toml")).unwrap();
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&format!(
+			"{}\n[dev-dependencies]\ninternal = {{ path = \"../internal\" }}\n",
+			manifest.replace("[package]\n", "[package]\nrepository = \"https://example.com/moved\"\n")
+		),
+	);
+	fixture.edit("alpha/tests/ui.rs", "#[test]\nfn ui() {}\n");
+	fixture.edit("alpha/MIGRATE.md", "# Migrating\n");
+	fixture.lock();
+	fixture.commit("feat(alpha)!: move the repository and test against internal", "");
+	let plan = fixture.plan();
+	expect(
+		&plan,
+		&[
+			("alpha", "0.1.0", "none"),
+			("beta", "0.1.0", "none"),
+			("gamma", "0.1.0", "none"),
+		],
+	);
+	assert_eq!(breaking(&plan), Vec::<&str>::new());
+}
+
+#[test]
 fn library_fix_cascades_only_to_artifacts() {
 	let fixture = chain();
 	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
