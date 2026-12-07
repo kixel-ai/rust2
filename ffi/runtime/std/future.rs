@@ -174,6 +174,18 @@ impl Future {
 		Self::make(future, lower, None)
 	}
 
+	/// A `Send` future that hands a callback values that are not `Send`, which any poll may
+	/// make: made on a home, it stays there, as [`Self::unsent`]'s does, so what the callback
+	/// keeps stays on a thread that lasts; made elsewhere, any thread polls it, as
+	/// [`Self::new`]'s, as a binding whose threads stay put keeps what its callback does.
+	pub fn lending<F, L>(future: F, lower: L) -> *mut Self
+	where
+		F: std::future::Future + Send + 'static,
+		L: Fn(F::Output, &[*mut c_void], *mut c_void) -> i32 + Send + 'static,
+	{
+		Self::make(future, lower, Thread::home_here())
+	}
+
 	/// A future that is not `Send`, which stays on this thread: a poll on another fails,
 	/// unless this is a home, which the poll then runs on, and a free there drops it here.
 	pub fn unsent<F, L>(future: F, lower: L) -> *mut Self

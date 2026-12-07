@@ -1808,6 +1808,7 @@ public let WORD: Swift.UInt
 @inlinable public func localsDropped() -> Swift.UInt32
 @inlinable public func badgesOnOwnThread(_ badges: [Badged]) throws -> Swift.Bool
 @inlinable public func badgesHeld(_ badges: [Badged]?) throws -> Swift.UInt32?
+@inlinable public func badgedFill(_ slot: inout Badged?) throws -> Swift.Bool
 @inlinable public func localOrNew() throws -> Local
 @inlinable public func localOrNew(local: borrowing Local) throws -> Local
 @inlinable nonisolated(nonsending) public func localOrNewLater() async throws -> Local
@@ -1817,6 +1818,7 @@ public let WORD: Swift.UInt
 @inlinable public func withLocal(_ f: @Sendable (borrowing Local) -> Swift.UInt32) -> Swift.UInt32
 @inlinable public func withMark(_ mark: Swift.UInt32, _ f: @Sendable () -> Swift.UInt32) -> Swift.UInt32
 @inlinable public func threadMark() -> Swift.UInt32
+@inlinable nonisolated(nonsending) public func withLocalLater(_ f: @escaping @Sendable (borrowing Local) -> Swift.UInt32) async throws -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func localAfter() async throws -> Local
 @inlinable nonisolated(nonsending) public func localLater(_ n: Swift.UInt32) async throws -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func foundLater(_ n: Swift.UInt32) async throws -> Swift.UInt32

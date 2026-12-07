@@ -3072,6 +3072,13 @@ pub fn badges_held(badges: Option<Vec<Badged>>) -> Option<u32> {
 	badges.map(|badges| u32::try_from(badges.len()).expect("fewer badges than u32::MAX"))
 }
 
+/// Whether `slot`'s badged record, made now if it holds none, is on its badge's thread: a
+/// new one is made on a home, as a call making one from none is, and a kept one is used where
+/// its badge stays.
+pub fn badged_fill(slot: &mut Option<Badged>) -> bool {
+	slot.get_or_insert_with(Badged::default).on_own_thread()
+}
+
 /// An enum whose `Default` makes the variant holding a [`Badge`], on a home as
 /// [`Badged`]'s: a derived one could select only a unit variant.
 #[derive(Clone, Copy)]
@@ -3458,6 +3465,13 @@ pub fn with_mark(mark: u32, f: impl Fn() -> u32) -> u32 {
 /// This thread's mark: what a [`with_mark`] running on it set, else 0.
 pub fn thread_mark() -> u32 {
 	MARK.get()
+}
+
+/// `with_local` after a yield: the future is `Send`, but the local it lends `f` is made by a
+/// later poll, so the future polls where it was made, which a home keeps.
+pub async fn with_local_later(f: impl Fn(&Local) -> u32 + Send + 'static) -> u32 {
+	yielded(0).await;
+	f(&Local::new())
 }
 
 /// A new local, made after a yield: the future is `Send`, but its output is not, so it is

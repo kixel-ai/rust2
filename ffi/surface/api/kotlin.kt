@@ -1900,12 +1900,14 @@ fun onFirstThread(): kotlin.Boolean
 fun localsDropped(): kotlin.UInt
 fun badgesOnOwnThread(badges: kotlin.collections.List<api.Badged>): kotlin.Boolean
 fun badgesHeld(badges: kotlin.collections.List<api.Badged>?): kotlin.UInt?
+fun badgedFill(slot: rust2.std.Mut<api.Badged?>): kotlin.Boolean
 fun localOrNew(local: api.Local?): api.Local
 suspend fun localOrNewLater(local: api.Local?): api.Local
 fun bumpEither(first: api.Local?, second: api.Local): kotlin.UInt
 fun withLocal(f: (api.Local) -> kotlin.UInt): kotlin.UInt
 @kotlin.jvm.JvmName("withMark") fun withMark(mark: kotlin.UInt, f: () -> kotlin.UInt): kotlin.UInt
 fun threadMark(): kotlin.UInt
+suspend fun withLocalLater(f: (api.Local) -> kotlin.UInt): kotlin.UInt
 suspend fun localAfter(): api.Local
 @kotlin.jvm.JvmName("localLater") suspend fun localLater(n: kotlin.UInt): kotlin.UInt
 @kotlin.jvm.JvmName("foundLater") @kotlin.jvm.Throws(IoErrorException::class) suspend fun foundLater(n: kotlin.UInt): kotlin.UInt
