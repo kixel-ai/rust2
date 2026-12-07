@@ -77,7 +77,8 @@ def events(lines):
     ("cwd", path) is a working directory strace decoded, ("chdir", path) one the process
     changed to, ("clone", pid) a process it made, and ("path", path, absolute, opened) a path it
     named: `absolute` is whether it resolves without the working directory, and `opened` whether
-    the call opened it, which is how a directory is listed rather than only looked at.
+    a call that succeeded opened it, which is how a directory is listed rather than only looked at: a
+    failed open, such as cargo's listing of a target directory a member lacks, read only its absence.
     """
     out = []
     for line in lines:
@@ -101,7 +102,7 @@ def events(lines):
             base, path = at.group(1), unescape(at.group(2))
             if args.startswith("AT_FDCWD"):
                 out.append(("cwd", base))
-            out.append(("path", posixpath.join(base, path), True, name.startswith("open")))
+            out.append(("path", posixpath.join(base, path), True, ok and name.startswith("open")))
         else:
             string = STRING.search(args)
             if not string:
@@ -111,7 +112,7 @@ def events(lines):
                 if ok:
                     out.append(("chdir", path))
                 continue
-            out.append(("path", path, posixpath.isabs(path), name in ("open", "creat")))
+            out.append(("path", path, posixpath.isabs(path), ok and name in ("open", "creat")))
         opened = OPENED.match(result)
         if opened:
             out.append(("path", opened.group(1), True, True))

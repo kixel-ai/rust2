@@ -38,8 +38,11 @@ root cause:
 | Binding packages (moq stand-in, react-native-android/ios), React Native on Android/iOS | 2026-12-03 | Metro `inlineRequires` evaluates `[Symbol.dispose]()` before requiring `@rust2/std` ([#1380](https://github.com/kixel-ai/rust2/issues/1380)) | fixed by [#1460](https://github.com/kixel-ai/rust2/pull/1460) |
 | Binding packages (moq stand-in, web) | 2026-12-04 | JSR web package crossed 90% of JSR's 20 MiB cap from moq's own growth ([#1454](https://github.com/kixel-ai/rust2/issues/1454)) | alert raised to 95% by [#1459](https://github.com/kixel-ai/rust2/pull/1459) |
 | Dispatch coverage (package) | 2026-12-05 | `strace` aborts tracing `package` with `PTRACE_LISTEN: Input/output error` ([#1453](https://github.com/kixel-ai/rust2/issues/1453)) | fixed by [#1458](https://github.com/kixel-ai/rust2/pull/1458) |
+| Packages (fixtures without the sysroot), Dispatch coverage (ts) | 2026-12-07 | [#1485](https://github.com/kixel-ai/rust2/pull/1485)'s `CARGO_UNSTABLE_FINE_GRAIN_LOCKING` deadlocks the fixtures on cargo's package cache when they run cold: 33 of 92 timed out at 600 s on a cold Linux host, and none with it removed ([#1472](https://github.com/kixel-ai/rust2/issues/1472)) | fixed by [#1504](https://github.com/kixel-ai/rust2/pull/1504) |
+| Dispatch coverage (lint quest sh package release driver kla), (ffi) | 2026-12-07, behind the earlier failures | `sh/coverage.py` counted a failed `open` of a target directory a member lacks, such as `ffi/benches`, as a read of its contents, so the check asked for a modification, which dispatch rightly ignores, instead of the addition that creates the directory | fixed by [#1504](https://github.com/kixel-ai/rust2/pull/1504) |
+| Unity / api fixture under IL2CPP, Dispatch coverage (lint …), Valgrind's Count | 2026-12-06 | `nix.kixel.quest` answers a resumed download's `Range` request with a 200 after an HTTP/2 stream error, so nix gives up on the substituter ([dotfiles#736](https://github.com/kixel-ai/dotfiles/issues/736)) | open in kixel-ai/dotfiles |
 
-Valgrind's scheduled runs pass every job since 2026-12-04, after [#1303](https://github.com/kixel-ai/rust2/pull/1303).
+Valgrind's scheduled runs passed every job on 2026-12-04 and 2026-12-05, after [#1303](https://github.com/kixel-ai/rust2/pull/1303), and failed on 2026-12-06 only on the cache row above.
 
 Seen once and gone since, with no quest: on 2026-11-27 rustup's download of a channel
 manifest and an artifact listing timed out on macOS (Binding packages); on 2026-11-28 the

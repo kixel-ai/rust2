@@ -52,6 +52,14 @@ openat(AT_FDCWD</repo/ffi>, "rust-toolchain.toml", O_RDONLY) = 3</repo/ts/rust-t
         self.assertEqual(coverage.resolve({1: evs}, Path("/repo")),
                          {"/repo/ffi/rust-toolchain.toml": True, "/repo/ts/rust-toolchain.toml": True})
 
+    def test_a_failed_open_only_looked_at_its_path(self):
+        evs = traced(r'''
+openat(AT_FDCWD</repo>, "ffi/benches", O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_DIRECTORY) = -1 ENOENT (No such file or directory)
+open("ffi/examples", O_RDONLY) = -1 ENOENT (No such file or directory)
+''')
+        self.assertEqual(coverage.resolve({1: evs}, Path("/repo")),
+                         {"/repo/ffi/benches": False, "/repo/ffi/examples": False})
+
     def test_escaped_paths(self):
         self.assertEqual(coverage.unescape(r'a\"b\\c\x41\101\n'), 'a"b\\cAA\n')
 
