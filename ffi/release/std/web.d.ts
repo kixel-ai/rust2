@@ -259,11 +259,9 @@ export declare function bytesCopy(b: Bytes): Uint8Array | undefined;
 * status `n`, naming `holder`, what holds the borrow it met, if known.
 */
 export declare function statusError(n: number, what: string, holder?: string): Error;
-/** Install a pending call's cancellation and keep the original closure. */
+/** A binding runtime's only: install a pending call's cancellation and keep the original closure. */
 export declare function registerCall(call: Call<unknown>, cancel: () => void): void;
-/** Remove a call when its Rust future finishes. */
-export declare function unregisterCall(call: Promise<unknown>): void;
-/** Find a pending call's original cancellation across binding runtimes. */
+/** A binding runtime's only: a call's original cancellation, from any binding runtime. */
 export declare function callCancel(promise: Promise<unknown>): (() => void) | undefined;
 /** The `Call` of a future ready at its first poll, with `value`. */
 export declare function ready<T>(value: T): Call<T>;

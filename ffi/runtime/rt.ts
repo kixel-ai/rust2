@@ -20,7 +20,6 @@ import {
 	statusError,
 	u64Of,
 	u64OfBig,
-	unregisterCall,
 	type Call,
 	type Duration,
 	type f32,
@@ -1479,7 +1478,6 @@ class Pending<T> {
 		if (this.f === 0) return;
 		const f = this.f;
 		this.f = 0;
-		unregisterCall(this.promise);
 		if (--pendingCalls === 0) pends(false);
 		wakes.delete(this.t);
 		if (!live()) return;

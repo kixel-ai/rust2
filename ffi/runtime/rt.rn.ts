@@ -18,7 +18,6 @@ import {
 	ready,
 	registerCall,
 	u64Halves,
-	unregisterCall,
 	type Call,
 	type f32,
 	type f64,
@@ -128,17 +127,7 @@ function pending(cancel: () => void): [Call<unknown>, (v: unknown) => void, (e: 
 	registerCall(promise, cancel);
 	// A cancelled call rejects with `Cancelled`, which a caller that stopped waiting ignores.
 	promise.catch(() => {});
-	return [
-		promise,
-		(v) => {
-			unregisterCall(promise);
-			resolve(v);
-		},
-		(e) => {
-			unregisterCall(promise);
-			reject(e);
-		},
-	];
+	return [promise, resolve, reject];
 }
 
 // Loading.

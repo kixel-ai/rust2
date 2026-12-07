@@ -524,18 +524,13 @@ export function statusError(n: number, what: string, holder?: string): Error {
 
 const calls = new WeakMap<Promise<unknown>, () => void>();
 
-/** Install a pending call's cancellation and keep the original closure. */
+/** A binding runtime's only: install a pending call's cancellation and keep the original closure. */
 export function registerCall(call: Call<unknown>, cancel: () => void): void {
 	call.cancel = cancel;
 	calls.set(call, cancel);
 }
 
-/** Remove a call when its Rust future finishes. */
-export function unregisterCall(call: Promise<unknown>): void {
-	calls.delete(call);
-}
-
-/** Find a pending call's original cancellation across binding runtimes. */
+/** A binding runtime's only: a call's original cancellation, from any binding runtime. */
 export function callCancel(promise: Promise<unknown>): (() => void) | undefined {
 	return calls.get(promise);
 }
