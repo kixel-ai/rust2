@@ -4,7 +4,7 @@
 // A value whose drop JS can observe has `[Symbol.dispose]`, which runs its `Drop` impl
 // and drops its fields. `None` is `undefined`, which drops as nothing.
 
-import { Abort, arrayAssign, type ByteSlice, type ArrayRef, type LentArray, type ElemCopy, ArraySlice, arraySliceItems, arraySliceCopy, arraySliceSet, type CloneFrom, cloneOver, type Debug, type DebugStruct, debugStructField, debugStructFinish, debugStructFinishNonExhaustive, debugTupleField, debugTupleFinish, Err, type FmtResult, type Formatter, fmtBool, fmtDebugStruct, fmtDebugTuple, fmtDebugTupleFields, fmtPad, fmtStr, type None, NULL, objectCopy, OK, Ok, Panic, panic, type Place, place, ptrErase, ptrHome, ptrNowhere, ptrWrite, type Result, Slice, sliceSet, type SliceLike, violated, sliceToArray, stringAsBytes, type Vec, assertFailed, fmtOwned } from "../rs.ts";
+import { Abort, arrayAssign, type ByteSlice, type ArrayRef, type LentArray, type ElemCopy, ArraySlice, arraySliceItems, arraySliceCopy, arraySliceSet, type CloneFrom, cloneOver, type Debug, type DebugStruct, debugStructField, debugStructFinish, debugStructFinishNonExhaustive, debugTupleField, debugTupleFinish, Err, type FmtResult, type Formatter, fmtBool, fmtDebugStruct, fmtDebugTuple, fmtDebugTupleFields, fmtPad, fmtStr, type None, NULL, objectCopy, OK, Ok, Panic, panic, type Place, place, ptrWrite, type Result, Slice, sliceSet, type SliceLike, sliceToArray, stringAsBytes, type Vec, assertFailed, fmtOwned } from "../rs.ts";
 import { AtIndex } from "./collections.ts";
 import type { Hasher } from "./hash.ts";
 import type { Location } from "./location.ts";
@@ -320,49 +320,6 @@ export function arcPlace<T>(arc: Arc<T>): Place<T> {
 	let pos = places.get(arc);
 	if (pos === undefined) places.set(arc, (pos = valuePlace(arc)));
 	return pos as Place<T>;
-}
-
-/** The `Arc` each raw pointer `Arc::into_raw` or `as_ptr` gave points into, by that pointer, which is its identity. */
-const RAW_ARCS = /* @__PURE__ */ new WeakMap<object, Arc<unknown>>();
-
-/** The `Rc` each raw pointer `Rc::into_raw` or `as_ptr` gave points into, as `RAW_ARCS`. */
-const RAW_RCS = /* @__PURE__ */ new WeakMap<object, Arc<unknown>>();
-
-/**
- * `Arc::into_raw` or `as_ptr` of `arc`, an `Arc` or an `Rc` as `of` says: `p`, the pointer
- * to its value, which `arcFromRaw` takes back to `arc`.
- */
-export function arcRaw<P extends object>(arc: Arc<unknown>, p: P, of: "Arc" | "Rc"): P {
-	(of === "Arc" ? RAW_ARCS : RAW_RCS).set(p, arc);
-	return p;
-}
-
-/**
- * `Arc::from_raw`, of an `Arc` or an `Rc` as `of` says: the one `p` points into, which
- * `into_raw` or `as_ptr` gave, or arithmetic moved back to, and a count of which it takes,
- * as std's does. Any other pointer, or one to a value already dropped, which Rust leaves
- * undefined, aborts.
- */
-export function arcFromRaw<T>(p: object, of: "Arc" | "Rc"): Arc<T> {
-	const arc = (of === "Arc" ? RAW_ARCS : RAW_RCS).get(ptrHome(p));
-	if (arc === undefined) violated(`${of}::from_raw requires a pointer that ${of}::into_raw or ${of}::as_ptr gave`);
-	if (arc.strong === 0) violated(`${of}::from_raw requires a pointer to a value not yet dropped`);
-	return arc as Arc<T>;
-}
-
-/**
- * `p as *const ()`, as `ptrErase` casts it, of a pointer to a value JS copies: the place
- * of an `Arc`'s or `Rc`'s value that `into_raw` or `as_ptr` gave, or arithmetic moved back
- * to, which is its one place as its address is, or one at no memory. Translation casts
- * only one the body shows is either, so any other place, a borrow's own, which no other
- * pointer to the value would compare as, fails as its bug.
- */
-export function arcErase(p: object, type: string, align: number): Place<undefined> {
-	const home = ptrHome(p);
-	if (!RAW_ARCS.has(home) && !RAW_RCS.has(home) && !ptrNowhere(home)) {
-		throw new Error(`rust2-ts: a pointer to \`${type}\` cast to one to \`()\`, which only an \`Arc\`'s or \`Rc\`'s raw pointer keeps the place of`);
-	}
-	return ptrErase(home, type, align);
 }
 
 /** What a `Weak` that never upgrades points at, as `Weak::new`'s does: no strong count. */

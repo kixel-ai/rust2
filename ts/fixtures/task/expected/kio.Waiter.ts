@@ -20,7 +20,8 @@ export class Waiter {
 }
 
 function new_(waker: rs.Waker): Waiter {
-	const shared: rs.Arc<rs.Waker> = new rs.Arc(waker.clone());
+	const _3: rs.Waker = waker.clone();
+	const shared: rs.Arc<rs.Waker> = new rs.Arc(_3);
 	return new Waiter(waker, shared);
 }
 
@@ -36,7 +37,8 @@ export function context(self: Waiter): rs.Context {
 
 /** Poll a std [`Future`], sized or not, so it wakes this waiter's task. */
 export function pollFuture$dyn_Future_Option_u64(self: Waiter, future: rs.Future<rs.u64 | undefined>): rs.Poll<rs.u64 | undefined> {
-	const _3: rs.Poll<rs.u64 | undefined> = future.poll(context(self));
+	const _5: rs.Context = context(self);
+	const _3: rs.Poll<rs.u64 | undefined> = future.poll(_5);
 	if (_3 !== rs.Pending) {
 		return _3;
 	}

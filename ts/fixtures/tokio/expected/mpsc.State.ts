@@ -37,23 +37,36 @@ export class State {
 }
 
 export function item(self: State): Item.Item {
-	self.next = rs.u8WrappingAdd(self.next, 1);
+	const _3: rs.u8 = self.next;
+	self.next = rs.u8WrappingAdd(_3, 1);
 	return new Item.Item(self.next);
 }
 
 export function sender(self: State, arg: rs.u8): mpsc_Tx.Tx | undefined {
-	const live: rs.Vec<mpsc_Tx.Tx> = rs.iterToVec(rs.iterFlatten(rs.iterSlice(self.senders.items), (value: mpsc_Tx.Tx | undefined) => rs.iterOption(value), true, undefined, true), "next", 4);
-	return then$01448og(!(live.items.length === 0), (): mpsc_Tx.Tx => {
-		return mpsc_Tx.clone$Clone(live.items[rs.idx(live.items, rs.usizeRem(arg as rs.usize, live.items.length))]);
-	});
+	const _6: rs.Slice<mpsc_Tx.Tx | undefined> = rs.sliceFrom(self.senders.items);
+	const _5: rs.Iter<mpsc_Tx.Tx | undefined> = rs.iterSlice(rs.sliceItems(_6));
+	const _4: rs.Iter<mpsc_Tx.Tx> = rs.iterFlatten(_5, (value: mpsc_Tx.Tx | undefined) => rs.iterOption(value), true, undefined, true);
+	const live: rs.Vec<mpsc_Tx.Tx> = rs.iterToVec(_4, "next", 4);
+	const _8: boolean = !(live.items.length === 0);
+	const _11: () => mpsc_Tx.Tx = (): mpsc_Tx.Tx => {
+		const _52: rs.u8 = arg;
+		const _42: rs.usize = _52 as rs.usize;
+		const _3: rs.usize = rs.usizeRem(_42, live.items.length);
+		const at = rs.idx(live.items, _3);
+		const _112: mpsc_Tx.Tx = live.items[at];
+		return mpsc_Tx.clone$Clone(_112);
+	};
+	return then$01448og(_8, _11);
 }
 
 /** Take the receiver from its slot for a task, which puts it back once it is done. */
 export function takeRx(self: State): [mpsc_Rx.Rx, rs.Arc<rs.RefCell<mpsc_Rx.Rx | undefined>>] | undefined {
-	const _6: rs.RefCell<mpsc_Rx.Rx | undefined> = rs.refCellBorrowMut(self.rx.value);
+	const _7: rs.RefCell<mpsc_Rx.Rx | undefined> = self.rx.value;
+	const _6: rs.RefCell<mpsc_Rx.Rx | undefined> = rs.refCellBorrowMut(_7);
 	const taken = _6.value;
 	_6.value = undefined;
-	const _2: mpsc_Rx.Rx | undefined = taken;
+	const _3: mpsc_Rx.Rx | undefined = taken;
+	const _2: mpsc_Rx.Rx | undefined = _3;
 	if (_2 !== undefined) {
 		const rx: mpsc_Rx.Rx = _2;
 		rs.refMutRelease(_6);

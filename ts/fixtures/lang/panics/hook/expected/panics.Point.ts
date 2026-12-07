@@ -3,11 +3,14 @@
 import * as rs from "./rs.ts";
 
 export function fmt$fmt_Debug(self: Point, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Point x y", [(f: rs.Formatter) => rs.u8Debug(self.x, f), (f: rs.Formatter) => rs.u8Debug(self.y, f)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self.x, f);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self.y, f);
+	return rs.fmtDebugFields(f, "Point x y", [_4, _6]);
 }
 
 export function default$Default(): Point {
-	return { x: 0, y: 0 };
+	const _1: rs.u8 = 0;
+	return { x: _1, y: 0 };
 }
 
 /** A point, which JS copies. */

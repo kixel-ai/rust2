@@ -1,7 +1,7 @@
 // Runs scripts tests/protocol/model.rs writes through the api fixture's web binding, from
 // beside its `web` directory: each script named on the command line, writing what each step
 // returned a line to the script's path with `.out` added, which tests/fixtures.rs compares
-// with the model's transcript. One process runs them all, as loading the module costs more
+// with the model's transcript. One process runs each batch of them, as loading the module costs more
 // than a script. RUST2_WASM is the path of the module, built with the crate's `web` feature.
 // tests/fixtures.rs runs it through Node's binding too, importing `./node/` in place of
 // `./web/` and loading the addon beside it.
@@ -33,14 +33,17 @@ declare const process: {
 	};
 };
 
-/** A failed check's message, after the function's name, by the status the model prints. */
+/**
+ * A failed check's message, after the function's name and before any holder of the borrow it
+ * met, by the status the model prints.
+ */
 const STATUSES: [string, string][] = [
 	["a handle's value was moved out", "moved"],
 	["a handle is borrowed exclusively", "exclusive"],
 	["a handle is already borrowed", "borrowed"],
 	["a handle is borrowed on another thread", "thread"],
 	["a handle a call lent is borrowed exclusively or moved out", "lent"],
-	["a handle lent from another outlived it: the other was borrowed exclusively, moved out, or freed", "outlived"],
+	["a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again", "outlived"],
 	["a value that is not Send is used on another thread than the one that made it", "not_send"],
 ];
 
@@ -52,7 +55,7 @@ function status(e: unknown): string {
 	const message = e instanceof Error ? e.message : String(e);
 	if (/^\w+ is closed$/.test(message)) return "moved";
 	for (const [text, name] of STATUSES) {
-		if (message.endsWith(`: ${text}`)) return name;
+		if (message.endsWith(`: ${text}`) || message.includes(`: ${text} by `)) return name;
 	}
 	return `threw ${message}`;
 }

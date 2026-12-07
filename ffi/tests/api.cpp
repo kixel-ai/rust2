@@ -1449,6 +1449,35 @@ struct counted_throw {
 };
 #endif
 
+// Each function taking a future of a concrete output, over futures C++ implements of that
+// output, as `fixtures/api/examples/outputs.rs` prints them natively.
+int outputs() {
+	std::printf("widened %llu\n", static_cast<unsigned long long>(api::widened(counted<std::uint32_t>(nullptr, 2, 21)).get()));
+	hook::print("quoted ", api::quoted(counted<std::string>(nullptr, 1, "moved")).get(), "\n");
+	api::Label home{api::buf(api::view("home")), api::Point{1, -2}, api::duration{1, 500000000}};
+	hook::print("located ", api::located(counted<api::Label>(nullptr, 2, home)).get(), "\n");
+	hook::print("located ", api::located(counted<api::Label>(nullptr, 1, api::Label{})).get(), "\n");
+	hook::print("adopted ", api::adopted(counted<api::Counter>(nullptr, 2, api::Counter::new_("kept", 41))).get(), "\n");
+	using placement = api::result<api::Point, api::Error>;
+	hook::print("placed ", api::placed(counted<placement>(nullptr, 2, placement::ok({3, 4}))).get(), "\n");
+	hook::print("placed ", api::placed(counted<placement>(nullptr, 1, placement::err(api::Error_Underflow{5}))).get(), "\n");
+	using check = api::result<void, api::Error>;
+	for (auto [ready, outcome] : {std::pair{2, check::ok()}, std::pair{1, check::err(api::Error_Overflow{})}}) {
+		auto verified = api::verified(counted<check>(nullptr, ready, outcome)).get();
+		if (verified) {
+			std::printf("verified ok %u\n", static_cast<unsigned>(*verified));
+		} else {
+			hook::print("verified error ", api::Error_to_string(verified.error()), "\n");
+		}
+	}
+	using bytes = std::vector<std::uint8_t>;
+	hook::print("framed ", api::framed(counted<bytes>(nullptr, 2, {1, 2, 3})).get(), "\n");
+	hook::print("chunked ", api::chunked(counted<bytes>(nullptr, 1, {255, 0})).get(), "\n");
+	hook::print("spanned ", api::spanned(counted<api::range_u32>(nullptr, 2, api::range_u32{3, 7})).get(), "\n");
+	hook::print("gauged ", api::gauged(counted<api::Needle_f32>(nullptr, 2, api::Needle_f32{3.25f})).get(), "\n");
+	return 0;
+}
+
 // What `within` makes of a future C++ implements, run by `then` on a queue: each line as
 // `fixtures/api/examples/payloads.rs` prints it natively.
 int payloads() {
@@ -1571,7 +1600,21 @@ int payloads() {
 	return 0;
 }
 
-#if defined(__cpp_exceptions)
+// ThreadSanitizer's runtime defines every replaceable allocation function, so a program built
+// under it cannot replace them; that build leaves out `eager`, whose failures the replacement makes.
+// GCC names it by a macro, and clang by a feature.
+#if defined(__SANITIZE_THREAD__)
+#define THREAD_SANITIZER
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define THREAD_SANITIZER
+#endif
+#endif
+#if defined(__cpp_exceptions) && !defined(THREAD_SANITIZER)
+#define FAILS_ALLOCATIONS
+#endif
+
+#ifdef FAILS_ALLOCATIONS
 // How many allocations from now the one that fails is, none at 0.
 std::atomic<int> fail_in{0};
 
@@ -1598,7 +1641,7 @@ int eager() {
 
 } // namespace
 
-#if defined(__cpp_exceptions)
+#ifdef FAILS_ALLOCATIONS
 void *operator new(std::size_t size) {
 	int left = fail_in.load();
 	if (left > 0 && fail_in.fetch_sub(1) == 1) {
@@ -1630,7 +1673,10 @@ int main(int argc, char **argv) {
 	if (argc > 1 && std::strcmp(argv[1], "payloads") == 0) {
 		return payloads();
 	}
-#if defined(__cpp_exceptions)
+	if (argc > 1 && std::strcmp(argv[1], "outputs") == 0) {
+		return outputs();
+	}
+#ifdef FAILS_ALLOCATIONS
 	if (argc > 1 && std::strcmp(argv[1], "eager") == 0) {
 		return eager();
 	}

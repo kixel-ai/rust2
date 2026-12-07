@@ -140,7 +140,7 @@ export declare function bytesRelease(b: Bytes, lender: Lender): void;
 export declare function bytesIsLent(b: Bytes): boolean;
 export declare function bytesClosed(b: Bytes): boolean;
 export declare function bytesCopy(b: Bytes): Uint8Array | undefined;
-export declare function statusError(n: number, what: string): Error;
+export declare function statusError(n: number, what: string, holder?: string): Error;
 export declare function ready<T>(value: T): Call<T>;
 export declare function failed<T>(error: unknown): Call<T>;
 export type Stream<T> = AsyncIterableIterator<T>;

@@ -34,10 +34,14 @@ use crate::abi::{self, Abi, Ty, pascal};
 use crate::c::{camel, indent, strip_nested_refs};
 use crate::doc;
 use crate::ir::{
-	Access, Closure, Collection, Family, Function, Int, Literal, Mutability, On, Order, Param, Receiver, Type,
+	Access, Closure, Collection, Family, Function, FutureOutput, Int, Literal, Mutability, On, Order, Param, Receiver,
+	Type,
 };
 
 const RUNTIME: &str = include_str!("../runtime/rt.swift");
+
+/// Where a function's body names it before its Swift name is final.
+const HOST: &str = "\u{1}host\u{1}";
 
 /// `std.h`'s clang module, `CRust2Std`, which rust2-std's Swift imports, written beside it.
 pub(crate) const STD_MODULEMAP: &str = include_str!("../runtime/module.modulemap");
@@ -75,6 +79,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		fresh: 0,
 		on: On::ALL,
 		docc: HashMap::new(),
+		holders: BTreeMap::new(),
 		payload: String::new(),
 	};
 	for name in g.classes.values() {
@@ -88,6 +93,14 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	if !g.errors.is_empty() {
 		return Err(g.errors.join("\n"));
 	}
+	let cases: String = (g.holders.iter())
+		.map(|(c, holder)| format!("\t\tcase \"{c}\": return \"{holder}\"\n"))
+		.collect();
+	let _ = write!(
+		g.natives,
+		"\t/// What holds the borrow a failed check met, by the C function `<prefix>_status_holder`\n\t/// names: the call Swift made, or for a call Swift names no other way, its C name.\n\tstatic func holder(_ c: Swift.String) -> Swift.String {{\n\t\tswitch c {{\n{cases}\t\tdefault: return c\n\t\t}}\n\t}}\n"
+	);
+
 	// Each link once every name is final; DocC's show only the symbol's own name.
 	let render = |link: &doc::Link<'_>| match link.text {
 		Some(_) => None,
@@ -131,7 +144,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t@inline(__always)\n\tstatic func status(_ status: Swift.Int32, _ what: Swift.StaticString) throws {{\n\t\tif status != 0 {{\n\t\t\tthrow failure(status, what)\n\t\t}}\n\t}}\n\n\
 		\t/// The error `status` says a call of `what` failed with: out of line, so each call that\n\
 		\t/// checks one stays small enough for its caller to inline.\n\
-		\t@inline(never)\n\tstatic func failure(_ status: Swift.Int32, _ what: Swift.StaticString) -> CheckError {{\n\t\tCheckError(function: \"\\(what)\", message: Swift.String(cString: {p}_status_message(status)))\n\t}}\n\n\
+		\t@inline(never)\n\tstatic func failure(_ status: Swift.Int32, _ what: Swift.StaticString) -> CheckError {{\n\t\tvar message = Swift.String(cString: {p}_status_message(status))\n\t\tif let holder = {p}_status_holder() {{\n\t\t\tmessage += \" by \" + Native.holder(Swift.String(cString: holder))\n\t\t}}\n\t\treturn CheckError(function: \"\\(what)\", message: message)\n\t}}\n\n\
 		\tstatic func free(_ buf: Buf) {{\n\t\t{p}_buf_free(buf)\n\t}}\n\n\
 		\t/// A buffer Rust owns, holding a copy of what `view` lends.\n\
 		\tstatic func copy(_ view: Buf) -> Buf {{\n\t\t{p}_buf_copy(view)\n\t}}\n\n\
@@ -364,6 +377,9 @@ struct Gen<'a> {
 	fresh: usize,
 	/// The targets of the item being written, whose calls check theirs.
 	on: On,
+	/// What holds a borrow each function's call takes past it, as an error names it, by
+	/// the function's C name, which `<prefix>_status_holder` gives.
+	holders: BTreeMap<String, String>,
 	/// The type parameter of the function being written that its input futures' outputs
 	/// share, which [`Type::Payload`] names.
 	payload: String,
@@ -484,6 +500,14 @@ impl<'a> Gen<'a> {
 	fn sw(&self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
+			// What it throws is the `Result`'s error alone, which Rust reads.
+			Type::ValueFuture(output) => {
+				let throws = match &output.err {
+					Some(err) => format!(" throws({})", self.thrown_type(err)),
+					None => String::new(),
+				};
+				format!("@Sendable () async{throws} -> {}", self.sw(&output.ok))
+			}
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => Abi::array_class(*n),
@@ -644,6 +668,7 @@ impl<'a> Gen<'a> {
 			Type::Waker => format!("Native.waker({e})"),
 			Type::Future => format!("Native.future({e})"),
 			Type::PayloadFuture(_) => format!("Native.payloadFuture({e})"),
+			Type::ValueFuture(_) => unreachable!("a future of a value lowers as an argument"),
 			// A block is copied whole into the arena.
 			Type::List(_, inner) if ty.block().is_some() => {
 				format!("Native.vec(a_.block({e}), {}.init(ptr:len:owner:))", abi.list(inner))
@@ -1058,10 +1083,11 @@ impl<'a> Gen<'a> {
 			false => format!("return {}", lift(&format!("{call})"))),
 		};
 		// The body calling `{c}_<suffix>` of the receiver, returning `lift` of its result.
-		let unary = |suffix: &str, lift: &dyn Fn(&str) -> String| {
-			let what = format!("{c_}_{suffix}");
+		let unary = |suffix: &str, member: &str, lift: &dyn Fn(&str) -> String| {
+			let c_fn = format!("{c_}_{suffix}");
+			let what = format!("{name}.{member}");
 			match (object, unique) {
-				(true, true) => call(&format!("{what}(self.handle"), &what, lift),
+				(true, true) => call(&format!("{c_fn}(self.handle"), &what, lift),
 				(true, false) => {
 					let with = match status {
 						true => format!("try self.handle.with(\"{what}\")"),
@@ -1069,21 +1095,22 @@ impl<'a> Gen<'a> {
 					};
 					format!(
 						"return {with} {{ h_ in\n\t\t\t{}\n\t\t}}",
-						call(&format!("{what}(h_"), &what, lift).replace("\n\t\t", "\n\t\t\t")
+						call(&format!("{c_fn}(h_"), &what, lift).replace("\n\t\t", "\n\t\t\t")
 					)
 				}
 				(false, _) => format!(
 					"{}var c_ = {lower}\n\t\t{}",
 					value(&what),
-					call(&format!("{what}(&c_"), &what, lift)
+					call(&format!("{c_fn}(&c_"), &what, lift)
 				),
 			}
 		};
 		// The body calling `{c}_<suffix>` of `a` and `b`, returning `lift` of its result.
-		let binary = |suffix: &str, lift: &dyn Fn(&str) -> String| {
-			let what = format!("{c_}_{suffix}");
+		let binary = |suffix: &str, member: &str, lift: &dyn Fn(&str) -> String| {
+			let c_fn = format!("{c_}_{suffix}");
+			let what = format!("{name}.{member}");
 			match (object, unique) {
-				(true, true) => call(&format!("{what}(a.handle, b.handle"), &what, lift),
+				(true, true) => call(&format!("{c_fn}(a.handle, b.handle"), &what, lift),
 				(true, false) => {
 					let with = |h: &str| match status {
 						true => format!("try {h}.handle.with(\"{what}\")"),
@@ -1093,7 +1120,7 @@ impl<'a> Gen<'a> {
 						"return {} {{ a_ in {} {{ b_ in\n\t\t\t{}\n\t\t}} }}",
 						with("a"),
 						with("b"),
-						call(&format!("{what}(a_, b_"), &what, lift).replace("\n\t\t", "\n\t\t\t")
+						call(&format!("{c_fn}(a_, b_"), &what, lift).replace("\n\t\t", "\n\t\t\t")
 					)
 				}
 				(false, _) => format!(
@@ -1101,7 +1128,7 @@ impl<'a> Gen<'a> {
 					value(&what),
 					lower.replacen("self.", "a.", 1),
 					lower.replacen("self.", "b.", 1),
-					call(&format!("{what}(&ca_, &cb_"), &what, lift)
+					call(&format!("{c_fn}(&ca_, &cb_"), &what, lift)
 				),
 			}
 		};
@@ -1137,7 +1164,7 @@ impl<'a> Gen<'a> {
 			members.push("description".to_string());
 			body.push(format!(
 				"\tpublic var description: Swift.String {{\n\t\t{}\n\t}}\n",
-				getter(unary("to_string", &text))
+				getter(unary("to_string", "description", &text))
 			));
 		}
 		if t.debug {
@@ -1146,7 +1173,7 @@ impl<'a> Gen<'a> {
 			members.push("debugDescription".to_string());
 			body.push(format!(
 				"\t/// Rust's `Debug` form.\n\tpublic var debugDescription: Swift.String {{\n\t\t{}\n\t}}\n",
-				getter(unary("debug", &text))
+				getter(unary("debug", "debugDescription", &text))
 			));
 		}
 		if object && t.clone {
@@ -1155,7 +1182,7 @@ impl<'a> Gen<'a> {
 			let lift = |r: &str| format!("{name}(raw: {r})");
 			body.push(format!(
 				"\t/// A new handle to a clone.\n\tpublic func clone(){throws} -> {name} {{\n\t\t{}\n\t}}\n",
-				unary("clone", &lift)
+				unary("clone", "clone", &lift)
 			));
 		}
 		if t.eq {
@@ -1165,7 +1192,7 @@ impl<'a> Gen<'a> {
 				false => "Equatable",
 			});
 			let same = |r: &str| r.to_string();
-			let compare = trap(binary("eq", &same));
+			let compare = trap(binary("eq", "==", &same));
 			body.push(format!(
 				"\tpublic static func == (a: {borrowing}{name}, b: {borrowing}{name}) -> Swift.Bool {{\n\t\t{compare}\n\t}}\n"
 			));
@@ -1182,7 +1209,7 @@ impl<'a> Gen<'a> {
 			let ordering = |r: &str| r.to_string();
 			body.push(format!(
 				"\t/// Rust's `partial_cmp`: -1, 0, 1, or 2 when unordered.\n\tstatic func _partialCmp(_ a: {borrowing}{name}, _ b: {borrowing}{name}){throws} -> Swift.Int8 {{\n\t\t{}\n\t}}\n",
-				binary("partial_cmp", &ordering)
+				binary("partial_cmp", "<", &ordering)
 			));
 			let (try_, throws) = match (status, witness) {
 				(false, _) => ("", ""),
@@ -1206,7 +1233,7 @@ impl<'a> Gen<'a> {
 			let combine = |r: &str| format!("hasher.combine({r})");
 			body.push(format!(
 				"\t/// Rust's `Hash`, agreeing with `==`.\n\tpublic func hash(into hasher: inout Swift.Hasher) {{\n\t\t{}\n\t}}\n",
-				trap(unary("hash", &combine))
+				trap(unary("hash", "hash(into:)", &combine))
 			));
 		}
 		if t.default {
@@ -1224,7 +1251,7 @@ impl<'a> Gen<'a> {
 			};
 			body.push(format!(
 				"\t/// Rust's `Default`.\n\tpublic static func `default`(){throws} -> {name} {{\n\t\t{}Native.check()\n\t\treturn {lift}\n\t}}\n",
-				self.on(self.on, &format!("{c_}_default"), "\n\t\t", limited)
+				self.on(self.on, &format!("{name}.default"), "\n\t\t", limited)
 			));
 		}
 		for (t, member) in named {
@@ -1861,6 +1888,10 @@ impl<'a> Gen<'a> {
 				arg.exprs.push(format!("Native.payloadFuture({e})"));
 				arg.gives = true;
 			}
+			(Type::ValueFuture(output), Ty::ValueFuture(c_future)) => {
+				arg.exprs.push(self.value_future(output, c_future, e));
+				arg.gives = true;
+			}
 			// A span is a view of Swift's memory, which Rust borrows in place.
 			(ty, _) if self.spanned(unoption(ty)).is_some() => {
 				let b = format!("b{k}_");
@@ -2165,6 +2196,9 @@ impl<'a> Gen<'a> {
 		let abi = self.abi;
 		let export = abi.export(function, owner);
 		let c_name = export.call.name.clone();
+		// The member's Swift name, which errors name the call by, is final only once its
+		// parameters' labels are: a placeholder until then.
+		let host = HOST;
 		let (_, _, is_static, var) = self.declared(function, owner, owner_ty, &export);
 		let mut member = member.to_string();
 		// The type parameter the outputs of its input futures share, named apart from every
@@ -2202,7 +2236,7 @@ impl<'a> Gen<'a> {
 		};
 		// A class's handle closed throws where the call can.
 		let what = match status {
-			true => format!("\"{c_name}\", "),
+			true => format!("\"{host}\", "),
 			false => String::new(),
 		};
 		let mut prelude = Vec::new();
@@ -2211,7 +2245,7 @@ impl<'a> Gen<'a> {
 		}
 		if !everywhere {
 			prelude.push(format!(
-				"try Native.on({}, \"{c_name}\")",
+				"try Native.on({}, \"{host}\")",
 				function.on.0 & abi.api.all().0
 			));
 		}
@@ -2282,13 +2316,18 @@ impl<'a> Gen<'a> {
 			let ownership = match (param.ty.written(), &param.ty) {
 				(true, _) => "inout ",
 				// Rust keeps the waker past the call.
-				(false, Type::Waker | Type::Future | Type::PayloadFuture(_)) => "@escaping ",
+				(false, Type::Waker | Type::Future | Type::PayloadFuture(_) | Type::ValueFuture(_)) => "@escaping ",
 				(false, Type::Closure(closure_)) if closure_.kept => "@escaping ",
 				// Rust reads and seeks the reader in place.
 				(false, Type::Ref(_, inner)) if **inner == Type::Reader => "inout ",
 				(false, ty) if self.spanned(unoption(ty)).is_some() => "borrowing ",
 				(false, _) => self.ownership(&param.ty),
 			};
+			if let Type::ValueFuture(output) = &param.ty
+				&& let Some(err) = &output.err
+			{
+				self.thrown(err);
+			}
 			params.push(format!("_ {name}: {ownership}{}", self.param(&param.ty)));
 			let (arg, needs) = self.arg(&param.ty, c, name, k, tr, &what);
 			arena |= needs;
@@ -2324,7 +2363,7 @@ impl<'a> Gen<'a> {
 		if arena {
 			prelude.insert(
 				1.min(prelude.len()),
-				format!("let a_ = Native.Arena(\"{c_name}\")\ndefer {{ a_.finish() }}"),
+				format!("let a_ = Native.Arena(\"{host}\")\ndefer {{ a_.finish() }}"),
 			);
 			// Past the receiver, which Rust only reads, Rust takes each value passed.
 			prelude.push("a_.take = true".to_string());
@@ -2359,8 +2398,8 @@ impl<'a> Gen<'a> {
 				(
 					vec!["&c_status_".to_string()],
 					Some(match ran {
-						true => format!("try Native.status(c_status_, \"{c_name}\")\nc_ran_ = true"),
-						false => format!("try Native.status(c_status_, \"{c_name}\")"),
+						true => format!("try Native.status(c_status_, \"{host}\")\nc_ran_ = true"),
+						false => format!("try Native.status(c_status_, \"{host}\")"),
 					}),
 				)
 			}
@@ -2433,7 +2472,7 @@ impl<'a> Gen<'a> {
 					body.push("var c_ps_: Swift.Int32 = 0".to_string());
 					call_args.push("&c_ps_".to_string());
 					body.push(format!("let c_poll_ = {}({})", poll.name, call_args.join(", ")));
-					body.push(format!("try Native.status(c_ps_, \"{}\")", poll.name));
+					body.push(format!("try Native.status(c_ps_, \"{host}\")"));
 					body.push(format!("switch c_poll_ {{\n{cases}\n}}"));
 				}
 				false => body.push(format!(
@@ -2601,6 +2640,16 @@ impl<'a> Gen<'a> {
 					unquote(name)
 				));
 			}
+			if let Type::ValueFuture(output) = &param.ty {
+				let what = match output.err {
+					Some(_) => "its value, or the error it threw,",
+					None => "its value",
+				};
+				text.push_str(&format!(
+					"\n\nRust runs `{}` in a task of its own once it first polls it, and cancels that task if it drops it first; {what} crosses as a parameter taken by value does.",
+					unquote(name)
+				));
+			}
 		}
 		if function.future {
 			text.push_str("\n\nA cancelled task cancels it in Rust, losing nothing, and throws `CancellationError`.");
@@ -2633,6 +2682,14 @@ impl<'a> Gen<'a> {
 					member = format!("{}_", unquote(&member));
 				}
 			}
+		}
+		let host = match owner_ty {
+			Some(ty) => format!("{}.{}", self.sw(ty), unquote(&member)),
+			None => unquote(&member),
+		};
+		let body = body.replace(HOST, &host);
+		if status && abi::holds(function) {
+			self.holders.insert(export.held.clone(), abi::holder(function, &host));
 		}
 		let omitted = left.iter().map(usize::to_string).collect::<Vec<_>>().join(",");
 		self.locked.insert(
@@ -2758,6 +2815,107 @@ impl<'a> Gen<'a> {
 		Some(format!("``{path}``"))
 	}
 
+	/// The Swift type a function throws for the error `err`, which [`Self::thrown`] named.
+	fn thrown_type(&self, err: &Type) -> String {
+		match err.base() {
+			Type::Record(_) | Type::Enum(_) | Type::Object(_) => self.sw(err),
+			_ => {
+				let key = self.abi.key(err);
+				let named = self.thrown.iter().find(|(_, seen)| self.abi.key(seen) == key);
+				named.expect("a thrown error is named before its type").0.clone()
+			}
+		}
+	}
+
+	/// The C future `c_future` of the Swift async function `e` of `output`: run by
+	/// `Native.slotted`, whose ready poll sets the value it returned, or the error it threw,
+	/// through the setter Rust exports, as a call passes a parameter taken by value. A check
+	/// that fails there aborts, as nothing awaits the poll to throw to.
+	fn value_future(&mut self, output: &FutureOutput, c_future: &str, e: &str) -> String {
+		let abi = self.abi;
+		let set = abi.slot_set(output);
+		let mut cases = Vec::new();
+		let (body, value) = match (&output.err, abi.slot_fail(output)) {
+			(Some(err), Some(fail)) => {
+				let thrown = self.thrown(err);
+				let thrown_ty = self.thrown_type(err);
+				let error = match thrown {
+					Thrown::Itself => "e_".to_string(),
+					Thrown::Wrapped(_) => "e_.error".to_string(),
+				};
+				cases.push(("o_", self.setter(&set, &output.ok, "o_")));
+				cases.push(("e_", self.setter(&fail, err, &error)));
+				let ok = self.sw(&output.ok);
+				(
+					format!(
+						"{{ () async -> Swift.Result<{ok}, {thrown_ty}> in\n\tdo throws({thrown_ty}) {{ return .success(try await {e}()) }} catch {{ return .failure(error) }}\n}}"
+					),
+					format!(
+						"switch consume v_ {{\ncase .success{}:\n{}\ncase .failure(let e_):\n{}\n}}",
+						match output.ok {
+							Type::Unit => "",
+							_ => "(let o_)",
+						},
+						indent(&cases[0].1),
+						indent(&cases[1].1)
+					),
+				)
+			}
+			_ => (e.to_string(), self.setter(&set, &output.ok, "v_")),
+		};
+		format!(
+			"{c_future}(poll: {{ Native.pollSlot($0, $1, $2) }}, free: {{ Native.freeSlot($0) }}, data: Native.slotted({body}) {{ s_, v_ in\n{}\n}})",
+			indent(&value)
+		)
+	}
+
+	/// The statements of a setter's closure, which calls `sig` with the slot `s_` and the
+	/// value `e` of `ty`, lowered as a call passes a parameter taken by value.
+	fn setter(&mut self, sig: &abi::Sig, ty: &Type, e: &str) -> String {
+		let c_name = &sig.name;
+		let mut lines = Vec::new();
+		let mut exprs = vec!["s_".to_string()];
+		let mut call_close = String::new();
+		let mut arena = false;
+		if let Some((_, c)) = sig.params.get(1).filter(|_| *ty != Type::Unit) {
+			// A closed handle traps, as does a lowering that throws, through `slotted`.
+			let (arg, needs) = self.arg(ty, c, e, 0, "", "");
+			arena = needs;
+			if !arg.after.is_empty() {
+				lines.push(format!("defer {{ {} }}", arg.after.join("; ")));
+			}
+			if let Some((open, close)) = arg.open {
+				// An open rethrows what its body throws.
+				match arg.exprs.iter().any(|e| e.contains("try ")) {
+					true => lines.push(format!("try {open}")),
+					false => lines.push(open),
+				}
+				call_close = close;
+			}
+			exprs.extend(arg.exprs);
+		}
+		// A failed check aborts, naming the setter.
+		if sig.status().is_some() {
+			exprs.push("nil".to_string());
+		}
+		let call = format!("{c_name}({})", exprs.join(", "));
+		let call = match arena {
+			true => format!("a_.ran({call})"),
+			false => call,
+		};
+		lines.push(call);
+		if !call_close.is_empty() {
+			lines.push(call_close);
+		}
+		if arena {
+			lines.insert(
+				0,
+				format!("let a_ = Native.Arena(\"{c_name}\")\ndefer {{ a_.finish() }}\na_.take = true"),
+			);
+		}
+		lines.join("\n")
+	}
+
 	/// How an error of type `err` is thrown: as itself if an exported type, which then
 	/// conforms to `Swift.Error`, or else in a struct of its own.
 	fn thrown(&mut self, err: &Type) -> Thrown {
@@ -2842,7 +3000,7 @@ pub(crate) fn refusals<'a>(abi: &Abi<'a>) -> Vec<Refusal<'a>> {
 				),
 			});
 		}
-		if function.err.as_ref().is_some_and(|err| unique(&structs, err)) {
+		if function.errors().any(|err| unique(&structs, err)) {
 			refusals.push(Refusal {
 				function,
 				kind,
@@ -2878,15 +3036,16 @@ fn lent_option(structs: &BTreeSet<usize>, ty: &Type) -> bool {
 }
 
 /// The objects Swift holds as noncopyable structs: each but those `Copy`, and those thrown
-/// as errors, which `Swift.Error` requires be copyable.
+/// as errors, a call's or a future's it takes, which `Swift.Error` requires be copyable.
 pub(crate) fn structs(abi: &Abi<'_>) -> BTreeSet<usize> {
 	let api = abi.api;
 	let methods = (api.records.iter().flat_map(|r| &r.methods))
 		.chain(api.enums.iter().flat_map(|e| &e.methods))
 		.chain(api.objects.iter().flat_map(|o| &o.methods));
 	let thrown: BTreeSet<usize> = (api.functions.iter().chain(methods))
-		.filter_map(|f| match f.err.as_ref().map(Type::base) {
-			Some(Type::Object(i)) => Some(*i),
+		.flat_map(|f| f.errors())
+		.filter_map(|err| match err.base() {
+			Type::Object(i) => Some(*i),
 			_ => None,
 		})
 		.collect();

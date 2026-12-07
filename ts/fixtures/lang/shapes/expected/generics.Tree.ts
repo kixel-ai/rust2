@@ -13,10 +13,13 @@ export class Tree<S, Item> {
 }
 
 export function items$array1_u8(self: Tree<Uint8Array, rs.u8>, out: rs.ByteVec): void {
-	for (const _6 of self.branches.items) {
-		rs.byteVecPush(out, _6.item);
+	const iterS: Branch.Branch<Uint8Array, rs.u8>[] = self.branches.items;
+	for (const _6 of iterS) {
+		const _11: rs.u8 = _6.item;
+		rs.byteVecPush(out, _11);
 		if (_6.below !== undefined) {
-			items$array1_u8(_6.below, out);
+			const _17: Tree<Uint8Array, rs.u8> = _6.below;
+			items$array1_u8(_17, out);
 		}
 	}
 }

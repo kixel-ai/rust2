@@ -20,21 +20,30 @@ export class Log {
 }
 
 function new_(): Log {
-	return new Log(new rs.Arc(new rs.Mutex(new rs.Vec())));
+	const _3: rs.Vec<rs.String> = new rs.Vec();
+	const _2: rs.Mutex<rs.Vec<rs.String>> = new rs.Mutex(_3);
+	return new Log(new rs.Arc(_2));
 }
 
 /** Append one event. */
 export function note(self: Log, event: rs.String): void {
-	const _6: rs.Mutex<rs.Vec<rs.String>> = rs.mutexLock(self._0.value);
+	const _8: rs.Mutex<rs.Vec<rs.String>> = self._0.value;
+	const _7: rs.Result<rs.Mutex<rs.Vec<rs.String>>, rs.Mutex<rs.Vec<rs.String>>> = rs.Ok(rs.mutexLock(_8));
+	const _6: rs.Mutex<rs.Vec<rs.String>> = rs.resultUnwrap(_7, rs.fmtPoisonErrorDebug);
 	_6.value.items.push(event);
 	rs.mutexUnlock(_6);
 }
 
 /** Every event so far, one per line. */
 export function text(self: Log): rs.ByteVec {
-	const events: rs.Mutex<rs.Vec<rs.String>> = rs.mutexLock(self._0.value);
+	const _4: rs.Mutex<rs.Vec<rs.String>> = self._0.value;
+	const _3: rs.Result<rs.Mutex<rs.Vec<rs.String>>, rs.Mutex<rs.Vec<rs.String>>> = rs.Ok(rs.mutexLock(_4));
+	const events: rs.Mutex<rs.Vec<rs.String>> = rs.resultUnwrap(_3, rs.fmtPoisonErrorDebug);
 	const out: rs.ByteVec = new rs.ByteVec();
-	for (const _13 of events.value.items) {
+	const _10: rs.Vec<rs.String> = events.value;
+	const _9: rs.Slice<rs.String> = rs.sliceFrom(_10.items);
+	const iterS: rs.String[] = rs.sliceItems(_9);
+	for (const _13 of iterS) {
 		const _19: rs.ByteSlice = rs.stringAsBytes(_13.v);
 		rs.byteVecExtendFromSlice(out, _19);
 		rs.byteVecPush(out, 10);

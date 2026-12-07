@@ -2,8 +2,46 @@
 
 import * as rs from "./rs.ts";
 import { orders, bytes, tuples, held, btrees } from "./orders.ts";
+import type * as Part from "./orders.Part.ts";
+import type * as Torn from "./orders.Torn.ts";
+
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
+}
+
+export function copy$array_tuple2_u8_ref_orders_Part(v: [rs.u8, Part.Part][]): [rs.u8, Part.Part][] {
+	return v.map(copy$tuple2_u8_ref_orders_Part);
+}
+
+export function copy$array_u8(v: Uint8Array): Uint8Array {
+	return v.slice();
+}
+
+export function copy$orders_Torn(v: Torn.Torn): Torn.Torn {
+	return { key: v.key, tag: v.tag, mode: v.mode };
+}
+
+export function copy$tuple2_f64_u8(v: [rs.f64, rs.u8]): [rs.f64, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_orders_Part_u8(v: [Part.Part, rs.u8]): [Part.Part, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_u8_ref_orders_Part(v: [rs.u8, Part.Part]): [rs.u8, Part.Part] {
+	return [v[0], v[1]];
+}
 
 export function copy$tuple2_u8_u8(v: [rs.u8, rs.u8]): [rs.u8, rs.u8] {
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_usize_u8(v: [rs.usize, rs.u8]): [rs.usize, rs.u8] {
 	return [v[0], v[1]];
 }
 
@@ -12,13 +50,13 @@ export function copy$tuple2_u8_u8(v: [rs.u8, rs.u8]): [rs.u8, rs.u8] {
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["orders::orders", orders as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["orders::bytes", (_22: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["orders::orders", orders as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["orders::bytes", (_22: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
 		bytes(data, out);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["orders::held", (_23: rs.u8, data2: rs.ByteSlice, out2: rs.ByteVec): undefined => {
 		held(data2, out2);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["orders::tuples", (_24: rs.u8, data3: rs.ByteSlice, out3: rs.ByteVec): undefined => {
 		tuples(data3, out3);
-	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["orders::btrees", btrees as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["orders::btrees", btrees as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

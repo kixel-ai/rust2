@@ -24,6 +24,35 @@ pub fn canonicalize(path: impl AsRef<Path>) -> std::io::Result<PathBuf> {
 	Ok(path)
 }
 
+/// `path` below `base`, like [`Path::strip_prefix`] but reading `\\?\C:\` and `C:\` as one
+/// drive, since [`canonicalize`] keeps the verbatim prefix only on a path past `MAX_PATH`, so a
+/// root under the limit may hold a member over it.
+pub fn strip_prefix<'a>(path: &'a Path, base: &Path) -> Option<&'a Path> {
+	let mut rest = path.components();
+	for want in base.components() {
+		let have = rest.next()?;
+		if !same(have, want) {
+			return None;
+		}
+	}
+	Some(rest.as_path())
+}
+
+fn same(a: std::path::Component, b: std::path::Component) -> bool {
+	#[cfg(windows)]
+	if let (std::path::Component::Prefix(a), std::path::Component::Prefix(b)) = (a, b) {
+		use std::path::Prefix::{Disk, VerbatimDisk};
+		let drive = |p: std::path::Prefix| match p {
+			Disk(d) | VerbatimDisk(d) => Some(d.to_ascii_uppercase()),
+			_ => None,
+		};
+		if let (Some(x), Some(y)) = (drive(a.kind()), drive(b.kind())) {
+			return x == y;
+		}
+	}
+	a == b
+}
+
 /// A workspace member.
 #[derive(Debug)]
 pub struct Crate {
@@ -361,6 +390,24 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn strip_prefix_matches_whole_components() {
+		let p = |s: &str| PathBuf::from(s);
+		assert_eq!(strip_prefix(&p("/w/a/b"), &p("/w")), Some(Path::new("a/b")));
+		assert_eq!(strip_prefix(&p("/w/a"), &p("/w/a")), Some(Path::new("")));
+		assert_eq!(strip_prefix(&p("/wx/a"), &p("/w")), None);
+		assert_eq!(strip_prefix(&p("/w"), &p("/w/a")), None);
+	}
+
+	#[cfg(windows)]
+	#[test]
+	fn strip_prefix_reads_verbatim_and_plain_drives_as_one() {
+		let p = |s: &str| PathBuf::from(s);
+		assert_eq!(strip_prefix(&p(r"\\?\C:\w\a\b"), &p(r"C:\w")), Some(Path::new(r"a\b")));
+		assert_eq!(strip_prefix(&p(r"C:\w\a"), &p(r"\\?\c:\w")), Some(Path::new("a")));
+		assert_eq!(strip_prefix(&p(r"\\?\D:\w\a"), &p(r"C:\w")), None);
+	}
 
 	fn workspace(release: serde_json::Value) -> Result<Workspace> {
 		let package = |name: &str, version: &str, publish: serde_json::Value| {

@@ -21,15 +21,18 @@ export class Seeded {
 }
 
 export function clone$Clone(self: Seeded): Seeded {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self._1);
+	const _9: rs.RefCell<rs.ByteVec> = self._1;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_9);
 	rs.byteVecPush(_5.value, 99);
 	rs.refMutRelease(_5);
 	return new Seeded(rs.u8Add(self._0, 1), self._1);
 }
 
 export function drop$ops_Drop(self: Seeded): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self._1);
-	rs.iterExtendBytes(_5.value, rs.iterSlice(Uint8Array.of(120, self._0)), undefined, true);
+	const _8: rs.RefCell<rs.ByteVec> = self._1;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_8);
+	const _6: Uint8Array = Uint8Array.of(120, self._0);
+	rs.iterExtendBytes(_5.value, rs.iterSlice(_6), undefined, true);
 	rs.refMutRelease(_5);
 }
 

@@ -3,6 +3,7 @@
 import * as rs from "./rs.ts";
 import { texts, values, stacks } from "./inlines.ts";
 import type * as Block from "./inlines.Block.ts";
+import type * as Mod from "./inlines.Mod.ts";
 import * as Stack from "./inlines.Stack.ts";
 import type * as Text from "./inlines.Text.ts";
 
@@ -26,6 +27,10 @@ export function copy$array_Option_u8(v: Array<rs.u8 | undefined>): Array<rs.u8 |
 	return v.slice();
 }
 
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
+}
+
 export function copy$array_u8(v: Uint8Array): Uint8Array {
 	return v.slice();
 }
@@ -36,6 +41,14 @@ export function copy$inlines_Block_0(v: Block.Block): Block.Block {
 
 export function copy$inlines_Block_3(v: Block.Block): Block.Block {
 	return { _0: copy$array_u8(v._0) };
+}
+
+export function copy$inlines_Mod_4294967291(v: Mod.Mod): Mod.Mod {
+	return { _0: v._0 };
+}
+
+export function copy$inlines_Mod_7(v: Mod.Mod): Mod.Mod {
+	return { _0: v._0 };
 }
 
 export function copy$inlines_Text_0(v: Text.Text): Text.Text {
@@ -60,6 +73,10 @@ export function copy$inlines_Text_4(v: Text.Text): Text.Text {
 
 export function copy$inlines_Text_5(v: Text.Text): Text.Text {
 	return { bytes: copy$array_u8(v.bytes), len: v.len };
+}
+
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
+	return [v[0], v[1]];
 }
 
 export function drop$Option_inlines_Stack_u8_1(_1: Stack.Stack<rs.u8> | undefined): void {
@@ -98,7 +115,7 @@ export function drop$inlines_Stack_u8_3(_1: Stack.Stack<rs.u8>): void {
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["inlines::texts", texts as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["inlines::values", values as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["inlines::stacks", stacks as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["inlines::texts", texts as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["inlines::values", values as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["inlines::stacks", stacks as (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

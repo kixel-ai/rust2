@@ -17,11 +17,13 @@ export class SendError<T> {
 }
 
 export function fmt$fmt_Debug_log_Item(_self: SendError<Item.Item>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "SendError"));
+	const _4: rs.DebugStruct = rs.fmtDebugStruct(f, "SendError");
+	return rs.debugStructFinishNonExhaustive(_4);
 }
 
 export function fmt$fmt_Debug_u8(_self: SendError<rs.u8>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "SendError"));
+	const _4: rs.DebugStruct = rs.fmtDebugStruct(f, "SendError");
+	return rs.debugStructFinishNonExhaustive(_4);
 }
 
 export function fmt$fmt_Display_log_Item(_self: SendError<Item.Item>, fmt: rs.Formatter): rs.Result<undefined, rs.FmtError> {

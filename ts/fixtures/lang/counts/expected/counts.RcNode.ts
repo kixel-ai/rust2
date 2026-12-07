@@ -29,16 +29,14 @@ export class RcNode {
 
 function new_(this_: rs.Weak<RcNode>, noisy: Noisy.Noisy, more: rs.u8): RcNode {
 	const _4: rs.Weak<RcNode> = rs.weakClone(this_);
-	let start = 0;
-	let end = more;
-	const v: rs.Vec<rs.Weak<RcNode>> = rs.vecWithCapacity(Math.max(end - start, 0), 4);
-	while (!(start >= end)) {
-		start++;
-		const y: rs.Weak<RcNode> = rs.weakClone(this_);
-		v.items.push(y);
-	}
+	const _6: rs.Iter<rs.Weak<RcNode>> = rs.iterMap(new rs.Range(0, more), (_2: rs.u8): rs.Weak<RcNode> => {
+		return rs.weakClone(this_);
+	});
+	const _5: rs.Vec<rs.Weak<RcNode>> = rs.iterToVec(_6, undefined, 4, true);
 	const _13: rs.Arc<RcNode> | undefined = rs.weakUpgrade(this_);
-	const _0: RcNode = new RcNode(_4, v, noisy, Uint8Array.of(_13 === undefined ? 1 : 0, this_.arc.strong & 0xff, rs.weakWeakCount(this_) & 0xff));
+	const _10: rs.u8 = _13 === undefined ? 1 : 0;
+	const _14: rs.u8 = this_.arc.strong & 0xff;
+	const _0: RcNode = new RcNode(_4, _5, noisy, Uint8Array.of(_10, _14, rs.weakWeakCount(this_) & 0xff));
 	rs.drop(_13);
 	return _0;
 }

@@ -27,6 +27,14 @@ final class BoundsU64 {
 	@override bool operator ==(Object other);
 	@override int get hashCode;
 }
+final class RangeU32 {
+	final int start;
+	final int end;
+	const RangeU32(this.start, this.end);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
 final class RangeU64 {
 	final U64 start;
 	final U64 end;
@@ -47,6 +55,10 @@ final class Parcel {
 	final Mark mark;
 	final typed$.Uint8List payload;
 	const Parcel({required this.mark, required this.payload});
+}
+final class NeedleF32 {
+	final double level;
+	const NeedleF32({required this.level});
 }
 final class Weighted {
 	final Score score;
@@ -1934,6 +1946,16 @@ Cancelable<int> yielded(int value);
 Cancelable<int> after(Future<void> first, int value);
 Cancelable<T> awaited<T>(Future<T> future);
 Cancelable<T> awaitedSend<T>(Future<T> future);
+Cancelable<U64> widened(Future<int> future);
+Cancelable<String> quoted(Future<String> future);
+Cancelable<String> located(Future<Label> future);
+Cancelable<String> adopted(Future<Counter> future);
+Cancelable<String> placed(Future<Point> future);
+Cancelable<int> verified(Future<void> future);
+Cancelable<String> framed(Future<typed$.Uint8List> future);
+Cancelable<String> chunked(Future<typed$.Uint8List> future);
+Cancelable<String> spanned(Future<RangeU32> future);
+Cancelable<String> gauged(Future<NeedleF32> future);
 Cancelable<T> started<T>(Future<T> future);
 int starts();
 Cancelable<T> labeled<T>(String label, Future<T> future);

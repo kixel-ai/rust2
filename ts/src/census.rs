@@ -143,6 +143,8 @@ const VERBATIM: &[&str] = &[
 	".await",
 	"?",
 	"Arc",
+	"ArrayString",
+	"ArrayString::remove",
 	"Binary",
 	"Box::from_raw",
 	"Buf::copy_to_bytes",

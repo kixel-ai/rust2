@@ -18,12 +18,17 @@ export class Down {
 }
 
 export function next$iter_Iterator(self: Down): rs.u8 | rs.Done {
-	const _5: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(self.log);
+	const _21: rs.RefCell<rs.Vec<rs.String>> = self.log;
+	const _5: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_21);
 	const arg = self.n;
-	const _6: rs.String = rs.fmtFormat(["next ", (f: rs.Formatter) => rs.u8Display(arg, f)]);
+	const args3 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
+	const _7: rs.String = rs.fmtFormat(["next ", args3[0]]);
+	const _6: rs.String = _7;
 	_5.value.items.push(_6);
 	rs.refMutRelease(_5);
-	const _15: rs.u8 | undefined = rs.u8CheckedSub(self.n, 1);
+	const _17: rs.u8 = self.n;
+	const _16: rs.u8 | undefined = rs.u8CheckedSub(_17, 1);
+	const _15: rs.u8 | undefined = _16;
 	if (_15 !== undefined) {
 		self.n = _15;
 		return self.n;
@@ -32,9 +37,12 @@ export function next$iter_Iterator(self: Down): rs.u8 | rs.Done {
 }
 
 export function drop$ops_Drop(self: Down): void {
-	const _5: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(self.log);
+	const _15: rs.RefCell<rs.Vec<rs.String>> = self.log;
+	const _5: rs.RefCell<rs.Vec<rs.String>> = rs.refCellBorrowMut(_15);
 	const arg = self.n;
-	const _6: rs.String = rs.fmtFormat(["down dropped at ", (f: rs.Formatter) => rs.u8Display(arg, f)]);
+	const args3 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
+	const _7: rs.String = rs.fmtFormat(["down dropped at ", args3[0]]);
+	const _6: rs.String = _7;
 	_5.value.items.push(_6);
 	rs.refMutRelease(_5);
 }

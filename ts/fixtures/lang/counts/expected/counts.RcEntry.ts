@@ -26,14 +26,24 @@ export class RcEntry {
 }
 
 export function drop$ops_Drop(self: RcEntry): void {
-	const _6: rs.Mutex<rs.Weak<RcEntry> | undefined> = rs.mutexLock(self.slot.value);
-	const own: boolean = isSomeAnd$013yg3p(_6.value, (owner: rs.Weak<RcEntry>): boolean => {
+	const _8: rs.Mutex<rs.Weak<RcEntry> | undefined> = self.slot.value;
+	const _7: rs.Result<rs.Mutex<rs.Weak<RcEntry> | undefined>, rs.Mutex<rs.Weak<RcEntry> | undefined>> = rs.Ok(rs.mutexLock(_8));
+	const _6: rs.Mutex<rs.Weak<RcEntry> | undefined> = rs.resultUnwrap(_7, rs.fmtPoisonErrorDebug);
+	const _4: rs.Weak<RcEntry> | undefined = _6.value;
+	const _3: rs.Weak<RcEntry> | undefined = _4;
+	const _10: (a0: rs.Weak<RcEntry>) => boolean = (owner: rs.Weak<RcEntry>): boolean => {
 		const arc = rs.weakArc(owner);
-		return (arc === undefined ? rs.WEAK_DANGLING : rs.arcRaw(arc, arc.value, "Rc")) === self;
-	});
+		const _32: RcEntry = arc === undefined ? rs.WEAK_DANGLING : arc.value;
+		const _42: RcEntry = self;
+		return _32 === _42;
+	};
+	const own: boolean = isSomeAnd$013yg3p(_3, _10);
 	rs.mutexUnlock(_6);
-	const _15: rs.Mutex<rs.ByteVec> = rs.mutexLock(self.log.value);
-	const _19: Uint8Array = Uint8Array.of(self.id, own ? 1 : 0);
+	const _17: rs.Mutex<rs.ByteVec> = self.log.value;
+	const _16: rs.Result<rs.Mutex<rs.ByteVec>, rs.Mutex<rs.ByteVec>> = rs.Ok(rs.mutexLock(_17));
+	const _15: rs.Mutex<rs.ByteVec> = rs.resultUnwrap(_16, rs.fmtPoisonErrorDebug);
+	const _20: rs.u8 = self.id;
+	const _19: Uint8Array = Uint8Array.of(_20, own ? 1 : 0);
 	rs.iterExtendBytes(_15.value, rs.iterSlice(_19), undefined, true);
 	rs.mutexUnlock(_15);
 }

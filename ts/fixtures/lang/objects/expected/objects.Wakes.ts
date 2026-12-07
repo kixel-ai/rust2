@@ -7,7 +7,8 @@ export interface Wakes {
 }
 
 export function wake$task_Wake(self: rs.Arc<Wakes>): void {
-	rs.atomicFetch(self.value._0, rs.u8WrappingAdd, 1, 0);
+	const _4: Wakes = self.value;
+	rs.atomicFetch(_4._0, rs.u8WrappingAdd, 1, 0);
 	self[Symbol.dispose]();
 }
 

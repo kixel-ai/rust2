@@ -254,8 +254,11 @@ export declare function bytesIsLent(b: Bytes): boolean;
 export declare function bytesClosed(b: Bytes): boolean;
 /** A binding runtime's only: a copy's view, throwing if it is closed, or none for Rust's lent buffer. */
 export declare function bytesCopy(b: Bytes): Uint8Array | undefined;
-/** A binding runtime's only: the error of the call `what`, which failed a run-time check with status `n`. */
-export declare function statusError(n: number, what: string): Error;
+/**
+* A binding runtime's only: the error of the call `what`, which failed a run-time check with
+* status `n`, naming `holder`, what holds the borrow it met, if known.
+*/
+export declare function statusError(n: number, what: string, holder?: string): Error;
 /** The `Call` of a future ready at its first poll, with `value`. */
 export declare function ready<T>(value: T): Call<T>;
 /** The `Call` of a future whose first poll failed with `error`. */

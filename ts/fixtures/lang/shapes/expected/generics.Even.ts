@@ -19,8 +19,12 @@ export function walk$generics_Flags_vec_IntoIter_u8(self: Even<Flags.Flags, rs.I
 		const _16: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(arg, f);
 		const arg2 = _22.seen;
 		const args3 = [_16, (f: rs.Formatter) => rs.fmtOption(arg2, f, rs.u8Debug)];
-		rs.stringPushStr(out, rs.fmtFormat([args3[0], " ", args3[1], " "]).v);
-		walk$generics_Flags_vec_IntoIter_u8(self._1.next, out);
+		const _10: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " "]);
+		const _9: rs.String = _10;
+		const _7: string = _9.v;
+		rs.stringPushStr(out, _7);
+		const _25: Odd.Odd<Flags.Flags, rs.Iter<rs.u8>, rs.u8, boolean> = self._1;
+		walk$generics_Flags_vec_IntoIter_u8(_25.next, out);
 	}
 }
 

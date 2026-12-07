@@ -2,29 +2,41 @@
 
 import * as rs from "./rs.ts";
 import { read } from "./bytes.ts";
-import { unwrapOr$1fr498u as option_unwrapOr$1fr498u, mapOr$14runhi as option_mapOr$14runhi } from "./core/option.ts";
+import { unwrapOr$1fr498u as option_unwrapOr$1fr498u, mapOr$0p0isgh as option_mapOr$0p0isgh } from "./core/option.ts";
 import { unwrapOr$1a67ziq as result_unwrapOr$1a67ziq } from "./core/result.ts";
 import * as shapes_Shape from "./shapes.Shape.ts";
 import { run as tally_run } from "./tally.ts";
 import type * as Pair from "./wrap.Pair.ts";
 import * as Wrap from "./wrap.Wrap.ts";
 
-export const out$ref_slice_u8: { pData: Uint8Array; pStart: number; pLen: number } = { pData: undefined as never, pStart: undefined as never, pLen: undefined as never };
+export function copy$wrap_Pair(v: Pair.Pair): Pair.Pair {
+	return { _0: v._0, _1: v._1 };
+}
 
 /** One instance of each generic item it reaches. */
 export function run(data: rs.ByteSlice): rs.ByteVec {
 	let shape!: shapes_Shape.Shape;
-	const first: rs.u8 = option_unwrapOr$1fr498u(rs.byteSliceFirst(data), 0);
-	const pair: Pair.Pair = Wrap.intoInner$wrap_Pair(Wrap.new$wrap_Pair({ _0: first, _1: 1 }));
-	const out: rs.ByteVec = rs.byteVecFrom(Uint8Array.of(Wrap.intoInner$u8(Wrap.map$wrap_Pair_u8_run_closure1(Wrap.new$wrap_Pair(pair), (p: Pair.Pair): rs.u8 => {
+	const _4: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const _3: rs.u8 | undefined = _4;
+	const first: rs.u8 = option_unwrapOr$1fr498u(_3, 0);
+	const _6: Wrap.Wrap<Pair.Pair> = Wrap.new$wrap_Pair({ _0: first, _1: 1 });
+	const pair: Pair.Pair = Wrap.intoInner$wrap_Pair(_6);
+	const _12: Wrap.Wrap<Pair.Pair> = Wrap.new$wrap_Pair(pair);
+	const _11: Wrap.Wrap<rs.u8> = Wrap.map$wrap_Pair_u8_run_closure1(_12, (p: Pair.Pair): rs.u8 => {
 		return p._0;
-	}))));
-	const _15: rs.u8 = option_mapOr$14runhi(rs.cmp(data.length, 4), 9, (o: rs.Ordering): rs.u8 => {
+	});
+	const _9: Uint8Array = Uint8Array.of(Wrap.intoInner$u8(_11));
+	const out: rs.ByteVec = rs.byteVecFrom(_9);
+	const _16: rs.Ordering | undefined = rs.cmp(data.length, 4);
+	const _15: rs.u8 = option_mapOr$0p0isgh(_16, 9, (o: rs.Ordering): rs.u8 => {
 		return o & 0xff;
 	});
 	rs.byteVecPush(out, _15);
 	const part = Wrap.new$wrap_Pair(pair);
-	const _22: rs.ByteSlice = rs.stringAsBytes(rs.fmtFormat([(f: rs.Formatter) => Wrap.fmt$fmt_Display_wrap_Pair(part, f)]).v);
+	const args3 = [(f: rs.Formatter) => Wrap.fmt$fmt_Display_wrap_Pair(part, f)];
+	const _25: rs.String = rs.fmtFormat([args3[0]]);
+	const _24: rs.String = _25;
+	const _22: rs.ByteSlice = rs.stringAsBytes(_24.v);
 	rs.byteVecExtendFromSlice(out, _22);
 	if (!(first === 0)) {
 		shape = "Line" as shapes_Shape.Shape;
@@ -33,19 +45,11 @@ export function run(data: rs.ByteSlice): rs.ByteVec {
 	}
 	const _38: rs.u8 = shapes_Shape.sides(shape);
 	rs.byteVecPush(out, _38);
-	const word = tally_run(data);
-	rs.byteVecReserve(out, 4 as rs.usize);
-	const pos = out.length;
-	out.data[pos + 0] = (word >>> 24) & 255;
-	out.data[pos + 1] = (word >>> 16) & 255;
-	out.data[pos + 2] = (word >>> 8) & 255;
-	out.data[pos + 3] = word & 255;
-	out.length = out.length + 4;
-	const err: rs.u8 | undefined = read(data);
-	const part2: Uint8Array = out$ref_slice_u8.pData;
-	const part3: number = out$ref_slice_u8.pStart;
-	const part4: number = out$ref_slice_u8.pLen;
-	const _48: rs.ByteSlice = result_unwrapOr$1a67ziq((err !== undefined ? rs.Err(err as rs.u8) : rs.Ok(new rs.ByteSlice(part2, part3, part4))) as rs.Result<rs.ByteSlice, rs.u8>, rs.byteSliceFrom(Uint8Array.of()));
+	const _45: rs.u32 = tally_run(data);
+	const _42: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(_45));
+	rs.byteVecExtendFromSlice(out, _42);
+	const _49: rs.Result<rs.ByteSlice, rs.u8> = read(data);
+	const _48: rs.ByteSlice = result_unwrapOr$1a67ziq(_49, rs.byteSliceFrom(Uint8Array.of()));
 	rs.byteVecExtendFromSlice(out, _48);
 	return out;
 }

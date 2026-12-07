@@ -22,7 +22,9 @@ export class Sentry {
 }
 
 export function drop$ops_Drop(self: Sentry): void {
-	rs.byteVecPush(self.out, self.bufLen & 0xff);
+	const _5: rs.ByteVec = self.out;
+	const _3: rs.u8 = new rs.ByteSlice(self.bufData, self.bufStart, self.bufLen).length & 0xff;
+	rs.byteVecPush(_5, _3);
 }
 
 //# sourceMappingURL=fields.Sentry.ts.map

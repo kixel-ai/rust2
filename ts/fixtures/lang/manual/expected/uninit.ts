@@ -14,110 +14,160 @@ import * as Zeroed from "./uninit.Zeroed.ts";
  * written from the input and read back.
  */
 export function uninits(data: rs.ByteSlice, out: rs.ByteVec): void {
-	const array: Uint8Array = rs.bytes(8).fill((0 as unknown) as rs.u8);
-	const n: rs.usize = rs.min(data.length, rs.byteSliceFrom(array).length);
-	const dst = rs.byteSliceRange(rs.byteSliceFrom(array), 0, n);
+	const _4: rs.u8 = (0 as unknown) as rs.u8;
+	const array: Uint8Array = rs.bytes(8).fill(_4);
+	const _7: rs.usize = rs.byteSliceFrom(array).length;
+	const n: rs.usize = rs.min(data.length, _7);
+	const _13: rs.ByteSlice = rs.byteSliceFrom(array);
+	const _12: rs.ByteSlice = rs.byteSliceRange(_13, 0, n);
+	const dst = _12;
 	rs.byteSliceCopyFromSlice(dst, rs.byteSliceRange(data, 0, n));
-	rs.byteSliceView(dst).sort();
-	const _17: rs.Place<rs.u8> | undefined = rs.sliceLastMut(rs.byteSliceRange(rs.byteSliceFrom(array), 0, n));
+	const _11: rs.ByteSlice = dst;
+	rs.byteSliceView(_11).sort();
+	const _19: rs.ByteSlice = rs.byteSliceFrom(array);
+	const _18: rs.ByteSlice = rs.byteSliceRange(_19, 0, n);
+	const _17: rs.Place<rs.u8> | undefined = rs.sliceLastMut(_18);
 	if (_17 !== undefined) {
 		const uninit = _17;
 		uninit.v = 238;
 		uninit;
 	}
-	rs.byteVecExtendFromSlice(out, rs.byteSliceRange(rs.byteSliceFrom(array), 0, n));
-	rs.byteSliceView(rs.byteSliceRange(rs.byteSliceFrom(array), 0, n)).reverse();
-	rs.iterExtendBytes(out, rs.iterMap(rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(rs.byteSliceFrom(array), 0, n))), (b: rs.u8): rs.u8 => {
-		return b;
-	}), undefined, true);
-	const s = rs.byteSliceView(data);
-	let front = 0;
-	let back = s.length;
-	const v: rs.ByteVec = rs.byteVecWithCapacity(back - front);
-	while (!(front >= back)) {
-		rs.byteVecPush(v, s[front++]);
-	}
-	const vec: rs.ByteVec = v;
-	rs.byteVecPush(vec, 7);
-	const iter: rs.Iter<[rs.usize, rs.Place<rs.u8>]> = rs.iterEnumerate(rs.iterSliceMut(rs.byteVecSlice(vec)));
+	const _27: rs.ByteSlice = rs.byteSliceFrom(array);
+	const _26: rs.ByteSlice = rs.byteSliceRange(_27, 0, n);
+	const _25: rs.ByteSlice = _26;
+	rs.byteVecExtendFromSlice(out, _25);
+	const _32: rs.ByteSlice = rs.byteSliceFrom(array);
+	const _31: rs.ByteSlice = rs.byteSliceRange(_32, 0, n);
+	const _30: rs.ByteSlice = _31;
+	rs.byteSliceView(_30).reverse();
+	const _38: rs.ByteSlice = rs.byteSliceFrom(array);
+	const _37: rs.ByteSlice = rs.byteSliceRange(_38, 0, n);
+	const _36: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_37));
+	const _35: rs.Iter<rs.u8> = rs.iterMap(_36, (b: rs.u8): rs.u8 => {
+		const _3: rs.u8 = b;
+		return _3;
+	});
+	rs.iterExtendBytes(out, _35, undefined, true);
+	const _42: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _41: rs.Iter<rs.u8> = rs.iterMap(_42, (_2: rs.u8): rs.u8 => {
+		const b2: rs.u8 = _2;
+		return b2;
+	});
+	const vec: rs.ByteVec = rs.iterToByteVec(_41, undefined, true);
+	const _45: rs.u8 = 7;
+	rs.byteVecPush(vec, _45);
+	const _49: rs.ByteSlice = rs.byteVecSlice(vec);
+	const _48: rs.Iter<rs.Place<rs.u8>> = rs.iterSliceMut(_49);
+	const _47: rs.Iter<[rs.usize, rs.Place<rs.u8>]> = rs.iterEnumerate(_48);
+	const iter: rs.Iter<[rs.usize, rs.Place<rs.u8>]> = _47;
 	while (true) {
 		const _52: [rs.usize, rs.Place<rs.u8>] | rs.Done = iter.next();
 		if (_52 === rs.DONE) {
 			break;
 		}
 		const i: rs.usize = _52[0];
-		const _59: rs.u8 = _52[1].v;
+		const _60: rs.u8 = _52[1].v;
 		const uninit2 = _52[1];
-		uninit2.v = _59 ^ (i & 0xff);
+		uninit2.v = _60 ^ (i & 0xff);
 		uninit2;
 	}
-	rs.byteVecTruncate(vec, rs.usizeAdd(rs.usizeDiv(vec.length, 2), 1));
-	rs.iterExtendBytes(out, rs.iterMap(rs.iterSlice(rs.byteSliceView(rs.byteVecSlice(vec))), (b3: rs.u8): rs.u8 => {
-		return b3;
-	}), undefined, true);
-	const wide: rs.Vec<rs.u16> = rs.iterToVec(rs.iterMap(rs.byteSliceChunks(data, 2), (c: rs.ByteSlice): rs.u16 => {
-		const s2 = rs.byteSliceView(c);
-		let front2 = 0;
-		let back2 = s2.length;
-		let acc: rs.u16 = 0;
-		while (!(front2 >= back2)) {
-			acc = ((acc << 8) & 0xffff) | s2[front2++] as rs.u16;
-		}
-		return acc;
-	}), undefined, 2, true);
+	const _64: rs.usize = rs.usizeAdd(rs.usizeDiv(vec.length, 2), 1);
+	rs.byteVecTruncate(vec, _64);
+	const _73: rs.ByteSlice = rs.byteVecSlice(vec);
+	const _72: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_73));
+	const _71: rs.Iter<rs.u8> = rs.iterMap(_72, (b3: rs.u8): rs.u8 => {
+		const _34: rs.u8 = b3;
+		return _34;
+	});
+	rs.iterExtendBytes(out, _71, undefined, true);
+	const _77: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(data, 2);
+	const _76: rs.Iter<rs.u16> = rs.iterMap(_77, (c: rs.ByteSlice): rs.u16 => {
+		const _310: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(c));
+		return rs.iterFold(_310, 0, (w: rs.u16, _311: rs.u8): rs.u16 => {
+			const b4: rs.u8 = _311;
+			const _5: rs.u16 = (w << 8) & 0xffff;
+			return _5 | b4 as rs.u16;
+		});
+	});
+	const wide: rs.Vec<rs.u16> = rs.iterToVec(_76, undefined, 2, true);
 	const _79: rs.u16 = (undefined as unknown) as rs.u16;
 	const words: rs.u16[] = Array.from({ length: 4 }, (): rs.u16 => {
 		return _79;
 	});
-	const k: rs.usize = rs.min(wide.items.length, rs.sliceFrom(words).length);
-	const _88: rs.Slice<rs.u16> = rs.sliceRange(rs.sliceFrom(words), 0, k);
+	const _81: rs.usize = wide.items.length;
+	const _83: rs.usize = rs.sliceFrom(words).length;
+	const k: rs.usize = rs.min(_81, _83);
+	const _89: rs.Slice<rs.u16> = rs.sliceFrom(words);
+	const _88: rs.Slice<rs.u16> = rs.sliceRange(_89, 0, k);
 	const slice = rs.sliceFrom(wide.items);
 	const dst2 = _88;
 	rs.sliceCopyFromSlice(dst2, rs.sliceRange(slice, 0, k));
-	const _86: rs.Place<rs.u16> | undefined = rs.sliceFirstMut(dst2);
+	const _87: rs.Slice<rs.u16> = dst2;
+	const _86: rs.Place<rs.u16> | undefined = rs.sliceFirstMut(_87);
 	if (_86 !== undefined) {
 		_86.v = _86.v ^ 257;
 	}
-	for (const _102 of rs.sliceItems(rs.sliceRange(rs.sliceFrom(words), 0, k))) {
-		const dst6 = out;
-		const word = _102;
-		rs.byteVecReserve(dst6, 2 as rs.usize);
-		const pos = dst6.length;
-		dst6.data[pos + 0] = word & 255;
-		dst6.data[pos + 1] = (word >>> 8) & 255;
-		dst6.length = dst6.length + 2;
+	const _99: rs.Slice<rs.u16> = rs.sliceFrom(words);
+	const _98: rs.Slice<rs.u16> = rs.sliceRange(_99, 0, k);
+	const _97: rs.Slice<rs.u16> = _98;
+	const iterS: rs.u16[] = rs.sliceItems(_97);
+	for (const _110 of iterS) {
+		const _107: rs.ByteSlice = rs.byteSliceFrom(rs.u16ToBeBytes(_110).reverse());
+		rs.byteVecExtendFromSlice(out, _107);
 	}
-	const fresh: Uint8Array = rs.bytes(2).fill((0 as unknown) as rs.u8);
-	const lone: rs.u8 | undefined = option_map$1yjmt5m(rs.byteSliceFirst(data), (_22: rs.u8): rs.u8 => {
+	const _112: rs.u8 = (0 as unknown) as rs.u8;
+	const fresh: Uint8Array = rs.bytes(2).fill(_112);
+	const _114: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const lone: rs.u8 | undefined = option_map$1yjmt5m(_114, (_22: rs.u8): rs.u8 => {
 		return (0 as unknown) as rs.u8;
 	});
-	rs.iterExtendBytes(out, rs.iterSlice(rs.bytesMap([rs.byteSliceFirst(rs.byteSliceFrom(fresh)) !== undefined, rs.byteSliceGet(rs.byteSliceFrom(fresh), 2) === undefined, lone !== undefined], (a0: boolean): rs.u8 => {
+	const _121: rs.ByteSlice = rs.byteSliceFrom(fresh);
+	const _120: rs.u8 | undefined = rs.byteSliceFirst(_121);
+	const _118: boolean = _120 !== undefined;
+	const _126: rs.ByteSlice = rs.byteSliceFrom(fresh);
+	const _125: rs.u8 | undefined = rs.byteSliceGet(_126, 2);
+	const _123: boolean = _125 === undefined;
+	const _117: boolean[] = [_118, _123, lone !== undefined];
+	const _116: Uint8Array = rs.bytesMap(_117, (a0: boolean): rs.u8 => {
 		return a0 ? 1 : 0;
-	})), undefined, true);
-	const nested: Uint8Array = rs.bytes(3).fill((0 as unknown) as rs.u8);
-	const k2: rs.usize = rs.min(data.length, rs.byteSliceFrom(nested).length);
-	const s3 = rs.byteSliceView(rs.byteSliceRange(data, 0, k2));
-	let front3 = 0;
-	let back3 = s3.length;
-	const v2: rs.ByteVec = rs.byteVecWithCapacity(back3 - front3);
-	while (!(front3 >= back3)) {
-		rs.byteVecPush(v2, ~s3[front3++] & 0xff);
-	}
-	const src: rs.ByteVec = v2;
-	const dst3 = rs.byteSliceRange(rs.byteSliceFrom(nested), 0, k2);
+	});
+	rs.iterExtendBytes(out, rs.iterSlice(_116), undefined, true);
+	const _131: rs.u8 = (0 as unknown) as rs.u8;
+	const nested: Uint8Array = rs.bytes(3).fill(_131);
+	const _134: rs.usize = rs.byteSliceFrom(nested).length;
+	const k2: rs.usize = rs.min(data.length, _134);
+	const _140: rs.ByteSlice = rs.byteSliceRange(data, 0, k2);
+	const _139: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_140));
+	const _138: rs.Iter<rs.u8> = rs.iterMap(_139, (_24: rs.u8): rs.u8 => {
+		const _43: rs.u8 = ~_24 & 0xff;
+		return _43;
+	});
+	const src: rs.ByteVec = rs.iterToByteVec(_138, undefined, true);
+	const _144: rs.ByteSlice = rs.byteSliceFrom(nested);
+	const _143: rs.ByteSlice = rs.byteSliceRange(_144, 0, k2);
+	const dst3 = _143;
 	rs.byteSliceCopyFromSlice(dst3, rs.byteVecSlice(src));
 	dst3;
-	rs.iterExtendBytes(out, rs.iterMap(rs.iterSlice(rs.byteSliceView(rs.byteSliceRange(rs.byteSliceFrom(nested), 0, k2))), (b6: rs.u8): rs.u8 => {
-		return b6;
-	}), undefined, true);
+	const _153: rs.ByteSlice = rs.byteSliceFrom(nested);
+	const _152: rs.ByteSlice = rs.byteSliceRange(_153, 0, k2);
+	const _151: rs.ByteSlice = _152;
+	const _150: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(_151));
+	const _149: rs.Iter<rs.u8> = rs.iterMap(_150, (b6: rs.u8): rs.u8 => {
+		const _312: rs.u8 = b6;
+		return _312;
+	});
+	rs.iterExtendBytes(out, _149, undefined, true);
 	const _155: rs.u8 | undefined = rs.byteSliceFirst(data);
 	if (_155 !== undefined) {
 		if (_155 === 254) {
-			const dst5 = rs.byteSliceRange(rs.byteSliceFrom(array), 0, 1);
+			const _159: rs.ByteSlice = rs.byteSliceFrom(array);
+			const _158: rs.ByteSlice = rs.byteSliceRange(_159, 0, 1);
+			const dst5 = _158;
 			rs.byteSliceCopyFromSlice(dst5, rs.byteSliceRange(data, 0, 0));
 			dst5;
 		} else if (_155 === 255) {
-			const _164: rs.Slice<rs.u16> = rs.sliceRange(rs.sliceFrom(words), 0, 1);
+			const _165: rs.Slice<rs.u16> = rs.sliceFrom(words);
+			const _164: rs.Slice<rs.u16> = rs.sliceRange(_165, 0, 1);
 			const slice2 = rs.sliceFrom(wide.items);
 			const dst4 = _164;
 			rs.sliceCopyFromSlice(dst4, rs.sliceRange(slice2, 0, 0));
@@ -134,112 +184,137 @@ export function uninits(data: rs.ByteSlice, out: rs.ByteVec): void {
  */
 export function boxedUninits(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const bytes: rs.ByteSlice = rs.byteSliceNewUninit(data.length);
-	rs.byteVecPush(out, bytes.length & 0xff);
+	const _6: rs.u8 = bytes.length & 0xff;
+	rs.byteVecPush(out, _6);
 	const dst = bytes;
 	rs.byteSliceCopyFromSlice(dst, data);
-	rs.byteSliceView(dst).reverse();
-	rs.byteVecExtendFromSlice(out, bytes);
-	const cloned: rs.ByteSlice = rs.byteSliceNewUninit(rs.usizeDiv(data.length, 2));
-	rs.byteSliceView(rs.byteSliceWriteCloneOfSlice(cloned, rs.byteSliceRange(data, 0, rs.usizeDiv(data.length, 2)))).sort();
-	rs.byteVecExtendFromSlice(out, cloned);
-	const words: rs.Slice<rs.u16> = rs.sliceNewUninit(rs.usizeDiv(data.length, 2), 2, (): rs.u16 => {
+	const _10: rs.ByteSlice = dst;
+	rs.byteSliceView(_10).reverse();
+	const _159: rs.ByteSlice = bytes;
+	rs.byteVecExtendFromSlice(out, _159);
+	const _17: rs.usize = rs.usizeDiv(data.length, 2);
+	const cloned: rs.ByteSlice = rs.byteSliceNewUninit(_17);
+	const part = rs.usizeDiv(data.length, 2);
+	const _23: rs.ByteSlice = rs.byteSliceRange(data, 0, part);
+	const _21: rs.ByteSlice = rs.byteSliceWriteCloneOfSlice(cloned, _23);
+	rs.byteSliceView(_21).sort();
+	const _29: rs.ByteSlice = cloned;
+	rs.byteVecExtendFromSlice(out, _29);
+	const _32: rs.usize = rs.usizeDiv(data.length, 2);
+	const words: rs.Slice<rs.u16> = rs.sliceNewUninit(_32, 2, (): rs.u16 => {
 		return (undefined as unknown) as rs.u16;
 	});
-	const iter: rs.Iter<[rs.Place<rs.u16>, rs.ByteSlice]> = rs.iterZip(rs.iterSliceMut(words), rs.byteSliceChunksExact(data, 2), [false, false]);
+	const _37: rs.Iter<rs.Place<rs.u16>> = rs.iterSliceMut(words);
+	const _39: rs.Iter<rs.ByteSlice> = rs.byteSliceChunksExact(data, 2);
+	const _36: rs.Iter<[rs.Place<rs.u16>, rs.ByteSlice]> = rs.iterZip(_37, _39, [false, false]);
+	const iter: rs.Iter<[rs.Place<rs.u16>, rs.ByteSlice]> = _36;
 	while (true) {
 		const _41: [rs.Place<rs.u16>, rs.ByteSlice] | rs.Done = iter.next();
 		if (_41 === rs.DONE) {
 			break;
 		}
 		rs.idx(_41[1], 0);
-		const _49: rs.u8 = _41[1].data[_41[1].start];
+		const _49: rs.u8 = _41[1].data[_41[1].start + 0];
 		rs.idx(_41[1], 1);
+		const _48: Uint8Array = Uint8Array.of(_49, _41[1].data[_41[1].start + 1]);
 		const uninit = _41[0];
-		uninit.v = rs.u16FromBeBytes(Uint8Array.of(_49, _41[1].data[_41[1].start + 1]).slice().reverse());
+		uninit.v = rs.u16FromBeBytes(_48.slice().reverse());
 		uninit;
 	}
-	const iter2: rs.Iter<rs.u16> = rs.iterSlice(rs.sliceItems(words));
+	const _58: rs.Slice<rs.u16> = words;
+	const iter2: rs.Iter<rs.u16> = rs.iterSlice(rs.sliceItems(_58));
 	while (true) {
 		const _60: rs.u16 | rs.Done = iter2.next();
 		if (_60 === rs.DONE) {
 			break;
 		}
-		const dst2 = out;
-		rs.byteVecReserve(dst2, 2 as rs.usize);
-		const pos = dst2.length;
-		dst2.data[pos + 0] = _60 & 255;
-		dst2.data[pos + 1] = (_60 >>> 8) & 255;
-		dst2.length = dst2.length + 2;
+		const w: rs.u16 = _60;
+		const _65: rs.ByteSlice = rs.byteSliceFrom(rs.u16ToBeBytes(w).reverse());
+		rs.byteVecExtendFromSlice(out, _65);
 	}
-	const s = rs.byteSliceView(data);
-	let front = 0;
-	let back = s.length;
-	const f = (b: rs.u8): rs.String => {
-		return rs.fmtFormat([(f: rs.Formatter) => rs.u8LowerHex(b, f)]);
-	};
-	const v: rs.Vec<rs.String> = rs.vecWithCapacity(back - front, 12);
-	while (!(front >= back)) {
-		const y: rs.String = f(s[front++]);
-		v.items.push(y);
-	}
-	const src: rs.Vec<rs.String> = v;
-	const strings: rs.Slice<rs.String> = rs.sliceNewUninit(src.items.length, 12, (): rs.String => {
+	const _70: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _69: rs.Iter<rs.String> = rs.iterMap(_70, (b: rs.u8): rs.String => {
+		const args3 = [(f: rs.Formatter) => rs.u8LowerHex(b, f)];
+		const _3: rs.String = rs.fmtFormat([args3[0]]);
+		return _3;
+	});
+	const src: rs.Vec<rs.String> = rs.iterToVec(_69, undefined, 12, true);
+	const _72: rs.usize = src.items.length;
+	const strings: rs.Slice<rs.String> = rs.sliceNewUninit(_72, 12, (): rs.String => {
 		return (undefined as unknown) as rs.String;
 	});
-	rs.sliceSort(rs.sliceWriteCloneOfSlice(strings, rs.sliceFrom(src.items), (a0: rs.String): rs.String => {
+	const _77: rs.Slice<rs.String> = rs.sliceFrom(src.items);
+	const _75: rs.Slice<rs.String> = rs.sliceWriteCloneOfSlice(strings, _77, (a0: rs.String): rs.String => {
 		return rs.stringClone(a0);
-	}), rs.cmpLt(rs.cmpStr), 12, true);
-	rs.sliceReverse(rs.sliceRange(rs.sliceWriteCloneOfSlice(strings, rs.sliceFrom(src.items), (a02: rs.String): rs.String => {
+	});
+	rs.sliceSort(_75, rs.cmpLt(rs.cmpStr), 12, true);
+	const _83: rs.Slice<rs.String> = rs.sliceFrom(src.items);
+	const _81: rs.Slice<rs.String> = rs.sliceWriteCloneOfSlice(strings, _83, (a02: rs.String): rs.String => {
 		return rs.stringClone(a02);
-	}), 0));
-	rs.iterExtendBytes(out, rs.iterFlatMap(rs.iterSlice(rs.sliceItems(strings)), (s2: rs.String): rs.Iter<rs.u8> => {
-		return rs.strBytes(s2.v);
-	}, undefined, true), "next");
+	});
+	const _80: rs.Slice<rs.String> = rs.sliceRange(_81, 0);
+	rs.sliceReverse(_80);
+	const strings2: rs.Slice<rs.String> = strings;
+	const _89: rs.Iter<rs.String> = rs.iterSlice(rs.sliceItems(strings2));
+	const _88: rs.Iter<rs.u8> = rs.iterFlatMap(_89, (s: rs.String): rs.Iter<rs.u8> => {
+		const _38: string = s.v;
+		return rs.strBytes(_38);
+	}, undefined, true);
+	rs.iterExtendBytes(out, _88, "next");
 	const counts: rs.Cell<[rs.u8, rs.u8]> = new rs.Cell([0, 0] as [rs.u8, rs.u8]);
-	const s3 = rs.byteSliceView(data);
-	let front2 = 0;
-	let back2 = s3.length;
-	const v2: rs.Vec<Counted.Counted> = rs.vecWithCapacity(back2 - front2, 8);
-	while (!(front2 >= back2)) {
-		const y2: Counted.Counted = new Counted.Counted(s3[front2++], counts);
-		v2.items.push(y2);
-	}
-	const src2: rs.Vec<Counted.Counted> = v2;
-	const counted: rs.Slice<Counted.Counted> = rs.sliceNewUninit(src2.items.length, 8, (): Counted.Counted => {
+	const _95: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _96: (a0: rs.u8) => Counted.Counted = (_2: rs.u8): Counted.Counted => {
+		return new Counted.Counted(_2, counts);
+	};
+	const _94: rs.Iter<Counted.Counted> = rs.iterMap(_95, _96);
+	const src2: rs.Vec<Counted.Counted> = rs.iterToVec(_94, undefined, 8, true);
+	const _99: rs.usize = src2.items.length;
+	const counted: rs.Slice<Counted.Counted> = rs.sliceNewUninit(_99, 8, (): Counted.Counted => {
 		return (new Counted.Counted((undefined as unknown) as rs.u8, (undefined as unknown) as rs.Cell<[rs.u8, rs.u8]>) as unknown) as Counted.Counted;
 	});
-	rs.sliceWriteCloneOfSlice(counted, rs.sliceFrom(src2.items), Counted.clone$Clone);
-	rs.sliceWriteCloneOfSlice(counted, rs.sliceFrom(src2.items), Counted.clone$Clone);
-	rs.byteVecPush(out, copy$tuple2_u8_u8(counts.v)[0]);
-	rs.byteVecPush(out, copy$tuple2_u8_u8(counts.v)[1]);
+	const _103: rs.Slice<Counted.Counted> = rs.sliceFrom(src2.items);
+	rs.sliceWriteCloneOfSlice(counted, _103, Counted.clone$Clone);
+	const _107: rs.Slice<Counted.Counted> = rs.sliceFrom(src2.items);
+	rs.sliceWriteCloneOfSlice(counted, _107, Counted.clone$Clone);
+	const _110: rs.u8 = copy$tuple2_u8_u8(counts.v)[0];
+	rs.byteVecPush(out, _110);
+	const _114: rs.u8 = copy$tuple2_u8_u8(counts.v)[1];
+	rs.byteVecPush(out, _114);
 	const counted2: rs.Slice<Counted.Counted> = counted;
-	rs.iterExtendBytes(out, rs.iterMap(rs.iterSlice(rs.sliceItems(counted2)), (c: Counted.Counted): rs.u8 => {
+	const _120: rs.Iter<Counted.Counted> = rs.iterSlice(rs.sliceItems(counted2));
+	const _119: rs.Iter<rs.u8> = rs.iterMap(_120, (c: Counted.Counted): rs.u8 => {
 		return c._0;
-	}), undefined, true);
-	rs.byteVecPush(out, copy$tuple2_u8_u8(counts.v)[1]);
-	rs.byteVecExtendFromSlice(out, boxedClone$u8(data));
-	const _134: rs.Slice<Counted.Counted> = boxedClone$uninit_Counted(counted2);
-	rs.iterExtendBytes(out, rs.iterMap(rs.iterSlice(rs.sliceItems(_134)), (c2: Counted.Counted): rs.u8 => {
+	});
+	rs.iterExtendBytes(out, _119, undefined, true);
+	const _123: rs.u8 = copy$tuple2_u8_u8(counts.v)[1];
+	rs.byteVecPush(out, _123);
+	const _160: rs.ByteSlice = boxedClone$u8(data);
+	rs.byteVecExtendFromSlice(out, _160);
+	const _161: rs.Slice<Counted.Counted> = counted2;
+	const _134: rs.Slice<Counted.Counted> = boxedClone$uninit_Counted(_161);
+	const _132: rs.Iter<Counted.Counted> = rs.iterSlice(rs.sliceItems(_134));
+	const _131: rs.Iter<rs.u8> = rs.iterMap(_132, (c2: Counted.Counted): rs.u8 => {
 		return c2._0;
-	}), undefined, true);
+	});
+	rs.iterExtendBytes(out, _131, undefined, true);
 	rs.dropAll(_134);
 	rs.dropAll(counted2);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(copy$tuple2_u8_u8(counts.v)[0], copy$tuple2_u8_u8(counts.v)[1])), undefined, true);
-	const len: rs.usize = data.length;
-	const p: rs.Place<rs.u8> = rs.rawByteSliceOf(rs.byteSliceNewUninit(len)).ptr;
-	rs.ptrCopy(rs.byteSliceAsPtr(data), p, len);
-	if (len > 1) {
-		rs.ptrAdd(p, 1).v = 170;
-	}
-	rs.byteVecExtendFromSlice(out, new rs.RawSlice(p, len).derefBytes(false));
-	const _162: rs.u8 | undefined = rs.byteSliceFirst(data);
-	if (_162 !== undefined) {
-		if (_162 === 252) {
-			rs.byteSliceWriteCloneOfSlice(rs.byteSliceNewUninit(1), rs.byteSliceRange(data, 0, 0));
-		} else if (_162 === 253) {
-			rs.sliceWriteCloneOfSlice(rs.sliceNewUninit(0, 8, (): Counted.Counted => {
+	const _140: rs.u8 = copy$tuple2_u8_u8(counts.v)[0];
+	const _139: Uint8Array = Uint8Array.of(_140, copy$tuple2_u8_u8(counts.v)[1]);
+	rs.iterExtendBytes(out, rs.iterSlice(_139), undefined, true);
+	const _146: rs.u8 | undefined = rs.byteSliceFirst(data);
+	if (_146 !== undefined) {
+		if (_146 === 252) {
+			const _150: rs.ByteSlice = rs.byteSliceNewUninit(1);
+			const _151: rs.ByteSlice = rs.byteSliceRange(data, 0, 0);
+			rs.byteSliceWriteCloneOfSlice(_150, _151);
+		} else if (_146 === 253) {
+			const _155: rs.Slice<Counted.Counted> = rs.sliceNewUninit(0, 8, (): Counted.Counted => {
 				return (new Counted.Counted((undefined as unknown) as rs.u8, (undefined as unknown) as rs.Cell<[rs.u8, rs.u8]>) as unknown) as Counted.Counted;
-			}), rs.sliceRange(rs.sliceFrom(src2.items), 0, 1), Counted.clone$Clone);
+			});
+			const slice = rs.sliceFrom(src2.items);
+			const _156: rs.Slice<Counted.Counted> = rs.sliceRange(slice, 0, 1);
+			rs.sliceWriteCloneOfSlice(_155, _156, Counted.clone$Clone);
 		}
 	}
 	rs.dropVec(src2);
@@ -263,101 +338,87 @@ export function boxedClone$uninit_Counted(src: rs.Slice<Counted.Counted>): rs.Sl
 
 /**
  * Boxes of one value not yet written: written through what `MaybeUninit::write` lends,
- * through its pointer, field by field, by `Box::write`, and through a raw pointer from
- * `Box::into_raw`, then read as what they hold; a box never written, or written and
+ * or by `Box::write`, then read as what they hold; a box never written, or written and
  * never taken by `assume_init`, drops nothing.
  */
 export function boxedOne(data: rs.ByteSlice, out: rs.ByteVec): void {
-	const first: rs.u8 = option_unwrapOr$1fr498u(rs.byteSliceFirst(data), 0);
+	const _5: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const _4: rs.u8 | undefined = _5;
+	const first: rs.u8 = option_unwrapOr$1fr498u(_4, 0);
 	let word: rs.u16 = (undefined as unknown) as rs.u16;
 	const _9: rs.u16 = first as rs.u16;
 	const uninit = rs.place(() => word, (value) => word = value);
 	uninit.v = _9;
 	const _7: rs.Place<rs.u16> = uninit;
 	_7.v = rs.u16Add(_7.v, 257);
-	const dst = out;
-	const word3 = word;
-	rs.byteVecReserve(dst, 2 as rs.usize);
-	const pos = dst.length;
-	dst.data[pos + 0] = word3 & 255;
-	dst.data[pos + 1] = (word3 >>> 8) & 255;
-	dst.length = dst.length + 2;
-	let byte: rs.u8 = (0 as unknown) as rs.u8;
-	byte = first ^ 85;
-	rs.byteVecPush(out, byte);
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([(f: rs.Formatter) => rs.u8LowerHex(first, f)]).v));
-	const pair: Pair.Pair = ({ tag: undefined, name: undefined } as unknown) as Pair.Pair;
-	const p: Pair.Pair = pair;
-	p.tag = first;
-	p.name = rs.stringFrom("pair");
-	const pair2: Pair.Pair = pair;
-	rs.byteVecPush(out, pair2.tag);
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(pair2.name.v));
+	const _16: rs.u16 = word;
+	const _13: rs.ByteSlice = rs.byteSliceFrom(rs.u16ToBeBytes(_16).reverse());
+	rs.byteVecExtendFromSlice(out, _13);
+	const args3 = [(f: rs.Formatter) => rs.u8LowerHex(first, f)];
+	const _20: rs.String = rs.fmtFormat([args3[0]]);
+	const _19: rs.String = _20;
+	const text: rs.String = _19;
+	const _29: rs.ByteSlice = rs.stringAsBytes(text.v);
+	rs.byteVecExtendFromSlice(out, _29);
 	const slot: Pair.Pair = ({ tag: undefined, name: undefined } as unknown) as Pair.Pair;
-	const p2: Pair.Pair = slot;
-	const _58: rs.String = rs.stringFrom("kept");
+	const _34: rs.String = rs.stringFrom("kept");
 	const uninit2 = slot;
-	rs.ptrWrite(uninit2, { tag: first, name: _58 });
+	rs.ptrWrite(uninit2, { tag: first, name: _34 });
 	const kept: Pair.Pair = uninit2;
-	rs.byteVecPush(out, p2 === kept ? 1 : 0);
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(kept.name.v));
+	const _36: rs.u8 = kept.tag;
+	rs.byteVecPush(out, _36);
+	const _38: rs.ByteSlice = rs.stringAsBytes(kept.name.v);
+	rs.byteVecExtendFromSlice(out, _38);
 	const slots: rs.u16[] = (new Array(3) as unknown) as rs.u16[];
-	const p3: rs.Slice<rs.u16> = rs.sliceFrom(slots);
 	const uninit3 = slots;
 	rs.ptrWrite(uninit3, [1, 2, first as rs.u16]);
 	const kept2: rs.u16[] = uninit3;
-	rs.byteVecPush(out, rs.sliceSame(p3, rs.sliceFrom(kept2)) ? 1 : 0);
-	const dst2 = out;
-	const word4 = kept2[2];
-	rs.byteVecReserve(dst2, 2 as rs.usize);
-	const pos2 = dst2.length;
-	dst2.data[pos2 + 0] = word4 & 255;
-	dst2.data[pos2 + 1] = (word4 >>> 8) & 255;
-	dst2.length = dst2.length + 2;
+	const _48: rs.u16 = kept2[2];
+	const _45: rs.ByteSlice = rs.byteSliceFrom(rs.u16ToBeBytes(_48).reverse());
+	rs.byteVecExtendFromSlice(out, _45);
 	const words: rs.u16[] = (new Array(3) as unknown) as rs.u16[];
-	const uninit4 = words;
+	const _117: rs.u16[] = words;
+	const uninit4 = _117;
 	rs.ptrWrite(uninit4, [first as rs.u16, 2, 3]);
-	const _88: rs.Slice<rs.u16> = rs.sliceFrom(uninit4);
-	_88.data[_88.start + 1] = _88.data[_88.start + 1] ^ 255;
-	const iter: rs.Iter<rs.u16> = rs.iterSlice(copy$array_u16(words));
+	const _52: rs.Slice<rs.u16> = rs.sliceFrom(uninit4);
+	_52.data[_52.start + 1] = _52.data[_52.start + 1] ^ 255;
+	const _59: rs.u16[] = copy$array_u16(words);
+	const iter: rs.Iter<rs.u16> = rs.iterSlice(_59);
 	while (true) {
-		const _98: rs.u16 | rs.Done = iter.next();
-		if (_98 === rs.DONE) {
+		const _62: rs.u16 | rs.Done = iter.next();
+		if (_62 === rs.DONE) {
 			break;
 		}
-		const dst3 = out;
-		rs.byteVecReserve(dst3, 2 as rs.usize);
-		const pos3 = dst3.length;
-		dst3.data[pos3 + 0] = _98 & 255;
-		dst3.data[pos3 + 1] = (_98 >>> 8) & 255;
-		dst3.length = dst3.length + 2;
+		const w: rs.u16 = _62;
+		const _67: rs.ByteSlice = rs.byteSliceFrom(rs.u16ToBeBytes(w).reverse());
+		rs.byteVecExtendFromSlice(out, _67);
 	}
-	const raw: rs.Place<rs.u32> = { v: (undefined as unknown) as rs.u32 };
-	raw.v = ((first as rs.u32) << 20) >>> 0;
-	const dst4 = out;
-	const word5 = raw.v;
-	rs.byteVecReserve(dst4, 4 as rs.usize);
-	const pos4 = dst4.length;
-	dst4.data[pos4 + 0] = word5 & 255;
-	dst4.data[pos4 + 1] = (word5 >>> 8) & 255;
-	dst4.data[pos4 + 2] = (word5 >>> 16) & 255;
-	dst4.data[pos4 + 3] = (word5 >>> 24) & 255;
-	dst4.length = dst4.length + 4;
 	const counts: rs.Cell<[rs.u8, rs.u8]> = new rs.Cell([0, 0] as [rs.u8, rs.u8]);
 	const counted: Counted.Counted = (new Counted.Counted((undefined as unknown) as rs.u8, (undefined as unknown) as rs.Cell<[rs.u8, rs.u8]>) as unknown) as Counted.Counted;
-	rs.ptrWrite(counted, new Counted.Counted(first, counts));
+	const uninit5 = counted;
+	rs.ptrWrite(uninit5, new Counted.Counted(first, counts));
 	const counted2: Counted.Counted = counted;
-	rs.byteVecPush(out, counted2._0);
+	const _79: rs.u8 = counted2._0;
+	rs.byteVecPush(out, _79);
 	counted2[Symbol.dispose]();
-	rs.byteVecPush(out, copy$tuple2_u8_u8(counts.v)[1]);
+	const _82: rs.u8 = copy$tuple2_u8_u8(counts.v)[1];
+	rs.byteVecPush(out, _82);
 	(new Counted.Counted((undefined as unknown) as rs.u8, (undefined as unknown) as rs.Cell<[rs.u8, rs.u8]>) as unknown) as Counted.Counted;
-	rs.ptrWrite((new Counted.Counted((undefined as unknown) as rs.u8, (undefined as unknown) as rs.Cell<[rs.u8, rs.u8]>) as unknown) as Counted.Counted, new Counted.Counted(first, counts));
-	rs.byteVecPush(out, copy$tuple2_u8_u8(counts.v)[1]);
-	rs.byteVecPush(out, boxed$u8(rs.u8WrappingAdd(first, 1)));
-	const _154: Counted.Counted = boxed$uninit_Counted(new Counted.Counted(first, counts));
-	rs.byteVecPush(out, _154._0);
-	_154[Symbol.dispose]();
-	rs.byteVecPush(out, copy$tuple2_u8_u8(counts.v)[1]);
+	const leaked: Counted.Counted = (new Counted.Counted((undefined as unknown) as rs.u8, (undefined as unknown) as rs.Cell<[rs.u8, rs.u8]>) as unknown) as Counted.Counted;
+	const uninit6 = leaked;
+	rs.ptrWrite(uninit6, new Counted.Counted(first, counts));
+	const _94: rs.u8 = copy$tuple2_u8_u8(counts.v)[1];
+	rs.byteVecPush(out, _94);
+	const _100: rs.u8 = rs.u8WrappingAdd(first, 1);
+	const _98: rs.u8 = boxed$u8(_100);
+	rs.byteVecPush(out, _98);
+	const _104: Counted.Counted = new Counted.Counted(first, counts);
+	const _103: Counted.Counted = boxed$uninit_Counted(_104);
+	const _102: rs.u8 = _103._0;
+	rs.byteVecPush(out, _102);
+	_103[Symbol.dispose]();
+	const _107: rs.u8 = copy$tuple2_u8_u8(counts.v)[1];
+	rs.byteVecPush(out, _107);
 }
 
 /** `value` boxed by way of a box not yet written. */
@@ -380,297 +441,225 @@ export function boxed$uninit_Counted(value: Counted.Counted): Counted.Counted {
 
 /**
  * Boxes of zero bytes: every part zero bytes are a value of reads as that value, an
- * enum as the variant zero bytes are, and a part they are no value of, such as a
- * reference or a `String`, is written before it is read; a box never taken by
+ * enum as the variant zero bytes are; a box never taken by
  * `assume_init` drops nothing.
  */
 export function boxedZeroed(data: rs.ByteSlice, out: rs.ByteVec): void {
 	let value!: Held.Held;
-	const first: rs.u8 = option_unwrapOr$1fr498u(rs.byteSliceFirst(data), 0);
-	const dst = out;
-	rs.byteVecReserve(dst, 4 as rs.usize);
-	const pos = dst.length;
-	dst.data[pos + 0] = ((0 as unknown) as rs.u32) & 255;
-	dst.data[pos + 1] = (((0 as unknown) as rs.u32) >>> 8) & 255;
-	dst.data[pos + 2] = (((0 as unknown) as rs.u32) >>> 16) & 255;
-	dst.data[pos + 3] = (((0 as unknown) as rs.u32) >>> 24) & 255;
-	dst.length = dst.length + 4;
-	const dst2 = out;
-	const word = rs.intWord((0 as unknown) as rs.i64, 0);
-	const word2 = rs.intWord((0 as unknown) as rs.i64, 32);
-	rs.byteVecReserve(dst2, 8 as rs.usize);
-	const pos2 = dst2.length;
-	dst2.data[pos2 + 0] = word & 255;
-	dst2.data[pos2 + 1] = (word >>> 8) & 255;
-	dst2.data[pos2 + 2] = (word >>> 16) & 255;
-	dst2.data[pos2 + 3] = (word >>> 24) & 255;
-	dst2.data[pos2 + 4] = word2 & 255;
-	dst2.data[pos2 + 5] = (word2 >>> 8) & 255;
-	dst2.data[pos2 + 6] = (word2 >>> 16) & 255;
-	dst2.data[pos2 + 7] = (word2 >>> 24) & 255;
-	dst2.length = dst2.length + 8;
-	const dst3 = out;
-	const word3 = rs.intWord((0 as unknown) as rs.u128, 0);
-	const word4 = rs.intWord((0 as unknown) as rs.u128, 32);
-	const word5 = rs.intWord((0 as unknown) as rs.u128, 64);
-	const word6 = rs.intWord((0 as unknown) as rs.u128, 96);
-	rs.byteVecReserve(dst3, 16 as rs.usize);
-	const pos3 = dst3.length;
-	dst3.data[pos3 + 0] = word3 & 255;
-	dst3.data[pos3 + 1] = (word3 >>> 8) & 255;
-	dst3.data[pos3 + 2] = (word3 >>> 16) & 255;
-	dst3.data[pos3 + 3] = (word3 >>> 24) & 255;
-	dst3.data[pos3 + 4] = word4 & 255;
-	dst3.data[pos3 + 5] = (word4 >>> 8) & 255;
-	dst3.data[pos3 + 6] = (word4 >>> 16) & 255;
-	dst3.data[pos3 + 7] = (word4 >>> 24) & 255;
-	dst3.data[pos3 + 8] = word5 & 255;
-	dst3.data[pos3 + 9] = (word5 >>> 8) & 255;
-	dst3.data[pos3 + 10] = (word5 >>> 16) & 255;
-	dst3.data[pos3 + 11] = (word5 >>> 24) & 255;
-	dst3.data[pos3 + 12] = word6 & 255;
-	dst3.data[pos3 + 13] = (word6 >>> 8) & 255;
-	dst3.data[pos3 + 14] = (word6 >>> 16) & 255;
-	dst3.data[pos3 + 15] = (word6 >>> 24) & 255;
-	dst3.length = dst3.length + 16;
-	const dst4 = out;
-	const word7 = rs.f32ToBits((0.0 as unknown) as rs.f32);
-	rs.byteVecReserve(dst4, 4 as rs.usize);
-	const pos4 = dst4.length;
-	dst4.data[pos4 + 0] = word7 & 255;
-	dst4.data[pos4 + 1] = (word7 >>> 8) & 255;
-	dst4.data[pos4 + 2] = (word7 >>> 16) & 255;
-	dst4.data[pos4 + 3] = (word7 >>> 24) & 255;
-	dst4.length = dst4.length + 4;
-	rs.byteVecPush(out, (false as unknown) as boolean ? 1 : 0);
-	rs.byteVecPush(out, ((0 as unknown) as rs.char) & 0xff);
-	rs.byteVecPush(out, ((rs.NULL as unknown) as rs.Place<rs.u8>) === rs.NULL ? 1 : 0);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(((undefined as unknown) as rs.u8 | undefined) === undefined ? 1 : 0, ((false as unknown) as boolean | undefined) === false ? 1 : 0, ((undefined as unknown) as rs.u16 | undefined) === undefined ? 1 : 0, ((undefined as unknown) as rs.u8 | undefined) === undefined ? 1 : 0, ((undefined as unknown) as rs.u8 | undefined) === undefined ? 1 : 0, ((0 as unknown) as rs.Ordering) === 0 ? 1 : 0, !Tag.eq$cmp_PartialEq((("Zero" as Tag.Tag) as unknown) as Tag.Tag, "One" as Tag.Tag) ? 1 : 0, rs.eqOption(Tag.eq$cmp_PartialEq)((("Zero" as Tag.Tag) as unknown) as Tag.Tag | undefined, "Zero") ? 1 : 0)), undefined, true);
+	const _5: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const _4: rs.u8 | undefined = _5;
+	const first: rs.u8 = option_unwrapOr$1fr498u(_4, 0);
+	const _10: rs.u32 = (0 as unknown) as rs.u32;
+	const _7: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(_10).reverse());
+	rs.byteVecExtendFromSlice(out, _7);
+	const _17: rs.i64 = (0 as unknown) as rs.i64;
+	const _14: rs.ByteSlice = rs.byteSliceFrom(rs.i64ToBeBytes(_17).reverse());
+	rs.byteVecExtendFromSlice(out, _14);
+	const _24: rs.u128 = (0 as unknown) as rs.u128;
+	const _21: rs.ByteSlice = rs.byteSliceFrom(rs.u128ToBeBytes(_24).reverse());
+	rs.byteVecExtendFromSlice(out, _21);
+	const _31: rs.f32 = (0.0 as unknown) as rs.f32;
+	const _28: rs.ByteSlice = rs.byteSliceFrom(rs.f32ToLeBytes(_31));
+	rs.byteVecExtendFromSlice(out, _28);
+	const _36: boolean = (false as unknown) as boolean;
+	const _35: rs.u8 = _36 ? 1 : 0;
+	rs.byteVecPush(out, _35);
+	const _40: rs.u8 = ((0 as unknown) as rs.char) & 0xff;
+	rs.byteVecPush(out, _40);
+	const _47: rs.Place<rs.u8> = (rs.NULL as unknown) as rs.Place<rs.u8>;
+	const _46: boolean = _47 === rs.NULL;
+	const _45: rs.u8 = _46 ? 1 : 0;
+	rs.byteVecPush(out, _45);
+	const _55: rs.u8 | undefined = (undefined as unknown) as rs.u8 | undefined;
+	const _53: boolean = _55 === undefined;
+	const _52: rs.u8 = _53 ? 1 : 0;
+	const _60: boolean | undefined = (false as unknown) as boolean | undefined;
+	const _58: boolean = _60 === false;
+	const _57: rs.u8 = _58 ? 1 : 0;
+	const _67: rs.u16 | undefined = (undefined as unknown) as rs.u16 | undefined;
+	const _65: boolean = _67 === undefined;
+	const _64: rs.u8 = _65 ? 1 : 0;
+	const _72: rs.u8 | undefined = (undefined as unknown) as rs.u8 | undefined;
+	const _70: boolean = _72 === undefined;
+	const _69: rs.u8 = _70 ? 1 : 0;
+	const _77: rs.u8 | undefined = (undefined as unknown) as rs.u8 | undefined;
+	const _75: boolean = _77 === undefined;
+	const _74: rs.u8 = _75 ? 1 : 0;
+	const _82: rs.Ordering = (0 as unknown) as rs.Ordering;
+	const _80: boolean = _82 === 0;
+	const _79: rs.u8 = _80 ? 1 : 0;
+	const _88: Tag.Tag = (("Zero" as Tag.Tag) as unknown) as Tag.Tag;
+	const _86: boolean = !Tag.eq$cmp_PartialEq(_88, "One" as Tag.Tag);
+	const _85: rs.u8 = _86 ? 1 : 0;
+	const _94: Tag.Tag | undefined = (("Zero" as Tag.Tag) as unknown) as Tag.Tag | undefined;
+	const _92: boolean = rs.eqOption(Tag.eq$cmp_PartialEq)(_94, "Zero" as Tag.Tag);
+	const _51: Uint8Array = Uint8Array.of(_52, _57, _64, _69, _74, _79, _85, _92 ? 1 : 0);
+	rs.iterExtendBytes(out, rs.iterSlice(_51), undefined, true);
 	const cell: rs.Cell<rs.u16> = (new rs.Cell(0) as unknown) as rs.Cell<rs.u16>;
-	rs.cellSet(cell, rs.u16Add(cell.v, first as rs.u16));
-	const dst5 = out;
-	const word8 = cell.v;
-	rs.byteVecReserve(dst5, 2 as rs.usize);
-	const pos5 = dst5.length;
-	dst5.data[pos5 + 0] = word8 & 255;
-	dst5.data[pos5 + 1] = (word8 >>> 8) & 255;
-	dst5.length = dst5.length + 2;
+	const _102: rs.u16 = cell.v;
+	const _101: rs.u16 = rs.u16Add(_102, first as rs.u16);
+	rs.cellSet(cell, _101);
+	const _110: rs.u16 = cell.v;
+	const _107: rs.ByteSlice = rs.byteSliceFrom(rs.u16ToBeBytes(_110).reverse());
+	rs.byteVecExtendFromSlice(out, _107);
 	const atomic: rs.Atomic<rs.u32> = (new rs.Atomic(0) as unknown) as rs.Atomic<rs.u32>;
-	rs.atomicFetch(atomic, rs.u32WrappingAdd, ((first as rs.u32) << 8) >>> 0, 0);
-	const dst6 = out;
-	const word9 = rs.atomicLoad(atomic, 0);
-	rs.byteVecReserve(dst6, 4 as rs.usize);
-	const pos6 = dst6.length;
-	dst6.data[pos6 + 0] = word9 & 255;
-	dst6.data[pos6 + 1] = (word9 >>> 8) & 255;
-	dst6.data[pos6 + 2] = (word9 >>> 16) & 255;
-	dst6.data[pos6 + 3] = (word9 >>> 24) & 255;
-	dst6.length = dst6.length + 4;
-	rs.byteVecPush(out, rs.u8WrappingSub((0 as unknown) as rs.u8, first));
-	const dst7 = out;
-	const word10 = rs.durationAsMicros(rs.durationAdd(({ secs: 0, nanos: 0 } as unknown) as rs.Duration, rs.durationFromMillis(first as rs.u64)));
-	const word11 = rs.intWord(word10, 0);
-	const word12 = rs.intWord(word10, 32);
-	const word13 = rs.intWord(word10, 64);
-	const word14 = rs.intWord(word10, 96);
-	rs.byteVecReserve(dst7, 16 as rs.usize);
-	const pos7 = dst7.length;
-	dst7.data[pos7 + 0] = word11 & 255;
-	dst7.data[pos7 + 1] = (word11 >>> 8) & 255;
-	dst7.data[pos7 + 2] = (word11 >>> 16) & 255;
-	dst7.data[pos7 + 3] = (word11 >>> 24) & 255;
-	dst7.data[pos7 + 4] = word12 & 255;
-	dst7.data[pos7 + 5] = (word12 >>> 8) & 255;
-	dst7.data[pos7 + 6] = (word12 >>> 16) & 255;
-	dst7.data[pos7 + 7] = (word12 >>> 24) & 255;
-	dst7.data[pos7 + 8] = word13 & 255;
-	dst7.data[pos7 + 9] = (word13 >>> 8) & 255;
-	dst7.data[pos7 + 10] = (word13 >>> 16) & 255;
-	dst7.data[pos7 + 11] = (word13 >>> 24) & 255;
-	dst7.data[pos7 + 12] = word14 & 255;
-	dst7.data[pos7 + 13] = (word14 >>> 8) & 255;
-	dst7.data[pos7 + 14] = (word14 >>> 16) & 255;
-	dst7.data[pos7 + 15] = (word14 >>> 24) & 255;
-	dst7.length = dst7.length + 16;
+	const _116: rs.u32 = ((first as rs.u32) << 8) >>> 0;
+	rs.atomicFetch(atomic, rs.u32WrappingAdd, _116, 0);
+	const _125: rs.u32 = rs.atomicLoad(atomic, 0);
+	const _122: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(_125).reverse());
+	rs.byteVecExtendFromSlice(out, _122);
+	const _129: rs.u8 = (0 as unknown) as rs.u8;
+	const _132: rs.u8 = first;
+	const _134: rs.u8 = rs.u8WrappingSub(_129, _132);
+	rs.byteVecPush(out, _134);
+	const elapsed: rs.Duration = ({ secs: 0, nanos: 0 } as unknown) as rs.Duration;
+	const _146: rs.u64 = first as rs.u64;
+	const _145: rs.Duration = rs.durationFromMillis(_146);
+	const _144: rs.Duration = rs.durationAdd(elapsed, _145);
+	const _142: rs.u128 = rs.durationAsMicros(_144);
+	const _139: rs.ByteSlice = rs.byteSliceFrom(rs.u128ToBeBytes(_142).reverse());
+	rs.byteVecExtendFromSlice(out, _139);
 	const shared: rs.RefCell<rs.u16> = (new rs.RefCell(0) as unknown) as rs.RefCell<rs.u16>;
 	const _149: rs.u16 = first as rs.u16;
 	const _152: rs.RefCell<rs.u16> = rs.refCellBorrowMut(shared);
-	_152.value = rs.u16Add(_152.value, _149);
+	const _154: rs.u16 = rs.u16Add(_152.value, _149);
+	_152.value = _154;
 	rs.refMutRelease(_152);
 	const _162: rs.RefCell<rs.u16> = rs.refCellBorrow(shared);
-	const dst8 = out;
-	const word15 = _162.value;
-	rs.byteVecReserve(dst8, 2 as rs.usize);
-	const pos8 = dst8.length;
-	dst8.data[pos8 + 0] = word15 & 255;
-	dst8.data[pos8 + 1] = (word15 >>> 8) & 255;
-	dst8.length = dst8.length + 2;
+	const _159: rs.u16 = _162.value;
+	const _156: rs.ByteSlice = rs.byteSliceFrom(rs.u16ToBeBytes(_159).reverse());
+	rs.byteVecExtendFromSlice(out, _156);
 	rs.refRelease(_162);
 	const locked: rs.Mutex<rs.u8> = (new rs.Mutex(0) as unknown) as rs.Mutex<rs.u8>;
-	const _168: rs.Mutex<rs.u8> = rs.mutexLock(locked);
+	const _169: rs.Result<rs.Mutex<rs.u8>, rs.Mutex<rs.u8>> = rs.Ok(rs.mutexLock(locked));
+	const _168: rs.Mutex<rs.u8> = rs.resultUnwrap(_169, rs.fmtPoisonErrorDebug);
 	_168.value = _168.value ^ first;
 	rs.mutexUnlock(_168);
-	const _175: rs.Mutex<rs.u8> = rs.mutexLock(locked);
-	rs.byteVecPush(out, _175.value);
+	const _176: rs.Result<rs.Mutex<rs.u8>, rs.Mutex<rs.u8>> = rs.Ok(rs.mutexLock(locked));
+	const _175: rs.Mutex<rs.u8> = rs.resultUnwrap(_176, rs.fmtPoisonErrorDebug);
+	const _172: rs.u8 = _175.value;
+	rs.byteVecPush(out, _172);
 	rs.mutexUnlock(_175);
-	let wrapped2: [rs.u32, rs.u8] = (([0, (undefined as unknown) as rs.u8] as [rs.u32, rs.u8]) as unknown) as [rs.u32, rs.u8];
-	wrapped2[1] = first;
-	const _186: [rs.u32, rs.u8] = wrapped2;
-	const n: rs.u32 = _186[0];
-	const lent: rs.u8 = _186[1];
-	const dst9 = out;
-	rs.byteVecReserve(dst9, 4 as rs.usize);
-	const pos9 = dst9.length;
-	dst9.data[pos9 + 0] = n & 255;
-	dst9.data[pos9 + 1] = (n >>> 8) & 255;
-	dst9.data[pos9 + 2] = (n >>> 16) & 255;
-	dst9.data[pos9 + 3] = (n >>> 24) & 255;
-	dst9.length = dst9.length + 4;
-	rs.byteVecPush(out, lent);
-	const cell2: rs.Cell<[rs.u32, rs.u8]> = (new rs.Cell([0, (undefined as unknown) as rs.u8] as [rs.u32, rs.u8]) as unknown) as rs.Cell<[rs.u32, rs.u8]>;
-	cell2.v[1] = first;
-	const _203: [rs.u32, rs.u8] = cell2.v;
-	const dst10 = out;
-	const word16 = _203[0];
-	rs.byteVecReserve(dst10, 4 as rs.usize);
-	const pos10 = dst10.length;
-	dst10.data[pos10 + 0] = word16 & 255;
-	dst10.data[pos10 + 1] = (word16 >>> 8) & 255;
-	dst10.data[pos10 + 2] = (word16 >>> 16) & 255;
-	dst10.data[pos10 + 3] = (word16 >>> 24) & 255;
-	dst10.length = dst10.length + 4;
-	rs.byteVecPush(out, _203[1]);
-	const iter: rs.Iter<Held.Held> = rs.iterSlice([{ tag: "Lent", _0: first, _1: 7 } as Held.Held, { tag: "Count", _0: rs.u32Add(first as rs.u32, 1) } as Held.Held]);
+	const _180: Held.Held = { tag: "Lent", _0: first, _1: 7 };
+	const _179: Held.Held[] = [_180, { tag: "Count", _0: rs.u32Add(first as rs.u32, 1) } as Held.Held];
+	const iter: rs.Iter<Held.Held> = rs.iterSlice(_179);
 	while (true) {
-		const _222: Held.Held | rs.Done = iter.next();
-		if (_222 === rs.DONE) {
+		const _188: Held.Held | rs.Done = iter.next();
+		if (_188 === rs.DONE) {
 			break;
 		}
-		value = _222;
+		value = _188;
 		let held: Held.Held = (({ tag: "Lent", _0: (undefined as unknown) as rs.u8, _1: 0 } as Held.Held) as unknown) as Held.Held;
-		const uninit = rs.place(() => held, (value6) => held = value6);
+		const uninit = rs.place(() => held, (value2) => held = value2);
 		uninit.v = value;
 		uninit;
-		const _229: Held.Held = held;
-		if (_229.tag === "Lent") {
-			rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(_229._0, _229._1 & 0xff)), undefined, true);
+		const _195: Held.Held = held;
+		if (_195.tag === "Lent") {
+			const b: rs.u8 = _195._0;
+			const n: rs.u16 = _195._1;
+			const _199: Uint8Array = Uint8Array.of(b, n & 0xff);
+			rs.iterExtendBytes(out, rs.iterSlice(_199), undefined, true);
 		} else {
-			rs.byteVecPush(out, _229._0 & 0xff);
+			const _203: rs.u8 = _195._0 & 0xff;
+			rs.byteVecPush(out, _203);
 		}
 	}
 	const bytes: Uint8Array = (new Uint8Array(16) as unknown) as Uint8Array;
-	rs.ptrAdd(rs.byteSliceAsPtr(rs.byteSliceFrom(bytes)), 3).v = first;
-	rs.byteVecExtendFromSlice(out, rs.byteSliceFrom(bytes));
+	bytes[3] = first;
+	const _209: rs.ByteSlice = rs.byteSliceFrom(bytes);
+	rs.byteVecExtendFromSlice(out, _209);
 	const grid: rs.u16[][] = (Array.from({ length: 3 }, (): rs.u16[] => {
 		return Array.from({ length: 2 }, (): rs.u16 => {
 			return 0;
 		});
 	}) as unknown) as rs.u16[][];
-	const _250: rs.u16 = rs.u16Add(first as rs.u16, 1);
-	const slice = rs.arraySliceAt(rs.arraySliceFrom(grid, rs.sliceFrom), 1);
-	slice.data[slice.start] = _250;
-	const iter2: rs.Iter<rs.u16[]> = rs.iterSlice(copy$array_array2_u16(grid));
+	const _214: rs.u16 = rs.u16Add(first as rs.u16, 1);
+	grid[1][0] = _214;
+	const _220: rs.u16[][] = copy$array_array2_u16(grid);
+	const iter2: rs.Iter<rs.u16[]> = rs.iterSlice(_220);
 	while (true) {
-		const _261: rs.u16[] | rs.Done = iter2.next();
-		if (_261 === rs.DONE) {
+		const _222: rs.u16[] | rs.Done = iter2.next();
+		if (_222 === rs.DONE) {
 			break;
 		}
-		rs.iterExtendBytes(out, rs.iterFlatMap(rs.iterSlice(copy$array_u16(_261)), (w: rs.u16): Uint8Array => {
-			return rs.u16ToBeBytes(w).reverse();
-		}, (value: Uint8Array) => rs.iterSlice(value), true, 2), undefined, true);
+		const _229: rs.Slice<rs.u16> = rs.sliceFrom(copy$array_u16(_222));
+		const _228: rs.Iter<rs.u16> = rs.iterSlice(rs.sliceItems(_229));
+		const _227: rs.Iter<rs.u8> = rs.iterFlatMap(_228, (w: rs.u16): Uint8Array => {
+			const _3: rs.u16 = w;
+			return rs.u16ToBeBytes(_3).reverse();
+		}, (value: Uint8Array) => rs.iterSlice(value), true, 2);
+		rs.iterExtendBytes(out, _227, undefined, true);
 	}
-	const _273: [rs.u8, rs.i32, boolean] = (([0, 0, false] as [rs.u8, rs.i32, boolean]) as unknown) as [rs.u8, rs.i32, boolean];
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(_273[0], _273[1] & 0xff, _273[2] ? 1 : 0)), undefined, true);
-	const lent2: [rs.u32, rs.u8] = (([0, (undefined as unknown) as rs.u8] as [rs.u32, rs.u8]) as unknown) as [rs.u32, rs.u8];
-	lent2[1] = first;
-	const lent3: [rs.u32, rs.u8] = lent2;
-	const dst11 = out;
-	const word17 = lent3[0];
-	rs.byteVecReserve(dst11, 4 as rs.usize);
-	const pos11 = dst11.length;
-	dst11.data[pos11 + 0] = word17 & 255;
-	dst11.data[pos11 + 1] = (word17 >>> 8) & 255;
-	dst11.data[pos11 + 2] = (word17 >>> 16) & 255;
-	dst11.data[pos11 + 3] = (word17 >>> 24) & 255;
-	dst11.length = dst11.length + 4;
-	rs.byteVecPush(out, lent3[1]);
-	const named: [rs.String, rs.u16] = (([(undefined as unknown) as rs.String, 0] as [rs.String, rs.u16]) as unknown) as [rs.String, rs.u16];
-	named[0] = rs.fmtFormat([(f: rs.Formatter) => rs.u8Display(first, f)]);
-	const named2: [rs.String, rs.u16] = named;
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(named2[0].v));
-	const dst12 = out;
-	const word18 = named2[1];
-	rs.byteVecReserve(dst12, 2 as rs.usize);
-	const pos12 = dst12.length;
-	dst12.data[pos12 + 0] = word18 & 255;
-	dst12.data[pos12 + 1] = (word18 >>> 8) & 255;
-	dst12.length = dst12.length + 2;
+	const _234: [rs.u8, rs.i32, boolean] = (([0, 0, false] as [rs.u8, rs.i32, boolean]) as unknown) as [rs.u8, rs.i32, boolean];
+	const a: rs.u8 = _234[0];
+	const b2: rs.i32 = _234[1];
+	const c: boolean = _234[2];
+	const _238: rs.u8 = b2 & 0xff;
+	const _237: Uint8Array = Uint8Array.of(a, _238, c ? 1 : 0);
+	rs.iterExtendBytes(out, rs.iterSlice(_237), undefined, true);
 	const counts: rs.Cell<[rs.u8, rs.u8]> = new rs.Cell([0, 0] as [rs.u8, rs.u8]);
 	const zeroed: Zeroed.Zeroed = (new Zeroed.Zeroed(0, false, 0, 0.0, 0, 0, Array.from({ length: 3 }, (): rs.u16 => {
 		return 0;
 	}), Array.from({ length: 300 }, (): rs.u32 => {
 		return 0;
 	}), [0, 0], "Zero", "Zero", rs.NULL, undefined) as unknown) as Zeroed.Zeroed;
-	const dst13 = out;
-	const word19 = zeroed.n;
-	rs.byteVecReserve(dst13, 4 as rs.usize);
-	const pos13 = dst13.length;
-	dst13.data[pos13 + 0] = word19 & 255;
-	dst13.data[pos13 + 1] = (word19 >>> 8) & 255;
-	dst13.data[pos13 + 2] = (word19 >>> 16) & 255;
-	dst13.data[pos13 + 3] = (word19 >>> 24) & 255;
-	dst13.length = dst13.length + 4;
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(zeroed.on ? 1 : 0, zeroed.c & 0xff, rs.u8FromF64(zeroed.f), rs.u64Low(zeroed.wide) & 0xff, rs.i128Low(zeroed.signed) & 0xff)), undefined, true);
-	rs.iterExtendBytes(out, rs.iterFlatMap(rs.iterSlice(zeroed.words), (w2: rs.u16): Uint8Array => {
-		return rs.u16ToBeBytes(w2).reverse();
-	}, (value: Uint8Array) => rs.iterSlice(value), true, 2), undefined, true);
-	const s = zeroed.many;
-	let front = 0;
-	let back = s.length;
-	let acc: rs.u32 = 0;
-	while (!(front >= back)) {
-		acc = (acc | s[front++]) >>> 0;
-	}
-	rs.byteVecPush(out, acc & 0xff);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(zeroed.pair[0], rs.i64Low(zeroed.pair[1]) & 0xff, { One: 1, Zero: 0 }[zeroed.tag] & 0xff)), undefined, true);
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(rs.eqOption(Tag.eq$cmp_PartialEq)(zeroed.maybe, "Zero") ? 1 : 0, zeroed.p === rs.NULL ? 1 : 0)), undefined, true);
+	const _248: rs.u32 = zeroed.n;
+	const _245: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(_248).reverse());
+	rs.byteVecExtendFromSlice(out, _245);
+	const _252: boolean = zeroed.on;
+	const _250: Uint8Array = Uint8Array.of(_252 ? 1 : 0, zeroed.c & 0xff, rs.u8FromF64(zeroed.f), rs.u64Low(zeroed.wide) & 0xff, rs.i128Low(zeroed.signed) & 0xff);
+	rs.iterExtendBytes(out, rs.iterSlice(_250), undefined, true);
+	const _264: rs.Slice<rs.u16> = rs.sliceFrom(zeroed.words);
+	const _263: rs.Iter<rs.u16> = rs.iterSlice(rs.sliceItems(_264));
+	const _262: rs.Iter<rs.u8> = rs.iterFlatMap(_263, (w2: rs.u16): Uint8Array => {
+		const _34: rs.u16 = w2;
+		return rs.u16ToBeBytes(_34).reverse();
+	}, (value: Uint8Array) => rs.iterSlice(value), true, 2);
+	rs.iterExtendBytes(out, _262, undefined, true);
+	const _270: rs.Slice<rs.u32> = rs.sliceFrom(zeroed.many);
+	const _269: rs.Iter<rs.u32> = rs.iterSlice(rs.sliceItems(_270));
+	const _267: rs.u8 = rs.iterFold(_269, 0, (n3: rs.u32, _39: rs.u32): rs.u32 => {
+		return (n3 | _39) >>> 0;
+	}) & 0xff;
+	rs.byteVecPush(out, _267);
+	const _273: Uint8Array = Uint8Array.of(zeroed.pair[0], rs.i64Low(zeroed.pair[1]) & 0xff, { One: 1, Zero: 0 }[zeroed.tag] & 0xff);
+	rs.iterExtendBytes(out, rs.iterSlice(_273), undefined, true);
+	const _378: Zeroed.Zeroed = zeroed;
+	const _283: boolean = rs.eqOption(Tag.eq$cmp_PartialEq)(_378.maybe, "Zero" as Tag.Tag);
+	const _282: rs.u8 = _283 ? 1 : 0;
+	const _288: rs.Place<rs.u8> = zeroed.p;
+	const _287: boolean = _288 === rs.NULL;
+	const _281: Uint8Array = Uint8Array.of(_282, _287 ? 1 : 0);
+	rs.iterExtendBytes(out, rs.iterSlice(_281), undefined, true);
 	zeroed[Symbol.dispose]();
 	const seen: Zeroed.Zeroed = (new Zeroed.Zeroed(0, false, 0, 0.0, 0, 0, Array.from({ length: 3 }, (): rs.u16 => {
 		return 0;
 	}), Array.from({ length: 300 }, (): rs.u32 => {
 		return 0;
 	}), [0, 0], "Zero", "Zero", rs.NULL, undefined) as unknown) as Zeroed.Zeroed;
-	const p: Zeroed.Zeroed = seen;
-	p.seen = counts;
-	p.many[299] = first as rs.u32;
-	const seen2: Zeroed.Zeroed = seen;
-	rs.byteVecPush(out, seen2.many[299] & 0xff);
-	seen2[Symbol.dispose]();
-	rs.byteVecPush(out, copy$tuple2_u8_u8(counts.v)[1]);
-	((new Zeroed.Zeroed(0, false, 0, 0.0, 0, 0, Array.from({ length: 3 }, (): rs.u16 => {
-		return 0;
-	}), Array.from({ length: 300 }, (): rs.u32 => {
-		return 0;
-	}), [0, 0], "Zero", "Zero", rs.NULL, undefined) as unknown) as Zeroed.Zeroed).seen = counts;
+	const _292: rs.Cell<[rs.u8, rs.u8]> | undefined = counts;
+	const _380: Zeroed.Zeroed = seen;
+	_380.seen = _292;
+	const _294: rs.u32 = first as rs.u32;
+	seen.many[299] = _294;
+	const _298: rs.u8 = seen.many[299] & 0xff;
+	rs.byteVecPush(out, _298);
+	seen[Symbol.dispose]();
+	const _304: rs.u8 = copy$tuple2_u8_u8(counts.v)[1];
+	rs.byteVecPush(out, _304);
+	const kept: Counted.Counted = (new Counted.Counted((undefined as unknown) as rs.u8, (undefined as unknown) as rs.Cell<[rs.u8, rs.u8]>) as unknown) as Counted.Counted;
+	const uninit2 = kept;
+	rs.ptrWrite(uninit2, new Counted.Counted(first, counts));
+	uninit2;
 	undefined;
-	rs.byteVecPush(out, copy$tuple2_u8_u8(counts.v)[1]);
-	const dst14 = out;
-	const word20 = zeroedBox$u64();
-	const word21 = rs.intWord(word20, 0);
-	const word22 = rs.intWord(word20, 32);
-	rs.byteVecReserve(dst14, 8 as rs.usize);
-	const pos14 = dst14.length;
-	dst14.data[pos14 + 0] = word21 & 255;
-	dst14.data[pos14 + 1] = (word21 >>> 8) & 255;
-	dst14.data[pos14 + 2] = (word21 >>> 16) & 255;
-	dst14.data[pos14 + 3] = (word21 >>> 24) & 255;
-	dst14.data[pos14 + 4] = word22 & 255;
-	dst14.data[pos14 + 5] = (word22 >>> 8) & 255;
-	dst14.data[pos14 + 6] = (word22 >>> 16) & 255;
-	dst14.data[pos14 + 7] = (word22 >>> 24) & 255;
-	dst14.length = dst14.length + 8;
-	const _409: [rs.u8, rs.u16] = zeroedBox$tuple2_u8_u16();
-	rs.iterExtendBytes(out, rs.iterSlice(Uint8Array.of(_409[0], _409[1] & 0xff)), undefined, true);
+	const _314: rs.u8 = copy$tuple2_u8_u8(counts.v)[1];
+	rs.byteVecPush(out, _314);
+	const _321: rs.u64 = zeroedBox$u64();
+	const _318: rs.ByteSlice = rs.byteSliceFrom(rs.u64ToBeBytes(_321).reverse());
+	rs.byteVecExtendFromSlice(out, _318);
+	const _325: [rs.u8, rs.u16] = zeroedBox$tuple2_u8_u16();
+	const _327: Uint8Array = Uint8Array.of(_325[0], _325[1] & 0xff);
+	rs.iterExtendBytes(out, rs.iterSlice(_327), undefined, true);
 }
 
 /** A box of zero bytes, taken as a `T`. */

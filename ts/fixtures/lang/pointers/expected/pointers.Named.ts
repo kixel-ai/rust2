@@ -5,7 +5,8 @@ import { copy$pointers_Spot } from "./lib.ts";
 import * as Spot from "./pointers.Spot.ts";
 
 export function clone$Clone(self: Named): Named {
-	return { spot: copy$pointers_Spot(Spot.clone$Clone(self.spot)), name: rs.stringClone(self.name) };
+	const _2: Spot.Spot = copy$pointers_Spot(Spot.clone$Clone(self.spot));
+	return { spot: _2, name: rs.stringClone(self.name) };
 }
 
 /** A value of each that holds no copy of its own but is cloned by its parts. */

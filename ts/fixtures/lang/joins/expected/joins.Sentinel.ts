@@ -9,7 +9,8 @@ export interface Sentinel {
 
 export function clone$Clone(self: Sentinel): Sentinel {
 	const arg = self._0;
-	rs.panicFmt(["clone sentinel ", (f: rs.Formatter) => rs.u8Display(arg, f)]);
+	const args3 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
+	rs.panicFmt(["clone sentinel ", args3[0]]);
 }
 
 //# sourceMappingURL=joins.Sentinel.ts.map

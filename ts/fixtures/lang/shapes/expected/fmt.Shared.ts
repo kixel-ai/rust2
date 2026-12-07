@@ -4,7 +4,10 @@ import * as rs from "./rs.ts";
 import * as Pair from "./fmt.Pair.ts";
 
 export function fmt$fmt_Debug(self: Shared, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Shared arc span upto", [(f: rs.Formatter) => Pair.fmt$fmt_Debug(self.arc.value, f), (f: rs.Formatter) => rs.fmtRange(self.span, f, rs.u16Debug), (f: rs.Formatter) => rs.fmtRangeToInclusive(self.upto, f, rs.u8Debug)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => Pair.fmt$fmt_Debug(self.arc.value, f);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtRange(self.span, f, rs.u16Debug);
+	const _8: rs.Fmt = (f: rs.Formatter) => rs.fmtRangeToInclusive(self.upto, f, rs.u8Debug);
+	return rs.fmtDebugFields(f, "Shared arc span upto", [_4, _6, _8]);
 }
 
 export class Shared {

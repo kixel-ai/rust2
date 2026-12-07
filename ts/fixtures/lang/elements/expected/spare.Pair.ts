@@ -4,7 +4,8 @@ import * as rs from "./rs.ts";
 import { put$spare_Item_String as spare_put$spare_Item_String } from "./spare.ts";
 
 export function clone$Clone(self: Pair): Pair {
-	return { a: self.a, b: rs.stringClone(self.b) };
+	const _2: rs.u8 = self.a;
+	return { a: _2, b: rs.stringClone(self.b) };
 }
 
 /** A struct JS keeps as an object. */
@@ -19,7 +20,8 @@ export function of$spare_Item(n: rs.u8): Pair {
 }
 
 export function put$spare_Item(self: Pair, out: rs.ByteVec): void {
-	rs.byteVecPush(out, self.a);
+	const _4: rs.u8 = self.a;
+	rs.byteVecPush(out, _4);
 	spare_put$spare_Item_String(self.b, out);
 }
 
