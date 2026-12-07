@@ -522,7 +522,10 @@ pub fn check_status(status: i32, what: &str) -> R<()> {
 	if status == 0 {
 		return Ok(());
 	}
-	let message = format!("{what}: {}", rt::Status::text(status).to_string_lossy());
+	let mut message = format!("{what}: {}", rt::Status::text(status).to_string_lossy());
+	if let Some(holder) = super::holder() {
+		message = format!("{message} by {holder}");
+	}
 	// A value moved out or outlived is as a closed one, and any other check is a misuse.
 	// SAFETY: static exception types.
 	let exc = match rt::Status::of(status) {

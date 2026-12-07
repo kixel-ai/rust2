@@ -438,11 +438,13 @@ impl Home {
 	unsafe fn serve_relays(&'static self, run: Run) {
 		let acting = rt::thread();
 		let done = Arc::new(AtomicBool::new(false));
+		let holder = Arc::new(rt::Carry::new());
 		Worker::lend(Lent {
 			run,
 			home: self,
 			done: done.clone(),
 			acting,
+			holder: holder.clone(),
 		});
 		// The worker is this thread now, so what this one runs meanwhile but a job the worker
 		// waits on, which acts as the worker, acts as another.
@@ -462,6 +464,7 @@ impl Home {
 				unsafe { self.run(task) };
 				tasks = self.lock();
 			} else if ended {
+				holder.give();
 				break;
 			} else {
 				tasks = self.ready.wait(tasks).unwrap_or_else(|e| e.into_inner());
@@ -488,6 +491,8 @@ struct Lent {
 	home: &'static Home,
 	done: Arc<AtomicBool>,
 	acting: usize,
+	/// The status holder `run` left, as its status reaches `home`'s thread.
+	holder: Arc<rt::Carry>,
 }
 
 impl Worker {
@@ -516,6 +521,7 @@ impl Worker {
 				home,
 				done,
 				acting,
+				holder,
 			} = loop {
 				match call.take() {
 					Some(lent) => break lent,
@@ -531,6 +537,7 @@ impl Worker {
 				rt::fail("dart", "a call from Dart panicked");
 			}
 			ACTING.set(0);
+			holder.keep();
 			let tasks = home.lock();
 			done.store(true, Ordering::Release);
 			drop(tasks);
