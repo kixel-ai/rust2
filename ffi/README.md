@@ -440,7 +440,7 @@ in the [generation benchmark](../bench/generation/README.md).
   `<prefix>_thread_drain` there. One freed once its thread exited leaks, printing why, since
   nothing may drop it. A function that makes such a value, or hands one to a closure or
   callback it takes, or to a `&mut` place, from which it may escape the call, taking none or
-  only in an `Option`, has a twin `<name>_homed` of the same signature, as do its future's start,
+  only in an `Option` or a `&mut Option`, has a twin `<name>_homed` of the same signature, as do its future's start,
   `<name>_start_homed`, and `Default`'s of a type holding one, a record or enum included,
   `<T>_default_homed`: with no such value passed,
   it runs on a home, a thread Rust owns, which the value then stays on, and each later
@@ -451,7 +451,9 @@ in the [generation benchmark](../bench/generation/README.md).
   does a record's or enum's `_eq`, `_hash`, comparisons, `_to_string`, and `_debug`; a value made on a thread
   the caller owns is not sent, so a call on it from another thread fails its check. Values from
   different homes are not sent: the call runs on the first's home, where any other fails its
-  check with `STD_STATUS_NOT_SEND`. A home waiting on a call into
+  check with `STD_STATUS_NOT_SEND`. An `async fn` handing its callback such a value stays on
+  its home for every poll, as a future that is not `Send` does, since any poll may make one.
+  A home waiting on a call into
   Dart or JavaScript, or on another home, runs meanwhile what that call asks of its own values. A
   binding whose threads move calls the twins: Go, Dart, and React Native for every such value, Kotlin
   and Swift for such a future made from none, which a pool's thread then polls.
