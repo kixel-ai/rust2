@@ -138,7 +138,7 @@ react-native-host:
 react-native-android:
     {{ nextest }} --profile nightly --run-ignored only --test fixtures -- --exact api_react_native_android
 
-# The same on the booted iOS simulator of the host's architecture, on macOS with Xcode, CocoaPods, and the simulator's Rust target.
+# The same on the booted iOS simulator of the host's architecture, on macOS with Xcode and its iOS simulator runtime, in the iOS shell (nix develop .#ios), which adds CocoaPods and the simulator's Rust targets.
 react-native-ios:
     {{ nextest }} --profile nightly --run-ignored only --test fixtures -- --exact api_react_native_ios
 
