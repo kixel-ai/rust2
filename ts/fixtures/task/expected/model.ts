@@ -2,8 +2,8 @@
 
 import * as rs from "./rs.ts";
 import { copy$model_Tally, drop$Result_u32_model_Guard as lib_drop$Result_u32_model_Guard, drop$ops_ControlFlow_model_Guard_u32 as lib_drop$ops_ControlFlow_model_Guard_u32 } from "./lib.ts";
-import { unwrapOr$15hbiwd as option_unwrapOr$15hbiwd, map$1nux4ms as option_map$1nux4ms } from "./core/option.ts";
-import { map$0u2hwi8 as poll_map$0u2hwi8, map$1wr0dnp as poll_map$1wr0dnp, isReady$0mapnag, isPending$0mrvg1b } from "./core/task/poll.ts";
+import { unwrapOr$15hbiwd as option_unwrapOr$15hbiwd, map$0jfznrx as option_map$0jfznrx } from "./core/option.ts";
+import { map$1bph744 as poll_map$1bph744, map$1wr0dnp as poll_map$1wr0dnp, isReady$0mapnag, isPending$0mrvg1b } from "./core/task/poll.ts";
 import { wait$model_front_closure0_closure0_usize, wait$model_watch_closure0_closure0_Option_u64, waitFuture$kio_Consumer_model_watch_closure0_closure1_usize, closedFuture$kio_Consumer, recvFuture$kio_Consumer } from "./kio.ts";
 import * as Closed from "./kio.Closed.ts";
 import * as Consumer from "./kio.Consumer.ts";
@@ -58,7 +58,9 @@ export class sumFuture {
 			switch (bb0) {
 				case 0:
 					if (this.#state === 0) {
-						this.#inner = Guard.new(rs.u32Add(this.#guard.id, 100), Log.clone$Clone(this.#guard.log));
+						const _3: rs.u32 = rs.u32Add(this.#guard.id, 100);
+						const _6: Log.Log = Log.clone$Clone(this.#guard.log);
+						this.#inner = Guard.new(_3, _6);
 						this.#total = 0;
 						bb0 = 4;
 						continue;
@@ -70,11 +72,14 @@ export class sumFuture {
 						continue;
 					}
 				case 4:
-					this.#awaitee = new recvFuture$kio_Consumer(this.#rx);
+					const _9: rs.Future<rs.u64 | undefined> = new recvFuture$kio_Consumer(this.#rx);
+					this.#awaitee = _9;
 					bb0 = 7;
 					continue;
 				case 7:
-					const _11: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+					const _12: rs.Future<rs.u64 | undefined> = this.#awaitee;
+					const _14: rs.Context = _2;
+					const _11: rs.Poll<rs.u64 | undefined> = _12.poll(_14);
 					if (_11 !== rs.Pending) {
 						const result: rs.u64 | undefined = _11;
 						rs.drop(this.#awaitee);
@@ -82,11 +87,14 @@ export class sumFuture {
 							const value: rs.u64 = result;
 							if (!(value !== 99)) {
 								const arg2 = this.#guard.id;
-								rs.panicFmt(["g", (f: rs.Formatter) => rs.u32Display(arg2, f), " poisoned"]);
+								const args6 = [(f: rs.Formatter) => rs.u32Display(arg2, f)];
+								rs.panicFmt(["g", args6[0], " poisoned"]);
 							} else {
 								const arg = this.#guard.id;
-								const args5 = [(f: rs.Formatter) => rs.u32Display(arg, f), (f: rs.Formatter) => rs.u64Display(value, f)];
-								const _32: rs.String = rs.fmtFormat(["g", args5[0], " got ", args5[1]]);
+								const _39: rs.Fmt = (f: rs.Formatter) => rs.u32Display(arg, f);
+								const args5 = [_39, (f: rs.Formatter) => rs.u64Display(value, f)];
+								const _33: rs.String = rs.fmtFormat(["g", args5[0], " got ", args5[1]]);
+								const _32: rs.String = _33;
 								Log.note(this.#inner.log, _32);
 								this.#total = (typeof this.#total === "number" && typeof value === "number" && this.#total + value <= 9007199254740991 ? this.#total + value : rs.u64Add(this.#total, value)) as rs.u64;
 								bb0 = 4;
@@ -192,9 +200,12 @@ export class watchFuture {
 						this.#pinned = new recvFuture$kio_Consumer(this.#rx);
 						this.#next = this.#pinned;
 						this.#next$2 = this.#next;
-						this.#awaitee = wait$model_watch_closure0_closure0_Option_u64((waiter: Waiter.Waiter): rs.Poll<rs.u64 | undefined> => {
-							return Waiter.pollFuture$dyn_Future_Option_u64(waiter, this.#next$2);
-						});
+						const _10: (a0: Waiter.Waiter) => rs.Poll<rs.u64 | undefined> = (waiter: Waiter.Waiter): rs.Poll<rs.u64 | undefined> => {
+							const _37: rs.Future<rs.u64 | undefined> = this.#next$2;
+							return Waiter.pollFuture$dyn_Future_Option_u64(waiter, _37);
+						};
+						const _9: Pending.Pending<(a0: Waiter.Waiter) => rs.Poll<rs.u64 | undefined>> = wait$model_watch_closure0_closure0_Option_u64(_10);
+						this.#awaitee = _9;
 						bb0 = 6;
 						continue;
 					}
@@ -217,18 +228,25 @@ export class watchFuture {
 						continue;
 					}
 				case 6:
-					const _12: rs.Poll<rs.u64 | undefined> = Pending.poll$Future_model_watch_closure0_closure0(this.#awaitee, _2);
+					const _13: Pending.Pending<(a0: Waiter.Waiter) => rs.Poll<rs.u64 | undefined>> = this.#awaitee;
+					const _15: rs.Context = _2;
+					const _12: rs.Poll<rs.u64 | undefined> = Pending.poll$Future_model_watch_closure0_closure0(_13, _15);
 					if (_12 !== rs.Pending) {
 						this.#first = _12;
 						this.#awaitee[Symbol.dispose]();
 						rs.drop(this.#pinned);
 						const arg = this.#first;
-						const _22: string = rs.fmtFormat(["first ", (f: rs.Formatter) => rs.fmtOption(arg, f, rs.u64Debug)]).v;
+						const args7 = [(f: rs.Formatter) => rs.fmtOption(arg, f, rs.u64Debug)];
+						const _25: rs.String = rs.fmtFormat(["first ", args7[0]]);
+						const _24: rs.String = _25;
+						const _22: string = _24.v;
 						Guard.note(this.#guard, _22);
 						this.#saved$2 = false;
-						this.#pending = Pending.new$model_Watch(new Watch.Watch(this.#rx, 1));
+						const _33: Watch.Watch = new Watch.Watch(this.#rx, 1);
+						this.#pending = Pending.new$model_Watch(_33);
 						this.#saved = true;
-						this.#total = option_unwrapOr$15hbiwd(this.#first, 0);
+						const _35: rs.u64 | undefined = this.#first;
+						this.#total = option_unwrapOr$15hbiwd(_35, 0);
 						bb0 = 23;
 						continue;
 					}
@@ -239,12 +257,17 @@ export class watchFuture {
 					bb0 = 25;
 					continue;
 				case 25:
-					const _38: rs.Poll<rs.u64 | undefined> = Pending.poll$Future_model_Watch(this.#awaitee$2, _2);
+					const _39: rs.Place<Pending.Pending<Watch.Watch>> = rs.place(() => this.#awaitee$2, (value2) => this.#awaitee$2 = value2);
+					const _41: rs.Context = _2;
+					const _38: rs.Poll<rs.u64 | undefined> = Pending.poll$Future_model_Watch(_39.v, _41);
 					if (_38 !== rs.Pending) {
 						const result2: rs.u64 | undefined = _38;
 						if (result2 !== undefined) {
 							value = result2;
-							const _50: string = rs.fmtFormat(["watched ", (f: rs.Formatter) => rs.u64Display(value, f)]).v;
+							const args8 = [(f: rs.Formatter) => rs.u64Display(value, f)];
+							const _53: rs.String = rs.fmtFormat(["watched ", args8[0]]);
+							const _52: rs.String = _53;
+							const _50: string = _52.v;
 							Guard.note(this.#guard, _50);
 							this.#total = (typeof this.#total === "number" && typeof value === "number" && this.#total + value <= 9007199254740991 ? this.#total + value : rs.u64Add(this.#total, value)) as rs.u64;
 							const _62: Watch.Watch = Pending.derefMut$ops_DerefMut_model_Watch(this.#pending);
@@ -253,32 +276,43 @@ export class watchFuture {
 							continue;
 						}
 						this.#saved = false;
-						this.#watch = Pending.intoInner$model_Watch(this.#pending);
-						this.#awaitee$3 = new closedFuture$kio_Consumer(this.#watch.rx);
+						const _65: Pending.Pending<Watch.Watch> = this.#pending;
+						this.#watch = Pending.intoInner$model_Watch(_65);
+						const _67: rs.Future<undefined> = new closedFuture$kio_Consumer(this.#watch.rx);
+						this.#awaitee$3 = _67;
 						bb0 = 45;
 						continue;
 					}
 					this.#state = 4;
 					return rs.Pending;
 				case 45:
-					if (this.#awaitee$3.poll(_2) !== rs.Pending) {
+					const _70: rs.Future<undefined> = this.#awaitee$3;
+					const _72: rs.Context = _2;
+					const _69: rs.Poll<undefined> = _70.poll(_72);
+					if (_69 !== rs.Pending) {
 						rs.drop(this.#awaitee$3);
-						this.#awaitee$4 = new waitFuture$kio_Consumer_model_watch_closure0_closure1_usize(this.#watch.rx, (queue: rs.Slice<rs.u64>): rs.Poll<rs.usize> => {
+						const _79: rs.Future<rs.Result<rs.usize, Closed.Closed>> = new waitFuture$kio_Consumer_model_watch_closure0_closure1_usize(this.#watch.rx, (queue: rs.Slice<rs.u64>): rs.Poll<rs.usize> => {
 							return queue.length;
 						});
+						this.#awaitee$4 = _79;
 						bb0 = 53;
 						continue;
 					}
 					this.#state = 5;
 					return rs.Pending;
 				case 53:
-					const _82: rs.Poll<rs.Result<rs.usize, Closed.Closed>> = this.#awaitee$4.poll(_2);
+					const _83: rs.Future<rs.Result<rs.usize, Closed.Closed>> = this.#awaitee$4;
+					const _85: rs.Context = _2;
+					const _82: rs.Poll<rs.Result<rs.usize, Closed.Closed>> = _83.poll(_85);
 					if (_82 !== rs.Pending) {
 						const sent: rs.Result<rs.usize, Closed.Closed> = _82;
 						rs.drop(this.#awaitee$4);
 						const arg2 = this.#watch.index;
-						const args9 = [(f: rs.Formatter) => rs.usizeDisplay(arg2, f), (f: rs.Formatter) => rs.fmtResult(sent, f, rs.usizeDebug, (value: Closed.Closed, f: rs.Formatter) => Closed.fmt$fmt_Debug(value, f))];
-						const _92: string = rs.fmtFormat(["watched to ", args9[0], " of ", args9[1]]).v;
+						const _101: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(arg2, f);
+						const args9 = [_101, (f: rs.Formatter) => rs.fmtResult(sent, f, rs.usizeDebug, (value: Closed.Closed, f: rs.Formatter) => Closed.fmt$fmt_Debug(value, f))];
+						const _95: rs.String = rs.fmtFormat(["watched to ", args9[0], " of ", args9[1]]);
+						const _94: rs.String = _95;
+						const _92: string = _94.v;
 						Guard.note(this.#guard, _92);
 						const _109: rs.u64 = this.#total;
 						this.#watch[Symbol.dispose]();
@@ -358,11 +392,14 @@ export class frontFuture {
 						continue;
 					}
 				case 1:
-					this.#awaitee = new recvFuture$kio_Consumer(this.#rx);
+					const _4: rs.Future<rs.u64 | undefined> = new recvFuture$kio_Consumer(this.#rx);
+					this.#awaitee = _4;
 					bb0 = 4;
 					continue;
 				case 4:
-					const _6: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+					const _7: rs.Future<rs.u64 | undefined> = this.#awaitee;
+					const _9: rs.Context = _2;
+					const _6: rs.Poll<rs.u64 | undefined> = _7.poll(_9);
 					if (_6 !== rs.Pending) {
 						const result: rs.u64 | undefined = _6;
 						rs.drop(this.#awaitee);
@@ -370,7 +407,8 @@ export class frontFuture {
 							value = result;
 							if (!(rs.u64Rem(value, 3) === 0)) {
 								if (this.#listing === undefined) {
-									this.#listing = Listing.default$Default();
+									const default_ = Listing.default$Default();
+									this.#listing = default_;
 								}
 								(this.#listing as Listing.Listing).last = value;
 								(this.#listing as Listing.Listing).listed.items.push(value);
@@ -393,9 +431,12 @@ export class frontFuture {
 					return rs.Pending;
 				case 23:
 					const arg = this.#listing;
-					const _32: string = rs.fmtFormat(["listing ", (f: rs.Formatter) => rs.fmtOption(arg, f, (value: Listing.Listing, f: rs.Formatter) => Listing.fmt$fmt_Debug(value, f))]).v;
+					const args5 = [(f: rs.Formatter) => rs.fmtOption(arg, f, (value: Listing.Listing, f: rs.Formatter) => Listing.fmt$fmt_Debug(value, f))];
+					const _35: rs.String = rs.fmtFormat(["listing ", args5[0]]);
+					const _34: rs.String = _35;
+					const _32: string = _34.v;
 					Guard.note(this.#guard, _32);
-					this.#awaitee$2 = wait$model_front_closure0_closure0_usize((waiter: Waiter.Waiter): rs.Poll<rs.usize> => {
+					const _46: (a0: Waiter.Waiter) => rs.Poll<rs.usize> = (waiter: Waiter.Waiter): rs.Poll<rs.usize> => {
 						while (true) {
 							const _43: rs.Poll<rs.u64 | undefined> = Consumer.pollRecv(this.#rx, waiter);
 							if (_43 !== rs.Pending) {
@@ -403,14 +444,17 @@ export class frontFuture {
 								if (next === undefined) {
 									return this.#inFlight.items.length;
 								}
-								this.#inFlight.items.push(next);
+								const value2: rs.u64 = next;
+								this.#inFlight.items.push(value2);
 							} else {
 								break;
 							}
 						}
 						const taken = this.#inFlight;
 						this.#inFlight = new rs.Vec();
-						for (const _15 of taken.items) {
+						const _122: rs.Vec<rs.u64> = taken;
+						const iterS: rs.u64[] = _122.items;
+						for (const _15 of iterS) {
 							const half: rs.u64 = rs.u64Div(_15, 2);
 							if (half === 0) {
 								Guard.note(this.#guard, "released");
@@ -419,30 +463,32 @@ export class frontFuture {
 							}
 						}
 						return rs.Pending;
-					});
+					};
+					const _45: Pending.Pending<(a0: Waiter.Waiter) => rs.Poll<rs.usize>> = wait$model_front_closure0_closure0_usize(_46);
+					this.#awaitee$2 = _45;
 					bb0 = 33;
 					continue;
 				case 33:
-					const _50: rs.Poll<rs.usize> = Pending.poll$Future_model_front_closure0_closure0(this.#awaitee$2, _2);
+					const _51: Pending.Pending<(a0: Waiter.Waiter) => rs.Poll<rs.usize>> = this.#awaitee$2;
+					const _53: rs.Context = _2;
+					const _50: rs.Poll<rs.usize> = Pending.poll$Future_model_front_closure0_closure0(_51, _53);
 					if (_50 !== rs.Pending) {
 						const closed: rs.usize = _50;
 						this.#awaitee$2[Symbol.dispose]();
 						const _69: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(closed, f);
 						const arg2 = this.#inFlight;
 						const args6 = [_69, (f: rs.Formatter) => rs.fmtList(arg2.items, f, rs.u64Debug)];
-						const _60: string = rs.fmtFormat(["closed with ", args6[0], " in flight ", args6[1]]).v;
+						const _63: rs.String = rs.fmtFormat(["closed with ", args6[0], " in flight ", args6[1]]);
+						const _62: rs.String = _63;
+						const _60: string = _62.v;
 						Guard.note(this.#guard, _60);
-						const s = this.#inFlight.items;
-						let front = 0;
-						let back = s.length;
-						let acc: rs.u64 = 0;
-						while (!(front >= back)) {
-							acc = rs.u64Add(acc, s[front++]);
-						}
+						const _74: rs.Slice<rs.u64> = rs.sliceFrom(this.#inFlight.items);
+						const _73: rs.Iter<rs.u64> = rs.iterSlice(rs.sliceItems(_74));
+						const _79: rs.u64 = rs.iterSum(_73, rs.u64Add, 0);
 						this.#guard[Symbol.dispose]();
 						this.#rx[Symbol.dispose]();
 						this.#state = 1;
-						return acc;
+						return _79;
 					}
 					this.#state = 4;
 					return rs.Pending;
@@ -456,14 +502,15 @@ export class frontFuture {
  * back through `?`, which continues with its `Pending` and `Ready(None)`.
  */
 export function streamed(polled: rs.Poll<rs.u64 | undefined>): rs.Result<rs.Poll<rs.u64 | undefined>, rs.u64> {
-	const _3: rs.Result<rs.Poll<rs.u64 | undefined>, rs.u64> = rs.pollOptionBranch(poll_map$0u2hwi8(polled, (value: rs.u64 | undefined): rs.Result<rs.u64, rs.u64> | undefined => {
-		return option_map$1nux4ms(value, (value2: rs.u64): rs.Result<rs.u64, rs.u64> => {
+	const item: rs.Poll<rs.Result<rs.u64, rs.u64> | undefined> = poll_map$1bph744(polled, (value: rs.u64 | undefined): rs.Result<rs.u64, rs.u64> | undefined => {
+		return option_map$0jfznrx(value, (value2: rs.u64): rs.Result<rs.u64, rs.u64> => {
 			if (!(rs.u64Rem(value2, 4) === 3)) {
 				return rs.Ok(value2);
 			}
 			return rs.Err(value2);
 		});
-	}), rs.Pending, undefined);
+	});
+	const _3: rs.Result<rs.Poll<rs.u64 | undefined>, rs.u64> = rs.pollOptionBranch(item, rs.Pending, undefined);
 	if (_3.ok) {
 		return rs.Ok(_3.value);
 	}
@@ -481,7 +528,8 @@ export function at(rx: Consumer.Consumer, index: rs.usize, waiter: Waiter.Waiter
 	const _5: rs.Result<rs.Poll<rs.u64> | rs.OuterPending, Closed.Closed> = held(rx, index, waiter);
 	if (_5.ok) {
 		if (_5.value !== rs.OuterPending) {
-			res = poll_map$1wr0dnp(_5.value, (a0: rs.u64): rs.u64 | undefined => {
+			const res2: rs.Poll<rs.u64> = _5.value;
+			res = poll_map$1wr0dnp(res2, (a0: rs.u64): rs.u64 | undefined => {
 				return a0;
 			});
 		} else {
@@ -490,8 +538,10 @@ export function at(rx: Consumer.Consumer, index: rs.usize, waiter: Waiter.Waiter
 	} else {
 		res = undefined as rs.Poll<rs.u64 | undefined>;
 	}
-	if (isPending$0mrvg1b(res)) {
-		if (isReady$0mapnag(Consumer.pollClosed(rx, waiter))) {
+	const _11: rs.Poll<rs.u64 | undefined> = res;
+	if (isPending$0mrvg1b(_11)) {
+		const _14: rs.Poll<undefined> = Consumer.pollClosed(rx, waiter);
+		if (isReady$0mapnag(_14)) {
 			return undefined;
 		}
 	}
@@ -503,18 +553,22 @@ export function at(rx: Consumer.Consumer, index: rs.usize, waiter: Waiter.Waiter
  * its `Pending`.
  */
 export function held(rx: Consumer.Consumer, index: rs.usize, waiter: Waiter.Waiter): rs.Result<rs.Poll<rs.u64> | rs.OuterPending, Closed.Closed> {
-	const _4: rs.Result<rs.Poll<rs.u64> | rs.OuterPending, Closed.Closed> = rs.pollBranch(Consumer.poll$model_held_closure0_task_Poll_u64(rx, waiter, (queue: rs.Slice<rs.u64>): rs.Poll<rs.u64> | rs.OuterPending => {
-		const _3: rs.u64 | undefined = rs.sliceGet(queue, index);
+	const _6: (a0: rs.Slice<rs.u64>) => rs.Poll<rs.u64> | rs.OuterPending = (queue: rs.Slice<rs.u64>): rs.Poll<rs.u64> | rs.OuterPending => {
+		const _42: rs.usize = index;
+		const _3: rs.u64 | undefined = rs.sliceGet(queue, _42);
 		if (_3 === undefined) {
 			return rs.OuterPending;
 		}
-		if (rs.u64Rem(_3, 2) === 0) {
+		const _10: rs.u64 = _3;
+		if (rs.u64Rem(_10, 2) === 0) {
 			if (queue.length === rs.usizeAdd(index, 1)) {
 				return rs.Pending;
 			}
 		}
 		return _3;
-	}), rs.OuterPending);
+	};
+	const _5: rs.Poll<rs.Result<rs.Poll<rs.u64>, Closed.Closed>> = Consumer.poll$model_held_closure0_task_Poll_u64(rx, waiter, _6);
+	const _4: rs.Result<rs.Poll<rs.u64> | rs.OuterPending, Closed.Closed> = rs.pollBranch(_5, rs.OuterPending);
 	if (_4.ok) {
 		return rs.Ok(_4.value);
 	}
@@ -642,15 +696,25 @@ export class blocksFuture {
 									this.#saved$4 = false;
 									this.#saved$6 = true;
 									this.#saved$3 = true;
-									this.#first = Guard.new(rs.u32Add(this.#guard.id, 200), Log.clone$Clone(this.#guard.log));
+									const _3: rs.u32 = rs.u32Add(this.#guard.id, 200);
+									const _6: Log.Log = Log.clone$Clone(this.#guard.log);
+									this.#first = Guard.new(_3, _6);
 									this.#saved$5 = true;
-									this.#second = Guard.new(rs.u32Add(this.#guard.id, 300), Log.clone$Clone(this.#guard.log));
+									const _8: rs.u32 = rs.u32Add(this.#guard.id, 300);
+									const _11: Log.Log = Log.clone$Clone(this.#guard.log);
+									this.#second = Guard.new(_8, _11);
 									this.#saved$4 = true;
-									rs.drop(new blocksFuture$closure0(this.#first));
-									turns(this.#guard.log, rs.u32Rem(this.#guard.id, 5));
-									temporaries(this.#guard.log, this.#guard.id);
-									this.#saved = Guard.new(rs.u32Add(this.#guard.id, 900), Log.clone$Clone(this.#guard.log));
-									this.#awaitee = new recvFuture$kio_Consumer(this.#rx);
+									const _14: rs.Future<undefined> = new blocksFuture$closure0(this.#first);
+									rs.drop(_14);
+									const _18: rs.u32 = rs.u32Rem(this.#guard.id, 5);
+									turns(this.#guard.log, _18);
+									const _23: rs.u32 = this.#guard.id;
+									temporaries(this.#guard.log, _23);
+									const _24: rs.u32 = rs.u32Add(this.#guard.id, 900);
+									const _27: Log.Log = Log.clone$Clone(this.#guard.log);
+									this.#saved = Guard.new(_24, _27);
+									const _30: rs.Future<rs.u64 | undefined> = new recvFuture$kio_Consumer(this.#rx);
+									this.#awaitee = _30;
 								} else if (this.#state === 1) {
 									rs.asyncFnResumed();
 								} else if (this.#state !== 3) {
@@ -671,20 +735,33 @@ export class blocksFuture {
 									}
 									break b0;
 								}
-								const _32: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+								const _33: rs.Future<rs.u64 | undefined> = this.#awaitee;
+								const _35: rs.Context = _2;
+								const _32: rs.Poll<rs.u64 | undefined> = _33.poll(_35);
 								if (_32 !== rs.Pending) {
 									const result: rs.u64 | undefined = _32;
 									rs.drop(this.#awaitee);
 									this.#waited = consume(this.#saved, result);
-									this.#slots = [Guard.new(rs.u32Add(this.#guard.id, 910), Log.clone$Clone(this.#guard.log)), Guard.new(rs.u32Add(this.#guard.id, 920), Log.clone$Clone(this.#guard.log))];
-									this.#saved = Guard.new(rs.u32Add(this.#guard.id, 930), Log.clone$Clone(this.#guard.log));
-									this.#awaitee$2 = new slotFuture(this.#rx, rs.sliceFrom(this.#slots).length);
+									const _41: rs.u32 = rs.u32Add(this.#guard.id, 910);
+									const _44: Log.Log = Log.clone$Clone(this.#guard.log);
+									const _40: Guard.Guard = Guard.new(_41, _44);
+									const _47: rs.u32 = rs.u32Add(this.#guard.id, 920);
+									const _50: Log.Log = Log.clone$Clone(this.#guard.log);
+									this.#slots = [_40, Guard.new(_47, _50)];
+									const _52: rs.u32 = rs.u32Add(this.#guard.id, 930);
+									const _55: Log.Log = Log.clone$Clone(this.#guard.log);
+									this.#saved = Guard.new(_52, _55);
+									const _60: rs.usize = rs.sliceFrom(this.#slots).length;
+									const _58: rs.Future<rs.usize> = new slotFuture(this.#rx, _60);
+									this.#awaitee$2 = _58;
 								} else {
 									this.#state = 3;
 									return rs.Pending;
 								}
 							}
-							const _63: rs.Poll<rs.usize> = this.#awaitee$2.poll(_2);
+							const _64: rs.Future<rs.usize> = this.#awaitee$2;
+							const _66: rs.Context = _2;
+							const _63: rs.Poll<rs.usize> = _64.poll(_66);
 							if (_63 !== rs.Pending) {
 								const result2: rs.usize = _63;
 								rs.drop(this.#awaitee$2);
@@ -694,11 +771,15 @@ export class blocksFuture {
 								this.#slots[result2][Symbol.dispose]();
 								this.#slots[result2] = this.#saved;
 								const arg = this.#waited;
-								const _76: string = rs.fmtFormat(["slot after ", (f: rs.Formatter) => rs.u64Display(arg, f)]).v;
+								const args11 = [(f: rs.Formatter) => rs.u64Display(arg, f)];
+								const _79: rs.String = rs.fmtFormat(["slot after ", args11[0]]);
+								const _78: rs.String = _79;
+								const _76: string = _78.v;
 								Guard.note(this.#slots[0], _76);
 								this.#tally = { n: this.#guard.id };
 								const seen: rs.Future<rs.u32> = new blocksFuture$closure1(copy$model_Tally(this.#tally));
-								this.#tally.n = rs.u32Add(this.#tally.n, 1000);
+								const _89: rs.u32 = rs.u32Add(this.#tally.n, 1000);
+								this.#tally.n = _89;
 								this.#saved = this.#guard;
 								this.#saved$2 = this.#tally.n;
 								this.#awaitee$3 = seen;
@@ -707,22 +788,30 @@ export class blocksFuture {
 								return rs.Pending;
 							}
 						}
-						const _100: rs.Poll<rs.u32> = this.#awaitee$3.poll(_2);
+						const _101: rs.Future<rs.u32> = this.#awaitee$3;
+						const _103: rs.Context = _2;
+						const _100: rs.Poll<rs.u32> = _101.poll(_103);
 						if (_100 !== rs.Pending) {
 							const _98: rs.u32 = _100;
 							rs.drop(this.#awaitee$3);
 							const arg2 = this.#saved$2;
-							const args12 = [(f: rs.Formatter) => rs.u32Display(arg2, f), (f: rs.Formatter) => rs.u32Display(_98, f)];
-							const _91: string = rs.fmtFormat(["tally ", args12[0], " then ", args12[1]]).v;
+							const _109: rs.Fmt = (f: rs.Formatter) => rs.u32Display(arg2, f);
+							const args12 = [_109, (f: rs.Formatter) => rs.u32Display(_98, f)];
+							const _94: rs.String = rs.fmtFormat(["tally ", args12[0], " then ", args12[1]]);
+							const _93: rs.String = _94;
+							const _91: string = _93.v;
 							Guard.note(this.#saved, _91);
 							this.#mark = { n: 1 };
-							this.#awaitee$3 = new blocksFuture$closure2(this.#mark);
+							const _114: rs.Future<rs.u32> = new blocksFuture$closure2(this.#mark);
+							this.#awaitee$3 = _114;
 						} else {
 							this.#state = 5;
 							return rs.Pending;
 						}
 					}
-					const _116: rs.Poll<rs.u32> = this.#awaitee$3.poll(_2);
+					const _117: rs.Future<rs.u32> = this.#awaitee$3;
+					const _119: rs.Context = _2;
+					const _116: rs.Poll<rs.u32> = _117.poll(_119);
 					if (_116 !== rs.Pending) {
 						this.#saved$2 = _116;
 						rs.drop(this.#awaitee$3);
@@ -730,16 +819,21 @@ export class blocksFuture {
 						const _135: rs.Fmt = (f: rs.Formatter) => rs.u32Display(arg3, f);
 						const arg4 = this.#mark.n;
 						const args13 = [_135, (f: rs.Formatter) => rs.u32Display(arg4, f)];
-						const _126: string = rs.fmtFormat(["mark ", args13[0], " ", args13[1]]).v;
+						const _129: rs.String = rs.fmtFormat(["mark ", args13[0], " ", args13[1]]);
+						const _128: rs.String = _129;
+						const _126: string = _128.v;
 						Guard.note(this.#guard, _126);
 						this.#count = this.#guard.id;
-						this.#awaitee$3 = new blocksFuture$closure3(rs.place(() => this.#count, (value) => this.#count = value));
+						const _140: rs.Future<rs.u32> = new blocksFuture$closure3(rs.place(() => this.#count, (value) => this.#count = value));
+						this.#awaitee$3 = _140;
 					} else {
 						this.#state = 6;
 						return rs.Pending;
 					}
 				}
-				const _142: rs.Poll<rs.u32> = this.#awaitee$3.poll(_2);
+				const _143: rs.Future<rs.u32> = this.#awaitee$3;
+				const _145: rs.Context = _2;
+				const _142: rs.Poll<rs.u32> = _143.poll(_145);
 				if (_142 !== rs.Pending) {
 					this.#counted = _142;
 					rs.drop(this.#awaitee$3);
@@ -747,43 +841,60 @@ export class blocksFuture {
 					const _161: rs.Fmt = (f: rs.Formatter) => rs.u32Display(arg5, f);
 					const arg6 = this.#count;
 					const args14 = [_161, (f: rs.Formatter) => rs.u32Display(arg6, f)];
-					const _152: string = rs.fmtFormat(["count ", args14[0], " ", args14[1]]).v;
+					const _155: rs.String = rs.fmtFormat(["count ", args14[0], " ", args14[1]]);
+					const _154: rs.String = _155;
+					const _152: string = _154.v;
 					Guard.note(this.#guard, _152);
-					this.#nested = new Inner.Inner(new Outer.Outer(undefined, Guard.new(rs.u32Add(this.#guard.id, 800), Log.clone$Clone(this.#guard.log))));
-					const third: Guard.Guard = Guard.new(rs.u32Add(this.#guard.id, 400), Log.clone$Clone(this.#guard.log));
+					const _168: rs.u32 = rs.u32Add(this.#guard.id, 800);
+					const _171: Log.Log = Log.clone$Clone(this.#guard.log);
+					const cycle: Outer.Outer = new Outer.Outer(undefined, Guard.new(_168, _171));
+					this.#nested = new Inner.Inner(cycle);
+					const _176: rs.u32 = rs.u32Add(this.#guard.id, 400);
+					const _179: Log.Log = Log.clone$Clone(this.#guard.log);
+					const third: Guard.Guard = Guard.new(_176, _179);
 					if (!this.#moves) {
 						this.#saved = third;
 					} else {
 						this.#saved = third;
 					}
 					Guard.note(this.#saved, "chosen");
-					this.#awaitee$3 = new blocksFuture$closure4(this.#guard.id);
+					const _186: rs.Future<rs.u32> = new blocksFuture$closure4(this.#guard.id);
+					this.#awaitee$3 = _186;
 				} else {
 					this.#state = 7;
 					return rs.Pending;
 				}
 			}
-			const _187: rs.Poll<rs.u32> = this.#awaitee$3.poll(_2);
+			const _188: rs.Future<rs.u32> = this.#awaitee$3;
+			const _190: rs.Context = _2;
+			const _187: rs.Poll<rs.u32> = _188.poll(_190);
 			if (_187 !== rs.Pending) {
 				this.#looped = _187;
 				rs.drop(this.#awaitee$3);
 				const arg7 = this.#looped;
-				const _197: string = rs.fmtFormat(["looped ", (f: rs.Formatter) => rs.u32Display(arg7, f)]).v;
+				const args15 = [(f: rs.Formatter) => rs.u32Display(arg7, f)];
+				const _200: rs.String = rs.fmtFormat(["looped ", args15[0]]);
+				const _199: rs.String = _200;
+				const _197: string = _199.v;
 				Guard.note(this.#saved, _197);
 				if (this.#moves) {
 					this.#saved$3 = false;
-					rs.drop(new blocksFuture$closure5(this.#guard));
+					const _210: rs.Future<undefined> = new blocksFuture$closure5(this.#guard);
+					rs.drop(_210);
 				}
 				this.#saved$5 = false;
 				this.#saved$4 = false;
 				this.#saved$6 = false;
-				this.#awaitee$4 = new blocksFuture$closure6(this.#first, this.#second, this.#rx);
+				const read: rs.Future<rs.u64> = new blocksFuture$closure6(this.#first, this.#second, this.#rx);
+				this.#awaitee$4 = read;
 			} else {
 				this.#state = 8;
 				return rs.Pending;
 			}
 		}
-		const _213: rs.Poll<rs.u64> = this.#awaitee$4.poll(_2);
+		const _214: rs.Future<rs.u64> = this.#awaitee$4;
+		const _216: rs.Context = _2;
+		const _213: rs.Poll<rs.u64> = _214.poll(_216);
 		if (_213 !== rs.Pending) {
 			const result7: rs.u64 = _213;
 			rs.drop(this.#awaitee$4);
@@ -818,7 +929,8 @@ export class blocksFuture$closure0 {
 
 	poll(_2: rs.Context): rs.Poll<undefined> {
 		if (this.#state === 0) {
-			Guard.note(this.#first, "borrowed");
+			const _4: Guard.Guard = this.#first;
+			Guard.note(_4, "borrowed");
 			this.#state = 1;
 			return undefined;
 		}
@@ -839,7 +951,8 @@ export class blocksFuture$closure1 {
 
 	poll(_2: rs.Context): rs.Poll<rs.u32> {
 		if (this.#state === 0) {
-			const _0: rs.Poll<rs.u32> = read(this.#tally);
+			const _3: Tally.Tally = copy$model_Tally(this.#tally);
+			const _0: rs.Poll<rs.u32> = read(_3);
 			this.#state = 1;
 			return _0;
 		}
@@ -861,7 +974,8 @@ export class blocksFuture$closure2 {
 	poll(_2: rs.Context): rs.Poll<rs.u32> {
 		if (this.#state === 0) {
 			const _3: Mark.Mark = { n: 2 };
-			Object.assign(this.#mark, _3);
+			const _4: Mark.Mark = this.#mark;
+			Object.assign(_4, _3);
 			const _0: rs.Poll<rs.u32> = this.#mark.n;
 			this.#state = 1;
 			return _0;
@@ -887,14 +1001,21 @@ export class blocksFuture$closure3 {
 
 	poll(_2: rs.Context): rs.Poll<rs.u32> {
 		if (this.#state === 0) {
-			this.#count.v = rs.u32Add(this.#count.v, 1);
+			const _3: rs.u32 = rs.u32Add(this.#count.v, 1);
+			const _17: rs.Place<rs.u32> = this.#count;
+			_17.v = _3;
 			this.#awaitee = new blocksFuture$closure3_closure0();
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		if (this.#awaitee.poll(_2) !== rs.Pending) {
+		const _7: rs.Future<undefined> = this.#awaitee;
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<undefined> = _7.poll(_9);
+		if (_6 !== rs.Pending) {
 			rs.drop(this.#awaitee);
-			this.#count.v = rs.u32Add(this.#count.v, 1);
+			const _14: rs.u32 = rs.u32Add(this.#count.v, 1);
+			const _20: rs.Place<rs.u32> = this.#count;
+			_20.v = _14;
 			const _0: rs.Poll<rs.u32> = this.#count.v;
 			this.#state = 1;
 			return _0;
@@ -966,7 +1087,10 @@ export class blocksFuture$closure4 {
 					bb0 = 5;
 					continue;
 				case 5:
-					if (this.#awaitee.poll(_2) !== rs.Pending) {
+					const _9: rs.Future<undefined> = this.#awaitee;
+					const _11: rs.Context = _2;
+					const _8: rs.Poll<undefined> = _9.poll(_11);
+					if (_8 !== rs.Pending) {
 						rs.drop(this.#awaitee);
 						this.#total = rs.u32Add(this.#total, this.#x);
 						this.#passes = rs.i32Add(this.#passes, 1);
@@ -1053,12 +1177,17 @@ export class blocksFuture$closure6 {
 		if (this.#state === 0) {
 			Guard.note(this.#first, "reads");
 			Guard.note(this.#second, "reads");
-			this.#held = Guard.new(rs.u32Add(this.#second.id, 100), Log.clone$Clone(this.#second.log));
-			this.#awaitee = new recvFuture$kio_Consumer(this.#rx);
+			const _9: rs.u32 = rs.u32Add(this.#second.id, 100);
+			const _12: Log.Log = Log.clone$Clone(this.#second.log);
+			this.#held = Guard.new(_9, _12);
+			const _15: rs.Future<rs.u64 | undefined> = new recvFuture$kio_Consumer(this.#rx);
+			this.#awaitee = _15;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _17: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+		const _18: rs.Future<rs.u64 | undefined> = this.#awaitee;
+		const _20: rs.Context = _2;
+		const _17: rs.Poll<rs.u64 | undefined> = _18.poll(_20);
 		if (_17 !== rs.Pending) {
 			const result: rs.u64 | undefined = _17;
 			rs.drop(this.#awaitee);
@@ -1081,7 +1210,8 @@ export class blocksFuture$closure6 {
 
 /** `v`, or 0, plus the id of `guard`, which it drops. */
 export function consume(guard: Guard.Guard, v: rs.u64 | undefined): rs.u64 {
-	const _3: rs.u64 = Guard.finish(guard, "consumed") as rs.u64;
+	const _4: rs.u32 = Guard.finish(guard, "consumed");
+	const _3: rs.u64 = _4 as rs.u64;
 	const _6: rs.u64 = option_unwrapOr$15hbiwd(v, 0);
 	return (typeof _3 === "number" && typeof _6 === "number" && _3 + _6 <= 9007199254740991 ? _3 + _6 : rs.u64Add(_3, _6)) as rs.u64;
 }
@@ -1106,11 +1236,15 @@ export class slotFuture {
 	poll(_2: rs.Context): rs.Poll<rs.usize> {
 		let _19!: rs.usize;
 		if (this.#state === 0) {
-			this.#awaitee = new recvFuture$kio_Consumer(this.#_constructor);
+			const constructor: Consumer.Consumer = this.#_constructor;
+			const _5: rs.Future<rs.u64 | undefined> = new recvFuture$kio_Consumer(constructor);
+			this.#awaitee = _5;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _6: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+		const _7: rs.Future<rs.u64 | undefined> = this.#awaitee;
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<rs.u64 | undefined> = _7.poll(_9);
 		if (_6 !== rs.Pending) {
 			const result: rs.u64 | undefined = _6;
 			rs.drop(this.#awaitee);
@@ -1137,13 +1271,17 @@ export class slotFuture {
 export function temporaries(log: Log.Log, id: rs.u32): void {
 	let matched!: rs.i32;
 	const guard: (a0: rs.u32) => Guard.Guard = (n2: rs.u32): Guard.Guard => {
-		return Guard.new(rs.u32Add(id, n2), Log.clone$Clone(log));
+		const _3: rs.u32 = rs.u32Add(id, n2);
+		const _63: Log.Log = Log.clone$Clone(log);
+		return Guard.new(_3, _63);
 	};
 	const _11: Guard.Guard = guard(1000);
 	const arg = _11.id;
-	const _7: rs.String = rs.fmtFormat(["temporary ", (f: rs.Formatter) => rs.u32Display(arg, f)]);
+	const args13 = [(f: rs.Formatter) => rs.u32Display(arg, f)];
+	const _7: rs.String = rs.fmtFormat(["temporary ", args13[0]]);
 	_11[Symbol.dispose]();
-	Log.note(log, _7);
+	const _6: rs.String = _7;
+	Log.note(log, _6);
 	const _19: Guard.Guard | undefined = guard(1010);
 	if (_19 === undefined) {
 		matched = 0;
@@ -1153,20 +1291,32 @@ export function temporaries(log: Log.Log, id: rs.u32): void {
 	rs.drop(_19);
 	const _24: Guard.Guard | undefined = guard(1020);
 	if (_24 === undefined) {
-		Log.note(log, rs.fmtFormat(["unmatched"]));
+		const _31: rs.String = rs.fmtFormat(["unmatched"]);
+		const _30: rs.String = _31;
+		Log.note(log, _30);
 		rs.drop(_24);
 	} else {
 		rs.drop(_24);
 	}
-	const _39: Guard.Guard = guard(1030);
+	const _40: Guard.Guard = guard(1030);
+	const _39: Guard.Guard = _40;
 	const arg2 = _39.id;
-	const args14 = [(f: rs.Formatter) => rs.u32Display(arg2, f), (f: rs.Formatter) => rs.i32Display(matched, f)];
+	const _45: rs.Fmt = (f: rs.Formatter) => rs.u32Display(arg2, f);
+	const args14 = [_45, (f: rs.Formatter) => rs.i32Display(matched, f)];
 	const _35: rs.String = rs.fmtFormat(["boxed temporary ", args14[0], " ", args14[1]]);
 	_39[Symbol.dispose]();
-	Log.note(log, _35);
-	const part = first([guard(1040), guard(1050)] as [Guard.Guard, Guard.Guard]);
-	Log.note(log, rs.fmtFormat(["skipped ", (f: rs.Formatter) => rs.u32Display(part, f)]));
-	const _69: Guard.Guard[] = [guard(1060), guard(1070), guard(1080)];
+	const _34: rs.String = _35;
+	Log.note(log, _34);
+	const _57: Guard.Guard = guard(1040);
+	const _56: [Guard.Guard, Guard.Guard] = [_57, guard(1050)];
+	const part = first(_56);
+	const args15 = [(f: rs.Formatter) => rs.u32Display(part, f)];
+	const _51: rs.String = rs.fmtFormat(["skipped ", args15[0]]);
+	const _50: rs.String = _51;
+	Log.note(log, _50);
+	const _70: Guard.Guard = guard(1060);
+	const _73: Guard.Guard = guard(1070);
+	const _69: Guard.Guard[] = [_70, _73, guard(1080)];
 	const head: Guard.Guard = _69[0];
 	const rest: Guard.Guard[] = _69.slice(1, 3);
 	Guard.note(head, "head");
@@ -1174,16 +1324,24 @@ export function temporaries(log: Log.Log, id: rs.u32): void {
 	guard(1090)[Symbol.dispose]();
 	const _87: Guard.Guard[] = [];
 	const part2 = rs.sliceFrom(_87).length;
-	Log.note(log, rs.fmtFormat(["empty ", (f: rs.Formatter) => rs.usizeDisplay(part2, f)]));
+	const args16 = [(f: rs.Formatter) => rs.usizeDisplay(part2, f)];
+	const _93: rs.String = rs.fmtFormat(["empty ", args16[0]]);
+	const _92: rs.String = _93;
+	Log.note(log, _92);
 	const captured = guard(1100);
 	const part3 = rs.closure((): rs.u32 => {
-		return Guard.finish(captured, "closure");
+		const _2: Guard.Guard = captured;
+		return Guard.finish(_2, "closure");
 	}, (): void => {
 		captured[Symbol.dispose]();
 	})();
-	Log.note(log, rs.fmtFormat(["closed ", (f: rs.Formatter) => rs.u32Display(part3, f)]));
+	const args17 = [(f: rs.Formatter) => rs.u32Display(part3, f)];
+	const _110: rs.String = rs.fmtFormat(["closed ", args17[0]]);
+	const _109: rs.String = _110;
+	Log.note(log, _109);
 	let sum: rs.u32 = 0;
-	const iter: Countdown.Countdown = new Countdown.Countdown(2, guard(1110));
+	const _121: Countdown.Countdown = new Countdown.Countdown(2, guard(1110));
+	const iter: Countdown.Countdown = _121;
 	while (true) {
 		const _126: rs.u32 | rs.Done = Countdown.next$iter_Iterator(iter);
 		if (_126 === rs.DONE) {
@@ -1192,14 +1350,18 @@ export function temporaries(log: Log.Log, id: rs.u32): void {
 		sum = rs.u32Add(sum, _126);
 	}
 	iter[Symbol.dispose]();
-	Log.note(log, rs.fmtFormat(["counted ", (f: rs.Formatter) => rs.u32Display(sum, f)]));
+	const args18 = [(f: rs.Formatter) => rs.u32Display(sum, f)];
+	const _133: rs.String = rs.fmtFormat(["counted ", args18[0]]);
+	const _132: rs.String = _133;
+	Log.note(log, _132);
 	rs.dropAll(rest);
 	head[Symbol.dispose]();
 }
 
 /** The id of the first guard, which it drops; the second drops as the call returns. */
 export function first(_1: [Guard.Guard, Guard.Guard]): rs.u32 {
-	const _0: rs.u32 = Guard.finish(_1[0], "first");
+	const a: Guard.Guard = _1[0];
+	const _0: rs.u32 = Guard.finish(a, "first");
 	_1[1][Symbol.dispose]();
 	return _0;
 }
@@ -1210,7 +1372,10 @@ export function read(t: Tally.Tally): rs.u32 {
 
 /** `i`, noted as picked. */
 export function pick(log: Log.Log, i: rs.usize): rs.usize {
-	Log.note(log, rs.fmtFormat(["pick ", (f: rs.Formatter) => rs.usizeDisplay(i, f)]));
+	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(i, f)];
+	const _5: rs.String = rs.fmtFormat(["pick ", args3[0]]);
+	const _4: rs.String = _5;
+	Log.note(log, _4);
 	return i;
 }
 
@@ -1230,63 +1395,133 @@ export function turns(log: Log.Log, count: rs.u32): void {
 	let failed!: rs.Result<rs.u32, Guard.Guard>;
 	let flow!: rs.Result<rs.u32, Guard.Guard>;
 	let turn!: Guard.Guard;
-	const pair: Guard.Guard[] = [Guard.new(rs.u32Add(count, 10), Log.clone$Clone(log)), Guard.new(rs.u32Add(count, 20), Log.clone$Clone(log))];
+	const _5: rs.u32 = rs.u32Add(count, 10);
+	const _7: Log.Log = Log.clone$Clone(log);
+	const _4: Guard.Guard = Guard.new(_5, _7);
+	const _9: rs.u32 = rs.u32Add(count, 20);
+	const _11: Log.Log = Log.clone$Clone(log);
+	const pair: Guard.Guard[] = [_4, Guard.new(_9, _11)];
 	const kept: Guard.Guard = pair[0];
 	Guard.note(kept, "kept");
-	const pinned: Guard.Guard = Guard.new(rs.u32Add(count, 40), Log.clone$Clone(log));
-	Guard.note(pinned, "pinned");
-	const held: Guard.Guard = Guard.new(rs.u32Add(count, 50), Log.clone$Clone(log));
+	const _19: rs.u32 = rs.u32Add(count, 40);
+	const _21: Log.Log = Log.clone$Clone(log);
+	const _18: Guard.Guard = Guard.new(_19, _21);
+	const _17: Guard.Guard = _18;
+	const pinned: Guard.Guard = _17;
+	const _23: Guard.Guard = pinned;
+	Guard.note(_23, "pinned");
+	const _27: rs.u32 = rs.u32Add(count, 50);
+	const _29: Log.Log = Log.clone$Clone(log);
+	const held: Guard.Guard = Guard.new(_27, _29);
 	Guard.note(held, "borrowed");
-	const _34: Guard.Guard = Guard.new(rs.u32Add(count, 60), Log.clone$Clone(log));
+	const _35: rs.u32 = rs.u32Add(count, 60);
+	const _37: Log.Log = Log.clone$Clone(log);
+	const _34: Guard.Guard = Guard.new(_35, _37);
 	Guard.note(_34, "extended");
-	const _42: Guard.Guard = Guard.new(rs.u32Add(count, 90), Log.clone$Clone(log));
+	const _43: rs.u32 = rs.u32Add(count, 90);
+	const _45: Log.Log = Log.clone$Clone(log);
+	const _42: Guard.Guard = Guard.new(_43, _45);
 	const scoped: rs.u32 = _42.id;
 	_42[Symbol.dispose]();
-	Log.note(log, rs.fmtFormat(["after ", (f: rs.Formatter) => rs.u32Display(scoped, f)]));
-	const boxed: Guard.Guard = Guard.new(rs.u32Add(count, 100), Log.clone$Clone(log));
+	const args15 = [(f: rs.Formatter) => rs.u32Display(scoped, f)];
+	const _48: rs.String = rs.fmtFormat(["after ", args15[0]]);
+	const _47: rs.String = _48;
+	Log.note(log, _47);
+	const _58: rs.u32 = rs.u32Add(count, 100);
+	const _60: Log.Log = Log.clone$Clone(log);
+	const _57: Guard.Guard = Guard.new(_58, _60);
+	const boxed: Guard.Guard = _57;
 	const once: rs.u32 = boxed.id;
 	const _70: rs.Fmt = (f: rs.Formatter) => rs.u32Display(once, f);
 	const arg = boxed.id;
 	const args16 = [_70, (f: rs.Formatter) => rs.u32Display(arg, f)];
-	Log.note(log, rs.fmtFormat(["boxed ", args16[0], " ", args16[1]]));
-	const part = Guard.finish(Guard.new(rs.u32Add(count, 110), Log.clone$Clone(log)), "finishing");
-	Log.note(log, rs.fmtFormat(["finished ", (f: rs.Formatter) => rs.u32Display(part, f)]));
-	const part2 = Guard.unbox(Guard.new(rs.u32Add(count, 120), Log.clone$Clone(log)), "unboxing");
-	Log.note(log, rs.fmtFormat(["unboxed ", (f: rs.Formatter) => rs.u32Display(part2, f)]));
+	const _64: rs.String = rs.fmtFormat(["boxed ", args16[0], " ", args16[1]]);
+	const _63: rs.String = _64;
+	Log.note(log, _63);
+	const _76: rs.u32 = rs.u32Add(count, 110);
+	const _78: Log.Log = Log.clone$Clone(log);
+	const _75: Guard.Guard = Guard.new(_76, _78);
+	const part = Guard.finish(_75, "finishing");
+	const args17 = [(f: rs.Formatter) => rs.u32Display(part, f)];
+	const _82: rs.String = rs.fmtFormat(["finished ", args17[0]]);
+	const _81: rs.String = _82;
+	Log.note(log, _81);
+	const _93: rs.u32 = rs.u32Add(count, 120);
+	const _95: Log.Log = Log.clone$Clone(log);
+	const _92: Guard.Guard = Guard.new(_93, _95);
+	const _91: Guard.Guard = _92;
+	const part2 = Guard.unbox(_91, "unboxing");
+	const args18 = [(f: rs.Formatter) => rs.u32Display(part2, f)];
+	const _99: rs.String = rs.fmtFormat(["unboxed ", args18[0]]);
+	const _98: rs.String = _99;
+	Log.note(log, _98);
 	if (rs.u32Rem(count, 2) === 0) {
-		stacked = [Guard.new(rs.u32Add(count, 130), Log.clone$Clone(log)), Guard.new(rs.u32Add(count, 140), Log.clone$Clone(log))];
+		const _113: rs.u32 = rs.u32Add(count, 130);
+		const _115: Log.Log = Log.clone$Clone(log);
+		const _112: Guard.Guard = Guard.new(_113, _115);
+		const _117: rs.u32 = rs.u32Add(count, 140);
+		const _119: Log.Log = Log.clone$Clone(log);
+		const _111: Guard.Guard[] = [_112, Guard.new(_117, _119)];
+		stacked = _111;
 	} else {
 		stacked = undefined;
 	}
-	const part3 = stacked !== undefined;
-	Log.note(log, rs.fmtFormat(["stacked ", (f: rs.Formatter) => rs.fmtBool(part3, f)]));
+	const _127: Guard.Guard[] | undefined = stacked;
+	const arg2 = _127 !== undefined;
+	const args19 = [(f: rs.Formatter) => rs.fmtBool(arg2, f)];
+	const _122: rs.String = rs.fmtFormat(["stacked ", args19[0]]);
+	const _121: rs.String = _122;
+	Log.note(log, _121);
 	if (rs.u32Rem(count, 2) === 0) {
-		failed = rs.Err(Guard.new(rs.u32Add(count, 150), Log.clone$Clone(log)));
+		const _136: rs.u32 = rs.u32Add(count, 150);
+		const _138: Log.Log = Log.clone$Clone(log);
+		failed = rs.Err(Guard.new(_136, _138));
 	} else {
 		failed = rs.Ok(count);
 	}
-	const part4 = !failed.ok;
-	Log.note(log, rs.fmtFormat(["failed ", (f: rs.Formatter) => rs.fmtBool(part4, f)]));
+	const _146: rs.Result<rs.u32, Guard.Guard> = failed;
+	const part3 = !_146.ok;
+	const args20 = [(f: rs.Formatter) => rs.fmtBool(part3, f)];
+	const _141: rs.String = rs.fmtFormat(["failed ", args20[0]]);
+	const _140: rs.String = _141;
+	Log.note(log, _140);
 	if (rs.u32Rem(count, 3) === 0) {
-		flow = rs.Err(Guard.new(rs.u32Add(count, 160), Log.clone$Clone(log)));
+		const _155: rs.u32 = rs.u32Add(count, 160);
+		const _157: Log.Log = Log.clone$Clone(log);
+		flow = rs.Err(Guard.new(_155, _157));
 	} else {
 		flow = rs.Ok(count);
 	}
-	const part5 = !flow.ok;
-	Log.note(log, rs.fmtFormat(["flow ", (f: rs.Formatter) => rs.fmtBool(part5, f)]));
-	const spares: Guard.Guard[] = [Guard.new(rs.u32Add(count, 70), Log.clone$Clone(log)), Guard.new(rs.u32Add(count, 80), Log.clone$Clone(log))];
-	const _179: rs.usize = pick(log, rs.usizeRem(count as rs.usize, 2));
+	const _165: rs.Result<rs.u32, Guard.Guard> = flow;
+	const part4 = !_165.ok;
+	const args21 = [(f: rs.Formatter) => rs.fmtBool(part4, f)];
+	const _160: rs.String = rs.fmtFormat(["flow ", args21[0]]);
+	const _159: rs.String = _160;
+	Log.note(log, _159);
+	const _172: rs.u32 = rs.u32Add(count, 70);
+	const _174: Log.Log = Log.clone$Clone(log);
+	const _171: Guard.Guard = Guard.new(_172, _174);
+	const _176: rs.u32 = rs.u32Add(count, 80);
+	const _178: Log.Log = Log.clone$Clone(log);
+	const spares: Guard.Guard[] = [_171, Guard.new(_176, _178)];
+	const _180: rs.usize = rs.usizeRem(count as rs.usize, 2);
+	const _179: rs.usize = pick(log, _180);
 	if (!(_179 < 2)) {
 		rs.panic("index out of bounds: the len is " + 2 + " but the index is " + _179);
 	}
 	if (count === 0) {
-		Log.note(log, rs.fmtFormat(["no turns"]));
+		const _185: rs.String = rs.fmtFormat(["no turns"]);
+		const _184: rs.String = _185;
+		Log.note(log, _184);
 	} else if (!(count < 4)) {
-		Log.note(log, rs.fmtFormat(["many turns"]));
+		const _201: rs.String = rs.fmtFormat(["many turns"]);
+		const _200: rs.String = _201;
+		Log.note(log, _200);
 	} else {
 		let left: rs.u32 = count;
 		while (true) {
-			turn = Guard.new(left, Log.clone$Clone(log));
+			const _193: Log.Log = Log.clone$Clone(log);
+			turn = Guard.new(left, _193);
 			if (!(left === 1)) {
 				Guard.note(turn, "turn");
 				left = rs.u32Sub(left, 1);
@@ -1373,20 +1608,25 @@ export class drainFuture {
 					}
 				case 1:
 					if (this.#depth === 1) {
-						this.#awaitee = new recvFuture$kio_Consumer(this.#rx);
+						const _5: rs.Future<rs.u64 | undefined> = new recvFuture$kio_Consumer(this.#rx);
+						this.#awaitee = _5;
 						bb0 = 7;
 						continue;
 					}
 					if (this.#depth === 4) {
-						this.#awaitee = new level3Future(this.#rx);
+						const _16: rs.Future<rs.u64 | undefined> = new level3Future(this.#rx);
+						this.#awaitee = _16;
 						bb0 = 16;
 						continue;
 					}
-					this.#awaitee = new level15Future(this.#rx);
+					const _27: rs.Future<rs.u64 | undefined> = new level15Future(this.#rx);
+					this.#awaitee = _27;
 					bb0 = 24;
 					continue;
 				case 24:
-					const _29: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+					const _30: rs.Future<rs.u64 | undefined> = this.#awaitee;
+					const _32: rs.Context = _2;
+					const _29: rs.Poll<rs.u64 | undefined> = _30.poll(_32);
 					if (_29 !== rs.Pending) {
 						next = _29;
 						rs.drop(this.#awaitee);
@@ -1396,7 +1636,9 @@ export class drainFuture {
 					this.#state = 5;
 					return rs.Pending;
 				case 16:
-					const _18: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+					const _19: rs.Future<rs.u64 | undefined> = this.#awaitee;
+					const _21: rs.Context = _2;
+					const _18: rs.Poll<rs.u64 | undefined> = _19.poll(_21);
 					if (_18 !== rs.Pending) {
 						next = _18;
 						rs.drop(this.#awaitee);
@@ -1406,7 +1648,9 @@ export class drainFuture {
 					this.#state = 4;
 					return rs.Pending;
 				case 7:
-					const _7: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+					const _8: rs.Future<rs.u64 | undefined> = this.#awaitee;
+					const _10: rs.Context = _2;
+					const _7: rs.Poll<rs.u64 | undefined> = _8.poll(_10);
 					if (_7 !== rs.Pending) {
 						next = _7;
 						rs.drop(this.#awaitee);
@@ -1448,11 +1692,15 @@ export class level1Future {
 
 	poll(_2: rs.Context): rs.Poll<rs.u64 | undefined> {
 		if (this.#state === 0) {
-			this.#awaitee = new recvFuture$kio_Consumer(this.#rx);
+			const rx: Consumer.Consumer = this.#rx;
+			const _5: rs.Future<rs.u64 | undefined> = new recvFuture$kio_Consumer(rx);
+			this.#awaitee = _5;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _6: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+		const _7: rs.Future<rs.u64 | undefined> = this.#awaitee;
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<rs.u64 | undefined> = _7.poll(_9);
 		if (_6 !== rs.Pending) {
 			rs.drop(this.#awaitee);
 			this.#state = 1;
@@ -1480,11 +1728,15 @@ export class level10Future {
 
 	poll(_2: rs.Context): rs.Poll<rs.u64 | undefined> {
 		if (this.#state === 0) {
-			this.#awaitee = new level9Future(this.#rx);
+			const rx: Consumer.Consumer = this.#rx;
+			const _5: rs.Future<rs.u64 | undefined> = new level9Future(rx);
+			this.#awaitee = _5;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _6: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+		const _7: rs.Future<rs.u64 | undefined> = this.#awaitee;
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<rs.u64 | undefined> = _7.poll(_9);
 		if (_6 !== rs.Pending) {
 			rs.drop(this.#awaitee);
 			this.#state = 1;
@@ -1512,11 +1764,15 @@ export class level11Future {
 
 	poll(_2: rs.Context): rs.Poll<rs.u64 | undefined> {
 		if (this.#state === 0) {
-			this.#awaitee = new level10Future(this.#rx);
+			const rx: Consumer.Consumer = this.#rx;
+			const _5: rs.Future<rs.u64 | undefined> = new level10Future(rx);
+			this.#awaitee = _5;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _6: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+		const _7: rs.Future<rs.u64 | undefined> = this.#awaitee;
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<rs.u64 | undefined> = _7.poll(_9);
 		if (_6 !== rs.Pending) {
 			rs.drop(this.#awaitee);
 			this.#state = 1;
@@ -1544,11 +1800,15 @@ export class level12Future {
 
 	poll(_2: rs.Context): rs.Poll<rs.u64 | undefined> {
 		if (this.#state === 0) {
-			this.#awaitee = new level11Future(this.#rx);
+			const rx: Consumer.Consumer = this.#rx;
+			const _5: rs.Future<rs.u64 | undefined> = new level11Future(rx);
+			this.#awaitee = _5;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _6: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+		const _7: rs.Future<rs.u64 | undefined> = this.#awaitee;
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<rs.u64 | undefined> = _7.poll(_9);
 		if (_6 !== rs.Pending) {
 			rs.drop(this.#awaitee);
 			this.#state = 1;
@@ -1576,11 +1836,15 @@ export class level13Future {
 
 	poll(_2: rs.Context): rs.Poll<rs.u64 | undefined> {
 		if (this.#state === 0) {
-			this.#awaitee = new level12Future(this.#rx);
+			const rx: Consumer.Consumer = this.#rx;
+			const _5: rs.Future<rs.u64 | undefined> = new level12Future(rx);
+			this.#awaitee = _5;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _6: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+		const _7: rs.Future<rs.u64 | undefined> = this.#awaitee;
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<rs.u64 | undefined> = _7.poll(_9);
 		if (_6 !== rs.Pending) {
 			rs.drop(this.#awaitee);
 			this.#state = 1;
@@ -1608,11 +1872,15 @@ export class level14Future {
 
 	poll(_2: rs.Context): rs.Poll<rs.u64 | undefined> {
 		if (this.#state === 0) {
-			this.#awaitee = new level13Future(this.#rx);
+			const rx: Consumer.Consumer = this.#rx;
+			const _5: rs.Future<rs.u64 | undefined> = new level13Future(rx);
+			this.#awaitee = _5;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _6: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+		const _7: rs.Future<rs.u64 | undefined> = this.#awaitee;
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<rs.u64 | undefined> = _7.poll(_9);
 		if (_6 !== rs.Pending) {
 			rs.drop(this.#awaitee);
 			this.#state = 1;
@@ -1640,11 +1908,15 @@ export class level15Future {
 
 	poll(_2: rs.Context): rs.Poll<rs.u64 | undefined> {
 		if (this.#state === 0) {
-			this.#awaitee = new level14Future(this.#rx);
+			const rx: Consumer.Consumer = this.#rx;
+			const _5: rs.Future<rs.u64 | undefined> = new level14Future(rx);
+			this.#awaitee = _5;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _6: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+		const _7: rs.Future<rs.u64 | undefined> = this.#awaitee;
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<rs.u64 | undefined> = _7.poll(_9);
 		if (_6 !== rs.Pending) {
 			rs.drop(this.#awaitee);
 			this.#state = 1;
@@ -1672,11 +1944,15 @@ export class level2Future {
 
 	poll(_2: rs.Context): rs.Poll<rs.u64 | undefined> {
 		if (this.#state === 0) {
-			this.#awaitee = new level1Future(this.#rx);
+			const rx: Consumer.Consumer = this.#rx;
+			const _5: rs.Future<rs.u64 | undefined> = new level1Future(rx);
+			this.#awaitee = _5;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _6: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+		const _7: rs.Future<rs.u64 | undefined> = this.#awaitee;
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<rs.u64 | undefined> = _7.poll(_9);
 		if (_6 !== rs.Pending) {
 			rs.drop(this.#awaitee);
 			this.#state = 1;
@@ -1704,11 +1980,15 @@ export class level3Future {
 
 	poll(_2: rs.Context): rs.Poll<rs.u64 | undefined> {
 		if (this.#state === 0) {
-			this.#awaitee = new level2Future(this.#rx);
+			const rx: Consumer.Consumer = this.#rx;
+			const _5: rs.Future<rs.u64 | undefined> = new level2Future(rx);
+			this.#awaitee = _5;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _6: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+		const _7: rs.Future<rs.u64 | undefined> = this.#awaitee;
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<rs.u64 | undefined> = _7.poll(_9);
 		if (_6 !== rs.Pending) {
 			rs.drop(this.#awaitee);
 			this.#state = 1;
@@ -1736,11 +2016,15 @@ export class level4Future {
 
 	poll(_2: rs.Context): rs.Poll<rs.u64 | undefined> {
 		if (this.#state === 0) {
-			this.#awaitee = new level3Future(this.#rx);
+			const rx: Consumer.Consumer = this.#rx;
+			const _5: rs.Future<rs.u64 | undefined> = new level3Future(rx);
+			this.#awaitee = _5;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _6: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+		const _7: rs.Future<rs.u64 | undefined> = this.#awaitee;
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<rs.u64 | undefined> = _7.poll(_9);
 		if (_6 !== rs.Pending) {
 			rs.drop(this.#awaitee);
 			this.#state = 1;
@@ -1768,11 +2052,15 @@ export class level5Future {
 
 	poll(_2: rs.Context): rs.Poll<rs.u64 | undefined> {
 		if (this.#state === 0) {
-			this.#awaitee = new level4Future(this.#rx);
+			const rx: Consumer.Consumer = this.#rx;
+			const _5: rs.Future<rs.u64 | undefined> = new level4Future(rx);
+			this.#awaitee = _5;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _6: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+		const _7: rs.Future<rs.u64 | undefined> = this.#awaitee;
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<rs.u64 | undefined> = _7.poll(_9);
 		if (_6 !== rs.Pending) {
 			rs.drop(this.#awaitee);
 			this.#state = 1;
@@ -1800,11 +2088,15 @@ export class level6Future {
 
 	poll(_2: rs.Context): rs.Poll<rs.u64 | undefined> {
 		if (this.#state === 0) {
-			this.#awaitee = new level5Future(this.#rx);
+			const rx: Consumer.Consumer = this.#rx;
+			const _5: rs.Future<rs.u64 | undefined> = new level5Future(rx);
+			this.#awaitee = _5;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _6: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+		const _7: rs.Future<rs.u64 | undefined> = this.#awaitee;
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<rs.u64 | undefined> = _7.poll(_9);
 		if (_6 !== rs.Pending) {
 			rs.drop(this.#awaitee);
 			this.#state = 1;
@@ -1832,11 +2124,15 @@ export class level7Future {
 
 	poll(_2: rs.Context): rs.Poll<rs.u64 | undefined> {
 		if (this.#state === 0) {
-			this.#awaitee = new level6Future(this.#rx);
+			const rx: Consumer.Consumer = this.#rx;
+			const _5: rs.Future<rs.u64 | undefined> = new level6Future(rx);
+			this.#awaitee = _5;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _6: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+		const _7: rs.Future<rs.u64 | undefined> = this.#awaitee;
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<rs.u64 | undefined> = _7.poll(_9);
 		if (_6 !== rs.Pending) {
 			rs.drop(this.#awaitee);
 			this.#state = 1;
@@ -1864,11 +2160,15 @@ export class level8Future {
 
 	poll(_2: rs.Context): rs.Poll<rs.u64 | undefined> {
 		if (this.#state === 0) {
-			this.#awaitee = new level7Future(this.#rx);
+			const rx: Consumer.Consumer = this.#rx;
+			const _5: rs.Future<rs.u64 | undefined> = new level7Future(rx);
+			this.#awaitee = _5;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _6: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+		const _7: rs.Future<rs.u64 | undefined> = this.#awaitee;
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<rs.u64 | undefined> = _7.poll(_9);
 		if (_6 !== rs.Pending) {
 			rs.drop(this.#awaitee);
 			this.#state = 1;
@@ -1896,11 +2196,15 @@ export class level9Future {
 
 	poll(_2: rs.Context): rs.Poll<rs.u64 | undefined> {
 		if (this.#state === 0) {
-			this.#awaitee = new level8Future(this.#rx);
+			const rx: Consumer.Consumer = this.#rx;
+			const _5: rs.Future<rs.u64 | undefined> = new level8Future(rx);
+			this.#awaitee = _5;
 		} else if (this.#state === 1) {
 			rs.asyncFnResumed();
 		}
-		const _6: rs.Poll<rs.u64 | undefined> = this.#awaitee.poll(_2);
+		const _7: rs.Future<rs.u64 | undefined> = this.#awaitee;
+		const _9: rs.Context = _2;
+		const _6: rs.Poll<rs.u64 | undefined> = _7.poll(_9);
 		if (_6 !== rs.Pending) {
 			rs.drop(this.#awaitee);
 			this.#state = 1;

@@ -28,6 +28,8 @@ pub(crate) enum Std {
 	Vec,
 	/// A JS string.
 	String,
+	/// A string with a fixed UTF-8 byte capacity.
+	ArrayString,
 	/// What it owns, or an `rs.Borrowed` of what it borrows, or for bytes an `rs.ByteVec`
 	/// or an `rs.ByteSlice`.
 	Cow,
@@ -165,6 +167,10 @@ pub(crate) enum Std {
 	/// `rs.HashMap`, and `rs.HashSet`, a map to `undefined`.
 	HashMap,
 	HashSet,
+	/// hashlink's collections, sharing the runtime's linked map.
+	LinkedHashMap,
+	LinkedHashSet,
+	LruCache,
 	/// `rs.BTreeMap`, and `rs.BTreeSet`, a map to `undefined`.
 	BTreeMap,
 	BTreeSet,
@@ -1493,6 +1499,21 @@ pub(crate) fn call<'tcx>(
 		return None;
 	}
 	let (owner, name) = key(tcx, call.def_id)?;
+	if matches!(
+		owner.as_str(),
+		"alloc" | "Layout" | "Global" | "Allocator" | "GlobalAlloc"
+	) && std_path(tcx, call.def_id).first().is_some_and(|part| part == "alloc")
+	{
+		let item = if owner == "alloc" {
+			name
+		} else {
+			format!("{owner}::{name}")
+		};
+		return Some(b.err(call.span, format!("`std::alloc::{item}` is not supported")));
+	}
+	if let Some(why) = super::pointer::refusal(&owner, &name) {
+		return Some(b.err(call.span, why));
+	}
 	if !takes_none(&owner, &name)
 		&& let Some(inner) = sentinel_option(b.t, call)
 	{
@@ -1570,10 +1591,6 @@ fn mapping<'tcx>(
 		Err(args) => args,
 	};
 	let args = match super::pointer::call(b, call, &owner, &name, args, out) {
-		Ok(e) => return e,
-		Err(args) => args,
-	};
-	let args = match super::alloc::call(b, call, &owner, &name, args) {
 		Ok(e) => return e,
 		Err(args) => args,
 	};

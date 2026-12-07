@@ -10,42 +10,59 @@ export interface Union<T, _L, _R> {
 }
 
 export function new$ops_Range_u64_rangemap_set_Iter_u64_rangemap_set_Iter_u64(left: set_Iter.Iter<rs.u64>, right: set_Iter.Iter<rs.u64>): Union<rs.Range<rs.u64>, set_Iter.Iter<rs.u64>, set_Iter.Iter<rs.u64>> {
-	return { left: rs.iterPeekable(rs.iterFrom(left, set_Iter.next$iter_Iterator_u64, undefined, { hint: set_Iter.sizeHint$iter_Iterator_u64, back: (it: set_Iter.Iter<rs.u64>) => rs.iterFromOption(set_Iter.nextBack$iter_DoubleEndedIterator_u64(it)) })) as rs.Peekable<rs.Ptr<rs.Range<rs.u64>>>, right: rs.iterPeekable(rs.iterFrom(right, set_Iter.next$iter_Iterator_u64, undefined, { hint: set_Iter.sizeHint$iter_Iterator_u64, back: (it: set_Iter.Iter<rs.u64>) => rs.iterFromOption(set_Iter.nextBack$iter_DoubleEndedIterator_u64(it)) })) as rs.Peekable<rs.Ptr<rs.Range<rs.u64>>> };
+	const _3: rs.Peekable<rs.Range<rs.u64>> = rs.iterPeekable(rs.iterFrom(left, set_Iter.next$iter_Iterator_u64, undefined, { hint: set_Iter.sizeHint$iter_Iterator_u64, back: (it: set_Iter.Iter<rs.u64>) => rs.iterFromOption(set_Iter.nextBack$iter_DoubleEndedIterator_u64(it)) }));
+	return { left: _3 as rs.Peekable<rs.Ptr<rs.Range<rs.u64>>>, right: rs.iterPeekable(rs.iterFrom(right, set_Iter.next$iter_Iterator_u64, undefined, { hint: set_Iter.sizeHint$iter_Iterator_u64, back: (it: set_Iter.Iter<rs.u64>) => rs.iterFromOption(set_Iter.nextBack$iter_DoubleEndedIterator_u64(it)) })) as rs.Peekable<rs.Ptr<rs.Range<rs.u64>>> };
 }
 
 export function next$iter_Iterator_ops_Range_u64_rangemap_set_Iter_u64_rangemap_set_Iter_u64(self: Union<rs.Range<rs.u64>, set_Iter.Iter<rs.u64>, set_Iter.Iter<rs.u64>>): rs.Range<rs.u64> | rs.Done {
 	let _4!: rs.Range<rs.u64>;
 	let _20!: rs.Range<rs.u64>;
-	const _5: [rs.Range<rs.u64> | undefined, rs.Range<rs.u64> | undefined] = [rs.peekablePeek(self.left as rs.Peekable<rs.Range<rs.u64>>), rs.peekablePeek(self.right as rs.Peekable<rs.Range<rs.u64>>)];
-	if (_5[0] === undefined) {
-		if (_5[1] === undefined) {
+	const _6: rs.Range<rs.u64> | undefined = rs.peekablePeek(self.left as rs.Peekable<rs.Range<rs.u64>>);
+	const _5: [rs.Range<rs.u64> | undefined, rs.Range<rs.u64> | undefined] = [_6, rs.peekablePeek(self.right as rs.Peekable<rs.Range<rs.u64>>)];
+	if (_6 === undefined) {
+		const scrutinee2 = _5[1];
+		if (scrutinee2 === undefined) {
 			return rs.DONE;
 		}
-		_4 = rs.optionUnwrap(rs.iterToOption((self.right as rs.Peekable<rs.Range<rs.u64>>).next()));
-	} else if (_5[1] === undefined) {
-		_4 = rs.optionUnwrap(rs.iterToOption((self.left as rs.Peekable<rs.Range<rs.u64>>).next()));
+		const _16: rs.Range<rs.u64> | undefined = rs.iterToOption((self.right as rs.Peekable<rs.Range<rs.u64>>).next());
+		_4 = rs.optionUnwrap(_16);
 	} else {
-		if (!(orderStart$rangemap_operations_RangeOrder_ops_Range_u64(_5[0], _5[1]) < 0)) {
-			_20 = rs.optionUnwrap(rs.iterToOption((self.right as rs.Peekable<rs.Range<rs.u64>>).next()));
+		const scrutinee = _5[1];
+		if (scrutinee === undefined) {
+			const _13: rs.Range<rs.u64> | undefined = rs.iterToOption((self.left as rs.Peekable<rs.Range<rs.u64>>).next());
+			_4 = rs.optionUnwrap(_13);
 		} else {
-			_20 = rs.optionUnwrap(rs.iterToOption((self.left as rs.Peekable<rs.Range<rs.u64>>).next()));
+			const _39: rs.Range<rs.u64> = _6;
+			const _40: rs.Range<rs.u64> = _5[1] as rs.Range<rs.u64>;
+			const _22: rs.Ordering = orderStart$rangemap_operations_RangeOrder_ops_Range_u64(_39, _40);
+			if (!(_22 < 0)) {
+				const _26: rs.Range<rs.u64> | undefined = rs.iterToOption((self.right as rs.Peekable<rs.Range<rs.u64>>).next());
+				_20 = rs.optionUnwrap(_26);
+			} else {
+				const _23: rs.Range<rs.u64> | undefined = rs.iterToOption((self.left as rs.Peekable<rs.Range<rs.u64>>).next());
+				_20 = rs.optionUnwrap(_23);
+			}
+			_4 = _20;
 		}
-		_4 = _20;
 	}
 	const range: rs.Range<rs.u64> = _4.clone();
 	const join: (a0: rs.Peekable<rs.Range<rs.u64>>) => boolean = (iter: rs.Peekable<rs.Range<rs.u64>>): boolean => {
 		const _33: rs.Range<rs.u64> | undefined = rs.peekablePeek(iter);
 		if (_33 !== undefined) {
-			if (merge$rangemap_operations_RangeMerge_ops_Range_u64(range, _33)) {
-				rs.optionUnwrap(rs.iterToOption(iter.next()));
+			const _10: rs.Range<rs.u64> = _33;
+			if (merge$rangemap_operations_RangeMerge_ops_Range_u64(range, _10)) {
+				const _82: rs.Range<rs.u64> | undefined = rs.iterToOption(iter.next());
+				rs.optionUnwrap(_82);
 				return true;
 			}
 		}
 		return false;
 	};
 	while (true) {
-		if (!join(self.left as rs.Peekable<rs.Range<rs.u64>>)) {
-			if (!join(self.right as rs.Peekable<rs.Range<rs.u64>>)) {
+		const part = self.left as rs.Peekable<rs.Range<rs.u64>>;
+		if (!join(part)) {
+			const part2 = self.right as rs.Peekable<rs.Range<rs.u64>>;
+			if (!join(part2)) {
 				return range;
 			}
 		}

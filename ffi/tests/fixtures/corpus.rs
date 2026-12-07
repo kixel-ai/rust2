@@ -161,9 +161,31 @@ struct Passed {
 
 /// A crate whose items take the root names of what the runtimes of the bindings declare,
 /// `bytes`'s own `Bytes` among them, and the lowercase macros of the C library's headers,
-/// binds in every language.
+/// binds in every language but Swift, which [`runtime_names_swift`] checks apart, so a host
+/// without Swift refuses that alone.
 #[test]
 fn runtime_names() {
+	let (package, out) = runtime_names_exported();
+	let built =
+		bind("runtime_names", out, package).unwrap_or_else(|(stage, output)| panic!("{stage}: {}", trimmed(&output)));
+	languages("runtime_names", out, package, &built)
+		.unwrap_or_else(|(stage, output)| panic!("{stage}: {}", trimmed(&output)));
+}
+
+/// [`runtime_names`]'s crate binds in Swift.
+#[test]
+fn runtime_names_swift() {
+	let (package, out) = runtime_names_exported();
+	swift("runtime_names", out, package).unwrap_or_else(|(stage, output)| panic!("{stage}: {}", trimmed(&output)));
+}
+
+/// [`runtime_names`]'s package and its export, made once per run for both its tests.
+fn runtime_names_exported() -> &'static (PathBuf, PathBuf) {
+	static EXPORTED: std::sync::OnceLock<(PathBuf, PathBuf)> = std::sync::OnceLock::new();
+	step::once(&EXPORTED, "runtime_names", runtime_names_export)
+}
+
+fn runtime_names_export() -> (PathBuf, PathBuf) {
 	let package = super::package(
 		"runtime_names",
 		&[(
@@ -226,10 +248,7 @@ pub struct Streams {
 		&package,
 		&out,
 	);
-	let built =
-		bind("runtime_names", &out, &package).unwrap_or_else(|(stage, output)| panic!("{stage}: {}", trimmed(&output)));
-	languages("runtime_names", &out, &package, &built)
-		.unwrap_or_else(|(stage, output)| panic!("{stage}: {}", trimmed(&output)));
+	(package, out)
 }
 
 /// Census and export every crate of the corpus, or of `CORPUS_SHARD`'s `i/n`, the `i`th of
@@ -324,6 +343,7 @@ fn one(krate: &Krate) -> Result<Passed, Failure> {
 	let lib = format!("corpus_{}", name.replace('-', "_"));
 	let built = bind(&lib, &out, &dir).map_err(|(stage, output)| fail(stage.to_string(), &output))?;
 	languages(&lib, &out, &dir, &built).map_err(|(stage, output)| fail(stage.to_string(), &output))?;
+	swift(&lib, &out, &dir).map_err(|(stage, output)| fail(stage.to_string(), &output))?;
 	Ok(Passed {
 		krate: name.clone(),
 		refused: 0,
@@ -427,9 +447,9 @@ fn bind(lib: &str, out: &Path, dir: &Path) -> Result<Built, (&'static str, Outpu
 
 /// Build each language's binding of the export at `out`: C and C++ programs including its
 /// headers, compiled but not linked, since a library may call what this host lacks; the Kotlin compiled; the Python imported;
-/// the Swift type-checked; the Go vetted; the Dart compiled to a kernel; and the C# compiled for
-/// .NET and as Unity compiles it. Each check that passed replays while what it reads is
-/// unchanged.
+/// the Go vetted; the Dart compiled to a kernel; and the C# compiled for
+/// .NET and as Unity compiles it, with [`swift`] apart. Each check that passed replays while
+/// what it reads is unchanged.
 fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'static str, Output)> {
 	let staticlib = built.lib.join(format!("lib{lib}.a"));
 	let shared = built.lib.join(super::shared(lib));
@@ -451,24 +471,8 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 		format!("import 'package:{lib}/{lib}.dart';\n\nvoid main() {{}}\n"),
 	);
 	let (mut kernel, written) = super::dart_kernel(lib, &dart, &out.join("dart/lib"), &shared, &main, &[]);
-	super::swift_libs();
 	let unity = manifest_dir().join("tests/unity.cs");
-	// Each check writes nothing a later one reads, so its pass replays while what it reads
-	// besides its program and arguments, its language's part of the export among them, is
-	// unchanged: an edit of one backend reruns its own check alone.
-	let checked = |stage: &'static str, name: &str, reads: &[&Path], cmd: &mut Command| {
-		let stamp = dir.join("checks").join(format!("{name}.stamp"));
-		let output = step::Step {
-			stamp: &stamp,
-			reads,
-			writes: &[],
-		}
-		.attempt(cmd);
-		match output.status.success() {
-			true => Ok(()),
-			false => Err((stage, output)),
-		}
-	};
+	let checked = |stage, name: &str, reads: &[&Path], cmd: &mut Command| check(dir, stage, name, reads, cmd);
 	checked(
 		"C",
 		"c",
@@ -500,7 +504,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 		"Kotlin",
 		"kotlin",
 		&[&out.join("kotlin")],
-		Command::new("kotlinc")
+		super::kotlin_tool("kotlinc")
 			.args(["-J-Xmx4g", "-Werror", "-cp"])
 			.arg(super::coroutines())
 			// The generated Kotlin, `{lib}.kt` and the `rust2.std` package beside it.
@@ -517,19 +521,6 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 			.arg(format!("import {lib}"))
 			.env("PYTHONPATH", &built.python),
 	)?;
-	checked(
-		"Swift",
-		"swift",
-		&[
-			&out.join("swift"),
-			&include,
-			&super::collections_dir(),
-			&super::std_swift_dir(),
-		],
-		super::swiftc(&out.join("swift"), 15)
-			.args(["-swift-version", "6", "-typecheck", "-module-name", "Corpus"])
-			.arg(out.join("swift").join(format!("{lib}.swift"))),
-	)?;
 	let go = out.join("go");
 	if go.join("go.mod").exists() {
 		checked(
@@ -538,7 +529,7 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 			&[&go, &include],
 			Command::new("go")
 				.args(["vet", "./..."])
-				.current_dir(&go)
+				.current_dir(super::real(&go))
 				.env("GOWORK", super::go_work(&go))
 				.env("CGO_ENABLED", "1")
 				.env("GOFLAGS", "-buildvcs=false")
@@ -579,6 +570,50 @@ fn languages(lib: &str, out: &Path, dir: &Path, built: &Built) -> Result<(), (&'
 		),
 	)?;
 	Ok(())
+}
+
+/// Type-check the Swift binding of the export at `out`, apart from [`languages`], since
+/// sh/dispatch.sh refuses Swift on a host without `swiftc`.
+fn swift(lib: &str, out: &Path, dir: &Path) -> Result<(), (&'static str, Output)> {
+	super::swift_libs();
+	check(
+		dir,
+		"Swift",
+		"swift",
+		&[
+			&out.join("swift"),
+			&out.join("include"),
+			&super::collections_dir(),
+			&super::std_swift_dir(),
+		],
+		super::swiftc(&out.join("swift"), 15)
+			.args(["-swift-version", "6", "-typecheck", "-module-name", "Corpus"])
+			.arg(out.join("swift").join(format!("{lib}.swift"))),
+	)
+}
+
+/// Run one language's check of a binding in `dir`. Each check writes nothing a later one
+/// reads, so its pass replays while what it reads besides its program and arguments, its
+/// language's part of the export among them, is unchanged: an edit of one backend reruns its
+/// own check alone.
+fn check(
+	dir: &Path,
+	stage: &'static str,
+	name: &str,
+	reads: &[&Path],
+	cmd: &mut Command,
+) -> Result<(), (&'static str, Output)> {
+	let stamp = dir.join("checks").join(format!("{name}.stamp"));
+	let output = step::Step {
+		stamp: &stamp,
+		reads,
+		writes: &[],
+	}
+	.attempt(cmd);
+	match output.status.success() {
+		true => Ok(()),
+		false => Err((stage, output)),
+	}
 }
 
 /// The run's report: what passed with its refusal count, what failed and where, and what

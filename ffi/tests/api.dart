@@ -1179,6 +1179,21 @@ Uint8List carry(Uint8List payload) => api.nextPacket(api.Packet(seq: 1, payload:
 @pragma('vm:never-inline')
 Uint8List subView(int id) => Uint8List.sublistView(api.tokenBytes(id, 65537), 65527);
 
+/// A path that is not UTF-8, which Unix has, crossing both ways as its bytes.
+void strayPaths() {
+  final stray = api.stray();
+  check(api.samePath(stray) == stray && stray.bytes.single == 0xff, 'a path that is not UTF-8');
+  check('$stray' == '\u{fffd}', "a path's display replaces what is not UTF-8");
+  throws<FormatException>(stray.toFilePath, 'a path that is not UTF-8 as a String');
+  api.PathBuf? lent;
+  api.visitStray((path) => lent = path);
+  check(lent == stray, 'a lent path that is not UTF-8');
+  final given = [0xff];
+  final made = api.PathBuf.fromBytes(given);
+  given[0] = 0;
+  check(made == stray && api.samePath(made) == stray, "a caller's bytes make a path, copied");
+}
+
 /// Values at the edges of what Rust takes and returns, and each value Rust's type lacks,
 /// which throws the language's own error rather than reaching Rust.
 void bounds() {
@@ -1228,23 +1243,17 @@ void bounds() {
   throws<RangeError>(() => api.RustDuration(api.U64(9223372036854), 775808000).toDuration(), 'past the longest Duration');
   check(api.RustDuration(api.U64(1)).compareTo(api.RustDuration(api.U64.max)) < 0, 'a Duration compares unsigned');
 
-  // A path is its bytes, which a String may not hold.
-  final stray = api.stray();
-  check(api.samePath(stray) == stray && stray.bytes.single == 0xff, 'a path that is not UTF-8');
-  check('$stray' == '\u{fffd}', "a path's display replaces what is not UTF-8");
-  throws<FormatException>(stray.toFilePath, 'a path that is not UTF-8 as a String');
-  api.PathBuf? lent;
-  api.visitStray((path) => lent = path);
-  check(lent == stray, 'a lent path that is not UTF-8');
+  // A path is its bytes, which a String may not hold, and on Unix need not be UTF-8: Windows,
+  // whose paths are WTF-8, lacks `stray`.
+  if (Platform.isWindows) {
+    throws<UnsupportedError>(api.stray, 'a path that is not UTF-8 on Windows');
+  } else {
+    strayPaths();
+  }
   check(api.PathBuf('a/é').toFilePath() == 'a/é', 'a UTF-8 path as a String');
-  final given = [0xff];
-  final made = api.PathBuf.fromBytes(given);
-  given[0] = 0;
-  check(made == stray && api.samePath(made) == stray, "a caller's bytes make a path, copied");
   throws<ArgumentError>(() => api.PathBuf.fromBytes([0x100]), '256 is no path byte');
   throws<ArgumentError>(() => api.PathBuf.fromBytes([-1]), '-1 is no path byte');
 
-  // An address is its family's, checked out of an InternetAddress.
   final loopback = InternetAddress('::1');
   check(api.IpAddr.from(loopback).toInternetAddress() == loopback, 'an IPv6 address both ways');
   check(api.IpAddr.from(InternetAddress('10.0.0.1')) is api.Ipv4Addr, 'an IPv4 address');
@@ -1420,6 +1429,39 @@ Future<void> broken(String which) async {
   }
 }
 
+/// What each function taking a future of a concrete output makes of a Dart future of that
+/// output: each line `fixtures/api/examples/outputs.rs` prints natively.
+Future<void> outputs() async {
+  print('widened ${await api.widened(Future<int>.value(21))}');
+  print('quoted ${await api.quoted(Future<String>.value('moved'))}');
+  final home = api.Label(name: 'home', at: api.Point(x: 1, y: -2), ttl: api.RustDuration(api.U64(1), 500000000));
+  print('located ${await api.located(Future<api.Label>.value(home))}');
+  print('located ${await api.located(Future<api.Label>.value(api.Label(name: '', at: null, ttl: null)))}');
+  print('adopted ${await api.adopted(Future<api.Counter>.value(api.Counter('kept', api.U64(41))))}');
+  print('placed ${await api.placed(Future<api.Point>.value(api.Point(x: 3, y: 4)))}');
+  print('placed ${await api.placed(Future<api.Point>.error(api.ErrorUnderflow(by: api.U64(5))))}');
+  // Each made as it is passed: a failed future with no listener yet reports its error.
+  for (final outcome in [Future<void>.value, () => Future<void>.error(api.ErrorOverflow())]) {
+    try {
+      print('verified ok ${await api.verified(outcome())}');
+    } on api.Error catch (e) {
+      print('verified error $e');
+    }
+  }
+  print('framed ${await api.framed(Future<Uint8List>.value(bytes([1, 2, 3])))}');
+  print('chunked ${await api.chunked(Future<Uint8List>.value(bytes([255, 0])))}');
+  print('spanned ${await api.spanned(Future<api.RangeU32>.value(const api.RangeU32(3, 7)))}');
+  print('gauged ${await api.gauged(Future<api.NeedleF32>.value(const api.NeedleF32(level: 3.25)))}');
+  // Cancelled in the turn its value completes, before Dart hears Rust freed it: Rust never
+  // reads the value, so the counter stays Dart's.
+  final kept = api.Counter('kept', api.U64(41));
+  final dropped = api.adopted(Future<api.Counter>.value(kept));
+  dropped.cancel();
+  await cancelled(dropped, 'a value future cancelled in its turn completes with Cancelled');
+  check(kept.get() == 41, "a value future Rust freed first leaves Dart's value its own");
+  kept.close();
+}
+
 /// What `within` and the others generic over their input future's output make of Dart
 /// futures: each line `fixtures/api/examples/payloads.rs` prints natively, but its drops,
 /// which a Dart future cannot observe. Dart completes a future on its own event loop, not on
@@ -1488,6 +1530,8 @@ Future<void> main(List<String> args) async {
       await futures();
     case ['payloads']:
       await payloads();
+    case ['outputs']:
+      await outputs();
     case ['owned']:
       await owned();
     case ['closed']:

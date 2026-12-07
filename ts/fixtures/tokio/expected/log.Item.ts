@@ -4,7 +4,8 @@ import * as rs from "./rs.ts";
 import { note } from "./log.ts";
 
 export function fmt$fmt_Debug(self: Item, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Item", [(f: rs.Formatter) => rs.u8Debug(self._0, f)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self._0, f);
+	return rs.fmtDebugFields(f, "Item", [_4]);
 }
 
 /** A value sent through a channel, which logs as it drops. */
@@ -22,12 +23,16 @@ export class Item {
 
 export function drop$ops_Drop(self: Item): void {
 	const arg = self._0;
-	note(rs.fmtFormat(["drop ", (f: rs.Formatter) => rs.u8Display(arg, f)]));
+	const args3 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
+	const _4: rs.String = rs.fmtFormat(["drop ", args3[0]]);
+	const _3: rs.String = _4;
+	note(_3);
 }
 
 export function fmt$fmt_Display(self: Item, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const arg = self._0;
-	return rs.fmtWriteFmt(f, ["#", (f: rs.Formatter) => rs.u8Display(arg, f)]);
+	const args3 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
+	return rs.fmtWriteFmt(f, ["#", args3[0]]);
 }
 
 //# sourceMappingURL=log.Item.ts.map

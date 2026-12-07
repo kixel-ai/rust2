@@ -9,7 +9,10 @@ export interface Placed {
 }
 
 export function fmt$fmt_Display(self: Placed, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	if (placed$mut_fmt_Formatter(f, self._0).ok) {
+	const _5: rs.u8 = self._0;
+	const _4: rs.Result<undefined, rs.FmtError> = placed$mut_fmt_Formatter(f, _5);
+	const _3: rs.Result<undefined, rs.FmtError> = _4;
+	if (_3.ok) {
 		return literals$mut_fmt_Formatter(f, 233);
 	}
 	return rs.Err(new rs.FmtError());

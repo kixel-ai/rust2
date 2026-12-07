@@ -1,5 +1,5 @@
 //! `hashbrown`'s tables, which translation maps to the runtime's map as it maps std's, and
-//! `hashlink`'s, which translate from their source over a `HashTable`. A hash table's
+//! `hashlink`'s linked collections, which the runtime also maps. A hash table's
 //! iteration order is unspecified, so only what does not depend on it is written, but a
 //! linked map's order is its own, and written as it is, read from either end.
 
@@ -429,6 +429,10 @@ pub fn linked(data: &[u8], out: &mut Vec<u8>) {
 		put(out, m.len());
 		out.push(u8::from(m.capacity() >= m.len()));
 	}
+	for (key, value) in &m {
+		put(out, usize::from(*key));
+		put(out, *value as usize);
+	}
 	while let Some((k, v)) = m.pop_front() {
 		put(out, usize::from(k));
 		put(out, v as usize);
@@ -437,6 +441,72 @@ pub fn linked(data: &[u8], out: &mut Vec<u8>) {
 		out.extend_from_slice(k.as_bytes());
 		put(out, v as usize);
 	}
+	out.push(u8::from(m.is_empty()));
+	let n = data.first().copied().unwrap_or(1);
+	let shared = Arc::new(n);
+	let captured = shared.clone();
+	let mut edit = move |_: &String, value: &mut [u8; 2]| {
+		value[0] ^= *captured;
+		true
+	};
+	let mut arrays = LinkedHashMap::new();
+	arrays.insert("key".to_owned(), [n, n ^ 1]);
+	arrays.retain(&mut edit);
+	out.push(Arc::strong_count(&shared) as u8);
+	if let Some((_, value)) = arrays.front() {
+		out.push(value[0]);
+	}
+	for (_, value) in &mut arrays {
+		value[0] ^= n;
+	}
+	for (_, value) in &arrays {
+		out.push(value[0]);
+	}
+	if let Some(value) = arrays.to_back("key") {
+		value[1] ^= n;
+	}
+	if let Some(value) = arrays.remove("key") {
+		out.extend(value);
+	}
+	arrays.insert("old".to_owned(), [n, n ^ 1]);
+	reset_linked(&mut arrays);
+	out.push(u8::from(arrays.front().is_none() && arrays.back().is_none()));
+	arrays.insert("new".to_owned(), [n, n ^ 2]);
+	out.push(u8::from(arrays.contains_key("new")));
+	for (offset, (_, value)) in (1..=2u8).zip(&arrays) {
+		out.push(offset ^ value[1]);
+	}
+	let mut cache = LruCache::new_unbounded();
+	out.push(u8::from(cache.capacity() == usize::MAX && cache.is_empty()));
+	cache.set_capacity(2);
+	cache.insert(1u8, n);
+	cache.insert(2u8, n ^ 1);
+	cache.insert(3u8, n ^ 2);
+	for (key, value) in &mut cache {
+		*value ^= *key;
+	}
+	for (key, value) in cache.iter_mut() {
+		*value ^= *key / 2;
+	}
+	out.push(u8::from(cache.contains_key(&2)));
+	if n & 1 == 0 {
+		out.extend(cache.get(&2).copied());
+	} else if let Some(value) = cache.get_mut(&2) {
+		*value ^= n;
+	}
+	put(out, cache.len());
+	put(out, cache.capacity());
+	if let Some((key, value)) = cache.remove_lru() {
+		out.extend([key, value]);
+	}
+	let mut optional = LruCache::new(2);
+	optional.insert(1u8, None::<u8>);
+	out.push(u8::from(matches!(optional.get(&1), Some(None))));
+	out.push(u8::from(optional.get(&2).is_none()));
+}
+
+fn reset_linked(map: &mut LinkedHashMap<String, [u8; 2]>) {
+	*map = LinkedHashMap::new();
 }
 
 /// `it` read by each byte of `steps` from the front or the back, by `next`, `next_back`,

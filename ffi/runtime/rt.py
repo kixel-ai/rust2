@@ -47,7 +47,14 @@ class _Wakeup:
 			loop.add_reader(fd, self.dispatch, True)
 		except _NotImplementedError:
 			# A proactor loop, Windows' default, reads only through its own calls.
-			sock = _socket.fromfd(fd, _socket.AF_INET if _sys.platform == "win32" else _socket.AF_UNIX, _socket.SOCK_STREAM)
+			# Mypy narrows on an if statement using the unaliased sys.platform.
+			import sys
+
+			if sys.platform == "win32":
+				family = _socket.AF_INET
+			else:
+				family = _socket.AF_UNIX
+			sock = _socket.fromfd(fd, family, _socket.SOCK_STREAM)
 			sock.setblocking(False)
 			self.pump = loop.create_task(self._pump(loop, sock))
 

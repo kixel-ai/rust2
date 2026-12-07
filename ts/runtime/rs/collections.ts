@@ -1295,6 +1295,271 @@ export function hashIsDisjoint<K>(a: HashSet<K>, b: HashSet<K>): boolean {
 	return true;
 }
 
+/** A hashlink entry doubles as the place of its value. */
+interface LinkedEntry<K, V> extends Place<V> {
+	readonly key: K;
+	prev: LinkedEntry<K, V> | undefined;
+	next: LinkedEntry<K, V> | undefined;
+}
+
+/** hashlink's linked map, indexed by key and threaded in iteration order. */
+export interface LinkedHashMap<K, V> {
+	readonly index: HashMap<K, LinkedEntry<K, V>>;
+	front?: LinkedEntry<K, V>;
+	back?: LinkedEntry<K, V>;
+	limit?: number;
+}
+
+/** A linked map whose values are unit. */
+export type LinkedHashSet<K> = LinkedHashMap<K, undefined>;
+
+/** A linked map that evicts from its front at its capacity limit. */
+export type LruCache<K, V> = LinkedHashMap<K, V>;
+
+/** An empty linked map, with the capacity limit of an LRU cache if given. */
+export function linkedHashNew<K, V>(hash?: Hashing<NoInfer<K>>, state?: unknown, limit?: number): LinkedHashMap<K, V> {
+	return { index: hashNew(hash, state), front: undefined, back: undefined, limit };
+}
+
+function linkedDetach<K, V>(m: LinkedHashMap<K, V>, node: LinkedEntry<K, V>): void {
+	if (node.prev === undefined) m.front = node.next;
+	else node.prev.next = node.next;
+	if (node.next === undefined) m.back = node.prev;
+	else node.next.prev = node.prev;
+	node.prev = node.next = undefined;
+}
+
+function linkedAttach<K, V>(m: LinkedHashMap<K, V>, node: LinkedEntry<K, V>, front: boolean): void {
+	if (front) {
+		node.next = m.front;
+		if (m.front === undefined) m.back = node;
+		else m.front.prev = node;
+		m.front = node;
+	} else {
+		node.prev = m.back;
+		if (m.back === undefined) m.front = node;
+		else m.back.next = node;
+		m.back = node;
+	}
+}
+
+function linkedUpsert<K, V, F>(m: LinkedHashMap<K, V>, key: K, value: V, front: boolean, k: ((key: K) => void) | undefined, vacant: F): V | F {
+	const e = locate(m.index, key);
+	if (!e.o) {
+		const node = { key, v: value, prev: undefined, next: undefined };
+		fill(e, node);
+		linkedAttach(m, node, front);
+		return vacant;
+	}
+	const node = entryGet(e);
+	linkedDetach(m, node);
+	linkedAttach(m, node, front);
+	const old = node.v;
+	node.v = value;
+	k?.(key);
+	return old;
+}
+
+/** Insert at an end, moving an occupied entry and keeping its original key. */
+export function linkedHashInsert<K, V>(m: LinkedHashMap<K, V>, key: K, value: V, front: boolean, k?: (key: K) => void, v?: (value: V) => void): V | undefined;
+export function linkedHashInsert<K, V>(m: LinkedHashMap<K, V>, key: K, value: V, front: boolean, k: ((key: K) => void) | undefined, v: ((value: V) => void) | undefined, none: None): V | None;
+export function linkedHashInsert<K, V>(m: LinkedHashMap<K, V>, key: K, value: V, front: boolean, k?: (key: K) => void, v?: (value: V) => void, none?: None): V | None | undefined {
+	const old = linkedUpsert(m, key, value, front, k, none);
+	if (m.limit !== undefined && hashLen(m.index) > m.limit) {
+		const evicted = linkedHashPop(m, false);
+		if (evicted !== undefined) dropPair(...evicted, k, v);
+	}
+	return old;
+}
+
+/** Insert into a linked set, reporting whether the key was absent. */
+export function linkedHashSetInsert<K>(m: LinkedHashSet<K>, key: K, k?: (key: K) => void): boolean {
+	return linkedUpsert(m, key, undefined, false, k, true) === true;
+}
+
+function linkedTake<K, V>(m: LinkedHashMap<K, V>, key: K): LinkedEntry<K, V> | undefined {
+	const entry = hashRemoveEntry(m.index, key);
+	if (entry === undefined) return undefined;
+	linkedDetach(m, entry[1]);
+	return entry[1];
+}
+
+/** Remove an entry, dropping the stored key before returning its value. */
+export function linkedHashRemove<K, V>(m: LinkedHashMap<K, V>, key: K, k?: (key: K) => void): V | undefined;
+export function linkedHashRemove<K, V>(m: LinkedHashMap<K, V>, key: K, k: ((key: K) => void) | undefined, none: None): V | None;
+export function linkedHashRemove<K, V>(m: LinkedHashMap<K, V>, key: K, k?: (key: K) => void, none?: None): V | None | undefined {
+	const node = linkedTake(m, key);
+	if (node === undefined) return none;
+	k?.(node.key);
+	return node.v;
+}
+
+/** Remove from a linked set, dropping the stored key. */
+export function linkedHashSetRemove<K>(m: LinkedHashSet<K>, key: K, k?: (key: K) => void): boolean {
+	const node = linkedTake(m, key);
+	if (node === undefined) return false;
+	k?.(node.key);
+	return true;
+}
+
+/** Move the entry to the back and lend the place of its value. */
+export function linkedHashToBack<K, V>(m: LinkedHashMap<K, V>, key: K): Place<V> | undefined {
+	const node = hashGet(m.index, key);
+	if (node === undefined) return undefined;
+	linkedDetach(m, node);
+	linkedAttach(m, node, false);
+	return node;
+}
+
+/** Move the entry to the back and lend its in-place value, returning `none` on a miss. */
+export function linkedHashToBackValue<K, V>(m: LinkedHashMap<K, V>, key: K): V | undefined;
+export function linkedHashToBackValue<K, V>(m: LinkedHashMap<K, V>, key: K, none: None): V | None;
+export function linkedHashToBackValue<K, V>(m: LinkedHashMap<K, V>, key: K, none?: None): V | None | undefined {
+	const node = linkedHashToBack(m, key);
+	return node === undefined ? none : node.v;
+}
+
+/** Lend the entry at the requested end. */
+export function linkedHashEnd<K, V>(m: LinkedHashMap<K, V>, back: boolean): [K, V] | undefined {
+	const node = back ? m.back : m.front;
+	return node === undefined ? undefined : [node.key, node.v];
+}
+
+/** Remove and return the entry at the requested end. */
+export function linkedHashPop<K, V>(m: LinkedHashMap<K, V>, back: boolean): [K, V] | undefined {
+	const node = back ? m.back : m.front;
+	if (node === undefined) return undefined;
+	linkedTake(m, node.key);
+	return [node.key, node.v];
+}
+
+/** Change the cache's limit, evicting its oldest entries first. */
+export function linkedHashSetCapacity<K, V>(m: LruCache<K, V>, limit: number, k?: (key: K) => void, v?: (value: V) => void): void {
+	while (hashLen(m.index) > limit) {
+		const evicted = linkedHashPop(m, false);
+		if (evicted !== undefined) dropPair(...evicted, k, v);
+	}
+	m.limit = limit;
+}
+
+/** Filter in table order, then drop the removed entries from the last removed to the first. */
+export function linkedHashRetain<K, V, P extends boolean>(
+	m: LinkedHashMap<K, V>, f: (key: K, value: P extends true ? Place<V> : V) => boolean, place: P,
+	k: ((key: K) => void) | undefined, v: ((value: V) => void) | undefined, owns: boolean,
+): void {
+	const removed: LinkedEntry<K, V>[] = [];
+	hashRetain(m.index, (key, node) => {
+		if (f(key, (place ? node : node.v) as P extends true ? Place<V> : V)) return true;
+		linkedDetach(m, node);
+		removed.push(node);
+		return false;
+	});
+	for (let i = removed.length - 1; i >= 0; i--) dropPair(removed[i].key, removed[i].v, k, v);
+	if (owns) dispose(f);
+}
+
+class LinkedHashIter<K, V, T> extends Iter<T> implements Disposable {
+	private front: LinkedEntry<K, V> | undefined;
+	private back: LinkedEntry<K, V> | undefined;
+	private left: number;
+	private readonly lend: (node: LinkedEntry<K, V>) => T;
+	private readonly release: ((node: LinkedEntry<K, V>) => void) | undefined;
+
+	constructor(
+		front: LinkedEntry<K, V> | undefined, back: LinkedEntry<K, V> | undefined, left: number,
+		lend: (node: LinkedEntry<K, V>) => T, release?: (node: LinkedEntry<K, V>) => void,
+	) {
+		super();
+		this.front = front;
+		this.back = back;
+		this.left = left;
+		this.lend = lend;
+		this.release = release;
+	}
+
+	next(): T | Done {
+		const node = this.front;
+		if (this.left === 0 || node === undefined) return DONE;
+		this.front = node.next;
+		this.left--;
+		if (this.left === 0) this.front = this.back = undefined;
+		else if (this.release !== undefined && this.front !== undefined) this.front.prev = undefined;
+		return this.lend(node);
+	}
+
+	override nextBack(): T | Done {
+		const node = this.takeBack();
+		return node === undefined ? DONE : this.lend(node);
+	}
+
+	private takeBack(): LinkedEntry<K, V> | undefined {
+		const node = this.back;
+		if (this.left === 0 || node === undefined) return undefined;
+		this.back = node.prev;
+		this.left--;
+		if (this.left === 0) this.front = this.back = undefined;
+		else if (this.release !== undefined && this.back !== undefined) this.back.next = undefined;
+		return node;
+	}
+
+	override len(): number {
+		return this.left;
+	}
+
+	override sizeHint(): SizeHint {
+		return exactHint(this.left);
+	}
+
+	override clone(): Iter<T> {
+		return new LinkedHashIter(this.front, this.back, this.left, this.lend);
+	}
+
+	[Symbol.dispose](): void {
+		const release = this.release;
+		if (release === undefined) return;
+		for (let node = this.takeBack(); node !== undefined; node = this.takeBack()) release(node);
+	}
+}
+
+type LinkedItem<K, V> = { entries: [K, V]; places: [K, Place<V>]; keys: K; values: V; valuePlaces: Place<V> };
+
+/** Iterate in linked order from either end. The mutable variants lend value places. */
+export function linkedHashIter<K, V, P extends keyof LinkedItem<K, V>>(m: LinkedHashMap<K, V>, pick: P): Iter<LinkedItem<K, V>[P]> {
+	type Entry = LinkedEntry<K, V>;
+	const lend: { [Q in keyof LinkedItem<K, V>]: (node: Entry) => LinkedItem<K, V>[Q] } = {
+		entries: (node: Entry): [K, V] => [node.key, node.v],
+		places: (node: Entry): [K, Place<V>] => [node.key, node],
+		keys: (node: Entry) => node.key,
+		values: (node: Entry) => node.v,
+		valuePlaces: (node: Entry): Place<V> => node,
+	};
+	return new LinkedHashIter<K, V, LinkedItem<K, V>[P]>(m.front, m.back, hashLen(m.index), lend[pick]);
+}
+
+/** Take all entries out of a map and own them in iteration order. */
+export function linkedHashDrain<K, V>(m: LinkedHashMap<K, V>, k?: (key: K) => void, v?: (value: V) => void): Iter<[K, V]> {
+	const it = new LinkedHashIter<K, V, [K, V]>(
+		m.front, m.back, hashLen(m.index), (node) => [node.key, node.v],
+		(node) => dropPair(node.key, node.v, k, v),
+	);
+	m.front = m.back = undefined;
+	hashClear(m.index);
+	return it;
+}
+
+/** Convert into an owning iterator, dropping the map's hash builder immediately. */
+export function linkedHashIntoIter<K, V>(m: LinkedHashMap<K, V>, k?: (key: K) => void, v?: (value: V) => void, state?: (state: never) => void): Iter<[K, V]> {
+	const it = linkedHashDrain(m, k, v);
+	state?.(m.index.s as never);
+	return it;
+}
+
+/** Drop remaining entries from back to front, then the hash builder. */
+export function linkedHashDrop<K, V>(m: LinkedHashMap<K, V>, k?: (key: K) => void, v?: (value: V) => void, state?: (state: never) => void): void {
+	dispose(linkedHashDrain(m, k, v));
+	state?.(m.index.s as never);
+}
+
 // HashTable
 
 /**

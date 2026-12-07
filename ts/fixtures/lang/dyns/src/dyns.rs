@@ -13,9 +13,8 @@
 //! A struct whose last field is a trait object, a `RefCell`, a `Mutex`, an `RwLock`, a
 //! `Cell`, an `UnsafeCell`, or the crate's own, shares its fields, borrows, and lock with the
 //! value it was made from, a future there polled in place and dropped once. A
-//! `ManuallyDrop` of one drops only by its own `drop`, and a raw pointer unsized to one, or
-//! to a struct of one, reads and writes what it points at, drops it as the box made of it,
-//! or stays null. An object of a generic trait, or of one with an associated type, calls
+//! `ManuallyDrop` of one drops only by its own `drop`. A null pointer stays null when
+//! unsized to a trait object. An object of a generic trait, or of one with an associated type, calls
 //! the impl at its arguments, through a supertrait at others too, held in a generic struct
 //! too, and drops what its methods give out where Rust drops it.
 
@@ -1586,12 +1585,10 @@ fn poll_tail(f: &Mutex<dyn Future<Output = u8> + Unpin>, max: u8) -> (u8, Option
 	(max, None)
 }
 
-/// Through a raw pointer to a trait object, as `&mut` to it would.
-unsafe fn grow_raw(p: *mut dyn Shape, by: u8) -> u32 {
-	unsafe {
-		(*p).grow(by);
-		(*p).area()
-	}
+/// Grow a shape through a mutable trait object and read its new area.
+fn grow_shape(shape: &mut dyn Shape, by: u8) -> u32 {
+	shape.grow(by);
+	shape.area()
 }
 
 pub fn rests(data: &[u8], out: &mut Vec<u8>) {
@@ -1601,8 +1598,7 @@ pub fn rests(data: &[u8], out: &mut Vec<u8>) {
 	let (a, b, c) = (*a, *b, *c);
 	let log = Rc::new(RefCell::new(Vec::new()));
 
-	// A `Cell`, changed in place through `get_mut` and read through `as_ptr`, of each kind
-	// of value, and shared, dropping its value with the last `Rc`.
+	// Cells of each kind of value, changed through `get_mut` and dropped with the last `Rc`.
 	let mut n = Cell::new(u32::from(a));
 	let mut sq = Cell::new(Square { side: u16::from(b) });
 	let mut tri = Cell::new(Tri::Tall(c));
@@ -1612,32 +1608,29 @@ pub fn rests(data: &[u8], out: &mut Vec<u8>) {
 			cell.get_mut().grow(c.wrapping_add(i as u8));
 		}
 	}
-	let shared: &Cell<dyn Shape> = &tri;
-	let area = unsafe { (*shared.as_ptr()).area() };
+	let shared: &mut Cell<dyn Shape> = &mut tri;
+	let area = shared.get_mut().area();
 	put(
 		out,
 		&format!("{} {} {:?} {area} ", n.get(), sq.get_mut().side, tri.get()),
 	);
-	let noisy = Rc::new(Cell::new(Noisy(a, log.clone())));
+	let mut noisy = Rc::new(Cell::new(Noisy(a, log.clone())));
+	let area = grow_shape(Rc::get_mut(&mut noisy).unwrap().get_mut(), b);
 	let cell: Rc<Cell<dyn Shape>> = noisy.clone();
-	let area = unsafe { grow_raw(cell.as_ptr(), b) };
 	drop(noisy);
 	put(out, &format!("{area} {:?} ", log.borrow()));
 	drop(cell);
 	put(out, &format!("{:?} ", log.borrow()));
 	log.borrow_mut().clear();
 
-	// An `UnsafeCell`, written through `get` in the value's own cell, and boxed.
-	let u = Rc::new(UnsafeCell::new(Tri::Flat));
-	let shape: Rc<UnsafeCell<dyn Shape>> = u.clone();
-	unsafe { (*shape.get()).grow(a) };
-	let area = unsafe { grow_raw(shape.get(), b) };
+	// Unsizing a borrowed or boxed `UnsafeCell` keeps access to its original value.
+	let mut u = UnsafeCell::new(Tri::Flat);
+	let shape: &mut UnsafeCell<dyn Shape> = &mut u;
+	shape.get_mut().grow(a);
+	let area = grow_shape(shape.get_mut(), b);
 	let mut boxed: Box<UnsafeCell<dyn Shape>> = Box::new(UnsafeCell::new(Noisy(c, log.clone())));
 	boxed.get_mut().grow(a);
-	put(
-		out,
-		&format!("{area} {:?} {} ", unsafe { *u.get() }, unsafe { (*boxed.get()).area() }),
-	);
+	put(out, &format!("{area} {:?} {} ", u.get_mut(), boxed.get_mut().area()));
 	drop(boxed);
 	put(out, &format!("{:?} ", log.borrow()));
 	log.borrow_mut().clear();
@@ -1699,7 +1692,7 @@ pub fn rests(data: &[u8], out: &mut Vec<u8>) {
 	put(out, &format!("{:?} ", log.borrow()));
 	log.borrow_mut().clear();
 
-	// A raw pointer unsized to a trait object, and to a struct of one, writing the original.
+	// Mutable references unsized to a trait object and to a struct of one.
 	let mut side = Square { side: u16::from(a) };
 	let mut num = u32::from(b);
 	let mut t = Tail {
@@ -1707,14 +1700,11 @@ pub fn rests(data: &[u8], out: &mut Vec<u8>) {
 		head: Noisy(c, log.clone()),
 		value: Tri::Tall(a),
 	};
-	let (p, q): (*mut dyn Shape, *mut dyn Shape) = (&raw mut side, &raw mut num);
-	let r: *const dyn Shape = &raw const side;
-	let tail: *mut Tail<dyn Shape> = &raw mut t;
-	let areas = unsafe { (grow_raw(p, c), grow_raw(q, a), (*r).area()) };
-	let area = unsafe {
-		(*tail).count = (*tail).count.wrapping_add(a);
-		grow_raw(&raw mut (*tail).value, b)
-	};
+	let (p, q): (&mut dyn Shape, &mut dyn Shape) = (&mut side, &mut num);
+	let areas = (grow_shape(p, c), grow_shape(q, a), side.area());
+	let tail: &mut Tail<dyn Shape> = &mut t;
+	tail.count = tail.count.wrapping_add(a);
+	let area = grow_shape(&mut tail.value, b);
 	put(
 		out,
 		&format!("{areas:?} {area} {} {num} {} {:?} ", side.side, t.count, t.value),
@@ -1724,38 +1714,30 @@ pub fn rests(data: &[u8], out: &mut Vec<u8>) {
 	// To a cell of one, read and written in place.
 	let mut sq = Cell::new(Square { side: u16::from(c) });
 	let mut tri = RefCell::new(Tri::Tall(a));
-	let p: *mut Cell<dyn Shape> = &raw mut sq;
-	let q: *mut RefCell<dyn Shape> = &raw mut tri;
-	let areas = unsafe {
-		(*p).get_mut().grow(b);
-		(*q).borrow_mut().grow(c);
-		((*p).get_mut().area(), (*q).borrow().area())
-	};
+	let p: &mut Cell<dyn Shape> = &mut sq;
+	let q: &mut RefCell<dyn Shape> = &mut tri;
+	p.get_mut().grow(b);
+	q.borrow_mut().grow(c);
+	let areas = (p.get_mut().area(), q.borrow().area());
 	put(out, &format!("{areas:?} {} {:?} ", sq.get_mut().side, tri.borrow()));
-	// Owned again by `Box::from_raw`, which drops what it points at once.
-	let (ticks, noisy, tail) = (
-		Box::into_raw(Box::new(Ticks {
-			left: b % 3,
-			polls: 0,
-			log: log.clone(),
-		})),
-		Box::into_raw(Box::new(Noisy(a, log.clone()))),
-		Box::into_raw(Box::new(Tail {
-			count: b,
-			head: Noisy(b, log.clone()),
-			value: Noisy(c, log.clone()),
-		})),
-	);
-	let (ticks, noisy, tail): (*mut dyn Future<Output = u8>, *mut dyn Shape, *mut Tail<dyn Shape>) =
-		(ticks, noisy, tail);
+	// Each box drops its value once after the coercion.
+	let mut ticks: Pin<Box<dyn Future<Output = u8>>> = Box::pin(Ticks {
+		left: b % 3,
+		polls: 0,
+		log: log.clone(),
+	});
+	let mut noisy: Box<dyn Shape> = Box::new(Noisy(a, log.clone()));
+	let tail: Box<Tail<dyn Shape>> = Box::new(Tail {
+		count: b,
+		head: Noisy(b, log.clone()),
+		value: Noisy(c, log.clone()),
+	});
 	let mut cx = Context::from_waker(Waker::noop());
-	let polled = unsafe { Pin::new_unchecked(&mut *ticks) }.poll(&mut cx).is_ready();
-	unsafe {
-		(*noisy).grow(c);
-		drop(Box::from_raw(ticks));
-		drop(Box::from_raw(noisy));
-		drop(Box::from_raw(tail));
-	}
+	let polled = ticks.as_mut().poll(&mut cx).is_ready();
+	noisy.grow(c);
+	drop(ticks);
+	drop(noisy);
+	drop(tail);
 	put(out, &format!("{polled} {:?} ", log.borrow()));
 	log.borrow_mut().clear();
 	// An iterator of the crate's own in a cell and in a lock, read through each and
@@ -1769,21 +1751,15 @@ pub fn rests(data: &[u8], out: &mut Vec<u8>) {
 	dropped(out);
 	drop(locked);
 	dropped(out);
-	// To a cell not there yet, read only once it is.
+	// Borrow the cell returned by `write` after initialization.
 	let mut slot = std::mem::MaybeUninit::<Cell<u32>>::uninit();
-	let thin = slot.as_mut_ptr();
-	let wide: *mut Cell<dyn Shape> = thin;
-	let null = wide.is_null();
-	let area = unsafe {
-		thin.write(Cell::new(u32::from(a)));
-		(*wide).get_mut().grow(b);
-		(*wide).get_mut().area()
-	};
-	put(out, &format!("{null} {area} {} ", unsafe { slot.assume_init() }.get()));
-	// Of std's traits: a `Debug` written, and a null pointer, which stays null.
-	let shown: *const dyn Debug = &raw const side;
+	let wide: &mut Cell<dyn Shape> = slot.write(Cell::new(u32::from(a)));
+	let area = grow_shape(wide.get_mut(), b);
+	// SAFETY: the slot was initialized by `write` above.
+	put(out, &format!("{area} {} ", unsafe { slot.assume_init() }.get()));
+	let shown: &dyn Debug = &side;
 	let null: *const dyn Shape = std::ptr::null::<Square>();
-	put(out, &format!("{:?} {}", unsafe { &*shown }, null.is_null()));
+	put(out, &format!("{shown:?} {}", null.is_null()));
 }
 
 /// A generic trait.

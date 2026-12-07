@@ -10,7 +10,8 @@ export interface Build {
 }
 
 export function buildHasher$hash_BuildHasher(self: Build): Full.Full {
-	record(self._0, 98, rs.byteSliceFrom(Uint8Array.of()));
+	const _5: rs.RefCell<rs.ByteVec> = self._0;
+	record(_5, 98, rs.byteSliceFrom(Uint8Array.of()));
 	return new Full.Full(self._0);
 }
 

@@ -10,7 +10,9 @@ export interface Held {
 
 export function skipOne(self: Held): rs.u8 {
 	self.it.next();
-	return option_unwrapOr$1fr498u(rs.iterToOption(self.it.next()), 187);
+	const _5: rs.u8 | undefined = rs.iterToOption(self.it.next());
+	const _4: rs.u8 | undefined = _5;
+	return option_unwrapOr$1fr498u(_4, 187);
 }
 
 //# sourceMappingURL=iters.Held.ts.map

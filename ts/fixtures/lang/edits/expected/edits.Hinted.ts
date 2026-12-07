@@ -17,17 +17,22 @@ export interface Hinted {
 export function next$iter_Iterator(self: Hinted): Tracked.Tracked | rs.Done {
 	const _2: boolean = self.i < self.n;
 	const _7: rs.RefCell<rs.ByteVec> = self.log;
-	return rs.iterFromOption(then$0p4vbxd(_2, (): Tracked.Tracked => {
+	const _5: () => Tracked.Tracked = (): Tracked.Tracked => {
 		self.i = rs.u8Add(self.i, 1);
 		return new Tracked.Tracked(rs.u8Add(208, self.i), 0, _7);
-	}));
+	};
+	return rs.iterFromOption(then$0p4vbxd(_2, _5));
 }
 
 export function sizeHint$iter_Iterator(self: Hinted): [rs.usize, rs.usize | undefined] {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log);
+	const _16: rs.RefCell<rs.ByteVec> = self.log;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_16);
 	rs.byteVecPush(_5.value, 213);
 	rs.refMutRelease(_5);
-	return [rs.min(rs.u8Rem(self.i, 2), rs.u8Sub(self.n, self.i)) as rs.usize, undefined] as [rs.usize, rs.usize | undefined];
+	const _8: rs.u8 = rs.u8Rem(self.i, 2);
+	const _11: rs.u8 = rs.u8Sub(self.n, self.i);
+	const _7: rs.u8 = rs.min(_8, _11);
+	return [_7 as rs.usize, undefined] as [rs.usize, rs.usize | undefined];
 }
 
 //# sourceMappingURL=edits.Hinted.ts.map

@@ -9,11 +9,15 @@ export interface Units {
 }
 
 export function next$iter_Iterator(self: Units): undefined | rs.Done {
-	const _2: rs.u8 | undefined = rs.u8CheckedSub(self.n, 1);
+	const _4: rs.u8 = self.n;
+	const _3: rs.u8 | undefined = rs.u8CheckedSub(_4, 1);
+	const _2: rs.u8 | undefined = _3;
 	if (_2 !== undefined) {
 		self.n = _2;
-		const _10: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log);
-		rs.byteVecPush(_10.value, self.n);
+		const _12: rs.RefCell<rs.ByteVec> = self.log;
+		const _10: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_12);
+		const _11: rs.u8 = self.n;
+		rs.byteVecPush(_10.value, _11);
 		rs.refMutRelease(_10);
 		return undefined;
 	}
@@ -21,7 +25,8 @@ export function next$iter_Iterator(self: Units): undefined | rs.Done {
 }
 
 export function sizeHint$iter_Iterator(self: Units): [rs.usize, rs.usize | undefined] {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log);
+	const _7: rs.RefCell<rs.ByteVec> = self.log;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_7);
 	rs.byteVecPush(_5.value, 213);
 	rs.refMutRelease(_5);
 	return [0, undefined] as [rs.usize, rs.usize | undefined];

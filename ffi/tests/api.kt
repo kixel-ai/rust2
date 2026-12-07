@@ -515,10 +515,15 @@ fun checks() {
 	check(kept.get() == 1uL, "an object passed beside text that threw stays open")
 	kept.close()
 
-	// Paths: any bytes on Unix, and text only where it is UTF-8.
-	val stray = stray()
-	check(stray.toByteArray().contentEquals(byteArrayOf(-1)) && stray == PathBuf(byteArrayOf(-1)), "a path keeps bytes no String holds")
-	check(rejects { stray.toText() } && rejects { stray.toPath() } && stray.toString() == "�", "a path that is not UTF-8 has no text")
+	// Paths: any bytes on Unix, and text only where it is UTF-8. Windows, whose paths are
+	// WTF-8, lacks `stray`.
+	if (java.io.File.separatorChar == '\\') {
+		check(runCatching { stray() }.exceptionOrNull() is UnsupportedOperationException, "a path that is not UTF-8 is not on Windows")
+	} else {
+		val stray = stray()
+		check(stray.toByteArray().contentEquals(byteArrayOf(-1)) && stray == PathBuf(byteArrayOf(-1)), "a path keeps bytes no String holds")
+		check(rejects { stray.toText() } && rejects { stray.toPath() } && stray.toString() == "�", "a path that is not UTF-8 has no text")
+	}
 	check(rejects { PathBuf("\ud800") }, "a lone surrogate has no path")
 	check(PathBuf("a/é").toText() == "a/é", "a UTF-8 path converts")
 	// `java.nio.file` is on Android from API 26.
@@ -1749,12 +1754,40 @@ fun payloads() {
 	outcome("got", { within<UInt>(3u) { error("boom") } }) { " $it" }
 }
 
+/**
+ * Functions taking a future of a concrete output, over lambdas of that output, each line as
+ * `fixtures/api/examples/outputs.rs` prints it natively: a `Result`'s error throws the
+ * exception it is the error of.
+ */
+fun outputs() = runBlocking {
+	println("widened ${widened { 21u }}")
+	println("quoted ${quoted { "moved" }}")
+	val home = Label("home", Point(1, -2), Duration(1u, 500_000_000u))
+	println("located ${located { home }}")
+	println("located ${located { Label("", null, null) }}")
+	println("adopted ${adopted { Counter.new("kept", 41u) }}")
+	println("placed ${placed { Point(3, 4) }}")
+	println("placed ${placed { throw ErrorException(Error.Underflow(5uL)) }}")
+	for (outcome in listOf<suspend () -> Unit>({ }, { throw ErrorException(Error.Overflow) })) {
+		try {
+			println("verified ok ${verified(outcome)}")
+		} catch (e: ErrorException) {
+			println("verified error ${e.message}")
+		}
+	}
+	println("framed ${framed { Bytes(byteArrayOf(1, 2, 3)) }}")
+	println("chunked ${chunked { Bytes(byteArrayOf(-1, 0)) }}")
+	println("spanned ${spanned { RangeU32(3u, 7u) }}")
+	println("gauged ${gauged { NeedleF32(3.25f) }}")
+}
+
 fun main(args: Array<String>) {
 	when {
 		args.isEmpty() -> script()
 		args[0] == "returns" -> returns()
 		args[0] == "futures" -> futures()
 		args[0] == "payloads" -> payloads()
+		args[0] == "outputs" -> outputs()
 		args[0] == "owned" -> owned()
 		args[0] == "clash" -> clash()
 		args[0] == "checks" -> checks()

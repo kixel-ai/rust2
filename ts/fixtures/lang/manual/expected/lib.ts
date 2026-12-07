@@ -8,6 +8,10 @@ export function copy$array_array2_u16(v: rs.u16[][]): rs.u16[][] {
 	return v.map(copy$array_u16);
 }
 
+export function copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined][] {
+	return v.map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8);
+}
+
 export function copy$array_u16(v: rs.u16[]): rs.u16[] {
 	return v.slice();
 }
@@ -20,6 +24,10 @@ export function copy$mem_MaybeUninit_mem_ManuallyDrop_tuple2_u8_u16(v: [rs.u8, r
 	if (v === undefined) {
 		return v;
 	}
+	return [v[0], v[1]];
+}
+
+export function copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8(v: [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]): [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined] {
 	return [v[0], v[1]];
 }
 
@@ -36,7 +44,7 @@ export function copy$tuple2_u8_u8(v: [rs.u8, rs.u8]): [rs.u8, rs.u8] {
  * their count, so a case added at the end moves no other.
  */
 export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]> {
-	return rs.vecFrom([["manual::arcs", (_22: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
+	return rs.vecFrom(copy$array_tuple2_ref_str_forabfnu8au8bmutstdvecVecu8([["manual::arcs", (_22: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): undefined => {
 		arcs(data, out);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["manual::needs_drops", (_23: rs.u8, data2: rs.ByteSlice, out2: rs.ByteVec): undefined => {
 		needsDrops(data2, out2);
@@ -48,7 +56,7 @@ export function cases(): rs.Vec<[string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.By
 		boxedOne(data5, out5);
 	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined], ["uninit::boxed_zeroed", (_27: rs.u8, data6: rs.ByteSlice, out6: rs.ByteVec): undefined => {
 		boxedZeroed(data6, out6);
-	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]);
+	}] as [string, (a0: rs.u8, a1: rs.ByteSlice, a2: rs.ByteVec) => undefined]]).map(copy$tuple2_ref_str_forabfnu8au8bmutstdvecVecu8));
 }
 
 //# sourceMappingURL=lib.ts.map

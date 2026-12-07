@@ -22,15 +22,21 @@ export class Logged {
 }
 
 export function clone$Clone(self: Logged): Logged {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log.value);
-	rs.byteVecPush(_5.value, 128 | self.id);
+	const _6: rs.RefCell<rs.ByteVec> = self.log.value;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_6);
+	const _8: rs.u8 = 128 | self.id;
+	rs.byteVecPush(_5.value, _8);
 	rs.refMutRelease(_5);
-	return new Logged(rs.u8WrappingAdd(self.id, 1), rs.arcClone(self.log));
+	const _11: rs.u8 = self.id;
+	const _10: rs.u8 = rs.u8WrappingAdd(_11, 1);
+	return new Logged(_10, rs.arcClone(self.log));
 }
 
 export function drop$ops_Drop(self: Logged): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log.value);
-	rs.byteVecPush(_5.value, self.id);
+	const _6: rs.RefCell<rs.ByteVec> = self.log.value;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_6);
+	const _8: rs.u8 = self.id;
+	rs.byteVecPush(_5.value, _8);
 	rs.refMutRelease(_5);
 }
 

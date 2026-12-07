@@ -8,7 +8,10 @@ export interface Lease {
 }
 
 export function chunks$dyns_Chunks(self: Lease): rs.Iter<rs.ByteSlice> {
-	return rs.iterDyn(rs.byteSliceChunks(rs.byteVecSlice(self._0), self._1));
+	const _4: rs.ByteSlice = rs.byteVecSlice(self._0);
+	const _6: rs.usize = self._1;
+	const _3: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(_4, _6);
+	return rs.iterDyn(_3);
 }
 
 //# sourceMappingURL=dyns.Lease.ts.map

@@ -18,12 +18,23 @@ export class Tally {
 }
 
 export function clone$Clone(self: Tally): Tally {
-	rs.cellSet(self._1, rs.u32Add(rs.u32Add(rs.u32Mul(self._1.v, 7), self._0 as rs.u32), 1));
-	return new Tally(rs.u8WrappingAdd(self._0, 100), self._1);
+	const _14: rs.Cell<rs.u32> = self._1;
+	const _15: rs.Cell<rs.u32> = self._1;
+	const _5: rs.u32 = rs.u32Mul(_15.v, 7);
+	const _9: rs.u8 = self._0;
+	const _3: rs.u32 = rs.u32Add(rs.u32Add(_5, _9 as rs.u32), 1);
+	rs.cellSet(_14, _3);
+	const _13: rs.u8 = self._0;
+	return new Tally(rs.u8WrappingAdd(_13, 100), self._1);
 }
 
 export function drop$ops_Drop(self: Tally): void {
-	rs.cellSet(self._1, rs.u32Add(rs.u32Mul(self._1.v, 3), self._0 as rs.u32));
+	const _10: rs.Cell<rs.u32> = self._1;
+	const _11: rs.Cell<rs.u32> = self._1;
+	const _4: rs.u32 = rs.u32Mul(_11.v, 3);
+	const _8: rs.u8 = self._0;
+	const _3: rs.u32 = rs.u32Add(_4, _8 as rs.u32);
+	rs.cellSet(_10, _3);
 }
 
 //# sourceMappingURL=cows.Tally.ts.map

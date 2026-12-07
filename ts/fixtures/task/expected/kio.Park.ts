@@ -29,14 +29,18 @@ export function hold(self: Park, cx: rs.Context): Waiter.Waiter {
 	if (self._0 === undefined) {
 		reuse = false;
 	} else {
-		reuse = rs.willWake(cx, self._0.waker);
+		const _7: rs.Waker = cx;
+		reuse = rs.willWake(_7, self._0.waker);
 	}
 	if (!reuse) {
-		const _10: Waiter.Waiter | undefined = Waiter.new(cx.clone());
+		const _13: rs.Waker = cx;
+		const _12: rs.Waker = _13.clone();
+		const _10: Waiter.Waiter | undefined = Waiter.new(_12);
 		rs.drop(self._0);
 		self._0 = _10;
 	}
-	return rs.optionUnwrap(self._0);
+	const _14: Waiter.Waiter | undefined = self._0;
+	return rs.optionUnwrap(_14);
 }
 
 //# sourceMappingURL=kio.Park.ts.map

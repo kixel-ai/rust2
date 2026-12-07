@@ -47,6 +47,11 @@ import {
 } from "@rust2/std";
 
 // #region shared
+// `Symbol.dispose` as `@rust2/std` defines it, though a bundler that evaluates a module at its
+// first use, as Metro's `inlineRequires` does, runs that module only after the classes below
+// key a method on it, under the string "undefined" where the engine lacks the symbol.
+if (!Symbol.dispose) Object.defineProperty(Symbol, "dispose", { value: Symbol.for("Symbol.dispose") });
+
 declare const brand: unique symbol;
 
 /** The path of `text`, as UTF-8: a lone surrogate throws, as no Rust string holds one. */
@@ -1097,7 +1102,7 @@ export function find<T>(t: number): T {
 }
 
 /** The table index of each C function the runtime's values take, as `fns` gives them. */
-export const fn: { wake: Addr; wakerDrop: Addr; free: Addr; poll: Addr; read: Addr; seek: Addr } = { wake: NULL, wakerDrop: NULL, free: NULL, poll: NULL, read: NULL, seek: NULL };
+export const fn: { wake: Addr; wakerDrop: Addr; free: Addr; poll: Addr; read: Addr; seek: Addr; valuePoll: Addr } = { wake: NULL, wakerDrop: NULL, free: NULL, poll: NULL, read: NULL, seek: NULL, valuePoll: NULL };
 
 /**
  * Run `f`, which JavaScript does for Rust inside a call, aborting the module on what it
@@ -1189,7 +1194,8 @@ const wakers = new FinalizationRegistry<[Addr, Addr]>(([drop, data]) => {
 
 /**
  * A future JavaScript gave Rust: its promise's outcome, and the waker of Rust's last poll. One
- * of a payload keeps what its promise settled to, which Rust hands back as its payload.
+ * of a payload keeps what its promise settled to, which Rust hands back as its payload; one of
+ * a value keeps what its promise resolved to, which Rust's ready poll lends `set` the slot of.
  */
 type Foreign = {
 	given: boolean;
@@ -1202,15 +1208,20 @@ type Foreign = {
 	payload: boolean;
 	rejected: boolean;
 	settled: unknown;
+	set: ((slot: Addr, value: unknown) => void) | undefined;
 };
 
 /**
  * Subscribe to a future before validating handles or transferring any value to Rust: of a
- * payload if `payload`, whose value or rejection Rust hands back, or else of nothing, whose
- * rejection aborts.
+ * payload if `payload`, whose value or rejection Rust hands back, or else of nothing, or of a
+ * value `set` sets in the slot of Rust's ready poll, whose rejection aborts.
  */
-export function futurePrepare(promise: Promise<unknown>, payload = false): Foreign {
-	const f: Foreign = { given: false, done: false, failed: undefined, wake: NULL, drop: NULL, data: NULL, payload, rejected: false, settled: undefined };
+export function futurePrepare(
+	promise: Promise<unknown>,
+	payload = false,
+	set?: (slot: Addr, value: unknown) => void,
+): Foreign {
+	const f: Foreign = { given: false, done: false, failed: undefined, wake: NULL, drop: NULL, data: NULL, payload, rejected: false, settled: undefined, set };
 	if (calls.has(promise)) f.call = promise as Call<unknown>;
 	promise.then(
 		(v) => settle(f, false, v),
@@ -1228,7 +1239,7 @@ export function futurePut(dst: number, f: Foreign): void {
 		release(f);
 		f.call?.cancel();
 	});
-	addrPut(dst, fn.poll);
+	addrPut(dst, f.set === undefined ? fn.poll : fn.valuePoll);
 	addrPut(dst + WORD, fn.free);
 	lenPut(dst + 2 * WORD, t);
 }
@@ -1269,7 +1280,7 @@ export function readyWith<T>(value: () => T): Call<T> {
 
 function settle(f: Foreign, rejected: boolean, outcome: unknown): void {
 	if (f.done) return;
-	if (f.payload) {
+	if (f.payload || (f.set !== undefined && !rejected)) {
 		f.rejected = rejected;
 		f.settled = outcome;
 	} else if (rejected) {
@@ -1314,6 +1325,21 @@ function readerError(err: number, e: unknown): false {
 	return false;
 }
 
+/** Poll `f` with the waker at `waker`, which it holds until it is done: whether it is. */
+function polled(f: Foreign, waker: number): boolean {
+	release(f);
+	if (f.done) {
+		s.d++;
+		w[`${space}_call`](addrGet(waker + WORD), addrGet(waker + 2 * WORD));
+		s.d--;
+		return true;
+	}
+	f.wake = addrGet(waker);
+	f.drop = addrGet(waker + WORD);
+	f.data = addrGet(waker + 2 * WORD);
+	return false;
+}
+
 /** The functions the module imports from `rust2`: the C functions of what JavaScript implements. */
 function rust2(extra: Record<string, (...args: number[]) => unknown>): Record<string, unknown> {
 	return {
@@ -1336,19 +1362,24 @@ function rust2(extra: Record<string, (...args: number[]) => unknown>): Record<st
 			});
 		},
 		rust2_future_poll(t: number, waker: number): number {
+			return out("a future's poll", () => (polled(find<Foreign>(t), waker) ? 1 : 0));
+		},
+		// A future of a value's: once ready, it sets what its promise resolved to in `slot`.
+		rust2_value_poll(t: number, waker: number, slot: Addr): number {
 			return out("a future's poll", () => {
 				const f = find<Foreign>(t);
-				release(f);
-				if (f.done) {
-					s.d++;
-					w[`${space}_call`](addrGet(waker + WORD), addrGet(waker + 2 * WORD));
-					s.d--;
-					return 1;
+				if (!polled(f, waker)) return 0;
+				// One that ended with no value aborts, as JSI's does: cancelled, or rejected
+				// before Rust took it.
+				if (f.failed !== undefined) {
+					abort(
+						f.failed instanceof Cancelled
+							? "a future of a value given to Rust: it was cancelled, so it has no value"
+							: `a future given to Rust: it rejected with ${f.failed}`,
+					);
 				}
-				f.wake = addrGet(waker);
-				f.drop = addrGet(waker + WORD);
-				f.data = addrGet(waker + 2 * WORD);
-				return 0;
+				f.set!(slot, f.settled);
+				return 1;
 			});
 		},
 		rust2_reader_read(t: number, buf: Addr, len: number, n: number, err: number): number {
@@ -1677,7 +1708,7 @@ async function instantiate(source: Source, glue: Glue): Promise<void> {
 	base = exports[`${space}_alloc`](STACK, 16);
 	const p = exports[`${space}_fns`]();
 	const d = dv();
-	const names = ["wake", "wakerDrop", "free", "poll", "read", "seek"] as const;
+	const names = ["wake", "wakerDrop", "free", "poll", "read", "seek", "valuePoll"] as const;
 	names.forEach((name, i) => {
 		fn[name] = d.getUint32(p + 4 * i, true);
 	});

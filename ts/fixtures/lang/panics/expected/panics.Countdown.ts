@@ -11,7 +11,8 @@ export function poll$Future(self: Countdown, cx: rs.Context): rs.Poll<rs.u8> {
 	if (!(self._0 === 0)) {
 		const _7: Countdown = self;
 		_7._0 = rs.u8Sub(_7._0, 1);
-		cx.wakeByRef();
+		const _11: rs.Waker = cx;
+		_11.wakeByRef();
 		return rs.Pending;
 	}
 	return 7;

@@ -7,6 +7,7 @@
 // `rs.ts` re-exports all of it.
 
 import {
+	assertFailed,
 	ByteSlice,
 	ByteVec,
 	byteSliceToByteVec,
@@ -21,6 +22,8 @@ import {
 	type FmtResult,
 	type Formatter,
 	fmtWriteStr,
+	fmtOwned,
+	type Location,
 	type Place,
 	panic,
 	panicSizes,
@@ -29,7 +32,7 @@ import {
 	Err,
 	Ok,
 } from "../rs.ts";
-import { type char, type u8, u8LowerHex, type usize } from "./int.ts";
+import { type char, type u8, u8LowerHex, type usize, usizeDebug } from "./int.ts";
 
 /** `isize::MAX` on wasm32, the most bytes an allocation holds. */
 const ISIZE_MAX = 0x7fffffff;
@@ -795,6 +798,56 @@ function bytesMutRoom(b: BytesMut): number {
 export function bytesMutChunkMut(b: BytesMut): ByteSlice {
 	bytesMutRoom(b);
 	return bytesMutSpare(b);
+}
+
+/** `UninitSlice::write_byte`, which initializes one byte of the borrowed storage. */
+export function uninitSliceWrite(dst: ByteSlice, index: usize, value: u8, at: Location): void {
+	if (index >= dst.length) panic("assertion failed: index < self.len()", at);
+	dst.data[dst.start + index] = value;
+}
+
+/** `UninitSlice::copy_from_slice`, which initializes the whole borrowed slice. */
+export function uninitSliceCopy(dst: ByteSlice, src: ByteSlice, at: Location): void {
+	if (dst.length !== src.length) {
+		assertFailed("==", fmtOwned(dst.length as usize, usizeDebug), fmtOwned(src.length as usize, usizeDebug), undefined, at);
+	}
+	copyBytes(dst.data, dst.start, src.data, src.start, src.length);
+}
+
+/** `BufMut::put_bytes` fills the front of a mutable byte slice and advances it. */
+export function byteSlicePutFill(p: Place<ByteSlice>, val: u8, cnt: usize): void {
+	const dst = p.v;
+	if (cnt > dst.length) panicAdvance(cnt, dst.length);
+	dst.data.fill(val, dst.start, dst.start + cnt);
+	p.v = new ByteSlice(dst.data, dst.start + cnt, dst.length - cnt);
+}
+
+/** `BufMut::put_slice` into the initialized prefix of a slice of `MaybeUninit<u8>`. */
+export function byteSlicePutSlice(p: Place<ByteSlice>, src: ByteSlice): void {
+	const dst = p.v;
+	const cnt = src.length;
+	if (cnt > dst.length) panicAdvance(cnt, dst.length);
+	copyBytes(dst.data, dst.start, src.data, src.start, cnt);
+	p.v = new ByteSlice(dst.data, dst.start + cnt, dst.length - cnt);
+}
+
+/** The default `BufMut::put_bytes` fills successive writable chunks. */
+export function bufPutFill<B>(
+	dst: B,
+	val: u8,
+	cnt: usize,
+	remaining: (dst: B) => usize,
+	chunk: (dst: B) => ByteSlice,
+	advance: (dst: B, cnt: usize) => void,
+): void {
+	if (remaining(dst) < cnt) panicAdvance(cnt, remaining(dst));
+	for (let left = cnt as number; left > 0; ) {
+		const next = chunk(dst);
+		const n = Math.min(next.length, left);
+		next.data.fill(val, next.start, next.start + n);
+		advance(dst, n as usize);
+		left -= n;
+	}
 }
 
 /** The provided `BufMut::put_bytes` of a `BytesMut`. */

@@ -5,21 +5,25 @@ import * as rs from "./rs.ts";
 export const LOG: rs.LocalKey<rs.RefCell<rs.String>> = /* @__PURE__ */ new rs.LocalKey(LOG$init, false);
 
 export function LOG$init(): rs.RefCell<rs.String> {
-	return new rs.RefCell(rs.stringNew());
+	const _1: rs.String = rs.stringNew();
+	return new rs.RefCell(_1);
 }
 
 /** Write a line. */
 export function note(line: rs.String): void {
-	rs.localKeyWithBorrowMut(LOG, (log: rs.String): undefined => {
-		rs.stringPushStr(log, line.v);
+	const _4: (a0: rs.String) => undefined = (log: rs.String): undefined => {
+		const _42: string = line.v;
+		rs.stringPushStr(log, _42);
 		rs.stringPush(log, 10);
-	});
+	};
+	rs.localKeyWithBorrowMut(LOG, _4);
 }
 
 /** Take what was written. */
 export function take(): rs.String {
 	return rs.localKeyWithBorrowMut(LOG, (a0: rs.String): rs.String => {
-		return rs.replaceIn(a0, rs.stringNew());
+		const taken = rs.replaceIn(a0, rs.stringNew());
+		return taken;
 	});
 }
 

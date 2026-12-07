@@ -3,7 +3,8 @@
 import * as rs from "./rs.ts";
 
 export function default$Default(): Tally {
-	return { n: 0, seen: new rs.ByteVec() };
+	const _1: rs.u64 = 0;
+	return { n: _1, seen: new rs.ByteVec() };
 }
 
 /** A value a mutex holds, which `Default` makes. */

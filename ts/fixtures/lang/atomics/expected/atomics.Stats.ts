@@ -3,7 +3,9 @@
 import * as rs from "./rs.ts";
 
 export function default$Default(): Stats {
-	return { sent: new rs.Atomic(0), open: new rs.Atomic(false), peers: new rs.Atomic(0) };
+	const _1: rs.Atomic<rs.u64> = new rs.Atomic(0);
+	const _2: rs.Atomic<boolean> = new rs.Atomic(false);
+	return { sent: _1, open: _2, peers: new rs.Atomic(0) };
 }
 
 /** Counters shared by `Arc`, in fields, as moq-net's stats are. */

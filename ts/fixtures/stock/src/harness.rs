@@ -51,6 +51,7 @@ fn cases() -> Vec<(&'static str, Case)> {
 		("small::waiters", crate::small::waiters),
 		("buf::scalar_encodes", crate::buf::scalar_encodes),
 		("seeded", seeded),
+		("fixed::copies", crate::fixed::copies),
 	]
 }
 

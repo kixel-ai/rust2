@@ -24,8 +24,10 @@ export class Upper {
 }
 
 export function writeStr$fmt_Write(self: Upper, s: string): rs.Result<undefined, rs.FmtError> {
-	if (!(rs.usizeAdd(self.s.len, rs.stringLen(s)) > self.limit)) {
-		const _12: string = rs.strToUppercase(s).v;
+	const _5: rs.usize = self.s.len;
+	if (!(rs.usizeAdd(_5, rs.stringLen(s)) > self.limit)) {
+		const _14: rs.String = rs.strToUppercase(s);
+		const _12: string = _14.v;
 		rs.stringPushStr(self.s, _12);
 		return rs.OK;
 	}
@@ -33,14 +35,19 @@ export function writeStr$fmt_Write(self: Upper, s: string): rs.Result<undefined,
 }
 
 export function writeChar$fmt_Write(self: Upper, c: rs.char): rs.Result<undefined, rs.FmtError> {
-	const _6: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log.value);
+	const _7: rs.RefCell<rs.ByteVec> = self.log.value;
+	const _6: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_7);
 	rs.byteVecPush(_6.value, c & 0xff);
 	rs.refMutRelease(_6);
-	return writeStr$fmt_Write(self, rs.charEncodeUtf8(c, rs.byteSliceFrom(rs.bytes(4))).v);
+	const _14: Uint8Array = rs.bytes(4);
+	const _12: rs.ByteSlice = rs.byteSliceFrom(_14);
+	const _11: rs.Place<string> = rs.charEncodeUtf8(c, _12);
+	return writeStr$fmt_Write(self, _11.v);
 }
 
 export function drop$ops_Drop(self: Upper): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log.value);
+	const _6: rs.RefCell<rs.ByteVec> = self.log.value;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_6);
 	rs.byteVecPush(_5.value, 253);
 	rs.refMutRelease(_5);
 }
