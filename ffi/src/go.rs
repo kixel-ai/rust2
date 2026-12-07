@@ -496,10 +496,7 @@ const TAKEN: &[&str] = &[
 /// Whether the runtime's package takes the Go name `name`: one of [`TAKEN`], or a tuple's
 /// generic, `Tuple<N>`.
 fn taken(name: &str) -> bool {
-	let tuple = name
-		.strip_prefix("Tuple")
-		.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
-	tuple || TAKEN.contains(&name)
+	abi::is_tuple_name(name) || TAKEN.contains(&name)
 }
 
 /// Whether the Go code `code` names the package `name`.
@@ -3080,7 +3077,7 @@ impl<'a> Gen<'a> {
 			Type::Tuple(elements) if elements.len() == 1 => self.close(&elements[0], e, depth),
 			Type::Tuple(elements) => {
 				let closes: Vec<String> = (elements.iter().enumerate())
-					.filter(|(_, ty)| moved(self.abi, ty))
+					.filter(|(_, ty)| self.abi.moves(ty))
 					.map(|(k, ty)| self.close(ty, &format!("{e}.V{k}"), depth))
 					.collect();
 				closes.join("; ")
@@ -3333,7 +3330,7 @@ impl<'a> Gen<'a> {
 				(ty, _) => self.go_arg(ty),
 			};
 			params.push((name.clone(), go));
-			if moved(abi, &param.ty) {
+			if abi.moves(&param.ty) {
 				moves.push(self.close(&param.ty, &name, 0));
 			}
 			match (&param.ty, c) {
@@ -3900,7 +3897,7 @@ impl<'a> Gen<'a> {
 			lines.push(format!("l_ := {}", self.lower(ty, e)));
 			lines.push("if a_.err != nil {\n\tpanic(a_.err)\n}\na_.made = true".to_string());
 			args.push("l_".to_string());
-			if moved(self.abi, ty) {
+			if self.abi.moves(ty) {
 				after = self.close(ty, e, 0);
 			}
 		}
@@ -4014,17 +4011,6 @@ fn out_name(declared: &Type, k: usize) -> String {
 /// Whether a list of `elem` crosses as one block, whose Go type is laid out as its C type.
 fn block(elem: &Type) -> bool {
 	Type::List(Collection::Vec, Box::new(elem.clone())).block().is_some()
-}
-
-/// Whether passing `ty` moves an object's value out: by value, boxed, or in an `Option`,
-/// a list, or a tuple, unless `Copy`, and never through a reference.
-fn moved(abi: &Abi<'_>, ty: &Type) -> bool {
-	match ty {
-		Type::Object(i) => !abi.api.objects[*i].copy,
-		Type::Option(inner) | Type::Box(inner) | Type::List(_, inner) => moved(abi, inner),
-		Type::Tuple(elements) => elements.iter().any(|ty| moved(abi, ty)),
-		_ => false,
-	}
 }
 
 /// The Go type of an integer.
