@@ -1087,7 +1087,11 @@ mod tests {
 		unsafe { run(b) };
 		// SAFETY: made above, freed once.
 		unsafe { relay_free(r) };
-		assert_eq!(waiter.join().unwrap(), (true, 7), "a job's call into Rust runs on its waiter");
+		assert_eq!(
+			waiter.join().unwrap(),
+			(true, 7),
+			"a job's call into Rust runs on its waiter"
+		);
 	}
 
 	#[test]
