@@ -17,6 +17,7 @@ import * as Badge from "./node/Badge.ts";
 import * as Badged from "./node/Badged.ts";
 import * as Badging from "./node/Badging.ts";
 import * as Barrier from "./node/Barrier.ts";
+import * as Local from "./node/Local.ts";
 import type { Log } from "./node/Log.ts";
 import * as Logger from "./node/Logger.ts";
 import * as LogThread from "./node/LogThread.ts";
@@ -260,6 +261,29 @@ async function threads(): Promise<void> {
 		badging._0[Symbol.dispose]();
 	}
 	badged.badge[Symbol.dispose]();
+
+	// A call into Rust a closure makes runs on the thread calling the closure, as a Rust
+	// callback's would: it sees that thread's thread locals, and may use what that thread
+	// made, though not Send, while another thread's call is refused it.
+	ok(api.withMark(7, () => api.threadMark()) === 7, "a closure's call into Rust sees its caller's thread locals");
+	ok(api.threadMark() === 0, "a call outside the closure sees none");
+	ok(api.withMark(1, () => api.withMark(2, () => api.threadMark()) * 10 + api.threadMark()) === 21, "nested closures' calls run on their callers");
+	let foreign = "";
+	const lent = api.withLocal((local) => {
+		const bumped = Local.bump(local) * 10 + Local.bump(local);
+		const spawned = Spawned.new$(() => {
+			try {
+				Local.bump(local);
+			} catch (e) {
+				foreign = (e as Error).message;
+			}
+			return 0;
+		});
+		Spawned.join(spawned);
+		return bumped;
+	});
+	ok(lent === 12, `a local lent a closure counted ${lent}`);
+	ok(foreign === "Local.bump: a value that is not Send is used on another thread than the one that made it", `another thread's use of a lent local: ${foreign || "passed"}`);
 }
 
 /**

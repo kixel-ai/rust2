@@ -1812,6 +1812,8 @@ public let WORD: Swift.UInt
 @inlinable public func bumpEither(_ second: borrowing Local) throws -> Swift.UInt32
 @inlinable public func bumpEither(first: borrowing Local, _ second: borrowing Local) throws -> Swift.UInt32
 @inlinable public func withLocal(_ f: @Sendable (borrowing Local) -> Swift.UInt32) -> Swift.UInt32
+@inlinable public func withMark(_ mark: Swift.UInt32, _ f: @Sendable () -> Swift.UInt32) -> Swift.UInt32
+@inlinable public func threadMark() -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func localAfter() async throws -> Local
 @inlinable nonisolated(nonsending) public func localLater(_ n: Swift.UInt32) async throws -> Swift.UInt32
 @inlinable nonisolated(nonsending) public func foundLater(_ n: Swift.UInt32) async throws -> Swift.UInt32

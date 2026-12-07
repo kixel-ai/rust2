@@ -2361,6 +2361,8 @@ namespace Api {
 		public static ValueTask<Local> LocalOrNewLater(Local? local, CancellationToken cancellationToken = default);
 		public static uint BumpEither(Local? first, Local second);
 		public static uint WithLocal(Func<Local, uint> f);
+		public static uint WithMark(uint mark, Func<uint> f);
+		public static uint ThreadMark();
 		public static ValueTask<Local> LocalAfter(CancellationToken cancellationToken = default);
 		public static ValueTask<uint> LocalLater(uint n, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> FoundLater(uint n, CancellationToken cancellationToken = default);

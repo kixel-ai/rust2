@@ -464,6 +464,33 @@ void checks() {
   }
   // A kept closure, called on another thread after the call that took it returned.
   check(api.Spawned(() => 7).join() == 7, 'a kept closure runs on another thread');
+  // A call into Rust a closure makes runs on the thread calling the closure, as a Rust
+  // callback's would: it sees that thread's thread locals, and may use what that thread
+  // made, though not Send, while another thread's call is refused it.
+  check(api.withMark(7, () => api.threadMark()) == 7, 'a closure\'s call into Rust sees its caller\'s thread locals');
+  check(api.threadMark() == 0, 'a call outside the closure sees none');
+  check(
+    api.withMark(1, () => api.withMark(2, () => api.threadMark()) * 10 + api.threadMark()) == 21,
+    'nested closures\' calls run on their callers',
+  );
+  var foreign = '';
+  final lent = api.withLocal((local) {
+    final bumped = local.bump() * 10 + local.bump();
+    api.Spawned(() {
+      try {
+        local.bump();
+      } on StateError catch (e) {
+        foreign = e.message;
+      }
+      return 0;
+    }).join();
+    return bumped;
+  });
+  check(lent == 12, 'a local lent a closure counted $lent');
+  check(
+    foreign == 'Local.bump: a value that is not Send is used on another thread than the one that made it',
+    'another thread\'s use of a lent local: $foreign',
+  );
   // Names apart from what Dart gives every enum and what a trait gives a type, each
   // reaching its own Rust.
   check(api.ClashLevel.default_() == api.ClashLevel.default__, 'a value named as Default\'s');

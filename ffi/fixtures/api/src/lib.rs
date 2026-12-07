@@ -3399,6 +3399,22 @@ pub fn with_local(f: impl Fn(&Local) -> u32) -> u32 {
 	f(&Local::new())
 }
 
+thread_local!(static MARK: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
+
+/// What `f` returns while this thread's mark is `mark`: a closure Rust calls runs as its
+/// caller, so a call into Rust it makes sees the mark.
+pub fn with_mark(mark: u32, f: impl Fn() -> u32) -> u32 {
+	let was = MARK.replace(mark);
+	let out = f();
+	MARK.set(was);
+	out
+}
+
+/// This thread's mark: what a [`with_mark`] running on it set, else 0.
+pub fn thread_mark() -> u32 {
+	MARK.get()
+}
+
 /// A new local, made after a yield: the future is `Send`, but its output is not, so it is
 /// made where the future is polled.
 pub async fn local_after() -> Local {

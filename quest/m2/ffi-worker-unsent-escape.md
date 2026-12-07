@@ -19,10 +19,6 @@ Implementation notes:
   - Required (supported on `HEAD` once `with_local` lands): `withLocal` saving `Local.share(local)`, then calling `Local.bump(saved)` and dropping `saved` after `withLocal` returns; borrowed `local` still refused after its callback scope ends; and clean drop on the recorded home owner.
   - Conditional on exporter support (`ffi/extract/src/collect.rs:5235` currently rejects owned `Type::Object(_)` closure args, and `collect.rs:3595` restricts callback trait methods to `foreign_arg` until [ffi-callback-borrowed-object](/quest/m2/ffi-callback-borrowed-object.md) lands): add fixture tests for owned `!Send` callback args, callback trait methods, or `&mut` places only where the exporter admits them at implementation time, and unit-test `Abi::homed`'s general `makes` rule directly on synthetic IR if those shapes are still rejected by `collect.rs`.
 
-## Related
-
-- [Lend callback nested calls back to the waiting worker in Node and Dart](/quest/m2/ffi-callback-waiter-lend.md) - handles same-thread reentry for non-homed callbacks
-
 ## Closes
 
 - [#1500](https://github.com/kixel-ai/rust2/issues/1500)

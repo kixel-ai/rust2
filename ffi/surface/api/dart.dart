@@ -2014,6 +2014,8 @@ Local localOrNew(Local? local);
 Cancelable<Local> localOrNewLater(Local? local);
 int bumpEither(Local? first, Local second);
 int withLocal(int Function(Local) f);
+int withMark(int mark, int Function() f);
+int threadMark();
 Cancelable<Local> localAfter();
 Cancelable<int> localLater(int n);
 Cancelable<int> foundLater(int n);

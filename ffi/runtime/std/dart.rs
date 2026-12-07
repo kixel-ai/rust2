@@ -353,7 +353,15 @@ impl Home {
 	/// Called from Dart in this isolate.
 	unsafe fn run(&self, task: Task) {
 		match task {
-			Task::Call(job) => job.run(),
+			Task::Call(job) => {
+				let waited = match job.home {
+					true => std::ptr::null(),
+					false => Arc::as_ptr(&job),
+				};
+				let was = WAITED.replace(waited);
+				job.run();
+				WAITED.set(was);
+			}
 			// SAFETY: the caller's contract.
 			Task::Drop(token) => unsafe { (self.dropped)(token) },
 		}
@@ -380,18 +388,22 @@ impl Home {
 			run: Mutex::new(Some(unsafe { Run::new(&mut run) })),
 			thread: rt::thread(),
 			waiter: std::thread::current(),
+			home: rt::Thread::homed(),
+			lend: Mutex::new(None),
 			done: Mutex::new(false),
 			ran: Condvar::new(),
 		});
 		// An isolate that exited abandoned the job, unless it ran first: its outcome below
 		// says which.
 		self.push(Task::Call(job.clone()));
-		// A home runs meanwhile what the Dart it calls asks of the values it holds.
-		if !rt::Thread::serve_until(|| *job.done.lock().unwrap_or_else(|e| e.into_inner())) {
-			let mut done = job.done.lock().unwrap_or_else(|e| e.into_inner());
-			while !*done {
-				done = job.ran.wait(done).unwrap_or_else(|e| e.into_inner());
+		match job.home {
+			// A home runs meanwhile what the Dart it calls asks of the values it holds.
+			true => {
+				rt::Thread::serve_until(|| *job.done.lock().unwrap_or_else(|e| e.into_inner()));
 			}
+			// Another thread runs meanwhile each call into Rust the Dart makes, as a Rust
+			// callback's would run on its caller.
+			false => job.serve(),
 		}
 		// A job done with its call still in it was abandoned unrun.
 		if job.run.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
@@ -402,9 +414,11 @@ impl Home {
 	}
 
 	/// Run `f`, a call from Dart, at once if Rust holds no relay of this isolate, since
-	/// then nothing it waits on can call into Dart. Else run it on a [`Worker`] while this
-	/// one, the isolate's, runs each task queued until `f` returns. The worker acts as this
-	/// thread does for the handles `f` borrows, as does this one for each job's.
+	/// then nothing it waits on can call into Dart, and this thread runs no job whose waiter
+	/// is no home. Else run it on that waiter, as a Rust callback's call would run on its
+	/// caller, or on a [`Worker`], while this one, the isolate's, runs each task queued until
+	/// `f` returns. What runs it acts as this thread does for the handles `f` borrows, as does
+	/// this one for each job's.
 	///
 	/// # Safety
 	/// Called from Dart in this isolate, and `f` is a call through the C ABI, which, with
@@ -413,8 +427,9 @@ impl Home {
 	/// because a C value, such as a handle's pointer, is not.
 	pub unsafe fn serve<R>(&'static self, f: impl FnOnce() -> R) -> R {
 		let _inside = Inside::enter(self);
-		// Only this thread makes a relay, so none appears before `f` returns.
-		if self.relays.load(Ordering::Acquire) == 0 {
+		// Only this thread makes a relay, so none appears before `f` returns. A job's waiter
+		// that is no home runs the call, whose Dart waits on it.
+		if self.relays.load(Ordering::Acquire) == 0 && WAITED.get().is_null() {
 			return f();
 		}
 		// Each of the glue's thousands of calls instantiates this, so it holds no `Option`,
@@ -429,8 +444,9 @@ impl Home {
 		unsafe { out.assume_init() }
 	}
 
-	/// Lend `run` to a worker, which calls it once, and run each task queued for this
-	/// isolate's thread until it returns. Not generic, so every `serve` shares this code.
+	/// Lend `run` to the waiter of the job this thread runs, if it is no home, else to a
+	/// worker, which calls it once, and run each task queued for this isolate's thread until
+	/// it returns. Not generic, so every `serve` shares this code.
 	///
 	/// # Safety
 	/// Called from Dart in this isolate, and `run` makes only calls through the C ABI.
@@ -439,13 +455,20 @@ impl Home {
 		let acting = rt::thread();
 		let done = Arc::new(AtomicBool::new(false));
 		let holder = Arc::new(rt::Carry::new());
-		Worker::lend(Lent {
+		let lent = Lent {
 			run,
 			home: self,
 			done: done.clone(),
 			acting,
 			holder: holder.clone(),
-		});
+		};
+		let waited = WAITED.get();
+		match waited.is_null() {
+			true => Worker::lend(lent),
+			// SAFETY: the job runs, its waiter waiting, until this returns, which waits below
+			// until the waiter is done with `lent`.
+			false => unsafe { (*waited).lend(lent) },
+		}
 		// The worker is this thread now, so what this one runs meanwhile but a job the worker
 		// waits on, which acts as the worker, acts as another.
 		let stand = rt::Stand::default();
@@ -484,8 +507,8 @@ struct Worker {
 	ready: Condvar,
 }
 
-/// A call lent to a worker, which acts as `acting` while `run` runs, and tells `home` once
-/// `run` returned by setting `done`.
+/// A call lent to a worker, or to the waiter of a job the isolate's thread runs, which acts as
+/// `acting` while `run` runs, and tells `home` once `run` returned by setting `done`.
 struct Lent {
 	run: Run,
 	home: &'static Home,
@@ -516,38 +539,50 @@ impl Worker {
 	fn park(self: Arc<Self>) {
 		loop {
 			let mut call = self.call.lock().unwrap_or_else(|e| e.into_inner());
-			let Lent {
-				run,
-				home,
-				done,
-				acting,
-				holder,
-			} = loop {
+			let lent = loop {
 				match call.take() {
 					Some(lent) => break lent,
 					None => call = self.ready.wait(call).unwrap_or_else(|e| e.into_inner()),
 				}
 			};
 			drop(call);
-			ACTING.set(acting);
-			// A panic here would leave the lending thread waiting forever, so it aborts, as
-			// one through the C ABI would.
-			// SAFETY: the lending thread waits until `done`.
-			if std::panic::catch_unwind(AssertUnwindSafe(|| unsafe { run.run() })).is_err() {
-				rt::fail("dart", "a call from Dart panicked");
-			}
-			ACTING.set(0);
-			holder.keep();
-			let tasks = home.lock();
-			done.store(true, Ordering::Release);
-			drop(tasks);
-			home.ready.notify_all();
+			lent.perform();
 			IDLE.lock().unwrap_or_else(|e| e.into_inner()).push(self.clone());
 		}
 	}
 }
 
+impl Lent {
+	/// Run it on this thread, acting as its lender meanwhile, then tell the lender.
+	fn perform(self) {
+		let Lent {
+			run,
+			home,
+			done,
+			acting,
+			holder,
+		} = self;
+		let was = ACTING.replace(acting);
+		// A panic here would leave the lending thread waiting forever, so it aborts, as one
+		// through the C ABI would.
+		// SAFETY: the lending thread waits until `done`.
+		if std::panic::catch_unwind(AssertUnwindSafe(|| unsafe { run.run() })).is_err() {
+			rt::fail("dart", "a call from Dart panicked");
+		}
+		ACTING.set(was);
+		holder.keep();
+		let tasks = home.lock();
+		done.store(true, Ordering::Release);
+		drop(tasks);
+		home.ready.notify_all();
+	}
+}
+
 thread_local!(static ACTING: Cell<usize> = const { Cell::new(0) });
+
+// The job the isolate's thread runs whose waiter is no home, if any: a call into Rust it
+// makes is lent back to that waiter.
+thread_local!(static WAITED: Cell<*const Job> = const { Cell::new(std::ptr::null()) });
 
 // The home of the call from Dart this thread runs, if any.
 thread_local!(static HERE: Cell<*const Home> = const { Cell::new(std::ptr::null()) });
@@ -614,6 +649,13 @@ pub struct Job {
 	thread: usize,
 	/// The waiting thread, which a home's wait parks.
 	waiter: std::thread::Thread,
+	/// Whether the waiting thread is a home, which runs what other threads ask of its values
+	/// as it waits, so a call into Rust the job makes runs on a worker instead.
+	home: bool,
+	/// A call into Rust the job makes, lent to the waiting thread, which is no home, to run
+	/// as a Rust callback's would on its caller: what it made there, though not `Send`, and
+	/// its thread locals, are its own.
+	lend: Mutex<Option<Lent>>,
 	done: Mutex<bool>,
 	ran: Condvar,
 }
@@ -628,6 +670,31 @@ impl Job {
 			ACTING.set(was);
 		}
 		self.finish();
+	}
+
+	/// Lend `call` to the waiting thread, which is no home.
+	fn lend(&self, call: Lent) {
+		*self.lend.lock().unwrap_or_else(|e| e.into_inner()) = Some(call);
+		// Under the lock the waiter holds until it waits, so this wakes it.
+		let _done = self.done.lock().unwrap_or_else(|e| e.into_inner());
+		self.ran.notify_all();
+	}
+
+	/// On the waiting thread, which is no home, run each call lent it until the job is done.
+	fn serve(&self) {
+		let mut done = self.done.lock().unwrap_or_else(|e| e.into_inner());
+		loop {
+			let call = self.lend.lock().unwrap_or_else(|e| e.into_inner()).take();
+			if let Some(call) = call {
+				drop(done);
+				call.perform();
+				done = self.done.lock().unwrap_or_else(|e| e.into_inner());
+			} else if *done {
+				return;
+			} else {
+				done = self.ran.wait(done).unwrap_or_else(|e| e.into_inner());
+			}
+		}
 	}
 
 	/// Wake the waiting thread: the job ran, or else was abandoned with its call in it.
@@ -989,6 +1056,8 @@ mod tests {
 			run: Mutex::new(Some(unsafe { Run::new(&mut f) })),
 			thread: 0,
 			waiter: std::thread::current(),
+			home: false,
+			lend: Mutex::new(None),
 			done: Mutex::new(false),
 			ran: Condvar::new(),
 		});
@@ -996,6 +1065,29 @@ mod tests {
 		// SAFETY: the fake isolate is this thread's.
 		unsafe { run(b) };
 		assert_eq!(*seen.lock().unwrap(), Some((false, true)));
+	}
+
+	#[test]
+	fn job_lends_call_to_waiter() {
+		thread_local!(static MARK: Cell<u32> = const { Cell::new(0) });
+		let (_, b) = reused(0x7000);
+		let r = relay(b, std::ptr::null(), 1);
+		let waiter = std::thread::spawn(move || {
+			MARK.set(7);
+			let me = std::thread::current().id();
+			// SAFETY: the job only calls back into Rust, through the isolate's `serve`.
+			unsafe { b.call("a test", || b.serve(|| (std::thread::current().id() == me, MARK.get()))) }
+		});
+		let mut tasks = b.lock();
+		while tasks.is_empty() {
+			tasks = b.ready.wait(tasks).unwrap();
+		}
+		drop(tasks);
+		// SAFETY: the fake isolate is this thread's.
+		unsafe { run(b) };
+		// SAFETY: made above, freed once.
+		unsafe { relay_free(r) };
+		assert_eq!(waiter.join().unwrap(), (true, 7), "a job's call into Rust runs on its waiter");
 	}
 
 	#[test]
