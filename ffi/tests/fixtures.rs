@@ -706,7 +706,7 @@ fn api_c() {
 	);
 	let outputs = native_case(&exe, Some("outputs"), true);
 	assert_eq!(
-		printed(&outputs),
+		String::from_utf8_lossy(&outputs.stdout),
 		api.outputs,
 		"the C outputs differ from the native ones"
 	);
@@ -1428,7 +1428,7 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 	native_case(&exe, Some("futures"), true);
 	let outputs = native_case(&exe, Some("outputs"), true);
 	assert_eq!(
-		printed(&outputs),
+		String::from_utf8_lossy(&outputs.stdout),
 		api.outputs,
 		"the C++{standard} outputs differ from the native ones"
 	);
@@ -1857,7 +1857,7 @@ fn api_kotlin() {
 	);
 	jni_checked(&outputs, "outputs");
 	assert_eq!(
-		printed(&outputs),
+		String::from_utf8_lossy(&outputs.stdout),
 		api.outputs,
 		"the Kotlin outputs differ from the native ones"
 	);
@@ -3001,7 +3001,7 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 	);
 	let outputs = python(dir, &["outputs"], true);
 	assert_eq!(
-		printed(&outputs),
+		String::from_utf8_lossy(&outputs.stdout),
 		api.outputs,
 		"the Python outputs differ from the native ones"
 	);
@@ -3322,7 +3322,7 @@ fn api_swift() {
 	);
 	let outputs = run(Command::new(&exe).arg("outputs"));
 	assert_eq!(
-		printed(&outputs),
+		String::from_utf8_lossy(&outputs.stdout),
 		api.outputs,
 		"the Swift outputs differ from the native ones"
 	);
@@ -5190,7 +5190,7 @@ fn api_dart() {
 	);
 	let outputs = run(&mut dart_run(&exe, &["outputs"]));
 	assert_eq!(
-		printed(&outputs),
+		String::from_utf8_lossy(&outputs.stdout),
 		api.outputs,
 		"the Dart outputs differ from the native ones"
 	);
@@ -5582,7 +5582,7 @@ fn api_csharp() {
 		);
 		let outputs = run(&mut csharp_run(exe, &["outputs"]));
 		assert_eq!(
-			printed(&outputs),
+			String::from_utf8_lossy(&outputs.stdout),
 			api.outputs,
 			"the C# outputs differ from the native ones"
 		);
@@ -6064,7 +6064,7 @@ fn go_script(api: &Api, dir: &Path, module: &Path) {
 	);
 	let outputs = run(Command::new(&exe).arg("outputs"));
 	assert_eq!(
-		printed(&outputs),
+		String::from_utf8_lossy(&outputs.stdout),
 		api.outputs,
 		"the Go outputs differ from the native ones"
 	);
