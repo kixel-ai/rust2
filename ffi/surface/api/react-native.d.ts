@@ -2661,6 +2661,7 @@ export type Module = {
     readonly module: string;
     readonly file: string;
     readonly contract: bigint;
+    readonly glue: bigint;
     readonly stdAbi: number;
     readonly targets: readonly number[];
 };

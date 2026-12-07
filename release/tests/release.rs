@@ -542,35 +542,51 @@ fn breaking_bump_raises_every_rejecting_requirement() {
 }
 
 #[test]
-fn inherited_versions_move_together_or_not_at_all() {
+fn bump_keeps_inherited_versions_in_lockstep() {
 	let fixture = Fixture::new(
 		"\n[workspace.package]\nversion = \"0.3.0\"\n",
 		&[
+			("first", "version.workspace = true", "publish = false\n"),
 			("left", "version.workspace = true", ""),
-			("right", "version.workspace = true", ""),
-			// Unpublished, so it moves with the workspace version without a say in it.
+			("right", "version = { workspace = true }", ""),
+			("solo", "version = \"0.3.0\"", ""),
 			("tool", "version.workspace = true", "publish = false\n"),
-			// No version at all, which Cargo reads as 0.0.0, unpublished.
-			("bare", "", "publish = false\n"),
+			(
+				"bare",
+				"",
+				"publish = false\n\n[dev-dependencies]\ntool = { path = \"../tool\", version = \"=0.3.0\" }\n",
+			),
 		],
 	);
 	fixture.publish_by_hand();
+	fixture.edit(
+		"first/Cargo.toml",
+		&fixture.read("first/Cargo.toml").replace("publish = false\n", ""),
+	);
 	fixture.edit("left/src/lib.rs", "pub fn f() { let _ = 1; }\n");
 	fixture.commit("fix(left): one side");
-	let err = fixture.bump().unwrap_err();
-	assert!(err.contains("left 0.3.1, right 0.3.0"), "{err}");
-	assert_eq!(fixture.status(), "");
 
-	fixture.edit("right/src/lib.rs", "pub fn f() { let _ = 2; }\n");
-	fixture.commit("fix(right): the other side");
-	fixture.bump().unwrap();
+	let plan = fixture.bump().unwrap_or_else(|err| panic!("{err}"));
+	assert_eq!(
+		versions(&plan),
+		[
+			("first".into(), "0.3.0".into(), "0.3.1".into()),
+			("left".into(), "0.3.0".into(), "0.3.1".into()),
+			("right".into(), "0.3.0".into(), "0.3.1".into()),
+			("solo".into(), "0.3.0".into(), "0.3.0".into()),
+		]
+	);
+	assert_eq!(krate(&plan, "first")["kind"], "new");
+	assert_eq!(krate(&plan, "right")["reasons"], json!(["inherits workspace version"]));
 	assert!(fixture.read("Cargo.toml").contains("version = \"0.3.1\""));
+	assert!(fixture.read("bare/Cargo.toml").contains("version = \"=0.3.1\""));
 	assert!(
 		fixture
 			.read("Cargo.lock")
 			.contains("name = \"tool\"\nversion = \"0.3.1\"")
 	);
-	assert_eq!(fixture.status(), " M Cargo.lock\n M Cargo.toml\n");
+	assert_eq!(fixture.status(), " M Cargo.lock\n M Cargo.toml\n M bare/Cargo.toml\n");
+	assert_fixed_point(&fixture, &plan);
 }
 
 /// A build script resolving its own packaged manifest with a nested `cargo metadata`, as

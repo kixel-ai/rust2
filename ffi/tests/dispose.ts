@@ -83,7 +83,7 @@ if (isStd) {
 		};
 		(context as Record<string, unknown>).installer = installer;
 		// It rejects once it reads the natives the installer made none of, after installing.
-		(exported.load as (m: object) => Promise<void>)({ global: "installer", module: "", file: "", contract: 0n, stdAbi: 0, targets: [] }).catch(() => {});
+		(exported.load as (m: object) => Promise<void>)({ global: "installer", module: "", file: "", contract: 0n, glue: 0n, stdAbi: 0, targets: [] }).catch(() => {});
 		if (!kit) throw new Error("the runtime installed no kit");
 	}
 }

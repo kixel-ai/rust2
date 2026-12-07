@@ -1759,14 +1759,19 @@ struct drainer final : node {
 	}
 };
 
-// Install the runtime into `rt`, whose `kit` is what `rt.ts` gives it. `rt` holds its world
-// until it is destroyed.
-inline void install(jsi::Runtime &rt, post_t post, jsi::Object kit) {
-	// Once only, so what Rust holds of the world stays the runtime's, and no kit but the first,
-	// the binding's own, which `load` installs before any call, reaches the module.
+// Refuse an install in `rt` after its first: once only, so what Rust holds of the world stays
+// the runtime's, and no kit but the first, the binding's own, which `load` installs before any
+// call, reaches the module.
+inline void once(jsi::Runtime &rt) {
 	if (rt.getRuntimeData(key()) != nullptr) {
 		throw jsi::JSError(rt, "the JSI module is installed in this runtime already");
 	}
+}
+
+// Install the runtime into `rt`, whose `kit` is what `rt.ts` gives it. `rt` holds its world
+// until it is destroyed.
+inline void install(jsi::Runtime &rt, post_t post, jsi::Object kit) {
+	once(rt);
 	auto w = ::std::make_shared<world>(rt, ::std::move(post), ::std::move(kit));
 	rt.setRuntimeData(key(), ::std::make_shared<teardown>(w));
 	running = w.get();

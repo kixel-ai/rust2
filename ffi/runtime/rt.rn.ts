@@ -140,6 +140,8 @@ export type Module = {
 	readonly module: string;
 	readonly file: string;
 	readonly contract: bigint;
+	/** The glue contract, which the JSI module checks before it installs anything. */
+	readonly glue: bigint;
 	readonly stdAbi: number;
 	readonly targets: readonly number[];
 };
@@ -163,7 +165,7 @@ export function load(m: Module): Promise<void> {
 			let installer = g[m.global] as Installer | undefined;
 			installer ??= TurboModuleRegistry.getEnforcing<Installer & TurboModule>(m.module);
 			natives = {};
-			installer.install({ ...kit, natives });
+			installer.install({ ...kit, natives, glue: m.glue });
 			installed = natives;
 		}
 		const contract = natives.$contract() as bigint;

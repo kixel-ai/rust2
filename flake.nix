@@ -350,6 +350,43 @@
             stripRoot = false;
             hash = "sha256-YD1IlzeVfK3aHwO9IyiCGnlh/yNIgfoEeezPBLOWV6M=";
           };
+          # mise's own release, which `just fix-mise` refreshes mise.windows.lock with: nixpkgs'
+          # mise predates the lockfile version the Windows pins use.
+          mise =
+            let
+              version = "2026.12.4";
+              release =
+                {
+                  x86_64-linux = [
+                    "linux-x64-musl"
+                    "sha256-1BNNJ9N8PY3/ajZqTdsOq+DhUoxEJt2BWOIxU6/4hGc="
+                  ];
+                  aarch64-linux = [
+                    "linux-arm64-musl"
+                    "sha256-gVRwbYMMEzpxN1+vpptZ/2iGBNMhBq1KoaGILwLOmaE="
+                  ];
+                  x86_64-darwin = [
+                    "macos-x64"
+                    "sha256-sdBwkDQdatws1Ds3iM1xgfp3bNDGvvAnipX4rVfMFaM="
+                  ];
+                  aarch64-darwin = [
+                    "macos-arm64"
+                    "sha256-0r0s6TppQZ1OfvYiFUnl2nzejMsaPXfc73UiUKkoO2Q="
+                  ];
+                }
+                .${system};
+            in
+            pkgs.stdenvNoCC.mkDerivation {
+              pname = "mise";
+              inherit version;
+              src = pkgs.fetchurl {
+                url = "https://github.com/jdx/mise/releases/download/v${version}/mise-v${version}-${builtins.elemAt release 0}.tar.gz";
+                hash = builtins.elemAt release 1;
+              };
+              installPhase = "install -Dm755 bin/mise $out/bin/mise";
+              # Upstream's binaries as released: static on Linux, signed on macOS.
+              dontFixup = true;
+            };
           # What every shell but the benchmark's carries.
           basePackages = with pkgs; [
             toolchain
@@ -559,7 +596,7 @@
             ffi = rust2-ffi;
             release = rust2-release;
             # Built only when a recipe running on it asks: it compiles from source.
-            inherit hermes;
+            inherit hermes mise;
           };
           # `just bench` enters this shell; the nightly toolchain stays off PATH
           # so stable remains the default. It holds only what the benchmark runs.

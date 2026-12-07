@@ -608,6 +608,7 @@ mod tests {
 		Crate {
 			name: name.into(),
 			version: Version::parse(version).unwrap(),
+			inherits_version: false,
 			dir: PathBuf::from("/w").join(name),
 			publish: true,
 			artifact: false,

@@ -6,15 +6,20 @@ use std::process::Command;
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixture");
 
-/// Run rust2-lean on the fixture, in a target directory of its own, so no test's run of the
-/// package or its clean of it meets another's.
+/// Run rust2-lean on the fixture, in a target directory and cargo home of its own, so no test's
+/// run of the package or its clean of it meets another's.
 fn run(name: &str, args: &[&str]) {
-	let target = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("lean-{name}"));
+	let tmp = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
+	let target = tmp.join(format!("lean-{name}"));
 	let status = Command::new(env!("CARGO_BIN_EXE_rust2-lean"))
 		.args(args)
 		.arg("--manifest-path")
 		.arg(Path::new(FIXTURE).join("Cargo.toml"))
 		.env("CARGO_TARGET_DIR", target)
+		// The fixture has only path dependencies, so a test-local home keeps its cargo off the
+		// shared `~/.cargo/.package-cache` lock, which concurrent cargos on a host can hold past
+		// nextest's timeout. Rustup's toolchain lookup uses `RUSTUP_HOME`, not this.
+		.env("CARGO_HOME", tmp.join(format!("lean-cargo-home-{name}")))
 		.status()
 		.unwrap();
 	assert!(status.success(), "rust2-lean {args:?} failed");
