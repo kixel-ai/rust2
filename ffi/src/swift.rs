@@ -605,7 +605,7 @@ impl<'a> Gen<'a> {
 	/// Whether lowering a `ty` nested in another value needs the call's arena: to copy
 	/// bytes, build an array, or hold a handle.
 	fn arena(&self, ty: &Type) -> bool {
-		self.abi.returns_owned(ty)
+		self.abi.lowers_in_arena(ty)
 	}
 
 	/// Whether lowering a `ty` nested in another value can throw: it holds a class whose

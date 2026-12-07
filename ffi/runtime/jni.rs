@@ -1246,11 +1246,13 @@ pub unsafe fn start(
 	};
 	let mut status = 0;
 	// A poll that unwinds frees what Kotlin has no handle yet to free.
-	let starting = Starting::new(future, free);
+	let mut started = Started { future, free, node: std::ptr::null_mut() };
 	// SAFETY: the caller's contract.
 	let ready = unsafe { poll(future, none, &mut w, &mut status) };
 	if ready || status != 0 {
-		drop(starting);
+		std::mem::forget(started);
+		// SAFETY: as above, and it finished, or is never polled again.
+		unsafe { free(future) };
 		return match status {
 			0 => Some(w),
 			_ => {
@@ -1261,14 +1263,18 @@ pub unsafe fn start(
 	}
 	// Pending, so polled again with the waker it parks on, which replaces the first.
 	let node = node(env, signal);
-	let starting = starting.bind(node);
+	started.node = node;
 	// SAFETY: as above, and `node` holds a reference for this.
 	let ready = unsafe { poll(future, give(node), &mut w, &mut status) };
+	std::mem::forget(started);
 	if ready {
-		drop(starting);
+		// SAFETY: as above.
+		unsafe {
+			free(future);
+			unref(node.cast());
+		}
 		return Some(w);
 	}
-	starting.disarm();
 	let mut w = Writer::default();
 	w.put(false);
 	w.put(future);
@@ -1276,66 +1282,21 @@ pub unsafe fn start(
 	Some(w)
 }
 
-/// Typestate unwind guard for [`start`]: starts [`Unbound`] (frees only `future` on drop)
-/// and transitions via [`Starting::bind`] to [`Bound`] (frees `future` and `node` on drop)
-/// until [`Starting::disarm`] transfers ownership to Kotlin.
-struct Starting<S: StartingState> {
+/// A future [`start`] polls, and the waker node made for it, if any, freed once dropped.
+struct Started {
 	future: *mut c_void,
 	free: unsafe fn(*mut c_void),
-	state: S,
+	node: *mut Node,
 }
 
-trait StartingState {
-	unsafe fn drop_extra(&mut self);
-}
-
-struct Unbound;
-struct Bound(*mut Node);
-
-impl StartingState for Unbound {
-	unsafe fn drop_extra(&mut self) {}
-}
-
-impl StartingState for Bound {
-	unsafe fn drop_extra(&mut self) {
-		// SAFETY: `start` created `self.0` and never handed it to Kotlin.
-		unsafe { unref(self.0.cast()) };
-	}
-}
-
-impl Starting<Unbound> {
-	fn new(future: *mut c_void, free: unsafe fn(*mut c_void)) -> Self {
-		Self {
-			future,
-			free,
-			state: Unbound,
-		}
-	}
-
-	fn bind(self, node: *mut Node) -> Starting<Bound> {
-		let future = self.future;
-		let free = self.free;
-		std::mem::forget(self);
-		Starting {
-			future,
-			free,
-			state: Bound(node),
-		}
-	}
-}
-
-impl Starting<Bound> {
-	fn disarm(self) {
-		std::mem::forget(self);
-	}
-}
-
-impl<S: StartingState> Drop for Starting<S> {
+impl Drop for Started {
 	fn drop(&mut self) {
 		// SAFETY: `start`'s contract; Kotlin got neither, so this is their only free.
 		unsafe {
 			(self.free)(self.future);
-			self.state.drop_extra();
+			if !self.node.is_null() {
+				unref(self.node.cast());
+			}
 		}
 	}
 }

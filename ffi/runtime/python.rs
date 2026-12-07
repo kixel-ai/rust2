@@ -3332,11 +3332,12 @@ struct LiveFuture {
 	held: Vec<Obj>,
 }
 
-/// Typestate of a [`Future`]: idle, actively polling, closing while polling, or ended.
+/// Where a [`Future`] is: idle, polled, closed while it polls, which that poll then ends, or
+/// ended, which no poll reaches.
 enum FutureState {
 	Idle(IdleFuture),
-	Polling(ActiveFuture<Polling>),
-	Closing(ActiveFuture<Closing>),
+	Polling(ActiveFuture),
+	Closing(ActiveFuture),
 	Ended,
 }
 
@@ -3345,13 +3346,10 @@ struct IdleFuture {
 	node: Option<Arc<FutureNode>>,
 }
 
-struct Polling;
-struct Closing;
-
-struct ActiveFuture<S> {
+/// A future a poll runs, with the node it wakes.
+struct ActiveFuture {
 	live: LiveFuture,
 	node: Arc<FutureNode>,
-	_state: std::marker::PhantomData<S>,
 }
 
 /// What a future that ended lets go of, once out of its lock, as each may run Python.
@@ -3372,14 +3370,13 @@ impl LiveFuture {
 }
 
 impl IdleFuture {
-	fn start_poll(self, token: i64, queue: Arc<Queue>) -> (ActiveFuture<Polling>, Poll, *mut c_void, Arc<FutureNode>) {
+	fn start_poll(self, token: i64, queue: Arc<Queue>) -> (ActiveFuture, Poll, *mut c_void, Arc<FutureNode>) {
 		let poll = self.live.poll;
 		let raw = self.live.raw;
 		let node = self.node.unwrap_or_else(|| FutureNode::new(token, queue));
 		let next = ActiveFuture {
 			live: self.live,
 			node: node.clone(),
-			_state: std::marker::PhantomData,
 		};
 		(next, poll, raw, node)
 	}
@@ -3389,19 +3386,9 @@ impl IdleFuture {
 	}
 }
 
-impl<S> ActiveFuture<S> {
+impl ActiveFuture {
 	fn end(self) -> Ending {
 		self.live.into_ending(Some(self.node))
-	}
-}
-
-impl ActiveFuture<Polling> {
-	fn mark_closing(self) -> ActiveFuture<Closing> {
-		ActiveFuture {
-			live: self.live,
-			node: self.node,
-			_state: std::marker::PhantomData,
-		}
 	}
 
 	fn park(self) -> IdleFuture {
@@ -3432,8 +3419,8 @@ impl Ending {
 	}
 }
 
-/// Linear typestate handle proving `future` is currently in `Polling` (or `Closing`),
-/// responsible for driving the poll loop and transitioning `future` out of `Polling`.
+/// The poll [`Future::begin_poll`] started, which alone moves `future` out of `Polling`, or
+/// out of `Closing` once a close came meanwhile.
 struct ActivePoll<'a> {
 	future: &'a Future,
 	poll: Poll,
@@ -3478,7 +3465,7 @@ impl<'a> ActivePoll<'a> {
 					*state = FutureState::Polling(polling);
 				}
 				FutureState::Idle(_) | FutureState::Ended => {
-					unreachable!("ActivePoll holds the sole Polling/Closing transition");
+					unreachable!("only the poll that started ends its future's poll");
 				}
 			}
 		}
@@ -3521,7 +3508,7 @@ impl Future {
 			match std::mem::replace(&mut *state, FutureState::Ended) {
 				FutureState::Idle(idle) => Some(idle.end()),
 				FutureState::Polling(polling) => {
-					*state = FutureState::Closing(polling.mark_closing());
+					*state = FutureState::Closing(polling);
 					None
 				}
 				FutureState::Closing(closing) => {

@@ -892,7 +892,7 @@ impl<'a> Gen<'a> {
 	/// Whether lowering `ty` needs the call's arena: to pin bytes, build an array, or hold a
 	/// handle.
 	fn arena(&self, ty: &Type) -> bool {
-		self.abi.returns_owned(ty)
+		self.abi.lowers_in_arena(ty)
 	}
 
 	/// The C value of the C# value `e` of `ty`, through the arena `a_` where it needs one.

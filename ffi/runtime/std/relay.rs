@@ -159,11 +159,18 @@ impl Job {
 		self.state.lock().unwrap_or_else(|e| e.into_inner())
 	}
 
-	/// Run the call on the host thread, acting as the waiting thread, then wake it.
+	/// Run the call on the host thread, acting as the waiting thread, then wake it: only
+	/// once, and never once abandoned.
 	pub(crate) fn run(&self) {
-		let run = match std::mem::replace(&mut *self.lock(), JobState::Running) {
-			JobState::Pending(run) => run,
-			_ => unreachable!("a job runs once, and only if not abandoned"),
+		let run = {
+			let mut state = self.lock();
+			match std::mem::replace(&mut *state, JobState::Running) {
+				JobState::Pending(run) => run,
+				ended => {
+					*state = ended;
+					return;
+				}
+			}
 		};
 		{
 			let _acting = ActingGuard::enter(self.thread, self.kind);

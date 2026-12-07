@@ -1500,6 +1500,13 @@ impl<'a> Abi<'a> {
 		self.holds(ty, true)
 	}
 
+	/// Whether lowering an argument of `ty` needs the call's arena, in a binding that pins or
+	/// copies bytes, builds arrays, and holds handles there: whatever holds a buffer, a list,
+	/// or an object, through a reference too.
+	pub(crate) fn lowers_in_arena(&self, ty: &Type) -> bool {
+		self.holds(ty, true)
+	}
+
 	fn holds(&self, ty: &Type, refs: bool) -> bool {
 		match ty {
 			_ if Abi::is_buf(ty) => true,

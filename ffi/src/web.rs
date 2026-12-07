@@ -654,7 +654,7 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 				crate::abi::holder_fn(&g.holders)
 			);
 			let glue = crate::node::glue(p, &space, &rust, &g.calls, &g.externs, &g.frees, &g.kind_frees);
-			(glue, Vec::new(), &[crate::node::STD])
+			(glue, Vec::new(), &[crate::node::STD, crate::node::RELAY])
 		}
 		Mode::Web => {
 			let glue = format!(
