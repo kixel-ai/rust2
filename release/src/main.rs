@@ -13,6 +13,7 @@ mod publish;
 mod run;
 mod rustdoc;
 mod solve;
+mod surface;
 mod workspace;
 
 use std::path::PathBuf;
@@ -20,7 +21,7 @@ use std::process::ExitCode;
 
 use anyhow::{Context, Result, bail};
 
-const USAGE: &str = "usage: rust2-release plan [--json] [--candidate REV] [--manifest-path PATH] [--index URL|DIR]
+const USAGE: &str = "usage: rust2-release plan [--json] [--check] [--max LEVEL] [--candidate REV] [--manifest-path PATH] [--index URL|DIR]
        rust2-release bump [--json] [--manifest-path PATH] [--index URL|DIR]
        rust2-release publish [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
        rust2-release run --bot LOGIN [--dry-run] [--json] [--manifest-path PATH] [--index URL]
@@ -32,6 +33,8 @@ run      on the release branch: publish each trusted batch not yet released, the
          the next batch, breaking bumps and first releases included
 
   --json                print the plan as JSON
+  --check               fail if any crate's level exceeds its [workspace.metadata.release] policy
+  --max LEVEL           fail if any crate's level exceeds LEVEL: fix, additive, or breaking
   --candidate REV       plan a trial merge of REV into HEAD, as promoting REV would leave it
   --manifest-path PATH  the workspace's Cargo.toml (default: the one around the current directory)
   --index URL|DIR       a sparse index to read published versions from (default: crates.io's)
@@ -69,12 +72,22 @@ fn run(args: Vec<String>) -> Result<()> {
 	let (mut json, mut manifest, mut index) = (false, None, index::CRATES_IO.to_string());
 	let (mut commit, mut notes, mut batch) = (None, None, Vec::new());
 	let (mut bot, mut dry_run, mut candidate) = (None, false, None);
+	let (mut check, mut max) = (false, None);
 	while let Some(arg) = args.next() {
 		match (command.as_str(), arg.as_str()) {
 			("plan" | "bump" | "run", "--json") => json = true,
 			("run", "--bot") => bot = Some(args.next().context("--bot takes a login")?),
 			("run", "--dry-run") => dry_run = true,
 			("plan", "--candidate") => candidate = Some(args.next().context("--candidate takes a revision")?),
+			("plan", "--check") => check = true,
+			("plan", "--max") => {
+				max = Some(
+					args.next()
+						.context("--max takes a level")?
+						.parse::<workspace::Ceiling>()
+						.context("--max")?,
+				)
+			}
 			(_, "--manifest-path") => {
 				manifest = Some(PathBuf::from(args.next().context("--manifest-path takes a path")?))
 			}
@@ -121,5 +134,5 @@ fn run(args: Vec<String>) -> Result<()> {
 	} else {
 		print!("{}", plan.summary());
 	}
-	Ok(())
+	plan.check(check, max)
 }
