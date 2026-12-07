@@ -5,7 +5,9 @@ import { copy$inlines_Text_2, copy$inlines_Text_4, copy$inlines_Text_5 } from ".
 import type * as Full from "./inlines.Full.ts";
 
 export function eq$cmp_PartialEq_5(self: Text, other: Text): boolean {
-	if (!rs.eqBytes(rs.byteSliceFrom(self.bytes), rs.byteSliceFrom(other.bytes))) {
+	const _4: rs.ByteSlice = rs.byteSliceFrom(self.bytes);
+	const _5: rs.ByteSlice = rs.byteSliceFrom(other.bytes);
+	if (!rs.eqBytes(_4, _5)) {
 		return false;
 	}
 	return self.len === other.len;
@@ -16,7 +18,9 @@ export function partialCmp$cmp_PartialOrd_4(self: Text, other: Text): rs.Orderin
 }
 
 export function cmp$cmp_Ord_4(self: Text, other: Text): rs.Ordering {
-	const cmp: rs.Ordering = rs.cmpBytes(rs.byteSliceFrom(self.bytes), rs.byteSliceFrom(other.bytes));
+	const _4: rs.ByteSlice = rs.byteSliceFrom(self.bytes);
+	const _5: rs.ByteSlice = rs.byteSliceFrom(other.bytes);
+	const cmp: rs.Ordering = rs.cmpBytes(_4, _5);
 	if (cmp === 0) {
 		return rs.cmp(self.len, other.len);
 	}
@@ -24,7 +28,9 @@ export function cmp$cmp_Ord_4(self: Text, other: Text): rs.Ordering {
 }
 
 export function cmp$cmp_Ord_5(self: Text, other: Text): rs.Ordering {
-	const cmp: rs.Ordering = rs.cmpBytes(rs.byteSliceFrom(self.bytes), rs.byteSliceFrom(other.bytes));
+	const _4: rs.ByteSlice = rs.byteSliceFrom(self.bytes);
+	const _5: rs.ByteSlice = rs.byteSliceFrom(other.bytes);
+	const cmp: rs.Ordering = rs.cmpBytes(_4, _5);
 	if (cmp === 0) {
 		return rs.cmp(self.len, other.len);
 	}
@@ -74,9 +80,14 @@ export function capacity$3(_self: Text): rs.usize {
 }
 
 export function tryPushStr$0(self: Text, s: string): rs.Result<undefined, Full.Full> {
-	const end: rs.usize = rs.usizeAdd(self.len, rs.stringLen(s));
+	const _4: rs.usize = self.len;
+	const end: rs.usize = rs.usizeAdd(_4, rs.stringLen(s));
 	if (!(end > 0)) {
-		rs.byteSliceCopyFromSlice(rs.byteSliceRange(rs.byteSliceFrom(self.bytes), self.len, end), rs.stringAsBytes(s));
+		const _12: rs.ByteSlice = rs.byteSliceFrom(self.bytes);
+		const part = self.len;
+		const _11: rs.ByteSlice = rs.byteSliceRange(_12, part, end);
+		const _15: rs.ByteSlice = rs.stringAsBytes(s);
+		rs.byteSliceCopyFromSlice(_11, _15);
 		self.len = end;
 		return rs.OK;
 	}
@@ -84,9 +95,14 @@ export function tryPushStr$0(self: Text, s: string): rs.Result<undefined, Full.F
 }
 
 export function tryPushStr$16(self: Text, s: string): rs.Result<undefined, Full.Full> {
-	const end: rs.usize = rs.usizeAdd(self.len, rs.stringLen(s));
+	const _4: rs.usize = self.len;
+	const end: rs.usize = rs.usizeAdd(_4, rs.stringLen(s));
 	if (!(end > 16)) {
-		rs.byteSliceCopyFromSlice(rs.byteSliceRange(rs.byteSliceFrom(self.bytes), self.len, end), rs.stringAsBytes(s));
+		const _12: rs.ByteSlice = rs.byteSliceFrom(self.bytes);
+		const part = self.len;
+		const _11: rs.ByteSlice = rs.byteSliceRange(_12, part, end);
+		const _15: rs.ByteSlice = rs.stringAsBytes(s);
+		rs.byteSliceCopyFromSlice(_11, _15);
 		self.len = end;
 		return rs.OK;
 	}
@@ -94,9 +110,14 @@ export function tryPushStr$16(self: Text, s: string): rs.Result<undefined, Full.
 }
 
 export function tryPushStr$2(self: Text, s: string): rs.Result<undefined, Full.Full> {
-	const end: rs.usize = rs.usizeAdd(self.len, rs.stringLen(s));
+	const _4: rs.usize = self.len;
+	const end: rs.usize = rs.usizeAdd(_4, rs.stringLen(s));
 	if (!(end > 2)) {
-		rs.byteSliceCopyFromSlice(rs.byteSliceRange(rs.byteSliceFrom(self.bytes), self.len, end), rs.stringAsBytes(s));
+		const _12: rs.ByteSlice = rs.byteSliceFrom(self.bytes);
+		const part = self.len;
+		const _11: rs.ByteSlice = rs.byteSliceRange(_12, part, end);
+		const _15: rs.ByteSlice = rs.stringAsBytes(s);
+		rs.byteSliceCopyFromSlice(_11, _15);
 		self.len = end;
 		return rs.OK;
 	}
@@ -104,9 +125,14 @@ export function tryPushStr$2(self: Text, s: string): rs.Result<undefined, Full.F
 }
 
 export function tryPushStr$3(self: Text, s: string): rs.Result<undefined, Full.Full> {
-	const end: rs.usize = rs.usizeAdd(self.len, rs.stringLen(s));
+	const _4: rs.usize = self.len;
+	const end: rs.usize = rs.usizeAdd(_4, rs.stringLen(s));
 	if (!(end > 3)) {
-		rs.byteSliceCopyFromSlice(rs.byteSliceRange(rs.byteSliceFrom(self.bytes), self.len, end), rs.stringAsBytes(s));
+		const _12: rs.ByteSlice = rs.byteSliceFrom(self.bytes);
+		const part = self.len;
+		const _11: rs.ByteSlice = rs.byteSliceRange(_12, part, end);
+		const _15: rs.ByteSlice = rs.stringAsBytes(s);
+		rs.byteSliceCopyFromSlice(_11, _15);
 		self.len = end;
 		return rs.OK;
 	}
@@ -114,9 +140,14 @@ export function tryPushStr$3(self: Text, s: string): rs.Result<undefined, Full.F
 }
 
 export function tryPushStr$4(self: Text, s: string): rs.Result<undefined, Full.Full> {
-	const end: rs.usize = rs.usizeAdd(self.len, rs.stringLen(s));
+	const _4: rs.usize = self.len;
+	const end: rs.usize = rs.usizeAdd(_4, rs.stringLen(s));
 	if (!(end > 4)) {
-		rs.byteSliceCopyFromSlice(rs.byteSliceRange(rs.byteSliceFrom(self.bytes), self.len, end), rs.stringAsBytes(s));
+		const _12: rs.ByteSlice = rs.byteSliceFrom(self.bytes);
+		const part = self.len;
+		const _11: rs.ByteSlice = rs.byteSliceRange(_12, part, end);
+		const _15: rs.ByteSlice = rs.stringAsBytes(s);
+		rs.byteSliceCopyFromSlice(_11, _15);
 		self.len = end;
 		return rs.OK;
 	}
@@ -124,9 +155,14 @@ export function tryPushStr$4(self: Text, s: string): rs.Result<undefined, Full.F
 }
 
 export function tryPushStr$5(self: Text, s: string): rs.Result<undefined, Full.Full> {
-	const end: rs.usize = rs.usizeAdd(self.len, rs.stringLen(s));
+	const _4: rs.usize = self.len;
+	const end: rs.usize = rs.usizeAdd(_4, rs.stringLen(s));
 	if (!(end > 5)) {
-		rs.byteSliceCopyFromSlice(rs.byteSliceRange(rs.byteSliceFrom(self.bytes), self.len, end), rs.stringAsBytes(s));
+		const _12: rs.ByteSlice = rs.byteSliceFrom(self.bytes);
+		const part = self.len;
+		const _11: rs.ByteSlice = rs.byteSliceRange(_12, part, end);
+		const _15: rs.ByteSlice = rs.stringAsBytes(s);
+		rs.byteSliceCopyFromSlice(_11, _15);
 		self.len = end;
 		return rs.OK;
 	}
@@ -136,14 +172,19 @@ export function tryPushStr$5(self: Text, s: string): rs.Result<undefined, Full.F
 /** At most `CAP` bytes of `s`, cut at a char boundary. */
 export function truncated$2(s: string): Text {
 	const text: Text = copy$inlines_Text_2(new$2());
-	const iter: rs.Iter<rs.char> = rs.strChars(s);
+	const _4: rs.Iter<rs.char> = rs.strChars(s);
+	const iter: rs.Iter<rs.char> = _4;
 	while (true) {
 		const _6: rs.char | rs.Done = iter.next();
 		if (_6 === rs.DONE) {
 			break;
 		}
-		const _15: rs.Place<string> = rs.charEncodeUtf8(_6, rs.byteSliceFrom(rs.bytes(4)));
-		if (!tryPushStr$2(text, _15.v).ok) {
+		const c: rs.char = _6;
+		const _18: Uint8Array = rs.bytes(4);
+		const _16: rs.ByteSlice = rs.byteSliceFrom(_18);
+		const _15: rs.Place<string> = rs.charEncodeUtf8(c, _16);
+		const _12: rs.Result<undefined, Full.Full> = tryPushStr$2(text, _15.v);
+		if (!_12.ok) {
 			break;
 		}
 	}
@@ -153,14 +194,19 @@ export function truncated$2(s: string): Text {
 /** At most `CAP` bytes of `s`, cut at a char boundary. */
 export function truncated$4(s: string): Text {
 	const text: Text = copy$inlines_Text_4(new$4());
-	const iter: rs.Iter<rs.char> = rs.strChars(s);
+	const _4: rs.Iter<rs.char> = rs.strChars(s);
+	const iter: rs.Iter<rs.char> = _4;
 	while (true) {
 		const _6: rs.char | rs.Done = iter.next();
 		if (_6 === rs.DONE) {
 			break;
 		}
-		const _15: rs.Place<string> = rs.charEncodeUtf8(_6, rs.byteSliceFrom(rs.bytes(4)));
-		if (!tryPushStr$4(text, _15.v).ok) {
+		const c: rs.char = _6;
+		const _18: Uint8Array = rs.bytes(4);
+		const _16: rs.ByteSlice = rs.byteSliceFrom(_18);
+		const _15: rs.Place<string> = rs.charEncodeUtf8(c, _16);
+		const _12: rs.Result<undefined, Full.Full> = tryPushStr$4(text, _15.v);
+		if (!_12.ok) {
 			break;
 		}
 	}
@@ -170,14 +216,19 @@ export function truncated$4(s: string): Text {
 /** At most `CAP` bytes of `s`, cut at a char boundary. */
 export function truncated$5(s: string): Text {
 	const text: Text = copy$inlines_Text_5(new$5());
-	const iter: rs.Iter<rs.char> = rs.strChars(s);
+	const _4: rs.Iter<rs.char> = rs.strChars(s);
+	const iter: rs.Iter<rs.char> = _4;
 	while (true) {
 		const _6: rs.char | rs.Done = iter.next();
 		if (_6 === rs.DONE) {
 			break;
 		}
-		const _15: rs.Place<string> = rs.charEncodeUtf8(_6, rs.byteSliceFrom(rs.bytes(4)));
-		if (!tryPushStr$5(text, _15.v).ok) {
+		const c: rs.char = _6;
+		const _18: Uint8Array = rs.bytes(4);
+		const _16: rs.ByteSlice = rs.byteSliceFrom(_18);
+		const _15: rs.Place<string> = rs.charEncodeUtf8(c, _16);
+		const _12: rs.Result<undefined, Full.Full> = tryPushStr$5(text, _15.v);
+		if (!_12.ok) {
 			break;
 		}
 	}
@@ -189,59 +240,86 @@ export function default$Default_16(): Text {
 }
 
 export function deref$ops_Deref_0(self: Text): string {
-	return rs.resultExpect(rs.strFromUtf8(rs.byteSliceRange(rs.byteSliceFrom(self.bytes), 0, self.len)), "whole chars", rs.fmtUtf8ErrorDebug);
+	const _4: rs.ByteSlice = rs.byteSliceFrom(self.bytes);
+	const part = self.len;
+	const _3: rs.ByteSlice = rs.byteSliceRange(_4, 0, part);
+	const _2: rs.Result<string, rs.Utf8Error> = rs.strFromUtf8(_3);
+	return rs.resultExpect(_2, "whole chars", rs.fmtUtf8ErrorDebug);
 }
 
 export function deref$ops_Deref_16(self: Text): string {
-	return rs.resultExpect(rs.strFromUtf8(rs.byteSliceRange(rs.byteSliceFrom(self.bytes), 0, self.len)), "whole chars", rs.fmtUtf8ErrorDebug);
+	const _4: rs.ByteSlice = rs.byteSliceFrom(self.bytes);
+	const part = self.len;
+	const _3: rs.ByteSlice = rs.byteSliceRange(_4, 0, part);
+	const _2: rs.Result<string, rs.Utf8Error> = rs.strFromUtf8(_3);
+	return rs.resultExpect(_2, "whole chars", rs.fmtUtf8ErrorDebug);
 }
 
 export function deref$ops_Deref_2(self: Text): string {
-	return rs.resultExpect(rs.strFromUtf8(rs.byteSliceRange(rs.byteSliceFrom(self.bytes), 0, self.len)), "whole chars", rs.fmtUtf8ErrorDebug);
+	const _4: rs.ByteSlice = rs.byteSliceFrom(self.bytes);
+	const part = self.len;
+	const _3: rs.ByteSlice = rs.byteSliceRange(_4, 0, part);
+	const _2: rs.Result<string, rs.Utf8Error> = rs.strFromUtf8(_3);
+	return rs.resultExpect(_2, "whole chars", rs.fmtUtf8ErrorDebug);
 }
 
 export function deref$ops_Deref_3(self: Text): string {
-	return rs.resultExpect(rs.strFromUtf8(rs.byteSliceRange(rs.byteSliceFrom(self.bytes), 0, self.len)), "whole chars", rs.fmtUtf8ErrorDebug);
+	const _4: rs.ByteSlice = rs.byteSliceFrom(self.bytes);
+	const part = self.len;
+	const _3: rs.ByteSlice = rs.byteSliceRange(_4, 0, part);
+	const _2: rs.Result<string, rs.Utf8Error> = rs.strFromUtf8(_3);
+	return rs.resultExpect(_2, "whole chars", rs.fmtUtf8ErrorDebug);
 }
 
 export function deref$ops_Deref_5(self: Text): string {
-	return rs.resultExpect(rs.strFromUtf8(rs.byteSliceRange(rs.byteSliceFrom(self.bytes), 0, self.len)), "whole chars", rs.fmtUtf8ErrorDebug);
+	const _4: rs.ByteSlice = rs.byteSliceFrom(self.bytes);
+	const part = self.len;
+	const _3: rs.ByteSlice = rs.byteSliceRange(_4, 0, part);
+	const _2: rs.Result<string, rs.Utf8Error> = rs.strFromUtf8(_3);
+	return rs.resultExpect(_2, "whole chars", rs.fmtUtf8ErrorDebug);
 }
 
 export function fmt$fmt_Display_0(self: Text, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const _7: string = deref$ops_Deref_0(self);
-	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, _7), (f: rs.Formatter) => rs.usizeDisplay(0, f)];
+	const _10: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _7);
+	const args3 = [_10, (f: rs.Formatter) => rs.usizeDisplay(0, f)];
 	return rs.fmtWriteFmt(f, [args3[0], "/", args3[1]]);
 }
 
 export function fmt$fmt_Display_16(self: Text, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const _7: string = deref$ops_Deref_16(self);
-	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, _7), (f: rs.Formatter) => rs.usizeDisplay(16, f)];
+	const _10: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _7);
+	const args3 = [_10, (f: rs.Formatter) => rs.usizeDisplay(16, f)];
 	return rs.fmtWriteFmt(f, [args3[0], "/", args3[1]]);
 }
 
 export function fmt$fmt_Display_3(self: Text, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const _7: string = deref$ops_Deref_3(self);
-	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, _7), (f: rs.Formatter) => rs.usizeDisplay(3, f)];
+	const _10: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _7);
+	const args3 = [_10, (f: rs.Formatter) => rs.usizeDisplay(3, f)];
 	return rs.fmtWriteFmt(f, [args3[0], "/", args3[1]]);
 }
 
 export function fmt$fmt_Display_5(self: Text, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const _7: string = deref$ops_Deref_5(self);
-	const args3 = [(f: rs.Formatter) => rs.fmtPad(f, _7), (f: rs.Formatter) => rs.usizeDisplay(5, f)];
+	const _10: rs.Fmt = (f: rs.Formatter) => rs.fmtPad(f, _7);
+	const args3 = [_10, (f: rs.Formatter) => rs.usizeDisplay(5, f)];
 	return rs.fmtWriteFmt(f, [args3[0], "/", args3[1]]);
 }
 
 export function fmt$fmt_Debug_16(self: Text, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtStr(deref$ops_Deref_16(self), f);
+	const _3: string = deref$ops_Deref_16(self);
+	return rs.fmtStr(_3, f);
 }
 
 export function fmt$fmt_Debug_2(self: Text, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtStr(deref$ops_Deref_2(self), f);
+	const _3: string = deref$ops_Deref_2(self);
+	return rs.fmtStr(_3, f);
 }
 
 export function fmt$fmt_Debug_3(self: Text, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtStr(deref$ops_Deref_3(self), f);
+	const _3: string = deref$ops_Deref_3(self);
+	return rs.fmtStr(_3, f);
 }
 
 //# sourceMappingURL=inlines.Text.ts.map

@@ -9,11 +9,14 @@ export interface Clip {
 
 export function fmt$fmt_Debug(self: Clip, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (rs.fmtAlternate(f)) {
-		if (!rs.fmtWriteStr(f, "#").ok) {
+		const _6: rs.Result<undefined, rs.FmtError> = rs.fmtWriteStr(f, "#");
+		const _5: rs.Result<undefined, rs.FmtError> = _6;
+		if (!_5.ok) {
 			return rs.Err(new rs.FmtError());
 		}
 	}
-	return rs.fmtPad(f, self._0);
+	const _9: string = self._0;
+	return rs.fmtPad(f, _9);
 }
 
 //# sourceMappingURL=fmt.Clip.ts.map

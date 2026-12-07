@@ -30,7 +30,8 @@ export interface Timescale {
  * Every runtime constructor, including [`TryFrom`], goes through this check.
  */
 function new_(unitsPerSecond: rs.u64): rs.Result<Timescale, TimeOverflow.TimeOverflow> {
-	if (!(bounded(rs.u128Cast(unitsPerSecond), { hi: 0x3fffffff, lo: 0xffffffff } as rs.u64) === undefined)) {
+	const _4: rs.u64 | undefined = bounded(rs.u128Cast(unitsPerSecond), { hi: 0x3fffffff, lo: 0xffffffff } as rs.u64);
+	if (!(_4 === undefined)) {
 		const _6: rs.u64 | undefined = rs.nonZero(unitsPerSecond);
 		if (_6 === undefined) {
 			return rs.Err({});
@@ -54,7 +55,8 @@ export function tryFrom$convert_TryFrom_u64(unitsPerSecond: rs.u64): rs.Result<T
  * in a QUIC varint.
  */
 export function tryFrom$convert_TryFrom_num_NonZero_u64(unitsPerSecond: rs.u64): rs.Result<Timescale, TimeOverflow.TimeOverflow> {
-	return new_(unitsPerSecond);
+	const _2: rs.u64 = unitsPerSecond;
+	return new_(_2);
 }
 
 export function fmt$fmt_Debug(self: Timescale, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
@@ -67,7 +69,8 @@ export function fmt$fmt_Debug(self: Timescale, f: rs.Formatter): rs.Result<undef
 				const _3: rs.u64 = self._0;
 				if (!(typeof _3 === "number" ? 1000000000 === _3 : rs.u64Eq(1000000000, _3))) {
 					const part = self._0;
-					return rs.fmtWriteFmt(f, ["Timescale(", (f: rs.Formatter) => rs.u64Display(part, f), ")"]);
+					const args3 = [(f: rs.Formatter) => rs.u64Display(part, f)];
+					return rs.fmtWriteFmt(f, ["Timescale(", args3[0], ")"]);
 				}
 				return rs.fmtWriteFmt(f, ["Timescale::NANO"]);
 			}
@@ -80,7 +83,8 @@ export function fmt$fmt_Debug(self: Timescale, f: rs.Formatter): rs.Result<undef
 
 export function fmt$fmt_Display(self: Timescale, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const arg = self._0;
-	return rs.fmtWriteFmt(f, [(f: rs.Formatter) => rs.u64Display(arg, f)]);
+	const args3 = [(f: rs.Formatter) => rs.u64Display(arg, f)];
+	return rs.fmtWriteFmt(f, [args3[0]]);
 }
 
 export { new_ as new };

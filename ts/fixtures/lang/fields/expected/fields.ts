@@ -12,22 +12,37 @@ import * as Sentry from "./fields.Sentry.ts";
 
 /** Advance a slice through a `&mut` to it. */
 export function skipInto(buf: rs.Place<rs.ByteSlice>, n: rs.usize): void {
-	buf.v = rs.byteSliceRange(buf.v, rs.min(n, buf.v.length));
+	const _7: rs.ByteSlice = buf.v;
+	const _6: rs.usize = buf.v.length;
+	const part = rs.min(n, _6);
+	buf.v = rs.byteSliceRange(_7, part);
 }
 
 export const SCANNER: Scanner.Scanner = { bufData: Uint8Array.of(120, 121, 122), bufStart: 0, bufLen: 3, read: 1 };
 
 export function fields(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	let two!: Glued.Glued;
-	const n: rs.usize = rs.u8Rem(kind, 5) as rs.usize;
-	const _8: rs.ByteSlice = rs.byteSliceRange(data, rs.min(n, data.length));
-	rs.byteVecPush(out, (kind as rs.usize) & 0xff);
-	rs.byteVecExtendFromSlice(out, rs.byteSliceRange(new rs.ByteSlice(_8.data, _8.start, _8.length), 0, rs.min(_8.length, 2)));
+	const _5: rs.u8 = rs.u8Rem(kind, 5);
+	const n: rs.usize = _5 as rs.usize;
+	const part = rs.min(n, data.length);
+	const _8: rs.ByteSlice = rs.byteSliceRange(data, part);
+	const made: Scanner.Scanner = { bufData: _8.data, bufStart: _8.start, bufLen: _8.length, read: kind as rs.usize };
+	const _14: rs.u8 = made.read & 0xff;
+	rs.byteVecPush(out, _14);
+	const _20: rs.usize = _8.length;
+	const part2 = rs.min(_20, 2);
+	const slice = new rs.ByteSlice(_8.data, _8.start, _8.length);
+	const _17: rs.ByteSlice = rs.byteSliceRange(slice, 0, part2);
+	rs.byteVecExtendFromSlice(out, _17);
 	const r: Scanner.Scanner = { bufData: data.data, bufStart: data.start, bufLen: data.length, read: 0 };
 	while (true) {
-		const _22: rs.ByteSlice | undefined = Scanner.take(r, rs.max(n, 1));
+		const _24: rs.usize = rs.max(n, 1);
+		const _22: rs.ByteSlice | undefined = Scanner.take(r, _24);
 		if (_22 !== undefined) {
-			rs.byteVecExtendFromSlice(out, rs.byteSliceRange(_22, 0, rs.min(_22.length, 1)));
+			const _31: rs.usize = _22.length;
+			const part3 = rs.min(_31, 1);
+			const _28: rs.ByteSlice = rs.byteSliceRange(_22, 0, part3);
+			rs.byteVecExtendFromSlice(out, _28);
 			if (r.read > 12) {
 				break;
 			}
@@ -36,26 +51,36 @@ export function fields(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		}
 	}
 	const r2: Scanner.Scanner = { bufData: data.data, bufStart: data.start, bufLen: data.length, read: 0 };
-	const _36: rs.ByteSlice | undefined = Scanner.takeOrRewind(r2, rs.usizeAdd(n, 3));
+	const _38: rs.usize = rs.usizeAdd(n, 3);
+	const _36: rs.ByteSlice | undefined = Scanner.takeOrRewind(r2, _38);
 	if (_36 === undefined) {
 		rs.byteVecPush(out, 200);
 	} else {
-		rs.byteVecPush(out, _36.length & 0xff);
+		const _42: rs.u8 = _36.length & 0xff;
+		rs.byteVecPush(out, _42);
 	}
-	rs.byteVecPush(out, r2.bufLen & 0xff);
+	const _45: rs.u8 = new rs.ByteSlice(r2.bufData, r2.bufStart, r2.bufLen).length & 0xff;
+	rs.byteVecPush(out, _45);
 	const before: Scanner.Scanner = Scanner.clone$Clone(r2);
 	Scanner.take(r2, 1);
-	rs.byteVecPush(out, Scanner.eq$cmp_PartialEq(before, r2) ? 1 : 0);
-	rs.byteVecPush(out, before.bufLen & 0xff);
-	rs.byteVecPush(out, Scanner.rest(r2).length & 0xff);
-	rs.byteVecPush(out, r2.bufLen & 0xff);
+	const _53: boolean = Scanner.eq$cmp_PartialEq(before, r2);
+	const _52: rs.u8 = _53 ? 1 : 0;
+	rs.byteVecPush(out, _52);
+	const _57: rs.u8 = before.bufLen & 0xff;
+	rs.byteVecPush(out, _57);
+	const _62: rs.u8 = Scanner.rest(r2).length & 0xff;
+	rs.byteVecPush(out, _62);
+	const _65: rs.u8 = new rs.ByteSlice(r2.bufData, r2.bufStart, r2.bufLen).length & 0xff;
+	rs.byteVecPush(out, _65);
 	const s: Scanner.Scanner = { bufData: data.data, bufStart: data.start, bufLen: data.length, read: 0 };
-	const _70: rs.ByteSlice = rs.byteSliceRange(data, rs.usizeDiv(data.length, 2));
+	const part4 = rs.usizeDiv(data.length, 2);
+	const _70: rs.ByteSlice = rs.byteSliceRange(data, part4);
 	const old2 = new rs.ByteSlice(s.bufData, s.bufStart, s.bufLen);
 	s.bufData = _70.data;
 	s.bufStart = _70.start;
 	s.bufLen = _70.length;
-	rs.byteVecPush(out, rs.usizeSub(old2.length, s.bufLen) & 0xff);
+	const _76: rs.u8 = rs.usizeSub(old2.length, new rs.ByteSlice(s.bufData, s.bufStart, s.bufLen).length) & 0xff;
+	rs.byteVecPush(out, _76);
 	const swapped = new rs.ByteSlice(r2.bufData, r2.bufStart, r2.bufLen);
 	r2.bufData = s.bufData;
 	r2.bufStart = s.bufStart;
@@ -63,87 +88,105 @@ export function fields(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	s.bufData = swapped.data;
 	s.bufStart = swapped.start;
 	s.bufLen = swapped.length;
-	const dst = out;
-	const byte = r2.bufLen & 0xff;
-	const byte2 = s.bufLen & 0xff;
-	rs.byteVecReserve(dst, 2 as rs.usize);
-	const pos = dst.length;
-	dst.data[pos + 0] = byte;
-	dst.data[pos + 1] = byte2;
-	dst.length = dst.length + 2;
+	const _85: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(new rs.ByteSlice(r2.bufData, r2.bufStart, r2.bufLen).length & 0xff, new rs.ByteSlice(s.bufData, s.bufStart, s.bufLen).length & 0xff));
+	rs.byteVecExtendFromSlice(out, _85);
 	skipInto(rs.place(() => new rs.ByteSlice(s.bufData, s.bufStart, s.bufLen), (value): void => {
 		s.bufData = value.data;
 		s.bufStart = value.start;
 		s.bufLen = value.length;
 	}), n);
-	rs.byteVecPush(out, s.bufLen & 0xff);
+	const _95: rs.u8 = new rs.ByteSlice(s.bufData, s.bufStart, s.bufLen).length & 0xff;
+	rs.byteVecPush(out, _95);
 	skipInto(rs.place(() => new rs.ByteSlice(r2.bufData, r2.bufStart, r2.bufLen), (value2): void => {
 		r2.bufData = value2.data;
 		r2.bufStart = value2.start;
 		r2.bufLen = value2.length;
 	}), 1);
-	const _99: rs.ByteSlice = rs.byteSliceRange(new rs.ByteSlice(r2.bufData, r2.bufStart, r2.bufLen), rs.min(new rs.ByteSlice(r2.bufData, r2.bufStart, r2.bufLen).length, 1));
+	const _225: rs.ByteSlice = new rs.ByteSlice(r2.bufData, r2.bufStart, r2.bufLen);
+	const _102: rs.usize = new rs.ByteSlice(r2.bufData, r2.bufStart, r2.bufLen).length;
+	const part5 = rs.min(_102, 1);
+	const _99: rs.ByteSlice = rs.byteSliceRange(_225, part5);
 	r2.bufData = _99.data;
 	r2.bufStart = _99.start;
 	r2.bufLen = _99.length;
-	rs.byteVecPush(out, r2.bufLen & 0xff);
-	const _106: rs.ByteSlice = rs.byteSliceRange(new rs.ByteSlice(r2.bufData, r2.bufStart, r2.bufLen), rs.usizeDiv(r2.bufLen, 2));
+	const _104: rs.u8 = new rs.ByteSlice(r2.bufData, r2.bufStart, r2.bufLen).length & 0xff;
+	rs.byteVecPush(out, _104);
+	const _228: rs.ByteSlice = new rs.ByteSlice(r2.bufData, r2.bufStart, r2.bufLen);
+	const part6 = rs.usizeDiv(new rs.ByteSlice(r2.bufData, r2.bufStart, r2.bufLen).length, 2);
+	const _106: rs.ByteSlice = rs.byteSliceRange(_228, part6);
 	r2.bufData = _106.data;
 	r2.bufStart = _106.start;
 	r2.bufLen = _106.length;
-	rs.byteVecPush(out, r2.bufLen & 0xff);
+	const _112: rs.u8 = new rs.ByteSlice(r2.bufData, r2.bufStart, r2.bufLen).length & 0xff;
+	rs.byteVecPush(out, _112);
 	const _114: rs.ByteSlice | undefined = rs.byteSliceGetRange(data, 0, 2);
 	if (_114 !== undefined) {
 		const p: Couple.Couple = { headData: data.data, headStart: data.start, headLen: data.length, wordData: _114.data, wordStart: _114.start, wordLen: _114.length };
 		const q: Couple.Couple = copy$fields_Couple(p);
-		const _119: rs.ByteSlice = rs.byteSliceRange(new rs.ByteSlice(p.headData, p.headStart, p.headLen), 1);
+		const _231: rs.ByteSlice = new rs.ByteSlice(p.headData, p.headStart, p.headLen);
+		const _119: rs.ByteSlice = rs.byteSliceRange(_231, 1);
 		p.headData = _119.data;
 		p.headStart = _119.start;
 		p.headLen = _119.length;
-		const dst2 = out;
-		const byte3 = p.headLen & 0xff;
-		const byte4 = q.headLen & 0xff;
-		const byte5 = Couple.eq$cmp_PartialEq(p, q) ? 1 : 0;
-		rs.byteVecReserve(dst2, 3 as rs.usize);
-		const pos2 = dst2.length;
-		dst2.data[pos2 + 0] = byte3;
-		dst2.data[pos2 + 1] = byte4;
-		dst2.data[pos2 + 2] = byte5;
-		dst2.length = dst2.length + 3;
-		rs.byteVecExtendFromSlice(out, new rs.ByteSlice(q.wordData, q.wordStart, q.wordLen));
-		rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([(f: rs.Formatter) => Couple.fmt$fmt_Debug(p, f)]).v));
+		const _125: rs.u8 = new rs.ByteSlice(p.headData, p.headStart, p.headLen).length & 0xff;
+		const _127: rs.u8 = q.headLen & 0xff;
+		const _130: boolean = Couple.eq$cmp_PartialEq(p, q);
+		const _122: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(_125, _127, _130 ? 1 : 0));
+		rs.byteVecExtendFromSlice(out, _122);
+		const _134: rs.ByteSlice = new rs.ByteSlice(q.wordData, q.wordStart, q.wordLen);
+		rs.byteVecExtendFromSlice(out, _134);
+		const args7 = [(f: rs.Formatter) => Couple.fmt$fmt_Debug(p, f)];
+		const _139: rs.String = rs.fmtFormat([args7[0]]);
+		const _138: rs.String = _139;
+		const _136: rs.ByteSlice = rs.stringAsBytes(_138.v);
+		rs.byteVecExtendFromSlice(out, _136);
 	}
-	const _148: rs.ByteSlice = rs.byteSliceRange(data, 0, rs.min(data.length, 3));
+	const part7 = rs.min(data.length, 3);
+	const _148: rs.ByteSlice = rs.byteSliceRange(data, 0, part7);
 	const open: Exposed.Exposed = { buf: _148, at: kind };
-	const args8 = [(f: rs.Formatter) => Exposed.fmt$fmt_Debug(open, f), (f: rs.Formatter) => Scanner.fmt$fmt_Debug(r2, f)];
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([args8[0], args8[1]]).v));
-	rs.byteVecPush(out, kind ^ (_148.length & 0xff));
+	const _162: rs.Fmt = (f: rs.Formatter) => Exposed.fmt$fmt_Debug(open, f);
+	const args8 = [_162, (f: rs.Formatter) => Scanner.fmt$fmt_Debug(r2, f)];
+	const _156: rs.String = rs.fmtFormat([args8[0], args8[1]]);
+	const _155: rs.String = _156;
+	const _153: rs.ByteSlice = rs.stringAsBytes(_155.v);
+	rs.byteVecExtendFromSlice(out, _153);
+	const _167: rs.u8 = kind ^ (_148.length & 0xff);
+	rs.byteVecPush(out, _167);
 	if (!(rs.u8Rem(kind, 2) === 0)) {
 		const _175: Glued.Glued = { _0Data: Uint8Array.of(97, 98), _0Start: 0, _0Len: 2, _1Data: Uint8Array.of(), _1Start: 0, _1Len: 0 };
 		two = { _0Data: data.data, _0Start: data.start, _0Len: data.length, _1Data: _175._0Data, _1Start: _175._0Start, _1Len: _175._0Len };
 	} else {
 		two = { _0Data: Uint8Array.of(97, 98), _0Start: 0, _0Len: 2, _1Data: Uint8Array.of(), _1Start: 0, _1Len: 0 };
 	}
-	rs.byteVecExtendFromSlice(out, rs.stringAsBytes(rs.fmtFormat([(f: rs.Formatter) => Glued.fmt$fmt_Debug(two, f)]).v));
-	rs.byteVecPush(out, rs.usizeAdd(two._0Len, two._1Len) & 0xff);
+	const args9 = [(f: rs.Formatter) => Glued.fmt$fmt_Debug(two, f)];
+	const _180: rs.String = rs.fmtFormat([args9[0]]);
+	const _179: rs.String = _180;
+	const _177: rs.ByteSlice = rs.stringAsBytes(_179.v);
+	rs.byteVecExtendFromSlice(out, _177);
+	const _189: rs.u8 = rs.usizeAdd(new rs.ByteSlice(two._0Data, two._0Start, two._0Len).length, new rs.ByteSlice(two._1Data, two._1Start, two._1Len).length) & 0xff;
+	rs.byteVecPush(out, _189);
 	const _195: Scanner.Scanner = SCANNER;
-	rs.byteVecExtendFromSlice(out, new rs.ByteSlice(_195.bufData, _195.bufStart, _195.bufLen));
-	rs.byteVecPush(out, SCANNER.read & 0xff);
-	const dst3 = out;
-	const word = Labeled.sum$u8(new Labeled.Labeled(kind, data.data, data.start, data.length));
-	rs.byteVecReserve(dst3, 4 as rs.usize);
-	const pos3 = dst3.length;
-	dst3.data[pos3 + 0] = word & 255;
-	dst3.data[pos3 + 1] = (word >>> 8) & 255;
-	dst3.data[pos3 + 2] = (word >>> 16) & 255;
-	dst3.data[pos3 + 3] = (word >>> 24) & 255;
-	dst3.length = dst3.length + 4;
+	const _243: rs.ByteSlice = new rs.ByteSlice(_195.bufData, _195.bufStart, _195.bufLen);
+	rs.byteVecExtendFromSlice(out, _243);
+	const _197: rs.u8 = SCANNER.read & 0xff;
+	rs.byteVecPush(out, _197);
+	const _205: rs.u32 = Labeled.sum$u8(new Labeled.Labeled(kind, data.data, data.start, data.length));
+	const _202: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(_205).reverse());
+	rs.byteVecExtendFromSlice(out, _202);
 	const g: Sentry.Sentry = new Sentry.Sentry(data.data, data.start, data.length, out);
-	const _208: rs.ByteSlice = rs.byteSliceRange(new rs.ByteSlice(g.bufData, g.bufStart, g.bufLen), rs.min(g.bufLen, 2));
+	const _244: rs.ByteSlice = new rs.ByteSlice(g.bufData, g.bufStart, g.bufLen);
+	const _211: rs.usize = new rs.ByteSlice(g.bufData, g.bufStart, g.bufLen).length;
+	const part8 = rs.min(_211, 2);
+	const _208: rs.ByteSlice = rs.byteSliceRange(_244, part8);
 	g.bufData = _208.data;
 	g.bufStart = _208.start;
 	g.bufLen = _208.length;
-	rs.byteVecPush(g.out, option_unwrapOr$1fr498u(rs.byteSliceFirst(new rs.ByteSlice(g.bufData, g.bufStart, g.bufLen)), 0));
+	const _246: rs.ByteVec = g.out;
+	const _247: rs.ByteSlice = new rs.ByteSlice(g.bufData, g.bufStart, g.bufLen);
+	const _215: rs.u8 | undefined = rs.byteSliceFirst(_247);
+	const _214: rs.u8 | undefined = _215;
+	const _213: rs.u8 = option_unwrapOr$1fr498u(_214, 0);
+	rs.byteVecPush(_246, _213);
 	g[Symbol.dispose]();
 }
 

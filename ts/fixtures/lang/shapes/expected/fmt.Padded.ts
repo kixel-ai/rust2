@@ -14,7 +14,8 @@ export function fmt$fmt_Display(self: Padded, f: rs.Formatter): rs.Result<undefi
 			return rs.fmtWriteStr(f, "wide");
 		}
 	}
-	return rs.fmtPad(f, self._0);
+	const _11: string = self._0;
+	return rs.fmtPad(f, _11);
 }
 
 //# sourceMappingURL=fmt.Padded.ts.map

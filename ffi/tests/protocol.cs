@@ -22,8 +22,8 @@ using Rust2.Std;
 
 static class Protocol
 {
-	// What a refused check's message ends with, after the function's name, by the name the
-	// model prints.
+	// A refused check's message, after the function's name and before any holder of the borrow
+	// it met, by the name the model prints.
 	static readonly (string Text, string Name)[] Statuses =
 	{
 		("a handle's value was moved out", "moved"),
@@ -31,7 +31,7 @@ static class Protocol
 		("a handle is already borrowed", "borrowed"),
 		("a handle is borrowed on another thread", "thread"),
 		("a handle a call lent is borrowed exclusively or moved out", "lent"),
-		("a handle lent from another outlived it: the other was borrowed exclusively, moved out, or freed", "outlived"),
+		("a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again", "outlived"),
 		("a value that is not Send is used on another thread than the one that made it", "not_send"),
 	};
 
@@ -48,7 +48,7 @@ static class Protocol
 			case InvalidOperationException:
 				foreach (var (text, name) in Statuses)
 				{
-					if (e.Message.EndsWith(": " + text, StringComparison.Ordinal))
+					if (e.Message.EndsWith(": " + text, StringComparison.Ordinal) || e.Message.Contains(": " + text + " by ", StringComparison.Ordinal))
 					{
 						return name;
 					}

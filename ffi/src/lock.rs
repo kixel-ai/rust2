@@ -182,7 +182,8 @@ pub(crate) fn name_breaks(base: &Names, now: &Names, base_api: &Api, abi: &Abi<'
 				format!("exception class for `{}`", key.strip_prefix("error ").unwrap()),
 			));
 		};
-		if let Some(err) = &function.err {
+		// A call's error, and each a future it takes fails with.
+		for err in function.errors() {
 			record(err);
 		}
 		for param in &function.params {
@@ -385,6 +386,26 @@ pub(crate) fn breaks(base: &Api, rules: u32, now: &Api, prefix: &str) -> Vec<Bre
 			breaks.push(Break { span: *span, what });
 		}
 	}
+	// A function whose signature changed reports that; one that kept it reports each future
+	// whose stem, the C names its caller's poll and setter spell, moved.
+	for (key, (ours, _)) in &base.futures {
+		let Some((theirs, span)) = now.futures.get(key).filter(|(theirs, _)| theirs.len() == ours.len()) else {
+			continue;
+		};
+		let moved: Vec<String> = (ours.iter().zip(theirs))
+			.filter(|(a, b)| a != b)
+			.map(|(a, b)| format!("`{a}` is now `{b}`"))
+			.collect();
+		if !moved.is_empty() {
+			breaks.push(Break {
+				span: *span,
+				what: format!(
+					"{key}: the stem of the C names of a future it takes: {}",
+					moved.join(", ")
+				),
+			});
+		}
+	}
 	breaks
 }
 
@@ -434,6 +455,11 @@ struct Index<'a> {
 	/// Each tuple's struct by its Rust spelling: its C name, and a function that takes or
 	/// returns it.
 	tuples: BTreeMap<String, (String, SourceSpan)>,
+	/// Each function taking a future C implements of a value, by its key: the stem of each
+	/// such future's C names, in the order its signature names them, and its span. Two
+	/// outputs a stem spells alike are numbered in the order the export meets them, so one
+	/// may take another's.
+	futures: BTreeMap<String, (Vec<String>, SourceSpan)>,
 	/// Whether each object's handle is checked at run time, which gives it `_drop`, and
 	/// before rules 1 gave each call taking it a status.
 	checked: Vec<bool>,
@@ -579,6 +605,23 @@ impl<'a> Index<'a> {
 				let types: Vec<&Type> = f.params.iter().map(|p| &p.ty).chain([&f.ok]).chain(&f.err).collect();
 				(f.span, types)
 			});
+		let futures = (api.functions.iter())
+			.chain(api.records.iter().flat_map(|r| &r.methods))
+			.chain(api.enums.iter().flat_map(|e| &e.methods))
+			.chain(api.objects.iter().flat_map(|o| &o.methods))
+			.chain(api.callbacks.iter().flat_map(|c| &c.methods))
+			.filter_map(|f| {
+				let mut stems = Vec::new();
+				for ty in f.params.iter().map(|p| &p.ty).chain([&f.ok]).chain(&f.err) {
+					crate::ir::each(ty, &mut |ty| {
+						if let Type::ValueFuture(output) = ty {
+							stems.push(abi.output(output));
+						}
+					});
+				}
+				(!stems.is_empty()).then(|| (function_key(f), (stems, f.span)))
+			})
+			.collect();
 		let records = (api.records.iter()).map(|r| (r.span, r.fields.iter().map(|f| &f.ty).collect()));
 		let enums = (api.enums.iter()).map(|e| {
 			(
@@ -602,6 +645,7 @@ impl<'a> Index<'a> {
 			api,
 			entries,
 			tuples,
+			futures,
 			checked: abi.checked.clone(),
 			structs: crate::swift::structs(abi),
 		}
@@ -1354,6 +1398,59 @@ mod tests {
 			extra.is_empty(),
 			"{:?}",
 			extra.iter().map(|b| &b.what).collect::<Vec<_>>()
+		);
+	}
+
+	/// A future whose output's stem another output takes, as a record `tuple_u8_X` spells
+	/// that of `(u8, X_)`, breaks: C's calls of its setter now set another type.
+	#[test]
+	fn output_stem_taken_breaks() {
+		let future = |ok: Type| Type::ValueFuture(Box::new(crate::ir::FutureOutput { ok, err: None }));
+		let mut base = api();
+		base.records = vec![record("X_", "lock_a"), record("tuple_u8_X", "lock_a")];
+		base.functions[0].params = vec![crate::ir::Param {
+			name: "future".into(),
+			ty: future(Type::Tuple(vec![Type::Int(Int::U8), Type::Record(0)])),
+			interned: false,
+		}];
+		let mut now = base.clone();
+		let mut function = now.functions[0].clone();
+		function.path[1] = "first".into();
+		function.shown = function.path.clone();
+		function.params[0].ty = future(Type::Record(1));
+		now.functions.push(function);
+		let structural = breaks(&base, crate::abi::RULES, &now, "lock");
+		assert!(
+			structural
+				.iter()
+				.any(|b| b.what.contains("`lock_tuple_u8_X` is now `lock_tuple_u8_X_2`")),
+			"{:?}",
+			structural.iter().map(|b| &b.what).collect::<Vec<_>>()
+		);
+	}
+
+	/// A future of an output whose spelling another's shares, as `Vec<u8>`'s and `Bytes`'s,
+	/// added beside it, is no break: each keeps its stem.
+	#[test]
+	fn an_added_output_spelled_alike_is_no_break() {
+		let future = |ok: Type| Type::ValueFuture(Box::new(crate::ir::FutureOutput { ok, err: None }));
+		let mut base = api();
+		base.functions[0].params = vec![crate::ir::Param {
+			name: "future".into(),
+			ty: future(Type::Bytes),
+			interned: false,
+		}];
+		let mut now = base.clone();
+		let mut function = now.functions[0].clone();
+		function.path[1] = "framed".into();
+		function.shown = function.path.clone();
+		function.params[0].ty = future(Type::Vec);
+		now.functions.push(function);
+		let structural = breaks(&base, crate::abi::RULES, &now, "lock");
+		assert!(
+			structural.is_empty(),
+			"{:?}",
+			structural.iter().map(|b| &b.what).collect::<Vec<_>>()
 		);
 	}
 

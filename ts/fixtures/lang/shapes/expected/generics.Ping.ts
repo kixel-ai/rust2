@@ -18,11 +18,14 @@ export class Ping<_D, Pong> {
 export type Ping$generics_Rally = Ping<Rally.Rally, Pong.Pong$generics_Rally>;
 
 export function ids$generics_Rally(self: Ping<Rally.Rally, Pong.Pong$generics_Rally>, out: rs.ByteVec): void {
-	rs.byteVecPush(out, self.id);
+	const _4: rs.u8 = self.id;
+	rs.byteVecPush(out, _4);
 	if (self.pong !== undefined) {
 		if (self.pong.tag === "Hit") {
-			rs.byteVecPush(out, self.pong._0);
-			ids$generics_Rally(self.pong._1, out);
+			const _13: rs.u8 = self.pong._0;
+			rs.byteVecPush(out, _13);
+			const _17: Ping<Rally.Rally, Pong.Pong$generics_Rally> = self.pong._1;
+			ids$generics_Rally(_17, out);
 		}
 	}
 }

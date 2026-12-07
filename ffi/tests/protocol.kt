@@ -13,15 +13,15 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 
-// What a refused check's message ends with, after the function's name, by the name the
-// model prints.
+// A refused check's message, after the function's name and before any holder of the borrow
+// it met, by the name the model prints.
 private val STATUSES = listOf(
 	"a handle's value was moved out" to "moved",
 	"a handle is borrowed exclusively" to "exclusive",
 	"a handle is already borrowed" to "borrowed",
 	"a handle is borrowed on another thread" to "thread",
 	"a handle a call lent is borrowed exclusively or moved out" to "lent",
-	"a handle lent from another outlived it: the other was borrowed exclusively, moved out, or freed" to "outlived",
+	"a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again" to "outlived",
 	"a value that is not Send is used on another thread than the one that made it" to "not_send",
 )
 
@@ -33,7 +33,7 @@ private fun failure(e: Throwable): String = when (e) {
 		val message = e.message ?: throw e
 		when {
 			message.endsWith(" is closed") -> "moved"
-			else -> STATUSES.firstOrNull { (text, _) -> message.endsWith(": $text") }?.second ?: throw e
+			else -> STATUSES.firstOrNull { (text, _) -> message.endsWith(": $text") || ": $text by " in message }?.second ?: throw e
 		}
 	}
 	else -> throw e

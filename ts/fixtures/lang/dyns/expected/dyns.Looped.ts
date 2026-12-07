@@ -9,19 +9,24 @@ export function sides$dyns_Shape(_self: Looped): rs.u8 {
 }
 
 export function intoArea$dyns_Shape(self: Looped): rs.u32 {
-	const _0: rs.u32 = rs.u32WrappingAdd(area$dyns_Shape(self), 1);
+	const _2: rs.u32 = area$dyns_Shape(self);
+	const _0: rs.u32 = rs.u32WrappingAdd(_2, 1);
 	self[Symbol.dispose]();
 	return _0;
 }
 
 /** Over early-bound lifetimes, which its signature takes as arguments too. */
 export function larger$dyns_Shape(self: Looped, other: rs.u32): rs.u32 {
-	return rs.max(area$dyns_Shape(self), other);
+	const _3: rs.u32 = area$dyns_Shape(self);
+	const _4: rs.u32 = other;
+	return rs.max(_3, _4);
 }
 
 /** Writes through a `&mut` to a number, which is an `rs.Place`. */
 export function tally$dyns_Shape(self: Looped, sum: rs.Place<rs.u32>): void {
-	sum.v = rs.u32WrappingAdd(sum.v, area$dyns_Shape(self));
+	const _4: rs.u32 = sum.v;
+	const _5: rs.u32 = area$dyns_Shape(self);
+	sum.v = rs.u32WrappingAdd(_4, _5);
 }
 
 /** A shape holding a `Weak` of itself as a trait object, made inside `Rc::new_cyclic`. */
@@ -40,11 +45,13 @@ export class Looped {
 }
 
 export function area$dyns_Shape(self: Looped): rs.u32 {
-	return rs.u32Add(self.side as rs.u32, 1);
+	const _3: rs.u8 = self.side;
+	return rs.u32Add(_3 as rs.u32, 1);
 }
 
 export function grow$dyns_Shape(self: Looped, by: rs.u8): void {
-	self.side = rs.u8WrappingAdd(self.side, by);
+	const _4: rs.u8 = self.side;
+	self.side = rs.u8WrappingAdd(_4, by);
 }
 
 //# sourceMappingURL=dyns.Looped.ts.map

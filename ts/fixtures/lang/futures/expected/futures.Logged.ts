@@ -19,8 +19,10 @@ export class Logged {
 }
 
 export function drop$ops_Drop(self: Logged): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self._1.value);
-	rs.byteVecPush(_5.value, self._0);
+	const _6: rs.RefCell<rs.ByteVec> = self._1.value;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_6);
+	const _8: rs.u8 = self._0;
+	rs.byteVecPush(_5.value, _8);
 	rs.refMutRelease(_5);
 }
 

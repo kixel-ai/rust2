@@ -15,7 +15,9 @@ export function heaviest$harness_Item(items: rs.Slice<Item.Item>): Item.Item | u
 			return best;
 		}
 		if (best !== undefined) {
-			if (Item.weight$crates_dep_Weigh(best) >= Item.weight$crates_dep_Weigh(_5)) {
+			const _16: Item.Item = best;
+			const _13: rs.u32 = Item.weight$crates_dep_Weigh(_16);
+			if (_13 >= Item.weight$crates_dep_Weigh(_5)) {
 				continue;
 			}
 		}
@@ -24,18 +26,16 @@ export function heaviest$harness_Item(items: rs.Slice<Item.Item>): Item.Item | u
 }
 
 /** The first byte of `bytes`. */
-export function first(bytesData: Uint8Array, bytesStart: number, bytesLen: number): rs.u8 {
-	if (!(bytesLen === 0)) {
-		return read(bytesData, bytesStart, bytesLen);
+export function first(bytes: rs.ByteSlice): rs.u8 {
+	if (!(bytes.length === 0)) {
+		return read(bytes);
 	}
 	rs.panicFmt(["no first byte"]);
 }
 
-export function read(bytesData: Uint8Array, bytesStart: number, bytesLen: number): rs.u8 {
-	if (0 >= bytesLen) {
-		rs.panic("index out of bounds: the len is " + bytesLen + " but the index is " + 0);
-	}
-	return bytesData[bytesStart];
+export function read(bytes: rs.ByteSlice): rs.u8 {
+	rs.idx(bytes, 0);
+	return bytes.data[bytes.start + 0];
 }
 
 /** Provided, and overridden by one impl. */
@@ -44,7 +44,9 @@ export function scale$crates_dep_Tally_u32(_self: rs.u32): rs.u32 {
 }
 
 export function add$crates_dep_Tally_u32(self: rs.Place<rs.u32>, by: rs.u8): void {
-	self.v = rs.u32WrappingAdd(self.v, by as rs.u32);
+	const _4: rs.u32 = self.v;
+	const _5: rs.u32 = by as rs.u32;
+	self.v = rs.u32WrappingAdd(_4, _5);
 }
 
 export function count$crates_dep_Tally_u32(self: rs.u32): rs.u32 {
@@ -66,7 +68,10 @@ export function tally(tallies: rs.Slice<Tally.Tally>, by: rs.u8): rs.u32 {
 		rs.idx(tallies, i);
 		const t: Tally.Tally = tallies.data[tallies.start + i];
 		t.add$Tally(by);
-		sum = rs.u32WrappingAdd(sum, rs.u32WrappingMul(t.count$Tally(), t.scale$Tally()));
+		const _20: rs.u32 = t.count$Tally();
+		const _22: rs.u32 = t.scale$Tally();
+		const _19: rs.u32 = rs.u32WrappingMul(_20, _22);
+		sum = rs.u32WrappingAdd(sum, _19);
 	}
 }
 

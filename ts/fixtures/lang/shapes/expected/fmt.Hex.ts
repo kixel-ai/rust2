@@ -13,7 +13,8 @@ export function fmt$fmt_Binary(self: Hex, f: rs.Formatter): rs.Result<undefined,
 
 export function fmt$fmt_Octal(self: Hex, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const arg = self._0;
-	return rs.fmtWriteFmt(f, [(f: rs.Formatter) => rs.u32Octal(arg, f)]);
+	const args3 = [(f: rs.Formatter) => rs.u32Octal(arg, f)];
+	return rs.fmtWriteFmt(f, [args3[0]]);
 }
 
 export function fmt$fmt_LowerExp(self: Hex, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
@@ -27,10 +28,12 @@ export function fmt$fmt_UpperExp(self: Hex, f: rs.Formatter): rs.Result<undefine
 export function fmt$fmt_Display(self: Hex, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	if (!rs.fmtAlternate(f)) {
 		const arg2 = self._0;
-		return rs.fmtWriteFmt(f, [(f: rs.Formatter) => rs.u32LowerHex(arg2, f)]);
+		const args6 = [(f: rs.Formatter) => rs.u32LowerHex(arg2, f)];
+		return rs.fmtWriteFmt(f, [args6[0]]);
 	}
 	const arg = self._0;
-	return rs.fmtWriteFmt(f, [rs.fmtSpec({ alternate: true }, (f: rs.Formatter) => rs.u32LowerHex(arg, f))]);
+	const args5 = [(f: rs.Formatter) => rs.u32LowerHex(arg, f)];
+	return rs.fmtWriteFmt(f, [rs.fmtSpec({ alternate: true }, args5[0])]);
 }
 
 export function fmt$fmt_Debug(self: Hex, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {

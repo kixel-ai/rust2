@@ -54,7 +54,9 @@ export function new$u8_3(): Stack<rs.u8> {
 
 /** `t`, or it back once full. */
 export function push$String_0(self: Stack<rs.String>, t: rs.String): rs.Result<undefined, rs.String> {
-	const _3: rs.Place<rs.String | undefined> | undefined = rs.sliceGetMut(rs.sliceFrom(self.items), self.len);
+	const _4: rs.Slice<rs.String | undefined> = rs.sliceFrom(self.items);
+	const _6: rs.usize = self.len;
+	const _3: rs.Place<rs.String | undefined> | undefined = rs.sliceGetMut(_4, _6);
 	if (_3 === undefined) {
 		return rs.Err(t);
 	}
@@ -65,7 +67,9 @@ export function push$String_0(self: Stack<rs.String>, t: rs.String): rs.Result<u
 
 /** `t`, or it back once full. */
 export function push$String_2(self: Stack<rs.String>, t: rs.String): rs.Result<undefined, rs.String> {
-	const _3: rs.Place<rs.String | undefined> | undefined = rs.sliceGetMut(rs.sliceFrom(self.items), self.len);
+	const _4: rs.Slice<rs.String | undefined> = rs.sliceFrom(self.items);
+	const _6: rs.usize = self.len;
+	const _3: rs.Place<rs.String | undefined> | undefined = rs.sliceGetMut(_4, _6);
 	if (_3 === undefined) {
 		return rs.Err(t);
 	}
@@ -76,7 +80,9 @@ export function push$String_2(self: Stack<rs.String>, t: rs.String): rs.Result<u
 
 /** `t`, or it back once full. */
 export function push$inlines_Stack_u8_1_2(self: Stack<Stack<rs.u8>>, t: Stack<rs.u8>): rs.Result<undefined, Stack<rs.u8>> {
-	const _3: rs.Place<Stack<rs.u8> | undefined> | undefined = rs.sliceGetMut(rs.sliceFrom(self.items), self.len);
+	const _4: rs.Slice<Stack<rs.u8> | undefined> = rs.sliceFrom(self.items);
+	const _6: rs.usize = self.len;
+	const _3: rs.Place<Stack<rs.u8> | undefined> | undefined = rs.sliceGetMut(_4, _6);
 	if (_3 === undefined) {
 		return rs.Err(t);
 	}
@@ -89,9 +95,11 @@ export function push$inlines_Stack_u8_1_2(self: Stack<Stack<rs.u8>>, t: Stack<rs
 
 /** `t`, or it back once full. */
 export function push$inlines_Text_2_4(self: Stack<Text.Text>, t: Text.Text): rs.Result<undefined, Text.Text> {
-	const _3: rs.Place<Text.Text | undefined> | undefined = rs.sliceGetMut(rs.sliceFrom(self.items), self.len);
+	const _4: rs.Slice<Text.Text | undefined> = rs.sliceFrom(self.items);
+	const _6: rs.usize = self.len;
+	const _3: rs.Place<Text.Text | undefined> | undefined = rs.sliceGetMut(_4, _6);
 	if (_3 === undefined) {
-		return rs.Err(t);
+		return rs.Err(copy$inlines_Text_2(t));
 	}
 	_3.v = copy$inlines_Text_2(t);
 	self.len = rs.usizeAdd(self.len, 1);
@@ -100,7 +108,9 @@ export function push$inlines_Text_2_4(self: Stack<Text.Text>, t: Text.Text): rs.
 
 /** `t`, or it back once full. */
 export function push$u8_1(self: Stack<rs.u8>, t: rs.u8): rs.Result<undefined, rs.u8> {
-	const _3: rs.Place<rs.u8 | undefined> | undefined = rs.sliceGetMut(rs.sliceFrom(self.items), self.len);
+	const _4: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(self.items);
+	const _6: rs.usize = self.len;
+	const _3: rs.Place<rs.u8 | undefined> | undefined = rs.sliceGetMut(_4, _6);
 	if (_3 === undefined) {
 		return rs.Err(t);
 	}
@@ -111,7 +121,9 @@ export function push$u8_1(self: Stack<rs.u8>, t: rs.u8): rs.Result<undefined, rs
 
 /** `t`, or it back once full. */
 export function push$u8_3(self: Stack<rs.u8>, t: rs.u8): rs.Result<undefined, rs.u8> {
-	const _3: rs.Place<rs.u8 | undefined> | undefined = rs.sliceGetMut(rs.sliceFrom(self.items), self.len);
+	const _4: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(self.items);
+	const _6: rs.usize = self.len;
+	const _3: rs.Place<rs.u8 | undefined> | undefined = rs.sliceGetMut(_4, _6);
 	if (_3 === undefined) {
 		return rs.Err(t);
 	}
@@ -121,7 +133,9 @@ export function push$u8_3(self: Stack<rs.u8>, t: rs.u8): rs.Result<undefined, rs
 }
 
 export function pop$String_2(self: Stack<rs.String>): rs.String | undefined {
-	const _2: rs.usize | undefined = rs.usizeCheckedSub(self.len, 1);
+	const _4: rs.usize = self.len;
+	const _3: rs.usize | undefined = rs.usizeCheckedSub(_4, 1);
+	const _2: rs.usize | undefined = _3;
 	if (_2 !== undefined) {
 		self.len = _2;
 		const _8: rs.usize = self.len;
@@ -136,7 +150,9 @@ export function pop$String_2(self: Stack<rs.String>): rs.String | undefined {
 }
 
 export function pop$u8_3(self: Stack<rs.u8>): rs.u8 | undefined {
-	const _2: rs.usize | undefined = rs.usizeCheckedSub(self.len, 1);
+	const _4: rs.usize = self.len;
+	const _3: rs.usize | undefined = rs.usizeCheckedSub(_4, 1);
+	const _2: rs.usize | undefined = _3;
 	if (_2 !== undefined) {
 		self.len = _2;
 		const _8: rs.usize = self.len;
@@ -151,99 +167,141 @@ export function pop$u8_3(self: Stack<rs.u8>): rs.u8 | undefined {
 }
 
 export function iter$String_0(self: Stack<rs.String>): rs.Iter<rs.String> {
-	return rs.iterFlatten(rs.iterSlice(rs.sliceItems(rs.sliceRange(rs.sliceFrom(self.items), 0, self.len))), (value: rs.String | undefined) => rs.iterOption(value), true, undefined, true);
+	const _4: rs.Slice<rs.String | undefined> = rs.sliceFrom(self.items);
+	const part = self.len;
+	const _3: rs.Slice<rs.String | undefined> = rs.sliceRange(_4, 0, part);
+	const _2: rs.Iter<rs.String | undefined> = rs.iterSlice(rs.sliceItems(_3));
+	return rs.iterFlatten(_2, (value: rs.String | undefined) => rs.iterOption(value), true, undefined, true);
 }
 
 export function iter$String_2(self: Stack<rs.String>): rs.Iter<rs.String> {
-	return rs.iterFlatten(rs.iterSlice(rs.sliceItems(rs.sliceRange(rs.sliceFrom(self.items), 0, self.len))), (value: rs.String | undefined) => rs.iterOption(value), true, undefined, true);
+	const _4: rs.Slice<rs.String | undefined> = rs.sliceFrom(self.items);
+	const part = self.len;
+	const _3: rs.Slice<rs.String | undefined> = rs.sliceRange(_4, 0, part);
+	const _2: rs.Iter<rs.String | undefined> = rs.iterSlice(rs.sliceItems(_3));
+	return rs.iterFlatten(_2, (value: rs.String | undefined) => rs.iterOption(value), true, undefined, true);
 }
 
 export function iter$inlines_Stack_u8_1_2(self: Stack<Stack<rs.u8>>): rs.Iter<Stack<rs.u8>> {
-	return rs.iterFlatten(rs.iterSlice(rs.sliceItems(rs.sliceRange(rs.sliceFrom(self.items), 0, self.len))), (value: Stack<rs.u8> | undefined) => rs.iterOption(value), true, undefined, true);
+	const _4: rs.Slice<Stack<rs.u8> | undefined> = rs.sliceFrom(self.items);
+	const part = self.len;
+	const _3: rs.Slice<Stack<rs.u8> | undefined> = rs.sliceRange(_4, 0, part);
+	const _2: rs.Iter<Stack<rs.u8> | undefined> = rs.iterSlice(rs.sliceItems(_3));
+	return rs.iterFlatten(_2, (value: Stack<rs.u8> | undefined) => rs.iterOption(value), true, undefined, true);
 }
 
 export function iter$inlines_Text_2_4(self: Stack<Text.Text>): rs.Iter<Text.Text> {
-	return rs.iterFlatten(rs.iterSlice(rs.sliceItems(rs.sliceRange(rs.sliceFrom(self.items), 0, self.len))), (value: Text.Text | undefined) => rs.iterOption(value), true, undefined, true);
+	const _4: rs.Slice<Text.Text | undefined> = rs.sliceFrom(self.items);
+	const part = self.len;
+	const _3: rs.Slice<Text.Text | undefined> = rs.sliceRange(_4, 0, part);
+	const _2: rs.Iter<Text.Text | undefined> = rs.iterSlice(rs.sliceItems(_3));
+	return rs.iterFlatten(_2, (value: Text.Text | undefined) => rs.iterOption(value), true, undefined, true);
 }
 
 export function iter$u8_1(self: Stack<rs.u8>): rs.Iter<rs.u8> {
-	return rs.iterFlatten(rs.iterSlice(rs.sliceItems(rs.sliceRange(rs.sliceFrom(self.items), 0, self.len))), (value: rs.u8 | undefined) => rs.iterOption(value), true, undefined, true);
+	const _4: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(self.items);
+	const part = self.len;
+	const _3: rs.Slice<rs.u8 | undefined> = rs.sliceRange(_4, 0, part);
+	const _2: rs.Iter<rs.u8 | undefined> = rs.iterSlice(rs.sliceItems(_3));
+	return rs.iterFlatten(_2, (value: rs.u8 | undefined) => rs.iterOption(value), true, undefined, true);
 }
 
 export function iter$u8_3(self: Stack<rs.u8>): rs.Iter<rs.u8> {
-	return rs.iterFlatten(rs.iterSlice(rs.sliceItems(rs.sliceRange(rs.sliceFrom(self.items), 0, self.len))), (value: rs.u8 | undefined) => rs.iterOption(value), true, undefined, true);
+	const _4: rs.Slice<rs.u8 | undefined> = rs.sliceFrom(self.items);
+	const part = self.len;
+	const _3: rs.Slice<rs.u8 | undefined> = rs.sliceRange(_4, 0, part);
+	const _2: rs.Iter<rs.u8 | undefined> = rs.iterSlice(rs.sliceItems(_3));
+	return rs.iterFlatten(_2, (value: rs.u8 | undefined) => rs.iterOption(value), true, undefined, true);
 }
 
 export function drop$ops_Drop_String_0(self: Stack<rs.String>): void {
-	rs.localKeyWithBorrowMut(DROPS, (log: rs.ByteVec): undefined => {
-		rs.iterExtendBytes(log, rs.iterSlice(Uint8Array.of(0, self.len & 0xff)), undefined, true);
-	});
+	const _4: (a0: rs.ByteVec) => undefined = (log: rs.ByteVec): undefined => {
+		const _32: Uint8Array = Uint8Array.of(0, self.len & 0xff);
+		rs.iterExtendBytes(log, rs.iterSlice(_32), undefined, true);
+	};
+	rs.localKeyWithBorrowMut(DROPS, _4);
 }
 
 export function drop$ops_Drop_String_2(self: Stack<rs.String>): void {
-	rs.localKeyWithBorrowMut(DROPS, (log: rs.ByteVec): undefined => {
-		rs.iterExtendBytes(log, rs.iterSlice(Uint8Array.of(2, self.len & 0xff)), undefined, true);
-	});
+	const _4: (a0: rs.ByteVec) => undefined = (log: rs.ByteVec): undefined => {
+		const _32: Uint8Array = Uint8Array.of(2, self.len & 0xff);
+		rs.iterExtendBytes(log, rs.iterSlice(_32), undefined, true);
+	};
+	rs.localKeyWithBorrowMut(DROPS, _4);
 }
 
 export function drop$ops_Drop_inlines_Stack_u8_1_2(self: Stack<Stack<rs.u8>>): void {
-	rs.localKeyWithBorrowMut(DROPS, (log: rs.ByteVec): undefined => {
-		rs.iterExtendBytes(log, rs.iterSlice(Uint8Array.of(2, self.len & 0xff)), undefined, true);
-	});
+	const _4: (a0: rs.ByteVec) => undefined = (log: rs.ByteVec): undefined => {
+		const _32: Uint8Array = Uint8Array.of(2, self.len & 0xff);
+		rs.iterExtendBytes(log, rs.iterSlice(_32), undefined, true);
+	};
+	rs.localKeyWithBorrowMut(DROPS, _4);
 }
 
 export function drop$ops_Drop_inlines_Text_2_4(self: Stack<Text.Text>): void {
-	rs.localKeyWithBorrowMut(DROPS, (log: rs.ByteVec): undefined => {
-		rs.iterExtendBytes(log, rs.iterSlice(Uint8Array.of(4, self.len & 0xff)), undefined, true);
-	});
+	const _4: (a0: rs.ByteVec) => undefined = (log: rs.ByteVec): undefined => {
+		const _32: Uint8Array = Uint8Array.of(4, self.len & 0xff);
+		rs.iterExtendBytes(log, rs.iterSlice(_32), undefined, true);
+	};
+	rs.localKeyWithBorrowMut(DROPS, _4);
 }
 
 export function drop$ops_Drop_u8_1(self: Stack<rs.u8>): void {
-	rs.localKeyWithBorrowMut(DROPS, (log: rs.ByteVec): undefined => {
-		rs.iterExtendBytes(log, rs.iterSlice(Uint8Array.of(1, self.len & 0xff)), undefined, true);
-	});
+	const _4: (a0: rs.ByteVec) => undefined = (log: rs.ByteVec): undefined => {
+		const _32: Uint8Array = Uint8Array.of(1, self.len & 0xff);
+		rs.iterExtendBytes(log, rs.iterSlice(_32), undefined, true);
+	};
+	rs.localKeyWithBorrowMut(DROPS, _4);
 }
 
 export function drop$ops_Drop_u8_3(self: Stack<rs.u8>): void {
-	rs.localKeyWithBorrowMut(DROPS, (log: rs.ByteVec): undefined => {
-		rs.iterExtendBytes(log, rs.iterSlice(Uint8Array.of(3, self.len & 0xff)), undefined, true);
-	});
+	const _4: (a0: rs.ByteVec) => undefined = (log: rs.ByteVec): undefined => {
+		const _32: Uint8Array = Uint8Array.of(3, self.len & 0xff);
+		rs.iterExtendBytes(log, rs.iterSlice(_32), undefined, true);
+	};
+	rs.localKeyWithBorrowMut(DROPS, _4);
 }
 
 export function fmt$fmt_Debug_String_0(self: Stack<rs.String>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const _5: rs.DebugList = rs.fmtDebugList(f);
 	const _6: rs.Iter<rs.String> = iter$String_0(self);
-	return rs.debugListFinish(rs.debugListEntries(_5, _6, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f)));
+	const _3: rs.DebugList = rs.debugListEntries(_5, _6, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f));
+	return rs.debugListFinish(_3);
 }
 
 export function fmt$fmt_Debug_String_2(self: Stack<rs.String>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const _5: rs.DebugList = rs.fmtDebugList(f);
 	const _6: rs.Iter<rs.String> = iter$String_2(self);
-	return rs.debugListFinish(rs.debugListEntries(_5, _6, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f)));
+	const _3: rs.DebugList = rs.debugListEntries(_5, _6, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f));
+	return rs.debugListFinish(_3);
 }
 
 export function fmt$fmt_Debug_inlines_Stack_u8_1_2(self: Stack<Stack<rs.u8>>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const _5: rs.DebugList = rs.fmtDebugList(f);
 	const _6: rs.Iter<Stack<rs.u8>> = iter$inlines_Stack_u8_1_2(self);
-	return rs.debugListFinish(rs.debugListEntries(_5, _6, (value: Stack<rs.u8>, f: rs.Formatter) => fmt$fmt_Debug_u8_1(value, f)));
+	const _3: rs.DebugList = rs.debugListEntries(_5, _6, (value: Stack<rs.u8>, f: rs.Formatter) => fmt$fmt_Debug_u8_1(value, f));
+	return rs.debugListFinish(_3);
 }
 
 export function fmt$fmt_Debug_inlines_Text_2_4(self: Stack<Text.Text>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const _5: rs.DebugList = rs.fmtDebugList(f);
 	const _6: rs.Iter<Text.Text> = iter$inlines_Text_2_4(self);
-	return rs.debugListFinish(rs.debugListEntries(_5, _6, (value: Text.Text, f: rs.Formatter) => Text.fmt$fmt_Debug_2(value, f)));
+	const _3: rs.DebugList = rs.debugListEntries(_5, _6, (value: Text.Text, f: rs.Formatter) => Text.fmt$fmt_Debug_2(value, f));
+	return rs.debugListFinish(_3);
 }
 
 export function fmt$fmt_Debug_u8_1(self: Stack<rs.u8>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const _5: rs.DebugList = rs.fmtDebugList(f);
 	const _6: rs.Iter<rs.u8> = iter$u8_1(self);
-	return rs.debugListFinish(rs.debugListEntries(_5, _6, rs.u8Debug));
+	const _3: rs.DebugList = rs.debugListEntries(_5, _6, rs.u8Debug);
+	return rs.debugListFinish(_3);
 }
 
 export function fmt$fmt_Debug_u8_3(self: Stack<rs.u8>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const _5: rs.DebugList = rs.fmtDebugList(f);
 	const _6: rs.Iter<rs.u8> = iter$u8_3(self);
-	return rs.debugListFinish(rs.debugListEntries(_5, _6, rs.u8Debug));
+	const _3: rs.DebugList = rs.debugListEntries(_5, _6, rs.u8Debug);
+	return rs.debugListFinish(_3);
 }
 
 //# sourceMappingURL=inlines.Stack.ts.map

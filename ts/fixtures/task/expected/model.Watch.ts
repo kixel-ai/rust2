@@ -25,7 +25,9 @@ export class Watch {
  * watched as ten times itself.
  */
 export function poll$kio_Task(self: Watch, waiter: Waiter.Waiter): rs.Poll<rs.u64 | undefined> {
-	const _3: rs.Result<rs.Poll<rs.u64 | undefined>, rs.u64> = streamed(at(self.rx, self.index, waiter));
+	const _6: rs.usize = self.index;
+	const _4: rs.Poll<rs.u64 | undefined> = at(self.rx, _6, waiter);
+	const _3: rs.Result<rs.Poll<rs.u64 | undefined>, rs.u64> = streamed(_4);
 	if (_3.ok) {
 		return _3.value;
 	}

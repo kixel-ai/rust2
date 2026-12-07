@@ -3,7 +3,9 @@
 import * as rs from "./rs.ts";
 
 export function fmt$fmt_Debug(self: Shown, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Shown cell refcell", [(f: rs.Formatter) => rs.cellDebug(() => self.cell.v, f, rs.u8Debug), (f: rs.Formatter) => rs.refCellDebug(self.refcell, f, (value: rs.ByteVec, f: rs.Formatter) => rs.fmtList(rs.byteVecView(value), f, rs.u8Debug))]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.cellDebug(() => self.cell.v, f, rs.u8Debug);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.refCellDebug(self.refcell, f, (value: rs.ByteVec, f: rs.Formatter) => rs.fmtList(rs.byteVecView(value), f, rs.u8Debug));
+	return rs.fmtDebugFields(f, "Shown cell refcell", [_4, _6]);
 }
 
 /** What a derived `Debug` writes each cell of as its field. */

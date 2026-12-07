@@ -2,13 +2,12 @@
 
 import * as rs from "./rs.ts";
 import { then$0havnzo } from "./core/bool.ts";
-import { fromStr$1ikft6y as nonzero_fromStr$1ikft6y, fromStrRadix$1i96daa as nonzero_fromStrRadix$1i96daa, fromStr$0t2qzou as nonzero_fromStr$0t2qzou, fromStrRadix$0yk2yqd as nonzero_fromStrRadix$0yk2yqd, fromStr$1qv4pqe as nonzero_fromStr$1qv4pqe, fromStrRadix$1y934te as nonzero_fromStrRadix$1y934te, fromStr$1ioqggb as nonzero_fromStr$1ioqggb, fromStrRadix$1ezo3jn as nonzero_fromStrRadix$1ezo3jn, fromStr$06q0lw7 as nonzero_fromStr$06q0lw7, fromStrRadix$1ejhcoz as nonzero_fromStrRadix$1ejhcoz, fromStr$0tn1xwn as nonzero_fromStr$0tn1xwn, fromStrRadix$1dc88z1 as nonzero_fromStrRadix$1dc88z1, fromStr$0h6taf0 as nonzero_fromStr$0h6taf0, fromStrRadix$011a32r as nonzero_fromStrRadix$011a32r, fromStr$157gku3 as nonzero_fromStr$157gku3, fromStrRadix$1u0zwz8 as nonzero_fromStrRadix$1u0zwz8, fromStr$13j6y8p as nonzero_fromStr$13j6y8p, fromStrRadix$1m6epfo as nonzero_fromStrRadix$1m6epfo, fromStr$1crondi as nonzero_fromStr$1crondi, fromStrRadix$15i0o2z as nonzero_fromStrRadix$15i0o2z, fromStr$0q2xzd0 as nonzero_fromStr$0q2xzd0, fromStrRadix$09x3avk as nonzero_fromStrRadix$09x3avk, fromStr$0bvulbz as nonzero_fromStr$0bvulbz, fromStrRadix$1jg523s as nonzero_fromStrRadix$1jg523s } from "./core/num/nonzero.ts";
-import { unwrapOr$0yvilko as option_unwrapOr$0yvilko, unwrapOr$1iemzn8 as option_unwrapOr$1iemzn8, unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$0h0w6xi as option_map$0h0w6xi, mapOr$1wbabuw as option_mapOr$1wbabuw, mapOr$19xt0tb as option_mapOr$19xt0tb } from "./core/option.ts";
-import { parse$1yfzdza, parse$1d17hvd, parse$0wntisu, parse$18h4mna, parse$1gh8p0t, parse$0jsh5gh, parse$09069e1, parse$0j8ztlu, parse$13tnb7e, parse$04z9euf, parse$1ua39cy, parse$1y4njjc, parse$1acldxi } from "./core/str.ts";
+import { fromStr$1lczbh3 as nonzero_fromStr$1lczbh3, fromStrRadix$0efc3kb as nonzero_fromStrRadix$0efc3kb, fromStr$1331jcr as nonzero_fromStr$1331jcr, fromStrRadix$0p19qoi as nonzero_fromStrRadix$0p19qoi, fromStr$0v6oqpw as nonzero_fromStr$0v6oqpw, fromStrRadix$1a6ctnb as nonzero_fromStrRadix$1a6ctnb, fromStr$11np5w7 as nonzero_fromStr$11np5w7, fromStrRadix$165al5b as nonzero_fromStrRadix$165al5b, fromStr$1c4xx29 as nonzero_fromStr$1c4xx29, fromStrRadix$1vyw78i as nonzero_fromStrRadix$1vyw78i, fromStr$1i56pg7 as nonzero_fromStr$1i56pg7, fromStrRadix$17hdgvk as nonzero_fromStrRadix$17hdgvk, fromStr$0ojjabw as nonzero_fromStr$0ojjabw, fromStrRadix$0ru3o4b as nonzero_fromStrRadix$0ru3o4b, fromStr$1tj25rs as nonzero_fromStr$1tj25rs, fromStrRadix$1pzr9yb as nonzero_fromStrRadix$1pzr9yb, fromStr$0w5hvih as nonzero_fromStr$0w5hvih, fromStrRadix$1oi3s5s as nonzero_fromStrRadix$1oi3s5s, fromStr$1hynt58 as nonzero_fromStr$1hynt58, fromStrRadix$1oyqdy0 as nonzero_fromStrRadix$1oyqdy0, fromStr$1t044h7 as nonzero_fromStr$1t044h7, fromStrRadix$1kqryax as nonzero_fromStrRadix$1kqryax, fromStr$03ojeos as nonzero_fromStr$03ojeos, fromStrRadix$1wcyrvv as nonzero_fromStrRadix$1wcyrvv } from "./core/num/nonzero.ts";
+import { unwrapOr$0yvilko as option_unwrapOr$0yvilko, unwrapOr$1iemzn8 as option_unwrapOr$1iemzn8, unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$18nni1u as option_map$18nni1u, mapOr$0r8odta as option_mapOr$0r8odta, mapOr$0k96liv as option_mapOr$0k96liv } from "./core/option.ts";
+import { parse$1yfzdza, parse$0pzh2d8, parse$0d7p16y, parse$007c6um, parse$0uo8tl4, parse$135bd9z, parse$14eamkh, parse$03e1gs0, parse$18iiwhv, parse$0tgmudr, parse$0psb7md, parse$054loh2, parse$088gwmi } from "./core/str.ts";
 import { fromStr$1dw9076 as traits_fromStr$1dw9076 } from "./core/str/traits.ts";
 import { put, text } from "./harness.ts";
 import * as Counted from "./strs.Counted.ts";
-import * as Fixed from "./strs.Fixed.ts";
 import * as Named from "./strs.Named.ts";
 
 /** Whether the `i`th step reads from the back: by the byte's high bit. */
@@ -26,15 +25,10 @@ export function putChar(out: rs.ByteVec, c: rs.char | undefined): void {
 	if (c === undefined) {
 		rs.byteVecPush(out, 255);
 	} else {
-		const dst = out;
-		const word = c as rs.u32;
-		rs.byteVecReserve(dst, 4 as rs.usize);
-		const pos = dst.length;
-		dst.data[pos + 0] = (word >>> 24) & 255;
-		dst.data[pos + 1] = (word >>> 16) & 255;
-		dst.data[pos + 2] = (word >>> 8) & 255;
-		dst.data[pos + 3] = word & 255;
-		dst.length = dst.length + 4;
+		const c2: rs.char = c;
+		const _8: rs.u32 = c2 as rs.u32;
+		const _5: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(_8));
+		rs.byteVecExtendFromSlice(out, _5);
 	}
 }
 
@@ -42,22 +36,17 @@ export function putOffset(out: rs.ByteVec, i: rs.usize | undefined): void {
 	if (i === undefined) {
 		rs.byteVecPush(out, 254);
 	} else {
-		const dst = out;
-		const word = i as rs.u32;
-		rs.byteVecReserve(dst, 4 as rs.usize);
-		const pos = dst.length;
-		dst.data[pos + 0] = (word >>> 24) & 255;
-		dst.data[pos + 1] = (word >>> 16) & 255;
-		dst.data[pos + 2] = (word >>> 8) & 255;
-		dst.data[pos + 3] = word & 255;
-		dst.length = dst.length + 4;
+		const _8: rs.u32 = i as rs.u32;
+		const _5: rs.ByteSlice = rs.byteSliceFrom(rs.u32ToBeBytes(_8));
+		rs.byteVecExtendFromSlice(out, _5);
 	}
 }
 
 /** What a predicate saw, then where it stopped. */
 export function putSeen(out: rs.ByteVec, seen: rs.Slice<rs.char>): void {
-	for (const _5 of rs.sliceItems(seen)) {
-		putChar(out, _5);
+	const iterS: rs.char[] = rs.sliceItems(seen);
+	for (const _10 of iterS) {
+		putChar(out, _10);
 	}
 	rs.byteVecPush(out, 253);
 }
@@ -78,7 +67,8 @@ export function strs(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	b0: {
 		const _13: rs.u8 = rs.u8Rem(kind, 8);
 		if (_13 === 0) {
-			const it: rs.Iter<rs.char> = rs.strChars(s.v);
+			const _16: string = s.v;
+			const it: rs.Iter<rs.char> = rs.strChars(_16);
 			let i: rs.usize = 0;
 			while (true) {
 				if (!fromBack(data, i)) {
@@ -86,27 +76,41 @@ export function strs(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				} else {
 					c = rs.iterToOption(it.nextBack());
 				}
-				putChar(out, c);
-				if (!(c === undefined)) {
+				const _25: rs.char | undefined = c;
+				putChar(out, _25);
+				const _27: rs.char | undefined = c;
+				if (!(_27 === undefined)) {
 					i = rs.usizeAdd(i, 1);
 				} else {
-					rs.byteVecPush(out, rs.iterCount(rs.strChars(s.v)) & 0xff);
-					const iter: rs.Iter<rs.char> = rs.iterRev(rs.strChars(s.v));
+					const _33: string = s.v;
+					const _32: rs.Iter<rs.char> = rs.strChars(_33);
+					const _30: rs.u8 = rs.iterCount(_32) & 0xff;
+					rs.byteVecPush(out, _30);
+					const _38: string = s.v;
+					const _37: rs.Iter<rs.char> = rs.strChars(_38);
+					const _36: rs.Iter<rs.char> = rs.iterRev(_37);
+					const iter: rs.Iter<rs.char> = _36;
 					while (true) {
 						const _41: rs.char | rs.Done = iter.next();
 						if (_41 === rs.DONE) {
 							break;
 						}
-						rs.byteVecPush(out, rs.isAsciiDigit(_41) ? 1 : 0);
+						const c2: rs.char = _41;
+						const _46: rs.u8 = rs.isAsciiDigit(c2) ? 1 : 0;
+						rs.byteVecPush(out, _46);
 					}
-					rs.byteVecPush(out, s.len === 0 ? 1 : 0);
-					rs.byteVecPush(out, s.v.length === 0 ? 1 : 0);
+					const _50: rs.u8 = s.len === 0 ? 1 : 0;
+					rs.byteVecPush(out, _50);
+					const _56: string = s.v;
+					const _54: rs.u8 = _56.length === 0 ? 1 : 0;
+					rs.byteVecPush(out, _54);
 					break b0;
 				}
 			}
 		}
 		if (_13 === 1) {
-			const parts: rs.Iter<string> = rs.strSplit(s.v, String.fromCodePoint(sep));
+			const _59: string = s.v;
+			const parts: rs.Iter<string> = rs.strSplit(_59, String.fromCodePoint(sep));
 			let i2: rs.usize = 0;
 			while (true) {
 				if (!fromBack(data, i2)) {
@@ -117,12 +121,18 @@ export function strs(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				if (part !== undefined) {
 					const part2: string = part;
 					put(out, part2);
-					rs.byteVecPush(out, rs.stringLen(part2) & 0xff);
+					const _71: rs.u8 = rs.stringLen(part2) & 0xff;
+					rs.byteVecPush(out, _71);
 					i2 = rs.usizeAdd(i2, 1);
 				} else {
 					rs.byteVecPush(out, i2 & 0xff);
-					put(out, option_unwrapOr$1iemzn8(rs.iterToOption(rs.strSplit(s.v, String.fromCodePoint(sep)).next()), "none"));
-					const parts2: rs.Iter<string> = rs.strSplitTerminator(s.v, String.fromCodePoint(sep));
+					const _82: string = s.v;
+					const _81: rs.Iter<string> = rs.strSplit(_82, String.fromCodePoint(sep));
+					const _79: string | undefined = rs.iterToOption(_81.next());
+					const _78: string = option_unwrapOr$1iemzn8(_79, "none");
+					put(out, _78);
+					const _86: string = s.v;
+					const parts2: rs.Iter<string> = rs.strSplitTerminator(_86, String.fromCodePoint(sep));
 					let i3: rs.usize = 0;
 					while (true) {
 						if (!fromBack(data, i3)) {
@@ -131,7 +141,8 @@ export function strs(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 							part3 = rs.iterToOption(parts2.nextBack());
 						}
 						if (part3 !== undefined) {
-							put(out, part3);
+							const part4: string = part3;
+							put(out, part4);
 							i3 = rs.usizeAdd(i3, 1);
 						} else {
 							rs.byteVecPush(out, i3 & 0xff);
@@ -143,13 +154,15 @@ export function strs(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		}
 		if (_13 === 2) {
 			const seen: rs.Vec<rs.char> = new rs.Vec();
-			const parts3: rs.Iter<string> = rs.strSplit(s.v, (c9: rs.char): boolean => {
+			const _103: string = s.v;
+			const _105: (a0: rs.char) => boolean = (c9: rs.char): boolean => {
 				seen.items.push(c9);
 				if (!(c9 === sep)) {
 					return rs.isAsciiDigit(c9);
 				}
 				return true;
-			});
+			};
+			const parts3: rs.Iter<string> = rs.strSplit(_103, _105);
 			let i4: rs.usize = 0;
 			while (true) {
 				if (!fromBack(data, i4)) {
@@ -158,21 +171,35 @@ export function strs(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 					part5 = rs.iterToOption(parts3.nextBack());
 				}
 				if (part5 !== undefined) {
-					put(out, part5);
+					const part6: string = part5;
+					put(out, part6);
 					i4 = rs.usizeAdd(i4, 1);
 				} else {
-					putSeen(out, rs.sliceFrom(seen.items));
+					const _119: rs.Slice<rs.char> = rs.sliceFrom(seen.items);
+					putSeen(out, _119);
 					break b0;
 				}
 			}
 		}
 		if (_13 === 3) {
-			put(out, rs.strTrimStartMatches(s.v, String.fromCodePoint(sep)));
-			put(out, rs.strTrimEndMatches(s.v, String.fromCodePoint(sep)));
-			put(out, rs.strTrimEndMatches(rs.strTrimStartMatches(s.v, String.fromCodePoint(sep)), String.fromCodePoint(sep)));
-			rs.byteVecPush(out, rs.strStartsWith(s.v, String.fromCodePoint(sep)) ? 1 : 0);
-			putOffset(out, rs.strRfind(s.v, String.fromCodePoint(sep)));
-			const _143: [string, string] | undefined = rs.strRsplitOnce(s.v, String.fromCodePoint(sep));
+			const _123: string = s.v;
+			const _122: string = rs.strTrimStartMatches(_123, String.fromCodePoint(sep));
+			put(out, _122);
+			const _127: string = s.v;
+			const _126: string = rs.strTrimEndMatches(_127, String.fromCodePoint(sep));
+			put(out, _126);
+			const _132: string = s.v;
+			const _131: string = rs.strTrimStartMatches(_132, String.fromCodePoint(sep));
+			const _130: string = rs.strTrimEndMatches(_131, String.fromCodePoint(sep));
+			put(out, _130);
+			const _137: string = s.v;
+			const _135: rs.u8 = rs.strStartsWith(_137, String.fromCodePoint(sep)) ? 1 : 0;
+			rs.byteVecPush(out, _135);
+			const _141: string = s.v;
+			const _140: rs.usize | undefined = rs.strRfind(_141, String.fromCodePoint(sep));
+			putOffset(out, _140);
+			const _144: string = s.v;
+			const _143: [string, string] | undefined = rs.strRsplitOnce(_144, String.fromCodePoint(sep));
 			if (_143 === undefined) {
 				rs.byteVecPush(out, 253);
 			} else {
@@ -181,28 +208,45 @@ export function strs(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			}
 		} else if (_13 === 4) {
 			const seen2: rs.Vec<rs.char> = new rs.Vec();
-			put(out, rs.strTrimStartMatches(s.v, (c5: rs.char): boolean => {
+			const _153: string = s.v;
+			const _155: (a0: rs.char) => boolean = (c5: rs.char): boolean => {
 				seen2.items.push(c5);
 				return c5 === sep;
-			}));
-			putSeen(out, rs.sliceFrom(seen2.items));
-			put(out, rs.strTrimEndMatches(s.v, (c6: rs.char): boolean => {
+			};
+			const trimmed: string = rs.strTrimStartMatches(_153, _155);
+			put(out, trimmed);
+			const _160: rs.Slice<rs.char> = rs.sliceFrom(seen2.items);
+			putSeen(out, _160);
+			const _163: string = s.v;
+			const _165: (a0: rs.char) => boolean = (c6: rs.char): boolean => {
 				seen2.items.push(c6);
 				return c6 !== sep;
-			}));
-			putSeen(out, rs.sliceFrom(seen2.items));
-			rs.byteVecPush(out, rs.strStartsWith(s.v, (c7: rs.char): boolean => {
+			};
+			const trimmed2: string = rs.strTrimEndMatches(_163, _165);
+			put(out, trimmed2);
+			const _170: rs.Slice<rs.char> = rs.sliceFrom(seen2.items);
+			putSeen(out, _170);
+			const _175: string = s.v;
+			const _173: rs.u8 = rs.strStartsWith(_175, (c7: rs.char): boolean => {
 				return rs.isAsciiDigit(c7);
-			}) ? 1 : 0);
-			put(out, rs.strTrimStartMatches(s.v, digit));
-			putOffset(out, rs.strRfind(s.v, (c8: rs.char): boolean => {
+			}) ? 1 : 0;
+			rs.byteVecPush(out, _173);
+			const _179: string = s.v;
+			const _178: string = rs.strTrimStartMatches(_179, digit);
+			put(out, _178);
+			const _182: string = s.v;
+			const _184: (a0: rs.char) => boolean = (c8: rs.char): boolean => {
 				seen2.items.push(c8);
 				return c8 === sep;
-			}));
-			putSeen(out, rs.sliceFrom(seen2.items));
+			};
+			const found: rs.usize | undefined = rs.strRfind(_182, _184);
+			putOffset(out, found);
+			const _189: rs.Slice<rs.char> = rs.sliceFrom(seen2.items);
+			putSeen(out, _189);
 		} else {
 			if (_13 === 5) {
-				const found2: rs.Iter<[rs.usize, string]> = rs.strMatchIndices(s.v, String.fromCodePoint(sep));
+				const _192: string = s.v;
+				const found2: rs.Iter<[rs.usize, string]> = rs.strMatchIndices(_192, String.fromCodePoint(sep));
 				let i5: rs.usize = 0;
 				while (true) {
 					if (!fromBack(data, i5)) {
@@ -213,30 +257,47 @@ export function strs(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 					if (item !== undefined) {
 						const at: rs.usize = item[0];
 						const matched: string = item[1];
-						putOffset(out, at);
+						const _204: rs.usize | undefined = at;
+						putOffset(out, _204);
 						put(out, matched);
 						i5 = rs.usizeAdd(i5, 1);
 					} else {
-						for (const _214 of rs.iterToVec(rs.iterMap(rs.strMatchIndices(s.v, "/"), (_2: [rs.usize, string]): rs.usize => {
+						const _210: string = s.v;
+						const _209: rs.Iter<[rs.usize, string]> = rs.strMatchIndices(_210, "/");
+						const _208: rs.Iter<rs.usize> = rs.iterMap(_209, (_2: [rs.usize, string]): rs.usize => {
 							return _2[0];
-						}), "next", 4).items) {
-							putOffset(out, _214);
+						});
+						const ends: rs.Vec<rs.usize> = rs.iterToVec(_208, "next", 4);
+						const iterS: rs.usize[] = ends.items;
+						for (const _219 of iterS) {
+							putOffset(out, _219);
 						}
 						break b0;
 					}
 				}
 			}
 			if (_13 === 6) {
-				const parts4: rs.Vec<rs.String> = unescape(s.v);
-				for (const _226 of parts4.items) {
-					put(out, _226.v);
+				const _221: string = s.v;
+				const parts4: rs.Vec<rs.String> = unescape(_221);
+				const iterS2: rs.String[] = parts4.items;
+				for (const _226 of iterS2) {
+					const _231: string = _226.v;
+					put(out, _231);
 				}
-				put(out, escape(rs.sliceFrom(parts4.items)).v);
+				const _236: rs.Slice<rs.String> = rs.sliceFrom(parts4.items);
+				const _235: rs.String = escape(_236);
+				const _233: string = _235.v;
+				put(out, _233);
 			} else {
 				let built: rs.String = rs.stringNew();
 				const named: Named.Named = { name: rs.stringNew() };
-				const each: rs.Vec<rs.String> = rs.vecFrom([rs.stringNew(), rs.stringNew()]);
-				const iter4: rs.Iter<[rs.usize, rs.char]> = rs.iterEnumerate(rs.strChars(s.v));
+				const _243: rs.String = rs.stringNew();
+				const _242: rs.String[] = [_243, rs.stringNew()];
+				const each: rs.Vec<rs.String> = rs.vecFrom(_242);
+				const _248: string = s.v;
+				const _247: rs.Iter<rs.char> = rs.strChars(_248);
+				const _246: rs.Iter<[rs.usize, rs.char]> = rs.iterEnumerate(_247);
+				const iter4: rs.Iter<[rs.usize, rs.char]> = _246;
 				while (true) {
 					const _251: [rs.usize, rs.char] | rs.Done = iter4.next();
 					if (_251 === rs.DONE) {
@@ -252,28 +313,42 @@ export function strs(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 					}
 					rs.stringPush(named.name, _260);
 					Named.add(named, c3);
-					rs.stringPush(each.items[rs.idx(each.items, rs.usizeRem(i6, 2))], c3);
-					const _271: rs.char | undefined = rs.charFromU32(rs.u32Add(c3 as rs.u32, 1));
+					const _269: rs.usize = rs.usizeRem(i6, 2);
+					const at2 = rs.idx(each.items, _269);
+					rs.stringPush(each.items[at2], c3);
+					const _272: rs.u32 = rs.u32Add(c3 as rs.u32, 1);
+					const _271: rs.char | undefined = rs.charFromU32(_272);
 					if (_271 !== undefined) {
-						rs.stringPush(built, _271);
+						const c4: rs.char = _271;
+						rs.stringPush(built, c4);
 					}
 				}
 				rs.stringPush(named.name, 1114111);
-				put(out, built.v);
-				put(out, named.name.v);
-				put(out, each.items[rs.idx(each.items, 0)].v);
-				put(out, each.items[rs.idx(each.items, 1)].v);
+				const _282: string = built.v;
+				put(out, _282);
+				const _285: string = named.name.v;
+				put(out, _285);
+				const at3 = rs.idx(each.items, 0);
+				const _288: string = each.items[at3].v;
+				put(out, _288);
+				const at4 = rs.idx(each.items, 1);
+				const _292: string = each.items[at4].v;
+				put(out, _292);
 				const before: rs.String = rs.stringClone(built);
 				const len: rs.usize = built.len;
 				const empty: boolean = built.len === 0;
 				rs.stringPush(built, sep);
-				put(out, before.v);
+				const _304: string = before.v;
+				put(out, _304);
 				rs.byteVecPush(out, len & 0xff);
 				rs.byteVecPush(out, empty ? 1 : 0);
 				const taken2 = built;
 				built = rs.stringNew();
-				put(out, taken2.v);
-				rs.byteVecPush(out, built.len === 0 ? 1 : 0);
+				const taken: rs.String = taken2;
+				const _313: string = taken.v;
+				put(out, _313);
+				const _316: rs.u8 = built.len === 0 ? 1 : 0;
+				rs.byteVecPush(out, _316);
 			}
 		}
 	}
@@ -285,13 +360,19 @@ export function strs(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
  */
 export function pattern(kind: rs.u8, s: string): rs.String {
 	const p: rs.String = rs.stringNew();
-	const iter: rs.Iter<rs.char> = rs.iterTake(rs.iterSkip(rs.strChars(s), rs.u8Div(kind, 32) as rs.usize), rs.u8Rem(rs.u8Div(kind, 8), 4) as rs.usize);
+	const _7: rs.Iter<rs.char> = rs.strChars(s);
+	const _8: rs.usize = rs.u8Div(kind, 32) as rs.usize;
+	const _6: rs.Iter<rs.char> = rs.iterSkip(_7, _8);
+	const _11: rs.usize = rs.u8Rem(rs.u8Div(kind, 8), 4) as rs.usize;
+	const _5: rs.Iter<rs.char> = rs.iterTake(_6, _11);
+	const iter: rs.Iter<rs.char> = _5;
 	while (true) {
 		const _17: rs.char | rs.Done = iter.next();
 		if (_17 === rs.DONE) {
 			return p;
 		}
-		rs.stringPush(p, _17);
+		const c: rs.char = _17;
+		rs.stringPush(p, c);
 	}
 }
 
@@ -303,11 +384,15 @@ export function slices(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	let _219!: [rs.usize, rs.usize];
 	let sliced!: string;
 	const s: rs.String = text(data);
-	const p: rs.String = pattern(kind, s.v);
+	const _6: string = s.v;
+	const p: rs.String = pattern(kind, _6);
 	const _8: rs.u8 = rs.u8Rem(kind, 8);
 	if (_8 === 0) {
 		let n: rs.i32 = 0;
-		const iter: rs.Iter<string> = rs.strSplit(s.v, p.v);
+		const _13: string = s.v;
+		const _15: string = p.v;
+		const _12: rs.Iter<string> = rs.strSplit(_13, _15);
+		const iter: rs.Iter<string> = _12;
 		while (true) {
 			const _18: string | rs.Done = iter.next();
 			if (_18 === rs.DONE) {
@@ -317,9 +402,16 @@ export function slices(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			n = rs.i32Add(n, 1);
 		}
 		rs.byteVecPush(out, n & 0xff);
-		put(out, option_unwrapOr$1iemzn8(rs.iterLast(rs.strSplit(s.v, p.v)), "none"));
+		const _31: string = s.v;
+		const _30: rs.Iter<string> = rs.strSplit(_31, p.v);
+		const _29: string | undefined = rs.iterLast(_30);
+		const _28: string = option_unwrapOr$1iemzn8(_29, "none");
+		put(out, _28);
 	} else if (_8 === 1) {
-		const iter2: rs.Iter<[rs.usize, string]> = rs.strMatchIndices(s.v, p.v);
+		const _37: string = s.v;
+		const _39: string = p.v;
+		const _36: rs.Iter<[rs.usize, string]> = rs.strMatchIndices(_37, _39);
+		const iter2: rs.Iter<[rs.usize, string]> = _36;
 		while (true) {
 			const _42: [rs.usize, string] | rs.Done = iter2.next();
 			if (_42 === rs.DONE) {
@@ -328,25 +420,54 @@ export function slices(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			const at: rs.usize = _42[0];
 			putOffset(out, at);
 			put(out, _42[1]);
-			put(out, rs.strSlice(s.v, 0, at));
+			const _51: string = rs.strSlice(s.v, 0, at);
+			put(out, _51);
 			const part6 = rs.usizeAdd(at, rs.stringLen(_42[1]));
-			put(out, rs.strSlice(s.v, part6));
+			const _55: string = rs.strSlice(s.v, part6);
+			put(out, _55);
 			const part7 = rs.usizeAdd(at, rs.stringLen(_42[1]));
-			put(out, rs.strSlice(s.v, at, part7));
+			const _62: string = rs.strSlice(s.v, at, part7);
+			put(out, _62);
 		}
 	} else if (_8 === 2) {
-		put(out, rs.strTrimStartMatches(s.v, p.v));
-		put(out, rs.strTrimEndMatches(s.v, p.v));
-		put(out, rs.strTrimEndMatches(rs.strTrimStartMatches(s.v, p.v), p.v));
-		rs.byteVecPush(out, rs.strStartsWith(s.v, p.v) ? 1 : 0);
-		rs.byteVecPush(out, rs.strContains(s.v, p.v) ? 1 : 0);
-		rs.byteVecPush(out, rs.strContains(s.v, p.v) ? 1 : 0);
-		rs.byteVecPush(out, rs.strContains(s.v, "/") ? 1 : 0);
-		rs.byteVecPush(out, rs.strContains(s.v, (c: rs.char): boolean => {
+		const _70: string = s.v;
+		const _72: string = p.v;
+		const _69: string = rs.strTrimStartMatches(_70, _72);
+		put(out, _69);
+		const _76: string = s.v;
+		const _78: string = p.v;
+		const _75: string = rs.strTrimEndMatches(_76, _78);
+		put(out, _75);
+		const _83: string = s.v;
+		const _82: string = rs.strTrimStartMatches(_83, p.v);
+		const _81: string = rs.strTrimEndMatches(_82, p.v);
+		put(out, _81);
+		const _90: string = s.v;
+		const _92: string = p.v;
+		const _88: rs.u8 = rs.strStartsWith(_90, _92) ? 1 : 0;
+		rs.byteVecPush(out, _88);
+		const _97: string = s.v;
+		const _99: string = p.v;
+		const _95: rs.u8 = rs.strContains(_97, _99) ? 1 : 0;
+		rs.byteVecPush(out, _95);
+		const _104: string = s.v;
+		const _102: rs.u8 = rs.strContains(_104, p.v) ? 1 : 0;
+		rs.byteVecPush(out, _102);
+		const _110: string = s.v;
+		const _108: rs.u8 = rs.strContains(_110, "/") ? 1 : 0;
+		rs.byteVecPush(out, _108);
+		const _115: string = s.v;
+		const _113: rs.u8 = rs.strContains(_115, (c: rs.char): boolean => {
 			return rs.isAsciiDigit(c);
-		}) ? 1 : 0);
-		putOffset(out, rs.strRfind(s.v, p.v));
-		const _123: [string, string] | undefined = rs.strRsplitOnce(s.v, p.v);
+		}) ? 1 : 0;
+		rs.byteVecPush(out, _113);
+		const _119: string = s.v;
+		const _121: string = p.v;
+		const _118: rs.usize | undefined = rs.strRfind(_119, _121);
+		putOffset(out, _118);
+		const _124: string = s.v;
+		const _126: string = p.v;
+		const _123: [string, string] | undefined = rs.strRsplitOnce(_124, _126);
 		if (_123 === undefined) {
 			rs.byteVecPush(out, 253);
 		} else {
@@ -354,15 +475,21 @@ export function slices(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			put(out, _123[1]);
 		}
 	} else if (_8 === 3) {
-		const iter3: rs.Iter<string> = rs.iterSuccessors(s.v, (path: string): string | undefined => {
-			const _32: boolean = !(path.length === 0);
+		const _134: string | undefined = s.v;
+		const covering: rs.Iter<string> = rs.iterSuccessors(_134, (path: string): string | undefined => {
+			const _68: string = path;
+			const _32: boolean = !(_68.length === 0);
 			const _73: string = path;
-			return then$0havnzo(_32, (): string => {
-				return option_mapOr$19xt0tb(rs.strRfind(_73, "/"), "", (slash: rs.usize): string => {
+			const _52: () => string = (): string => {
+				const _24: rs.usize | undefined = rs.strRfind(_73, "/");
+				const _33: (a0: rs.usize) => string = (slash: rs.usize): string => {
 					return rs.strSlice(_73, 0, slash);
-				});
-			});
+				};
+				return option_mapOr$0k96liv(_24, "", _33);
+			};
+			return then$0havnzo(_32, _52);
 		});
+		const iter3: rs.Iter<string> = covering;
 		while (true) {
 			const _139: string | rs.Done = iter3.next();
 			if (_139 === rs.DONE) {
@@ -372,41 +499,67 @@ export function slices(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		}
 	} else if (_8 === 4) {
 		const keep: rs.usize = rs.usizeAdd(rs.u8Rem(rs.u8Div(kind, 8), 4) as rs.usize, 1);
-		put(out, option_unwrapOr$1iemzn8(option_map$0h0w6xi(rs.iterNth(rs.strMatchIndices(s.v, "/"), rs.usizeSub(keep, 1)), (_2: [rs.usize, string]): string => {
-			return rs.strSlice(s.v, 0, _2[0]);
-		}), "none"));
-		const part5 = option_mapOr$1wbabuw(rs.iterNth(rs.strMatchIndices(s.v, "/"), rs.usizeSub(keep, 1)), s.len, (_22: [rs.usize, string]): rs.usize => {
+		const _155: string = s.v;
+		const _154: rs.Iter<[rs.usize, string]> = rs.strMatchIndices(_155, "/");
+		const _157: rs.usize = rs.usizeSub(keep, 1);
+		const _152: [rs.usize, string] | undefined = rs.iterNth(_154, _157);
+		const _159: (a0: [rs.usize, string]) => string = (_2: [rs.usize, string]): string => {
+			const part4 = _2[0];
+			return rs.strSlice(s.v, 0, part4);
+		};
+		const head: string | undefined = option_map$18nni1u(_152, _159);
+		const _162: string = option_unwrapOr$1iemzn8(head, "none");
+		put(out, _162);
+		const _168: string = s.v;
+		const _167: rs.Iter<[rs.usize, string]> = rs.strMatchIndices(_168, "/");
+		const _170: rs.usize = rs.usizeSub(keep, 1);
+		const _165: [rs.usize, string] | undefined = rs.iterNth(_167, _170);
+		const _172: rs.usize = s.len;
+		const part5 = option_mapOr$0r8odta(_165, _172, (_22: [rs.usize, string]): rs.usize => {
 			return rs.usizeAdd(_22[0], 1);
 		});
-		put(out, rs.strSlice(s.v, part5));
+		const _175: string = rs.strSlice(s.v, part5);
+		put(out, _175);
 	} else if (_8 === 5) {
-		const parts: rs.Vec<string> = rs.iterToVec(rs.strSplit(s.v, "/"), "next", 8);
+		const _180: string = s.v;
+		const _179: rs.Iter<string> = rs.strSplit(_180, "/");
+		const parts: rs.Vec<string> = rs.iterToVec(_179, "next", 8);
 		const _186: rs.Slice<string> = rs.sliceFrom(parts.items);
 		const _188: string = p.v;
-		put(out, rs.strsJoin(rs.sliceItems(_186), _188).v);
-		const s2 = parts.items;
-		let front = 0;
-		let back = s2.length;
-		const v: rs.Vec<rs.String> = rs.vecWithCapacity(back - front, 12);
-		while (!(front >= back)) {
-			const y: rs.String = rs.stringFrom(s2[front++]);
-			v.items.push(y);
-		}
-		const _199: rs.Slice<rs.String> = rs.sliceFrom(v.items);
+		const _185: rs.String = rs.strsJoin(rs.sliceItems(_186), _188);
+		const _183: string = _185.v;
+		put(out, _183);
+		const _193: rs.Slice<string> = rs.sliceFrom(parts.items);
+		const _192: rs.Iter<string> = rs.iterSlice(rs.sliceItems(_193));
+		const _191: rs.Iter<rs.String> = rs.iterMap(_192, (part3: string): rs.String => {
+			return rs.stringFrom(part3);
+		});
+		const owned: rs.Vec<rs.String> = rs.iterToVec(_191, undefined, 12, true);
+		const _199: rs.Slice<rs.String> = rs.sliceFrom(owned.items);
 		const _201: string = p.v;
-		put(out, rs.strsJoin(rs.sliceItems(_199), _201).v);
-		put(out, rs.strsJoin(["a", "", s.v], "/").v);
+		const _198: rs.String = rs.strsJoin(rs.sliceItems(_199), _201);
+		const _196: string = _198.v;
+		put(out, _196);
+		const _207: rs.Slice<string> = rs.sliceFrom(["a", "", s.v]);
+		const _206: rs.String = rs.strsJoin(rs.sliceItems(_207), "/");
+		const _204: string = _206.v;
+		put(out, _204);
 	} else {
 		const at2: (a0: rs.u8) => rs.usize = (b2: rs.u8): rs.usize => {
 			if ((kind & 32) === 0) {
 				return rs.usizeRem(b2 as rs.usize, rs.usizeAdd(s.len, 2));
 			}
-			return rs.usizeSaturatingSub(rs.usizeAdd(s.len, 1), rs.usizeRem(b2 as rs.usize, 4));
+			const _10: rs.usize = rs.usizeAdd(s.len, 1);
+			const _132: rs.usize = rs.usizeRem(b2 as rs.usize, 4);
+			return rs.usizeSaturatingSub(_10, _132);
 		};
 		if (!(data.length >= 2)) {
 			_219 = [0, 0] as [rs.usize, rs.usize];
 		} else {
-			_219 = [at2(data.data[data.start]), at2(data.data[data.start + 1])] as [rs.usize, rs.usize];
+			const part = data.data[data.start + 0];
+			const _224: rs.usize = at2(part);
+			const part2 = data.data[data.start + 1];
+			_219 = [_224, at2(part2)] as [rs.usize, rs.usize];
 		}
 		const a: rs.usize = _219[0];
 		const b: rs.usize = _219[1];
@@ -416,9 +569,11 @@ export function slices(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		} else if (_233 === 1) {
 			sliced = rs.strSlice(s.v, a);
 		} else if (_233 === 2) {
-			sliced = rs.strSlice(s.v, 0, b);
+			const _244: string = s.v;
+			sliced = rs.strSlice(_244, 0, b);
 		} else {
-			sliced = rs.strSlice(s.v, 0);
+			const _248: string = s.v;
+			sliced = rs.strSlice(_248, 0);
 		}
 		put(out, sliced);
 	}
@@ -442,13 +597,15 @@ export function unescape(path: string): rs.Vec<rs.String> {
 				if (ch === 47) {
 					const taken = part;
 					part = rs.stringNew();
-					parts.items.push(taken);
+					const _12: rs.String = taken;
+					parts.items.push(_12);
 				} else if (ch === 92) {
 					const _14: rs.char | rs.Done = chars.next();
 					if (_14 === rs.DONE) {
 						rs.stringPush(part, 92);
 					} else if (_14 === 47 || _14 === 92) {
-						rs.stringPush(part, _14);
+						const next: rs.char = _14;
+						rs.stringPush(part, next);
 					} else {
 						const next2: rs.char = _14;
 						rs.stringPush(part, 92);
@@ -461,7 +618,8 @@ export function unescape(path: string): rs.Vec<rs.String> {
 				break;
 			}
 		}
-		parts.items.push(part);
+		const _28: rs.String = part;
+		parts.items.push(_28);
 		return parts;
 	}
 	return new rs.Vec();
@@ -470,19 +628,20 @@ export function unescape(path: string): rs.Vec<rs.String> {
 export function escape(parts: rs.Slice<rs.String>): rs.String {
 	let _23!: boolean;
 	const path: rs.String = rs.stringNew();
-	const s: rs.String[] = rs.sliceItems(parts);
-	let front: number = 0;
-	const back: number = s.length;
-	let count: number = 0;
+	const _5: rs.Iter<rs.String> = rs.iterSlice(rs.sliceItems(parts));
+	const _4: rs.Iter<[rs.usize, rs.String]> = rs.iterEnumerate(_5);
+	const iter: rs.Iter<[rs.usize, rs.String]> = _4;
 	l1: while (true) {
-		if (front >= back) {
+		const _7: [rs.usize, rs.String] | rs.Done = iter.next();
+		if (_7 === rs.DONE) {
 			return path;
 		}
-		const x = s[front++];
-		if (count++ > 0) {
+		if (_7[0] > 0) {
 			rs.stringPush(path, 47);
 		}
-		const iter2: rs.Iter<rs.char> = rs.strChars(x.v);
+		const _17: string = _7[1].v;
+		const _16: rs.Iter<rs.char> = rs.strChars(_17);
+		const iter2: rs.Iter<rs.char> = _16;
 		while (true) {
 			const _19: rs.char | rs.Done = iter2.next();
 			if (_19 === rs.DONE) {
@@ -509,7 +668,9 @@ export function escape(parts: rs.Slice<rs.String>): rs.String {
 export function offset(s: string, b: rs.u8): rs.usize {
 	let _21!: rs.usize;
 	if (!((b & 112) === 0)) {
-		let skip: rs.usize = rs.usizeRem(b as rs.usize, rs.usizeAdd(rs.iterCount(rs.strChars(s)), 1));
+		const _11: rs.usize = b as rs.usize;
+		const _14: rs.Iter<rs.char> = rs.strChars(s);
+		let skip: rs.usize = rs.usizeRem(_11, rs.usizeAdd(rs.iterCount(_14), 1));
 		const _19: rs.usize = rs.stringLen(s);
 		let iterStart: rs.usize = 0;
 		const iterEnd: rs.usize = _19;
@@ -525,17 +686,19 @@ export function offset(s: string, b: rs.u8): rs.usize {
 		}
 		return rs.stringLen(s);
 	}
-	return rs.usizeRem(b as rs.usize, rs.usizeAdd(rs.stringLen(s), 3));
+	const _5: rs.usize = b as rs.usize;
+	return rs.usizeRem(_5, rs.usizeAdd(rs.stringLen(s), 3));
 }
 
 /** `String::retain` by a function behind a `&mut`, behind two, and boxed behind one. */
 export function retainBy(s: rs.String, f: rs.Place<(a0: rs.char) => boolean>, how: rs.u8): void {
+	const _7: rs.Place<rs.Place<(a0: rs.char) => boolean>> = { v: undefined as never };
 	const _4: rs.u8 = rs.u8Rem(how, 3);
 	if (_4 === 0) {
 		rs.stringRetain(s, f.v);
 	} else if (_4 === 1) {
-		let _7: rs.Place<(a0: rs.char) => boolean> = f;
-		rs.stringRetain(s, rs.place(() => _7, (value) => _7 = value).v.v);
+		_7.v = f;
+		rs.stringRetain(s, _7.v.v);
 	} else {
 		rs.stringRetain(s, f.v);
 	}
@@ -547,43 +710,70 @@ export function odd(c: rs.char): boolean {
 
 /** One edit of `s` by `op`, taking offsets and text from `a` and `b`, through a `&mut`. */
 export function edit(s: rs.String, op: rs.u8, a: rs.u8, b: rs.u8, out: rs.ByteVec): void {
+	const f: rs.Place<(a0: rs.char) => boolean> = { v: undefined as never };
 	let capacity!: rs.usize;
-	const piece: rs.String = text(rs.byteSliceRange(rs.byteSliceFrom(Uint8Array.of(a, b, a ^ b)), 0, rs.u8Rem(a, 4) as rs.usize));
-	const _17: [rs.usize, rs.usize] = [offset(s.v, a), offset(s.v, b)];
-	const i: rs.usize = _17[0];
+	const _8: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(a, b, a ^ b));
+	const _13: rs.u8 = rs.u8Rem(a, 4);
+	const _7: rs.ByteSlice = rs.byteSliceRange(_8, 0, _13 as rs.usize);
+	const piece: rs.String = text(_7);
+	const _19: string = s.v;
+	const _18: rs.usize = offset(_19, a);
+	const _22: string = s.v;
+	const _17: [rs.usize, rs.usize] = [_18, offset(_22, b)];
+	const i: rs.usize = _18;
 	const j: rs.usize = _17[1];
 	const _24: rs.u8 = rs.u8Rem(op, 14);
 	if (_24 === 0) {
-		rs.stringPushStr(s, piece.v);
+		const _26: string = piece.v;
+		rs.stringPushStr(s, _26);
 	} else if (_24 === 1) {
 		const _28: rs.u8 = rs.u8Rem(b, 4);
 		if (_28 === 0) {
-			rs.stringPushStr(s, piece.v);
+			const _30: string = piece.v;
+			rs.stringPushStr(s, _30);
 		} else if (_28 === 1) {
-			Object.assign(s, rs.stringAdd(rs.replaceIn(s, rs.stringNew()), piece.v));
+			const taken2 = rs.replaceIn(s, rs.stringNew());
+			const _33: rs.String = taken2;
+			const _34: string = piece.v;
+			Object.assign(s, rs.stringAdd(_33, _34));
 		} else if (_28 === 2) {
-			Object.assign(s, rs.stringAdd(rs.stringAdd(rs.stringAdd(rs.replaceIn(s, rs.stringNew()), ""), piece.v), piece.v));
+			const taken = rs.replaceIn(s, rs.stringNew());
+			const _39: rs.String = taken;
+			const _38: rs.String = rs.stringAdd(_39, "");
+			const _164: string = piece.v;
+			const _37: rs.String = rs.stringAdd(_38, _164);
+			const _45: string = piece.v;
+			Object.assign(s, rs.stringAdd(_37, _45));
 		} else {
-			Object.assign(s, rs.stringAdd(rs.stringAdd(rs.stringWithCapacity(a as rs.usize), s.v), ""));
+			const _50: rs.usize = a as rs.usize;
+			const _49: rs.String = rs.stringWithCapacity(_50);
+			const _51: string = s.v;
+			const _48: rs.String = rs.stringAdd(_49, _51);
+			Object.assign(s, rs.stringAdd(_48, ""));
 		}
 	} else if (_24 === 2) {
 		if (!(rs.u8Rem(a, 4) === 0)) {
-			const _59: rs.usize = rs.u8Rem(b, 16) as rs.usize;
+			const _60: rs.u8 = rs.u8Rem(b, 16);
+			const _59: rs.usize = _60 as rs.usize;
 			if (!(_59 < 16)) {
 				rs.panic("index out of bounds: the len is " + 16 + " but the index is " + _59);
 			}
-			rs.stringPush(s, [47, 92, 97, 48, 57, 127, 128, 233, 2047, 2048, 55295, 57344, 65535, 65536, 128512, 1114111][_59]);
+			const _57: rs.char = [47, 92, 97, 48, 57, 127, 128, 233, 2047, 2048, 55295, 57344, 65535, 65536, 128512, 1114111][_59];
+			rs.stringPush(s, _57);
 		} else {
 			rs.stringClear(s);
 		}
 	} else if (_24 === 3) {
 		rs.stringTruncate(s, i);
 	} else if (_24 === 4) {
-		putChar(out, rs.stringPop(s));
+		const _63: rs.char | undefined = rs.stringPop(s);
+		putChar(out, _63);
 	} else if (_24 === 5) {
-		putChar(out, rs.stringRemove(s, i));
+		const _64: rs.char | undefined = rs.stringRemove(s, i);
+		putChar(out, _64);
 	} else if (_24 === 6) {
-		const _68: rs.usize = rs.u8Rem(b, 16) as rs.usize;
+		const _69: rs.u8 = rs.u8Rem(b, 16);
+		const _68: rs.usize = _69 as rs.usize;
 		if (!(_68 < 16)) {
 			rs.panic("index out of bounds: the len is " + 16 + " but the index is " + _68);
 		}
@@ -595,15 +785,20 @@ export function edit(s: rs.String, op: rs.u8, a: rs.u8, b: rs.u8, out: rs.ByteVe
 			const seen: rs.Vec<rs.char> = new rs.Vec();
 			rs.stringRetain(s, (c: rs.char): boolean => {
 				seen.items.push(c);
-				return rs.u32Rem(c as rs.u32, 3) !== rs.u8Rem(a, 3) as rs.u32;
+				const _4: rs.u32 = rs.u32Rem(c as rs.u32, 3);
+				const _83: rs.u8 = rs.u8Rem(a, 3);
+				return _4 !== _83 as rs.u32;
 			});
-			putSeen(out, rs.sliceFrom(seen.items));
+			const _86: rs.Slice<rs.char> = rs.sliceFrom(seen.items);
+			putSeen(out, _86);
 		} else {
-			let f: (a0: rs.char) => boolean = odd;
-			retainBy(s, rs.place(() => f, (value) => f = value), a);
+			f.v = odd;
+			retainBy(s, f, a);
 		}
 	} else if (_24 === 9) {
-		put(out, rs.stringSplitOff(s, i).v);
+		const _90: rs.String = rs.stringSplitOff(s, i);
+		const _88: string = _90.v;
+		put(out, _88);
 	} else if (_24 === 10) {
 		const _91: rs.u8 = rs.u8Rem(b, 7);
 		if (_91 === 0) {
@@ -615,7 +810,8 @@ export function edit(s: rs.String, op: rs.u8, a: rs.u8, b: rs.u8, out: rs.ByteVe
 		} else if (_91 === 3) {
 			rs.stringReplaceRange(s, undefined, piece.v);
 		} else if (_91 === 4) {
-			rs.stringReplaceRange(s, new rs.RangeInclusive(i, j, rs.usizeStep), piece.v);
+			const _104: rs.RangeInclusive<rs.usize> = new rs.RangeInclusive(i, j, rs.usizeStep);
+			rs.stringReplaceRange(s, _104, piece.v);
 		} else if (_91 === 5) {
 			rs.stringReplaceRange(s, { end: j, inclusive: true }, piece.v);
 		} else {
@@ -637,23 +833,33 @@ export function edit(s: rs.String, op: rs.u8, a: rs.u8, b: rs.u8, out: rs.ByteVe
 	} else if (_24 === 12) {
 		const _123: rs.u8 = rs.u8Rem(a, 4);
 		if (_123 === 0) {
-			rs.stringReserve(s, rs.usizeSub(4294967295, b as rs.usize));
+			const _125: rs.usize = rs.usizeSub(4294967295, b as rs.usize);
+			rs.stringReserve(s, _125);
 		} else if (_123 === 1) {
-			rs.stringReserveExact(s, rs.usizeAdd(rs.usizeAdd(rs.usizeSub(2147483647, s.len), 1), rs.u8Rem(b, 2) as rs.usize));
+			const _129: rs.usize = rs.usizeAdd(rs.usizeSub(2147483647, s.len), 1);
+			const _137: rs.u8 = rs.u8Rem(b, 2);
+			const _128: rs.usize = rs.usizeAdd(_129, _137 as rs.usize);
+			rs.stringReserveExact(s, _128);
 		} else {
-			rs.stringReserve(s, a as rs.usize);
-			rs.stringReserveExact(s, b as rs.usize);
-			rs.stringShrinkTo(s, a as rs.usize);
+			const _141: rs.usize = a as rs.usize;
+			rs.stringReserve(s, _141);
+			const _143: rs.usize = b as rs.usize;
+			rs.stringReserveExact(s, _143);
+			const _145: rs.usize = a as rs.usize;
+			rs.stringShrinkTo(s, _145);
 			rs.stringShrinkTo(s, 0);
 		}
 	} else {
 		if (rs.u8Rem(a, 4) === 0) {
-			capacity = rs.usizeAdd(rs.usizeAdd(2147483647, 1), rs.u8Rem(b, 2) as rs.usize);
+			const _150: rs.usize = rs.usizeAdd(2147483647, 1);
+			const _154: rs.u8 = rs.u8Rem(b, 2);
+			capacity = rs.usizeAdd(_150, _154 as rs.usize);
 		} else {
 			capacity = a as rs.usize;
 		}
 		const fresh: rs.String = rs.stringWithCapacity(capacity);
-		rs.stringPushStr(fresh, s.v);
+		const _161: string = s.v;
+		rs.stringPushStr(fresh, _161);
 		Object.assign(s, fresh);
 	}
 }
@@ -663,57 +869,88 @@ export function edit(s: rs.String, op: rs.u8, a: rs.u8, b: rs.u8, out: rs.ByteVe
  * through a `&mut String`, on a local, and on a field, each printed after each edit.
  * An offset off a char boundary or out of bounds panics as std's does.
  */
-export function edits(kind: rs.u8, dataData: Uint8Array, dataStart: number, dataLen: number, out: rs.ByteVec): void {
-	const mid: number = rs.min(dataLen, rs.u8Rem(kind, 8) as rs.usize);
-	if (mid > dataLen) {
-		rs.panic("mid > len");
-	}
-	const head: rs.ByteSlice = new rs.ByteSlice(dataData, dataStart, mid);
-	let s: rs.String = text(head);
-	const named: Named.Named = { name: text(head) };
-	const iter: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(new rs.ByteSlice(dataData, dataStart + mid, dataLen - mid), 3);
+export function edits(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
+	const _10: rs.u8 = rs.u8Rem(kind, 8);
+	const _9: rs.usize = _10 as rs.usize;
+	const _7: rs.usize = rs.min(data.length, _9);
+	const _6: [rs.ByteSlice, rs.ByteSlice] = rs.byteSliceSplitAt(data, _7);
+	let s: rs.String = text(_6[0]);
+	const named: Named.Named = { name: text(_6[0]) };
+	const _16: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(_6[1], 3);
+	const iter: rs.Iter<rs.ByteSlice> = _16;
 	while (true) {
 		const _18: rs.ByteSlice | rs.Done = iter.next();
 		if (_18 === rs.DONE) {
 			break;
 		}
 		rs.idx(_18, 0);
-		const byte = _18.data[_18.start];
-		const byte2 = option_unwrapOr$1fr498u(rs.byteSliceGet(_18, 1), 0);
-		const byte3 = option_unwrapOr$1fr498u(rs.byteSliceGet(_18, 2), 16);
-		const op: rs.u8 = byte;
-		const a: rs.u8 = byte2;
-		const b: rs.u8 = byte3;
+		const _26: rs.u8 = _18.data[_18.start + 0];
+		const _32: rs.u8 | undefined = rs.byteSliceGet(_18, 1);
+		const _30: rs.u8 = option_unwrapOr$1fr498u(_32, 0);
+		const _36: rs.u8 | undefined = rs.byteSliceGet(_18, 2);
+		const _25: Uint8Array = Uint8Array.of(_26, _30, option_unwrapOr$1fr498u(_36, 16));
+		const op: rs.u8 = _25[0];
+		const a: rs.u8 = _25[1];
+		const b: rs.u8 = _25[2];
 		const _39: rs.u8 = rs.u8Div(op, 64);
 		if (_39 === 0) {
 			edit(named.name, op, a, b, out);
 		} else if (_39 === 1) {
 			const _42: rs.u8 = rs.u8Rem(op, 8);
 			if (_42 === 0) {
-				rs.stringPushStr(s, "é/");
+				const _44: rs.String = s;
+				rs.stringPushStr(_44, "é/");
 			} else if (_42 === 1) {
-				rs.stringTruncate(s, offset(s.v, a));
+				const _46: rs.String = s;
+				const _49: rs.String = s;
+				const _48: string = _49.v;
+				rs.stringTruncate(_46, offset(_48, a));
 			} else if (_42 === 2) {
-				putChar(out, rs.stringPop(s));
+				const _51: rs.String = s;
+				const _50: rs.char | undefined = rs.stringPop(_51);
+				putChar(out, _50);
 			} else if (_42 === 3) {
-				rs.stringInsertStr(s, offset(s.v, a), "😀");
+				const _52: rs.String = s;
+				const _55: rs.String = s;
+				const _54: string = _55.v;
+				rs.stringInsertStr(_52, offset(_54, a), "😀");
 			} else if (_42 === 4) {
-				put(out, rs.stringSplitOff(s, offset(s.v, a)).v);
+				const _60: rs.String = s;
+				const _63: rs.String = s;
+				const _62: string = _63.v;
+				const _61: rs.usize = offset(_62, a);
+				const _59: rs.String = rs.stringSplitOff(_60, _61);
+				const _57: string = _59.v;
+				put(out, _57);
 			} else if (_42 === 5) {
-				putChar(out, rs.stringRemove(s, 0));
+				const _66: rs.String = s;
+				const _64: rs.char | undefined = rs.stringRemove(_66, 0);
+				putChar(out, _64);
 			} else if (_42 === 6) {
-				put(out, rs.stringSplitOff(s, 1).v);
+				const _70: rs.String = s;
+				const _69: rs.String = rs.stringSplitOff(_70, 1);
+				const _67: string = _69.v;
+				put(out, _67);
 			} else {
 				rs.stringClear(s);
 			}
 		} else {
-			edit(s, op, a, b, out);
+			const _72: rs.String = s;
+			edit(_72, op, a, b, out);
 		}
-		put(out, s.v);
-		put(out, named.name.v);
+		const _75: rs.String = s;
+		const _74: string = _75.v;
+		put(out, _74);
+		const _77: string = named.name.v;
+		put(out, _77);
 	}
-	s = rs.stringAdd(rs.stringAdd(s, "😀"), named.name.v);
-	put(out, s.v);
+	const _81: rs.String = s;
+	const _80: rs.String = rs.stringAdd(_81, "😀");
+	const _83: string = named.name.v;
+	s = rs.stringAdd(_80, _83);
+	const _87: rs.String = s;
+	const _86: string = _87.v;
+	put(out, _86);
 }
 
 /**
@@ -724,7 +961,10 @@ export function edits(kind: rs.u8, dataData: Uint8Array, dataStart: number, data
 export function parses(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	let one!: rs.String | undefined;
 	let all!: rs.Vec<string>;
-	const radix: rs.u32 = rs.u32Add(2, rs.u32Rem(option_unwrapOr$1fr498u(rs.byteSliceFirst(data), 0) as rs.u32, 35));
+	const _9: rs.u8 | undefined = rs.byteSliceFirst(data);
+	const _8: rs.u8 | undefined = _9;
+	const _7: rs.u8 = option_unwrapOr$1fr498u(_8, 0);
+	const radix: rs.u32 = rs.u32Add(2, rs.u32Rem(_7 as rs.u32, 35));
 	const _13: rs.u8 = rs.u8Rem(rs.u8Div(kind, 14), 3);
 	if (_13 === 0) {
 		one = undefined;
@@ -732,11 +972,14 @@ export function parses(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		one = text(data);
 	} else {
 		const s: rs.String = rs.stringNew();
-		for (const b of rs.byteSliceView(data)) {
+		const iterS: Uint8Array = rs.byteSliceView(data);
+		for (const b of iterS) {
 			const _29: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 43, 45, 116, 114, 117, 101, 102, 97, 108, 115, 84, 70, 32));
 			const _30: rs.usize = rs.usizeRem(b as rs.usize, rs.byteSliceFrom(Uint8Array.of(48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 43, 45, 116, 114, 117, 101, 102, 97, 108, 115, 84, 70, 32)).length);
 			rs.idx(_29, _30);
-			rs.stringPush(s, _29.data[_29.start + _30] as rs.char);
+			const _28: rs.u8 = _29.data[_29.start + _30];
+			const _27: rs.char = _28 as rs.char;
+			rs.stringPush(s, _27);
 		}
 		one = s;
 	}
@@ -744,12 +987,16 @@ export function parses(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	if (_39 === undefined) {
 		all = rs.vecFrom(["true", "false", "True", "FALSE", "", " true", "true ", "t", "truefalse", "a", "é", "ࠀ", "😀", "􏿿", "ab", "a😀", "😀a", "éé", "0", "+0", "-0", "000", "1", "+1", "-1", "+", "-", "--1", "+-1", "1_0", "0x1", "127", "128", "-128", "-129", "255", "256", "32767", "32768", "-32768", "-32769", "65535", "65536", "2147483647", "2147483648", "-2147483648", "-2147483649", "4294967295", "4294967296", "9223372036854775807", "9223372036854775808", "-9223372036854775808", "-9223372036854775809", "18446744073709551615", "18446744073709551616", "170141183460469231731687303715884105727", "170141183460469231731687303715884105728", "-170141183460469231731687303715884105728", "-170141183460469231731687303715884105729", "340282366920938463463374607431768211455", "340282366920938463463374607431768211456"].slice());
 	} else {
-		all = rs.vecFrom([_39.v]);
+		const _42: string[] = [_39.v];
+		all = rs.vecFrom(_42);
 	}
-	for (const _49 of all.items) {
+	const iterS2: string[] = all.items;
+	for (const _49 of iterS2) {
 		const _53: rs.u8 = rs.u8Rem(kind, 14);
 		if (_53 === 0) {
-			const iter3: rs.Iter<rs.Result<boolean, rs.ParseBoolError>> = rs.iterSlice([parse$1yfzdza(_49), traits_fromStr$1dw9076(_49)]);
+			const _61: rs.Result<boolean, rs.ParseBoolError> = parse$1yfzdza(_49);
+			const _60: rs.Result<boolean, rs.ParseBoolError>[] = [_61, traits_fromStr$1dw9076(_49)];
+			const iter3: rs.Iter<rs.Result<boolean, rs.ParseBoolError>> = rs.iterSlice(_60);
 			while (true) {
 				const _65: rs.Result<boolean, rs.ParseBoolError> | rs.Done = iter3.next();
 				if (_65 === rs.DONE) {
@@ -758,16 +1005,26 @@ export function parses(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				const parsed: rs.Result<boolean, rs.ParseBoolError> = _65;
 				if (parsed.ok) {
 					const arg26 = parsed.value;
-					put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtBool(arg26, f)]).v);
+					const args192 = [(f: rs.Formatter) => rs.fmtBool(arg26, f)];
+					const _74: rs.String = rs.fmtFormat([args192[0]]);
+					const _73: rs.String = _74;
+					const _71: string = _73.v;
+					put(out, _71);
 				} else {
 					const _82: rs.ParseBoolError = new rs.ParseBoolError();
-					const args191 = [(f: rs.Formatter) => rs.fmtParseBoolErrorDisplay(_82, f), (f: rs.Formatter) => rs.fmtParseBoolErrorDebug(_82, f)];
-					put(out, rs.fmtFormat([args191[0], "|", args191[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args191[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args191[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args191[1]), "|", rs.fmtSpec({ alternate: true }, args191[1])]).v);
+					const _91: rs.Fmt = (f: rs.Formatter) => rs.fmtParseBoolErrorDisplay(_82, f);
+					const args191 = [_91, (f: rs.Formatter) => rs.fmtParseBoolErrorDebug(_82, f)];
+					const _86: rs.String = rs.fmtFormat([args191[0], "|", args191[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args191[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args191[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args191[1]), "|", rs.fmtSpec({ alternate: true }, args191[1])]);
+					const _85: rs.String = _86;
+					const _83: string = _85.v;
+					put(out, _83);
 				}
 			}
 			parse$1yfzdza(_49);
 		} else if (_53 === 1) {
-			const iter4: rs.Iter<rs.Result<rs.char, rs.ParseCharError>> = rs.iterSlice([rs.charFromStr(_49), rs.charFromStr(_49)]);
+			const _101: rs.Result<rs.char, rs.ParseCharError> = rs.charFromStr(_49);
+			const _100: rs.Result<rs.char, rs.ParseCharError>[] = [_101, rs.charFromStr(_49)];
+			const iter4: rs.Iter<rs.Result<rs.char, rs.ParseCharError>> = rs.iterSlice(_100);
 			while (true) {
 				const _105: rs.Result<rs.char, rs.ParseCharError> | rs.Done = iter4.next();
 				if (_105 === rs.DONE) {
@@ -776,17 +1033,27 @@ export function parses(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				const parsed2: rs.Result<rs.char, rs.ParseCharError> = _105;
 				if (parsed2.ok) {
 					const arg25 = parsed2.value;
-					put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtCharDebug(arg25, f)]).v);
+					const args190 = [(f: rs.Formatter) => rs.fmtCharDebug(arg25, f)];
+					const _114: rs.String = rs.fmtFormat([args190[0]]);
+					const _113: rs.String = _114;
+					const _111: string = _113.v;
+					put(out, _111);
 				} else {
 					const e: rs.ParseCharError = parsed2.error;
-					const args189 = [(f: rs.Formatter) => rs.fmtParseCharErrorDisplay(e, f), (f: rs.Formatter) => rs.fmtParseCharErrorDebug(e, f)];
-					put(out, rs.fmtFormat([args189[0], "|", args189[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args189[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args189[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args189[1]), "|", rs.fmtSpec({ alternate: true }, args189[1])]).v);
+					const _131: rs.Fmt = (f: rs.Formatter) => rs.fmtParseCharErrorDisplay(e, f);
+					const args189 = [_131, (f: rs.Formatter) => rs.fmtParseCharErrorDebug(e, f)];
+					const _126: rs.String = rs.fmtFormat([args189[0], "|", args189[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args189[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args189[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args189[1]), "|", rs.fmtSpec({ alternate: true }, args189[1])]);
+					const _125: rs.String = _126;
+					const _123: string = _125.v;
+					put(out, _123);
 				}
 			}
 			rs.charFromStr(_49);
 		} else if (_53 === 2) {
 			const radix2: rs.u32 = radix;
-			const iter5: rs.Iter<rs.Result<rs.u8, rs.ParseIntError>> = rs.iterSlice([parse$1y4njjc(_49), nonzero_fromStr$1ikft6y(_49)]);
+			const _145: rs.Result<rs.u8, rs.ParseIntError> = parse$054loh2(_49);
+			const _144: rs.Result<rs.u8, rs.ParseIntError>[] = [_145, nonzero_fromStr$1lczbh3(_49)];
+			const iter5: rs.Iter<rs.Result<rs.u8, rs.ParseIntError>> = rs.iterSlice(_144);
 			while (true) {
 				const _149: rs.Result<rs.u8, rs.ParseIntError> | rs.Done = iter5.next();
 				if (_149 === rs.DONE) {
@@ -795,30 +1062,53 @@ export function parses(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				const parsed3: rs.Result<rs.u8, rs.ParseIntError> = _149;
 				if (parsed3.ok) {
 					const arg23 = parsed3.value;
-					put(out, rs.fmtFormat([(f: rs.Formatter) => rs.u8Debug(arg23, f)]).v);
+					const args185 = [(f: rs.Formatter) => rs.u8Debug(arg23, f)];
+					const _158: rs.String = rs.fmtFormat([args185[0]]);
+					const _157: rs.String = _158;
+					const _155: string = _157.v;
+					put(out, _155);
 				} else {
 					const e2: rs.ParseIntError = parsed3.error;
-					const args184 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e2, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e2, f)];
-					put(out, rs.fmtFormat([args184[0], "|", args184[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args184[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args184[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args184[1]), "|", rs.fmtSpec({ alternate: true }, args184[1])]).v);
+					const _175: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e2, f);
+					const args184 = [_175, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e2, f)];
+					const _170: rs.String = rs.fmtFormat([args184[0], "|", args184[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args184[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args184[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args184[1]), "|", rs.fmtSpec({ alternate: true }, args184[1])]);
+					const _169: rs.String = _170;
+					const _167: string = _169.v;
+					put(out, _167);
 				}
 			}
-			const _139: rs.Result<rs.u8, rs.ParseIntError> = parse$1y4njjc(_49);
+			const _139: rs.Result<rs.u8, rs.ParseIntError> = parse$054loh2(_49);
 			if (!_139.ok) {
-				const part12 = _139.error.kind;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtWriteStr(f, part12)]).v);
+				const e3: rs.ParseIntError = _139.error;
+				const part12 = e3.kind;
+				const args186 = [(f: rs.Formatter) => rs.fmtWriteStr(f, part12)];
+				const _185: rs.String = rs.fmtFormat([args186[0]]);
+				const _184: rs.String = _185;
+				const _182: string = _184.v;
+				put(out, _182);
 			}
-			const _195: rs.Result<rs.u8, rs.ParseIntError> = nonzero_fromStrRadix$1i96daa(_49, radix2);
+			const _195: rs.Result<rs.u8, rs.ParseIntError> = nonzero_fromStrRadix$0efc3kb(_49, radix2);
 			if (_195.ok) {
 				const arg24 = _195.value;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.u8Display(arg24, f)]).v);
+				const args188 = [(f: rs.Formatter) => rs.u8Display(arg24, f)];
+				const _201: rs.String = rs.fmtFormat([args188[0]]);
+				const _200: rs.String = _201;
+				const _198: string = _200.v;
+				put(out, _198);
 			} else {
 				const e4: rs.ParseIntError = _195.error;
-				const args187 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e4, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e4, f)];
-				put(out, rs.fmtFormat([args187[0], "|", args187[1]]).v);
+				const _218: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e4, f);
+				const args187 = [_218, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e4, f)];
+				const _213: rs.String = rs.fmtFormat([args187[0], "|", args187[1]]);
+				const _212: rs.String = _213;
+				const _210: string = _212.v;
+				put(out, _210);
 			}
 		} else if (_53 === 3) {
 			const radix3: rs.u32 = radix;
-			const iter6: rs.Iter<rs.Result<rs.u16, rs.ParseIntError>> = rs.iterSlice([parse$13tnb7e(_49), nonzero_fromStr$0t2qzou(_49)]);
+			const _232: rs.Result<rs.u16, rs.ParseIntError> = parse$18iiwhv(_49);
+			const _231: rs.Result<rs.u16, rs.ParseIntError>[] = [_232, nonzero_fromStr$1331jcr(_49)];
+			const iter6: rs.Iter<rs.Result<rs.u16, rs.ParseIntError>> = rs.iterSlice(_231);
 			while (true) {
 				const _236: rs.Result<rs.u16, rs.ParseIntError> | rs.Done = iter6.next();
 				if (_236 === rs.DONE) {
@@ -827,30 +1117,53 @@ export function parses(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				const parsed4: rs.Result<rs.u16, rs.ParseIntError> = _236;
 				if (parsed4.ok) {
 					const arg21 = parsed4.value;
-					put(out, rs.fmtFormat([(f: rs.Formatter) => rs.u16Debug(arg21, f)]).v);
+					const args180 = [(f: rs.Formatter) => rs.u16Debug(arg21, f)];
+					const _245: rs.String = rs.fmtFormat([args180[0]]);
+					const _244: rs.String = _245;
+					const _242: string = _244.v;
+					put(out, _242);
 				} else {
 					const e5: rs.ParseIntError = parsed4.error;
-					const args179 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e5, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e5, f)];
-					put(out, rs.fmtFormat([args179[0], "|", args179[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args179[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args179[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args179[1]), "|", rs.fmtSpec({ alternate: true }, args179[1])]).v);
+					const _262: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e5, f);
+					const args179 = [_262, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e5, f)];
+					const _257: rs.String = rs.fmtFormat([args179[0], "|", args179[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args179[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args179[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args179[1]), "|", rs.fmtSpec({ alternate: true }, args179[1])]);
+					const _256: rs.String = _257;
+					const _254: string = _256.v;
+					put(out, _254);
 				}
 			}
-			const _226: rs.Result<rs.u16, rs.ParseIntError> = parse$13tnb7e(_49);
+			const _226: rs.Result<rs.u16, rs.ParseIntError> = parse$18iiwhv(_49);
 			if (!_226.ok) {
-				const part11 = _226.error.kind;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtWriteStr(f, part11)]).v);
+				const e6: rs.ParseIntError = _226.error;
+				const part11 = e6.kind;
+				const args181 = [(f: rs.Formatter) => rs.fmtWriteStr(f, part11)];
+				const _272: rs.String = rs.fmtFormat([args181[0]]);
+				const _271: rs.String = _272;
+				const _269: string = _271.v;
+				put(out, _269);
 			}
-			const _282: rs.Result<rs.u16, rs.ParseIntError> = nonzero_fromStrRadix$0yk2yqd(_49, radix3);
+			const _282: rs.Result<rs.u16, rs.ParseIntError> = nonzero_fromStrRadix$0p19qoi(_49, radix3);
 			if (_282.ok) {
 				const arg22 = _282.value;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.u16Display(arg22, f)]).v);
+				const args183 = [(f: rs.Formatter) => rs.u16Display(arg22, f)];
+				const _288: rs.String = rs.fmtFormat([args183[0]]);
+				const _287: rs.String = _288;
+				const _285: string = _287.v;
+				put(out, _285);
 			} else {
 				const e7: rs.ParseIntError = _282.error;
-				const args182 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e7, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e7, f)];
-				put(out, rs.fmtFormat([args182[0], "|", args182[1]]).v);
+				const _305: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e7, f);
+				const args182 = [_305, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e7, f)];
+				const _300: rs.String = rs.fmtFormat([args182[0], "|", args182[1]]);
+				const _299: rs.String = _300;
+				const _297: string = _299.v;
+				put(out, _297);
 			}
 		} else if (_53 === 4) {
 			const radix4: rs.u32 = radix;
-			const iter7: rs.Iter<rs.Result<rs.u32, rs.ParseIntError>> = rs.iterSlice([parse$04z9euf(_49), nonzero_fromStr$1qv4pqe(_49)]);
+			const _319: rs.Result<rs.u32, rs.ParseIntError> = parse$0tgmudr(_49);
+			const _318: rs.Result<rs.u32, rs.ParseIntError>[] = [_319, nonzero_fromStr$0v6oqpw(_49)];
+			const iter7: rs.Iter<rs.Result<rs.u32, rs.ParseIntError>> = rs.iterSlice(_318);
 			while (true) {
 				const _323: rs.Result<rs.u32, rs.ParseIntError> | rs.Done = iter7.next();
 				if (_323 === rs.DONE) {
@@ -859,30 +1172,53 @@ export function parses(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				const parsed5: rs.Result<rs.u32, rs.ParseIntError> = _323;
 				if (parsed5.ok) {
 					const arg19 = parsed5.value;
-					put(out, rs.fmtFormat([(f: rs.Formatter) => rs.u32Debug(arg19, f)]).v);
+					const args175 = [(f: rs.Formatter) => rs.u32Debug(arg19, f)];
+					const _332: rs.String = rs.fmtFormat([args175[0]]);
+					const _331: rs.String = _332;
+					const _329: string = _331.v;
+					put(out, _329);
 				} else {
 					const e8: rs.ParseIntError = parsed5.error;
-					const args174 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e8, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e8, f)];
-					put(out, rs.fmtFormat([args174[0], "|", args174[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args174[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args174[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args174[1]), "|", rs.fmtSpec({ alternate: true }, args174[1])]).v);
+					const _349: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e8, f);
+					const args174 = [_349, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e8, f)];
+					const _344: rs.String = rs.fmtFormat([args174[0], "|", args174[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args174[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args174[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args174[1]), "|", rs.fmtSpec({ alternate: true }, args174[1])]);
+					const _343: rs.String = _344;
+					const _341: string = _343.v;
+					put(out, _341);
 				}
 			}
-			const _313: rs.Result<rs.u32, rs.ParseIntError> = parse$04z9euf(_49);
+			const _313: rs.Result<rs.u32, rs.ParseIntError> = parse$0tgmudr(_49);
 			if (!_313.ok) {
-				const part10 = _313.error.kind;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtWriteStr(f, part10)]).v);
+				const e9: rs.ParseIntError = _313.error;
+				const part10 = e9.kind;
+				const args176 = [(f: rs.Formatter) => rs.fmtWriteStr(f, part10)];
+				const _359: rs.String = rs.fmtFormat([args176[0]]);
+				const _358: rs.String = _359;
+				const _356: string = _358.v;
+				put(out, _356);
 			}
-			const _369: rs.Result<rs.u32, rs.ParseIntError> = nonzero_fromStrRadix$1y934te(_49, radix4);
+			const _369: rs.Result<rs.u32, rs.ParseIntError> = nonzero_fromStrRadix$1a6ctnb(_49, radix4);
 			if (_369.ok) {
 				const arg20 = _369.value;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.u32Display(arg20, f)]).v);
+				const args178 = [(f: rs.Formatter) => rs.u32Display(arg20, f)];
+				const _375: rs.String = rs.fmtFormat([args178[0]]);
+				const _374: rs.String = _375;
+				const _372: string = _374.v;
+				put(out, _372);
 			} else {
 				const e10: rs.ParseIntError = _369.error;
-				const args177 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e10, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e10, f)];
-				put(out, rs.fmtFormat([args177[0], "|", args177[1]]).v);
+				const _392: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e10, f);
+				const args177 = [_392, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e10, f)];
+				const _387: rs.String = rs.fmtFormat([args177[0], "|", args177[1]]);
+				const _386: rs.String = _387;
+				const _384: string = _386.v;
+				put(out, _384);
 			}
 		} else if (_53 === 5) {
 			const radix5: rs.u32 = radix;
-			const iter8: rs.Iter<rs.Result<rs.u64, rs.ParseIntError>> = rs.iterSlice([parse$1ua39cy(_49), nonzero_fromStr$1ioqggb(_49)]);
+			const _406: rs.Result<rs.u64, rs.ParseIntError> = parse$0psb7md(_49);
+			const _405: rs.Result<rs.u64, rs.ParseIntError>[] = [_406, nonzero_fromStr$11np5w7(_49)];
+			const iter8: rs.Iter<rs.Result<rs.u64, rs.ParseIntError>> = rs.iterSlice(_405);
 			while (true) {
 				const _410: rs.Result<rs.u64, rs.ParseIntError> | rs.Done = iter8.next();
 				if (_410 === rs.DONE) {
@@ -891,30 +1227,53 @@ export function parses(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				const parsed6: rs.Result<rs.u64, rs.ParseIntError> = _410;
 				if (parsed6.ok) {
 					const arg17 = parsed6.value;
-					put(out, rs.fmtFormat([(f: rs.Formatter) => rs.u64Debug(arg17, f)]).v);
+					const args170 = [(f: rs.Formatter) => rs.u64Debug(arg17, f)];
+					const _419: rs.String = rs.fmtFormat([args170[0]]);
+					const _418: rs.String = _419;
+					const _416: string = _418.v;
+					put(out, _416);
 				} else {
 					const e11: rs.ParseIntError = parsed6.error;
-					const args169 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e11, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e11, f)];
-					put(out, rs.fmtFormat([args169[0], "|", args169[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args169[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args169[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args169[1]), "|", rs.fmtSpec({ alternate: true }, args169[1])]).v);
+					const _436: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e11, f);
+					const args169 = [_436, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e11, f)];
+					const _431: rs.String = rs.fmtFormat([args169[0], "|", args169[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args169[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args169[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args169[1]), "|", rs.fmtSpec({ alternate: true }, args169[1])]);
+					const _430: rs.String = _431;
+					const _428: string = _430.v;
+					put(out, _428);
 				}
 			}
-			const _400: rs.Result<rs.u64, rs.ParseIntError> = parse$1ua39cy(_49);
+			const _400: rs.Result<rs.u64, rs.ParseIntError> = parse$0psb7md(_49);
 			if (!_400.ok) {
-				const part9 = _400.error.kind;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtWriteStr(f, part9)]).v);
+				const e12: rs.ParseIntError = _400.error;
+				const part9 = e12.kind;
+				const args171 = [(f: rs.Formatter) => rs.fmtWriteStr(f, part9)];
+				const _446: rs.String = rs.fmtFormat([args171[0]]);
+				const _445: rs.String = _446;
+				const _443: string = _445.v;
+				put(out, _443);
 			}
-			const _456: rs.Result<rs.u64, rs.ParseIntError> = nonzero_fromStrRadix$1ezo3jn(_49, radix5);
+			const _456: rs.Result<rs.u64, rs.ParseIntError> = nonzero_fromStrRadix$165al5b(_49, radix5);
 			if (_456.ok) {
 				const arg18 = _456.value;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.u64Display(arg18, f)]).v);
+				const args173 = [(f: rs.Formatter) => rs.u64Display(arg18, f)];
+				const _462: rs.String = rs.fmtFormat([args173[0]]);
+				const _461: rs.String = _462;
+				const _459: string = _461.v;
+				put(out, _459);
 			} else {
 				const e13: rs.ParseIntError = _456.error;
-				const args172 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e13, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e13, f)];
-				put(out, rs.fmtFormat([args172[0], "|", args172[1]]).v);
+				const _479: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e13, f);
+				const args172 = [_479, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e13, f)];
+				const _474: rs.String = rs.fmtFormat([args172[0], "|", args172[1]]);
+				const _473: rs.String = _474;
+				const _471: string = _473.v;
+				put(out, _471);
 			}
 		} else if (_53 === 6) {
 			const radix6: rs.u32 = radix;
-			const iter9: rs.Iter<rs.Result<rs.u128, rs.ParseIntError>> = rs.iterSlice([parse$0j8ztlu(_49), nonzero_fromStr$06q0lw7(_49)]);
+			const _493: rs.Result<rs.u128, rs.ParseIntError> = parse$03e1gs0(_49);
+			const _492: rs.Result<rs.u128, rs.ParseIntError>[] = [_493, nonzero_fromStr$1c4xx29(_49)];
+			const iter9: rs.Iter<rs.Result<rs.u128, rs.ParseIntError>> = rs.iterSlice(_492);
 			while (true) {
 				const _497: rs.Result<rs.u128, rs.ParseIntError> | rs.Done = iter9.next();
 				if (_497 === rs.DONE) {
@@ -923,30 +1282,53 @@ export function parses(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				const parsed7: rs.Result<rs.u128, rs.ParseIntError> = _497;
 				if (parsed7.ok) {
 					const arg15 = parsed7.value;
-					put(out, rs.fmtFormat([(f: rs.Formatter) => rs.u128Debug(arg15, f)]).v);
+					const args165 = [(f: rs.Formatter) => rs.u128Debug(arg15, f)];
+					const _506: rs.String = rs.fmtFormat([args165[0]]);
+					const _505: rs.String = _506;
+					const _503: string = _505.v;
+					put(out, _503);
 				} else {
 					const e14: rs.ParseIntError = parsed7.error;
-					const args164 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e14, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e14, f)];
-					put(out, rs.fmtFormat([args164[0], "|", args164[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args164[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args164[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args164[1]), "|", rs.fmtSpec({ alternate: true }, args164[1])]).v);
+					const _523: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e14, f);
+					const args164 = [_523, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e14, f)];
+					const _518: rs.String = rs.fmtFormat([args164[0], "|", args164[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args164[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args164[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args164[1]), "|", rs.fmtSpec({ alternate: true }, args164[1])]);
+					const _517: rs.String = _518;
+					const _515: string = _517.v;
+					put(out, _515);
 				}
 			}
-			const _487: rs.Result<rs.u128, rs.ParseIntError> = parse$0j8ztlu(_49);
+			const _487: rs.Result<rs.u128, rs.ParseIntError> = parse$03e1gs0(_49);
 			if (!_487.ok) {
-				const part8 = _487.error.kind;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtWriteStr(f, part8)]).v);
+				const e15: rs.ParseIntError = _487.error;
+				const part8 = e15.kind;
+				const args166 = [(f: rs.Formatter) => rs.fmtWriteStr(f, part8)];
+				const _533: rs.String = rs.fmtFormat([args166[0]]);
+				const _532: rs.String = _533;
+				const _530: string = _532.v;
+				put(out, _530);
 			}
-			const _543: rs.Result<rs.u128, rs.ParseIntError> = nonzero_fromStrRadix$1ejhcoz(_49, radix6);
+			const _543: rs.Result<rs.u128, rs.ParseIntError> = nonzero_fromStrRadix$1vyw78i(_49, radix6);
 			if (_543.ok) {
 				const arg16 = _543.value;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.u128Display(arg16, f)]).v);
+				const args168 = [(f: rs.Formatter) => rs.u128Display(arg16, f)];
+				const _549: rs.String = rs.fmtFormat([args168[0]]);
+				const _548: rs.String = _549;
+				const _546: string = _548.v;
+				put(out, _546);
 			} else {
 				const e16: rs.ParseIntError = _543.error;
-				const args167 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e16, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e16, f)];
-				put(out, rs.fmtFormat([args167[0], "|", args167[1]]).v);
+				const _566: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e16, f);
+				const args167 = [_566, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e16, f)];
+				const _561: rs.String = rs.fmtFormat([args167[0], "|", args167[1]]);
+				const _560: rs.String = _561;
+				const _558: string = _560.v;
+				put(out, _558);
 			}
 		} else if (_53 === 7) {
 			const radix7: rs.u32 = radix;
-			const iter10: rs.Iter<rs.Result<rs.usize, rs.ParseIntError>> = rs.iterSlice([parse$1acldxi(_49), nonzero_fromStr$0tn1xwn(_49)]);
+			const _580: rs.Result<rs.usize, rs.ParseIntError> = parse$088gwmi(_49);
+			const _579: rs.Result<rs.usize, rs.ParseIntError>[] = [_580, nonzero_fromStr$1i56pg7(_49)];
+			const iter10: rs.Iter<rs.Result<rs.usize, rs.ParseIntError>> = rs.iterSlice(_579);
 			while (true) {
 				const _584: rs.Result<rs.usize, rs.ParseIntError> | rs.Done = iter10.next();
 				if (_584 === rs.DONE) {
@@ -955,30 +1337,53 @@ export function parses(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				const parsed8: rs.Result<rs.usize, rs.ParseIntError> = _584;
 				if (parsed8.ok) {
 					const arg13 = parsed8.value;
-					put(out, rs.fmtFormat([(f: rs.Formatter) => rs.usizeDebug(arg13, f)]).v);
+					const args160 = [(f: rs.Formatter) => rs.usizeDebug(arg13, f)];
+					const _593: rs.String = rs.fmtFormat([args160[0]]);
+					const _592: rs.String = _593;
+					const _590: string = _592.v;
+					put(out, _590);
 				} else {
 					const e17: rs.ParseIntError = parsed8.error;
-					const args159 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e17, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e17, f)];
-					put(out, rs.fmtFormat([args159[0], "|", args159[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args159[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args159[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args159[1]), "|", rs.fmtSpec({ alternate: true }, args159[1])]).v);
+					const _610: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e17, f);
+					const args159 = [_610, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e17, f)];
+					const _605: rs.String = rs.fmtFormat([args159[0], "|", args159[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args159[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args159[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args159[1]), "|", rs.fmtSpec({ alternate: true }, args159[1])]);
+					const _604: rs.String = _605;
+					const _602: string = _604.v;
+					put(out, _602);
 				}
 			}
-			const _574: rs.Result<rs.usize, rs.ParseIntError> = parse$1acldxi(_49);
+			const _574: rs.Result<rs.usize, rs.ParseIntError> = parse$088gwmi(_49);
 			if (!_574.ok) {
-				const part7 = _574.error.kind;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtWriteStr(f, part7)]).v);
+				const e18: rs.ParseIntError = _574.error;
+				const part7 = e18.kind;
+				const args161 = [(f: rs.Formatter) => rs.fmtWriteStr(f, part7)];
+				const _620: rs.String = rs.fmtFormat([args161[0]]);
+				const _619: rs.String = _620;
+				const _617: string = _619.v;
+				put(out, _617);
 			}
-			const _630: rs.Result<rs.usize, rs.ParseIntError> = nonzero_fromStrRadix$1dc88z1(_49, radix7);
+			const _630: rs.Result<rs.usize, rs.ParseIntError> = nonzero_fromStrRadix$17hdgvk(_49, radix7);
 			if (_630.ok) {
 				const arg14 = _630.value;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.usizeDisplay(arg14, f)]).v);
+				const args163 = [(f: rs.Formatter) => rs.usizeDisplay(arg14, f)];
+				const _636: rs.String = rs.fmtFormat([args163[0]]);
+				const _635: rs.String = _636;
+				const _633: string = _635.v;
+				put(out, _633);
 			} else {
 				const e19: rs.ParseIntError = _630.error;
-				const args162 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e19, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e19, f)];
-				put(out, rs.fmtFormat([args162[0], "|", args162[1]]).v);
+				const _653: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e19, f);
+				const args162 = [_653, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e19, f)];
+				const _648: rs.String = rs.fmtFormat([args162[0], "|", args162[1]]);
+				const _647: rs.String = _648;
+				const _645: string = _647.v;
+				put(out, _645);
 			}
 		} else if (_53 === 8) {
 			const radix8: rs.u32 = radix;
-			const iter11: rs.Iter<rs.Result<rs.i8, rs.ParseIntError>> = rs.iterSlice([parse$0jsh5gh(_49), nonzero_fromStr$0h6taf0(_49)]);
+			const _667: rs.Result<rs.i8, rs.ParseIntError> = parse$135bd9z(_49);
+			const _666: rs.Result<rs.i8, rs.ParseIntError>[] = [_667, nonzero_fromStr$0ojjabw(_49)];
+			const iter11: rs.Iter<rs.Result<rs.i8, rs.ParseIntError>> = rs.iterSlice(_666);
 			while (true) {
 				const _671: rs.Result<rs.i8, rs.ParseIntError> | rs.Done = iter11.next();
 				if (_671 === rs.DONE) {
@@ -987,30 +1392,53 @@ export function parses(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				const parsed9: rs.Result<rs.i8, rs.ParseIntError> = _671;
 				if (parsed9.ok) {
 					const arg11 = parsed9.value;
-					put(out, rs.fmtFormat([(f: rs.Formatter) => rs.i8Debug(arg11, f)]).v);
+					const args155 = [(f: rs.Formatter) => rs.i8Debug(arg11, f)];
+					const _680: rs.String = rs.fmtFormat([args155[0]]);
+					const _679: rs.String = _680;
+					const _677: string = _679.v;
+					put(out, _677);
 				} else {
 					const e20: rs.ParseIntError = parsed9.error;
-					const args154 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e20, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e20, f)];
-					put(out, rs.fmtFormat([args154[0], "|", args154[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args154[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args154[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args154[1]), "|", rs.fmtSpec({ alternate: true }, args154[1])]).v);
+					const _697: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e20, f);
+					const args154 = [_697, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e20, f)];
+					const _692: rs.String = rs.fmtFormat([args154[0], "|", args154[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args154[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args154[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args154[1]), "|", rs.fmtSpec({ alternate: true }, args154[1])]);
+					const _691: rs.String = _692;
+					const _689: string = _691.v;
+					put(out, _689);
 				}
 			}
-			const _661: rs.Result<rs.i8, rs.ParseIntError> = parse$0jsh5gh(_49);
+			const _661: rs.Result<rs.i8, rs.ParseIntError> = parse$135bd9z(_49);
 			if (!_661.ok) {
-				const part6 = _661.error.kind;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtWriteStr(f, part6)]).v);
+				const e21: rs.ParseIntError = _661.error;
+				const part6 = e21.kind;
+				const args156 = [(f: rs.Formatter) => rs.fmtWriteStr(f, part6)];
+				const _707: rs.String = rs.fmtFormat([args156[0]]);
+				const _706: rs.String = _707;
+				const _704: string = _706.v;
+				put(out, _704);
 			}
-			const _717: rs.Result<rs.i8, rs.ParseIntError> = nonzero_fromStrRadix$011a32r(_49, radix8);
+			const _717: rs.Result<rs.i8, rs.ParseIntError> = nonzero_fromStrRadix$0ru3o4b(_49, radix8);
 			if (_717.ok) {
 				const arg12 = _717.value;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.i8Display(arg12, f)]).v);
+				const args158 = [(f: rs.Formatter) => rs.i8Display(arg12, f)];
+				const _723: rs.String = rs.fmtFormat([args158[0]]);
+				const _722: rs.String = _723;
+				const _720: string = _722.v;
+				put(out, _720);
 			} else {
 				const e22: rs.ParseIntError = _717.error;
-				const args157 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e22, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e22, f)];
-				put(out, rs.fmtFormat([args157[0], "|", args157[1]]).v);
+				const _740: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e22, f);
+				const args157 = [_740, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e22, f)];
+				const _735: rs.String = rs.fmtFormat([args157[0], "|", args157[1]]);
+				const _734: rs.String = _735;
+				const _732: string = _734.v;
+				put(out, _732);
 			}
 		} else if (_53 === 9) {
 			const radix9: rs.u32 = radix;
-			const iter12: rs.Iter<rs.Result<rs.i16, rs.ParseIntError>> = rs.iterSlice([parse$0wntisu(_49), nonzero_fromStr$157gku3(_49)]);
+			const _754: rs.Result<rs.i16, rs.ParseIntError> = parse$0d7p16y(_49);
+			const _753: rs.Result<rs.i16, rs.ParseIntError>[] = [_754, nonzero_fromStr$1tj25rs(_49)];
+			const iter12: rs.Iter<rs.Result<rs.i16, rs.ParseIntError>> = rs.iterSlice(_753);
 			while (true) {
 				const _758: rs.Result<rs.i16, rs.ParseIntError> | rs.Done = iter12.next();
 				if (_758 === rs.DONE) {
@@ -1019,30 +1447,53 @@ export function parses(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				const parsed10: rs.Result<rs.i16, rs.ParseIntError> = _758;
 				if (parsed10.ok) {
 					const arg9 = parsed10.value;
-					put(out, rs.fmtFormat([(f: rs.Formatter) => rs.i16Debug(arg9, f)]).v);
+					const args150 = [(f: rs.Formatter) => rs.i16Debug(arg9, f)];
+					const _767: rs.String = rs.fmtFormat([args150[0]]);
+					const _766: rs.String = _767;
+					const _764: string = _766.v;
+					put(out, _764);
 				} else {
 					const e23: rs.ParseIntError = parsed10.error;
-					const args149 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e23, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e23, f)];
-					put(out, rs.fmtFormat([args149[0], "|", args149[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args149[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args149[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args149[1]), "|", rs.fmtSpec({ alternate: true }, args149[1])]).v);
+					const _784: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e23, f);
+					const args149 = [_784, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e23, f)];
+					const _779: rs.String = rs.fmtFormat([args149[0], "|", args149[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args149[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args149[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args149[1]), "|", rs.fmtSpec({ alternate: true }, args149[1])]);
+					const _778: rs.String = _779;
+					const _776: string = _778.v;
+					put(out, _776);
 				}
 			}
-			const _748: rs.Result<rs.i16, rs.ParseIntError> = parse$0wntisu(_49);
+			const _748: rs.Result<rs.i16, rs.ParseIntError> = parse$0d7p16y(_49);
 			if (!_748.ok) {
-				const part5 = _748.error.kind;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtWriteStr(f, part5)]).v);
+				const e24: rs.ParseIntError = _748.error;
+				const part5 = e24.kind;
+				const args151 = [(f: rs.Formatter) => rs.fmtWriteStr(f, part5)];
+				const _794: rs.String = rs.fmtFormat([args151[0]]);
+				const _793: rs.String = _794;
+				const _791: string = _793.v;
+				put(out, _791);
 			}
-			const _804: rs.Result<rs.i16, rs.ParseIntError> = nonzero_fromStrRadix$1u0zwz8(_49, radix9);
+			const _804: rs.Result<rs.i16, rs.ParseIntError> = nonzero_fromStrRadix$1pzr9yb(_49, radix9);
 			if (_804.ok) {
 				const arg10 = _804.value;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.i16Display(arg10, f)]).v);
+				const args153 = [(f: rs.Formatter) => rs.i16Display(arg10, f)];
+				const _810: rs.String = rs.fmtFormat([args153[0]]);
+				const _809: rs.String = _810;
+				const _807: string = _809.v;
+				put(out, _807);
 			} else {
 				const e25: rs.ParseIntError = _804.error;
-				const args152 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e25, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e25, f)];
-				put(out, rs.fmtFormat([args152[0], "|", args152[1]]).v);
+				const _827: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e25, f);
+				const args152 = [_827, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e25, f)];
+				const _822: rs.String = rs.fmtFormat([args152[0], "|", args152[1]]);
+				const _821: rs.String = _822;
+				const _819: string = _821.v;
+				put(out, _819);
 			}
 		} else if (_53 === 10) {
 			const radix10: rs.u32 = radix;
-			const iter13: rs.Iter<rs.Result<rs.i32, rs.ParseIntError>> = rs.iterSlice([parse$18h4mna(_49), nonzero_fromStr$13j6y8p(_49)]);
+			const _841: rs.Result<rs.i32, rs.ParseIntError> = parse$007c6um(_49);
+			const _840: rs.Result<rs.i32, rs.ParseIntError>[] = [_841, nonzero_fromStr$0w5hvih(_49)];
+			const iter13: rs.Iter<rs.Result<rs.i32, rs.ParseIntError>> = rs.iterSlice(_840);
 			while (true) {
 				const _845: rs.Result<rs.i32, rs.ParseIntError> | rs.Done = iter13.next();
 				if (_845 === rs.DONE) {
@@ -1051,30 +1502,53 @@ export function parses(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				const parsed11: rs.Result<rs.i32, rs.ParseIntError> = _845;
 				if (parsed11.ok) {
 					const arg7 = parsed11.value;
-					put(out, rs.fmtFormat([(f: rs.Formatter) => rs.i32Debug(arg7, f)]).v);
+					const args145 = [(f: rs.Formatter) => rs.i32Debug(arg7, f)];
+					const _854: rs.String = rs.fmtFormat([args145[0]]);
+					const _853: rs.String = _854;
+					const _851: string = _853.v;
+					put(out, _851);
 				} else {
 					const e26: rs.ParseIntError = parsed11.error;
-					const args144 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e26, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e26, f)];
-					put(out, rs.fmtFormat([args144[0], "|", args144[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args144[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args144[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args144[1]), "|", rs.fmtSpec({ alternate: true }, args144[1])]).v);
+					const _871: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e26, f);
+					const args144 = [_871, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e26, f)];
+					const _866: rs.String = rs.fmtFormat([args144[0], "|", args144[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args144[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args144[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args144[1]), "|", rs.fmtSpec({ alternate: true }, args144[1])]);
+					const _865: rs.String = _866;
+					const _863: string = _865.v;
+					put(out, _863);
 				}
 			}
-			const _835: rs.Result<rs.i32, rs.ParseIntError> = parse$18h4mna(_49);
+			const _835: rs.Result<rs.i32, rs.ParseIntError> = parse$007c6um(_49);
 			if (!_835.ok) {
-				const part4 = _835.error.kind;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtWriteStr(f, part4)]).v);
+				const e27: rs.ParseIntError = _835.error;
+				const part4 = e27.kind;
+				const args146 = [(f: rs.Formatter) => rs.fmtWriteStr(f, part4)];
+				const _881: rs.String = rs.fmtFormat([args146[0]]);
+				const _880: rs.String = _881;
+				const _878: string = _880.v;
+				put(out, _878);
 			}
-			const _891: rs.Result<rs.i32, rs.ParseIntError> = nonzero_fromStrRadix$1m6epfo(_49, radix10);
+			const _891: rs.Result<rs.i32, rs.ParseIntError> = nonzero_fromStrRadix$1oi3s5s(_49, radix10);
 			if (_891.ok) {
 				const arg8 = _891.value;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.i32Display(arg8, f)]).v);
+				const args148 = [(f: rs.Formatter) => rs.i32Display(arg8, f)];
+				const _897: rs.String = rs.fmtFormat([args148[0]]);
+				const _896: rs.String = _897;
+				const _894: string = _896.v;
+				put(out, _894);
 			} else {
 				const e28: rs.ParseIntError = _891.error;
-				const args147 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e28, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e28, f)];
-				put(out, rs.fmtFormat([args147[0], "|", args147[1]]).v);
+				const _914: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e28, f);
+				const args147 = [_914, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e28, f)];
+				const _909: rs.String = rs.fmtFormat([args147[0], "|", args147[1]]);
+				const _908: rs.String = _909;
+				const _906: string = _908.v;
+				put(out, _906);
 			}
 		} else if (_53 === 11) {
 			const radix11: rs.u32 = radix;
-			const iter14: rs.Iter<rs.Result<rs.i64, rs.ParseIntError>> = rs.iterSlice([parse$1gh8p0t(_49), nonzero_fromStr$1crondi(_49)]);
+			const _928: rs.Result<rs.i64, rs.ParseIntError> = parse$0uo8tl4(_49);
+			const _927: rs.Result<rs.i64, rs.ParseIntError>[] = [_928, nonzero_fromStr$1hynt58(_49)];
+			const iter14: rs.Iter<rs.Result<rs.i64, rs.ParseIntError>> = rs.iterSlice(_927);
 			while (true) {
 				const _932: rs.Result<rs.i64, rs.ParseIntError> | rs.Done = iter14.next();
 				if (_932 === rs.DONE) {
@@ -1083,30 +1557,53 @@ export function parses(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				const parsed12: rs.Result<rs.i64, rs.ParseIntError> = _932;
 				if (parsed12.ok) {
 					const arg5 = parsed12.value;
-					put(out, rs.fmtFormat([(f: rs.Formatter) => rs.i64Debug(arg5, f)]).v);
+					const args140 = [(f: rs.Formatter) => rs.i64Debug(arg5, f)];
+					const _941: rs.String = rs.fmtFormat([args140[0]]);
+					const _940: rs.String = _941;
+					const _938: string = _940.v;
+					put(out, _938);
 				} else {
 					const e29: rs.ParseIntError = parsed12.error;
-					const args139 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e29, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e29, f)];
-					put(out, rs.fmtFormat([args139[0], "|", args139[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args139[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args139[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args139[1]), "|", rs.fmtSpec({ alternate: true }, args139[1])]).v);
+					const _958: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e29, f);
+					const args139 = [_958, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e29, f)];
+					const _953: rs.String = rs.fmtFormat([args139[0], "|", args139[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args139[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args139[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args139[1]), "|", rs.fmtSpec({ alternate: true }, args139[1])]);
+					const _952: rs.String = _953;
+					const _950: string = _952.v;
+					put(out, _950);
 				}
 			}
-			const _922: rs.Result<rs.i64, rs.ParseIntError> = parse$1gh8p0t(_49);
+			const _922: rs.Result<rs.i64, rs.ParseIntError> = parse$0uo8tl4(_49);
 			if (!_922.ok) {
-				const part3 = _922.error.kind;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtWriteStr(f, part3)]).v);
+				const e30: rs.ParseIntError = _922.error;
+				const part3 = e30.kind;
+				const args141 = [(f: rs.Formatter) => rs.fmtWriteStr(f, part3)];
+				const _968: rs.String = rs.fmtFormat([args141[0]]);
+				const _967: rs.String = _968;
+				const _965: string = _967.v;
+				put(out, _965);
 			}
-			const _978: rs.Result<rs.i64, rs.ParseIntError> = nonzero_fromStrRadix$15i0o2z(_49, radix11);
+			const _978: rs.Result<rs.i64, rs.ParseIntError> = nonzero_fromStrRadix$1oyqdy0(_49, radix11);
 			if (_978.ok) {
 				const arg6 = _978.value;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.i64Display(arg6, f)]).v);
+				const args143 = [(f: rs.Formatter) => rs.i64Display(arg6, f)];
+				const _984: rs.String = rs.fmtFormat([args143[0]]);
+				const _983: rs.String = _984;
+				const _981: string = _983.v;
+				put(out, _981);
 			} else {
 				const e31: rs.ParseIntError = _978.error;
-				const args142 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e31, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e31, f)];
-				put(out, rs.fmtFormat([args142[0], "|", args142[1]]).v);
+				const _1001: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e31, f);
+				const args142 = [_1001, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e31, f)];
+				const _996: rs.String = rs.fmtFormat([args142[0], "|", args142[1]]);
+				const _995: rs.String = _996;
+				const _993: string = _995.v;
+				put(out, _993);
 			}
 		} else if (_53 === 12) {
 			const radix12: rs.u32 = radix;
-			const iter15: rs.Iter<rs.Result<rs.i128, rs.ParseIntError>> = rs.iterSlice([parse$1d17hvd(_49), nonzero_fromStr$0q2xzd0(_49)]);
+			const _1015: rs.Result<rs.i128, rs.ParseIntError> = parse$0pzh2d8(_49);
+			const _1014: rs.Result<rs.i128, rs.ParseIntError>[] = [_1015, nonzero_fromStr$1t044h7(_49)];
+			const iter15: rs.Iter<rs.Result<rs.i128, rs.ParseIntError>> = rs.iterSlice(_1014);
 			while (true) {
 				const _1019: rs.Result<rs.i128, rs.ParseIntError> | rs.Done = iter15.next();
 				if (_1019 === rs.DONE) {
@@ -1115,30 +1612,53 @@ export function parses(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				const parsed13: rs.Result<rs.i128, rs.ParseIntError> = _1019;
 				if (parsed13.ok) {
 					const arg3 = parsed13.value;
-					put(out, rs.fmtFormat([(f: rs.Formatter) => rs.i128Debug(arg3, f)]).v);
+					const args135 = [(f: rs.Formatter) => rs.i128Debug(arg3, f)];
+					const _1028: rs.String = rs.fmtFormat([args135[0]]);
+					const _1027: rs.String = _1028;
+					const _1025: string = _1027.v;
+					put(out, _1025);
 				} else {
 					const e32: rs.ParseIntError = parsed13.error;
-					const args134 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e32, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e32, f)];
-					put(out, rs.fmtFormat([args134[0], "|", args134[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args134[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args134[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args134[1]), "|", rs.fmtSpec({ alternate: true }, args134[1])]).v);
+					const _1045: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e32, f);
+					const args134 = [_1045, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e32, f)];
+					const _1040: rs.String = rs.fmtFormat([args134[0], "|", args134[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args134[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args134[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args134[1]), "|", rs.fmtSpec({ alternate: true }, args134[1])]);
+					const _1039: rs.String = _1040;
+					const _1037: string = _1039.v;
+					put(out, _1037);
 				}
 			}
-			const _1009: rs.Result<rs.i128, rs.ParseIntError> = parse$1d17hvd(_49);
+			const _1009: rs.Result<rs.i128, rs.ParseIntError> = parse$0pzh2d8(_49);
 			if (!_1009.ok) {
-				const part2 = _1009.error.kind;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtWriteStr(f, part2)]).v);
+				const e33: rs.ParseIntError = _1009.error;
+				const part2 = e33.kind;
+				const args136 = [(f: rs.Formatter) => rs.fmtWriteStr(f, part2)];
+				const _1055: rs.String = rs.fmtFormat([args136[0]]);
+				const _1054: rs.String = _1055;
+				const _1052: string = _1054.v;
+				put(out, _1052);
 			}
-			const _1065: rs.Result<rs.i128, rs.ParseIntError> = nonzero_fromStrRadix$09x3avk(_49, radix12);
+			const _1065: rs.Result<rs.i128, rs.ParseIntError> = nonzero_fromStrRadix$1kqryax(_49, radix12);
 			if (_1065.ok) {
 				const arg4 = _1065.value;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.i128Display(arg4, f)]).v);
+				const args138 = [(f: rs.Formatter) => rs.i128Display(arg4, f)];
+				const _1071: rs.String = rs.fmtFormat([args138[0]]);
+				const _1070: rs.String = _1071;
+				const _1068: string = _1070.v;
+				put(out, _1068);
 			} else {
 				const e34: rs.ParseIntError = _1065.error;
-				const args137 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e34, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e34, f)];
-				put(out, rs.fmtFormat([args137[0], "|", args137[1]]).v);
+				const _1088: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e34, f);
+				const args137 = [_1088, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e34, f)];
+				const _1083: rs.String = rs.fmtFormat([args137[0], "|", args137[1]]);
+				const _1082: rs.String = _1083;
+				const _1080: string = _1082.v;
+				put(out, _1080);
 			}
 		} else {
 			const radix13: rs.u32 = radix;
-			const iter16: rs.Iter<rs.Result<rs.isize, rs.ParseIntError>> = rs.iterSlice([parse$09069e1(_49), nonzero_fromStr$0bvulbz(_49)]);
+			const _1102: rs.Result<rs.isize, rs.ParseIntError> = parse$14eamkh(_49);
+			const _1101: rs.Result<rs.isize, rs.ParseIntError>[] = [_1102, nonzero_fromStr$03ojeos(_49)];
+			const iter16: rs.Iter<rs.Result<rs.isize, rs.ParseIntError>> = rs.iterSlice(_1101);
 			while (true) {
 				const _1106: rs.Result<rs.isize, rs.ParseIntError> | rs.Done = iter16.next();
 				if (_1106 === rs.DONE) {
@@ -1147,26 +1667,47 @@ export function parses(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				const parsed14: rs.Result<rs.isize, rs.ParseIntError> = _1106;
 				if (parsed14.ok) {
 					const arg = parsed14.value;
-					put(out, rs.fmtFormat([(f: rs.Formatter) => rs.isizeDebug(arg, f)]).v);
+					const args130 = [(f: rs.Formatter) => rs.isizeDebug(arg, f)];
+					const _1115: rs.String = rs.fmtFormat([args130[0]]);
+					const _1114: rs.String = _1115;
+					const _1112: string = _1114.v;
+					put(out, _1112);
 				} else {
 					const e35: rs.ParseIntError = parsed14.error;
-					const args129 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e35, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e35, f)];
-					put(out, rs.fmtFormat([args129[0], "|", args129[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args129[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args129[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args129[1]), "|", rs.fmtSpec({ alternate: true }, args129[1])]).v);
+					const _1132: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e35, f);
+					const args129 = [_1132, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e35, f)];
+					const _1127: rs.String = rs.fmtFormat([args129[0], "|", args129[1], "|", rs.fmtSpec({ align: ">", width: 50 }, args129[0]), "|", rs.fmtSpec({ align: "<", width: 3, precision: 5 }, args129[0]), "|", rs.fmtSpec({ align: ">", width: 20 }, args129[1]), "|", rs.fmtSpec({ alternate: true }, args129[1])]);
+					const _1126: rs.String = _1127;
+					const _1124: string = _1126.v;
+					put(out, _1124);
 				}
 			}
-			const _1096: rs.Result<rs.isize, rs.ParseIntError> = parse$09069e1(_49);
+			const _1096: rs.Result<rs.isize, rs.ParseIntError> = parse$14eamkh(_49);
 			if (!_1096.ok) {
-				const part = _1096.error.kind;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtWriteStr(f, part)]).v);
+				const e36: rs.ParseIntError = _1096.error;
+				const part = e36.kind;
+				const args131 = [(f: rs.Formatter) => rs.fmtWriteStr(f, part)];
+				const _1142: rs.String = rs.fmtFormat([args131[0]]);
+				const _1141: rs.String = _1142;
+				const _1139: string = _1141.v;
+				put(out, _1139);
 			}
-			const _1152: rs.Result<rs.isize, rs.ParseIntError> = nonzero_fromStrRadix$1jg523s(_49, radix13);
+			const _1152: rs.Result<rs.isize, rs.ParseIntError> = nonzero_fromStrRadix$1wcyrvv(_49, radix13);
 			if (_1152.ok) {
 				const arg2 = _1152.value;
-				put(out, rs.fmtFormat([(f: rs.Formatter) => rs.isizeDisplay(arg2, f)]).v);
+				const args133 = [(f: rs.Formatter) => rs.isizeDisplay(arg2, f)];
+				const _1158: rs.String = rs.fmtFormat([args133[0]]);
+				const _1157: rs.String = _1158;
+				const _1155: string = _1157.v;
+				put(out, _1155);
 			} else {
 				const e37: rs.ParseIntError = _1152.error;
-				const args132 = [(f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e37, f), (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e37, f)];
-				put(out, rs.fmtFormat([args132[0], "|", args132[1]]).v);
+				const _1175: rs.Fmt = (f: rs.Formatter) => rs.fmtParseIntErrorDisplay(e37, f);
+				const args132 = [_1175, (f: rs.Formatter) => rs.fmtParseIntErrorDebug(e37, f)];
+				const _1170: rs.String = rs.fmtFormat([args132[0], "|", args132[1]]);
+				const _1169: rs.String = _1170;
+				const _1167: string = _1169.v;
+				put(out, _1167);
 			}
 		}
 	}
@@ -1178,78 +1719,161 @@ export function parses(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
  */
 export function iters(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	const s: rs.String = text(data);
-	const chars: rs.Vec<rs.char> = rs.iterToVec(rs.strChars(s.v), "next", 4);
-	const parts: rs.Vec<string> = rs.iterToVec(rs.strSplit(s.v, "/"), "next", 8);
+	const _7: string = s.v;
+	const _6: rs.Iter<rs.char> = rs.strChars(_7);
+	const chars: rs.Vec<rs.char> = rs.iterToVec(_6, "next", 4);
+	const _11: string = s.v;
+	const _10: rs.Iter<string> = rs.strSplit(_11, "/");
+	const parts: rs.Vec<string> = rs.iterToVec(_10, "next", 8);
 	const nexts: rs.Cell<rs.u8> = new rs.Cell(0);
-	const named: Named.Named = { name: text(rs.byteSliceRange(data, 0, rs.usizeDiv(data.length, 2))) };
+	const part = rs.usizeDiv(data.length, 2);
+	const _16: rs.ByteSlice = rs.byteSliceRange(data, 0, part);
+	const named: Named.Named = { name: text(_16) };
 	const _21: rs.u8 = rs.u8Rem(kind, 4);
 	if (_21 === 0) {
-		put(out, rs.stringFromChars(rs.strChars(s.v)).v);
-		put(out, rs.stringFromChars(rs.iterFilter(rs.iterRev(rs.strChars(s.v)), (c: rs.char): boolean => {
+		const _28: string = s.v;
+		const _27: rs.Iter<rs.char> = rs.strChars(_28);
+		const _26: rs.String = rs.stringFromChars(_27);
+		const _24: string = _26.v;
+		put(out, _24);
+		const _37: string = s.v;
+		const _36: rs.Iter<rs.char> = rs.strChars(_37);
+		const _35: rs.Iter<rs.char> = rs.iterRev(_36);
+		const _34: rs.Iter<rs.char> = rs.iterFilter(_35, (c: rs.char): boolean => {
 			return !rs.isAsciiDigit(c);
-		})).v);
-		const _43: rs.Iter<rs.char> = rs.iterSlice(chars.items);
-		put(out, rs.stringExtendChars(rs.stringNew(), _43).v);
-		put(out, rs.stringFromChars(rs.iterSkip(rs.iterSlice(chars.items), 1)).v);
+		});
+		const _33: rs.String = rs.stringFromChars(_34);
+		const _31: string = _33.v;
+		put(out, _31);
+		const _44: rs.Slice<rs.char> = rs.sliceFrom(chars.items);
+		const _43: rs.Iter<rs.char> = rs.iterSlice(rs.sliceItems(_44));
+		const _42: rs.String = rs.stringExtendChars(rs.stringNew(), _43);
+		const _40: string = _42.v;
+		put(out, _40);
+		const _53: rs.Slice<rs.char> = rs.sliceFrom(chars.items);
+		const _52: rs.Iter<rs.char> = rs.iterSlice(rs.sliceItems(_53));
+		const _51: rs.Iter<rs.char> = _52;
+		const _50: rs.Iter<rs.char> = rs.iterSkip(_51, 1);
+		const _49: rs.String = rs.stringFromChars(_50);
+		const _47: string = _49.v;
+		put(out, _47);
 		rs.iterEmpty();
-		put(out, rs.stringFromChars(rs.iterEmpty() as rs.Iter<rs.char>).v);
-		put(out, rs.stringFromChars(rs.iterOption(rs.charFromU32(kind as rs.u32))).v);
-		put(out, rs.stringFromChars(rs.iterFrom({ items: rs.sliceFrom(chars.items), nexts }, Counted.next$iter_Iterator_char)).v);
+		const _58: rs.String = rs.stringFromChars(rs.iterEmpty() as rs.Iter<rs.char>);
+		const _56: string = _58.v;
+		put(out, _56);
+		const _66: rs.u32 = kind as rs.u32;
+		const _65: rs.char | undefined = rs.charFromU32(_66);
+		const _64: rs.Iter<rs.char> = rs.iterOption(_65);
+		const _63: rs.String = rs.stringFromChars(_64);
+		const _61: string = _63.v;
+		put(out, _61);
+		const counted: Counted.Counted<rs.char> = { items: rs.sliceFrom(chars.items), nexts };
+		const _74: rs.String = rs.stringFromChars(rs.iterFrom(counted, Counted.next$iter_Iterator_char));
+		const _72: string = _74.v;
+		put(out, _72);
 	} else if (_21 === 1) {
-		const _79: rs.Iter<string> = rs.iterSlice(parts.items);
-		put(out, rs.stringExtend(rs.stringNew(), _79).v);
-		const _87: rs.Iter<string> = rs.iterRev(rs.strSplit(s.v, "/"));
-		put(out, rs.stringExtend(rs.stringNew(), _87).v);
-		put(out, rs.stringFromStrings(rs.iterMap(rs.iterSlice(parts.items), (p3: string): rs.String => {
+		const _81: rs.Slice<string> = rs.sliceFrom(parts.items);
+		const _80: rs.Iter<string> = rs.iterSlice(rs.sliceItems(_81));
+		const _79: rs.Iter<string> = _80;
+		const _78: rs.String = rs.stringExtend(rs.stringNew(), _79);
+		const _76: string = _78.v;
+		put(out, _76);
+		const _89: string = s.v;
+		const _88: rs.Iter<string> = rs.strSplit(_89, "/");
+		const _87: rs.Iter<string> = rs.iterRev(_88);
+		const _86: rs.String = rs.stringExtend(rs.stringNew(), _87);
+		const _84: string = _86.v;
+		put(out, _84);
+		const _97: rs.Slice<string> = rs.sliceFrom(parts.items);
+		const _96: rs.Iter<string> = rs.iterSlice(rs.sliceItems(_97));
+		const _95: rs.Iter<rs.String> = rs.iterMap(_96, (p3: string): rs.String => {
 			return rs.stringFrom(p3);
-		})).v);
-		put(out, rs.stringFromStrings(rs.iterFilter(rs.iterMap(rs.strSplit(s.v, "/"), (p4: string): rs.String => {
+		});
+		const _94: rs.String = rs.stringFromStrings(_95);
+		const _92: string = _94.v;
+		put(out, _92);
+		const _106: string = s.v;
+		const _105: rs.Iter<string> = rs.strSplit(_106, "/");
+		const _104: rs.Iter<rs.String> = rs.iterMap(_105, (p4: string): rs.String => {
 			const args6 = [(f: rs.Formatter) => rs.fmtPad(f, p4)];
-			return rs.fmtFormat([args6[0], args6[0]]);
-		}), (p5: rs.String): boolean => {
+			const _38: rs.String = rs.fmtFormat([args6[0], args6[0]]);
+			return _38;
+		});
+		const _103: rs.Iter<rs.String> = rs.iterFilter(_104, (p5: rs.String): boolean => {
 			return !(p5.len === 0);
-		})).v);
+		});
+		const _102: rs.String = rs.stringFromStrings(_103);
+		const _100: string = _102.v;
+		put(out, _100);
 		rs.iterEmpty();
-		put(out, rs.stringFromStrings(rs.iterEmpty() as rs.Iter<rs.String>).v);
-		put(out, rs.strCowStr(rs.stringFromChars(rs.iterRev(rs.strChars(s.v)))));
-		const _122: rs.Iter<string> = rs.iterSlice(parts.items);
-		put(out, rs.stringExtend(rs.stringNew(), _122).v);
-		const s2 = parts.items;
-		let front = 0;
-		let back = s2.length;
-		const v: rs.Vec<rs.String> = rs.vecWithCapacity(back - front, 12);
-		while (!(front >= back)) {
-			const y: rs.String = rs.stringFrom(s2[front++]);
-			v.items.push(y);
-		}
-		const owned: rs.Vec<rs.String> = v;
-		put(out, rs.stringFromStrings(rs.iterMap(rs.iterSlice(owned.items), (p7: rs.String): rs.StrCow => {
+		const _111: rs.String = rs.stringFromStrings(rs.iterEmpty() as rs.Iter<rs.String>);
+		const _109: string = _111.v;
+		put(out, _109);
+		const _116: string = s.v;
+		const _115: rs.Iter<rs.char> = rs.strChars(_116);
+		const _114: rs.Iter<rs.char> = rs.iterRev(_115);
+		const cow: rs.StrCow = rs.stringFromChars(_114);
+		const _119: string = rs.strCowStr(cow);
+		put(out, _119);
+		const _124: rs.Slice<string> = rs.sliceFrom(parts.items);
+		const _123: rs.Iter<string> = rs.iterSlice(rs.sliceItems(_124));
+		const _122: rs.Iter<string> = _123;
+		const boxed: string = rs.stringExtend(rs.stringNew(), _122).v;
+		put(out, boxed);
+		const _132: rs.Slice<string> = rs.sliceFrom(parts.items);
+		const _131: rs.Iter<string> = rs.iterSlice(rs.sliceItems(_132));
+		const _130: rs.Iter<rs.String> = rs.iterMap(_131, (p6: string): rs.String => {
+			return rs.stringFrom(p6);
+		});
+		const owned: rs.Vec<rs.String> = rs.iterToVec(_130, undefined, 12, true);
+		const _140: rs.Slice<rs.String> = rs.sliceFrom(owned.items);
+		const _139: rs.Iter<rs.String> = rs.iterSlice(rs.sliceItems(_140));
+		const _138: rs.Iter<rs.StrCow> = rs.iterMap(_139, (p7: rs.String): rs.StrCow => {
 			return new rs.Borrowed(p7.v);
-		})).v);
-		put(out, rs.stringFromStrings(rs.iterFrom({ items: rs.sliceFrom(owned.items), nexts }, Counted.next$iter_Iterator_String)).v);
+		});
+		const _137: rs.String = rs.stringFromStrings(_138);
+		const _135: string = _137.v;
+		put(out, _135);
+		const counted2: Counted.Counted<rs.String> = { items: rs.sliceFrom(owned.items), nexts };
+		const _149: rs.String = rs.stringFromStrings(rs.iterFrom(counted2, Counted.next$iter_Iterator_String));
+		const _147: string = _149.v;
+		put(out, _147);
 	} else if (_21 === 2) {
 		const t: rs.String = rs.stringFrom("é");
 		const _153: rs.Slice<rs.char> = rs.sliceFrom(chars.items);
 		extendChars(t, _153, kind);
-		const _157: rs.Iter<rs.char> = rs.iterRev(rs.strChars(s.v));
+		const _159: string = s.v;
+		const _158: rs.Iter<rs.char> = rs.strChars(_159);
+		const _157: rs.Iter<rs.char> = rs.iterRev(_158);
 		rs.stringExtendChars(t, _157);
 		rs.stringExtendChars(named.name, rs.iterSlice(chars.items));
 		rs.iterEmpty();
 		rs.stringExtendChars(named.name, rs.iterEmpty() as rs.Iter<rs.char>);
 		const counted3: Counted.Counted<rs.char> = { items: rs.sliceFrom(chars.items), nexts };
 		rs.stringExtendChars(t, rs.iterFrom(counted3, Counted.next$iter_Iterator_char));
-		put(out, t.v);
+		const _174: string = t.v;
+		put(out, _174);
 	} else {
 		const t2: rs.String = rs.stringNew();
-		const _179: rs.Iter<string> = rs.strSplit(s.v, "/");
+		const _180: string = s.v;
+		const _179: rs.Iter<string> = rs.strSplit(_180, "/");
 		rs.stringExtend(t2, _179);
-		const _184: rs.Iter<rs.String> = rs.iterMap(rs.iterSlice(parts.items), (p: string): rs.String => {
-			return rs.fmtFormat([(f: rs.Formatter) => rs.fmtPad(f, p), "é"]);
+		const _186: rs.Slice<string> = rs.sliceFrom(parts.items);
+		const _185: rs.Iter<string> = rs.iterSlice(rs.sliceItems(_186));
+		const _184: rs.Iter<rs.String> = rs.iterMap(_185, (p: string): rs.String => {
+			const args3 = [(f: rs.Formatter) => rs.fmtPad(f, p)];
+			const _3: rs.String = rs.fmtFormat([args3[0], "é"]);
+			return _3;
 		});
 		rs.stringExtend(t2, _184);
-		const _190: rs.Iter<string> = rs.iterRev(rs.iterSlice(parts.items));
+		const _193: rs.Slice<string> = rs.sliceFrom(parts.items);
+		const _192: rs.Iter<string> = rs.iterSlice(rs.sliceItems(_193));
+		const _191: rs.Iter<string> = rs.iterRev(_192);
+		const _190: rs.Iter<string> = _191;
 		rs.stringExtend(named.name, _190);
-		const _197: rs.Iter<rs.StrCow> = rs.iterMap(rs.iterSlice(parts.items), (p2: string): rs.StrCow => {
+		const _199: rs.Slice<string> = rs.sliceFrom(parts.items);
+		const _198: rs.Iter<string> = rs.iterSlice(rs.sliceItems(_199));
+		const _197: rs.Iter<rs.StrCow> = rs.iterMap(_198, (p2: string): rs.StrCow => {
 			return rs.stringFrom(p2);
 		});
 		rs.stringExtend(named.name, _197);
@@ -1257,20 +1881,27 @@ export function iters(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		rs.stringExtend(named.name, rs.iterEmpty() as rs.Iter<string>);
 		const counted4: Counted.Counted<string> = { items: rs.sliceFrom(parts.items), nexts };
 		rs.stringExtend(t2, rs.iterFrom(counted4, Counted.next$iter_Iterator_ref_str));
-		put(out, t2.v);
+		const _211: string = t2.v;
+		put(out, _211);
 	}
-	put(out, named.name.v);
-	rs.byteVecPush(out, nexts.v);
+	const _214: string = named.name.v;
+	put(out, _214);
+	const _217: rs.u8 = nexts.v;
+	rs.byteVecPush(out, _217);
 }
 
 export function extendChars(t: rs.String, chars: rs.Slice<rs.char>, kind: rs.u8): void {
 	const _4: rs.u8 = rs.u8Rem(rs.u8Div(kind, 4), 3);
 	if (_4 === 0) {
-		rs.stringExtendChars(t, rs.iterSlice(rs.sliceItems(chars)));
+		const _8: rs.Iter<rs.char> = rs.iterSlice(rs.sliceItems(chars));
+		rs.stringExtendChars(t, _8);
 	} else if (_4 === 1) {
-		rs.stringExtendChars(t, rs.iterFilter(rs.iterSlice(rs.sliceItems(chars)), (c: rs.char): boolean => {
+		const _11: rs.Iter<rs.char> = rs.iterSlice(rs.sliceItems(chars));
+		const _10: rs.Iter<rs.char> = _11;
+		const _9: rs.Iter<rs.char> = rs.iterFilter(_10, (c: rs.char): boolean => {
 			return rs.isAsciiDigit(c);
-		}));
+		});
+		rs.stringExtendChars(t, _9);
 	} else {
 		rs.stringExtendChars(t, rs.iterOption(128512));
 	}
@@ -1285,8 +1916,11 @@ export function drainBy(s: rs.String, form: rs.u8, a: rs.u8, b: rs.u8, steps: rs
 	let _35!: rs.u8;
 	let c!: rs.char | undefined;
 	let _71: boolean = false;
-	const _9: [rs.usize, rs.usize] = [offset(s.v, a), offset(s.v, b)];
-	const i: rs.usize = _9[0];
+	const _11: string = s.v;
+	const _10: rs.usize = offset(_11, a);
+	const _14: string = s.v;
+	const _9: [rs.usize, rs.usize] = [_10, offset(_14, b)];
+	const i: rs.usize = _10;
 	const j: rs.usize = _9[1];
 	const _17: rs.u8 = rs.u8Rem(form, 8);
 	if (_17 === 0) {
@@ -1302,7 +1936,8 @@ export function drainBy(s: rs.String, form: rs.u8, a: rs.u8, b: rs.u8, steps: rs
 		drain = rs.stringDrain(s, undefined);
 		_71 = true;
 	} else if (_17 === 4) {
-		drain = rs.stringDrain(s, new rs.RangeInclusive(i, j, rs.usizeStep));
+		const _22: rs.RangeInclusive<rs.usize> = new rs.RangeInclusive(i, j, rs.usizeStep);
+		drain = rs.stringDrain(s, _22);
 		_71 = true;
 	} else if (_17 === 5) {
 		drain = rs.stringDrain(s, { end: j, inclusive: true });
@@ -1319,9 +1954,11 @@ export function drainBy(s: rs.String, form: rs.u8, a: rs.u8, b: rs.u8, steps: rs
 	const iterEnd: rs.u8 = _32;
 	while ((_35 = iterStart++) < iterEnd) {
 		if ((rs.u8Shr(steps, rs.u8Add(2, _35)) & 1) === 0) {
-			c = rs.iterToOption(drain.next());
+			const _45: rs.Iter<rs.char> = drain;
+			c = rs.iterToOption(_45.next());
 		} else {
-			c = rs.iterToOption(drain.nextBack());
+			const _46: rs.Iter<rs.char> = drain;
+			c = rs.iterToOption(_46.nextBack());
 		}
 		putChar(out, c);
 	}
@@ -1331,17 +1968,25 @@ export function drainBy(s: rs.String, form: rs.u8, a: rs.u8, b: rs.u8, steps: rs
 			_71 = false;
 		} else if (_49 === 2) {
 			_71 = false;
-			put(out, rs.stringFromChars(drain, true).v);
+			const _57: rs.Iter<rs.char> = drain;
+			const _56: rs.String = rs.stringFromChars(_57, true);
+			const _54: string = _56.v;
+			put(out, _54);
 		} else {
-			put(out, rs.stringDrainAsStr(drain));
+			const _60: rs.Iter<rs.char> = drain;
+			const _59: string = rs.stringDrainAsStr(_60);
+			put(out, _59);
 			_71 = false;
-			const iter2: rs.Iter<rs.char> = rs.iterRev(drain);
+			const _63: rs.Iter<rs.char> = drain;
+			const _62: rs.Iter<rs.char> = rs.iterRev(_63);
+			const iter2: rs.Iter<rs.char> = _62;
 			while (true) {
 				const _65: rs.char | rs.Done = iter2.next();
 				if (_65 === rs.DONE) {
 					break;
 				}
-				putChar(out, _65);
+				const _70: rs.char | undefined = _65;
+				putChar(out, _70);
 			}
 			rs.drop(iter2);
 		}
@@ -1357,51 +2002,68 @@ export function drainBy(s: rs.String, form: rs.u8, a: rs.u8, b: rs.u8, steps: rs
  * `&mut String`, on a local, and on a field, each printed after each drain. An offset off
  * a char boundary or out of bounds panics as std's does.
  */
-export function drains(kind: rs.u8, dataData: Uint8Array, dataStart: number, dataLen: number, out: rs.ByteVec): void {
-	const mid: number = rs.min(dataLen, rs.u8Rem(kind, 8) as rs.usize);
-	if (mid > dataLen) {
-		rs.panic("mid > len");
-	}
-	const head: rs.ByteSlice = new rs.ByteSlice(dataData, dataStart, mid);
-	const s: rs.String = text(head);
-	const named: Named.Named = { name: text(head) };
-	const iter: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(new rs.ByteSlice(dataData, dataStart + mid, dataLen - mid), 4);
+export function drains(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
+	const _10: rs.u8 = rs.u8Rem(kind, 8);
+	const _9: rs.usize = _10 as rs.usize;
+	const _7: rs.usize = rs.min(data.length, _9);
+	const _6: [rs.ByteSlice, rs.ByteSlice] = rs.byteSliceSplitAt(data, _7);
+	const s: rs.String = text(_6[0]);
+	const named: Named.Named = { name: text(_6[0]) };
+	const _16: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(_6[1], 4);
+	const iter: rs.Iter<rs.ByteSlice> = _16;
 	while (true) {
 		const _18: rs.ByteSlice | rs.Done = iter.next();
 		if (_18 === rs.DONE) {
 			break;
 		}
 		rs.idx(_18, 0);
-		const byte = _18.data[_18.start];
-		const byte2 = option_unwrapOr$1fr498u(rs.byteSliceGet(_18, 1), 0);
-		const byte3 = option_unwrapOr$1fr498u(rs.byteSliceGet(_18, 2), 16);
-		const byte4 = option_unwrapOr$1fr498u(rs.byteSliceGet(_18, 3), 0);
-		const form: rs.u8 = byte;
-		const a: rs.u8 = byte2;
-		const b: rs.u8 = byte3;
-		const steps: rs.u8 = byte4;
+		const _27: rs.u8 = _18.data[_18.start + 0];
+		const _33: rs.u8 | undefined = rs.byteSliceGet(_18, 1);
+		const _31: rs.u8 = option_unwrapOr$1fr498u(_33, 0);
+		const _37: rs.u8 | undefined = rs.byteSliceGet(_18, 2);
+		const _35: rs.u8 = option_unwrapOr$1fr498u(_37, 16);
+		const _41: rs.u8 | undefined = rs.byteSliceGet(_18, 3);
+		const _26: Uint8Array = Uint8Array.of(_27, _31, _35, option_unwrapOr$1fr498u(_41, 0));
+		const form: rs.u8 = _26[0];
+		const a: rs.u8 = _26[1];
+		const b: rs.u8 = _26[2];
+		const steps: rs.u8 = _26[3];
 		const _44: rs.u8 = rs.u8Rem(rs.u8Div(form, 32), 4);
 		if (_44 === 0) {
 			drainBy(named.name, form, a, b, steps, out);
 		} else if (_44 === 1) {
 			const _49: rs.u8 = rs.u8Rem(form, 4);
 			if (_49 === 0) {
-				const _56: { end: rs.usize } = { end: offset(s.v, a) };
-				put(out, rs.stringFromChars(rs.stringDrain(s, _56), true).v);
+				const _58: string = s.v;
+				const _56: { end: rs.usize } = { end: offset(_58, a) };
+				const _54: rs.Iter<rs.char> = rs.stringDrain(s, _56);
+				const _53: rs.String = rs.stringFromChars(_54, true);
+				const _51: string = _53.v;
+				put(out, _51);
 			} else if (_49 === 1) {
-				const _64: rs.RangeFrom<rs.usize> = new rs.RangeFrom(offset(s.v, a), rs.usizeStep);
-				rs.byteVecPush(out, rs.ownedCount(rs.stringDrain(s, _64)) & 0xff);
+				const _66: string = s.v;
+				const _64: rs.RangeFrom<rs.usize> = new rs.RangeFrom(offset(_66, a), rs.usizeStep);
+				const _62: rs.Iter<rs.char> = rs.stringDrain(s, _64);
+				const _60: rs.u8 = rs.ownedCount(_62) & 0xff;
+				rs.byteVecPush(out, _60);
 			} else if (_49 === 2) {
-				putChar(out, rs.ownedLast(rs.stringDrain(s, undefined)));
+				const _69: rs.Iter<rs.char> = rs.stringDrain(s, undefined);
+				const _68: rs.char | undefined = rs.ownedLast(_69);
+				putChar(out, _68);
 			} else {
-				const _73: rs.Range<rs.usize> = new rs.Range(offset(s.v, a), offset(s.v, b));
+				const _75: string = s.v;
+				const _74: rs.usize = offset(_75, a);
+				const _78: string = s.v;
+				const _73: rs.Range<rs.usize> = new rs.Range(_74, offset(_78, b));
 				rs.drop(rs.stringDrain(s, _73));
 			}
 		} else {
 			drainBy(s, form, a, b, steps, out);
 		}
-		put(out, s.v);
-		put(out, named.name.v);
+		const _82: string = s.v;
+		put(out, _82);
+		const _85: string = named.name.v;
+		put(out, _85);
 	}
 }
 
@@ -1414,21 +2076,34 @@ export function drains(kind: rs.u8, dataData: Uint8Array, dataStart: number, dat
 export function hinted(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	let _70!: rs.usize;
 	const pick: (a0: rs.usize) => rs.u32 = (i: rs.usize): rs.u32 => {
-		const _4: rs.usize = rs.usizeRem(option_unwrapOr$1fr498u(rs.byteSliceGet(data, i), 0) as rs.usize, rs.sliceFrom([0, 5, 8, 9, 2147483645, 2147483648, 4294967295]).length);
+		const _810: rs.u8 | undefined = rs.byteSliceGet(data, i);
+		const _710: rs.u8 | undefined = _810;
+		const _6: rs.u8 = option_unwrapOr$1fr498u(_710, 0);
+		const _4: rs.usize = rs.usizeRem(_6 as rs.usize, rs.sliceFrom([0, 5, 8, 9, 2147483645, 2147483648, 4294967295]).length);
 		if (!(_4 < 7)) {
 			rs.panic("index out of bounds: the len is " + 7 + " but the index is " + _4);
 		}
 		return [0, 5, 8, 9, 2147483645, 2147483648, 4294967295][_4];
 	};
-	const _7: [rs.u32, rs.u32] = [pick(0), pick(1)];
-	const n: rs.u32 = _7[0];
+	const _8: rs.u32 = pick(0);
+	const _7: [rs.u32, rs.u32] = [_8, pick(1)];
+	const n: rs.u32 = _8;
 	const m: rs.u32 = _7[1];
-	const sub: rs.usize = rs.usizeDiv(option_unwrapOr$1fr498u(rs.byteSliceGet(data, 1), 0) as rs.usize, rs.sliceFrom([0, 5, 8, 9, 2147483645, 2147483648, 4294967295]).length);
+	const _18: rs.u8 | undefined = rs.byteSliceGet(data, 1);
+	const _17: rs.u8 | undefined = _18;
+	const _16: rs.u8 = option_unwrapOr$1fr498u(_17, 0);
+	const sub: rs.usize = rs.usizeDiv(_16 as rs.usize, rs.sliceFrom([0, 5, 8, 9, 2147483645, 2147483648, 4294967295]).length);
 	let t: rs.String = rs.stringFrom("aé");
-	rs.stringPushStr(t, text(option_unwrapOr$0yvilko(rs.byteSliceGetRange(data, 2), rs.byteSliceFrom(Uint8Array.of()))).v);
+	const _25: rs.String = t;
+	const _30: rs.ByteSlice | undefined = rs.byteSliceGetRange(data, 2);
+	const _29: rs.ByteSlice = option_unwrapOr$0yvilko(_30, rs.byteSliceFrom(Uint8Array.of()));
+	const _28: rs.String = text(_29);
+	const _26: string = _28.v;
+	rs.stringPushStr(_25, _26);
 	const calls: rs.Cell<rs.usize> = new rs.Cell(0);
 	const f: (a0: rs.u32) => rs.char = (_2: rs.u32): rs.char => {
-		rs.cellSet(calls, rs.usizeAdd(calls.v, 1));
+		const _410: rs.usize = rs.usizeAdd(calls.v, 1);
+		rs.cellSet(calls, _410);
 		if (!(calls.v <= 8)) {
 			rs.panicFmt(["consumed"]);
 		} else {
@@ -1441,15 +2116,29 @@ export function hinted(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	};
 	const _38: rs.u8 = rs.u8Rem(kind, 10);
 	if (_38 === 0) {
-		rs.stringExtendChars(t, rs.iterMap(new rs.Range(0, n), f));
+		const _40: rs.String = t;
+		const _41: rs.Iter<rs.char> = rs.iterMap(new rs.Range(0, n), f);
+		rs.stringExtendChars(_40, _41);
 	} else if (_38 === 1) {
-		t = rs.stringFromChars(rs.iterMap(rs.iterChain(new rs.RangeInclusive(0, n, rs.u32Step), new rs.Range(0, n)), f));
+		const _46: rs.RangeInclusive<rs.u32> = new rs.RangeInclusive(0, n, rs.u32Step);
+		const _45: rs.Iter<rs.u32> = rs.iterChain(_46, new rs.Range(0, n));
+		const _44: rs.Iter<rs.char> = rs.iterMap(_45, f);
+		t = rs.stringFromChars(_44);
 	} else if (_38 === 2) {
-		rs.stringExtendChars(t, rs.iterSkip(rs.iterMap(new rs.Range(0, rs.u64Or(rs.u64Shl(n as rs.u64, 8), m as rs.u64), rs.u64Step), (i4: rs.u64): rs.char => {
+		const _48: rs.String = t;
+		const _53: rs.u64 = rs.u64Shl(n as rs.u64, 8);
+		const _51: rs.Range<rs.u64> = new rs.Range(0, rs.u64Or(_53, m as rs.u64), rs.u64Step);
+		const _58: (a0: rs.u64) => rs.char = (i4: rs.u64): rs.char => {
 			return f(rs.u64Low(i4));
-		}), m as rs.usize));
+		};
+		const _50: rs.Iter<rs.char> = rs.iterMap(_51, _58);
+		const _49: rs.Iter<rs.char> = rs.iterSkip(_50, m as rs.usize);
+		rs.stringExtendChars(_48, _49);
 	} else if (_38 === 3) {
-		rs.stringExtendChars(t, rs.iterTake(rs.iterMap(new rs.Range(0, n), f), m as rs.usize, undefined, true));
+		const _61: rs.String = t;
+		const _63: rs.Iter<rs.char> = rs.iterMap(new rs.Range(0, n), f);
+		const _62: rs.Iter<rs.char> = rs.iterTake(_63, m as rs.usize, undefined, true);
+		rs.stringExtendChars(_61, _62);
 	} else if (_38 === 4) {
 		const _66: rs.String = t;
 		const _69: rs.Range<rs.u32> = new rs.Range(0, n);
@@ -1458,44 +2147,102 @@ export function hinted(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		} else {
 			_70 = rs.usizeAdd(1, rs.usizeRem(m as rs.usize, 2));
 		}
-		rs.stringExtendChars(_66, rs.iterMap(rs.iterStepBy(_69, _70, undefined, 4294967295), f));
+		const _68: rs.Iter<rs.u32> = rs.iterStepBy(_69, _70, undefined, 4294967295);
+		const _67: rs.Iter<rs.char> = rs.iterMap(_68, f);
+		rs.stringExtendChars(_66, _67);
 	} else if (_38 === 5) {
 		if (rs.u32Rem(m, 2) === 0) {
-			rs.stringExtendChars(t, rs.iterChain(rs.iterMap(new rs.Range(0, n), f), rs.iterMap(new rs.Range(0, m), f)));
+			const _78: rs.String = t;
+			const _80: rs.Iter<rs.char> = rs.iterMap(new rs.Range(0, n), f);
+			const _82: rs.Iter<rs.char> = rs.iterMap(new rs.Range(0, m), f);
+			const _79: rs.Iter<rs.char> = rs.iterChain(_80, _82);
+			rs.stringExtendChars(_78, _79);
 		} else {
-			rs.stringExtendChars(t, rs.iterMap(rs.iterZip(new rs.Range(0, n), new rs.Range(0, m), [false, false]), (_211: [rs.u32, rs.u32]): rs.char => {
-				return f(_211[0]);
-			}));
+			const _84: rs.String = t;
+			const _86: rs.Iter<[rs.u32, rs.u32]> = rs.iterZip(new rs.Range(0, n), new rs.Range(0, m), [false, false]);
+			const _89: (a0: [rs.u32, rs.u32]) => rs.char = (_211: [rs.u32, rs.u32]): rs.char => {
+				const part = _211[0];
+				return f(part);
+			};
+			const _85: rs.Iter<rs.char> = rs.iterMap(_86, _89);
+			rs.stringExtendChars(_84, _85);
 		}
 	} else if (_38 === 6) {
-		rs.stringExtendChars(t, rs.iterFlatMap(new rs.Range(0, n), (i2: rs.u32): rs.char[] => {
-			return [f(i2), f(i2)];
-		}, (value: rs.char[]) => rs.iterSlice(value), true, 2));
+		const _91: rs.String = t;
+		const _94: (a0: rs.u32) => rs.char[] = (i2: rs.u32): rs.char[] => {
+			const _37: rs.char = f(i2);
+			return [_37, f(i2)];
+		};
+		const _92: rs.Iter<rs.char> = rs.iterFlatMap(new rs.Range(0, n), _94, (value: rs.char[]) => rs.iterSlice(value), true, 2);
+		rs.stringExtendChars(_91, _92);
 	} else if (_38 === 7) {
-		rs.stringExtendChars(t, rs.iterChain(rs.iterChain(rs.iterChain(rs.iterChain(rs.iterMap(new rs.Range(0, rs.u32SaturatingSub(n, 5)), f), rs.iterOnce(120)), rs.iterOption(121)), rs.strChars("é😀")), rs.iterSlice([122])));
+		const _96: rs.String = t;
+		const _102: rs.Range<rs.u32> = new rs.Range(0, rs.u32SaturatingSub(n, 5));
+		const _101: rs.Iter<rs.char> = rs.iterMap(_102, f);
+		const _104: rs.Iter<rs.char> = rs.iterOnce(120);
+		const _100: rs.Iter<rs.char> = rs.iterChain(_101, _104);
+		const _99: rs.Iter<rs.char> = rs.iterChain(_100, rs.iterOption(121));
+		const _106: rs.Iter<rs.char> = rs.strChars("é😀");
+		const _98: rs.Iter<rs.char> = rs.iterChain(_99, _106);
+		const _109: rs.Iter<rs.char> = rs.iterSlice([122]);
+		const _108: rs.Iter<rs.char> = _109;
+		const _97: rs.Iter<rs.char> = rs.iterChain(_98, _108);
+		rs.stringExtendChars(_96, _97);
 	} else if (_38 === 8) {
 		const _112: rs.usize = rs.usizeRem(sub, 3);
 		if (_112 === 0) {
-			rs.stringExtendChars(t, rs.iterMap(new rs.Range({ hi: 0x10000000, lo: 0 } as rs.u64, rs.u64Add({ hi: 0x10000000, lo: 0 } as rs.u64, n as rs.u64) as rs.u64, rs.u64Step), (_210: rs.u64): rs.char => {
+			const _114: rs.String = t;
+			const _117: rs.u64 = { hi: 0x10000000, lo: 0 } as rs.u64;
+			const _121: rs.u64 = { hi: 0x10000000, lo: 0 } as rs.u64;
+			const _124: rs.u64 = n as rs.u64;
+			const _116: rs.Range<rs.u64> = new rs.Range(_117, (typeof _121 === "number" && typeof _124 === "number" && _121 + _124 <= 9007199254740991 ? _121 + _124 : rs.u64Add(_121, _124)) as rs.u64, rs.u64Step);
+			const _126: (a0: rs.u64) => rs.char = (_210: rs.u64): rs.char => {
 				return f(0);
-			}));
+			};
+			const _115: rs.Iter<rs.char> = rs.iterMap(_116, _126);
+			rs.stringExtendChars(_114, _115);
 		} else if (_112 === 1) {
-			rs.stringExtendChars(t, rs.iterMap(new rs.Range(rs.i128Neg(rs.i128Shl(1, 100)), rs.i128Add(rs.i128Neg(rs.i128Shl(1, 100)), n as rs.i128), rs.i128Step), (_27: rs.i128): rs.char => {
+			const _128: rs.String = t;
+			const _131: rs.i128 = rs.i128Neg(rs.i128Shl(1, 100));
+			const _137: rs.i128 = rs.i128Neg(rs.i128Shl(1, 100));
+			const _130: rs.Range<rs.i128> = new rs.Range(_131, rs.i128Add(_137, n as rs.i128), rs.i128Step);
+			const _144: (a0: rs.i128) => rs.char = (_27: rs.i128): rs.char => {
 				return f(0);
-			}));
+			};
+			const _129: rs.Iter<rs.char> = rs.iterMap(_130, _144);
+			rs.stringExtendChars(_128, _129);
 		} else {
-			rs.stringExtendChars(t, rs.iterMap(new rs.RangeInclusive({ hi: 0x10000000, lo: 0 } as rs.u64, rs.u64Add({ hi: 0x10000000, lo: 0 } as rs.u64, n as rs.u64) as rs.u64, rs.u64Step), (_24: rs.u64): rs.char => {
+			const _146: rs.String = t;
+			const _149: rs.u64 = { hi: 0x10000000, lo: 0 } as rs.u64;
+			const _153: rs.u64 = { hi: 0x10000000, lo: 0 } as rs.u64;
+			const _156: rs.u64 = n as rs.u64;
+			const _152: rs.u64 = (typeof _153 === "number" && typeof _156 === "number" && _153 + _156 <= 9007199254740991 ? _153 + _156 : rs.u64Add(_153, _156)) as rs.u64;
+			const _148: rs.RangeInclusive<rs.u64> = new rs.RangeInclusive(_149, _152, rs.u64Step);
+			const _158: (a0: rs.u64) => rs.char = (_24: rs.u64): rs.char => {
 				return f(0);
-			}));
+			};
+			const _147: rs.Iter<rs.char> = rs.iterMap(_148, _158);
+			rs.stringExtendChars(_146, _147);
 		}
 	} else {
-		const chars: rs.Peekable<rs.char> = rs.iterPeekable(rs.iterFuse(rs.iterRev(rs.iterMap(rs.iterEnumerate(rs.iterMap(new rs.Range(0, n), f)), (_23: [rs.usize, rs.char]): rs.char => {
+		const _165: rs.Iter<rs.char> = rs.iterMap(new rs.Range(0, n), f);
+		const _164: rs.Iter<[rs.usize, rs.char]> = rs.iterEnumerate(_165);
+		const _163: rs.Iter<rs.char> = rs.iterMap(_164, (_23: [rs.usize, rs.char]): rs.char => {
 			return _23[1];
-		})), true));
-		putChar(out, rs.peekablePeek(chars));
-		rs.stringExtendChars(t, chars);
+		});
+		const _162: rs.Iter<rs.char> = rs.iterRev(_163);
+		const _161: rs.Iter<rs.char> = rs.iterFuse(_162, true);
+		const chars: rs.Peekable<rs.char> = rs.iterPeekable(_161);
+		const _169: rs.char | undefined = rs.peekablePeek(chars);
+		const _168: rs.char | undefined = _169;
+		putChar(out, _168);
+		const _172: rs.String = t;
+		const _173: rs.Peekable<rs.char> = chars;
+		rs.stringExtendChars(_172, _173);
 	}
-	put(out, t.v);
+	const _176: rs.String = t;
+	const _175: string = _176.v;
+	put(out, _175);
 }
 
 /** A part a checked read gives, or 0xfe if it gave none. */
@@ -1524,7 +2271,8 @@ export function putUpper(out: rs.ByteVec, part: rs.Place<string> | undefined): v
 export function exhausted(a: rs.usize, b: rs.usize): rs.RangeInclusive<rs.usize> {
 	const r: rs.RangeInclusive<rs.usize> = new rs.RangeInclusive(a, b, rs.usizeStep);
 	if (b > a) {
-		rs.iterNth(r, rs.usizeSub(rs.usizeSub(b, a), 1));
+		const _7: rs.usize = rs.usizeSub(rs.usizeSub(b, a), 1);
+		rs.iterNth(r, _7);
 	}
 	rs.iterFind(r, (_2: rs.usize): boolean => {
 		return false;
@@ -1554,105 +2302,138 @@ export function gets(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		if (_3 === 255) {
 			return 4294967295;
 		}
-		return rs.usizeRem(_3 as rs.usize, rs.usizeAdd(rs.stringLen(_7), 3));
+		const b2: rs.u8 = _3;
+		const _6: rs.usize = b2 as rs.usize;
+		return rs.usizeRem(_6, rs.usizeAdd(rs.stringLen(_7), 3));
 	};
-	const _10: [rs.usize, rs.usize] = [at(0), at(1)];
-	const a: rs.usize = _10[0];
+	const _11: rs.usize = at(0);
+	const _10: [rs.usize, rs.usize] = [_11, at(1)];
+	const a: rs.usize = _11;
 	const b: rs.usize = _10[1];
 	const s: string = text;
 	const string: rs.String = rs.stringFrom(text);
 	const _20: rs.u8 = rs.u8Rem(kind, 16);
 	if (_20 === 0) {
-		putPart(out, rs.strGet(s, a, b));
-		putPart(out, rs.strGet(s, a));
-		putPart(out, rs.strGet(s, 0, b));
-		putPart(out, rs.strGet(s, 0));
+		const _23: string | undefined = rs.strGet(s, a, b);
+		putPart(out, _23);
+		const _26: string | undefined = rs.strGet(s, a);
+		putPart(out, _26);
+		const _29: string | undefined = rs.strGet(s, 0, b);
+		putPart(out, _29);
+		const _32: string | undefined = rs.strGet(s, 0);
+		putPart(out, _32);
 	} else if (_20 === 1) {
 		const bounds22 = rs.sliceGetBounds(new rs.RangeInclusive(a, b, rs.usizeStep), rs.stringLen(s));
-		putPart(out, rs.strGet(s, bounds22[0], bounds22[1]));
+		const _34: string | undefined = rs.strGet(s, bounds22[0], bounds22[1]);
+		putPart(out, _34);
 		const bounds23 = rs.sliceGetBounds({ end: b, inclusive: true }, rs.stringLen(s));
-		putPart(out, rs.strGet(s, bounds23[0], bounds23[1]));
+		const _37: string | undefined = rs.strGet(s, bounds23[0], bounds23[1]);
+		putPart(out, _37);
 		const _41: string = string.v;
 		const bounds24 = rs.sliceGetBounds(exhausted(a, b), rs.stringLen(_41));
-		putPart(out, rs.strGet(_41, bounds24[0], bounds24[1]));
+		const _40: string | undefined = rs.strGet(_41, bounds24[0], bounds24[1]);
+		putPart(out, _40);
 	} else if (_20 === 2) {
 		const bounds18 = rs.sliceGetBounds([{ tag: "Excluded", _0: a } as rs.RangeBound<rs.usize>, { tag: "Included", _0: b } as rs.RangeBound<rs.usize>] as [rs.RangeBound<rs.usize>, rs.RangeBound<rs.usize>], rs.stringLen(s));
-		putPart(out, rs.strGet(s, bounds18[0], bounds18[1]));
+		const _45: string | undefined = rs.strGet(s, bounds18[0], bounds18[1]);
+		putPart(out, _45);
 		const bounds19 = rs.sliceGetBounds([{ tag: "Included", _0: a } as rs.RangeBound<rs.usize>, { tag: "Excluded", _0: b } as rs.RangeBound<rs.usize>] as [rs.RangeBound<rs.usize>, rs.RangeBound<rs.usize>], rs.stringLen(s));
-		putPart(out, rs.strGet(s, bounds19[0], bounds19[1]));
+		const _50: string | undefined = rs.strGet(s, bounds19[0], bounds19[1]);
+		putPart(out, _50);
 		const bounds20 = rs.sliceGetBounds([{ tag: "Excluded", _0: a } as rs.RangeBound<rs.usize>, { tag: "Unbounded" } as rs.RangeBound<rs.usize>] as [rs.RangeBound<rs.usize>, rs.RangeBound<rs.usize>], rs.stringLen(s));
-		putPart(out, rs.strGet(s, bounds20[0], bounds20[1]));
+		const _55: string | undefined = rs.strGet(s, bounds20[0], bounds20[1]);
+		putPart(out, _55);
 		const bounds21 = rs.sliceGetBounds([{ tag: "Unbounded" } as rs.RangeBound<rs.usize>, { tag: "Included", _0: b } as rs.RangeBound<rs.usize>] as [rs.RangeBound<rs.usize>, rs.RangeBound<rs.usize>], rs.stringLen(s));
-		putPart(out, rs.strGet(s, bounds21[0], bounds21[1]));
+		const _60: string | undefined = rs.strGet(s, bounds21[0], bounds21[1]);
+		putPart(out, _60);
 	} else if (_20 === 3) {
 		const bounds17 = rs.strInclusive(s, new rs.RangeInclusive(a, b, rs.usizeStep));
-		put(out, rs.strSlice(s, bounds17[0], bounds17[1]));
+		const _64: string = rs.strSlice(s, bounds17[0], bounds17[1]);
+		put(out, _64);
 	} else if (_20 === 4) {
 		const bounds16 = rs.strInclusive(s, { end: b, inclusive: true });
-		put(out, rs.strSlice(s, bounds16[0], bounds16[1]));
+		const _66: string = rs.strSlice(s, bounds16[0], bounds16[1]);
+		put(out, _66);
 	} else if (_20 === 5) {
 		const _70: rs.RangeInclusive<rs.usize> = new rs.RangeInclusive(a, b, rs.usizeStep);
 		const bounds15 = rs.strInclusive(string.v, _70);
-		put(out, rs.strSlice(string.v, bounds15[0], bounds15[1]));
+		const _68: string = rs.strSlice(string.v, bounds15[0], bounds15[1]);
+		put(out, _68);
 	} else if (_20 === 6) {
 		const bounds14 = rs.strInclusive(string.v, { end: b, inclusive: true });
-		put(out, rs.strSlice(string.v, bounds14[0], bounds14[1]));
+		const _71: string = rs.strSlice(string.v, bounds14[0], bounds14[1]);
+		put(out, _71);
 	} else if (_20 === 7) {
 		const bounds13 = rs.strInclusive(s, exhausted(a, b));
-		put(out, rs.strSlice(s, bounds13[0], bounds13[1]));
+		const _74: string = rs.strSlice(s, bounds13[0], bounds13[1]);
+		put(out, _74);
 	} else if (_20 === 8) {
 		const bounds12 = rs.boundsRange([{ tag: "Excluded", _0: a } as rs.RangeBound<rs.usize>, { tag: "Included", _0: b } as rs.RangeBound<rs.usize>] as [rs.RangeBound<rs.usize>, rs.RangeBound<rs.usize>], rs.stringLen(s));
-		put(out, rs.strSlice(s, bounds12[0], bounds12[1]));
+		const _76: string = rs.strSlice(s, bounds12[0], bounds12[1]);
+		put(out, _76);
 	} else if (_20 === 9) {
 		const bounds11 = rs.boundsRange([{ tag: "Included", _0: a } as rs.RangeBound<rs.usize>, { tag: "Excluded", _0: b } as rs.RangeBound<rs.usize>] as [rs.RangeBound<rs.usize>, rs.RangeBound<rs.usize>], rs.stringLen(string.v));
-		put(out, rs.strSlice(string.v, bounds11[0], bounds11[1]));
+		const _80: string = rs.strSlice(string.v, bounds11[0], bounds11[1]);
+		put(out, _80);
 	} else if (_20 === 10) {
 		const _87: rs.Place<string> = string;
 		const bounds7 = rs.sliceGetBounds(new rs.RangeInclusive(a, b, rs.usizeStep), rs.stringLen(_87.v));
-		putUpper(out, rs.strGetMut(_87, bounds7[0], bounds7[1]));
+		const _86: rs.Place<string> | undefined = rs.strGetMut(_87, bounds7[0], bounds7[1]);
+		putUpper(out, _86);
 		const _92: rs.Place<string> = string;
 		const bounds8 = rs.sliceGetBounds({ end: b, inclusive: true }, rs.stringLen(_92.v));
-		putUpper(out, rs.strGetMut(_92, bounds8[0], bounds8[1]));
+		const _91: rs.Place<string> | undefined = rs.strGetMut(_92, bounds8[0], bounds8[1]);
+		putUpper(out, _91);
 		const _97: rs.Place<string> = string;
 		const bounds9 = rs.sliceGetBounds(exhausted(a, b), rs.stringLen(_97.v));
-		putUpper(out, rs.strGetMut(_97, bounds9[0], bounds9[1]));
+		const _96: rs.Place<string> | undefined = rs.strGetMut(_97, bounds9[0], bounds9[1]);
+		putUpper(out, _96);
 		const _102: rs.Place<string> = string;
 		const bounds10 = rs.sliceGetBounds([{ tag: "Excluded", _0: a } as rs.RangeBound<rs.usize>, { tag: "Included", _0: b } as rs.RangeBound<rs.usize>] as [rs.RangeBound<rs.usize>, rs.RangeBound<rs.usize>], rs.stringLen(_102.v));
-		putUpper(out, rs.strGetMut(_102, bounds10[0], bounds10[1]));
-		put(out, string.v);
+		const _101: rs.Place<string> | undefined = rs.strGetMut(_102, bounds10[0], bounds10[1]);
+		putUpper(out, _101);
+		const _108: string = string.v;
+		put(out, _108);
 	} else if (_20 === 11) {
 		const _113: rs.RangeInclusive<rs.usize> = new rs.RangeInclusive(a, b, rs.usizeStep);
 		const bounds6 = rs.strInclusive(string.v, _113);
 		const _111: rs.Place<string> = rs.strPart(string, bounds6[0], bounds6[1]);
 		_111.v = rs.strToAsciiUppercase(_111.v);
-		put(out, string.v);
+		const _115: string = string.v;
+		put(out, _115);
 	} else if (_20 === 12) {
 		const _119: rs.Place<string> = string;
 		const bounds5 = rs.strInclusive(_119.v, { end: b, inclusive: true });
 		const _118: rs.Place<string> = rs.strPart(_119, bounds5[0], bounds5[1]);
 		_118.v = rs.strToAsciiUppercase(_118.v);
-		put(out, string.v);
+		const _123: string = string.v;
+		put(out, _123);
 	} else if (_20 === 13) {
 		const _128: rs.RangeInclusive<rs.usize> = exhausted(a, b);
 		const bounds4 = rs.strInclusive(string.v, _128);
 		const _126: rs.Place<string> = rs.strPart(string, bounds4[0], bounds4[1]);
 		_126.v = rs.strToAsciiUppercase(_126.v);
-		put(out, string.v);
+		const _130: string = string.v;
+		put(out, _130);
 	} else if (_20 === 14) {
 		const _134: rs.Place<string> = string;
 		const bounds3 = rs.boundsRange([{ tag: "Excluded", _0: a } as rs.RangeBound<rs.usize>, { tag: "Excluded", _0: b } as rs.RangeBound<rs.usize>] as [rs.RangeBound<rs.usize>, rs.RangeBound<rs.usize>], rs.stringLen(_134.v));
 		const _133: rs.Place<string> = rs.strPart(_134, bounds3[0], bounds3[1]);
 		_133.v = rs.strToAsciiUppercase(_133.v);
-		put(out, string.v);
+		const _140: string = string.v;
+		put(out, _140);
 	} else {
 		const bounds = rs.strInclusive(string.v, { end: b, inclusive: true });
 		const part: rs.Place<string> = rs.strPart(string, bounds[0], bounds[1]);
-		const last: rs.usize = rs.usizeSaturatingSub(rs.stringLen(part.v), 1);
-		const _150: rs.RangeInclusive<rs.usize> = new rs.RangeInclusive(rs.min(a, last), last, rs.usizeStep);
+		const _146: rs.usize = rs.stringLen(part.v);
+		const last: rs.usize = rs.usizeSaturatingSub(_146, 1);
+		const _151: rs.usize = rs.min(a, last);
+		const _150: rs.RangeInclusive<rs.usize> = new rs.RangeInclusive(_151, last, rs.usizeStep);
 		const bounds2 = rs.strInclusive(part.v, _150);
 		const _149: rs.Place<string> = rs.strPart(part, bounds2[0], bounds2[1]);
 		_149.v = rs.strToAsciiUppercase(_149.v);
-		put(out, string.v);
+		const _153: string = string.v;
+		put(out, _153);
 	}
 }
 
@@ -1676,13 +2457,16 @@ export function splitAts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 	} else if (_7 === 255) {
 		a = 4294967295;
 	} else {
-		a = rs.usizeRem(_7 as rs.usize, rs.usizeAdd(rs.stringLen(text), 3));
+		const b: rs.u8 = _7;
+		const _10: rs.usize = b as rs.usize;
+		a = rs.usizeRem(_10, rs.usizeAdd(rs.stringLen(text), 3));
 	}
 	const string: rs.String = rs.stringFrom(text);
 	if (rs.u8Rem(rs.u8Div(kind, 2), 2) === 0) {
 		found = rs.strSplitAtChecked(text, a);
 	} else {
-		found = rs.strSplitAtChecked(string.v, a);
+		const _25: string = string.v;
+		found = rs.strSplitAtChecked(_25, a);
 	}
 	if (found === undefined) {
 		rs.byteVecPush(out, 254);
@@ -1704,23 +2488,37 @@ export function walk$str_EncodeUtf16(out: rs.ByteVec, it: rs.Iter<rs.u16>, putIt
 		const _9: [rs.usize, rs.usize | undefined] = it.sizeHint();
 		const low: rs.usize = _9[0];
 		const high: rs.usize | undefined = _9[1];
-		putOffset(out, low);
+		const _12: rs.usize | undefined = low;
+		putOffset(out, _12);
 		putOffset(out, high);
 		const _14: rs.u16 | rs.Done = it.next();
 		if (_14 === rs.DONE) {
 			break;
 		}
-		putItem(out, _14);
+		const item: rs.u16 = _14;
+		putItem(out, item);
 	}
-	putOffset(out, rs.iterCount(copy.clone()));
+	const _21: rs.Iter<rs.u16> = copy.clone();
+	const _19: rs.usize | undefined = rs.iterCount(_21);
+	putOffset(out, _19);
 	const rest: rs.Iter<rs.u16> = copy.clone();
-	rs.iterForEach(rs.iterOption(rs.iterNth(rest, 2)), (item2: rs.u16): undefined => {
-		putItem(out, item2);
-	});
-	putOffset(out, rest.sizeHint()[0]);
-	rs.iterForEach(rs.iterOption(rs.iterLast(rest)), (item3: rs.u16): undefined => {
-		putItem(out, item3);
-	});
+	const _27: rs.u16 | undefined = rs.iterNth(rest, 2);
+	const _26: rs.Iter<rs.u16> = rs.iterOption(_27);
+	const _29: (a0: rs.u16) => undefined = (item2: rs.u16): undefined => {
+		const _3: (a0: rs.ByteVec, a1: rs.u16) => undefined = putItem;
+		_3(out, item2);
+	};
+	rs.iterForEach(_26, _29);
+	const _32: rs.usize | undefined = rest.sizeHint()[0];
+	putOffset(out, _32);
+	const _39: rs.Iter<rs.u16> = rest;
+	const _38: rs.u16 | undefined = rs.iterLast(_39);
+	const _37: rs.Iter<rs.u16> = rs.iterOption(_38);
+	const _40: (a0: rs.u16) => undefined = (item3: rs.u16): undefined => {
+		const _35: (a0: rs.ByteVec, a1: rs.u16) => undefined = putItem;
+		_35(out, item3);
+	};
+	rs.iterForEach(_37, _40);
 }
 
 /**
@@ -1733,23 +2531,37 @@ export function walk$str_EscapeDebug(out: rs.ByteVec, it: rs.Iter<rs.char>, putI
 		const _9: [rs.usize, rs.usize | undefined] = it.sizeHint();
 		const low: rs.usize = _9[0];
 		const high: rs.usize | undefined = _9[1];
-		putOffset(out, low);
+		const _12: rs.usize | undefined = low;
+		putOffset(out, _12);
 		putOffset(out, high);
 		const _14: rs.char | rs.Done = it.next();
 		if (_14 === rs.DONE) {
 			break;
 		}
-		putItem(out, _14);
+		const item: rs.char = _14;
+		putItem(out, item);
 	}
-	putOffset(out, rs.iterCount(copy.clone()));
+	const _21: rs.Iter<rs.char> = copy.clone();
+	const _19: rs.usize | undefined = rs.iterCount(_21);
+	putOffset(out, _19);
 	const rest: rs.Iter<rs.char> = copy.clone();
-	rs.iterForEach(rs.iterOption(rs.iterNth(rest, 2)), (item2: rs.char): undefined => {
-		putItem(out, item2);
-	});
-	putOffset(out, rest.sizeHint()[0]);
-	rs.iterForEach(rs.iterOption(rs.iterLast(rest)), (item3: rs.char): undefined => {
-		putItem(out, item3);
-	});
+	const _27: rs.char | undefined = rs.iterNth(rest, 2);
+	const _26: rs.Iter<rs.char> = rs.iterOption(_27);
+	const _29: (a0: rs.char) => undefined = (item2: rs.char): undefined => {
+		const _3: (a0: rs.ByteVec, a1: rs.char) => undefined = putItem;
+		_3(out, item2);
+	};
+	rs.iterForEach(_26, _29);
+	const _32: rs.usize | undefined = rest.sizeHint()[0];
+	putOffset(out, _32);
+	const _39: rs.Iter<rs.char> = rest;
+	const _38: rs.char | undefined = rs.iterLast(_39);
+	const _37: rs.Iter<rs.char> = rs.iterOption(_38);
+	const _40: (a0: rs.char) => undefined = (item3: rs.char): undefined => {
+		const _35: (a0: rs.ByteVec, a1: rs.char) => undefined = putItem;
+		_35(out, item3);
+	};
+	rs.iterForEach(_37, _40);
 }
 
 /**
@@ -1762,23 +2574,37 @@ export function walk$str_EscapeDefault(out: rs.ByteVec, it: rs.Iter<rs.char>, pu
 		const _9: [rs.usize, rs.usize | undefined] = it.sizeHint();
 		const low: rs.usize = _9[0];
 		const high: rs.usize | undefined = _9[1];
-		putOffset(out, low);
+		const _12: rs.usize | undefined = low;
+		putOffset(out, _12);
 		putOffset(out, high);
 		const _14: rs.char | rs.Done = it.next();
 		if (_14 === rs.DONE) {
 			break;
 		}
-		putItem(out, _14);
+		const item: rs.char = _14;
+		putItem(out, item);
 	}
-	putOffset(out, rs.iterCount(copy.clone()));
+	const _21: rs.Iter<rs.char> = copy.clone();
+	const _19: rs.usize | undefined = rs.iterCount(_21);
+	putOffset(out, _19);
 	const rest: rs.Iter<rs.char> = copy.clone();
-	rs.iterForEach(rs.iterOption(rs.iterNth(rest, 2)), (item2: rs.char): undefined => {
-		putItem(out, item2);
-	});
-	putOffset(out, rest.sizeHint()[0]);
-	rs.iterForEach(rs.iterOption(rs.iterLast(rest)), (item3: rs.char): undefined => {
-		putItem(out, item3);
-	});
+	const _27: rs.char | undefined = rs.iterNth(rest, 2);
+	const _26: rs.Iter<rs.char> = rs.iterOption(_27);
+	const _29: (a0: rs.char) => undefined = (item2: rs.char): undefined => {
+		const _3: (a0: rs.ByteVec, a1: rs.char) => undefined = putItem;
+		_3(out, item2);
+	};
+	rs.iterForEach(_26, _29);
+	const _32: rs.usize | undefined = rest.sizeHint()[0];
+	putOffset(out, _32);
+	const _39: rs.Iter<rs.char> = rest;
+	const _38: rs.char | undefined = rs.iterLast(_39);
+	const _37: rs.Iter<rs.char> = rs.iterOption(_38);
+	const _40: (a0: rs.char) => undefined = (item3: rs.char): undefined => {
+		const _35: (a0: rs.ByteVec, a1: rs.char) => undefined = putItem;
+		_35(out, item3);
+	};
+	rs.iterForEach(_37, _40);
 }
 
 /**
@@ -1791,23 +2617,37 @@ export function walk$str_EscapeUnicode(out: rs.ByteVec, it: rs.Iter<rs.char>, pu
 		const _9: [rs.usize, rs.usize | undefined] = it.sizeHint();
 		const low: rs.usize = _9[0];
 		const high: rs.usize | undefined = _9[1];
-		putOffset(out, low);
+		const _12: rs.usize | undefined = low;
+		putOffset(out, _12);
 		putOffset(out, high);
 		const _14: rs.char | rs.Done = it.next();
 		if (_14 === rs.DONE) {
 			break;
 		}
-		putItem(out, _14);
+		const item: rs.char = _14;
+		putItem(out, item);
 	}
-	putOffset(out, rs.iterCount(copy.clone()));
+	const _21: rs.Iter<rs.char> = copy.clone();
+	const _19: rs.usize | undefined = rs.iterCount(_21);
+	putOffset(out, _19);
 	const rest: rs.Iter<rs.char> = copy.clone();
-	rs.iterForEach(rs.iterOption(rs.iterNth(rest, 2)), (item2: rs.char): undefined => {
-		putItem(out, item2);
-	});
-	putOffset(out, rest.sizeHint()[0]);
-	rs.iterForEach(rs.iterOption(rs.iterLast(rest)), (item3: rs.char): undefined => {
-		putItem(out, item3);
-	});
+	const _27: rs.char | undefined = rs.iterNth(rest, 2);
+	const _26: rs.Iter<rs.char> = rs.iterOption(_27);
+	const _29: (a0: rs.char) => undefined = (item2: rs.char): undefined => {
+		const _3: (a0: rs.ByteVec, a1: rs.char) => undefined = putItem;
+		_3(out, item2);
+	};
+	rs.iterForEach(_26, _29);
+	const _32: rs.usize | undefined = rest.sizeHint()[0];
+	putOffset(out, _32);
+	const _39: rs.Iter<rs.char> = rest;
+	const _38: rs.char | undefined = rs.iterLast(_39);
+	const _37: rs.Iter<rs.char> = rs.iterOption(_38);
+	const _40: (a0: rs.char) => undefined = (item3: rs.char): undefined => {
+		const _35: (a0: rs.ByteVec, a1: rs.char) => undefined = putItem;
+		_35(out, item3);
+	};
+	rs.iterForEach(_37, _40);
 }
 
 /**
@@ -1816,12 +2656,22 @@ export function walk$str_EscapeUnicode(out: rs.ByteVec, it: rs.Iter<rs.char>, pu
  */
 export function escaped$str_EscapeDebug(out: rs.ByteVec, it: rs.Iter<rs.char>): void {
 	const args3 = [(f: rs.Formatter) => rs.fmtStrEscapeDisplay(it, f)];
-	put(out, rs.fmtFormat([args3[0], "|", rs.fmtSpec({ align: ">", width: 40 }, args3[0])]).v);
-	walk$str_EscapeDebug(out, it.clone(), (out2: rs.ByteVec, c: rs.char): undefined => {
+	const _7: rs.String = rs.fmtFormat([args3[0], "|", rs.fmtSpec({ align: ">", width: 40 }, args3[0])]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const _16: rs.Iter<rs.char> = it.clone();
+	walk$str_EscapeDebug(out, _16, (out2: rs.ByteVec, c: rs.char): undefined => {
 		putChar(out2, c);
 	});
-	while (rs.iterToOption(it.next()) !== undefined) {
-		put(out, rs.fmtToString((f: rs.Formatter) => rs.fmtStrEscapeDisplay(it, f)).v);
+	while (true) {
+		const _21: rs.char | undefined = rs.iterToOption(it.next());
+		if (!(_21 !== undefined)) {
+			break;
+		}
+		const _26: rs.String = rs.fmtToString((f: rs.Formatter) => rs.fmtStrEscapeDisplay(it, f));
+		const _24: string = _26.v;
+		put(out, _24);
 	}
 }
 
@@ -1831,12 +2681,22 @@ export function escaped$str_EscapeDebug(out: rs.ByteVec, it: rs.Iter<rs.char>): 
  */
 export function escaped$str_EscapeDefault(out: rs.ByteVec, it: rs.Iter<rs.char>): void {
 	const args3 = [(f: rs.Formatter) => rs.fmtStrEscapeDisplay(it, f)];
-	put(out, rs.fmtFormat([args3[0], "|", rs.fmtSpec({ align: ">", width: 40 }, args3[0])]).v);
-	walk$str_EscapeDefault(out, it.clone(), (out2: rs.ByteVec, c: rs.char): undefined => {
+	const _7: rs.String = rs.fmtFormat([args3[0], "|", rs.fmtSpec({ align: ">", width: 40 }, args3[0])]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const _16: rs.Iter<rs.char> = it.clone();
+	walk$str_EscapeDefault(out, _16, (out2: rs.ByteVec, c: rs.char): undefined => {
 		putChar(out2, c);
 	});
-	while (rs.iterToOption(it.next()) !== undefined) {
-		put(out, rs.stringFromEscapeDefault(it).v);
+	while (true) {
+		const _21: rs.char | undefined = rs.iterToOption(it.next());
+		if (!(_21 !== undefined)) {
+			break;
+		}
+		const _26: rs.String = rs.stringFromEscapeDefault(it);
+		const _24: string = _26.v;
+		put(out, _24);
 	}
 }
 
@@ -1846,12 +2706,22 @@ export function escaped$str_EscapeDefault(out: rs.ByteVec, it: rs.Iter<rs.char>)
  */
 export function escaped$str_EscapeUnicode(out: rs.ByteVec, it: rs.Iter<rs.char>): void {
 	const args3 = [(f: rs.Formatter) => rs.fmtStrEscapeDisplay(it, f)];
-	put(out, rs.fmtFormat([args3[0], "|", rs.fmtSpec({ align: ">", width: 40 }, args3[0])]).v);
-	walk$str_EscapeUnicode(out, it.clone(), (out2: rs.ByteVec, c: rs.char): undefined => {
+	const _7: rs.String = rs.fmtFormat([args3[0], "|", rs.fmtSpec({ align: ">", width: 40 }, args3[0])]);
+	const _6: rs.String = _7;
+	const _4: string = _6.v;
+	put(out, _4);
+	const _16: rs.Iter<rs.char> = it.clone();
+	walk$str_EscapeUnicode(out, _16, (out2: rs.ByteVec, c: rs.char): undefined => {
 		putChar(out2, c);
 	});
-	while (rs.iterToOption(it.next()) !== undefined) {
-		put(out, rs.fmtToString((f: rs.Formatter) => rs.fmtStrEscapeDisplay(it, f)).v);
+	while (true) {
+		const _21: rs.char | undefined = rs.iterToOption(it.next());
+		if (!(_21 !== undefined)) {
+			break;
+		}
+		const _26: rs.String = rs.fmtToString((f: rs.Formatter) => rs.fmtStrEscapeDisplay(it, f));
+		const _24: string = _26.v;
+		put(out, _24);
 	}
 }
 
@@ -1861,104 +2731,147 @@ export function escaped$str_EscapeUnicode(out: rs.ByteVec, it: rs.Iter<rs.char>)
  * and each iterator's size hints as it goes.
  */
 export function unicode(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
-	const s: rs.String = rs.stringFromChars(rs.iterMap(rs.iterSlice(rs.byteSliceView(data)), (_2: rs.u8): rs.char => {
-		const _54: rs.usize = rs.u8Rem(_2, 32) as rs.usize;
+	const _6: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+	const _5: rs.Iter<rs.char> = rs.iterMap(_6, (_2: rs.u8): rs.char => {
+		const _62: rs.u8 = rs.u8Rem(_2, 32);
+		const _54: rs.usize = _62 as rs.usize;
 		if (!(_54 < 32)) {
 			rs.panic("index out of bounds: the len is " + 32 + " but the index is " + _54);
 		}
 		return [931, 931, 962, 65, 97, 453, 66560, 223, 304, 912, 64259, 46, 39, 58, 769, 837, 173, 119143, 32, 49, 20013, 128512, 233, 34, 92, 10, 9, 0, 127, 57344, 65279, 1114111][_54];
-	}));
-	const words: rs.Vec<string> = rs.iterToVec(rs.strSplit(s.v, " "), "next", 8);
+	});
+	const s: rs.String = rs.stringFromChars(_5);
+	const _9: string = s.v;
+	const _8: rs.Iter<string> = rs.strSplit(_9, " ");
+	const words: rs.Vec<string> = rs.iterToVec(_8, "next", 8);
 	const _11: rs.u8 = rs.u8Rem(kind, 5);
 	if (_11 === 0) {
-		put(out, rs.strToLowercase(s.v).v);
-		put(out, rs.strToUppercase(s.v).v);
-		const s6 = words.items;
-		let front5 = 0;
-		let back6 = s6.length;
-		const v5: rs.Vec<rs.String> = rs.vecWithCapacity(back6 - front5, 12);
-		while (!(front5 >= back6)) {
-			const y9: rs.String = rs.strToLowercase(s6[front5++]);
-			v5.items.push(y9);
-		}
-		const s7 = words.items;
-		let front6 = 0;
-		let back7 = s7.length;
-		const v6: rs.Vec<rs.String> = rs.vecWithCapacity(back7 - front6, 12);
-		while (!(front6 >= back7)) {
-			const y10: rs.String = rs.strToUppercase(s7[front6++]);
-			v6.items.push(y10);
-		}
-		const lower: rs.Vec<rs.String> = v5;
-		const upper: rs.Vec<rs.String> = v6;
-		const args18 = [(f: rs.Formatter) => rs.fmtList(lower.items, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f)), (f: rs.Formatter) => rs.fmtList(upper.items, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f))];
-		put(out, rs.fmtFormat([args18[0], "|", args18[1]]).v);
+		const _17: string = s.v;
+		const _16: rs.String = rs.strToLowercase(_17);
+		const _14: string = _16.v;
+		put(out, _14);
+		const _23: string = s.v;
+		const _22: rs.String = rs.strToUppercase(_23);
+		const _20: string = _22.v;
+		put(out, _20);
+		const _29: rs.Slice<string> = rs.sliceFrom(words.items);
+		const _28: rs.Iter<string> = rs.iterSlice(rs.sliceItems(_29));
+		const _27: rs.Iter<string> = _28;
+		const _26: rs.Iter<rs.String> = rs.iterMap(_27, (a08: string): rs.String => {
+			return rs.strToLowercase(a08);
+		});
+		const lower: rs.Vec<rs.String> = rs.iterToVec(_26, undefined, 12, true);
+		const _35: rs.Slice<string> = rs.sliceFrom(words.items);
+		const _34: rs.Iter<string> = rs.iterSlice(rs.sliceItems(_35));
+		const _33: rs.Iter<string> = _34;
+		const _32: rs.Iter<rs.String> = rs.iterMap(_33, (a09: string): rs.String => {
+			return rs.strToUppercase(a09);
+		});
+		const upper: rs.Vec<rs.String> = rs.iterToVec(_32, undefined, 12, true);
+		const _47: rs.Fmt = (f: rs.Formatter) => rs.fmtList(lower.items, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f));
+		const args18 = [_47, (f: rs.Formatter) => rs.fmtList(upper.items, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f))];
+		const _41: rs.String = rs.fmtFormat([args18[0], "|", args18[1]]);
+		const _40: rs.String = _41;
+		const _38: string = _40.v;
+		put(out, _38);
 	} else if (_11 === 1) {
-		escaped$str_EscapeDebug(out, rs.strEscapeDebug(s.v));
-		const s5 = words.items;
-		let front4 = 0;
-		let back5 = s5.length;
-		const f8 = (e2: rs.Iter<rs.char>): rs.String => {
+		const _53: string = s.v;
+		const _52: rs.Iter<rs.char> = rs.strEscapeDebug(_53);
+		escaped$str_EscapeDebug(out, _52);
+		const _60: rs.Slice<string> = rs.sliceFrom(words.items);
+		const _59: rs.Iter<string> = rs.iterSlice(rs.sliceItems(_60));
+		const _58: rs.Iter<string> = _59;
+		const _57: rs.Iter<rs.Iter<rs.char>> = rs.iterMap(_58, (a07: string): rs.Iter<rs.char> => {
+			return rs.strEscapeDebug(a07);
+		});
+		const _56: rs.Iter<rs.String> = rs.iterMap(_57, (e2: rs.Iter<rs.char>): rs.String => {
 			return rs.fmtToString((f: rs.Formatter) => rs.fmtStrEscapeDisplay(e2, f));
-		};
-		const v4: rs.Vec<rs.String> = rs.vecWithCapacity(back5 - front4, 12);
-		while (!(front4 >= back5)) {
-			const y8: rs.String = f8(rs.strEscapeDebug(s5[front4++]));
-			v4.items.push(y8);
-		}
-		const each: rs.Vec<rs.String> = v4;
-		const args17 = [(f: rs.Formatter) => rs.fmtList(each.items, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f)), (f: rs.Formatter) => rs.fmtStr(s.v, f)];
-		put(out, rs.fmtFormat([args17[0], "|", args17[1]]).v);
+		});
+		const each: rs.Vec<rs.String> = rs.iterToVec(_56, undefined, 12, true);
+		const _72: rs.Fmt = (f: rs.Formatter) => rs.fmtList(each.items, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f));
+		const args17 = [_72, (f: rs.Formatter) => rs.fmtStr(s.v, f)];
+		const _66: rs.String = rs.fmtFormat([args17[0], "|", args17[1]]);
+		const _65: rs.String = _66;
+		const _63: string = _65.v;
+		put(out, _63);
 	} else if (_11 === 2) {
-		escaped$str_EscapeDefault(out, rs.strEscapeDefault(s.v));
-		const s4 = words.items;
-		let front3 = 0;
-		let back4 = s4.length;
-		const v3: rs.Vec<rs.String> = rs.vecWithCapacity(back4 - front3, 12);
-		while (!(front3 >= back4)) {
-			const y6: rs.String = rs.stringFromEscapeDefault(rs.strEscapeDefault(s4[front3++]));
-			v3.items.push(y6);
-		}
-		put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtList(v3.items, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f))]).v);
+		const _78: string = s.v;
+		const _77: rs.Iter<rs.char> = rs.strEscapeDefault(_78);
+		escaped$str_EscapeDefault(out, _77);
+		const _85: rs.Slice<string> = rs.sliceFrom(words.items);
+		const _84: rs.Iter<string> = rs.iterSlice(rs.sliceItems(_85));
+		const _83: rs.Iter<string> = _84;
+		const _82: rs.Iter<rs.Iter<rs.char>> = rs.iterMap(_83, (a06: string): rs.Iter<rs.char> => {
+			return rs.strEscapeDefault(a06);
+		});
+		const _81: rs.Iter<rs.String> = rs.iterMap(_82, (e: rs.Iter<rs.char>): rs.String => {
+			return rs.stringFromEscapeDefault(e);
+		});
+		const part2 = rs.iterToVec(_81, undefined, 12, true);
+		const args16 = [(f: rs.Formatter) => rs.fmtList(part2.items, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f))];
+		const _91: rs.String = rs.fmtFormat([args16[0]]);
+		const _90: rs.String = _91;
+		const _88: string = _90.v;
+		put(out, _88);
 	} else if (_11 === 3) {
-		escaped$str_EscapeUnicode(out, rs.strEscapeUnicode(s.v));
-		const s3 = words.items;
-		let front2 = 0;
-		let back3 = s3.length;
-		const v2: rs.Vec<rs.usize> = rs.vecWithCapacity(back3 - front2, 4);
-		while (!(front2 >= back3)) {
-			const y4: rs.usize = rs.iterCount(rs.strEscapeUnicode(s3[front2++]));
-			v2.items.push(y4);
-		}
-		put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtList(v2.items, f, rs.usizeDebug)]).v);
+		const _101: string = s.v;
+		const _100: rs.Iter<rs.char> = rs.strEscapeUnicode(_101);
+		escaped$str_EscapeUnicode(out, _100);
+		const _108: rs.Slice<string> = rs.sliceFrom(words.items);
+		const _107: rs.Iter<string> = rs.iterSlice(rs.sliceItems(_108));
+		const _106: rs.Iter<string> = _107;
+		const _105: rs.Iter<rs.Iter<rs.char>> = rs.iterMap(_106, (a04: string): rs.Iter<rs.char> => {
+			return rs.strEscapeUnicode(a04);
+		});
+		const _104: rs.Iter<rs.usize> = rs.iterMap(_105, (a05: rs.Iter<rs.char>): rs.usize => {
+			return rs.iterCount(a05);
+		});
+		const part = rs.iterToVec(_104, undefined, 4, true);
+		const args15 = [(f: rs.Formatter) => rs.fmtList(part.items, f, rs.usizeDebug)];
+		const _114: rs.String = rs.fmtFormat([args15[0]]);
+		const _113: rs.String = _114;
+		const _111: string = _113.v;
+		put(out, _111);
 	} else {
-		const it: rs.Iter<rs.u16> = rs.strEncodeUtf16(s.v);
+		const _123: string = s.v;
+		const it: rs.Iter<rs.u16> = rs.strEncodeUtf16(_123);
 		const args13 = [(f: rs.Formatter) => rs.debugStructFinishNonExhaustive(rs.fmtDebugStruct(f, "EncodeUtf16"))];
-		put(out, rs.fmtFormat([args13[0], "|", rs.fmtSpec({ alternate: true }, args13[0]), "|", rs.fmtSpec({ align: ">", width: 30 }, args13[0])]).v);
-		walk$str_EncodeUtf16(out, it.clone(), (out2: rs.ByteVec, u: rs.u16): undefined => {
-			const dst = out2;
-			const word = u;
-			rs.byteVecReserve(dst, 2 as rs.usize);
-			const pos = dst.length;
-			dst.data[pos + 0] = (word >>> 8) & 255;
-			dst.data[pos + 1] = word & 255;
-			dst.length = dst.length + 2;
+		const _129: rs.String = rs.fmtFormat([args13[0], "|", rs.fmtSpec({ alternate: true }, args13[0]), "|", rs.fmtSpec({ align: ">", width: 30 }, args13[0])]);
+		const _128: rs.String = _129;
+		const _126: string = _128.v;
+		put(out, _126);
+		const _138: rs.Iter<rs.u16> = it.clone();
+		walk$str_EncodeUtf16(out, _138, (out2: rs.ByteVec, u: rs.u16): undefined => {
+			const _43: rs.ByteSlice = rs.byteSliceFrom(rs.u16ToBeBytes(u));
+			rs.byteVecExtendFromSlice(out2, _43);
 		});
 		const units: rs.Vec<rs.u16> = rs.iterToVec(it, "next", 2);
-		const s2 = words.items;
-		let front = 0;
-		let back2 = s2.length;
-		const v: rs.Vec<rs.usize> = rs.vecWithCapacity(back2 - front, 4);
-		while (!(front >= back2)) {
-			const y2: rs.usize = rs.iterCount(rs.strEncodeUtf16(s2[front++]));
-			v.items.push(y2);
-		}
-		const each4: rs.Vec<rs.usize> = v;
-		const _164: boolean = rs.eqStr(rs.stringFromChars(rs.iterMap(rs.charDecodeUtf16(rs.iterSlice(units.items)), (a03: rs.Result<rs.char, rs.DecodeUtf16Error>): rs.char => {
+		const _147: rs.Slice<string> = rs.sliceFrom(words.items);
+		const _146: rs.Iter<string> = rs.iterSlice(rs.sliceItems(_147));
+		const _145: rs.Iter<string> = _146;
+		const _144: rs.Iter<rs.Iter<rs.u16>> = rs.iterMap(_145, (a0: string): rs.Iter<rs.u16> => {
+			return rs.strEncodeUtf16(a0);
+		});
+		const _143: rs.Iter<rs.usize> = rs.iterMap(_144, (a02: rs.Iter<rs.u16>): rs.usize => {
+			return rs.iterCount(a02);
+		});
+		const each4: rs.Vec<rs.usize> = rs.iterToVec(_143, undefined, 4, true);
+		const _154: rs.Slice<rs.u16> = rs.sliceFrom(units.items);
+		const _153: rs.Iter<rs.u16> = rs.iterSlice(rs.sliceItems(_154));
+		const _152: rs.Iter<rs.u16> = _153;
+		const _151: rs.Iter<rs.Result<rs.char, rs.DecodeUtf16Error>> = rs.charDecodeUtf16(_152);
+		const _150: rs.Iter<rs.char> = rs.iterMap(_151, (a03: rs.Result<rs.char, rs.DecodeUtf16Error>): rs.char => {
 			return rs.resultUnwrap(a03, rs.fmtDecodeUtf16ErrorDebug);
-		})), s);
-		const args14 = [(f: rs.Formatter) => rs.fmtList(units.items, f, rs.u16Debug), (f: rs.Formatter) => rs.fmtList(each4.items, f, rs.usizeDebug), (f: rs.Formatter) => rs.fmtBool(_164, f)];
-		put(out, rs.fmtFormat([args14[0], "|", args14[1], "|", args14[2]]).v);
+		});
+		const back: rs.String = rs.stringFromChars(_150);
+		const _164: boolean = rs.eqStr(back, s);
+		const _170: rs.Fmt = (f: rs.Formatter) => rs.fmtList(units.items, f, rs.u16Debug);
+		const _171: rs.Fmt = (f: rs.Formatter) => rs.fmtList(each4.items, f, rs.usizeDebug);
+		const args14 = [_170, _171, (f: rs.Formatter) => rs.fmtBool(_164, f)];
+		const _160: rs.String = rs.fmtFormat([args14[0], "|", args14[1], "|", args14[2]]);
+		const _159: rs.String = _160;
+		const _157: string = _159.v;
+		put(out, _157);
 	}
 }
 
@@ -1966,12 +2879,22 @@ export function unicode(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 export function putUtf16(out: rs.ByteVec, r: rs.Result<rs.String, rs.FromUtf16Error>): void {
 	if (r.ok) {
 		const part = r.value;
-		put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtStr(part.v, f)]).v);
+		const args6 = [(f: rs.Formatter) => rs.fmtStr(part.v, f)];
+		const _8: rs.String = rs.fmtFormat([args6[0]]);
+		const _7: rs.String = _8;
+		const _5: string = _7.v;
+		put(out, _5);
 	} else {
 		const e: rs.FromUtf16Error = r.error;
-		const _24: rs.usize = rs.fmtToString((f: rs.Formatter) => rs.fmtFromUtf16ErrorDisplay(e, f)).len;
-		const args5 = [(f: rs.Formatter) => rs.fmtFromUtf16ErrorDisplay(e, f), (f: rs.Formatter) => rs.fmtFromUtf16ErrorDebug(e, f), (f: rs.Formatter) => rs.usizeDisplay(_24, f)];
-		put(out, rs.fmtFormat([args5[0], "|", rs.fmtSpec({ align: ">", width: 40 }, args5[0]), "|", rs.fmtSpec({ fill: "-", align: "<", width: 12 }, args5[0]), "|", args5[1], "|", rs.fmtSpec({ alternate: true }, args5[1]), "|", args5[2]]).v);
+		const _26: rs.String = rs.fmtToString((f: rs.Formatter) => rs.fmtFromUtf16ErrorDisplay(e, f));
+		const _24: rs.usize = _26.len;
+		const _30: rs.Fmt = (f: rs.Formatter) => rs.fmtFromUtf16ErrorDisplay(e, f);
+		const _31: rs.Fmt = (f: rs.Formatter) => rs.fmtFromUtf16ErrorDebug(e, f);
+		const args5 = [_30, _31, (f: rs.Formatter) => rs.usizeDisplay(_24, f)];
+		const _20: rs.String = rs.fmtFormat([args5[0], "|", rs.fmtSpec({ align: ">", width: 40 }, args5[0]), "|", rs.fmtSpec({ fill: "-", align: "<", width: 12 }, args5[0]), "|", args5[1], "|", rs.fmtSpec({ alternate: true }, args5[1]), "|", args5[2]]);
+		const _19: rs.String = _20;
+		const _17: string = _19.v;
+		put(out, _17);
 	}
 }
 
@@ -1984,63 +2907,103 @@ export function putUtf16(out: rs.ByteVec, r: rs.Result<rs.String, rs.FromUtf16Er
 export function utf16(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 	let units!: rs.Vec<rs.u16>;
 	if (rs.u8Rem(kind, 2) === 0) {
-		const s = rs.byteSliceView(data);
-		let front = 0;
-		let back = s.length;
-		const f = (_2: rs.u8): rs.u16 => {
-			const _59: rs.usize = rs.u8Rem(_2, 16) as rs.usize;
+		const _8: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
+		const _7: rs.Iter<rs.u16> = rs.iterMap(_8, (_2: rs.u8): rs.u16 => {
+			const _610: rs.u8 = rs.u8Rem(_2, 16);
+			const _59: rs.usize = _610 as rs.usize;
 			if (!(_59 < 16)) {
 				rs.panic("index out of bounds: the len is " + 16 + " but the index is " + _59);
 			}
 			return [0, 65, 233, 55295, 55296, 55297, 56319, 56320, 56321, 57343, 57344, 65279, 65533, 65535, 55357, 56832][_59];
-		};
-		const v: rs.Vec<rs.u16> = rs.vecWithCapacity(back - front, 2);
-		while (!(front >= back)) {
-			const y: rs.u16 = f(s[front++]);
-			v.items.push(y);
-		}
-		units = v;
+		});
+		units = rs.iterToVec(_7, undefined, 2, true);
 	} else {
-		units = rs.iterToVec(rs.iterMap(rs.byteSliceChunks(data, 2), (p: rs.ByteSlice): rs.u16 => {
+		const _10: rs.Iter<rs.ByteSlice> = rs.byteSliceChunks(data, 2);
+		const _9: rs.Iter<rs.u16> = rs.iterMap(_10, (p: rs.ByteSlice): rs.u16 => {
 			rs.idx(p, 0);
-			return (p.data[p.start] << 8) | option_unwrapOr$1fr498u(rs.byteSliceGet(p, 1), 0);
-		}), undefined, 2, true);
+			const _4: rs.u8 = p.data[p.start + 0];
+			const _104: rs.u8 | undefined = rs.byteSliceGet(p, 1);
+			const part = option_unwrapOr$1fr498u(_104, 0);
+			return (_4 << 8) | part;
+		});
+		units = rs.iterToVec(_9, undefined, 2, true);
 	}
-	putUtf16(out, rs.stringFromUtf16(rs.sliceFrom(units.items)));
-	const part3 = rs.stringFromUtf16Lossy(rs.sliceFrom(units.items));
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtStr(part3.v, f)]).v);
-	const part4 = rs.stringFromUtf16(rs.sliceFrom(units.items));
-	put(out, rs.fmtFormat([(f: rs.Formatter) => rs.fmtResult(part4, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f), rs.fmtFromUtf16ErrorDebug)]).v);
-	const le: rs.ByteVec = rs.iterToByteVec(rs.iterFlatMap(rs.iterSlice(units.items), (u: rs.u16): Uint8Array => {
-		return rs.u16ToBeBytes(u).reverse();
-	}, (value: Uint8Array) => rs.iterSlice(value), true, 2), undefined, true);
-	const be: rs.ByteVec = rs.iterToByteVec(rs.iterFlatMap(rs.iterSlice(units.items), (u2: rs.u16): Uint8Array => {
-		return rs.u16ToBeBytes(u2);
-	}, (value: Uint8Array) => rs.iterSlice(value), true, 2), undefined, true);
-	const _57: [rs.ByteSlice, rs.ByteSlice] = [rs.byteSliceRange(rs.byteVecSlice(le), 0), rs.byteSliceRange(rs.byteVecSlice(be), 0)];
-	const iter: rs.Iter<[rs.ByteSlice, rs.ByteSlice]> = rs.iterSlice([_57, [option_unwrapOr$0yvilko(rs.byteSliceGetRange(rs.byteVecSlice(le), 1), rs.byteSliceFrom(Uint8Array.of())), option_unwrapOr$0yvilko(rs.byteSliceGetRange(rs.byteVecSlice(be), 1), rs.byteSliceFrom(Uint8Array.of()))] as [rs.ByteSlice, rs.ByteSlice], [data, data] as [rs.ByteSlice, rs.ByteSlice]]);
+	const _14: rs.Vec<rs.u16> = units;
+	const _13: rs.Slice<rs.u16> = rs.sliceFrom(_14.items);
+	const _12: rs.Result<rs.String, rs.FromUtf16Error> = rs.stringFromUtf16(_13);
+	putUtf16(out, _12);
+	const _25: rs.Vec<rs.u16> = units;
+	const _24: rs.Slice<rs.u16> = rs.sliceFrom(_25.items);
+	const part2 = rs.stringFromUtf16Lossy(_24);
+	const args9 = [(f: rs.Formatter) => rs.fmtStr(part2.v, f)];
+	const _19: rs.String = rs.fmtFormat([args9[0]]);
+	const _18: rs.String = _19;
+	const _16: string = _18.v;
+	put(out, _16);
+	const _40: rs.Vec<rs.u16> = units;
+	const _39: rs.Slice<rs.u16> = rs.sliceFrom(_40.items);
+	const part3 = rs.stringFromUtf16(_39);
+	const args10 = [(f: rs.Formatter) => rs.fmtResult(part3, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f), rs.fmtFromUtf16ErrorDebug)];
+	const _34: rs.String = rs.fmtFormat([args10[0]]);
+	const _33: rs.String = _34;
+	const _31: string = _33.v;
+	put(out, _31);
+	const _49: rs.Vec<rs.u16> = units;
+	const _48: rs.Slice<rs.u16> = rs.sliceFrom(_49.items);
+	const _47: rs.Iter<rs.u16> = rs.iterSlice(rs.sliceItems(_48));
+	const _46: rs.Iter<rs.u8> = rs.iterFlatMap(_47, (u: rs.u16): Uint8Array => {
+		const _32: rs.u16 = u;
+		return rs.u16ToBeBytes(_32).reverse();
+	}, (value: Uint8Array) => rs.iterSlice(value), true, 2);
+	const le: rs.ByteVec = rs.iterToByteVec(_46, undefined, true);
+	const _54: rs.Vec<rs.u16> = units;
+	const _53: rs.Slice<rs.u16> = rs.sliceFrom(_54.items);
+	const _52: rs.Iter<rs.u16> = rs.iterSlice(rs.sliceItems(_53));
+	const _51: rs.Iter<rs.u8> = rs.iterFlatMap(_52, (u2: rs.u16): Uint8Array => {
+		const _36: rs.u16 = u2;
+		return rs.u16ToBeBytes(_36);
+	}, (value: Uint8Array) => rs.iterSlice(value), true, 2);
+	const be: rs.ByteVec = rs.iterToByteVec(_51, undefined, true);
+	const slice = rs.byteVecSlice(le);
+	const _58: rs.ByteSlice = rs.byteSliceRange(slice, 0);
+	const slice2 = rs.byteVecSlice(be);
+	const _57: [rs.ByteSlice, rs.ByteSlice] = [_58, rs.byteSliceRange(slice2, 0)];
+	const _65: rs.ByteSlice = rs.byteVecSlice(le);
+	const _64: rs.ByteSlice | undefined = rs.byteSliceGetRange(_65, 1);
+	const _63: rs.ByteSlice = option_unwrapOr$0yvilko(_64, rs.byteSliceFrom(Uint8Array.of()));
+	const _72: rs.ByteSlice = rs.byteVecSlice(be);
+	const _71: rs.ByteSlice | undefined = rs.byteSliceGetRange(_72, 1);
+	const _56: [rs.ByteSlice, rs.ByteSlice][] = [_57, [_63, option_unwrapOr$0yvilko(_71, rs.byteSliceFrom(Uint8Array.of()))] as [rs.ByteSlice, rs.ByteSlice], [data, data] as [rs.ByteSlice, rs.ByteSlice]];
+	const iter: rs.Iter<[rs.ByteSlice, rs.ByteSlice]> = rs.iterSlice(_56);
 	while (true) {
 		const _79: [rs.ByteSlice, rs.ByteSlice] | rs.Done = iter.next();
 		if (_79 === rs.DONE) {
 			break;
 		}
-		putUtf16(out, rs.stringFromUtf16le(_79[0]));
-		putUtf16(out, rs.stringFromUtf16be(_79[1]));
+		const _85: rs.Result<rs.String, rs.FromUtf16Error> = rs.stringFromUtf16le(_79[0]);
+		putUtf16(out, _85);
+		const _87: rs.Result<rs.String, rs.FromUtf16Error> = rs.stringFromUtf16be(_79[1]);
+		putUtf16(out, _87);
 		const _96: rs.String = rs.stringFromUtf16leLossy(_79[0]);
 		const _98: rs.String = rs.stringFromUtf16beLossy(_79[1]);
-		const args11 = [(f: rs.Formatter) => rs.fmtStr(_96.v, f), (f: rs.Formatter) => rs.fmtStr(_98.v, f)];
-		put(out, rs.fmtFormat([args11[0], "|", args11[1]]).v);
+		const _100: rs.Fmt = (f: rs.Formatter) => rs.fmtStr(_96.v, f);
+		const args11 = [_100, (f: rs.Formatter) => rs.fmtStr(_98.v, f)];
+		const _92: rs.String = rs.fmtFormat([args11[0], "|", args11[1]]);
+		const _91: rs.String = _92;
+		const _89: string = _91.v;
+		put(out, _89);
 	}
-	const lossy: Array<(a0: rs.ByteSlice) => rs.String> = [(a03: rs.ByteSlice): rs.String => {
-		return rs.stringFromUtf16leLossy(a03);
-	}, (a04: rs.ByteSlice): rs.String => {
-		return rs.stringFromUtf16beLossy(a04);
-	}];
-	const iter2: rs.Iter<[(a0: rs.ByteSlice) => rs.Result<rs.String, rs.FromUtf16Error>, (a0: rs.ByteSlice) => rs.String]> = rs.iterZip(rs.iterSlice([(a0: rs.ByteSlice): rs.Result<rs.String, rs.FromUtf16Error> => {
+	const _112: rs.Iter<(a0: rs.ByteSlice) => rs.Result<rs.String, rs.FromUtf16Error>> = rs.iterSlice([(a0: rs.ByteSlice): rs.Result<rs.String, rs.FromUtf16Error> => {
 		return rs.stringFromUtf16le(a0);
 	}, (a02: rs.ByteSlice): rs.Result<rs.String, rs.FromUtf16Error> => {
 		return rs.stringFromUtf16be(a02);
-	}]), rs.iterSlice(lossy), "index");
+	}]);
+	const _111: rs.Iter<[(a0: rs.ByteSlice) => rs.Result<rs.String, rs.FromUtf16Error>, (a0: rs.ByteSlice) => rs.String]> = rs.iterZip(_112, rs.iterSlice([(a03: rs.ByteSlice): rs.String => {
+		return rs.stringFromUtf16leLossy(a03);
+	}, (a04: rs.ByteSlice): rs.String => {
+		return rs.stringFromUtf16beLossy(a04);
+	}]), "index");
+	const iter2: rs.Iter<[(a0: rs.ByteSlice) => rs.Result<rs.String, rs.FromUtf16Error>, (a0: rs.ByteSlice) => rs.String]> = _111;
 	while (true) {
 		const _114: [(a0: rs.ByteSlice) => rs.Result<rs.String, rs.FromUtf16Error>, (a0: rs.ByteSlice) => rs.String] | rs.Done = iter2.next();
 		if (_114 === rs.DONE) {
@@ -2048,102 +3011,41 @@ export function utf16(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		}
 		const decode2: (a0: rs.ByteSlice) => rs.Result<rs.String, rs.FromUtf16Error> = _114[0];
 		const lossy2: (a0: rs.ByteSlice) => rs.String = _114[1];
-		putUtf16(out, decode2(data));
-		put(out, lossy2(data).v);
+		const _120: rs.Result<rs.String, rs.FromUtf16Error> = decode2(data);
+		putUtf16(out, _120);
+		const _124: rs.String = lossy2(data);
+		const _122: string = _124.v;
+		put(out, _122);
 	}
-	const parts: rs.Vec<rs.Slice<rs.u16>> = rs.iterToVec(rs.sliceSplit(rs.sliceFrom(units.items), (_22: rs.u16): boolean => {
+	const _128: rs.Vec<rs.u16> = units;
+	const _127: rs.Slice<rs.u16> = rs.sliceFrom(_128.items);
+	const _126: rs.Iter<rs.Slice<rs.u16>> = rs.sliceSplit(_127, (_22: rs.u16): boolean => {
 		return _22 === 0;
-	}), "next", 8);
-	const s2 = parts.items;
-	let front2 = 0;
-	let back2 = s2.length;
-	const v2: rs.Vec<rs.String> = rs.vecWithCapacity(back2 - front2, 12);
-	while (!(front2 >= back2)) {
-		const y2: rs.String = rs.stringFromUtf16Lossy(s2[front2++]);
-		v2.items.push(y2);
-	}
-	const s3 = parts.items;
-	let front3 = 0;
-	let back3 = s3.length;
-	const v3: rs.Vec<boolean> = rs.vecWithCapacity(back3 - front3, 1);
-	while (!(front3 >= back3)) {
-		const y3: rs.Result<rs.String, rs.FromUtf16Error> = rs.stringFromUtf16(s3[front3++]);
-		v3.items.push(y3.ok);
-	}
-	const each: rs.Vec<rs.String> = v2;
-	const ok: rs.Vec<boolean> = v3;
-	const args12 = [(f: rs.Formatter) => rs.fmtList(each.items, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f)), (f: rs.Formatter) => rs.fmtList(ok.items, f, rs.fmtBool)];
-	put(out, rs.fmtFormat([args12[0], "|", args12[1]]).v);
-}
-
-/**
- * A `str`'s UTF-8 read through `as_ptr`, of the text and of a substring from the char
- * boundary the kind picks, whose bytes start past the text's: copied by
- * `ptr::copy_nonoverlapping` and `ptr::copy`, viewed by `slice::from_raw_parts`, read a
- * byte at a time between pointers `offset_from` measures, and pushed into a buffer of
- * `MaybeUninit` bytes as arrayvec's `ArrayString::try_push_str` pushes.
- */
-export function pointers(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
-	const s: rs.String = text(data);
-	const starts: rs.Vec<rs.usize> = rs.iterToVec(rs.iterChain(rs.iterMap(rs.strCharIndices(s.v), (_2: [rs.usize, rs.char]): rs.usize => {
-		return _2[0];
-	}), rs.iterSlice([s.len])), "next", 4);
-	const sub: string = rs.strSlice(s.v, starts.items[rs.idx(starts.items, rs.usizeRem(rs.u8Div(kind, 4) as rs.usize, starts.items.length))]);
-	const _27: rs.u8 = rs.u8Rem(kind, 4);
-	if (_27 === 0) {
-		const whole: rs.ByteVec = rs.byteVecWithCapacity(s.len);
-		rs.ptrCopy(rs.strAsPtr(s.v), rs.byteVecAsPtr(whole), s.len);
-		rs.byteVecSetLen(whole, s.len);
-		rs.byteVecExtendFromSlice(out, rs.byteVecSlice(whole));
-		const framed: rs.ByteVec = rs.byteVecOf(170, rs.usizeAdd(rs.stringLen(sub), 2));
-		rs.ptrCopy(rs.strAsPtr(sub), rs.ptrAdd(rs.byteVecAsPtr(framed), 1), rs.stringLen(sub));
-		rs.byteVecExtendFromSlice(out, rs.byteVecSlice(framed));
-	} else if (_27 === 1) {
-		const p: rs.Place<rs.u8> = rs.strAsPtr(sub);
-		const iter: rs.RangeInclusive<rs.usize> = new rs.RangeInclusive(0, rs.stringLen(sub), rs.usizeStep);
-		while (true) {
-			const _65: rs.usize | rs.Done = iter.next();
-			if (_65 === rs.DONE) {
-				break;
-			}
-			const i: rs.usize = _65;
-			const tail: rs.ByteSlice = rs.ptrByteSlice(rs.ptrAdd(p, i), rs.usizeSub(rs.stringLen(sub), i), true);
-			rs.byteVecPush(out, tail.length & 0xff);
-			rs.byteVecExtendFromSlice(out, option_unwrapOr$0yvilko(rs.byteSliceGetRange(tail, 0, 2), tail));
-		}
-		put(out, rs.strFromUtf8Unchecked(rs.ptrByteSlice(p, rs.stringLen(sub), true)));
-	} else if (_27 === 2) {
-		const p2: rs.Place<rs.u8> = rs.strAsPtr(s.v);
-		const end: rs.Place<rs.u8> = rs.ptrAdd(p2, s.len);
-		let q: rs.Place<rs.u8> = p2;
-		while (rs.ptrOffsetFrom(end, q) > 0) {
-			rs.byteVecPush(out, q.v);
-			q = rs.ptrAdd(q, 1);
-		}
-		rs.byteVecPush(out, rs.ptrOffsetFrom(q, p2) & 0xff);
-		const pointer = end;
-		let back: rs.Place<rs.u8> = rs.optionUnwrap(pointer === rs.NULL ? undefined : pointer);
-		while (rs.ptrOffsetFrom(back, p2) > 0) {
-			back = rs.ptrAdd(back, -1);
-			rs.byteVecPush(out, back.v);
-		}
-	} else {
-		const fixed: Fixed.Fixed = Fixed.new();
-		const iter2: rs.Iter<string> = rs.iterChain(rs.strSplit(s.v, "/"), rs.iterSlice([sub]));
-		while (true) {
-			const _126: string | rs.Done = iter2.next();
-			if (_126 === rs.DONE) {
-				break;
-			}
-			const _130: rs.Result<undefined, string> = Fixed.tryPushStr(fixed, _126);
-			if (_130.ok) {
-				rs.byteVecPush(out, fixed.len & 0xff);
-			} else {
-				put(out, _130.error);
-			}
-		}
-		put(out, Fixed.asStr(fixed));
-	}
+	});
+	const parts: rs.Vec<rs.Slice<rs.u16>> = rs.iterToVec(_126, "next", 8);
+	const _133: rs.Slice<rs.Slice<rs.u16>> = rs.sliceFrom(parts.items);
+	const _132: rs.Iter<rs.Slice<rs.u16>> = rs.iterSlice(rs.sliceItems(_133));
+	const _131: rs.Iter<rs.Slice<rs.u16>> = _132;
+	const _130: rs.Iter<rs.String> = rs.iterMap(_131, (a05: rs.Slice<rs.u16>): rs.String => {
+		return rs.stringFromUtf16Lossy(a05);
+	});
+	const each: rs.Vec<rs.String> = rs.iterToVec(_130, undefined, 12, true);
+	const _140: rs.Slice<rs.Slice<rs.u16>> = rs.sliceFrom(parts.items);
+	const _139: rs.Iter<rs.Slice<rs.u16>> = rs.iterSlice(rs.sliceItems(_140));
+	const _138: rs.Iter<rs.Slice<rs.u16>> = _139;
+	const _137: rs.Iter<rs.Result<rs.String, rs.FromUtf16Error>> = rs.iterMap(_138, (a06: rs.Slice<rs.u16>): rs.Result<rs.String, rs.FromUtf16Error> => {
+		return rs.stringFromUtf16(a06);
+	});
+	const _136: rs.Iter<boolean> = rs.iterMap(_137, (r: rs.Result<rs.String, rs.FromUtf16Error>): boolean => {
+		return r.ok;
+	});
+	const ok: rs.Vec<boolean> = rs.iterToVec(_136, undefined, 1, true);
+	const _152: rs.Fmt = (f: rs.Formatter) => rs.fmtList(each.items, f, (value: rs.String, f: rs.Formatter) => rs.fmtStr(value.v, f));
+	const args12 = [_152, (f: rs.Formatter) => rs.fmtList(ok.items, f, rs.fmtBool)];
+	const _146: rs.String = rs.fmtFormat([args12[0], "|", args12[1]]);
+	const _145: rs.String = _146;
+	const _143: string = _145.v;
+	put(out, _143);
 }
 
 //# sourceMappingURL=strs.ts.map

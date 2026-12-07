@@ -20,12 +20,17 @@ export class Producer {
 }
 
 function new_(): Producer {
-	return new Producer(new rs.Arc(new rs.Mutex(new State.State(new rs.Vec(), false, 1, WaiterList.new()))));
+	const _2: rs.Vec<rs.u64> = new rs.Vec();
+	const state: State.State = new State.State(_2, false, 1, WaiterList.new());
+	const _5: rs.Mutex<State.State> = new rs.Mutex(state);
+	return new Producer(new rs.Arc(_5));
 }
 
 /** Queue `value` and wake every consumer, after releasing the lock. */
 export function send(self: Producer, value: rs.u64): void {
-	const state: rs.Mutex<State.State> = rs.mutexLock(self.state.value);
+	const _6: rs.Mutex<State.State> = self.state.value;
+	const _5: rs.Result<rs.Mutex<State.State>, rs.Mutex<State.State>> = rs.Ok(rs.mutexLock(_6));
+	const state: rs.Mutex<State.State> = rs.resultUnwrap(_5, rs.fmtPoisonErrorDebug);
 	state.value.queue.items.push(value);
 	const waiters: WaiterList.WaiterList = WaiterList.take(state.value.waiters);
 	rs.mutexUnlock(state);
@@ -38,15 +43,21 @@ export function consume(self: Producer): Consumer.Consumer {
 }
 
 export function clone$Clone(self: Producer): Producer {
-	const _4: rs.Mutex<State.State> = rs.mutexLock(self.state.value);
-	_4.value.producers = rs.usizeAdd(_4.value.producers, 1);
+	const _6: rs.Mutex<State.State> = self.state.value;
+	const _5: rs.Result<rs.Mutex<State.State>, rs.Mutex<State.State>> = rs.Ok(rs.mutexLock(_6));
+	const _4: rs.Mutex<State.State> = rs.resultUnwrap(_5, rs.fmtPoisonErrorDebug);
+	const _8: rs.usize = rs.usizeAdd(_4.value.producers, 1);
+	_4.value.producers = _8;
 	rs.mutexUnlock(_4);
 	return new Producer(rs.arcClone(self.state));
 }
 
 export function drop$ops_Drop(self: Producer): void {
-	const state: rs.Mutex<State.State> = rs.mutexLock(self.state.value);
-	state.value.producers = rs.usizeSub(state.value.producers, 1);
+	const _5: rs.Mutex<State.State> = self.state.value;
+	const _4: rs.Result<rs.Mutex<State.State>, rs.Mutex<State.State>> = rs.Ok(rs.mutexLock(_5));
+	const state: rs.Mutex<State.State> = rs.resultUnwrap(_4, rs.fmtPoisonErrorDebug);
+	const _9: rs.usize = rs.usizeSub(state.value.producers, 1);
+	state.value.producers = _9;
 	if (!(state.value.producers > 0)) {
 		state.value.closed = true;
 		const waiters: WaiterList.WaiterList = WaiterList.take(state.value.waiters);

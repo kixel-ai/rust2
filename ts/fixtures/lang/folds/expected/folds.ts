@@ -2,8 +2,8 @@
 
 import * as rs from "./rs.ts";
 import { thenSome$179x8nl, thenSome$0quywni } from "./core/bool.ts";
-import { unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$122xb11 as option_map$122xb11, map$0qp7by0 as option_map$0qp7by0 } from "./core/option.ts";
-import { map$1eib7de as result_map$1eib7de, map$0vle1ww as result_map$0vle1ww } from "./core/result.ts";
+import { unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$173nwiu as option_map$173nwiu, map$0vqvxtf as option_map$0vqvxtf } from "./core/option.ts";
+import { map$12a4eri as result_map$12a4eri, map$10sfsho as result_map$10sfsho } from "./core/result.ts";
 import { put } from "./harness.ts";
 
 /** `r`'s state after `v`, what read it returned. */
@@ -11,8 +11,15 @@ export function state$i64_Option_i64(out: rs.ByteVec, v: rs.i64 | undefined, r: 
 	const _12: rs.i64 = rs.rangeInclusiveStart(r);
 	const _14: rs.i64 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtOption(v, f, rs.i64Debug), (f: rs.Formatter) => rs.i64Debug(_12, f), (f: rs.Formatter) => rs.i64Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(v, f, rs.i64Debug);
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -20,8 +27,15 @@ export function state$i64_Option_tuple2_i64_usize(out: rs.ByteVec, v: [rs.i64, r
 	const _12: rs.i64 = rs.rangeInclusiveStart(r);
 	const _14: rs.i64 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtOption(v, f, (value: [rs.i64, rs.usize], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.i64Debug(value[0], f), (f: rs.Formatter) => rs.usizeDebug(value[1], f)], f)), (f: rs.Formatter) => rs.i64Debug(_12, f), (f: rs.Formatter) => rs.i64Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(v, f, (value: [rs.i64, rs.usize], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.i64Debug(value[0], f), (f: rs.Formatter) => rs.usizeDebug(value[1], f)], f));
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -29,8 +43,15 @@ export function state$i64_Option_tuple2_usize_i64(out: rs.ByteVec, v: [rs.usize,
 	const _12: rs.i64 = rs.rangeInclusiveStart(r);
 	const _14: rs.i64 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtOption(v, f, (value: [rs.usize, rs.i64], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.i64Debug(value[1], f)], f)), (f: rs.Formatter) => rs.i64Debug(_12, f), (f: rs.Formatter) => rs.i64Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(v, f, (value: [rs.usize, rs.i64], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.i64Debug(value[1], f)], f));
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -38,8 +59,15 @@ export function state$i64_Option_usize(out: rs.ByteVec, v: rs.usize | undefined,
 	const _12: rs.i64 = rs.rangeInclusiveStart(r);
 	const _14: rs.i64 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtOption(v, f, rs.usizeDebug), (f: rs.Formatter) => rs.i64Debug(_12, f), (f: rs.Formatter) => rs.i64Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(v, f, rs.usizeDebug);
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -47,8 +75,15 @@ export function state$i64_Result_usize_unit(out: rs.ByteVec, v: rs.Result<rs.usi
 	const _12: rs.i64 = rs.rangeInclusiveStart(r);
 	const _14: rs.i64 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtResult(v, f, rs.usizeDebug, rs.fmtUnit), (f: rs.Formatter) => rs.i64Debug(_12, f), (f: rs.Formatter) => rs.i64Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtResult(v, f, rs.usizeDebug, rs.fmtUnit);
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -56,8 +91,15 @@ export function state$i64_bool(out: rs.ByteVec, v: boolean, r: rs.RangeInclusive
 	const _12: rs.i64 = rs.rangeInclusiveStart(r);
 	const _14: rs.i64 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtBool(v, f), (f: rs.Formatter) => rs.i64Debug(_12, f), (f: rs.Formatter) => rs.i64Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(v, f);
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -65,8 +107,15 @@ export function state$i64_tuple2_Option_i64_Option_i64(out: rs.ByteVec, v: [rs.i
 	const _12: rs.i64 = rs.rangeInclusiveStart(r);
 	const _14: rs.i64 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(v[0], f, rs.i64Debug), (f: rs.Formatter) => rs.fmtOption(v[1], f, rs.i64Debug)], f), (f: rs.Formatter) => rs.i64Debug(_12, f), (f: rs.Formatter) => rs.i64Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(v[0], f, rs.i64Debug), (f: rs.Formatter) => rs.fmtOption(v[1], f, rs.i64Debug)], f);
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -74,8 +123,15 @@ export function state$i64_tuple2_Option_i64_Option_usize(out: rs.ByteVec, v: [rs
 	const _12: rs.i64 = rs.rangeInclusiveStart(r);
 	const _14: rs.i64 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(v[0], f, rs.i64Debug), (f: rs.Formatter) => rs.fmtOption(v[1], f, rs.usizeDebug)], f), (f: rs.Formatter) => rs.i64Debug(_12, f), (f: rs.Formatter) => rs.i64Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(v[0], f, rs.i64Debug), (f: rs.Formatter) => rs.fmtOption(v[1], f, rs.usizeDebug)], f);
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -83,8 +139,15 @@ export function state$i64_tuple2_Option_i64_usize(out: rs.ByteVec, v: [rs.i64 | 
 	const _12: rs.i64 = rs.rangeInclusiveStart(r);
 	const _14: rs.i64 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(v[0], f, rs.i64Debug), (f: rs.Formatter) => rs.usizeDebug(v[1], f)], f), (f: rs.Formatter) => rs.i64Debug(_12, f), (f: rs.Formatter) => rs.i64Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(v[0], f, rs.i64Debug), (f: rs.Formatter) => rs.usizeDebug(v[1], f)], f);
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -92,8 +155,15 @@ export function state$i64_unit(out: rs.ByteVec, _: undefined, r: rs.RangeInclusi
 	const _12: rs.i64 = rs.rangeInclusiveStart(r);
 	const _14: rs.i64 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtUnit(undefined, f), (f: rs.Formatter) => rs.i64Debug(_12, f), (f: rs.Formatter) => rs.i64Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtUnit(undefined, f);
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -101,8 +171,15 @@ export function state$i64_usize(out: rs.ByteVec, v: rs.usize, r: rs.RangeInclusi
 	const _12: rs.i64 = rs.rangeInclusiveStart(r);
 	const _14: rs.i64 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.usizeDebug(v, f), (f: rs.Formatter) => rs.i64Debug(_12, f), (f: rs.Formatter) => rs.i64Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.usizeDebug(v, f);
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.i64Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.i64Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -110,8 +187,15 @@ export function state$u8_Option_tuple2_u8_usize(out: rs.ByteVec, v: [rs.u8, rs.u
 	const _12: rs.u8 = rs.rangeInclusiveStart(r);
 	const _14: rs.u8 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtOption(v, f, (value: [rs.u8, rs.usize], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(value[0], f), (f: rs.Formatter) => rs.usizeDebug(value[1], f)], f)), (f: rs.Formatter) => rs.u8Debug(_12, f), (f: rs.Formatter) => rs.u8Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(v, f, (value: [rs.u8, rs.usize], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u8Debug(value[0], f), (f: rs.Formatter) => rs.usizeDebug(value[1], f)], f));
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -119,8 +203,15 @@ export function state$u8_Option_tuple2_usize_u8(out: rs.ByteVec, v: [rs.usize, r
 	const _12: rs.u8 = rs.rangeInclusiveStart(r);
 	const _14: rs.u8 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtOption(v, f, (value: [rs.usize, rs.u8], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.u8Debug(value[1], f)], f)), (f: rs.Formatter) => rs.u8Debug(_12, f), (f: rs.Formatter) => rs.u8Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(v, f, (value: [rs.usize, rs.u8], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.usizeDebug(value[0], f), (f: rs.Formatter) => rs.u8Debug(value[1], f)], f));
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -128,8 +219,15 @@ export function state$u8_Option_u8(out: rs.ByteVec, v: rs.u8 | undefined, r: rs.
 	const _12: rs.u8 = rs.rangeInclusiveStart(r);
 	const _14: rs.u8 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtOption(v, f, rs.u8Debug), (f: rs.Formatter) => rs.u8Debug(_12, f), (f: rs.Formatter) => rs.u8Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(v, f, rs.u8Debug);
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -137,8 +235,15 @@ export function state$u8_Option_usize(out: rs.ByteVec, v: rs.usize | undefined, 
 	const _12: rs.u8 = rs.rangeInclusiveStart(r);
 	const _14: rs.u8 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtOption(v, f, rs.usizeDebug), (f: rs.Formatter) => rs.u8Debug(_12, f), (f: rs.Formatter) => rs.u8Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(v, f, rs.usizeDebug);
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -146,8 +251,15 @@ export function state$u8_Result_usize_unit(out: rs.ByteVec, v: rs.Result<rs.usiz
 	const _12: rs.u8 = rs.rangeInclusiveStart(r);
 	const _14: rs.u8 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtResult(v, f, rs.usizeDebug, rs.fmtUnit), (f: rs.Formatter) => rs.u8Debug(_12, f), (f: rs.Formatter) => rs.u8Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtResult(v, f, rs.usizeDebug, rs.fmtUnit);
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -155,8 +267,15 @@ export function state$u8_bool(out: rs.ByteVec, v: boolean, r: rs.RangeInclusive<
 	const _12: rs.u8 = rs.rangeInclusiveStart(r);
 	const _14: rs.u8 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtBool(v, f), (f: rs.Formatter) => rs.u8Debug(_12, f), (f: rs.Formatter) => rs.u8Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(v, f);
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -164,8 +283,15 @@ export function state$u8_tuple2_Option_u8_Option_u8(out: rs.ByteVec, v: [rs.u8 |
 	const _12: rs.u8 = rs.rangeInclusiveStart(r);
 	const _14: rs.u8 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(v[0], f, rs.u8Debug), (f: rs.Formatter) => rs.fmtOption(v[1], f, rs.u8Debug)], f), (f: rs.Formatter) => rs.u8Debug(_12, f), (f: rs.Formatter) => rs.u8Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(v[0], f, rs.u8Debug), (f: rs.Formatter) => rs.fmtOption(v[1], f, rs.u8Debug)], f);
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -173,8 +299,15 @@ export function state$u8_tuple2_Option_u8_Option_usize(out: rs.ByteVec, v: [rs.u
 	const _12: rs.u8 = rs.rangeInclusiveStart(r);
 	const _14: rs.u8 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(v[0], f, rs.u8Debug), (f: rs.Formatter) => rs.fmtOption(v[1], f, rs.usizeDebug)], f), (f: rs.Formatter) => rs.u8Debug(_12, f), (f: rs.Formatter) => rs.u8Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(v[0], f, rs.u8Debug), (f: rs.Formatter) => rs.fmtOption(v[1], f, rs.usizeDebug)], f);
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -182,8 +315,15 @@ export function state$u8_tuple2_Option_u8_usize(out: rs.ByteVec, v: [rs.u8 | und
 	const _12: rs.u8 = rs.rangeInclusiveStart(r);
 	const _14: rs.u8 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(v[0], f, rs.u8Debug), (f: rs.Formatter) => rs.usizeDebug(v[1], f)], f), (f: rs.Formatter) => rs.u8Debug(_12, f), (f: rs.Formatter) => rs.u8Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.fmtOption(v[0], f, rs.u8Debug), (f: rs.Formatter) => rs.usizeDebug(v[1], f)], f);
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -191,8 +331,15 @@ export function state$u8_unit(out: rs.ByteVec, _: undefined, r: rs.RangeInclusiv
 	const _12: rs.u8 = rs.rangeInclusiveStart(r);
 	const _14: rs.u8 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.fmtUnit(undefined, f), (f: rs.Formatter) => rs.u8Debug(_12, f), (f: rs.Formatter) => rs.u8Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.fmtUnit(undefined, f);
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /** `r`'s state after `v`, what read it returned. */
@@ -200,8 +347,15 @@ export function state$u8_usize(out: rs.ByteVec, v: rs.usize, r: rs.RangeInclusiv
 	const _12: rs.u8 = rs.rangeInclusiveStart(r);
 	const _14: rs.u8 = rs.rangeInclusiveEnd(r);
 	const _16: boolean = rs.rangeInclusiveIsEmpty(r);
-	const args3 = [(f: rs.Formatter) => rs.usizeDebug(v, f), (f: rs.Formatter) => rs.u8Debug(_12, f), (f: rs.Formatter) => rs.u8Debug(_14, f), (f: rs.Formatter) => rs.fmtBool(_16, f), (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
-	put(out, rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]).v);
+	const _20: rs.Fmt = (f: rs.Formatter) => rs.usizeDebug(v, f);
+	const _21: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_12, f);
+	const _22: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(_14, f);
+	const _23: rs.Fmt = (f: rs.Formatter) => rs.fmtBool(_16, f);
+	const args3 = [_20, _21, _22, _23, (f: rs.Formatter) => rs.fmtRangeInclusive(r, f, rs.u8Debug)];
+	const _8: rs.String = rs.fmtFormat([args3[0], " ", args3[1], " ", args3[2], " ", args3[3], " ", args3[4]]);
+	const _7: rs.String = _8;
+	const _5: string = _7.v;
+	put(out, _5);
 }
 
 /**
@@ -209,15 +363,26 @@ export function state$u8_usize(out: rs.ByteVec, v: rs.usize, r: rs.RangeInclusiv
  * its limits.
  */
 export function folds(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
+	const iter2: rs.Place<rs.RangeInclusive<rs.u8>> = { v: undefined as never };
+	const iter3: rs.Place<rs.RangeInclusive<rs.u8>> = { v: undefined as never };
+	const iter4: rs.Place<rs.Peekable<rs.u8>> = { v: undefined as never };
+	const iter6: rs.Place<rs.RangeInclusive<rs.i64>> = { v: undefined as never };
+	const iter7: rs.Place<rs.RangeInclusive<rs.i64>> = { v: undefined as never };
+	const iter8: rs.Place<rs.Peekable<rs.i64>> = { v: undefined as never };
 	const at: (a0: rs.usize) => rs.u8 = (i: rs.usize): rs.u8 => {
-		return option_unwrapOr$1fr498u(rs.byteSliceGet(data, i), 0);
+		const _4: rs.u8 | undefined = rs.byteSliceGet(data, i);
+		const _3: rs.u8 | undefined = _4;
+		return option_unwrapOr$1fr498u(_3, 0);
 	};
-	const _8: [rs.u8, rs.u8, rs.usize] = [at(0), at(1), rs.usizeRem(at(2) as rs.usize, 6)];
-	const a: rs.u8 = _8[0];
-	const b: rs.u8 = _8[1];
+	const _9: rs.u8 = at(0);
+	const _12: rs.u8 = at(1);
+	const _8: [rs.u8, rs.u8, rs.usize] = [_9, _12, rs.usizeRem(at(2) as rs.usize, 6)];
+	const a: rs.u8 = _9;
+	const b: rs.u8 = _12;
 	const n: rs.usize = _8[2];
 	if (rs.u8Rem(kind, 2) === 0) {
-		const iter: rs.Iter<[rs.u8, rs.u8]> = rs.iterSlice([[a, b] as [rs.u8, rs.u8], [a, a] as [rs.u8, rs.u8], [b, a] as [rs.u8, rs.u8], [rs.u8Sub(255, rs.u8Rem(a, 4)), 255] as [rs.u8, rs.u8], [255, 255] as [rs.u8, rs.u8], [0, rs.u8Rem(a, 4)] as [rs.u8, rs.u8]]);
+		const _24: [rs.u8, rs.u8][] = [[a, b] as [rs.u8, rs.u8], [a, a] as [rs.u8, rs.u8], [b, a] as [rs.u8, rs.u8], [rs.u8Sub(255, rs.u8Rem(a, 4)), 255] as [rs.u8, rs.u8], [255, 255] as [rs.u8, rs.u8], [0, rs.u8Rem(a, 4)] as [rs.u8, rs.u8]];
+		const iter: rs.Iter<[rs.u8, rs.u8]> = rs.iterSlice(_24);
 		while (true) {
 			const _38: [rs.u8, rs.u8] | rs.Done = iter.next();
 			if (_38 === rs.DONE) {
@@ -228,25 +393,37 @@ export function folds(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			const lo2: rs.u8 = lo;
 			const hi2: rs.u8 = hi;
 			const n2: rs.usize = n;
-			const k: rs.u8 | undefined = rs.iterNth(new rs.RangeInclusive(lo2, hi2, rs.u8Step), n2);
+			const _49: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
+			const k: rs.u8 | undefined = rs.iterNth(_49, n2);
 			const isK: (a0: rs.u8) => boolean = (x41: rs.u8): boolean => {
-				return x41 === k;
+				const _415: rs.u8 | undefined = x41;
+				return _415 === k;
 			};
 			const below: (a0: rs.u8) => boolean = (x42: rs.u8): boolean => {
 				if (k === undefined) {
 					return true;
 				}
-				return x42 < k;
+				const k5: rs.u8 = k;
+				const _57: rs.u8 = x42;
+				return _57 < k5;
 			};
 			const r: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			const iter2: rs.RangeInclusive<rs.u8> = r;
-			while (iter2.next() !== rs.DONE) {
+			const _56: rs.RangeInclusive<rs.u8> = r;
+			const _55: rs.RangeInclusive<rs.u8> = _56;
+			iter2.v = _55;
+			while (true) {
+				const _59: rs.u8 | rs.Done = iter2.v.next();
+				if (_59 === rs.DONE) {
+					break;
+				}
 			}
 			state$u8_unit(out, undefined, r);
 			const r2: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			const iter3: rs.RangeInclusive<rs.u8> = r2;
+			const _66: rs.RangeInclusive<rs.u8> = r2;
+			const _65: rs.RangeInclusive<rs.u8> = _66;
+			iter3.v = _65;
 			while (true) {
-				const _69: rs.u8 | rs.Done = iter3.next();
+				const _69: rs.u8 | rs.Done = iter3.v.next();
 				if (_69 === rs.DONE) {
 					break;
 				}
@@ -256,201 +433,398 @@ export function folds(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			}
 			state$u8_unit(out, undefined, r2);
 			const r3: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterRfind(r3, isK), r3);
+			const v: rs.u8 | undefined = rs.iterRfind(r3, isK);
+			state$u8_Option_u8(out, v, r3);
 			const r4: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterRfind(r4, (_223: rs.u8): boolean => {
+			const _86: rs.RangeInclusive<rs.u8> = r4;
+			const v2: rs.u8 | undefined = rs.iterRfind(_86, (_223: rs.u8): boolean => {
 				return false;
-			}), r4);
+			});
+			state$u8_Option_u8(out, v2, r4);
 			const r5: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterCount(rs.iterMap(rs.iterBorrow(r5), (x43: rs.u8): rs.u8 => {
+			const _93: rs.RangeInclusive<rs.u8> = r5;
+			const _92: rs.Iter<rs.u8> = rs.iterMap(rs.iterBorrow(_93), (x43: rs.u8): rs.u8 => {
 				return x43;
-			})), r5);
+			});
+			const v3: rs.usize = rs.iterCount(_92);
+			state$u8_usize(out, v3, r5);
 			const r6: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterLast(rs.iterMap(rs.iterBorrow(r6), (x44: rs.u8): rs.u8 => {
+			const _100: rs.RangeInclusive<rs.u8> = r6;
+			const _99: rs.Iter<rs.u8> = rs.iterMap(rs.iterBorrow(_100), (x44: rs.u8): rs.u8 => {
 				return x44;
-			})), r6);
+			});
+			const v4: rs.u8 | undefined = rs.iterLast(_99);
+			state$u8_Option_u8(out, v4, r6);
 			const r7: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_usize(out, rs.iterPosition(rs.iterMap(rs.iterBorrow(r7), (x45: rs.u8): rs.u8 => {
+			const _108: rs.RangeInclusive<rs.u8> = r7;
+			const _107: rs.Iter<rs.u8> = rs.iterMap(rs.iterBorrow(_108), (x45: rs.u8): rs.u8 => {
 				return x45;
-			}), (x46: rs.u8): boolean => {
+			});
+			const _110: (a0: rs.u8) => boolean = (x46: rs.u8): boolean => {
 				return isK(x46);
-			}), r7);
+			};
+			const v5: rs.usize | undefined = rs.iterPosition(_107, _110);
+			state$u8_Option_usize(out, v5, r7);
 			const r8: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterRfind(rs.iterMap(rs.iterBorrow(r8), (x47: rs.u8): rs.u8 => {
+			const _118: rs.RangeInclusive<rs.u8> = r8;
+			const _117: rs.Iter<rs.u8> = rs.iterMap(rs.iterBorrow(_118), (x47: rs.u8): rs.u8 => {
 				return x47;
-			}), isK), r8);
+			});
+			const v6: rs.u8 | undefined = rs.iterRfind(_117, isK);
+			state$u8_Option_u8(out, v6, r8);
 			const r9: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterFold(rs.iterMap(rs.iterBorrow(r9), (x48: rs.u8): rs.u8 => {
+			const _125: rs.RangeInclusive<rs.u8> = r9;
+			const _124: rs.Iter<rs.u8> = rs.iterMap(rs.iterBorrow(_125), (x48: rs.u8): rs.u8 => {
 				return x48;
-			}), 0, (n6: rs.usize, _332: rs.u8): rs.usize => {
+			});
+			const v7: rs.usize = rs.iterFold(_124, 0, (n6: rs.usize, _332: rs.u8): rs.usize => {
 				return rs.usizeAdd(n6, 1);
-			}), r9);
+			});
+			state$u8_usize(out, v7, r9);
 			const r10: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterNth(rs.iterMap(rs.iterBorrow(r10), (x49: rs.u8): rs.u8 => {
+			const _133: rs.RangeInclusive<rs.u8> = r10;
+			const _132: rs.Iter<rs.u8> = rs.iterMap(rs.iterBorrow(_133), (x49: rs.u8): rs.u8 => {
 				return x49;
-			}), n2), r10);
+			});
+			const v8: rs.u8 | undefined = rs.iterNth(_132, n2);
+			state$u8_Option_u8(out, v8, r10);
 			const r11: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterNthBack(rs.iterMap(rs.iterBorrow(r11), (x50: rs.u8): rs.u8 => {
+			const _141: rs.RangeInclusive<rs.u8> = r11;
+			const _140: rs.Iter<rs.u8> = rs.iterMap(rs.iterBorrow(_141), (x50: rs.u8): rs.u8 => {
 				return x50;
-			}), n2), r11);
+			});
+			const v9: rs.u8 | undefined = rs.iterNthBack(_140, n2);
+			state$u8_Option_u8(out, v9, r11);
 			const r12: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterMax(rs.iterRev(rs.iterMap(rs.iterBorrow(r12), (x51: rs.u8): rs.u8 => {
+			const _149: rs.RangeInclusive<rs.u8> = r12;
+			const _148: rs.Iter<rs.u8> = rs.iterMap(rs.iterBorrow(_149), (x51: rs.u8): rs.u8 => {
 				return x51;
-			})), rs.lt), r12);
+			});
+			const _147: rs.Iter<rs.u8> = rs.iterRev(_148);
+			const v10: rs.u8 | undefined = rs.iterMax(_147, rs.lt);
+			state$u8_Option_u8(out, v10, r12);
 			const r13: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterToByteVec(rs.iterMap(rs.iterBorrow(r13), (x52: rs.u8): rs.u8 => {
+			const _158: rs.RangeInclusive<rs.u8> = r13;
+			const _157: rs.Iter<rs.u8> = rs.iterMap(rs.iterBorrow(_158), (x52: rs.u8): rs.u8 => {
 				return x52;
-			}), undefined, true).length, r13);
+			});
+			const _156: rs.ByteVec = rs.iterToByteVec(_157, undefined, true);
+			const v11: rs.usize = _156.length;
+			state$u8_usize(out, v11, r13);
 			const r14: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterCount(rs.iterInspect(rs.iterBorrow(r14), (_226: rs.u8): undefined => {})), r14);
+			const _165: rs.RangeInclusive<rs.u8> = r14;
+			const _164: rs.Iter<rs.u8> = rs.iterInspect(rs.iterBorrow(_165), (_226: rs.u8): undefined => {});
+			const v12: rs.usize = rs.iterCount(_164);
+			state$u8_usize(out, v12, r14);
 			const r15: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_bool(out, rs.iterAny(rs.iterInspect(rs.iterBorrow(r15), (_228: rs.u8): undefined => {}), (x53: rs.u8): boolean => {
+			const _173: rs.RangeInclusive<rs.u8> = r15;
+			const _172: rs.Iter<rs.u8> = rs.iterInspect(rs.iterBorrow(_173), (_228: rs.u8): undefined => {});
+			const _175: (a0: rs.u8) => boolean = (x53: rs.u8): boolean => {
 				return isK(x53);
-			}), r15);
+			};
+			const v13: boolean = rs.iterAny(_172, _175);
+			state$u8_bool(out, v13, r15);
 			const r16: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterToByteVec(rs.iterInspect(rs.iterBorrow(r16), (_229: rs.u8): undefined => {}), "next").length, r16);
+			const _184: rs.RangeInclusive<rs.u8> = r16;
+			const _183: rs.Iter<rs.u8> = rs.iterInspect(rs.iterBorrow(_184), (_229: rs.u8): undefined => {});
+			const _182: rs.ByteVec = rs.iterToByteVec(_183, "next");
+			const v14: rs.usize = _182.length;
+			state$u8_usize(out, v14, r16);
 			const r17: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
 			const _191: rs.RangeInclusive<rs.u8> = r17;
 			const _193: (a0: rs.u8) => boolean = (x54: rs.u8): boolean => {
 				return !isK(x54);
 			};
-			state$u8_usize(out, rs.iterCount(rs.iterFilter(rs.iterBorrow(_191), _193)), r17);
+			const _190: rs.Iter<rs.u8> = rs.iterFilter(rs.iterBorrow(_191), _193);
+			const v15: rs.usize = rs.iterCount(_190);
+			state$u8_usize(out, v15, r17);
 			const r18: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterToOption(rs.iterFilter(rs.iterBorrow(r18), isK).next()), r18);
+			const _201: rs.RangeInclusive<rs.u8> = r18;
+			const _200: rs.Iter<rs.u8> = rs.iterFilter(rs.iterBorrow(_201), isK);
+			const v16: rs.u8 | undefined = rs.iterToOption(_200.next());
+			state$u8_Option_u8(out, v16, r18);
 			const r19: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterToOption(rs.iterFilter(rs.iterBorrow(r19), isK).nextBack()), r19);
+			const _209: rs.RangeInclusive<rs.u8> = r19;
+			const _208: rs.Iter<rs.u8> = rs.iterFilter(rs.iterBorrow(_209), isK);
+			const v17: rs.u8 | undefined = rs.iterToOption(_208.nextBack());
+			state$u8_Option_u8(out, v17, r19);
 			const r20: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterToByteVec(rs.iterFilter(rs.iterBorrow(r20), (_230: rs.u8): boolean => {
+			const _218: rs.RangeInclusive<rs.u8> = r20;
+			const _217: rs.Iter<rs.u8> = rs.iterFilter(rs.iterBorrow(_218), (_230: rs.u8): boolean => {
 				return true;
-			}), "next").length, r20);
+			});
+			const _216: rs.ByteVec = rs.iterToByteVec(_217, "next");
+			const v18: rs.usize = _216.length;
+			state$u8_usize(out, v18, r20);
 			const r21: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
 			const _225: rs.RangeInclusive<rs.u8> = r21;
 			const _227: (a0: rs.u8) => rs.u8 | undefined = (x55: rs.u8): rs.u8 | undefined => {
-				return thenSome$0quywni(!isK(x55), x55);
+				const part7 = x55;
+				const _335: boolean = !isK(part7);
+				return thenSome$0quywni(_335, x55);
 			};
-			state$u8_usize(out, rs.iterCount(rs.iterFilterMap(rs.iterBorrow(_225), _227)), r21);
+			const _224: rs.Iter<rs.u8> = rs.iterFilterMap(rs.iterBorrow(_225), _227);
+			const v19: rs.usize = rs.iterCount(_224);
+			state$u8_usize(out, v19, r21);
 			const r22: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
 			const _235: rs.RangeInclusive<rs.u8> = r22;
 			const _237: (a0: rs.u8) => rs.u8 | undefined = (x56: rs.u8): rs.u8 | undefined => {
-				return thenSome$0quywni(isK(x56), x56);
+				const part8 = x56;
+				const _336: boolean = isK(part8);
+				return thenSome$0quywni(_336, x56);
 			};
-			state$u8_Option_u8(out, rs.iterToOption(rs.iterFilterMap(rs.iterBorrow(_235), _237).next()), r22);
+			const _234: rs.Iter<rs.u8> = rs.iterFilterMap(rs.iterBorrow(_235), _237);
+			const v20: rs.u8 | undefined = rs.iterToOption(_234.next());
+			state$u8_Option_u8(out, v20, r22);
 			const r23: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
 			const _245: rs.RangeInclusive<rs.u8> = r23;
 			const _247: (a0: rs.u8) => rs.u8 | undefined = (x57: rs.u8): rs.u8 | undefined => {
-				return thenSome$0quywni(isK(x57), x57);
+				const part9 = x57;
+				const _340: boolean = isK(part9);
+				return thenSome$0quywni(_340, x57);
 			};
-			state$u8_Option_u8(out, rs.iterToOption(rs.iterFilterMap(rs.iterBorrow(_245), _247).nextBack()), r23);
+			const _244: rs.Iter<rs.u8> = rs.iterFilterMap(rs.iterBorrow(_245), _247);
+			const v21: rs.u8 | undefined = rs.iterToOption(_244.nextBack());
+			state$u8_Option_u8(out, v21, r23);
 			const r24: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterCount(rs.iterEnumerate(rs.iterBorrow(r24))), r24);
+			const _254: rs.RangeInclusive<rs.u8> = r24;
+			const _253: rs.Iter<[rs.usize, rs.u8]> = rs.iterEnumerate(rs.iterBorrow(_254));
+			const v22: rs.usize = rs.iterCount(_253);
+			state$u8_usize(out, v22, r24);
 			const r25: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_usize(out, rs.iterPosition(rs.iterEnumerate(rs.iterBorrow(r25)), (_231: [rs.usize, rs.u8]): boolean => {
-				return isK(_231[1]);
-			}), r25);
+			const _262: rs.RangeInclusive<rs.u8> = r25;
+			const _261: rs.Iter<[rs.usize, rs.u8]> = rs.iterEnumerate(rs.iterBorrow(_262));
+			const _264: (a0: [rs.usize, rs.u8]) => boolean = (_231: [rs.usize, rs.u8]): boolean => {
+				const part10 = _231[1];
+				return isK(part10);
+			};
+			const v23: rs.usize | undefined = rs.iterPosition(_261, _264);
+			state$u8_Option_usize(out, v23, r25);
 			const r26: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_tuple2_usize_u8(out, rs.iterLast(rs.iterEnumerate(rs.iterBorrow(r26))), r26);
+			const _271: rs.RangeInclusive<rs.u8> = r26;
+			const _270: rs.Iter<[rs.usize, rs.u8]> = rs.iterEnumerate(rs.iterBorrow(_271));
+			const v24: [rs.usize, rs.u8] | undefined = rs.iterLast(_270);
+			state$u8_Option_tuple2_usize_u8(out, v24, r26);
 			const r27: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
 			const _278: rs.RangeInclusive<rs.u8> = r27;
 			const _280: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, lo2, rs.u8Step);
-			state$u8_usize(out, rs.iterCount(rs.iterChain(rs.iterBorrow(_278), _280)), r27);
+			const _277: rs.Iter<rs.u8> = rs.iterChain(rs.iterBorrow(_278), _280);
+			const v25: rs.usize = rs.iterCount(_277);
+			state$u8_usize(out, v25, r27);
 			const r28: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterLast(rs.iterChain(new rs.RangeInclusive(hi2, hi2, rs.u8Step), rs.iterBorrow(r28))), r28);
+			const _286: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(hi2, hi2, rs.u8Step);
+			const _287: rs.RangeInclusive<rs.u8> = r28;
+			const _285: rs.Iter<rs.u8> = rs.iterChain(_286, rs.iterBorrow(_287));
+			const v26: rs.u8 | undefined = rs.iterLast(_285);
+			state$u8_Option_u8(out, v26, r28);
 			const r29: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
 			const _295: rs.RangeInclusive<rs.u8> = r29;
 			const _297: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(hi2, hi2, rs.u8Step);
-			state$u8_bool(out, rs.iterAny(rs.iterChain(rs.iterBorrow(_295), _297), (x59: rs.u8): boolean => {
+			const _294: rs.Iter<rs.u8> = rs.iterChain(rs.iterBorrow(_295), _297);
+			const _298: (a0: rs.u8) => boolean = (x59: rs.u8): boolean => {
 				return isK(x59);
-			}), r29);
+			};
+			const v27: boolean = rs.iterAny(_294, _298);
+			state$u8_bool(out, v27, r29);
 			const r30: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
 			const _306: rs.RangeInclusive<rs.u8> = r30;
 			const _308: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, lo2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterLast(rs.iterRev(rs.iterChain(rs.iterBorrow(_306), _308))), r30);
+			const _305: rs.Iter<rs.u8> = rs.iterChain(rs.iterBorrow(_306), _308);
+			const _304: rs.Iter<rs.u8> = rs.iterRev(_305);
+			const v28: rs.u8 | undefined = rs.iterLast(_304);
+			state$u8_Option_u8(out, v28, r30);
 			const r31: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterCount(rs.iterRev(rs.iterBorrow(r31))), r31);
+			const _314: rs.RangeInclusive<rs.u8> = r31;
+			const _313: rs.Iter<rs.u8> = rs.iterRev(rs.iterBorrow(_314));
+			const v29: rs.usize = rs.iterCount(_313);
+			state$u8_usize(out, v29, r31);
 			const r32: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_usize(out, rs.iterPosition(rs.iterRev(rs.iterBorrow(r32)), (x60: rs.u8): boolean => {
+			const _322: rs.RangeInclusive<rs.u8> = r32;
+			const _321: rs.Iter<rs.u8> = rs.iterRev(rs.iterBorrow(_322));
+			const _324: (a0: rs.u8) => boolean = (x60: rs.u8): boolean => {
 				return isK(x60);
-			}), r32);
+			};
+			const v30: rs.usize | undefined = rs.iterPosition(_321, _324);
+			state$u8_Option_usize(out, v30, r32);
 			const r33: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterMin(rs.iterRev(rs.iterBorrow(r33)), rs.lt), r33);
+			const _331: rs.RangeInclusive<rs.u8> = r33;
+			const _330: rs.Iter<rs.u8> = rs.iterRev(rs.iterBorrow(_331));
+			const v31: rs.u8 | undefined = rs.iterMin(_330, rs.lt);
+			state$u8_Option_u8(out, v31, r33);
 			const r34: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterLast(rs.iterRev(rs.iterRev(rs.iterBorrow(r34)))), r34);
+			const _339: rs.RangeInclusive<rs.u8> = r34;
+			const _338: rs.Iter<rs.u8> = rs.iterRev(rs.iterBorrow(_339));
+			const _337: rs.Iter<rs.u8> = rs.iterRev(_338);
+			const v32: rs.u8 | undefined = rs.iterLast(_337);
+			state$u8_Option_u8(out, v32, r34);
 			const r35: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterLast(rs.iterTake(rs.iterBorrow(r35), n2)), r35);
+			const _346: rs.RangeInclusive<rs.u8> = r35;
+			const _345: rs.Iter<rs.u8> = rs.iterTake(rs.iterBorrow(_346), n2);
+			const v33: rs.u8 | undefined = rs.iterLast(_345);
+			state$u8_Option_u8(out, v33, r35);
 			const r36: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
 			const _353: rs.RangeInclusive<rs.u8> = r36;
 			const _355: rs.usize = rs.usizeAdd(n2, 1);
-			state$u8_Option_u8(out, rs.iterMax(rs.iterTake(rs.iterBorrow(_353), _355), rs.lt), r36);
+			const _352: rs.Iter<rs.u8> = rs.iterTake(rs.iterBorrow(_353), _355);
+			const v34: rs.u8 | undefined = rs.iterMax(_352, rs.lt);
+			state$u8_Option_u8(out, v34, r36);
 			const r37: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterCount(rs.iterTake(rs.iterBorrow(r37), n2)), r37);
+			const _362: rs.RangeInclusive<rs.u8> = r37;
+			const _361: rs.Iter<rs.u8> = rs.iterTake(rs.iterBorrow(_362), n2);
+			const v35: rs.usize = rs.iterCount(_361);
+			state$u8_usize(out, v35, r37);
 			const r38: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterCount(rs.iterMap(rs.iterTake(rs.iterBorrow(r38), n2), (x61: rs.u8): rs.u8 => {
+			const _370: rs.RangeInclusive<rs.u8> = r38;
+			const _369: rs.Iter<rs.u8> = rs.iterTake(rs.iterBorrow(_370), n2);
+			const _368: rs.Iter<rs.u8> = rs.iterMap(_369, (x61: rs.u8): rs.u8 => {
 				return x61;
-			})), r38);
+			});
+			const v36: rs.usize = rs.iterCount(_368);
+			state$u8_usize(out, v36, r38);
 			const r39: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterMin(rs.iterTake(rs.iterBorrow(r39), 4294967295), rs.lt), r39);
+			const _377: rs.RangeInclusive<rs.u8> = r39;
+			const _376: rs.Iter<rs.u8> = rs.iterTake(rs.iterBorrow(_377), 4294967295);
+			const v37: rs.u8 | undefined = rs.iterMin(_376, rs.lt);
+			state$u8_Option_u8(out, v37, r39);
 			const r40: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterCount(rs.iterEnumerate(rs.iterTake(rs.iterBorrow(r40), n2))), r40);
+			const _385: rs.RangeInclusive<rs.u8> = r40;
+			const _384: rs.Iter<rs.u8> = rs.iterTake(rs.iterBorrow(_385), n2);
+			const _383: rs.Iter<[rs.usize, rs.u8]> = rs.iterEnumerate(_384);
+			const v38: rs.usize = rs.iterCount(_383);
+			state$u8_usize(out, v38, r40);
 			const r41: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterToOption(rs.iterSkip(rs.iterBorrow(r41), n2).next()), r41);
+			const _393: rs.RangeInclusive<rs.u8> = r41;
+			const _392: rs.Iter<rs.u8> = rs.iterSkip(rs.iterBorrow(_393), n2);
+			const v39: rs.u8 | undefined = rs.iterToOption(_392.next());
+			state$u8_Option_u8(out, v39, r41);
 			const r42: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterCount(rs.iterSkip(rs.iterBorrow(r42), n2)), r42);
+			const _400: rs.RangeInclusive<rs.u8> = r42;
+			const _399: rs.Iter<rs.u8> = rs.iterSkip(rs.iterBorrow(_400), n2);
+			const v40: rs.usize = rs.iterCount(_399);
+			state$u8_usize(out, v40, r42);
 			const r43: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterLast(rs.iterSkip(rs.iterBorrow(r43), n2)), r43);
+			const _407: rs.RangeInclusive<rs.u8> = r43;
+			const _406: rs.Iter<rs.u8> = rs.iterSkip(rs.iterBorrow(_407), n2);
+			const v41: rs.u8 | undefined = rs.iterLast(_406);
+			state$u8_Option_u8(out, v41, r43);
 			const r44: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterMax(rs.iterSkip(rs.iterBorrow(r44), n2), rs.lt), r44);
+			const _414: rs.RangeInclusive<rs.u8> = r44;
+			const _413: rs.Iter<rs.u8> = rs.iterSkip(rs.iterBorrow(_414), n2);
+			const v42: rs.u8 | undefined = rs.iterMax(_413, rs.lt);
+			state$u8_Option_u8(out, v42, r44);
 			const r45: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterToByteVec(rs.iterSkip(rs.iterBorrow(r45), n2), "next").length, r45);
+			const _423: rs.RangeInclusive<rs.u8> = r45;
+			const _422: rs.Iter<rs.u8> = rs.iterSkip(rs.iterBorrow(_423), n2);
+			const _421: rs.ByteVec = rs.iterToByteVec(_422, "next");
+			const v43: rs.usize = _421.length;
+			state$u8_usize(out, v43, r45);
 			const r46: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterToOption(rs.iterSkipWhile(rs.iterBorrow(r46), below).next()), r46);
+			const _431: rs.RangeInclusive<rs.u8> = r46;
+			const _430: rs.Iter<rs.u8> = rs.iterSkipWhile(rs.iterBorrow(_431), below);
+			const v44: rs.u8 | undefined = rs.iterToOption(_430.next());
+			state$u8_Option_u8(out, v44, r46);
 			const r47: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterCount(rs.iterSkipWhile(rs.iterBorrow(r47), below)), r47);
+			const _438: rs.RangeInclusive<rs.u8> = r47;
+			const _437: rs.Iter<rs.u8> = rs.iterSkipWhile(rs.iterBorrow(_438), below);
+			const v45: rs.usize = rs.iterCount(_437);
+			state$u8_usize(out, v45, r47);
 			const r48: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterCount(rs.iterTakeWhile(rs.iterBorrow(r48), below)), r48);
+			const _445: rs.RangeInclusive<rs.u8> = r48;
+			const _444: rs.Iter<rs.u8> = rs.iterTakeWhile(rs.iterBorrow(_445), below);
+			const v46: rs.usize = rs.iterCount(_444);
+			state$u8_usize(out, v46, r48);
 			const r49: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterLast(rs.iterTakeWhile(rs.iterBorrow(r49), (_232: rs.u8): boolean => {
+			const _452: rs.RangeInclusive<rs.u8> = r49;
+			const _451: rs.Iter<rs.u8> = rs.iterTakeWhile(rs.iterBorrow(_452), (_232: rs.u8): boolean => {
 				return true;
-			})), r49);
+			});
+			const v47: rs.u8 | undefined = rs.iterLast(_451);
+			state$u8_Option_u8(out, v47, r49);
 			const r50: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterToByteVec(rs.iterTakeWhile(rs.iterBorrow(r50), below), "next").length, r50);
+			const _461: rs.RangeInclusive<rs.u8> = r50;
+			const _460: rs.Iter<rs.u8> = rs.iterTakeWhile(rs.iterBorrow(_461), below);
+			const _459: rs.ByteVec = rs.iterToByteVec(_460, "next");
+			const v48: rs.usize = _459.length;
+			state$u8_usize(out, v48, r50);
 			const r51: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
 			const _468: rs.RangeInclusive<rs.u8> = r51;
 			const _470: (a0: rs.u8) => rs.u8 | undefined = (x62: rs.u8): rs.u8 | undefined => {
-				return thenSome$0quywni(below(x62), x62);
+				const part11 = x62;
+				const _343: boolean = below(part11);
+				return thenSome$0quywni(_343, x62);
 			};
-			state$u8_usize(out, rs.iterCount(rs.iterMapWhile(rs.iterBorrow(_468), _470)), r51);
+			const _467: rs.Iter<rs.u8> = rs.iterMapWhile(rs.iterBorrow(_468), _470);
+			const v49: rs.usize = rs.iterCount(_467);
+			state$u8_usize(out, v49, r51);
 			const r52: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterLast(rs.iterMapWhile(rs.iterBorrow(r52), (x63: rs.u8): rs.u8 | undefined => {
+			const _477: rs.RangeInclusive<rs.u8> = r52;
+			const _476: rs.Iter<rs.u8> = rs.iterMapWhile(rs.iterBorrow(_477), (x63: rs.u8): rs.u8 | undefined => {
 				return x63;
-			})), r52);
+			});
+			const v50: rs.u8 | undefined = rs.iterLast(_476);
+			state$u8_Option_u8(out, v50, r52);
 			const r53: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterToByteVec(rs.iterMapWhile(rs.iterBorrow(r53), (x64: rs.u8): rs.u8 | undefined => {
+			const _486: rs.RangeInclusive<rs.u8> = r53;
+			const _485: rs.Iter<rs.u8> = rs.iterMapWhile(rs.iterBorrow(_486), (x64: rs.u8): rs.u8 | undefined => {
 				return x64;
-			}), "next").length, r53);
+			});
+			const _484: rs.ByteVec = rs.iterToByteVec(_485, "next");
+			const v51: rs.usize = _484.length;
+			state$u8_usize(out, v51, r53);
 			const r54: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterCount(rs.iterFuse(rs.iterBorrow(r54), true)), r54);
+			const _493: rs.RangeInclusive<rs.u8> = r54;
+			const _492: rs.Iter<rs.u8> = rs.iterFuse(rs.iterBorrow(_493), true);
+			const v52: rs.usize = rs.iterCount(_492);
+			state$u8_usize(out, v52, r54);
 			const r55: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_bool(out, rs.iterAny(rs.iterRev(rs.iterFuse(rs.iterBorrow(r55), true)), (x65: rs.u8): boolean => {
+			const _502: rs.RangeInclusive<rs.u8> = r55;
+			const _501: rs.Iter<rs.u8> = rs.iterFuse(rs.iterBorrow(_502), true);
+			const _500: rs.Iter<rs.u8> = rs.iterRev(_501);
+			const _504: (a0: rs.u8) => boolean = (x65: rs.u8): boolean => {
 				return isK(x65);
-			}), r55);
+			};
+			const v53: boolean = rs.iterAny(_500, _504);
+			state$u8_bool(out, v53, r55);
 			const r56: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			const p: rs.Peekable<rs.u8> = rs.iterPeekable(rs.iterBorrow(r56));
-			state$u8_tuple2_Option_u8_usize(out, [rs.peekablePeek(p), rs.iterCount(p)] as [rs.u8 | undefined, rs.usize], r56);
+			const _511: rs.RangeInclusive<rs.u8> = r56;
+			const p: rs.Peekable<rs.u8> = rs.iterPeekable(rs.iterBorrow(_511));
+			const _514: rs.u8 | undefined = rs.peekablePeek(p);
+			const peeked: rs.u8 | undefined = _514;
+			const _517: rs.Peekable<rs.u8> = p;
+			const v54: [rs.u8 | undefined, rs.usize] = [peeked, rs.iterCount(_517)];
+			state$u8_tuple2_Option_u8_usize(out, v54, r56);
 			const r57: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			const p2: rs.Peekable<rs.u8> = rs.iterPeekable(rs.iterBorrow(r57));
-			state$u8_tuple2_Option_u8_Option_u8(out, [rs.peekablePeek(p2), rs.iterLast(rs.iterRev(p2))] as [rs.u8 | undefined, rs.u8 | undefined], r57);
+			const _523: rs.RangeInclusive<rs.u8> = r57;
+			const p2: rs.Peekable<rs.u8> = rs.iterPeekable(rs.iterBorrow(_523));
+			const _526: rs.u8 | undefined = rs.peekablePeek(p2);
+			const peeked2: rs.u8 | undefined = _526;
+			const _530: rs.Peekable<rs.u8> = p2;
+			const _529: rs.Iter<rs.u8> = rs.iterRev(_530);
+			const v55: [rs.u8 | undefined, rs.u8 | undefined] = [peeked2, rs.iterLast(_529)];
+			state$u8_tuple2_Option_u8_Option_u8(out, v55, r57);
 			const r58: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			const p3: rs.Peekable<rs.u8> = rs.iterPeekable(rs.iterBorrow(r58));
-			state$u8_tuple2_Option_u8_Option_usize(out, [rs.peekablePeek(p3), rs.iterPosition(p3, (x66: rs.u8): boolean => {
+			const _536: rs.RangeInclusive<rs.u8> = r58;
+			const p3: rs.Peekable<rs.u8> = rs.iterPeekable(rs.iterBorrow(_536));
+			const _539: rs.u8 | undefined = rs.peekablePeek(p3);
+			const peeked3: rs.u8 | undefined = _539;
+			const _543: (a0: rs.u8) => boolean = (x66: rs.u8): boolean => {
 				return isK(x66);
-			})] as [rs.u8 | undefined, rs.usize | undefined], r58);
+			};
+			const v56: [rs.u8 | undefined, rs.usize | undefined] = [peeked3, rs.iterPosition(p3, _543)];
+			state$u8_tuple2_Option_u8_Option_usize(out, v56, r58);
 			const r59: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterLast(rs.iterPeekable(rs.iterBorrow(r59))), r59);
+			const _550: rs.RangeInclusive<rs.u8> = r59;
+			const _549: rs.Peekable<rs.u8> = rs.iterPeekable(rs.iterBorrow(_550));
+			const v57: rs.u8 | undefined = rs.iterLast(_549);
+			state$u8_Option_u8(out, v57, r59);
 			const r60: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			const p4: rs.Peekable<rs.u8> = rs.iterPeekable(rs.iterBorrow(r60));
-			const iter4: rs.Peekable<rs.u8> = p4;
+			const _557: rs.RangeInclusive<rs.u8> = r60;
+			const p4: rs.Peekable<rs.u8> = rs.iterPeekable(rs.iterBorrow(_557));
+			const _560: rs.Peekable<rs.u8> = p4;
+			const _559: rs.Peekable<rs.u8> = _560;
+			iter4.v = _559;
 			while (true) {
-				const _563: rs.u8 | rs.Done = iter4.next();
+				const _563: rs.u8 | rs.Done = iter4.v.next();
 				if (_563 === rs.DONE) {
 					break;
 				}
@@ -458,122 +832,197 @@ export function folds(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 					break;
 				}
 			}
-			state$u8_Option_u8(out, rs.peekablePeek(p4), r60);
+			const _571: rs.u8 | undefined = rs.peekablePeek(p4);
+			const v58: rs.u8 | undefined = _571;
+			state$u8_Option_u8(out, v58, r60);
 			const r61: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterCount(rs.iterFlatMap(rs.iterBorrow(r61), (x67: rs.u8): rs.u8 | undefined => {
+			const _578: rs.RangeInclusive<rs.u8> = r61;
+			const _577: rs.Iter<rs.u8> = rs.iterFlatMap(rs.iterBorrow(_578), (x67: rs.u8): rs.u8 | undefined => {
 				return x67;
-			}, (value: rs.u8 | undefined) => rs.iterOption(value), true, undefined, true)), r61);
+			}, (value: rs.u8 | undefined) => rs.iterOption(value), true, undefined, true);
+			const v59: rs.usize = rs.iterCount(_577);
+			state$u8_usize(out, v59, r61);
 			const r62: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterToOption(rs.iterFlatMap(rs.iterBorrow(r62), (x68: rs.u8): rs.u8 | undefined => {
+			const _586: rs.RangeInclusive<rs.u8> = r62;
+			const _585: rs.Iter<rs.u8> = rs.iterFlatMap(rs.iterBorrow(_586), (x68: rs.u8): rs.u8 | undefined => {
 				return x68;
-			}, (value: rs.u8 | undefined) => rs.iterOption(value), true, undefined, true).next()), r62);
+			}, (value: rs.u8 | undefined) => rs.iterOption(value), true, undefined, true);
+			const v60: rs.u8 | undefined = rs.iterToOption(_585.next());
+			state$u8_Option_u8(out, v60, r62);
 			const r63: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
 			const _594: rs.RangeInclusive<rs.u8> = r63;
 			const _596: (a0: rs.u8) => rs.RangeInclusive<rs.u8> = (x69: rs.u8): rs.RangeInclusive<rs.u8> => {
-				return new rs.RangeInclusive(lo2, x69, rs.u8Step);
+				const _348: rs.u8 = lo2;
+				return new rs.RangeInclusive(_348, x69, rs.u8Step);
 			};
-			state$u8_usize(out, rs.iterCount(rs.iterFlatten(rs.iterMap(rs.iterBorrow(_594), _596), undefined, true)), r63);
+			const _593: rs.Iter<rs.RangeInclusive<rs.u8>> = rs.iterMap(rs.iterBorrow(_594), _596);
+			const _592: rs.Iter<rs.u8> = rs.iterFlatten(_593, undefined, true);
+			const v61: rs.usize = rs.iterCount(_592);
+			state$u8_usize(out, v61, r63);
 			const r64: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
 			const _604: rs.RangeInclusive<rs.u8> = r64;
 			const _606: (a0: rs.u8) => rs.RangeInclusive<rs.u8> = (x70: rs.u8): rs.RangeInclusive<rs.u8> => {
-				return new rs.RangeInclusive(x70, hi2, rs.u8Step);
+				const _349: rs.u8 = hi2;
+				return new rs.RangeInclusive(x70, _349, rs.u8Step);
 			};
-			state$u8_Option_usize(out, rs.iterPosition(rs.iterFlatMap(rs.iterBorrow(_604), _606, undefined, true), (x71: rs.u8): boolean => {
+			const _603: rs.Iter<rs.u8> = rs.iterFlatMap(rs.iterBorrow(_604), _606, undefined, true);
+			const _608: (a0: rs.u8) => boolean = (x71: rs.u8): boolean => {
 				return isK(x71);
-			}), r64);
+			};
+			const v62: rs.usize | undefined = rs.iterPosition(_603, _608);
+			state$u8_Option_usize(out, v62, r64);
 			const r65: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterLast(rs.iterRev(rs.iterFlatMap(rs.iterBorrow(r65), (x72: rs.u8): Uint8Array => {
+			const _616: rs.RangeInclusive<rs.u8> = r65;
+			const _615: rs.Iter<rs.u8> = rs.iterFlatMap(rs.iterBorrow(_616), (x72: rs.u8): Uint8Array => {
 				return Uint8Array.of(x72, x72);
-			}, (value: Uint8Array) => rs.iterSlice(value), true, 2))), r65);
+			}, (value: Uint8Array) => rs.iterSlice(value), true, 2);
+			const _614: rs.Iter<rs.u8> = rs.iterRev(_615);
+			const v63: rs.u8 | undefined = rs.iterLast(_614);
+			state$u8_Option_u8(out, v63, r65);
 			const r66: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
 			const _623: rs.RangeInclusive<rs.u8> = r66;
 			const _625: rs.usize = rs.usizeAdd(n2, 1);
-			state$u8_usize(out, rs.iterCount(rs.iterStepBy(rs.iterBorrow(_623), _625)), r66);
+			const _622: rs.Iter<rs.u8> = rs.iterStepBy(rs.iterBorrow(_623), _625);
+			const v64: rs.usize = rs.iterCount(_622);
+			state$u8_usize(out, v64, r66);
 			const r67: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_bool(out, rs.iterAny(rs.iterZip(rs.iterBorrow(r67), new rs.Range(0, n2), "len"), (_233: [rs.u8, rs.usize]): boolean => {
+			const _633: rs.RangeInclusive<rs.u8> = r67;
+			const _632: rs.Iter<[rs.u8, rs.usize]> = rs.iterZip(rs.iterBorrow(_633), new rs.Range(0, n2), "len");
+			const v65: boolean = rs.iterAny(_632, (_233: [rs.u8, rs.usize]): boolean => {
 				return false;
-			}), r67);
+			});
+			state$u8_bool(out, v65, r67);
 			const r68: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterCount(rs.iterZip(rs.iterBorrow(r68), new rs.Range(0, n2), "len")), r68);
+			const _641: rs.RangeInclusive<rs.u8> = r68;
+			const _640: rs.Iter<[rs.u8, rs.usize]> = rs.iterZip(rs.iterBorrow(_641), new rs.Range(0, n2), "len");
+			const v66: rs.usize = rs.iterCount(_640);
+			state$u8_usize(out, v66, r68);
 			const r69: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_tuple2_u8_usize(out, rs.iterLast(rs.iterZip(rs.iterBorrow(r69), new rs.Range(0, n2), "len")), r69);
+			const _649: rs.RangeInclusive<rs.u8> = r69;
+			const _648: rs.Iter<[rs.u8, rs.usize]> = rs.iterZip(rs.iterBorrow(_649), new rs.Range(0, n2), "len");
+			const v67: [rs.u8, rs.usize] | undefined = rs.iterLast(_648);
+			state$u8_Option_tuple2_u8_usize(out, v67, r69);
 			const r70: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_usize(out, rs.iterToByteVec(rs.iterMap(rs.iterZip(rs.iterBorrow(r70), new rs.Range(0, n2), "len"), (_236: [rs.u8, rs.usize]): rs.u8 => {
+			const _660: rs.RangeInclusive<rs.u8> = r70;
+			const _659: rs.Iter<[rs.u8, rs.usize]> = rs.iterZip(rs.iterBorrow(_660), new rs.Range(0, n2), "len");
+			const _658: rs.Iter<rs.u8> = rs.iterMap(_659, (_236: [rs.u8, rs.usize]): rs.u8 => {
 				return _236[0];
-			}), undefined, true).length, r70);
+			});
+			const _657: rs.ByteVec = rs.iterToByteVec(_658, undefined, true);
+			const v68: rs.usize = _657.length;
+			state$u8_usize(out, v68, r70);
 			const r71: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Option_usize(out, rs.iterPosition(rs.iterZip(rs.iterBorrow(r71), new rs.Range(0, n2), "len"), (_238: [rs.u8, rs.usize]): boolean => {
+			const _669: rs.RangeInclusive<rs.u8> = r71;
+			const _668: rs.Iter<[rs.u8, rs.usize]> = rs.iterZip(rs.iterBorrow(_669), new rs.Range(0, n2), "len");
+			const v69: rs.usize | undefined = rs.iterPosition(_668, (_238: [rs.u8, rs.usize]): boolean => {
 				return false;
-			}), r71);
+			});
+			state$u8_Option_usize(out, v69, r71);
 			const r72: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
-			state$u8_Result_usize_unit(out, result_map$0vle1ww(rs.iterCollectResult(rs.iterMap(rs.iterBorrow(r72), (x74: rs.u8): rs.Result<rs.u8, undefined> => {
+			const _678: rs.RangeInclusive<rs.u8> = r72;
+			const _677: rs.Iter<rs.Result<rs.u8, undefined>> = rs.iterMap(rs.iterBorrow(_678), (x74: rs.u8): rs.Result<rs.u8, undefined> => {
 				return rs.Ok(x74);
-			}), (values: rs.Iter<rs.u8>) => rs.iterToByteVec(values)), (v161: rs.ByteVec): rs.usize => {
+			});
+			const _676: rs.Result<rs.ByteVec, undefined> = rs.iterCollectResult(_677, (values: rs.Iter<rs.u8>) => rs.iterToByteVec(values));
+			const v70: rs.Result<rs.usize, undefined> = result_map$10sfsho(_676, (v161: rs.ByteVec): rs.usize => {
 				return v161.length;
-			}), r72);
+			});
+			state$u8_Result_usize_unit(out, v70, r72);
 			const r73: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
 			const _685: rs.RangeInclusive<rs.u8> = r73;
 			const _687: (a0: rs.u8) => rs.u8 | undefined = (x75: rs.u8): rs.u8 | undefined => {
-				if (!isK(x75)) {
+				const part12 = x75;
+				if (!isK(part12)) {
 					return x75;
 				}
 				return undefined;
 			};
-			state$u8_Option_usize(out, option_map$0qp7by0(rs.iterCollectOption(rs.iterMap(rs.iterBorrow(_685), _687), (values: rs.Iter<rs.u8>) => rs.iterToByteVec(values)), (v162: rs.ByteVec): rs.usize => {
+			const items: rs.Iter<rs.u8 | undefined> = rs.iterMap(rs.iterBorrow(_685), _687);
+			const _689: rs.ByteVec | undefined = rs.iterCollectOption(items, (values: rs.Iter<rs.u8>) => rs.iterToByteVec(values));
+			const v71: rs.usize | undefined = option_map$0vqvxtf(_689, (v162: rs.ByteVec): rs.usize => {
 				return v162.length;
-			}), r73);
+			});
+			state$u8_Option_usize(out, v71, r73);
 			const r74: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
 			const v73: rs.ByteVec = new rs.ByteVec();
-			const _697: rs.Iter<rs.u8> = rs.iterMap(rs.iterBorrow(r74), (x76: rs.u8): rs.u8 => {
+			const _698: rs.RangeInclusive<rs.u8> = r74;
+			const _697: rs.Iter<rs.u8> = rs.iterMap(rs.iterBorrow(_698), (x76: rs.u8): rs.u8 => {
 				return x76;
 			});
 			rs.iterExtendBytes(v73, _697, undefined, true);
-			state$u8_usize(out, v73.length, r74);
+			const v72: rs.usize = v73.length;
+			state$u8_usize(out, v72, r74);
 			const r75: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo2, hi2, rs.u8Step);
 			const v75: rs.ByteVec = new rs.ByteVec();
-			const _708: rs.Iter<rs.u8> = rs.iterTakeWhile(rs.iterBorrow(r75), (_239: rs.u8): boolean => {
+			const _709: rs.RangeInclusive<rs.u8> = r75;
+			const _708: rs.Iter<rs.u8> = rs.iterTakeWhile(rs.iterBorrow(_709), (_239: rs.u8): boolean => {
 				return true;
 			});
 			rs.iterExtendBytes(v75, _708, "next");
-			state$u8_usize(out, v75.length, r75);
+			const v74: rs.usize = v75.length;
+			state$u8_usize(out, v74, r75);
 			const lo3: rs.u8 = lo;
 			const hi3: rs.u8 = hi;
 			const n3: rs.usize = n;
-			const k2: rs.u8 | undefined = rs.iterNth(new rs.RangeInclusive(lo3, hi3, rs.u8Step), n3);
+			const _720: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo3, hi3, rs.u8Step);
+			const k2: rs.u8 | undefined = rs.iterNth(_720, n3);
 			const isK2: (a0: rs.u8) => boolean = (x77: rs.u8): boolean => {
 				return x77 === k2;
 			};
 			const r76: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo3, hi3, rs.u8Step);
-			state$u8_Option_usize(out, rs.iterRposition(r76, isK2), r76);
+			const v76: rs.usize | undefined = rs.iterRposition(r76, isK2);
+			state$u8_Option_usize(out, v76, r76);
 			const r77: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo3, hi3, rs.u8Step);
-			state$u8_Option_usize(out, rs.iterRposition(r77, (_240: rs.u8): boolean => {
+			const _730: rs.RangeInclusive<rs.u8> = r77;
+			const v77: rs.usize | undefined = rs.iterRposition(_730, (_240: rs.u8): boolean => {
 				return false;
-			}), r77);
+			});
+			state$u8_Option_usize(out, v77, r77);
 			const r78: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo3, hi3, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterLast(rs.iterRev(rs.iterTake(rs.iterBorrow(r78), n3))), r78);
+			const _738: rs.RangeInclusive<rs.u8> = r78;
+			const _737: rs.Iter<rs.u8> = rs.iterTake(rs.iterBorrow(_738), n3);
+			const _736: rs.Iter<rs.u8> = rs.iterRev(_737);
+			const v78: rs.u8 | undefined = rs.iterLast(_736);
+			state$u8_Option_u8(out, v78, r78);
 			const r79: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo3, hi3, rs.u8Step);
-			state$u8_Option_usize(out, rs.iterRposition(rs.iterTake(rs.iterBorrow(r79), n3), isK2), r79);
+			const _746: rs.RangeInclusive<rs.u8> = r79;
+			const _745: rs.Iter<rs.u8> = rs.iterTake(rs.iterBorrow(_746), n3);
+			const v79: rs.usize | undefined = rs.iterRposition(_745, isK2);
+			state$u8_Option_usize(out, v79, r79);
 			const r80: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo3, hi3, rs.u8Step);
-			state$u8_Option_u8(out, rs.iterLast(rs.iterRev(rs.iterSkip(rs.iterBorrow(r80), n3))), r80);
+			const _754: rs.RangeInclusive<rs.u8> = r80;
+			const _753: rs.Iter<rs.u8> = rs.iterSkip(rs.iterBorrow(_754), n3);
+			const _752: rs.Iter<rs.u8> = rs.iterRev(_753);
+			const v80: rs.u8 | undefined = rs.iterLast(_752);
+			state$u8_Option_u8(out, v80, r80);
 			const r81: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo3, hi3, rs.u8Step);
-			state$u8_Option_usize(out, rs.iterRposition(rs.iterSkip(rs.iterBorrow(r81), n3), isK2), r81);
+			const _762: rs.RangeInclusive<rs.u8> = r81;
+			const _761: rs.Iter<rs.u8> = rs.iterSkip(rs.iterBorrow(_762), n3);
+			const v81: rs.usize | undefined = rs.iterRposition(_761, isK2);
+			state$u8_Option_usize(out, v81, r81);
 			const r82: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo3, hi3, rs.u8Step);
-			state$u8_Option_tuple2_usize_u8(out, rs.iterLast(rs.iterRev(rs.iterEnumerate(rs.iterBorrow(r82)))), r82);
+			const _770: rs.RangeInclusive<rs.u8> = r82;
+			const _769: rs.Iter<[rs.usize, rs.u8]> = rs.iterEnumerate(rs.iterBorrow(_770));
+			const _768: rs.Iter<[rs.usize, rs.u8]> = rs.iterRev(_769);
+			const v82: [rs.usize, rs.u8] | undefined = rs.iterLast(_768);
+			state$u8_Option_tuple2_usize_u8(out, v82, r82);
 			const r83: rs.RangeInclusive<rs.u8> = new rs.RangeInclusive(lo3, hi3, rs.u8Step);
-			state$u8_Option_usize(out, rs.iterRposition(rs.iterEnumerate(rs.iterBorrow(r83)), (_241: [rs.usize, rs.u8]): boolean => {
-				return isK2(_241[1]);
-			}), r83);
+			const _778: rs.RangeInclusive<rs.u8> = r83;
+			const _777: rs.Iter<[rs.usize, rs.u8]> = rs.iterEnumerate(rs.iterBorrow(_778));
+			const _780: (a0: [rs.usize, rs.u8]) => boolean = (_241: [rs.usize, rs.u8]): boolean => {
+				const part13 = _241[1];
+				return isK2(part13);
+			};
+			const v83: rs.usize | undefined = rs.iterRposition(_777, _780);
+			state$u8_Option_usize(out, v83, r83);
 		}
 	} else {
 		const _786: [rs.i64, rs.i64] = [rs.i64Sub(a as rs.i64, 128), rs.i64Sub(b as rs.i64, 128)];
 		const a2: rs.i64 = _786[0];
 		const b2: rs.i64 = _786[1];
 		const low: rs.i64 = rs.i64Add({ hi: -0x80000000, lo: 0 } as rs.i64, rs.u8Rem(at(0), 4) as rs.i64);
-		const high: rs.i64 = rs.i64Sub({ hi: 0x7fffffff, lo: 0xffffffff } as rs.i64, rs.u8Rem(at(1), 4) as rs.i64);
-		const _811: [rs.i64, rs.i64] = [a2, b2];
-		const _812: [rs.i64, rs.i64] = [a2, a2];
-		const _813: [rs.i64, rs.i64] = [b2, a2];
-		const iter5: rs.Iter<[rs.i64, rs.i64]> = rs.iterSlice([_811, _812, _813, [{ hi: -0x80000000, lo: 0 } as rs.i64, low] as [rs.i64, rs.i64], [{ hi: -0x80000000, lo: 0 } as rs.i64, { hi: -0x80000000, lo: 0 } as rs.i64] as [rs.i64, rs.i64], [high, { hi: 0x7fffffff, lo: 0xffffffff } as rs.i64] as [rs.i64, rs.i64]]);
+		const _810: [rs.i64, rs.i64][] = [[a2, b2] as [rs.i64, rs.i64], [a2, a2] as [rs.i64, rs.i64], [b2, a2] as [rs.i64, rs.i64], [{ hi: -0x80000000, lo: 0 } as rs.i64, low] as [rs.i64, rs.i64], [{ hi: -0x80000000, lo: 0 } as rs.i64, { hi: -0x80000000, lo: 0 } as rs.i64] as [rs.i64, rs.i64], [rs.i64Sub({ hi: 0x7fffffff, lo: 0xffffffff } as rs.i64, rs.u8Rem(at(1), 4) as rs.i64), { hi: 0x7fffffff, lo: 0xffffffff } as rs.i64] as [rs.i64, rs.i64]];
+		const iter5: rs.Iter<[rs.i64, rs.i64]> = rs.iterSlice(_810);
 		while (true) {
 			const _818: [rs.i64, rs.i64] | rs.Done = iter5.next();
 			if (_818 === rs.DONE) {
@@ -583,9 +1032,11 @@ export function folds(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			const lo5: rs.i64 = _826[0];
 			const hi5: rs.i64 = _826[1];
 			const n4: rs.usize = n;
-			const k3: rs.i64 | undefined = rs.iterNth(new rs.RangeInclusive(lo5, hi5, rs.i64Step), n4);
+			const _829: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
+			const k3: rs.i64 | undefined = rs.iterNth(_829, n4);
 			const isK3: (a0: rs.i64) => boolean = (x5: rs.i64): boolean => {
-				return rs.eqOption(rs.i64Eq)(x5, k3);
+				const _42: rs.i64 | undefined = x5;
+				return rs.eqOption(rs.i64Eq)(_42, k3);
 			};
 			const below2: (a0: rs.i64) => boolean = (x6: rs.i64): boolean => {
 				if (k3 === undefined) {
@@ -596,14 +1047,22 @@ export function folds(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 				return typeof _52 === "number" && typeof k4 === "number" ? _52 < k4 : rs.i64Lt(_52, k4);
 			};
 			const r84: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			const iter6: rs.RangeInclusive<rs.i64> = r84;
-			while (iter6.next() !== rs.DONE) {
+			const _836: rs.RangeInclusive<rs.i64> = r84;
+			const _835: rs.RangeInclusive<rs.i64> = _836;
+			iter6.v = _835;
+			while (true) {
+				const _839: rs.i64 | rs.Done = iter6.v.next();
+				if (_839 === rs.DONE) {
+					break;
+				}
 			}
 			state$i64_unit(out, undefined, r84);
 			const r85: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			const iter7: rs.RangeInclusive<rs.i64> = r85;
+			const _846: rs.RangeInclusive<rs.i64> = r85;
+			const _845: rs.RangeInclusive<rs.i64> = _846;
+			iter7.v = _845;
 			while (true) {
-				const _849: rs.i64 | rs.Done = iter7.next();
+				const _849: rs.i64 | rs.Done = iter7.v.next();
 				if (_849 === rs.DONE) {
 					break;
 				}
@@ -613,201 +1072,398 @@ export function folds(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 			}
 			state$i64_unit(out, undefined, r85);
 			const r86: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterRfind(r86, isK3), r86);
+			const v84: rs.i64 | undefined = rs.iterRfind(r86, isK3);
+			state$i64_Option_i64(out, v84, r86);
 			const r87: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterRfind(r87, (_2: rs.i64): boolean => {
+			const _866: rs.RangeInclusive<rs.i64> = r87;
+			const v85: rs.i64 | undefined = rs.iterRfind(_866, (_2: rs.i64): boolean => {
 				return false;
-			}), r87);
+			});
+			state$i64_Option_i64(out, v85, r87);
 			const r88: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterCount(rs.iterMap(rs.iterBorrow(r88), (x7: rs.i64): rs.i64 => {
+			const _873: rs.RangeInclusive<rs.i64> = r88;
+			const _872: rs.Iter<rs.i64> = rs.iterMap(rs.iterBorrow(_873), (x7: rs.i64): rs.i64 => {
 				return x7;
-			})), r88);
+			});
+			const v86: rs.usize = rs.iterCount(_872);
+			state$i64_usize(out, v86, r88);
 			const r89: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterLast(rs.iterMap(rs.iterBorrow(r89), (x8: rs.i64): rs.i64 => {
+			const _880: rs.RangeInclusive<rs.i64> = r89;
+			const _879: rs.Iter<rs.i64> = rs.iterMap(rs.iterBorrow(_880), (x8: rs.i64): rs.i64 => {
 				return x8;
-			})), r89);
+			});
+			const v87: rs.i64 | undefined = rs.iterLast(_879);
+			state$i64_Option_i64(out, v87, r89);
 			const r90: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_usize(out, rs.iterPosition(rs.iterMap(rs.iterBorrow(r90), (x9: rs.i64): rs.i64 => {
+			const _888: rs.RangeInclusive<rs.i64> = r90;
+			const _887: rs.Iter<rs.i64> = rs.iterMap(rs.iterBorrow(_888), (x9: rs.i64): rs.i64 => {
 				return x9;
-			}), (x10: rs.i64): boolean => {
+			});
+			const _890: (a0: rs.i64) => boolean = (x10: rs.i64): boolean => {
 				return isK3(x10);
-			}), r90);
+			};
+			const v88: rs.usize | undefined = rs.iterPosition(_887, _890);
+			state$i64_Option_usize(out, v88, r90);
 			const r91: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterRfind(rs.iterMap(rs.iterBorrow(r91), (x11: rs.i64): rs.i64 => {
+			const _898: rs.RangeInclusive<rs.i64> = r91;
+			const _897: rs.Iter<rs.i64> = rs.iterMap(rs.iterBorrow(_898), (x11: rs.i64): rs.i64 => {
 				return x11;
-			}), isK3), r91);
+			});
+			const v89: rs.i64 | undefined = rs.iterRfind(_897, isK3);
+			state$i64_Option_i64(out, v89, r91);
 			const r92: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterFold(rs.iterMap(rs.iterBorrow(r92), (x12: rs.i64): rs.i64 => {
+			const _905: rs.RangeInclusive<rs.i64> = r92;
+			const _904: rs.Iter<rs.i64> = rs.iterMap(rs.iterBorrow(_905), (x12: rs.i64): rs.i64 => {
 				return x12;
-			}), 0, (n5: rs.usize, _39: rs.i64): rs.usize => {
+			});
+			const v90: rs.usize = rs.iterFold(_904, 0, (n5: rs.usize, _39: rs.i64): rs.usize => {
 				return rs.usizeAdd(n5, 1);
-			}), r92);
+			});
+			state$i64_usize(out, v90, r92);
 			const r93: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterNth(rs.iterMap(rs.iterBorrow(r93), (x13: rs.i64): rs.i64 => {
+			const _913: rs.RangeInclusive<rs.i64> = r93;
+			const _912: rs.Iter<rs.i64> = rs.iterMap(rs.iterBorrow(_913), (x13: rs.i64): rs.i64 => {
 				return x13;
-			}), n4), r93);
+			});
+			const v91: rs.i64 | undefined = rs.iterNth(_912, n4);
+			state$i64_Option_i64(out, v91, r93);
 			const r94: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterNthBack(rs.iterMap(rs.iterBorrow(r94), (x14: rs.i64): rs.i64 => {
+			const _921: rs.RangeInclusive<rs.i64> = r94;
+			const _920: rs.Iter<rs.i64> = rs.iterMap(rs.iterBorrow(_921), (x14: rs.i64): rs.i64 => {
 				return x14;
-			}), n4), r94);
+			});
+			const v92: rs.i64 | undefined = rs.iterNthBack(_920, n4);
+			state$i64_Option_i64(out, v92, r94);
 			const r95: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterMax(rs.iterRev(rs.iterMap(rs.iterBorrow(r95), (x15: rs.i64): rs.i64 => {
+			const _929: rs.RangeInclusive<rs.i64> = r95;
+			const _928: rs.Iter<rs.i64> = rs.iterMap(rs.iterBorrow(_929), (x15: rs.i64): rs.i64 => {
 				return x15;
-			})), rs.lt), r95);
+			});
+			const _927: rs.Iter<rs.i64> = rs.iterRev(_928);
+			const v93: rs.i64 | undefined = rs.iterMax(_927, rs.lt);
+			state$i64_Option_i64(out, v93, r95);
 			const r96: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterToVec(rs.iterMap(rs.iterBorrow(r96), (x16: rs.i64): rs.i64 => {
+			const _938: rs.RangeInclusive<rs.i64> = r96;
+			const _937: rs.Iter<rs.i64> = rs.iterMap(rs.iterBorrow(_938), (x16: rs.i64): rs.i64 => {
 				return x16;
-			}), undefined, 8, true).items.length, r96);
+			});
+			const _936: rs.Vec<rs.i64> = rs.iterToVec(_937, undefined, 8, true);
+			const v94: rs.usize = _936.items.length;
+			state$i64_usize(out, v94, r96);
 			const r97: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterCount(rs.iterInspect(rs.iterBorrow(r97), (_210: rs.i64): undefined => {})), r97);
+			const _945: rs.RangeInclusive<rs.i64> = r97;
+			const _944: rs.Iter<rs.i64> = rs.iterInspect(rs.iterBorrow(_945), (_210: rs.i64): undefined => {});
+			const v95: rs.usize = rs.iterCount(_944);
+			state$i64_usize(out, v95, r97);
 			const r98: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_bool(out, rs.iterAny(rs.iterInspect(rs.iterBorrow(r98), (_211: rs.i64): undefined => {}), (x17: rs.i64): boolean => {
+			const _953: rs.RangeInclusive<rs.i64> = r98;
+			const _952: rs.Iter<rs.i64> = rs.iterInspect(rs.iterBorrow(_953), (_211: rs.i64): undefined => {});
+			const _955: (a0: rs.i64) => boolean = (x17: rs.i64): boolean => {
 				return isK3(x17);
-			}), r98);
+			};
+			const v96: boolean = rs.iterAny(_952, _955);
+			state$i64_bool(out, v96, r98);
 			const r99: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterToVec(rs.iterInspect(rs.iterBorrow(r99), (_212: rs.i64): undefined => {}), "next", 8).items.length, r99);
+			const _964: rs.RangeInclusive<rs.i64> = r99;
+			const _963: rs.Iter<rs.i64> = rs.iterInspect(rs.iterBorrow(_964), (_212: rs.i64): undefined => {});
+			const _962: rs.Vec<rs.i64> = rs.iterToVec(_963, "next", 8);
+			const v97: rs.usize = _962.items.length;
+			state$i64_usize(out, v97, r99);
 			const r100: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
 			const _971: rs.RangeInclusive<rs.i64> = r100;
 			const _973: (a0: rs.i64) => boolean = (x18: rs.i64): boolean => {
 				return !isK3(x18);
 			};
-			state$i64_usize(out, rs.iterCount(rs.iterFilter(rs.iterBorrow(_971), _973)), r100);
+			const _970: rs.Iter<rs.i64> = rs.iterFilter(rs.iterBorrow(_971), _973);
+			const v98: rs.usize = rs.iterCount(_970);
+			state$i64_usize(out, v98, r100);
 			const r101: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterToOption(rs.iterFilter(rs.iterBorrow(r101), isK3).next()), r101);
+			const _981: rs.RangeInclusive<rs.i64> = r101;
+			const _980: rs.Iter<rs.i64> = rs.iterFilter(rs.iterBorrow(_981), isK3);
+			const v99: rs.i64 | undefined = rs.iterToOption(_980.next());
+			state$i64_Option_i64(out, v99, r101);
 			const r102: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterToOption(rs.iterFilter(rs.iterBorrow(r102), isK3).nextBack()), r102);
+			const _989: rs.RangeInclusive<rs.i64> = r102;
+			const _988: rs.Iter<rs.i64> = rs.iterFilter(rs.iterBorrow(_989), isK3);
+			const v100: rs.i64 | undefined = rs.iterToOption(_988.nextBack());
+			state$i64_Option_i64(out, v100, r102);
 			const r103: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterToVec(rs.iterFilter(rs.iterBorrow(r103), (_213: rs.i64): boolean => {
+			const _998: rs.RangeInclusive<rs.i64> = r103;
+			const _997: rs.Iter<rs.i64> = rs.iterFilter(rs.iterBorrow(_998), (_213: rs.i64): boolean => {
 				return true;
-			}), "next", 8).items.length, r103);
+			});
+			const _996: rs.Vec<rs.i64> = rs.iterToVec(_997, "next", 8);
+			const v101: rs.usize = _996.items.length;
+			state$i64_usize(out, v101, r103);
 			const r104: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
 			const _1005: rs.RangeInclusive<rs.i64> = r104;
 			const _1007: (a0: rs.i64) => rs.i64 | undefined = (x19: rs.i64): rs.i64 | undefined => {
-				return thenSome$179x8nl(!isK3(x19), x19);
+				const part = x19;
+				const _312: boolean = !isK3(part);
+				return thenSome$179x8nl(_312, x19);
 			};
-			state$i64_usize(out, rs.iterCount(rs.iterFilterMap(rs.iterBorrow(_1005), _1007)), r104);
+			const _1004: rs.Iter<rs.i64> = rs.iterFilterMap(rs.iterBorrow(_1005), _1007);
+			const v102: rs.usize = rs.iterCount(_1004);
+			state$i64_usize(out, v102, r104);
 			const r105: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
 			const _1015: rs.RangeInclusive<rs.i64> = r105;
 			const _1017: (a0: rs.i64) => rs.i64 | undefined = (x20: rs.i64): rs.i64 | undefined => {
-				return thenSome$179x8nl(isK3(x20), x20);
+				const part2 = x20;
+				const _315: boolean = isK3(part2);
+				return thenSome$179x8nl(_315, x20);
 			};
-			state$i64_Option_i64(out, rs.iterToOption(rs.iterFilterMap(rs.iterBorrow(_1015), _1017).next()), r105);
+			const _1014: rs.Iter<rs.i64> = rs.iterFilterMap(rs.iterBorrow(_1015), _1017);
+			const v103: rs.i64 | undefined = rs.iterToOption(_1014.next());
+			state$i64_Option_i64(out, v103, r105);
 			const r106: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
 			const _1025: rs.RangeInclusive<rs.i64> = r106;
 			const _1027: (a0: rs.i64) => rs.i64 | undefined = (x21: rs.i64): rs.i64 | undefined => {
-				return thenSome$179x8nl(isK3(x21), x21);
+				const part3 = x21;
+				const _316: boolean = isK3(part3);
+				return thenSome$179x8nl(_316, x21);
 			};
-			state$i64_Option_i64(out, rs.iterToOption(rs.iterFilterMap(rs.iterBorrow(_1025), _1027).nextBack()), r106);
+			const _1024: rs.Iter<rs.i64> = rs.iterFilterMap(rs.iterBorrow(_1025), _1027);
+			const v104: rs.i64 | undefined = rs.iterToOption(_1024.nextBack());
+			state$i64_Option_i64(out, v104, r106);
 			const r107: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterCount(rs.iterEnumerate(rs.iterBorrow(r107))), r107);
+			const _1034: rs.RangeInclusive<rs.i64> = r107;
+			const _1033: rs.Iter<[rs.usize, rs.i64]> = rs.iterEnumerate(rs.iterBorrow(_1034));
+			const v105: rs.usize = rs.iterCount(_1033);
+			state$i64_usize(out, v105, r107);
 			const r108: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_usize(out, rs.iterPosition(rs.iterEnumerate(rs.iterBorrow(r108)), (_214: [rs.usize, rs.i64]): boolean => {
-				return isK3(_214[1]);
-			}), r108);
+			const _1042: rs.RangeInclusive<rs.i64> = r108;
+			const _1041: rs.Iter<[rs.usize, rs.i64]> = rs.iterEnumerate(rs.iterBorrow(_1042));
+			const _1044: (a0: [rs.usize, rs.i64]) => boolean = (_214: [rs.usize, rs.i64]): boolean => {
+				const part4 = _214[1];
+				return isK3(part4);
+			};
+			const v106: rs.usize | undefined = rs.iterPosition(_1041, _1044);
+			state$i64_Option_usize(out, v106, r108);
 			const r109: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_tuple2_usize_i64(out, rs.iterLast(rs.iterEnumerate(rs.iterBorrow(r109))), r109);
+			const _1051: rs.RangeInclusive<rs.i64> = r109;
+			const _1050: rs.Iter<[rs.usize, rs.i64]> = rs.iterEnumerate(rs.iterBorrow(_1051));
+			const v107: [rs.usize, rs.i64] | undefined = rs.iterLast(_1050);
+			state$i64_Option_tuple2_usize_i64(out, v107, r109);
 			const r110: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
 			const _1058: rs.RangeInclusive<rs.i64> = r110;
 			const _1060: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, lo5, rs.i64Step);
-			state$i64_usize(out, rs.iterCount(rs.iterChain(rs.iterBorrow(_1058), _1060)), r110);
+			const _1057: rs.Iter<rs.i64> = rs.iterChain(rs.iterBorrow(_1058), _1060);
+			const v108: rs.usize = rs.iterCount(_1057);
+			state$i64_usize(out, v108, r110);
 			const r111: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterLast(rs.iterChain(new rs.RangeInclusive(hi5, hi5, rs.i64Step), rs.iterBorrow(r111))), r111);
+			const _1066: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(hi5, hi5, rs.i64Step);
+			const _1067: rs.RangeInclusive<rs.i64> = r111;
+			const _1065: rs.Iter<rs.i64> = rs.iterChain(_1066, rs.iterBorrow(_1067));
+			const v109: rs.i64 | undefined = rs.iterLast(_1065);
+			state$i64_Option_i64(out, v109, r111);
 			const r112: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
 			const _1075: rs.RangeInclusive<rs.i64> = r112;
 			const _1077: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(hi5, hi5, rs.i64Step);
-			state$i64_bool(out, rs.iterAny(rs.iterChain(rs.iterBorrow(_1075), _1077), (x23: rs.i64): boolean => {
+			const _1074: rs.Iter<rs.i64> = rs.iterChain(rs.iterBorrow(_1075), _1077);
+			const _1078: (a0: rs.i64) => boolean = (x23: rs.i64): boolean => {
 				return isK3(x23);
-			}), r112);
+			};
+			const v110: boolean = rs.iterAny(_1074, _1078);
+			state$i64_bool(out, v110, r112);
 			const r113: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
 			const _1086: rs.RangeInclusive<rs.i64> = r113;
 			const _1088: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, lo5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterLast(rs.iterRev(rs.iterChain(rs.iterBorrow(_1086), _1088))), r113);
+			const _1085: rs.Iter<rs.i64> = rs.iterChain(rs.iterBorrow(_1086), _1088);
+			const _1084: rs.Iter<rs.i64> = rs.iterRev(_1085);
+			const v111: rs.i64 | undefined = rs.iterLast(_1084);
+			state$i64_Option_i64(out, v111, r113);
 			const r114: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterCount(rs.iterRev(rs.iterBorrow(r114))), r114);
+			const _1094: rs.RangeInclusive<rs.i64> = r114;
+			const _1093: rs.Iter<rs.i64> = rs.iterRev(rs.iterBorrow(_1094));
+			const v112: rs.usize = rs.iterCount(_1093);
+			state$i64_usize(out, v112, r114);
 			const r115: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_usize(out, rs.iterPosition(rs.iterRev(rs.iterBorrow(r115)), (x24: rs.i64): boolean => {
+			const _1102: rs.RangeInclusive<rs.i64> = r115;
+			const _1101: rs.Iter<rs.i64> = rs.iterRev(rs.iterBorrow(_1102));
+			const _1104: (a0: rs.i64) => boolean = (x24: rs.i64): boolean => {
 				return isK3(x24);
-			}), r115);
+			};
+			const v113: rs.usize | undefined = rs.iterPosition(_1101, _1104);
+			state$i64_Option_usize(out, v113, r115);
 			const r116: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterMin(rs.iterRev(rs.iterBorrow(r116)), rs.lt), r116);
+			const _1111: rs.RangeInclusive<rs.i64> = r116;
+			const _1110: rs.Iter<rs.i64> = rs.iterRev(rs.iterBorrow(_1111));
+			const v114: rs.i64 | undefined = rs.iterMin(_1110, rs.lt);
+			state$i64_Option_i64(out, v114, r116);
 			const r117: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterLast(rs.iterRev(rs.iterRev(rs.iterBorrow(r117)))), r117);
+			const _1119: rs.RangeInclusive<rs.i64> = r117;
+			const _1118: rs.Iter<rs.i64> = rs.iterRev(rs.iterBorrow(_1119));
+			const _1117: rs.Iter<rs.i64> = rs.iterRev(_1118);
+			const v115: rs.i64 | undefined = rs.iterLast(_1117);
+			state$i64_Option_i64(out, v115, r117);
 			const r118: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterLast(rs.iterTake(rs.iterBorrow(r118), n4)), r118);
+			const _1126: rs.RangeInclusive<rs.i64> = r118;
+			const _1125: rs.Iter<rs.i64> = rs.iterTake(rs.iterBorrow(_1126), n4);
+			const v116: rs.i64 | undefined = rs.iterLast(_1125);
+			state$i64_Option_i64(out, v116, r118);
 			const r119: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
 			const _1133: rs.RangeInclusive<rs.i64> = r119;
 			const _1135: rs.usize = rs.usizeAdd(n4, 1);
-			state$i64_Option_i64(out, rs.iterMax(rs.iterTake(rs.iterBorrow(_1133), _1135), rs.lt), r119);
+			const _1132: rs.Iter<rs.i64> = rs.iterTake(rs.iterBorrow(_1133), _1135);
+			const v117: rs.i64 | undefined = rs.iterMax(_1132, rs.lt);
+			state$i64_Option_i64(out, v117, r119);
 			const r120: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterCount(rs.iterTake(rs.iterBorrow(r120), n4)), r120);
+			const _1142: rs.RangeInclusive<rs.i64> = r120;
+			const _1141: rs.Iter<rs.i64> = rs.iterTake(rs.iterBorrow(_1142), n4);
+			const v118: rs.usize = rs.iterCount(_1141);
+			state$i64_usize(out, v118, r120);
 			const r121: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterCount(rs.iterMap(rs.iterTake(rs.iterBorrow(r121), n4), (x25: rs.i64): rs.i64 => {
+			const _1150: rs.RangeInclusive<rs.i64> = r121;
+			const _1149: rs.Iter<rs.i64> = rs.iterTake(rs.iterBorrow(_1150), n4);
+			const _1148: rs.Iter<rs.i64> = rs.iterMap(_1149, (x25: rs.i64): rs.i64 => {
 				return x25;
-			})), r121);
+			});
+			const v119: rs.usize = rs.iterCount(_1148);
+			state$i64_usize(out, v119, r121);
 			const r122: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterMin(rs.iterTake(rs.iterBorrow(r122), 4294967295), rs.lt), r122);
+			const _1157: rs.RangeInclusive<rs.i64> = r122;
+			const _1156: rs.Iter<rs.i64> = rs.iterTake(rs.iterBorrow(_1157), 4294967295);
+			const v120: rs.i64 | undefined = rs.iterMin(_1156, rs.lt);
+			state$i64_Option_i64(out, v120, r122);
 			const r123: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterCount(rs.iterEnumerate(rs.iterTake(rs.iterBorrow(r123), n4))), r123);
+			const _1165: rs.RangeInclusive<rs.i64> = r123;
+			const _1164: rs.Iter<rs.i64> = rs.iterTake(rs.iterBorrow(_1165), n4);
+			const _1163: rs.Iter<[rs.usize, rs.i64]> = rs.iterEnumerate(_1164);
+			const v121: rs.usize = rs.iterCount(_1163);
+			state$i64_usize(out, v121, r123);
 			const r124: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterToOption(rs.iterSkip(rs.iterBorrow(r124), n4).next()), r124);
+			const _1173: rs.RangeInclusive<rs.i64> = r124;
+			const _1172: rs.Iter<rs.i64> = rs.iterSkip(rs.iterBorrow(_1173), n4);
+			const v122: rs.i64 | undefined = rs.iterToOption(_1172.next());
+			state$i64_Option_i64(out, v122, r124);
 			const r125: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterCount(rs.iterSkip(rs.iterBorrow(r125), n4)), r125);
+			const _1180: rs.RangeInclusive<rs.i64> = r125;
+			const _1179: rs.Iter<rs.i64> = rs.iterSkip(rs.iterBorrow(_1180), n4);
+			const v123: rs.usize = rs.iterCount(_1179);
+			state$i64_usize(out, v123, r125);
 			const r126: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterLast(rs.iterSkip(rs.iterBorrow(r126), n4)), r126);
+			const _1187: rs.RangeInclusive<rs.i64> = r126;
+			const _1186: rs.Iter<rs.i64> = rs.iterSkip(rs.iterBorrow(_1187), n4);
+			const v124: rs.i64 | undefined = rs.iterLast(_1186);
+			state$i64_Option_i64(out, v124, r126);
 			const r127: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterMax(rs.iterSkip(rs.iterBorrow(r127), n4), rs.lt), r127);
+			const _1194: rs.RangeInclusive<rs.i64> = r127;
+			const _1193: rs.Iter<rs.i64> = rs.iterSkip(rs.iterBorrow(_1194), n4);
+			const v125: rs.i64 | undefined = rs.iterMax(_1193, rs.lt);
+			state$i64_Option_i64(out, v125, r127);
 			const r128: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterToVec(rs.iterSkip(rs.iterBorrow(r128), n4), "next", 8).items.length, r128);
+			const _1203: rs.RangeInclusive<rs.i64> = r128;
+			const _1202: rs.Iter<rs.i64> = rs.iterSkip(rs.iterBorrow(_1203), n4);
+			const _1201: rs.Vec<rs.i64> = rs.iterToVec(_1202, "next", 8);
+			const v126: rs.usize = _1201.items.length;
+			state$i64_usize(out, v126, r128);
 			const r129: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterToOption(rs.iterSkipWhile(rs.iterBorrow(r129), below2).next()), r129);
+			const _1211: rs.RangeInclusive<rs.i64> = r129;
+			const _1210: rs.Iter<rs.i64> = rs.iterSkipWhile(rs.iterBorrow(_1211), below2);
+			const v127: rs.i64 | undefined = rs.iterToOption(_1210.next());
+			state$i64_Option_i64(out, v127, r129);
 			const r130: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterCount(rs.iterSkipWhile(rs.iterBorrow(r130), below2)), r130);
+			const _1218: rs.RangeInclusive<rs.i64> = r130;
+			const _1217: rs.Iter<rs.i64> = rs.iterSkipWhile(rs.iterBorrow(_1218), below2);
+			const v128: rs.usize = rs.iterCount(_1217);
+			state$i64_usize(out, v128, r130);
 			const r131: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterCount(rs.iterTakeWhile(rs.iterBorrow(r131), below2)), r131);
+			const _1225: rs.RangeInclusive<rs.i64> = r131;
+			const _1224: rs.Iter<rs.i64> = rs.iterTakeWhile(rs.iterBorrow(_1225), below2);
+			const v129: rs.usize = rs.iterCount(_1224);
+			state$i64_usize(out, v129, r131);
 			const r132: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterLast(rs.iterTakeWhile(rs.iterBorrow(r132), (_215: rs.i64): boolean => {
+			const _1232: rs.RangeInclusive<rs.i64> = r132;
+			const _1231: rs.Iter<rs.i64> = rs.iterTakeWhile(rs.iterBorrow(_1232), (_215: rs.i64): boolean => {
 				return true;
-			})), r132);
+			});
+			const v130: rs.i64 | undefined = rs.iterLast(_1231);
+			state$i64_Option_i64(out, v130, r132);
 			const r133: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterToVec(rs.iterTakeWhile(rs.iterBorrow(r133), below2), "next", 8).items.length, r133);
+			const _1241: rs.RangeInclusive<rs.i64> = r133;
+			const _1240: rs.Iter<rs.i64> = rs.iterTakeWhile(rs.iterBorrow(_1241), below2);
+			const _1239: rs.Vec<rs.i64> = rs.iterToVec(_1240, "next", 8);
+			const v131: rs.usize = _1239.items.length;
+			state$i64_usize(out, v131, r133);
 			const r134: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
 			const _1248: rs.RangeInclusive<rs.i64> = r134;
 			const _1250: (a0: rs.i64) => rs.i64 | undefined = (x26: rs.i64): rs.i64 | undefined => {
-				return thenSome$179x8nl(below2(x26), x26);
+				const part5 = x26;
+				const _319: boolean = below2(part5);
+				return thenSome$179x8nl(_319, x26);
 			};
-			state$i64_usize(out, rs.iterCount(rs.iterMapWhile(rs.iterBorrow(_1248), _1250)), r134);
+			const _1247: rs.Iter<rs.i64> = rs.iterMapWhile(rs.iterBorrow(_1248), _1250);
+			const v132: rs.usize = rs.iterCount(_1247);
+			state$i64_usize(out, v132, r134);
 			const r135: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterLast(rs.iterMapWhile(rs.iterBorrow(r135), (x27: rs.i64): rs.i64 | undefined => {
+			const _1257: rs.RangeInclusive<rs.i64> = r135;
+			const _1256: rs.Iter<rs.i64> = rs.iterMapWhile(rs.iterBorrow(_1257), (x27: rs.i64): rs.i64 | undefined => {
 				return x27;
-			})), r135);
+			});
+			const v133: rs.i64 | undefined = rs.iterLast(_1256);
+			state$i64_Option_i64(out, v133, r135);
 			const r136: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterToVec(rs.iterMapWhile(rs.iterBorrow(r136), (x28: rs.i64): rs.i64 | undefined => {
+			const _1266: rs.RangeInclusive<rs.i64> = r136;
+			const _1265: rs.Iter<rs.i64> = rs.iterMapWhile(rs.iterBorrow(_1266), (x28: rs.i64): rs.i64 | undefined => {
 				return x28;
-			}), "next", 8).items.length, r136);
+			});
+			const _1264: rs.Vec<rs.i64> = rs.iterToVec(_1265, "next", 8);
+			const v134: rs.usize = _1264.items.length;
+			state$i64_usize(out, v134, r136);
 			const r137: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterCount(rs.iterFuse(rs.iterBorrow(r137), true)), r137);
+			const _1273: rs.RangeInclusive<rs.i64> = r137;
+			const _1272: rs.Iter<rs.i64> = rs.iterFuse(rs.iterBorrow(_1273), true);
+			const v135: rs.usize = rs.iterCount(_1272);
+			state$i64_usize(out, v135, r137);
 			const r138: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_bool(out, rs.iterAny(rs.iterRev(rs.iterFuse(rs.iterBorrow(r138), true)), (x29: rs.i64): boolean => {
+			const _1282: rs.RangeInclusive<rs.i64> = r138;
+			const _1281: rs.Iter<rs.i64> = rs.iterFuse(rs.iterBorrow(_1282), true);
+			const _1280: rs.Iter<rs.i64> = rs.iterRev(_1281);
+			const _1284: (a0: rs.i64) => boolean = (x29: rs.i64): boolean => {
 				return isK3(x29);
-			}), r138);
+			};
+			const v136: boolean = rs.iterAny(_1280, _1284);
+			state$i64_bool(out, v136, r138);
 			const r139: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			const p5: rs.Peekable<rs.i64> = rs.iterPeekable(rs.iterBorrow(r139));
-			state$i64_tuple2_Option_i64_usize(out, [rs.peekablePeek(p5), rs.iterCount(p5)] as [rs.i64 | undefined, rs.usize], r139);
+			const _1291: rs.RangeInclusive<rs.i64> = r139;
+			const p5: rs.Peekable<rs.i64> = rs.iterPeekable(rs.iterBorrow(_1291));
+			const _1294: rs.i64 | undefined = rs.peekablePeek(p5);
+			const peeked4: rs.i64 | undefined = _1294;
+			const _1297: rs.Peekable<rs.i64> = p5;
+			const v137: [rs.i64 | undefined, rs.usize] = [peeked4, rs.iterCount(_1297)];
+			state$i64_tuple2_Option_i64_usize(out, v137, r139);
 			const r140: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			const p6: rs.Peekable<rs.i64> = rs.iterPeekable(rs.iterBorrow(r140));
-			state$i64_tuple2_Option_i64_Option_i64(out, [rs.peekablePeek(p6), rs.iterLast(rs.iterRev(p6))] as [rs.i64 | undefined, rs.i64 | undefined], r140);
+			const _1303: rs.RangeInclusive<rs.i64> = r140;
+			const p6: rs.Peekable<rs.i64> = rs.iterPeekable(rs.iterBorrow(_1303));
+			const _1306: rs.i64 | undefined = rs.peekablePeek(p6);
+			const peeked5: rs.i64 | undefined = _1306;
+			const _1310: rs.Peekable<rs.i64> = p6;
+			const _1309: rs.Iter<rs.i64> = rs.iterRev(_1310);
+			const v138: [rs.i64 | undefined, rs.i64 | undefined] = [peeked5, rs.iterLast(_1309)];
+			state$i64_tuple2_Option_i64_Option_i64(out, v138, r140);
 			const r141: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			const p7: rs.Peekable<rs.i64> = rs.iterPeekable(rs.iterBorrow(r141));
-			state$i64_tuple2_Option_i64_Option_usize(out, [rs.peekablePeek(p7), rs.iterPosition(p7, (x30: rs.i64): boolean => {
+			const _1316: rs.RangeInclusive<rs.i64> = r141;
+			const p7: rs.Peekable<rs.i64> = rs.iterPeekable(rs.iterBorrow(_1316));
+			const _1319: rs.i64 | undefined = rs.peekablePeek(p7);
+			const peeked6: rs.i64 | undefined = _1319;
+			const _1323: (a0: rs.i64) => boolean = (x30: rs.i64): boolean => {
 				return isK3(x30);
-			})] as [rs.i64 | undefined, rs.usize | undefined], r141);
+			};
+			const v139: [rs.i64 | undefined, rs.usize | undefined] = [peeked6, rs.iterPosition(p7, _1323)];
+			state$i64_tuple2_Option_i64_Option_usize(out, v139, r141);
 			const r142: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterLast(rs.iterPeekable(rs.iterBorrow(r142))), r142);
+			const _1330: rs.RangeInclusive<rs.i64> = r142;
+			const _1329: rs.Peekable<rs.i64> = rs.iterPeekable(rs.iterBorrow(_1330));
+			const v140: rs.i64 | undefined = rs.iterLast(_1329);
+			state$i64_Option_i64(out, v140, r142);
 			const r143: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			const p8: rs.Peekable<rs.i64> = rs.iterPeekable(rs.iterBorrow(r143));
-			const iter8: rs.Peekable<rs.i64> = p8;
+			const _1337: rs.RangeInclusive<rs.i64> = r143;
+			const p8: rs.Peekable<rs.i64> = rs.iterPeekable(rs.iterBorrow(_1337));
+			const _1340: rs.Peekable<rs.i64> = p8;
+			const _1339: rs.Peekable<rs.i64> = _1340;
+			iter8.v = _1339;
 			while (true) {
-				const _1343: rs.i64 | rs.Done = iter8.next();
+				const _1343: rs.i64 | rs.Done = iter8.v.next();
 				if (_1343 === rs.DONE) {
 					break;
 				}
@@ -815,84 +1471,135 @@ export function folds(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 					break;
 				}
 			}
-			state$i64_Option_i64(out, rs.peekablePeek(p8), r143);
+			const _1351: rs.i64 | undefined = rs.peekablePeek(p8);
+			const v141: rs.i64 | undefined = _1351;
+			state$i64_Option_i64(out, v141, r143);
 			const r144: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterCount(rs.iterFlatMap(rs.iterBorrow(r144), (x31: rs.i64): rs.i64 | undefined => {
+			const _1358: rs.RangeInclusive<rs.i64> = r144;
+			const _1357: rs.Iter<rs.i64> = rs.iterFlatMap(rs.iterBorrow(_1358), (x31: rs.i64): rs.i64 | undefined => {
 				return x31;
-			}, (value: rs.i64 | undefined) => rs.iterOption(value), true, undefined, true)), r144);
+			}, (value: rs.i64 | undefined) => rs.iterOption(value), true, undefined, true);
+			const v142: rs.usize = rs.iterCount(_1357);
+			state$i64_usize(out, v142, r144);
 			const r145: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterToOption(rs.iterFlatMap(rs.iterBorrow(r145), (x32: rs.i64): rs.i64 | undefined => {
+			const _1366: rs.RangeInclusive<rs.i64> = r145;
+			const _1365: rs.Iter<rs.i64> = rs.iterFlatMap(rs.iterBorrow(_1366), (x32: rs.i64): rs.i64 | undefined => {
 				return x32;
-			}, (value: rs.i64 | undefined) => rs.iterOption(value), true, undefined, true).next()), r145);
+			}, (value: rs.i64 | undefined) => rs.iterOption(value), true, undefined, true);
+			const v143: rs.i64 | undefined = rs.iterToOption(_1365.next());
+			state$i64_Option_i64(out, v143, r145);
 			const r146: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
 			const _1374: rs.RangeInclusive<rs.i64> = r146;
 			const _1376: (a0: rs.i64) => rs.RangeInclusive<rs.i64> = (x33: rs.i64): rs.RangeInclusive<rs.i64> => {
-				return new rs.RangeInclusive(lo5, x33, rs.i64Step);
+				const _325: rs.i64 = lo5;
+				return new rs.RangeInclusive(_325, x33, rs.i64Step);
 			};
-			state$i64_usize(out, rs.iterCount(rs.iterFlatten(rs.iterMap(rs.iterBorrow(_1374), _1376), undefined, true)), r146);
+			const _1373: rs.Iter<rs.RangeInclusive<rs.i64>> = rs.iterMap(rs.iterBorrow(_1374), _1376);
+			const _1372: rs.Iter<rs.i64> = rs.iterFlatten(_1373, undefined, true);
+			const v144: rs.usize = rs.iterCount(_1372);
+			state$i64_usize(out, v144, r146);
 			const r147: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
 			const _1384: rs.RangeInclusive<rs.i64> = r147;
 			const _1386: (a0: rs.i64) => rs.RangeInclusive<rs.i64> = (x34: rs.i64): rs.RangeInclusive<rs.i64> => {
-				return new rs.RangeInclusive(x34, hi5, rs.i64Step);
+				const _326: rs.i64 = hi5;
+				return new rs.RangeInclusive(x34, _326, rs.i64Step);
 			};
-			state$i64_Option_usize(out, rs.iterPosition(rs.iterFlatMap(rs.iterBorrow(_1384), _1386, undefined, true), (x35: rs.i64): boolean => {
+			const _1383: rs.Iter<rs.i64> = rs.iterFlatMap(rs.iterBorrow(_1384), _1386, undefined, true);
+			const _1388: (a0: rs.i64) => boolean = (x35: rs.i64): boolean => {
 				return isK3(x35);
-			}), r147);
+			};
+			const v145: rs.usize | undefined = rs.iterPosition(_1383, _1388);
+			state$i64_Option_usize(out, v145, r147);
 			const r148: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_i64(out, rs.iterLast(rs.iterRev(rs.iterFlatMap(rs.iterBorrow(r148), (x36: rs.i64): rs.i64[] => {
+			const _1396: rs.RangeInclusive<rs.i64> = r148;
+			const _1395: rs.Iter<rs.i64> = rs.iterFlatMap(rs.iterBorrow(_1396), (x36: rs.i64): rs.i64[] => {
 				return [x36, x36];
-			}, (value: rs.i64[]) => rs.iterSlice(value), true, 2))), r148);
+			}, (value: rs.i64[]) => rs.iterSlice(value), true, 2);
+			const _1394: rs.Iter<rs.i64> = rs.iterRev(_1395);
+			const v146: rs.i64 | undefined = rs.iterLast(_1394);
+			state$i64_Option_i64(out, v146, r148);
 			const r149: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
 			const _1403: rs.RangeInclusive<rs.i64> = r149;
 			const _1405: rs.usize = rs.usizeAdd(n4, 1);
-			state$i64_usize(out, rs.iterCount(rs.iterStepBy(rs.iterBorrow(_1403), _1405)), r149);
+			const _1402: rs.Iter<rs.i64> = rs.iterStepBy(rs.iterBorrow(_1403), _1405);
+			const v147: rs.usize = rs.iterCount(_1402);
+			state$i64_usize(out, v147, r149);
 			const r150: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_bool(out, rs.iterAny(rs.iterZip(rs.iterBorrow(r150), new rs.Range(0, n4), "len"), (_219: [rs.i64, rs.usize]): boolean => {
+			const _1413: rs.RangeInclusive<rs.i64> = r150;
+			const _1412: rs.Iter<[rs.i64, rs.usize]> = rs.iterZip(rs.iterBorrow(_1413), new rs.Range(0, n4), "len");
+			const v148: boolean = rs.iterAny(_1412, (_219: [rs.i64, rs.usize]): boolean => {
 				return false;
-			}), r150);
+			});
+			state$i64_bool(out, v148, r150);
 			const r151: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterCount(rs.iterZip(rs.iterBorrow(r151), new rs.Range(0, n4), "len")), r151);
+			const _1421: rs.RangeInclusive<rs.i64> = r151;
+			const _1420: rs.Iter<[rs.i64, rs.usize]> = rs.iterZip(rs.iterBorrow(_1421), new rs.Range(0, n4), "len");
+			const v149: rs.usize = rs.iterCount(_1420);
+			state$i64_usize(out, v149, r151);
 			const r152: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_tuple2_i64_usize(out, rs.iterLast(rs.iterZip(rs.iterBorrow(r152), new rs.Range(0, n4), "len")), r152);
+			const _1429: rs.RangeInclusive<rs.i64> = r152;
+			const _1428: rs.Iter<[rs.i64, rs.usize]> = rs.iterZip(rs.iterBorrow(_1429), new rs.Range(0, n4), "len");
+			const v150: [rs.i64, rs.usize] | undefined = rs.iterLast(_1428);
+			state$i64_Option_tuple2_i64_usize(out, v150, r152);
 			const r153: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_usize(out, rs.iterToVec(rs.iterMap(rs.iterZip(rs.iterBorrow(r153), new rs.Range(0, n4), "len"), (_220: [rs.i64, rs.usize]): rs.i64 => {
+			const _1440: rs.RangeInclusive<rs.i64> = r153;
+			const _1439: rs.Iter<[rs.i64, rs.usize]> = rs.iterZip(rs.iterBorrow(_1440), new rs.Range(0, n4), "len");
+			const _1438: rs.Iter<rs.i64> = rs.iterMap(_1439, (_220: [rs.i64, rs.usize]): rs.i64 => {
 				return _220[0];
-			}), undefined, 8, true).items.length, r153);
+			});
+			const _1437: rs.Vec<rs.i64> = rs.iterToVec(_1438, undefined, 8, true);
+			const v151: rs.usize = _1437.items.length;
+			state$i64_usize(out, v151, r153);
 			const r154: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Option_usize(out, rs.iterPosition(rs.iterZip(rs.iterBorrow(r154), new rs.Range(0, n4), "len"), (_221: [rs.i64, rs.usize]): boolean => {
+			const _1449: rs.RangeInclusive<rs.i64> = r154;
+			const _1448: rs.Iter<[rs.i64, rs.usize]> = rs.iterZip(rs.iterBorrow(_1449), new rs.Range(0, n4), "len");
+			const v152: rs.usize | undefined = rs.iterPosition(_1448, (_221: [rs.i64, rs.usize]): boolean => {
 				return false;
-			}), r154);
+			});
+			state$i64_Option_usize(out, v152, r154);
 			const r155: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
-			state$i64_Result_usize_unit(out, result_map$1eib7de(rs.iterCollectResult(rs.iterMap(rs.iterBorrow(r155), (x38: rs.i64): rs.Result<rs.i64, undefined> => {
+			const _1458: rs.RangeInclusive<rs.i64> = r155;
+			const _1457: rs.Iter<rs.Result<rs.i64, undefined>> = rs.iterMap(rs.iterBorrow(_1458), (x38: rs.i64): rs.Result<rs.i64, undefined> => {
 				return rs.Ok(x38);
-			}), (values: rs.Iter<rs.i64>) => rs.iterToVec(values, undefined, 8)), (v159: rs.Vec<rs.i64>): rs.usize => {
+			});
+			const _1456: rs.Result<rs.Vec<rs.i64>, undefined> = rs.iterCollectResult(_1457, (values: rs.Iter<rs.i64>) => rs.iterToVec(values, undefined, 8));
+			const v153: rs.Result<rs.usize, undefined> = result_map$12a4eri(_1456, (v159: rs.Vec<rs.i64>): rs.usize => {
 				return v159.items.length;
-			}), r155);
+			});
+			state$i64_Result_usize_unit(out, v153, r155);
 			const r156: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
 			const _1465: rs.RangeInclusive<rs.i64> = r156;
 			const _1467: (a0: rs.i64) => rs.i64 | undefined = (x39: rs.i64): rs.i64 | undefined => {
-				if (!isK3(x39)) {
+				const part6 = x39;
+				if (!isK3(part6)) {
 					return x39;
 				}
 				return undefined;
 			};
-			state$i64_Option_usize(out, option_map$122xb11(rs.iterCollectOption(rs.iterMap(rs.iterBorrow(_1465), _1467), (values: rs.Iter<rs.i64>) => rs.iterToVec(values, undefined, 8)), (v160: rs.Vec<rs.i64>): rs.usize => {
+			const items2: rs.Iter<rs.i64 | undefined> = rs.iterMap(rs.iterBorrow(_1465), _1467);
+			const _1469: rs.Vec<rs.i64> | undefined = rs.iterCollectOption(items2, (values: rs.Iter<rs.i64>) => rs.iterToVec(values, undefined, 8));
+			const v154: rs.usize | undefined = option_map$173nwiu(_1469, (v160: rs.Vec<rs.i64>): rs.usize => {
 				return v160.items.length;
-			}), r156);
+			});
+			state$i64_Option_usize(out, v154, r156);
 			const r157: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
 			const v156: rs.Vec<rs.i64> = new rs.Vec();
-			const _1477: rs.Iter<rs.i64> = rs.iterMap(rs.iterBorrow(r157), (x40: rs.i64): rs.i64 => {
+			const _1478: rs.RangeInclusive<rs.i64> = r157;
+			const _1477: rs.Iter<rs.i64> = rs.iterMap(rs.iterBorrow(_1478), (x40: rs.i64): rs.i64 => {
 				return x40;
 			});
 			rs.iterExtend(v156, _1477, undefined, 8, true);
-			state$i64_usize(out, v156.items.length, r157);
+			const v155: rs.usize = v156.items.length;
+			state$i64_usize(out, v155, r157);
 			const r158: rs.RangeInclusive<rs.i64> = new rs.RangeInclusive(lo5, hi5, rs.i64Step);
 			const v158: rs.Vec<rs.i64> = new rs.Vec();
-			const _1488: rs.Iter<rs.i64> = rs.iterTakeWhile(rs.iterBorrow(r158), (_222: rs.i64): boolean => {
+			const _1489: rs.RangeInclusive<rs.i64> = r158;
+			const _1488: rs.Iter<rs.i64> = rs.iterTakeWhile(rs.iterBorrow(_1489), (_222: rs.i64): boolean => {
 				return true;
 			});
 			rs.iterExtend(v158, _1488, "next", 8);
-			state$i64_usize(out, v158.items.length, r158);
+			const v157: rs.usize = v158.items.length;
+			state$i64_usize(out, v157, r158);
 		}
 	}
 }

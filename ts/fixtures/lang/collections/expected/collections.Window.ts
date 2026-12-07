@@ -10,14 +10,16 @@ export interface Window {
 }
 
 export function startBound$ops_RangeBounds_u16(self: Window): rs.RangeBound<rs.u16> {
-	const _5: rs.RefCell<rs.Vec<rs.u16>> = rs.refCellBorrowMut(self.log);
+	const _7: rs.RefCell<rs.Vec<rs.u16>> = self.log;
+	const _5: rs.RefCell<rs.Vec<rs.u16>> = rs.refCellBorrowMut(_7);
 	_5.value.items.push(40960);
 	rs.refMutRelease(_5);
 	return { tag: "Included", _0: self.lo } as rs.RangeBound<rs.u16>;
 }
 
 export function endBound$ops_RangeBounds_u16(self: Window): rs.RangeBound<rs.u16> {
-	const _5: rs.RefCell<rs.Vec<rs.u16>> = rs.refCellBorrowMut(self.log);
+	const _7: rs.RefCell<rs.Vec<rs.u16>> = self.log;
+	const _5: rs.RefCell<rs.Vec<rs.u16>> = rs.refCellBorrowMut(_7);
 	_5.value.items.push(45056);
 	rs.refMutRelease(_5);
 	return { tag: "Excluded", _0: self.hi } as rs.RangeBound<rs.u16>;
