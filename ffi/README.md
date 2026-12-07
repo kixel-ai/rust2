@@ -664,7 +664,11 @@ in the [generation benchmark](../bench/generation/README.md).
 
 The glue depends on the runtime, [`rust2-std`](runtime/std/lib.rs), from crates.io, so every
 glue crate one library links, such as each of a family's crates', shares one borrow table,
-one set of thread ids, and one future executor. Its version is `0.<ABI>.<patch>`, so Cargo's
+one set of thread ids, one pool of lender nodes, and one future executor. A handle's borrow
+state lives in a [node](runtime/std/lend.rs) of that pool, whose memory never returns to the
+allocator: a borrow lent from the handle names the node and its epoch, which moves on as the
+value changes through `&mut`, moves out, or drops, and again before the node holds another
+value, so the borrow fails with `STD_STATUS_OUTLIVED` rather than reading what is gone. Its version is `0.<ABI>.<patch>`, so Cargo's
 compatible line, the 0.x minor version, is its ABI, `rust2_std::ABI`: a change to what
 [`abi.txt`](runtime/std/abi.txt) holds (the layout of a `#[repr(C)]` type,
 [`Vtable`](runtime/std/lib.rs) among them, an enum's discriminants, or a constant a binding

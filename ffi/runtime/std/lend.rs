@@ -1,0 +1,216 @@
+//! Lender nodes: the borrow state of every value a borrow may name, in memory that never
+//! returns to the allocator. A borrow names its lender's node and the node's state when it
+//! lent, an epoch beside a bit for a mutable loan, and each use holds the node's lock and
+//! then compares the state. A node's address stays a node's for the life of the process,
+//! so a borrow outliving its lender reads only a node, whose epoch moved on as the lender
+//! went: [`Node::free`] bumps it before the node is reused, and a reused node's state
+//! never repeats one an earlier lender lent at.
+//!
+//! The runtime compiles this beside `lib.rs`, and `ffi/tests/lend.rs` under loom, each with
+//! its own `atomic`, `Arc`, `Thread`, `StaticMutex`, and `thread_local!`.
+
+use std::cell::UnsafeCell;
+use std::ffi::c_char;
+
+use super::atomic::Ordering::{Acquire, Relaxed, Release};
+use super::atomic::{AtomicPtr, AtomicU64};
+use super::borrow::{Borrow, TAKEN, Table};
+use super::{Arc, StaticMutex, Status, Thread, relax};
+
+/// The bit of a node's state set while it is lent mutably, which a shared use of it ends, as
+/// using a lender ends its `&mut` loan under Rust's non-lexical lifetimes.
+pub const LENT_MUT: u64 = 1;
+/// One epoch, in a node's state, where the epoch sits above [`LENT_MUT`]: 63 bits, which no
+/// process bumps through.
+const EPOCH: u64 = 2;
+
+/// A node and its state when it lent, which a borrow lent from it names: the borrow stands
+/// while the state does.
+#[derive(Clone, Copy)]
+pub struct Lend {
+	pub node: &'static Node,
+	pub state: u64,
+}
+
+impl Lend {
+	/// Whether the lender is still as it was when it lent.
+	#[inline(always)]
+	pub fn stands(self) -> bool {
+		self.node.state() == self.state
+	}
+}
+
+/// The borrow state of one value, an owned handle's or a lent one's.
+pub struct Node {
+	/// The value's lock.
+	pub borrow: Borrow,
+	/// For a value that is not `Sync`, its thread's count of local borrows: touched only by
+	/// the thread the lock names.
+	pub depth: UnsafeCell<usize>,
+	/// The epoch, shifted above [`LENT_MUT`]: bumped each time the value is changed through
+	/// an exclusive borrow, moved out, or dropped, or the handle is freed, so no borrow lent
+	/// from it outlives any of them, and again as the node is reused.
+	state: AtomicU64,
+	/// The C function whose call, future, or returned value holds the value exclusively, or
+	/// borrows it shared for a future, as a refused check reports: the last to take it that
+	/// still holds it, or null if none is known.
+	pub holder: AtomicPtr<c_char>,
+	/// What its maker set as it took the node, which holds while the node is live: written
+	/// only while the lock is [`TAKEN`], which no use passes, and published by the store that
+	/// gives the lock out.
+	live: UnsafeCell<Live>,
+}
+
+// SAFETY: `depth` is touched only by the thread the lock names, and `live` only while the lock
+// is taken, or read by a use that holds it.
+unsafe impl Sync for Node {}
+
+/// What a value's maker sets of its node.
+#[derive(Default)]
+pub struct Live {
+	/// For a value that is not `Send`, the thread it stays on, which alone borrows, moves, or
+	/// drops it.
+	pub owner: Option<Arc<Thread>>,
+	/// For a handle lent from another value, that value's node, and whether a use holds it on
+	/// one thread, as a value that is not `Sync` is held.
+	pub lender: Option<(Lend, bool)>,
+}
+
+/// How many nodes a thread takes from or gives back to the shared pool at once.
+const BATCH: usize = super::NODES;
+/// How many nodes a thread keeps for its next values before it gives a batch back.
+const CACHE: usize = 2 * BATCH;
+
+/// The nodes no value holds, past those threads keep.
+static FREE: StaticMutex<Vec<&'static Node>> = StaticMutex::new(Vec::new());
+
+thread_local!(
+	/// The nodes this thread keeps for its next values, given back as it exits.
+	static KEPT: Kept = const { Kept(std::cell::RefCell::new(Vec::new())) }
+);
+
+struct Kept(std::cell::RefCell<Vec<&'static Node>>);
+
+impl Drop for Kept {
+	fn drop(&mut self) {
+		let kept = std::mem::take(self.0.get_mut());
+		pool().extend(kept);
+	}
+}
+
+/// The shared pool, whose lock no code holding it can poison.
+fn pool() -> impl std::ops::DerefMut<Target = Vec<&'static Node>> {
+	FREE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+impl Node {
+	fn new() -> Self {
+		Self {
+			borrow: Borrow::new(TAKEN),
+			depth: UnsafeCell::new(0),
+			state: AtomicU64::new(0),
+			holder: AtomicPtr::new(std::ptr::null_mut()),
+			live: UnsafeCell::new(Live::default()),
+		}
+	}
+
+	/// A free node for a new value, whose lock starts at `lock` with `depth` local borrows:
+	/// the node's state is one no borrow names.
+	pub fn make(lock: usize, depth: usize, live: Live) -> &'static Self {
+		let node = Self::pooled();
+		// SAFETY: a free node's lock is taken, so no use reads these, and this thread alone
+		// holds the node until the store below publishes it.
+		unsafe {
+			*node.live.get() = live;
+			*node.depth.get() = depth;
+		}
+		node.holder.store(std::ptr::null_mut(), Relaxed);
+		node.borrow.set(lock);
+		node
+	}
+
+	/// A node no value holds: one this thread kept, or a batch from the pool, or new ones.
+	fn pooled() -> &'static Self {
+		let kept = KEPT.try_with(|kept| {
+			let mut kept = kept.0.borrow_mut();
+			if kept.is_empty() {
+				let mut free = pool();
+				let from = free.len().saturating_sub(BATCH);
+				kept.extend(free.drain(from..));
+			}
+			if kept.is_empty() {
+				// Nodes are never freed, so their memory stays a node's.
+				let chunk: &'static [Node] = Box::leak((0..BATCH).map(|_| Self::new()).collect());
+				kept.extend(chunk);
+			}
+			kept.pop()
+		});
+		match kept {
+			Ok(Some(node)) => node,
+			// Past this thread's teardown, one from the pool, or a new one.
+			_ => pool().pop().unwrap_or_else(|| Box::leak(Box::new(Self::new()))),
+		}
+	}
+
+	/// Give the node back once its value is gone: its epoch moves on, so every borrow naming
+	/// it fails, and it waits out any use still checking it, which ends as it finds the epoch
+	/// moved, before it is free. Its owner, if any, goes back to the caller.
+	///
+	/// # Safety
+	/// No value holds the node from here on, its lock is free or [`TAKEN`], and nothing still
+	/// lends from it but what checks its state, as a use does, through `table`.
+	pub unsafe fn free(&'static self, table: &Table<'_>) -> Option<Arc<Thread>> {
+		self.bump();
+		let mut spins = 0;
+		loop {
+			match self.borrow.take(table, TAKEN) {
+				Ok(()) | Err(Status::Moved) => break,
+				Err(_) => relax(&mut spins),
+			}
+		}
+		// SAFETY: the lock is taken, so no use reads it, and no value holds the node.
+		let live = std::mem::take(unsafe { &mut *self.live.get() });
+		let kept = KEPT.try_with(|kept| {
+			let mut kept = kept.0.borrow_mut();
+			kept.push(self);
+			if kept.len() > CACHE {
+				let from = kept.len() - BATCH;
+				pool().extend(kept.drain(from..));
+			}
+		});
+		if kept.is_err() {
+			pool().push(self);
+		}
+		live.owner
+	}
+
+	/// What its maker set, while a value holds it.
+	///
+	/// # Safety
+	/// The caller holds the lock, or the value it belongs to, which keeps the node live.
+	#[inline(always)]
+	pub unsafe fn live(&self) -> &Live {
+		// SAFETY: the caller's contract: `live` changes only while the lock is taken, and
+		// then by no value's holder.
+		unsafe { &*self.live.get() }
+	}
+
+	/// The state: the epoch, above [`LENT_MUT`].
+	#[inline(always)]
+	pub fn state(&self) -> u64 {
+		self.state.load(Acquire)
+	}
+
+	/// Move to the next epoch, ending every borrow lent from the value and its mutable loan.
+	#[inline]
+	pub fn bump(&self) {
+		let mut state = self.state.load(Relaxed);
+		loop {
+			let next = (state & !LENT_MUT) + EPOCH;
+			match self.state.compare_exchange_weak(state, next, Release, Relaxed) {
+				Ok(_) => return,
+				Err(now) => state = now,
+			}
+		}
+	}
+}
