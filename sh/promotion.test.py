@@ -2,7 +2,6 @@
 """Check sh/promotion.py against merge groups built in a scratch repository."""
 
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -17,8 +16,6 @@ class PromotionTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.repo = Path(self.temp.name).resolve()
-        (self.repo / "sh").mkdir()
-        shutil.copy(PROMOTION, self.repo / "sh" / "promotion.py")
         self.env = {
             "PATH": os.environ["PATH"],
             "GIT_CONFIG_NOSYSTEM": "1",
@@ -56,8 +53,9 @@ class PromotionTests(unittest.TestCase):
         self.git("merge", "-q", "--no-ff", "-m", "merge", head)
 
     def check(self):
-        return subprocess.run([sys.executable, "-I", "sh/promotion.py"], cwd=self.repo, env=self.env,
-                              capture_output=True, text=True)
+        # Piped in, as the queue's workflow runs main's copy against the group's checkout.
+        return subprocess.run([sys.executable, "-I", "-"], input=PROMOTION.read_text(), cwd=self.repo,
+                              env=self.env, capture_output=True, text=True)
 
     def backport(self, files):
         """Land a change on release after the base, as a backport does."""

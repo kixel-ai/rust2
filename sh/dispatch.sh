@@ -248,8 +248,6 @@ check_lint() {
     taplo format --check
     if runs check_lint:nixfmt; then nixfmt --check flake.nix; fi
     "$python" -I sh/check-toolchains.py
-    # A release promotion's merge group must hold main's tree; every other HEAD passes.
-    "$python" -I sh/promotion.py
     if runs check_lint:check-mise; then nix eval --json .#toolVersions | "$python" -I sh/check-mise.py; fi
     # The nightly workspace's manifests, every member's at once, which reads no source's types.
     cargo shear

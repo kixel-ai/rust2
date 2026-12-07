@@ -1,27 +1,29 @@
 #!/usr/bin/env python3
 """Refuse a release promotion whose merge tree differs from the promoted main commit's.
 
-usage: sh/promotion.py
+usage: python3 -I - < sh/promotion.py, or sh/promotion.py, in the merge group's checkout
 
-Run on a merge group's checkout, as `sh/dispatch.sh check` does. When HEAD is a merge whose
-second parent, the PR head, is a promotion commit built by sh/cut.py (two parents, the second
-a commit on origin/main, subject `chore(release): promote main at <prefix of that commit>`),
-HEAD's tree must equal that commit's tree: the promotion lands only as the tree cut from main.
-A backport that reached `release` after the cut and edited a file the cut left unchanged
-survives the merge, so the group would publish a tree that is not main's. Any other HEAD passes.
+queue-build.yml pipes main's copy into this on `release`'s groups, since a cut of an older main
+commit carries none. `release`'s queue builds one entry per group (`max_entries_to_build` 1), so
+HEAD's second parent is always the PR being promoted.
+
+When HEAD is a merge whose second parent, the PR head, is a promotion commit built by sh/cut.py
+(two parents, the second a commit on origin/main, subject `chore(release): promote main at
+<prefix of that commit>`), HEAD's tree must equal that commit's tree: a promotion lands only as
+the tree cut from main. A backport that reached `release` after the cut and edited a file the cut
+left unchanged survives the merge, so the group would publish a tree that is not main's. Any
+other HEAD passes.
 """
 
 import re
 import subprocess
 import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
 SUBJECT = re.compile(r"chore\(release\): promote main at ([0-9a-f]{12})")
 
 
 def git(*args, check=True):
-    result = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True)
+    result = subprocess.run(["git", *args], capture_output=True, text=True)
     if check and result.returncode:
         raise SystemExit(f"error: git {' '.join(args)}: {result.stderr.strip()}")
     return result
