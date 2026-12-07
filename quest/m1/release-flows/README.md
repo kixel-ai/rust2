@@ -2,7 +2,7 @@
 
 ## Goal
 
-Extend [rust2-release](/release/README.md) to separate workspace releases into three per-crate flows (`fix`, `additive`, and `breaking`, plus gated `new` first releases) landed via regular squash-merged PRs through full release CI (auto-merged for eligible `fix` crates; manual-merge per independent `additive`, `breaking`, or `new` unit), with optional per-crate policy ceilings enforced in PR CI so pure bugfixes ship automatically without waiting on unrelated API additions or breaking changes and one breaking crate never stalls the monorepo.
+Extend [rust2-release](/release/README.md) to separate workspace releases into three per-crate flows (`fix`, `additive`, and `breaking`, plus gated `new` first releases) landed via regular PRs through full release CI / merge queue (auto-merged for eligible `fix` crates; manual-merge per independent `additive`, `breaking`, or `new` unit, supporting both squash and merge-commit queues), with optional per-crate policy ceilings enforced in PR CI so pure bugfixes ship automatically without waiting on unrelated API additions or breaking changes and one breaking crate never stalls the monorepo.
 
 Non-goals: rewriting git history or cherry-picking individual commits within a single crate that mixes fix and breaking commits on one branch, forking `cargo-semver-checks`, hardcoding a branch workflow (`main` vs `stable`), or writing workflow PRs in sibling repositories (`kixel-ai/quest` and `moq-dev/moq` adoption is tracked via their open issues).
 
