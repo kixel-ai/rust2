@@ -706,7 +706,7 @@ fn api_c() {
 	);
 	let outputs = native_case(&exe, Some("outputs"), true);
 	assert_eq!(
-		String::from_utf8_lossy(&outputs.stdout),
+		printed(&outputs),
 		api.outputs,
 		"the C outputs differ from the native ones"
 	);
@@ -1428,7 +1428,7 @@ fn cpp_standard(api: &Api, link: &Link, standard: u8, plain: bool) {
 	native_case(&exe, Some("futures"), true);
 	let outputs = native_case(&exe, Some("outputs"), true);
 	assert_eq!(
-		String::from_utf8_lossy(&outputs.stdout),
+		printed(&outputs),
 		api.outputs,
 		"the C++{standard} outputs differ from the native ones"
 	);
@@ -1857,7 +1857,7 @@ fn api_kotlin() {
 	);
 	jni_checked(&outputs, "outputs");
 	assert_eq!(
-		String::from_utf8_lossy(&outputs.stdout),
+		printed(&outputs),
 		api.outputs,
 		"the Kotlin outputs differ from the native ones"
 	);
@@ -3001,7 +3001,7 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 	);
 	let outputs = python(dir, &["outputs"], true);
 	assert_eq!(
-		String::from_utf8_lossy(&outputs.stdout),
+		printed(&outputs),
 		api.outputs,
 		"the Python outputs differ from the native ones"
 	);
@@ -3322,7 +3322,7 @@ fn api_swift() {
 	);
 	let outputs = run(Command::new(&exe).arg("outputs"));
 	assert_eq!(
-		String::from_utf8_lossy(&outputs.stdout),
+		printed(&outputs),
 		api.outputs,
 		"the Swift outputs differ from the native ones"
 	);
@@ -4014,7 +4014,7 @@ fn api_web() {
 /// Two instances of the api fixture's module, each loaded through its own copy of the web
 /// binding, as two exports in one page are, on Node, Deno, and Bun: by `tests/instances.ts`,
 /// bytes one lends cross into the other as a copy in its memory, read the same, and stay the
-/// lender's to free.
+/// lender's to free. When one drops the other's pending receive, the next message stays queued.
 #[test]
 fn web_instances() {
 	let api = api();
@@ -4027,6 +4027,10 @@ fn web_instances() {
 	step::copy(
 		&manifest_dir().join("tests").join("instances.ts"),
 		&dir.join("instances.ts"),
+	);
+	step::copy(
+		&manifest_dir().join("tests").join("call-cancel.ts"),
+		&dir.join("call-cancel.ts"),
 	);
 	// `TSCONFIG`'s options, over the script and both bindings.
 	let files = r#""include": ["api.ts", "transcript.ts", "protocol.ts", "web/*.ts"],
@@ -4206,8 +4210,13 @@ fn node_dir() -> &'static Path {
 			&target.join("debug").join(PYTHON_LIB),
 			&dir.join("node").join("api.node"),
 		);
+		step::copy(&target.join("debug").join(PYTHON_LIB), &dir.join("sibling.node"));
 		step::write(&dir.join("api.ts"), node_check());
 		step::copy(&manifest_dir().join("tests").join("node.ts"), &dir.join("node.ts"));
+		step::copy(
+			&manifest_dir().join("tests").join("call-cancel.ts"),
+			&dir.join("call-cancel.ts"),
+		);
 		step::write(&dir.join("protocol.ts"), node_protocol_script());
 		step::write(
 			&dir.join("transcript.ts"),
@@ -4443,6 +4452,22 @@ fn api_react_native_host() {
 	let api = api();
 	let dir = scratch().join("api").join("react-native");
 	step::mirror(&api.out.join("react-native"), &dir.join("react-native"));
+	let sibling = package(
+		"sibling",
+		&[(
+			"src/lib.rs",
+			"/// Wait for the caller's future.\npub async fn wait(gate: impl std::future::Future<Output = ()> + Send) {\n\tgate.await;\n}\n",
+		)],
+	);
+	let out = scratch_export(&sibling, &[], &["--", "--offline"]);
+	let sibling_build = dir.join("glue-sibling");
+	run(cargo()
+		.args(["build", "--quiet", "--locked", "--manifest-path"])
+		.arg(out.join("Cargo.toml"))
+		.arg("--target-dir")
+		.arg(&sibling_build)
+		.env("RUSTFLAGS", "-D warnings"));
+	step::mirror(&out.join("react-native"), &dir.join("sibling"));
 	install_std(&dir);
 	step::write(
 		&dir.join("transcript.ts"),
@@ -4453,6 +4478,9 @@ fn api_react_native_host() {
 		&manifest_dir().join("tests").join("react-native.ts"),
 		&dir.join("entry.ts"),
 	);
+	for script in ["call-cancel.ts", "call-cancel.rn.ts"] {
+		step::copy(&manifest_dir().join("tests").join(script), &dir.join(script));
+	}
 	// What `load` reaches of React Native only where no host installed the module.
 	step::write(
 		&dir.join("react-native-stub.ts"),
@@ -4461,20 +4489,23 @@ fn api_react_native_host() {
 	// Hermes takes a script, not modules, and lacks async generators. Sloppy, as React
 	// Native's Babel preset compiles a module, and with classes and private fields as Hermes
 	// runs them, as `rn-program` bundles moq's.
-	run(Command::new("esbuild")
-		.args([
-			"entry.ts",
-			"--bundle",
-			"--format=iife",
-			"--target=es2022",
-			"--supported:async-generator=false",
-			"--alias:react-native=./react-native-stub.ts",
-			"--log-level=error",
-			"--outfile=bundle.js",
-		])
-		.current_dir(&dir));
+	for (entry, bundle) in [("entry.ts", "bundle.js"), ("call-cancel.rn.ts", "call-cancel.js")] {
+		run(Command::new("esbuild")
+			.args([
+				entry,
+				"--bundle",
+				"--format=iife",
+				"--target=es2022",
+				"--supported:async-generator=false",
+				"--alias:react-native=./react-native-stub.ts",
+				"--log-level=error",
+			])
+			.arg(format!("--outfile={bundle}"))
+			.current_dir(&dir));
+	}
 	let host = dir.join("rn-host");
 	let cpp = dir.join("react-native").join("cpp");
+	let sibling_cpp = dir.join("sibling").join("cpp");
 	let mut cmd = Command::new(std::env::var_os("CXX").unwrap_or_else(|| "c++".into()));
 	cmd.args([
 		"-std=c++17",
@@ -4485,11 +4516,16 @@ fn api_react_native_host() {
 		"-DRUST2_PREFIX_NS=rust2_api",
 		"-DRUST2_GLOBAL=\"__rust2_api\"",
 		"-DRUST2_HEADER=\"api_jsi.h\"",
+		"-DRUST2_TEST_SIBLING",
 	])
 	.arg("-I")
 	.arg(api.out.join("include"))
 	.arg("-I")
-	.arg(&cpp);
+	.arg(out.join("include"))
+	.arg("-I")
+	.arg(&cpp)
+	.arg("-I")
+	.arg(&sibling_cpp);
 	for include in [
 		hermes.join("API"),
 		hermes.join("API/jsi"),
@@ -4501,12 +4537,14 @@ fn api_react_native_host() {
 	cmd.arg("-isystem")
 		.arg(build.join("lib/config"))
 		.arg(cpp.join("api_jsi.cpp"))
+		.arg(sibling_cpp.join("sibling_jsi.cpp"))
 		.arg(manifest_dir().join("tests").join("rn_host.cpp"))
 		.arg("-o")
 		.arg(&host)
 		.arg(build.join("lib").join(shared("hermesvm")))
 		.arg(build.join("jsi").join("libjsi.a"))
 		.arg(api.staticlib())
+		.arg(sibling_build.join("debug/libsibling.a"))
 		.args(&api.native)
 		.arg(format!("-Wl,-rpath,{}", build.join("lib").display()));
 	run(&mut cmd);
@@ -4548,6 +4586,12 @@ fn api_react_native_host() {
 		let run = script(Some(case));
 		assert!(run.ok, "Hermes's {case} failed:\n{}{}", run.stdout, run.stderr);
 	}
+	let sibling = hermes(&["call-cancel.js"], "sibling cancellation");
+	assert!(
+		sibling.ok,
+		"Hermes's sibling cancellation failed:\n{}{}",
+		sibling.stdout, sibling.stderr
+	);
 	let payloads = script(Some("payloads"));
 	assert!(payloads.ok, "Hermes's payloads failed:\n{}", payloads.stderr);
 	assert_eq!(
@@ -5190,7 +5234,7 @@ fn api_dart() {
 	);
 	let outputs = run(&mut dart_run(&exe, &["outputs"]));
 	assert_eq!(
-		String::from_utf8_lossy(&outputs.stdout),
+		printed(&outputs),
 		api.outputs,
 		"the Dart outputs differ from the native ones"
 	);
@@ -5582,7 +5626,7 @@ fn api_csharp() {
 		);
 		let outputs = run(&mut csharp_run(exe, &["outputs"]));
 		assert_eq!(
-			String::from_utf8_lossy(&outputs.stdout),
+			printed(&outputs),
 			api.outputs,
 			"the C# outputs differ from the native ones"
 		);
@@ -6064,7 +6108,7 @@ fn go_script(api: &Api, dir: &Path, module: &Path) {
 	);
 	let outputs = run(Command::new(&exe).arg("outputs"));
 	assert_eq!(
-		String::from_utf8_lossy(&outputs.stdout),
+		printed(&outputs),
 		api.outputs,
 		"the Go outputs differ from the native ones"
 	);

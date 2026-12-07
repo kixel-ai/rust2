@@ -28,6 +28,9 @@
 #include <jsi/jsi.h>
 
 #include RUST2_HEADER
+#ifdef RUST2_TEST_SIBLING
+#include "sibling_jsi.h"
+#endif
 
 namespace jsi = facebook::jsi;
 using job_t = std::function<void(jsi::Runtime &)>;
@@ -165,6 +168,9 @@ int run(const std::string &name, const std::string &src, const std::vector<std::
 			return jsi::Value::undefined();
 		});
 		global.setProperty(rt, RUST2_GLOBAL, RUST2_PREFIX_NS::installer(rt, post));
+#ifdef RUST2_TEST_SIBLING
+		global.setProperty(rt, "__rust2_sibling", rust2_sibling::installer(rt, post));
+#endif
 
 		auto guard = [&](const std::function<void()> &f) {
 			try {

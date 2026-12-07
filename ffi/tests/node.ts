@@ -22,6 +22,7 @@ import * as LogThread from "./node/LogThread.ts";
 import * as Spawned from "./node/Spawned.ts";
 import * as Tally from "./node/Tally.ts";
 import * as Token from "./node/Token.ts";
+import { cancelSibling } from "./call-cancel.ts";
 
 /** A worker of `node:worker_threads`: what `workers` needs of one. */
 type Worker = {
@@ -407,8 +408,15 @@ async function main(): Promise<void> {
 			return held();
 		case "teardown":
 			return teardown();
-		case "futures":
-			return check.futures();
+		case "futures": {
+			await check.futures();
+			await copy.load("sibling.node");
+			using channel = Channel.new();
+			await cancelSibling(Channel.recv(channel), copy.within, () => Channel.send(channel, Uint8Array.of(7)));
+			using kept = await Channel.recv(channel);
+			ok(kept.length === 1 && kept.at(0) === 7, "the sibling's drop leaves the next message for the next receive");
+			return;
+		}
 		case "owned":
 			return check.owned();
 		case "closed":

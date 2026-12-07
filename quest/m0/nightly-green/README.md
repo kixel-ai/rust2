@@ -1,4 +1,4 @@
-# Scheduled CI on main passes every run
+# [XS] Scheduled CI on main passes every run
 
 ## Goal
 
@@ -37,7 +37,7 @@ root cause:
 | Dispatch coverage (lint quest sh package release driver kla) | 2026-12-04 | `package`'s pattern misses the configs cargo, clippy, rustfmt, and git look for above rust2-std, and its std packages' `types.kt` and `module.modulemap` | fixed by [#1319](https://github.com/kixel-ai/rust2/pull/1319) |
 | Binding packages (moq stand-in, react-native-android/ios), React Native on Android/iOS | 2026-12-03 | Metro `inlineRequires` evaluates `[Symbol.dispose]()` before requiring `@rust2/std` ([#1380](https://github.com/kixel-ai/rust2/issues/1380)) | fixed by [#1460](https://github.com/kixel-ai/rust2/pull/1460) |
 | Binding packages (moq stand-in, web) | 2026-12-04 | JSR web package crossed 90% of JSR's 20 MiB cap from moq's own growth ([#1454](https://github.com/kixel-ai/rust2/issues/1454)) | alert raised to 95% by [#1459](https://github.com/kixel-ai/rust2/pull/1459) |
-| Dispatch coverage (package) | 2026-12-05 | `strace` aborts tracing `package` with `PTRACE_LISTEN: Input/output error` ([#1453](https://github.com/kixel-ai/rust2/issues/1453)) | [coverage-strace](/quest/m0/nightly-green/coverage-strace.md) |
+| Dispatch coverage (package) | 2026-12-05 | `strace` aborts tracing `package` with `PTRACE_LISTEN: Input/output error` ([#1453](https://github.com/kixel-ai/rust2/issues/1453)) | fixed by [#1458](https://github.com/kixel-ai/rust2/pull/1458) |
 
 Valgrind's scheduled runs pass every job since 2026-12-04, after [#1303](https://github.com/kixel-ai/rust2/pull/1303).
 
