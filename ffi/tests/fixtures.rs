@@ -5190,7 +5190,7 @@ fn api_dart() {
 	);
 	let outputs = run(&mut dart_run(&exe, &["outputs"]));
 	assert_eq!(
-		String::from_utf8_lossy(&outputs.stdout),
+		printed(&outputs),
 		api.outputs,
 		"the Dart outputs differ from the native ones"
 	);
