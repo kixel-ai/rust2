@@ -1260,7 +1260,7 @@ class Std(unittest.TestCase):
                 if url != "https://registry.npmjs.org/@rust2%2Fstd":
                     return io.BytesIO(data)
                 if versions is None:
-                    raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+                    raise urllib.error.HTTPError(url, 404, "Not Found", {}, io.BytesIO())
                 return io.BytesIO(json.dumps({"versions": versions, "dist-tags": tags or {}}).encode())
             return mock.patch.object(package.urllib.request, "urlopen", urlopen)
 
@@ -1473,11 +1473,53 @@ class Std(unittest.TestCase):
 
     def test_std_yml_publishes_only_a_kotlin_version_central_lacks(self):
         version = package.std_version("kotlin")
-        for served, state in ((None, "new"), (b"<project/>", "published")):
-            with mock.patch.object(package, "fetch_found", return_value=served) as fetched:
-                self.assertEqual(package.std_central(), state)
-            self.assertEqual(fetched.call_args_list[0].args[0],
-                             f"{package.CENTRAL}/ai/kixel/rust2-std/{version}/rust2-std-{version}.pom")
+        pom = f"{package.CENTRAL}/ai/kixel/rust2-std/{version}/rust2-std-{version}.pom"
+        portal = f"{package.PORTAL}/published?namespace=ai.kixel&name=rust2-std&version={version}"
+        token = "Bearer " + base64.b64encode(b"user:secret").decode()
+        env = {"MAVEN_CENTRAL_USERNAME": "user", "MAVEN_CENTRAL_PASSWORD": "secret"}
+
+        def central(mirror, answer):
+            def fetch(url, headers=None):
+                if url == pom:
+                    return mirror
+                self.assertEqual((url, headers), (portal, {"Authorization": token}))
+                return answer
+            return fetch
+
+        with mock.patch.dict(os.environ, env):
+            # The mirror's copy answers without the Portal, and the Portal's flag answers
+            # for a version the mirror lags on, never repo1.maven.org.
+            for mirror, answer, state in ((b"<project/>", None, "published"), (None, b'{"published": true}', "published"),
+                                          (None, b'{"published": false}', "new")):
+                with mock.patch.object(package, "fetch_found", side_effect=central(mirror, answer)) as fetched:
+                    self.assertEqual(package.std_central(), state)
+                self.assertNotIn("repo1.maven.org", " ".join(call.args[0] for call in fetched.call_args_list))
+            # An answer the Portal gives wrongly, or does not give, never reads as new.
+            for answer in (None, b"{}", b"[]", b"<html>", b'{"published": "no"}'):
+                with mock.patch.object(package, "fetch_found", side_effect=central(None, answer)):
+                    with self.assertRaisesRegex(SystemExit, "no published flag"):
+                        package.std_central()
+
+    def test_std_central_fails_when_the_portal_cannot_answer(self):
+        def urlopen(request, timeout):
+            if request.full_url.startswith(package.CENTRAL):
+                raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, io.BytesIO())
+            self.assertIn("Bearer ", request.get_header("Authorization"))
+            self.assertNotIn("Authorization", request.headers)
+            raise error
+
+        for error, message in ((urllib.error.HTTPError("https://x", 429, "Too Many Requests", {}, io.BytesIO()), "answered 429"),
+                               (urllib.error.URLError("refused"), "is unreachable")):
+            with mock.patch.dict(os.environ, {"MAVEN_CENTRAL_USERNAME": "u", "MAVEN_CENTRAL_PASSWORD": "p"}):
+                with mock.patch.object(package.urllib.request, "urlopen", side_effect=urlopen):
+                    with self.assertRaisesRegex(SystemExit, message):
+                        package.std_central()
+
+    def test_std_central_needs_the_portal_token_for_a_version_the_mirror_lacks(self):
+        with mock.patch.object(package, "fetch_found", return_value=None):
+            with mock.patch.dict(os.environ, clear=True):
+                with self.assertRaisesRegex(SystemExit, "MAVEN_CENTRAL_USERNAME is unset"):
+                    package.std_central()
 
     def test_a_tagged_build_needs_a_kotlin_package_on_central_in_its_range(self):
         version = package.std_version("kotlin")
