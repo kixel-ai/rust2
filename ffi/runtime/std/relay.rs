@@ -200,7 +200,13 @@ impl Job {
 	/// The job runs, and its host thread keeps what `call` was made of alive until it ran.
 	pub(crate) unsafe fn lend(&self, call: Run) {
 		// The host thread waits on each call it lends until it ran, so none is pending.
-		if self.lend.lock().unwrap_or_else(|e| e.into_inner()).replace(call).is_some() {
+		if self
+			.lend
+			.lock()
+			.unwrap_or_else(|e| e.into_inner())
+			.replace(call)
+			.is_some()
+		{
 			rt::fail("ffi", "a call into Rust was lent to a waiter with one pending");
 		}
 		// Under the lock the waiter holds until it waits, so this wakes it.
