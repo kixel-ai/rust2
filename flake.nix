@@ -350,6 +350,43 @@
             stripRoot = false;
             hash = "sha256-YD1IlzeVfK3aHwO9IyiCGnlh/yNIgfoEeezPBLOWV6M=";
           };
+          # mise's own release, which `just fix-mise` refreshes mise.windows.lock with: nixpkgs'
+          # mise predates the lockfile version the Windows pins use.
+          mise =
+            let
+              version = "2026.12.4";
+              release =
+                {
+                  x86_64-linux = [
+                    "linux-x64-musl"
+                    "sha256-1BNNJ9N8PY3/ajZqTdsOq+DhUoxEJt2BWOIxU6/4hGc="
+                  ];
+                  aarch64-linux = [
+                    "linux-arm64-musl"
+                    "sha256-gVRwbYMMEzpxN1+vpptZ/2iGBNMhBq1KoaGILwLOmaE="
+                  ];
+                  x86_64-darwin = [
+                    "macos-x64"
+                    "sha256-sdBwkDQdatws1Ds3iM1xgfp3bNDGvvAnipX4rVfMFaM="
+                  ];
+                  aarch64-darwin = [
+                    "macos-arm64"
+                    "sha256-0r0s6TppQZ1OfvYiFUnl2nzejMsaPXfc73UiUKkoO2Q="
+                  ];
+                }
+                .${system};
+            in
+            pkgs.stdenvNoCC.mkDerivation {
+              pname = "mise";
+              inherit version;
+              src = pkgs.fetchurl {
+                url = "https://github.com/jdx/mise/releases/download/v${version}/mise-v${version}-${builtins.elemAt release 0}.tar.gz";
+                hash = builtins.elemAt release 1;
+              };
+              installPhase = "install -Dm755 bin/mise $out/bin/mise";
+              # Upstream's binaries as released: static on Linux, signed on macOS.
+              dontFixup = true;
+            };
           # What every shell but the benchmark's carries.
           basePackages = with pkgs; [
             toolchain
@@ -559,7 +596,24 @@
             ffi = rust2-ffi;
             release = rust2-release;
             # Built only when a recipe running on it asks: it compiles from source.
-            inherit hermes;
+            inherit hermes mise;
+          }
+          // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+            # sh/coverage.py's tracer. strace 7.3 takes a tracee that left its signal-delivery-stop,
+            # as one whose thread called exit_group does, for a group-stop, and aborts the trace
+            # when the PTRACE_LISTEN that follows fails. The fix is on strace's master, so the
+            # first release after 7.3 holds it.
+            strace = pkgs.strace.overrideAttrs (old: {
+              patches =
+                (old.patches or [ ])
+                ++ pkgs.lib.optional (pkgs.lib.versionOlder old.version "7.4") (
+                  pkgs.fetchpatch {
+                    url = "https://github.com/strace/strace/commit/3a4f0c7c3969ec6e25e729ed6b36a0391764a375.patch";
+                    includes = [ "src/strace.c" ];
+                    hash = "sha256-M++KfCz3XC5U74X8PASzL2vYU57TDXZNbfp5fBw3bRA=";
+                  }
+                );
+            });
           };
           # `just bench` enters this shell; the nightly toolchain stays off PATH
           # so stable remains the default. It holds only what the benchmark runs.

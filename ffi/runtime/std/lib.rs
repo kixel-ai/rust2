@@ -28,13 +28,13 @@
 	reason = "the generated glue is its one caller, under the contracts of the C ABI it serves"
 )]
 
-use std::cell::UnsafeCell;
-use std::ffi::c_void;
+use std::cell::{Cell, UnsafeCell};
+use std::ffi::{CStr, c_char, c_void};
 use std::mem::MaybeUninit;
 use std::ops::{Deref, DerefMut};
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{self, AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{self, AtomicBool, AtomicPtr, AtomicUsize, Ordering};
 use std::task::Poll;
 
 #[cfg(target_os = "android")]
@@ -110,7 +110,8 @@ pub enum Status {
 	Thread = 4,
 	/// A handle a call lent is borrowed exclusively or moved out.
 	Lent = 5,
-	/// A handle lent from another outlived it.
+	/// A handle lent from another is invalid: the other was borrowed exclusively, moved out,
+	/// or freed since.
 	Outlived = 6,
 	/// A value that is not `Send` is used on another thread than the one that made it.
 	NotSend = 7,
@@ -141,7 +142,7 @@ impl Status {
 			Self::Thread => c"a handle is borrowed on another thread",
 			Self::Lent => c"a handle a call lent is borrowed exclusively or moved out",
 			Self::Outlived => {
-				c"a handle lent from another outlived it: the other was borrowed exclusively, moved out, or freed"
+				c"a handle lent from another is invalid, as the other was borrowed exclusively, moved out, or freed since: get it from the other again"
 			}
 			Self::NotSend => c"a value that is not Send is used on another thread than the one that made it",
 		}
@@ -157,16 +158,62 @@ impl Status {
 		Self::ALL.get(usize::try_from(n).ok()?.checked_sub(1)?).copied()
 	}
 
-	/// Abort, naming the function `what`, where no caller can take the status.
+	/// Abort, naming the function `what`, and the holder of the borrow this met if it is
+	/// known, where no caller can take the status.
 	#[cold]
 	pub fn fail(self, what: &str) -> ! {
-		fail(what, self.message())
+		match status_holder().filter(|_| matches!(self, Self::Exclusive | Self::Borrowed)) {
+			Some(holder) => fail(what, &format!("{} by {}", self.message(), holder.to_string_lossy())),
+			None => fail(what, self.message()),
+		}
 	}
 }
 
 /// The value of a check, or an abort naming `what` where no caller can take its status.
 pub fn check<T>(checked: Result<T, Status>, what: &str) -> T {
 	checked.unwrap_or_else(|status| status.fail(what))
+}
+
+thread_local! {
+	/// The C function whose call, future, or returned value held the borrow this thread's
+	/// last failed status met, as a guard's `held_by` named it: null if none did, or none is
+	/// known.
+	static HOLDER: Cell<*const c_char> = const { Cell::new(std::ptr::null()) };
+}
+
+/// What `<prefix>_status_holder` returns: the C function whose call, future, or returned
+/// value held the borrow this thread's last failed status met, if one is known, as only a
+/// [`Status::Exclusive`] or [`Status::Borrowed`] may.
+pub fn status_holder() -> Option<&'static CStr> {
+	let holder = HOLDER.get();
+	// SAFETY: only `held_by` names a holder, with a C string that is `'static`.
+	(!holder.is_null()).then(|| unsafe { CStr::from_ptr(holder) })
+}
+
+/// [`status_holder`] as C takes it: null for none.
+pub fn status_holder_ptr() -> *const c_char {
+	HOLDER.get()
+}
+
+/// The [`status_holder`] a call lent to another thread leaves there, which the lending
+/// thread takes as its own with the status the call wrote.
+pub(crate) struct Carry(AtomicPtr<c_char>);
+
+impl Carry {
+	pub(crate) const fn new() -> Self {
+		Self(AtomicPtr::new(std::ptr::null_mut()))
+	}
+
+	/// Keep this thread's holder: on the thread that ran the call, before it tells the
+	/// lending thread the call returned.
+	pub(crate) fn keep(&self) {
+		self.0.store(HOLDER.get().cast_mut(), Ordering::Relaxed);
+	}
+
+	/// Make the kept holder this thread's: on the lending thread, once told.
+	pub(crate) fn give(&self) {
+		HOLDER.set(self.0.load(Ordering::Relaxed));
+	}
 }
 
 /// Fail a C function with `status`: write it through the function's `out`, returning a
@@ -177,6 +224,10 @@ pub fn check<T>(checked: Result<T, Status>, what: &str) -> T {
 /// `out` is null or points where an `int32_t` goes, and a zeroed `R` is a valid value.
 #[cold]
 pub unsafe fn failed<R>(out: *mut i32, status: Status, what: &str) -> R {
+	// Only a check meeting another's borrow names its holder, which it just did.
+	if !matches!(status, Status::Exclusive | Status::Borrowed) {
+		HOLDER.set(std::ptr::null());
+	}
 	if out.is_null() {
 		status.fail(what);
 	}
@@ -1257,6 +1308,11 @@ pub struct Object<T> {
 	/// Whether `loan` started out holding a borrow, so moving the value out fails but into a
 	/// call that ends the value with the borrow: never changes.
 	held: bool,
+	/// The C function whose call, future, or returned value holds the value exclusively, or
+	/// borrows it shared for a future, as [`Self::met`] reports: the last to take it that still
+	/// holds it, or null if none is known. A call borrowing it shared names none, as its
+	/// borrow writes nothing threads share.
+	holder: AtomicPtr<c_char>,
 }
 
 /// An exclusive borrow of another handle's value, which a value Rust returned borrowing it
@@ -1477,6 +1533,7 @@ impl<T> Object<T> {
 			owner,
 			loan: UnsafeCell::new(None),
 			held: false,
+			holder: AtomicPtr::new(std::ptr::null_mut()),
 		}))
 		.cast()
 	}
@@ -1506,6 +1563,7 @@ impl<T> Object<T> {
 			owner,
 			held: loan.is_some(),
 			loan: UnsafeCell::new(loan),
+			holder: AtomicPtr::new(std::ptr::null_mut()),
 		}))
 		.cast()
 	}
@@ -1529,6 +1587,7 @@ impl<T> Object<T> {
 			owner,
 			loan: UnsafeCell::new(None),
 			held: false,
+			holder: AtomicPtr::new(std::ptr::null_mut()),
 		}))
 		.cast()
 	}
@@ -1596,12 +1655,14 @@ impl<T> Object<T> {
 	/// to the table, from `level` on.
 	fn acquire(&self, column: &mut usize, level: u32) -> Result<u64, Status> {
 		let table = (level < LEVELS).then_some(&TABLE);
-		let listed = self.borrow.share(table, || {
-			if *column == NO_COLUMN {
-				*column = self::column();
-			}
-			*column
-		})?;
+		let listed = (self.borrow)
+			.share(table, || {
+				if *column == NO_COLUMN {
+					*column = self::column();
+				}
+				*column
+			})
+			.map_err(|status| self.met(status))?;
 		let listed = u64::from(listed) << level.min(LEVELS - 1);
 		// This value is `Sync`, so its lenders are pinned.
 		self.hold_lender(column, level + 1, true)
@@ -1620,7 +1681,7 @@ impl<T> Object<T> {
 	/// Rust allows, and on no other thread meanwhile.
 	fn acquire_local(&self, column: &mut usize, level: u32) -> Result<u64, Status> {
 		self.own()?;
-		self.borrow.local(thread())?;
+		self.borrow.local(thread()).map_err(|status| self.met(status))?;
 		// SAFETY: only the thread in the state touches `depth`.
 		unsafe { *self.depth.get() += 1 };
 		self.hold_lender(column, level + 1, false)
@@ -1637,7 +1698,7 @@ impl<T> Object<T> {
 	/// cross threads: no reference to this value is made, so pins from any threads coexist.
 	fn acquire_pin(&self, column: &mut usize, level: u32) -> Result<u64, Status> {
 		self.own()?;
-		self.borrow.pin(thread)?;
+		self.borrow.pin(thread).map_err(|status| self.met(status))?;
 		self.hold_lender(column, level + 1, true)
 			.inspect_err(|_| self.borrow.unpin())
 	}
@@ -1727,7 +1788,17 @@ impl<T> Object<T> {
 		if self.lender.is_some() || (moved && (!self.lent.is_null() || (self.held && !ending))) {
 			return Err(Status::Lent);
 		}
-		self.borrow.take(&TABLE, to)
+		self.borrow.take(&TABLE, to).map_err(|status| self.met(status))
+	}
+
+	/// `status`, which a check of this value failed with, reported with the holder of the
+	/// borrow it met, for `<prefix>_status_holder` to name.
+	#[cold]
+	fn met(&self, status: Status) -> Status {
+		if matches!(status, Status::Exclusive | Status::Borrowed) {
+			HOLDER.set(self.holder.load(Ordering::Relaxed));
+		}
+		status
 	}
 	/// Borrow the value shared for a call.
 	///
@@ -1741,7 +1812,7 @@ impl<T> Object<T> {
 		// SAFETY: the caller's contract.
 		let object = unsafe { Self::get(handle, what) };
 		let ticket = object.shared()?;
-		Ok(SharedGuard::new(object, ticket))
+		Ok(Shared { object, ticket })
 	}
 
 	/// Borrow the value shared for a call, uncounted: no export borrows a value of its type
@@ -1793,7 +1864,11 @@ impl<T> Object<T> {
 		let object = unsafe { Self::get(handle, what) };
 		let ticket = object.shared()?;
 		// SAFETY: as above.
-		Ok(SharedGuard::new(unsafe { Self::arc(handle, what) }, ticket))
+		Ok(SharedArc {
+			object: unsafe { Self::arc(handle, what) },
+			ticket,
+			holder: None,
+		})
 	}
 
 	/// Borrow the value exclusively for as long as a future runs.
@@ -1860,6 +1935,7 @@ impl<T> Object<T> {
 			owner,
 			loan: UnsafeCell::new(None),
 			held: false,
+			holder: AtomicPtr::new(std::ptr::null_mut()),
 		});
 		// A second count, which a free by C would take, so the handle outlives it.
 		let spare = Arc::clone(&object);
@@ -2067,7 +2143,7 @@ impl<T> Object<T> {
 				}
 				return Ok(());
 			}
-			Err(status) => return refused(status),
+			Err(status) => return refused(object.met(status)),
 		}
 		object.epoch.fetch_add(1, Ordering::Release);
 		if let Some(commit) = commit {
@@ -2347,25 +2423,10 @@ impl<T> Drop for Lent<'_, T> {
 	}
 }
 
-/// A shared borrow guard holding an object by reference ([`Shared`]) or owned `Arc` ([`SharedArc`]).
-pub struct SharedGuard<O: Deref<Target = Object<T>>, T> {
-	object: O,
+pub struct Shared<'a, T> {
+	object: &'a Object<T>,
 	ticket: Ticket,
-	_ty: std::marker::PhantomData<fn() -> T>,
 }
-
-impl<O: Deref<Target = Object<T>>, T> SharedGuard<O, T> {
-	fn new(object: O, ticket: Ticket) -> Self {
-		Self {
-			object,
-			ticket,
-			_ty: std::marker::PhantomData,
-		}
-	}
-}
-
-pub type Shared<'a, T> = SharedGuard<&'a Object<T>, T>;
-pub type SharedArc<T> = SharedGuard<Arc<Object<T>>, T>;
 
 impl<T> Shared<'_, T> {
 	/// The exclusive lend the value holds, for a clone of it to share.
@@ -2375,7 +2436,7 @@ impl<T> Shared<'_, T> {
 	}
 }
 
-impl<O: Deref<Target = Object<T>>, T> Deref for SharedGuard<O, T> {
+impl<T> Deref for Shared<'_, T> {
 	type Target = T;
 	fn deref(&self) -> &T {
 		// SAFETY: a shared borrow is held.
@@ -2383,7 +2444,7 @@ impl<O: Deref<Target = Object<T>>, T> Deref for SharedGuard<O, T> {
 	}
 }
 
-impl<O: Deref<Target = Object<T>>, T> Drop for SharedGuard<O, T> {
+impl<T> Drop for Shared<'_, T> {
 	fn drop(&mut self) {
 		self.object.unshared(self.ticket);
 	}
@@ -2426,13 +2487,18 @@ impl<T> Drop for Local<'_, T> {
 	}
 }
 
-/// An exclusive borrow guard holding an object by reference ([`Exclusive`]) or owned `Arc`
-/// ([`ExclusiveArc`]), which once used to change the value ends every handle lent from it.
+/// An exclusive borrow, which once used to change the value ends every handle lent from it:
+/// of an object by reference ([`Exclusive`]) or, for as long as a future runs, by `Arc`
+/// ([`ExclusiveArc`]).
 pub struct ExclusiveGuard<O: Deref<Target = Object<T>>, T> {
 	object: O,
 	changed: bool,
 	_ty: std::marker::PhantomData<fn() -> T>,
 }
+
+pub type Exclusive<'a, T> = ExclusiveGuard<&'a Object<T>, T>;
+/// [`Exclusive`], for as long as a future runs.
+pub type ExclusiveArc<T> = ExclusiveGuard<Arc<Object<T>>, T>;
 
 impl<O: Deref<Target = Object<T>>, T> ExclusiveGuard<O, T> {
 	fn new(object: O) -> Self {
@@ -2442,11 +2508,14 @@ impl<O: Deref<Target = Object<T>>, T> ExclusiveGuard<O, T> {
 			_ty: std::marker::PhantomData,
 		}
 	}
-}
 
-pub type Exclusive<'a, T> = ExclusiveGuard<&'a Object<T>, T>;
-/// [`Exclusive`], for as long as a future runs.
-pub type ExclusiveArc<T> = ExclusiveGuard<Arc<Object<T>>, T>;
+	/// This borrow, held by a call, a future, or a returned value the C function `holder`
+	/// made, which a check it refuses meanwhile reports through `<prefix>_status_holder`.
+	pub fn held_by(self, holder: &'static CStr) -> Self {
+		self.object.holder.store(holder.as_ptr().cast_mut(), Ordering::Relaxed);
+		self
+	}
+}
 
 impl<O: Deref<Target = Object<T>>, T> Deref for ExclusiveGuard<O, T> {
 	type Target = T;
@@ -2469,7 +2538,50 @@ impl<O: Deref<Target = Object<T>>, T> Drop for ExclusiveGuard<O, T> {
 		if self.changed {
 			self.object.epoch.fetch_add(1, Ordering::Release);
 		}
+		// Before the borrow ends, so it never names the next holder's borrow.
+		self.object.holder.store(std::ptr::null_mut(), Ordering::Relaxed);
 		self.object.borrow.set(0);
+	}
+}
+
+pub struct SharedArc<T> {
+	object: Arc<Object<T>>,
+	ticket: Ticket,
+	/// The holder [`Self::held_by`] named.
+	holder: Option<&'static CStr>,
+}
+
+impl<T> SharedArc<T> {
+	/// This borrow, held by a future the C function `holder` made, which a check it refuses
+	/// meanwhile reports through `<prefix>_status_holder`, until this ends or another
+	/// future names itself: never one that ended.
+	pub fn held_by(mut self, holder: &'static CStr) -> Self {
+		self.holder = Some(holder);
+		self.object.holder.store(holder.as_ptr().cast_mut(), Ordering::Relaxed);
+		self
+	}
+}
+
+impl<T> Deref for SharedArc<T> {
+	type Target = T;
+	fn deref(&self) -> &T {
+		// SAFETY: a shared borrow is held.
+		unsafe { &*self.object.value() }
+	}
+}
+
+impl<T> Drop for SharedArc<T> {
+	fn drop(&mut self) {
+		if let Some(holder) = self.holder {
+			// Only if still named, as another future may hold it on.
+			let _ = (self.object.holder).compare_exchange(
+				holder.as_ptr().cast_mut(),
+				std::ptr::null_mut(),
+				Ordering::Relaxed,
+				Ordering::Relaxed,
+			);
+		}
+		self.object.unshared(self.ticket);
 	}
 }
 

@@ -29,8 +29,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate as rt;
-pub use crate::relay::acting;
-use crate::relay::{ActingGuard, Job, Kind, Outcome, Run, acting_node};
+use crate::relay::{ActingGuard, Job, Kind, Outcome, Run};
 
 pub type Env = *mut c_void;
 pub type Value = *mut c_void;
@@ -803,17 +802,6 @@ impl<const N: usize> Cx<N> {
 		// SAFETY: this call's environment.
 		ok(unsafe { (api().get_boolean)(self.env, b, &mut v) }, "a boolean");
 		v
-	}
-
-	/// Throw the error of the C function `what`'s failed check, its status `status`.
-	#[cold]
-	#[inline(never)]
-	pub fn failed(&self, status: i32, what: &str) -> Value {
-		let why = (status as usize)
-			.checked_sub(1)
-			.and_then(|i| rt::Status::ALL.get(i))
-			.map(|s| s.message());
-		self.throw(&format!("{what}: {}", why.unwrap_or("an unknown status")))
 	}
 
 	/// Throw an `Error` of `message`.
@@ -1690,11 +1678,13 @@ impl Home {
 	#[inline(never)]
 	unsafe fn serve_relays(&'static self, run: Run) {
 		let done = AtomicUsize::new(0);
+		let holder = rt::Carry::new();
 		let lent = Lent {
 			run,
 			done: &raw const done,
 			acting: rt::thread(),
 			home: self,
+			holder: &raw const holder,
 		};
 		// SAFETY: the caller's contract; this waits below until the worker is done with `lent`.
 		unsafe { self.lend(&raw const lent) };
@@ -1718,6 +1708,7 @@ impl Home {
 				}
 				// SAFETY: on JavaScript's thread, whose nested calls each ended by now.
 				unsafe { self.workers.get().depth -= 1 };
+				holder.give();
 				break;
 			}
 			if let Some(task) = self.pop() {
@@ -1858,6 +1849,8 @@ struct Lent {
 	done: *const AtomicUsize,
 	acting: usize,
 	home: &'static Home,
+	/// The status holder `run` left, as its status reaches JavaScript's thread.
+	holder: *const rt::Carry,
 }
 
 impl Worker {
@@ -1907,6 +1900,7 @@ impl Worker {
 				done,
 				acting,
 				home,
+				holder,
 			} = unsafe { call.read() };
 			{
 				let _acting = ActingGuard::enter(acting, Kind::Node);
@@ -1917,6 +1911,8 @@ impl Worker {
 					rt::fail("node", "a call from JavaScript panicked");
 				}
 			}
+			// SAFETY: the lender is alive until `done`.
+			unsafe { (*holder).keep() };
 			// SAFETY: the lender is alive until this, after which this touches none of it.
 			unsafe { (*done).store(home.pushed.load(Ordering::SeqCst) + 1, Ordering::SeqCst) };
 			if home.parked.load(Ordering::SeqCst) {
@@ -1957,7 +1953,12 @@ pub fn waited() {
 
 /// Whether this thread runs a call from JavaScript: JavaScript's own, or a worker acting for it.
 pub fn from_js() -> bool {
-	here().is_some() || acting_node()
+	here().is_some() || acting().is_some()
+}
+
+/// The thread this one acts as for the handles it borrows, if another: one waiting on it.
+pub fn acting() -> Option<usize> {
+	Kind::Node.acting()
 }
 
 /// The thread-safe function's finalizer, as the environment is torn down and before Node frees
@@ -2236,6 +2237,18 @@ unsafe extern "C" fn native_init(env: Env, info: Info) -> Value {
 	}
 }
 
+/// The protocol of the natives [`register`] makes, which a binding's runtime checks through
+/// `$protocol` before any other: one more on each change to what one takes or gives, which
+/// rt.node.ts's `PROTOCOL` follows.
+const PROTOCOL: u32 = 1;
+
+/// `$protocol()`: [`PROTOCOL`].
+unsafe extern "C" fn native_protocol(env: Env, info: Info) -> Value {
+	// SAFETY: a call from JavaScript.
+	let cx = unsafe { Cx::<0>::new(env, info) };
+	cx.uint32(PROTOCOL)
+}
+
 /// `$base()`: the scratch memory's address.
 unsafe extern "C" fn native_base(env: Env, info: Info) -> Value {
 	// SAFETY: a call from JavaScript.
@@ -2473,7 +2486,8 @@ pub unsafe fn register(
 	let home = Arc::new(Home::new(env, base));
 	let at = Arc::as_ptr(&home);
 	HERE.set(at);
-	let natives: [(&CStr, Callback); 15] = [
+	let natives: [(&CStr, Callback); 16] = [
+		(c"$protocol", native_protocol),
 		(c"$init", native_init),
 		(c"$base", native_base),
 		(c"$fns", native_fns),

@@ -17,7 +17,7 @@ use std::cell::{Cell, OnceCell};
 use std::mem::{ManuallyDrop, MaybeUninit};
 use std::panic::AssertUnwindSafe;
 
-use super::{Arc, AtomicBool, Mutex, MutexGuard, OnceLock, Ordering, StaticMutex, Status, fail, os};
+use super::{Arc, AtomicBool, Carry, Mutex, MutexGuard, OnceLock, Ordering, StaticMutex, Status, fail, os};
 
 /// A thread values that are not `Send` stay on.
 pub struct Thread {
@@ -30,16 +30,11 @@ pub struct Thread {
 	home: bool,
 }
 
-/// What other threads left a thread to run, until it exits.
-enum Jobs {
-	Alive(Alive),
-	/// The thread exited, so nothing queued runs and no wake is held.
-	Gone,
-}
-
-/// A live thread's pending job queue and optional loop wake callback.
-struct Alive {
+/// What other threads left a thread to run.
+struct Jobs {
 	queue: std::collections::VecDeque<Job>,
+	/// Whether the thread exited, so that nothing queued runs.
+	gone: bool,
 	/// Called, from the thread that queues, as the queue goes from empty to not.
 	wake: Option<Wake>,
 }
@@ -116,6 +111,8 @@ struct Run {
 struct Done {
 	ran: AtomicBool,
 	waiter: os::Thread,
+	/// The status holder the call left, as its status reaches the waiting thread.
+	holder: Carry,
 }
 
 impl Job {
@@ -133,6 +130,7 @@ impl Job {
 				// SAFETY: as above; once `ran`, the waiter may return, so it is read first.
 				let done = unsafe { &*run.done };
 				let waiter = done.waiter.clone();
+				done.holder.keep();
 				done.ran.store(true, Ordering::Release);
 				waiter.unpark();
 			}
@@ -159,16 +157,13 @@ static IDLE: StaticMutex<Vec<Arc<Thread>>> = StaticMutex::new(Vec::new());
 
 impl Thread {
 	fn new(home: bool, gone: bool) -> Self {
-		let jobs = match gone {
-			true => Jobs::Gone,
-			false => Jobs::Alive(Alive {
-				queue: std::collections::VecDeque::new(),
-				wake: None,
-			}),
-		};
 		Self {
 			pending: AtomicBool::new(false),
-			jobs: Mutex::new(jobs),
+			jobs: Mutex::new(Jobs {
+				queue: std::collections::VecDeque::new(),
+				gone,
+				wake: None,
+			}),
 			parked: OnceLock::new(),
 			home,
 		}
@@ -201,13 +196,8 @@ impl Thread {
 	pub fn wake_here(wake: Wake) {
 		let thread = Self::record();
 		let mut jobs = thread.lock();
-		let Jobs::Alive(alive) = &mut *jobs else {
-			drop(jobs);
-			drop(wake);
-			return;
-		};
 		let now = thread.pending.load(Ordering::Relaxed).then(|| wake.clone());
-		let old = alive.wake.replace(wake);
+		let old = jobs.wake.replace(wake);
 		drop(jobs);
 		// Outside the lock, as a foreign drop or wake may take its own.
 		drop(old);
@@ -264,12 +254,12 @@ impl Thread {
 	/// Queue `job` for this thread, telling it, unless it exited.
 	fn push(&self, job: Job) -> Result<(), Job> {
 		let mut jobs = self.lock();
-		let Jobs::Alive(alive) = &mut *jobs else {
+		if jobs.gone {
 			return Err(job);
-		};
-		alive.queue.push_back(job);
+		}
+		jobs.queue.push_back(job);
 		let first = !self.pending.swap(true, Ordering::Release);
-		let wake = alive.wake.clone().filter(|_| first);
+		let wake = jobs.wake.clone().filter(|_| first);
 		drop(jobs);
 		if let Some(thread) = self.parked.get() {
 			thread.unpark();
@@ -289,11 +279,7 @@ impl Thread {
 		loop {
 			let job = {
 				let mut jobs = self.lock();
-				let next = match &mut *jobs {
-					Jobs::Alive(alive) => alive.queue.pop_front(),
-					Jobs::Gone => None,
-				};
-				match next {
+				match jobs.queue.pop_front() {
 					Some(job) => job,
 					None => {
 						self.pending.store(false, Ordering::Relaxed);
@@ -311,18 +297,14 @@ impl Thread {
 		loop {
 			let queue = {
 				let mut jobs = self.lock();
-				let Jobs::Alive(alive) = &mut *jobs else {
-					return;
-				};
-				if alive.queue.is_empty() {
-					let Jobs::Alive(alive) = std::mem::replace(&mut *jobs, Jobs::Gone) else {
-						unreachable!("checked alive above");
-					};
+				if jobs.queue.is_empty() {
+					jobs.gone = true;
+					let wake = jobs.wake.take();
 					drop(jobs);
-					drop(alive.wake);
+					drop(wake);
 					return;
 				}
-				std::mem::take(&mut alive.queue)
+				std::mem::take(&mut jobs.queue)
 			};
 			queue.into_iter().for_each(Job::run);
 		}
@@ -452,6 +434,7 @@ impl Thread {
 		let done = Done {
 			ran: AtomicBool::new(false),
 			waiter: os::current(),
+			holder: Carry::new(),
 		};
 		let run = Run {
 			call: invoker(&call),
@@ -476,6 +459,7 @@ impl Thread {
 				crate::node::waited();
 			}
 		}
+		done.holder.give();
 		// SAFETY: it ran, writing `out`.
 		unsafe { out.assume_init() }
 	}

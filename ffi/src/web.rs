@@ -29,13 +29,14 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
+use std::hash::Hasher;
 
 use crate::abi::{self, Abi, Sig, Ty, pascal};
 use crate::c::{camel, indent, strip_refs};
 use crate::doc;
 use crate::glue::{rs, std_version};
 use crate::ir::{Access, Closure, Family, Function, FutureOutput, Int, Literal, Type};
-use rust2_ir::Package;
+use rust2_ir::{Package, StableHasher};
 
 const RUNTIME: &str = include_str!("../runtime/rt.ts");
 const RN_RUNTIME: &str = include_str!("../runtime/rt.rn.ts");
@@ -73,12 +74,49 @@ pub fn wasi() -> &'static [&'static str] {
 	})
 }
 
-/// What the generator writes: each TypeScript file by its name under `web/`, and the Rust
-/// glue the crate's `web` feature builds.
+/// What the generator writes: each TypeScript file by its name under `web/`, the Rust glue
+/// the crate's `web` or `node` feature builds, and React Native's JSI module, each of its
+/// native files by its path in the package.
 pub(crate) struct Output {
 	pub(crate) names: BTreeMap<String, String>,
 	pub(crate) files: Vec<(String, String)>,
 	pub(crate) glue: String,
+	pub(crate) jsi: Vec<(String, String)>,
+}
+
+/// What each generated file holds where its binding's glue contract goes, as hex digits, until
+/// [`seal`] writes it: control characters, which no name or doc a file holds carries.
+pub(crate) const GLUE: &str = "\u{1}rust2 glue\u{1}";
+
+/// Write the glue contract of a binding into each of its files, `files`, its Rust `glue`, and
+/// its `jsi` module: the C header's `contract` hashed with every one of them and `runtimes`,
+/// the sources the native side builds beside them, so a native build and TypeScript of
+/// different generations, even of one C header, refuse each other at `load`.
+fn seal(
+	contract: u64,
+	files: &mut [(String, String)],
+	glue: &mut String,
+	jsi: &mut [(String, String)],
+	runtimes: &[&str],
+) {
+	let mut hasher = StableHasher::new();
+	hasher.write_u64(contract);
+	let mut part = |text: &str| {
+		hasher.write_usize(text.len());
+		hasher.write(text.as_bytes());
+	};
+	for (name, text) in files.iter().chain(jsi.iter()) {
+		part(name);
+		part(text);
+	}
+	part(glue);
+	runtimes.iter().for_each(|runtime| part(runtime));
+	let hex = format!("{:016x}", Hasher::finish(&hasher));
+	for text in (files.iter_mut().chain(jsi.iter_mut()).map(|(_, text)| text)).chain([glue]) {
+		if text.contains(GLUE) {
+			*text = text.replace(GLUE, &hex);
+		}
+	}
 }
 
 /// Names a type may not take: a file beside it, case aside, as a case-insensitive file
@@ -224,6 +262,8 @@ pub(crate) struct NodeSig {
 	pub(crate) ret: (Ty, Cross),
 	/// The type each handle parameter is of, by name, which its error once closed names.
 	pub(crate) names: Vec<String>,
+	/// What a failed check's error names the call by: its TypeScript member.
+	pub(crate) what: String,
 	/// Whether it waits on nothing JavaScript serves, so the addon runs it at once.
 	pub(crate) direct: bool,
 }
@@ -434,6 +474,8 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 		locked: BTreeMap::new(),
 		errors: Vec::new(),
 		wrapped: BTreeSet::new(),
+		hosts: HashMap::new(),
+		holders: BTreeMap::new(),
 	};
 	g.locked = crate::lock::types(abi, &g.classes);
 	g.items();
@@ -505,10 +547,20 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 		let _ = writeln!(index.body, "export {{ {} }};", renames.join(", "));
 	}
 	let std_abi = crate::glue::STD_ABI;
+	// Each C name is an identifier, which keys an object unquoted.
+	let holders = match g.holders.is_empty() {
+		true => String::new(),
+		false => {
+			let entries: Vec<String> = (g.holders.iter())
+				.map(|(c, holder)| format!("{c}: \"{holder}\""))
+				.collect();
+			format!(" {} ", entries.join(", "))
+		}
+	};
 	if jsi {
 		let _ = write!(
 			out,
-			"\n/**\n * Install the JSI module the app's library holds into this JavaScript runtime, before any\n * other call, and check that it was built with this binding: React Native's TurboModule\n * `{module}` installs it, unless a host installed `globalThis.{global}` itself.\n */\nexport function load(): Promise<void> {{\n\treturn rt.load({{ global: \"{global}\", module: \"{module}\", file: \"index.ts\", contract: 0x{contract:016x}n, stdAbi: {std_abi}, targets: [{}] }});\n}}\n\n{}",
+			"\n/**\n * Install the JSI module the app's library holds into this JavaScript runtime, before any\n * other call, and check that it was built with this binding: React Native's TurboModule\n * `{module}` installs it, unless a host installed `globalThis.{global}` itself.\n */\nexport function load(): Promise<void> {{\n\treturn rt.load({{ global: \"{global}\", module: \"{module}\", file: \"index.ts\", contract: 0x{contract:016x}n, glue: 0x{GLUE}n, stdAbi: {std_abi}, targets: [{}] }});\n}}\n\n{}",
 			indices(mask).join(", "),
 			index.body,
 			global = crate::jsi::global(p),
@@ -517,14 +569,14 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 	} else if node {
 		let _ = write!(
 			out,
-			"\n/**\n * Load the Node-API addon `cargo build --features node` made of the crate this binding was\n * generated with, from `path`, before any other call, and check that it was built with this\n * binding. By default it is `{p}.node` beside this module, as the package holds it. Node,\n * Bun, and Deno load it.\n */\nexport function load(path: string | URL = new URL(\"./{p}.node\", import.meta.url)): Promise<void> {{\n\treturn rt.load(path, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, stdAbi: {std_abi}, targets: [{}], imports: g.imports }});\n}}\n\n{}",
+			"\n/**\n * Load the Node-API addon `cargo build --features node` made of the crate this binding was\n * generated with, from `path`, before any other call, and check that it was built with this\n * binding. By default it is `{p}.node` beside this module, as the package holds it. Node,\n * Bun, and Deno load it.\n */\nexport function load(path: string | URL = new URL(\"./{p}.node\", import.meta.url)): Promise<void> {{\n\treturn rt.load(path, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, glue: 0x{GLUE}n, stdAbi: {std_abi}, targets: [{}], imports: g.imports }});\n}}\n\n{}",
 			indices(mask).join(", "),
 			index.body
 		);
 	} else {
 		let _ = write!(
 			out,
-			"\n/**\n * Compile and instantiate the module `cargo build --target {TARGET} --features web` made of\n * the crate this binding was generated with, from `source`, before any other call: its\n * bytes, a `Response` such as `fetch` gives, a compiled `WebAssembly.Module`, or its URL.\n * By default it is `{p}.wasm` beside this module, as the package holds it, whose URL Vite\n * and webpack follow into the bundle. A runtime with source phase imports passes\n * `import source module from \"<package>/{p}.wasm\"`.\n */\nexport function load(source: rt.Source = new URL(\"./{p}.wasm\", import.meta.url)): Promise<void> {{\n\treturn rt.load(source, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, stdAbi: {std_abi}, target: {}, imports: g.imports }});\n}}\n\n{}",
+			"\n/**\n * Compile and instantiate the module `cargo build --target {TARGET} --features web` made of\n * the crate this binding was generated with, from `source`, before any other call: its\n * bytes, a `Response` such as `fetch` gives, a compiled `WebAssembly.Module`, or its URL.\n * By default it is `{p}.wasm` beside this module, as the package holds it, whose URL Vite\n * and webpack follow into the bundle. A runtime with source phase imports passes\n * `import source module from \"<package>/{p}.wasm\"`.\n */\nexport function load(source: rt.Source = new URL(\"./{p}.wasm\", import.meta.url)): Promise<void> {{\n\treturn rt.load(source, {{ prefix: \"{p}\", space: \"{space}\", file: \"index.ts\", contract: 0x{contract:016x}n, glue: 0x{GLUE}n, stdAbi: {std_abi}, target: {}, imports: g.imports, holders: {{{holders}}} }});\n}}\n\n{}",
 			mask.trailing_zeros(),
 			index.body
 		);
@@ -589,6 +641,41 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 			namespaces.insert(name.clone(), imports.replace(".ts\";", ".js\";"));
 		}
 	}
+	// The native side, now, so the glue contract covers it with the TypeScript.
+	let (mut glue, mut jsi, runtimes): (String, Vec<(String, String)>, &[&str]) = match mode {
+		Mode::Jsi => {
+			let jsi = crate::jsi::generate(abi, packages, mask, &g.hosts, &g.holders)?;
+			(String::new(), jsi, &[])
+		}
+		Mode::Node => {
+			let rust = format!(
+				"{}{}/// The glue contract, which `load` checks before any other call.\nfn {space}_contract() -> u64 {{\n\t0x{GLUE}\n}}\n\n",
+				g.rust,
+				crate::abi::holder_fn(&g.holders)
+			);
+			let glue = crate::node::glue(p, &space, &rust, &g.calls, &g.externs, &g.frees, &g.kind_frees);
+			(glue, Vec::new(), &[crate::node::STD])
+		}
+		Mode::Web => {
+			let glue = format!(
+				"//! Generated by rust2-ffi: what web/index.ts calls that the C ABI lacks. Do not edit.\n\n\
+				mod runtime;\n\n\
+				#[allow(unused_imports, reason = \"the C ABI's structs\")]\n\
+				use crate::*;\n\n\
+				use std::ffi::c_void;\n\n\
+				use crate::rt;\n\n\
+				/// The glue contract, which `load` checks before any other call.\n#[unsafe(no_mangle)]\npub extern \"C\" fn {space}_contract() -> u64 {{\n\t0x{GLUE}\n}}\n\n\
+				#[unsafe(no_mangle)]\npub extern \"C\" fn {space}_fns() -> *const runtime::Fns {{\n\t&runtime::FNS\n}}\n\n\
+				#[unsafe(no_mangle)]\npub extern \"C\" fn {space}_alloc(len: usize, align: usize) -> *mut u8 {{\n\truntime::alloc(len, align)\n}}\n\n\
+				#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {space}_free(ptr: *mut u8, len: usize, align: usize) {{\n\tunsafe {{ runtime::dealloc(ptr, len, align) }}\n}}\n\n\
+				#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {space}_call(f: Option<unsafe extern \"C\" fn(*mut c_void)>, data: *mut c_void) {{\n\tif let Some(f) = f {{\n\t\tunsafe {{ f(data) }}\n\t}}\n}}\n\n\
+				#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {space}_abort(ptr: *const u8, len: usize) {{\n\tlet text = unsafe {{ std::slice::from_raw_parts(ptr, len) }};\n\trt::fail(\"web\", &String::from_utf8_lossy(text))\n}}\n\n{}",
+				g.rust
+			);
+			(glue, Vec::new(), &[GLUE_RUNTIME])
+		}
+	};
+	seal(contract, &mut files, &mut glue, &mut jsi, runtimes);
 	// Each module's JavaScript and declarations, a share of the modules a thread.
 	let threads = std::thread::available_parallelism().map_or(1, usize::from);
 	let share = files.len().div_ceil(threads).max(1);
@@ -619,39 +706,11 @@ fn emit(abi: &Abi<'_>, facade: &Package, contract: u64, mask: u64, mode: Mode) -
 	}
 	files.extend(emitted);
 	files.push(("package.json".to_string(), package_json(facade, p, mode)));
-	if jsi {
-		return Ok(Output {
-			names: g.locked,
-			files,
-			glue: String::new(),
-		});
-	}
-	if node {
-		let glue = crate::node::glue(p, &space, &g.rust, &g.calls, &g.externs, &g.frees, &g.kind_frees);
-		return Ok(Output {
-			names: g.locked,
-			files,
-			glue,
-		});
-	}
-	let glue = format!(
-		"//! Generated by rust2-ffi: what web/index.ts calls that the C ABI lacks. Do not edit.\n\n\
-		mod runtime;\n\n\
-		#[allow(unused_imports, reason = \"the C ABI's structs\")]\n\
-		use crate::*;\n\n\
-		use std::ffi::c_void;\n\n\
-		use crate::rt;\n\n\
-		#[unsafe(no_mangle)]\npub extern \"C\" fn {space}_fns() -> *const runtime::Fns {{\n\t&runtime::FNS\n}}\n\n\
-		#[unsafe(no_mangle)]\npub extern \"C\" fn {space}_alloc(len: usize, align: usize) -> *mut u8 {{\n\truntime::alloc(len, align)\n}}\n\n\
-		#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {space}_free(ptr: *mut u8, len: usize, align: usize) {{\n\tunsafe {{ runtime::dealloc(ptr, len, align) }}\n}}\n\n\
-		#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {space}_call(f: Option<unsafe extern \"C\" fn(*mut c_void)>, data: *mut c_void) {{\n\tif let Some(f) = f {{\n\t\tunsafe {{ f(data) }}\n\t}}\n}}\n\n\
-		#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {space}_abort(ptr: *const u8, len: usize) {{\n\tlet text = unsafe {{ std::slice::from_raw_parts(ptr, len) }};\n\trt::fail(\"web\", &String::from_utf8_lossy(text))\n}}\n\n{}",
-		g.rust
-	);
 	Ok(Output {
 		names: g.locked,
 		files,
 		glue,
+		jsi,
 	})
 }
 
@@ -863,6 +922,12 @@ struct Gen<'a> {
 	errors: Vec<String>,
 	/// Each wrapper the glue defines, which passes a C function's floats through memory.
 	wrapped: BTreeSet<String>,
+	/// The TypeScript name a failed check's error names a call of each C function by, by
+	/// its C name.
+	hosts: HashMap<String, String>,
+	/// What holds a borrow each function's call takes past it, as an error names it, by
+	/// the function's C name, which `<prefix>_status_holder` gives.
+	holders: BTreeMap<String, String>,
 }
 
 impl<'a> Gen<'a> {
@@ -1341,6 +1406,7 @@ impl<'a> Gen<'a> {
 			ret: (ret.clone(), self.cross(ret)),
 			names,
 			direct: false,
+			what: self.hosts.get(name).cloned().unwrap_or_else(|| name.to_string()),
 		};
 		self.calls.insert(name.to_string(), sig);
 	}
@@ -1694,11 +1760,13 @@ impl<'a> Gen<'a> {
 					format!("\"{c_}_free\"")
 				}
 			};
+			let class = self.class(&c);
 			if abi.checked[i] {
 				let status = Ty::Out(Box::new(Ty::Status));
+				self.hosts
+					.insert(format!("{c_}_drop"), format!("{class}[Symbol.dispose]"));
 				self.called(&format!("{c_}_drop"), &[handle, status], &Ty::Void);
 			}
-			let class = self.class(&c);
 			let drop = match abi.checked[i] {
 				true => format!(", drop: \"{c_}_drop\""),
 				false => String::new(),
@@ -2329,7 +2397,8 @@ impl Gen<'_> {
 			}
 		};
 		if status && !self.node {
-			lines.push(format!("rt.status(s$, \"{name}\");"));
+			let what = self.hosts.get(name).map_or(name.as_str(), String::as_str);
+			lines.push(format!("rt.status(s$, \"{what}\");"));
 		}
 		ret
 	}
@@ -2484,6 +2553,7 @@ impl Gen<'_> {
 				ret: (ret.clone(), self.cross(ret)),
 				names: vec![String::new(); params.len()],
 				direct: false,
+				what: String::new(),
 			};
 			self.externs.insert(name.to_string(), sig);
 			return name.to_string();
@@ -2555,6 +2625,9 @@ impl Gen<'_> {
 		let wrapper = format!("{}_x_{}", self.space, self.bare(name));
 		if !self.wrapped.insert(wrapper.clone()) {
 			return wrapper;
+		}
+		if let Some(host) = self.hosts.get(name).cloned() {
+			self.hosts.insert(wrapper.clone(), host);
 		}
 		// The wrapper's own signature, each float through a pointer.
 		let mut through: Vec<Ty> = Vec::new();
@@ -3345,6 +3418,19 @@ impl Gen<'_> {
 			false => Ty::In(Box::new(c_ty.clone())),
 		};
 		let status = abi.value_status(ty);
+		// Each names the call by its member.
+		for (suffix, member) in [
+			("to_string", "toString"),
+			("debug", "debug"),
+			("clone", "clone"),
+			("eq", "eq"),
+			("hash", "hash"),
+			("cmp", "cmp"),
+			("partial_cmp", "partialCmp"),
+		] {
+			self.hosts
+				.insert(format!("{c_}_{suffix}"), format!("{}.{member}", self.class(c)));
+		}
 		// The signature of the trait's C function `what`, taking `params`, then a status if
 		// its receiver's handles are checked.
 		let sig = |what: &str, params: &[&Ty], ret: Ty, status: bool| Sig {
@@ -3689,6 +3775,18 @@ impl Gen<'_> {
 
 		taken.insert(member.clone());
 		crate::lock::function(&mut self.locked, function, &member);
+		// Its TypeScript name, which a failed check's error names each of its calls by.
+		let host = match owner {
+			Some(Ty::Struct(c) | Ty::Enum(c) | Ty::Handle { name: c, .. }) => format!("{}.{member}", self.class(c)),
+			_ => member.clone(),
+		};
+		let future = export.future.iter().flat_map(|f| [&f.start.name, &f.poll.name]);
+		for c in [&c_name, &call_name].into_iter().chain(future) {
+			self.hosts.insert(c.clone(), host.clone());
+		}
+		if export.call.status().is_some() && abi::holds(function) {
+			self.holders.insert(export.held.clone(), abi::holder(function, &host));
+		}
 		let local = match RESERVED.contains(&member.as_str()) {
 			true => format!("{member}$"),
 			false => member.clone(),
@@ -4105,6 +4203,47 @@ fn out_decl(g: &Gen<'_>, name: &str, ty: &Ty) -> String {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	/// Node's runtime checks the protocol of the rust2-std it was written beside.
+	#[test]
+	fn node_protocol_matches_std() {
+		let declared = |source: &str, decl: &str| -> u32 {
+			let at = source.find(decl).unwrap_or_else(|| panic!("no `{decl}`")) + decl.len();
+			let digits: String = source[at..].chars().take_while(char::is_ascii_digit).collect();
+			digits.parse().unwrap()
+		};
+		assert_eq!(
+			declared(NODE_RUNTIME, "\nconst PROTOCOL = "),
+			declared(crate::node::STD, "\nconst PROTOCOL: u32 = ")
+		);
+	}
+
+	/// The glue contract is every file's: the same files seal alike, and a change to any one,
+	/// or to a runtime, seals otherwise, each file holding the same hex digits.
+	#[test]
+	fn seal_hashes_every_file() {
+		let sealed = |ts: &str, rust: &str, cpp: &str, runtime: &str| {
+			let mut files = vec![("index.ts".to_string(), format!("glue: 0x{GLUE}n; {ts}"))];
+			let mut glue = format!("0x{GLUE} {rust}");
+			let mut jsi = vec![("cpp/api_jsi.cpp".to_string(), format!("0x{GLUE}ULL {cpp}"))];
+			seal(7, &mut files, &mut glue, &mut jsi, &[runtime]);
+			let hex = glue[2..18].to_string();
+			assert!(hex.bytes().all(|b| b.is_ascii_hexdigit()), "{glue}");
+			assert_eq!(files[0].1, format!("glue: 0x{hex}n; {ts}"));
+			assert_eq!(jsi[0].1, format!("0x{hex}ULL {cpp}"));
+			hex
+		};
+		let base = sealed("a", "b", "c", "d");
+		assert_eq!(base, sealed("a", "b", "c", "d"));
+		for other in [
+			sealed("a2", "b", "c", "d"),
+			sealed("a", "b2", "c", "d"),
+			sealed("a", "b", "c2", "d"),
+			sealed("a", "b", "c", "d2"),
+		] {
+			assert_ne!(base, other);
+		}
+	}
 
 	/// The bindings' peer range, `^0.<ABI>.<patch>`, admits only the runtime's ABI.
 	#[test]

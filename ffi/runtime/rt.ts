@@ -12,9 +12,11 @@ import {
 	bytesFromLender,
 	bytesIsLent,
 	bytesRelease,
+	callCancel,
 	Cancelled,
 	failed,
 	i64OfBig,
+	registerCall,
 	statusError,
 	u64Of,
 	u64OfBig,
@@ -321,7 +323,21 @@ export function alloc(size: number, align: number): number {
 /** Throw unless the call `what` wrote no status at `p`: a run-time check failed. */
 export function status(p: number, what: string): void {
 	const n = dv().getInt32(p, true);
-	if (n !== 0) throw statusError(n, what);
+	if (n !== 0) throw statusError(n, what, holder());
+}
+
+/** What holds each borrow a call takes past it, as an error names it, by the C name `<prefix>_status_holder` gives. */
+let holders: Readonly<Record<string, string>> = {};
+
+/** What holds the borrow the check that failed last met, if `<prefix>_status_holder` names one: the call the binding made, or its C name. */
+function holder(): string | undefined {
+	const p = w[`${prefix}_status_holder`]() as number;
+	if (p === 0) return undefined;
+	const m = mem();
+	let end = p;
+	while (m[end] !== 0) end++;
+	const c = loose.decode(m.subarray(p, end));
+	return Object.hasOwn(holders, c) ? holders[c] : c;
 }
 
 /**
@@ -482,7 +498,7 @@ export class Handle<T extends string = string> {
 				s.d++;
 				w[this.k.drop!](this.p, st);
 				s.d--;
-				status(st, this.k.drop!);
+				status(st, `${this.k.name}[Symbol.dispose]`);
 			} catch (e) {
 				this.closed = false;
 				if (this.n === UNREGISTERED) this.evict();
@@ -1208,7 +1224,7 @@ export function futurePrepare(
 	set?: (slot: Addr, value: unknown) => void,
 ): Foreign {
 	const f: Foreign = { given: false, done: false, failed: undefined, wake: NULL, drop: NULL, data: NULL, payload, rejected: false, settled: undefined, set };
-	if (calls.has(promise)) f.call = promise as Call<unknown>;
+	if (callCancel(promise) !== undefined) f.call = promise as Call<unknown>;
 	promise.then(
 		(v) => settle(f, false, v),
 		(e) => settle(f, true, e),
@@ -1223,7 +1239,7 @@ export function futurePut(dst: number, f: Foreign): void {
 	const t = give(f, () => {
 		f.done = true;
 		release(f);
-		f.call?.cancel();
+		if (f.call) callCancel(f.call)?.();
 	});
 	addrPut(dst, f.set === undefined ? fn.poll : fn.valuePoll);
 	addrPut(dst + WORD, fn.free);
@@ -1401,8 +1417,8 @@ function rust2(extra: Record<string, (...args: number[]) => unknown>): Record<st
 // Futures: a call into Rust's async API polls its future once as it is made, and again on a
 // microtask each time Rust wakes it, never inside the wake.
 
-/** The calls pending in Rust, by their promise. */
-const calls = new Map<Promise<unknown>, Pending<unknown>>();
+/** The number of pending calls, which keep the Node event loop alive. */
+let pendingCalls = 0;
 
 /** A future in Rust that pended, until it finishes. */
 class Pending<T> {
@@ -1462,8 +1478,7 @@ class Pending<T> {
 		if (this.f === 0) return;
 		const f = this.f;
 		this.f = 0;
-		calls.delete(this.promise);
-		if (calls.size === 0) pends(false);
+		if (--pendingCalls === 0) pends(false);
 		wakes.delete(this.t);
 		if (!live()) return;
 		const m = enter();
@@ -1490,14 +1505,13 @@ export function pending<T>(f: number, poll: (f: number, waker: number) => [boole
 		p.resolve = resolve;
 		p.reject = reject;
 	}) as Call<T>;
-	promise.cancel = () => {
+	p.promise = promise;
+	registerCall(promise, () => {
 		if (p.f === 0 || p.cancelled) return;
 		p.cancelled = true;
 		if (!p.polling) p.cancel();
-	};
-	p.promise = promise;
-	calls.set(promise, p as Pending<unknown>);
-	if (calls.size === 1) pends(true);
+	});
+	if (++pendingCalls === 1) pends(true);
 	p.t = fresh();
 	wakes.set(p.t, p.wake);
 	p.step();
@@ -1512,6 +1526,11 @@ let space = "";
 
 // #region web natives
 // #endregion web natives
+
+/** A glue contract as `load` reports it: `none` for a native build that reports none. */
+function hex(contract: bigint | undefined): string {
+	return contract === undefined ? "none" : `0x${BigInt.asUintN(64, contract).toString(16).padStart(16, "0")}`;
+}
 
 // #region web load
 const text = { out: "", err: "" };
@@ -1614,15 +1633,17 @@ async function fetchUrl(url: URL): Promise<BufferSource | Response> {
 	return response;
 }
 
-/** What a binding's `load` passes: its C prefix and glue's namespace, its contract, std ABI, and target, and its imports. */
+/** What a binding's `load` passes: its C prefix and glue's namespace, its contract, glue contract, std ABI, and target, and its imports. */
 export type Glue = {
 	readonly prefix: string;
 	readonly space: string;
 	readonly file: string;
 	readonly contract: bigint;
+	readonly glue: bigint;
 	readonly stdAbi: number;
 	readonly target: number;
 	readonly imports: Record<string, (...args: never[]) => unknown>;
+	readonly holders: Readonly<Record<string, string>>;
 };
 
 /**
@@ -1678,6 +1699,15 @@ async function instantiate(source: Source, glue: Glue): Promise<void> {
 	bytes = new Uint8Array(0);
 	prefix = glue.prefix;
 	space = glue.space;
+	holders = glue.holders;
+	// Before the module's initializer runs any Rust: every file of the binding, hashed, so a
+	// module and TypeScript of different generations of one C header refuse each other.
+	const built = exports[`${space}_contract`]?.() as bigint | undefined;
+	if (built !== BigInt.asIntN(64, glue.glue)) {
+		throw new Error(
+			`${glue.file} and the module are from different builds: the module's glue contract is ${hex(built)}, but this binding's is ${hex(glue.glue)}: rebuild one of them`,
+		);
+	}
 	exports._initialize?.();
 	if (exports[`${prefix}_contract`]() !== BigInt.asIntN(64, glue.contract)) {
 		throw new Error(`${glue.file} and the module are from different builds`);

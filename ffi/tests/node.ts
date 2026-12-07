@@ -19,6 +19,7 @@ import * as Logger from "./node/Logger.ts";
 import * as LogThread from "./node/LogThread.ts";
 import * as Spawned from "./node/Spawned.ts";
 import * as Tally from "./node/Tally.ts";
+import { cancelSibling } from "./call-cancel.ts";
 
 /** A worker of `node:worker_threads`: what `workers` needs of one. */
 type Worker = {
@@ -158,7 +159,7 @@ async function threads(): Promise<void> {
 	} catch (e) {
 		moved = (e as Error).message;
 	}
-	ok(moved === "api_Counter_offset: a handle's value was moved out", `a receiver disposed while held: ${moved}`);
+	ok(moved === "Counter.offset: a handle's value was moved out", `a receiver disposed while held: ${moved}`);
 	ok(Counter.get(replacement!) === 100, "the object made meanwhile is untouched");
 
 	const conversionLog = Logger.new$(new CountLog());
@@ -228,7 +229,7 @@ async function threads(): Promise<void> {
 	})();
 	ok(Tally.holdDropping(tally, closing, barrier) === 0, "a tally borrowed while a close it queued runs is untouched");
 	ok(closing.closes === 1, "the implementation was closed during the call");
-	ok(overlapped === "api_Tally_bump: a handle is borrowed on another thread", `a close using what its call borrows: ${overlapped}`);
+	ok(overlapped === "Tally.bump: a handle is borrowed on another thread", `a close using what its call borrows: ${overlapped}`);
 	ok(Tally.bump(tally) === 1, "the tally is free once the call returns");
 	tally[Symbol.dispose]();
 	barrier[Symbol.dispose]();
@@ -340,6 +341,18 @@ async function workers(): Promise<void> {
 }
 
 async function main(): Promise<void> {
+	// TypeScript of another generation than the addon's is refused before `$init`, leaving
+	// the next load free to succeed.
+	const stale = await rt
+		.load("node/api.node", { prefix: "api", space: "api_node", file: "stale.ts", contract: 1n, glue: 1n, stdAbi: 0, targets: [], imports: {} })
+		.then(
+			() => "",
+			(e: unknown) => (e instanceof Error ? e.message : String(e)),
+		);
+	ok(
+		/^stale\.ts and the addon are from different builds: the addon's glue contract is 0x[0-9a-f]{16}, but this binding's is 0x0000000000000001: rebuild one of them$/.test(stale),
+		`a stale load: ${stale}`,
+	);
 	// A path from the working directory, not from the binding's modules, as a caller means it.
 	await api.load("node/api.node");
 	const message = await api.load().then(
@@ -362,8 +375,15 @@ async function main(): Promise<void> {
 			return crossing();
 		case "workers":
 			return workers();
-		case "futures":
-			return check.futures();
+		case "futures": {
+			await check.futures();
+			await copy.load("sibling.node");
+			using channel = Channel.new();
+			await cancelSibling(Channel.recv(channel), copy.within, () => Channel.send(channel, Uint8Array.of(7)));
+			using kept = await Channel.recv(channel);
+			ok(kept.length === 1 && kept.at(0) === 7, "the sibling's drop leaves the next message for the next receive");
+			return;
+		}
 		case "owned":
 			return check.owned();
 		case "closed":

@@ -1,8 +1,8 @@
 # The tools `nix develop` gives `just ci`, pinned for Windows, which has no Nix: run
 # `mise exec -- quest gate just ci` there. .miserc.toml's auto_env loads this file on Windows
 # alone, so Linux and macOS keep the flake. sh/check-mise.py fails when a pin drifts from the
-# flake's version, and names each tool Windows goes without. `mise lock --platform windows-x64`
-# refreshes mise.windows.lock and .mise/locks after a pin moves.
+# flake's version, and names each tool Windows goes without. `just fix-mise` moves the pins a
+# flake bump moved and refreshes mise.windows.lock and .mise/locks.
 
 [settings]
 # Install only what mise.windows.lock records, at its checksums.
@@ -36,7 +36,7 @@ RUST2_CLANG = { value = "{{ tools['http:clang'].path }}/bin/clang++.exe", tools 
 "aqua:casey/just" = "1.59.0"
 "aqua:jqlang/jq" = "1.8.2"
 "aqua:cli/cli" = "2.105.0"
-"github:kixel-ai/quest" = "0.38.0"
+"github:kixel-ai/quest" = "0.39.0"
 "aqua:nextest-rs/nextest/cargo-nextest" = "0.9.149"
 "github:Boshen/cargo-shear" = "1.14.1"
 "github:DevinR528/cargo-sort" = "2.1.5"

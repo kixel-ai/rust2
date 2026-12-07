@@ -3448,9 +3448,11 @@ export type Glue = {
     readonly space: string;
     readonly file: string;
     readonly contract: bigint;
+    readonly glue: bigint;
     readonly stdAbi: number;
     readonly target: number;
     readonly imports: Record<string, (...args: never[]) => unknown>;
+    readonly holders: Readonly<Record<string, string>>;
 };
 export declare function load(source: Source, glue: Glue): Promise<void>;
 export {};

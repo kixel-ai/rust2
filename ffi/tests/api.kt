@@ -448,7 +448,7 @@ fun checks() {
 			draft.write("first")
 			val refused = runCatching { ledger.published() }.exceptionOrNull()
 			check(
-				refused is IllegalStateException && refused.message == "api_Ledger_published: a handle is borrowed exclusively",
+				refused is IllegalStateException && refused.message == "Ledger.published: a handle is borrowed exclusively by the value Ledger.edit returned",
 				"a lent ledger refuses a read: $refused",
 			)
 		}
@@ -653,7 +653,7 @@ fun futures() {
 		var thrown: Throwable? = null
 		thread { thrown = runCatching { local.bump() }.exceptionOrNull() }.join()
 		check(
-			thrown is IllegalStateException && thrown?.message == "api_Local_bump: a value that is not Send is used on another thread than the one that made it",
+			thrown is IllegalStateException && thrown?.message == "Local.bump: a value that is not Send is used on another thread than the one that made it",
 			"a local used elsewhere throws: $thrown",
 		)
 		val before = localsDropped()
@@ -689,7 +689,7 @@ fun futures() {
 		q.drain()
 		val sender = other.clone()
 		val refused = runCatching { other.close() }.exceptionOrNull()
-		check(refused is IllegalStateException && refused.message == "api_Channel_drop: a handle is already borrowed", "a close under an awaiting call throws: $refused")
+		check(refused is IllegalStateException && refused.message == "Channel.close: a handle is already borrowed by an unfinished future of Channel.recv", "a close under an awaiting call throws: $refused")
 		sender.send(Bytes("held".encodeToByteArray()))
 		q.drain()
 		check(got == "held", "the awaiting call ends as it would")
@@ -1014,7 +1014,7 @@ fun owned() {
 	val ledger = Ledger.new()
 	val draft = ledger.edit()
 	val refused = runCatching { ledger.close() }.exceptionOrNull()
-	check(refused is IllegalStateException && refused.message == "api_Ledger_drop: a handle is already borrowed", "a close under a borrow throws: $refused")
+	check(refused is IllegalStateException && refused.message == "Ledger.close: a handle is already borrowed by the value Ledger.edit returned", "a close under a borrow throws: $refused")
 	// Two closes under the borrow both throw: one meeting the other's crossing waits out its
 	// refusal rather than report the object closed.
 	repeat(2000) {
@@ -1028,7 +1028,7 @@ fun owned() {
 		val first = runCatching { ledger.close() }.exceptionOrNull()
 		second.join()
 		for (thrown in listOf(first, late)) {
-			check(thrown is IllegalStateException && thrown.message == "api_Ledger_drop: a handle is already borrowed", "racing closes under a borrow both throw as borrowed: $first, $late")
+			check(thrown is IllegalStateException && thrown.message == "Ledger.close: a handle is already borrowed by the value Ledger.edit returned", "racing closes under a borrow both throw as borrowed: $first, $late")
 		}
 	}
 	draft.close()
@@ -1097,7 +1097,7 @@ fun owned() {
 	// A failed check refuses the call before it moves anything, so the lent counter stays open.
 	Registry.new(Counter.new("r", 3u)).edit { lent ->
 		val refused = runCatching { returnMoved(lent, false) }.exceptionOrNull()
-		check(refused is IllegalStateException && refused.message == "api_return_moved: a handle a call lent is borrowed exclusively or moved out", "a lent counter refuses the move: $refused")
+		check(refused is IllegalStateException && refused.message == "returnMoved: a handle a call lent is borrowed exclusively or moved out", "a lent counter refuses the move: $refused")
 		check(lent.get() == 3uL, "a call a check refused leaves its moved argument open")
 		false
 	}
@@ -1422,8 +1422,8 @@ fun raced() {
 	race(
 		Token.new(5u),
 		{ it.idGet == 5u },
-		setOf("Token is closed", "api_Token_id_get: a handle's value was moved out"),
-		"api_Token_drop: a handle is already borrowed",
+		setOf("Token is closed", "Token.idGet: a handle's value was moved out"),
+		"Token.close: a handle is already borrowed",
 	)
 	check(dropped() == before + 1u, "close racing calls drops Rust's value once")
 

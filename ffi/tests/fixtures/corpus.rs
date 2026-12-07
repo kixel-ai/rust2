@@ -244,6 +244,11 @@ pub struct Streams {
 			.arg(package.join("Cargo.toml"))
 			.arg("--out")
 			.arg(&out)
+			// Go links only MinGW's library on Windows, and without it the module refuses to build.
+			.args(match super::go_target() == super::host() {
+				true => vec![],
+				false => vec!["--target", super::host(), "--target", super::go_target()],
+			})
 			.env("CARGO_TARGET_DIR", package.join("build")),
 		&package,
 		&out,

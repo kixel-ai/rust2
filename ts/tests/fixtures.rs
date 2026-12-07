@@ -81,6 +81,7 @@ fn driver_at(manifest: &Path, config: &Path, args: &[&std::ffi::OsStr], build: &
 		.arg(manifest)
 		.args(args)
 		.env("CARGO_TARGET_DIR", scratch().join(build))
+		.env("CARGO_UNSTABLE_FINE_GRAIN_LOCKING", "true")
 		.env("RUSTFLAGS", remap());
 	command
 }
@@ -398,7 +399,10 @@ fn differential(workspace: &Path, package: &str, build: &[&str], out: &Path, ent
 
 /// Build the harness natively, as wasm32, with `RUSTFLAGS` `flags`, returning its module.
 fn native(workspace: &Path, package: &str, build: &[&str], flags: &str) -> PathBuf {
-	let target_dir = scratch().join("wasm");
+	let scratch = scratch();
+	// Cargo still locks the whole artifact directory during a build. Give each fixture
+	// its own output while sharing intermediates under Cargo's per-unit locks.
+	let target_dir = scratch.join("wasm-artifacts").join(package);
 	let status = cargo()
 		.args([
 			"build",
@@ -413,6 +417,8 @@ fn native(workspace: &Path, package: &str, build: &[&str], flags: &str) -> PathB
 		])
 		.arg(&target_dir)
 		.args(build)
+		.env("CARGO_BUILD_BUILD_DIR", scratch.join("wasm"))
+		.env("CARGO_UNSTABLE_FINE_GRAIN_LOCKING", "true")
 		.env("CARGO_UNSTABLE_PROFILE_RUSTFLAGS", "true")
 		.env("RUSTFLAGS", flags)
 		.arg("--manifest-path")

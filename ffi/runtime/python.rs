@@ -522,7 +522,10 @@ pub fn check_status(status: i32, what: &str) -> R<()> {
 	if status == 0 {
 		return Ok(());
 	}
-	let message = format!("{what}: {}", rt::Status::text(status).to_string_lossy());
+	let mut message = format!("{what}: {}", rt::Status::text(status).to_string_lossy());
+	if let Some(holder) = super::holder() {
+		message = format!("{message} by {holder}");
+	}
 	// A value moved out or outlived is as a closed one, and any other check is a misuse.
 	// SAFETY: static exception types.
 	let exc = match rt::Status::of(status) {
@@ -2975,59 +2978,11 @@ impl Ended {
 	}
 }
 
-/// A `_Pollable` Rust polls as a future: starts [`Unstarted`] and transitions once to
-/// [`Started`] on its first poll.
+/// A `_Pollable` Rust polls as a future: its first poll starts it.
 struct Pollable {
-	state: Option<PollableState>,
+	obj: Obj,
 	ended: Arc<Ended>,
-}
-
-enum PollableState {
-	Unstarted(Unstarted),
-	Started(Started),
-}
-
-struct Unstarted(Obj);
-struct Started(Obj);
-
-impl Unstarted {
-	fn start(self, ended: &Arc<Ended>) -> Started {
-		upcall("poll", || {
-			let ended = Box::into_raw(Box::new(ended.clone()));
-			// SAFETY: the thread is attached; the capsule owns `ended` until it is collected.
-			let capsule = unsafe { Obj::new(PyCapsule_New(ended.cast(), null(), Some(ended_free))) }?;
-			// SAFETY: as above; the method table lives for the interpreter's life.
-			let ended = unsafe { Obj::new(PyCMethod_New(ENDED_METHODS.ptr(), capsule.ptr(), null_mut(), null_mut())) }?;
-			call_method(self.0.ptr(), &START, vec![Ok(ended)]).map(drop)
-		});
-		Started(self.0)
-	}
-
-	fn discard(self) {
-		upcall("free", || {
-			call_method(self.0.ptr(), &DISCARD, Vec::new())?;
-			drop(self.0);
-			Ok(())
-		});
-	}
-}
-
-impl Pollable {
-	fn ensure_started(&mut self) {
-		if matches!(self.state, Some(PollableState::Unstarted(_))) {
-			let Some(PollableState::Unstarted(unstarted)) = self.state.take() else {
-				unreachable!("checked unstarted above");
-			};
-			self.state = Some(PollableState::Started(unstarted.start(&self.ended)));
-		}
-	}
-
-	fn into_obj(self) -> (Obj, Arc<Ended>) {
-		let obj = match self.state.expect("live pollable") {
-			PollableState::Unstarted(Unstarted(obj)) | PollableState::Started(Started(obj)) => obj,
-		};
-		(obj, self.ended)
-	}
+	started: bool,
 }
 
 static ENDED_METHODS: Methods<2> = Methods::new([onearg(c"ended", pollable_ended), END]);
@@ -3043,13 +2998,14 @@ fn pollable_in(obj: *mut PyObject, kept: bool, s: &mut Scope) -> R<rt::ForeignFu
 	// SAFETY: the thread is attached, and `obj` is live.
 	let obj = call_py(ty(T_POLLABLE), vec![Ok(unsafe { Obj::borrowed(obj) })])?;
 	let pollable = Box::new(Pollable {
-		state: Some(PollableState::Unstarted(Unstarted(obj))),
+		obj,
 		ended: Arc::new(Ended {
 			done: AtomicBool::new(false),
 			waker: Mutex::new(None),
 			kept,
 			outcome: Mutex::new(None),
 		}),
+		started: false,
 	});
 	let future = rt::ForeignFuture {
 		poll: Some(pollable_poll),
@@ -3211,7 +3167,17 @@ unsafe extern "C" fn pollable_poll(data: *mut c_void, waker: rt::Waker) -> bool 
 		// SAFETY: a waker Rust gave, used no more.
 		unsafe { old.release() };
 	}
-	pollable.ensure_started();
+	if !pollable.started {
+		pollable.started = true;
+		upcall("poll", || {
+			let ended = Box::into_raw(Box::new(pollable.ended.clone()));
+			// SAFETY: the thread is attached; the capsule owns `ended` until it is collected.
+			let capsule = unsafe { Obj::new(PyCapsule_New(ended.cast(), null(), Some(ended_free))) }?;
+			// SAFETY: as above; the method table lives for the interpreter's life.
+			let ended = unsafe { Obj::new(PyCMethod_New(ENDED_METHODS.ptr(), capsule.ptr(), null_mut(), null_mut())) }?;
+			call_method(pollable.obj.ptr(), &START, vec![Ok(ended)]).map(drop)
+		});
+	}
 	// It may have ended before the waker was in place, which it then never woke.
 	if pollable.ended.done.load(Ordering::Acquire) {
 		if let Some(waker) = pollable.ended.take() {
@@ -3231,23 +3197,22 @@ unsafe extern "C" fn pollable_free(data: *mut c_void) {
 		// SAFETY: a waker Rust gave, used no more.
 		unsafe { waker.release() };
 	}
-	let (obj, ended) = pollable.into_obj();
 	upcall("free", || {
-		call_method(obj.ptr(), &CLOSE, Vec::new())?;
-		drop(obj);
-		drop(ended);
+		call_method(pollable.obj.ptr(), &CLOSE, Vec::new())?;
+		drop(pollable);
 		Ok(())
 	});
 }
 
 /// Let go of an awaitable a failed call never handed Rust, which leaves a supplied future alone.
 unsafe fn pollable_discard(data: *mut c_void) {
-	// SAFETY: the scope frees each untaken one once, before any poll starts it.
+	// SAFETY: the scope frees each untaken one once.
 	let pollable = unsafe { Box::from_raw(data.cast::<Pollable>()) };
-	match pollable.state {
-		Some(PollableState::Unstarted(unstarted)) => unstarted.discard(),
-		_ => unreachable!("an untaken pollable was never started"),
-	}
+	upcall("free", || {
+		call_method(pollable.obj.ptr(), &DISCARD, Vec::new())?;
+		drop(pollable);
+		Ok(())
+	});
 }
 
 unsafe extern "C" fn ended_free(capsule: *mut PyObject) {

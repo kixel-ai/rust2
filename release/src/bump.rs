@@ -338,7 +338,7 @@ fn edit_manifests(workspace: &Workspace, bumps: &mut Bumps) -> Result<bool> {
 		}
 	}
 
-	// Published crates inheriting `[workspace.package] version` must all land on one version.
+	// Publishable crates inheriting `[workspace.package] version` must all land on one version.
 	let mut inheritors = Vec::new();
 	for krate in &workspace.crates {
 		let path = krate.dir.join("Cargo.toml");
@@ -358,12 +358,12 @@ fn edit_manifests(workspace: &Workspace, bumps: &mut Bumps) -> Result<bool> {
 			bail!("{}'s package.version is neither a string nor inherited", krate.name);
 		}
 	}
-	let published: Vec<_> = inheritors.iter().filter(|(k, _)| k.publish).collect();
-	if let Some((krate, next)) = published.first() {
-		if published.iter().any(|(_, v)| v != next) {
-			let list: Vec<String> = published.iter().map(|(k, v)| format!("{} {v}", k.name)).collect();
+	let publishable: Vec<_> = inheritors.iter().filter(|(k, _)| k.publish).collect();
+	if let Some((krate, next)) = publishable.first() {
+		if publishable.iter().any(|(_, v)| v != next) {
+			let list: Vec<String> = publishable.iter().map(|(k, v)| format!("{} {v}", k.name)).collect();
 			bail!(
-				"crates inheriting [workspace.package] version plan different versions ({}); give each its own version",
+				"release plan disagrees on [workspace.package] version ({})",
 				list.join(", ")
 			);
 		}

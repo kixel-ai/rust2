@@ -380,12 +380,16 @@ export function putHandle(p: number, h: Handle | undefined): void {
 // #region node load
 import { i64Big, u64Big } from "@rust2/std";
 
-/** What a binding's `load` passes: its C prefix and the glue's namespace, its contract, its std ABI, the targets it serves, and its imports. */
+/** The Node protocol of rust2-std's natives this runtime calls, as `PROTOCOL` of rust2-std's `node.rs`. */
+const PROTOCOL = 1;
+
+/** What a binding's `load` passes: its C prefix and the glue's namespace, its contract, its glue contract, its std ABI, the targets it serves, and its imports. */
 export type Glue = {
 	readonly prefix: string;
 	readonly space: string;
 	readonly file: string;
 	readonly contract: bigint;
+	readonly glue: bigint;
 	readonly stdAbi: number;
 	readonly targets: readonly number[];
 	readonly imports: Record<string, (...args: never[]) => unknown>;
@@ -425,6 +429,22 @@ function instantiate(path: string | URL, glue: Glue): void {
 	const file =
 		path instanceof URL ? process.getBuiltinModule("node:url").fileURLToPath(path) : process.getBuiltinModule("node:path").resolve(path);
 	const exports = process.getBuiltinModule("node:module").createRequire(import.meta.url)(file) as Exports;
+	// Every file of the binding, hashed, so an addon and TypeScript of different generations of
+	// one C header refuse each other before `$init`.
+	const own = exports[`${glue.space}_contract`]?.() as bigint | undefined;
+	if (own !== BigInt.asIntN(64, glue.glue)) {
+		throw new Error(
+			`${glue.file} and the addon are from different builds: the addon's glue contract is ${hex(own)}, but this binding's is ${hex(glue.glue)}: rebuild one of them`,
+		);
+	}
+	// What the natives of the rust2-std the addon links take and give, which a rust2-std
+	// of the same std ABI may change only with it.
+	const protocol = exports.$protocol?.() as number | undefined;
+	if (protocol !== PROTOCOL) {
+		throw new Error(
+			`${glue.file}: the addon links a rust2-std whose Node protocol is ${protocol ?? "none"}, but this binding's is ${PROTOCOL}: rebuild the addon with the rust2-std this binding was generated with`,
+		);
+	}
 	if (exports[`${glue.prefix}_contract`]() !== BigInt.asIntN(64, glue.contract)) {
 		throw new Error(`${glue.file} and the addon are from different builds`);
 	}
