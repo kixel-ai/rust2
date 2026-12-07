@@ -1,5 +1,6 @@
 //! `rust2-release plan`: every publishable crate's next version, and why.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
@@ -14,20 +15,44 @@ use crate::external::{self, Bump};
 use crate::git;
 use crate::index::{self, Index};
 use crate::solve::{self, Input, Level};
+use crate::units::{self, Flow};
 use crate::workspace::{Ceiling, Workspace};
 
 /// The release plan, as `plan --json` prints it.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Plan {
 	pub crates: Vec<CratePlan>,
+	pub units: Vec<ReleaseUnit>,
+	pub blocked: Vec<BlockedCrate>,
 	/// Crates the registry lacks entirely, whose first upload needs a token because Trusted
 	/// Publishing can be configured only for an existing crate. A crate with only prereleases
 	/// published is `new` but already exists.
 	#[serde(skip)]
 	pub bootstrap: Vec<String>,
+	#[serde(skip)]
+	pub entries: BTreeMap<String, Vec<index::Entry>>,
 }
 
+/// A batch that can release independently.
 #[derive(Debug, Serialize, Deserialize)]
+pub struct ReleaseUnit {
+	pub slug: String,
+	pub flow: Flow,
+	pub auto_merge: bool,
+	pub crates: Vec<CratePlan>,
+	pub commits: Vec<Commit>,
+	pub additions: Vec<Finding>,
+	pub breaks: Vec<Finding>,
+}
+
+/// A crate held back until its upstream release units publish.
+#[derive(Debug, Serialize, Deserialize)]
+pub struct BlockedCrate {
+	pub name: String,
+	pub blocked_by: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CratePlan {
 	pub name: String,
 	pub group: Option<String>,
@@ -65,7 +90,7 @@ pub struct CratePlan {
 	pub policy: Option<Ceiling>,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RequirementUpdate {
 	pub dependency: String,
 	pub req: String,
@@ -99,7 +124,7 @@ type Found = (Vec<index::Entry>, Changes);
 
 /// Plan the workspace at `manifest` against `index`.
 pub fn plan(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
-	plan_workspace(Workspace::load(manifest)?, index)
+	plan_workspace(&Workspace::load(manifest)?, index, None)
 }
 
 /// Plan the workspace at `manifest` as promoting `rev` would leave it: a trial merge of `rev`
@@ -115,16 +140,16 @@ pub fn candidate(manifest: Option<&Path>, index: &Index, rev: &str) -> Result<Pl
 	let mut workspace = Workspace::load(Some(&checkout.dir().join(relative).join("Cargo.toml")))?;
 	// The worktree builds and caches into the workspace's own target directory, warm.
 	workspace.target_dir = here.target_dir.clone();
-	let mut plan = plan_workspace(workspace, index)?;
+	let mut plan = plan_workspace(&workspace, index, Some(&merge))?;
 	for krate in &mut plan.crates {
-		krate.commits.retain(|c| c.sha != merge);
 		// The branch being promoted into sets the ceilings, not the promotion's own policy.
 		krate.policy = here.ceiling(&krate.name);
 	}
 	Ok(plan)
 }
 
-fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
+/// Plan against the same workspace snapshot that the bumper will edit.
+pub fn plan_workspace(workspace: &Workspace, index: &Index, trial: Option<&str>) -> Result<Plan> {
 	let toplevel = std::process::Command::new("git")
 		.arg("-C")
 		.arg(&workspace.root)
@@ -175,7 +200,7 @@ fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 			.iter()
 			.zip(entries)
 			.map(|(krate, entries)| {
-				let (repo, workspace, baselines) = (&repo, &workspace, &baselines);
+				let (repo, baselines) = (&repo, &baselines);
 				scope.spawn(move || -> Result<_> {
 					let (Some(latest), Some(baseline)) = (index::latest(&entries), baselines.crates.get(&krate.name))
 					else {
@@ -321,7 +346,7 @@ fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 			break outputs;
 		}
 		let selected: Vec<_> = todo.iter().map(|&i| crates[i]).collect();
-		let mut reports = api::check(&workspace, &baselines, &selected)?;
+		let mut reports = api::check(workspace, &baselines, &selected)?;
 		for i in todo {
 			checked[i] = true;
 			let report = reports.remove(&crates[i].name).expect("every checked crate reports");
@@ -368,9 +393,16 @@ fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 		}
 	}
 
+	let dev = crates
+		.iter()
+		.map(|c| workspace.dev_edges(c))
+		.collect::<Result<Vec<_>>>()?;
+	let entries: Vec<_> = details.iter().map(|(entries, _)| entries.as_slice()).collect();
+	let (units, blocked) = units::partition(&inputs, &outputs, &dev, &entries);
 	let mut plans = Vec::new();
 	let mut bootstrap = Vec::new();
-	for (((((input, output), (entries, changes)), breaks), additions), api_checked) in inputs
+	let mut published_entries = BTreeMap::new();
+	for (((((input, output), (entries, mut changes)), breaks), additions), api_checked) in inputs
 		.into_iter()
 		.zip(outputs)
 		.zip(details)
@@ -399,6 +431,10 @@ fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 			);
 		}
 		let breaking = published.is_some_and(|p| solve::incompatible(p, &output.next));
+		if let Some(trial) = trial {
+			changes.commits.retain(|c| c.sha != trial);
+		}
+		published_entries.insert(input.name.clone(), entries);
 		plans.push(CratePlan {
 			kind: kind(published, &output.next),
 			breaking,
@@ -433,9 +469,44 @@ fn plan_workspace(workspace: Workspace, index: &Index) -> Result<Plan> {
 			commits: changes.commits,
 		});
 	}
+	let units = units
+		.into_iter()
+		.map(|unit| {
+			let crates: Vec<_> = unit.members.iter().map(|&i| plans[i].clone()).collect();
+			let mut pulls = BTreeSet::new();
+			let mut shas = BTreeSet::new();
+			let commits = crates
+				.iter()
+				.flat_map(|c| &c.commits)
+				.filter(|c| match c.pr {
+					Some(pr) => pulls.insert(pr),
+					None => shas.insert(c.sha.as_str()),
+				})
+				.cloned()
+				.collect();
+			ReleaseUnit {
+				slug: unit.slug,
+				flow: unit.flow,
+				auto_merge: unit.flow.auto_merge(),
+				commits,
+				additions: crates.iter().flat_map(|c| c.additions.iter().cloned()).collect(),
+				breaks: crates.iter().flat_map(|c| c.breaks.iter().cloned()).collect(),
+				crates,
+			}
+		})
+		.collect();
 	Ok(Plan {
 		crates: plans,
+		units,
+		blocked: blocked
+			.into_iter()
+			.map(|(i, blocked_by)| BlockedCrate {
+				name: crates[i].name.clone(),
+				blocked_by,
+			})
+			.collect(),
 		bootstrap,
+		entries: published_entries,
 	})
 }
 
@@ -507,6 +578,13 @@ impl Plan {
 				self.bootstrap.join(", ")
 			)
 			.unwrap();
+		}
+		for unit in &self.units {
+			let names: Vec<_> = unit.crates.iter().map(|c| c.name.as_str()).collect();
+			writeln!(out, "\n{}: {}", unit.slug, names.join(", ")).unwrap();
+		}
+		for held in &self.blocked {
+			writeln!(out, "\n{} waits for {}", held.name, held.blocked_by.join(", ")).unwrap();
 		}
 		out
 	}

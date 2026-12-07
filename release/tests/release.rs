@@ -277,8 +277,13 @@ done
 	}
 
 	fn bump(&self) -> Result<Value, String> {
+		self.bump_args(&[])
+	}
+
+	fn bump_args(&self, extra: &[&str]) -> Result<Value, String> {
 		let index = self.index.to_str().unwrap().to_string();
-		self.run(&["bump", "--json"], &index, &[("CARGO_NET_OFFLINE", "true")])
+		let args = [["bump", "--json"].as_slice(), extra].concat();
+		self.run(&args, &index, &[("CARGO_NET_OFFLINE", "true")])
 			.map(|out| serde_json::from_str(&out).unwrap())
 	}
 
@@ -506,6 +511,85 @@ fn patch_bump_edits_only_versions_and_keeps_compatible_requirements() {
 	);
 
 	assert_fixed_point(&fixture, &plan);
+}
+
+#[test]
+fn bump_one_unit_packages_its_crates_and_keeps_disjoint_manifests() {
+	let fixture = Fixture::new(
+		"\n[workspace.metadata.release]\npost-bump = [\"sh\", \"-c\", \"echo bumped >> {base}/log\"]\n",
+		&[
+			("alpha", "version = \"0.1.0\"", ""),
+			("bravo", "version = \"0.1.0\"", ""),
+			("charlie", "version = \"0.1.0\"", ""),
+			("private", "version = \"0.1.0\"", "publish = false\n"),
+		],
+	);
+	fixture.publish_by_hand();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(alpha): preserve API (#12)");
+	fixture.edit("bravo/src/lib.rs", "pub fn g() {}\n");
+	fixture.edit("charlie/src/lib.rs", "pub fn h() {}\n");
+	fixture.commit("feat!: rename both APIs (#13)");
+
+	let bravo = fixture.read("bravo/Cargo.toml");
+	let charlie = fixture.read("charlie/Cargo.toml");
+	let error = fixture.bump_args(&["--unit", "new-private"]).unwrap_err();
+	assert!(
+		error.contains("no unblocked release unit named \"new-private\""),
+		"{error}"
+	);
+	assert!(fixture.status().is_empty());
+
+	let plan = fixture.bump_args(&["--unit", "fix"]).unwrap();
+	assert_eq!(plan["units"][0]["slug"], "fix");
+	assert_eq!(plan["units"][0]["commits"][0]["pr"], 12);
+	assert_eq!(plan["crates"].as_array().unwrap().len(), 1);
+	assert_eq!(krate(&plan, "alpha")["next"], "0.1.1");
+	assert_eq!(fixture.read("bravo/Cargo.toml"), bravo);
+	assert_eq!(fixture.read("charlie/Cargo.toml"), charlie);
+	let packaged = fixture.root.join("target/package");
+	assert!(packaged.join("alpha-0.1.1.crate").is_file());
+	assert!(!packaged.join("bravo-0.2.0.crate").exists());
+	assert!(!packaged.join("charlie-0.2.0.crate").exists());
+	assert_eq!(fixture.events(), ["bumped"]);
+	fixture.commit("chore(release): alpha 0.1.1");
+
+	let plan = fixture.bump_args(&["--unit", "breaking-bravo"]).unwrap();
+	assert_eq!(plan["units"][0]["slug"], "breaking-bravo");
+	assert_eq!(plan["crates"].as_array().unwrap().len(), 1);
+	assert_eq!(krate(&plan, "bravo")["next"], "0.2.0");
+	assert_eq!(fixture.read("charlie/Cargo.toml"), charlie);
+	assert!(packaged.join("bravo-0.2.0.crate").is_file());
+	assert!(!packaged.join("charlie-0.2.0.crate").exists());
+	assert!(!packaged.join("rust2-release-staged/alpha-0.1.1").exists());
+	assert_eq!(fixture.events(), ["bumped", "bumped"]);
+}
+
+#[test]
+fn bump_one_unit_repairs_a_private_dev_pin_when_workspace_version_moves() {
+	let fixture = Fixture::new(
+		"\n[workspace.package]\nversion = \"0.1.0\"\n",
+		&[
+			("alpha", "version.workspace = true", ""),
+			("bravo", "version.workspace = true", ""),
+			(
+				"private",
+				"version.workspace = true",
+				"publish = false\n\n[dev-dependencies]\nalpha = { path = \"../alpha\", version = \"=0.1.0\" }\n",
+			),
+		],
+	);
+	fixture.publish_by_hand();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(alpha): preserve API");
+
+	let plan = fixture.bump_args(&["--unit", "fix"]).unwrap();
+	assert_eq!(plan["crates"].as_array().unwrap().len(), 2);
+	assert_eq!(krate(&plan, "bravo")["next"], "0.1.1");
+	assert!(fixture.read("Cargo.toml").contains("version = \"0.1.1\""));
+	assert!(fixture.read("private/Cargo.toml").contains("version = \"=0.1.1\""));
+	assert!(lock_entries(&fixture.read("Cargo.lock")).contains_key(&("private".into(), "0.1.1".into(), "".into())));
+	assert!(!fixture.root.join("target/package/private-0.1.1.crate").exists());
 }
 
 #[test]

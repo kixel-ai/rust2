@@ -9,7 +9,7 @@ crates, and [`run`](#run) drives all three as a release branch's one CI step.
 
 ```bash
 rust2-release plan [--json] [--check] [--max LEVEL] [--candidate REV] [--manifest-path PATH] [--index URL|DIR]
-rust2-release bump [--json] [--manifest-path PATH] [--index URL|DIR]
+rust2-release bump [--unit SLUG] [--json] [--manifest-path PATH] [--index URL|DIR]
 rust2-release publish [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
 rust2-release run --bot LOGIN [--dry-run] [--json] [--manifest-path PATH] [--index URL]
 ```
@@ -221,7 +221,28 @@ policy giving a crate a different level than its group is an error.
     "breaks": [],
     "additions": [],
     "commits": [{"sha": "...", "subject": "fix(relay): ... (#6986)", "pr": 6986, "breaking": false}]
-  }]
+  }],
+  "units": [{
+    "slug": "fix", "flow": "fix", "auto_merge": true,
+    "crates": [{
+      "name": "moq-relay", "group": null,
+      "published": "0.17.18", "current": "0.17.18", "next": "0.17.19",
+      "kind": "patch", "breaking": false, "level": "fix",
+      "reasons": ["code change"],
+      "changed_files": ["src/web.rs"],
+      "manifest_changes": [],
+      "requirement_updates": [],
+      "recheck": false,
+      "api_checked": true,
+      "breaks": [],
+      "additions": [],
+      "commits": [{"sha": "...", "subject": "fix(relay): ... (#6986)", "pr": 6986, "breaking": false}]
+    }],
+    "commits": [{"sha": "...", "subject": "fix(relay): ... (#6986)", "pr": 6986, "breaking": false}],
+    "additions": [],
+    "breaks": []
+  }],
+  "blocked": []
 }
 ```
 
@@ -242,6 +263,30 @@ the pull request its subject names as `(#N)`. Planning stays credential-free, so
 pull request: the step that writes release notes or `MIGRATE.md` fetches each
 `pr`'s description for its `## Impact` section, or reads the commit's own body by `sha` when `pr`
 is null, as for a direct push or a cherry-pick.
+
+### Release units
+
+The top-level `crates` list gives the full workspace plan. `units` lists the batches available
+to `bump --unit`. Each unit repeats its member crates with their versions, requirement updates,
+and commit lines. The unit's `commits` deduplicates by PR number, or by commit SHA for a line with
+no PR number. Its `additions` and `breaks` gather those findings from its members.
+
+- One `fix` unit combines eligible fixes and reports `auto_merge: true`.
+- First releases, additions, and breaks are gated (`auto_merge: false`). Independent roots
+  have separate units. A shared version, a group moving together, a path requirement that needs
+  an update, a dependency exposed by a breaking public API, or a dev-dependency cycle with no
+  published satisfier can couple roots. Breaking takes precedence over new and additive, and
+  new takes precedence over additive. The slug is the flow followed by the root's group name or its
+  crate name. When multiple roots qualify, their crate names break ties. A group name shared by
+  competing slugs or unsuitable for a branch name falls back to the crate name.
+- `blocked` names each held crate and its `blocked_by` unit slugs. A crate waits for gated
+  units reachable through normal or build dependencies, including through unchanged workspace
+  libraries. It also waits if its packaged dependency requirement has no published satisfier
+  outside its unit.
+- An artifact with no gated change of its own joins its sole upstream gated unit for the
+  rebuild. If it has several upstream gated units, it waits until one remains. An artifact with
+  a gated change of its own waits for upstream units before releasing its own unit. Cargo
+  constraints that require crates to move together still apply.
 
 ## `plan --check` and `--max`
 
@@ -272,6 +317,12 @@ fine), a pending merge, cherry-pick, revert, or rebase (an unfinished cherry-pic
 sequence included), and a workspace without a committed `Cargo.lock`. It then plans, edits the
 tree to match, and prints the plan as `plan` does:
 
+By default, `bump` applies the full workspace plan, including crates listed under `blocked`
+for partial release. `bump --unit <slug>` applies and prints only the selected ready unit.
+An unknown or held slug fails before editing manifests. The selected crates take their planned
+versions and form the entire packaging batch. Path requirements throughout the workspace are
+still repaired when a selected version moves, since Cargo must resolve the whole workspace.
+
 - Each crate whose next version differs from its manifest's takes it in `[package] version`, or in
   `[workspace.package] version` for crates inheriting it. That edit also moves private inheritors
   in `Cargo.lock` and in path requirements that reject the new version.
@@ -287,7 +338,8 @@ tree to match, and prints the plan as `plan` does:
   staged registry, `<target-dir>/package/rust2-release-staged`: a directory source replacing
   crates.io (and the `--index` registry) that holds `Cargo.lock`'s registry packages from
   `cargo fetch`'s cache (checked against the lockfile's checksums, git packages left out), each
-  crate's latest published version, and the batch, packaged one crate at a time after its
+  crate's latest published version, other published workspace versions needed by the packaged
+  dependency requirements, and the batch, packaged one crate at a time after its
   dependencies. `<target-dir>/package/.cargo/config.toml` names it while `bump` runs, so a build
   script's own Cargo, such as cbindgen's `cargo metadata`, resolves the batch's unpublished
   versions too, with the same registry identity and checksums as the outer build, whether it

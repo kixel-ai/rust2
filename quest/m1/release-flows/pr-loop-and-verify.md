@@ -36,10 +36,6 @@ Tests:
   - `rust2-release verify` passes a fresh release PR and rejects a stale PR (after another commit changed a crate in the unit) and a forged/under-bumped PR.
   - `run` resumes a partially published merged release commit from its own commit SHA and refuses both a direct/forged `.rust2-release.json` commit and a promotion or back-merge PR whose head is not a bot `release-pr/<branch>/<slug>` branch.
 
-## Required
-
-- [Partition workspace plans into independent release units and support partial bump](/quest/m1/release-flows/partial-units-and-bump.md) - provides unit partitioning and `bump --unit <slug>` used to construct each release PR
-
 ## Closes
 
 - [#1486](https://github.com/kixel-ai/rust2/issues/1486)

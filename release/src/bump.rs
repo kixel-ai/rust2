@@ -11,15 +11,15 @@ use sha2::Digest;
 use toml_edit::{DocumentMut, Item, TableLike, Value};
 
 use crate::git;
-use crate::index::Index;
+use crate::index::{self, Entry, Index};
 use crate::plan::{self, Plan};
 use crate::workspace::Workspace;
 
 /// Each bumped crate's `(current, next)` version.
 type Bumps = BTreeMap<String, (Version, Version)>;
 
-/// Bump the workspace at `manifest` to its plan against `index`, returning the plan.
-pub fn bump(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
+/// Bump the workspace at `manifest`, or just the ready unit named by `unit`.
+pub fn bump(manifest: Option<&Path>, index: &Index, unit: Option<&str>) -> Result<Plan> {
 	let workspace = Workspace::load(manifest)?;
 	let root = git::toplevel(&workspace.root)?;
 	ensure_clean(&root)?;
@@ -31,7 +31,19 @@ pub fn bump(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 			workspace.root.display()
 		)
 	})?;
-	let plan = plan::plan(manifest, index)?;
+	let mut plan = plan::plan_workspace(&workspace, index, None)?;
+	if let Some(slug) = unit {
+		let Some(selected) = plan.units.iter().position(|unit| unit.slug == slug) else {
+			let ready: Vec<_> = plan.units.iter().map(|u| u.slug.as_str()).collect();
+			bail!("no unblocked release unit named {slug:?}; available units: {ready:?}");
+		};
+		let selected = plan.units.swap_remove(selected);
+		plan.crates.clone_from(&selected.crates);
+		plan.bootstrap
+			.retain(|name| selected.crates.iter().any(|c| &c.name == name));
+		plan.units = vec![selected];
+		plan.blocked.clear();
+	}
 	let mut bumps = Bumps::new();
 	let mut release = Vec::new();
 	for krate in &plan.crates {
@@ -46,14 +58,7 @@ pub fn bump(manifest: Option<&Path>, index: &Index) -> Result<Plan> {
 	if release.is_empty() {
 		return Ok(plan);
 	}
-	// Each published crate at its latest published version, which a packaged crate may resolve.
-	let published: Vec<(String, Version)> = plan
-		.crates
-		.iter()
-		.filter_map(|c| Some((c.name.clone(), c.published.as_deref()?)))
-		.map(|(name, version)| Ok((name, Version::parse(version)?)))
-		.collect::<Result<_>>()?;
-	apply(&workspace, index, &mut bumps, &release, &published).with_context(|| {
+	apply(&workspace, index, &mut bumps, &release, &plan.entries).with_context(|| {
 		format!(
 			"bump failed and left the tree as it is in {}: inspect it and keep any local data the hook moved, then restore it with `git reset --hard && git clean -fd`",
 			root.display()
@@ -67,10 +72,12 @@ fn apply(
 	index: &Index,
 	bumps: &mut Bumps,
 	release: &[String],
-	published: &[(String, Version)],
+	published: &BTreeMap<String, Vec<Entry>>,
 ) -> Result<()> {
 	let edited = edit_manifests(workspace, bumps)?;
-	update_lock(workspace, bumps)?;
+	if edited {
+		update_lock(workspace, bumps)?;
+	}
 	if edited && let Some(hook) = &workspace.config.post_bump {
 		run(Command::new(&hook[0]).args(&hook[1..]).current_dir(&workspace.root))
 			.context("[workspace.metadata.release] post-bump failed")?;
@@ -91,7 +98,7 @@ fn package(
 	index: &Index,
 	bumps: &Bumps,
 	release: &[String],
-	published: &[(String, Version)],
+	published: &BTreeMap<String, Vec<Entry>>,
 ) -> Result<()> {
 	// Concurrent runs sharing a target directory would wipe each other's stage and config.
 	let path = workspace.target_dir.join("rust2-release/bump.lock");
@@ -122,18 +129,45 @@ fn package(
 	vendor(workspace, &staged)?;
 	let cache = workspace.target_dir.join("rust2-release/crates");
 	std::fs::create_dir_all(&cache).with_context(|| format!("creating {}", cache.display()))?;
-	for (name, version) in published {
-		let entry = index
-			.versions(name)?
-			.into_iter()
-			.find(|e| e.vers == *version)
-			.with_context(|| format!("the index does not list {name} {version}"))?;
-		stage(
-			&staged,
-			name,
-			version,
-			&crate::archive::fetch(index, &cache, name, &entry)?,
-		)?;
+	let edited = Workspace::load(Some(&workspace.root.join("Cargo.toml")))?;
+	let ships = |name: &str| release.iter().any(|r| r == name);
+	let best = |name: &str, req: &VersionReq| index::matching(&published[name], req);
+	let mut pending: Vec<_> = published
+		.iter()
+		.filter_map(|(name, entries)| Some((name.as_str(), index::latest(entries)?)))
+		.collect();
+	for krate in edited.crates.iter().filter(|c| ships(&c.name)) {
+		for (name, req) in edited.edges(krate)?.into_iter().chain(edited.dev_edges(krate)?) {
+			if let Some(entry) = best(&name, &req) {
+				pending.push((
+					published.get_key_value(&name).expect("a workspace index entry").0,
+					entry,
+				));
+			}
+		}
+	}
+	let mut staged_versions = BTreeSet::new();
+	while let Some((name, entry)) = pending.pop() {
+		if staged_versions.insert((name, &entry.vers)) {
+			stage(
+				&staged,
+				name,
+				&entry.vers,
+				&crate::archive::fetch(index, &cache, name, entry)?,
+			)?;
+			for dep in entry
+				.deps
+				.iter()
+				.filter(|d| d.kind.as_deref() != Some("dev") && d.registry.is_none())
+			{
+				let name = dep.package.as_deref().unwrap_or(&dep.name);
+				if let Some((name, entries)) = published.get_key_value(name)
+					&& let Some(entry) = index::matching(entries, &dep.req)
+				{
+					pending.push((name, entry));
+				}
+			}
+		}
 	}
 
 	let config = Config::write(&packaged.join(".cargo/config.toml"), &staged, publish_url(index))?;
@@ -157,10 +191,7 @@ fn package(
 	// Each crate packages and verifies after its dependencies are staged. The edited manifests
 	// hold the requirements a versioned dev-dependency must meet, from the batch or the latest
 	// published version that the staged registry holds.
-	let edited = Workspace::load(Some(&workspace.root.join("Cargo.toml")))?;
-	let ships = |name: &str| release.iter().any(|r| r == name);
-	let latest = |name: &str| published.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone());
-	for krate in crate::publish::order(&edited, ships, latest)? {
+	for krate in crate::publish::order(&edited, ships, |name, req| best(name, req).is_some())? {
 		let name = krate.name.as_str();
 		if !release.iter().any(|r| r == name) {
 			continue;
@@ -451,7 +482,7 @@ fn requirements(deps: &mut dyn TableLike, dir: &Path, workspace: &Workspace, bum
 }
 
 /// A requirement on exactly `next`, with `req`'s operator when it has a single one.
-fn raise(req: &VersionReq, text: &str, next: &Version) -> String {
+pub fn raise(req: &VersionReq, text: &str, next: &Version) -> String {
 	let op = match req.comparators.as_slice() {
 		[c] if c.op == Op::Exact => "=",
 		[c] if c.op == Op::Tilde => "~",

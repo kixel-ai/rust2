@@ -108,8 +108,8 @@ pub fn publish(options: Options) -> Result<()> {
 		let version = &workspace.get(name).expect("a workspace crate").version;
 		batch(name) && !index[name].iter().any(|e| e.vers == *version)
 	};
-	let latest = |name: &str| crate::index::latest(&index[name]).map(|e| e.vers.clone());
-	for krate in order(&workspace, ships, latest)? {
+	let published = |name: &str, req: &VersionReq| crate::index::matching(&index[name], req).is_some();
+	for krate in order(&workspace, ships, published)? {
 		if !batch(&krate.name) {
 			continue;
 		}
@@ -306,7 +306,7 @@ fn local_tag(root: &Path, tag: &str, commit: &str) -> Result<bool> {
 pub fn order(
 	workspace: &Workspace,
 	ships: impl Fn(&str) -> bool,
-	published: impl Fn(&str) -> Option<Version>,
+	published: impl Fn(&str, &VersionReq) -> bool,
 ) -> Result<Vec<&Crate>> {
 	let mut order: Vec<&Crate> = Vec::new();
 	let mut pending: BTreeMap<&str, Edges> = BTreeMap::new();
@@ -316,18 +316,7 @@ pub fn order(
 			continue;
 		}
 		let hard = workspace.edges(krate)?.into_iter().map(|(dep, _)| dep).collect();
-		let mut soft = Vec::new();
-		for dep in &krate.deps {
-			let sibling = workspace
-				.get(&dep.package)
-				.filter(|t| t.publish && t.name != krate.name);
-			if dep.kind != "dev" || !dep.path || dep.req == "*" || sibling.is_none() {
-				continue;
-			}
-			let req = VersionReq::parse(&dep.req)
-				.with_context(|| format!("{}'s requirement on {}", krate.name, dep.package))?;
-			soft.push((dep.package.clone(), req));
-		}
+		let soft = workspace.dev_edges(krate)?;
 		pending.insert(&krate.name, (hard, soft));
 	}
 	let kept: BTreeSet<String> = pending.keys().map(|k| k.to_string()).collect();
@@ -336,12 +325,8 @@ pub fn order(
 		soft.retain(|(dep, _)| kept.contains(dep));
 	}
 	while !pending.is_empty() {
-		let relaxable = |(_, (hard, soft)): &(&&str, &Edges)| {
-			hard.is_empty()
-				&& soft
-					.iter()
-					.all(|(dep, req)| published(dep).is_some_and(|v| req.matches(&v)))
-		};
+		let relaxable =
+			|(_, (hard, soft)): &(&&str, &Edges)| hard.is_empty() && soft.iter().all(|(dep, req)| published(dep, req));
 		let ready = pending
 			.iter()
 			.find(|(_, (hard, soft))| hard.is_empty() && soft.is_empty())

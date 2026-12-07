@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail, ensure};
-use semver::Version;
+use semver::{Version, VersionReq};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
@@ -37,6 +37,18 @@ pub struct Entry {
 	pub yanked: bool,
 	/// The archive's SHA-256, in hex.
 	pub cksum: String,
+	#[serde(default)]
+	pub deps: Vec<Dependency>,
+}
+
+/// A published dependency as Cargo's sparse index records it.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Dependency {
+	pub name: String,
+	pub package: Option<String>,
+	pub req: VersionReq,
+	pub kind: Option<String>,
+	pub registry: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -194,6 +206,14 @@ pub fn latest(entries: &[Entry]) -> Option<&Entry> {
 		.max_by(|a, b| a.vers.cmp(&b.vers))
 }
 
+/// The newest usable published version that a packaged requirement accepts.
+pub fn matching<'a>(entries: &'a [Entry], req: &VersionReq) -> Option<&'a Entry> {
+	entries
+		.iter()
+		.filter(|e| !e.yanked && req.matches(&e.vers))
+		.max_by(|a, b| a.vers.cmp(&b.vers))
+}
+
 /// A crate's file in the sparse index layout, lowercased as the index stores it.
 fn path(name: &str) -> String {
 	let lower = name.to_ascii_lowercase();
@@ -228,6 +248,7 @@ mod tests {
 			vers: Version::new(0, 17, 19),
 			yanked: false,
 			cksum: "ab".into(),
+			deps: Vec::new(),
 		};
 		assert_eq!(
 			dl("https://static.crates.io/crates", "moq-relay", &entry),
@@ -249,6 +270,7 @@ mod tests {
 			vers: Version::parse(v).unwrap(),
 			yanked,
 			cksum: String::new(),
+			deps: Vec::new(),
 		};
 		let entries = [
 			entry("0.1.0", false),

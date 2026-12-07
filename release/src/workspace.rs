@@ -469,9 +469,18 @@ impl Workspace {
 
 	/// Each publishable crate's normal and build dependencies on other publishable members.
 	pub fn edges(&self, krate: &Crate) -> Result<Vec<(String, VersionReq)>> {
+		self.path_edges(krate, false)
+	}
+
+	/// The versioned dev-dependencies that Cargo keeps when packaging.
+	pub fn dev_edges(&self, krate: &Crate) -> Result<Vec<(String, VersionReq)>> {
+		self.path_edges(krate, true)
+	}
+
+	fn path_edges(&self, krate: &Crate, dev: bool) -> Result<Vec<(String, VersionReq)>> {
 		let mut edges = Vec::new();
 		for dep in &krate.deps {
-			if dep.kind == "dev" || !dep.path {
+			if !dep.path || (dep.kind == "dev") != dev || dev && (dep.req == "*" || dep.package == krate.name) {
 				continue;
 			}
 			let Some(target) = self.get(&dep.package).filter(|t| t.publish) else {
