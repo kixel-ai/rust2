@@ -245,6 +245,15 @@ async function threads(): Promise<void> {
 	holding[Symbol.dispose]();
 	ok(Badge.onOwnThread(badged.badge), "a record's Default holding a value that is not Send makes it on a home");
 	ok(badging.tag === "Badge", "an enum's Default makes the variant holding a badge");
+	// A call taking a record, enum, or list holding such a value runs on its home, as one
+	// taking the value itself does.
+	ok(Badged.onOwnThread(badged), "a call on a record holding a value that is not Send runs on its home");
+	ok(Badging.onOwnThread(badging), "a call on an enum holding a value that is not Send runs on its home");
+	const its = Badging.badge(badging);
+	ok(its !== undefined && Badge.onOwnThread(its), "a call on an enum's Default runs on its home");
+	its?.[Symbol.dispose]();
+	ok(api.badgesOnOwnThread([badged, badged]), "a call taking a list of records holding a value that is not Send runs on its home");
+	ok(Badged.eq(badged, { badge: badged.badge }), "a record's PartialEq holding a value that is not Send runs on its home");
 	if (badging.tag === "Badge") {
 		ok(Badge.onOwnThread(badging._0), "an enum's Default holding a value that is not Send makes it on a home");
 		badging._0[Symbol.dispose]();

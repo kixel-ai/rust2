@@ -318,7 +318,10 @@ final class Extent {
 final class Badged {
 	final Badge badge;
 	const Badged({required this.badge});
+	@override bool operator ==(Object other);
+	@override int get hashCode;
 	factory Badged.default_();
+	bool onOwnThread();
 }
 final class Loose {
 	String debug();
@@ -939,6 +942,7 @@ sealed class Badging {
 	const Badging();
 	factory Badging.default_();
 	Badge? badge();
+	bool onOwnThread();
 }
 final class BadgingBlank extends Badging {
 	const BadgingBlank();
@@ -1571,6 +1575,8 @@ final class Tallies extends _Object {
 }
 final class Badge extends _Object {
 	Badge clone();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
 	factory Badge.default_();
 	bool onOwnThread();
 }
@@ -2002,6 +2008,7 @@ Cancelable<bool> logLater(Log log);
 int logCounts(Log log, int level, Counter counter, List<Counter> more);
 bool onFirstThread();
 int localsDropped();
+bool badgesOnOwnThread(List<Badged> badges);
 Local localOrNew(Local? local);
 Cancelable<Local> localOrNewLater(Local? local);
 int bumpEither(Local? first, Local second);

@@ -298,10 +298,12 @@ public struct Extent: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public func end() -> Swift.UInt64
 	@inlinable public mutating func slide(_ by: Swift.UInt64) -> Swift.UInt64
 }
-public struct Badged {
+public struct Badged: Equatable {
 	public var badge: Badge
 	@inlinable public init(badge: Badge)
+	@inlinable public static func == (a: Badged, b: Badged) -> Swift.Bool
 	@inlinable public static func `default`() -> Badged
+	@inlinable public func onOwnThread() throws -> Swift.Bool
 }
 public struct Loose: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
@@ -772,6 +774,7 @@ public enum Badging {
 	case badge(Badge)
 	@inlinable public static func `default`() -> Badging
 	@inlinable public func badge() throws -> Badge?
+	@inlinable public func onOwnThread() throws -> Swift.Bool
 }
 public enum Labelled: Sendable, CustomDebugStringConvertible, Equatable {
 	case tagged(tag: Swift.UInt32)
@@ -1350,8 +1353,9 @@ public struct Tallies: ~Copyable, @unchecked Sendable {
 	@inlinable public func first() throws -> Tally
 	@inlinable public func meters() throws -> Meters
 }
-public final class Badge {
+public final class Badge: Equatable {
 	@inlinable public func clone() throws -> Badge
+	@inlinable public static func == (a: Badge, b: Badge) -> Swift.Bool
 	@inlinable public static func `default`() -> Badge
 	@inlinable public func onOwnThread() throws -> Swift.Bool
 }
@@ -1799,6 +1803,7 @@ public let WORD: Swift.UInt
 @inlinable public func logCounts(_ log: any Log, _ level: Swift.UInt8, _ counter: borrowing Counter, _ more: consuming UniqueArray<Counter>) throws -> Swift.UInt32
 @inlinable public func onFirstThread() -> Swift.Bool
 @inlinable public func localsDropped() -> Swift.UInt32
+@inlinable public func badgesOnOwnThread(_ badges: [Badged]) throws -> Swift.Bool
 @inlinable public func localOrNew() throws -> Local
 @inlinable public func localOrNew(local: borrowing Local) throws -> Local
 @inlinable nonisolated(nonsending) public func localOrNewLater() async throws -> Local

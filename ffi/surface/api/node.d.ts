@@ -50,6 +50,7 @@ export declare function eq(a: B, b: B): boolean;
 import * as rt from "./rt.ts";
 export type Badge = rt.Handle<"Badge">;
 export declare function clone(self: Badge): Badge;
+export declare function eq(a: Badge, b: Badge): boolean;
 export declare function default$(): Badge;
 export declare function onOwnThread(self: Badge): boolean;
 export { default$ as default };
@@ -59,7 +60,9 @@ import type { Badge } from "./Badge.ts";
 export type Badged = {
     badge: Badge;
 };
+export declare function eq(a: Badged, b: Badged): boolean;
 export declare function default$(): Badged;
+export declare function onOwnThread(self: Badged): boolean;
 export { default$ as default };
 
 // Badging.ts
@@ -72,6 +75,7 @@ export type Badging = {
 };
 export declare function default$(): Badging;
 export declare function badge(self: Badging): Badge | undefined;
+export declare function onOwnThread(self: Badging): boolean;
 export { default$ as default };
 
 // Barrier.ts
@@ -2661,6 +2665,7 @@ export declare function vt_clash_Count_(): bigint;
 export declare function vt_clash_Eraser(): bigint;
 export declare function vt_clash_Source(): bigint;
 export declare function w_Atlas(p: number, v: Atlas): void;
+export declare function w_Badged(p: number, v: Badged): void;
 export declare function w_Badging(p: number, v: Badging): void;
 export declare function w_Boxed_u16(p: number, v: BoxedU16): void;
 export declare function w_Boxed_u8(p: number, v: BoxedU8): void;
@@ -2823,6 +2828,7 @@ export declare function w_tuple_tuple_u8_u16_u32_(p: number, v: [[number, number
 export declare function w_tuple_u32_u32(p: number, v: [number, number]): void;
 export declare function w_tuple_u8_u16(p: number, v: [number, number]): void;
 export declare function w_tuple_u8_u16_u32(p: number, v: [number, number, number]): void;
+export declare function w_vec_Badged(p: number, v: Badged[] | undefined): void;
 export declare function w_vec_Counter(p: number, v: Counter[] | undefined): void;
 export declare function w_vec_Counter_2(p: number, v: Counter[] | undefined): void;
 export declare function w_vec_Point(p: number, v: Point[] | undefined): void;
@@ -2903,6 +2909,7 @@ export declare const imports: {
 // index.ts
 import * as std from "@rust2/std";
 import type { Area } from "./Area.ts";
+import type { Badged } from "./Badged.ts";
 import type { Batch } from "./Batch.ts";
 import type { Batch2 } from "./Batch2.ts";
 import type { BoxedU16 } from "./BoxedU16.ts";
@@ -3173,6 +3180,7 @@ export declare function logLater(log: Log): std.Call<boolean>;
 export declare function logCounts(log: Log, level: number, counter: Counter, more: Counter[]): number;
 export declare function onFirstThread(): boolean;
 export declare function localsDropped(): number;
+export declare function badgesOnOwnThread(badges: Badged[]): boolean;
 export declare function localOrNew(local: Local | undefined): Local;
 export declare function localOrNewLater(local: Local | undefined): std.Call<Local>;
 export declare function bumpEither(first: Local | undefined, second: Local): number;

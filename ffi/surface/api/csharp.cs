@@ -377,10 +377,16 @@ namespace Api {
 		public ulong End();
 		public ulong Slide(ulong by);
 	}
-	public unsafe partial struct Badged {
+	public unsafe partial struct Badged : IEquatable<Badged> {
 		public Badge Badge;
 		public Badged(Badge badge);
+		public bool Equals(Badged other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(Badged a, Badged b);
+		public static bool operator !=(Badged a, Badged b);
 		public static Badged Default();
+		public bool OnOwnThread();
 	}
 	public unsafe partial struct Loose : IEquatable<Loose> {
 		public bool Equals(Loose other);
@@ -1253,6 +1259,7 @@ namespace Api {
 		}
 		public static Badging Default();
 		public global::Api.Badge? Badge_();
+		public bool OnOwnThread();
 	}
 	public abstract unsafe partial class Labelled : IEquatable<Labelled> {
 		public sealed class Tagged : Labelled {
@@ -1870,8 +1877,13 @@ namespace Api {
 		public Tally First();
 		public Meters Meters();
 	}
-	public sealed unsafe partial class Badge : RustObject {
+	public sealed unsafe partial class Badge : RustObject, IEquatable<Badge> {
 		public Badge Clone();
+		public bool Equals(Badge? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(Badge? a, Badge? b);
+		public static bool operator !=(Badge? a, Badge? b);
 		public static Badge Default();
 		public bool OnOwnThread();
 	}
@@ -2343,6 +2355,7 @@ namespace Api {
 		public static uint LogCounts(Log log, byte level, Counter counter, Counter[] more);
 		public static bool OnFirstThread();
 		public static uint LocalsDropped();
+		public static bool BadgesOnOwnThread(Badged[] badges);
 		public static Local LocalOrNew(Local? local);
 		public static ValueTask<Local> LocalOrNewLater(Local? local, CancellationToken cancellationToken = default);
 		public static uint BumpEither(Local? first, Local second);

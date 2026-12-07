@@ -2979,7 +2979,7 @@ pub fn locals_dropped() -> u32 {
 
 /// A badge of the thread that made it: `Copy`, and not `Send` by its marker, so a record or
 /// enum may hold it.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Badge {
 	thread: std::thread::ThreadId,
 	here: std::marker::PhantomData<*const ()>,
@@ -3003,9 +3003,22 @@ impl Badge {
 
 /// A record holding a [`Badge`], whose derived `Default` makes one: on a home, where its
 /// calls then run, rather than on the thread that asked.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy, Default, PartialEq)]
 pub struct Badged {
 	pub badge: Badge,
+}
+
+impl Badged {
+	/// Whether this runs on its badge's thread, as a call on a record holding it must.
+	pub fn on_own_thread(&self) -> bool {
+		self.badge.on_own_thread()
+	}
+}
+
+/// Whether this runs on the thread of every badge in `badges`, which a call taking them
+/// runs on the first's thread for.
+pub fn badges_on_own_thread(badges: Vec<Badged>) -> bool {
+	badges.iter().all(Badged::on_own_thread)
 }
 
 /// An enum whose `Default` makes the variant holding a [`Badge`], on a home as
@@ -3029,6 +3042,12 @@ impl Badging {
 			Self::Blank => None,
 			Self::Badge(badge) => Some(*badge),
 		}
+	}
+
+	/// Whether this runs on its badge's thread, if it holds one, as a call on an enum
+	/// holding it must.
+	pub fn on_own_thread(&self) -> bool {
+		self.badge().is_none_or(|badge| badge.on_own_thread())
 	}
 }
 

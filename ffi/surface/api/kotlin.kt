@@ -225,6 +225,7 @@ class Extent internal constructor() {
 	}
 }
 data class Badged(val badge: api.Badge) {
+	fun onOwnThread(): kotlin.Boolean
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Badged
 	}
@@ -588,6 +589,7 @@ sealed class Badging {
 	data object Blank : Badging()
 	data class Badge(val _0: api.Badge) : Badging()
 	fun badge(): api.Badge?
+	fun onOwnThread(): kotlin.Boolean
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Badging
 	}
@@ -1307,6 +1309,8 @@ class Tallies internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 class Badge internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun clone(): api.Badge
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
 	fun onOwnThread(): kotlin.Boolean
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Badge
@@ -1888,6 +1892,7 @@ suspend fun logLater(log: api.Log): kotlin.Boolean
 @kotlin.jvm.JvmName("logCounts") fun logCounts(log: api.Log, level: kotlin.UByte, counter: api.Counter, more: kotlin.collections.List<api.Counter>): kotlin.UInt
 fun onFirstThread(): kotlin.Boolean
 fun localsDropped(): kotlin.UInt
+fun badgesOnOwnThread(badges: kotlin.collections.List<api.Badged>): kotlin.Boolean
 fun localOrNew(local: api.Local?): api.Local
 suspend fun localOrNewLater(local: api.Local?): api.Local
 fun bumpEither(first: api.Local?, second: api.Local): kotlin.UInt

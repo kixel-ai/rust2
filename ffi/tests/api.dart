@@ -751,6 +751,15 @@ Future<void> futures() async {
   await cancelled(relayed, 'a cancelled future that held a relay completes with Cancelled');
   check(badged.badge.onOwnThread(), "a record's Default holding a value that is not Send makes it on a home");
   check(badging is api.BadgingBadge && badging.$0.onOwnThread(), "an enum's Default holding a value that is not Send makes it on a home");
+  // A call taking a record, enum, or list holding such a value runs on its home, as one
+  // taking the value itself does.
+  check(badged.onOwnThread(), 'a call on a record holding a value that is not Send runs on its home');
+  check(badging.onOwnThread(), 'a call on an enum holding a value that is not Send runs on its home');
+  final its = badging.badge()!;
+  check(its.onOwnThread(), "a call on an enum's Default runs on its home");
+  its.close();
+  check(api.badgesOnOwnThread([badged, badged]), 'a call taking a list of records holding a value that is not Send runs on its home');
+  check(badged == api.Badged(badge: badged.badge), "a record's PartialEq holding a value that is not Send runs on its home");
   badged.badge.close();
   (badging as api.BadgingBadge).$0.close();
   final localsBefore = api.localsDropped();

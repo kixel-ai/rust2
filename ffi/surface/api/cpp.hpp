@@ -589,6 +589,8 @@ namespace api {
 		RUST2_FFI_UNCONSUMED Badge(Badge &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Badge &operator=(Badge &&other) noexcept = default;
 		RUST2_FFI_CALLABLE Badge clone() const;
+		friend bool operator==(const Badge &a_2, const Badge &b_);
+		friend bool operator!=(const Badge &a_2, const Badge &b_);
 		static Badge default_();
 		RUST2_FFI_CALLABLE bool on_own_thread() const;
 	};
@@ -1132,7 +1134,10 @@ namespace api {
 	};
 	struct Badged {
 		::api::Badge badge;
+		friend bool operator==(const Badged &a_2, const Badged &b_);
+		friend bool operator!=(const Badged &a_2, const Badged &b_);
 		static Badged default_();
+		bool on_own_thread() const;
 	};
 	class Loose {
 		friend bool operator==(const Loose &a_2, const Loose &b_);
@@ -1685,6 +1690,7 @@ namespace api {
 	inline bool operator==(const Hits &a_2, const Hits &b_);
 	inline bool operator==(const Regs &a_2, const Regs &b_);
 	inline bool operator==(const Extent &a_2, const Extent &b_);
+	inline bool operator==(const Badged &a_2, const Badged &b_);
 	inline bool operator==(const Loose &a_2, const Loose &b_);
 	inline bool operator==(const Pair_Size_u8 &a_2, const Pair_Size_u8 &b_);
 	inline bool operator==(const Pair_non_zero_u16 &a_2, const Pair_non_zero_u16 &b_);
@@ -1774,6 +1780,7 @@ namespace api {
 	inline ::api::buf Status_2_debug(::api::Status_2 self);
 	inline Badging Badging_default();
 	inline ::std::optional<::api::Badge> Badging_badge(const ::api::Badging &self);
+	inline bool Badging_on_own_thread(const ::api::Badging &self);
 	inline bool operator==(const ::api::Labelled &a_2, const ::api::Labelled &b_);
 	inline bool operator!=(const ::api::Labelled &a_2, const ::api::Labelled &b_);
 	inline ::api::buf Labelled_debug(const ::api::Labelled &self);
@@ -1933,6 +1940,7 @@ namespace api {
 	inline ::std::uint32_t log_counts(::std::unique_ptr<::api::Log> log, ::std::uint8_t level, const ::api::Counter &counter, ::std::vector<::api::Counter> more);
 	inline bool on_first_thread();
 	inline ::std::uint32_t locals_dropped();
+	inline bool badges_on_own_thread(const ::std::vector<::api::Badged> &badges);
 	inline ::api::Local local_or_new(const ::api::Local *local);
 	inline ::api::local_or_new_later_future local_or_new_later(const ::api::Local *local);
 	inline ::std::uint32_t bump_either(const ::api::Local *first, const ::api::Local &second);
