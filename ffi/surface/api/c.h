@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x2b6b3b563e91323fULL)
+#define API_CONTRACT ((uint64_t)0x59d9af98e6c460f6ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -98,6 +98,7 @@ typedef struct api_Message api_Message;
 typedef struct api_Node api_Node;
 typedef struct api_Tally api_Tally;
 typedef struct api_Tallies api_Tallies;
+typedef struct api_Badge api_Badge;
 typedef struct api_Fudged api_Fudged;
 typedef struct api_Plain api_Plain;
 typedef struct api_Labeled api_Labeled;
@@ -171,6 +172,15 @@ typedef enum api_Level {
 	API_LEVEL_DEBUG = 3,
 	API_LEVEL_TRACE = 4,
 } api_Level;
+typedef struct api_Badged {
+	api_Badge *badge;
+} api_Badged;
+typedef struct api_vec_Badged {
+	const api_Badged *ptr;
+	size_t len;
+	void *owner;
+} api_vec_Badged;
+void api_vec_Badged_free(api_vec_Badged vec);
 typedef struct api_vec_Counter {
 	api_Counter *const *ptr;
 	size_t len;
@@ -1049,6 +1059,19 @@ typedef struct api_Error {
 		api_Error_Underflow underflow;
 	};
 } api_Error;
+typedef enum api_Badging_tag {
+	API_BADGING_BLANK = 0,
+	API_BADGING_BADGE = 1,
+} api_Badging_tag;
+typedef struct api_Badging_Badge {
+	api_Badge *_0;
+} api_Badging_Badge;
+typedef struct api_Badging {
+	api_Badging_tag tag;
+	union {
+		api_Badging_Badge badge;
+	};
+} api_Badging;
 typedef enum api_Labelled_tag {
 	API_LABELLED_TAGGED = 0,
 	API_LABELLED_BARE = 1,
@@ -1494,6 +1517,11 @@ void api_Extent_start_set(api_Extent *self, uint64_t value);
 api_Extent api_Extent_new(uint64_t start, uint64_t len);
 uint64_t api_Extent_end(const api_Extent *self);
 uint64_t api_Extent_slide(api_Extent *self, uint64_t by);
+void api_Badged_free(api_Badged *self);
+bool api_Badged_eq(const api_Badged *a, const api_Badged *b, std_status *status);
+API_MUST_USE api_Badged api_Badged_default(void);
+API_MUST_USE api_Badged api_Badged_default_homed(void);
+bool api_Badged_on_own_thread(const api_Badged *self, std_status *status);
 bool api_Loose_eq(const api_Loose *a, const api_Loose *b);
 API_MUST_USE std_buf api_Loose_debug(const api_Loose *self);
 api_Loose api_Loose_new(uint32_t n, uint32_t tag);
@@ -1725,6 +1753,11 @@ API_MUST_USE std_buf api_Error_to_string(const api_Error *self);
 API_MUST_USE std_buf api_Error_debug(const api_Error *self);
 bool api_Status_2_eq(const api_Status_2 *a, const api_Status_2 *b);
 API_MUST_USE std_buf api_Status_2_debug(const api_Status_2 *self);
+void api_Badging_free(api_Badging *self);
+API_MUST_USE api_Badging api_Badging_default(void);
+API_MUST_USE api_Badging api_Badging_default_homed(void);
+API_MUST_USE api_Badge *api_Badging_badge(const api_Badging *self, std_status *status);
+bool api_Badging_on_own_thread(const api_Badging *self, std_status *status);
 void api_Labelled_free(api_Labelled *self);
 bool api_Labelled_eq(const api_Labelled *a, const api_Labelled *b);
 API_MUST_USE std_buf api_Labelled_debug(const api_Labelled *self);
@@ -2271,6 +2304,13 @@ API_MUST_USE api_Tallies *api_Tallies_default(void);
 API_MUST_USE api_Tallies *api_Tallies_new(void);
 API_MUST_USE api_Tally *api_Tallies_first(const api_Tallies *self, std_status *status);
 API_MUST_USE api_Meters *api_Tallies_meters(const api_Tallies *self, std_status *status);
+void api_Badge_free(api_Badge *self);
+void api_Badge_drop(api_Badge *self, std_status *status);
+API_MUST_USE api_Badge *api_Badge_clone(const api_Badge *self, std_status *status);
+bool api_Badge_eq(const api_Badge *a, const api_Badge *b, std_status *status);
+API_MUST_USE api_Badge *api_Badge_default(void);
+API_MUST_USE api_Badge *api_Badge_default_homed(void);
+bool api_Badge_on_own_thread(const api_Badge *self, std_status *status);
 void api_Fudged_free(api_Fudged *self);
 API_MUST_USE api_Fudged *api_Fudged_clone(const api_Fudged *self, std_status *status);
 API_MUST_USE std_buf api_Fudged_debug(const api_Fudged *self, std_status *status);
@@ -2715,6 +2755,8 @@ void api_log_later_future_free(api_log_later_future *future);
 uint32_t api_log_counts(api_Log log, uint8_t level, const api_Counter *counter, api_vec_Counter more, std_status *status);
 bool api_on_first_thread(void);
 uint32_t api_locals_dropped(void);
+bool api_badges_on_own_thread(api_vec_Badged badges, std_status *status);
+api_option_u32 api_badges_held(api_vec_Badged badges, std_status *status);
 API_MUST_USE api_Local *api_local_or_new(const api_Local *local, std_status *status);
 API_MUST_USE api_Local *api_local_or_new_homed(const api_Local *local, std_status *status);
 typedef struct api_local_or_new_later_future api_local_or_new_later_future;

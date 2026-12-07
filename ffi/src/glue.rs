@@ -2373,11 +2373,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 					true => String::new(),
 					false => {
 						let params = ["this", "status", "commit", "data"].map(String::from);
-						away(
-							&format!("{stem}_drop_signal"),
-							&params,
-							&[(path.clone(), "this".to_string())],
-						)
+						away(&format!("{stem}_drop_signal"), &params, &[owner(&path, "this")])
 					}
 				};
 				self.export(format!(
@@ -2552,8 +2548,8 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			}
 			let mut params: Vec<String> = handles.iter().map(|h| format!("{h}: {handle}")).collect();
 			params.extend(status.map(|s| format!("{s}: *mut i32")));
-			let held: Vec<(String, String)> = handles.iter().map(|h| (holder.clone(), h.to_string())).collect();
-			away(function, &params, &held)
+			let homes: Vec<String> = handles.iter().map(|h| owner(&holder, h)).collect();
+			away(function, &params, &homes)
 		};
 		if traits.clone {
 			let clone = format!("<{path} as ::std::clone::Clone>::clone({deref}this)");
@@ -2676,26 +2672,45 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		self.checking.set(false);
 		let param = status.map(|s| format!(", {s}: *mut i32")).unwrap_or_default();
 		let c = rs(&self.abi.ty(ty));
+		// Each runs on the home of the first value that is not `Send` its values hold, if
+		// that is elsewhere, as any other call taking them does.
+		let home = |h: &str| self.home(ty, &format!("unsafe {{ *{h} }}"));
+		let (this, a, b) = (home("this"), home("a"), home("b"));
+		let away = |function: &str, handles: &[&str]| {
+			let homes: Vec<String> = (handles.iter())
+				.filter_map(|h| match *h {
+					"this" => this.clone(),
+					"a" => a.clone(),
+					_ => b.clone(),
+				})
+				.collect();
+			let mut params: Vec<String> = handles.iter().map(|h| format!("{h}: *const {c}")).collect();
+			params.extend(status.map(|s| format!("{s}: *mut i32")));
+			away(function, &params, &homes)
+		};
 		if traits.eq {
 			let body = wrap(
 				status,
 				"bool",
 				&format!("<{path} as ::std::cmp::PartialEq>::eq(&{lift_a}, &{lift_b})"),
 			);
+			let away = away(&format!("{stem}_eq"), &["a", "b"]);
 			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_eq(a: *const {c}, b: *const {c}{param}) -> bool {{\n\tlet w = \"{stem}_eq\";\n\t{body}\n}}\n"
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_eq(a: *const {c}, b: *const {c}{param}) -> bool {{\n\tlet w = \"{stem}_eq\";\n\t{away}{body}\n}}\n"
 			));
 		}
 		if traits.hash {
 			let body = wrap(status, "u64", &format!("rt::hash::<{path}>(&{lift})"));
+			let away = away(&format!("{stem}_hash"), &["this"]);
 			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_hash(this: *const {c}{param}) -> u64 {{\n\tlet w = \"{stem}_hash\";\n\t{body}\n}}\n"
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_hash(this: *const {c}{param}) -> u64 {{\n\tlet w = \"{stem}_hash\";\n\t{away}{body}\n}}\n"
 			));
 		}
 		for (_, suffix) in crate::c::comparisons(traits.ord) {
 			let body = wrap(status, "i8", &format!("rt::{suffix}::<{path}>(&{lift_a}, &{lift_b})"));
+			let away = away(&format!("{stem}_{suffix}"), &["a", "b"]);
 			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_{suffix}(a: *const {c}, b: *const {c}{param}) -> i8 {{\n\tlet w = \"{stem}_{suffix}\";\n\t{body}\n}}\n"
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_{suffix}(a: *const {c}, b: *const {c}{param}) -> i8 {{\n\tlet w = \"{stem}_{suffix}\";\n\t{away}{body}\n}}\n"
 			));
 		}
 		if traits.display {
@@ -2704,8 +2719,9 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				"rt::Buf",
 				&format!("rt::Buf::string(::std::string::ToString::to_string(&{lift}))"),
 			);
+			let away = away(&format!("{stem}_to_string"), &["this"]);
 			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_to_string(this: *const {c}{param}) -> rt::Buf {{\n\tlet w = \"{stem}_to_string\";\n\t{body}\n}}\n"
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_to_string(this: *const {c}{param}) -> rt::Buf {{\n\tlet w = \"{stem}_to_string\";\n\t{away}{body}\n}}\n"
 			));
 		}
 		if traits.debug {
@@ -2714,8 +2730,9 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				"rt::Buf",
 				&format!("rt::Buf::string(format!(\"{{:?}}\", &{lift}))"),
 			);
+			let away = away(&format!("{stem}_debug"), &["this"]);
 			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_debug(this: *const {c}{param}) -> rt::Buf {{\n\tlet w = \"{stem}_debug\";\n\t{body}\n}}\n"
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_debug(this: *const {c}{param}) -> rt::Buf {{\n\tlet w = \"{stem}_debug\";\n\t{away}{body}\n}}\n"
 			));
 		}
 		if traits.default {
@@ -2723,6 +2740,9 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_default() -> {c} {{\n\t{}\n}}\n",
 				self.lower(ty, &format!("<{path} as ::std::default::Default>::default()"))
 			));
+			if self.abi.unsent(ty) {
+				self.export(homed(&format!("{stem}_default"), &[], &c, &[], &self.unwind));
+			}
 		}
 		// An opaque value is `Copy`, with nothing to free.
 		let opaque = matches!(ty, Type::Record(i) if self.abi.api.records[*i].opaque.is_some());
@@ -2828,6 +2848,12 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				"fn release_{name}(c: &{name}) {{\n\t{}\n}}\n",
 				releases.join("\n\t")
 			));
+		}
+		if self.abi.unsent(&ty) {
+			let homes: Vec<String> = (record.fields.iter().enumerate())
+				.filter_map(|(n, f)| self.home(&f.ty, &format!("c.f{n}")))
+				.collect();
+			self.homes(&name, &first(&homes));
 		}
 		if self.reserves(&ty) {
 			self.checking.set(true);
@@ -2972,6 +2998,7 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			let mut lower = String::new();
 			let mut free = String::new();
 			let mut release = String::new();
+			let mut home = String::new();
 			for (n, variant) in e.variants.iter().enumerate() {
 				let bindings: Vec<String> = (0..variant.fields.len()).map(|k| format!("f{k}")).collect();
 				let pattern = match (variant.fields.is_empty(), variant.tuple) {
@@ -3056,6 +3083,16 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 						releases.join("\n\t\t\t")
 					);
 				}
+				let homes: Vec<String> = (variant.fields.iter().enumerate())
+					.filter_map(|(k, f)| self.home(&f.ty, &format!("p.f{k}")))
+					.collect();
+				if !homes.is_empty() {
+					let _ = write!(
+						home,
+						"{arm}\n\t\t{n} => {{\n\t\t\tlet p = unsafe {{ c.u.v{n} }};\n\t\t\t{}\n\t\t}}",
+						first(&homes)
+					);
+				}
 				let frees: Vec<String> = variant
 					.fields
 					.iter()
@@ -3089,6 +3126,9 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				self.item(format!(
 					"fn release_{name}(c: &{name}) {{\n\tmatch c.tag {{{release}\n\t\t_ => {{}}\n\t}}\n}}\n"
 				));
+			}
+			if self.abi.unsent(&ty) {
+				self.homes(&name, &format!("match c.tag {{{home}\n\t\t_ => None,\n\t}}"));
 			}
 		}
 		if !e.plain() && self.reserves(&ty) {
@@ -3150,6 +3190,15 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		for method in &e.methods {
 			self.function(method, Some((&owner, ty.clone())));
 		}
+	}
+
+	/// A record's or data enum's `home_<name>`: the thread the first present value that is
+	/// not `Send` it holds stays on, which `home` reads from its C value `c`, as
+	/// [`Self::home`] reads one.
+	fn homes(&mut self, name: &str, home: &str) {
+		self.item(format!(
+			"fn home_{name}(c: &{name}, w: &str) -> Option<&'static rt::Thread> {{\n\tlet _ = (c, w);\n\t{home}\n}}\n"
+		));
 	}
 
 	/// A record's or data enum's helpers for a moved argument holding one: `reserve_<name>`,
@@ -3940,20 +3989,20 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 			));
 		}
 		let body = stmts.join("\n\t");
-		// The handles it takes of values that is not `Send`, the first present of which
-		// decides the thread it runs on; a JNI env is its thread's, so a call taking one
-		// stays on that thread.
-		let mut unsent: Vec<(String, String)> = Vec::new();
+		// The threads the values that are not `Send` it takes stay on, at its top or nested
+		// in a record, enum, list, or tuple, the first present of which decides the thread
+		// it runs on; a JNI env is its thread's, so a call taking one stays on that thread.
+		let mut unsent: Vec<String> = Vec::new();
 		if !function.jni() {
-			if let Some(((_, Type::Object(i)), _)) = &receiver_ty
-				&& !self.abi.api.objects[*i].send
-			{
-				unsent.push((self.object_path(*i), "this".to_string()));
-			}
+			let receiver = match &receiver_ty {
+				Some(((_, Type::Object(i)), _)) => self.home(&Type::Object(*i), "this"),
+				// Read through a pointer, as its lift does.
+				Some(((_, value), _)) => self.home(value, "unsafe { *this }"),
+				None => None,
+			};
+			unsent.extend(receiver);
 			for (n, param) in function.params.iter().enumerate() {
-				if let Some(i) = self.unsent_object(&param.ty) {
-					unsent.push((self.object_path(i), format!("p{n}")));
-				}
+				unsent.extend(self.home(&param.ty, &format!("p{n}")));
 			}
 		}
 		let away = |name: &str, params: &[String]| away(name, params, &unsent);
@@ -4155,16 +4204,39 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		)) + ";"
 	}
 
-	/// The object that is not `Send` whose handle an argument of `ty` is at its top: by
-	/// value, borrowed, or as `Some` of either.
-	fn unsent_object(&self, ty: &Type) -> Option<usize> {
+	/// The thread the first present value that is not `Send` in the C value `e` of `ty`
+	/// stays on, its own handle or one nested in its records, enums, lists, and tuples, as
+	/// an `Option<&rt::Thread>` read before any lift: nothing if `ty` holds none. A list's
+	/// items are read with `w`, as its lift reads them.
+	fn home(&self, ty: &Type, e: &str) -> Option<String> {
+		if !self.abi.unsent(ty) {
+			return None;
+		}
 		match ty {
-			Type::Object(i) if !self.abi.api.objects[*i].send => Some(*i),
-			Type::Ref(_, inner) | Type::Option(inner) => match &**inner {
-				Type::Object(i) if !self.abi.api.objects[*i].send => Some(*i),
-				Type::Ref(_, inner) => self.unsent_object(inner),
-				_ => None,
+			Type::Object(i) => Some(owner(&self.object_path(*i), e)),
+			// A borrowed or boxed value crosses as the value does.
+			Type::Ref(_, inner) | Type::Box(inner) => self.home(inner, e),
+			Type::Option(inner) => match inner.base() {
+				// A null handle holds none.
+				Type::Object(_) => self.home(inner, e),
+				// An absent list is read as `None` before its length, as its lift reads it.
+				base if Abi::nullable(base) => {
+					(self.home(inner, e)).map(|home| format!("if {e}.is_none() {{ None }} else {{ {home} }}"))
+				}
+				_ => (self.home(inner, &format!("{e}.value")))
+					.map(|home| format!("if {e}.some {{ {home} }} else {{ None }}")),
 			},
+			Type::List(_, inner) => {
+				(self.home(inner, "(*c)")).map(|home| format!("unsafe {{ {e}.items(w) }}.iter().find_map(|c| {home})"))
+			}
+			Type::Tuple(elements) => {
+				let homes: Vec<String> = (elements.iter().enumerate())
+					.filter_map(|(n, ty)| self.home(ty, &format!("{e}._{n}")))
+					.collect();
+				(!homes.is_empty()).then(|| first(&homes))
+			}
+			Type::Record(i) => Some(format!("home_{}(&{e}, w)", self.abi.record(*i))),
+			Type::Enum(i) => Some(format!("home_{}(&{e}, w)", self.abi.enumeration(*i))),
 			_ => None,
 		}
 	}
@@ -4199,43 +4271,51 @@ fn names(params: &[String]) -> String {
 	names.join(", ")
 }
 
-/// The value that is not `Send` the first present of `handles`, each an object's holder
-/// and a handle, stays on: its thread's record, if any is present.
-fn owner(handles: &[(String, String)]) -> String {
-	let homes: Vec<String> = (handles.iter())
-		.map(|(holder, handle)| format!("unsafe {{ rt::Object::<{holder}>::owner({handle}) }}"))
-		.collect();
-	(homes.iter().skip(1)).fold(homes[0].clone(), |chain, next| format!("{chain}.or_else(|| {next})"))
+/// The thread the value of object handle `handle`, held as `holder`, stays on, if it is
+/// not null: an `Option<&rt::Thread>`.
+fn owner(holder: &str, handle: &str) -> String {
+	format!("unsafe {{ rt::Object::<{holder}>::owner({handle}) }}")
 }
 
-/// The statement that runs the C function `name` taking `params` on the home that the
-/// value of the first present of `handles` stays on, if that is another thread, calling it
-/// again there and returning what it returns: so a call on a value that is not `Send` from
-/// a binding with no thread that stays put runs on the value's thread. Nothing if it takes
-/// no such handle.
-fn away(name: &str, params: &[String], handles: &[(String, String)]) -> String {
-	if handles.is_empty() {
+/// The first present of `homes`, each an `Option<&rt::Thread>`: `None` if there are none.
+fn first(homes: &[String]) -> String {
+	match homes.split_first() {
+		Some((first, rest)) => rest
+			.iter()
+			.fold(first.clone(), |chain, next| format!("{chain}.or_else(|| {next})")),
+		None => "None".to_string(),
+	}
+}
+
+/// The statement that runs the C function `name` taking `params` on the first present of
+/// `homes`, each the thread a value that is not `Send` it takes stays on, if that is
+/// another thread, calling it again there and returning what it returns: so a call on a
+/// value that is not `Send`, or on a record or enum holding one, from a binding with no
+/// thread that stays put runs on the value's thread. Nothing if it takes no such value.
+fn away(name: &str, params: &[String], homes: &[String]) -> String {
+	if homes.is_empty() {
 		return String::new();
 	}
 	format!(
 		"if let Some(home) = {}.filter(|home| home.away()) {{\n\t\treturn unsafe {{ home.run(move || {name}({})) }};\n\t}}\n\t",
-		owner(handles),
+		first(homes),
 		names(params)
 	)
 }
 
 /// The twin of the C function `name` taking `params` and returning `ret`, which runs it on
 /// a home, a thread Rust owns, which the value that is not `Send` it makes stays on. When
-/// one of `handles`, each optional, is present, it runs where that value stays instead, as
-/// the function itself does, through its body named in `unwind` under `kotlin`, as the JNI
-/// glue calls this one's, so a Kotlin closure's failed check unwinds on to the native method.
-fn homed(name: &str, params: &[String], ret: &str, handles: &[(String, String)], unwind: &str) -> String {
+/// one of `homes`, each an optional handle's, is present, it runs where that value stays
+/// instead, as the function itself does, through its body named in `unwind` under `kotlin`,
+/// as the JNI glue calls this one's, so a Kotlin closure's failed check unwinds on to the
+/// native method.
+fn homed(name: &str, params: &[String], ret: &str, homes: &[String], unwind: &str) -> String {
 	let stem = crate::abi::stem(name);
-	let present = match handles.is_empty() {
+	let present = match homes.is_empty() {
 		true => String::new(),
 		false => format!(
 			"if {}.is_some() {{\n\t\t#[cfg(feature = \"kotlin\")]\n\t\tlet f = {unwind}_{name};\n\t\t#[cfg(not(feature = \"kotlin\"))]\n\t\tlet f = {name};\n\t\treturn unsafe {{ f({}) }};\n\t}}\n\t",
-			owner(handles),
+			first(homes),
 			names(params)
 		),
 	};

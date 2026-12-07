@@ -440,15 +440,17 @@ in the [generation benchmark](../bench/generation/README.md).
   `<prefix>_thread_drain` there. One freed once its thread exited leaks, printing why, since
   nothing may drop it. A function that makes such a value, taking none or only in an
   `Option`, has a twin `<name>_homed` of the same signature, as do its future's start,
-  `<name>_start_homed`, and `Default`'s, `<T>_default_homed`: with no such value passed,
+  `<name>_start_homed`, and `Default`'s of a type holding one, a record or enum included,
+  `<T>_default_homed`: with no such value passed,
   it runs on a home, a thread Rust owns, which the value then stays on, and each later
   call on it, from any thread, runs there while the caller waits, as does a call on a
-  value that is not `Send` it returns; with one passed, it runs as the function does. The first present of
-  a call's receiver and its parameters that are handles of such values, bare or in an
-  `Option`, sends it to that value's home, if it lives on one; a value made on a thread
-  the caller owns is not sent, so a call on it from another thread fails its check. Values from different homes, or one
-  nested in a list or a record, are not sent: the call runs on the first's home, where
-  any other fails its check with `STD_STATUS_NOT_SEND`. A home waiting on a call into
+  value that is not `Send` it returns; with one passed, it runs as the function does. The first
+  such value present in a call's receiver and parameters, bare, in an `Option`, or nested in a
+  record, enum, list, or tuple, sends the call to that value's home, if it lives on one, as it
+  does a record's or enum's `_eq`, `_hash`, comparisons, `_to_string`, and `_debug`; a value made on a thread
+  the caller owns is not sent, so a call on it from another thread fails its check. Values from
+  different homes are not sent: the call runs on the first's home, where any other fails its
+  check with `STD_STATUS_NOT_SEND`. A home waiting on a call into
   Dart, or on another home, runs meanwhile what that call asks of its own values. A
   binding whose threads move calls the twins: Go and Dart for every such value, Kotlin
   and Swift for such a future made from none, which a pool's thread then polls.

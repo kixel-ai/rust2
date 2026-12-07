@@ -298,6 +298,13 @@ public struct Extent: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public func end() -> Swift.UInt64
 	@inlinable public mutating func slide(_ by: Swift.UInt64) -> Swift.UInt64
 }
+public struct Badged: Equatable {
+	public var badge: Badge
+	@inlinable public init(badge: Badge)
+	@inlinable public static func == (a: Badged, b: Badged) -> Swift.Bool
+	@inlinable public static func `default`() -> Badged
+	@inlinable public func onOwnThread() throws -> Swift.Bool
+}
 public struct Loose: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Loose, b: Loose) -> Swift.Bool
@@ -761,6 +768,13 @@ public enum Status: Sendable, CustomDebugStringConvertible, Equatable {
 	case kept
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Status, b: Status) -> Swift.Bool
+}
+public enum Badging {
+	case blank
+	case badge(Badge)
+	@inlinable public static func `default`() -> Badging
+	@inlinable public func badge() throws -> Badge?
+	@inlinable public func onOwnThread() throws -> Swift.Bool
 }
 public enum Labelled: Sendable, CustomDebugStringConvertible, Equatable {
 	case tagged(tag: Swift.UInt32)
@@ -1339,6 +1353,12 @@ public struct Tallies: ~Copyable, @unchecked Sendable {
 	@inlinable public func first() throws -> Tally
 	@inlinable public func meters() throws -> Meters
 }
+public final class Badge: Equatable {
+	@inlinable public func clone() throws -> Badge
+	@inlinable public static func == (a: Badge, b: Badge) -> Swift.Bool
+	@inlinable public static func `default`() -> Badge
+	@inlinable public func onOwnThread() throws -> Swift.Bool
+}
 public struct Fudged: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public func clone() throws -> Fudged
@@ -1786,6 +1806,8 @@ public let WORD: Swift.UInt
 @inlinable public func logCounts(_ log: any Log, _ level: Swift.UInt8, _ counter: borrowing Counter, _ more: consuming UniqueArray<Counter>) throws -> Swift.UInt32
 @inlinable public func onFirstThread() -> Swift.Bool
 @inlinable public func localsDropped() -> Swift.UInt32
+@inlinable public func badgesOnOwnThread(_ badges: [Badged]) throws -> Swift.Bool
+@inlinable public func badgesHeld(_ badges: [Badged]?) throws -> Swift.UInt32?
 @inlinable public func localOrNew() throws -> Local
 @inlinable public func localOrNew(local: borrowing Local) throws -> Local
 @inlinable nonisolated(nonsending) public func localOrNewLater() async throws -> Local

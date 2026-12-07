@@ -46,6 +46,38 @@ export type B = {
 export declare function debug(self: B): string;
 export declare function eq(a: B, b: B): boolean;
 
+// Badge.ts
+import * as rt from "./rt.ts";
+export type Badge = rt.Handle<"Badge">;
+export declare function clone(self: Badge): Badge;
+export declare function eq(a: Badge, b: Badge): boolean;
+export declare function default$(): Badge;
+export declare function onOwnThread(self: Badge): boolean;
+export { default$ as default };
+
+// Badged.ts
+import type { Badge } from "./Badge.ts";
+export type Badged = {
+    badge: Badge;
+};
+export declare function eq(a: Badged, b: Badged): boolean;
+export declare function default$(): Badged;
+export declare function onOwnThread(self: Badged): boolean;
+export { default$ as default };
+
+// Badging.ts
+import type { Badge } from "./Badge.ts";
+export type Badging = {
+    tag: "Blank";
+} | {
+    tag: "Badge";
+    _0: Badge;
+};
+export declare function default$(): Badging;
+export declare function badge(self: Badging): Badge | undefined;
+export declare function onOwnThread(self: Badging): boolean;
+export { default$ as default };
+
 // Barrier.ts
 import * as rt from "./rt.ts";
 export type Barrier = rt.Handle<"Barrier">;
@@ -2123,6 +2155,7 @@ export { new$ as new };
 // index.ts
 import * as std from "@rust2/std";
 import type { Area } from "./Area.ts";
+import type { Badged } from "./Badged.ts";
 import type { Batch } from "./Batch.ts";
 import type { Batch2 } from "./Batch2.ts";
 import type { BoxedU16 } from "./BoxedU16.ts";
@@ -2394,6 +2427,8 @@ export declare function logLater(log: Log): std.Call<boolean>;
 export declare function logCounts(log: Log, level: number, counter: Counter, more: Counter[]): number;
 export declare function onFirstThread(): boolean;
 export declare function localsDropped(): number;
+export declare function badgesOnOwnThread(badges: Badged[]): boolean;
+export declare function badgesHeld(badges: Badged[] | undefined): number | undefined;
 export declare function localOrNew(local: Local | undefined): Local;
 export declare function localOrNewLater(local: Local | undefined): std.Call<Local>;
 export declare function bumpEither(first: Local | undefined, second: Local): number;
