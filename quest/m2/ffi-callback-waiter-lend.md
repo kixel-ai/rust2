@@ -12,10 +12,6 @@ Lend a synchronous JavaScript or Dart callback's nested Rust call back to the wa
 - Coordinate with [ffi-worker-unsent-escape](/quest/m2/ffi-worker-unsent-escape.md): once that quest homes calls whose signature passes `!Send` handles to callbacks (including `withLocal`), `withLocal` runs on a persistent home (`serve_until`) rather than a pooled worker. Lending nested calls back to the waiting worker still uniquely preserves Rust `thread_local!` state on non-homed callbacks and avoids spawning an extra worker per nesting level.
 - Tests: add Node (`ffi/tests/node.ts`) and Dart (`ffi/tests/api.dart`) cases covering a non-homed callback that sets a Rust `thread_local!` and reads it inside a nested Rust call (the primary lending test, which keeps exercising worker lending even after `ffi-worker-unsent-escape` homes `withLocal`), `withLocal` same-waiter reentry (if `with_local` is present and not yet homed), an unrelated foreign-owner `NotSend` refusal, and clean waiter teardown when the callback throws.
 
-## Required
-
-- [Run React Native JSI only on the JavaScript thread's stack](/quest/m0/ffi-jsi-js-thread.md) - settles React Native's worker/callback runtime first (reuse `with_local` and `served` if [PR #1402](https://github.com/kixel-ai/rust2/pull/1402) ships them; otherwise add the fixture helper here)
-
 ## Related
 
 - [Home calls that can escape a newly created !Send value](/quest/m2/ffi-worker-unsent-escape.md) - keeps escaped `!Send` values usable after the callback returns
