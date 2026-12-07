@@ -573,8 +573,10 @@ mod tests {
 		assert!(refused(serde_json::json!({"policy": {"internal": "fix"}})).contains("not published"));
 		assert!(refused(serde_json::json!({"policy": {"kio": "minor"}})).contains("unknown variant `minor`"));
 		assert!(
-			refused(serde_json::json!({"groups": {"g": ["kuic", "kongest"]}, "policy": {"g": "fix", "kuic": "breaking"}}))
-				.contains("policy gives kuic breaking but its group g fix")
+			refused(
+				serde_json::json!({"groups": {"g": ["kuic", "kongest"]}, "policy": {"g": "fix", "kuic": "breaking"}})
+			)
+			.contains("policy gives kuic breaking but its group g fix")
 		);
 		assert!(
 			refused(serde_json::json!({"groups": {"kio": ["kuic"]}, "policy": {"kio": "fix"}}))

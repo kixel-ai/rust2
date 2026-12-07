@@ -266,7 +266,9 @@ fn lint_types() -> Result<&'static BTreeMap<String, String>> {
 			let output = Command::new("cargo-semver-checks")
 				.args(["semver-checks", "--list"])
 				.output()
-				.map_err(|e| format!("running cargo-semver-checks --list (is it installed? `nix develop` provides it): {e}"))?;
+				.map_err(|e| {
+					format!("running cargo-semver-checks --list (is it installed? `nix develop` provides it): {e}")
+				})?;
 			if !output.status.success() {
 				return Err(format!(
 					"cargo-semver-checks --list failed ({}):\n{}",

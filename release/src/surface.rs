@@ -79,7 +79,9 @@ fn surface(doc: &Value) -> Result<Surface> {
 	let mut queue = VecDeque::from([(root, root_name.to_string())]);
 	while let Some((module, prefix)) = queue.pop_front() {
 		for child in ids(&item(index, module)["inner"]["module"]["items"]) {
-			let Some(it) = index.get(&child.to_string()) else { continue };
+			let Some(it) = index.get(&child.to_string()) else {
+				continue;
+			};
 			if it["visibility"] != "public" {
 				continue;
 			}
@@ -101,10 +103,7 @@ fn surface(doc: &Value) -> Result<Surface> {
 						let source = inner["source"].as_str().unwrap_or_default();
 						let glob = if inner["is_glob"] == true { "::*" } else { "" };
 						let path = format!("{prefix}::{name}{glob}");
-						out.insert(
-							format!("use {path} = {source}"),
-							("use".into(), format!("use {path}")),
-						);
+						out.insert(format!("use {path} = {source}"), ("use".into(), format!("use {path}")));
 						continue;
 					}
 				}
@@ -130,7 +129,10 @@ fn surface(doc: &Value) -> Result<Surface> {
 		let it = item(index, *id);
 		let (kind, _) = kind(it);
 		// Each import path is API; the item's own atoms and members go under its shortest.
-		out.insert(format!("path {path} {kind}"), (kind.to_string(), format!("{kind} {path}")));
+		out.insert(
+			format!("path {path} {kind}"),
+			(kind.to_string(), format!("{kind} {path}")),
+		);
 		if doc.keys[id] == *path {
 			doc.atoms(it, path, &mut out);
 		}
@@ -396,21 +398,43 @@ mod tests {
 		let same = doc(&[(7, "f", function(false, "b"))], &[7]);
 		assert!(added(&base, &same).unwrap().is_empty());
 		// A new function, and `f` made `const`.
-		let grown = doc(&[(1, "f", function(true, "a")), (2, "g", function(false, "a"))], &[1, 2]);
-		assert_eq!(shown(&added(&base, &grown).unwrap()), ["function x::f", "function x::g"]);
+		let grown = doc(
+			&[(1, "f", function(true, "a")), (2, "g", function(false, "a"))],
+			&[1, 2],
+		);
+		assert_eq!(
+			shown(&added(&base, &grown).unwrap()),
+			["function x::f", "function x::g"]
+		);
 	}
 
 	#[test]
 	fn walks_reexports_modules_and_members() {
 		let base = doc(
 			&[
-				(1, "inner", json!({"module": {"is_crate": false, "items": [2], "is_stripped": true}})),
-				(2, "S", json!({"struct": {"kind": {"plain": {"fields": [], "has_stripped_fields": true}},
-					"generics": {"params": [], "where_predicates": []}, "impls": [3]}})),
-				(3, "", json!({"impl": {"is_unsafe": false, "generics": {"params": [], "where_predicates": []},
+				(
+					1,
+					"inner",
+					json!({"module": {"is_crate": false, "items": [2], "is_stripped": true}}),
+				),
+				(
+					2,
+					"S",
+					json!({"struct": {"kind": {"plain": {"fields": [], "has_stripped_fields": true}},
+					"generics": {"params": [], "where_predicates": []}, "impls": [3]}}),
+				),
+				(
+					3,
+					"",
+					json!({"impl": {"is_unsafe": false, "generics": {"params": [], "where_predicates": []},
 					"trait": null, "for": {"resolved_path": {"path": "S", "id": 2, "args": null}},
-					"items": [], "is_negative": false, "is_synthetic": false, "blanket_impl": null}})),
-				(4, "S", json!({"use": {"source": "inner::S", "name": "S", "id": 2, "is_glob": false}})),
+					"items": [], "is_negative": false, "is_synthetic": false, "blanket_impl": null}}),
+				),
+				(
+					4,
+					"S",
+					json!({"use": {"source": "inner::S", "name": "S", "id": 2, "is_glob": false}}),
+				),
 			],
 			&[4],
 		);
@@ -440,16 +464,15 @@ mod tests {
 		index["0"]["inner"]["module"]["items"] = json!([4, 8, 9]);
 		assert_eq!(
 			shown(&added(&base, &grown).unwrap()),
-			[
-				"function x::S::m",
-				"module x::m",
-				"struct x::T",
-				"struct_field x::S.a"
-			]
+			["function x::S::m", "module x::m", "struct x::T", "struct_field x::S.a"]
 		);
 		// The private module itself is no path, and a non-inlined re-export is kept by its source.
 		let external = doc(
-			&[(4, "Arc", json!({"use": {"source": "std::sync::Arc", "name": "Arc", "id": 99, "is_glob": false}}))],
+			&[(
+				4,
+				"Arc",
+				json!({"use": {"source": "std::sync::Arc", "name": "Arc", "id": 99, "is_glob": false}}),
+			)],
 			&[4],
 		);
 		assert_eq!(shown(&added(&base, &external).unwrap()), ["use x::Arc"]);

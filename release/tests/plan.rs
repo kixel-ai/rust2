@@ -2196,14 +2196,19 @@ fn additions_are_api_driven_and_take_a_minor_from_1() {
 	// a `const fn` and an inherent method.
 	let plan = api(
 		&|s| {
-			s.replace("pub fn f()", "#[deprecated]\npub const fn f()")
-				.replace("impl S {\n", "impl S {\n    pub fn set(&mut self, a: u8) {\n        self.a = a;\n    }\n\n")
+			s.replace("pub fn f()", "#[deprecated]\npub const fn f()").replace(
+				"impl S {\n",
+				"impl S {\n    pub fn set(&mut self, a: u8) {\n        self.a = a;\n    }\n\n",
+			)
 		},
 		"fix(stable): deprecate f",
 	);
 	expect(&plan, &[("stable", "1.3.0", "minor")]);
 	let stable = krate(&plan, "stable");
-	assert_eq!((stable["level"].as_str(), stable["breaking"].as_bool()), (Some("additive"), Some(false)));
+	assert_eq!(
+		(stable["level"].as_str(), stable["breaking"].as_bool()),
+		(Some("additive"), Some(false))
+	);
 	assert_eq!(
 		additions(&plan, "stable"),
 		[
@@ -2220,8 +2225,10 @@ fn additions_are_api_driven_and_take_a_minor_from_1() {
 		&|s| {
 			format!(
 				"{}\npub fn g() {{}}\npub trait Extra {{}}\npub type Alias = S;\npub mod sub {{}}\n#[macro_export]\nmacro_rules! m {{ () => {{}} }}\nimpl Clone for S {{\n    fn clone(&self) -> Self {{\n        S {{ a: self.a }}\n    }}\n}}\n",
-				s.replace("    A,\n", "    A,\n    B,\n")
-					.replace("pub struct Open {\n    pub a: u8,\n", "pub struct Open {\n    pub a: u8,\n    pub b: u8,\n")
+				s.replace("    A,\n", "    A,\n    B,\n").replace(
+					"pub struct Open {\n    pub a: u8,\n",
+					"pub struct Open {\n    pub a: u8,\n    pub b: u8,\n"
+				)
 			)
 		},
 		"fix(stable): more",
@@ -2245,12 +2252,18 @@ fn additions_are_api_driven_and_take_a_minor_from_1() {
 	// A public feature is API too; a private one is not.
 	fixture.edit("stable/src/lib.rs", STABLE_API);
 	let manifest = std::fs::read_to_string(fixture.root.join("stable/Cargo.toml")).unwrap();
-	fixture.edit("stable/Cargo.toml", &manifest.replace("fast = []\n", "fast = []\n_scratch = []\n"));
+	fixture.edit(
+		"stable/Cargo.toml",
+		&manifest.replace("fast = []\n", "fast = []\n_scratch = []\n"),
+	);
 	fixture.commit("chore(stable): scratch feature", "");
 	let plan = fixture.plan();
 	expect(&plan, &[("stable", "1.2.1", "patch")]);
 	assert_eq!(krate(&plan, "stable")["additions"], json!([]));
-	fixture.edit("stable/Cargo.toml", &manifest.replace("fast = []\n", "fast = []\nslow = []\n"));
+	fixture.edit(
+		"stable/Cargo.toml",
+		&manifest.replace("fast = []\n", "fast = []\nslow = []\n"),
+	);
 	fixture.commit("chore(stable): slow feature", "");
 	let plan = fixture.plan();
 	expect(&plan, &[("stable", "1.3.0", "minor")]);
@@ -2283,18 +2296,30 @@ fn check_and_max_enforce_ceilings() {
 	fixture.commit("fix(left): g", "");
 	let err = plan_with(&fixture, &["--check"]).unwrap_err();
 	assert!(
-		err.contains("left 1.0.0 -> 1.1.0 is additive, above its fix ceiling: additions: function added or changed (function left::g)"),
+		err.contains(
+			"left 1.0.0 -> 1.1.0 is additive, above its fix ceiling: additions: function added or changed (function left::g)"
+		),
 		"{err}"
 	);
 	// Its group sibling moves its minor compatibly, so it exceeds the fix ceiling too.
-	assert!(err.contains("right 1.0.0 -> 1.1.0 is additive, above its fix ceiling"), "{err}");
+	assert!(
+		err.contains("right 1.0.0 -> 1.1.0 is additive, above its fix ceiling"),
+		"{err}"
+	);
 	assert!(!err.contains("solo"), "{err}");
 	// Without --check, the plan passes; --max applies alone, and its stricter ceiling wins.
 	plan_with(&fixture, &[]).unwrap();
 	plan_with(&fixture, &["--max", "additive"]).unwrap();
 	let err = plan_with(&fixture, &["--max", "fix"]).unwrap_err();
-	assert!(err.contains("left 1.0.0 -> 1.1.0 is additive, above its fix ceiling"), "{err}");
-	assert!(plan_with(&fixture, &["--max", "minor"]).unwrap_err().contains("minor is not fix, additive, or breaking"));
+	assert!(
+		err.contains("left 1.0.0 -> 1.1.0 is additive, above its fix ceiling"),
+		"{err}"
+	);
+	assert!(
+		plan_with(&fixture, &["--max", "minor"])
+			.unwrap_err()
+			.contains("minor is not fix, additive, or breaking")
+	);
 
 	// An addition to solo passes its additive ceiling, and a break fails it with what broke.
 	fixture.edit("left/src/lib.rs", "pub fn f() {}\n");
@@ -2302,7 +2327,9 @@ fn check_and_max_enforce_ceilings() {
 	fixture.commit("fix(solo): rename f", "");
 	let err = plan_with(&fixture, &["--check"]).unwrap_err();
 	assert!(
-		err.contains("solo 0.4.0 -> 0.5.0 is breaking, above its additive ceiling: breaks: pub fn removed or renamed (function solo::f"),
+		err.contains(
+			"solo 0.4.0 -> 0.5.0 is breaking, above its additive ceiling: breaks: pub fn removed or renamed (function solo::f"
+		),
 		"{err}"
 	);
 	// A breaking commit with no API break names its reasons.
@@ -2316,7 +2343,10 @@ fn check_and_max_enforce_ceilings() {
 	fixture.commit("fix(solo): f", "");
 	fixture.git(&["checkout", "-q", "-b", "release", "HEAD~1"]);
 	let err = plan_with(&fixture, &["--max", "fix", "--candidate", "main"]).unwrap_err();
-	assert!(err.contains("solo 0.4.0 -> 0.5.0 is breaking, above its fix ceiling"), "{err}");
+	assert!(
+		err.contains("solo 0.4.0 -> 0.5.0 is breaking, above its fix ceiling"),
+		"{err}"
+	);
 	assert!(plan_with(&fixture, &["--max", "breaking", "--candidate", "main"]).is_ok());
 }
 
@@ -2329,7 +2359,10 @@ fn first_release_is_additive_and_fails_a_fix_ceiling() {
 	let plan = fixture.plan();
 	assert_eq!(krate(&plan, "fresh")["level"], "additive");
 	let err = plan_with(&fixture, &["--check"]).unwrap_err();
-	assert!(err.contains("fresh - -> 0.1.0 is additive, above its fix ceiling: first release"), "{err}");
+	assert!(
+		err.contains("fresh - -> 0.1.0 is additive, above its fix ceiling: first release"),
+		"{err}"
+	);
 	plan_with(&fixture, &["--max", "additive"]).unwrap();
 }
 
@@ -2343,7 +2376,14 @@ fn refuses_bad_policies() {
 		.run()
 		.unwrap_err()
 	};
-	assert!(refused("{ nope = \"fix\" }").contains("policy names nope, which is neither a group nor a workspace member"));
-	assert!(refused("{ beta = \"minor\" }").contains("unknown variant `minor`, expected one of `fix`, `additive`, `breaking`"));
-	assert!(refused("{ g = \"fix\", alpha = \"additive\" }").contains("policy gives alpha additive but its group g fix"));
+	assert!(
+		refused("{ nope = \"fix\" }").contains("policy names nope, which is neither a group nor a workspace member")
+	);
+	assert!(
+		refused("{ beta = \"minor\" }")
+			.contains("unknown variant `minor`, expected one of `fix`, `additive`, `breaking`")
+	);
+	assert!(
+		refused("{ g = \"fix\", alpha = \"additive\" }").contains("policy gives alpha additive but its group g fix")
+	);
 }

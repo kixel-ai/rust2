@@ -444,7 +444,17 @@ impl Plan {
 				]
 			})
 			.collect();
-		let header = ["crate", "published", "current", "next", "kind", "level", "group", "reason"].map(String::from);
+		let header = [
+			"crate",
+			"published",
+			"current",
+			"next",
+			"kind",
+			"level",
+			"group",
+			"reason",
+		]
+		.map(String::from);
 		let mut widths = header.clone().map(|h| h.len());
 		for row in &rows {
 			for (width, cell) in widths.iter_mut().zip(row) {

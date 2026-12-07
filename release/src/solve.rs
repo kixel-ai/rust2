@@ -868,7 +868,10 @@ mod tests {
 						assert!(output.level >= Level::Fix);
 					}
 					// The level always covers the move it planned.
-					assert!(output.level >= level_between(published, &output.next), "{input:?} -> {output:?}");
+					assert!(
+						output.level >= level_between(published, &output.next),
+						"{input:?} -> {output:?}"
+					);
 				}
 				for (dep, req) in &input.deps {
 					if !req.matches(next[dep.as_str()]) {
@@ -949,7 +952,10 @@ mod tests {
 		let mut hand = lib("hand", "1.3.0");
 		hand.published = Some(v("1.2.3"));
 		let outputs = solve(&[hand]);
-		assert_eq!((outputs[0].next.to_string(), outputs[0].level), ("1.3.0".into(), Level::Additive));
+		assert_eq!(
+			(outputs[0].next.to_string(), outputs[0].level),
+			("1.3.0".into(), Level::Additive)
+		);
 	}
 
 	#[test]
@@ -975,7 +981,10 @@ mod tests {
 		lagging.published = Some(v("1.1.4"));
 		lagging.changed = true;
 		let outputs = solve(&[grouped(lib("a", "1.3.0"), "g"), lagging]);
-		assert_eq!((outputs[1].next.to_string(), outputs[1].level), ("1.3.0".into(), Level::Additive));
+		assert_eq!(
+			(outputs[1].next.to_string(), outputs[1].level),
+			("1.3.0".into(), Level::Additive)
+		);
 		// On 0.x an addition is a patch, so its siblings stay.
 		let mut zero = grouped(lib("z", "0.3.1"), "z");
 		zero.floors.push((Level::Additive, "API added".into()));
