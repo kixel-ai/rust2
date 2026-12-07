@@ -299,9 +299,12 @@ jobs:
           state=$(python3 -I ffi/release/package.py std --npm)
           if [[ $state == new ]]; then
             # A version older than npm's latest, a skipped patch or a backport on an older ABI
-            # line, goes under abi-<ABI>, so latest never moves back and npm accepts it.
+            # line, goes under its own tag, so latest never moves back; omitting --tag for latest
+            # leaves npm's own refusal of an older version in force.
             tag=$(python3 -I ffi/release/package.py std --npm-tag)
-            npm publish --provenance --access public --tag "$tag" "${tarballs[0]}"
+            flags=()
+            [[ $tag == latest ]] || flags=(--tag "$tag")
+            npm publish --provenance --access public "${flags[@]}" "${tarballs[0]}"
           else
             echo "$(jq -r .name "$STD/npm/package.json") is published already"
           fi

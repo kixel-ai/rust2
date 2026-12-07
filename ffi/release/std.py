@@ -209,7 +209,8 @@ def check():
     """`new` if crates.io lacks the checkout's version, which may publish, or `published` if it
     holds it with the same contents; else exit with why neither holds. A version below the
     newest of its ABI number that crates.io lacks, a patch a cancelled run skipped, is `new` too,
-    as long as its `abi.txt` is the line's."""
+    as long as its `abi.txt` is the line's; sh/frozen.py and the cut refuse a version older than
+    `release`'s, so a release commit never lowers the version."""
     version = version_of((CRATE / "Cargo.toml").read_bytes())
     current = parts(version)
     number, _ = current

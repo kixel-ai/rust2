@@ -174,6 +174,7 @@ class Check(unittest.TestCase):
         self.crates["0.1.10"] = crate("0.1.10", self.write("0.1.10"))
         self.write("0.1.2")
         served = std.fetch
+        self.addCleanup(setattr, std, "fetch", served)
         for host in ("https://index.crates.io/", "https://static.crates.io/"):
             def fetch(url, host=host):
                 if url.startswith(host):
@@ -181,10 +182,8 @@ class Check(unittest.TestCase):
                 return served(url)
             with self.subTest(host=host):
                 std.fetch = fetch
-                self.addCleanup(setattr, std, "fetch", served)
                 with self.assertRaises(urllib.error.URLError):
                     std.check()
-        std.fetch = served
 
 
 class Released(unittest.TestCase):

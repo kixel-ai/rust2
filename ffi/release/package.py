@@ -1429,14 +1429,16 @@ def std_npm():
 
 
 def std_npm_tag():
-    """The dist-tag std.yml publishes this checkout's `@rust2/std` version under: `latest`, unless
-    npm's `latest` is a newer version, which a skipped patch or a backport on an older ABI line
-    must not replace, and npm refuses to publish under `latest`; then `abi-<ABI>`."""
-    version = std_version("web")
-    latest = std_npm_registry().get("dist-tags", {}).get("latest")
-    if latest is None or std_parts("web", version) >= std_parts("web", latest):
-        return "latest"
-    return f"abi-{std_parts('web', version)[0]}"
+    """The dist-tag std.yml publishes this checkout's `@rust2/std` version under: the first of
+    `latest` and `abi-<ABI>` that points at no newer version, so a skipped patch or a backport on
+    an older ABI line moves neither back, else `recovered`. npm refuses `latest` for an older
+    version, so the workflow omits `--tag` for it and lets npm's own check decide."""
+    version = std_parts("web", std_version("web"))
+    tags = std_npm_registry().get("dist-tags", {})
+    for tag in ("latest", f"abi-{version[0]}"):
+        if tag not in tags or version >= std_parts("web", tags[tag]):
+            return tag
+    return "recovered"
 
 
 def std_npm_tarball(version, hosted):
@@ -5942,7 +5944,7 @@ def main():
     action.add_argument("--npm", action="store_true", help="print new if npm lacks this checkout's @rust2/std version, "
                         "or published if it holds the recorded files")
     action.add_argument("--npm-tag", action="store_true", help="print the dist-tag to publish this checkout's @rust2/std "
-                        "under: latest, or abi-<ABI> when npm's latest is newer")
+                        "under: latest, abi-<ABI> when npm's latest is newer, or recovered when that is too")
     action.add_argument("--version", help="print this language's package's version")
     action.add_argument("--published", metavar="REPO", help="fail unless REPO has released a C package, PyPI a "
                         "Python one, and rust2-std-swift a Swift one, or with --language go, Go's module mirror serves the Go one, this checkout's exports accept")
