@@ -224,6 +224,11 @@ class Extent internal constructor() {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(start: kotlin.ULong, len: kotlin.ULong): api.Extent
 	}
 }
+data class Badged(val badge: api.Badge) {
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Badged
+	}
+}
 class Loose internal constructor() {
 	fun debug(): kotlin.String
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
@@ -578,6 +583,14 @@ enum class Status(internal val value: Int) {
 	KEPT(1);
 	fun debug(): kotlin.String
 	companion object {}
+}
+sealed class Badging {
+	data object Blank : Badging()
+	data class Badge(val _0: api.Badge) : Badging()
+	fun badge(): api.Badge?
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Badging
+	}
 }
 sealed class Labelled {
 	data class Tagged(@get:kotlin.jvm.JvmName("getTag") val tag: kotlin.UInt) : Labelled() {
@@ -1289,6 +1302,14 @@ class Tallies internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	companion object {
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Tallies
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Tallies
+	}
+}
+class Badge internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun clone(): api.Badge
+	fun onOwnThread(): kotlin.Boolean
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Badge
 	}
 }
 class Fudged internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {

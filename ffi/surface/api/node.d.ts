@@ -46,6 +46,34 @@ export type B = {
 export declare function debug(self: B): string;
 export declare function eq(a: B, b: B): boolean;
 
+// Badge.ts
+import * as rt from "./rt.ts";
+export type Badge = rt.Handle<"Badge">;
+export declare function clone(self: Badge): Badge;
+export declare function default$(): Badge;
+export declare function onOwnThread(self: Badge): boolean;
+export { default$ as default };
+
+// Badged.ts
+import type { Badge } from "./Badge.ts";
+export type Badged = {
+    badge: Badge;
+};
+export declare function default$(): Badged;
+export { default$ as default };
+
+// Badging.ts
+import type { Badge } from "./Badge.ts";
+export type Badging = {
+    tag: "Blank";
+} | {
+    tag: "Badge";
+    _0: Badge;
+};
+export declare function default$(): Badging;
+export declare function badge(self: Badging): Badge | undefined;
+export { default$ as default };
+
 // Barrier.ts
 import * as rt from "./rt.ts";
 export type Barrier = rt.Handle<"Barrier">;
@@ -2119,6 +2147,8 @@ import * as std from "@rust2/std";
 import type { A } from "./A.ts";
 import type { Atlas } from "./Atlas.ts";
 import type { B } from "./B.ts";
+import type { Badged } from "./Badged.ts";
+import type { Badging } from "./Badging.ts";
 import type { BoxedU16 } from "./BoxedU16.ts";
 import type { BoxedU8 } from "./BoxedU8.ts";
 import type { Builtin } from "./Builtin.ts";
@@ -2266,6 +2296,7 @@ export declare function f_Level(c: number): Level;
 export declare function f_Shape(c: number): Shape;
 export declare function f_clash_Level(c: number): ClashLevel;
 export declare const k_Area: rt.Kind;
+export declare const k_Badge: rt.Kind;
 export declare const k_Barrier: rt.Kind;
 export declare const k_Batch: rt.Kind;
 export declare const k_Batch_2: rt.Kind;
@@ -2423,6 +2454,8 @@ export declare function p_within(f: number, w$: number): [boolean, std.Result<un
 export declare function p_within_at(f: number, w$: number): [boolean, std.Result<unknown, Error_>];
 export declare function p_yielded(f: number, w$: number): [boolean, number];
 export declare function r_Atlas(p: number, o: boolean): Atlas;
+export declare function r_Badged(p: number, o: boolean): Badged;
+export declare function r_Badging(p: number, o: boolean): Badging;
 export declare function r_Boxed_u16(p: number, o: boolean): BoxedU16;
 export declare function r_Boxed_u8(p: number, o: boolean): BoxedU8;
 export declare function r_Clash(p: number, o: boolean): Clash;
@@ -2628,6 +2661,7 @@ export declare function vt_clash_Count_(): bigint;
 export declare function vt_clash_Eraser(): bigint;
 export declare function vt_clash_Source(): bigint;
 export declare function w_Atlas(p: number, v: Atlas): void;
+export declare function w_Badging(p: number, v: Badging): void;
 export declare function w_Boxed_u16(p: number, v: BoxedU16): void;
 export declare function w_Boxed_u8(p: number, v: BoxedU8): void;
 export declare function w_Builtin(p: number, v: Builtin): void;

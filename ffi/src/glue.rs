@@ -2732,6 +2732,9 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_default() -> {c} {{\n\t{}\n}}\n",
 				self.lower(ty, &format!("<{path} as ::std::default::Default>::default()"))
 			));
+			if self.abi.unsent(ty) {
+				self.export(homed(&format!("{stem}_default"), &[], &c, &[], &self.unwind));
+			}
 		}
 		// An opaque value is `Copy`, with nothing to free.
 		let opaque = matches!(ty, Type::Record(i) if self.abi.api.records[*i].opaque.is_some());

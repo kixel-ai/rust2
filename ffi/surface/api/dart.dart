@@ -315,6 +315,11 @@ final class Extent {
 	U64 end();
 	(Extent, U64) slide(U64 by);
 }
+final class Badged {
+	final Badge badge;
+	const Badged({required this.badge});
+	factory Badged.default_();
+}
 final class Loose {
 	String debug();
 	@override bool operator ==(Object other);
@@ -929,6 +934,20 @@ enum Status {
 	kept(1),
 	const Status(this._c);
 	String debug();
+}
+sealed class Badging {
+	const Badging();
+	factory Badging.default_();
+	Badge? badge();
+}
+final class BadgingBlank extends Badging {
+	const BadgingBlank();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+}
+final class BadgingBadge extends Badging {
+	final Badge $0;
+	const BadgingBadge(this.$0);
 }
 sealed class Labelled {
 	const Labelled();
@@ -1549,6 +1568,11 @@ final class Tallies extends _Object {
 	factory Tallies();
 	Tally first();
 	Meters meters();
+}
+final class Badge extends _Object {
+	Badge clone();
+	factory Badge.default_();
+	bool onOwnThread();
 }
 final class Fudged extends _Object {
 	String debug();

@@ -361,6 +361,28 @@ type BTwo struct {
 }
 func (self BTwo) Equal(other B) bool
 func (self BTwo) GoString() string
+type Badge struct {
+	Handle_ *p_rt.Handle_
+}
+func BadgeDefault() *Badge
+func (self *Badge) Clone() (*Badge, error)
+func (self *Badge) Close() error
+func (self *Badge) OnOwnThread() (bool, error)
+type Badged struct {
+	Badge *Badge
+}
+func BadgedDefault() Badged
+type Badging interface {
+	Badge() (*Badge, error)
+}
+func BadgingDefault() Badging
+type BadgingBadge struct {
+	V0 *Badge
+}
+func (self BadgingBadge) Badge() (*Badge, error)
+type BadgingBlank struct {
+}
+func (self BadgingBlank) Badge() (*Badge, error)
 type Barrier struct {
 	Handle_ *p_rt.Handle_
 }

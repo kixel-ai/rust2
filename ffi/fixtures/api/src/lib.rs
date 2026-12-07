@@ -2977,6 +2977,61 @@ pub fn locals_dropped() -> u32 {
 	LOCALS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// A badge of the thread that made it: `Copy`, and not `Send` by its marker, so a record or
+/// enum may hold it.
+#[derive(Clone, Copy)]
+pub struct Badge {
+	thread: std::thread::ThreadId,
+	here: std::marker::PhantomData<*const ()>,
+}
+
+impl Default for Badge {
+	fn default() -> Self {
+		Self {
+			thread: std::thread::current().id(),
+			here: std::marker::PhantomData,
+		}
+	}
+}
+
+impl Badge {
+	/// Whether this runs on the thread that made it, which every use of it must.
+	pub fn on_own_thread(&self) -> bool {
+		std::thread::current().id() == self.thread
+	}
+}
+
+/// A record holding a [`Badge`], whose derived `Default` makes one: on a home, where its
+/// calls then run, rather than on the thread that asked.
+#[derive(Clone, Copy, Default)]
+pub struct Badged {
+	pub badge: Badge,
+}
+
+/// An enum whose `Default` makes the variant holding a [`Badge`], on a home as
+/// [`Badged`]'s: a derived one could select only a unit variant.
+#[derive(Clone, Copy)]
+pub enum Badging {
+	Blank,
+	Badge(Badge),
+}
+
+impl Default for Badging {
+	fn default() -> Self {
+		Self::Badge(Badge::default())
+	}
+}
+
+impl Badging {
+	/// Its badge, if it holds one.
+	pub fn badge(&self) -> Option<Badge> {
+		match self {
+			Self::Blank => None,
+			Self::Badge(badge) => Some(*badge),
+		}
+	}
+}
+
 /// What [`Hooked`]'s and [`Forged`]'s `PartialEq` and [`Pinned`]'s drop run, on another thread they wait
 /// for: a call reaching either deadlocks if its binding kept its lock or its thread across
 /// it, as one taken for a leaf call would.

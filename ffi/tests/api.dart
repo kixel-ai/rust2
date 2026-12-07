@@ -742,8 +742,17 @@ Future<void> futures() async {
   final relayed = api.logOnDrop(relayLog);
   check(local.bump() == 4 && local.onOwnThread(), 'a call through the relay runs on its home');
   check(local.visit(() => local.bump()) == 5, 'a callback on a home calls back into its local');
+  // A record's or enum's Default holding a value that is not Send makes it on a home, as a
+  // function returning one does, never on the relay's thread, so its calls still run there
+  // once the relay ends.
+  final badged = api.Badged.default_();
+  final badging = api.Badging.default_();
   relayed.cancel();
   await cancelled(relayed, 'a cancelled future that held a relay completes with Cancelled');
+  check(badged.badge.onOwnThread(), "a record's Default holding a value that is not Send makes it on a home");
+  check(badging is api.BadgingBadge && badging.$0.onOwnThread(), "an enum's Default holding a value that is not Send makes it on a home");
+  badged.badge.close();
+  (badging as api.BadgingBadge).$0.close();
   final localsBefore = api.localsDropped();
   local.close();
   check(api.localsDropped() == localsBefore + 1, 'a closed local drops on its home');

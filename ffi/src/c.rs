@@ -411,7 +411,7 @@ impl Header<'_> {
 			if t.default {
 				let default = self.member(&ty, "Default", &name, "default");
 				self.line(format!("{upper}_MUST_USE {name} *{default}(void);"));
-				if !object.send {
+				if self.abi.unsent(&ty) {
 					let homed = abi::join(&name, "default_homed");
 					self.line(format!("{upper}_MUST_USE {name} *{homed}(void);"));
 				}
@@ -652,6 +652,10 @@ typedef struct {future} {{
 				false => String::new(),
 			};
 			self.line(format!("{must_use}{} {default}(void);", self.decl(&ty, "")));
+			if self.abi.unsent(value) {
+				let homed = abi::join(name, "default_homed");
+				self.line(format!("{must_use}{} {homed}(void);", self.decl(&ty, "")));
+			}
 		}
 	}
 

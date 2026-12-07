@@ -46,6 +46,34 @@ export type B = {
 export declare function debug(self: B): string;
 export declare function eq(a: B, b: B): boolean;
 
+// Badge.ts
+import * as rt from "./rt.ts";
+export type Badge = rt.Handle<"Badge">;
+export declare function clone(self: Badge): Badge;
+export declare function default$(): Badge;
+export declare function onOwnThread(self: Badge): boolean;
+export { default$ as default };
+
+// Badged.ts
+import type { Badge } from "./Badge.ts";
+export type Badged = {
+    badge: Badge;
+};
+export declare function default$(): Badged;
+export { default$ as default };
+
+// Badging.ts
+import type { Badge } from "./Badge.ts";
+export type Badging = {
+    tag: "Blank";
+} | {
+    tag: "Badge";
+    _0: Badge;
+};
+export declare function default$(): Badging;
+export declare function badge(self: Badging): Badge | undefined;
+export { default$ as default };
+
 // Barrier.ts
 import * as rt from "./rt.ts";
 export type Barrier = rt.Handle<"Barrier">;

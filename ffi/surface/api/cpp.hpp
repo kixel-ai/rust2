@@ -585,6 +585,13 @@ namespace api {
 		RUST2_FFI_CALLABLE ::api::Tally first() const;
 		RUST2_FFI_CALLABLE ::api::Meters meters() const;
 	};
+	class RUST2_FFI_CONSUMABLE Badge {
+		RUST2_FFI_UNCONSUMED Badge(Badge &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Badge &operator=(Badge &&other) noexcept = default;
+		RUST2_FFI_CALLABLE Badge clone() const;
+		static Badge default_();
+		RUST2_FFI_CALLABLE bool on_own_thread() const;
+	};
 	class RUST2_FFI_CONSUMABLE Fudged {
 		RUST2_FFI_UNCONSUMED Fudged(Fudged &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Fudged &operator=(Fudged &&other) noexcept = default;
@@ -1123,6 +1130,10 @@ namespace api {
 		::std::uint64_t end() const;
 		::std::uint64_t slide(::std::uint64_t by);
 	};
+	struct Badged {
+		::api::Badge badge;
+		static Badged default_();
+	};
 	class Loose {
 		friend bool operator==(const Loose &a_2, const Loose &b_);
 		friend bool operator!=(const Loose &a_2, const Loose &b_);
@@ -1571,6 +1582,11 @@ namespace api {
 	};
 	struct Error_Overflow {
 	};
+	struct Badging_Blank {
+	};
+	struct Badging_Badge {
+		::api::Badge _0;
+	};
 	struct Labelled_Tagged {
 		::std::uint32_t tag;
 	};
@@ -1756,6 +1772,8 @@ namespace api {
 	inline bool operator==(::api::Status_2 a_2, ::api::Status_2 b_);
 	inline bool operator!=(::api::Status_2 a_2, ::api::Status_2 b_);
 	inline ::api::buf Status_2_debug(::api::Status_2 self);
+	inline Badging Badging_default();
+	inline ::std::optional<::api::Badge> Badging_badge(const ::api::Badging &self);
 	inline bool operator==(const ::api::Labelled &a_2, const ::api::Labelled &b_);
 	inline bool operator!=(const ::api::Labelled &a_2, const ::api::Labelled &b_);
 	inline ::api::buf Labelled_debug(const ::api::Labelled &self);
@@ -2346,6 +2364,7 @@ namespace api {
 	class Hits;
 	class Regs;
 	class Extent;
+	struct Badged;
 	class Loose;
 	struct Pair_Size_u8;
 	struct Pair_non_zero_u16;
@@ -2453,6 +2472,7 @@ namespace api {
 	class Node;
 	class Tally;
 	class Tallies;
+	class Badge;
 	class Fudged;
 	class Plain;
 	class Labeled;
@@ -2538,6 +2558,9 @@ namespace api {
 	struct Error_Underflow;
 	struct Error_Overflow;
 	using Error = ::std::variant<Error_Underflow, Error_Overflow>;
+	struct Badging_Blank;
+	struct Badging_Badge;
+	using Badging = ::std::variant<Badging_Blank, Badging_Badge>;
 	struct Labelled_Tagged;
 	struct Labelled_Bare;
 	using Labelled = ::std::variant<Labelled_Tagged, Labelled_Bare>;

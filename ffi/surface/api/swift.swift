@@ -298,6 +298,11 @@ public struct Extent: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public func end() -> Swift.UInt64
 	@inlinable public mutating func slide(_ by: Swift.UInt64) -> Swift.UInt64
 }
+public struct Badged {
+	public var badge: Badge
+	@inlinable public init(badge: Badge)
+	@inlinable public static func `default`() -> Badged
+}
 public struct Loose: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Loose, b: Loose) -> Swift.Bool
@@ -761,6 +766,12 @@ public enum Status: Sendable, CustomDebugStringConvertible, Equatable {
 	case kept
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: Status, b: Status) -> Swift.Bool
+}
+public enum Badging {
+	case blank
+	case badge(Badge)
+	@inlinable public static func `default`() -> Badging
+	@inlinable public func badge() throws -> Badge?
 }
 public enum Labelled: Sendable, CustomDebugStringConvertible, Equatable {
 	case tagged(tag: Swift.UInt32)
@@ -1338,6 +1349,11 @@ public struct Tallies: ~Copyable, @unchecked Sendable {
 	@inlinable public static func new() -> Tallies
 	@inlinable public func first() throws -> Tally
 	@inlinable public func meters() throws -> Meters
+}
+public final class Badge {
+	@inlinable public func clone() throws -> Badge
+	@inlinable public static func `default`() -> Badge
+	@inlinable public func onOwnThread() throws -> Swift.Bool
 }
 public struct Fudged: ~Copyable, @unchecked Sendable {
 	@inlinable public var debugDescription: Swift.String { get }

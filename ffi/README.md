@@ -440,7 +440,8 @@ in the [generation benchmark](../bench/generation/README.md).
   `<prefix>_thread_drain` there. One freed once its thread exited leaks, printing why, since
   nothing may drop it. A function that makes such a value, taking none or only in an
   `Option`, has a twin `<name>_homed` of the same signature, as do its future's start,
-  `<name>_start_homed`, and `Default`'s, `<T>_default_homed`: with no such value passed,
+  `<name>_start_homed`, and `Default`'s of a type holding one, a record or enum included,
+  `<T>_default_homed`: with no such value passed,
   it runs on a home, a thread Rust owns, which the value then stays on, and each later
   call on it, from any thread, runs there while the caller waits, as does a call on a
   value that is not `Send` it returns; with one passed, it runs as the function does. The first present of

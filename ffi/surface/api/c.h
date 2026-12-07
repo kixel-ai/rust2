@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x0c0e164ecaa2c46aULL)
+#define API_CONTRACT ((uint64_t)0x629fd309f86243b9ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -98,6 +98,7 @@ typedef struct api_Message api_Message;
 typedef struct api_Node api_Node;
 typedef struct api_Tally api_Tally;
 typedef struct api_Tallies api_Tallies;
+typedef struct api_Badge api_Badge;
 typedef struct api_Fudged api_Fudged;
 typedef struct api_Plain api_Plain;
 typedef struct api_Labeled api_Labeled;
@@ -700,6 +701,9 @@ typedef struct api_Regs {
 typedef struct api_Extent {
 	uint64_t opaque[2];
 } api_Extent;
+typedef struct api_Badged {
+	api_Badge *badge;
+} api_Badged;
 typedef struct api_Loose {
 	uint32_t opaque[2];
 } api_Loose;
@@ -1048,6 +1052,19 @@ typedef struct api_Error {
 		api_Error_Underflow underflow;
 	};
 } api_Error;
+typedef enum api_Badging_tag {
+	API_BADGING_BLANK = 0,
+	API_BADGING_BADGE = 1,
+} api_Badging_tag;
+typedef struct api_Badging_Badge {
+	api_Badge *_0;
+} api_Badging_Badge;
+typedef struct api_Badging {
+	api_Badging_tag tag;
+	union {
+		api_Badging_Badge badge;
+	};
+} api_Badging;
 typedef enum api_Labelled_tag {
 	API_LABELLED_TAGGED = 0,
 	API_LABELLED_BARE = 1,
@@ -1493,6 +1510,9 @@ void api_Extent_start_set(api_Extent *self, uint64_t value);
 api_Extent api_Extent_new(uint64_t start, uint64_t len);
 uint64_t api_Extent_end(const api_Extent *self);
 uint64_t api_Extent_slide(api_Extent *self, uint64_t by);
+void api_Badged_free(api_Badged *self);
+API_MUST_USE api_Badged api_Badged_default(void);
+API_MUST_USE api_Badged api_Badged_default_homed(void);
 bool api_Loose_eq(const api_Loose *a, const api_Loose *b);
 API_MUST_USE std_buf api_Loose_debug(const api_Loose *self);
 api_Loose api_Loose_new(uint32_t n, uint32_t tag);
@@ -1724,6 +1744,10 @@ API_MUST_USE std_buf api_Error_to_string(const api_Error *self);
 API_MUST_USE std_buf api_Error_debug(const api_Error *self);
 bool api_Status_2_eq(const api_Status_2 *a, const api_Status_2 *b);
 API_MUST_USE std_buf api_Status_2_debug(const api_Status_2 *self);
+void api_Badging_free(api_Badging *self);
+API_MUST_USE api_Badging api_Badging_default(void);
+API_MUST_USE api_Badging api_Badging_default_homed(void);
+API_MUST_USE api_Badge *api_Badging_badge(const api_Badging *self, std_status *status);
 void api_Labelled_free(api_Labelled *self);
 bool api_Labelled_eq(const api_Labelled *a, const api_Labelled *b);
 API_MUST_USE std_buf api_Labelled_debug(const api_Labelled *self);
@@ -2270,6 +2294,12 @@ API_MUST_USE api_Tallies *api_Tallies_default(void);
 API_MUST_USE api_Tallies *api_Tallies_new(void);
 API_MUST_USE api_Tally *api_Tallies_first(const api_Tallies *self, std_status *status);
 API_MUST_USE api_Meters *api_Tallies_meters(const api_Tallies *self, std_status *status);
+void api_Badge_free(api_Badge *self);
+void api_Badge_drop(api_Badge *self, std_status *status);
+API_MUST_USE api_Badge *api_Badge_clone(const api_Badge *self, std_status *status);
+API_MUST_USE api_Badge *api_Badge_default(void);
+API_MUST_USE api_Badge *api_Badge_default_homed(void);
+bool api_Badge_on_own_thread(const api_Badge *self, std_status *status);
 void api_Fudged_free(api_Fudged *self);
 API_MUST_USE api_Fudged *api_Fudged_clone(const api_Fudged *self, std_status *status);
 API_MUST_USE std_buf api_Fudged_debug(const api_Fudged *self, std_status *status);

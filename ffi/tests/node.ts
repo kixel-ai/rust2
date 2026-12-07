@@ -13,6 +13,9 @@ import * as rt from "./node/rt.ts";
 import * as std from "@rust2/std";
 import * as Channel from "./node/Channel.ts";
 import * as Counter from "./node/Counter.ts";
+import * as Badge from "./node/Badge.ts";
+import * as Badged from "./node/Badged.ts";
+import * as Badging from "./node/Badging.ts";
 import * as Barrier from "./node/Barrier.ts";
 import type { Log } from "./node/Log.ts";
 import * as Logger from "./node/Logger.ts";
@@ -232,6 +235,21 @@ async function threads(): Promise<void> {
 	ok(Tally.bump(tally) === 1, "the tally is free once the call returns");
 	tally[Symbol.dispose]();
 	barrier[Symbol.dispose]();
+
+	// A record's or enum's Default holding a value that is not Send makes it on a home, as a
+	// function returning one does, never on the worker that runs calls while Rust holds an
+	// implementation, so its calls still run there once Rust drops it.
+	const holding = Logger.new$(new CountLog());
+	const badged = Badged.default();
+	const badging = Badging.default();
+	holding[Symbol.dispose]();
+	ok(Badge.onOwnThread(badged.badge), "a record's Default holding a value that is not Send makes it on a home");
+	ok(badging.tag === "Badge", "an enum's Default makes the variant holding a badge");
+	if (badging.tag === "Badge") {
+		ok(Badge.onOwnThread(badging._0), "an enum's Default holding a value that is not Send makes it on a home");
+		badging._0[Symbol.dispose]();
+	}
+	badged.badge[Symbol.dispose]();
 }
 
 /**

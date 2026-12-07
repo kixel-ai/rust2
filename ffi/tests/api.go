@@ -821,6 +821,23 @@ func futures() {
 		runtime.Gosched()
 	}
 
+	// A record's or enum's Default holding a value that is not Send makes it on a home, as a
+	// function returning one does, so its calls from any goroutine run there.
+	badged := api.BadgedDefault()
+	badging, isBadge := api.BadgingDefault().(api.BadgingBadge)
+	check(isBadge, "an enum's Default makes the variant holding a badge")
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			check(must(badged.Badge.OnOwnThread()), "a record's Default holding a value that is not Send makes it on a home")
+			check(must(badging.V0.OnOwnThread()), "an enum's Default holding a value that is not Send makes it on a home")
+		}()
+	}
+	wg.Wait()
+	ok(badged.Badge.Close())
+	ok(badging.V0.Close())
+
 	// A future's output of None is nil.
 	half := must(api.Halved(ctx, 4))
 	check(half != nil && *half == 2, "a future's Some output reads back")

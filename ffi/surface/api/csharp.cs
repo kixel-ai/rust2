@@ -377,6 +377,11 @@ namespace Api {
 		public ulong End();
 		public ulong Slide(ulong by);
 	}
+	public unsafe partial struct Badged {
+		public Badge Badge;
+		public Badged(Badge badge);
+		public static Badged Default();
+	}
 	public unsafe partial struct Loose : IEquatable<Loose> {
 		public bool Equals(Loose other);
 		public override bool Equals(object? obj);
@@ -1239,6 +1244,16 @@ namespace Api {
 	public static unsafe partial class StatusExtensions {
 		public static string Debug(this Status self);
 	}
+	public abstract unsafe partial class Badging {
+		public sealed class Blank : Badging {
+		}
+		public sealed class Badge : Badging {
+			public global::Api.Badge _0;
+			public Badge(global::Api.Badge _0);
+		}
+		public static Badging Default();
+		public global::Api.Badge? Badge_();
+	}
 	public abstract unsafe partial class Labelled : IEquatable<Labelled> {
 		public sealed class Tagged : Labelled {
 			public uint Tag;
@@ -1854,6 +1869,11 @@ namespace Api {
 		public static Tallies New();
 		public Tally First();
 		public Meters Meters();
+	}
+	public sealed unsafe partial class Badge : RustObject {
+		public Badge Clone();
+		public static Badge Default();
+		public bool OnOwnThread();
 	}
 	public sealed unsafe partial class Fudged : RustObject {
 		public Fudged Clone();
