@@ -27,4 +27,4 @@ Open questions the spike left for this quest to settle against real code and dif
 
 ## Related
 
-- [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - where shared `std.Ref` and `std.RefMut` runtime wrappers live; the packages' code is in the tree, and only their first NuGet and pub.dev publishes remain, which this quest does not need
+- [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - where shared `std.Ref` and `std.RefMut` runtime wrappers live; the packages' code is in the tree, and only the first NuGet publish and the first automated pub.dev publish remain, which this quest does not need
