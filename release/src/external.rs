@@ -2,7 +2,7 @@
 //! cannot see: bindings, FFI, or a CLI.
 //!
 //! It runs once from the workspace root and exits `0` whenever it finished its analysis,
-//! breaks found included, printing `[{"package", "bump", "breaks"}]` on stdout. Any other
+//! breaks found included, printing `[{"package", "bump", "breaks", "additions"}]` on stdout. Any other
 //! exit, or output that is not that JSON, fails the plan.
 
 use std::collections::BTreeMap;
@@ -32,6 +32,9 @@ pub struct Finding {
 	/// What broke, for release notes and `MIGRATE.md`.
 	#[serde(default)]
 	pub breaks: Vec<String>,
+	/// What a `minor` added, for release notes.
+	#[serde(default)]
+	pub additions: Vec<String>,
 }
 
 /// Run `command` in `root`, building into `target_dir`, and read each package's finding.
@@ -67,6 +70,9 @@ fn parse(stdout: &[u8]) -> Result<BTreeMap<String, Finding>> {
 		if finding.bump != Bump::Major && !finding.breaks.is_empty() {
 			bail!("it lists breaks for {} without a major bump", finding.package);
 		}
+		if finding.bump != Bump::Minor && !finding.additions.is_empty() {
+			bail!("it lists additions for {} without a minor bump", finding.package);
+		}
 		out.insert(finding.package.clone(), finding);
 	}
 	Ok(out)
@@ -87,5 +93,8 @@ mod tests {
 		assert!(refused(br#"[{"package": "a", "bump": "none", "extra": 1}]"#).contains("unknown field"));
 		assert!(refused(br#"[{"package": "a", "bump": "none"}, {"package": "a", "bump": "major"}]"#).contains("twice"));
 		assert!(refused(br#"[{"package": "a", "bump": "patch", "breaks": ["x"]}]"#).contains("without a major"));
+		assert!(refused(br#"[{"package": "a", "bump": "major", "additions": ["x"]}]"#).contains("without a minor"));
+		let minor = parse(br#"[{"package": "a", "bump": "minor", "additions": ["added moq_session_open"]}]"#).unwrap();
+		assert_eq!(minor["a"].additions, ["added moq_session_open"]);
 	}
 }

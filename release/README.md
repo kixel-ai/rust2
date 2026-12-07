@@ -8,7 +8,7 @@ manifests and `Cargo.lock`, [`publish`](#publish) uploads, tags, and releases a 
 crates, and [`run`](#run) drives all three as a release branch's one CI step.
 
 ```bash
-rust2-release plan [--json] [--candidate REV] [--manifest-path PATH] [--index URL|DIR]
+rust2-release plan [--json] [--check] [--max LEVEL] [--candidate REV] [--manifest-path PATH] [--index URL|DIR]
 rust2-release bump [--json] [--manifest-path PATH] [--index URL|DIR]
 rust2-release publish [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
 rust2-release run --bot LOGIN [--dry-run] [--json] [--manifest-path PATH] [--index URL]
@@ -37,7 +37,11 @@ but for [`--candidate`](#plan---candidate)'s trial merge.
   what ships. Or a published manifest field differs, as `cargo
   metadata` reads both sides: a normal or build dependency, a feature, the edition,
   `rust-version`, `links`, or a packaged target. The working tree counts, uncommitted and
-  untracked files included. A change is a patch.
+  untracked files included. A change is a `fix`: a patch.
+- **Levels**: each crate releases at one of `fix`, `additive`, or `breaking`. `additive`, a
+  compatible addition to the public API, is decided by the API checks alone (a conventional `feat:`
+  subject counts for nothing): it takes the next minor from `1.0` (`1.2.3 -> 1.3.0`) and stays a
+  patch on `0.x` (`0.10.3 -> 0.10.4`), where Cargo reads a minor as breaking.
 - **Breaking floor**: a commit since the tag with a conventional `type!:` subject or a
   `BREAKING CHANGE:` footer moves the crate past its compatible range (a minor on `0.x`, a major
   from `1.0`; on `0.0.x` every bump is breaking, as Cargo's caret is) when it touched a shipped
@@ -62,11 +66,13 @@ but for [`--candidate`](#plan---candidate)'s trial merge.
   revert plans nothing. Attribution is by key, not value, so a breaking edit, its revert, and a
   different surviving edit to the same file, listing, manifest, or inherited key in one window
   still count the breaking commit: an over-reported break rather than a missed one.
-- **Hand bumps**: a manifest version above the published one is kept unless a rule needs more.
+- **Hand bumps**: a manifest version above the published one is kept unless a rule needs more,
+  and counts as the level it reaches (a minor from `1.0` is `additive`).
   A group's members are bumped together, since their manifests must share one `MAJOR.MINOR`.
 - **Groups**: a member below the highest line any member reaches moves to that line's `.0`, so a
   breaking member lifts the rest, and a member catching up to a line its siblings already
-  published moves alone. A compatible patch leaves its siblings' versions alone unless they
+  published moves alone. Within one major from `1.0` that move is `additive`, so an additive
+  member's minor carries its siblings compatibly; across a major or on `0.x` it is `breaking`. A compatible patch leaves its siblings' versions alone unless they
   share a workspace version. In a `0.0.x` group, any member's bump moves every member.
 - Publishable crates using `version.workspace = true` share the highest full version any of
   them needs. This includes crates preparing their first release.
@@ -79,8 +85,8 @@ but for [`--candidate`](#plan---candidate)'s trial merge.
 
 - **API checks**: a publishable library that changed, needs a requirement raised, or depends
   (transitively) on a workspace crate taking an incompatible bump is checked against its published
-  baseline, and any break floors it at an incompatible bump. A library dropped since its release
-  is a break; one added since is not. The checks run on rustdoc JSON from one `cargo doc` per
+  baseline: any break floors it at an incompatible bump, and any addition at `additive`. A library
+  dropped since its release is a break; one added since is an addition. The checks run on rustdoc JSON from one `cargo doc` per
   side, both run from the workspace root so they share its toolchain: the workspace's
   (`--locked`, into its target directory), and the unpacked archives', whose members resolve each
   other through `[patch.crates-io]` and whose lints are capped (into
@@ -92,12 +98,25 @@ but for [`--candidate`](#plan---candidate)'s trial merge.
   other feature, so neither its own private items nor feature unification with its siblings
   reach the API.
   - `cargo-semver-checks` (on `PATH`; the dev shell and the Nix package provide it) runs on the
-    checked crates, one per core at a time, as if the release were compatible, so each lint
-    needing an incompatible one is a break.
+    checked crates, one per core at a time, as if the release were a patch, so each lint needing
+    more fails: a `major` lint (by its type in `cargo semver-checks --list`) is a break, and a
+    `minor` one, such as `function_marked_deprecated`, an addition.
+  - **Surface**: reading rustdoc JSON alone, `cargo-semver-checks` takes no lint configuration, so
+    its allow-level minor lints (`function_added`, `inherent_method_added`, `function_now_const`,
+    and most others) never fire. Each side's public API is so also read as a set of items, each
+    keyed by its shortest import path and its normalized signature (kind, attributes, deprecation,
+    generics, types; no parameter names, bodies, or constant values): modules, functions,
+    traits and their items, type aliases, constants, statics, macros, re-exports (an import path
+    is an item), fields, variants, inherent items, and trait impls, auto traits included. An item
+    only the current side has is an addition, so a loosened signature or a removed
+    `#[non_exhaustive]` counts, and so does a respelled one (a renamed generic, or an external type
+    whose defining module moved): an over-reported addition rather than a missed one. Members of a
+    type callers reach but cannot name are not read.
   - **Features**, from each side's manifest, since rustdoc built with every feature cannot see
     them: removing a public feature, or a public feature (`default` included) no longer enabling,
     transitively, a public feature, dependency, or dependency feature it did, is a break. `x/f`
-    counts as enabling both `dep:x` and `x?/f`, so respelling an activation is no break.
+    counts as enabling both `dep:x` and `x?/f`, so respelling an activation is no break. A new
+    public feature, or one that newly enables a public atom, is an addition.
   - **Public dependencies**: each public item (reachable from the crate root through public items,
     their signatures, fields, variants, and non-blanket impls), at each position of its signature,
     maps the external crates it names to the exact package instance that built the artifact rustdoc
@@ -149,25 +168,35 @@ post-bump = ["just", "rs", "cargo-nix"]
 pre-release = ["quest", "check", "--release"]
 # An external API checker, for what rustdoc cannot see.
 check = ["just", "api-diff", "--json"]
+# The highest level each crate or group may release at, which `plan --check` enforces.
+policy = { default = "breaking", kuic = "fix", moq-relay = "additive" }
 ```
 
 `check` runs once per plan from the workspace root, its stdin empty and its stderr passed through.
 It exits `0` whenever its analysis finished, breaks found included, and prints on stdout:
 
 ```json
-[{"package": "moq-ffi", "bump": "major", "breaks": ["removed moq_session_close from the C API"]}]
+[{"package": "moq-ffi", "bump": "major", "breaks": ["removed moq_session_close from the C API"]},
+ {"package": "moq-relay", "bump": "minor", "additions": ["added the /announced route"]}]
 ```
 
-`bump` is `none`, `patch`, `minor` (a compatible addition), or `major` (an incompatible change),
-and `breaks`, allowed only with `major`, lists what broke for the release notes. A `minor` or
-`patch` takes a patch, a `major` an incompatible bump. Any other exit, output that is not this
+`bump` is `none`, `patch`, `minor` (a compatible addition), or `major` (an incompatible change).
+`breaks`, allowed only with `major`, lists what broke, and `additions`, allowed only with `minor`,
+what was added, for the release notes. A `patch` is a `fix`, a `minor` is `additive`, and a
+`major` is `breaking`. Any other exit, output that is not this
 JSON, or a package that is not a publishable workspace member fails the plan: a checker that exits
 nonzero on a break, as `just api-diff --deny` and `rust2-ffi --baseline` do, needs a mode or a
 wrapper that reports the break this way instead, so the break raises the bump rather than
 aborting the release.
 
-An unknown key, a group naming a crate that is not a published member or is in two groups, or a
-group whose members' manifests differ in `MAJOR.MINOR` is an error.
+`policy` maps a crate, a group (covering its members), or `default` (every other crate) to
+`fix`, `additive`, or `breaking`; a crate it covers nowhere has no ceiling. A first release is
+`additive`: it breaks no one but adds its API, so `fix` refuses it.
+
+An unknown key, a group naming a crate that is not a published member or is in two groups, a
+group whose members' manifests differ in `MAJOR.MINOR`, a policy naming neither a group nor a
+published member (or a group and a crate outside it), a policy level other than the three, or a
+policy giving a crate a different level than its group is an error.
 
 ## `plan --json`
 
@@ -176,7 +205,7 @@ group whose members' manifests differ in `MAJOR.MINOR` is an error.
   "crates": [{
     "name": "moq-relay", "group": null,
     "published": "0.17.18", "current": "0.17.18", "next": "0.17.19",
-    "kind": "patch", "breaking": false,
+    "kind": "patch", "breaking": false, "level": "fix",
     "reasons": ["code change"],
     "changed_files": ["src/web.rs"],
     "manifest_changes": [],
@@ -184,6 +213,7 @@ group whose members' manifests differ in `MAJOR.MINOR` is an error.
     "recheck": false,
     "api_checked": true,
     "breaks": [],
+    "additions": [],
     "commits": [{"sha": "...", "subject": "fix(relay): ... (#6986)", "pr": 6986, "breaking": false}]
   }]
 }
@@ -192,16 +222,29 @@ group whose members' manifests differ in `MAJOR.MINOR` is an error.
 `kind` is `none`, `patch`, `minor`, `major`, or `new` (never published).
 `breaking` says `next` is SemVer-incompatible with `published` (on `0.x` a
 minor is), so its callers need migration notes; a first release breaks no one.
+`level` is `none` (unchanged), `fix`, `additive`, or `breaking`, as the rules required it (an
+additive `0.x` crate stays `additive` though it takes a patch); a first release is `additive`.
 `requirement_updates` lists `{dependency, req, version}`. `api_checked` says the API checks ran
 on the crate, and `breaks` lists each break they or `check` found as
 `{source, id, message, items}`: `source` is `cargo-semver-checks` (with the lint's `id`, its
 title as `message`, and each `items` entry naming an item and its file and line, relative to the
 crate), `feature`, `public-dependency`, `library` (the library target was removed), or
-`external`. Each commit's `pr` is
+`external`. `additions` lists each addition in the same shape, from `cargo-semver-checks`'s minor
+lints, `rustdoc` (the surface diff, with the item kind as `id` and each item as `kind path`),
+`feature`, `library` (a library target was added), or `external`. Each commit's `pr` is
 the pull request its subject names as `(#N)`. Planning stays credential-free, so it never reads a
 pull request: the step that writes release notes or `MIGRATE.md` fetches each
 `pr`'s description for its `## Impact` section, or reads the commit's own body by `sha` when `pr`
 is null, as for a direct push or a cherry-pick.
+
+## `plan --check` and `--max`
+
+`--check` fails the plan when any crate's `level` exceeds its `policy` ceiling, and `--max
+<fix|additive|breaking>` when any exceeds that branch-wide ceiling; with both, each crate is held
+to the stricter. They work with `--candidate` too, so a promotion's PR can be held to its target
+branch's ceiling before it lands. The plan prints first, then the run exits nonzero naming each
+offending crate, its move and level, and its breaks or additions (its reasons when it lists
+neither, such as a breaking commit or a group lift).
 
 ## `plan --candidate`
 

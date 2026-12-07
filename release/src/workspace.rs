@@ -8,6 +8,8 @@ use anyhow::{Context, Result, bail, ensure};
 use semver::{Version, VersionReq};
 use serde::Deserialize;
 
+use crate::solve::Level;
+
 /// `path` resolved, without the `\\?\` prefix Windows adds, since Git and Cargo report and match
 /// `C:\` paths: `cargo package` given a `\\?\` manifest finds none of its files in Git. A path
 /// past `MAX_PATH` keeps it, since only the prefix reaches it without long-path support.
@@ -115,6 +117,48 @@ pub struct Config {
 	pub pre_release: Option<Vec<String>>,
 	/// An external semver checker.
 	pub check: Option<Vec<String>>,
+	/// The highest level each crate or group may release at, and `default` for the rest, which
+	/// `plan --check` enforces.
+	#[serde(default)]
+	pub policy: BTreeMap<String, Ceiling>,
+}
+
+/// The highest level a crate may release at, in a policy or `plan --max`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Ceiling {
+	Fix,
+	Additive,
+	Breaking,
+}
+
+impl Ceiling {
+	pub fn level(self) -> Level {
+		match self {
+			Ceiling::Fix => Level::Fix,
+			Ceiling::Additive => Level::Additive,
+			Ceiling::Breaking => Level::Breaking,
+		}
+	}
+}
+
+impl std::fmt::Display for Ceiling {
+	fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+		f.write_str(match self {
+			Ceiling::Fix => "fix",
+			Ceiling::Additive => "additive",
+			Ceiling::Breaking => "breaking",
+		})
+	}
+}
+
+impl std::str::FromStr for Ceiling {
+	type Err = anyhow::Error;
+
+	fn from_str(s: &str) -> Result<Self> {
+		Ceiling::deserialize(serde::de::value::StrDeserializer::<serde::de::value::Error>::new(s))
+			.map_err(|_| anyhow::anyhow!("{s} is not fix, additive, or breaking"))
+	}
 }
 
 #[derive(Debug)]
@@ -321,6 +365,16 @@ impl Workspace {
 		self.crates.iter().find(|c| c.name == name)
 	}
 
+	/// The policy ceiling on `name`: its own entry, its group's, or the `default`, if any.
+	pub fn ceiling(&self, name: &str) -> Option<Ceiling> {
+		let policy = &self.config.policy;
+		policy
+			.get(name)
+			.or_else(|| self.group_of(name).and_then(|g| policy.get(g)))
+			.or_else(|| policy.get("default"))
+			.copied()
+	}
+
 	/// The group each crate belongs to.
 	pub fn group_of(&self, name: &str) -> Option<&str> {
 		self.config
@@ -376,6 +430,37 @@ impl Workspace {
 				bail!(
 					"[workspace.metadata.release] group {group} must share one MAJOR.MINOR, but has {}",
 					versions.join(", ")
+				);
+			}
+		}
+		for (name, ceiling) in &config.policy {
+			if name == "default" {
+				continue;
+			}
+			let group = config.groups.get(name);
+			let Some(krate) = self.get(name) else {
+				ensure!(
+					group.is_some(),
+					"[workspace.metadata.release] policy names {name}, which is neither a group nor a workspace member"
+				);
+				continue;
+			};
+			if let Some(members) = group {
+				ensure!(
+					members.contains(name),
+					"[workspace.metadata.release] policy names {name}, both a group and a crate outside it"
+				);
+			}
+			ensure!(
+				krate.publish,
+				"[workspace.metadata.release] policy names {name}, which is not published"
+			);
+			if let Some(group) = self.group_of(name)
+				&& let Some(theirs) = config.policy.get(group)
+			{
+				ensure!(
+					theirs == ceiling,
+					"[workspace.metadata.release] policy gives {name} {ceiling} but its group {group} {theirs}"
 				);
 			}
 		}
@@ -484,5 +569,30 @@ mod tests {
 		assert!(refused(serde_json::json!({"post-bump": []})).contains("post-bump must name a program"));
 		assert!(refused(serde_json::json!({"check": "just api-diff"})).contains("invalid type"));
 		assert!(refused(serde_json::json!(["groups"])).contains("invalid [workspace.metadata.release]"));
+		assert!(refused(serde_json::json!({"policy": {"nope": "fix"}})).contains("neither a group nor"));
+		assert!(refused(serde_json::json!({"policy": {"internal": "fix"}})).contains("not published"));
+		assert!(refused(serde_json::json!({"policy": {"kio": "minor"}})).contains("unknown variant `minor`"));
+		assert!(
+			refused(serde_json::json!({"groups": {"g": ["kuic", "kongest"]}, "policy": {"g": "fix", "kuic": "breaking"}}))
+				.contains("policy gives kuic breaking but its group g fix")
+		);
+		assert!(
+			refused(serde_json::json!({"groups": {"kio": ["kuic"]}, "policy": {"kio": "fix"}}))
+				.contains("both a group and a crate outside it")
+		);
+	}
+
+	#[test]
+	fn policy_resolves_crate_then_group_then_default() {
+		let w = workspace(serde_json::json!({
+			"groups": {"g": ["kuic", "kongest"]},
+			"policy": {"default": "additive", "g": "fix", "kongest": "fix"},
+		}))
+		.unwrap();
+		assert_eq!(w.ceiling("kuic"), Some(Ceiling::Fix));
+		assert_eq!(w.ceiling("kio"), Some(Ceiling::Additive));
+		assert_eq!(workspace(serde_json::json!({})).unwrap().ceiling("kio"), None);
+		assert_eq!("additive".parse::<Ceiling>().unwrap(), Ceiling::Additive);
+		assert!("none".parse::<Ceiling>().is_err());
 	}
 }
