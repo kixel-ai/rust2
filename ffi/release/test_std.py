@@ -9,6 +9,7 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+import urllib.error
 
 HERE = Path(__file__).resolve().parent
 RUNTIME = HERE.parent / "runtime" / "std"
@@ -144,16 +145,46 @@ class Check(unittest.TestCase):
         self.write(f"0.{2**64 - 1}.{2**64 - 1}")
         self.assertEqual(std.check(), "new")
 
-    def test_version_must_not_regress_from_newest_on_abi_line(self):
-        for version in ("0.1.10", "0.1.2", "0.2.0"):
+    def test_skipped_patch_below_the_newest_is_new(self):
+        for version in ("0.1.10", "0.2.0"):
             self.crates[version] = crate(version, self.write(version))
         for version in ("0.1.2", "0.1.9"):
             with self.subTest(version=version):
                 self.write(version)
-                with self.assertRaisesRegex(SystemExit, "older than 0.1.10 on crates.io"):
-                    std.check()
+                self.assertEqual(std.check(), "new")
         self.write("0.1.11")
         self.assertEqual(std.check(), "new")
+
+    def test_older_patch_crates_io_holds_is_published_with_its_contents(self):
+        self.crates["0.1.2"] = crate("0.1.2", self.write("0.1.2"))
+        self.crates["0.1.10"] = crate("0.1.10", self.write("0.1.10"))
+        self.write("0.1.2")
+        self.assertEqual(std.check(), "published")
+        self.write("0.1.2", lib=b"// changed\n")
+        with self.assertRaisesRegex(SystemExit, r"holds rust2-std 0\.1\.2 with other contents \(lib\.rs\)"):
+            std.check()
+
+    def test_skipped_patch_keeps_the_abi_of_its_line(self):
+        self.crates["0.1.10"] = crate("0.1.10", self.write("0.1.10"))
+        self.write("0.1.2", abi=b"abi 2\n")
+        with self.assertRaisesRegex(SystemExit, r"changes abi\.txt from 0\.1\.10's"):
+            std.check()
+
+    def test_unreachable_registry_fails(self):
+        self.crates["0.1.10"] = crate("0.1.10", self.write("0.1.10"))
+        self.write("0.1.2")
+        served = std.fetch
+        for host in ("https://index.crates.io/", "https://static.crates.io/"):
+            def fetch(url, host=host):
+                if url.startswith(host):
+                    raise urllib.error.URLError("unreachable")
+                return served(url)
+            with self.subTest(host=host):
+                std.fetch = fetch
+                self.addCleanup(setattr, std, "fetch", served)
+                with self.assertRaises(urllib.error.URLError):
+                    std.check()
+        std.fetch = served
 
 
 class Released(unittest.TestCase):

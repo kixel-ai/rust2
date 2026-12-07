@@ -33,7 +33,7 @@ A step, lane, or test the host can't run, such as `nixfmt` or the lean lanes on 
 
 Releases are cut into the protected `release` branch, which changes only through its merge queue.
 Each push to `release` runs `kla.yml` and `std.yml`, which publish every version `release` holds that its registry or tag lacks; the `release` environment their publishers trust admits only the `release` branch, so a merge to `main` releases nothing.
-If a publish fails, re-run its failed jobs. A run cancelled while waiting, because a later push to `release` replaced it in the workflow's concurrency group, is re-run with **Re-run all jobs**, as its versions may be gone from the newer commit.
+If a publish fails, re-run its failed jobs. A run cancelled while waiting, because a later push to `release` replaced it in the workflow's concurrency group, is re-run with **Re-run all jobs**, as its versions may be gone from the newer commit. A re-run executes that commit's workflow and scripts, so recovery logic that landed later is absent from it. `std.yml` publishes a `rust2-std` patch or `@rust2/std` version below the newest of its line that its registry lacks, `@rust2/std` under an `abi-<ABI>` dist-tag so `latest` stays.
 
 - **Cut**: `just cut [<main-sha>]` pushes `promote/<sha>` (default: `origin/main`'s tip), a merge of that commit into `release` holding `main`'s tree, and opens its PR into `release`.
   The body lists each package version the cut changes from what `release` holds (every std package in `ffi/release/std.json`, `rust2-std`, and `kla`), marking a new ABI line; `just cut --dry-run` prints it without pushing.

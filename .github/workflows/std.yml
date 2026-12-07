@@ -298,7 +298,10 @@ jobs:
           # A re-run after a publish that reported failure finds it published.
           state=$(python3 -I ffi/release/package.py std --npm)
           if [[ $state == new ]]; then
-            npm publish --provenance --access public "${tarballs[0]}"
+            # A version older than npm's latest, a skipped patch or a backport on an older ABI
+            # line, goes under abi-<ABI>, so latest never moves back and npm accepts it.
+            tag=$(python3 -I ffi/release/package.py std --npm-tag)
+            npm publish --provenance --access public --tag "$tag" "${tarballs[0]}"
           else
             echo "$(jq -r .name "$STD/npm/package.json") is published already"
           fi
