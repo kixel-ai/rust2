@@ -44,6 +44,11 @@ Decided 2026-11-30 (maintainer, /quest-run):
 
 - ✅ Name the runtime crate `rust2-std`, and name its binding packages and namespace after it (`@rust2/std`, `Rust2Std`, `std.Bytes`), so this quest's `rs.*` types are `std.*`, keeping `rs.` only as a short alias where `std` clashes, such as C++'s `std` namespace (rejected: `rust2-code`; keep `rust2-rs`; rename the Rust crate only).
 
+Decided 2026-12-07 (maintainer, [kixel-ai/rust2#1518](https://github.com/kixel-ai/rust2/pull/1518)):
+
+- ✅ Split the quest per binding: Go and Python landed in that PR, and this quest keeps Kotlin (with its `USize`/`ISize`/`U128` wrappers and JNI's `Buf::text`), Dart, and TypeScript (web, Node, and React Native, whose JSI glue converts strings in C++, so it needs its own design choice) (rejected: finish all five bindings in one PR).
+- ✅ Keep the UTF-8 check in the shared C ABI glue, which every C caller reaches and a binding's unchecked constructor relies on: Dart, TypeScript web and Node, and React Native keep it, and only a binding-private entry point (CPython's, and JNI's here) passes `Buf::text` and skips it (rejected: trusted private entry points for every binding).
+
 ## Audit
 
 - deps
