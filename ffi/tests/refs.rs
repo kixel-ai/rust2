@@ -175,7 +175,11 @@ fn non_clone_lends() {
 	let name = src.lend_str(|s| s.other.name.as_str()).unwrap();
 	assert_eq!(name.len, 5);
 	// SAFETY: the `Ref` is a `str`'s, `len` long.
-	let text = with(name, true, |b: &u8| unsafe { std::str::from_utf8(std::slice::from_raw_parts(b, name.len)) }.unwrap().to_string());
+	let text = with(name, true, |b: &u8| {
+		unsafe { std::str::from_utf8(std::slice::from_raw_parts(b, name.len)) }
+			.unwrap()
+			.to_string()
+	});
 	assert_eq!(text.as_deref(), Ok("other"));
 }
 
@@ -346,7 +350,10 @@ fn not_sync_referent_stays_on_its_thread() {
 	};
 	let get = |r: Ref| with(r, false, |c: &Cell<u32>| c.get());
 	assert_eq!(get(lent), Ok(3));
-	assert_eq!(std::thread::spawn(move || get(lent)).join().unwrap(), Err(Status::Thread));
+	assert_eq!(
+		std::thread::spawn(move || get(lent)).join().unwrap(),
+		Err(Status::Thread)
+	);
 	src.with_mut(|_| ()).unwrap();
 	assert_eq!(get(lent), Err(Status::Outlived));
 

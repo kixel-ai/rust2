@@ -247,6 +247,9 @@ fn stale_use_against_reclaim() {
 			false => assert_eq!(read, Ok(7)),
 		}
 		// SAFETY: as above.
-		assert_eq!(unsafe { m.hold(Use::Shared { sync: true }) }.err(), added.then_some(Status::Outlived));
+		assert_eq!(
+			unsafe { m.hold(Use::Shared { sync: true }) }.err(),
+			added.then_some(Status::Outlived)
+		);
 	});
 }
