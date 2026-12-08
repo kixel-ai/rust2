@@ -22,6 +22,7 @@ import struct
 import sys
 import sysconfig
 import threading
+import types
 import typing
 import weakref
 
@@ -1341,6 +1342,18 @@ def values():
 	check(results == [rust2_std.Ok(0), rust2_std.Err("odd 1")], "a Result inside a list is Ok or Err")
 	check(api.described([rust2_std.Err("x"), rust2_std.Ok(5)]) == "[x] 5", "Ok and Err cross in")
 	raises(TypeError, lambda: api.described([5]), "an int is no Result")
+	# Their payloads are read-only, so one keeps its hash as a dict's key.
+	key = rust2_std.Ok(1)
+	raises(AttributeError, lambda: setattr(key, "value", 2), "an Ok's value is read-only")
+	raises(AttributeError, lambda: setattr(rust2_std.Err(1), "error", 2), "an Err's error is read-only")
+	raises(AttributeError, lambda: setattr(rust2_std.Option(1), "value", 2), "an Option's value is read-only")
+	check({key: 1}[rust2_std.Ok(1)] == 1 and copy.copy(key) == key, "an Ok hashes and copies by its value")
+	# A HashMap keyed by a str is a dict, compared by content whatever its order, and any
+	# mapping passed in.
+	counts = api.word_counts("a b a c")
+	check(type(counts) is dict and counts == {"c": 1, "b": 1, "a": 2}, "a HashMap<String, u32> is a dict")
+	check(api.count_of(types.MappingProxyType({"a": 3}), "a") == 3, "any mapping is a HashMap")
+	raises(TypeError, lambda: api.count_of([("a", 3)], "a"), "a list of pairs is no mapping")
 	try:
 		api.halve(7)
 		check(False, "an odd half raises")

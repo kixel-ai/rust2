@@ -116,6 +116,7 @@ const TAKEN: &[&str] = &[
 	"_bytearray",
 	"_object",
 	"_range",
+	"_set",
 	"_deprecated",
 	"_T",
 	"ForeignReader",
@@ -163,6 +164,7 @@ const IMPORTS: &str = "\
 	from builtins import object as _object\n\
 	from builtins import property as _property\n\
 	from builtins import range as _range\n\
+	from builtins import set as _set\n\
 	from builtins import staticmethod as _staticmethod\n\
 	from builtins import str as _str\n\
 	from builtins import tuple as _tuple\n\
@@ -319,7 +321,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t\te = _typing.cast(\"_std.Err[_object]\", a)\n\
 		\t\tf = _typing.cast(\"_std.Err[_object]\", b)\n\
 		\t\treturn _isinstance(b, _std.Err) and _same(e.error, f.error)\n\
-		\tif a is None or b is None or _isinstance(a, (_int, _float, _str)):\n\
+		\tif a is None or b is None or _isinstance(a, (_int, _float, _str, _set)):\n\
 		\t\treturn a == b\n\
 		\ttry:\n\
 		\t\t# Any buffer, through a memoryview, which compares numbers as Rust does, where\n\
@@ -564,9 +566,9 @@ struct Gen<'a> {
 	/// Each module-level Python name, with what claimed it.
 	names: BTreeMap<String, String>,
 	/// The suffix of the glue's `r_` and `w_` of each option, tuple, and list type by
-	/// its C struct and what the struct holds: types of one struct, such as a `Vec` of
-	/// `SocketAddrV4` and one of `SocketAddr`, convert apart.
-	converters: HashMap<(String, Vec<Type>), String>,
+	/// its C struct, what the struct holds, and whether it is a native map or set: types of
+	/// one struct, such as a `Vec` of `SocketAddrV4` and one of `SocketAddr`, convert apart.
+	converters: HashMap<(String, Vec<Type>, bool), String>,
 	/// The glue's helpers defined once, by name.
 	helpers: BTreeSet<String>,
 	errors: Vec<String>,
@@ -647,6 +649,11 @@ impl<'a> Gen<'a> {
 			Type::IpAddr(Family::V4) => "_ipaddress.IPv4Address".to_string(),
 			Type::IpAddr(Family::V6) => "_ipaddress.IPv6Address".to_string(),
 			Type::IpAddr(Family::Any) => "_ipaddress.IPv4Address | _ipaddress.IPv6Address".to_string(),
+			Type::List(Collection::HashMap, pair) if native(ty) => {
+				let (key, value) = pair_of(pair);
+				format!("_dict[{}, {}]", self.py_ty(key), self.py_ty(value))
+			}
+			Type::List(Collection::HashSet, key) if native(ty) => format!("_set[{}]", self.py_ty(key)),
 			Type::List(_, inner) if ty.block().is_some() => format!("_array.array[{}]", self.py_ty(inner)),
 			Type::List(_, inner) => format!("_list[{}]", self.py_ty(inner)),
 			Type::Waker => "Waker".to_string(),
@@ -710,6 +717,12 @@ impl<'a> Gen<'a> {
 			Type::Path | Type::PathBuf => "_str".to_string(),
 			// Python's own IPv6 address may leave out its flowinfo and scope_id.
 			Type::SocketAddr(Family::V6) => format!("{V4} | {V6}"),
+			// Covariant in its values, which any mapping's are.
+			Type::List(Collection::HashMap, pair) if native(ty) => {
+				let (key, value) = pair_of(pair);
+				format!("_typing.Mapping[{}, {}]", self.py_ty(key), self.py_in(value, list))
+			}
+			Type::List(Collection::HashSet, key) if native(ty) => format!("_typing.AbstractSet[{}]", self.py_ty(key)),
 			// Any buffer of its numbers, as numpy's arrays are too.
 			Type::List(..) if ty.block().is_some() => format!("{} | _memoryview", self.py_ty(ty)),
 			Type::List(_, inner) => format!("{list}[{}]", self.py_in(inner, list)),
@@ -910,7 +923,10 @@ impl<'a> Gen<'a> {
 			other => unreachable!("{other:?} has no converter"),
 		};
 		let held: Vec<Type> = held.iter().map(strip_refs).collect();
-		let key = (c.clone(), held.clone());
+		// A native map or set shares its C struct, and so its pairs or items, with a list of
+		// them, which converts apart.
+		let native = native(&strip_refs(ty));
+		let key = (c.clone(), held.clone(), native);
 		if let Some(name) = self.converters.get(&key) {
 			return name.clone();
 		}
@@ -926,7 +942,7 @@ impl<'a> Gen<'a> {
 				|| self.converters.values().any(|n| n == name)
 		};
 		let made: Vec<Type> = made.iter().map(strip_refs).collect();
-		let name = match held == made {
+		let name = match held == made && !native {
 			true => c.clone(),
 			false => (self.converters.len() + 2..)
 				.map(|k| format!("{c_}_{k}"))
@@ -936,7 +952,7 @@ impl<'a> Gen<'a> {
 		self.converters.insert(key, name.clone());
 		match strip_refs(ty) {
 			Type::Option(_) => self.option(&name, &c, &held[0]),
-			Type::List(..) => self.list(&name, &c, &held[0]),
+			Type::List(collection, _) => self.list(&name, &c, &held[0], native.then_some(collection)),
 			Type::Result(..) => self.result(&name, &c, &held[0], &held[1]),
 			_ => self.tuple(&name, &c, &held),
 		}
@@ -1334,14 +1350,20 @@ impl<'a> Gen<'a> {
 		);
 	}
 
-	/// The glue of a `Vec`'s array `c`, as `r_<name>` and `w_<name>`.
-	fn list(&mut self, name: &str, c: &str, elem: &Type) {
+	/// The glue of a `Vec`'s array `c`, as `r_<name>` and `w_<name>`: a `dict` of its pairs or
+	/// a `set` of its items for the `native` map or set that crosses as one.
+	fn list(&mut self, name: &str, c: &str, elem: &Type, native: Option<Collection>) {
 		// An array's items are behind its pointer, which Rust only reads.
 		let read = self.lift(elem, "o", "false");
 		let write = self.lower(elem, "e");
+		let (read_fn, write_fn) = match native {
+			Some(Collection::HashMap) => ("map_in", "dict_out"),
+			Some(Collection::HashSet) => ("list_in", "set_out"),
+			_ => ("list_in", "list_out"),
+		};
 		let _ = write!(
 			self.glue,
-			"fn r_{name}(o: *mut PyObject, s: &mut rt::Scope, take: bool) -> R<crate::{c}> {{\n\trt::list_in(o, s, |o, s| {read})\n}}\n\nfn w_{name}(v: crate::{c}) -> R<Obj> {{\n\trt::list_out(v, |e| {write})\n}}\n\n"
+			"fn r_{name}(o: *mut PyObject, s: &mut rt::Scope, take: bool) -> R<crate::{c}> {{\n\trt::{read_fn}(o, s, |o, s| {read})\n}}\n\nfn w_{name}(v: crate::{c}) -> R<Obj> {{\n\trt::{write_fn}(v, |e| {write})\n}}\n\n"
 		);
 	}
 
@@ -2172,8 +2194,10 @@ impl<'a> Gen<'a> {
 
 	/// The registry's index of the exception class an error of type `e` raises.
 	fn exception(&mut self, e: &Type) -> String {
+		// Upper case, as the runtime's `OPTION`, `OK`, and `ERR` are: no C name or `exc_` key of
+		// an export's own is.
 		if *e == Type::Unit {
-			return self.register("exc_UnitException", "_std.UnitException".to_string());
+			return self.register("UNIT_EXCEPTION", "_std.UnitException".to_string());
 		}
 		let name = self.thrown(e);
 		self.t(&format!("exc_{name}"))
@@ -3012,6 +3036,20 @@ fn number(ty: &Type) -> &'static str {
 		Type::F32 => "f32",
 		Type::F64 => "f64",
 		other => unreachable!("{other:?} is no block's number"),
+	}
+}
+
+/// Whether `ty` is a `HashMap` or `HashSet` that crosses as Python's own `dict` or `set`, as
+/// [`abi::native_key`] says: Python compares a `str` by its code points, as Rust's `Eq` does.
+fn native(ty: &Type) -> bool {
+	matches!(ty, Type::List(collection, inner) if abi::native_key(collection, inner, true).is_some())
+}
+
+/// The key and value of a map's pair.
+fn pair_of(pair: &Type) -> (&Type, &Type) {
+	match pair {
+		Type::Tuple(kv) if kv.len() == 2 => (&kv[0], &kv[1]),
+		other => unreachable!("a map's pair is {other:?}"),
 	}
 }
 
