@@ -2840,6 +2840,34 @@ func failed[A, B any](f func(A) B, err error) B {
 
 ";
 
+/// `value`, of the C# type `from`, as the type `to` of the same Rust option: an option inside
+/// another is an `Option<T>`, as `maybe_N`'s `Option<&T>` takes an option shape, and stands
+/// alone as a nullable. Each pattern's variable is named apart by `fresh`.
+fn csharp_option(value: &str, from: &str, to: &str, fresh: &std::cell::Cell<usize>) -> String {
+	if from == to {
+		return value.to_string();
+	}
+	fresh.set(fresh.get() + 1);
+	let z = format!("z{}_", fresh.get());
+	// A nullable, as the `Option<T>` an outer option holds it as.
+	if let Some(inner) = to.strip_prefix("Option<").and_then(|t| t.strip_suffix(">?")) {
+		let from = from
+			.strip_suffix('?')
+			.unwrap_or_else(|| panic!("{from} is no nullable"));
+		let some = csharp_option(&z, from, inner, fresh);
+		return format!("({value} is {{}} {z} ? Option<{inner}>.Some({some}) : Option<{inner}>.None)");
+	}
+	// An `Option<T>`, as the nullable it stands alone as.
+	if let (Some(to_some), Some(from_some)) = (
+		to.strip_suffix('?'),
+		from.strip_prefix("Option<").and_then(|f| f.strip_suffix('>')),
+	) {
+		let some = csharp_option(&format!("{value}.Value"), from_some, to_some, fresh);
+		return format!("({value}.IsSome ? ({to})({some}) : null)");
+	}
+	panic!("no C# conversion of {from} to {to}")
+}
+
 /// The C# driver, on .NET: each shape's calls an `async` method of their own, awaited in
 /// turn by `Main`. A `Vec<u8>` or `&[u8]` parameter takes a `ReadOnlySpan<byte>`, which the
 /// `Bytes` Rust returns reads as its `Span`.
@@ -2889,8 +2917,10 @@ fn csharp(built: &Built, calls: &[Call]) -> String {
 	};
 	let lib = |member: &str| declared("Lib", member);
 	// `value`, of type `ty`, as a parameter of type `param` takes it.
+	let fresh = std::cell::Cell::new(0);
 	let pass = |value: String, ty: &str, param: &str| match (ty, param.trim_start_matches("ref ")) {
 		("Bytes", "ReadOnlySpan<byte>") => format!("({value}).Span"),
+		(ty, param) if ty != param && param.starts_with("Option<") => csharp_option(&value, ty, param, &fresh),
 		_ => value,
 	};
 	// The type of a `Func<A, B>`'s parameter.

@@ -528,6 +528,21 @@ static partial class Script
 		Check(default(std.IpAddr).V4?.Bits == 0 && default(std.SocketAddr).V4?.Port == 0, "a default address is IPv4's unspecified one");
 		// An opaque value's zero bits may not be one, so only Rust makes it.
 		Throws<InvalidOperationException>(() => default(api.Moment).Millis(), "a default opaque value throws", e => e.Message == "a default Moment, which only Rust makes");
+		// An array of another length, and a `Result` neither `Ok` nor `Err`, fail where they convert.
+		Throws<ArgumentException>(() => api.Lib.SumThree(new ushort[] { 1, 2 }), "an array of another length throws", e => e.Message.StartsWith("a [T; 3] holds exactly 3 items, not 2"));
+		Throws<InvalidOperationException>(() => api.Lib.Described(new std.Result<uint, std.Str>[] { default }), "a default Result throws");
+		Check(std.I128.From(-(System.Numerics.BigInteger.One << 127)).ToString() == "-170141183460469231731687303715884105728", "an I128 holds i128::MIN");
+		Throws<ArgumentOutOfRangeException>(() => std.I128.From(System.Numerics.BigInteger.One << 127), "an I128 holds nothing past i128::MAX");
+		// An `Arc` lends its value shared, so a `&mut self` call throws; an owned handle's
+		// value moves into a new one, which leaves the handle to its caller, refused.
+		using (var shared = api.Lib.SharedPinboard())
+		{
+			Throws<InvalidOperationException>(shared.Clear, "an Arc's handle lends no &mut");
+		}
+		var owned = api.Pinboard.New();
+		Check(!api.Lib.IsSharedPinboard(owned, "d") && !owned.IsClosed, "an owned handle's value moves into a new Arc");
+		Throws<InvalidOperationException>(() => owned.Posts(), "a handle whose value moved into an Arc throws");
+		owned.Dispose();
 		// An ordered object orders null first, as `IComparable` asks.
 		using (var pass = api.Pass.New(1))
 		{
