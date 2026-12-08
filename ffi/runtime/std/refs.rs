@@ -16,13 +16,13 @@
 //!
 //! A derived node dies once a lender it names moves on, which is final, as a state never
 //! returns. No value owns one and none is freed by C: a scan of every derived node gives the
-//! dead ones back once the free ones run out, and the pool grows by what it has whenever a
-//! scan frees fewer than half, so it never holds more than twice as many as ever lived at
-//! once. A thread making the same join or `&T` of a value that is not `Sync` again, as a
-//! getter polled in a loop does, gets the node it made before while that stands. A use may
-//! read a derived node as the scan frees it, so a node's fields are atomics, read as a
-//! sequence lock is: a read stands only if the node's state, which its free moves on, is the
-//! one the borrow named after it. A scan frees no node a use holds, and every hold of a node
+//! dead ones back once the free ones run out, and the pool doubles whenever a scan frees
+//! fewer than half, when more than half are live, so past its first batch it holds fewer than
+//! four times as many as ever lived at once. A thread making the same join or `&T` of a value
+//! that is not `Sync` again, as a getter polled in a loop does, gets the node it made before
+//! while that stands. A use may read a derived node as the scan frees it, so a node's fields
+//! are atomics, read as a sequence lock is: a read stands only if the node's state, which its
+//! free moves on, is the one the borrow named after it. A scan frees no node a use holds, and every hold of a node
 //! changes its state only from one of the epoch it checked, so a use whose node was freed
 //! never holds the next borrow's.
 //!

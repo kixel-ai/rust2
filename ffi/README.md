@@ -681,8 +681,10 @@ a direct use of the lender, which ends the loan, fails while one is in progress.
 own node is its lock, held alone for a `&mut` use, so two `&mut`s of one loan, as
 `split_at_mut`'s, are used at once, and one passed twice is refused. A derived node is dead
 once a state it names moves on, which never moves back, so a scan frees dead ones no use holds
-when the pool runs out, and the pool grows only when a scan frees under half, which keeps it
-within twice the most ever live. Its version is
+when the pool runs out, and the pool doubles only when a scan frees under half, which keeps it,
+past its first batch, under four times the most ever live.
+
+The runtime's version is
 `0.<ABI>.<patch>`, so Cargo's compatible line, the 0.x minor version, is its ABI,
 `rust2_std::ABI`: a change to what
 [`abi.txt`](runtime/std/abi.txt) holds (the layout of a `#[repr(C)]` type,

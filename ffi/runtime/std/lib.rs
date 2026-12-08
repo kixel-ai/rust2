@@ -1564,10 +1564,20 @@ pub fn thread() -> usize {
 }
 
 /// This OS thread's own [`thread`] id, whatever it acts as: a value that is not `Send` is
-/// used on its thread alone, so its borrows there share one id, as Rust's do.
+/// used on its thread alone, so its borrows there share one id, as Rust's do. The id is the
+/// address of a 2-aligned allocation the thread makes once and never frees, so no later
+/// thread takes it, as one would a thread-local's, and a borrow that outlives its thread, as
+/// a derived node's tag does, passes no check on another.
 fn os_thread() -> usize {
-	thread_local!(static ID: u16 = const { 0 });
-	ID.with(|id| std::ptr::from_ref(id) as usize)
+	thread_local!(static ID: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+	ID.with(|id| match id.get() {
+		0 => {
+			let mine = std::ptr::from_mut(Box::leak(Box::new(0u16))) as usize;
+			id.set(mine);
+			mine
+		}
+		mine => mine,
+	})
 }
 
 thread_local!(

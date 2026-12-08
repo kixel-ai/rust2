@@ -780,3 +780,24 @@ fn not_sync_reborrows_hold_one_thread() {
 	assert_eq!(theirs, Err(Status::Thread));
 	assert_eq!(get(mine), Ok(1));
 }
+
+/// A `&Cell` lent from a standing lender on a thread that then exits: a later thread, which
+/// may take the exited one's thread-local memory, is refused as any other is.
+#[test]
+fn not_sync_referent_outlives_its_thread() {
+	let cell = std::ptr::from_ref(Box::leak(Box::new(Cell::new(3u32)))) as usize;
+	let src = source().0 as usize;
+	for send in [true, false] {
+		let lent = std::thread::spawn(move || {
+			// SAFETY: as in `Handle::with`.
+			let s = unsafe { Src::borrow(src as *const c_void, WHAT) }.unwrap();
+			Ref::new_local(cell as *const c_void, 0, &[s.lends()], send)
+		})
+		.join()
+		.unwrap();
+		for _ in 0..8 {
+			let got = std::thread::spawn(move || with(lent, false, |c: &Cell<u32>| c.get()));
+			assert_eq!(got.join().unwrap(), Err(Status::Thread), "send: {send}");
+		}
+	}
+}
