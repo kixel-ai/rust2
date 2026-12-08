@@ -744,7 +744,10 @@ impl Emitter<'_> {
 				let body = self.lambda_body(&bound, body);
 				// Each item's text as Kotlin's, which `joinToString` joins.
 				text(
-					format!("{items}.joinToString({}) {{ {param} -> run {{{body}}}.toString() }}", string(sep)),
+					format!(
+						"{items}.joinToString({}) {{ {param} -> run {{{body}}}.toString() }}",
+						string(sep)
+					),
 					want,
 				)
 			}
