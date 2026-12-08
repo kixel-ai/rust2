@@ -190,6 +190,21 @@ impl Model {
 		}
 	}
 
+	/// Whether `ty` is a hash map or set Swift holds as its own `Dictionary` or `Set`: keyed
+	/// by a `bool`, an integer, or a `char`, whose Swift equality is Rust's, and of values
+	/// Swift copies.
+	fn native(&self, ty: &Type) -> bool {
+		let key = match ty {
+			Type::List(Collection::HashMap, pair) => match &**pair {
+				Type::Tuple(pair) if !self.unique(&pair[1]) => &pair[0],
+				_ => return false,
+			},
+			Type::List(Collection::HashSet, key) => key,
+			_ => return false,
+		};
+		matches!(key, Type::Bool | Type::Int(_) | Type::Char)
+	}
+
 	/// Whether `ty` is an `Option<&T>` of a struct, which Swift passes by an overload with it
 	/// and one without.
 	fn lent_option(&self, ty: &Type) -> bool {
@@ -742,6 +757,11 @@ impl Emitter<'_> {
 			Type::List(Collection::Array(n), item) => {
 				format!("Api.{}<{}>", fixed(*n, self.model.unique(item)), self.sw(item))
 			}
+			Type::List(Collection::HashMap, pair) if self.model.native(ty) => match &**pair {
+				Type::Tuple(pair) => format!("[{}: {}]", self.sw(&pair[0]), self.sw(&pair[1])),
+				other => panic!("a map of {other:?}"),
+			},
+			Type::List(_, key) if self.model.native(ty) => format!("Set<{}>", self.sw(key)),
 			Type::List(_, item) if self.model.unique(item) => format!("UniqueArray<{}>", self.sw(item)),
 			Type::List(_, item) => format!("[{}]", self.sw(item)),
 			Type::Option(inner) => format!("{}?", self.nested(inner)),
@@ -891,6 +911,7 @@ impl Emitter<'_> {
 				let show = self.debug_in(&x, inner);
 				format!("_option({v}) {{ {x} in \"\\({show})\" }}")
 			}
+			ty if self.model.native(ty) => panic!("Debug of {ty:?}, whose order Rust does not promise"),
 			list @ Type::List(_, item) if self.model.unique(item) => {
 				let (x, v) = (self.fresh("x"), items(v, list));
 				let show = self.debug_in(&x, item);

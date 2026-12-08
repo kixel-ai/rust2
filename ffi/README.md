@@ -1519,9 +1519,12 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   an enum of either. A `Vec<T>`, `&[T]`, `Box<[T]>`, `VecDeque<T>`, `BinaryHeap<T>`, or
   `SmallVec<[T; N]>` is an array, or a `UniqueArray` of objects; one of a fixed-width integer
   other than `u8` (bytes) or `u128`, or of a float, is copied across whole, with no call per item.
-  A `BTreeSet<T>` or `HashSet<T>` is an array of its items, and a `BTreeMap<K, V>` or
-  `HashMap<K, V>` one of its pairs, since a `Set` or `Dictionary` of `String` would merge
-  keys Rust keeps apart, as `é` and `e\u{0301}`; a hash collection's order is not promised.
+  A `HashSet<K>` is a `Set<K>`, and a `HashMap<K, V>` a `[K: V]`, where `K` is a `bool`,
+  an integer, or a `char`, which Swift compares as Rust's `Eq` does, and Swift copies `V`,
+  as a `Dictionary` requires. Any other hash collection, and a `BTreeSet<T>` or
+  `BTreeMap<K, V>`, whose order no Swift collection keeps, is an array of its items or
+  pairs, since a `Set` or `Dictionary` of `String` would merge keys Rust keeps apart, as
+  `é` and `e\u{0301}`; a hash collection's order is not promised.
 - **Traits** are `Sendable` protocols, which Rust releases once it drops an implementation.
 - **Closures** are `@Sendable` function types, which Rust calls from any thread, one call
   at a time. One lent for a call Rust calls only during the call; one Rust keeps is

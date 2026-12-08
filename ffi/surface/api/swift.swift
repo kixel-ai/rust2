@@ -19,6 +19,26 @@ public struct RangeU64: Hashable, Sendable {
 	public var end: Swift.UInt64
 	@inlinable public init(start: Swift.UInt64, end: Swift.UInt64)
 }
+public struct FixedArray2<Element>: Swift.RandomAccessCollection, Swift.MutableCollection {
+	@inlinable public init(_ items: [Element]) throws
+	@inlinable public var items: [Element] { get }
+	@inlinable public var startIndex: Swift.Int { get }
+	@inlinable public var endIndex: Swift.Int { get }
+	@inlinable public subscript(i: Swift.Int) -> Element { get set }
+}
+extension FixedArray2: Swift.Equatable where Element: Swift.Equatable {}
+extension FixedArray2: Swift.Hashable where Element: Swift.Hashable {}
+extension FixedArray2: Swift.Sendable where Element: Swift.Sendable {}
+public struct FixedArray3<Element>: Swift.RandomAccessCollection, Swift.MutableCollection {
+	@inlinable public init(_ items: [Element]) throws
+	@inlinable public var items: [Element] { get }
+	@inlinable public var startIndex: Swift.Int { get }
+	@inlinable public var endIndex: Swift.Int { get }
+	@inlinable public subscript(i: Swift.Int) -> Element { get set }
+}
+extension FixedArray3: Swift.Equatable where Element: Swift.Equatable {}
+extension FixedArray3: Swift.Hashable where Element: Swift.Hashable {}
+extension FixedArray3: Swift.Sendable where Element: Swift.Sendable {}
 @frozen public struct TupleCounterCounter: ~Copyable, Sendable {
 	public var _0: Counter
 	public var _1: Counter
@@ -41,6 +61,11 @@ public struct RangeU64: Hashable, Sendable {
 	public var _1: Bytes
 	@inlinable public init(_ _0: consuming Counter, _ _1: Bytes)
 }
+@frozen public struct TupleCounterVecU32: ~Copyable, Sendable {
+	public var _0: Counter
+	public var _1: FixedArray2<Swift.UInt32>
+	@inlinable public init(_ _0: consuming Counter, _ _1: FixedArray2<Swift.UInt32>)
+}
 @frozen public struct TupleStringCounter: ~Copyable, Sendable {
 	public var _0: Swift.String
 	public var _1: Counter
@@ -51,26 +76,6 @@ public struct RangeU64: Hashable, Sendable {
 	public var _1: Json
 	@inlinable public init(_ _0: Swift.String, _ _1: consuming Json)
 }
-public struct FixedArray2<Element>: Swift.RandomAccessCollection, Swift.MutableCollection {
-	@inlinable public init(_ items: [Element]) throws
-	@inlinable public var items: [Element] { get }
-	@inlinable public var startIndex: Swift.Int { get }
-	@inlinable public var endIndex: Swift.Int { get }
-	@inlinable public subscript(i: Swift.Int) -> Element { get set }
-}
-extension FixedArray2: Swift.Equatable where Element: Swift.Equatable {}
-extension FixedArray2: Swift.Hashable where Element: Swift.Hashable {}
-extension FixedArray2: Swift.Sendable where Element: Swift.Sendable {}
-public struct FixedArray3<Element>: Swift.RandomAccessCollection, Swift.MutableCollection {
-	@inlinable public init(_ items: [Element]) throws
-	@inlinable public var items: [Element] { get }
-	@inlinable public var startIndex: Swift.Int { get }
-	@inlinable public var endIndex: Swift.Int { get }
-	@inlinable public subscript(i: Swift.Int) -> Element { get set }
-}
-extension FixedArray3: Swift.Equatable where Element: Swift.Equatable {}
-extension FixedArray3: Swift.Hashable where Element: Swift.Hashable {}
-extension FixedArray3: Swift.Sendable where Element: Swift.Sendable {}
 public struct ArrayU8x4: Swift.Hashable, Swift.Sendable, Swift.MutableCollection, Swift.RandomAccessCollection {
 	@inlinable public init?(_ bytes: some Swift.Collection<Swift.UInt8>)
 	@inlinable public var startIndex: Swift.Int { get }
@@ -1228,6 +1233,7 @@ public struct Counter: ~Copyable, @unchecked Sendable {
 	@inlinable public consuming func intoLabel(_ at: Point?) throws -> Label
 	@inlinable public mutating func rename(_ name: Swift.String) throws
 	@inlinable public consuming func split(_ at: Swift.UInt64) throws -> TupleCounterCounter
+	@inlinable public consuming func halves() throws -> TupleCounterVecU32
 	@inlinable public func `is`(_ name: Swift.String) throws -> Swift.Bool
 	@inlinable public static func seededPoint(_ name: Swift.String, _ from: Point) -> Counter
 	@inlinable public static func seededCounter(_ name: Swift.String, _ from: borrowing Counter) throws -> Counter
