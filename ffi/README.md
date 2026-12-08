@@ -1934,9 +1934,14 @@ fails.
   `Option<T>`, a sealed class of `Some` and `None`, as Dart has one null, so
   `Option<Option<int>>` is `Option<int>?`. A `Result` inside a value is the runtime's
   `Result<T, E>`, a sealed class of `Ok` and `Err`, whose `()` side is `void`, of `null`.
-  A tuple is a Dart record, a set, `VecDeque`, `BinaryHeap`, `SmallVec`, or `[T; N]` a list
+  A tuple is a Dart record. A `HashMap` or `HashSet` keyed by a `bool`, an integer, a `char`,
+  or a `String` is a Dart `Map` or `Set`, whose key equality is Rust's, as Dart compares a
+  `String` by its UTF-16 code units: a record or enum holding one compares it by content, as
+  its `==` is Rust's, though Dart's own `==` of a `Map` or `Set` is identity. Any other set,
+  a `BTreeSet` included, and a `VecDeque`, `BinaryHeap`, `SmallVec`, or `[T; N]` is a list
   as a `Vec<T>` is, its items in the order Rust gives, so a `HashSet`'s and a heap's in none
-  Rust promises, and a map a list of `(K, V)` records likewise. A `[T; N]` passed in throws an
+  Rust promises, and any other map, a `BTreeMap` included, a list of `(K, V)` records
+  likewise, since no Dart map keeps a `BTreeMap`'s order or another key's equality. A `[T; N]` passed in throws an
   `ArgumentError` unless it holds exactly `N` items. A `Vec<T>` or `&[T]` is a
   `List<T>`, except one of a fixed-width integer other than `u8` (bytes) or `u128` or of a float, or a `Box<[T]>` of one, which
   is the `dart:typed_data` list of its width, such as a `Uint32List` or `Float64List`:

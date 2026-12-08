@@ -328,6 +328,20 @@ fn block(ty: &Type) -> Option<&'static str> {
 	})
 }
 
+/// The Dart `Map` or `Set` the binding holds a `HashMap` or `HashSet` as, where its key is a
+/// `bool`, an integer, a `char`, or a `String`, as the exporter's `native_key` picks them.
+fn native(ty: &Type) -> Option<&'static str> {
+	let (collection, key) = match ty {
+		Type::List(Collection::HashMap, pair) => match &**pair {
+			Type::Tuple(pair) => ("Map", &pair[0]),
+			_ => return None,
+		},
+		Type::List(Collection::HashSet, key) => ("Set", &**key),
+		_ => return None,
+	};
+	matches!(key, Type::Bool | Type::Int(_) | Type::Char | Type::String).then_some(collection)
+}
+
 /// `ty` past references, boxes, and an `Option`.
 fn plain(ty: &Type) -> &Type {
 	match unref(ty).base() {
@@ -868,9 +882,10 @@ impl Emitter<'_> {
 				let v = self.lent(inner);
 				match unref(&inner.ty).base() {
 					ty @ Type::Object(_) => format!("{v}.{}()", self.t.member(LANGUAGE, ty, "Clone")),
-					ty @ Type::List(..) => match block(ty) {
-						Some("<api.U64>") | None => format!("List.of({v})"),
-						Some(list) => format!("{list}.fromList({v})"),
+					ty @ Type::List(..) => match (native(ty), block(ty)) {
+						(Some(native), _) => format!("{native}.of({v})"),
+						(None, Some("<api.U64>") | None) => format!("List.of({v})"),
+						(None, Some(list)) => format!("{list}.fromList({v})"),
 					},
 					Type::Vec | Type::Slice | Type::Bytes => format!("Uint8List.fromList({v})"),
 					// Every other value is immutable in Dart, so the value is its clone.

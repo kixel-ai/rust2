@@ -3186,7 +3186,12 @@ fn dart(built: &Built, calls: &[Call]) -> String {
 					let mut prefixed = String::new();
 					for (i, c) in echo.char_indices() {
 						let starts = !echo[..i].ends_with(|p: char| p.is_alphanumeric() || p == '_' || p == '.');
-						if starts && c.is_uppercase() && !echo[i..].starts_with("String") {
+						// `dart:core`'s, such as the `Map` a `HashMap` of `String` keys is.
+						let core = ["String", "List", "Map", "Set"].iter().any(|core| {
+							(echo[i..].strip_prefix(core))
+								.is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+						});
+						if starts && c.is_uppercase() && !core {
 							prefixed.push_str("s.");
 						}
 						prefixed.push(c);
