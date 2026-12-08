@@ -50,10 +50,10 @@ fun main() {
 	val scope = CoroutineScope(q.asCoroutineDispatcher())
 
 	val broadcast = BroadcastInfo.new().produce()
-	val track = broadcast.createTrack("video", null)!!
-	expect(track.name() == "video", "a track has its name")
+	val track = broadcast.createTrack(Str("video"), null)!!
+	expect(track.name().toString() == "video", "a track has its name")
 
-	expect(broadcast.createTrack("video", null) == null, "a duplicate track returns None")
+	expect(broadcast.createTrack(Str("video"), null) == null, "a duplicate track returns None")
 
 	val subscriber = runBlocking { track.consume().subscribe(null) }
 
@@ -112,43 +112,43 @@ fun main() {
 	// An origin and the driver that runs it, a pair. Its root, which it lends, is returned
 	// as a new handle to a clone.
 	val (origin, driver) = OriginProducer.new(OriginConfig.default())
-	expect(origin.root().asStr() == "", "an origin's root is empty")
+	expect(origin.root().asStr().toString() == "", "an origin's root is empty")
 
 	// Scoped beneath a root to a set of path prefixes.
 	Prefixes.new().use { prefixes ->
-		expect(prefixes.insert(Prefix.all().rooted("alice")), "a prefix inserts")
-		origin.scope("room", prefixes).use { scoped ->
-			expect(scoped.root().asStr() == "room", "a scope has its root")
-			expect(scoped.absolute("alice").asStr() == "room/alice", "a scope's paths are absolute")
+		expect(prefixes.insert(Prefix.all().rooted(Str("alice"))), "a prefix inserts")
+		origin.scope(Str("room"), prefixes).use { scoped ->
+			expect(scoped.root().asStr().toString() == "room", "a scope has its root")
+			expect(scoped.absolute(Str("alice")).asStr().toString() == "room/alice", "a scope's paths are absolute")
 			val allowed = scoped.allowed()
-			expect(allowed.matches("alice/cam"), "a scope allows its prefixes")
-			expect(!allowed.matches("bob"), "a scope allows nothing else")
+			expect(allowed.matches(Str("alice/cam")), "a scope allows its prefixes")
+			expect(!allowed.matches(Str("bob")), "a scope allows nothing else")
 			scoped.consume().use { consumer ->
-				expect(consumer.absolute("bob").asStr() == "room/bob", "a scope's consumer shares its root")
+				expect(consumer.absolute(Str("bob")).asStr().toString() == "room/bob", "a scope's consumer shares its root")
 			}
 		}
 	}
 
 	// A broadcast the origin routes is stamped with its path, which its info lends. Each
 	// handle to it is closed, since an open one keeps it, and so the origin, alive.
-	origin.route("room/alice", OriginRouteOptions.default()).use { publication ->
+	origin.route(Str("room/alice"), OriginRouteOptions.default()).use { publication ->
 		val path = publication.broadcast().use { it.info().pathGet }
-		expect(path.asStr() == "room/alice", "a broadcast has its path")
+		expect(path.asStr().toString() == "room/alice", "a broadcast has its path")
 
 		// Paths own their segments, so Kotlin builds them, and relative ones, from a string.
 		try {
-			Path.new("/cam/")
+			Path.new(Str("/cam/"))
 			expect(false, "a path with an empty segment is an error")
 		} catch (e: PathErrorException) {
 			expect(e.error == PathError.EMPTY_SEGMENT, "an empty segment is its own error")
 		}
-		val cam = Path.new("cam")
-		expect(cam.asStr() == "cam", "a path builds from its segments")
+		val cam = Path.new(Str("cam"))
+		expect(cam.asStr().toString() == "cam", "a path builds from its segments")
 		val joined = path.join(cam)
-		expect(joined.asStr() == "room/alice/cam", "paths join")
+		expect(joined.asStr().toString() == "room/alice/cam", "paths join")
 		expect(joined.stripPrefix(path) == cam, "a path strips its prefix")
 		expect(path.stripPrefix(joined) == null, "a path strips no longer prefix")
-		expect(joined.resolve(PathRelative.new("../bob")).asStr() == "room/bob", "a relative path resolves")
+		expect(joined.resolve(PathRelative.new(Str("../bob"))).asStr().toString() == "room/bob", "a relative path resolves")
 	}
 
 	// The driver, polled as a language's event loop would: at the time, and with a waiter
@@ -201,46 +201,46 @@ fun main() {
 	val publisher = BroadcastInfo.new().produce()
 	val extra = MuxCatalogConfig.default().withCatalogExtra(HangCatalog_Extra.default())
 	val catalog = MuxCatalogProducerExtra.new(publisher, extra)
-	expect(!catalog.isClaimedBinaryConfig("state"), "an unclaimed name is not claimed")
+	expect(!catalog.isClaimedBinaryConfig(Str("state")), "an unclaimed name is not claimed")
 	var read = 0
 	catalog.mutate({ lent ->
-		if (lent.toJson().startsWith("{")) read++
+		if (lent.toJson().toString().startsWith("{")) read++
 	}, catalog.nextTimestamp())
 	expect(read == 1, "mutate lends the catalog once")
 
 	// A JSON track the catalog lists, published through moq-mux's generic `json_snapshot` at
 	// a JSON document, and a section Kotlin parses from text, set in the lent catalog and
 	// read back as text.
-	val status = catalog.jsonSnapshotConfig(publisher.createTrack("status", TrackInfo.default().withTimescale(Timescale.MILLI))!!, MuxJsonConfig.default(), MuxJsonOptions.default())
-	expect(status.name() == "status", "a JSON snapshot has its track's name")
-	expect(catalog.isClaimedJsonConfig("status"), "the JSON snapshot claims its name")
+	val status = catalog.jsonSnapshotConfig(publisher.createTrack(Str("status"), TrackInfo.default().withTimescale(Timescale.MILLI))!!, MuxJsonConfig.default(), MuxJsonOptions.default())
+	expect(status.name().toString() == "status", "a JSON snapshot has its track's name")
+	expect(catalog.isClaimedJsonConfig(Str("status")), "the JSON snapshot claims its name")
 	// A value Kotlin parses is published as the track's latest, which a subscriber reads
 	// back as JSON text.
-	Json.parse("""{"on": true}""").use { status.update(it, Timestamp.fromMillis(1u)) }
+	Json.parse(Str("""{"on": true}""")).use { status.update(it, Timestamp.fromMillis(1u)) }
 	runBlocking {
 		val frame = status.consume().recvGroup()?.readFrame()
 		expect(frame?.payload?.toByteArray()?.decodeToString() == """{"on":true}""", "a subscriber reads the latest value")
 	}
 	catalog.mutate({ lent ->
 		val sections = lent.extGet
-		sections.set("app", Json.parse("""{"v": [1, true]}"""))
+		sections.set(Str("app"), Json.parse(Str("""{"v": [1, true]}""")))
 		lent.extSet(sections)
 	}, catalog.nextTimestamp())
 	var app: String? = null
 	catalog.mutate({ lent ->
-		expect(lent.toJson().contains("\"status\""), "the catalog lists the JSON track")
-		app = lent.extGet.get("app")?.use { it.toText() }
+		expect(lent.toJson().toString().contains("\"status\""), "the catalog lists the JSON track")
+		app = lent.extGet.get(Str("app"))?.use { it.toText().toString() }
 	}, catalog.nextTimestamp())
 	expect(app == """{"v":[1,true]}""", "the catalog reads its section back as text")
 	// Malformed text fails to parse, and a reserved section is hang's error.
 	try {
-		Json.parse("""{"v":""").close()
+		Json.parse(Str("""{"v":""")).close()
 		expect(false, "malformed JSON fails to parse")
 	} catch (e: StringException) {
-		expect(e.error == "EOF while parsing a value at line 1 column 5", "a parse error is serde_json's")
+		expect(e.error.toString() == "EOF while parsing a value at line 1 column 5", "a parse error is serde_json's")
 	}
 	try {
-		HangCatalog_Extra_.default().use { it.set("json", Json.parse("1")) }
+		HangCatalog_Extra_.default().use { it.set(Str("json"), Json.parse(Str("1"))) }
 		expect(false, "a reserved section is an error")
 	} catch (e: HangErrorException) {
 		expect(e.message == "reserved catalog section: json", "a reserved section is hang's error")
@@ -252,7 +252,7 @@ fun main() {
 
 	// Session config's foreign types. A URL is parsed from text, failing with why.
 	try {
-		Url.parse("relay.example").close()
+		Url.parse(Str("relay.example")).close()
 		expect(false, "a relative URL is an error")
 	} catch (e: StringException) {
 		expect(e.message == "relative URL without a base", "a URL's parse error is Rust's")
@@ -260,11 +260,11 @@ fun main() {
 	// A session's config, its URL and pinned fingerprints set as Rust assigns them.
 	val connect = TokioConnectConfig.default()
 	connect.tlsGet.use { tls ->
-		tls.fingerprintSet(listOf("ab:cd"))
+		tls.fingerprintSet(listOf(Str("ab:cd")))
 		connect.tlsSet(tls)
 	}
-	connect.urlSet(Url.parse("https://relay.example:4443/demo"))
-	connect.tlsGet.use { tls -> expect(tls.fingerprintGet == listOf("ab:cd"), "a TLS config keeps its fingerprints") }
+	connect.urlSet(Url.parse(Str("https://relay.example:4443/demo")))
+	connect.tlsGet.use { tls -> expect(tls.fingerprintGet == listOf(Str("ab:cd")), "a TLS config keeps its fingerprints") }
 	val url = connect.urlGet!!
 	connect.close()
 	expect(url.toString() == "https://relay.example:4443/demo", "a URL prints as Rust's")
@@ -273,7 +273,7 @@ fun main() {
 	// A `Vec<String>`, as a List.
 	expect(ALPNS.isNotEmpty(), "a constant slice crosses as a List")
 	val alpns = versions.alpns()
-	expect(alpns.isNotEmpty() && alpns.all { it.isNotEmpty() }, "each version has an ALPN")
+	expect(alpns.isNotEmpty() && alpns.all { it.size > 0 }, "each version has an ALPN")
 	versions.close()
 	// A socket address, crossing in a listener's bind.
 	val loopback = ByteArray(16).also { it[15] = 1 }
@@ -301,15 +301,15 @@ fun main() {
 	runBlocking {
 		withTimeout(30.seconds) {
 			val served = tokioOriginSpawn()
-			val live = served.route("live", OriginRouteOptions.default())
-			val liveTrack = live.broadcast().createTrack("video", null)!!
+			val live = served.route(Str("live"), OriginRouteOptions.default())
+			val liveTrack = live.broadcast().createTrack(Str("video"), null)!!
 			liveTrack.writeFrame(FrameFrame.new(Timestamp.unscaled(0u), Bytes("hello".encodeToByteArray())))
 
 			val serverConfig = TokioServerConfig.default()
 			val listen = serverConfig.listenGet
 			listen.bindSet(TokioListenBind.Addr(SocketAddrV6(Ipv6Addr(ByteArray(16)), 0u)))
 			val tls = listen.tlsGet
-			tls.generateSet(listOf("localhost"))
+			tls.generateSet(listOf(Str("localhost")))
 			listen.tlsSet(tls)
 			serverConfig.listenSet(listen)
 			val server = serverConfig.init()
@@ -318,7 +318,7 @@ fun main() {
 			val serving = launch { server.servePublish(served.consume()) }
 
 			val connect = TokioConnectConfig.default()
-			connect.urlSet(Url.parse("moqt://localhost:${local.port}"))
+			connect.urlSet(Url.parse(Str("moqt://localhost:${local.port}")))
 			val insecure = connect.tlsGet
 			insecure.insecureSet(true)
 			connect.tlsSet(insecure)
@@ -331,7 +331,7 @@ fun main() {
 			expect(connection != null, "a client with a URL dials it")
 			val established = connection!!.pollEstablished()
 
-			val subscriber = remote.request("live", null).track("video").subscribe(null)
+			val subscriber = remote.request(Str("live"), null).track(Str("video")).subscribe(null)
 			val frame = subscriber.recvGroup()?.readFrame()
 			expect(frame?.payload?.toByteArray()?.decodeToString() == "hello", "a session reads the frame the server serves")
 
