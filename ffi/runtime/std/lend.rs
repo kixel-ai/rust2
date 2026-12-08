@@ -1,10 +1,16 @@
 //! Lender nodes: the borrow state of every value a borrow may name, in memory that never
 //! returns to the allocator. A borrow names its lender's node and the node's state when it
-//! lent, an epoch beside a bit for a mutable loan, and each use holds the node's lock and
-//! then compares the state. A node's address stays a node's for the life of the process,
-//! so a borrow outliving its lender reads only a node, whose epoch moved on as the lender
-//! went: [`Node::free`] bumps it before the node is reused, and a reused node's state
-//! never repeats one an earlier lender lent at.
+//! lent, an epoch beside a bit for a mutable loan, and each use checks the state, holds the
+//! node's lock, and checks the state again. A node's address stays a node's for the life of
+//! the process, so a borrow outliving its lender reads only a node, whose epoch moved on as
+//! the lender went: [`Node::free`] bumps it before the node is reused, and a reused node's
+//! state never repeats one an earlier lender lent at, so the use fails before it locks.
+//!
+//! A use racing the free may still hold the node once another value took it. Within one
+//! mode of lock, a `Sync` value's count or a value held on one thread, it only refuses the
+//! next value meanwhile, as `ffi/tests/lend.rs` models; across modes it would corrupt the
+//! next value's lock. So a node goes free only where no use races it: a handle's at its
+//! last free, which no use of it may race.
 //!
 //! The runtime compiles this beside `lib.rs`, and `ffi/tests/lend.rs` under loom, each with
 //! its own `atomic`, `Arc`, `Thread`, `StaticMutex`, and `thread_local!`.
@@ -14,12 +20,12 @@ use std::ffi::c_char;
 
 use super::atomic::Ordering::{Acquire, Relaxed, Release};
 use super::atomic::{AtomicPtr, AtomicU64};
-use super::borrow::{Borrow, TAKEN, Table};
-use super::{Arc, StaticMutex, Status, Thread, relax};
+use super::borrow::{Borrow, TAKEN};
+use super::{Arc, StaticMutex, Thread};
 
 /// The bit of a node's state set while it is lent mutably, which a shared use of it ends, as
 /// using a lender ends its `&mut` loan under Rust's non-lexical lifetimes.
-pub const LENT_MUT: u64 = 1;
+const LENT_MUT: u64 = 1;
 /// One epoch, in a node's state, where the epoch sits above [`LENT_MUT`]: 63 bits, which no
 /// process bumps through.
 const EPOCH: u64 = 2;
@@ -153,21 +159,14 @@ impl Node {
 	}
 
 	/// Give the node back once its value is gone: its epoch moves on, so every borrow naming
-	/// it fails, and it waits out any use still checking it, which ends as it finds the epoch
-	/// moved, before it is free. Its owner, if any, goes back to the caller.
+	/// it fails, and its owner, if any, goes back to the caller.
 	///
 	/// # Safety
-	/// No value holds the node from here on, its lock is free or [`TAKEN`], and nothing still
-	/// lends from it but what checks its state, as a use does, through `table`.
-	pub unsafe fn free(&'static self, table: &Table<'_>) -> Option<Arc<Thread>> {
+	/// The caller took the lock, [`TAKEN`], as the value's last holder, and no value holds the
+	/// node from here on.
+	pub unsafe fn free(&'static self) -> Option<Arc<Thread>> {
+		debug_assert_eq!(self.borrow.state.load(Relaxed), TAKEN);
 		self.bump();
-		let mut spins = 0;
-		loop {
-			match self.borrow.take(table, TAKEN) {
-				Ok(()) | Err(Status::Moved) => break,
-				Err(_) => relax(&mut spins),
-			}
-		}
 		// SAFETY: the lock is taken, so no use reads it, and no value holds the node.
 		let live = std::mem::take(unsafe { &mut *self.live.get() });
 		let kept = KEPT.try_with(|kept| {

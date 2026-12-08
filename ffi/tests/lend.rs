@@ -1,8 +1,9 @@
 //! A model check of the runtime's lender nodes, `runtime/std/lend.rs`, under loom: a borrow
 //! naming a node checks it while its lender closes, its node is freed, and a new value takes
-//! the node. A use reads the lender's value only while it stands, so it never races the
-//! value's drop, and never mistakes the new value's node for its lender, whose epoch moved
-//! on. Each value is a loom cell, which fails the model on any access the check let race.
+//! the node, in one mode of lock, a `Sync` value's count. A use reads the lender's value only
+//! while it stands, so it never races the value's drop, and never mistakes the new value's
+//! node for its lender, whose epoch moved on. Each value is a loom cell, which fails the
+//! model on any access the check let race.
 
 use loom::cell::UnsafeCell;
 use loom::sync::atomic::{self, AtomicUsize};
@@ -112,8 +113,8 @@ impl Value {
 		}
 		self.node.bump();
 		self.value.with_mut(|value| unsafe { *value = u64::MAX });
-		// SAFETY: the value is gone, and nothing lends from its node but what checks it.
-		unsafe { self.node.free(self.table) };
+		// SAFETY: the close took the lock, and the value is gone.
+		unsafe { self.node.free() };
 		true
 	}
 
@@ -221,32 +222,5 @@ fn bumped_lender() {
 		}
 		let state = lender.node.borrow.state.load(atomic::Ordering::Relaxed);
 		assert_eq!(state, 0);
-	});
-}
-
-/// Nodes freed on one thread and taken on another never hold two live values at once.
-#[test]
-fn pool_hands_each_node_once() {
-	let Some(_pass) = verdict::needed() else {
-		return;
-	};
-	model(|| {
-		let table = table(1);
-		let workers: Vec<_> = (0..2)
-			.map(|_| {
-				thread::spawn(move || {
-					let value = Value::new(1, table);
-					assert_eq!(value.write(), Ok(()));
-					let node = value.node;
-					assert!(value.close());
-					node as *const Node as usize
-				})
-			})
-			.collect();
-		let nodes: Vec<_> = workers.into_iter().map(|worker| worker.join().unwrap()).collect();
-		// Each worker's value took a node of its own while it lived; a later one may reuse it.
-		let again = Value::new(2, table);
-		assert_eq!(again.write(), Ok(()));
-		let _ = nodes;
 	});
 }

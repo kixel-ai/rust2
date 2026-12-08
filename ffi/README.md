@@ -668,8 +668,10 @@ one set of thread ids, one pool of lender nodes, and one future executor. A hand
 state lives in a [node](runtime/std/lend.rs) of that pool, whose memory never returns to the
 allocator: a borrow lent from the handle names the node and its epoch, which moves on as the
 value changes through `&mut`, moves out, or drops, and again before the node holds another
-value, so the borrow fails with `STD_STATUS_OUTLIVED` rather than reading what is gone. Its version is `0.<ABI>.<patch>`, so Cargo's
-compatible line, the 0.x minor version, is its ABI, `rust2_std::ABI`: a change to what
+value, so the borrow fails with `STD_STATUS_OUTLIVED` rather than reading what is gone. A
+node goes free only as its handle's last free, which no use may race. Its version is
+`0.<ABI>.<patch>`, so Cargo's compatible line, the 0.x minor version, is its ABI,
+`rust2_std::ABI`: a change to what
 [`abi.txt`](runtime/std/abi.txt) holds (the layout of a `#[repr(C)]` type,
 [`Vtable`](runtime/std/lib.rs) among them, an enum's discriminants, or a constant a binding
 may read, an added one too, since a library's runtime and the std packages it shares a process

@@ -2305,18 +2305,32 @@ impl<T> Object<T> {
 
 impl<T> Drop for Object<T> {
 	fn drop(&mut self) {
+		let node = self.node;
+		if !self.lent.is_null() && self.lender.is_none() {
+			// A handle lent for a call keeps the lock its lend left, which `Lent` found as lent:
+			// the lend is over, and no use holds it.
+			node.borrow.set(0);
+		}
+		// Whether the value is its own and still here: not lent, closed, or moved out. No use
+		// holds it as its last handle goes, as none races a free.
+		let here = match node.borrow.take(&TABLE, TAKEN) {
+			Ok(()) => self.lent.is_null(),
+			Err(Status::Moved) => false,
+			Err(_) => fail(std::any::type_name::<T>(), "a handle was freed while a use held it"),
+		};
+		// SAFETY: the lock is taken, and this handle was the node's last holder.
+		let mut owner = unsafe { node.free() };
 		// Given back only once the value dropped, wherever it drops.
 		let loan = self.loan.get_mut().take();
-		let node = self.node;
-		if self.lent.is_null() && node.borrow.state.load(Ordering::Relaxed) != TAKEN {
+		if here {
 			let value = self.value.get_mut();
-			match node.made().owner.as_ref().filter(|owner| !owner.is_here()) {
+			match owner.take_if(|owner| !owner.is_here()) {
 				// A value that is not `Send` drops on its own thread.
 				Some(owner) => {
 					// SAFETY: as below; the value moves out to drop there, and nothing reads it here again.
 					let value = unsafe { value.assume_init_read() };
 					// SAFETY: the value is the owner's.
-					unsafe { Dropped::new((value, loan), owner.clone(), Unsent::<()>::named::<T>()) }.send();
+					unsafe { Dropped::new((value, loan), owner, Unsent::<()>::named::<T>()) }.send();
 				}
 				None => {
 					// SAFETY: the last reference is gone, and the value is its own and never taken.
@@ -2327,14 +2341,6 @@ impl<T> Drop for Object<T> {
 		} else {
 			drop(loan);
 		}
-		if !self.lent.is_null() && self.lender.is_none() {
-			// A handle lent for a call keeps the lock its lend left, which `Lent` found as lent:
-			// the lend is over, and no use holds it.
-			node.borrow.set(0);
-		}
-		// SAFETY: this handle held the node, and no use holds it: every handle lent from the
-		// value keeps this one, and a lend's ended.
-		let owner = unsafe { node.free(&TABLE) };
 		// A handle whose value dropped already, as one closed or lent, may hold the last
 		// record of its home but the home's own: letting go wakes the home to see so.
 		if let Some(owner) = owner {
