@@ -1621,7 +1621,7 @@ take this one through a `go.work`.
   where Rust would read it, and `==` does not compile, since bytes alike need not be
   equal, so `Equal`, if it has one, is Rust's. A `&mut self` method has a pointer
   receiver, which it assigns what Rust wrote back.
-- **Bytes** a call takes are a `[]byte`, and text a `string`, each read in place: Go's
+- **Bytes** a call takes are a `[]byte`, and text a `std.Str`, each read in place: Go's
   memory, pinned where C reads it through other memory. Bytes Rust passes a callback are
   copied into a `[]byte`. Bytes anywhere else, such as those Rust returns or a record
   holds, are a `std.Bytes`, made from Go's with `std.NewBytes`. One of 512 B or more from Rust
@@ -1636,7 +1636,7 @@ take this one through a `go.work`.
   thread to reuse, and a goroutine moves between threads, so reading lent bytes at full
   speed can hold up to 64 MiB of RSS per thread the reads ran on. A global allocator that
   returns freed memory, such as [mimalloc](https://crates.io/crates/mimalloc), declared in
-  the exported crate, holds it near what is lent. `Copy()` copies it out. Text Rust returns is copied once into a `string`, and Rust's
+  the exported crate, holds it near what is lent. `Copy()` copies it out. Text Rust returns is copied once into a `std.Str`, and Rust's
   freed at the call. A path is a `string`
   of the OS's bytes, which need not be UTF-8. `Option<T>` is `*T`, or for an object its
   pointer, nil for `None`. A tuple is `rt.Tuple2[A, B]` and so on, but a tuple of one is its
@@ -1656,13 +1656,18 @@ take this one through a `go.work`.
   whose zero value is IPv4's `0.0.0.0`, port 0. Each converts to and from `net/netip`'s,
   `Netip()` and `std.<Type>Of`, which fail on the wrong family, a zone an `Ipv6Addr` or
   `IpAddr` has no room for, or a flow label `netip` has none for; a scope is a zone of its
-  number, and a zone converts by its number or its interface's name. Every one compares
-  with `==`. A `string` that is not UTF-8, a `rune` that is not a Unicode scalar value,
-  a path that is not WTF-8 on Windows, or a zero for a `NonZero`, fails the call taking it,
-  anywhere in its arguments, before it is made, with an error matching `std.ErrInvalid`, so
-  every such call returns an `error`, on every target for a path too, `Equal` of a value
-  holding text too, and `String()` and `GoString()` the error's text; what a closure or
-  trait Go implements returns Rust has no caller to return one to, so it aborts.
+  number, and a zone converts by its number or its interface's name. Text is a `std.Str`,
+  made by `std.StrOf(string)`, which fails unless it is UTF-8, and read by `String()`; a
+  `char` a `std.Scalar`, made by `std.ScalarOf(rune)`, which fails unless it is a Unicode
+  scalar value, and read by `Rune()`; and a `NonZero<T>` a `std.NonZero[T]`, made by
+  `std.NonZeroOf(v)`, which fails on zero, and read by `Get()`. Each is a struct of an
+  unexported field, so no Go value holds what Rust's type does not and a call taking one
+  checks nothing: the zero `Str` is empty, the zero `Scalar` U+0000, and the zero `NonZero`,
+  which holds its integer's complement, T's every bit set. Every one compares with `==`. A
+  path that is not WTF-8 on Windows fails the call taking it, anywhere in its arguments,
+  before it is made, with an error matching `std.ErrInvalid`, so every call taking a path
+  returns an `error`, on every target, `Equal` of a value holding one too, and `String()`
+  and `GoString()` the error's text.
 - **Lists**: a `Vec<T>`, `&[T]`, or `Box<[T]>` is a `[]T`; one of a
   fixed-width integer other than `u8` (bytes) or `u128`, or of a float, is lent in place, pinned for the call, as bytes are, and
   one Rust returns is copied out whole.
@@ -1677,9 +1682,9 @@ take this one through a `go.work`.
   during the call, and one Rust keeps, as moq's `clock::drive` does, until Rust drops it,
   which releases it to the GC. An object it lends by reference is closed once the func
   returns. A `Result` returns an `error`
-  last, whose `Error()` crosses as Rust's `String`. What it returns crosses as Rust's: a
-  `string` copied, and an opaque value as its bytes, so the func keeps its own; a zero one
-  panics.
+  last, whose `Error()` crosses as Rust's `String`, aborting where it is not UTF-8, as
+  Rust has no caller to return that to. What it returns crosses as Rust's: a `std.Str`
+  copied, and an opaque value as its bytes, so the func keeps its own; a zero one panics.
 - **Readers**, `Read + Seek` behind `&mut`, are an `io.ReadSeeker`, such as an `*os.File`,
   which Rust reads and seeks only during the call, one call at a time, and never closes.
   A read of bytes and an error hands Rust the bytes, then the error on the next read, as

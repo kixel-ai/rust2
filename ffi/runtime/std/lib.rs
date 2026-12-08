@@ -463,11 +463,27 @@ unsafe extern "C" fn owner_share(owner: *mut c_void) -> *mut c_void {
 	Owner::new(unsafe { &*owner.cast::<Owner>() }.bytes.clone())
 }
 
+/// Where an empty buffer or array Rust hands a caller points: a real address, never the
+/// dangling one an empty slice has, which a garbage collector scanning the caller's stack, as
+/// Go's does, rejects as no pointer at all. Aligned for any element.
+#[repr(align(16))]
+struct Empty([u8; 16]);
+
+static EMPTY: Empty = Empty([0; 16]);
+
+/// The address of `items` that Rust hands a caller: [`EMPTY`]'s where there are none.
+fn address<T>(items: &[T]) -> *const T {
+	match items.is_empty() {
+		true => (&raw const EMPTY).cast(),
+		false => items.as_ptr(),
+	}
+}
+
 unsafe extern "C" fn owner_view(owner: *mut c_void) -> Buf {
 	// SAFETY: the vtable's contract: an owner of this library, not yet freed.
 	let bytes = &unsafe { &*owner.cast::<Owner>() }.bytes;
 	Buf {
-		ptr: bytes.as_ptr(),
+		ptr: address(bytes),
 		len: bytes.len(),
 		owner,
 	}
@@ -707,7 +723,7 @@ impl Buf {
 	/// A view of bytes Rust keeps, for a callback to read during its call.
 	pub fn view(bytes: &[u8]) -> Self {
 		Self {
-			ptr: bytes.as_ptr(),
+			ptr: address(bytes),
 			len: bytes.len(),
 			owner: std::ptr::null_mut(),
 		}
@@ -715,7 +731,7 @@ impl Buf {
 
 	/// Bytes handed to the caller, which frees them.
 	pub fn owned(bytes: bytes::Bytes) -> Self {
-		let ptr = bytes.as_ptr();
+		let ptr = address(&bytes);
 		let len = bytes.len();
 		let owner = Owner::new(bytes);
 		Self { ptr, len, owner }
@@ -749,7 +765,7 @@ impl Buf {
 		// SAFETY: the caller's contract.
 		match unsafe { Owner::of(owner, "of_owner") } {
 			Ok(own) => Self {
-				ptr: own.bytes.as_ptr(),
+				ptr: address(&own.bytes),
 				len: own.bytes.len(),
 				owner,
 			},
@@ -1141,7 +1157,7 @@ impl<T: Copy> List<T> {
 	pub fn owned(items: Vec<T>) -> Self {
 		let items = Box::new(items);
 		Self {
-			ptr: items.as_ptr(),
+			ptr: address(&items),
 			len: items.len(),
 			owner: Box::into_raw(items).cast(),
 		}
@@ -1158,7 +1174,7 @@ impl<T: Copy> List<T> {
 		}
 		// SAFETY: the caller's contract.
 		let items = unsafe { Box::from_raw(self.owner.cast::<Vec<T>>()) };
-		if !std::ptr::eq(self.ptr, items.as_ptr()) || self.len > items.len() {
+		if !std::ptr::eq(self.ptr, address(&items)) || self.len > items.len() {
 			fail(what, "an array is not as Rust returned it");
 		}
 		items[..self.len].iter().copied().for_each(each);

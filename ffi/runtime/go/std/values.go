@@ -3,6 +3,7 @@ package std
 import (
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"math/big"
@@ -10,6 +11,7 @@ import (
 	"net/netip"
 	"strconv"
 	"time"
+	"unicode/utf8"
 )
 
 // StartSeeker is an io.ReadSeeker that also seeks to any offset from its start, as Rust's
@@ -21,9 +23,9 @@ type StartSeeker interface {
 }
 
 // ErrInvalid is what a checked conversion returns, wrapped with what failed, for a value one
-// type holds and the other does not: text that is not UTF-8 or a rune that is not a Unicode
-// scalar value, which a call taking one returns before it is made, or a value outside the
-// type converted to.
+// type holds and the other does not: text that is not UTF-8, a rune that is not a Unicode
+// scalar value, a zero for a NonZero, a path that is not WTF-8, which a call taking one on
+// Windows returns before it is made, or a value outside the type converted to.
 var ErrInvalid = errors.New("invalid")
 
 type invalidError_ string
@@ -105,6 +107,93 @@ func (v U128) Big() *big.Int {
 	binary.BigEndian.PutUint64(b[:8], v.Hi)
 	binary.BigEndian.PutUint64(b[8:], v.Lo)
 	return new(big.Int).SetBytes(b[:])
+}
+
+// Str is Rust's text: a string that is UTF-8, which only StrOf makes of a Go string, so a
+// call taking one checks nothing. The zero Str is empty, == compares two, and their bytes
+// order them as Rust's does.
+type Str struct {
+	s string
+}
+
+// StrOf is s as Rust's text, failing unless it is UTF-8.
+func StrOf(s string) (Str, error) {
+	if !utf8.ValidString(s) {
+		return Str{}, Invalid_("a string is not UTF-8")
+	}
+	return Str{s}, nil
+}
+
+// String is the text, which a Go string holds whole.
+func (s Str) String() string {
+	return s.s
+}
+
+// Str_ is s, which Rust made, so it is UTF-8. For the generated packages.
+func Str_(s string) Str {
+	return Str{s}
+}
+
+// Scalar is Rust's char: a Unicode scalar value, which only ScalarOf makes of a rune. The
+// zero Scalar is U+0000.
+type Scalar struct {
+	r rune
+}
+
+// ScalarOf is r as Rust's char, failing unless it is a Unicode scalar value.
+func ScalarOf(r rune) (Scalar, error) {
+	if !utf8.ValidRune(r) {
+		return Scalar{}, Invalid_("a rune is not a Unicode scalar value")
+	}
+	return Scalar{r}, nil
+}
+
+// Rune is the scalar's rune.
+func (c Scalar) Rune() rune {
+	return c.r
+}
+
+func (c Scalar) String() string {
+	return string(c.r)
+}
+
+// Scalar_ is r, which Rust made, so it is a Unicode scalar value. For the generated packages.
+func Scalar_(r rune) Scalar {
+	return Scalar{r}
+}
+
+// Integer is each Go integer a Rust NonZero holds.
+type Integer interface {
+	~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uint | ~int8 | ~int16 | ~int32 | ~int64 | ~int
+}
+
+// NonZero is Rust's NonZero: an integer that is never zero, which only NonZeroOf makes. It
+// holds the integer's complement, so the zero NonZero, as a declared one is, holds T's every
+// bit set, its maximum unsigned and -1 signed, and no NonZero holds zero. == compares two.
+type NonZero[T Integer] struct {
+	not T
+}
+
+// NonZeroOf is v as a NonZero, failing if it is zero.
+func NonZeroOf[T Integer](v T) (NonZero[T], error) {
+	if v == 0 {
+		return NonZero[T]{}, Invalid_("a NonZero is zero")
+	}
+	return NonZero[T]{^v}, nil
+}
+
+// Get is the integer, never zero.
+func (n NonZero[T]) Get() T {
+	return ^n.not
+}
+
+func (n NonZero[T]) String() string {
+	return fmt.Sprint(n.Get())
+}
+
+// NonZero_ is v, which Rust made, so it is not zero. For the generated packages.
+func NonZero_[T Integer](v T) NonZero[T] {
+	return NonZero[T]{^v}
 }
 
 // Ipv4Addr is Rust's Ipv4Addr: its octets, in network order.
