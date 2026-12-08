@@ -40,6 +40,8 @@ use std::task::Poll;
 #[cfg(target_os = "android")]
 mod android;
 mod borrow;
+mod lend;
+use lend::{Lend, Live, Node};
 #[cfg(feature = "dart")]
 pub mod dart;
 #[cfg(feature = "node")]
@@ -1327,6 +1329,10 @@ fn relax(spins: &mut u32) {
 	*spins += 1;
 }
 
+/// How many lender nodes a thread takes from the shared pool at once, which it makes as many
+/// of when the pool is empty.
+const NODES: usize = 32;
+
 /// A [`Ticket`]'s column before a borrow of it asked for one.
 const NO_COLUMN: usize = usize::MAX;
 
@@ -1346,23 +1352,19 @@ fn column() -> usize {
 }
 
 /// A value behind a handle: shared through an `Arc`, and borrowed as Rust borrows it, with
-/// the borrow checked at run time by `borrow`, which says how. A value that is not `Sync`
-/// is shared on one thread at a time: its state is that thread's id, and `depth` counts its
-/// borrows, which only that thread touches.
+/// the borrow checked at run time by its [`Node`], which says how. A value that is not
+/// `Sync` is shared on one thread at a time: its lock is that thread's id, and the node's
+/// `depth` counts its borrows, which only that thread touches.
 pub struct Object<T> {
-	borrow: Borrow,
-	depth: UnsafeCell<usize>,
+	/// The value's borrow state, which outlives the handle, so a borrow lent from the value
+	/// fails once it is gone rather than reading it.
+	node: &'static Node,
 	/// The value a lent handle points at, where Rust lent it, or null if it owns `value`.
 	lent: *mut T,
 	value: UnsafeCell<MaybeUninit<T>>,
-	/// Bumped each time the value is changed through an exclusive borrow or moved out, or
-	/// the handle is freed, so no handle lent from the value outlives any of them.
-	epoch: AtomicUsize,
-	/// For a handle a call returned lent from another's value, that handle.
-	lender: Option<Lender>,
-	/// For a value that is not `Send`, the thread it stays on, which alone borrows, moves,
-	/// or drops it.
-	owner: Option<Arc<Thread>>,
+	/// For a handle a call returned lent from another's value, that handle, which keeps the
+	/// value this one points into until this one is freed.
+	lender: Option<Arc<dyn Send + Sync>>,
 	/// For a value a call returned borrowing another handle's value exclusively, that borrow,
 	/// given back only once the value dropped, wherever it drops. Touched only by what
 	/// holds the value as [`TAKEN`], or by the last reference's drop.
@@ -1370,11 +1372,6 @@ pub struct Object<T> {
 	/// Whether `loan` started out holding a borrow, so moving the value out fails but into a
 	/// call that ends the value with the borrow: never changes.
 	held: bool,
-	/// The C function whose call, future, or returned value holds the value exclusively, or
-	/// borrows it shared for a future, as [`Self::met`] reports: the last to take it that still
-	/// holds it, or null if none is known. A call borrowing it shared names none, as its
-	/// borrow writes nothing threads share.
-	holder: AtomicPtr<c_char>,
 }
 
 /// An exclusive borrow of another handle's value, which a value Rust returned borrowing it
@@ -1464,28 +1461,25 @@ impl<T> DerefMut for Unsent<T> {
 	}
 }
 
-/// The handle a returned borrow was lent from, and its epoch then: the borrow lives while
-/// the epoch stands, and each use holds the handle. A value that is not `Sync` is held on
+/// The handle a returned borrow was lent from, and its state then: the borrow lives while
+/// the state stands, and each use holds the handle. A value that is not `Sync` is held on
 /// the using thread for a use of a handle that is not `Sync` either, and otherwise pinned,
 /// as the `Sync` handle's use may move to or be shared with any thread.
 pub struct Lender {
-	handle: Arc<dyn Lends>,
-	epoch: usize,
+	/// The lender's handle, which keeps its value as long as the borrow's handle lives.
+	keep: Arc<dyn Send + Sync>,
+	lend: Lend,
 	local: bool,
 }
 
-/// A handle another is lent from.
-trait Lends: Send + Sync {
-	/// Borrow the value for a use of a handle lent from it, if still at `epoch`, as
-	/// the `level`th handle a borrow on the thread in `column` holds, pinning a value that
-	/// is not `Sync` if `pin`.
-	fn hold(&self, epoch: usize, local: bool, pin: bool, column: &mut usize, level: u32) -> Result<u64, Status>;
-	/// End what [`Self::hold`] took.
-	fn unhold(&self, local: bool, pin: bool, column: usize, level: u32, listed: u64);
-}
-
-impl<T: Send> Lends for Object<T> {
-	fn hold(&self, epoch: usize, local: bool, pin: bool, column: &mut usize, level: u32) -> Result<u64, Status> {
+impl Node {
+	/// Borrow the value for a use of a handle lent from it, if it still stands at `state`, as
+	/// the `level`th handle a borrow on the thread in `column` holds, pinning a value that is
+	/// not `Sync` if `pin`.
+	fn hold(&self, state: u64, local: bool, pin: bool, column: &mut usize, level: u32) -> Result<u64, Status> {
+		if self.state() != state {
+			return Err(Status::Outlived);
+		}
 		let listed = match (local, pin) {
 			(true, true) => self.acquire_pin(column, level),
 			(true, false) => self.acquire_local(column, level),
@@ -1497,13 +1491,14 @@ impl<T: Send> Lends for Object<T> {
 			Status::Moved => Status::Outlived,
 			status => status,
 		})?;
-		if self.epoch.load(Ordering::Acquire) != epoch {
+		if self.state() != state {
 			self.unhold(local, pin, *column, level, listed);
 			return Err(Status::Outlived);
 		}
 		Ok(listed)
 	}
 
+	/// End what [`Self::hold`] took.
 	fn unhold(&self, local: bool, pin: bool, column: usize, level: u32, listed: u64) {
 		match (local, pin) {
 			(true, true) => self.release_pin(column, level, listed),
@@ -1664,146 +1659,7 @@ unsafe impl<T: Send> Send for Object<T> {}
 // SAFETY: as above.
 unsafe impl<T: Send> Sync for Object<T> {}
 
-impl<T> Object<T> {
-	/// A new handle owning `value`, which may outlive any borrow, so `value` holds none.
-	pub fn new(value: T) -> *const c_void
-	where
-		T: 'static,
-	{
-		Self::owning(value, None)
-	}
-
-	fn owning(value: T, owner: Option<Arc<Thread>>) -> *const c_void
-	where
-		T: 'static,
-	{
-		Arc::into_raw(Arc::new(Self {
-			borrow: Borrow::new(0),
-			depth: UnsafeCell::new(0),
-			lent: std::ptr::null_mut(),
-			value: UnsafeCell::new(MaybeUninit::new(value)),
-			epoch: AtomicUsize::new(0),
-			lender: None,
-			owner,
-			loan: UnsafeCell::new(None),
-			held: false,
-			holder: AtomicPtr::new(std::ptr::null_mut()),
-		}))
-		.cast()
-	}
-
-	/// A new handle owning `value`, which holds `loan`, the exclusive borrow of another
-	/// handle's value it was returned borrowing: given back once `value` drops, and never
-	/// carried out with the value but by a call that ends it, as [`Self::reserve_ending`]
-	/// lets one.
-	pub fn holding(value: T, loan: Option<Loan>) -> *const c_void
-	where
-		T: 'static,
-	{
-		Self::holding_by(value, loan, None)
-	}
-
-	fn holding_by(value: T, loan: Option<Loan>, owner: Option<Arc<Thread>>) -> *const c_void
-	where
-		T: 'static,
-	{
-		Arc::into_raw(Arc::new(Self {
-			borrow: Borrow::new(0),
-			depth: UnsafeCell::new(0),
-			lent: std::ptr::null_mut(),
-			value: UnsafeCell::new(MaybeUninit::new(value)),
-			epoch: AtomicUsize::new(0),
-			lender: None,
-			owner,
-			held: loan.is_some(),
-			loan: UnsafeCell::new(loan),
-			holder: AtomicPtr::new(std::ptr::null_mut()),
-		}))
-		.cast()
-	}
-
-	/// A handle to `value`, which a call returned lent from `lender`'s value: shared, as a
-	/// returned `&T` is, and borrowed as its own type is, until that value is borrowed
-	/// exclusively, moved out, or freed, after which a use fails. It is never borrowed
-	/// exclusively nor moved out itself.
-	pub fn lent(value: &T, lender: Lender) -> *const c_void {
-		Self::lent_by(value, lender, None)
-	}
-
-	fn lent_by(value: &T, lender: Lender, owner: Option<Arc<Thread>>) -> *const c_void {
-		Arc::into_raw(Arc::new(Self {
-			borrow: Borrow::new(0),
-			depth: UnsafeCell::new(0),
-			lent: std::ptr::from_ref(value).cast_mut(),
-			value: UnsafeCell::new(MaybeUninit::uninit()),
-			epoch: AtomicUsize::new(0),
-			lender: Some(lender),
-			owner,
-			loan: UnsafeCell::new(None),
-			held: false,
-			holder: AtomicPtr::new(std::ptr::null_mut()),
-		}))
-		.cast()
-	}
-
-	/// The handle a call borrowing it shared returns a borrow lent from, as a [`Lender`].
-	///
-	/// # Safety
-	/// `handle` is a live handle of this type.
-	pub unsafe fn lender(handle: *const c_void, what: &str) -> Lender
-	where
-		T: Send + Sync + 'static,
-	{
-		// SAFETY: the caller's contract.
-		unsafe { Self::lender_of(handle, false, what) }
-	}
-
-	/// [`Self::lender`] of a value that is not `Sync`, held on one thread at a time.
-	///
-	/// # Safety
-	/// As [`Self::lender`].
-	pub unsafe fn lender_local(handle: *const c_void, what: &str) -> Lender
-	where
-		T: Send + 'static,
-	{
-		// SAFETY: the caller's contract.
-		unsafe { Self::lender_of(handle, true, what) }
-	}
-
-	/// # Safety
-	/// As [`Self::lender`].
-	unsafe fn lender_of(handle: *const c_void, local: bool, what: &str) -> Lender
-	where
-		T: Send + 'static,
-	{
-		// SAFETY: the caller's contract.
-		let object = unsafe { Self::arc(handle, what) };
-		let epoch = object.epoch.load(Ordering::Acquire);
-		Lender {
-			handle: object,
-			epoch,
-			local,
-		}
-	}
-
-	/// The value: its own, or the one it was lent.
-	fn value(&self) -> *mut T {
-		match self.lent.is_null() {
-			true => self.value.get().cast(),
-			false => self.lent,
-		}
-	}
-
-	/// # Safety
-	/// `handle` is null or a live handle of this type.
-	unsafe fn get<'a>(handle: *const c_void, what: &str) -> &'a Self {
-		if handle.is_null() {
-			fail(what, "a handle is null");
-		}
-		// SAFETY: the caller's contract.
-		unsafe { &*handle.cast::<Self>() }
-	}
-
+impl Node {
 	/// Borrow the value shared, as the `level`th handle of a borrow on the thread in
 	/// `column`, or [`NO_COLUMN`] until a borrow needs it: the bits of the handles that went
 	/// to the table, from `level` on.
@@ -1863,11 +1719,18 @@ impl<T> Object<T> {
 		self.borrow.unpin();
 	}
 
+	/// What its maker set, which the value holding it keeps live.
+	fn made(&self) -> &Live {
+		// SAFETY: every caller is a use of the value this belongs to, or of one lent from it,
+		// which keeps its lender's handle.
+		unsafe { self.live() }
+	}
+
 	/// [`Self::acquire`], as a [`Ticket`]: inlined, for a handle no other lent, as far as
 	/// taking the count when no borrow contends for it.
 	#[inline(always)]
 	fn shared(&self) -> Result<Ticket, Status> {
-		if self.lender.is_none() && self.borrow.count() {
+		if self.made().lender.is_none() && self.borrow.count() {
 			return Ok(Ticket::new(NO_COLUMN, 0));
 		}
 		self.shared_slow()
@@ -1883,7 +1746,7 @@ impl<T> Object<T> {
 	/// End a shared borrow [`Self::shared`] took.
 	#[inline(always)]
 	fn unshared(&self, ticket: Ticket) {
-		if self.lender.is_some() {
+		if self.made().lender.is_some() {
 			self.release_lender(ticket.column(), 1, ticket.listed(), true);
 		}
 		self.borrow.unshare(&TABLE, ticket.column(), ticket.listed() & 1 != 0);
@@ -1908,22 +1771,22 @@ impl<T> Object<T> {
 
 	/// For a handle lent from another, hold that one for a use of this one.
 	fn hold_lender(&self, column: &mut usize, level: u32, pin: bool) -> Result<u64, Status> {
-		match &self.lender {
-			Some(lender) => lender.handle.hold(lender.epoch, lender.local, pin, column, level),
+		match self.made().lender {
+			Some((lend, local)) => lend.node.hold(lend.state, local, pin, column, level),
 			None => Ok(0),
 		}
 	}
 
 	fn release_lender(&self, column: usize, level: u32, listed: u64, pin: bool) {
-		if let Some(lender) = &self.lender {
-			lender.handle.unhold(lender.local, pin, column, level, listed);
+		if let Some((lend, local)) = self.made().lender {
+			lend.node.unhold(local, pin, column, level, listed);
 		}
 	}
 
 	/// The id this thread borrows the value by: the one it acts as, unless the value is not
 	/// `Send`, which only its own thread uses.
 	fn me(&self) -> usize {
-		match self.owner {
+		match self.made().owner {
 			None => thread(),
 			Some(_) => os_thread(),
 		}
@@ -1932,26 +1795,10 @@ impl<T> Object<T> {
 	/// Whether this thread may use the value: any may, unless it is not `Send`.
 	#[inline(always)]
 	fn own(&self) -> Result<(), Status> {
-		match &self.owner {
+		match &self.made().owner {
 			None => Ok(()),
 			Some(owner) => owner.own(),
 		}
-	}
-
-	/// Take the value from no borrow to `to`, as an exclusive borrow or a move does. A value
-	/// holding an exclusive lend moves out only as `ending` lets it, as the call it moves
-	/// into then ends it with the lend.
-	fn acquire_from_zero(&self, to: usize) -> Result<(), Status> {
-		self.acquire_ending(to, false)
-	}
-
-	fn acquire_ending(&self, to: usize, ending: bool) -> Result<(), Status> {
-		self.own()?;
-		let moved = matches!(to, TAKEN | RESERVED);
-		if self.lender.is_some() || (moved && (!self.lent.is_null() || (self.held && !ending))) {
-			return Err(Status::Lent);
-		}
-		self.borrow.take(&TABLE, to).map_err(|status| self.met(status))
 	}
 
 	/// `status`, which a check of this value failed with, reported with the holder of the
@@ -1963,6 +1810,157 @@ impl<T> Object<T> {
 		}
 		status
 	}
+}
+
+impl<T> Object<T> {
+	/// A new handle owning `value`, which may outlive any borrow, so `value` holds none.
+	pub fn new(value: T) -> *const c_void
+	where
+		T: 'static,
+	{
+		Self::owning(value, None)
+	}
+
+	fn owning(value: T, owner: Option<Arc<Thread>>) -> *const c_void
+	where
+		T: 'static,
+	{
+		Self::holding_by(value, None, owner)
+	}
+
+	/// A new handle owning `value`, which holds `loan`, the exclusive borrow of another
+	/// handle's value it was returned borrowing: given back once `value` drops, and never
+	/// carried out with the value but by a call that ends it, as [`Self::reserve_ending`]
+	/// lets one.
+	pub fn holding(value: T, loan: Option<Loan>) -> *const c_void
+	where
+		T: 'static,
+	{
+		Self::holding_by(value, loan, None)
+	}
+
+	fn holding_by(value: T, loan: Option<Loan>, owner: Option<Arc<Thread>>) -> *const c_void
+	where
+		T: 'static,
+	{
+		Arc::into_raw(Arc::new(Self {
+			node: Node::make(0, 0, Live { owner, lender: None }),
+			lent: std::ptr::null_mut(),
+			value: UnsafeCell::new(MaybeUninit::new(value)),
+			lender: None,
+			held: loan.is_some(),
+			loan: UnsafeCell::new(loan),
+		}))
+		.cast()
+	}
+
+	/// A handle to `value`, which a call returned lent from `lender`'s value: shared, as a
+	/// returned `&T` is, and borrowed as its own type is, until that value is borrowed
+	/// exclusively, moved out, or freed, after which a use fails. It is never borrowed
+	/// exclusively nor moved out itself.
+	pub fn lent(value: &T, lender: Lender) -> *const c_void {
+		Self::lent_by(value, lender, None)
+	}
+
+	fn lent_by(value: &T, lender: Lender, owner: Option<Arc<Thread>>) -> *const c_void {
+		Arc::into_raw(Arc::new(Self {
+			node: Node::make(
+				0,
+				0,
+				Live {
+					owner,
+					lender: Some((lender.lend, lender.local)),
+				},
+			),
+			lent: std::ptr::from_ref(value).cast_mut(),
+			value: UnsafeCell::new(MaybeUninit::uninit()),
+			lender: Some(lender.keep),
+			loan: UnsafeCell::new(None),
+			held: false,
+		}))
+		.cast()
+	}
+
+	/// The handle a call borrowing it shared returns a borrow lent from, as a [`Lender`].
+	///
+	/// # Safety
+	/// `handle` is a live handle of this type.
+	pub unsafe fn lender(handle: *const c_void, what: &str) -> Lender
+	where
+		T: Send + Sync + 'static,
+	{
+		// SAFETY: the caller's contract.
+		unsafe { Self::lender_of(handle, false, what) }
+	}
+
+	/// [`Self::lender`] of a value that is not `Sync`, held on one thread at a time.
+	///
+	/// # Safety
+	/// As [`Self::lender`].
+	pub unsafe fn lender_local(handle: *const c_void, what: &str) -> Lender
+	where
+		T: Send + 'static,
+	{
+		// SAFETY: the caller's contract.
+		unsafe { Self::lender_of(handle, true, what) }
+	}
+
+	/// # Safety
+	/// As [`Self::lender`].
+	unsafe fn lender_of(handle: *const c_void, local: bool, what: &str) -> Lender
+	where
+		T: Send + 'static,
+	{
+		// SAFETY: the caller's contract.
+		let object = unsafe { Self::arc(handle, what) };
+		let lend = Lend {
+			node: object.node,
+			state: object.node.state(),
+		};
+		Lender {
+			keep: object,
+			lend,
+			local,
+		}
+	}
+
+	/// The value: its own, or the one it was lent.
+	fn value(&self) -> *mut T {
+		match self.lent.is_null() {
+			true => self.value.get().cast(),
+			false => self.lent,
+		}
+	}
+
+	/// # Safety
+	/// `handle` is null or a live handle of this type.
+	unsafe fn get<'a>(handle: *const c_void, what: &str) -> &'a Self {
+		if handle.is_null() {
+			fail(what, "a handle is null");
+		}
+		// SAFETY: the caller's contract.
+		unsafe { &*handle.cast::<Self>() }
+	}
+
+	/// Take the value from no borrow to `to`, as an exclusive borrow or a move does. A value
+	/// holding an exclusive lend moves out only as `ending` lets it, as the call it moves
+	/// into then ends it with the lend.
+	fn acquire_from_zero(&self, to: usize) -> Result<(), Status> {
+		self.acquire_ending(to, false)
+	}
+
+	fn acquire_ending(&self, to: usize, ending: bool) -> Result<(), Status> {
+		self.node.own()?;
+		let moved = matches!(to, TAKEN | RESERVED);
+		if self.lender.is_some() || (moved && (!self.lent.is_null() || (self.held && !ending))) {
+			return Err(Status::Lent);
+		}
+		self.node
+			.borrow
+			.take(&TABLE, to)
+			.map_err(|status| self.node.met(status))
+	}
+
 	/// Borrow the value shared for a call.
 	///
 	/// # Safety
@@ -1974,7 +1972,7 @@ impl<T> Object<T> {
 	{
 		// SAFETY: the caller's contract.
 		let object = unsafe { Self::get(handle, what) };
-		let ticket = object.shared()?;
+		let ticket = object.node.shared()?;
 		Ok(Shared { object, ticket })
 	}
 
@@ -2000,7 +1998,7 @@ impl<T> Object<T> {
 	pub unsafe fn borrow_local<'a>(handle: *const c_void, what: &str) -> Result<Local<'a, T>, Status> {
 		// SAFETY: the caller's contract.
 		let object = unsafe { Self::get(handle, what) };
-		let ticket = object.local()?;
+		let ticket = object.node.local()?;
 		Ok(Local { object, ticket })
 	}
 
@@ -2025,7 +2023,7 @@ impl<T> Object<T> {
 	{
 		// SAFETY: the caller's contract.
 		let object = unsafe { Self::get(handle, what) };
-		let ticket = object.shared()?;
+		let ticket = object.node.shared()?;
 		// SAFETY: as above.
 		Ok(SharedArc {
 			object: unsafe { Self::arc(handle, what) },
@@ -2089,16 +2087,12 @@ impl<T> Object<T> {
 		f: impl FnOnce(*const c_void) -> R,
 	) -> R {
 		let object = Arc::new(Self {
-			borrow: Borrow::new(state),
-			depth: UnsafeCell::new(depth),
+			node: Node::make(state, depth, Live { owner, lender: None }),
 			lent: ptr,
 			value: UnsafeCell::new(MaybeUninit::uninit()),
-			epoch: AtomicUsize::new(0),
 			lender: None,
-			owner,
 			loan: UnsafeCell::new(None),
 			held: false,
-			holder: AtomicPtr::new(std::ptr::null_mut()),
 		});
 		// A second count, which a free by C would take, so the handle outlives it.
 		let spare = Arc::clone(&object);
@@ -2119,7 +2113,7 @@ impl<T> Object<T> {
 	pub unsafe fn borrowed(handle: *const c_void, what: &str) -> bool {
 		// SAFETY: the caller's contract.
 		let object = unsafe { Self::get(handle, what) };
-		object.borrow.borrowed(&TABLE)
+		object.node.borrow.borrowed(&TABLE)
 	}
 
 	/// Move the value out, leaving the handle to be freed.
@@ -2144,7 +2138,7 @@ impl<T> Object<T> {
 		object.acquire_from_zero(RESERVED)?;
 		// SAFETY: the state outlives `takes`, by the caller's contract; a pointer to it,
 		// so the value's type need not.
-		takes.push(unsafe { &*::std::ptr::addr_of!(object.borrow) });
+		takes.push(&object.node.borrow);
 		Ok(())
 	}
 
@@ -2158,8 +2152,7 @@ impl<T> Object<T> {
 		// SAFETY: the caller's contract.
 		let object = unsafe { Self::get(handle, what) };
 		object.acquire_ending(RESERVED, true)?;
-		// SAFETY: as in `reserve`.
-		takes.push(unsafe { &*::std::ptr::addr_of!(object.borrow) });
+		takes.push(&object.node.borrow);
 		Ok(())
 	}
 
@@ -2198,7 +2191,7 @@ impl<T> Object<T> {
 	{
 		// SAFETY: the caller's contract.
 		let object = unsafe { Self::get(handle, what) };
-		let ticket = object.shared()?;
+		let ticket = object.node.shared()?;
 		takes.held.push((handle, ticket, Self::unhold));
 		Ok(())
 	}
@@ -2210,7 +2203,7 @@ impl<T> Object<T> {
 	pub unsafe fn hold_local<'a>(handle: *const c_void, takes: &mut Takes<'a>, what: &str) -> Result<(), Status> {
 		// SAFETY: the caller's contract.
 		let object = unsafe { Self::get(handle, what) };
-		let ticket = object.local()?;
+		let ticket = object.node.local()?;
 		takes.held.push((handle, ticket, Self::unhold_local));
 		Ok(())
 	}
@@ -2219,14 +2212,16 @@ impl<T> Object<T> {
 	/// [`Self::hold`] borrowed `handle`'s value, and this ends that borrow.
 	unsafe fn unhold(handle: *const c_void, ticket: Ticket) {
 		// SAFETY: the caller's contract.
-		unsafe { &*handle.cast::<Self>() }.unshared(ticket);
+		unsafe { &*handle.cast::<Self>() }.node.unshared(ticket);
 	}
 
 	/// # Safety
 	/// [`Self::hold_local`] borrowed `handle`'s value, and this ends that borrow.
 	unsafe fn unhold_local(handle: *const c_void, ticket: Ticket) {
 		// SAFETY: the caller's contract.
-		unsafe { &*handle.cast::<Self>() }.release_local(ticket.column(), 0, ticket.listed());
+		unsafe { &*handle.cast::<Self>() }
+			.node
+			.release_local(ticket.column(), 0, ticket.listed());
 	}
 
 	/// A copy of the value [`Self::hold`] or [`Self::hold_local`] borrowed.
@@ -2249,7 +2244,7 @@ impl<T> Object<T> {
 	pub unsafe fn taken(handle: *const c_void) -> T {
 		// SAFETY: the caller's contract.
 		let object = unsafe { &*handle.cast::<Self>() };
-		object.epoch.fetch_add(1, Ordering::Release);
+		object.node.bump();
 		// SAFETY: TAKEN excludes every other access, and the value is never read again.
 		unsafe { (*object.value.get()).assume_init_read() }
 	}
@@ -2276,19 +2271,20 @@ impl<T> Object<T> {
 	pub unsafe fn close(handle: *const c_void, what: &str, commit: Option<impl FnOnce()>) -> Result<(), Status> {
 		// SAFETY: the caller's contract.
 		let object = unsafe { Self::get(handle, what) };
-		let away = object.owner.as_ref().filter(|owner| !owner.is_here());
+		let owner = &object.node.made().owner;
+		let away = owner.as_ref().filter(|owner| !owner.is_here());
 		// Off its own thread, a value that is not `Send` has nothing to drain here.
 		let claimed = commit.is_some();
 		let (first, after) = (away.is_none() && !claimed, away.is_none() && claimed);
 		if first {
-			object.own()?;
+			object.node.own()?;
 		}
 		// A drop other threads left this one may have ended the borrow that refuses it. Each
 		// refusal of a claimed close sets it, so the binding's `close_drain` right after reads
 		// this attempt's, never an earlier one's.
 		let refused = |status| {
 			if claimed {
-				SKIPPED.set(match after && object.owner.is_some() {
+				SKIPPED.set(match after && owner.is_some() {
 					true => handle,
 					false => std::ptr::null(),
 				});
@@ -2298,7 +2294,7 @@ impl<T> Object<T> {
 		if !object.lent.is_null() && object.lender.is_none() {
 			return refused(Status::Lent);
 		}
-		match object.borrow.take(&TABLE, TAKEN) {
+		match object.node.borrow.take(&TABLE, TAKEN) {
 			Ok(()) => {}
 			Err(Status::Moved) => {
 				if let Some(commit) = commit {
@@ -2306,9 +2302,9 @@ impl<T> Object<T> {
 				}
 				return Ok(());
 			}
-			Err(status) => return refused(object.met(status)),
+			Err(status) => return refused(object.node.met(status)),
 		}
-		object.epoch.fetch_add(1, Ordering::Release);
+		object.node.bump();
 		if let Some(commit) = commit {
 			commit();
 		}
@@ -2333,7 +2329,7 @@ impl<T> Object<T> {
 		if after {
 			// The drops the check skipped, after the value's own, so none that unwinds skips
 			// it.
-			let _ = object.own();
+			let _ = object.node.own();
 		}
 		Ok(())
 	}
@@ -2363,7 +2359,7 @@ impl<T> Object<T> {
 			// SAFETY: the caller's contract.
 			let object = unsafe { Arc::from_raw(handle.cast::<Self>()) };
 			// A future may still hold the value, but no handle lent from it outlives C's.
-			object.epoch.fetch_add(1, Ordering::Release);
+			object.node.bump();
 			drop(object);
 		}
 	}
@@ -2371,10 +2367,24 @@ impl<T> Object<T> {
 
 impl<T> Drop for Object<T> {
 	fn drop(&mut self) {
-		let mut owner = self.owner.take();
+		let node = self.node;
+		if !self.lent.is_null() && self.lender.is_none() {
+			// A handle lent for a call keeps the lock its lend left, which `Lent` found as lent:
+			// the lend is over, and no use holds it.
+			node.borrow.set(0);
+		}
+		// Whether the value is its own and still here: not lent, closed, or moved out. No use
+		// holds it as its last handle goes, as none races a free.
+		let here = match node.borrow.take(&TABLE, TAKEN) {
+			Ok(()) => self.lent.is_null(),
+			Err(Status::Moved) => false,
+			Err(_) => fail(std::any::type_name::<T>(), "a handle was freed while a use held it"),
+		};
+		// SAFETY: the lock is taken, and this handle was the node's last holder.
+		let mut owner = unsafe { node.free() };
 		// Given back only once the value dropped, wherever it drops.
 		let loan = self.loan.get_mut().take();
-		if self.lent.is_null() && *self.borrow.state.get_mut() != TAKEN {
+		if here {
 			let value = self.value.get_mut();
 			match owner.take_if(|owner| !owner.is_here()) {
 				// A value that is not `Send` drops on its own thread.
@@ -2471,9 +2481,9 @@ impl<T> Object<T> {
 		if handle.is_null() {
 			return None;
 		}
-		// SAFETY: the caller's contract; `owner` never changes.
+		// SAFETY: the caller's contract; `owner` never changes while the handle lives.
 		let object = unsafe { &*handle.cast::<Self>() };
-		object.owner.as_deref()
+		object.node.made().owner.as_deref()
 	}
 }
 
@@ -2579,7 +2589,7 @@ struct Lent<'a, T> {
 impl<T> Drop for Lent<'_, T> {
 	fn drop(&mut self) {
 		match Arc::strong_count(&self.object) {
-			2 if self.object.borrow.is(&TABLE, self.state) => {}
+			2 if self.object.node.borrow.is(&TABLE, self.state) => {}
 			1 => fail(self.what, "a lent handle was freed"),
 			_ => fail(self.what, "a lent handle is still borrowed"),
 		}
@@ -2609,7 +2619,7 @@ impl<T> Deref for Shared<'_, T> {
 
 impl<T> Drop for Shared<'_, T> {
 	fn drop(&mut self) {
-		self.object.unshared(self.ticket);
+		self.object.node.unshared(self.ticket);
 	}
 }
 
@@ -2646,7 +2656,7 @@ impl<T> Deref for Local<'_, T> {
 
 impl<T> Drop for Local<'_, T> {
 	fn drop(&mut self) {
-		self.object.release_local(self.ticket.column(), 0, self.ticket.listed());
+		(self.object.node).release_local(self.ticket.column(), 0, self.ticket.listed());
 	}
 }
 
@@ -2675,7 +2685,10 @@ impl<O: Deref<Target = Object<T>>, T> ExclusiveGuard<O, T> {
 	/// This borrow, held by a call, a future, or a returned value the C function `holder`
 	/// made, which a check it refuses meanwhile reports through `<prefix>_status_holder`.
 	pub fn held_by(self, holder: &'static CStr) -> Self {
-		self.object.holder.store(holder.as_ptr().cast_mut(), Ordering::Relaxed);
+		self.object
+			.node
+			.holder
+			.store(holder.as_ptr().cast_mut(), Ordering::Relaxed);
 		self
 	}
 }
@@ -2698,12 +2711,13 @@ impl<O: Deref<Target = Object<T>>, T> DerefMut for ExclusiveGuard<O, T> {
 
 impl<O: Deref<Target = Object<T>>, T> Drop for ExclusiveGuard<O, T> {
 	fn drop(&mut self) {
+		let node = self.object.node;
 		if self.changed {
-			self.object.epoch.fetch_add(1, Ordering::Release);
+			node.bump();
 		}
 		// Before the borrow ends, so it never names the next holder's borrow.
-		self.object.holder.store(std::ptr::null_mut(), Ordering::Relaxed);
-		self.object.borrow.set(0);
+		node.holder.store(std::ptr::null_mut(), Ordering::Relaxed);
+		node.borrow.set(0);
 	}
 }
 
@@ -2720,7 +2734,7 @@ impl<T> SharedArc<T> {
 	/// future names itself: never one that ended.
 	pub fn held_by(mut self, holder: &'static CStr) -> Self {
 		self.holder = Some(holder);
-		self.object.holder.store(holder.as_ptr().cast_mut(), Ordering::Relaxed);
+		(self.object.node.holder).store(holder.as_ptr().cast_mut(), Ordering::Relaxed);
 		self
 	}
 }
@@ -2737,14 +2751,14 @@ impl<T> Drop for SharedArc<T> {
 	fn drop(&mut self) {
 		if let Some(holder) = self.holder {
 			// Only if still named, as another future may hold it on.
-			let _ = (self.object.holder).compare_exchange(
+			let _ = (self.object.node.holder).compare_exchange(
 				holder.as_ptr().cast_mut(),
 				std::ptr::null_mut(),
 				Ordering::Relaxed,
 				Ordering::Relaxed,
 			);
 		}
-		self.object.unshared(self.ticket);
+		self.object.node.unshared(self.ticket);
 	}
 }
 
