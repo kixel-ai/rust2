@@ -193,9 +193,15 @@ func (n NonZero[T]) String() string {
 	return fmt.Sprint(n.Get())
 }
 
-// Format formats the integer, as any verb fmt has for one, rather than the complement held.
+// Format formats the integer rather than the complement held: as text for %s and %q, and
+// as any verb fmt has for an integer otherwise.
 func (n NonZero[T]) Format(f fmt.State, verb rune) {
-	fmt.Fprintf(f, fmt.FormatString(f, verb), n.Get())
+	switch verb {
+	case 's', 'q':
+		fmt.Fprintf(f, fmt.FormatString(f, verb), n.String())
+	default:
+		fmt.Fprintf(f, fmt.FormatString(f, verb), n.Get())
+	}
 }
 
 // NonZero_ is v unchecked, as the generated packages lift a NonZero Rust made; use none of
