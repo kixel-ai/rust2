@@ -488,7 +488,8 @@ in the [generation benchmark](../bench/generation/README.md).
   `value` Rust's write replaces, before any error raises. A record's or enum's `&mut self`
   receiver is one pointer, in and out at once: Rust reads the caller's copy, then frees the
   owned buffers and lists it held and writes what the call left in their place, so C keeps
-  a buffer past the call only as a second owner, through its vtable's `share`, or a view.
+  a buffer past the call only by holding a second owner, through its vtable's `share`, or
+  by putting an ownerless view of it in the receiver and keeping the owner itself.
 - **Lent handles** borrow from the handle a call lent them from: each use holds that one
   shared and fails with `STD_STATUS_OUTLIVED` once it was since borrowed exclusively,
   moved out, or freed, which Rust's borrow checker would refuse. A `Sync` lent handle
