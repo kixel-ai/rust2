@@ -66,19 +66,24 @@ pub(crate) const TAGS: usize = 7;
 /// tagged as [`DERIVED`] and [`LOCAL`] say; either begins with its state.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Lend {
-	pub(crate) at: usize,
+	pub(crate) at: *const (),
 	pub(crate) state: u64,
 }
 
 impl Lend {
 	/// What a `'static` borrow names: no node, which nothing ends.
-	pub(crate) const STATIC: Self = Self { at: DERIVED, state: 0 };
+	pub(crate) const STATIC: Self = Self {
+		at: std::ptr::without_provenance(DERIVED),
+		state: 0,
+	};
 
 	/// A borrow of the value whose node is `node`, now: held on one thread if `local`.
 	#[inline(always)]
 	pub fn owned(node: &'static Node, local: bool) -> Self {
 		Self {
-			at: std::ptr::from_ref(node) as usize | if local { LOCAL } else { 0 },
+			at: std::ptr::from_ref(node)
+				.cast::<()>()
+				.map_addr(|at| at | if local { LOCAL } else { 0 }),
 			state: node.state(),
 		}
 	}
@@ -88,16 +93,21 @@ impl Lend {
 	#[inline(always)]
 	pub fn node(self) -> Option<(&'static Node, bool)> {
 		// SAFETY: an untagged address is a node's, whose memory stays a node's.
-		(self.at & DERIVED == 0).then(|| (unsafe { &*((self.at & !TAGS) as *const Node) }, self.at & LOCAL != 0))
+		(self.at.addr() & DERIVED == 0).then(|| {
+			(
+				unsafe { &*self.at.map_addr(|at| at & !TAGS).cast::<Node>() },
+				self.at.addr() & LOCAL != 0,
+			)
+		})
 	}
 
 	/// Whether the lender is still as it was when it lent.
 	#[inline(always)]
 	pub fn stands(self) -> bool {
-		let at = self.at & !TAGS;
+		let at = self.at.map_addr(|at| at & !TAGS);
 		// SAFETY: every node, a value's or a derived one, begins with its state, in memory
 		// that stays a node's.
-		at == 0 || lent(unsafe { &*(at as *const AtomicU64) }.load(Acquire)) == self.state
+		at.is_null() || lent(unsafe { &*at.cast::<AtomicU64>() }.load(Acquire)) == self.state
 	}
 }
 

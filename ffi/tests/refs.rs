@@ -198,9 +198,10 @@ fn non_clone_lends() {
 	assert_eq!(with(k, true, |k: &NonClone| k.0), Ok(2));
 	let name = src.lend_str(|s| s.other.name.as_str()).unwrap();
 	assert_eq!(name.len, 5);
-	// SAFETY: the `Ref` is a `str`'s, `len` long.
-	let text = with(name, true, |b: &u8| {
-		unsafe { std::str::from_utf8(std::slice::from_raw_parts(b, name.len)) }
+	// SAFETY: the `Ref` is a `str`'s, `len` long, read through its pointer, whose provenance
+	// spans the whole `str`, as a `&u8` of its first byte's does not.
+	let text = with(name, true, |_: &u8| {
+		unsafe { std::str::from_utf8(std::slice::from_raw_parts(name.ptr.cast::<u8>(), name.len)) }
 			.unwrap()
 			.to_string()
 	});
@@ -663,7 +664,7 @@ fn shared_joins_walk_once() {
 		)
 	};
 	let lend_of = |r: Ref| rt::Lend {
-		at: r.node as usize,
+		at: r.node.cast(),
 		state: r.epoch_and_kind,
 	};
 	let mut r = src.lend(|s| &s.entries[0]).unwrap();
@@ -785,13 +786,23 @@ fn not_sync_reborrows_hold_one_thread() {
 /// may take the exited one's thread-local memory, is refused as any other is.
 #[test]
 fn not_sync_referent_outlives_its_thread() {
-	let cell = std::ptr::from_ref(Box::leak(Box::new(Cell::new(3u32)))) as usize;
-	let src = source().0 as usize;
+	/// A pointer the lending thread takes.
+	#[derive(Clone, Copy)]
+	struct Sent(*const c_void);
+	// SAFETY: the handle and the cell outlive every thread, and the runtime checks each use.
+	unsafe impl Send for Sent {}
+	impl Sent {
+		fn get(self) -> *const c_void {
+			self.0
+		}
+	}
+	let cell = Sent(std::ptr::from_ref(Box::leak(Box::new(Cell::new(3u32)))).cast());
+	let src = Sent(source().0);
 	for send in [true, false] {
 		let lent = std::thread::spawn(move || {
 			// SAFETY: as in `Handle::with`.
-			let s = unsafe { Src::borrow(src as *const c_void, WHAT) }.unwrap();
-			Ref::new_local(cell as *const c_void, 0, &[s.lends()], send)
+			let s = unsafe { Src::borrow(src.get(), WHAT) }.unwrap();
+			Ref::new_local(cell.get(), 0, &[s.lends()], send)
 		})
 		.join()
 		.unwrap();

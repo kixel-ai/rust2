@@ -34,7 +34,7 @@ use std::marker::PhantomData;
 use std::mem::MaybeUninit;
 
 use super::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
-use super::atomic::{AtomicU64, AtomicUsize, fence};
+use super::atomic::{AtomicPtr, AtomicU64, AtomicUsize, fence};
 use super::lend::{self, DERIVED, EPOCH, EXCL, HELD, LENT_MUT, Lend, Node, ONE, TAGS, USER, USERS, lent};
 use super::{NO_COLUMN, StaticMutex, Status, os_thread, thread, unnamed};
 
@@ -109,31 +109,32 @@ pub struct Derived {
 }
 
 struct Parent {
-	at: AtomicUsize,
+	at: AtomicPtr<()>,
 	state: AtomicU64,
 }
 
 impl Parent {
 	fn none() -> Self {
 		Self {
-			at: AtomicUsize::new(0),
+			at: AtomicPtr::new(std::ptr::null_mut()),
 			state: AtomicU64::new(0),
 		}
 	}
 
 	fn get(&self) -> Option<Lend> {
-		match self.at.load(Relaxed) {
-			0 => None,
-			at => Some(Lend {
-				at,
-				state: self.state.load(Relaxed),
-			}),
-		}
+		let at = self.at.load(Relaxed);
+		(!at.is_null()).then(|| Lend {
+			at,
+			state: self.state.load(Relaxed),
+		})
 	}
 
 	fn set(&self, lend: Option<Lend>) {
-		let lend = lend.unwrap_or(Lend { at: 0, state: 0 });
-		self.at.store(lend.at, Relaxed);
+		let lend = lend.unwrap_or(Lend {
+			at: std::ptr::null(),
+			state: 0,
+		});
+		self.at.store(lend.at.cast_mut(), Relaxed);
 		self.state.store(lend.state, Relaxed);
 	}
 }
@@ -265,7 +266,7 @@ impl Derived {
 	/// A borrow of this node as it is now, its address tagged `tag` and [`DERIVED`].
 	fn lend(&'static self, tag: usize) -> Lend {
 		Lend {
-			at: std::ptr::from_ref(self) as usize | DERIVED | tag,
+			at: std::ptr::from_ref(self).cast::<()>().map_addr(|at| at | DERIVED | tag),
 			state: lent(self.state.load(Acquire)),
 		}
 	}
@@ -279,7 +280,7 @@ impl Derived {
 		}
 		let (made, on) = self.read(|| self.state.load(Relaxed) == state)?;
 		(made == parents && on == thread).then(|| Lend {
-			at: std::ptr::from_ref(self) as usize | DERIVED,
+			at: std::ptr::from_ref(self).cast::<()>().map_addr(|at| at | DERIVED),
 			state: lent(state),
 		})
 	}
@@ -496,13 +497,13 @@ fn lender(lend: Lend) -> Lender {
 	if let Some((node, local)) = lend.node() {
 		return Lender::Value(node, local);
 	}
-	let at = lend.at & !TAGS;
-	if at == 0 {
+	let at = lend.at.map_addr(|at| at & !TAGS);
+	if at.is_null() {
 		return Lender::Static;
 	}
 	// SAFETY: a tagged address is a derived node's, whose memory stays one.
-	let node = unsafe { &*(at as *const Derived) };
-	match lend.at & MUT != 0 {
+	let node = unsafe { &*at.cast::<Derived>() };
+	match lend.at.addr() & MUT != 0 {
 		true => Lender::Mut(node),
 		false => Lender::Through(node),
 	}
@@ -648,7 +649,7 @@ impl Ref {
 		Self {
 			ptr,
 			len,
-			node: lend.at as *const c_void,
+			node: lend.at.cast(),
 			epoch_and_kind: lend.state,
 		}
 	}
@@ -674,23 +675,28 @@ impl Ref {
 		Self {
 			ptr,
 			len,
-			node: (std::ptr::from_ref(node) as usize | OWN) as *const c_void,
+			node: std::ptr::from_ref(node).cast::<c_void>().map_addr(|at| at | OWN),
 			epoch_and_kind: node.generation.load(Relaxed),
 		}
 	}
 
 	/// The derived node and generation of a `RefMut`, if this is one.
 	fn own(self) -> Option<(&'static Derived, u64)> {
-		let at = self.node as usize;
+		let at = self.node;
 		// SAFETY: a `RefMut`'s node is a derived one, whose memory stays a node's.
-		(at & OWN != 0).then(|| (unsafe { &*((at & !TAGS) as *const Derived) }, self.epoch_and_kind))
+		(at.addr() & OWN != 0).then(|| {
+			(
+				unsafe { &*at.map_addr(|at| at & !TAGS).cast::<Derived>() },
+				self.epoch_and_kind,
+			)
+		})
 	}
 
 	/// The lender this names, unless it is a `RefMut` or an owned handle's.
 	fn lend(self) -> Option<Lend> {
-		let at = self.node as usize;
-		(at != 0 && at & OWN == 0).then_some(Lend {
-			at,
+		let at = self.node;
+		(!at.is_null() && at.addr() & OWN == 0).then_some(Lend {
+			at: at.cast(),
 			state: self.epoch_and_kind,
 		})
 	}
@@ -832,7 +838,7 @@ fn derive(parents: [Option<Lend>; 2], thread: usize) -> Lend {
 		static MADE: [Cell<Option<(&'static Derived, u64)>>; SLOTS] = const { [const { Cell::new(None) }; SLOTS] }
 	);
 	let key = (parents.iter().flatten()).fold(thread as u64, |key, lend| {
-		(key ^ lend.at as u64).rotate_left(23) ^ lend.state
+		(key ^ lend.at.addr() as u64).rotate_left(23) ^ lend.state
 	});
 	// Two ways a set, the last used first, so two borrows polled in turn never evict each
 	// other, as an evicted node stays live until its lenders move on.

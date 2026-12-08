@@ -1543,9 +1543,9 @@ impl Ticket {
 	}
 }
 
-/// This thread's id for [`Object::borrow_local`]: the address of a thread local, which no
-/// other live thread shares and which is neither 0 nor a sentinel, and even, as a pin's
-/// count is odd. A home running a call, or a worker a binding's runtime hands a call to,
+/// This thread's id for [`Object::borrow_local`]: the address of a 2-aligned slot no other
+/// thread, live or exited, ever takes ([`os_thread`]), so it is neither 0 nor a sentinel,
+/// and even, as a pin's count is odd. A home running a call, or a worker a binding's runtime hands a call to,
 /// takes the id of the thread it acts for, which meanwhile takes a stand-in id but in a job
 /// the worker waits on, so no two running threads share an id: Dart's and Node's here, and a
 /// C binding's through [`act`].
@@ -1565,14 +1565,27 @@ pub fn thread() -> usize {
 
 /// This OS thread's own [`thread`] id, whatever it acts as: a value that is not `Send` is
 /// used on its thread alone, so its borrows there share one id, as Rust's do. The id is the
-/// address of a 2-aligned allocation the thread makes once and never frees, so no later
+/// address of a 2-aligned slot the thread takes once from chunks never freed, so no later
 /// thread takes it, as one would a thread-local's, and a borrow that outlives its thread, as
 /// a derived node's tag does, passes no check on another.
 fn os_thread() -> usize {
+	/// Id slots per chunk.
+	const CHUNK: usize = 64;
+	/// Every chunk of id slots, the last with how many it has handed out: kept in a static,
+	/// as the node pools keep theirs, so leak checkers reach them.
+	static IDS: StaticMutex<(Vec<&'static [u16]>, usize)> = StaticMutex::new((Vec::new(), CHUNK));
 	thread_local!(static ID: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
 	ID.with(|id| match id.get() {
 		0 => {
-			let mine = std::ptr::from_mut(Box::leak(Box::new(0u16))) as usize;
+			let mut ids = IDS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+			let (chunks, used) = &mut *ids;
+			if *used == CHUNK {
+				chunks.push(Box::leak(vec![0u16; CHUNK].into_boxed_slice()));
+				*used = 0;
+			}
+			let chunk = chunks.last().expect("a chunk was just made");
+			let mine = std::ptr::from_ref(&chunk[*used]) as usize;
+			*used += 1;
 			id.set(mine);
 			mine
 		}
@@ -1662,8 +1675,8 @@ pub unsafe fn spawn(run: unsafe extern "C" fn(*mut c_void), data: *mut c_void) -
 }
 
 /// A [`thread`] id no thread holds, for one whose id another thread acts as meanwhile, as a
-/// worker it lent a call to or a home its call waits on: the address of this, on its stack, which no live thread local shares and
-/// which is even. A borrow taken under it ends within the call that made it, so before it.
+/// worker it lent a call to or a home its call waits on: the address of this, on its stack,
+/// which no thread's own id slot shares and which is even. A borrow taken under it ends within the call that made it, so before it.
 #[derive(Default)]
 pub(crate) struct Stand(u16);
 
