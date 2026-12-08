@@ -28,10 +28,18 @@ pub struct Options<'a> {
 	pub index: &'a Index,
 	/// The release commit (default: `HEAD`).
 	pub commit: Option<&'a str>,
-	/// Text each new GitHub Release opens with, before GitHub's generated notes.
-	pub notes: Option<&'a Path>,
+	pub notes: Notes<'a>,
 	/// The batch as `name@version`, as a release record lists it; empty derives it from the commit.
 	pub batch: &'a [String],
+}
+
+/// What each new GitHub Release says.
+pub enum Notes<'a> {
+	/// The text each opens with, if any, then GitHub's generated notes since the crate's previous tag.
+	Lead(Option<&'a Path>),
+	/// Each crate's own notes, by name, from its release record, and nothing else: generated notes
+	/// would list every pull request since the previous tag, other crates' included.
+	Recorded(&'a BTreeMap<String, String>),
 }
 
 /// One crate of the batch and what it still needs.
@@ -188,10 +196,22 @@ pub fn publish(options: Options) -> Result<()> {
 	for step in &mut steps {
 		step.release = !github.release_exists(&step.tag)?;
 	}
-	let notes = options
-		.notes
-		.map(|p| std::fs::read_to_string(p).with_context(|| format!("reading {}", p.display())))
-		.transpose()?;
+	let lead = match options.notes {
+		Notes::Lead(Some(path)) => {
+			std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?
+		}
+		Notes::Lead(None) => String::new(),
+		Notes::Recorded(notes) => {
+			for step in steps.iter().filter(|s| s.release) {
+				ensure!(
+					notes.contains_key(&step.krate.name),
+					"the release record has no notes for {}",
+					step.krate.name
+				);
+			}
+			String::new()
+		}
+	};
 	let oidc = Oidc::from_env();
 	let mut registry = None;
 	if steps.iter().any(|s| s.upload) {
@@ -273,7 +293,19 @@ pub fn publish(options: Options) -> Result<()> {
 				.filter(|(_, t)| tags.contains_key(t))
 				.max()
 				.map(|(_, t)| t);
-			github.create_release(&step.tag, &step.krate.version, previous.as_deref(), notes.as_deref())?;
+			match options.notes {
+				Notes::Lead(_) => github.create_release(
+					&step.tag,
+					&step.krate.version,
+					&lead,
+					previous
+						.as_deref()
+						.map_or(github::Generated::All, github::Generated::Since),
+				)?,
+				Notes::Recorded(notes) => {
+					github.create_release(&step.tag, &step.krate.version, &notes[name], github::Generated::None)?
+				}
+			}
 			eprintln!("released {}", step.tag);
 		}
 	}

@@ -26,14 +26,17 @@ const USAGE: &str = "usage: rust2-release plan [--json] [--check] [--max LEVEL] 
        rust2-release bump [--unit SLUG] [--json] [--manifest-path PATH] [--index URL|DIR]
        rust2-release publish [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
        rust2-release run --bot LOGIN [--dry-run] [--json] [--manifest-path PATH] [--index URL]
+       rust2-release verify [--manifest-path PATH] [--index URL|DIR]
 
 plan     plan each publishable crate's next version from its changes since its latest crates.io release
 bump     apply the plan to the manifests and Cargo.lock, run post-bump, and package each crate to publish
 publish  upload, tag, and release each crate of the release commit not yet released, in dependency order
-run      on the release branch: publish each trusted batch not yet released, then push and publish
-         the next batch, breaking bumps and first releases included
+run      on the release branch: publish each merged release pull request's batch not yet released,
+         then open or refresh one release pull request per ready unit and close obsolete ones
+verify   in the merge queue: fail unless HEAD's release record and bump match a fresh release of
+         its unit on HEAD's first parent
 
-  --json                print the plan as JSON
+  --json                print the plan as JSON (run: nothing when HEAD is behind the branch)
   --check               fail if any crate's level exceeds its [workspace.metadata.release] policy
   --max LEVEL           fail if any crate's level exceeds LEVEL: fix, additive, or breaking
   --candidate REV       plan a trial merge of REV into HEAD, as promoting REV would leave it
@@ -42,9 +45,10 @@ run      on the release branch: publish each trusted batch not yet released, the
   --index URL|DIR       a sparse index to read published versions from (default: crates.io's)
   --commit REV          the release commit to publish (default: HEAD)
   --notes FILE          text each new GitHub Release opens with, before GitHub's generated notes
-  --bot LOGIN           the release GitHub App's bot account, such as my-release[bot], which commits
-                        and pushes release commits, and whose release commits alone are trusted
-  --dry-run             plan, bump, and commit in a scratch worktree, but push and publish nothing
+  --bot LOGIN           the release GitHub App's bot account, such as my-release[bot], which opens
+                        release pull requests, and whose merged ones alone are trusted
+  --dry-run             plan, bump, and commit in scratch worktrees, but push, publish, and change
+                        nothing on GitHub
   NAME@VERSION          a recorded batch to publish, each member's version at the commit (default:
                         each crate at the commit not yet released from it)";
 
@@ -64,7 +68,7 @@ fn main() -> ExitCode {
 fn run(args: Vec<String>) -> Result<()> {
 	let mut args = args.into_iter();
 	let command = match args.next().as_deref() {
-		Some(command @ ("plan" | "bump" | "publish" | "run")) => command.to_string(),
+		Some(command @ ("plan" | "bump" | "publish" | "run" | "verify")) => command.to_string(),
 		Some("-h" | "--help") => {
 			println!("{USAGE}");
 			return Ok(());
@@ -112,10 +116,13 @@ fn run(args: Vec<String>) -> Result<()> {
 			bot: &bot.context("run needs --bot LOGIN")?,
 			dry_run,
 		})?;
-		if json {
+		if json && let Some(plan) = plan {
 			println!("{}", plan.trim_end());
 		}
 		return Ok(());
+	}
+	if command == "verify" {
+		return run::verify(manifest.as_deref(), &index, &location);
 	}
 	let plan = match command.as_str() {
 		"plan" => match &candidate {
@@ -128,7 +135,7 @@ fn run(args: Vec<String>) -> Result<()> {
 				manifest: manifest.as_deref(),
 				index: &index,
 				commit: commit.as_deref(),
-				notes: notes.as_deref(),
+				notes: publish::Notes::Lead(notes.as_deref()),
 				batch: &batch,
 			});
 		}

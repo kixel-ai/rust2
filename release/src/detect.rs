@@ -1073,12 +1073,12 @@ pub fn relative(root: &Path, path: &Path) -> Result<String> {
 }
 
 /// Whether a packaged path, relative to its crate, is code: not docs, tests, benches,
-/// examples, a lockfile, or the release batch record.
+/// examples, a lockfile, or a release record.
 pub fn code(path: &str) -> bool {
 	let first = path.split('/').next().unwrap_or_default();
 	let base = path.rsplit('/').next().unwrap_or_default();
 	let doc = ["README", "CHANGELOG", "MIGRATE"].iter().any(|p| base.starts_with(p)) || base.ends_with(".md");
-	!doc && !matches!(first, "tests" | "benches" | "examples") && !matches!(base, "Cargo.lock" | ".rust2-release.json")
+	!doc && !matches!(first, "tests" | "benches" | "examples" | crate::run::RECORDS) && base != "Cargo.lock"
 }
 
 /// A conventional-commit breaking marker: `type!:`, `type(scope)!:`, or a `BREAKING CHANGE:` footer.
