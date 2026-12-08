@@ -2431,6 +2431,10 @@ fn swift(calls: &[Call], source: &str) -> String {
 					make(seed),
 					tr(&[format!("maybe{n}")])
 				),
+				// An `Option` shape's value, inside the `Option` it takes, is the runtime's.
+				_ if source.contains(&format!("public func maybe{n}(_ v: Option<")) => {
+					format!("{}maybe{n}(Option({}))", tr(&[format!("maybe{n}")]), make(seed))
+				}
 				_ => format!("{}maybe{n}({})", tr(&[format!("maybe{n}")]), make(seed)),
 			},
 			Kind::Held => {

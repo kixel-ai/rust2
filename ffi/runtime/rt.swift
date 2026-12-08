@@ -279,6 +279,15 @@ extension Native {
 		U128(high: value.hi, low: value.lo)
 	}
 
+	/// An `i128`'s two's complement bits, which C passes as a `u128`'s.
+	static func i128(_ value: I128) -> CU128 {
+		CU128(lo: value.low, hi: Swift.UInt64(bitPattern: value.high))
+	}
+
+	static func i128(_ value: CU128) -> I128 {
+		I128(high: Swift.Int64(bitPattern: value.hi), low: value.lo)
+	}
+
 	static func duration(_ value: RustDuration) -> CDuration {
 		CDuration(secs: value.secs, nanos: value.nanos)
 	}
@@ -395,6 +404,26 @@ extension Native {
 		switch value {
 		case .some(let value): return try some(value)
 		case .none: return none
+		}
+	}
+
+	/// As `option`, of an `Option` inside another.
+	@inline(__always)
+	static func option<T: ~Copyable, C>(_ value: borrowing Option<T>, _ some: (borrowing T) throws -> C, _ none: C) rethrows -> C {
+		switch value {
+		case .some(let value): return try some(value)
+		case .none: return none
+		}
+	}
+
+	/// `ok` of the value `result` holds, borrowed, or `err` of its error.
+	@inline(__always)
+	static func result<T: ~Copyable, E: ~Copyable, C>(
+		_ result: borrowing RustResult<T, E>, _ ok: (borrowing T) throws -> C, _ err: (borrowing E) throws -> C
+	) rethrows -> C {
+		switch result {
+		case .ok(let value): return try ok(value)
+		case .err(let error): return try err(error)
 		}
 	}
 
