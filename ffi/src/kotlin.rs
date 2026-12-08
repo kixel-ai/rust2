@@ -58,16 +58,51 @@ pub(crate) const STD: [(&str, &str); 3] = [
 const STD_NAMES: &[&str] = &[
 	"Bytes",
 	"Duration",
+	"ISize",
 	"IpAddr",
 	"Ipv4Addr",
 	"Ipv6Addr",
 	"Mut",
+	"NonZeroI16",
+	"NonZeroI32",
+	"NonZeroI64",
+	"NonZeroI8",
+	"NonZeroISize",
+	"NonZeroU16",
+	"NonZeroU32",
+	"NonZeroU64",
+	"NonZeroU8",
+	"NonZeroUSize",
 	"PathBuf",
+	"Scalar",
 	"SocketAddr",
 	"SocketAddrV4",
 	"SocketAddrV6",
+	"Str",
+	"U128",
+	"USize",
 	"Unsigned",
 	"Waker",
+];
+
+/// The runtime's checked wrappers, which free functions name by their `_` alias, so every
+/// file imports them so.
+const WRAPPERS: &[&str] = &[
+	"ISize",
+	"NonZeroI16",
+	"NonZeroI32",
+	"NonZeroI64",
+	"NonZeroI8",
+	"NonZeroISize",
+	"NonZeroU16",
+	"NonZeroU32",
+	"NonZeroU64",
+	"NonZeroU8",
+	"NonZeroUSize",
+	"Scalar",
+	"Str",
+	"U128",
+	"USize",
 ];
 
 /// What the generator writes: the Kotlin file, the Rust module of JNI functions, and the
@@ -98,7 +133,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		fresh: 0,
 		params: Vec::new(),
 		tuples: BTreeSet::new(),
-		aliases: std::cell::RefCell::new(BTreeSet::new()),
+		aliases: std::cell::RefCell::new(WRAPPERS.iter().map(|name| name.to_string()).collect()),
 		dispatchers: Vec::new(),
 		suspends: false,
 		reads: false,
@@ -167,15 +202,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	}
 	// What the glue calls to read a reader, and to take the error a closure or reader threw.
 	let mut helpers = String::new();
-	let mut looked = vec![
-		"__wake",
-		"__free",
-		"__poll",
-		"__failed",
-		"__refused",
-		"__invalid",
-		"__unwound",
-	];
+	let mut looked = vec!["__wake", "__free", "__poll", "__failed", "__refused", "__unwound"];
 	if g.reads {
 		helpers.push_str(READS);
 		looked.extend(["__read", "__seek", "__io_error"]);
@@ -212,16 +239,16 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		);
 	}
 	if g.fails {
-		let thrown = g.thrown.get("kotlin.String").expect("a closure's error is a String");
+		let thrown = g.thrown.get("_Str").expect("a closure's error is a String");
 		let _ = write!(
 			helpers,
-			"\t@kotlin.jvm.JvmStatic private fun __error(thrown: Throwable): ByteArray? = (thrown as? {thrown})?.error?.let {{ _utf8(it) }}\n\n"
+			"\t@kotlin.jvm.JvmStatic private fun __error(thrown: Throwable): ByteArray? = (thrown as? {thrown})?.error?.bytes\n\n"
 		);
 		looked.push("__error");
 	}
 	let _ = write!(
 		kotlin,
-		"/** The runtime's [_Native.__Eq], by a name no class, field, or member of the binding takes, since\n * each is in Pascal or camel case. */\ninternal val _eq = _Native.__Eq\n\ninternal object _Native {{\n\tinit {{\n\t\t__load(\"{p}\")\n\t\t// Checked before any other call, which it readies the library for: a Kotlin file\n\t\t// and a library from different builds must not mix.\n\t\tkotlin.check(__contract().toULong() == 0x{contract:016x}uL) {{ \"{p}.kt and the library are from different builds\" }}\n\t\tkotlin.check(__std_abi() == {std_abi}) {{ \"{p}.kt and the library use different std ABIs\" }}\n\t\tkotlin.check(rust2.std.ABI == {std_abi}) {{ \"{p}.kt needs rust2-std of std ABI {std_abi}, not ${{rust2.std.ABI}}\" }}\n\t\t// Only once every check passes, so a library of another std ABI never takes over the\n\t\t// natives other exports' `Bytes` read through.\n\t\t__std(Bytes.natives())\n\t}}\n\n\t@kotlin.jvm.JvmStatic external fun __contract(): Long\n\n\t@kotlin.jvm.JvmStatic external fun __std(std: java.lang.Class<*>)\n\n\t@kotlin.jvm.JvmStatic external fun __std_abi(): Int\n\n\t@kotlin.jvm.JvmStatic external fun __target(): Int\n\n\t@kotlin.jvm.JvmStatic external fun __usize_max(): Long\n\n\t/** The index of the library's target among those this file serves. */\n\tprivate val target = __target()\n\n\t/** Throws unless the library's target is among those of [on], as the item [what] is. */\n\tfun check(on: ULong, what: String) {{\n\t\tif ((on shr target) and 1uL == 0uL) throw kotlin.UnsupportedOperationException(\"$what: it is not on this library's target\")\n\t}}\n\n\t@kotlin.jvm.JvmStatic external fun __waker_new(waker: Waker): Long\n\n\t@kotlin.jvm.JvmStatic external fun __waker_free(node: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __waker_wake(raw: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __waker_drop(raw: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __lender(): Long\n\n\t/** What frees the bytes the library lends, which each `Bytes` it lends holds, so any library frees them through it. */\n\tprivate val lender = __lender()\n\n\t@kotlin.jvm.JvmStatic external fun __close_drain(raw: Long): Boolean\n\n\t@kotlin.jvm.JvmStatic private fun __wake(waker: Any) = (waker as Waker).wake()\n\n\t@kotlin.jvm.JvmStatic private fun __poll(pollable: Any, waker: Long): Boolean = (pollable as __Pollable).poll(waker)\n\n\t@kotlin.jvm.JvmStatic private fun __free(implementation: Any) {{\n\t\tval closed = if (implementation is __Wraps) implementation.__wrapped else implementation\n\t\tif (closed is AutoCloseable) closed.close()\n\t}}\n\n\t/** The encoded error a native call raised, which its function throws as its exception. No stack trace: it is caught at once. */\n\tclass __Failed(@kotlin.jvm.JvmField val error: ByteArray) : kotlin.RuntimeException(null, null, false, false)\n\n\t@kotlin.jvm.JvmStatic private fun __failed(error: ByteArray): Throwable = __Failed(error)\n\n\t/** A call a failed run-time check refused, before it moved or changed anything. */\n\tclass __Refused(message: String) : kotlin.IllegalStateException(message)\n\n\t@kotlin.jvm.JvmStatic private fun __refused(message: String): Throwable = __Refused(message)\n\n\t/** A call refused before it moved or changed anything, as an argument holds a value its Rust type cannot. */\n\tclass __Invalid(message: String) : kotlin.IllegalArgumentException(message)\n\n\t@kotlin.jvm.JvmStatic private fun __invalid(message: String): Throwable = __Invalid(message)\n\n\t/** A call a closure it reached refused, by returning a value its Rust type cannot hold, as [__Invalid] refuses an argument: the call ran, so what it moved is gone. */\n\tclass __Unwound(cause: Throwable) : kotlin.IllegalArgumentException(cause.message, cause)\n\n\t/** What a closure's [thrown] unwinds Rust with, to the native method below: none, which aborts, unless the binding refused a value. */\n\t@kotlin.jvm.JvmStatic private fun __unwound(thrown: Throwable): Throwable? = when (thrown) {{\n\t\tis __Unwound -> thrown\n\t\tis __Invalid -> __Unwound(thrown)\n\t\telse -> null\n\t}}\n\n{helpers}{}{}}}\n",
+		"/** The runtime's [_Native.__Eq], by a name no class, field, or member of the binding takes, since\n * each is in Pascal or camel case. */\ninternal val _eq = _Native.__Eq\n\ninternal object _Native {{\n\tinit {{\n\t\t__load(\"{p}\")\n\t\t// Checked before any other call, which it readies the library for: a Kotlin file\n\t\t// and a library from different builds must not mix.\n\t\tkotlin.check(__contract().toULong() == 0x{contract:016x}uL) {{ \"{p}.kt and the library are from different builds\" }}\n\t\tkotlin.check(__std_abi() == {std_abi}) {{ \"{p}.kt and the library use different std ABIs\" }}\n\t\tkotlin.check(rust2.std.ABI == {std_abi}) {{ \"{p}.kt needs rust2-std of std ABI {std_abi}, not ${{rust2.std.ABI}}\" }}\n\t\t// A `usize` checks its width as it is made, against the process's pointers, which the\n\t\t// library's must match.\n\t\tkotlin.check(__usize_max().toULong() == rust2.std.USize.MAX.value) {{ \"{p}'s library and the process differ in pointer width\" }}\n\t\t// Only once every check passes, so a library of another std ABI never takes over the\n\t\t// natives other exports' `Bytes` read through.\n\t\t__std(Bytes.natives())\n\t}}\n\n\t@kotlin.jvm.JvmStatic external fun __contract(): Long\n\n\t@kotlin.jvm.JvmStatic external fun __std(std: java.lang.Class<*>)\n\n\t@kotlin.jvm.JvmStatic external fun __std_abi(): Int\n\n\t@kotlin.jvm.JvmStatic external fun __target(): Int\n\n\t@kotlin.jvm.JvmStatic external fun __usize_max(): Long\n\n\t/** The index of the library's target among those this file serves. */\n\tprivate val target = __target()\n\n\t/** Throws unless the library's target is among those of [on], as the item [what] is. */\n\tfun check(on: ULong, what: String) {{\n\t\tif ((on shr target) and 1uL == 0uL) throw kotlin.UnsupportedOperationException(\"$what: it is not on this library's target\")\n\t}}\n\n\t@kotlin.jvm.JvmStatic external fun __waker_new(waker: Waker): Long\n\n\t@kotlin.jvm.JvmStatic external fun __waker_free(node: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __waker_wake(raw: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __waker_drop(raw: Long)\n\n\t@kotlin.jvm.JvmStatic external fun __lender(): Long\n\n\t/** What frees the bytes the library lends, which each `Bytes` it lends holds, so any library frees them through it. */\n\tprivate val lender = __lender()\n\n\t@kotlin.jvm.JvmStatic external fun __close_drain(raw: Long): Boolean\n\n\t@kotlin.jvm.JvmStatic private fun __wake(waker: Any) = (waker as Waker).wake()\n\n\t@kotlin.jvm.JvmStatic private fun __poll(pollable: Any, waker: Long): Boolean = (pollable as __Pollable).poll(waker)\n\n\t@kotlin.jvm.JvmStatic private fun __free(implementation: Any) {{\n\t\tval closed = if (implementation is __Wraps) implementation.__wrapped else implementation\n\t\tif (closed is AutoCloseable) closed.close()\n\t}}\n\n\t/** The encoded error a native call raised, which its function throws as its exception. No stack trace: it is caught at once. */\n\tclass __Failed(@kotlin.jvm.JvmField val error: ByteArray) : kotlin.RuntimeException(null, null, false, false)\n\n\t@kotlin.jvm.JvmStatic private fun __failed(error: ByteArray): Throwable = __Failed(error)\n\n\t/** A call a failed run-time check refused, before it moved or changed anything. */\n\tclass __Refused(message: String) : kotlin.IllegalStateException(message)\n\n\t@kotlin.jvm.JvmStatic private fun __refused(message: String): Throwable = __Refused(message)\n\n\t/** A call a closure it reached refused, by making a value its Rust type cannot hold, as [rust2.std.InvalidValueException] refuses one: the call ran, so what it moved is gone. */\n\tclass __Unwound(cause: Throwable) : kotlin.IllegalArgumentException(cause.message, cause)\n\n\t/** What a closure's [thrown] unwinds Rust with, to the native method below: none, which aborts, unless the binding refused a value. */\n\t@kotlin.jvm.JvmStatic private fun __unwound(thrown: Throwable): Throwable? = when (thrown) {{\n\t\tis __Unwound -> thrown\n\t\tis rust2.std.InvalidValueException -> __Unwound(thrown)\n\t\telse -> null\n\t}}\n\n{helpers}{}{}}}\n",
 		g.natives,
 		indent_by(RUNTIME, 1),
 		std_abi = crate::glue::STD_ABI,
@@ -522,9 +549,6 @@ struct Arg {
 	inside: Vec<String>,
 	/// Kotlin statements once the call returns.
 	after: Vec<String>,
-	/// The glue's statements that may refuse the call, throwing, which run before any
-	/// other, so nothing they leave behind needs freeing.
-	rust_check: Vec<String>,
 	/// The glue's statements before the call, and the C arguments it passes.
 	rust_pre: Vec<String>,
 	rust_args: Vec<String>,
@@ -583,8 +607,7 @@ struct Gen<'a> {
 
 impl<'a> Gen<'a> {
 	/// The Kotlin call `call` makes of the native arguments `args`, then `after`, which closes
-	/// what it moved out, however it ended unless a failed check refused it, or an argument
-	/// held a value its Rust type cannot, which throws `_Native.__Invalid` first: either moved
+	/// what it moved out, however it ended unless a failed check refused it, which moved
 	/// nothing. Each argument is evaluated before, so one that throws, as an enum's variant
 	/// not on the library's target does, closes nothing either. It binds no name a parameter
 	/// `after` closes may take: each is fresh, and its result is `_`.
@@ -604,7 +627,7 @@ impl<'a> Gen<'a> {
 			.collect();
 		let thrown = self.fresh("e");
 		let moving = format!(
-			"try {{\n{}\n}} catch ({thrown}: Throwable) {{\n\tif ({thrown} !is _Native.__Refused && {thrown} !is _Native.__Invalid) {{ {after} }}\n\tthrow {thrown}\n}}.also {{ _ -> {after} }}",
+			"try {{\n{}\n}} catch ({thrown}: Throwable) {{\n\tif ({thrown} !is _Native.__Refused) {{ {after} }}\n\tthrow {thrown}\n}}.also {{ _ -> {after} }}",
 			indent_by(&call(&names.join(", ")), 1)
 		);
 		match vals.is_empty() {
@@ -765,14 +788,15 @@ impl<'a> Gen<'a> {
 			Type::Array(n) => Abi::array_class(*n),
 			Type::Unit => "kotlin.Unit".to_string(),
 			Type::Bool => "kotlin.Boolean".to_string(),
-			Type::Int(int) | Type::NonZero(int) => format!("kotlin.{}", kt_int(*int)),
+			Type::Int(int) => int_kt(*int),
+			Type::NonZero(int) => format!("_{}", non_zero_class(*int)),
 			Type::F32 => "kotlin.Float".to_string(),
 			Type::F64 => "kotlin.Double".to_string(),
-			Type::Char => "kotlin.Int".to_string(),
-			Type::Str | Type::String => "kotlin.String".to_string(),
+			Type::Char => "_Scalar".to_string(),
+			Type::Str | Type::String => "_Str".to_string(),
 			Type::Slice | Type::Vec | Type::Bytes => self.own("Bytes"),
 			Type::Path | Type::PathBuf => self.own("PathBuf"),
-			Type::U128 => "java.math.BigInteger".to_string(),
+			Type::U128 => "_U128".to_string(),
 			Type::Duration => self.own("Duration"),
 			Type::SocketAddr(family) => self.own(&format!("SocketAddr{}", family_suffix(*family))),
 			Type::IpAddr(family) => self.own(&format!("Ip{}Addr", family_suffix(*family).to_lowercase())),
@@ -841,12 +865,12 @@ impl<'a> Gen<'a> {
 			}
 			Type::NonZero(int) => {
 				let (method, _) = wire_int(*int);
-				format!("{w}.{method}({})", non_zero(&to_signed(*int, e)))
+				format!("{w}.{method}({})", to_signed(*int, &format!("{e}.value")))
 			}
 			Type::F32 => format!("{w}.f32({e})"),
 			Type::F64 => format!("{w}.f64({e})"),
-			Type::Char => format!("{w}.i32({})", scalar_value(e)),
-			Type::Str | Type::String => format!("{w}.string({e})"),
+			Type::Char => format!("{w}.i32({e}.value)"),
+			Type::Str | Type::String => format!("{w}.str({e})"),
 			Type::Path | Type::PathBuf => format!("{w}.path({e})"),
 			Type::Slice | Type::Vec | Type::Bytes => format!("{w}.bytes({e})"),
 			Type::U128 => format!("{w}.u128({e})"),
@@ -912,14 +936,18 @@ impl<'a> Gen<'a> {
 			// What its future returned, or what it threw, thrown again as the call's.
 			Type::Payload => format!("(_Native.__payload({r}.i64()) as _Native.__Outcome).get()"),
 			Type::Bool => format!("{r}.bool()"),
-			Type::Int(int) | Type::NonZero(int) => {
+			Type::Int(int) => {
 				let (method, _) = wire_int(*int);
 				from_signed(*int, &format!("{r}.{method}()"))
 			}
+			Type::NonZero(int) => {
+				let (method, _) = wire_int(*int);
+				non_zero(*int, &from_signed(*int, &format!("{r}.{method}()")))
+			}
 			Type::F32 => format!("{r}.f32()"),
 			Type::F64 => format!("{r}.f64()"),
-			Type::Char => format!("{r}.i32()"),
-			Type::Str | Type::String => format!("{r}.string()!!"),
+			Type::Char => format!("_Scalar({r}.i32())"),
+			Type::Str | Type::String => format!("{r}.str()!!"),
 			Type::Path | Type::PathBuf => format!("{r}.path()!!"),
 			Type::Slice | Type::Vec | Type::Bytes if owned => format!("{r}.owned()!!"),
 			Type::Slice | Type::Vec | Type::Bytes => format!("{r}.lent()!!"),
@@ -938,7 +966,7 @@ impl<'a> Gen<'a> {
 					let class = self.qualified(&abi.object(*i));
 					format!("{r}.i64().let {{ h -> if (h == 0L) null else {class}(h) }}")
 				}
-				Type::Str | Type::String => format!("{r}.string()"),
+				Type::Str | Type::String => format!("{r}.str()"),
 				Type::Path | Type::PathBuf => format!("{r}.path()"),
 				list @ Type::List(..) if let Some(item) = list.block() => {
 					let n = self.fresh("n");
@@ -979,8 +1007,12 @@ impl<'a> Gen<'a> {
 	fn lift(&mut self, ty: &Type, c: &Ty, e: &str, lent: bool) -> String {
 		match c {
 			Ty::Void => e.to_string(),
-			Ty::Bool | Ty::F32 | Ty::F64 | Ty::Char => e.to_string(),
-			Ty::Int(int) => from_signed(*int, e),
+			Ty::Bool | Ty::F32 | Ty::F64 => e.to_string(),
+			Ty::Char => format!("_Scalar({e})"),
+			Ty::Int(int) => match ty.base() {
+				Type::NonZero(_) => non_zero(*int, &from_signed(*int, e)),
+				_ => from_signed(*int, e),
+			},
 			Ty::Enum(name) => format!("{}.of({e})", self.qualified(name)),
 			Ty::Waker => format!("_Native.__Returned({e})"),
 			Ty::Handle { name, .. } => {
@@ -1002,8 +1034,8 @@ impl<'a> Gen<'a> {
 				self.made(&class, &opaque, &[e.to_string()])
 			}
 			Ty::Buf => match (copied(ty), matches!(ty.base(), Type::Option(_)), lent) {
-				(Some(true), true, _) => format!("{e}?.decodeToString()"),
-				(Some(true), false, _) => format!("{e}!!.decodeToString()"),
+				(Some(true), true, _) => format!("{e}?.let {{ _Str.of(it) }}"),
+				(Some(true), false, _) => format!("_Str.of({e}!!)"),
 				(Some(false), true, _) => format!("{e}?.let {{ {}.of(it) }}", self.own("PathBuf")),
 				(Some(false), false, _) => format!("{}.of({e}!!)", self.own("PathBuf")),
 				(None, true, true) => format!("{e}?.let {{ {}(it) }}", self.own("Bytes")),
@@ -1024,10 +1056,12 @@ impl<'a> Gen<'a> {
 	/// or words, or any other value encoded.
 	fn lower_ret(&mut self, c: &Ty, ty: &Type, e: &str) -> String {
 		match c {
-			Ty::Int(int) => to_signed(*int, e),
-			Ty::Char => scalar_value(e),
-			Ty::Buf if copied(ty) == Some(false) => format!("{e}.bytes"),
-			Ty::Buf => format!("_utf8({e})"),
+			Ty::Int(int) => match ty.base() {
+				Type::NonZero(_) => to_signed(*int, &format!("{e}.value")),
+				_ => to_signed(*int, e),
+			},
+			Ty::Char => format!("{e}.value"),
+			Ty::Buf => format!("{e}.bytes"),
 			Ty::Struct(_)
 				if let Some(opaque) = opaque_of(self.abi, c)
 					&& one_word(&opaque) =>
@@ -1072,10 +1106,9 @@ impl<'a> Gen<'a> {
 				arg.rust_args.push(p);
 			}
 			Ty::Int(int) => {
-				let signed = to_signed(*int, e);
 				arg.exprs.push(match ty.base() {
-					Type::NonZero(_) => non_zero(&signed),
-					_ => signed,
+					Type::NonZero(_) => to_signed(*int, &format!("{e}.value")),
+					_ => to_signed(*int, e),
 				});
 				arg.rust_args.push(from_jni(*int, &p));
 			}
@@ -1084,7 +1117,7 @@ impl<'a> Gen<'a> {
 				arg.rust_args.push(p);
 			}
 			Ty::Char => {
-				arg.exprs.push(scalar_value(e));
+				arg.exprs.push(format!("{e}.value"));
 				arg.rust_args.push(format!("{p} as u32"));
 			}
 			Ty::Enum(_) => {
@@ -1113,28 +1146,18 @@ impl<'a> Gen<'a> {
 				arg.exprs.push(h);
 				arg.rust_args.push(format!("{p} as usize as _"));
 			}
-			// Text crosses as the `String`, encoded once into a buffer Rust takes, and a path
-			// as its bytes, copied once.
+			// Text crosses as a `Str`'s UTF-8, copied once and read as text unchecked, and a
+			// path as its bytes, copied once into a buffer Rust takes.
 			Ty::Buf if let Some(text) = copied(ty) => {
-				let option = matches!(ty.base(), Type::Option(_));
-				match text {
-					true => {
-						*arg.jni.last_mut().expect("pushed above") = "jstring";
-						*arg.native.last_mut().expect("pushed above") = "String?".to_string();
-						arg.exprs.push(e.to_string());
-						arg.rust_check.push(format!(
-							"let Some(b{p}) = rt::text(env, {p}) else {{\n\t\t\treturn rt::raised();\n\t\t}};"
-						));
-					}
-					false => {
-						arg.exprs.push(match option {
-							true => format!("{e}?.bytes"),
-							false => format!("{e}.bytes"),
-						});
-						arg.rust_pre.push(format!("let b{p} = rt::bytes(env, {p});"));
-					}
-				}
-				arg.rust_args.push(format!("rt::buf(b{p})"));
+				arg.exprs.push(match matches!(ty.base(), Type::Option(_)) {
+					true => format!("{e}?.bytes"),
+					false => format!("{e}.bytes"),
+				});
+				arg.rust_pre.push(format!("let b{p} = rt::bytes(env, {p});"));
+				arg.rust_args.push(match text {
+					true => format!("rt::text(&b{p})"),
+					false => format!("rt::buf(b{p})"),
+				});
 			}
 			// Bytes cross as what holds them, Rust's owner or 0, where they start, and how
 			// many, or -1 for none: Rust takes a copy of Kotlin's, or shares its own.
@@ -1240,8 +1263,8 @@ impl<'a> Gen<'a> {
 					arg.inside.extend(writes);
 					arg.exprs.push(format!("{w}.finish()"));
 					arg.exprs.push(format!("{w}.refs()"));
-					arg.rust_check.push(format!(
-						"let b{p} = rt::bytes(env, {b}).unwrap_or_default();\n\t\tlet Some(mut {r}) = rt::Reader::{}(env, &b{p}, {q}) else {{\n\t\t\treturn rt::raised();\n\t\t}};",
+					arg.rust_pre.push(format!(
+						"let b{p} = rt::bytes(env, {b}).unwrap_or_default();\n\t\tlet mut {r} = rt::Reader::{}(env, &b{p}, {q});",
 						// Read through a pointer, Rust keeps nothing of it.
 						match c {
 							Ty::In(_) => "new",
@@ -1273,8 +1296,8 @@ impl<'a> Gen<'a> {
 				*n += 1;
 				arg.exprs.push(format!("{w}.finish()"));
 				arg.exprs.push(format!("{w}.refs()"));
-				arg.rust_check.push(format!(
-					"let b{p} = rt::bytes(env, {p}).unwrap_or_default();\n\t\tlet Some(mut r{p}) = rt::Reader::{}(env, &b{p}, {q}) else {{\n\t\t\treturn rt::raised();\n\t\t}};",
+				arg.rust_pre.push(format!(
+					"let b{p} = rt::bytes(env, {p}).unwrap_or_default();\n\t\tlet mut r{p} = rt::Reader::{}(env, &b{p}, {q});",
 					// Read through a pointer, Rust keeps nothing of it.
 					match c {
 						Ty::In(_) => "new",
@@ -1395,17 +1418,35 @@ impl<'a> Gen<'a> {
 				.insert(format!("const {}", constant.path.join("::")), name.clone());
 			let (ty, value) = match constant.value {
 				Literal::Bool(b) => ("Boolean".to_string(), b.to_string()),
+				Literal::Int(int @ (Int::Usize | Int::Isize), v) => {
+					(int_kt(int), format!("{}({})", int_kt(int), int_literal(int, v)))
+				}
 				Literal::Int(int, v) => (kt_int(int).to_string(), int_literal(int, v)),
 			};
+			// A `USize` or `ISize` is a value class, which is never `const`, whose getter Kotlin
+			// mangles, so it is pinned beside Java's, which returns it as its class.
+			let wrapped = matches!(constant.value, Literal::Int(Int::Usize | Int::Isize, _));
+			let getter = jvm_name(&format!("val {name}"));
+			let pinned = match wrapped {
+				true => format!("\t@kotlin.jvm.JvmName(\"{getter}-kotlin\")\n"),
+				false => String::new(),
+			};
 			// One only some targets have throws on any other, as a function would.
-			let declared = match api.everywhere(constant.on) {
-				true => format!("const val {name}: {ty} = {value}"),
-				false => format!(
-					"val {name}: {ty}\n\tget() {{\n\t\t_Native.check({}uL, \"{}\")\n\t\treturn {value}\n\t}}",
+			let mut declared = match (api.everywhere(constant.on), wrapped) {
+				(true, false) => format!("const val {name}: {ty} = {value}"),
+				(true, true) => format!("val {name}: {ty}\n{pinned}\tget() = {value}"),
+				(false, _) => format!(
+					"val {name}: {ty}\n{pinned}\tget() {{\n\t\t_Native.check({}uL, \"{}\")\n\t\treturn {value}\n\t}}",
 					constant.on.0 & api.all().0,
 					abi.constant(&constant.path)
 				),
 			};
+			if wrapped {
+				let _ = write!(
+					declared,
+					"\n\n/** [{name}] as Java reads it, as its class. */\n@get:kotlin.jvm.JvmName(\"{getter}\")\ninternal val `{name}-java`: {ty}?\n\tget() = {name}"
+				);
+			}
 			let _ = write!(
 				self.top,
 				"{}{declared}\n\n",
@@ -1446,10 +1487,7 @@ impl<'a> Gen<'a> {
 		}
 		for (name, ty) in &self.exceptions.clone() {
 			let kt = self.kt(ty);
-			let message = match ty {
-				Type::Str | Type::String => "error",
-				_ => "error.toString()",
-			};
+			let message = "error.toString()";
 			let (annotations, members, statics) = self.java_fields(name, &[("error", &kt, Some(ty))]);
 			let mut body = vec![format!("\toverride val message: String\n\t\tget() = {message}\n")];
 			body.extend(members.iter().map(|m| indent(m)));
@@ -1471,7 +1509,7 @@ impl<'a> Gen<'a> {
 		let name = self.class(c);
 		let (fields, write, read): (Vec<(&str, String, Option<Type>)>, _, _) = match ty {
 			Type::Range(int) => {
-				let kt = kt_int(*int);
+				let kt = int_kt(*int);
 				let (m, _) = wire_int(*int);
 				(
 					vec![
@@ -1491,7 +1529,7 @@ impl<'a> Gen<'a> {
 				)
 			}
 			Type::Bound(int) => {
-				let kt = kt_int(*int);
+				let kt = int_kt(*int);
 				let (m, _) = wire_int(*int);
 				(
 					vec![
@@ -1598,7 +1636,7 @@ impl<'a> Gen<'a> {
 			}
 			(false, _) => {
 				let write = self.write_value(ty, "w", "this");
-				pre = "let b = rt::bytes(env, p0).unwrap_or_default();\n\t\tlet Some(mut r) = rt::Reader::new(env, &b, p1) else {\n\t\t\treturn rt::raised();\n\t\t};\n\t\t".to_string();
+				pre = "let b = rt::bytes(env, p0).unwrap_or_default();\n\t\tlet mut r = rt::Reader::new(env, &b, p1);\n\t\t".to_string();
 				(
 					vec![("jbyteArray", "ByteArray"), ("jobjectArray", "kotlin.Array<Any?>?")],
 					format!("_Native.__Writer().use {{ w ->\n\t\t{write}"),
@@ -1732,7 +1770,7 @@ impl<'a> Gen<'a> {
 					let (this, other) = (self.write_value(ty, "w", "this"), self.write_value(ty, "w", "other"));
 					(
 						vec![("jbyteArray", "ByteArray"), ("jobjectArray", "kotlin.Array<Any?>?")],
-						"{ let b = rt::bytes(env, p0).unwrap_or_default(); let Some(mut r) = rt::Reader::new(env, &b, p1) else { return rt::raised() }; crate::{u_}_eq(&r.get(), &r.get()) }".replace("{u_}", u_),
+						"{ let b = rt::bytes(env, p0).unwrap_or_default(); let mut r = rt::Reader::new(env, &b, p1); crate::{u_}_eq(&r.get(), &r.get()) }".replace("{u_}", u_),
 						format!("_Native.__Writer().use {{ w -> {this}; {other}; _Native.{bare}_eq(w.finish(), w.refs()) }}"),
 					)
 				}
@@ -1777,7 +1815,7 @@ impl<'a> Gen<'a> {
 				false => (
 					vec![("jbyteArray", "ByteArray"), ("jobjectArray", "kotlin.Array<Any?>?")],
 					(
-						"let b = rt::bytes(env, p0).unwrap_or_default();\n\t\tlet Some(mut r) = rt::Reader::new(env, &b, p1) else {\n\t\t\treturn rt::raised();\n\t\t};\n\t\tlet (x, y) = (r.get(), r.get());\n\t\t".to_string(),
+						"let b = rt::bytes(env, p0).unwrap_or_default();\n\t\tlet mut r = rt::Reader::new(env, &b, p1);\n\t\tlet (x, y) = (r.get(), r.get());\n\t\t".to_string(),
 						format!("crate::{u_}_{suffix}(&x, &y)"),
 					),
 					format!(
@@ -2524,35 +2562,54 @@ impl<'a> Gen<'a> {
 		if !needed {
 			return None;
 		}
-		// Each type as Java's interface declares it, and the expression converting a value
-		// `e` of Kotlin's to it.
-		let java = |g: &mut Self, ty: &Type| -> (String, Option<&'static str>) {
+		// Each type as Java's interface declares it, and, where it differs from Kotlin's, the
+		// expressions converting a value `{e}` of Kotlin's to Java's and back, which checks it
+		// as the runtime's type is made.
+		let java = |g: &mut Self, ty: &Type| -> (String, Option<(String, String)>) {
 			let (inner, optional) = match ty {
 				Type::Option(inner) => (&**inner, "?"),
 				_ => (ty, ""),
 			};
-			match (lowered(inner), inner) {
-				(Some(primitive), _) => (format!("{primitive}{optional}"), Some(primitive)),
-				(None, Type::IpAddr(Family::V4)) => (format!("{}{optional}", g.own("IpAddr")), None),
-				(None, Type::SocketAddr(Family::V4)) => (format!("{}{optional}", g.own("SocketAddr")), None),
-				_ => (g.kt_param(ty), None),
-			}
+			let base = match inner {
+				Type::Box(inner) | Type::Ref(_, inner) if !inner.written() => &**inner,
+				_ => inner,
+			};
+			let (java, convert) = match (lowered(inner), base) {
+				(Some(primitive), Type::Int(int)) => (
+					primitive.to_string(),
+					Some((to_signed(*int, "{e}"), from_signed(*int, "{e}"))),
+				),
+				(_, Type::IpAddr(Family::V4)) => (g.own("IpAddr"), None),
+				(_, Type::SocketAddr(Family::V4)) => (g.own("SocketAddr"), None),
+				(_, Type::Char) => (
+					"kotlin.Int".to_string(),
+					Some(("{e}.value".to_string(), "_Scalar({e})".to_string())),
+				),
+				(_, Type::U128) => (
+					"java.math.BigInteger".to_string(),
+					Some(("{e}.value".to_string(), "_U128({e})".to_string())),
+				),
+				(_, Type::Int(int @ (Int::Usize | Int::Isize))) => (
+					"kotlin.Long".to_string(),
+					Some((to_signed(*int, "{e}"), from_signed(*int, "{e}"))),
+				),
+				(_, Type::NonZero(int)) => (
+					format!("kotlin.{}", jvm_int(*int)),
+					Some((to_signed(*int, "{e}.value"), non_zero(*int, &from_signed(*int, "{e}")))),
+				),
+				_ => return (g.kt_param(ty), None),
+			};
+			(format!("{java}{optional}"), convert)
 		};
-		let to = |primitive: &str| match primitive {
-			"kotlin.Byte" => "toByte()",
-			"kotlin.Short" => "toShort()",
-			"kotlin.Int" => "toInt()",
-			_ => "toLong()",
-		};
-		let from = |primitive: &str| match primitive {
-			"kotlin.Byte" => "toUByte()",
-			"kotlin.Short" => "toUShort()",
-			"kotlin.Int" => "toUInt()",
-			_ => "toULong()",
+		// `convert` of the value `e`, which is null where `optional`.
+		let converted = |convert: &str, e: &str, optional: bool| match optional {
+			true => format!("{e}?.let {{ {} }}", convert.replace("{e}", "it")),
+			false => convert.replace("{e}", e),
 		};
 		let mut types = Vec::new();
 		for method in methods {
-			let params: Vec<(String, Option<&'static str>)> = method.params.iter().map(|p| java(self, &p.ty)).collect();
+			let params: Vec<(String, Option<(String, String)>)> =
+				method.params.iter().map(|p| java(self, &p.ty)).collect();
 			types.push((params, java(self, &method.ok)));
 		}
 		// Apart from Java's keywords, and what `java.lang.Object` declares of the signature
@@ -2572,7 +2629,7 @@ impl<'a> Gen<'a> {
 		);
 		let (mut declared, mut wrapped) = (Vec::new(), Vec::new());
 		for (k, (method, member)) in methods.iter().zip(named).enumerate() {
-			let (params, (ret, ret_primitive)) = &types[k];
+			let (params, (ret, ret_convert)) = &types[k];
 			let java = kw(&javas[k]);
 			// Named as the interface's, which Kotlin warns an override's differing from.
 			let locals = locals(&method.params);
@@ -2592,15 +2649,14 @@ impl<'a> Gen<'a> {
 				.map(|(p, local)| format!("{local}: {}", self.kt_param(&p.ty)))
 				.collect();
 			let args: Vec<String> = (params.iter().zip(&locals).enumerate())
-				.map(|(n, ((_, primitive), local))| match (primitive, &method.params[n].ty) {
-					(Some(primitive), Type::Option(_)) => format!("{local}?.{}", to(primitive)),
-					(Some(primitive), _) => format!("{local}.{}", to(primitive)),
-					(None, _) => local.clone(),
+				.map(|(n, ((_, convert), local))| match convert {
+					Some((to, _)) => converted(to, local, matches!(method.params[n].ty, Type::Option(_))),
+					None => local.clone(),
 				})
 				.collect();
 			let call = format!("this.__wrapped.{java}({})", args.join(", "));
-			let call = match ret_primitive {
-				Some(primitive) => format!("{call}.{}", from(primitive)),
+			let call = match ret_convert {
+				Some((_, from)) => converted(from, &call, matches!(method.ok, Type::Option(_))),
 				None => call,
 			};
 			let ret_kt = match method.ok {
@@ -2620,7 +2676,7 @@ impl<'a> Gen<'a> {
 			false => "Java",
 		};
 		Some(format!(
-			"\t/**\n\t * [{name}] as Java implements it, which [of] wraps in one: each unsigned integer as the\n\t * signed one of its bits, and an `Ipv4Addr` or `SocketAddrV4` as the interface it implements.\n\t */\n\tinterface {nested} {{\n{}\n\t}}\n\n\tcompanion object {{\n\t\t/** [java] as a [{name}], which closes it as Rust drops it, where it is `AutoCloseable`. */\n\t\t@kotlin.jvm.JvmStatic\n\t\tfun of(java: {nested}): {name} = object : {name}, _Native.__Wraps {{\n\t\t\t// Read through `this`, past any parameter of its name, and by a name no member\n\t\t\t// of the interface takes, as each is in camel case.\n\t\t\toverride val __wrapped: {nested} = java\n\n{}\n\t\t}}\n\t}}",
+			"\t/**\n\t * [{name}] as Java implements it, which [of] wraps in one: each unsigned integer as the\n\t * signed one of its bits, an `Ipv4Addr` or `SocketAddrV4` as the interface it implements,\n\t * and the runtime's `Scalar`, `NonZero`, `USize`, `ISize`, or `U128` as what it holds,\n\t * checked as Java's value is made one.\n\t */\n\tinterface {nested} {{\n{}\n\t}}\n\n\tcompanion object {{\n\t\t/** [java] as a [{name}], which closes it as Rust drops it, where it is `AutoCloseable`. */\n\t\t@kotlin.jvm.JvmStatic\n\t\tfun of(java: {nested}): {name} = object : {name}, _Native.__Wraps {{\n\t\t\t// Read through `this`, past any parameter of its name, and by a name no member\n\t\t\t// of the interface takes, as each is in camel case.\n\t\t\toverride val __wrapped: {nested} = java\n\n{}\n\t\t}}\n\t}}",
 			declared.join("\n\n"),
 			wrapped.join("\n\n")
 		))
@@ -2860,10 +2916,7 @@ impl<'a> Gen<'a> {
 			.flat_map(|a| a.jni.iter().copied().zip(a.native.iter().cloned()))
 			.collect();
 		let params: Vec<(&str, &str)> = native.iter().map(|(j, k)| (*j, k.as_str())).collect();
-		let rust_pre: Vec<String> = (args.iter().flat_map(|a| &a.rust_check))
-			.chain(args.iter().flat_map(|a| &a.rust_pre))
-			.cloned()
-			.collect();
+		let rust_pre: Vec<String> = args.iter().flat_map(|a| a.rust_pre.clone()).collect();
 		let mut rust_args: Vec<String> = args.iter().flat_map(|a| a.rust_args.clone()).collect();
 		// A failed check aborts, naming the setter.
 		if sig.status().is_some() {
@@ -3043,7 +3096,10 @@ impl<'a> Gen<'a> {
 			return name.clone();
 		}
 		// Named by the type as it reads unqualified, so qualifying it renames no exception.
-		let bare = self.unqualified(&kt);
+		let bare = match e {
+			Type::Str | Type::String => "String".to_string(),
+			_ => self.unqualified(&kt),
+		};
 		let name = format!("{}Exception", bare.replace(['?', '<', '>', ',', ' ', '.'], ""));
 		let name = self.claim(&name, format!("the exception of `{kt}`"));
 		crate::lock::exception(&mut self.locked, self.abi, e, &kt, &name);
@@ -3407,10 +3463,7 @@ impl<'a> Gen<'a> {
 		// A future's call also takes the signal its waker parks, if its first poll pends.
 		let signal = export.future.is_some().then(|| self.fresh("s"));
 		exprs.extend(signal.clone());
-		let mut rust_pre: Vec<String> = (args.iter().flat_map(|a| &a.rust_check))
-			.chain(args.iter().flat_map(|a| &a.rust_pre))
-			.cloned()
-			.collect();
+		let mut rust_pre: Vec<String> = args.iter().flat_map(|a| a.rust_pre.clone()).collect();
 		if status {
 			rust_pre.push("let mut status = 0;".to_string());
 		}
@@ -4239,11 +4292,11 @@ impl<'a> Gen<'a> {
 						}
 						Type::NonZero(int) => {
 							let (jni, native) = jni_type(abi, &Ty::Int(*int), ty);
-							(jni, native, non_zero(&to_signed(*int, &e)), from_jni(*int, &p))
+							(jni, native, to_signed(*int, &format!("{e}.value")), from_jni(*int, &p))
 						}
 						Type::F32 => ("jfloat", "Float", e, p),
 						Type::F64 => ("jdouble", "Double", e, p),
-						Type::Char => ("jint", "Int", scalar_value(&e), format!("{p} as u32")),
+						Type::Char => ("jint", "Int", format!("{e}.value"), format!("{p} as u32")),
 						_ => ("jint", "Int", format!("{e}.value"), p),
 					};
 					arg.jni.push(jni);
@@ -4300,14 +4353,21 @@ impl<'a> Gen<'a> {
 								"jint" => format!("{slot}.toInt()"),
 								_ => slot,
 							};
-							(format!("{v} as i64"), from_signed(*int, &narrow))
+							let int_ = from_signed(*int, &narrow);
+							(
+								format!("{v} as i64"),
+								match ty {
+									Type::NonZero(_) => non_zero(*int, &int_),
+									_ => int_,
+								},
+							)
 						}
 						Type::F32 => (
 							format!("{v}.to_bits() as i64"),
 							format!("_Float.fromBits({slot}.toInt())"),
 						),
 						Type::F64 => (format!("{v}.to_bits() as i64"), format!("_Double.fromBits({slot})")),
-						Type::Char => (format!("{v} as i64"), format!("{slot}.toInt()")),
+						Type::Char => (format!("{v} as i64"), format!("_Scalar({slot}.toInt())")),
 						Type::Enum(e) => {
 							let class = self.qualified(&abi.enumeration(*e));
 							(format!("{v} as i64"), format!("{class}.of({slot}.toInt())"))
@@ -4517,15 +4577,20 @@ fn family_suffix(family: Family) -> &'static str {
 	}
 }
 
-/// The Kotlin `Int` `e` as a `char` crosses, throwing `IllegalArgumentException` unless it is
-/// a Unicode scalar value, as no Rust `char` holds any other.
-fn scalar_value(e: &str) -> String {
-	format!("_Native.__char({e})")
+/// The runtime's `NonZero` class of `int`.
+fn non_zero_class(int: Int) -> String {
+	let suffix = match int {
+		Int::Usize => "USize".to_string(),
+		Int::Isize => "ISize".to_string(),
+		int => int.rust().to_uppercase(),
+	};
+	format!("NonZero{suffix}")
 }
 
-/// The signed JNI integer `e` of a `NonZero`, throwing if it is zero, which no `NonZero` is.
-fn non_zero(e: &str) -> String {
-	format!("_Native.__nonZero({e})")
+/// The runtime's `NonZero` of `int` holding the Kotlin integer `e`, which Rust returned, so
+/// is never zero.
+fn non_zero(int: Int, e: &str) -> String {
+	format!("_{}({e})", non_zero_class(int))
 }
 
 /// The `_Native` function wrapping a Kotlin future of a value of the output whose names' stem
@@ -4623,7 +4688,7 @@ fn inline(api: &Api, ty: &Type) -> bool {
 /// `ty`, such as `kotlin.Long` for a `kotlin.ULong`.
 fn lowered(ty: &Type) -> Option<&'static str> {
 	match ty {
-		Type::Int(int) | Type::NonZero(int) if kt_int(*int).starts_with('U') => Some(match int {
+		Type::Int(int) if !matches!(int, Int::Usize | Int::Isize) && kt_int(*int).starts_with('U') => Some(match int {
 			Int::U8 => "kotlin.Byte",
 			Int::U16 => "kotlin.Short",
 			Int::U32 => "kotlin.Int",
@@ -4638,12 +4703,13 @@ fn lowered(ty: &Type) -> Option<&'static str> {
 
 /// Whether Kotlin holds a value of `ty` in a value class other than an unsigned integer's,
 /// which the JVM passes as its bits where it is not null, and Java only as its class, so it
-/// never passes bits Rust reads unchecked: an opaque value of a word, an `Ipv4Addr`, or a
-/// `SocketAddrV4`.
+/// never passes bits Rust reads unchecked: an opaque value of a word, an `Ipv4Addr`, a
+/// `SocketAddrV4`, or a checked wrapper, a `Scalar`, `NonZero`, `USize`, `ISize`, or `U128`.
 fn boxed(api: &Api, ty: &Type) -> bool {
 	match ty {
 		Type::Record(i) => api.records[*i].opaque.is_some_and(|o| word(&o)),
 		Type::IpAddr(Family::V4) | Type::SocketAddr(Family::V4) => true,
+		Type::Char | Type::NonZero(_) | Type::Int(Int::Usize | Int::Isize) | Type::U128 => true,
 		Type::Box(inner) => boxed(api, inner),
 		Type::Ref(_, inner) if !ty.written() => boxed(api, inner),
 		_ => false,
@@ -4853,7 +4919,27 @@ pub(crate) fn rust_c(abi: &Abi<'_>, c: &Ty) -> String {
 	}
 }
 
-/// The Kotlin type of an integer.
+/// The Kotlin type of an integer: its own, or the runtime's `USize` or `ISize`, which
+/// check the target's width as they are made.
+fn int_kt(int: Int) -> String {
+	match int {
+		Int::Usize => "_USize".to_string(),
+		Int::Isize => "_ISize".to_string(),
+		int => format!("kotlin.{}", kt_int(int)),
+	}
+}
+
+/// The JVM's primitive of an integer's bits.
+fn jvm_int(int: Int) -> &'static str {
+	match int {
+		Int::U8 | Int::I8 => "Byte",
+		Int::U16 | Int::I16 => "Short",
+		Int::U32 | Int::I32 => "Int",
+		_ => "Long",
+	}
+}
+
+/// The Kotlin primitive type of an integer's bits.
 fn kt_int(int: Int) -> &'static str {
 	match int {
 		Int::U8 => "UByte",
@@ -4895,9 +4981,9 @@ fn to_signed(int: Int, e: &str) -> String {
 		Int::U16 => format!("{e}.toShort()"),
 		Int::U32 => format!("{e}.toInt()"),
 		Int::U64 => format!("{e}.toLong()"),
-		// Checked against the library's target, which may be 32-bit.
-		Int::Usize => format!("_Native.__usize({e})"),
-		Int::Isize => format!("_Native.__isize({e})"),
+		// A `USize` or `ISize` holds only what the target's does.
+		Int::Usize => format!("{e}.value.toLong()"),
+		Int::Isize => format!("{e}.value"),
 		_ => e.to_string(),
 	}
 }
@@ -4908,7 +4994,9 @@ fn from_signed(int: Int, e: &str) -> String {
 		Int::U8 => format!("{e}.toUByte()"),
 		Int::U16 => format!("{e}.toUShort()"),
 		Int::U32 => format!("{e}.toUInt()"),
-		Int::U64 | Int::Usize => format!("{e}.toULong()"),
+		Int::U64 => format!("{e}.toULong()"),
+		Int::Usize => format!("_USize({e}.toULong())"),
+		Int::Isize => format!("_ISize({e})"),
 		_ => e.to_string(),
 	}
 }

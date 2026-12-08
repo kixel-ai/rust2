@@ -34,23 +34,27 @@ import java.util.Collections;
 import java.util.List;
 import rust2.std.Bytes;
 import rust2.std.Duration;
+import rust2.std.InvalidValueException;
 import rust2.std.IpAddr;
 import rust2.std.Ipv4Addr;
 import rust2.std.Ipv6Addr;
+import rust2.std.Scalar;
 import rust2.std.SocketAddrV4;
 import rust2.std.SocketAddrV6;
+import rust2.std.Str;
+import rust2.std.USize;
 import rust2.std.Unsigned;
 
 class Caller {
 	public static void main(String[] args) throws Exception {
-		try (Url url = Url.parse("https://example.com/a")) {
+		try (Url url = Url.parse(new Str("https://example.com/a"))) {
 			check(url.toString().equals("https://example.com/a"), "a companion's function is static");
 		}
 		try {
-			Url.parse("not a url").close();
+			Url.parse(new Str("not a url")).close();
 			throw new AssertionError("a relative URL parses");
 		} catch (StringException e) {
-			check(!e.getError().isEmpty(), "a declared exception is caught");
+			check(e.getError().getSize() > 0, "a declared exception is caught");
 		}
 		try {
 			check(ApiKt.sameObject(args, args), "a top-level function is static");
@@ -58,7 +62,7 @@ class Caller {
 			throw new AssertionError("the same object fails", e);
 		}
 		check(Point.getX_() == 0 && new Point(3, 4).getX() == 3, "a static apart from a field's getter takes a trailing _");
-		check(Shape.valueOf_("square") == Shape.SQUARE && Shape.valueOf("SQUARE") == Shape.SQUARE, "a static apart from an enum's valueOf takes a trailing _");
+		check(Shape.valueOf_(new Str("square")) == Shape.SQUARE && Shape.valueOf("SQUARE") == Shape.SQUARE, "a static apart from an enum's valueOf takes a trailing _");
 		check(IpAddr.of(InetAddress.getByName("127.0.0.1")).toString().equals("127.0.0.1"), "the runtime's companion functions are static");
 		check(Point.default_().equals(new Point(0, 0)), "Rust's Default is default_, which Java does not reserve");
 
@@ -114,7 +118,14 @@ class Caller {
 		try (Berth berth = Berth.new_(Unsigned.box(-2))) {
 			check(Unsigned.bits(berth.at()) == -2, "a nullable unsigned integer is boxed and unboxed");
 		}
-		check(ApiKt.measured(() -> Unsigned.box(-2L)) == -1L, "a closure returns an unsigned integer boxed");
+		check(USize.value(ApiKt.measured(() -> USize.of(-2L))) == -1L, "a closure returns a usize as its class");
+		check(Scalar.value(ApiKt.sameChar(Scalar.of(0x1F600))) == 0x1F600 && ApiKt.sameString(new Str("é")).toString().equals("é"), "a char and text cross as the runtime's classes");
+		try {
+			Scalar.of(0xD800);
+			throw new AssertionError("a surrogate is a Scalar");
+		} catch (InvalidValueException e) {
+			check(e.getMessage().equals("55296 is no Unicode scalar value, as a Rust char is"), "a Scalar refuses a surrogate as Java makes it");
+		}
 		check(Unsigned.bits(Unsigned.box((byte) -1)) == -1 && Unsigned.bits(Unsigned.box((short) -1)) == -1, "each width boxes and unboxes");
 
 		Levels levels = new Levels();
@@ -151,7 +162,7 @@ class Caller {
 		boolean closed;
 
 		@Override
-		public boolean log(byte level, String line) {
+		public boolean log(byte level, Str line) {
 			seen += level & 0xff;
 			return level == (byte) 200;
 		}

@@ -102,11 +102,9 @@ pub unsafe fn load(env: *mut JNIEnv, class: jclass, natives: &[JNINativeMethod])
 			}
 		}
 	}
-	// Looked up now, before a leaf can run: a `@FastNative` call refusing its borrow or an
-	// argument must not wait on another thread's lookup, which a collection pending on the
-	// leaf would stall.
+	// Looked up now, before a leaf can run: a `@FastNative` call refusing its borrow must not
+	// wait on another thread's lookup, which a collection pending on the leaf would stall.
 	method(env, &REFUSED, REFUSED_METHOD.0, REFUSED_METHOD.1);
-	method(env, &INVALID, INVALID_METHOD.0, INVALID_METHOD.1);
 	true
 }
 
@@ -208,30 +206,6 @@ pub fn refuse<R>(env: *mut JNIEnv, status: i32, what: &str) -> R {
 	}
 }
 
-static INVALID: OnceLock<usize> = OnceLock::new();
-const INVALID_METHOD: (&CStr, &CStr) = (c"__invalid", c"(Ljava/lang/String;)Ljava/lang/Throwable;");
-
-/// Throw the `_Native.__Invalid`, an `IllegalArgumentException`, an argument holding a
-/// value its Rust type cannot raises, which the native method then returns with, as
-/// [`raised`] does. Its own class tells Kotlin the call moved nothing.
-#[cold]
-fn invalid(env: *mut JNIEnv, message: &CStr) {
-	let id = method(env, &INVALID, INVALID_METHOD.0, INVALID_METHOD.1);
-	// SAFETY: `env` is this thread's, and `__invalid` takes the message.
-	unsafe {
-		let text = ((**env).v1_2.NewStringUTF)(env, message.as_ptr());
-		if text.is_null() {
-			fail(env, "jni", "a message did not fit");
-		}
-		let args = [jvalue { l: text }];
-		let invalid = ((**env).v1_2.CallStaticObjectMethodA)(env, class(), id, args.as_ptr());
-		if invalid.is_null() || ((**env).v1_2.ExceptionCheck)(env) {
-			fail(env, "jni", "a call into Kotlin threw");
-		}
-		((**env).v1_2.Throw)(env, invalid);
-	}
-}
-
 /// What a native method returns once it threw, which Kotlin never reads: zeroed, as a
 /// JNI scalar or a null reference is.
 pub fn raised<R>() -> R {
@@ -274,9 +248,9 @@ impl Drop for Frame {
 	}
 }
 
-/// Check the call into a closure or callback Kotlin implements: if Kotlin refused what it
-/// returned with `_Native.__Invalid`, as a value its Rust type cannot hold, or a call it
-/// made threw `_Native.__Unwound`, unwind the Rust frames between to the native method
+/// Check the call into a closure or callback Kotlin implements: if it threw the runtime's
+/// `InvalidValueException`, making a value its Rust type cannot hold, or a call it made threw
+/// `_Native.__Unwound`, unwind the Rust frames between to the native method
 /// below, which throws `__Unwound` to the Kotlin call that reached the closure, as Rust's
 /// own closure panicking unwinds them. Anything else thrown aborts, as [`threw`] does.
 pub fn unwinds(env: *mut JNIEnv, what: &str) {
@@ -288,8 +262,8 @@ pub fn unwinds(env: *mut JNIEnv, what: &str) {
 
 static UNWOUND: OnceLock<usize> = OnceLock::new();
 
-/// Unwind with the `__Unwound` of the exception pending if it is the binding's `__Invalid`
-/// or `__Unwound`, aborting if no native method is below to throw it, as on a thread Rust
+/// Unwind with the `__Unwound` of the exception pending if it is the runtime's
+/// `InvalidValueException` or `__Unwound`, aborting if no native method is below to throw it, as on a thread Rust
 /// attached that no outer [`upcall`] called into Kotlin on, or if a library built to abort
 /// on a panic cannot unwind. Any other stays pending.
 #[cold]
@@ -492,52 +466,20 @@ pub fn new_block<T: Prim>(env: *mut JNIEnv, list: rt::List<T>) -> jarray {
 	}
 }
 
-/// A `String`'s UTF-8, encoded once, or none for null; or else, for one holding a lone
-/// surrogate, which UTF-8 has no form of, none at all, having thrown.
-pub fn text(env: *mut JNIEnv, text: jstring) -> Option<Option<Vec<u8>>> {
-	match text.is_null() {
-		true => Some(None),
-		false => utf8(env, text).map(Some),
-	}
-}
-
 /// Bytes Rust takes, or none.
 pub fn buf(bytes: Option<Vec<u8>>) -> rt::Buf {
 	bytes.map_or(rt::Buf::NONE, rt::Buf::vec)
 }
 
-/// A live `String`'s UTF-8, or none for one holding a lone surrogate, having thrown. JNI's
-/// own UTF-8 is modified, which differs for NUL and past the BMP, so the UTF-16 is read a
-/// chunk at a time and encoded here, checked as it is.
-fn utf8(env: *mut JNIEnv, text: jstring) -> Option<Vec<u8>> {
-	const CHUNK: usize = 1024;
-	// SAFETY: `text` is a live `String` the call was given.
-	let len = unsafe { ((**env).v1_2.GetStringLength)(env, text) } as usize;
-	let mut out = Vec::with_capacity(len);
-	let mut chunk = [0u16; CHUNK];
-	let mut at = 0;
-	while at < len {
-		let n = (len - at).min(CHUNK);
-		// SAFETY: `at + n` is within the string, and `chunk` holds `n`.
-		unsafe { ((**env).v1_2.GetStringRegion)(env, text, at as jint, n as jint, chunk.as_mut_ptr()) };
-		let mut units = &chunk[..n];
-		// A pair split across chunks is read whole with the next.
-		if at + n < len && (0xD800..0xDC00).contains(&units[n - 1]) {
-			units = &units[..n - 1];
-		}
-		at += units.len();
-		for c in char::decode_utf16(units.iter().copied()) {
-			match c {
-				Ok(c) if c.is_ascii() => out.push(c as u8),
-				Ok(c) => out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes()),
-				Err(_) => {
-					invalid(env, c"a String with a lone surrogate has no UTF-8, as Rust's text is");
-					return None;
-				}
-			}
-		}
+/// A view of a `Str`'s UTF-8, or none, for the call alone: text the runtime checked once, as
+/// the `Str` was made, so the glue reads it unchecked, as no C caller reaches this entry
+/// point.
+pub fn text(utf8: &Option<Vec<u8>>) -> rt::Buf {
+	match utf8 {
+		// SAFETY: a `Str`'s bytes, which only UTF-8 makes, or Rust's own text returned.
+		Some(utf8) => rt::Buf::text(unsafe { std::str::from_utf8_unchecked(utf8) }),
+		None => rt::Buf::NONE,
 	}
-	Some(out)
 }
 
 /// `len` bytes of a live `byte[]` from `start`, copied, failing loud past its end, which
@@ -1586,38 +1528,28 @@ pub struct Reader<'a> {
 	/// The call's thread, and the arrays the encoding names by place.
 	env: *mut JNIEnv,
 	refs: jobjectArray,
-	/// The UTF-8 of each text the encoding names, in order, and how many it has read.
-	texts: Vec<Vec<u8>>,
-	read: usize,
 	/// Whether the value read is one Rust takes, so Rust's own bytes in it, outside an
 	/// array, cross as a second owner of them rather than a view.
 	take: bool,
 }
 
 impl<'a> Reader<'a> {
-	/// A reader of a value Rust only reads, as through a pointer, whose encoding names
-	/// the objects of `refs` by place, with the place of each text after it; or none,
-	/// having thrown, if a text holds a lone surrogate. Each text is encoded before any of
-	/// the value is read, so nothing read needs freeing when one throws.
-	pub fn new(env: *mut JNIEnv, bytes: &'a [u8], refs: jobjectArray) -> Option<Self> {
-		let mut r = Self::plain(bytes);
-		if refs.is_null() {
-			return Some(r);
+	/// A reader of a value Rust only reads, as through a pointer, whose encoding names the
+	/// objects of `refs` by place.
+	pub fn new(env: *mut JNIEnv, bytes: &'a [u8], refs: jobjectArray) -> Self {
+		Self {
+			env,
+			refs,
+			..Self::plain(bytes)
 		}
-		(r.env, r.refs) = (env, refs);
-		let count = r.trailer(1)[0];
-		let places = r.trailer(count as usize);
-		r.texts = Vec::with_capacity(places.len());
-		for place in places {
-			let text = r.object(place, |env, text| utf8(env, text))?;
-			r.texts.push(text);
-		}
-		Some(r)
 	}
 
 	/// A reader of a value passed by value, which Rust takes.
-	pub fn taking(env: *mut JNIEnv, bytes: &'a [u8], refs: jobjectArray) -> Option<Self> {
-		Self::new(env, bytes, refs).map(|r| Self { take: true, ..r })
+	pub fn taking(env: *mut JNIEnv, bytes: &'a [u8], refs: jobjectArray) -> Self {
+		Self {
+			take: true,
+			..Self::new(env, bytes, refs)
+		}
 	}
 
 	/// A reader of a value that names no object, as a callback's return.
@@ -1627,22 +1559,8 @@ impl<'a> Reader<'a> {
 			arrays: Vec::new(),
 			env: std::ptr::null_mut(),
 			refs: std::ptr::null_mut(),
-			texts: Vec::new(),
-			read: 0,
 			take: false,
 		}
-	}
-
-	/// The last `n` `i32`s of the encoding, taken off its end.
-	fn trailer(&mut self, n: usize) -> Vec<i32> {
-		let Some(at) = self.bytes.len().checked_sub(4 * n) else {
-			rt::fail("jni", "an encoded value is truncated");
-		};
-		let (head, tail) = self.bytes.split_at(at);
-		self.bytes = head;
-		tail.chunks_exact(4)
-			.map(|b| i32::from_le_bytes(b.try_into().expect("4 bytes")))
-			.collect()
 	}
 
 	/// What `make` makes of the object at `at` of `refs`.
@@ -1663,17 +1581,18 @@ impl<'a> Reader<'a> {
 		made
 	}
 
-	/// The next text the encoding names, as [`Self::kept`] keeps it.
-	fn text(&mut self) -> rt::Buf {
-		let Some(text) = self.texts.get_mut(self.read) else {
-			rt::fail("jni", "an encoded value names more text than it has");
+	/// A view of the `Str`'s UTF-8 at `at` of `refs`, copied once and kept until the reader
+	/// drops: text the runtime checked as the `Str` was made, so the glue reads it unchecked,
+	/// copying it where Rust takes it.
+	fn text(&mut self, at: i32) -> rt::Buf {
+		let Some(utf8) = self.object(at, |env, array| bytes(env, array)) else {
+			rt::fail("jni", "an encoded value names no text");
 		};
-		self.read += 1;
-		match self.take {
-			true => rt::Buf::vec(std::mem::take(text)),
-			// The vector's heap block, which the view reads, stays put until the reader drops.
-			false => rt::Buf::view(text),
-		}
+		// SAFETY: a `Str`'s bytes, which only UTF-8 makes.
+		let view = rt::Buf::text(unsafe { std::str::from_utf8_unchecked(&utf8) });
+		// The vector's heap block, which the view reads, stays put as the box moves.
+		self.arrays.push(Box::new(utf8));
+		view
 	}
 
 	/// Bytes made once by `make` from the object at `at` of `refs`: taken where the reader
@@ -1955,7 +1874,10 @@ impl Wire for rt::Buf {
 				let (start, len) = (r.get::<i32>(), r.get::<i32>());
 				r.referred(at, |env, buffer| direct(env, buffer, start, len))
 			}
-			TEXT => r.text(),
+			TEXT => {
+				let at = r.get::<i32>();
+				r.text(at)
+			}
 			len => match usize::try_from(len) {
 				Ok(len) => rt::Buf::view(r.take(len)),
 				Err(_) => rt::Buf::NONE,
@@ -1994,7 +1916,7 @@ const KOTLIN: i32 = -3;
 /// start and how many, where an encoded buffer's length would.
 const DIRECT: i32 = -5;
 
-/// What marks the next of a call's texts, which its objects hold, where an encoded buffer's
+/// What precedes the place in a call's objects of a `Str`'s UTF-8, where an encoded buffer's
 /// length would.
 const TEXT: i32 = -4;
 
