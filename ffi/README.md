@@ -1863,7 +1863,11 @@ fails.
   call that meets
   a closed object, as its receiver or anywhere in its arguments, throws a `StateError`
   before Rust sees it. A `self` method, or passing the object by value, moves its value
-  out. `Clone` is `clone()`, and a `pub`
+  out. An `Arc<T>` of an object is its class: one returned owns a handle sharing the
+  `Arc`, whose value a `&mut self` call or a move refuses with a `StateError`, as an
+  `Arc` lends it only shared; one passed is lent, never closed, its handle's `Arc`
+  shared, or an owned handle's value moved into a new one, after which a call through
+  the handle throws a `StateError`. `Clone` is `clone()`, and a `pub`
   field a getter and a setter.
 - **Checks**: a borrow or move Rust's rules refuse throws a `StateError` naming the
   function and the rule, before any Rust code runs, so the call changed nothing.
@@ -1879,7 +1883,9 @@ fails.
   **opaque value** is a final class of its bytes as `int`s, with a private constructor,
   so only Rust makes one. It never changes: a `&mut self` method, a field's setter
   included, returns the value as the call left it, `x = x.add(o)`, and beside Rust's own
-  return, a record, with each element of a tuple Rust returns, `final (y, n) = x.take()`. A plain enum's `==` is Dart's, by its value.
+  return, a record, with each element of a tuple Rust returns, `final (y, n) = x.take()`.
+  A record's or data enum's `&mut self` method returns it so too: `walk.step(2, 'b')` is a
+  `(Walk, int)`. A plain enum's `==` is Dart's, by its value.
 - **Integers** are `int`, but for `u64` and `usize`, which are the runtime's `U64`: an
   extension type on the `int` of its 64 bits, costing nothing over it, which compares
   unsigned and converts, checked, to and from an `int` (`U64(5)`, `toInt()`) or a
@@ -1908,12 +1914,20 @@ fails.
   returns is copied into a `String`. A path is the runtime's `PathBuf` of its bytes,
   crossing as bytes do, so one that is not UTF-8 crosses whole: `PathBuf(String)` makes
   one, and `toFilePath()` is its `String`, throwing a `FormatException` where it is not
-  UTF-8. `Option<T>` is `T?`, a tuple a Dart record, and a `Vec<T>` or `&[T]` a
+  UTF-8. `Option<T>` is `T?`, and an `Option` inside another a nullable of the runtime's
+  `Option<T>`, a sealed class of `Some` and `None`, as Dart has one null, so
+  `Option<Option<int>>` is `Option<int>?`. A `Result` inside a value is the runtime's
+  `Result<T, E>`, a sealed class of `Ok` and `Err`, whose `()` side is `void`, of `null`.
+  A tuple is a Dart record, a set, `VecDeque`, `BinaryHeap`, `SmallVec`, or `[T; N]` a list
+  as a `Vec<T>` is, its items in the order Rust gives, so a `HashSet`'s and a heap's in none
+  Rust promises, and a map a list of `(K, V)` records likewise. A `[T; N]` passed in throws an
+  `ArgumentError` unless it holds exactly `N` items. A `Vec<T>` or `&[T]` is a
   `List<T>`, except one of a fixed-width integer other than `u8` (bytes) or `u128` or of a float, or a `Box<[T]>` of one, which
   is the `dart:typed_data` list of its width, such as a `Uint32List` or `Float64List`:
   copied whole into the call's memory passed in, and out of Rust's returned; a `u64`'s is
-  a `List<U64>`, a `Uint64List` read as `U64`s. A `u128` is a `BigInt`, which throws an
-  `ArgumentError` passed in out of its range. A `[u8; N]` is a generated `ArrayU8x<N>`,
+  a `List<U64>`, a `Uint64List` read as `U64`s. A `u128` or `i128` is a `BigInt`, which
+  throws an `ArgumentError` passed in out of its range, as does a zero passed for its
+  `NonZero`. A `[u8; N]` is a generated `ArrayU8x<N>`,
   which copies the list it is made of and throws an `ArgumentError` unless it holds
   exactly `N` bytes. `Duration` is the runtime's `RustDuration`, its `U64` seconds and
   nanoseconds below one, which throws a `RangeError` made of a second's nanoseconds or
@@ -1926,7 +1940,7 @@ fails.
   crosses whole. `IpAddr.from`, `Ipv4Addr.from`, and `Ipv6Addr.from` take a `dart:io`
   `InternetAddress`, throwing an `ArgumentError` for a Unix one, one of the other family,
   or an IPv6 one with a scope, which Rust's has none of; `toInternetAddress()` gives one.
-- **Errors**: a `Result`'s error is thrown. An exported error type is thrown as itself,
+- **Errors**: a `Result`'s error is thrown, a `()` one as the runtime's `UnitException`. An exported error type is thrown as itself,
   implementing `Exception`, and any other in a final class `<T>Exception` holding it as
   `error`, such as `StringException`.
 - **Traits** are abstract classes. Rust calls an implementation's methods on the isolate's

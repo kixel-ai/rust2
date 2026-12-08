@@ -470,6 +470,89 @@ final class Mut<T> {
   Mut(this.value);
 }
 
+/// Rust's `Option<T>` where Dart's one null cannot say it: the inner one of an `Option` in
+/// another, whose outer one is nullable, so `Option<Option<int>>` is `Option<int>?`.
+sealed class Option<T> {
+  const Option();
+}
+
+/// Rust's `Some`.
+final class Some<T> extends Option<T> {
+  final T value;
+
+  const Some(this.value);
+
+  @override
+  bool operator ==(Object other) => other is Some<T> && other.value == value;
+
+  @override
+  int get hashCode => Object.hash(Some, value);
+
+  @override
+  String toString() => 'Some($value)';
+}
+
+/// Rust's `None`.
+final class None<T> extends Option<T> {
+  const None();
+
+  @override
+  bool operator ==(Object other) => other is None<T>;
+
+  @override
+  int get hashCode => (None).hashCode;
+
+  @override
+  String toString() => 'None';
+}
+
+/// Rust's `Result<T, E>` inside another value, such as a list: a function's own error is
+/// thrown instead.
+sealed class Result<T, E> {
+  const Result();
+}
+
+/// Rust's `Ok`.
+final class Ok<T, E> extends Result<T, E> {
+  final T value;
+
+  const Ok(this.value);
+
+  @override
+  bool operator ==(Object other) => other is Ok<T, E> && other.value == value;
+
+  @override
+  int get hashCode => Object.hash(Ok, value);
+
+  @override
+  String toString() => 'Ok($value)';
+}
+
+/// Rust's `Err`.
+final class Err<T, E> extends Result<T, E> {
+  final E error;
+
+  const Err(this.error);
+
+  @override
+  bool operator ==(Object other) => other is Err<T, E> && other.error == error;
+
+  @override
+  int get hashCode => Object.hash(Err, error);
+
+  @override
+  String toString() => 'Err($error)';
+}
+
+/// What a function whose Rust returns `Result<T, ()>` throws for its `Err(())`, an error
+/// holding no value.
+final class UnitException implements Exception {
+  const UnitException();
+
+  @override
+  String toString() => '()';
+}
+
 /// What a [Cancelable] completes with once cancelled.
 final class Cancelled implements Exception {
   const Cancelled();
