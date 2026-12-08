@@ -15,8 +15,8 @@ Decided 2026-12-07 (maintainer, `/quest-plan` in `rust2`):
 Implementation and verification:
 
 - **DevTools Custom Formatters:** export an opt-in, tree-shakable `installDevtoolsFormatters()` helper from `@rust2/std` that registers a `window.devtoolsFormatters` entry rendering `std.Result` (`Ok(...)` / `Err(...)`), `std.Bytes` (byte length, lent vs copied state, hex/UTF-8 preview), `Opaque` (type tag and length), `Ref`/`RefMut` (referent type and validity), and `rt.Handle` (Rust type name, closed state, and optional `debug()` preview when safe).
-- **Dev-mode leak attribution:** add an opt-in dev toggle (`setDebugTracking(true)` or similar in `rt.ts`) that captures JS creation stacks on handle and lent `std.Bytes` allocation, logging the offending creation stack via `console.warn` when `FinalizationRegistry` reclaims an undisposed object or when lent `std.Bytes` trips the 1/4 memory backpressure threshold; verify zero overhead when disabled.
-- **`rust2-ts` source-map verification:** add an automated test in `ts/tests/` that resolves generated `.ts` / `.js` line/column coordinates back through emitted `.ts.map` files to exact `.rs` file paths and line numbers (including across functions and panics).
+- **Dev-mode leak attribution:** add an opt-in dev toggle (`setDebugTracking(true)` or similar in `rt.ts`) that captures JS creation stacks on handle and lent `std.Bytes` allocation, logging the offending creation stack via `console.warn` when `FinalizationRegistry` reclaims an undisposed object and reporting the creation stacks of the **currently held lent `std.Bytes`** when `lends()` (`ffi/runtime/rt.ts:831-835`) falls back to copying past the 1/4 memory backpressure threshold; verify zero overhead when disabled.
+- **`rust2-ts` source-map verification:** extend the existing `maps()` test in `ts/tests/fixtures.rs:245` (which already parses every emitted `.ts.map` with `oxc_sourcemap`) with concrete line and column mapping assertions back to `.rs` source coordinates (including across functions and panics).
 
 ## Required
 

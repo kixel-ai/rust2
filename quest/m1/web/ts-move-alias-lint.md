@@ -16,8 +16,8 @@ Implementation and verification:
 
 - Add two focused rules (or checks within the existing lint package):
   - `no-use-after-move`: track local bindings passed into a parameter typed as `Owned<T>` (not `Ref<T>` or `RefMut<T>`) across straight-line statements and branches; flag any subsequent read, method call, or argument pass before reassignment, while allowing clean branch-only moves and rebinding.
-  - `no-aliased-mut-borrow`: flag call expressions where the same identifier or simple member path appears in two argument positions and at least one parameter is typed `RefMut<T>` (including receiver + argument, such as `Foo.combine(x, x)` where `self` or the second arg is `RefMut`).
-- Add positive and negative fixtures covering control-flow merges, loops, rebinding, `Owned<T>` returns/stores, `Ref<T>` + `Ref<T>` (allowed), `RefMut<T>` + `Ref<T>` (flagged), and `RefMut<T>` + `RefMut<T>` (flagged), and enable both checks on `rust2`'s own TypeScript test suites.
+  - `no-aliased-mut-borrow`: flag call expressions where the same identifier or simple member path appears in two argument positions and at least one parameter is typed `RefMut<T>` or `Owned<T>` (including receiver + argument, such as `Foo.combine(x, x)` with `RefMut` or `Track.replace(x, x)` with `Owned` + `Ref`/`RefMut`, which would otherwise trap at runtime with `Status::Moved` or `Status::Exclusive`).
+- Add positive and negative fixtures covering control-flow merges, loops, rebinding, `Owned<T>` returns/stores, `Ref<T>` + `Ref<T>` (allowed), `RefMut<T>` + `Ref<T>` (flagged), `RefMut<T>` + `RefMut<T>` (flagged), `Owned<T>` + `Ref<T>` (flagged), and `Owned<T>` + `RefMut<T>` (flagged), and enable both checks on `rust2`'s own TypeScript test suites.
 
 ## Required
 

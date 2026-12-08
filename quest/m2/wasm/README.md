@@ -41,7 +41,11 @@ Decided with the maintainer on 2026-11-09, in the quest audit:
 - ✅ m2, with per-target export in m1, which landed in
   [#689](https://github.com/kixel-ai/rust2/pull/689) and
   [#700](https://github.com/kixel-ai/rust2/pull/700). Rejected: all of it in m1; all of it
-  in m2.
+  in m2. (Partially superseded 2026-12-07 by [quest/m1/web](/quest/m1/web/README.md), which
+  places the new web runtime `unload()`, `+simd128`, `@rust2/std` Web Platform ergonomics,
+  DevTools diagnostics, COOP/COEP-free `<pkg>/worker` proxy, and 2026 WASM feature spikes
+  in `m1` while keeping this gate, `kio-timers`, and the caller-sized relinking decision in
+  `m2`.)
 - ✅ Until the gate reports, translator work is only what the gate needs.
   [m3](/quest/m3/README.md#plan) records what waits. (Originally this kept the model's
   remaining refusals and `routes.md` inside the gate and rejected freezing the model's work;
