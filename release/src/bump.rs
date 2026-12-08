@@ -13,7 +13,7 @@ use toml_edit::{DocumentMut, Item, TableLike, Value};
 use crate::git;
 use crate::index::{self, Entry, Index};
 use crate::plan::{self, Plan};
-use crate::workspace::Workspace;
+use crate::workspace::{PathDependency, Workspace};
 
 /// Each bumped crate's `(current, next)` version.
 type Bumps = BTreeMap<String, (Version, Version)>;
@@ -64,6 +64,13 @@ pub fn bump(manifest: Option<&Path>, index: &Index, unit: Option<&str>) -> Resul
 			root.display()
 		)
 	})?;
+	if unit.is_some() {
+		let batch: Vec<_> = plan.crates.iter().map(|c| format!("{}@{}", c.name, c.next)).collect();
+		eprintln!(
+			"After committing, pass these explicit members to `rust2-release publish` for the same workspace and registry: {}",
+			batch.join(" ")
+		);
+	}
 	Ok(plan)
 }
 
@@ -75,9 +82,7 @@ fn apply(
 	published: &BTreeMap<String, Vec<Entry>>,
 ) -> Result<()> {
 	let edited = edit_manifests(workspace, bumps)?;
-	if edited {
-		update_lock(workspace, bumps)?;
-	}
+	update_lock(workspace, bumps)?;
 	if edited && let Some(hook) = &workspace.config.post_bump {
 		run(Command::new(&hook[0]).args(&hook[1..]).current_dir(&workspace.root))
 			.context("[workspace.metadata.release] post-bump failed")?;
@@ -89,7 +94,7 @@ fn apply(
 /// Cargo, such as cbindgen's `cargo metadata`, resolves the batch's unpublished versions too.
 ///
 /// Every registry package resolves from a directory source standing in for the registry: the
-/// lockfile's packages vendored, each published crate at its latest published version, and the
+/// lockfile's packages vendored, the published workspace crates the batch can resolve, and the
 /// batch, each crate staged once packaged and verified. Cargo's own overlay of a batch reaches
 /// neither a build script's Cargo nor a replaced registry. A directory source keeps each
 /// package's registry identity and checksum, so the outer and nested Cargo read one lockfile.
@@ -126,48 +131,77 @@ fn package(
 		Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
 		Err(e) => return Err(e).with_context(|| format!("removing {}", staged.display())),
 	}
-	vendor(workspace, &staged)?;
+	run(cargo(workspace).args(["fetch", "--locked", "--quiet"])).context("cargo fetch failed")?;
+	let installed = vendor(workspace, &workspace.root.join("Cargo.lock"), &staged)?;
 	let cache = workspace.target_dir.join("rust2-release/crates");
 	std::fs::create_dir_all(&cache).with_context(|| format!("creating {}", cache.display()))?;
 	let edited = Workspace::load(Some(&workspace.root.join("Cargo.toml")))?;
 	let ships = |name: &str| release.iter().any(|r| r == name);
-	let best = |name: &str, req: &VersionReq| index::matching(&published[name], req);
-	let mut pending: Vec<_> = published
-		.iter()
-		.filter_map(|(name, entries)| Some((name.as_str(), index::latest(entries)?)))
-		.collect();
-	for krate in edited.crates.iter().filter(|c| ships(&c.name)) {
-		for (name, req) in edited.edges(krate)?.into_iter().chain(edited.dev_edges(krate)?) {
-			if let Some(entry) = best(&name, &req) {
-				pending.push((
-					published.get_key_value(&name).expect("a workspace index entry").0,
-					entry,
-				));
+	let best = |dep: &PathDependency| index::matching(&published[&dep.package], &dep.req, &dep.features);
+	let order = crate::publish::order(&edited, ships, |dep| best(dep).is_some())?;
+	let mut packaged_first = BTreeSet::new();
+	let mut roots = BTreeMap::<_, BTreeSet<_>>::new();
+	for krate in order.iter().filter(|c| ships(&c.name)) {
+		for dep in edited.edges(krate)?.into_iter().chain(edited.dev_edges(krate)?) {
+			if !packaged_first.contains(dep.package.as_str())
+				&& let Some(entry) = best(&dep)
+			{
+				let name = published
+					.get_key_value(&dep.package)
+					.expect("a workspace index entry")
+					.0;
+				roots
+					.entry((name.as_str(), &entry.vers))
+					.or_default()
+					.extend(dep.features);
+			}
+		}
+		packaged_first.insert(krate.name.as_str());
+	}
+	let mut pending: Vec<_> = roots.keys().copied().collect();
+	let mut stage_more = false;
+	let mut versions = BTreeSet::new();
+	while let Some((name, version)) = pending.pop() {
+		if !versions.insert((name, version)) {
+			continue;
+		}
+		let entry = published[name]
+			.iter()
+			.find(|e| &e.vers == version)
+			.expect("a published version");
+		for dep in entry.deps.iter().filter(|d| d.kind.as_deref() != Some("dev")) {
+			let name = dep.package.as_deref().unwrap_or(&dep.name);
+			let req = VersionReq::parse(&dep.req).with_context(|| format!("published requirement on {name}"))?;
+			if let Some((name, entries)) = published.get_key_value(name).filter(|_| dep.registry.is_none())
+				&& let Some(entry) = index::matching(entries, &req, &dep.features)
+			{
+				pending.push((name, &entry.vers));
+			} else {
+				stage_more |= !installed
+					.get(name)
+					.is_some_and(|versions| versions.iter().any(|v| req.matches(v)));
 			}
 		}
 	}
-	let mut staged_versions = BTreeSet::new();
-	while let Some((name, entry)) = pending.pop() {
-		if staged_versions.insert((name, &entry.vers)) {
-			stage(
-				&staged,
-				name,
-				&entry.vers,
-				&crate::archive::fetch(index, &cache, name, entry)?,
-			)?;
-			for dep in entry
-				.deps
-				.iter()
-				.filter(|d| d.kind.as_deref() != Some("dev") && d.registry.is_none())
-			{
-				let name = dep.package.as_deref().unwrap_or(&dep.name);
-				if let Some((name, entries)) = published.get_key_value(name)
-					&& let Some(entry) = index::matching(entries, &dep.req)
-				{
-					pending.push((name, entry));
-				}
-			}
-		}
+	versions.extend(
+		published
+			.iter()
+			.filter_map(|(name, entries)| Some((name.as_str(), &index::latest(entries)?.vers))),
+	);
+	for &(name, version) in &versions {
+		let entry = published[name]
+			.iter()
+			.find(|e| &e.vers == version)
+			.expect("a published version");
+		stage(
+			&staged,
+			name,
+			version,
+			&crate::archive::fetch(index, &cache, name, entry)?,
+		)?;
+	}
+	if stage_more {
+		resolve_fallbacks(workspace, index, &staged, &roots, &versions)?;
 	}
 
 	let config = Config::write(&packaged.join(".cargo/config.toml"), &staged, publish_url(index))?;
@@ -191,7 +225,7 @@ fn package(
 	// Each crate packages and verifies after its dependencies are staged. The edited manifests
 	// hold the requirements a versioned dev-dependency must meet, from the batch or the latest
 	// published version that the staged registry holds.
-	for krate in crate::publish::order(&edited, ships, |name, req| best(name, req).is_some())? {
+	for krate in order {
 		let name = krate.name.as_str();
 		if !release.iter().any(|r| r == name) {
 			continue;
@@ -205,6 +239,52 @@ fn package(
 	Ok(())
 }
 
+/// Let Cargo resolve archived manifests when a published fallback needs dependencies the
+/// workspace no longer locks. Resolve in a scratch workspace so its lock cannot change ours.
+fn resolve_fallbacks(
+	workspace: &Workspace,
+	index: &Index,
+	staged: &Path,
+	roots: &BTreeMap<(&str, &Version), BTreeSet<String>>,
+	versions: &BTreeSet<(&str, &Version)>,
+) -> Result<()> {
+	use std::fmt::Write as _;
+
+	let scratch = tempfile::tempdir_in(&workspace.target_dir)?;
+	let mut manifest = String::from(
+		"[workspace]\nresolver = \"3\"\n\n[package]\nname = \"rust2-release-fallbacks\"\nversion = \"0.0.0\"\nedition = \"2024\"\n\n[lib]\npath = \"lib.rs\"\n\n[dependencies]\n",
+	);
+	let path = |name, version| Value::from(staged.join(format!("{name}-{version}")).to_string_lossy().as_ref());
+	for (i, (&(name, version), features)) in roots.iter().enumerate() {
+		let package = Value::from(name);
+		let path = path(name, version);
+		let features: toml_edit::Array = features.iter().map(|f| Value::from(f.as_str())).collect();
+		writeln!(
+			manifest,
+			"fallback{i} = {{ package = {package}, path = {path}, features = {features} }}"
+		)
+		.unwrap();
+	}
+	let registry = publish_url(index).map(|url| Value::from(format!("sparse+{url}")).to_string());
+	for registry in std::iter::once("crates-io").chain(registry.as_deref()) {
+		writeln!(manifest, "\n[patch.{registry}]").unwrap();
+		for (i, &(name, version)) in versions.iter().enumerate() {
+			let package = Value::from(name);
+			let path = path(name, version);
+			writeln!(manifest, "staged{i} = {{ package = {package}, path = {path} }}").unwrap();
+		}
+	}
+	let manifest_path = scratch.path().join("Cargo.toml");
+	std::fs::write(&manifest_path, manifest)?;
+	std::fs::write(scratch.path().join("lib.rs"), "")?;
+	run(cargo(workspace)
+		.args(["fetch", "--quiet", "--manifest-path"])
+		.arg(&manifest_path))
+	.context("resolving registry dependencies of published workspace crates")?;
+	vendor(workspace, &scratch.path().join("Cargo.lock"), staged)?;
+	Ok(())
+}
+
 /// The registry `bump` packages for, unless it is crates.io.
 fn publish_url(index: &Index) -> Option<&str> {
 	index.url().filter(|url| *url != crate::index::CRATES_IO)
@@ -214,8 +294,7 @@ fn publish_url(index: &Index) -> Option<&str> {
 /// `.crate` files `cargo fetch` caches, each checked against the lockfile's checksum. Git packages
 /// stay out: nothing published depends on one, and one may share a registry package's name and
 /// version, as moq's patched `uniffi` does, which `cargo vendor` refuses.
-fn vendor(workspace: &Workspace, staged: &Path) -> Result<()> {
-	run(cargo(workspace).args(["fetch", "--locked", "--quiet"])).context("cargo fetch failed")?;
+fn vendor(workspace: &Workspace, path: &Path, staged: &Path) -> Result<BTreeMap<String, Vec<Version>>> {
 	std::fs::create_dir_all(staged).with_context(|| format!("creating {}", staged.display()))?;
 	// One directory per registry Cargo fetched from, named after its URL's hash.
 	let home = match std::env::var_os("CARGO_HOME") {
@@ -232,9 +311,9 @@ fn vendor(workspace: &Workspace, staged: &Path) -> Result<()> {
 		Err(e) => return Err(e).with_context(|| format!("reading {}", cache.display())),
 	};
 
-	let path = workspace.root.join("Cargo.lock");
-	let text = std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
+	let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
 	let lock: LockFile = toml::from_str(&text).with_context(|| format!("parsing {}", path.display()))?;
+	let mut versions = BTreeMap::<_, Vec<_>>::new();
 	for package in lock.package {
 		let (Some(source), Some(checksum)) = (&package.source, &package.checksum) else {
 			continue;
@@ -249,8 +328,12 @@ fn vendor(workspace: &Workspace, staged: &Path) -> Result<()> {
 			.find(|bytes| sha256(bytes) == *checksum)
 			.with_context(|| format!("{} holds no {file} with Cargo.lock's checksum", cache.display()))?;
 		stage(staged, &package.name, &package.version, &bytes)?;
+		versions
+			.entry(package.name)
+			.or_default()
+			.push(Version::parse(&package.version)?);
 	}
-	Ok(())
+	Ok(versions)
 }
 
 fn sha256(bytes: &[u8]) -> String {

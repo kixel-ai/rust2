@@ -1,5 +1,6 @@
 //! What a sparse index says each crate published, and the `.crate` archives it serves.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -39,6 +40,10 @@ pub struct Entry {
 	pub cksum: String,
 	#[serde(default)]
 	pub deps: Vec<Dependency>,
+	#[serde(default)]
+	pub features: BTreeMap<String, Vec<String>>,
+	#[serde(default)]
+	pub features2: BTreeMap<String, Vec<String>>,
 }
 
 /// A published dependency as Cargo's sparse index records it.
@@ -46,9 +51,30 @@ pub struct Entry {
 pub struct Dependency {
 	pub name: String,
 	pub package: Option<String>,
-	pub req: VersionReq,
+	pub req: String,
 	pub kind: Option<String>,
 	pub registry: Option<String>,
+	#[serde(default)]
+	pub features: Vec<String>,
+	#[serde(default)]
+	pub optional: bool,
+}
+
+impl Entry {
+	/// Whether a dependent can request these feature names.
+	pub fn supports(&self, requested: &[String]) -> bool {
+		requested.iter().all(|name| {
+			self.features.contains_key(name)
+				|| self.features2.contains_key(name)
+				|| self.deps.iter().any(|dep| dep.optional && dep.name == *name)
+					&& !self
+						.features
+						.values()
+						.chain(self.features2.values())
+						.flatten()
+						.any(|item| item.strip_prefix("dep:") == Some(name))
+		})
+	}
 }
 
 #[derive(Deserialize)]
@@ -207,10 +233,10 @@ pub fn latest(entries: &[Entry]) -> Option<&Entry> {
 }
 
 /// The newest usable published version that a packaged requirement accepts.
-pub fn matching<'a>(entries: &'a [Entry], req: &VersionReq) -> Option<&'a Entry> {
+pub fn matching<'a>(entries: &'a [Entry], req: &VersionReq, features: &[String]) -> Option<&'a Entry> {
 	entries
 		.iter()
-		.filter(|e| !e.yanked && req.matches(&e.vers))
+		.filter(|e| !e.yanked && req.matches(&e.vers) && e.supports(features))
 		.max_by(|a, b| a.vers.cmp(&b.vers))
 }
 
@@ -249,6 +275,8 @@ mod tests {
 			yanked: false,
 			cksum: "ab".into(),
 			deps: Vec::new(),
+			features: BTreeMap::new(),
+			features2: BTreeMap::new(),
 		};
 		assert_eq!(
 			dl("https://static.crates.io/crates", "moq-relay", &entry),
@@ -271,6 +299,8 @@ mod tests {
 			yanked,
 			cksum: String::new(),
 			deps: Vec::new(),
+			features: BTreeMap::new(),
+			features2: BTreeMap::new(),
 		};
 		let entries = [
 			entry("0.1.0", false),

@@ -2,11 +2,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use semver::VersionReq;
 use serde::{Deserialize, Serialize};
 
 use crate::index::{self, Entry};
 use crate::solve::{self, Input, Level, Output};
+use crate::workspace::PathDependency;
 
 /// How a release unit is gated.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -69,7 +69,7 @@ fn reachable(graph: &Graph, start: usize) -> BTreeSet<usize> {
 struct Components(Vec<usize>);
 
 impl Components {
-	fn join(&mut self, i: usize, j: usize) {
+	fn join(&mut self, i: usize, j: usize) -> bool {
 		let (from, to) = (self.0[i], self.0[j]);
 		if from != to {
 			for root in &mut self.0 {
@@ -78,6 +78,7 @@ impl Components {
 				}
 			}
 		}
+		from != to
 	}
 
 	fn members(&self, flows: &[Option<Flow>]) -> BTreeMap<usize, Vec<usize>> {
@@ -95,7 +96,7 @@ impl Components {
 pub fn partition(
 	inputs: &[Input],
 	outputs: &[Output],
-	dev: &[Vec<(String, VersionReq)>],
+	dependencies: &[Vec<PathDependency>],
 	entries: &[&[Entry]],
 ) -> (Vec<Unit>, Vec<(usize, Vec<String>)>) {
 	let n = inputs.len();
@@ -145,40 +146,33 @@ pub fn partition(
 
 	let mut unavailable = vec![BTreeSet::new(); n];
 	let mut waits_for_version = vec![BTreeSet::new(); n];
-	for (i, input) in inputs.iter().enumerate().filter(|(i, _)| flows[*i].is_some()) {
-		for (dep, req) in input.deps.iter().chain(&dev[i]) {
-			let j = names[dep.as_str()];
+	for (i, deps) in dependencies.iter().enumerate().filter(|(i, _)| flows[*i].is_some()) {
+		for dep in deps {
+			let j = names[dep.package.as_str()];
 			if flows[j].is_none() {
 				continue;
 			}
-			if index::matching(entries[j], req).is_none() {
+			if index::matching(entries[j], &dep.req, &dep.features).is_none() {
 				waits_for_version[i].insert(j);
 			}
 			// A versioned dev edge that cannot use a published version after the edit can
 			// close a cycle. Such crates have to be considered together by the packager.
 			let next = &outputs[j].next;
 			let adjusted;
-			let req = if req.matches(next) || next == &inputs[j].current {
-				req
+			let req = if dep.req.matches(next) || next == &inputs[j].current {
+				&dep.req
 			} else {
-				adjusted = crate::bump::raise(req, "", next)
+				adjusted = crate::bump::raise(&dep.req, "", next)
 					.parse()
 					.expect("a generated requirement");
 				&adjusted
 			};
-			if index::matching(entries[j], req).is_none() {
+			if index::matching(entries[j], req, &dep.features).is_none() {
 				unavailable[i].insert(j);
 			}
 		}
 	}
-	let reachable_unavailable: Vec<_> = (0..n).map(|i| reachable(&unavailable, i)).collect();
-	for (i, deps) in reachable_unavailable.iter().enumerate() {
-		for &j in deps {
-			if reachable_unavailable[j].contains(&i) {
-				components.join(i, j);
-			}
-		}
-	}
+	merge_cycles(&mut components, &unavailable);
 
 	let normal = solve::closure(inputs);
 	// A 0.0.x artifact can take a breaking bump solely because it needs a rebuild. It can
@@ -190,65 +184,64 @@ pub fn partition(
 					&& !outputs[i].reasons.is_empty()
 					&& outputs[i].reasons.iter().all(|r| r.starts_with("artifact of "))))
 	};
-	let members = components.members(&flows);
-	let gated: BTreeSet<_> = members
-		.iter()
-		.filter(|(_, members)| members.iter().any(|&i| flows[i] > Some(Flow::Fix) && !rebuild(i)))
-		.map(|(&root, _)| root)
-		.collect();
-	let attachments: Vec<_> = members
-		.iter()
-		.filter(|(root, members)| !gated.contains(root) && members.iter().any(|&i| rebuild(i)))
-		.filter_map(|(&root, members)| {
-			let upstream: BTreeSet<_> = members
+	let (members, severity, waits, reachable_waits) = loop {
+		let members = components.members(&flows);
+		let severity: BTreeMap<_, _> = members
+			.iter()
+			.map(|(&root, m)| {
+				(
+					root,
+					m.iter().filter_map(|&i| flows[i]).max().expect("a changed member"),
+				)
+			})
+			.collect();
+		let waits = wait_graph(&normal, &waits_for_version, &components, &members, &severity);
+		// A mandatory component can span both ends of an otherwise acyclic dependency
+		// chain. Splitting that chain across units would leave neither unit able to go first.
+		if merge_cycles(&mut components, &waits) {
+			continue;
+		}
+		let gated: BTreeSet<_> = members
+			.iter()
+			.filter(|(_, m)| m.iter().any(|&i| flows[i] > Some(Flow::Fix) && !rebuild(i)))
+			.map(|(&root, _)| root)
+			.collect();
+		let mut attachments = Vec::new();
+		for (&root, m) in &members {
+			if gated.contains(&root) || !m.iter().any(|&i| rebuild(i)) {
+				continue;
+			}
+			let upstream: BTreeSet<_> = m
 				.iter()
 				.flat_map(|&i| &normal[i])
+				.filter(|&&j| flows[j].is_some())
 				.map(|&j| components.0[j])
-				.filter(|j| gated.contains(j))
+				.filter(|&j| j != root)
 				.collect();
-			let mut upstream = upstream.into_iter();
-			let only = upstream.next()?;
-			upstream.next().is_none().then_some((root, only))
-		})
-		.collect();
-	for (from, to) in attachments {
-		components.join(from, to);
-	}
-
-	let members = components.members(&flows);
-	let severity: BTreeMap<_, _> = members
-		.iter()
-		.map(|(&root, m)| {
-			(
-				root,
-				m.iter().filter_map(|&i| flows[i]).max().expect("a changed member"),
-			)
-		})
-		.collect();
-	let slugs = slugs(inputs, &flows, &members, &severity, rebuild);
-
-	let mut waits = vec![BTreeSet::new(); n];
-	for (&root, members) in &members {
-		for &i in members {
-			for &j in &normal[i] {
-				let other = components.0[j];
-				if other != root
-					&& severity.contains_key(&other)
-					&& (severity[&other] > Flow::Fix || severity[&root] == Flow::Fix)
-				{
-					waits[root].insert(other);
-				}
+			let gates: Vec<_> = upstream.iter().copied().filter(|j| gated.contains(j)).collect();
+			match gates.as_slice() {
+				[only] => attachments.push((root, *only)),
+				// A rebuild can be a breaking version move on 0.0.x. Its upstream fixes
+				// must ship with it so the artifact actually builds with their new code.
+				[] if severity[&root] == Flow::Breaking => attachments.extend(
+					upstream
+						.into_iter()
+						.filter(|j| severity[j] == Flow::Fix)
+						.map(|j| (j, root)),
+				),
+				_ => {}
 			}
-			waits[root].extend(
-				waits_for_version[i]
-					.iter()
-					.map(|&j| components.0[j])
-					.filter(|&j| j != root),
-			);
 		}
-	}
-
-	let reachable_waits: Vec<_> = (0..n).map(|i| reachable(&waits, i)).collect();
+		let mut changed = false;
+		for (from, to) in attachments {
+			changed |= components.join(from, to);
+		}
+		if !changed {
+			let reachable_waits: Vec<_> = (0..n).map(|i| reachable(&waits, i)).collect();
+			break (members, severity, waits, reachable_waits);
+		}
+	};
+	let slugs = slugs(inputs, &flows, &members, &severity, rebuild);
 	let mut ready = Vec::new();
 	let mut fixes = Vec::new();
 	let mut blocked = Vec::new();
@@ -294,6 +287,45 @@ pub fn partition(
 	ready.sort_by(|a, b| a.slug.cmp(&b.slug));
 	blocked.sort_by_key(|(i, _)| *i);
 	(ready, blocked)
+}
+
+fn merge_cycles(components: &mut Components, graph: &Graph) -> bool {
+	let reach: Vec<_> = (0..graph.len()).map(|i| reachable(graph, i)).collect();
+	let mut changed = false;
+	for (i, deps) in reach.iter().enumerate() {
+		for &j in deps {
+			if reach[j].contains(&i) {
+				changed |= components.join(i, j);
+			}
+		}
+	}
+	changed
+}
+
+fn wait_graph(
+	normal: &Graph,
+	unavailable: &Graph,
+	components: &Components,
+	members: &BTreeMap<usize, Vec<usize>>,
+	severity: &BTreeMap<usize, Flow>,
+) -> Graph {
+	let mut waits = vec![BTreeSet::new(); normal.len()];
+	for (&root, members) in members {
+		for &i in members {
+			for &j in &normal[i] {
+				let other = components.0[j];
+				if other != root
+					&& severity
+						.get(&other)
+						.is_some_and(|&flow| flow > Flow::Fix || severity[&root] == Flow::Fix)
+				{
+					waits[root].insert(other);
+				}
+			}
+			waits[root].extend(unavailable[i].iter().map(|&j| components.0[j]).filter(|&j| j != root));
+		}
+	}
+	waits
 }
 
 fn slugs(
@@ -347,7 +379,7 @@ fn slugs(
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use semver::Version;
+	use semver::{Version, VersionReq};
 
 	fn version(s: &str) -> Version {
 		s.parse().unwrap()
@@ -391,6 +423,24 @@ mod tests {
 						yanked: false,
 						cksum: String::new(),
 						deps: Vec::new(),
+						features: BTreeMap::new(),
+						features2: BTreeMap::new(),
+					})
+					.collect()
+			})
+			.collect();
+		let dependencies: Vec<Vec<_>> = inputs
+			.iter()
+			.zip(dev)
+			.map(|(input, dev)| {
+				input
+					.deps
+					.iter()
+					.chain(dev)
+					.map(|(package, req)| PathDependency {
+						package: package.clone(),
+						req: req.clone(),
+						features: Vec::new(),
 					})
 					.collect()
 			})
@@ -398,7 +448,7 @@ mod tests {
 		let (ready, blocked) = partition(
 			inputs,
 			&outputs,
-			dev,
+			&dependencies,
 			&entries.iter().map(Vec::as_slice).collect::<Vec<_>>(),
 		);
 		let name = |i: usize| inputs[i].name.clone();
@@ -477,6 +527,36 @@ mod tests {
 				(Flow::Breaking, names.into_iter().map(String::from).collect())
 			);
 		}
+	}
+
+	#[test]
+	fn a_dependency_chain_between_coupled_members_ships_together() {
+		let core = krate("core", Level::Breaking);
+		let mut adapter = krate("adapter", Level::Additive);
+		on(&mut adapter, "core", "*");
+		let mut app = krate("app", Level::Fix);
+		on(&mut app, "core", "=1.0.0");
+		on(&mut app, "adapter", "1");
+		let (ready, blocked) = split(&[adapter, app, core]);
+		assert!(blocked.is_empty());
+		assert_eq!(ready.len(), 1);
+		assert_eq!(ready.values().next().unwrap().1, ["adapter", "app", "core"]);
+	}
+
+	#[test]
+	fn a_breaking_artifact_rebuild_keeps_the_fixes_it_rebuilds_for() {
+		let core = krate("core", Level::Fix);
+		let independent = krate("other", Level::Fix);
+		let mut tool = krate("tool", Level::None);
+		tool.floors.clear();
+		tool.current = version("0.0.3");
+		tool.published = Some(tool.current.clone());
+		tool.artifact = true;
+		on(&mut tool, "core", "1");
+		let (ready, blocked) = split(&[core, independent, tool]);
+		assert!(blocked.is_empty());
+		assert_eq!(ready["breaking-tool"].1, ["core", "tool"]);
+		assert_eq!(ready["fix"].1, ["other"]);
 	}
 
 	#[test]

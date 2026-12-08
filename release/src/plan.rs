@@ -227,7 +227,8 @@ pub fn plan_workspace(workspace: &Workspace, index: &Index, trial: Option<&str>)
 
 	let mut inputs = Vec::new();
 	let mut details = Vec::new();
-	for (krate, found) in crates.iter().zip(found) {
+	let normal = crates.iter().map(|c| workspace.edges(c)).collect::<Result<Vec<_>>>()?;
+	for ((krate, found), deps) in crates.iter().zip(found).zip(&normal) {
 		let (entries, changes) = found?;
 		let published = index::latest(&entries).map(|e| e.vers.clone());
 		if let Some(p) = &published
@@ -246,7 +247,7 @@ pub fn plan_workspace(workspace: &Workspace, index: &Index, trial: Option<&str>)
 			inherits_version: krate.inherits_version,
 			group: workspace.group_of(&krate.name).map(str::to_string),
 			artifact: krate.artifact,
-			deps: workspace.edges(krate)?,
+			deps: deps.iter().map(|d| (d.package.clone(), d.req.clone())).collect(),
 			changed: changes.changed(),
 			breaking: changes.breaking(),
 			floors: Vec::new(),
@@ -398,7 +399,15 @@ pub fn plan_workspace(workspace: &Workspace, index: &Index, trial: Option<&str>)
 		.map(|c| workspace.dev_edges(c))
 		.collect::<Result<Vec<_>>>()?;
 	let entries: Vec<_> = details.iter().map(|(entries, _)| entries.as_slice()).collect();
-	let (units, blocked) = units::partition(&inputs, &outputs, &dev, &entries);
+	let dependencies: Vec<_> = normal
+		.into_iter()
+		.zip(dev)
+		.map(|(mut normal, dev)| {
+			normal.extend(dev);
+			normal
+		})
+		.collect();
+	let (units, blocked) = units::partition(&inputs, &outputs, &dependencies, &entries);
 	let mut plans = Vec::new();
 	let mut bootstrap = Vec::new();
 	let mut published_entries = BTreeMap::new();

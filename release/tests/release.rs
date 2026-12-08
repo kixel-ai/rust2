@@ -193,6 +193,7 @@ done
 		let meta = self.metadata();
 		let mut cargo = self.cargo();
 		cargo
+			.current_dir(&self.root)
 			.args(["package", "--no-verify", "--offline", "--quiet", "--target-dir"])
 			.arg(&packed)
 			.arg("--manifest-path")
@@ -593,6 +594,93 @@ fn bump_one_unit_repairs_a_private_dev_pin_when_workspace_version_moves() {
 }
 
 #[test]
+fn partial_bump_resolves_external_dependencies_of_a_published_fallback() {
+	let fixture = Fixture::new(
+		"",
+		&[
+			("alpha", "version = \"0.1.0\"", ""),
+			("beta", "version = \"0.1.0\"", ""),
+		],
+	);
+	let base = fixture.root.parent().unwrap();
+	let legacy = base.join("legacy");
+	write(
+		&legacy.join("Cargo.toml"),
+		"[package]\nname = \"legacy\"\nversion = \"1.0.0\"\nedition = \"2024\"\nlicense = \"MIT\"\ndescription = \"fixture\"\n",
+	);
+	write(&legacy.join("src/lib.rs"), "pub fn old() {}\n");
+	assert!(
+		fixture
+			.cargo()
+			.current_dir(&legacy)
+			.args(["package", "--allow-dirty", "--no-verify", "--offline", "--quiet"])
+			.status()
+			.unwrap()
+			.success()
+	);
+	let packed = std::fs::read(legacy.join("target/package/legacy-1.0.0.crate")).unwrap();
+	let cache = fixture.home.join("registry/cache/fixture");
+	std::fs::create_dir_all(&cache).unwrap();
+	std::fs::write(cache.join("legacy-1.0.0.crate"), &packed).unwrap();
+	let vendor = base.join("vendor");
+	let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(packed.as_slice()));
+	archive.unpack(&vendor).unwrap();
+	let checksum: String = Sha256::digest(&packed).iter().map(|b| format!("{b:02x}")).collect();
+	write(
+		&vendor.join("legacy-1.0.0/.cargo-checksum.json"),
+		&json!({"files": {}, "package": checksum}).to_string(),
+	);
+	fixture.edit(
+		".cargo/config.toml",
+		&format!(
+			"[source.crates-io]\nreplace-with = \"fixture-vendor\"\n[source.fixture-vendor]\ndirectory = {:?}\n",
+			slashed(&vendor),
+		),
+	);
+	let beta = fixture.read("beta/Cargo.toml");
+	fixture.edit("beta/Cargo.toml", &format!("{beta}\n[dependencies]\nlegacy = \"1\"\n"));
+	let lock = || {
+		assert!(
+			fixture
+				.cargo()
+				.current_dir(&fixture.root)
+				.args(["update", "--workspace", "--offline", "--quiet"])
+				.status()
+				.unwrap()
+				.success()
+		);
+	};
+	lock();
+	fixture.commit("feat(beta): use legacy");
+	fixture.publish_by_hand();
+
+	let beta_index = fixture.index.join(index_path("beta"));
+	let mut line: Value = serde_json::from_str(&std::fs::read_to_string(&beta_index).unwrap()).unwrap();
+	line["deps"] = json!([{"name": "legacy", "req": "^1", "kind": "normal"}]);
+	write(&beta_index, &format!("{line}\n"));
+	fixture.edit("beta/Cargo.toml", &beta);
+	fixture.edit("beta/src/lib.rs", "pub fn f() {}\npub fn g() {}\n");
+	fixture.commit("feat(beta): replace legacy");
+	let alpha = fixture.read("alpha/Cargo.toml");
+	fixture.edit(
+		"alpha/Cargo.toml",
+		&format!("{alpha}\n[dev-dependencies]\nbeta = {{ path = \"../beta\", version = \"0.1\" }}\n",),
+	);
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	lock();
+	fixture.commit("fix(alpha): keep compatibility");
+	assert!(!fixture.read("Cargo.lock").contains("legacy"));
+
+	let plan = fixture.bump_args(&["--unit", "fix"]).unwrap();
+	assert_eq!(plan["crates"].as_array().unwrap().len(), 1);
+	let stage = fixture.root.join("target/package/rust2-release-staged");
+	assert!(stage.join("legacy-1.0.0/Cargo.toml").is_file());
+	assert!(stage.join("alpha-0.1.1/Cargo.toml").is_file());
+	assert!(!stage.join("beta-0.1.1").exists());
+	assert!(!fixture.read("Cargo.lock").contains("legacy"));
+}
+
+#[test]
 fn breaking_bump_raises_every_rejecting_requirement() {
 	let fixture = Fixture::chain();
 	fixture.publish_by_hand();
@@ -869,6 +957,14 @@ fn a_dev_dependency_off_the_cycle_still_waits_for_its_sibling() {
 	assert!(status.success());
 	fixture.commit("fix: edges");
 
+	let partial = fixture.plan();
+	assert!(
+		partial["blocked"]
+			.as_array()
+			.unwrap()
+			.iter()
+			.any(|c| { c["name"] == "alpha" && c["blocked_by"] == json!(["additive-beta"]) })
+	);
 	let plan = fixture.bump().unwrap();
 	assert_eq!(
 		versions(&plan),

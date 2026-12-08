@@ -275,18 +275,20 @@ no PR number. Its `additions` and `breaks` gather those findings from its member
 - First releases, additions, and breaks are gated (`auto_merge: false`). Independent roots
   have separate units. A shared version, a group moving together, a path requirement that needs
   an update, a dependency exposed by a breaking public API, or a dev-dependency cycle with no
-  published satisfier can couple roots. Breaking takes precedence over new and additive, and
+  published satisfier can couple roots. Units that would have to wait on each other ship as one
+  batch. Breaking takes precedence over new and additive, and
   new takes precedence over additive. The slug is the flow followed by the root's group name or its
   crate name. When multiple roots qualify, their crate names break ties. A group name shared by
   competing slugs or unsuitable for a branch name falls back to the crate name.
 - `blocked` names each held crate and its `blocked_by` unit slugs. A crate waits for gated
   units reachable through normal or build dependencies, including through unchanged workspace
-  libraries. It also waits if its packaged dependency requirement has no published satisfier
-  outside its unit.
+  libraries. It also waits if a packaged dependency outside its unit has no published version
+  that meets its requirement and provides its requested features.
 - An artifact with no gated change of its own joins its sole upstream gated unit for the
   rebuild. If it has several upstream gated units, it waits until one remains. An artifact with
-  a gated change of its own waits for upstream units before releasing its own unit. Cargo
-  constraints that require crates to move together still apply.
+  a gated change of its own waits for upstream units before releasing its own unit. A rebuild
+  that needs a breaking bump on `0.0.x` and depends only on fixes ships with those fixes in a
+  gated unit. Cargo constraints that require crates to move together still apply.
 
 ## `plan --check` and `--max`
 
@@ -322,6 +324,8 @@ for partial release. `bump --unit <slug>` applies and prints only the selected r
 An unknown or held slug fails before editing manifests. The selected crates take their planned
 versions and form the entire packaging batch. Path requirements throughout the workspace are
 still repaired when a selected version moves, since Cargo must resolve the whole workspace.
+After a partial bump, commit it and give `publish` the explicit `NAME@VERSION` list printed
+on stderr. An implicit batch is workspace-wide and can include other unpublished versions.
 
 - Each crate whose next version differs from its manifest's takes it in `[package] version`, or in
   `[workspace.package] version` for crates inheriting it. That edit also moves private inheritors
@@ -345,6 +349,8 @@ still repaired when a selected version moves, since Cargo must resolve the whole
   versions too, with the same registry identity and checksums as the outer build, whether it
   builds a packaged crate or a staged dependency. A `bump` sharing the target directory with
   another waits on `<target-dir>/rust2-release/bump.lock` until the other finishes packaging.
+  If a published workspace archive needs a registry dependency outside the current lockfile,
+  Cargo resolves and fetches dependencies for the archived manifests in a separate workspace.
 
 The stage supports three layouts no consumer has yet only by accident, and otherwise fails the
 run before anything is published:
@@ -370,7 +376,7 @@ temporary worktree unless it is a clean `HEAD`. The batch is each `NAME@VERSION`
 release record lists it, each of which must be that crate's version at the commit; or else each
 publishable crate whose version there is not on the index, or whose archive on the index was
 packaged from that commit (its `.cargo_vcs_info.json`), or names none but is tagged there. Any
-other published version is another batch's. Crates go in dependency order: each one still to upload waits for the others still to upload that it depends on (normal and build) or names as a versioned dev-dependency, which `cargo publish` keeps and resolves on the registry. A dev-dependency stops waiting only when nothing else can go and the sibling's latest published version meets it, preferring a crate on the cycle; mutual dev-dependencies that no published version meets have no order and fail `bump` (make one path-only). Each crate goes through three steps that
+other published version is another batch's. Crates go in dependency order: each one still to upload waits for the others still to upload that it depends on (normal and build) or names as a versioned dev-dependency, which `cargo publish` keeps and resolves on the registry. A dev-dependency stops waiting only when nothing else can go and a non-yanked published version satisfies its requirement and requested features, preferring a crate on the cycle. Mutual dev-dependencies that no published version meets have no order and fail `bump` (make one path-only). Each crate goes through three steps that
 a rerun resumes from:
 
 1. **Upload**: `cargo publish --locked`, then poll the index (backing off, up to 10 minutes) until
