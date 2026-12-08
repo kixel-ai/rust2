@@ -607,7 +607,18 @@ impl Owned {
 				.into_iter()
 				.filter(|_| legacy),
 			)
-			.map(|file| (out.to_path_buf(), PathBuf::from(file)))
+			.map(PathBuf::from)
+			// Each part past the first of a split Kotlin binding, `<prefix>_<n>.kt`, which a
+			// build of `kotlin/` would compile again beside an export of fewer.
+			.chain(
+				(std::fs::read_dir(out.join("kotlin")).into_iter().flatten().flatten()).filter_map(|entry| {
+					let name = entry.file_name().into_string().ok()?;
+					let n = name.strip_prefix(prefix)?.strip_prefix('_')?.strip_suffix(".kt")?;
+					(!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+						.then(|| PathBuf::from("kotlin").join(&name))
+				}),
+			)
+			.map(|file| (out.to_path_buf(), file))
 			.collect(),
 		}
 	}
@@ -1006,10 +1017,9 @@ impl Crate<'_> {
 		}
 		output.file(&out.join("src/jni/mod.rs"), &kotlin.glue);
 		output.file(&out.join("src/jni/rt.rs"), crate::kotlin::GLUE_RUNTIME);
-		output.file(
-			&out.join("kotlin").join(format!("{}.kt", self.abi.prefix)),
-			&kotlin.kotlin,
-		);
+		for (name, source) in &kotlin.kotlin {
+			output.file(&out.join("kotlin").join(name), source);
+		}
 		output.file(
 			&out.join("kotlin").join(format!("{}.pro", self.abi.prefix)),
 			&kotlin.rules,

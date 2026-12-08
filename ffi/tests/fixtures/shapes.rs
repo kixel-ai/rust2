@@ -2169,8 +2169,13 @@ fn by_shape(calls: &[Call], mut line: impl FnMut(Call) -> String) -> Vec<(usize,
 
 /// The Kotlin driver, on the JVM with kotlinx-coroutines.
 fn kotlin(built: &Built, calls: &[Call]) -> String {
-	let name = built.name();
-	let source = std::fs::read_to_string(built.out.join("kotlin").join(format!("{name}.kt"))).unwrap();
+	// Each file of the binding: `{name}.kt`, and the parts it splits into past what one file's
+	// class holds.
+	let source: String = (std::fs::read_dir(built.out.join("kotlin")).unwrap())
+		.map(|entry| entry.unwrap().path())
+		.filter(|path| path.extension().is_some_and(|ext| ext == "kt"))
+		.map(|path| std::fs::read_to_string(path).unwrap())
+		.collect();
 	// Each exception a `Result`'s error is thrown as, by the type of its `error`.
 	let thrown: std::collections::HashMap<&str, &str> = (source.lines())
 		.filter_map(|line| {
@@ -3435,13 +3440,12 @@ fn round_trip(built: &Built, language: &str) {
 			let main = dir.join("main.kt");
 			step::write(&main, kotlin(built, calls));
 			let classes = dir.join("classes");
-			let generated = built.out.join("kotlin").join(format!("{name}.kt"));
-			// The rust2.std package beside it.
-			let std = built.out.join("kotlin").join("rust2");
+			// The generated Kotlin, each of its files and the rust2.std package beside them.
+			let generated = built.out.join("kotlin");
 			let jar = PathBuf::from(super::coroutines());
 			let step = Step {
 				stamp: &step::stamp(&classes),
-				reads: &[&main, &generated, &std, &jar],
+				reads: &[&main, &generated, &jar],
 				writes: &[&classes],
 			};
 			step.run(
@@ -3450,7 +3454,6 @@ fn round_trip(built: &Built, language: &str) {
 					.args(["-J-Xmx4g", "-Werror", "-cp"])
 					.arg(&jar)
 					.arg(&generated)
-					.arg(&std)
 					.arg(&main)
 					.arg("-d")
 					.arg(&classes),

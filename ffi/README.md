@@ -62,7 +62,8 @@ it was declared (the manifest, cargo's config, `--config`, or the environment), 
 its source's URL.
 A `[replace]` from the source it replaces, which no `[patch]` can carry, is an error.
 Beside the C header, `include/<prefix>.hpp` holds the same API in C++, over a header per crate,
-`kotlin/<prefix>.kt` holds it in Kotlin, over JNI functions the crate builds with
+`kotlin/<prefix>.kt` holds it in Kotlin, with `kotlin/<prefix>_2.kt` and on for an API too
+large for one file's class, over JNI functions the crate builds with
 `--features kotlin`, beside `kotlin/rust2/std/`, the `rust2.std` package's sources it imports
 and `FastNative.kt`, an annotation a build may need with it, and
 `kotlin/<prefix>.pro` the R8 and ProGuard rules keeping what those functions look up by
@@ -948,6 +949,17 @@ record's included, and an opaque value as its 64-bit words, as JNI parameters in
 an opaque value of one word returns as that `Long`. Past the 255 slots a JVM method takes,
 the rest cross encoded.
 
+- **Files**: a build compiles each `.kt` file the binding writes in `kotlin/`. A file's
+  top-level functions, codecs, and constants compile into one class, whose constant pool
+  holds at most 65535 entries, so past 512 KiB of them, about 20000 entries, they continue
+  in `<prefix>_2.kt`, `<prefix>_3.kt`, and on, in order, each of whole declarations, while
+  the types and `_Native` stay in `<prefix>.kt`. Each file of a split binding is a part of
+  one `@JvmMultifileClass` named as `<prefix>.kt`'s own class, `<Prefix>Kt`, as `MoqKt`, so
+  Kotlin calls each function by its name in the package, and Java calls every one, whichever
+  part declares it, as a static of that class, as it would in a binding of one file. That
+  class holds a method forwarding to each, about 3.5 entries apiece, so it fits about 18000
+  top-level functions: the shapes nightly's 8000 take 28000. A binding whose top-level
+  declarations fit one file is that file alone, without the annotations.
 - **Names** are in a package of the prefix: types in PascalCase without it, members in
   camelCase without their type's name (`moq.TrackProducer.appendGroup`). Pascal case
   loses where segments split, so two types whose names would match each keep a `_` at
