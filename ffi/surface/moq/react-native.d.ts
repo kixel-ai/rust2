@@ -12611,6 +12611,8 @@ export declare class Opaque<T extends string = string> {
     private constructor();
 }
 export declare function opaqueMade(bytes: Uint8Array): Opaque;
+export declare function itemsMap<K, V>(v: Map<K, V>): [K, V][];
+export declare function itemsSet<T>(v: Set<T>): T[];
 export declare let n: Record<string, (...args: any[]) => any>;
 export declare function on(targets: readonly number[], what: string): void;
 export declare function encoded(text: string): Uint8Array;

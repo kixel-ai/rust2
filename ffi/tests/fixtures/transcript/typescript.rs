@@ -353,6 +353,24 @@ fn wide(ty: &Type, p64: bool) -> Option<&'static str> {
 	}
 }
 
+/// The class a hash collection `ty` crosses as, `Map` or `Set`, where `SameValueZero` is
+/// Rust's `Eq` for its key: a `bool`, a number, or a string, not a `wide` integer.
+fn native(ty: &Type, p64: bool) -> Option<&'static str> {
+	let (class, key) = match ty {
+		Type::List(Collection::HashMap, pair) => match &**pair {
+			Type::Tuple(pair) => ("Map", &pair[0]),
+			_ => return None,
+		},
+		Type::List(Collection::HashSet, key) => ("Set", &**key),
+		_ => return None,
+	};
+	match key {
+		key if wide(key, p64).is_some() => None,
+		Type::Bool | Type::Int(_) | Type::Char | Type::String => Some(class),
+		_ => None,
+	}
+}
+
 /// Whether `expr` is a literal, whose type TypeScript would infer wider than the binding's.
 fn literal(expr: &Expr) -> bool {
 	!matches!(
@@ -696,6 +714,10 @@ impl Emitter<'_> {
 			Type::IpAddr(Family::Any) => "std.IpAddr".to_string(),
 			Type::IpAddr(Family::V4) => "std.Ipv4Addr".to_string(),
 			Type::IpAddr(Family::V6) => "std.Ipv6Addr".to_string(),
+			Type::List(_, item) if let Some(class) = native(ty, self.p64) => match &**item {
+				Type::Tuple(pair) => format!("Map<{}, {}>", self.ts(&pair[0]), self.ts(&pair[1])),
+				item => format!("{class}<{}>", self.ts(item)),
+			},
 			Type::List(_, item) => {
 				let item = self.ts(item);
 				match item.contains(' ') {
@@ -1051,6 +1073,7 @@ impl Emitter<'_> {
 						format!("{module}.{}({v})", self.t.member(LANGUAGE, ty, "Clone"))
 					}
 					ty @ Type::List(..) if block(ty).is_some() => format!("{v}.slice()"),
+					ty @ Type::List(..) if let Some(class) = native(ty, self.p64) => format!("new {class}({v})"),
 					Type::List(..) => format!("[...{v}]"),
 					// A value, which nothing changes in place.
 					_ => v,
@@ -1241,7 +1264,10 @@ impl Emitter<'_> {
 		let p64 = self.p64;
 		let Some(element) = block(&ty) else {
 			let parts: Vec<String> = items.iter().map(|e| self.value(e, &item)).collect();
-			return format!("[{}]", parts.join(", "));
+			return match native(&ty, self.p64) {
+				Some(class) => format!("new {class}([{}])", parts.join(", ")),
+				None => format!("[{}]", parts.join(", ")),
+			};
 		};
 		// A block's items: integers past 32 bits as `bigint`s, and floats as their bits, a
 		// literal's spelled, another's read from the value the script holds.

@@ -632,7 +632,7 @@ function kit(): Record<string, unknown> {
 	return {
 		glue: glue(),
 		...Object.fromEntries(
-			["pending", "bytes", "int", "char", "u64Halves", "i64Halves", "u128Words", "i128Words", "f32Bits", "f64Bits", "typedTag", "bytesCopy", "opaqueMade", "opaqueBytes", "isCancelled", "cancelCall", "cancelled", "unitError", "failed", "ready"].map((k) => [k, no]),
+			["pending", "bytes", "int", "char", "u64Halves", "i64Halves", "u128Words", "i128Words", "f32Bits", "f64Bits", "typedTag", "bytesCopy", "opaqueMade", "opaqueBytes", "isCancelled", "cancelCall", "cancelled", "unitError", "failed", "ready", "itemsMap", "itemsSet", "map", "set"].map((k) => [k, no]),
 		),
 		Uint8Array,
 		typedArrays: {},

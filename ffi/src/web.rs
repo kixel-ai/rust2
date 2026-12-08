@@ -1097,6 +1097,10 @@ impl<'a> Gen<'a> {
 			Type::IpAddr(Family::V4) => "std.Ipv4Addr".to_string(),
 			Type::IpAddr(Family::V6) => "std.Ipv6Addr".to_string(),
 			Type::List(..) if let Some(block) = ty.block() => typed_array(block).to_string(),
+			Type::List(_, inner) if let Some(native) = self.native(ty) => match (native, &**inner) {
+				(Native::Map, Type::Tuple(pair)) => format!("Map<{}, {}>", self.tt(&pair[0]), self.tt(&pair[1])),
+				(_, inner) => format!("Set<{}>", self.tt(inner)),
+			},
 			Type::List(_, inner) => {
 				let inner = self.tt(inner);
 				match inner.contains(' ') {
@@ -1633,13 +1637,10 @@ impl<'a> Gen<'a> {
 			Type::Option(inner) if matches!(inner.base(), Type::Object(_)) => format!("{handle}({p}, rt.holdOr({e}));"),
 			Type::Option(inner) if Abi::is_buf(inner) || matches!(inner.base(), Type::List(..)) => {
 				let some = self.put(inner.base(), e, p, take);
-				match matches!(inner.base(), Type::List(..)) {
-					true => some,
-					false => format!(
-						"if ({e} === undefined) rt.putNone({p});\nelse {{\n{}\n}}",
-						indent(&some)
-					),
-				}
+				format!(
+					"if ({e} === undefined) rt.putNone({p});\nelse {{\n{}\n}}",
+					indent(&some)
+				)
 			}
 			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.put(inner, e, p, take),
 			Type::Enum(i) if abi.api.enums[*i].plain() => {
@@ -1769,6 +1770,11 @@ impl<'a> Gen<'a> {
 			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.lift(inner, e, own),
 			other => unreachable!("{other:?} is no scalar"),
 		}
+	}
+
+	/// What `ty` crosses as if a hash collection held as a `Map` or `Set`.
+	fn native(&self, ty: &Type) -> Option<Native> {
+		native(ty, self.jsi || self.node)
 	}
 
 	/// Node's `usize` or `isize` type `ty` as the 64-bit integer it is there.
@@ -2052,9 +2058,10 @@ impl<'a> Gen<'a> {
 				let stride = round(l.size, l.align);
 				let item = self.get_o(elem, &format!("ptr + i * {stride}"));
 				let t = self.tt(elem);
+				let made = made(self.native(ty));
 				self.called(&format!("{c_}_free"), &[Ty::Struct(c.to_string())], &Ty::Void);
 				format!(
-					"const len = rt.lenAt(p + 8);\n\tconst ptr = rt.mirror(p, len * {stride}, {});\n\tconst out: ({t})[] = [];\n\tfor (let i = 0; i < len; i++) out.push({item});\n\tif (o) {{\n\t\trt.u64Put(p + 8, 0);\n\t\trt.w.{c_}_free(p);\n\t}}\n\treturn out;",
+					"const len = rt.lenAt(p + 8);\n\tconst ptr = rt.mirror(p, len * {stride}, {});\n\tconst out: ({t})[] = [];\n\tfor (let i = 0; i < len; i++) out.push({item});\n\tif (o) {{\n\t\trt.u64Put(p + 8, 0);\n\t\trt.w.{c_}_free(p);\n\t}}\n\treturn {made};",
 					l.align
 				)
 			}
@@ -2072,8 +2079,9 @@ impl<'a> Gen<'a> {
 				};
 				let item = self.get_o(elem, &format!("ptr + i * {stride}"));
 				let t = self.tt(elem);
+				let made = made(self.native(ty));
 				format!(
-					"const d = rt.dv();\n\tconst ptr = d.getUint32(p, true);\n\tconst len = d.getUint32(p + 4, true);\n\tconst out: ({t})[] = [];\n\tfor (let i = 0; i < len; i++) out.push({item});\n\tif (o) {{\n\t\trt.dv().setUint32(p + 4, 0, true);\n\t\trt.w.{c_}_free(p);\n\t}}\n\treturn out;"
+					"const d = rt.dv();\n\tconst ptr = d.getUint32(p, true);\n\tconst len = d.getUint32(p + 4, true);\n\tconst out: ({t})[] = [];\n\tfor (let i = 0; i < len; i++) out.push({item});\n\tif (o) {{\n\t\trt.dv().setUint32(p + 4, 0, true);\n\t\trt.w.{c_}_free(p);\n\t}}\n\treturn {made};"
 				)
 			}
 			Type::Tuple(elements) => {
@@ -2146,12 +2154,8 @@ impl<'a> Gen<'a> {
 		self.helpers.insert(
 			name.clone(),
 			format!(
-				"/** Write the `{}` `v` at `p`. */\nexport function {name}(p: number, v: {t}{}): void {{\n{}\n}}\n\n",
+				"/** Write the `{}` `v` at `p`. */\nexport function {name}(p: number, v: {t}): void {{\n{}\n}}\n\n",
 				abi.spell(ty),
-				match ty {
-					Type::List(..) => " | undefined",
-					_ => "",
-				},
 				indent(&body)
 			),
 		);
@@ -2248,7 +2252,12 @@ impl<'a> Gen<'a> {
 					None => format!("\n{some}"),
 				};
 				let some = indent(&format!("rt.dv().setUint8(p, 1);{narrowed}"));
-				format!("if (v === {none}) rt.dv().setUint8(p, 0);\nelse {{\n{some}\n}}")
+				// Zeroed first, as Rust reads the whole struct, whose `value` a `None` leaves
+				// unwritten: reused stack memory there may be no valid `bool`.
+				let size = self.layout(&Ty::Struct(c.to_string())).size;
+				format!(
+					"rt.mem().fill(0, p, p + {size});\nif (v === {none}) rt.dv().setUint8(p, 0);\nelse {{\n{some}\n}}"
+				)
 			}
 			Type::Result(ok, err) => {
 				let at = offsets(self);
@@ -2262,8 +2271,11 @@ impl<'a> Gen<'a> {
 				};
 				let value = side(self, ok, "v.value");
 				let error = side(self, err, "v.error");
+				// Zeroed first, as Rust reads the whole struct, whose inactive side stays
+				// unwritten: reused stack memory there may be no valid `bool`.
+				let size = self.layout(&Ty::Struct(c.to_string())).size;
 				format!(
-					"if (v.ok === true) {{\n\trt.dv().setUint8(p, 1);{value}\n}} else if (v.ok === false) {{\n\trt.dv().setUint8(p, 0);{error}\n}} else {{\n\tthrow new TypeError(\"a Result is Ok or Err\");\n}}"
+					"rt.mem().fill(0, p, p + {size});\nif (v.ok === true) {{\n\trt.dv().setUint8(p, 1);{value}\n}} else if (v.ok === false) {{\n\trt.dv().setUint8(p, 0);{error}\n}} else {{\n\tthrow new TypeError(\"a Result is Ok or Err\");\n}}"
 				)
 			}
 			Type::List(..) if take => {
@@ -2281,16 +2293,17 @@ impl<'a> Gen<'a> {
 				let array = typed_array(block);
 				let size = self.layout(&abi.ty(block)).size;
 				format!(
-					"if (v === undefined) {{\n\trt.putList(p, 0, 0);\n\treturn;\n}}\nconst src = rt.typedBytes(v, \"{array}\", {size});\nconst n = src.length / {size};{check}\nconst ptr = rt.alloc(Math.max(n * {size}, 1), {size});\nrt.mem().set(src, ptr);\nrt.putList(p, ptr, n);"
+					"const src = rt.typedBytes(v, \"{array}\", {size});\nconst n = src.length / {size};{check}\nconst ptr = rt.alloc(Math.max(n * {size}, 1), {size});\nrt.mem().set(src, ptr);\nrt.putList(p, ptr, n);"
 				)
 			}
 			Type::List(_, elem) if self.node => {
 				let l = self.layout(&abi.ty(elem));
 				let stride = round(l.size, l.align);
 				let item = self.put(elem, "x", &format!("ptr + i * {stride}"), false);
-				let item = format!("const x = v[i];\n{item}");
+				let item = format!("const x = a[i];\n{item}");
+				let items = items(self.native(ty));
 				format!(
-					"if (v === undefined) {{\n\trt.putList(p, 0, 0);\n\treturn;\n}}\nconst n = v.length;{check}\nconst ptr = rt.alloc(Math.max(n * {stride}, 1), {});\nfor (let i = 0; i < n; i++) {{\n{}\n}}\nrt.putList(p, ptr, n);",
+					"const a = {items};\nconst n = a.length;{check}\nconst ptr = rt.alloc(Math.max(n * {stride}, 1), {});\nfor (let i = 0; i < n; i++) {{\n{}\n}}\nrt.putList(p, ptr, n);",
 					l.align,
 					indent(&item)
 				)
@@ -2299,17 +2312,17 @@ impl<'a> Gen<'a> {
 				let array = typed_array(block);
 				let size = self.layout(&abi.ty(block)).size;
 				format!(
-					"if (v === undefined) {{\n\tconst d = rt.dv();\n\td.setUint32(p, 0, true);\n\td.setUint32(p + 4, 0, true);\n\td.setUint32(p + 8, 0, true);\n\treturn;\n}}\nconst src = rt.typedBytes(v, \"{array}\", {size});\nconst n = src.length / {size};{check}\nconst ptr = rt.alloc(Math.max(n * {size}, 1), {size});\nrt.mem().set(src, ptr);\nconst d = rt.dv();\nd.setUint32(p, ptr, true);\nd.setUint32(p + 4, n, true);\nd.setUint32(p + 8, 0, true);"
+					"const src = rt.typedBytes(v, \"{array}\", {size});\nconst n = src.length / {size};{check}\nconst ptr = rt.alloc(Math.max(n * {size}, 1), {size});\nrt.mem().set(src, ptr);\nconst d = rt.dv();\nd.setUint32(p, ptr, true);\nd.setUint32(p + 4, n, true);\nd.setUint32(p + 8, 0, true);"
 				)
 			}
 			Type::List(_, elem) => {
 				let l = self.layout(&abi.ty(elem));
 				let stride = round(l.size, l.align);
-				// The element bound, since TypeScript narrows no `v[i]` past an `undefined` check.
 				let item = self.put(elem, "x", &format!("ptr + i * {stride}"), false);
-				let item = format!("const x = v[i];\n{item}");
+				let item = format!("const x = a[i];\n{item}");
+				let items = items(self.native(ty));
 				format!(
-					"if (v === undefined) {{\n\tconst d = rt.dv();\n\td.setUint32(p, 0, true);\n\td.setUint32(p + 4, 0, true);\n\td.setUint32(p + 8, 0, true);\n\treturn;\n}}\nconst n = v.length;{check}\nconst ptr = rt.alloc(Math.max(n * {stride}, 1), {});\nfor (let i = 0; i < n; i++) {{\n{}\n}}\nconst d = rt.dv();\nd.setUint32(p, ptr, true);\nd.setUint32(p + 4, n, true);\nd.setUint32(p + 8, 0, true);",
+					"const a = {items};\nconst n = a.length;{check}\nconst ptr = rt.alloc(Math.max(n * {stride}, 1), {});\nfor (let i = 0; i < n; i++) {{\n{}\n}}\nconst d = rt.dv();\nd.setUint32(p, ptr, true);\nd.setUint32(p + 4, n, true);\nd.setUint32(p + 8, 0, true);",
 					l.align,
 					indent(&item)
 				)
@@ -2394,6 +2407,59 @@ pub(crate) fn nested(ty: &Type) -> Option<&Type> {
 	match ty.base() {
 		Type::Option(inner) => Some(inner),
 		_ => None,
+	}
+}
+
+/// What `ty` crosses as if a hash collection held as a `Map` or `Set`, whose `SameValueZero`
+/// is Rust's `Eq` for its key: a `boolean`, a number, or a string, which compares by UTF-16
+/// code units. A 64-bit integer, a pointer-sized one where `p64` holds it as one, keeps the
+/// list, as its limbs past 2^53 compare by identity there.
+pub(crate) fn native(ty: &Type, p64: bool) -> Option<Native> {
+	let Type::List(collection, inner) = ty else {
+		return None;
+	};
+	match crate::abi::native_key(collection, inner, true)? {
+		Type::Int(Int::U64 | Int::I64) => None,
+		Type::Int(Int::Usize | Int::Isize) if p64 => None,
+		_ => Some(match collection {
+			Collection::HashMap => Native::Map,
+			_ => Native::Set,
+		}),
+	}
+}
+
+/// What a hash collection [`native`] crosses as.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Native {
+	Map,
+	Set,
+}
+
+impl Native {
+	/// The JavaScript class.
+	pub(crate) fn class(self) -> &'static str {
+		match self {
+			Native::Map => "Map",
+			Native::Set => "Set",
+		}
+	}
+}
+
+/// The value a reader returns of `out`, the array of a list's items: a `Map` or `Set` of
+/// them for a hash collection [`native`] holds as one.
+fn made(native: Option<Native>) -> String {
+	match native {
+		Some(native) => format!("new {}(out)", native.class()),
+		None => "out".to_string(),
+	}
+}
+
+/// A writer's array of the items of its list `v`, which throws a `TypeError` unless `v` is
+/// an array, or the `Map` or `Set` a hash collection [`native`] holds as one.
+fn items(native: Option<Native>) -> String {
+	match native {
+		Some(native) => format!("rt.items{}(v)", native.class()),
+		None => "rt.items(v)".to_string(),
 	}
 }
 

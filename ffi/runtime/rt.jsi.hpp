@@ -31,7 +31,7 @@ struct values {
 	jsi::Object kit, arrays;
 	jsi::Function pending, bytes, uint8, range, type, error, typed_tag, int_, char_, u64_halves, i64_halves,
 	    u128_words, i128_words, f32_bits, f64_bits, bytes_copy, opaque_made, opaque_bytes, is_cancelled, cancel_call, cancelled,
-	    unit_error, failed, ready;
+	    unit_error, failed, ready, items_map, items_set, map, set;
 	jsi::Value none, handle, waker;
 
 	values(jsi::Runtime &rt, jsi::Object k)
@@ -41,8 +41,9 @@ struct values {
 	      u128_words(fn(rt, "u128Words")), i128_words(fn(rt, "i128Words")), f32_bits(fn(rt, "f32Bits")), f64_bits(fn(rt, "f64Bits")),
 	      bytes_copy(fn(rt, "bytesCopy")), opaque_made(fn(rt, "opaqueMade")), opaque_bytes(fn(rt, "opaqueBytes")),
 	      is_cancelled(fn(rt, "isCancelled")), cancel_call(fn(rt, "cancelCall")), cancelled(fn(rt, "cancelled")),
-	      unit_error(fn(rt, "unitError")), failed(fn(rt, "failed")),
-	      ready(fn(rt, "ready")), none(kit.getProperty(rt, "None")), handle(kit.getProperty(rt, "Handle")),
+	      unit_error(fn(rt, "unitError")), failed(fn(rt, "failed")), ready(fn(rt, "ready")),
+	      items_map(fn(rt, "itemsMap")), items_set(fn(rt, "itemsSet")), map(fn(rt, "map")), set(fn(rt, "set")),
+	      none(kit.getProperty(rt, "None")), handle(kit.getProperty(rt, "Handle")),
 	      waker(kit.getProperty(rt, "Waker")) {}
 
 	jsi::Function fn(jsi::Runtime &rt, const char *name) {

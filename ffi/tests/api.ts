@@ -1371,6 +1371,16 @@ export function bounds(): void {
 	throws(() => api.nextHop(0), RangeError, "a zero NonZero");
 	throws(() => api.fartherHop({ left: 0, right: 1 }), RangeError, "a zero NonZero field");
 
+	// A `HashMap` of `String` keys is a `Map`, which compares its keys as Rust does.
+	const counts = api.wordCounts("a b a");
+	check(counts instanceof Map && counts.size === 2 && counts.get("a") === 2 && counts.get("b") === 1, "a HashMap is a Map");
+	check(api.countOf(new Map([["b", 3], ["a", 2]]), "a") === 2, "a Map passed in");
+	throws(() => api.countOf([["a", 2]] as unknown as Map<string, number>, "a"), TypeError, "an array for a Map");
+	// A required list is never absent, as an `Option`'s is: `undefined` throws before Rust runs.
+	throws(() => api.sumThree(undefined as unknown as Uint16Array), TypeError, "undefined for a [u16; 3]");
+	throws(() => api.countOf(undefined as unknown as Map<string, number>, "a"), TypeError, "undefined for a HashMap");
+	throws(() => api.described(undefined as unknown as std.Result<number, string>[]), TypeError, "undefined for a Vec");
+
 	// An integer is a number of its range, or for one past 2^53, its limbs.
 	const max = std.u64FromBig(0xffffffffffffffffn);
 	check(std.u64ToBig(api.sameU64(max)) === 0xffffffffffffffffn, "u64::MAX crosses whole");

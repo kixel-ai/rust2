@@ -193,6 +193,8 @@ export function load(m: Module): Promise<void> {
 
 // Taken at load, so no caller's replacement of the global sees a copy Rust returned.
 const U8 = Uint8Array;
+const M = Map;
+const S = Set;
 
 /** What the JSI module calls of this runtime. */
 const kit = {
@@ -241,6 +243,12 @@ const kit = {
 	failed,
 	cancelled: () => new Cancelled(),
 	unitError: () => new UnitError(),
+	// A `HashMap` or `HashSet` that crosses as a `Map` or `Set`: the items of one passed in,
+	// and one made of the items Rust returns.
+	itemsMap,
+	itemsSet,
+	map: (pairs: [unknown, unknown][]) => new M(pairs),
+	set: (items: unknown[]) => new S(items),
 	isCancelled: (e: unknown) => e instanceof Cancelled,
 	cancelCall: (p: Promise<unknown>) => callCancel(p)?.(),
 };
