@@ -52,7 +52,7 @@ def drive(now: api.Moment, waiter: api.Waiter) -> api.Moment | None:
 start = api.Moment.new(0, 1000)
 assert start is not None
 stopped: str = asyncio.run(api.drive(start, drive))
-made: str = api.made(3, lambda n: api.Str(f"{n} times"))
+made: str = api.made(3, lambda n: f"{n} times")
 spawned: int = api.Spawned.new(lambda: 7).join()
 polled: None = asyncio.run(api.Waiter.poll_future(asyncio.sleep(0)))
 

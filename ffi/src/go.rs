@@ -1956,7 +1956,7 @@ impl<'a> Gen<'a> {
 			self.convert(ty);
 		}
 		// A value holding an object fails once that object is closed, as an object does, and
-		// one holding text or a char Rust's types do not hold fails too.
+		// one holding a path fails on Windows where it is not WTF-8.
 		let closable = object || self.fails(ty);
 		// On a target the type is not on, only the binding makes a value of it, and each
 		// trait fails as a function the target lacks does.

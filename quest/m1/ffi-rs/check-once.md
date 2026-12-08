@@ -8,11 +8,13 @@ type, as [AGENTS.md](/AGENTS.md) requires, rather than in each call it passes th
 `usize`, `isize`, and `u128` in Kotlin, whose native types are wider; and the JNI glue's own
 UTF-8 check on every string, which a checked `std.Str` lets it skip.
 
-Go and Python hold the rule already: Go's `std.Str`, `std.Scalar`, and `std.NonZero[T]` are
-structs made by checking constructors, Python's `Str`, `Scalar`, and `NonZero` subclasses of
-`str` and `int` checked in `__new__`, and CPython's glue passes a `Str`'s UTF-8 to Rust as a
-`Buf::text` view, which `rust2-std` reads as text unchecked. The C ABI glue keeps its UTF-8
-check, since any C caller reaches it.
+Go and Python check text, `char`, and `NonZero` as they are made: Go's `std.Str`,
+`std.Scalar`, and `std.NonZero[T]` are structs made by checking constructors, and Python's
+`Str`, `Scalar`, and `NonZero` subclasses of `str` and `int` checked in `__new__`. CPython's
+glue passes a `Str`'s UTF-8 to Rust as a `Buf::text` view, which `rust2-std` reads as text
+unchecked. The C ABI glue, Go's included, still checks the UTF-8 of each string a call takes,
+since any C caller reaches it; a binding with an entry point of its own skips it as CPython
+does.
 
 ## Plan
 

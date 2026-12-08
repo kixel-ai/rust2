@@ -622,7 +622,7 @@ impl<'a> Gen<'a> {
 	fn py_ty(&self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
-			Type::ValueFuture(output) => format!("_typing.Awaitable[{}]", self.py_param(&output.ok)),
+			Type::ValueFuture(output) => format!("_typing.Awaitable[{}]", self.py_handed(&output.ok)),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => Abi::array_class(*n),
@@ -663,7 +663,7 @@ impl<'a> Gen<'a> {
 			Type::Closure(closure_) => {
 				let (params, ret) = (&closure_.params, &closure_.ok);
 				let params: Vec<String> = params.iter().map(|p| self.py_lent(p)).collect();
-				format!("_typing.Callable[[{}], {}]", params.join(", "), self.py_param(ret))
+				format!("_typing.Callable[[{}], {}]", params.join(", "), self.py_handed(ret))
 			}
 			Type::Range(_) => "_range".to_string(),
 			Type::Bound(_) | Type::Bounds(_) => self.class(&abi.range(ty)),
@@ -679,6 +679,15 @@ impl<'a> Gen<'a> {
 	/// `rt::list_in` reads once.
 	fn py_param(&self, ty: &Type) -> String {
 		self.py_in(ty, "_typing.Iterable")
+	}
+
+	/// The Python annotation of what Python hands back to Rust, a closure's return or an
+	/// awaitable's output: as a parameter's, but text any `str`.
+	fn py_handed(&self, ty: &Type) -> String {
+		match ty {
+			Type::Str | Type::String => "_str".to_string(),
+			_ => self.py_param(ty),
+		}
 	}
 
 	/// The Python annotation of a record's field of type `ty`: as a parameter's, but its list
@@ -1975,7 +1984,7 @@ impl<'a> Gen<'a> {
 			Type::Unit => format!("rt::Outcome::Value(_) => crate::{}(slot),", set.name),
 			ok => format!(
 				"rt::Outcome::Value(v) => {{\n\t\t\t\tlet p = {}?;\n\t\t\t\tcrate::{}({});\n\t\t\t}}",
-				self.lift(ok, "v.ptr()", "true"),
+				self.handed(ok, "v.ptr()"),
 				set.name,
 				setter_args(&set)
 			),
@@ -1984,7 +1993,7 @@ impl<'a> Gen<'a> {
 			(Some(err), Some(fail)) => format!(
 				"rt::Outcome::Raised(e) => {{\n\t\t\t\tlet e = rt::raised_error(e, {})?;\n\t\t\t\tlet p = {}?;\n\t\t\t\tcrate::{}({});\n\t\t\t}}",
 				self.exception(err),
-				self.lift(err, "e.ptr()", "true"),
+				self.handed(err, "e.ptr()"),
 				fail.name,
 				setter_args(&fail)
 			),
@@ -1998,12 +2007,22 @@ impl<'a> Gen<'a> {
 		poll
 	}
 
+	/// The glue's expression, an `R<C>`, of the Python object `o` an awaitable produces or
+	/// raises as the C value of `ty`: text any `str`, which Python hands back rather than
+	/// passing to a call.
+	fn handed(&mut self, ty: &Type, o: &str) -> String {
+		match ty {
+			Type::Str | Type::String => format!("rt::text_in({o})"),
+			_ => self.lift(ty, o, "true"),
+		}
+	}
+
 	/// The glue's expression, an `R<C>`, of the Python object `o` a closure returns as the
 	/// C value of `ty` that Rust then owns: a string copied, as `<prefix>_buf_copy` makes
 	/// one.
 	fn given(&mut self, ty: &Type, o: &str) -> String {
 		match ty {
-			Type::String => format!("rt::str_given({o})"),
+			Type::String => format!("rt::text_given({o})"),
 			_ => self.lift(ty, o, "false"),
 		}
 	}

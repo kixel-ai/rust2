@@ -1467,6 +1467,7 @@ func checked() {
 	var signed std.NonZero[int8]
 	check(signed.Get() == -1, "the zero signed NonZero is -1")
 	hop := must(std.NonZeroOf(uint64(7)))
+	check(fmt.Sprintf("%d %x %v", hop, hop, hop) == "7 7 7", "a NonZero formats as its integer")
 	check(api.NextHop(&hop).Get() == 8, "a NonZero crosses")
 	check(api.FartherHop(api.PairNonZeroU16{Left: must(std.NonZeroOf(uint16(2))), Right: must(std.NonZeroOf(uint16(5)))}).Get() == 5, "a record's NonZero crosses")
 

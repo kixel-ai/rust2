@@ -947,6 +947,12 @@ pub fn str_in(obj: *mut PyObject) -> R<rt::Buf> {
 	Ok(rt::Buf::text(utf8(obj)?))
 }
 
+/// A view of any `str`'s UTF-8, as text an awaitable produces or raises, which Python hands
+/// back rather than passing to a call: the caller keeps `obj` for the view.
+pub fn text_in(obj: *mut PyObject) -> R<rt::Buf> {
+	Ok(rt::Buf::text(utf8(obj)?))
+}
+
 /// A `str`'s UTF-8, of any `str`, as the runtime reads a socket address's host or an
 /// exception's message: it lives as long as `obj`, which the caller keeps.
 fn utf8<'a>(obj: *mut PyObject) -> R<&'a str> {
@@ -1945,17 +1951,10 @@ pub unsafe extern "C" fn free_closure(data: *mut c_void) {
 	})
 }
 
-/// A copy of the runtime's `Str` `obj`'s UTF-8 that Rust owns, as `<prefix>_buf_copy` makes
-/// one, for a closure to hand Rust.
-pub fn str_given(obj: *mut PyObject) -> R<rt::Buf> {
-	if !is(obj, T_STR) {
-		return expected(obj, T_STR);
-	}
-	text_given(obj)
-}
-
-/// A copy of any `str`'s UTF-8 that Rust owns, as an exception's message is.
-fn text_given(obj: *mut PyObject) -> R<rt::Buf> {
+/// A copy of any `str`'s UTF-8 that Rust owns, as `<prefix>_buf_copy` makes one: text a
+/// closure returns, or an exception's message. Python hands it back rather than passing it
+/// to a call, so a plain `str` does, its UTF-8 checked as CPython encodes it.
+pub fn text_given(obj: *mut PyObject) -> R<rt::Buf> {
 	Ok(rt::Buf::vec(utf8(obj)?.as_bytes().to_vec()))
 }
 

@@ -2544,6 +2544,7 @@ type NonZero[T Integer] struct {
 }
 func NonZeroOf[T Integer](v T) (NonZero[T], error)
 func NonZero_[T Integer](v T) NonZero[T]
+func (n NonZero[T]) Format(f fmt.State, verb rune)
 func (n NonZero[T]) Get() T
 func (n NonZero[T]) String() string
 type Scalar struct {

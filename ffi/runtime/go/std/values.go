@@ -129,7 +129,8 @@ func (s Str) String() string {
 	return s.s
 }
 
-// Str_ is s, which Rust made, so it is UTF-8. For the generated packages.
+// Str_ is s unchecked, as the generated packages lift text Rust made; use none of it. A Str
+// that is not UTF-8 aborts the call that takes it.
 func Str_(s string) Str {
 	return Str{s}
 }
@@ -157,7 +158,8 @@ func (c Scalar) String() string {
 	return string(c.r)
 }
 
-// Scalar_ is r, which Rust made, so it is a Unicode scalar value. For the generated packages.
+// Scalar_ is r unchecked, as the generated packages lift a char Rust made; use none of it. A
+// Scalar that is no Unicode scalar value aborts the call that takes it.
 func Scalar_(r rune) Scalar {
 	return Scalar{r}
 }
@@ -191,7 +193,13 @@ func (n NonZero[T]) String() string {
 	return fmt.Sprint(n.Get())
 }
 
-// NonZero_ is v, which Rust made, so it is not zero. For the generated packages.
+// Format formats the integer, as any verb fmt has for one, rather than the complement held.
+func (n NonZero[T]) Format(f fmt.State, verb rune) {
+	fmt.Fprintf(f, fmt.FormatString(f, verb), n.Get())
+}
+
+// NonZero_ is v unchecked, as the generated packages lift a NonZero Rust made; use none of
+// it. A NonZero of zero aborts the call that takes it.
 func NonZero_[T Integer](v T) NonZero[T] {
 	return NonZero[T]{^v}
 }

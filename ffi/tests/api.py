@@ -972,7 +972,7 @@ def outputs():
 
 	async def run():
 		print(f"widened {await api.widened(value(21))}")
-		print(f"quoted {await api.quoted(value(api.Str('moved')))}")
+		print(f"quoted {await api.quoted(value('moved'))}")
 		home = api.Label(name=api.Str("home"), at=api.Point(x=1, y=-2), ttl=api.Duration(1, 500_000_000))
 		print(f"located {await api.located(value(home))}")
 		print(f"located {await api.located(value(api.Label(name=api.Str(''), at=None, ttl=None)))}")
@@ -1389,6 +1389,10 @@ def values():
 	for text in ["", "ab", "\ud800"]:
 		raises(ValueError, lambda: api.Scalar(text), f"{text!r} is no Scalar")
 	raises(TypeError, lambda: api.same_char("é"), "a plain str is no Scalar")
+	raises(TypeError, lambda: api.Scalar(b"a"), "bytes are no Scalar")
+	raises(TypeError, lambda: api.Str(None), "None is no Str")
+	raises(TypeError, lambda: api.NonZero(1.5), "a float is no NonZero")
+	check(api.made(2, lambda n: f"{n}x") == "2x", "a closure hands back a plain str")
 	raises(TypeError, lambda: api.same_char(str.__new__(api.Scalar, "ab")), "a forged Scalar of two raises")
 	raises(ValueError, lambda: api.same_char(str.__new__(api.Scalar, "\ud800")), "a forged surrogate Scalar raises")
 	check(type(api.same_char(api.Scalar("é"))) is api.Scalar, "a char crosses as a Scalar")

@@ -1228,12 +1228,13 @@ caller imports it with no ignores.
   assignment, needs the caller's own lock, as `bytes(x)` does. Bytes Rust
   returns, or a record holds, are a read-only `memoryview` lending Rust's buffer until it
   and its views are released. Those Rust lends a closure or trait method are copied into
-  `bytes`. Text is the runtime's `Str`, a `str` whose constructor raises `ValueError`
-  (`UnicodeEncodeError`) for a lone surrogate, which UTF-8 cannot hold, so a call takes it
-  unchecked, and raises `TypeError` for a plain `str`; a `char` is its `Scalar`, a `str` of
-  one Unicode scalar value, and a `NonZero<T>` its `NonZero`, an `int` that is not zero, each
-  checked as it is made, so `Str("x")`, `Scalar("é")`, and `NonZero(3)`, and returned as
-  one. `u128` is an `int`, a float a `float`, whose 64 bits hold an
+  `bytes`. Text is the runtime's `Str`, a `str` whose constructor raises `ValueError` for a
+  lone surrogate, which UTF-8 cannot hold, so a call takes it unchecked, and raises
+  `TypeError` for a plain `str`; a `char` is its `Scalar`, a `str` of one Unicode scalar
+  value, and a `NonZero<T>` its `NonZero`, an `int` that is not zero, each checked as it is
+  made, so `Str("x")`, `Scalar("é")`, and `NonZero(3)`, and returned as one. Text Python
+  hands back, as a closure returns or an awaitable produces or raises it, is any `str`,
+  checked as it is copied. `u128` is an `int`, a float a `float`, whose 64 bits hold an
   `f32`'s NaN as `struct` widens one, its payload shifted up and its quiet bit kept, so a
   signaling one returns exactly where the hardware's conversion would quiet it, `Option<T>` `T | None`, a tuple a `tuple`, `Duration`
   the runtime's `Duration`, a `NamedTuple` of `secs` and `nanos` as Rust holds them, which
