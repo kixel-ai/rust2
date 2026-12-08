@@ -437,7 +437,8 @@ under a squash or merge-commit queue, in two steps:
    oldest first by [`publish`](#publish) at that commit, each crate's GitHub Release holding its
    recorded notes, and the fresh plan of each runs only once every older batch is finished, so an
    older batch's missing tag never stops a newer one. The walk stops at the newest trusted batch
-   already finished.
+   already finished, so a batch that fails to publish holds back every newer one until a rerun
+   finishes it.
 2. **Open or refresh release pull requests.** `run` plans `HEAD` and, for each ready
    [release unit](#release-units), runs [`bump --unit`](#bump) in a scratch worktree (building into
    the workspace's own target directory), writes the unit's record, and commits both as `--bot`
@@ -466,12 +467,13 @@ under a squash or merge-commit queue, in two steps:
      renamed, is closed and its branch deleted.
 
 A crate held back by an upstream gated unit gets no pull request until that unit publishes. A
-merged release publishes on the next run, which the merge's own push starts. A batch or unit that
-fails stops no other: the run finishes the rest, then fails naming each. A run whose `HEAD` is
+merged release publishes on the next run, which the merge's own push starts. A unit that fails
+stops no other: the run finishes the rest, then fails naming each. A run whose `HEAD` is
 behind the branch on `origin`, as a rerun of an older push's job is, publishes but leaves the
 pull requests to the newer run, so it never pushes a stale release over a fresh one.
 `--dry-run` reads GitHub and builds each release commit, but pushes, publishes, and changes
-nothing on GitHub, reporting what it would do. `--json` prints the plan from `HEAD` on stdout.
+nothing on GitHub, reporting what it would do. `--json` prints the plan from `HEAD` on stdout, or nothing when
+`HEAD` is behind the branch.
 
 `run` needs a branch checked out (not a detached `HEAD`) with its full history and tags, `origin`
 pushable by the bot for its `release-pr/` branches and tags, `GITHUB_REPOSITORY` and

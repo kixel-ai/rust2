@@ -36,7 +36,7 @@ run      on the release branch: publish each merged release pull request's batch
 verify   in the merge queue: fail unless HEAD's release record and bump match a fresh release of
          its unit on HEAD's first parent
 
-  --json                print the plan as JSON
+  --json                print the plan as JSON (run: nothing when HEAD is behind the branch)
   --check               fail if any crate's level exceeds its [workspace.metadata.release] policy
   --max LEVEL           fail if any crate's level exceeds LEVEL: fix, additive, or breaking
   --candidate REV       plan a trial merge of REV into HEAD, as promoting REV would leave it

@@ -395,8 +395,8 @@ struct Run<'a> {
 }
 
 /// Release the branch checked out around `manifest`, returning the plan from `HEAD` as JSON, or
-/// `None` when `HEAD` is behind the branch, whose newer run reconciles its pull requests. A batch
-/// or unit that fails stops no other: the run fails at the end, naming each.
+/// `None` when `HEAD` is behind the branch, whose newer run reconciles its pull requests. A unit
+/// that fails stops no other: the run fails at the end, naming each.
 pub fn run(options: &Options) -> Result<Option<String>> {
 	let repo = Repo::load(options.manifest)?;
 	let branch = git(&repo.root, &["symbolic-ref", "--short", "HEAD"])
@@ -457,7 +457,8 @@ impl Run<'_> {
 
 	/// Publish every unfinished batch whose record is trusted, oldest first, each at its own
 	/// commit, so an older batch's missing tags never stop planning a newer one. The walk back
-	/// stops at the newest trusted batch that is finished. Returns each `name@version` a trusted
+	/// stops at the newest trusted batch that is finished, so a batch that fails holds back every
+	/// newer one. Returns each `name@version` a trusted
 	/// batch still has to publish, which no release pull request should repeat.
 	fn finish_batches(&self, failures: &mut Vec<String>) -> Result<BTreeSet<String>> {
 		let log = git(
@@ -500,7 +501,8 @@ impl Run<'_> {
 			}
 		}
 		let mut unpublished = BTreeSet::new();
-		for (sha, slug, record) in landed.into_iter().rev() {
+		let mut landed = landed.into_iter().rev();
+		while let Some((sha, slug, record)) = landed.next() {
 			let batch = record.batch();
 			let published = match self.planned(&sha, &record) {
 				Ok(Err(why)) => {
@@ -533,9 +535,15 @@ impl Run<'_> {
 			match published {
 				Ok(()) if !self.options.dry_run => {}
 				Ok(()) => unpublished.extend(batch),
+				// Newer batches wait: a finished one would end the next run's walk before it
+				// reached this one.
 				Err(e) => {
 					failures.push(format!("publishing {} at {sha}: {e:#}", batch.join(", ")));
 					unpublished.extend(batch);
+					for (_, _, record) in landed {
+						unpublished.extend(record.batch());
+					}
+					break;
 				}
 			}
 		}
