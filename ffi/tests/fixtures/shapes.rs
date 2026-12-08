@@ -2640,8 +2640,8 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 		// object's handle, which it borrows.
 		let handle = |function: &str| {
 			let digested = params(&format!("Digest{n}"));
-			params(function)
-				.split(", ")
+			go_params(&params(function))
+				.into_iter()
 				.any(|p| p.starts_with("v ") && p == digested)
 		};
 		let printed = match call.kind {
@@ -2683,8 +2683,8 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 					// what `Make` returns as its own `Option`: a pointer, a handle, or a
 					// `std.Option` itself.
 					let param = params(&format!("Maybe{n}"));
-					let param = param
-						.split(", ")
+					let param = go_params(&param)
+						.into_iter()
 						.find_map(|p| p.strip_prefix("v "))
 						.expect("Maybe takes v");
 					let wrap = match param.split_once("std.Option[") {
@@ -3644,3 +3644,23 @@ macro_rules! languages {
 }
 
 languages!(c, cpp, kotlin, python, swift, go, dart, csharp, web);
+
+/// A Go parameter list's parameters, split at the commas outside any brackets, as a generic
+/// type's arguments hold commas of their own.
+fn go_params(params: &str) -> Vec<&str> {
+	let mut out = Vec::new();
+	let (mut depth, mut start) = (0usize, 0);
+	for (i, c) in params.char_indices() {
+		match c {
+			'[' | '(' => depth += 1,
+			']' | ')' => depth -= 1,
+			',' if depth == 0 => {
+				out.push(params[start..i].trim());
+				start = i + 1;
+			}
+			_ => {}
+		}
+	}
+	out.push(params[start..].trim());
+	out
+}
