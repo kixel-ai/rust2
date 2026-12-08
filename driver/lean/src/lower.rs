@@ -94,6 +94,7 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 		implicit_calls: HashMap::new(),
 		instanced: HashSet::new(),
 		waiting: Vec::new(),
+		utf8_fields: HashMap::new(),
 		lens_closures: HashMap::new(),
 		stateful: HashSet::new(),
 		env: TypingEnv::fully_monomorphized(),
@@ -319,6 +320,8 @@ pub(crate) struct Cx<'tcx> {
 	/// The types holding one with a hand-written comparison whose derived instances wait for
 	/// its instances.
 	waiting: Vec<DefId>,
+	/// Whether every value of a type holds UTF-8 in a byte array up to a length, by `utf8.rs`.
+	utf8_fields: HashMap<utf8::Field, Result<(), String>>,
 	/// The typing environment of the function being translated, whose bounds a projection on
 	/// its type parameters normalizes under, such as `K: Sized` for `<Keys<K, V> as Iterator>::Item`.
 	env: TypingEnv<'tcx>,
@@ -841,11 +844,11 @@ impl<'tcx> Cx<'tcx> {
 				if self.translated(def.did()) {
 					self.custom_cmp(def.did()).is_some()
 						|| self.derives(def.did(), tcx.get_diagnostic_item(rustc_span::sym::Ord))
-						&& self.derives(def.did(), tcx.lang_items().partial_ord_trait())
-						&& self.discriminants_in_order(*def)
-						&& def
-							.all_fields()
-							.all(|f| self.structural_ord_in(f.ty(tcx, *args).skip_norm_wip(), seen))
+							&& self.derives(def.did(), tcx.lang_items().partial_ord_trait())
+							&& self.discriminants_in_order(*def)
+							&& def
+								.all_fields()
+								.all(|f| self.structural_ord_in(f.ty(tcx, *args).skip_norm_wip(), seen))
 				} else if self.is_cmp_ordering(def.did()) {
 					true
 				} else if self.std_name(def.did()) == "Result" {
@@ -4470,13 +4473,26 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			if tcx.erase_and_anonymize_regions(self_ty) != tcx.erase_and_anonymize_regions(rhs_ty) {
 				return refuse(span, format!("comparing `{self_ty}` with `{rhs_ty}` is not supported"));
 			}
+			let name = tcx.item_name(callee);
+			// A hand-written `eq`, called itself, and `ne` as its default, `!eq`.
+			if let Some(f) = self.cx.hand_eq(self_ty) {
+				let a = self.operand(&args[0].node, span)?;
+				let b = self.operand(&args[1].node, span)?;
+				let v = self.hand_compare(f, &a, &b, span)?;
+				let v = match name.as_str() {
+					"eq" => v,
+					"ne" => compound(format!("!{}", v.paren()), &[&v]),
+					_ => return refuse(span, format!("`PartialEq::{name}` is not supported")),
+				};
+				self.assign(*destination, v, span, ops)?;
+				return Ok(false);
+			}
 			if !self.cx.structural_eq(self_ty) {
 				return refuse(span, format!("`PartialEq` of `{self_ty}` is not structural equality"));
 			}
 			let a = self.operand(&args[0].node, span)?;
 			let b = self.operand(&args[1].node, span)?;
 			let (a, b) = strip_lits(a, b);
-			let name = tcx.item_name(callee);
 			let (sym, beq) = match name.as_str() {
 				"eq" => ("=", "=="),
 				"ne" => ("≠", "!="),

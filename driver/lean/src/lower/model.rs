@@ -132,7 +132,8 @@ impl<'tcx> Fx<'_, 'tcx> {
 		};
 		// Bytes the crate's own code made from whole strings, by `utf8.rs`.
 		if tcx.is_diagnostic_item(rustc_span::Symbol::intern("str_from_utf8_unchecked"), call.callee) {
-			self.cx.utf8_established(self.did, self.body, call.block, &call.args[0].node, span)?;
+			self.cx
+				.utf8_established(self.did, self.body, &call.args[0].node, span)?;
 			let b = self.operand(&call.args[0].node, span)?;
 			let v = compound(format!("Rust.strOfUtf8 {}", b.paren()), &[&b]);
 			self.assign(call.destination, v, span, ops)?;
@@ -1127,6 +1128,40 @@ impl<'tcx> Fx<'_, 'tcx> {
 				let f = if key == "Ord::min" { "min" } else { "max" };
 				compound(format!("{f} {} {}", a.paren(), b.paren()), &[&a, &b])
 			}
+			// A hand-written `cmp`, called itself; `min` and `max` as their defaults pick by it,
+			// the second unless the first is less, or greater.
+			"Ord::cmp" | "Ord::min" | "Ord::max" | "PartialOrd::lt" | "PartialOrd::le" | "PartialOrd::gt"
+			| "PartialOrd::ge"
+				if self.cx.hand_cmp(call.gargs.type_at(0)).is_some() =>
+			{
+				let (t, rhs) = (call.gargs.type_at(0), call.gargs.type_at(1.min(call.gargs.len() - 1)));
+				if tcx.erase_and_anonymize_regions(t) != tcx.erase_and_anonymize_regions(rhs) {
+					return refuse(span, format!("comparing `{t}` with `{rhs}` is not supported"));
+				}
+				let f = self.cx.hand_cmp(t).expect("the guard found it");
+				let a = self.operand(&call.args[0].node, span)?;
+				let b = self.operand(&call.args[1].node, span)?;
+				let c = self.hand_compare(f, &a, &b, span)?;
+				match key {
+					"Ord::cmp" => c,
+					"Ord::min" | "Ord::max" => {
+						let (on_gt, other) = if key == "Ord::max" { (&a, &b) } else { (&b, &a) };
+						compound(
+							format!("if {} == .gt then {} else {}", c.paren(), on_gt.paren(), other.paren()),
+							&[&c, &a, &b],
+						)
+					}
+					_ => {
+						let rel = match key {
+							"PartialOrd::lt" => "== .lt",
+							"PartialOrd::le" => "!= .gt",
+							"PartialOrd::gt" => "== .gt",
+							_ => "!= .lt",
+						};
+						compound(format!("{} {rel}", c.paren()), &[&c])
+					}
+				}
+			}
 			// On any other type whose order Lean derives alike.
 			"Ord::cmp" | "Ord::min" | "Ord::max" => {
 				self.ordered(call.gargs.type_at(0), span)?;
@@ -1761,8 +1796,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 	/// `K`, or `str` for a `String`.
 	fn same_key(&self, k: Ty<'tcx>, q: Ty<'tcx>) -> bool {
 		let tcx = self.cx.tcx;
-		tcx.erase_and_anonymize_regions(k) == tcx.erase_and_anonymize_regions(q)
-			|| (self.cx.string(k) && q.is_str())
+		tcx.erase_and_anonymize_regions(k) == tcx.erase_and_anonymize_regions(q) || (self.cx.string(k) && q.is_str())
 	}
 
 	/// The bounds of `range`'s argument, of type `r`, by a `RangeBounds` impl written in a

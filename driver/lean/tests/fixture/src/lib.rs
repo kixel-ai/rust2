@@ -2240,6 +2240,77 @@ pub mod cases {
 			(m.range(w).map(|(k, _)| *k).collect(), e.range(w).count(), read)
 		}
 	}
+
+	/// The dependency's `Short`, held as moq-net's `Path` is: compared by its hand-written
+	/// `PartialEq` and `Ord`, which types deriving theirs over it call, and a key looked up
+	/// by `str` through its `Borrow`.
+	pub mod short {
+		use std::cmp::Ordering;
+		use std::collections::{BTreeMap, BTreeSet};
+		use std::ops::{Bound, RangeBounds};
+
+		use fixture_dep::short::{Named, Short, Tag};
+
+		/// The `str`s from `lo` up to `hi`, as moq-net's `Descendants` bounds its paths.
+		struct Span<'a> {
+			lo: &'a str,
+			hi: &'a str,
+		}
+
+		impl RangeBounds<str> for Span<'_> {
+			fn start_bound(&self) -> Bound<&str> {
+				Bound::Included(self.lo)
+			}
+
+			fn end_bound(&self) -> Bound<&str> {
+				Bound::Excluded(self.hi)
+			}
+		}
+
+		/// `a` held inline when it fits, as a shared suffix, or joined to `b`.
+		pub fn made(a: &str, b: &str, how: u8) -> Short {
+			match how {
+				0 => Short::new(a),
+				1 => Short::new(a).shared(),
+				_ => Short::join(a, b),
+			}
+		}
+
+		fn tagged(x: &Short) -> Tag {
+			let mut v = Vec::new();
+			v.push(x.clone());
+			Tag::Of(v)
+		}
+
+		/// The order and equality of two, the first's string, and those of types deriving theirs.
+		pub fn compared(x: &Short, y: &Short, n: u8) -> ((Ordering, bool), (String, (bool, (Ordering, bool)))) {
+			let (nx, ny) = (Named { name: x.clone(), n }, Named { name: y.clone(), n });
+			let (tx, ty) = (tagged(x), tagged(y));
+			let s = format!("{}", x.as_str());
+			((x.cmp(y), x == y), (s, (nx == ny, (nx.cmp(&ny), tx < ty || Tag::Bare == tx))))
+		}
+
+		/// Comparisons through references and `Ord`'s own `min` and `max`, which call `cmp`.
+		pub fn picked(x: &Short, y: &Short) -> ((bool, bool), (Ordering, (String, String))) {
+			let (lo, hi) = (x.clone().min(y.clone()), x.clone().max(y.clone()));
+			((x < y, x >= y), ((&x).cmp(&y), (format!("{}", lo.as_str()), format!("{}", hi.as_str()))))
+		}
+
+		/// A map and a set of `keys`, looked up by a `str` and by a key, and spanned by `str`s.
+		pub fn keyed(keys: &[Short], q: &str, lo: &str, hi: &str) -> ((Option<u8>, bool), (bool, (Vec<u8>, usize))) {
+			let mut m = BTreeMap::new();
+			let mut s = BTreeSet::new();
+			for (i, k) in keys.iter().enumerate() {
+				m.insert(k.clone(), i as u8);
+				s.insert(k.clone());
+			}
+			let found = (m.get(q).copied(), s.contains(q));
+			let by_key = m.contains_key(&Short::new(q));
+			let span = || Span { lo, hi };
+			let spanned = m.range::<str, _>(span()).map(|(_, v)| *v).collect();
+			(found, (by_key, (spanned, s.range::<str, _>(span()).count())))
+		}
+	}
 }
 
 /// A type named as a Lean type the output uses.
@@ -2984,19 +3055,136 @@ pub mod refused {
 		v.get(0..1)
 	}
 
-	/// moq-net's `Path` read through its representation, which its model replaces.
 	/// A lens paired with another value.
 	pub fn zip_mut(m: &mut std::collections::BTreeMap<u8, u8>, k: u8) -> bool {
 		m.get_mut(&k).zip(Some(k)).is_some()
 	}
 
-	pub fn path_rest(p: &moq_net::path::Path) -> moq_net::path::Path {
-		p.slice_from(1)
-	}
+	/// `from_utf8_unchecked` of bytes the translation cannot show are UTF-8, refused at the
+	/// call, each read from a type of its own, whose second variant makes each read a `match`
+	/// as moq-net's is.
+	#[expect(dead_code, reason = "no case makes the second variants")]
+	pub mod unchecked {
+		/// A variant whose fields any crate can set.
+		pub enum Open {
+			Inline { len: u8, buf: [u8; 4] },
+			Empty,
+		}
 
-	/// `Path::head`, whose model reads a `head_len` this `Path` lacks.
-	pub fn path_head(p: &moq_net::path::Path) -> Option<moq_net::path::Path> {
-		p.head(0)
+		pub fn open(o: &Open) -> &str {
+			match o {
+				Open::Inline { len, buf } => unsafe { std::str::from_utf8_unchecked(&buf[..*len as usize]) },
+				Open::Empty => "",
+			}
+		}
+
+		enum Wide {
+			Inline { len: u8, buf: [u8; 4] },
+			Empty,
+		}
+
+		fn wide_str(w: &Wide) -> usize {
+			match w {
+				Wide::Inline { len, buf } => unsafe { std::str::from_utf8_unchecked(&buf[..*len as usize]) }.len(),
+				Wide::Empty => 0,
+			}
+		}
+
+		/// A byte stored that is not ASCII.
+		pub fn wide() -> usize {
+			let mut buf = [0; 4];
+			buf[0] = 0xc3;
+			wide_str(&Wide::Inline { len: 1, buf })
+		}
+
+		enum Cut {
+			Inline { len: u8, buf: [u8; 4] },
+			Empty,
+		}
+
+		fn cut_str(c: &Cut) -> usize {
+			match c {
+				Cut::Inline { len, buf } => unsafe { std::str::from_utf8_unchecked(&buf[..*len as usize]) }.len(),
+				Cut::Empty => 0,
+			}
+		}
+
+		/// A length set again after the bytes are written, which may cut a character.
+		pub fn cut(s: &str) -> usize {
+			let mut buf = [0; 4];
+			let mut n = s.len();
+			buf[..n].copy_from_slice(s.as_bytes());
+			n -= 1;
+			cut_str(&Cut::Inline { len: n as u8, buf })
+		}
+
+		enum Short {
+			Inline { len: u8, buf: [u8; 4] },
+			Empty,
+		}
+
+		fn short_str(c: &Short) -> usize {
+			match c {
+				Short::Inline { len, buf } => unsafe { std::str::from_utf8_unchecked(&buf[..*len as usize]) }.len(),
+				Short::Empty => 0,
+			}
+		}
+
+		/// A length short of where the bytes end.
+		pub fn short(s: &str) -> usize {
+			let mut buf = [0; 4];
+			buf[..s.len()].copy_from_slice(s.as_bytes());
+			short_str(&Short::Inline { len: 1, buf })
+		}
+
+		enum Made {
+			Inline { len: u8, buf: [u8; 4] },
+			Empty,
+		}
+
+		fn made_str(c: &Made) -> usize {
+			match c {
+				Made::Inline { len, buf } => unsafe { std::str::from_utf8_unchecked(&buf[..*len as usize]) }.len(),
+				Made::Empty => 0,
+			}
+		}
+
+		/// Bytes a call makes.
+		pub fn made(b: [u8; 4]) -> usize {
+			made_str(&Made::Inline { len: 4, buf: b })
+		}
+
+		pub struct Poked(Repr);
+
+		enum Repr {
+			Inline { len: u8, buf: [u8; 4] },
+			Empty,
+		}
+
+		impl Poked {
+			pub fn new() -> Self {
+				Poked(Repr::Inline { len: 0, buf: [0; 4] })
+			}
+
+			/// A byte written in place.
+			pub fn poke(&mut self) {
+				if let Repr::Inline { buf, .. } = &mut self.0 {
+					buf[0] = 0xff;
+				}
+			}
+
+			pub fn as_str(&self) -> &str {
+				match &self.0 {
+					Repr::Inline { len, buf } => unsafe { std::str::from_utf8_unchecked(&buf[..*len as usize]) },
+					Repr::Empty => "",
+				}
+			}
+		}
+
+		/// Bytes that are no `str`'s.
+		pub fn raw(b: &[u8]) -> &str {
+			unsafe { std::str::from_utf8_unchecked(b) }
+		}
 	}
 
 	/// A dependency's function, refused at its span in the dependency.

@@ -236,6 +236,12 @@ structure cases.formats.Window where
   kinds : (UInt8 × UInt8)
 deriving Repr, DecidableEq, Inhabited
 
+/-- `cases::short::Span` -/
+structure cases.short.Span where
+  lo : String
+  hi : String
+deriving Repr, DecidableEq, Inhabited
+
 /-- `cases::cloning::Renew` -/
 class cases.cloning.Renew (Self : Type) where
   renew : Self → Rust.M Self
@@ -3302,6 +3308,116 @@ def cases.formats.windowed (m : (Rust.BTreeMap UInt8 UInt8)) (w : cases.formats.
   let read := (cases.formats.«at» (cases.formats.Window.RangeBounds.start_bound w), cases.formats.«at» (cases.formats.Window.RangeBounds.end_bound w))
   let t19 := ((← Rust.BTreeMap.range m (cases.formats.Window.RangeBounds.start_bound w, cases.formats.Window.RangeBounds.end_bound w)).map (cases.formats.windowed.closure0 ())).toArray
   return (t19, (← Rust.BTreeSet.range e (cases.formats.Window.RangeBounds.start_bound w, cases.formats.Window.RangeBounds.end_bound w)).length.toUInt64, read)
+
+def cases.short.Span.RangeBounds.start_bound (self : cases.short.Span) : (Rust.Bound String) := Id.run do
+  let t3 := self.lo
+  return (Rust.Bound.included t3 : (Rust.Bound String))
+
+def cases.short.Span.RangeBounds.end_bound (self : cases.short.Span) : (Rust.Bound String) := Id.run do
+  let t3 := self.hi
+  return (Rust.Bound.excluded t3 : (Rust.Bound String))
+
+def cases.short.made (a : String) (b : String) (how : UInt8) : Rust.M _root_.fixture_dep.short.Short := do
+  if how = 0 then
+    return (← _root_.fixture_dep.short.Short.new a)
+  else if how = 1 then
+    return (← _root_.fixture_dep.short.Short.shared (← _root_.fixture_dep.short.Short.new a))
+  else
+    return (← _root_.fixture_dep.short.Short.join a b)
+
+def cases.short.tagged (x : _root_.fixture_dep.short.Short) : _root_.fixture_dep.short.Tag := Id.run do
+  let mut v := (#[] : (Array _root_.fixture_dep.short.Short))
+  v := v.push x
+  return (_root_.fixture_dep.short.Tag.Of v : _root_.fixture_dep.short.Tag)
+
+def cases.short.compared (x : _root_.fixture_dep.short.Short) (y : _root_.fixture_dep.short.Short) (n : UInt8) : Rust.M ((Ordering × Bool) × (String × (Bool × (Ordering × Bool)))) := do
+  let t6 := (({ name := x, n := n } : _root_.fixture_dep.short.Named), ({ name := y, n := n } : _root_.fixture_dep.short.Named))
+  let nx := t6.1
+  let ny := t6.2
+  let t17 := (cases.short.tagged x, cases.short.tagged y)
+  let tx := t17.1
+  let ty := t17.2
+  let args := ((← x.as_str))
+  let t62 := args
+  let args1 := #v[(Rust.Fmt.str t62)]
+  let t35 := args1
+  let s := (← Rust.format (Rust.Fmt.new [.arg] t35.toList))
+  let t37 := (← _root_.fixture_dep.short.Short.Ord.cmp x y)
+  let t53 := ny
+  let t36 := (t37, (← _root_.fixture_dep.short.Short.PartialEq.eq x y))
+  let t46 := nx == ny
+  let t50 := compare nx t53
+  let mut t54 : Bool := default
+  if compare tx ty = .lt then
+    t54 := true
+  else
+    let t61 := (_root_.fixture_dep.short.Tag.Bare : _root_.fixture_dep.short.Tag)
+    t54 := t61 == tx
+  return (t36, (s, (t46, (t50, t54))))
+
+def cases.short.picked (x : _root_.fixture_dep.short.Short) (y : _root_.fixture_dep.short.Short) : Rust.M ((Bool × Bool) × (Ordering × (String × String))) := do
+  let t6 := if (← _root_.fixture_dep.short.Short.Ord.cmp x y) == .gt then y else x
+  let t5 := (t6, if (← _root_.fixture_dep.short.Short.Ord.cmp x y) == .gt then x else y)
+  let lo := t5.1
+  let hi := t5.2
+  let t17 := (← _root_.fixture_dep.short.Short.Ord.cmp x y) == .lt
+  let t28 := x
+  let t30 := y
+  let t16 := (t17, (← _root_.fixture_dep.short.Short.Ord.cmp x y) != .lt)
+  let t26 := (← _root_.fixture_dep.short.Short.Ord.cmp t28 t30)
+  let args := ((← lo.as_str))
+  let t60 := args
+  let args1 := #v[(Rust.Fmt.str t60)]
+  let t45 := args1
+  let t32 := (← Rust.format (Rust.Fmt.new [.arg] t45.toList))
+  let args2 := ((← hi.as_str))
+  let t61 := args2
+  let args3 := #v[(Rust.Fmt.str t61)]
+  let t59 := args3
+  return (t16, (t26, (t32, (← Rust.format (Rust.Fmt.new [.arg] t59.toList)))))
+
+def cases.short.keyed.closure0 (arg1 : (String × String)) : cases.short.Span := Id.run do
+  let t4 := arg1.1
+  let t5 := arg1.2
+  return ({ lo := t4, hi := t5 } : cases.short.Span)
+
+def cases.short.keyed.closure1 (arg1 : Unit) (arg2 : (_root_.fixture_dep.short.Short × UInt8)) : UInt8 := Id.run do
+  let v := arg2.2
+  return v
+
+def cases.short.keyed_loop (q : String) (lo : String) (hi : String) (m : (Rust.BTreeMap _root_.fixture_dep.short.Short UInt8)) (s : (Rust.BTreeSet _root_.fixture_dep.short.Short)) (iter : (List (UInt64 × _root_.fixture_dep.short.Short))) : Rust.M (((Option UInt8) × Bool) × (Bool × ((Array UInt8) × UInt64))) := do
+  let mut m := m
+  let mut s := s
+  let mut iter := iter
+  let r := Rust.listNext iter
+  iter := r.1
+  let t15 := r.2
+  match id t15 with
+  | none =>
+    let found := (Rust.BTreeMap.getBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) m q, Rust.BTreeSet.containsBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) s q)
+    let t43 := (← _root_.fixture_dep.short.Short.new q)
+    let by_key := m.containsKey t43
+    let span := (lo, hi)
+    let range := cases.short.keyed.closure0 span
+    let spanned := ((← Rust.BTreeMap.rangeBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) m (cases.short.Span.RangeBounds.start_bound range, cases.short.Span.RangeBounds.end_bound range)).map (cases.short.keyed.closure1 ())).toArray
+    let range1 := cases.short.keyed.closure0 span
+    return ((found, (by_key, (spanned, (← Rust.BTreeSet.rangeBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) s (cases.short.Span.RangeBounds.start_bound range1, cases.short.Span.RangeBounds.end_bound range1)).length.toUInt64))))
+  | some t15_0 =>
+    let i := t15_0.1
+    let k := t15_0.2
+    let r1 := Rust.BTreeMap.insert m k (i.toUInt8)
+    m := r1.1
+    let r2 := Rust.BTreeSet.insert s k
+    s := r2.1
+    return (← cases.short.keyed_loop q lo hi m s iter)
+partial_fixpoint
+
+def cases.short.keyed (keys : (Array _root_.fixture_dep.short.Short)) (q : String) (lo : String) (hi : String) : Rust.M (((Option UInt8) × Bool) × (Bool × ((Array UInt8) × UInt64))) := do
+  let m := (Rust.BTreeMap.empty : (Rust.BTreeMap _root_.fixture_dep.short.Short UInt8))
+  let s := (Rust.BTreeSet.empty : (Rust.BTreeSet _root_.fixture_dep.short.Short))
+  let iter := Rust.enumerate (keys.toList)
+  let r3 ← cases.short.keyed_loop q lo hi m s iter
+  return r3
 
 def cases.Cost.raw (self : cases.Cost) : UInt64 :=
   self.x0

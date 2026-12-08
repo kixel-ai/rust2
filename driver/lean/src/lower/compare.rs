@@ -27,7 +27,11 @@ impl<'tcx> Cx<'tcx> {
 
 	/// The methods impl `imp` writes.
 	fn written(&self, imp: DefId) -> Vec<rustc_span::Symbol> {
-		self.tcx.associated_items(imp).in_definition_order().map(|i| i.name()).collect()
+		self.tcx
+			.associated_items(imp)
+			.in_definition_order()
+			.map(|i| i.name())
+			.collect()
 	}
 
 	/// The method `name` impl `imp` writes.
@@ -104,7 +108,10 @@ impl<'tcx> Cx<'tcx> {
 			.iter()
 			.filter_map(|bb| match &bb.terminator().kind {
 				TerminatorKind::Call {
-					func, args, destination, ..
+					func,
+					args,
+					destination,
+					..
 				} => Some((func, args, destination)),
 				_ => None,
 			})
@@ -220,10 +227,11 @@ impl<'tcx> Cx<'tcx> {
 		let methods = [(self.custom_eq(adt), "BEq"), (self.custom_cmp(adt), "Ord")];
 		if !methods.iter().any(|(m, _)| *m == Some(did))
 			|| self.instanced.contains(&adt)
-			|| methods
-				.iter()
-				.any(|(m, _)| m.is_some_and(|m| self.shapes.get(&m).is_none_or(|s| s.failed) || (m != did && self.lowering.contains(&m))))
-		{
+			|| methods.iter().any(|(m, _)| {
+				m.is_some_and(|m| {
+					self.shapes.get(&m).is_none_or(|s| s.failed) || (m != did && self.lowering.contains(&m))
+				})
+			}) {
 			return;
 		}
 		let outer = self.krate;
@@ -280,5 +288,34 @@ impl<'tcx> Cx<'tcx> {
 	fn impl_ready(&self, imp: DefId) -> bool {
 		let tcx = self.tcx;
 		matches!(tcx.type_of(imp).instantiate_identity().skip_norm_wip().kind(), ty::Adt(d, _) if self.instanced.contains(&d.did()))
+	}
+
+	/// The hand-written `eq` of the type `ty` refers to, if it has one.
+	pub(super) fn hand_eq(&self, ty: Ty<'tcx>) -> Option<DefId> {
+		match ty.peel_refs().kind() {
+			ty::Adt(d, _) => self.custom_eq(d.did()),
+			_ => None,
+		}
+	}
+
+	/// The hand-written `cmp` of the type `ty` refers to, if it has one.
+	pub(super) fn hand_cmp(&self, ty: Ty<'tcx>) -> Option<DefId> {
+		match ty.peel_refs().kind() {
+			ty::Adt(d, _) => self.custom_cmp(d.did()),
+			_ => None,
+		}
+	}
+}
+
+impl<'tcx> Fx<'_, 'tcx> {
+	/// `f a b` for a hand-written comparison `f`, called itself rather than through Lean's
+	/// instance, so a panic in it is Rust's.
+	pub(super) fn hand_compare(&mut self, f: DefId, a: &Ex, b: &Ex, span: Span) -> R<Ex> {
+		let name = self.callee_text(f, self.cx.tcx.mk_args(&[]), span)?;
+		let call = compound(format!("{name} {} {}", a.paren(), b.paren()), &[a, b]);
+		Ok(match self.cx.shapes.get(&f).is_none_or(|s| s.monadic || s.failed) {
+			true => bound(Ex { monadic: true, ..call }),
+			false => call,
+		})
 	}
 }

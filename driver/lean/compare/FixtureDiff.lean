@@ -93,6 +93,13 @@ def char : D Char := do
   if n.isValidChar then pure (Char.ofNat n) else throw "not a char"
 def queue (d : D α) : D (Rust.VecDeque α) := do pure ⟨(← arr d).toList⟩
 def held : D cases.calls.Held := do pure { n := ← u8, seen := ← arr u8 }
+/-- A `Short` as native Rust made it: inline when it fits, a shared suffix, joined, or static. -/
+def shortMade : D fixture_dep.short.Short := do
+  let a ← str; let b ← str; let how ← u8
+  if how == 3 then pure ⟨.Static a⟩ else
+  match (cases.short.made a b how).run with
+  | some (.ok x) => pure x
+  | _ => throw "made: Lean failed where Rust returned"
 
 open cases.text cases.adaptors in
 def case : D (List String) := do
@@ -402,6 +409,19 @@ def case : D (List String) := do
     let windowed ← expect "windowed" (cases.formats.windowed m win k)
       (pair (arr u8) (pair u64 (pair (opt u8) (opt u8))))
     pure (shown ++ picky ++ long ++ plain ++ checked ++ labeled ++ spanned ++ named ++ windowed)
+  | 60 =>
+    let x ← shortMade; let y ← shortMade; let n ← u8
+    let compared ← expect "short_compared" (cases.short.compared x y n)
+      (pair (pair ordering boolean) (pair str (pair boolean (pair ordering boolean))))
+    let picked ← expect "short_picked" (cases.short.picked x y)
+      (pair (pair boolean boolean) (pair ordering (pair str str)))
+    let k ← nat
+    let mut keys := #[]
+    for _ in [0:k] do keys := keys.push (← shortMade)
+    let q ← str; let lo ← str; let hi ← str
+    let keyed ← expect "short_keyed" (cases.short.keyed keys q lo hi)
+      (pair (pair (opt u8) boolean) (pair boolean (pair (arr u8) u64)))
+    pure (compared ++ picked ++ keyed)
   | _ => throw "kind"
 
 def main (args : List String) : IO UInt32 := do
