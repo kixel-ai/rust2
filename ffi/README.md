@@ -1788,8 +1788,12 @@ take this one through a `go.work`.
   fixed-width integer other than `u8` (bytes) or `u128`, or of a float, is lent in place, pinned for the call, as bytes are, and
   one Rust returns is copied out whole. A `VecDeque<T>`, a `BinaryHeap<T>` (its items in
   `into_vec`'s order), a `SmallVec<[T; N]>`, and a `[T; N]` of any `T` but `u8` are a `[]T`
-  too. A `BTreeSet<T>` or `HashSet<T>` is a `[]T`, and a `BTreeMap<K, V>` or `HashMap<K, V>`
-  a `[]rt.Tuple2[K, V]`, a hash collection's items in no order Rust promises.
+  too. A `HashMap<K, V>` keyed by a `bool`, an integer, a `char`, or a `String`, whose
+  equality Go's `==` keeps, as it compares a `string` by its bytes, is Go's own `map[K]V`,
+  and a `HashSet<T>` of one a `map[T]struct{}`, nil passing as empty; as with a slice, `==` does
+  not compile on a record holding one, whose `Equal`, Rust's, compares it by content. Any other key's, and a
+  `BTreeSet<T>` or `BTreeMap<K, V>`, whose order no Go map keeps, is a `[]T` or a
+  `[]rt.Tuple2[K, V]`, a hash collection's items in no order Rust promises.
 - **Errors**: a `Result` returns an `error` last. An exported error type is returned as
   itself, implementing `error` with its `Display`, else its `Debug`, and any other in a struct
   `<T>Error{Value}`, such as `rt.StringError`, in the package of the last crate a type

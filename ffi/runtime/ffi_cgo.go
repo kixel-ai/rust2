@@ -312,6 +312,20 @@ func liftList_[CT, T any](ptr *CT, n C.size_t, lift func(CT) T) []T {
 	return out
 }
 
+// liftMap_ is the entries of the array Rust returned as a map, each lifted by lift, which
+// takes what it holds. Rust's keys are distinct, so the map holds every entry.
+func liftMap_[CT any, K comparable, V any](ptr *CT, n C.size_t, lift func(CT) (K, V)) map[K]V {
+	out := make(map[K]V, int(n))
+	if n == 0 {
+		return out
+	}
+	for _, c := range unsafe.Slice(ptr, int(n)) {
+		k, v := lift(c)
+		out[k] = v
+	}
+	return out
+}
+
 // unhold_ releases the hold a call took on h, in s, the handle of the object o. Deferred, it
 // keeps o reachable until the call returns, so the GC cannot close h between the call
 // reading and holding it.
@@ -510,6 +524,24 @@ func list_[T, CT any](a *arena_, items []T, lower func(T) CT) (*CT, C.size_t) {
 	a.take = take
 	a.pins.Pin(&out[0])
 	return &out[0], C.size_t(len(items))
+}
+
+// map_ is m's entries as a C array, each lowered by lower, pinned until the call returns:
+// never null, so an empty one is told apart from a missing one.
+func map_[K comparable, V, CT any](a *arena_, m map[K]V, lower func(K, V) CT) (*CT, C.size_t) {
+	if len(m) == 0 {
+		return (*CT)(emptyPtr_()), 0
+	}
+	out := make([]CT, 0, len(m))
+	// Rust only reads an array's items.
+	take := a.take
+	a.take = false
+	for k, v := range m {
+		out = append(out, lower(k, v))
+	}
+	a.take = take
+	a.pins.Pin(&out[0])
+	return &out[0], C.size_t(len(out))
 }
 
 // give_ is v, kept for Rust in C memory until goRelease releases it.

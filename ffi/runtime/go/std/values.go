@@ -113,17 +113,19 @@ type I128 struct {
 	Lo uint64
 }
 
+// i128Least_ is -2^127, Rust's i128::MIN.
+var i128Least_ = new(big.Int).Neg(new(big.Int).Lsh(big.NewInt(1), 127))
+
 // I128Of is v as an I128, failing outside -2^127 through 2^127 - 1.
 func I128Of(v *big.Int) (I128, error) {
+	// Bounded by comparison, since BitLen and FillBytes read only the magnitude.
+	if v.Cmp(i128Least_) < 0 || v.Sign() >= 0 && v.BitLen() > 127 {
+		return I128{}, Invalid_("an int outside Rust's i128")
+	}
 	bits := v
 	if v.Sign() < 0 {
-		// Its two's complement, 2^128 + v, whose top bit is set once v fits.
+		// Its two's complement, 2^128 + v, of 128 bits for any v in range.
 		bits = new(big.Int).Add(new(big.Int).Lsh(big.NewInt(1), 128), v)
-		if bits.BitLen() != 128 {
-			return I128{}, Invalid_("an int outside Rust's i128")
-		}
-	} else if v.BitLen() > 127 {
-		return I128{}, Invalid_("an int outside Rust's i128")
 	}
 	var b [16]byte
 	bits.FillBytes(b[:])

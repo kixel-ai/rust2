@@ -893,6 +893,9 @@ impl Emitter<'_> {
 			}
 			Type::Vec | Type::Slice | Type::Bytes => format!("debugBytes_({v}.Copy())"),
 			Type::Array(_) => format!("debugBytes_({v}[:])"),
+			ty @ Type::List(..) if native(ty).is_some() => {
+				panic!("Rust's Debug of a hash map or set holds its entries in no order Go's does")
+			}
 			Type::List(_, item) => {
 				let x = self.fresh("x");
 				let show = self.debug(&x, item);
@@ -1023,6 +1026,7 @@ impl Emitter<'_> {
 			Kind::Tuple(elements) => self.tuple(e, elements, &base, out),
 			Kind::List(items) => {
 				let item = match &base {
+					ty if native(ty).is_some() => panic!("a list literal as Go's map {ty:?}"),
 					Type::List(_, item) => (**item).clone(),
 					ty => panic!("a list as {ty:?}"),
 				};
@@ -1172,6 +1176,7 @@ impl Emitter<'_> {
 						);
 						made.values[0].clone()
 					}
+					ty @ Type::List(..) if native(ty).is_some() => format!("{}.Clone({v})", self.std("maps")),
 					Type::List(..) => format!("{}.Clone({v})", self.std("slices")),
 					_ => v,
 				}
@@ -1754,7 +1759,11 @@ impl Emitter<'_> {
 				};
 				format!("{}.{name}", self.rs_std())
 			}
-			Type::List(_, inner) => format!("[]{}", self.go(inner)),
+			Type::List(_, inner) => match native(ty) {
+				Some((key, Some(value))) => format!("map[{}]{}", self.go(key), self.go(value)),
+				Some((key, None)) => format!("map[{}]struct{{}}", self.go(key)),
+				None => format!("[]{}", self.go(inner)),
+			},
 			Type::Option(inner) => match inner.base() {
 				Type::Object(_) => self.go(inner),
 				Type::Option(item) => format!("*{}.Option[{}]", self.rs_std(), self.go(item)),
@@ -1824,6 +1833,23 @@ fn written(ty: &Type) -> bool {
 fn describe(kind: &Kind) -> String {
 	let text = format!("{:?}", std::mem::discriminant(kind));
 	text
+}
+
+/// The key, and a map's value or `None` for a set, of a hash map or set that crosses as Go's
+/// own `map`, as `src/abi.rs`'s `native_key` has it with strings native.
+fn native(ty: &Type) -> Option<(&Type, Option<&Type>)> {
+	let (key, value) = match ty {
+		Type::List(Collection::HashMap, pair) => match &**pair {
+			Type::Tuple(pair) => (&pair[0], Some(&pair[1])),
+			_ => return None,
+		},
+		Type::List(Collection::HashSet, key) => (&**key, None),
+		_ => return None,
+	};
+	match key {
+		Type::Bool | Type::Int(_) | Type::Char | Type::String => Some((key, value)),
+		_ => None,
+	}
 }
 
 /// Whether a value of `ty` is a handle, or an `Option` of one, which closes once dropped.
