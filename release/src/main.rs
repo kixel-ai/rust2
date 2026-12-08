@@ -14,6 +14,7 @@ mod run;
 mod rustdoc;
 mod solve;
 mod surface;
+mod units;
 mod workspace;
 
 use std::path::PathBuf;
@@ -22,7 +23,7 @@ use std::process::ExitCode;
 use anyhow::{Context, Result, bail};
 
 const USAGE: &str = "usage: rust2-release plan [--json] [--check] [--max LEVEL] [--candidate REV] [--manifest-path PATH] [--index URL|DIR]
-       rust2-release bump [--json] [--manifest-path PATH] [--index URL|DIR]
+       rust2-release bump [--unit SLUG] [--json] [--manifest-path PATH] [--index URL|DIR]
        rust2-release publish [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
        rust2-release run --bot LOGIN [--dry-run] [--json] [--manifest-path PATH] [--index URL]
 
@@ -36,6 +37,7 @@ run      on the release branch: publish each trusted batch not yet released, the
   --check               fail if any crate's level exceeds its [workspace.metadata.release] policy
   --max LEVEL           fail if any crate's level exceeds LEVEL: fix, additive, or breaking
   --candidate REV       plan a trial merge of REV into HEAD, as promoting REV would leave it
+  --unit SLUG           bump and verify one unblocked release unit from the plan
   --manifest-path PATH  the workspace's Cargo.toml (default: the one around the current directory)
   --index URL|DIR       a sparse index to read published versions from (default: crates.io's)
   --commit REV          the release commit to publish (default: HEAD)
@@ -73,11 +75,13 @@ fn run(args: Vec<String>) -> Result<()> {
 	let (mut commit, mut notes, mut batch) = (None, None, Vec::new());
 	let (mut bot, mut dry_run, mut candidate) = (None, false, None);
 	let (mut check, mut max) = (false, None);
+	let mut unit = None;
 	while let Some(arg) = args.next() {
 		match (command.as_str(), arg.as_str()) {
 			("plan" | "bump" | "run", "--json") => json = true,
 			("run", "--bot") => bot = Some(args.next().context("--bot takes a login")?),
 			("run", "--dry-run") => dry_run = true,
+			("bump", "--unit") => unit = Some(args.next().context("--unit takes a release unit slug")?),
 			("plan", "--candidate") => candidate = Some(args.next().context("--candidate takes a revision")?),
 			("plan", "--check") => check = true,
 			("plan", "--max") => {
@@ -118,7 +122,7 @@ fn run(args: Vec<String>) -> Result<()> {
 			Some(rev) => plan::candidate(manifest.as_deref(), &index, rev)?,
 			None => plan::plan(manifest.as_deref(), &index)?,
 		},
-		"bump" => bump::bump(manifest.as_deref(), &index)?,
+		"bump" => bump::bump(manifest.as_deref(), &index, unit.as_deref())?,
 		_ => {
 			return publish::publish(publish::Options {
 				manifest: manifest.as_deref(),

@@ -2084,6 +2084,8 @@ fn candidate_plans_the_promotion_before_it_merges() {
 	assert_eq!(alpha.as_array().unwrap().len(), 1, "{plan:#}");
 	assert_eq!(alpha[0]["subject"], "fix(alpha): drop f (#7)");
 	assert_eq!(alpha[0]["pr"], 7);
+	assert_eq!(plan["units"][0]["slug"], "breaking-alpha");
+	assert_eq!(plan["units"][0]["commits"], *alpha);
 	assert_eq!(krate(&plan, "beta")["commits"][0]["breaking"], true);
 
 	// Planning writes nothing: the branch, the tree, and the worktrees stay as they were.

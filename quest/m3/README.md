@@ -13,15 +13,17 @@ consumer, and what waits on moq. crabx's GitHub App moved to
 Decided with the maintainer on 2026-11-09, in the quest audit:
 
 - ✅ Until [the gate](/quest/m2/wasm/README.md) reports, translator work is only what the
-  gate needs (except the 2026-12-03 [prebuilt rust2-ts release epic](/quest/m2/ts-release/README.md) in m2).
+  gate needs (except the 2026-12-03 [prebuilt rust2-ts release epic](/quest/m2/ts-release/README.md) in m2 and 2026-12-04 [ts-simplify](/quest/m1/ts-simplify/README.md) in m1).
   The quests here that no consumer calls wait on it:
   [no `ts.toml`](/quest/m3/ts-configless.md),
-  [browser APIs through wasm-bindgen](/quest/m3/ts-wasm-bindgen/README.md), and
+  [browser APIs through wasm-bindgen](/quest/m3/ts-wasm-bindgen/README.md),
   [type-checking with tsrs](/quest/m3/ts-tsrs.md), which the 2026-11-12 audit found
-  ready with no link to the gate. This
+  ready with no link to the gate, and (since 2026-12-07, superseding the original rejection
+  of freezing model work) [ts-model](/quest/m3/ts-model/README.md) with
+  [routes](/quest/m3/ts-model/routes.md). This
   supersedes, until then, the 2026-10-27 decision that rust2 aims to support all of std,
   so a generic std gap was planned here even when moq never calls it. Rejected:
-  continuing as before; freezing the model's work too.
+  continuing as before.
 - ✅ C# and Unity, a Node-API addon, React Native, and a WASI target are planned here
   before any consumer asks, since they are the targets a media SDK's users expect: LiveKit ships Python, Node,
   Unity, and React Native over its Rust core. Each waited on
