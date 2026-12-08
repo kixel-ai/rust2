@@ -29,6 +29,9 @@ import {
 	type i64,
 	i64Of,
 	i64Halves,
+	type i128,
+	i128Of,
+	i128Words,
 	int,
 	ready,
 	u64Halves,
@@ -670,6 +673,19 @@ export function u128Put(p: number, v: u128): void {
 	}
 	const d = dv();
 	for (let i = 0; i < 4; i++) d.setUint32(p + 4 * i, words[i], true);
+}
+
+/** The `i128` at `p`, as its two's complement bits, low 64 first. */
+export function i128Get(p: number): i128 {
+	const d = dv();
+	return i128Of(d.getInt32(p + 12, true), d.getUint32(p + 8, true), d.getUint32(p + 4, true), d.getUint32(p, true));
+}
+
+/** Write the `i128` `v` at `p`. */
+export function i128Put(p: number, v: i128): void {
+	const words = i128Words(v);
+	const d = dv();
+	for (let i = 0; i < 4; i++) d.setUint32(p + 4 * i, words[i]!, true);
 }
 
 // Typed arrays, read as the engine keeps them.

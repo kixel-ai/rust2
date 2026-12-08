@@ -30,17 +30,18 @@ using post_t = ::std::function<void(::std::function<void(jsi::Runtime &)>)>;
 struct values {
 	jsi::Object kit, arrays;
 	jsi::Function pending, bytes, uint8, range, type, error, typed_tag, int_, char_, u64_halves, i64_halves,
-	    u128_words, f32_bits, f64_bits, bytes_copy, opaque_made, opaque_bytes, is_cancelled, cancel_call, cancelled, failed,
-	    ready;
+	    u128_words, i128_words, f32_bits, f64_bits, bytes_copy, opaque_made, opaque_bytes, is_cancelled, cancel_call, cancelled,
+	    unit_error, failed, ready;
 	jsi::Value none, handle, waker;
 
 	values(jsi::Runtime &rt, jsi::Object k)
 	    : kit(::std::move(k)), arrays(kit.getPropertyAsObject(rt, "typedArrays")), pending(fn(rt, "pending")), bytes(fn(rt, "bytes")), uint8(fn(rt, "Uint8Array")),
 	      range(fn(rt, "RangeError")), type(fn(rt, "TypeError")), error(fn(rt, "Error")), typed_tag(fn(rt, "typedTag")),
 	      int_(fn(rt, "int")), char_(fn(rt, "char")), u64_halves(fn(rt, "u64Halves")), i64_halves(fn(rt, "i64Halves")),
-	      u128_words(fn(rt, "u128Words")), f32_bits(fn(rt, "f32Bits")), f64_bits(fn(rt, "f64Bits")),
+	      u128_words(fn(rt, "u128Words")), i128_words(fn(rt, "i128Words")), f32_bits(fn(rt, "f32Bits")), f64_bits(fn(rt, "f64Bits")),
 	      bytes_copy(fn(rt, "bytesCopy")), opaque_made(fn(rt, "opaqueMade")), opaque_bytes(fn(rt, "opaqueBytes")),
-	      is_cancelled(fn(rt, "isCancelled")), cancel_call(fn(rt, "cancelCall")), cancelled(fn(rt, "cancelled")), failed(fn(rt, "failed")),
+	      is_cancelled(fn(rt, "isCancelled")), cancel_call(fn(rt, "cancelCall")), cancelled(fn(rt, "cancelled")),
+	      unit_error(fn(rt, "unitError")), failed(fn(rt, "failed")),
 	      ready(fn(rt, "ready")), none(kit.getProperty(rt, "None")), handle(kit.getProperty(rt, "Handle")),
 	      waker(kit.getProperty(rt, "Waker")) {}
 
@@ -704,6 +705,45 @@ inline jsi::Value of_u128(jsi::Runtime &rt, c_u128 v) {
 	                  {"lo", static_cast<::std::uint32_t>(v.lo)}});
 }
 
+// An `i128`, as the two's complement bits a `c_u128` holds.
+inline c_u128 i128(jsi::Runtime &rt, const jsi::Value &v) {
+	if (v.isNumber()) {
+		double d = v.getNumber();
+		if (integral(d) && d >= -safe && d <= safe) {
+			auto x = static_cast<::std::int64_t>(d);
+			return c_u128{static_cast<::std::uint64_t>(x), x < 0 ? ~::std::uint64_t{0} : 0};
+		}
+	}
+	auto a = words<4>(rt, W(rt).i128_words, v);
+	::std::uint64_t w[4];
+	for (::std::size_t i = 0; i < 4; i++) {
+		w[i] = static_cast<::std::uint64_t>(a[i]);
+	}
+	return c_u128{w[1] << 32 | w[0], w[3] << 32 | w[2]};
+}
+
+inline jsi::Value of_i128(jsi::Runtime &rt, c_u128 v) {
+	auto low = static_cast<::std::int64_t>(v.lo);
+	bool fits = (v.hi == 0 && low >= 0) || (v.hi == ~::std::uint64_t{0} && low < 0);
+	if (fits && low >= -static_cast<::std::int64_t>(safe) && low <= static_cast<::std::int64_t>(safe)) {
+		return static_cast<double>(low);
+	}
+	jsi::Object o(rt);
+	o.setProperty(rt, "hi", static_cast<double>(static_cast<::std::int32_t>(v.hi >> 32)));
+	o.setProperty(rt, "w2", static_cast<double>(static_cast<::std::uint32_t>(v.hi)));
+	o.setProperty(rt, "w1", static_cast<double>(static_cast<::std::uint32_t>(v.lo >> 32)));
+	o.setProperty(rt, "lo", static_cast<double>(static_cast<::std::uint32_t>(v.lo)));
+	return o;
+}
+
+// A `NonZero<u128>`'s or `NonZero<i128>`'s bits, which throws if zero.
+inline c_u128 nonzero(jsi::Runtime &rt, c_u128 v) {
+	if (v.lo == 0 && v.hi == 0) {
+		range(rt, "a NonZero is zero");
+	}
+	return v;
+}
+
 constexpr ::std::uint32_t f32_nan = 0x7fc00000;
 constexpr ::std::uint64_t f64_nan = 0x7ff8000000000000;
 
@@ -792,6 +832,11 @@ inline jsi::Value err(jsi::Runtime &rt, jsi::Value e) {
 	o.setProperty(rt, "ok", false);
 	o.setProperty(rt, "error", e);
 	return o;
+}
+
+// The error of a `Result` whose error is `()`: a new `std.UnitError`.
+inline jsi::Value unit_error(jsi::Runtime &rt) {
+	return W(rt).unit_error.call(rt);
 }
 
 // An array of `items`, as a tuple crosses.
@@ -1333,6 +1378,30 @@ inline c_buf path(frame &f, const jsi::Value &v) {
 
 inline bool none(jsi::Runtime &rt, const jsi::Value &v) {
 	return jsi::Value::strictEquals(rt, v, W(rt).none);
+}
+
+// The `Some` of a `std.Option`, an option inside another, holding `v`.
+inline jsi::Value some(jsi::Runtime &rt, jsi::Value v) {
+	jsi::Object o(rt);
+	o.setProperty(rt, "value", v);
+	return o;
+}
+
+// The `std.Option` of an option inside another, `v` as its own lift made it: its `None` is
+// `std.None` where its `Some` holds `()`, else `undefined`.
+inline jsi::Value wrapped(jsi::Runtime &rt, jsi::Value v, bool unit) {
+	if (unit ? none(rt, v) : v.isUndefined()) {
+		return jsi::Value(rt, W(rt).none);
+	}
+	return some(rt, ::std::move(v));
+}
+
+// The option inside another of its `std.Option` `v`, as [wrapped] takes it.
+inline jsi::Value unwrapped(jsi::Runtime &rt, const jsi::Value &v, bool unit) {
+	if (none(rt, v)) {
+		return unit ? jsi::Value(rt, W(rt).none) : jsi::Value::undefined();
+	}
+	return get(rt, obj(rt, v, "Option"), "value");
 }
 
 // What JavaScript implements for Rust: values Rust holds, freed on the JavaScript thread.
