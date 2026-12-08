@@ -6744,7 +6744,10 @@ impl<'tcx> Collector<'_, 'tcx> {
 							tcx.crate_name(adt.did().krate).as_str() == "std"
 								&& tcx.item_name(adt.did()).as_str() == "RandomState"
 						}) {
-						return Err(why("hash collection of a hasher other than RandomState", ty.to_string()));
+						return Err(why(
+							"hash collection of a hasher other than RandomState",
+							ty.to_string(),
+						));
 					}
 					let elem = |n: usize| match c {
 						Collection::SmallVec(_) => match args.type_at(0).kind() {

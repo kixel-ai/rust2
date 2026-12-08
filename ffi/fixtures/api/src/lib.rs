@@ -6823,7 +6823,9 @@ pub fn doubled_results(results: Vec<Result<u32, String>>) -> Vec<Result<u32, Str
 
 /// `n` results, each even index's its value and each odd one's an error.
 pub fn results(n: u32) -> Vec<Result<u32, String>> {
-	(0..n).map(|i| if i % 2 == 0 { Ok(i) } else { Err(format!("odd {i}")) }).collect()
+	(0..n)
+		.map(|i| if i % 2 == 0 { Ok(i) } else { Err(format!("odd {i}")) })
+		.collect()
 }
 
 /// `results` as text, each `Ok` its value and each `Err` its error in brackets.

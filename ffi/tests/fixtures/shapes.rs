@@ -102,7 +102,10 @@ const COVERED: &[(&str, &str)] = &[
 	("PathBuf", "PathBuf"),
 	("SocketAddr", "SocketAddr, of each family"),
 	("IpAddr", "IpAddr, of each family"),
-	("List", "Vec, Set, Map, HashSet, HashMap, Deque, Heap, SmallVec, Fixed, and JsonMap"),
+	(
+		"List",
+		"Vec, Set, Map, HashSet, HashMap, Deque, Heap, SmallVec, Fixed, and JsonMap",
+	),
 	("Waker", "none: a waker holds no value"),
 	("Future", "none: a foreign future is of (), which holds no value"),
 	(
@@ -358,7 +361,10 @@ fn gate() -> Vec<Shape> {
 		Shape::Deque(Box::new(Shape::Int("i16"))),
 		Shape::Heap(Box::new(Shape::Int("i16"))),
 		Shape::SmallVec(Box::new(Shape::String)),
-		Shape::Vec(Box::new(Shape::Result(Box::new(Shape::String), Box::new(Shape::Int("i16"))))),
+		Shape::Vec(Box::new(Shape::Result(
+			Box::new(Shape::String),
+			Box::new(Shape::Int("i16")),
+		))),
 		Shape::Option(Box::new(Shape::Result(
 			Box::new(Shape::Object(Box::new(Shape::U128))),
 			Box::new(Shape::String),
@@ -390,7 +396,10 @@ impl Emit {
 				format!("std::num::NonZero::new(r.int() as {int}).unwrap_or(std::num::NonZero::<{int}>::MAX)"),
 			),
 			Shape::U128 => ("u128".into(), "(r.int() as u128) << 64 | r.int() as u128".into()),
-			Shape::I128 => ("i128".into(), "((r.int() as u128) << 64 | r.int() as u128) as i128".into()),
+			Shape::I128 => (
+				"i128".into(),
+				"((r.int() as u128) << 64 | r.int() as u128) as i128".into(),
+			),
 			Shape::F32 => ("f32".into(), "r.f32()".into()),
 			Shape::F64 => ("f64".into(), "r.f64()".into()),
 			Shape::Char => ("char".into(), "r.char()".into()),

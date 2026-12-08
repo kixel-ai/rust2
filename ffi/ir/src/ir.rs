@@ -1130,13 +1130,11 @@ impl Type {
 				| Collection::BinaryHeap
 				| Collection::SmallVec(_),
 				inner,
-			) => {
-				match &**inner {
-					Type::Int(Int::Usize | Int::Isize) => None,
-					Type::Int(_) | Type::F32 | Type::F64 => Some(inner),
-					_ => None,
-				}
-			}
+			) => match &**inner {
+				Type::Int(Int::Usize | Int::Isize) => None,
+				Type::Int(_) | Type::F32 | Type::F64 => Some(inner),
+				_ => None,
+			},
 			_ => None,
 		}
 	}

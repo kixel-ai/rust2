@@ -136,7 +136,9 @@ pub fn of(construct: &str) -> Option<&'static str> {
 		"nested Option of a reference" => {
 			"take the inner `Option` owned, or by `&Option<T>`, since an option inside another crosses as a value of its own"
 		}
-		"Result of references" => "take an owned `Result`, or only return the references: C lends nothing inside a `Result`",
+		"Result of references" => {
+			"take an owned `Result`, or only return the references: C lends nothing inside a `Result`"
+		}
 		"hash collection of a hasher other than RandomState" => {
 			"use the default `RandomState` hasher, which the binding's own collection replaces, or a `BTreeMap` or `BTreeSet`"
 		}

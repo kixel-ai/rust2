@@ -1268,11 +1268,23 @@ fn main() {
 	// handle's value moves into a new one.
 	let pinboard = api::shared_pinboard();
 	pinboard.post("a");
-	println!("pinboard {} {}", pinboard.take_posts(), api::is_shared_pinboard(pinboard, "b"));
-	println!("own pinboard {}", api::is_shared_pinboard(Arc::new(api::Pinboard::new()), "c"));
+	println!(
+		"pinboard {} {}",
+		pinboard.take_posts(),
+		api::is_shared_pinboard(pinboard, "b")
+	);
+	println!(
+		"own pinboard {}",
+		api::is_shared_pinboard(Arc::new(api::Pinboard::new()), "c")
+	);
 	println!("shared posts {}", api::shared_pinboard().take_posts());
 	// An `Option` inside another, and an array checked for its length.
-	println!("given {} {} {}", api::given(None), api::given(Some(None)), api::given(Some(Some(3))));
+	println!(
+		"given {} {} {}",
+		api::given(None),
+		api::given(Some(None)),
+		api::given(Some(Some(3)))
+	);
 	println!("sum three {}", api::sum_three([1, 2, 3]));
 	// The widest integers, a `Result` inside a list, and a `HashMap` each way.
 	println!(

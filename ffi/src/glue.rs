@@ -320,9 +320,7 @@ fn collection(c: Collection) -> String {
 /// The array of `N` items `items`, a `Vec` of them, whose length a binding checked where it
 /// made it, so C's wrong one aborts.
 fn array(n: usize, items: &str) -> String {
-	format!(
-		"<[_; {n}]>::try_from({items}).unwrap_or_else(|_| rt::fail(w, \"an array's length is not {n}\"))"
-	)
+	format!("<[_; {n}]>::try_from({items}).unwrap_or_else(|_| rt::fail(w, \"an array's length is not {n}\"))")
 }
 
 /// The Rust type of a `Result` of `ok` and `err` as `rust` spells each.
@@ -2143,7 +2141,9 @@ impl Gen<'_> {
 			Type::Array(n) => format!("{} {{ items: {e} }}", self.abi.array(*n)),
 			Type::SocketAddr(_) | Type::IpAddr(_) => format!("{}::lower({e})", rs(&self.abi.ty(ty))),
 			// A block hands over its own allocation.
-			Type::List(Collection::SmallVec(_), _) if ty.block().is_some() => format!("rt::List::owned({e}.into_vec())"),
+			Type::List(Collection::SmallVec(_), _) if ty.block().is_some() => {
+				format!("rt::List::owned({e}.into_vec())")
+			}
 			Type::List(Collection::Box | Collection::Array(_) | Collection::VecDeque | Collection::BinaryHeap, _)
 				if ty.block().is_some() =>
 			{
