@@ -567,7 +567,6 @@ fn past_cycles(edges: &[Vec<usize>]) -> Vec<bool> {
 	past
 }
 
-/// Whether `name` is a generated tuple type name (`Tuple1`, `Tuple2`, ...).
 /// The key of a `HashMap` or `HashSet` of `inner` (a pair's first, or a set's item) when it
 /// crosses as the language's own map or set: one of a scalar or, where `strings` says the
 /// language compares text by its code units or scalars, a `String`, whose equality there is
@@ -586,6 +585,7 @@ pub(crate) fn native_key(collection: &Collection, inner: &Type, strings: bool) -
 	}
 }
 
+/// Whether `name` is a generated tuple type name (`Tuple1`, `Tuple2`, ...).
 pub(crate) fn is_tuple_name(name: &str) -> bool {
 	name.strip_prefix("Tuple")
 		.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))

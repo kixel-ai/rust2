@@ -392,6 +392,7 @@ namespace api {
 		RUST2_FFI_CONSUMES ::api::Label into_label(const ::std::optional<::api::Point> &at) &&;
 		RUST2_FFI_CALLABLE void rename(::api::input name);
 		RUST2_FFI_CONSUMES ::std::tuple<::api::Counter, ::api::Counter> split(::std::uint64_t at) &&;
+		RUST2_FFI_CONSUMES ::std::tuple<::api::Counter, ::std::array<::std::uint32_t, 2>> halves() &&;
 		RUST2_FFI_CALLABLE bool is(::api::input name) const;
 		static ::api::Counter seeded_Point(::api::input name, const ::api::Point &from);
 		static ::api::Counter seeded_Counter(::api::input name, const ::api::Counter &from);
@@ -2201,6 +2202,8 @@ namespace api {
 	inline ::api::buf given(const ::std::optional<::api::option<::std::uint32_t>> &v);
 	inline ::std::optional<::api::option<::api::buf>> spelled(::std::uint32_t n);
 	inline ::std::uint32_t sum_three(const ::std::array<::std::uint16_t, 3> &v);
+	inline ::std::uint64_t sum_pairs(const ::std::vector<::std::array<::std::uint32_t, 2>> &v);
+	inline ::std::uint64_t sum_triples(const ::std::vector<::std::array<::std::uint32_t, 3>> &v);
 	inline ::api::i128 negated_wide(::api::i128 v);
 	inline ::std::unordered_map<::api::buf, ::std::uint32_t> word_counts(::api::input text);
 	inline ::std::uint32_t count_of(const ::std::unordered_map<::api::buf, ::std::uint32_t> &counts, ::api::input word);

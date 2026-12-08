@@ -1043,6 +1043,7 @@ func (self *Counter) Close() error
 func (self *Counter) Edited() (bool, error)
 func (self *Counter) Get() (uint64, error)
 func (self *Counter) GoString() string
+func (self *Counter) Halves() (*Counter, []uint32, error)
 func (self *Counter) IntoLabel(at *Point) (Label, error)
 func (self *Counter) IntoSum(close_ uint64) (uint64, error)
 func (self *Counter) Is(name string) (bool, error)

@@ -2086,6 +2086,8 @@ public let WORD: Swift.UInt
 @inlinable public func given(_ v: Option<Swift.UInt32>?) -> Swift.String
 @inlinable public func spelled(_ n: Swift.UInt32) -> Option<Swift.String>?
 @inlinable public func sumThree(_ v: FixedArray3<Swift.UInt16>) -> Swift.UInt32
+@inlinable public func sumPairs(_ v: [FixedArray2<Swift.UInt32>]) -> Swift.UInt64
+@inlinable public func sumTriples(_ v: [FixedArray3<Swift.UInt32>]) -> Swift.UInt64
 @inlinable public func negatedWide(_ v: I128) -> I128
 @inlinable public func wordCounts(_ text: Swift.String) -> [(Swift.String, Swift.UInt32)]
 @inlinable public func countOf(_ counts: [(Swift.String, Swift.UInt32)], _ word: Swift.String) -> Swift.UInt32

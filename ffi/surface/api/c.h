@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x320bc452f3d62052ULL)
+#define API_CONTRACT ((uint64_t)0x79d148d88ba73acdULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -2162,6 +2162,7 @@ bool api_Counter_add_to(const api_Counter *self, api_Counter *other, std_status 
 API_MUST_USE api_Label api_Counter_into_label(api_Counter *self, api_option_Point at, std_status *status);
 void api_Counter_rename(api_Counter *self, std_buf name, std_status *status);
 void api_Counter_split(api_Counter *self, uint64_t at, api_Counter **out0, api_Counter **out1, std_status *status);
+void api_Counter_halves(api_Counter *self, api_Counter **out0, api_vec_u32 *out1, std_status *status);
 bool api_Counter_is(const api_Counter *self, std_buf name, std_status *status);
 API_MUST_USE api_Counter *api_Counter_seeded_Point(std_buf name, api_Point from);
 API_MUST_USE api_Counter *api_Counter_seeded_Counter(std_buf name, const api_Counter *from, std_status *status);
@@ -3107,6 +3108,8 @@ API_MUST_USE std_buf api_described(api_vec_result_u32_string results);
 API_MUST_USE std_buf api_given(api_option_option_u32 v);
 API_MUST_USE api_option_option_string api_spelled(uint32_t n);
 uint32_t api_sum_three(api_vec_u16 v);
+uint64_t api_sum_pairs(api_vec_vec_u32 v);
+uint64_t api_sum_triples(api_vec_vec_u32 v);
 std_u128 api_negated_wide(std_u128 v);
 API_MUST_USE api_vec_tuple_string_u32 api_word_counts(std_buf text);
 uint32_t api_count_of(api_vec_tuple_string_u32 counts, std_buf word);

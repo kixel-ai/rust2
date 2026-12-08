@@ -1093,6 +1093,10 @@ class Area internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(size: api.Size): api.Area
 	}
 }
+data class Tuple2<T1, T2>(val first: T1, val second: T2) {
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+}
 class Counter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun debug(): kotlin.String
@@ -1111,6 +1115,7 @@ class Counter internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun intoLabel(at: api.Point?): api.Label
 	fun rename(name: kotlin.String)
 	@kotlin.jvm.JvmName("split") fun split(at: kotlin.ULong): kotlin.Pair<api.Counter, api.Counter>
+	fun halves(): api.Tuple2<api.Counter, kotlin.UIntArray>
 	@kotlin.jvm.JvmName("plusIfString") @kotlin.jvm.Throws(StringException::class) fun plusIfString(n: kotlin.ULong, `object`: kotlin.Any?): kotlin.ULong
 	fun `is`(name: kotlin.String): kotlin.Boolean
 	companion object {
@@ -1779,10 +1784,6 @@ data class Tuple4<T1, T2, T3, T4>(val first: T1, val second: T2, val third: T3, 
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 }
-data class Tuple2<T1, T2>(val first: T1, val second: T2) {
-	override fun equals(other: kotlin.Any?): kotlin.Boolean
-	override fun hashCode(): kotlin.Int
-}
 class BoundsU64Exception(val error: api.BoundsU64) : Exception() {
 	override val message: String
 }
@@ -2151,6 +2152,8 @@ fun described(results: kotlin.collections.List<rust2.std.Result<kotlin.UInt, kot
 @kotlin.jvm.JvmName("given") fun given(v: rust2.std.Option<kotlin.UInt>?): kotlin.String
 @kotlin.jvm.JvmName("spelled") fun spelled(n: kotlin.UInt): rust2.std.Option<kotlin.String>?
 @kotlin.jvm.JvmName("sumThree") fun sumThree(v: kotlin.UShortArray): kotlin.UInt
+fun sumPairs(v: kotlin.collections.List<kotlin.UIntArray>): kotlin.ULong
+fun sumTriples(v: kotlin.collections.List<kotlin.UIntArray>): kotlin.ULong
 fun negatedWide(v: java.math.BigInteger): java.math.BigInteger
 fun wordCounts(text: kotlin.String): kotlin.collections.Map<kotlin.String, kotlin.UInt>
 fun countOf(counts: kotlin.collections.Map<kotlin.String, kotlin.UInt>, word: kotlin.String): kotlin.UInt

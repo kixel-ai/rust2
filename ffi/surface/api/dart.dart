@@ -1438,6 +1438,7 @@ final class Counter extends _Object {
 	Label intoLabel(Point? at);
 	void rename(String name);
 	(Counter, Counter) split(U64 at);
+	(Counter, typed$.Uint32List) halves();
 	bool is_(String name);
 	factory Counter.seededPoint(String name, Point from);
 	factory Counter.seededCounter(String name, Counter from);
@@ -2270,6 +2271,8 @@ String described(List<Result<int, String>> results);
 String given(Option<int>? v);
 Option<String>? spelled(int n);
 int sumThree(typed$.Uint16List v);
+U64 sumPairs(List<typed$.Uint32List> v);
+U64 sumTriples(List<typed$.Uint32List> v);
 BigInt negatedWide(BigInt v);
 Map<String, int> wordCounts(String text);
 int countOf(Map<String, int> counts, String word);

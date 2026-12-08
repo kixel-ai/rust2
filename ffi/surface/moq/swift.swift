@@ -14,6 +14,16 @@ public struct RangeU64: Hashable, Sendable {
 	public var end: Swift.UInt64
 	@inlinable public init(start: Swift.UInt64, end: Swift.UInt64)
 }
+public struct FixedArray4<Element>: Swift.RandomAccessCollection, Swift.MutableCollection {
+	@inlinable public init(_ items: [Element]) throws
+	@inlinable public var items: [Element] { get }
+	@inlinable public var startIndex: Swift.Int { get }
+	@inlinable public var endIndex: Swift.Int { get }
+	@inlinable public subscript(i: Swift.Int) -> Element { get set }
+}
+extension FixedArray4: Swift.Equatable where Element: Swift.Equatable {}
+extension FixedArray4: Swift.Hashable where Element: Swift.Hashable {}
+extension FixedArray4: Swift.Sendable where Element: Swift.Sendable {}
 @frozen public struct TupleSessionDriver: ~Copyable, Sendable {
 	public var _0: Session
 	public var _1: Driver
@@ -116,16 +126,6 @@ public struct RangeU64: Hashable, Sendable {
 	public var _1: MuxContainerTsSiEntry
 	@inlinable public init(_ _0: Swift.UInt8, _ _1: consuming MuxContainerTsSiEntry)
 }
-public struct FixedArray4<Element>: Swift.RandomAccessCollection, Swift.MutableCollection {
-	@inlinable public init(_ items: [Element]) throws
-	@inlinable public var items: [Element] { get }
-	@inlinable public var startIndex: Swift.Int { get }
-	@inlinable public var endIndex: Swift.Int { get }
-	@inlinable public subscript(i: Swift.Int) -> Element { get set }
-}
-extension FixedArray4: Swift.Equatable where Element: Swift.Equatable {}
-extension FixedArray4: Swift.Hashable where Element: Swift.Hashable {}
-extension FixedArray4: Swift.Sendable where Element: Swift.Sendable {}
 public struct ArrayU8x16: Swift.Hashable, Swift.Sendable, Swift.MutableCollection, Swift.RandomAccessCollection {
 	@inlinable public init?(_ bytes: some Swift.Collection<Swift.UInt8>)
 	@inlinable public var startIndex: Swift.Int { get }

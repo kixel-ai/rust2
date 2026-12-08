@@ -1744,6 +1744,7 @@ namespace Api {
 		public Label IntoLabel(Point? at);
 		public void Rename(Str name);
 		public (Counter, Counter) Split(ulong at);
+		public (Counter, uint[]) Halves();
 		public bool Is(Str name);
 		public static Counter SeededPoint(Str name, Point from);
 		public static Counter SeededCounter(Str name, Counter from);
@@ -2621,6 +2622,8 @@ namespace Api {
 		public static Str Given(Option<uint>? v);
 		public static Option<Str>? Spelled(uint n);
 		public static uint SumThree(ReadOnlySpan<ushort> v);
+		public static ulong SumPairs(uint[][] v);
+		public static ulong SumTriples(uint[][] v);
 		public static I128 NegatedWide(I128 v);
 		public static Dictionary<Str, uint> WordCounts(Str text);
 		public static uint CountOf(Dictionary<Str, uint> counts, Str word);

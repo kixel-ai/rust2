@@ -589,6 +589,7 @@ export declare function addTo(self: Counter, other: Counter | undefined): boolea
 export declare function intoLabel(self: Counter, at: Point | undefined): Label;
 export declare function rename(self: Counter, name: string): void;
 export declare function split(self: Counter, at: std.u64): [Counter, Counter];
+export declare function halves(self: Counter): [Counter, Uint32Array];
 export declare function is(self: Counter, name: string): boolean;
 export declare function seededPoint(name: string, from: Point): Counter;
 export declare function seededCounter(name: string, from: Counter): Counter;
@@ -2671,6 +2672,7 @@ export declare function r_vec_u32_2(p: number, o: boolean): Uint32Array;
 export declare function r_vec_u32_3(p: number, o: boolean): Uint32Array;
 export declare function r_vec_u32_4(p: number, o: boolean): Uint32Array;
 export declare function r_vec_u32_5(p: number, o: boolean): Uint32Array;
+export declare function r_vec_u32_6(p: number, o: boolean): Uint32Array;
 export declare function r_vec_u64(p: number, o: boolean): BigUint64Array;
 export declare function r_vec_vec_u32(p: number, o: boolean): Uint32Array[];
 export declare function r_vec_vec_u32_2(p: number, o: boolean): number[][];
@@ -2928,9 +2930,13 @@ export declare function w_vec_u32_2(p: number, v: Uint32Array): void;
 export declare function w_vec_u32_3(p: number, v: Uint32Array): void;
 export declare function w_vec_u32_4(p: number, v: Uint32Array): void;
 export declare function w_vec_u32_5(p: number, v: number[]): void;
+export declare function w_vec_u32_6(p: number, v: Uint32Array): void;
+export declare function w_vec_u32_7(p: number, v: Uint32Array): void;
 export declare function w_vec_u64(p: number, v: BigUint64Array): void;
 export declare function w_vec_vec_u32(p: number, v: Uint32Array[]): void;
 export declare function w_vec_vec_u32_2(p: number, v: number[][]): void;
+export declare function w_vec_vec_u32_3(p: number, v: Uint32Array[]): void;
+export declare function w_vec_vec_u32_4(p: number, v: Uint32Array[]): void;
 export declare const imports: {
     api_node_cb_Log_log: (data: number, p0: number, p1: number) => number;
     api_node_cb_Scan_scan: (data: number, p0: number, p1: number) => std.u64;
@@ -3469,6 +3475,8 @@ export declare function described(results: (std.Result<number, string>)[]): stri
 export declare function given(v: std.Option<number> | undefined): string;
 export declare function spelled(n: number): std.Option<string> | undefined;
 export declare function sumThree(v: Uint16Array): number;
+export declare function sumPairs(v: Uint32Array[]): std.u64;
+export declare function sumTriples(v: Uint32Array[]): std.u64;
 export declare function negatedWide(v: std.i128): std.i128;
 export declare function wordCounts(text: string): Map<string, number>;
 export declare function countOf(counts: Map<string, number>, word: string): number;
