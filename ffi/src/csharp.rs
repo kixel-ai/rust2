@@ -56,6 +56,7 @@ const TAKEN: &[&str] = &[
 	"CancellationTokenRegistration",
 	"CancellationTokenSource",
 	"Console",
+	"Dictionary",
 	"DllImport",
 	"DllImportAttribute",
 	"Duration",
@@ -68,6 +69,7 @@ const TAKEN: &[&str] = &[
 	"Func",
 	"GC",
 	"GCHandle",
+	"HashSet",
 	"I128",
 	"IAsyncEnumerable",
 	"IAsyncEnumerator",
@@ -291,6 +293,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		declared: BTreeSet::new(),
 		structs: BTreeSet::new(),
 		helpers: BTreeSet::new(),
+		helper_types: BTreeMap::new(),
 		trampolines: HashMap::new(),
 		exceptions: BTreeMap::new(),
 		nonzero: BTreeSet::new(),
@@ -523,8 +526,11 @@ struct Gen<'a> {
 	declared: BTreeSet<String>,
 	/// The C structs declared, by name.
 	structs: BTreeSet<String>,
-	/// The lower and lift helpers written, by C name.
+	/// The lower and lift helpers written, by name.
 	helpers: BTreeSet<String>,
+	/// The C# types each C struct's helpers lower and lift, in the order first written, whose
+	/// place names them apart.
+	helper_types: BTreeMap<String, Vec<String>>,
 	/// Each trampoline's field, by its signature.
 	trampolines: HashMap<String, String>,
 	/// Each exception class, by name, with the error type it holds.
@@ -641,7 +647,13 @@ impl<'a> Gen<'a> {
 			Type::IpAddr(Family::Any) => "IpAddr".to_string(),
 			Type::IpAddr(Family::V4) => "Ipv4Addr".to_string(),
 			Type::IpAddr(Family::V6) => "Ipv6Addr".to_string(),
-			Type::List(_, inner) => format!("{}[]", self.cs(inner)),
+			Type::List(collection, inner) => match (native(ty), collection, &**inner) {
+				(Some(key), Collection::HashMap, Type::Tuple(pair)) => {
+					format!("Dictionary<{}, {}>", self.cs(&key), self.cs(&pair[1]))
+				}
+				(Some(key), _, _) => format!("HashSet<{}>", self.cs(&key)),
+				(None, _, _) => format!("{}[]", self.cs(inner)),
+			},
 			Type::Waker => "Waker".to_string(),
 			Type::Future | Type::PayloadFuture(false) => "Func<CancellationToken, Task>".to_string(),
 			Type::PayloadFuture(true) => format!("Func<CancellationToken, Task<{}>>", self.payload),
@@ -983,13 +995,32 @@ impl<'a> Gen<'a> {
 		let Ty::Struct(name) = &c else {
 			unreachable!("{ty:?} lowers to a struct")
 		};
-		let name = name.clone();
+		let name = self.helper_name(ty, name);
 		self.helper(ty);
 		let arena = match self.arena(ty) {
 			true => "a_",
 			false => "null!",
 		};
 		format!("Native.Lower_{name}({e}, {arena})")
+	}
+
+	/// The name of the lower and lift helpers of `ty`, whose C struct is `c`: `c` for the
+	/// first C# type to hold that struct, then `c__2` and on, as a `Dictionary` and an array
+	/// of its pairs share one.
+	fn helper_name(&mut self, ty: &Type, c: &str) -> String {
+		let cs = self.cs_(ty);
+		let types = self.helper_types.entry(c.to_string()).or_default();
+		let k = match types.iter().position(|t| *t == cs) {
+			Some(k) => k,
+			None => {
+				types.push(cs);
+				types.len() - 1
+			}
+		};
+		match k {
+			0 => c.to_string(),
+			k => format!("{c}__{}", k + 1),
+		}
 	}
 
 	/// The C# value of the C value `e` of `ty`, whose bytes, handles, and arrays it takes.
@@ -1038,7 +1069,7 @@ impl<'a> Gen<'a> {
 				let Ty::Struct(name) = &c else {
 					unreachable!("{ty:?} lifts from a struct")
 				};
-				let name = name.clone();
+				let name = self.helper_name(ty, name);
 				self.helper(ty);
 				format!("Native.Lift_{name}({e})")
 			}
@@ -1066,11 +1097,11 @@ impl<'a> Gen<'a> {
 		let abi = self.abi;
 		let c = abi.ty(ty);
 		self.c_struct(&c);
-		let name = match &c {
-			Ty::Struct(name) | Ty::Enum(name) => name.clone(),
+		let (name, h) = match &c {
+			Ty::Struct(name) | Ty::Enum(name) => (name.clone(), self.helper_name(ty, name)),
 			_ => return,
 		};
-		if !self.helpers.insert(name.clone()) {
+		if !self.helpers.insert(h.clone()) {
 			return;
 		}
 		let cs = self.cs(ty);
@@ -1098,7 +1129,7 @@ impl<'a> Gen<'a> {
 					cases = format!("{}\t\t\t\treturn (int)v;\n{cases}", everywhere.concat());
 				}
 				let lower = format!(
-					"\tinternal static int Lower_{name}({cs} v)\n\t{{\n\t\tswitch (v)\n\t\t{{\n{cases}\t\t\tdefault:\n\t\t\t\tthrow new ArgumentException(\"{cs} holds no variant of \" + (int)v);\n\t\t}}\n\t}}\n\n"
+					"\tinternal static int Lower_{h}({cs} v)\n\t{{\n\t\tswitch (v)\n\t\t{{\n{cases}\t\t\tdefault:\n\t\t\t\tthrow new ArgumentException(\"{cs} holds no variant of \" + (int)v);\n\t\t}}\n\t}}\n\n"
 				);
 				let _ = write!(self.natives, "{lower}");
 				return;
@@ -1155,10 +1186,20 @@ impl<'a> Gen<'a> {
 					),
 				)
 			}
-			Type::List(_, elem) => {
+			Type::List(collection, elem) => {
 				let raw = self.raw_of(elem);
 				let elem_cs = self.cs(elem);
 				let lower = match ty.block() {
+					_ if native(ty).is_some() => {
+						let item = match collection {
+							Collection::HashMap => "(x.Key, x.Value)",
+							_ => "x",
+						};
+						let item = self.lower(elem, item);
+						format!(
+							"{{\n\t\tvar p = global::Rust2.Std.Ffi.Array<{raw}>(v.Count, a_);\n\t\tvar k = 0;\n\t\tforeach (var x in v)\n\t\t{{\n\t\t\tp[k++] = {item};\n\t\t}}\n\t\treturn new {name} {{ ptr = p, len = (nuint)k }};\n\t}}"
+						)
+					}
 					Some(_) => format!(
 						"{{\n\t\tvar p = global::Rust2.Std.Ffi.Array<{raw}>(v.Length, a_);\n\t\tnew ReadOnlySpan<{raw}>(v).CopyTo(new Span<{raw}>(p, v.Length));\n\t\treturn new {name} {{ ptr = p, len = (nuint)v.Length }};\n\t}}"
 					),
@@ -1171,6 +1212,17 @@ impl<'a> Gen<'a> {
 				};
 				let free = abi::join(&name, "free");
 				let lift = match ty.block() {
+					// Rust's keys are distinct, and C#'s equality of them is Rust's, so no `Add` throws.
+					_ if native(ty).is_some() => {
+						let item = self.lift(elem, &format!("(({raw}*)c.ptr)[k]"));
+						let add = match collection {
+							Collection::HashMap => format!("var x = {item};\n\t\t\tr.Add(x.Item1, x.Item2);"),
+							_ => format!("r.Add({item});"),
+						};
+						format!(
+							"{{\n\t\tvar n = checked((int)c.len);\n\t\tvar r = new {cs}(n);\n\t\tfor (var k = 0; k < n; k++)\n\t\t{{\n\t\t\t{add}\n\t\t}}\n\t\tc.len = 0;\n\t\t{free}(c);\n\t\treturn r;\n\t}}"
+						)
+					}
 					Some(_) => {
 						format!(
 							"{{\n\t\tvar r = global::Rust2.Std.Ffi.Block<{raw}>(c.ptr, c.len);\n\t\t{free}(c);\n\t\treturn r;\n\t}}"
@@ -1185,7 +1237,7 @@ impl<'a> Gen<'a> {
 				};
 				let _ = write!(
 					self.natives,
-					"\tinternal static {name} Lower_{name}({cs} v, global::Rust2.Std.Ffi.Arena a_)\n\t{lower}\n\n\tinternal static {cs} Lift_{name}({name} c)\n\t{lift}\n\n"
+					"\tinternal static {name} Lower_{h}({cs} v, global::Rust2.Std.Ffi.Arena a_)\n\t{lower}\n\n\tinternal static {cs} Lift_{h}({name} c)\n\t{lift}\n\n"
 				);
 				return;
 			}
@@ -1253,7 +1305,7 @@ impl<'a> Gen<'a> {
 				}
 				let _ = write!(
 					self.natives,
-					"\tinternal static {name} Lower_{name}({cs} v, global::Rust2.Std.Ffi.Arena a_)\n\t{{\n\t\tvar c = default({name});\n\t\tswitch (v)\n\t\t{{\n{}\n\t\t\tdefault:\n\t\t\t\tthrow new ArgumentNullException(nameof(v));\n\t\t}}\n\t}}\n\n\tinternal static {cs} Lift_{name}({name} c)\n\t{{\n\t\tswitch (c.tag)\n\t\t{{\n{}\n\t\t\tdefault: throw new InvalidOperationException(\"{cs}: no variant \" + c.tag);\n\t\t}}\n\t}}\n\n",
+					"\tinternal static {name} Lower_{h}({cs} v, global::Rust2.Std.Ffi.Arena a_)\n\t{{\n\t\tvar c = default({name});\n\t\tswitch (v)\n\t\t{{\n{}\n\t\t\tdefault:\n\t\t\t\tthrow new ArgumentNullException(nameof(v));\n\t\t}}\n\t}}\n\n\tinternal static {cs} Lift_{h}({name} c)\n\t{{\n\t\tswitch (c.tag)\n\t\t{{\n{}\n\t\t\tdefault: throw new InvalidOperationException(\"{cs}: no variant \" + c.tag);\n\t\t}}\n\t}}\n\n",
 					lower_cases.join("\n"),
 					lift_cases.join("\n")
 				);
@@ -1267,7 +1319,7 @@ impl<'a> Gen<'a> {
 		};
 		let _ = write!(
 			self.natives,
-			"\tinternal static {name} Lower_{name}({cs} v, global::Rust2.Std.Ffi.Arena a_) => {lower};\n\n\tinternal static {cs} Lift_{name}({name} c) => {lift};\n\n"
+			"\tinternal static {name} Lower_{h}({cs} v, global::Rust2.Std.Ffi.Arena a_) => {lower};\n\n\tinternal static {cs} Lift_{h}({name} c) => {lift};\n\n"
 		);
 	}
 
@@ -3411,6 +3463,15 @@ impl Member {
 		}
 		out.push_str("\t}\n\n");
 		out
+	}
+}
+
+/// The key of `ty`, a `HashMap` or `HashSet`, that C# holds as its own `Dictionary` or
+/// `HashSet`, whose default equality is Rust's `Eq` for it, `Str`'s by its UTF-8 bytes.
+fn native(ty: &Type) -> Option<Type> {
+	match ty {
+		Type::List(collection, inner) => abi::native_key(collection, inner, true),
+		_ => None,
 	}
 }
 

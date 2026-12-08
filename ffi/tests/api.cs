@@ -531,6 +531,11 @@ static partial class Script
 		// An array of another length, and a `Result` neither `Ok` nor `Err`, fail where they convert.
 		Throws<ArgumentException>(() => api.Lib.SumThree(new ushort[] { 1, 2 }), "an array of another length throws", e => e.Message.StartsWith("a [T; 3] holds exactly 3 items, not 2"));
 		Throws<InvalidOperationException>(() => api.Lib.Described(new std.Result<uint, std.Str>[] { default }), "a default Result throws");
+		// A `HashMap` of `String` keys is a `Dictionary`, whose keys are equal by their UTF-8, as Rust's
+		// are, so a precomposed `é` and `e` with a combining acute stay apart.
+		Dictionary<std.Str, uint> counts = api.Lib.WordCounts("b a b \u00e9 e\u0301");
+		Check(counts.Count == 4 && counts["b"] == 2 && counts["\u00e9"] == 1 && counts["e\u0301"] == 1, "a HashMap is a Dictionary of its pairs");
+		Check(api.Lib.CountOf(new Dictionary<std.Str, uint> { ["\u00e9"] = 3, ["e\u0301"] = 5 }, "\u00e9") == 3, "a Dictionary passes as a HashMap");
 		Check(std.I128.From(-(System.Numerics.BigInteger.One << 127)).ToString() == "-170141183460469231731687303715884105728", "an I128 holds i128::MIN");
 		Throws<ArgumentOutOfRangeException>(() => std.I128.From(System.Numerics.BigInteger.One << 127), "an I128 holds nothing past i128::MAX");
 		// An `Arc` lends its value shared, so a `&mut self` call throws; an owned handle's

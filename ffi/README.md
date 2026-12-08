@@ -2105,9 +2105,14 @@ static constructor checks the package's std ABI as it does the library's
   1-tuple as `ValueTuple<T>`. `i128` is the runtime's `I128` beside `U128`, and
   `NonZero<u128>` and `NonZero<i128>` the structs `NonZeroU128` and `NonZeroI128` over
   them, whose constructor throws `ArgumentOutOfRangeException` for zero. A list, set, or map
-  is an array, a map's of `(K, V)` tuples, `HashMap`, `HashSet`, `VecDeque`, `BinaryHeap`,
-  `SmallVec`, and `[T; N]` too, a hash collection's or heap's in no promised order; one of
-  numbers Rust reads at the call's top level is a `ReadOnlySpan<T>`. A `[T; N]` passed in of
+  is an array, a map's of `(K, V)` tuples, in its order, as no C# map keeps a `BTreeMap`'s,
+  and `VecDeque`, `BinaryHeap`, `SmallVec`, and `[T; N]` too, a heap's in no promised
+  order; one of numbers Rust reads at the call's top level is a `ReadOnlySpan<T>`. A
+  `HashMap<K, V>` or `HashSet<K>` keyed by a `bool`, an integer, a `char`, or a `String` is
+  a `Dictionary<K, V>` or `HashSet<K>`, whose default equality of the key, `Str`'s by its
+  UTF-8, is Rust's `Eq`; a record holding one equals another as Rust's `PartialEq` decides,
+  whatever its order. One of any other key is an array, as a `BTreeMap`'s is, in no promised
+  order. A `[T; N]` passed in of
   another length throws `ArgumentException` as it converts, before the call.
   `Option<Option<T>>` is `Option<T>?`: C# has one null, so the inner level is the runtime's
   `Option<T>`, whose `default` is `None`. A `Result` inside another type, or passed in, is the
