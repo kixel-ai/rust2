@@ -110,6 +110,23 @@ export function opaqueMade(bytes: Uint8Array): Opaque {
 function opaqueBytes(v: object): Uint8Array | undefined {
 	return bytesOf(v as Opaque);
 }
+
+/** `v` as an error names it: an object as `an object`, so no getter of its runs. */
+function shown(v: unknown): string {
+	return v !== null && (typeof v === "object" || typeof v === "function") ? "an object" : String(v);
+}
+
+/** The `[key, value]` pairs of `v`, a `HashMap`'s, which throws a TypeError unless it is a `Map`. */
+export function itemsMap<K, V>(v: Map<K, V>): [K, V][] {
+	if (!(v instanceof Map)) throw new TypeError(`${shown(v)} is no Map`);
+	return Array.from(v);
+}
+
+/** The items of `v`, a `HashSet`'s, which throws a TypeError unless it is a `Set`. */
+export function itemsSet<T>(v: Set<T>): T[] {
+	if (!(v instanceof Set)) throw new TypeError(`${shown(v)} is no Set`);
+	return Array.from(v);
+}
 // #endregion shared
 
 /**
@@ -702,12 +719,15 @@ const offsetOf = getter<number>("byteOffset");
 const bufferOf = getter<ArrayBufferLike>("buffer");
 const tagOf = getter<string | undefined>(Symbol.toStringTag);
 
+/** The items of `v`, a list's, which throws a TypeError unless it is an array. */
+export function items<T>(v: readonly T[]): readonly T[] {
+	if (!Array.isArray(v)) throw new TypeError(`${shown(v)} is no array`);
+	return v;
+}
+
 /** How many items `v` holds, throwing a TypeError unless the engine holds it as a `kind`. */
 function typedLength(v: unknown, kind: string): number {
-	if (tagOf(v) !== kind) {
-		const shown = v !== null && (typeof v === "object" || typeof v === "function") ? "an object" : String(v);
-		throw new TypeError(`${shown} is no ${kind}`);
-	}
+	if (tagOf(v) !== kind) throw new TypeError(`${shown(v)} is no ${kind}`);
 	return lengthOf(v);
 }
 

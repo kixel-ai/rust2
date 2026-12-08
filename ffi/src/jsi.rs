@@ -21,7 +21,7 @@ use std::fmt::Write;
 use crate::abi::{self, Abi, Ty, pascal};
 use crate::c::strip_refs;
 use crate::ir::{Closure, Collection, Family, Function, FutureOutput, Int, Type};
-use crate::web::{GLUE, field_names, lends, method_names, nested, undefinable, variant_fields};
+use crate::web::{GLUE, Native, field_names, lends, method_names, native, nested, undefinable, variant_fields};
 
 const RUNTIME: &str = include_str!("../runtime/rt.jsi.hpp");
 
@@ -764,8 +764,13 @@ impl<'a> Gen<'a> {
 			}
 			Type::List(_, elem) => {
 				let item = self.lift_o(elem, "v.ptr[i]");
+				let made = match native(ty, true) {
+					Some(Native::Map) => "r::W(rt).map.call(rt, ::std::move(out))",
+					Some(Native::Set) => "r::W(rt).set.call(rt, ::std::move(out))",
+					None => "out",
+				};
 				format!(
-					"jsi::Array out(rt, v.len);\nfor (::std::size_t i = 0; i < v.len; i++) {{\n\tout.setValueAtIndex(rt, i, {item});\n}}\nif (o) {{\n\t{c} rest = v;\n\trest.len = 0;\n\t::{c_}_free(rest);\n}}\nreturn out;"
+					"jsi::Array out(rt, v.len);\nfor (::std::size_t i = 0; i < v.len; i++) {{\n\tout.setValueAtIndex(rt, i, {item});\n}}\nif (o) {{\n\t{c} rest = v;\n\trest.len = 0;\n\t::{c_}_free(rest);\n}}\nreturn {made};"
 				)
 			}
 			Type::Tuple(elements) => {
@@ -1064,15 +1069,21 @@ impl<'a> Gen<'a> {
 				let array = crate::web::typed_array(block);
 				let check = self.length_check(ty, "out.len");
 				format!(
-					"if (v.isUndefined()) {{\n\tout = {{}};\n\treturn;\n}}\nc_buf b = f.array(v, \"{array}\");\nout.ptr = reinterpret_cast<decltype(out.ptr)>(b.ptr);\nout.len = b.len / sizeof *out.ptr;{check}\nout.owner = nullptr;"
+					"c_buf b = f.array(v, \"{array}\");\nout.ptr = reinterpret_cast<decltype(out.ptr)>(b.ptr);\nout.len = b.len / sizeof *out.ptr;{check}\nout.owner = nullptr;"
 				)
 			}
 			Type::List(_, elem) => {
 				let elem_c = self.decl(&abi.ty(elem), "");
 				let item = self.lower(elem, "x", "p[i]", false);
 				let check = self.length_check(ty, "len");
+				// A `Map`'s or `Set`'s items, as the runtime's check that it is one gives them.
+				let items = match native(ty, true) {
+					Some(Native::Map) => "r::W(rt).items_map.call(rt, v)",
+					Some(Native::Set) => "r::W(rt).items_set.call(rt, v)",
+					None => "v",
+				};
 				format!(
-					"if (v.isUndefined()) {{\n\tout = {{}};\n\treturn;\n}}\njsi::Array a = r::arr(rt, v);\n::std::size_t len = a.size(rt);{check}\nauto *p = f.alloc<{elem_c}>(len);\nfor (::std::size_t i = 0; i < len; i++) {{\n\tjsi::Value x = a.getValueAtIndex(rt, i);\n{}\n}}\nout.ptr = p;\nout.len = len;\nout.owner = nullptr;",
+					"jsi::Array a = r::arr(rt, {items});\n::std::size_t len = a.size(rt);{check}\nauto *p = f.alloc<{elem_c}>(len);\nfor (::std::size_t i = 0; i < len; i++) {{\n\tjsi::Value x = a.getValueAtIndex(rt, i);\n{}\n}}\nout.ptr = p;\nout.len = len;\nout.owner = nullptr;",
 					indent(&item)
 				)
 			}

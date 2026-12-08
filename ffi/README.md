@@ -2303,9 +2303,13 @@ consumers, so neither waits on a registry.
   `Uint8Array`, or a `std.Bytes` where a call returns them (below), a `Vec` of numbers the
   typed array holding them exactly, any other `Vec` an array, and a `VecDeque`,
   `BinaryHeap`, `SmallVec`, or `[T; N]` as a `Vec` is; an array passed of another length
-  than `N` throws a `RangeError` as it converts. A set is an array of its items, and a map
-  an array of `[key, value]` pairs, both `BTree` and `Hash` ones, from which Rust builds it,
-  keeping the last of a key. A path is a `std.PathBuf` of its
+  than `N` throws a `RangeError` as it converts. A `HashMap` or `HashSet` keyed by a `bool`,
+  a `char`, a `String`, or an integer held as a number is a `Map` or `Set`, whose
+  `SameValueZero` is Rust's `Eq` for that key, comparing strings by their UTF-16 code units.
+  Any other set, a `BTreeSet` too, is an array of its items, and any other map an array of
+  `[key, value]` pairs, from which Rust builds it, keeping the last of a key: no `Map` keeps
+  a `BTreeMap`'s order, and a `std.u64`'s limbs compare by identity. A list passed
+  `undefined` throws a `TypeError`, as only an `Option` is absent. A path is a `std.PathBuf` of its
   bytes, and `Duration`, the addresses, and the ranges plain objects. A `&mut` value is a `std.Place`, whose `v` the call writes back, and a
   value's `&mut self` method, a record's or an enum's with data too, returns it first, as Dart's does.
 - **Memory**: each call lowers what it passes onto a stack of the binding's in linear
@@ -2412,7 +2416,7 @@ the header's wrappers would, and it needs only `jsi.h`.
   runtime, and checks each value its runtime's helpers return, so no JavaScript that installs it first with a kit of its own reaches memory.
 - **Values** are the web's, but for `usize` and `isize`, which are `std.u64` and `std.i64`,
   since one package serves 64-bit targets as well as 32-bit ones, where a value past 32 bits
-  fails as it crosses in. A constant only some of the package's targets have is a function
+  fails as it crosses in, so a hash map or set keyed by one is a list. A constant only some of the package's targets have is a function
   returning it, which throws on any other, as an `export const` cannot ([Targets](#targets)). A `std.Bytes` past 4 KiB holds Rust's own
   buffer, which disposing or the collector frees, and passed back crosses in place, as the
   web's does; up to 4 KiB it holds a copy, which Hermes makes for what a lend's host calls
