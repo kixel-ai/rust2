@@ -104,6 +104,13 @@ pub struct Dep {
 	pub path: bool,
 }
 
+/// A packaged dependency on a publishable workspace member.
+pub struct PathDependency {
+	pub package: String,
+	pub req: VersionReq,
+	pub features: Vec<String>,
+}
+
 /// The optional `[workspace.metadata.release]` table.
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
@@ -468,10 +475,19 @@ impl Workspace {
 	}
 
 	/// Each publishable crate's normal and build dependencies on other publishable members.
-	pub fn edges(&self, krate: &Crate) -> Result<Vec<(String, VersionReq)>> {
+	pub fn edges(&self, krate: &Crate) -> Result<Vec<PathDependency>> {
+		self.path_edges(krate, false)
+	}
+
+	/// The versioned dev-dependencies that Cargo keeps when packaging.
+	pub fn dev_edges(&self, krate: &Crate) -> Result<Vec<PathDependency>> {
+		self.path_edges(krate, true)
+	}
+
+	fn path_edges(&self, krate: &Crate, dev: bool) -> Result<Vec<PathDependency>> {
 		let mut edges = Vec::new();
 		for dep in &krate.deps {
-			if dep.kind == "dev" || !dep.path {
+			if !dep.path || (dep.kind == "dev") != dev || dev && (dep.req == "*" || dep.package == krate.name) {
 				continue;
 			}
 			let Some(target) = self.get(&dep.package).filter(|t| t.publish) else {
@@ -479,7 +495,11 @@ impl Workspace {
 			};
 			let req = VersionReq::parse(&dep.req)
 				.with_context(|| format!("{}'s requirement on {}", krate.name, dep.package))?;
-			edges.push((target.name.clone(), req));
+			edges.push(PathDependency {
+				package: target.name.clone(),
+				req,
+				features: dep.features.clone(),
+			});
 		}
 		Ok(edges)
 	}
