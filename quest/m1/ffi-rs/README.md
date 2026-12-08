@@ -12,9 +12,9 @@ Non-goals: changing [rust2-ts](/ts/README.md)'s JavaScript runtime or bundler mo
 Both spike reports have landed ([rs.* std wrappers](/bench/ffi/rs.md) and
 [multi-package exports](/bench/ffi/multi-package.md)), and the maintainer settled every
 open design pick. The runtime is the `rust2-std` crate. [Its per-language std packages](/quest/m1/ffi-rs/std-packages/README.md)
-are in the tree, and [mutable containers](/quest/m1/ffi-rs/mut-containers.md), [value gaps](/quest/m1/ffi-rs/value-gaps.md),
+are in the tree, and [mutable containers](/quest/m1/ffi-rs/mut-containers.md),
 [check-once types](/quest/m1/ffi-rs/check-once.md), and [moq per-crate packages](/quest/m1/ffi-rs/moq-packages.md)
-all build on them. The first three build against the in-tree packages without waiting on their first registry publishes
+all build on them. The first two build against the in-tree packages without waiting on their first registry publishes
 (mutable containers still waits on [Ref and RefMut](/quest/m1/ffi-refs/references.md)); moq per-crate packages still wait
 on the std-packages epic.
 

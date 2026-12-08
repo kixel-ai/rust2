@@ -181,10 +181,28 @@ impl Model {
 	fn unique(&self, ty: &Type) -> bool {
 		match ty {
 			Type::Object(i) => self.structs.contains(i),
-			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => self.unique(inner),
+			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) | Type::List(_, inner) => {
+				self.unique(inner)
+			}
+			Type::Result(ok, err) => self.unique(ok) || self.unique(err),
 			Type::Tuple(elements) => elements.iter().any(|e| self.unique(e)),
 			_ => false,
 		}
+	}
+
+	/// Whether `ty` is a hash map or set Swift holds as its own `Dictionary` or `Set`: keyed
+	/// by a `bool`, an integer, or a `char`, whose Swift equality is Rust's, and of values
+	/// Swift copies.
+	fn native(&self, ty: &Type) -> bool {
+		let key = match ty {
+			Type::List(Collection::HashMap, pair) => match &**pair {
+				Type::Tuple(pair) if !self.unique(&pair[1]) => &pair[0],
+				_ => return false,
+			},
+			Type::List(Collection::HashSet, key) => key,
+			_ => return false,
+		};
+		matches!(key, Type::Bool | Type::Int(_) | Type::Char)
 	}
 
 	/// Whether `ty` is an `Option<&T>` of a struct, which Swift passes by an overload with it
@@ -700,6 +718,7 @@ impl Emitter<'_> {
 	/// `error`.
 	fn exception(&self, err: &Type) -> (String, bool) {
 		match unref(err).base() {
+			Type::Unit => ("UnitError".to_string(), false),
 			ty @ (Type::Record(_) | Type::Enum(_) | Type::Object(_)) => (self.type_name(ty), false),
 			_ => (format!("Api.{}", self.t.error(LANGUAGE, err)), true),
 		}
@@ -718,6 +737,9 @@ impl Emitter<'_> {
 			Type::Int(int) => sw_int(*int).to_string(),
 			Type::NonZero(int) => format!("NonZero<{}>", sw_int(*int)),
 			Type::U128 => "U128".to_string(),
+			Type::I128 => "I128".to_string(),
+			Type::NonZeroU128 => "NonZero<U128>".to_string(),
+			Type::NonZeroI128 => "NonZero<I128>".to_string(),
 			Type::F32 => "Float".to_string(),
 			Type::F64 => "Double".to_string(),
 			Type::Char => "Unicode.Scalar".to_string(),
@@ -732,10 +754,19 @@ impl Emitter<'_> {
 			Type::IpAddr(Family::Any) => "IpAddr".to_string(),
 			Type::IpAddr(Family::V4) => "Ipv4Addr".to_string(),
 			Type::IpAddr(Family::V6) => "Ipv6Addr".to_string(),
+			Type::List(Collection::Array(n), item) => {
+				format!("Api.{}<{}>", fixed(*n, self.model.unique(item)), self.sw(item))
+			}
+			Type::List(Collection::HashMap, pair) if self.model.native(ty) => match &**pair {
+				Type::Tuple(pair) => format!("[{}: {}]", self.sw(&pair[0]), self.sw(&pair[1])),
+				other => panic!("a map of {other:?}"),
+			},
+			Type::List(_, key) if self.model.native(ty) => format!("Set<{}>", self.sw(key)),
 			Type::List(_, item) if self.model.unique(item) => format!("UniqueArray<{}>", self.sw(item)),
 			Type::List(_, item) => format!("[{}]", self.sw(item)),
-			Type::Option(inner) => format!("{}?", self.sw(inner)),
-			Type::Box(inner) | Type::Ref(_, inner) => self.sw(inner),
+			Type::Option(inner) => format!("{}?", self.nested(inner)),
+			Type::Result(ok, err) => format!("RustResult<{}, {}>", self.sw(ok), self.sw(err)),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.sw(inner),
 			Type::Record(_) | Type::Enum(_) | Type::Object(_) => self.type_name(ty),
 			Type::Callback(..) => panic!("a local of a callback"),
 			Type::Range(int) => format!("Api.Range{}", int_name(*int)),
@@ -750,6 +781,29 @@ impl Emitter<'_> {
 				}
 			},
 			ty => panic!("a local of {ty:?}"),
+		}
+	}
+
+	/// The Swift type of `ty` inside an `Option`: an `Option` there, at every level, is the
+	/// runtime's.
+	fn nested(&self, ty: &Type) -> String {
+		match unref(ty).base() {
+			Type::Option(inner) => format!("Option<{}>", self.nested(inner)),
+			_ => self.sw(ty),
+		}
+	}
+
+	/// The Swift of `e`, an `Option` of `ty` inside another `Option`: the runtime's.
+	fn nested_value(&mut self, e: &Expr, ty: &Type, out: &mut String) -> String {
+		let Type::Option(inner) = unref(ty).base() else {
+			return self.value(e, ty, out);
+		};
+		let option = self.nested(ty);
+		match &e.kind {
+			Kind::None => format!("{option}.none"),
+			Kind::Some(v) => format!("{option}.some({})", self.nested_value(v, inner, out)),
+			// Its Swift optional.
+			_ => format!("{option}({})", self.value(e, ty, out)),
 		}
 	}
 
@@ -802,9 +856,16 @@ impl Emitter<'_> {
 			(spec, ty) => panic!("{spec:?} of {ty:?}"),
 		}
 		match ty {
-			Type::Bool | Type::Int(_) | Type::U128 | Type::NonZero(_) | Type::String | Type::Str | Type::Char => {
-				v.to_string()
-			}
+			Type::Bool
+			| Type::Int(_)
+			| Type::U128
+			| Type::I128
+			| Type::NonZero(_)
+			| Type::NonZeroU128
+			| Type::NonZeroI128
+			| Type::String
+			| Type::Str
+			| Type::Char => v.to_string(),
 			Type::Object(i) if !self.t.api.objects[*i].traits.display => {
 				let o = &self.t.api.objects[*i];
 				let Some(index) = o.methods.iter().position(|m| m.access == Access::Text) else {
@@ -836,7 +897,13 @@ impl Emitter<'_> {
 	/// `v` as Rust's `Debug` prints a value of `ty`.
 	fn debug(&mut self, v: &str, ty: &Type) -> String {
 		match unref(ty).base() {
-			Type::Bool | Type::Int(_) | Type::U128 | Type::NonZero(_) => v.to_string(),
+			Type::Bool
+			| Type::Int(_)
+			| Type::U128
+			| Type::I128
+			| Type::NonZero(_)
+			| Type::NonZeroU128
+			| Type::NonZeroI128 => v.to_string(),
 			Type::String | Type::Str => format!("_quoted({v})"),
 			Type::Vec | Type::Slice | Type::Bytes | Type::Array(_) => format!("Array({v})"),
 			Type::Option(inner) => {
@@ -844,13 +911,14 @@ impl Emitter<'_> {
 				let show = self.debug_in(&x, inner);
 				format!("_option({v}) {{ {x} in \"\\({show})\" }}")
 			}
-			Type::List(_, item) if self.model.unique(item) => {
-				let x = self.fresh("x");
+			ty if self.model.native(ty) => panic!("Debug of {ty:?}, whose order Rust does not promise"),
+			list @ Type::List(_, item) if self.model.unique(item) => {
+				let (x, v) = (self.fresh("x"), items(v, list));
 				let show = self.debug_in(&x, item);
 				format!("\"[\" + _each({v}) {{ {x} in \"\\({show})\" }}.joined(separator: \", \") + \"]\"")
 			}
-			Type::List(_, item) => {
-				let x = self.fresh("x");
+			list @ Type::List(_, item) => {
+				let (x, v) = (self.fresh("x"), items(v, list));
 				let show = self.debug_in(&x, item);
 				format!("_list({v}) {{ {x} in \"\\({show})\" }}")
 			}
@@ -890,6 +958,12 @@ impl Emitter<'_> {
 			(Type::SocketAddr(Family::V6), Type::SocketAddr(Family::Any)) => format!("SocketAddr.v6({v})"),
 			(Type::IpAddr(Family::V4), Type::IpAddr(Family::Any)) => format!("IpAddr.v4({v})"),
 			(Type::IpAddr(Family::V6), Type::IpAddr(Family::Any)) => format!("IpAddr.v6({v})"),
+			// An array a slice or `Vec` takes, as Rust coerces or converts it: its items.
+			(list @ Type::List(Collection::Array(_), _), Type::List(c, _))
+				if !matches!(c, Collection::Array(_)) && !matches!(e.kind, Kind::List(_)) =>
+			{
+				items(&v, list)
+			}
 			_ => v,
 		}
 	}
@@ -902,6 +976,23 @@ impl Emitter<'_> {
 				Type::U128 => {
 					let v = n.magnitude;
 					format!("U128(high: {}, low: {})", (v >> 64) as u64, v as u64)
+				}
+				Type::I128 => {
+					// Its two's complement bits.
+					let v = match n.negative {
+						true => n.magnitude.wrapping_neg(),
+						false => n.magnitude,
+					};
+					format!("I128(high: {}, low: {})", (v >> 64) as i64, v as u64)
+				}
+				Type::NonZeroU128 | Type::NonZeroI128 => {
+					self.threw = true;
+					let wide = match unref(want).base() {
+						Type::NonZeroU128 => Type::U128,
+						_ => Type::I128,
+					};
+					let v = self.value_of(e, &wide, out);
+					format!("NonZero({v})")
 				}
 				Type::NonZero(int) => {
 					self.threw = true;
@@ -971,6 +1062,9 @@ impl Emitter<'_> {
 					Type::Option(inner) => (**inner).clone(),
 					_ => inner.ty.clone(),
 				};
+				if matches!(unref(&inner_want).base(), Type::Option(_)) {
+					return self.nested_value(inner, &inner_want, out);
+				}
 				let v = self.value(inner, &inner_want, out);
 				// Some of what Swift holds optional already nests, else a nil would be its none.
 				match optional(&inner_want) {
@@ -1134,6 +1228,7 @@ impl Emitter<'_> {
 					ty => panic!("a join over {ty:?}"),
 				};
 				let v = self.expr(items, out);
+				let v = self::items(&v, unref(&items.ty).base());
 				let x = self.param(pat);
 				let body = self.closure_value(body);
 				match self.model.unique(&item) {
@@ -1249,6 +1344,13 @@ impl Emitter<'_> {
 
 	fn list(&mut self, items: &[Expr], want: &Type, out: &mut String) -> String {
 		let item = match unref(want).base() {
+			// An array, whose initializer checks its length.
+			Type::List(Collection::Array(n), item) => {
+				let item = (**item).clone();
+				let list = self.list(items, &Type::List(Collection::Vec, Box::new(item.clone())), out);
+				self.threw = true;
+				return format!("Api.{}({list})", fixed(*n, self.model.unique(&item)));
+			}
 			Type::List(_, item) => (**item).clone(),
 			ty => panic!("a list as {ty:?}"),
 		};
@@ -1443,6 +1545,22 @@ impl Emitter<'_> {
 			}
 			_ => panic!("a &mut of anything but a local"),
 		}
+	}
+}
+
+/// The Swift list of `v`, a value of the list type `ty`: an array's `items`, or `v` itself.
+fn items(v: &str, ty: &Type) -> String {
+	match ty {
+		Type::List(Collection::Array(_), _) => format!("{}.items", postfix(v)),
+		_ => v.to_string(),
+	}
+}
+
+/// The struct of a `[T; n]`, of items Swift copies unless `unique`.
+fn fixed(n: usize, unique: bool) -> String {
+	match unique {
+		true => format!("UniqueFixedArray{n}"),
+		false => format!("FixedArray{n}"),
 	}
 }
 

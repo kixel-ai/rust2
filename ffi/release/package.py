@@ -4445,6 +4445,13 @@ def android_jar():
     return jar
 
 
+def kotlin_sources(lib, export):
+    """The export's Kotlin binding: `<lib>.kt`, then each part `<lib>_<n>.kt` a binding too large
+    for one file's class splits into, in order."""
+    parts = (p for p in (Path(export) / "kotlin").glob(f"{lib}_*.kt") if p.stem[len(lib) + 1:].isdigit())
+    return [Path(export) / "kotlin" / f"{lib}.kt", *sorted(parts, key=lambda p: int(p.stem[len(lib) + 1:]))]
+
+
 def kotlin_classes(lib, export, module):
     """The export's Kotlin compiled as an Android library's is, against android.jar,
     kotlinx-coroutines, and the rust2.std package the export wrote beside it, as a jar's
@@ -4463,7 +4470,7 @@ def kotlin_classes(lib, export, module):
         # outgrows the 512 MiB heap kotlinc's launcher defaults to.
         run("kotlinc", "-Werror", "-no-jdk", "-no-reflect", "-language-version", KOTLIN_API, "-api-version", KOTLIN_API,
             "-jvm-target", JVM_TARGET, "-module-name", module, "-cp", os.pathsep.join([str(android_jar()), coroutines, str(std)]),
-            Path(export) / "kotlin" / f"{lib}.kt", "-d", classes, env={**os.environ, "JAVA_OPTS": "-Xmx2g -Xms128M"})
+            *kotlin_sources(lib, export), "-d", classes, env={**os.environ, "JAVA_OPTS": "-Xmx2g -Xms128M"})
         files = sorted(p for p in classes.rglob("*") if p.is_file())
         return [(p.relative_to(classes).as_posix(), p.read_bytes(), 0o644) for p in files], version
 
@@ -4556,7 +4563,7 @@ def maven(args):
         packed = list(pool.map(lambda tf: xz((libs / "jvm" / tf[0] / tf[1]).read_bytes(), tf[0]), bundled))
     jar = [*classes, (f"{package}/{lib}.natives", "".join(f"{t} {f}.xz\n" for t, f in bundled).encode(), 0o644),
            *((f"{package}/native/{t}/{f}.xz", data, 0o644) for (t, f), data in zip(bundled, packed))]
-    kotlin = (export / "kotlin" / f"{lib}.kt").read_bytes()
+    kotlin = [(f"{lib}/{p.name}", p.read_bytes(), 0o644) for p in kotlin_sources(lib, export)]
     readme = (f"# {artifact} {version}\n\nThe API's documentation is the KDoc in {artifact}-{version}-sources.jar,\n"
               "which an IDE shows beside the classes.\n").encode()
     base = Path(args.out).resolve().joinpath(*group.split("."), artifact, version)
@@ -4567,7 +4574,7 @@ def maven(args):
     files = {f"{name}.pom": pom(info, group, coroutines).encode(),
              f"{name}-cyclonedx.json": Path(args.sbom).read_bytes()}
     for file, entries in ((f"{name}.jar", jar), (f"{name}.aar", aar),
-                          (f"{name}-sources.jar", [(f"{lib}/{lib}.kt", kotlin, 0o644)]),
+                          (f"{name}-sources.jar", kotlin),
                           (f"{name}-javadoc.jar", [("README.md", readme, 0o644)])):
         sink = io.BytesIO()
         write_zip(sink, entries, stamp)

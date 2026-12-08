@@ -236,6 +236,8 @@ struct Collector<'a, 'tcx> {
 	vec_iter: Option<DefId>,
 	/// `serde_json::Map`, a map of `serde_json::Value`s.
 	json_map: Option<DefId>,
+	/// smallvec's `SmallVec`, which crosses as a `Vec` does.
+	small_vec: Option<DefId>,
 	/// The standard library's crates, `core`, `alloc`, and `std`, known by what each
 	/// defines, since the facade or another crate may share their names.
 	sysroot: Vec<CrateNum>,
@@ -451,6 +453,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 		Some(Jnis { env, object })
 	});
 	let json_map = root("serde_json", "Map");
+	let small_vec = root("smallvec", "SmallVec");
 	// What `Vec` iterates by value as.
 	let vec_iter = (|| {
 		let into_iter = tcx.get_diagnostic_item(sym::IntoIterator)?;
@@ -557,6 +560,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 			jni,
 			vec_iter,
 			json_map,
+			small_vec,
 			sysroot: sysroot.clone(),
 			roles: roles.clone(),
 			foreign: Vec::new(),
@@ -607,6 +611,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 		c.infer();
 		c.declare();
 		c.define();
+		c.unwritten_handles();
 		c.prune();
 		c.rehome();
 		unshare(&mut c.api);
@@ -1077,7 +1082,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 			ty::Dynamic(..) => (self.held_trait(inner)?, &[][..]),
 			_ => return None,
 		};
-		let mapped = Some(did) == self.bytes || Some(did) == self.json_map || !self.opaque(did);
+		let mapped =
+			Some(did) == self.bytes || Some(did) == self.json_map || Some(did) == self.small_vec || !self.opaque(did);
 		let held = !self.walked(did.krate) && !self.sysroot.contains(&did.krate) && !mapped;
 		(held && inner_args.is_empty() && self.is_send(inner, TypingEnv::fully_monomorphized()) && self.is_sync(inner))
 			.then_some(did)
@@ -1125,7 +1131,11 @@ impl<'tcx> Collector<'_, 'tcx> {
 		}
 		let ty::Adt(adt, args) = ty.kind() else { return None };
 		let did = adt.did();
-		let mapped = Some(did) == self.bytes || Some(did) == self.json_map || !self.opaque(did) || self.by_role(did);
+		let mapped = Some(did) == self.bytes
+			|| Some(did) == self.json_map
+			|| Some(did) == self.small_vec
+			|| !self.opaque(did)
+			|| self.by_role(did);
 		let held = !self.walked(did.krate) && !mapped;
 		// Each lifetime is `'static` in the export, as an object's is.
 		let erasable = args.iter().all(|arg| matches!(arg.kind(), GenericArgKind::Lifetime(_)));
@@ -2747,7 +2757,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 						let variants = self.fields(&site).expect("settled");
 						let variant = variants.into_iter().next().expect("a struct has a variant");
 						let (methods, traits) = self.methods(&site);
-						let methods = self.unmutated(methods);
+						let methods = self.written_back(methods);
 						let record = &mut self.api.records[index];
 						record.args = args;
 						record.fields = variant.fields;
@@ -2759,7 +2769,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 						let variants = self.fields(&site).expect("settled");
 						let exhaustive = !tcx.adt_def(def_id).is_variant_list_non_exhaustive();
 						let (methods, traits) = self.methods(&site);
-						let methods = self.unmutated(methods);
+						let methods = self.written_back(methods);
 						let e = &mut self.api.enums[index];
 						e.args = args;
 						e.variants = variants;
@@ -3271,26 +3281,11 @@ impl<'tcx> Collector<'_, 'tcx> {
 		!ty.is_freeze(tcx, TypingEnv::fully_monomorphized())
 	}
 
-	/// A value's methods, refusing each through `&mut self`: C passes the value as a copy,
-	/// so what the method changes would be lost.
-	fn unmutated(&mut self, methods: Vec<Function>) -> Vec<Function> {
-		let (mutated, kept): (Vec<Function>, Vec<Function>) =
-			(methods.into_iter()).partition(|m| m.receiver == Some(Receiver::Mut));
-		for m in mutated {
-			self.refuse(
-				&m.shown,
-				"method",
-				self.spans.span(m.span),
-				vec![why("`&mut self` of a value", "")],
-			);
-		}
-		kept
-	}
-
-	/// An opaque value's methods, refusing each through `&mut self` whose change Rust could
-	/// not hand back with what it returns: a future's, which outlives the call, and a
-	/// `Result`'s or a JNI value's, whose error or Java exception a language raising it would
-	/// lose the change with.
+	/// A value's methods, a record's, an enum's, or an opaque value's, refusing each through
+	/// `&mut self` whose change Rust could not hand back with what it returns: a future's,
+	/// which outlives the call, and a `Result`'s or a JNI value's, whose error or Java
+	/// exception a language raising it would lose the change with. One returning a borrow of
+	/// the receiver is refused with its signature.
 	fn written_back(&mut self, methods: Vec<Function>) -> Vec<Function> {
 		let (refused, kept): (Vec<Function>, Vec<Function>) = (methods.into_iter())
 			.partition(|m| m.receiver == Some(Receiver::Mut) && (m.future || m.err.is_some() || m.jni()));
@@ -3303,6 +3298,38 @@ impl<'tcx> Collector<'_, 'tcx> {
 			self.refuse(&m.shown, "method", self.spans.span(m.span), vec![why(construct, "")]);
 		}
 		kept
+	}
+
+	/// Refuse each `&mut self` method of a record or enum holding a handle: the value
+	/// written back would hold a new handle in place of the caller's, which the caller still
+	/// owns, while its buffers Rust frees as it writes, which the caller handed over.
+	fn unwritten_handles(&mut self) {
+		let held = |api: &Api, ty: Type| {
+			let mut handles = Vec::new();
+			api.handles(&ty, &mut handles, &mut Vec::new());
+			!handles.is_empty()
+		};
+		let mut refused = Vec::new();
+		for i in 0..self.api.records.len() {
+			if self.api.records[i].opaque.is_none() && held(&self.api, Type::Record(i)) {
+				let methods = std::mem::take(&mut self.api.records[i].methods);
+				let (gone, kept) = methods.into_iter().partition(|m| m.receiver == Some(Receiver::Mut));
+				self.api.records[i].methods = kept;
+				refused.extend::<Vec<Function>>(gone);
+			}
+		}
+		for i in 0..self.api.enums.len() {
+			if held(&self.api, Type::Enum(i)) {
+				let methods = std::mem::take(&mut self.api.enums[i].methods);
+				let (gone, kept) = methods.into_iter().partition(|m| m.receiver == Some(Receiver::Mut));
+				self.api.enums[i].methods = kept;
+				refused.extend::<Vec<Function>>(gone);
+			}
+		}
+		for m in refused {
+			let why = vec![why("`&mut self` of a value holding a handle", "")];
+			self.refuse(&m.shown, "method", self.spans.span(m.span), why);
+		}
 	}
 
 	/// A type's inherent `pub` methods, from each impl that applies to it, and the std
@@ -4178,9 +4205,10 @@ impl<'tcx> Collector<'_, 'tcx> {
 				// exported error's `Display` already reads, even where a signature reaches its
 				// crate. One a handle holds by value is its message too, held or not. std's
 				// `io::Error` maps by its role, so it crosses whole.
-				// A `()` error has no value for a language to raise or return.
+				// A `()` error has no value, so C passes none, and a language raises or
+				// returns its runtime's unit error.
 				let err = match error.is_unit() {
-					true => Err(why("unit error", output.to_string())),
+					true => Ok(Type::Unit),
 					false => {
 						self.erring.set(true);
 						let err = self.ty(error, Pos::Return);
@@ -6575,7 +6603,8 @@ impl<'tcx> Collector<'_, 'tcx> {
 			ty::Float(ty::FloatTy::F32) => Type::F32,
 			ty::Float(ty::FloatTy::F64) => Type::F64,
 			ty::Uint(ty::UintTy::U128) => Type::U128,
-			ty::Int(_) | ty::Uint(_) => Type::Int(int(ty).ok_or_else(|| why("128-bit integer", ty.to_string()))?),
+			ty::Int(ty::IntTy::I128) => Type::I128,
+			ty::Int(_) | ty::Uint(_) => Type::Int(int(ty).expect("every integer but 128-bit maps")),
 			// Another crate's `&'static dyn Trait`, held by value.
 			ty::Ref(..)
 				if let Some(did) = self.opaque_value(ty)
@@ -6713,19 +6742,58 @@ impl<'tcx> Collector<'_, 'tcx> {
 						}
 						Type::List(Collection::Vec, Box::new(inner))
 					}
-				} else if let Some(c) = (tcx.is_diagnostic_item(rustc_span::Symbol::intern("BTreeSet"), did))
-					.then_some(Collection::BTreeSet)
-					.or_else(|| {
-						(tcx.is_diagnostic_item(rustc_span::Symbol::intern("BTreeMap"), did))
-							.then_some(Collection::BTreeMap)
-					})
-					// serde_json's own, unless serde_json is an export.
-					.or_else(|| (Some(did) == self.json_map && !self.walked(did.krate)).then_some(Collection::JsonMap))
-				{
-					// A set crosses as its items, and a map as its pairs, in order.
-					let inner = match c {
-						Collection::BTreeSet => self.ty(args.type_at(0), pos.inner())?,
-						_ => Type::Tuple(vec![
+				} else if let Some(c) = [
+					("BTreeSet", Collection::BTreeSet),
+					("BTreeMap", Collection::BTreeMap),
+					("HashSet", Collection::HashSet),
+					("HashMap", Collection::HashMap),
+					("VecDeque", Collection::VecDeque),
+					("BinaryHeap", Collection::BinaryHeap),
+				]
+				.into_iter()
+				.find(|(name, _)| tcx.is_diagnostic_item(rustc_span::Symbol::intern(name), did))
+				.map(|(_, c)| c)
+				// serde_json's own, unless serde_json is an export.
+				.or_else(|| (Some(did) == self.json_map && !self.walked(did.krate)).then_some(Collection::JsonMap))
+				.or_else(|| {
+					// smallvec 1's `SmallVec<[T; N]>`, its inline array its one argument.
+					(Some(did) == self.small_vec && !self.walked(did.krate))
+						.then(|| match args.type_at(0).kind() {
+							ty::Array(_, len) => len.try_to_target_usize(tcx).and_then(|n| usize::try_from(n).ok()),
+							_ => None,
+						})
+						.flatten()
+						.map(Collection::SmallVec)
+				}) {
+					// A `Vec`'s allocator, or a hash collection's hasher, other than the global
+					// one or std's `RandomState`, which the glue builds each with.
+					let hasher = match c {
+						Collection::HashSet => Some(args.type_at(1)),
+						Collection::HashMap => Some(args.type_at(2)),
+						_ => None,
+					};
+					if let Some(hasher) = hasher
+						&& !hasher.ty_adt_def().is_some_and(|adt| {
+							tcx.crate_name(adt.did().krate).as_str() == "std"
+								&& tcx.item_name(adt.did()).as_str() == "RandomState"
+						}) {
+						return Err(why(
+							"hash collection of a hasher other than RandomState",
+							ty.to_string(),
+						));
+					}
+					let elem = |n: usize| match c {
+						Collection::SmallVec(_) => match args.type_at(0).kind() {
+							ty::Array(elem, _) => *elem,
+							_ => unreachable!("a SmallVec's argument is its array"),
+						},
+						_ => args.type_at(n),
+					};
+					// A set or sequence crosses as its items, and a map as its pairs, in order.
+					let map = matches!(c, Collection::BTreeMap | Collection::HashMap | Collection::JsonMap);
+					let inner = match map {
+						false => self.ty(elem(0), pos.inner())?,
+						true => Type::Tuple(vec![
 							self.ty(args.type_at(0), pos.inner())?,
 							self.ty(args.type_at(1), pos.inner())?,
 						]),
@@ -6736,9 +6804,9 @@ impl<'tcx> Collector<'_, 'tcx> {
 						}
 						// Rust builds what C passes from its items, which a set of floats,
 						// say, cannot be built from.
-						let item = match c {
-							Collection::BTreeSet => args.type_at(0),
-							_ => Ty::new_tup(tcx, &[args.type_at(0), args.type_at(1)]),
+						let item = match map {
+							false => elem(0),
+							true => Ty::new_tup(tcx, &[args.type_at(0), args.type_at(1)]),
 						};
 						let builds = (tcx.get_diagnostic_item(sym::FromIterator)).is_some_and(|tr| {
 							self.answers
@@ -6784,7 +6852,13 @@ impl<'tcx> Collector<'_, 'tcx> {
 				} else if tcx.is_diagnostic_item(rustc_span::Symbol::intern("Duration"), did) {
 					Type::Duration
 				} else if tcx.is_diagnostic_item(rustc_span::Symbol::intern("NonZero"), did) {
-					Type::NonZero(int(args.type_at(0)).ok_or_else(|| why("NonZero", args.type_at(0).to_string()))?)
+					match args.type_at(0).kind() {
+						ty::Uint(ty::UintTy::U128) => Type::NonZeroU128,
+						ty::Int(ty::IntTy::I128) => Type::NonZeroI128,
+						_ => Type::NonZero(
+							int(args.type_at(0)).ok_or_else(|| why("NonZero", args.type_at(0).to_string()))?,
+						),
+					}
 				} else if tcx.is_diagnostic_item(rustc_span::Symbol::intern("PathBuf"), did) {
 					Type::PathBuf
 				} else if let Some(family) = (tcx.lang_items().sized_trait().map(|d| d.krate) == Some(did.krate))
@@ -6854,14 +6928,28 @@ impl<'tcx> Collector<'_, 'tcx> {
 						_ => pos.inner(),
 					};
 					let inner = self.ty(args.type_at(0), inner_pos)?;
-					// C has one `None` per option, so it cannot hold one inside another, even
-					// through a `Box`.
-					if matches!(inner.base(), Type::Option(_)) {
-						return Err(why("nested Option", ty.to_string()));
+					// An option inside another is a value of its own, which C passes as the
+					// outer's struct, so it holds no borrow C lends as a null. A returned one
+					// crosses as its clone.
+					if matches!(inner.base(), Type::Option(_))
+						&& borrows(inner.base())
+						&& !matches!(pos, Pos::Return | Pos::Returned)
+					{
+						return Err(why("nested Option of a reference", ty.to_string()));
 					}
 					Type::Option(Box::new(inner))
 				} else if tcx.is_diagnostic_item(sym::Result, did) {
-					return Err(why("Result outside a return", ""));
+					// A value of its own: its value and its error, a `()` of either crossing as
+					// nothing. Its error maps as any value, as no message stands in for it here.
+					let side = |ty: Ty<'tcx>| match ty.is_unit() {
+						true => Ok(Type::Unit),
+						false => self.ty(ty, pos.inner()),
+					};
+					let (ok, err) = (side(args.type_at(0))?, side(args.type_at(1))?);
+					if (borrows(&ok) || borrows(&err)) && !matches!(pos, Pos::Return | Pos::Returned) {
+						return Err(why("Result of references", ty.to_string()));
+					}
+					Type::Result(Box::new(ok), Box::new(err))
 				} else if self.same(self.futures.payload, ty) {
 					match pos {
 						Pos::Return => Type::Payload,
@@ -6910,7 +6998,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 								return Err(why("object in a value", inner.to_string()));
 							}
 							Some(&(_, i)) => Type::Object(i),
-							None => return Err(why("Arc", strip_args(tcx, did))),
+							None => self.arc(did, inner, pos)?,
 						},
 					}
 				} else if let Some(did) = self.opaque_value(ty)
@@ -7017,16 +7105,20 @@ impl<'tcx> Collector<'_, 'tcx> {
 					Err(_) => return Err(why("array too long", ty.to_string())),
 				}
 			}
-			// Returned as the array of its elements, as a returned slice is: C has no fixed-size
-			// array of a value that is not plain bytes.
-			ty::Array(elem, len) if matches!(pos, Pos::Return | Pos::Returned) => {
+			// The array of its elements, as a slice's: C has no fixed-size array of a value that
+			// is not plain bytes. One C passes has its length checked where the binding
+			// converts it, and Rust's check of it aborts.
+			ty::Array(elem, len) => {
 				let n = len
 					.try_to_target_usize(tcx)
 					.and_then(|n| usize::try_from(n).ok())
 					.ok_or_else(|| why("array of unknown length", ty.to_string()))?;
-				Type::List(Collection::Array(n), Box::new(self.ty(*elem, Pos::Returned)?))
+				let item = self.ty(*elem, pos.inner())?;
+				if borrows(&item) && !matches!(pos, Pos::Return | Pos::Returned) {
+					return Err(why("array of references", ty.to_string()));
+				}
+				Type::List(Collection::Array(n), Box::new(item))
 			}
-			ty::Array(..) => return Err(why("array of an element other than u8", ty.to_string())),
 			ty::Slice(_) | ty::Str => return Err(why("unsized type", ty.to_string())),
 			ty::Dynamic(..) => return Err(why("trait object", ty.to_string())),
 			ty::Param(_) => match self.impls.borrow().iter().find(|(param, _)| *param == ty) {
@@ -7040,6 +7132,30 @@ impl<'tcx> Collector<'_, 'tcx> {
 			ty::Alias(..) => return Err(why("opaque type", ty.to_string())),
 			_ => return Err(why("type", ty.to_string())),
 		})
+	}
+
+	/// `Arc<T>` of an exported object `inner`, which crosses as its handle: one Rust returns
+	/// shares the `Arc`, and one it takes is the `Arc` of the handle C lends, so only a
+	/// parameter's own, not one inside a value C passes, which would move it out.
+	fn arc(&self, did: DefId, inner: Ty<'tcx>, pos: Pos) -> Result<Type, Why> {
+		let refused = || why("Arc", strip_args(self.tcx, did));
+		let object = match inner.kind() {
+			ty::Adt(..) => self.ty(inner, Pos::Behind).map_err(|_| refused())?,
+			_ => return Err(refused()),
+		};
+		let Type::Object(i) = object else {
+			return Err(refused());
+		};
+		// A handle shares its value across threads, which the `Arc` lets only a value that
+		// is `Send` and `Sync` be.
+		if !self.is_send(inner, TypingEnv::fully_monomorphized()) || !self.is_sync(inner) {
+			return Err(why("Arc of an object that is not Send and Sync", inner.to_string()));
+		}
+		match pos {
+			Pos::Field => Err(why("object in a value", inner.to_string())),
+			Pos::Behind => Err(why("Arc inside a value taken", inner.to_string())),
+			Pos::Param | Pos::Return | Pos::Returned => Ok(Type::Arc(Box::new(Type::Object(i)))),
+		}
 	}
 
 	/// A trait object of one of the crate's traits, as a foreign implementation.
@@ -7134,7 +7250,8 @@ fn buildable(api: &Api, ty: &Type, held: &std::collections::HashSet<Type>) -> bo
 	match ty {
 		Type::Object(_) => held.contains(ty),
 		Type::Record(i) if api.records[*i].opaque.is_some() => held.contains(ty),
-		Type::Ref(_, inner) | Type::Box(inner) => buildable(api, inner, held),
+		Type::Ref(_, inner) | Type::Box(inner) | Type::Arc(inner) => buildable(api, inner, held),
+		Type::Result(ok, err) => buildable(api, ok, held) || buildable(api, err, held),
 		Type::Record(i) => api.records[*i].fields.iter().all(|f| buildable(api, &f.ty, held)),
 		Type::Tuple(elements) => elements.iter().all(|ty| buildable(api, ty, held)),
 		Type::Enum(i) => api.enums[*i]
@@ -7150,8 +7267,12 @@ fn returns(api: &Api, ty: &Type, objects: &mut Vec<Type>) {
 	match ty {
 		Type::Object(_) => objects.push(ty.clone()),
 		Type::Record(i) if api.records[*i].opaque.is_some() => objects.push(ty.clone()),
-		Type::Ref(_, inner) | Type::Box(inner) | Type::Option(inner) | Type::List(_, inner) => {
+		Type::Ref(_, inner) | Type::Box(inner) | Type::Arc(inner) | Type::Option(inner) | Type::List(_, inner) => {
 			returns(api, inner, objects)
+		}
+		Type::Result(ok, err) => {
+			returns(api, ok, objects);
+			returns(api, err, objects);
 		}
 		Type::Tuple(elements) => elements.iter().for_each(|ty| returns(api, ty, objects)),
 		Type::Record(i) => api.records[*i].fields.iter().for_each(|f| returns(api, &f.ty, objects)),
@@ -7210,8 +7331,12 @@ fn renumber(ty: &mut Type, gone: usize, value: bool) {
 	match ty {
 		Type::Object(o) if !value && *o > gone => *o -= 1,
 		Type::Record(r) if value && *r > gone => *r -= 1,
-		Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => {
+		Type::Option(inner) | Type::Box(inner) | Type::Arc(inner) | Type::Ref(_, inner) | Type::List(_, inner) => {
 			renumber(inner, gone, value)
+		}
+		Type::Result(ok, err) => {
+			renumber(ok, gone, value);
+			renumber(err, gone, value);
 		}
 		Type::Tuple(elements) => elements.iter_mut().for_each(|ty| renumber(ty, gone, value)),
 		Type::Closure(closure) => (closure
@@ -7240,6 +7365,10 @@ fn unshare(api: &mut Api) {
 				borrowed(inner, out);
 			}
 			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => borrowed(inner, out),
+			Type::Result(ok, err) => {
+				borrowed(ok, out);
+				borrowed(err, out);
+			}
 			Type::Tuple(elements) => elements.iter().for_each(|ty| borrowed(ty, out)),
 			Type::Closure(closure) => {
 				(closure.params.iter().chain([&closure.ok]).chain(&closure.err)).for_each(|ty| borrowed(ty, out))
@@ -7272,7 +7401,10 @@ fn unshare(api: &mut Api) {
 fn names(ty: &Type, named: &Type) -> bool {
 	ty == named
 		|| match ty {
-			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => names(inner, named),
+			Type::Option(inner) | Type::Box(inner) | Type::Arc(inner) | Type::Ref(_, inner) | Type::List(_, inner) => {
+				names(inner, named)
+			}
+			Type::Result(ok, err) => names(ok, named) || names(err, named),
 			Type::Tuple(elements) => elements.iter().any(|ty| names(ty, named)),
 			Type::Closure(closure) => {
 				(closure.params.iter().chain([&closure.ok]).chain(&closure.err)).any(|ty| names(ty, named))
@@ -7289,6 +7421,7 @@ fn borrows(ty: &Type) -> bool {
 	match ty {
 		Type::Ref(..) => true,
 		Type::Option(inner) | Type::Box(inner) | Type::List(_, inner) => borrows(inner),
+		Type::Result(ok, err) => borrows(ok) || borrows(err),
 		Type::Tuple(elements) => elements.iter().any(borrows),
 		_ => false,
 	}

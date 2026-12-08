@@ -18,6 +18,7 @@ import struct
 
 import __main__ as local
 import api
+import rust2_std
 
 
 def _flag(value):
@@ -164,6 +165,7 @@ const KEYWORDS: &[&str] = &[
 /// What the script itself calls, which no local of its may shadow.
 const BUILTINS: &[&str] = &[
 	"list",
+	"rust2_std",
 	"bytes",
 	"str",
 	"len",
@@ -301,7 +303,7 @@ impl Emitter<'_> {
 			return None;
 		};
 		let f = self.t.function(*id);
-		if f.receiver != Some(Receiver::Mut) || !matches!(id.owner, Owner::Record(_)) {
+		if f.receiver != Some(Receiver::Mut) || !matches!(id.owner, Owner::Record(_) | Owner::Enum(_)) {
 			return None;
 		}
 		let Kind::Var(name) = &receiver.kind else {
@@ -376,7 +378,7 @@ impl Emitter<'_> {
 				self.line(out, &format!("{ok_value} = {v}"));
 				self.depth -= 1;
 				let e = self.fresh("e");
-				self.line(out, &format!("except api.{exception} as {e}:"));
+				self.line(out, &format!("except {exception} as {e}:"));
 				self.depth += 1;
 				if let Some(pat) = &err.pat {
 					self.bind(pat, &format!("{e}.error"), err_ty, out);
@@ -397,9 +399,12 @@ impl Emitter<'_> {
 		}
 	}
 
-	/// The exception a call failing with `err` raises.
+	/// The exception a call failing with `err` raises: a `()`'s is the runtime's.
 	fn exception(&self, err: &Type) -> String {
-		self.t.error(LANGUAGE, err).to_string()
+		match err {
+			Type::Unit => "rust2_std.UnitException".to_string(),
+			err => format!("api.{}", self.t.error(LANGUAGE, err)),
+		}
 	}
 
 	/// The Python of a format's pieces: a string expression.
@@ -433,7 +438,9 @@ impl Emitter<'_> {
 		match ty {
 			Type::Bool => format!("_flag({v})"),
 			Type::String | Type::Str | Type::Char => v.to_string(),
-			Type::Int(_) | Type::U128 | Type::NonZero(_) => format!("str({v})"),
+			Type::Int(_) | Type::U128 | Type::I128 | Type::NonZero(_) | Type::NonZeroU128 | Type::NonZeroI128 => {
+				format!("str({v})")
+			}
 			Type::Object(_) | Type::Record(_) | Type::Enum(_) => match self.text_of(ty) {
 				Some(text) => format!("{v}.{text}()"),
 				None => format!("str({v})"),
@@ -460,7 +467,9 @@ impl Emitter<'_> {
 	fn debug(&mut self, v: &str, ty: &Type) -> String {
 		match unref(ty).base() {
 			Type::Bool => format!("_flag({v})"),
-			Type::Int(_) | Type::U128 | Type::NonZero(_) => format!("str({v})"),
+			Type::Int(_) | Type::U128 | Type::I128 | Type::NonZero(_) | Type::NonZeroU128 | Type::NonZeroI128 => {
+				format!("str({v})")
+			}
 			Type::String | Type::Str => format!("_quoted({v})"),
 			Type::Option(inner) => {
 				let x = self.fresh("x");
@@ -541,7 +550,12 @@ impl Emitter<'_> {
 					Type::Option(inner) => (**inner).clone(),
 					_ => inner.ty.clone(),
 				};
-				self.value(inner, &want, out)
+				let v = self.value(inner, &want, out);
+				// An `Option` inside another is the runtime's, telling its `None` from the outer one's.
+				match unref(&want).base() {
+					Type::Option(_) => format!("rust2_std.Option({v})"),
+					_ => v,
+				}
 			}
 			Kind::Tuple(elements) => self.tuple(e, elements, want, out),
 			Kind::List(items) => self.list(items, want, out),
@@ -622,6 +636,8 @@ impl Emitter<'_> {
 				let v = self.expr(inner, out);
 				match unref(&inner.ty).base() {
 					ty @ Type::Object(_) => format!("{v}.{}()", self.t.member(LANGUAGE, ty, "Clone")),
+					ty @ Type::List(Collection::HashMap, _) if native(ty) => format!("dict({v})"),
+					ty @ Type::List(Collection::HashSet, _) if native(ty) => format!("set({v})"),
 					Type::List(..) => format!("list({v})"),
 					_ => format!("copy.copy({v})"),
 				}
@@ -639,7 +655,7 @@ impl Emitter<'_> {
 				};
 				let exception = self.exception(err);
 				let v = self.expr(inner, out);
-				format!("_err(lambda: {v}, api.{exception})")
+				format!("_err(lambda: {v}, {exception})")
 			}
 			Kind::IsErr(inner) => {
 				let Type::Result(_, err) = &inner.ty else {
@@ -647,7 +663,7 @@ impl Emitter<'_> {
 				};
 				let exception = self.exception(err);
 				let v = self.expr(inner, out);
-				format!("_fails(lambda: {v}, api.{exception})")
+				format!("_fails(lambda: {v}, {exception})")
 			}
 			Kind::IsSome(inner) => format!("({} is not None)", self.expr(inner, out)),
 			Kind::IsNone(inner) => format!("({} is None)", self.expr(inner, out)),
@@ -732,6 +748,11 @@ impl Emitter<'_> {
 			ty => panic!("a list as {ty:?}"),
 		};
 		let parts: Vec<String> = items.iter().map(|e| self.value(e, &item, out)).collect();
+		match (native(unref(want).base()), collection) {
+			(true, Collection::HashMap) => return format!("dict([{}])", parts.join(", ")),
+			(true, _) => return format!("set([{}])", parts.join(", ")),
+			(false, _) => {}
+		}
 		let code = match &item {
 			Type::Int(int) => Some(array_code(*int)),
 			Type::F64 => Some("d"),
@@ -789,6 +810,20 @@ impl Emitter<'_> {
 			_ => format!("{target}.{name}({})", args.join(", ")),
 		}
 	}
+}
+
+/// Whether `ty` is a `HashMap` or `HashSet` the binding crosses as a `dict` or `set`: keyed by
+/// a `bool`, an integer, a `char`, or a `String`, as `abi::native_key` says.
+fn native(ty: &Type) -> bool {
+	let key = match ty {
+		Type::List(Collection::HashSet, key) => &**key,
+		Type::List(Collection::HashMap, pair) => match &**pair {
+			Type::Tuple(kv) => &kv[0],
+			_ => return false,
+		},
+		_ => return false,
+	};
+	matches!(key, Type::Bool | Type::Int(_) | Type::Char | Type::String)
 }
 
 fn int_name(int: Int) -> String {

@@ -408,6 +408,13 @@ data class Dial(@get:kotlin.jvm.JvmName("getLevel") val level: kotlin.ULong, @ko
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Knob
 	}
 }
+data class Walk(@get:kotlin.jvm.JvmName("getTaken") val taken: kotlin.UInt, val last: rust2.std.Str) {
+	fun debug(): kotlin.String
+	@kotlin.jvm.JvmName("step") fun step(n: kotlin.UInt, last: rust2.std.Str): kotlin.Pair<api.Walk, kotlin.UInt>
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Walk
+	}
+}
 data class PolarPoint(@get:kotlin.jvm.JvmName("getTurns") val turns: kotlin.UByte, @get:kotlin.jvm.JvmName("getDistance") val distance: kotlin.UInt) {
 	fun debug(): kotlin.String
 	companion object {}
@@ -660,6 +667,14 @@ enum class Tier(internal val value: Int) {
 	fun debug(): kotlin.String
 	fun partialCompareTo(other: api.Tier): kotlin.Int?
 	companion object {}
+}
+sealed class Lamp {
+	data object Off : Lamp()
+	data class On(@get:kotlin.jvm.JvmName("getLevel") val level: kotlin.UByte) : Lamp() {
+		companion object {}
+	}
+	fun debug(): kotlin.String
+	fun toggle(): kotlin.Pair<api.Lamp, kotlin.Boolean>
 }
 sealed class ClashCandidate {
 	data object None : ClashCandidate()
@@ -1084,6 +1099,10 @@ class Area internal constructor(raw: Long, lent: Boolean = false) : AutoCloseabl
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(size: api.Size): api.Area
 	}
 }
+data class Tuple2<T1, T2>(val first: T1, val second: T2) {
+	override fun equals(other: kotlin.Any?): kotlin.Boolean
+	override fun hashCode(): kotlin.Int
+}
 class Counter internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	fun debug(): kotlin.String
@@ -1102,6 +1121,7 @@ class Counter internal constructor(raw: Long, lent: Boolean = false) : AutoClose
 	fun intoLabel(at: api.Point?): api.Label
 	fun rename(name: rust2.std.Str)
 	@kotlin.jvm.JvmName("split") fun split(at: kotlin.ULong): kotlin.Pair<api.Counter, api.Counter>
+	fun halves(): api.Tuple2<api.Counter, kotlin.UIntArray>
 	@kotlin.jvm.JvmName("plusIfString") @kotlin.jvm.Throws(StringException::class) fun plusIfString(n: kotlin.ULong, `object`: kotlin.Any?): kotlin.ULong
 	fun `is`(name: rust2.std.Str): kotlin.Boolean
 	companion object {
@@ -1456,6 +1476,18 @@ class Key internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable
 		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(name: rust2.std.Str): api.Key
 	}
 }
+class Pinboard internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
+	override fun close()
+	fun debug(): kotlin.String
+	fun post(text: rust2.std.Str)
+	fun posts(): rust2.std.Str
+	fun takePosts(): rust2.std.Str
+	fun clear()
+	companion object {
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("default_") fun default(): api.Pinboard
+		@kotlin.jvm.JvmStatic @kotlin.jvm.JvmName("new_") fun new(): api.Pinboard
+	}
+}
 class ClashSeed internal constructor(raw: Long, lent: Boolean = false) : AutoCloseable {
 	override fun close()
 	@kotlin.jvm.JvmName("value") fun value(): kotlin.UInt
@@ -1755,10 +1787,6 @@ data class Tuple1<T1>(val first: T1) {
 	override fun hashCode(): kotlin.Int
 }
 data class Tuple4<T1, T2, T3, T4>(val first: T1, val second: T2, val third: T3, val fourth: T4) {
-	override fun equals(other: kotlin.Any?): kotlin.Boolean
-	override fun hashCode(): kotlin.Int
-}
-data class Tuple2<T1, T2>(val first: T1, val second: T2) {
 	override fun equals(other: kotlin.Any?): kotlin.Boolean
 	override fun hashCode(): kotlin.Int
 }
@@ -2121,6 +2149,22 @@ fun unwound(): kotlin.UInt
 @kotlin.jvm.JvmName("lettered-kotlin") fun lettered(f: () -> rust2.std.Scalar): rust2.std.Scalar
 @kotlin.jvm.JvmName("bumped-kotlin") fun bumped(n: rust2.std.Mut<kotlin.UInt>, f: () -> rust2.std.Scalar): rust2.std.Scalar
 @kotlin.jvm.JvmName("stretched-kotlin") fun stretched(stretch: api.Stretch): rust2.std.USize
+@kotlin.jvm.JvmName("halve") @kotlin.jvm.Throws(rust2.std.UnitException::class) fun halve(v: kotlin.UInt): kotlin.UInt
+fun sharedPinboard(): api.Pinboard
+fun isSharedPinboard(pinboard: api.Pinboard, text: rust2.std.Str): kotlin.Boolean
+fun sharedGauge(): api.Gauge
+@kotlin.jvm.JvmName("isSharedGauge") fun isSharedGauge(gauge: api.Gauge, level: kotlin.ULong): kotlin.Boolean
+fun doubledResults(results: kotlin.collections.List<rust2.std.Result<kotlin.UInt, rust2.std.Str>>): kotlin.collections.List<rust2.std.Result<kotlin.UInt, rust2.std.Str>>
+@kotlin.jvm.JvmName("results") fun results(n: kotlin.UInt): kotlin.collections.List<rust2.std.Result<kotlin.UInt, rust2.std.Str>>
+fun described(results: kotlin.collections.List<rust2.std.Result<kotlin.UInt, rust2.std.Str>>): rust2.std.Str
+@kotlin.jvm.JvmName("given") fun given(v: rust2.std.Option<kotlin.UInt>?): rust2.std.Str
+@kotlin.jvm.JvmName("spelled") fun spelled(n: kotlin.UInt): rust2.std.Option<rust2.std.Str>?
+@kotlin.jvm.JvmName("sumThree") fun sumThree(v: kotlin.UShortArray): kotlin.UInt
+fun sumPairs(v: kotlin.collections.List<kotlin.UIntArray>): kotlin.ULong
+fun sumTriples(v: kotlin.collections.List<kotlin.UIntArray>): kotlin.ULong
+fun negatedWide(v: rust2.std.I128): rust2.std.I128
+fun wordCounts(text: rust2.std.Str): kotlin.collections.Map<rust2.std.Str, kotlin.UInt>
+fun countOf(counts: kotlin.collections.Map<rust2.std.Str, kotlin.UInt>, word: rust2.std.Str): kotlin.UInt
 @kotlin.jvm.JvmName("crowded-kotlin") fun crowded(reading: api.Reading, a: api.Stamp, b: api.Stamp, n0: kotlin.ULong, n1: kotlin.ULong, n2: kotlin.ULong, n3: kotlin.ULong, n4: kotlin.ULong, n5: kotlin.ULong, n6: kotlin.ULong, n7: kotlin.ULong, n8: kotlin.ULong, n9: kotlin.ULong, n10: kotlin.ULong, n11: kotlin.ULong, n12: kotlin.ULong, n13: kotlin.ULong, n14: kotlin.ULong, n15: kotlin.ULong, n16: kotlin.ULong, n17: kotlin.ULong, n18: kotlin.ULong, n19: kotlin.ULong, n20: kotlin.ULong, n21: kotlin.ULong, n22: kotlin.ULong, n23: kotlin.ULong, n24: kotlin.ULong, n25: kotlin.ULong, n26: kotlin.ULong, n27: kotlin.ULong, n28: kotlin.ULong, n29: kotlin.ULong, n30: kotlin.ULong, n31: kotlin.ULong, n32: kotlin.ULong, n33: kotlin.ULong, n34: kotlin.ULong, n35: kotlin.ULong, n36: kotlin.ULong, n37: kotlin.ULong, n38: kotlin.ULong, n39: kotlin.ULong, n40: kotlin.ULong, n41: kotlin.ULong, n42: kotlin.ULong, n43: kotlin.ULong, n44: kotlin.ULong, n45: kotlin.ULong, n46: kotlin.ULong, n47: kotlin.ULong, n48: kotlin.ULong, n49: kotlin.ULong, n50: kotlin.ULong, n51: kotlin.ULong, n52: kotlin.ULong, n53: kotlin.ULong, n54: kotlin.ULong, n55: kotlin.ULong, n56: kotlin.ULong, n57: kotlin.ULong, n58: kotlin.ULong, n59: kotlin.ULong, n60: kotlin.ULong, n61: kotlin.ULong, n62: kotlin.ULong, n63: kotlin.ULong, n64: kotlin.ULong, n65: kotlin.ULong, n66: kotlin.ULong, n67: kotlin.ULong, n68: kotlin.ULong, n69: kotlin.ULong, n70: kotlin.ULong, n71: kotlin.ULong, n72: kotlin.ULong, n73: kotlin.ULong, n74: kotlin.ULong, n75: kotlin.ULong, n76: kotlin.ULong, n77: kotlin.ULong, n78: kotlin.ULong, n79: kotlin.ULong, n80: kotlin.ULong, n81: kotlin.ULong, n82: kotlin.ULong, n83: kotlin.ULong, n84: kotlin.ULong, n85: kotlin.ULong, n86: kotlin.ULong, n87: kotlin.ULong, n88: kotlin.ULong, n89: kotlin.ULong, n90: kotlin.ULong, n91: kotlin.ULong, n92: kotlin.ULong, n93: kotlin.ULong, n94: kotlin.ULong, n95: kotlin.ULong, n96: kotlin.ULong, n97: kotlin.ULong, n98: kotlin.ULong, n99: kotlin.ULong, n100: kotlin.ULong, n101: kotlin.ULong, n102: kotlin.ULong, n103: kotlin.ULong, n104: kotlin.ULong, n105: kotlin.ULong, n106: kotlin.ULong, n107: kotlin.ULong, n108: kotlin.ULong, n109: kotlin.ULong, n110: kotlin.ULong, n111: kotlin.ULong, n112: kotlin.ULong, n113: kotlin.ULong, n114: kotlin.ULong, n115: kotlin.ULong, n116: kotlin.ULong, n117: kotlin.ULong, n118: kotlin.ULong): kotlin.ULong
 @kotlin.jvm.JvmName("crammed") fun crammed(a: api.Moment, b: api.Moment, n0: kotlin.ULong, n1: kotlin.ULong, n2: kotlin.ULong, n3: kotlin.ULong, n4: kotlin.ULong, n5: kotlin.ULong, n6: kotlin.ULong, n7: kotlin.ULong, n8: kotlin.ULong, n9: kotlin.ULong, n10: kotlin.ULong, n11: kotlin.ULong, n12: kotlin.ULong, n13: kotlin.ULong, n14: kotlin.ULong, n15: kotlin.ULong, n16: kotlin.ULong, n17: kotlin.ULong, n18: kotlin.ULong, n19: kotlin.ULong, n20: kotlin.ULong, n21: kotlin.ULong, n22: kotlin.ULong, n23: kotlin.ULong, n24: kotlin.ULong, n25: kotlin.ULong, n26: kotlin.ULong, n27: kotlin.ULong, n28: kotlin.ULong, n29: kotlin.ULong, n30: kotlin.ULong, n31: kotlin.ULong, n32: kotlin.ULong, n33: kotlin.ULong, n34: kotlin.ULong, n35: kotlin.ULong, n36: kotlin.ULong, n37: kotlin.ULong, n38: kotlin.ULong, n39: kotlin.ULong, n40: kotlin.ULong, n41: kotlin.ULong, n42: kotlin.ULong, n43: kotlin.ULong, n44: kotlin.ULong, n45: kotlin.ULong, n46: kotlin.ULong, n47: kotlin.ULong, n48: kotlin.ULong, n49: kotlin.ULong, n50: kotlin.ULong, n51: kotlin.ULong, n52: kotlin.ULong, n53: kotlin.ULong, n54: kotlin.ULong, n55: kotlin.ULong, n56: kotlin.ULong, n57: kotlin.ULong, n58: kotlin.ULong, n59: kotlin.ULong, n60: kotlin.ULong, n61: kotlin.ULong, n62: kotlin.ULong, n63: kotlin.ULong, n64: kotlin.ULong, n65: kotlin.ULong, n66: kotlin.ULong, n67: kotlin.ULong, n68: kotlin.ULong, n69: kotlin.ULong, n70: kotlin.ULong, n71: kotlin.ULong, n72: kotlin.ULong, n73: kotlin.ULong, n74: kotlin.ULong, n75: kotlin.ULong, n76: kotlin.ULong, n77: kotlin.ULong, n78: kotlin.ULong, n79: kotlin.ULong, n80: kotlin.ULong, n81: kotlin.ULong, n82: kotlin.ULong, n83: kotlin.ULong, n84: kotlin.ULong, n85: kotlin.ULong, n86: kotlin.ULong, n87: kotlin.ULong, n88: kotlin.ULong, n89: kotlin.ULong, n90: kotlin.ULong, n91: kotlin.ULong, n92: kotlin.ULong, n93: kotlin.ULong, n94: kotlin.ULong, n95: kotlin.ULong, n96: kotlin.ULong, n97: kotlin.ULong, n98: kotlin.ULong, n99: kotlin.ULong, n100: kotlin.ULong, n101: kotlin.ULong, n102: kotlin.ULong, n103: kotlin.ULong, n104: kotlin.ULong, n105: kotlin.ULong, n106: kotlin.ULong, n107: kotlin.ULong, n108: kotlin.ULong, n109: kotlin.ULong, n110: kotlin.ULong, n111: kotlin.ULong, n112: kotlin.ULong, n113: kotlin.ULong, n114: kotlin.ULong, n115: kotlin.ULong, n116: kotlin.ULong, n117: kotlin.ULong, n118: kotlin.ULong, n119: kotlin.ULong, n120: kotlin.ULong, n121: kotlin.ULong, n122: kotlin.ULong, n123: kotlin.ULong): kotlin.ULong
 fun jniOne(): kotlin.UInt
@@ -2217,6 +2261,22 @@ class Duration(@get:kotlin.jvm.JvmName("getSecs") val secs: ULong, @get:kotlin.j
 		val ZERO = Duration(0u)
 		val MAX = Duration(ULong.MAX_VALUE, NANOS - 1u)
 	}
+}
+sealed class Option<out T> {
+	data class Some<out T>(val value: T) : Option<T>()
+	data object None : Option<kotlin.Nothing>()
+	fun getOrNull(): T?
+	companion object {
+		@kotlin.jvm.JvmStatic fun <T : Any> of(value: T?): Option<T>
+	}
+}
+sealed class Result<out T, out E> {
+	data class Ok<out T>(val value: T) : Result<T, kotlin.Nothing>()
+	data class Err<out E>(val error: E) : Result<kotlin.Nothing, E>()
+}
+class UnitException : Exception() {
+	val error: kotlin.Unit
+	override val message: String
 }
 sealed interface IpAddr {
 	fun toInetAddress(): java.net.InetAddress
@@ -2326,6 +2386,18 @@ class U128(val value: java.math.BigInteger) : kotlin.Comparable<U128> {
 		@RuntimeApi @kotlin.jvm.JvmSynthetic fun of(lo: Long, hi: Long): U128
 	}
 }
+class I128(val value: java.math.BigInteger) : kotlin.Comparable<I128> {
+	constructor(value: Long)
+	override fun compareTo(other: I128): Int
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	override fun toString(): String
+	companion object {
+		@kotlin.jvm.JvmField val MIN: I128
+		@kotlin.jvm.JvmField val MAX: I128
+		@RuntimeApi @kotlin.jvm.JvmSynthetic fun of(lo: Long, hi: Long): I128
+	}
+}
 @kotlin.jvm.JvmInline value class NonZeroU8(val value: UByte) : kotlin.Comparable<NonZeroU8> {
 	override fun compareTo(other: NonZeroU8): Int
 	override fun toString(): String
@@ -2346,6 +2418,12 @@ class U128(val value: java.math.BigInteger) : kotlin.Comparable<U128> {
 	override fun compareTo(other: NonZeroUSize): Int
 	override fun toString(): String
 }
+class NonZeroU128(val value: U128) : kotlin.Comparable<NonZeroU128> {
+	override fun compareTo(other: NonZeroU128): Int
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	override fun toString(): String
+}
 @kotlin.jvm.JvmInline value class NonZeroI8(val value: Byte) : kotlin.Comparable<NonZeroI8> {
 	override fun compareTo(other: NonZeroI8): Int
 	override fun toString(): String
@@ -2364,6 +2442,12 @@ class U128(val value: java.math.BigInteger) : kotlin.Comparable<U128> {
 }
 @kotlin.jvm.JvmInline value class NonZeroISize(val value: ISize) : kotlin.Comparable<NonZeroISize> {
 	override fun compareTo(other: NonZeroISize): Int
+	override fun toString(): String
+}
+class NonZeroI128(val value: I128) : kotlin.Comparable<NonZeroI128> {
+	override fun compareTo(other: NonZeroI128): Int
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
 	override fun toString(): String
 }
 class InvalidValueException(message: String) : kotlin.IllegalArgumentException(message)

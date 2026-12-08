@@ -26,6 +26,17 @@ export type U128Limbs = {
 	readonly [brand]: "u128";
 };
 /**
+* An `i128` past 2^53 in magnitude: four 32-bit limbs of its two's complement bits, `hi` an
+* int32, and `w2`, `w1`, and `lo` each a uint32.
+*/
+export type I128Limbs = {
+	readonly hi: number;
+	readonly w2: number;
+	readonly w1: number;
+	readonly lo: number;
+	readonly [brand]: "i128";
+};
+/**
 * A number of the Rust integer type `T`: its brand is type-only, so a plain number, such
 * as a literal, passes for any.
 */
@@ -41,6 +52,8 @@ export type u64 = Num<"u64"> | U64Limbs;
 export type i64 = Num<"i64"> | I64Limbs;
 /** Rust's `u128`: a number while it is a safe integer, and its limbs past that. */
 export type u128 = Num<"u128"> | U128Limbs;
+/** Rust's `i128`: a number while it is a safe integer, and its limbs past that. */
+export type i128 = Num<"i128"> | I128Limbs;
 /** An `f32` NaN other than `NaN`, which stands for Rust's `f32::NAN`: its bits, a uint32. */
 export type F32Nan = {
 	readonly bits: number;
@@ -77,11 +90,27 @@ export declare function Ok<T>(value: T): Result<T, never>;
 /** An `Err`. */
 export declare function Err<E>(error: E): Result<never, E>;
 /**
+* The error of a `Result` whose error is Rust's `()`, which holds nothing: a new one each
+* time, so tell one apart by `instanceof`.
+*/
+export declare class UnitError extends Error {
+	constructor();
+}
+/**
 * The `None` of an `Option` whose `Some` may be `undefined`, as `Option<()>`'s is. Registered,
 * so two copies of this package in one app, as npm's and JSR's are, agree on it.
 */
 export declare const None: unique symbol;
 export type None = typeof None;
+/**
+* Rust's `Option` inside another, `Option<Option<T>>`, whose outer `None` is `undefined`:
+* `{ value }` for a `Some`, and `None` for its own `None`.
+*/
+export type Option<T> = {
+	readonly value: T;
+} | None;
+/** A `Some` of an `Option` inside another. */
+export declare function Some<T>(value: T): Option<T>;
 /** A place a call writes back what Rust left a `&mut` value as, in `v`. */
 export type Place<T> = {
 	v: T;
@@ -163,7 +192,7 @@ export type Waker = {
 /** `v`, unless it is no integer from `min` through `max`, which throws naming `what`. */
 export declare function int(v: number, min: number, max: number, what: string): number;
 /** A `NonZero`'s integer, which throws if zero. */
-export declare function nonZero<T extends number | u64 | i64>(v: T): T;
+export declare function nonZero<T extends number | u64 | i64 | u128 | i128>(v: T): T;
 /** An `f32` as a number: a NaN of its own bits as `NaN`, which loses them. */
 export declare function f32Number(v: f32): number;
 /** An `f64` as a number: a NaN of its own bits as `NaN`, which loses them. */
@@ -192,12 +221,23 @@ export declare function u64ToBig(v: u64): bigint;
 export declare function i64ToBig(v: i64): bigint;
 /** A `u128` as a `bigint`. */
 export declare function u128ToBig(v: u128): bigint;
+/** An `i128` as a `bigint`. */
+export declare function i128ToBig(v: i128): bigint;
 /** The `u64` of a `bigint`, which throws outside its range. */
 export declare function u64FromBig(v: bigint): u64;
 /** The `i64` of a `bigint`, which throws outside its range. */
 export declare function i64FromBig(v: bigint): i64;
 /** The `u128` of a `bigint`, which throws outside its range. */
 export declare function u128FromBig(v: bigint): u128;
+/** The `i128` of a `bigint`, which throws outside its range. */
+export declare function i128FromBig(v: bigint): i128;
+/** The `i128` of its two's complement bits' 32-bit words, `hi` an int32 and the rest uint32s. */
+export declare function i128Of(hi: number, w2: number, w1: number, lo: number): i128;
+/**
+* An `i128`'s two's complement bits as 32-bit words, low first, each a uint32: one out of
+* range, or limbs of a safe integer, throws.
+*/
+export declare function i128Words(v: i128): [number, number, number, number];
 /**
 * The runtime of the library whose buffer a `Bytes` lends, which reads and frees it: each
 * binding's own, which keeps what it needs of the buffer as `lent`. A binding runtime's only.

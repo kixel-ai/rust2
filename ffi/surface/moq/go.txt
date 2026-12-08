@@ -9953,6 +9953,7 @@ VARIABLES
 var ErrBorrowed = errors.New("borrowed")
 var ErrClosed = errors.New("closed")
 var ErrInvalid = errors.New("invalid")
+var ErrUnit = errors.New("()")
 
 FUNCTIONS
 func BytesBuf_(b Bytes) (unsafe.Pointer, int, any)
@@ -9981,6 +9982,12 @@ func NewDuration(secs uint64, nanos uint32) (Duration, error)
 func (d Duration) Nanos() uint32
 func (d Duration) Secs() uint64
 func (d Duration) Std() (time.Duration, error)
+type I128 struct {
+	Hi int64
+	Lo uint64
+}
+func I128Of(v *big.Int) (I128, error)
+func (v I128) Big() *big.Int
 type Integer interface {
 	~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uint | ~int8 | ~int16 | ~int32 | ~int64 | ~int
 }
@@ -10005,6 +10012,29 @@ func NonZero_[T Integer](v T) NonZero[T]
 func (n NonZero[T]) Format(f fmt.State, verb rune)
 func (n NonZero[T]) Get() T
 func (n NonZero[T]) String() string
+type NonZeroI128 struct {
+}
+func NonZeroI128Of(v I128) (NonZeroI128, error)
+func NonZeroI128Unchecked_(v I128) NonZeroI128
+func (n NonZeroI128) Get() I128
+type NonZeroU128 struct {
+}
+func NonZeroU128Of(v U128) (NonZeroU128, error)
+func NonZeroU128Unchecked_(v U128) NonZeroU128
+func (n NonZeroU128) Get() U128
+type Option[T any] struct {
+}
+func None[T any]() Option[T]
+func Some[T any](v T) Option[T]
+func (o Option[T]) Get() (T, bool)
+func (o Option[T]) IsSome() bool
+type Result[T, E any] struct {
+}
+func Err[T, E any](e E) Result[T, E]
+func Ok[T, E any](v T) Result[T, E]
+func (r Result[T, E]) Err() (E, bool)
+func (r Result[T, E]) IsOk() bool
+func (r Result[T, E]) Value() (T, bool)
 type Scalar struct {
 }
 func ScalarOf(r rune) (Scalar, error)

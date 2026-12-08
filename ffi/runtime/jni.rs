@@ -414,6 +414,7 @@ macro_rules! prim {
 
 prim! {
 	i8: GetByteArrayRegion, NewByteArray, SetByteArrayRegion;
+	u8: GetByteArrayRegion, NewByteArray, SetByteArrayRegion;
 	u16: GetShortArrayRegion, NewShortArray, SetShortArrayRegion;
 	i16: GetShortArrayRegion, NewShortArray, SetShortArrayRegion;
 	u32: GetIntArrayRegion, NewIntArray, SetIntArrayRegion;

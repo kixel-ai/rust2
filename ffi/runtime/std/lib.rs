@@ -1372,6 +1372,10 @@ pub struct Object<T> {
 	/// Whether `loan` started out holding a borrow, so moving the value out fails but into a
 	/// call that ends the value with the borrow: never changes.
 	held: bool,
+	/// Whether the value is an `Arc`'s, which `loan` holds a count of and `lent` points into:
+	/// shared, as an `Arc` lends it, so borrowing it exclusively or moving it out fails, and
+	/// a close drops the count. Never changes.
+	arced: bool,
 }
 
 /// An exclusive borrow of another handle's value, which a value Rust returned borrowing it
@@ -1849,9 +1853,108 @@ impl<T> Object<T> {
 			value: UnsafeCell::new(MaybeUninit::new(value)),
 			lender: None,
 			held: loan.is_some(),
+			arced: false,
 			loan: UnsafeCell::new(loan),
 		}))
 		.cast()
+	}
+
+	/// A handle sharing the `Arc` a call returned: its value is borrowed shared, as an `Arc`
+	/// lends it, until the handle is closed or freed, which drops its count.
+	pub fn of_arc(value: Arc<T>) -> *const c_void
+	where
+		T: Send + Sync + 'static,
+	{
+		let lent = Arc::as_ptr(&value).cast_mut();
+		Arc::into_raw(Arc::new(Self {
+			node: Node::make(
+				0,
+				0,
+				Live {
+					owner: None,
+					lender: None,
+				},
+			),
+			lent,
+			value: UnsafeCell::new(MaybeUninit::uninit()),
+			lender: None,
+			loan: UnsafeCell::new(Some(Loan(value))),
+			held: false,
+			arced: true,
+		}))
+		.cast()
+	}
+
+	/// A count of the `Arc` an [`Self::of_arc`] handle holds.
+	///
+	/// # Safety
+	/// `self` is such a handle, its value not yet closed.
+	unsafe fn arc_count(&self) -> Arc<T> {
+		// SAFETY: `lent` is the pointer of the `Arc` its loan holds a count of, which keeps it.
+		unsafe {
+			Arc::increment_strong_count(self.lent);
+			Arc::from_raw(self.lent)
+		}
+	}
+
+	/// The `Arc` a call takes of a handle: a count of the one it shares, or a new one its
+	/// owned value moves into, as `Arc::new` takes it, leaving the handle to be freed.
+	///
+	/// # Safety
+	/// As [`Self::borrow`].
+	pub unsafe fn arc_of(handle: *const c_void, what: &str) -> Result<Arc<T>, Status>
+	where
+		T: Send + Sync + 'static,
+	{
+		// SAFETY: the caller's contract.
+		let object = unsafe { Self::get(handle, what) };
+		if !object.arced {
+			// SAFETY: as above.
+			return Ok(Arc::new(unsafe { Self::take(handle, what) }?));
+		}
+		// A shared borrow, which fails once the handle was closed.
+		let ticket = object.node.shared()?;
+		// SAFETY: the borrow keeps the count the loan holds.
+		let arc = unsafe { object.arc_count() };
+		object.node.unshared(ticket);
+		Ok(arc)
+	}
+
+	/// [`Self::reserve`] of the `Arc` [`Self::arc_of`] takes: an owned value is reserved to
+	/// move out, and a shared one borrowed until `takes` drops, so [`Self::taken_arc`] takes
+	/// its count once every check passed.
+	///
+	/// # Safety
+	/// As [`Self::reserve`].
+	pub unsafe fn reserve_arc<'a>(handle: *const c_void, takes: &mut Takes<'a>, what: &str) -> Result<(), Status>
+	where
+		T: Send + Sync + 'static,
+	{
+		// SAFETY: the caller's contract.
+		match unsafe { Self::get(handle, what) }.arced {
+			// SAFETY: as above.
+			true => unsafe { Self::hold(handle, takes, what) },
+			// SAFETY: as above.
+			false => unsafe { Self::reserve(handle, takes, what) },
+		}
+	}
+
+	/// The `Arc` [`Self::reserve_arc`] reserved, for a call whose `Takes` committed.
+	///
+	/// # Safety
+	/// It did so for `handle`, and no other read moves its value out.
+	pub unsafe fn taken_arc(handle: *const c_void) -> Arc<T>
+	where
+		T: Send + Sync + 'static,
+	{
+		// SAFETY: the caller's contract.
+		let object = unsafe { &*handle.cast::<Self>() };
+		match object.arced {
+			// SAFETY: the hold keeps the count the loan holds.
+			true => unsafe { object.arc_count() },
+			// SAFETY: the caller's contract.
+			false => Arc::new(unsafe { Self::taken(handle) }),
+		}
 	}
 
 	/// A handle to `value`, which a call returned lent from `lender`'s value: shared, as a
@@ -1877,6 +1980,7 @@ impl<T> Object<T> {
 			lender: Some(lender.keep),
 			loan: UnsafeCell::new(None),
 			held: false,
+			arced: false,
 		}))
 		.cast()
 	}
@@ -1952,7 +2056,7 @@ impl<T> Object<T> {
 	fn acquire_ending(&self, to: usize, ending: bool) -> Result<(), Status> {
 		self.node.own()?;
 		let moved = matches!(to, TAKEN | RESERVED);
-		if self.lender.is_some() || (moved && (!self.lent.is_null() || (self.held && !ending))) {
+		if self.lender.is_some() || self.arced || (moved && (!self.lent.is_null() || (self.held && !ending))) {
 			return Err(Status::Lent);
 		}
 		self.node
@@ -2093,6 +2197,7 @@ impl<T> Object<T> {
 			lender: None,
 			loan: UnsafeCell::new(None),
 			held: false,
+			arced: false,
 		});
 		// A second count, which a free by C would take, so the handle outlives it.
 		let spare = Arc::clone(&object);
@@ -2291,7 +2396,7 @@ impl<T> Object<T> {
 			}
 			Err(status)
 		};
-		if !object.lent.is_null() && object.lender.is_none() {
+		if !object.lent.is_null() && object.lender.is_none() && !object.arced {
 			return refused(Status::Lent);
 		}
 		match object.node.borrow.take(&TABLE, TAKEN) {
@@ -2325,6 +2430,9 @@ impl<T> Object<T> {
 					drop(loan);
 				}
 			}
+		} else if object.arced {
+			// SAFETY: TAKEN excludes every other access to the loan, the `Arc`'s count.
+			drop(unsafe { (*object.loan.get()).take() });
 		}
 		if after {
 			// The drops the check skipped, after the value's own, so none that unwinds skips

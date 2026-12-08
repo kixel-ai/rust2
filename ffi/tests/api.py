@@ -22,6 +22,7 @@ import struct
 import sys
 import sysconfig
 import threading
+import types
 import typing
 import weakref
 
@@ -1328,6 +1329,47 @@ def values():
 	raises(TypeError, lambda: api.title(1), "an int is no bool")
 	raises(OverflowError, lambda: api.scaled(2**128, 1), "an int past u128 raises")
 	raises(OverflowError, lambda: api.scaled(-1, 1), "a negative int for a u128 raises")
+	# An i128 is an int of its range, both ends exact.
+	check(api.negated_wide(-(2**127)) == -(2**127), "i128's min negates to itself")
+	check(api.negated_wide(2**64) == -(2**64) and api.negated_wide(-1) == 1, "an i128 crosses its halves")
+	raises(OverflowError, lambda: api.negated_wide(2**127), "an int past i128 raises")
+	raises(OverflowError, lambda: api.negated_wide(-(2**127) - 1), "an int below i128 raises")
+	# An array's length is checked once, where it converts, before Rust runs.
+	raises(ValueError, lambda: api.sum_three(array.array("H", [1, 2])), "two items are no [u16; 3]")
+	raises(ValueError, lambda: api.sum_three(array.array("H", [1, 2, 3, 4])), "four items are no [u16; 3]")
+	# A Result inside a value is rust2_std's Ok or Err, and a `()` error rust2_std's exception.
+	results = api.results(2)
+	check(results == [rust2_std.Ok(0), rust2_std.Err("odd 1")], "a Result inside a list is Ok or Err")
+	check(api.described([rust2_std.Err(api.Str("x")), rust2_std.Ok(5)]) == "[x] 5", "Ok and Err cross in")
+	raises(TypeError, lambda: api.described([5]), "an int is no Result")
+	# Their payloads are read-only, so one keeps its hash as a dict's key.
+	key = rust2_std.Ok(1)
+	raises(AttributeError, lambda: setattr(key, "value", 2), "an Ok's value is read-only")
+	raises(AttributeError, lambda: setattr(rust2_std.Err(1), "error", 2), "an Err's error is read-only")
+	raises(AttributeError, lambda: setattr(rust2_std.Option(1), "value", 2), "an Option's value is read-only")
+	check({key: 1}[rust2_std.Ok(1)] == 1 and copy.copy(key) == key, "an Ok hashes and copies by its value")
+	# A HashMap keyed by a str is a dict, compared by content whatever its order, and any
+	# mapping passed in.
+	counts = api.word_counts(api.Str("a b a c"))
+	check(type(counts) is dict and counts == {"c": 1, "b": 1, "a": 2}, "a HashMap<String, u32> is a dict")
+	check(api.count_of(types.MappingProxyType({api.Str("a"): 3}), api.Str("a")) == 3, "any mapping is a HashMap")
+	raises(TypeError, lambda: api.count_of([(api.Str("a"), 3)], api.Str("a")), "a list of pairs is no mapping")
+	try:
+		api.halve(7)
+		check(False, "an odd half raises")
+	except rust2_std.UnitException as e:
+		check(e.error is None and str(e) == "()", "a () error holds None")
+	# An Option inside another is rust2_std's, whose None stays apart from the outer one's.
+	check(api.given(rust2_std.Option(None)) == "null", "Some(None) crosses")
+	raises(TypeError, lambda: api.given(3), "an int is no Option inside an Option")
+	# An Arc is its object's handle: an owned one moves into a new Arc, so it is closed after,
+	# and one sharing an Arc stays open.
+	board = api.Pinboard.new()
+	check(not api.is_shared_pinboard(board, api.Str("x")), "an owned pinboard is no shared one")
+	raises(ValueError, lambda: board.posts(), "an owned pinboard moved into its Arc")
+	shared = api.shared_pinboard()
+	check(api.is_shared_pinboard(shared, api.Str("y")) and "y" in shared.posts().split(","), "a shared pinboard stays open")
+	raises(RuntimeError, lambda: shared.clear(), "an Arc lends its pinboard only shared")
 
 	# An object reclassed in Python is still what Rust made: its methods refuse it.
 	stamp = api.Stamp.from_millis(5)

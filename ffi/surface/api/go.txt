@@ -83,6 +83,7 @@ func Coordinates(point *Point) int32
 func Corner(unit bool) (p_rt.Tuple2[uint32, uint32], error)
 func CornerLater(ctx context.Context) (p_rt.Tuple2[uint32, uint32], error)
 func Count(range_ p_rt.BoundsU64) uint
+func CountOf(counts map[p_std.Str]uint32, word p_std.Str) uint32
 func Counted(ctx context.Context, n uint32, count func(uint32)) (uint32, error)
 func Crammed(a Moment, b Moment, n0 uint64, n1 uint64, n2 uint64, n3 uint64, n4 uint64, n5 uint64, n6 uint64, n7 uint64, n8 uint64, n9 uint64, n10 uint64, n11 uint64, n12 uint64, n13 uint64, n14 uint64, n15 uint64, n16 uint64, n17 uint64, n18 uint64, n19 uint64, n20 uint64, n21 uint64, n22 uint64, n23 uint64, n24 uint64, n25 uint64, n26 uint64, n27 uint64, n28 uint64, n29 uint64, n30 uint64, n31 uint64, n32 uint64, n33 uint64, n34 uint64, n35 uint64, n36 uint64, n37 uint64, n38 uint64, n39 uint64, n40 uint64, n41 uint64, n42 uint64, n43 uint64, n44 uint64, n45 uint64, n46 uint64, n47 uint64, n48 uint64, n49 uint64, n50 uint64, n51 uint64, n52 uint64, n53 uint64, n54 uint64, n55 uint64, n56 uint64, n57 uint64, n58 uint64, n59 uint64, n60 uint64, n61 uint64, n62 uint64, n63 uint64, n64 uint64, n65 uint64, n66 uint64, n67 uint64, n68 uint64, n69 uint64, n70 uint64, n71 uint64, n72 uint64, n73 uint64, n74 uint64, n75 uint64, n76 uint64, n77 uint64, n78 uint64, n79 uint64, n80 uint64, n81 uint64, n82 uint64, n83 uint64, n84 uint64, n85 uint64, n86 uint64, n87 uint64, n88 uint64, n89 uint64, n90 uint64, n91 uint64, n92 uint64, n93 uint64, n94 uint64, n95 uint64, n96 uint64, n97 uint64, n98 uint64, n99 uint64, n100 uint64, n101 uint64, n102 uint64, n103 uint64, n104 uint64, n105 uint64, n106 uint64, n107 uint64, n108 uint64, n109 uint64, n110 uint64, n111 uint64, n112 uint64, n113 uint64, n114 uint64, n115 uint64, n116 uint64, n117 uint64, n118 uint64, n119 uint64, n120 uint64, n121 uint64, n122 uint64, n123 uint64) uint64
 func Cross(left LeftRightU8, right RightLeftU8) uint8
@@ -91,10 +92,12 @@ func Deprecated_(note uint8) uint8
 func Deprecated__(note uint8) uint8
 func Describe(event Event) p_std.Str
 func DescribeNonZeros(nonZeros NonZeros) p_std.Str
+func Described(results []p_std.Result[uint32, p_std.Str]) p_std.Str
 func Digit(r *p_std.Bytes) (uint8, error)
 func Divide(a uint64, b uint64) (uint64, uint64, error)
 func Doubled(value **uint32) **uint32
 func DoubledI64(items []int64) []int64
+func DoubledResults(results []p_std.Result[uint32, p_std.Str]) []p_std.Result[uint32, p_std.Str]
 func DoubledTtl(ttl p_std.Duration) p_std.Duration
 func Drain2(batch *Batch2) (uint64, error)
 func Drain4(batch *Batch) (uint64, error)
@@ -131,8 +134,10 @@ func FoundLater(ctx context.Context, n uint32) (uint32, error)
 func Framed(ctx context.Context, future func(context.Context) p_std.Bytes) (p_std.Str, error)
 func GREETINGS() []p_std.Str
 func Gauged(ctx context.Context, future func(context.Context) NeedleF32) (p_std.Str, error)
+func Given(v *p_std.Option[uint32]) p_std.Str
 func Greet(name p_std.Str, shape Shape) p_std.Str
 func Grow(area *p_dep.Area, by uint32) (*p_dep.Area, error)
+func Halve(v uint32) (uint32, error)
 func Halved(ctx context.Context, n uint32) (*uint32, error)
 func Halves(span Span) (p_rt.Tuple2[uint32, uint32], p_rt.Tuple2[uint32, uint32])
 func HasInstant(at *p_std_.Instant) (bool, error)
@@ -145,6 +150,8 @@ func Host(url *p_url.Url) (*p_std.Str, error)
 func Indices(len_ uint) p_rt.RangeUsize
 func IsFamily(family Family) bool
 func IsKept(status Status) bool
+func IsSharedGauge(gauge *Gauge, level uint64) (bool, error)
+func IsSharedPinboard(pinboard *Pinboard, text p_std.Str) (bool, error)
 func Jam(n uint32) (uint32, error)
 func JniOne() uint32
 func JoinWords(words []p_std.Str) p_std.Str
@@ -159,6 +166,7 @@ func KeptPolarPoint(from PolarPoint) uint64
 func KeptSize(from p_dep.Size) uint64
 func KeptWrapU32(from WrapU32) uint64
 func Labeled_[T any](ctx context.Context, label p_std.Str, future func(context.Context) T) (T, error)
+func LampToggle(self *Lamp) bool
 func Lasting(draft *Draft) (bool, error)
 func Later(at *p_std_.Instant, by p_std.Duration) (*p_std_.Instant, error)
 func LayerName(layer Label) p_std.Str
@@ -187,6 +195,7 @@ func MarkerY() int32
 func Measured(f func() uint) uint
 func Named(name p_std.Str) *p_std.Str
 func Negated(f func() int) int
+func NegatedWide(v p_std.I128) p_std.I128
 func NextChar(c p_std.Scalar) *p_std.Scalar
 func NextHop(hop *p_std.NonZero[uint64]) *p_std.NonZero[uint64]
 func NextIps(v4 p_std.Ipv4Addr, v6 p_std.Ipv6Addr) (p_std.Ipv4Addr, p_std.Ipv6Addr)
@@ -230,6 +239,7 @@ func ReportU32(pair PairU32, log Log) uint32
 func Resolve(base *p_url.Url, path p_std.Str) (*p_url.Url, error)
 func Resolved(resolver *p_tls.Resolver) (p_std.Str, error)
 func Resolver(name p_std.Str) *p_tls.Resolver
+func Results(n uint32) []p_std.Result[uint32, p_std.Str]
 func Resume(alpn p_std.Str, seconds uint32) (*p_tls.Session, error)
 func ReturnValues(point *Point, fail bool) (p_std.Str, *p_rt.Tuple4[uint8, int16, uint32, uint64], []p_std.Bytes, error)
 func RootedName(rooted Label) p_std.Str
@@ -273,6 +283,7 @@ func Since(later *p_std_.Instant, earlier *p_std_.Instant) (p_std.Duration, erro
 func Span_(start uint32, end uint32) uint32
 func Spanned(ctx context.Context, future func(context.Context) p_rt.RangeU32) (p_std.Str, error)
 func Spell(filter *p_tracingcore.Level) p_std.Str
+func Spelled(n uint32) *p_std.Option[p_std.Str]
 func Spend(e *Counter, it *Counter) (uint64, error)
 func SplitLast(items []int32) ([]int32, uint32)
 func Spread(n uint64) *p_rt.Tuple4[uint8, int16, uint32, uint64]
@@ -285,6 +296,9 @@ func StretchVtable_() unsafe.Pointer
 func Stretched(stretch Stretch) uint
 func SumAll(items []uint32) uint32
 func SumLists(a []int32, b *[]int32, c *[]int32) int32
+func SumPairs(v [][]uint32) (uint64, error)
+func SumThree(v []uint16) (uint32, error)
+func SumTriples(v [][]uint32) (uint64, error)
 func SumU32(items []uint32) uint64
 func SummedUpReceipt(totaled *Receipt) (uint32, error)
 func Sums(rows [][]uint32) []uint32
@@ -319,7 +333,7 @@ func Verify(cert *p_tls.Cert) (uint32, error)
 func VisitChunks(payload p_std.Bytes, size uint, visit func(*[]byte) uint64) []uint64
 func VisitStray(visit func(string))
 func WaiterPollFuture(ctx context.Context, future func(context.Context)) error
-func Walk(steps uint64, visit func(*Cursor) uint64) uint64
+func Walk_(steps uint64, visit func(*Cursor) uint64) uint64
 func WasmLog(log Log) error
 func WasmOnly() (uint32, error)
 func WasmTake(counter *Counter) (uint64, error)
@@ -336,6 +350,7 @@ func WithLocalLater(ctx context.Context, f func(*Local) uint32) (uint32, error)
 func WithMark(mark uint32, f func() uint32) uint32
 func Within[T any](ctx context.Context, polls uint32, future func(context.Context) T) (T, error)
 func WithinAt[T any](ctx context.Context, now Stamp, deadline Stamp, future func(context.Context) T) (T, error)
+func WordCounts(text p_std.Str) map[p_std.Str]uint32
 func Words(text p_std.Str) []p_std.Str
 func Worth(some *[]*Counter, boxed []*Counter) (uint64, error)
 func Yielded(ctx context.Context, value uint32) (uint32, error)
@@ -1030,6 +1045,7 @@ func (self *Counter) Close() error
 func (self *Counter) Edited() (bool, error)
 func (self *Counter) Get() (uint64, error)
 func (self *Counter) GoString() string
+func (self *Counter) Halves() (*Counter, []uint32, error)
 func (self *Counter) IntoLabel(at *Point) (Label, error)
 func (self *Counter) IntoSum(close_ uint64) (uint64, error)
 func (self *Counter) Is(name p_std.Str) (bool, error)
@@ -1218,6 +1234,7 @@ type Gauge struct {
 	Handle_ *p_rt.Handle_
 }
 func NewGauge(level uint64) *Gauge
+func SharedGauge() *Gauge
 func (self *Gauge) Clone() (*Gauge, error)
 func (self *Gauge) Close() error
 func (self *Gauge) IntoLevel() (uint64, error)
@@ -1349,6 +1366,19 @@ type LabelledTagged struct {
 }
 func (self LabelledTagged) Equal(other Labelled) bool
 func (self LabelledTagged) GoString() string
+type Lamp interface {
+	GoString() string
+	Equal(other Lamp) bool
+}
+type LampOff struct {
+}
+func (self LampOff) Equal(other Lamp) bool
+func (self LampOff) GoString() string
+type LampOn struct {
+	Level uint8
+}
+func (self LampOn) Equal(other Lamp) bool
+func (self LampOn) GoString() string
 type Latch struct {
 	Handle_ *p_rt.Handle_
 }
@@ -1726,6 +1756,18 @@ func (self Peer) Aliases() []p_std.Str
 func (self Peer) Equal(other Peer) bool
 func (self Peer) GoString() string
 func (self Peer) Next(name p_std.Str) Peer
+type Pinboard struct {
+	Handle_ *p_rt.Handle_
+}
+func NewPinboard() *Pinboard
+func PinboardDefault() *Pinboard
+func SharedPinboard() *Pinboard
+func (self *Pinboard) Clear() error
+func (self *Pinboard) Close() error
+func (self *Pinboard) GoString() string
+func (self *Pinboard) Post(text p_std.Str) error
+func (self *Pinboard) Posts() (p_std.Str, error)
+func (self *Pinboard) TakePosts() (p_std.Str, error)
 type Pinned struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2221,6 +2263,14 @@ func NewWaiter(waker func()) *Waiter
 func (self *Waiter) Close() error
 func (self *Waiter) Context() (func(), error)
 func (self *Waiter) Waker() (func(), error)
+type Walk struct {
+	Taken uint32
+	Last  p_std.Str
+}
+func WalkDefault() Walk
+func (self Walk) Equal(other Walk) bool
+func (self Walk) GoString() string
+func (self *Walk) Step(n uint32, last p_std.Str) uint32
 type Weighted struct {
 	Score  Score
 	Weight uint32
@@ -2505,6 +2555,7 @@ VARIABLES
 var ErrBorrowed = errors.New("borrowed")
 var ErrClosed = errors.New("closed")
 var ErrInvalid = errors.New("invalid")
+var ErrUnit = errors.New("()")
 
 FUNCTIONS
 func BytesBuf_(b Bytes) (unsafe.Pointer, int, any)
@@ -2533,6 +2584,12 @@ func NewDuration(secs uint64, nanos uint32) (Duration, error)
 func (d Duration) Nanos() uint32
 func (d Duration) Secs() uint64
 func (d Duration) Std() (time.Duration, error)
+type I128 struct {
+	Hi int64
+	Lo uint64
+}
+func I128Of(v *big.Int) (I128, error)
+func (v I128) Big() *big.Int
 type Integer interface {
 	~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uint | ~int8 | ~int16 | ~int32 | ~int64 | ~int
 }
@@ -2557,6 +2614,29 @@ func NonZero_[T Integer](v T) NonZero[T]
 func (n NonZero[T]) Format(f fmt.State, verb rune)
 func (n NonZero[T]) Get() T
 func (n NonZero[T]) String() string
+type NonZeroI128 struct {
+}
+func NonZeroI128Of(v I128) (NonZeroI128, error)
+func NonZeroI128Unchecked_(v I128) NonZeroI128
+func (n NonZeroI128) Get() I128
+type NonZeroU128 struct {
+}
+func NonZeroU128Of(v U128) (NonZeroU128, error)
+func NonZeroU128Unchecked_(v U128) NonZeroU128
+func (n NonZeroU128) Get() U128
+type Option[T any] struct {
+}
+func None[T any]() Option[T]
+func Some[T any](v T) Option[T]
+func (o Option[T]) Get() (T, bool)
+func (o Option[T]) IsSome() bool
+type Result[T, E any] struct {
+}
+func Err[T, E any](e E) Result[T, E]
+func Ok[T, E any](v T) Result[T, E]
+func (r Result[T, E]) Err() (E, bool)
+func (r Result[T, E]) IsOk() bool
+func (r Result[T, E]) Value() (T, bool)
 type Scalar struct {
 }
 func ScalarOf(r rune) (Scalar, error)

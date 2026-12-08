@@ -109,6 +109,166 @@ func (v U128) Big() *big.Int {
 	return new(big.Int).SetBytes(b[:])
 }
 
+// I128 is Rust's i128: the high and the low 64 bits of its two's complement.
+type I128 struct {
+	Hi int64
+	Lo uint64
+}
+
+// i128Least_ is -2^127, Rust's i128::MIN.
+var i128Least_ = new(big.Int).Neg(new(big.Int).Lsh(big.NewInt(1), 127))
+
+// I128Of is v as an I128, failing outside -2^127 through 2^127 - 1.
+func I128Of(v *big.Int) (I128, error) {
+	// Bounded by comparison, since BitLen and FillBytes read only the magnitude.
+	if v.Cmp(i128Least_) < 0 || v.Sign() >= 0 && v.BitLen() > 127 {
+		return I128{}, Invalid_("an int outside Rust's i128")
+	}
+	bits := v
+	if v.Sign() < 0 {
+		// Its two's complement, 2^128 + v, of 128 bits for any v in range.
+		bits = new(big.Int).Add(new(big.Int).Lsh(big.NewInt(1), 128), v)
+	}
+	var b [16]byte
+	bits.FillBytes(b[:])
+	return I128{Hi: int64(binary.BigEndian.Uint64(b[:8])), Lo: binary.BigEndian.Uint64(b[8:])}, nil
+}
+
+// Big is v as a big.Int.
+func (v I128) Big() *big.Int {
+	n := U128{Hi: uint64(v.Hi), Lo: v.Lo}.Big()
+	if v.Hi < 0 {
+		n.Sub(n, new(big.Int).Lsh(big.NewInt(1), 128))
+	}
+	return n
+}
+
+// NonZeroU128 is Rust's NonZero<u128>: a U128 that is never zero, which NonZeroU128Of
+// checks. Its zero value is one, and == compares two.
+type NonZeroU128 struct {
+	// One less than the value, so the zero value is one.
+	less U128
+}
+
+// NonZeroU128Of is v as a NonZeroU128, failing for zero.
+func NonZeroU128Of(v U128) (NonZeroU128, error) {
+	if v == (U128{}) {
+		return NonZeroU128{}, Invalid_("a NonZero is zero")
+	}
+	return NonZeroU128Unchecked_(v), nil
+}
+
+// NonZeroU128Unchecked_ is v, which Rust made, so it is not zero. For the generated
+// packages.
+func NonZeroU128Unchecked_(v U128) NonZeroU128 {
+	if v.Lo == 0 {
+		v.Hi--
+	}
+	v.Lo--
+	return NonZeroU128{v}
+}
+
+// Get is n's value.
+func (n NonZeroU128) Get() U128 {
+	v := n.less
+	v.Lo++
+	if v.Lo == 0 {
+		v.Hi++
+	}
+	return v
+}
+
+// NonZeroI128 is Rust's NonZero<i128>: an I128 that is never zero, which NonZeroI128Of
+// checks. Its zero value is one, and == compares two.
+type NonZeroI128 struct {
+	// One less than the value, wrapping, so the zero value is one.
+	less U128
+}
+
+// NonZeroI128Of is v as a NonZeroI128, failing for zero.
+func NonZeroI128Of(v I128) (NonZeroI128, error) {
+	if v == (I128{}) {
+		return NonZeroI128{}, Invalid_("a NonZero is zero")
+	}
+	return NonZeroI128Unchecked_(v), nil
+}
+
+// NonZeroI128Unchecked_ is v, which Rust made, so it is not zero. For the generated
+// packages.
+func NonZeroI128Unchecked_(v I128) NonZeroI128 {
+	return NonZeroI128{NonZeroU128Unchecked_(U128{Hi: uint64(v.Hi), Lo: v.Lo}).less}
+}
+
+// Get is n's value.
+func (n NonZeroI128) Get() I128 {
+	v := NonZeroU128{n.less}.Get()
+	return I128{Hi: int64(v.Hi), Lo: v.Lo}
+}
+
+// Option is Rust's Option<T> where Go's *T cannot stand in alone: inside another
+// Option, as Option<Option<T>> is a *Option[T]. Its zero value is None.
+type Option[T any] struct {
+	value T
+	some  bool
+}
+
+// Some is an Option holding v.
+func Some[T any](v T) Option[T] {
+	return Option[T]{value: v, some: true}
+}
+
+// None is an Option holding nothing.
+func None[T any]() Option[T] {
+	return Option[T]{}
+}
+
+// Get is o's value, and whether it holds one.
+func (o Option[T]) Get() (T, bool) {
+	return o.value, o.some
+}
+
+// IsSome is whether o holds a value.
+func (o Option[T]) IsSome() bool {
+	return o.some
+}
+
+// Result is Rust's Result<T, E> inside another value, which a call's own Result returns as
+// an error instead; a () is a struct{}. Its zero value is an error of E's zero value.
+type Result[T, E any] struct {
+	value T
+	err   E
+	ok    bool
+}
+
+// Ok is a Result holding the value v.
+func Ok[T, E any](v T) Result[T, E] {
+	return Result[T, E]{value: v, ok: true}
+}
+
+// Err is a Result holding the error e.
+func Err[T, E any](e E) Result[T, E] {
+	return Result[T, E]{err: e}
+}
+
+// Value is r's value, and whether it holds one rather than an error.
+func (r Result[T, E]) Value() (T, bool) {
+	return r.value, r.ok
+}
+
+// Err is r's error, and whether it holds one rather than a value.
+func (r Result[T, E]) Err() (E, bool) {
+	return r.err, !r.ok
+}
+
+// IsOk is whether r holds a value rather than an error.
+func (r Result[T, E]) IsOk() bool {
+	return r.ok
+}
+
+// ErrUnit is the error a call returns once Rust returned the error (), which holds nothing
+// more: Result<T, ()>'s.
+var ErrUnit = errors.New("()")
+
 // Str is Rust's text: a string that is UTF-8, which only StrOf makes of a Go string, so a
 // call taking one checks nothing. The zero Str is empty, == compares two, and their bytes
 // order them as Rust's does.

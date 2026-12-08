@@ -914,6 +914,19 @@ namespace Api {
 		public static Knob Default();
 		public ulong Doubled();
 	}
+	public unsafe partial struct Walk : IEquatable<Walk> {
+		public uint Taken;
+		public Str Last;
+		public Walk(uint taken, Str last);
+		public bool Equals(Walk other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(Walk a, Walk b);
+		public static bool operator !=(Walk a, Walk b);
+		public string Debug();
+		public static Walk Default();
+		public uint Step(uint n, Str last);
+	}
 	public unsafe partial struct PolarPoint : IEquatable<PolarPoint> {
 		public byte Turns;
 		public uint Distance;
@@ -1379,6 +1392,21 @@ namespace Api {
 		public static int Cmp(this Tier self, Tier other);
 		public static string Debug(this Tier self);
 	}
+	public abstract unsafe partial class Lamp : IEquatable<Lamp> {
+		public sealed class Off : Lamp {
+		}
+		public sealed class On : Lamp {
+			public byte Level;
+			public On(byte level);
+		}
+		public bool Equals(Lamp? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(Lamp? a, Lamp? b);
+		public static bool operator !=(Lamp? a, Lamp? b);
+		public string Debug();
+		public static bool Toggle(ref Lamp self);
+	}
 	public abstract unsafe partial class ClashCandidate : IEquatable<ClashCandidate> {
 		public sealed class None : ClashCandidate {
 		}
@@ -1736,6 +1764,7 @@ namespace Api {
 		public Label IntoLabel(Point? at);
 		public void Rename(Str name);
 		public (Counter, Counter) Split(ulong at);
+		public (Counter, uint[]) Halves();
 		public bool Is(Str name);
 		public static Counter SeededPoint(Str name, Point from);
 		public static Counter SeededCounter(Str name, Counter from);
@@ -2028,6 +2057,15 @@ namespace Api {
 		public string Debug();
 		public static Key New(Str name);
 		public ulong HashOf();
+	}
+	public sealed unsafe partial class Pinboard : RustObject {
+		public string Debug();
+		public static Pinboard Default();
+		public static Pinboard New();
+		public void Post(Str text);
+		public Str Posts();
+		public Str TakePosts();
+		public void Clear();
 	}
 	public sealed unsafe partial class ClashSeed : RustObject {
 		public static ClashSeed Default();
@@ -2595,6 +2633,22 @@ namespace Api {
 		public static Scalar Lettered(Func<Scalar> f);
 		public static Scalar Bumped(ref uint n, Func<Scalar> f);
 		public static nuint Stretched(Stretch stretch);
+		public static uint Halve(uint v);
+		public static Pinboard SharedPinboard();
+		public static bool IsSharedPinboard(Pinboard pinboard, Str text);
+		public static Gauge SharedGauge();
+		public static bool IsSharedGauge(Gauge gauge, ulong level);
+		public static Result<uint, Str>[] DoubledResults(Result<uint, Str>[] results);
+		public static Result<uint, Str>[] Results(uint n);
+		public static Str Described(Result<uint, Str>[] results);
+		public static Str Given(Option<uint>? v);
+		public static Option<Str>? Spelled(uint n);
+		public static uint SumThree(ReadOnlySpan<ushort> v);
+		public static ulong SumPairs(uint[][] v);
+		public static ulong SumTriples(uint[][] v);
+		public static I128 NegatedWide(I128 v);
+		public static Dictionary<Str, uint> WordCounts(Str text);
+		public static uint CountOf(Dictionary<Str, uint> counts, Str word);
 		public static ulong Crowded(Reading reading, Stamp a, Stamp b, ulong n0, ulong n1, ulong n2, ulong n3, ulong n4, ulong n5, ulong n6, ulong n7, ulong n8, ulong n9, ulong n10, ulong n11, ulong n12, ulong n13, ulong n14, ulong n15, ulong n16, ulong n17, ulong n18, ulong n19, ulong n20, ulong n21, ulong n22, ulong n23, ulong n24, ulong n25, ulong n26, ulong n27, ulong n28, ulong n29, ulong n30, ulong n31, ulong n32, ulong n33, ulong n34, ulong n35, ulong n36, ulong n37, ulong n38, ulong n39, ulong n40, ulong n41, ulong n42, ulong n43, ulong n44, ulong n45, ulong n46, ulong n47, ulong n48, ulong n49, ulong n50, ulong n51, ulong n52, ulong n53, ulong n54, ulong n55, ulong n56, ulong n57, ulong n58, ulong n59, ulong n60, ulong n61, ulong n62, ulong n63, ulong n64, ulong n65, ulong n66, ulong n67, ulong n68, ulong n69, ulong n70, ulong n71, ulong n72, ulong n73, ulong n74, ulong n75, ulong n76, ulong n77, ulong n78, ulong n79, ulong n80, ulong n81, ulong n82, ulong n83, ulong n84, ulong n85, ulong n86, ulong n87, ulong n88, ulong n89, ulong n90, ulong n91, ulong n92, ulong n93, ulong n94, ulong n95, ulong n96, ulong n97, ulong n98, ulong n99, ulong n100, ulong n101, ulong n102, ulong n103, ulong n104, ulong n105, ulong n106, ulong n107, ulong n108, ulong n109, ulong n110, ulong n111, ulong n112, ulong n113, ulong n114, ulong n115, ulong n116, ulong n117, ulong n118);
 		public static ulong Crammed(Moment a, Moment b, ulong n0, ulong n1, ulong n2, ulong n3, ulong n4, ulong n5, ulong n6, ulong n7, ulong n8, ulong n9, ulong n10, ulong n11, ulong n12, ulong n13, ulong n14, ulong n15, ulong n16, ulong n17, ulong n18, ulong n19, ulong n20, ulong n21, ulong n22, ulong n23, ulong n24, ulong n25, ulong n26, ulong n27, ulong n28, ulong n29, ulong n30, ulong n31, ulong n32, ulong n33, ulong n34, ulong n35, ulong n36, ulong n37, ulong n38, ulong n39, ulong n40, ulong n41, ulong n42, ulong n43, ulong n44, ulong n45, ulong n46, ulong n47, ulong n48, ulong n49, ulong n50, ulong n51, ulong n52, ulong n53, ulong n54, ulong n55, ulong n56, ulong n57, ulong n58, ulong n59, ulong n60, ulong n61, ulong n62, ulong n63, ulong n64, ulong n65, ulong n66, ulong n67, ulong n68, ulong n69, ulong n70, ulong n71, ulong n72, ulong n73, ulong n74, ulong n75, ulong n76, ulong n77, ulong n78, ulong n79, ulong n80, ulong n81, ulong n82, ulong n83, ulong n84, ulong n85, ulong n86, ulong n87, ulong n88, ulong n89, ulong n90, ulong n91, ulong n92, ulong n93, ulong n94, ulong n95, ulong n96, ulong n97, ulong n98, ulong n99, ulong n100, ulong n101, ulong n102, ulong n103, ulong n104, ulong n105, ulong n106, ulong n107, ulong n108, ulong n109, ulong n110, ulong n111, ulong n112, ulong n113, ulong n114, ulong n115, ulong n116, ulong n117, ulong n118, ulong n119, ulong n120, ulong n121, ulong n122, ulong n123);
 		public static uint JniOne();
@@ -2740,6 +2794,9 @@ namespace Rust2.Std {
 		public static Buf Message(string text);
 		public static CU128 U128(U128 v);
 		public static U128 U128(CU128 c);
+		public static CU128 I128(I128 v);
+		public static I128 I128(CU128 c);
+		public static T[] Sized<T>(T[] items, int n);
 		public static CDuration Duration(Duration d);
 		public static Duration Duration(CDuration c);
 		public static CIpv4Addr Addr(Ipv4Addr a);
@@ -2872,6 +2929,52 @@ namespace Rust2.Std {
 		public static bool operator ==(U128 a, U128 b);
 		public static bool operator !=(U128 a, U128 b);
 	}
+	public readonly struct I128 : IEquatable<I128>, IComparable<I128> {
+		public long High { get; }
+		public ulong Low { get; }
+		public I128(long high, ulong low);
+		public static implicit operator I128(long v);
+		public System.Numerics.BigInteger ToBigInteger();
+		public static I128 From(System.Numerics.BigInteger v);
+		#if NET
+		public static implicit operator Int128(I128 v);
+		public static implicit operator I128(Int128 v);
+		#endif
+		public override string ToString();
+		public bool Equals(I128 other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public int CompareTo(I128 other);
+		public static bool operator ==(I128 a, I128 b);
+		public static bool operator !=(I128 a, I128 b);
+	}
+	public readonly struct Option<T> : IEquatable<Option<T>> {
+		public bool IsSome { get; }
+		public bool IsNone { get; }
+		public static Option<T> Some(T value);
+		public static Option<T> None { get; }
+		public T Value { get; }
+		public override string ToString();
+		public bool Equals(Option<T> other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(Option<T> a, Option<T> b);
+		public static bool operator !=(Option<T> a, Option<T> b);
+	}
+	public readonly struct Result<T, E> : IEquatable<Result<T, E>> {
+		public static Result<T, E> Ok(T value);
+		public static Result<T, E> Err(E error);
+		public bool IsOk { get; }
+		public bool IsErr { get; }
+		public T Value { get; }
+		public E Error { get; }
+		public override string ToString();
+		public bool Equals(Result<T, E> other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(Result<T, E> a, Result<T, E> b);
+		public static bool operator !=(Result<T, E> a, Result<T, E> b);
+	}
 	public readonly struct Duration : IEquatable<Duration>, IComparable<Duration> {
 		public ulong Secs { get; }
 		public uint Nanos { get; }
@@ -2961,6 +3064,9 @@ namespace Rust2.Std {
 	}
 	public abstract class RustException : Exception {
 		protected RustException(string message);
+	}
+	public sealed class UnitException : RustException {
+		public UnitException();
 	}
 	public interface ISeekableReader {
 		int Read(Span<byte> buffer);

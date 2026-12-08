@@ -859,6 +859,77 @@ pub fn u128_out(value: rt::U128) -> R<Obj> {
 	}
 }
 
+/// An `i128`'s two's complement bits, from any `int` or object with `__index__` in its range.
+pub fn i128_in(obj: *mut PyObject) -> R<rt::U128> {
+	// SAFETY: the thread is attached, and `obj` is live.
+	unsafe {
+		let index = Obj::new(PyNumber_Index(obj))?;
+		let shift = uint_out(64)?;
+		// `>>` floors, so an `i128`'s high half is an `i64`, its sign included.
+		let high = Obj::new(PyNumber_Rshift(index.ptr(), shift.ptr()))?;
+		let mut over = 0;
+		let hi = PyLong_AsLongLongAndOverflow(high.ptr(), &mut over);
+		if over != 0 {
+			return overflow("int out of range for Rust's i128");
+		}
+		if hi == -1 && !PyErr_Occurred().is_null() {
+			return Err(Raised);
+		}
+		// The low 64 bits of its two's complement, which a negative int has too.
+		let lo = PyLong_AsUnsignedLongLongMask(index.ptr());
+		if lo == u64::MAX && !PyErr_Occurred().is_null() {
+			return Err(Raised);
+		}
+		Ok(rt::U128 { lo, hi: hi as u64 })
+	}
+}
+
+/// An `i128` of the two's complement bits `value`.
+pub fn i128_out(value: rt::U128) -> R<Obj> {
+	match value.hi as i64 {
+		0 => uint_out(value.lo),
+		-1 if (value.lo as i64) < 0 => int_out(value.lo as i64),
+		hi => {
+			// SAFETY: the thread is attached, and each operand is live; `|` of a negative
+			// int takes its two's complement, so the low bits are `lo`'s.
+			unsafe {
+				let high = Obj::new(PyNumber_Lshift(int_out(hi)?.ptr(), uint_out(64)?.ptr()))?;
+				Obj::new(PyNumber_Or(high.ptr(), uint_out(value.lo)?.ptr()))
+			}
+		}
+	}
+}
+
+/// A wide `NonZero`'s bits, which `bits` reads of `obj`, raising `TypeError` unless it is the
+/// runtime's `NonZero` and `ValueError` if they are zero.
+pub fn nonzero_wide(obj: *mut PyObject, bits: fn(*mut PyObject) -> R<rt::U128>) -> R<rt::U128> {
+	if !is(obj, T_NONZERO) {
+		return expected(obj, T_NONZERO);
+	}
+	let bits = bits(obj)?;
+	match bits.lo == 0 && bits.hi == 0 {
+		true => value_error("a NonZero is zero"),
+		false => Ok(bits),
+	}
+}
+
+/// A `[T; n]`'s items, which `list` read, raising `ValueError` unless there are `n`.
+pub fn sized<T>(list: R<rt::List<T>>, n: usize) -> R<rt::List<T>> {
+	let list = list?;
+	match list.len == n {
+		true => Ok(list),
+		false => value_error(&format!("expected an array of {n} items, got {}", list.len)),
+	}
+}
+
+/// `()`, which only `None` is.
+pub fn unit_in(obj: *mut PyObject) -> R<()> {
+	match is_none(obj) {
+		true => Ok(()),
+		false => expected_named(obj, "None"),
+	}
+}
+
 pub fn float_in(obj: *mut PyObject) -> R<f64> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	let value = unsafe { PyFloat_AsDouble(obj) };
@@ -1126,7 +1197,7 @@ macro_rules! number {
 }
 
 number!(
-	u16 => c"H" Unsigned, u32 => c"I" Unsigned, u64 => c"Q" Unsigned,
+	u8 => c"B" Unsigned, u16 => c"H" Unsigned, u32 => c"I" Unsigned, u64 => c"Q" Unsigned,
 	i8 => c"b" Signed, i16 => c"h" Signed, i32 => c"i" Signed, i64 => c"q" Signed,
 	f32 => c"f" Float, f64 => c"d" Float
 );
@@ -1788,6 +1859,47 @@ pub fn list_out<T: Copy + 'static>(list: rt::List<T>, mut each: impl FnMut(T) ->
 			false => out,
 		}
 	}
+}
+
+/// The `(key, value)` pairs of any mapping, each read by `each` as a tuple of two, held for
+/// the call: a native `HashMap`, whose keys the mapping holds apart as Rust's `Eq` does.
+pub fn map_in<T: Copy + 'static>(
+	obj: *mut PyObject,
+	s: &mut Scope,
+	each: impl FnMut(*mut PyObject, &mut Scope) -> R<T>,
+) -> R<rt::List<T>> {
+	// SAFETY: the thread is attached, and `obj` is live.
+	unsafe {
+		// A list of pairs has no `items`, which `PyMapping_Items` would raise as an
+		// `AttributeError`, no `TypeError`.
+		if PyDict_Check(obj) == 0 && PyObject_HasAttrString(obj, c"items".as_ptr()) == 0 {
+			return expected_named(obj, "a mapping");
+		}
+		let items = s.keep(Obj::new(PyMapping_Items(obj))?);
+		list_in(items, s, each)
+	}
+}
+
+/// A `dict` of the pairs of an array Rust returned, each made a tuple of two by `each`, as
+/// `list_out` makes them.
+pub fn dict_out<T: Copy + 'static>(list: rt::List<T>, each: impl FnMut(T) -> R<Obj>) -> R<Obj> {
+	let pairs = list_out(list, each)?;
+	// SAFETY: the thread is attached, and `pairs` a list of tuples of two.
+	unsafe {
+		let dict = Obj::new(PyDict_New())?;
+		match PyDict_MergeFromSeq2(dict.ptr(), pairs.ptr(), 1) {
+			0 => Ok(dict),
+			_ => Err(Raised),
+		}
+	}
+}
+
+/// A `set` of the items of an array Rust returned, each made by `each`, as `list_out` makes
+/// them.
+pub fn set_out<T: Copy + 'static>(list: rt::List<T>, each: impl FnMut(T) -> R<Obj>) -> R<Obj> {
+	let items = list_out(list, each)?;
+	// SAFETY: the thread is attached, and `items` a list.
+	unsafe { Obj::new(PySet_New(items.ptr())) }
 }
 
 /// An instance of the class registered at `index` with `fields` set, each made before

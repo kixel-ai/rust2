@@ -340,6 +340,11 @@ fun checks() {
 	for (v in listOf(two.pow(128), java.math.BigInteger.ONE.negate())) {
 		check(runCatching { U128(v) }.exceptionOrNull() is InvalidValueException, "$v is no u128")
 	}
+	for (v in listOf(two.pow(127), two.pow(127).negate() - java.math.BigInteger.ONE)) {
+		check(runCatching { I128(v) }.exceptionOrNull() is InvalidValueException, "$v is no i128")
+	}
+	check(runCatching { NonZeroU128(U128.MIN) }.exceptionOrNull() is InvalidValueException && runCatching { NonZeroI128(I128(0L)) }.exceptionOrNull() is InvalidValueException, "zero is no wide NonZero")
+	check(I128.MIN.value == two.pow(127).negate() && I128.MAX.value == two.pow(127) - java.math.BigInteger.ONE, "an i128's bounds are Rust's")
 	check(U128.MAX.value == two.pow(128) - java.math.BigInteger.ONE && USize.MAX.value == usizeMax(), "the wrappers' bounds are Rust's on this target")
 	check(ISize.MIN.value == isizeRange().first && ISize.MAX.value == isizeRange().last, "an isize's bounds are the target's")
 	check(runCatching { ArrayU8x4(ByteArray(3)) }.exceptionOrNull() is IllegalArgumentException, "3 bytes are no [u8; 4]")
@@ -461,6 +466,20 @@ fun checks() {
 	for (counter in counters) {
 		check(runCatching { counter.get() }.exceptionOrNull() is IllegalStateException, "a counter moved in is closed")
 	}
+	// An `Arc` parameter lends its handle: an owned one's value moves into a new `Arc`, which
+	// spends it, and one sharing an `Arc` refuses `&mut self`.
+	val own = Pinboard.new()
+	check(!isSharedPinboard(own, Str("d")), "an owned pinboard moves into an Arc of its own")
+	check(runCatching { own.posts() }.exceptionOrNull() is IllegalStateException, "a pinboard moved into an Arc is spent")
+	sharedPinboard().use { shared ->
+		check(runCatching { shared.clear() }.exceptionOrNull() is IllegalStateException, "a shared pinboard refuses &mut self")
+	}
+	// An array of another length fails where it converts, before the call.
+	check(runCatching { sumThree(ushortArrayOf(1.toUShort(), 2.toUShort())) }.exceptionOrNull() is InvalidValueException, "an array's length is checked")
+	check(negatedWide(I128.MIN) == I128.MIN && negatedWide(I128(-1L)) == I128(1L), "an i128 crosses its halves")
+	// A `HashMap` of `String` keys is Kotlin's own `Map`, equal whatever order its entries came in.
+	check(wordCounts(Str("b a b")) == linkedMapOf(Str("a") to 1u, Str("b") to 2u), "a HashMap is a Map")
+	check(countOf(linkedMapOf(Str("b") to 2u, Str("a") to 1u), Str("b")) == 2u, "a Map passes as a HashMap")
 	// A kept closure, called on another thread after the call that took it returned.
 	check(Spawned.new { 7u }.join() == 7u, "a kept closure runs on another thread")
 
@@ -624,9 +643,9 @@ fun futures() {
 	// poll wrote, whose kind reads where it was caught and which Rust then takes back by
 	// value, closing it.
 	run {
-		var found: Result<UInt>? = null
+		var found: kotlin.Result<UInt>? = null
 		scope.launch { found = runCatching { foundLater(4u) } }
-		var failed: Result<UInt>? = null
+		var failed: kotlin.Result<UInt>? = null
 		scope.launch { failed = runCatching { foundLater(0u) } }
 		q.drain()
 		check(found?.getOrNull() == 8u, "a fallible future returns Ok")

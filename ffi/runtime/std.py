@@ -13,12 +13,32 @@ import typing
 if typing.TYPE_CHECKING:
 	import dataclasses
 
-__all__ = ["ABI", "Const", "Duration", "ForeignReader", "Mut", "NonZero", "Record", "Scalar", "Str", "Waker", "register_node"]
+__all__ = [
+	"ABI",
+	"Const",
+	"Duration",
+	"Err",
+	"ForeignReader",
+	"Mut",
+	"NonZero",
+	"Ok",
+	"Option",
+	"Record",
+	"Result",
+	"Scalar",
+	"Str",
+	"UnitException",
+	"Waker",
+	"register_node",
+]
 
 ABI = 2
 """The number of rust2-std's ABI these types are, which each export checks as it loads."""
 
 _T = typing.TypeVar("_T")
+# Covariant, as each value holding one is never changed: an `Ok[bool]` is an `Ok[int]`.
+_T_co = typing.TypeVar("_T_co", covariant=True)
+_E_co = typing.TypeVar("_E_co", covariant=True)
 
 
 class _Node(typing.Protocol):
@@ -160,6 +180,144 @@ class Duration(typing.NamedTuple):
 		if self.nanos % 1_000:
 			raise ValueError(f"{self!r} has a part of a microsecond, which no timedelta holds")
 		return datetime.timedelta(seconds=self.secs, microseconds=micros)
+
+
+# `Option`, `Ok`, and `Err` refuse assignment once made, so each keeps its hash as a dict's key
+# and its covariance: each sets its payload through `object.__setattr__`, as the glue does, and
+# reduces to its constructor, so `copy` and `pickle` make one without assigning.
+
+
+@typing.final
+class Option(typing.Generic[_T_co]):
+	"""Rust's `Option<T>` inside another `Option`, whose `None` Python's alone would merge with
+	the outer one's: `value` is the `T`, or `None` for Rust's `None`. So `Option<Option<u32>>`
+	is `Option[int] | None`, and its `Some(None)` is `Option(None)`."""
+
+	__match_args__ = ("value",)
+
+	# A slot type checkers see as a property, which no assignment type-checks.
+	if typing.TYPE_CHECKING:
+
+		@property
+		def value(self) -> _T_co | None: ...
+
+	else:
+		__slots__ = ("value",)
+
+	def __init__(self, value: _T_co | None) -> None:
+		object.__setattr__(self, "value", value)
+
+	def __setattr__(self, name: str, value: object) -> None:
+		raise AttributeError(f"Option's {name} is read-only")
+
+	def __delattr__(self, name: str) -> None:
+		raise AttributeError(f"Option's {name} is read-only")
+
+	def __reduce__(self) -> tuple[object, tuple[object]]:
+		return (Option, (self.value,))
+
+	def __eq__(self, other: object) -> bool:
+		return type(other) is Option and self.value == typing.cast("Option[object]", other).value
+
+	def __hash__(self) -> int:
+		return hash((Option, self.value))
+
+	def __repr__(self) -> str:
+		return f"Option({self.value!r})"
+
+
+@typing.final
+class Ok(typing.Generic[_T_co]):
+	"""A Rust `Result`'s `Ok`, holding its `value`, where the `Result` is a value inside another
+	type rather than what a call returns, which returns or raises."""
+
+	__match_args__ = ("value",)
+
+	# A slot type checkers see as a property, which no assignment type-checks.
+	if typing.TYPE_CHECKING:
+
+		@property
+		def value(self) -> _T_co: ...
+
+	else:
+		__slots__ = ("value",)
+
+	def __init__(self, value: _T_co) -> None:
+		object.__setattr__(self, "value", value)
+
+	def __setattr__(self, name: str, value: object) -> None:
+		raise AttributeError(f"Ok's {name} is read-only")
+
+	def __delattr__(self, name: str) -> None:
+		raise AttributeError(f"Ok's {name} is read-only")
+
+	def __reduce__(self) -> tuple[object, tuple[object]]:
+		return (Ok, (self.value,))
+
+	def __eq__(self, other: object) -> bool:
+		return type(other) is Ok and self.value == typing.cast("Ok[object]", other).value
+
+	def __hash__(self) -> int:
+		return hash((Ok, self.value))
+
+	def __repr__(self) -> str:
+		return f"Ok({self.value!r})"
+
+
+@typing.final
+class Err(typing.Generic[_E_co]):
+	"""A Rust `Result`'s `Err`, holding its `error`, as `Ok` holds its value."""
+
+	__match_args__ = ("error",)
+
+	# A slot type checkers see as a property, which no assignment type-checks.
+	if typing.TYPE_CHECKING:
+
+		@property
+		def error(self) -> _E_co: ...
+
+	else:
+		__slots__ = ("error",)
+
+	def __init__(self, error: _E_co) -> None:
+		object.__setattr__(self, "error", error)
+
+	def __setattr__(self, name: str, value: object) -> None:
+		raise AttributeError(f"Err's {name} is read-only")
+
+	def __delattr__(self, name: str) -> None:
+		raise AttributeError(f"Err's {name} is read-only")
+
+	def __reduce__(self) -> tuple[object, tuple[object]]:
+		return (Err, (self.error,))
+
+	def __eq__(self, other: object) -> bool:
+		return type(other) is Err and self.error == typing.cast("Err[object]", other).error
+
+	def __hash__(self) -> int:
+		return hash((Err, self.error))
+
+	def __repr__(self) -> str:
+		return f"Err({self.error!r})"
+
+
+Result: typing.TypeAlias = Ok[_T_co] | Err[_E_co]
+"""Rust's `Result<T, E>` inside another type: `Ok[T] | Err[E]`, told apart by `match` or
+`isinstance`."""
+
+
+class UnitException(Exception):
+	"""Rust's `()` returned as an error, which holds nothing: its `error` is `None`, and its `str`
+	is `()`, as Rust's `Debug` prints it."""
+
+	error: None
+
+	def __init__(self, error: None = None) -> None:
+		Exception.__init__(self)
+		self.error = error
+
+	def __str__(self) -> str:
+		return "()"
 
 
 class Const:

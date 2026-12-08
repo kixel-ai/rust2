@@ -32,6 +32,8 @@
 #include <thread>
 #include <tuple>
 #include <type_traits>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -78,6 +80,16 @@ using ip_addr = ::std_ip_addr;
 using socket_addr_v4 = ::std_socket_addr_v4;
 using socket_addr_v6 = ::std_socket_addr_v6;
 using socket_addr = ::std_socket_addr;
+
+// An `i128`: `hi * 2^64 + lo`, its high 64 bits signed and its low 64 not, which C passes
+// as the two's-complement bits of a `u128`.
+struct i128 {
+	::std::uint64_t lo;
+	::std::int64_t hi;
+};
+
+// `()` as a value: the error of a `Result<T, ()>`, which holds nothing.
+struct unit {};
 
 namespace detail {
 
@@ -217,6 +229,37 @@ template <::std::size_t N, class C> ::std::array<::std::uint8_t, N> lift_array(c
 	::std::array<::std::uint8_t, N> a;
 	::std::memcpy(a.data(), c.items, N);
 	return a;
+}
+
+// An `i128`'s bits, as C passes them, and back.
+inline u128 lower_i128(i128 v) noexcept {
+	return u128{v.lo, static_cast<::std::uint64_t>(v.hi)};
+}
+
+inline i128 lift_i128(u128 v) noexcept {
+	return i128{v.lo, static_cast<::std::int64_t>(v.hi)};
+}
+
+// `items`, a range a call passes as a `[T; N]`, aborting for any other length, as C++
+// throws nothing of its own.
+template <::std::size_t N, class R>
+R &sized(R &items) noexcept {
+	if (items.size() != N) {
+		fail("an array's length is not its type's");
+	}
+	return items;
+}
+
+template <::std::size_t N, class T, ::std::size_t... I>
+::std::array<T, N> fixed_items(::std::vector<T> &items, ::std::index_sequence<I...>) {
+	(void)items;
+	return {{::std::move(items[I])...}};
+}
+
+// The `[T; N]` Rust returned as its `N` items, each moved out: no item needs a default.
+template <::std::size_t N, class T>
+::std::array<T, N> fixed(::std::vector<T> items) {
+	return fixed_items<N>(sized<N>(items), ::std::make_index_sequence<N>{});
 }
 
 // A count of references, held by C++ and, once given a waker, by Rust: freed with the last.
@@ -384,21 +427,48 @@ public:
 template <class R, void (*Free)(R *), R *(*Clone)(const R *), bool (*Borrowed)(const R *)>
 class shared {
 	::std::shared_ptr<R> ptr_;
+	// Whether the handle shares an `Arc` Rust returned, which a call taking an `Arc` shares
+	// in turn rather than moving the value out.
+	bool arced_ = false;
 
 	shared() noexcept = default;
+
+	// Whether a move out of the handle would leave another copy, or a pending future
+	// borrowing the value, without it.
+	bool held_elsewhere() const {
+		return ptr_.use_count() > 1 || (ptr_ != nullptr && Borrowed(ptr_.get()));
+	}
 
 public:
 	explicit shared(R *raw) : ptr_(raw, deleter<R, Free>{}) {}
 
+	// The handle of an `Arc` Rust returned.
+	static shared of_arc(R *raw) {
+		shared s(raw);
+		s.arced_ = true;
+		return s;
+	}
+
 	R *get() const noexcept {
 		return ptr_.get();
+	}
+	// The handle for a call taking an `Arc`: this one if it shares an `Arc`, whose count
+	// Rust takes, or if no other copy holds it, whose value Rust moves out, as it does a
+	// unique handle's; else a clone, which `keep` holds until the call returns, so Rust
+	// moves the clone's value out and leaves every copy whole.
+	template <class Keep>
+	R *arc(Keep &keep) const {
+		if (arced_ || !held_elsewhere()) {
+			return ptr_.get();
+		}
+		return keep.hold(shared(Clone(ptr_.get())).ptr_);
 	}
 	// The handle for a call that moves the value out, held by this copy alone: a clone's
 	// while another copy shares it, as Rust would move a clone out and leave the copy be.
 	// A pending future made from a copy holds no copy here, but borrows the value in Rust,
 	// as though it held one. A moved-from copy is left for the call to refuse, naming it.
 	R *own() {
-		if (ptr_.use_count() > 1 || (ptr_ != nullptr && Borrowed(ptr_.get()))) {
+		if (held_elsewhere()) {
 			*this = shared(Clone(ptr_.get()));
 		}
 		return ptr_.get();
@@ -603,6 +673,15 @@ public:
 	}
 	::std::string_view str() const noexcept RUST2_FFI_LIFETIMEBOUND {
 		return view(*this).str();
+	}
+
+	// Equal bytes, as Rust's `Eq` of a `String` or a `Vec<u8>` compares them, so a `HashMap`
+	// keyed by either keeps its keys apart as Rust does.
+	friend bool operator==(const buf &a, const buf &b) noexcept {
+		return a.size() == b.size() && ::std::memcmp(a.data(), b.data(), a.size()) == 0;
+	}
+	friend bool operator!=(const buf &a, const buf &b) noexcept {
+		return !(a == b);
 	}
 
 	friend struct detail::access;
@@ -856,6 +935,49 @@ public:
 	}
 	E &&error() && {
 		return ::std::move(error());
+	}
+};
+
+// An `Option` inside another, whose outer level is a `std::optional`: a type of its own, so
+// the levels never merge, as two nested `std::optional`s' conversions may. A `std::optional`
+// converts to one, so one passed where an `Option<Option<T>>` is taken is its `Some`.
+template <class T>
+class option : public ::std::optional<T> {
+public:
+	using ::std::optional<T>::optional;
+	option() noexcept = default;
+	option(const ::std::optional<T> &value) : ::std::optional<T>(value) {}
+	option(::std::optional<T> &&value) : ::std::optional<T>(::std::move(value)) {}
+};
+
+// A `NonZero<u128>`: a `u128` checked once, where it is made, so a zero aborts there, as
+// C++ throws nothing of its own, and never in a call.
+class non_zero_u128 {
+	u128 value_;
+
+public:
+	explicit non_zero_u128(u128 value) noexcept : value_(value) {
+		if (value.lo == 0 && value.hi == 0) {
+			detail::fail("a NonZero is zero");
+		}
+	}
+	u128 get() const noexcept {
+		return value_;
+	}
+};
+
+// A `NonZero<i128>`, checked as a `non_zero_u128` is.
+class non_zero_i128 {
+	i128 value_;
+
+public:
+	explicit non_zero_i128(i128 value) noexcept : value_(value) {
+		if (value.lo == 0 && value.hi == 0) {
+			detail::fail("a NonZero is zero");
+		}
+	}
+	i128 get() const noexcept {
+		return value_;
 	}
 };
 
@@ -1160,6 +1282,12 @@ struct access {
 	static auto own(T &object) {
 		return object.raw_.own();
 	}
+	// The handle of an object whose copies share it, lent to a call taking an `Arc`, any
+	// clone it needs kept in the call's arena `a`.
+	template <class T, class A>
+	static auto arc(const T &object, A &a) {
+		return object.raw_.arc(a);
+	}
 	// A `Copy` value's C struct, which only Rust reads.
 	template <class T>
 	static auto bits(const T &value) noexcept {
@@ -1174,6 +1302,11 @@ struct access {
 	template <class T, class R>
 	static T wrap(R *raw) {
 		return T(decltype(T::raw_)(raw));
+	}
+	// The handle `raw` of an `Arc` Rust returned, owned by a `T` whose copies share it.
+	template <class T, class R>
+	static T wrap_arc(R *raw) {
+		return T(decltype(T::raw_)::of_arc(raw));
 	}
 	// `raw`, which Rust lends for a call, as a `T` that never frees it.
 	template <class T, class R>
@@ -1281,6 +1414,14 @@ public:
 		held_.push_back(::std::move(array));
 		return C{ptr, len, nullptr};
 	}
+
+	// `handle`, freed once the call returns.
+	template <class R>
+	R *hold(::std::shared_ptr<R> handle) {
+		R *raw = handle.get();
+		held_.push_back(::std::move(handle));
+		return raw;
+	}
 };
 
 // The numbers of `items`, a `slice` or a `std::vector`, as the C array `C`, in place: never
@@ -1307,6 +1448,21 @@ template <class T, class C, class F, class Free>
 	out.reserve(c.len);
 	for (::std::size_t i = 0; i < c.len; i++) {
 		out.push_back(lift(c.ptr[i]));
+	}
+	c.len = 0;
+	free(c);
+	return out;
+}
+
+// The C array `c` of a `HashMap`'s pairs or a `HashSet`'s items Rust returned, as the map or
+// set `M`, each lifted by `lift` into what `M` inserts; `free` then frees the array alone.
+// Rust's keys are distinct, by an equality `M`'s keeps, so none merges.
+template <class M, class C, class F, class Free>
+M lift_hashed(C c, F lift, Free free) {
+	M out;
+	out.reserve(c.len);
+	for (::std::size_t i = 0; i < c.len; i++) {
+		out.insert(lift(c.ptr[i]));
 	}
 	c.len = 0;
 	free(c);
@@ -1619,5 +1775,15 @@ auto future<Op>::via(Exec exec) && {
 #endif
 
 } // namespace rs
+
+namespace std {
+// A `buf`'s hash, of its bytes, agreeing with its `==`.
+template <>
+struct hash<::rs::buf> {
+	size_t operator()(const ::rs::buf &b) const noexcept {
+		return hash<string_view>{}(b.str());
+	}
+};
+} // namespace std
 
 #endif // RUST2_STD_HPP_

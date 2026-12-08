@@ -174,8 +174,8 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64, module: &st
 		.chain(&api.functions)
 		.flat_map(Function::errors);
 	for err in errors {
-		let key = abi.key(err);
-		if let Some((name, (home, _))) = thrown.iter().find(|(_, (_, ty))| abi.key(ty) == key) {
+		let key = error_key(abi, err);
+		if let Some((name, (home, _))) = thrown.iter().find(|(_, (_, ty))| error_key(abi, ty) == key) {
 			locked.insert(crate::lock::error_key(abi, err), format!("{home}::{name}"));
 		}
 	}
@@ -364,10 +364,14 @@ fn thrown(abi: &Abi<'_>, classes: &BTreeMap<String, BTreeSet<String>>) -> BTreeM
 		.chain(&api.functions);
 	let mut keys = BTreeMap::new();
 	for err in all.flat_map(Function::errors).map(strip_nested_refs) {
-		if matches!(err.base(), Type::Record(_) | Type::Enum(_) | Type::Object(_)) {
+		// `()` is `std.ErrUnit`, and an exported type its own error.
+		if matches!(
+			err.base(),
+			Type::Unit | Type::Record(_) | Type::Enum(_) | Type::Object(_)
+		) {
 			continue;
 		}
-		keys.entry(abi.key(&err)).or_insert(err);
+		keys.entry(error_key(abi, &err)).or_insert(err);
 	}
 	let mut thrown = BTreeMap::new();
 	let mut names = BTreeMap::new();
@@ -1102,6 +1106,13 @@ impl<'a> Gen<'a> {
 	/// The Go type of `ty`, as a value, a parameter, or a result.
 	fn go(&mut self, ty: &Type) -> String {
 		match ty {
+			Type::I128 => self.qualify(Packages::STD, "I128"),
+			Type::NonZeroU128 => self.qualify(Packages::STD, "NonZeroU128"),
+			Type::NonZeroI128 => self.qualify(Packages::STD, "NonZeroI128"),
+			Type::Result(ok, err) => {
+				let (ok, err) = (self.go_held(ok), self.go_held(err));
+				format!("{}[{ok}, {err}]", self.qualify(Packages::STD, "Result"))
+			}
 			// Its error, for a `Result`, is any error that unwraps to the `Result`'s.
 			Type::ValueFuture(output) => match (&output.err, &output.ok) {
 				(Some(_), Type::Unit) => "func(context.Context) error".to_string(),
@@ -1126,7 +1137,11 @@ impl<'a> Gen<'a> {
 			Type::Duration => self.qualify(Packages::STD, "Duration"),
 			Type::SocketAddr(family) => self.qualify(Packages::STD, &pascal(abi::addr(true, *family))),
 			Type::IpAddr(family) => self.qualify(Packages::STD, &pascal(abi::addr(false, *family))),
-			Type::List(_, inner) => format!("[]{}", self.go(inner)),
+			Type::List(_, inner) => match native(ty) {
+				Some((key, Some(value))) => format!("map[{}]{}", self.go(key), self.go(value)),
+				Some((key, None)) => format!("map[{}]struct{{}}", self.go(key)),
+				None => format!("[]{}", self.go(inner)),
+			},
 			Type::Waker => "func()".to_string(),
 			Type::Reader => "io.ReadSeeker".to_string(),
 			Type::Future => "func(context.Context)".to_string(),
@@ -1136,9 +1151,12 @@ impl<'a> Gen<'a> {
 			Type::Option(inner) => match inner.base() {
 				// Already a pointer, nil for none.
 				Type::Object(_) => self.go(inner),
+				// A nil for the outer `None`, so only the inner level wraps.
+				Type::Option(item) => format!("*{}[{}]", self.qualify(Packages::STD, "Option"), self.go(item)),
 				_ => format!("*{}", self.go(inner)),
 			},
-			Type::Box(inner) | Type::Ref(_, inner) => self.go(inner),
+			// An `Arc` of an object is its handle.
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.go(inner),
 			Type::Record(_) | Type::Enum(_) | Type::Callback(..) => self.qualified(ty),
 			Type::Object(_) => format!("*{}", self.qualified(ty)),
 			// A `Result` returns an `error` beside its value, whose message crosses.
@@ -1163,6 +1181,14 @@ impl<'a> Gen<'a> {
 					format!("{tuple}[{}]", elements.join(", "))
 				}
 			},
+		}
+	}
+
+	/// The Go type of a `Result`'s value or error, `()`'s an empty struct.
+	fn go_held(&mut self, ty: &Type) -> String {
+		match ty {
+			Type::Unit => "struct{}".to_string(),
+			ty => self.go(ty),
 		}
 	}
 
@@ -1195,7 +1221,7 @@ impl<'a> Gen<'a> {
 			Type::Path | Type::PathBuf => "\"\"".to_string(),
 			Type::Slice | Type::Vec | Type::Bytes => format!("{}{{}}", self.qualify(Packages::STD, "Bytes")),
 			Type::Enum(i) if self.abi.api.enums[*i].plain() => "0".to_string(),
-			Type::Box(inner) | Type::Ref(_, inner) => self.zero(inner),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.zero(inner),
 			Type::Tuple(elements) if elements.len() == 1 => self.zero(&elements[0]),
 			Type::Payload => format!("*new({})", self.payload),
 			Type::Record(_)
@@ -1205,6 +1231,10 @@ impl<'a> Gen<'a> {
 			| Type::Char
 			| Type::NonZero(_)
 			| Type::U128
+			| Type::I128
+			| Type::NonZeroU128
+			| Type::NonZeroI128
+			| Type::Result(..)
 			| Type::Duration
 			| Type::SocketAddr(_)
 			| Type::IpAddr(_)
@@ -1249,7 +1279,8 @@ impl<'a> Gen<'a> {
 		match ty {
 			ty if Abi::is_buf(ty) => true,
 			Type::List(..) | Type::Object(_) => true,
-			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) => self.arena(inner),
+			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.arena(inner),
+			Type::Result(ok, err) => self.arena(ok) || self.arena(err),
 			Type::Tuple(elements) => elements.iter().any(|e| self.arena(e)),
 			Type::Record(i) => api.records[*i].fields.iter().any(|f| self.arena(&f.ty)),
 			Type::Enum(i) => (api.enums[*i].variants.iter()).any(|v| v.fields.iter().any(|f| self.arena(&f.ty))),
@@ -1263,7 +1294,10 @@ impl<'a> Gen<'a> {
 		let api = self.abi.api;
 		match ty {
 			Type::Object(_) => true,
-			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => self.holds(inner),
+			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) | Type::Arc(inner) => {
+				self.holds(inner)
+			}
+			Type::Result(ok, err) => self.holds(ok) || self.holds(err),
 			Type::Tuple(elements) => elements.iter().any(|e| self.holds(e)),
 			Type::Record(i) => api.records[*i].fields.iter().any(|f| self.holds(&f.ty)),
 			Type::Enum(i) => (api.enums[*i].variants.iter()).any(|v| v.fields.iter().any(|f| self.holds(&f.ty))),
@@ -1272,14 +1306,18 @@ impl<'a> Gen<'a> {
 	}
 
 	/// Whether lowering a `ty` can fail the call before it is made, which then returns an
-	/// error: it holds an object, which may be closed, or a path, whose Go string holds
-	/// what a Windows path does not. Text, a char, and a `NonZero` are the std package's
-	/// types, checked as they are made.
+	/// error: it holds an object, which may be closed, a path, whose Go string holds what a
+	/// Windows path does not, or an array, whose slice may be of another length. Text, a
+	/// char, and a `NonZero` are the std package's types, checked as they are made.
 	fn fails(&self, ty: &Type) -> bool {
 		let api = self.abi.api;
 		match ty {
 			Type::Object(_) | Type::Path | Type::PathBuf => true,
-			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => self.fails(inner),
+			Type::List(Collection::Array(_), _) => true,
+			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) | Type::Arc(inner) => {
+				self.fails(inner)
+			}
+			Type::Result(ok, err) => self.fails(ok) || self.fails(err),
 			Type::Tuple(elements) => elements.iter().any(|e| self.fails(e)),
 			Type::Record(i) => api.records[*i].fields.iter().any(|f| self.fails(&f.ty)),
 			Type::Enum(i) => (api.enums[*i].variants.iter()).any(|v| v.fields.iter().any(|f| self.fails(&f.ty))),
@@ -1319,6 +1357,37 @@ impl<'a> Gen<'a> {
 	fn lower(&mut self, ty: &Type, e: &str) -> String {
 		let abi = self.abi;
 		match ty {
+			Type::I128 => format!("lowerI128_({e})"),
+			// Checked where it was made, so never zero.
+			Type::NonZeroU128 => format!("lowerU128_(({e}).Get())"),
+			Type::NonZeroI128 => format!("lowerI128_(({e}).Get())"),
+			Type::Result(ok, err) => {
+				let c = abi.result(ok, err);
+				let name = format!("lower_{c}{}", shape(ty));
+				let arena = self.arena(ty);
+				let (ok, err, ty) = ((**ok).clone(), (**err).clone(), ty.clone());
+				self.helper(&name, |g| {
+					let go = g.go(&ty);
+					let param = g.arena_param(&ty);
+					let side = |g: &mut Self, held: &Type, field: &str, v: &str| match held {
+						Type::Unit => String::new(),
+						held => format!("{}: {}", cgo_field(field), g.lower(held, v)),
+					};
+					let ok = match side(g, &ok, "value", "x") {
+						value if value.is_empty() => format!("if v.IsOk() {{\n\t\treturn C.{c}{{ok: true}}\n\t}}"),
+						value => format!("if x, ok := v.Value(); ok {{\n\t\treturn C.{c}{{ok: true, {value}}}\n\t}}"),
+					};
+					let err = match side(g, &err, "error", "x") {
+						error if error.is_empty() => format!("return C.{c}{{}}"),
+						error => format!("x, _ := v.Err()\n\treturn C.{c}{{{error}}}"),
+					};
+					format!("func {name}({param}v {go}) C.{c} {{\n\t{ok}\n\t{err}\n}}\n\n")
+				});
+				match arena {
+					true => format!("{name}(a_, {e})"),
+					false => format!("{name}({e})"),
+				}
+			}
 			Type::ValueFuture(_) => unreachable!("a future of a value crosses only as a parameter"),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
@@ -1348,49 +1417,75 @@ impl<'a> Gen<'a> {
 				self.convert(ty);
 				format!("lower_{}({e})", abi.range(ty))
 			}
-			Type::List(_, inner) => {
-				let c = abi.list(inner);
-				self.lower_list(&c, inner);
-				format!("lower_{c}(a_, {e})")
+			// A slice for an array, failing the call unless it holds the array's count, which
+			// the slice's own helper then need not check.
+			Type::List(Collection::Array(n), inner) => {
+				let name = self.lower_list(&Type::List(Collection::Vec, inner.clone()));
+				format!("{name}(a_, fixed_(a_, {e}, {n}))")
+			}
+			Type::List(..) => {
+				let name = self.lower_list(ty);
+				format!("{name}(a_, {e})")
 			}
 			Type::Option(inner) => match inner.base() {
 				object @ Type::Object(i) => {
 					self.convert(object);
 					format!("holdOption_{}(a_, {e})", abi.object(*i))
 				}
+				// The inner level is a `std.Option`, whose `None` C holds as a zero.
+				Type::Option(item) => {
+					let c = abi.option(inner);
+					let name = format!("lower_{c}{}", shape(inner));
+					let arena = self.arena(inner);
+					let (inner, item) = ((**inner).clone(), (**item).clone());
+					self.helper(&name, |g| {
+						let go = g.go(&Type::Option(Box::new(inner.clone())));
+						let param = g.arena_param(&inner);
+						let some = g.some(&item, "x");
+						format!(
+							"func {name}({param}v {go}) C.{c} {{\n\tif v == nil {{\n\t\treturn C.{c}{{}}\n\t}}\n\tx, ok := v.Get()\n\tif !ok {{\n\t\treturn C.{c}{{some: true}}\n\t}}\n\treturn C.{c}{{some: true, value: {some}}}\n}}\n\n"
+						)
+					});
+					match arena {
+						true => format!("{name}(a_, {e})"),
+						false => format!("{name}({e})"),
+					}
+				}
 				Type::Str | Type::String => format!("a_.bufStrOption({e})"),
 				Type::Path | Type::PathBuf => format!("a_.bufPathOption({e})"),
 				Type::Slice | Type::Vec | Type::Bytes => format!("a_.bufViewOption({e})"),
-				Type::List(_, elem) => {
+				list @ Type::List(_, elem) => {
 					let c = abi.list(elem);
-					self.lower_list(&c, elem);
-					let name = format!("lower_option_{c}");
+					// An array's helper checks its count, so each count has its own.
+					let name = format!("lower_option_{c}{}", shape(inner));
 					let go = self.go(inner);
+					let value = self.lower(list, "*v");
 					self.helper(&name, |_| {
 						format!(
-							"func {name}(a_ *arena_, v *{go}) C.{c} {{\n\tif v == nil {{\n\t\treturn C.{c}{{}}\n\t}}\n\treturn lower_{c}(a_, *v)\n}}\n\n"
+							"func {name}(a_ *arena_, v *{go}) C.{c} {{\n\tif v == nil {{\n\t\treturn C.{c}{{}}\n\t}}\n\treturn {value}\n}}\n\n"
 						)
 					});
 					format!("{name}(a_, {e})")
 				}
 				_ => {
 					let c = abi.option(inner);
+					let name = format!("lower_{c}{}", shape(inner));
 					let arena = self.arena(inner);
 					let inner = (**inner).clone();
-					self.helper(&format!("lower_{c}"), |g| {
+					self.helper(&name, |g| {
 						let (go, value) = (format!("*{}", g.go(&inner)), g.lower(&inner, "*v"));
 						let param = g.arena_param(&inner);
 						format!(
-							"func lower_{c}({param}v {go}) C.{c} {{\n\tif v == nil {{\n\t\treturn C.{c}{{}}\n\t}}\n\treturn C.{c}{{some: true, value: {value}}}\n}}\n\n"
+							"func {name}({param}v {go}) C.{c} {{\n\tif v == nil {{\n\t\treturn C.{c}{{}}\n\t}}\n\treturn C.{c}{{some: true, value: {value}}}\n}}\n\n"
 						)
 					});
 					match arena {
-						true => format!("lower_{c}(a_, {e})"),
-						false => format!("lower_{c}({e})"),
+						true => format!("{name}(a_, {e})"),
+						false => format!("{name}({e})"),
 					}
 				}
 			},
-			Type::Box(inner) | Type::Ref(_, inner) => self.lower(inner, e),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.lower(inner, e),
 			Type::Record(_) | Type::Enum(_) => {
 				self.convert(ty);
 				let c = match abi.ty(ty) {
@@ -1418,23 +1513,24 @@ impl<'a> Gen<'a> {
 				}
 				elements => {
 					let c = abi.tuple(elements);
+					let name = format!("lower_{c}{}", shape(ty));
 					let arena = self.arena(ty);
 					let elements = elements.to_vec();
 					let ty = ty.clone();
-					self.helper(&format!("lower_{c}"), |g| {
+					self.helper(&name, |g| {
 						let go = g.go(&ty);
 						let fields: Vec<String> = (elements.iter().enumerate())
 							.map(|(k, el)| format!("_{k}: {}", g.lower(el, &format!("v.V{k}"))))
 							.collect();
 						let param = g.arena_param(&ty);
 						format!(
-							"func lower_{c}({param}v {go}) C.{c} {{\n\treturn C.{c}{{{}}}\n}}\n\n",
+							"func {name}({param}v {go}) C.{c} {{\n\treturn C.{c}{{{}}}\n}}\n\n",
 							fields.join(", ")
 						)
 					});
 					match arena {
-						true => format!("lower_{c}(a_, {e})"),
-						false => format!("lower_{c}({e})"),
+						true => format!("{name}(a_, {e})"),
+						false => format!("{name}({e})"),
 					}
 				}
 			},
@@ -1442,24 +1538,63 @@ impl<'a> Gen<'a> {
 		}
 	}
 
-	/// The helper lowering a `[]elem` into the C array struct `c`: a block of numbers lent
-	/// in place, pinned, as bytes are.
-	fn lower_list(&mut self, c: &str, elem: &Type) {
-		let elem = elem.clone();
-		self.helper(&format!("lower_{c}"), |g| {
+	/// The C value of `Some(x)` of an `Option<item>` an outer `Option` holds, of the
+	/// Go value `x` of `item`: the item itself where C holds `None` as a null.
+	fn some(&mut self, item: &Type, x: &str) -> String {
+		let value = self.lower(item, x);
+		match Abi::nullable(item) {
+			true => value,
+			false => format!("C.{}{{some: true, value: {value}}}", self.abi.option(item)),
+		}
+	}
+
+	/// Whether the C value `e` of `Option<item>` is `Some`, and the C value of its item.
+	fn is_some(&self, item: &Type, e: &str) -> (String, String) {
+		match (Abi::nullable(item), item.base()) {
+			(true, Type::Object(_)) => (format!("{e} != nil"), e.to_string()),
+			(true, _) => (format!("{e}.ptr != nil"), e.to_string()),
+			(false, _) => (format!("{e}.some"), format!("{e}.value")),
+		}
+	}
+
+	/// The name of the helper lowering the Go value of `list` into its C array struct: a
+	/// block of numbers lent in place, pinned, as bytes are, and a native map or set entry by
+	/// entry.
+	fn lower_list(&mut self, list: &Type) -> String {
+		let Type::List(_, elem) = list else {
+			unreachable!("{list:?} is no list")
+		};
+		let c = self.abi.list(elem);
+		let name = format!("lower_{c}{}", shape(list));
+		let (list, elem) = (list.clone(), (**elem).clone());
+		self.helper(&name, |g| {
+			if let Some((key, value)) = native(&list) {
+				let go = g.go(&list);
+				let elem_c = g.c_go(&g.abi.ty(&elem));
+				let (key_go, k) = (g.go(key), g.lower(key, "k"));
+				let (value_go, item) = match value {
+					Some(value) => (g.go(value), format!("{elem_c}{{_0: {k}, _1: {}}}", g.lower(value, "x"))),
+					None => ("struct{}".to_string(), k),
+				};
+				// Its keys are distinct, as Rust's are, so Rust's map or set holds each entry.
+				return format!(
+					"func {name}(a_ *arena_, v {go}) C.{c} {{\n\tptr, n := map_(a_, v, func(k {key_go}, x {value_go}) {elem_c} {{\n\t\treturn {item}\n\t}})\n\treturn C.{c}{{ptr: ptr, len: n}}\n}}\n\n"
+				);
+			}
 			let go = g.go(&elem);
 			if block(&elem) {
 				let elem_c = g.c_go(&g.abi.ty(&elem));
 				return format!(
-					"func lower_{c}(a_ *arena_, v []{go}) C.{c} {{\n\tptr, n := block_[{go}, {elem_c}](a_, v)\n\treturn C.{c}{{ptr: ptr, len: n}}\n}}\n\n"
+					"func {name}(a_ *arena_, v []{go}) C.{c} {{\n\tptr, n := block_[{go}, {elem_c}](a_, v)\n\treturn C.{c}{{ptr: ptr, len: n}}\n}}\n\n"
 				);
 			}
 			let item = g.lower(&elem, "x");
 			let elem_c = g.c_go(&g.abi.ty(&elem));
 			format!(
-				"func lower_{c}(a_ *arena_, v []{go}) C.{c} {{\n\tptr, n := list_(a_, v, func(x {go}) {elem_c} {{\n\t\treturn {item}\n\t}})\n\treturn C.{c}{{ptr: ptr, len: n}}\n}}\n\n"
+				"func {name}(a_ *arena_, v []{go}) C.{c} {{\n\tptr, n := list_(a_, v, func(x {go}) {elem_c} {{\n\t\treturn {item}\n\t}})\n\treturn C.{c}{{ptr: ptr, len: n}}\n}}\n\n"
 			)
 		});
+		name
 	}
 
 	/// The Go value of the C value `e` of type `ty`, which it takes ownership of.
@@ -1478,6 +1613,35 @@ impl<'a> Gen<'a> {
 			Type::F64 => format!("float64({e})"),
 			Type::Char => format!("{}(rune({e}))", self.qualify(Packages::STD, "Scalar_")),
 			Type::U128 => format!("liftU128_({e})"),
+			Type::I128 => format!("liftI128_({e})"),
+			// Rust's, so never zero.
+			Type::NonZeroU128 => format!(
+				"{}(liftU128_({e}))",
+				self.qualify(Packages::STD, "NonZeroU128Unchecked_")
+			),
+			Type::NonZeroI128 => format!(
+				"{}(liftI128_({e}))",
+				self.qualify(Packages::STD, "NonZeroI128Unchecked_")
+			),
+			Type::Result(ok, err) => {
+				let c = abi.result(ok, err);
+				let name = format!("lift_{c}{}", shape(ty));
+				let (ok, err, ty) = ((**ok).clone(), (**err).clone(), ty.clone());
+				self.helper(&name, |g| {
+					let go = g.go(&ty);
+					let (held_ok, held_err) = (g.go_held(&ok), g.go_held(&err));
+					let side = |g: &mut Self, held: &Type, field: &str| match held {
+						Type::Unit => "struct{}{}".to_string(),
+						held => g.lift(held, &format!("c.{}", cgo_field(field))),
+					};
+					let (value, error) = (side(g, &ok, "value"), side(g, &err, "error"));
+					let (made_ok, made_err) = (g.qualify(Packages::STD, "Ok"), g.qualify(Packages::STD, "Err"));
+					format!(
+						"func {name}(c C.{c}) {go} {{\n\tif c.ok {{\n\t\treturn {made_ok}[{held_ok}, {held_err}]({value})\n\t}}\n\treturn {made_err}[{held_ok}, {held_err}]({error})\n}}\n\n"
+					)
+				});
+				format!("{name}({e})")
+			}
 			Type::Duration => format!("liftDuration_({e})"),
 			Type::Array(n) => {
 				self.array(*n);
@@ -1489,10 +1653,9 @@ impl<'a> Gen<'a> {
 				self.convert(ty);
 				format!("lift_{}({e})", abi.range(ty))
 			}
-			Type::List(_, inner) => {
-				let c = abi.list(inner);
-				self.lift_list(&c, inner);
-				format!("lift_{c}({e})")
+			Type::List(..) => {
+				let name = self.lift_list(ty);
+				format!("{name}({e})")
 			}
 			Type::Option(inner) => match inner.base() {
 				object @ Type::Object(i) => {
@@ -1504,30 +1667,49 @@ impl<'a> Gen<'a> {
 				Type::Slice | Type::Vec | Type::Bytes => format!("liftBytesOption_({e})"),
 				Type::List(_, elem) => {
 					let c = abi.list(elem);
-					self.lift_list(&c, elem);
-					let name = format!("lift_option_{c}");
+					let lift = self.lift_list(inner);
+					let name = format!("lift_option_{c}{}", shape(inner));
 					let go = self.go(inner);
 					self.helper(&name, |_| {
 						format!(
-							"func {name}(c C.{c}) *{go} {{\n\tif c.ptr == nil {{\n\t\treturn nil\n\t}}\n\tv := lift_{c}(c)\n\treturn &v\n}}\n\n"
+							"func {name}(c C.{c}) *{go} {{\n\tif c.ptr == nil {{\n\t\treturn nil\n\t}}\n\tv := {lift}(c)\n\treturn &v\n}}\n\n"
+						)
+					});
+					format!("{name}({e})")
+				}
+				// The inner level is a `std.Option`, whose `None` C holds as a zero.
+				Type::Option(item) => {
+					let c = abi.option(inner);
+					let name = format!("lift_{c}{}", shape(inner));
+					let (inner, item) = ((**inner).clone(), (**item).clone());
+					self.helper(&name, |g| {
+						let go = g.go(&Type::Option(Box::new(inner.clone())));
+						let held = g.go(&item);
+						let (some, value) = g.is_some(&item, "c.value");
+						let value = g.lift(&item, &value);
+						let option = g.qualify(Packages::STD, "Some");
+						format!(
+							"func {name}(c C.{c}) {go} {{\n\tif !c.some {{\n\t\treturn nil\n\t}}\n\tvar v {}\n\tif {some} {{\n\t\tv = {option}[{held}]({value})\n\t}}\n\treturn &v\n}}\n\n",
+							&go[1..]
 						)
 					});
 					format!("{name}({e})")
 				}
 				_ => {
 					let c = abi.option(inner);
+					let name = format!("lift_{c}{}", shape(inner));
 					let inner = (**inner).clone();
-					self.helper(&format!("lift_{c}"), |g| {
+					self.helper(&name, |g| {
 						let value = g.lift(&inner, "c.value");
 						let go = g.go(&inner);
 						format!(
-							"func lift_{c}(c C.{c}) *{go} {{\n\tif !c.some {{\n\t\treturn nil\n\t}}\n\tv := {value}\n\treturn &v\n}}\n\n"
+							"func {name}(c C.{c}) *{go} {{\n\tif !c.some {{\n\t\treturn nil\n\t}}\n\tv := {value}\n\treturn &v\n}}\n\n"
 						)
 					});
-					format!("lift_{c}({e})")
+					format!("{name}({e})")
 				}
 			},
-			Type::Box(inner) | Type::Ref(_, inner) => self.lift(inner, e),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.lift(inner, e),
 			Type::Record(_) | Type::Enum(_) => {
 				self.convert(ty);
 				let c = match abi.ty(ty) {
@@ -1545,43 +1727,65 @@ impl<'a> Gen<'a> {
 				[element] => self.lift(element, &format!("{e}._0")),
 				elements => {
 					let c = abi.tuple(elements);
+					let name = format!("lift_{c}{}", shape(ty));
 					let elements = elements.to_vec();
 					let ty = ty.clone();
-					self.helper(&format!("lift_{c}"), |g| {
+					self.helper(&name, |g| {
 						let go = g.go(&ty);
 						let fields: Vec<String> = (elements.iter().enumerate())
 							.map(|(k, el)| format!("V{k}: {}", g.lift(el, &format!("c._{k}"))))
 							.collect();
 						format!(
-							"func lift_{c}(c C.{c}) {go} {{\n\treturn {go}{{{}}}\n}}\n\n",
+							"func {name}(c C.{c}) {go} {{\n\treturn {go}{{{}}}\n}}\n\n",
 							fields.join(", ")
 						)
 					});
-					format!("lift_{c}({e})")
+					format!("{name}({e})")
 				}
 			},
 			other => unreachable!("{other:?} is never returned"),
 		}
 	}
 
-	/// The helper lifting the C array struct `c` of `elem`s, then freeing the array alone.
-	fn lift_list(&mut self, c: &str, elem: &Type) {
-		let c_ = crate::abi::stem(c);
-		let elem = elem.clone();
-		self.helper(&format!("lift_{c}"), |g| {
+	/// The name of the helper lifting the C array struct of `list`, a native map or set entry
+	/// by entry, then freeing the array alone.
+	fn lift_list(&mut self, list: &Type) -> String {
+		let Type::List(_, elem) = list else {
+			unreachable!("{list:?} is no list")
+		};
+		let c = self.abi.list(elem);
+		let c_ = crate::abi::stem(&c).to_string();
+		let name = format!("lift_{c}{}", shape(list));
+		let (list, elem) = (list.clone(), (**elem).clone());
+		self.helper(&name, |g| {
+			let elem_c = g.c_go(&g.abi.ty(&elem));
+			if let Some((key, value)) = native(&list) {
+				let go = g.go(&list);
+				let key_go = g.go(key);
+				let (value_go, entry) = match value {
+					Some(value) => (
+						g.go(value),
+						format!("{}, {}", g.lift(key, "x._0"), g.lift(value, "x._1")),
+					),
+					None => ("struct{}".to_string(), format!("{}, struct{{}}{{}}", g.lift(key, "x"))),
+				};
+				return format!(
+					"func {name}(c C.{c}) {go} {{\n\tv := liftMap_(c.ptr, c.len, func(x {elem_c}) ({key_go}, {value_go}) {{\n\t\treturn {entry}\n\t}})\n\tc.len = 0\n\tC.{c_}_free(c)\n\treturn v\n}}\n\n"
+				);
+			}
 			let go = g.go(&elem);
 			// A block of numbers is copied out whole.
 			if block(&elem) {
 				return format!(
-					"func lift_{c}(c C.{c}) []{go} {{\n\tv := liftBlock_[{go}](c.ptr, c.len)\n\tC.{c_}_free(c)\n\treturn v\n}}\n\n"
+					"func {name}(c C.{c}) []{go} {{\n\tv := liftBlock_[{go}](c.ptr, c.len)\n\tC.{c_}_free(c)\n\treturn v\n}}\n\n"
 				);
 			}
 			let item = g.lift(&elem, "x");
-			let elem_c = g.c_go(&g.abi.ty(&elem));
 			format!(
-				"func lift_{c}(c C.{c}) []{go} {{\n\tv := liftList_(c.ptr, c.len, func(x {elem_c}) {go} {{\n\t\treturn {item}\n\t}})\n\tc.len = 0\n\tC.{c_}_free(c)\n\treturn v\n}}\n\n"
+				"func {name}(c C.{c}) []{go} {{\n\tv := liftList_(c.ptr, c.len, func(x {elem_c}) {go} {{\n\t\treturn {item}\n\t}})\n\tc.len = 0\n\tC.{c_}_free(c)\n\treturn v\n}}\n\n"
 			)
 		});
+		name
 	}
 
 	/// The Go value of the C value `e` of type `ty`, which C lends a callback or closure
@@ -2596,7 +2800,34 @@ impl<'a> Gen<'a> {
 		// An interface each variant's struct implements, sealed by a method of its own. Each
 		// method is a function of the interface, which each variant's forwards to.
 		let seal = format!("is_{c}");
-		let (mut methods, statics) = self.members(&ty, &c, &rust, e.traits, &e.methods, &Ty::Struct(c.clone()));
+		let (methods, mut statics) = self.members(&ty, &c, &rust, e.traits, &e.methods, &Ty::Struct(c.clone()));
+		// A `&mut self` method writes back a whole value, perhaps of another variant, which an
+		// interface's method cannot: it is a function of the package taking a pointer to it.
+		let (written, mut methods): (Vec<Method>, Vec<Method>) = methods
+			.into_iter()
+			.partition(|m| m.receiver.as_ref().is_some_and(|r| r.starts_with("self *")));
+		for mut method in written {
+			let receiver = method.receiver.take().expect("a method has its receiver");
+			let old = format!("{name}.{}", method.name);
+			method.name = self.claim(
+				&format!("{name}{}", method.name),
+				format!("`{rust}`'s `&mut self` method"),
+			);
+			method.body = method
+				.body
+				.replace(&format!("\"{old}\")"), &format!("\"{}\")", method.name));
+			if let Some(host) = method.host.take()
+				&& let Some(holder) = host.held.as_ref().and_then(|held| self.holders.get_mut(held))
+			{
+				*holder = holder.replacen(&format!(" {old}"), &format!(" {}", method.name), 1);
+			}
+			let pointer = receiver.strip_prefix("self ").expect("a receiver is self").to_string();
+			method.params.insert(0, ("self".to_string(), pointer));
+			if let Some(key) = &method.key {
+				self.locked.insert(key.clone(), method.name.clone());
+			}
+			statics.push(method);
+		}
 		// Each variant's struct declares its fields beside the methods it forwards, so a method
 		// takes a trailing `_` beside one, as a record's does beside its own.
 		let mut taken: BTreeSet<String> = (e.variants.iter())
@@ -3080,12 +3311,32 @@ impl<'a> Gen<'a> {
 		match ty {
 			Type::Option(inner) => match inner.base() {
 				Type::Object(_) => format!("if {e} != nil {{ {e}.Handle_.Moved() }}"),
+				Type::Option(item) => {
+					let v = format!("v{depth}_");
+					format!(
+						"if {e} != nil {{ if {v}, ok := {e}.Get(); ok {{ {} }} }}",
+						self.close(item, &v, depth + 1)
+					)
+				}
 				_ => {
 					let v = format!("v{depth}_");
 					format!("if {e} != nil {{ {v} := *{e}; {} }}", self.close(inner, &v, depth + 1))
 				}
 			},
 			Type::Box(inner) => self.close(inner, e, depth),
+			Type::Result(ok, err) => {
+				let v = format!("v{depth}_");
+				let side = |held: &Type, get: &str| match self.abi.moves(held) {
+					true => format!(
+						"if {v}, ok := {e}.{get}(); ok {{ {} }}",
+						self.close(held, &v, depth + 1)
+					),
+					false => String::new(),
+				};
+				let sides = [side(ok, "Value"), side(err, "Err")];
+				let sides: Vec<String> = sides.into_iter().filter(|side| !side.is_empty()).collect();
+				sides.join("; ")
+			}
 			Type::Tuple(elements) if elements.len() == 1 => self.close(&elements[0], e, depth),
 			Type::Tuple(elements) => {
 				let closes: Vec<String> = (elements.iter().enumerate())
@@ -3096,6 +3347,11 @@ impl<'a> Gen<'a> {
 			}
 			Type::List(_, inner) => {
 				let v = format!("v{depth}_");
+				// A native map's keys hold no handle, and its range gives its values.
+				let inner = match native(ty) {
+					Some((_, Some(value))) => value,
+					_ => inner,
+				};
 				format!("for _, {v} := range {e} {{ {} }}", self.close(inner, &v, depth + 1))
 			}
 			_ => format!("{e}.Handle_.Moved()"),
@@ -3810,10 +4066,11 @@ impl<'a> Gen<'a> {
 			Type::Record(i) => (&api.records[*i].home.krate, &self.type_names[&self.abi.record(*i)]),
 			Type::Enum(i) => (&api.enums[*i].home.krate, &self.type_names[&self.abi.enumeration(*i)]),
 			Type::Object(i) => (&api.objects[*i].home.krate, &self.type_names[&self.abi.object(*i)]),
+			Type::Unit => return format!("[{}.ErrUnit]", self.set.name(Packages::STD)),
 			_ => {
-				let key = self.abi.key(err);
+				let key = error_key(self.abi, err);
 				let (name, (home, _)) = (self.thrown.iter())
-					.find(|(_, (_, thrown))| self.abi.key(thrown) == key)
+					.find(|(_, (_, thrown))| error_key(self.abi, thrown) == key)
 					.expect("each error is thrown");
 				(home, name)
 			}
@@ -3846,9 +4103,9 @@ impl<'a> Gen<'a> {
 				let wrapped = match err.base() {
 					Type::Record(_) | Type::Enum(_) | Type::Object(_) => None,
 					_ => {
-						let key = abi.key(err);
+						let key = error_key(abi, err);
 						let (name, (home, _)) = (self.thrown.iter())
-							.find(|(_, (_, thrown))| abi.key(thrown) == key)
+							.find(|(_, (_, thrown))| error_key(abi, thrown) == key)
 							.expect("each error is thrown");
 						Some(self.qualify(home, name))
 					}
@@ -3915,13 +4172,16 @@ impl<'a> Gen<'a> {
 	/// The Go error of the C error `e` of type `err`: itself if an exported type, which then
 	/// implements `error`, or else in a struct of its own.
 	fn lift_err(&mut self, err: &Type, e: &str) -> String {
+		if *err == Type::Unit {
+			return self.qualify(Packages::STD, "ErrUnit");
+		}
 		let lifted = self.lift(err, e);
 		match err.base() {
 			Type::Record(_) | Type::Enum(_) | Type::Object(_) => lifted,
 			_ => {
-				let key = self.abi.key(err);
+				let key = error_key(self.abi, err);
 				let (name, (home, _)) = (self.thrown.iter())
-					.find(|(_, (_, thrown))| self.abi.key(thrown) == key)
+					.find(|(_, (_, thrown))| error_key(self.abi, thrown) == key)
 					.expect("each error is thrown");
 				let name = self.qualify(home, name);
 				format!("{name}{{Value: {lifted}}}")
@@ -4006,6 +4266,94 @@ fn out_name(declared: &Type, k: usize) -> String {
 		Type::Tuple(_) => format!("c_out{k}_"),
 		_ => "c_out_".to_string(),
 	}
+}
+
+/// The key, and a map's value or `None` for a set, of a hash map or set that crosses as Go's
+/// own `map`: Go compares a `string` by its bytes, as Rust's `Eq` does a `String`.
+fn native(ty: &Type) -> Option<(&Type, Option<&Type>)> {
+	let Type::List(collection, inner) = ty else {
+		return None;
+	};
+	abi::native_key(collection, inner, true)?;
+	match (collection, &**inner) {
+		(Collection::HashMap, Type::Tuple(pair)) => Some((&pair[0], Some(&pair[1]))),
+		(_, key) => Some((key, None)),
+	}
+}
+
+/// A list's kind, as its Go helpers and error struct tell it apart: an array of its count, a
+/// native map or set, or any other.
+#[derive(Clone, Copy, PartialEq)]
+enum Listed {
+	Array(usize),
+	Map,
+	Set,
+	List,
+}
+
+/// Each list in `ty`, in order, as [`Listed`] tells them apart.
+fn listed(ty: &Type) -> Vec<Listed> {
+	fn walk(ty: &Type, out: &mut Vec<Listed>) {
+		match ty {
+			Type::List(collection, inner) => {
+				out.push(match (native(ty), collection) {
+					(Some((_, Some(_))), _) => Listed::Map,
+					(Some((_, None)), _) => Listed::Set,
+					(None, Collection::Array(n)) => Listed::Array(*n),
+					(None, _) => Listed::List,
+				});
+				walk(inner, out);
+			}
+			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => walk(inner, out),
+			Type::Result(ok, err) => {
+				walk(ok, out);
+				walk(err, out);
+			}
+			Type::Tuple(elements) => elements.iter().for_each(|e| walk(e, out)),
+			_ => {}
+		}
+	}
+	let mut out = Vec::new();
+	walk(ty, &mut out);
+	out
+}
+
+/// What keeps apart the Go helpers of types whose C names are alike: each list in `ty`, in
+/// order, as `a<N>` for an array of `N`, `m` or `s` for a native map or set, and `l` for any
+/// other, or nothing where every list is another, so most helpers keep their C names.
+fn shape(ty: &Type) -> String {
+	let listed = listed(ty);
+	if listed.iter().all(|l| *l == Listed::List) {
+		return String::new();
+	}
+	let mut out = "_".to_string();
+	for l in listed {
+		let _ = match l {
+			Listed::Array(n) => write!(out, "a{n}"),
+			Listed::Map => write!(out, "m"),
+			Listed::Set => write!(out, "s"),
+			Listed::List => write!(out, "l"),
+		};
+	}
+	out
+}
+
+/// The key of the Go struct of an error of `ty` that is no exported type: its C key, then,
+/// where a native map or set is in it, each list in it, so one of a native map is apart from
+/// one of a list of pairs. An array returns as any other list.
+fn error_key(abi: &Abi<'_>, ty: &Type) -> String {
+	let mut key = abi.key(ty);
+	let listed = listed(ty);
+	if listed.iter().any(|l| matches!(l, Listed::Map | Listed::Set)) {
+		for l in listed {
+			key.push_str(match l {
+				Listed::Map => "_map",
+				Listed::Set => "_set",
+				Listed::Array(_) | Listed::List => "_vec",
+			});
+		}
+	}
+	key
 }
 
 /// Whether a list of `elem` crosses as one block, whose Go type is laid out as its C type.

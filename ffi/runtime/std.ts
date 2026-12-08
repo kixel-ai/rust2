@@ -24,6 +24,17 @@ export type U128Limbs = {
 	readonly lo: number;
 	readonly [brand]: "u128";
 };
+/**
+ * An `i128` past 2^53 in magnitude: four 32-bit limbs of its two's complement bits, `hi` an
+ * int32, and `w2`, `w1`, and `lo` each a uint32.
+ */
+export type I128Limbs = {
+	readonly hi: number;
+	readonly w2: number;
+	readonly w1: number;
+	readonly lo: number;
+	readonly [brand]: "i128";
+};
 
 /**
  * A number of the Rust integer type `T`: its brand is type-only, so a plain number, such
@@ -40,6 +51,8 @@ export type u64 = Num<"u64"> | U64Limbs;
 export type i64 = Num<"i64"> | I64Limbs;
 /** Rust's `u128`: a number while it is a safe integer, and its limbs past that. */
 export type u128 = Num<"u128"> | U128Limbs;
+/** Rust's `i128`: a number while it is a safe integer, and its limbs past that. */
+export type i128 = Num<"i128"> | I128Limbs;
 
 /** An `f32` NaN other than `NaN`, which stands for Rust's `f32::NAN`: its bits, a uint32. */
 export type F32Nan = { readonly bits: number; readonly [brand]: "f32" };
@@ -70,11 +83,33 @@ export function Err<E>(error: E): Result<never, E> {
 }
 
 /**
+ * The error of a `Result` whose error is Rust's `()`, which holds nothing: a new one each
+ * time, so tell one apart by `instanceof`.
+ */
+export class UnitError extends Error {
+	constructor() {
+		super("()");
+		this.name = "UnitError";
+	}
+}
+
+/**
  * The `None` of an `Option` whose `Some` may be `undefined`, as `Option<()>`'s is. Registered,
  * so two copies of this package in one app, as npm's and JSR's are, agree on it.
  */
 export const None: unique symbol = Symbol.for("@rust2/std None");
 export type None = typeof None;
+
+/**
+ * Rust's `Option` inside another, `Option<Option<T>>`, whose outer `None` is `undefined`:
+ * `{ value }` for a `Some`, and `None` for its own `None`.
+ */
+export type Option<T> = { readonly value: T } | None;
+
+/** A `Some` of an `Option` inside another. */
+export function Some<T>(value: T): Option<T> {
+	return { value };
+}
 
 /** A place a call writes back what Rust left a `&mut` value as, in `v`. */
 export type Place<T> = { v: T };
@@ -150,7 +185,7 @@ export function int(v: number, min: number, max: number, what: string): number {
 }
 
 /** A `NonZero`'s integer, which throws if zero. */
-export function nonZero<T extends number | u64 | i64>(v: T): T {
+export function nonZero<T extends number | u64 | i64 | u128 | i128>(v: T): T {
 	if (v === 0) throw new RangeError("a NonZero is zero");
 	return v;
 }
@@ -257,6 +292,12 @@ export function u128ToBig(v: u128): bigint {
 	return (BigInt(v.hi) << 96n) | (BigInt(v.w2) << 64n) | (BigInt(v.w1) << 32n) | BigInt(v.lo);
 }
 
+/** An `i128` as a `bigint`. */
+export function i128ToBig(v: i128): bigint {
+	if (typeof v === "number") return BigInt(v);
+	return (BigInt(v.hi) << 96n) | (BigInt(v.w2) << 64n) | (BigInt(v.w1) << 32n) | BigInt(v.lo);
+}
+
 /** The `u64` of a `bigint`, which throws outside its range. */
 export function u64FromBig(v: bigint): u64 {
 	if (v < 0n || v > 0xffffffffffffffffn) throw new RangeError(`${v} is no u64`);
@@ -275,6 +316,44 @@ export function u128FromBig(v: bigint): u128 {
 	if (v <= 0x1fffffffffffffn) return Number(v);
 	const word = (n: bigint) => Number(BigInt.asUintN(32, v >> n));
 	return { hi: word(96n), w2: word(64n), w1: word(32n), lo: word(0n) } as U128Limbs;
+}
+
+/** The `i128` of a `bigint`, which throws outside its range. */
+export function i128FromBig(v: bigint): i128 {
+	if (BigInt.asIntN(128, v) !== v) throw new RangeError(`${v} is no i128`);
+	if (v >= -0x1fffffffffffffn && v <= 0x1fffffffffffffn) return Number(v);
+	const word = (n: bigint) => Number(BigInt.asUintN(32, v >> n));
+	return { hi: word(96n) | 0, w2: word(64n), w1: word(32n), lo: word(0n) } as I128Limbs;
+}
+
+/** The `i128` of its two's complement bits' 32-bit words, `hi` an int32 and the rest uint32s. */
+export function i128Of(hi: number, w2: number, w1: number, lo: number): i128 {
+	if (hi === 0 && w2 === 0 && w1 < 0x200000) return w1 * TWO32 + lo;
+	if (hi === -1 && w2 === 0xffffffff && w1 >= 0xffe00000) {
+		const v = (w1 - TWO32) * TWO32 + lo;
+		if (Number.isSafeInteger(v)) return v;
+	}
+	return { hi, w2, w1, lo } as I128Limbs;
+}
+
+/**
+ * An `i128`'s two's complement bits as 32-bit words, low first, each a uint32: one out of
+ * range, or limbs of a safe integer, throws.
+ */
+export function i128Words(v: i128): [number, number, number, number] {
+	if (typeof v === "number") {
+		if (!Number.isSafeInteger(v)) throw new RangeError(`${v} is no i128`);
+		const hi = Math.floor(v / TWO32);
+		const sign = v < 0 ? 0xffffffff : 0;
+		return [v - hi * TWO32, hi >>> 0, sign, sign];
+	}
+	// Each read once, so a getter's value is the one checked.
+	const { hi, w2, w1, lo } = v;
+	const words = [lo, w1, w2];
+	if (hi !== (hi | 0) || !words.every((x) => x >>> 0 === x) || typeof i128Of(hi, w2, w1, lo) === "number") {
+		throw new RangeError(`${JSON.stringify(v)} is no i128 in its one form`);
+	}
+	return [lo, w1, w2, hi >>> 0];
 }
 
 // Bytes.

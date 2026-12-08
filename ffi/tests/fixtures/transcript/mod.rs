@@ -384,6 +384,9 @@ impl Transcript {
 			Type::F64 => "f64".to_string(),
 			Type::Char => "char".to_string(),
 			Type::U128 => "u128".to_string(),
+			Type::I128 => "i128".to_string(),
+			Type::NonZeroU128 => "non_zero_u128".to_string(),
+			Type::NonZeroI128 => "non_zero_i128".to_string(),
 			Type::Duration => "duration".to_string(),
 			Type::Array(n) => format!("array_u8_{n}"),
 			Type::SocketAddr(family) => addr(true, *family).to_string(),
@@ -395,7 +398,8 @@ impl Transcript {
 			Type::Range(int) => format!("range_{}", int.rust()),
 			Type::Bound(int) => format!("bound_{}", int.rust()),
 			Type::Bounds(int) => format!("bounds_{}", int.rust()),
-			Type::Ref(_, inner) | Type::Box(inner) => self.spelling(inner),
+			Type::Result(ok, err) => format!("result_{}_{}", self.spelling(ok), self.spelling(err)),
+			Type::Ref(_, inner) | Type::Box(inner) | Type::Arc(inner) => self.spelling(inner),
 			other => panic!("no key spells {other:?}"),
 		}
 	}

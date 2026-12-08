@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x09a6716e8366ff10ULL)
+#define API_CONTRACT ((uint64_t)0x83d33232ae3e4d2aULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -112,6 +112,7 @@ typedef struct api_c api_c;
 typedef struct api_Quantity api_Quantity;
 typedef struct api_Pass api_Pass;
 typedef struct api_Key api_Key;
+typedef struct api_Pinboard api_Pinboard;
 typedef struct api_clash_Seed api_clash_Seed;
 typedef struct api_clash_Empty_string api_clash_Empty_string;
 typedef struct api_clash_Store api_clash_Store;
@@ -303,6 +304,17 @@ typedef struct api_vec_path {
 	void *owner;
 } api_vec_path;
 void api_vec_path_free(api_vec_path vec);
+typedef struct api_result_u32_string {
+	bool ok;
+	uint32_t value;
+	std_buf error;
+} api_result_u32_string;
+typedef struct api_vec_result_u32_string {
+	const api_result_u32_string *ptr;
+	size_t len;
+	void *owner;
+} api_vec_result_u32_string;
+void api_vec_result_u32_string_free(api_vec_result_u32_string vec);
 typedef struct api_vec_socket_addr {
 	const std_socket_addr *ptr;
 	size_t len;
@@ -391,6 +403,16 @@ typedef struct api_vec_tuple_string_Ticket {
 	void *owner;
 } api_vec_tuple_string_Ticket;
 void api_vec_tuple_string_Ticket_free(api_vec_tuple_string_Ticket vec);
+typedef struct api_tuple_string_u32 {
+	std_buf _0;
+	uint32_t _1;
+} api_tuple_string_u32;
+typedef struct api_vec_tuple_string_u32 {
+	const api_tuple_string_u32 *ptr;
+	size_t len;
+	void *owner;
+} api_vec_tuple_string_u32;
+void api_vec_tuple_string_u32_free(api_vec_tuple_string_u32 vec);
 typedef struct api_vec_u16 {
 	const uint16_t *ptr;
 	size_t len;
@@ -497,6 +519,18 @@ typedef struct api_option_non_zero_u64 {
 	bool some;
 	uint64_t value;
 } api_option_non_zero_u64;
+typedef struct api_option_option_string {
+	bool some;
+	std_buf value;
+} api_option_option_string;
+typedef struct api_option_u32 {
+	bool some;
+	uint32_t value;
+} api_option_u32;
+typedef struct api_option_option_u32 {
+	bool some;
+	api_option_u32 value;
+} api_option_option_u32;
 typedef struct api_polar_Point {
 	uint8_t turns;
 	uint32_t distance;
@@ -516,10 +550,6 @@ typedef struct api_option_tuple_Counter_Refusal {
 	bool some;
 	api_tuple_Counter_Refusal value;
 } api_option_tuple_Counter_Refusal;
-typedef struct api_option_u32 {
-	bool some;
-	uint32_t value;
-} api_option_u32;
 typedef struct api_tuple_option_u32 {
 	api_option_u32 _0;
 } api_tuple_option_u32;
@@ -634,10 +664,6 @@ typedef struct api_tuple_bytes_u32 {
 	std_buf _0;
 	uint32_t _1;
 } api_tuple_bytes_u32;
-typedef struct api_tuple_string_u32 {
-	std_buf _0;
-	uint32_t _1;
-} api_tuple_string_u32;
 typedef struct api_tuple_u32_u32 {
 	uint32_t _0;
 	uint32_t _1;
@@ -859,6 +885,10 @@ typedef struct api_Dial {
 typedef struct api_Knob {
 	uint64_t level;
 } api_Knob;
+typedef struct api_Walk {
+	uint32_t taken;
+	std_buf last;
+} api_Walk;
 typedef struct api_polar_Turn {
 	uint8_t part;
 } api_polar_Turn;
@@ -1153,6 +1183,19 @@ typedef struct api_Rank {
 		api_Rank_Ranked ranked;
 	};
 } api_Rank;
+typedef enum api_Lamp_tag {
+	API_LAMP_OFF = 0,
+	API_LAMP_ON = 1,
+} api_Lamp_tag;
+typedef struct api_Lamp_On {
+	uint8_t level;
+} api_Lamp_On;
+typedef struct api_Lamp {
+	api_Lamp_tag tag;
+	union {
+		api_Lamp_On on;
+	};
+} api_Lamp;
 typedef enum api_clash_Candidate_tag {
 	API_CLASH_CANDIDATE_NONE = 0,
 	API_CLASH_CANDIDATE_MATCH = 1,
@@ -1659,6 +1702,11 @@ bool api_Knob_eq(const api_Knob *a, const api_Knob *b);
 API_MUST_USE std_buf api_Knob_debug(const api_Knob *self);
 api_Knob api_Knob_default(void);
 uint64_t api_Knob_doubled(const api_Knob *self);
+void api_Walk_free(api_Walk *self);
+bool api_Walk_eq(const api_Walk *a, const api_Walk *b);
+API_MUST_USE std_buf api_Walk_debug(const api_Walk *self);
+API_MUST_USE api_Walk api_Walk_default(void);
+uint32_t api_Walk_step(api_Walk *self, uint32_t n, std_buf last);
 void api_polar_Point_free(api_polar_Point *self);
 bool api_polar_Point_eq(const api_polar_Point *a, const api_polar_Point *b);
 API_MUST_USE std_buf api_polar_Point_debug(const api_polar_Point *self);
@@ -1791,6 +1839,10 @@ bool api_Tier_eq(const api_Tier *a, const api_Tier *b);
 int8_t api_Tier_partial_cmp(const api_Tier *a, const api_Tier *b);
 int8_t api_Tier_cmp(const api_Tier *a, const api_Tier *b);
 API_MUST_USE std_buf api_Tier_debug(const api_Tier *self);
+void api_Lamp_free(api_Lamp *self);
+bool api_Lamp_eq(const api_Lamp *a, const api_Lamp *b);
+API_MUST_USE std_buf api_Lamp_debug(const api_Lamp *self);
+bool api_Lamp_toggle(api_Lamp *self);
 void api_clash_Candidate_free(api_clash_Candidate *self);
 bool api_clash_Candidate_eq(const api_clash_Candidate *a, const api_clash_Candidate *b);
 API_MUST_USE std_buf api_clash_Candidate_debug(const api_clash_Candidate *self);
@@ -2118,6 +2170,7 @@ bool api_Counter_add_to(const api_Counter *self, api_Counter *other, std_status 
 API_MUST_USE api_Label api_Counter_into_label(api_Counter *self, api_option_Point at, std_status *status);
 void api_Counter_rename(api_Counter *self, std_buf name, std_status *status);
 void api_Counter_split(api_Counter *self, uint64_t at, api_Counter **out0, api_Counter **out1, std_status *status);
+void api_Counter_halves(api_Counter *self, api_Counter **out0, api_vec_u32 *out1, std_status *status);
 bool api_Counter_is(const api_Counter *self, std_buf name, std_status *status);
 API_MUST_USE api_Counter *api_Counter_seeded_Point(std_buf name, api_Point from);
 API_MUST_USE api_Counter *api_Counter_seeded_Counter(std_buf name, const api_Counter *from, std_status *status);
@@ -2422,6 +2475,15 @@ uint64_t api_Key_hash(const api_Key *self, std_status *status);
 API_MUST_USE std_buf api_Key_debug(const api_Key *self, std_status *status);
 API_MUST_USE api_Key *api_Key_new(std_buf name);
 uint64_t api_Key_hash_of(const api_Key *self, std_status *status);
+void api_Pinboard_free(api_Pinboard *self);
+void api_Pinboard_drop(api_Pinboard *self, std_status *status);
+API_MUST_USE std_buf api_Pinboard_debug(const api_Pinboard *self, std_status *status);
+API_MUST_USE api_Pinboard *api_Pinboard_default(void);
+API_MUST_USE api_Pinboard *api_Pinboard_new(void);
+void api_Pinboard_post(const api_Pinboard *self, std_buf text, std_status *status);
+API_MUST_USE std_buf api_Pinboard_posts(const api_Pinboard *self, std_status *status);
+API_MUST_USE std_buf api_Pinboard_take_posts(const api_Pinboard *self, std_status *status);
+void api_Pinboard_clear(api_Pinboard *self, std_status *status);
 void api_clash_Seed_free(api_clash_Seed *self);
 API_MUST_USE api_clash_Seed *api_clash_Seed_default(void);
 API_MUST_USE api_clash_Seed *api_clash_Seed_default_(void);
@@ -3045,6 +3107,22 @@ ptrdiff_t api_negated(ptrdiff_t (*f)(void *data), void *f_data);
 uint32_t api_lettered(uint32_t (*f)(void *data), void *f_data);
 uint32_t api_bumped(uint32_t n, uint32_t (*f)(void *data), void *f_data, uint32_t *n_out);
 size_t api_stretched(api_Stretch stretch);
+API_MUST_USE bool api_halve(uint32_t v, uint32_t *out);
+API_MUST_USE api_Pinboard *api_shared_pinboard(void);
+bool api_is_shared_pinboard(api_Pinboard *pinboard, std_buf text, std_status *status);
+API_MUST_USE api_Gauge *api_shared_gauge(void);
+bool api_is_shared_gauge(api_Gauge *gauge, uint64_t level, std_status *status);
+API_MUST_USE api_vec_result_u32_string api_doubled_results(api_vec_result_u32_string results);
+API_MUST_USE api_vec_result_u32_string api_results(uint32_t n);
+API_MUST_USE std_buf api_described(api_vec_result_u32_string results);
+API_MUST_USE std_buf api_given(api_option_option_u32 v);
+API_MUST_USE api_option_option_string api_spelled(uint32_t n);
+uint32_t api_sum_three(api_vec_u16 v);
+uint64_t api_sum_pairs(api_vec_vec_u32 v);
+uint64_t api_sum_triples(api_vec_vec_u32 v);
+std_u128 api_negated_wide(std_u128 v);
+API_MUST_USE api_vec_tuple_string_u32 api_word_counts(std_buf text);
+uint32_t api_count_of(api_vec_tuple_string_u32 counts, std_buf word);
 uint64_t api_crowded(api_Reading reading, api_Stamp a, api_Stamp b, uint64_t n0, uint64_t n1, uint64_t n2, uint64_t n3, uint64_t n4, uint64_t n5, uint64_t n6, uint64_t n7, uint64_t n8, uint64_t n9, uint64_t n10, uint64_t n11, uint64_t n12, uint64_t n13, uint64_t n14, uint64_t n15, uint64_t n16, uint64_t n17, uint64_t n18, uint64_t n19, uint64_t n20, uint64_t n21, uint64_t n22, uint64_t n23, uint64_t n24, uint64_t n25, uint64_t n26, uint64_t n27, uint64_t n28, uint64_t n29, uint64_t n30, uint64_t n31, uint64_t n32, uint64_t n33, uint64_t n34, uint64_t n35, uint64_t n36, uint64_t n37, uint64_t n38, uint64_t n39, uint64_t n40, uint64_t n41, uint64_t n42, uint64_t n43, uint64_t n44, uint64_t n45, uint64_t n46, uint64_t n47, uint64_t n48, uint64_t n49, uint64_t n50, uint64_t n51, uint64_t n52, uint64_t n53, uint64_t n54, uint64_t n55, uint64_t n56, uint64_t n57, uint64_t n58, uint64_t n59, uint64_t n60, uint64_t n61, uint64_t n62, uint64_t n63, uint64_t n64, uint64_t n65, uint64_t n66, uint64_t n67, uint64_t n68, uint64_t n69, uint64_t n70, uint64_t n71, uint64_t n72, uint64_t n73, uint64_t n74, uint64_t n75, uint64_t n76, uint64_t n77, uint64_t n78, uint64_t n79, uint64_t n80, uint64_t n81, uint64_t n82, uint64_t n83, uint64_t n84, uint64_t n85, uint64_t n86, uint64_t n87, uint64_t n88, uint64_t n89, uint64_t n90, uint64_t n91, uint64_t n92, uint64_t n93, uint64_t n94, uint64_t n95, uint64_t n96, uint64_t n97, uint64_t n98, uint64_t n99, uint64_t n100, uint64_t n101, uint64_t n102, uint64_t n103, uint64_t n104, uint64_t n105, uint64_t n106, uint64_t n107, uint64_t n108, uint64_t n109, uint64_t n110, uint64_t n111, uint64_t n112, uint64_t n113, uint64_t n114, uint64_t n115, uint64_t n116, uint64_t n117, uint64_t n118);
 uint64_t api_crammed(api_Moment a, api_Moment b, uint64_t n0, uint64_t n1, uint64_t n2, uint64_t n3, uint64_t n4, uint64_t n5, uint64_t n6, uint64_t n7, uint64_t n8, uint64_t n9, uint64_t n10, uint64_t n11, uint64_t n12, uint64_t n13, uint64_t n14, uint64_t n15, uint64_t n16, uint64_t n17, uint64_t n18, uint64_t n19, uint64_t n20, uint64_t n21, uint64_t n22, uint64_t n23, uint64_t n24, uint64_t n25, uint64_t n26, uint64_t n27, uint64_t n28, uint64_t n29, uint64_t n30, uint64_t n31, uint64_t n32, uint64_t n33, uint64_t n34, uint64_t n35, uint64_t n36, uint64_t n37, uint64_t n38, uint64_t n39, uint64_t n40, uint64_t n41, uint64_t n42, uint64_t n43, uint64_t n44, uint64_t n45, uint64_t n46, uint64_t n47, uint64_t n48, uint64_t n49, uint64_t n50, uint64_t n51, uint64_t n52, uint64_t n53, uint64_t n54, uint64_t n55, uint64_t n56, uint64_t n57, uint64_t n58, uint64_t n59, uint64_t n60, uint64_t n61, uint64_t n62, uint64_t n63, uint64_t n64, uint64_t n65, uint64_t n66, uint64_t n67, uint64_t n68, uint64_t n69, uint64_t n70, uint64_t n71, uint64_t n72, uint64_t n73, uint64_t n74, uint64_t n75, uint64_t n76, uint64_t n77, uint64_t n78, uint64_t n79, uint64_t n80, uint64_t n81, uint64_t n82, uint64_t n83, uint64_t n84, uint64_t n85, uint64_t n86, uint64_t n87, uint64_t n88, uint64_t n89, uint64_t n90, uint64_t n91, uint64_t n92, uint64_t n93, uint64_t n94, uint64_t n95, uint64_t n96, uint64_t n97, uint64_t n98, uint64_t n99, uint64_t n100, uint64_t n101, uint64_t n102, uint64_t n103, uint64_t n104, uint64_t n105, uint64_t n106, uint64_t n107, uint64_t n108, uint64_t n109, uint64_t n110, uint64_t n111, uint64_t n112, uint64_t n113, uint64_t n114, uint64_t n115, uint64_t n116, uint64_t n117, uint64_t n118, uint64_t n119, uint64_t n120, uint64_t n121, uint64_t n122, uint64_t n123);
 uint32_t api_jni_one(void);

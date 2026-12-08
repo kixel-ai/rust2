@@ -14,6 +14,16 @@ public struct RangeU64: Hashable, Sendable {
 	public var end: Swift.UInt64
 	@inlinable public init(start: Swift.UInt64, end: Swift.UInt64)
 }
+public struct FixedArray4<Element>: Swift.RandomAccessCollection, Swift.MutableCollection {
+	@inlinable public init(_ items: [Element]) throws
+	@inlinable public var items: [Element] { get }
+	@inlinable public var startIndex: Swift.Int { get }
+	@inlinable public var endIndex: Swift.Int { get }
+	@inlinable public subscript(i: Swift.Int) -> Element { get set }
+}
+extension FixedArray4: Swift.Equatable where Element: Swift.Equatable {}
+extension FixedArray4: Swift.Hashable where Element: Swift.Hashable {}
+extension FixedArray4: Swift.Sendable where Element: Swift.Sendable {}
 @frozen public struct TupleSessionDriver: ~Copyable, Sendable {
 	public var _0: Session
 	public var _1: Driver
@@ -1656,7 +1666,7 @@ public enum KuicSockDemuxDiscard: Sendable, CustomDebugStringConvertible, Equata
 	case overflow
 	@inlinable public var debugDescription: Swift.String { get }
 	@inlinable public static func == (a: KuicSockDemuxDiscard, b: KuicSockDemuxDiscard) -> Swift.Bool
-	@inlinable public static var ALL: [KuicSockDemuxDiscard] { get }
+	@inlinable public static var ALL: FixedArray4<KuicSockDemuxDiscard> { get }
 	@inlinable public func asStr() -> Swift.String
 }
 public enum KuicSockUdpEcnCodepoint: Sendable, CustomDebugStringConvertible, Equatable {
@@ -8563,19 +8573,55 @@ public struct Bytes: Hashable, Sendable, RandomAccessCollection {
 	@inlinable public static func == (a: Bytes, b: Bytes) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 }
-public struct U128: Hashable, Comparable, Sendable, CustomStringConvertible {
+public struct U128: Hashable, Comparable, Sendable, CustomStringConvertible, Swift.ExpressibleByIntegerLiteral {
 	public var high: UInt64
 	public var low: UInt64
 	@inlinable public init(high: UInt64, low: UInt64)
 	@inlinable public init(_ value: UInt64)
+	@inlinable public init(integerLiteral value: UInt64)
 	@inlinable public static func < (a: U128, b: U128) -> Bool
 	@inlinable public var description: Swift.String { get }
 }
-public struct NonZero<T: Swift.FixedWidthInteger & Sendable>: Hashable, Comparable, Sendable, CustomStringConvertible {
+public struct I128: Hashable, Comparable, Sendable, CustomStringConvertible, Swift.ExpressibleByIntegerLiteral {
+	public var high: Int64
+	public var low: UInt64
+	@inlinable public init(high: Int64, low: UInt64)
+	@inlinable public init(_ value: Int64)
+	@inlinable public init(integerLiteral value: Int64)
+	@inlinable public static func < (a: I128, b: I128) -> Bool
+	@inlinable public var description: Swift.String { get }
+}
+public struct NonZero<T: Hashable & Comparable & Sendable & CustomStringConvertible & Swift.ExpressibleByIntegerLiteral>: Hashable, Comparable, Sendable, CustomStringConvertible {
 	public let value: T
 	@unsafe @inlinable public init(unsafeUnchecked value: T)
 	@inlinable public init(_ value: T) throws
 	@inlinable public static func < (a: NonZero, b: NonZero) -> Swift.Bool
+	@inlinable public var description: Swift.String { get }
+}
+public enum Option<Wrapped: ~Copyable>: ~Copyable {
+	case none
+	case some(Wrapped)
+}
+extension Option: Copyable where Wrapped: Copyable {}
+extension Option: Sendable where Wrapped: Sendable & ~Copyable {}
+extension Option: Equatable where Wrapped: Equatable {}
+extension Option: Hashable where Wrapped: Hashable {}
+extension Option where Wrapped: ~Copyable {
+	@inlinable public init(_ optional: consuming Wrapped?)
+}
+extension Option {
+	@inlinable public var optional: Wrapped? { get }
+}
+public enum RustResult<Success: ~Copyable, Failure: ~Copyable>: ~Copyable {
+	case ok(Success)
+	case err(Failure)
+}
+extension RustResult: Copyable where Success: Copyable, Failure: Copyable {}
+extension RustResult: Sendable where Success: Sendable & ~Copyable, Failure: Sendable & ~Copyable {}
+extension RustResult: Equatable where Success: Equatable, Failure: Equatable {}
+extension RustResult: Hashable where Success: Hashable, Failure: Hashable {}
+public struct UnitError: Swift.Error, Hashable, Sendable, CustomStringConvertible {
+	@inlinable public init()
 	@inlinable public var description: Swift.String { get }
 }
 public struct CheckError: Swift.Error, CustomStringConvertible, Sendable {

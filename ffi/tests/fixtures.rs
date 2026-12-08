@@ -1324,13 +1324,8 @@ fn two_exports_share_kotlin_std() {
 	step::write(&main, TWIN_KOTLIN);
 	let classes = dir.join("classes");
 	let jar = PathBuf::from(coroutines());
-	let sources = [
-		api.out.join("kotlin").join("api.kt"),
-		out.join("kotlin").join("twin.kt"),
-		// One copy of the package, as an app holds.
-		api.out.join("kotlin").join("rust2"),
-		main.clone(),
-	];
+	// The api export's every part and its copy of the package, the one an app holds.
+	let sources = [api.out.join("kotlin"), out.join("kotlin").join("twin.kt"), main.clone()];
 	let reads: Vec<&Path> = sources.iter().map(PathBuf::as_path).chain([jar.as_path()]).collect();
 	Step {
 		stamp: &step::stamp(&classes),
