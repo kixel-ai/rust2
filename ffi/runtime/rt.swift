@@ -380,6 +380,30 @@ extension Native {
 		return try UnsafeBufferPointer(start: ptr, count: len).map(lift)
 	}
 
+	/// As `list`, of a hash map's pairs, as a `Dictionary`. Rust's keys are distinct, and
+	/// Swift compares the keys it holds natively as Rust's `Eq` does, so none merge.
+	static func map<C, K: Swift.Hashable, V>(
+		_ ptr: UnsafePointer<C>?, _ len: Int, _ lift: (C) throws -> (K, V)
+	) rethrows -> [K: V] {
+		var map = [K: V](minimumCapacity: len)
+		for i in 0..<len {
+			let (key, value) = try lift(ptr![i])
+			map[key] = value
+		}
+		return map
+	}
+
+	/// As `map`, of a hash set's keys, as a `Set`.
+	static func set<C, K: Swift.Hashable>(
+		_ ptr: UnsafePointer<C>?, _ len: Int, _ lift: (C) throws -> K
+	) rethrows -> Swift.Set<K> {
+		var set = Swift.Set<K>(minimumCapacity: len)
+		for i in 0..<len {
+			set.insert(try lift(ptr![i]))
+		}
+		return set
+	}
+
 	/// The C array of numbers Rust returned, copied whole.
 	static func block<T>(_ ptr: UnsafePointer<T>?, _ len: Int) -> [T] {
 		guard let ptr else { return [] }
@@ -774,8 +798,10 @@ extension Native {
 		}
 
 		/// `items` as a C array, each lowered by `lower`: never null, so an empty one is
-		/// told apart from a missing one.
-		func list<T, C>(_ items: [T], _ lower: (T) throws -> C) rethrows -> (UnsafePointer<C>, Int) {
+		/// told apart from a missing one. A `Dictionary`'s are its pairs, and a `Set`'s its keys.
+		func list<Items: Swift.Collection, C>(
+			_ items: Items, _ lower: (Items.Element) throws -> C
+		) rethrows -> (UnsafePointer<C>, Int) {
 			let array = UnsafeMutablePointer<C>.allocate(capacity: Swift.max(items.count, 1))
 			blocks.append(UnsafeMutableRawPointer(array))
 			// Rust only reads an array's items.

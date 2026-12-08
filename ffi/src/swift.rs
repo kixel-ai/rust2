@@ -447,6 +447,15 @@ impl<'a> Gen<'a> {
 		unique(&self.structs, ty)
 	}
 
+	/// Whether `ty` is a `HashMap` or `HashSet` Swift holds as its own `Dictionary` or
+	/// `Set`: keyed by a `bool`, an integer, or a `char`, which Swift compares as Rust's `Eq`
+	/// does, and of values Swift copies, as a `Dictionary`'s must be. Any other stays a list,
+	/// as one keyed by a `String` does, which Swift compares by canonical equivalence, so a
+	/// `Dictionary` would merge `"\u{e9}"` and `"e\u{301}"`, which Rust keeps apart.
+	fn native(&self, ty: &Type) -> bool {
+		matches!(ty, Type::List(c, inner) if abi::native_key(c, inner, false).is_some() && !self.unique(inner))
+	}
+
 	/// The element of the span Swift borrows a shared slice of bytes or of a block's numbers
 	/// as, in place, which the compiler keeps from escaping the call.
 	fn spanned(&self, ty: &Type) -> Option<String> {
@@ -557,6 +566,11 @@ impl<'a> Gen<'a> {
 			Type::List(Collection::Array(n), inner) => {
 				format!("{}<{}>", self.fixed[&(*n, self.unique(inner))], self.sw(inner))
 			}
+			Type::List(Collection::HashMap, pair) if self.native(ty) => match &**pair {
+				Type::Tuple(pair) => format!("[{}: {}]", self.sw(&pair[0]), self.sw(&pair[1])),
+				other => unreachable!("a map of {other:?}"),
+			},
+			Type::List(_, key) if self.native(ty) => format!("Swift.Set<{}>", self.sw(key)),
 			Type::List(_, inner) if self.unique(inner) => format!("UniqueArray<{}>", self.sw(inner)),
 			Type::List(_, inner) => format!("[{}]", self.sw(inner)),
 			Type::Waker => "@Sendable () -> Void".to_string(),
@@ -910,9 +924,11 @@ impl<'a> Gen<'a> {
 			Type::List(_, inner) => {
 				let (v, c) = (self.fresh("v"), self.fresh("c"));
 				let item = self.lift(inner, &c);
-				let list = match self.unique(inner) {
-					true => "unique",
-					false => "list",
+				let list = match ty {
+					Type::List(Collection::HashMap, _) if self.native(ty) => "map",
+					_ if self.native(ty) => "set",
+					_ if self.unique(inner) => "unique",
+					_ => "list",
 				};
 				format!(
 					"{{ () -> {} in var {v} = {e}; defer {{ {v}.len = 0; {}({v}) }}; return Native.{list}({v}.ptr, {v}.len) {{ {c} in {item} }} }}()",
@@ -1021,6 +1037,10 @@ impl<'a> Gen<'a> {
 				});
 			}
 		}
+		// Before the tuples, whose fields may name an array's struct.
+		for (n, unique) in self.fixed_arrays() {
+			self.fixed_array(n, unique);
+		}
 		// Each named before any is written, since one tuple's fields may name another.
 		for c in tuples.keys() {
 			let name = self.claim(&self.class(c), &[], format!("the tuple `{c}`"));
@@ -1032,9 +1052,6 @@ impl<'a> Gen<'a> {
 		}
 		for (c, elements) in &tuples {
 			self.tuple(c, elements);
-		}
-		for (n, unique) in self.fixed_arrays() {
-			self.fixed_array(n, unique);
 		}
 		for (c, n) in &abi.arrays {
 			// Its bytes inline, in C's struct, as `InlineArray` would hold them from macOS 26.

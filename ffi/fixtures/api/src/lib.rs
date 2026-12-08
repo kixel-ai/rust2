@@ -445,6 +445,13 @@ impl Counter {
 		let below = Counter::new(&self.name, self.value - above);
 		(below, Counter::new(&format!("{}+", self.name), above))
 	}
+
+	/// The counter and its value's low and high halves: a tuple of an object and an array
+	/// of an element other than `u8`.
+	pub fn halves(self) -> (Counter, [u32; 2]) {
+		let halves = [self.value as u32, (self.value >> 32) as u32];
+		(self, halves)
+	}
 }
 
 /// What only Kotlin exports: a method taking the env of the Java thread calling.
