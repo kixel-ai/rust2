@@ -2263,6 +2263,10 @@ fn python(built: &Built, calls: &[Call]) -> String {
 			Kind::Pair => format!("s.pair_{n}(s.make_{n}({seed}), {seed}, s.make_{n}({other}))"),
 			Kind::Maybe => match seed % 2 {
 				0 => format!("s.maybe_{n}(None)"),
+				// An `Option` inside one is the runtime's.
+				_ if declaration(&source, &format!("def maybe_{n}(")).contains("(v: _std.Option[") => {
+					format!("s.maybe_{n}(rust2_std.Option(s.make_{n}({seed})))")
+				}
 				_ => format!("s.maybe_{n}(s.make_{n}({seed}))"),
 			},
 			Kind::Held => format!("held(s.Holder{n}, s.make_{n}, s.digest_{n}, {seed}, {other})"),
@@ -2279,7 +2283,7 @@ fn python(built: &Built, calls: &[Call]) -> String {
 		let _ = writeln!(body, "\tprint(f\"{} {{{value}}}\")", call.label());
 	}
 	format!(
-		"import asyncio\nimport typing\n\nimport {name} as s\n\n\n{PYTHON_HELPERS}{sinks}async def main() -> None:\n{body}\n\nasyncio.run(main())\n"
+		"import asyncio\nimport typing\n\nimport rust2_std\n\nimport {name} as s\n\n\n{PYTHON_HELPERS}{sinks}async def main() -> None:\n{body}\n\nasyncio.run(main())\n"
 	)
 }
 

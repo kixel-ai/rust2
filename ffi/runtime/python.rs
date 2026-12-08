@@ -839,6 +839,74 @@ pub fn u128_out(value: rt::U128) -> R<Obj> {
 	}
 }
 
+/// An `i128`'s two's complement bits, from any `int` or object with `__index__` in its range.
+pub fn i128_in(obj: *mut PyObject) -> R<rt::U128> {
+	// SAFETY: the thread is attached, and `obj` is live.
+	unsafe {
+		let index = Obj::new(PyNumber_Index(obj))?;
+		let shift = uint_out(64)?;
+		// `>>` floors, so an `i128`'s high half is an `i64`, its sign included.
+		let high = Obj::new(PyNumber_Rshift(index.ptr(), shift.ptr()))?;
+		let mut over = 0;
+		let hi = PyLong_AsLongLongAndOverflow(high.ptr(), &mut over);
+		if over != 0 {
+			return overflow("int out of range for Rust's i128");
+		}
+		if hi == -1 && !PyErr_Occurred().is_null() {
+			return Err(Raised);
+		}
+		// The low 64 bits of its two's complement, which a negative int has too.
+		let lo = PyLong_AsUnsignedLongLongMask(index.ptr());
+		if lo == u64::MAX && !PyErr_Occurred().is_null() {
+			return Err(Raised);
+		}
+		Ok(rt::U128 { lo, hi: hi as u64 })
+	}
+}
+
+/// An `i128` of the two's complement bits `value`.
+pub fn i128_out(value: rt::U128) -> R<Obj> {
+	match value.hi as i64 {
+		0 => uint_out(value.lo),
+		-1 if (value.lo as i64) < 0 => int_out(value.lo as i64),
+		hi => {
+			// SAFETY: the thread is attached, and each operand is live; `|` of a negative
+			// int takes its two's complement, so the low bits are `lo`'s.
+			unsafe {
+				let high = Obj::new(PyNumber_Lshift(int_out(hi)?.ptr(), uint_out(64)?.ptr()))?;
+				Obj::new(PyNumber_Or(high.ptr(), uint_out(value.lo)?.ptr()))
+			}
+		}
+	}
+}
+
+/// A `NonZero<u128>`'s or `NonZero<i128>`'s bits, which `bits` read, with a zero raising
+/// `ValueError`.
+pub fn nonzero_wide(bits: R<rt::U128>) -> R<rt::U128> {
+	let bits = bits?;
+	match bits.lo == 0 && bits.hi == 0 {
+		true => value_error("a NonZero is zero"),
+		false => Ok(bits),
+	}
+}
+
+/// A `[T; n]`'s items, which `list` read, raising `ValueError` unless there are `n`.
+pub fn sized<T>(list: R<rt::List<T>>, n: usize) -> R<rt::List<T>> {
+	let list = list?;
+	match list.len == n {
+		true => Ok(list),
+		false => value_error(&format!("expected an array of {n} items, got {}", list.len)),
+	}
+}
+
+/// `()`, which only `None` is.
+pub fn unit_in(obj: *mut PyObject) -> R<()> {
+	match is_none(obj) {
+		true => Ok(()),
+		false => expected_named(obj, "None"),
+	}
+}
+
 pub fn float_in(obj: *mut PyObject) -> R<f64> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	let value = unsafe { PyFloat_AsDouble(obj) };
