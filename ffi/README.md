@@ -803,7 +803,9 @@ operations carry what the executor needs of its library's threads.
   which a `&mut self` or `self` call aborts on, as an `Arc` lends its value only shared. One
   taken is lent as a `const T &`, which the call leaves to its caller: Rust shares the `Arc`
   of a handle that holds one, and moves an owned handle's value into a new one, after
-  which a call on that handle aborts.
+  which a call on that handle aborts. An owned handle that another copy of a sharing type
+  holds, or a pending future borrows, lends a clone instead, as moving out of one does, so
+  every copy stays whole; each copy of a handle that holds an `Arc` shares it.
 - **Checks**: a borrow or move Rust's rules refuse aborts with its message, naming the
   function as C++ calls it, such as `Ledger::published`, and what holds the borrow it met
   if known, once the call's full expression ends: so does a use or
@@ -841,8 +843,12 @@ operations carry what the executor needs of its library's threads.
   for one kept past its `buf` across statements: `buf` is a `[[gsl::Owner]]`, and `view`,
   `slice`, and `items` are `[[gsl::Pointer]]`s. A `Vec<T>` is a `std::vector`, as are a
   `VecDeque`, a `SmallVec`, and a `BinaryHeap`, in the order `into_vec` gives, and as a
-  `BTreeSet` and a `BTreeMap` are, of their items or key-value tuples, a `HashSet` and a
-  `HashMap` are, in no promised order. A list
+  `BTreeSet` and a `BTreeMap` are, of their items or key-value tuples in Rust's order,
+  which no C++ container keeps. A `HashSet` of, or a `HashMap` keyed by, a `bool`, an
+  integer, a `char`, or a `String` is a `std::unordered_set` or `std::unordered_map`, as a
+  parameter takes it too, whose key's `==` and `std::hash` are Rust's `Eq`, as a `buf`'s,
+  of its bytes, is; one of any other key is a `std::vector` of its items or key-value
+  tuples, in no promised order. A list
   parameter of a fixed-width integer other than `u8` (bytes) or `u128` or of a float, as
   `&[f32]` or `Vec<u64>`, is a `slice<T>`, which Rust reads in place and copies only if it
   keeps it: a pointer and a count, or any contiguous range of `T`, such as a

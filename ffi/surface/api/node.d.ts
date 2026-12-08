@@ -3461,6 +3461,8 @@ export declare function stretched(stretch: Stretch): std.u64;
 export declare function halve(v: number): std.Result<number, std.UnitError>;
 export declare function sharedPinboard(): Pinboard;
 export declare function isSharedPinboard(pinboard: Pinboard, text: string): boolean;
+export declare function sharedGauge(): Gauge;
+export declare function isSharedGauge(gauge: Gauge, level: std.u64): boolean;
 export declare function doubledResults(results: (std.Result<number, string>)[]): (std.Result<number, string>)[];
 export declare function results(n: number): (std.Result<number, string>)[];
 export declare function described(results: (std.Result<number, string>)[]): string;

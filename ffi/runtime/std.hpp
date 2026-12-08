@@ -32,6 +32,8 @@
 #include <thread>
 #include <tuple>
 #include <type_traits>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -425,21 +427,48 @@ public:
 template <class R, void (*Free)(R *), R *(*Clone)(const R *), bool (*Borrowed)(const R *)>
 class shared {
 	::std::shared_ptr<R> ptr_;
+	// Whether the handle shares an `Arc` Rust returned, which a call taking an `Arc` shares
+	// in turn rather than moving the value out.
+	bool arced_ = false;
 
 	shared() noexcept = default;
+
+	// Whether a move out of the handle would leave another copy, or a pending future
+	// borrowing the value, without it.
+	bool held_elsewhere() const {
+		return ptr_.use_count() > 1 || (ptr_ != nullptr && Borrowed(ptr_.get()));
+	}
 
 public:
 	explicit shared(R *raw) : ptr_(raw, deleter<R, Free>{}) {}
 
+	// The handle of an `Arc` Rust returned.
+	static shared of_arc(R *raw) {
+		shared s(raw);
+		s.arced_ = true;
+		return s;
+	}
+
 	R *get() const noexcept {
 		return ptr_.get();
+	}
+	// The handle for a call taking an `Arc`: this one if it shares an `Arc`, whose count
+	// Rust takes, or if no other copy holds it, whose value Rust moves out, as it does a
+	// unique handle's; else a clone, which `keep` holds until the call returns, so Rust
+	// moves the clone's value out and leaves every copy whole.
+	template <class Keep>
+	R *arc(Keep &keep) const {
+		if (arced_ || !held_elsewhere()) {
+			return ptr_.get();
+		}
+		return keep.hold(shared(Clone(ptr_.get())).ptr_);
 	}
 	// The handle for a call that moves the value out, held by this copy alone: a clone's
 	// while another copy shares it, as Rust would move a clone out and leave the copy be.
 	// A pending future made from a copy holds no copy here, but borrows the value in Rust,
 	// as though it held one. A moved-from copy is left for the call to refuse, naming it.
 	R *own() {
-		if (ptr_.use_count() > 1 || (ptr_ != nullptr && Borrowed(ptr_.get()))) {
+		if (held_elsewhere()) {
 			*this = shared(Clone(ptr_.get()));
 		}
 		return ptr_.get();
@@ -644,6 +673,15 @@ public:
 	}
 	::std::string_view str() const noexcept RUST2_FFI_LIFETIMEBOUND {
 		return view(*this).str();
+	}
+
+	// Equal bytes, as Rust's `Eq` of a `String` or a `Vec<u8>` compares them, so a `HashMap`
+	// keyed by either keeps its keys apart as Rust does.
+	friend bool operator==(const buf &a, const buf &b) noexcept {
+		return a.size() == b.size() && ::std::memcmp(a.data(), b.data(), a.size()) == 0;
+	}
+	friend bool operator!=(const buf &a, const buf &b) noexcept {
+		return !(a == b);
 	}
 
 	friend struct detail::access;
@@ -1244,6 +1282,12 @@ struct access {
 	static auto own(T &object) {
 		return object.raw_.own();
 	}
+	// The handle of an object whose copies share it, lent to a call taking an `Arc`, any
+	// clone it needs kept in the call's arena `a`.
+	template <class T, class A>
+	static auto arc(const T &object, A &a) {
+		return object.raw_.arc(a);
+	}
 	// A `Copy` value's C struct, which only Rust reads.
 	template <class T>
 	static auto bits(const T &value) noexcept {
@@ -1258,6 +1302,11 @@ struct access {
 	template <class T, class R>
 	static T wrap(R *raw) {
 		return T(decltype(T::raw_)(raw));
+	}
+	// The handle `raw` of an `Arc` Rust returned, owned by a `T` whose copies share it.
+	template <class T, class R>
+	static T wrap_arc(R *raw) {
+		return T(decltype(T::raw_)::of_arc(raw));
 	}
 	// `raw`, which Rust lends for a call, as a `T` that never frees it.
 	template <class T, class R>
@@ -1365,6 +1414,14 @@ public:
 		held_.push_back(::std::move(array));
 		return C{ptr, len, nullptr};
 	}
+
+	// `handle`, freed once the call returns.
+	template <class R>
+	R *hold(::std::shared_ptr<R> handle) {
+		R *raw = handle.get();
+		held_.push_back(::std::move(handle));
+		return raw;
+	}
 };
 
 // The numbers of `items`, a `slice` or a `std::vector`, as the C array `C`, in place: never
@@ -1391,6 +1448,21 @@ template <class T, class C, class F, class Free>
 	out.reserve(c.len);
 	for (::std::size_t i = 0; i < c.len; i++) {
 		out.push_back(lift(c.ptr[i]));
+	}
+	c.len = 0;
+	free(c);
+	return out;
+}
+
+// The C array `c` of a `HashMap`'s pairs or a `HashSet`'s items Rust returned, as the map or
+// set `M`, each lifted by `lift` into what `M` inserts; `free` then frees the array alone.
+// Rust's keys are distinct, by an equality `M`'s keeps, so none merges.
+template <class M, class C, class F, class Free>
+M lift_hashed(C c, F lift, Free free) {
+	M out;
+	out.reserve(c.len);
+	for (::std::size_t i = 0; i < c.len; i++) {
+		out.insert(lift(c.ptr[i]));
 	}
 	c.len = 0;
 	free(c);
@@ -1703,5 +1775,15 @@ auto future<Op>::via(Exec exec) && {
 #endif
 
 } // namespace rs
+
+namespace std {
+// A `buf`'s hash, of its bytes, agreeing with its `==`.
+template <>
+struct hash<::rs::buf> {
+	size_t operator()(const ::rs::buf &b) const noexcept {
+		return hash<string_view>{}(b.str());
+	}
+};
+} // namespace std
 
 #endif // RUST2_STD_HPP_

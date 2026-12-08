@@ -346,6 +346,17 @@ impl<'a> Header<'a> {
 			Type::SocketAddr(family) => format!("::{}::{}", self.ns, crate::abi::addr(true, *family)),
 			Type::IpAddr(family) => format!("::{}::{}", self.ns, crate::abi::addr(false, *family)),
 			Type::List(Collection::Array(n), inner) => format!("::std::array<{}, {n}>", self.owned(inner)),
+			Type::List(Collection::HashMap, inner) if hashed(ty) => {
+				let Type::Tuple(pair) = &**inner else {
+					unreachable!("a map holds pairs")
+				};
+				format!(
+					"::std::unordered_map<{}, {}>",
+					self.owned(&pair[0]),
+					self.owned(&pair[1])
+				)
+			}
+			Type::List(_, inner) if hashed(ty) => format!("::std::unordered_set<{}>", self.owned(inner)),
 			Type::List(_, inner) => format!("::std::vector<{}>", self.owned(inner)),
 			Type::Waker => format!("::{}::waker", self.ns),
 			Type::Option(inner) => format!("::std::optional<{}>", self.nested(inner)),
@@ -462,6 +473,10 @@ impl<'a> Header<'a> {
 		let Type::List(_, inner) = ty else {
 			unreachable!("{ty:?} is no Vec")
 		};
+		// A map or set takes only its own type, whose items are already distinct.
+		if hashed(ty) {
+			return self.owned(ty);
+		}
 		let held = self.held(inner);
 		match (held == self.owned(inner), moves(self.abi, inner)) {
 			(true, _) if is_array(ty) => self.owned(ty),
@@ -500,13 +515,15 @@ impl<'a> Header<'a> {
 	}
 
 	/// Whether lowering a `ty` lowers a `Vec`, whose array lives in the arena `a_` until
-	/// the call returns.
+	/// the call returns, or an `Arc` of an object whose copies share a handle, whose clone
+	/// does.
 	fn arena(&self, ty: &Type) -> bool {
 		let api = self.abi.api;
 		match ty {
 			// A block crosses in place.
 			Type::List(..) if ty.block().is_some() => false,
 			Type::List(..) => true,
+			Type::Arc(_) => self.shared_arc(ty),
 			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) => self.arena(inner),
 			Type::Result(ok, err) => self.arena(ok) || self.arena(err),
 			Type::Tuple(elements) => elements.iter().any(|e| self.arena(e)),
@@ -514,6 +531,12 @@ impl<'a> Header<'a> {
 			Type::Enum(i) => (api.enums[*i].variants.iter()).any(|v| v.fields.iter().any(|f| self.arena(&f.ty))),
 			_ => false,
 		}
+	}
+
+	/// Whether `ty` is an `Arc` of an object whose copies share one handle, which a call
+	/// taking the `Arc` is lent a clone of while another copy holds it.
+	fn shared_arc(&self, ty: &Type) -> bool {
+		matches!(ty, Type::Arc(inner) if matches!(**inner, Type::Object(i) if self.abi.api.objects[i].shared))
 	}
 
 	/// The arena a value's `lower` takes, if it lowers a `Vec`.
@@ -633,7 +656,9 @@ impl<'a> Header<'a> {
 			Type::I128 => format!("{d}::lower_i128({e})"),
 			Type::NonZeroU128 => format!("{e}.get()"),
 			Type::NonZeroI128 => format!("{d}::lower_i128({e}.get())"),
-			// Lent, as a `&T` is.
+			// Lent, as a `&T` is, or as a clone when other copies share its handle, since Rust
+			// moves an owned handle's value into the `Arc`.
+			Type::Arc(_) if self.shared_arc(ty) => format!("{d}::access::arc({e}, a_)"),
 			Type::Arc(_) => format!("{d}::access::raw({e})"),
 			Type::Result(ok, err) => {
 				let c = abi.result(ok, err);
@@ -743,6 +768,8 @@ impl<'a> Header<'a> {
 			// Rust's, never zero, so the check passes.
 			Type::NonZeroU128 => format!("{}({e})", self.owned(ty)),
 			Type::NonZeroI128 => format!("{}({d}::lift_i128({e}))", self.owned(ty)),
+			// Marked as sharing its `Arc`, which a call taking one shares in turn.
+			Type::Arc(inner) if self.shared_arc(ty) => format!("{d}::access::wrap_arc<{}>({e})", self.owned(inner)),
 			Type::Arc(inner) => self.lift(inner, e),
 			Type::Result(ok, err) => {
 				let r = self.owned(ty);
@@ -761,6 +788,25 @@ impl<'a> Header<'a> {
 				let items = self.lift(&Type::List(Collection::Vec, inner.clone()), e);
 				format!("{d}::fixed<{n}>({items})")
 			}
+			// Rust's keys, distinct by an equality C++'s `==` keeps, so none merges.
+			Type::List(c, inner) if hashed(ty) => {
+				let x = format!("c{}_", lists(inner));
+				let item = match (c, &**inner) {
+					(Collection::HashMap, Type::Tuple(pair)) => format!(
+						"::std::pair<{}, {}>({}, {})",
+						self.owned(&pair[0]),
+						self.owned(&pair[1]),
+						self.lift(&pair[0], &format!("{x}._0")),
+						self.lift(&pair[1], &format!("{x}._1"))
+					),
+					_ => self.lift(inner, &x),
+				};
+				format!(
+					"{d}::lift_hashed<{}>({e}, [&](const auto &{x}) {{ return {item}; }}, &::{})",
+					self.owned(ty),
+					abi::join(&abi.list(inner), "free")
+				)
+			}
 			Type::List(_, inner) if ty.block().is_some() => format!(
 				"{d}::lift_block<{}>({e}, &::{})",
 				self.owned(inner),
@@ -778,9 +824,10 @@ impl<'a> Header<'a> {
 			Type::Option(inner) => {
 				let owned = self.nested(inner);
 				match inner.base() {
-					Type::Object(_) => {
-						format!("({e} ? ::std::optional<{owned}>({d}::access::wrap<{owned}>({e})) : ::std::nullopt)")
-					}
+					Type::Object(_) => format!(
+						"({e} ? ::std::optional<{owned}>({}) : ::std::nullopt)",
+						self.lift(inner, e)
+					),
 					Type::List(..) => format!(
 						"({e}.ptr ? ::std::optional<{owned}>({}) : ::std::nullopt)",
 						self.lift(inner, e)
@@ -2697,6 +2744,13 @@ fn moves(abi: &Abi<'_>, ty: &Type) -> bool {
 		// An `Arc`'s handle is lent.
 		_ => false,
 	}
+}
+
+/// Whether `ty` is a `HashMap` or `HashSet` that crosses as a `std::unordered_map` or
+/// `std::unordered_set`: of a key whose `==` and `std::hash` agree with Rust's `Eq`, as a
+/// `buf`'s, of its bytes, do for a `String`. The C ABI passes its pairs or items as a list.
+fn hashed(ty: &Type) -> bool {
+	matches!(ty, Type::List(c, inner) if crate::abi::native_key(c, inner, true).is_some())
 }
 
 /// Whether `ty` is a `[T; N]` of any `T` but `u8`, a `std::array` in C++.

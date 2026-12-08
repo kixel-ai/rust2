@@ -28,6 +28,8 @@ const PRELUDE: &str = r#"// Generated from fixtures/api/examples/transcript.rs b
 #include <optional>
 #include <string>
 #include <type_traits>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -847,6 +849,11 @@ impl Emitter<'_> {
 			Type::Duration => "api::duration".to_string(),
 			Type::SocketAddr(_) | Type::IpAddr(_) => format!("api::{}", self.t.spelling(ty)),
 			Type::List(super::ir::Collection::Array(n), inner) => format!("std::array<{}, {n}>", self.ctype(inner)),
+			Type::List(super::ir::Collection::HashMap, inner) if hashed(ty) => match &**inner {
+				Type::Tuple(pair) => format!("std::unordered_map<{}, {}>", self.ctype(&pair[0]), self.ctype(&pair[1])),
+				_ => unreachable!("a map holds pairs"),
+			},
+			Type::List(_, inner) if hashed(ty) => format!("std::unordered_set<{}>", self.ctype(inner)),
 			Type::List(_, inner) => format!("std::vector<{}>", self.ctype(inner)),
 			Type::Option(inner) => format!("std::optional<{}>", self.nested(inner)),
 			Type::Result(ok, err) => {
@@ -1505,6 +1512,22 @@ impl Emitter<'_> {
 
 /// Whether `ty` is a tuple in C++, whose elements `std::get` reads, rather than a range's or
 /// bounds' members.
+/// Whether `ty` is a `HashMap` or `HashSet` the header holds as a `std::unordered_map` or
+/// `std::unordered_set`, as rust2-ffi's `abi::native_key` says: of a `bool`, integer,
+/// `char`, or `String` key.
+fn hashed(ty: &Type) -> bool {
+	use super::ir::Collection;
+	let key = match ty {
+		Type::List(Collection::HashMap, inner) => match &**inner {
+			Type::Tuple(pair) => &pair[0],
+			_ => return false,
+		},
+		Type::List(Collection::HashSet, key) => &**key,
+		_ => return false,
+	};
+	matches!(key, Type::Bool | Type::Int(_) | Type::Char | Type::String)
+}
+
 fn is_tuple(ty: &Type) -> bool {
 	matches!(ty, Type::Tuple(_))
 }

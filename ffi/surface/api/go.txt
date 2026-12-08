@@ -148,6 +148,7 @@ func Hook(f func()) error
 func Host(url *p_url.Url) (*string, error)
 func IsFamily(family Family) bool
 func IsKept(status Status) bool
+func IsSharedGauge(gauge *Gauge, level uint64) (bool, error)
 func IsSharedPinboard(pinboard *Pinboard, text string) (bool, error)
 func Jam(n uint32) (uint32, error)
 func JniOne() uint32
@@ -1228,6 +1229,7 @@ type Gauge struct {
 	Handle_ *p_rt.Handle_
 }
 func NewGauge(level uint64) *Gauge
+func SharedGauge() *Gauge
 func (self *Gauge) Clone() (*Gauge, error)
 func (self *Gauge) Close() error
 func (self *Gauge) IntoLevel() (uint64, error)

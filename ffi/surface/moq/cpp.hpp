@@ -10824,6 +10824,8 @@ namespace std {
 #include <thread>
 #include <tuple>
 #include <type_traits>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -10920,6 +10922,8 @@ namespace rs {
 		const ::std::uint8_t *begin() const noexcept;
 		const ::std::uint8_t *end() const noexcept;
 		::std::string_view str() const noexcept RUST2_FFI_LIFETIMEBOUND;
+		friend bool operator==(const buf &a, const buf &b) noexcept;
+		friend bool operator!=(const buf &a, const buf &b) noexcept;
 	};
 	class input {
 		input(const char *text) noexcept : input(view(text));
@@ -11019,6 +11023,11 @@ namespace rs {
 		template <class Exec, class F> task then(Exec exec, F f) &&;
 		template <class Exec, class F, class E> task then(Exec exec, F f, E on_error) &&;
 		template <class Exec> auto via(Exec exec) &&;
+	};
+}
+namespace std {
+	template <> struct hash<::rs::buf> {
+		size_t operator()(const ::rs::buf &b) const noexcept;
 	};
 }
 #endif

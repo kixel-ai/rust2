@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x948b0bcaa97732a7ULL)
+#define API_CONTRACT ((uint64_t)0x320bc452f3d62052ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -3099,6 +3099,8 @@ size_t api_stretched(api_Stretch stretch);
 API_MUST_USE bool api_halve(uint32_t v, uint32_t *out);
 API_MUST_USE api_Pinboard *api_shared_pinboard(void);
 bool api_is_shared_pinboard(api_Pinboard *pinboard, std_buf text, std_status *status);
+API_MUST_USE api_Gauge *api_shared_gauge(void);
+bool api_is_shared_gauge(api_Gauge *gauge, uint64_t level, std_status *status);
 API_MUST_USE api_vec_result_u32_string api_doubled_results(api_vec_result_u32_string results);
 API_MUST_USE api_vec_result_u32_string api_results(uint32_t n);
 API_MUST_USE std_buf api_described(api_vec_result_u32_string results);

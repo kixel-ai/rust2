@@ -2262,6 +2262,8 @@ U64 stretched(Stretch stretch);
 int halve(int v);
 Pinboard sharedPinboard();
 bool isSharedPinboard(Pinboard pinboard, String text);
+Gauge sharedGauge();
+bool isSharedGauge(Gauge gauge, U64 level);
 List<Result<int, String>> doubledResults(List<Result<int, String>> results);
 List<Result<int, String>> results(int n);
 String described(List<Result<int, String>> results);

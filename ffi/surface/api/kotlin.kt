@@ -2143,6 +2143,8 @@ fun stretched(stretch: api.Stretch): kotlin.ULong
 @kotlin.jvm.JvmName("halve") @kotlin.jvm.Throws(rust2.std.UnitException::class) fun halve(v: kotlin.UInt): kotlin.UInt
 fun sharedPinboard(): api.Pinboard
 fun isSharedPinboard(pinboard: api.Pinboard, text: kotlin.String): kotlin.Boolean
+fun sharedGauge(): api.Gauge
+@kotlin.jvm.JvmName("isSharedGauge") fun isSharedGauge(gauge: api.Gauge, level: kotlin.ULong): kotlin.Boolean
 fun doubledResults(results: kotlin.collections.List<rust2.std.Result<kotlin.UInt, kotlin.String>>): kotlin.collections.List<rust2.std.Result<kotlin.UInt, kotlin.String>>
 @kotlin.jvm.JvmName("results") fun results(n: kotlin.UInt): kotlin.collections.List<rust2.std.Result<kotlin.UInt, kotlin.String>>
 fun described(results: kotlin.collections.List<rust2.std.Result<kotlin.UInt, kotlin.String>>): kotlin.String

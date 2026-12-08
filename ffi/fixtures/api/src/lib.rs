@@ -6816,6 +6816,25 @@ pub fn is_shared_pinboard(pinboard: Arc<Pinboard>, text: &str) -> bool {
 	Arc::ptr_eq(&pinboard, the_pinboard())
 }
 
+/// The one gauge `shared_gauge` shares.
+fn the_gauge() -> &'static Arc<Gauge> {
+	static GAUGE: std::sync::OnceLock<Arc<Gauge>> = std::sync::OnceLock::new();
+	GAUGE.get_or_init(|| Arc::new(Gauge::new(0)))
+}
+
+/// The gauge every call shares, which crosses as its `Arc`: an object whose copies may share
+/// one handle, as a pinboard's may not.
+pub fn shared_gauge() -> Arc<Gauge> {
+	Arc::clone(the_gauge())
+}
+
+/// Whether `gauge` is `shared_gauge`'s, the same `Arc` rather than a clone, after setting its
+/// level, which each clone reads, to `level`.
+pub fn is_shared_gauge(gauge: Arc<Gauge>, level: u64) -> bool {
+	gauge.set(level);
+	Arc::ptr_eq(&gauge, the_gauge())
+}
+
 /// Each `Ok` of `results` doubled, each `Err` kept: `Result`s inside a value.
 pub fn doubled_results(results: Vec<Result<u32, String>>) -> Vec<Result<u32, String>> {
 	results.into_iter().map(|r| r.map(|v| v * 2)).collect()

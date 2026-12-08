@@ -1210,6 +1210,30 @@ int lifetimes() {
 		}) == 3, "a copy of a lent object reads it during the call");
 	}
 
+	// A call taking an `Arc` of a shared type moves a clone of a handle another copy holds
+	// into its `Arc`, leaving every copy whole, and shares the `Arc` a handle Rust returned
+	// holds, in each of its copies.
+	{
+		api::Gauge a = api::Gauge::new_(1);
+		api::Gauge b = a;
+		check(!api::is_shared_gauge(a, 2), "a gauge of its own is no shared one");
+		check(a.level() == 2 && b.level() == 2, "a call taking an Arc leaves each shared copy whole");
+		api::Gauge shared = api::shared_gauge();
+		api::Gauge copy = shared;
+		check(api::is_shared_gauge(shared, 3) && api::is_shared_gauge(copy, 4) && shared.level() == 4,
+		      "each copy of a returned Arc's handle shares the Arc");
+	}
+
+	// A `HashMap` keyed by a `String` is a `std::unordered_map`, whose keys compare and hash
+	// by their bytes, as Rust's do.
+	{
+		std::unordered_map<api::buf, std::uint32_t> counts = api::word_counts("a b a");
+		check(counts.size() == 2 && counts.at(api::buf("a")) == 2 && counts.at(api::buf("b")) == 1,
+		      "a HashMap returns as an unordered_map");
+		counts[api::buf("c")] = 5;
+		check(api::count_of(counts, "c") == 5 && api::count_of(counts, "a") == 2, "an unordered_map passes as a HashMap");
+	}
+
 	// Returned bytes own Rust's buffer, so they outlive the object they came from; a view
 	// or span of them lasts only as long as they do.
 	{

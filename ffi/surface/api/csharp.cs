@@ -2613,6 +2613,8 @@ namespace Api {
 		public static uint Halve(uint v);
 		public static Pinboard SharedPinboard();
 		public static bool IsSharedPinboard(Pinboard pinboard, Str text);
+		public static Gauge SharedGauge();
+		public static bool IsSharedGauge(Gauge gauge, ulong level);
 		public static Result<uint, Str>[] DoubledResults(Result<uint, Str>[] results);
 		public static Result<uint, Str>[] Results(uint n);
 		public static Str Described(Result<uint, Str>[] results);

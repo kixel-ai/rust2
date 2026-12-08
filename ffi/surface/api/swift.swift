@@ -2072,6 +2072,8 @@ public let WORD: Swift.UInt
 @inlinable public func halve(_ v: Swift.UInt32) throws -> Swift.UInt32
 @inlinable public func sharedPinboard() -> Pinboard
 @inlinable public func isSharedPinboard(_ pinboard: borrowing Pinboard, _ text: Swift.String) throws -> Swift.Bool
+@inlinable public func sharedGauge() -> Gauge
+@inlinable public func isSharedGauge(_ gauge: borrowing Gauge, _ level: Swift.UInt64) throws -> Swift.Bool
 @inlinable public func doubledResults(_ results: [RustResult<Swift.UInt32, Swift.String>]) -> [RustResult<Swift.UInt32, Swift.String>]
 @inlinable public func results(_ n: Swift.UInt32) -> [RustResult<Swift.UInt32, Swift.String>]
 @inlinable public func described(_ results: [RustResult<Swift.UInt32, Swift.String>]) -> Swift.String
