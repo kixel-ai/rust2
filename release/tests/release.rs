@@ -1518,17 +1518,33 @@ fn route(
 		}
 		("POST", "/graphql") => {
 			let request: Value = serde_json::from_slice(body).unwrap();
-			assert!(
-				request["query"]
-					.as_str()
-					.unwrap()
-					.contains("enablePullRequestAutoMerge")
-			);
-			let (id, method) = (&request["variables"]["id"], &request["variables"]["method"]);
+			let query = request["query"].as_str().unwrap();
+			let id = &request["variables"]["id"];
 			let number = state.pulls.iter().position(|p| p["node_id"] == *id).unwrap() + 1;
-			log(&state, format!("auto-merge #{number} {}", method.as_str().unwrap()));
-			state.pulls[number - 1]["auto_merge"] = json!({"merge_method": method});
-			ok(json!({"data": {"enablePullRequestAutoMerge": {"clientMutationId": null}}}))
+			let pull = &mut state.pulls[number - 1];
+			if query.contains("mergeStateStatus") {
+				let node = json!({
+					"isInMergeQueue": pull["in_queue"] == true,
+					"autoMergeRequest": pull["auto_merge"],
+					"mergeStateStatus": pull["merge_state"].as_str().unwrap_or("BLOCKED"),
+				});
+				return ok(json!({"data": {"node": node}}));
+			}
+			let event = if query.contains("enablePullRequestAutoMerge") {
+				// GitHub refuses auto-merge on a pull request that can merge now.
+				if pull["merge_state"] == "CLEAN" {
+					return ok(json!({"errors": [{"message": "Pull request is in clean status"}]}));
+				}
+				let method = request["variables"]["method"].clone();
+				pull["auto_merge"] = json!({"merge_method": method});
+				format!("auto-merge #{number} {}", method.as_str().unwrap())
+			} else {
+				assert!(query.contains("enqueuePullRequest"), "{query}");
+				pull["in_queue"] = true.into();
+				format!("enqueue #{number}")
+			};
+			log(&state, event);
+			ok(json!({"data": {}}))
 		}
 		("GET", "/api/v1/trusted_publishing/github_configs") => {
 			assert_eq!(auth, FIRST_TOKEN);
@@ -2032,8 +2048,21 @@ fn run_opens_one_auto_merged_fix_pr_and_a_gated_pr_per_unit_then_publishes_each_
 	fixture.commit("feat(bravo)!: rename (#13)");
 	fixture.edit("charlie/src/lib.rs", "pub fn f() {}\npub fn h() {}\n");
 	fixture.commit("feat(charlie): add h (#14)");
+	// echo's fix lands through a merge-commit queue, as two commits and their merge.
+	fixture.git(&["checkout", "-q", "-b", "topic"]);
 	fixture.edit("echo/src/lib.rs", "pub fn f() { let _ = 2; }\n");
-	fixture.commit("fix(echo): tweak (#15)");
+	fixture.git(&["commit", "-qam", "wip"]);
+	fixture.edit("echo/src/lib.rs", "pub fn f() { let _ = 3; }\n");
+	fixture.git(&["commit", "-qam", "more"]);
+	fixture.git(&["checkout", "-q", "main"]);
+	fixture.git(&[
+		"merge",
+		"-q",
+		"--no-ff",
+		"-m",
+		"Merge pull request #15 from o/topic\n\nfix(echo): tweak",
+		"topic",
+	]);
 	fixture.edit(
 		"delta/Cargo.toml",
 		&fixture.read("delta/Cargo.toml").replace("publish = false\n", ""),
@@ -2112,6 +2141,15 @@ fn run_opens_one_auto_merged_fix_pr_and_a_gated_pr_per_unit_then_publishes_each_
 	mock.run(&fixture, &[]).unwrap();
 	assert_eq!(fixture.events(), Vec::<String>::new());
 
+	// With auto-merge turned off once its checks passed, the fix joins the merge queue directly.
+	{
+		let mut state = mock.state.lock().unwrap();
+		state.pulls[2]["auto_merge"] = Value::Null;
+		state.pulls[2]["merge_state"] = "CLEAN".into();
+	}
+	mock.run(&fixture, &[]).unwrap();
+	assert_eq!(fixture.events(), ["enqueue #3"]);
+
 	// Landing the fix publishes only alpha, with its own notes, and leaves the gated pull
 	// requests, still current, untouched.
 	let landed = mock.land(&fixture, 3, Landing::Squash);
@@ -2170,8 +2208,12 @@ fn run_opens_one_auto_merged_fix_pr_and_a_gated_pr_per_unit_then_publishes_each_
 		mock.notes("charlie-v0.1.1")
 			.starts_with("- feat(charlie): add h (#14)\n\n### Additions")
 	);
+	// One line for the merged pull request, not one per commit it merged.
 	let fix = record(&fixture, &origin(&fixture, "release-pr/main/fix"), "fix");
-	assert_eq!(fix["crates"][0]["name"], "echo");
+	assert_eq!(
+		fix["crates"],
+		json!([{"name": "echo", "version": "0.1.1", "notes": "- fix(echo): tweak (#15)\n"}])
+	);
 
 	// A unit that disappears closes its pull request and deletes its branch.
 	pull(&fixture);
@@ -2427,4 +2469,35 @@ fn run_dry_run_changes_nothing() {
 	assert!(mock.pulls().is_empty());
 	assert_eq!(fixture.git(&["ls-remote", "origin", "refs/heads/release-pr/*"]), "");
 	assert_eq!(origin(&fixture, "main"), head);
+}
+
+#[test]
+fn a_failing_unit_stops_no_other_and_a_stale_checkout_reconciles_nothing() {
+	// Bumping bravo to 0.2.0 fails its post-bump hook; alpha's fix bumps cleanly.
+	let fixture = Fixture::new(
+		"\n[workspace.metadata.release]\npost-bump = [\"sh\", \"-c\", \"! grep -q 0.2.0 bravo/Cargo.toml\"]\n",
+		&[
+			("alpha", "version = \"0.1.0\"", ""),
+			("bravo", "version = \"0.1.0\"", ""),
+		],
+	);
+	let mock = Mock::start(&fixture);
+	fixture.publish_by_hand();
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix(alpha): edge (#12)");
+	fixture.edit("bravo/src/lib.rs", "pub fn g() {}\n");
+	fixture.commit("feat(bravo)!: rename (#13)");
+
+	// breaking-bravo sorts first, and fails, but the fix still gets its pull request.
+	let err = mock.run(&fixture, &[]).unwrap_err();
+	assert!(err.contains("release unit breaking-bravo"), "{err}");
+	assert_eq!(fixture.events(), ["open #1 release-pr/main/fix", "auto-merge #1 MERGE"]);
+
+	// A rerun of an older push's job, behind the branch, leaves the pull requests to the newer one.
+	let behind = fixture.git(&["rev-parse", "HEAD^"]).trim().to_string();
+	fixture.git(&["reset", "-q", "--hard", &behind]);
+	write(&fixture.log, "");
+	mock.run(&fixture, &[]).unwrap();
+	assert_eq!(fixture.events(), Vec::<String>::new());
+	assert_eq!(mock.pulls().len(), 1);
 }

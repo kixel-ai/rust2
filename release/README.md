@@ -155,9 +155,9 @@ but for [`--candidate`](#plan---candidate)'s trial merge.
     configuration can fail published code.
 
 All rules run in one fixed-point solver, so planning the plan's own result again changes nothing.
-Every bump releases the same way, breaking ones included: merging a promotion into the release
-branch is the human gate, and [`plan --candidate`](#plan---candidate) shows that merge's bumps
-before it lands. A first release (`new`) publishes with a token, since crates.io Trusted
+[`run`](#run) releases fixes through a pull request that merges itself and additions, breaks,
+and first releases through pull requests a maintainer merges; [`plan --candidate`](#plan---candidate)
+shows a promotion's bumps before it lands. A first release (`new`) publishes with a token, since crates.io Trusted
 Publishing can be configured only for a crate that already exists; its trusted publisher is then
 registered and OIDC publishing resumes. Prereleases are not planned: a next version already on
 crates.io, yanked or a prerelease, is an error.
@@ -435,7 +435,9 @@ under a squash or merge-commit queue, in two steps:
    plan disagrees with is skipped with a warning; the plan from `HEAD` covers its changes. Each
    trusted batch missing an upload, its tag at its own commit, or its GitHub Release is finished
    oldest first by [`publish`](#publish) at that commit, each crate's GitHub Release holding its
-   recorded notes. The walk stops at the newest trusted batch already finished.
+   recorded notes, and the fresh plan of each runs only once every older batch is finished, so an
+   older batch's missing tag never stops a newer one. The walk stops at the newest trusted batch
+   already finished.
 2. **Open or refresh release pull requests.** `run` plans `HEAD` and, for each ready
    [release unit](#release-units), runs [`bump --unit`](#bump) in a scratch worktree (building into
    the workspace's own target directory), writes the unit's record, and commits both as `--bot`
@@ -443,21 +445,31 @@ under a squash or merge-commit queue, in two steps:
    `release-pr/<branch>/<workspace>/<slug>` for a workspace below the repository root, so the
    bot's branches never collide with a branch such as `release`. Titled
    `chore(release): <crate> <version>, ...`, its description lists each pull request (or commit
-   naming none) in the unit as one line, then the unit's additions and breaks. Each crate's
+   naming none) in the unit as one line, then the unit's additions and breaks: under a
+   merge-commit queue, a first-parent `Merge pull request #N` merge stands for the commits it
+   merged, as `<its pull request's title> (#N)`. Each crate's
    record notes hold the same, filtered to that crate's own commits and findings, so a combined
-   `fix` release never leaks one crate's lines into another's GitHub Release.
+   `fix` release never leaks one crate's lines into another's GitHub Release; a crate with no
+   change of its own, moved by its group or a dependency, lists why it was released instead.
    - An open pull request for the unit whose branch, merged into `HEAD`, already makes the same
      tree is left alone, so its approvals stay; one that conflicts or whose release changed
      (another commit touched the unit, or its versions or lockfile moved) is force-pushed and
      retitled. Only the bot writes these branches; a push by anyone else is replaced.
-   - The `fix` unit's pull request gets auto-merge, with the branch's merge queue method, or
-     else the one merge method both its rules and the repository allow (more than one is an
-     error). `additive`, `breaking`, and `new` pull requests wait for a maintainer to merge them.
+   - The `fix` unit's pull request is set to land: auto-merge while its checks run, or, once it
+     can merge now (which auto-merge refuses), straight into the merge queue, or merged where the
+     branch has none. It uses the branch's merge queue method, or else the one merge method both
+     its rules and the repository allow (more than one is an error). One already queued or set to
+     auto-merge is left. `additive`, `breaking`, and `new` pull requests wait for a maintainer to
+     merge them.
+   - A unit whose crates a merged batch has yet to publish waits for it.
    - An open release pull request of the workspace whose unit is gone, published, emptied, or
      renamed, is closed and its branch deleted.
 
 A crate held back by an upstream gated unit gets no pull request until that unit publishes. A
-merged release publishes on the next run, which the merge's own push starts.
+merged release publishes on the next run, which the merge's own push starts. A batch or unit that
+fails stops no other: the run finishes the rest, then fails naming each. A run whose `HEAD` is
+behind the branch on `origin`, as a rerun of an older push's job is, publishes but leaves the
+pull requests to the newer run, so it never pushes a stale release over a fresh one.
 `--dry-run` reads GitHub and builds each release commit, but pushes, publishes, and changes
 nothing on GitHub, reporting what it would do. `--json` prints the plan from `HEAD` on stdout.
 

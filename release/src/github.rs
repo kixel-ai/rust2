@@ -42,6 +42,27 @@ pub enum Generated<'a> {
 	All,
 }
 
+/// How a pull request into a branch lands.
+#[derive(Clone, Copy, Debug)]
+pub struct Landing {
+	pub method: MergeMethod,
+	/// Through the branch's merge queue, rather than merged directly.
+	pub queue: bool,
+}
+
+/// Where a pull request stands on landing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Merging {
+	/// In its base's merge queue.
+	Queued,
+	/// Set to land once its checks pass.
+	AutoMerge,
+	/// Mergeable now, which auto-merge refuses.
+	Ready,
+	/// Waiting on checks, reviews, or a conflict.
+	Waiting,
+}
+
 /// How a pull request lands on its base, as GraphQL's `PullRequestMergeMethod` names it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "UPPERCASE")]
@@ -197,9 +218,9 @@ impl GitHub {
 		Ok(())
 	}
 
-	/// How a pull request into `branch` lands: its merge queue's method, or else the one method
-	/// both the branch's rules and the repository allow.
-	pub fn merge_method(&self, branch: &str) -> Result<MergeMethod> {
+	/// How a pull request into `branch` lands: through its merge queue with the queue's method, or
+	/// directly with the one method both the branch's rules and the repository allow.
+	pub fn landing(&self, branch: &str) -> Result<Landing> {
 		#[derive(Deserialize)]
 		struct Rule {
 			#[serde(rename = "type")]
@@ -218,8 +239,9 @@ impl GitHub {
 			&format!("reading {branch}'s rules"),
 		)?;
 		if let Some(queue) = rules.iter().find(|r| r.kind == "merge_queue") {
-			return serde_json::from_value(queue.parameters["merge_method"].clone())
-				.with_context(|| format!("reading {branch}'s merge queue method"));
+			let method = serde_json::from_value(queue.parameters["merge_method"].clone())
+				.with_context(|| format!("reading {branch}'s merge queue method"))?;
+			return Ok(Landing { method, queue: true });
 		}
 		let repository: Repository = self.json(
 			&format!("{}/repos/{}", self.api, self.repo),
@@ -243,28 +265,85 @@ impl GitHub {
 			}
 		}
 		match methods[..] {
-			[method] => Ok(method),
+			[method] => Ok(Landing { method, queue: false }),
 			_ => bail!(
 				"auto-merging the fix release into {branch} needs one merge method, but {branch} has no merge queue and allows {methods:?}: add a merge queue or allow one method"
 			),
 		}
 	}
 
-	/// Merge pull request `node_id` once its checks pass, through the merge queue if its base has one.
-	pub fn enable_auto_merge(&self, number: u64, node_id: &str, method: MergeMethod) -> Result<()> {
-		let what = format!("enabling auto-merge on pull request #{number}");
-		let query = "mutation($id: ID!, $method: PullRequestMergeMethod!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: $method}) { clientMutationId } }";
+	/// POST a GraphQL `query` with `variables`, returning its `data`.
+	fn graphql(&self, query: &str, variables: Value, what: &str) -> Result<Value> {
 		let (status, response) = self.send(
 			"POST",
 			&self.graphql,
-			json!({"query": query, "variables": {"id": node_id, "method": method.name()}}),
-			&what,
+			json!({"query": query, "variables": variables}),
+			what,
 		)?;
 		ensure!(status == 200, "{what}: HTTP {status}: {response}");
-		let response: Value = serde_json::from_str(&response).with_context(|| format!("parsing {what}"))?;
+		let mut response: Value = serde_json::from_str(&response).with_context(|| format!("parsing {what}"))?;
 		if let Some(errors) = response.get("errors") {
 			bail!("{what}: {errors}");
 		}
+		Ok(response["data"].take())
+	}
+
+	/// Where pull request `node_id` stands on landing.
+	pub fn merging(&self, number: u64, node_id: &str) -> Result<Merging> {
+		#[derive(Deserialize)]
+		#[serde(rename_all = "camelCase")]
+		struct Node {
+			is_in_merge_queue: bool,
+			auto_merge_request: Option<Value>,
+			merge_state_status: String,
+		}
+		let query = "query($id: ID!) { node(id: $id) { ... on PullRequest { isInMergeQueue autoMergeRequest { enabledAt } mergeStateStatus } } }";
+		let what = format!("reading pull request #{number}'s merge state");
+		let data = self.graphql(query, json!({"id": node_id}), &what)?;
+		let node: Node = serde_json::from_value(data["node"].clone()).with_context(|| format!("parsing {what}"))?;
+		Ok(if node.is_in_merge_queue {
+			Merging::Queued
+		} else if node.auto_merge_request.is_some() {
+			Merging::AutoMerge
+		} else if matches!(node.merge_state_status.as_str(), "CLEAN" | "HAS_HOOKS" | "UNSTABLE") {
+			Merging::Ready
+		} else {
+			Merging::Waiting
+		})
+	}
+
+	/// Merge pull request `node_id` once its checks pass, through the merge queue if its base has one.
+	pub fn enable_auto_merge(&self, number: u64, node_id: &str, method: MergeMethod) -> Result<()> {
+		let query = "mutation($id: ID!, $method: PullRequestMergeMethod!) { enablePullRequestAutoMerge(input: {pullRequestId: $id, mergeMethod: $method}) { clientMutationId } }";
+		self.graphql(
+			query,
+			json!({"id": node_id, "method": method.name()}),
+			&format!("enabling auto-merge on pull request #{number}"),
+		)?;
+		Ok(())
+	}
+
+	/// Add pull request `node_id`, ready to land, to its base's merge queue.
+	pub fn enqueue(&self, number: u64, node_id: &str) -> Result<()> {
+		let query = "mutation($id: ID!) { enqueuePullRequest(input: {pullRequestId: $id}) { clientMutationId } }";
+		self.graphql(
+			query,
+			json!({"id": node_id}),
+			&format!("adding pull request #{number} to the merge queue"),
+		)?;
+		Ok(())
+	}
+
+	/// Merge pull request `number`, ready to land, into a base with no merge queue.
+	pub fn merge_pull(&self, number: u64, method: MergeMethod) -> Result<()> {
+		let what = format!("merging pull request #{number}");
+		let (status, response) = self.send(
+			"PUT",
+			&self.repo_url(&format!("pulls/{number}/merge")),
+			json!({"merge_method": method.name().to_ascii_lowercase()}),
+			&what,
+		)?;
+		ensure!(status == 200, "{what}: HTTP {status}: {response}");
 		Ok(())
 	}
 
@@ -364,8 +443,6 @@ pub struct Pull {
 	pub head: Head,
 	pub merged_at: Option<String>,
 	pub merge_commit_sha: Option<String>,
-	/// Set while auto-merge is enabled.
-	pub auto_merge: Option<Value>,
 }
 
 impl Pull {

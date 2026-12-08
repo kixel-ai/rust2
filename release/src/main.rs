@@ -116,7 +116,7 @@ fn run(args: Vec<String>) -> Result<()> {
 			bot: &bot.context("run needs --bot LOGIN")?,
 			dry_run,
 		})?;
-		if json {
+		if json && let Some(plan) = plan {
 			println!("{}", plan.trim_end());
 		}
 		return Ok(());

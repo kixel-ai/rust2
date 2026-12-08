@@ -15,7 +15,7 @@ use serde_json::json;
 use crate::api::Finding;
 use crate::detect::Commit;
 use crate::git::{self, git};
-use crate::github::{GitHub, MergeMethod, Pull};
+use crate::github::{GitHub, Landing, Merging, Pull};
 use crate::index::Index;
 use crate::plan::{self, Plan, ReleaseUnit};
 use crate::publish;
@@ -56,13 +56,18 @@ struct Member {
 }
 
 impl Record {
-	fn of(unit: &ReleaseUnit) -> Result<Self> {
+	fn of(unit: &ReleaseUnit, history: &History) -> Result<Self> {
 		let mut crates = Vec::new();
 		for krate in unit.crates.iter().filter(|c| c.published.as_ref() != Some(&c.next)) {
+			let mut notes = history.notes(&krate.commits, &krate.additions, &krate.breaks);
+			if notes.is_empty() {
+				// Released with no change of its own, such as a group or dependency moving it.
+				notes = krate.reasons.iter().map(|r| format!("- {r}\n")).collect();
+			}
 			crates.push(Member {
 				name: krate.name.clone(),
 				version: Version::parse(&krate.next)?,
-				notes: notes(&krate.commits, &krate.additions, &krate.breaks),
+				notes,
 			});
 		}
 		ensure!(!crates.is_empty(), "release unit {} releases nothing", unit.slug);
@@ -107,22 +112,68 @@ impl Record {
 	}
 }
 
-/// One line per pull request, or per commit naming none, newest first.
-fn lines(commits: &[Commit]) -> String {
-	let mut seen = BTreeSet::new();
-	let mut text = String::new();
-	for commit in commits {
-		if commit.pr.is_some_and(|pr| !seen.insert(pr)) {
-			continue;
+/// The first-parent history a release is built on, which its notes read.
+struct History {
+	/// Each first-parent commit: a commit a merge-commit queue merged is its merge's.
+	first_parent: BTreeSet<String>,
+	/// Each first-parent `Merge pull request #N` merge's number and pull request title.
+	merges: BTreeMap<String, (u64, String)>,
+}
+
+impl History {
+	fn of(root: &Path, rev: &str) -> Result<Self> {
+		let log = git(
+			root,
+			&["log", "--first-parent", "--format=%x00%H%x00%P%x00%s%x00%b", rev],
+		)?;
+		let mut history = History {
+			first_parent: BTreeSet::new(),
+			merges: BTreeMap::new(),
+		};
+		let mut fields = log.split('\0').skip(1);
+		while let (Some(sha), Some(parents), Some(subject), Some(body)) =
+			(fields.next(), fields.next(), fields.next(), fields.next())
+		{
+			let sha = sha.trim().to_string();
+			let merged = parents.split_whitespace().count() > 1;
+			let number = subject
+				.strip_prefix("Merge pull request #")
+				.and_then(|rest| rest.split_whitespace().next())
+				.and_then(|n| n.parse().ok());
+			if let (true, Some(number)) = (merged, number) {
+				let title = body.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or(subject);
+				history.merges.insert(sha.clone(), (number, title.to_string()));
+			}
+			history.first_parent.insert(sha);
 		}
-		text.push_str("- ");
-		text.push_str(&commit.subject);
-		if commit.pr.is_none() {
-			text.push_str(&format!(" ({})", &commit.sha[..commit.sha.len().min(12)]));
-		}
-		text.push('\n');
+		Ok(history)
 	}
-	text
+
+	/// One line per pull request, or per commit naming none, newest first.
+	fn lines(&self, commits: &[Commit]) -> String {
+		let mut seen = BTreeSet::new();
+		let mut text = String::new();
+		for commit in commits.iter().filter(|c| self.first_parent.contains(&c.sha)) {
+			let (pr, line) = match self.merges.get(&commit.sha) {
+				Some((number, title)) => (Some(*number), format!("{title} (#{number})")),
+				None => (commit.pr, commit.subject.clone()),
+			};
+			if pr.is_some_and(|pr| !seen.insert(pr)) {
+				continue;
+			}
+			text.push_str("- ");
+			text.push_str(&line);
+			if pr.is_none() {
+				text.push_str(&format!(" ({})", &commit.sha[..commit.sha.len().min(12)]));
+			}
+			text.push('\n');
+		}
+		text
+	}
+
+	fn notes(&self, commits: &[Commit], additions: &[Finding], breaks: &[Finding]) -> String {
+		self.lines(commits) + &findings("Additions", additions) + &findings("Breaks", breaks)
+	}
 }
 
 fn findings(heading: &str, findings: &[Finding]) -> String {
@@ -139,12 +190,8 @@ fn findings(heading: &str, findings: &[Finding]) -> String {
 	text
 }
 
-fn notes(commits: &[Commit], additions: &[Finding], breaks: &[Finding]) -> String {
-	lines(commits) + &findings("Additions", additions) + &findings("Breaks", breaks)
-}
-
 /// A release pull request's description.
-fn body(unit: &ReleaseUnit) -> String {
+fn body(unit: &ReleaseUnit, history: &History) -> String {
 	let merge = if unit.auto_merge {
 		"merges itself once its checks pass"
 	} else {
@@ -152,7 +199,7 @@ fn body(unit: &ReleaseUnit) -> String {
 	};
 	format!(
 		"{}\nRelease unit `{slug}` ({}), which {merge}. `rust2-release run` maintains this pull request and replaces any edit to it; its branch's merge queue runs `rust2-release verify`. Merging it publishes each crate with its notes in `{RECORDS}/{slug}.json`.\n",
-		notes(&unit.commits, &unit.additions, &unit.breaks),
+		history.notes(&unit.commits, &unit.additions, &unit.breaks),
 		unit.flow.label(),
 		slug = unit.slug,
 	)
@@ -169,8 +216,9 @@ struct Repo {
 /// A release unit bumped and recorded in a scratch worktree, uncommitted.
 struct Built {
 	checkout: git::Checkout,
-	unit: ReleaseUnit,
 	record: Record,
+	/// The pull request's description.
+	body: String,
 	/// The tree of the bump and its record.
 	tree: String,
 }
@@ -258,7 +306,8 @@ impl Repo {
 		let text = String::from_utf8(output.stdout).context("bump printed non-UTF-8")?;
 		let plan: Plan = serde_json::from_str(&text).context("parsing bump's plan")?;
 		let unit = plan.units.into_iter().next().context("bump --unit printed no unit")?;
-		let record = Record::of(&unit)?;
+		let history = History::of(&self.root, rev)?;
+		let record = Record::of(&unit, &history)?;
 		let mut json = serde_json::to_string_pretty(&record)?;
 		json.push('\n');
 		std::fs::create_dir_all(dir.join(RECORDS)).with_context(|| format!("creating {RECORDS}"))?;
@@ -268,7 +317,7 @@ impl Repo {
 		let tree = git(checkout.dir(), &["write-tree"])?.trim().to_string();
 		Ok(Built {
 			checkout,
-			unit,
+			body: body(&unit, &history),
 			record,
 			tree,
 		})
@@ -345,8 +394,10 @@ struct Run<'a> {
 	tags: OnceCell<BTreeMap<String, String>>,
 }
 
-/// Release the branch checked out around `manifest`, returning the plan from `HEAD` as JSON.
-pub fn run(options: &Options) -> Result<String> {
+/// Release the branch checked out around `manifest`, returning the plan from `HEAD` as JSON, or
+/// `None` when `HEAD` is behind the branch, whose newer run reconciles its pull requests. A batch
+/// or unit that fails stops no other: the run fails at the end, naming each.
+pub fn run(options: &Options) -> Result<Option<String>> {
 	let repo = Repo::load(options.manifest)?;
 	let branch = git(&repo.root, &["symbolic-ref", "--short", "HEAD"])
 		.context("run releases a branch, such as release, but HEAD is detached")?
@@ -366,8 +417,19 @@ pub fn run(options: &Options) -> Result<String> {
 		github: GitHub::from_env()?,
 		tags: OnceCell::new(),
 	};
-	run.finish_batches()?;
-	run.release()
+	let mut failures = Vec::new();
+	let unpublished = run.finish_batches(&mut failures)?;
+	let plan = match run.release(&unpublished, &mut failures) {
+		Ok(plan) => plan,
+		Err(e) => {
+			failures.push(format!("{e:#}"));
+			None
+		}
+	};
+	if !failures.is_empty() {
+		bail!("{}", failures.join("\n"));
+	}
+	Ok(plan)
 }
 
 impl Run<'_> {
@@ -394,8 +456,10 @@ impl Run<'_> {
 	}
 
 	/// Publish every unfinished batch whose record is trusted, oldest first, each at its own
-	/// commit. The walk back stops at the newest trusted batch that is finished.
-	fn finish_batches(&self) -> Result<()> {
+	/// commit, so an older batch's missing tags never stop planning a newer one. The walk back
+	/// stops at the newest trusted batch that is finished. Returns each `name@version` a trusted
+	/// batch still has to publish, which no release pull request should repeat.
+	fn finish_batches(&self, failures: &mut Vec<String>) -> Result<BTreeSet<String>> {
 		let log = git(
 			&self.repo.root,
 			&[
@@ -407,7 +471,7 @@ impl Run<'_> {
 				&self.repo.records(),
 			],
 		)?;
-		let mut pending = Vec::new();
+		let mut landed = Vec::new();
 		'walk: for sha in log.lines() {
 			for slug in self.repo.changed(sha)? {
 				let Some(text) = self.repo.record_text(sha, &slug) else {
@@ -432,32 +496,50 @@ impl Run<'_> {
 				if self.finished(sha, &record)? {
 					break 'walk;
 				}
-				if let Err(why) = self.planned(sha, &record)? {
+				landed.push((sha.to_string(), slug, record));
+			}
+		}
+		let mut unpublished = BTreeSet::new();
+		for (sha, slug, record) in landed.into_iter().rev() {
+			let batch = record.batch();
+			let published = match self.planned(&sha, &record) {
+				Ok(Err(why)) => {
 					eprintln!(
 						"warning: not trusting {RECORDS}/{slug}.json at {sha}, which {why}; planning from HEAD covers it"
 					);
 					continue;
 				}
-				pending.push((sha.to_string(), record));
+				Ok(Ok(())) if self.options.dry_run => {
+					eprintln!("dry run: would publish {} at {sha}", batch.join(", "));
+					Ok(())
+				}
+				Ok(Ok(())) => {
+					eprintln!("publishing {} at {sha}", batch.join(", "));
+					let notes: BTreeMap<String, String> = record
+						.crates
+						.iter()
+						.map(|m| (m.name.clone(), m.notes.clone()))
+						.collect();
+					publish::publish(publish::Options {
+						manifest: self.options.manifest,
+						index: self.options.index,
+						commit: Some(&sha),
+						notes: publish::Notes::Recorded(&notes),
+						batch: &batch,
+					})
+				}
+				Err(e) => Err(e),
+			};
+			match published {
+				Ok(()) if !self.options.dry_run => {}
+				Ok(()) => unpublished.extend(batch),
+				Err(e) => {
+					failures.push(format!("publishing {} at {sha}: {e:#}", batch.join(", ")));
+					unpublished.extend(batch);
+				}
 			}
 		}
-		for (sha, record) in pending.into_iter().rev() {
-			let batch = record.batch();
-			if self.options.dry_run {
-				eprintln!("dry run: would publish {} at {sha}", batch.join(", "));
-				continue;
-			}
-			eprintln!("publishing {} at {sha}", batch.join(", "));
-			let notes: BTreeMap<String, String> = record.crates.into_iter().map(|m| (m.name, m.notes)).collect();
-			publish::publish(publish::Options {
-				manifest: self.options.manifest,
-				index: self.options.index,
-				commit: Some(&sha),
-				notes: publish::Notes::Recorded(&notes),
-				batch: &batch,
-			})?;
-		}
-		Ok(())
+		Ok(unpublished)
 	}
 
 	/// Whether `sha` landed from the bot's release pull request for the record's unit into this
@@ -583,74 +665,54 @@ impl Run<'_> {
 		git::commit(work, "HEAD")
 	}
 
+	/// Whether `HEAD` is behind the branch on `origin`, as a rerun of an older push's job is.
+	fn behind(&self, head: &str) -> Result<bool> {
+		let root = &self.repo.root;
+		git(
+			root,
+			&[
+				"fetch",
+				"--quiet",
+				"--no-tags",
+				"origin",
+				&format!("refs/heads/{}", self.branch),
+			],
+		)?;
+		let tip = git::commit(root, "FETCH_HEAD")?;
+		Ok(tip != head && git::is_ancestor(root, head, &tip)?)
+	}
+
 	/// Open or refresh one pull request per ready unit planned from `HEAD`, and close each
-	/// release pull request whose unit is gone.
-	fn release(&self) -> Result<String> {
+	/// release pull request whose unit is gone. A unit that fails is recorded and skipped.
+	fn release(&self, unpublished: &BTreeSet<String>, failures: &mut Vec<String>) -> Result<Option<String>> {
 		let head = git::commit(&self.repo.root, "HEAD")?;
+		if self.behind(&head)? {
+			eprintln!(
+				"{} moved past {head}, so its newer run reconciles the release pull requests",
+				self.branch
+			);
+			return Ok(None);
+		}
 		let plan = self.repo.plan_at(&head, self.options.index)?;
 		let mut open = self.release_pulls()?;
-		let mut method = None;
+		let mut landing = None;
 		for unit in &plan.units {
 			let branch = format!("{}{}", self.prefix, unit.slug);
-			let built = self.repo.build(&head, &unit.slug, self.options.index_location)?;
 			let pull = open.remove(&branch);
-			if let Some(pull) = &pull
-				&& self.current(pull, &head, &built.tree)?
+			if let Some(member) = unit
+				.crates
+				.iter()
+				.map(|c| format!("{}@{}", c.name, c.next))
+				.find(|m| unpublished.contains(m))
 			{
 				eprintln!(
-					"pull request #{} releasing {} is current",
-					pull.number,
-					built.record.batch().join(", ")
+					"release unit {} waits for {member}, merged but not yet published",
+					unit.slug
 				);
-				if unit.auto_merge && pull.auto_merge.is_none() {
-					self.auto_merge(pull.number, &pull.node_id, &mut method)?;
-				}
 				continue;
 			}
-			let sha = self.commit(&built)?;
-			let (title, body) = (built.record.title(), body(&built.unit));
-			if self.options.dry_run {
-				match &pull {
-					Some(pull) => eprintln!(
-						"dry run: would refresh pull request #{} with {sha}: {title}",
-						pull.number
-					),
-					None => eprintln!("dry run: would open a pull request from {branch} with {sha}: {title}"),
-				}
-				continue;
-			}
-			// Only the bot writes the branch; a lease keeps a concurrent run's push.
-			let lease = match &pull {
-				Some(pull) => format!("--force-with-lease=refs/heads/{branch}:{}", pull.head.sha),
-				None => "--force".into(),
-			};
-			git(
-				&self.repo.root,
-				&[
-					"push",
-					"--quiet",
-					&lease,
-					"origin",
-					&format!("{sha}:refs/heads/{branch}"),
-				],
-			)
-			.with_context(|| format!("pushing the release commit {sha} to {branch}"))?;
-			match pull {
-				Some(pull) => {
-					self.github
-						.update_pull(pull.number, json!({"title": title, "body": body}))?;
-					eprintln!("refreshed pull request #{}: {title}", pull.number);
-					if unit.auto_merge && pull.auto_merge.is_none() {
-						self.auto_merge(pull.number, &pull.node_id, &mut method)?;
-					}
-				}
-				None => {
-					let pull = self.github.create_pull(&self.branch, &branch, &title, &body)?;
-					eprintln!("opened pull request #{}: {title}", pull.number);
-					if unit.auto_merge {
-						self.auto_merge(pull.number, &pull.node_id, &mut method)?;
-					}
-				}
+			if let Err(e) = self.reconcile(unit, &branch, pull.as_ref(), &head, &mut landing) {
+				failures.push(format!("release unit {}: {e:#}", unit.slug));
 			}
 		}
 		for (branch, pull) in open {
@@ -661,33 +723,125 @@ impl Run<'_> {
 				);
 				continue;
 			}
-			self.github.update_pull(pull.number, json!({"state": "closed"}))?;
-			git(
-				&self.repo.root,
-				&["push", "--quiet", "origin", &format!(":refs/heads/{branch}")],
-			)
-			.with_context(|| format!("deleting {branch}"))?;
-			eprintln!("closed pull request #{} from {branch}, whose unit is gone", pull.number);
+			let closed = self
+				.github
+				.update_pull(pull.number, json!({"state": "closed"}))
+				.and_then(|()| {
+					git(
+						&self.repo.root,
+						&["push", "--quiet", "origin", &format!(":refs/heads/{branch}")],
+					)
+					.with_context(|| format!("deleting {branch}"))
+				});
+			match closed {
+				Ok(_) => eprintln!("closed pull request #{} from {branch}, whose unit is gone", pull.number),
+				Err(e) => failures.push(format!("closing pull request #{}: {e:#}", pull.number)),
+			}
 		}
-		Ok(serde_json::to_string_pretty(&plan)?)
+		Ok(Some(serde_json::to_string_pretty(&plan)?))
 	}
 
-	/// Enable auto-merge, with the branch's merge method, read once.
-	fn auto_merge(&self, number: u64, node_id: &str, method: &mut Option<MergeMethod>) -> Result<()> {
-		if self.options.dry_run {
-			eprintln!("dry run: would enable auto-merge on pull request #{number}");
+	/// Open, refresh, or leave `unit`'s pull request from `branch`, and set a `fix` one to land.
+	fn reconcile(
+		&self,
+		unit: &ReleaseUnit,
+		branch: &str,
+		pull: Option<&Pull>,
+		head: &str,
+		landing: &mut Option<Landing>,
+	) -> Result<()> {
+		let built = self.repo.build(head, &unit.slug, self.options.index_location)?;
+		let pull = match pull {
+			Some(pull) if self.current(pull, head, &built.tree)? => {
+				eprintln!(
+					"pull request #{} releasing {} is current",
+					pull.number,
+					built.record.batch().join(", ")
+				);
+				(pull.number, pull.node_id.clone())
+			}
+			pull => {
+				let sha = self.commit(&built)?;
+				let title = built.record.title();
+				if self.options.dry_run {
+					match pull {
+						Some(pull) => eprintln!(
+							"dry run: would refresh pull request #{} with {sha}: {title}",
+							pull.number
+						),
+						None => eprintln!("dry run: would open a pull request from {branch} with {sha}: {title}"),
+					}
+					return Ok(());
+				}
+				// Only the bot writes the branch; a lease keeps a concurrent run's push.
+				let lease = match pull {
+					Some(pull) => format!("--force-with-lease=refs/heads/{branch}:{}", pull.head.sha),
+					None => "--force".into(),
+				};
+				git(
+					&self.repo.root,
+					&[
+						"push",
+						"--quiet",
+						&lease,
+						"origin",
+						&format!("{sha}:refs/heads/{branch}"),
+					],
+				)
+				.with_context(|| format!("pushing the release commit {sha} to {branch}"))?;
+				match pull {
+					Some(pull) => {
+						self.github
+							.update_pull(pull.number, json!({"title": title, "body": built.body}))?;
+						eprintln!("refreshed pull request #{}: {title}", pull.number);
+						(pull.number, pull.node_id.clone())
+					}
+					None => {
+						let pull = self.github.create_pull(&self.branch, branch, &title, &built.body)?;
+						eprintln!("opened pull request #{}: {title}", pull.number);
+						(pull.number, pull.node_id)
+					}
+				}
+			}
+		};
+		if unit.auto_merge {
+			self.land(pull.0, &pull.1, landing)?;
+		}
+		Ok(())
+	}
+
+	/// Set pull request `number` to land once its checks pass, or land it now if they already
+	/// have, as the branch lands pull requests (read once). One already set or queued is left.
+	fn land(&self, number: u64, node_id: &str, landing: &mut Option<Landing>) -> Result<()> {
+		let merging = self.github.merging(number, node_id)?;
+		if matches!(merging, Merging::Queued | Merging::AutoMerge) {
 			return Ok(());
 		}
-		let method = match *method {
-			Some(method) => method,
-			None => *method.insert(self.github.merge_method(&self.branch)?),
+		if self.options.dry_run {
+			eprintln!("dry run: would set pull request #{number} to land");
+			return Ok(());
+		}
+		let landing = match *landing {
+			Some(landing) => landing,
+			None => *landing.insert(self.github.landing(&self.branch)?),
 		};
-		self.github.enable_auto_merge(number, node_id, method)?;
-		eprintln!("enabled auto-merge on pull request #{number}");
+		match (merging, landing.queue) {
+			(Merging::Ready, true) => {
+				self.github.enqueue(number, node_id)?;
+				eprintln!("added pull request #{number} to the merge queue");
+			}
+			(Merging::Ready, false) => {
+				self.github.merge_pull(number, landing.method)?;
+				eprintln!("merged pull request #{number}");
+			}
+			_ => {
+				self.github.enable_auto_merge(number, node_id, landing.method)?;
+				eprintln!("enabled auto-merge on pull request #{number}");
+			}
+		}
 		Ok(())
 	}
 }
-
 #[cfg(test)]
 mod tests {
 	use super::*;
@@ -725,6 +879,20 @@ mod tests {
 			commit("b2", "fix: two again (#2)", Some(2)),
 			commit("c3c3c3c3c3c3c3c3", "fix: direct", None),
 		];
-		assert_eq!(lines(&commits), "- fix: two (#2)\n- fix: direct (c3c3c3c3c3c3)\n");
+		let history = History {
+			first_parent: ["a1", "b2", "c3c3c3c3c3c3c3c3", "m4"].map(String::from).into(),
+			merges: [("m4".to_string(), (4, "feat: merged".to_string()))].into(),
+		};
+		assert_eq!(
+			history.lines(&commits),
+			"- fix: two (#2)\n- fix: direct (c3c3c3c3c3c3)\n"
+		);
+		// A merge-commit queue's merge stands for the commits it merged, which are off the first
+		// parent.
+		let merged = [
+			commit("m4", "Merge pull request #4 from o/topic", None),
+			commit("t5", "wip", None),
+		];
+		assert_eq!(history.lines(&merged), "- feat: merged (#4)\n");
 	}
 }
