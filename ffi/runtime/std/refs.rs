@@ -103,6 +103,9 @@ pub struct Derived {
 	/// The thread whose uses hold a `RefMut`'s node while its state has [`ONE`], else 0:
 	/// written only by that thread.
 	holder: AtomicUsize,
+	/// How many uses of a referent that is not `Sync` hold the node on [`Self::holder`]'s
+	/// thread, which alone touches it, so the last clears [`ONE`] whatever `Sync` uses remain.
+	locals: AtomicUsize,
 }
 
 struct Parent {
@@ -191,6 +194,7 @@ impl Derived {
 			parents: [Parent::none(), Parent::none()],
 			thread: AtomicUsize::new(0),
 			holder: AtomicUsize::new(0),
+			locals: AtomicUsize::new(0),
 		}
 	}
 
@@ -306,8 +310,8 @@ impl Derived {
 			};
 			match self.state.compare_exchange_weak(now, next, AcqRel, Acquire) {
 				Ok(_) => {
-					if next & ONE != 0 && now & ONE == 0 {
-						self.holder.store(thread(), Relaxed);
+					if let Use::Shared { sync: false } = how {
+						self.hold_here(now);
 					}
 					return Ok(());
 				}
@@ -316,17 +320,19 @@ impl Derived {
 		}
 	}
 
-	/// The state after a shared use joins those holding this node, now `now`: on this thread
-	/// alone unless `sync`, as a use of a referent that is not `Sync` is.
+	/// The state after a shared use joins those holding this node, now `now`. A use that is
+	/// not `sync`, as one of a referent that is not `Sync` is, keeps such uses on its thread
+	/// until the node's last use leaves; a `sync` one, as one of a `Sync` part or a `&mut`
+	/// child, runs beside them from any thread.
 	fn shared(&self, now: u64, sync: bool) -> Result<u64, Status> {
 		let one = now & ONE != 0;
-		if now & EXCL != 0 || one && self.holder.load(Relaxed) != thread() {
+		if now & EXCL != 0 || !sync && one && self.holder.load(Relaxed) != thread() {
 			return Err(self.met(now));
 		}
-		match (now & USERS, sync || one) {
-			(USERS, _) | (_, false) if now & USERS != 0 => Err(unnamed(Status::Borrowed)),
-			(_, false) => Ok((now + USER) | ONE),
-			_ => Ok(now + USER),
+		match (now & USERS == USERS, sync) {
+			(true, _) => Err(unnamed(Status::Borrowed)),
+			(false, true) => Ok(now + USER),
+			(false, false) => Ok((now + USER) | ONE),
 		}
 	}
 
@@ -353,8 +359,8 @@ impl Derived {
 			let next = self.shared(now, sync)?;
 			match self.state.compare_exchange_weak(now, next, Acquire, Acquire) {
 				Ok(_) => {
-					if next & ONE != 0 && now & ONE == 0 {
-						self.holder.store(thread(), Relaxed);
+					if !sync {
+						self.hold_here(now);
 					}
 					return Ok(());
 				}
@@ -363,16 +369,33 @@ impl Derived {
 		}
 	}
 
-	/// End a shared hold [`Self::lock`] or [`Self::enter`] took, on its thread.
-	fn leave(&self) {
+	/// Count a use that is not `sync` on this thread, which holds the node with [`ONE`] since
+	/// the state `now` it joined.
+	fn hold_here(&self, now: u64) {
+		if now & ONE == 0 {
+			self.holder.store(thread(), Relaxed);
+		}
+		self.locals.store(self.locals.load(Relaxed) + 1, Relaxed);
+	}
+
+	/// End a shared hold [`Self::lock`] or [`Self::enter`] took for a `sync` use or not, on
+	/// its thread.
+	fn leave(&self, sync: bool) {
+		let last = !sync && {
+			let locals = self.locals.load(Relaxed) - 1;
+			self.locals.store(locals, Relaxed);
+			locals == 0
+		};
+		if last {
+			// The next to hold it on one thread names its own, once this clears `ONE`.
+			self.holder.store(0, Relaxed);
+		}
 		let mut now = self.state.load(Relaxed);
 		loop {
-			let mut next = now - USER;
-			if next & ONE != 0 && next & USERS == 0 {
-				// Its thread's last: the next to hold it on one thread names its own.
-				self.holder.store(0, Relaxed);
-				next &= !ONE;
-			}
+			let next = match last {
+				true => (now - USER) & !ONE,
+				false => now - USER,
+			};
 			match self.state.compare_exchange_weak(now, next, Release, Relaxed) {
 				Ok(_) => return,
 				Err(was) => now = was,
@@ -491,8 +514,9 @@ pub struct Roots {
 	/// Values' own nodes held shared, pinned, or on one thread, each with whether the use
 	/// entered its `&mut` loan.
 	values: Few<(&'static Node, How, bool), 2>,
-	/// `RefMut`s whose nodes the use entered through a borrow lent from them.
-	entered: Few<&'static Derived, 2>,
+	/// `RefMut`s whose nodes the use entered through a borrow lent from them, each with
+	/// whether it entered for a `Sync` use.
+	entered: Few<(&'static Derived, bool), 2>,
 	/// The `RefMut` this is a use of, held last.
 	own: Option<Own>,
 	/// What the borrow names, unless it is a `RefMut`.
@@ -505,7 +529,7 @@ pub struct Roots {
 /// state a call lent it mutably at, once it has.
 struct Own {
 	node: &'static Derived,
-	exclusive: bool,
+	how: Use,
 	loan: Option<u64>,
 }
 
@@ -580,7 +604,7 @@ impl Roots {
 	/// Rust lends them all from its one `&mut`, so a shared use of the `RefMut` ends them.
 	pub fn lends_mut(&mut self) -> Lend {
 		let own = (self.own.as_mut())
-			.filter(|own| own.exclusive)
+			.filter(|own| own.how == Use::Exclusive)
 			.expect("only a `RefMut`'s `&mut` use lends mutably");
 		let node = own.node;
 		let state = *own.loan.get_or_insert_with(|| lend::bump(&node.state, true));
@@ -595,13 +619,13 @@ impl Drop for Roots {
 	#[inline(always)]
 	fn drop(&mut self) {
 		if let Some(own) = self.own.take() {
-			match own.exclusive {
-				true => own.node.unlock(),
-				false => own.node.leave(),
+			match own.how {
+				Use::Exclusive => own.node.unlock(),
+				Use::Shared { sync } => own.node.leave(sync),
 			}
 		}
-		while let Some(node) = self.entered.pop() {
-			node.leave();
+		while let Some((node, sync)) = self.entered.pop() {
+			node.leave(sync);
 		}
 		while let Some((node, how, entered)) = self.values.pop() {
 			if entered {
@@ -731,7 +755,7 @@ impl Ref {
 				Lender::Static => continue,
 				Lender::Mut(node) => {
 					node.enter(lend.state, sync)?;
-					held.entered.push(node);
+					held.entered.push((node, sync));
 					// Entered, it stays as it lent, and so do its fields.
 					node.read(|| true).map_or([None, None], |(parents, _)| parents)
 				}
@@ -752,11 +776,7 @@ impl Ref {
 		}
 		if let Some((node, generation)) = own {
 			node.lock(generation, how)?;
-			held.own = Some(Own {
-				node,
-				exclusive: how == Use::Exclusive,
-				loan: None,
-			});
+			held.own = Some(Own { node, how, loan: None });
 		}
 		Ok(held)
 	}
@@ -814,16 +834,31 @@ fn derive(parents: [Option<Lend>; 2], thread: usize) -> Lend {
 	let key = (parents.iter().flatten()).fold(thread as u64, |key, lend| {
 		(key ^ lend.at as u64).rotate_left(23) ^ lend.state
 	});
-	let slot = (key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 58) as usize;
+	// Two ways a set, the last used first, so two borrows polled in turn never evict each
+	// other, as an evicted node stays live until its lenders move on.
+	let set = (key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 59) as usize * 2;
 	let again = MADE.try_with(|made| {
-		let (node, generation) = made[slot].get()?;
-		node.again(generation, parents, thread)
+		let (first, second) = (&made[set], &made[set + 1]);
+		if let Some(lend) = first
+			.get()
+			.and_then(|(node, generation)| node.again(generation, parents, thread))
+		{
+			return Some(lend);
+		}
+		let lend = second
+			.get()
+			.and_then(|(node, generation)| node.again(generation, parents, thread))?;
+		second.swap(first);
+		Some(lend)
 	});
 	if let Ok(Some(lend)) = again {
 		return lend;
 	}
 	let node = Derived::make(parents, thread);
-	let _ = MADE.try_with(|made| made[slot].set(Some((node, node.generation.load(Relaxed)))));
+	let _ = MADE.try_with(|made| {
+		made[set + 1].set(made[set].get());
+		made[set].set(Some((node, node.generation.load(Relaxed))));
+	});
 	node.lend(0)
 }
 

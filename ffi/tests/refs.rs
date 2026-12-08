@@ -538,6 +538,49 @@ fn split_ref_muts_coexist() {
 	assert_eq!(id(a), Err(Status::Outlived));
 }
 
+/// `let [a, b] = mutex.get_mut().unwrap(); a.set(1); b.get()`: halves of one `RefMut` of a
+/// referent that is not `Sync` are used at once, one `&mut` and one shared, on one thread or
+/// two, as their common node holds a `Sync` use beside one on a thread.
+#[test]
+fn not_sync_halves_hold_beside_each_other() {
+	type Locked = Object<std::sync::Mutex<[Cell<u32>; 2]>>;
+	let root = Locked::new(std::sync::Mutex::new([Cell::new(1), Cell::new(2)]));
+	let m = {
+		// SAFETY: as in `Handle::with`.
+		let mut value = unsafe { Locked::borrow_mut(root, WHAT) }.unwrap();
+		let ptr: *mut [Cell<u32>; 2] = value.get_mut().unwrap();
+		Ref::new_mut(ptr.cast_const().cast(), 0, &[value.lends_mut(false)], true)
+	};
+	let (a, b) = {
+		// SAFETY: as in `with_mut`.
+		let mut held = unsafe { m.hold(Use::Exclusive) }.unwrap();
+		let [a, b] = unsafe { &mut *m.ptr.cast::<[Cell<u32>; 2]>().cast_mut() };
+		let lend = held.lends_mut();
+		(
+			Ref::new_mut(std::ptr::from_mut(a).cast_const().cast(), 0, &[lend], true),
+			Ref::new_mut(std::ptr::from_mut(b).cast_const().cast(), 0, &[lend], true),
+		)
+	};
+	let get = move || with(b, false, |c: &Cell<u32>| c.get());
+	// SAFETY: as in `with`.
+	let ha = unsafe { a.hold(Use::Exclusive) }.unwrap();
+	assert_eq!(get(), Ok(2));
+	drop(ha);
+	// SAFETY: as in `with`.
+	let hb = unsafe { b.hold(Use::Shared { sync: false }) }.unwrap();
+	let set = move || with_mut(a, |c: &mut Cell<u32>| c.replace(3));
+	assert_eq!(std::thread::spawn(set).join().unwrap(), Ok(1));
+	assert_eq!(std::thread::spawn(get).join().unwrap(), Err(Status::Thread));
+	// The `Sync` use alone keeps no thread: once the shared one leaves, another thread's
+	// shared use holds.
+	// SAFETY: as in `with`.
+	let ha = unsafe { a.hold(Use::Exclusive) }.unwrap();
+	drop(hb);
+	assert_eq!(std::thread::spawn(get).join().unwrap(), Ok(2));
+	drop(ha);
+	assert_eq!(with(a, false, |c: &Cell<u32>| c.get()), Ok(3));
+}
+
 /// `fn cell(&mut self) -> &mut Cell<u32>` of a `Sync` lender, as `Mutex::get_mut`: a shared use
 /// of a referent that is not `Sync` holds the `RefMut` on one thread, nesting there.
 #[test]
