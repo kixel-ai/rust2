@@ -120,8 +120,6 @@ pub struct Config {
 	pub groups: BTreeMap<String, Vec<String>>,
 	/// Run after the bumper edits manifests.
 	pub post_bump: Option<Vec<String>>,
-	/// Run by `run` before pushing and before publishing any batch; a failure stops both.
-	pub pre_release: Option<Vec<String>>,
 	/// An external semver checker.
 	pub check: Option<Vec<String>>,
 	/// The highest level each crate or group may release at, and `default` for the rest, which
@@ -393,11 +391,7 @@ impl Workspace {
 
 	fn validate(&self) -> Result<()> {
 		let config = &self.config;
-		for (key, command) in [
-			("post-bump", &config.post_bump),
-			("pre-release", &config.pre_release),
-			("check", &config.check),
-		] {
+		for (key, command) in [("post-bump", &config.post_bump), ("check", &config.check)] {
 			if let Some(command) = command {
 				ensure!(
 					command.first().is_some_and(|program| !program.is_empty()),
@@ -564,7 +558,6 @@ mod tests {
 		let w = workspace(serde_json::json!({
 			"groups": {"kuic": ["kuic", "kongest"]},
 			"post-bump": ["just", "rs", "cargo-nix"],
-			"pre-release": ["quest", "check", "--release"],
 			"check": ["just", "api-diff", "--json"],
 		}))
 		.unwrap();
@@ -576,6 +569,8 @@ mod tests {
 	#[test]
 	fn refuses_invalid_config() {
 		assert!(refused(serde_json::json!({"group": {}})).contains("unknown field `group`"));
+		// `run` lands every release through a pull request and its merge queue, which gate it.
+		assert!(refused(serde_json::json!({"pre-release": ["true"]})).contains("unknown field `pre-release`"));
 		assert!(
 			refused(serde_json::json!({"groups": {"g": ["nope"]}})).contains("nope, which is not a workspace member")
 		);

@@ -12,7 +12,7 @@ After the first promotion into the `release` branch carrying [PR #1440](https://
 - **Important check:** `.github/workflows/std.yml:155` dispatches `std-pub.yml` fire-and-forget (`gh workflow run std-pub.yml`), so a pub.dev OIDC refusal fails `std-pub.yml` without turning `std.yml` red. Check `gh run list --workflow std-pub.yml` explicitly.
 - Fix any registry trusted-publisher setting that still expects a manual dispatch or `main` branch instead of `std.yml`/`kla.yml` + `release` environment, then delete this quest once all 10 targets are verified green.
 - Decided 2026-12-07 (maintainer, /quest-run): no release now. The maintainer wants ABI 2 perfected and rust2 compiling all of MoQ before any release, so the promotion [PR #1482](https://github.com/kixel-ai/rust2/pull/1482) is closed and its branch deleted (`release` stays at `250bf78b`, nothing published). Rejected: gating the cut in m1; deleting the quest.
-- Open follow-up the next cut inherits, filed from the closed promotion's review: [#1486](https://github.com/kixel-ai/rust2/issues/1486) (owned by [pr-loop-and-verify](/quest/m1/release-flows/pr-loop-and-verify.md)). Fixes land on `main` first, since a promotion carries `main`'s tree.
+- Open follow-up the next cut inherits, filed from the closed promotion's review: [#1486](https://github.com/kixel-ai/rust2/issues/1486) (fixed by `rust2-release run`'s PR-based trust rule). Fixes land on `main` first, since a promotion carries `main`'s tree.
 
 ## Waiting
 
