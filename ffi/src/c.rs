@@ -517,7 +517,7 @@ typedef struct {future} {{
 			};
 			let free = abi::join(name, "free");
 			self.line(format!(
-				"/** A Vec. Passed in, an array Rust reads during the call and never frees. Returned,\n * an array to free once with {free}, which frees its first len elements too:\n * set len to 0 first to keep them. A null ptr is None. */\ntypedef struct {name} {{\n\t{ptr};\n\tsize_t len;\n\tvoid *owner;\n}} {name};\n\nvoid {free}({name} vec);\n"
+				"/** A Vec. Passed in, an array Rust reads during the call and never frees, but in a\n * `&mut self` receiver Rust writes back, which frees it as it writes the replacement. Returned,\n * an array to free once with {free}, which frees its first len elements too:\n * set len to 0 first to keep them. A null ptr is None. */\ntypedef struct {name} {{\n\t{ptr};\n\tsize_t len;\n\tvoid *owner;\n}} {name};\n\nvoid {free}({name} vec);\n"
 			));
 			return;
 		}
@@ -716,7 +716,7 @@ typedef struct {future} {{
 			));
 		}
 		if matches!(export.call.params.first(), Some((_, Ty::InOut(_)))) {
-			docs.push_str("\n\nRust writes what the call left in `self` back in place.");
+			docs.push_str("\n\nRust writes what the call left in `self` back in place, freeing any owned buffers and lists it held as it writes their replacements: keep one past the call only as a second owner.");
 		}
 		for param in function.params.iter().filter(|p| p.ty.written()) {
 			let name = abi::escape(&param.name);

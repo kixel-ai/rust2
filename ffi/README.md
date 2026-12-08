@@ -485,7 +485,10 @@ in the [generation benchmark](../bench/generation/README.md).
   which Rust takes as it takes one passed by value, and frees what Rust wrote as a returned
   value. C++ takes a reference, Swift an `inout`, and Go a pointer, each
   assigned what Rust wrote; Kotlin, Python, and Dart take a `Mut` holding the value, whose
-  `value` Rust's write replaces, before any error raises.
+  `value` Rust's write replaces, before any error raises. A record's or enum's `&mut self`
+  receiver is one pointer, in and out at once: Rust reads the caller's copy, then frees the
+  owned buffers and lists it held and writes what the call left in their place, so C keeps
+  a buffer past the call only as a second owner, through its vtable's `share`, or a view.
 - **Lent handles** borrow from the handle a call lent them from: each use holds that one
   shared and fails with `STD_STATUS_OUTLIVED` once it was since borrowed exclusively,
   moved out, or freed, which Rust's borrow checker would refuse. A `Sync` lent handle

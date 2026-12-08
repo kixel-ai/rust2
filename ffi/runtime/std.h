@@ -23,7 +23,9 @@ extern "C" {
  * library's <prefix>_buf_free, or pass back to Rust by value, ptr and len narrowed to any range of its bytes. Passed by value, one whose owner is
  * set is Rust's from then on, taken without a copy, and one whose owner is NULL is a view
  * Rust reads during the call and never frees; in a value passed by pointer, or an array's
- * item, either is only read. A null ptr is None. */
+ * item, either is only read, but for a `&mut self` receiver Rust writes back, which frees
+ * the owned buffers it held as it writes their replacement, so keep one past that call only
+ * as a second owner, through its vtable's share. A null ptr is None. */
 typedef struct std_buf {
 	const uint8_t *ptr;
 	size_t len;
