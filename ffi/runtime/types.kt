@@ -119,6 +119,50 @@ class Duration(@get:kotlin.jvm.JvmName("getSecs") val secs: ULong, @get:kotlin.j
 	}
 }
 
+/**
+ * A Rust `Option<T>` inside another, whose `None` Kotlin's `T?` would merge with the outer
+ * one's: an `Option<Option<T>>` is an `Option<T>?`, null for the outer `None`.
+ */
+sealed class Option<out T> {
+	/** A value. */
+	data class Some<out T>(val value: T) : Option<T>()
+
+	/** No value. */
+	data object None : Option<kotlin.Nothing>()
+
+	/** The value, or null for [None]. */
+	fun getOrNull(): T? = when (this) {
+		is Some -> value
+		None -> null
+	}
+
+	companion object {
+		/** [value] as [Some], or [None] for null. */
+		@kotlin.jvm.JvmStatic
+		fun <T : Any> of(value: T?): Option<T> = if (value == null) None else Some(value)
+	}
+}
+
+/**
+ * A Rust `Result<T, E>` inside another value, such as a `Vec<Result<T, E>>`: a function's own
+ * `Err` is thrown instead.
+ */
+sealed class Result<out T, out E> {
+	/** A value. */
+	data class Ok<out T>(val value: T) : Result<T, kotlin.Nothing>()
+
+	/** An error. */
+	data class Err<out E>(val error: E) : Result<kotlin.Nothing, E>()
+}
+
+/** What a function whose Rust error is `()` throws for its `Err`, which holds no value. */
+class UnitException : Exception() {
+	/** The error, `()`, as each exception of an error holds its own. */
+	val error: kotlin.Unit get() = kotlin.Unit
+
+	override val message: String get() = "()"
+}
+
 /** A Rust `IpAddr`: an [Ipv4Addr] or an [Ipv6Addr], each of its own family, as Rust keeps it. */
 sealed interface IpAddr {
 	/** This as a `java.net.InetAddress` of its family: an IPv4-mapped IPv6 one stays IPv6. */

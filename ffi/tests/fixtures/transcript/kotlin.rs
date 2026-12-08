@@ -110,7 +110,7 @@ fn mutated(steps: &[Step], t: &Transcript, out: &mut Vec<String>, vars: &mut Vec
 				if let Some(receiver) = receiver
 					&& let Kind::Var(name) = &receiver.kind
 					&& f.receiver == Some(Receiver::Mut)
-					&& matches!(id.owner, Owner::Record(_))
+					&& matches!(id.owner, Owner::Record(_) | Owner::Enum(_))
 					&& !vars.contains(name)
 				{
 					vars.push(name.clone());
@@ -256,6 +256,12 @@ impl Emitter<'_> {
 						let name = self.ident(name);
 						self.line(out, &format!("val {name} = rust2.std.Mut({v})"))
 					}
+					// A variant's class would type the `var` too narrowly for the method's return.
+					Pat::Name(name, _) if self.vars.contains(name) && matches!(unref(&value.ty), Type::Enum(_)) => {
+						let ty = self.t.type_name(LANGUAGE, unref(&value.ty));
+						let name = self.ident(name);
+						self.line(out, &format!("var {name}: api.{ty} = {v}"))
+					}
 					pat => self.bind(pat, &v, out),
 				}
 			}
@@ -297,7 +303,7 @@ impl Emitter<'_> {
 			return None;
 		};
 		let f = self.t.function(*id);
-		if f.receiver != Some(Receiver::Mut) || !matches!(id.owner, Owner::Record(_)) {
+		if f.receiver != Some(Receiver::Mut) || !matches!(id.owner, Owner::Record(_) | Owner::Enum(_)) {
 			return None;
 		}
 		let Kind::Var(name) = &receiver.kind else {
@@ -413,7 +419,11 @@ impl Emitter<'_> {
 
 	/// The exception a call failing with `err` throws.
 	fn exception(&self, err: &Type) -> String {
-		format!("api.{}", self.t.error(LANGUAGE, err))
+		match err {
+			// The runtime's, which every export shares.
+			Type::Unit => format!("rust2.std.{}", self.t.error(LANGUAGE, err)),
+			err => format!("api.{}", self.t.error(LANGUAGE, err)),
+		}
 	}
 
 	/// The Kotlin of a format's pieces: a string template.
@@ -459,7 +469,9 @@ impl Emitter<'_> {
 			Spec::Display => {}
 		}
 		match ty {
-			Type::Bool | Type::String | Type::Str | Type::Int(_) | Type::U128 | Type::NonZero(_) => v.to_string(),
+			Type::Bool | Type::String | Type::Str | Type::Int(_) | Type::U128 | Type::I128 | Type::NonZero(_) => {
+				v.to_string()
+			}
 			Type::Char => format!("_char({v})"),
 			Type::Object(_) | Type::Record(_) | Type::Enum(_) => match self.text_of(ty) {
 				Some(text) => format!("{v}.{text}()"),
@@ -486,7 +498,7 @@ impl Emitter<'_> {
 	/// `v` as Rust's `Debug` prints a value of `ty`.
 	fn debug(&mut self, v: &str, ty: &Type) -> String {
 		match unref(ty).base() {
-			Type::Bool | Type::Int(_) | Type::U128 | Type::NonZero(_) => format!("{v}.toString()"),
+			Type::Bool | Type::Int(_) | Type::U128 | Type::I128 | Type::NonZero(_) => format!("{v}.toString()"),
 			Type::String | Type::Str => format!("_quoted({v})"),
 			Type::Option(inner) => {
 				let x = self.fresh("x");
@@ -529,7 +541,7 @@ impl Emitter<'_> {
 			Kind::Bool(b) => b.to_string(),
 			Kind::Int(n) => {
 				let ty = match unref(&e.ty).base() {
-					ty @ (Type::Int(_) | Type::NonZero(_) | Type::U128) => ty,
+					ty @ (Type::Int(_) | Type::NonZero(_) | Type::U128 | Type::I128) => ty,
 					_ => unref(want).base(),
 				};
 				int(*n, ty)
@@ -570,7 +582,16 @@ impl Emitter<'_> {
 					Type::Option(inner) => (**inner).clone(),
 					_ => inner.ty.clone(),
 				};
-				self.value(inner, &want, out)
+				// An option inside another is a `rust2.std.Option`, not a nullable.
+				match (unref(&want).base(), &inner.kind) {
+					(Type::Option(_), Kind::None) => "rust2.std.Option.None".to_string(),
+					(Type::Option(value), Kind::Some(v)) => {
+						let value = (**value).clone();
+						format!("rust2.std.Option.Some({})", self.value(v, &value, out))
+					}
+					(Type::Option(_), _) => panic!("an option inside another as anything but a literal"),
+					_ => self.value(inner, &want, out),
+				}
 			}
 			Kind::Tuple(elements) => self.tuple(e, elements, want, out),
 			Kind::List(items) => self.list(items, want, out),
@@ -827,6 +848,7 @@ impl Emitter<'_> {
 			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => {
 				self.floats(inner, seen)
 			}
+			Type::Result(ok, err) => self.floats(ok, seen) || self.floats(err, seen),
 			Type::Tuple(elements) => elements.iter().any(|e| self.floats(e, seen)),
 			Type::Record(i) if !seen.contains(&(false, *i)) => {
 				seen.push((false, *i));
@@ -935,22 +957,30 @@ fn holds_block(ty: &Type) -> bool {
 	match ty {
 		_ if block(ty).is_some() => true,
 		Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => holds_block(inner),
+		Type::Result(ok, err) => holds_block(ok) || holds_block(err),
 		Type::Tuple(elements) => elements.iter().any(holds_block),
 		_ => false,
 	}
 }
 
 /// The element of a list Kotlin holds as a primitive array: a `Vec`, slice, boxed slice,
-/// or array of a fixed-width integer or a float.
+/// array, `VecDeque`, `BinaryHeap`, or `SmallVec` of a fixed-width integer or a float.
 fn block(ty: &Type) -> Option<&Type> {
 	match ty {
-		Type::List(Collection::Vec | Collection::Slice | Collection::Box | Collection::Array(_), inner) => {
-			match &**inner {
-				Type::Int(Int::Usize | Int::Isize) => None,
-				Type::Int(_) | Type::F32 | Type::F64 => Some(inner),
-				_ => None,
-			}
-		}
+		Type::List(
+			Collection::Vec
+			| Collection::Slice
+			| Collection::Box
+			| Collection::Array(_)
+			| Collection::VecDeque
+			| Collection::BinaryHeap
+			| Collection::SmallVec(_),
+			inner,
+		) => match &**inner {
+			Type::Int(Int::Usize | Int::Isize) => None,
+			Type::Int(_) | Type::F32 | Type::F64 => Some(inner),
+			_ => None,
+		},
 		_ => None,
 	}
 }
@@ -976,7 +1006,9 @@ fn array_of(element: &Type) -> &'static str {
 fn int(n: Num, ty: &Type) -> String {
 	let int = match ty {
 		Type::Int(int) | Type::NonZero(int) => *int,
-		Type::U128 => return format!("java.math.BigInteger(\"{n}\")"),
+		Type::U128 | Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 => {
+			return format!("java.math.BigInteger(\"{n}\")");
+		}
 		ty => panic!("an integer as {ty:?}"),
 	};
 	match int {

@@ -34,8 +34,8 @@ use crate::abi::{self, Abi, Ty, pascal};
 use crate::c::{camel, indent, indent_by, strip_refs};
 use crate::doc;
 use crate::ir::{
-	Access, Api, Family, Field, Function, FutureOutput, Int, Jni, Literal, Mutability, On, Opaque, Order, Param,
-	Receiver, Type,
+	Access, Api, Collection, Family, Field, Function, FutureOutput, Int, Jni, Literal, Mutability, On, Opaque, Order,
+	Param, Receiver, Type,
 };
 
 /// The type parameter of a function generic over its input future's output. Every type the
@@ -62,10 +62,13 @@ const STD_NAMES: &[&str] = &[
 	"Ipv4Addr",
 	"Ipv6Addr",
 	"Mut",
+	"Option",
 	"PathBuf",
+	"Result",
 	"SocketAddr",
 	"SocketAddrV4",
 	"SocketAddrV6",
+	"UnitException",
 	"Unsigned",
 	"Waker",
 ];
@@ -459,7 +462,9 @@ const TAKEN: &[&str] = &[
 	"Long",
 	"LongArray",
 	"Mut",
+	"Option",
 	"PathBuf",
+	"Result",
 	"Short",
 	"ShortArray",
 	"SocketAddr",
@@ -468,6 +473,7 @@ const TAKEN: &[&str] = &[
 	"StartSeekable",
 	"String",
 	"UByte",
+	"UByteArray",
 	"UInt",
 	"UIntArray",
 	"ULong",
@@ -475,6 +481,7 @@ const TAKEN: &[&str] = &[
 	"UShort",
 	"UShortArray",
 	"Unit",
+	"UnitException",
 	"Unsigned",
 	"Waker",
 	"also",
@@ -762,8 +769,9 @@ impl<'a> Gen<'a> {
 	fn kt(&mut self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
-			// TODO(value-gaps): this binding's form of the new value types.
-			Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 | Type::Result(..) | Type::Arc(_) => "VALUE_GAPS_TODO".to_string(),
+			// An `Arc` of an object is the object's handle.
+			Type::Arc(inner) => self.kt(inner),
+			Type::Result(ok, err) => format!("{}<{}, {}>", self.own("Result"), self.kt(ok), self.kt(err)),
 			Type::ValueFuture(output) => format!("suspend () -> {}", self.kt(&output.ok)),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Array(n) => Abi::array_class(*n),
@@ -776,7 +784,7 @@ impl<'a> Gen<'a> {
 			Type::Str | Type::String => "kotlin.String".to_string(),
 			Type::Slice | Type::Vec | Type::Bytes => self.own("Bytes"),
 			Type::Path | Type::PathBuf => self.own("PathBuf"),
-			Type::U128 => "java.math.BigInteger".to_string(),
+			Type::U128 | Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 => "java.math.BigInteger".to_string(),
 			Type::Duration => self.own("Duration"),
 			Type::SocketAddr(family) => self.own(&format!("SocketAddr{}", family_suffix(*family))),
 			Type::IpAddr(family) => self.own(&format!("Ip{}Addr", family_suffix(*family).to_lowercase())),
@@ -792,6 +800,10 @@ impl<'a> Gen<'a> {
 			Type::Payload => OUTPUT.to_string(),
 			Type::Jni(Jni::Object) => "kotlin.Any?".to_string(),
 			Type::Jni(Jni::Env) => unreachable!("Kotlin passes no env of its own"),
+			// The `null` of an option of an option is its own `None`, so its inner one wraps.
+			Type::Option(inner) if let Type::Option(value) = inner.base() => {
+				format!("{}<{}>?", self.own("Option"), self.kt(value))
+			}
 			Type::Option(inner) => format!("{}?", self.kt(inner)),
 			Type::Box(inner) | Type::Ref(_, inner) => self.kt(inner),
 			Type::Record(i) => self.qualified(&abi.record(*i)),
@@ -817,6 +829,9 @@ impl<'a> Gen<'a> {
 		match ty {
 			Type::List(..) if let Some(inner) = ty.block() => format!("kotlin.{}", block(inner).kt),
 			Type::List(_, inner) => format!("kotlin.collections.List<{}>", self.kt_param(inner)),
+			Type::Option(inner) if let Type::Option(value) = inner.base() => {
+				format!("{}<{}>?", self.own("Option"), self.kt_param(value))
+			}
 			Type::Option(inner) => format!("{}?", self.kt_param(inner)),
 			Type::Ref(_, inner) if ty.written() => format!("{}<{}>", self.own("Mut"), self.kt_param(inner)),
 			Type::Box(inner) | Type::Ref(_, inner) => self.kt_param(inner),
@@ -854,20 +869,45 @@ impl<'a> Gen<'a> {
 			Type::Path | Type::PathBuf => format!("{w}.path({e})"),
 			Type::Slice | Type::Vec | Type::Bytes => format!("{w}.bytes({e})"),
 			Type::U128 => format!("{w}.u128({e})"),
+			Type::I128 => format!("{w}.i128({e})"),
+			Type::NonZeroU128 => format!("{w}.u128({})", non_zero(e)),
+			Type::NonZeroI128 => format!("{w}.i128({})", non_zero(e)),
 			Type::Array(_) => format!("{w}.raw({e}.bytes)"),
 			Type::Duration => format!("{w}.duration({e})"),
 			Type::SocketAddr(family) => format!("{w}.socketAddr{}({e})", family_suffix(*family)),
 			Type::IpAddr(family) => format!("{w}.ip{}Addr({e})", family_suffix(*family).to_lowercase()),
-			Type::List(..) if let Some(inner) = ty.block() => format!("{w}.block({})", block(inner).signed(e)),
-			Type::List(_, inner) => {
+			// An array's length is checked where it converts, before the call.
+			Type::List(c, _) if let Some(inner) = ty.block() => match c {
+				Collection::Array(n) => {
+					let l = self.fresh("l");
+					format!(
+						"{e}.let {{ {l} -> {}; {w}.block({}) }}",
+						length(&format!("{l}.size"), *n),
+						block(inner).signed(&l)
+					)
+				}
+				_ => format!("{w}.block({})", block(inner).signed(e)),
+			},
+			Type::List(c, inner) => {
 				let (l, v) = (self.fresh("l"), self.fresh("v"));
 				let item = self.encode(inner, w, &v, moves);
-				format!("{e}.let {{ {l} -> {w}.i32({l}.size); for ({v} in {l}) {{ {item} }} }}")
+				let checked = match c {
+					Collection::Array(n) => format!("{}; ", length(&format!("{l}.size"), *n)),
+					_ => String::new(),
+				};
+				format!("{e}.let {{ {l} -> {checked}{w}.i32({l}.size); for ({v} in {l}) {{ {item} }} }}")
 			}
 			Type::Option(inner) => match inner.base() {
 				Type::Object(_) if moves && abi.moves(inner) => format!("{w}.moved({e}?.handle)"),
 				Type::Object(_) => format!("{w}.handle({e}?.handle)"),
 				base if Abi::is_buf(base) => self.encode(base, w, e, moves),
+				// An option of an option is whether it is `Some`, then the inner one, which
+				// Kotlin wraps.
+				Type::Option(_) => {
+					let v = self.fresh("v");
+					let some = self.encode_wrapped(inner, w, &v, moves);
+					format!("{e}.let {{ {v} -> if ({v} == null) {w}.bool(false) else {{ {w}.bool(true); {some} }} }}")
+				}
 				// None is a length of -1.
 				Type::List(..) => {
 					let v = self.fresh("v");
@@ -883,6 +923,20 @@ impl<'a> Gen<'a> {
 			Type::Box(inner) => self.encode(inner, w, e, moves),
 			// Borrowed, nothing in it moves.
 			Type::Ref(_, inner) => self.write_value(inner, w, e),
+			// Lent as a `&T` is: Rust moves an owned value into a new `Arc`, spending its handle.
+			Type::Arc(inner) => self.write_value(inner, w, e),
+			Type::Result(ok, err) => {
+				let x = self.fresh("x");
+				let mut side = |ty: &Type, field: &str| match ty {
+					Type::Unit => String::new(),
+					ty => format!("; {}", self.encode(ty, w, &format!("{x}.{field}"), moves)),
+				};
+				let (ok, err) = (side(ok, "value"), side(err, "error"));
+				let class = self.own("Result");
+				format!(
+					"{e}.let {{ {x} -> when ({x}) {{ is {class}.Ok -> {{ {w}.bool(true){ok} }}; is {class}.Err -> {{ {w}.bool(false){err} }} }} }}"
+				)
+			}
 			Type::Record(i) => format!("w_{}({w}, {e})", abi.record(*i)),
 			Type::Enum(i) => match abi.api.enums[*i].plain() {
 				true => format!("{w}.i32({e}.value)"),
@@ -899,6 +953,40 @@ impl<'a> Gen<'a> {
 				format!("{e}.let {{ {t} -> {} }}", writes.join("; "))
 			}
 			other => unreachable!("{other:?} is never encoded"),
+		}
+	}
+
+	/// [`Self::encode`] of `e`, the option `ty` inside another, which Kotlin holds as a
+	/// `rust2.std.Option` rather than a nullable.
+	fn encode_wrapped(&mut self, ty: &Type, w: &str, e: &str, moves: bool) -> String {
+		let Type::Option(inner) = ty.base() else {
+			unreachable!("{ty:?} is no option")
+		};
+		match inner.base() {
+			// Its value is an option too, so `Some` holds a nullable or another wrapper.
+			Type::Option(_) => {
+				let some = self.encode(inner, w, &format!("{e}.value"), moves);
+				format!(
+					"if ({e} is {}.Some) {{ {w}.bool(true); {some} }} else {w}.bool(false)",
+					self.own("Option")
+				)
+			}
+			_ => self.encode(ty, w, &format!("{e}.getOrNull()"), moves),
+		}
+	}
+
+	/// [`Self::read`] of the option `ty` inside another, as [`Self::encode_wrapped`] writes it.
+	fn read_wrapped(&mut self, ty: &Type, r: &str, owned: bool) -> String {
+		let Type::Option(inner) = ty.base() else {
+			unreachable!("{ty:?} is no option")
+		};
+		let class = self.own("Option");
+		match inner.base() {
+			Type::Option(_) => format!(
+				"(if ({r}.bool()) {class}.Some({}) else {class}.None)",
+				self.read(inner, r, owned)
+			),
+			_ => format!("{class}.of({})", self.read(ty, r, owned)),
 		}
 	}
 
@@ -927,7 +1015,8 @@ impl<'a> Gen<'a> {
 			Type::Path | Type::PathBuf => format!("{r}.path()!!"),
 			Type::Slice | Type::Vec | Type::Bytes if owned => format!("{r}.owned()!!"),
 			Type::Slice | Type::Vec | Type::Bytes => format!("{r}.lent()!!"),
-			Type::U128 => format!("{r}.u128()"),
+			Type::U128 | Type::NonZeroU128 => format!("{r}.u128()"),
+			Type::I128 | Type::NonZeroI128 => format!("{r}.i128()"),
 			Type::Array(n) => format!("{}({r}.raw({n}))", Abi::array_class(*n)),
 			Type::Duration => format!("{r}.duration()"),
 			Type::SocketAddr(family) => format!("{r}.socketAddr{}()", family_suffix(*family)),
@@ -958,9 +1047,18 @@ impl<'a> Gen<'a> {
 				}
 				base if Abi::is_buf(base) && owned => format!("{r}.owned()"),
 				base if Abi::is_buf(base) => format!("{r}.lent()"),
+				Type::Option(_) => format!("(if ({r}.bool()) {} else null)", self.read_wrapped(inner, r, owned)),
 				_ => format!("(if ({r}.bool()) {} else null)", self.read(inner, r, owned)),
 			},
-			Type::Box(inner) | Type::Ref(_, inner) => self.read(inner, r, owned),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.read(inner, r, owned),
+			Type::Result(ok, err) => {
+				let class = self.own("Result");
+				format!(
+					"(if ({r}.bool()) {class}.Ok({}) else {class}.Err({}))",
+					self.read(ok, r, owned),
+					self.read(err, r, owned)
+				)
+			}
 			Type::Record(i) => format!("r_{}({r})", abi.record(*i)),
 			Type::Enum(i) => match abi.api.enums[*i].plain() {
 				true => format!("{}.of({r}.i32())", self.qualified(&abi.enumeration(*i))),
@@ -1060,7 +1158,11 @@ impl<'a> Gen<'a> {
 			let b = block(inner);
 			arg.jni.push(b.jni);
 			arg.native.push(b.signed.to_string());
-			arg.exprs.push(b.signed(e));
+			// An array's length is checked where it converts, before the call.
+			arg.exprs.push(match ty.base() {
+				Type::List(Collection::Array(n), _) => b.signed(&format!("{e}.also {{ {} }}", length("it.size", *n))),
+				_ => b.signed(e),
+			});
 			arg.rust_pre
 				.push(format!("let b{p} = rt::block::<{}>(env, {p});", b.rust));
 			arg.rust_args.push(format!("rt::list(&b{p})"));
@@ -1376,6 +1478,9 @@ impl<'a> Gen<'a> {
 		for (c, elements) in &abi.tuples.clone() {
 			self.glue_tuple(c, elements);
 		}
+		for (c, (ok, err)) in &abi.results.clone() {
+			self.glue_result(c, ok, err);
+		}
 		for (c, n) in &abi.arrays {
 			let class = Abi::array_class(*n);
 			let _ = write!(
@@ -1546,6 +1651,31 @@ impl<'a> Gen<'a> {
 		let _ = write!(
 			self.glue,
 			"impl Wire for crate::{c} {{\n\tfn read(r: &mut Reader<'_>) -> Self {{\n\t\tlet some: bool = r.get();\n\t\tSelf {{ some, value: if some {{ r.get() }} else {{ unsafe {{ std::mem::zeroed() }} }} }}\n\t}}\n\n\tfn write(self, w: &mut Writer) {{\n\t\tw.put(self.some);\n\t\tif self.some {{\n\t\t\tw.put(self.value);\n\t\t}}\n\t}}\n}}\n\n"
+		);
+	}
+
+	/// The glue's codec for a `Result` struct: whether it is `Ok`, then its value or its
+	/// error, of which a `()` is none.
+	fn glue_result(&mut self, c: &str, ok: &Type, err: &Type) {
+		let field = |ty: &Type, name: &str| (*ty != Type::Unit).then(|| name.to_string());
+		let (value, error) = (field(ok, "value"), field(err, "error"));
+		let read = |some: &Option<String>, other: &Option<String>| {
+			let mut fields = vec!["ok".to_string()];
+			fields.extend(some.iter().map(|f| format!("{f}: r.get()")));
+			fields.extend(other.iter().map(|f| format!("{f}: unsafe {{ std::mem::zeroed() }}")));
+			fields.join(", ")
+		};
+		let write = |ty: &Type, f: &Option<String>| match f {
+			Some(f) => format!("{};", put(ty, &format!("self.{f}"))),
+			None => String::new(),
+		};
+		let _ = write!(
+			self.glue,
+			"impl Wire for crate::{c} {{\n\tfn read(r: &mut Reader<'_>) -> Self {{\n\t\tlet ok: bool = r.get();\n\t\tmatch ok {{\n\t\t\ttrue => Self {{ {} }},\n\t\t\tfalse => Self {{ {} }},\n\t\t}}\n\t}}\n\n\tfn write(self, w: &mut Writer) {{\n\t\tw.put(self.ok);\n\t\tmatch self.ok {{\n\t\t\ttrue => {{ {} }}\n\t\t\tfalse => {{ {} }}\n\t\t}}\n\t}}\n}}\n\n",
+			read(&value, &error),
+			read(&error, &value),
+			write(ok, &value),
+			write(err, &error),
 		);
 	}
 
@@ -3041,6 +3171,11 @@ impl<'a> Gen<'a> {
 
 	/// The exception Kotlin throws for an error of type `e`, declared once.
 	fn exception(&mut self, e: &Type) -> String {
+		// A `()` error is the runtime's, holding no value.
+		if *e == Type::Unit {
+			crate::lock::exception(&mut self.locked, self.abi, e, "kotlin.Unit", "UnitException");
+			return self.own("UnitException");
+		}
 		let kt = self.kt(e);
 		if let Some(name) = self.thrown.get(&kt) {
 			crate::lock::exception(&mut self.locked, self.abi, e, &kt, name);
@@ -3621,17 +3756,15 @@ impl<'a> Gen<'a> {
 				fields.push("error: ByteArray?".to_string());
 				sig.push_str("[B");
 				values.push("jvalue { l: error }".to_string());
-				let read = self.read_value(err.as_ref().expect("a result's error"), "r");
-				failure = format!(
-					"if (error != null) {{ val r = __Reader(error); throw {}({read}) }}",
-					exception.as_deref().expect("a result's exception")
+				let thrown = self.thrown(
+					exception.as_deref().expect("a result's exception"),
+					err.as_ref().expect("a result's error"),
+					"r",
 				);
+				failure = format!("if (error != null) {{ val r = __Reader(error); throw {thrown} }}");
 				format!(
-					"let error = if success {{ std::ptr::null_mut() }} else {{ let mut w = rt::Writer::default(); {}; w.array(env) }};",
-					put(
-						err_ty,
-						&format!("o_{}.assume_init()", outs.last().expect("an error out").0)
-					)
+					"let error = if success {{ std::ptr::null_mut() }} else {{ let mut w = rt::Writer::default(); {} w.array(env) }};",
+					put_error(err_ty, &outs)
 				)
 			} else {
 				String::new()
@@ -3708,25 +3841,24 @@ impl<'a> Gen<'a> {
 					ret_expr(abi, &c_ok, &ok)
 				),
 			};
-			let err_name = &outs[outs.len() - 1].0;
 			self.native(
 				&bare,
 				&params,
 				(jni, native),
 				&format!(
-					"{}\n\t\t{}\n\t\tlet ok = {};{check}\n\t\tif !ok {{\n\t\t\tlet mut w = rt::Writer::default();\n\t\t\t{};\n\t\t\trt::raise(env, w);\n\t\t\treturn std::mem::zeroed();\n\t\t}}\n\t\t{ret}",
+					"{}\n\t\t{}\n\t\tlet ok = {};{check}\n\t\tif !ok {{\n\t\t\tlet mut w = rt::Writer::default();\n\t\t\t{}\n\t\t\trt::raise(env, w);\n\t\t\treturn std::mem::zeroed();\n\t\t}}\n\t\t{ret}",
 					rust_pre.join("\n\t\t"),
 					decl.join("\n\t\t"),
 					rust_call(&ptrs),
-					put(err_ty, &format!("o_{err_name}.assume_init()")),
+					put_error(err_ty, &outs),
 				),
 			);
 			let r = self.fresh("r");
-			let e = self.read_value(err.as_ref().expect("a result's error"), &r);
 			let exception = exception.as_deref().expect("a result's exception");
+			let thrown = self.thrown(exception, err.as_ref().expect("a result's error"), &r);
 			let caught = |args: &str| {
 				format!(
-					"try {{\n\t_Native.{bare}({args})\n}} catch (f: _Native.__Failed) {{\n\t_Native.__Reader(f.error).let {{ {r} -> throw {exception}({e}) }}\n}}"
+					"try {{\n\t_Native.{bare}({args})\n}} catch (f: _Native.__Failed) {{\n\t_Native.__Reader(f.error).let {{ {r} -> throw {thrown} }}\n}}"
 				)
 			};
 			let caught = match after.is_empty() {
@@ -4193,13 +4325,22 @@ impl<'a> Gen<'a> {
 	fn lift_result(&mut self, ok: &Type, err: Option<&Type>, exception: Option<&str>, r: &str) -> Vec<String> {
 		let mut lines = Vec::new();
 		if let (Some(err), Some(exception)) = (err, exception) {
-			let e = self.read_value(err, r);
-			lines.push(format!("if (!{r}.bool()) throw {exception}({e})"));
+			let thrown = self.thrown(exception, err, r);
+			lines.push(format!("if (!{r}.bool()) throw {thrown}"));
 		}
 		if *ok != Type::Unit {
 			lines.push(self.read_value(ok, r));
 		}
 		lines
+	}
+
+	/// The Kotlin expression making `exception`, of the error `err` read from `r`: the
+	/// runtime's `UnitException` holds none.
+	fn thrown(&mut self, exception: &str, err: &Type, r: &str) -> String {
+		match err {
+			Type::Unit => format!("{exception}()"),
+			err => format!("{exception}({})", self.read_value(err, r)),
+		}
 	}
 
 	/// The glue's C value of the record `i` Kotlin passes as `e`: each scalar, nested
@@ -4460,6 +4601,7 @@ impl Block {
 fn block(elem: &Type) -> Block {
 	let (jni, kt, signed, rust, reader) = match elem {
 		Type::Int(Int::I8) => ("jbyteArray", "ByteArray", "ByteArray", "i8", "i8s"),
+		Type::Int(Int::U8) => ("jbyteArray", "UByteArray", "ByteArray", "u8", "i8s"),
 		Type::Int(Int::U16) => ("jshortArray", "UShortArray", "ShortArray", "u16", "i16s"),
 		Type::Int(Int::I16) => ("jshortArray", "ShortArray", "ShortArray", "i16", "i16s"),
 		Type::Int(Int::U32) => ("jintArray", "UIntArray", "IntArray", "u32", "i32s"),
@@ -4492,11 +4634,25 @@ fn put(ty: &Type, e: &str) -> String {
 	}
 }
 
+/// The glue's statement writing a call's error of type `err` into `w`, from the last of
+/// `outs`: none for `()`, which C writes no out for.
+fn put_error(err: &Type, outs: &[(String, Ty)]) -> String {
+	match err {
+		Type::Unit => String::new(),
+		err => {
+			let (name, _) = outs.last().expect("an error out");
+			format!("{};", put(err, &format!("o_{name}.assume_init()")))
+		}
+	}
+}
+
 /// Whether `ty` is bytes, alone or in an `Option` or a list.
 fn bytes(ty: &Type) -> bool {
 	match ty {
 		Type::Slice | Type::Vec | Type::Bytes => true,
-		Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => bytes(inner),
+		// An option of anything else is a struct, whose codec writes its bytes itself.
+		Type::Option(inner) => Abi::nullable(inner) && bytes(inner),
+		Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => bytes(inner),
 		_ => false,
 	}
 }
@@ -4525,6 +4681,12 @@ fn family_suffix(family: Family) -> &'static str {
 /// a Unicode scalar value, as no Rust `char` holds any other.
 fn scalar_value(e: &str) -> String {
 	format!("_Native.__char({e})")
+}
+
+/// The Kotlin statement checking that `size` items make a `[T; n]`, throwing
+/// `IllegalArgumentException` unless they do, as no other number of items converts.
+fn length(size: &str, n: usize) -> String {
+	format!("_Native.__length({size}, {n})")
 }
 
 /// The signed JNI integer `e` of a `NonZero`, throwing if it is zero, which no `NonZero` is.
@@ -4765,12 +4927,15 @@ fn direct(
 	ok: &Type,
 	err: Option<&Type>,
 ) -> Option<Ty> {
-	if err.is_none() || !written.is_empty() {
-		return None;
-	}
+	let err = err.filter(|_| written.is_empty())?;
+	// The outs of the value, before the error's, which a `()` has none of.
+	let outs = match err {
+		Type::Unit => outs,
+		_ => outs.split_last()?.1,
+	};
 	match outs {
-		[_] => Some(Ty::Void),
-		[(_, Ty::Out(c)), _] if !matches!(ok, Type::Tuple(e) if e.len() > 1) => match &**c {
+		[] => Some(Ty::Void),
+		[(_, Ty::Out(c))] if !matches!(ok, Type::Tuple(e) if e.len() > 1) => match &**c {
 			Ty::Bool | Ty::Int(_) | Ty::F32 | Ty::F64 | Ty::Char | Ty::Enum(_) | Ty::Handle { .. } => {
 				Some((**c).clone())
 			}

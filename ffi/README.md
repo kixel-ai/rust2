@@ -989,7 +989,8 @@ the rest cross encoded.
   without one, since none Kotlin computes agrees with its `==`. Either is shared by reference, so it never changes: a `&mut
   self` method, a field's setter included, returns the value as the call left it,
   `x = x.add(o)`, and beside Rust's own return, a `Pair`, or each element of its tuple,
-  `val (y, n) = x.take()`.
+  `val (y, n) = x.take()`. So does a record's or an enum's `&mut self` method:
+  `walk = walk.step(2u, "b").first`.
 - **Shared types.** `Bytes`, `Waker`, `Mut`, `Unsigned`, and the std values below are the
   `rust2.std` package's, which every export's file imports, so two exports in one app agree
   on them: one export takes the `Bytes` another returned. Each export writes its sources
@@ -1029,13 +1030,25 @@ the rest cross encoded.
   throws `IllegalArgumentException` passed in unless it is a Unicode scalar value; `usize`
   `ULong` and `isize` `Long`, which throw `IllegalArgumentException` passed in past the
   library's target's range, as a 32-bit one's is, and a `NonZero<T>` `T`'s type, which throws
-  `IllegalArgumentException` passed in zero; `Option<T>` is `T?`, a tuple `Pair` or
+  `IllegalArgumentException` passed in zero; `Option<T>` is `T?`, and `Option<Option<T>>`
+  `rust2.std.Option<T>?`, only its inner option wrapped, as `Option.Some(v)` or `Option.None`,
+  since `T??` is `T?`; a tuple `Pair` or
   `Triple`, or else a generated `Tuple<n>`, and also `Tuple2` or `Tuple3` when it holds a
   numeric array or a float anywhere, records included, since `Pair` and `Triple` cannot
-  compare them as Rust does (so a `BTreeMap<String, f64>` is a `List<Tuple2<String, Double>>`), `u128` `java.math.BigInteger`, which throws `IllegalArgumentException` passed in out of its range, and an `Err` a thrown `<E>Exception`
-  holding it, whose message is its `Display`, a checked `Exception` each function that throws it declares with `@Throws`, so Java can catch it. A `[u8; N]` is a generated `ArrayU8x<N>`,
+  compare them as Rust does (so a `BTreeMap<String, f64>` is a `List<Tuple2<String, Double>>`), `u128` and `i128` `java.math.BigInteger`, which throws `IllegalArgumentException` passed in out of its range, and a `NonZero<u128>` or `NonZero<i128>` too, which throws it passed in zero, and an `Err` a thrown `<E>Exception`
+  holding it, whose message is its `Display`, a checked `Exception` each function that throws it declares with `@Throws`, so Java can catch it. A `()` error is the runtime's
+  `rust2.std.UnitException`, whose `error` is `Unit`. A `Result` inside another value, as
+  in a `Vec<Result<T, E>>`, is a `rust2.std.Result<T, E>`, `Result.Ok(value)` or
+  `Result.Err(error)`, which a file importing `rust2.std.*` names apart from Kotlin's own
+  as `kotlin.Result`. A `[u8; N]` is a generated `ArrayU8x<N>`,
   which copies the `ByteArray` it is made of and throws `IllegalArgumentException` unless
   it holds exactly `N` bytes.
+- An **`Arc<T>`** of an exported object is the object's class. Returned, it is an owned
+  object sharing the `Arc`, whose `&mut self` methods and moves throw
+  `IllegalStateException`, as an `Arc` lends its value only shared. Passed in, it is lent
+  as a `&T` is, holding the handle for the call: one sharing an `Arc` gives Rust another
+  count of it, and an owned one's value moves into a new `Arc`, so a later use of that
+  object throws `IllegalStateException`, as after a move.
 - **Std values** no Kotlin or Java type holds exactly are the runtime's own, each holding
   every Rust value and made only of valid ones, with conversions to and from the
   idiomatic type that throw `IllegalArgumentException` where the other cannot hold a value
@@ -1051,16 +1064,21 @@ the rest cross encoded.
   sealed `SocketAddr` of a `SocketAddrV4`, a value class of its address and port, or a
   `SocketAddrV6`, which keeps its flow label and scope; each prints as Rust does, and
   converts to and from `java.net`'s, which has no unresolved address in Rust, no scope in
-  an `IpAddr`, and no flow label in Java. A `Vec<T>`, `&[T]`, or `Box<[T]>` of a
-  fixed-width integer other than `u8` (bytes) or `u128`, or of a float, is Kotlin's primitive array of it: `ByteArray`,
-  `ShortArray`, `IntArray`, or `LongArray` for `i8` through `i64`, `UShortArray`,
-  `UIntArray`, or `ULongArray` for `u16` through `u64`, which a caller uses under
+  an `IpAddr`, and no flow label in Java. A `Vec<T>`, `&[T]`, `Box<[T]>`, `VecDeque<T>`,
+  `BinaryHeap<T>` (in `into_vec`'s order), `SmallVec<[T; N]>`, or `[T; N]` of a
+  fixed-width integer other than `u128`, or of a float, but for a `Vec<u8>`, `&[u8]`,
+  `Box<[u8]>`, or `[u8; N]`, which are bytes, is Kotlin's primitive array of it: `ByteArray`,
+  `ShortArray`, `IntArray`, or `LongArray` for `i8` through `i64`, `UByteArray`, `UShortArray`,
+  `UIntArray`, or `ULongArray` for `u8` through `u64`, which a caller uses under
   `@OptIn(ExperimentalUnsignedTypes::class)`, and `FloatArray` or `DoubleArray`. It
   crosses whole: passed or returned directly, in one JNI array copy, and inside another
   value, in one bulk copy into or out of its encoding. A record, variant, or tuple holding
   one, or a float anywhere, compares and hashes it by its contents and its floats by IEEE
-  `==`, as Rust does: NaN equals nothing, itself included, and -0.0 equals 0.0. Any other `Vec<T>` or `&[T]` is
-  a `List`, and passing a `Vec` by value closes each object in it once the call returns.
+  `==`, as Rust does: NaN equals nothing, itself included, and -0.0 equals 0.0. Any other of these is
+  a `List`, and passing a `Vec` by value closes each object in it once the call returns. A
+  `HashSet<T>` is a `List<T>` and a `HashMap<K, V>` a `List` of its pairs, as a
+  `BTreeSet<T>` and a `BTreeMap<K, V>` are, in no promised order. A `[T; N]` passed in of
+  any other number of items throws `IllegalArgumentException` before the call.
 - **Traits** are interfaces; once Rust drops an implementation, it is closed if
   `AutoCloseable`.
 - **Plain Java** compiling against the same classes reaches what Kotlin does. A

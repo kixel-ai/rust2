@@ -211,6 +211,13 @@ class __Writer {
 		i64(v.shiftRight(64).toLong())
 	}
 
+	/** An `i128`, from -2^127 through 2^127 - 1, as its two's complement bits. */
+	fun i128(v: java.math.BigInteger) {
+		if (v.bitLength() > 127) throw __Invalid("$v is out of range for Rust's i128")
+		i64(v.toLong())
+		i64(v.shiftRight(64).toLong())
+	}
+
 	fun duration(v: Duration) {
 		i64(v.secs.toLong())
 		i32(v.nanos.toInt())
@@ -398,6 +405,13 @@ class __Reader(private val b: java.nio.ByteBuffer) {
 		return java.math.BigInteger(1, java.nio.ByteBuffer.allocate(16).putLong(hi).putLong(lo).array())
 	}
 
+	/** An `i128`, from its two's complement bits. */
+	fun i128(): java.math.BigInteger {
+		val lo = b.getLong()
+		val hi = b.getLong()
+		return java.math.BigInteger(java.nio.ByteBuffer.allocate(16).putLong(hi).putLong(lo).array())
+	}
+
 	fun duration(): Duration = Duration(b.getLong().toULong(), b.getInt().toUInt())
 }
 
@@ -507,6 +521,13 @@ fun __nonZero(v: Short): Short = if (v != 0.toShort()) v else throw __Invalid("a
 fun __nonZero(v: Int): Int = if (v != 0) v else throw __Invalid("a NonZero is zero")
 
 fun __nonZero(v: Long): Long = if (v != 0L) v else throw __Invalid("a NonZero is zero")
+
+fun __nonZero(v: java.math.BigInteger): java.math.BigInteger = if (v.signum() != 0) v else throw __Invalid("a NonZero is zero")
+
+/** Throws unless [size] items make an array of [n], as Rust's `[T; n]` holds no other number. */
+fun __length(size: Int, n: Int) {
+	if (size != n) throw __Invalid("$size items are no array of $n")
+}
 
 /** A `char` as JNI passes it, throwing unless [v] is a Unicode scalar value, as every Rust `char` is. */
 fun __char(v: Int): Int {
@@ -1240,12 +1261,16 @@ object __Eq {
 		a is kotlin.collections.List<*> && b is kotlin.collections.List<*> -> a.size == b.size && a.indices.all { same(a[it], b[it]) }
 		a is kotlin.Pair<*, *> && b is kotlin.Pair<*, *> -> same(a.first, b.first) && same(a.second, b.second)
 		a is kotlin.Triple<*, *, *> && b is kotlin.Triple<*, *, *> -> same(a.first, b.first) && same(a.second, b.second) && same(a.third, b.third)
+		a is rust2.std.Option.Some<*> && b is rust2.std.Option.Some<*> -> same(a.value, b.value)
+		a is rust2.std.Result.Ok<*> && b is rust2.std.Result.Ok<*> -> same(a.value, b.value)
+		a is rust2.std.Result.Err<*> && b is rust2.std.Result.Err<*> -> same(a.error, b.error)
 		a is FloatArray && b is FloatArray -> a.size == b.size && a.indices.all { a[it] == b[it] }
 		a is DoubleArray && b is DoubleArray -> a.size == b.size && a.indices.all { a[it] == b[it] }
 		a is ByteArray && b is ByteArray -> a.contentEquals(b)
 		a is ShortArray && b is ShortArray -> a.contentEquals(b)
 		a is IntArray && b is IntArray -> a.contentEquals(b)
 		a is LongArray && b is LongArray -> a.contentEquals(b)
+		a is UByteArray && b is UByteArray -> a.contentEquals(b)
 		a is UShortArray && b is UShortArray -> a.contentEquals(b)
 		a is UIntArray && b is UIntArray -> a.contentEquals(b)
 		a is ULongArray && b is ULongArray -> a.contentEquals(b)
@@ -1267,12 +1292,16 @@ object __Eq {
 		is kotlin.collections.List<*> -> a.fold(1) { h, v -> 31 * h + hash(v) }
 		is kotlin.Pair<*, *> -> 31 * hash(a.first) + hash(a.second)
 		is kotlin.Triple<*, *, *> -> 31 * (31 * hash(a.first) + hash(a.second)) + hash(a.third)
+		is rust2.std.Option.Some<*> -> 31 + hash(a.value)
+		is rust2.std.Result.Ok<*> -> 31 + hash(a.value)
+		is rust2.std.Result.Err<*> -> 62 + hash(a.error)
 		is FloatArray -> a.fold(1) { h, v -> 31 * h + floatHash(v) }
 		is DoubleArray -> a.fold(1) { h, v -> 31 * h + doubleHash(v) }
 		is ByteArray -> a.contentHashCode()
 		is ShortArray -> a.contentHashCode()
 		is IntArray -> a.contentHashCode()
 		is LongArray -> a.contentHashCode()
+		is UByteArray -> a.contentHashCode()
 		is UShortArray -> a.contentHashCode()
 		is UIntArray -> a.contentHashCode()
 		is ULongArray -> a.contentHashCode()
