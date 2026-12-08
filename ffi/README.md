@@ -1955,7 +1955,20 @@ static constructor checks the package's std ABI as it does the library's
   with `ToString()`, `Duration` as the runtime's `Duration`, with `TimeSpan` conversions,
   each `NonZero` as a struct of its own (`NonZeroU16`), a path as `PathBuf`, an address as the runtime's
   `IpAddr`, `SocketAddr`, and their V4 and V6 forms, `[u8; N]` as a struct `ArrayU8xN`, and a
-  1-tuple as `ValueTuple<T>`. Bytes in are a `ReadOnlySpan<byte>` Rust reads in place,
+  1-tuple as `ValueTuple<T>`. `i128` is the runtime's `I128` beside `U128`, and
+  `NonZero<u128>` and `NonZero<i128>` the structs `NonZeroU128` and `NonZeroI128` over
+  them, whose constructor throws `ArgumentOutOfRangeException` for zero. A list, set, or map
+  is an array, a map's of `(K, V)` tuples, `HashMap`, `HashSet`, `VecDeque`, `BinaryHeap`,
+  `SmallVec`, and `[T; N]` too, a hash collection's or heap's in no promised order; one of
+  numbers Rust reads at the call's top level is a `ReadOnlySpan<T>`. A `[T; N]` passed in of
+  another length throws `ArgumentException` as it converts, before the call.
+  `Option<Option<T>>` is `Option<T>?`: C# has one null, so the inner level is the runtime's
+  `Option<T>`, whose `default` is `None`. A `Result` inside another type, or passed in, is the
+  runtime's `Result<T, E>`, a `()` side a `ValueTuple`, whose `default`, neither `Ok` nor
+  `Err`, throws `InvalidOperationException` as it converts; a call's `Err(())` throws the
+  runtime's `UnitException`. A `&mut self` method of a record writes the caller's copy
+  back, and a data enum's, whose `this` no method assigns, is static, taking it by `ref`.
+  Bytes in are a `ReadOnlySpan<byte>` Rust reads in place,
   pinned for the call. Bytes out, and bytes a value holds, are the runtime's `Bytes`, a
   disposable struct over a `ReadOnlyMemory<byte>`: past 512 bytes, those Rust returns lend
   its buffer in place through a `MemoryManager<byte>` until `Dispose()`, as `using`
@@ -1978,7 +1991,11 @@ static constructor checks the package's std ABI as it does the library's
   `Dispose()` throws `ObjectDisposedException` naming the type. `Dispose()` of a value Rust
   checks drops it through `_drop_signal`, refused with `InvalidOperationException` while a
   call borrows it, as Rust refuses that drop; of any other, refused while a call holds it.
-  A call taking the receiver or an argument by value disposes it.
+  A call taking the receiver or an argument by value disposes it. An `Arc<T>` of an
+  exported object is that object's class: one passed in is lent as a borrow is, never
+  disposed, as Rust shares the `Arc` a handle holds or moves an owned handle's value into a
+  new one, after which a call on that handle throws `InvalidOperationException`; one
+  returned is a handle sharing it, whose `&mut self` and by-value calls throw so.
 - **Traits** a caller implements are interfaces under their Rust names; a closure is a
   `Func` or `Action`; a reader `ISeekableReader`, which `SeekableStream` makes of any
   `Stream`.

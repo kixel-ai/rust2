@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Sig, Ty, pascal};
-use crate::ir::{Access, Closure, Family, Function, FutureOutput, Int, Literal, Receiver, Type};
+use crate::ir::{Access, Closure, Collection, Family, Function, FutureOutput, Int, Literal, Receiver, Type};
 
 /// What the generator writes: the C# file, and its public names for the API lock.
 // TODO(value-gaps): `Default` serves `RUST2_FFI_ONLY` alone; removed before merge.
@@ -70,6 +70,7 @@ const TAKEN: &[&str] = &[
 	"Func",
 	"GC",
 	"GCHandle",
+	"I128",
 	"IAsyncEnumerable",
 	"IAsyncEnumerator",
 	"IComparable",
@@ -79,6 +80,7 @@ const TAKEN: &[&str] = &[
 	"ISeekableReader",
 	"IValueTaskSource",
 	"IWakeable",
+	"Int128",
 	"IntPtr",
 	"Interlocked",
 	"InvalidOperationException",
@@ -106,11 +108,13 @@ const TAKEN: &[&str] = &[
 	"Object",
 	"ObjectDisposedException",
 	"OperationCanceledException",
+	"Option",
 	"PathBuf",
 	"Pending",
 	"PlatformNotSupportedException",
 	"ReadOnlyMemory",
 	"ReadOnlySpan",
+	"Result",
 	"RustException",
 	"RustObject",
 	"Scalar",
@@ -147,6 +151,9 @@ const TAKEN: &[&str] = &[
 	"Volatile",
 	"Waker",
 ];
+
+/// The runtime's exception of a `()` error.
+const UNIT_EXCEPTION: &str = "global::Rust2.Std.UnitException";
 
 /// C#'s keywords, which a parameter or field takes with `@`.
 const KEYWORDS: &[&str] = &[
@@ -264,10 +271,12 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		.map(|c| pascal(&c[abi.prefix.len() + 1..]))
 		.chain(abi.arrays.values().map(|n| Abi::array_class(*n)))
 		.collect();
-	let nonzero: BTreeSet<String> = ["U8", "U16", "U32", "U64", "Usize", "I8", "I16", "I32", "I64", "Isize"]
-		.iter()
-		.map(|n| format!("NonZero{n}"))
-		.collect();
+	let nonzero: BTreeSet<String> = [
+		"U8", "U16", "U32", "U64", "U128", "Usize", "I8", "I16", "I32", "I64", "I128", "Isize",
+	]
+	.iter()
+	.map(|n| format!("NonZero{n}"))
+	.collect();
 	let classes = abi.classes(
 		|_| (String::new(), 0),
 		|name| TAKEN.contains(&name) || nonzero.contains(name) || name.ends_with("Exception"),
@@ -534,7 +543,7 @@ struct Gen<'a> {
 	fresh: usize,
 	errors: std::cell::RefCell<Vec<String>>,
 	/// Each `NonZero` a C# type names, which `write` defines once it wrote the rest.
-	nonzero_named: std::cell::RefCell<Vec<Int>>,
+	nonzero_named: std::cell::RefCell<Vec<Type>>,
 	/// The namespace's names, with what claimed each.
 	top: BTreeMap<String, String>,
 	/// Each record's fields' C# names.
@@ -602,8 +611,6 @@ impl<'a> Gen<'a> {
 	fn cs_(&self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
-			// TODO(value-gaps): this binding's form of the new value types.
-			Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 | Type::Result(..) | Type::Arc(_) => "VALUE_GAPS_TODO".to_string(),
 			// A `Result`'s error is the exception that holds it, which the task ends with.
 			Type::ValueFuture(output) => match &output.ok {
 				Type::Unit => "Func<CancellationToken, Task>".to_string(),
@@ -616,9 +623,9 @@ impl<'a> Gen<'a> {
 			Type::Payload => self.payload.clone(),
 			Type::Bool => "bool".to_string(),
 			Type::Int(int) => cs_int(*int).to_string(),
-			Type::NonZero(int) => {
-				self.nonzero_named.borrow_mut().push(*int);
-				nonzero_name(*int)
+			Type::NonZero(_) | Type::NonZeroU128 | Type::NonZeroI128 => {
+				self.nonzero_named.borrow_mut().push(ty.clone());
+				nonzero_name(ty).to_string()
 			}
 			Type::F32 => "float".to_string(),
 			Type::F64 => "double".to_string(),
@@ -627,6 +634,7 @@ impl<'a> Gen<'a> {
 			Type::Slice | Type::Vec | Type::Bytes => "Bytes".to_string(),
 			Type::Path | Type::PathBuf => "PathBuf".to_string(),
 			Type::U128 => "U128".to_string(),
+			Type::I128 => "I128".to_string(),
 			Type::Duration => "Duration".to_string(),
 			Type::Array(n) => Abi::array_class(*n),
 			Type::SocketAddr(Family::Any) => "SocketAddr".to_string(),
@@ -640,15 +648,13 @@ impl<'a> Gen<'a> {
 			Type::Future | Type::PayloadFuture(false) => "Func<CancellationToken, Task>".to_string(),
 			Type::PayloadFuture(true) => format!("Func<CancellationToken, Task<{}>>", self.payload),
 			Type::Reader => "ISeekableReader".to_string(),
-			Type::Option(inner) => {
-				if matches!(inner.base(), Type::Option(_)) {
-					let inner = self.cs(inner.base());
-					(self.errors.borrow_mut())
-						.push(format!("`Option<Option<{inner}>>` has no C# form, which has one null"));
-				}
-				format!("{}?", self.cs(inner))
-			}
-			Type::Box(inner) | Type::Ref(_, inner) => self.cs(inner),
+			// C# has one null, so an inner option's own `None` is an `Option<T>`'s.
+			Type::Option(inner) => match inner.base() {
+				Type::Option(some) => format!("Option<{}>?", self.cs(some)),
+				_ => format!("{}?", self.cs(inner)),
+			},
+			Type::Result(ok, err) => format!("Result<{}, {}>", self.side(ok), self.side(err)),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.cs(inner),
 			Type::Record(i) => self.class(&abi.record(*i)),
 			Type::Enum(i) => self.class(&abi.enumeration(*i)),
 			Type::Object(i) => self.class(&abi.object(*i)),
@@ -663,6 +669,14 @@ impl<'a> Gen<'a> {
 					format!("({})", elements.join(", "))
 				}
 			},
+		}
+	}
+
+	/// The C# type of a `Result`'s side `ty`: `()` is a `ValueTuple`.
+	fn side(&self, ty: &Type) -> String {
+		match ty {
+			Type::Unit => "ValueTuple".to_string(),
+			ty => self.cs(ty),
 		}
 	}
 
@@ -812,6 +826,15 @@ impl<'a> Gen<'a> {
 			self.c_struct(&inner);
 			fields.push("public byte some;".to_string());
 			fields.push(format!("public {} value;", self.raw(&inner)));
+		} else if let Some((ok, err)) = abi.results.get(name).cloned() {
+			fields.push("public byte ok;".to_string());
+			for (ty, field) in [(ok, "value"), (err, "error")] {
+				if ty != Type::Unit {
+					let ty = abi.ty(&ty);
+					self.c_struct(&ty);
+					fields.push(format!("public {} {field};", self.raw(&ty)));
+				}
+			}
 		} else if let Some(elements) = abi.tuples.get(name).cloned() {
 			for (n, element) in elements.iter().enumerate() {
 				let element = abi.ty(element);
@@ -909,6 +932,9 @@ impl<'a> Gen<'a> {
 			Type::NonZero(_) => format!("{e}.Value"),
 			Type::Char => format!("{e}.Value"),
 			Type::U128 => format!("global::Rust2.Std.Ffi.U128({e})"),
+			Type::NonZeroU128 => format!("global::Rust2.Std.Ffi.U128({e}.Value)"),
+			Type::I128 => format!("global::Rust2.Std.Ffi.I128({e})"),
+			Type::NonZeroI128 => format!("global::Rust2.Std.Ffi.I128({e}.Value)"),
 			Type::Duration => format!("global::Rust2.Std.Ffi.Duration({e})"),
 			Type::SocketAddr(_) | Type::IpAddr(_) => format!("global::Rust2.Std.Ffi.Addr({e})"),
 			Type::Array(_) => format!("{e}.c_"),
@@ -918,7 +944,14 @@ impl<'a> Gen<'a> {
 			// Rust copies a `Copy` value out of its handle, which stays the caller's.
 			Type::Object(i) if abi.api.objects[*i].copy => format!("a_.Hold({e}, false)"),
 			Type::Object(_) => format!("a_.Hold({e}, a_.Take)"),
+			// Lent as a borrow is: Rust shares the `Arc` the handle holds, or moves an owned
+			// handle's value into a new one, after which Rust refuses the handle.
+			Type::Arc(_) => format!("a_.Hold({e}, false)"),
 			Type::Box(inner) | Type::Ref(_, inner) => self.lower(inner, e),
+			// An array's length is checked as it converts, before any of it is lowered.
+			Type::List(Collection::Array(n), _) => {
+				self.lower_struct(ty, &format!("global::Rust2.Std.Ffi.Sized({e}, {n})"))
+			}
 			Type::Option(inner) if Abi::nullable(inner) => {
 				let v = self.fresh("v");
 				let some = self.lower(inner, &v);
@@ -942,20 +975,23 @@ impl<'a> Gen<'a> {
 			Type::Closure(_) | Type::Reader | Type::Jni(_) | Type::Const(_) => {
 				unreachable!("{ty:?} lowers as a parameter")
 			}
-			_ => {
-				let c = abi.ty(ty);
-				let Ty::Struct(name) = &c else {
-					unreachable!("{ty:?} lowers to a struct")
-				};
-				let name = name.clone();
-				self.helper(ty);
-				let arena = match self.arena(ty) {
-					true => "a_",
-					false => "null!",
-				};
-				format!("Native.Lower_{name}({e}, {arena})")
-			}
+			_ => self.lower_struct(ty, e),
 		}
+	}
+
+	/// The C struct of the C# value `e` of `ty`, through its helper.
+	fn lower_struct(&mut self, ty: &Type, e: &str) -> String {
+		let c = self.abi.ty(ty);
+		let Ty::Struct(name) = &c else {
+			unreachable!("{ty:?} lowers to a struct")
+		};
+		let name = name.clone();
+		self.helper(ty);
+		let arena = match self.arena(ty) {
+			true => "a_",
+			false => "null!",
+		};
+		format!("Native.Lower_{name}({e}, {arena})")
 	}
 
 	/// The C# value of the C value `e` of `ty`, whose bytes, handles, and arrays it takes.
@@ -966,12 +1002,21 @@ impl<'a> Gen<'a> {
 			Type::Payload => unreachable!("a payload is only returned"),
 			Type::Bool => format!("({e} != 0)"),
 			Type::Int(_) | Type::F32 | Type::F64 => e.to_string(),
-			Type::NonZero(int) => {
-				self.nonzero(*int);
-				format!("new {}({e}, true)", nonzero_name(*int))
+			Type::NonZero(_) => {
+				self.nonzero(ty);
+				format!("new {}({e}, true)", nonzero_name(ty))
+			}
+			Type::NonZeroU128 | Type::NonZeroI128 => {
+				self.nonzero(ty);
+				let wide = match ty {
+					Type::NonZeroU128 => "U128",
+					_ => "I128",
+				};
+				format!("new {}(global::Rust2.Std.Ffi.{wide}({e}), true)", nonzero_name(ty))
 			}
 			Type::Char => format!("global::Rust2.Std.Ffi.Scalar({e})"),
 			Type::U128 => format!("global::Rust2.Std.Ffi.U128({e})"),
+			Type::I128 => format!("global::Rust2.Std.Ffi.I128({e})"),
 			Type::Duration => format!("global::Rust2.Std.Ffi.Duration({e})"),
 			Type::SocketAddr(_) | Type::IpAddr(_) => format!("global::Rust2.Std.Ffi.Addr({e})"),
 			Type::Array(n) => format!("new {}({e})", Abi::array_class(*n)),
@@ -979,7 +1024,8 @@ impl<'a> Gen<'a> {
 			Type::Path | Type::PathBuf => format!("global::Rust2.Std.Ffi.Path({e})"),
 			Type::Slice | Type::Vec | Type::Bytes => format!("global::Rust2.Std.Ffi.TakeBytes({e})"),
 			Type::Object(_) => format!("new {}({e})", self.cs(ty)),
-			Type::Box(inner) | Type::Ref(_, inner) => self.lift(inner, e),
+			// An owned handle sharing the `Arc`.
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.lift(inner, e),
 			Type::Waker => format!("global::Rust2.Std.Ffi.LiftWaker({e})"),
 			Type::Option(inner) if Abi::nullable(inner) => match inner.base() {
 				Type::Object(_) => format!("({e} == IntPtr.Zero ? null : {})", self.lift(inner, e)),
@@ -1078,11 +1124,37 @@ impl<'a> Gen<'a> {
 			}
 			Type::Option(inner) => {
 				let v = "x";
-				let lowered = self.lower(inner, v);
-				let lifted = self.lift(inner, "c.value");
+				// An inner option is an `Option<T>`, which lowers and lifts as its nullable.
+				let (lowered, lifted) = match inner.base().clone() {
+					option @ Type::Option(_) => {
+						let nullable = self.nullable_of(&option, v);
+						let lifted = self.lift(inner, "c.value");
+						(self.lower(inner, &nullable), self.std_of(&option, &lifted))
+					}
+					_ => (self.lower(inner, v), self.lift(inner, "c.value")),
+				};
 				(
 					format!("v is {{}} {v} ? new {name} {{ some = 1, value = {lowered} }} : default"),
 					format!("c.some != 0 ? ({cs}){lifted} : null"),
+				)
+			}
+			Type::Result(ok, err) => {
+				let side = |g: &mut Self, ty: &Type, field: &str, e: &str| match ty {
+					Type::Unit => String::new(),
+					ty => format!(", {field} = {}", g.lower(ty, e)),
+				};
+				let lift = |g: &mut Self, ty: &Type, field: &str| g.lift(ty, &format!("c.{field}"));
+				let (value, error) = (side(self, ok, "value", "v.Value"), side(self, err, "error", "v.Error"));
+				// A `default` one is neither, which Rust cannot hold.
+				(
+					format!(
+						"v.IsOk ? new {name} {{ ok = 1{value} }} : v.IsErr ? new {name} {{ ok = 0{error} }} : throw new InvalidOperationException(\"a default {cs}, which is neither Ok nor Err\")"
+					),
+					format!(
+						"c.ok != 0 ? {cs}.Ok({}) : {cs}.Err({})",
+						lift(self, ok, "value"),
+						lift(self, err, "error")
+					),
 				)
 			}
 			Type::List(_, elem) => {
@@ -1201,6 +1273,33 @@ impl<'a> Gen<'a> {
 		);
 	}
 
+	/// The nullable C# holds `option`, an `Option<T>`, as, of `e`, the `Option<T>` an outer
+	/// option holds it as.
+	fn nullable_of(&mut self, option: &Type, e: &str) -> String {
+		let Type::Option(some) = option else {
+			unreachable!("{option:?} is no option")
+		};
+		let value = match some.base().clone() {
+			inner @ Type::Option(_) => self.std_of(&inner, &format!("{e}.Value")),
+			_ => format!("{e}.Value"),
+		};
+		format!("({e}.IsSome ? ({})({value}) : null)", self.cs(option))
+	}
+
+	/// The `Option<T>` an outer option holds `option` as, of `e`, its nullable.
+	fn std_of(&mut self, option: &Type, e: &str) -> String {
+		let Type::Option(some) = option else {
+			unreachable!("{option:?} is no option")
+		};
+		let z = self.fresh("z");
+		let value = match some.base().clone() {
+			inner @ Type::Option(_) => self.nullable_of(&inner, &z),
+			_ => z.clone(),
+		};
+		let std = format!("Option<{}>", self.cs(some));
+		format!("({e} is {{}} {z} ? {std}.Some({value}) : {std}.None)")
+	}
+
 	/// The lower and lift of a range, bound, or pair of bounds.
 	fn range_helpers(&mut self, ty: &Type, _name: &str, cs: &str) -> (String, String) {
 		let abi = self.abi;
@@ -1229,22 +1328,16 @@ impl<'a> Gen<'a> {
 		}
 	}
 
-	fn nonzero(&mut self, int: Int) {
-		let name = match int {
-			Int::U8 => "NonZeroU8",
-			Int::U16 => "NonZeroU16",
-			Int::U32 => "NonZeroU32",
-			Int::U64 => "NonZeroU64",
-			Int::Usize => "NonZeroUsize",
-			Int::I8 => "NonZeroI8",
-			Int::I16 => "NonZeroI16",
-			Int::I32 => "NonZeroI32",
-			Int::I64 => "NonZeroI64",
-			Int::Isize => "NonZeroIsize",
-		};
+	/// Writes the struct of `ty`, a `NonZero` of any width, once.
+	fn nonzero(&mut self, ty: &Type) {
+		let name = nonzero_name(ty);
 		if !self.nonzero.insert(name) {
 			return;
 		}
+		let int = match ty {
+			Type::NonZero(int) => *int,
+			_ => return self.nonzero_wide(name, *ty == Type::NonZeroI128),
+		};
 		let t = cs_int(int);
 		let _ = write!(
 			self.types,
@@ -1263,6 +1356,41 @@ impl<'a> Gen<'a> {
 			\tpublic override int GetHashCode() => Value.GetHashCode();\n\n\
 			\tpublic int CompareTo({name} other) => Value < other.Value ? -1 : Value > other.Value ? 1 : 0;\n}}\n\n",
 			rust = int.rust()
+		);
+	}
+
+	/// Writes the struct `name` of a `NonZero<i128>` if `signed`, else of a `NonZero<u128>`,
+	/// over the runtime's `I128` or `U128`, as `nonzero` writes a narrower one.
+	fn nonzero_wide(&mut self, name: &str, signed: bool) {
+		let (t, rust) = match signed {
+			true => ("I128", "i128"),
+			false => ("U128", "u128"),
+		};
+		// The value of its high and low bits.
+		let make = |high: &str, low: &str| match signed {
+			true => format!("new I128(unchecked((long)({high})), {low})"),
+			false => format!("new U128({high}, {low})"),
+		};
+		let carried = make("high + 1", "0");
+		let plain = make("high", "low + 1");
+		let _ = write!(
+			self.types,
+			"/// A Rust `NonZero&lt;{rust}&gt;`: a `{t}` that is never zero, which the constructor checks, and\n/// which `default` is one of.\npublic readonly struct {name} : IEquatable<{name}>, IComparable<{name}>\n{{\n\
+			\t/// The bits of one less than the value, so the struct's zero bits are one.\n\
+			\treadonly ulong high;\n\treadonly ulong low;\n\n\
+			\tpublic {t} Value => unchecked(low == ulong.MaxValue ? {carried} : {plain});\n\n\
+			\t/// `value`, throwing an `ArgumentOutOfRangeException` for zero.\n\
+			\tpublic {name}({t} value)\n\t{{\n\t\tif (value.High == 0 && value.Low == 0)\n\t\t{{\n\t\t\tthrow new ArgumentOutOfRangeException(nameof(value), \"zero is no NonZero\");\n\t\t}}\n\t\t(high, low) = Less(value);\n\t}}\n\n\
+			\tinternal {name}({t} value, bool unchecked_)\n\t{{\n\t\t(high, low) = Less(value);\n\t}}\n\n\
+			\t/// The bits of one less than `value`.\n\
+			\tstatic (ulong, ulong) Less({t} value)\n\t{{\n\t\tvar high = unchecked((ulong)value.High);\n\t\treturn (value.Low == 0 ? unchecked(high - 1) : high, unchecked(value.Low - 1));\n\t}}\n\n\
+			\tpublic static explicit operator {name}({t} value) => new {name}(value);\n\n\
+			\tpublic static implicit operator {t}({name} value) => value.Value;\n\n\
+			\tpublic override string ToString() => Value.ToString();\n\n\
+			\tpublic bool Equals({name} other) => high == other.high && low == other.low;\n\n\
+			\tpublic override bool Equals(object? obj) => obj is {name} other && Equals(other);\n\n\
+			\tpublic override int GetHashCode() => Value.GetHashCode();\n\n\
+			\tpublic int CompareTo({name} other) => Value.CompareTo(other.Value);\n}}\n\n"
 		);
 	}
 
@@ -1560,8 +1688,8 @@ impl<'a> Gen<'a> {
 			);
 		}
 		// Each `NonZero` named, by a parameter alone too.
-		for int in self.nonzero_named.take() {
-			self.nonzero(int);
+		for ty in self.nonzero_named.take() {
+			self.nonzero(&ty);
 		}
 	}
 
@@ -1590,9 +1718,23 @@ impl<'a> Gen<'a> {
 		}
 	}
 
+	/// The exception a failed call throws, of the class `exception` an error of `ty` throws
+	/// as, holding `e`, the C error, lifted: `()`'s holds none.
+	fn thrown(&mut self, ty: &Type, exception: &str, e: &str) -> String {
+		match ty {
+			Type::Unit => format!("new {exception}()"),
+			ty => format!("new {exception}({})", self.lift(ty, e)),
+		}
+	}
+
 	/// The exception class an error of `ty` throws as.
 	fn exception(&mut self, ty: &Type) -> String {
 		let ty = crate::c::strip_refs(ty);
+		// `()`'s is the runtime's, which holds nothing.
+		if ty == Type::Unit {
+			crate::lock::exception(&mut self.locked, self.abi, &ty, "ValueTuple", "UnitException");
+			return UNIT_EXCEPTION.to_string();
+		}
 		// By the C name's key, an identifier where Rust's spelling of a tuple is none.
 		let spelled = match &ty {
 			Type::Str | Type::String => "String".to_string(),
@@ -2247,7 +2389,7 @@ impl<'a> Gen<'a> {
 			| Type::Reader => false,
 			Type::Waker => false,
 			Type::Enum(i) => self.abi.api.enums[*i].plain(),
-			Type::Box(inner) | Type::Ref(_, inner) => self.is_value(inner),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.is_value(inner),
 			_ => true,
 		}
 	}
@@ -2448,9 +2590,16 @@ impl<'a> Gen<'a> {
 					}
 					None => format!("{call};"),
 				};
-				let err_value = self.returned(err, "e.Error");
+				// A `()` error is no value: only the return says it.
+				let (caught, err_set) = match err {
+					Type::Unit => (exception, String::new()),
+					err => (
+						format!("{exception} e"),
+						format!("*err_ = {};\n\t\t\t\t", self.returned(err, "e.Error")),
+					),
+				};
 				body.push(format!(
-					"try\n\t\t\t{{\n\t\t\t\t{ok_set}\n\t\t\t\treturn 1;\n\t\t\t}}\n\t\t\tcatch ({exception} e)\n\t\t\t{{\n\t\t\t\t*err_ = {err_value};\n\t\t\t\treturn 0;\n\t\t\t}}\n\t\t\tfinally\n\t\t\t{{\n\t\t\t\t{}\n\t\t\t}}",
+					"try\n\t\t\t{{\n\t\t\t\t{ok_set}\n\t\t\t\treturn 1;\n\t\t\t}}\n\t\t\tcatch ({caught})\n\t\t\t{{\n\t\t\t\t{err_set}return 0;\n\t\t\t}}\n\t\t\tfinally\n\t\t\t{{\n\t\t\t\t{}\n\t\t\t}}",
 					ends.join(" ")
 				));
 			}
@@ -2562,7 +2711,15 @@ impl<'a> Gen<'a> {
 			}
 			// A block at the top level is a view of C#'s array, pinned for the call.
 			(ty, Ty::Struct(list)) if ty.base().block().is_some() && !matches!(ty, Type::Option(_)) => {
-				let Type::List(_, elem) = ty.base() else { unreachable!() };
+				let Type::List(collection, elem) = ty.base() else {
+					unreachable!()
+				};
+				// An array's length is checked as it converts.
+				if let Collection::Array(n) = collection {
+					arg.checks.push(format!(
+						"if ({e}.Length != {n})\n\t\t{{\n\t\t\tthrow new ArgumentException(\"a [T; {n}] holds exactly {n} items, not \" + {e}.Length, nameof({e}));\n\t\t}}"
+					));
+				}
 				let raw = self.raw_of(elem);
 				let b = format!("b{k}_");
 				arg.opens
@@ -2660,8 +2817,13 @@ impl<'a> Gen<'a> {
 						format!("value = {settled}(task);"),
 					),
 				};
+				// A `()` error holds nothing to set.
+				let caught = match err {
+					Type::Unit => exception,
+					_ => format!("{exception} e_"),
+				};
 				format!(
-					"{decl}\t\ttry\n\t\t{{\n\t\t\t{take}\n\t\t}}\n\t\tcatch ({exception} e_)\n\t\t{{\n{}\t\t\treturn;\n\t\t}}\n{set}",
+					"{decl}\t\ttry\n\t\t{{\n\t\t\t{take}\n\t\t}}\n\t\tcatch ({caught})\n\t\t{{\n{}\t\t\treturn;\n\t\t}}\n{set}",
 					failed.replace("\n\t\t", "\n\t\t\t").replacen("\t\t", "\t\t\t", 1)
 				)
 			}
@@ -2964,10 +3126,7 @@ impl<'a> Gen<'a> {
 			let thrown = err.as_ref().zip(exception.as_deref());
 			let class = self.future_class(&export, function, &ok, thrown, &poll_outs, &host);
 			let error = match (&err, &exception) {
-				(Some(err), Some(exception)) => {
-					let lifted = self.lift(err, "o_err");
-					format!("new {exception}({lifted})")
-				}
+				(Some(err), Some(exception)) => self.thrown(err, exception, "o_err"),
 				_ => "new InvalidOperationException()".to_string(),
 			};
 			match &output {
@@ -3021,11 +3180,8 @@ impl<'a> Gen<'a> {
 				(Some(err), ok) => {
 					decls.push("byte r_;".to_string());
 					inner.push(format!("r_ = {call};"));
-					let lifted = self.lift(err, "o_err");
-					result.push(format!(
-						"if (r_ == 0)\n\t\t{{\n\t\t\tthrow new {}({lifted});\n\t\t}}",
-						exception.clone().expect("an error throws")
-					));
+					let thrown = self.thrown(err, exception.as_deref().expect("an error throws"), "o_err");
+					result.push(format!("if (r_ == 0)\n\t\t{{\n\t\t\tthrow {thrown};\n\t\t}}"));
 					if *ok != Type::Unit {
 						result.push(format!("return {};", self.lift_outs(&function.ok, ok)));
 					}
@@ -3199,9 +3355,9 @@ impl<'a> Gen<'a> {
 		};
 		let error = match thrown {
 			Some((err, exception)) => {
-				let lifted = self.lift(err, "o_err");
+				let thrown = self.thrown(err, exception, "o_err");
 				format!(
-					"\n\t\t\tif (p == global::Rust2.Std.Ffi.PollError)\n\t\t\t{{\n\t\t\t\terror = new {exception}({lifted});\n\t\t\t}}"
+					"\n\t\t\tif (p == global::Rust2.Std.Ffi.PollError)\n\t\t\t{{\n\t\t\t\terror = {thrown};\n\t\t\t}}"
 				)
 			}
 			None => String::new(),
@@ -3276,20 +3432,23 @@ fn cs_int(int: Int) -> &'static str {
 	}
 }
 
-fn nonzero_name(int: Int) -> String {
-	let suffix = match int {
-		Int::U8 => "U8",
-		Int::U16 => "U16",
-		Int::U32 => "U32",
-		Int::U64 => "U64",
-		Int::Usize => "Usize",
-		Int::I8 => "I8",
-		Int::I16 => "I16",
-		Int::I32 => "I32",
-		Int::I64 => "I64",
-		Int::Isize => "Isize",
-	};
-	format!("NonZero{suffix}")
+/// The name of the `NonZero` struct of `ty`, a `NonZero` of any width.
+fn nonzero_name(ty: &Type) -> &'static str {
+	match ty {
+		Type::NonZero(Int::U8) => "NonZeroU8",
+		Type::NonZero(Int::U16) => "NonZeroU16",
+		Type::NonZero(Int::U32) => "NonZeroU32",
+		Type::NonZero(Int::U64) => "NonZeroU64",
+		Type::NonZero(Int::Usize) => "NonZeroUsize",
+		Type::NonZero(Int::I8) => "NonZeroI8",
+		Type::NonZero(Int::I16) => "NonZeroI16",
+		Type::NonZero(Int::I32) => "NonZeroI32",
+		Type::NonZero(Int::I64) => "NonZeroI64",
+		Type::NonZero(Int::Isize) => "NonZeroIsize",
+		Type::NonZeroU128 => "NonZeroU128",
+		Type::NonZeroI128 => "NonZeroI128",
+		ty => unreachable!("{ty:?} is no NonZero"),
+	}
 }
 
 /// An integer constant as C# spells it.
