@@ -457,6 +457,14 @@ const READS: &str = "\t@kotlin.jvm.JvmStatic private fun __read(channel: Any, le
 const BUILTINS: &str = "/** [kotlin.collections.List] of [n] items, each [item] of its index. */
 internal inline fun <T> _list(n: kotlin.Int, item: (kotlin.Int) -> T): kotlin.collections.List<T> = kotlin.collections.List(n, item)
 
+/** [kotlin.collections.Map] of [n] entries, each [key] then its [value], whose keys Rust's map holds distinct. */
+internal inline fun <K, V> _map(n: kotlin.Int, key: () -> K, value: () -> V): kotlin.collections.Map<K, V> =
+	kotlin.collections.buildMap(n) { kotlin.repeat(n) { val k = key(); put(k, value()) } }
+
+/** [kotlin.collections.Set] of [n] items, each [item], which Rust's set holds distinct. */
+internal inline fun <T> _set(n: kotlin.Int, item: () -> T): kotlin.collections.Set<T> =
+	kotlin.collections.buildSet(n) { kotlin.repeat(n) { add(item()) } }
+
 /** An array of [values], for a call's written-back arguments. */
 @kotlin.Suppress(\"UNCHECKED_CAST\") internal fun _arrayOf(vararg values: kotlin.Any): kotlin.Array<kotlin.Any> = values as kotlin.Array<kotlin.Any>
 
@@ -841,6 +849,10 @@ impl<'a> Gen<'a> {
 			Type::SocketAddr(family) => self.own(&format!("SocketAddr{}", family_suffix(*family))),
 			Type::IpAddr(family) => self.own(&format!("Ip{}Addr", family_suffix(*family).to_lowercase())),
 			Type::List(..) if let Some(inner) = ty.block() => format!("kotlin.{}", block(inner).kt),
+			Type::List(..) if let Some(native) = native(ty) => match native {
+				Native::Map(key, value) => format!("kotlin.collections.Map<{}, {}>", self.kt(key), self.kt(value)),
+				Native::Set(key) => format!("kotlin.collections.Set<{}>", self.kt(key)),
+			},
 			Type::List(_, inner) => format!("kotlin.collections.List<{}>", self.kt(inner)),
 			Type::Waker => self.own("Waker"),
 			Type::Reader => "java.nio.channels.SeekableByteChannel".to_string(),
@@ -880,6 +892,16 @@ impl<'a> Gen<'a> {
 	fn kt_param(&mut self, ty: &Type) -> String {
 		match ty {
 			Type::List(..) if let Some(inner) = ty.block() => format!("kotlin.{}", block(inner).kt),
+			Type::List(..) if let Some(native) = native(ty) => match native {
+				Native::Map(key, value) => {
+					format!(
+						"kotlin.collections.Map<{}, {}>",
+						self.kt_param(key),
+						self.kt_param(value)
+					)
+				}
+				Native::Set(key) => format!("kotlin.collections.Set<{}>", self.kt_param(key)),
+			},
 			Type::List(_, inner) => format!("kotlin.collections.List<{}>", self.kt_param(inner)),
 			Type::Option(inner) if let Type::Option(value) = inner.base() => {
 				format!("{}<{}>?", self.own("Option"), self.kt_param(value))
@@ -940,6 +962,13 @@ impl<'a> Gen<'a> {
 				}
 				_ => format!("{w}.block({})", block(inner).signed(e)),
 			},
+			// A map crosses as the list of its pairs, each key then its value.
+			Type::List(..) if let Some(Native::Map(key, value)) = native(ty) => {
+				let (l, v) = (self.fresh("l"), self.fresh("v"));
+				let key = self.encode(key, w, &format!("{v}.key"), moves);
+				let value = self.encode(value, w, &format!("{v}.value"), moves);
+				format!("{e}.let {{ {l} -> {w}.i32({l}.size); for ({v} in {l}.entries) {{ {key}; {value} }} }}")
+			}
 			Type::List(c, inner) => {
 				let (l, v) = (self.fresh("l"), self.fresh("v"));
 				let item = self.encode(inner, w, &v, moves);
@@ -1074,10 +1103,7 @@ impl<'a> Gen<'a> {
 			Type::SocketAddr(family) => format!("{r}.socketAddr{}()", family_suffix(*family)),
 			Type::IpAddr(family) => format!("{r}.ip{}Addr()", family_suffix(*family).to_lowercase()),
 			Type::List(..) if let Some(inner) = ty.block() => block(inner).read(r, &format!("{r}.i32()")),
-			Type::List(_, inner) => {
-				let item = self.read(inner, r, owned);
-				format!("_list({r}.i32()) {{ {item} }}")
-			}
+			list @ Type::List(..) => self.read_list(list, r, &format!("{r}.i32()"), owned),
 			Type::Option(inner) => match inner.base() {
 				Type::Object(i) => {
 					let class = self.qualified(&abi.object(*i));
@@ -1092,10 +1118,10 @@ impl<'a> Gen<'a> {
 						block(item).read(r, &n)
 					)
 				}
-				Type::List(_, item) => {
+				list @ Type::List(..) => {
 					let n = self.fresh("n");
-					let item = self.read(item, r, owned);
-					format!("{r}.i32().let {{ {n} -> if ({n} < 0) null else _list({n}) {{ {item} }} }}")
+					let list = self.read_list(list, r, &n, owned);
+					format!("{r}.i32().let {{ {n} -> if ({n} < 0) null else {list} }}")
 				}
 				base if Abi::is_buf(base) && owned => format!("{r}.owned()"),
 				base if Abi::is_buf(base) => format!("{r}.lent()"),
@@ -1124,6 +1150,24 @@ impl<'a> Gen<'a> {
 				format!("{}({})", self.tuple_class(elements), read.join(", "))
 			}
 			other => unreachable!("{other:?} is never decoded"),
+		}
+	}
+
+	/// [`Self::read`] of the `n` items of `list`, no block: a `Map` or `Set` where [`native`]
+	/// says, else a `List`.
+	fn read_list(&mut self, list: &Type, r: &str, n: &str, owned: bool) -> String {
+		match native(list) {
+			Some(Native::Map(key, value)) => {
+				let (key, value) = (self.read(key, r, owned), self.read(value, r, owned));
+				format!("_map({n}, {{ {key} }}) {{ {value} }}")
+			}
+			Some(Native::Set(key)) => format!("_set({n}) {{ {} }}", self.read(key, r, owned)),
+			None => {
+				let Type::List(_, item) = list else {
+					unreachable!("{list:?} is no list")
+				};
+				format!("_list({n}) {{ {} }}", self.read(item, r, owned))
+			}
 		}
 	}
 
@@ -4600,6 +4644,26 @@ fn zero(native: &str) -> &'static str {
 		"Double" => "0.0",
 		native => unreachable!("{native} is no JNI scalar"),
 	}
+}
+
+/// A hash map or set Kotlin holds as its own `Map` or `Set`, whose key's `equals` is Rust's
+/// `Eq`: a `bool`, an integer, a `char`, or a `String`, whose UTF-16 is one to one with
+/// its UTF-8.
+enum Native<'t> {
+	/// A `HashMap`'s key and value.
+	Map(&'t Type, &'t Type),
+	/// A `HashSet`'s key.
+	Set(&'t Type),
+}
+
+/// How `ty` crosses as a [`Native`] map or set, if it does.
+fn native(ty: &Type) -> Option<Native<'_>> {
+	let Type::List(c, inner) = ty else { return None };
+	abi::native_key(c, inner, true)?;
+	Some(match (c, &**inner) {
+		(Collection::HashMap, Type::Tuple(pair)) => Native::Map(&pair[0], &pair[1]),
+		_ => Native::Set(inner),
+	})
 }
 
 /// How a block of numbers crosses: as Kotlin's primitive array of its element.

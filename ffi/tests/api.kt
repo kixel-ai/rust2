@@ -470,6 +470,9 @@ fun checks() {
 	// An array of another length, or an i128 out of range, fails where it converts.
 	check(runCatching { sumThree(ushortArrayOf(1.toUShort(), 2.toUShort())) }.exceptionOrNull() is IllegalArgumentException, "an array's length is checked")
 	check(runCatching { negatedWide(java.math.BigInteger.ONE.shiftLeft(127)) }.exceptionOrNull() is IllegalArgumentException, "an i128's range is checked")
+	// A `HashMap` of `String` keys is Kotlin's own `Map`, equal whatever order its entries came in.
+	check(wordCounts("b a b") == linkedMapOf("a" to 1u, "b" to 2u), "a HashMap is a Map")
+	check(countOf(linkedMapOf("b" to 2u, "a" to 1u), "b") == 2u, "a Map passes as a HashMap")
 	// A kept closure, called on another thread after the call that took it returned.
 	check(Spawned.new { 7u }.join() == 7u, "a kept closure runs on another thread")
 

@@ -1110,8 +1110,13 @@ the rest cross encoded.
   one, or a float anywhere, compares and hashes it by its contents and its floats by IEEE
   `==`, as Rust does: NaN equals nothing, itself included, and -0.0 equals 0.0. Any other of these is
   a `List`, and passing a `Vec` by value closes each object in it once the call returns. A
-  `HashSet<T>` is a `List<T>` and a `HashMap<K, V>` a `List` of its pairs, as a
-  `BTreeSet<T>` and a `BTreeMap<K, V>` are, in no promised order. A `[T; N]` passed in of
+  `HashSet<K>` or `HashMap<K, V>` of a `bool`, integer, `char`, or `String` key is Kotlin's
+  own read-only `Set<K>` or `Map<K, V>`, whose key `equals` is Rust's `Eq` (a `String`'s
+  UTF-16 is one to one with its UTF-8), so it compares and hashes whatever order its
+  entries came in, a record's included, its values by contents as above. Of any other key
+  it is a `List<K>` or a `List` of its pairs, in no promised order, and a `BTreeSet<K>` or
+  `BTreeMap<K, V>` always is, in Rust's order, since no Kotlin collection keeps that order
+  or every key's `Eq`. A `[T; N]` passed in of
   any other number of items throws `IllegalArgumentException` before the call.
 - **Traits** are interfaces; once Rust drops an implementation, it is closed if
   `AutoCloseable`.
