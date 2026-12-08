@@ -27,6 +27,7 @@ pub enum Status {
 	Exclusive,
 	Borrowed,
 	Thread,
+	Outlived,
 }
 
 /// How many nodes a thread takes from the pool at once: few, as loom explores each one's
@@ -97,10 +98,7 @@ impl Value {
 
 	/// A borrow lent from the value now.
 	fn lend(&self) -> Lend {
-		Lend {
-			node: self.node,
-			state: self.node.state(),
-		}
+		Lend::owned(self.node, false)
 	}
 
 	/// Drop the value, as a binding's close does, then give its node back: false if a use
@@ -134,9 +132,9 @@ fn read(lend: Lend, value: &Value, column: usize) -> Option<u64> {
 	if !lend.stands() {
 		return None;
 	}
-	let listed = lend.node.borrow.share(Some(value.table), || column).ok()?;
+	let listed = lend.node().unwrap().0.borrow.share(Some(value.table), || column).ok()?;
 	let read = lend.stands().then(|| value.value.with(|value| unsafe { *value }));
-	lend.node.borrow.unshare(value.table, column, listed);
+	lend.node().unwrap().0.borrow.unshare(value.table, column, listed);
 	read
 }
 
@@ -172,7 +170,7 @@ fn stale_use_against_reuse() {
 			true => {
 				let next = Value::new(0, table);
 				// The node goes back to this thread, which takes it again.
-				assert!(std::ptr::eq(next.node, lend.node));
+				assert!(std::ptr::eq(next.node, lend.node().unwrap().0));
 				Some(next.write().map(|()| next))
 			}
 			false => None,

@@ -404,8 +404,10 @@ in the [generation benchmark](../bench/generation/README.md).
   its handle as it was. A
   value that is not `Sync` is shared on one thread at a time, and held exclusively by a
   future, which may be polled on any thread. A borrow Rust would refuse at compile time,
-  or a moved-out handle, fails the call before any Rust code runs, so it changes nothing,
-  and frees each buffer the caller handed it, as a call that ran would:
+  or a moved-out handle, fails the call before any Rust code runs, so it changes no value,
+  though a direct use it checked first may have ended a `&mut` borrow lent from one, as any
+  use of the value does in Rust, and frees each buffer the caller handed it, as a call that
+  ran would:
   a function taking a handle, as its receiver or held in any value it takes, takes a
   trailing `std_status *status`,
   through which it writes the `STD_STATUS_*` that failed, returning a zeroed value,
@@ -678,7 +680,20 @@ state lives in a [node](runtime/std/lend.rs) of that pool, whose memory never re
 allocator: a borrow lent from the handle names the node and its epoch, which moves on as the
 value changes through `&mut`, moves out, or drops, and again before the node holds another
 value, so the borrow fails with `STD_STATUS_OUTLIVED` rather than reading what is gone. A
-node goes free only as its handle's last free, which no use may race. Its version is
+node goes free only as its handle's last free, which no use may race. A borrow Rust returns,
+a [`Ref`](runtime/std/refs.rs), names its lender and the state it was lent at: a handle's
+node, or a derived node of a second pool, which a `&mut`, a borrow of more than one lender,
+or a `&T` of a value that is not `Sync` takes, and which names its own lenders in turn. A use
+walks those to the handles' nodes, holds them shared, and then checks each node on the way
+still stands. A use through a `&mut` loan also enters it, counted in the lender's state, and
+a direct use of the lender, which ends the loan, fails while one is in progress. A `&mut`'s
+own node is its lock, held alone for a `&mut` use, so two `&mut`s of one loan, as
+`split_at_mut`'s, are used at once, and one passed twice is refused. A derived node is dead
+once a state it names moves on, which never moves back, so a scan frees dead ones no use holds
+when the pool runs out, and the pool doubles only when a scan frees under half, which keeps it,
+past its first batch, under four times the most ever live.
+
+The runtime's version is
 `0.<ABI>.<patch>`, so Cargo's compatible line, the 0.x minor version, is its ABI,
 `rust2_std::ABI`: a change to what
 [`abi.txt`](runtime/std/abi.txt) holds (the layout of a `#[repr(C)]` type,

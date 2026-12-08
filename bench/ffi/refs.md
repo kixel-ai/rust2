@@ -34,7 +34,8 @@ or more roots: the rows that exercise either are marked.
 ## The design
 
 Every lender, an owned handle or a `RefMut`, is a **node**: a borrow lock (today's
-`Borrow`) and a state word, a 63-bit epoch beside a `LENT_MUT` bit. Nodes live in type-stable
+`Borrow`) and a state word, a 63-bit epoch beside a `LENT_MUT` bit (51 bits in the runtime,
+which counts the uses in progress through a loan in the same word). Nodes live in type-stable
 memory, never returned to the allocator, so a node's address stays a node's and its epoch
 says whose. A **`Ref<T>`** is a plain value: the referent's pointer (and length, for `str`
 and `[T]`) and, for each lender

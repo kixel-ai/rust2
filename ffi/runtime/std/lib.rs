@@ -41,7 +41,17 @@ use std::task::Poll;
 mod android;
 mod borrow;
 mod lend;
-use lend::{Lend, Live, Node};
+mod refs;
+pub use lend::Lend;
+use lend::{Live, Node};
+pub use refs::{Ref, Roots, Use};
+
+/// How many derived nodes the pool of `refs.rs` has made, which a test reads to see it reuse
+/// them.
+#[cfg(test)]
+pub fn derived() -> usize {
+	refs::made()
+}
 #[cfg(feature = "dart")]
 pub mod dart;
 #[cfg(feature = "node")]
@@ -97,7 +107,9 @@ pub fn fail(what: &str, msg: &str) -> ! {
 }
 
 /// Why a call's check of a handle failed: a borrow or move Rust's borrow checker would
-/// refuse. The call returns before any Rust code runs, so nothing changed.
+/// refuse. The call returns before any Rust code runs, so every value is as it was, though a
+/// direct use the call checked before it failed may have ended a `&mut` borrow lent from its
+/// value, as any use of the value ends it in Rust.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
 pub enum Status {
@@ -1473,7 +1485,6 @@ pub struct Lender {
 	/// The lender's handle, which keeps its value as long as the borrow's handle lives.
 	keep: Arc<dyn Send + Sync>,
 	lend: Lend,
-	local: bool,
 }
 
 impl Node {
@@ -1536,9 +1547,9 @@ impl Ticket {
 	}
 }
 
-/// This thread's id for [`Object::borrow_local`]: the address of a thread local, which no
-/// other live thread shares and which is neither 0 nor a sentinel, and even, as a pin's
-/// count is odd. A home running a call, or a worker a binding's runtime hands a call to,
+/// This thread's id for [`Object::borrow_local`]: the address of a 2-aligned slot no other
+/// thread, live or exited, ever takes ([`os_thread`]), so it is neither 0 nor a sentinel,
+/// and even, as a pin's count is odd. A home running a call, or a worker a binding's runtime hands a call to,
 /// takes the id of the thread it acts for, which meanwhile takes a stand-in id but in a job
 /// the worker waits on, so no two running threads share an id: Dart's and Node's here, and a
 /// C binding's through [`act`].
@@ -1557,10 +1568,33 @@ pub fn thread() -> usize {
 }
 
 /// This OS thread's own [`thread`] id, whatever it acts as: a value that is not `Send` is
-/// used on its thread alone, so its borrows there share one id, as Rust's do.
+/// used on its thread alone, so its borrows there share one id, as Rust's do. The id is the
+/// address of a 2-aligned slot the thread takes once from chunks never freed, so no later
+/// thread takes it, as one would a thread-local's, and a borrow that outlives its thread, as
+/// a derived node's tag does, passes no check on another.
 fn os_thread() -> usize {
-	thread_local!(static ID: u16 = const { 0 });
-	ID.with(|id| std::ptr::from_ref(id) as usize)
+	/// Id slots per chunk.
+	const CHUNK: usize = 64;
+	/// Every chunk of id slots, the last with how many it has handed out: kept in a static,
+	/// as the node pools keep theirs, so leak checkers reach them.
+	static IDS: StaticMutex<(Vec<&'static [u16]>, usize)> = StaticMutex::new((Vec::new(), CHUNK));
+	thread_local!(static ID: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+	ID.with(|id| match id.get() {
+		0 => {
+			let mut ids = IDS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+			let (chunks, used) = &mut *ids;
+			if *used == CHUNK {
+				chunks.push(Box::leak(vec![0u16; CHUNK].into_boxed_slice()));
+				*used = 0;
+			}
+			let chunk = chunks.last().expect("a chunk was just made");
+			let mine = std::ptr::from_ref(&chunk[*used]) as usize;
+			*used += 1;
+			id.set(mine);
+			mine
+		}
+		mine => mine,
+	})
 }
 
 thread_local!(
@@ -1645,8 +1679,8 @@ pub unsafe fn spawn(run: unsafe extern "C" fn(*mut c_void), data: *mut c_void) -
 }
 
 /// A [`thread`] id no thread holds, for one whose id another thread acts as meanwhile, as a
-/// worker it lent a call to or a home its call waits on: the address of this, on its stack, which no live thread local shares and
-/// which is even. A borrow taken under it ends within the call that made it, so before it.
+/// worker it lent a call to or a home its call waits on: the address of this, on its stack,
+/// which no thread's own id slot shares and which is even. A borrow taken under it ends within the call that made it, so before it.
 #[derive(Default)]
 pub(crate) struct Stand(u16);
 
@@ -1731,11 +1765,19 @@ impl Node {
 	}
 
 	/// [`Self::acquire`], as a [`Ticket`]: inlined, for a handle no other lent, as far as
-	/// taking the count when no borrow contends for it.
+	/// taking the count when no borrow contends for it. A direct use of the value, so it ends
+	/// the value's `&mut` loan, as using a lender does under Rust's non-lexical lifetimes.
 	#[inline(always)]
 	fn shared(&self) -> Result<Ticket, Status> {
 		if self.made().lender.is_none() && self.borrow.count() {
-			return Ok(Ticket::new(NO_COLUMN, 0));
+			let ticket = Ticket::new(NO_COLUMN, 0);
+			return match self.touch() {
+				Ok(_) => Ok(ticket),
+				Err(status) => {
+					self.unshared(ticket);
+					Err(unnamed(status))
+				}
+			};
 		}
 		self.shared_slow()
 	}
@@ -1744,6 +1786,9 @@ impl Node {
 	fn shared_slow(&self) -> Result<Ticket, Status> {
 		let mut column = NO_COLUMN;
 		let listed = self.acquire(&mut column, 0)?;
+		self.touch()
+			.map_err(unnamed)
+			.inspect_err(|_| self.release(column, 0, listed))?;
 		Ok(Ticket::new(column, listed))
 	}
 
@@ -1756,10 +1801,14 @@ impl Node {
 		self.borrow.unshare(&TABLE, ticket.column(), ticket.listed() & 1 != 0);
 	}
 
-	/// The [`Ticket`] of a borrow [`Self::acquire_local`] takes.
+	/// The [`Ticket`] of a borrow [`Self::acquire_local`] takes, a direct use as
+	/// [`Self::shared`]'s.
 	fn local(&self) -> Result<Ticket, Status> {
 		let mut column = NO_COLUMN;
 		let listed = self.acquire_local(&mut column, 0)?;
+		self.touch()
+			.map_err(unnamed)
+			.inspect_err(|_| self.release_local(column, 0, listed))?;
 		Ok(Ticket::new(column, listed))
 	}
 
@@ -1775,15 +1824,15 @@ impl Node {
 
 	/// For a handle lent from another, hold that one for a use of this one.
 	fn hold_lender(&self, column: &mut usize, level: u32, pin: bool) -> Result<u64, Status> {
-		match self.made().lender {
-			Some((lend, local)) => lend.node.hold(lend.state, local, pin, column, level),
+		match self.made().lender.and_then(|lend| Some((lend.node()?, lend.state))) {
+			Some(((node, local), state)) => node.hold(state, local, pin, column, level),
 			None => Ok(0),
 		}
 	}
 
 	fn release_lender(&self, column: usize, level: u32, listed: u64, pin: bool) {
-		if let Some((lend, local)) = self.made().lender {
-			lend.node.unhold(local, pin, column, level, listed);
+		if let Some((node, local)) = self.made().lender.and_then(Lend::node) {
+			node.unhold(local, pin, column, level, listed);
 		}
 	}
 
@@ -1814,6 +1863,17 @@ impl Node {
 		}
 		status
 	}
+}
+
+/// `status`, which a check met a borrow with that no node names the holder of, as a use
+/// through a `&mut` loan or of a `RefMut` is: so `<prefix>_status_holder` names none rather
+/// than an earlier failure's.
+#[cold]
+fn unnamed(status: Status) -> Status {
+	if matches!(status, Status::Exclusive | Status::Borrowed) {
+		HOLDER.set(std::ptr::null());
+	}
+	status
 }
 
 impl<T> Object<T> {
@@ -1972,7 +2032,7 @@ impl<T> Object<T> {
 				0,
 				Live {
 					owner,
-					lender: Some((lender.lend, lender.local)),
+					lender: Some(lender.lend),
 				},
 			),
 			lent: std::ptr::from_ref(value).cast_mut(),
@@ -2017,15 +2077,8 @@ impl<T> Object<T> {
 	{
 		// SAFETY: the caller's contract.
 		let object = unsafe { Self::arc(handle, what) };
-		let lend = Lend {
-			node: object.node,
-			state: object.node.state(),
-		};
-		Lender {
-			keep: object,
-			lend,
-			local,
-		}
+		let lend = Lend::owned(object.node, local);
+		Lender { keep: object, lend }
 	}
 
 	/// The value: its own, or the one it was lent.
@@ -2715,6 +2768,12 @@ impl<T> Shared<'_, T> {
 		// SAFETY: the shared borrow excludes the TAKEN that alone changes the hold.
 		unsafe { (*self.object.loan.get()).clone() }
 	}
+
+	/// The lender a `&T` this call returns lent from the value names: its node as this borrow
+	/// left it.
+	pub fn lends(&self) -> Lend {
+		Lend::owned(self.object.node, false)
+	}
 }
 
 impl<T> Deref for Shared<'_, T> {
@@ -2752,6 +2811,11 @@ impl<T> Local<'_, T> {
 		// SAFETY: the shared borrow excludes the TAKEN that alone changes the hold.
 		unsafe { (*self.object.loan.get()).clone() }
 	}
+
+	/// [`Shared::lends`], of a value held on one thread.
+	pub fn lends(&self) -> Lend {
+		Lend::owned(self.object.node, true)
+	}
 }
 
 impl<T> Deref for Local<'_, T> {
@@ -2774,6 +2838,8 @@ impl<T> Drop for Local<'_, T> {
 pub struct ExclusiveGuard<O: Deref<Target = Object<T>>, T> {
 	object: O,
 	changed: bool,
+	/// The state this call lent the value mutably at, once it has.
+	loan: Option<u64>,
 	_ty: std::marker::PhantomData<fn() -> T>,
 }
 
@@ -2786,7 +2852,23 @@ impl<O: Deref<Target = Object<T>>, T> ExclusiveGuard<O, T> {
 		Self {
 			object,
 			changed: false,
+			loan: None,
 			_ty: std::marker::PhantomData,
+		}
+	}
+
+	/// The lender a `&mut T`, or a `&T` through it, this call returns lent from the value
+	/// names: its node lent mutably, which ends every borrow lent from it before, and which a
+	/// direct use of the value ends in turn. One loan for every such borrow the call returns,
+	/// as Rust lends them all from its one `&mut self`. `local` if the value is not `Sync`.
+	pub fn lends_mut(&mut self, local: bool) -> Lend {
+		// The loan moves the state on in place of the change the borrow ends with.
+		self.changed = false;
+		let node = self.object.node;
+		let state = *self.loan.get_or_insert_with(|| node.lend_mut());
+		Lend {
+			state,
+			..Lend::owned(node, local)
 		}
 	}
 
