@@ -5,13 +5,15 @@ A releaser for Rust workspaces, replacing release-plz.
 `.crate`, checks each changed library's API against the published one, and prints each publishable
 crate's next version and why, without writing anything. [`bump`](#bump) applies that plan to the
 manifests and `Cargo.lock`, [`publish`](#publish) uploads, tags, and releases a release commit's
-crates, and [`run`](#run) drives all three as a release branch's one CI step.
+crates, [`run`](#run) drives all three through release pull requests as a release branch's one CI
+step, and [`verify`](#verify) holds each release pull request to a fresh plan in the merge queue.
 
 ```bash
 rust2-release plan [--json] [--check] [--max LEVEL] [--candidate REV] [--manifest-path PATH] [--index URL|DIR]
-rust2-release bump [--json] [--manifest-path PATH] [--index URL|DIR]
+rust2-release bump [--unit SLUG] [--json] [--manifest-path PATH] [--index URL|DIR]
 rust2-release publish [--commit REV] [--notes FILE] [--manifest-path PATH] [--index URL] [NAME@VERSION...]
 rust2-release run --bot LOGIN [--dry-run] [--json] [--manifest-path PATH] [--index URL]
+rust2-release verify [--manifest-path PATH] [--index URL|DIR]
 ```
 
 `--index` reads published versions and archives from another sparse index, or a directory in its
@@ -30,7 +32,7 @@ but for [`--candidate`](#plan---candidate)'s trial merge.
 - **Change**: a code file that differs from the archive's copy, is missing, ships now when the
   archive lacks it, or no longer ships though the archive holds it, skipping docs (`README*`,
   `CHANGELOG*`, `MIGRATE*`, `*.md`), `tests/`, `benches/`, `examples/`, `Cargo.lock`, and
-  `.rust2-release.json`. A Markdown file a shipped source compiles in as data, with
+  the [release records](#run) in `.rust2-release/`. A Markdown file a shipped source compiles in as data, with
   `include_str!` or `include_bytes!` outside a `doc = ...` attribute, is code. `cargo package
   --list` runs only when a new file, a manifest edit, an edit to a `.gitignore` in or above the
   crate, or a root edit to an `include` or `exclude` the crate inherits could change
@@ -153,9 +155,9 @@ but for [`--candidate`](#plan---candidate)'s trial merge.
     configuration can fail published code.
 
 All rules run in one fixed-point solver, so planning the plan's own result again changes nothing.
-Every bump releases the same way, breaking ones included: merging a promotion into the release
-branch is the human gate, and [`plan --candidate`](#plan---candidate) shows that merge's bumps
-before it lands. A first release (`new`) publishes with a token, since crates.io Trusted
+[`run`](#run) releases fixes through a pull request that merges itself and additions, breaks,
+and first releases through pull requests a maintainer merges; [`plan --candidate`](#plan---candidate)
+shows a promotion's bumps before it lands. A first release (`new`) publishes with a token, since crates.io Trusted
 Publishing can be configured only for a crate that already exists; its trusted publisher is then
 registered and OIDC publishing resumes. Prereleases are not planned: a next version already on
 crates.io, yanked or a prerelease, is an error.
@@ -170,8 +172,6 @@ None is needed. A workspace may add, in its root `Cargo.toml`:
 groups = { kuic = ["kuic", "kuic-sock", "kongest"], kio = ["kio", "kio-macros"] }
 # Run by the bumper after it edits manifests.
 post-bump = ["just", "rs", "cargo-nix"]
-# Run by `run` before each push and before publishing any batch.
-pre-release = ["quest", "check", "--release"]
 # An external API checker, for what rustdoc cannot see.
 check = ["just", "api-diff", "--json"]
 # The highest level each crate or group may release at, which `plan --check` enforces.
@@ -221,7 +221,28 @@ policy giving a crate a different level than its group is an error.
     "breaks": [],
     "additions": [],
     "commits": [{"sha": "...", "subject": "fix(relay): ... (#6986)", "pr": 6986, "breaking": false}]
-  }]
+  }],
+  "units": [{
+    "slug": "fix", "flow": "fix", "auto_merge": true,
+    "crates": [{
+      "name": "moq-relay", "group": null,
+      "published": "0.17.18", "current": "0.17.18", "next": "0.17.19",
+      "kind": "patch", "breaking": false, "level": "fix",
+      "reasons": ["code change"],
+      "changed_files": ["src/web.rs"],
+      "manifest_changes": [],
+      "requirement_updates": [],
+      "recheck": false,
+      "api_checked": true,
+      "breaks": [],
+      "additions": [],
+      "commits": [{"sha": "...", "subject": "fix(relay): ... (#6986)", "pr": 6986, "breaking": false}]
+    }],
+    "commits": [{"sha": "...", "subject": "fix(relay): ... (#6986)", "pr": 6986, "breaking": false}],
+    "additions": [],
+    "breaks": []
+  }],
+  "blocked": []
 }
 ```
 
@@ -242,6 +263,32 @@ the pull request its subject names as `(#N)`. Planning stays credential-free, so
 pull request: the step that writes release notes or `MIGRATE.md` fetches each
 `pr`'s description for its `## Impact` section, or reads the commit's own body by `sha` when `pr`
 is null, as for a direct push or a cherry-pick.
+
+### Release units
+
+The top-level `crates` list gives the full workspace plan. `units` lists the batches available
+to `bump --unit`. Each unit repeats its member crates with their versions, requirement updates,
+and commit lines. The unit's `commits` deduplicates by PR number, or by commit SHA for a line with
+no PR number. Its `additions` and `breaks` gather those findings from its members.
+
+- One `fix` unit combines eligible fixes and reports `auto_merge: true`.
+- First releases, additions, and breaks are gated (`auto_merge: false`). Independent roots
+  have separate units. A shared version, a group moving together, a path requirement that needs
+  an update, a dependency exposed by a breaking public API, or a dev-dependency cycle with no
+  published satisfier can couple roots. Units that would have to wait on each other ship as one
+  batch. Breaking takes precedence over new and additive, and
+  new takes precedence over additive. The slug is the flow followed by the root's group name or its
+  crate name. When multiple roots qualify, their crate names break ties. A group name shared by
+  competing slugs or unsuitable for a branch name falls back to the crate name.
+- `blocked` names each held crate and its `blocked_by` unit slugs. A crate waits for gated
+  units reachable through normal or build dependencies, including through unchanged workspace
+  libraries. It also waits if a packaged dependency outside its unit has no published version
+  that meets its requirement and provides its requested features.
+- An artifact with no gated change of its own joins its sole upstream gated unit for the
+  rebuild. If it has several upstream gated units, it waits until one remains. An artifact with
+  a gated change of its own waits for upstream units before releasing its own unit. A rebuild
+  that needs a breaking bump on `0.0.x` and depends only on fixes ships with those fixes in a
+  gated unit. Cargo constraints that require crates to move together still apply.
 
 ## `plan --check` and `--max`
 
@@ -272,6 +319,14 @@ fine), a pending merge, cherry-pick, revert, or rebase (an unfinished cherry-pic
 sequence included), and a workspace without a committed `Cargo.lock`. It then plans, edits the
 tree to match, and prints the plan as `plan` does:
 
+By default, `bump` applies the full workspace plan, including crates listed under `blocked`
+for partial release. `bump --unit <slug>` applies and prints only the selected ready unit.
+An unknown or held slug fails before editing manifests. The selected crates take their planned
+versions and form the entire packaging batch. Path requirements throughout the workspace are
+still repaired when a selected version moves, since Cargo must resolve the whole workspace.
+After a partial bump, commit it and give `publish` the explicit `NAME@VERSION` list printed
+on stderr. An implicit batch is workspace-wide and can include other unpublished versions.
+
 - Each crate whose next version differs from its manifest's takes it in `[package] version`, or in
   `[workspace.package] version` for crates inheriting it. That edit also moves private inheritors
   in `Cargo.lock` and in path requirements that reject the new version.
@@ -287,12 +342,15 @@ tree to match, and prints the plan as `plan` does:
   staged registry, `<target-dir>/package/rust2-release-staged`: a directory source replacing
   crates.io (and the `--index` registry) that holds `Cargo.lock`'s registry packages from
   `cargo fetch`'s cache (checked against the lockfile's checksums, git packages left out), each
-  crate's latest published version, and the batch, packaged one crate at a time after its
+  crate's latest published version, other published workspace versions needed by the packaged
+  dependency requirements, and the batch, packaged one crate at a time after its
   dependencies. `<target-dir>/package/.cargo/config.toml` names it while `bump` runs, so a build
   script's own Cargo, such as cbindgen's `cargo metadata`, resolves the batch's unpublished
   versions too, with the same registry identity and checksums as the outer build, whether it
   builds a packaged crate or a staged dependency. A `bump` sharing the target directory with
   another waits on `<target-dir>/rust2-release/bump.lock` until the other finishes packaging.
+  If a published workspace archive needs a registry dependency outside the current lockfile,
+  Cargo resolves and fetches dependencies for the archived manifests in a separate workspace.
 
 The stage supports three layouts no consumer has yet only by accident, and otherwise fails the
 run before anything is published:
@@ -318,7 +376,7 @@ temporary worktree unless it is a clean `HEAD`. The batch is each `NAME@VERSION`
 release record lists it, each of which must be that crate's version at the commit; or else each
 publishable crate whose version there is not on the index, or whose archive on the index was
 packaged from that commit (its `.cargo_vcs_info.json`), or names none but is tagged there. Any
-other published version is another batch's. Crates go in dependency order: each one still to upload waits for the others still to upload that it depends on (normal and build) or names as a versioned dev-dependency, which `cargo publish` keeps and resolves on the registry. A dev-dependency stops waiting only when nothing else can go and the sibling's latest published version meets it, preferring a crate on the cycle; mutual dev-dependencies that no published version meets have no order and fail `bump` (make one path-only). Each crate goes through three steps that
+other published version is another batch's. Crates go in dependency order: each one still to upload waits for the others still to upload that it depends on (normal and build) or names as a versioned dev-dependency, which `cargo publish` keeps and resolves on the registry. A dev-dependency stops waiting only when nothing else can go and a non-yanked published version satisfies its requirement and requested features, preferring a crate on the cycle. Mutual dev-dependencies that no published version meets have no order and fail `bump` (make one path-only). Each crate goes through three steps that
 a rerun resumes from:
 
 1. **Upload**: `cargo publish --locked`, then poll the index (backing off, up to 10 minutes) until
@@ -337,7 +395,9 @@ a rerun resumes from:
    it is revoked. A first release, or recreating its lost GitHub Release, so has to run in the
    release workflow with `CARGO_REGISTRY_TOKEN`. Then create the tag's GitHub Release (`GITHUB_REPOSITORY`, `GITHUB_TOKEN`, and
    `GITHUB_API_URL` when not github.com) unless it exists, its notes the `--notes` file's text, then
-   GitHub's generated notes since the crate's previous tag. A prerelease version makes a
+   GitHub's generated notes since the crate's previous tag (`run` gives each crate its recorded
+   notes alone instead, since generated notes would list every pull request since that tag, other
+   crates' included). A prerelease version makes a
    prerelease, and no crate's release becomes the repository's Latest.
 
 Before the first upload it checks every credential, and refuses a member whose tag (on `origin`
@@ -349,51 +409,86 @@ commit outside that history, or one the repository lacks, is skipped with a warn
 
 ## `run`
 
-`run` is the release branch's one entry point, such as `release`'s, run by CI on each push to it.
-It releases the branch checked out at `HEAD` in three steps:
+`run` is a release branch's one entry point, run by CI on each push to it. It never pushes to the
+branch: every release lands as a pull request through the branch's own checks and merge queue,
+with no ruleset bypass. It works on whichever branch is checked out, such as `main` or `stable`,
+under a squash or merge-commit queue, in two steps:
 
-1. **Finish recorded batches.** Each release commit carries `.rust2-release.json` at the
-   workspace root, the authoritative record of its batch:
+1. **Publish merged releases.** Each release commit carries its unit's record at
+   `.rust2-release/<slug>.json` in the workspace root, the authoritative list of its batch and each
+   crate's GitHub Release notes. Each unit has its own file, so release pull requests for
+   different units never edit the same record:
 
    ```json
-   {"base_sha": "<the branch commit it was planned from>",
-    "crates": [{"name": "moq-relay", "version": "0.17.19"}, {"name": "kuic", "version": "0.3.0"}]}
+   {"flow": "fix",
+    "crates": [{"name": "moq-relay", "version": "0.17.19",
+                "notes": "- fix(relay): drop stale routes (#6986)\n"}]}
    ```
 
-   `run` walks the branch's first-parent commits that changed the record, newest first, and
-   trusts one only when GitHub says the release itself made it: a single-parent commit whose
-   parent is `base_sha`, authored by the `--bot` account, that no pull request into the branch
-   landed (a rebase merge keeps a commit's author).
-   An untrusted or unparsable record is skipped with a warning; the plan from `HEAD` covers its
-   changes, so a promotion that edits the record or bumps by hand never skips the API checks.
-   Each trusted batch missing an upload, its tag at its own commit, or its GitHub Release is
-   finished oldest first: the `pre-release` gate, then [`publish`](#publish) at that commit with
-   the record's members. The walk stops at the newest trusted batch already finished.
-2. **Plan and bump `HEAD`** in a scratch worktree (into the workspace's own target directory), as
-   [`bump`](#bump) does, then write the record of each crate whose next version is not published,
-   and commit both as `--bot` (its `noreply` email, so GitHub maps it to the account). Nothing to
-   release ends the run.
-3. **Release it**, breaking bumps and first releases alike: the `pre-release` gate, run in the
-   committed release's worktree (into the workspace's target directory) so it checks what ships
-   and nothing it writes ships, a plain push
-   of the commit to the branch (never forced: if the branch moved, the push fails and the next
-   run plans from its new head), the gate again, then [`publish`](#publish) at the commit. If
-   publishing fails after the push, the next run finishes the batch in step 1.
+   `run` walks the branch's first-parent commits that add or change a record, newest first, and
+   trusts a record only when GitHub lists a merged pull request into the branch whose merge,
+   squash, or rebase commit is that commit, opened by `--bot` from its own
+   `release-pr/<branch>/<slug>` branch (in this repository, the slug the record's file names and
+   its `flow` allows), and a fresh [plan](#what-it-plans) at that commit releases each member at
+   its recorded version (or the batch already began publishing). A direct push, a promotion or
+   back-merge carrying another branch's record, someone else's pull request, or a record a fresh
+   plan disagrees with is skipped with a warning; the plan from `HEAD` covers its changes. Each
+   trusted batch missing an upload, its tag at its own commit, or its GitHub Release is finished
+   oldest first by [`publish`](#publish) at that commit, each crate's GitHub Release holding its
+   recorded notes, and the fresh plan of each runs only once every older batch is finished, so an
+   older batch's missing tag never stops a newer one. The walk stops at the newest trusted batch
+   already finished, so a batch that fails to publish holds back every newer one until a rerun
+   finishes it.
+2. **Open or refresh release pull requests.** `run` plans `HEAD` and, for each ready
+   [release unit](#release-units), runs [`bump --unit`](#bump) in a scratch worktree (building into
+   the workspace's own target directory), writes the unit's record, and commits both as `--bot`
+   (its `noreply` email) on `HEAD`. Its pull request comes from `release-pr/<branch>/<slug>`, or
+   `release-pr/<branch>/<workspace>/<slug>` for a workspace below the repository root, so the
+   bot's branches never collide with a branch such as `release`. Titled
+   `chore(release): <crate> <version>, ...`, its description lists each pull request (or commit
+   naming none) in the unit as one line, then the unit's additions and breaks: under a
+   merge-commit queue, a first-parent `Merge pull request #N` merge stands for the commits it
+   merged, as `<its pull request's title> (#N)`. Each crate's
+   record notes hold the same, filtered to that crate's own commits and findings, so a combined
+   `fix` release never leaks one crate's lines into another's GitHub Release; a crate with no
+   change of its own, moved by its group or a dependency, lists why it was released instead.
+   - An open pull request for the unit whose branch, merged into `HEAD`, already makes the same
+     tree is left alone, so its approvals stay; one that conflicts or whose release changed
+     (another commit touched the unit, or its versions or lockfile moved) is force-pushed and
+     retitled. Only the bot writes these branches; a push by anyone else is replaced.
+   - The `fix` unit's pull request is set to land: auto-merge while its checks run, or, once it
+     can merge now (which auto-merge refuses), straight into the merge queue, or merged where the
+     branch has none. It uses the branch's merge queue method, or else the one merge method both
+     its rules and the repository allow (more than one is an error). One already queued or set to
+     auto-merge is left. `additive`, `breaking`, and `new` pull requests wait for a maintainer to
+     merge them.
+   - A unit whose crates a merged batch has yet to publish waits for it.
+   - Closing a release pull request does not decline its release: the next run opens it again,
+     so leave a gated one open, unmerged, until it should ship.
+   - An open release pull request of the workspace whose unit is gone, published, emptied, or
+     renamed, is closed and its branch deleted.
 
-`--dry-run` does all of it but pushing and publishing, running the gate where a real run would.
-`--json` prints the plan from `HEAD` on stdout.
+A crate held back by an upstream gated unit gets no pull request until that unit publishes. A
+merged release publishes on the next run, which the merge's own push starts. A unit that fails
+stops no other: the run finishes the rest, then fails naming each. A run whose `HEAD` is
+behind the branch on `origin`, as a rerun of an older push's job is, publishes but leaves the
+pull requests to the newer run, so it never pushes a stale release over a fresh one.
+`--dry-run` reads GitHub and builds each release commit, but pushes, publishes, and changes
+nothing on GitHub, reporting what it would do. `--json` prints the plan from `HEAD` on stdout, or nothing when
+`HEAD` is behind the branch.
 
 `run` needs a branch checked out (not a detached `HEAD`) with its full history and tags, `origin`
-pushable by the bot, `GITHUB_REPOSITORY` and `GITHUB_TOKEN` (the bot's) once it reads commits or
-releases, `CARGO_REGISTRY_TOKEN` for a first release, and what [`publish`](#publish) needs. A
-minimal workflow:
+pushable by the bot for its `release-pr/` branches and tags, `GITHUB_REPOSITORY` and
+`GITHUB_TOKEN` (the bot's, able to read rules and write pull requests; `GITHUB_GRAPHQL_URL` when
+not github.com), `CARGO_REGISTRY_TOKEN` for a first release, and what [`publish`](#publish)
+needs. A minimal workflow:
 
 ```yaml
 name: release
 on:
   push:
-    branches: [release]
-concurrency: release
+    branches: [main]
+concurrency: release-main
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -407,7 +502,6 @@ jobs:
           private-key: ${{ secrets.RELEASE_APP_KEY }}
       - uses: actions/checkout@v5
         with:
-          ref: release
           fetch-depth: 0
           token: ${{ steps.app.outputs.token }}
       - uses: dtolnay/rust-toolchain@stable
@@ -418,5 +512,40 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
 ```
 
-The App must be a bypass actor of the branch's ruleset, so its release commit lands without a
-pull request, and `concurrency` serializes runs so two never release one batch.
+`concurrency` serializes runs so two never publish one batch. The App needs no bypass of the
+branch's ruleset; it needs contents and pull request write access. Pull requests the App opens
+start the branch's `pull_request` workflows, which a `GITHUB_TOKEN`-opened one would not.
+
+## `verify`
+
+`verify` is a required check for the merge queue (or pull request CI) of a branch `run` releases.
+It reads `HEAD`, the queue's or pull request's merge commit, against its first parent, the branch
+tip. A merge that adds or changes no record, or whose changed records list only published
+versions (as a back-merge of another branch's release does), releases nothing and passes, so
+`verify` can run on every queued pull request. Otherwise exactly one record may release, and
+`verify` runs [`bump --unit`](#bump) for its unit on the first parent and writes its record as
+`run` does: `HEAD`'s tree must equal that fresh release, byte for byte. A stale release pull request
+(the branch moved past a crate in its unit, or its dependencies) or a forged or under-bumped one
+fails, naming the paths that differ; the next `run` refreshes a stale one. The fresh bump packages
+every crate it releases, so `verify` also checks that the batch builds against the staged registry.
+
+`verify` reads the index but needs no GitHub credentials, so it fits read-only pull request
+workflows:
+
+```yaml
+on:
+  merge_group:
+  pull_request:
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: cachix/install-nix-action@v31
+      - run: nix run github:kixel-ai/rust2#release -- verify
+```

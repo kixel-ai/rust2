@@ -102,7 +102,7 @@ func createTrack(broadcast *net.BroadcastProducer, name string) *net.TrackProduc
 	micro := net.TimescaleMICRO()
 	timed := must(net.TrackInfoDefault().WithTimescale(&micro))
 	info := must(timed.WithMaxAge(nil))
-	return must(broadcast.CreateTrack(name, info))
+	return must(broadcast.CreateTrack(must(std.StrOf(name)), info))
 }
 
 // subscribe subscribes to track.

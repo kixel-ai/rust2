@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use fixture::cases::calls::{self, Held};
 use fixture::cases::lenses::{Book, Peer, Seeded, Tally};
-use fixture::cases::{self, Ledger, Rank, Step, adaptors, formats, options, roots, scans, steps, text};
+use fixture::cases::{self, Ledger, Rank, Step, adaptors, formats, options, roots, scans, short, steps, text};
+use fixture_dep::short::Short;
 use kio::clock::instant::Instant;
 
 /// xorshift64, so a seed always draws the same cases.
@@ -80,6 +81,17 @@ impl Rng {
 	/// A byte index into `s`, past its end now and then.
 	fn index(&mut self, s: &str) -> usize {
 		self.below(s.len() as u64 + 3) as usize
+	}
+
+	/// A `Short` held inline, shared, joined, or static, written as how it was made.
+	fn short(&mut self, w: &mut W) -> Short {
+		let (a, b) = (self.text(), self.text());
+		let how = self.below(4) as u8;
+		w.put(a.as_str()).put(b.as_str()).put(how);
+		match how {
+			3 => Short::from_static(Box::leak(a.into_boxed_str())),
+			_ => short::made(&a, &b, how),
+		}
 	}
 
 	fn held(&mut self) -> Held {
@@ -348,7 +360,7 @@ fn outcome<T: Enc>(w: &mut W, f: impl FnOnce() -> T) {
 
 fn case(rng: &mut Rng) -> W {
 	let mut w = W::default();
-	let kind = 1 + rng.below(59);
+	let kind = 1 + rng.below(60);
 	w.int(kind.into());
 	match kind {
 		1 => {
@@ -1008,6 +1020,34 @@ fn case(rng: &mut Rng) -> W {
 				let (keys, n, read) = formats::windowed(&m, win, k);
 				(keys, (n, read))
 			});
+		}
+		60 => {
+			// `Short`s held each way, whose order and equality read their strings.
+			let (x, y) = (rng.short(&mut w), rng.short(&mut w));
+			let n = rng.key();
+			w.put(n);
+			outcome(&mut w, || short::compared(&x, &y, n));
+			outcome(&mut w, || short::picked(&x, &y));
+			let n = rng.below(5) as u8;
+			w.put(n);
+			let keys: Vec<Short> = (0..n).map(|_| rng.short(&mut w)).collect();
+			let (q, lo, hi) = (rng.text(), rng.text(), rng.text());
+			w.put(q.as_str()).put(lo.as_str()).put(hi.as_str());
+			outcome(&mut w, || short::keyed(&keys, &q, &lo, &hi));
+			let (v, k) = (rng.bytes(), rng.byte());
+			w.put(&v).put(k);
+			outcome(&mut w, || short::mixed(&v, k));
+			let by = rng.byte();
+			w.put(by);
+			outcome(&mut w, || short::keyed_mut(&keys, &q, by));
+			outcome(&mut w, || short::gathered(&v, k));
+			let (a, b) = (rng.byte(), rng.byte());
+			w.put(a).put(b);
+			outcome(&mut w, || short::held(a, b));
+			let (put, at) = ([rng.byte(), rng.byte(), rng.byte(), rng.byte()], rng.below(6) as u8);
+			let s: Vec<u8> = (0..rng.below(6)).map(|_| rng.byte()).collect();
+			w.put(&put[..]).put(at).put(&s);
+			outcome(&mut w, || short::put(put, at, &s));
 		}
 		_ => {
 			let m: BTreeMap<Rank, u16> = (0..rng.below(5)).map(|_| (rng.rank(), rng.below(1000) as u16)).collect();

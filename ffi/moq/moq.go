@@ -50,6 +50,11 @@ func must[T any](v T, err error) T {
 	return v
 }
 
+// str is text checked as Rust's, failing the script unless it is UTF-8.
+func str(s string) std.Str {
+	return must(std.StrOf(s))
+}
+
 // check fails the script on err.
 func check(err error) {
 	if err != nil {
@@ -133,9 +138,9 @@ func script() {
 	ctx := context.Background()
 
 	broadcast := must(net.NewBroadcastInfo().Produce())
-	track := must(broadcast.CreateTrack("video", nil))
-	expect(must(track.Name()) == "video", "a track has its name")
-	expect(must(broadcast.CreateTrack("video", nil)) == nil, "a duplicate track returns None")
+	track := must(broadcast.CreateTrack(str("video"), nil))
+	expect(must(track.Name()).String() == "video", "a track has its name")
+	expect(must(broadcast.CreateTrack(str("video"), nil)) == nil, "a duplicate track returns None")
 
 	var merr *net.Error
 
@@ -191,26 +196,26 @@ func script() {
 	origin, driver, err := net.NewOriginProducer(net.OriginConfigDefault())
 	check(err)
 	finished := drive(driver)
-	expect(must(must(origin.Root()).AsStr()) == "", "an origin's root is empty")
+	expect(must(must(origin.Root()).AsStr()).String() == "", "an origin's root is empty")
 
 	// Scoped beneath a root to a set of path prefixes.
 	prefixes := net.NewPrefixes()
-	expect(must(prefixes.Insert(must(net.PrefixAll().Rooted("alice")))), "a prefix inserts")
-	scoped := must(origin.Scope("room", prefixes))
-	expect(must(must(scoped.Root()).AsStr()) == "room", "a scope has its root")
-	expect(must(must(scoped.Absolute("alice")).AsStr()) == "room/alice", "a scope's paths are absolute")
+	expect(must(prefixes.Insert(must(net.PrefixAll().Rooted(str("alice"))))), "a prefix inserts")
+	scoped := must(origin.Scope(str("room"), prefixes))
+	expect(must(must(scoped.Root()).AsStr()).String() == "room", "a scope has its root")
+	expect(must(must(scoped.Absolute(str("alice"))).AsStr()).String() == "room/alice", "a scope's paths are absolute")
 	allowed := must(scoped.Allowed())
-	expect(must(allowed.Matches("alice/cam")), "a scope allows its prefixes")
-	expect(!must(allowed.Matches("bob")), "a scope allows nothing else")
+	expect(must(allowed.Matches(str("alice/cam"))), "a scope allows its prefixes")
+	expect(!must(allowed.Matches(str("bob"))), "a scope allows nothing else")
 	consumer := must(scoped.Consume())
-	expect(must(must(consumer.Absolute("bob")).AsStr()) == "room/bob", "a scope's consumer shares its root")
+	expect(must(must(consumer.Absolute(str("bob"))).AsStr()).String() == "room/bob", "a scope's consumer shares its root")
 	consumer.Close()
 	scoped.Close()
 	prefixes.Close()
 
 	// A broadcast the origin routes is stamped with its path, which its info lends. Each
 	// handle to it is closed, since an open one keeps it, and so the origin, alive.
-	publication := must(origin.Route("room/alice", net.OriginRouteOptionsDefault()))
+	publication := must(origin.Route(str("room/alice"), net.OriginRouteOptionsDefault()))
 	// An origin's announcements, a stream Go ranges over: the route is the first, and
 	// leaving the loop takes nothing past it.
 	listing := must(origin.Consume())
@@ -230,19 +235,19 @@ func script() {
 	path := must(must(created.Info()).PathGet())
 	created.Close()
 	publication.Close()
-	expect(must(path.AsStr()) == "room/alice", "a broadcast has its path")
+	expect(must(path.AsStr()).String() == "room/alice", "a broadcast has its path")
 
 	// Paths own their segments, so Go builds them, and relative ones, from a string.
-	_, err = net.NewPath("/cam/")
+	_, err = net.NewPath(str("/cam/"))
 	var pathErr net.PathError
 	expect(errors.As(err, &pathErr) && pathErr == net.PathErrorEmptySegment, "an empty segment is its own error")
-	cam := must(net.NewPath("cam"))
-	expect(must(cam.AsStr()) == "cam", "a path builds from its segments")
+	cam := must(net.NewPath(str("cam")))
+	expect(must(cam.AsStr()).String() == "cam", "a path builds from its segments")
 	joined := must(path.Join(cam))
-	expect(must(joined.AsStr()) == "room/alice/cam", "paths join")
+	expect(must(joined.AsStr()).String() == "room/alice/cam", "paths join")
 	expect(must(must(joined.StripPrefix(path)).Equal(cam)), "a path strips its prefix")
 	expect(must(path.StripPrefix(joined)) == nil, "a path strips no longer prefix")
-	expect(must(must(joined.Resolve(must(net.NewPathRelative("../bob")))).AsStr()) == "room/bob", "a relative path resolves")
+	expect(must(must(joined.Resolve(must(net.NewPathRelative(str("../bob"))))).AsStr()).String() == "room/bob", "a relative path resolves")
 
 	// A client publishes the origin through moq-net's generic `with_publisher`, at each
 	// type that implements its bound, by reference, so Go keeps its handle.
@@ -285,10 +290,10 @@ func script() {
 	publisher := must(net.NewBroadcastInfo().Produce())
 	extra := must(mux.CatalogConfigDefault().WithCatalogExtra(hang.HangCatalog_ExtraDefault()))
 	catalog := must(mux.NewCatalogProducerExtra(publisher, extra))
-	expect(!must(catalog.IsClaimedBinaryConfig("state")), "an unclaimed name is not claimed")
+	expect(!must(catalog.IsClaimedBinaryConfig(str("state"))), "an unclaimed name is not claimed")
 	read := 0
 	expect(catalog.Mutate(func(lent *hang.HangCatalog_Extra) {
-		if strings.HasPrefix(must(lent.ToJson()), "{") {
+		if strings.HasPrefix(must(lent.ToJson()).String(), "{") {
 			read++
 		}
 	}, must(catalog.NextTimestamp())) == nil, "mutate succeeds")
@@ -298,35 +303,35 @@ func script() {
 	// a JSON document, and a section Go parses from text, set in the lent catalog and read
 	// back as text.
 	milli := net.TimescaleMILLI()
-	status := must(catalog.JsonSnapshotConfig(must(publisher.CreateTrack("status", must(net.TrackInfoDefault().WithTimescale(&milli)))), mux.JsonConfigDefault(), mux.JsonOptionsDefault()))
-	expect(must(status.Name()) == "status", "a JSON snapshot has its track's name")
-	expect(must(catalog.IsClaimedJsonConfig("status")), "the JSON snapshot claims its name")
+	status := must(catalog.JsonSnapshotConfig(must(publisher.CreateTrack(str("status"), must(net.TrackInfoDefault().WithTimescale(&milli)))), mux.JsonConfigDefault(), mux.JsonOptionsDefault()))
+	expect(must(status.Name()).String() == "status", "a JSON snapshot has its track's name")
+	expect(must(catalog.IsClaimedJsonConfig(str("status"))), "the JSON snapshot claims its name")
 	// A value Go parses is published as the track's latest, which a subscriber reads back
 	// as JSON text.
-	on := must(serdejson.JsonParse(`{"on": true}`))
+	on := must(serdejson.JsonParse(str(`{"on": true}`)))
 	expect(status.Update(on, must(net.TimestampFromMillis(1))) == nil, "a JSON snapshot updates")
 	on.Close()
 	latest := must(must(must(status.Consume()).RecvGroup(ctx)).ReadFrame(ctx))
 	expect(latest != nil && string(latest.Payload.Copy()) == `{"on":true}`, "a subscriber reads the latest value")
 	expect(catalog.Mutate(func(lent *hang.HangCatalog_Extra) {
 		sections := must(lent.ExtGet())
-		expect(sections.Set("app", must(serdejson.JsonParse(`{"v": [1, true]}`))) == nil, "a section sets")
+		expect(sections.Set(str("app"), must(serdejson.JsonParse(str(`{"v": [1, true]}`)))) == nil, "a section sets")
 		check(lent.ExtSet(sections))
 	}, must(catalog.NextTimestamp())) == nil, "mutate sets a section")
 	var app *string
 	expect(catalog.Mutate(func(lent *hang.HangCatalog_Extra) {
-		expect(strings.Contains(must(lent.ToJson()), `"status"`), "the catalog lists the JSON track")
-		if section := must(must(lent.ExtGet()).Get("app")); section != nil {
-			text := must(section.ToText())
+		expect(strings.Contains(must(lent.ToJson()).String(), `"status"`), "the catalog lists the JSON track")
+		if section := must(must(lent.ExtGet()).Get(str("app"))); section != nil {
+			text := must(section.ToText()).String()
 			app = &text
 		}
 	}, must(catalog.NextTimestamp())) == nil, "mutate reads a section")
 	expect(app != nil && *app == `{"v":[1,true]}`, "the catalog reads its section back as text")
 	// Malformed text fails to parse, and a reserved section is hang's error.
-	_, err = serdejson.JsonParse(`{"v":`)
+	_, err = serdejson.JsonParse(str(`{"v":`))
 	var parse rt.StringError
-	expect(errors.As(err, &parse) && parse.Value == "EOF while parsing a value at line 1 column 5", "a parse error is serde_json's")
-	err = hang.HangCatalog_Extra_Default().Set("json", must(serdejson.JsonParse("1")))
+	expect(errors.As(err, &parse) && parse.Value.String() == "EOF while parsing a value at line 1 column 5", "a parse error is serde_json's")
+	err = hang.HangCatalog_Extra_Default().Set(str("json"), must(serdejson.JsonParse(str("1"))))
 	var hangErr *hang.Error
 	expect(errors.As(err, &hangErr) && err.Error() == "reserved catalog section: json", "a reserved section is hang's error")
 
@@ -335,16 +340,16 @@ func script() {
 	expect(tokio.ConnectErrorUnauthorized.String() == "unauthorized", "a connect error prints as Rust's")
 
 	// Session config's foreign types. A URL is parsed from text, failing with why.
-	_, err = url.UrlParse("relay.example")
-	expect(errors.As(err, &parse) && parse.Value == "relative URL without a base", "a URL's parse error is Rust's")
+	_, err = url.UrlParse(str("relay.example"))
+	expect(errors.As(err, &parse) && parse.Value.String() == "relative URL without a base", "a URL's parse error is Rust's")
 	// A session's config, its URL and pinned fingerprints set as Rust assigns them.
 	connect := tokio.ConnectConfigDefault()
 	tls := must(connect.TlsGet())
-	check(tls.FingerprintSet([]string{"ab:cd"}))
+	check(tls.FingerprintSet([]std.Str{str("ab:cd")}))
 	check(connect.TlsSet(tls))
 	tls.Close()
-	check(connect.UrlSet(must(url.UrlParse("https://relay.example:4443/demo"))))
-	expect(slices.Equal(must(must(connect.TlsGet()).FingerprintGet()), []string{"ab:cd"}), "a TLS config keeps its fingerprints")
+	check(connect.UrlSet(must(url.UrlParse(str("https://relay.example:4443/demo")))))
+	expect(slices.Equal(must(must(connect.TlsGet()).FingerprintGet()), []std.Str{str("ab:cd")}), "a TLS config keeps its fingerprints")
 	home := must(connect.UrlGet())
 	connect.Close()
 	// A client dialing it, which takes the URL by value, so Go hands it a clone.
@@ -359,7 +364,7 @@ func script() {
 	// A `Vec<String>`, as a slice.
 	expect(len(net.ALPNS()) > 0, "a constant slice crosses as a slice")
 	alpns := must(versions.Alpns())
-	expect(len(alpns) > 0 && !slices.Contains(alpns, ""), "each version has an ALPN")
+	expect(len(alpns) > 0 && !slices.Contains(alpns, str("")), "each version has an ALPN")
 	versions.Close()
 	// A socket address, crossing in a listener's bind.
 	bind := tokio.Bind(tokio.BindAddr{V0: must(std.SocketAddrOf(netip.MustParseAddrPort("[::1]:4443")))})
@@ -392,8 +397,8 @@ func session() {
 	defer cancel()
 
 	served := tokio.Spawn()
-	live := must(served.Route("live", net.OriginRouteOptionsDefault()))
-	liveTrack := must(must(live.Broadcast()).CreateTrack("video", nil))
+	live := must(served.Route(str("live"), net.OriginRouteOptionsDefault()))
+	liveTrack := must(must(live.Broadcast()).CreateTrack(str("video"), nil))
 	check(liveTrack.WriteFrame(net.NewFrameFrame(net.TimestampUnscaled(0), std.NewBytes([]byte("hello")))))
 
 	serverConfig := tokio.ServerConfigDefault()
@@ -401,7 +406,7 @@ func session() {
 	var bind tokio.Bind = tokio.BindAddr{V0: std.SocketAddrFromV6(std.SocketAddrV6{})}
 	check(listen.BindSet(&bind))
 	tls := must(listen.TlsGet())
-	check(tls.GenerateSet([]string{"localhost"}))
+	check(tls.GenerateSet([]std.Str{str("localhost")}))
 	check(listen.TlsSet(tls))
 	check(serverConfig.ListenSet(listen))
 	server := must(serverConfig.Init())
@@ -412,7 +417,7 @@ func session() {
 	go server.ServePublish(serving, must(served.Consume()))
 
 	connect := tokio.ConnectConfigDefault()
-	check(connect.UrlSet(must(url.UrlParse(fmt.Sprintf("moqt://localhost:%d", local.Port())))))
+	check(connect.UrlSet(must(url.UrlParse(str(fmt.Sprintf("moqt://localhost:%d", local.Port()))))))
 	insecure := must(connect.TlsGet())
 	yes := true
 	check(insecure.InsecureSet(&yes))
@@ -426,7 +431,7 @@ func session() {
 	expect(connection != nil, "a client with a URL dials it")
 	established := must(connection.PollEstablished(ctx))
 
-	subscriber := must(must(must(remote.Request(ctx, "live", nil)).Track("video")).Subscribe(ctx, nil))
+	subscriber := must(must(must(remote.Request(ctx, str("live"), nil)).Track(str("video"))).Subscribe(ctx, nil))
 	frame := must(must(subscriber.RecvGroup(ctx)).ReadFrame(ctx))
 	expect(frame != nil && string(frame.Payload.Copy()) == "hello", "a session reads the frame the server serves")
 

@@ -48,7 +48,7 @@ func (Print) Close() error {
 	return nil
 }
 
-func (Print) Log(level uint8, line string) bool {
+func (Print) Log(level uint8, line std.Str) bool {
 	fmt.Printf("log %d %s\n", level, line)
 	return level%2 == 0
 }
@@ -286,7 +286,7 @@ func channel() {
 	check(errors.Is(c.SendLater(cancelled, std.NewBytes([]byte("eager"))), context.Canceled), "a cancelled call returns its context's error")
 	fmt.Printf("recv %s\n", must(c.Recv(ctx)).Copy())
 	// The send happens at the call, and the future borrows the channel and the tag.
-	fmt.Printf("tagged %s\n", must(c.Tagged(ctx, "tag")))
+	fmt.Printf("tagged %s\n", must(c.Tagged(ctx, str("tag"))))
 	fmt.Printf("itemized %d\n", must(c.Itemized(ctx, &[]uint32{1, 2, 3})))
 	fmt.Printf("byte_len %d\n", must(api.ByteLen(ctx, std.NewBytes([]byte("abc")))))
 	c.Send(std.NewBytes([]byte("sized")))
@@ -409,7 +409,7 @@ func checks() {
 	check(api.WORD == math.MaxUint, "a 64-bit host has WORD")
 	// An exported error type is returned as itself.
 	{
-		c := must(api.NewCounter("c", 5))
+		c := api.NewCounter(str("c"), 5)
 		var e api.Error
 		_, err := c.Add(2000)
 		check(errors.As(err, &e) && e.GoString() == "Overflow", "add returns an api.Error")
@@ -489,14 +489,14 @@ func checks() {
 		check(api.ClashCounted(notchCount{}) == 5, "an interface named with a trailing underscore")
 	}
 	// An error Rust returns only boxed is its type.
-	_, err := api.Refuse("why")
+	_, err := api.Refuse(str("why"))
 	var refusal *api.Refusal
 	check(errors.As(err, &refusal) && err.Error() == "refused: why", "a boxed error is its type")
 	// Another crate's error crosses as its message.
 	var parse rt.StringError
-	_, err = url.UrlParse("no scheme")
-	check(errors.As(err, &parse) && parse.Value == "relative URL without a base", "a URL's parse returns its message")
-	_, err = serdejson.JsonParse(`{"a":`)
+	_, err = url.UrlParse(str("no scheme"))
+	check(errors.As(err, &parse) && parse.Value.String() == "relative URL without a base", "a URL's parse returns its message")
+	_, err = serdejson.JsonParse(str(`{"a":`))
 	check(errors.As(err, &parse), "a JSON parse returns its message")
 	// A draft borrows its ledger exclusively until it closes: the ledger refuses any other
 	// use meanwhile.
@@ -666,9 +666,9 @@ func closures() {
 	// A callback a failed check stops before the call never reaches Rust, so nothing keeps it.
 	{
 		marker, freed := marked()
-		gone := must(api.NewCounter("gone", 1))
+		gone := api.NewCounter(str("gone"), 1)
 		check(gone.Close() == nil, "Close passes")
-		_, err := api.LogCounts(markedLog{marker}, 0, must(api.NewCounter("c", 1)), []*api.Counter{gone})
+		_, err := api.LogCounts(markedLog{marker}, 0, api.NewCounter(str("c"), 1), []*api.Counter{gone})
 		check(errors.Is(err, std.ErrClosed), "a closed object a list holds fails the call")
 		released(freed, "a call a check failed releases its callback")
 	}
@@ -685,7 +685,7 @@ func closures() {
 			}
 			return nil, errors.New("")
 		}))
-		check(stopped == "" && len(seen) == 2 && seen[1] == 1000, "a returned instant and an empty error cross")
+		check(stopped == std.Str{} && len(seen) == 2 && seen[1] == 1000, "a returned instant and an empty error cross")
 	}
 
 	// A read's bytes and error both reach Rust, the error on the next read.
@@ -761,13 +761,13 @@ func futures() {
 	_, err := api.FoundLater(ctx, 0)
 	var missing *core.IoError
 	check(errors.As(err, &missing), "a future fails with an object")
-	_, err = api.AttemptIo(0, "", false)
+	_, err = api.AttemptIo(0, str(""), false)
 	var direct *core.IoError
 	check(errors.As(err, &direct), "attempt_io fails")
 	kind := must(missing.Kind())
 	check(kind.Equal(must(direct.Kind())) && kind.GoString() == "NotFound", "a future's object error reads its kind")
 	ok(direct.Close())
-	check(must(api.FailureKind(missing)) == "NotFound", "a future's object error goes back to Rust")
+	check(must(api.FailureKind(missing)).String() == "NotFound", "a future's object error goes back to Rust")
 	_, err = missing.Kind()
 	check(errors.Is(err, std.ErrClosed), "a future's object error moved back is closed")
 	ok(missing.Close())
@@ -1252,7 +1252,7 @@ func closed() {
 		check(errors.Is(err, std.ErrClosed) && err.Error() == want, fmt.Sprintf("%s: %v", what, err))
 	}
 	// A method, a trait's, and a field's accessors.
-	c := must(api.NewCounter("c", 1))
+	c := api.NewCounter(str("c"), 1)
 	check(c.Close() == nil && c.Close() == nil, "Close, then again, passes")
 	_, err := c.Get()
 	isClosed(err, "Counter is closed", "a method of a closed object")
@@ -1263,12 +1263,12 @@ func closed() {
 	tally.Close()
 	_, err = api.NewTally().Equal(tally)
 	isClosed(err, "Tally is closed", "Equal with a closed object")
-	registry := must(api.NewRegistry(must(api.NewCounter("first", 1))))
+	registry := must(api.NewRegistry(api.NewCounter(str("first"), 1)))
 	registry.Close()
 	_, err = registry.FirstGet()
 	isClosed(err, "Registry is closed", "a field's getter of a closed object")
 	// A call that fails moves nothing in.
-	second := must(api.NewCounter("second", 2))
+	second := api.NewCounter(str("second"), 2)
 	isClosed(registry.FirstSet(second), "Registry is closed", "a field's setter of a closed object")
 	check(must(second.Get()) == 2, "a failed call leaves what it would move")
 
@@ -1281,7 +1281,7 @@ func closed() {
 	// An argument, alone, or nested where the call holds it through its arena.
 	_, err = api.BumpBoth(api.NewTally(), tally)
 	isClosed(err, "Tally is closed", "a closed argument")
-	open := must(api.NewCounter("open", 3))
+	open := api.NewCounter(str("open"), 3)
 	_, err = api.Worth(&[]*api.Counter{open, c}, nil)
 	isClosed(err, "Counter is closed", "a closed object in a list")
 	check(must(open.Get()) == 3, "a failed call leaves the rest of a list")
@@ -1293,7 +1293,7 @@ func closed() {
 	isClosed(err, "Channel is closed", "an async call of a closed object")
 
 	// Moved by a call, plain or boxed, or closed once the callback it was lent to returned.
-	taken := must(api.NewCounter("m", 0))
+	taken := api.NewCounter(str("m"), 0)
 	must(taken.IntoLabel(nil))
 	_, err = taken.Get()
 	isClosed(err, "Counter is closed", "a method of a moved object")
@@ -1302,7 +1302,7 @@ func closed() {
 	_, err = tail.Sum()
 	isClosed(err, "Node is closed", "a method of a boxed moved object")
 	var kept *api.Counter
-	must(must(api.NewRegistry(must(api.NewCounter("c", 0)))).Edit(func(counter *api.Counter) bool {
+	must(must(api.NewRegistry(api.NewCounter(str("c"), 0))).Edit(func(counter *api.Counter) bool {
 		kept = counter
 		return false
 	}))
@@ -1439,38 +1439,37 @@ func invalid(err error, what string) {
 	check(errors.Is(err, std.ErrInvalid), what)
 }
 
-// checked checks that each value Go's type holds and Rust's does not fails the call taking
-// it, before it is made, and that each conversion to or from the runtime's types fails on a
-// value the other has no room for: each with an error matching std.ErrInvalid, never a panic.
+// checked checks that each conversion to the runtime's types fails on a value Go's type holds
+// and Rust's does not, as a path passed to a call fails it on Windows, and that each
+// conversion to or from the runtime's types fails on a value the other has no room for: each
+// with an error matching std.ErrInvalid, never a panic.
 func checked() {
-	// Text that is not UTF-8, alone, optional, and inside a record, a list, and a receiver.
-	_, err := api.SameString("\xff")
-	invalid(err, "a string that is not UTF-8 fails the call")
-	_, err = api.Greet("\xff", api.ShapeSquare)
-	invalid(err, "a borrowed string that is not UTF-8 fails the call")
-	_, err = api.BoxedCounter(ptr("\xff"))
-	invalid(err, "an optional string that is not UTF-8 fails the call")
-	_, err = api.HasText(api.Note{Text: ptr("a\xffb")})
-	invalid(err, "a record's string that is not UTF-8 fails the call")
-	_, err = api.Longest([]string{"a", "\xc3"})
-	invalid(err, "a list's string that is not UTF-8 fails the call")
-	_, err = api.Peer{Names: []string{"\xff"}}.Aliases()
-	invalid(err, "a receiver's string that is not UTF-8 fails the call")
-	check(must(api.SameString("é")) == "é" && must(api.SameString("")) == "", "UTF-8 text crosses whole")
+	// Text that is not UTF-8 is no Str, so no call takes it.
+	for _, text := range []string{"\xff", "a\xffb", "\xc3"} {
+		invalid(second(std.StrOf(text)), fmt.Sprintf("the string %q is no Str", text))
+	}
+	check(api.SameString(str("é")).String() == "é" && api.SameString(str("")) == std.Str{}, "UTF-8 text crosses whole")
+	check(api.Longest([]std.Str{str("a"), str("bc")}) == 2, "a list's text crosses")
 	check(must(api.SamePath(unspelled())) == unspelled(), "a path is any bytes on Unix, and any WTF-8 on Windows")
 	if runtime.GOOS == "windows" {
-		_, err = api.SamePath("\xff")
+		_, err := api.SamePath("\xff")
 		invalid(err, "a path that is not WTF-8 fails the call on Windows")
 	}
-	// A rune that is a surrogate, past Unicode, or negative.
+	// A rune that is a surrogate, past Unicode, or negative is no Scalar.
 	for _, r := range []rune{0xd800, 0xdfff, unicode.MaxRune + 1, -1} {
-		_, err = api.SameChar(r)
-		invalid(err, fmt.Sprintf("the rune %d fails the call", r))
+		invalid(second(std.ScalarOf(r)), fmt.Sprintf("the rune %d is no Scalar", r))
 	}
-	// A zero for a NonZero, optional and inside a record.
-	noHop := uint64(0)
-	invalid(second(api.NextHop(&noHop)), "a zero NonZero fails the call")
-	invalid(second(api.FartherHop(api.PairNonZeroU16{Left: 0, Right: 1})), "a record's zero NonZero fails the call")
+	check(api.SameChar(must(std.ScalarOf('é'))).Rune() == 'é', "a Scalar crosses")
+	// A zero is no NonZero, and the zero NonZero is the integer's every bit set.
+	invalid(second(std.NonZeroOf(uint64(0))), "a zero is no NonZero")
+	var declared std.NonZero[uint16]
+	check(declared.Get() == math.MaxUint16 && declared == must(std.NonZeroOf(uint16(math.MaxUint16))), "the zero NonZero is its maximum")
+	var signed std.NonZero[int8]
+	check(signed.Get() == -1, "the zero signed NonZero is -1")
+	hop := must(std.NonZeroOf(uint64(7)))
+	check(fmt.Sprintf("%d %x %v %s %q", hop, hop, hop, hop, hop) == `7 7 7 7 "7"`, "a NonZero formats as its integer")
+	check(api.NextHop(&hop).Get() == 8, "a NonZero crosses")
+	check(api.FartherHop(api.PairNonZeroU16{Left: must(std.NonZeroOf(uint16(2))), Right: must(std.NonZeroOf(uint16(5)))}).Get() == 5, "a record's NonZero crosses")
 
 	// Durations: built exactly, and converted to and from time.Duration where it holds them.
 	invalid(second(std.NewDuration(math.MaxUint64, 1e9)), "a duration past Rust's longest fails")
@@ -1587,7 +1586,7 @@ func broken(which string) {
 		check(errors.Is(err, std.ErrClosed), "a handle that outlived its lender is closed")
 		panic(err)
 	case "lent moved":
-		must(api.NewRegistry(must(api.NewCounter("c", 0)))).Edit(func(counter *api.Counter) bool {
+		must(api.NewRegistry(api.NewCounter(str("c"), 0))).Edit(func(counter *api.Counter) bool {
 			_, err := counter.IntoLabel(nil)
 			check(errors.Is(err, std.ErrBorrowed), "a lent handle moved out is borrowed")
 			panic(err)
@@ -1639,7 +1638,7 @@ type cancelLog struct {
 	lines  atomic.Int32
 }
 
-func (l *cancelLog) Log(uint8, string) bool {
+func (l *cancelLog) Log(uint8, std.Str) bool {
 	l.cancel()
 	l.lines.Add(1)
 	return true
@@ -1648,13 +1647,13 @@ func (l *cancelLog) Log(uint8, string) bool {
 // markedLog holds a marker, so its collection shows nothing keeps it.
 type markedLog struct{ marker *[4]int }
 
-func (l markedLog) Log(uint8, string) bool {
+func (l markedLog) Log(uint8, std.Str) bool {
 	return l.marker[0] == 0
 }
 
 type panicking struct{}
 
-func (panicking) Log(uint8, string) bool {
+func (panicking) Log(uint8, std.Str) bool {
 	panic("a log failed")
 }
 
@@ -1708,12 +1707,12 @@ func timeout(err error) string {
 func outputs() {
 	ctx := context.Background()
 	fmt.Printf("widened %d\n", must(api.Widened(ctx, func(context.Context) uint32 { return 21 })))
-	fmt.Printf("quoted %s\n", must(api.Quoted(ctx, func(context.Context) string { return "moved" })))
+	fmt.Printf("quoted %s\n", must(api.Quoted(ctx, func(context.Context) std.Str { return str("moved") })))
 	ttl := must(std.NewDuration(1, 500_000_000))
-	home := api.Label{Name: "home", At: &api.Point{X: 1, Y: -2}, Ttl: &ttl}
+	home := api.Label{Name: str("home"), At: &api.Point{X: 1, Y: -2}, Ttl: &ttl}
 	fmt.Printf("located %s\n", must(api.Located(ctx, func(context.Context) api.Label { return home })))
 	fmt.Printf("located %s\n", must(api.Located(ctx, func(context.Context) api.Label { return api.Label{} })))
-	counter := must(api.NewCounter("kept", 41))
+	counter := api.NewCounter(str("kept"), 41)
 	fmt.Printf("adopted %s\n", must(api.Adopted(ctx, func(context.Context) *api.Counter { return counter })))
 	placed := func(point api.Point, err error) func(context.Context) (api.Point, error) {
 		return func(context.Context) (api.Point, error) { return point, err }
@@ -1847,4 +1846,9 @@ func unleaked() {
 		fmt.Fprint(os.Stderr, stacks.String())
 		os.Exit(1)
 	}
+}
+
+// str is s as Rust's text, which every literal here is.
+func str(s string) std.Str {
+	return must(std.StrOf(s))
 }

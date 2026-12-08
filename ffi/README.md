@@ -142,7 +142,7 @@ public path names, or an error taken by value, is held by value as an opaque han
 | `poll_x`, when `x` exports as a future | left out: the future is its poll |
 | `bool`, integers but 128-bit, floats, `char` | `bool`, `<stdint.h>` types, `float`, `double`, a `uint32_t` code point |
 | `u128` | `std_u128`: its low and high 64 bits |
-| `NonZero<T>` of an integer but 128-bit | `T`, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++, and Kotlin, Python, Go, and Dart check it first and raise their error. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
+| `NonZero<T>` of an integer but 128-bit | `T`, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++; Go's `std.NonZero[T]` and Python's `NonZero` hold no zero, checked as they are made, and Kotlin and Dart check it first and raise their error. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
 | `[u8; N]` | `<prefix>_array_u8_<N>`: a struct of its `N` bytes, `items`, copied across; an empty one is refused |
 | `[T; N]` of any other `T`, returned or a constant's value | `Vec<T>` of its `N` items; taken, it is refused |
 | `&str`, `String`, `&[u8]`, `Vec<u8>`, `bytes::Bytes` | `std_buf`: an owned buffer returned; passed in, a view, or a buffer Rust returned, which Rust takes back without a copy unless it sits behind a pointer or in an array; `<prefix>_buf_clone` shares one the caller keeps, which a `Vec<u8>`, `String`, or `PathBuf` parameter then copies, since only a sole owner's allocation becomes a `Vec` |
@@ -695,6 +695,9 @@ ships, so on any release of that ABI at least as new, which cargo unifies across
 glue crates. Only the glue calls it: a function whose
 soundness rests on what the C side gave it, such as a handle or a callback, is `unsafe`, and
 the glue states the contract it upholds beside each call.
+Text the glue reads from a buffer it checks as UTF-8, unless the buffer is a `Buf::text`
+view, which only a binding's own entry points, CPython's, make of text its runtime checked
+once, as it was made: the C ABI keeps the check, since any C caller reaches it.
 The runtime's `bytes` is the glue's, at least 1.10.1, whose `Bytes::from_owner` takes a buffer
 another library owns and frees it when the buffer becomes a `Vec`: a facade's `bytes` from a path or git patches crates.io's in the glue's
 manifest, and a facade whose `bytes` is older, or whose resolution then holds two, fails the
@@ -1244,13 +1247,19 @@ caller imports it with no ignores.
   assignment, needs the caller's own lock, as `bytes(x)` does. Bytes Rust
   returns, or a record holds, are a read-only `memoryview` lending Rust's buffer until it
   and its views are released. Those Rust lends a closure or trait method are copied into
-  `bytes`. Strings are `str`, `u128` an `int`, a float a `float`, whose 64 bits hold an
+  `bytes`. Text is the runtime's `Str`, a `str` whose constructor raises `ValueError` for a
+  lone surrogate, which UTF-8 cannot hold, so a call takes it unchecked, and raises
+  `TypeError` for a plain `str`; a `char` is its `Scalar`, a `str` of one Unicode scalar
+  value, and a `NonZero<T>` its `NonZero`, an `int` that is not zero, each checked as it is
+  made, so `Str("x")`, `Scalar("é")`, and `NonZero(3)`, and returned as one. Text Python
+  hands back, as a closure returns or an awaitable produces or raises it, is any `str`,
+  checked as it is copied. `u128` is an `int`, a float a `float`, whose 64 bits hold an
   `f32`'s NaN as `struct` widens one, its payload shifted up and its quiet bit kept, so a
   signaling one returns exactly where the hardware's conversion would quiet it, `Option<T>` `T | None`, a tuple a `tuple`, `Duration`
   the runtime's `Duration`, a `NamedTuple` of `secs` and `nanos` as Rust holds them, which
   raises `OverflowError` or `ValueError` passed in out of their range; its `from_timedelta`
   and `to_timedelta` raise rather than lose anything, as a `timedelta` holds only whole
-  microseconds up to 999,999,999 days. A zero passed for a `NonZero` raises `ValueError`. A `Range` is a `range`, and an `Err` a raised `<E>Exception`
+  microseconds up to 999,999,999 days. A `Range` is a `range`, and an `Err` a raised `<E>Exception`
   holding it in `error`, whose `str` is its `Display`. An enum's, or an object's whose
   type is an enum, raises a subclass per variant, `ErrorException.Timeout`, which
   `ErrorException(error)` makes too, so `except ErrorException.Timeout` catches that
@@ -1279,7 +1288,7 @@ caller imports it with no ignores.
 - **Closures** are any callable, which Rust calls from any thread, one call at a time,
   taking the GIL: one lent for a call only during the call, and one Rust keeps until it
   drops it, when it lets go of its reference. An object it lends is closed once that call
-  of it returns. What it returns Rust owns: a `str` is copied, and an opaque value's
+  of it returns. What it returns Rust owns: a `Str` is copied, and an opaque value's
   bytes, so the caller's stays its own. One returning a `Result`
   fails by raising the exception of its error, such as `StringException(message)`, whose
   `error` Rust takes. Any other exception a closure or trait method raises prints its
@@ -1640,7 +1649,7 @@ take this one through a `go.work`.
   where Rust would read it, and `==` does not compile, since bytes alike need not be
   equal, so `Equal`, if it has one, is Rust's. A `&mut self` method has a pointer
   receiver, which it assigns what Rust wrote back.
-- **Bytes** a call takes are a `[]byte`, and text a `string`, each read in place: Go's
+- **Bytes** a call takes are a `[]byte`, and text a `std.Str`, each read in place: Go's
   memory, pinned where C reads it through other memory. Bytes Rust passes a callback are
   copied into a `[]byte`. Bytes anywhere else, such as those Rust returns or a record
   holds, are a `std.Bytes`, made from Go's with `std.NewBytes`. One of 512 B or more from Rust
@@ -1655,7 +1664,7 @@ take this one through a `go.work`.
   thread to reuse, and a goroutine moves between threads, so reading lent bytes at full
   speed can hold up to 64 MiB of RSS per thread the reads ran on. A global allocator that
   returns freed memory, such as [mimalloc](https://crates.io/crates/mimalloc), declared in
-  the exported crate, holds it near what is lent. `Copy()` copies it out. Text Rust returns is copied once into a `string`, and Rust's
+  the exported crate, holds it near what is lent. `Copy()` copies it out. Text Rust returns is copied once into a `std.Str`, and Rust's
   freed at the call. A path is a `string`
   of the OS's bytes, which need not be UTF-8. `Option<T>` is `*T`, or for an object its
   pointer, nil for `None`. A tuple is `rt.Tuple2[A, B]` and so on, but a tuple of one is its
@@ -1675,13 +1684,18 @@ take this one through a `go.work`.
   whose zero value is IPv4's `0.0.0.0`, port 0. Each converts to and from `net/netip`'s,
   `Netip()` and `std.<Type>Of`, which fail on the wrong family, a zone an `Ipv6Addr` or
   `IpAddr` has no room for, or a flow label `netip` has none for; a scope is a zone of its
-  number, and a zone converts by its number or its interface's name. Every one compares
-  with `==`. A `string` that is not UTF-8, a `rune` that is not a Unicode scalar value,
-  a path that is not WTF-8 on Windows, or a zero for a `NonZero`, fails the call taking it,
-  anywhere in its arguments, before it is made, with an error matching `std.ErrInvalid`, so
-  every such call returns an `error`, on every target for a path too, `Equal` of a value
-  holding text too, and `String()` and `GoString()` the error's text; what a closure or
-  trait Go implements returns Rust has no caller to return one to, so it aborts.
+  number, and a zone converts by its number or its interface's name. Text is a `std.Str`,
+  made by `std.StrOf(string)`, which fails unless it is UTF-8, and read by `String()`; a
+  `char` a `std.Scalar`, made by `std.ScalarOf(rune)`, which fails unless it is a Unicode
+  scalar value, and read by `Rune()`; and a `NonZero<T>` a `std.NonZero[T]`, made by
+  `std.NonZeroOf(v)`, which fails on zero, and read by `Get()`. Each is a struct of an
+  unexported field, so no Go value holds what Rust's type does not and a call taking one
+  checks nothing: the zero `Str` is empty, the zero `Scalar` U+0000, and the zero `NonZero`,
+  which holds its integer's complement, T's every bit set. Every one compares with `==`. A
+  path that is not WTF-8 on Windows fails the call taking it, anywhere in its arguments,
+  before it is made, with an error matching `std.ErrInvalid`, so every call taking a path
+  returns an `error`, on every target, `Equal` of a value holding one too, and `String()`
+  and `GoString()` the error's text.
 - **Lists**: a `Vec<T>`, `&[T]`, or `Box<[T]>` is a `[]T`; one of a
   fixed-width integer other than `u8` (bytes) or `u128`, or of a float, is lent in place, pinned for the call, as bytes are, and
   one Rust returns is copied out whole.
@@ -1696,9 +1710,9 @@ take this one through a `go.work`.
   during the call, and one Rust keeps, as moq's `clock::drive` does, until Rust drops it,
   which releases it to the GC. An object it lends by reference is closed once the func
   returns. A `Result` returns an `error`
-  last, whose `Error()` crosses as Rust's `String`. What it returns crosses as Rust's: a
-  `string` copied, and an opaque value as its bytes, so the func keeps its own; a zero one
-  panics.
+  last, whose `Error()` crosses as Rust's `String`, aborting where it is not UTF-8, as
+  Rust has no caller to return that to. What it returns crosses as Rust's: a `std.Str`
+  copied, and an opaque value as its bytes, so the func keeps its own; a zero one panics.
 - **Readers**, `Read + Seek` behind `&mut`, are an `io.ReadSeeker`, such as an `*os.File`,
   which Rust reads and seeks only during the call, one call at a time, and never closes.
   A read of bytes and an error hands Rust the bytes, then the error on the next read, as

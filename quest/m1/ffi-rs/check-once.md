@@ -3,10 +3,18 @@
 ## Goal
 
 Every binding checks a value Rust cannot hold once, where it converts into the runtime's
-type, as [AGENTS.md](/AGENTS.md) requires, rather than in each call it passes through: text
-in Kotlin, Python, Go, Dart, and TypeScript; `char` and `NonZero<T>` in Kotlin, Python, Go,
-Dart, and TypeScript; `usize`, `isize`, and `u128` where the native type is wider; and the
-glue's own UTF-8 check on every string, which a checked `rs.Str` lets it skip.
+type, as [AGENTS.md](/AGENTS.md) requires, rather than in each call it passes through: text,
+`char`, and `NonZero<T>` in Kotlin, Dart, and TypeScript (web, Node, and React Native);
+`usize`, `isize`, and `u128` in Kotlin, whose native types are wider; and the JNI glue's own
+UTF-8 check on every string, which a checked `std.Str` lets it skip.
+
+Go and Python check text, `char`, and `NonZero` as they are made: Go's `std.Str`,
+`std.Scalar`, and `std.NonZero[T]` are structs made by checking constructors, and Python's
+`Str`, `Scalar`, and `NonZero` subclasses of `str` and `int` checked in `__new__`. CPython's
+glue passes a `Str`'s UTF-8 to Rust as a `Buf::text` view, which `rust2-std` reads as text
+unchecked. The C ABI glue, Go's included, still checks the UTF-8 of each string a call takes,
+since any C caller reaches it; a binding with an entry point of its own skips it as CPython
+does.
 
 ## Plan
 
@@ -35,6 +43,11 @@ Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1121](https://github.com/kixel-a
 Decided 2026-11-30 (maintainer, /quest-run):
 
 - ✅ Name the runtime crate `rust2-std`, and name its binding packages and namespace after it (`@rust2/std`, `Rust2Std`, `std.Bytes`), so this quest's `rs.*` types are `std.*`, keeping `rs.` only as a short alias where `std` clashes, such as C++'s `std` namespace (rejected: `rust2-code`; keep `rust2-rs`; rename the Rust crate only).
+
+Decided 2026-12-07 (maintainer, [kixel-ai/rust2#1518](https://github.com/kixel-ai/rust2/pull/1518)):
+
+- ✅ Split the quest per binding: Go and Python landed in that PR, and this quest keeps Kotlin (with its `USize`/`ISize`/`U128` wrappers and JNI's `Buf::text`), Dart, and TypeScript (web, Node, and React Native, whose JSI glue converts strings in C++, so it needs its own design choice) (rejected: finish all five bindings in one PR).
+- ✅ Keep the UTF-8 check in the shared C ABI glue, which every C caller reaches and a binding's unchecked constructor relies on: Dart, TypeScript web and Node, and React Native keep it, and only a binding-private entry point (CPython's, and JNI's here) passes `Buf::text` and skips it (rejected: trusted private entry points for every binding).
 
 ## Audit
 

@@ -64,29 +64,36 @@ pub fn is_ancestor(dir: &Path, ancestor: &str, commit: &str) -> Result<bool> {
 	}
 }
 
-/// A merge commit of `theirs` into `ours` that no ref names, failing on a conflict.
-pub fn trial_merge(dir: &Path, ours: &str, theirs: &str) -> Result<String> {
-	let (ours, theirs) = (commit(dir, ours)?, commit(dir, theirs)?);
+/// The tree merging `theirs` into `ours` makes, or `Err` naming the conflicted paths.
+pub fn merge_tree(dir: &Path, ours: &str, theirs: &str) -> Result<std::result::Result<String, String>> {
 	let output = Command::new("git")
 		.arg("-C")
 		.arg(dir)
-		.args(["merge-tree", "--write-tree", "--name-only", &ours, &theirs])
+		.args(["merge-tree", "--write-tree", "--name-only", ours, theirs])
 		.output()
 		.context("running git merge-tree")?;
 	let stdout = String::from_utf8(output.stdout).context("git printed non-UTF-8")?;
 	match output.status.code() {
-		Some(0) => {}
+		Some(0) => Ok(Ok(stdout.trim().to_string())),
 		// The tree, then each conflicted path and git's messages.
-		Some(1) => bail!(
-			"merging {theirs} into {ours} conflicts:\n{}",
-			stdout.split_once('\n').map_or("", |(_, rest)| rest.trim_end())
-		),
+		Some(1) => Ok(Err(stdout
+			.split_once('\n')
+			.map_or("", |(_, rest)| rest.trim_end())
+			.to_string())),
 		_ => bail!(
 			"git merge-tree {ours} {theirs} failed:\n{}",
 			String::from_utf8_lossy(&output.stderr)
 		),
 	}
-	let tree = stdout.trim();
+}
+
+/// A merge commit of `theirs` into `ours` that no ref names, failing on a conflict.
+pub fn trial_merge(dir: &Path, ours: &str, theirs: &str) -> Result<String> {
+	let (ours, theirs) = (commit(dir, ours)?, commit(dir, theirs)?);
+	let tree = match merge_tree(dir, &ours, &theirs)? {
+		Ok(tree) => tree,
+		Err(conflicts) => bail!("merging {theirs} into {ours} conflicts:\n{conflicts}"),
+	};
 	let message = format!("Trial merge of {theirs} into {ours}");
 	let output = Command::new("git")
 		.arg("-C")
@@ -94,7 +101,7 @@ pub fn trial_merge(dir: &Path, ours: &str, theirs: &str) -> Result<String> {
 		.args([
 			"commit-tree",
 			"--no-gpg-sign",
-			tree,
+			&tree,
 			"-p",
 			&ours,
 			"-p",
