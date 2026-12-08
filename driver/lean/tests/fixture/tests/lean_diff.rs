@@ -1037,6 +1037,17 @@ fn case(rng: &mut Rng) -> W {
 			let (v, k) = (rng.bytes(), rng.byte());
 			w.put(&v).put(k);
 			outcome(&mut w, || short::mixed(&v, k));
+			let by = rng.byte();
+			w.put(by);
+			outcome(&mut w, || short::keyed_mut(&keys, &q, by));
+			outcome(&mut w, || short::gathered(&v, k));
+			let (a, b) = (rng.byte(), rng.byte());
+			w.put(a).put(b);
+			outcome(&mut w, || short::held(a, b));
+			let (put, at) = ([rng.byte(), rng.byte(), rng.byte(), rng.byte()], rng.below(6) as u8);
+			let s: Vec<u8> = (0..rng.below(6)).map(|_| rng.byte()).collect();
+			w.put(&put[..]).put(at).put(&s);
+			outcome(&mut w, || short::put(put, at, &s));
 		}
 		_ => {
 			let m: BTreeMap<Rank, u16> = (0..rng.below(5)).map(|_| (rng.rank(), rng.below(1000) as u16)).collect();

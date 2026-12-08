@@ -190,7 +190,8 @@ impl<'tcx> Cx<'tcx> {
 	/// The hand-written comparisons `did`'s body makes through Lean's instances: those of the
 	/// types a call is instantiated with where the callee is bound by an equality or an order,
 	/// such as `==` on, or a map keyed by, a type holding one, or a generic function bounded by
-	/// `Ord`, and the impl `==`, an order, `min`, or `max` on the type itself calls directly.
+	/// `Ord`, or a sorted collection's key, and the impl `==`, an order, `min`, or `max` on the
+	/// type itself calls directly.
 	/// Each is lowered before the body, so its instance comes first.
 	pub(super) fn comparison_callees(&self, body: &Body<'tcx>) -> Vec<DefId> {
 		let tcx = self.tcx;
@@ -225,11 +226,20 @@ impl<'tcx> Cx<'tcx> {
 				p.as_trait_clause()
 					.is_some_and(|t| comparing.contains(&Some(t.def_id())))
 			});
-			if !bound {
+			if bound {
+				for t in args.types() {
+					out.extend(self.comparisons(t));
+				}
 				continue;
 			}
-			for t in args.types() {
-				out.extend(self.comparisons(t));
+			// A sorted collection's key, which a call bound only on its impl, such as `collect`,
+			// `extend`, or `From` into a `BTreeSet`, orders.
+			for t in args.types().flat_map(|t| t.walk()).filter_map(|a| a.as_type()) {
+				if let ty::Adt(def, targs) = t.kind()
+					&& matches!(self.std_name(def.did()).as_str(), "BTreeMap" | "BTreeSet")
+				{
+					out.extend(self.comparisons(targs.type_at(0)));
+				}
 			}
 		}
 		out
@@ -287,22 +297,28 @@ impl<'tcx> Cx<'tcx> {
 		self.flush_derivings();
 	}
 
-	/// Write the derived instances of each waiting type whose held comparisons have theirs.
+	/// Write the derived instances of each waiting type whose held comparisons have theirs, and
+	/// whose held types that wait, such as one deriving `PartialEq` beside a hand-written `Ord`,
+	/// have theirs.
 	fn flush_derivings(&mut self) {
 		let tcx = self.tcx;
 		let mut i = 0;
 		while i < self.waiting.len() {
 			let did = self.waiting[i];
 			let ty = tcx.type_of(did).instantiate_identity().skip_norm_wip();
-			let ready = self
-				.comparisons(ty)
+			let (mut held, mut comparisons) = (HashSet::new(), Vec::new());
+			self.comparisons_in(ty, &mut held, &mut comparisons);
+			let ready = comparisons
 				.into_iter()
-				.all(|m| tcx.impl_of_assoc(m).is_some_and(|imp| self.impl_ready(imp)));
+				.all(|m| tcx.impl_of_assoc(m).is_some_and(|imp| self.impl_ready(imp)))
+				&& !self.waiting.iter().any(|w| *w != did && held.contains(w));
 			if !ready {
 				i += 1;
 				continue;
 			}
 			self.waiting.remove(i);
+			// One skipped before may have waited on this one.
+			i = 0;
 			let outer = self.krate;
 			self.krate = did.krate;
 			let name = self.adt_name(did);

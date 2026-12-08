@@ -1341,6 +1341,10 @@ def containsKeyBy {κ ρ ν : Type} [Ord ρ] (f : κ → ρ) (m : BTreeMap κ ν
 def index {κ ν : Type} [Ord κ] (m : BTreeMap κ ν) (k : κ) : M ν :=
   expect (m.get k) "no entry found for key"
 
+/-- `map[q]` by a borrowed form of the key, which `f` lends. -/
+def indexBy {κ ρ ν : Type} [Ord ρ] (f : κ → ρ) (m : BTreeMap κ ν) (q : ρ) : M ν :=
+  expect (m.getBy f q) "no entry found for key"
+
 /-- Insert into ascending entries: the entries, and the value `k` had. Rust keeps the key
 it had, which a structural key cannot tell apart. -/
 def insertIn {κ ν : Type} [Ord κ] (k : κ) (v : ν) : List (κ × ν) → List (κ × ν) × Option ν
@@ -1360,6 +1364,10 @@ def insert {κ ν : Type} [Ord κ] (m : BTreeMap κ ν) (k : κ) (v : ν) : BTre
 def remove {κ ν : Type} [Ord κ] (m : BTreeMap κ ν) (k : κ) : BTreeMap κ ν × Option ν :=
   ({ m with entries := m.entries.filter fun e => compare e.1 k != .eq }, m.get k)
 
+/-- `BTreeMap::remove` by a borrowed form of the key, which `f` lends. -/
+def removeBy {κ ρ ν : Type} [Ord ρ] (f : κ → ρ) (m : BTreeMap κ ν) (q : ρ) : BTreeMap κ ν × Option ν :=
+  ({ m with entries := m.entries.filter fun e => compare (f e.1) q != .eq }, m.getBy f q)
+
 /-- The value at `k`, which a `&mut` from `get_mut` or `entry` reads. Such a lens exists only
 while `k` is in the map, so `default` is never the answer. -/
 def valueAt {κ ν : Type} [Ord κ] [Inhabited ν] (m : BTreeMap κ ν) (k : κ) : ν :=
@@ -1368,6 +1376,15 @@ def valueAt {κ ν : Type} [Ord κ] [Inhabited ν] (m : BTreeMap κ ν) (k : κ)
 /-- Write `v` at `k`, as a `&mut` from `get_mut` or `entry` does. -/
 def setAt {κ ν : Type} [Ord κ] (m : BTreeMap κ ν) (k : κ) (v : ν) : BTreeMap κ ν :=
   (m.insert k v).1
+
+/-- `valueAt` by a borrowed form of the key, which a `&mut` from `get_mut` by it reads. -/
+def valueAtBy {κ ρ ν : Type} [Ord ρ] [Inhabited ν] (f : κ → ρ) (m : BTreeMap κ ν) (q : ρ) : ν :=
+  (m.getBy f q).getD default
+
+/-- Write `v` at the key whose borrowed form is `q`, which the map holds while a `&mut` from
+`get_mut` by it lives. -/
+def setAtBy {κ ρ ν : Type} [Ord ρ] (f : κ → ρ) (m : BTreeMap κ ν) (q : ρ) (v : ν) : BTreeMap κ ν :=
+  { m with entries := m.entries.map fun e => if compare (f e.1) q == .eq then (e.1, v) else e }
 
 /-- `entry(k).or_insert_with(f)`, `or_insert`, and `or_default`: the map, holding `f ()` at
 `k` if it held nothing there. -/
@@ -1472,6 +1489,10 @@ def insert {κ : Type} [Ord κ] (s : BTreeSet κ) (k : κ) : BTreeSet κ × Bool
 /-- `BTreeSet::remove`: the set, and whether `k` was in it. An emptied set keeps its root. -/
 def remove {κ : Type} [Ord κ] (s : BTreeSet κ) (k : κ) : BTreeSet κ × Bool :=
   ({ s with items := s.items.filter fun x => compare x k != .eq }, s.contains k)
+
+/-- `BTreeSet::remove` by a borrowed form of the item, which `f` lends. -/
+def removeBy {κ ρ : Type} [Ord ρ] (f : κ → ρ) (s : BTreeSet κ) (q : ρ) : BTreeSet κ × Bool :=
+  ({ s with items := s.items.filter fun x => compare (f x) q != .eq }, s.containsBy f q)
 
 /-- `BTreeSet::pop_first`: the set, and its first item. -/
 def popFirst {κ : Type} (s : BTreeSet κ) : BTreeSet κ × Option κ :=

@@ -1229,14 +1229,15 @@ impl<'tcx> Fx<'_, 'tcx> {
 				}
 			}
 			"Arc::new" | "Deref::deref for Arc" => self.operand(&call.args[0].node, span)?,
-			// An `Arc` of what it is made from, such as an `Arc<str>` of a `&str`, which is the same
-			// Lean value, since an `Arc` is what it holds.
+			// An `Arc<str>` of a `&str` is the same Lean value, since an `Arc` is what it holds.
+			// Others, such as an `Arc<[T]>` of a `&[T]`, clone each item, which may run user code.
 			"From::from for Arc" | "Into::into for ?"
 				if {
 					let to = call.destination.ty(self.body, tcx).ty;
 					let from = call.args[0].node.ty(self.body, tcx);
-					matches!(to.kind(), ty::Adt(def, _) if self.cx.std_name(def.did()) == "Arc")
-						&& self.cx.ty(to, span)? == self.cx.ty(from, span)?
+					matches!(to.kind(), ty::Adt(def, args) if self.cx.std_name(def.did()) == "Arc"
+						&& args.type_at(0).is_str())
+						&& matches!(from.kind(), ty::Ref(_, t, _) if t.is_str())
 				} =>
 			{
 				self.operand(&call.args[0].node, span)?
@@ -1297,15 +1298,15 @@ impl<'tcx> Fx<'_, 'tcx> {
 					ty::Ref(_, q, _) => *q,
 					_ => call.gargs.type_at(1),
 				};
-				let k = margs.type_at(0);
-				if !self.same_key(k, q) {
-					return refuse(span, format!("looking up `{k}` by `{q}` is not supported"));
-				}
-				self.ordered(k, span)?;
+				let by = self.lookup(margs.type_at(0), q, span)?;
 				let m = self.operand(&call.args[0].node, span)?;
 				let x = self.operand(&call.args[1].node, span)?;
+				let f = match by {
+					None => "index".to_string(),
+					Some(by) => format!("indexBy {by}"),
+				};
 				bound(compound(
-					format!("Rust.BTreeMap.index {} {}", m.paren(), x.paren()),
+					format!("Rust.BTreeMap.{f} {} {}", m.paren(), x.paren()),
 					&[&m, &x],
 				))
 			}
@@ -1317,20 +1318,16 @@ impl<'tcx> Fx<'_, 'tcx> {
 			| "BTreeSet::pop_first" => {
 				let (ns, method) = key.split_once("::").expect("keys have a method");
 				let k = call.gargs.type_at(0);
-				// A lookup by a borrowed form of the key, such as `str` for `String`, has no model.
-				if method == "remove" {
-					let q = call.gargs.type_at(call.gargs.len() - 1);
-					if !self.same_key(k, q) {
-						return refuse(span, format!("looking up `{k}` by `{q}` is not supported"));
-					}
-				}
-				if method != "pop_first" {
-					self.ordered(k, span)?;
-				}
 				let f = match method {
-					"insert" => "insert",
-					"remove" => "remove",
-					_ => "popFirst",
+					"insert" => {
+						self.ordered(k, span)?;
+						"insert".to_string()
+					}
+					"remove" => match self.lookup(k, call.gargs.type_at(call.gargs.len() - 1), span)? {
+						None => "remove".to_string(),
+						Some(by) => format!("removeBy {by}"),
+					},
+					_ => "popFirst".to_string(),
 				};
 				self.mutate(&format!("{ns}.{f}"), false, call, ops)?;
 				return Ok(true);
@@ -1426,24 +1423,32 @@ impl<'tcx> Fx<'_, 'tcx> {
 		match key {
 			"BTreeMap::get_mut" | "BTreeMap::entry" => {
 				let k = call.gargs.type_at(0);
-				if key == "BTreeMap::get_mut" {
-					let q = call.gargs.type_at(call.gargs.len() - 1);
-					if !self.same_key(k, q) {
-						return refuse(span, format!("looking up `{k}` by `{q}` is not supported"));
+				// `get_mut` may look up by a borrowed form of the key, which the lens keeps.
+				let (q, by) = match key {
+					"BTreeMap::get_mut" => {
+						let q = call.gargs.type_at(call.gargs.len() - 1);
+						(q, self.lookup(k, q, span)?)
 					}
-				}
-				self.ordered(k, span)?;
+					_ => {
+						self.ordered(k, span)?;
+						(k, None)
+					}
+				};
 				let base = self.mutable_arg(&call.args[0].node, span)?;
-				let lean_k = self.cx.ty(k, span)?;
+				let lean_q = self.cx.ty(q, span)?;
 				let x = self.operand(&call.args[1].node, span)?;
-				let x = self.capture(x, lean_k.clone(), ops);
+				let x = self.capture(x, lean_q.clone(), ops);
 				let m = self.read_place(base, span)?;
-				let value = compound(format!("{}.get {}", m.paren(), x.paren()), &[&m, &x]);
+				let get = match &by {
+					None => format!("{}.get {}", m.paren(), x.paren()),
+					Some(by) => format!("Rust.BTreeMap.getBy {by} {} {}", m.paren(), x.paren()),
+				};
+				let value = compound(get, &[&m, &x]);
 				self.hold(
 					dest.local,
 					Lens {
 						base,
-						steps: vec![Proj::At(x, lean_k)],
+						steps: vec![Proj::At(x, lean_q, by)],
 					},
 					span,
 				)?;
@@ -1453,7 +1458,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 				let Some(lens) = self.carrier_arg(&call.args[0].node) else {
 					return refuse(span, "this map entry is not supported");
 				};
-				let [Proj::At(k, _)] = lens.steps.as_slice() else {
+				let [Proj::At(k, _, None)] = lens.steps.as_slice() else {
 					return refuse(span, "this map entry is not supported");
 				};
 				let k = k.clone();
@@ -1551,7 +1556,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 				}
 				let mut tys = vec![self.cx.ty(dest.ty(self.body, tcx).ty, span)?];
 				tys.extend(steps.iter().filter_map(|p| match p {
-					Proj::At(_, ty) => Some(ty.clone()),
+					Proj::At(_, ty, _) => Some(ty.clone()),
 					_ => None,
 				}));
 				let r = self.var("r", format!("({})", tys.join(" × ")), false);
@@ -1572,9 +1577,9 @@ impl<'tcx> Fx<'_, 'tcx> {
 				};
 				let mut i = 0;
 				lens.steps.extend(steps.into_iter().map(|p| match p {
-					Proj::At(_, ty) => {
+					Proj::At(_, ty, by) => {
 						i += 1;
-						Proj::At(field(i), ty)
+						Proj::At(field(i), ty, by)
 					}
 					p => p,
 				}));
@@ -1592,7 +1597,12 @@ impl<'tcx> Fx<'_, 'tcx> {
 					return unsupported();
 				};
 				let r = self.operand(&call.args[1].node, span)?;
-				let n = lit(self.cx.len(n, span)?, "UInt64");
+				// A length parameter is a `usize` already; `len` gives it as a `Nat`.
+				let n = match n.kind() {
+					ty::ConstKind::Param(_) => self.cx.const_value(n, span)?,
+					_ => self.cx.len(n, span)?,
+				};
+				let n = lit(n, "UInt64");
 				let (b, e) = match self.cx.ops_range(def.did()).unwrap_or_default() {
 					"RangeTo" => (lit("0".into(), "UInt64"), r),
 					"RangeFrom" => (r, n),

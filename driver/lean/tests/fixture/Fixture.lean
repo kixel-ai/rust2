@@ -257,6 +257,36 @@ structure cases.short.Wrapped where
   x0 : cases.short.Rev
 deriving Repr, Inhabited
 
+/-- `sorted::Gathered` -/
+structure sorted.Gathered where
+  x0 : UInt8
+deriving Repr, Inhabited
+
+/-- `sorted::Extended` -/
+structure sorted.Extended where
+  x0 : UInt8
+deriving Repr, Inhabited
+
+/-- `sorted::Made` -/
+structure sorted.Made where
+  x0 : UInt8
+deriving Repr, Inhabited
+
+/-- `cases::short::Buf` -/
+structure cases.short.Buf (N : UInt64) where
+  x0 : (Vector UInt8 N.toNat)
+deriving Repr, DecidableEq, Inhabited
+
+/-- `sorted::Low` -/
+structure sorted.Low where
+  x0 : UInt8
+deriving Repr, Inhabited
+
+/-- `sorted::Holder` -/
+structure sorted.Holder where
+  x0 : sorted.Low
+deriving Repr, Inhabited
+
 /-- `cases::cloning::Renew` -/
 class cases.cloning.Renew (Self : Type) where
   renew : Self → Rust.M Self
@@ -3501,6 +3531,175 @@ def cases.short.keyed (keys : (Array _root_.fixture_dep.short.Short)) (q : Strin
   let iter := Rust.enumerate (keys.toList)
   let r3 ← cases.short.keyed_loop q lo hi m s iter
   return r3
+
+def cases.short.keyed_mut.closure0 (arg1 : Unit) (v : UInt8) : (UInt8 × UInt8) := Id.run do
+  let mut v := v
+  v := Rust.saturatingAdd v 1
+  return (v, v)
+
+def cases.short.keyed_mut_loop (keys : (Array _root_.fixture_dep.short.Short)) (q : String) («by» : UInt8) (m : (Rust.BTreeMap _root_.fixture_dep.short.Short UInt8)) (iter : (List (UInt64 × _root_.fixture_dep.short.Short))) : Rust.M (((Option UInt8) × (Option UInt8)) × ((Option UInt8) × (Bool × UInt64))) := do
+  let mut m := m
+  let mut iter := iter
+  let r := Rust.listNext iter
+  iter := r.1
+  let t13 := r.2
+  match id t13 with
+  | none =>
+    let mut s := Rust.BTreeSet.ofList (keys.toList)
+    let t31 := Rust.BTreeMap.getBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) m q
+    match id t31 with
+    | some t31_0 =>
+      m := m.setAtBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) q ((m.valueAtBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) q) ^^^ «by»)
+      let mut r2 := (Rust.BTreeMap.getBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) m q).map (cases.short.keyed_mut.closure0 ())
+      m := if r2.isSome then m.setAtBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) q r2.get!.2 else m
+      let mut seen := r2.map Prod.fst
+      if Rust.BTreeMap.containsKeyBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) m q then
+        let mut t47 := (← Rust.BTreeMap.indexBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) m q)
+        let mut «at» := (some t47 : (Option UInt8))
+        let mut r3 := Rust.BTreeMap.removeBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) m q
+        m := r3.1
+        let mut t54 := r3.2
+        let mut r4 := Rust.BTreeSet.removeBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) s q
+        s := r4.1
+        let mut t58 := r4.2
+        let mut t62 := m.len
+        let mut t64 := s.len
+        return (((seen, «at»), (t54, (t58, (← t62 +? t64)))))
+      else
+        let mut «at» := (none : (Option UInt8))
+        let mut r3 := Rust.BTreeMap.removeBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) m q
+        m := r3.1
+        let mut t54 := r3.2
+        let mut r4 := Rust.BTreeSet.removeBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) s q
+        s := r4.1
+        let mut t58 := r4.2
+        let mut t62 := m.len
+        let mut t64 := s.len
+        return (((seen, «at»), (t54, (t58, (← t62 +? t64)))))
+    | none =>
+      let mut r2 := (Rust.BTreeMap.getBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) m q).map (cases.short.keyed_mut.closure0 ())
+      m := if r2.isSome then m.setAtBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) q r2.get!.2 else m
+      let mut seen := r2.map Prod.fst
+      if Rust.BTreeMap.containsKeyBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) m q then
+        let mut t47 := (← Rust.BTreeMap.indexBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) m q)
+        let mut «at» := (some t47 : (Option UInt8))
+        let mut r3 := Rust.BTreeMap.removeBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) m q
+        m := r3.1
+        let mut t54 := r3.2
+        let mut r4 := Rust.BTreeSet.removeBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) s q
+        s := r4.1
+        let mut t58 := r4.2
+        let mut t62 := m.len
+        let mut t64 := s.len
+        return (((seen, «at»), (t54, (t58, (← t62 +? t64)))))
+      else
+        let mut «at» := (none : (Option UInt8))
+        let mut r3 := Rust.BTreeMap.removeBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) m q
+        m := r3.1
+        let mut t54 := r3.2
+        let mut r4 := Rust.BTreeSet.removeBy (fun k => Rust.compared (_root_.fixture_dep.short.Short.Borrow.borrow k)) s q
+        s := r4.1
+        let mut t58 := r4.2
+        let mut t62 := m.len
+        let mut t64 := s.len
+        return (((seen, «at»), (t54, (t58, (← t62 +? t64)))))
+  | some t13_0 =>
+    let i := t13_0.1
+    let k := t13_0.2
+    let r1 := Rust.BTreeMap.insert m k (i.toUInt8)
+    m := r1.1
+    return (← cases.short.keyed_mut_loop keys q «by» m iter)
+partial_fixpoint
+
+def cases.short.keyed_mut (keys : (Array _root_.fixture_dep.short.Short)) (q : String) («by» : UInt8) : Rust.M (((Option UInt8) × (Option UInt8)) × ((Option UInt8) × (Bool × UInt64))) := do
+  let m := (Rust.BTreeMap.empty : (Rust.BTreeMap _root_.fixture_dep.short.Short UInt8))
+  let iter := Rust.enumerate (keys.toList)
+  let r5 ← cases.short.keyed_mut_loop keys q «by» m iter
+  return r5
+
+def sorted.Gathered.Ord.cmp (self : sorted.Gathered) (other : sorted.Gathered) : Ordering := Id.run do
+  let t5 := self.x0
+  return compare other.x0 t5
+
+/-- `sorted::Gathered`'s hand-written comparisons, which Lean's instances call -/
+instance : Ord sorted.Gathered := ⟨sorted.Gathered.Ord.cmp⟩
+
+deriving instance BEq for sorted.Gathered
+
+def sorted.Extended.Ord.cmp (self : sorted.Extended) (other : sorted.Extended) : Ordering := Id.run do
+  let t5 := self.x0
+  return compare other.x0 t5
+
+/-- `sorted::Extended`'s hand-written comparisons, which Lean's instances call -/
+instance : Ord sorted.Extended := ⟨sorted.Extended.Ord.cmp⟩
+
+deriving instance BEq for sorted.Extended
+
+def sorted.Made.Ord.cmp (self : sorted.Made) (other : sorted.Made) : Ordering := Id.run do
+  let t5 := self.x0
+  return compare other.x0 t5
+
+/-- `sorted::Made`'s hand-written comparisons, which Lean's instances call -/
+instance : Ord sorted.Made := ⟨sorted.Made.Ord.cmp⟩
+
+deriving instance BEq for sorted.Made
+
+def cases.short.gathered.closure0 (arg1 : Unit) (x : UInt8) : sorted.Gathered :=
+  ({ x0 := x } : sorted.Gathered)
+
+def cases.short.gathered.closure1 (arg1 : Unit) (x : UInt8) : sorted.Extended :=
+  ({ x0 := x } : sorted.Extended)
+
+def cases.short.gathered.closure2 (arg1 : Unit) (x : sorted.Gathered) : UInt8 :=
+  x.x0
+
+def cases.short.gathered.closure3 (arg1 : Unit) (x : sorted.Extended) : UInt8 :=
+  x.x0
+
+def cases.short.gathered.closure4 (arg1 : Unit) (x : sorted.Made) : UInt8 :=
+  x.x0
+
+def cases.short.gathered (v : (Array UInt8)) (k : UInt8) : Rust.M ((Array UInt8) × ((Array UInt8) × (Array UInt8))) := do
+  let a := Rust.BTreeSet.ofList ((v.toList).map (cases.short.gathered.closure0 ()))
+  let mut b := (Rust.BTreeSet.empty : (Rust.BTreeSet sorted.Extended))
+  b := b.extend ((v.toList).map (cases.short.gathered.closure1 ()))
+  unless ¬((2 : UInt8) = (0 : UInt8)) do throw "attempt to divide by zero"
+  unless ¬((3 : UInt8) = (0 : UInt8)) do throw "attempt to divide by zero"
+  let c := Rust.BTreeSet.ofList #v[({ x0 := k } : sorted.Made), ({ x0 := k / 2 } : sorted.Made), ({ x0 := k / 3 } : sorted.Made)].toList
+  return (((a.items).map (cases.short.gathered.closure2 ())).toArray, (((b.items).map (cases.short.gathered.closure3 ())).toArray, ((c.items).map (cases.short.gathered.closure4 ())).toArray))
+
+def cases.short.Buf.put_from {N : UInt64} (self : (cases.short.Buf N)) («at» : UInt64) (s : (Array UInt8)) : Rust.M (cases.short.Buf N) := do
+  let mut self := self
+  let range := (← Rust.slice self.x0.toArray «at» (N : UInt64))
+  self := { self with x0 := Rust.setRange self.x0 «at» (← Rust.copyFromSlice (Rust.rangeAt self.x0 «at» (N : UInt64)) s) }
+  return self
+
+def cases.short.put (a : (Vector UInt8 4)) («at» : UInt8) (s : (Array UInt8)) : Rust.M (Array UInt8) := do
+  let mut b := ({ x0 := a } : (cases.short.Buf 4))
+  let r ← b.put_from («at».toUInt64) s
+  b := r
+  return ((b.x0.toArray).toList).toArray
+
+def sorted.holder (x : UInt8) : sorted.Holder :=
+  ({ x0 := ({ x0 := x } : sorted.Low) } : sorted.Holder)
+
+def sorted.Low.Ord.cmp (self : sorted.Low) (other : sorted.Low) : Ordering := Id.run do
+  let t5 := self.x0
+  return compare other.x0 t5
+
+/-- `sorted::Low`'s hand-written comparisons, which Lean's instances call -/
+instance : Ord sorted.Low := ⟨sorted.Low.Ord.cmp⟩
+
+deriving instance BEq for sorted.Low
+
+deriving instance BEq for sorted.Holder
+
+def cases.short.held (a : UInt8) (b : UInt8) : (Bool × Ordering) := Id.run do
+  let t5 := (sorted.holder a, sorted.holder b)
+  let x := t5.1
+  let y := t5.2
+  let t16 := y.x0
+  return (x == y, sorted.Low.Ord.cmp x.x0 t16)
 
 def cases.Cost.raw (self : cases.Cost) : UInt64 :=
   self.x0

@@ -424,7 +424,16 @@ def case : D (List String) := do
     let v ← arr u8; let k ← u8
     let mixed ← expect "short_mixed" (cases.short.mixed v k)
       (pair (pair (arr u8) boolean) (pair boolean (pair boolean (pair ordering u64))))
-    pure (compared ++ picked ++ keyed ++ mixed)
+    let by' ← u8
+    let keyedMut ← expect "short_keyed_mut" (cases.short.keyed_mut keys q by')
+      (pair (pair (opt u8) (opt u8)) (pair (opt u8) (pair boolean u64)))
+    let gathered ← expect "short_gathered" (cases.short.gathered v k) (pair (arr u8) (pair (arr u8) (arr u8)))
+    let a ← u8; let b ← u8
+    let held ← expect "short_held" (pure (cases.short.held a b)) (pair boolean ordering)
+    let buf ← arr u8; let start ← u8; let s ← arr u8
+    let put ← if h : buf.size = 4 then expect "short_put" (cases.short.put ⟨buf, h⟩ start s) (arr u8)
+      else throw "put: not four bytes"
+    pure (compared ++ picked ++ keyed ++ mixed ++ keyedMut ++ gathered ++ held ++ put)
   | _ => throw "kind"
 
 def main (args : List String) : IO UInt32 := do

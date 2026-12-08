@@ -3257,7 +3257,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		let mut texts = vec![self.vars[ret].name.clone()];
 		let mut reads: BTreeSet<usize> = [ret].into();
 		for step in &steps {
-			if let Proj::At(k, ty) = step {
+			if let Proj::At(k, ty, _) = step {
 				tys.push(ty.clone());
 				texts.push(k.text.clone());
 				reads.extend(&k.reads);
@@ -5581,9 +5581,9 @@ enum Proj {
 		to: u64,
 		from_end: bool,
 	},
-	/// The value at this key of a `BTreeMap`, which holds it wherever a lens reads it, and the
-	/// key's Lean type.
-	At(Ex, String),
+	/// The value at this key of a `BTreeMap`, which holds it wherever a lens reads it, the
+	/// key's Lean type, and, for a borrowed form of the key, the function lending it.
+	At(Ex, String, Option<String>),
 	/// What an `Option` holds, which is `Some` wherever a lens reads it.
 	Some,
 	/// Items `b..e` of an array, which `index_mut` checked when it made the lens.
@@ -5609,7 +5609,10 @@ fn project(base: &Ex, proj: &Proj) -> Ex {
 			};
 			compound(format!("{}.extract {from} {end}", base.paren()), &[base])
 		}
-		Proj::At(k, _) => compound(format!("{}.valueAt {}", base.paren(), k.paren()), &[base, k]),
+		Proj::At(k, _, by) => compound(
+			format!("{}.valueAt{} {}", base.paren(), by_fn(by), k.paren()),
+			&[base, k],
+		),
 		Proj::Some => atom_of(format!("{}.get!", base.paren()), &[base]),
 		Proj::Range(b, e) => compound(
 			format!("Rust.rangeAt {} {} {}", base.paren(), b.paren(), e.paren()),
@@ -5642,8 +5645,14 @@ fn update(container: &Ex, proj: &Proj, value: Ex) -> Ex {
 			format!("{}.set! {}.toNat {}", container.paren(), i.paren(), value.paren()),
 			&[container, i, &value],
 		),
-		Proj::At(k, _) => compound(
-			format!("{}.setAt {} {}", container.paren(), k.paren(), value.paren()),
+		Proj::At(k, _, by) => compound(
+			format!(
+				"{}.setAt{} {} {}",
+				container.paren(),
+				by_fn(by),
+				k.paren(),
+				value.paren()
+			),
 			&[container, k, &value],
 		),
 		Proj::Some => compound(format!("some {}", value.paren()), &[&value]),
@@ -5652,6 +5661,11 @@ fn update(container: &Ex, proj: &Proj, value: Ex) -> Ex {
 			&[container, b, &value],
 		),
 	}
+}
+
+/// The suffix of a map's `valueAt` or `setAt` by a borrowed form of its key, which `by` lends.
+fn by_fn(by: &Option<String>) -> String {
+	by.as_ref().map(|f| format!("By {f}")).unwrap_or_default()
 }
 
 /// The Lean path to field `i` of a right-nested tuple of `n`.

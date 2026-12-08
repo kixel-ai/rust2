@@ -2371,6 +2371,62 @@ pub mod cases {
 			let spanned = m.range::<str, _>(span()).map(|(_, v)| *v).collect();
 			(found, (by_key, (spanned, s.range::<str, _>(span()).count())))
 		}
+
+		/// A map of `keys` written, indexed, and emptied by a `str`, and a set emptied by one.
+		pub fn keyed_mut(keys: &[Short], q: &str, by: u8) -> ((Option<u8>, Option<u8>), (Option<u8>, (bool, usize))) {
+			let mut m = BTreeMap::new();
+			for (i, k) in keys.iter().enumerate() {
+				m.insert(k.clone(), i as u8);
+			}
+			let mut s: BTreeSet<Short> = keys.iter().cloned().collect();
+			if let Some(v) = m.get_mut(q) {
+				*v ^= by;
+			}
+			let seen = m.get_mut(q).map(|v| {
+				*v = v.saturating_add(1);
+				*v
+			});
+			let at = if m.contains_key(q) { Some(m[q]) } else { None };
+			((seen, at), (m.remove(q), (s.remove(q), m.len() + s.len())))
+		}
+
+		use crate::sorted::{Extended, Gathered, Holder, Made};
+
+		/// Sets built by `collect`, `extend`, and `From`, in each's reversed order.
+		pub fn gathered(v: &[u8], k: u8) -> (Vec<u8>, (Vec<u8>, Vec<u8>)) {
+			let a: BTreeSet<Gathered> = v.iter().map(|x| Gathered(*x)).collect();
+			let mut b = BTreeSet::new();
+			b.extend(v.iter().map(|x| Extended(*x)));
+			let c = BTreeSet::from([Made(k), Made(k / 2), Made(k / 3)]);
+			(
+				a.iter().map(|x| x.0).collect(),
+				(b.iter().map(|x| x.0).collect(), c.iter().map(|x| x.0).collect()),
+			)
+		}
+
+		/// An array of any length.
+		pub struct Buf<const N: usize>(pub [u8; N]);
+
+		impl<const N: usize> Buf<N> {
+			/// `s` copied in from `at` on, which panics as Rust's range index and
+			/// `copy_from_slice` do.
+			fn put_from(&mut self, at: usize, s: &[u8]) {
+				self.0[at..].copy_from_slice(s);
+			}
+		}
+
+		/// `Buf::put_from` on an array of four.
+		pub fn put(a: [u8; 4], at: u8, s: &[u8]) -> Vec<u8> {
+			let mut b = Buf(a);
+			b.put_from(at as usize, s);
+			b.0.iter().copied().collect()
+		}
+
+		/// `==` on `Holder`s, and their `Low`s' order, after a call that reaches `Holder` first.
+		pub fn held(a: u8, b: u8) -> (bool, Ordering) {
+			let (x, y) = (crate::sorted::holder(a), crate::sorted::holder(b));
+			(x == y, x.0.cmp(&y.0))
+		}
 	}
 }
 
@@ -2378,6 +2434,43 @@ pub mod cases {
 pub struct Int(pub u8);
 
 /// An inherent `impl` outside its type's module, which `--start-from crate::cases` reaches.
+/// Types with an order written by hand beside a derived `PartialEq`, outside `cases` so only
+/// the calls `cases::short` makes reach their impls, each by one kind of call.
+pub mod sorted {
+	use std::cmp::Ordering;
+
+	/// A newtype ordered in reverse by hand.
+	macro_rules! down {
+		($($name:ident),*) => {$(
+			#[derive(Clone, Copy, PartialEq, Eq)]
+			pub struct $name(pub u8);
+
+			impl PartialOrd for $name {
+				fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+					Some(self.cmp(other))
+				}
+			}
+
+			impl Ord for $name {
+				fn cmp(&self, other: &Self) -> Ordering {
+					other.0.cmp(&self.0)
+				}
+			}
+		)*};
+	}
+
+	down!(Gathered, Extended, Made, Low);
+
+	/// A type deriving `PartialEq` over `Low`, which derives its own.
+	#[derive(Clone, Copy, PartialEq)]
+	pub struct Holder(pub Low);
+
+	/// A `Holder` of `x`, whose signature reaches `Holder` before `Low`'s order is lowered.
+	pub fn holder(x: u8) -> Holder {
+		Holder(Low(x))
+	}
+}
+
 mod elsewhere {
 	impl super::cases::Cost {
 		pub fn raw(self) -> u64 {
@@ -2418,6 +2511,11 @@ pub mod refused {
 	/// `unwrap_or` drops an unused default inside the standard library.
 	pub fn drop_unused(a: u8, b: u8) -> u8 {
 		*Some(Guard(&a)).unwrap_or(Guard(&b)).0
+	}
+
+	/// An `Arc<[T]>` of a `&[T]` clones each item, which a hand-written `Clone` may change.
+	pub fn shared_fresh(v: &[crate::cases::cloning::Fresh]) -> std::sync::Arc<[crate::cases::cloning::Fresh]> {
+		std::sync::Arc::from(v)
 	}
 
 	use super::Arena;
