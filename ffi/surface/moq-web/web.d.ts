@@ -12373,7 +12373,7 @@ export declare function muxCodecOpusConfig(init: Uint8Array | std.Bytes): std.Re
 export declare function muxContainerMp4Repair(file: std.Reader, chapters: MuxContainerMp4Chapter[]): std.Result<MuxContainerMp4Finish | undefined, MuxError>;
 
 // rt.ts
-import { Bytes, type Call, type Duration, type f32, type f64, type i64, type IpAddr, type Ipv4Addr, type Ipv6Addr, type PathBuf, type Reader, type SocketAddr, type SocketAddrV4, type SocketAddrV6, type u128, type u64, type Waker } from "@rust2/std";
+import { Bytes, type Call, type Duration, type f32, type f64, type i64, type i128, type IpAddr, type Ipv4Addr, type Ipv6Addr, type PathBuf, type Reader, type SocketAddr, type SocketAddrV4, type SocketAddrV6, type u128, type u64, type Waker } from "@rust2/std";
 declare const brand: unique symbol;
 export declare function pathFrom(text: string): PathBuf;
 export declare function pathText(path: PathBuf): string;
@@ -12438,6 +12438,8 @@ export declare function u64Put(p: number, v: u64): void;
 export declare function i64Put(p: number, v: i64): void;
 export declare function u128Get(p: number): u128;
 export declare function u128Put(p: number, v: u128): void;
+export declare function i128Get(p: number): i128;
+export declare function i128Put(p: number, v: i128): void;
 export declare function typedBytes(v: unknown, kind: string, size: number): Uint8Array;
 export declare function encoded(text: string): Uint8Array;
 export declare function putStr(dst: number, text: string): void;

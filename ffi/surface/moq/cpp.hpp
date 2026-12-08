@@ -1508,7 +1508,7 @@ namespace moq {
 	inline bool operator==(::moq::kuic_sock_demux_Discard a, ::moq::kuic_sock_demux_Discard b);
 	inline bool operator!=(::moq::kuic_sock_demux_Discard a, ::moq::kuic_sock_demux_Discard b);
 	inline ::moq::buf kuic_sock_demux_Discard_debug(::moq::kuic_sock_demux_Discard self);
-	inline ::std::vector<::moq::kuic_sock_demux_Discard> kuic_sock_demux_Discard_ALL();
+	inline ::std::array<::moq::kuic_sock_demux_Discard, 4> kuic_sock_demux_Discard_ALL();
 	inline ::moq::buf kuic_sock_demux_Discard_as_str(::moq::kuic_sock_demux_Discard self);
 	inline bool operator==(::moq::kuic_sock_udp_EcnCodepoint a, ::moq::kuic_sock_udp_EcnCodepoint b);
 	inline bool operator!=(::moq::kuic_sock_udp_EcnCodepoint a, ::moq::kuic_sock_udp_EcnCodepoint b);
@@ -10861,6 +10861,12 @@ namespace rs {
 	using socket_addr_v4 = ::std_socket_addr_v4;
 	using socket_addr_v6 = ::std_socket_addr_v6;
 	using socket_addr = ::std_socket_addr;
+	struct i128 {
+		::std::uint64_t lo;
+		::std::int64_t hi;
+	};
+	struct unit {
+	};
 	class buf;
 	class input;
 	template <class T> class borrow {
@@ -10973,6 +10979,20 @@ namespace rs {
 		E &error() &;
 		const E &error() const &;
 		E &&error() &&;
+	};
+	template <class T> class option : public ::std::optional<T> {
+		using ::std::optional<T>::optional;
+		option() noexcept = default;
+		option(const ::std::optional<T> &value) : ::std::optional<T>(value);
+		option(::std::optional<T> &&value) : ::std::optional<T>(::std::move(value));
+	};
+	class non_zero_u128 {
+		explicit non_zero_u128(u128 value) noexcept : value_(value);
+		u128 get() const noexcept;
+	};
+	class non_zero_i128 {
+		explicit non_zero_i128(i128 value) noexcept : value_(value);
+		i128 get() const noexcept;
 	};
 	class waker {
 		template <class F, class = ::std::enable_if_t<!::std::is_same_v<::std::decay_t<F>, waker>>> explicit waker(F f) : node_(new callable<F>(::std::move(f)));

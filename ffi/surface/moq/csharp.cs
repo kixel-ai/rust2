@@ -8665,6 +8665,9 @@ namespace Rust2.Std {
 		public static Buf Message(string text);
 		public static CU128 U128(U128 v);
 		public static U128 U128(CU128 c);
+		public static CU128 I128(I128 v);
+		public static I128 I128(CU128 c);
+		public static T[] Sized<T>(T[] items, int n);
 		public static CDuration Duration(Duration d);
 		public static Duration Duration(CDuration c);
 		public static CIpv4Addr Addr(Ipv4Addr a);
@@ -8797,6 +8800,52 @@ namespace Rust2.Std {
 		public static bool operator ==(U128 a, U128 b);
 		public static bool operator !=(U128 a, U128 b);
 	}
+	public readonly struct I128 : IEquatable<I128>, IComparable<I128> {
+		public long High { get; }
+		public ulong Low { get; }
+		public I128(long high, ulong low);
+		public static implicit operator I128(long v);
+		public System.Numerics.BigInteger ToBigInteger();
+		public static I128 From(System.Numerics.BigInteger v);
+		#if NET
+		public static implicit operator Int128(I128 v);
+		public static implicit operator I128(Int128 v);
+		#endif
+		public override string ToString();
+		public bool Equals(I128 other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public int CompareTo(I128 other);
+		public static bool operator ==(I128 a, I128 b);
+		public static bool operator !=(I128 a, I128 b);
+	}
+	public readonly struct Option<T> : IEquatable<Option<T>> {
+		public bool IsSome { get; }
+		public bool IsNone { get; }
+		public static Option<T> Some(T value);
+		public static Option<T> None { get; }
+		public T Value { get; }
+		public override string ToString();
+		public bool Equals(Option<T> other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(Option<T> a, Option<T> b);
+		public static bool operator !=(Option<T> a, Option<T> b);
+	}
+	public readonly struct Result<T, E> : IEquatable<Result<T, E>> {
+		public static Result<T, E> Ok(T value);
+		public static Result<T, E> Err(E error);
+		public bool IsOk { get; }
+		public bool IsErr { get; }
+		public T Value { get; }
+		public E Error { get; }
+		public override string ToString();
+		public bool Equals(Result<T, E> other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(Result<T, E> a, Result<T, E> b);
+		public static bool operator !=(Result<T, E> a, Result<T, E> b);
+	}
 	public readonly struct Duration : IEquatable<Duration>, IComparable<Duration> {
 		public ulong Secs { get; }
 		public uint Nanos { get; }
@@ -8886,6 +8935,9 @@ namespace Rust2.Std {
 	}
 	public abstract class RustException : Exception {
 		protected RustException(string message);
+	}
+	public sealed class UnitException : RustException {
+		public UnitException();
 	}
 	public interface ISeekableReader {
 		int Read(Span<byte> buffer);

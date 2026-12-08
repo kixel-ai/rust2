@@ -8842,6 +8842,43 @@ final class Mut<T> {
 	T value;
 	Mut(this.value);
 }
+sealed class Option<T> {
+	const Option();
+}
+final class Some<T> extends Option<T> {
+	final T value;
+	const Some(this.value);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+final class None<T> extends Option<T> {
+	const None();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+sealed class Result<T, E> {
+	const Result();
+}
+final class Ok<T, E> extends Result<T, E> {
+	final T value;
+	const Ok(this.value);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+final class Err<T, E> extends Result<T, E> {
+	final E error;
+	const Err(this.error);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+final class UnitException implements Exception {
+	const UnitException();
+	@override String toString();
+}
 final class Cancelled implements Exception {
 	const Cancelled();
 	@override String toString();

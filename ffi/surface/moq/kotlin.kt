@@ -9226,6 +9226,22 @@ class Duration(@get:kotlin.jvm.JvmName("getSecs") val secs: ULong, @get:kotlin.j
 		val MAX = Duration(ULong.MAX_VALUE, NANOS - 1u)
 	}
 }
+sealed class Option<out T> {
+	data class Some<out T>(val value: T) : Option<T>()
+	data object None : Option<kotlin.Nothing>()
+	fun getOrNull(): T?
+	companion object {
+		@kotlin.jvm.JvmStatic fun <T : Any> of(value: T?): Option<T>
+	}
+}
+sealed class Result<out T, out E> {
+	data class Ok<out T>(val value: T) : Result<T, kotlin.Nothing>()
+	data class Err<out E>(val error: E) : Result<kotlin.Nothing, E>()
+}
+class UnitException : Exception() {
+	val error: kotlin.Unit
+	override val message: String
+}
 sealed interface IpAddr {
 	fun toInetAddress(): java.net.InetAddress
 	companion object {

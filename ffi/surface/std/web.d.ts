@@ -17,12 +17,20 @@ export type U128Limbs = {
     readonly lo: number;
     readonly [brand]: "u128";
 };
+export type I128Limbs = {
+    readonly hi: number;
+    readonly w2: number;
+    readonly w1: number;
+    readonly lo: number;
+    readonly [brand]: "i128";
+};
 type Num<T extends string> = number & {
     readonly [brand]?: T;
 };
 export type u64 = Num<"u64"> | U64Limbs;
 export type i64 = Num<"i64"> | I64Limbs;
 export type u128 = Num<"u128"> | U128Limbs;
+export type i128 = Num<"i128"> | I128Limbs;
 export type F32Nan = {
     readonly bits: number;
     readonly [brand]: "f32";
@@ -43,8 +51,15 @@ export type Result<T, E> = {
 };
 export declare function Ok<T>(value: T): Result<T, never>;
 export declare function Err<E>(error: E): Result<never, E>;
+export declare class UnitError extends Error {
+    constructor();
+}
 export declare const None: unique symbol;
 export type None = typeof None;
+export type Option<T> = {
+    readonly value: T;
+} | None;
+export declare function Some<T>(value: T): Option<T>;
 export type Place<T> = {
     v: T;
 };
@@ -101,7 +116,7 @@ export type Waker = {
     [Symbol.dispose](): void;
 };
 export declare function int(v: number, min: number, max: number, what: string): number;
-export declare function nonZero<T extends number | u64 | i64>(v: T): T;
+export declare function nonZero<T extends number | u64 | i64 | u128 | i128>(v: T): T;
 export declare function f32Number(v: f32): number;
 export declare function f64Number(v: f64): number;
 export declare function char(v: number): number;
@@ -116,9 +131,13 @@ export declare function i64OfBig(v: bigint): i64;
 export declare function u64ToBig(v: u64): bigint;
 export declare function i64ToBig(v: i64): bigint;
 export declare function u128ToBig(v: u128): bigint;
+export declare function i128ToBig(v: i128): bigint;
 export declare function u64FromBig(v: bigint): u64;
 export declare function i64FromBig(v: bigint): i64;
 export declare function u128FromBig(v: bigint): u128;
+export declare function i128FromBig(v: bigint): i128;
+export declare function i128Of(hi: number, w2: number, w1: number, lo: number): i128;
+export declare function i128Words(v: i128): [number, number, number, number];
 export interface Lender {
     at(lent: unknown, b: Bytes, i: number): number;
     slice(lent: unknown, b: Bytes, from: number, to: number): Uint8Array<ArrayBuffer>;
