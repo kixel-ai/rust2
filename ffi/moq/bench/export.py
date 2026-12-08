@@ -90,7 +90,7 @@ def create_track(broadcast, name):
 	is freed, as the broadcast's pool, which nothing polls, evicts none, so each case that
 	writes groups writes them to a track of its own, freed once it ends: a round holds one
 	case's frames at a time instead of every case's, about 2 GB."""
-	return broadcast.create_track(name, moq.TrackInfo.default().with_timescale(moq.Timescale.MICRO).with_max_age(None))
+	return broadcast.create_track(moq.Str(name), moq.TrackInfo.default().with_timescale(moq.Timescale.MICRO).with_max_age(None))
 
 
 _CREATED = moq.ClockInstant.ZERO

@@ -3,10 +3,16 @@
 ## Goal
 
 Every binding checks a value Rust cannot hold once, where it converts into the runtime's
-type, as [AGENTS.md](/AGENTS.md) requires, rather than in each call it passes through: text
-in Kotlin, Python, Go, Dart, and TypeScript; `char` and `NonZero<T>` in Kotlin, Python, Go,
-Dart, and TypeScript; `usize`, `isize`, and `u128` where the native type is wider; and the
-glue's own UTF-8 check on every string, which a checked `rs.Str` lets it skip.
+type, as [AGENTS.md](/AGENTS.md) requires, rather than in each call it passes through: text,
+`char`, and `NonZero<T>` in Kotlin, Dart, and TypeScript (web, Node, and React Native);
+`usize`, `isize`, and `u128` in Kotlin, whose native types are wider; and the JNI glue's own
+UTF-8 check on every string, which a checked `std.Str` lets it skip.
+
+Go and Python hold the rule already: Go's `std.Str`, `std.Scalar`, and `std.NonZero[T]` are
+structs made by checking constructors, Python's `Str`, `Scalar`, and `NonZero` subclasses of
+`str` and `int` checked in `__new__`, and CPython's glue passes a `Str`'s UTF-8 to Rust as a
+`Buf::text` view, which `rust2-std` reads as text unchecked. The C ABI glue keeps its UTF-8
+check, since any C caller reaches it.
 
 ## Plan
 
