@@ -53,7 +53,7 @@ pub(crate) const STD: [(&str, &str); 3] = [
 	("rust2/std/types.kt", include_str!("../runtime/types.kt")),
 	("rust2/std/FastNative.kt", include_str!("../runtime/FastNative.kt")),
 ];
-/// The `rust2.std` package's names the generated file imports, each of which [`TAKEN`]
+/// The `rust2.std` package's names the generated file imports, each of which [`taken`]
 /// keeps an export from declaring.
 const STD_NAMES: &[&str] = &[
 	"Bytes",
@@ -453,15 +453,13 @@ const IMPORTS: &[&str] = &[
 	"kotlin.time.toDuration",
 	"kotlinx.coroutines.ensureActive as _ensureActive",
 	"kotlinx.coroutines.launch",
-	"rust2.std._utf8",
 ];
 
 /// The names the generated code uses unqualified, which no exported type or function may
-/// take. The runtime's helper classes, which `_Native` nests, take a leading `__`, which
-/// neither an exported type's name nor its `_<Name>` import alias in the glue has, so they
-/// need no place here. The names the file imports from `rust2.std` do, which an export's
-/// own class of the same name would clash with, as do the runtime's own top-level classes,
-/// as one in the package an export of the same name would redeclare, such as `Bound`.
+/// take, besides [`STD_NAMES`]. The runtime's helper classes, which `_Native` nests, take a
+/// leading `__`, which neither an exported type's name nor its `_<Name>` import alias in the
+/// glue has, so they need no place here. The runtime's own top-level classes do, as one in
+/// the package an export of the same name would redeclare, such as `Bound`.
 const TAKEN: &[&str] = &[
 	"Any",
 	"AutoCloseable",
@@ -469,27 +467,17 @@ const TAKEN: &[&str] = &[
 	"Bound",
 	"Byte",
 	"ByteArray",
-	"Bytes",
 	"Double",
 	"DoubleArray",
-	"Duration",
 	"Exception",
 	"Float",
 	"FloatArray",
 	"Int",
 	"IntArray",
-	"IpAddr",
-	"Ipv4Addr",
-	"Ipv6Addr",
 	"Long",
 	"LongArray",
-	"Mut",
-	"PathBuf",
 	"Short",
 	"ShortArray",
-	"SocketAddr",
-	"SocketAddrV4",
-	"SocketAddrV6",
 	"StartSeekable",
 	"String",
 	"UByte",
@@ -500,17 +488,15 @@ const TAKEN: &[&str] = &[
 	"UShort",
 	"UShortArray",
 	"Unit",
-	"Unsigned",
-	"Waker",
 	"also",
 	"check",
 	"error",
 ];
 
-/// Whether the runtime takes the top-level Kotlin name `name`: one of [`TAKEN`], or a
-/// tuple's class, `Tuple<N>`.
+/// Whether the runtime takes the top-level Kotlin name `name`: one of [`TAKEN`] or
+/// [`STD_NAMES`], or a tuple's class, `Tuple<N>`.
 fn taken(name: &str) -> bool {
-	abi::is_tuple_name(name) || TAKEN.contains(&name)
+	abi::is_tuple_name(name) || TAKEN.contains(&name) || STD_NAMES.contains(&name)
 }
 
 /// How a function returns a record directly: in an `Option` or not, the slots `a` its
@@ -1146,8 +1132,9 @@ impl<'a> Gen<'a> {
 				arg.exprs.push(h);
 				arg.rust_args.push(format!("{p} as usize as _"));
 			}
-			// Text crosses as a `Str`'s UTF-8, copied once and read as text unchecked, and a
-			// path as its bytes, copied once into a buffer Rust takes.
+			// Text crosses as a `Str`'s UTF-8, copied out of the JVM and read as text unchecked
+			// (and copied again where Rust takes a `String`), and a path as its bytes, copied once
+			// into a buffer Rust takes.
 			Ty::Buf if let Some(text) = copied(ty) => {
 				arg.exprs.push(match matches!(ty.base(), Type::Option(_)) {
 					true => format!("{e}?.bytes"),
@@ -1406,12 +1393,13 @@ impl<'a> Gen<'a> {
 				"impl Wire for crate::{c} {{\n\tfn read(r: &mut Reader<'_>) -> Self {{\n\t\tSelf {{ items: r.get() }}\n\t}}\n\n\tfn write(self, w: &mut Writer) {{\n\t\tw.put(self.items);\n\t}}\n}}\n\n"
 			);
 		}
-		// The JVM getter of each constant only some targets have, which no top-level
-		// function's JVM name may take.
+		// The JVM getter of each constant only some targets have, or of a `usize` or `isize`,
+		// which is never `const`, which no top-level function's JVM name may take.
 		let mut getters = Vec::new();
 		for constant in &api.constants {
 			let name = self.bare(&abi.name(&constant.path)).to_uppercase();
-			if !api.everywhere(constant.on) {
+			let wrapped = matches!(constant.value, Literal::Int(Int::Usize | Int::Isize, _));
+			if wrapped || !api.everywhere(constant.on) {
 				getters.push(jvm_name(&format!("val {name}")));
 			}
 			self.locked
@@ -2585,10 +2573,6 @@ impl<'a> Gen<'a> {
 					"kotlin.Int".to_string(),
 					Some(("{e}.value".to_string(), "_Scalar({e})".to_string())),
 				),
-				(_, Type::U128) => (
-					"java.math.BigInteger".to_string(),
-					Some(("{e}.value".to_string(), "_U128({e})".to_string())),
-				),
 				(_, Type::Int(int @ (Int::Usize | Int::Isize))) => (
 					"kotlin.Long".to_string(),
 					Some((to_signed(*int, "{e}"), from_signed(*int, "{e}"))),
@@ -2676,7 +2660,7 @@ impl<'a> Gen<'a> {
 			false => "Java",
 		};
 		Some(format!(
-			"\t/**\n\t * [{name}] as Java implements it, which [of] wraps in one: each unsigned integer as the\n\t * signed one of its bits, an `Ipv4Addr` or `SocketAddrV4` as the interface it implements,\n\t * and the runtime's `Scalar`, `NonZero`, `USize`, `ISize`, or `U128` as what it holds,\n\t * checked as Java's value is made one.\n\t */\n\tinterface {nested} {{\n{}\n\t}}\n\n\tcompanion object {{\n\t\t/** [java] as a [{name}], which closes it as Rust drops it, where it is `AutoCloseable`. */\n\t\t@kotlin.jvm.JvmStatic\n\t\tfun of(java: {nested}): {name} = object : {name}, _Native.__Wraps {{\n\t\t\t// Read through `this`, past any parameter of its name, and by a name no member\n\t\t\t// of the interface takes, as each is in camel case.\n\t\t\toverride val __wrapped: {nested} = java\n\n{}\n\t\t}}\n\t}}",
+			"\t/**\n\t * [{name}] as Java implements it, which [of] wraps in one: each unsigned integer as the\n\t * signed one of its bits, an `Ipv4Addr` or `SocketAddrV4` as the interface it implements,\n\t * and the runtime's `Scalar`, `NonZero`, `USize`, or `ISize` as what it holds,\n\t * checked as Java's value is made one.\n\t */\n\tinterface {nested} {{\n{}\n\t}}\n\n\tcompanion object {{\n\t\t/** [java] as a [{name}], which closes it as Rust drops it, where it is `AutoCloseable`. */\n\t\t@kotlin.jvm.JvmStatic\n\t\tfun of(java: {nested}): {name} = object : {name}, _Native.__Wraps {{\n\t\t\t// Read through `this`, past any parameter of its name, and by a name no member\n\t\t\t// of the interface takes, as each is in camel case.\n\t\t\toverride val __wrapped: {nested} = java\n\n{}\n\t\t}}\n\t}}",
 			declared.join("\n\n"),
 			wrapped.join("\n\n")
 		))
@@ -3095,11 +3079,17 @@ impl<'a> Gen<'a> {
 			crate::lock::exception(&mut self.locked, self.abi, e, &kt, name);
 			return name.clone();
 		}
-		// Named by the type as it reads unqualified, so qualifying it renames no exception.
-		let bare = match e {
-			Type::Str | Type::String => "String".to_string(),
-			_ => self.unqualified(&kt),
-		};
+		// Named by the type as it reads unqualified, so qualifying it renames no exception, and
+		// text, wherever it is held, named `String`, as Kotlin's own text is.
+		let mut bare = String::new();
+		for word in self
+			.unqualified(&kt)
+			.split_inclusive(|c: char| !c.is_alphanumeric() && c != '_')
+		{
+			let (ident, sep) = word.split_at(word.trim_end_matches(|c: char| !c.is_alphanumeric() && c != '_').len());
+			bare.push_str(if ident == "Str" { "String" } else { ident });
+			bare.push_str(sep);
+		}
 		let name = format!("{}Exception", bare.replace(['?', '<', '>', ',', ' ', '.'], ""));
 		let name = self.claim(&name, format!("the exception of `{kt}`"));
 		crate::lock::exception(&mut self.locked, self.abi, e, &kt, &name);
@@ -4704,12 +4694,12 @@ fn lowered(ty: &Type) -> Option<&'static str> {
 /// Whether Kotlin holds a value of `ty` in a value class other than an unsigned integer's,
 /// which the JVM passes as its bits where it is not null, and Java only as its class, so it
 /// never passes bits Rust reads unchecked: an opaque value of a word, an `Ipv4Addr`, a
-/// `SocketAddrV4`, or a checked wrapper, a `Scalar`, `NonZero`, `USize`, `ISize`, or `U128`.
+/// `SocketAddrV4`, or a checked wrapper, a `Scalar`, `NonZero`, `USize`, or `ISize`.
 fn boxed(api: &Api, ty: &Type) -> bool {
 	match ty {
 		Type::Record(i) => api.records[*i].opaque.is_some_and(|o| word(&o)),
 		Type::IpAddr(Family::V4) | Type::SocketAddr(Family::V4) => true,
-		Type::Char | Type::NonZero(_) | Type::Int(Int::Usize | Int::Isize) | Type::U128 => true,
+		Type::Char | Type::NonZero(_) | Type::Int(Int::Usize | Int::Isize) => true,
 		Type::Box(inner) => boxed(api, inner),
 		Type::Ref(_, inner) if !ty.written() => boxed(api, inner),
 		_ => false,
@@ -5346,6 +5336,29 @@ mod tests {
 			.unwrap()
 			.kotlin;
 		assert!(kotlin.contains("val X: Boolean\n\tget() {"), "{kotlin}");
+		assert!(kotlin.contains("@kotlin.jvm.JvmName(\"getX_\")\nfun getX("), "{kotlin}");
+	}
+
+	/// A `usize` constant is no `const`, so its JVM getter, which Java calls, takes its name
+	/// from a function's, as a gated constant's does.
+	#[test]
+	fn wrapped_constant_getter_is_taken() {
+		let mut api = crate::ir::Api::of(vec![crate::ir::Function::bare("get_x")]);
+		api.constants = vec![crate::ir::Constant {
+			path: vec!["ns".into(), "X".into()],
+			home: crate::ir::Home {
+				krate: "ns".into(),
+				outside: 1,
+			},
+			span: rust2_ir::SourceSpan::DUMMY,
+			on: crate::ir::On(0b1),
+			docs: String::new(),
+			deprecated: None,
+			value: crate::ir::Literal::Int(crate::ir::Int::Usize, 1),
+		}];
+		let kotlin = super::generate(&crate::abi::Abi::new(&api, "ns"), "ns", 0)
+			.unwrap()
+			.kotlin;
 		assert!(kotlin.contains("@kotlin.jvm.JvmName(\"getX_\")\nfun getX("), "{kotlin}");
 	}
 

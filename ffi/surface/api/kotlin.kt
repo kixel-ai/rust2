@@ -1832,7 +1832,7 @@ fun longer(a: api.Name, b: api.Name): api.Name
 fun unnamed(): api.Name
 fun total(range: api.RangeU64): kotlin.ULong
 @kotlin.jvm.JvmName("reach") fun reach(start: kotlin.UInt, end: kotlin.UInt): kotlin.UInt
-@kotlin.jvm.JvmName("scaled-kotlin") fun scaled(v: rust2.std.U128, by: kotlin.ULong): rust2.std.U128?
+@kotlin.jvm.JvmName("scaled") fun scaled(v: rust2.std.U128, by: kotlin.ULong): rust2.std.U128?
 fun pair(): api.Batch2
 fun drain4(batch: api.Batch): kotlin.ULong
 fun drain2(batch: api.Batch2): kotlin.ULong
@@ -2087,7 +2087,7 @@ fun sameDuration(v: rust2.std.Duration): rust2.std.Duration
 @kotlin.jvm.JvmName("sameU64") fun sameU64(v: kotlin.ULong): kotlin.ULong
 @kotlin.jvm.JvmName("sameUsize-kotlin") fun sameUsize(v: rust2.std.USize): rust2.std.USize
 @kotlin.jvm.JvmName("sameIsize-kotlin") fun sameIsize(v: rust2.std.ISize): rust2.std.ISize
-@kotlin.jvm.JvmName("sameU128-kotlin") fun sameU128(v: rust2.std.U128): rust2.std.U128
+fun sameU128(v: rust2.std.U128): rust2.std.U128
 @kotlin.jvm.JvmName("sameChar-kotlin") fun sameChar(v: rust2.std.Scalar): rust2.std.Scalar
 fun sameString(v: rust2.std.Str): rust2.std.Str
 fun samePath(v: rust2.std.PathBuf): rust2.std.PathBuf
@@ -2306,13 +2306,15 @@ class Str private constructor(bytes: ByteArray, given: Boolean) : kotlin.Compara
 		val MAX: ISize
 	}
 }
-@kotlin.jvm.JvmInline value class U128(val value: java.math.BigInteger) : kotlin.Comparable<U128> {
+class U128(val value: java.math.BigInteger) : kotlin.Comparable<U128> {
 	constructor(value: ULong)
 	override fun compareTo(other: U128): Int
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
 	override fun toString(): String
 	companion object {
-		val MIN: U128
-		val MAX: U128
+		@kotlin.jvm.JvmField val MIN: U128
+		@kotlin.jvm.JvmField val MAX: U128
 		@RuntimeApi @kotlin.jvm.JvmSynthetic fun of(lo: Long, hi: Long): U128
 	}
 }
@@ -2357,4 +2359,3 @@ class Str private constructor(bytes: ByteArray, given: Boolean) : kotlin.Compara
 	override fun toString(): String
 }
 class InvalidValueException(message: String) : kotlin.IllegalArgumentException(message)
-@RuntimeApi @kotlin.jvm.JvmSynthetic fun _utf8(text: String): ByteArray

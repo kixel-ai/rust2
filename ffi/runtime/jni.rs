@@ -1780,8 +1780,8 @@ impl Wire for bool {
 }
 
 /// What crosses as 64 bits, at the target's width: on a 32-bit target, a value past it
-/// has no `usize` or `isize` to be, which Kotlin's `__usize` and `__isize` throw on before
-/// it crosses, so this never fails for a value Kotlin passes.
+/// has no `usize` or `isize` to be, which Kotlin's `USize` and `ISize` throw on as they are
+/// made, so this never fails for a value Kotlin passes.
 pub fn narrow<T: TryFrom<W>, W>(wide: W) -> T {
 	match T::try_from(wide) {
 		Ok(v) => v,

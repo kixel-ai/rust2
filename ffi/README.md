@@ -1028,14 +1028,16 @@ the rest cross encoded.
   record holding bytes does too; Rust's lent ones are copied across in one call to compare.
   Text is the runtime's `Str`, its UTF-8, made of a `String` by `Str(text)`, which throws for
   a lone surrogate, which UTF-8 has no form of, or of bytes by `Str(utf8)`, which copies them
-  and throws unless they are UTF-8, and read by `toString()`: a call copies its UTF-8 once,
-  which the JNI glue reads as text unchecked, and a `Str` equals, hashes, and orders by its
+  and throws unless they are UTF-8, and read by `toString()`: a call copies its UTF-8 out of
+  the JVM, which the JNI glue reads as text unchecked, once for a `&str` and again where Rust
+  takes a `String`, and a `Str` equals, hashes, and orders by its
   bytes, as Rust's text does. A `char` is the runtime's `Scalar`, a value class of its code
   point, made of an `Int` or a `Char`; `usize` and `isize` its `USize` and `ISize`, value
   classes of a `ULong` and a `Long` no wider than the process's pointers, as a 32-bit
   Android app's are, a width each library checks is its own as it loads; a `NonZero<T>` its
   `NonZeroU8` through `NonZeroISize`, a value class of `T`'s Kotlin type; and `u128` its
-  `U128`, a value class of a `java.math.BigInteger`. Each throws `InvalidValueException`, an
+  `U128`, a class of a `java.math.BigInteger`, not a value class, which Java would see as the
+  unchecked `BigInteger`. Each throws `InvalidValueException`, an
   `IllegalArgumentException`, as it is made of what Rust's type cannot hold, so a call
   checks none; one a closure or trait method throws unwinds Rust to the Kotlin call that
   reached it, which throws it on, where any other exception aborts. `Option<T>` is `T?`, a tuple `Pair` or
@@ -1087,9 +1089,9 @@ the rest cross encoded.
   taking the value first, as `Ticket.number(ticket)`. A record, variant, range, or
   exception holding an inline class, whose constructor Kotlin makes synthetic, is made by
   a static `of` of its fields, as `Packet.of(seq, payload)`; the runtime's `Duration.of`,
-  `Ipv4Addr.of`, `SocketAddrV4.of`, `SocketAddrV6.of`, and each checked wrapper's `of`, and
-  its `Ipv4Addr.bits`, `SocketAddrV4.ip`, each `port`, and each wrapper's `value`, stand in
-  for what Kotlin mangles of theirs. A trait
+  `Ipv4Addr.of`, `SocketAddrV4.of`, `SocketAddrV6.of`, and each checked value class's `of`, and
+  its `Ipv4Addr.bits`, `SocketAddrV4.ip`, each `port`, and each such class's `value`, stand in
+  for what Kotlin mangles of theirs; `Str` and `U128` are classes, which Java makes with `new`. A trait
   with a method Kotlin mangles, or named as a keyword of Java's, nests an interface `Java`
   of its methods, each unsigned integer the signed one of its bits, an `Ipv4Addr` or
   `SocketAddrV4` its sealed interface, and a checked wrapper what it holds, made one as
@@ -1101,7 +1103,7 @@ the rest cross encoded.
   only during the call, and one Rust keeps, as `Spawned.new` does, until it drops it,
   when it deletes its global reference and the GC may collect it. An object it lends is
   closed once the call returns. One returning a `Result` returns its value and fails by
-  throwing the `<E>Exception` a function's `Err` throws, as `StringException("…")`; any
+  throwing the `<E>Exception` a function's `Err` throws, as `StringException(Str("…"))`; any
   other exception aborts, as a callback's does.
 - A **reader** is a `java.nio.channels.SeekableByteChannel`, which a `FileChannel` or
   `Files.newByteChannel` is, and the one standard interface with both reads and absolute

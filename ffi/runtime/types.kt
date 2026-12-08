@@ -349,10 +349,10 @@ class PathBuf private constructor(bytes: ByteArray, given: Boolean) {
 	val bytes: ByteArray = if (given) bytes.copyOf() else bytes
 
 	init {
-		kotlin.require(!given || !_windows || _wtf8(bytes)) { "a path that is not WTF-8 has no Windows form" }
+		_valid(!given || !_windows || _wtf8(bytes)) { "a path that is not WTF-8 has no Windows form" }
 	}
 
-	/** The path of the OS's [bytes], copied: on Windows they must be WTF-8, else it throws `IllegalArgumentException`. */
+	/** The path of the OS's [bytes], copied: on Windows they must be WTF-8, else it throws [InvalidValueException]. */
 	constructor(bytes: ByteArray) : this(bytes, true)
 
 	/** The path [path] spells, throwing `IllegalArgumentException` for a lone surrogate, which UTF-8 has no form of. */
@@ -475,7 +475,7 @@ value class Scalar(val value: Int) : kotlin.Comparable<Scalar> {
 @kotlin.jvm.JvmInline
 value class USize(val value: ULong) : kotlin.Comparable<USize> {
 	init {
-		_valid(value <= _USIZE_MAX) { "$value is out of range for this target's usize" }
+		_valid(value <= _Width.USIZE_MAX) { "$value is out of range for this target's usize" }
 	}
 
 	override fun compareTo(other: USize): Int = value.compareTo(other.value)
@@ -487,7 +487,7 @@ value class USize(val value: ULong) : kotlin.Comparable<USize> {
 		val MIN: USize = USize(0uL)
 
 		/** The most, as Rust's `usize::MAX` on the process's target. */
-		val MAX: USize = USize(_USIZE_MAX)
+		val MAX: USize = USize(_Width.USIZE_MAX)
 
 		/** Java's constructor, of [value]'s bits, throwing `IllegalArgumentException` past [MAX]. */
 		@kotlin.jvm.JvmStatic
@@ -508,7 +508,7 @@ value class USize(val value: ULong) : kotlin.Comparable<USize> {
 @kotlin.jvm.JvmInline
 value class ISize(val value: Long) : kotlin.Comparable<ISize> {
 	init {
-		_valid(value <= _ISIZE_MAX && value >= -_ISIZE_MAX - 1) { "$value is out of range for this target's isize" }
+		_valid(value <= _Width.ISIZE_MAX && value >= -_Width.ISIZE_MAX - 1) { "$value is out of range for this target's isize" }
 	}
 
 	override fun compareTo(other: ISize): Int = value.compareTo(other.value)
@@ -517,10 +517,10 @@ value class ISize(val value: Long) : kotlin.Comparable<ISize> {
 
 	companion object {
 		/** The least, as Rust's `isize::MIN` on the process's target. */
-		val MIN: ISize = ISize(-_ISIZE_MAX - 1)
+		val MIN: ISize = ISize(-_Width.ISIZE_MAX - 1)
 
 		/** The most, as Rust's `isize::MAX` on the process's target. */
-		val MAX: ISize = ISize(_ISIZE_MAX)
+		val MAX: ISize = ISize(_Width.ISIZE_MAX)
 
 		/** Java's constructor, throwing `IllegalArgumentException` out of range. */
 		@kotlin.jvm.JvmStatic
@@ -534,9 +534,12 @@ value class ISize(val value: Long) : kotlin.Comparable<ISize> {
 	}
 }
 
-/** A Rust `u128`: a `BigInteger` from 0 through 2^128 - 1, which, made out of that range, throws `IllegalArgumentException`. */
-@kotlin.jvm.JvmInline
-value class U128(val value: java.math.BigInteger) : kotlin.Comparable<U128> {
+/**
+ * A Rust `u128`: a `BigInteger` from 0 through 2^128 - 1, which, made out of that range, throws
+ * [InvalidValueException]. A class rather than a value class, so Java, which would see a value
+ * class as the `BigInteger` it holds, passes only one that was checked.
+ */
+class U128(val value: java.math.BigInteger) : kotlin.Comparable<U128> {
 	init {
 		_valid(value.signum() >= 0 && value.bitLength() <= 128) { "$value is out of range for Rust's u128" }
 	}
@@ -546,24 +549,20 @@ value class U128(val value: java.math.BigInteger) : kotlin.Comparable<U128> {
 
 	override fun compareTo(other: U128): Int = value.compareTo(other.value)
 
+	override fun equals(other: Any?): Boolean = other is U128 && other.value == value
+
+	override fun hashCode(): Int = value.hashCode()
+
 	override fun toString(): String = value.toString()
 
 	companion object {
 		/** The least, 0. */
+		@kotlin.jvm.JvmField
 		val MIN: U128 = U128(java.math.BigInteger.ZERO)
 
 		/** The most, 2^128 - 1. */
+		@kotlin.jvm.JvmField
 		val MAX: U128 = U128(java.math.BigInteger.ONE.shiftLeft(128).subtract(java.math.BigInteger.ONE))
-
-		/** Java's constructor, throwing `IllegalArgumentException` out of range. */
-		@kotlin.jvm.JvmStatic
-		@kotlin.jvm.JvmName("of")
-		internal fun `of-java`(value: java.math.BigInteger): U128? = U128(value)
-
-		/** [u128]'s value, as Java reads it. */
-		@kotlin.jvm.JvmStatic
-		@kotlin.jvm.JvmName("value")
-		internal fun `value-java`(u128: U128?): java.math.BigInteger = u128!!.value
 
 		/** The `u128` of its [lo] and [hi] 64 bits, as Rust returns one. */
 		@RuntimeApi
@@ -841,10 +840,8 @@ internal fun _unscoped(address: java.net.Inet6Address): java.net.Inet6Address {
 	return address
 }
 
-/** [text]'s UTF-8, throwing `IllegalArgumentException` for a lone surrogate, which UTF-8 has no form of. */
-@RuntimeApi
-@kotlin.jvm.JvmSynthetic
-fun _utf8(text: String): ByteArray = try {
+/** [text]'s UTF-8, throwing [InvalidValueException] for a lone surrogate, which UTF-8 has no form of. */
+internal fun _utf8(text: String): ByteArray = try {
 	text.encodeToByteArray(throwOnInvalidSequence = true)
 } catch (e: java.nio.charset.CharacterCodingException) {
 	throw InvalidValueException("a String with a lone surrogate has no UTF-8, as Rust's text is")
@@ -894,20 +891,23 @@ internal fun _isUtf8(bytes: ByteArray): Boolean = try {
 }
 
 /**
- * The bits of the process's pointers, which its native libraries share: Android's own answer
- * on ART, and the JVM's data model elsewhere, as HotSpot, OpenJ9, and GraalVM report it.
+ * The process's pointer width, which its native libraries share: Android's own answer on ART,
+ * and the JVM's data model elsewhere, as HotSpot, OpenJ9, and GraalVM report it. An object of
+ * its own, so a JVM that reports none fails only `USize` and `ISize`, not the file's other helpers.
  */
-private val _pointerBits: Int = when (System.getProperty("java.vm.name")) {
-	"Dalvik" -> if (java.lang.Class.forName("android.os.Process").getMethod("is64Bit").invoke(null) as Boolean) 64 else 32
-	else -> when (val model = System.getProperty("sun.arch.data.model")) {
-		"64" -> 64
-		"32" -> 32
-		else -> throw kotlin.UnsupportedOperationException("the JVM reports no pointer width, sun.arch.data.model being $model")
+internal object _Width {
+	private val bits: Int = when (System.getProperty("java.vm.name")) {
+		"Dalvik" -> if (java.lang.Class.forName("android.os.Process").getMethod("is64Bit").invoke(null) as Boolean) 64 else 32
+		else -> when (val model = System.getProperty("sun.arch.data.model")) {
+			"64" -> 64
+			"32" -> 32
+			else -> throw kotlin.UnsupportedOperationException("the JVM reports no pointer width, sun.arch.data.model being $model")
+		}
 	}
+
+	/** The most a `usize` holds on the process's target. */
+	val USIZE_MAX: ULong = if (bits == 64) ULong.MAX_VALUE else UInt.MAX_VALUE.toULong()
+
+	/** The most an `isize` holds on the process's target, whose least is one less than its negation. */
+	val ISIZE_MAX: Long = (USIZE_MAX shr 1).toLong()
 }
-
-/** The most a `usize` holds on the process's target. */
-internal val _USIZE_MAX: ULong = if (_pointerBits == 64) ULong.MAX_VALUE else UInt.MAX_VALUE.toULong()
-
-/** The most an `isize` holds on the process's target, whose least is one less than its negation. */
-internal val _ISIZE_MAX: Long = (_USIZE_MAX shr 1).toLong()

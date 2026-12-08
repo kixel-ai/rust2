@@ -42,6 +42,7 @@ import rust2.std.Scalar;
 import rust2.std.SocketAddrV4;
 import rust2.std.SocketAddrV6;
 import rust2.std.Str;
+import rust2.std.U128;
 import rust2.std.USize;
 import rust2.std.Unsigned;
 
@@ -125,6 +126,13 @@ class Caller {
 			throw new AssertionError("a surrogate is a Scalar");
 		} catch (InvalidValueException e) {
 			check(e.getMessage().equals("55296 is no Unicode scalar value, as a Rust char is"), "a Scalar refuses a surrogate as Java makes it");
+		}
+		check(ApiKt.sameU128(U128.MAX).equals(U128.MAX), "a u128 crosses as the runtime's class");
+		try {
+			new U128(java.math.BigInteger.ONE.negate());
+			throw new AssertionError("-1 is a U128");
+		} catch (InvalidValueException e) {
+			check(e.getMessage().equals("-1 is out of range for Rust's u128"), "a U128 refuses what u128 cannot hold as Java makes it");
 		}
 		check(Unsigned.bits(Unsigned.box((byte) -1)) == -1 && Unsigned.bits(Unsigned.box((short) -1)) == -1, "each width boxes and unboxes");
 

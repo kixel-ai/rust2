@@ -76,9 +76,9 @@ class Timestamp internal constructor() {
 	@kotlin.jvm.JvmName("convert-kotlin") @kotlin.jvm.Throws(TimeOverflowException::class) fun convert(newScale: moq.Timescale): moq.Timestamp
 	@kotlin.jvm.JvmName("asScale-kotlin") @kotlin.jvm.Throws(TimeOverflowException::class) fun asScale(target: moq.Timescale): rust2.std.U128
 	@kotlin.jvm.JvmName("asSecs") @kotlin.jvm.Throws(TimeOverflowException::class) fun asSecs(): kotlin.ULong
-	@kotlin.jvm.JvmName("asMillis-kotlin") @kotlin.jvm.Throws(TimeOverflowException::class) fun asMillis(): rust2.std.U128
-	@kotlin.jvm.JvmName("asMicros-kotlin") @kotlin.jvm.Throws(TimeOverflowException::class) fun asMicros(): rust2.std.U128
-	@kotlin.jvm.JvmName("asNanos-kotlin") @kotlin.jvm.Throws(TimeOverflowException::class) fun asNanos(): rust2.std.U128
+	@kotlin.jvm.Throws(TimeOverflowException::class) fun asMillis(): rust2.std.U128
+	@kotlin.jvm.Throws(TimeOverflowException::class) fun asMicros(): rust2.std.U128
+	@kotlin.jvm.Throws(TimeOverflowException::class) fun asNanos(): rust2.std.U128
 	@kotlin.jvm.Throws(TimeOverflowException::class) fun checkedAdd(rhs: moq.Timestamp): moq.Timestamp
 	@kotlin.jvm.Throws(TimeOverflowException::class) fun checkedSub(rhs: moq.Timestamp): moq.Timestamp
 	companion object {
@@ -9322,13 +9322,15 @@ class Str private constructor(bytes: ByteArray, given: Boolean) : kotlin.Compara
 		val MAX: ISize
 	}
 }
-@kotlin.jvm.JvmInline value class U128(val value: java.math.BigInteger) : kotlin.Comparable<U128> {
+class U128(val value: java.math.BigInteger) : kotlin.Comparable<U128> {
 	constructor(value: ULong)
 	override fun compareTo(other: U128): Int
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
 	override fun toString(): String
 	companion object {
-		val MIN: U128
-		val MAX: U128
+		@kotlin.jvm.JvmField val MIN: U128
+		@kotlin.jvm.JvmField val MAX: U128
 		@RuntimeApi @kotlin.jvm.JvmSynthetic fun of(lo: Long, hi: Long): U128
 	}
 }
@@ -9373,4 +9375,3 @@ class Str private constructor(bytes: ByteArray, given: Boolean) : kotlin.Compara
 	override fun toString(): String
 }
 class InvalidValueException(message: String) : kotlin.IllegalArgumentException(message)
-@RuntimeApi @kotlin.jvm.JvmSynthetic fun _utf8(text: String): ByteArray
