@@ -673,10 +673,14 @@ node goes free only as its handle's last free, which no use may race. A borrow R
 a [`Ref`](runtime/std/refs.rs), names its lender and the state it was lent at: a handle's
 node, or a derived node of a second pool, which a `&mut`, a borrow of more than one lender,
 or a `&T` of a value that is not `Sync` takes, and which names its own lenders in turn. A use
-walks those to the handles' nodes, holds them, and then checks each node on the way still
-stands. A derived node is dead once a state it names moves on, which never moves back, so a
-scan frees dead ones when the pool runs out, and the pool grows only when a scan frees under
-half, which keeps it within twice the most ever live. Its version is
+walks those to the handles' nodes, holds them shared, and then checks each node on the way
+still stands. A use through a `&mut` loan also enters it, counted in the lender's state, and
+a direct use of the lender, which ends the loan, fails while one is in progress. A `&mut`'s
+own node is its lock, held alone for a `&mut` use, so two `&mut`s of one loan, as
+`split_at_mut`'s, are used at once, and one passed twice is refused. A derived node is dead
+once a state it names moves on, which never moves back, so a scan frees dead ones no use holds
+when the pool runs out, and the pool grows only when a scan frees under half, which keeps it
+within twice the most ever live. Its version is
 `0.<ABI>.<patch>`, so Cargo's compatible line, the 0.x minor version, is its ABI,
 `rust2_std::ABI`: a change to what
 [`abi.txt`](runtime/std/abi.txt) holds (the layout of a `#[repr(C)]` type,

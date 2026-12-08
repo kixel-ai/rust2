@@ -1,34 +1,53 @@
 //! Borrows C holds between calls, `&T` and `&mut T`, each one C value, [`Ref`], which every
 //! use checks against what lent it. A borrow names its lenders, each a node and its state when
-//! it lent ([`Lend`]): a value's own node, or a derived one of this module, which a borrow of
-//! several lenders, a `&mut T` (`RefMut`), or a `&T` of a value that is not `Sync` takes. A
-//! use walks the derived nodes up to the values' own, its roots, holds the roots for the call,
+//! it lent ([`Lend`]): a value's own node, or a derived one of this module, which a `&mut T`
+//! (`RefMut`), a borrow of several lenders, or a `&T` of a value that is not `Sync` takes.
+//!
+//! A use walks the nodes it names up to the values' own and holds each on the way that guards
+//! a referent: a value's own node shared, through its lock, and a `RefMut`'s through its
+//! state, which counts the uses in progress through borrows lent from it beside its epoch. It
 //! then checks every state it passed again, so a borrow whose lender changed through `&mut`,
-//! moved out, or dropped fails with [`Status::Outlived`] before the call reads it.
+//! moved out, or dropped fails with [`Status::Outlived`] before the call reads it. A use
+//! through a `&mut` loan enters it, and a direct use of the lender, which ends the loan, fails
+//! while one is in progress. A use of a `RefMut` itself holds its node last: alone for a `&mut`
+//! use, beside others for a shared one, and on one thread for a referent that is not `Sync`.
+//! So two `RefMut`s lent from one value, as `split_at_mut`'s, are used at once, as Rust
+//! allows, and one passed twice to one call is refused.
 //!
 //! A derived node dies once a lender it names moves on, which is final, as a state never
 //! returns. No value owns one and none is freed by C: a scan of every derived node gives the
 //! dead ones back once the free ones run out, and the pool grows by what it has whenever a
 //! scan frees fewer than half, so it never holds more than twice as many as ever lived at
-//! once. A use may read a derived node as the scan frees it, so a node's fields are atomics,
-//! read as a sequence lock is: a read stands only if the node's state, which its free moves
-//! on, is the one the borrow named after it. A use never locks a derived node, only the
-//! roots a node it checked named, which no free races, as no use may race its roots' frees.
+//! once. A thread making the same join or `&T` of a value that is not `Sync` again, as a
+//! getter polled in a loop does, gets the node it made before while that stands. A use may
+//! read a derived node as the scan frees it, so a node's fields are atomics, read as a
+//! sequence lock is: a read stands only if the node's state, which its free moves on, is the
+//! one the borrow named after it. A scan frees no node a use holds, and every hold of a node
+//! changes its state only from one of the epoch it checked, so a use whose node was freed
+//! never holds the next borrow's.
 //!
-//! The runtime compiles this beside `lib.rs`, and `ffi/tests/refs.rs` under loom.
+//! The runtime compiles this beside `lib.rs`, and `ffi/tests/reclaim.rs` under loom.
 
+use std::cell::Cell;
 use std::ffi::c_void;
+use std::marker::PhantomData;
 use std::mem::MaybeUninit;
 
-use super::atomic::Ordering::{Acquire, Relaxed, Release};
+use super::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
 use super::atomic::{AtomicU64, AtomicUsize, fence};
-use super::borrow::EXCLUSIVE;
-use super::lend::{self, DERIVED, Lend, Node, TAGS};
-use super::{NO_COLUMN, StaticMutex, Status, TABLE, thread};
+use super::lend::{self, DERIVED, EPOCH, EXCL, HELD, LENT_MUT, Lend, Node, ONE, TAGS, USER, USERS, lent};
+use super::{NO_COLUMN, StaticMutex, Status, os_thread, thread};
+
+/// The tag of a derived node's address naming a `RefMut`'s own node, which a use holds, not
+/// one it only passes through.
+pub(crate) const MUT: usize = 2;
 
 /// The tag of a `RefMut`'s [`Ref::node`]: its own derived node, at its generation rather than
 /// at a state, as what it lends moves the state on.
 pub(crate) const OWN: usize = 4;
+
+/// A derived node's state while a scan frees it, which no hold leaves.
+const FREEING: u64 = EXCL | ONE;
 
 /// `std_ref`: a borrow C holds, `&T` or `&mut T`, as a value with nothing to free. `node`
 /// names what lent it, tagged as [`Lend`]'s address is: null for a borrow of an owned handle,
@@ -54,7 +73,7 @@ unsafe impl Sync for Ref {}
 /// A use of a borrow: shared, of a referent `Sync` or not, or exclusive.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Use {
-	/// `&T`, where `sync` says whether `T` is `Sync`: a root that is not `Sync` is pinned for
+	/// `&T`, where `sync` says whether `T` is `Sync`: a lender that is not `Sync` is pinned for
 	/// a `Sync` referent, which any thread may share, and held on this thread for one that is
 	/// not.
 	Shared { sync: bool },
@@ -62,13 +81,14 @@ pub enum Use {
 	Exclusive,
 }
 
-/// A node no value owns: a borrow's join of two lenders, a `RefMut`'s own, or a `&T` of a
+/// A node no value owns: a `RefMut`'s own, a borrow's join of two lenders, or a `&T` of a
 /// value that is not `Sync`, which names the thread it stays on.
 #[repr(C)]
 pub struct Derived {
-	/// The epoch, shifted above [`lend::LENT_MUT`], as a value's own node's: moved on by a
+	/// The epoch, shifted above [`lend::HELD`]'s bits, as a value's own node's: moved on by a
 	/// `&mut` use through a `RefMut`, which ends what it lent, and as the node goes free, and
-	/// never repeated. First, as a value's own node's is, so a [`Lend`] reads either alike.
+	/// never repeated. A `RefMut`'s also counts the uses holding it. First, as a value's own
+	/// node's is, so a [`Lend`] reads either alike.
 	state: AtomicU64,
 	/// Even while some borrow holds the node, odd while it is free: a `RefMut` names its own
 	/// node by it, as its state moves on with each `&mut` use.
@@ -76,9 +96,13 @@ pub struct Derived {
 	/// What it was lent from, which must stand for it to: up to two, a third through a join.
 	/// An address of 0 is none.
 	parents: [Parent; 2],
-	/// The [`thread`] a `&T` of a value that is not `Sync` stays on, [`GONE`] once that
-	/// thread exits, or 0 for any.
+	/// The [`thread`] a `&T` of a value that is not `Sync`, or a `RefMut` of one that is not
+	/// `Send`, stays on, tagged [`ITSELF`] for no other acting as it; [`GONE`] once a home
+	/// node's thread exits; or 0 for any.
 	thread: AtomicUsize,
+	/// The thread whose uses hold a `RefMut`'s node while its state has [`ONE`], else 0:
+	/// written only by that thread.
+	holder: AtomicUsize,
 }
 
 struct Parent {
@@ -113,6 +137,10 @@ impl Parent {
 
 /// The [`Derived::thread`] of a home node whose thread exited.
 const GONE: usize = usize::MAX;
+
+/// The tag of a [`Derived::thread`] naming a thread itself, rather than whichever acts as it:
+/// thread ids are even.
+const ITSELF: usize = 1;
 
 /// How many derived nodes the pool first makes, and the least it grows by.
 const BATCH: usize = super::NODES;
@@ -162,12 +190,13 @@ impl Derived {
 			generation: AtomicU64::new(1),
 			parents: [Parent::none(), Parent::none()],
 			thread: AtomicUsize::new(0),
+			holder: AtomicUsize::new(0),
 		}
 	}
 
 	/// A node lent from `parents`, staying on `thread` unless 0: its state is one no borrow
-	/// names.
-	pub fn make(parents: [Option<Lend>; 2], thread: usize) -> &'static Self {
+	/// names, and no use holds it.
+	fn make(parents: [Option<Lend>; 2], thread: usize) -> &'static Self {
 		let node = {
 			let mut pool = pool();
 			if pool.free.is_empty() {
@@ -186,9 +215,9 @@ impl Derived {
 		node
 	}
 
-	/// Free this node if a lender it names moved on, or its thread exited: whether it did.
-	/// Only a scan frees, under the pool's lock, so a node live here stays so until this
-	/// returns.
+	/// Free this node if a lender it names moved on, or its thread exited, and no use holds
+	/// it: whether it did. Only a scan frees, under the pool's lock, so a node live here stays
+	/// so until this returns.
 	fn reclaim(&'static self) -> bool {
 		let generation = self.generation.load(Acquire);
 		if generation & 1 == 1 {
@@ -199,9 +228,21 @@ impl Derived {
 		if !dead {
 			return false;
 		}
+		// A use holding it fails once it checks, and the next scan frees it; else none holds it
+		// from here on.
+		let now = self.state.load(Relaxed);
+		if now & HELD != 0
+			|| self
+				.state
+				.compare_exchange(now, now | FREEING, Acquire, Relaxed)
+				.is_err()
+		{
+			return false;
+		}
+		// Before the state moves on, so a hold that reads the state after sees the generation.
 		self.generation.store(generation + 1, Relaxed);
 		// Every borrow naming the node, and every `RefMut` its own, fails from here on.
-		lend::bump(&self.state, false);
+		self.state.store((now & !LENT_MUT) + EPOCH, Release);
 		true
 	}
 
@@ -217,41 +258,154 @@ impl Derived {
 		state().then_some(read)
 	}
 
-	/// The address a [`Lend`] of this node holds.
-	fn at(&'static self) -> usize {
-		std::ptr::from_ref(self) as usize | DERIVED
+	/// A borrow of this node as it is now, its address tagged `tag` and [`DERIVED`].
+	fn lend(&'static self, tag: usize) -> Lend {
+		Lend {
+			at: std::ptr::from_ref(self) as usize | DERIVED | tag,
+			state: lent(self.state.load(Acquire)),
+		}
 	}
 
-	/// A borrow of this node as it is now.
-	fn lend(&'static self) -> Lend {
-		Lend {
-			at: self.at(),
-			state: self.state.load(Relaxed),
+	/// A borrow of this node as it is now, if it is still the one of `generation` made from
+	/// `parents` for `thread`.
+	fn again(&'static self, generation: u64, parents: [Option<Lend>; 2], thread: usize) -> Option<Lend> {
+		let state = self.state.load(Acquire);
+		if state & FREEING == FREEING || self.generation.load(Acquire) != generation {
+			return None;
 		}
+		let (made, on) = self.read(|| self.state.load(Relaxed) == state)?;
+		(made == parents && on == thread).then(|| Lend {
+			at: std::ptr::from_ref(self) as usize | DERIVED,
+			state: lent(state),
+		})
+	}
+
+	/// Hold this `RefMut`'s own node, of `generation`, for a use `how` asks: alone for a `&mut`
+	/// use, which ends every borrow lent from it; beside other shared ones for a shared use,
+	/// which ends its `&mut` loan unless a use through that is in progress; and on one thread
+	/// for a shared use of a referent that is not `Sync`.
+	fn lock(&self, generation: u64, how: Use) -> Result<(), Status> {
+		let mut now = self.state.load(Acquire);
+		loop {
+			// A freed node's generation moved on before its state did, and a reuse moves the
+			// state again, so this holds no other borrow's node.
+			if now & FREEING == FREEING || self.generation.load(Relaxed) != generation {
+				return Err(Status::Outlived);
+			}
+			let next = match how {
+				Use::Exclusive if now & HELD != 0 => return Err(self.met(now)),
+				Use::Exclusive => ((now & !LENT_MUT) + EPOCH) | EXCL,
+				Use::Shared { sync } => {
+					let next = self.share(now)?;
+					match (sync, now & ONE != 0) {
+						(false, false) if now & USERS != 0 => return Err(Status::Borrowed),
+						(false, false) => next | ONE,
+						_ => next,
+					}
+				}
+			};
+			match self.state.compare_exchange_weak(now, next, AcqRel, Acquire) {
+				Ok(_) => {
+					if next & ONE != 0 && now & ONE == 0 {
+						self.holder.store(thread(), Relaxed);
+					}
+					return Ok(());
+				}
+				Err(was) => now = was,
+			}
+		}
+	}
+
+	/// The state after a shared use of this `RefMut` joins those holding it, now `now`: ending
+	/// its `&mut` loan, unless a use through that is in progress.
+	fn share(&self, now: u64) -> Result<u64, Status> {
+		if now & (EXCL | ONE) != 0 && (now & EXCL != 0 || self.holder.load(Relaxed) != thread()) {
+			return Err(self.met(now));
+		}
+		if now & USERS == USERS {
+			return Err(Status::Borrowed);
+		}
+		match now & LENT_MUT != 0 {
+			true if now & USERS != 0 => Err(Status::Exclusive),
+			true => Ok(((now + USER) & !LENT_MUT) + EPOCH),
+			false => Ok(now + USER),
+		}
+	}
+
+	/// Why a use cannot hold this node, which another holds as `now` says.
+	fn met(&self, now: u64) -> Status {
+		if now & EXCL != 0 {
+			Status::Exclusive
+		} else if now & ONE != 0 && self.holder.load(Relaxed) != thread() {
+			Status::Thread
+		} else {
+			Status::Borrowed
+		}
+	}
+
+	/// Enter a use through a borrow lent from this `RefMut`'s node at `state`: until
+	/// [`Self::leave`], the node stays as it lent, so no use of the `RefMut` ends what it lent,
+	/// and no scan frees it.
+	fn enter(&self, state: u64) -> Result<(), Status> {
+		let mut now = self.state.load(Acquire);
+		loop {
+			if now & FREEING == FREEING || lent(now) != state {
+				return Err(Status::Outlived);
+			}
+			if now & (EXCL | ONE) != 0 && (now & EXCL != 0 || self.holder.load(Relaxed) != thread()) {
+				return Err(self.met(now));
+			}
+			if now & USERS == USERS {
+				return Err(Status::Borrowed);
+			}
+			match self.state.compare_exchange_weak(now, now + USER, Acquire, Acquire) {
+				Ok(_) => return Ok(()),
+				Err(was) => now = was,
+			}
+		}
+	}
+
+	/// End a shared hold [`Self::lock`] or [`Self::enter`] took, on its thread.
+	fn leave(&self) {
+		let mut now = self.state.load(Relaxed);
+		loop {
+			let mut next = now - USER;
+			if next & ONE != 0 && next & USERS == 0 {
+				// Its thread's last: the next to hold it on one thread names its own.
+				self.holder.store(0, Relaxed);
+				next &= !ONE;
+			}
+			match self.state.compare_exchange_weak(now, next, Release, Relaxed) {
+				Ok(_) => return,
+				Err(was) => now = was,
+			}
+		}
+	}
+
+	/// End a `&mut` use's hold [`Self::lock`] took.
+	fn unlock(&self) {
+		self.state.fetch_and(!EXCL, Release);
 	}
 }
 
-/// The roots one use holds inline, past which it allocates.
-const INLINE: usize = 4;
-
-/// A few values, inline up to [`INLINE`], as a use's walk keeps them.
-struct Few<T: Copy> {
+/// A few values, `N` inline, past which it allocates, as a use's walk keeps them.
+struct Few<T: Copy, const N: usize = 4> {
 	len: usize,
-	inline: [MaybeUninit<T>; INLINE],
+	inline: [MaybeUninit<T>; N],
 	more: Vec<T>,
 }
 
-impl<T: Copy> Few<T> {
+impl<T: Copy, const N: usize> Few<T, N> {
 	const fn new() -> Self {
 		Self {
 			len: 0,
-			inline: [const { MaybeUninit::uninit() }; INLINE],
+			inline: [const { MaybeUninit::uninit() }; N],
 			more: Vec::new(),
 		}
 	}
 
 	fn push(&mut self, value: T) {
-		match self.len < INLINE {
+		match self.len < N {
 			true => {
 				self.inline[self.len].write(value);
 			}
@@ -265,15 +419,29 @@ impl<T: Copy> Few<T> {
 			return None;
 		}
 		self.len -= 1;
-		match self.len < INLINE {
+		match self.len < N {
 			// SAFETY: the first `len` inline values are written.
 			true => Some(unsafe { self.inline[self.len].assume_init() }),
 			false => self.more.pop(),
 		}
 	}
 
+	/// The first value `find` picks, changed by `change`: whether one was.
+	fn update(&mut self, find: impl Fn(&T) -> bool, change: impl FnOnce(&mut T)) -> bool {
+		let inline = &mut self.inline[..self.len.min(N)];
+		// SAFETY: as in `pop`.
+		let inline = inline.iter_mut().map(|value| unsafe { value.assume_init_mut() });
+		match inline.chain(self.more.iter_mut()).find(|value| find(value)) {
+			Some(value) => {
+				change(value);
+				true
+			}
+			None => false,
+		}
+	}
+
 	fn iter(&self) -> impl Iterator<Item = T> + '_ {
-		let inline = &self.inline[..self.len.min(INLINE)];
+		let inline = &self.inline[..self.len.min(N)];
 		// SAFETY: as in `pop`.
 		inline
 			.iter()
@@ -282,58 +450,164 @@ impl<T: Copy> Few<T> {
 	}
 }
 
-/// How a use holds one root, and what of its chain of lent handles went to the table.
+/// How a use holds a value's own node, and what of its chain of lent handles went to the
+/// table.
 #[derive(Clone, Copy)]
 enum How {
 	Shared(u64),
 	Local(u64),
 	Pin(u64),
-	Exclusive,
 }
 
-/// The roots a use of a borrow holds, given back as it drops.
+/// A lender, as a [`Lend`] names it.
+enum Lender {
+	/// A value's own node, and whether the value is held on one thread.
+	Value(&'static Node, bool),
+	/// A `RefMut`'s own node.
+	Mut(&'static Derived),
+	/// A join, or a `&T` of a value that is not `Sync`, which a use passes through.
+	Through(&'static Derived),
+	/// None, for a `'static` borrow.
+	Static,
+}
+
+fn lender(lend: Lend) -> Lender {
+	if let Some((node, local)) = lend.node() {
+		return Lender::Value(node, local);
+	}
+	let at = lend.at & !TAGS;
+	if at == 0 {
+		return Lender::Static;
+	}
+	// SAFETY: a tagged address is a derived node's, whose memory stays one.
+	let node = unsafe { &*(at as *const Derived) };
+	match lend.at & MUT != 0 {
+		true => Lender::Mut(node),
+		false => Lender::Through(node),
+	}
+}
+
+/// What one use of a borrow holds, given back as it drops.
 pub struct Roots {
 	column: usize,
-	roots: Few<(&'static Node, How)>,
+	/// Values' own nodes held shared, pinned, or on one thread, each with whether the use
+	/// entered its `&mut` loan.
+	values: Few<(&'static Node, How, bool), 2>,
+	/// `RefMut`s whose nodes the use entered through a borrow lent from them.
+	entered: Few<&'static Derived, 2>,
+	/// The `RefMut` this is a use of, held last.
+	own: Option<Own>,
+	/// What the borrow names, unless it is a `RefMut`.
+	origin: Option<Lend>,
+	/// A hold on one thread is let go on it.
+	_thread: PhantomData<*const ()>,
+}
+
+/// A `RefMut`'s own node, held by a use of it: alone, for a `&mut` use, and then with the
+/// state a call lent it mutably at, once it has.
+struct Own {
+	node: &'static Derived,
+	exclusive: bool,
+	loan: Option<u64>,
 }
 
 impl Roots {
-	fn new() -> Self {
+	#[inline(always)]
+	fn new(origin: Option<Lend>) -> Self {
 		Self {
 			column: NO_COLUMN,
-			roots: Few::new(),
+			values: Few::new(),
+			entered: Few::new(),
+			own: None,
+			origin,
+			_thread: PhantomData,
 		}
 	}
 
-	/// Hold `node`, unless this does already, as `how` asks: `local` if its value is not
-	/// `Sync`.
-	fn add(&mut self, node: &'static Node, local: bool, how: Use) -> Result<(), Status> {
-		if self.roots.iter().any(|(held, _)| std::ptr::eq(held, node)) {
-			return Ok(());
+	/// Hold the value whose own node is `node`, lent as `lend` names, unless this does already:
+	/// shared, or if `local` as its value is not `Sync`, pinned for a `sync` referent and on
+	/// this thread for another. A `&mut` loan of it is entered, so no direct use ends it.
+	#[inline(always)]
+	fn add(&mut self, node: &'static Node, local: bool, lend: Lend, sync: bool) -> Result<(), Status> {
+		let same = |(held, ..): &(&'static Node, How, bool)| std::ptr::eq(*held, node);
+		let mut entered = false;
+		if !self.values.update(same, |(.., was)| entered = *was) {
+			// A lender moved out meanwhile is gone, as its state says once it is checked.
+			let gone = |status| match status {
+				Status::Moved => Status::Outlived,
+				status => status,
+			};
+			let how = match (local, sync) {
+				(false, _) => How::Shared(node.acquire(&mut self.column, 0).map_err(gone)?),
+				(true, true) => How::Pin(node.acquire_pin(&mut self.column, 0).map_err(gone)?),
+				(true, false) => How::Local(node.acquire_local(&mut self.column, 0).map_err(gone)?),
+			};
+			self.values.push((node, how, false));
 		}
-		let how = match (how, local) {
-			(Use::Exclusive, _) => {
-				node.own()?;
-				node.borrow.take(&TABLE, EXCLUSIVE).map_err(|status| node.met(status))?;
-				How::Exclusive
-			}
-			(Use::Shared { .. }, false) => How::Shared(node.acquire(&mut self.column, 0)?),
-			(Use::Shared { sync: true }, true) => How::Pin(node.acquire_pin(&mut self.column, 0)?),
-			(Use::Shared { sync: false }, true) => How::Local(node.acquire_local(&mut self.column, 0)?),
-		};
-		self.roots.push((node, how));
+		if lend.state & LENT_MUT != 0 && !entered {
+			node.enter(lend.state)?;
+			self.values.update(same, |(.., entered)| *entered = true);
+		}
 		Ok(())
+	}
+
+	/// The lender a `&T` lent from the referent during this use names: this borrow's own, as
+	/// `&T` is `Copy`, but for the thread a `&T` of a referent that is not `Sync` stays on, which
+	/// [`Ref::new_local`] gives one of such a referent again; or a `RefMut`'s own node, as a
+	/// reborrow names it.
+	pub fn lends(&self) -> Lend {
+		match (&self.own, self.origin) {
+			(Some(own), _) => own.node.lend(MUT),
+			(None, Some(origin)) => match lender(origin) {
+				// Held, so it stands, as do its fields.
+				Lender::Through(node) => match node.read(|| true) {
+					Some(([None, _], on)) if on != 0 => Lend::STATIC,
+					Some(([Some(lend), None], on)) if on != 0 => lend,
+					Some(([Some(a), Some(b)], on)) if on != 0 => join(&[a, b]),
+					_ => origin,
+				},
+				_ => origin,
+			},
+			(None, None) => unreachable!("a use holds a borrow"),
+		}
+	}
+
+	/// The lender a `&mut T`, or a `&T` through it, lent from this `RefMut` during its `&mut`
+	/// use names: its own node lent mutably, once for every such borrow the call returns, as
+	/// Rust lends them all from its one `&mut`, so a shared use of the `RefMut` ends them.
+	pub fn lends_mut(&mut self) -> Lend {
+		let own = (self.own.as_mut())
+			.filter(|own| own.exclusive)
+			.expect("only a `RefMut`'s `&mut` use lends mutably");
+		let node = own.node;
+		let state = *own.loan.get_or_insert_with(|| lend::bump(&node.state, true));
+		Lend {
+			state,
+			..node.lend(MUT)
+		}
 	}
 }
 
 impl Drop for Roots {
+	#[inline(always)]
 	fn drop(&mut self) {
-		while let Some((node, how)) = self.roots.pop() {
+		if let Some(own) = self.own.take() {
+			match own.exclusive {
+				true => own.node.unlock(),
+				false => own.node.leave(),
+			}
+		}
+		while let Some(node) = self.entered.pop() {
+			node.leave();
+		}
+		while let Some((node, how, entered)) = self.values.pop() {
+			if entered {
+				node.leave();
+			}
 			match how {
 				How::Shared(listed) => node.release(self.column, 0, listed),
 				How::Local(listed) => node.release_local(self.column, 0, listed),
 				How::Pin(listed) => node.release_pin(self.column, 0, listed),
-				How::Exclusive => node.borrow.set(0),
 			}
 		}
 	}
@@ -352,24 +626,26 @@ impl Ref {
 		}
 	}
 
-	/// A `&T` of a value that is not `Sync`, which stays on this thread: through a node of its
-	/// own naming `lends`, or, from none, this thread's home node.
-	pub fn new_local(ptr: *const c_void, len: usize, lends: &[Lend]) -> Self {
-		let lend = match lends {
-			[] => home(),
-			lends => Derived::make(pair(lends), thread()).lend(),
+	/// A `&T` of a value that is not `Sync`, which stays on its thread: the one this acts as if
+	/// `send`, as its referent and every lender are `Send`, so their locks keep it off any
+	/// other, else this one. From no lender, this thread's home node, as nothing else does.
+	pub fn new_local(ptr: *const c_void, len: usize, lends: &[Lend], send: bool) -> Self {
+		let lend = match parents(lends) {
+			[None, _] => home(),
+			parents => derive(parents, if send { thread() } else { os_thread() | ITSELF }),
 		};
 		Self::new(ptr, len, &[lend])
 	}
 
-	/// A `&mut T` of `ptr`, `len` long, lent from `lends`, with a node of its own, from which
-	/// what a call lends through it is lent.
-	pub fn new_mut(ptr: *const c_void, len: usize, lends: &[Lend]) -> Self {
-		let node = Derived::make(pair(lends), 0);
+	/// A `&mut T` of `ptr`, `len` long, lent from `lends`, with a node of its own, which its uses
+	/// hold and what a call lends through it names: one staying on this thread unless `send`,
+	/// as `T` is `Send`.
+	pub fn new_mut(ptr: *const c_void, len: usize, lends: &[Lend], send: bool) -> Self {
+		let node = Derived::make(parents(lends), if send { 0 } else { os_thread() | ITSELF });
 		Self {
 			ptr,
 			len,
-			node: (node.at() | OWN) as *const c_void,
+			node: (std::ptr::from_ref(node) as usize | OWN) as *const c_void,
 			epoch_and_kind: node.generation.load(Relaxed),
 		}
 	}
@@ -396,118 +672,154 @@ impl Ref {
 		self.node.is_null()
 	}
 
-	/// Hold what this borrow was lent from for a use `how` asks: its roots held, and every
-	/// node on the way checked to stand once they are. A `RefMut` used shared ends what was
-	/// lent mutably from it, and used exclusively, everything lent from it.
+	/// Hold what this borrow was lent from for a use `how` asks, then, for a `RefMut`, its own
+	/// node, once every node on the way stands. A `&T` used as a `&mut T` fails with
+	/// [`Status::Lent`].
 	///
 	/// # Safety
 	/// This is a borrow Rust made, not an owned handle's, and no use races the free of a value
 	/// it was lent from.
 	pub unsafe fn hold(self, how: Use) -> Result<Roots, Status> {
-		let mut held = Roots::new();
+		let (own, origin) = (self.own(), self.lend());
+		let mut held = Roots::new(origin);
+		// A `RefMut`'s `&mut` use pins a lender that is not `Sync`, as `&mut T` needs only
+		// `Send`.
+		let sync = match how {
+			Use::Shared { sync } => sync,
+			Use::Exclusive => true,
+		};
+		if own.is_none() && how == Use::Exclusive {
+			return Err(Status::Lent);
+		}
 		// Most borrows name one value's own node, which needs no walk.
-		if let Some((lend, (node, local))) = self.lend().and_then(|lend| Some((lend, lend.node()?))) {
-			if !lend.stands() {
-				return Err(Status::Outlived);
-			}
-			held.add(node, local, how)?;
+		if let Some((lend, (node, local))) = origin.and_then(|lend| Some((lend, lend.node()?))) {
+			held.add(node, local, lend, sync)?;
 			return match lend.stands() {
 				true => Ok(held),
 				false => Err(Status::Outlived),
 			};
 		}
-		let mut checks: Few<Lend> = Few::new();
 		let mut walk: Few<Lend> = Few::new();
-		let own = self.own();
-		match (own, self.lend()) {
+		match (own, origin) {
 			(Some((node, generation)), _) => {
 				let stands = || node.generation.load(Relaxed) == generation;
-				if node.generation.load(Acquire) != generation {
-					return Err(Status::Outlived);
+				let (parents, on) = node.read(stands).ok_or(Status::Outlived)?;
+				if !here(on) {
+					return Err(Status::Thread);
 				}
-				let (parents, _) = node.read(stands).ok_or(Status::Outlived)?;
 				parents.into_iter().flatten().for_each(|lend| walk.push(lend));
 			}
 			(None, Some(lend)) => walk.push(lend),
 			(None, None) => unreachable!("an owned handle's borrow is checked as the handle"),
 		}
+		let mut checks: Few<Lend> = Few::new();
 		while let Some(lend) = walk.pop() {
-			if !lend.stands() {
-				return Err(Status::Outlived);
+			if checks.iter().any(|seen| seen == lend) {
+				continue;
 			}
 			checks.push(lend);
-			match lend.node() {
-				Some((node, local)) => held.add(node, local, how)?,
-				None if lend == Lend::STATIC => {}
-				None => {
-					// SAFETY: a tagged address is a derived node's, whose memory stays one.
-					let node = unsafe { &*((lend.at & !TAGS) as *const Derived) };
+			let parents = match lender(lend) {
+				Lender::Value(node, local) => {
+					held.add(node, local, lend, sync)?;
+					continue;
+				}
+				Lender::Static => continue,
+				Lender::Mut(node) => {
+					node.enter(lend.state)?;
+					held.entered.push(node);
+					// Entered, it stays as it lent, and so do its fields.
+					node.read(|| true).map_or([None, None], |(parents, _)| parents)
+				}
+				Lender::Through(node) => {
 					let (parents, on) = node.read(|| lend.stands()).ok_or(Status::Outlived)?;
-					if on != 0 && on != thread() {
+					// A `&T` of a referent that is not `Sync` stays on its thread, though what
+					// is lent from it need not.
+					if on != 0 && Some(lend) == origin && !here(on) {
 						return Err(Status::Thread);
 					}
-					parents.into_iter().flatten().for_each(|lend| walk.push(lend));
+					parents
 				}
-			}
+			};
+			parents.into_iter().flatten().for_each(|lend| walk.push(lend));
 		}
 		if !checks.iter().all(Lend::stands) {
 			return Err(Status::Outlived);
 		}
 		if let Some((node, generation)) = own {
-			if node.generation.load(Relaxed) != generation {
-				return Err(Status::Outlived);
-			}
-			match how {
-				Use::Shared { .. } => {
-					lend::touch(&node.state);
-				}
-				Use::Exclusive => {
-					lend::bump(&node.state, false);
-				}
-			}
+			node.lock(generation, how)?;
+			held.own = Some(Own {
+				node,
+				exclusive: how == Use::Exclusive,
+				loan: None,
+			});
 		}
 		Ok(held)
 	}
+}
 
-	/// The lender a `&T` lent from this one names, during a use that holds it: a `Ref`'s own,
-	/// as `&T` is `Copy`, and a `RefMut`'s own node, as a reborrow names it.
-	pub fn lends(self) -> Lend {
-		match (self.own(), self.lend()) {
-			(Some((node, _)), _) => node.lend(),
-			(None, Some(lend)) => lend,
-			(None, None) => unreachable!("an owned handle's borrow lends as the handle"),
-		}
-	}
-
-	/// The lender a `&mut T` lent from this `RefMut` names, during an exclusive use that
-	/// holds it: its own node, lent mutably, so a shared use through it ends the loan.
-	pub fn lends_mut(self) -> Lend {
-		let (node, _) = self.own().expect("only a `RefMut` lends mutably");
-		Lend {
-			at: node.at(),
-			state: lend::bump(&node.state, true),
-		}
+/// Whether a borrow staying on the thread `on`, or on any for 0, may be used here: on the
+/// thread it names, or, unless it is tagged [`ITSELF`], acting as it.
+fn here(on: usize) -> bool {
+	match on {
+		0 => true,
+		itself if itself & ITSELF != 0 => itself & !ITSELF == os_thread(),
+		on => on == thread() || on == os_thread(),
 	}
 }
 
 /// One lender standing for all of `lends`: none for a `'static` borrow, the one itself, or
 /// a join of them.
 pub fn join(lends: &[Lend]) -> Lend {
-	match lends {
-		[] => Lend::STATIC,
-		[lend] => *lend,
-		lends => Derived::make(pair(lends), 0).lend(),
+	match parents(lends) {
+		[None, _] => Lend::STATIC,
+		[Some(lend), None] => lend,
+		parents => derive(parents, 0),
 	}
 }
 
-/// A derived node's two parents standing for `lends`: the rest past the first through a join.
-fn pair(lends: &[Lend]) -> [Option<Lend>; 2] {
-	match lends {
-		[] => [None, None],
-		[a] => [Some(*a), None],
-		[a, b] => [Some(*a), Some(*b)],
-		[a, rest @ ..] => [Some(*a), Some(join(rest))],
+/// A derived node's two parents standing for `lends`, less `'static` ones and repeats: the
+/// rest past the first through joins.
+fn parents(lends: &[Lend]) -> [Option<Lend>; 2] {
+	let mut distinct: Few<Lend> = Few::new();
+	for &lend in lends {
+		if lend != Lend::STATIC && !distinct.iter().any(|seen| seen == lend) {
+			distinct.push(lend);
+		}
 	}
+	let mut lends = distinct.iter();
+	let (first, second) = (lends.next(), lends.next());
+	match (second, lends.next()) {
+		(Some(second), Some(third)) => {
+			let rest = std::iter::once(third)
+				.chain(lends)
+				.fold(second, |joined, lend| derive([Some(joined), Some(lend)], 0));
+			[first, Some(rest)]
+		}
+		_ => [first, second],
+	}
+}
+
+/// A node a use passes through, lent from `parents` and staying on `thread` unless 0: the one
+/// this thread made from the same last, while that stands, else a new one.
+fn derive(parents: [Option<Lend>; 2], thread: usize) -> Lend {
+	const SLOTS: usize = 64;
+	thread_local!(
+		static MADE: [Cell<Option<(&'static Derived, u64)>>; SLOTS] = const { [const { Cell::new(None) }; SLOTS] }
+	);
+	let key = (parents.iter().flatten()).fold(thread as u64, |key, lend| {
+		(key ^ lend.at as u64).rotate_left(23) ^ lend.state
+	});
+	let slot = (key.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 58) as usize;
+	let again = MADE.try_with(|made| {
+		let (node, generation) = made[slot].get()?;
+		node.again(generation, parents, thread)
+	});
+	if let Ok(Some(lend)) = again {
+		return lend;
+	}
+	let node = Derived::make(parents, thread);
+	let _ = MADE.try_with(|made| made[slot].set(Some((node, node.generation.load(Relaxed)))));
+	node.lend(0)
 }
 
 /// This thread's home node, which a `&T` of a value that is not `Sync` with no lender names,
@@ -520,10 +832,10 @@ fn home() -> Lend {
 			self.0.thread.store(GONE, Relaxed);
 		}
 	}
-	thread_local!(static HOME: Home = Home(Derived::make([None, None], thread())));
-	HOME.try_with(|home| home.0.lend())
+	thread_local!(static HOME: Home = Home(Derived::make([None, None], os_thread() | ITSELF)));
+	HOME.try_with(|home| home.0.lend(0))
 		// Past this thread's teardown, a node of its own, which the thread outlives.
-		.unwrap_or_else(|_| Derived::make([None, None], thread()).lend())
+		.unwrap_or_else(|_| Derived::make([None, None], os_thread() | ITSELF).lend(0))
 }
 
 /// How many derived nodes the pool has made, which a test reads to see it reclaim them.

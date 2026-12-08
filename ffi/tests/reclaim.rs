@@ -1,9 +1,9 @@
-//! A model check of the runtime's derived nodes, `runtime/std/refs.rs`, under loom: a use of a
-//! `RefMut` naming one reads its node while its lender moves on, a scan frees it, and a new
-//! node lent from another value takes it. A use holds the roots the node named only while it
-//! stood, so it never locks the new node's lender in its place, and never reads its referent
-//! once its lender changed. Each value is a loom cell, which fails the model on any access
-//! the check let race.
+//! A model check of the runtime's borrows C holds, `runtime/std/refs.rs`, under loom. A use of
+//! a `RefMut` reads its node while its lender moves on, a scan frees it, and a new `RefMut` of
+//! another value takes it: the use holds what the node named only while it stood, and never
+//! the new one in its place. And a use through a value's `&mut` loan races a direct use of the
+//! value, which ends the loan: never both at once. Each value is a loom cell, which fails the
+//! model on any access the check let race.
 
 use loom::cell::UnsafeCell;
 use loom::sync::atomic::{self, AtomicUsize};
@@ -27,6 +27,7 @@ pub enum Status {
 	Exclusive,
 	Borrowed,
 	Thread,
+	Lent,
 	Outlived,
 }
 
@@ -52,6 +53,11 @@ fn thread() -> usize {
 		}
 		id.get()
 	})
+}
+
+/// The id of the thread itself, which none here acts for another as.
+fn os_thread() -> usize {
+	thread()
 }
 
 /// loom's thread locals, which it never drops here, as `lend.rs`'s model says.
@@ -100,19 +106,6 @@ fn table() -> &'static borrow::Table<'static> {
 	*TABLE
 }
 
-/// The table, as the runtime names its static.
-#[allow(non_camel_case_types, reason = "stands in for the runtime's static")]
-struct TABLE_;
-#[allow(non_upper_case_globals, reason = "stands in for the runtime's static")]
-const TABLE: TABLE_ = TABLE_;
-
-impl std::ops::Deref for TABLE_ {
-	type Target = borrow::Table<'static>;
-	fn deref(&self) -> &Self::Target {
-		table()
-	}
-}
-
 #[path = "../runtime/std/borrow.rs"]
 #[allow(dead_code, reason = "the model drives part of what the runtime uses")]
 mod borrow;
@@ -129,17 +122,9 @@ use borrow::EXCLUSIVE;
 use lend::{Lend, Live, Node};
 use refs::{Ref, Use};
 
-/// The borrows of a value's own node a use of a root takes, as the runtime's `lib.rs` has
-/// them: shared through the count alone, here, which a use of a root never lists.
+/// The borrows of a value's own node a use of a borrow lent from it takes, as the runtime's
+/// `lib.rs` has them: shared through the count alone, here, which such a use never lists.
 impl Node {
-	fn own(&self) -> Result<(), Status> {
-		Ok(())
-	}
-
-	fn met(&self, status: Status) -> Status {
-		status
-	}
-
 	fn acquire(&self, _: &mut usize, _: u32) -> Result<u64, Status> {
 		self.borrow.share(None, || 0).map(|_| 0)
 	}
@@ -184,7 +169,22 @@ impl Value {
 			..Lend::owned(self.node, false)
 		};
 		self.node.borrow.set(0);
-		Ref::new_mut(self.value.with(|value| value.cast()), 0, &[lend])
+		Ref::new_mut(self.value.with(|value| value.cast()), 0, &[lend], true)
+	}
+
+	/// A direct `&self` call writing through interior mutability, as through a `Mutex` whose
+	/// `get_mut` lent a `RefMut`: it ends the value's `&mut` loan first, so false if a use
+	/// through that was in progress.
+	fn set(&self, value: u64) -> bool {
+		if self.node.borrow.share(None, || 0).is_err() {
+			return false;
+		}
+		let ended = self.node.touch().is_ok();
+		if ended {
+			self.value.with_mut(|cell| unsafe { *cell = value });
+		}
+		self.node.borrow.unshare(table(), 0, false);
+		ended
 	}
 
 	/// A `&mut self` call adding one, which ends every borrow lent from the value: false if
@@ -251,5 +251,77 @@ fn stale_use_against_reclaim() {
 			unsafe { m.hold(Use::Shared { sync: true }) }.err(),
 			added.then_some(Status::Outlived)
 		);
+	});
+}
+
+/// A shared use through a `RefMut` races a direct `&self` use of its lender that writes through
+/// interior mutability: the direct use fails while the use through the loan runs, else ends the
+/// loan, which the use then finds gone, so they never run at once.
+#[test]
+fn loan_use_against_direct_use() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
+	model(|| {
+		let lender = Value::new(7);
+		let m = lender.lend_mut();
+		let reader = {
+			let lender = lender.clone();
+			thread::spawn(move || {
+				// SAFETY: no value here is freed, and the referent is the lender's `u64`.
+				let held = unsafe { m.hold(Use::Shared { sync: true }) };
+				held.map(|_held| lender.value.with(|value| unsafe { *value }))
+			})
+		};
+		let set = lender.set(8);
+		let read = reader.join().unwrap();
+		match (set, read) {
+			// The read came first, or the direct use ended the loan before it.
+			(true, read) => assert!(matches!(read, Ok(7) | Err(Status::Outlived)), "{read:?}"),
+			// The direct use met the read in progress.
+			(false, read) => assert_eq!(read, Ok(7)),
+		}
+	});
+}
+
+/// A use of a `&T` lent from a `RefMut` enters the `RefMut`'s node while the node's lender
+/// moves on and a scan frees dead nodes: the scan leaves a node a use is in, so the use never
+/// lets go of a node another `RefMut` took meanwhile.
+#[test]
+fn lent_use_against_reclaim() {
+	let Some(_pass) = verdict::needed() else {
+		return;
+	};
+	model(|| {
+		let lender = Value::new(7);
+		let (keep, other) = (Value::new(0), Value::new(0));
+		let m = lender.lend_mut();
+		let r = {
+			// SAFETY: as in `stale_use_against_reclaim`.
+			let held = unsafe { m.hold(Use::Shared { sync: true }) }.unwrap();
+			Ref::new(m.ptr, 0, &[held.lends()])
+		};
+		let reader = {
+			let lender = lender.clone();
+			thread::spawn(move || {
+				// SAFETY: as above.
+				let held = unsafe { r.hold(Use::Shared { sync: true }) };
+				held.map(|_held| lender.value.with(|value| unsafe { *value }))
+			})
+		};
+		let added = lender.add();
+		let _kept = keep.lend_mut();
+		let reused = other.lend_mut();
+		let read = reader.join().unwrap();
+		match read {
+			Ok(value) => assert_eq!(value, 7),
+			Err(status) => assert!(matches!(status, Status::Exclusive | Status::Outlived), "{status:?}"),
+		}
+		if !added {
+			assert_eq!(read, Ok(7));
+		}
+		// Whichever node it took, no use is left in it.
+		// SAFETY: as above.
+		assert!(unsafe { reused.hold(Use::Exclusive) }.is_ok());
 	});
 }

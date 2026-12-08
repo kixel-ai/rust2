@@ -107,7 +107,9 @@ pub fn fail(what: &str, msg: &str) -> ! {
 }
 
 /// Why a call's check of a handle failed: a borrow or move Rust's borrow checker would
-/// refuse. The call returns before any Rust code runs, so nothing changed.
+/// refuse. The call returns before any Rust code runs, so every value is as it was, though a
+/// direct use the call checked before it failed may have ended a `&mut` borrow lent from its
+/// value, as any use of the value ends it in Rust.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(i32)]
 pub enum Status {
@@ -1679,8 +1681,14 @@ impl Node {
 	#[inline(always)]
 	fn shared(&self) -> Result<Ticket, Status> {
 		if self.made().lender.is_none() && self.borrow.count() {
-			self.touch();
-			return Ok(Ticket::new(NO_COLUMN, 0));
+			let ticket = Ticket::new(NO_COLUMN, 0);
+			return match self.touch() {
+				Ok(_) => Ok(ticket),
+				Err(status) => {
+					self.unshared(ticket);
+					Err(status)
+				}
+			};
 		}
 		self.shared_slow()
 	}
@@ -1689,7 +1697,7 @@ impl Node {
 	fn shared_slow(&self) -> Result<Ticket, Status> {
 		let mut column = NO_COLUMN;
 		let listed = self.acquire(&mut column, 0)?;
-		self.touch();
+		self.touch().inspect_err(|_| self.release(column, 0, listed))?;
 		Ok(Ticket::new(column, listed))
 	}
 
@@ -1707,7 +1715,7 @@ impl Node {
 	fn local(&self) -> Result<Ticket, Status> {
 		let mut column = NO_COLUMN;
 		let listed = self.acquire_local(&mut column, 0)?;
-		self.touch();
+		self.touch().inspect_err(|_| self.release_local(column, 0, listed))?;
 		Ok(Ticket::new(column, listed))
 	}
 
@@ -2622,6 +2630,8 @@ impl<T> Drop for Local<'_, T> {
 pub struct ExclusiveGuard<O: Deref<Target = Object<T>>, T> {
 	object: O,
 	changed: bool,
+	/// The state this call lent the value mutably at, once it has.
+	loan: Option<u64>,
 	_ty: std::marker::PhantomData<fn() -> T>,
 }
 
@@ -2634,20 +2644,23 @@ impl<O: Deref<Target = Object<T>>, T> ExclusiveGuard<O, T> {
 		Self {
 			object,
 			changed: false,
+			loan: None,
 			_ty: std::marker::PhantomData,
 		}
 	}
 
 	/// The lender a `&mut T`, or a `&T` through it, this call returns lent from the value
 	/// names: its node lent mutably, which ends every borrow lent from it before, and which a
-	/// direct use of the value ends in turn. `local` if the value is not `Sync`.
+	/// direct use of the value ends in turn. One loan for every such borrow the call returns,
+	/// as Rust lends them all from its one `&mut self`. `local` if the value is not `Sync`.
 	pub fn lends_mut(&mut self, local: bool) -> Lend {
 		// The loan moves the state on in place of the change the borrow ends with.
 		self.changed = false;
-		let state = self.object.node.lend_mut();
+		let node = self.object.node;
+		let state = *self.loan.get_or_insert_with(|| node.lend_mut());
 		Lend {
 			state,
-			..Lend::owned(self.object.node, local)
+			..Lend::owned(node, local)
 		}
 	}
 

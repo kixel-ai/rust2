@@ -40,6 +40,9 @@ type Src = Object<Source>;
 #[derive(Clone, Copy)]
 struct Handle(*const c_void);
 
+// SAFETY: a `Source` is `Send` and `Sync`, and each use checks the handle.
+unsafe impl Send for Handle {}
+
 fn source() -> Handle {
 	let entries = (0..4)
 		.map(|id| Entry {
@@ -99,7 +102,28 @@ impl Handle {
 		// SAFETY: as above.
 		let mut source = unsafe { Src::borrow_mut(self.0, WHAT) }?;
 		let ptr: *mut C = f(&mut source);
-		Ok(Ref::new_mut(ptr.cast_const().cast(), 0, &[source.lends_mut(false)]))
+		Ok(Ref::new_mut(
+			ptr.cast_const().cast(),
+			0,
+			&[source.lends_mut(false)],
+			true,
+		))
+	}
+
+	/// The glue of `fn f<'a>(&'a mut self) -> (&'a mut C, &'a mut C)`, as `split_at_mut`.
+	fn split<C>(self, f: impl FnOnce(&mut Source) -> (&mut C, &mut C)) -> Result<(Ref, Ref), Status> {
+		// SAFETY: as above.
+		let mut source = unsafe { Src::borrow_mut(self.0, WHAT) }?;
+		let (a, b): (*mut C, *mut C) = {
+			let (a, b) = f(&mut source);
+			(a, b)
+		};
+		let (la, lb) = (source.lends_mut(false), source.lends_mut(false));
+		assert_eq!(la, lb, "one call lends both from one loan");
+		Ok((
+			Ref::new_mut(a.cast_const().cast(), 0, &[la], true),
+			Ref::new_mut(b.cast_const().cast(), 0, &[lb], true),
+		))
 	}
 
 	/// The glue of `fn f<'a>(&'a mut self) -> &'a C`: the `&mut` loan lasts as long as the
@@ -121,7 +145,7 @@ fn with<T, R>(r: Ref, sync: bool, f: impl FnOnce(&T) -> R) -> Result<R, Status> 
 
 /// A `&mut self` call through a `RefMut`.
 fn with_mut<T, R>(r: Ref, f: impl FnOnce(&mut T) -> R) -> Result<R, Status> {
-	// SAFETY: as in `with`; an exclusive use holds the roots exclusively.
+	// SAFETY: as in `with`; an exclusive use holds the `RefMut`'s node alone.
 	let _held = unsafe { r.hold(Use::Exclusive) }?;
 	Ok(f(unsafe { &mut *r.ptr.cast::<T>().cast_mut() }))
 }
@@ -129,17 +153,17 @@ fn with_mut<T, R>(r: Ref, f: impl FnOnce(&mut T) -> R) -> Result<R, Status> {
 /// The glue of `fn f<'a>(&'a T) -> &'a C` on a `Ref` or a `RefMut`.
 fn lend<T, C>(r: Ref, f: impl FnOnce(&T) -> &C) -> Result<Ref, Status> {
 	// SAFETY: as in `with`.
-	let _held = unsafe { r.hold(Use::Shared { sync: true }) }?;
+	let held = unsafe { r.hold(Use::Shared { sync: true }) }?;
 	let ptr: *const C = f(unsafe { &*r.ptr.cast::<T>() });
-	Ok(Ref::new(ptr.cast(), 0, &[r.lends()]))
+	Ok(Ref::new(ptr.cast(), 0, &[held.lends()]))
 }
 
 /// The glue of `fn f<'a>(&'a mut T) -> &'a mut C` on a `RefMut`: a reborrow.
 fn lend_mut<T, C>(r: Ref, f: impl FnOnce(&mut T) -> &mut C) -> Result<Ref, Status> {
 	// SAFETY: as in `with_mut`.
-	let _held = unsafe { r.hold(Use::Exclusive) }?;
+	let mut held = unsafe { r.hold(Use::Exclusive) }?;
 	let ptr: *mut C = f(unsafe { &mut *r.ptr.cast::<T>().cast_mut() });
-	Ok(Ref::new_mut(ptr.cast_const().cast(), 0, &[r.lends_mut()]))
+	Ok(Ref::new_mut(ptr.cast_const().cast(), 0, &[held.lends_mut()], true))
 }
 
 fn id(r: Ref) -> Result<u32, Status> {
@@ -260,8 +284,8 @@ fn ref_mut_ends_at_direct_use() {
 	assert_eq!(id(m2), Ok(1));
 }
 
-/// A call through a `RefMut` holds its lender exclusively for the call alone: a direct
-/// use during it fails without ending the `RefMut`, and none is held between calls.
+/// A call through a `RefMut` holds it for the call alone: a direct use of its lender during
+/// it fails without ending the `RefMut`, and none is held between calls.
 #[test]
 fn ref_mut_locks_per_call() {
 	let src = source();
@@ -346,7 +370,7 @@ fn not_sync_referent_stays_on_its_thread() {
 	let lent = {
 		// SAFETY: as in `Handle::with`.
 		let s = unsafe { Src::borrow(src.0, WHAT) }.unwrap();
-		Ref::new_local(cell, 0, &[s.lends()])
+		Ref::new_local(cell, 0, &[s.lends()], true)
 	};
 	let get = |r: Ref| with(r, false, |c: &Cell<u32>| c.get());
 	assert_eq!(get(lent), Ok(3));
@@ -357,10 +381,10 @@ fn not_sync_referent_stays_on_its_thread() {
 	src.with_mut(|_| ()).unwrap();
 	assert_eq!(get(lent), Err(Status::Outlived));
 
-	let lent = Ref::new_local(cell, 0, &[]);
+	let lent = Ref::new_local(cell, 0, &[], true);
 	let (home, here) = std::thread::spawn(move || {
 		let lent = lent;
-		let home = Ref::new_local(lent.ptr, 0, &[]);
+		let home = Ref::new_local(lent.ptr, 0, &[], true);
 		(home, get(home))
 	})
 	.join()
@@ -380,7 +404,7 @@ fn not_sync_root_pins_or_holds() {
 		// SAFETY: as in `Handle::with`.
 		let value = unsafe { Cells::borrow_local(root, WHAT) }.unwrap();
 		match local {
-			true => Ref::new_local(std::ptr::from_ref(&value.0).cast(), 0, &[value.lends()]),
+			true => Ref::new_local(std::ptr::from_ref(&value.0).cast(), 0, &[value.lends()], true),
 			false => Ref::new(std::ptr::from_ref(&value.1).cast(), 0, &[value.lends()]),
 		}
 	};
@@ -412,4 +436,249 @@ fn dead_nodes_are_reused() {
 	}
 	assert_eq!(src.with(|s| s.entries[0].id), Ok(9_999));
 	assert!(rt::derived() <= 256, "{} derived nodes", rt::derived());
+}
+
+/// `let m = &mut src.entries[0];` and, while a call through `m` runs, a direct `&self` use of
+/// `src` on another thread, as through a `Mutex` whose `get_mut` lent `m`: Rust never runs
+/// both, so the direct use fails without ending `m`, and ends it once no call through it runs.
+#[test]
+fn direct_use_waits_out_a_loan_in_use() {
+	let src = source();
+	let m = src.lend_mut(|s| &mut s.entries[0]).unwrap();
+	// SAFETY: as in `with`.
+	let held = unsafe { m.hold(Use::Shared { sync: true }) }.unwrap();
+	let direct = move || src.with(|_| ());
+	assert_eq!(std::thread::spawn(direct).join().unwrap(), Err(Status::Exclusive));
+	drop(held);
+	assert_eq!(id(m), Ok(0));
+	direct().unwrap();
+	assert_eq!(id(m), Err(Status::Outlived));
+
+	// A shared result through a `&mut` parameter keeps such a loan too.
+	let r = src.lend_mut_shared(|s| &s.entries[1]).unwrap();
+	// SAFETY: as above.
+	let held = unsafe { r.hold(Use::Shared { sync: true }) }.unwrap();
+	assert_eq!(std::thread::spawn(direct).join().unwrap(), Err(Status::Exclusive));
+	drop(held);
+	direct().unwrap();
+	assert_eq!(id(r), Err(Status::Outlived));
+}
+
+/// `let m: &'static mut Entry = Box::leak(..); swap(m, m)` is refused, as is any use of `m`
+/// during its `&mut` use, though no value lent it; a `&T` lent from it lives until its next
+/// `&mut` use, which waits for none in progress.
+#[test]
+fn ref_mut_is_held_alone() {
+	let leaked: &'static mut Entry = Box::leak(Box::new(Entry {
+		name: "leaked".into(),
+		id: 3,
+	}));
+	let m = Ref::new_mut(std::ptr::from_mut(leaked).cast_const().cast(), 0, &[], true);
+	// SAFETY: as in `with`.
+	let held = unsafe { m.hold(Use::Exclusive) }.unwrap();
+	// SAFETY: as above.
+	assert_eq!(unsafe { m.hold(Use::Exclusive) }.err(), Some(Status::Exclusive));
+	assert_eq!(
+		std::thread::spawn(move || id(m)).join().unwrap(),
+		Err(Status::Exclusive)
+	);
+	drop(held);
+	assert_eq!(
+		with_mut(m, |e: &mut Entry| {
+			e.id += 1;
+			e.id
+		}),
+		Ok(4)
+	);
+	let name = lend(m, |e: &Entry| &e.name).unwrap();
+	// SAFETY: as above.
+	let held = unsafe { name.hold(Use::Shared { sync: true }) }.unwrap();
+	// SAFETY: as above.
+	assert_eq!(unsafe { m.hold(Use::Exclusive) }.err(), Some(Status::Borrowed));
+	drop(held);
+	assert_eq!(with(name, true, String::len), Ok(6));
+	with_mut(m, |_: &mut Entry| ()).unwrap();
+	assert_eq!(with(name, true, String::len), Err(Status::Outlived));
+}
+
+/// A `&T` passed where a `&mut T` goes is refused, though both cross as one C type.
+#[test]
+fn ref_is_not_mut() {
+	let src = source();
+	let r = src.lend(|s| &s.entries[0]).unwrap();
+	assert_eq!(with_mut(r, |e: &mut Entry| e.id = 1), Err(Status::Lent));
+	assert_eq!(id(r), Ok(0));
+}
+
+/// `let (a, b) = src.entries.split_at_mut(1); swap(&mut a[0], &mut b[0])`: two `RefMut`s of one
+/// loan are used at once, by one call or from two threads, and one passed twice is refused.
+#[test]
+fn split_ref_muts_coexist() {
+	let src = source();
+	let (a, b) = src
+		.split(|s| {
+			let (a, b) = s.entries.split_at_mut(1);
+			(&mut a[0], &mut b[0])
+		})
+		.unwrap();
+	// SAFETY: as in `with`.
+	let (ha, hb) = unsafe { (a.hold(Use::Exclusive).unwrap(), b.hold(Use::Exclusive).unwrap()) };
+	// SAFETY: each is held alone, and they point at two entries.
+	unsafe { std::ptr::swap(a.ptr.cast::<Entry>().cast_mut(), b.ptr.cast::<Entry>().cast_mut()) };
+	drop((ha, hb));
+	assert_eq!((id(a), id(b)), (Ok(1), Ok(0)));
+	// SAFETY: as above.
+	let ha = unsafe { a.hold(Use::Exclusive) }.unwrap();
+	// SAFETY: as above.
+	assert_eq!(unsafe { a.hold(Use::Exclusive) }.err(), Some(Status::Exclusive));
+	let other = move || with_mut(b, |e: &mut Entry| e.id);
+	assert_eq!(std::thread::spawn(other).join().unwrap(), Ok(0));
+	drop(ha);
+	src.with(|s| s.entries.len()).unwrap();
+	assert_eq!(id(a), Err(Status::Outlived));
+}
+
+/// `fn cell(&mut self) -> &mut Cell<u32>` of a `Sync` lender, as `Mutex::get_mut`: a shared use
+/// of a referent that is not `Sync` holds the `RefMut` on one thread, nesting there.
+#[test]
+fn not_sync_ref_mut_holds_one_thread() {
+	type Locked = Object<std::sync::Mutex<Cell<u32>>>;
+	let root = Locked::new(std::sync::Mutex::new(Cell::new(1)));
+	let m = {
+		// SAFETY: as in `Handle::with`.
+		let mut value = unsafe { Locked::borrow_mut(root, WHAT) }.unwrap();
+		let ptr: *mut Cell<u32> = value.get_mut().unwrap();
+		Ref::new_mut(ptr.cast_const().cast(), 0, &[value.lends_mut(false)], true)
+	};
+	let get = move || with(m, false, |c: &Cell<u32>| c.get());
+	// SAFETY: as in `with`.
+	let held = unsafe { m.hold(Use::Shared { sync: false }) }.unwrap();
+	assert_eq!(get(), Ok(1));
+	assert_eq!(std::thread::spawn(get).join().unwrap(), Err(Status::Thread));
+	drop(held);
+	assert_eq!(std::thread::spawn(get).join().unwrap(), Ok(1));
+}
+
+/// `let s: &(Cell<u32>, u32) = ..; let n: &u32 = &s.1;`: `n` is `Send`, though `s` is not, so it
+/// is used on another thread, and `s` is not.
+#[test]
+fn sync_part_of_local_ref_moves() {
+	type Cells = Object<(Cell<u32>, u32)>;
+	let root = Cells::new((Cell::new(1), 7));
+	let whole = {
+		// SAFETY: as in `Handle::with`.
+		let value = unsafe { Cells::borrow_local(root, WHAT) }.unwrap();
+		Ref::new_local(std::ptr::from_ref(&*value).cast(), 0, &[value.lends()], true)
+	};
+	let n = {
+		// SAFETY: as in `with`.
+		let held = unsafe { whole.hold(Use::Shared { sync: false }) }.unwrap();
+		// SAFETY: the referent is the pair, held.
+		let ptr: *const u32 = unsafe { &(*whole.ptr.cast::<(Cell<u32>, u32)>()).1 };
+		Ref::new(ptr.cast(), 0, &[held.lends()])
+	};
+	let read = move || with(n, true, |n: &u32| *n);
+	assert_eq!(std::thread::spawn(read).join().unwrap(), Ok(7));
+	let whole = move || with(whole, false, |pair: &(Cell<u32>, u32)| pair.0.get());
+	assert_eq!(std::thread::spawn(whole).join().unwrap(), Err(Status::Thread));
+	assert_eq!(whole(), Ok(1));
+}
+
+/// A getter polled in a loop, of a referent that is not `Sync` or of two lenders, makes its
+/// node once while its lenders stand.
+#[test]
+fn polled_borrows_reuse_their_node() {
+	static N: u32 = 3;
+	let cell: *const c_void = std::ptr::from_ref(Box::leak(Box::new(Cell::new(3u32)))).cast();
+	let (a, b) = (source(), source());
+	// SAFETY: as in `Handle::with`.
+	let (la, lb) = unsafe {
+		(
+			Src::borrow(a.0, WHAT).unwrap().lends(),
+			Src::borrow(b.0, WHAT).unwrap().lends(),
+		)
+	};
+	for _ in 0..10_000 {
+		let local = Ref::new_local(cell, 0, &[la], true);
+		let pair = Ref::new(std::ptr::from_ref(&N).cast(), 0, &[la, lb]);
+		assert_eq!(with(local, false, |c: &Cell<u32>| c.get()), Ok(3));
+		assert_eq!(with(pair, true, |n: &u32| *n), Ok(3));
+	}
+	assert!(rt::derived() <= 256, "{} derived nodes", rt::derived());
+}
+
+/// Joins sharing their lenders, each level naming the last through two others, check in time
+/// linear in their nodes, not their paths, which double at each level.
+#[test]
+fn shared_joins_walk_once() {
+	let (src, x, y) = (source(), source(), source());
+	// SAFETY: as in `Handle::with`.
+	let (lx, ly) = unsafe {
+		(
+			Src::borrow(x.0, WHAT).unwrap().lends(),
+			Src::borrow(y.0, WHAT).unwrap().lends(),
+		)
+	};
+	let lend_of = |r: Ref| rt::Lend {
+		at: r.node as usize,
+		state: r.epoch_and_kind,
+	};
+	let mut r = src.lend(|s| &s.entries[0]).unwrap();
+	for _ in 0..48 {
+		let k = Ref::new(r.ptr, 0, &[lend_of(r), lx]);
+		let l = Ref::new(r.ptr, 0, &[lend_of(r), ly]);
+		r = Ref::new(r.ptr, 0, &[lend_of(k), lend_of(l)]);
+	}
+	assert_eq!(id(r), Ok(0));
+	y.with_mut(|_| ()).unwrap();
+	assert_eq!(id(r), Err(Status::Outlived));
+}
+
+/// A thread acting for others, as a home serving their calls does, keeps one home node for a
+/// `&'static` borrow of a value that is not `Sync`, which a use on it, whoever it acts for, may
+/// use.
+#[test]
+fn home_node_is_its_thread_s() {
+	let cell: *const c_void = std::ptr::from_ref(Box::leak(Box::new(Cell::new(3u32)))).cast();
+	let get = |r: Ref| with(r, false, |c: &Cell<u32>| c.get());
+	// SAFETY: ids no thread holds, which this one acts as in turn.
+	let was = unsafe { rt::act(2 << 20) };
+	let first = Ref::new_local(cell, 0, &[], true);
+	// SAFETY: as above.
+	unsafe { rt::act(4 << 20) };
+	let second = Ref::new_local(cell, 0, &[], true);
+	assert_eq!(first, second);
+	assert_eq!(get(first), Ok(3));
+	// SAFETY: as above.
+	unsafe { rt::act(was) };
+	assert_eq!(get(first), Ok(3));
+	assert_eq!(
+		std::thread::spawn(move || get(first)).join().unwrap(),
+		Err(Status::Thread)
+	);
+}
+
+/// A `RefMut` of a referent that is not `Send`, or a `&T` of one that is not `Sync` from a
+/// lender that is not `Send`, stays on the thread itself: another acting as it, as a worker a
+/// call is lent to does, is refused.
+#[test]
+fn not_send_stays_on_the_thread_itself() {
+	let cell: *const c_void = std::ptr::from_ref(Box::leak(Box::new(Cell::new(3u32)))).cast();
+	let me = rt::thread();
+	let shared = Ref::new_local(cell, 0, &[], false);
+	let m = Ref::new_mut(cell, 0, &[], false);
+	assert_eq!(with(shared, false, |c: &Cell<u32>| c.get()), Ok(3));
+	let other = std::thread::spawn(move || {
+		// SAFETY: this thread acts as the test's, which waits on it.
+		let was = unsafe { rt::act(me) };
+		let got = (
+			with(shared, false, |c: &Cell<u32>| c.get()),
+			with_mut(m, |c: &mut Cell<u32>| c.get()),
+		);
+		// SAFETY: as above.
+		unsafe { rt::act(was) };
+		got
+	});
+	assert_eq!(other.join().unwrap(), (Err(Status::Thread), Err(Status::Thread)));
+	assert_eq!(with_mut(m, |c: &mut Cell<u32>| c.get()), Ok(3));
 }

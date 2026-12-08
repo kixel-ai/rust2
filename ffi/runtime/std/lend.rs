@@ -12,6 +12,11 @@
 //! next value's lock. So a node goes free only where no use races it: a handle's at its
 //! last free, which no use of it may race.
 //!
+//! A use through a value's `&mut` loan holds its lock shared, as a direct shared use does, so
+//! the lock cannot tell them apart. It also enters the loan, counted in the state beside the
+//! epoch, and a direct use ends the loan only while none is in progress, else it fails with
+//! [`Status::Exclusive`], as Rust refuses to use a value while it is mutably lent.
+//!
 //! The runtime compiles this beside `lib.rs`, and `ffi/tests/lend.rs` under loom, each with
 //! its own `atomic`, `Arc`, `Thread`, `StaticMutex`, and `thread_local!`.
 
@@ -21,14 +26,32 @@ use std::ffi::c_char;
 use super::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
 use super::atomic::{AtomicPtr, AtomicU64};
 use super::borrow::{Borrow, TAKEN};
-use super::{Arc, StaticMutex, Thread};
+use super::{Arc, StaticMutex, Status, Thread};
 
-/// The bit of a node's state set while it is lent mutably, which a shared use of it ends, as
+/// The bit of a node's state set while it is lent mutably, which a direct use of it ends, as
 /// using a lender ends its `&mut` loan under Rust's non-lexical lifetimes.
 pub(crate) const LENT_MUT: u64 = 1;
-/// One epoch, in a node's state, where the epoch sits above [`LENT_MUT`]: 63 bits, which no
-/// process bumps through.
-pub(crate) const EPOCH: u64 = 2;
+/// Set while a `RefMut`'s use holds its derived node alone (`refs.rs`).
+pub(crate) const EXCL: u64 = 2;
+/// Set while uses on one thread hold a `RefMut`'s derived node, as one of a referent that is
+/// not `Sync` does (`refs.rs`).
+pub(crate) const ONE: u64 = 4;
+/// One use in progress through a borrow lent from the node: through its `&mut` loan, for a
+/// value's own node, which a direct use waits out before it ends the loan.
+pub(crate) const USER: u64 = 8;
+/// The bits counting uses in progress, up to 1023 at once.
+pub(crate) const USERS: u64 = 0x3FF * USER;
+/// The bits of a state saying who holds the node now, which a borrow lent from it never names.
+pub(crate) const HELD: u64 = EXCL | ONE | USERS;
+/// One epoch, in a node's state, where the epoch sits above the rest: 51 bits, which no
+/// process bumps one node through.
+pub(crate) const EPOCH: u64 = USERS + USER;
+
+/// What a borrow lent at `state` names of it: its epoch and loan, not who holds it.
+#[inline(always)]
+pub(crate) const fn lent(state: u64) -> u64 {
+	state & !HELD
+}
 
 /// The tag of a lender's address naming a derived node (`refs.rs`), not a value's own.
 pub(crate) const DERIVED: usize = 1;
@@ -74,17 +97,17 @@ impl Lend {
 		let at = self.at & !TAGS;
 		// SAFETY: every node, a value's or a derived one, begins with its state, in memory
 		// that stays a node's.
-		at == 0 || unsafe { &*(at as *const AtomicU64) }.load(Acquire) == self.state
+		at == 0 || lent(unsafe { &*(at as *const AtomicU64) }.load(Acquire)) == self.state
 	}
 }
 
 /// The borrow state of one value, an owned handle's or a lent one's.
 #[repr(C)]
 pub struct Node {
-	/// The epoch, shifted above [`LENT_MUT`]: bumped each time the value is changed through
-	/// an exclusive borrow, moved out, or dropped, or the handle is freed, so no borrow lent
-	/// from it outlives any of them, and again as the node is reused. First, as a derived
-	/// node's is, so a [`Lend`] reads either alike.
+	/// The epoch, shifted above [`LENT_MUT`] and the count of [`USERS`]: bumped each time the
+	/// value is changed through an exclusive borrow, moved out, or dropped, or the handle is
+	/// freed, so no borrow lent from it outlives any of them, and again as the node is reused.
+	/// First, as a derived node's is, so a [`Lend`] reads either alike.
 	state: AtomicU64,
 	/// The value's lock.
 	pub borrow: Borrow,
@@ -228,10 +251,10 @@ impl Node {
 		unsafe { &*self.live.get() }
 	}
 
-	/// The state: the epoch, above [`LENT_MUT`].
+	/// The state a borrow lent now names: the epoch, above [`LENT_MUT`].
 	#[inline(always)]
 	pub fn state(&self) -> u64 {
-		self.state.load(Acquire)
+		lent(self.state.load(Acquire))
 	}
 
 	/// Move to the next epoch, ending every borrow lent from the value and its mutable loan.
@@ -247,37 +270,67 @@ impl Node {
 		bump(&self.state, true)
 	}
 
-	/// End the value's mutable loan, if any, as a shared use of it does: the state a borrow
-	/// lent by that use names.
+	/// End the value's mutable loan, if any, as a direct use of it does, which holds its lock:
+	/// the state a borrow lent by that use names, or [`Status::Exclusive`] while a use through
+	/// the loan runs.
 	#[inline(always)]
-	pub fn touch(&self) -> u64 {
+	pub fn touch(&self) -> Result<u64, Status> {
 		touch(&self.state)
+	}
+
+	/// Enter a use through the value's `&mut` loan at `lent`, holding the value's lock shared:
+	/// until [`Self::leave`], no direct use ends the loan.
+	pub fn enter(&self, lent: u64) -> Result<(), Status> {
+		let mut now = self.state.load(Acquire);
+		loop {
+			if self::lent(now) != lent {
+				return Err(Status::Outlived);
+			}
+			if now & USERS == USERS {
+				return Err(Status::Borrowed);
+			}
+			match self.state.compare_exchange_weak(now, now + USER, Acquire, Acquire) {
+				Ok(_) => return Ok(()),
+				Err(was) => now = was,
+			}
+		}
+	}
+
+	/// End a use [`Self::enter`] began.
+	pub fn leave(&self) {
+		self.state.fetch_sub(USER, Release);
 	}
 }
 
-/// Move `state` to its next epoch, lent mutably if `lent_mut`: the state after.
+/// Move `state` to its next epoch, lent mutably if `lent_mut`, keeping who holds it: what a
+/// borrow lent after names. Whoever bumps holds the node alone, so no use is in progress.
 #[inline]
 pub fn bump(state: &AtomicU64, lent_mut: bool) -> u64 {
 	let mut now = state.load(Relaxed);
 	loop {
 		let next = ((now & !LENT_MUT) + EPOCH) | if lent_mut { LENT_MUT } else { 0 };
 		match state.compare_exchange_weak(now, next, Release, Relaxed) {
-			Ok(_) => return next,
+			Ok(_) => return lent(next),
 			Err(was) => now = was,
 		}
 	}
 }
 
-/// End `state`'s mutable loan, if any, by moving it to its next epoch: the state after. Shared
-/// uses may race, so the first to see the loan ends it, and the rest read what it left.
+/// End `state`'s mutable loan, if any, by moving it to its next epoch, unless a use through
+/// the loan is in progress: what a borrow lent after names. Direct uses may race, so the first
+/// to see the loan ends it, and the rest read what it left.
 #[inline(always)]
-pub fn touch(state: &AtomicU64) -> u64 {
+pub fn touch(state: &AtomicU64) -> Result<u64, Status> {
 	let mut now = state.load(Acquire);
 	while now & LENT_MUT != 0 {
-		match state.compare_exchange_weak(now, (now & !LENT_MUT) + EPOCH, AcqRel, Acquire) {
-			Ok(_) => return (now & !LENT_MUT) + EPOCH,
+		if now & USERS != 0 {
+			return Err(Status::Exclusive);
+		}
+		let next = (now & !LENT_MUT) + EPOCH;
+		match state.compare_exchange_weak(now, next, AcqRel, Acquire) {
+			Ok(_) => return Ok(lent(next)),
 			Err(was) => now = was,
 		}
 	}
-	now
+	Ok(lent(now))
 }

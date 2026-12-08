@@ -27,6 +27,7 @@ pub enum Status {
 	Exclusive,
 	Borrowed,
 	Thread,
+	Outlived,
 }
 
 /// How many nodes a thread takes from the pool at once: few, as loom explores each one's

@@ -100,7 +100,7 @@ def written(path):
 # export depends on: all of it but the Dart and Node runtimes, which those bindings' rows
 # count, and Android's, which neither the desktop nor the wasm build compiles.
 STD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ffi", "runtime", "std")
-RUNTIME = [os.path.join(STD, f) for f in ["lib.rs", "borrow.rs", "thread.rs", "future.rs"]]
+RUNTIME = [os.path.join(STD, f) for f in ["lib.rs", "borrow.rs", "lend.rs", "refs.rs", "thread.rs", "future.rs"]]
 # `@rust2/std`, which every web, Node, and React Native app installs beside its bindings, as
 # C's row counts the std header.
 STD_TS = os.path.join(STD, "..", "std.ts")
