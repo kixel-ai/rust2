@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x174ef949f5ab4a5dULL)
+#define API_CONTRACT ((uint64_t)0x09a6716e8366ff10ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -415,6 +415,10 @@ typedef struct api_vec_vec_u32 {
 	void *owner;
 } api_vec_vec_u32;
 void api_vec_vec_u32_free(api_vec_vec_u32 vec);
+typedef struct api_bound_isize {
+	std_bound kind;
+	ptrdiff_t value;
+} api_bound_isize;
 typedef struct api_bound_u64 {
 	std_bound kind;
 	uint64_t value;
@@ -431,6 +435,10 @@ typedef struct api_range_u64 {
 	uint64_t start;
 	uint64_t end;
 } api_range_u64;
+typedef struct api_range_usize {
+	size_t start;
+	size_t end;
+} api_range_usize;
 typedef struct api_array_u8_4 {
 	uint8_t items[4];
 } api_array_u8_4;
@@ -2608,6 +2616,8 @@ API_MUST_USE std_poll api_fill_2_start(api_Batch_2 *batch, uint32_t v, api_vec_u
 API_MUST_USE std_poll api_fill_2_poll(api_fill_2_future *future, std_waker waker, api_vec_u32 *out);
 void api_fill_2_future_free(api_fill_2_future *future);
 api_range_u64 api_widen(api_range_u64 range, uint64_t by);
+api_range_usize api_indices(size_t len);
+api_bound_isize api_beyond(ptrdiff_t n);
 size_t api_count(api_bounds_u64 range);
 api_bound_u64 api_end(uint64_t limit);
 void api_ends(uint64_t limit, api_bound_u64 *out0, api_bound_u64 *out1);

@@ -142,7 +142,7 @@ public path names, or an error taken by value, is held by value as an opaque han
 | `poll_x`, when `x` exports as a future | left out: the future is its poll |
 | `bool`, integers but 128-bit, floats, `char` | `bool`, `<stdint.h>` types, `float`, `double`, a `uint32_t` code point |
 | `u128` | `std_u128`: its low and high 64 bits |
-| `NonZero<T>` of an integer but 128-bit | `T`, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++; Go's `std.NonZero[T]` and Python's `NonZero` hold no zero, checked as they are made, and Kotlin and Dart check it first and raise their error. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
+| `NonZero<T>` of an integer but 128-bit | `T`, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++; Go's `std.NonZero[T]`, Python's `NonZero`, and Kotlin's `NonZeroU8` through `NonZeroISize` hold no zero, checked as they are made, and Dart checks it first and raises its error. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
 | `[u8; N]` | `<prefix>_array_u8_<N>`: a struct of its `N` bytes, `items`, copied across; an empty one is refused |
 | `[T; N]` of any other `T`, returned or a constant's value | `Vec<T>` of its `N` items; taken, it is refused |
 | `&str`, `String`, `&[u8]`, `Vec<u8>`, `bytes::Bytes` | `std_buf`: an owned buffer returned; passed in, a view, or a buffer Rust returned, which Rust takes back without a copy unless it sits behind a pointer or in an array; `<prefix>_buf_clone` shares one the caller keeps, which a `Vec<u8>`, `String`, or `PathBuf` parameter then copies, since only a sole owner's allocation becomes a `Vec` |
@@ -683,8 +683,8 @@ glue crates. Only the glue calls it: a function whose
 soundness rests on what the C side gave it, such as a handle or a callback, is `unsafe`, and
 the glue states the contract it upholds beside each call.
 Text the glue reads from a buffer it checks as UTF-8, unless the buffer is a `Buf::text`
-view, which only a binding's own entry points, CPython's, make of text its runtime checked
-once, as it was made: the C ABI keeps the check, since any C caller reaches it.
+view, which only a binding's own entry points, CPython's and JNI's, make of text its runtime
+checked once, as it was made: the C ABI keeps the check, since any C caller reaches it.
 The runtime's `bytes` is the glue's, at least 1.10.1, whose `Bytes::from_owner` takes a buffer
 another library owns and frees it when the buffer becomes a `Vec`: a facade's `bytes` from a path or git patches crates.io's in the glue's
 manifest, and a facade whose `bytes` is older, or whose resolution then holds two, fails the
@@ -1032,16 +1032,24 @@ the rest cross encoded.
   frees bring them under 16 MiB, so lent bytes a program keeps never make it collect over
   and over. A `Bytes` equals and hashes by its contents, wherever each keeps them, so a
   record holding bytes does too; Rust's lent ones are copied across in one call to compare.
-  Strings are `String`, passed in as their UTF-16, which Rust encodes once into UTF-8 before
-  the call reads any argument, so one holding a lone surrogate, which no Rust text holds,
-  throws `IllegalArgumentException` before anything moves; a `char` is an `Int`, which
-  throws `IllegalArgumentException` passed in unless it is a Unicode scalar value; `usize`
-  `ULong` and `isize` `Long`, which throw `IllegalArgumentException` passed in past the
-  library's target's range, as a 32-bit one's is, and a `NonZero<T>` `T`'s type, which throws
-  `IllegalArgumentException` passed in zero; `Option<T>` is `T?`, a tuple `Pair` or
+  Text is the runtime's `Str`, its UTF-8, made of a `String` by `Str(text)`, which throws for
+  a lone surrogate, which UTF-8 has no form of, or of bytes by `Str(utf8)`, which copies them
+  and throws unless they are UTF-8, and read by `toString()`: a call copies its UTF-8 out of
+  the JVM, which the JNI glue reads as text unchecked, once for a `&str` and again where Rust
+  takes a `String`, and a `Str` equals, hashes, and orders by its
+  bytes, as Rust's text does. A `char` is the runtime's `Scalar`, a value class of its code
+  point, made of an `Int` or a `Char`; `usize` and `isize` its `USize` and `ISize`, value
+  classes of a `ULong` and a `Long` no wider than the process's pointers, as a 32-bit
+  Android app's are, a width each library checks is its own as it loads; a `NonZero<T>` its
+  `NonZeroU8` through `NonZeroISize`, a value class of `T`'s Kotlin type; and `u128` its
+  `U128`, a class of a `java.math.BigInteger`, not a value class, which Java would see as the
+  unchecked `BigInteger`. Each throws `InvalidValueException`, an
+  `IllegalArgumentException`, as it is made of what Rust's type cannot hold, so a call
+  checks none; one a closure or trait method throws unwinds Rust to the Kotlin call that
+  reached it, which throws it on, where any other exception aborts. `Option<T>` is `T?`, a tuple `Pair` or
   `Triple`, or else a generated `Tuple<n>`, and also `Tuple2` or `Tuple3` when it holds a
   numeric array or a float anywhere, records included, since `Pair` and `Triple` cannot
-  compare them as Rust does (so a `BTreeMap<String, f64>` is a `List<Tuple2<String, Double>>`), `u128` `java.math.BigInteger`, which throws `IllegalArgumentException` passed in out of its range, and an `Err` a thrown `<E>Exception`
+  compare them as Rust does (so a `BTreeMap<String, f64>` is a `List<Tuple2<Str, Double>>`), and an `Err` a thrown `<E>Exception`
   holding it, whose message is its `Display`, a checked `Exception` each function that throws it declares with `@Throws`, so Java can catch it. A `[u8; N]` is a generated `ArrayU8x<N>`,
   which copies the `ByteArray` it is made of and throws `IllegalArgumentException` unless
   it holds exactly `N` bytes.
@@ -1087,11 +1095,14 @@ the rest cross encoded.
   taking the value first, as `Ticket.number(ticket)`. A record, variant, range, or
   exception holding an inline class, whose constructor Kotlin makes synthetic, is made by
   a static `of` of its fields, as `Packet.of(seq, payload)`; the runtime's `Duration.of`,
-  `Ipv4Addr.of`, `SocketAddrV4.of`, and `SocketAddrV6.of`, and its `Ipv4Addr.bits`,
-  `SocketAddrV4.ip`, and each `port`, stand in for what Kotlin mangles of theirs. A trait
+  `Ipv4Addr.of`, `SocketAddrV4.of`, `SocketAddrV6.of`, and each checked value class's `of`, and
+  its `Ipv4Addr.bits`, `SocketAddrV4.ip`, each `port`, and each such class's `value`, stand in
+  for what Kotlin mangles of theirs; `Str` and `U128` are classes, which Java makes with `new`. A trait
   with a method Kotlin mangles, or named as a keyword of Java's, nests an interface `Java`
-  of its methods, each unsigned integer the signed one of its bits and an `Ipv4Addr` or
-  `SocketAddrV4` its sealed interface, and `Log.of(java)` wraps one in the trait, closing
+  of its methods, each unsigned integer the signed one of its bits, an `Ipv4Addr` or
+  `SocketAddrV4` its sealed interface, and a checked value class (`Scalar`, a `NonZero`,
+  `USize`, or `ISize`) what it holds, made one as Kotlin gets it back, while `Str` and
+  `U128` cross as their classes. `Log.of(java)` wraps one in the trait, closing
   it as Rust drops it if it is `AutoCloseable`. A data class's `copy` and `componentN`
   of an inline class, and `Duration`'s conversion to `kotlin.time.Duration`, itself an
   inline class, stay Kotlin's.
@@ -1099,7 +1110,7 @@ the rest cross encoded.
   only during the call, and one Rust keeps, as `Spawned.new` does, until it drops it,
   when it deletes its global reference and the GC may collect it. An object it lends is
   closed once the call returns. One returning a `Result` returns its value and fails by
-  throwing the `<E>Exception` a function's `Err` throws, as `StringException("…")`; any
+  throwing the `<E>Exception` a function's `Err` throws, as `StringException(Str("…"))`; any
   other exception aborts, as a callback's does.
 - A **reader** is a `java.nio.channels.SeekableByteChannel`, which a `FileChannel` or
   `Files.newByteChannel` is, and the one standard interface with both reads and absolute

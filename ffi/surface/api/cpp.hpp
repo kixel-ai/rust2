@@ -1890,6 +1890,8 @@ namespace api {
 	inline ::api::fill_4_future fill_4(::api::Batch &batch, ::std::uint32_t v);
 	inline ::api::fill_2_future fill_2(::api::Batch_2 &batch, ::std::uint32_t v);
 	inline ::api::range_u64 widen(const ::api::range_u64 &range, ::std::uint64_t by);
+	inline ::api::range_usize indices(::std::size_t len);
+	inline ::api::bound_isize beyond(::std::ptrdiff_t n);
 	inline ::std::size_t count(const ::api::bounds_u64 &range);
 	inline ::api::bound_u64 end(::std::uint64_t limit);
 	inline ::std::tuple<::api::bound_u64, ::api::bound_u64> ends(::std::uint64_t limit);
@@ -2341,10 +2343,12 @@ namespace api {
 namespace api {
 	using namespace ::rs;
 	using bound = ::std_bound;
+	using bound_isize = ::api_bound_isize;
 	using bound_u64 = ::api_bound_u64;
 	using bounds_u64 = ::api_bounds_u64;
 	using range_u32 = ::api_range_u32;
 	using range_u64 = ::api_range_u64;
+	using range_usize = ::api_range_usize;
 	enum class Shape;
 	enum class Status_2;
 	enum class Family;

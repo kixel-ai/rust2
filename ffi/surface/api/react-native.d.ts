@@ -2307,6 +2307,19 @@ export declare function widen(range: {
     start: std.u64;
     end: std.u64;
 };
+export declare function indices(len: std.u64): {
+    start: std.u64;
+    end: std.u64;
+};
+export declare function beyond(n: std.i64): {
+    readonly tag: "Included";
+    readonly _0: std.i64;
+} | {
+    readonly tag: "Excluded";
+    readonly _0: std.i64;
+} | {
+    readonly tag: "Unbounded";
+};
 export declare function count(range: {
     start: {
         readonly tag: "Included";

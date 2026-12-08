@@ -45,9 +45,6 @@ private fun _quoted(s: String): String {
 	return out.append('"').toString()
 }
 
-/** A char, which Kotlin holds as its code point, as text. */
-private fun _char(c: Int): String = String(Character.toChars(c))
-
 private fun _bound(kind: api.Bound, value: Any): String = when (kind) {
 	api.Bound.INCLUDED -> "Included($value)"
 	api.Bound.EXCLUDED -> "Excluded($value)"
@@ -442,7 +439,7 @@ impl Emitter<'_> {
 					matches!(ty, Type::Int(int) | Type::NonZero(int) if !int.signed()) || *ty == Type::U128,
 					"hex of {ty:?}"
 				);
-				let hex = format!("{v}.toString(16)");
+				let hex = format!("{}.toString(16)", plain(v, ty));
 				return match width {
 					0 => hex,
 					width => format!("{hex}.padStart({width}, '0')"),
@@ -453,14 +450,15 @@ impl Emitter<'_> {
 					matches!(ty, Type::Int(int) | Type::NonZero(int) if !int.signed()) || *ty == Type::U128,
 					"zero-padded {ty:?}"
 				);
-				return format!("{v}.toString().padStart({width}, '0')");
+				return format!("{}.toString().padStart({width}, '0')", plain(v, ty));
 			}
 			Spec::Debug => return self.debug(v, ty),
 			Spec::Display => {}
 		}
 		match ty {
-			Type::Bool | Type::String | Type::Str | Type::Int(_) | Type::U128 | Type::NonZero(_) => v.to_string(),
-			Type::Char => format!("_char({v})"),
+			Type::Bool | Type::String | Type::Str | Type::Int(_) | Type::U128 | Type::NonZero(_) | Type::Char => {
+				v.to_string()
+			}
 			Type::Object(_) | Type::Record(_) | Type::Enum(_) => match self.text_of(ty) {
 				Some(text) => format!("{v}.{text}()"),
 				None => v.to_string(),
@@ -487,7 +485,7 @@ impl Emitter<'_> {
 	fn debug(&mut self, v: &str, ty: &Type) -> String {
 		match unref(ty).base() {
 			Type::Bool | Type::Int(_) | Type::U128 | Type::NonZero(_) => format!("{v}.toString()"),
-			Type::String | Type::Str => format!("_quoted({v})"),
+			Type::String | Type::Str => format!("_quoted({v}.toString())"),
 			Type::Option(inner) => {
 				let x = self.fresh("x");
 				let show = self.debug(&x, inner);
@@ -538,10 +536,10 @@ impl Emitter<'_> {
 				Type::F32 => float32(*f as f32),
 				_ => float64(*f),
 			},
-			Kind::Char(c) => format!("0x{:x}", *c as u32),
+			Kind::Char(c) => format!("rust2.std.Scalar(0x{:x})", *c as u32),
 			Kind::Str(s) => match unref(want).base() {
 				Type::Path | Type::PathBuf => format!("rust2.std.PathBuf({})", string(s)),
-				_ => string(s),
+				_ => text(string(s), want),
 			},
 			Kind::Bytes(b) => match unref(want).base() {
 				Type::Array(n) => format!("api.ArrayU8x{n}({})", byte_array(b)),
@@ -716,6 +714,11 @@ impl Emitter<'_> {
 					Op::Rem => "%",
 					Op::And => "&&",
 				};
+				let arithmetic = matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Rem);
+				// The runtime's checked wrappers compute on what they hold, then wrap it again.
+				if arithmetic && let Some(wrap) = wrapper(&ty) {
+					return format!("{wrap}(({} {sym} {}))", plain(&a, &ty), plain(&b, &ty));
+				}
 				let v = format!("({a} {sym} {b})");
 				// Kotlin widens arithmetic on a byte or a short to an `Int`, which Rust keeps.
 				match (op, &ty) {
@@ -729,14 +732,24 @@ impl Emitter<'_> {
 			Kind::Closure(params, steps, value) => self.closure(params, steps, value),
 			Kind::Local(name, args) => {
 				let args: Vec<String> = args.iter().map(|a| self.expr(a, out)).collect();
-				format!("{}({})", local(name), args.join(", "))
+				text(format!("{}({})", local(name), args.join(", ")), want)
 			}
-			Kind::Format(pieces) => self.pieces(pieces, out),
+			Kind::Format(pieces) => {
+				let v = self.pieces(pieces, out);
+				text(v, want)
+			}
 			Kind::Join { items, pat, body, sep } => {
 				let items = self.expr(items, out);
 				let (param, bound) = self.param(pat);
 				let body = self.lambda_body(&bound, body);
-				format!("{items}.joinToString({}) {{ {param} ->{body}}}", string(sep))
+				// Each item's text as Kotlin's, which `joinToString` joins.
+				text(
+					format!(
+						"{items}.joinToString({}) {{ {param} -> run {{{body}}}.toString() }}",
+						string(sep)
+					),
+					want,
+				)
 			}
 			Kind::MapOr {
 				option,
@@ -753,14 +766,8 @@ impl Emitter<'_> {
 				let some = self.expr(some, out);
 				format!("{option}.let {{ {param} -> if ({param} == null) {none} else {some} }}")
 			}
-			Kind::Utf8(inner) => format!("{}.toByteArray().decodeToString()", self.expr(inner, out)),
-			Kind::Len(inner) => {
-				let v = self.expr(inner, out);
-				match unref(&inner.ty).base() {
-					Type::String | Type::Str => format!("{v}.encodeToByteArray().size.toULong()"),
-					_ => format!("{v}.size.toULong()"),
-				}
-			}
+			Kind::Utf8(inner) => format!("rust2.std.Str({}.toByteArray())", self.expr(inner, out)),
+			Kind::Len(inner) => format!("rust2.std.USize({}.size.toULong())", self.expr(inner, out)),
 		}
 	}
 
@@ -972,11 +979,15 @@ fn array_of(element: &Type) -> &'static str {
 	}
 }
 
-/// An integer literal of `ty`, typed as Kotlin holds it wherever it stands.
+/// An integer literal of `ty`, typed as Kotlin holds it wherever it stands: the runtime's
+/// checked wrapper of a `NonZero`, `usize`, `isize`, or `u128`.
 fn int(n: Num, ty: &Type) -> String {
 	let int = match ty {
-		Type::Int(int) | Type::NonZero(int) => *int,
-		Type::U128 => return format!("java.math.BigInteger(\"{n}\")"),
+		Type::Int(int) => *int,
+		Type::NonZero(inner) => {
+			return format!("{}({})", wrapper(ty).expect("a NonZero's"), int(n, &Type::Int(*inner)));
+		}
+		Type::U128 => return format!("rust2.std.U128(java.math.BigInteger(\"{n}\"))"),
 		ty => panic!("an integer as {ty:?}"),
 	};
 	match int {
@@ -984,17 +995,53 @@ fn int(n: Num, ty: &Type) -> String {
 		Int::U16 => format!("{n}.toUShort()"),
 		Int::U32 => format!("{n}u"),
 		// One Kotlin binding serves every target, so a pointer-sized bound, which a 64-bit
-		// host folds to its own, is the library's, which api.kt reads from its pointer width.
-		Int::Usize if n == Num::new(u64::MAX.into()) => "usizeMax()".to_string(),
-		Int::Isize if n == Num::new(i64::MAX.into()) => "isizeRange().last".to_string(),
-		Int::Isize if n == Num::new(i64::MIN.into()) => "isizeRange().first".to_string(),
-		Int::U64 | Int::Usize => format!("{n}uL"),
+		// host folds to its own, is the target's, which the runtime reads from its pointer width.
+		Int::Usize if n == Num::new(u64::MAX.into()) => "rust2.std.USize.MAX".to_string(),
+		Int::Isize if n == Num::new(i64::MAX.into()) => "rust2.std.ISize.MAX".to_string(),
+		Int::Isize if n == Num::new(i64::MIN.into()) => "rust2.std.ISize.MIN".to_string(),
+		Int::Usize => format!("rust2.std.USize({n}uL)"),
+		Int::Isize => format!("rust2.std.ISize({n}L)"),
+		Int::U64 => format!("{n}uL"),
 		Int::I8 => format!("({n}).toByte()"),
 		Int::I16 => format!("({n}).toShort()"),
 		Int::I32 if n == Num::new(i32::MIN.into()) => "Int.MIN_VALUE".to_string(),
 		Int::I32 => format!("({n})"),
-		Int::I64 | Int::Isize if n == Num::new(i64::MIN.into()) => "Long.MIN_VALUE".to_string(),
-		Int::I64 | Int::Isize => format!("({n}L)"),
+		Int::I64 if n == Num::new(i64::MIN.into()) => "Long.MIN_VALUE".to_string(),
+		Int::I64 => format!("({n}L)"),
+	}
+}
+
+/// The runtime's checked wrapper of a value of `ty`, if it has one Kotlin computes through.
+fn wrapper(ty: &Type) -> Option<String> {
+	let int = match ty {
+		Type::Int(Int::Usize) => return Some("rust2.std.USize".to_string()),
+		Type::Int(Int::Isize) => return Some("rust2.std.ISize".to_string()),
+		Type::U128 => return Some("rust2.std.U128".to_string()),
+		Type::NonZero(int) => *int,
+		_ => return None,
+	};
+	let suffix = match int {
+		Int::Usize => "USize".to_string(),
+		Int::Isize => "ISize".to_string(),
+		int => int.rust().to_uppercase(),
+	};
+	Some(format!("rust2.std.NonZero{suffix}"))
+}
+
+/// What the value `v` of `ty` holds, a Kotlin number, where the runtime wraps it.
+fn plain(v: &str, ty: &Type) -> String {
+	match ty {
+		Type::NonZero(Int::Usize | Int::Isize) => format!("{v}.value.value"),
+		Type::Int(Int::Usize | Int::Isize) | Type::U128 | Type::NonZero(_) => format!("{v}.value"),
+		_ => v.to_string(),
+	}
+}
+
+/// Kotlin's text `v` as a `Str`, where `want` is Rust's text.
+fn text(v: String, want: &Type) -> String {
+	match unref(want).base() {
+		Type::Str | Type::String => format!("rust2.std.Str({v})"),
+		_ => v,
 	}
 }
 

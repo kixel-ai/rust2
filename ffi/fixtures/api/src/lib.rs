@@ -1307,6 +1307,17 @@ pub fn widen(range: Range<u64>, by: u64) -> Range<u64> {
 	range.start.saturating_sub(by)..range.end + by
 }
 
+/// The indices of a slice of `len`: a range of `usize`, a value class's fields Java reads
+/// through getters.
+pub fn indices(len: usize) -> Range<usize> {
+	0..len
+}
+
+/// The bound just past `n`: a bound of `isize`.
+pub fn beyond(n: isize) -> Bound<isize> {
+	Bound::Excluded(n)
+}
+
 /// How many of `0..10` a range takes, in any of the forms `RangeBounds` takes.
 pub fn count(range: impl RangeBounds<u64>) -> usize {
 	(0..10).filter(|n| range.contains(n)).count()

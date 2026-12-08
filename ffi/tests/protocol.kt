@@ -63,7 +63,7 @@ private class Script(lines: List<String>) {
 	// Run one step on this thread: what it returned.
 	fun run(op: String, a: List<String>): String = try {
 		when (op) {
-			"counter_new" -> made(a[0], Counter.new("c", a[1].toULong()))
+			"counter_new" -> made(a[0], Counter.new(Str("c"), a[1].toULong()))
 			"counter_get" -> at<Counter>(a[0]).get().toString()
 			"counter_add" -> at<Counter>(a[0]).add(a[1].toULong()).toString()
 			"counter_into_sum" -> at<Counter>(a[0]).intoSum(a[1].toULong()).toString()
@@ -82,7 +82,7 @@ private class Script(lines: List<String>) {
 			"ledger_published" -> at<Ledger>(a[0]).published().toString()
 			"ledger_seal" -> at<Ledger>(a[0]).seal().let { "ok" }
 			"ledger_receipt" -> made(a[0], at<Ledger>(a[1]).receipt())
-			"draft_write" -> at<Draft>(a[0]).write("line").let { "ok" }
+			"draft_write" -> at<Draft>(a[0]).write(Str("line")).let { "ok" }
 			"draft_lines" -> at<Draft>(a[0]).lines().toString()
 			"draft_commit" -> at<Draft>(a[0]).commit().toString()
 			"tallied" -> tallied(at<Receipt>(a[0])).toString()

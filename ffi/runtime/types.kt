@@ -349,10 +349,10 @@ class PathBuf private constructor(bytes: ByteArray, given: Boolean) {
 	val bytes: ByteArray = if (given) bytes.copyOf() else bytes
 
 	init {
-		kotlin.require(!given || !_windows || _wtf8(bytes)) { "a path that is not WTF-8 has no Windows form" }
+		_valid(!given || !_windows || _wtf8(bytes)) { "a path that is not WTF-8 has no Windows form" }
 	}
 
-	/** The path of the OS's [bytes], copied: on Windows they must be WTF-8, else it throws `IllegalArgumentException`. */
+	/** The path of the OS's [bytes], copied: on Windows they must be WTF-8, else it throws [InvalidValueException]. */
 	constructor(bytes: ByteArray) : this(bytes, true)
 
 	/** The path [path] spells, throwing `IllegalArgumentException` for a lone surrogate, which UTF-8 has no form of. */
@@ -386,6 +386,444 @@ class PathBuf private constructor(bytes: ByteArray, given: Boolean) {
 	}
 }
 
+/**
+ * Rust's text: its UTF-8, which a `String` converts to only where it holds no lone surrogate,
+ * as Rust's text never does, so a call taking one checks and encodes nothing. `Str(String)`
+ * checks it once, as it is made, and `toString()` gives the `String` back.
+ */
+class Str private constructor(bytes: ByteArray, given: Boolean) : kotlin.Comparable<Str> {
+	/** Its UTF-8, uncopied: Rust's own are kept as they are, and a caller's copied, so they never change. */
+	@RuntimeApi
+	@get:kotlin.jvm.JvmSynthetic
+	val bytes: ByteArray = if (given) bytes.copyOf() else bytes
+
+	init {
+		_valid(!given || _isUtf8(this.bytes)) { "bytes that are not UTF-8 are no Rust text" }
+	}
+
+	/** [text], throwing `IllegalArgumentException` for a lone surrogate, which UTF-8 has no form of. */
+	constructor(text: String) : this(_utf8(text), false)
+
+	/** The text of [utf8], copied, throwing `IllegalArgumentException` unless it is UTF-8. */
+	constructor(utf8: ByteArray) : this(utf8, true)
+
+	/** Its length in bytes, as Rust's `len`. */
+	val size: Int get() = bytes.size
+
+	/** Its UTF-8, copied. */
+	fun toByteArray(): ByteArray = bytes.copyOf()
+
+	override fun toString(): String = bytes.decodeToString()
+
+	override fun equals(other: Any?): Boolean = other is Str && bytes.contentEquals(other.bytes)
+
+	override fun hashCode(): Int = bytes.contentHashCode()
+
+	/** Rust's order of text: by its bytes, each unsigned. */
+	override fun compareTo(other: Str): Int {
+		val n = kotlin.math.min(bytes.size, other.bytes.size)
+		for (k in 0 until n) {
+			val c = (bytes[k].toInt() and 0xff) - (other.bytes[k].toInt() and 0xff)
+			if (c != 0) return c
+		}
+		return bytes.size - other.bytes.size
+	}
+
+	companion object {
+		/** The text of UTF-8 Rust returned, kept without a copy or a check. */
+		@RuntimeApi
+		@kotlin.jvm.JvmSynthetic
+		fun of(bytes: ByteArray): Str = Str(bytes, false)
+	}
+}
+
+/**
+ * A Rust `char`: a Unicode scalar value, a code point that is no surrogate, which a Kotlin
+ * `Char` cannot hold past the BMP. Made, it throws `IllegalArgumentException` for any other.
+ */
+@kotlin.jvm.JvmInline
+value class Scalar(val value: Int) : kotlin.Comparable<Scalar> {
+	init {
+		_valid(value.toUInt() <= 0x10ffffu && value ushr 11 != 0x1b) { "$value is no Unicode scalar value, as a Rust char is" }
+	}
+
+	/** The scalar of [char], throwing `IllegalArgumentException` for a surrogate. */
+	constructor(char: Char) : this(char.code)
+
+	override fun compareTo(other: Scalar): Int = value.compareTo(other.value)
+
+	/** Its one character, of one or two `Char`s. */
+	override fun toString(): String = String(java.lang.Character.toChars(value))
+
+	internal companion object {
+		/** Java's constructor, throwing `IllegalArgumentException` unless [value] is a Unicode scalar value. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("of")
+		fun `of-java`(value: Int): Scalar? = Scalar(value)
+
+		/** [scalar]'s code point, as Java reads it. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("value")
+		fun `value-java`(scalar: Scalar?): Int = scalar!!.value
+	}
+}
+
+/**
+ * A Rust `usize`: a `ULong` no wider than the process's pointers, which its native libraries,
+ * of one width, take. Made past that, as on a 32-bit target, it throws `IllegalArgumentException`.
+ */
+@kotlin.jvm.JvmInline
+value class USize(val value: ULong) : kotlin.Comparable<USize> {
+	init {
+		_valid(value <= _Width.USIZE_MAX) { "$value is out of range for this target's usize" }
+	}
+
+	override fun compareTo(other: USize): Int = value.compareTo(other.value)
+
+	override fun toString(): String = value.toString()
+
+	companion object {
+		/** The least, 0. */
+		val MIN: USize = USize(0uL)
+
+		/** The most, as Rust's `usize::MAX` on the process's target. */
+		val MAX: USize = USize(_Width.USIZE_MAX)
+
+		/** Java's constructor, of [value]'s bits, throwing `IllegalArgumentException` past [MAX]. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("of")
+		internal fun `of-java`(value: ULong): USize? = USize(value)
+
+		/** [size]'s bits, as Java reads them. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("value")
+		internal fun `value-java`(size: USize?): ULong = size!!.value
+	}
+}
+
+/**
+ * A Rust `isize`: a `Long` no wider than the process's pointers, as [USize] is. Made past
+ * that, it throws `IllegalArgumentException`.
+ */
+@kotlin.jvm.JvmInline
+value class ISize(val value: Long) : kotlin.Comparable<ISize> {
+	init {
+		_valid(value <= _Width.ISIZE_MAX && value >= -_Width.ISIZE_MAX - 1) { "$value is out of range for this target's isize" }
+	}
+
+	override fun compareTo(other: ISize): Int = value.compareTo(other.value)
+
+	override fun toString(): String = value.toString()
+
+	companion object {
+		/** The least, as Rust's `isize::MIN` on the process's target. */
+		val MIN: ISize = ISize(-_Width.ISIZE_MAX - 1)
+
+		/** The most, as Rust's `isize::MAX` on the process's target. */
+		val MAX: ISize = ISize(_Width.ISIZE_MAX)
+
+		/** Java's constructor, throwing `IllegalArgumentException` out of range. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("of")
+		internal fun `of-java`(value: Long): ISize? = ISize(value)
+
+		/** [size]'s value, as Java reads it. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("value")
+		internal fun `value-java`(size: ISize?): Long = size!!.value
+	}
+}
+
+/**
+ * A Rust `u128`: a `BigInteger` from 0 through 2^128 - 1, which, made out of that range, throws
+ * [InvalidValueException]. A class rather than a value class, so Java, which would see a value
+ * class as the `BigInteger` it holds, passes only one that was checked.
+ */
+class U128(val value: java.math.BigInteger) : kotlin.Comparable<U128> {
+	init {
+		_valid(value.signum() >= 0 && value.bitLength() <= 128) { "$value is out of range for Rust's u128" }
+	}
+
+	/** The `u128` of [value]'s bits. */
+	constructor(value: ULong) : this(java.math.BigInteger(value.toString()))
+
+	override fun compareTo(other: U128): Int = value.compareTo(other.value)
+
+	override fun equals(other: Any?): Boolean = other is U128 && other.value == value
+
+	override fun hashCode(): Int = value.hashCode()
+
+	override fun toString(): String = value.toString()
+
+	companion object {
+		/** The least, 0. */
+		@kotlin.jvm.JvmField
+		val MIN: U128 = U128(java.math.BigInteger.ZERO)
+
+		/** The most, 2^128 - 1. */
+		@kotlin.jvm.JvmField
+		val MAX: U128 = U128(java.math.BigInteger.ONE.shiftLeft(128).subtract(java.math.BigInteger.ONE))
+
+		/** The `u128` of its [lo] and [hi] 64 bits, as Rust returns one. */
+		@RuntimeApi
+		@kotlin.jvm.JvmSynthetic
+		fun of(lo: Long, hi: Long): U128 = U128(java.math.BigInteger(1, java.nio.ByteBuffer.allocate(16).putLong(hi).putLong(lo).array()))
+	}
+}
+
+/** A Rust `NonZero<u8>`: a `UByte` that is never zero, which, made, throws `IllegalArgumentException`. */
+@kotlin.jvm.JvmInline
+value class NonZeroU8(val value: UByte) : kotlin.Comparable<NonZeroU8> {
+	init {
+		_valid(value != 0u.toUByte()) { "zero is no NonZero" }
+	}
+
+	override fun compareTo(other: NonZeroU8): Int = value.compareTo(other.value)
+
+	override fun toString(): String = value.toString()
+
+	internal companion object {
+		/** Java's constructor, throwing `IllegalArgumentException` for zero. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("of")
+		fun `of-java`(value: UByte): NonZeroU8? = NonZeroU8(value)
+
+		/** [nonZero]'s value, as Java reads it. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("value")
+		fun `value-java`(nonZero: NonZeroU8?): UByte = nonZero!!.value
+	}
+}
+
+/** A Rust `NonZero<u16>`: a `UShort` that is never zero, which, made, throws `IllegalArgumentException`. */
+@kotlin.jvm.JvmInline
+value class NonZeroU16(val value: UShort) : kotlin.Comparable<NonZeroU16> {
+	init {
+		_valid(value != 0u.toUShort()) { "zero is no NonZero" }
+	}
+
+	override fun compareTo(other: NonZeroU16): Int = value.compareTo(other.value)
+
+	override fun toString(): String = value.toString()
+
+	internal companion object {
+		/** Java's constructor, throwing `IllegalArgumentException` for zero. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("of")
+		fun `of-java`(value: UShort): NonZeroU16? = NonZeroU16(value)
+
+		/** [nonZero]'s value, as Java reads it. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("value")
+		fun `value-java`(nonZero: NonZeroU16?): UShort = nonZero!!.value
+	}
+}
+
+/** A Rust `NonZero<u32>`: a `UInt` that is never zero, which, made, throws `IllegalArgumentException`. */
+@kotlin.jvm.JvmInline
+value class NonZeroU32(val value: UInt) : kotlin.Comparable<NonZeroU32> {
+	init {
+		_valid(value != 0u) { "zero is no NonZero" }
+	}
+
+	override fun compareTo(other: NonZeroU32): Int = value.compareTo(other.value)
+
+	override fun toString(): String = value.toString()
+
+	internal companion object {
+		/** Java's constructor, throwing `IllegalArgumentException` for zero. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("of")
+		fun `of-java`(value: UInt): NonZeroU32? = NonZeroU32(value)
+
+		/** [nonZero]'s value, as Java reads it. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("value")
+		fun `value-java`(nonZero: NonZeroU32?): UInt = nonZero!!.value
+	}
+}
+
+/** A Rust `NonZero<u64>`: a `ULong` that is never zero, which, made, throws `IllegalArgumentException`. */
+@kotlin.jvm.JvmInline
+value class NonZeroU64(val value: ULong) : kotlin.Comparable<NonZeroU64> {
+	init {
+		_valid(value != 0uL) { "zero is no NonZero" }
+	}
+
+	override fun compareTo(other: NonZeroU64): Int = value.compareTo(other.value)
+
+	override fun toString(): String = value.toString()
+
+	internal companion object {
+		/** Java's constructor, throwing `IllegalArgumentException` for zero. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("of")
+		fun `of-java`(value: ULong): NonZeroU64? = NonZeroU64(value)
+
+		/** [nonZero]'s value, as Java reads it. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("value")
+		fun `value-java`(nonZero: NonZeroU64?): ULong = nonZero!!.value
+	}
+}
+
+/** A Rust `NonZero<usize>`: a `USize` that is never zero, which, made, throws `IllegalArgumentException`. */
+@kotlin.jvm.JvmInline
+value class NonZeroUSize(val value: USize) : kotlin.Comparable<NonZeroUSize> {
+	init {
+		_valid(value.value != 0uL) { "zero is no NonZero" }
+	}
+
+	override fun compareTo(other: NonZeroUSize): Int = value.compareTo(other.value)
+
+	override fun toString(): String = value.toString()
+
+	internal companion object {
+		/** Java's constructor, throwing `IllegalArgumentException` for zero. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("of")
+		fun `of-java`(value: USize?): NonZeroUSize? = NonZeroUSize(value!!)
+
+		/** [nonZero]'s value, as Java reads it. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("value")
+		fun `value-java`(nonZero: NonZeroUSize?): USize? = nonZero!!.value
+	}
+}
+
+/** A Rust `NonZero<i8>`: a `Byte` that is never zero, which, made, throws `IllegalArgumentException`. */
+@kotlin.jvm.JvmInline
+value class NonZeroI8(val value: Byte) : kotlin.Comparable<NonZeroI8> {
+	init {
+		_valid(value != 0.toByte()) { "zero is no NonZero" }
+	}
+
+	override fun compareTo(other: NonZeroI8): Int = value.compareTo(other.value)
+
+	override fun toString(): String = value.toString()
+
+	internal companion object {
+		/** Java's constructor, throwing `IllegalArgumentException` for zero. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("of")
+		fun `of-java`(value: Byte): NonZeroI8? = NonZeroI8(value)
+
+		/** [nonZero]'s value, as Java reads it. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("value")
+		fun `value-java`(nonZero: NonZeroI8?): Byte = nonZero!!.value
+	}
+}
+
+/** A Rust `NonZero<i16>`: a `Short` that is never zero, which, made, throws `IllegalArgumentException`. */
+@kotlin.jvm.JvmInline
+value class NonZeroI16(val value: Short) : kotlin.Comparable<NonZeroI16> {
+	init {
+		_valid(value != 0.toShort()) { "zero is no NonZero" }
+	}
+
+	override fun compareTo(other: NonZeroI16): Int = value.compareTo(other.value)
+
+	override fun toString(): String = value.toString()
+
+	internal companion object {
+		/** Java's constructor, throwing `IllegalArgumentException` for zero. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("of")
+		fun `of-java`(value: Short): NonZeroI16? = NonZeroI16(value)
+
+		/** [nonZero]'s value, as Java reads it. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("value")
+		fun `value-java`(nonZero: NonZeroI16?): Short = nonZero!!.value
+	}
+}
+
+/** A Rust `NonZero<i32>`: a `Int` that is never zero, which, made, throws `IllegalArgumentException`. */
+@kotlin.jvm.JvmInline
+value class NonZeroI32(val value: Int) : kotlin.Comparable<NonZeroI32> {
+	init {
+		_valid(value != 0) { "zero is no NonZero" }
+	}
+
+	override fun compareTo(other: NonZeroI32): Int = value.compareTo(other.value)
+
+	override fun toString(): String = value.toString()
+
+	internal companion object {
+		/** Java's constructor, throwing `IllegalArgumentException` for zero. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("of")
+		fun `of-java`(value: Int): NonZeroI32? = NonZeroI32(value)
+
+		/** [nonZero]'s value, as Java reads it. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("value")
+		fun `value-java`(nonZero: NonZeroI32?): Int = nonZero!!.value
+	}
+}
+
+/** A Rust `NonZero<i64>`: a `Long` that is never zero, which, made, throws `IllegalArgumentException`. */
+@kotlin.jvm.JvmInline
+value class NonZeroI64(val value: Long) : kotlin.Comparable<NonZeroI64> {
+	init {
+		_valid(value != 0L) { "zero is no NonZero" }
+	}
+
+	override fun compareTo(other: NonZeroI64): Int = value.compareTo(other.value)
+
+	override fun toString(): String = value.toString()
+
+	internal companion object {
+		/** Java's constructor, throwing `IllegalArgumentException` for zero. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("of")
+		fun `of-java`(value: Long): NonZeroI64? = NonZeroI64(value)
+
+		/** [nonZero]'s value, as Java reads it. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("value")
+		fun `value-java`(nonZero: NonZeroI64?): Long = nonZero!!.value
+	}
+}
+
+/** A Rust `NonZero<isize>`: a `ISize` that is never zero, which, made, throws `IllegalArgumentException`. */
+@kotlin.jvm.JvmInline
+value class NonZeroISize(val value: ISize) : kotlin.Comparable<NonZeroISize> {
+	init {
+		_valid(value.value != 0L) { "zero is no NonZero" }
+	}
+
+	override fun compareTo(other: NonZeroISize): Int = value.compareTo(other.value)
+
+	override fun toString(): String = value.toString()
+
+	internal companion object {
+		/** Java's constructor, throwing `IllegalArgumentException` for zero. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("of")
+		fun `of-java`(value: ISize?): NonZeroISize? = NonZeroISize(value!!)
+
+		/** [nonZero]'s value, as Java reads it. */
+		@kotlin.jvm.JvmStatic
+		@kotlin.jvm.JvmName("value")
+		fun `value-java`(nonZero: NonZeroISize?): ISize? = nonZero!!.value
+	}
+}
+
+/**
+ * A value Rust's type cannot hold, refused as the runtime's type of it, such as a [Str],
+ * [Scalar], `NonZero`, [USize], [ISize], [U128], or [PathBuf], is made. Thrown out of a closure or trait method
+ * Rust called, it unwinds Rust to the Kotlin call that reached it, which throws it on, as
+ * the value had no Rust form to return.
+ */
+class InvalidValueException(message: String) : kotlin.IllegalArgumentException(message)
+
+/** Throws [InvalidValueException] of [message] unless [valid]. */
+internal inline fun _valid(valid: Boolean, message: () -> String) {
+	if (!valid) throw InvalidValueException(message())
+}
+
 /** [octets], throwing `IllegalArgumentException` unless there are [n]. */
 internal fun _octets(octets: ByteArray, n: Int): ByteArray {
 	kotlin.require(octets.size == n) { "${octets.size} octets, not $n" }
@@ -402,13 +840,11 @@ internal fun _unscoped(address: java.net.Inet6Address): java.net.Inet6Address {
 	return address
 }
 
-/** [text]'s UTF-8, throwing `IllegalArgumentException` for a lone surrogate, which UTF-8 has no form of. */
-@RuntimeApi
-@kotlin.jvm.JvmSynthetic
-fun _utf8(text: String): ByteArray = try {
+/** [text]'s UTF-8, throwing [InvalidValueException] for a lone surrogate, which UTF-8 has no form of. */
+internal fun _utf8(text: String): ByteArray = try {
 	text.encodeToByteArray(throwOnInvalidSequence = true)
 } catch (e: java.nio.charset.CharacterCodingException) {
-	throw kotlin.IllegalArgumentException("a String with a lone surrogate has no UTF-8", e)
+	throw InvalidValueException("a String with a lone surrogate has no UTF-8, as Rust's text is")
 }
 
 /** Whether the library runs on Windows, whose paths Rust holds as WTF-8. */
@@ -444,4 +880,34 @@ internal fun _wtf8(bytes: ByteArray): Boolean {
 		at += n
 	}
 	return true
+}
+
+/** Whether [bytes] are UTF-8, as Rust's text is. */
+internal fun _isUtf8(bytes: ByteArray): Boolean = try {
+	bytes.decodeToString(throwOnInvalidSequence = true)
+	true
+} catch (e: java.nio.charset.CharacterCodingException) {
+	false
+}
+
+/**
+ * The process's pointer width, which its native libraries share: Android's own answer on ART,
+ * and the JVM's data model elsewhere, as HotSpot, OpenJ9, and GraalVM report it. An object of
+ * its own, so a JVM that reports none fails only `USize` and `ISize`, not the file's other helpers.
+ */
+internal object _Width {
+	private val bits: Int = when (System.getProperty("java.vm.name")) {
+		"Dalvik" -> if (java.lang.Class.forName("android.os.Process").getMethod("is64Bit").invoke(null) as Boolean) 64 else 32
+		else -> when (val model = System.getProperty("sun.arch.data.model")) {
+			"64" -> 64
+			"32" -> 32
+			else -> throw kotlin.UnsupportedOperationException("the JVM reports no pointer width, sun.arch.data.model being $model")
+		}
+	}
+
+	/** The most a `usize` holds on the process's target. */
+	val USIZE_MAX: ULong = if (bits == 64) ULong.MAX_VALUE else UInt.MAX_VALUE.toULong()
+
+	/** The most an `isize` holds on the process's target, whose least is one less than its negation. */
+	val ISIZE_MAX: Long = (USIZE_MAX shr 1).toLong()
 }
