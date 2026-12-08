@@ -72,3 +72,110 @@ pub mod bodiless {
 		1
 	}
 }
+
+/// A string held as moq-net's `Path` holds one: inline bytes it reads back through
+/// `from_utf8_unchecked`, a static literal, or a shared suffix, compared and ordered by its
+/// string whichever way it is held, which a type deriving the traits over it inherits.
+pub mod short {
+	use std::borrow::Borrow;
+	use std::cmp::Ordering;
+	use std::sync::Arc;
+
+	const CAP: usize = 6;
+
+	#[derive(Clone)]
+	pub struct Short(Repr);
+
+	#[derive(Clone)]
+	enum Repr {
+		Inline { len: u8, buf: [u8; CAP] },
+		Static(&'static str),
+		Shared { start: u16, buf: Arc<str> },
+	}
+
+	impl Short {
+		/// Inline when it fits, else shared.
+		pub fn new(s: &str) -> Self {
+			if s.len() <= CAP {
+				let mut buf = [0; CAP];
+				buf[..s.len()].copy_from_slice(s.as_bytes());
+				Short(Repr::Inline { len: s.len() as u8, buf })
+			} else {
+				Short(Repr::Shared { start: 0, buf: s.into() })
+			}
+		}
+
+		pub fn from_static(s: &'static str) -> Self {
+			Short(Repr::Static(s))
+		}
+
+		/// `a/b`, built in place when it fits.
+		pub fn join(a: &str, b: &str) -> Self {
+			let len = a.len() + 1 + b.len();
+			if len <= CAP {
+				let mut buf = [0; CAP];
+				buf[..a.len()].copy_from_slice(a.as_bytes());
+				buf[a.len()] = b'/';
+				buf[a.len() + 1..len].copy_from_slice(b.as_bytes());
+				Short(Repr::Inline { len: len as u8, buf })
+			} else {
+				Short::new(&format!("{a}/{b}"))
+			}
+		}
+
+		/// The same string held shared, a suffix of a longer buffer.
+		pub fn shared(&self) -> Self {
+			let padded = format!("/{}", self.as_str());
+			Short(Repr::Shared { start: 1, buf: padded.as_str().into() })
+		}
+
+		pub fn as_str(&self) -> &str {
+			match &self.0 {
+				// SAFETY: `new` and `join` fill `buf[..len]` only from whole `str`s and ASCII.
+				Repr::Inline { len, buf } => unsafe { std::str::from_utf8_unchecked(&buf[..*len as usize]) },
+				Repr::Static(s) => s,
+				Repr::Shared { start, buf } => &buf[*start as usize..],
+			}
+		}
+	}
+
+	impl PartialEq for Short {
+		fn eq(&self, other: &Self) -> bool {
+			self.as_str() == other.as_str()
+		}
+	}
+
+	impl Eq for Short {}
+
+	impl PartialOrd for Short {
+		fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+			Some(self.cmp(other))
+		}
+	}
+
+	impl Ord for Short {
+		fn cmp(&self, other: &Self) -> Ordering {
+			self.as_str().cmp(other.as_str())
+		}
+	}
+
+	impl Borrow<str> for Short {
+		fn borrow(&self) -> &str {
+			self.as_str()
+		}
+	}
+
+	/// A struct deriving its comparisons over a `Short`, which compare by its string.
+	#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+	pub struct Named {
+		pub name: Short,
+		pub n: u8,
+	}
+
+	/// An enum deriving them, as moq-net's `Role` does.
+	#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+	pub enum Tag {
+		Bare,
+		Of(Vec<Short>),
+	}
+}

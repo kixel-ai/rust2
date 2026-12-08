@@ -27,9 +27,10 @@ use rust2_driver::builtin_derived;
 
 use crate::structure::{self, Ex, Node, Op, Term, Var};
 
+mod compare;
 mod fmt;
 mod model;
-mod path;
+mod utf8;
 
 /// A construct outside the subset, at its span.
 pub struct Refusal {
@@ -91,6 +92,9 @@ pub fn extract(tcx: TyCtxt<'_>, roots: &[String]) -> Extraction {
 		lowering: HashSet::new(),
 		order: Vec::new(),
 		implicit_calls: HashMap::new(),
+		instanced: HashSet::new(),
+		waiting: Vec::new(),
+		utf8_fields: HashMap::new(),
 		lens_closures: HashMap::new(),
 		stateful: HashSet::new(),
 		env: TypingEnv::fully_monomorphized(),
@@ -309,8 +313,15 @@ pub(crate) struct Cx<'tcx> {
 	/// Definitions being lowered and the order in which their dependencies finished.
 	lowering: HashSet<DefId>,
 	order: Vec<DefId>,
-	/// Calls made through a dictionary built during lowering.
+	/// Calls made through a dictionary built during lowering, or a Lean instance.
 	implicit_calls: HashMap<DefId, Vec<DefId>>,
+	/// The types whose hand-written comparisons' instances are written.
+	instanced: HashSet<DefId>,
+	/// The types holding one with a hand-written comparison whose derived instances wait for
+	/// its instances.
+	waiting: Vec<DefId>,
+	/// Whether every value of a type holds UTF-8 in a byte array up to a length, by `utf8.rs`.
+	utf8_fields: HashMap<utf8::Field, Result<(), String>>,
 	/// The typing environment of the function being translated, whose bounds a projection on
 	/// its type parameters normalizes under, such as `K: Sized` for `<Keys<K, V> as Iterator>::Item`.
 	env: TypingEnv<'tcx>,
@@ -570,7 +581,10 @@ impl<'tcx> Cx<'tcx> {
 			let lowered = self.function(did);
 			(self.krate, self.env, self.owner) = outer;
 			match lowered {
-				Ok(text) => self.module(did.krate).fns.push(text),
+				Ok(text) => {
+					self.module(did.krate).fns.push(text);
+					self.instances_after(did);
+				}
 				Err(refusal) => {
 					self.refusals.push(refusal);
 					self.shapes.get_mut(&did).expect("reached function has a shape").failed = true;
@@ -591,9 +605,6 @@ impl<'tcx> Cx<'tcx> {
 	/// which [`Self::function`] refuses.
 	fn callees(&self, did: DefId) -> Vec<DefId> {
 		let tcx = self.tcx;
-		if let Some(model) = self.path_model(did) {
-			return self.path_model_callees(did, model);
-		}
 		if !tcx.is_mir_available(did) {
 			return Vec::new();
 		}
@@ -607,6 +618,7 @@ impl<'tcx> Cx<'tcx> {
 		};
 		mir::visit::Visitor::visit_body(&mut named, body);
 		let mut out = named.out;
+		out.extend(self.comparison_callees(body));
 		for bb in body.basic_blocks.iter() {
 			// A closure's body is a function of its own, which the function hands on.
 			for stmt in &bb.statements {
@@ -738,8 +750,9 @@ impl<'tcx> Cx<'tcx> {
 				&& self.tcx.def_path_str(def.did()).contains("btree_map::"))
 	}
 
-	/// Whether the type's `PartialEq` is structural equality, which Lean's derived
-	/// `DecidableEq` is.
+	/// Whether the type's `PartialEq` is what Lean's instances compute: structural equality,
+	/// which a derived `DecidableEq` is, down to any type whose `PartialEq` is written by hand,
+	/// whose `BEq` instance calls it.
 	fn structural_eq(&self, ty: Ty<'tcx>) -> bool {
 		self.structural_eq_in(ty, &mut HashSet::new())
 	}
@@ -752,17 +765,18 @@ impl<'tcx> Cx<'tcx> {
 			ty::Array(t, _) | ty::Slice(t) | ty::Ref(_, t, _) => self.structural_eq_in(*t, seen),
 			// Its `PartialEq` compares the strings the model holds.
 			ty::Str => true,
-			ty::Adt(..) if self.moq_path_ty(ty) => true,
 			ty::Adt(def, args) => {
 				if !seen.insert(ty) {
 					return true;
 				}
 				if self.translated(def.did()) {
-					// A derived `PartialEq` calls each field's, which must be structural too.
-					self.derives_partial_eq(def.did())
-						&& def
-							.all_fields()
-							.all(|f| self.structural_eq_in(f.ty(self.tcx, *args).skip_norm_wip(), seen))
+					// A derived `PartialEq` calls each field's, which must be structural too, or
+					// written by hand, as the Lean instance it has.
+					self.custom_eq(def.did()).is_some()
+						|| self.derives_partial_eq(def.did())
+							&& def
+								.all_fields()
+								.all(|f| self.structural_eq_in(f.ty(self.tcx, *args).skip_norm_wip(), seen))
 				} else {
 					self.std_container(def.did(), args)
 						.is_some_and(|mut tys| tys.all(|t| self.structural_eq_in(t, seen)))
@@ -778,16 +792,17 @@ impl<'tcx> Cx<'tcx> {
 		matches!(self.std_name(did).as_str(), "BTreeMap" | "BTreeSet")
 	}
 
-	/// Whether `ty`'s Lean type holds a `BTreeMap` or `BTreeSet`, whose `==` skips the flag
-	/// Lean's `=` sees, so it has no `DecidableEq` and is compared by `==`.
-	fn holds_map(&self, ty: Ty<'tcx>) -> bool {
-		self.holds_map_in(ty, &mut HashSet::new())
+	/// Whether `ty`'s Lean type has no `DecidableEq` and is compared by `==`: it holds a
+	/// `BTreeMap` or `BTreeSet`, whose `==` skips the flag Lean's `=` sees, or a type whose
+	/// `PartialEq` or `Ord` is written by hand.
+	fn beq_only(&self, ty: Ty<'tcx>) -> bool {
+		self.holds_map_in(ty, &mut HashSet::new()) || self.holds_custom(ty)
 	}
 
 	fn holds_map_in(&self, ty: Ty<'tcx>, seen: &mut HashSet<DefId>) -> bool {
 		ty.walk().filter_map(|a| a.as_type()).any(|t| match t.kind() {
 			ty::Adt(def, _) if self.btree(def.did()) => true,
-			ty::Adt(def, _) if self.translated(def.did()) && !self.moq_path_ty(t) => {
+			ty::Adt(def, _) if self.translated(def.did()) => {
 				let tcx = self.tcx;
 				let args = ty::GenericArgs::identity_for_item(tcx, def.did());
 				// A field an associated type names is the type it normalizes to, as Lean's is.
@@ -806,7 +821,8 @@ impl<'tcx> Cx<'tcx> {
 	}
 
 	/// Whether the type's `Ord` is the lexicographic order Lean derives, and its
-	/// `PartialOrd` agrees, so a comparison and a `BTreeMap` key order as Lean's `compare`.
+	/// `PartialOrd` agrees, so a comparison and a `BTreeMap` key order as Lean's `compare`,
+	/// down to any type whose `Ord` is written by hand, whose `Ord` instance calls it.
 	fn structural_ord(&self, ty: Ty<'tcx>) -> bool {
 		self.structural_ord_in(ty, &mut HashSet::new())
 	}
@@ -816,22 +832,23 @@ impl<'tcx> Cx<'tcx> {
 			ty::Bool | ty::Int(_) | ty::Uint(_) | ty::Char | ty::Param(_) => true,
 			ty::Tuple(tys) => tys.iter().all(|t| self.structural_ord_in(t, seen)),
 			ty::Array(t, _) | ty::Slice(t) | ty::Ref(_, t, _) => self.structural_ord_in(*t, seen),
-			// Byte order on UTF-8, which is Lean's code point order on a `String`; a `String`'s
-			// and `Path`'s `Ord` order their strings so.
+			// Byte order on UTF-8, which is Lean's code point order on a `String`, as a `String`'s
+			// `Ord` orders it.
 			ty::Str => true,
-			ty::Adt(..) if self.moq_path_ty(ty) || self.string(ty) => true,
+			ty::Adt(..) if self.string(ty) => true,
 			ty::Adt(def, args) => {
 				if !seen.insert(ty) {
 					return true;
 				}
 				let tcx = self.tcx;
 				if self.translated(def.did()) {
-					self.derives(def.did(), tcx.get_diagnostic_item(rustc_span::sym::Ord))
-						&& self.derives(def.did(), tcx.lang_items().partial_ord_trait())
-						&& self.discriminants_in_order(*def)
-						&& def
-							.all_fields()
-							.all(|f| self.structural_ord_in(f.ty(tcx, *args).skip_norm_wip(), seen))
+					self.custom_cmp(def.did()).is_some()
+						|| self.derives(def.did(), tcx.get_diagnostic_item(rustc_span::sym::Ord))
+							&& self.derives(def.did(), tcx.lang_items().partial_ord_trait())
+							&& self.discriminants_in_order(*def)
+							&& def
+								.all_fields()
+								.all(|f| self.structural_ord_in(f.ty(tcx, *args).skip_norm_wip(), seen))
 				} else if self.is_cmp_ordering(def.did()) {
 					true
 				} else if self.std_name(def.did()) == "Result" {
@@ -1049,8 +1066,6 @@ impl<'tcx> Cx<'tcx> {
 			ty::Tuple(tys) => tys.iter().all(|t| self.clone_copies_in(t, active)),
 			// Cloning an `Arc` shares what it holds, which nothing writes in place.
 			ty::Adt(def, args) if self.std_name(def.did()) == "Arc" && self.global_at(args, 1) => true,
-			// Its derived `Clone` copies the string the model holds.
-			ty::Adt(..) if self.moq_path_ty(ty) => true,
 			ty::Array(t, _) => self.clone_copies_in(*t, active),
 			// An empty one clones to a fresh one, which forgets that it held an item.
 			ty::Adt(def, _) if self.btree(def.did()) => false,
@@ -1234,7 +1249,6 @@ impl<'tcx> Cx<'tcx> {
 				Some((inputs, output)) => self.fn_ty(&inputs, output, span)?,
 				None => self.param(self.krate, p.name),
 			},
-			ty::Adt(..) if self.moq_path_ty(ty) => "String".into(),
 			ty::Adt(def, args) if self.translated(def.did()) => {
 				if def.is_union() {
 					return refuse(span, format!("union `{ty}` is not supported"));
@@ -1815,6 +1829,7 @@ impl<'tcx> Cx<'tcx> {
 		self.adt_visiting.remove(&did);
 		if res.is_ok() {
 			self.adt_seen.insert(did);
+			self.queue_comparisons(did);
 		}
 		res
 	}
@@ -1913,7 +1928,12 @@ impl<'tcx> Cx<'tcx> {
 		// A map's `==` is not Lean's `=`, so a type holding one derives `BEq` alone. A generic
 		// type derives both, since its parameter may hold one.
 		let ty = tcx.type_of(did).instantiate_identity().skip_norm_wip();
-		out += if self.holds_map(ty) {
+		// A hand-written comparison's instances call its translation, after the types, and the
+		// instances of a type holding it wait for them there.
+		if self.holds_custom(ty) {
+			return Ok(out + "deriving Repr, Inhabited\n");
+		}
+		out += if self.beq_only(ty) {
 			"deriving Repr, BEq, Inhabited"
 		} else if args.types().next().is_some() {
 			"deriving Repr, DecidableEq, BEq, Inhabited"
@@ -2148,9 +2168,6 @@ impl<'tcx> Cx<'tcx> {
 	fn function(&mut self, did: DefId) -> R<String> {
 		let tcx = self.tcx;
 		let span = tcx.def_span(did);
-		if let Some(model) = self.path_model(did) {
-			return self.path_model_text(did, model);
-		}
 		if bodiless(tcx, did) {
 			let kind = match tcx.is_foreign_item(did) {
 				true => "an `extern` function",
@@ -2491,9 +2508,6 @@ fn skipped(tcx: TyCtxt<'_>, did: DefId) -> bool {
 				== tcx.get_diagnostic_item(rustc_span::sym::Debug)
 		})
 }
-
-/// The refusal of a function that reads `Path`'s representation without a model of its own.
-const PATH_REPR: &str = "reading moq-net's `Path` representation is not supported: its model holds the string alone";
 
 /// What a mutable reference local stands for.
 #[derive(Clone, Copy)]
@@ -3243,7 +3257,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 		let mut texts = vec![self.vars[ret].name.clone()];
 		let mut reads: BTreeSet<usize> = [ret].into();
 		for step in &steps {
-			if let Proj::At(k, ty) = step {
+			if let Proj::At(k, ty, _) = step {
 				tys.push(ty.clone());
 				texts.push(k.text.clone());
 				reads.extend(&k.reads);
@@ -3717,9 +3731,6 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 
 	/// A field projection from a value of type `ty`.
 	fn field(&mut self, ty: Ty<'tcx>, variant: Option<VariantIdx>, f: FieldIdx, span: Span) -> R<Proj> {
-		if self.cx.moq_path_ty(ty) {
-			return refuse(span, PATH_REPR);
-		}
 		match ty.kind() {
 			ty::Tuple(tys) => Ok(Proj::Tuple(f.as_usize(), tys.len())),
 			// What a closure captures, in its body.
@@ -4190,9 +4201,6 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			)),
 			AggregateKind::Adt(did, variant, _, _, None) => {
 				let tcx = self.cx.tcx;
-				if self.cx.moq_path(*did) {
-					return refuse(span, PATH_REPR);
-				}
 				let def = tcx.adt_def(*did);
 				let lean_ty = self.cx.ty(ty, span)?;
 				let var = def.variant(*variant);
@@ -4465,19 +4473,32 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			if tcx.erase_and_anonymize_regions(self_ty) != tcx.erase_and_anonymize_regions(rhs_ty) {
 				return refuse(span, format!("comparing `{self_ty}` with `{rhs_ty}` is not supported"));
 			}
+			let name = tcx.item_name(callee);
+			// A hand-written `eq`, called itself, and `ne` as its default, `!eq`.
+			if let Some(f) = self.cx.hand_eq(self_ty) {
+				let a = self.operand(&args[0].node, span)?;
+				let b = self.operand(&args[1].node, span)?;
+				let v = self.hand_compare(f, &a, &b, span)?;
+				let v = match name.as_str() {
+					"eq" => v,
+					"ne" => compound(format!("!{}", v.paren()), &[&v]),
+					_ => return refuse(span, format!("`PartialEq::{name}` is not supported")),
+				};
+				self.assign(*destination, v, span, ops)?;
+				return Ok(false);
+			}
 			if !self.cx.structural_eq(self_ty) {
 				return refuse(span, format!("`PartialEq` of `{self_ty}` is not structural equality"));
 			}
 			let a = self.operand(&args[0].node, span)?;
 			let b = self.operand(&args[1].node, span)?;
 			let (a, b) = strip_lits(a, b);
-			let name = tcx.item_name(callee);
 			let (sym, beq) = match name.as_str() {
 				"eq" => ("=", "=="),
 				"ne" => ("≠", "!="),
 				_ => return refuse(span, format!("`PartialEq::{name}` is not supported")),
 			};
-			let ex = if self.cx.holds_map(self_ty) {
+			let ex = if self.cx.beq_only(self_ty) {
 				compound(format!("{} {beq} {}", a.paren(), b.paren()), &[&a, &b])
 			} else {
 				let prop = format!("{} {sym} {}", a.paren(), b.paren());
@@ -4933,13 +4954,16 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 					if !self.cx.structural_eq(t) {
 						return refuse(span, format!("`{t}` passed where `PartialEq` must be structural"));
 					}
-					// The bound is a `DecidableEq`, which a map has none of.
-					if self.cx.holds_map(t) {
+					// The bound is a `DecidableEq`, which a map has none of, nor a type whose
+					// comparison is written by hand.
+					if self.cx.beq_only(t) {
+						let holds = match self.cx.holds_custom(t) {
+							true => "a type whose comparison is written by hand",
+							false => "a map or set",
+						};
 						return refuse(
 							span,
-							format!(
-								"`{t}`, which holds a map or set, passed where `PartialEq` is bound is not supported"
-							),
+							format!("`{t}`, which holds {holds}, passed where `PartialEq` is bound is not supported"),
 						);
 					}
 				}
@@ -5101,7 +5125,7 @@ impl<'a, 'tcx> Fx<'a, 'tcx> {
 			&& tcx.trait_impl_of_assoc(callee).is_none()
 			&& !text.contains(":=")
 			&& reads.first().is_some_and(|r| r.atom && !r.text.starts_with('('))
-			&& matches!(sig.inputs().first().map(|t| t.peel_refs().kind()), Some(ty::Adt(d, _)) if self.cx.translated(d.did()) && !self.cx.moq_path(d.did()));
+			&& matches!(sig.inputs().first().map(|t| t.peel_refs().kind()), Some(ty::Adt(d, _)) if self.cx.translated(d.did()));
 		let text = if method {
 			let name = self.cx.fn_name(callee);
 			let short = name.rsplit('.').next().expect("names have parts");
@@ -5557,11 +5581,13 @@ enum Proj {
 		to: u64,
 		from_end: bool,
 	},
-	/// The value at this key of a `BTreeMap`, which holds it wherever a lens reads it, and the
-	/// key's Lean type.
-	At(Ex, String),
+	/// The value at this key of a `BTreeMap`, which holds it wherever a lens reads it, the
+	/// key's Lean type, and, for a borrowed form of the key, the function lending it.
+	At(Ex, String, Option<String>),
 	/// What an `Option` holds, which is `Some` wherever a lens reads it.
 	Some,
+	/// Items `b..e` of an array, which `index_mut` checked when it made the lens.
+	Range(Ex, Ex),
 }
 
 fn project(base: &Ex, proj: &Proj) -> Ex {
@@ -5583,8 +5609,15 @@ fn project(base: &Ex, proj: &Proj) -> Ex {
 			};
 			compound(format!("{}.extract {from} {end}", base.paren()), &[base])
 		}
-		Proj::At(k, _) => compound(format!("{}.valueAt {}", base.paren(), k.paren()), &[base, k]),
+		Proj::At(k, _, by) => compound(
+			format!("{}.valueAt{} {}", base.paren(), by_fn(by), k.paren()),
+			&[base, k],
+		),
 		Proj::Some => atom_of(format!("{}.get!", base.paren()), &[base]),
+		Proj::Range(b, e) => compound(
+			format!("Rust.rangeAt {} {} {}", base.paren(), b.paren(), e.paren()),
+			&[base, b, e],
+		),
 	}
 }
 
@@ -5612,12 +5645,27 @@ fn update(container: &Ex, proj: &Proj, value: Ex) -> Ex {
 			format!("{}.set! {}.toNat {}", container.paren(), i.paren(), value.paren()),
 			&[container, i, &value],
 		),
-		Proj::At(k, _) => compound(
-			format!("{}.setAt {} {}", container.paren(), k.paren(), value.paren()),
+		Proj::At(k, _, by) => compound(
+			format!(
+				"{}.setAt{} {} {}",
+				container.paren(),
+				by_fn(by),
+				k.paren(),
+				value.paren()
+			),
 			&[container, k, &value],
 		),
 		Proj::Some => compound(format!("some {}", value.paren()), &[&value]),
+		Proj::Range(b, _) => compound(
+			format!("Rust.setRange {} {} {}", container.paren(), b.paren(), value.paren()),
+			&[container, b, &value],
+		),
 	}
+}
+
+/// The suffix of a map's `valueAt` or `setAt` by a borrowed form of its key, which `by` lends.
+fn by_fn(by: &Option<String>) -> String {
+	by.as_ref().map(|f| format!("By {f}")).unwrap_or_default()
 }
 
 /// The Lean path to field `i` of a right-nested tuple of `n`.
