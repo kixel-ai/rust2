@@ -12,10 +12,10 @@ What stays here once every child has merged, the gate: moq-net runs in a browser
 rust2-wasm, and one report compares the same `pub` API through rust2-wasm, through
 simplified rust2-ts, and hand-written (`@moq/net`), led by the realistic DOM/Web-API
 boundary pipeline in [dom-boundary-bench](/quest/m1/ts-simplify/dom-boundary-bench.md)
-(with the codec/model routes in [routes](/quest/m2/wasm/routes.md) as supporting
-measurements), on end-to-end latency, CPU time, shipped bytes, and startup, in Chrome
-and Firefox. The maintainer decides from it whether translation continues, and for which
-crates.
+(with the existing codec routes as supporting measurements, and `bench/ffi`'s model cases
+tracked separately in [routes](/quest/m3/ts-model/routes.md) once `ts-model` lands), on
+end-to-end latency, CPU time, shipped bytes, and startup, in Chrome and Firefox. The
+maintainer decides from it whether translation continues, and for which crates.
 
 ## Plan
 
@@ -30,7 +30,7 @@ Decided with the maintainer on 2026-11-09, in the quest audit:
   an improvement over WASM", and wasm-bindgen "is kind of annoying to work with". This
   supersedes moq's 2026-10-12 "WASM is transitional and JS-only is the final goal"
   ([moq's quest](https://github.com/moq-dev/moq/blob/main/quest/m5/rs2ts-js.md)) and
-  [the model epic](/quest/m2/ts-model/README.md)'s 2026-11-01 "the translated model is
+  [the model epic](/quest/m3/ts-model/README.md)'s 2026-11-01 "the translated model is
   moq's browser route". Rejected: JS-only staying the goal, with rust2-wasm only a
   baseline; pausing rust2-ts until rust2-wasm is measured.
 - ✅ Web and WASI are separate targets. [The web target](/ffi/README.md#typescript-web) calls
@@ -58,7 +58,7 @@ Decided with the maintainer on 2026-11-12, in the quest audit:
   with overflow checks and debug assertions on. So
   [#851](https://github.com/kixel-ai/rust2/pull/851) added a TypeScript column to
   [the binding benchmark](/bench/ffi/README.md), whose cases cross handles, records,
-  objects, reads, and payloads, and [the measurement](/quest/m2/wasm/routes.md) adds the
+  objects, reads, and payloads, and [the measurement](/quest/m3/ts-model/routes.md) adds the
   translation of the same cases, a cold start, and matching build profiles. Rejected:
   startup and profiles only, with compute-only workloads; rewording the gate to what the
   benchmark measured.
@@ -94,8 +94,8 @@ Decided with the maintainer on 2026-11-16, on
   Rejected: both browsers in `just ffi test`.
 
 The gate sets no threshold, as the other benchmarks set none. It compares every workload
-all routes run, the codec's today and the model's once it translates, so it need not wait on moq's
-[model rewrite](https://github.com/moq-dev/moq/blob/main/quest/m3/rs2ts-model-subset.md).
+all routes run (the DOM/Web-API boundary pipeline and the codec's today), without waiting
+on [ts-model](/quest/m3/ts-model/README.md).
 
 Why this shape, from the audit's survey of 2026's tools:
 
@@ -122,6 +122,13 @@ performance comparison around realistic browser DOM/Web-API boundary pipelines
 parsing, and keep `rust2-ts` and `rust2-wasm` strictly as separate binaries sharing
 `@rust2/std` at crate boundaries with no automatic WASM fallback (rejected: judging
 `rust2-ts` on integer parsing; adding `--wasm` fallback inside `rust2-ts`).
+
+Decided with the maintainer on 2026-12-07, in `/quest-plan`: ✅ ship `moq-net` (including
+`kio::log`, `frame::Segment`, and `Path`) to browsers WASM-first without sacrificing native
+Rust hot-path performance, and move [routes](/quest/m3/ts-model/routes.md) out of this epic
+into [ts-model](/quest/m3/ts-model/README.md) (in `m3`) so this gate is not blocked on
+translating `moq-net`'s model (rejected: deleting `routes.md`; keeping `routes.md` inside
+`m2/wasm/`).
 
 ## Required
 
