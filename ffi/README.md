@@ -1689,8 +1689,10 @@ take this one through a `go.work`.
   since cgo gives each its own C types: callers use neither. An **opaque value** is a
   struct of its bytes, `Bytes_`, and `Made_`, true once Rust made it: a zero value panics
   where Rust would read it, and `==` does not compile, since bytes alike need not be
-  equal, so `Equal`, if it has one, is Rust's. A `&mut self` method has a pointer
-  receiver, which it assigns what Rust wrote back.
+  equal, so `Equal`, if it has one, is Rust's. A `&mut self` method of an opaque value or a
+  record has a pointer receiver, which it assigns what Rust wrote back; of a data enum, whose
+  interface's methods cannot change the variant, it is a function of the package taking a
+  pointer to it (`LampToggle(&lamp)`).
 - **Bytes** a call takes are a `[]byte`, and text a `string`, each read in place: Go's
   memory, pinned where C reads it through other memory. Bytes Rust passes a callback are
   copied into a `[]byte`. Bytes anywhere else, such as those Rust returns or a record
@@ -1709,13 +1711,27 @@ take this one through a `go.work`.
   the exported crate, holds it near what is lent. `Copy()` copies it out. Text Rust returns is copied once into a `string`, and Rust's
   freed at the call. A path is a `string`
   of the OS's bytes, which need not be UTF-8. `Option<T>` is `*T`, or for an object its
-  pointer, nil for `None`. A tuple is `rt.Tuple2[A, B]` and so on, but a tuple of one is its
+  pointer, nil for `None`. `Option<Option<T>>` is a `*std.Option[T]`, nil for the outer
+  `None`, so only the inner level wraps: `std.Some(v)` or `std.None[T]()`, read by `Get()`,
+  whose zero value is `None`. A `Result` inside another type is a `std.Result[T, E]`, `()`
+  either side a `struct{}`: `std.Ok[T, E](v)` or `std.Err[T, E](e)`, read by `Value()` and
+  `Err()`, whose zero value is an error of `E`'s zero. An `Arc<T>` of an exported object is
+  its pointer, as `&T` is: a call taking one holds it, as one borrowing it does, and closes
+  nothing, but Rust moves the value of a handle that owns it into a new `Arc`, so a later
+  call on that handle returns an error matching `std.ErrClosed`; one Rust returns owns a
+  handle sharing the `Arc`, whose `&mut self` methods return an error matching
+  `std.ErrBorrowed`. A tuple is `rt.Tuple2[A, B]` and so on, but a tuple of one is its
   element, and one returned whole is the function's results. A `[u8; N]` is a `[N]byte`.
 - **Lossless types**: each holds every value of its Rust type, so one passed in and
   returned is the same value, and none panics. Where Go's own type does not, the
   runtime's crosses, with conversions to and from Go's that return an error matching
   `std.ErrInvalid` for a value the other has no room for. A `u128` is a `std.U128{Hi, Lo}`,
-  converted by `Big()` and `std.U128Of(*big.Int)`. A `Duration` is a `std.Duration`, whose
+  converted by `Big()` and `std.U128Of(*big.Int)`, and an `i128` a `std.I128{Hi, Lo}` of its
+  two's complement, `Hi` signed, converted by `Big()` and `std.I128Of(*big.Int)`. A
+  `NonZero<u128>` or `NonZero<i128>` is a `std.NonZeroU128` or `std.NonZeroI128`, made by
+  `std.NonZeroU128Of(std.U128)` or `std.NonZeroI128Of(std.I128)`, which fail on zero, so no
+  call taking one checks it, and read by `Get()`; as C#'s does, it holds one less than its
+  value, so its zero value is one. A `Duration` is a `std.Duration`, whose
   zero value is zero and whose `Secs()` and `Nanos()` are Rust's: `std.NewDuration(secs,
   nanos)` carries nanoseconds past a second into the seconds, as Rust's `Duration::new`
   does, `std.DurationOf(time.Duration)` fails on a negative one, and `Std()` fails past
@@ -1728,18 +1744,22 @@ take this one through a `go.work`.
   `IpAddr` has no room for, or a flow label `netip` has none for; a scope is a zone of its
   number, and a zone converts by its number or its interface's name. Every one compares
   with `==`. A `string` that is not UTF-8, a `rune` that is not a Unicode scalar value,
-  a path that is not WTF-8 on Windows, or a zero for a `NonZero`, fails the call taking it,
+  a path that is not WTF-8 on Windows, a zero for a `NonZero` of 64 bits or fewer, or a slice
+  of another length than the `[T; N]` it is passed for, fails the call taking it,
   anywhere in its arguments, before it is made, with an error matching `std.ErrInvalid`, so
   every such call returns an `error`, on every target for a path too, `Equal` of a value
   holding text too, and `String()` and `GoString()` the error's text; what a closure or
   trait Go implements returns Rust has no caller to return one to, so it aborts.
 - **Lists**: a `Vec<T>`, `&[T]`, or `Box<[T]>` is a `[]T`; one of a
   fixed-width integer other than `u8` (bytes) or `u128`, or of a float, is lent in place, pinned for the call, as bytes are, and
-  one Rust returns is copied out whole.
+  one Rust returns is copied out whole. A `VecDeque<T>`, a `BinaryHeap<T>` (its items in
+  `into_vec`'s order), a `SmallVec<[T; N]>`, and a `[T; N]` of any `T` but `u8` are a `[]T`
+  too. A `BTreeSet<T>` or `HashSet<T>` is a `[]T`, and a `BTreeMap<K, V>` or `HashMap<K, V>`
+  a `[]rt.Tuple2[K, V]`, a hash collection's items in no order Rust promises.
 - **Errors**: a `Result` returns an `error` last. An exported error type is returned as
   itself, implementing `error` with its `Display`, else its `Debug`, and any other in a struct
   `<T>Error{Value}`, such as `rt.StringError`, in the package of the last crate a type
-  in it belongs to, or `rt` for none. Ranges and bounds are `rt` types too
+  in it belongs to, or `rt` for none, but `()`, which is `std.ErrUnit`. Ranges and bounds are `rt` types too
   (`rt.RangeU64`).
 - **Traits** are interfaces. Once Rust drops an implementation, it is closed if it is an
   `io.Closer`.

@@ -2534,7 +2534,7 @@ fn swift(calls: &[Call], source: &str) -> String {
 fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 	// How the generated `func` returns: its values, and whether an error follows them. A
 	// method is named after its receiver, as `(self *T) M`.
-	let results = |function: &str| -> (usize, bool) {
+	let result_types = |function: &str| -> (Vec<String>, bool) {
 		let at = source
 			.find(&format!("\nfunc {function}("))
 			.unwrap_or_else(|| panic!("the Go declares {function}"));
@@ -2554,7 +2554,7 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 		}
 		let result = line[close + 1..].trim().trim_end_matches('{').trim();
 		let Some(list) = result.strip_prefix('(').and_then(|r| r.strip_suffix(')')) else {
-			return (1, false);
+			return (vec![result.to_string()], false);
 		};
 		let (mut types, mut depth) = (vec![String::new()], 0);
 		for c in list.chars() {
@@ -2570,7 +2570,14 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 			types.last_mut().unwrap().push(c);
 		}
 		let error = types.last().unwrap().trim() == "error";
-		(types.len() - usize::from(error), error)
+		if error {
+			types.pop();
+		}
+		(types.into_iter().map(|t| t.trim().to_string()).collect(), error)
+	};
+	let results = |function: &str| -> (usize, bool) {
+		let (types, error) = result_types(function);
+		(types.len(), error)
 	};
 	// The value of a call of `function`, in the form a parameter takes it.
 	let value = |function: &str, call: String| match results(function) {
@@ -2657,7 +2664,32 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 			Kind::Maybe => match (seed % 2, handle(&format!("Maybe{n}"))) {
 				(0, _) => format!("one(s.Maybe{n}(nil))"),
 				(_, true) => format!("one(s.Maybe{n}({}))", made(seed)),
-				(_, false) => format!("one(s.Maybe{n}(ptr({})))", made(seed)),
+				(_, false) => {
+					// An `Option` of an `Option` wraps its inner level in a `std.Option`, of
+					// what `Make` returns as its own `Option`: a pointer, a handle, or a
+					// `std.Option` itself.
+					let param = params(&format!("Maybe{n}"));
+					let param = param
+						.split(", ")
+						.find_map(|p| p.strip_prefix("v "))
+						.expect("Maybe takes v");
+					let wrap = match param.split_once("std.Option[") {
+						Some((_, held)) => {
+							let held = held.strip_suffix(']').unwrap();
+							let made = &result_types(&format!("Make{n}")).0[0];
+							match () {
+								_ if *made == format!("*{held}") => "someOf",
+								// An `Option` of an `Option` of a handle, spelled as its own
+								// `Option` is.
+								_ if made == param => "someOfNestedHandle",
+								_ if made.contains("std.Option[") => "someOfNested",
+								_ => "someOfHandle",
+							}
+						}
+						None => "",
+					};
+					format!("one(s.Maybe{n}(ptr({wrap}({}))))", made(seed))
+				}
 			},
 			Kind::Held => {
 				let holder = format!("(self *Holder{n})");
@@ -2756,10 +2788,43 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 }
 
 /// What the Go driver's lines call besides: `ptr` points at a value, as an `Option<&T>`
-/// takes it; `failed` is what `f` returns of the value a `Result`'s error holds, an object
-/// that is the error or the `Value` of the runtime's error of it.
+/// takes it; `someOf` and its kin are an `Option` a call returned as the `std.Option` an
+/// `Option` of it holds; `failed` is what `f` returns of the value a `Result`'s error holds,
+/// an object that is the error or the `Value` of the runtime's error of it.
 const GO_HELPERS: &str = "func ptr[T any](v T) *T {
 	return &v
+}
+
+func someOf[T any](v *T) std.Option[T] {
+	if v == nil {
+		return std.None[T]()
+	}
+	return std.Some(*v)
+}
+
+func someOfHandle[T any](v *T) std.Option[*T] {
+	if v == nil {
+		return std.None[*T]()
+	}
+	return std.Some(v)
+}
+
+func someOfNested[T any](v *std.Option[T]) std.Option[*T] {
+	if v == nil {
+		return std.None[*T]()
+	}
+	if t, ok := v.Get(); ok {
+		return std.Some(&t)
+	}
+	return std.Some[*T](nil)
+}
+
+func someOfNestedHandle[T any](v *std.Option[*T]) std.Option[*T] {
+	if v == nil {
+		return std.None[*T]()
+	}
+	t, _ := v.Get()
+	return std.Some(t)
 }
 
 func failed[A, B any](f func(A) B, err error) B {

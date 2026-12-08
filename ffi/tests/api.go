@@ -1492,6 +1492,28 @@ func checked() {
 	check(must(std.U128Of(most)) == std.U128{Hi: math.MaxUint64, Lo: math.MaxUint64}, "u128's most converts")
 	check(api.SameU128(must(std.U128Of(most))).Big().Cmp(most) == 0, "a u128 converts back")
 
+	// i128s: converted to and from big.Int within i128's range, and negated by Rust.
+	half := new(big.Int).Lsh(big.NewInt(1), 127)
+	invalid(second(std.I128Of(half)), "an int past i128 fails")
+	least := new(big.Int).Neg(half)
+	invalid(second(std.I128Of(new(big.Int).Sub(least, big.NewInt(1)))), "an int below i128 fails")
+	check(must(std.I128Of(least)) == std.I128{Hi: math.MinInt64}, "i128's least converts")
+	check(must(std.I128Of(big.NewInt(-1))) == std.I128{Hi: -1, Lo: math.MaxUint64}, "-1 is all ones")
+	check(api.NegatedWide(must(std.I128Of(least))).Big().Cmp(least) == 0, "i128's least negates to itself, wrapping")
+	check(api.NegatedWide(must(std.I128Of(big.NewInt(5)))).Big().Int64() == -5, "an i128 converts back")
+	// NonZeros of 128 bits: zero fails where it converts, and the zero value is one.
+	invalid(second(std.NonZeroU128Of(std.U128{})), "a zero is no NonZeroU128")
+	invalid(second(std.NonZeroI128Of(std.I128{})), "a zero is no NonZeroI128")
+	check(std.NonZeroU128{}.Get() == std.U128{Lo: 1}, "the zero NonZeroU128 is one")
+	check(std.NonZeroI128{}.Get() == std.I128{Lo: 1}, "the zero NonZeroI128 is one")
+	check(must(std.NonZeroI128Of(std.I128{Hi: -1, Lo: math.MaxUint64})).Get() == std.I128{Hi: -1, Lo: math.MaxUint64}, "a NonZeroI128 of -1 holds it")
+	check(must(std.NonZeroU128Of(std.U128{Hi: 1})).Get() == std.U128{Hi: 1}, "a NonZeroU128 borrows across its halves")
+	// An array's slice of another length fails the call.
+	invalid(second(api.SumThree([]uint16{1, 2})), "a slice shorter than its array fails the call")
+	invalid(second(api.SumThree([]uint16{1, 2, 3, 4})), "a slice longer than its array fails the call")
+	// A () error is std.ErrUnit.
+	check(errors.Is(second(api.Halve(3)), std.ErrUnit), "Result<T, ()> returns std.ErrUnit")
+
 	// Addresses: each family converted from netip only where it fits, and back.
 	invalid(second(std.SocketAddrV4Of(netip.MustParseAddrPort("[::]:1"))), "an IPv6 address is no SocketAddrV4")
 	invalid(second(std.SocketAddrV6Of(netip.MustParseAddrPort("1.2.3.4:1"))), "an IPv4 address is no SocketAddrV6")
