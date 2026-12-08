@@ -35,7 +35,7 @@ use crate::abi::{self, Abi, Sig, Ty, pascal};
 use crate::c::{camel, indent, strip_refs};
 use crate::doc;
 use crate::glue::{rs, std_version};
-use crate::ir::{Access, Closure, Family, Function, FutureOutput, Int, Literal, Type};
+use crate::ir::{Access, Closure, Collection, Family, Function, FutureOutput, Int, Literal, Type};
 use rust2_ir::{Package, StableHasher};
 
 const RUNTIME: &str = include_str!("../runtime/rt.ts");
@@ -1072,8 +1072,6 @@ impl<'a> Gen<'a> {
 	fn tt(&mut self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
-			// TODO(value-gaps): this binding's form of the new value types.
-			Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 | Type::Result(..) | Type::Arc(_) => "VALUE_GAPS_TODO".to_string(),
 			Type::ValueFuture(output) => format!("Promise<{}>", self.resolved_t(output)),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
@@ -1088,7 +1086,8 @@ impl<'a> Gen<'a> {
 			Type::F32 => "std.f32".to_string(),
 			Type::F64 => "std.f64".to_string(),
 			Type::Int(_) | Type::NonZero(_) | Type::Char => "number".to_string(),
-			Type::U128 => "std.u128".to_string(),
+			Type::U128 | Type::NonZeroU128 => "std.u128".to_string(),
+			Type::I128 | Type::NonZeroI128 => "std.i128".to_string(),
 			Type::Str | Type::String => "string".to_string(),
 			Type::Slice | Type::Vec | Type::Bytes | Type::Array(_) => "Uint8Array".to_string(),
 			Type::Path | Type::PathBuf => "std.PathBuf".to_string(),
@@ -1116,9 +1115,13 @@ impl<'a> Gen<'a> {
 					true => "std.None",
 					false => "undefined",
 				};
-				format!("{} | {none}", self.tt(inner))
+				format!("{} | {none}", self.inner_t(inner))
 			}
-			Type::Box(inner) | Type::Ref(_, inner) => self.tt(inner),
+			Type::Result(ok, err) => {
+				let ok_t = self.tt(ok);
+				format!("std.Result<{}, {}>", self.value(ok, &ok_t), self.err_t(err))
+			}
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.tt(inner),
 			Type::Record(i) => self.named(self.class(&abi.record(*i))),
 			Type::Enum(i) => self.named(self.class(&abi.enumeration(*i))),
 			Type::Object(i) => self.named(self.class(&abi.object(*i))),
@@ -1132,7 +1135,7 @@ impl<'a> Gen<'a> {
 					ok => self.tt(ok),
 				};
 				let ret = match &closure.err {
-					Some(err) => format!("std.Result<{}, {}>", self.value(&closure.ok, &ok), self.tt(err)),
+					Some(err) => format!("std.Result<{}, {}>", self.value(&closure.ok, &ok), self.err_t(err)),
 					None => ok,
 				};
 				format!("({}) => {ret}", params.join(", "))
@@ -1155,6 +1158,32 @@ impl<'a> Gen<'a> {
 				let elements: Vec<String> = elements.iter().map(|e| self.tt(e)).collect();
 				format!("[{}]", elements.join(", "))
 			}
+		}
+	}
+
+	/// The TypeScript type of `ty` inside an `Option`: an `Option` there is a `std.Option`,
+	/// as a nullable of a nullable would merge their `None`s.
+	fn inner_t(&mut self, ty: &Type) -> String {
+		match ty.base() {
+			Type::Option(inner) => format!("std.Option<{}>", self.tt(inner)),
+			_ => self.tt(ty),
+		}
+	}
+
+	/// The TypeScript type of a `Result`'s error `err`: `std.UnitError` for `()`.
+	fn err_t(&mut self, err: &Type) -> String {
+		match err {
+			Type::Unit => "std.UnitError".to_string(),
+			err => self.tt(err),
+		}
+	}
+
+	/// The error `err` of a failed call, owned at `p`: a new `std.UnitError` for `()`, which
+	/// C passes no value of.
+	fn error_get(&mut self, err: &Type, p: &str) -> String {
+		match err {
+			Type::Unit => "new std.UnitError()".to_string(),
+			err => self.get(err, p, true),
 		}
 	}
 
@@ -1256,6 +1285,9 @@ impl<'a> Gen<'a> {
 		}
 		if let Some(elements) = abi.tuples.get(name) {
 			return Shape::Fields(elements.iter().map(|e| abi.ty(e)).collect());
+		}
+		if let Some((ok, err)) = abi.results.get(name) {
+			return Shape::Fields(result_fields(abi, ok, err));
 		}
 		if let Some(i) = abi.record_named(name) {
 			let record = &abi.api.records[i];
@@ -1378,11 +1410,9 @@ impl<'a> Gen<'a> {
 			ty,
 			Ty::Handle { .. }
 				| Ty::Future(_)
-				| Ty::Out(_)
-				| Ty::In(_)
+				| Ty::Out(_) | Ty::In(_)
 				| Ty::InOut(_)
-				| Ty::Fn(..)
-				| Ty::Data
+				| Ty::Fn(..) | Ty::Data
 				| Ty::Jni(_)
 		)
 	}
@@ -1434,15 +1464,12 @@ impl<'a> Gen<'a> {
 		!matches!(
 			ty,
 			Ty::F32
-				| Ty::F64
-				| Ty::Buf
-				| Ty::U128
-				| Ty::Duration
+				| Ty::F64 | Ty::Buf
+				| Ty::U128 | Ty::Duration
 				| Ty::SocketAddr(_)
 				| Ty::IpAddr(_)
 				| Ty::Struct(_)
-				| Ty::Waker
-				| Ty::ForeignFuture
+				| Ty::Waker | Ty::ForeignFuture
 				| Ty::PayloadFuture
 				| Ty::ValueFuture(_)
 				| Ty::Payload
@@ -1485,7 +1512,8 @@ impl<'a> Gen<'a> {
 			Type::F32 => format!("rt.f32Get({p})"),
 			Type::F64 => format!("rt.f64Get({p})"),
 			Type::Char => format!("rt.dv().getUint32({p}, true)"),
-			Type::U128 => format!("rt.u128Get({p})"),
+			Type::U128 | Type::NonZeroU128 => format!("rt.u128Get({p})"),
+			Type::I128 | Type::NonZeroI128 => format!("rt.i128Get({p})"),
 			Type::Str | Type::String => match own {
 				true => format!("rt.str({p})"),
 				false => format!("rt.strLent({p})"),
@@ -1521,7 +1549,7 @@ impl<'a> Gen<'a> {
 				let value = self.get(inner.base(), p, own);
 				format!("(rt.isNone({p}) ? undefined : {value})")
 			}
-			Type::Box(inner) | Type::Ref(_, inner) => self.get(inner, p, own),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.get(inner, p, own),
 			Type::Enum(i) if abi.api.enums[*i].plain() => {
 				let lift = self.enum_lift(*i);
 				format!("{lift}(rt.dv().getInt32({p}, true))")
@@ -1529,6 +1557,7 @@ impl<'a> Gen<'a> {
 			Type::Record(_)
 			| Type::Enum(_)
 			| Type::Option(_)
+			| Type::Result(..)
 			| Type::List(..)
 			| Type::Tuple(_)
 			| Type::Range(_)
@@ -1573,6 +1602,9 @@ impl<'a> Gen<'a> {
 				format!("rt.{put}({p}, {});", self.checked(ty, e))
 			}
 			Type::U128 => format!("rt.u128Put({p}, {e});"),
+			Type::NonZeroU128 => format!("rt.u128Put({p}, std.nonZero({e}));"),
+			Type::I128 => format!("rt.i128Put({p}, {e});"),
+			Type::NonZeroI128 => format!("rt.i128Put({p}, std.nonZero({e}));"),
 			Type::Str | Type::String => match take {
 				true => format!("rt.copied({p}, {e});"),
 				false => format!("rt.putStr({p}, {e});"),
@@ -1606,7 +1638,7 @@ impl<'a> Gen<'a> {
 					),
 				}
 			}
-			Type::Box(inner) | Type::Ref(_, inner) => self.put(inner, e, p, take),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.put(inner, e, p, take),
 			Type::Enum(i) if abi.api.enums[*i].plain() => {
 				let lower = self.enum_lower(*i);
 				format!("rt.put32({p}, {lower}({e}));")
@@ -1621,6 +1653,7 @@ impl<'a> Gen<'a> {
 			Type::Record(_)
 			| Type::Enum(_)
 			| Type::Option(_)
+			| Type::Result(..)
 			| Type::List(..)
 			| Type::Tuple(_)
 			| Type::Range(_)
@@ -1686,7 +1719,8 @@ impl<'a> Gen<'a> {
 			}
 			Type::Object(_) => format!("rt.hold({e})"),
 			Type::Option(inner) if matches!(inner.base(), Type::Object(_)) => format!("rt.holdOr({e})"),
-			Type::Box(inner) | Type::Ref(_, inner) => self.lower(inner, e),
+			// An `Arc` is its object's handle, lent as a `&T` is: Rust spends an owned one.
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.lower(inner, e),
 			other => unreachable!("{other:?} is no scalar"),
 		}
 	}
@@ -1729,7 +1763,7 @@ impl<'a> Gen<'a> {
 				let some = self.lift(inner.base(), "h$", own);
 				format!("((h$) => h$ === 0 ? undefined : {some})({e})")
 			}
-			Type::Box(inner) | Type::Ref(_, inner) => self.lift(inner, e, own),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.lift(inner, e, own),
 			other => unreachable!("{other:?} is no scalar"),
 		}
 	}
@@ -1968,12 +2002,37 @@ impl<'a> Gen<'a> {
 			}
 			Type::Option(inner) => {
 				let at = offsets(self)[1];
-				let value = self.get_o(inner, &format!("p + {at}"));
-				let none = match undefinable(inner) {
-					true => "std.None",
-					false => "undefined",
+				// An option inside is a `std.Option`. Where its `Some` holds a nullable or `()`,
+				// the value its own reader gives tells its `None` apart; else it is read here, as
+				// its reader would give an option it holds in another form.
+				let value = match nested(inner) {
+					Some(some) if Abi::nullable(some) || undefinable(some) => format!(
+						"((s$) => s$ === {} ? std.None : {{ value: s$ }})({})",
+						none_of(some),
+						self.get_o(inner, &format!("p + {at}"))
+					),
+					Some(some) => {
+						let held = match self.shape(&abi.option(some)) {
+							Shape::Fields(fields) => self.place(&fields).1[1],
+							_ => unreachable!("an option of a value is a struct"),
+						};
+						let value = self.get_o(some, &format!("p + {}", at + held));
+						format!("(rt.dv().getUint8(p + {at}) !== 0 ? {{ value: {value} }} : std.None)")
+					}
+					None => self.get_o(inner, &format!("p + {at}")),
 				};
-				format!("return rt.dv().getUint8(p) !== 0 ? {value} : {none};")
+				format!("return rt.dv().getUint8(p) !== 0 ? {value} : {};", none_of(inner))
+			}
+			Type::Result(ok, err) => {
+				let at = offsets(self);
+				let mut at = at[1..].iter();
+				let mut side = |g: &mut Self, ty: &Type| match ty {
+					Type::Unit => None,
+					ty => Some(g.get_o(ty, &format!("p + {}", at.next().expect("a side's field")))),
+				};
+				let value = side(self, ok).unwrap_or_else(|| "undefined".to_string());
+				let error = side(self, err).unwrap_or_else(|| "new std.UnitError()".to_string());
+				format!("return rt.dv().getUint8(p) !== 0 ? std.Ok({value}) : std.Err({error});")
 			}
 			Type::List(..)
 				if let Some(block) = ty.block()
@@ -2102,6 +2161,14 @@ impl<'a> Gen<'a> {
 			Shape::Fields(fields) => g.place(&fields).1,
 			_ => Vec::new(),
 		};
+		// An array's length, checked once it is known, before any item is written.
+		let check = match ty {
+			Type::List(Collection::Array(len), _) => format!(
+				"\nif (n !== {len}) throw new RangeError(`${{n}} items are no {}`);",
+				abi.spell(ty)
+			),
+			_ => String::new(),
+		};
 		match ty {
 			Type::Record(i) if abi.api.records[*i].opaque.is_some() => {
 				let size = self.layout(&Ty::Struct(c.to_string())).size;
@@ -2150,22 +2217,51 @@ impl<'a> Gen<'a> {
 			Type::Option(inner) => {
 				let at = offsets(self)[1];
 				let some = self.put(inner, "v", &format!("p + {at}"), take);
-				let none = match undefinable(inner) {
-					true => "std.None",
-					false => "undefined",
-				};
-				let narrowed = match undefinable(inner) {
-					true => {
+				let none = none_of(inner);
+				let narrowed = match nested(inner) {
+					// An option inside is a `std.Option`. Where its `Some` holds a nullable or
+					// `()`, its own writer takes it as that value; else it is written here.
+					Some(some) if Abi::nullable(some) || undefinable(some) => {
+						let put = self.put(inner, "s", &format!("p + {at}"), take);
+						format!("\nconst s = v === std.None ? {} : v.value;\n{put}", none_of(some))
+					}
+					Some(some) => {
+						let held = match self.shape(&abi.option(some)) {
+							Shape::Fields(fields) => self.place(&fields).1[1],
+							_ => unreachable!("an option of a value is a struct"),
+						};
+						let put = indent(&self.put(some, "s", &format!("p + {}", at + held), take));
+						format!(
+							"\nif (v === std.None) rt.dv().setUint8(p + {at}, 0);\nelse {{\n\trt.dv().setUint8(p + {at}, 1);\n\tconst s = v.value;\n{put}\n}}"
+						)
+					}
+					None if undefinable(inner) => {
 						let t = self.tt(inner);
 						format!(
 							"\nconst s = v as {t};\n{}",
 							some.replace("(v", "(s").replace(" v,", " s,").replace(", v)", ", s)")
 						)
 					}
-					false => format!("\n{some}"),
+					None => format!("\n{some}"),
 				};
 				let some = indent(&format!("rt.dv().setUint8(p, 1);{narrowed}"));
 				format!("if (v === {none}) rt.dv().setUint8(p, 0);\nelse {{\n{some}\n}}")
+			}
+			Type::Result(ok, err) => {
+				let at = offsets(self);
+				let mut at = at[1..].iter();
+				let mut side = |g: &mut Self, ty: &Type, e: &str| match ty {
+					Type::Unit => String::new(),
+					ty => {
+						let put = g.put(ty, e, &format!("p + {}", at.next().expect("a side's field")), take);
+						format!("\n{}", indent(&put))
+					}
+				};
+				let value = side(self, ok, "v.value");
+				let error = side(self, err, "v.error");
+				format!(
+					"if (v.ok === true) {{\n\trt.dv().setUint8(p, 1);{value}\n}} else if (v.ok === false) {{\n\trt.dv().setUint8(p, 0);{error}\n}} else {{\n\tthrow new TypeError(\"a Result is Ok or Err\");\n}}"
+				)
 			}
 			Type::List(..) if take => {
 				self.errors.push(format!(
@@ -2182,7 +2278,7 @@ impl<'a> Gen<'a> {
 				let array = typed_array(block);
 				let size = self.layout(&abi.ty(block)).size;
 				format!(
-					"if (v === undefined) {{\n\trt.putList(p, 0, 0);\n\treturn;\n}}\nconst src = rt.typedBytes(v, \"{array}\", {size});\nconst n = src.length / {size};\nconst ptr = rt.alloc(Math.max(n * {size}, 1), {size});\nrt.mem().set(src, ptr);\nrt.putList(p, ptr, n);"
+					"if (v === undefined) {{\n\trt.putList(p, 0, 0);\n\treturn;\n}}\nconst src = rt.typedBytes(v, \"{array}\", {size});\nconst n = src.length / {size};{check}\nconst ptr = rt.alloc(Math.max(n * {size}, 1), {size});\nrt.mem().set(src, ptr);\nrt.putList(p, ptr, n);"
 				)
 			}
 			Type::List(_, elem) if self.node => {
@@ -2191,7 +2287,7 @@ impl<'a> Gen<'a> {
 				let item = self.put(elem, "x", &format!("ptr + i * {stride}"), false);
 				let item = format!("const x = v[i];\n{item}");
 				format!(
-					"if (v === undefined) {{\n\trt.putList(p, 0, 0);\n\treturn;\n}}\nconst n = v.length;\nconst ptr = rt.alloc(Math.max(n * {stride}, 1), {});\nfor (let i = 0; i < n; i++) {{\n{}\n}}\nrt.putList(p, ptr, n);",
+					"if (v === undefined) {{\n\trt.putList(p, 0, 0);\n\treturn;\n}}\nconst n = v.length;{check}\nconst ptr = rt.alloc(Math.max(n * {stride}, 1), {});\nfor (let i = 0; i < n; i++) {{\n{}\n}}\nrt.putList(p, ptr, n);",
 					l.align,
 					indent(&item)
 				)
@@ -2200,7 +2296,7 @@ impl<'a> Gen<'a> {
 				let array = typed_array(block);
 				let size = self.layout(&abi.ty(block)).size;
 				format!(
-					"if (v === undefined) {{\n\tconst d = rt.dv();\n\td.setUint32(p, 0, true);\n\td.setUint32(p + 4, 0, true);\n\td.setUint32(p + 8, 0, true);\n\treturn;\n}}\nconst src = rt.typedBytes(v, \"{array}\", {size});\nconst n = src.length / {size};\nconst ptr = rt.alloc(Math.max(n * {size}, 1), {size});\nrt.mem().set(src, ptr);\nconst d = rt.dv();\nd.setUint32(p, ptr, true);\nd.setUint32(p + 4, n, true);\nd.setUint32(p + 8, 0, true);"
+					"if (v === undefined) {{\n\tconst d = rt.dv();\n\td.setUint32(p, 0, true);\n\td.setUint32(p + 4, 0, true);\n\td.setUint32(p + 8, 0, true);\n\treturn;\n}}\nconst src = rt.typedBytes(v, \"{array}\", {size});\nconst n = src.length / {size};{check}\nconst ptr = rt.alloc(Math.max(n * {size}, 1), {size});\nrt.mem().set(src, ptr);\nconst d = rt.dv();\nd.setUint32(p, ptr, true);\nd.setUint32(p + 4, n, true);\nd.setUint32(p + 8, 0, true);"
 				)
 			}
 			Type::List(_, elem) => {
@@ -2210,7 +2306,7 @@ impl<'a> Gen<'a> {
 				let item = self.put(elem, "x", &format!("ptr + i * {stride}"), false);
 				let item = format!("const x = v[i];\n{item}");
 				format!(
-					"if (v === undefined) {{\n\tconst d = rt.dv();\n\td.setUint32(p, 0, true);\n\td.setUint32(p + 4, 0, true);\n\td.setUint32(p + 8, 0, true);\n\treturn;\n}}\nconst n = v.length;\nconst ptr = rt.alloc(Math.max(n * {stride}, 1), {});\nfor (let i = 0; i < n; i++) {{\n{}\n}}\nconst d = rt.dv();\nd.setUint32(p, ptr, true);\nd.setUint32(p + 4, n, true);\nd.setUint32(p + 8, 0, true);",
+					"if (v === undefined) {{\n\tconst d = rt.dv();\n\td.setUint32(p, 0, true);\n\td.setUint32(p + 4, 0, true);\n\td.setUint32(p + 8, 0, true);\n\treturn;\n}}\nconst n = v.length;{check}\nconst ptr = rt.alloc(Math.max(n * {stride}, 1), {});\nfor (let i = 0; i < n; i++) {{\n{}\n}}\nconst d = rt.dv();\nd.setUint32(p, ptr, true);\nd.setUint32(p + 4, n, true);\nd.setUint32(p + 8, 0, true);",
 					l.align,
 					indent(&item)
 				)
@@ -2260,14 +2356,42 @@ enum Shape {
 	Union(Vec<Vec<Ty>>),
 }
 
+/// The fields of a `Result` of `ok` and `err`'s C struct: whether it is `Ok`, then each side
+/// but a `()`.
+fn result_fields(abi: &Abi<'_>, ok: &Type, err: &Type) -> Vec<Ty> {
+	let sides = [ok, err]
+		.into_iter()
+		.filter(|ty| **ty != Type::Unit)
+		.map(|ty| abi.ty(ty));
+	std::iter::once(Ty::Bool).chain(sides).collect()
+}
+
 /// Whether `ty` is bytes, which a call returns as a `std.Bytes`.
 pub(crate) fn lends(ty: &Type) -> bool {
 	matches!(ty, Type::Slice | Type::Vec | Type::Bytes)
 }
 
-/// Whether a value of `ty` can be `undefined`, so its `Option` keeps `None` apart as `std.None`.
+/// Whether a value of `ty` is `undefined`, `()`, so its `Option` keeps `None` apart as
+/// `std.None`. An `Option` inside another is a `std.Option` instead, as [`nested`] says.
 pub(crate) fn undefinable(ty: &Type) -> bool {
-	matches!(ty.base(), Type::Unit | Type::Option(_))
+	matches!(ty.base(), Type::Unit)
+}
+
+/// The `None` of an `Option<ty>`: `std.None` where `ty` is `undefined`, else `undefined`.
+fn none_of(ty: &Type) -> &'static str {
+	match undefinable(ty) {
+		true => "std.None",
+		false => "undefined",
+	}
+}
+
+/// Where `ty` is what an `Option` holds and an `Option<T>` itself, which crosses as a
+/// `std.Option<T>`: its `T`.
+pub(crate) fn nested(ty: &Type) -> Option<&Type> {
+	match ty.base() {
+		Type::Option(inner) => Some(inner),
+		_ => None,
+	}
 }
 
 /// The typed array holding a block's elements exactly.
@@ -3263,15 +3387,12 @@ impl Gen<'_> {
 		// Typed as inside `next`'s return, which lends only bytes it returns directly.
 		let item_t = match lends(&item) {
 			true => "std.Bytes".to_string(),
-			false => self.tt(&item),
+			false => self.inner_t(&item),
 		};
-		let none = match undefinable(&item) {
-			true => "std.None",
-			false => "undefined",
-		};
+		let none = none_of(&item);
 		let (item_t, end) = match &method.err {
 			Some(err) => {
-				let err_t = self.tt(&strip_refs(err));
+				let err_t = self.err_t(&strip_refs(err));
 				let item_t = format!("std.Result<{}, {err_t}>", self.value(&item, &item_t));
 				(item_t, "then its `Err` last, if it fails")
 			}
@@ -3319,7 +3440,7 @@ impl Gen<'_> {
 		let ok_t = self.param_t(&output.ok);
 		match &output.err {
 			Some(err) => {
-				let err_t = self.tt(err);
+				let err_t = self.err_t(err);
 				format!("std.Result<{}, {err_t}>", self.value(&output.ok, &ok_t))
 			}
 			None => ok_t,
@@ -4018,7 +4139,7 @@ impl Gen<'_> {
 		let ok_t = self.returned_t(&ok);
 		let value_t = match &err {
 			Some(err) => {
-				let err_t = self.tt(err);
+				let err_t = self.err_t(err);
 				format!("std.Result<{}, {err_t}>", self.value(&ok, &ok_t))
 			}
 			None => ok_t.clone(),
@@ -4056,7 +4177,7 @@ impl Gen<'_> {
 			};
 			let failed = err
 				.as_ref()
-				.map(|err| format!("std.Err({})", self.get(err, "o_err", true)));
+				.map(|err| format!("std.Err({})", self.error_get(err, "o_err")));
 			let ret = self.invoke(poll, poll_args, &mut poll_lines);
 			let Ret::Value(r) = ret else {
 				unreachable!("a poll returns its state")
@@ -4071,7 +4192,7 @@ impl Gen<'_> {
 			self.payload = "unknown";
 			let value_g = match &err {
 				Some(err) => {
-					let err_t = self.tt(err);
+					let err_t = self.err_t(err);
 					let ok_t = self.returned_t(&ok);
 					format!("std.Result<{}, {err_t}>", self.value(&ok, &ok_t))
 				}
@@ -4146,7 +4267,7 @@ impl Gen<'_> {
 						Type::Unit => "undefined".to_string(),
 						_ => self.lift_outs(&function.ok, &ok),
 					};
-					let error = self.get(err, "o_err", true);
+					let error = self.error_get(err, "o_err");
 					// Node's addon returns whether it did as a boolean.
 					let ok = match self.node {
 						true => r.to_string(),

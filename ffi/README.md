@@ -2086,7 +2086,7 @@ was generated with. A peer asks for one copy, but does not guarantee it: npm res
 conflicting peer deep in the tree to the nearest copy, out of range or not, pnpm may give two
 parents' bindings different copies, and Yarn installs no peer at all. As two copies' classes
 reject each other's values, an app adds `@rust2/std` as a dependency of its own, which each
-of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs, `std.Result`, `std.None`,
+of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs, `std.Result`, `std.UnitError`, `std.None`, `std.Option`,
 `std.Duration`, the addresses, `std.Bytes`, `std.Call` and `std.Cancelled`,
 and their helpers, such as `std.u64ToBig`. So two exports in one app agree on each, and a
 value one returns has the type another takes. The web, Node, and React Native bindings
@@ -2147,8 +2147,10 @@ consumers, so neither waits on a registry.
   `_1`, and so on; an opaque value an `rt.Opaque`, its bytes, which only this export's Rust makes, so no other export's value of the same name passes. A plain
   enum is a union of its variants' names, and an enum with data a union of objects tagged
   by `tag`. A tuple is an array, `Option<T>` is `T | undefined`, or `T | std.None` where `T`
-  can already be `undefined`, `Result<T, E>` a `std.Result`, `{ ok: true, value }` or `{ ok:
-  false, error }`, and an error is that value, never thrown. `u8` through `u32`, `usize`,
+  can already be `undefined`, and an `Option` inside another a `std.Option`, `{ value }` or
+  `std.None`, so `Option<Option<T>>` is `std.Option<T> | undefined`. `Result<T, E>` is a
+  `std.Result`, `{ ok: true, value }` or `{ ok: false, error }`, inside a value as returned,
+  and an error is that value, never thrown; a `()` error is a `std.UnitError`. `u8` through `u32`, `usize`,
   `isize`, and `char` are numbers, each checked as it crosses in. `f32` and `f64` are
   `std.f32` and `std.f64`, a number but for a NaN other than Rust's `NAN`, which `NaN`
   stands for: that one is its bits, `{ bits }` or `{ hi, lo }`, since an engine quiets or,
@@ -2157,13 +2159,18 @@ consumers, so neither waits on a registry.
   ARM, but on x86 it has its sign set, so it is `{ bits: 0xffc00000 }`. A number passed for an
   `f32` must be one exactly, and `std.f32Number` or `std.f64Number` give a plain number,
   dropping a NaN's bits. `u64`, `i64`,
-  and `u128` are rust2-ts's `std.u64` and so on, a number while a safe integer and 32-bit
+  `u128`, and `i128` are rust2-ts's `std.u64` and so on, a number while a safe integer and 32-bit
   limbs past it, converted from the `bigint` a wasm `i64` is at the boundary, which costs a
-  getter 9% over returning that `bigint` as it is. `String` and `&str` are strings, bytes a
+  getter 9% over returning that `bigint` as it is. A `NonZero` is its integer's type, and a
+  zero passed in throws a `RangeError`. `String` and `&str` are strings, bytes a
   `Uint8Array`, or a `std.Bytes` where a call returns them (below), a `Vec` of numbers the
-  typed array holding them exactly, any other `Vec` an array, a path a `std.PathBuf` of its
+  typed array holding them exactly, any other `Vec` an array, and a `VecDeque`,
+  `BinaryHeap`, `SmallVec`, or `[T; N]` as a `Vec` is; an array passed of another length
+  than `N` throws a `RangeError` as it converts. A set is an array of its items, and a map
+  an array of `[key, value]` pairs, both `BTree` and `Hash` ones, from which Rust builds it,
+  keeping the last of a key. A path is a `std.PathBuf` of its
   bytes, and `Duration`, the addresses, and the ranges plain objects. A `&mut` value is a `std.Place`, whose `v` the call writes back, and a
-  value's `&mut self` method returns it first, as Dart's does.
+  value's `&mut self` method, a record's or an enum's with data too, returns it first, as Dart's does.
 - **Memory**: each call lowers what it passes onto a stack of the binding's in linear
   memory, which it gives back once the call returns, and reads what Rust returns at the
   layouts C's wasm32 ABI gives the header's structs, passing a struct of one scalar as it,
@@ -2197,7 +2204,9 @@ consumers, so neither waits on a registry.
   payload costs 0.2 µs a call at any length, against a copy's 0.5 µs at 100 B, 1.1 µs at
   1 KiB, and 97 µs at 1 MiB; [the benchmark](../bench/ffi/README.md#lending-returned-bytes)
   has each engine's.
-- **Objects** are an `rt.Handle`, disposed by `[Symbol.dispose]`, as `using` does; where the engine lacks that symbol, as stable Safari does, `@rust2/std` defines it as `Symbol.for("Symbol.dispose")`, which esbuild's `using` falls back to too. Of a
+- **Objects** are an `rt.Handle`, disposed by `[Symbol.dispose]`, as `using` does; where the engine lacks that symbol, as stable Safari does, `@rust2/std` defines it as `Symbol.for("Symbol.dispose")`, which esbuild's `using` falls back to too. An `Arc<T>`
+  of an object is its handle, lent to a call it is passed to, as a `&T` is, and owned by
+  the caller where a call returns it. Of a
   checked type, disposing it drops the value through Rust's own `_drop`, which fails while
   a call borrows it; of any other, it throws while a call holds it. The handle is freed once
   disposed and no call holds it, so one disposed while a later argument lowers fails the

@@ -3095,7 +3095,14 @@ fn web(built: &Built, calls: &[Call]) -> String {
 				// A value is passed in a place, which Rust writes back; an object is borrowed.
 				let declared = declaration(&source, &format!("swap{n}("));
 				let (v, after) = match declared.contains("v: std.Place<") {
-					true => (format!("{{ v: plain({}) }}", make(seed)), "v.v"),
+					// Typed as the parameter, so a `std.None` inside keeps its `unique symbol`.
+					true => (
+						format!(
+							"{{ v: plain({}) }} satisfies Parameters<typeof s.swap{n}>[0]",
+							make(seed)
+						),
+						"v.v",
+					),
 					false => (make(seed), "v"),
 				};
 				let _ = writeln!(
@@ -3107,9 +3114,14 @@ fn web(built: &Built, calls: &[Call]) -> String {
 				continue;
 			}
 			Kind::Pair => format!("s.pair{n}({}, {}, {})", make(seed), u(seed), make(other)),
-			Kind::Maybe => match seed % 2 {
-				0 => format!("s.maybe{n}(undefined)"),
-				_ => format!("s.maybe{n}({})", make(seed)),
+			Kind::Maybe => match (seed % 2, options(&built.krate.types[n])) {
+				(0, _) => format!("s.maybe{n}(undefined)"),
+				(_, 0) => format!("s.maybe{n}({})", make(seed)),
+				// An option inside another is a `std.Option`, so `Some` of one holds it so.
+				(_, k) => format!(
+					"s.maybe{n}(some({}, {k}) as Parameters<typeof s.maybe{n}>[0])",
+					make(seed)
+				),
 			},
 			Kind::Held => {
 				holders.insert(n);
@@ -3140,6 +3152,21 @@ fn web(built: &Built, calls: &[Call]) -> String {
 	)
 }
 
+/// How many options deep the Rust type `ty` is, through the boxes the binding sees through.
+fn options(mut ty: &str) -> usize {
+	let mut k = 0;
+	loop {
+		if let Some(rest) = ty.strip_prefix("Option<") {
+			k += 1;
+			ty = rest;
+		} else if let Some(rest) = ty.strip_prefix("Box<") {
+			ty = rest;
+		} else {
+			return k;
+		}
+	}
+}
+
 /// The web driver's head: what it imports, and Node's globals, which the binding's types
 /// leave out.
 const WEB_HEAD: &str = "import * as std from \"@rust2/std\";
@@ -3166,6 +3193,15 @@ function plain<T>(v: T): Plain<T> {
 	if (v instanceof std.Bytes) return v.slice() as Plain<T>;
 	if (Array.isArray(v)) return v.map(plain) as Plain<T>;
 	return v as Plain<T>;
+}
+
+/** `Some(v)` of `v`, an option `k` deep as the binding holds it: `undefined` is the `None`
+ * of one, and an option inside another is a `std.Option`. */
+function some(v: unknown, k: number): unknown {
+	if (k === 0) return v;
+	if (v === undefined) return std.None;
+	if (k === 1) return { value: v };
+	return { value: v === std.None ? undefined : some((v as { value: unknown }).value, k - 2) };
 }
 
 ";
