@@ -7,6 +7,8 @@
 
 import api.ApiKt;
 import api.Berth;
+import api.Bound;
+import api.BoundIsize;
 import api.ClashStore;
 import api.Hits;
 import api.IoErrorException;
@@ -15,6 +17,7 @@ import api.Packet;
 import api.Platform;
 import api.Point;
 import api.RangeU64;
+import api.RangeUsize;
 import api.Sensor;
 import api.Shape;
 import api.Stamp;
@@ -35,6 +38,7 @@ import java.util.List;
 import rust2.std.Bytes;
 import rust2.std.Duration;
 import rust2.std.InvalidValueException;
+import rust2.std.ISize;
 import rust2.std.IpAddr;
 import rust2.std.Ipv4Addr;
 import rust2.std.Ipv6Addr;
@@ -76,6 +80,11 @@ class Caller {
 		check(Platform.Native.of(-1).get_0() == -1, "a variant of an unsigned field is made by of and read by its getter");
 		RangeU64 range = ApiKt.widen(RangeU64.of(2L, -2L), 1L);
 		check(range.getStart() == 1L && range.getEnd() == -1L, "a range of unsigned integers is made by of and read by its getters");
+		RangeUsize indices = ApiKt.indices(USize.of(3L));
+		check(USize.value(indices.getStart()) == 0L && USize.value(indices.getEnd()) == 3L, "a range of usize is read by its getters");
+		check(USize.value(RangeUsize.of(USize.of(1L), USize.of(2L)).getEnd()) == 2L, "a range of usize is made by of");
+		BoundIsize beyond = ApiKt.beyond(ISize.of(-4L));
+		check(beyond.getKind() == Bound.EXCLUDED && ISize.value(beyond.getValue()) == -4L, "a bound of isize is read by its getters");
 		try {
 			ApiKt.odd(4);
 			throw new AssertionError("4 is odd");

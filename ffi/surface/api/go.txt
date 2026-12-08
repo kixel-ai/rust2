@@ -33,6 +33,7 @@ func BadgesOnOwnThread(badges []Badged) (bool, error)
 func BeatVtable_() unsafe.Pointer
 func Beats(beat Beat) (uint32, error)
 func Below(n uint64, limit uint64) (uint64, error)
+func Beyond(n int) p_rt.BoundIsize
 func BoothCount(booth Booth) (uint64, error)
 func Both[T, U any](ctx context.Context, first func(context.Context) U, second func(context.Context) T) (T, error)
 func BoxedFloats(items []float64) []float64
@@ -141,6 +142,7 @@ func HeldCount(held **Counter) (*uint64, error)
 func Hex(payload p_std.Bytes) p_std.Str
 func Hook(f func()) error
 func Host(url *p_url.Url) (*p_std.Str, error)
+func Indices(len_ uint) p_rt.RangeUsize
 func IsFamily(family Family) bool
 func IsKept(status Status) bool
 func Jam(n uint32) (uint32, error)
@@ -2336,6 +2338,10 @@ const (
 	BoundIncluded  Bound = 1
 	BoundExcluded  Bound = 2
 )
+type BoundIsize struct {
+	Kind  Bound
+	Value int
+}
 type BoundU64 struct {
 	Kind  Bound
 	Value uint64
@@ -2369,6 +2375,10 @@ type RangeU32 struct {
 type RangeU64 struct {
 	Start uint64
 	End   uint64
+}
+type RangeUsize struct {
+	Start uint
+	End   uint
 }
 type Slot_ struct {
 }

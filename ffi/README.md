@@ -1094,8 +1094,9 @@ the rest cross encoded.
   for what Kotlin mangles of theirs; `Str` and `U128` are classes, which Java makes with `new`. A trait
   with a method Kotlin mangles, or named as a keyword of Java's, nests an interface `Java`
   of its methods, each unsigned integer the signed one of its bits, an `Ipv4Addr` or
-  `SocketAddrV4` its sealed interface, and a checked wrapper what it holds, made one as
-  Kotlin gets it back, and `Log.of(java)` wraps one in the trait, closing
+  `SocketAddrV4` its sealed interface, and a checked value class (`Scalar`, a `NonZero`,
+  `USize`, or `ISize`) what it holds, made one as Kotlin gets it back, while `Str` and
+  `U128` cross as their classes. `Log.of(java)` wraps one in the trait, closing
   it as Rust drops it if it is `AutoCloseable`. A data class's `copy` and `componentN`
   of an inline class, and `Duration`'s conversion to `kotlin.time.Duration`, itself an
   inline class, stay Kotlin's.

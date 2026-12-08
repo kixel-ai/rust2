@@ -1,4 +1,9 @@
 // api.swift
+public enum BoundIsize: Hashable, Sendable {
+	case unbounded
+	case included(Swift.Int)
+	case excluded(Swift.Int)
+}
 public enum BoundU64: Hashable, Sendable {
 	case unbounded
 	case included(Swift.UInt64)
@@ -18,6 +23,11 @@ public struct RangeU64: Hashable, Sendable {
 	public var start: Swift.UInt64
 	public var end: Swift.UInt64
 	@inlinable public init(start: Swift.UInt64, end: Swift.UInt64)
+}
+public struct RangeUsize: Hashable, Sendable {
+	public var start: Swift.UInt
+	public var end: Swift.UInt
+	@inlinable public init(start: Swift.UInt, end: Swift.UInt)
 }
 @frozen public struct TupleCounterCounter: ~Copyable, Sendable {
 	public var _0: Counter
@@ -1751,6 +1761,8 @@ public let WORD: Swift.UInt
 @inlinable nonisolated(nonsending) public func fill4(_ batch: inout Batch, _ v: Swift.UInt32) async throws -> [Swift.UInt32]
 @inlinable nonisolated(nonsending) public func fill2(_ batch: inout Batch2, _ v: Swift.UInt32) async throws -> [Swift.UInt32]
 @inlinable public func widen(_ range: RangeU64, _ by: Swift.UInt64) -> RangeU64
+@inlinable public func indices(_ len: Swift.UInt) -> RangeUsize
+@inlinable public func beyond(_ n: Swift.Int) -> BoundIsize
 @inlinable public func count(_ range: BoundsU64) -> Swift.UInt
 @inlinable public func end(_ limit: Swift.UInt64) -> BoundU64
 @inlinable public func ends(_ limit: Swift.UInt64) -> (BoundU64, BoundU64)

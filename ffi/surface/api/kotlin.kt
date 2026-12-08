@@ -4,6 +4,9 @@ enum class Bound {
 	INCLUDED,
 	EXCLUDED,
 }
+data class BoundIsize(val kind: Bound, @get:kotlin.jvm.JvmName("getValue-kotlin") val value: rust2.std.ISize) {
+	companion object {}
+}
 data class BoundU64(val kind: Bound, @get:kotlin.jvm.JvmName("getValue") val value: kotlin.ULong) {
 	companion object {}
 }
@@ -12,6 +15,9 @@ data class RangeU32(@get:kotlin.jvm.JvmName("getStart") val start: kotlin.UInt, 
 	companion object {}
 }
 data class RangeU64(@get:kotlin.jvm.JvmName("getStart") val start: kotlin.ULong, @get:kotlin.jvm.JvmName("getEnd") val end: kotlin.ULong) {
+	companion object {}
+}
+data class RangeUsize(@get:kotlin.jvm.JvmName("getStart-kotlin") val start: rust2.std.USize, @get:kotlin.jvm.JvmName("getEnd-kotlin") val end: rust2.std.USize) {
 	companion object {}
 }
 class ArrayU8x4(bytes: ByteArray) {
@@ -1843,6 +1849,8 @@ fun drain2(batch: api.Batch2): kotlin.ULong
 @kotlin.jvm.JvmName("fill4") suspend fun fill4(batch: api.Batch, v: kotlin.UInt): kotlin.UIntArray
 @kotlin.jvm.JvmName("fill2") suspend fun fill2(batch: api.Batch2, v: kotlin.UInt): kotlin.UIntArray
 @kotlin.jvm.JvmName("widen") fun widen(range: api.RangeU64, by: kotlin.ULong): api.RangeU64
+@kotlin.jvm.JvmName("indices-kotlin") fun indices(len: rust2.std.USize): api.RangeUsize
+@kotlin.jvm.JvmName("beyond-kotlin") fun beyond(n: rust2.std.ISize): api.BoundIsize
 @kotlin.jvm.JvmName("count-kotlin") fun count(range: api.BoundsU64): rust2.std.USize
 @kotlin.jvm.JvmName("end") fun end(limit: kotlin.ULong): api.BoundU64
 @kotlin.jvm.JvmName("ends") fun ends(limit: kotlin.ULong): kotlin.Pair<api.BoundU64, api.BoundU64>

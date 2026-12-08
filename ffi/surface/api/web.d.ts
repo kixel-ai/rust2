@@ -2433,6 +2433,15 @@ export declare function r_Stage(p: number, o: boolean): Stage;
 export declare function r_Stamp(p: number, o: boolean): Stamp;
 export declare function r_Ticket(p: number, o: boolean): Ticket;
 export declare function r_Wide(p: number, o: boolean): Wide;
+export declare function r_bound_isize(p: number, o: boolean): {
+    readonly tag: "Included";
+    readonly _0: number;
+} | {
+    readonly tag: "Excluded";
+    readonly _0: number;
+} | {
+    readonly tag: "Unbounded";
+};
 export declare function r_bound_u64(p: number, o: boolean): {
     readonly tag: "Included";
     readonly _0: std.u64;
@@ -2494,6 +2503,10 @@ export declare function r_polar_Point(p: number, o: boolean): PolarPoint;
 export declare function r_range_u64(p: number, o: boolean): {
     start: std.u64;
     end: std.u64;
+};
+export declare function r_range_usize(p: number, o: boolean): {
+    start: number;
+    end: number;
 };
 export declare function r_tls_policy_Lifetime(p: number, o: boolean): TlsPolicyLifetime;
 export declare function r_tuple_bytes(p: number, o: boolean): [Uint8Array];
@@ -2999,6 +3012,19 @@ export declare function widen(range: {
 }, by: std.u64): {
     start: std.u64;
     end: std.u64;
+};
+export declare function indices(len: number): {
+    start: number;
+    end: number;
+};
+export declare function beyond(n: number): {
+    readonly tag: "Included";
+    readonly _0: number;
+} | {
+    readonly tag: "Excluded";
+    readonly _0: number;
+} | {
+    readonly tag: "Unbounded";
 };
 export declare function count(range: {
     start: {

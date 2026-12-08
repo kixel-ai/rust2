@@ -1545,16 +1545,19 @@ impl<'a> Gen<'a> {
 		let typed: Vec<(&str, &str, Option<&Type>)> = (fields.iter())
 			.map(|(field, kt, ty)| (*field, kt.as_str(), ty.as_ref()))
 			.collect();
-		let (annotations, _, statics) = self.java_fields(&name, &typed);
+		let (annotations, members, statics) = self.java_fields(&name, &typed);
 		let params: Vec<String> = (fields.iter().zip(&annotations))
 			.map(|((field, kt, _), annotation)| format!("{annotation}val {field}: {kt}"))
 			.collect();
-		let body = match statics.is_empty() {
+		// Java's getters for value-class fields, and its factory.
+		let mut body: Vec<String> = members.iter().map(|m| indent(m)).collect();
+		if !statics.is_empty() {
+			let statics: Vec<String> = statics.iter().map(|s| indent_by(s, 2)).collect();
+			body.push(format!("\tcompanion object {{\n{}\t}}\n", statics.join("\n")));
+		}
+		let body = match body.is_empty() {
 			true => String::new(),
-			false => {
-				let statics: Vec<String> = statics.iter().map(|s| indent_by(s, 2)).collect();
-				format!(" {{\n\tcompanion object {{\n{}\t}}\n}}", statics.join("\n"))
-			}
+			false => format!(" {{\n{}}}", body.join("\n")),
 		};
 		let _ = write!(self.types, "data class {name}({}){body}\n\n", params.join(", "));
 		let _ = write!(
