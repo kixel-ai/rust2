@@ -1684,11 +1684,19 @@ impl Gen<'_> {
 					self.object_path(i)
 				)) + ";"
 			}
-			Type::Result(ok, err) => format!(
-				"if {e}.ok {{ {} }} else {{ {} }}",
-				self.reserve(ok, &format!("{e}.value")),
-				self.reserve(err, &format!("{e}.error"))
-			),
+			// Only a side that reserves anything, as a tuple's elements: a record or enum
+			// that holds no handle has no reserve of its own.
+			Type::Result(ok, err) => {
+				let side = |ty: &Type, field: &str| match self.reserves(ty) {
+					true => self.reserve(ty, &format!("{e}.{field}")),
+					false => String::new(),
+				};
+				format!(
+					"if {e}.ok {{ {} }} else {{ {} }}",
+					side(ok, "value"),
+					side(err, "error")
+				)
+			}
 			Type::Option(inner) => match inner.base() {
 				Type::Object(_) => format!("if !{e}.is_null() {{ {} }}", self.reserve(inner, e)),
 				base if Abi::nullable(base) => format!("if !{e}.is_none() {{ {} }}", self.reserve(inner, e)),

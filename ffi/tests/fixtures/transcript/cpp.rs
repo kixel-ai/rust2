@@ -103,6 +103,32 @@ inline std::string hex(api::u128 value, int width) {
 	return pad(value.hi != 0 ? hex(value.hi, 0) + hex(value.lo, 16) : hex(value.lo, 0), width);
 }
 
+// An `i128` in decimal, as Rust's `Display` prints it.
+inline std::string wide(api::i128 value) {
+	bool negative = value.hi < 0;
+	auto hi = static_cast<std::uint64_t>(value.hi);
+	auto lo = value.lo;
+	if (negative) {
+		lo = ~lo + 1;
+		hi = ~hi + (lo == 0 ? 1 : 0);
+	}
+	std::string digits;
+	do {
+		// hi:lo divided by 10, 32 bits at a time.
+		std::uint64_t parts[4] = {hi >> 32, hi & 0xffffffffu, lo >> 32, lo & 0xffffffffu};
+		std::uint64_t rem = 0;
+		for (auto &part : parts) {
+			std::uint64_t cur = (rem << 32) | part;
+			part = cur / 10;
+			rem = cur % 10;
+		}
+		hi = parts[0] << 32 | parts[1];
+		lo = parts[2] << 32 | parts[3];
+		digits.insert(digits.begin(), static_cast<char>('0' + rem));
+	} while (hi != 0 || lo != 0);
+	return negative ? "-" + digits : digits;
+}
+
 template <class T>
 std::string padded(T value, int width) {
 	std::string digits = std::to_string(value);
@@ -148,8 +174,9 @@ std::string quoted(const B &bytes) {
 	return out + "\"";
 }
 
+// Named apart from the runtime's `rs::option`.
 template <class T, class F>
-std::string option(const std::optional<T> &value, F show) {
+std::string optional(const std::optional<T> &value, F show) {
 	return value ? "Some(" + show(*value) + ")" : "None";
 }
 
@@ -733,6 +760,7 @@ impl Emitter<'_> {
 			Type::Bool => format!("rs::flag({v})"),
 			Type::String | Type::Str => format!("rs::text({v})"),
 			Type::Int(_) | Type::NonZero(_) => format!("std::to_string({v})"),
+			Type::I128 => format!("rs::wide({v})"),
 			Type::Object(i) => {
 				let o = &self.t.api.objects[*i];
 				let name = self.t.type_name(LANGUAGE, ty);
@@ -766,11 +794,12 @@ impl Emitter<'_> {
 		match unref(ty).base() {
 			Type::Bool => format!("rs::flag({v})"),
 			Type::Int(_) | Type::NonZero(_) => format!("std::to_string({v})"),
+			Type::I128 => format!("rs::wide({v})"),
 			Type::String | Type::Str => format!("rs::quoted({v})"),
 			Type::Option(inner) => {
 				let x = self.fresh("x");
 				let show = self.debug(&x, inner);
-				format!("rs::option({v}, [&](const auto &{x}) {{ return {show}; }})")
+				format!("rs::optional({v}, [&](const auto &{x}) {{ return {show}; }})")
 			}
 			Type::Vec | Type::Slice | Type::Bytes | Type::Array(_) => format!("rs::bytes({v})"),
 			Type::List(_, item) => {
@@ -812,11 +841,22 @@ impl Emitter<'_> {
 			}
 			Type::Array(n) => format!("std::array<std::uint8_t, {n}>"),
 			Type::U128 => "api::u128".to_string(),
+			Type::I128 => "api::i128".to_string(),
+			Type::NonZeroU128 => "api::non_zero_u128".to_string(),
+			Type::NonZeroI128 => "api::non_zero_i128".to_string(),
 			Type::Duration => "api::duration".to_string(),
 			Type::SocketAddr(_) | Type::IpAddr(_) => format!("api::{}", self.t.spelling(ty)),
+			Type::List(super::ir::Collection::Array(n), inner) => format!("std::array<{}, {n}>", self.ctype(inner)),
 			Type::List(_, inner) => format!("std::vector<{}>", self.ctype(inner)),
-			Type::Option(inner) => format!("std::optional<{}>", self.ctype(inner)),
-			Type::Box(inner) | Type::Ref(_, inner) => self.ctype(inner),
+			Type::Option(inner) => format!("std::optional<{}>", self.nested(inner)),
+			Type::Result(ok, err) => {
+				let err = match &**err {
+					Type::Unit => "api::unit".to_string(),
+					err => self.ctype(err),
+				};
+				format!("api::result<{}, {err}>", self.ctype(ok))
+			}
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.ctype(inner),
 			ty @ (Type::Record(_) | Type::Enum(_) | Type::Object(_)) => {
 				format!("api::{}", self.t.type_name(LANGUAGE, ty))
 			}
@@ -828,6 +868,15 @@ impl Emitter<'_> {
 				format!("std::tuple<{}>", elements.join(", "))
 			}
 			ty => panic!("no C++ type of {ty:?}"),
+		}
+	}
+
+	/// The C++ type of `ty` inside an `Option`: an `Option` there is the runtime's `option`.
+	fn nested(&self, ty: &Type) -> String {
+		match ty {
+			Type::Option(inner) => format!("api::option<{}>", self.nested(inner)),
+			Type::Box(inner) | Type::Ref(_, inner) => self.nested(inner),
+			ty => self.ctype(ty),
 		}
 	}
 
@@ -854,7 +903,8 @@ impl Emitter<'_> {
 				.all(|f| self.copyable_in(&f.ty, seen)),
 			Type::Callback(..) | Type::Closure(_) | Type::Reader | Type::Future => false,
 			Type::Option(inner) | Type::Box(inner) | Type::List(_, inner) => self.copyable_in(inner, seen),
-			Type::Ref(_, inner) => self.copyable_in(inner, seen),
+			Type::Result(ok, err) => self.copyable_in(ok, seen) && self.copyable_in(err, seen),
+			Type::Ref(_, inner) | Type::Arc(inner) => self.copyable_in(inner, seen),
 			Type::Tuple(elements) => elements.iter().all(|e| self.copyable_in(e, seen)),
 			_ => true,
 		}
@@ -866,6 +916,7 @@ impl Emitter<'_> {
 			Type::Option(inner) => match &**inner {
 				Type::Ref(_, object) => matches!(**object, Type::Object(_)),
 				Type::Object(i) => self.t.api.objects[*i].copy,
+				Type::Arc(_) => true,
 				_ => false,
 			},
 			Type::Ref(_, inner) | Type::Box(inner) => self.pointer(inner),
@@ -877,7 +928,8 @@ impl Emitter<'_> {
 	/// taking it.
 	fn reads(&self, ty: &Type) -> bool {
 		match ty {
-			Type::Ref(..) => true,
+			// An `Arc`'s handle, which C++ lends as a `&T`'s.
+			Type::Ref(..) | Type::Arc(_) => true,
 			// A `Copy` handle, which C++ takes by reference and copies out of.
 			Type::Object(i) => self.t.api.objects[*i].copy,
 			_ => false,
@@ -941,6 +993,15 @@ impl Emitter<'_> {
 						false => n.magnitude,
 					};
 					format!("api::u128{{{}ULL, {}ULL}}", bits as u64, (bits >> 64) as u64)
+				}
+				// Its two's-complement bits, the high half signed.
+				Type::I128 => {
+					let bits = match n.negative {
+						true => n.magnitude.wrapping_neg(),
+						false => n.magnitude,
+					};
+					let hi = super::Num::new(i128::from((bits >> 64) as u64 as i64));
+					format!("api::i128{{{}ULL, {}}}", bits as u64, int_literal(hi))
 				}
 				// A bare literal is an `int` or `long long`, which a template such as a tuple's
 				// constructor or a vector's `emplace_back` forwards and narrows inside the
@@ -1031,6 +1092,11 @@ impl Emitter<'_> {
 				match (place, unref(inner_want).base()) {
 					(Place::Arg, Type::Option(_)) | (Place::Own | Place::Element | Place::Read, _) => {
 						let v = self.value(inner, inner_want, Place::Element);
+						// An inner option, as the runtime's `option`.
+						let v = match unref(inner_want).base() {
+							Type::Option(_) => format!("{}({v})", self.nested(unref(inner_want).base())),
+							_ => v,
+						};
 						format!("{}({v})", self.ctype(&option))
 					}
 					(Place::Arg, _) => self.value(inner, inner_want, Place::Arg),
@@ -1074,6 +1140,10 @@ impl Emitter<'_> {
 					},
 				};
 				let ty = self.ctype(&item);
+				if let Type::List(super::ir::Collection::Array(n), _) = unref(want).base() {
+					let parts: Vec<String> = items.iter().map(|e| self.value(e, &item, Place::Element)).collect();
+					return format!("std::array<{ty}, {n}>{{{{{}}}}}", parts.join(", "));
+				}
 				match items.is_empty() {
 					true => format!("std::vector<{ty}>{{}}"),
 					false => {
@@ -1113,7 +1183,13 @@ impl Emitter<'_> {
 					.zip(&field_types)
 					.map(|(f, ty)| self.value(f, ty, Place::Element))
 					.collect();
-				format!("api::{variant_name}{{{}}}", args.join(", "))
+				let payload = format!("api::{variant_name}{{{}}}", args.join(", "));
+				// A local of the enum, not its variant's payload, so a `&mut self` method may
+				// write it back.
+				match place {
+					Place::Own => format!("api::{}({payload})", self.t.type_name(LANGUAGE, &ty)),
+					_ => payload,
+				}
 			}
 			Kind::Bound(kind, value) => {
 				let Type::Bound(int) = unref(&e.ty) else {

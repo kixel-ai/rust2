@@ -30,7 +30,7 @@ use crate::abi::{self, Abi, Ty};
 use crate::c::decl;
 use crate::c::strip_refs;
 use crate::doc;
-use crate::ir::{Closure, Function, FutureOutput, Int, Literal, Order, Receiver, Traits, Type};
+use crate::ir::{Closure, Collection, Function, FutureOutput, Int, Literal, Order, Receiver, Traits, Type};
 
 /// `rust2/std.hpp`, the C++ runtime every export's header shares, which each includes.
 pub(crate) const RUNTIME: &str = include_str!("../runtime/std.hpp");
@@ -325,11 +325,15 @@ impl<'a> Header<'a> {
 	fn owned(&self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
-			// TODO(value-gaps): this binding's form of the new value types.
-			Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 | Type::Result(..) | Type::Arc(_) => "VALUE_GAPS_TODO".to_string(),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => format!("::std::array<::std::uint8_t, {n}>"),
+			Type::I128 => format!("::{}::i128", self.ns),
+			Type::NonZeroU128 => format!("::{}::non_zero_u128", self.ns),
+			Type::NonZeroI128 => format!("::{}::non_zero_i128", self.ns),
+			Type::Result(ok, err) => format!("::{}::result<{}, {}>", self.ns, self.owned(ok), self.error(err)),
+			// An object's handle, as the object.
+			Type::Arc(inner) => self.owned(inner),
 			Type::Unit => "void".to_string(),
 			Type::Bool => "bool".to_string(),
 			Type::Int(int) | Type::NonZero(int) => cpp_int(*int).to_string(),
@@ -343,9 +347,10 @@ impl<'a> Header<'a> {
 			Type::Duration => format!("::{}::duration", self.ns),
 			Type::SocketAddr(family) => format!("::{}::{}", self.ns, crate::abi::addr(true, *family)),
 			Type::IpAddr(family) => format!("::{}::{}", self.ns, crate::abi::addr(false, *family)),
+			Type::List(Collection::Array(n), inner) => format!("::std::array<{}, {n}>", self.owned(inner)),
 			Type::List(_, inner) => format!("::std::vector<{}>", self.owned(inner)),
 			Type::Waker => format!("::{}::waker", self.ns),
-			Type::Option(inner) => format!("::std::optional<{}>", self.owned(inner)),
+			Type::Option(inner) => format!("::std::optional<{}>", self.nested(inner)),
 			Type::Box(inner) | Type::Ref(_, inner) => self.owned(inner),
 			Type::Record(i) => self.q(&abi.record(*i)),
 			Type::Enum(i) => self.q(&abi.enumeration(*i)),
@@ -360,6 +365,24 @@ impl<'a> Header<'a> {
 				let elements: Vec<String> = elements.iter().map(|e| self.owned(e)).collect();
 				format!("::std::tuple<{}>", elements.join(", "))
 			}
+		}
+	}
+
+	/// The C++ type of `ty` inside an `Option`, which is a `std::optional`: an `Option` there
+	/// is the runtime's `option`, so only the inner level wraps.
+	fn nested(&self, ty: &Type) -> String {
+		match ty {
+			Type::Option(inner) => format!("::{}::option<{}>", self.ns, self.nested(inner)),
+			Type::Box(inner) | Type::Ref(_, inner) => self.nested(inner),
+			ty => self.owned(ty),
+		}
+	}
+
+	/// The C++ type of a `Result`'s error `err`: `()` is the runtime's `unit`.
+	fn error(&self, err: &Type) -> String {
+		match err {
+			Type::Unit => format!("::{}::unit", self.ns),
+			err => self.owned(err),
 		}
 	}
 
@@ -378,10 +401,12 @@ impl<'a> Header<'a> {
 		}
 		match ty {
 			Type::Option(inner) if Abi::is_buf(inner) => format!("::std::optional<::{}::input>", self.ns),
-			// Numbers lent in place, which Rust copies if it keeps them.
-			Type::Option(inner) if inner.base().block().is_some() => {
+			// Numbers lent in place, which Rust copies if it keeps them; an array's by its type,
+			// whose length C++ checks as it compiles.
+			Type::Option(inner) if inner.base().block().is_some() && !is_array(inner.base()) => {
 				format!("::std::optional<{}>", self.slice(inner.base()))
 			}
+			Type::List(..) if ty.block().is_some() && is_array(ty) => format!("const {} &", self.owned(ty)),
 			Type::List(..) if ty.block().is_some() => self.slice(ty),
 			// Moved out of, each handle as a handle taken by value is.
 			Type::Option(inner) if matches!(inner.base(), Type::List(_, elem) if moves(abi, elem)) => {
@@ -403,17 +428,24 @@ impl<'a> Header<'a> {
 					format!("{constant}{} *", self.owned(object))
 				}
 				Type::Object(i) if abi.api.objects[*i].copy => format!("const {} *", self.owned(inner)),
+				// Lent, as a `&T` is.
+				Type::Arc(object) => format!("const {} *", self.owned(object)),
 				// Moved out of, as a handle taken by value is.
-				_ if moves(abi, inner) => format!("::std::optional<{}>", self.held(inner)),
-				_ => format!("const ::std::optional<{}> &", self.held(inner)),
+				_ if moves(abi, inner) => format!("::std::optional<{}>", self.held_option(inner)),
+				_ => format!("const ::std::optional<{}> &", self.held_option(inner)),
 			},
 			Type::Waker => format!("const ::{}::waker &", self.ns),
 			Type::Ref(m, inner) if matches!(**inner, Type::Object(_)) => match m {
 				crate::ir::Mutability::Not => format!("const {} &", self.owned(inner)),
 				crate::ir::Mutability::Mut => format!("{} &", self.owned(inner)),
 			},
+			// Lent, as a `&T` is: Rust shares the `Arc` it holds, or moves an owned value into one.
+			Type::Arc(inner) => format!("const {} &", self.owned(inner)),
 			Type::Ref(_, inner) | Type::Box(inner) => self.param(inner),
 			Type::Object(i) if abi.api.objects[*i].copy => format!("const {} &", self.owned(ty)),
+			// Moved out of, each handle as a handle taken by value is.
+			Type::Result(..) if moves(abi, ty) => self.owned(ty),
+			Type::Result(..) => format!("const {} &", self.owned(ty)),
 			Type::Record(_) | Type::Array(_) | Type::Range(_) | Type::Bound(_) | Type::Bounds(_) => {
 				format!("const {} &", self.owned(ty))
 			}
@@ -434,6 +466,7 @@ impl<'a> Header<'a> {
 		};
 		let held = self.held(inner);
 		match (held == self.owned(inner), moves(self.abi, inner)) {
+			(true, _) if is_array(ty) => self.owned(ty),
 			(true, _) => format!("::std::vector<{held}>"),
 			(false, true) => format!("::{}::taken<{held}>", self.ns),
 			(false, false) => format!("::{}::items<{held}>", self.ns),
@@ -458,6 +491,16 @@ impl<'a> Header<'a> {
 		}
 	}
 
+	/// The C++ type a parameter's `Option` holds a `ty` as: an `Option` as the runtime's
+	/// `option`, as [`Self::nested`] gives it, of what [`Self::held`] holds.
+	fn held_option(&self, ty: &Type) -> String {
+		match ty {
+			Type::Option(inner) => format!("::{}::option<{}>", self.ns, self.held_option(inner)),
+			Type::Box(inner) | Type::Ref(_, inner) => self.held_option(inner),
+			ty => self.held(ty),
+		}
+	}
+
 	/// Whether lowering a `ty` lowers a `Vec`, whose array lives in the arena `a_` until
 	/// the call returns.
 	fn arena(&self, ty: &Type) -> bool {
@@ -467,6 +510,7 @@ impl<'a> Header<'a> {
 			Type::List(..) if ty.block().is_some() => false,
 			Type::List(..) => true,
 			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) => self.arena(inner),
+			Type::Result(ok, err) => self.arena(ok) || self.arena(err),
 			Type::Tuple(elements) => elements.iter().any(|e| self.arena(e)),
 			Type::Record(i) => api.records[*i].fields.iter().any(|f| self.arena(&f.ty)),
 			Type::Enum(i) => (api.enums[*i].variants.iter()).any(|v| v.fields.iter().any(|f| self.arena(&f.ty))),
@@ -543,6 +587,9 @@ impl<'a> Header<'a> {
 					body.push_str(&format!("\t\t\t{}::arena a_;\n", self.d()));
 				}
 				args.push(self.arg(ty, value));
+			} else if verb == "fail" {
+				// A `()` error, which the future's `result` holds as the runtime's `unit`.
+				params.push(format!("::{}::unit", self.ns));
 			}
 			// A failed check aborts with its message, as a throw from a poll would.
 			if sig.status().is_some() {
@@ -582,11 +629,32 @@ impl<'a> Header<'a> {
 			return format!("{d}::access::raw(::{ns}::view({e}))");
 		}
 		match ty {
-			// TODO(value-gaps): this binding's form of the new value types.
-			Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 | Type::Result(..) | Type::Arc(_) => "VALUE_GAPS_TODO".to_string(),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => format!("{d}::lower_array<::{}>({e})", abi.array(*n)),
+			Type::I128 => format!("{d}::lower_i128({e})"),
+			Type::NonZeroU128 => format!("{e}.get()"),
+			Type::NonZeroI128 => format!("{d}::lower_i128({e}.get())"),
+			// Lent, as a `&T` is.
+			Type::Arc(_) => format!("{d}::access::raw({e})"),
+			Type::Result(ok, err) => {
+				let c = abi.result(ok, err);
+				// Its fields but `()`'s, each zeroed but the one it holds.
+				let fields = |ok_value: Option<String>, err_value: Option<String>| {
+					let mut fields = vec![ok_value.is_some().to_string()];
+					for (ty, value) in [(ok, ok_value), (err, err_value)] {
+						if **ty != Type::Unit {
+							fields.push(value.unwrap_or_else(|| "{}".to_string()));
+						}
+					}
+					format!("::{c}{{{}}}", fields.join(", "))
+				};
+				let value = (**ok != Type::Unit).then(|| self.lower(ok, &format!("(*{e})")));
+				let error = (**err != Type::Unit).then(|| self.lower(err, &format!("{e}.error()")));
+				let held = fields(Some(value.unwrap_or_default()), None);
+				let failed = fields(None, Some(error.unwrap_or_default()));
+				format!("({e}.has_value() ? {held} : {failed})")
+			}
 			Type::Unit => unreachable!("no value is unit"),
 			Type::Bool | Type::Int(_) | Type::NonZero(_) | Type::F32 | Type::F64 => e.to_string(),
 			Type::Char => format!("static_cast<uint32_t>({e})"),
@@ -599,10 +667,15 @@ impl<'a> Header<'a> {
 			| Type::Bounds(_) => e.to_string(),
 			Type::Waker => format!("{d}::give({d}::access::raw({e}))"),
 			Type::List(_, inner) if ty.block().is_some() => format!("{d}::block<::{}>({e})", abi.list(inner)),
-			Type::List(_, inner) => {
+			Type::List(c, inner) => {
 				let x = format!("x{}_", lists(inner));
+				// An array's items, which a range of another length could stand in for.
+				let items = match c {
+					Collection::Array(n) => format!("{d}::sized<{n}>({e})"),
+					_ => e.to_string(),
+				};
 				format!(
-					"a_.list<::{}>({e}, [&](auto &{x}) {{ return {}; }})",
+					"a_.list<::{}>({items}, [&](auto &{x}) {{ return {}; }})",
 					abi.list(inner),
 					self.lower(inner, &x)
 				)
@@ -668,6 +741,28 @@ impl<'a> Header<'a> {
 			| Type::Range(_)
 			| Type::Bound(_)
 			| Type::Bounds(_) => e.to_string(),
+			Type::I128 => format!("{d}::lift_i128({e})"),
+			// Rust's, never zero, so the check passes.
+			Type::NonZeroU128 => format!("{}({e})", self.owned(ty)),
+			Type::NonZeroI128 => format!("{}({d}::lift_i128({e}))", self.owned(ty)),
+			Type::Arc(inner) => self.lift(inner, e),
+			Type::Result(ok, err) => {
+				let r = self.owned(ty);
+				let value = match &**ok {
+					Type::Unit => format!("{r}::ok()"),
+					ok => format!("{r}::ok({})", self.lift(ok, &format!("{e}.value"))),
+				};
+				let error = match &**err {
+					Type::Unit => format!("{r}::err(::{}::unit{{}})", self.ns),
+					err => format!("{r}::err({})", self.lift(err, &format!("{e}.error"))),
+				};
+				format!("({e}.ok ? {value} : {error})")
+			}
+			// Exactly its `N` items, which Rust returned.
+			Type::List(Collection::Array(n), inner) => {
+				let items = self.lift(&Type::List(Collection::Vec, inner.clone()), e);
+				format!("{d}::fixed<{n}>({items})")
+			}
 			Type::List(_, inner) if ty.block().is_some() => format!(
 				"{d}::lift_block<{}>({e}, &::{})",
 				self.owned(inner),
@@ -683,7 +778,7 @@ impl<'a> Header<'a> {
 				)
 			}
 			Type::Option(inner) => {
-				let owned = self.owned(inner);
+				let owned = self.nested(inner);
 				match inner.base() {
 					Type::Object(_) => {
 						format!("({e} ? ::std::optional<{owned}>({d}::access::wrap<{owned}>({e})) : ::std::nullopt)")
@@ -693,6 +788,11 @@ impl<'a> Header<'a> {
 						self.lift(inner, e)
 					),
 					_ if Abi::is_buf(inner) => format!("{d}::access::adopt_option({e})"),
+					// An inner `std::optional`, as the runtime's `option`.
+					Type::Option(_) => format!(
+						"({e}.some ? ::std::optional<{owned}>({owned}({})) : ::std::nullopt)",
+						self.lift(inner, &format!("{e}.value"))
+					),
 					_ => format!(
 						"({e}.some ? ::std::optional<{owned}>({}) : ::std::nullopt)",
 						self.lift(inner, &format!("{e}.value"))
@@ -722,8 +822,16 @@ impl<'a> Header<'a> {
 	fn lent(&self, ty: &Type) -> String {
 		match ty {
 			ty if Abi::is_buf(ty) => format!("::{}::view", self.ns),
-			Type::Option(inner) => format!("::std::optional<{}>", self.lent(inner)),
+			Type::Option(inner) => format!("::std::optional<{}>", self.lent_nested(inner)),
 			ty => self.owned(ty),
+		}
+	}
+
+	/// [`Self::lent`] of `ty` inside an `Option`, as [`Self::nested`] gives it.
+	fn lent_nested(&self, ty: &Type) -> String {
+		match ty {
+			Type::Option(inner) => format!("::{}::option<{}>", self.ns, self.lent_nested(inner)),
+			ty => self.lent(ty),
 		}
 	}
 
@@ -735,11 +843,15 @@ impl<'a> Header<'a> {
 				"({e}.ptr ? ::std::optional<::{ns}::view>(::{ns}::view({e}.ptr, {e}.len)) : ::std::nullopt)",
 				ns = self.ns
 			),
-			Type::Option(inner) => format!(
-				"({e}.some ? ::std::optional<{}>({}) : ::std::nullopt)",
-				self.lent(inner),
-				self.lift_lent(inner, &format!("{e}.value"))
-			),
+			Type::Option(inner) => {
+				let lent = self.lent_nested(inner);
+				let value = self.lift_lent(inner, &format!("{e}.value"));
+				let value = match &**inner {
+					Type::Option(_) => format!("{lent}({value})"),
+					_ => value,
+				};
+				format!("({e}.some ? ::std::optional<{lent}>({value}) : ::std::nullopt)")
+			}
 			ty => self.lift(ty, e),
 		}
 	}
@@ -1452,8 +1564,13 @@ impl<'a> Header<'a> {
 		let c = match ty {
 			Type::Record(i) => abi.record(*i),
 			Type::Enum(i) if !abi.api.enums[*i].plain() => abi.enumeration(*i),
-			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => {
+			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) | Type::Arc(inner) => {
 				return self.value(inner);
+			}
+			Type::Result(ok, err) => {
+				self.value(ok);
+				self.value(err);
+				return;
 			}
 			Type::Tuple(elements) => {
 				for element in elements {
@@ -1784,7 +1901,7 @@ impl<'a> Header<'a> {
 	fn output(&self, function: &Function) -> String {
 		let ok = self.owned(&function.ok);
 		match &function.err {
-			Some(err) => format!("::{}::result<{ok}, {}>", self.ns, self.owned(err)),
+			Some(err) => format!("::{}::result<{ok}, {}>", self.ns, self.error(err)),
 			None => ok,
 		}
 	}
@@ -1826,10 +1943,11 @@ impl<'a> Header<'a> {
 			(true, _) => format!("{output}::ok({ok})"),
 			(false, _) => ok,
 		};
-		let err = function
-			.err
-			.as_ref()
-			.map(|err| format!("{output}::err({})", self.lift(&owned(err), "c_err_")));
+		let err = function.err.as_ref().map(|err| match err {
+			// No value, so C passes none: only the call's return says it failed.
+			Type::Unit => format!("{output}::err(::{}::unit{{}})", self.ns),
+			err => format!("{output}::err({})", self.lift(&owned(err), "c_err_")),
+		});
 		(declared, ok, err)
 	}
 
@@ -1840,7 +1958,7 @@ impl<'a> Header<'a> {
 		let mut text = text.trim().to_string();
 		if let Some(errors) = &sections.errors {
 			let what = match &function.err {
-				Some(err) => format!("Its `result` holds a `{}` error: ", self.owned(err)),
+				Some(err) => format!("Its `result` holds a `{}` error: ", self.error(err)),
 				None => String::new(),
 			};
 			text.push_str(&format!("\n\n# Errors\n\n{what}{errors}"));
@@ -1957,7 +2075,12 @@ impl<'a> Header<'a> {
 				}
 				(_, true) => {
 					let ty = enumeration(abi, owner_c.as_deref().expect("a free method has its enum"));
-					params.push(declare(&self.param(&ty), "self"));
+					// Written back through the caller's own for `&mut self`.
+					let param = match receiver {
+						Some(Receiver::Mut) => format!("{} &", self.owned(&ty)),
+						_ => self.param(&ty),
+					};
+					params.push(declare(&param, "self"));
 					prelude.push(format!("auto c_self_ = {};", self.lower(&ty, "self")));
 					args.push("&c_self_".to_string());
 					lowered.push(ty);
@@ -2087,10 +2210,15 @@ impl<'a> Header<'a> {
 		let outs: Vec<(String, Ty)> = c_params.filter(|(_, ty)| !abi::is_status(ty)).cloned().collect();
 		// Each value passed for `&mut` takes what Rust wrote back, on every path, as does a
 		// value's own `&mut self`, which Rust wrote back in place.
-		let mut writes: Vec<String> = match export.call.params.first() {
-			Some((_, Ty::InOut(_))) => {
+		let mut writes: Vec<String> = match (export.call.params.first(), free) {
+			(Some((_, Ty::InOut(_))), false) => {
 				let ty = record(abi, owner_c.as_deref().expect("a member method has its record"));
 				vec![format!("*this = {};", self.lift(&ty, "c_self_"))]
+			}
+			// An enum's, whose methods are free functions taking it first.
+			(Some((_, Ty::InOut(_))), true) => {
+				let ty = enumeration(abi, owner_c.as_deref().expect("a free method has its enum"));
+				vec![format!("self = {};", self.lift(&ty, "c_self_"))]
 			}
 			_ => Vec::new(),
 		};
@@ -2542,6 +2670,7 @@ fn lists(ty: &Type) -> usize {
 	match ty {
 		Type::List(_, inner) => 1 + lists(inner),
 		Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) => lists(inner),
+		Type::Result(ok, err) => lists(ok).max(lists(err)),
 		Type::Tuple(elements) => elements.iter().map(lists).max().unwrap_or(0),
 		_ => 0,
 	}
@@ -2565,9 +2694,16 @@ fn moves(abi: &Abi<'_>, ty: &Type) -> bool {
 	match ty {
 		Type::Object(i) => !abi.api.objects[*i].copy,
 		Type::Option(inner) | Type::Box(inner) | Type::List(_, inner) => moves(abi, inner),
+		Type::Result(ok, err) => moves(abi, ok) || moves(abi, err),
 		Type::Tuple(elements) => elements.iter().any(|e| moves(abi, e)),
+		// An `Arc`'s handle is lent.
 		_ => false,
 	}
+}
+
+/// Whether `ty` is a `[T; N]` of any `T` but `u8`, a `std::array` in C++.
+fn is_array(ty: &Type) -> bool {
+	matches!(ty, Type::List(Collection::Array(_), _))
 }
 
 /// Whether the object named `c` in C is `Copy`.
@@ -2587,8 +2723,9 @@ fn declare(ty: &str, name: &str) -> String {
 /// type with no default constructor.
 fn init(ty: &Type) -> &'static str {
 	match ty {
-		Type::Object(_) | Type::Enum(_) | Type::Record(_) => "",
-		Type::Box(inner) => init(inner),
+		Type::Object(_) | Type::Enum(_) | Type::Record(_) | Type::Arc(_) => "",
+		Type::Result(..) | Type::NonZeroU128 | Type::NonZeroI128 => "",
+		Type::Box(inner) | Type::List(Collection::Array(_), inner) => init(inner),
 		Type::Tuple(elements) if elements.iter().any(|e| init(e).is_empty()) => "",
 		_ => "{}",
 	}

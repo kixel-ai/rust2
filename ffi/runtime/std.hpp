@@ -79,6 +79,16 @@ using socket_addr_v4 = ::std_socket_addr_v4;
 using socket_addr_v6 = ::std_socket_addr_v6;
 using socket_addr = ::std_socket_addr;
 
+// An `i128`: `hi * 2^64 + lo`, its high 64 bits signed and its low 64 not, which C passes
+// as the two's-complement bits of a `u128`.
+struct i128 {
+	::std::uint64_t lo;
+	::std::int64_t hi;
+};
+
+// `()` as a value: the error of a `Result<T, ()>`, which holds nothing.
+struct unit {};
+
 namespace detail {
 
 using c_buf = ::std_buf;
@@ -217,6 +227,37 @@ template <::std::size_t N, class C> ::std::array<::std::uint8_t, N> lift_array(c
 	::std::array<::std::uint8_t, N> a;
 	::std::memcpy(a.data(), c.items, N);
 	return a;
+}
+
+// An `i128`'s bits, as C passes them, and back.
+inline u128 lower_i128(i128 v) noexcept {
+	return u128{v.lo, static_cast<::std::uint64_t>(v.hi)};
+}
+
+inline i128 lift_i128(u128 v) noexcept {
+	return i128{v.lo, static_cast<::std::int64_t>(v.hi)};
+}
+
+// `items`, a range a call passes as a `[T; N]`, aborting for any other length, as C++
+// throws nothing of its own.
+template <::std::size_t N, class R>
+R &sized(R &items) noexcept {
+	if (items.size() != N) {
+		fail("an array's length is not its type's");
+	}
+	return items;
+}
+
+template <::std::size_t N, class T, ::std::size_t... I>
+::std::array<T, N> fixed_items(::std::vector<T> &items, ::std::index_sequence<I...>) {
+	(void)items;
+	return {{::std::move(items[I])...}};
+}
+
+// The `[T; N]` Rust returned as its `N` items, each moved out: no item needs a default.
+template <::std::size_t N, class T>
+::std::array<T, N> fixed(::std::vector<T> items) {
+	return fixed_items<N>(sized<N>(items), ::std::make_index_sequence<N>{});
 }
 
 // A count of references, held by C++ and, once given a waker, by Rust: freed with the last.
@@ -856,6 +897,49 @@ public:
 	}
 	E &&error() && {
 		return ::std::move(error());
+	}
+};
+
+// An `Option` inside another, whose outer level is a `std::optional`: a type of its own, so
+// the levels never merge, as two nested `std::optional`s' conversions may. A `std::optional`
+// converts to one, so one passed where an `Option<Option<T>>` is taken is its `Some`.
+template <class T>
+class option : public ::std::optional<T> {
+public:
+	using ::std::optional<T>::optional;
+	option() noexcept = default;
+	option(const ::std::optional<T> &value) : ::std::optional<T>(value) {}
+	option(::std::optional<T> &&value) : ::std::optional<T>(::std::move(value)) {}
+};
+
+// A `NonZero<u128>`: a `u128` checked once, where it is made, so a zero aborts there, as
+// C++ throws nothing of its own, and never in a call.
+class non_zero_u128 {
+	u128 value_;
+
+public:
+	explicit non_zero_u128(u128 value) noexcept : value_(value) {
+		if (value.lo == 0 && value.hi == 0) {
+			detail::fail("a NonZero is zero");
+		}
+	}
+	u128 get() const noexcept {
+		return value_;
+	}
+};
+
+// A `NonZero<i128>`, checked as a `non_zero_u128` is.
+class non_zero_i128 {
+	i128 value_;
+
+public:
+	explicit non_zero_i128(i128 value) noexcept : value_(value) {
+		if (value.lo == 0 && value.hi == 0) {
+			detail::fail("a NonZero is zero");
+		}
+	}
+	i128 get() const noexcept {
+		return value_;
 	}
 };
 

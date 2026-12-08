@@ -794,6 +794,11 @@ operations carry what the executor needs of its library's threads.
   run-time check, since Clang does not track a returned handle class.
   No export keeps a view or reference past its call, so none carries
   `[[clang::lifetime_capture_by]]`; the first that does adds it.
+  An `Arc<T>` of an object is its class. One returned owns a handle sharing the `Arc`,
+  which a `&mut self` or `self` call aborts on, as an `Arc` lends its value only shared. One
+  taken is lent as a `const T &`, which the call leaves to its caller: Rust shares the `Arc`
+  of a handle that holds one, and moves an owned handle's value into a new one, after
+  which a call on that handle aborts.
 - **Checks**: a borrow or move Rust's rules refuse aborts with its message, naming the
   function as C++ calls it, such as `Ledger::published`, and what holds the borrow it met
   if known, once the call's full expression ends: so does a use or
@@ -820,7 +825,8 @@ operations carry what the executor needs of its library's threads.
   traits are free functions taking it first. `PartialEq` is `==`, `Display` `to_string()`,
   `Debug` `debug()`, and `Default` `default_()`. An **opaque value** is a trivially
   copyable class holding its C struct, with no public constructor, so only Rust makes one;
-  a `&mut self` method is not `const`, and assigns `*this` what Rust wrote back.
+  a `&mut self` method of it or of a record is not `const`, and assigns `*this` what Rust
+  wrote back; an enum's takes `E &self`, which it assigns likewise.
 - **Bytes** are passed as a `view`, which any contiguous bytes convert to, and returned as
   a `buf`, which owns Rust's buffer without a copy, so it outlives the object it came
   from. From C++20, either converts to `std::span<const std::uint8_t>`. A `view` or span
@@ -828,7 +834,10 @@ operations carry what the executor needs of its library's threads.
   call; reading one past that is C++'s own undefined behavior, which Clang's `-Wdangling`
   refuses for a view or `str()` of a temporary `buf`, and from Clang 23 `-Wlifetime-safety`
   for one kept past its `buf` across statements: `buf` is a `[[gsl::Owner]]`, and `view`,
-  `slice`, and `items` are `[[gsl::Pointer]]`s. A `Vec<T>` is a `std::vector`. A list
+  `slice`, and `items` are `[[gsl::Pointer]]`s. A `Vec<T>` is a `std::vector`, as are a
+  `VecDeque`, a `SmallVec`, and a `BinaryHeap`, in the order `into_vec` gives, and as a
+  `BTreeSet` and a `BTreeMap` are, of their items or key-value tuples, a `HashSet` and a
+  `HashMap` are, in no promised order. A list
   parameter of a fixed-width integer other than `u8` (bytes) or `u128` or of a float, as
   `&[f32]` or `Vec<u64>`, is a `slice<T>`, which Rust reads in place and copies only if it
   keeps it: a pointer and a count, or any contiguous range of `T`, such as a
@@ -841,8 +850,17 @@ operations carry what the executor needs of its library's threads.
   `Copy` object C++ cannot copy. One whose items also move a
   handle is taken as `taken`, a `std::vector` of them moved in as it is, or any other such
   range moved in, each handle moved out of it. A socket address is a `socket_addr`, an IP
-  address an `ip_addr`, and a `u128` a `u128`, each the C struct. `Option<T>` is `std::optional<T>`, a tuple `std::tuple`, and `Result<T, E>` a `result<T, E>`, whose `value()` aborts on an
-  error. A `[u8; N]` is a `std::array<std::uint8_t, N>`. A `result`, `future`, `task`, or
+  address an `ip_addr`, and a `u128` a `u128`, each the C struct. An `i128` is an `i128`,
+  of its low 64 bits `lo` and its signed high 64 `hi`, and a `NonZero<u128>` or
+  `NonZero<i128>` a `non_zero_u128` or `non_zero_i128`, whose constructor aborts for a zero,
+  where it is made rather than in a call. `Option<T>` is `std::optional<T>`, and an `Option`
+  inside one the runtime's `option<T>`, a `std::optional` of its own type, so
+  `Option<Option<T>>` is `std::optional<option<T>>`. A tuple is a `std::tuple`, and
+  `Result<T, E>` a `result<T, E>`, returned or inside another value, whose `value()` aborts
+  on an error, and whose error for `()` is the runtime's empty `unit`. A `[u8; N]` is a
+  `std::array<std::uint8_t, N>`, and a `[T; N]` a `std::array<T, N>`, whose length C++
+  checks as it compiles, but for a parameter whose items hold bytes, taken as `items` or
+  `taken`, which aborts for another length before the call. A `result`, `future`, `task`, or
   `buf` is `[[nodiscard]]`, as Rust's `Result` and futures are `#[must_use]`: dropping
   one unread loses an error, cancels a call, or reads bytes for nothing.
 - **Traits** are abstract classes, passed as a `std::unique_ptr` that Rust deletes.
