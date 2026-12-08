@@ -2201,10 +2201,26 @@ fn kotlin(built: &Built, calls: &[Call]) -> String {
 				),
 			},
 			Kind::Pair => format!("pair{n}(make{n}({seed}uL), {seed}uL, make{n}({other}uL))"),
-			Kind::Maybe => match seed % 2 {
-				0 => format!("maybe{n}(null)"),
-				_ => format!("maybe{n}(make{n}({seed}uL))"),
-			},
+			Kind::Maybe => {
+				// An option shape inside the `Option` is a `rust2.std.Option`, which a third
+				// level makes hold a nullable.
+				let declared = declaration(&source, &format!("fun maybe{n}("));
+				let made = format!("make{n}({seed}uL)");
+				let wrapped = (declared.split_once("(v: _Option<"))
+					.and_then(|(_, rest)| rest.split_once(">?): "))
+					.map(|(value, _)| value);
+				let some = match wrapped {
+					Some(value) if value.ends_with('?') => {
+						format!("{made}.let {{ x -> if (x == null) Option.None else Option.Some(x.getOrNull()) }}")
+					}
+					Some(_) => format!("Option.of({made})"),
+					None => made,
+				};
+				match seed % 2 {
+					0 => format!("maybe{n}(null)"),
+					_ => format!("maybe{n}({some})"),
+				}
+			}
 			Kind::Held => format!(
 				"Holder{n}.new(make{n}({seed}uL)).use {{ h -> val old = h.swap(make{n}({other}uL)); val d = h.digest(); \
 				\"${{digest{n}(old)}} $d ${{digest{n}(h.intoInner())}}\" }}"
@@ -2225,12 +2241,17 @@ fn kotlin(built: &Built, calls: &[Call]) -> String {
 		"@file:OptIn(ExperimentalUnsignedTypes::class)\n\nimport {}.*\nimport rust2.std.*\nimport kotlinx.coroutines.runBlocking\n\n",
 		built.name()
 	);
+	// Each in a class of its own, whose constants a file's one class of every shape outgrows.
 	for (n, lines) in &shapes {
-		let _ = writeln!(out, "suspend fun shape{n}() {{\n{lines}}}\n");
+		let lines = lines.replace("\n\t", "\n\t\t");
+		let _ = writeln!(
+			out,
+			"object ShapeCalls{n} {{\n\tsuspend fun run() {{\n\t{lines}\t}}\n}}\n"
+		);
 	}
 	out.push_str("fun main() = runBlocking {\n");
 	for (n, _) in &shapes {
-		let _ = writeln!(out, "\tshape{n}()");
+		let _ = writeln!(out, "\tShapeCalls{n}.run()");
 	}
 	out.push_str("}\n");
 	out

@@ -459,6 +459,17 @@ fun checks() {
 	for (counter in counters) {
 		check(runCatching { counter.get() }.exceptionOrNull() is IllegalStateException, "a counter moved in is closed")
 	}
+	// An `Arc` parameter lends its handle: an owned one's value moves into a new `Arc`, which
+	// spends it, and one sharing an `Arc` refuses `&mut self`.
+	val own = Pinboard.new()
+	check(!isSharedPinboard(own, "d"), "an owned pinboard moves into an Arc of its own")
+	check(runCatching { own.posts() }.exceptionOrNull() is IllegalStateException, "a pinboard moved into an Arc is spent")
+	sharedPinboard().use { shared ->
+		check(runCatching { shared.clear() }.exceptionOrNull() is IllegalStateException, "a shared pinboard refuses &mut self")
+	}
+	// An array of another length, or an i128 out of range, fails where it converts.
+	check(runCatching { sumThree(ushortArrayOf(1.toUShort(), 2.toUShort())) }.exceptionOrNull() is IllegalArgumentException, "an array's length is checked")
+	check(runCatching { negatedWide(java.math.BigInteger.ONE.shiftLeft(127)) }.exceptionOrNull() is IllegalArgumentException, "an i128's range is checked")
 	// A kept closure, called on another thread after the call that took it returned.
 	check(Spawned.new { 7u }.join() == 7u, "a kept closure runs on another thread")
 
@@ -620,9 +631,9 @@ fun futures() {
 	// poll wrote, whose kind reads where it was caught and which Rust then takes back by
 	// value, closing it.
 	run {
-		var found: Result<UInt>? = null
+		var found: kotlin.Result<UInt>? = null
 		scope.launch { found = runCatching { foundLater(4u) } }
-		var failed: Result<UInt>? = null
+		var failed: kotlin.Result<UInt>? = null
 		scope.launch { failed = runCatching { foundLater(0u) } }
 		q.drain()
 		check(found?.getOrNull() == 8u, "a fallible future returns Ok")
