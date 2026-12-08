@@ -2,7 +2,7 @@
 
 ## Goal
 
-Include `[features]`-forwarded features in `rust2-release`'s workspace dependency edges and align `index::matching` with the version Cargo resolves on the staged registry so versioned dev-dependencies needing an unpublished or missing feature partition, order, or fail cleanly before `cargo package`. Non-goal: emitting compiler source spans in `rust2-release`.
+Include `[features]`-forwarded features in `rust2-release`'s workspace dependency edges so `index::matching`, unit partitioning, publish ordering, and registry staging agree on the published version that satisfies a versioned dev-dependency's full effective features (or fail cleanly up front when no published candidate offers them). Non-goal: emitting compiler source spans in `rust2-release`.
 
 ## Plan
 
@@ -10,14 +10,13 @@ Decided 2026-12-07 (maintainer, `/quest-import` on [#1524](https://github.com/ki
 
 Root cause (from [#1517](https://github.com/kixel-ai/rust2/pull/1517)):
 
-- `dev_edges` / `path_edges` in `release/src/workspace.rs` populates `PathDependency.features` only from inline `dep.features`, ignoring features forwarded from `[features]` (`f = ["b/new-feat"]` and `b?/new-feat`, including renamed dependencies). Because versioned dev-dependencies are not in `normal` edges, `units::partition` (`release/src/units.rs`) and `publish::order` (`release/src/publish.rs`) miss the dependency and schedule the crate into a ready unit before `b` ships.
-- `index::matching` in `release/src/index.rs` checks whether any matching non-yanked version supports the features while `release/src/bump.rs` stages `index::latest`, so Cargo can resolve a newer published version lacking the feature.
+- `dev_edges` / `path_edges` in `release/src/workspace.rs` populates `PathDependency.features` only from inline `dep.features`, ignoring features forwarded from `[features]` (`f = ["b/new-feat"]` and `b?/new-feat`, including renamed dependencies). Because versioned dev-dependencies are not in `normal` edges, `units::partition` (`release/src/units.rs`), `publish::order` (`release/src/publish.rs`), and `bump::package` (`release/src/bump.rs`) miss the forwarded feature, scheduling the crate into a ready unit before `b` ships and failing late in `cargo package`.
 
 Implementation:
 
-- Extract forwarded `dep_key/feat` and `dep_key?/feat` entries from `Crate.features` into `PathDependency.features` in `release/src/workspace.rs`.
-- Make `index::matching` and staged resolution agree on the effective version Cargo selects (checking whether the newest matching non-yanked version supports the requested features, or failing up front with the owning crate, dependency alias/package, requirement, and missing feature before packaging).
-- Preserve [#1474](https://github.com/kixel-ai/rust2/pull/1474)'s ordering of versioned dev edges and stripping of path-only dev edges, and add tests covering forwarded `[features]` on a versioned dev-dependency, two matching published versions where only an older one offers the feature, and a no-candidate failure naming the crate, dependency, and feature.
+- Extract forwarded `dep_key/feat` and `dep_key?/feat` entries from `Crate.features` into `PathDependency.features` in `release/src/workspace.rs`, feeding them into the existing feature-filtered `index::matching` selection so older published versions that satisfy both `req` and the forwarded features remain valid candidates (do not restrict `index::matching` to only `index::latest`, since Cargo's resolver falls back to an older matching version when a newer patch removed a feature).
+- Verify with a staged two-version reproduction (e.g. `b@1.1` has the feature, `b@1.2` does not) that `bump::package` stages `b@1.1` alongside `b@1.2` and `cargo package` resolves `b@1.1` cleanly; if any staging/resolution mismatch still arises, fail up front with the owning crate, dependency alias/package, requirement, and missing feature before packaging.
+- Preserve [#1474](https://github.com/kixel-ai/rust2/pull/1474)'s ordering of versioned dev edges and stripping of path-only dev edges, and add tests covering forwarded `[features]` on a versioned dev-dependency, two matching published versions where only the older one offers the feature, and a no-candidate failure naming the crate, dependency, and feature.
 
 ## Closes
 

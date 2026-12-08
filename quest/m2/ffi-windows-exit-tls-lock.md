@@ -10,7 +10,7 @@ Decided 2026-12-07 (maintainer, `/quest-import` on [#1522](https://github.com/ki
 
 Root cause (class predates [#1520](https://github.com/kixel-ai/rust2/pull/1520) in `Here::drop` and was extended to `Kept::drop` in [#1520](https://github.com/kixel-ai/rust2/pull/1520)):
 
-- On Windows, `ExitProcess` forcefully terminates all other threads before running TLS destructors (`DLL_PROCESS_DETACH`) on the exiting thread. Rust's Windows `Mutex` (`SRWLOCK`) has no owner-death detection, so if a terminated thread held `FREE`, `self.jobs`, or `IDLE`, `Here::drop` (`thread.exit()`, which locks `self.jobs` and runs queued `Drop`s) or `Kept::drop` (which locks global `FREE`) hangs process exit indefinitely.
+- On Windows, `ExitProcess` forcefully terminates all other threads before running TLS destructors (`DLL_PROCESS_DETACH`) on the exiting thread. Rust `std`'s Windows `Mutex` has no owner-death detection, so if a terminated thread held `FREE`, `self.jobs`, or any lock acquired by a queued `Drop` (such as `IDLE`), `Here::drop` (`Thread::exit`, which locks `self.jobs` and runs queued `Drop`s) or `Kept::drop` (which locks global `FREE`) hangs process exit indefinitely.
 
 Implementation:
 
