@@ -568,6 +568,24 @@ fn past_cycles(edges: &[Vec<usize>]) -> Vec<bool> {
 }
 
 /// Whether `name` is a generated tuple type name (`Tuple1`, `Tuple2`, ...).
+/// The key of a `HashMap` or `HashSet` of `inner` (a pair's first, or a set's item) when it
+/// crosses as the language's own map or set: one of a scalar or, where `strings` says the
+/// language compares text by its code units or scalars, a `String`, whose equality there is
+/// Rust's `Eq`. Any other key, or a `BTreeMap`'s, keeps the ordered list, since no language's
+/// own equality or order is Rust's for it.
+pub(crate) fn native_key(collection: &Collection, inner: &Type, strings: bool) -> Option<Type> {
+	let key = match (collection, inner) {
+		(Collection::HashMap, Type::Tuple(pair)) => &pair[0],
+		(Collection::HashSet, key) => key,
+		_ => return None,
+	};
+	match key {
+		Type::Bool | Type::Int(_) | Type::Char => Some(key.clone()),
+		Type::String if strings => Some(key.clone()),
+		_ => None,
+	}
+}
+
 pub(crate) fn is_tuple_name(name: &str) -> bool {
 	name.strip_prefix("Tuple")
 		.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
