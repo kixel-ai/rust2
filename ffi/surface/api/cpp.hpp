@@ -2197,6 +2197,7 @@ namespace api {
 	inline ::std::vector<::api::result<::std::uint32_t, ::api::buf>> results(::std::uint32_t n);
 	inline ::api::buf described(const ::std::vector<::api::result<::std::uint32_t, ::api::buf>> &results);
 	inline ::api::buf given(const ::std::optional<::api::option<::std::uint32_t>> &v);
+	inline ::std::optional<::api::option<::api::buf>> spelled(::std::uint32_t n);
 	inline ::std::uint32_t sum_three(const ::std::array<::std::uint16_t, 3> &v);
 	inline ::api::i128 negated_wide(::api::i128 v);
 	inline ::std::vector<::std::tuple<::api::buf, ::std::uint32_t>> word_counts(::api::input text);

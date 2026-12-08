@@ -1794,3 +1794,15 @@ impl Default for Homebound {
 pub async fn homebound(future: impl Future<Output = Homebound> + Send) -> u32 {
 	*future.await.0
 }
+
+/// A record holding an object, whose handle a written-back copy would hold twice.
+pub struct Wrapper {
+	pub inner: Opaque,
+}
+
+impl Wrapper {
+	/// Refused: a `&mut self` method of a value holding a handle.
+	pub fn bump(&mut self) {
+		self.inner.0 = self.inner.0.wrapping_add(1);
+	}
+}

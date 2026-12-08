@@ -2076,6 +2076,7 @@ public let WORD: Swift.UInt
 @inlinable public func results(_ n: Swift.UInt32) -> [RustResult<Swift.UInt32, Swift.String>]
 @inlinable public func described(_ results: [RustResult<Swift.UInt32, Swift.String>]) -> Swift.String
 @inlinable public func given(_ v: Option<Swift.UInt32>?) -> Swift.String
+@inlinable public func spelled(_ n: Swift.UInt32) -> Option<Swift.String>?
 @inlinable public func sumThree(_ v: FixedArray3<Swift.UInt16>) -> Swift.UInt32
 @inlinable public func negatedWide(_ v: I128) -> I128
 @inlinable public func wordCounts(_ text: Swift.String) -> [(Swift.String, Swift.UInt32)]

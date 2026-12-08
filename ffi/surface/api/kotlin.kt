@@ -2147,6 +2147,7 @@ fun doubledResults(results: kotlin.collections.List<rust2.std.Result<kotlin.UInt
 @kotlin.jvm.JvmName("results") fun results(n: kotlin.UInt): kotlin.collections.List<rust2.std.Result<kotlin.UInt, kotlin.String>>
 fun described(results: kotlin.collections.List<rust2.std.Result<kotlin.UInt, kotlin.String>>): kotlin.String
 @kotlin.jvm.JvmName("given") fun given(v: rust2.std.Option<kotlin.UInt>?): kotlin.String
+@kotlin.jvm.JvmName("spelled") fun spelled(n: kotlin.UInt): rust2.std.Option<kotlin.String>?
 @kotlin.jvm.JvmName("sumThree") fun sumThree(v: kotlin.UShortArray): kotlin.UInt
 fun negatedWide(v: java.math.BigInteger): java.math.BigInteger
 fun wordCounts(text: kotlin.String): kotlin.collections.List<kotlin.Pair<kotlin.String, kotlin.UInt>>

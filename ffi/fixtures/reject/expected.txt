@@ -24,7 +24,7 @@ ffi/fixtures/reject/src/lib.rs:1107:1: rust2-ffi: cannot export fn `either_len`:
 ffi/fixtures/reject/src/lib.rs:1121:1: rust2-ffi: cannot export fn `shared_unshared`: Arc of an object that is not Send and Sync `Unshared`
 	help: make the object `Send` and `Sync`, since a handle sharing an `Arc` may cross threads, or take or return the object itself
 ffi/fixtures/reject/src/lib.rs:1135:1: rust2-ffi: cannot export fn `count_shared`: Arc inside a value taken `Shared`
-	help: take the `Arc` as a parameter of its own, or return it, since C lends a handle only by itself
+	help: take `&T`, or the `Arc` by value as a parameter of its own, or return it, since C lends a handle only by itself
 ffi/fixtures/reject/src/lib.rs:1140:1: rust2-ffi: cannot export fn `empty`: empty array `[u8; 0]`
 	help: remove the zero-length array, which C cannot hold
 ffi/fixtures/reject/src/lib.rs:1146:1: rust2-ffi: cannot export enum `Wide`: discriminant outside `i32` `Large = 1099511627776`

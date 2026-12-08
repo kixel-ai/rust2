@@ -611,6 +611,7 @@ pub(crate) fn collect<'tcx>(tcx: TyCtxt<'tcx>, facade: &Facade<'_>, spans: &Span
 		c.infer();
 		c.declare();
 		c.define();
+		c.unwritten_handles();
 		c.prune();
 		c.rehome();
 		unshare(&mut c.api);
@@ -3297,6 +3298,38 @@ impl<'tcx> Collector<'_, 'tcx> {
 			self.refuse(&m.shown, "method", self.spans.span(m.span), vec![why(construct, "")]);
 		}
 		kept
+	}
+
+	/// Refuse each `&mut self` method of a record or enum holding a handle: the value
+	/// written back would hold a new handle in place of the caller's, which the caller still
+	/// owns, while its buffers Rust frees as it writes, which the caller handed over.
+	fn unwritten_handles(&mut self) {
+		let held = |api: &Api, ty: Type| {
+			let mut handles = Vec::new();
+			api.handles(&ty, &mut handles, &mut Vec::new());
+			!handles.is_empty()
+		};
+		let mut refused = Vec::new();
+		for i in 0..self.api.records.len() {
+			if self.api.records[i].opaque.is_none() && held(&self.api, Type::Record(i)) {
+				let methods = std::mem::take(&mut self.api.records[i].methods);
+				let (gone, kept) = methods.into_iter().partition(|m| m.receiver == Some(Receiver::Mut));
+				self.api.records[i].methods = kept;
+				refused.extend::<Vec<Function>>(gone);
+			}
+		}
+		for i in 0..self.api.enums.len() {
+			if held(&self.api, Type::Enum(i)) {
+				let methods = std::mem::take(&mut self.api.enums[i].methods);
+				let (gone, kept) = methods.into_iter().partition(|m| m.receiver == Some(Receiver::Mut));
+				self.api.enums[i].methods = kept;
+				refused.extend::<Vec<Function>>(gone);
+			}
+		}
+		for m in refused {
+			let why = vec![why("`&mut self` of a value holding a handle", "")];
+			self.refuse(&m.shown, "method", self.spans.span(m.span), why);
+		}
 	}
 
 	/// A type's inherent `pub` methods, from each impl that applies to it, and the std
@@ -6896,8 +6929,12 @@ impl<'tcx> Collector<'_, 'tcx> {
 					};
 					let inner = self.ty(args.type_at(0), inner_pos)?;
 					// An option inside another is a value of its own, which C passes as the
-					// outer's struct, so it holds no borrow C lends as a null.
-					if matches!(inner.base(), Type::Option(_)) && borrows(inner.base()) {
+					// outer's struct, so it holds no borrow C lends as a null. A returned one
+					// crosses as its clone.
+					if matches!(inner.base(), Type::Option(_))
+						&& borrows(inner.base())
+						&& !matches!(pos, Pos::Return | Pos::Returned)
+					{
 						return Err(why("nested Option of a reference", ty.to_string()));
 					}
 					Type::Option(Box::new(inner))

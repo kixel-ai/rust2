@@ -89,6 +89,12 @@ def typescript(path):
 	return path.endswith(".ts") and not path.endswith(".d.ts")
 
 
+def kotlin(path):
+	"""A file of the export's Kotlin, each part of its source and its rules, not the
+	rust2.std package beside them, which an app holds once."""
+	return "/kotlin/rust2/" not in path
+
+
 def written(path):
 	"""A file of React Native's package its generator writes, not the JavaScript and
 	declarations of its TypeScript, which the web's leave out too, or the copy of the C
@@ -110,7 +116,7 @@ STD_TS = os.path.join(STD, "..", "std.ts")
 BINDINGS = [
 	("C", ["include/moq.h", "include/rust2/std.h"], None, ["src/lib.rs", *RUNTIME]),
 	("C++", ["include/moq.hpp", "include/moq", "include/rust2/std.hpp"], None, []),
-	("Kotlin", ["kotlin/moq.kt", "kotlin/moq.pro"], None, ["src/jni"]),
+	("Kotlin", ["kotlin"], kotlin, ["src/jni"]),
 	("Python", ["python/moq.py"], None, ["src/python"]),
 	# Its own files and rust2-std's Swift, which every export's imports, as C++'s row counts std.hpp.
 	("Swift", ["swift", os.path.join(STD, "..", "std.swift")], None, []),

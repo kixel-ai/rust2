@@ -1324,7 +1324,7 @@ impl<'a> Abi<'a> {
 
 	/// The C name of `Result<ok, err>`'s struct: `<prefix>_result_string_unit`.
 	pub(crate) fn result(&self, ok: &Type, err: &Type) -> String {
-		format!("{}_result_{}_{}", self.prefix, self.key(ok), self.key(err))
+		join(&join(&format!("{}_result", self.prefix), &self.key(ok)), &self.key(err))
 	}
 
 	/// The C name of a tuple's struct: `<prefix>_tuple_string_u64`.
@@ -2374,6 +2374,7 @@ impl<'a> Abi<'a> {
 		let mut lists = BTreeMap::new();
 		let mut tuples: BTreeMap<String, Vec<Type>> = BTreeMap::new();
 		let mut results = BTreeMap::new();
+		let mut mixed_results = Vec::new();
 		let mut small_vec = false;
 		let mut arrays = BTreeMap::new();
 		let mut outputs = BTreeMap::new();
@@ -2396,7 +2397,17 @@ impl<'a> Abi<'a> {
 				Type::Ref(_, inner) | Type::Box(inner) | Type::Arc(inner) => stack.push(inner),
 				Type::Result(ok, err) => {
 					let owned = |ty: &Type| crate::c::strip_nested_refs(ty);
-					results.insert(self.result(ok, err), (owned(ok), owned(err)));
+					let (name, both) = (self.result(ok, err), (owned(ok), owned(err)));
+					let layout = |(ok, err): &(Type, Type)| (self.ty(ok), self.ty(err));
+					match results.get(&name) {
+						// Its name runs its sides' together, which two nestings can share: both
+						// claim it, so the clash fails loudly.
+						Some(other) if layout(other) != layout(&both) => mixed_results.push((name, both)),
+						Some(_) => {}
+						None => {
+							results.insert(name, both);
+						}
+					}
 					stack.push(ok);
 					stack.push(err);
 				}
@@ -2456,7 +2467,10 @@ impl<'a> Abi<'a> {
 		for name in arrays.keys() {
 			self.claim(name.clone(), "an array".to_string(), crate_span, None);
 		}
-		for (name, (ok, err)) in &results {
+		for (name, (ok, err)) in results
+			.iter()
+			.chain(mixed_results.iter().map(|(name, both)| (name, both)))
+		{
 			let owner = (self.item_of(ok).or_else(|| self.item_of(err))).and_then(|item| Self::made(&item));
 			self.claim(name.clone(), "a Result".to_string(), crate_span, owner);
 		}

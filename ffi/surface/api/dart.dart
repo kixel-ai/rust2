@@ -2266,6 +2266,7 @@ List<Result<int, String>> doubledResults(List<Result<int, String>> results);
 List<Result<int, String>> results(int n);
 String described(List<Result<int, String>> results);
 String given(Option<int>? v);
+Option<String>? spelled(int n);
 int sumThree(typed$.Uint16List v);
 BigInt negatedWide(BigInt v);
 List<(String, int)> wordCounts(String text);

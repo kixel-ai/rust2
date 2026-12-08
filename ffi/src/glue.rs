@@ -608,14 +608,23 @@ impl Owned {
 				.filter(|_| legacy),
 			)
 			.map(PathBuf::from)
-			// Each part past the first of a split Kotlin binding, `<prefix>_<n>.kt`, which a
-			// build of `kotlin/` would compile again beside an export of fewer.
+			// Each part past the first of a split Kotlin binding, `<prefix>_<n>.kt` from 2 on,
+			// which a build of `kotlin/` would compile again beside an export of fewer. Only
+			// one the exporter wrote goes, by its header, never a file of the app's own.
 			.chain(
 				(std::fs::read_dir(out.join("kotlin")).into_iter().flatten().flatten()).filter_map(|entry| {
 					let name = entry.file_name().into_string().ok()?;
 					let n = name.strip_prefix(prefix)?.strip_prefix('_')?.strip_suffix(".kt")?;
-					(!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-						.then(|| PathBuf::from("kotlin").join(&name))
+					let part = n.bytes().all(|b| b.is_ascii_digit()) && !n.starts_with('0');
+					let part = part && n.parse::<usize>().is_ok_and(|n| n >= 2);
+					let written = || {
+						let head = crate::kotlin::HEAD.as_bytes();
+						let mut start = vec![0; head.len()];
+						let read = std::fs::File::open(entry.path())
+							.and_then(|mut f| std::io::Read::read_exact(&mut f, &mut start));
+						read.is_ok() && start == head
+					};
+					(part && written()).then(|| PathBuf::from("kotlin").join(&name))
 				}),
 			)
 			.map(|file| (out.to_path_buf(), file))
@@ -4078,8 +4087,14 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		let mut writes: String = match &receiver_ty {
 			Some(((_, value), Receiver::Mut)) if !matches!(value, Type::Object(_)) => {
 				pins += &pin("a_self");
+				// The caller handed over the value's buffers, which Rust copied: they go as
+				// their replacement is written. A view frees nothing.
+				let free = match self.free(value, "old") {
+					Some(free) => format!("\n\tlet old = unsafe {{ this.read() }};\n\t{free}"),
+					None => String::new(),
+				};
 				format!(
-					"\n\tlet a_self = ::std::mem::ManuallyDrop::into_inner(unsafe {{ a_self_at.read() }});\n\tunsafe {{ this.write({}) }};",
+					"\n\tlet a_self = ::std::mem::ManuallyDrop::into_inner(unsafe {{ a_self_at.read() }});{free}\n\tunsafe {{ this.write({}) }};",
 					self.lower(value, "a_self")
 				)
 			}

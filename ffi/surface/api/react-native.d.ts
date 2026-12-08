@@ -2678,6 +2678,7 @@ export declare function doubledResults(results: (std.Result<number, string>)[]):
 export declare function results(n: number): (std.Result<number, string>)[];
 export declare function described(results: (std.Result<number, string>)[]): string;
 export declare function given(v: std.Option<number> | undefined): string;
+export declare function spelled(n: number): std.Option<string> | undefined;
 export declare function sumThree(v: Uint16Array): number;
 export declare function negatedWide(v: std.i128): std.i128;
 export declare function wordCounts(text: string): ([string, number])[];

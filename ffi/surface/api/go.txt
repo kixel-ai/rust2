@@ -280,6 +280,7 @@ func Since(later *p_std_.Instant, earlier *p_std_.Instant) (p_std.Duration, erro
 func Span_(start uint32, end uint32) uint32
 func Spanned(ctx context.Context, future func(context.Context) p_rt.RangeU32) (string, error)
 func Spell(filter *p_tracingcore.Level) string
+func Spelled(n uint32) *p_std.Option[string]
 func Spend(e *Counter, it *Counter) (uint64, error)
 func SplitLast(items []int32) ([]int32, uint32)
 func Spread(n uint64) *p_rt.Tuple4[uint8, int16, uint32, uint64]

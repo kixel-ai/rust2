@@ -18,7 +18,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#define API_CONTRACT ((uint64_t)0x9b79ac4dbcdd5695ULL)
+#define API_CONTRACT ((uint64_t)0x948b0bcaa97732a7ULL)
 uint64_t api_contract(void);
 uint32_t api_target(void);
 #define API_STD_ABI ((uint32_t)2)
@@ -511,6 +511,10 @@ typedef struct api_option_non_zero_u64 {
 	bool some;
 	uint64_t value;
 } api_option_non_zero_u64;
+typedef struct api_option_option_string {
+	bool some;
+	std_buf value;
+} api_option_option_string;
 typedef struct api_option_u32 {
 	bool some;
 	uint32_t value;
@@ -3099,6 +3103,7 @@ API_MUST_USE api_vec_result_u32_string api_doubled_results(api_vec_result_u32_st
 API_MUST_USE api_vec_result_u32_string api_results(uint32_t n);
 API_MUST_USE std_buf api_described(api_vec_result_u32_string results);
 API_MUST_USE std_buf api_given(api_option_option_u32 v);
+API_MUST_USE api_option_option_string api_spelled(uint32_t n);
 uint32_t api_sum_three(api_vec_u16 v);
 std_u128 api_negated_wide(std_u128 v);
 API_MUST_USE api_vec_tuple_string_u32 api_word_counts(std_buf text);

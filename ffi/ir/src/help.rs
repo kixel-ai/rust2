@@ -118,7 +118,7 @@ pub fn of(construct: &str) -> Option<&'static str> {
 			"make the object `Send` and `Sync`, since a handle sharing an `Arc` may cross threads, or take or return the object itself"
 		}
 		"Arc inside a value taken" => {
-			"take the `Arc` as a parameter of its own, or return it, since C lends a handle only by itself"
+			"take `&T`, or the `Arc` by value as a parameter of its own, or return it, since C lends a handle only by itself"
 		}
 		"&mut of another crate's Arc" => {
 			"take `&Arc<T>`, or the `Arc` by value, since an opaque handle cannot be replaced in place"
@@ -221,6 +221,9 @@ pub fn of(construct: &str) -> Option<&'static str> {
 		| "`&mut self` of a value in a future"
 		| "`&mut self` of a value beside a JNI value" => {
 			"take `&self`, or return the changed value instead of mutating it, or make the type an object by giving it a private field"
+		}
+		"`&mut self` of a value holding a handle" => {
+			"take `&self` and return the changed value, or make the type an object by giving it a private field, since a handle the caller holds cannot be written back"
 		}
 		"`&mut self` of a value returning a Result" => {
 			"return the changed value with the result, or make the type an object by giving it a private field, since a failure would lose the change"

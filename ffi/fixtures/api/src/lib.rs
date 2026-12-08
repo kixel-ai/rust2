@@ -6848,6 +6848,17 @@ pub fn given(v: Option<Option<u32>>) -> String {
 	}
 }
 
+/// The name of `n` up to two, zero's blank: a returned `Option` inside another, of a
+/// borrow, which crosses as its clone.
+pub fn spelled(n: u32) -> Option<Option<&'static str>> {
+	match n {
+		0 => Some(None),
+		1 => Some(Some("one")),
+		2 => Some(Some("two")),
+		_ => None,
+	}
+}
+
 /// The sum of a `[u16; 3]`, whose length the binding checks.
 pub fn sum_three(v: [u16; 3]) -> u32 {
 	v.iter().map(|&n| u32::from(n)).sum()

@@ -2617,6 +2617,7 @@ namespace Api {
 		public static Result<uint, Str>[] Results(uint n);
 		public static Str Described(Result<uint, Str>[] results);
 		public static Str Given(Option<uint>? v);
+		public static Option<Str>? Spelled(uint n);
 		public static uint SumThree(ReadOnlySpan<ushort> v);
 		public static I128 NegatedWide(I128 v);
 		public static (Str, uint)[] WordCounts(Str text);

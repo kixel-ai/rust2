@@ -126,7 +126,7 @@ const COVERED: &[(&str, &str)] = &[
 	("Result", "Result"),
 	(
 		"Arc",
-		"none: an object's handle, which the api fixture's shared_board and is_shared_board prove in each binding",
+		"none: an object's handle, which the api fixture's shared_pinboard and is_shared_pinboard prove in each binding",
 	),
 	("Box", "Box"),
 	("Ref", "every shape, which digest_N and peek_N's closure borrow"),
