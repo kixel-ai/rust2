@@ -1684,11 +1684,18 @@ impl Gen<'_> {
 					self.object_path(i)
 				)) + ";"
 			}
-			Type::Result(ok, err) => format!(
-				"if {e}.ok {{ {} }} else {{ {} }}",
-				self.reserve(ok, &format!("{e}.value")),
-				self.reserve(err, &format!("{e}.error"))
-			),
+			// Only a side that reserves anything, which alone has a `reserve_` helper.
+			Type::Result(ok, err) => {
+				let side = |ty: &Type, e: String| match self.reserves(ty) {
+					true => self.reserve(ty, &e),
+					false => String::new(),
+				};
+				format!(
+					"if {e}.ok {{ {} }} else {{ {} }}",
+					side(ok, format!("{e}.value")),
+					side(err, format!("{e}.error"))
+				)
+			}
 			Type::Option(inner) => match inner.base() {
 				Type::Object(_) => format!("if !{e}.is_null() {{ {} }}", self.reserve(inner, e)),
 				base if Abi::nullable(base) => format!("if !{e}.is_none() {{ {} }}", self.reserve(inner, e)),

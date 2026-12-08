@@ -1321,7 +1321,8 @@ static library. It imports swift-collections' `BasicContainers` for `UniqueArray
 `just ffi swift-collections` builds at the version the tests pin, 1.7.5, and imports and
 re-exports rust2-std's Swift, the module `Rust2Std` of [`runtime/std.swift`](runtime/std.swift),
 which `just ffi swift-std` builds: the types every export shares, `Bytes`, `RustDuration`,
-`PathBuf`, `U128`, `NonZero`, the addresses, `CheckError`, and `SeekableReader`, so two exports'
+`PathBuf`, `U128`, `I128`, `NonZero`, `Option`, `RustResult`, the addresses, `CheckError`,
+`UnitError`, and `SeekableReader`, so two exports'
 modules in one app agree on them, and a `Bytes` one returns passes to the other as is. It
 imports `std.h`'s clang module, `CRust2Std`, whose module map the export writes beside its copy,
 so a build puts `include/rust2/` on its import path too, and the header's `rust2/std.h` is that
@@ -1349,7 +1350,10 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   `self` method is `consuming`, a `&mut self` one `mutating`, so its object must be a
   `var`, and a parameter is `consuming` by value, `borrowing` for `&T`, and `inout` for
   `&mut T`. A call on a moved object, or an object lent to a closure kept past its call,
-  fails to compile. A tuple holding one is a generated struct, `TupleStringCounter`, whose
+  fails to compile. An `Arc<T>` of one is its type: returned, an object sharing the `Arc`,
+  which refuses `&mut self` and a move with a `CheckError`; taken, `borrowing`, as Rust
+  shares an `Arc`'s object or moves an owned one's value into a new `Arc` once, after which
+  a call on it throws. A tuple holding one is a generated struct, `TupleStringCounter`, whose
   fields `_0`, `_1`, ... are its elements, and an array of them swift-collections'
   `UniqueArray`. Since an optional holds one only by consuming it, an `Option<&T>` of one
   is an overload with and without it, labelled by its name, as a defaulted argument is:
@@ -1394,8 +1398,9 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   values, all `Sendable`. `PartialEq` is `==`, through Rust's, and `Hash` `hash(into:)`,
   making it `Hashable`; `Display` is `description`,
   `Debug` `debugDescription`, each trapping as an object's does when it holds one, and `Default` a static `default()`. An **opaque value** is a struct holding its C
-  struct, with no public initializer, so only Rust makes one; a `&mut self` method is
-  `mutating`, and assigns `self` what Rust wrote back.
+  struct, with no public initializer, so only Rust makes one. A record's, data enum's, or
+  opaque value's `&mut self` method is `mutating`, and assigns `self` what Rust wrote back
+  once Rust ran.
 - **Bytes** are the runtime's `Bytes`, a `RandomAccessCollection` of `UInt8` whose slices
   are `Bytes` too. Bytes Rust returns lend its buffer until Swift releases the last `Bytes`
   or slice reading it, and pass back to Rust as a second owner of it, with no copy, except
@@ -1413,29 +1418,41 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   which the compiler keeps from outliving the call. A `span` property on `Bytes` waits on Swift's lifetime dependencies, still
   experimental, and on `Data` keeping short bytes inline.
   Strings are `String`, copied, `char` `Unicode.Scalar`, `usize` `UInt`, `Option<T>` `T?`,
-  a tuple a Swift tuple, though a tuple of one is its element, `u128` a `U128` of its
-  `high` and `low` halves until the deployment target allows `UInt128`, and `Duration` the
+  and an `Option` inside it, at every level, the runtime's `Option<T>` of `.some` and
+  `.none`, which a Swift optional would flatten: `Option<Option<u32>>` is
+  `Option<UInt32>?`, made from a `UInt32?` by `Option(_:)`. A tuple is a Swift tuple, though
+  a tuple of one is its element, `u128` a `U128` of its `high` and `low` halves and `i128`
+  an `I128` of its two's complement bits' signed `high` and `low`, until the deployment
+  target allows `UInt128` and `Int128`, and `Duration` the
   runtime's `RustDuration` of its `secs` and `nanos`, whose initializer throws a
   `CheckError` for a second's nanoseconds or more. `duration` is it as a `Swift.Duration`,
   which holds every one, and `RustDuration(_:)` makes one from a `Swift.Duration`,
   throwing for one negative, past Rust's longest, or with a part below a nanosecond. A
   `NonZero<T>` is the runtime's `NonZero<T>` of `T`'s integer, its `value`, made with
   `try NonZero(3)`, whose initializer throws a `CheckError` for a zero, so no call
-  taking one checks it and a type holding one keeps its protocols. An `Err` is thrown: an exported type as itself, which conforms to
-  `Swift.Error`, and any other in a generated `<T>Error` holding it, whose `init(error:)`
-  makes one for a closure to throw back. A `[u8; N]` is a
+  taking one checks it and a type holding one keeps its protocols; `NonZero<u128>` and
+  `NonZero<i128>` are `NonZero<U128>` and `NonZero<I128>`. An `Err` is thrown: an exported type as itself, which conforms to
+  `Swift.Error`, `()` as the runtime's `UnitError`, and any other in a generated
+  `<T>Error` holding it, whose `init(error:)` makes one for a closure to throw back. A
+  `Result` inside another type is the runtime's `RustResult<T, E>` of `.ok` and `.err`,
+  not `Result`, which would shadow Swift's. A `[u8; N]` is a
   generated `ArrayU8x<N>`, a collection holding its bytes inline in C's struct, made by a
   failable initializer from exactly `N` bytes, until the deployment target allows
-  `InlineArray`.
+  `InlineArray`. Any other `[T; N]` is a generated `FixedArray<N><T>`, a mutable collection
+  of its `items`, or for objects a `UniqueFixedArray<N><T>` of a `UniqueArray`, whose
+  initializer throws a `CheckError` unless it is given exactly `N`, so no call checks it.
 - A **path** is the runtime's `PathBuf` of its `bytes`, a `Bytes` sharing Rust's buffer as
   bytes do, so one that is not UTF-8 keeps them; `PathBuf("a/b")`, or a string literal,
   makes one, and `string` is its text, or nil if it is not UTF-8. Each address type is the
   runtime's of its name, as std's: `Ipv4Addr` and `Ipv6Addr` of their `bits`, as
   `to_bits` gives them, or `octets`, `IpAddr` an enum of `.v4` and `.v6`, `SocketAddrV4`
   and `SocketAddrV6` of their IP, port, and IPv6's flow label and scope, and `SocketAddr`
-  an enum of either. A `Vec<T>`, `&[T]`, or
-  `Box<[T]>` is an array, or a `UniqueArray` of objects; one of a fixed-width integer
+  an enum of either. A `Vec<T>`, `&[T]`, `Box<[T]>`, `VecDeque<T>`, `BinaryHeap<T>`, or
+  `SmallVec<[T; N]>` is an array, or a `UniqueArray` of objects; one of a fixed-width integer
   other than `u8` (bytes) or `u128`, or of a float, is copied across whole, with no call per item.
+  A `BTreeSet<T>` or `HashSet<T>` is an array of its items, and a `BTreeMap<K, V>` or
+  `HashMap<K, V>` one of its pairs, since a `Set` or `Dictionary` of `String` would merge
+  keys Rust keeps apart, as `é` and `e\u{0301}`; a hash collection's order is not promised.
 - **Traits** are `Sendable` protocols, which Rust releases once it drops an implementation.
 - **Closures** are `@Sendable` function types, which Rust calls from any thread, one call
   at a time. One lent for a call Rust calls only during the call; one Rust keeps is

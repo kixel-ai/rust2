@@ -336,7 +336,7 @@ public struct Bytes: Hashable, Sendable, RandomAccessCollection {
 }
 
 /// A Rust `u128`, as its two halves, until the deployment target allows Swift's `UInt128`.
-public struct U128: Hashable, Comparable, Sendable, CustomStringConvertible {
+public struct U128: Hashable, Comparable, Sendable, CustomStringConvertible, Swift.ExpressibleByIntegerLiteral {
 	public var high: UInt64
 	public var low: UInt64
 
@@ -347,6 +347,10 @@ public struct U128: Hashable, Comparable, Sendable, CustomStringConvertible {
 
 	@inlinable public init(_ value: UInt64) {
 		self.init(high: 0, low: value)
+	}
+
+	@inlinable public init(integerLiteral value: UInt64) {
+		self.init(value)
 	}
 
 	@inlinable public static func < (a: U128, b: U128) -> Bool {
@@ -367,8 +371,44 @@ public struct U128: Hashable, Comparable, Sendable, CustomStringConvertible {
 	}
 }
 
-/// Rust's `NonZero<T>`: an integer that is never zero.
-public struct NonZero<T: Swift.FixedWidthInteger & Sendable>: Hashable, Comparable, Sendable, CustomStringConvertible {
+/// A Rust `i128`, as the two halves of its two's complement bits, until the deployment
+/// target allows Swift's `Int128`.
+public struct I128: Hashable, Comparable, Sendable, CustomStringConvertible, Swift.ExpressibleByIntegerLiteral {
+	/// Its high 64 bits, which hold its sign.
+	public var high: Int64
+	public var low: UInt64
+
+	@inlinable public init(high: Int64, low: UInt64) {
+		self.high = high
+		self.low = low
+	}
+
+	@inlinable public init(_ value: Int64) {
+		self.init(high: value < 0 ? -1 : 0, low: UInt64(bitPattern: value))
+	}
+
+	@inlinable public init(integerLiteral value: Int64) {
+		self.init(value)
+	}
+
+	@inlinable public static func < (a: I128, b: I128) -> Bool {
+		(a.high, a.low) < (b.high, b.low)
+	}
+
+	/// Its decimal digits, after a `-` if negative.
+	@inlinable public var description: Swift.String {
+		guard high < 0 else {
+			return U128(high: UInt64(high), low: low).description
+		}
+		// Its magnitude, which a `U128` holds even for the least `i128`.
+		let low = ~self.low &+ 1
+		let high = ~UInt64(bitPattern: self.high) &+ (low == 0 ? 1 : 0)
+		return "-" + U128(high: high, low: low).description
+	}
+}
+
+/// Rust's `NonZero<T>`: an integer that is never zero, of any width, `U128` and `I128` too.
+public struct NonZero<T: Hashable & Comparable & Sendable & CustomStringConvertible & Swift.ExpressibleByIntegerLiteral>: Hashable, Comparable, Sendable, CustomStringConvertible {
 	/// The integer, never zero, as Rust's `get`.
 	public let value: T
 
@@ -388,6 +428,67 @@ public struct NonZero<T: Swift.FixedWidthInteger & Sendable>: Hashable, Comparab
 	@inlinable public static func < (a: NonZero, b: NonZero) -> Swift.Bool { a.value < b.value }
 
 	@inlinable public var description: Swift.String { value.description }
+}
+
+/// Rust's `Option<T>` inside another `Option`, which is a Swift optional of it: only the inner
+/// level is this, since a Swift optional of an optional flattens where a literal or a cast
+/// meets it, losing which level was `None`.
+public enum Option<Wrapped: ~Copyable>: ~Copyable {
+	case none
+	case some(Wrapped)
+}
+
+extension Option: Copyable where Wrapped: Copyable {}
+
+extension Option: Sendable where Wrapped: Sendable & ~Copyable {}
+
+extension Option: Equatable where Wrapped: Equatable {}
+
+extension Option: Hashable where Wrapped: Hashable {}
+
+extension Option where Wrapped: ~Copyable {
+	/// The value `optional` holds, if any.
+	@inlinable public init(_ optional: consuming Wrapped?) {
+		switch consume optional {
+		case .some(let value): self = .some(value)
+		case .none: self = .none
+		}
+	}
+}
+
+extension Option {
+	/// It as a Swift optional.
+	@inlinable public var optional: Wrapped? {
+		switch self {
+		case .some(let value): return value
+		case .none: return nil
+		}
+	}
+}
+
+/// Rust's `Result<T, E>` as a value inside another type: `ok` of its value, or `err` of its
+/// error, which need not be a `Swift.Error`. A function's own `Result` returns its value or
+/// throws its error instead. Not `Result`, which would shadow Swift's wherever this module is
+/// imported, as `RustDuration` is not `Duration`.
+public enum RustResult<Success: ~Copyable, Failure: ~Copyable>: ~Copyable {
+	case ok(Success)
+	case err(Failure)
+}
+
+extension RustResult: Copyable where Success: Copyable, Failure: Copyable {}
+
+extension RustResult: Sendable where Success: Sendable & ~Copyable, Failure: Sendable & ~Copyable {}
+
+extension RustResult: Equatable where Success: Equatable, Failure: Equatable {}
+
+extension RustResult: Hashable where Success: Hashable, Failure: Hashable {}
+
+/// The `()` a Rust function returned as its error, which holds nothing: what a call whose
+/// `Result`'s error is `()` throws.
+public struct UnitError: Swift.Error, Hashable, Sendable, CustomStringConvertible {
+	@inlinable public init() {}
+
+	@inlinable public var description: Swift.String { "()" }
 }
 
 /// A call Rust's rules refuse, thrown before any Rust runs: a handle borrowed in a way

@@ -83,6 +83,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		docc: HashMap::new(),
 		holders: BTreeMap::new(),
 		payload: String::new(),
+		fixed: BTreeMap::new(),
 	};
 	for name in g.classes.values() {
 		g.names.insert(name.clone(), "a type".to_string());
@@ -287,6 +288,7 @@ const TAKEN: &[&str] = &[
 	"Equatable",
 	"Failure",
 	"Hashable",
+	"I128",
 	"Int",
 	"Int64",
 	"IpAddr",
@@ -295,10 +297,12 @@ const TAKEN: &[&str] = &[
 	"Never",
 	"NonZero",
 	"OpaquePointer",
+	"Option",
 	"Optional",
 	"PathBuf",
 	"RandomAccessCollection",
 	"RustDuration",
+	"RustResult",
 	"Sendable",
 	"SeekOrigin",
 	"SeekableReader",
@@ -326,6 +330,7 @@ const TAKEN: &[&str] = &[
 	"UnsafeRawBufferPointer",
 	"UnsafeRawPointer",
 	"UniqueArray",
+	"UnitError",
 	"Void",
 	"_BufOwner",
 	"fatalError",
@@ -385,6 +390,8 @@ struct Gen<'a> {
 	/// The type parameter of the function being written that its input futures' outputs
 	/// share, which [`Type::Payload`] names.
 	payload: String,
+	/// The name of each `[T; N]` struct, by `N` and whether Swift cannot copy `T`.
+	fixed: BTreeMap<(usize, bool), String>,
 }
 
 impl<'a> Gen<'a> {
@@ -470,7 +477,8 @@ impl<'a> Gen<'a> {
 	fn ownership(&self, ty: &Type) -> &'static str {
 		match ty {
 			_ if !self.unique(ty) => "",
-			Type::Ref(Mutability::Not, _) => "borrowing ",
+			// An `Arc` is lent: Rust shares the value, or spends an owned handle's into one.
+			Type::Ref(Mutability::Not, _) | Type::Arc(_) => "borrowing ",
 			Type::Ref(Mutability::Mut, _) => "inout ",
 			Type::Option(inner) if matches!(**inner, Type::Ref(Mutability::Mut, _)) => "inout ",
 			_ => "consuming ",
@@ -493,8 +501,19 @@ impl<'a> Gen<'a> {
 		match ty {
 			Type::Object(i) => !self.abi.api.objects[*i].copy && !self.structs.contains(i),
 			Type::Option(inner) | Type::Box(inner) | Type::List(_, inner) => self.moved(inner),
+			Type::Result(ok, err) => self.moved(ok) || self.moved(err),
 			Type::Tuple(elements) => elements.iter().any(|ty| self.moved(ty)),
 			_ => false,
+		}
+	}
+
+	/// The Swift type of `ty` inside an `Option`: as [`Self::sw`] has it, but an `Option`
+	/// there, at every level, is the runtime's `Option<T>`, since a Swift optional of an
+	/// optional flattens. Only the outermost is a Swift optional.
+	fn nested(&self, ty: &Type) -> String {
+		match ty.base() {
+			Type::Option(inner) => format!("Option<{}>", self.nested(inner)),
+			_ => self.sw(ty),
 		}
 	}
 
@@ -502,8 +521,10 @@ impl<'a> Gen<'a> {
 	fn sw(&self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
-			// TODO(value-gaps): this binding's form of the new value types.
-			Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 | Type::Result(..) | Type::Arc(_) => "VALUE_GAPS_TODO".to_string(),
+			Type::I128 => "I128".to_string(),
+			Type::NonZeroU128 => "NonZero<U128>".to_string(),
+			Type::NonZeroI128 => "NonZero<I128>".to_string(),
+			Type::Result(ok, err) => format!("RustResult<{}, {}>", self.sw(ok), self.sw(err)),
 			// What it throws is the `Result`'s error alone, which Rust reads.
 			Type::ValueFuture(output) => {
 				let throws = match &output.err {
@@ -535,6 +556,9 @@ impl<'a> Gen<'a> {
 			Type::IpAddr(Family::Any) => "IpAddr".to_string(),
 			Type::IpAddr(Family::V4) => "Ipv4Addr".to_string(),
 			Type::IpAddr(Family::V6) => "Ipv6Addr".to_string(),
+			Type::List(Collection::Array(n), inner) => {
+				format!("{}<{}>", self.fixed[&(*n, self.unique(inner))], self.sw(inner))
+			}
 			Type::List(_, inner) if self.unique(inner) => format!("UniqueArray<{}>", self.sw(inner)),
 			Type::List(_, inner) => format!("[{}]", self.sw(inner)),
 			Type::Waker => "@Sendable () -> Void".to_string(),
@@ -544,8 +568,8 @@ impl<'a> Gen<'a> {
 			// crosses tasks.
 			Type::PayloadFuture(true) => format!("@Sendable () async throws -> {}", self.payload),
 			Type::PayloadFuture(false) => "@Sendable () async throws -> any Sendable".to_string(),
-			Type::Option(inner) => format!("{}?", self.sw(inner)),
-			Type::Box(inner) | Type::Ref(_, inner) => self.sw(inner),
+			Type::Option(inner) => format!("{}?", self.nested(inner)),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.sw(inner),
 			Type::Record(i) => self.class(&abi.record(*i)),
 			Type::Enum(i) => self.class(&abi.enumeration(*i)),
 			Type::Object(i) => self.class(&abi.object(*i)),
@@ -656,6 +680,9 @@ impl<'a> Gen<'a> {
 			Type::NonZero(int) => lower_int(*int, &format!("{e}.value")),
 			Type::Char => format!("{e}.value"),
 			Type::U128 => format!("Native.u128({e})"),
+			Type::I128 => format!("Native.i128({e})"),
+			Type::NonZeroU128 => format!("Native.u128({e}.value)"),
+			Type::NonZeroI128 => format!("Native.i128({e}.value)"),
 			Type::Array(_) => format!("{e}._c"),
 			Type::Duration => format!("Native.duration({e})"),
 			Type::SocketAddr(_) | Type::IpAddr(_) => format!("Native.addr({e})"),
@@ -666,9 +693,11 @@ impl<'a> Gen<'a> {
 			Type::ValueFuture(_) => unreachable!("a future of a value lowers as an argument"),
 			// A block is copied whole into the arena.
 			Type::List(_, inner) if ty.block().is_some() => {
+				let e = items(ty, e);
 				format!("Native.vec(a_.block({e}), {}.init(ptr:len:owner:))", abi.list(inner))
 			}
 			Type::List(_, inner) => {
+				let e = items(ty, e);
 				let x = self.fresh("x");
 				let item = self.lower(inner, &x);
 				let list = match self.unique(inner) {
@@ -684,6 +713,16 @@ impl<'a> Gen<'a> {
 					"Native.vec({t}a_.{list}({e}) {{ {x} in {item} }}, {}.init(ptr:len:owner:))",
 					abi.list(inner)
 				)
+			}
+			// An `Option` inside is the runtime's, borrowed, as is a noncopyable value.
+			Type::Option(inner) if matches!(inner.base(), Type::Option(_)) => {
+				let (c, v) = (abi.option(inner), self.fresh("v"));
+				let some = self.lower_option(inner, &v);
+				let t = match some.contains("try ") {
+					true => "try ",
+					false => "",
+				};
+				format!("{t}Native.option({e}, {{ {v} in {c}(some: true, value: {some}) }}, {c}())")
 			}
 			// `Optional.map` takes only a copyable value: `Native.option` borrows it.
 			Type::Option(inner) if self.unique(inner) => {
@@ -723,7 +762,40 @@ impl<'a> Gen<'a> {
 					format!("({t}{e}.map {{ {v} in {c}(some: true, value: {some}) }} ?? {c}())")
 				}
 			},
-			Type::Box(inner) | Type::Ref(_, inner) => self.lower(inner, e),
+			// `ok` or `err` of the value it holds, borrowed, the other side's field zeroed.
+			Type::Result(ok, err) => {
+				let c = abi.result(ok, err);
+				let fields = |this: &mut Self, side: &Type, v: &str| match side {
+					Type::Unit => None,
+					side => Some(this.lower(side, v)),
+				};
+				let zero = |this: &Self, side: &Type| match side {
+					Type::Unit => None,
+					side => Some(this.zero(&this.abi.ty(side))),
+				};
+				let (v, x) = (self.fresh("v"), self.fresh("x"));
+				let (ok_value, err_zero) = (fields(self, ok, &v), zero(self, err));
+				let (err_value, ok_zero) = (fields(self, err, &x), zero(self, ok));
+				let make = |is_ok: bool, value: &Option<String>, error: &Option<String>| {
+					let mut args = vec![format!("ok: {is_ok}")];
+					args.extend(value.iter().map(|v| format!("value: {v}")));
+					args.extend(error.iter().map(|e| format!("error: {e}")));
+					format!("{c}({})", args.join(", "))
+				};
+				let some = make(true, &ok_value, &err_zero);
+				let none = make(false, &ok_zero, &err_value);
+				let bind = |value: &Option<String>, v: &str| match value {
+					Some(_) => v.to_string(),
+					None => "_".to_string(),
+				};
+				let (v, x) = (bind(&ok_value, &v), bind(&err_value, &x));
+				let t = match some.contains("try ") || none.contains("try ") {
+					true => "try ",
+					false => "",
+				};
+				format!("{t}Native.result({e}, {{ {v} in {some} }}, {{ {x} in {none} }})")
+			}
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.lower(inner, e),
 			Type::Record(_) | Type::Enum(_) => {
 				let t = match self.throwing(ty) {
 					true => "try ",
@@ -750,6 +822,56 @@ impl<'a> Gen<'a> {
 		}
 	}
 
+	/// The C value of `v`, the runtime's `Option` of an `Option` `ty`'s value, borrowed, as
+	/// [`Self::lower`] lowers a Swift optional.
+	fn lower_option(&mut self, ty: &Type, v: &str) -> String {
+		let Type::Option(inner) = ty.base() else {
+			unreachable!("{ty:?} is no Option")
+		};
+		let x = self.fresh("x");
+		// An `Option` inside is the runtime's too.
+		let lowered = match inner.base() {
+			Type::Option(_) => self.lower_option(inner, &x),
+			_ => self.lower(inner, &x),
+		};
+		let (some, none) = match inner.base() {
+			Type::Object(_) => (lowered, "nil".to_string()),
+			_ if Abi::is_buf(inner) => (lowered, "Native.none".to_string()),
+			Type::List(_, elem) => (lowered, format!("{}()", self.abi.list(elem))),
+			_ => {
+				let c = self.abi.option(inner);
+				(format!("{c}(some: true, value: {lowered})"), format!("{c}()"))
+			}
+		};
+		let t = match some.contains("try ") {
+			true => "try ",
+			false => "",
+		};
+		format!("{t}Native.option({v}, {{ {x} in {some} }}, {none})")
+	}
+
+	/// The runtime's `Option` of the C value `e` of the `Option` `ty`, as [`Self::lift`]
+	/// lifts a Swift optional.
+	fn lift_option(&mut self, ty: &Type, e: &str) -> String {
+		let Type::Option(inner) = ty.base() else {
+			unreachable!("{ty:?} is no Option")
+		};
+		let option = self.nested(ty);
+		match Abi::nullable(inner) {
+			// Lifted as the Swift optional it is, which holds no `Option`.
+			true => format!("{option}({})", self.lift(ty, e)),
+			false => {
+				let value = format!("{e}.value");
+				// An `Option` inside is the runtime's too.
+				let lifted = match inner.base() {
+					Type::Option(_) => self.lift_option(inner, &value),
+					_ => self.lift(inner, &value),
+				};
+				format!("({e}.some ? {option}.some({lifted}) : {option}.none)")
+			}
+		}
+	}
+
 	/// The Swift value of the C value `e` of type `ty`, which it takes ownership of. `e`
 	/// is named, so it may be read more than once.
 	fn lift(&mut self, ty: &Type, e: &str) -> String {
@@ -766,10 +888,18 @@ impl<'a> Gen<'a> {
 			Type::NonZero(int) => format!("NonZero(unsafeUnchecked: {})", lift_int(*int, e)),
 			Type::Char => format!("Native.scalar({e})"),
 			Type::U128 => format!("Native.u128({e})"),
+			Type::I128 => format!("Native.i128({e})"),
+			Type::NonZeroU128 => format!("NonZero(unsafeUnchecked: Native.u128({e}))"),
+			Type::NonZeroI128 => format!("NonZero(unsafeUnchecked: Native.i128({e}))"),
 			Type::Array(n) => format!("{}(_c: {e})", Abi::array_class(*n)),
 			Type::Duration => format!("Native.duration({e})"),
 			Type::SocketAddr(_) | Type::IpAddr(_) => format!("Native.addr({e})"),
 			Type::Range(_) | Type::Bound(_) | Type::Bounds(_) => format!("{}._lift({e})", self.sw(ty)),
+			// Rust's `N` items, lifted as a `Vec`'s, so unchecked.
+			Type::List(Collection::Array(_), inner) => {
+				let items = self.lift(&Type::List(Collection::Vec, inner.clone()), e);
+				format!("{}(unchecked: {items})", self.sw(ty))
+			}
 			// A block is copied out whole, then freed.
 			Type::List(_, inner) if ty.block().is_some() => {
 				let v = self.fresh("v");
@@ -802,13 +932,28 @@ impl<'a> Gen<'a> {
 					self.lift(inner, e),
 					self.sw(inner)
 				),
+				// An `Option` inside is the runtime's.
+				Type::Option(_) => format!(
+					"({e}.some ? {} as {}? : nil)",
+					self.lift_option(inner, &format!("{e}.value")),
+					self.nested(inner)
+				),
 				_ => format!(
 					"({e}.some ? {} as {}? : nil)",
 					self.lift(inner, &format!("{e}.value")),
 					self.sw(inner)
 				),
 			},
-			Type::Box(inner) | Type::Ref(_, inner) => self.lift(inner, e),
+			Type::Result(ok, err) => {
+				let side = |this: &mut Self, ty: &Type, field: &str| match ty {
+					Type::Unit => "()".to_string(),
+					ty => this.lift(ty, &format!("{e}.{field}")),
+				};
+				let (lifted_ok, lifted_err) = (side(self, ok, "value"), side(self, err, "error"));
+				let sw = self.sw(ty);
+				format!("({e}.ok ? {sw}.ok({lifted_ok}) : {sw}.err({lifted_err}))")
+			}
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.lift(inner, e),
 			Type::Record(_) | Type::Enum(_) => format!("{}._lift({e})", self.sw(ty)),
 			Type::Object(_) => format!("{}(raw: {e})", self.sw(ty)),
 			Type::Waker => format!("Native.returned({e})"),
@@ -890,6 +1035,9 @@ impl<'a> Gen<'a> {
 		for (c, elements) in &tuples {
 			self.tuple(c, elements);
 		}
+		for (n, unique) in self.fixed_arrays() {
+			self.fixed_array(n, unique);
+		}
 		for (c, n) in &abi.arrays {
 			// Its bytes inline, in C's struct, as `InlineArray` would hold them from macOS 26.
 			let name = Abi::array_class(*n);
@@ -968,6 +1116,57 @@ impl<'a> Gen<'a> {
 			};
 			let _ = write!(self.types, "extension {name}: Swift.Error{unchecked} {{}}\n\n");
 		}
+	}
+
+	/// Each `[T; N]` the export passes or returns, by `N` and whether Swift cannot copy `T`.
+	fn fixed_arrays(&self) -> BTreeSet<(usize, bool)> {
+		let api = self.abi.api;
+		let methods = (api.records.iter().flat_map(|r| &r.methods))
+			.chain(api.enums.iter().flat_map(|e| &e.methods))
+			.chain(api.objects.iter().flat_map(|o| &o.methods))
+			.chain(api.callbacks.iter().flat_map(|c| &c.methods));
+		let mut types: Vec<&Type> = Vec::new();
+		for function in api.functions.iter().chain(methods) {
+			types.extend(function.params.iter().map(|p| &p.ty));
+			types.push(&function.ok);
+			types.extend(&function.err);
+		}
+		types.extend(api.records.iter().flat_map(|r| r.fields.iter().map(|f| &f.ty)));
+		types.extend((api.enums.iter().flat_map(|e| &e.variants)).flat_map(|v| v.fields.iter().map(|f| &f.ty)));
+		let mut fixed = BTreeSet::new();
+		for ty in types {
+			crate::ir::each(ty, &mut |ty| {
+				if let Type::List(Collection::Array(n), inner) = ty {
+					fixed.insert((*n, self.unique(inner)));
+				}
+			});
+		}
+		fixed
+	}
+
+	/// The generic struct of a `[T; n]`, of items Swift copies unless `unique`: a list of
+	/// exactly `n`, which its initializer checks once, so a call passing one checks nothing.
+	/// One type per `n`, since a value generic needs the deployment target to allow
+	/// `InlineArray`.
+	fn fixed_array(&mut self, n: usize, unique: bool) {
+		let base = match unique {
+			true => format!("UniqueFixedArray{n}"),
+			false => format!("FixedArray{n}"),
+		};
+		let name = self.claim(&base, &[], format!("the array `[T; {n}]`"));
+		self.fixed.insert((n, unique), name.clone());
+		let check = format!(
+			"\t\tguard items.count == {n} else {{\n\t\t\tthrow CheckError(function: \"{name}(_:)\", message: \"\\(items.count) items, not {n}\")\n\t\t}}\n"
+		);
+		let code = match unique {
+			true => format!(
+				"/// A Rust `[T; {n}]` of items Swift cannot copy: exactly {n}.\npublic struct {name}<Element: ~Copyable>: ~Copyable {{\n\tpublic let items: UniqueArray<Element>\n\n\t/// The {n} items Rust returned.\n\tinit(unchecked items: consuming UniqueArray<Element>) {{\n\t\tself.items = items\n\t}}\n\n\t/// `items`, throwing a `CheckError` unless it holds exactly {n}.\n\tpublic init(_ items: consuming UniqueArray<Element>) throws {{\n{check}\t\tself.items = items\n\t}}\n}}\n\nextension {name}: Swift.Sendable where Element: Swift.Sendable & ~Copyable {{}}\n\n"
+			),
+			false => format!(
+				"/// A Rust `[T; {n}]`: exactly {n} items.\npublic struct {name}<Element>: Swift.RandomAccessCollection, Swift.MutableCollection {{\n\tvar _items: [Element]\n\n\t/// The {n} items Rust returned.\n\tinit(unchecked items: [Element]) {{\n\t\t_items = items\n\t}}\n\n\t/// `items`, throwing a `CheckError` unless it holds exactly {n}.\n\tpublic init(_ items: [Element]) throws {{\n{check}\t\t_items = items\n\t}}\n\n\t/// Its {n} items.\n\tpublic var items: [Element] {{ _items }}\n\n\tpublic var startIndex: Swift.Int {{ 0 }}\n\tpublic var endIndex: Swift.Int {{ {n} }}\n\n\tpublic subscript(i: Swift.Int) -> Element {{\n\t\tget {{ _items[i] }}\n\t\tset {{ _items[i] = newValue }}\n\t}}\n}}\n\nextension {name}: Swift.Equatable where Element: Swift.Equatable {{}}\n\nextension {name}: Swift.Hashable where Element: Swift.Hashable {{}}\n\nextension {name}: Swift.Sendable where Element: Swift.Sendable {{}}\n\n"
+			),
+		};
+		self.types.push_str(&code);
 	}
 
 	/// The struct of a tuple holding an object's struct, which a Swift tuple cannot hold:
@@ -1791,10 +1990,29 @@ impl<'a> Gen<'a> {
 		);
 	}
 
+	/// As [`Self::close`], of `v`, the runtime's `Option` of an `Option` `ty`'s value.
+	fn close_option(&mut self, ty: &Type, v: &str) -> String {
+		let Type::Option(inner) = ty.base() else {
+			unreachable!("{ty:?} is no Option")
+		};
+		let x = self.fresh("x");
+		let close = match inner.base() {
+			Type::Option(_) => self.close_option(inner, &x),
+			_ => self.close(inner, &x),
+		};
+		format!("Native.option({v}, {{ {x} in {close} }}, ())")
+	}
+
 	/// The Swift statement closing each object the value `e` of type `ty` holds, once a
 	/// call moved them out.
 	fn close(&mut self, ty: &Type, e: &str) -> String {
 		match ty {
+			// An `Option` inside is the runtime's, borrowed.
+			Type::Option(inner) if matches!(inner.base(), Type::Option(_)) => {
+				let v = self.fresh("v");
+				let close = self.close_option(inner, &v);
+				format!("Native.option({e}, {{ {v} in {close} }}, ())")
+			}
 			// A struct's container is borrowed, since `if let` and `for in` would consume it.
 			Type::Option(inner) if self.unique(inner) => {
 				let v = self.fresh("v");
@@ -1802,9 +2020,18 @@ impl<'a> Gen<'a> {
 				format!("Native.option({e}, {{ {v} in {close} }}, ())")
 			}
 			Type::List(_, inner) if self.unique(inner) => {
-				let i = self.fresh("i");
+				let (i, e) = (self.fresh("i"), items(ty, e));
 				let close = self.close(inner, &format!("{e}[{i}]"));
 				format!("for {i} in {e}.indices {{ {close} }}")
+			}
+			Type::Result(ok, err) => {
+				let (v, x) = (self.fresh("v"), self.fresh("x"));
+				let mut side = |ty: &Type, v: &str| match self.moved(ty) {
+					true => format!("{{ {v} in {} }}", self.close(ty, v)),
+					false => "{ _ in }".to_string(),
+				};
+				let (ok, err) = (side(ok, &v), side(err, &x));
+				format!("Native.result({e}, {ok}, {err})")
 			}
 			Type::Option(inner) => {
 				let v = self.fresh("v");
@@ -2241,6 +2468,8 @@ impl<'a> Gen<'a> {
 		}
 		let mut arena = false;
 		let mut args: Vec<Arg> = Vec::new();
+		// What a value's `&mut self` takes back from what Rust wrote.
+		let mut writes_self = None;
 		let mut c_params = export.call.params.iter();
 		if let Some(receiver) = receiver {
 			let (_, c) = c_params.next().expect("a method has its receiver");
@@ -2264,7 +2493,7 @@ impl<'a> Gen<'a> {
 					};
 					prelude.push(format!("var c_self_ = {t}self._lower({})", self.arena_arg(&ty)));
 					if value {
-						prelude.push(format!("defer {{ self = {} }}", self.lift(&ty, "c_self_")));
+						writes_self = Some(self.lift(&ty, "c_self_"));
 					}
 					arg.exprs.push("&c_self_".to_string());
 				}
@@ -2327,8 +2556,10 @@ impl<'a> Gen<'a> {
 		// What runs once the call returns, gated on its checks passing when it can fail one:
 		// a failed check, or an argument whose lowering throws, leaves every argument as it
 		// was, as Rust ran nothing.
-		let ran =
-			status && (function.params.iter().any(|p| p.ty.written()) || args.iter().any(|a| !a.after.is_empty()));
+		let ran = status
+			&& (writes_self.is_some()
+				|| function.params.iter().any(|p| p.ty.written())
+				|| args.iter().any(|a| !a.after.is_empty()));
 		if ran {
 			prelude.push("var c_ran_ = false".to_string());
 		}
@@ -2336,6 +2567,9 @@ impl<'a> Gen<'a> {
 			true => format!("defer {{ if c_ran_ {{ {stmts} }} }}"),
 			false => format!("defer {{ {stmts} }}"),
 		};
+		if let Some(lifted) = &writes_self {
+			prelude.push(gate(&format!("self = {lifted}")));
+		}
 		// Each value passed for `&mut` takes what Rust wrote back, once the call's own
 		// access to it ends, on every path the call ran, a throw included.
 		let mut written = Vec::new();
@@ -2432,8 +2666,8 @@ impl<'a> Gen<'a> {
 			// `.some` explicitly, since a `nil` output would read as the poll's pending.
 			let mut cases = vec![format!("case STD_POLL_READY: return .some({ready})")];
 			if let (Some(err), Some(thrown)) = (&err, &thrown) {
-				let lifted = self.lift(err, "c_err_");
-				cases.push(format!("case STD_POLL_ERROR: throw {}", thrown_value(thrown, &lifted)));
+				let thrown = self.throw_err(err, thrown);
+				cases.push(format!("case STD_POLL_ERROR: throw {thrown}"));
 			}
 			cases.push("default: return nil".to_string());
 			let cases = cases.join("\n");
@@ -2499,11 +2733,8 @@ impl<'a> Gen<'a> {
 						}
 						None => inner.push(format!("if {call} {{\n\t{ready}\n}}")),
 					}
-					let lifted = self.lift(err, "c_err_");
-					inner.push(format!(
-						"throw {}",
-						thrown_value(thrown.as_ref().expect("an error throws"), &lifted)
-					));
+					let thrown = self.throw_err(err, thrown.as_ref().expect("an error throws"));
+					inner.push(format!("throw {thrown}"));
 				}
 				(None, Type::Unit) => {
 					inner.push(call);
@@ -2758,6 +2989,7 @@ impl<'a> Gen<'a> {
 				let thrown = match self.thrown(err) {
 					Thrown::Itself => self.sw(err),
 					Thrown::Wrapped(name) => name,
+					Thrown::Unit => "UnitError".to_string(),
 				};
 				let _ = write!(text, "\n\n- Throws: ``{thrown}``: {errors}");
 			}
@@ -2803,10 +3035,11 @@ impl<'a> Gen<'a> {
 	/// The Swift type a function throws for the error `err`, which [`Self::thrown`] named.
 	fn thrown_type(&self, err: &Type) -> String {
 		match err.base() {
+			Type::Unit => "UnitError".to_string(),
 			Type::Record(_) | Type::Enum(_) | Type::Object(_) => self.sw(err),
 			_ => {
-				let key = self.abi.key(err);
-				let named = self.thrown.iter().find(|(_, seen)| self.abi.key(seen) == key);
+				let (key, sw) = (self.abi.key(err), self.sw(err));
+				let named = (self.thrown.iter()).find(|(_, seen)| self.abi.key(seen) == key && self.sw(seen) == sw);
 				named.expect("a thrown error is named before its type").0.clone()
 			}
 		}
@@ -2825,7 +3058,8 @@ impl<'a> Gen<'a> {
 				let thrown = self.thrown(err);
 				let thrown_ty = self.thrown_type(err);
 				let error = match thrown {
-					Thrown::Itself => "e_".to_string(),
+					// The setter of `()` reads no value.
+					Thrown::Itself | Thrown::Unit => "e_".to_string(),
 					Thrown::Wrapped(_) => "e_.error".to_string(),
 				};
 				cases.push(("o_", self.setter(&set, &output.ok, "o_")));
@@ -2901,10 +3135,20 @@ impl<'a> Gen<'a> {
 		lines.join("\n")
 	}
 
+	/// The error a call throws for its error `err`, which C wrote to `c_err_` unless `()`.
+	fn throw_err(&mut self, err: &Type, thrown: &Thrown) -> String {
+		match thrown {
+			Thrown::Unit => "UnitError()".to_string(),
+			thrown => thrown_value(thrown, &self.lift(err, "c_err_")),
+		}
+	}
+
 	/// How an error of type `err` is thrown: as itself if an exported type, which then
-	/// conforms to `Swift.Error`, or else in a struct of its own.
+	/// conforms to `Swift.Error`, the runtime's `UnitError` for `()`, or else in a struct of
+	/// its own.
 	fn thrown(&mut self, err: &Type) -> Thrown {
 		match err.base() {
+			Type::Unit => Thrown::Unit,
 			Type::Record(_) | Type::Enum(_) | Type::Object(_) => {
 				self.conforms.insert(self.sw(err));
 				if self.sendable(err.base()).is_empty() {
@@ -2913,9 +3157,14 @@ impl<'a> Gen<'a> {
 				Thrown::Itself
 			}
 			_ => {
-				// Named by its key, as its C structs are, so two types never share one.
-				let key = self.abi.key(err);
-				let seen = self.thrown.iter().find(|(_, seen)| self.abi.key(seen) == key);
+				// Named by its key, as its C structs are, so two types never share one, but for an
+				// array's, which a `Vec`'s key names too.
+				let (key, sw) = (self.abi.key(err), self.sw(err));
+				let seen = (self.thrown.iter()).find(|(_, seen)| self.abi.key(seen) == key && self.sw(seen) == sw);
+				let key = match strip_nested_refs(err) {
+					Type::List(Collection::Array(n), inner) => format!("array{n}_{}", self.abi.key(&inner)),
+					_ => key,
+				};
 				let name = match seen {
 					Some((name, _)) => name.clone(),
 					None => {
@@ -2936,6 +3185,8 @@ impl<'a> Gen<'a> {
 enum Thrown {
 	Itself,
 	Wrapped(String),
+	/// The runtime's `UnitError`, for `()`.
+	Unit,
 }
 
 /// The error value thrown for the lifted error `lifted`.
@@ -2943,6 +3194,7 @@ fn thrown_value(thrown: &Thrown, lifted: &str) -> String {
 	match thrown {
 		Thrown::Itself => lifted.to_string(),
 		Thrown::Wrapped(name) => format!("{name}(error: {lifted})"),
+		Thrown::Unit => "UnitError()".to_string(),
 	}
 }
 
@@ -3001,9 +3253,20 @@ pub(crate) fn refusals<'a>(abi: &Abi<'a>) -> Vec<Refusal<'a>> {
 fn unique(structs: &BTreeSet<usize>, ty: &Type) -> bool {
 	match ty {
 		Type::Object(i) => structs.contains(i),
-		Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => unique(structs, inner),
+		Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) | Type::List(_, inner) => {
+			unique(structs, inner)
+		}
+		Type::Result(ok, err) => unique(structs, ok) || unique(structs, err),
 		Type::Tuple(elements) => elements.iter().any(|e| unique(structs, e)),
 		_ => false,
+	}
+}
+
+/// The Swift list of the value `e` of the list type `ty`: an array's `items`, or `e` itself.
+fn items(ty: &Type, e: &str) -> String {
+	match ty {
+		Type::List(Collection::Array(_), _) => format!("{e}.items"),
+		_ => e.to_string(),
 	}
 }
 
@@ -3527,8 +3790,10 @@ public protocol P: Sendable {
 			};
 			let (name, conforms) = decl.split_once(':').unwrap_or((&decl, ""));
 			let names = std::iter::once(name).chain(conforms.split(','));
-			// A qualified name, such as `Swift.Error`, cannot clash.
-			for name in (names.map(str::trim)).filter(|n| !n.is_empty() && !n.starts_with('@') && !n.contains('.')) {
+			// A qualified name, such as `Swift.Error`, cannot clash, nor can a suppressed
+			// protocol, such as `~Copyable`.
+			let clashes = |n: &&str| !n.is_empty() && !n.starts_with(['@', '~']) && !n.contains('.');
+			for name in names.map(str::trim).filter(clashes) {
 				assert!(TAKEN.contains(&name), "the runtime's `{name}` is not in TAKEN");
 			}
 		}

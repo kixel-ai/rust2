@@ -45,8 +45,12 @@ impl Api {
 	pub(crate) fn handles(&self, ty: &Type, out: &mut Vec<usize>, seen: &mut Vec<(bool, usize)>) {
 		match ty {
 			Type::Object(i) => out.push(*i),
-			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => {
+			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) | Type::Arc(inner) => {
 				self.handles(inner, out, seen)
+			}
+			Type::Result(ok, err) => {
+				self.handles(ok, out, seen);
+				self.handles(err, out, seen);
 			}
 			Type::Tuple(elements) => elements.iter().for_each(|ty| self.handles(ty, out, seen)),
 			Type::Record(i) if !seen.contains(&(false, *i)) => {
