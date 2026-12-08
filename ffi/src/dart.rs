@@ -537,6 +537,7 @@ const TAKEN: &[&str] = &[
 	"RustDuration",
 	"SeekFrom",
 	"SeekableReader",
+	"Set",
 	"SocketAddr",
 	"SocketAddrV4",
 	"SocketAddrV6",
@@ -831,6 +832,13 @@ impl<'a> Gen<'a> {
 			// `u64`'s block is a `Uint64List` read as `U64`, which an `int` stands for.
 			Type::List(..) if ty.block() == Some(&Type::Int(Int::U64)) => "List<U64>".to_string(),
 			Type::List(..) if let Some(elem) = ty.block() => format!("typed$.{}", typed_list(elem)),
+			Type::List(Collection::HashMap, pair) if native(ty) => {
+				let Type::Tuple(pair) = &**pair else {
+					unreachable!("a map holds pairs")
+				};
+				format!("Map<{}, {}>", self.dt(&pair[0]), self.dt(&pair[1]))
+			}
+			Type::List(_, key) if native(ty) => format!("Set<{}>", self.dt(key)),
 			Type::List(_, inner) => format!("List<{}>", self.dt(inner)),
 			Type::Waker => "void Function()".to_string(),
 			Type::Reader => "SeekableReader".to_string(),
@@ -1846,11 +1854,30 @@ impl<'a> Gen<'a> {
 			}
 			false => {
 				let some = self.write(value, "value", &format!("{dst}.$value"), "t");
+				let none = self.zero(value, &format!("{dst}.$value"));
 				format!(
-					"if ({e} case Some(:final value)) {{\n\t\t\t{dst}.$some = true;\n\t\t\t{some}\n\t\t}} else {{\n\t\t\t{dst}.$some = false;\n\t\t}}"
+					"if ({e} case Some(:final value)) {{\n\t\t\t{dst}.$some = true;\n\t\t\t{some}\n\t\t}} else {{\n\t\t\t{dst}.$some = false;\n\t\t\t{none}\n\t\t}}"
 				)
 			}
 		}
+	}
+
+	/// The statement writing zeros to the C place `dst` of a value of type `ty` that Rust
+	/// reads but never uses, an `Option`'s absent value or a `Result`'s other side: Rust
+	/// reads the whole struct, so even that must be valid for its type, such as a `bool`'s 0
+	/// or 1, where reused storage may hold an earlier call's bytes.
+	fn zero(&mut self, ty: &Type, dst: &str) -> String {
+		let c = self.abi.ty(ty);
+		let zero = match Self::scalar(&c) {
+			true => match self.ct(&c).as_str() {
+				"bool" => "false".to_string(),
+				"int" => "0".to_string(),
+				"double" => "0.0".to_string(),
+				_ => "ffi$.nullptr".to_string(),
+			},
+			false => format!("ffi$.Struct.create<{}>()", self.nt(&c)),
+		};
+		format!("{dst} = {zero};")
 	}
 
 	/// The Dart `Option` of the C value `e` of `Option<value>`, which an `Option` holds.
@@ -1940,11 +1967,15 @@ impl<'a> Gen<'a> {
 					Type::Option(value) => self.write_wrapped(value, "v", "c.$value"),
 					_ => self.write(inner, "v", "c.$value", "t"),
 				};
-				format!("if (v == null) {{\n\t\tc.$some = false;\n\t}} else {{\n\t\tc.$some = true;\n\t\t{some}\n\t}}")
+				let none = self.zero(inner, "c.$value");
+				format!(
+					"if (v == null) {{\n\t\tc.$some = false;\n\t\t{none}\n\t}} else {{\n\t\tc.$some = true;\n\t\t{some}\n\t}}"
+				)
 			}
 			Type::Result(ok, err) => {
 				let mut cases = Vec::new();
-				for (side, field, case, flag) in [(ok, "value", "Ok", "true"), (err, "error", "Err", "false")] {
+				let sides = [(ok, "value", "Ok", "true"), (err, "error", "Err", "false")];
+				for (n, &(side, field, case, flag)) in sides.iter().enumerate() {
 					let (pattern, write) = match **side {
 						Type::Unit => (String::new(), String::new()),
 						_ => (
@@ -1952,7 +1983,14 @@ impl<'a> Gen<'a> {
 							format!("\n\t\t\t{}", self.write(side, field, &format!("c.${field}"), "t")),
 						),
 					};
-					cases.push(format!("\t\tcase {case}({pattern}):\n\t\t\tc.$ok = {flag};{write}"));
+					let (other, other_field, ..) = sides[1 - n];
+					let zero = match **other {
+						Type::Unit => String::new(),
+						_ => format!("\n\t\t\t{}", self.zero(other, &format!("c.${other_field}"))),
+					};
+					cases.push(format!(
+						"\t\tcase {case}({pattern}):\n\t\t\tc.$ok = {flag};{zero}{write}"
+					));
 				}
 				format!("switch (v) {{\n{}\n\t}}", cases.join("\n"))
 			}
@@ -1973,14 +2011,31 @@ impl<'a> Gen<'a> {
 			Type::List(_, elem) => {
 				let elem_c = abi.ty(elem);
 				let nt = self.nt(&elem_c);
-				let item = match Self::scalar(&elem_c) {
-					true => format!("p[i] = {};", self.lower(elem, "v[i]")),
-					// An array's items are behind its pointer, which Rust only reads.
-					false => self.write(elem, "v[i]", "p[i]", "false"),
+				// An array's items are behind its pointer, which Rust only reads.
+				let item = |g: &mut Self, ty: &Type, e: &str, dst: &str| match Self::scalar(&abi.ty(ty)) {
+					true => format!("{dst} = {};", g.lower(ty, e)),
+					false => g.write(ty, e, dst, "false"),
+				};
+				// A `Map` or `Set` has no index, so its items count up as they are written, in
+				// its own order, as a Rust `HashMap`'s are in none it promises.
+				let (each, item) = match &**elem {
+					Type::Tuple(pair) if native(ty) => (
+						"var i = 0;\n\tfor (final e in v.entries) {",
+						format!(
+							"{}\n\t\t{}\n\t\ti++;",
+							item(self, &pair[0], "e.key", "p[i].$$0"),
+							item(self, &pair[1], "e.value", "p[i].$$1")
+						),
+					),
+					_ if native(ty) => (
+						"var i = 0;\n\tfor (final key in v) {",
+						format!("{}\n\t\ti++;", item(self, elem, "key", "p[i]")),
+					),
+					_ => ("for (var i = 0; i < v.length; i++) {", item(self, elem, "v[i]", "p[i]")),
 				};
 				let sized = sized(ty);
 				format!(
-					"if (v == null) {{\n\t\tc.$ptr = ffi$.nullptr;\n\t\tc.$len = 0;\n\t\tc.$owner = ffi$.nullptr;\n\t\treturn;\n\t}}{sized}\n\tfinal p = a_<{nt}>(v.isEmpty ? 1 : v.length);\n\tfor (var i = 0; i < v.length; i++) {{\n\t\t{item}\n\t}}\n\tc.$ptr = p;\n\tc.$len = v.length;\n\tc.$owner = ffi$.nullptr;"
+					"if (v == null) {{\n\t\tc.$ptr = ffi$.nullptr;\n\t\tc.$len = 0;\n\t\tc.$owner = ffi$.nullptr;\n\t\treturn;\n\t}}{sized}\n\tfinal p = a_<{nt}>(v.isEmpty ? 1 : v.length);\n\t{each}\n\t\t{item}\n\t}}\n\tc.$ptr = p;\n\tc.$len = v.length;\n\tc.$owner = ffi$.nullptr;"
 				)
 			}
 			Type::Tuple(elements) => {
@@ -2145,13 +2200,27 @@ impl<'a> Gen<'a> {
 			}
 			Type::List(_, elem) => {
 				let class = self.struct_class(&Ty::Struct(c.to_string()));
-				let item = self.lift(elem, "p[i]");
 				let free = self.native_fn(&format!("{c_}_free"), vec![Ty::Struct(c.to_string())], Ty::Void);
-				let elem_dt = self.dt(elem);
+				// Rust's keys are distinct, so none of a `Map`'s or `Set`'s replaces another.
+				let out = match &**elem {
+					Type::Tuple(pair) if native(ty) => {
+						let (k, v) = (self.dt(&pair[0]), self.dt(&pair[1]));
+						let key = self.lift(&pair[0], "p[i].$$0");
+						let value = self.lift(&pair[1], "p[i].$$1");
+						format!("<{k}, {v}>{{for (var i = 0; i < n; i++) {key}: {value}}}")
+					}
+					_ => {
+						let (elem_dt, item) = (self.dt(elem), self.lift(elem, "p[i]"));
+						match native(ty) {
+							true => format!("<{elem_dt}>{{for (var i = 0; i < n; i++) {item}}}"),
+							false => format!("<{elem_dt}>[for (var i = 0; i < n; i++) {item}]"),
+						}
+					}
+				};
 				return self.finish_reader(
 					name,
 					format!(
-						"{dt} {{NAME}}({class} c) {{\n\tfinal p = c.$ptr;\n\tfinal n = c.$len;\n\tfinal out = <{elem_dt}>[for (var i = 0; i < n; i++) {item}];\n\tc.$len = 0;\n\t{free}(c);\n\treturn out;\n}}\n\n"
+						"{dt} {{NAME}}({class} c) {{\n\tfinal p = c.$ptr;\n\tfinal n = c.$len;\n\tfinal out = {out};\n\tc.$len = 0;\n\t{free}(c);\n\treturn out;\n}}\n\n"
 					),
 				);
 			}
@@ -4108,6 +4177,13 @@ enum Layout {
 enum Thrown {
 	Itself,
 	Wrapped(String),
+}
+
+/// Whether `ty` is a `HashMap` or `HashSet` Dart holds as its own `Map` or `Set`, whose
+/// key equality is Rust's: Dart compares a `String` by its UTF-16 code units, which two
+/// strings share only where their scalars do.
+fn native(ty: &Type) -> bool {
+	matches!(ty, Type::List(collection, inner) if abi::native_key(collection, inner, true).is_some())
 }
 
 /// A `[T; N]`'s check, after a writer's null return, that its list `v` holds `N` items: none
