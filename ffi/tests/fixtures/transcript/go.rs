@@ -840,20 +840,20 @@ impl Emitter<'_> {
 				return match &ty {
 					Type::U128 => format!("hex128_({v}, {})", if width.is_empty() { "0" } else { &width[1..] }),
 					Type::Int(int) | Type::NonZero(int) if int.signed() => {
-						format!("{fmt}.Sprintf(\"%{width}x\", uint{}({v}))", int.bits())
+						format!("{fmt}.Sprintf(\"%{width}x\", uint{}({}))", int.bits(), plain(v, &ty))
 					}
-					Type::Int(_) | Type::NonZero(_) => format!("{fmt}.Sprintf(\"%{width}x\", {v})"),
+					Type::Int(_) | Type::NonZero(_) => format!("{fmt}.Sprintf(\"%{width}x\", {})", plain(v, &ty)),
 					ty => panic!("hex of {ty:?}"),
 				};
 			}
-			Spec::Padded(width) => return format!("{fmt}.Sprintf(\"%0{width}d\", {v})"),
+			Spec::Padded(width) => return format!("{fmt}.Sprintf(\"%0{width}d\", {})", plain(v, &ty)),
 			Spec::Debug => return self.debug(v, &ty),
 			Spec::Display => {}
 		}
 		match &ty {
-			Type::Bool | Type::Int(_) | Type::NonZero(_) => format!("{fmt}.Sprint({v})"),
-			Type::String | Type::Str | Type::Path | Type::PathBuf => v.to_string(),
-			Type::Char => format!("string({v})"),
+			Type::Bool | Type::Int(_) | Type::NonZero(_) => format!("{fmt}.Sprint({})", plain(v, &ty)),
+			Type::String | Type::Str | Type::Char => format!("{}.String()", receiver(v)),
+			Type::Path | Type::PathBuf => v.to_string(),
 			Type::U128 | Type::I128 => format!("{v}.Big().String()"),
 			Type::NonZeroU128 | Type::NonZeroI128 => format!("{v}.Get().Big().String()"),
 			Type::Object(i) if !self.t.api.objects[*i].traits.display => {
@@ -865,7 +865,7 @@ impl Emitter<'_> {
 					index,
 				};
 				let made = self.call_with(id, Some(v.to_string()), Vec::new(), Failure::Panic, true, out);
-				made.values[0].clone()
+				format!("{}.String()", made.values[0])
 			}
 			ty @ (Type::Object(_) | Type::Record(_) | Type::Enum(_)) => {
 				format!("{v}.{}()", self.t.member(LANGUAGE, ty, "Display"))
@@ -878,10 +878,11 @@ impl Emitter<'_> {
 	fn debug(&mut self, v: &str, ty: &Type) -> String {
 		let fmt = self.std("fmt");
 		match unref(ty).base() {
-			Type::Bool | Type::Int(_) | Type::NonZero(_) => format!("{fmt}.Sprint({v})"),
+			ty @ (Type::Bool | Type::Int(_) | Type::NonZero(_)) => format!("{fmt}.Sprint({})", plain(v, ty)),
 			Type::U128 | Type::I128 => format!("{v}.Big().String()"),
 			Type::NonZeroU128 | Type::NonZeroI128 => format!("{v}.Get().Big().String()"),
-			Type::String | Type::Str | Type::Path | Type::PathBuf => format!("debugString_({v})"),
+			Type::String | Type::Str => format!("debugString_({}.String())", receiver(v)),
+			Type::Path | Type::PathBuf => format!("debugString_({v})"),
 			Type::Option(inner) => {
 				let x = self.fresh("x");
 				let show = self.debug(&x, inner);
@@ -958,9 +959,11 @@ impl Emitter<'_> {
 						),
 					}
 				}
-				Type::Int(int) | Type::NonZero(int) => format!("{}({n})", go_int(*int)),
+				Type::Int(int) => format!("{}({n})", go_int(*int)),
+				Type::NonZero(int) => format!("{}.NonZero_({}({n}))", self.rs_std(), go_int(*int)),
 				ty => match unref(&e.ty).base() {
-					Type::Int(int) | Type::NonZero(int) => format!("{}({n})", go_int(*int)),
+					Type::Int(int) => format!("{}({n})", go_int(*int)),
+					Type::NonZero(int) => format!("{}.NonZero_({}({n}))", self.rs_std(), go_int(*int)),
 					_ => panic!("an integer as {ty:?}"),
 				},
 			},
@@ -971,8 +974,14 @@ impl Emitter<'_> {
 					_ => format!("{math}.Float64frombits({:#x})", f.to_bits()),
 				}
 			}
-			Kind::Char(c) => format!("rune({:#x})", *c as u32),
-			Kind::Str(s) => string(s),
+			Kind::Char(c) => format!("{}.Scalar_(rune({:#x}))", self.rs_std(), *c as u32),
+			Kind::Str(s) => match (&base, unref(&e.ty).base()) {
+				(Type::Path | Type::PathBuf, _) => string(s),
+				(Type::Str | Type::String, _) | (_, Type::Str | Type::String) => {
+					format!("{}.Str_({})", self.rs_std(), string(s))
+				}
+				_ => string(s),
+			},
 			Kind::Bytes(b) => match &base {
 				Type::Array(n) => {
 					let items: Vec<String> = b.iter().map(|b| format!("{b:#04x}")).collect();
@@ -1123,7 +1132,10 @@ impl Emitter<'_> {
 			Kind::Closure(params, steps, value) => self.closure(params, steps, value, &base, out),
 			Kind::Local(..) if e.ty == Type::Unit => panic!("a value of a function returning nothing"),
 			Kind::Local(name, args) if args.is_empty() && name.starts_with(char::is_uppercase) => format!("{name}{{}}"),
-			Kind::Format(pieces) => self.pieces(pieces, out),
+			Kind::Format(pieces) => {
+				let text = self.pieces(pieces, out);
+				format!("{}.Str_({text})", self.rs_std())
+			}
 			_ => {
 				let v = self.computed(e, out);
 				self.coerce(&v, &e.ty, &base)
@@ -1245,14 +1257,15 @@ impl Emitter<'_> {
 				let outer = std::mem::take(&mut self.drops);
 				self.bind(pat, &x, &item, out);
 				let v = self.expr(body, out);
-				self.line(out, &format!("{parts} = append({parts}, {v})"));
+				self.line(out, &format!("{parts} = append({parts}, {})", plain(&v, &body.ty)));
 				let drops = std::mem::replace(&mut self.drops, outer);
 				for drop in drops.iter().rev() {
 					self.line(out, drop);
 				}
 				self.depth -= 1;
 				self.line(out, "}");
-				format!("{}.Join({parts}, {})", self.std("strings"), string(sep))
+				let joined = format!("{}.Join({parts}, {})", self.std("strings"), string(sep));
+				format!("{}.Str_({joined})", self.rs_std())
 			}
 			Kind::MapOr {
 				option,
@@ -1287,8 +1300,8 @@ impl Emitter<'_> {
 			Kind::Utf8(inner) => {
 				let v = self.expr(inner, out);
 				match unref(&inner.ty).base() {
-					Type::Array(_) => format!("lossy_({v}[:])"),
-					Type::Vec | Type::Slice | Type::Bytes => format!("lossy_({v}.Copy())"),
+					Type::Array(_) => format!("{}.Str_(lossy_({v}[:]))", self.rs_std()),
+					Type::Vec | Type::Slice | Type::Bytes => format!("{}.Str_(lossy_({v}.Copy()))", self.rs_std()),
 					ty => panic!("text of {ty:?}"),
 				}
 			}
@@ -1296,7 +1309,8 @@ impl Emitter<'_> {
 				let v = self.expr(inner, out);
 				match unref(&inner.ty).base() {
 					Type::Vec | Type::Slice | Type::Bytes => format!("uint({v}.Len())"),
-					Type::Array(_) | Type::String | Type::Str | Type::List(..) => format!("uint(len({v}))"),
+					Type::Array(_) | Type::List(..) => format!("uint(len({v}))"),
+					Type::String | Type::Str => format!("uint(len({}.String()))", receiver(&v)),
 					ty => panic!("len of {ty:?}"),
 				}
 			}
@@ -1491,10 +1505,10 @@ impl Emitter<'_> {
 				};
 				format!("({} && {} {sym} 0)", made.values[1], made.values[0])
 			}
-			Op::Lt => format!("({x} < {y})"),
-			Op::Le => format!("({x} <= {y})"),
-			Op::Gt => format!("({x} > {y})"),
-			Op::Ge => format!("({x} >= {y})"),
+			Op::Lt => format!("({} < {})", plain(&x, &ty), plain(&y, &ty)),
+			Op::Le => format!("({} <= {})", plain(&x, &ty), plain(&y, &ty)),
+			Op::Gt => format!("({} > {})", plain(&x, &ty), plain(&y, &ty)),
+			Op::Ge => format!("({} >= {})", plain(&x, &ty), plain(&y, &ty)),
 			Op::Cmp => unreachable!("`cmp` of a value of the API"),
 			Op::Add | Op::Sub | Op::Mul | Op::Rem => {
 				let Type::Int(_) = ty else {
@@ -1565,11 +1579,17 @@ impl Emitter<'_> {
 		let Kind::Local(name, args) = &e.kind else {
 			unreachable!()
 		};
-		let args: Vec<String> = args.iter().map(|a| self.expr(a, out)).collect();
-		for a in &args {
+		let values: Vec<String> = args.iter().map(|a| self.expr(a, out)).collect();
+		for a in &values {
 			self.lent(a);
 		}
-		format!("{}({})", local(name), args.join(", "))
+		// The script's own functions take and return Go's own text, runes, and integers.
+		let args: Vec<String> = values.iter().zip(args).map(|(v, a)| plain(v, &a.ty)).collect();
+		let call = format!("{}({})", local(name), args.join(", "));
+		match unref(&e.ty).base() {
+			Type::Str | Type::String => format!("{}.Str_({call})", self.rs_std()),
+			_ => call,
+		}
 	}
 
 	/// The crate a record, enum, or object belongs to.
@@ -1723,7 +1743,8 @@ impl Emitter<'_> {
 	fn go(&mut self, ty: &Type) -> String {
 		match ty {
 			Type::Bool => "bool".to_string(),
-			Type::Int(int) | Type::NonZero(int) => go_int(*int).to_string(),
+			Type::Int(int) => go_int(*int).to_string(),
+			Type::NonZero(int) => format!("{}.NonZero[{}]", self.rs_std(), go_int(*int)),
 			Type::U128 => format!("{}.U128", self.rs_std()),
 			Type::I128 => format!("{}.I128", self.rs_std()),
 			Type::NonZeroU128 => format!("{}.NonZeroU128", self.rs_std()),
@@ -1738,8 +1759,9 @@ impl Emitter<'_> {
 			}
 			Type::F32 => "float32".to_string(),
 			Type::F64 => "float64".to_string(),
-			Type::Char => "rune".to_string(),
-			Type::Str | Type::String | Type::Path | Type::PathBuf => "string".to_string(),
+			Type::Char => format!("{}.Scalar", self.rs_std()),
+			Type::Str | Type::String => format!("{}.Str", self.rs_std()),
+			Type::Path | Type::PathBuf => "string".to_string(),
 			Type::Slice | Type::Vec | Type::Bytes => format!("{}.Bytes", self.rs_std()),
 			Type::Array(n) => format!("[{n}]byte"),
 			Type::Duration => format!("{}.Duration", self.rs_std()),
@@ -1883,7 +1905,7 @@ fn holds(t: &Transcript, ty: &Type) -> bool {
 fn fails(t: &Transcript, ty: &Type) -> bool {
 	let api = &t.api;
 	match ty {
-		Type::Object(_) | Type::Str | Type::String | Type::Char | Type::Path | Type::PathBuf | Type::NonZero(_) => true,
+		Type::Object(_) | Type::Path | Type::PathBuf => true,
 		Type::List(Collection::Array(_), _) => true,
 		Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) | Type::Arc(inner) => {
 			fails(t, inner)
@@ -1901,6 +1923,25 @@ fn bound_int(ty: &Type) -> Type {
 	match ty {
 		Type::Bound(int) => Type::Int(*int),
 		ty => panic!("a bound as {ty:?}"),
+	}
+}
+
+/// `v`, a value of `ty`, as Go's own value, which Go's operators take: a `NonZero`'s integer,
+/// a char's rune, or text's string.
+fn plain(v: &str, ty: &Type) -> String {
+	match unref(ty).base() {
+		Type::NonZero(_) => format!("{}.Get()", receiver(v)),
+		Type::Char => format!("{}.Rune()", receiver(v)),
+		Type::Str | Type::String => format!("{}.String()", receiver(v)),
+		_ => v.to_string(),
+	}
+}
+
+/// `v` as a method's receiver: a dereference parenthesized, which the selector would bind first.
+fn receiver(v: &str) -> String {
+	match v.starts_with('*') {
+		true => format!("({v})"),
+		false => v.to_string(),
 	}
 }
 

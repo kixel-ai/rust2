@@ -2240,12 +2240,237 @@ pub mod cases {
 			(m.range(w).map(|(k, _)| *k).collect(), e.range(w).count(), read)
 		}
 	}
+
+	/// The dependency's `Short`, held as moq-net's `Path` is: compared by its hand-written
+	/// `PartialEq` and `Ord`, which types deriving theirs over it call, and a key looked up
+	/// by `str` through its `Borrow`.
+	pub mod short {
+		use std::cmp::Ordering;
+		use std::collections::{BTreeMap, BTreeSet};
+		use std::ops::{Bound, RangeBounds};
+
+		use fixture_dep::short::{Named, Short, Tag};
+
+		/// The `str`s from `lo` up to `hi`, as moq-net's `Descendants` bounds its paths.
+		struct Span<'a> {
+			lo: &'a str,
+			hi: &'a str,
+		}
+
+		impl RangeBounds<str> for Span<'_> {
+			fn start_bound(&self) -> Bound<&str> {
+				Bound::Included(self.lo)
+			}
+
+			fn end_bound(&self) -> Bound<&str> {
+				Bound::Excluded(self.hi)
+			}
+		}
+
+		/// `a` held inline when it fits, as a shared suffix, or joined to `b`.
+		pub fn made(a: &str, b: &str, how: u8) -> Short {
+			match how {
+				0 => Short::new(a),
+				1 => Short::new(a).shared(),
+				_ => Short::join(a, b),
+			}
+		}
+
+		fn tagged(x: &Short) -> Tag {
+			let mut v = Vec::new();
+			v.push(x.clone());
+			Tag::Of(v)
+		}
+
+		/// The order and equality of two, the first's string, and those of types deriving theirs.
+		pub fn compared(x: &Short, y: &Short, n: u8) -> ((Ordering, bool), (String, (bool, (Ordering, bool)))) {
+			let (nx, ny) = (Named { name: x.clone(), n }, Named { name: y.clone(), n });
+			let (tx, ty) = (tagged(x), tagged(y));
+			let s = format!("{}", x.as_str());
+			((x.cmp(y), x == y), (s, (nx == ny, (nx.cmp(&ny), tx < ty || Tag::Bare == tx))))
+		}
+
+		/// Comparisons through references and `Ord`'s own `min` and `max`, which call `cmp`.
+		pub fn picked(x: &Short, y: &Short) -> ((bool, bool), (Ordering, (String, String))) {
+			let (lo, hi) = (x.clone().min(y.clone()), x.clone().max(y.clone()));
+			((x < y, x >= y), ((&x).cmp(&y), (format!("{}", lo.as_str()), format!("{}", hi.as_str()))))
+		}
+
+		/// An order written by hand, reversed, beside a derived `PartialEq`.
+		#[derive(Clone, Copy, PartialEq, Eq)]
+		pub struct Rev(pub u8);
+
+		impl PartialOrd for Rev {
+			fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+				Some(self.cmp(other))
+			}
+		}
+
+		impl Ord for Rev {
+			fn cmp(&self, other: &Self) -> Ordering {
+				other.0.cmp(&self.0)
+			}
+		}
+
+		/// A type deriving `PartialEq` over a `Rev`.
+		#[derive(PartialEq)]
+		pub struct Wrapped(pub Rev);
+
+		/// Both written by hand, `eq` by the order.
+		#[derive(Clone, Copy)]
+		pub struct Id(pub u8);
+
+		impl PartialEq for Id {
+			fn eq(&self, other: &Self) -> bool {
+				self <= other && other <= self
+			}
+		}
+
+		impl Eq for Id {}
+
+		impl PartialOrd for Id {
+			fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+				Some(self.cmp(other))
+			}
+		}
+
+		impl Ord for Id {
+			fn cmp(&self, other: &Self) -> Ordering {
+				(self.0 / 2).cmp(&(other.0 / 2))
+			}
+		}
+
+		/// A set ordered by `Rev`'s reversed order, `==` derived over it, and `Id`s compared
+		/// and pushed, which compares nothing.
+		pub fn mixed(v: &[u8], k: u8) -> ((Vec<u8>, bool), (bool, (bool, (Ordering, usize)))) {
+			let mut s = BTreeSet::new();
+			let mut ids = Vec::new();
+			for x in v {
+				s.insert(Rev(*x));
+				ids.push(Id(*x));
+			}
+			let items = s.iter().map(|r| r.0).collect();
+			let first = v.first().copied().unwrap_or(0);
+			(
+				(items, s.contains(&Rev(k))),
+				(Wrapped(Rev(k)) == Wrapped(Rev(first)), (Id(k) == Id(first), (Id(k).cmp(&Id(first)), ids.len()))),
+			)
+		}
+
+		/// A map and a set of `keys`, looked up by a `str` and by a key, and spanned by `str`s.
+		pub fn keyed(keys: &[Short], q: &str, lo: &str, hi: &str) -> ((Option<u8>, bool), (bool, (Vec<u8>, usize))) {
+			let mut m = BTreeMap::new();
+			let mut s = BTreeSet::new();
+			for (i, k) in keys.iter().enumerate() {
+				m.insert(k.clone(), i as u8);
+				s.insert(k.clone());
+			}
+			let found = (m.get(q).copied(), s.contains(q));
+			let by_key = m.contains_key(&Short::new(q));
+			let span = || Span { lo, hi };
+			let spanned = m.range::<str, _>(span()).map(|(_, v)| *v).collect();
+			(found, (by_key, (spanned, s.range::<str, _>(span()).count())))
+		}
+
+		/// A map of `keys` written, indexed, and emptied by a `str`, and a set emptied by one.
+		pub fn keyed_mut(keys: &[Short], q: &str, by: u8) -> ((Option<u8>, Option<u8>), (Option<u8>, (bool, usize))) {
+			let mut m = BTreeMap::new();
+			for (i, k) in keys.iter().enumerate() {
+				m.insert(k.clone(), i as u8);
+			}
+			let mut s: BTreeSet<Short> = keys.iter().cloned().collect();
+			if let Some(v) = m.get_mut(q) {
+				*v ^= by;
+			}
+			let seen = m.get_mut(q).map(|v| {
+				*v = v.saturating_add(1);
+				*v
+			});
+			let at = if m.contains_key(q) { Some(m[q]) } else { None };
+			((seen, at), (m.remove(q), (s.remove(q), m.len() + s.len())))
+		}
+
+		use crate::sorted::{Extended, Gathered, Holder, Made};
+
+		/// Sets built by `collect`, `extend`, and `From`, in each's reversed order.
+		pub fn gathered(v: &[u8], k: u8) -> (Vec<u8>, (Vec<u8>, Vec<u8>)) {
+			let a: BTreeSet<Gathered> = v.iter().map(|x| Gathered(*x)).collect();
+			let mut b = BTreeSet::new();
+			b.extend(v.iter().map(|x| Extended(*x)));
+			let c = BTreeSet::from([Made(k), Made(k / 2), Made(k / 3)]);
+			(
+				a.iter().map(|x| x.0).collect(),
+				(b.iter().map(|x| x.0).collect(), c.iter().map(|x| x.0).collect()),
+			)
+		}
+
+		/// An array of any length.
+		pub struct Buf<const N: usize>(pub [u8; N]);
+
+		impl<const N: usize> Buf<N> {
+			/// `s` copied in from `at` on, which panics as Rust's range index and
+			/// `copy_from_slice` do.
+			fn put_from(&mut self, at: usize, s: &[u8]) {
+				self.0[at..].copy_from_slice(s);
+			}
+		}
+
+		/// `Buf::put_from` on an array of four.
+		pub fn put(a: [u8; 4], at: u8, s: &[u8]) -> Vec<u8> {
+			let mut b = Buf(a);
+			b.put_from(at as usize, s);
+			b.0.iter().copied().collect()
+		}
+
+		/// `==` on `Holder`s, and their `Low`s' order, after a call that reaches `Holder` first.
+		pub fn held(a: u8, b: u8) -> (bool, Ordering) {
+			let (x, y) = (crate::sorted::holder(a), crate::sorted::holder(b));
+			(x == y, x.0.cmp(&y.0))
+		}
+	}
 }
 
 /// A type named as a Lean type the output uses.
 pub struct Int(pub u8);
 
 /// An inherent `impl` outside its type's module, which `--start-from crate::cases` reaches.
+/// Types with an order written by hand beside a derived `PartialEq`, outside `cases` so only
+/// the calls `cases::short` makes reach their impls, each by one kind of call.
+pub mod sorted {
+	use std::cmp::Ordering;
+
+	/// A newtype ordered in reverse by hand.
+	macro_rules! down {
+		($($name:ident),*) => {$(
+			#[derive(Clone, Copy, PartialEq, Eq)]
+			pub struct $name(pub u8);
+
+			impl PartialOrd for $name {
+				fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+					Some(self.cmp(other))
+				}
+			}
+
+			impl Ord for $name {
+				fn cmp(&self, other: &Self) -> Ordering {
+					other.0.cmp(&self.0)
+				}
+			}
+		)*};
+	}
+
+	down!(Gathered, Extended, Made, Low);
+
+	/// A type deriving `PartialEq` over `Low`, which derives its own.
+	#[derive(Clone, Copy, PartialEq)]
+	pub struct Holder(pub Low);
+
+	/// A `Holder` of `x`, whose signature reaches `Holder` before `Low`'s order is lowered.
+	pub fn holder(x: u8) -> Holder {
+		Holder(Low(x))
+	}
+}
+
 mod elsewhere {
 	impl super::cases::Cost {
 		pub fn raw(self) -> u64 {
@@ -2286,6 +2511,11 @@ pub mod refused {
 	/// `unwrap_or` drops an unused default inside the standard library.
 	pub fn drop_unused(a: u8, b: u8) -> u8 {
 		*Some(Guard(&a)).unwrap_or(Guard(&b)).0
+	}
+
+	/// An `Arc<[T]>` of a `&[T]` clones each item, which a hand-written `Clone` may change.
+	pub fn shared_fresh(v: &[crate::cases::cloning::Fresh]) -> std::sync::Arc<[crate::cases::cloning::Fresh]> {
+		std::sync::Arc::from(v)
 	}
 
 	use super::Arena;
@@ -2734,6 +2964,26 @@ pub mod refused {
 		}
 	}
 
+	/// A `partial_cmp` that is not `Some(self.cmp(other))`, so `<` and a map's order differ.
+	#[derive(PartialEq, Eq)]
+	pub struct Skewed(pub u8);
+
+	impl PartialOrd for Skewed {
+		fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+			Some(other.cmp(self))
+		}
+	}
+
+	impl Ord for Skewed {
+		fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+			self.0.cmp(&other.0)
+		}
+	}
+
+	pub fn skewed(s: &std::collections::BTreeSet<Skewed>, k: &Skewed) -> bool {
+		s.contains(k)
+	}
+
 	pub fn odd(s: &std::collections::BTreeSet<Odd>, k: &Odd) -> bool {
 		s.contains(k)
 	}
@@ -2984,19 +3234,157 @@ pub mod refused {
 		v.get(0..1)
 	}
 
-	/// moq-net's `Path` read through its representation, which its model replaces.
 	/// A lens paired with another value.
 	pub fn zip_mut(m: &mut std::collections::BTreeMap<u8, u8>, k: u8) -> bool {
 		m.get_mut(&k).zip(Some(k)).is_some()
 	}
 
-	pub fn path_rest(p: &moq_net::path::Path) -> moq_net::path::Path {
-		p.slice_from(1)
-	}
+	/// `from_utf8_unchecked` of bytes the translation cannot show are UTF-8, refused at the
+	/// call, each read from a type of its own, whose second variant makes each read a `match`
+	/// as moq-net's is.
+	#[expect(dead_code, reason = "no case makes the second variants")]
+	pub mod unchecked {
+		/// A variant whose fields any crate can set.
+		pub enum Open {
+			Inline { len: u8, buf: [u8; 4] },
+			Empty,
+		}
 
-	/// `Path::head`, whose model reads a `head_len` this `Path` lacks.
-	pub fn path_head(p: &moq_net::path::Path) -> Option<moq_net::path::Path> {
-		p.head(0)
+		pub fn open(o: &Open) -> &str {
+			match o {
+				Open::Inline { len, buf } => unsafe { std::str::from_utf8_unchecked(&buf[..*len as usize]) },
+				Open::Empty => "",
+			}
+		}
+
+		enum Wide {
+			Inline { len: u8, buf: [u8; 4] },
+			Empty,
+		}
+
+		fn wide_str(w: &Wide) -> usize {
+			match w {
+				Wide::Inline { len, buf } => unsafe { std::str::from_utf8_unchecked(&buf[..*len as usize]) }.len(),
+				Wide::Empty => 0,
+			}
+		}
+
+		/// A byte stored that is not ASCII.
+		pub fn wide() -> usize {
+			let mut buf = [0; 4];
+			buf[0] = 0xc3;
+			wide_str(&Wide::Inline { len: 1, buf })
+		}
+
+		enum Cut {
+			Inline { len: u8, buf: [u8; 4] },
+			Empty,
+		}
+
+		fn cut_str(c: &Cut) -> usize {
+			match c {
+				Cut::Inline { len, buf } => unsafe { std::str::from_utf8_unchecked(&buf[..*len as usize]) }.len(),
+				Cut::Empty => 0,
+			}
+		}
+
+		/// A length set again after the bytes are written, which may cut a character.
+		pub fn cut(s: &str) -> usize {
+			let mut buf = [0; 4];
+			let mut n = s.len();
+			buf[..n].copy_from_slice(s.as_bytes());
+			n -= 1;
+			cut_str(&Cut::Inline { len: n as u8, buf })
+		}
+
+		enum Short {
+			Inline { len: u8, buf: [u8; 4] },
+			Empty,
+		}
+
+		fn short_str(c: &Short) -> usize {
+			match c {
+				Short::Inline { len, buf } => unsafe { std::str::from_utf8_unchecked(&buf[..*len as usize]) }.len(),
+				Short::Empty => 0,
+			}
+		}
+
+		/// A length short of where the bytes end.
+		pub fn short(s: &str) -> usize {
+			let mut buf = [0; 4];
+			buf[..s.len()].copy_from_slice(s.as_bytes());
+			short_str(&Short::Inline { len: 1, buf })
+		}
+
+		enum Made {
+			Inline { len: u8, buf: [u8; 4] },
+			Empty,
+		}
+
+		fn made_str(c: &Made) -> usize {
+			match c {
+				Made::Inline { len, buf } => unsafe { std::str::from_utf8_unchecked(&buf[..*len as usize]) }.len(),
+				Made::Empty => 0,
+			}
+		}
+
+		/// Bytes a call makes.
+		pub fn made(b: [u8; 4]) -> usize {
+			made_str(&Made::Inline { len: 4, buf: b })
+		}
+
+		pub struct Poked(Repr);
+
+		enum Repr {
+			Inline { len: u8, buf: [u8; 4] },
+			Empty,
+		}
+
+		impl Poked {
+			pub fn new() -> Self {
+				Poked(Repr::Inline { len: 0, buf: [0; 4] })
+			}
+
+			/// A byte written in place.
+			pub fn poke(&mut self) {
+				if let Repr::Inline { buf, .. } = &mut self.0 {
+					buf[0] = 0xff;
+				}
+			}
+
+			pub fn as_str(&self) -> &str {
+				match &self.0 {
+					Repr::Inline { len, buf } => unsafe { std::str::from_utf8_unchecked(&buf[..*len as usize]) },
+					Repr::Empty => "",
+				}
+			}
+		}
+
+		enum Turned {
+			Inline { len: u8, buf: [u8; 4] },
+			Empty,
+		}
+
+		fn turned_str(c: &Turned) -> usize {
+			match c {
+				Turned::Inline { len, buf } => unsafe { std::str::from_utf8_unchecked(&buf[..*len as usize]) }.len(),
+				Turned::Empty => 0,
+			}
+		}
+
+		/// Bytes written through a `&mut` cast to a slice, which reverses a character's bytes.
+		pub fn turned(s: &str) -> usize {
+			let mut buf = [0; 4];
+			buf[..s.len()].copy_from_slice(s.as_bytes());
+			let t: &mut [u8] = &mut buf;
+			t.reverse();
+			turned_str(&Turned::Inline { len: s.len() as u8, buf })
+		}
+
+		/// Bytes that are no `str`'s.
+		pub fn raw(b: &[u8]) -> &str {
+			unsafe { std::str::from_utf8_unchecked(b) }
+		}
 	}
 
 	/// A dependency's function, refused at its span in the dependency.

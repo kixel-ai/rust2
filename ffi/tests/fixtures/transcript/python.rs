@@ -499,8 +499,30 @@ impl Emitter<'_> {
 		self.value(e, &e.ty, out)
 	}
 
-	/// The Python of `e`, passed where `want` is taken.
+	/// The Python of `e`, passed where `want` is taken: text, a `char`, or a `NonZero<T>` the
+	/// script makes checked as the runtime's `Str`, `Scalar`, or `NonZero`.
 	fn value(&mut self, e: &Expr, want: &Type, out: &mut String) -> String {
+		let v = self.plain(e, want, out);
+		let made = matches!(
+			e.kind,
+			Kind::Str(_)
+				| Kind::Char(_)
+				| Kind::Int(_)
+				| Kind::Format(_)
+				| Kind::Join { .. }
+				| Kind::Utf8(_)
+				| Kind::Local(..)
+		);
+		match unref(want).base() {
+			Type::Str | Type::String if made => format!("api.Str({v})"),
+			Type::Char if made => format!("api.Scalar({v})"),
+			Type::NonZero(_) if made => format!("api.NonZero({v})"),
+			_ => v,
+		}
+	}
+
+	/// The Python of `e` as the script computes it.
+	fn plain(&mut self, e: &Expr, want: &Type, out: &mut String) -> String {
 		match &e.kind {
 			Kind::Unit => "None".to_string(),
 			Kind::Bool(b) => if *b { "True" } else { "False" }.to_string(),

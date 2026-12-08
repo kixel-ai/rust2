@@ -2244,7 +2244,15 @@ fn kotlin(built: &Built, calls: &[Call]) -> String {
 					.split(&format!("\ninterface Sink{n} {{\n"))
 					.nth(1)
 					.expect("the Kotlin declares the sink");
-				let echo = interface.lines().next().unwrap().trim();
+				let mut echo = interface.lines().next().unwrap().trim().to_string();
+				// The binding names std's types by the aliases it imports, such as `_Scalar`; importing
+				// those here would hide the star import's own names.
+				for alias in source
+					.lines()
+					.filter_map(|line| line.strip_prefix("import rust2.std.")?.split_once(" as _"))
+				{
+					echo = echo.replace(&format!("_{}", alias.1), alias.0);
+				}
 				format!("sink{n}({seed}uL, object : Sink{n} {{ override {echo} {{ println(\"echoed\"); return v }} }})")
 			}
 		};

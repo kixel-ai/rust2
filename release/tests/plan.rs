@@ -332,7 +332,7 @@ fn docs_tests_and_lockfile_edits_plan_nothing() {
 	fixture.edit("alpha/tests/it.rs", "#[test]\nfn t() {}\n");
 	fixture.edit("alpha/benches/b.rs", "fn main() {}\n");
 	fixture.edit("alpha/examples/e.rs", "fn main() {}\n");
-	fixture.edit(".rust2-release.json", "{}\n");
+	fixture.edit(".rust2-release/fix.json", "{}\n");
 	let lock = std::fs::read_to_string(fixture.root.join("Cargo.lock")).unwrap();
 	fixture.edit("Cargo.lock", &format!("{lock}\n"));
 	fixture.edit("internal/src/lib.rs", "pub fn g() {}\n");

@@ -1,5 +1,25 @@
 // api.dart
 export 'package:rust2_std/rust2_std.dart';
+sealed class BoundIsize {
+	const BoundIsize();
+}
+final class BoundIsizeUnbounded extends BoundIsize {
+	const BoundIsizeUnbounded();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+}
+final class BoundIsizeIncluded extends BoundIsize {
+	final int value;
+	const BoundIsizeIncluded(this.value);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+}
+final class BoundIsizeExcluded extends BoundIsize {
+	final int value;
+	const BoundIsizeExcluded(this.value);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+}
 sealed class BoundU64 {
 	const BoundU64();
 }
@@ -39,6 +59,14 @@ final class RangeU64 {
 	final U64 start;
 	final U64 end;
 	const RangeU64(this.start, this.end);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+final class RangeUsize {
+	final U64 start;
+	final U64 end;
+	const RangeUsize(this.start, this.end);
 	@override bool operator ==(Object other);
 	@override int get hashCode;
 	@override String toString();
@@ -1990,6 +2018,8 @@ U64 capacities22(Batch2 a, Batch2 b);
 Cancelable<typed$.Uint32List> fill4(Batch batch, int v);
 Cancelable<typed$.Uint32List> fill2(Batch2 batch, int v);
 RangeU64 widen(RangeU64 range, U64 by);
+RangeUsize indices(U64 len);
+BoundIsize beyond(int n);
 U64 count(BoundsU64 range);
 BoundU64 end(U64 limit);
 (BoundU64, BoundU64) ends(U64 limit);

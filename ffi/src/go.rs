@@ -1125,11 +1125,13 @@ impl<'a> Gen<'a> {
 			Type::Unit => unreachable!("no value is unit"),
 			Type::Payload => self.payload.clone(),
 			Type::Bool => "bool".to_string(),
-			Type::Int(int) | Type::NonZero(int) => go_int(*int).to_string(),
+			Type::Int(int) => go_int(*int).to_string(),
+			Type::NonZero(int) => format!("{}[{}]", self.qualify(Packages::STD, "NonZero"), go_int(*int)),
 			Type::F32 => "float32".to_string(),
 			Type::F64 => "float64".to_string(),
-			Type::Char => "rune".to_string(),
-			Type::Str | Type::String | Type::Path | Type::PathBuf => "string".to_string(),
+			Type::Char => self.qualify(Packages::STD, "Scalar"),
+			Type::Str | Type::String => self.qualify(Packages::STD, "Str"),
+			Type::Path | Type::PathBuf => "string".to_string(),
 			Type::Slice | Type::Vec | Type::Bytes => self.qualify(Packages::STD, "Bytes"),
 			Type::U128 => self.qualify(Packages::STD, "U128"),
 			Type::Duration => self.qualify(Packages::STD, "Duration"),
@@ -1215,8 +1217,8 @@ impl<'a> Gen<'a> {
 	fn zero(&mut self, ty: &Type) -> String {
 		match ty {
 			Type::Bool => "false".to_string(),
-			Type::Int(_) | Type::NonZero(_) | Type::F32 | Type::F64 | Type::Char => "0".to_string(),
-			Type::Str | Type::String | Type::Path | Type::PathBuf => "\"\"".to_string(),
+			Type::Int(_) | Type::F32 | Type::F64 => "0".to_string(),
+			Type::Path | Type::PathBuf => "\"\"".to_string(),
 			Type::Slice | Type::Vec | Type::Bytes => format!("{}{{}}", self.qualify(Packages::STD, "Bytes")),
 			Type::Enum(i) if self.abi.api.enums[*i].plain() => "0".to_string(),
 			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.zero(inner),
@@ -1224,6 +1226,10 @@ impl<'a> Gen<'a> {
 			Type::Payload => format!("*new({})", self.payload),
 			Type::Record(_)
 			| Type::Array(_)
+			| Type::Str
+			| Type::String
+			| Type::Char
+			| Type::NonZero(_)
 			| Type::U128
 			| Type::I128
 			| Type::NonZeroU128
@@ -1272,7 +1278,7 @@ impl<'a> Gen<'a> {
 		let api = self.abi.api;
 		match ty {
 			ty if Abi::is_buf(ty) => true,
-			Type::List(..) | Type::Object(_) | Type::Char | Type::NonZero(_) => true,
+			Type::List(..) | Type::Object(_) => true,
 			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.arena(inner),
 			Type::Result(ok, err) => self.arena(ok) || self.arena(err),
 			Type::Tuple(elements) => elements.iter().any(|e| self.arena(e)),
@@ -1300,15 +1306,13 @@ impl<'a> Gen<'a> {
 	}
 
 	/// Whether lowering a `ty` can fail the call before it is made, which then returns an
-	/// error: it holds an object, which may be closed, or text, a char, a path, a `NonZero`,
-	/// or an array, whose Go types hold values Rust's do not, a path's only on Windows.
+	/// error: it holds an object, which may be closed, a path, whose Go string holds what a
+	/// Windows path does not, or an array, whose slice may be of another length. Text, a
+	/// char, and a `NonZero` are the std package's types, checked as they are made.
 	fn fails(&self, ty: &Type) -> bool {
 		let api = self.abi.api;
 		match ty {
-			Type::Object(_) | Type::Str | Type::String | Type::Char | Type::Path | Type::PathBuf | Type::NonZero(_) => {
-				true
-			}
-			// A slice of another count than the array's.
+			Type::Object(_) | Type::Path | Type::PathBuf => true,
 			Type::List(Collection::Array(_), _) => true,
 			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) | Type::Arc(inner) => {
 				self.fails(inner)
@@ -1391,16 +1395,16 @@ impl<'a> Gen<'a> {
 				self.array(*n);
 				format!("lower_{}({e})", abi.array(*n))
 			}
-			Type::Str | Type::String => format!("a_.bufString({e})"),
+			Type::Str | Type::String => format!("a_.bufStr({e})"),
 			Type::Path | Type::PathBuf => format!("a_.bufPath({e})"),
 			Type::Slice | Type::Vec | Type::Bytes => format!("a_.bufView({e})"),
 			Type::Unit | Type::Payload => unreachable!("no value is unit"),
 			Type::Bool => format!("C.bool({e})"),
 			Type::Int(int) => format!("C.{}({e})", c_int(*int)),
-			Type::NonZero(int) => format!("C.{}(nonZero_(a_, {e}))", c_int(*int)),
+			Type::NonZero(int) => format!("C.{}({}.Get())", c_int(*int), receiver(e)),
 			Type::F32 => format!("C.float({e})"),
 			Type::F64 => format!("C.double({e})"),
-			Type::Char => format!("a_.char({e})"),
+			Type::Char => format!("C.uint32_t({}.Rune())", receiver(e)),
 			Type::U128 => format!("lowerU128_({e})"),
 			Type::Duration => format!("lowerDuration_({e})"),
 			Type::SocketAddr(family) => format!("lower{}_({e})", pascal(abi::addr(true, *family))),
@@ -1447,7 +1451,7 @@ impl<'a> Gen<'a> {
 						false => format!("{name}({e})"),
 					}
 				}
-				Type::Str | Type::String => format!("a_.bufStringOption({e})"),
+				Type::Str | Type::String => format!("a_.bufStrOption({e})"),
 				Type::Path | Type::PathBuf => format!("a_.bufPathOption({e})"),
 				Type::Slice | Type::Vec | Type::Bytes => format!("a_.bufViewOption({e})"),
 				list @ Type::List(_, elem) => {
@@ -1599,13 +1603,15 @@ impl<'a> Gen<'a> {
 		match ty {
 			// Its result, or the panic that took its place, raised again.
 			Type::Payload => format!("payloadOut_[{}]({e})", self.payload),
-			Type::Str | Type::String | Type::Path | Type::PathBuf => format!("liftString_({e})"),
+			Type::Str | Type::String => format!("liftStr_({e})"),
+			Type::Path | Type::PathBuf => format!("liftString_({e})"),
 			Type::Slice | Type::Vec | Type::Bytes => format!("liftBytes_({e})"),
 			Type::Bool => format!("bool({e})"),
-			Type::Int(int) | Type::NonZero(int) => format!("{}({e})", go_int(*int)),
+			Type::Int(int) => format!("{}({e})", go_int(*int)),
+			Type::NonZero(int) => format!("{}({}({e}))", self.qualify(Packages::STD, "NonZero_"), go_int(*int)),
 			Type::F32 => format!("float32({e})"),
 			Type::F64 => format!("float64({e})"),
-			Type::Char => format!("rune({e})"),
+			Type::Char => format!("{}(rune({e}))", self.qualify(Packages::STD, "Scalar_")),
 			Type::U128 => format!("liftU128_({e})"),
 			Type::I128 => format!("liftI128_({e})"),
 			// Rust's, so never zero.
@@ -1656,7 +1662,8 @@ impl<'a> Gen<'a> {
 					self.convert(object);
 					format!("own_{}({e})", abi.object(*i))
 				}
-				Type::Str | Type::String | Type::Path | Type::PathBuf => format!("liftStringOption_({e})"),
+				Type::Str | Type::String => format!("liftStrOption_({e})"),
+				Type::Path | Type::PathBuf => format!("liftStringOption_({e})"),
 				Type::Slice | Type::Vec | Type::Bytes => format!("liftBytesOption_({e})"),
 				Type::List(_, elem) => {
 					let c = abi.list(elem);
@@ -1787,7 +1794,9 @@ impl<'a> Gen<'a> {
 		match (ty.buffer(), ty) {
 			(Some(Type::Bytes), _) => format!("lentBytes_({e})"),
 			(Some(Type::Option(inner)), _) if *inner == Type::Bytes => format!("lentBytesOption_({e})"),
+			(Some(Type::Option(inner)), _) if *inner == Type::String => format!("lentStrOption_({e})"),
 			(Some(Type::Option(_)), _) => format!("lentStringOption_({e})"),
+			(Some(Type::String), _) => format!("lentStr_({e})"),
 			(Some(_), _) => format!("lentString_({e})"),
 			(None, Type::Ref(_, inner)) => self.lift_lent(inner, e),
 			(None, ty) => self.lift(ty, e),
@@ -2002,7 +2011,7 @@ impl<'a> Gen<'a> {
 			}
 			let go = self.go(ty);
 			let message = match ty {
-				Type::String => "e.Value".to_string(),
+				Type::String => "e.Value.String()".to_string(),
 				_ => format!("\"{}\"", self.describe(ty)),
 			};
 			let _ = write!(
@@ -2151,7 +2160,7 @@ impl<'a> Gen<'a> {
 			self.convert(ty);
 		}
 		// A value holding an object fails once that object is closed, as an object does, and
-		// one holding text or a char Rust's types do not hold fails too.
+		// one holding a path fails on Windows where it is not WTF-8.
 		let closable = object || self.fails(ty);
 		// On a target the type is not on, only the binding makes a value of it, and each
 		// trait fails as a function the target lacks does.
@@ -3163,10 +3172,7 @@ impl<'a> Gen<'a> {
 	fn lower_scalar(&mut self, ty: &Type, e: &str) -> String {
 		match ty {
 			Type::Bool | Type::Int(_) | Type::F32 | Type::F64 => self.lower(ty, e),
-			// Rust, the caller, has no error to take, so a zero, or a char that is no Unicode
-			// scalar, aborts.
-			Type::NonZero(int) => self.lower(&Type::Int(*int), e),
-			Type::Char => format!("C.uint32_t({e})"),
+			Type::NonZero(_) | Type::Char => self.lower(ty, e),
 			Type::Enum(i) if self.abi.api.enums[*i].plain() => self.lower(ty, e),
 			other => unreachable!("a callback returns a scalar, not {other:?}"),
 		}
@@ -3269,7 +3275,12 @@ impl<'a> Gen<'a> {
 				let _ = writeln!(
 					body,
 					"\tif err_ != nil {{\n\t\t*e_ = {}\n\t\treturn false\n\t}}",
-					self.returned(err, "err_.Error()")
+					match err {
+						// The error's message, which is not UTF-8 only where the closure made it
+						// so, aborting, as Rust has no caller to return that to.
+						Type::String => "cBufCopy(err_.Error())".to_string(),
+						err => self.returned(err, "err_.Error()"),
+					}
 				);
 				if let Some(ok) = ok {
 					let _ = writeln!(body, "\t*o_ = {}", self.returned(ok, "r_"));
@@ -3288,7 +3299,7 @@ impl<'a> Gen<'a> {
 	/// Rust then owns: a string's copy, and a value as it lowers.
 	fn returned(&mut self, ty: &Type, e: &str) -> String {
 		match ty {
-			Type::String => format!("cBufCopy({e})"),
+			Type::String => format!("cBufCopy({e}.String())"),
 			Type::Record(_) | Type::Option(_) => self.lower(ty, e),
 			ty => self.lower_scalar(ty, e),
 		}
@@ -3646,24 +3657,10 @@ impl<'a> Gen<'a> {
 					};
 					args.push(format!("payloadFuture_({ctx}, {name})"))
 				}
-				// Checked before the call, as a char lowered in the arena is, but needing none.
-				(Type::Char, _) => {
-					prelude.push(format!(
-						"if err_ := checkRune_({name}); err_ != nil {{\n\t{}\n}}",
-						fail("err_")
-					));
-					args.push(format!("C.uint32_t({name})"));
-				}
-				(Type::NonZero(int), _) => {
-					prelude.push(format!("if {name} == 0 {{\n\t{}\n}}", fail("errNonZero_")));
-					args.push(format!("C.{}({name})", c_int(*int)));
-				}
 				(ty, Ty::Buf) => {
-					// Text and paths are checked before the call.
+					// Paths are checked before the call.
 					let check = match ty.buffer() {
-						Some(Type::String) => Some("checkString_"),
 						Some(Type::PathBuf) => Some("checkPath_"),
-						Some(Type::Option(inner)) if *inner == Type::String => Some("checkStringOption_"),
 						Some(Type::Option(inner)) if *inner == Type::PathBuf => Some("checkPathOption_"),
 						_ => None,
 					};
@@ -3674,10 +3671,12 @@ impl<'a> Gen<'a> {
 						));
 					}
 					let call = match ty.buffer() {
-						Some(Type::String | Type::PathBuf) => format!("bufString_({name})"),
+						Some(Type::String) => format!("bufStr_({name})"),
+						Some(Type::PathBuf) => format!("bufString_({name})"),
 						Some(Type::Bytes) => format!("bufTake_({name})"),
 						Some(Type::Option(inner)) => match *inner {
 							Type::Bytes => format!("bufTakeOption_({name})"),
+							Type::String => format!("bufStrOption_({name})"),
 							_ => format!("bufStringOption_({name})"),
 						},
 						other => unreachable!("a buffer holds {other:?}"),
@@ -4360,6 +4359,14 @@ fn error_key(abi: &Abi<'_>, ty: &Type) -> String {
 /// Whether a list of `elem` crosses as one block, whose Go type is laid out as its C type.
 fn block(elem: &Type) -> bool {
 	Type::List(Collection::Vec, Box::new(elem.clone())).block().is_some()
+}
+
+/// `e` as a method's receiver: a dereference parenthesized, which the selector would bind first.
+fn receiver(e: &str) -> String {
+	match e.starts_with('*') {
+		true => format!("({e})"),
+		false => e.to_string(),
+	}
 }
 
 /// The Go type of an integer.

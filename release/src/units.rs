@@ -19,7 +19,7 @@ pub enum Flow {
 }
 
 impl Flow {
-	fn label(self) -> &'static str {
+	pub fn label(self) -> &'static str {
 		match self {
 			Self::Fix => "fix",
 			Self::Additive => "additive",

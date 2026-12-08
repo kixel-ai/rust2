@@ -19,7 +19,7 @@ sums: array.array[int] = api.sums(rows)
 sums = api.sums(memoryview(row) for row in rows)
 floats: array.array[float] = api.boxed_floats(array.array("d", [0.5]))
 
-names: tuple[str, ...] = ("a", "b")
+names: tuple[api.Str, ...] = (api.Str("a"), api.Str("b"))
 peer = api.Peer(v4s[0], names)
 first: str = peer.names[0]
 
@@ -40,13 +40,13 @@ class Reader:
 tail = api.tail(Reader(), 1)
 
 # A method named as a builtin leaves the builtin its annotations name.
-clash_bytes: memoryview = api.Clash.String("hi").bytes()
+clash_bytes: memoryview = api.Clash.String(api.Str("hi")).bytes()
 
 
 # Closures returning what Rust owns, or raising the exception of their error.
 def drive(now: api.Moment, waiter: api.Waiter) -> api.Moment | None:
 	if now.millis():
-		raise api.StringException("stopped")
+		raise api.StringException(api.Str("stopped"))
 	return now.after(5)
 
 

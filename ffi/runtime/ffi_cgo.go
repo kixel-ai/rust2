@@ -46,6 +46,18 @@ func bufTakeOption_(b *std.Bytes) cBuf {
 	return bufTake_(*b)
 }
 
+// bufStr_ is Rust's text C reads during the call, without a copy.
+func bufStr_(s std.Str) cBuf {
+	return bufString_(s.String())
+}
+
+func bufStrOption_(s *std.Str) cBuf {
+	if s == nil {
+		return cBuf{}
+	}
+	return bufStr_(*s)
+}
+
 func bufStringOption_(s *string) cBuf {
 	if s == nil {
 		return cBuf{}
@@ -84,6 +96,19 @@ func liftStringOption_(buf cBuf) *string {
 	return &s
 }
 
+// liftStr_ is Rust's text Rust returned, copied, then freed.
+func liftStr_(buf cBuf) std.Str {
+	return std.Str_(liftString_(buf))
+}
+
+func liftStrOption_(buf cBuf) *std.Str {
+	if buf.ptr == nil {
+		return nil
+	}
+	s := liftStr_(buf)
+	return &s
+}
+
 // liftBytes_ is bytes Rust returned, as the std package keeps them.
 func liftBytes_(buf cBuf) std.Bytes {
 	return std.LiftBytes_(unsafe.Pointer(&buf))
@@ -107,6 +132,19 @@ func lentStringOption_(buf cBuf) *string {
 		return nil
 	}
 	s := lentString_(buf)
+	return &s
+}
+
+// lentStr_ is Rust's text C lends a callback for its call, copied.
+func lentStr_(buf cBuf) std.Str {
+	return std.Str_(lentString_(buf))
+}
+
+func lentStrOption_(buf cBuf) *std.Str {
+	if buf.ptr == nil {
+		return nil
+	}
+	s := lentStr_(buf)
 	return &s
 }
 
@@ -233,14 +271,11 @@ func liftSocketAddr_(c cSocketAddr) std.SocketAddr {
 	return std.SocketAddrFromV4(liftSocketAddrV4_(*(*cSocketAddrV4)(unsafe.Pointer(&c.addr))))
 }
 
-// What a call returns before it is made once it is given text that is not UTF-8, a rune
-// that is not a Unicode scalar value, a zero for a NonZero, or a slice of another length
-// than its array's, which Rust's types lack.
+// What a call returns before it is made once it is given a path that is not WTF-8 on
+// Windows, which Rust's path there lacks, or a slice of another length than its array's,
+// which Rust's array lacks.
 var (
-	errText_ = std.Invalid_("a string is not UTF-8")
-	errRune_ = std.Invalid_("a rune is not a Unicode scalar value")
-	errPath_ = std.Invalid_("a path is not WTF-8, as a Windows path is")
-	errNonZero_ = std.Invalid_("a NonZero is zero")
+	errPath_  = std.Invalid_("a path is not WTF-8, as a Windows path is")
 	errFixed_ = std.Invalid_("a slice is not of its array's length")
 )
 
@@ -269,34 +304,11 @@ func checkPath_(s string) error {
 	return nil
 }
 
-// checkString_ is the error a call given s returns, or nil for UTF-8.
-func checkString_(s string) error {
-	if !utf8.ValidString(s) {
-		return errText_
-	}
-	return nil
-}
-
 func checkPathOption_(s *string) error {
 	if s == nil {
 		return nil
 	}
 	return checkPath_(*s)
-}
-
-func checkStringOption_(s *string) error {
-	if s == nil {
-		return nil
-	}
-	return checkString_(*s)
-}
-
-// checkRune_ is the error a call given r returns, or nil for a Unicode scalar value.
-func checkRune_(r rune) error {
-	if !utf8.ValidRune(r) {
-		return errRune_
-	}
-	return nil
 }
 
 // liftList_ is the array Rust returned, each item lifted by lift, which takes what it
@@ -383,12 +395,11 @@ func (a *arena_) pin(p unsafe.Pointer) {
 	}
 }
 
-// bufString is s, which C reads during the call, pinned, failing the call unless UTF-8.
-func (a *arena_) bufString(s string) cBuf {
-	if err := checkString_(s); err != nil {
-		a.fail(err)
-	}
-	return a.bufPath(s)
+// bufStr is s, which C reads during the call, pinned.
+func (a *arena_) bufStr(s std.Str) cBuf {
+	b := bufStr_(s)
+	a.pin(unsafe.Pointer(b.ptr))
+	return b
 }
 
 // bufPath is a path's bytes, which C reads during the call, pinned: any a string holds,
@@ -402,23 +413,6 @@ func (a *arena_) bufPath(s string) cBuf {
 	return b
 }
 
-// char is r, failing the call unless a Unicode scalar value.
-func (a *arena_) char(r rune) C.uint32_t {
-	if err := checkRune_(r); err != nil {
-		a.fail(err)
-	}
-	return C.uint32_t(r)
-}
-
-// nonZero_ is v, a NonZero's integer, failing the call if it is zero.
-func nonZero_[T comparable](a *arena_, v T) T {
-	var zero T
-	if v == zero {
-		a.fail(errNonZero_)
-	}
-	return v
-}
-
 // fixed_ is items, an array's, failing the call unless it holds the array's n.
 func fixed_[T any](a *arena_, items []T, n int) []T {
 	if len(items) != n {
@@ -426,7 +420,6 @@ func fixed_[T any](a *arena_, items []T, n int) []T {
 	}
 	return items
 }
-
 // fail fails the call with err before it is made, unless it already failed.
 func (a *arena_) fail(err error) {
 	if a.err == nil {
@@ -456,11 +449,11 @@ func (a *arena_) bufView(b std.Bytes) cBuf {
 	return cBuf{ptr: (*C.uint8_t)(ptr), len: C.size_t(n)}
 }
 
-func (a *arena_) bufStringOption(s *string) cBuf {
+func (a *arena_) bufStrOption(s *std.Str) cBuf {
 	if s == nil {
 		return cBuf{}
 	}
-	return a.bufString(*s)
+	return a.bufStr(*s)
 }
 
 func (a *arena_) bufPathOption(s *string) cBuf {

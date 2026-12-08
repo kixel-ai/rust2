@@ -130,6 +130,15 @@ impl<'tcx> Fx<'_, 'tcx> {
 			}
 			_ => key,
 		};
+		// Bytes the crate's own code made from whole strings, by `utf8.rs`.
+		if tcx.is_diagnostic_item(rustc_span::Symbol::intern("str_from_utf8_unchecked"), call.callee) {
+			self.cx
+				.utf8_established(self.did, self.body, &call.args[0].node, span)?;
+			let b = self.operand(&call.args[0].node, span)?;
+			let v = compound(format!("Rust.strOfUtf8 {}", b.paren()), &[&b]);
+			self.assign(call.destination, v, span, ops)?;
+			return Ok(true);
+		}
 		// `&a + b` on integers, which std forwards to `a + b`, overflow check and all.
 		if let Some(op @ ("Add::add" | "Sub::sub" | "Mul::mul")) = trait_key.as_deref()
 			&& let [a, b] = call.args
@@ -718,10 +727,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 					call.gargs.type_at(n - 2),
 					call.gargs.type_at(n - 1),
 				);
-				if !self.same_key(k, q) {
-					return refuse(span, format!("looking up `{k}` by `{q}` is not supported"));
-				}
-				self.ordered(k, span)?;
+				let by = self.lookup(k, q, span)?;
 				let bounds = match r.kind() {
 					ty::Adt(def, _) => match self.cx.ops_range(def.did()) {
 						Some("Range") => Some("Rust.Bound.range"),
@@ -740,8 +746,12 @@ impl<'tcx> Fx<'_, 'tcx> {
 					None => self.range_bounds(call, key, r, span, ops)?,
 				};
 				let ns = key.split_once("::").expect("keys have a method").0;
+				let f = match by {
+					None => "range".into(),
+					Some(by) => format!("rangeBy {by}"),
+				};
 				bound(compound(
-					format!("Rust.{ns}.range {} {}", m.paren(), bounds.paren()),
+					format!("Rust.{ns}.{f} {} {}", m.paren(), bounds.paren()),
 					&[&m, &bounds],
 				))
 			}
@@ -827,8 +837,12 @@ impl<'tcx> Fx<'_, 'tcx> {
 				let x = self.operand(&call.args[1].node, span)?;
 				compound(format!("{}.contains {}", s.paren(), x.paren()), &[&s, &x])
 			}
-			"Index::index for Vec" | "Index::index for slice" => {
+			"Index::index for Vec" | "Index::index for slice" | "Index::index for array" => {
 				let s = self.operand(&call.args[0].node, span)?;
+				let s = match key {
+					"Index::index for array" => compound(format!("{}.toArray", s.paren()), &[&s]),
+					_ => s,
+				};
 				let range = call.gargs.type_at(1);
 				let ty::Adt(def, _) = range.kind() else {
 					return refuse(span, format!("indexing by `{range}` is not supported"));
@@ -1114,6 +1128,40 @@ impl<'tcx> Fx<'_, 'tcx> {
 				let f = if key == "Ord::min" { "min" } else { "max" };
 				compound(format!("{f} {} {}", a.paren(), b.paren()), &[&a, &b])
 			}
+			// A hand-written `cmp`, called itself; `min` and `max` as their defaults pick by it,
+			// the second unless the first is less, or greater.
+			"Ord::cmp" | "Ord::min" | "Ord::max" | "PartialOrd::lt" | "PartialOrd::le" | "PartialOrd::gt"
+			| "PartialOrd::ge"
+				if self.cx.hand_cmp(call.gargs.type_at(0)).is_some() =>
+			{
+				let (t, rhs) = (call.gargs.type_at(0), call.gargs.type_at(1.min(call.gargs.len() - 1)));
+				if tcx.erase_and_anonymize_regions(t) != tcx.erase_and_anonymize_regions(rhs) {
+					return refuse(span, format!("comparing `{t}` with `{rhs}` is not supported"));
+				}
+				let f = self.cx.hand_cmp(t).expect("the guard found it");
+				let a = self.operand(&call.args[0].node, span)?;
+				let b = self.operand(&call.args[1].node, span)?;
+				let c = self.hand_compare(f, &a, &b, span)?;
+				match key {
+					"Ord::cmp" => c,
+					"Ord::min" | "Ord::max" => {
+						let (on_gt, other) = if key == "Ord::max" { (&a, &b) } else { (&b, &a) };
+						compound(
+							format!("if {} == .gt then {} else {}", c.paren(), on_gt.paren(), other.paren()),
+							&[&c, &a, &b],
+						)
+					}
+					_ => {
+						let rel = match key {
+							"PartialOrd::lt" => "== .lt",
+							"PartialOrd::le" => "!= .gt",
+							"PartialOrd::gt" => "== .gt",
+							_ => "!= .lt",
+						};
+						compound(format!("{} {rel}", c.paren()), &[&c])
+					}
+				}
+			}
 			// On any other type whose order Lean derives alike.
 			"Ord::cmp" | "Ord::min" | "Ord::max" => {
 				self.ordered(call.gargs.type_at(0), span)?;
@@ -1181,6 +1229,33 @@ impl<'tcx> Fx<'_, 'tcx> {
 				}
 			}
 			"Arc::new" | "Deref::deref for Arc" => self.operand(&call.args[0].node, span)?,
+			// An `Arc<str>` of a `&str` is the same Lean value, since an `Arc` is what it holds.
+			// Others, such as an `Arc<[T]>` of a `&[T]`, clone each item, which may run user code.
+			"From::from for Arc" | "Into::into for ?"
+				if {
+					let to = call.destination.ty(self.body, tcx).ty;
+					let from = call.args[0].node.ty(self.body, tcx);
+					matches!(to.kind(), ty::Adt(def, args) if self.cx.std_name(def.did()) == "Arc"
+						&& args.type_at(0).is_str())
+						&& matches!(from.kind(), ty::Ref(_, t, _) if t.is_str())
+				} =>
+			{
+				self.operand(&call.args[0].node, span)?
+			}
+			"slice::copy_from_slice" => {
+				let (Operand::Copy(dst) | Operand::Move(dst)) = call.args[0].node else {
+					unreachable!("a lens is a local");
+				};
+				let dst = tcx.mk_place_deref(dst);
+				let cur = self.read_place(dst, span)?;
+				let src = self.operand(&call.args[1].node, span)?;
+				let new = bound(compound(
+					format!("Rust.copyFromSlice {} {}", cur.paren(), src.paren()),
+					&[&cur, &src],
+				));
+				self.assign(dst, new, span, ops)?;
+				atom("()".into())
+			}
 			"BTreeMap::new" | "BTreeSet::new" => {
 				let ty = self.cx.ty(call.destination.ty(self.body, tcx).ty, span)?;
 				let ns = if key.starts_with("BTreeMap") {
@@ -1197,10 +1272,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 			| "BTreeSet::get" => {
 				let n = call.gargs.len();
 				let (k, q) = (call.gargs.type_at(0), call.gargs.type_at(n - 1));
-				if !self.same_key(k, q) {
-					return refuse(span, format!("looking up `{k}` by `{q}` is not supported"));
-				}
-				self.ordered(k, span)?;
+				let by = self.lookup(k, q, span)?;
 				let m = self.operand(&call.args[0].node, span)?;
 				let x = self.operand(&call.args[1].node, span)?;
 				let f = match key {
@@ -1209,7 +1281,13 @@ impl<'tcx> Fx<'_, 'tcx> {
 					"BTreeMap::contains_key" => "containsKey",
 					_ => "contains",
 				};
-				compound(format!("{}.{f} {}", m.paren(), x.paren()), &[&m, &x])
+				match by {
+					None => compound(format!("{}.{f} {}", m.paren(), x.paren()), &[&m, &x]),
+					Some(by) => {
+						let ns = key.split_once("::").expect("keys have a method").0;
+						compound(format!("Rust.{ns}.{f}By {by} {} {}", m.paren(), x.paren()), &[&m, &x])
+					}
+				}
 			}
 			"Index::index for BTreeMap" => {
 				let ty::Adt(_, margs) = call.gargs.type_at(0).kind() else {
@@ -1220,15 +1298,15 @@ impl<'tcx> Fx<'_, 'tcx> {
 					ty::Ref(_, q, _) => *q,
 					_ => call.gargs.type_at(1),
 				};
-				let k = margs.type_at(0);
-				if !self.same_key(k, q) {
-					return refuse(span, format!("looking up `{k}` by `{q}` is not supported"));
-				}
-				self.ordered(k, span)?;
+				let by = self.lookup(margs.type_at(0), q, span)?;
 				let m = self.operand(&call.args[0].node, span)?;
 				let x = self.operand(&call.args[1].node, span)?;
+				let f = match by {
+					None => "index".to_string(),
+					Some(by) => format!("indexBy {by}"),
+				};
 				bound(compound(
-					format!("Rust.BTreeMap.index {} {}", m.paren(), x.paren()),
+					format!("Rust.BTreeMap.{f} {} {}", m.paren(), x.paren()),
 					&[&m, &x],
 				))
 			}
@@ -1240,20 +1318,16 @@ impl<'tcx> Fx<'_, 'tcx> {
 			| "BTreeSet::pop_first" => {
 				let (ns, method) = key.split_once("::").expect("keys have a method");
 				let k = call.gargs.type_at(0);
-				// A lookup by a borrowed form of the key, such as `str` for `String`, has no model.
-				if method == "remove" {
-					let q = call.gargs.type_at(call.gargs.len() - 1);
-					if !self.same_key(k, q) {
-						return refuse(span, format!("looking up `{k}` by `{q}` is not supported"));
-					}
-				}
-				if method != "pop_first" {
-					self.ordered(k, span)?;
-				}
 				let f = match method {
-					"insert" => "insert",
-					"remove" => "remove",
-					_ => "popFirst",
+					"insert" => {
+						self.ordered(k, span)?;
+						"insert".to_string()
+					}
+					"remove" => match self.lookup(k, call.gargs.type_at(call.gargs.len() - 1), span)? {
+						None => "remove".to_string(),
+						Some(by) => format!("removeBy {by}"),
+					},
+					_ => "popFirst".to_string(),
 				};
 				self.mutate(&format!("{ns}.{f}"), false, call, ops)?;
 				return Ok(true);
@@ -1349,24 +1423,32 @@ impl<'tcx> Fx<'_, 'tcx> {
 		match key {
 			"BTreeMap::get_mut" | "BTreeMap::entry" => {
 				let k = call.gargs.type_at(0);
-				if key == "BTreeMap::get_mut" {
-					let q = call.gargs.type_at(call.gargs.len() - 1);
-					if !self.same_key(k, q) {
-						return refuse(span, format!("looking up `{k}` by `{q}` is not supported"));
+				// `get_mut` may look up by a borrowed form of the key, which the lens keeps.
+				let (q, by) = match key {
+					"BTreeMap::get_mut" => {
+						let q = call.gargs.type_at(call.gargs.len() - 1);
+						(q, self.lookup(k, q, span)?)
 					}
-				}
-				self.ordered(k, span)?;
+					_ => {
+						self.ordered(k, span)?;
+						(k, None)
+					}
+				};
 				let base = self.mutable_arg(&call.args[0].node, span)?;
-				let lean_k = self.cx.ty(k, span)?;
+				let lean_q = self.cx.ty(q, span)?;
 				let x = self.operand(&call.args[1].node, span)?;
-				let x = self.capture(x, lean_k.clone(), ops);
+				let x = self.capture(x, lean_q.clone(), ops);
 				let m = self.read_place(base, span)?;
-				let value = compound(format!("{}.get {}", m.paren(), x.paren()), &[&m, &x]);
+				let get = match &by {
+					None => format!("{}.get {}", m.paren(), x.paren()),
+					Some(by) => format!("Rust.BTreeMap.getBy {by} {} {}", m.paren(), x.paren()),
+				};
+				let value = compound(get, &[&m, &x]);
 				self.hold(
 					dest.local,
 					Lens {
 						base,
-						steps: vec![Proj::At(x, lean_k)],
+						steps: vec![Proj::At(x, lean_q, by)],
 					},
 					span,
 				)?;
@@ -1376,7 +1458,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 				let Some(lens) = self.carrier_arg(&call.args[0].node) else {
 					return refuse(span, "this map entry is not supported");
 				};
-				let [Proj::At(k, _)] = lens.steps.as_slice() else {
+				let [Proj::At(k, _, None)] = lens.steps.as_slice() else {
 					return refuse(span, "this map entry is not supported");
 				};
 				let k = k.clone();
@@ -1474,7 +1556,7 @@ impl<'tcx> Fx<'_, 'tcx> {
 				}
 				let mut tys = vec![self.cx.ty(dest.ty(self.body, tcx).ty, span)?];
 				tys.extend(steps.iter().filter_map(|p| match p {
-					Proj::At(_, ty) => Some(ty.clone()),
+					Proj::At(_, ty, _) => Some(ty.clone()),
 					_ => None,
 				}));
 				let r = self.var("r", format!("({})", tys.join(" × ")), false);
@@ -1495,14 +1577,62 @@ impl<'tcx> Fx<'_, 'tcx> {
 				};
 				let mut i = 0;
 				lens.steps.extend(steps.into_iter().map(|p| match p {
-					Proj::At(_, ty) => {
+					Proj::At(_, ty, by) => {
 						i += 1;
-						Proj::At(field(i), ty)
+						Proj::At(field(i), ty, by)
 					}
 					p => p,
 				}));
 				self.hold(dest.local, lens, span)?;
 				self.assign(dest, field(0), span, ops)?;
+			}
+			"IndexMut::index_mut for array" => {
+				let base = self.mutable_arg(&call.args[0].node, span)?;
+				let ty::Array(elem, n) = *base.ty(self.body, tcx).ty.kind() else {
+					return refuse(span, "indexing this array mutably is not supported");
+				};
+				let range = call.gargs.type_at(1);
+				let unsupported = || refuse(span, format!("indexing an array mutably by `{range}` is not supported"));
+				let ty::Adt(def, _) = range.kind() else {
+					return unsupported();
+				};
+				let r = self.operand(&call.args[1].node, span)?;
+				// A length parameter is a `usize` already; `len` gives it as a `Nat`.
+				let n = match n.kind() {
+					ty::ConstKind::Param(_) => self.cx.const_value(n, span)?,
+					_ => self.cx.len(n, span)?,
+				};
+				let n = lit(n, "UInt64");
+				let (b, e) = match self.cx.ops_range(def.did()).unwrap_or_default() {
+					"RangeTo" => (lit("0".into(), "UInt64"), r),
+					"RangeFrom" => (r, n),
+					"Range" => (
+						atom_of(format!("{}.1", r.paren()), &[&r]),
+						atom_of(format!("{}.2", r.paren()), &[&r]),
+					),
+					_ => return unsupported(),
+				};
+				let usize = self.cx.ty(tcx.types.usize, span)?;
+				let b = self.capture(b, usize.clone(), ops);
+				let e = self.capture(e, usize, ops);
+				let v = self.read_place(base, span)?;
+				// The panic Rust's range index has, on the items as a slice.
+				let check = bound(compound(
+					format!("Rust.slice {}.toArray {} {}", v.paren(), b.paren(), e.paren()),
+					&[&v, &b, &e],
+				));
+				let items = format!("(Array {})", self.cx.ty(elem, span)?);
+				let checked = self.var("range", items, false);
+				self.before(ops, Some(checked), true);
+				push_set(ops, checked, check);
+				self.written.insert(checked);
+				self.lenses.insert(
+					dest.local,
+					Lens {
+						base,
+						steps: vec![Proj::Range(b, e)],
+					},
+				);
 			}
 			"Option::get_or_insert_default" => {
 				let base = self.mutable_arg(&call.args[0].node, span)?;
@@ -1646,13 +1776,37 @@ impl<'tcx> Fx<'_, 'tcx> {
 		Ok(true)
 	}
 
+	/// How a lookup of a `K` key by a `Q` compares: as a lookup by the same key does, when `Q`
+	/// is `K` or `str` for a `String`, or by the borrowed form `K`'s hand-written `Borrow<Q>`
+	/// lends, whose Lean function this returns.
+	fn lookup(&mut self, k: Ty<'tcx>, q: Ty<'tcx>, span: Span) -> R<Option<String>> {
+		if self.same_key(k, q) {
+			self.ordered(k, span)?;
+			return Ok(None);
+		}
+		let unsupported = || refuse(span, format!("looking up `{k}` by `{q}` is not supported"));
+		let ty::Adt(def, _) = k.kind() else {
+			return unsupported();
+		};
+		let Some(borrow) = self.cx.custom_borrow(def.did(), q) else {
+			return unsupported();
+		};
+		// Rust requires the borrowed form to order as the key does, and the map orders by it.
+		self.ordered(k, span)?;
+		self.ordered(q, span)?;
+		self.implementation(borrow, span)?;
+		let name = self.cx.fn_name(borrow);
+		Ok(Some(match self.cx.shapes.get(&borrow).is_none_or(|s| s.monadic) {
+			true => format!("(fun k => Rust.compared ({name} k))"),
+			false => name,
+		}))
+	}
+
 	/// Whether a lookup of a `K` key by a `Q` finds what a lookup by the same key does: `Q` is
-	/// `K`, or `str` for a `String` or moq-net's `Path`, whose `Borrow<str>` is the string the
-	/// model holds.
+	/// `K`, or `str` for a `String`.
 	fn same_key(&self, k: Ty<'tcx>, q: Ty<'tcx>) -> bool {
 		let tcx = self.cx.tcx;
-		tcx.erase_and_anonymize_regions(k) == tcx.erase_and_anonymize_regions(q)
-			|| ((self.cx.moq_path_ty(k) || self.cx.string(k)) && q.is_str())
+		tcx.erase_and_anonymize_regions(k) == tcx.erase_and_anonymize_regions(q) || (self.cx.string(k) && q.is_str())
 	}
 
 	/// The bounds of `range`'s argument, of type `r`, by a `RangeBounds` impl written in a

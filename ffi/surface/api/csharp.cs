@@ -6,6 +6,18 @@ namespace Api {
 		Included = 1,
 		Excluded = 2,
 	}
+	public struct BoundIsize : IEquatable<BoundIsize> {
+		public Bound Kind;
+		public nint Value;
+		public BoundIsize(Bound kind, nint value = 0);
+		public static BoundIsize Unbounded { get; }
+		public static BoundIsize Included(nint value);
+		public static BoundIsize Excluded(nint value);
+		public bool Equals(BoundIsize other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public override string ToString();
+	}
 	public struct BoundU64 : IEquatable<BoundU64> {
 		public Bound Kind;
 		public ulong Value;
@@ -39,6 +51,14 @@ namespace Api {
 		public ulong End;
 		public RangeU64(ulong start, ulong end);
 		public bool Equals(RangeU64 other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+	}
+	public struct RangeUsize : IEquatable<RangeUsize> {
+		public nuint Start;
+		public nuint End;
+		public RangeUsize(nuint start, nuint end);
+		public bool Equals(RangeUsize other);
 		public override bool Equals(object? obj);
 		public override int GetHashCode();
 	}
@@ -2341,6 +2361,8 @@ namespace Api {
 		public static ValueTask<uint[]> Fill4(Batch batch, uint v, CancellationToken cancellationToken = default);
 		public static ValueTask<uint[]> Fill2(Batch2 batch, uint v, CancellationToken cancellationToken = default);
 		public static RangeU64 Widen(RangeU64 range, ulong by);
+		public static RangeUsize Indices(nuint len);
+		public static BoundIsize Beyond(nint n);
 		public static nuint Count(BoundsU64 range);
 		public static BoundU64 End(ulong limit);
 		public static (BoundU64, BoundU64) Ends(ulong limit);
