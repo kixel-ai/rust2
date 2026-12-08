@@ -213,7 +213,7 @@ pub(crate) enum Literal {
 	Int(Int, i128),
 }
 
-/// The IR's `Type`, and a `Result` besides, which the IR keeps apart as a function's `err`.
+/// The IR's `Type`.
 #[derive(Clone, PartialEq, Eq, Debug, serde::Deserialize)]
 pub(crate) enum Type {
 	Unit,
@@ -221,6 +221,9 @@ pub(crate) enum Type {
 	Int(Int),
 	NonZero(Int),
 	U128,
+	I128,
+	NonZeroU128,
+	NonZeroI128,
 	F32,
 	F64,
 	Char,
@@ -245,6 +248,11 @@ pub(crate) enum Type {
 	Reader,
 	Jni(serde_json::Value),
 	Option(Box<Type>),
+	/// A value's `Result`, or a call's value or its error, which the IR keeps apart as a
+	/// function's `err`.
+	Result(Box<Type>, Box<Type>),
+	/// An object's `Arc`, which crosses as its handle.
+	Arc(Box<Type>),
 	Box(Box<Type>),
 	Ref(Mutability, Box<Type>),
 	Record(usize),
@@ -257,9 +265,6 @@ pub(crate) enum Type {
 	Bounds(Int),
 	Tuple(Vec<Type>),
 	Const(Literal),
-	/// A call's value or its error: the transcript's own, never the IR's.
-	#[serde(skip)]
-	Result(Box<Type>, Box<Type>),
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, serde::Deserialize)]
@@ -281,6 +286,11 @@ pub(crate) enum Collection {
 	Array(usize),
 	Iter,
 	IterRef,
+	HashSet,
+	HashMap,
+	VecDeque,
+	BinaryHeap,
+	SmallVec(usize),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Deserialize)]
@@ -349,10 +359,10 @@ impl Int {
 }
 
 impl Type {
-	/// The type behind any references and boxes.
+	/// The type behind any references, boxes, and `Arc`s.
 	pub(crate) fn base(&self) -> &Type {
 		match self {
-			Type::Ref(_, inner) | Type::Box(inner) => inner.base(),
+			Type::Ref(_, inner) | Type::Box(inner) | Type::Arc(inner) => inner.base(),
 			ty => ty,
 		}
 	}

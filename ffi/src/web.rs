@@ -77,6 +77,8 @@ pub fn wasi() -> &'static [&'static str] {
 /// What the generator writes: each TypeScript file by its name under `web/`, the Rust glue
 /// the crate's `web` or `node` feature builds, and React Native's JSI module, each of its
 /// native files by its path in the package.
+// TODO(value-gaps): `Default` serves `RUST2_FFI_ONLY` alone; removed before merge.
+#[derive(Default)]
 pub(crate) struct Output {
 	pub(crate) names: BTreeMap<String, String>,
 	pub(crate) files: Vec<(String, String)>,
@@ -1070,6 +1072,8 @@ impl<'a> Gen<'a> {
 	fn tt(&mut self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
+			// TODO(value-gaps): this binding's form of the new value types.
+			Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 | Type::Result(..) | Type::Arc(_) => "VALUE_GAPS_TODO".to_string(),
 			Type::ValueFuture(output) => format!("Promise<{}>", self.resolved_t(output)),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),

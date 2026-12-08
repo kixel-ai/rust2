@@ -143,6 +143,8 @@ impl Packages {
 }
 
 /// The generated Go files and their public names.
+// TODO(value-gaps): `Default` serves `RUST2_FFI_ONLY` alone; removed before merge.
+#[derive(Default)]
 pub(crate) struct Output {
 	pub(crate) files: Vec<(String, String)>,
 	pub(crate) names: BTreeMap<String, String>,
@@ -1102,6 +1104,8 @@ impl<'a> Gen<'a> {
 	/// The Go type of `ty`, as a value, a parameter, or a result.
 	fn go(&mut self, ty: &Type) -> String {
 		match ty {
+			// TODO(value-gaps): this binding's form of the new value types.
+			Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 | Type::Result(..) | Type::Arc(_) => "VALUE_GAPS_TODO".to_string(),
 			// Its error, for a `Result`, is any error that unwraps to the `Result`'s.
 			Type::ValueFuture(output) => match (&output.err, &output.ok) {
 				(Some(_), Type::Unit) => "func(context.Context) error".to_string(),
@@ -1314,6 +1318,8 @@ impl<'a> Gen<'a> {
 	fn lower(&mut self, ty: &Type, e: &str) -> String {
 		let abi = self.abi;
 		match ty {
+			// TODO(value-gaps): this binding's form of the new value types.
+			Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 | Type::Result(..) | Type::Arc(_) => "VALUE_GAPS_TODO".to_string(),
 			Type::ValueFuture(_) => unreachable!("a future of a value crosses only as a parameter"),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),

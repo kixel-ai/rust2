@@ -42,6 +42,8 @@ const PAYLOAD: &str = include_str!("../runtime/payload.hpp");
 const HOLDERS: &str = "\u{1}holders\u{1}";
 
 /// The generated C++ headers and their public names.
+// TODO(value-gaps): `Default` serves `RUST2_FFI_ONLY` alone; removed before merge.
+#[derive(Default)]
 pub(crate) struct Output {
 	/// Each header by its path under `include/`.
 	pub(crate) files: Vec<(String, String)>,
@@ -323,6 +325,8 @@ impl<'a> Header<'a> {
 	fn owned(&self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
+			// TODO(value-gaps): this binding's form of the new value types.
+			Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 | Type::Result(..) | Type::Arc(_) => "VALUE_GAPS_TODO".to_string(),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => format!("::std::array<::std::uint8_t, {n}>"),
@@ -578,6 +582,8 @@ impl<'a> Header<'a> {
 			return format!("{d}::access::raw(::{ns}::view({e}))");
 		}
 		match ty {
+			// TODO(value-gaps): this binding's form of the new value types.
+			Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 | Type::Result(..) | Type::Arc(_) => "VALUE_GAPS_TODO".to_string(),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => format!("{d}::lower_array<::{}>({e})", abi.array(*n)),

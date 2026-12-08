@@ -24,6 +24,7 @@ enum Shape {
 	Int(&'static str),
 	NonZero(&'static str),
 	U128,
+	I128,
 	F32,
 	F64,
 	Char,
@@ -51,6 +52,20 @@ enum Shape {
 	Vec(Box<Shape>),
 	Set(Box<Shape>),
 	Map(Box<Shape>, Box<Shape>),
+	/// `HashSet<T>`
+	HashSet(Box<Shape>),
+	/// `HashMap<K, V>`
+	HashMap(Box<Shape>, Box<Shape>),
+	/// `VecDeque<T>`
+	Deque(Box<Shape>),
+	/// `BinaryHeap<T>`
+	Heap(Box<Shape>),
+	/// `smallvec::SmallVec<[T; 2]>`
+	SmallVec(Box<Shape>),
+	/// `Result<T, E>` inside a value.
+	Result(Box<Shape>, Box<Shape>),
+	/// `[T; N]` of any `T`.
+	Fixed(Box<Shape>, usize),
 	Box(Box<Shape>),
 	Tuple(Vec<Shape>),
 	/// A struct of `pub` fields: a record.
@@ -70,6 +85,9 @@ const COVERED: &[(&str, &str)] = &[
 	("Int", "Int, of each width"),
 	("NonZero", "NonZero, of each width"),
 	("U128", "U128"),
+	("I128", "I128"),
+	("NonZeroU128", "NonZero of u128"),
+	("NonZeroI128", "NonZero of i128"),
 	("F32", "F32"),
 	("F64", "F64"),
 	("Char", "Char"),
@@ -84,7 +102,7 @@ const COVERED: &[(&str, &str)] = &[
 	("PathBuf", "PathBuf"),
 	("SocketAddr", "SocketAddr, of each family"),
 	("IpAddr", "IpAddr, of each family"),
-	("List", "Vec, Set, Map, and JsonMap"),
+	("List", "Vec, Set, Map, HashSet, HashMap, Deque, Heap, SmallVec, Fixed, and JsonMap"),
 	("Waker", "none: a waker holds no value"),
 	("Future", "none: a foreign future is of (), which holds no value"),
 	(
@@ -101,7 +119,12 @@ const COVERED: &[(&str, &str)] = &[
 	),
 	("Reader", "none: a foreign reader is lent for a call and holds no value"),
 	("Jni", "none: lent for a Kotlin call, which api.kt passes"),
-	("Option", "Option"),
+	("Option", "Option, of an Option too"),
+	("Result", "Result"),
+	(
+		"Arc",
+		"none: an object's handle, which the api fixture's shared_board and is_shared_board prove in each binding",
+	),
 	("Box", "Box"),
 	("Ref", "every shape, which digest_N and peek_N's closure borrow"),
 	("Record", "Record"),
@@ -125,7 +148,10 @@ fn leaves() -> Vec<Shape> {
 	leaves.extend(INTS.map(Shape::Int));
 	leaves.extend(INTS.map(Shape::NonZero));
 	leaves.extend([
+		Shape::NonZero("u128"),
+		Shape::NonZero("i128"),
 		Shape::U128,
+		Shape::I128,
 		Shape::F32,
 		Shape::F64,
 		Shape::Char,
@@ -175,7 +201,7 @@ fn sample(rng: &mut Rng, leaves: &[Shape], depth: u32) -> Shape {
 	if depth == 0 || rng.below(3) == 0 {
 		return leaves[rng.below(leaves.len())].clone();
 	}
-	let wrapper = rng.below(10);
+	let wrapper = rng.below(16);
 	let mut inner = || Box::new(sample(rng, leaves, depth - 1));
 	match wrapper {
 		0 => Shape::Option(inner()),
@@ -194,6 +220,23 @@ fn sample(rng: &mut Rng, leaves: &[Shape], depth: u32) -> Shape {
 		7 => {
 			let n = 1 + rng.below(3);
 			Shape::Tuple((0..n).map(|_| sample(rng, leaves, depth - 1)).collect())
+		}
+		8 => Shape::HashSet(Box::new(ordered(rng, leaves))),
+		9 => {
+			let key = ordered(rng, leaves);
+			Shape::HashMap(Box::new(key), Box::new(sample(rng, leaves, depth - 1)))
+		}
+		10 => Shape::Deque(inner()),
+		11 => Shape::Heap(Box::new(ordered(rng, leaves))),
+		12 => Shape::SmallVec(inner()),
+		13 => {
+			// In an Option, since a function's `Result` is its error, not a value.
+			let ok = inner();
+			Shape::Option(Box::new(Shape::Result(ok, Box::new(sample(rng, leaves, depth - 1)))))
+		}
+		14 => {
+			let item = inner();
+			Shape::Fixed(item, 1 + rng.below(3))
 		}
 		_ => {
 			let n = 1 + rng.below(3);
@@ -234,10 +277,18 @@ fn shapes(extra: usize) -> Vec<Shape> {
 			Shape::Record(vec![leaf.clone()]),
 			Shape::Enum(inner()),
 			Shape::Object(inner()),
+			Shape::Option(Box::new(Shape::Option(inner()))),
+			Shape::Deque(inner()),
+			Shape::SmallVec(inner()),
+			Shape::Option(Box::new(Shape::Result(inner(), Box::new(Shape::String)))),
+			Shape::Fixed(inner(), 2),
 		]);
 		if is_ord(leaf) {
 			shapes.push(Shape::Set(inner()));
 			shapes.push(Shape::Map(inner(), Box::new(Shape::String)));
+			shapes.push(Shape::HashSet(inner()));
+			shapes.push(Shape::HashMap(inner(), Box::new(Shape::String)));
+			shapes.push(Shape::Heap(inner()));
 		}
 	}
 	shapes.extend(drawn(0x5eed, extra));
@@ -300,6 +351,23 @@ fn gate() -> Vec<Shape> {
 	let object = || Shape::Object(Box::new(Shape::U128));
 	shapes.push(Shape::Record(vec![object(), Shape::Record(vec![Shape::Int("u8")])]));
 	shapes.push(Shape::Set(Box::new(Shape::Int("u64"))));
+	shapes.extend([
+		Shape::HashMap(Box::new(Shape::String), Box::new(Shape::Bytes)),
+		Shape::HashSet(Box::new(Shape::Int("u64"))),
+		Shape::Deque(Box::new(Shape::String)),
+		Shape::Deque(Box::new(Shape::Int("i16"))),
+		Shape::Heap(Box::new(Shape::Int("i16"))),
+		Shape::SmallVec(Box::new(Shape::String)),
+		Shape::Vec(Box::new(Shape::Result(Box::new(Shape::String), Box::new(Shape::Int("i16"))))),
+		Shape::Option(Box::new(Shape::Result(
+			Box::new(Shape::Object(Box::new(Shape::U128))),
+			Box::new(Shape::String),
+		))),
+		Shape::Fixed(Box::new(Shape::String), 2),
+		Shape::Fixed(Box::new(Shape::Int("i16")), 3),
+		Shape::Option(Box::new(Shape::Option(Box::new(Shape::String)))),
+		Shape::Option(Box::new(Shape::Option(Box::new(Shape::Int("i16"))))),
+	]);
 	shapes
 }
 
@@ -322,6 +390,7 @@ impl Emit {
 				format!("std::num::NonZero::new(r.int() as {int}).unwrap_or(std::num::NonZero::<{int}>::MAX)"),
 			),
 			Shape::U128 => ("u128".into(), "(r.int() as u128) << 64 | r.int() as u128".into()),
+			Shape::I128 => ("i128".into(), "((r.int() as u128) << 64 | r.int() as u128) as i128".into()),
 			Shape::F32 => ("f32".into(), "r.f32()".into()),
 			Shape::F64 => ("f64".into(), "r.f64()".into()),
 			Shape::Char => ("char".into(), "r.char()".into()),
@@ -378,6 +447,54 @@ impl Emit {
 					format!("std::collections::BTreeMap<{key}, {value}>"),
 					format!("(0..r.below(4)).map(|_| ({make_key}, {make_value})).collect()"),
 				)
+			}
+			Shape::HashSet(inner) => {
+				let (ty, make) = self.shape(inner);
+				(
+					format!("std::collections::HashSet<{ty}>"),
+					format!("(0..r.below(4)).map(|_| {make}).collect()"),
+				)
+			}
+			Shape::HashMap(key, value) => {
+				let (key, make_key) = self.shape(key);
+				let (value, make_value) = self.shape(value);
+				(
+					format!("std::collections::HashMap<{key}, {value}>"),
+					format!("(0..r.below(4)).map(|_| ({make_key}, {make_value})).collect()"),
+				)
+			}
+			Shape::Deque(inner) => {
+				let (ty, make) = self.shape(inner);
+				(
+					format!("std::collections::VecDeque<{ty}>"),
+					format!("(0..r.below(4)).map(|_| {make}).collect()"),
+				)
+			}
+			Shape::Heap(inner) => {
+				let (ty, make) = self.shape(inner);
+				(
+					format!("std::collections::BinaryHeap<{ty}>"),
+					format!("(0..r.below(4)).map(|_| {make}).collect()"),
+				)
+			}
+			Shape::SmallVec(inner) => {
+				let (ty, make) = self.shape(inner);
+				(
+					format!("smallvec::SmallVec<[{ty}; 2]>"),
+					format!("(0..r.below(4)).map(|_| {make}).collect()"),
+				)
+			}
+			Shape::Result(ok, err) => {
+				let (ok, make_ok) = self.shape(ok);
+				let (err, make_err) = self.shape(err);
+				(
+					format!("Result<{ok}, {err}>"),
+					format!("match r.below(2) {{ 0 => Ok({make_ok}), _ => Err({make_err}) }}"),
+				)
+			}
+			Shape::Fixed(inner, n) => {
+				let (ty, make) = self.shape(inner);
+				(format!("[{ty}; {n}]"), format!("std::array::from_fn(|_| {make})"))
 			}
 			Shape::Box(inner) => {
 				let (ty, make) = self.shape(inner);
@@ -624,7 +741,8 @@ macro_rules! debug {
 }
 
 debug!(
-	bool, u8, u16, u32, u64, usize, i8, i16, i32, i64, isize, u128, char, str, String,
+	bool, u8, u16, u32, u64, usize, i8, i16, i32, i64, isize, u128, i128, char, str, String,
+	std::num::NonZero<u128>, std::num::NonZero<i128>,
 	std::num::NonZero<u8>, std::num::NonZero<u16>, std::num::NonZero<u32>, std::num::NonZero<u64>,
 	std::num::NonZero<usize>, std::num::NonZero<i8>, std::num::NonZero<i16>, std::num::NonZero<i32>,
 	std::num::NonZero<i64>, std::num::NonZero<isize>, bytes::Bytes, std::time::Duration, std::path::Path,
@@ -702,6 +820,67 @@ impl<T: Feed, const N: usize> Feed for [T; N] {
 impl<T: Feed> Feed for std::collections::BTreeSet<T> {
 	fn feed(&self, h: &mut Fnv) {
 		feed_all(h, "{", self);
+	}
+}
+
+/// The digests of a collection's items, in order, between `open` and `}`: its order is no
+/// part of its value, as a hash collection's or a heap's is not.
+fn feed_unordered<'a, T: Feed + 'a>(h: &mut Fnv, open: &str, items: impl IntoIterator<Item = &'a T>) {
+	use std::fmt::Write;
+	let mut digests: Vec<u64> = items.into_iter().map(|item| digest(item)).collect();
+	digests.sort_unstable();
+	h.put(open);
+	for d in digests {
+		let _ = write!(h, "{d:x};");
+	}
+	h.put("}");
+}
+
+impl<T: Feed> Feed for std::collections::HashSet<T> {
+	fn feed(&self, h: &mut Fnv) {
+		feed_unordered(h, "{", self);
+	}
+}
+
+impl<K: Feed, V: Feed> Feed for std::collections::HashMap<K, V> {
+	fn feed(&self, h: &mut Fnv) {
+		let pairs: Vec<(&K, &V)> = self.iter().collect();
+		feed_unordered(h, "{", &pairs);
+	}
+}
+
+impl<T: Feed> Feed for std::collections::BinaryHeap<T> {
+	fn feed(&self, h: &mut Fnv) {
+		feed_unordered(h, "{", self);
+	}
+}
+
+impl<T: Feed> Feed for std::collections::VecDeque<T> {
+	fn feed(&self, h: &mut Fnv) {
+		feed_all(h, "[", self);
+	}
+}
+
+impl<T: Feed, const N: usize> Feed for smallvec::SmallVec<[T; N]> {
+	fn feed(&self, h: &mut Fnv) {
+		feed_all(h, "[", self.iter());
+	}
+}
+
+impl<T: Feed, E: Feed> Feed for Result<T, E> {
+	fn feed(&self, h: &mut Fnv) {
+		match self {
+			Ok(v) => {
+				h.put("Ok(");
+				v.feed(h);
+				h.put(")");
+			}
+			Err(e) => {
+				h.put("Err(");
+				e.feed(h);
+				h.put(")");
+			}
+		}
 	}
 }
 
@@ -988,7 +1167,7 @@ fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Crate {
 	);
 	let manifest = format!(
 		"[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n\
-		[dependencies]\nbytes = \"1\"\nserde_json = \"1\"\nurl = \"2\"\n\n[workspace]\n"
+		[dependencies]\nbytes = \"1\"\nserde_json = \"1\"\nsmallvec = \"1\"\nurl = \"2\"\n\n[workspace]\n"
 	);
 	// The api fixture's versions, resolved offline.
 	let lock = super::workspace_dir().join("Cargo.lock");
@@ -1177,8 +1356,9 @@ const BY_DESIGN: &[&str] = &[
 	// A borrow of an object inside an Option, Box, or collection, which would move it
 	// out of the caller's handle; digest_N and its kin of such shapes.
 	"reference to a handle inside a value",
-	// C has one None per option; maybe_N of an Option shape.
-	"nested Option",
+	// An optional borrow of an option, which C would lend as a null; maybe_N of an Option of
+	// an Option shape.
+	"nested Option of a reference",
 	// A borrowed return crosses as a clone; a record field holding a record not Clone.
 	"borrowed return that is not Clone",
 	// Swift.Error must be copyable; try_N of an object shape.
@@ -1327,12 +1507,14 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 	// own, and is copied beside a copy of the Python, as the export's directory holds only
 	// what it wrote, which its stamp digests.
 	let glue_python = krate.dir.join("glue-python");
+	let python = krate.dir.join("python");
+	if super::value_gaps_only("python") {
 	build(&glue_python, "python");
 	let lib = super::shared(name);
-	let python = krate.dir.join("python");
 	step::copy(&glue_python.join("debug").join(&lib), &python.join(&lib));
 	super::copy_python(&out, name, &python);
-	let built = build(&target, "kotlin,dart");
+	}
+	let built = build(&target, &super::value_gaps_features());
 	let native = super::native_libs(&built);
 	Built {
 		krate,

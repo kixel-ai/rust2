@@ -48,6 +48,8 @@ pub(crate) const STD_MODULEMAP: &str = include_str!("../runtime/module.modulemap
 
 /// What the generator writes: the Swift file, the clang module map it imports the C
 /// header through, and the header of atomics that module adds.
+// TODO(value-gaps): `Default` serves `RUST2_FFI_ONLY` alone; removed before merge.
+#[derive(Default)]
 pub(crate) struct Output {
 	pub(crate) names: BTreeMap<String, String>,
 	pub(crate) swift: String,
@@ -500,6 +502,8 @@ impl<'a> Gen<'a> {
 	fn sw(&self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
+			// TODO(value-gaps): this binding's form of the new value types.
+			Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 | Type::Result(..) | Type::Arc(_) => "VALUE_GAPS_TODO".to_string(),
 			// What it throws is the `Result`'s error alone, which Rust reads.
 			Type::ValueFuture(output) => {
 				let throws = match &output.err {

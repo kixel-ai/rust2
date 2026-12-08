@@ -265,6 +265,9 @@ impl Header<'_> {
 		for name in abi.tuples.keys() {
 			self.value(&Ty::Struct(name.clone()));
 		}
+		for name in abi.results.keys() {
+			self.value(&Ty::Struct(name.clone()));
+		}
 		for i in 0..api.records.len() {
 			self.value(&Ty::Struct(abi.record(i)));
 		}
@@ -524,6 +527,21 @@ typedef struct {future} {{
 			let value = self.decl(&inner, "value");
 			self.line(format!(
 				"typedef struct {name} {{\n\tbool some;\n\t{value};\n}} {name};\n"
+			));
+			return;
+		}
+		if let Some((ok, err)) = abi.results.get(name) {
+			let mut decls = vec!["\tbool ok;".to_string()];
+			for (ty, field) in [(ok, "value"), (err, "error")] {
+				let ty = abi.ty(ty);
+				if ty != Ty::Void {
+					self.value(&ty);
+					decls.push(format!("\t{};", self.decl(&ty, field)));
+				}
+			}
+			self.line(format!(
+				"/** A Result: its value if ok, else its error, the other zeroed. */\ntypedef struct {name} {{\n{}\n}} {name};\n",
+				decls.join("\n")
 			));
 			return;
 		}
@@ -966,6 +984,7 @@ pub(crate) fn strip_nested_refs(ty: &Type) -> Type {
 		Type::Option(inner) => Type::Option(Box::new(strip_nested_refs(inner))),
 		Type::Box(inner) => Type::Box(Box::new(strip_nested_refs(inner))),
 		Type::List(c, inner) => Type::List(*c, Box::new(strip_nested_refs(inner))),
+		Type::Result(ok, err) => Type::Result(Box::new(strip_nested_refs(ok)), Box::new(strip_nested_refs(err))),
 		Type::Tuple(elements) => Type::Tuple(elements.iter().map(strip_nested_refs).collect()),
 		ty => ty.clone(),
 	}

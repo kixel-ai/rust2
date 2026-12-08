@@ -121,6 +121,8 @@ const HOOK_PACKAGES: &[&str] = &[
 const LEND: usize = 64 * 1024;
 
 /// What the generator writes: the Dart, and the Rust glue the crate's `dart` feature builds.
+// TODO(value-gaps): `Default` serves `RUST2_FFI_ONLY` alone; removed before merge.
+#[derive(Default)]
 pub(crate) struct Output {
 	pub(crate) names: BTreeMap<String, String>,
 	pub(crate) dart: String,
@@ -803,6 +805,8 @@ impl<'a> Gen<'a> {
 	fn dt(&mut self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
+			// TODO(value-gaps): this binding's form of the new value types.
+			Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 | Type::Result(..) | Type::Arc(_) => "VALUE_GAPS_TODO".to_string(),
 			// Failing with the `Result`'s error, as Dart throws it.
 			Type::ValueFuture(output) => format!("Future<{}>", self.dt(&output.ok)),
 			Type::Const(_) => unreachable!("a const argument is no value"),

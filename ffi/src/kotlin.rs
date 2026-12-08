@@ -72,6 +72,8 @@ const STD_NAMES: &[&str] = &[
 
 /// What the generator writes: the Kotlin file, the Rust module of JNI functions, and the
 /// R8 and ProGuard rules keeping what that module looks up by name.
+// TODO(value-gaps): `Default` serves `RUST2_FFI_ONLY` alone; removed before merge.
+#[derive(Default)]
 pub(crate) struct Output {
 	pub(crate) names: BTreeMap<String, String>,
 	pub(crate) kotlin: String,
@@ -760,6 +762,8 @@ impl<'a> Gen<'a> {
 	fn kt(&mut self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
+			// TODO(value-gaps): this binding's form of the new value types.
+			Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 | Type::Result(..) | Type::Arc(_) => "VALUE_GAPS_TODO".to_string(),
 			Type::ValueFuture(output) => format!("suspend () -> {}", self.kt(&output.ok)),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Array(n) => Abi::array_class(*n),

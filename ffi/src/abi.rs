@@ -425,6 +425,16 @@ fn checked(api: &Api) -> Vec<bool> {
 			}
 			Type::Ref(Mutability::Not, inner) => param(api, inner, false, checked),
 			Type::Option(inner) | Type::Box(inner) | Type::List(_, inner) => param(api, inner, owned, checked),
+			Type::Result(ok, err) => {
+				param(api, ok, owned, checked);
+				param(api, err, owned, checked);
+			}
+			// An owned handle's value moves into the `Arc` it is taken as.
+			Type::Arc(inner) => {
+				if let Type::Object(i) = **inner {
+					checked[i] = true;
+				}
+			}
 			Type::Tuple(elements) => elements.iter().for_each(|ty| param(api, ty, owned, checked)),
 			Type::Closure(closure) => closure.params.iter().for_each(|ty| lent(api, ty, checked)),
 			// Its slot's setters take the output by value.
@@ -611,6 +621,11 @@ pub(crate) struct Abi<'a> {
 	pub(crate) lists: BTreeMap<String, Type>,
 	/// Each tuple struct by C name, with its elements.
 	pub(crate) tuples: BTreeMap<String, Vec<Type>>,
+	/// Each `Result<T, E>` struct by C name, with `T` and `E`: whether it is `Ok`, then `T`'s
+	/// value and `E`'s, each left out for `()`.
+	pub(crate) results: BTreeMap<String, (Type, Type)>,
+	/// Whether any type is a `smallvec::SmallVec`, so the glue builds with smallvec always.
+	pub(crate) small_vec: bool,
 	/// Each `[u8; N]` struct by C name, with `N`.
 	pub(crate) arrays: BTreeMap<String, usize>,
 	/// The output of each future C implements of a value, by the stem of its C names, as
@@ -658,6 +673,8 @@ impl<'a> Abi<'a> {
 			ranges: BTreeMap::new(),
 			lists: BTreeMap::new(),
 			tuples: BTreeMap::new(),
+			results: BTreeMap::new(),
+			small_vec: false,
 			arrays: BTreeMap::new(),
 			outputs: BTreeMap::new(),
 			checked: checked(api),
@@ -786,6 +803,8 @@ impl<'a> Abi<'a> {
 			ranges: self.ranges.clone(),
 			lists: self.lists.clone(),
 			tuples: self.tuples.clone(),
+			results: self.results.clone(),
+			small_vec: self.small_vec,
 			arrays: self.arrays.clone(),
 			outputs: self.outputs.clone(),
 			// Its names, for [`Self::declared`], but not their owners, which are `self.api`'s.
@@ -1303,6 +1322,11 @@ impl<'a> Abi<'a> {
 		join(&format!("{}_vec", self.prefix), &self.key(elem))
 	}
 
+	/// The C name of `Result<ok, err>`'s struct: `<prefix>_result_string_unit`.
+	pub(crate) fn result(&self, ok: &Type, err: &Type) -> String {
+		format!("{}_result_{}_{}", self.prefix, self.key(ok), self.key(err))
+	}
+
 	/// The C name of a tuple's struct: `<prefix>_tuple_string_u64`.
 	pub(crate) fn tuple(&self, elements: &[Type]) -> String {
 		self.renamed(
@@ -1344,12 +1368,19 @@ impl<'a> Abi<'a> {
 		match ty {
 			Type::Vec => "vec_u8".to_string(),
 			Type::Box(inner) => format!("box_{}", self.exact(inner)),
+			Type::Arc(inner) => format!("arc_{}", self.exact(inner)),
 			Type::Option(inner) => format!("option_{}", self.exact(inner)),
+			Type::Result(ok, err) => format!("result_{}_{}", self.exact(ok), self.exact(err)),
 			Type::List(collection, inner) => {
 				let kind = match collection {
 					Collection::Box => "boxed",
 					Collection::BTreeSet => "set",
 					Collection::BTreeMap => "map",
+					Collection::HashSet => "hash_set",
+					Collection::HashMap => "hash_map",
+					Collection::VecDeque => "deque",
+					Collection::BinaryHeap => "heap",
+					Collection::SmallVec(_) => "small_vec",
 					Collection::JsonMap => "json_map",
 					_ => "vec",
 				};
@@ -1464,11 +1495,15 @@ impl<'a> Abi<'a> {
 			Type::F64 => "f64".to_string(),
 			Type::Char => "char".to_string(),
 			Type::U128 => "u128".to_string(),
+			Type::I128 => "i128".to_string(),
+			Type::NonZeroU128 => "non_zero_u128".to_string(),
+			Type::NonZeroI128 => "non_zero_i128".to_string(),
 			Type::Duration => "duration".to_string(),
 			Type::Array(n) => format!("array_u8_{n}"),
 			Type::SocketAddr(family) => addr(true, *family).to_string(),
 			Type::IpAddr(family) => addr(false, *family).to_string(),
 			Type::Option(inner) => format!("option_{}", self.key(inner)),
+			Type::Result(ok, err) => format!("result_{}_{}", self.key(ok), self.key(err)),
 			Type::List(_, inner) => format!("vec_{}", self.key(inner)),
 			Type::Tuple(elements) => strip(self.tuple(elements)),
 			Type::Record(i) => strip(self.record(*i)),
@@ -1477,7 +1512,7 @@ impl<'a> Abi<'a> {
 			Type::Range(int) => format!("range_{}", int.rust()),
 			Type::Bound(int) => format!("bound_{}", int.rust()),
 			Type::Bounds(int) => format!("bounds_{}", int.rust()),
-			Type::Ref(_, inner) | Type::Box(inner) => self.key(inner),
+			Type::Ref(_, inner) | Type::Box(inner) | Type::Arc(inner) => self.key(inner),
 			// Only an instance's name holds one, where a C identifier has no `-`.
 			Type::Const(Literal::Int(_, v)) if *v < 0 => format!("neg{}", v.unsigned_abs()),
 			Type::Const(value) => value.to_string(),
@@ -1521,9 +1556,10 @@ impl<'a> Abi<'a> {
 	fn holds(&self, ty: &Type, refs: bool) -> bool {
 		match ty {
 			_ if Abi::is_buf(ty) => true,
-			Type::Object(_) | Type::List(..) => true,
+			Type::Object(_) | Type::Arc(_) | Type::List(..) => true,
 			Type::Ref(_, inner) if refs => self.holds(inner, refs),
 			Type::Option(inner) | Type::Box(inner) => self.holds(inner, refs),
+			Type::Result(ok, err) => self.holds(ok, refs) || self.holds(err, refs),
 			Type::Tuple(elements) => elements.iter().any(|ty| self.holds(ty, refs)),
 			Type::Record(i) => self.api.records[*i].fields.iter().any(|f| self.holds(&f.ty, refs)),
 			Type::Enum(i) => self.api.enums[*i]
@@ -1559,7 +1595,8 @@ impl<'a> Abi<'a> {
 			Type::F64 => Ty::F64,
 			Type::Char => Ty::Char,
 			Type::Str | Type::String | Type::Slice | Type::Vec | Type::Bytes | Type::Path | Type::PathBuf => Ty::Buf,
-			Type::U128 => Ty::U128,
+			// An `i128` crosses as its bits, which a binding reads as signed.
+			Type::U128 | Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 => Ty::U128,
 			Type::Duration => Ty::Duration,
 			Type::Array(n) => Ty::Struct(self.array(*n)),
 			Type::SocketAddr(family) => Ty::SocketAddr(*family),
@@ -1576,7 +1613,8 @@ impl<'a> Abi<'a> {
 				true => self.ty(inner),
 				false => Ty::Struct(self.option(inner)),
 			},
-			Type::Box(inner) => self.ty(inner),
+			Type::Box(inner) | Type::Arc(inner) => self.ty(inner),
+			Type::Result(ok, err) => Ty::Struct(self.result(ok, err)),
 			Type::Ref(m, inner) => match &**inner {
 				Type::Object(i) => Ty::Handle {
 					name: self.object(*i),
@@ -1641,6 +1679,7 @@ impl<'a> Abi<'a> {
 		match ty {
 			Type::Object(i) => !self.api.objects[*i].copy,
 			Type::Option(inner) | Type::Box(inner) | Type::List(_, inner) => self.moves(inner),
+			Type::Result(ok, err) => self.moves(ok) || self.moves(err),
 			Type::Tuple(elements) => elements.iter().any(|ty| self.moves(ty)),
 			_ => false,
 		}
@@ -1701,7 +1740,8 @@ impl<'a> Abi<'a> {
 			}
 			ok => outs.push(("out".to_string(), Ty::Out(Box::new(self.returned(ok))))),
 		}
-		if let Some(err) = &function.err {
+		// A `()` error is no value, so only the return says it.
+		if let Some(err) = function.err.as_ref().filter(|err| **err != Type::Unit) {
 			outs.push(("err".to_string(), Ty::Out(Box::new(self.returned(err)))));
 		}
 		let status = (self.status(function, owner)).then(|| {
@@ -1842,6 +1882,7 @@ impl<'a> Abi<'a> {
 			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => {
 				self.lends_unsent(inner, seen)
 			}
+			Type::Result(ok, err) => self.lends_unsent(ok, seen) || self.lends_unsent(err, seen),
 			Type::Tuple(elements) => elements.iter().any(|ty| self.lends_unsent(ty, seen)),
 			_ => false,
 		}
@@ -2070,7 +2111,7 @@ impl<'a> Abi<'a> {
 			Type::Enum(i) => Some(Item::Enum(*i)),
 			Type::Object(i) => Some(Item::Object(*i)),
 			Type::Tuple(elements) => Some(Item::Tuple(elements.iter().map(crate::c::strip_nested_refs).collect())),
-			Type::Ref(_, inner) | Type::Box(inner) => self.item_of(inner),
+			Type::Ref(_, inner) | Type::Box(inner) | Type::Arc(inner) => self.item_of(inner),
 			_ => None,
 		}
 	}
@@ -2332,6 +2373,8 @@ impl<'a> Abi<'a> {
 		let mut ranges = BTreeMap::new();
 		let mut lists = BTreeMap::new();
 		let mut tuples: BTreeMap<String, Vec<Type>> = BTreeMap::new();
+		let mut results = BTreeMap::new();
+		let mut small_vec = false;
 		let mut arrays = BTreeMap::new();
 		let mut outputs = BTreeMap::new();
 		let mut mixed = Vec::new();
@@ -2344,12 +2387,19 @@ impl<'a> Abi<'a> {
 					}
 					stack.push(inner);
 				}
-				Type::List(_, inner) => {
+				Type::List(c, inner) => {
+					small_vec |= matches!(c, Collection::SmallVec(_));
 					// A returned `Vec<&T>` holds clones, which its free frees.
 					lists.insert(self.list(inner), crate::c::strip_nested_refs(inner));
 					stack.push(inner);
 				}
-				Type::Ref(_, inner) | Type::Box(inner) => stack.push(inner),
+				Type::Ref(_, inner) | Type::Box(inner) | Type::Arc(inner) => stack.push(inner),
+				Type::Result(ok, err) => {
+					let owned = |ty: &Type| crate::c::strip_nested_refs(ty);
+					results.insert(self.result(ok, err), (owned(ok), owned(err)));
+					stack.push(ok);
+					stack.push(err);
+				}
 				Type::Tuple(elements) => {
 					// A returned tuple of borrows holds clones, as a `Vec` does.
 					let owned: Vec<Type> = elements.iter().map(crate::c::strip_nested_refs).collect();
@@ -2406,6 +2456,10 @@ impl<'a> Abi<'a> {
 		for name in arrays.keys() {
 			self.claim(name.clone(), "an array".to_string(), crate_span, None);
 		}
+		for (name, (ok, err)) in &results {
+			let owner = (self.item_of(ok).or_else(|| self.item_of(err))).and_then(|item| Self::made(&item));
+			self.claim(name.clone(), "a Result".to_string(), crate_span, owner);
+		}
 		for (name, elements) in tuples
 			.iter()
 			.chain(mixed.iter().map(|(name, elements)| (name, elements)))
@@ -2454,6 +2508,8 @@ impl<'a> Abi<'a> {
 		self.ranges = ranges;
 		self.lists = lists;
 		self.tuples = tuples;
+		self.results = results;
+		self.small_vec = small_vec;
 		self.arrays = arrays;
 	}
 

@@ -106,7 +106,13 @@ impl Maps {
 			Type::Enum(i) => *i = self.enums[*i],
 			Type::Object(i) => *i = self.objects[*i],
 			Type::Callback(i, _) => *i = self.callbacks[*i],
-			Type::List(_, inner) | Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) => self.ty(inner),
+			Type::List(_, inner) | Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => {
+				self.ty(inner)
+			}
+			Type::Result(ok, err) => {
+				self.ty(ok);
+				self.ty(err);
+			}
 			Type::Closure(closure) => {
 				closure.params.iter_mut().for_each(|p| self.ty(p));
 				self.ty(&mut closure.ok);

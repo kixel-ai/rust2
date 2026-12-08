@@ -1245,6 +1245,43 @@ fn main() {
 	println!("local fresh {}", api::local_or_new(None).bump());
 	println!("local either {}", api::bump_either(None, &shared));
 	local_later(&local);
+	// A `&mut self` method of a record and of a data enum writes back the caller's copy.
+	let mut walk = api::Walk {
+		taken: 1,
+		last: "a".to_string(),
+	};
+	let before = walk.step(2, "b");
+	println!("walk {before} {} {}", walk.taken, walk.last);
+	let mut lamp = api::Lamp::Off;
+	let on = lamp.toggle();
+	println!("lamp {on} {}", lamp == api::Lamp::On { level: 1 });
+	// A `()` error, which a language raises or returns as its runtime's unit error.
+	match api::halve(6) {
+		Ok(half) => println!("halve 6 {half}"),
+		Err(_) => println!("halve 6 odd"),
+	}
+	match api::halve(7) {
+		Ok(half) => println!("halve 7 {half}"),
+		Err(_) => println!("halve 7 odd"),
+	}
+	// An `Arc` crosses as its object's handle, shared rather than copied, and an owned
+	// handle's value moves into a new one.
+	let pinboard = api::shared_pinboard();
+	pinboard.post("a");
+	println!("pinboard {} {}", pinboard.posts(), api::is_shared_pinboard(pinboard, "b"));
+	println!("own pinboard {}", api::is_shared_pinboard(Arc::new(api::Pinboard::new()), "c"));
+	println!("shared posts {}", api::shared_pinboard().posts());
+	// An `Option` inside another, and an array checked for its length.
+	println!("given {} {} {}", api::given(None), api::given(Some(None)), api::given(Some(Some(3))));
+	println!("sum three {}", api::sum_three([1, 2, 3]));
+	// The widest integers, a `Result` inside a list, and a `HashMap` each way.
+	println!(
+		"negated wide {} {}",
+		api::negated_wide(170141183460469231731687303715884105727),
+		api::negated_wide(-5)
+	);
+	println!("results {}", api::described(api::doubled_results(api::results(3))));
+	println!("count of {}", api::count_of(api::word_counts("a b a"), "a"));
 }
 
 struct Count(AtomicUsize);

@@ -30,6 +30,8 @@ use crate::abi::{self, Abi, Sig, Ty, pascal};
 use crate::ir::{Access, Closure, Family, Function, FutureOutput, Int, Literal, Receiver, Type};
 
 /// What the generator writes: the C# file, and its public names for the API lock.
+// TODO(value-gaps): `Default` serves `RUST2_FFI_ONLY` alone; removed before merge.
+#[derive(Default)]
 pub(crate) struct Output {
 	pub(crate) names: BTreeMap<String, String>,
 	pub(crate) csharp: String,
@@ -600,6 +602,8 @@ impl<'a> Gen<'a> {
 	fn cs_(&self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
+			// TODO(value-gaps): this binding's form of the new value types.
+			Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 | Type::Result(..) | Type::Arc(_) => "VALUE_GAPS_TODO".to_string(),
 			// A `Result`'s error is the exception that holds it, which the task ends with.
 			Type::ValueFuture(output) => match &output.ok {
 				Type::Unit => "Func<CancellationToken, Task>".to_string(),

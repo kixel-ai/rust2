@@ -131,8 +131,12 @@ impl Api {
 	pub fn handles(&self, ty: &Type, out: &mut Vec<usize>, seen: &mut Vec<(bool, usize)>) {
 		match ty {
 			Type::Object(i) => out.push(*i),
-			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => {
+			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) | Type::Arc(inner) => {
 				self.handles(inner, out, seen)
+			}
+			Type::Result(ok, err) => {
+				self.handles(ok, out, seen);
+				self.handles(err, out, seen);
 			}
 			Type::Tuple(elements) => elements.iter().for_each(|ty| self.handles(ty, out, seen)),
 			Type::Record(i) if !seen.contains(&(false, *i)) => {
@@ -160,6 +164,7 @@ impl Api {
 			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => {
 				self.floats(inner, seen)
 			}
+			Type::Result(ok, err) => self.floats(ok, seen) || self.floats(err, seen),
 			Type::Tuple(elements) => elements.iter().any(|e| self.floats(e, seen)),
 			// A type already seen is being looked through, so it adds nothing new.
 			Type::Record(i) => {
@@ -825,6 +830,15 @@ pub enum Type {
 	NonZero(Int),
 	/// `u128`, which C passes as its two `u64` halves.
 	U128,
+	/// `i128`, which C passes as the two `u64` halves of its two's-complement bits, as a
+	/// `u128`'s.
+	I128,
+	/// `std::num::NonZero<u128>`, which crosses as a `u128`: a zero passed in fails the
+	/// binding's check.
+	NonZeroU128,
+	/// `std::num::NonZero<i128>`, which crosses as an `i128`: a zero passed in fails the
+	/// binding's check.
+	NonZeroI128,
 	F32,
 	F64,
 	Char,
@@ -881,6 +895,15 @@ pub enum Type {
 	/// A JNI value, only as a parameter of a function Kotlin alone exports.
 	Jni(Jni),
 	Option(Box<Type>),
+	/// `Result<T, E>` inside another type, or as a parameter: a value of its own, which C
+	/// passes as a struct of whether it is `Ok`, its value, and its error. A function's or a
+	/// closure's own `Result` is its [`Function::ok`] and [`Function::err`] instead. A `()`
+	/// value or error is [`Type::Unit`], which the struct leaves out.
+	Result(Box<Type>, Box<Type>),
+	/// `Arc<T>` of an exported object, a [`Type::Object`], which crosses as that object's
+	/// handle: returned, a handle sharing the `Arc`; taken, the `Arc` of the handle C lends,
+	/// which an owned handle's value moves into once, and shares from then on.
+	Arc(Box<Type>),
 	/// `Box<T>`, of a non-trait type.
 	Box(Box<Type>),
 	Ref(Mutability, Box<Type>),
@@ -954,8 +977,20 @@ pub enum Collection {
 	BTreeMap,
 	/// `serde_json::Map`, of `String` keys and `serde_json::Value`s.
 	JsonMap,
-	/// `[T; N]` of any `T` but `u8`, which is [`Type::Array`]: only returned.
+	/// `[T; N]` of any `T` but `u8`, which is [`Type::Array`]: C passes and Rust returns its
+	/// `N` items, whose count the binding checks where it converts a list into one.
 	Array(usize),
+	/// `std::collections::HashSet<T>`, of std's `RandomState`.
+	HashSet,
+	/// `std::collections::HashMap<K, V>`, of std's `RandomState`.
+	HashMap,
+	/// `std::collections::VecDeque<T>`
+	VecDeque,
+	/// `std::collections::BinaryHeap<T>`, whose items cross in the order `into_vec` gives,
+	/// from which Rust builds it again.
+	BinaryHeap,
+	/// `smallvec::SmallVec<[T; N]>`, of smallvec 1, holding up to `N` inline.
+	SmallVec(usize),
 	/// `std::vec::IntoIter<T>`, which an `impl Iterator` parameter takes: only a parameter.
 	Iter,
 	/// `std::vec::IntoIter<&str>` or `std::vec::IntoIter<&[u8]>`, of a [`Type::String`] or
@@ -1025,7 +1060,13 @@ impl Int {
 pub fn each(ty: &Type, f: &mut dyn FnMut(&Type)) {
 	f(ty);
 	match ty {
-		Type::List(_, inner) | Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) => each(inner, f),
+		Type::List(_, inner) | Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => {
+			each(inner, f)
+		}
+		Type::Result(ok, err) => {
+			each(ok, f);
+			each(err, f);
+		}
 		Type::Closure(closure) => {
 			for param in &closure.params {
 				each(param, f);
@@ -1066,10 +1107,10 @@ impl Type {
 		matches!(self, Type::Ref(Mutability::Mut, inner) if !matches!(**inner, Type::Object(_) | Type::Reader))
 	}
 
-	/// The type behind any reference or `Box`.
+	/// The type behind any reference, `Box`, or `Arc`.
 	pub fn base(&self) -> &Type {
 		match self {
-			Type::Ref(_, inner) | Type::Box(inner) => inner.base(),
+			Type::Ref(_, inner) | Type::Box(inner) | Type::Arc(inner) => inner.base(),
 			ty => ty,
 		}
 	}
@@ -1080,7 +1121,16 @@ impl Type {
 	/// one array type holds them on every target.
 	pub fn block(&self) -> Option<&Type> {
 		match self {
-			Type::List(Collection::Vec | Collection::Slice | Collection::Box | Collection::Array(_), inner) => {
+			Type::List(
+				Collection::Vec
+				| Collection::Slice
+				| Collection::Box
+				| Collection::Array(_)
+				| Collection::VecDeque
+				| Collection::BinaryHeap
+				| Collection::SmallVec(_),
+				inner,
+			) => {
 				match &**inner {
 					Type::Int(Int::Usize | Int::Isize) => None,
 					Type::Int(_) | Type::F32 | Type::F64 => Some(inner),
@@ -1096,6 +1146,7 @@ impl Type {
 		match self {
 			_ if self.block().is_some() => true,
 			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => inner.holds_block(),
+			Type::Result(ok, err) => ok.holds_block() || err.holds_block(),
 			Type::Tuple(elements) => elements.iter().any(Type::holds_block),
 			_ => false,
 		}
