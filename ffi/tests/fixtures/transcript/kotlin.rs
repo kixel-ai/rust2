@@ -506,6 +506,9 @@ impl Emitter<'_> {
 				format!("_option({v}) {{ {x} -> {show} }}")
 			}
 			Type::Vec | Type::Slice | Type::Bytes | Type::Array(_) => format!("_bytes({v}.toByteArray())"),
+			list @ Type::List(..) if native(list).is_some() => {
+				panic!("Debug of {list:?}, whose order Rust leaves open")
+			}
 			Type::List(_, item) => {
 				let x = self.fresh("x");
 				let show = self.debug(&x, item);
@@ -671,6 +674,10 @@ impl Emitter<'_> {
 				let v = self.expr(inner, out);
 				match unref(&inner.ty).base() {
 					ty @ Type::Object(_) => format!("{v}.{}()", self.t.member(LANGUAGE, ty, "Clone")),
+					list @ Type::List(..) if let Some(map) = native(list) => match map {
+						true => format!("{v}.toMap()"),
+						false => format!("{v}.toSet()"),
+					},
 					Type::List(..) if block(unref(&inner.ty).base()).is_none() => format!("{v}.toList()"),
 					// Records, bytes, and the rest are immutable, so the value is its clone.
 					Type::Record(_) | Type::Enum(_) | Type::Bytes | Type::String | Type::Int(_) | Type::Bool => v,
@@ -871,9 +878,11 @@ impl Emitter<'_> {
 		};
 		let item = (**item).clone();
 		let parts: Vec<String> = items.iter().map(|e| self.value(e, &item, out)).collect();
-		match block(list) {
-			Some(element) => format!("{}({})", array_of(element), parts.join(", ")),
-			None => format!("listOf({})", parts.join(", ")),
+		match (block(list), native(list)) {
+			(Some(element), _) => format!("{}({})", array_of(element), parts.join(", ")),
+			(None, Some(true)) => format!("listOf({}).associate {{ it.first to it.second }}", parts.join(", ")),
+			(None, Some(false)) => format!("setOf({})", parts.join(", ")),
+			(None, None) => format!("listOf({})", parts.join(", ")),
 		}
 	}
 
@@ -961,6 +970,20 @@ fn holds_block(ty: &Type) -> bool {
 		Type::Tuple(elements) => elements.iter().any(holds_block),
 		_ => false,
 	}
+}
+
+/// Whether `ty` is a hash map (`true`) or set (`false`) Kotlin holds as its own `Map` or `Set`,
+/// as one of a `bool`, integer, `char`, or `String` key is.
+fn native(ty: &Type) -> Option<bool> {
+	let (map, key) = match ty {
+		Type::List(Collection::HashMap, pair) => match &**pair {
+			Type::Tuple(pair) => (true, &pair[0]),
+			_ => return None,
+		},
+		Type::List(Collection::HashSet, key) => (false, &**key),
+		_ => return None,
+	};
+	matches!(key, Type::Bool | Type::Int(_) | Type::Char | Type::String).then_some(map)
 }
 
 /// The element of a list Kotlin holds as a primitive array: a `Vec`, slice, boxed slice,

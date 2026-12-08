@@ -1252,8 +1252,10 @@ suspend fun await(
 object __Eq {
 	/**
 	 * Whether [a] and [b] are equal as Rust's `==` compares them: primitive arrays, lists, and
-	 * tuples by their contents, and floats by IEEE `==`, so NaN equals nothing and -0.0 equals
-	 * 0.0, where `equals` and `contentEquals` compare a float's bits.
+	 * tuples by their contents, maps by their keys' `equals` and their values' contents, and
+	 * floats by IEEE `==`, so NaN equals nothing and -0.0 equals 0.0, where `equals` and
+	 * `contentEquals` compare a float's bits. A set's items are keys, which `equals` compares
+	 * as Rust does.
 	 */
 	fun same(a: Any?, b: Any?): Boolean = when {
 		a is Float && b is Float -> a == b
@@ -1261,6 +1263,7 @@ object __Eq {
 		a is kotlin.collections.List<*> && b is kotlin.collections.List<*> -> a.size == b.size && a.indices.all { same(a[it], b[it]) }
 		a is kotlin.Pair<*, *> && b is kotlin.Pair<*, *> -> same(a.first, b.first) && same(a.second, b.second)
 		a is kotlin.Triple<*, *, *> && b is kotlin.Triple<*, *, *> -> same(a.first, b.first) && same(a.second, b.second) && same(a.third, b.third)
+		a is kotlin.collections.Map<*, *> && b is kotlin.collections.Map<*, *> -> a.size == b.size && a.all { (k, v) -> b.containsKey(k) && same(v, b[k]) }
 		a is rust2.std.Option.Some<*> && b is rust2.std.Option.Some<*> -> same(a.value, b.value)
 		a is rust2.std.Result.Ok<*> && b is rust2.std.Result.Ok<*> -> same(a.value, b.value)
 		a is rust2.std.Result.Err<*> && b is rust2.std.Result.Err<*> -> same(a.error, b.error)
@@ -1292,6 +1295,8 @@ object __Eq {
 		is kotlin.collections.List<*> -> a.fold(1) { h, v -> 31 * h + hash(v) }
 		is kotlin.Pair<*, *> -> 31 * hash(a.first) + hash(a.second)
 		is kotlin.Triple<*, *, *> -> 31 * (31 * hash(a.first) + hash(a.second)) + hash(a.third)
+		// Of no order, as a map's own hash: the sum of each entry's.
+		is kotlin.collections.Map<*, *> -> a.entries.sumOf { (k, v) -> (k?.hashCode() ?: 0) xor hash(v) }
 		is rust2.std.Option.Some<*> -> 31 + hash(a.value)
 		is rust2.std.Result.Ok<*> -> 31 + hash(a.value)
 		is rust2.std.Result.Err<*> -> 62 + hash(a.error)
