@@ -108,6 +108,13 @@ pub struct Derived {
 	locals: AtomicUsize,
 }
 
+/// A node [`Derived::make`] made, with the generation and borrow it was made at.
+struct Made {
+	node: &'static Derived,
+	generation: u64,
+	lend: Lend,
+}
+
 struct Parent {
 	at: AtomicPtr<()>,
 	state: AtomicU64,
@@ -200,8 +207,9 @@ impl Derived {
 	}
 
 	/// A node lent from `parents`, staying on `thread` unless 0: its state is one no borrow
-	/// names, and no use holds it.
-	fn make(parents: [Option<Lend>; 2], thread: usize) -> &'static Self {
+	/// names, and no use holds it. Its generation and borrow are read before it goes live,
+	/// as once it is, a parent moving on lets a scan free it and another thread reuse it.
+	fn make(parents: [Option<Lend>; 2], thread: usize) -> Made {
 		let node = {
 			let mut pool = pool();
 			if pool.free.is_empty() {
@@ -215,9 +223,10 @@ impl Derived {
 		node.parents[0].set(parents[0]);
 		node.parents[1].set(parents[1]);
 		node.thread.store(thread, Relaxed);
-		let generation = node.generation.load(Relaxed);
-		node.generation.store(generation + 1, Release);
-		node
+		let lend = node.lend(0);
+		let generation = node.generation.load(Relaxed) + 1;
+		node.generation.store(generation, Release);
+		Made { node, generation, lend }
 	}
 
 	/// Free this node if a lender it names moved on, or its thread exited, and no use holds
@@ -671,12 +680,12 @@ impl Ref {
 	/// hold and what a call lends through it names: one staying on this thread unless `send`,
 	/// as `T` is `Send`.
 	pub fn new_mut(ptr: *const c_void, len: usize, lends: &[Lend], send: bool) -> Self {
-		let node = Derived::make(parents(lends), if send { 0 } else { os_thread() | ITSELF });
+		let made = Derived::make(parents(lends), if send { 0 } else { os_thread() | ITSELF });
 		Self {
 			ptr,
 			len,
-			node: std::ptr::from_ref(node).cast::<c_void>().map_addr(|at| at | OWN),
-			epoch_and_kind: node.generation.load(Relaxed),
+			node: std::ptr::from_ref(made.node).cast::<c_void>().map_addr(|at| at | OWN),
+			epoch_and_kind: made.generation,
 		}
 	}
 
@@ -860,12 +869,12 @@ fn derive(parents: [Option<Lend>; 2], thread: usize) -> Lend {
 	if let Ok(Some(lend)) = again {
 		return lend;
 	}
-	let node = Derived::make(parents, thread);
+	let Made { node, generation, lend } = Derived::make(parents, thread);
 	let _ = MADE.try_with(|made| {
 		made[set + 1].set(made[set].get());
-		made[set].set(Some((node, node.generation.load(Relaxed))));
+		made[set].set(Some((node, generation)));
 	});
-	node.lend(0)
+	lend
 }
 
 /// This thread's home node, which a `&T` of a value that is not `Sync` with no lender names,
@@ -878,10 +887,10 @@ fn home() -> Lend {
 			self.0.thread.store(GONE, Relaxed);
 		}
 	}
-	thread_local!(static HOME: Home = Home(Derived::make([None, None], os_thread() | ITSELF)));
+	thread_local!(static HOME: Home = Home(Derived::make([None, None], os_thread() | ITSELF).node));
 	HOME.try_with(|home| home.0.lend(0))
 		// Past this thread's teardown, a node of its own, which the thread outlives.
-		.unwrap_or_else(|_| Derived::make([None, None], os_thread() | ITSELF).lend(0))
+		.unwrap_or_else(|_| Derived::make([None, None], os_thread() | ITSELF).lend)
 }
 
 /// How many derived nodes the pool has made, which a test reads to see it reclaim them.
