@@ -463,6 +463,8 @@ under a squash or merge-commit queue, in two steps:
      auto-merge is left. `additive`, `breaking`, and `new` pull requests wait for a maintainer to
      merge them.
    - A unit whose crates a merged batch has yet to publish waits for it.
+   - Closing a release pull request does not decline its release: the next run opens it again,
+     so leave a gated one open, unmerged, until it should ship.
    - An open release pull request of the workspace whose unit is gone, published, emptied, or
      renamed, is closed and its branch deleted.
 
