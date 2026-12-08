@@ -1159,6 +1159,8 @@ impl Type {
 			Type::Str | Type::String => Some(Type::String),
 			Type::Slice | Type::Vec | Type::Bytes => Some(Type::Bytes),
 			Type::Path | Type::PathBuf => Some(Type::PathBuf),
+			// An `Option` of an `Option` is a struct of whether it is `Some`, not a buffer.
+			Type::Option(inner) if matches!(inner.base(), Type::Option(_)) => None,
 			Type::Option(inner) => inner.buffer().map(|buffer| Type::Option(Box::new(buffer))),
 			_ => None,
 		}

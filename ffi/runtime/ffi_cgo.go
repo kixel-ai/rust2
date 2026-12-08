@@ -131,6 +131,15 @@ func liftU128_(c cU128) std.U128 {
 	return std.U128{Hi: uint64(c.hi), Lo: uint64(c.lo)}
 }
 
+// lowerI128_ is v's two's complement bits, as C passes an i128.
+func lowerI128_(v std.I128) cU128 {
+	return cU128{lo: C.uint64_t(v.Lo), hi: C.uint64_t(v.Hi)}
+}
+
+func liftI128_(c cU128) std.I128 {
+	return std.I128{Hi: int64(c.hi), Lo: uint64(c.lo)}
+}
+
 func lowerDuration_(d std.Duration) cDuration {
 	return cDuration{secs: C.uint64_t(d.Secs()), nanos: C.uint32_t(d.Nanos())}
 }
@@ -225,12 +234,14 @@ func liftSocketAddr_(c cSocketAddr) std.SocketAddr {
 }
 
 // What a call returns before it is made once it is given text that is not UTF-8, a rune
-// that is not a Unicode scalar value, or a zero for a NonZero, which Rust's types lack.
+// that is not a Unicode scalar value, a zero for a NonZero, or a slice of another length
+// than its array's, which Rust's types lack.
 var (
 	errText_ = std.Invalid_("a string is not UTF-8")
 	errRune_ = std.Invalid_("a rune is not a Unicode scalar value")
 	errPath_ = std.Invalid_("a path is not WTF-8, as a Windows path is")
 	errNonZero_ = std.Invalid_("a NonZero is zero")
+	errFixed_ = std.Invalid_("a slice is not of its array's length")
 )
 
 // checkPath_ is the error a call given the path s returns, or nil for any on a platform
@@ -392,6 +403,14 @@ func nonZero_[T comparable](a *arena_, v T) T {
 		a.fail(errNonZero_)
 	}
 	return v
+}
+
+// fixed_ is items, an array's, failing the call unless it holds the array's n.
+func fixed_[T any](a *arena_, items []T, n int) []T {
+	if len(items) != n {
+		a.fail(errFixed_)
+	}
+	return items
 }
 
 // fail fails the call with err before it is made, unless it already failed.

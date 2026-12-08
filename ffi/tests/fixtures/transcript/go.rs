@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
-use super::ir::{Access, Family, Int, Mutability, Receiver, Type};
+use super::ir::{Access, Collection, Family, Int, Mutability, Receiver, Type};
 use super::{Arm, BoundKind, Expr, FnId, Kind, Op, Pat, Piece, Spec, Step, Transcript, each_expr, unref, walk};
 
 const LANGUAGE: &str = "Go";
@@ -146,6 +146,30 @@ func isErr_[T error](err error) bool {
 func ignore_[T error](err error) {
 	if err != nil {
 		errOf_[T](err)
+	}
+}
+
+// errOfUnit_ is err as Rust's error (), which is std.ErrUnit, or a panic on any other.
+func errOfUnit_(err error) struct{} {
+	if !errors.Is(err, std.ErrUnit) {
+		panic(fmt.Sprintf("an error other than (): %v", err))
+	}
+	return struct{}{}
+}
+
+// isErrUnit_ is whether err is (), as `is_err`, panicking on any other error.
+func isErrUnit_(err error) bool {
+	if err == nil {
+		return false
+	}
+	errOfUnit_(err)
+	return true
+}
+
+// ignoreUnit_ drops the error (), as `let _ =` drops a `Result`, panicking on any other.
+func ignoreUnit_(err error) {
+	if err != nil {
+		errOfUnit_(err)
 	}
 }
 
@@ -500,8 +524,8 @@ impl Emitter<'_> {
 						panic!("a let binding a Result whole")
 					};
 					let made = self.made(value, Failure::Bind, false, out);
-					let error = self.error_type(err);
-					self.line(out, &format!("ignore_[{error}]({})", made.error.unwrap()));
+					let ignored = self.of_error("ignore", err, &made.error.unwrap());
+					self.line(out, &ignored);
 					return;
 				}
 				let made = self.spread(value, out);
@@ -548,8 +572,8 @@ impl Emitter<'_> {
 	fn discard(&mut self, value: &Expr, out: &mut String) {
 		if let Type::Result(_, err) = &value.ty {
 			let made = self.made(value, Failure::Bind, false, out);
-			let error = self.error_type(err);
-			self.line(out, &format!("ignore_[{error}]({})", made.error.unwrap()));
+			let ignored = self.of_error("ignore", err, &made.error.unwrap());
+			self.line(out, &ignored);
 			return;
 		}
 		match &value.kind {
@@ -645,7 +669,15 @@ impl Emitter<'_> {
 		match pat {
 			Pat::Name(name, _) if self.used.contains(name) => {
 				let name = self.ident(name);
-				self.line(out, &format!("{name} := {v}"));
+				match unref(ty).base() {
+					// Of the enum's interface, not a variant's struct, so a `&mut self` method
+					// may write back another variant.
+					ty @ Type::Enum(i) if !self.t.api.enums[*i].variants.iter().all(|v| v.fields.is_empty()) => {
+						let go = self.go(ty);
+						self.line(out, &format!("var {name} {go} = {v}"));
+					}
+					_ => self.line(out, &format!("{name} := {v}")),
+				}
 			}
 			Pat::Name(..) | Pat::Ignore(_) => self.dropped(v, ty, out),
 			Pat::Tuple(pats) => {
@@ -754,8 +786,20 @@ impl Emitter<'_> {
 		}
 	}
 
+	/// The call of the prelude's `helper` on `error`, a Go error of a call failing with `err`:
+	/// its generic one of the error's type, or for `()`, which is `std.ErrUnit`, its own.
+	fn of_error(&mut self, helper: &str, err: &Type, error: &str) -> String {
+		match unref(err).base() {
+			Type::Unit => format!("{helper}Unit_({error})"),
+			_ => format!("{helper}_[{}]({error})", self.error_type(err)),
+		}
+	}
+
 	/// The Rust value of `error`, a Go error of a call failing with `err`.
 	fn payload(&mut self, error: &str, err: &Type) -> String {
+		if *unref(err).base() == Type::Unit {
+			return format!("errOfUnit_({error})");
+		}
 		let ty = self.error_type(err);
 		match unref(err).base() {
 			Type::Record(_) | Type::Enum(_) | Type::Object(_) => format!("errOf_[{ty}]({error})"),
@@ -810,7 +854,8 @@ impl Emitter<'_> {
 			Type::Bool | Type::Int(_) | Type::NonZero(_) => format!("{fmt}.Sprint({v})"),
 			Type::String | Type::Str | Type::Path | Type::PathBuf => v.to_string(),
 			Type::Char => format!("string({v})"),
-			Type::U128 => format!("{v}.Big().String()"),
+			Type::U128 | Type::I128 => format!("{v}.Big().String()"),
+			Type::NonZeroU128 | Type::NonZeroI128 => format!("{v}.Get().Big().String()"),
 			Type::Object(i) if !self.t.api.objects[*i].traits.display => {
 				let index = (self.t.api.objects[*i].methods.iter())
 					.position(|m| m.access == Access::Text)
@@ -834,7 +879,8 @@ impl Emitter<'_> {
 		let fmt = self.std("fmt");
 		match unref(ty).base() {
 			Type::Bool | Type::Int(_) | Type::NonZero(_) => format!("{fmt}.Sprint({v})"),
-			Type::U128 => format!("{v}.Big().String()"),
+			Type::U128 | Type::I128 => format!("{v}.Big().String()"),
+			Type::NonZeroU128 | Type::NonZeroI128 => format!("{v}.Get().Big().String()"),
 			Type::String | Type::Str | Type::Path | Type::PathBuf => format!("debugString_({v})"),
 			Type::Option(inner) => {
 				let x = self.fresh("x");
@@ -890,6 +936,25 @@ impl Emitter<'_> {
 					assert!(!n.negative, "a negative u128");
 					format!("{std}.U128{{Hi: {:#x}, Lo: {:#x}}}", (v >> 64) as u64, v as u64)
 				}
+				Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 => {
+					let std = self.rs_std();
+					// Its two's complement bits, as an `I128` holds them.
+					let v = match n.negative {
+						true => n.magnitude.wrapping_neg(),
+						false => n.magnitude,
+					};
+					let (hi, lo) = ((v >> 64) as u64, v as u64);
+					match &base {
+						Type::I128 => format!("{std}.I128{{Hi: {}, Lo: {lo:#x}}}", hi as i64),
+						Type::NonZeroU128 => {
+							format!("must_({std}.NonZeroU128Of({std}.U128{{Hi: {hi:#x}, Lo: {lo:#x}}}))")
+						}
+						_ => format!(
+							"must_({std}.NonZeroI128Of({std}.I128{{Hi: {}, Lo: {lo:#x}}}))",
+							hi as i64
+						),
+					}
+				}
 				Type::Int(int) | Type::NonZero(int) => format!("{}({n})", go_int(*int)),
 				ty => match unref(&e.ty).base() {
 					Type::Int(int) | Type::NonZero(int) => format!("{}({n})", go_int(*int)),
@@ -939,7 +1004,17 @@ impl Emitter<'_> {
 						ty => panic!("Some as {ty:?}"),
 					},
 				};
-				let v = self.value(inner, &want, out);
+				// The inner level of an `Option` of one is a `std.Option`.
+				let v = match (want.base(), &inner.kind) {
+					(Type::Option(item), Kind::None) => format!("{}.None[{}]()", self.rs_std(), self.go(item)),
+					(Type::Option(item), Kind::Some(x)) => {
+						let item = (**item).clone();
+						let v = self.value(x, &item, out);
+						format!("{}.Some[{}]({v})", self.rs_std(), self.go(&item))
+					}
+					(Type::Option(_), _) => panic!("an Option of an Option of {}", describe(&inner.kind)),
+					_ => self.value(inner, &want, out),
+				};
 				match want.base() {
 					Type::Object(_) => v,
 					_ => format!("ptr_({v})"),
@@ -1138,8 +1213,7 @@ impl Emitter<'_> {
 					panic!("is_err of {:?}", inner.ty)
 				};
 				let made = self.made(inner, Failure::Bind, false, out);
-				let error = self.error_type(err);
-				format!("isErr_[{error}]({})", made.error.unwrap())
+				self.of_error("isErr", err, &made.error.unwrap())
 			}
 			Kind::IsSome(inner) | Kind::IsNone(inner) => {
 				let v = self.expr(inner, out);
@@ -1556,7 +1630,14 @@ impl Emitter<'_> {
 			let context = self.std("context");
 			args.insert(0, format!("{context}.Background()"));
 		}
+		// A data enum's `&mut self` method is its package's function taking a pointer to it.
+		let written = f.receiver == Some(Receiver::Mut)
+			&& matches!(self.t.owner(id), Some(Type::Enum(i)) if !self.t.api.enums[i].variants.iter().all(|v| v.fields.is_empty()));
 		let target = match receiver {
+			Some(r) if written => {
+				args.insert(0, format!("&{r}"));
+				self.package(&f.home.krate.clone())
+			}
 			Some(r) => r,
 			None => self.package(&f.home.krate.clone()),
 		};
@@ -1639,6 +1720,17 @@ impl Emitter<'_> {
 			Type::Bool => "bool".to_string(),
 			Type::Int(int) | Type::NonZero(int) => go_int(*int).to_string(),
 			Type::U128 => format!("{}.U128", self.rs_std()),
+			Type::I128 => format!("{}.I128", self.rs_std()),
+			Type::NonZeroU128 => format!("{}.NonZeroU128", self.rs_std()),
+			Type::NonZeroI128 => format!("{}.NonZeroI128", self.rs_std()),
+			Type::Result(ok, err) => {
+				let held = |g: &mut Self, ty: &Type| match ty {
+					Type::Unit => "struct{}".to_string(),
+					ty => g.go(ty),
+				};
+				let (ok, err) = (held(self, ok), held(self, err));
+				format!("{}.Result[{ok}, {err}]", self.rs_std())
+			}
 			Type::F32 => "float32".to_string(),
 			Type::F64 => "float64".to_string(),
 			Type::Char => "rune".to_string(),
@@ -1665,9 +1757,10 @@ impl Emitter<'_> {
 			Type::List(_, inner) => format!("[]{}", self.go(inner)),
 			Type::Option(inner) => match inner.base() {
 				Type::Object(_) => self.go(inner),
+				Type::Option(item) => format!("*{}.Option[{}]", self.rs_std(), self.go(item)),
 				_ => format!("*{}", self.go(inner)),
 			},
-			Type::Box(inner) | Type::Ref(_, inner) => self.go(inner),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.go(inner),
 			Type::Record(_) | Type::Enum(_) => self.named_type(ty),
 			Type::Object(_) => format!("*{}", self.named_type(ty)),
 			Type::Callback(i, _) => {
@@ -1747,7 +1840,10 @@ fn holds(t: &Transcript, ty: &Type) -> bool {
 	let api = &t.api;
 	match ty {
 		Type::Object(_) => true,
-		Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => holds(t, inner),
+		Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) | Type::Arc(inner) => {
+			holds(t, inner)
+		}
+		Type::Result(ok, err) => holds(t, ok) || holds(t, err),
 		Type::Tuple(elements) => elements.iter().any(|e| holds(t, e)),
 		Type::Record(i) => api.records[*i].fields.iter().any(|f| holds(t, &f.ty)),
 		Type::Enum(i) => (api.enums[*i].variants.iter()).any(|v| v.fields.iter().any(|f| holds(t, &f.ty))),
@@ -1756,13 +1852,17 @@ fn holds(t: &Transcript, ty: &Type) -> bool {
 }
 
 /// Whether passing a value of `ty` can fail a Go call before it is made: it holds a
-/// handle, which may be closed, or text, a char, a path, or a `NonZero`, whose Go types
-/// hold values Rust's do not.
+/// handle, which may be closed, or text, a char, a path, a `NonZero`, or an array, whose Go
+/// types hold values Rust's do not.
 fn fails(t: &Transcript, ty: &Type) -> bool {
 	let api = &t.api;
 	match ty {
 		Type::Object(_) | Type::Str | Type::String | Type::Char | Type::Path | Type::PathBuf | Type::NonZero(_) => true,
-		Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => fails(t, inner),
+		Type::List(Collection::Array(_), _) => true,
+		Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) | Type::Arc(inner) => {
+			fails(t, inner)
+		}
+		Type::Result(ok, err) => fails(t, ok) || fails(t, err),
 		Type::Tuple(elements) => elements.iter().any(|e| fails(t, e)),
 		Type::Record(i) => api.records[*i].fields.iter().any(|f| fails(t, &f.ty)),
 		Type::Enum(i) => (api.enums[*i].variants.iter()).any(|v| v.fields.iter().any(|f| fails(t, &f.ty))),

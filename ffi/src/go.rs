@@ -366,7 +366,11 @@ fn thrown(abi: &Abi<'_>, classes: &BTreeMap<String, BTreeSet<String>>) -> BTreeM
 		.chain(&api.functions);
 	let mut keys = BTreeMap::new();
 	for err in all.flat_map(Function::errors).map(strip_nested_refs) {
-		if matches!(err.base(), Type::Record(_) | Type::Enum(_) | Type::Object(_)) {
+		// `()` is `std.ErrUnit`, and an exported type its own error.
+		if matches!(
+			err.base(),
+			Type::Unit | Type::Record(_) | Type::Enum(_) | Type::Object(_)
+		) {
 			continue;
 		}
 		keys.entry(abi.key(&err)).or_insert(err);
@@ -1104,8 +1108,13 @@ impl<'a> Gen<'a> {
 	/// The Go type of `ty`, as a value, a parameter, or a result.
 	fn go(&mut self, ty: &Type) -> String {
 		match ty {
-			// TODO(value-gaps): this binding's form of the new value types.
-			Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 | Type::Result(..) | Type::Arc(_) => "VALUE_GAPS_TODO".to_string(),
+			Type::I128 => self.qualify(Packages::STD, "I128"),
+			Type::NonZeroU128 => self.qualify(Packages::STD, "NonZeroU128"),
+			Type::NonZeroI128 => self.qualify(Packages::STD, "NonZeroI128"),
+			Type::Result(ok, err) => {
+				let (ok, err) = (self.go_held(ok), self.go_held(err));
+				format!("{}[{ok}, {err}]", self.qualify(Packages::STD, "Result"))
+			}
 			// Its error, for a `Result`, is any error that unwraps to the `Result`'s.
 			Type::ValueFuture(output) => match (&output.err, &output.ok) {
 				(Some(_), Type::Unit) => "func(context.Context) error".to_string(),
@@ -1138,9 +1147,12 @@ impl<'a> Gen<'a> {
 			Type::Option(inner) => match inner.base() {
 				// Already a pointer, nil for none.
 				Type::Object(_) => self.go(inner),
+				// A nil for the outer `None`, so only the inner level wraps.
+				Type::Option(item) => format!("*{}[{}]", self.qualify(Packages::STD, "Option"), self.go(item)),
 				_ => format!("*{}", self.go(inner)),
 			},
-			Type::Box(inner) | Type::Ref(_, inner) => self.go(inner),
+			// An `Arc` of an object is its handle.
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.go(inner),
 			Type::Record(_) | Type::Enum(_) | Type::Callback(..) => self.qualified(ty),
 			Type::Object(_) => format!("*{}", self.qualified(ty)),
 			// A `Result` returns an `error` beside its value, whose message crosses.
@@ -1165,6 +1177,14 @@ impl<'a> Gen<'a> {
 					format!("{tuple}[{}]", elements.join(", "))
 				}
 			},
+		}
+	}
+
+	/// The Go type of a `Result`'s value or error, `()`'s an empty struct.
+	fn go_held(&mut self, ty: &Type) -> String {
+		match ty {
+			Type::Unit => "struct{}".to_string(),
+			ty => self.go(ty),
 		}
 	}
 
@@ -1197,12 +1217,16 @@ impl<'a> Gen<'a> {
 			Type::Str | Type::String | Type::Path | Type::PathBuf => "\"\"".to_string(),
 			Type::Slice | Type::Vec | Type::Bytes => format!("{}{{}}", self.qualify(Packages::STD, "Bytes")),
 			Type::Enum(i) if self.abi.api.enums[*i].plain() => "0".to_string(),
-			Type::Box(inner) | Type::Ref(_, inner) => self.zero(inner),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.zero(inner),
 			Type::Tuple(elements) if elements.len() == 1 => self.zero(&elements[0]),
 			Type::Payload => format!("*new({})", self.payload),
 			Type::Record(_)
 			| Type::Array(_)
 			| Type::U128
+			| Type::I128
+			| Type::NonZeroU128
+			| Type::NonZeroI128
+			| Type::Result(..)
 			| Type::Duration
 			| Type::SocketAddr(_)
 			| Type::IpAddr(_)
@@ -1247,7 +1271,8 @@ impl<'a> Gen<'a> {
 		match ty {
 			ty if Abi::is_buf(ty) => true,
 			Type::List(..) | Type::Object(_) | Type::Char | Type::NonZero(_) => true,
-			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) => self.arena(inner),
+			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.arena(inner),
+			Type::Result(ok, err) => self.arena(ok) || self.arena(err),
 			Type::Tuple(elements) => elements.iter().any(|e| self.arena(e)),
 			Type::Record(i) => api.records[*i].fields.iter().any(|f| self.arena(&f.ty)),
 			Type::Enum(i) => (api.enums[*i].variants.iter()).any(|v| v.fields.iter().any(|f| self.arena(&f.ty))),
@@ -1261,7 +1286,10 @@ impl<'a> Gen<'a> {
 		let api = self.abi.api;
 		match ty {
 			Type::Object(_) => true,
-			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => self.holds(inner),
+			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) | Type::Arc(inner) => {
+				self.holds(inner)
+			}
+			Type::Result(ok, err) => self.holds(ok) || self.holds(err),
 			Type::Tuple(elements) => elements.iter().any(|e| self.holds(e)),
 			Type::Record(i) => api.records[*i].fields.iter().any(|f| self.holds(&f.ty)),
 			Type::Enum(i) => (api.enums[*i].variants.iter()).any(|v| v.fields.iter().any(|f| self.holds(&f.ty))),
@@ -1270,15 +1298,20 @@ impl<'a> Gen<'a> {
 	}
 
 	/// Whether lowering a `ty` can fail the call before it is made, which then returns an
-	/// error: it holds an object, which may be closed, or text, a char, a path, or a
-	/// `NonZero`, whose Go types hold values Rust's do not, a path's only on Windows.
+	/// error: it holds an object, which may be closed, or text, a char, a path, a `NonZero`,
+	/// or an array, whose Go types hold values Rust's do not, a path's only on Windows.
 	fn fails(&self, ty: &Type) -> bool {
 		let api = self.abi.api;
 		match ty {
 			Type::Object(_) | Type::Str | Type::String | Type::Char | Type::Path | Type::PathBuf | Type::NonZero(_) => {
 				true
 			}
-			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => self.fails(inner),
+			// A slice of another count than the array's.
+			Type::List(Collection::Array(_), _) => true,
+			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) | Type::Arc(inner) => {
+				self.fails(inner)
+			}
+			Type::Result(ok, err) => self.fails(ok) || self.fails(err),
 			Type::Tuple(elements) => elements.iter().any(|e| self.fails(e)),
 			Type::Record(i) => api.records[*i].fields.iter().any(|f| self.fails(&f.ty)),
 			Type::Enum(i) => (api.enums[*i].variants.iter()).any(|v| v.fields.iter().any(|f| self.fails(&f.ty))),
@@ -1318,8 +1351,36 @@ impl<'a> Gen<'a> {
 	fn lower(&mut self, ty: &Type, e: &str) -> String {
 		let abi = self.abi;
 		match ty {
-			// TODO(value-gaps): this binding's form of the new value types.
-			Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 | Type::Result(..) | Type::Arc(_) => "VALUE_GAPS_TODO".to_string(),
+			Type::I128 => format!("lowerI128_({e})"),
+			// Checked where it was made, so never zero.
+			Type::NonZeroU128 => format!("lowerU128_(({e}).Get())"),
+			Type::NonZeroI128 => format!("lowerI128_(({e}).Get())"),
+			Type::Result(ok, err) => {
+				let c = abi.result(ok, err);
+				let arena = self.arena(ty);
+				let (ok, err, ty) = ((**ok).clone(), (**err).clone(), ty.clone());
+				self.helper(&format!("lower_{c}"), |g| {
+					let go = g.go(&ty);
+					let param = g.arena_param(&ty);
+					let side = |g: &mut Self, held: &Type, field: &str, v: &str| match held {
+						Type::Unit => String::new(),
+						held => format!("{}: {}", cgo_field(field), g.lower(held, v)),
+					};
+					let ok = match side(g, &ok, "value", "x") {
+						value if value.is_empty() => format!("if v.IsOk() {{\n\t\treturn C.{c}{{ok: true}}\n\t}}"),
+						value => format!("if x, ok := v.Value(); ok {{\n\t\treturn C.{c}{{ok: true, {value}}}\n\t}}"),
+					};
+					let err = match side(g, &err, "error", "x") {
+						error if error.is_empty() => format!("return C.{c}{{}}"),
+						error => format!("x, _ := v.Err()\n\treturn C.{c}{{{error}}}"),
+					};
+					format!("func lower_{c}({param}v {go}) C.{c} {{\n\t{ok}\n\t{err}\n}}\n\n")
+				});
+				match arena {
+					true => format!("lower_{c}(a_, {e})"),
+					false => format!("lower_{c}({e})"),
+				}
+			}
 			Type::ValueFuture(_) => unreachable!("a future of a value crosses only as a parameter"),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
@@ -1349,6 +1410,12 @@ impl<'a> Gen<'a> {
 				self.convert(ty);
 				format!("lower_{}({e})", abi.range(ty))
 			}
+			// A slice for an array, failing the call unless it holds the array's count.
+			Type::List(Collection::Array(n), inner) => {
+				let c = abi.list(inner);
+				self.lower_list(&c, inner);
+				format!("lower_{c}(a_, fixed_(a_, {e}, {n}))")
+			}
 			Type::List(_, inner) => {
 				let c = abi.list(inner);
 				self.lower_list(&c, inner);
@@ -1359,17 +1426,39 @@ impl<'a> Gen<'a> {
 					self.convert(object);
 					format!("holdOption_{}(a_, {e})", abi.object(*i))
 				}
+				// The inner level is a `std.Option`, whose `None` C holds as a zero.
+				Type::Option(item) => {
+					let c = abi.option(inner);
+					let arena = self.arena(inner);
+					let (inner, item) = ((**inner).clone(), (**item).clone());
+					self.helper(&format!("lower_{c}"), |g| {
+						let go = g.go(&Type::Option(Box::new(inner.clone())));
+						let param = g.arena_param(&inner);
+						let some = g.some(&item, "x");
+						format!(
+							"func lower_{c}({param}v {go}) C.{c} {{\n\tif v == nil {{\n\t\treturn C.{c}{{}}\n\t}}\n\tx, ok := v.Get()\n\tif !ok {{\n\t\treturn C.{c}{{some: true}}\n\t}}\n\treturn C.{c}{{some: true, value: {some}}}\n}}\n\n"
+						)
+					});
+					match arena {
+						true => format!("lower_{c}(a_, {e})"),
+						false => format!("lower_{c}({e})"),
+					}
+				}
 				Type::Str | Type::String => format!("a_.bufStringOption({e})"),
 				Type::Path | Type::PathBuf => format!("a_.bufPathOption({e})"),
 				Type::Slice | Type::Vec | Type::Bytes => format!("a_.bufViewOption({e})"),
-				Type::List(_, elem) => {
+				list @ Type::List(collection, elem) => {
 					let c = abi.list(elem);
-					self.lower_list(&c, elem);
-					let name = format!("lower_option_{c}");
+					// An array's helper checks its count, so each count has its own.
+					let name = match collection {
+						Collection::Array(n) => format!("lower_option_{c}_array{n}"),
+						_ => format!("lower_option_{c}"),
+					};
 					let go = self.go(inner);
+					let value = self.lower(list, "*v");
 					self.helper(&name, |_| {
 						format!(
-							"func {name}(a_ *arena_, v *{go}) C.{c} {{\n\tif v == nil {{\n\t\treturn C.{c}{{}}\n\t}}\n\treturn lower_{c}(a_, *v)\n}}\n\n"
+							"func {name}(a_ *arena_, v *{go}) C.{c} {{\n\tif v == nil {{\n\t\treturn C.{c}{{}}\n\t}}\n\treturn {value}\n}}\n\n"
 						)
 					});
 					format!("{name}(a_, {e})")
@@ -1391,7 +1480,7 @@ impl<'a> Gen<'a> {
 					}
 				}
 			},
-			Type::Box(inner) | Type::Ref(_, inner) => self.lower(inner, e),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.lower(inner, e),
 			Type::Record(_) | Type::Enum(_) => {
 				self.convert(ty);
 				let c = match abi.ty(ty) {
@@ -1443,6 +1532,25 @@ impl<'a> Gen<'a> {
 		}
 	}
 
+	/// The C value of `Some(x)` of an `Option<item>` an outer `Option` holds, of the
+	/// Go value `x` of `item`: the item itself where C holds `None` as a null.
+	fn some(&mut self, item: &Type, x: &str) -> String {
+		let value = self.lower(item, x);
+		match Abi::nullable(item) {
+			true => value,
+			false => format!("C.{}{{some: true, value: {value}}}", self.abi.option(item)),
+		}
+	}
+
+	/// Whether the C value `e` of `Option<item>` is `Some`, and the C value of its item.
+	fn is_some(&self, item: &Type, e: &str) -> (String, String) {
+		match (Abi::nullable(item), item.base()) {
+			(true, Type::Object(_)) => (format!("{e} != nil"), e.to_string()),
+			(true, _) => (format!("{e}.ptr != nil"), e.to_string()),
+			(false, _) => (format!("{e}.some"), format!("{e}.value")),
+		}
+	}
+
 	/// The helper lowering a `[]elem` into the C array struct `c`: a block of numbers lent
 	/// in place, pinned, as bytes are.
 	fn lower_list(&mut self, c: &str, elem: &Type) {
@@ -1477,6 +1585,34 @@ impl<'a> Gen<'a> {
 			Type::F64 => format!("float64({e})"),
 			Type::Char => format!("rune({e})"),
 			Type::U128 => format!("liftU128_({e})"),
+			Type::I128 => format!("liftI128_({e})"),
+			// Rust's, so never zero.
+			Type::NonZeroU128 => format!(
+				"{}(liftU128_({e}))",
+				self.qualify(Packages::STD, "NonZeroU128Unchecked_")
+			),
+			Type::NonZeroI128 => format!(
+				"{}(liftI128_({e}))",
+				self.qualify(Packages::STD, "NonZeroI128Unchecked_")
+			),
+			Type::Result(ok, err) => {
+				let c = abi.result(ok, err);
+				let (ok, err, ty) = ((**ok).clone(), (**err).clone(), ty.clone());
+				self.helper(&format!("lift_{c}"), |g| {
+					let go = g.go(&ty);
+					let (held_ok, held_err) = (g.go_held(&ok), g.go_held(&err));
+					let side = |g: &mut Self, held: &Type, field: &str| match held {
+						Type::Unit => "struct{}{}".to_string(),
+						held => g.lift(held, &format!("c.{}", cgo_field(field))),
+					};
+					let (value, error) = (side(g, &ok, "value"), side(g, &err, "error"));
+					let (made_ok, made_err) = (g.qualify(Packages::STD, "Ok"), g.qualify(Packages::STD, "Err"));
+					format!(
+						"func lift_{c}(c C.{c}) {go} {{\n\tif c.ok {{\n\t\treturn {made_ok}[{held_ok}, {held_err}]({value})\n\t}}\n\treturn {made_err}[{held_ok}, {held_err}]({error})\n}}\n\n"
+					)
+				});
+				format!("lift_{c}({e})")
+			}
 			Type::Duration => format!("liftDuration_({e})"),
 			Type::Array(n) => {
 				self.array(*n);
@@ -1512,6 +1648,23 @@ impl<'a> Gen<'a> {
 					});
 					format!("{name}({e})")
 				}
+				// The inner level is a `std.Option`, whose `None` C holds as a zero.
+				Type::Option(item) => {
+					let c = abi.option(inner);
+					let (inner, item) = ((**inner).clone(), (**item).clone());
+					self.helper(&format!("lift_{c}"), |g| {
+						let go = g.go(&Type::Option(Box::new(inner.clone())));
+						let held = g.go(&item);
+						let (some, value) = g.is_some(&item, "c.value");
+						let value = g.lift(&item, &value);
+						let option = g.qualify(Packages::STD, "Some");
+						format!(
+							"func lift_{c}(c C.{c}) {go} {{\n\tif !c.some {{\n\t\treturn nil\n\t}}\n\tvar v {}\n\tif {some} {{\n\t\tv = {option}[{held}]({value})\n\t}}\n\treturn &v\n}}\n\n",
+							&go[1..]
+						)
+					});
+					format!("lift_{c}({e})")
+				}
 				_ => {
 					let c = abi.option(inner);
 					let inner = (**inner).clone();
@@ -1525,7 +1678,7 @@ impl<'a> Gen<'a> {
 					format!("lift_{c}({e})")
 				}
 			},
-			Type::Box(inner) | Type::Ref(_, inner) => self.lift(inner, e),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.lift(inner, e),
 			Type::Record(_) | Type::Enum(_) => {
 				self.convert(ty);
 				let c = match abi.ty(ty) {
@@ -2592,7 +2745,34 @@ impl<'a> Gen<'a> {
 		// An interface each variant's struct implements, sealed by a method of its own. Each
 		// method is a function of the interface, which each variant's forwards to.
 		let seal = format!("is_{c}");
-		let (mut methods, statics) = self.members(&ty, &c, &rust, e.traits, &e.methods, &Ty::Struct(c.clone()));
+		let (methods, mut statics) = self.members(&ty, &c, &rust, e.traits, &e.methods, &Ty::Struct(c.clone()));
+		// A `&mut self` method writes back a whole value, perhaps of another variant, which an
+		// interface's method cannot: it is a function of the package taking a pointer to it.
+		let (written, mut methods): (Vec<Method>, Vec<Method>) = methods
+			.into_iter()
+			.partition(|m| m.receiver.as_ref().is_some_and(|r| r.starts_with("self *")));
+		for mut method in written {
+			let receiver = method.receiver.take().expect("a method has its receiver");
+			let old = format!("{name}.{}", method.name);
+			method.name = self.claim(
+				&format!("{name}{}", method.name),
+				format!("`{rust}`'s `&mut self` method"),
+			);
+			method.body = method
+				.body
+				.replace(&format!("\"{old}\")"), &format!("\"{}\")", method.name));
+			if let Some(host) = method.host.take()
+				&& let Some(holder) = host.held.as_ref().and_then(|held| self.holders.get_mut(held))
+			{
+				*holder = holder.replacen(&format!(" {old}"), &format!(" {}", method.name), 1);
+			}
+			let pointer = receiver.strip_prefix("self ").expect("a receiver is self").to_string();
+			method.params.insert(0, ("self".to_string(), pointer));
+			if let Some(key) = &method.key {
+				self.locked.insert(key.clone(), method.name.clone());
+			}
+			statics.push(method);
+		}
 		// Each variant's struct declares its fields beside the methods it forwards, so a method
 		// takes a trailing `_` beside one, as a record's does beside its own.
 		let mut taken: BTreeSet<String> = (e.variants.iter())
@@ -3074,12 +3254,32 @@ impl<'a> Gen<'a> {
 		match ty {
 			Type::Option(inner) => match inner.base() {
 				Type::Object(_) => format!("if {e} != nil {{ {e}.Handle_.Moved() }}"),
+				Type::Option(item) => {
+					let v = format!("v{depth}_");
+					format!(
+						"if {e} != nil {{ if {v}, ok := {e}.Get(); ok {{ {} }} }}",
+						self.close(item, &v, depth + 1)
+					)
+				}
 				_ => {
 					let v = format!("v{depth}_");
 					format!("if {e} != nil {{ {v} := *{e}; {} }}", self.close(inner, &v, depth + 1))
 				}
 			},
 			Type::Box(inner) => self.close(inner, e, depth),
+			Type::Result(ok, err) => {
+				let v = format!("v{depth}_");
+				let side = |held: &Type, get: &str| match self.abi.moves(held) {
+					true => format!(
+						"if {v}, ok := {e}.{get}(); ok {{ {} }}",
+						self.close(held, &v, depth + 1)
+					),
+					false => String::new(),
+				};
+				let sides = [side(ok, "Value"), side(err, "Err")];
+				let sides: Vec<String> = sides.into_iter().filter(|side| !side.is_empty()).collect();
+				sides.join("; ")
+			}
 			Type::Tuple(elements) if elements.len() == 1 => self.close(&elements[0], e, depth),
 			Type::Tuple(elements) => {
 				let closes: Vec<String> = (elements.iter().enumerate())
@@ -3816,6 +4016,7 @@ impl<'a> Gen<'a> {
 			Type::Record(i) => (&api.records[*i].home.krate, &self.type_names[&self.abi.record(*i)]),
 			Type::Enum(i) => (&api.enums[*i].home.krate, &self.type_names[&self.abi.enumeration(*i)]),
 			Type::Object(i) => (&api.objects[*i].home.krate, &self.type_names[&self.abi.object(*i)]),
+			Type::Unit => return format!("[{}.ErrUnit]", self.set.name(Packages::STD)),
 			_ => {
 				let key = self.abi.key(err);
 				let (name, (home, _)) = (self.thrown.iter())
@@ -3921,6 +4122,9 @@ impl<'a> Gen<'a> {
 	/// The Go error of the C error `e` of type `err`: itself if an exported type, which then
 	/// implements `error`, or else in a struct of its own.
 	fn lift_err(&mut self, err: &Type, e: &str) -> String {
+		if *err == Type::Unit {
+			return self.qualify(Packages::STD, "ErrUnit");
+		}
 		let lifted = self.lift(err, e);
 		match err.base() {
 			Type::Record(_) | Type::Enum(_) | Type::Object(_) => lifted,
