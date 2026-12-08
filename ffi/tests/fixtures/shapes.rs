@@ -359,6 +359,8 @@ fn gate() -> Vec<Shape> {
 		Shape::HashSet(Box::new(Shape::Int("u64"))),
 		Shape::Deque(Box::new(Shape::String)),
 		Shape::Deque(Box::new(Shape::Int("i16"))),
+		// Bytes in a collection other than a `Vec`, a list of numbers rather than bytes.
+		Shape::Deque(Box::new(Shape::Int("u8"))),
 		Shape::Heap(Box::new(Shape::Int("i16"))),
 		Shape::SmallVec(Box::new(Shape::String)),
 		Shape::Vec(Box::new(Shape::Result(

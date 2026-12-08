@@ -1133,7 +1133,7 @@ macro_rules! number {
 }
 
 number!(
-	u16 => c"H" Unsigned, u32 => c"I" Unsigned, u64 => c"Q" Unsigned,
+	u8 => c"B" Unsigned, u16 => c"H" Unsigned, u32 => c"I" Unsigned, u64 => c"Q" Unsigned,
 	i8 => c"b" Signed, i16 => c"h" Signed, i32 => c"i" Signed, i64 => c"q" Signed,
 	f32 => c"f" Float, f64 => c"d" Float
 );
