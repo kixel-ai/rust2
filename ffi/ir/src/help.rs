@@ -99,7 +99,7 @@ pub fn of(construct: &str) -> Option<&'static str> {
 			"bound it by a trait the exporter maps, such as `Into<String>`, `AsRef<str>`, `Fn(..)`, or `IntoIterator`, or one of the crate's own traits, or take a concrete type"
 		}
 		"foreign type" => {
-			"use a type that maps, such as `BTreeMap` for a `HashMap` and `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types"
+			"use a type that maps, such as `Vec` for an iterator, or wrap it in a type of your own whose methods take and return mapped types"
 		}
 		"refused type" => "fix the refusal of the type it names first, or use a type that exports",
 		"type not reachable from the crate root" => {
@@ -114,6 +114,12 @@ pub fn of(construct: &str) -> Option<&'static str> {
 		"Arc" => {
 			"take an `Arc` of a type that is `Send` and `Sync` and maps, or the type itself, which C holds as an `Arc` already"
 		}
+		"Arc of an object that is not Send and Sync" => {
+			"make the object `Send` and `Sync`, since a handle sharing an `Arc` may cross threads, or take or return the object itself"
+		}
+		"Arc inside a value taken" => {
+			"take the `Arc` as a parameter of its own, or return it, since C lends a handle only by itself"
+		}
 		"&mut of another crate's Arc" => {
 			"take `&Arc<T>`, or the `Arc` by value, since an opaque handle cannot be replaced in place"
 		}
@@ -127,8 +133,13 @@ pub fn of(construct: &str) -> Option<&'static str> {
 		"Context outside a return or a polled parameter" => {
 			"take `&mut Context` as the parameter of a function returning `Poll`, or take a `Waker`"
 		}
-		"nested Option" => "use one `Option`, or wrap the inner one in an enum, since C has one `None` per option",
-		"Result outside a return" => "return the `Result`, instead of taking or holding it",
+		"nested Option of a reference" => {
+			"take the inner `Option` owned, or by `&Option<T>`, since an option inside another crosses as a value of its own"
+		}
+		"Result of references" => "take an owned `Result`, or only return the references: C lends nothing inside a `Result`",
+		"hash collection of a hasher other than RandomState" => {
+			"use the default `RandomState` hasher, which the binding's own collection replaces, or a `BTreeMap` or `BTreeSet`"
+		}
 		"foreign future's output C cannot hand over" => {
 			"make the future's output an owned value, such as an integer, `String`, a record, or an object, or a `Result` of them, which C hands Rust as a parameter taken by value"
 		}
@@ -148,15 +159,12 @@ pub fn of(construct: &str) -> Option<&'static str> {
 			"drop the bound equating the outputs and return one input's, as `B::Output`: each future input's output is its own type"
 		}
 		"unit outside a return" => "leave `()` out of fields, collections, and options, or use a `bool`",
-		"unit error" => {
-			"return a `bool` for `Result<(), ()>` or an `Option<T>` for `Result<T, ()>`, or give the error a value, such as a `String` or an error type of yours"
-		}
-		"array of an element other than u8" => "take `&[T]` or `Vec<T>`; an array of other elements only returns",
 		"array of unknown length" => "write the length as a literal, not a const generic parameter",
 		"empty array" => "remove the zero-length array, which C cannot hold",
 		"array too long" => "take a slice, `&[u8]`, instead of an array this long",
 		"boxed slice of bytes" => "use `Vec<u8>` or `bytes::Bytes` instead of `Box<[u8]>`",
 		"boxed slice of references"
+		| "array of references"
 		| "Vec of references"
 		| "slice of references"
 		| "collection of references"

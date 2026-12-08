@@ -2756,7 +2756,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 						let variants = self.fields(&site).expect("settled");
 						let variant = variants.into_iter().next().expect("a struct has a variant");
 						let (methods, traits) = self.methods(&site);
-						let methods = self.written_back(methods, true);
+						let methods = self.written_back(methods);
 						let record = &mut self.api.records[index];
 						record.args = args;
 						record.fields = variant.fields;
@@ -2768,7 +2768,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 						let variants = self.fields(&site).expect("settled");
 						let exhaustive = !tcx.adt_def(def_id).is_variant_list_non_exhaustive();
 						let (methods, traits) = self.methods(&site);
-						let methods = self.written_back(methods, true);
+						let methods = self.written_back(methods);
 						let e = &mut self.api.enums[index];
 						e.args = args;
 						e.variants = variants;
@@ -2781,7 +2781,7 @@ impl<'tcx> Collector<'_, 'tcx> {
 						if kind == DefKind::Struct {
 							methods.splice(0..0, self.accessors(&site, false));
 						}
-						let methods = self.written_back(methods, false);
+						let methods = self.written_back(methods);
 						let record = &mut self.api.records[index];
 						record.args = args;
 						record.methods = methods;
@@ -3283,20 +3283,16 @@ impl<'tcx> Collector<'_, 'tcx> {
 	/// A value's methods, a record's, an enum's, or an opaque value's, refusing each through
 	/// `&mut self` whose change Rust could not hand back with what it returns: a future's,
 	/// which outlives the call, and a `Result`'s or a JNI value's, whose error or Java
-	/// exception a language raising it would lose the change with. A record's or an enum's
-	/// returning a borrow is refused too, as C sees its fields and would read the borrow
-	/// beside the value written back.
-	fn written_back(&mut self, methods: Vec<Function>, fields: bool) -> Vec<Function> {
-		let (refused, kept): (Vec<Function>, Vec<Function>) = (methods.into_iter()).partition(|m| {
-			m.receiver == Some(Receiver::Mut)
-				&& (m.future || m.err.is_some() || m.jni() || (fields && borrows(&m.ok)))
-		});
+	/// exception a language raising it would lose the change with. One returning a borrow of
+	/// the receiver is refused with its signature.
+	fn written_back(&mut self, methods: Vec<Function>) -> Vec<Function> {
+		let (refused, kept): (Vec<Function>, Vec<Function>) = (methods.into_iter())
+			.partition(|m| m.receiver == Some(Receiver::Mut) && (m.future || m.err.is_some() || m.jni()));
 		for m in refused {
 			let construct = match (m.future, m.jni()) {
 				(true, _) => "`&mut self` of a value in a future",
 				(_, true) => "`&mut self` of a value beside a JNI value",
-				_ if m.err.is_some() => "`&mut self` of a value returning a Result",
-				_ => "`&mut self` of a value returning a borrow",
+				_ => "`&mut self` of a value returning a Result",
 			};
 			self.refuse(&m.shown, "method", self.spans.span(m.span), vec![why(construct, "")]);
 		}
