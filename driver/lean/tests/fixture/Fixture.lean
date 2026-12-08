@@ -242,6 +242,21 @@ structure cases.short.Span where
   hi : String
 deriving Repr, DecidableEq, Inhabited
 
+/-- `cases::short::Rev` -/
+structure cases.short.Rev where
+  x0 : UInt8
+deriving Repr, Inhabited
+
+/-- `cases::short::Id` -/
+structure cases.short.Id' where
+  x0 : UInt8
+deriving Repr, Inhabited
+
+/-- `cases::short::Wrapped` -/
+structure cases.short.Wrapped where
+  x0 : cases.short.Rev
+deriving Repr, Inhabited
+
 /-- `cases::cloning::Renew` -/
 class cases.cloning.Renew (Self : Type) where
   renew : Self → Rust.M Self
@@ -3375,6 +3390,74 @@ def cases.short.picked (x : _root_.fixture_dep.short.Short) (y : _root_.fixture_
   let args3 := #v[(Rust.Fmt.str t61)]
   let t59 := args3
   return (t16, (t26, (t32, (← Rust.format (Rust.Fmt.new [.arg] t59.toList)))))
+
+def cases.short.Rev.Ord.cmp (self : cases.short.Rev) (other : cases.short.Rev) : Ordering := Id.run do
+  let t5 := self.x0
+  return compare other.x0 t5
+
+/-- `cases::short::Rev`'s hand-written comparisons, which Lean's instances call -/
+instance : Ord cases.short.Rev := ⟨cases.short.Rev.Ord.cmp⟩
+
+deriving instance BEq for cases.short.Rev
+
+def cases.short.Rev.PartialOrd.partial_cmp (self : cases.short.Rev) (other : cases.short.Rev) : (Option Ordering) :=
+  (some (cases.short.Rev.Ord.cmp self other) : (Option Ordering))
+
+def cases.short.Id'.Ord.cmp (self : cases.short.Id') (other : cases.short.Id') : Rust.M Ordering := do
+  let t5 := self.x0
+  unless ¬((2 : UInt8) = (0 : UInt8)) do throw "attempt to divide by zero"
+  let t10 := other.x0
+  unless ¬((2 : UInt8) = (0 : UInt8)) do throw "attempt to divide by zero"
+  let t8 := t10 / 2
+  return compare (t5 / 2) t8
+
+def cases.short.Id'.PartialEq.eq (self : cases.short.Id') (other : cases.short.Id') : Rust.M Bool := do
+  let d := (← cases.short.Id'.Ord.cmp self other) != .gt
+  if d then
+    return (← cases.short.Id'.Ord.cmp other self) != .gt
+  else
+    return false
+
+/-- `cases::short::Id`'s hand-written comparisons, which Lean's instances call -/
+instance : BEq cases.short.Id' := ⟨fun a b => Rust.compared (cases.short.Id'.PartialEq.eq a b)⟩
+instance : Ord cases.short.Id' := ⟨fun a b => Rust.compared (cases.short.Id'.Ord.cmp a b)⟩
+
+def cases.short.Id'.PartialOrd.partial_cmp (self : cases.short.Id') (other : cases.short.Id') : Rust.M (Option Ordering) := do
+  return (some (← cases.short.Id'.Ord.cmp self other) : (Option Ordering))
+
+def cases.short.mixed.closure0 (arg1 : Unit) (r : cases.short.Rev) : UInt8 :=
+  r.x0
+
+deriving instance BEq for cases.short.Wrapped
+
+def cases.short.mixed_loop (v : (Array UInt8)) (k : UInt8) (s : (Rust.BTreeSet cases.short.Rev)) (ids : (Array cases.short.Id')) (iter : (List UInt8)) : Rust.M (((Array UInt8) × Bool) × (Bool × (Bool × (Ordering × UInt64)))) := do
+  let mut s := s
+  let mut ids := ids
+  let mut iter := iter
+  let r := Rust.listNext iter
+  iter := r.1
+  let t11 := r.2
+  match id t11 with
+  | none =>
+    let items := ((s.items).map (cases.short.mixed.closure0 ())).toArray
+    let first := (v[0]?).getD (0 : UInt8)
+    let t39 := ({ x0 := k } : cases.short.Rev)
+    let t66 := ({ x0 := first } : cases.short.Id')
+    let t53 := (← cases.short.Id'.PartialEq.eq ({ x0 := k } : cases.short.Id') ({ x0 := first } : cases.short.Id'))
+    return (((items, s.contains t39), (({ x0 := ({ x0 := k } : cases.short.Rev) } : cases.short.Wrapped) == ({ x0 := ({ x0 := first } : cases.short.Rev) } : cases.short.Wrapped), (t53, ((← cases.short.Id'.Ord.cmp ({ x0 := k } : cases.short.Id') t66), UInt64.ofNat ids.size)))))
+  | some x =>
+    let r1 := Rust.BTreeSet.insert s ({ x0 := x } : cases.short.Rev)
+    s := r1.1
+    ids := ids.push ({ x0 := x } : cases.short.Id')
+    return (← cases.short.mixed_loop v k s ids iter)
+partial_fixpoint
+
+def cases.short.mixed (v : (Array UInt8)) (k : UInt8) : Rust.M (((Array UInt8) × Bool) × (Bool × (Bool × (Ordering × UInt64)))) := do
+  let s := (Rust.BTreeSet.empty : (Rust.BTreeSet cases.short.Rev))
+  let ids := (#[] : (Array cases.short.Id'))
+  let iter := v.toList
+  let r2 ← cases.short.mixed_loop v k s ids iter
+  return r2
 
 def cases.short.keyed.closure0 (arg1 : (String × String)) : cases.short.Span := Id.run do
   let t4 := arg1.1

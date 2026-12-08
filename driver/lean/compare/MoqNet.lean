@@ -170,19 +170,6 @@ def path.Path.prefix_len (self : path.Path) («prefix» : path.Path) : Rust.M (O
 def path.Path.has_prefix (self : path.Path) («prefix» : path.Path) : Rust.M Bool := do
   return (← self.prefix_len «prefix»).isSome
 
-def path.Path.PartialEq.eq (self : path.Path) (other : path.Path) : Rust.M Bool := do
-  let t3 := (← self.as_str)
-  return decide (t3 = (← other.as_str))
-
-def path.Path.Ord.cmp (self : path.Path) (other : path.Path) : Rust.M Ordering := do
-  let t4 := (← self.as_str)
-  let t7 := (← other.as_str)
-  return compare t4 t7
-
-/-- `path::Path`'s hand-written comparisons, which Lean's instances call -/
-instance : BEq path.Path := ⟨fun a b => Rust.compared (path.Path.PartialEq.eq a b)⟩
-instance : Ord path.Path := ⟨fun a b => Rust.compared (path.Path.Ord.cmp a b)⟩
-
 def path.Path.strip_prefix (self : path.Path) («prefix» : path.Path) : Rust.M (Option path.Path) := do
   let t4 := Rust.branch (← self.prefix_len «prefix»)
   match t4 with
@@ -288,6 +275,19 @@ def route.«prefix».Descendants.new («prefix» : path.Path) : Rust.M route.«p
     t2 := (← Rust.format (Rust.Fmt.new [.arg, .lit "/"] t15.toList))
   let t16 := (← Rust.thenM (!(← «prefix».is_empty)) (fun _ => (route.«prefix».Descendants.new.closure0 «prefix»)))
   return ({ lo := t2, hi := t16, root := (← «prefix».is_empty) } : route.«prefix».Descendants)
+
+def path.Path.PartialEq.eq (self : path.Path) (other : path.Path) : Rust.M Bool := do
+  let t3 := (← self.as_str)
+  return decide (t3 = (← other.as_str))
+
+def path.Path.Ord.cmp (self : path.Path) (other : path.Path) : Rust.M Ordering := do
+  let t4 := (← self.as_str)
+  let t7 := (← other.as_str)
+  return compare t4 t7
+
+/-- `path::Path`'s hand-written comparisons, which Lean's instances call -/
+instance : BEq path.Path := ⟨fun a b => Rust.compared (path.Path.PartialEq.eq a b)⟩
+instance : Ord path.Path := ⟨fun a b => Rust.compared (path.Path.Ord.cmp a b)⟩
 
 def path.Path.Borrow.borrow (self : path.Path) : Rust.M String := do
   let t2 := (← self.as_str)
@@ -395,8 +395,6 @@ def route.relay.Here.arrive.closure2 (arg1 : (Rust.BTreeSet route.relay.NodeId))
   return t6.contains t5
 
 deriving instance BEq for route.relay.Role
-
-deriving instance BEq for route.relay.Port
 
 def route.relay.Here.arrive (self : route.relay.Here) (port : route.relay.Port) (draining : Bool) (offer : route.relay.Offer) : Rust.M (Option route.relay.Offer) := do
   let t11 := offer.path

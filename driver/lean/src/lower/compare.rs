@@ -187,19 +187,49 @@ impl<'tcx> Cx<'tcx> {
 		!self.comparisons(ty).is_empty()
 	}
 
-	/// The hand-written comparisons a body's calls make through Lean's instances: those of the
-	/// types each call is instantiated with, such as `==` on, or a map keyed by, a type
-	/// holding one. Each is lowered before the body, so its instance comes first.
+	/// The hand-written comparisons `did`'s body makes through Lean's instances: those of the
+	/// types a call is instantiated with where the callee is bound by an equality or an order,
+	/// such as `==` on, or a map keyed by, a type holding one, or a generic function bounded by
+	/// `Ord`, and the impl `==`, an order, `min`, or `max` on the type itself calls directly.
+	/// Each is lowered before the body, so its instance comes first.
 	pub(super) fn comparison_callees(&self, body: &Body<'tcx>) -> Vec<DefId> {
 		let tcx = self.tcx;
+		let (eq, ord) = (
+			tcx.lang_items().eq_trait(),
+			tcx.get_diagnostic_item(rustc_span::sym::Ord),
+		);
+		let partial_ord = tcx.lang_items().partial_ord_trait();
+		let comparing = [eq, ord, partial_ord, tcx.get_diagnostic_item(rustc_span::sym::Eq)];
 		let mut out = Vec::new();
 		for bb in body.basic_blocks.iter() {
-			if let TerminatorKind::Call { func, .. } = &bb.terminator().kind
-				&& let ty::FnDef(_, args) = *func.ty(body, tcx).kind()
-			{
-				for t in args.skip_binder().types() {
-					out.extend(self.comparisons(t));
-				}
+			let TerminatorKind::Call { func, .. } = &bb.terminator().kind else {
+				continue;
+			};
+			let ty::FnDef(callee, args) = *func.ty(body, tcx).kind() else {
+				continue;
+			};
+			let args = args.skip_binder();
+			let tr = tcx.trait_of_assoc(callee);
+			let on = args.types().next();
+			let direct = match on {
+				Some(t) if tr.is_some() && tr == eq => self.hand_eq(t),
+				Some(t) if tr.is_some() && (tr == ord || tr == partial_ord) => self.hand_cmp(t),
+				_ => None,
+			};
+			// The impl a direct comparison calls, but nothing it compares through instances.
+			if let Some(f) = direct {
+				out.push(f);
+				continue;
+			}
+			let bound = tcx.param_env(callee).caller_bounds().all_clauses(tcx).iter().any(|p| {
+				p.as_trait_clause()
+					.is_some_and(|t| comparing.contains(&Some(t.def_id())))
+			});
+			if !bound {
+				continue;
+			}
+			for t in args.types() {
+				out.extend(self.comparisons(t));
 			}
 		}
 		out
@@ -252,6 +282,8 @@ impl<'tcx> Cx<'tcx> {
 		self.krate = outer;
 		self.module(adt.krate).fns.push(text);
 		self.instanced.insert(adt);
+		// The half it derives, if any, after the half it writes.
+		self.waiting.push(adt);
 		self.flush_derivings();
 	}
 
@@ -275,12 +307,18 @@ impl<'tcx> Cx<'tcx> {
 			self.krate = did.krate;
 			let name = self.adt_name(did);
 			self.krate = outer;
-			let classes = match self.structural_ord(ty) {
-				true => "BEq, Ord",
-				false => "BEq",
-			};
-			let text = format!("deriving instance {classes} for {name}\n");
-			self.module(did.krate).fns.push(text);
+			// A class the type derives, and does not write by hand.
+			let mut classes = Vec::new();
+			if self.custom_eq(did).is_none() && self.structural_eq(ty) {
+				classes.push("BEq");
+			}
+			if self.custom_cmp(did).is_none() && self.structural_ord(ty) {
+				classes.push("Ord");
+			}
+			if !classes.is_empty() {
+				let text = format!("deriving instance {} for {name}\n", classes.join(", "));
+				self.module(did.krate).fns.push(text);
+			}
 		}
 	}
 

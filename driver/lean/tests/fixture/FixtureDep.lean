@@ -134,14 +134,14 @@ def short.Short.shared (self : short.Short) : Rust.M short.Short := do
   let t19 := padded
   return ({ x0 := (short.Repr'.Shared (1 : UInt16) t19 : short.Repr') } : short.Short)
 
-def short.Short.PartialEq.eq (self : short.Short) (other : short.Short) : Rust.M Bool := do
-  let t3 := (← self.as_str)
-  return decide (t3 = (← other.as_str))
-
 def short.Short.Ord.cmp (self : short.Short) (other : short.Short) : Rust.M Ordering := do
   let t4 := (← self.as_str)
   let t7 := (← other.as_str)
   return compare t4 t7
+
+def short.Short.PartialEq.eq (self : short.Short) (other : short.Short) : Rust.M Bool := do
+  let t3 := (← self.as_str)
+  return decide (t3 = (← other.as_str))
 
 /-- `fixture_dep::short::Short`'s hand-written comparisons, which Lean's instances call -/
 instance : BEq short.Short := ⟨fun a b => Rust.compared (short.Short.PartialEq.eq a b)⟩

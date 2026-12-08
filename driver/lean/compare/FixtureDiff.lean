@@ -421,7 +421,10 @@ def case : D (List String) := do
     let q ← str; let lo ← str; let hi ← str
     let keyed ← expect "short_keyed" (cases.short.keyed keys q lo hi)
       (pair (pair (opt u8) boolean) (pair boolean (pair (arr u8) u64)))
-    pure (compared ++ picked ++ keyed)
+    let v ← arr u8; let k ← u8
+    let mixed ← expect "short_mixed" (cases.short.mixed v k)
+      (pair (pair (arr u8) boolean) (pair boolean (pair boolean (pair ordering u64))))
+    pure (compared ++ picked ++ keyed ++ mixed)
   | _ => throw "kind"
 
 def main (args : List String) : IO UInt32 := do

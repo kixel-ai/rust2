@@ -2296,6 +2296,67 @@ pub mod cases {
 			((x < y, x >= y), ((&x).cmp(&y), (format!("{}", lo.as_str()), format!("{}", hi.as_str()))))
 		}
 
+		/// An order written by hand, reversed, beside a derived `PartialEq`.
+		#[derive(Clone, Copy, PartialEq, Eq)]
+		pub struct Rev(pub u8);
+
+		impl PartialOrd for Rev {
+			fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+				Some(self.cmp(other))
+			}
+		}
+
+		impl Ord for Rev {
+			fn cmp(&self, other: &Self) -> Ordering {
+				other.0.cmp(&self.0)
+			}
+		}
+
+		/// A type deriving `PartialEq` over a `Rev`.
+		#[derive(PartialEq)]
+		pub struct Wrapped(pub Rev);
+
+		/// Both written by hand, `eq` by the order.
+		#[derive(Clone, Copy)]
+		pub struct Id(pub u8);
+
+		impl PartialEq for Id {
+			fn eq(&self, other: &Self) -> bool {
+				self <= other && other <= self
+			}
+		}
+
+		impl Eq for Id {}
+
+		impl PartialOrd for Id {
+			fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+				Some(self.cmp(other))
+			}
+		}
+
+		impl Ord for Id {
+			fn cmp(&self, other: &Self) -> Ordering {
+				(self.0 / 2).cmp(&(other.0 / 2))
+			}
+		}
+
+		/// A set ordered by `Rev`'s reversed order, `==` derived over it, and `Id`s compared
+		/// and pushed, which compares nothing.
+		pub fn mixed(v: &[u8], k: u8) -> ((Vec<u8>, bool), (bool, (bool, (Ordering, usize)))) {
+			let mut s = BTreeSet::new();
+			let mut ids = Vec::new();
+			for x in v {
+				s.insert(Rev(*x));
+				ids.push(Id(*x));
+			}
+			let items = s.iter().map(|r| r.0).collect();
+			let first = v.first().copied().unwrap_or(0);
+			(
+				(items, s.contains(&Rev(k))),
+				(Wrapped(Rev(k)) == Wrapped(Rev(first)), (Id(k) == Id(first), (Id(k).cmp(&Id(first)), ids.len()))),
+			)
+		}
+
 		/// A map and a set of `keys`, looked up by a `str` and by a key, and spanned by `str`s.
 		pub fn keyed(keys: &[Short], q: &str, lo: &str, hi: &str) -> ((Option<u8>, bool), (bool, (Vec<u8>, usize))) {
 			let mut m = BTreeMap::new();
@@ -2805,6 +2866,26 @@ pub mod refused {
 		}
 	}
 
+	/// A `partial_cmp` that is not `Some(self.cmp(other))`, so `<` and a map's order differ.
+	#[derive(PartialEq, Eq)]
+	pub struct Skewed(pub u8);
+
+	impl PartialOrd for Skewed {
+		fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+			Some(other.cmp(self))
+		}
+	}
+
+	impl Ord for Skewed {
+		fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+			self.0.cmp(&other.0)
+		}
+	}
+
+	pub fn skewed(s: &std::collections::BTreeSet<Skewed>, k: &Skewed) -> bool {
+		s.contains(k)
+	}
+
 	pub fn odd(s: &std::collections::BTreeSet<Odd>, k: &Odd) -> bool {
 		s.contains(k)
 	}
@@ -3179,6 +3260,27 @@ pub mod refused {
 					Repr::Empty => "",
 				}
 			}
+		}
+
+		enum Turned {
+			Inline { len: u8, buf: [u8; 4] },
+			Empty,
+		}
+
+		fn turned_str(c: &Turned) -> usize {
+			match c {
+				Turned::Inline { len, buf } => unsafe { std::str::from_utf8_unchecked(&buf[..*len as usize]) }.len(),
+				Turned::Empty => 0,
+			}
+		}
+
+		/// Bytes written through a `&mut` cast to a slice, which reverses a character's bytes.
+		pub fn turned(s: &str) -> usize {
+			let mut buf = [0; 4];
+			buf[..s.len()].copy_from_slice(s.as_bytes());
+			let t: &mut [u8] = &mut buf;
+			t.reverse();
+			turned_str(&Turned::Inline { len: s.len() as u8, buf })
 		}
 
 		/// Bytes that are no `str`'s.

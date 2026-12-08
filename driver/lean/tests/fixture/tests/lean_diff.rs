@@ -1034,6 +1034,9 @@ fn case(rng: &mut Rng) -> W {
 			let (q, lo, hi) = (rng.text(), rng.text(), rng.text());
 			w.put(q.as_str()).put(lo.as_str()).put(hi.as_str());
 			outcome(&mut w, || short::keyed(&keys, &q, &lo, &hi));
+			let (v, k) = (rng.bytes(), rng.byte());
+			w.put(&v).put(k);
+			outcome(&mut w, || short::mixed(&v, k));
 		}
 		_ => {
 			let m: BTreeMap<Rank, u16> = (0..rng.below(5)).map(|_| (rng.rank(), rng.below(1000) as u16)).collect();

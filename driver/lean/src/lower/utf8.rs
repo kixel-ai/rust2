@@ -480,12 +480,17 @@ impl<'tcx> Cx<'tcx> {
 				Mir::Holds(false) => continue,
 				Mir::Holds(true) => return Err(format!("{what}: `{}` has no MIR to read", tcx.def_path_str(did))),
 			};
-			self.body_keeps(did, body, field).map_err(|(span, why)| {
-				format!(
-					"{what}: {why} at {}",
-					tcx.sess.source_map().span_to_diagnostic_string(span)
-				)
-			})?;
+			// A constant expression borrowed for `'static` is promoted out into a body of its own.
+			let promoted = tcx.promoted_mir(did);
+			std::iter::once(body)
+				.chain(promoted.iter())
+				.try_for_each(|body| self.body_keeps(did, body, field))
+				.map_err(|(span, why)| {
+					format!(
+						"{what}: {why} at {}",
+						tcx.sess.source_map().span_to_diagnostic_string(span)
+					)
+				})?;
 		}
 		Ok(())
 	}
@@ -510,6 +515,7 @@ impl<'tcx> Cx<'tcx> {
 						| DefKind::Closure
 						| DefKind::Const
 						| DefKind::AssocConst
+						| DefKind::AnonConst
 						| DefKind::Static { .. }
 				) && !bodiless(tcx, did)
 			})
@@ -648,6 +654,28 @@ impl<'tcx> Cx<'tcx> {
 	}
 }
 
+/// Whether an rvalue borrows `buf` mutably, or moves, copies, or casts a `&mut` to it.
+struct Aliased<'a> {
+	buf: Local,
+	tracked: &'a [Local],
+	found: bool,
+}
+
+impl<'tcx> mir::visit::Visitor<'tcx> for Aliased<'_> {
+	fn visit_place(&mut self, place: &Place<'tcx>, ctx: mir::visit::PlaceContext, _: mir::Location) {
+		use mir::visit::{NonMutatingUseContext, PlaceContext};
+		if !self.tracked.contains(&place.local) {
+			return;
+		}
+		let moved = matches!(
+			ctx,
+			PlaceContext::NonMutatingUse(NonMutatingUseContext::Copy | NonMutatingUseContext::Move)
+		) && place.local != self.buf
+			&& place.projection.is_empty();
+		self.found |= ctx.is_mutating_use() || moved;
+	}
+}
+
 /// Whether `buf` and `len` are both read from one value of the variant, as a copy of it,
 /// from a place that holds that value wherever the body reads it.
 fn copied(buf: &Sym, len: &Sym, field: Field) -> bool {
@@ -751,7 +779,17 @@ fn built<'tcx>(reader: &mut Reader<'_, 'tcx>, mut buf: Local, at: mir::Location,
 						continue;
 					}
 				}
-				if through(&borrows, place.local).is_some() {
+				// Any other `&mut` into it, or a `&mut` to it moved, copied, or cast elsewhere,
+				// could write it unseen.
+				let mut tracked: Vec<Local> = borrows.iter().map(|b| b.0).collect();
+				tracked.push(buf);
+				let mut aliased = Aliased {
+					buf,
+					tracked: &tracked,
+					found: false,
+				};
+				mir::visit::Visitor::visit_rvalue(&mut aliased, rvalue, mir::Location::START);
+				if aliased.found || through(&borrows, place.local).is_some() {
 					return Err("its bytes are written through a reference the translation cannot follow".into());
 				}
 				if place.local != buf {

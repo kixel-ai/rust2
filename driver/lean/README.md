@@ -126,7 +126,7 @@ Verus measured on one 32-core x86_64 Linux host. The rust2-lean and Aeneas colum
 The comparison regenerates the Lean sources and Rust outcomes on every run. Lake tracks
 the modules' contents and imports and builds one native replay executable for both inputs.
 
-The census of everything `crate::route::relay` reaches in the `Router` at that revision translates 129 of 153 functions.
+The census of everything `crate::route::relay` reaches in the `Router` at that revision translates 133 of 157 functions.
 Of its 12 refusals, one is `tier`'s `impl Iterator` parameter; the rest are writing a variant's field in place (4), `vec!`'s `Box::new_uninit` (2), two promoted constants, a closure that may panic over a flat map's items that may panic, one recursion, and a lookup in a set of references by a value.
 
 ## Fixture comparison
