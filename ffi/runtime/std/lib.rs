@@ -1686,7 +1686,7 @@ impl Node {
 				Ok(_) => Ok(ticket),
 				Err(status) => {
 					self.unshared(ticket);
-					Err(status)
+					Err(unnamed(status))
 				}
 			};
 		}
@@ -1697,7 +1697,9 @@ impl Node {
 	fn shared_slow(&self) -> Result<Ticket, Status> {
 		let mut column = NO_COLUMN;
 		let listed = self.acquire(&mut column, 0)?;
-		self.touch().inspect_err(|_| self.release(column, 0, listed))?;
+		self.touch()
+			.map_err(unnamed)
+			.inspect_err(|_| self.release(column, 0, listed))?;
 		Ok(Ticket::new(column, listed))
 	}
 
@@ -1715,7 +1717,9 @@ impl Node {
 	fn local(&self) -> Result<Ticket, Status> {
 		let mut column = NO_COLUMN;
 		let listed = self.acquire_local(&mut column, 0)?;
-		self.touch().inspect_err(|_| self.release_local(column, 0, listed))?;
+		self.touch()
+			.map_err(unnamed)
+			.inspect_err(|_| self.release_local(column, 0, listed))?;
 		Ok(Ticket::new(column, listed))
 	}
 
@@ -1770,6 +1774,17 @@ impl Node {
 		}
 		status
 	}
+}
+
+/// `status`, which a check met a borrow with that no node names the holder of, as a use
+/// through a `&mut` loan or of a `RefMut` is: so `<prefix>_status_holder` names none rather
+/// than an earlier failure's.
+#[cold]
+fn unnamed(status: Status) -> Status {
+	if matches!(status, Status::Exclusive | Status::Borrowed) {
+		HOLDER.set(std::ptr::null());
+	}
+	status
 }
 
 impl<T> Object<T> {

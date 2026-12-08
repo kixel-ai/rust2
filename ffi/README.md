@@ -399,8 +399,10 @@ in the [generation benchmark](../bench/generation/README.md).
   its handle as it was. A
   value that is not `Sync` is shared on one thread at a time, and held exclusively by a
   future, which may be polled on any thread. A borrow Rust would refuse at compile time,
-  or a moved-out handle, fails the call before any Rust code runs, so it changes nothing,
-  and frees each buffer the caller handed it, as a call that ran would:
+  or a moved-out handle, fails the call before any Rust code runs, so it changes no value,
+  though a direct use it checked first may have ended a `&mut` borrow lent from one, as any
+  use of the value does in Rust, and frees each buffer the caller handed it, as a call that
+  ran would:
   a function taking a handle, as its receiver or held in any value it takes, takes a
   trailing `std_status *status`,
   through which it writes the `STD_STATUS_*` that failed, returning a zeroed value,

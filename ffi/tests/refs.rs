@@ -682,3 +682,58 @@ fn not_send_stays_on_the_thread_itself() {
 	assert_eq!(other.join().unwrap(), (Err(Status::Thread), Err(Status::Thread)));
 	assert_eq!(with_mut(m, |c: &mut Cell<u32>| c.get()), Ok(3));
 }
+
+/// `let r = &src.entries[0]; drop(src); let v = ..; let w = &mut v; r.id`: a use after its
+/// lender's free fails before it touches the lock of the value its node went to, even one
+/// held another way.
+#[test]
+fn use_after_free_leaves_the_next_value_s_lock() {
+	let src = source();
+	let r = src.lend(|s| &s.entries[0]).unwrap();
+	src.close().unwrap();
+	// SAFETY: as in `Handle::with`, for `src`'s handle, which no other frees.
+	unsafe { Src::free(src.0) };
+	let next = source();
+	let held = next.with_mut(|_| id(r)).unwrap();
+	assert_eq!(held, Err(Status::Outlived));
+	next.with(|_| ()).unwrap();
+}
+
+/// Two threads each reborrowing `&*m` of one `RefMut<Cell<u32>>`: Rust has one thread at a
+/// time use the `Cell`, so a use of one reborrow waits for none of the other in progress.
+#[test]
+fn not_sync_reborrows_hold_one_thread() {
+	type Locked = Object<std::sync::Mutex<Cell<u32>>>;
+	let root = Locked::new(std::sync::Mutex::new(Cell::new(1)));
+	let m = {
+		// SAFETY: as in `Handle::with`.
+		let mut value = unsafe { Locked::borrow_mut(root, WHAT) }.unwrap();
+		let ptr: *mut Cell<u32> = value.get_mut().unwrap();
+		Ref::new_mut(ptr.cast_const().cast(), 0, &[value.lends_mut(false)], true)
+	};
+	let reborrow = move || {
+		// SAFETY: as in `with`.
+		let held = unsafe { m.hold(Use::Shared { sync: false }) }.unwrap();
+		Ref::new_local(m.ptr, 0, &[held.lends()], true)
+	};
+	let get = |r: Ref| with(r, false, |c: &Cell<u32>| c.get());
+	let mine = reborrow();
+	let (made, used) = (std::sync::Barrier::new(2), std::sync::Barrier::new(2));
+	let theirs = std::thread::scope(|scope| {
+		let other = scope.spawn(|| {
+			let theirs = reborrow();
+			made.wait();
+			used.wait();
+			get(theirs)
+		});
+		made.wait();
+		// SAFETY: as in `with`.
+		let held = unsafe { mine.hold(Use::Shared { sync: false }) }.unwrap();
+		used.wait();
+		let theirs = other.join().unwrap();
+		drop(held);
+		theirs
+	});
+	assert_eq!(theirs, Err(Status::Thread));
+	assert_eq!(get(mine), Ok(1));
+}

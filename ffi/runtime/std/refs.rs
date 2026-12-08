@@ -36,7 +36,7 @@ use std::mem::MaybeUninit;
 use super::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
 use super::atomic::{AtomicU64, AtomicUsize, fence};
 use super::lend::{self, DERIVED, EPOCH, EXCL, HELD, LENT_MUT, Lend, Node, ONE, TAGS, USER, USERS, lent};
-use super::{NO_COLUMN, StaticMutex, Status, os_thread, thread};
+use super::{NO_COLUMN, StaticMutex, Status, os_thread, thread, unnamed};
 
 /// The tag of a derived node's address naming a `RefMut`'s own node, which a use holds, not
 /// one it only passes through.
@@ -296,11 +296,11 @@ impl Derived {
 				Use::Exclusive if now & HELD != 0 => return Err(self.met(now)),
 				Use::Exclusive => ((now & !LENT_MUT) + EPOCH) | EXCL,
 				Use::Shared { sync } => {
-					let next = self.share(now)?;
-					match (sync, now & ONE != 0) {
-						(false, false) if now & USERS != 0 => return Err(Status::Borrowed),
-						(false, false) => next | ONE,
-						_ => next,
+					let next = self.shared(now, sync)?;
+					match now & LENT_MUT != 0 {
+						true if now & USERS != 0 => return Err(unnamed(Status::Exclusive)),
+						true => (next & !LENT_MUT) + EPOCH,
+						false => next,
 					}
 				}
 			};
@@ -316,50 +316,48 @@ impl Derived {
 		}
 	}
 
-	/// The state after a shared use of this `RefMut` joins those holding it, now `now`: ending
-	/// its `&mut` loan, unless a use through that is in progress.
-	fn share(&self, now: u64) -> Result<u64, Status> {
-		if now & (EXCL | ONE) != 0 && (now & EXCL != 0 || self.holder.load(Relaxed) != thread()) {
+	/// The state after a shared use joins those holding this node, now `now`: on this thread
+	/// alone unless `sync`, as a use of a referent that is not `Sync` is.
+	fn shared(&self, now: u64, sync: bool) -> Result<u64, Status> {
+		let one = now & ONE != 0;
+		if now & EXCL != 0 || one && self.holder.load(Relaxed) != thread() {
 			return Err(self.met(now));
 		}
-		if now & USERS == USERS {
-			return Err(Status::Borrowed);
-		}
-		match now & LENT_MUT != 0 {
-			true if now & USERS != 0 => Err(Status::Exclusive),
-			true => Ok(((now + USER) & !LENT_MUT) + EPOCH),
-			false => Ok(now + USER),
+		match (now & USERS, sync || one) {
+			(USERS, _) | (_, false) if now & USERS != 0 => Err(unnamed(Status::Borrowed)),
+			(_, false) => Ok((now + USER) | ONE),
+			_ => Ok(now + USER),
 		}
 	}
 
 	/// Why a use cannot hold this node, which another holds as `now` says.
 	fn met(&self, now: u64) -> Status {
-		if now & EXCL != 0 {
+		unnamed(if now & EXCL != 0 {
 			Status::Exclusive
 		} else if now & ONE != 0 && self.holder.load(Relaxed) != thread() {
 			Status::Thread
 		} else {
 			Status::Borrowed
-		}
+		})
 	}
 
-	/// Enter a use through a borrow lent from this `RefMut`'s node at `state`: until
-	/// [`Self::leave`], the node stays as it lent, so no use of the `RefMut` ends what it lent,
-	/// and no scan frees it.
-	fn enter(&self, state: u64) -> Result<(), Status> {
+	/// Enter a use through a borrow lent from this `RefMut`'s node at `state`, on this thread
+	/// alone unless `sync`, as the `RefMut`'s own shared use is: until [`Self::leave`], the node
+	/// stays as it lent, so no use of the `RefMut` ends what it lent, and no scan frees it.
+	fn enter(&self, state: u64, sync: bool) -> Result<(), Status> {
 		let mut now = self.state.load(Acquire);
 		loop {
 			if now & FREEING == FREEING || lent(now) != state {
 				return Err(Status::Outlived);
 			}
-			if now & (EXCL | ONE) != 0 && (now & EXCL != 0 || self.holder.load(Relaxed) != thread()) {
-				return Err(self.met(now));
-			}
-			if now & USERS == USERS {
-				return Err(Status::Borrowed);
-			}
-			match self.state.compare_exchange_weak(now, now + USER, Acquire, Acquire) {
-				Ok(_) => return Ok(()),
+			let next = self.shared(now, sync)?;
+			match self.state.compare_exchange_weak(now, next, Acquire, Acquire) {
+				Ok(_) => {
+					if next & ONE != 0 && now & ONE == 0 {
+						self.holder.store(thread(), Relaxed);
+					}
+					return Ok(());
+				}
 				Err(was) => now = was,
 			}
 		}
@@ -532,6 +530,11 @@ impl Roots {
 		let same = |(held, ..): &(&'static Node, How, bool)| std::ptr::eq(*held, node);
 		let mut entered = false;
 		if !self.values.update(same, |(.., was)| entered = *was) {
+			// A use after the value's free fails here, before it takes a lock the node's next
+			// value may hold in another mode.
+			if !lend.stands() {
+				return Err(Status::Outlived);
+			}
 			// A lender moved out meanwhile is gone, as its state says once it is checked.
 			let gone = |status| match status {
 				Status::Moved => Status::Outlived,
@@ -545,7 +548,7 @@ impl Roots {
 			self.values.push((node, how, false));
 		}
 		if lend.state & LENT_MUT != 0 && !entered {
-			node.enter(lend.state)?;
+			node.enter(lend.state).map_err(unnamed)?;
 			self.values.update(same, |(.., entered)| *entered = true);
 		}
 		Ok(())
@@ -627,8 +630,10 @@ impl Ref {
 	}
 
 	/// A `&T` of a value that is not `Sync`, which stays on its thread: the one this acts as if
-	/// `send`, as its referent and every lender are `Send`, so their locks keep it off any
-	/// other, else this one. From no lender, this thread's home node, as nothing else does.
+	/// `send`, which only holds where the referent and every lender are `Send` and no lender is
+	/// `Sync`, so the lenders' locks, which hold such a value on one thread, keep the referent
+	/// off any other; else this thread itself. From no lender, this thread's home node, as
+	/// nothing else keeps it.
 	pub fn new_local(ptr: *const c_void, len: usize, lends: &[Lend], send: bool) -> Self {
 		let lend = match parents(lends) {
 			[None, _] => home(),
@@ -725,7 +730,7 @@ impl Ref {
 				}
 				Lender::Static => continue,
 				Lender::Mut(node) => {
-					node.enter(lend.state)?;
+					node.enter(lend.state, sync)?;
 					held.entered.push(node);
 					// Entered, it stays as it lent, and so do its fields.
 					node.read(|| true).map_or([None, None], |(parents, _)| parents)

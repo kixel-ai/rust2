@@ -55,6 +55,11 @@ fn thread() -> usize {
 	})
 }
 
+/// The runtime's note that no node names a borrow's holder: none here.
+fn unnamed(status: Status) -> Status {
+	status
+}
+
 /// The id of the thread itself, which none here acts for another as.
 fn os_thread() -> usize {
 	thread()
