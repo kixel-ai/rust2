@@ -17,9 +17,9 @@ Root cause (from [#1519](https://github.com/kixel-ai/rust2/pull/1519)):
 
 Implementation:
 
-- Track types that contain a non-native-key `HashMap` or `HashSet` (directly or nested inside `Option`, `Result`, `Vec`, `Tuple`, `Record`, or `Enum`) in `ffi/src/python.rs` and `ffi/src/kotlin.rs`, leaving ordered collections (`Vec`, `BTreeMap`, `BTreeSet`, `VecDeque`, arrays) and native-key `dict`/`set`/`Map`/`Set` on their existing comparators.
-- Emit type-directed unordered entry comparison in Python (`__eq__`, preserving IEEE float / NaN and buffer `_same` semantics and keeping records unhashable) and in Kotlin (`equals` and order-independent `hashCode`, e.g., commutative sum/XOR over per-entry hashes so equal maps/sets always produce equal `hashCode`s).
-- Add records (and a nested case) holding both a native-key and a record-key `HashMap`/`HashSet` to `ffi/fixtures/api`, and test explicit entry permutations (not relying on Rust iteration order), changed map values, set member mismatches, order-sensitive `Vec` controls, and Kotlin `hashCode` agreement across permutations.
+- Track types that transitively contain a non-native-key `HashMap` or `HashSet` (directly or nested inside `Option`, `Result`, `Vec`, `Tuple`, `Record`, `Enum`, or as values inside a native-key `HashMap`) in `ffi/src/python.rs` and `ffi/src/kotlin.rs`, leaving only containers that transitively hold no affected hash collection on their existing comparators.
+- Preserve each outer container's ordering rule (positional for `Vec`, `BTreeMap`, `BTreeSet`, `VecDeque`, and arrays; keyed lookup for native-key `dict`/`Map`) and apply type-directed unordered entry comparison recursively in Python (`__eq__`, preserving IEEE float / NaN and buffer `_same` semantics and keeping records unhashable) and in Kotlin (`equals` and order-independent `hashCode`, e.g., commutative sum/XOR over per-entry recursive hashes so equal maps/sets always produce equal `hashCode`s).
+- Add records (including a nested case such as `HashMap<u32, HashSet<(u32, u32)>>` and `Vec<HashMap<Key, u32>>`) holding both native-key and non-native-key `HashMap`/`HashSet` fields to `ffi/fixtures/api`, and test explicit entry permutations (not relying on Rust iteration order), changed map values, set member mismatches, order-sensitive `Vec` controls, and Kotlin `hashCode` agreement across permutations.
 
 ## Closes
 

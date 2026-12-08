@@ -16,8 +16,8 @@ Root cause (widened by [#1519](https://github.com/kixel-ai/rust2/pull/1519) cros
 Implementation:
 
 - Key Swift's noncopyable tuple collection, emission, and type/conversion lookup by Swift element layout (or normalized Swift-distinct tuple key) rather than the C stem, keeping C tuple struct names and layouts unchanged.
-- Preserve existing unambiguous Swift tuple struct names where no collision occurs, reserve names via `self.claim` and the existing surface lock (`ffi/src/lock.rs`, keyed by `"tuple <rust spelling>"`), and allocate deterministic, export-order-independent names on collisions.
-- Add fixture exports covering both `(Object, Vec<T>)` beside `(Object, [T; N])` and `(Object, HashMap<K, V>)` beside `(Object, BTreeMap<K, V>)` / `(Object, Vec<(K, V)>)`, verify both compile and round-trip in Swift, and add a unit test confirming locked names stay identical when export order changes.
+- Preserve existing unambiguous Swift tuple struct names where no collision occurs, reserve names via `self.claim`, and give colliding Swift tuple structs distinct surface-lock keys (such as `tuple <spell> / as <swift layout>`, matching `lock::exception` in `ffi/src/lock.rs:120-131`, since `Abi::spell` delegates non-tuple elements to `Abi::key` and otherwise overwrites colliding keys) while indexing Swift-only structs emitted for whole tuple returns in `ffi/src/lock.rs` as well. Allocate deterministic, export-order-independent names on collisions.
+- Add fixture exports covering both `(Object, Vec<T>)` beside `(Object, [T; N])` and `(Object, HashMap<K, V>)` beside `(Object, BTreeMap<K, V>)` / `(Object, Vec<(K, V)>)` (including a whole tuple return), verify both compile and round-trip in Swift, and add a unit test confirming the disambiguated colliding pair's locked names stay identical when export order changes.
 
 ## Closes
 
