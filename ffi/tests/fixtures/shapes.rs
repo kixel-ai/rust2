@@ -3014,7 +3014,16 @@ fn dart(built: &Built, calls: &[Call]) -> String {
 			Kind::Pair => format!("s.pair{n}({}, {}, {})", make(seed), u(seed), make(other)),
 			Kind::Maybe => match seed % 2 {
 				0 => format!("s.maybe{n}(null)"),
-				_ => format!("s.maybe{n}({})", make(seed)),
+				_ => {
+					// An `Option` shape's value is wrapped in the runtime's `Option`, as `maybe` takes
+					// it inside another.
+					let made = declaration(&source, &format!("make{n}("));
+					let made = made.split_once(&format!(" make{n}(")).unwrap().0;
+					match dart_options(made) {
+						0 => format!("s.maybe{n}({})", make(seed)),
+						k => format!("s.maybe{n}({})", dart_wrapped(k, &make(seed), 0)),
+					}
+				}
 			},
 			Kind::Held => {
 				let _ = writeln!(
@@ -3060,6 +3069,39 @@ fn dart(built: &Built, calls: &[Call]) -> String {
 	}
 	let main: String = shapes.iter().map(|n| format!("  await shape{n}();\n")).collect();
 	format!("import 'package:{name}/{name}.dart' as s;\n\n{sinks}{body}Future<void> main() async {{\n{main}}}\n")
+}
+
+/// How many `Option`s deep the Dart type `dt` is, as the binding spells `Option<T>` as `T?`,
+/// and one inside another as a nullable of the runtime's `Option`, of the inner one's value.
+fn dart_options(dt: &str) -> usize {
+	match (
+		dt.strip_prefix("Option<").and_then(|rest| rest.strip_suffix(">?")),
+		dt.strip_suffix('?'),
+	) {
+		(Some(inner), _) => dart_options(inner) + 2,
+		(None, Some(_)) => 1,
+		(None, None) => 0,
+	}
+}
+
+/// The Dart expression of the runtime's `Option` of `e`, a value of `k` `Option`s as the
+/// binding spells them: its value is that of `k - 1` of them.
+fn dart_wrapped(k: usize, e: &str, depth: usize) -> String {
+	let v = format!("v{depth}");
+	let some = match k {
+		1 => v.clone(),
+		// A nullable of the runtime's `Option` of `k - 2`, which is `k - 1` as the binding
+		// spells them: a `None` its null.
+		_ => {
+			let x = format!("x{depth}");
+			let value = match k {
+				2 => x.clone(),
+				_ => dart_wrapped(k - 2, &x, depth + 1),
+			};
+			format!("switch ({v}) {{ s.None() => null, s.Some(value: final {x}) => {value} }}")
+		}
+	};
+	format!("switch ({e}) {{ final {v}? => s.Some({some}), _ => s.None() }}")
 }
 
 /// The web driver, run by Node over the module the export's `web` feature builds, which it

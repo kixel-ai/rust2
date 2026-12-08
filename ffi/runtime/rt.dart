@@ -1040,6 +1040,25 @@ final class _Native {
   BigInt u128Of(_U128 c) =>
       BigInt.from(c.hi).toUnsigned(64) << 64 | BigInt.from(c.lo).toUnsigned(64);
 
+  void i128(_U128 dst, BigInt value) {
+    // Negative, its bit length is that of its two's complement less its sign bit.
+    if (value.bitLength > 127) {
+      throw ArgumentError.value(value, 'value', "out of range for Rust's i128");
+    }
+    // Each half of its two's complement bits as the int that holds its 64.
+    dst.lo = value.toSigned(64).toInt();
+    dst.hi = (value >> 64).toSigned(64).toInt();
+  }
+
+  /// The high half is signed, as the `int` holding its bits reads it.
+  BigInt i128Of(_U128 c) => BigInt.from(c.hi) << 64 | BigInt.from(c.lo).toUnsigned(64);
+
+  /// A 128-bit `NonZero`'s integer, which Rust's type holds only if it is not zero.
+  BigInt nonZeroBig(BigInt v) => v != BigInt.zero ? v : throw ArgumentError.value(v, 'NonZero', 'a NonZero is zero');
+
+  /// The [Option] of `v`, a value whose `None` C passes as its null.
+  Option<T> option<T extends Object>(T? v) => v == null ? None<T>() : Some<T>(v);
+
   int u8(int v) => v >= 0 && v <= 0xff ? v : throw RangeError.range(v, 0, 0xff);
   int u16(int v) => v >= 0 && v <= 0xffff ? v : throw RangeError.range(v, 0, 0xffff);
   int u32(int v) => v >= 0 && v <= 0xffffffff ? v : throw RangeError.range(v, 0, 0xffffffff);
