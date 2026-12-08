@@ -669,7 +669,14 @@ state lives in a [node](runtime/std/lend.rs) of that pool, whose memory never re
 allocator: a borrow lent from the handle names the node and its epoch, which moves on as the
 value changes through `&mut`, moves out, or drops, and again before the node holds another
 value, so the borrow fails with `STD_STATUS_OUTLIVED` rather than reading what is gone. A
-node goes free only as its handle's last free, which no use may race. Its version is
+node goes free only as its handle's last free, which no use may race. A borrow Rust returns,
+a [`Ref`](runtime/std/refs.rs), names its lender and the state it was lent at: a handle's
+node, or a derived node of a second pool, which a `&mut`, a borrow of more than one lender,
+or a `&T` of a value that is not `Sync` takes, and which names its own lenders in turn. A use
+walks those to the handles' nodes, holds them, and then checks each node on the way still
+stands. A derived node is dead once a state it names moves on, which never moves back, so a
+scan frees dead ones when the pool runs out, and the pool grows only when a scan frees under
+half, which keeps it within twice the most ever live. Its version is
 `0.<ABI>.<patch>`, so Cargo's compatible line, the 0.x minor version, is its ABI,
 `rust2_std::ABI`: a change to what
 [`abi.txt`](runtime/std/abi.txt) holds (the layout of a `#[repr(C)]` type,

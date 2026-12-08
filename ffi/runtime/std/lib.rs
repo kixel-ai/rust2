@@ -41,7 +41,17 @@ use std::task::Poll;
 mod android;
 mod borrow;
 mod lend;
-use lend::{Lend, Live, Node};
+mod refs;
+pub use lend::Lend;
+use lend::{Live, Node};
+pub use refs::{Ref, Roots, Use};
+
+/// How many derived nodes the pool of `refs.rs` has made, which a test reads to see it reuse
+/// them.
+#[cfg(test)]
+pub fn derived() -> usize {
+	refs::made()
+}
 #[cfg(feature = "dart")]
 pub mod dart;
 #[cfg(feature = "node")]
@@ -1407,7 +1417,6 @@ pub struct Lender {
 	/// The lender's handle, which keeps its value as long as the borrow's handle lives.
 	keep: Arc<dyn Send + Sync>,
 	lend: Lend,
-	local: bool,
 }
 
 impl Node {
@@ -1665,10 +1674,12 @@ impl Node {
 	}
 
 	/// [`Self::acquire`], as a [`Ticket`]: inlined, for a handle no other lent, as far as
-	/// taking the count when no borrow contends for it.
+	/// taking the count when no borrow contends for it. A direct use of the value, so it ends
+	/// the value's `&mut` loan, as using a lender does under Rust's non-lexical lifetimes.
 	#[inline(always)]
 	fn shared(&self) -> Result<Ticket, Status> {
 		if self.made().lender.is_none() && self.borrow.count() {
+			self.touch();
 			return Ok(Ticket::new(NO_COLUMN, 0));
 		}
 		self.shared_slow()
@@ -1678,6 +1689,7 @@ impl Node {
 	fn shared_slow(&self) -> Result<Ticket, Status> {
 		let mut column = NO_COLUMN;
 		let listed = self.acquire(&mut column, 0)?;
+		self.touch();
 		Ok(Ticket::new(column, listed))
 	}
 
@@ -1690,10 +1702,12 @@ impl Node {
 		self.borrow.unshare(&TABLE, ticket.column(), ticket.listed() & 1 != 0);
 	}
 
-	/// The [`Ticket`] of a borrow [`Self::acquire_local`] takes.
+	/// The [`Ticket`] of a borrow [`Self::acquire_local`] takes, a direct use as
+	/// [`Self::shared`]'s.
 	fn local(&self) -> Result<Ticket, Status> {
 		let mut column = NO_COLUMN;
 		let listed = self.acquire_local(&mut column, 0)?;
+		self.touch();
 		Ok(Ticket::new(column, listed))
 	}
 
@@ -1709,15 +1723,15 @@ impl Node {
 
 	/// For a handle lent from another, hold that one for a use of this one.
 	fn hold_lender(&self, column: &mut usize, level: u32, pin: bool) -> Result<u64, Status> {
-		match self.made().lender {
-			Some((lend, local)) => lend.node.hold(lend.state, local, pin, column, level),
+		match self.made().lender.and_then(|lend| Some((lend.node()?, lend.state))) {
+			Some(((node, local), state)) => node.hold(state, local, pin, column, level),
 			None => Ok(0),
 		}
 	}
 
 	fn release_lender(&self, column: usize, level: u32, listed: u64, pin: bool) {
-		if let Some((lend, local)) = self.made().lender {
-			lend.node.unhold(local, pin, column, level, listed);
+		if let Some((node, local)) = self.made().lender.and_then(Lend::node) {
+			node.unhold(local, pin, column, level, listed);
 		}
 	}
 
@@ -1807,7 +1821,7 @@ impl<T> Object<T> {
 				0,
 				Live {
 					owner,
-					lender: Some((lender.lend, lender.local)),
+					lender: Some(lender.lend),
 				},
 			),
 			lent: std::ptr::from_ref(value).cast_mut(),
@@ -1851,15 +1865,8 @@ impl<T> Object<T> {
 	{
 		// SAFETY: the caller's contract.
 		let object = unsafe { Self::arc(handle, what) };
-		let lend = Lend {
-			node: object.node,
-			state: object.node.state(),
-		};
-		Lender {
-			keep: object,
-			lend,
-			local,
-		}
+		let lend = Lend::owned(object.node, local);
+		Lender { keep: object, lend }
 	}
 
 	/// The value: its own, or the one it was lent.
@@ -2545,6 +2552,12 @@ impl<T> Shared<'_, T> {
 		// SAFETY: the shared borrow excludes the TAKEN that alone changes the hold.
 		unsafe { (*self.object.loan.get()).clone() }
 	}
+
+	/// The lender a `&T` this call returns lent from the value names: its node as this borrow
+	/// left it.
+	pub fn lends(&self) -> Lend {
+		Lend::owned(self.object.node, false)
+	}
 }
 
 impl<T> Deref for Shared<'_, T> {
@@ -2582,6 +2595,11 @@ impl<T> Local<'_, T> {
 		// SAFETY: the shared borrow excludes the TAKEN that alone changes the hold.
 		unsafe { (*self.object.loan.get()).clone() }
 	}
+
+	/// [`Shared::lends`], of a value held on one thread.
+	pub fn lends(&self) -> Lend {
+		Lend::owned(self.object.node, true)
+	}
 }
 
 impl<T> Deref for Local<'_, T> {
@@ -2617,6 +2635,19 @@ impl<O: Deref<Target = Object<T>>, T> ExclusiveGuard<O, T> {
 			object,
 			changed: false,
 			_ty: std::marker::PhantomData,
+		}
+	}
+
+	/// The lender a `&mut T`, or a `&T` through it, this call returns lent from the value
+	/// names: its node lent mutably, which ends every borrow lent from it before, and which a
+	/// direct use of the value ends in turn. `local` if the value is not `Sync`.
+	pub fn lends_mut(&mut self, local: bool) -> Lend {
+		// The loan moves the state on in place of the change the borrow ends with.
+		self.changed = false;
+		let state = self.object.node.lend_mut();
+		Lend {
+			state,
+			..Lend::owned(self.object.node, local)
 		}
 	}
 
