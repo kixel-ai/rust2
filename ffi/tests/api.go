@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"math/big"
 	"net/netip"
@@ -1497,6 +1498,8 @@ func checked() {
 	invalid(second(std.I128Of(half)), "an int past i128 fails")
 	least := new(big.Int).Neg(half)
 	invalid(second(std.I128Of(new(big.Int).Sub(least, big.NewInt(1)))), "an int below i128 fails")
+	// -(2^128 + 2^127), whose magnitude is 129 bits but whose 2^128 + v, -2^127, has 128.
+	invalid(second(std.I128Of(new(big.Int).Sub(least, past))), "an int far below i128 fails")
 	check(must(std.I128Of(least)) == std.I128{Hi: math.MinInt64}, "i128's least converts")
 	check(must(std.I128Of(big.NewInt(-1))) == std.I128{Hi: -1, Lo: math.MaxUint64}, "-1 is all ones")
 	check(api.NegatedWide(must(std.I128Of(least))).Big().Cmp(least) == 0, "i128's least negates to itself, wrapping")
@@ -1511,6 +1514,17 @@ func checked() {
 	// An array's slice of another length fails the call.
 	invalid(second(api.SumThree([]uint16{1, 2})), "a slice shorter than its array fails the call")
 	invalid(second(api.SumThree([]uint16{1, 2, 3, 4})), "a slice longer than its array fails the call")
+	// Lists of arrays of two counts, whose C lists are alike, each check their own count.
+	check(must(api.SumPairs([][]uint32{{1, 2}, {3, 4}})) == 10, "a list of pairs crosses")
+	check(must(api.SumTriples([][]uint32{{1, 2, 3}, {4, 5, 6}})) == 21, "a list of triples crosses")
+	invalid(second(api.SumPairs([][]uint32{{1, 2, 3}})), "a triple for a pair fails the call")
+	invalid(second(api.SumTriples([][]uint32{{1, 2}})), "a pair for a triple fails the call")
+	// A HashMap of String keys is Go's own map, both ways.
+	counts := must(api.WordCounts("a b a"))
+	check(maps.Equal(counts, map[string]uint32{"a": 2, "b": 1}), "a HashMap returns as a map")
+	check(must(api.CountOf(map[string]uint32{"a": 3, "b": 1}, "a")) == 3, "a map passes as a HashMap")
+	check(must(api.CountOf(nil, "a")) == 0, "a nil map passes as an empty HashMap")
+	invalid(second(api.CountOf(map[string]uint32{"\xff": 1}, "a")), "a key that is no UTF-8 fails the call")
 	// A () error is std.ErrUnit.
 	check(errors.Is(second(api.Halve(3)), std.ErrUnit), "Result<T, ()> returns std.ErrUnit")
 
