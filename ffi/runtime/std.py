@@ -6,12 +6,14 @@ from __future__ import annotations
 
 import asyncio
 import datetime
+import operator
+import re
 import typing
 
 if typing.TYPE_CHECKING:
 	import dataclasses
 
-__all__ = ["ABI", "Const", "Duration", "ForeignReader", "Mut", "Record", "Waker", "register_node"]
+__all__ = ["ABI", "Const", "Duration", "ForeignReader", "Mut", "NonZero", "Record", "Scalar", "Str", "Waker", "register_node"]
 
 ABI = 2
 """The number of rust2-std's ABI these types are, which each export checks as it loads."""
@@ -80,6 +82,59 @@ class ForeignReader(typing.Protocol):
 	def readinto(self, buffer: memoryview, /) -> int | None: ...
 
 	def seek(self, offset: int, whence: int = 0, /) -> int: ...
+
+
+# A lone surrogate, which a `str` may hold and UTF-8 has no form of.
+_SURROGATE = re.compile("[\ud800-\udfff]")
+
+
+def _text(text: object) -> str:
+	"""`text`'s own characters as a plain `str`, whatever a subclass's `__str__` says, or a
+	`TypeError` for anything else."""
+	if not isinstance(text, str):
+		raise TypeError(f"expected str, got {type(text).__name__}")
+	return text[:]
+
+
+class Str(str):
+	"""Rust's text: a `str` with no lone surrogate, which UTF-8 has no form of, so a call taking
+	one checks nothing. `Str(text)` raises `ValueError` for one with a lone surrogate, and
+	`TypeError` for what is no `str`; Rust's text returns as one."""
+
+	__slots__ = ()
+
+	def __new__(cls, text: str = "") -> Str:
+		text = _text(text)
+		if not text.isascii() and _SURROGATE.search(text):
+			raise ValueError("a str holding a lone surrogate is no Rust text")
+		return super().__new__(cls, text)
+
+
+class Scalar(str):
+	"""Rust's `char`: a `str` of one Unicode scalar value, one character that is no surrogate.
+	`Scalar(text)` raises `ValueError` for any other `str`, and `TypeError` for what is none."""
+
+	__slots__ = ()
+
+	def __new__(cls, text: str) -> Scalar:
+		text = _text(text)
+		if len(text) != 1 or 0xD800 <= ord(text) <= 0xDFFF:
+			raise ValueError(f"{text!r} is no Rust char, which is one Unicode scalar value")
+		return super().__new__(cls, text)
+
+
+class NonZero(int):
+	"""Rust's `NonZero`: an `int` that is never zero. `NonZero(value)` raises `ValueError` for
+	zero, and `TypeError` for what is no integer; a call checks it fits the integer Rust's
+	takes, as it checks any `int`."""
+
+	__slots__ = ()
+
+	def __new__(cls, value: typing.SupportsIndex) -> NonZero:
+		value = operator.index(value)
+		if not value:
+			raise ValueError("a NonZero is zero")
+		return super().__new__(cls, value)
 
 
 class Duration(typing.NamedTuple):

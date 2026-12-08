@@ -46,11 +46,11 @@ async def drive(driver):
 
 def local(loop):
 	broadcast = moq.BroadcastInfo.new().produce()
-	track = broadcast.create_track("video", None)
+	track = broadcast.create_track(moq.Str("video"), None)
 	expect(track is not None, "the first track is created")
 	expect(track.name() == "video", "a track has its name")
 
-	expect(broadcast.create_track("video", None) is None, "a duplicate track returns None")
+	expect(broadcast.create_track(moq.Str("video"), None) is None, "a duplicate track returns None")
 
 	subscriber = loop.run_until_complete(track.consume().subscribe(None))
 
@@ -108,34 +108,34 @@ def origin(loop):
 
 	# Scoped beneath a root to a set of path prefixes.
 	prefixes = moq.Prefixes.new()
-	expect(prefixes.insert(moq.Prefix.all().rooted("alice")), "a prefix inserts")
-	scoped = origin.scope("room", prefixes)
+	expect(prefixes.insert(moq.Prefix.all().rooted(moq.Str("alice"))), "a prefix inserts")
+	scoped = origin.scope(moq.Str("room"), prefixes)
 	expect(scoped.root().as_str() == "room", "a scope has its root")
-	expect(scoped.absolute("alice").as_str() == "room/alice", "a scope's paths are absolute")
+	expect(scoped.absolute(moq.Str("alice")).as_str() == "room/alice", "a scope's paths are absolute")
 	allowed = scoped.allowed()
-	expect(allowed.matches("alice/cam"), "a scope allows its prefixes")
-	expect(not allowed.matches("bob"), "a scope allows nothing else")
+	expect(allowed.matches(moq.Str("alice/cam")), "a scope allows its prefixes")
+	expect(not allowed.matches(moq.Str("bob")), "a scope allows nothing else")
 	consumer = scoped.consume()
-	expect(consumer.absolute("bob").as_str() == "room/bob", "a scope's consumer shares its root")
+	expect(consumer.absolute(moq.Str("bob")).as_str() == "room/bob", "a scope's consumer shares its root")
 
 	# A broadcast the origin routes is stamped with its path, which its info lends.
-	publication = origin.route("room/alice", moq.OriginRouteOptions.default())
+	publication = origin.route(moq.Str("room/alice"), moq.OriginRouteOptions.default())
 	path = publication.broadcast().info().path_get
 	expect(path.as_str() == "room/alice", "a broadcast has its path")
 
 	# Paths own their segments, so Python builds them, and relative ones, from a string.
 	try:
-		moq.Path.new("/cam/")
+		moq.Path.new(moq.Str("/cam/"))
 		expect(False, "a path with an empty segment is an error")
 	except moq.PathErrorException as e:
 		expect(e.error == moq.PathError.EMPTY_SEGMENT, "an empty segment is its own error")
-	cam = moq.Path.new("cam")
+	cam = moq.Path.new(moq.Str("cam"))
 	expect(cam.as_str() == "cam", "a path builds from its segments")
 	joined = path.join(cam)
 	expect(joined.as_str() == "room/alice/cam", "paths join")
 	expect(joined.strip_prefix(path) == cam, "a path strips its prefix")
 	expect(path.strip_prefix(joined) is None, "a path strips no longer prefix")
-	expect(joined.resolve(moq.PathRelative.new("../bob")).as_str() == "room/bob", "a relative path resolves")
+	expect(joined.resolve(moq.PathRelative.new(moq.Str("../bob"))).as_str() == "room/bob", "a relative path resolves")
 	# Each object of the origin is released, since a live one keeps it alive.
 	del scoped, consumer, publication
 
@@ -185,7 +185,7 @@ def catalog(loop):
 	publisher = moq.BroadcastInfo.new().produce()
 	extra = moq.MuxCatalogConfig.default().with_catalog_extra(moq.HangCatalog_Extra.default())
 	producer = moq.MuxCatalogProducerExtra.new(publisher, extra)
-	expect(not producer.is_claimed_binary_config("state"), "an unclaimed name is not claimed")
+	expect(not producer.is_claimed_binary_config(moq.Str("state")), "an unclaimed name is not claimed")
 	read = 0
 
 	def count(lent):
@@ -214,13 +214,13 @@ def catalog(loop):
 	# a JSON document, and a section Python parses from text, set in the lent catalog and
 	# read back as text.
 	status = producer.json_snapshot_config(
-		publisher.create_track("status", moq.TrackInfo.default().with_timescale(moq.Timescale.MILLI)), moq.MuxJsonConfig.default(), moq.MuxJsonOptions.default()
+		publisher.create_track(moq.Str("status"), moq.TrackInfo.default().with_timescale(moq.Timescale.MILLI)), moq.MuxJsonConfig.default(), moq.MuxJsonOptions.default()
 	)
 	expect(status.name() == "status", "a JSON snapshot has its track's name")
-	expect(producer.is_claimed_json_config("status"), "the JSON snapshot claims its name")
+	expect(producer.is_claimed_json_config(moq.Str("status")), "the JSON snapshot claims its name")
 	# A value Python parses is published as the track's latest, which a subscriber reads
 	# back as JSON text.
-	status.update(moq.Json.parse('{"on": true}'), moq.Timestamp.from_millis(1))
+	status.update(moq.Json.parse(moq.Str('{"on": true}')), moq.Timestamp.from_millis(1))
 
 	async def latest():
 		group = await status.consume().recv_group()
@@ -231,7 +231,7 @@ def catalog(loop):
 
 	def section(lent):
 		sections = lent.ext_get
-		sections.set("app", moq.Json.parse('{"v": [1, true]}'))
+		sections.set(moq.Str("app"), moq.Json.parse(moq.Str('{"v": [1, true]}')))
 		lent.ext_set(sections)
 
 	producer.mutate(section, producer.next_timestamp())
@@ -240,19 +240,19 @@ def catalog(loop):
 	def back(lent):
 		nonlocal app
 		expect('"status"' in lent.to_json(), "the catalog lists the JSON track")
-		value = lent.ext_get.get("app")
+		value = lent.ext_get.get(moq.Str("app"))
 		app = None if value is None else value.to_text()
 
 	producer.mutate(back, producer.next_timestamp())
 	expect(app == '{"v":[1,true]}', "the catalog reads its section back as text")
 	# Malformed text fails to parse, and a reserved section is hang's error.
 	try:
-		moq.Json.parse('{"v":')
+		moq.Json.parse(moq.Str('{"v":'))
 		expect(False, "malformed JSON fails to parse")
 	except moq.StringException as e:
 		expect(e.error == "EOF while parsing a value at line 1 column 5", "a parse error is serde_json's")
 	try:
-		moq.HangCatalog_Extra_.default().set("json", moq.Json.parse("1"))
+		moq.HangCatalog_Extra_.default().set(moq.Str("json"), moq.Json.parse(moq.Str("1")))
 		expect(False, "a reserved section is an error")
 	except moq.HangErrorException as e:
 		expect(str(e) == "reserved catalog section: json", "a reserved section is hang's error")
@@ -265,16 +265,16 @@ def config():
 
 	# Session config's foreign types. A URL is parsed from text, failing with why.
 	try:
-		moq.Url.parse("relay.example")
+		moq.Url.parse(moq.Str("relay.example"))
 		expect(False, "a relative URL is an error")
 	except moq.StringException as e:
 		expect(str(e) == "relative URL without a base", "a URL's parse error is Rust's")
 	# A session's config, its URL and pinned fingerprints set as Rust assigns them.
 	connect = moq.TokioConnectConfig.default()
 	tls = connect.tls_get
-	tls.fingerprint_set(["ab:cd"])
+	tls.fingerprint_set([moq.Str("ab:cd")])
 	connect.tls_set(tls)
-	connect.url_set(moq.Url.parse("https://relay.example:4443/demo"))
+	connect.url_set(moq.Url.parse(moq.Str("https://relay.example:4443/demo")))
 	expect(connect.tls_get.fingerprint_get == ["ab:cd"], "a TLS config keeps its fingerprints")
 	url = connect.url_get
 	versions = moq.Versions.default()
@@ -308,15 +308,15 @@ async def session():
 	reads a frame back, each await resuming once moq-tokio's fallback runtime wakes it from
 	its threads."""
 	served = moq.tokio_origin_spawn()
-	live = served.route("live", moq.OriginRouteOptions.default())
-	live_track = live.broadcast().create_track("video", None)
+	live = served.route(moq.Str("live"), moq.OriginRouteOptions.default())
+	live_track = live.broadcast().create_track(moq.Str("video"), None)
 	live_track.write_frame(moq.FrameFrame.new(moq.Timestamp.unscaled(0), b"hello"))
 
 	server_config = moq.TokioServerConfig.default()
 	listen = server_config.listen_get
 	listen.bind_set(moq.TokioListenBind.Addr(("::", 0, 0, 0)))
 	tls = listen.tls_get
-	tls.generate_set(["localhost"])
+	tls.generate_set([moq.Str("localhost")])
 	listen.tls_set(tls)
 	server_config.listen_set(listen)
 	server = server_config.init()
@@ -325,7 +325,7 @@ async def session():
 	serving = asyncio.create_task(server.serve_publish(served.consume()))
 
 	connect = moq.TokioConnectConfig.default()
-	connect.url_set(moq.Url.parse(f"moqt://localhost:{local[1]}"))
+	connect.url_set(moq.Url.parse(moq.Str(f"moqt://localhost:{local[1]}")))
 	insecure = connect.tls_get
 	insecure.insecure_set(True)
 	connect.tls_set(insecure)
@@ -338,8 +338,8 @@ async def session():
 	expect(connection is not None, "a client with a URL dials it")
 	established = await connection.poll_established()
 
-	broadcast = await remote.request("live", None)
-	subscriber = await broadcast.track("video").subscribe(None)
+	broadcast = await remote.request(moq.Str("live"), None)
+	subscriber = await broadcast.track(moq.Str("video")).subscribe(None)
 	group = await subscriber.recv_group()
 	frame = None if group is None else await group.read_frame()
 	expect(frame is not None and bytes(frame.payload) == b"hello", "a session reads the frame the server serves")

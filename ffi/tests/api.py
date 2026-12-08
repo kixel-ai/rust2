@@ -297,7 +297,7 @@ def channel():
 		channel.send_later(b"eager")
 		print(f"recv {text(await channel.recv())}")
 		# The send happens at the call, and the future borrows the channel and the tag.
-		print(f"tagged {await channel.tagged('tag')}")
+		print(f"tagged {await channel.tagged(api.Str('tag'))}")
 		print(f"itemized {await channel.itemized(array.array('I', [1, 2, 3]))}")
 		print(f"byte_len {await api.byte_len(b'abc')}")
 		channel.send(b"sized")
@@ -357,7 +357,7 @@ def drive():
 				waiter.waker().wake()
 				return None
 			case _:
-				raise api.StringException(f"stopped after {calls}")
+				raise api.StringException(api.Str(f"stopped after {calls}"))
 
 	print(f"drive {asyncio.run(api.drive(start, kept))}")
 
@@ -459,7 +459,7 @@ def checks():
 		check(str(e) == "Ledger.published: a handle is borrowed exclusively by the value Ledger.edit returned", repr(e))
 	del draft
 	# Each counter moves in, so a later call raises.
-	counters = api.counters(["x", "y"])
+	counters = api.counters([api.Str("x"), api.Str("y")])
 	api.worth([counters[0]], [counters[1]])
 	for counter in counters:
 		try:
@@ -543,16 +543,16 @@ def futures():
 	check(loop.run_until_complete(asyncio.wait_for(api.yielded(7), HANG)) == 7, "a wake during the poll polls again")
 	check(loop.run_until_complete(api.corner_later()) == (1, 1), "a future's borrowed tuple returns whole")
 	# A future's error borrowing its argument crosses as its message, as `parse_cert`'s does.
-	check(loop.run_until_complete(api.parse_later("cert")) == 4, "a future with a borrowing error returns Ok")
+	check(loop.run_until_complete(api.parse_later(api.Str("cert"))) == 4, "a future with a borrowing error returns Ok")
 	try:
-		loop.run_until_complete(api.parse_later(""))
+		loop.run_until_complete(api.parse_later(api.Str("")))
 		check(False, "a future's borrowing error raises")
 	except api.StringException as e:
 		check(e.error == "malformed: ", "a future's borrowing error is its message")
 	# A future returning a `Cow` that borrows its text owns it before the future ends.
-	check(loop.run_until_complete(api.unescaped_later("a\\b")) == "ab", "a future's owned Cow crosses")
-	check(loop.run_until_complete(api.unescaped_later("plain")) == "plain", "a future's borrowed Cow crosses")
-	check(loop.run_until_complete(api.unescaped_maybe("c\\d")) == "cd", "a future's optional Cow crosses")
+	check(loop.run_until_complete(api.unescaped_later(api.Str("a\\b"))) == "ab", "a future's owned Cow crosses")
+	check(loop.run_until_complete(api.unescaped_later(api.Str("plain"))) == "plain", "a future's borrowed Cow crosses")
+	check(loop.run_until_complete(api.unescaped_maybe(api.Str("c\\d"))) == "cd", "a future's optional Cow crosses")
 	check(loop.run_until_complete(api.unescaped_maybe(None)) is None, "a future's absent Cow crosses")
 
 	# A future whose error is an object: pending, then raising the handle its poll wrote,
@@ -570,7 +570,7 @@ def futures():
 	except api.IoErrorException as e:
 		error = e.error
 	try:
-		api.attempt_io(0, "", False)
+		api.attempt_io(0, api.Str(""), False)
 		check(False, "attempt_io fails")
 	except api.IoErrorException as e:
 		check(error.kind() == e.error.kind() and repr(error.kind()) == "NotFound", "a future's object error reads its kind")
@@ -782,7 +782,7 @@ class Drive:
 
 	def __call__(self, now, waiter):
 		if self.stop:
-			raise api.StringException("stopped")
+			raise api.StringException(api.Str("stopped"))
 		return None
 
 
@@ -845,7 +845,7 @@ async def kept():
 		if calls == 1:
 			return later
 		check(now == later, "Rust's copy of a returned moment is its value")
-		raise api.StringException("done")
+		raise api.StringException(api.Str("done"))
 
 	check(await api.drive(start, ask) == "done", "a closure's returned moment is Rust's own copy")
 	check(later.millis() == 7, "a returned moment stays the caller's")
@@ -973,10 +973,10 @@ def outputs():
 	async def run():
 		print(f"widened {await api.widened(value(21))}")
 		print(f"quoted {await api.quoted(value('moved'))}")
-		home = api.Label(name="home", at=api.Point(x=1, y=-2), ttl=api.Duration(1, 500_000_000))
+		home = api.Label(name=api.Str("home"), at=api.Point(x=1, y=-2), ttl=api.Duration(1, 500_000_000))
 		print(f"located {await api.located(value(home))}")
-		print(f"located {await api.located(value(api.Label(name='', at=None, ttl=None)))}")
-		print(f"adopted {await api.adopted(value(api.Counter.new('kept', 41)))}")
+		print(f"located {await api.located(value(api.Label(name=api.Str(''), at=None, ttl=None)))}")
+		print(f"adopted {await api.adopted(value(api.Counter.new(api.Str('kept'), 41)))}")
 		print(f"placed {await api.placed(value(api.Point(x=3, y=4)))}")
 		print(f"placed {await api.placed(failed(api.Error.Underflow(by=5)))}")
 		for outcome in [value(None), failed(api.Error.Overflow())]:
@@ -1333,7 +1333,7 @@ def values():
 	stamp = api.Stamp.from_millis(5)
 	stamp.__class__ = api.Moment
 	raises(TypeError, lambda: stamp.millis(), "a Stamp reclassed as a Moment is no Moment")
-	counter = api.Counter.new("r", 1)
+	counter = api.Counter.new(api.Str("r"), 1)
 	counter.__class__ = api.Berth
 	raises(TypeError, lambda: counter.at(), "a Counter reclassed as a Berth is no Berth")
 
@@ -1378,11 +1378,31 @@ def values():
 	raises(OverflowError, lambda: api.doubled_ttl(api.Duration(2**64)), "seconds past u64 raise")
 	raises(OverflowError, lambda: api.doubled_ttl(api.Duration(-1)), "negative seconds raise")
 	raises(TypeError, lambda: api.doubled_ttl(td(seconds=1)), "a timedelta is no Duration")
-	raises(ValueError, lambda: api.next_hop(0), "a zero NonZero raises")
-	raises(ValueError, lambda: api.farther_hop(api.PairNonZeroU16(0, 1)), "a zero NonZero field raises")
-	key = api.Key.new("a")
-	check(len({key, api.Key.new("a"), api.Key.new("b")}) == 2, "equal keys are one set member")
-	check(hash(api.Url.parse("https://a/")) == hash(api.Url.parse("https://a/")), "a URL hashes by Rust's Hash")
+	raises(ValueError, lambda: api.next_hop(api.NonZero(0)), "a zero NonZero raises")
+	raises(ValueError, lambda: api.farther_hop(api.PairNonZeroU16(api.NonZero(0), api.NonZero(1))), "a zero NonZero field raises")
+	# Text, a char, and a NonZero are checked once, as the runtime's Str, Scalar, and NonZero
+	# are made, and a call takes only those: one made bypassing the check still raises.
+	raises(ValueError, lambda: api.Str("a\ud800"), "a lone surrogate is no Str")
+	raises(TypeError, lambda: api.same_string("plain"), "a plain str is no Str")
+	raises(ValueError, lambda: api.same_string(str.__new__(api.Str, "\udfff")), "a forged Str raises")
+	check(api.same_string(api.Str("é")) == "é" and type(api.same_string(api.Str(""))) is api.Str, "text crosses as a Str")
+	for text in ["", "ab", "\ud800"]:
+		raises(ValueError, lambda: api.Scalar(text), f"{text!r} is no Scalar")
+	raises(TypeError, lambda: api.same_char("é"), "a plain str is no Scalar")
+	raises(TypeError, lambda: api.Scalar(b"a"), "bytes are no Scalar")
+	raises(TypeError, lambda: api.Str(None), "None is no Str")
+	raises(TypeError, lambda: api.NonZero(1.5), "a float is no NonZero")
+	check(api.made(2, lambda n: f"{n}x") == "2x", "a closure hands back a plain str")
+	raises(TypeError, lambda: api.same_char(str.__new__(api.Scalar, "ab")), "a forged Scalar of two raises")
+	raises(ValueError, lambda: api.same_char(str.__new__(api.Scalar, "\ud800")), "a forged surrogate Scalar raises")
+	check(type(api.same_char(api.Scalar("é"))) is api.Scalar, "a char crosses as a Scalar")
+	raises(TypeError, lambda: api.next_hop(7), "a plain int is no NonZero")
+	raises(ValueError, lambda: api.next_hop(int.__new__(api.NonZero, 0)), "a forged zero NonZero raises")
+	hop = api.next_hop(api.NonZero(7))
+	check(hop == 8 and type(hop) is api.NonZero, "a NonZero crosses as a NonZero")
+	key = api.Key.new(api.Str("a"))
+	check(len({key, api.Key.new(api.Str("a")), api.Key.new(api.Str("b"))}) == 2, "equal keys are one set member")
+	check(hash(api.Url.parse(api.Str("https://a/"))) == hash(api.Url.parse(api.Str("https://a/"))), "a URL hashes by Rust's Hash")
 
 	# The module serves wasm32 too: what only wasm32 has raises on the host's library.
 	check(api.pointer_bits(api.platform()) == api.pointer_bits(api.Platform.Native(64)) == 64, "the host is native")
@@ -1407,7 +1427,7 @@ def values():
 		path = api.stray()
 		check(os.fsencode(path) == b"\xff", "a path that is not UTF-8 keeps its bytes")
 		check(api.parents([path, os.fsdecode(b"\xfe/\xff")])[1] == os.fsdecode(b"\xfe"), "and crosses back")
-	check(bytes(api.Clash.String("hi").bytes()) == b"hi", "a method named as a builtin runs")
+	check(bytes(api.Clash.String(api.Str("hi")).bytes()) == b"hi", "a method named as a builtin runs")
 	# Names that differ only by trailing underscores, each reaching its own Rust: a name Python
 	# spells as Rust does keeps it, whichever comes first.
 	underscored = api.ClashUnderscored(new_=1, new=2, debug=3, default_=4)
@@ -1461,7 +1481,7 @@ def calls():
 		check(got == kind, f"{cls.__name__}.{name} is a {got}")
 	check(type(api.has_text).__name__ == "builtin_function_or_method", "a function is the extension's")
 
-	c = api.Counter.new(start=2, name="c")
+	c = api.Counter.new(start=2, name=api.Str("c"))
 	check(c.add(n=3) == 5 and c.sub(1) == 4, "a method takes its arguments by keyword")
 	check(api.Point(1, 2).offset(dy=3, dx=4) == api.Point(5, 5), "a record's method takes keywords")
 	check(api.has_text(note=api.Note.default()) is False, "a function takes keywords")
@@ -1471,9 +1491,9 @@ def calls():
 	channel = api.Channel.new()
 	loop.run_until_complete(channel.send_later(payload=b"kw"))
 	check(bytes(loop.run_until_complete(channel.recv())) == b"kw", "an eager future takes keywords")
-	check(loop.run_until_complete(api.either_later("ab")) == 2, "a future owns an optional borrow")
+	check(loop.run_until_complete(api.either_later(api.Str("ab"))) == 2, "a future owns an optional borrow")
 	check(loop.run_until_complete(api.either_later(None)) == 0, "a future owns a None borrow")
-	two, three = api.Counter.new("two", 2), api.Counter.new("three", 3)
+	two, three = api.Counter.new(api.Str("two"), 2), api.Counter.new(api.Str("three"), 3)
 	check(loop.run_until_complete(two.plus_later(three)) == 5, "a future holds an optional handle")
 	check(loop.run_until_complete(two.plus_later(None)) == 2, "a future holds a None handle")
 	loop.close()
@@ -1543,7 +1563,7 @@ def idioms():
 		check(False, f"{f} raises")
 
 	# An enum's variants, each raised as its own subclass of the error's exception.
-	c = api.Counter.new("c", 5)
+	c = api.Counter.new(api.Str("c"), 5)
 	e = raised(lambda: c.add(2000))
 	check(type(e) is api.ErrorException.Overflow, repr(type(e)))
 	check(isinstance(e, api.ErrorException) and e.error == api.Error.Overflow(), "an overflow is the error's")
@@ -1575,7 +1595,7 @@ def idioms():
 
 	# Weak references to an object, an opaque value, a record, a variant, and a range's bound.
 	for make in [
-		lambda: api.Counter.new("w", 1),
+		lambda: api.Counter.new(api.Str("w"), 1),
 		lambda: api.Stamp.from_millis(5),
 		lambda: api.Point(1, 2),
 		lambda: api.Error.Underflow(by=1),
@@ -1672,9 +1692,9 @@ def leaf():
 	wrapped = api.Wrapped.new(3)
 	wrapped.n_set(4)
 	check(wrapped.n_get == 4 and wrapped.count() == 4, "a leaf through a Deref")
-	labeled = api.Labeled.new("a" * 100)
-	check(labeled == api.Labeled.new("a" * 100) and labeled != api.Labeled.new("b"), "a leaf equality over a string")
-	check(hash(labeled) == hash(api.Labeled.new("a" * 100)), "a leaf hash over a string")
+	labeled = api.Labeled.new(api.Str("a" * 100))
+	check(labeled == api.Labeled.new(api.Str("a" * 100)) and labeled != api.Labeled.new(api.Str("b")), "a leaf equality over a string")
+	check(hash(labeled) == hash(api.Labeled.new(api.Str("a" * 100))), "a leaf hash over a string")
 	buffer = api.Buffer.new(100)
 	buffer.blank()
 	check(buffer.zeroed(), "a fill the caller sized")
@@ -1719,7 +1739,7 @@ def threads():
 	n, rounds = 8, 100
 	start = threading.Barrier(n)
 	meter = api.Meter.default()
-	counter = api.Counter.new("shared", 0)
+	counter = api.Counter.new(api.Str("shared"), 0)
 	added = [0] * n
 	refused = [0] * n
 	failures = []
@@ -1756,7 +1776,7 @@ def threads():
 				except RuntimeError as e:
 					check(str(e).removesuffix(" by a running call of Counter.add") == "Counter.add: a handle is already borrowed", repr(e))
 					refused[k] += 1
-				own = api.Counter.new(f"own{k}", k)
+				own = api.Counter.new(api.Str(f"own{k}"), k)
 				check(own.get() == k and api.only(own)[0].get() == k, "an object moved through a call")
 				check(api.Point(k, 1).offset(1, 1) == api.Point(k + 1, 2), "a record")
 				check(data(api.boxed_tuple(bytes([k]))[0]) == bytes([k]), "bytes Rust returned")
@@ -1791,7 +1811,7 @@ def broken(which):
 			raise OSError(ctypes.get_errno(), "prctl")
 	match which:
 		case "moved":
-			c = api.Counter.new("c", 0)
+			c = api.Counter.new(api.Str("c"), 0)
 			c.into_label(None)
 			c.get()
 		case "boxed moved":
@@ -1804,10 +1824,10 @@ def broken(which):
 			meters.clear()
 			first.count()
 		case "lent moved":
-			api.Registry.new(api.Counter.new("c", 0)).edit(lambda counter: counter.into_label(None) and False)
+			api.Registry.new(api.Counter.new(api.Str("c"), 0)).edit(lambda counter: counter.into_label(None) and False)
 		case "lent kept":
 			kept = []
-			api.Registry.new(api.Counter.new("c", 0)).edit(lambda counter: kept.append(counter) or False)
+			api.Registry.new(api.Counter.new(api.Str("c"), 0)).edit(lambda counter: kept.append(counter) or False)
 			kept[0].get()
 		# A thread holds the lent counter while converting an argument, which waits, the GIL
 		# released, until the lend has ended; the call would then reach a freed handle.
@@ -1826,7 +1846,7 @@ def broken(which):
 				converting.wait()
 				return False
 
-			api.Registry.new(api.Counter.new("c", 0)).edit(edit)
+			api.Registry.new(api.Counter.new(api.Str("c"), 0)).edit(edit)
 			ended.set()
 			edit.thread.join()
 		# An IPv6 address where Rust takes `SocketAddrV4`.

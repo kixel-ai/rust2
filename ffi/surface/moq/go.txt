@@ -28,13 +28,13 @@ const CATALOG_MAX_SAFE_INTEGER uint64 = 9007199254740991
 FUNCTIONS
 func CONTAINER_MAX_AGE() p_std.Duration
 func CONTAINER_TIMESCALE() p_net.Timescale
-func CatalogAv1PREFIX() string
-func CatalogDEFAULT_NAME() string
+func CatalogAv1PREFIX() p_std.Str
+func CatalogDEFAULT_NAME() p_std.Str
 func CatalogDefaultSubscription() *p_net.TrackSubscription
 func CatalogDefaultTrackInfo() *p_net.TrackInfo
 func ContainerTrackInfo(priority int8) *p_net.TrackInfo
-func ECHO_SUFFIX() string
-func ECHO_TRACK() string
+func ECHO_SUFFIX() p_std.Str
+func ECHO_TRACK() p_std.Str
 func EchoIsEcho(path *p_net.Path) (bool, error)
 
 TYPES
@@ -55,8 +55,8 @@ func (self *Catalog) EchoGet() (*CatalogEcho, error)
 func (self *Catalog) EchoSet(value *CatalogEcho) error
 func (self *Catalog) Equal(other *Catalog) (bool, error)
 func (self *Catalog) GoString() string
-func (self *Catalog) IncludeGet() ([]p_rt.Tuple2[string, *CatalogInclude], error)
-func (self *Catalog) IncludeSet(value []p_rt.Tuple2[string, *CatalogInclude]) error
+func (self *Catalog) IncludeGet() ([]p_rt.Tuple2[p_std.Str, *CatalogInclude], error)
+func (self *Catalog) IncludeSet(value []p_rt.Tuple2[p_std.Str, *CatalogInclude]) error
 func (self *Catalog) JsonGet() (*CatalogJson, error)
 func (self *Catalog) JsonSet(value *CatalogJson) error
 func (self *Catalog) SkippedGet() (*CatalogSkipped, error)
@@ -67,7 +67,7 @@ func (self *Catalog) SyncGet() (*CatalogTimeline, error)
 func (self *Catalog) SyncSet(value *CatalogTimeline) error
 func (self *Catalog) TextGet() (*CatalogText, error)
 func (self *Catalog) TextSet(value *CatalogText) error
-func (self *Catalog) ToJson() (string, error)
+func (self *Catalog) ToJson() (p_std.Str, error)
 func (self *Catalog) ToVec() (p_std.Bytes, error)
 func (self *Catalog) ToWriter(writer p_std.Bytes) error
 func (self *Catalog) VideoGet() (*CatalogVideo, error)
@@ -85,45 +85,45 @@ type CatalogAudio struct {
 func CatalogAudioDefault() *CatalogAudio
 func (self *CatalogAudio) Clone() (*CatalogAudio, error)
 func (self *CatalogAudio) Close() error
-func (self *CatalogAudio) Enabled() ([]p_rt.Tuple2[string, *CatalogAudioConfig], error)
+func (self *CatalogAudio) Enabled() ([]p_rt.Tuple2[p_std.Str, *CatalogAudioConfig], error)
 func (self *CatalogAudio) Equal(other *CatalogAudio) (bool, error)
 func (self *CatalogAudio) GoString() string
-func (self *CatalogAudio) Insert(name string, config *CatalogAudioConfig) error
+func (self *CatalogAudio) Insert(name p_std.Str, config *CatalogAudioConfig) error
 func (self *CatalogAudio) IsEmpty() (bool, error)
-func (self *CatalogAudio) Ranked() ([]p_rt.Tuple2[string, *CatalogAudioConfig], error)
-func (self *CatalogAudio) Remove(name string) (*CatalogAudioConfig, error)
-func (self *CatalogAudio) RenditionsGet() ([]p_rt.Tuple2[string, *CatalogAudioConfig], error)
-func (self *CatalogAudio) RenditionsSet(value []p_rt.Tuple2[string, *CatalogAudioConfig]) error
+func (self *CatalogAudio) Ranked() ([]p_rt.Tuple2[p_std.Str, *CatalogAudioConfig], error)
+func (self *CatalogAudio) Remove(name p_std.Str) (*CatalogAudioConfig, error)
+func (self *CatalogAudio) RenditionsGet() ([]p_rt.Tuple2[p_std.Str, *CatalogAudioConfig], error)
+func (self *CatalogAudio) RenditionsSet(value []p_rt.Tuple2[p_std.Str, *CatalogAudioConfig]) error
 type CatalogAudioCodec interface {
 	String() string
 	GoString() string
-	Equal(other CatalogAudioCodec) (bool, error)
-	Kind() (CatalogAudioCodecKind, error)
+	Equal(other CatalogAudioCodec) bool
+	Kind() CatalogAudioCodecKind
 }
 type CatalogAudioCodecAac struct {
 	V0 CatalogAac
 }
-func (self CatalogAudioCodecAac) Equal(other CatalogAudioCodec) (bool, error)
+func (self CatalogAudioCodecAac) Equal(other CatalogAudioCodec) bool
 func (self CatalogAudioCodecAac) GoString() string
-func (self CatalogAudioCodecAac) Kind() (CatalogAudioCodecKind, error)
+func (self CatalogAudioCodecAac) Kind() CatalogAudioCodecKind
 func (self CatalogAudioCodecAac) String() string
 type CatalogAudioCodecAc3 struct {
 }
-func (self CatalogAudioCodecAc3) Equal(other CatalogAudioCodec) (bool, error)
+func (self CatalogAudioCodecAc3) Equal(other CatalogAudioCodec) bool
 func (self CatalogAudioCodecAc3) GoString() string
-func (self CatalogAudioCodecAc3) Kind() (CatalogAudioCodecKind, error)
+func (self CatalogAudioCodecAc3) Kind() CatalogAudioCodecKind
 func (self CatalogAudioCodecAc3) String() string
 type CatalogAudioCodecEc3 struct {
 }
-func (self CatalogAudioCodecEc3) Equal(other CatalogAudioCodec) (bool, error)
+func (self CatalogAudioCodecEc3) Equal(other CatalogAudioCodec) bool
 func (self CatalogAudioCodecEc3) GoString() string
-func (self CatalogAudioCodecEc3) Kind() (CatalogAudioCodecKind, error)
+func (self CatalogAudioCodecEc3) Kind() CatalogAudioCodecKind
 func (self CatalogAudioCodecEc3) String() string
 type CatalogAudioCodecFlac struct {
 }
-func (self CatalogAudioCodecFlac) Equal(other CatalogAudioCodec) (bool, error)
+func (self CatalogAudioCodecFlac) Equal(other CatalogAudioCodec) bool
 func (self CatalogAudioCodecFlac) GoString() string
-func (self CatalogAudioCodecFlac) Kind() (CatalogAudioCodecKind, error)
+func (self CatalogAudioCodecFlac) Kind() CatalogAudioCodecKind
 func (self CatalogAudioCodecFlac) String() string
 type CatalogAudioCodecKind int32
 const (
@@ -140,39 +140,39 @@ func (self CatalogAudioCodecKind) Equal(other CatalogAudioCodecKind) bool
 func (self CatalogAudioCodecKind) GoString() string
 type CatalogAudioCodecMp2 struct {
 }
-func (self CatalogAudioCodecMp2) Equal(other CatalogAudioCodec) (bool, error)
+func (self CatalogAudioCodecMp2) Equal(other CatalogAudioCodec) bool
 func (self CatalogAudioCodecMp2) GoString() string
-func (self CatalogAudioCodecMp2) Kind() (CatalogAudioCodecKind, error)
+func (self CatalogAudioCodecMp2) Kind() CatalogAudioCodecKind
 func (self CatalogAudioCodecMp2) String() string
 type CatalogAudioCodecMp3 struct {
 }
-func (self CatalogAudioCodecMp3) Equal(other CatalogAudioCodec) (bool, error)
+func (self CatalogAudioCodecMp3) Equal(other CatalogAudioCodec) bool
 func (self CatalogAudioCodecMp3) GoString() string
-func (self CatalogAudioCodecMp3) Kind() (CatalogAudioCodecKind, error)
+func (self CatalogAudioCodecMp3) Kind() CatalogAudioCodecKind
 func (self CatalogAudioCodecMp3) String() string
 type CatalogAudioCodecOpus struct {
 }
-func (self CatalogAudioCodecOpus) Equal(other CatalogAudioCodec) (bool, error)
+func (self CatalogAudioCodecOpus) Equal(other CatalogAudioCodec) bool
 func (self CatalogAudioCodecOpus) GoString() string
-func (self CatalogAudioCodecOpus) Kind() (CatalogAudioCodecKind, error)
+func (self CatalogAudioCodecOpus) Kind() CatalogAudioCodecKind
 func (self CatalogAudioCodecOpus) String() string
 type CatalogAudioCodecPcm struct {
 }
-func (self CatalogAudioCodecPcm) Equal(other CatalogAudioCodec) (bool, error)
+func (self CatalogAudioCodecPcm) Equal(other CatalogAudioCodec) bool
 func (self CatalogAudioCodecPcm) GoString() string
-func (self CatalogAudioCodecPcm) Kind() (CatalogAudioCodecKind, error)
+func (self CatalogAudioCodecPcm) Kind() CatalogAudioCodecKind
 func (self CatalogAudioCodecPcm) String() string
 type CatalogAudioCodecUnknown struct {
-	V0 string
+	V0 p_std.Str
 }
-func (self CatalogAudioCodecUnknown) Equal(other CatalogAudioCodec) (bool, error)
+func (self CatalogAudioCodecUnknown) Equal(other CatalogAudioCodec) bool
 func (self CatalogAudioCodecUnknown) GoString() string
-func (self CatalogAudioCodecUnknown) Kind() (CatalogAudioCodecKind, error)
+func (self CatalogAudioCodecUnknown) Kind() CatalogAudioCodecKind
 func (self CatalogAudioCodecUnknown) String() string
 type CatalogAudioConfig struct {
 	Handle_ *p_rt.Handle_
 }
-func NewCatalogAudioConfig(codec CatalogAudioCodec, sampleRate uint32, channelCount uint32) (*CatalogAudioConfig, error)
+func NewCatalogAudioConfig(codec CatalogAudioCodec, sampleRate uint32, channelCount uint32) *CatalogAudioConfig
 func (self *CatalogAudioConfig) BitrateGet() (*uint64, error)
 func (self *CatalogAudioConfig) BitrateSet(value *uint64) error
 func (self *CatalogAudioConfig) BroadcastGet() (*p_net.PathRelative, error)
@@ -195,37 +195,37 @@ func (self *CatalogAudioConfig) Equal(other *CatalogAudioConfig) (bool, error)
 func (self *CatalogAudioConfig) GoString() string
 func (self *CatalogAudioConfig) JitterGet() (*p_std.Duration, error)
 func (self *CatalogAudioConfig) JitterSet(value *p_std.Duration) error
-func (self *CatalogAudioConfig) LabelGet() (*string, error)
-func (self *CatalogAudioConfig) LabelSet(value *string) error
+func (self *CatalogAudioConfig) LabelGet() (*p_std.Str, error)
+func (self *CatalogAudioConfig) LabelSet(value *p_std.Str) error
 func (self *CatalogAudioConfig) LayoutGet() (*CatalogAudioLayout, error)
 func (self *CatalogAudioConfig) LayoutSet(value *CatalogAudioLayout) error
 func (self *CatalogAudioConfig) SameIdentity(other_ *CatalogAudioConfig) (bool, error)
 func (self *CatalogAudioConfig) SampleRateGet() (uint32, error)
 func (self *CatalogAudioConfig) SampleRateSet(value uint32) error
-func (self *CatalogAudioConfig) TrackGet() (*string, error)
-func (self *CatalogAudioConfig) TrackSet(value *string) error
+func (self *CatalogAudioConfig) TrackGet() (*p_std.Str, error)
+func (self *CatalogAudioConfig) TrackSet(value *p_std.Str) error
 func (self *CatalogAudioConfig) WarmupGet() (*p_std.Duration, error)
 func (self *CatalogAudioConfig) WarmupSet(value *p_std.Duration) error
 type CatalogAudioLayout interface {
 	String() string
 	GoString() string
-	Equal(other CatalogAudioLayout) (bool, error)
+	Equal(other CatalogAudioLayout) bool
 }
 type CatalogAudioLayoutAmbisonic struct {
 }
-func (self CatalogAudioLayoutAmbisonic) Equal(other CatalogAudioLayout) (bool, error)
+func (self CatalogAudioLayoutAmbisonic) Equal(other CatalogAudioLayout) bool
 func (self CatalogAudioLayoutAmbisonic) GoString() string
 func (self CatalogAudioLayoutAmbisonic) String() string
 type CatalogAudioLayoutUnknown struct {
-	V0 string
+	V0 p_std.Str
 }
-func (self CatalogAudioLayoutUnknown) Equal(other CatalogAudioLayout) (bool, error)
+func (self CatalogAudioLayoutUnknown) Equal(other CatalogAudioLayout) bool
 func (self CatalogAudioLayoutUnknown) GoString() string
 func (self CatalogAudioLayoutUnknown) String() string
 type CatalogAv1 struct {
 	Profile uint8
 	Level uint8
-	Tier rune
+	Tier p_std.Scalar
 	Bitdepth uint8
 	MonoChrome bool
 	ChromaSubsamplingX bool
@@ -237,7 +237,7 @@ type CatalogAv1 struct {
 	FullRange bool
 }
 func CatalogAv1Default() CatalogAv1
-func (self CatalogAv1) Equal(other CatalogAv1) (bool, error)
+func (self CatalogAv1) Equal(other CatalogAv1) bool
 func (self CatalogAv1) GoString() string
 func (self CatalogAv1) String() string
 type CatalogBinary struct {
@@ -248,15 +248,15 @@ func (self *CatalogBinary) Clone() (*CatalogBinary, error)
 func (self *CatalogBinary) Close() error
 func (self *CatalogBinary) Equal(other *CatalogBinary) (bool, error)
 func (self *CatalogBinary) GoString() string
-func (self *CatalogBinary) Insert(name string, config *CatalogBinaryConfig) error
+func (self *CatalogBinary) Insert(name p_std.Str, config *CatalogBinaryConfig) error
 func (self *CatalogBinary) IsEmpty() (bool, error)
-func (self *CatalogBinary) Remove(name string) (*CatalogBinaryConfig, error)
-func (self *CatalogBinary) TracksGet() ([]p_rt.Tuple2[string, *CatalogBinaryConfig], error)
-func (self *CatalogBinary) TracksSet(value []p_rt.Tuple2[string, *CatalogBinaryConfig]) error
+func (self *CatalogBinary) Remove(name p_std.Str) (*CatalogBinaryConfig, error)
+func (self *CatalogBinary) TracksGet() ([]p_rt.Tuple2[p_std.Str, *CatalogBinaryConfig], error)
+func (self *CatalogBinary) TracksSet(value []p_rt.Tuple2[p_std.Str, *CatalogBinaryConfig]) error
 type CatalogBinaryConfig struct {
 	Handle_ *p_rt.Handle_
 }
-func NewCatalogBinaryConfig(mode CatalogMode) (*CatalogBinaryConfig, error)
+func NewCatalogBinaryConfig(mode CatalogMode) *CatalogBinaryConfig
 func (self *CatalogBinaryConfig) BitrateGet() (*uint64, error)
 func (self *CatalogBinaryConfig) BitrateSet(value *uint64) error
 func (self *CatalogBinaryConfig) BroadcastGet() (*p_net.PathRelative, error)
@@ -266,17 +266,17 @@ func (self *CatalogBinaryConfig) Close() error
 func (self *CatalogBinaryConfig) DelayGet() (*p_std.Duration, error)
 func (self *CatalogBinaryConfig) DelaySet(value *p_std.Duration) error
 func (self *CatalogBinaryConfig) Equal(other *CatalogBinaryConfig) (bool, error)
-func (self *CatalogBinaryConfig) ExtraGet() ([]p_rt.Tuple2[string, *p_serdejson.Json], error)
-func (self *CatalogBinaryConfig) ExtraSet(value []p_rt.Tuple2[string, *p_serdejson.Json]) error
+func (self *CatalogBinaryConfig) ExtraGet() ([]p_rt.Tuple2[p_std.Str, *p_serdejson.Json], error)
+func (self *CatalogBinaryConfig) ExtraSet(value []p_rt.Tuple2[p_std.Str, *p_serdejson.Json]) error
 func (self *CatalogBinaryConfig) GoString() string
 func (self *CatalogBinaryConfig) JitterGet() (*p_std.Duration, error)
 func (self *CatalogBinaryConfig) JitterSet(value *p_std.Duration) error
-func (self *CatalogBinaryConfig) MimeGet() (*string, error)
-func (self *CatalogBinaryConfig) MimeSet(value *string) error
+func (self *CatalogBinaryConfig) MimeGet() (*p_std.Str, error)
+func (self *CatalogBinaryConfig) MimeSet(value *p_std.Str) error
 func (self *CatalogBinaryConfig) ModeGet() (CatalogMode, error)
 func (self *CatalogBinaryConfig) ModeSet(value CatalogMode) error
-func (self *CatalogBinaryConfig) TrackGet() (*string, error)
-func (self *CatalogBinaryConfig) TrackSet(value *string) error
+func (self *CatalogBinaryConfig) TrackGet() (*p_std.Str, error)
+func (self *CatalogBinaryConfig) TrackSet(value *p_std.Str) error
 type CatalogChromaticity struct {
 	X float64
 	Y float64
@@ -395,15 +395,15 @@ func (self *CatalogJson) Clone() (*CatalogJson, error)
 func (self *CatalogJson) Close() error
 func (self *CatalogJson) Equal(other *CatalogJson) (bool, error)
 func (self *CatalogJson) GoString() string
-func (self *CatalogJson) Insert(name string, config *CatalogJsonConfig) error
+func (self *CatalogJson) Insert(name p_std.Str, config *CatalogJsonConfig) error
 func (self *CatalogJson) IsEmpty() (bool, error)
-func (self *CatalogJson) Remove(name string) (*CatalogJsonConfig, error)
-func (self *CatalogJson) TracksGet() ([]p_rt.Tuple2[string, *CatalogJsonConfig], error)
-func (self *CatalogJson) TracksSet(value []p_rt.Tuple2[string, *CatalogJsonConfig]) error
+func (self *CatalogJson) Remove(name p_std.Str) (*CatalogJsonConfig, error)
+func (self *CatalogJson) TracksGet() ([]p_rt.Tuple2[p_std.Str, *CatalogJsonConfig], error)
+func (self *CatalogJson) TracksSet(value []p_rt.Tuple2[p_std.Str, *CatalogJsonConfig]) error
 type CatalogJsonConfig struct {
 	Handle_ *p_rt.Handle_
 }
-func NewCatalogJsonConfig(mode CatalogMode) (*CatalogJsonConfig, error)
+func NewCatalogJsonConfig(mode CatalogMode) *CatalogJsonConfig
 func (self *CatalogJsonConfig) BitrateGet() (*uint64, error)
 func (self *CatalogJsonConfig) BitrateSet(value *uint64) error
 func (self *CatalogJsonConfig) BroadcastGet() (*p_net.PathRelative, error)
@@ -413,17 +413,17 @@ func (self *CatalogJsonConfig) Close() error
 func (self *CatalogJsonConfig) DelayGet() (*p_std.Duration, error)
 func (self *CatalogJsonConfig) DelaySet(value *p_std.Duration) error
 func (self *CatalogJsonConfig) Equal(other *CatalogJsonConfig) (bool, error)
-func (self *CatalogJsonConfig) ExtraGet() ([]p_rt.Tuple2[string, *p_serdejson.Json], error)
-func (self *CatalogJsonConfig) ExtraSet(value []p_rt.Tuple2[string, *p_serdejson.Json]) error
+func (self *CatalogJsonConfig) ExtraGet() ([]p_rt.Tuple2[p_std.Str, *p_serdejson.Json], error)
+func (self *CatalogJsonConfig) ExtraSet(value []p_rt.Tuple2[p_std.Str, *p_serdejson.Json]) error
 func (self *CatalogJsonConfig) GoString() string
 func (self *CatalogJsonConfig) JitterGet() (*p_std.Duration, error)
 func (self *CatalogJsonConfig) JitterSet(value *p_std.Duration) error
 func (self *CatalogJsonConfig) ModeGet() (CatalogMode, error)
 func (self *CatalogJsonConfig) ModeSet(value CatalogMode) error
-func (self *CatalogJsonConfig) SchemaGet() (*string, error)
-func (self *CatalogJsonConfig) SchemaSet(value *string) error
-func (self *CatalogJsonConfig) TrackGet() (*string, error)
-func (self *CatalogJsonConfig) TrackSet(value *string) error
+func (self *CatalogJsonConfig) SchemaGet() (*p_std.Str, error)
+func (self *CatalogJsonConfig) SchemaSet(value *p_std.Str) error
+func (self *CatalogJsonConfig) TrackGet() (*p_std.Str, error)
+func (self *CatalogJsonConfig) TrackSet(value *p_std.Str) error
 type CatalogMastering struct {
 	Red CatalogChromaticity
 	Green CatalogChromaticity
@@ -437,22 +437,22 @@ func (self CatalogMastering) GoString() string
 type CatalogMode interface {
 	String() string
 	GoString() string
-	Equal(other CatalogMode) (bool, error)
+	Equal(other CatalogMode) bool
 }
 type CatalogModeSnapshot struct {
 }
-func (self CatalogModeSnapshot) Equal(other CatalogMode) (bool, error)
+func (self CatalogModeSnapshot) Equal(other CatalogMode) bool
 func (self CatalogModeSnapshot) GoString() string
 func (self CatalogModeSnapshot) String() string
 type CatalogModeStream struct {
 }
-func (self CatalogModeStream) Equal(other CatalogMode) (bool, error)
+func (self CatalogModeStream) Equal(other CatalogMode) bool
 func (self CatalogModeStream) GoString() string
 func (self CatalogModeStream) String() string
 type CatalogModeUnknown struct {
-	V0 string
+	V0 p_std.Str
 }
-func (self CatalogModeUnknown) Equal(other CatalogMode) (bool, error)
+func (self CatalogModeUnknown) Equal(other CatalogMode) bool
 func (self CatalogModeUnknown) GoString() string
 func (self CatalogModeUnknown) String() string
 type CatalogOrientation int32
@@ -490,58 +490,58 @@ type CatalogSkipped struct {
 	Handle_ *p_rt.Handle_
 }
 func CatalogSkippedDefault() *CatalogSkipped
-func (self *CatalogSkipped) AudioGet() ([]p_rt.Tuple2[string, uint64], error)
-func (self *CatalogSkipped) AudioSet(value []p_rt.Tuple2[string, uint64]) error
-func (self *CatalogSkipped) BinaryGet() ([]p_rt.Tuple2[string, uint64], error)
-func (self *CatalogSkipped) BinarySet(value []p_rt.Tuple2[string, uint64]) error
+func (self *CatalogSkipped) AudioGet() ([]p_rt.Tuple2[p_std.Str, uint64], error)
+func (self *CatalogSkipped) AudioSet(value []p_rt.Tuple2[p_std.Str, uint64]) error
+func (self *CatalogSkipped) BinaryGet() ([]p_rt.Tuple2[p_std.Str, uint64], error)
+func (self *CatalogSkipped) BinarySet(value []p_rt.Tuple2[p_std.Str, uint64]) error
 func (self *CatalogSkipped) Clone() (*CatalogSkipped, error)
 func (self *CatalogSkipped) Close() error
 func (self *CatalogSkipped) Equal(other *CatalogSkipped) (bool, error)
 func (self *CatalogSkipped) GoString() string
-func (self *CatalogSkipped) IncludeGet() ([]p_rt.Tuple2[string, uint64], error)
-func (self *CatalogSkipped) IncludeSet(value []p_rt.Tuple2[string, uint64]) error
+func (self *CatalogSkipped) IncludeGet() ([]p_rt.Tuple2[p_std.Str, uint64], error)
+func (self *CatalogSkipped) IncludeSet(value []p_rt.Tuple2[p_std.Str, uint64]) error
 func (self *CatalogSkipped) IsEmpty() (bool, error)
-func (self *CatalogSkipped) JsonGet() ([]p_rt.Tuple2[string, uint64], error)
-func (self *CatalogSkipped) JsonSet(value []p_rt.Tuple2[string, uint64]) error
-func (self *CatalogSkipped) TextGet() ([]p_rt.Tuple2[string, uint64], error)
-func (self *CatalogSkipped) TextSet(value []p_rt.Tuple2[string, uint64]) error
+func (self *CatalogSkipped) JsonGet() ([]p_rt.Tuple2[p_std.Str, uint64], error)
+func (self *CatalogSkipped) JsonSet(value []p_rt.Tuple2[p_std.Str, uint64]) error
+func (self *CatalogSkipped) TextGet() ([]p_rt.Tuple2[p_std.Str, uint64], error)
+func (self *CatalogSkipped) TextSet(value []p_rt.Tuple2[p_std.Str, uint64]) error
 func (self *CatalogSkipped) Version() (*uint64, error)
-func (self *CatalogSkipped) VideoGet() ([]p_rt.Tuple2[string, uint64], error)
-func (self *CatalogSkipped) VideoSet(value []p_rt.Tuple2[string, uint64]) error
+func (self *CatalogSkipped) VideoGet() ([]p_rt.Tuple2[p_std.Str, uint64], error)
+func (self *CatalogSkipped) VideoSet(value []p_rt.Tuple2[p_std.Str, uint64]) error
 type CatalogStats struct {
 	Handle_ *p_rt.Handle_
 }
-func NewCatalogStats(track string) (*CatalogStats, error)
+func NewCatalogStats(track p_std.Str) *CatalogStats
 func (self *CatalogStats) Clone() (*CatalogStats, error)
 func (self *CatalogStats) Close() error
 func (self *CatalogStats) Equal(other *CatalogStats) (bool, error)
 func (self *CatalogStats) GoString() string
-func (self *CatalogStats) TrackGet() (string, error)
-func (self *CatalogStats) TrackSet(value string) error
+func (self *CatalogStats) TrackGet() (p_std.Str, error)
+func (self *CatalogStats) TrackSet(value p_std.Str) error
 type CatalogStereo interface {
 	String() string
 	GoString() string
-	Equal(other CatalogStereo) (bool, error)
+	Equal(other CatalogStereo) bool
 }
 type CatalogStereoLeftRight struct {
 }
-func (self CatalogStereoLeftRight) Equal(other CatalogStereo) (bool, error)
+func (self CatalogStereoLeftRight) Equal(other CatalogStereo) bool
 func (self CatalogStereoLeftRight) GoString() string
 func (self CatalogStereoLeftRight) String() string
 type CatalogStereoMono struct {
 }
-func (self CatalogStereoMono) Equal(other CatalogStereo) (bool, error)
+func (self CatalogStereoMono) Equal(other CatalogStereo) bool
 func (self CatalogStereoMono) GoString() string
 func (self CatalogStereoMono) String() string
 type CatalogStereoTopBottom struct {
 }
-func (self CatalogStereoTopBottom) Equal(other CatalogStereo) (bool, error)
+func (self CatalogStereoTopBottom) Equal(other CatalogStereo) bool
 func (self CatalogStereoTopBottom) GoString() string
 func (self CatalogStereoTopBottom) String() string
 type CatalogStereoUnknown struct {
-	V0 string
+	V0 p_std.Str
 }
-func (self CatalogStereoUnknown) Equal(other CatalogStereo) (bool, error)
+func (self CatalogStereoUnknown) Equal(other CatalogStereo) bool
 func (self CatalogStereoUnknown) GoString() string
 func (self CatalogStereoUnknown) String() string
 type CatalogText struct {
@@ -552,15 +552,15 @@ func (self *CatalogText) Clone() (*CatalogText, error)
 func (self *CatalogText) Close() error
 func (self *CatalogText) Equal(other *CatalogText) (bool, error)
 func (self *CatalogText) GoString() string
-func (self *CatalogText) Insert(name string, config *CatalogTextConfig) error
+func (self *CatalogText) Insert(name p_std.Str, config *CatalogTextConfig) error
 func (self *CatalogText) IsEmpty() (bool, error)
-func (self *CatalogText) Remove(name string) (*CatalogTextConfig, error)
-func (self *CatalogText) RenditionsGet() ([]p_rt.Tuple2[string, *CatalogTextConfig], error)
-func (self *CatalogText) RenditionsSet(value []p_rt.Tuple2[string, *CatalogTextConfig]) error
+func (self *CatalogText) Remove(name p_std.Str) (*CatalogTextConfig, error)
+func (self *CatalogText) RenditionsGet() ([]p_rt.Tuple2[p_std.Str, *CatalogTextConfig], error)
+func (self *CatalogText) RenditionsSet(value []p_rt.Tuple2[p_std.Str, *CatalogTextConfig]) error
 type CatalogTextConfig struct {
 	Handle_ *p_rt.Handle_
 }
-func NewCatalogTextConfig(format CatalogTextFormat) (*CatalogTextConfig, error)
+func NewCatalogTextConfig(format CatalogTextFormat) *CatalogTextConfig
 func (self *CatalogTextConfig) BroadcastGet() (*p_net.PathRelative, error)
 func (self *CatalogTextConfig) BroadcastSet(value *p_net.PathRelative) error
 func (self *CatalogTextConfig) Clone() (*CatalogTextConfig, error)
@@ -575,61 +575,61 @@ func (self *CatalogTextConfig) FormatSet(value CatalogTextFormat) error
 func (self *CatalogTextConfig) GoString() string
 func (self *CatalogTextConfig) JitterGet() (*p_std.Duration, error)
 func (self *CatalogTextConfig) JitterSet(value *p_std.Duration) error
-func (self *CatalogTextConfig) LabelGet() (*string, error)
-func (self *CatalogTextConfig) LabelSet(value *string) error
-func (self *CatalogTextConfig) LangGet() (*string, error)
-func (self *CatalogTextConfig) LangSet(value *string) error
+func (self *CatalogTextConfig) LabelGet() (*p_std.Str, error)
+func (self *CatalogTextConfig) LabelSet(value *p_std.Str) error
+func (self *CatalogTextConfig) LangGet() (*p_std.Str, error)
+func (self *CatalogTextConfig) LangSet(value *p_std.Str) error
 func (self *CatalogTextConfig) RoleGet() (CatalogTextRole, error)
 func (self *CatalogTextConfig) RoleSet(value CatalogTextRole) error
-func (self *CatalogTextConfig) TrackGet() (*string, error)
-func (self *CatalogTextConfig) TrackSet(value *string) error
+func (self *CatalogTextConfig) TrackGet() (*p_std.Str, error)
+func (self *CatalogTextConfig) TrackSet(value *p_std.Str) error
 type CatalogTextFormat interface {
 	String() string
 	GoString() string
-	Equal(other CatalogTextFormat) (bool, error)
+	Equal(other CatalogTextFormat) bool
 }
 func CatalogTextFormatDefault() CatalogTextFormat
 type CatalogTextFormatTtml struct {
 }
-func (self CatalogTextFormatTtml) Equal(other CatalogTextFormat) (bool, error)
+func (self CatalogTextFormatTtml) Equal(other CatalogTextFormat) bool
 func (self CatalogTextFormatTtml) GoString() string
 func (self CatalogTextFormatTtml) String() string
 type CatalogTextFormatUnknown struct {
-	V0 string
+	V0 p_std.Str
 }
-func (self CatalogTextFormatUnknown) Equal(other CatalogTextFormat) (bool, error)
+func (self CatalogTextFormatUnknown) Equal(other CatalogTextFormat) bool
 func (self CatalogTextFormatUnknown) GoString() string
 func (self CatalogTextFormatUnknown) String() string
 type CatalogTextFormatUtf8 struct {
 }
-func (self CatalogTextFormatUtf8) Equal(other CatalogTextFormat) (bool, error)
+func (self CatalogTextFormatUtf8) Equal(other CatalogTextFormat) bool
 func (self CatalogTextFormatUtf8) GoString() string
 func (self CatalogTextFormatUtf8) String() string
 type CatalogTextFormatVtt struct {
 }
-func (self CatalogTextFormatVtt) Equal(other CatalogTextFormat) (bool, error)
+func (self CatalogTextFormatVtt) Equal(other CatalogTextFormat) bool
 func (self CatalogTextFormatVtt) GoString() string
 func (self CatalogTextFormatVtt) String() string
 type CatalogTextRole interface {
 	String() string
 	GoString() string
-	Equal(other CatalogTextRole) (bool, error)
+	Equal(other CatalogTextRole) bool
 }
 func CatalogTextRoleDefault() CatalogTextRole
 type CatalogTextRoleCaption struct {
 }
-func (self CatalogTextRoleCaption) Equal(other CatalogTextRole) (bool, error)
+func (self CatalogTextRoleCaption) Equal(other CatalogTextRole) bool
 func (self CatalogTextRoleCaption) GoString() string
 func (self CatalogTextRoleCaption) String() string
 type CatalogTextRoleSubtitle struct {
 }
-func (self CatalogTextRoleSubtitle) Equal(other CatalogTextRole) (bool, error)
+func (self CatalogTextRoleSubtitle) Equal(other CatalogTextRole) bool
 func (self CatalogTextRoleSubtitle) GoString() string
 func (self CatalogTextRoleSubtitle) String() string
 type CatalogTextRoleUnknown struct {
-	V0 string
+	V0 p_std.Str
 }
-func (self CatalogTextRoleUnknown) Equal(other CatalogTextRole) (bool, error)
+func (self CatalogTextRoleUnknown) Equal(other CatalogTextRole) bool
 func (self CatalogTextRoleUnknown) GoString() string
 func (self CatalogTextRoleUnknown) String() string
 type CatalogTimeline struct {
@@ -653,47 +653,47 @@ func (self *CatalogVideo) Clone() (*CatalogVideo, error)
 func (self *CatalogVideo) Close() error
 func (self *CatalogVideo) DisplayGet() (*CatalogDisplay, error)
 func (self *CatalogVideo) DisplaySet(value *CatalogDisplay) error
-func (self *CatalogVideo) Enabled() ([]p_rt.Tuple2[string, *CatalogVideoConfig], error)
+func (self *CatalogVideo) Enabled() ([]p_rt.Tuple2[p_std.Str, *CatalogVideoConfig], error)
 func (self *CatalogVideo) Equal(other *CatalogVideo) (bool, error)
 func (self *CatalogVideo) FlipGet() (*bool, error)
 func (self *CatalogVideo) FlipSet(value *bool) error
 func (self *CatalogVideo) GoString() string
-func (self *CatalogVideo) Insert(name string, config *CatalogVideoConfig) error
+func (self *CatalogVideo) Insert(name p_std.Str, config *CatalogVideoConfig) error
 func (self *CatalogVideo) IsEmpty() (bool, error)
 func (self *CatalogVideo) Orientation(config *CatalogVideoConfig) (*CatalogOrientation, error)
-func (self *CatalogVideo) Ranked() ([]p_rt.Tuple2[string, *CatalogVideoConfig], error)
-func (self *CatalogVideo) Remove(name string) (*CatalogVideoConfig, error)
-func (self *CatalogVideo) RenditionsGet() ([]p_rt.Tuple2[string, *CatalogVideoConfig], error)
-func (self *CatalogVideo) RenditionsSet(value []p_rt.Tuple2[string, *CatalogVideoConfig]) error
+func (self *CatalogVideo) Ranked() ([]p_rt.Tuple2[p_std.Str, *CatalogVideoConfig], error)
+func (self *CatalogVideo) Remove(name p_std.Str) (*CatalogVideoConfig, error)
+func (self *CatalogVideo) RenditionsGet() ([]p_rt.Tuple2[p_std.Str, *CatalogVideoConfig], error)
+func (self *CatalogVideo) RenditionsSet(value []p_rt.Tuple2[p_std.Str, *CatalogVideoConfig]) error
 func (self *CatalogVideo) RotationGet() (*float64, error)
 func (self *CatalogVideo) RotationSet(value *float64) error
 func (self *CatalogVideo) SetProperties(properties *CatalogVideoProperties) error
 type CatalogVideoCodec interface {
 	String() string
 	GoString() string
-	Equal(other CatalogVideoCodec) (bool, error)
-	Kind() (CatalogVideoCodecKind, error)
+	Equal(other CatalogVideoCodec) bool
+	Kind() CatalogVideoCodecKind
 }
 type CatalogVideoCodecAv1 struct {
 	V0 CatalogAv1
 }
-func (self CatalogVideoCodecAv1) Equal(other CatalogVideoCodec) (bool, error)
+func (self CatalogVideoCodecAv1) Equal(other CatalogVideoCodec) bool
 func (self CatalogVideoCodecAv1) GoString() string
-func (self CatalogVideoCodecAv1) Kind() (CatalogVideoCodecKind, error)
+func (self CatalogVideoCodecAv1) Kind() CatalogVideoCodecKind
 func (self CatalogVideoCodecAv1) String() string
 type CatalogVideoCodecH264 struct {
 	V0 CatalogH264
 }
-func (self CatalogVideoCodecH264) Equal(other CatalogVideoCodec) (bool, error)
+func (self CatalogVideoCodecH264) Equal(other CatalogVideoCodec) bool
 func (self CatalogVideoCodecH264) GoString() string
-func (self CatalogVideoCodecH264) Kind() (CatalogVideoCodecKind, error)
+func (self CatalogVideoCodecH264) Kind() CatalogVideoCodecKind
 func (self CatalogVideoCodecH264) String() string
 type CatalogVideoCodecH265 struct {
 	V0 CatalogH265
 }
-func (self CatalogVideoCodecH265) Equal(other CatalogVideoCodec) (bool, error)
+func (self CatalogVideoCodecH265) Equal(other CatalogVideoCodec) bool
 func (self CatalogVideoCodecH265) GoString() string
-func (self CatalogVideoCodecH265) Kind() (CatalogVideoCodecKind, error)
+func (self CatalogVideoCodecH265) Kind() CatalogVideoCodecKind
 func (self CatalogVideoCodecH265) String() string
 type CatalogVideoCodecKind int32
 const (
@@ -707,29 +707,29 @@ const (
 func (self CatalogVideoCodecKind) Equal(other CatalogVideoCodecKind) bool
 func (self CatalogVideoCodecKind) GoString() string
 type CatalogVideoCodecUnknown struct {
-	V0 string
+	V0 p_std.Str
 }
-func (self CatalogVideoCodecUnknown) Equal(other CatalogVideoCodec) (bool, error)
+func (self CatalogVideoCodecUnknown) Equal(other CatalogVideoCodec) bool
 func (self CatalogVideoCodecUnknown) GoString() string
-func (self CatalogVideoCodecUnknown) Kind() (CatalogVideoCodecKind, error)
+func (self CatalogVideoCodecUnknown) Kind() CatalogVideoCodecKind
 func (self CatalogVideoCodecUnknown) String() string
 type CatalogVideoCodecVp8 struct {
 }
-func (self CatalogVideoCodecVp8) Equal(other CatalogVideoCodec) (bool, error)
+func (self CatalogVideoCodecVp8) Equal(other CatalogVideoCodec) bool
 func (self CatalogVideoCodecVp8) GoString() string
-func (self CatalogVideoCodecVp8) Kind() (CatalogVideoCodecKind, error)
+func (self CatalogVideoCodecVp8) Kind() CatalogVideoCodecKind
 func (self CatalogVideoCodecVp8) String() string
 type CatalogVideoCodecVp9 struct {
 	V0 CatalogVp9
 }
-func (self CatalogVideoCodecVp9) Equal(other CatalogVideoCodec) (bool, error)
+func (self CatalogVideoCodecVp9) Equal(other CatalogVideoCodec) bool
 func (self CatalogVideoCodecVp9) GoString() string
-func (self CatalogVideoCodecVp9) Kind() (CatalogVideoCodecKind, error)
+func (self CatalogVideoCodecVp9) Kind() CatalogVideoCodecKind
 func (self CatalogVideoCodecVp9) String() string
 type CatalogVideoConfig struct {
 	Handle_ *p_rt.Handle_
 }
-func NewCatalogVideoConfig(codec CatalogVideoCodec) (*CatalogVideoConfig, error)
+func NewCatalogVideoConfig(codec CatalogVideoCodec) *CatalogVideoConfig
 func (self *CatalogVideoConfig) BitrateGet() (*uint64, error)
 func (self *CatalogVideoConfig) BitrateSet(value *uint64) error
 func (self *CatalogVideoConfig) BroadcastGet() (*p_net.PathRelative, error)
@@ -764,8 +764,8 @@ func (self *CatalogVideoConfig) InterlacedGet() (bool, error)
 func (self *CatalogVideoConfig) InterlacedSet(value bool) error
 func (self *CatalogVideoConfig) JitterGet() (*p_std.Duration, error)
 func (self *CatalogVideoConfig) JitterSet(value *p_std.Duration) error
-func (self *CatalogVideoConfig) LabelGet() (*string, error)
-func (self *CatalogVideoConfig) LabelSet(value *string) error
+func (self *CatalogVideoConfig) LabelGet() (*p_std.Str, error)
+func (self *CatalogVideoConfig) LabelSet(value *p_std.Str) error
 func (self *CatalogVideoConfig) OptimizeForLatencyGet() (*bool, error)
 func (self *CatalogVideoConfig) OptimizeForLatencySet(value *bool) error
 func (self *CatalogVideoConfig) PreferenceGet() (int32, error)
@@ -777,8 +777,8 @@ func (self *CatalogVideoConfig) ReorderSet(value *uint8) error
 func (self *CatalogVideoConfig) SameIdentity(other_ *CatalogVideoConfig) (bool, error)
 func (self *CatalogVideoConfig) StereoGet() (*CatalogStereo, error)
 func (self *CatalogVideoConfig) StereoSet(value *CatalogStereo) error
-func (self *CatalogVideoConfig) TrackGet() (*string, error)
-func (self *CatalogVideoConfig) TrackSet(value *string) error
+func (self *CatalogVideoConfig) TrackGet() (*p_std.Str, error)
+func (self *CatalogVideoConfig) TrackSet(value *p_std.Str) error
 type CatalogVideoProperties struct {
 	Handle_ *p_rt.Handle_
 }
@@ -861,8 +861,8 @@ func (self *EchoSnapshot) Clone() (*EchoSnapshot, error)
 func (self *EchoSnapshot) Close() error
 func (self *EchoSnapshot) Equal(other *EchoSnapshot) (bool, error)
 func (self *EchoSnapshot) GoString() string
-func (self *EchoSnapshot) RenditionsGet() ([]p_rt.Tuple2[string, *EchoRendition], error)
-func (self *EchoSnapshot) RenditionsSet(value []p_rt.Tuple2[string, *EchoRendition]) error
+func (self *EchoSnapshot) RenditionsGet() ([]p_rt.Tuple2[p_std.Str, *EchoRendition], error)
+func (self *EchoSnapshot) RenditionsSet(value []p_rt.Tuple2[p_std.Str, *EchoRendition]) error
 func (self *EchoSnapshot) TransportGet() (*StatsTransport, error)
 func (self *EchoSnapshot) TransportSet(value *StatsTransport) error
 type EchoSnapshotString struct {
@@ -872,11 +872,11 @@ func EchoSnapshotStringDefault() *EchoSnapshotString
 func (self *EchoSnapshotString) Clone() (*EchoSnapshotString, error)
 func (self *EchoSnapshotString) Close() error
 func (self *EchoSnapshotString) Equal(other *EchoSnapshotString) (bool, error)
-func (self *EchoSnapshotString) ExtGet() (string, error)
-func (self *EchoSnapshotString) ExtSet(value string) error
+func (self *EchoSnapshotString) ExtGet() (p_std.Str, error)
+func (self *EchoSnapshotString) ExtSet(value p_std.Str) error
 func (self *EchoSnapshotString) GoString() string
-func (self *EchoSnapshotString) RenditionsGet() ([]p_rt.Tuple2[string, *EchoRendition], error)
-func (self *EchoSnapshotString) RenditionsSet(value []p_rt.Tuple2[string, *EchoRendition]) error
+func (self *EchoSnapshotString) RenditionsGet() ([]p_rt.Tuple2[p_std.Str, *EchoRendition], error)
+func (self *EchoSnapshotString) RenditionsSet(value []p_rt.Tuple2[p_std.Str, *EchoRendition]) error
 func (self *EchoSnapshotString) TransportGet() (*StatsTransport, error)
 func (self *EchoSnapshotString) TransportSet(value *StatsTransport) error
 type Error struct {
@@ -906,8 +906,8 @@ func (self *HangCatalog_Extra) Equal(other *HangCatalog_Extra) (bool, error)
 func (self *HangCatalog_Extra) ExtGet() (*HangCatalog_Extra_, error)
 func (self *HangCatalog_Extra) ExtSet(value *HangCatalog_Extra_) error
 func (self *HangCatalog_Extra) GoString() string
-func (self *HangCatalog_Extra) IncludeGet() ([]p_rt.Tuple2[string, *CatalogInclude], error)
-func (self *HangCatalog_Extra) IncludeSet(value []p_rt.Tuple2[string, *CatalogInclude]) error
+func (self *HangCatalog_Extra) IncludeGet() ([]p_rt.Tuple2[p_std.Str, *CatalogInclude], error)
+func (self *HangCatalog_Extra) IncludeSet(value []p_rt.Tuple2[p_std.Str, *CatalogInclude]) error
 func (self *HangCatalog_Extra) JsonGet() (*CatalogJson, error)
 func (self *HangCatalog_Extra) JsonSet(value *CatalogJson) error
 func (self *HangCatalog_Extra) SkippedGet() (*CatalogSkipped, error)
@@ -918,7 +918,7 @@ func (self *HangCatalog_Extra) SyncGet() (*CatalogTimeline, error)
 func (self *HangCatalog_Extra) SyncSet(value *CatalogTimeline) error
 func (self *HangCatalog_Extra) TextGet() (*CatalogText, error)
 func (self *HangCatalog_Extra) TextSet(value *CatalogText) error
-func (self *HangCatalog_Extra) ToJson() (string, error)
+func (self *HangCatalog_Extra) ToJson() (p_std.Str, error)
 func (self *HangCatalog_Extra) ToVec() (p_std.Bytes, error)
 func (self *HangCatalog_Extra) ToWriter(writer p_std.Bytes) error
 func (self *HangCatalog_Extra) VideoGet() (*CatalogVideo, error)
@@ -931,13 +931,13 @@ func HangCatalog_Extra_Default() *HangCatalog_Extra_
 func (self *HangCatalog_Extra_) Clone() (*HangCatalog_Extra_, error)
 func (self *HangCatalog_Extra_) Close() error
 func (self *HangCatalog_Extra_) Equal(other *HangCatalog_Extra_) (bool, error)
-func (self *HangCatalog_Extra_) Get(name string) (*p_serdejson.Json, error)
+func (self *HangCatalog_Extra_) Get(name p_std.Str) (*p_serdejson.Json, error)
 func (self *HangCatalog_Extra_) GoString() string
 func (self *HangCatalog_Extra_) IsEmpty() (bool, error)
-func (self *HangCatalog_Extra_) Iter() ([]p_rt.Tuple2[string, *p_serdejson.Json], error)
+func (self *HangCatalog_Extra_) Iter() ([]p_rt.Tuple2[p_std.Str, *p_serdejson.Json], error)
 func (self *HangCatalog_Extra_) Len() (uint, error)
-func (self *HangCatalog_Extra_) Remove(name string) (*p_serdejson.Json, error)
-func (self *HangCatalog_Extra_) Set(name string, value *p_serdejson.Json) error
+func (self *HangCatalog_Extra_) Remove(name p_std.Str) (*p_serdejson.Json, error)
+func (self *HangCatalog_Extra_) Set(name p_std.Str, value *p_serdejson.Json) error
 type HealthConnection struct {
 	Handle_ *p_rt.Handle_
 }
@@ -1174,8 +1174,8 @@ func (self *StatsSnapshot) Clone() (*StatsSnapshot, error)
 func (self *StatsSnapshot) Close() error
 func (self *StatsSnapshot) Equal(other *StatsSnapshot) (bool, error)
 func (self *StatsSnapshot) GoString() string
-func (self *StatsSnapshot) RenditionsGet() ([]p_rt.Tuple2[string, *StatsRendition], error)
-func (self *StatsSnapshot) RenditionsSet(value []p_rt.Tuple2[string, *StatsRendition]) error
+func (self *StatsSnapshot) RenditionsGet() ([]p_rt.Tuple2[p_std.Str, *StatsRendition], error)
+func (self *StatsSnapshot) RenditionsSet(value []p_rt.Tuple2[p_std.Str, *StatsRendition]) error
 func (self *StatsSnapshot) TransportGet() (*StatsTransport, error)
 func (self *StatsSnapshot) TransportSet(value *StatsTransport) error
 type StatsSnapshotString struct {
@@ -1185,11 +1185,11 @@ func StatsSnapshotStringDefault() *StatsSnapshotString
 func (self *StatsSnapshotString) Clone() (*StatsSnapshotString, error)
 func (self *StatsSnapshotString) Close() error
 func (self *StatsSnapshotString) Equal(other *StatsSnapshotString) (bool, error)
-func (self *StatsSnapshotString) ExtGet() (string, error)
-func (self *StatsSnapshotString) ExtSet(value string) error
+func (self *StatsSnapshotString) ExtGet() (p_std.Str, error)
+func (self *StatsSnapshotString) ExtSet(value p_std.Str) error
 func (self *StatsSnapshotString) GoString() string
-func (self *StatsSnapshotString) RenditionsGet() ([]p_rt.Tuple2[string, *StatsRendition], error)
-func (self *StatsSnapshotString) RenditionsSet(value []p_rt.Tuple2[string, *StatsRendition]) error
+func (self *StatsSnapshotString) RenditionsGet() ([]p_rt.Tuple2[p_std.Str, *StatsRendition], error)
+func (self *StatsSnapshotString) RenditionsSet(value []p_rt.Tuple2[p_std.Str, *StatsRendition]) error
 func (self *StatsSnapshotString) TransportGet() (*StatsTransport, error)
 func (self *StatsSnapshotString) TransportSet(value *StatsTransport) error
 type StatsTransport struct {
@@ -1234,7 +1234,7 @@ func (self *TimedJson) ValueSet(value *p_serdejson.Json) error
 package kio // import "moq/kio"
 
 FUNCTIONS
-func ClockDrive(ctx context.Context, poll func(ClockInstant, *Waiter) (*ClockInstant, error)) (string, error)
+func ClockDrive(ctx context.Context, poll func(ClockInstant, *Waiter) (*ClockInstant, error)) (p_std.Str, error)
 func ClockHostTime()
 func ClockOrigin() (ClockInstant, ClockWall)
 func ClockSeed() uint64
@@ -1399,7 +1399,7 @@ type Waiter struct {
 }
 func NewWaiter(waker func()) *Waiter
 func WaiterNoop() *Waiter
-func (self *Waiter) Batch(poll func() string) (string, error)
+func (self *Waiter) Batch(poll func() p_std.Str) (p_std.Str, error)
 func (self *Waiter) Clone() (*Waiter, error)
 func (self *Waiter) Close() error
 func (self *Waiter) Context() (func(), error)
@@ -1429,33 +1429,33 @@ func (self *Limits) Clone() (*Limits, error)
 func (self *Limits) Close() error
 func (self *Limits) Equal(other *Limits) (bool, error)
 func (self *Limits) GoString() string
-func (self *Limits) MaxStreamsGet() (*uint64, error)
-func (self *Limits) MaxStreamsSet(value *uint64) error
+func (self *Limits) MaxStreamsGet() (*p_std.NonZero[uint64], error)
+func (self *Limits) MaxStreamsSet(value *p_std.NonZero[uint64]) error
 func (self *Limits) PingIntervalGet() (*p_std.Duration, error)
 func (self *Limits) PingIntervalSet(value *p_std.Duration) error
 func (self *Limits) ReceiveRateGet() (*Rate, error)
 func (self *Limits) ReceiveRateSet(value *Rate) error
-func (self *Limits) ReceiveWindowGet() (*uint64, error)
-func (self *Limits) ReceiveWindowSet(value *uint64) error
+func (self *Limits) ReceiveWindowGet() (*p_std.NonZero[uint64], error)
+func (self *Limits) ReceiveWindowSet(value *p_std.NonZero[uint64]) error
 func (self *Limits) SendRateGet() (*Rate, error)
 func (self *Limits) SendRateSet(value *Rate) error
-func (self *Limits) SendWindowGet() (*uint64, error)
-func (self *Limits) SendWindowSet(value *uint64) error
-func (self *Limits) StreamReceiveWindowGet() (*uint64, error)
-func (self *Limits) StreamReceiveWindowSet(value *uint64) error
+func (self *Limits) SendWindowGet() (*p_std.NonZero[uint64], error)
+func (self *Limits) SendWindowSet(value *p_std.NonZero[uint64]) error
+func (self *Limits) StreamReceiveWindowGet() (*p_std.NonZero[uint64], error)
+func (self *Limits) StreamReceiveWindowSet(value *p_std.NonZero[uint64]) error
 func (self *Limits) Validate() error
 type Rate interface {
 	GoString() string
-	Equal(other Rate) (bool, error)
+	Equal(other Rate) bool
 }
 type RateBytesPerSecond struct {
-	V0 uint64
+	V0 p_std.NonZero[uint64]
 }
-func (self RateBytesPerSecond) Equal(other Rate) (bool, error)
+func (self RateBytesPerSecond) Equal(other Rate) bool
 func (self RateBytesPerSecond) GoString() string
 type RateUnlimited struct {
 }
-func (self RateUnlimited) Equal(other Rate) (bool, error)
+func (self RateUnlimited) Equal(other Rate) bool
 func (self RateUnlimited) GoString() string
 
 package kuicsock // import "moq/kuicsock"
@@ -1493,7 +1493,7 @@ const (
 	DemuxDiscardOverflow  DemuxDiscard = 3
 )
 func DemuxDiscardALL() []DemuxDiscard
-func (self DemuxDiscard) AsStr() string
+func (self DemuxDiscard) AsStr() p_std.Str
 func (self DemuxDiscard) Equal(other DemuxDiscard) bool
 func (self DemuxDiscard) GoString() string
 type DemuxPin struct {
@@ -1549,9 +1549,9 @@ const (
 )
 func CatalogCatalogFormatDEFAULT() CatalogCatalogFormat
 func CatalogCatalogFormatDefault() CatalogCatalogFormat
-func CatalogCatalogFormatDetect(name string) (*CatalogCatalogFormat, error)
+func CatalogCatalogFormatDetect(name p_std.Str) *CatalogCatalogFormat
 func (self CatalogCatalogFormat) Equal(other CatalogCatalogFormat) bool
-func (self CatalogCatalogFormat) Extension() string
+func (self CatalogCatalogFormat) Extension() p_std.Str
 func (self CatalogCatalogFormat) GoString() string
 type CatalogConfig struct {
 	Handle_ *p_rt.Handle_
@@ -1634,8 +1634,8 @@ func (self *CatalogGuard) Close() error
 func (self *CatalogGuard) Commit() error
 func (self *CatalogGuard) EchoGet() (*p_hang.CatalogEcho, error)
 func (self *CatalogGuard) EchoSet(value *p_hang.CatalogEcho) error
-func (self *CatalogGuard) IncludeGet() ([]p_rt.Tuple2[string, *p_hang.CatalogInclude], error)
-func (self *CatalogGuard) IncludeSet(value []p_rt.Tuple2[string, *p_hang.CatalogInclude]) error
+func (self *CatalogGuard) IncludeGet() ([]p_rt.Tuple2[p_std.Str, *p_hang.CatalogInclude], error)
+func (self *CatalogGuard) IncludeSet(value []p_rt.Tuple2[p_std.Str, *p_hang.CatalogInclude]) error
 func (self *CatalogGuard) JsonGet() (*p_hang.CatalogJson, error)
 func (self *CatalogGuard) JsonSet(value *p_hang.CatalogJson) error
 func (self *CatalogGuard) SkippedGet() (*p_hang.CatalogSkipped, error)
@@ -1646,7 +1646,7 @@ func (self *CatalogGuard) SyncGet() (*p_hang.CatalogTimeline, error)
 func (self *CatalogGuard) SyncSet(value *p_hang.CatalogTimeline) error
 func (self *CatalogGuard) TextGet() (*p_hang.CatalogText, error)
 func (self *CatalogGuard) TextSet(value *p_hang.CatalogText) error
-func (self *CatalogGuard) ToJson() (string, error)
+func (self *CatalogGuard) ToJson() (p_std.Str, error)
 func (self *CatalogGuard) ToVec() (p_std.Bytes, error)
 func (self *CatalogGuard) ToWriter(writer p_std.Bytes) error
 func (self *CatalogGuard) VideoGet() (*p_hang.CatalogVideo, error)
@@ -1666,8 +1666,8 @@ func (self *CatalogGuardExt) EchoGet() (*p_hang.CatalogEcho, error)
 func (self *CatalogGuardExt) EchoSet(value *p_hang.CatalogEcho) error
 func (self *CatalogGuardExt) ExtGet() (*ContainerTsExt, error)
 func (self *CatalogGuardExt) ExtSet(value *ContainerTsExt) error
-func (self *CatalogGuardExt) IncludeGet() ([]p_rt.Tuple2[string, *p_hang.CatalogInclude], error)
-func (self *CatalogGuardExt) IncludeSet(value []p_rt.Tuple2[string, *p_hang.CatalogInclude]) error
+func (self *CatalogGuardExt) IncludeGet() ([]p_rt.Tuple2[p_std.Str, *p_hang.CatalogInclude], error)
+func (self *CatalogGuardExt) IncludeSet(value []p_rt.Tuple2[p_std.Str, *p_hang.CatalogInclude]) error
 func (self *CatalogGuardExt) JsonGet() (*p_hang.CatalogJson, error)
 func (self *CatalogGuardExt) JsonSet(value *p_hang.CatalogJson) error
 func (self *CatalogGuardExt) SkippedGet() (*p_hang.CatalogSkipped, error)
@@ -1678,7 +1678,7 @@ func (self *CatalogGuardExt) SyncGet() (*p_hang.CatalogTimeline, error)
 func (self *CatalogGuardExt) SyncSet(value *p_hang.CatalogTimeline) error
 func (self *CatalogGuardExt) TextGet() (*p_hang.CatalogText, error)
 func (self *CatalogGuardExt) TextSet(value *p_hang.CatalogText) error
-func (self *CatalogGuardExt) ToJson() (string, error)
+func (self *CatalogGuardExt) ToJson() (p_std.Str, error)
 func (self *CatalogGuardExt) ToVec() (p_std.Bytes, error)
 func (self *CatalogGuardExt) ToWriter(writer p_std.Bytes) error
 func (self *CatalogGuardExt) VideoGet() (*p_hang.CatalogVideo, error)
@@ -1698,12 +1698,12 @@ func (self *CatalogGuardExtra) EchoGet() (*p_hang.CatalogEcho, error)
 func (self *CatalogGuardExtra) EchoSet(value *p_hang.CatalogEcho) error
 func (self *CatalogGuardExtra) ExtGet() (*p_hang.HangCatalog_Extra_, error)
 func (self *CatalogGuardExtra) ExtSet(value *p_hang.HangCatalog_Extra_) error
-func (self *CatalogGuardExtra) IncludeGet() ([]p_rt.Tuple2[string, *p_hang.CatalogInclude], error)
-func (self *CatalogGuardExtra) IncludeSet(value []p_rt.Tuple2[string, *p_hang.CatalogInclude]) error
+func (self *CatalogGuardExtra) IncludeGet() ([]p_rt.Tuple2[p_std.Str, *p_hang.CatalogInclude], error)
+func (self *CatalogGuardExtra) IncludeSet(value []p_rt.Tuple2[p_std.Str, *p_hang.CatalogInclude]) error
 func (self *CatalogGuardExtra) JsonGet() (*p_hang.CatalogJson, error)
 func (self *CatalogGuardExtra) JsonSet(value *p_hang.CatalogJson) error
-func (self *CatalogGuardExtra) RemoveSection(name string) (*p_serdejson.Json, error)
-func (self *CatalogGuardExtra) SetSection(name string, value *p_serdejson.Json) error
+func (self *CatalogGuardExtra) RemoveSection(name p_std.Str) (*p_serdejson.Json, error)
+func (self *CatalogGuardExtra) SetSection(name p_std.Str, value *p_serdejson.Json) error
 func (self *CatalogGuardExtra) SkippedGet() (*p_hang.CatalogSkipped, error)
 func (self *CatalogGuardExtra) SkippedSet(value *p_hang.CatalogSkipped) error
 func (self *CatalogGuardExtra) StatsGet() (*p_hang.CatalogStats, error)
@@ -1712,7 +1712,7 @@ func (self *CatalogGuardExtra) SyncGet() (*p_hang.CatalogTimeline, error)
 func (self *CatalogGuardExtra) SyncSet(value *p_hang.CatalogTimeline) error
 func (self *CatalogGuardExtra) TextGet() (*p_hang.CatalogText, error)
 func (self *CatalogGuardExtra) TextSet(value *p_hang.CatalogText) error
-func (self *CatalogGuardExtra) ToJson() (string, error)
+func (self *CatalogGuardExtra) ToJson() (p_std.Str, error)
 func (self *CatalogGuardExtra) ToVec() (p_std.Bytes, error)
 func (self *CatalogGuardExtra) ToWriter(writer p_std.Bytes) error
 func (self *CatalogGuardExtra) VideoGet() (*p_hang.CatalogVideo, error)
@@ -1778,8 +1778,8 @@ type CatalogMsfError interface {
 	GoString() string
 }
 type CatalogMsfErrorInvalidAudioCodec struct {
-	Name  string
-	Codec string
+	Name  p_std.Str
+	Codec p_std.Str
 }
 func (self CatalogMsfErrorInvalidAudioCodec) GoString() string
 func (self CatalogMsfErrorInvalidAudioCodec) String() string
@@ -1788,73 +1788,73 @@ type CatalogMsfErrorInvalidUtf8 struct {
 func (self CatalogMsfErrorInvalidUtf8) GoString() string
 func (self CatalogMsfErrorInvalidUtf8) String() string
 type CatalogMsfErrorInvalidVideoCodec struct {
-	Name  string
-	Codec string
+	Name  p_std.Str
+	Codec p_std.Str
 }
 func (self CatalogMsfErrorInvalidVideoCodec) GoString() string
 func (self CatalogMsfErrorInvalidVideoCodec) String() string
 type CatalogMsfErrorMalformedAac struct {
-	V0 string
+	V0 p_std.Str
 }
 func (self CatalogMsfErrorMalformedAac) GoString() string
 func (self CatalogMsfErrorMalformedAac) String() string
 type CatalogMsfErrorMalformedFlac struct {
-	V0 string
+	V0 p_std.Str
 }
 func (self CatalogMsfErrorMalformedFlac) GoString() string
 func (self CatalogMsfErrorMalformedFlac) String() string
 type CatalogMsfErrorMalformedInitData struct {
-	V0 string
+	V0 p_std.Str
 }
 func (self CatalogMsfErrorMalformedInitData) GoString() string
 func (self CatalogMsfErrorMalformedInitData) String() string
 type CatalogMsfErrorMalformedInitSegment struct {
-	V0 string
+	V0 p_std.Str
 }
 func (self CatalogMsfErrorMalformedInitSegment) GoString() string
 func (self CatalogMsfErrorMalformedInitSegment) String() string
 type CatalogMsfErrorMalformedOpus struct {
-	V0 string
+	V0 p_std.Str
 }
 func (self CatalogMsfErrorMalformedOpus) GoString() string
 func (self CatalogMsfErrorMalformedOpus) String() string
 type CatalogMsfErrorMissingAudioCodec struct {
-	V0 string
+	V0 p_std.Str
 }
 func (self CatalogMsfErrorMissingAudioCodec) GoString() string
 func (self CatalogMsfErrorMissingAudioCodec) String() string
 type CatalogMsfErrorMissingAudioParams struct {
-	V0 string
+	V0 p_std.Str
 }
 func (self CatalogMsfErrorMissingAudioParams) GoString() string
 func (self CatalogMsfErrorMissingAudioParams) String() string
 type CatalogMsfErrorMissingAudioSampleEntry struct {
-	V0 string
+	V0 p_std.Str
 }
 func (self CatalogMsfErrorMissingAudioSampleEntry) GoString() string
 func (self CatalogMsfErrorMissingAudioSampleEntry) String() string
 type CatalogMsfErrorMissingCmafInit struct {
-	V0 string
+	V0 p_std.Str
 }
 func (self CatalogMsfErrorMissingCmafInit) GoString() string
 func (self CatalogMsfErrorMissingCmafInit) String() string
 type CatalogMsfErrorMissingInitMoov struct {
-	V0 string
+	V0 p_std.Str
 }
 func (self CatalogMsfErrorMissingInitMoov) GoString() string
 func (self CatalogMsfErrorMissingInitMoov) String() string
 type CatalogMsfErrorMissingTextCodec struct {
-	V0 string
+	V0 p_std.Str
 }
 func (self CatalogMsfErrorMissingTextCodec) GoString() string
 func (self CatalogMsfErrorMissingTextCodec) String() string
 type CatalogMsfErrorMissingVideoCodec struct {
-	V0 string
+	V0 p_std.Str
 }
 func (self CatalogMsfErrorMissingVideoCodec) GoString() string
 func (self CatalogMsfErrorMissingVideoCodec) String() string
 type CatalogMsfErrorOpusTrailingBytes struct {
-	V0 string
+	V0 p_std.Str
 }
 func (self CatalogMsfErrorOpusTrailingBytes) GoString() string
 func (self CatalogMsfErrorOpusTrailingBytes) String() string
@@ -1863,25 +1863,25 @@ type CatalogMsfErrorParseFrame struct {
 func (self CatalogMsfErrorParseFrame) GoString() string
 func (self CatalogMsfErrorParseFrame) String() string
 type CatalogMsfErrorUnresolvableNamespace struct {
-	Name      string
-	Namespace string
+	Name      p_std.Str
+	Namespace p_std.Str
 }
 func (self CatalogMsfErrorUnresolvableNamespace) GoString() string
 func (self CatalogMsfErrorUnresolvableNamespace) String() string
 type CatalogMsfErrorUnsupportedDerivationCodec struct {
-	V0 string
+	V0 p_std.Str
 }
 func (self CatalogMsfErrorUnsupportedDerivationCodec) GoString() string
 func (self CatalogMsfErrorUnsupportedDerivationCodec) String() string
 type CatalogMsfErrorUnsupportedDerivationPackaging struct {
-	Name      string
-	Packaging string
+	Name      p_std.Str
+	Packaging p_std.Str
 }
 func (self CatalogMsfErrorUnsupportedDerivationPackaging) GoString() string
 func (self CatalogMsfErrorUnsupportedDerivationPackaging) String() string
 type CatalogMsfErrorUnsupportedPackaging struct {
-	Name      string
-	Packaging string
+	Name      p_std.Str
+	Packaging p_std.Str
 }
 func (self CatalogMsfErrorUnsupportedPackaging) GoString() string
 func (self CatalogMsfErrorUnsupportedPackaging) String() string
@@ -1901,11 +1901,11 @@ func (self *CatalogProducer) Clone() (*CatalogProducer, error)
 func (self *CatalogProducer) Close() error
 func (self *CatalogProducer) Consume() (*CatalogHangConsumer, error)
 func (self *CatalogProducer) Finish() error
-func (self *CatalogProducer) IsClaimedAudioConfig(name string) (bool, error)
-func (self *CatalogProducer) IsClaimedBinaryConfig(name string) (bool, error)
-func (self *CatalogProducer) IsClaimedJsonConfig(name string) (bool, error)
-func (self *CatalogProducer) IsClaimedTextConfig(name string) (bool, error)
-func (self *CatalogProducer) IsClaimedVideoConfig(name string) (bool, error)
+func (self *CatalogProducer) IsClaimedAudioConfig(name p_std.Str) (bool, error)
+func (self *CatalogProducer) IsClaimedBinaryConfig(name p_std.Str) (bool, error)
+func (self *CatalogProducer) IsClaimedJsonConfig(name p_std.Str) (bool, error)
+func (self *CatalogProducer) IsClaimedTextConfig(name p_std.Str) (bool, error)
+func (self *CatalogProducer) IsClaimedVideoConfig(name p_std.Str) (bool, error)
 func (self *CatalogProducer) JsonSnapshotConfig(track *p_net.TrackProducer, config *JsonConfig, options *JsonOptions) (*JsonSnapshotJson, error)
 func (self *CatalogProducer) JsonSnapshotJsonConfig(track *p_net.TrackProducer, config *p_hang.CatalogJsonConfig, options *JsonOptions) (*JsonSnapshotJson, error)
 func (self *CatalogProducer) JsonStreamConfig(track *p_net.TrackProducer, config *JsonConfig) (*JsonStreamJson, error)
@@ -1915,7 +1915,7 @@ func (self *CatalogProducer) Mutate(f func(*p_hang.Catalog), timestamp p_net.Tim
 func (self *CatalogProducer) NextTimestamp() (p_net.Timestamp, error)
 func (self *CatalogProducer) Reserve() (*CatalogReserved, error)
 func (self *CatalogProducer) Snapshot() (*p_hang.Catalog, error)
-func (self *CatalogProducer) Stats() ([]p_rt.Tuple2[string, *p_hang.StatsRendition], error)
+func (self *CatalogProducer) Stats() ([]p_rt.Tuple2[p_std.Str, *p_hang.StatsRendition], error)
 func (self *CatalogProducer) TextCtsWire(track *p_net.TrackProducer, container ContainerCtsWire, config *p_hang.CatalogTextConfig) (*ContainerProducerCtsWireTextConfig, error)
 func (self *CatalogProducer) TextFmp4Wire(track *p_net.TrackProducer, container *ContainerFmp4Wire, config *p_hang.CatalogTextConfig) (*ContainerProducerFmp4WireTextConfig, error)
 func (self *CatalogProducer) TextHangWire(track *p_net.TrackProducer, container *CatalogHangWire, config *p_hang.CatalogTextConfig) (*ContainerProducerHangWireTextConfig, error)
@@ -1977,11 +1977,11 @@ func (self *CatalogProducerExt) Clone() (*CatalogProducerExt, error)
 func (self *CatalogProducerExt) Close() error
 func (self *CatalogProducerExt) Consume() (*CatalogHangConsumerExt, error)
 func (self *CatalogProducerExt) Finish() error
-func (self *CatalogProducerExt) IsClaimedAudioConfig(name string) (bool, error)
-func (self *CatalogProducerExt) IsClaimedBinaryConfig(name string) (bool, error)
-func (self *CatalogProducerExt) IsClaimedJsonConfig(name string) (bool, error)
-func (self *CatalogProducerExt) IsClaimedTextConfig(name string) (bool, error)
-func (self *CatalogProducerExt) IsClaimedVideoConfig(name string) (bool, error)
+func (self *CatalogProducerExt) IsClaimedAudioConfig(name p_std.Str) (bool, error)
+func (self *CatalogProducerExt) IsClaimedBinaryConfig(name p_std.Str) (bool, error)
+func (self *CatalogProducerExt) IsClaimedJsonConfig(name p_std.Str) (bool, error)
+func (self *CatalogProducerExt) IsClaimedTextConfig(name p_std.Str) (bool, error)
+func (self *CatalogProducerExt) IsClaimedVideoConfig(name p_std.Str) (bool, error)
 func (self *CatalogProducerExt) JsonSnapshotConfig(track *p_net.TrackProducer, config *JsonConfig, options *JsonOptions) (*JsonSnapshotJson, error)
 func (self *CatalogProducerExt) JsonSnapshotJsonConfig(track *p_net.TrackProducer, config *p_hang.CatalogJsonConfig, options *JsonOptions) (*JsonSnapshotJson, error)
 func (self *CatalogProducerExt) JsonStreamConfig(track *p_net.TrackProducer, config *JsonConfig) (*JsonStreamJson, error)
@@ -1991,7 +1991,7 @@ func (self *CatalogProducerExt) Mutate(f func(*HangCatalogExt), timestamp p_net.
 func (self *CatalogProducerExt) NextTimestamp() (p_net.Timestamp, error)
 func (self *CatalogProducerExt) Reserve() (*CatalogReservedExt, error)
 func (self *CatalogProducerExt) Snapshot() (*HangCatalogExt, error)
-func (self *CatalogProducerExt) Stats() ([]p_rt.Tuple2[string, *p_hang.StatsRendition], error)
+func (self *CatalogProducerExt) Stats() ([]p_rt.Tuple2[p_std.Str, *p_hang.StatsRendition], error)
 func (self *CatalogProducerExt) TextCtsWire(track *p_net.TrackProducer, container ContainerCtsWire, config *p_hang.CatalogTextConfig) (*ContainerProducerCtsWireTextConfig, error)
 func (self *CatalogProducerExt) TextFmp4Wire(track *p_net.TrackProducer, container *ContainerFmp4Wire, config *p_hang.CatalogTextConfig) (*ContainerProducerFmp4WireTextConfig, error)
 func (self *CatalogProducerExt) TextHangWire(track *p_net.TrackProducer, container *CatalogHangWire, config *p_hang.CatalogTextConfig) (*ContainerProducerHangWireTextConfig, error)
@@ -2053,11 +2053,11 @@ func (self *CatalogProducerExtra) Clone() (*CatalogProducerExtra, error)
 func (self *CatalogProducerExtra) Close() error
 func (self *CatalogProducerExtra) Consume() (*CatalogHangConsumerExtra, error)
 func (self *CatalogProducerExtra) Finish() error
-func (self *CatalogProducerExtra) IsClaimedAudioConfig(name string) (bool, error)
-func (self *CatalogProducerExtra) IsClaimedBinaryConfig(name string) (bool, error)
-func (self *CatalogProducerExtra) IsClaimedJsonConfig(name string) (bool, error)
-func (self *CatalogProducerExtra) IsClaimedTextConfig(name string) (bool, error)
-func (self *CatalogProducerExtra) IsClaimedVideoConfig(name string) (bool, error)
+func (self *CatalogProducerExtra) IsClaimedAudioConfig(name p_std.Str) (bool, error)
+func (self *CatalogProducerExtra) IsClaimedBinaryConfig(name p_std.Str) (bool, error)
+func (self *CatalogProducerExtra) IsClaimedJsonConfig(name p_std.Str) (bool, error)
+func (self *CatalogProducerExtra) IsClaimedTextConfig(name p_std.Str) (bool, error)
+func (self *CatalogProducerExtra) IsClaimedVideoConfig(name p_std.Str) (bool, error)
 func (self *CatalogProducerExtra) JsonSnapshotConfig(track *p_net.TrackProducer, config *JsonConfig, options *JsonOptions) (*JsonSnapshotJson, error)
 func (self *CatalogProducerExtra) JsonSnapshotJsonConfig(track *p_net.TrackProducer, config *p_hang.CatalogJsonConfig, options *JsonOptions) (*JsonSnapshotJson, error)
 func (self *CatalogProducerExtra) JsonStreamConfig(track *p_net.TrackProducer, config *JsonConfig) (*JsonStreamJson, error)
@@ -2067,7 +2067,7 @@ func (self *CatalogProducerExtra) Mutate(f func(*p_hang.HangCatalog_Extra), time
 func (self *CatalogProducerExtra) NextTimestamp() (p_net.Timestamp, error)
 func (self *CatalogProducerExtra) Reserve() (*CatalogReservedExtra, error)
 func (self *CatalogProducerExtra) Snapshot() (*p_hang.HangCatalog_Extra, error)
-func (self *CatalogProducerExtra) Stats() ([]p_rt.Tuple2[string, *p_hang.StatsRendition], error)
+func (self *CatalogProducerExtra) Stats() ([]p_rt.Tuple2[p_std.Str, *p_hang.StatsRendition], error)
 func (self *CatalogProducerExtra) TextCtsWire(track *p_net.TrackProducer, container ContainerCtsWire, config *p_hang.CatalogTextConfig) (*ContainerProducerCtsWireTextConfig, error)
 func (self *CatalogProducerExtra) TextFmp4Wire(track *p_net.TrackProducer, container *ContainerFmp4Wire, config *p_hang.CatalogTextConfig) (*ContainerProducerFmp4WireTextConfig, error)
 func (self *CatalogProducerExtra) TextHangWire(track *p_net.TrackProducer, container *CatalogHangWire, config *p_hang.CatalogTextConfig) (*ContainerProducerHangWireTextConfig, error)
@@ -2468,7 +2468,7 @@ func (self *CodecAacImport) Decode(frame p_std.Bytes, pts *p_net.Timestamp) erro
 func (self *CodecAacImport) Demand() (*p_net.TrackDemand, error)
 func (self *CodecAacImport) Discontinuity() error
 func (self *CodecAacImport) Finish() (*ContainerFinishedHangWireAudioConfig, error)
-func (self *CodecAacImport) Name() (string, error)
+func (self *CodecAacImport) Name() (p_std.Str, error)
 type CodecAnnexbError struct {
 	Handle_ *p_rt.Handle_
 }
@@ -2593,7 +2593,7 @@ func (self *CodecH264Import) Demand() (*p_net.TrackDemand, error)
 func (self *CodecH264Import) Discontinuity() error
 func (self *CodecH264Import) Finish() (*ContainerFinishedHangWireVideoConfig, error)
 func (self *CodecH264Import) Initialize(buf p_std.Bytes) error
-func (self *CodecH264Import) Name() (string, error)
+func (self *CodecH264Import) Name() (p_std.Str, error)
 func (self *CodecH264Import) ObserveReorder(reorder p_std.Duration) error
 func (self *CodecH264Import) ReportBitrate(bitrate p_net.BandwidthRate) error
 func (self *CodecH264Import) ReportSkipped(frames uint64) error
@@ -2662,7 +2662,7 @@ func (self *CodecH265Import) Demand() (*p_net.TrackDemand, error)
 func (self *CodecH265Import) Discontinuity() error
 func (self *CodecH265Import) Finish() (*ContainerFinishedHangWireVideoConfig, error)
 func (self *CodecH265Import) Initialize(buf p_std.Bytes) error
-func (self *CodecH265Import) Name() (string, error)
+func (self *CodecH265Import) Name() (p_std.Str, error)
 func (self *CodecH265Import) ObserveReorder(reorder p_std.Duration) error
 func (self *CodecH265Import) ReportBitrate(bitrate p_net.BandwidthRate) error
 func (self *CodecH265Import) ReportSkipped(frames uint64) error
@@ -2867,7 +2867,7 @@ func (self *CodecOpusImport) Decode(frame p_std.Bytes, pts *p_net.Timestamp) err
 func (self *CodecOpusImport) Demand() (*p_net.TrackDemand, error)
 func (self *CodecOpusImport) Discontinuity() error
 func (self *CodecOpusImport) Finish() (*ContainerFinishedHangWireAudioConfig, error)
-func (self *CodecOpusImport) Name() (string, error)
+func (self *CodecOpusImport) Name() (p_std.Str, error)
 type CodecOpusMapping struct {
 	Bytes_ [259]uint8
 	Made_ bool
@@ -3009,7 +3009,7 @@ func (self *ContainerFinishedCtsWire) Consume() (*p_net.TrackSubscriber, error)
 func (self *ContainerFinishedCtsWire) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedCtsWire) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedCtsWire) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedCtsWire) Name() (string, error)
+func (self *ContainerFinishedCtsWire) Name() (p_std.Str, error)
 type ContainerFinishedCtsWireAudioConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3019,7 +3019,7 @@ func (self *ContainerFinishedCtsWireAudioConfig) Consume() (*p_net.TrackSubscrib
 func (self *ContainerFinishedCtsWireAudioConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedCtsWireAudioConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedCtsWireAudioConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedCtsWireAudioConfig) Name() (string, error)
+func (self *ContainerFinishedCtsWireAudioConfig) Name() (p_std.Str, error)
 type ContainerFinishedCtsWireBinaryConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3029,7 +3029,7 @@ func (self *ContainerFinishedCtsWireBinaryConfig) Consume() (*p_net.TrackSubscri
 func (self *ContainerFinishedCtsWireBinaryConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedCtsWireBinaryConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedCtsWireBinaryConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedCtsWireBinaryConfig) Name() (string, error)
+func (self *ContainerFinishedCtsWireBinaryConfig) Name() (p_std.Str, error)
 type ContainerFinishedCtsWireJsonConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3039,7 +3039,7 @@ func (self *ContainerFinishedCtsWireJsonConfig) Consume() (*p_net.TrackSubscribe
 func (self *ContainerFinishedCtsWireJsonConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedCtsWireJsonConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedCtsWireJsonConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedCtsWireJsonConfig) Name() (string, error)
+func (self *ContainerFinishedCtsWireJsonConfig) Name() (p_std.Str, error)
 type ContainerFinishedCtsWireTextConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3049,7 +3049,7 @@ func (self *ContainerFinishedCtsWireTextConfig) Consume() (*p_net.TrackSubscribe
 func (self *ContainerFinishedCtsWireTextConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedCtsWireTextConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedCtsWireTextConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedCtsWireTextConfig) Name() (string, error)
+func (self *ContainerFinishedCtsWireTextConfig) Name() (p_std.Str, error)
 type ContainerFinishedCtsWireVideoConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3059,7 +3059,7 @@ func (self *ContainerFinishedCtsWireVideoConfig) Consume() (*p_net.TrackSubscrib
 func (self *ContainerFinishedCtsWireVideoConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedCtsWireVideoConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedCtsWireVideoConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedCtsWireVideoConfig) Name() (string, error)
+func (self *ContainerFinishedCtsWireVideoConfig) Name() (p_std.Str, error)
 type ContainerFinishedFmp4Wire struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3069,7 +3069,7 @@ func (self *ContainerFinishedFmp4Wire) Consume() (*p_net.TrackSubscriber, error)
 func (self *ContainerFinishedFmp4Wire) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedFmp4Wire) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedFmp4Wire) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedFmp4Wire) Name() (string, error)
+func (self *ContainerFinishedFmp4Wire) Name() (p_std.Str, error)
 type ContainerFinishedFmp4WireAudioConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3079,7 +3079,7 @@ func (self *ContainerFinishedFmp4WireAudioConfig) Consume() (*p_net.TrackSubscri
 func (self *ContainerFinishedFmp4WireAudioConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedFmp4WireAudioConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedFmp4WireAudioConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedFmp4WireAudioConfig) Name() (string, error)
+func (self *ContainerFinishedFmp4WireAudioConfig) Name() (p_std.Str, error)
 type ContainerFinishedFmp4WireBinaryConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3089,7 +3089,7 @@ func (self *ContainerFinishedFmp4WireBinaryConfig) Consume() (*p_net.TrackSubscr
 func (self *ContainerFinishedFmp4WireBinaryConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedFmp4WireBinaryConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedFmp4WireBinaryConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedFmp4WireBinaryConfig) Name() (string, error)
+func (self *ContainerFinishedFmp4WireBinaryConfig) Name() (p_std.Str, error)
 type ContainerFinishedFmp4WireJsonConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3099,7 +3099,7 @@ func (self *ContainerFinishedFmp4WireJsonConfig) Consume() (*p_net.TrackSubscrib
 func (self *ContainerFinishedFmp4WireJsonConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedFmp4WireJsonConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedFmp4WireJsonConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedFmp4WireJsonConfig) Name() (string, error)
+func (self *ContainerFinishedFmp4WireJsonConfig) Name() (p_std.Str, error)
 type ContainerFinishedFmp4WireTextConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3109,7 +3109,7 @@ func (self *ContainerFinishedFmp4WireTextConfig) Consume() (*p_net.TrackSubscrib
 func (self *ContainerFinishedFmp4WireTextConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedFmp4WireTextConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedFmp4WireTextConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedFmp4WireTextConfig) Name() (string, error)
+func (self *ContainerFinishedFmp4WireTextConfig) Name() (p_std.Str, error)
 type ContainerFinishedFmp4WireVideoConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3119,7 +3119,7 @@ func (self *ContainerFinishedFmp4WireVideoConfig) Consume() (*p_net.TrackSubscri
 func (self *ContainerFinishedFmp4WireVideoConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedFmp4WireVideoConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedFmp4WireVideoConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedFmp4WireVideoConfig) Name() (string, error)
+func (self *ContainerFinishedFmp4WireVideoConfig) Name() (p_std.Str, error)
 type ContainerFinishedHangWire struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3129,7 +3129,7 @@ func (self *ContainerFinishedHangWire) Consume() (*p_net.TrackSubscriber, error)
 func (self *ContainerFinishedHangWire) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedHangWire) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedHangWire) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedHangWire) Name() (string, error)
+func (self *ContainerFinishedHangWire) Name() (p_std.Str, error)
 type ContainerFinishedHangWireAudioConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3139,7 +3139,7 @@ func (self *ContainerFinishedHangWireAudioConfig) Consume() (*p_net.TrackSubscri
 func (self *ContainerFinishedHangWireAudioConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedHangWireAudioConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedHangWireAudioConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedHangWireAudioConfig) Name() (string, error)
+func (self *ContainerFinishedHangWireAudioConfig) Name() (p_std.Str, error)
 type ContainerFinishedHangWireBinaryConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3149,7 +3149,7 @@ func (self *ContainerFinishedHangWireBinaryConfig) Consume() (*p_net.TrackSubscr
 func (self *ContainerFinishedHangWireBinaryConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedHangWireBinaryConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedHangWireBinaryConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedHangWireBinaryConfig) Name() (string, error)
+func (self *ContainerFinishedHangWireBinaryConfig) Name() (p_std.Str, error)
 type ContainerFinishedHangWireJsonConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3159,7 +3159,7 @@ func (self *ContainerFinishedHangWireJsonConfig) Consume() (*p_net.TrackSubscrib
 func (self *ContainerFinishedHangWireJsonConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedHangWireJsonConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedHangWireJsonConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedHangWireJsonConfig) Name() (string, error)
+func (self *ContainerFinishedHangWireJsonConfig) Name() (p_std.Str, error)
 type ContainerFinishedHangWireTextConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3169,7 +3169,7 @@ func (self *ContainerFinishedHangWireTextConfig) Consume() (*p_net.TrackSubscrib
 func (self *ContainerFinishedHangWireTextConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedHangWireTextConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedHangWireTextConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedHangWireTextConfig) Name() (string, error)
+func (self *ContainerFinishedHangWireTextConfig) Name() (p_std.Str, error)
 type ContainerFinishedHangWireVideoConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3179,7 +3179,7 @@ func (self *ContainerFinishedHangWireVideoConfig) Consume() (*p_net.TrackSubscri
 func (self *ContainerFinishedHangWireVideoConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedHangWireVideoConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedHangWireVideoConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedHangWireVideoConfig) Name() (string, error)
+func (self *ContainerFinishedHangWireVideoConfig) Name() (p_std.Str, error)
 type ContainerFinishedLegacyWire struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3189,7 +3189,7 @@ func (self *ContainerFinishedLegacyWire) Consume() (*p_net.TrackSubscriber, erro
 func (self *ContainerFinishedLegacyWire) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedLegacyWire) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedLegacyWire) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedLegacyWire) Name() (string, error)
+func (self *ContainerFinishedLegacyWire) Name() (p_std.Str, error)
 type ContainerFinishedLegacyWireAudioConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3199,7 +3199,7 @@ func (self *ContainerFinishedLegacyWireAudioConfig) Consume() (*p_net.TrackSubsc
 func (self *ContainerFinishedLegacyWireAudioConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedLegacyWireAudioConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedLegacyWireAudioConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedLegacyWireAudioConfig) Name() (string, error)
+func (self *ContainerFinishedLegacyWireAudioConfig) Name() (p_std.Str, error)
 type ContainerFinishedLegacyWireBinaryConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3209,7 +3209,7 @@ func (self *ContainerFinishedLegacyWireBinaryConfig) Consume() (*p_net.TrackSubs
 func (self *ContainerFinishedLegacyWireBinaryConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedLegacyWireBinaryConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedLegacyWireBinaryConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedLegacyWireBinaryConfig) Name() (string, error)
+func (self *ContainerFinishedLegacyWireBinaryConfig) Name() (p_std.Str, error)
 type ContainerFinishedLegacyWireJsonConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3219,7 +3219,7 @@ func (self *ContainerFinishedLegacyWireJsonConfig) Consume() (*p_net.TrackSubscr
 func (self *ContainerFinishedLegacyWireJsonConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedLegacyWireJsonConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedLegacyWireJsonConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedLegacyWireJsonConfig) Name() (string, error)
+func (self *ContainerFinishedLegacyWireJsonConfig) Name() (p_std.Str, error)
 type ContainerFinishedLegacyWireTextConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3229,7 +3229,7 @@ func (self *ContainerFinishedLegacyWireTextConfig) Consume() (*p_net.TrackSubscr
 func (self *ContainerFinishedLegacyWireTextConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedLegacyWireTextConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedLegacyWireTextConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedLegacyWireTextConfig) Name() (string, error)
+func (self *ContainerFinishedLegacyWireTextConfig) Name() (p_std.Str, error)
 type ContainerFinishedLegacyWireVideoConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3239,7 +3239,7 @@ func (self *ContainerFinishedLegacyWireVideoConfig) Consume() (*p_net.TrackSubsc
 func (self *ContainerFinishedLegacyWireVideoConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedLegacyWireVideoConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedLegacyWireVideoConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedLegacyWireVideoConfig) Name() (string, error)
+func (self *ContainerFinishedLegacyWireVideoConfig) Name() (p_std.Str, error)
 type ContainerFinishedLocWire struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3249,7 +3249,7 @@ func (self *ContainerFinishedLocWire) Consume() (*p_net.TrackSubscriber, error)
 func (self *ContainerFinishedLocWire) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedLocWire) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedLocWire) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedLocWire) Name() (string, error)
+func (self *ContainerFinishedLocWire) Name() (p_std.Str, error)
 type ContainerFinishedLocWireAudioConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3259,7 +3259,7 @@ func (self *ContainerFinishedLocWireAudioConfig) Consume() (*p_net.TrackSubscrib
 func (self *ContainerFinishedLocWireAudioConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedLocWireAudioConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedLocWireAudioConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedLocWireAudioConfig) Name() (string, error)
+func (self *ContainerFinishedLocWireAudioConfig) Name() (p_std.Str, error)
 type ContainerFinishedLocWireBinaryConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3269,7 +3269,7 @@ func (self *ContainerFinishedLocWireBinaryConfig) Consume() (*p_net.TrackSubscri
 func (self *ContainerFinishedLocWireBinaryConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedLocWireBinaryConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedLocWireBinaryConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedLocWireBinaryConfig) Name() (string, error)
+func (self *ContainerFinishedLocWireBinaryConfig) Name() (p_std.Str, error)
 type ContainerFinishedLocWireJsonConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3279,7 +3279,7 @@ func (self *ContainerFinishedLocWireJsonConfig) Consume() (*p_net.TrackSubscribe
 func (self *ContainerFinishedLocWireJsonConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedLocWireJsonConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedLocWireJsonConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedLocWireJsonConfig) Name() (string, error)
+func (self *ContainerFinishedLocWireJsonConfig) Name() (p_std.Str, error)
 type ContainerFinishedLocWireTextConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3289,7 +3289,7 @@ func (self *ContainerFinishedLocWireTextConfig) Consume() (*p_net.TrackSubscribe
 func (self *ContainerFinishedLocWireTextConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedLocWireTextConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedLocWireTextConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedLocWireTextConfig) Name() (string, error)
+func (self *ContainerFinishedLocWireTextConfig) Name() (p_std.Str, error)
 type ContainerFinishedLocWireVideoConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3299,7 +3299,7 @@ func (self *ContainerFinishedLocWireVideoConfig) Consume() (*p_net.TrackSubscrib
 func (self *ContainerFinishedLocWireVideoConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedLocWireVideoConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedLocWireVideoConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedLocWireVideoConfig) Name() (string, error)
+func (self *ContainerFinishedLocWireVideoConfig) Name() (p_std.Str, error)
 type ContainerFinishedRawWire struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3309,7 +3309,7 @@ func (self *ContainerFinishedRawWire) Consume() (*p_net.TrackSubscriber, error)
 func (self *ContainerFinishedRawWire) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedRawWire) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedRawWire) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedRawWire) Name() (string, error)
+func (self *ContainerFinishedRawWire) Name() (p_std.Str, error)
 type ContainerFinishedRawWireAudioConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3319,7 +3319,7 @@ func (self *ContainerFinishedRawWireAudioConfig) Consume() (*p_net.TrackSubscrib
 func (self *ContainerFinishedRawWireAudioConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedRawWireAudioConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedRawWireAudioConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedRawWireAudioConfig) Name() (string, error)
+func (self *ContainerFinishedRawWireAudioConfig) Name() (p_std.Str, error)
 type ContainerFinishedRawWireBinaryConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3329,7 +3329,7 @@ func (self *ContainerFinishedRawWireBinaryConfig) Consume() (*p_net.TrackSubscri
 func (self *ContainerFinishedRawWireBinaryConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedRawWireBinaryConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedRawWireBinaryConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedRawWireBinaryConfig) Name() (string, error)
+func (self *ContainerFinishedRawWireBinaryConfig) Name() (p_std.Str, error)
 type ContainerFinishedRawWireJsonConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3339,7 +3339,7 @@ func (self *ContainerFinishedRawWireJsonConfig) Consume() (*p_net.TrackSubscribe
 func (self *ContainerFinishedRawWireJsonConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedRawWireJsonConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedRawWireJsonConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedRawWireJsonConfig) Name() (string, error)
+func (self *ContainerFinishedRawWireJsonConfig) Name() (p_std.Str, error)
 type ContainerFinishedRawWireTextConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3349,7 +3349,7 @@ func (self *ContainerFinishedRawWireTextConfig) Consume() (*p_net.TrackSubscribe
 func (self *ContainerFinishedRawWireTextConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedRawWireTextConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedRawWireTextConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedRawWireTextConfig) Name() (string, error)
+func (self *ContainerFinishedRawWireTextConfig) Name() (p_std.Str, error)
 type ContainerFinishedRawWireVideoConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3359,7 +3359,7 @@ func (self *ContainerFinishedRawWireVideoConfig) Consume() (*p_net.TrackSubscrib
 func (self *ContainerFinishedRawWireVideoConfig) Demand() (*p_net.TrackDemand, error)
 func (self *ContainerFinishedRawWireVideoConfig) Estimate() (*CatalogEstimate, error)
 func (self *ContainerFinishedRawWireVideoConfig) Info() (*p_net.TrackInfo, error)
-func (self *ContainerFinishedRawWireVideoConfig) Name() (string, error)
+func (self *ContainerFinishedRawWireVideoConfig) Name() (p_std.Str, error)
 type ContainerFlvFinished struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3589,15 +3589,15 @@ func (self *ContainerGuardAudioConfig) EnabledGet() (bool, error)
 func (self *ContainerGuardAudioConfig) EnabledSet(value bool) error
 func (self *ContainerGuardAudioConfig) JitterGet() (*p_std.Duration, error)
 func (self *ContainerGuardAudioConfig) JitterSet(value *p_std.Duration) error
-func (self *ContainerGuardAudioConfig) LabelGet() (*string, error)
-func (self *ContainerGuardAudioConfig) LabelSet(value *string) error
+func (self *ContainerGuardAudioConfig) LabelGet() (*p_std.Str, error)
+func (self *ContainerGuardAudioConfig) LabelSet(value *p_std.Str) error
 func (self *ContainerGuardAudioConfig) LayoutGet() (*p_hang.CatalogAudioLayout, error)
 func (self *ContainerGuardAudioConfig) LayoutSet(value *p_hang.CatalogAudioLayout) error
 func (self *ContainerGuardAudioConfig) SameIdentity(other_ *p_hang.CatalogAudioConfig) (bool, error)
 func (self *ContainerGuardAudioConfig) SampleRateGet() (uint32, error)
 func (self *ContainerGuardAudioConfig) SampleRateSet(value uint32) error
-func (self *ContainerGuardAudioConfig) TrackGet() (*string, error)
-func (self *ContainerGuardAudioConfig) TrackSet(value *string) error
+func (self *ContainerGuardAudioConfig) TrackGet() (*p_std.Str, error)
+func (self *ContainerGuardAudioConfig) TrackSet(value *p_std.Str) error
 func (self *ContainerGuardAudioConfig) WarmupGet() (*p_std.Duration, error)
 func (self *ContainerGuardAudioConfig) WarmupSet(value *p_std.Duration) error
 type ContainerGuardBinaryConfig struct {
@@ -3611,16 +3611,16 @@ func (self *ContainerGuardBinaryConfig) Close() error
 func (self *ContainerGuardBinaryConfig) Commit() error
 func (self *ContainerGuardBinaryConfig) DelayGet() (*p_std.Duration, error)
 func (self *ContainerGuardBinaryConfig) DelaySet(value *p_std.Duration) error
-func (self *ContainerGuardBinaryConfig) ExtraGet() ([]p_rt.Tuple2[string, *p_serdejson.Json], error)
-func (self *ContainerGuardBinaryConfig) ExtraSet(value []p_rt.Tuple2[string, *p_serdejson.Json]) error
+func (self *ContainerGuardBinaryConfig) ExtraGet() ([]p_rt.Tuple2[p_std.Str, *p_serdejson.Json], error)
+func (self *ContainerGuardBinaryConfig) ExtraSet(value []p_rt.Tuple2[p_std.Str, *p_serdejson.Json]) error
 func (self *ContainerGuardBinaryConfig) JitterGet() (*p_std.Duration, error)
 func (self *ContainerGuardBinaryConfig) JitterSet(value *p_std.Duration) error
-func (self *ContainerGuardBinaryConfig) MimeGet() (*string, error)
-func (self *ContainerGuardBinaryConfig) MimeSet(value *string) error
+func (self *ContainerGuardBinaryConfig) MimeGet() (*p_std.Str, error)
+func (self *ContainerGuardBinaryConfig) MimeSet(value *p_std.Str) error
 func (self *ContainerGuardBinaryConfig) ModeGet() (p_hang.CatalogMode, error)
 func (self *ContainerGuardBinaryConfig) ModeSet(value p_hang.CatalogMode) error
-func (self *ContainerGuardBinaryConfig) TrackGet() (*string, error)
-func (self *ContainerGuardBinaryConfig) TrackSet(value *string) error
+func (self *ContainerGuardBinaryConfig) TrackGet() (*p_std.Str, error)
+func (self *ContainerGuardBinaryConfig) TrackSet(value *p_std.Str) error
 type ContainerGuardJsonConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3632,16 +3632,16 @@ func (self *ContainerGuardJsonConfig) Close() error
 func (self *ContainerGuardJsonConfig) Commit() error
 func (self *ContainerGuardJsonConfig) DelayGet() (*p_std.Duration, error)
 func (self *ContainerGuardJsonConfig) DelaySet(value *p_std.Duration) error
-func (self *ContainerGuardJsonConfig) ExtraGet() ([]p_rt.Tuple2[string, *p_serdejson.Json], error)
-func (self *ContainerGuardJsonConfig) ExtraSet(value []p_rt.Tuple2[string, *p_serdejson.Json]) error
+func (self *ContainerGuardJsonConfig) ExtraGet() ([]p_rt.Tuple2[p_std.Str, *p_serdejson.Json], error)
+func (self *ContainerGuardJsonConfig) ExtraSet(value []p_rt.Tuple2[p_std.Str, *p_serdejson.Json]) error
 func (self *ContainerGuardJsonConfig) JitterGet() (*p_std.Duration, error)
 func (self *ContainerGuardJsonConfig) JitterSet(value *p_std.Duration) error
 func (self *ContainerGuardJsonConfig) ModeGet() (p_hang.CatalogMode, error)
 func (self *ContainerGuardJsonConfig) ModeSet(value p_hang.CatalogMode) error
-func (self *ContainerGuardJsonConfig) SchemaGet() (*string, error)
-func (self *ContainerGuardJsonConfig) SchemaSet(value *string) error
-func (self *ContainerGuardJsonConfig) TrackGet() (*string, error)
-func (self *ContainerGuardJsonConfig) TrackSet(value *string) error
+func (self *ContainerGuardJsonConfig) SchemaGet() (*p_std.Str, error)
+func (self *ContainerGuardJsonConfig) SchemaSet(value *p_std.Str) error
+func (self *ContainerGuardJsonConfig) TrackGet() (*p_std.Str, error)
+func (self *ContainerGuardJsonConfig) TrackSet(value *p_std.Str) error
 type ContainerGuardTextConfig struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3657,14 +3657,14 @@ func (self *ContainerGuardTextConfig) FormatGet() (p_hang.CatalogTextFormat, err
 func (self *ContainerGuardTextConfig) FormatSet(value p_hang.CatalogTextFormat) error
 func (self *ContainerGuardTextConfig) JitterGet() (*p_std.Duration, error)
 func (self *ContainerGuardTextConfig) JitterSet(value *p_std.Duration) error
-func (self *ContainerGuardTextConfig) LabelGet() (*string, error)
-func (self *ContainerGuardTextConfig) LabelSet(value *string) error
-func (self *ContainerGuardTextConfig) LangGet() (*string, error)
-func (self *ContainerGuardTextConfig) LangSet(value *string) error
+func (self *ContainerGuardTextConfig) LabelGet() (*p_std.Str, error)
+func (self *ContainerGuardTextConfig) LabelSet(value *p_std.Str) error
+func (self *ContainerGuardTextConfig) LangGet() (*p_std.Str, error)
+func (self *ContainerGuardTextConfig) LangSet(value *p_std.Str) error
 func (self *ContainerGuardTextConfig) RoleGet() (p_hang.CatalogTextRole, error)
 func (self *ContainerGuardTextConfig) RoleSet(value p_hang.CatalogTextRole) error
-func (self *ContainerGuardTextConfig) TrackGet() (*string, error)
-func (self *ContainerGuardTextConfig) TrackSet(value *string) error
+func (self *ContainerGuardTextConfig) TrackGet() (*p_std.Str, error)
+func (self *ContainerGuardTextConfig) TrackSet(value *p_std.Str) error
 type ContainerGuardUnit struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3705,8 +3705,8 @@ func (self *ContainerGuardVideoConfig) InterlacedGet() (bool, error)
 func (self *ContainerGuardVideoConfig) InterlacedSet(value bool) error
 func (self *ContainerGuardVideoConfig) JitterGet() (*p_std.Duration, error)
 func (self *ContainerGuardVideoConfig) JitterSet(value *p_std.Duration) error
-func (self *ContainerGuardVideoConfig) LabelGet() (*string, error)
-func (self *ContainerGuardVideoConfig) LabelSet(value *string) error
+func (self *ContainerGuardVideoConfig) LabelGet() (*p_std.Str, error)
+func (self *ContainerGuardVideoConfig) LabelSet(value *p_std.Str) error
 func (self *ContainerGuardVideoConfig) OptimizeForLatencyGet() (*bool, error)
 func (self *ContainerGuardVideoConfig) OptimizeForLatencySet(value *bool) error
 func (self *ContainerGuardVideoConfig) PreferenceGet() (int32, error)
@@ -3718,8 +3718,8 @@ func (self *ContainerGuardVideoConfig) ReorderSet(value *uint8) error
 func (self *ContainerGuardVideoConfig) SameIdentity(other_ *p_hang.CatalogVideoConfig) (bool, error)
 func (self *ContainerGuardVideoConfig) StereoGet() (*p_hang.CatalogStereo, error)
 func (self *ContainerGuardVideoConfig) StereoSet(value *p_hang.CatalogStereo) error
-func (self *ContainerGuardVideoConfig) TrackGet() (*string, error)
-func (self *ContainerGuardVideoConfig) TrackSet(value *string) error
+func (self *ContainerGuardVideoConfig) TrackGet() (*p_std.Str, error)
+func (self *ContainerGuardVideoConfig) TrackSet(value *p_std.Str) error
 type ContainerJoin struct {
 	Handle_ *p_rt.Handle_
 }
@@ -3793,9 +3793,9 @@ func (self *ContainerMkvImportExtra) WithContainer(container *p_hang.CatalogCont
 func (self *ContainerMkvImportExtra) WithTimebase(timebase *CatalogTimebaseExtra) (*ContainerMkvImportExtra, error)
 type ContainerMp4Chapter struct {
 	Time p_net.Timestamp
-	Title string
+	Title p_std.Str
 }
-func (self ContainerMp4Chapter) Equal(other ContainerMp4Chapter) (bool, error)
+func (self ContainerMp4Chapter) Equal(other ContainerMp4Chapter) bool
 func (self ContainerMp4Chapter) GoString() string
 type ContainerMp4Finish struct {
 	Handle_ *p_rt.Handle_
@@ -3845,7 +3845,7 @@ func (self *ContainerProducerCtsWire) IsClosed() (bool, error)
 func (self *ContainerProducerCtsWire) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerCtsWire) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerCtsWire) Modify() (*ContainerGuardUnit, error)
-func (self *ContainerProducerCtsWire) Name() (string, error)
+func (self *ContainerProducerCtsWire) Name() (p_std.Str, error)
 func (self *ContainerProducerCtsWire) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerCtsWire) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerCtsWire) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -3885,7 +3885,7 @@ func (self *ContainerProducerCtsWireAudioConfig) IsClosed() (bool, error)
 func (self *ContainerProducerCtsWireAudioConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerCtsWireAudioConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerCtsWireAudioConfig) Modify() (*ContainerGuardAudioConfig, error)
-func (self *ContainerProducerCtsWireAudioConfig) Name() (string, error)
+func (self *ContainerProducerCtsWireAudioConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerCtsWireAudioConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerCtsWireAudioConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerCtsWireAudioConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -3925,7 +3925,7 @@ func (self *ContainerProducerCtsWireBinaryConfig) IsClosed() (bool, error)
 func (self *ContainerProducerCtsWireBinaryConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerCtsWireBinaryConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerCtsWireBinaryConfig) Modify() (*ContainerGuardBinaryConfig, error)
-func (self *ContainerProducerCtsWireBinaryConfig) Name() (string, error)
+func (self *ContainerProducerCtsWireBinaryConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerCtsWireBinaryConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerCtsWireBinaryConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerCtsWireBinaryConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -3965,7 +3965,7 @@ func (self *ContainerProducerCtsWireJsonConfig) IsClosed() (bool, error)
 func (self *ContainerProducerCtsWireJsonConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerCtsWireJsonConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerCtsWireJsonConfig) Modify() (*ContainerGuardJsonConfig, error)
-func (self *ContainerProducerCtsWireJsonConfig) Name() (string, error)
+func (self *ContainerProducerCtsWireJsonConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerCtsWireJsonConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerCtsWireJsonConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerCtsWireJsonConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4005,7 +4005,7 @@ func (self *ContainerProducerCtsWireTextConfig) IsClosed() (bool, error)
 func (self *ContainerProducerCtsWireTextConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerCtsWireTextConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerCtsWireTextConfig) Modify() (*ContainerGuardTextConfig, error)
-func (self *ContainerProducerCtsWireTextConfig) Name() (string, error)
+func (self *ContainerProducerCtsWireTextConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerCtsWireTextConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerCtsWireTextConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerCtsWireTextConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4045,7 +4045,7 @@ func (self *ContainerProducerCtsWireVideoConfig) IsClosed() (bool, error)
 func (self *ContainerProducerCtsWireVideoConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerCtsWireVideoConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerCtsWireVideoConfig) Modify() (*ContainerGuardVideoConfig, error)
-func (self *ContainerProducerCtsWireVideoConfig) Name() (string, error)
+func (self *ContainerProducerCtsWireVideoConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerCtsWireVideoConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerCtsWireVideoConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerCtsWireVideoConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4086,7 +4086,7 @@ func (self *ContainerProducerFmp4Wire) IsClosed() (bool, error)
 func (self *ContainerProducerFmp4Wire) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerFmp4Wire) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerFmp4Wire) Modify() (*ContainerGuardUnit, error)
-func (self *ContainerProducerFmp4Wire) Name() (string, error)
+func (self *ContainerProducerFmp4Wire) Name() (p_std.Str, error)
 func (self *ContainerProducerFmp4Wire) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerFmp4Wire) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerFmp4Wire) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4126,7 +4126,7 @@ func (self *ContainerProducerFmp4WireAudioConfig) IsClosed() (bool, error)
 func (self *ContainerProducerFmp4WireAudioConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerFmp4WireAudioConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerFmp4WireAudioConfig) Modify() (*ContainerGuardAudioConfig, error)
-func (self *ContainerProducerFmp4WireAudioConfig) Name() (string, error)
+func (self *ContainerProducerFmp4WireAudioConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerFmp4WireAudioConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerFmp4WireAudioConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerFmp4WireAudioConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4166,7 +4166,7 @@ func (self *ContainerProducerFmp4WireBinaryConfig) IsClosed() (bool, error)
 func (self *ContainerProducerFmp4WireBinaryConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerFmp4WireBinaryConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerFmp4WireBinaryConfig) Modify() (*ContainerGuardBinaryConfig, error)
-func (self *ContainerProducerFmp4WireBinaryConfig) Name() (string, error)
+func (self *ContainerProducerFmp4WireBinaryConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerFmp4WireBinaryConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerFmp4WireBinaryConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerFmp4WireBinaryConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4206,7 +4206,7 @@ func (self *ContainerProducerFmp4WireJsonConfig) IsClosed() (bool, error)
 func (self *ContainerProducerFmp4WireJsonConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerFmp4WireJsonConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerFmp4WireJsonConfig) Modify() (*ContainerGuardJsonConfig, error)
-func (self *ContainerProducerFmp4WireJsonConfig) Name() (string, error)
+func (self *ContainerProducerFmp4WireJsonConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerFmp4WireJsonConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerFmp4WireJsonConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerFmp4WireJsonConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4246,7 +4246,7 @@ func (self *ContainerProducerFmp4WireTextConfig) IsClosed() (bool, error)
 func (self *ContainerProducerFmp4WireTextConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerFmp4WireTextConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerFmp4WireTextConfig) Modify() (*ContainerGuardTextConfig, error)
-func (self *ContainerProducerFmp4WireTextConfig) Name() (string, error)
+func (self *ContainerProducerFmp4WireTextConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerFmp4WireTextConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerFmp4WireTextConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerFmp4WireTextConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4286,7 +4286,7 @@ func (self *ContainerProducerFmp4WireVideoConfig) IsClosed() (bool, error)
 func (self *ContainerProducerFmp4WireVideoConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerFmp4WireVideoConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerFmp4WireVideoConfig) Modify() (*ContainerGuardVideoConfig, error)
-func (self *ContainerProducerFmp4WireVideoConfig) Name() (string, error)
+func (self *ContainerProducerFmp4WireVideoConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerFmp4WireVideoConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerFmp4WireVideoConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerFmp4WireVideoConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4327,7 +4327,7 @@ func (self *ContainerProducerHangWire) IsClosed() (bool, error)
 func (self *ContainerProducerHangWire) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerHangWire) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerHangWire) Modify() (*ContainerGuardUnit, error)
-func (self *ContainerProducerHangWire) Name() (string, error)
+func (self *ContainerProducerHangWire) Name() (p_std.Str, error)
 func (self *ContainerProducerHangWire) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerHangWire) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerHangWire) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4367,7 +4367,7 @@ func (self *ContainerProducerHangWireAudioConfig) IsClosed() (bool, error)
 func (self *ContainerProducerHangWireAudioConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerHangWireAudioConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerHangWireAudioConfig) Modify() (*ContainerGuardAudioConfig, error)
-func (self *ContainerProducerHangWireAudioConfig) Name() (string, error)
+func (self *ContainerProducerHangWireAudioConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerHangWireAudioConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerHangWireAudioConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerHangWireAudioConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4407,7 +4407,7 @@ func (self *ContainerProducerHangWireBinaryConfig) IsClosed() (bool, error)
 func (self *ContainerProducerHangWireBinaryConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerHangWireBinaryConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerHangWireBinaryConfig) Modify() (*ContainerGuardBinaryConfig, error)
-func (self *ContainerProducerHangWireBinaryConfig) Name() (string, error)
+func (self *ContainerProducerHangWireBinaryConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerHangWireBinaryConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerHangWireBinaryConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerHangWireBinaryConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4447,7 +4447,7 @@ func (self *ContainerProducerHangWireJsonConfig) IsClosed() (bool, error)
 func (self *ContainerProducerHangWireJsonConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerHangWireJsonConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerHangWireJsonConfig) Modify() (*ContainerGuardJsonConfig, error)
-func (self *ContainerProducerHangWireJsonConfig) Name() (string, error)
+func (self *ContainerProducerHangWireJsonConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerHangWireJsonConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerHangWireJsonConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerHangWireJsonConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4487,7 +4487,7 @@ func (self *ContainerProducerHangWireTextConfig) IsClosed() (bool, error)
 func (self *ContainerProducerHangWireTextConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerHangWireTextConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerHangWireTextConfig) Modify() (*ContainerGuardTextConfig, error)
-func (self *ContainerProducerHangWireTextConfig) Name() (string, error)
+func (self *ContainerProducerHangWireTextConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerHangWireTextConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerHangWireTextConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerHangWireTextConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4527,7 +4527,7 @@ func (self *ContainerProducerHangWireVideoConfig) IsClosed() (bool, error)
 func (self *ContainerProducerHangWireVideoConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerHangWireVideoConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerHangWireVideoConfig) Modify() (*ContainerGuardVideoConfig, error)
-func (self *ContainerProducerHangWireVideoConfig) Name() (string, error)
+func (self *ContainerProducerHangWireVideoConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerHangWireVideoConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerHangWireVideoConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerHangWireVideoConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4568,7 +4568,7 @@ func (self *ContainerProducerLegacyWire) IsClosed() (bool, error)
 func (self *ContainerProducerLegacyWire) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerLegacyWire) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerLegacyWire) Modify() (*ContainerGuardUnit, error)
-func (self *ContainerProducerLegacyWire) Name() (string, error)
+func (self *ContainerProducerLegacyWire) Name() (p_std.Str, error)
 func (self *ContainerProducerLegacyWire) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerLegacyWire) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerLegacyWire) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4608,7 +4608,7 @@ func (self *ContainerProducerLegacyWireAudioConfig) IsClosed() (bool, error)
 func (self *ContainerProducerLegacyWireAudioConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerLegacyWireAudioConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerLegacyWireAudioConfig) Modify() (*ContainerGuardAudioConfig, error)
-func (self *ContainerProducerLegacyWireAudioConfig) Name() (string, error)
+func (self *ContainerProducerLegacyWireAudioConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerLegacyWireAudioConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerLegacyWireAudioConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerLegacyWireAudioConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4648,7 +4648,7 @@ func (self *ContainerProducerLegacyWireBinaryConfig) IsClosed() (bool, error)
 func (self *ContainerProducerLegacyWireBinaryConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerLegacyWireBinaryConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerLegacyWireBinaryConfig) Modify() (*ContainerGuardBinaryConfig, error)
-func (self *ContainerProducerLegacyWireBinaryConfig) Name() (string, error)
+func (self *ContainerProducerLegacyWireBinaryConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerLegacyWireBinaryConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerLegacyWireBinaryConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerLegacyWireBinaryConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4688,7 +4688,7 @@ func (self *ContainerProducerLegacyWireJsonConfig) IsClosed() (bool, error)
 func (self *ContainerProducerLegacyWireJsonConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerLegacyWireJsonConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerLegacyWireJsonConfig) Modify() (*ContainerGuardJsonConfig, error)
-func (self *ContainerProducerLegacyWireJsonConfig) Name() (string, error)
+func (self *ContainerProducerLegacyWireJsonConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerLegacyWireJsonConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerLegacyWireJsonConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerLegacyWireJsonConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4728,7 +4728,7 @@ func (self *ContainerProducerLegacyWireTextConfig) IsClosed() (bool, error)
 func (self *ContainerProducerLegacyWireTextConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerLegacyWireTextConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerLegacyWireTextConfig) Modify() (*ContainerGuardTextConfig, error)
-func (self *ContainerProducerLegacyWireTextConfig) Name() (string, error)
+func (self *ContainerProducerLegacyWireTextConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerLegacyWireTextConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerLegacyWireTextConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerLegacyWireTextConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4768,7 +4768,7 @@ func (self *ContainerProducerLegacyWireVideoConfig) IsClosed() (bool, error)
 func (self *ContainerProducerLegacyWireVideoConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerLegacyWireVideoConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerLegacyWireVideoConfig) Modify() (*ContainerGuardVideoConfig, error)
-func (self *ContainerProducerLegacyWireVideoConfig) Name() (string, error)
+func (self *ContainerProducerLegacyWireVideoConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerLegacyWireVideoConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerLegacyWireVideoConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerLegacyWireVideoConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4809,7 +4809,7 @@ func (self *ContainerProducerLocWire) IsClosed() (bool, error)
 func (self *ContainerProducerLocWire) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerLocWire) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerLocWire) Modify() (*ContainerGuardUnit, error)
-func (self *ContainerProducerLocWire) Name() (string, error)
+func (self *ContainerProducerLocWire) Name() (p_std.Str, error)
 func (self *ContainerProducerLocWire) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerLocWire) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerLocWire) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4849,7 +4849,7 @@ func (self *ContainerProducerLocWireAudioConfig) IsClosed() (bool, error)
 func (self *ContainerProducerLocWireAudioConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerLocWireAudioConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerLocWireAudioConfig) Modify() (*ContainerGuardAudioConfig, error)
-func (self *ContainerProducerLocWireAudioConfig) Name() (string, error)
+func (self *ContainerProducerLocWireAudioConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerLocWireAudioConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerLocWireAudioConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerLocWireAudioConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4889,7 +4889,7 @@ func (self *ContainerProducerLocWireBinaryConfig) IsClosed() (bool, error)
 func (self *ContainerProducerLocWireBinaryConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerLocWireBinaryConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerLocWireBinaryConfig) Modify() (*ContainerGuardBinaryConfig, error)
-func (self *ContainerProducerLocWireBinaryConfig) Name() (string, error)
+func (self *ContainerProducerLocWireBinaryConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerLocWireBinaryConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerLocWireBinaryConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerLocWireBinaryConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4929,7 +4929,7 @@ func (self *ContainerProducerLocWireJsonConfig) IsClosed() (bool, error)
 func (self *ContainerProducerLocWireJsonConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerLocWireJsonConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerLocWireJsonConfig) Modify() (*ContainerGuardJsonConfig, error)
-func (self *ContainerProducerLocWireJsonConfig) Name() (string, error)
+func (self *ContainerProducerLocWireJsonConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerLocWireJsonConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerLocWireJsonConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerLocWireJsonConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -4969,7 +4969,7 @@ func (self *ContainerProducerLocWireTextConfig) IsClosed() (bool, error)
 func (self *ContainerProducerLocWireTextConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerLocWireTextConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerLocWireTextConfig) Modify() (*ContainerGuardTextConfig, error)
-func (self *ContainerProducerLocWireTextConfig) Name() (string, error)
+func (self *ContainerProducerLocWireTextConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerLocWireTextConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerLocWireTextConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerLocWireTextConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -5009,7 +5009,7 @@ func (self *ContainerProducerLocWireVideoConfig) IsClosed() (bool, error)
 func (self *ContainerProducerLocWireVideoConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerLocWireVideoConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerLocWireVideoConfig) Modify() (*ContainerGuardVideoConfig, error)
-func (self *ContainerProducerLocWireVideoConfig) Name() (string, error)
+func (self *ContainerProducerLocWireVideoConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerLocWireVideoConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerLocWireVideoConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerLocWireVideoConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -5050,7 +5050,7 @@ func (self *ContainerProducerRawWire) IsClosed() (bool, error)
 func (self *ContainerProducerRawWire) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerRawWire) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerRawWire) Modify() (*ContainerGuardUnit, error)
-func (self *ContainerProducerRawWire) Name() (string, error)
+func (self *ContainerProducerRawWire) Name() (p_std.Str, error)
 func (self *ContainerProducerRawWire) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerRawWire) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerRawWire) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -5090,7 +5090,7 @@ func (self *ContainerProducerRawWireAudioConfig) IsClosed() (bool, error)
 func (self *ContainerProducerRawWireAudioConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerRawWireAudioConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerRawWireAudioConfig) Modify() (*ContainerGuardAudioConfig, error)
-func (self *ContainerProducerRawWireAudioConfig) Name() (string, error)
+func (self *ContainerProducerRawWireAudioConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerRawWireAudioConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerRawWireAudioConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerRawWireAudioConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -5130,7 +5130,7 @@ func (self *ContainerProducerRawWireBinaryConfig) IsClosed() (bool, error)
 func (self *ContainerProducerRawWireBinaryConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerRawWireBinaryConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerRawWireBinaryConfig) Modify() (*ContainerGuardBinaryConfig, error)
-func (self *ContainerProducerRawWireBinaryConfig) Name() (string, error)
+func (self *ContainerProducerRawWireBinaryConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerRawWireBinaryConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerRawWireBinaryConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerRawWireBinaryConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -5170,7 +5170,7 @@ func (self *ContainerProducerRawWireJsonConfig) IsClosed() (bool, error)
 func (self *ContainerProducerRawWireJsonConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerRawWireJsonConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerRawWireJsonConfig) Modify() (*ContainerGuardJsonConfig, error)
-func (self *ContainerProducerRawWireJsonConfig) Name() (string, error)
+func (self *ContainerProducerRawWireJsonConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerRawWireJsonConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerRawWireJsonConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerRawWireJsonConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -5210,7 +5210,7 @@ func (self *ContainerProducerRawWireTextConfig) IsClosed() (bool, error)
 func (self *ContainerProducerRawWireTextConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerRawWireTextConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerRawWireTextConfig) Modify() (*ContainerGuardTextConfig, error)
-func (self *ContainerProducerRawWireTextConfig) Name() (string, error)
+func (self *ContainerProducerRawWireTextConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerRawWireTextConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerRawWireTextConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerRawWireTextConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -5250,7 +5250,7 @@ func (self *ContainerProducerRawWireVideoConfig) IsClosed() (bool, error)
 func (self *ContainerProducerRawWireVideoConfig) Largest() (*p_net.TrackPosition, error)
 func (self *ContainerProducerRawWireVideoConfig) LiveEdge() (*p_net.Timestamp, error)
 func (self *ContainerProducerRawWireVideoConfig) Modify() (*ContainerGuardVideoConfig, error)
-func (self *ContainerProducerRawWireVideoConfig) Name() (string, error)
+func (self *ContainerProducerRawWireVideoConfig) Name() (p_std.Str, error)
 func (self *ContainerProducerRawWireVideoConfig) NeedsKeyframe() (bool, error)
 func (self *ContainerProducerRawWireVideoConfig) Reorder(delay p_std.Duration) error
 func (self *ContainerProducerRawWireVideoConfig) ReportBitrate(bitrate p_net.BandwidthRate) error
@@ -5277,42 +5277,42 @@ func (self *ContainerRead) GoString() string
 type ContainerReorderError interface {
 	String() string
 	GoString() string
-	Equal(other ContainerReorderError) (bool, error)
+	Equal(other ContainerReorderError) bool
 }
 type ContainerReorderErrorDeepened struct {
 	Declared uint8
 	Reorder  uint8
 }
-func (self ContainerReorderErrorDeepened) Equal(other ContainerReorderError) (bool, error)
+func (self ContainerReorderErrorDeepened) Equal(other ContainerReorderError) bool
 func (self ContainerReorderErrorDeepened) GoString() string
 func (self ContainerReorderErrorDeepened) String() string
 type ContainerReorderErrorDepth struct {
 	Reorder uint8
 	Max     uint32
-	Codec   string
+	Codec   p_std.Str
 }
-func (self ContainerReorderErrorDepth) Equal(other ContainerReorderError) (bool, error)
+func (self ContainerReorderErrorDepth) Equal(other ContainerReorderError) bool
 func (self ContainerReorderErrorDepth) GoString() string
 func (self ContainerReorderErrorDepth) String() string
 type ContainerReorderErrorPresentation struct {
 }
-func (self ContainerReorderErrorPresentation) Equal(other ContainerReorderError) (bool, error)
+func (self ContainerReorderErrorPresentation) Equal(other ContainerReorderError) bool
 func (self ContainerReorderErrorPresentation) GoString() string
 func (self ContainerReorderErrorPresentation) String() string
 type ContainerReorderErrorReordered struct {
 	V0 uint
 }
-func (self ContainerReorderErrorReordered) Equal(other ContainerReorderError) (bool, error)
+func (self ContainerReorderErrorReordered) Equal(other ContainerReorderError) bool
 func (self ContainerReorderErrorReordered) GoString() string
 func (self ContainerReorderErrorReordered) String() string
 type ContainerReorderErrorTie struct {
 }
-func (self ContainerReorderErrorTie) Equal(other ContainerReorderError) (bool, error)
+func (self ContainerReorderErrorTie) Equal(other ContainerReorderError) bool
 func (self ContainerReorderErrorTie) GoString() string
 func (self ContainerReorderErrorTie) String() string
 type ContainerReorderErrorUndrained struct {
 }
-func (self ContainerReorderErrorUndrained) Equal(other ContainerReorderError) (bool, error)
+func (self ContainerReorderErrorUndrained) Equal(other ContainerReorderError) bool
 func (self ContainerReorderErrorUndrained) GoString() string
 func (self ContainerReorderErrorUndrained) String() string
 type ContainerTimestampRewind struct {
@@ -5458,8 +5458,8 @@ func (self *ContainerTsMpegts) ProgramGet() (*ContainerTsProgram, error)
 func (self *ContainerTsMpegts) ProgramSet(value *ContainerTsProgram) error
 func (self *ContainerTsMpegts) SiGet() ([]p_rt.Tuple2[uint16, []p_rt.Tuple2[uint8, *ContainerTsSiEntry]], error)
 func (self *ContainerTsMpegts) SiSet(value []p_rt.Tuple2[uint16, []p_rt.Tuple2[uint8, *ContainerTsSiEntry]]) error
-func (self *ContainerTsMpegts) TracksGet() ([]p_rt.Tuple2[string, *ContainerTsTrack], error)
-func (self *ContainerTsMpegts) TracksSet(value []p_rt.Tuple2[string, *ContainerTsTrack]) error
+func (self *ContainerTsMpegts) TracksGet() ([]p_rt.Tuple2[p_std.Str, *ContainerTsTrack], error)
+func (self *ContainerTsMpegts) TracksSet(value []p_rt.Tuple2[p_std.Str, *ContainerTsTrack]) error
 type ContainerTsPassthrough struct {
 	Handle_ *p_rt.Handle_
 }
@@ -5468,7 +5468,7 @@ func (self *ContainerTsPassthrough) Abort(err *p_net.Error) error
 func (self *ContainerTsPassthrough) Close() error
 func (self *ContainerTsPassthrough) Decode(data p_std.Bytes) error
 func (self *ContainerTsPassthrough) Finish() (*ContainerTsPassthroughFinished, error)
-func (self *ContainerTsPassthrough) Track() (string, error)
+func (self *ContainerTsPassthrough) Track() (p_std.Str, error)
 func (self *ContainerTsPassthrough) WithPcrPid(pid uint16) (*ContainerTsPassthrough, error)
 func (self *ContainerTsPassthrough) WithTimebase(timebase *CatalogTimebaseExt) (*ContainerTsPassthrough, error)
 type ContainerTsPassthroughExtra struct {
@@ -5479,7 +5479,7 @@ func (self *ContainerTsPassthroughExtra) Abort(err *p_net.Error) error
 func (self *ContainerTsPassthroughExtra) Close() error
 func (self *ContainerTsPassthroughExtra) Decode(data p_std.Bytes) error
 func (self *ContainerTsPassthroughExtra) Finish() (*ContainerTsPassthroughFinishedExtra, error)
-func (self *ContainerTsPassthroughExtra) Track() (string, error)
+func (self *ContainerTsPassthroughExtra) Track() (p_std.Str, error)
 func (self *ContainerTsPassthroughExtra) WithPcrPid(pid uint16) (*ContainerTsPassthroughExtra, error)
 func (self *ContainerTsPassthroughExtra) WithTimebase(timebase *CatalogTimebaseExtra) (*ContainerTsPassthroughExtra, error)
 type ContainerTsPassthroughFinished struct {
@@ -5487,23 +5487,23 @@ type ContainerTsPassthroughFinished struct {
 }
 func (self *ContainerTsPassthroughFinished) Abort(err *p_net.Error) error
 func (self *ContainerTsPassthroughFinished) Close() error
-func (self *ContainerTsPassthroughFinished) Track() (string, error)
+func (self *ContainerTsPassthroughFinished) Track() (p_std.Str, error)
 type ContainerTsPassthroughFinishedExtra struct {
 	Handle_ *p_rt.Handle_
 }
 func (self *ContainerTsPassthroughFinishedExtra) Abort(err *p_net.Error) error
 func (self *ContainerTsPassthroughFinishedExtra) Close() error
-func (self *ContainerTsPassthroughFinishedExtra) Track() (string, error)
+func (self *ContainerTsPassthroughFinishedExtra) Track() (p_std.Str, error)
 type ContainerTsPassthroughFinishedUnit struct {
 	Handle_ *p_rt.Handle_
 }
 func (self *ContainerTsPassthroughFinishedUnit) Abort(err *p_net.Error) error
 func (self *ContainerTsPassthroughFinishedUnit) Close() error
-func (self *ContainerTsPassthroughFinishedUnit) Track() (string, error)
+func (self *ContainerTsPassthroughFinishedUnit) Track() (p_std.Str, error)
 type ContainerTsPassthroughTrack struct {
 	Handle_ *p_rt.Handle_
 }
-func NewContainerTsPassthroughTrack(track string) (*ContainerTsPassthroughTrack, error)
+func NewContainerTsPassthroughTrack(track p_std.Str) *ContainerTsPassthroughTrack
 func (self *ContainerTsPassthroughTrack) Clone() (*ContainerTsPassthroughTrack, error)
 func (self *ContainerTsPassthroughTrack) Close() error
 func (self *ContainerTsPassthroughTrack) Equal(other *ContainerTsPassthroughTrack) (bool, error)
@@ -5512,8 +5512,8 @@ func (self *ContainerTsPassthroughTrack) PcrPidGet() (*uint16, error)
 func (self *ContainerTsPassthroughTrack) PcrPidSet(value *uint16) error
 func (self *ContainerTsPassthroughTrack) RandomAccessGet() (bool, error)
 func (self *ContainerTsPassthroughTrack) RandomAccessSet(value bool) error
-func (self *ContainerTsPassthroughTrack) TrackGet() (string, error)
-func (self *ContainerTsPassthroughTrack) TrackSet(value string) error
+func (self *ContainerTsPassthroughTrack) TrackGet() (p_std.Str, error)
+func (self *ContainerTsPassthroughTrack) TrackSet(value p_std.Str) error
 type ContainerTsPassthroughUnit struct {
 	Handle_ *p_rt.Handle_
 }
@@ -5522,7 +5522,7 @@ func (self *ContainerTsPassthroughUnit) Abort(err *p_net.Error) error
 func (self *ContainerTsPassthroughUnit) Close() error
 func (self *ContainerTsPassthroughUnit) Decode(data p_std.Bytes) error
 func (self *ContainerTsPassthroughUnit) Finish() (*ContainerTsPassthroughFinishedUnit, error)
-func (self *ContainerTsPassthroughUnit) Track() (string, error)
+func (self *ContainerTsPassthroughUnit) Track() (p_std.Str, error)
 func (self *ContainerTsPassthroughUnit) WithPcrPid(pid uint16) (*ContainerTsPassthroughUnit, error)
 func (self *ContainerTsPassthroughUnit) WithTimebase(timebase *CatalogTimebase) (*ContainerTsPassthroughUnit, error)
 type ContainerTsPesPacket struct {
@@ -5617,8 +5617,8 @@ func (self *ContainerTsSiEntry) Equal(other *ContainerTsSiEntry) (bool, error)
 func (self *ContainerTsSiEntry) GoString() string
 func (self *ContainerTsSiEntry) IntervalGet() (*p_std.Duration, error)
 func (self *ContainerTsSiEntry) IntervalSet(value *p_std.Duration) error
-func (self *ContainerTsSiEntry) TrackGet() (string, error)
-func (self *ContainerTsSiEntry) TrackSet(value string) error
+func (self *ContainerTsSiEntry) TrackGet() (p_std.Str, error)
+func (self *ContainerTsSiEntry) TrackSet(value p_std.Str) error
 type ContainerTsStatsClass int32
 const (
 	ContainerTsStatsClassAudio ContainerTsStatsClass = 1
@@ -5736,8 +5736,8 @@ func (self *ContainerTsStatsStream) RefusedGet() (uint64, error)
 func (self *ContainerTsStatsStream) RefusedSet(value uint64) error
 func (self *ContainerTsStatsStream) ResyncsGet() (uint64, error)
 func (self *ContainerTsStatsStream) ResyncsSet(value uint64) error
-func (self *ContainerTsStatsStream) TrackGet() (string, error)
-func (self *ContainerTsStatsStream) TrackSet(value string) error
+func (self *ContainerTsStatsStream) TrackGet() (p_std.Str, error)
+func (self *ContainerTsStatsStream) TrackSet(value p_std.Str) error
 func (self *ContainerTsStatsStream) TransportErrorGet() (uint64, error)
 func (self *ContainerTsStatsStream) TransportErrorSet(value uint64) error
 func (self *ContainerTsStatsStream) UnconfirmedGet() (uint64, error)
@@ -5834,8 +5834,8 @@ func (self *HangCatalogExt) Equal(other *HangCatalogExt) (bool, error)
 func (self *HangCatalogExt) ExtGet() (*ContainerTsExt, error)
 func (self *HangCatalogExt) ExtSet(value *ContainerTsExt) error
 func (self *HangCatalogExt) GoString() string
-func (self *HangCatalogExt) IncludeGet() ([]p_rt.Tuple2[string, *p_hang.CatalogInclude], error)
-func (self *HangCatalogExt) IncludeSet(value []p_rt.Tuple2[string, *p_hang.CatalogInclude]) error
+func (self *HangCatalogExt) IncludeGet() ([]p_rt.Tuple2[p_std.Str, *p_hang.CatalogInclude], error)
+func (self *HangCatalogExt) IncludeSet(value []p_rt.Tuple2[p_std.Str, *p_hang.CatalogInclude]) error
 func (self *HangCatalogExt) JsonGet() (*p_hang.CatalogJson, error)
 func (self *HangCatalogExt) JsonSet(value *p_hang.CatalogJson) error
 func (self *HangCatalogExt) SkippedGet() (*p_hang.CatalogSkipped, error)
@@ -5846,7 +5846,7 @@ func (self *HangCatalogExt) SyncGet() (*p_hang.CatalogTimeline, error)
 func (self *HangCatalogExt) SyncSet(value *p_hang.CatalogTimeline) error
 func (self *HangCatalogExt) TextGet() (*p_hang.CatalogText, error)
 func (self *HangCatalogExt) TextSet(value *p_hang.CatalogText) error
-func (self *HangCatalogExt) ToJson() (string, error)
+func (self *HangCatalogExt) ToJson() (p_std.Str, error)
 func (self *HangCatalogExt) ToVec() (p_std.Bytes, error)
 func (self *HangCatalogExt) ToWriter(writer p_std.Bytes) error
 func (self *HangCatalogExt) VideoGet() (*p_hang.CatalogVideo, error)
@@ -5862,7 +5862,7 @@ const (
 func (self ImportAudioFormat) Equal(other ImportAudioFormat) bool
 func (self ImportAudioFormat) GoString() string
 func (self ImportAudioFormat) String() string
-func (self ImportAudioFormat) TrackSuffix() string
+func (self ImportAudioFormat) TrackSuffix() p_std.Str
 type ImportAudioInit struct {
 	Handle_ *p_rt.Handle_
 }
@@ -5879,8 +5879,8 @@ func (self *ImportAudioInit) Equal(other *ImportAudioInit) (bool, error)
 func (self *ImportAudioInit) FormatGet() (ImportAudioFormat, error)
 func (self *ImportAudioInit) FormatSet(value ImportAudioFormat) error
 func (self *ImportAudioInit) GoString() string
-func (self *ImportAudioInit) LabelGet() (*string, error)
-func (self *ImportAudioInit) LabelSet(value *string) error
+func (self *ImportAudioInit) LabelGet() (*p_std.Str, error)
+func (self *ImportAudioInit) LabelSet(value *p_std.Str) error
 type ImportContainerFinished struct {
 	Handle_ *p_rt.Handle_
 }
@@ -6010,7 +6010,7 @@ const (
 )
 func (self ImportKind) Equal(other ImportKind) bool
 func (self ImportKind) GoString() string
-func (self ImportKind) Name() string
+func (self ImportKind) Name() p_std.Str
 type ImportTrack struct {
 	Handle_ *p_rt.Handle_
 }
@@ -6027,14 +6027,14 @@ func (self *ImportTrack) Decode(frame p_std.Bytes, pts *p_net.Timestamp) error
 func (self *ImportTrack) Demand() (*p_net.TrackDemand, error)
 func (self *ImportTrack) Discontinuity() error
 func (self *ImportTrack) Finish() (*ImportTrackFinished, error)
-func (self *ImportTrack) Name() (string, error)
+func (self *ImportTrack) Name() (p_std.Str, error)
 func (self *ImportTrack) SetEnabled(enabled bool) error
 type ImportTrackFinished struct {
 	Handle_ *p_rt.Handle_
 }
 func (self *ImportTrackFinished) Abort(err *p_net.Error) error
 func (self *ImportTrackFinished) Close() error
-func (self *ImportTrackFinished) Name() (string, error)
+func (self *ImportTrackFinished) Name() (p_std.Str, error)
 type ImportTrackStream struct {
 	Handle_ *p_rt.Handle_
 }
@@ -6048,7 +6048,7 @@ func (self *ImportTrackStream) Decode(data p_std.Bytes) error
 func (self *ImportTrackStream) Demand() (*p_net.TrackDemand, error)
 func (self *ImportTrackStream) Finish() (*ImportTrackFinished, error)
 func (self *ImportTrackStream) Initialize(data p_std.Bytes) error
-func (self *ImportTrackStream) Name() (string, error)
+func (self *ImportTrackStream) Name() (p_std.Str, error)
 func (self *ImportTrackStream) SetEnabled(enabled bool) error
 type ImportVideoFormat int32
 const (
@@ -6063,7 +6063,7 @@ const (
 func (self ImportVideoFormat) Equal(other ImportVideoFormat) bool
 func (self ImportVideoFormat) GoString() string
 func (self ImportVideoFormat) String() string
-func (self ImportVideoFormat) TrackSuffix() string
+func (self ImportVideoFormat) TrackSuffix() p_std.Str
 type ImportVideoInit struct {
 	Handle_ *p_rt.Handle_
 }
@@ -6078,8 +6078,8 @@ func (self *ImportVideoInit) FormatSet(value ImportVideoFormat) error
 func (self *ImportVideoInit) GoString() string
 func (self *ImportVideoInit) HintGet() (*CatalogVideoHint, error)
 func (self *ImportVideoInit) HintSet(value *CatalogVideoHint) error
-func (self *ImportVideoInit) LabelGet() (*string, error)
-func (self *ImportVideoInit) LabelSet(value *string) error
+func (self *ImportVideoInit) LabelGet() (*p_std.Str, error)
+func (self *ImportVideoInit) LabelSet(value *p_std.Str) error
 func (self *ImportVideoInit) PriorityGet() (int8, error)
 func (self *ImportVideoInit) PrioritySet(value int8) error
 type Ingest struct {
@@ -6105,9 +6105,9 @@ func JsonConfigDefault() *JsonConfig
 func (self *JsonConfig) Clone() (*JsonConfig, error)
 func (self *JsonConfig) Close() error
 func (self *JsonConfig) GoString() string
-func (self *JsonConfig) SchemaGet() (*string, error)
-func (self *JsonConfig) SchemaSet(value *string) error
-func (self *JsonConfig) WithSchema(schema string) (*JsonConfig, error)
+func (self *JsonConfig) SchemaGet() (*p_std.Str, error)
+func (self *JsonConfig) SchemaSet(value *p_std.Str) error
+func (self *JsonConfig) WithSchema(schema p_std.Str) (*JsonConfig, error)
 type JsonConsumerJson struct {
 	Handle_ *p_rt.Handle_
 }
@@ -6135,7 +6135,7 @@ func (self *JsonSnapshotJson) Close() error
 func (self *JsonSnapshotJson) Consume() (*p_net.TrackSubscriber, error)
 func (self *JsonSnapshotJson) Demand() (*p_net.TrackDemand, error)
 func (self *JsonSnapshotJson) Finish() error
-func (self *JsonSnapshotJson) Name() (string, error)
+func (self *JsonSnapshotJson) Name() (p_std.Str, error)
 func (self *JsonSnapshotJson) Refresh(ctx context.Context) error
 func (self *JsonSnapshotJson) Update(value *p_serdejson.Json, timestamp p_net.Timestamp) error
 type JsonStreamJson struct {
@@ -6147,7 +6147,7 @@ func (self *JsonStreamJson) Close() error
 func (self *JsonStreamJson) Consume() (*p_net.TrackSubscriber, error)
 func (self *JsonStreamJson) Demand() (*p_net.TrackDemand, error)
 func (self *JsonStreamJson) Finish() error
-func (self *JsonStreamJson) Name() (string, error)
+func (self *JsonStreamJson) Name() (p_std.Str, error)
 type LingerUnit struct {
 	Handle_ *p_rt.Handle_
 }
@@ -6232,7 +6232,7 @@ func (self *SelectAudio) Clone() (*SelectAudio, error)
 func (self *SelectAudio) Close() error
 func (self *SelectAudio) Codec(codec p_hang.CatalogAudioCodecKind) (*SelectAudio, error)
 func (self *SelectAudio) GoString() string
-func (self *SelectAudio) Name(name string) (*SelectAudio, error)
+func (self *SelectAudio) Name(name p_std.Str) (*SelectAudio, error)
 type SelectBroadcast struct {
 	Handle_ *p_rt.Handle_
 }
@@ -6255,7 +6255,7 @@ func (self *SelectVideo) Clone() (*SelectVideo, error)
 func (self *SelectVideo) Close() error
 func (self *SelectVideo) Codec(codec p_hang.CatalogVideoCodecKind) (*SelectVideo, error)
 func (self *SelectVideo) GoString() string
-func (self *SelectVideo) Name(name string) (*SelectVideo, error)
+func (self *SelectVideo) Name(name p_std.Str) (*SelectVideo, error)
 type Source struct {
 	Handle_ *p_rt.Handle_
 }
@@ -6270,8 +6270,8 @@ func (self *Source) Close() error
 func (self *Source) Follow(rel *p_net.PathRelative) (*FollowIdentities, error)
 func (self *Source) Resolve(ctx context.Context, rel *p_net.PathRelative) (*p_net.BroadcastConsumer, error)
 func (self *Source) ResolveReference(rel *p_net.PathRelative) (*p_net.Path, error)
-func (self *Source) Stats() ([]p_rt.Tuple2[string, *p_hang.EchoRendition], error)
-func (self *Source) SubscribeTrack(ctx context.Context, rel *p_net.PathRelative, name string) (*p_net.TrackSubscriber, error)
+func (self *Source) Stats() ([]p_rt.Tuple2[p_std.Str, *p_hang.EchoRendition], error)
+func (self *Source) SubscribeTrack(ctx context.Context, rel *p_net.PathRelative, name p_std.Str) (*p_net.TrackSubscriber, error)
 type SyncConsumer struct {
 	Handle_ *p_rt.Handle_
 }
@@ -6321,13 +6321,13 @@ const TRANSPORT_MIN_RECEIVE_WINDOW uint64 = 1048576
 const TRANSPORT_SETUP_RECEIVE_WINDOW uint64 = 131102
 
 FUNCTIONS
-func ALPNS() []string
+func ALPNS() []p_std.Str
 func BandwidthCapDEFAULT_BURST() p_std.Duration
 func CACHE_DEFAULT_EXPIRY() p_std.Duration
-func IMPLEMENTATION() string
+func IMPLEMENTATION() p_std.Str
 func NewOriginProducer(config *OriginConfig) (*OriginProducer, *OriginDriver, error)
-func PathEscape(content string) (string, error)
-func PathUnescape(segment string) (string, error)
+func PathEscape(content p_std.Str) p_std.Str
+func PathUnescape(segment p_std.Str) p_std.Str
 func SERVER_DEFAULT_TIMEOUT() p_std.Duration
 func TransportMemoryPair(config *TransportMemoryConfig) (*TransportMemorySession, *TransportMemorySession, error)
 func TransportMetricsVtable_() unsafe.Pointer
@@ -6348,7 +6348,7 @@ func (self *AnnounceAnnounce) RouteSet(value *OriginRouteInfo) error
 type AnnounceConsumer struct {
 	Handle_ *p_rt.Handle_
 }
-func (self *AnnounceConsumer) Absolute(prefix string) (*Path, error)
+func (self *AnnounceConsumer) Absolute(prefix p_std.Str) (*Path, error)
 func (self *AnnounceConsumer) All(ctx context.Context) iter.Seq2[*AnnounceEvent, error]
 func (self *AnnounceConsumer) Close() error
 func (self *AnnounceConsumer) IsClosed() (bool, error)
@@ -6403,7 +6403,7 @@ type AuthIssued struct {
 }
 func (self *AuthIssued) Close() error
 func (self *AuthIssued) Closed(ctx context.Context) (*Error, error)
-func (self *AuthIssued) Revoke(code SessionError, reason string) error
+func (self *AuthIssued) Revoke(code SessionError, reason p_std.Str) error
 func (self *AuthIssued) Update(grant *AuthGrant) error
 type AuthRequest struct {
 	Handle_ *p_rt.Handle_
@@ -6411,7 +6411,7 @@ type AuthRequest struct {
 func (self *AuthRequest) Accept(grant *AuthGrant) (*AuthIssued, error)
 func (self *AuthRequest) Close() error
 func (self *AuthRequest) Closed(ctx context.Context) (*Error, error)
-func (self *AuthRequest) Reject(code SessionError, reason string) error
+func (self *AuthRequest) Reject(code SessionError, reason p_std.Str) error
 func (self *AuthRequest) Token() (p_std.Bytes, error)
 type AuthRequests struct {
 	Handle_ *p_rt.Handle_
@@ -6422,7 +6422,7 @@ func (self *AuthRequests) Next(ctx context.Context) (*AuthRequest, error)
 type AuthToken struct {
 	Handle_ *p_rt.Handle_
 }
-func (self *AuthToken) AsStr() (string, error)
+func (self *AuthToken) AsStr() (p_std.Str, error)
 func (self *AuthToken) Clone() (*AuthToken, error)
 func (self *AuthToken) Close() error
 func (self *AuthToken) Equal(other *AuthToken) (bool, error)
@@ -6556,12 +6556,12 @@ type BroadcastConsumer struct {
 func (self *BroadcastConsumer) Clone() (*BroadcastConsumer, error)
 func (self *BroadcastConsumer) Close() error
 func (self *BroadcastConsumer) Closed(ctx context.Context) error
-func (self *BroadcastConsumer) Datagrams(name string) (*DatagramConsumer, error)
+func (self *BroadcastConsumer) Datagrams(name p_std.Str) (*DatagramConsumer, error)
 func (self *BroadcastConsumer) Info() (*BroadcastInfo, error)
 func (self *BroadcastConsumer) IsClone(other_ *BroadcastConsumer) (bool, error)
 func (self *BroadcastConsumer) IsClosed() (bool, error)
-func (self *BroadcastConsumer) Meta(name string) (*MetaConsumer, error)
-func (self *BroadcastConsumer) Track(name string) (*TrackConsumer, error)
+func (self *BroadcastConsumer) Meta(name p_std.Str) (*MetaConsumer, error)
+func (self *BroadcastConsumer) Track(name p_std.Str) (*TrackConsumer, error)
 func (self *BroadcastConsumer) Tracks() (*BroadcastTracks, error)
 type BroadcastDatagramRequests struct {
 	Handle_ *p_rt.Handle_
@@ -6604,14 +6604,14 @@ type BroadcastLister struct {
 	Handle_ *p_rt.Handle_
 }
 func (self *BroadcastLister) Abort(err *Error) error
-func (self *BroadcastLister) Add(name string, info *TrackInfo) error
+func (self *BroadcastLister) Add(name p_std.Str, info *TrackInfo) error
 func (self *BroadcastLister) Clear() error
 func (self *BroadcastLister) Close() error
 func (self *BroadcastLister) End() error
-func (self *BroadcastLister) Finish(kind BroadcastKind, name string) error
+func (self *BroadcastLister) Finish(kind BroadcastKind, name p_std.Str) error
 func (self *BroadcastLister) PollUnwanted(ctx context.Context) error
 func (self *BroadcastLister) PollWanted(ctx context.Context) error
-func (self *BroadcastLister) Remove(kind BroadcastKind, name string) error
+func (self *BroadcastLister) Remove(kind BroadcastKind, name p_std.Str) error
 func (self *BroadcastLister) Synced() error
 type BroadcastProducer struct {
 	Handle_ *p_rt.Handle_
@@ -6621,16 +6621,16 @@ func (self *BroadcastProducer) Clone() (*BroadcastProducer, error)
 func (self *BroadcastProducer) Close() error
 func (self *BroadcastProducer) Close_() error
 func (self *BroadcastProducer) Consume() (*BroadcastConsumer, error)
-func (self *BroadcastProducer) CreateDatagrams(name string, info *DatagramInfo) (*DatagramProducer, error)
-func (self *BroadcastProducer) CreateTrack(name string, info *TrackInfo) (*TrackProducer, error)
+func (self *BroadcastProducer) CreateDatagrams(name p_std.Str, info *DatagramInfo) (*DatagramProducer, error)
+func (self *BroadcastProducer) CreateTrack(name p_std.Str, info *TrackInfo) (*TrackProducer, error)
 func (self *BroadcastProducer) Demand() (*BroadcastDemand, error)
 func (self *BroadcastProducer) Info() (*BroadcastInfo, error)
 func (self *BroadcastProducer) IsClone(other_ *BroadcastProducer) (bool, error)
 func (self *BroadcastProducer) Requests() (*BroadcastRequests, error)
-func (self *BroadcastProducer) ReserveTrack(name string) (*TrackRequest, error)
-func (self *BroadcastProducer) ReserveUnlistedTrack(name string) (*TrackRequest, error)
-func (self *BroadcastProducer) UniqueName(suffix string) (string, error)
-func (self *BroadcastProducer) UniqueTrack(suffix string, info *TrackInfo) (*TrackProducer, error)
+func (self *BroadcastProducer) ReserveTrack(name p_std.Str) (*TrackRequest, error)
+func (self *BroadcastProducer) ReserveUnlistedTrack(name p_std.Str) (*TrackRequest, error)
+func (self *BroadcastProducer) UniqueName(suffix p_std.Str) (p_std.Str, error)
+func (self *BroadcastProducer) UniqueTrack(suffix p_std.Str, info *TrackInfo) (*TrackProducer, error)
 type BroadcastRequests struct {
 	Handle_ *p_rt.Handle_
 }
@@ -6700,9 +6700,9 @@ func (self *Client) Url() (*p_url.Url, error)
 func (self *Client) WithAllocator(allocator *BandwidthAllocator) (*Client, error)
 func (self *Client) WithAuth(auth *AuthHandle) (*Client, error)
 func (self *Client) WithCost(cost OriginCost) (*Client, error)
-func (self *Client) WithImplementation(implementation string) (*Client, error)
+func (self *Client) WithImplementation(implementation p_std.Str) (*Client, error)
 func (self *Client) WithLimits(limits *SessionLimits) (*Client, error)
-func (self *Client) WithPeerNode(node uint64) (*Client, error)
+func (self *Client) WithPeerNode(node p_std.NonZero[uint64]) (*Client, error)
 func (self *Client) WithPublisherConsumer(publish *OriginConsumer) (*Client, error)
 func (self *Client) WithPublisherProducer(publish *OriginProducer) (*Client, error)
 func (self *Client) WithStats(stats *StatsSession) (*Client, error)
@@ -6717,7 +6717,7 @@ type DatagramConsumer struct {
 func (self *DatagramConsumer) Clone() (*DatagramConsumer, error)
 func (self *DatagramConsumer) Close() error
 func (self *DatagramConsumer) Info(ctx context.Context) (*DatagramInfo, error)
-func (self *DatagramConsumer) Name() (string, error)
+func (self *DatagramConsumer) Name() (p_std.Str, error)
 func (self *DatagramConsumer) Priority() (int8, error)
 func (self *DatagramConsumer) Recv(ctx context.Context) (*DatagramDatagram, error)
 func (self *DatagramConsumer) SetPriority(priority int8) error
@@ -6752,7 +6752,7 @@ func (self *DatagramProducer) Close() error
 func (self *DatagramProducer) Consume() (*DatagramConsumer, error)
 func (self *DatagramProducer) Finish() error
 func (self *DatagramProducer) Info() (*DatagramInfo, error)
-func (self *DatagramProducer) Name() (string, error)
+func (self *DatagramProducer) Name() (p_std.Str, error)
 func (self *DatagramProducer) Priority() (*int8, error)
 func (self *DatagramProducer) PriorityChanged(ctx context.Context) (*int8, error)
 func (self *DatagramProducer) Write(datagram DatagramDatagram) error
@@ -6761,7 +6761,7 @@ type DatagramRequest struct {
 }
 func (self *DatagramRequest) Accept(info *DatagramInfo) (*DatagramProducer, error)
 func (self *DatagramRequest) Close() error
-func (self *DatagramRequest) Name() (string, error)
+func (self *DatagramRequest) Name() (p_std.Str, error)
 func (self *DatagramRequest) Priority() (*int8, error)
 func (self *DatagramRequest) Reject(err *Error) error
 type DecodeError struct {
@@ -6795,7 +6795,7 @@ type Error struct {
 	Handle_ *p_rt.Handle_
 }
 func ErrorFromTransportError(err *Error) (*Error, error)
-func ErrorFromTransportMemoryError(err TransportMemoryError) (*Error, error)
+func ErrorFromTransportMemoryError(err TransportMemoryError) *Error
 func (self *Error) Clone() (*Error, error)
 func (self *Error) Close() error
 func (self *Error) Error() string
@@ -6846,14 +6846,14 @@ type GoawayGoaway struct {
 	Handle_ *p_rt.Handle_
 }
 func GoawayGoawayDefault() *GoawayGoaway
-func GoawayGoawayRedirect(uri string) (*GoawayGoaway, error)
+func GoawayGoawayRedirect(uri p_std.Str) *GoawayGoaway
 func NewGoawayGoaway() *GoawayGoaway
 func (self *GoawayGoaway) Clone() (*GoawayGoaway, error)
 func (self *GoawayGoaway) Close() error
 func (self *GoawayGoaway) Equal(other *GoawayGoaway) (bool, error)
 func (self *GoawayGoaway) GoString() string
 func (self *GoawayGoaway) Timeout() (*p_std.Duration, error)
-func (self *GoawayGoaway) Uri() (string, error)
+func (self *GoawayGoaway) Uri() (p_std.Str, error)
 func (self *GoawayGoaway) WithTimeout(timeout *p_std.Duration) (*GoawayGoaway, error)
 type GroupConsumer struct {
 	Handle_ *p_rt.Handle_
@@ -6926,7 +6926,7 @@ type Identity struct {
 	Handle_ *p_rt.Handle_
 }
 func IdentityRandom() *Identity
-func (self *Identity) AsStr() (string, error)
+func (self *Identity) AsStr() (p_std.Str, error)
 func (self *Identity) Clone() (*Identity, error)
 func (self *Identity) Close() error
 func (self *Identity) Compare(other *Identity) (int, error)
@@ -6938,32 +6938,32 @@ func (self *Identity) String() string
 type InvalidPrefix interface {
 	String() string
 	GoString() string
-	Equal(other InvalidPrefix) (bool, error)
+	Equal(other InvalidPrefix) bool
 	Error() string
 }
 type InvalidPrefixEmptySegment struct {
 }
-func (self InvalidPrefixEmptySegment) Equal(other InvalidPrefix) (bool, error)
+func (self InvalidPrefixEmptySegment) Equal(other InvalidPrefix) bool
 func (self InvalidPrefixEmptySegment) Error() string
 func (self InvalidPrefixEmptySegment) GoString() string
 func (self InvalidPrefixEmptySegment) String() string
 type InvalidPrefixInvalidSegment struct {
-	V0 string
+	V0 p_std.Str
 }
-func (self InvalidPrefixInvalidSegment) Equal(other InvalidPrefix) (bool, error)
+func (self InvalidPrefixInvalidSegment) Equal(other InvalidPrefix) bool
 func (self InvalidPrefixInvalidSegment) Error() string
 func (self InvalidPrefixInvalidSegment) GoString() string
 func (self InvalidPrefixInvalidSegment) String() string
 type InvalidPrefixTooManySegments struct {
 }
-func (self InvalidPrefixTooManySegments) Equal(other InvalidPrefix) (bool, error)
+func (self InvalidPrefixTooManySegments) Equal(other InvalidPrefix) bool
 func (self InvalidPrefixTooManySegments) Error() string
 func (self InvalidPrefixTooManySegments) GoString() string
 func (self InvalidPrefixTooManySegments) String() string
 type InvalidPrefixWildcard struct {
-	V0 string
+	V0 p_std.Str
 }
-func (self InvalidPrefixWildcard) Equal(other InvalidPrefix) (bool, error)
+func (self InvalidPrefixWildcard) Equal(other InvalidPrefix) bool
 func (self InvalidPrefixWildcard) Error() string
 func (self InvalidPrefixWildcard) GoString() string
 func (self InvalidPrefixWildcard) String() string
@@ -6973,7 +6973,7 @@ type MetaConsumer struct {
 func (self *MetaConsumer) Broadcast() (*BroadcastInfo, error)
 func (self *MetaConsumer) Clone() (*MetaConsumer, error)
 func (self *MetaConsumer) Close() error
-func (self *MetaConsumer) Name() (string, error)
+func (self *MetaConsumer) Name() (p_std.Str, error)
 func (self *MetaConsumer) Subscribe(ctx context.Context, subscription *TrackSubscription) (*MetaSubscriber, error)
 type MetaGroup struct {
 	Handle_ *p_rt.Handle_
@@ -6991,7 +6991,7 @@ func (self *MetaSubscriber) Close() error
 func (self *MetaSubscriber) Control() (*TrackControl, error)
 func (self *MetaSubscriber) Finished(ctx context.Context) (TrackPosition, error)
 func (self *MetaSubscriber) Info() (*TrackInfo, error)
-func (self *MetaSubscriber) Name() (string, error)
+func (self *MetaSubscriber) Name() (p_std.Str, error)
 func (self *MetaSubscriber) RecvGroup(ctx context.Context) (*MetaGroup, error)
 func (self *MetaSubscriber) Update(subscription *TrackSubscription) error
 type OriginClaim struct {
@@ -7015,8 +7015,8 @@ func (self *OriginConfig) CacheDurationSet(value *p_std.Duration) error
 func (self *OriginConfig) Clone() (*OriginConfig, error)
 func (self *OriginConfig) Close() error
 func (self *OriginConfig) GoString() string
-func (self *OriginConfig) MaxHopsGet() (uint, error)
-func (self *OriginConfig) MaxHopsSet(value uint) error
+func (self *OriginConfig) MaxHopsGet() (p_std.NonZero[uint], error)
+func (self *OriginConfig) MaxHopsSet(value p_std.NonZero[uint]) error
 func (self *OriginConfig) PoolGet() (*CachePool, error)
 func (self *OriginConfig) PoolSet(value *CachePool) error
 func (self *OriginConfig) ProxyGet() (bool, error)
@@ -7024,21 +7024,21 @@ func (self *OriginConfig) ProxySet(value bool) error
 type OriginConsumer struct {
 	Handle_ *p_rt.Handle_
 }
-func (self *OriginConsumer) Absolute(path string) (*Path, error)
+func (self *OriginConsumer) Absolute(path p_std.Str) (*Path, error)
 func (self *OriginConsumer) Allowed() (*Prefixes, error)
 func (self *OriginConsumer) Announced() (*AnnounceConsumer, error)
 func (self *OriginConsumer) Clone() (*OriginConsumer, error)
 func (self *OriginConsumer) Close() error
 func (self *OriginConsumer) Consume() (*OriginConsumer, error)
 func (self *OriginConsumer) Covering() (*OriginConsumer, error)
-func (self *OriginConsumer) Exclude(prefix string) (*OriginConsumer, error)
-func (self *OriginConsumer) Follow(path string, identity *Identity) (*OriginFollowing, error)
+func (self *OriginConsumer) Exclude(prefix p_std.Str) (*OriginConsumer, error)
+func (self *OriginConsumer) Follow(path p_std.Str, identity *Identity) (*OriginFollowing, error)
 func (self *OriginConsumer) Local() (*OriginConsumer, error)
-func (self *OriginConsumer) Node() (uint64, error)
-func (self *OriginConsumer) Request(ctx context.Context, path string, identity *Identity) (*BroadcastConsumer, error)
+func (self *OriginConsumer) Node() (p_std.NonZero[uint64], error)
+func (self *OriginConsumer) Request(ctx context.Context, path p_std.Str, identity *Identity) (*BroadcastConsumer, error)
 func (self *OriginConsumer) Root() (*Path, error)
 func (self *OriginConsumer) Routes() (*OriginRoutes, error)
-func (self *OriginConsumer) Scope(root string, prefixes *Prefixes) (*OriginConsumer, error)
+func (self *OriginConsumer) Scope(root p_std.Str, prefixes *Prefixes) (*OriginConsumer, error)
 func (self *OriginConsumer) WithHidden(hidden bool) (*OriginConsumer, error)
 func (self *OriginConsumer) WithStats(session *StatsSession) (*OriginConsumer, error)
 type OriginCost struct {
@@ -7085,20 +7085,20 @@ func (self OriginPriority) Value() int8
 type OriginProducer struct {
 	Handle_ *p_rt.Handle_
 }
-func (self *OriginProducer) Absolute(path string) (*Path, error)
+func (self *OriginProducer) Absolute(path p_std.Str) (*Path, error)
 func (self *OriginProducer) Allowed() (*Prefixes, error)
-func (self *OriginProducer) Claim(prefix string, options *OriginRouteOptions) (*OriginClaim, error)
+func (self *OriginProducer) Claim(prefix p_std.Str, options *OriginRouteOptions) (*OriginClaim, error)
 func (self *OriginProducer) Clone() (*OriginProducer, error)
 func (self *OriginProducer) Close() error
 func (self *OriginProducer) Config() (*OriginConfig, error)
 func (self *OriginProducer) Consume() (*OriginConsumer, error)
-func (self *OriginProducer) Exclude(prefix string) (*OriginProducer, error)
-func (self *OriginProducer) IsOwn(id uint64) (bool, error)
-func (self *OriginProducer) Mount(at string, target string) (*OriginProducer, error)
-func (self *OriginProducer) Node() (uint64, error)
+func (self *OriginProducer) Exclude(prefix p_std.Str) (*OriginProducer, error)
+func (self *OriginProducer) IsOwn(id p_std.NonZero[uint64]) (bool, error)
+func (self *OriginProducer) Mount(at p_std.Str, target p_std.Str) (*OriginProducer, error)
+func (self *OriginProducer) Node() (p_std.NonZero[uint64], error)
 func (self *OriginProducer) Root() (*Path, error)
-func (self *OriginProducer) Route(path string, options *OriginRouteOptions) (*OriginRoute, error)
-func (self *OriginProducer) Scope(root string, prefixes *Prefixes) (*OriginProducer, error)
+func (self *OriginProducer) Route(path p_std.Str, options *OriginRouteOptions) (*OriginRoute, error)
+func (self *OriginProducer) Scope(root p_std.Str, prefixes *Prefixes) (*OriginProducer, error)
 func (self *OriginProducer) WithLink(link OriginLink) (*OriginProducer, error)
 func (self *OriginProducer) WithPriority(priority OriginPriority) (*OriginProducer, error)
 func (self *OriginProducer) WithStats(session *StatsSession) (*OriginProducer, error)
@@ -7169,7 +7169,7 @@ func (self *OriginRouteOptions) WithIdentity(identity *Identity, epoch uint64) (
 type OriginRoutes struct {
 	Handle_ *p_rt.Handle_
 }
-func (self *OriginRoutes) Absolute(prefix string) (*Path, error)
+func (self *OriginRoutes) Absolute(prefix p_std.Str) (*Path, error)
 func (self *OriginRoutes) All(ctx context.Context) iter.Seq2[*OriginRouteEvent, error]
 func (self *OriginRoutes) Close() error
 func (self *OriginRoutes) IsClosed() (bool, error)
@@ -7180,11 +7180,11 @@ func (self *OriginRoutes) TryNext() (*OriginRouteEvent, error)
 type Path struct {
 	Handle_ *p_rt.Handle_
 }
-func NewPath(s string) (*Path, error)
+func NewPath(s p_std.Str) (*Path, error)
 func PathDefault() *Path
 func PathEmpty() *Path
-func PathFromStatic(s string) (*Path, error)
-func (self *Path) AsStr() (string, error)
+func PathFromStatic(s p_std.Str) *Path
+func (self *Path) AsStr() (p_std.Str, error)
 func (self *Path) Clone() (*Path, error)
 func (self *Path) Close() error
 func (self *Path) Compare(other *Path) (int, error)
@@ -7215,10 +7215,10 @@ func (self PathError) String() string
 type PathRelative struct {
 	Handle_ *p_rt.Handle_
 }
-func NewPathRelative(s string) (*PathRelative, error)
+func NewPathRelative(s p_std.Str) (*PathRelative, error)
 func PathRelativeDefault() *PathRelative
 func PathRelativeEmpty() *PathRelative
-func (self *PathRelative) AsStr() (string, error)
+func (self *PathRelative) AsStr() (p_std.Str, error)
 func (self *PathRelative) Clone() (*PathRelative, error)
 func (self *PathRelative) Close() error
 func (self *PathRelative) Equal(other *PathRelative) (bool, error)
@@ -7231,18 +7231,18 @@ type Prefix struct {
 }
 func PrefixAll() *Prefix
 func PrefixDefault() *Prefix
-func (self *Prefix) AsStr() (string, error)
+func (self *Prefix) AsStr() (p_std.Str, error)
 func (self *Prefix) Clone() (*Prefix, error)
 func (self *Prefix) Close() error
 func (self *Prefix) Compare(other *Prefix) (int, error)
 func (self *Prefix) Equal(other *Prefix) (bool, error)
 func (self *Prefix) GoString() string
 func (self *Prefix) IsEmpty() (bool, error)
-func (self *Prefix) Matches(path string) (bool, error)
-func (self *Prefix) Overlaps(path string) (bool, error)
+func (self *Prefix) Matches(path p_std.Str) (bool, error)
+func (self *Prefix) Overlaps(path p_std.Str) (bool, error)
 func (self *Prefix) PartialCompare(other *Prefix) (int, bool, error)
-func (self *Prefix) Rebase(root string) (*Prefix, error)
-func (self *Prefix) Rooted(root string) (*Prefix, error)
+func (self *Prefix) Rebase(root p_std.Str) (*Prefix, error)
+func (self *Prefix) Rooted(root p_std.Str) (*Prefix, error)
 func (self *Prefix) String() string
 type Prefixes struct {
 	Handle_ *p_rt.Handle_
@@ -7260,10 +7260,10 @@ func (self *Prefixes) Intersect(other_ *Prefixes) (*Prefixes, error)
 func (self *Prefixes) IsEmpty() (bool, error)
 func (self *Prefixes) Iter() ([]*Prefix, error)
 func (self *Prefixes) Len() (uint, error)
-func (self *Prefixes) Matches(path string) (bool, error)
-func (self *Prefixes) Overlaps(path string) (bool, error)
-func (self *Prefixes) Rebase(root string) (*Prefixes, error)
-func (self *Prefixes) Rooted(root string) (*Prefixes, error)
+func (self *Prefixes) Matches(path p_std.Str) (bool, error)
+func (self *Prefixes) Overlaps(path p_std.Str) (bool, error)
+func (self *Prefixes) Rebase(root p_std.Str) (*Prefixes, error)
+func (self *Prefixes) Rooted(root p_std.Str) (*Prefixes, error)
 type ReconnectBackoff struct {
 	Handle_ *p_rt.Handle_
 }
@@ -7367,11 +7367,11 @@ func (self *Server) Deadline(arrived p_kio.ClockInstant) (*p_kio.ClockInstant, e
 func (self *Server) HandshakeSession(ctx context.Context, now p_kio.ClockInstant, session *TransportMemorySession) (*ServerHandshake, error)
 func (self *Server) WithAllocator(allocator *BandwidthAllocator) (*Server, error)
 func (self *Server) WithCost(cost OriginCost) (*Server, error)
-func (self *Server) WithImplementation(implementation string) (*Server, error)
+func (self *Server) WithImplementation(implementation p_std.Str) (*Server, error)
 func (self *Server) WithLimits(limits *SessionLimits) (*Server, error)
 func (self *Server) WithPublisherConsumer(publish *OriginConsumer) (*Server, error)
 func (self *Server) WithPublisherProducer(publish *OriginProducer) (*Server, error)
-func (self *Server) WithReceiveWindow(window uint64) (*Server, error)
+func (self *Server) WithReceiveWindow(window p_std.NonZero[uint64]) (*Server, error)
 func (self *Server) WithStats(stats *StatsSession) (*Server, error)
 func (self *Server) WithSubscriber(subscribe *OriginProducer) (*Server, error)
 func (self *Server) WithTimeout(timeout *p_std.Duration) (*Server, error)
@@ -7384,18 +7384,18 @@ func (self *ServerHandshake) Close() error
 func (self *ServerHandshake) Close_(err *Error) error
 func (self *ServerHandshake) Expired(ctx context.Context) error
 func (self *ServerHandshake) Ok(ctx context.Context) (*Session, *Driver, error)
-func (self *ServerHandshake) Path() (string, error)
-func (self *ServerHandshake) PeerImplementation() (*string, error)
-func (self *ServerHandshake) PeerNode() (*uint64, error)
+func (self *ServerHandshake) Path() (p_std.Str, error)
+func (self *ServerHandshake) PeerImplementation() (*p_std.Str, error)
+func (self *ServerHandshake) PeerNode() (*p_std.NonZero[uint64], error)
 func (self *ServerHandshake) Requests() (*AuthRequests, error)
 func (self *ServerHandshake) Role() (*SetupRole, error)
 func (self *ServerHandshake) Token() (*SetupToken, error)
 func (self *ServerHandshake) WithCost(cost OriginCost) (*ServerHandshake, error)
 func (self *ServerHandshake) WithLimits(limits *SessionLimits) (*ServerHandshake, error)
-func (self *ServerHandshake) WithPeerNode(node uint64) (*ServerHandshake, error)
+func (self *ServerHandshake) WithPeerNode(node p_std.NonZero[uint64]) (*ServerHandshake, error)
 func (self *ServerHandshake) WithPublisherConsumer(publish *OriginConsumer) (*ServerHandshake, error)
 func (self *ServerHandshake) WithPublisherProducer(publish *OriginProducer) (*ServerHandshake, error)
-func (self *ServerHandshake) WithReceiveWindow(window uint64) (*ServerHandshake, error)
+func (self *ServerHandshake) WithReceiveWindow(window p_std.NonZero[uint64]) (*ServerHandshake, error)
 func (self *ServerHandshake) WithStats(stats *StatsSession) (*ServerHandshake, error)
 func (self *ServerHandshake) WithSubscriber(subscribe *OriginProducer) (*ServerHandshake, error)
 type Session struct {
@@ -7415,7 +7415,7 @@ func (self *Session) Goaway(goaway *GoawayGoaway) error
 func (self *Session) Idle(ctx context.Context) error
 func (self *Session) Liveness() (*TransportLiveness, error)
 func (self *Session) LivenessChanged(ctx context.Context, last TransportLiveness) (*TransportLiveness, error)
-func (self *Session) PeerImplementation(ctx context.Context) (*string, error)
+func (self *Session) PeerImplementation(ctx context.Context) (*p_std.Str, error)
 func (self *Session) RecvBandwidth() (*BandwidthConsumer, error)
 func (self *Session) SendBandwidth() (*BandwidthConsumer, error)
 func (self *Session) Stats() (*SessionStats, error)
@@ -7559,7 +7559,7 @@ const (
 	SetupRolePublisher  SetupRole = 0
 	SetupRoleSubscriber SetupRole = 1
 )
-func (self SetupRole) AsStr() string
+func (self SetupRole) AsStr() p_std.Str
 func (self SetupRole) Equal(other SetupRole) bool
 func (self SetupRole) GoString() string
 func (self SetupRole) String() string
@@ -7635,7 +7635,7 @@ const (
 	StatsFailureExpired     StatsFailure = 3
 )
 func StatsFailureALL() []StatsFailure
-func (self StatsFailure) AsStr() string
+func (self StatsFailure) AsStr() p_std.Str
 func (self StatsFailure) Equal(other StatsFailure) bool
 func (self StatsFailure) GoString() string
 type StatsFailures struct {
@@ -7677,7 +7677,7 @@ const (
 	StatsMessageGoaway    StatsMessage = 7
 	StatsMessageOther     StatsMessage = 8
 )
-func (self StatsMessage) AsStr() string
+func (self StatsMessage) AsStr() p_std.Str
 func (self StatsMessage) Equal(other StatsMessage) bool
 func (self StatsMessage) GoString() string
 type StatsPresence struct {
@@ -7749,7 +7749,7 @@ const (
 	StatsRefusalKindExpired     StatsRefusalKind = 5
 )
 func StatsRefusalKindALL() []StatsRefusalKind
-func (self StatsRefusalKind) AsStr() string
+func (self StatsRefusalKind) AsStr() p_std.Str
 func (self StatsRefusalKind) Equal(other StatsRefusalKind) bool
 func (self StatsRefusalKind) GoString() string
 type StatsRefusals struct {
@@ -7802,7 +7802,7 @@ const (
 	StatsRolePublisher  StatsRole = 0
 	StatsRoleSubscriber StatsRole = 1
 )
-func (self StatsRole) AsStr() string
+func (self StatsRole) AsStr() p_std.Str
 func (self StatsRole) Equal(other StatsRole) bool
 func (self StatsRole) GoString() string
 type StatsRouteClose int32
@@ -7815,7 +7815,7 @@ const (
 	StatsRouteCloseOther     StatsRouteClose = 5
 )
 func StatsRouteCloseALL() []StatsRouteClose
-func (self StatsRouteClose) AsStr() string
+func (self StatsRouteClose) AsStr() p_std.Str
 func (self StatsRouteClose) Equal(other StatsRouteClose) bool
 func (self StatsRouteClose) GoString() string
 type StatsRouteCloses struct {
@@ -7848,7 +7848,7 @@ const (
 	StatsRouteRefusalLooped StatsRouteRefusal = 2
 )
 func StatsRouteRefusalALL() []StatsRouteRefusal
-func (self StatsRouteRefusal) AsStr() string
+func (self StatsRouteRefusal) AsStr() p_std.Str
 func (self StatsRouteRefusal) Equal(other StatsRouteRefusal) bool
 func (self StatsRouteRefusal) GoString() string
 type StatsRouteRefusals struct {
@@ -7942,7 +7942,7 @@ type StatsTier struct {
 }
 func NewStatsTier(label *Path) (*StatsTier, error)
 func StatsTierDefault() *StatsTier
-func (self *StatsTier) AsStr() (string, error)
+func (self *StatsTier) AsStr() (p_std.Str, error)
 func (self *StatsTier) Clone() (*StatsTier, error)
 func (self *StatsTier) Close() error
 func (self *StatsTier) Equal(other *StatsTier) (bool, error)
@@ -8032,7 +8032,7 @@ const (
 	StatsWithdrawalDrain StatsWithdrawal = 1
 )
 func StatsWithdrawalALL() []StatsWithdrawal
-func (self StatsWithdrawal) AsStr() string
+func (self StatsWithdrawal) AsStr() p_std.Str
 func (self StatsWithdrawal) Equal(other StatsWithdrawal) bool
 func (self StatsWithdrawal) GoString() string
 type StatsWithdrawals struct {
@@ -8259,7 +8259,7 @@ func (self *TrackConsumer) Close() error
 func (self *TrackConsumer) FetchGroup(ctx context.Context, key uint64, options *GroupFetch) (*GroupConsumer, error)
 func (self *TrackConsumer) Info(ctx context.Context) (*TrackInfo, error)
 func (self *TrackConsumer) Largest(ctx context.Context) (*TrackPosition, error)
-func (self *TrackConsumer) Name() (string, error)
+func (self *TrackConsumer) Name() (p_std.Str, error)
 func (self *TrackConsumer) Subscribe(ctx context.Context, subscription *TrackSubscription) (*TrackSubscriber, error)
 func (self *TrackConsumer) Unmetered() (*TrackConsumer, error)
 type TrackControl struct {
@@ -8276,7 +8276,7 @@ type TrackDemand struct {
 func (self *TrackDemand) Clone() (*TrackDemand, error)
 func (self *TrackDemand) Close() error
 func (self *TrackDemand) Closed(ctx context.Context) error
-func (self *TrackDemand) Name() (string, error)
+func (self *TrackDemand) Name() (p_std.Str, error)
 func (self *TrackDemand) Refresh(ctx context.Context) error
 func (self *TrackDemand) Wanted() (bool, error)
 func (self *TrackDemand) WantedChanged(ctx context.Context) (bool, error)
@@ -8308,7 +8308,7 @@ func (self *TrackFinished) Close() error
 func (self *TrackFinished) Closed(ctx context.Context) error
 func (self *TrackFinished) Consume() (*TrackConsumer, error)
 func (self *TrackFinished) Info() (*TrackInfo, error)
-func (self *TrackFinished) Name() (string, error)
+func (self *TrackFinished) Name() (p_std.Str, error)
 func (self *TrackFinished) Requests() (*TrackRequests, error)
 func (self *TrackFinished) Subscribe(subscription *TrackSubscription) (*TrackSubscriber, error)
 type TrackInfo struct {
@@ -8361,7 +8361,7 @@ func (self *TrackOrdered) Info() (*TrackInfo, error)
 func (self *TrackOrdered) IsClone(other_ *TrackOrdered) (bool, error)
 func (self *TrackOrdered) IsSkipped(groups p_rt.RangeU64) (bool, error)
 func (self *TrackOrdered) Largest(ctx context.Context) (*TrackPosition, error)
-func (self *TrackOrdered) Name() (string, error)
+func (self *TrackOrdered) Name() (p_std.Str, error)
 func (self *TrackOrdered) NextGroup(ctx context.Context) (*GroupConsumer, error)
 func (self *TrackOrdered) NextItem(ctx context.Context) (*TrackItem, error)
 func (self *TrackOrdered) Refresh(ctx context.Context) error
@@ -8404,7 +8404,7 @@ func (self *TrackProducer) Info() (*TrackInfo, error)
 func (self *TrackProducer) IsClone(other_ *TrackProducer) (bool, error)
 func (self *TrackProducer) IsClosed() (bool, error)
 func (self *TrackProducer) Largest() (*TrackPosition, error)
-func (self *TrackProducer) Name() (string, error)
+func (self *TrackProducer) Name() (p_std.Str, error)
 func (self *TrackProducer) Requests() (*TrackRequests, error)
 func (self *TrackProducer) Subscribe(subscription *TrackSubscription) (*TrackSubscriber, error)
 func (self *TrackProducer) Subscription() (*TrackSubscription, error)
@@ -8445,7 +8445,7 @@ func (self *TrackRequest) Accept(info *TrackInfo) (*TrackProducer, error)
 func (self *TrackRequest) Close() error
 func (self *TrackRequest) Consume() (*TrackConsumer, error)
 func (self *TrackRequest) Demand() (*TrackDemand, error)
-func (self *TrackRequest) Name() (string, error)
+func (self *TrackRequest) Name() (p_std.Str, error)
 func (self *TrackRequest) Reject(err *Error) error
 func (self *TrackRequest) Requests() (*TrackRequests, error)
 func (self *TrackRequest) Subscription() (*TrackSubscription, error)
@@ -8461,7 +8461,7 @@ func (self *TrackRequests) CreateGroup(frame FrameFrame) (*GroupProducer, error)
 func (self *TrackRequests) Demand() (*TrackDemand, error)
 func (self *TrackRequests) DropGroups(groups p_rt.RangeU64) error
 func (self *TrackRequests) HasGroup(start uint64) (bool, error)
-func (self *TrackRequests) Name() (string, error)
+func (self *TrackRequests) Name() (p_std.Str, error)
 func (self *TrackRequests) RequestedFill(ctx context.Context) (*TrackFillGroups, error)
 func (self *TrackRequests) SkipGroups(groups p_rt.RangeU64) error
 type TrackStart interface {
@@ -8505,7 +8505,7 @@ func (self *TrackSubscriber) Info() (*TrackInfo, error)
 func (self *TrackSubscriber) IsClone(other_ *TrackSubscriber) (bool, error)
 func (self *TrackSubscriber) IsSkipped(groups p_rt.RangeU64) (bool, error)
 func (self *TrackSubscriber) Largest(ctx context.Context) (*TrackPosition, error)
-func (self *TrackSubscriber) Name() (string, error)
+func (self *TrackSubscriber) Name() (p_std.Str, error)
 func (self *TrackSubscriber) NewestGroup(ctx context.Context) (*GroupConsumer, error)
 func (self *TrackSubscriber) Ordered() (*TrackOrdered, error)
 func (self *TrackSubscriber) RecvGroup(ctx context.Context) (*GroupConsumer, error)
@@ -8548,22 +8548,22 @@ type TransportLimits struct {
 func TransportLimitsDefault() TransportLimits
 func (self TransportLimits) Equal(other TransportLimits) bool
 func (self TransportLimits) GoString() string
-func (self TransportLimits) ReceiveWindowGet() *uint64
-func (self *TransportLimits) ReceiveWindowSet(value *uint64) error
+func (self TransportLimits) ReceiveWindowGet() *p_std.NonZero[uint64]
+func (self *TransportLimits) ReceiveWindowSet(value *p_std.NonZero[uint64])
 type TransportLimitsError interface {
 	String() string
 	GoString() string
-	Equal(other TransportLimitsError) (bool, error)
+	Equal(other TransportLimitsError) bool
 }
 type TransportLimitsErrorRefused struct {
-	V0 string
+	V0 p_std.Str
 }
-func (self TransportLimitsErrorRefused) Equal(other TransportLimitsError) (bool, error)
+func (self TransportLimitsErrorRefused) Equal(other TransportLimitsError) bool
 func (self TransportLimitsErrorRefused) GoString() string
 func (self TransportLimitsErrorRefused) String() string
 type TransportLimitsErrorUnsupported struct {
 }
-func (self TransportLimitsErrorUnsupported) Equal(other TransportLimitsError) (bool, error)
+func (self TransportLimitsErrorUnsupported) Equal(other TransportLimitsError) bool
 func (self TransportLimitsErrorUnsupported) GoString() string
 func (self TransportLimitsErrorUnsupported) String() string
 type TransportLiveness int32
@@ -8579,7 +8579,7 @@ type TransportMemoryCloser struct {
 }
 func (self *TransportMemoryCloser) Clone() (*TransportMemoryCloser, error)
 func (self *TransportMemoryCloser) Close() error
-func (self *TransportMemoryCloser) Close_(code uint32, reason string) error
+func (self *TransportMemoryCloser) Close_(code uint32, reason p_std.Str) error
 func (self *TransportMemoryCloser) IsClosed() (bool, error)
 type TransportMemoryConfig struct {
 	Handle_ *p_rt.Handle_
@@ -8594,8 +8594,8 @@ func (self *TransportMemoryConfig) MaxConcurrentBiStreamsGet() (*uint, error)
 func (self *TransportMemoryConfig) MaxConcurrentBiStreamsSet(value *uint) error
 func (self *TransportMemoryConfig) MaxConcurrentUniStreamsGet() (*uint, error)
 func (self *TransportMemoryConfig) MaxConcurrentUniStreamsSet(value *uint) error
-func (self *TransportMemoryConfig) ProtocolGet() (*string, error)
-func (self *TransportMemoryConfig) ProtocolSet(value *string) error
+func (self *TransportMemoryConfig) ProtocolGet() (*p_std.Str, error)
+func (self *TransportMemoryConfig) ProtocolSet(value *p_std.Str) error
 func (self *TransportMemoryConfig) StreamBufferGet() (uint, error)
 func (self *TransportMemoryConfig) StreamBufferSet(value uint) error
 type TransportMemoryError interface {
@@ -8613,7 +8613,7 @@ func (self TransportMemoryErrorReset) GoString() string
 func (self TransportMemoryErrorReset) String() string
 type TransportMemoryErrorSession struct {
 	Code   uint32
-	Reason string
+	Reason p_std.Str
 }
 func (self TransportMemoryErrorSession) GoString() string
 func (self TransportMemoryErrorSession) String() string
@@ -8644,9 +8644,9 @@ type TransportReceiveWindow struct {
 	Bytes_ [2]uint64
 	Made_ bool
 }
-func NewTransportReceiveWindow(connection *uint64, stream uint64) (TransportReceiveWindow, error)
-func (self TransportReceiveWindow) ConnectionGet() *uint64
-func (self *TransportReceiveWindow) ConnectionSet(value *uint64) error
+func NewTransportReceiveWindow(connection *p_std.NonZero[uint64], stream uint64) TransportReceiveWindow
+func (self TransportReceiveWindow) ConnectionGet() *p_std.NonZero[uint64]
+func (self *TransportReceiveWindow) ConnectionSet(value *p_std.NonZero[uint64])
 func (self TransportReceiveWindow) Equal(other TransportReceiveWindow) bool
 func (self TransportReceiveWindow) GoString() string
 func (self TransportReceiveWindow) StreamGet() uint64
@@ -8678,8 +8678,8 @@ type Version struct {
 	Handle_ *p_rt.Handle_
 }
 func VersionALL() []*Version
-func (self *Version) Alpn() (string, error)
-func (self *Version) AsStr() (string, error)
+func (self *Version) Alpn() (p_std.Str, error)
+func (self *Version) AsStr() (p_std.Str, error)
 func (self *Version) Clone() (*Version, error)
 func (self *Version) Close() error
 func (self *Version) Equal(other *Version) (bool, error)
@@ -8691,7 +8691,7 @@ type Versions struct {
 	Handle_ *p_rt.Handle_
 }
 func VersionsDefault() *Versions
-func (self *Versions) Alpns() ([]string, error)
+func (self *Versions) Alpns() ([]p_std.Str, error)
 func (self *Versions) Clone() (*Versions, error)
 func (self *Versions) Close() error
 func (self *Versions) Contains(version *Version) (bool, error)
@@ -8757,7 +8757,7 @@ type Slot_ struct {
 }
 func (s Slot_) Counted() bool
 type StringError struct {
-	Value string
+	Value p_std.Str
 }
 func (e StringError) Error() string
 type Tuple2[T0, T1 any] struct {
@@ -8882,66 +8882,66 @@ type ProtocolVersion interface {
 	GoString() string
 	Equal(other ProtocolVersion) bool
 	ToArray() [2]byte
-	AsStr() *string
+	AsStr() *p_std.Str
 }
 type ProtocolVersionDtlSv10 struct {
 }
-func (self ProtocolVersionDtlSv10) AsStr() *string
+func (self ProtocolVersionDtlSv10) AsStr() *p_std.Str
 func (self ProtocolVersionDtlSv10) Equal(other ProtocolVersion) bool
 func (self ProtocolVersionDtlSv10) GoString() string
 func (self ProtocolVersionDtlSv10) ToArray() [2]byte
 type ProtocolVersionDtlSv12 struct {
 }
-func (self ProtocolVersionDtlSv12) AsStr() *string
+func (self ProtocolVersionDtlSv12) AsStr() *p_std.Str
 func (self ProtocolVersionDtlSv12) Equal(other ProtocolVersion) bool
 func (self ProtocolVersionDtlSv12) GoString() string
 func (self ProtocolVersionDtlSv12) ToArray() [2]byte
 type ProtocolVersionDtlSv13 struct {
 }
-func (self ProtocolVersionDtlSv13) AsStr() *string
+func (self ProtocolVersionDtlSv13) AsStr() *p_std.Str
 func (self ProtocolVersionDtlSv13) Equal(other ProtocolVersion) bool
 func (self ProtocolVersionDtlSv13) GoString() string
 func (self ProtocolVersionDtlSv13) ToArray() [2]byte
 type ProtocolVersionSsLv2 struct {
 }
-func (self ProtocolVersionSsLv2) AsStr() *string
+func (self ProtocolVersionSsLv2) AsStr() *p_std.Str
 func (self ProtocolVersionSsLv2) Equal(other ProtocolVersion) bool
 func (self ProtocolVersionSsLv2) GoString() string
 func (self ProtocolVersionSsLv2) ToArray() [2]byte
 type ProtocolVersionSsLv3 struct {
 }
-func (self ProtocolVersionSsLv3) AsStr() *string
+func (self ProtocolVersionSsLv3) AsStr() *p_std.Str
 func (self ProtocolVersionSsLv3) Equal(other ProtocolVersion) bool
 func (self ProtocolVersionSsLv3) GoString() string
 func (self ProtocolVersionSsLv3) ToArray() [2]byte
 type ProtocolVersionTlSv10 struct {
 }
-func (self ProtocolVersionTlSv10) AsStr() *string
+func (self ProtocolVersionTlSv10) AsStr() *p_std.Str
 func (self ProtocolVersionTlSv10) Equal(other ProtocolVersion) bool
 func (self ProtocolVersionTlSv10) GoString() string
 func (self ProtocolVersionTlSv10) ToArray() [2]byte
 type ProtocolVersionTlSv11 struct {
 }
-func (self ProtocolVersionTlSv11) AsStr() *string
+func (self ProtocolVersionTlSv11) AsStr() *p_std.Str
 func (self ProtocolVersionTlSv11) Equal(other ProtocolVersion) bool
 func (self ProtocolVersionTlSv11) GoString() string
 func (self ProtocolVersionTlSv11) ToArray() [2]byte
 type ProtocolVersionTlSv12 struct {
 }
-func (self ProtocolVersionTlSv12) AsStr() *string
+func (self ProtocolVersionTlSv12) AsStr() *p_std.Str
 func (self ProtocolVersionTlSv12) Equal(other ProtocolVersion) bool
 func (self ProtocolVersionTlSv12) GoString() string
 func (self ProtocolVersionTlSv12) ToArray() [2]byte
 type ProtocolVersionTlSv13 struct {
 }
-func (self ProtocolVersionTlSv13) AsStr() *string
+func (self ProtocolVersionTlSv13) AsStr() *p_std.Str
 func (self ProtocolVersionTlSv13) Equal(other ProtocolVersion) bool
 func (self ProtocolVersionTlSv13) GoString() string
 func (self ProtocolVersionTlSv13) ToArray() [2]byte
 type ProtocolVersionUnknown struct {
 	V0 uint16
 }
-func (self ProtocolVersionUnknown) AsStr() *string
+func (self ProtocolVersionUnknown) AsStr() *p_std.Str
 func (self ProtocolVersionUnknown) Equal(other ProtocolVersion) bool
 func (self ProtocolVersionUnknown) GoString() string
 func (self ProtocolVersionUnknown) ToArray() [2]byte
@@ -9016,9 +9016,9 @@ TYPES
 type Json struct {
 	Handle_ *p_rt.Handle_
 }
-func JsonParse(input string) (*Json, error)
+func JsonParse(input p_std.Str) (*Json, error)
 func (self *Json) Close() error
-func (self *Json) ToText() (string, error)
+func (self *Json) ToText() (p_std.Str, error)
 
 package std_ // import "moq/std_"
 
@@ -9037,7 +9037,7 @@ package tokio // import "moq/tokio"
 
 FUNCTIONS
 func Spawn() *p_net.OriginProducer
-func TlsParseFingerprint(value string) ([32]byte, error)
+func TlsParseFingerprint(value p_std.Str) ([32]byte, error)
 
 TYPES
 type AcceptFailure int32
@@ -9048,21 +9048,21 @@ const (
 )
 func AcceptFailureALL() []AcceptFailure
 func AcceptFailureClassify(err *p_core.IoError) (AcceptFailure, error)
-func (self AcceptFailure) AsStr() string
+func (self AcceptFailure) AsStr() p_std.Str
 func (self AcceptFailure) Equal(other AcceptFailure) bool
 func (self AcceptFailure) GoString() string
 func (self AcceptFailure) String() string
 type AcceptHealth struct {
 	Handle_ *p_rt.Handle_
 }
-func NewAcceptHealth(listener string) (*AcceptHealth, error)
+func NewAcceptHealth(listener p_std.Str) *AcceptHealth
 func (self *AcceptHealth) Accepted() error
 func (self *AcceptHealth) Clone() (*AcceptHealth, error)
 func (self *AcceptHealth) Close() error
 func (self *AcceptHealth) Failed(err *p_core.IoError) (*p_std.Duration, error)
 func (self *AcceptHealth) Failures(failure AcceptFailure) (uint64, error)
 func (self *AcceptHealth) GoString() string
-func (self *AcceptHealth) Listener() (string, error)
+func (self *AcceptHealth) Listener() (p_std.Str, error)
 func (self *AcceptHealth) Stalled() (*p_std.Duration, error)
 type Addrs struct {
 	Handle_ *p_rt.Handle_
@@ -9098,21 +9098,21 @@ func (self *Backoff) TimeoutSet(value *CliBound) error
 type Bind interface {
 	String() string
 	GoString() string
-	Equal(other Bind) (bool, error)
+	Equal(other Bind) bool
 	Resolve() (p_std.SocketAddr, error)
 }
 type BindAddr struct {
 	V0 p_std.SocketAddr
 }
-func (self BindAddr) Equal(other Bind) (bool, error)
+func (self BindAddr) Equal(other Bind) bool
 func (self BindAddr) GoString() string
 func (self BindAddr) Resolve() (p_std.SocketAddr, error)
 func (self BindAddr) String() string
 type BindHost struct {
-	V0 string
+	V0 p_std.Str
 	V1 uint16
 }
-func (self BindHost) Equal(other Bind) (bool, error)
+func (self BindHost) Equal(other Bind) bool
 func (self BindHost) GoString() string
 func (self BindHost) Resolve() (p_std.SocketAddr, error)
 func (self BindHost) String() string
@@ -9129,16 +9129,16 @@ type CliDeprecated struct {
 	Handle_ *p_rt.Handle_
 }
 func CliDeprecatedDefault() *CliDeprecated
-func (self *CliDeprecated) Changed(old string, env *string, new_ string, note string) error
+func (self *CliDeprecated) Changed(old p_std.Str, env *p_std.Str, new_ p_std.Str, note p_std.Str) error
 func (self *CliDeprecated) Clone() (*CliDeprecated, error)
 func (self *CliDeprecated) Close() error
 func (self *CliDeprecated) Extend(other_ *CliDeprecated) error
-func (self *CliDeprecated) Flag(old string, env *string, new_ string) error
+func (self *CliDeprecated) Flag(old p_std.Str, env *p_std.Str, new_ p_std.Str) error
 func (self *CliDeprecated) GoString() string
 func (self *CliDeprecated) IsEmpty() (bool, error)
-func (self *CliDeprecated) Removed(old string, env *string, note string) error
+func (self *CliDeprecated) Removed(old p_std.Str, env *p_std.Str, note p_std.Str) error
 func (self *CliDeprecated) String() string
-func (self *CliDeprecated) Toml(old string, new_ string, note *string) error
+func (self *CliDeprecated) Toml(old p_std.Str, new_ p_std.Str, note *p_std.Str) error
 type Client struct {
 	Handle_ *p_rt.Handle_
 }
@@ -9152,7 +9152,7 @@ func (self *Client) Publish(origin *p_net.OriginConsumer) (*Connecting, error)
 func (self *Client) WithCost(cost p_net.OriginCost) (*Client, error)
 func (self *Client) WithDials(dials *ReconnectDialsError) (*Client, error)
 func (self *Client) WithLimits(limits *p_net.SessionLimits) (*Client, error)
-func (self *Client) WithPeerNode(node uint64) (*Client, error)
+func (self *Client) WithPeerNode(node p_std.NonZero[uint64]) (*Client, error)
 func (self *Client) WithPublisherConsumer(publish *p_net.OriginConsumer) (*Client, error)
 func (self *Client) WithPublisherProducer(publish *p_net.OriginProducer) (*Client, error)
 func (self *Client) WithReconnect(reconnect bool) (*Client, error)
@@ -9198,8 +9198,8 @@ func (self *ConnectConfig) Deprecated() (*CliDeprecated, error)
 func (self *ConnectConfig) GoString() string
 func (self *ConnectConfig) GoawayGet() (*ConnectionHandover, error)
 func (self *ConnectConfig) GoawaySet(value *ConnectionHandover) error
-func (self *ConnectConfig) ImplementationGet() (*string, error)
-func (self *ConnectConfig) ImplementationSet(value *string) error
+func (self *ConnectConfig) ImplementationGet() (*p_std.Str, error)
+func (self *ConnectConfig) ImplementationSet(value *p_std.Str) error
 func (self *ConnectConfig) Init(quic *QuicConfig) (*Client, error)
 func (self *ConnectConfig) RaceGet() (*Duration, error)
 func (self *ConnectConfig) RaceSet(value *Duration) error
@@ -9245,25 +9245,25 @@ func (self *ConnectResolved) TimeoutSet(value *p_std.Duration) error
 type Connect_Error interface {
 	String() string
 	GoString() string
-	Equal(other Connect_Error) (bool, error)
+	Equal(other Connect_Error) bool
 	Error() string
 }
 type Connect_ErrorEmptyAddresses struct {
 }
-func (self Connect_ErrorEmptyAddresses) Equal(other Connect_Error) (bool, error)
+func (self Connect_ErrorEmptyAddresses) Equal(other Connect_Error) bool
 func (self Connect_ErrorEmptyAddresses) Error() string
 func (self Connect_ErrorEmptyAddresses) GoString() string
 func (self Connect_ErrorEmptyAddresses) String() string
 type Connect_ErrorMissingHost struct {
 }
-func (self Connect_ErrorMissingHost) Equal(other Connect_Error) (bool, error)
+func (self Connect_ErrorMissingHost) Equal(other Connect_Error) bool
 func (self Connect_ErrorMissingHost) Error() string
 func (self Connect_ErrorMissingHost) GoString() string
 func (self Connect_ErrorMissingHost) String() string
 type Connect_ErrorUnsupportedScheme struct {
-	V0 string
+	V0 p_std.Str
 }
-func (self Connect_ErrorUnsupportedScheme) Equal(other Connect_Error) (bool, error)
+func (self Connect_ErrorUnsupportedScheme) Equal(other Connect_Error) bool
 func (self Connect_ErrorUnsupportedScheme) Error() string
 func (self Connect_ErrorUnsupportedScheme) GoString() string
 func (self Connect_ErrorUnsupportedScheme) String() string
@@ -9381,8 +9381,8 @@ func (self *ListenConfig) Close() error
 func (self *ListenConfig) Deprecated() (*CliDeprecated, error)
 func (self *ListenConfig) GoString() string
 func (self *ListenConfig) HasExplicitBind() (bool, error)
-func (self *ListenConfig) ImplementationGet() (*string, error)
-func (self *ListenConfig) ImplementationSet(value *string) error
+func (self *ListenConfig) ImplementationGet() (*p_std.Str, error)
+func (self *ListenConfig) ImplementationSet(value *p_std.Str) error
 func (self *ListenConfig) Init(quic *QuicConfig) (*Server, error)
 func (self *ListenConfig) InitStreams() (*Server, error)
 func (self *ListenConfig) LbGet() (*ListenLoadBalancer, error)
@@ -9451,8 +9451,8 @@ func (self *ListenResolved) BindSet(value *Bind) error
 func (self *ListenResolved) Clone() (*ListenResolved, error)
 func (self *ListenResolved) Close() error
 func (self *ListenResolved) GoString() string
-func (self *ListenResolved) ImplementationGet() (*string, error)
-func (self *ListenResolved) ImplementationSet(value *string) error
+func (self *ListenResolved) ImplementationGet() (*p_std.Str, error)
+func (self *ListenResolved) ImplementationSet(value *p_std.Str) error
 func (self *ListenResolved) LbGet() (*ListenLoadBalancer, error)
 func (self *ListenResolved) LbSet(value *ListenLoadBalancer) error
 func (self *ListenResolved) PreferredV4Get() (*p_std.SocketAddrV4, error)
@@ -9640,29 +9640,29 @@ func (self Redirect) GoString() string
 type Request struct {
 	Handle_ *p_rt.Handle_
 }
-func (self *Request) Alpn() (*string, error)
+func (self *Request) Alpn() (*p_std.Str, error)
 func (self *Request) Auth() (*p_net.AuthHandle, error)
-func (self *Request) Authority() (*string, error)
+func (self *Request) Authority() (*p_std.Str, error)
 func (self *Request) Close() error
 func (self *Request) Expired(ctx context.Context) error
 func (self *Request) LocalAddr() (*p_std.SocketAddr, error)
 func (self *Request) Ok(ctx context.Context) (*p_net.Session, error)
-func (self *Request) Path() (string, error)
+func (self *Request) Path() (p_std.Str, error)
 func (self *Request) PeerIdentity() (*TlsPeerIdentity, error)
-func (self *Request) PeerImplementation() (*string, error)
-func (self *Request) PeerNode() (*uint64, error)
-func (self *Request) Query() (*string, error)
+func (self *Request) PeerImplementation() (*p_std.Str, error)
+func (self *Request) PeerNode() (*p_std.NonZero[uint64], error)
+func (self *Request) Query() (*p_std.Str, error)
 func (self *Request) QuicLimits() (*ServerQuicLimits, error)
 func (self *Request) Reject(code p_net.SessionError) error
 func (self *Request) RemoteAddr() (*p_std.SocketAddr, error)
 func (self *Request) Requests() (*p_net.AuthRequests, error)
 func (self *Request) Role() (*p_net.SetupRole, error)
-func (self *Request) ServerName() (*string, error)
+func (self *Request) ServerName() (*p_std.Str, error)
 func (self *Request) Token() (*p_net.SetupToken, error)
 func (self *Request) Transport() (Transport, error)
 func (self *Request) Url() (*p_url.Url, error)
 func (self *Request) WithLimits(limits *p_net.SessionLimits) (*Request, error)
-func (self *Request) WithPeerNode(node uint64) (*Request, error)
+func (self *Request) WithPeerNode(node p_std.NonZero[uint64]) (*Request, error)
 func (self *Request) WithPublisherConsumer(publish *p_net.OriginConsumer) (*Request, error)
 func (self *Request) WithPublisherProducer(publish *p_net.OriginProducer) (*Request, error)
 func (self *Request) WithQuicLimits(limits *p_kuic.Limits) (*Request, error)
@@ -9745,7 +9745,7 @@ type TlsCertificates struct {
 func TlsCertificatesFromPem(chain p_std.Bytes) (*TlsCertificates, error)
 func (self *TlsCertificates) Clone() (*TlsCertificates, error)
 func (self *TlsCertificates) Close() error
-func (self *TlsCertificates) Fingerprints() ([]string, error)
+func (self *TlsCertificates) Fingerprints() ([]p_std.Str, error)
 func (self *TlsCertificates) GoString() string
 type TlsConnect struct {
 	Handle_ *p_rt.Handle_
@@ -9757,11 +9757,11 @@ func (self *TlsConnect) CertSet(value *string) error
 func (self *TlsConnect) Clone() (*TlsConnect, error)
 func (self *TlsConnect) Close() error
 func (self *TlsConnect) Deprecated() (*CliDeprecated, error)
-func (self *TlsConnect) FingerprintGet() ([]string, error)
-func (self *TlsConnect) FingerprintSet(value []string) error
+func (self *TlsConnect) FingerprintGet() ([]p_std.Str, error)
+func (self *TlsConnect) FingerprintSet(value []p_std.Str) error
 func (self *TlsConnect) GoString() string
-func (self *TlsConnect) HostNameGet() (*string, error)
-func (self *TlsConnect) HostNameSet(value *string) error
+func (self *TlsConnect) HostNameGet() (*p_std.Str, error)
+func (self *TlsConnect) HostNameSet(value *p_std.Str) error
 func (self *TlsConnect) IdentityGet() (*TlsIdentity, error)
 func (self *TlsConnect) IdentitySet(value *TlsIdentity) error
 func (self *TlsConnect) InsecureGet() (*bool, error)
@@ -9782,10 +9782,10 @@ func (self *TlsError) String() string
 type TlsIdentity struct {
 	Handle_ *p_rt.Handle_
 }
-func TlsIdentityGenerate(hostnames []string) (*TlsIdentity, error)
+func TlsIdentityGenerate(hostnames []p_std.Str) (*TlsIdentity, error)
 func (self *TlsIdentity) Clone() (*TlsIdentity, error)
 func (self *TlsIdentity) Close() error
-func (self *TlsIdentity) Fingerprint() (string, error)
+func (self *TlsIdentity) Fingerprint() (p_std.Str, error)
 func (self *TlsIdentity) GoString() string
 type TlsKeyLog struct {
 	Handle_ *p_rt.Handle_
@@ -9802,8 +9802,8 @@ func (self *TlsListen) CertSet(value []string) error
 func (self *TlsListen) Clone() (*TlsListen, error)
 func (self *TlsListen) Close() error
 func (self *TlsListen) Deprecated() (*CliDeprecated, error)
-func (self *TlsListen) GenerateGet() ([]string, error)
-func (self *TlsListen) GenerateSet(value []string) error
+func (self *TlsListen) GenerateGet() ([]p_std.Str, error)
+func (self *TlsListen) GenerateSet(value []p_std.Str) error
 func (self *TlsListen) GoString() string
 func (self *TlsListen) IdentityGet() (*TlsIdentity, error)
 func (self *TlsListen) IdentitySet(value *TlsIdentity) error
@@ -9823,11 +9823,11 @@ func (self *TlsPeerIdentity) Chain() ([]*p_rustlspkitypes.CertificateDer, error)
 func (self *TlsPeerIdentity) Clone() (*TlsPeerIdentity, error)
 func (self *TlsPeerIdentity) Close() error
 func (self *TlsPeerIdentity) Expiry() (*p_kio.ClockWall, error)
-func (self *TlsPeerIdentity) Fingerprint() (*string, error)
+func (self *TlsPeerIdentity) Fingerprint() (*p_std.Str, error)
 func (self *TlsPeerIdentity) GoString() string
-func (self *TlsPeerIdentity) Issuer() (*string, error)
-func (self *TlsPeerIdentity) Lineage() ([]string, error)
-func (self *TlsPeerIdentity) Name() (*string, error)
+func (self *TlsPeerIdentity) Issuer() (*p_std.Str, error)
+func (self *TlsPeerIdentity) Lineage() ([]p_std.Str, error)
+func (self *TlsPeerIdentity) Name() (*p_std.Str, error)
 type TlsServe struct {
 	Handle_ *p_rt.Handle_
 }
@@ -9846,7 +9846,7 @@ const (
 	TransportWebTransport Transport = 4
 	TransportTls          Transport = 5
 )
-func (self Transport) AsStr() string
+func (self Transport) AsStr() p_std.Str
 func (self Transport) Equal(other Transport) bool
 func (self Transport) GoString() string
 func (self Transport) String() string
@@ -9900,7 +9900,7 @@ func WebsocketListenerBind(ctx context.Context, addr p_std.SocketAddr) (*Websock
 func (self *WebsocketListener) AcceptHealth() (*AcceptHealth, error)
 func (self *WebsocketListener) Close() error
 func (self *WebsocketListener) LocalAddr() (p_std.SocketAddr, error)
-func (self *WebsocketListener) WithProtocols(protocols []string) (*WebsocketListener, error)
+func (self *WebsocketListener) WithProtocols(protocols []p_std.Str) (*WebsocketListener, error)
 func (self *WebsocketListener) WithQuic(quic *QuicResolved) (*WebsocketListener, error)
 type WebsocketResolved struct {
 	Handle_ *p_rt.Handle_
@@ -9935,7 +9935,7 @@ TYPES
 type Url struct {
 	Handle_ *p_rt.Handle_
 }
-func UrlParse(input string) (*Url, error)
+func UrlParse(input p_std.Str) (*Url, error)
 func (self *Url) Clone() (*Url, error)
 func (self *Url) Close() error
 func (self *Url) Compare(other *Url) (int, error)
@@ -9981,6 +9981,9 @@ func NewDuration(secs uint64, nanos uint32) (Duration, error)
 func (d Duration) Nanos() uint32
 func (d Duration) Secs() uint64
 func (d Duration) Std() (time.Duration, error)
+type Integer interface {
+	~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uint | ~int8 | ~int16 | ~int32 | ~int64 | ~int
+}
 type IpAddr struct {
 }
 func IpAddrFromV4(ip Ipv4Addr) IpAddr
@@ -9995,6 +9998,19 @@ func (ip Ipv4Addr) Netip() netip.Addr
 type Ipv6Addr [16]byte
 func Ipv6AddrOf(ip netip.Addr) (Ipv6Addr, error)
 func (ip Ipv6Addr) Netip() netip.Addr
+type NonZero[T Integer] struct {
+}
+func NonZeroOf[T Integer](v T) (NonZero[T], error)
+func NonZero_[T Integer](v T) NonZero[T]
+func (n NonZero[T]) Format(f fmt.State, verb rune)
+func (n NonZero[T]) Get() T
+func (n NonZero[T]) String() string
+type Scalar struct {
+}
+func ScalarOf(r rune) (Scalar, error)
+func Scalar_(r rune) Scalar
+func (c Scalar) Rune() rune
+func (c Scalar) String() string
 type SocketAddr struct {
 }
 func SocketAddrFromV4(a SocketAddrV4) SocketAddr
@@ -10021,6 +10037,11 @@ type StartSeeker interface {
 	io.ReadSeeker
 	SeekStart(offset uint64) (uint64, error)
 }
+type Str struct {
+}
+func StrOf(s string) (Str, error)
+func Str_(s string) Str
+func (s Str) String() string
 type U128 struct {
 	Hi, Lo uint64
 }
