@@ -737,6 +737,7 @@ namespace api {
 		static ::api::Pinboard new_();
 		RUST2_FFI_CALLABLE void post(::api::input text) const;
 		RUST2_FFI_CALLABLE ::api::buf posts() const;
+		RUST2_FFI_CALLABLE ::api::buf take_posts() const;
 		RUST2_FFI_CALLABLE void clear();
 	};
 	class RUST2_FFI_CONSUMABLE clash_Seed {

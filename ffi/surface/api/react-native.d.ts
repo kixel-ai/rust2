@@ -987,6 +987,17 @@ export type Labelled = {
 export declare function debug(self: Labelled): string;
 export declare function eq(a: Labelled, b: Labelled): boolean;
 
+// Lamp.ts
+export type Lamp = {
+    tag: "Off";
+} | {
+    tag: "On";
+    level: number;
+};
+export declare function debug(self: Lamp): string;
+export declare function eq(a: Lamp, b: Lamp): boolean;
+export declare function toggle(self: Lamp): [Lamp, boolean];
+
 // Latch.ts
 import * as rt from "./rt.ts";
 export type Latch = rt.Handle<"Latch">;
@@ -1456,6 +1467,18 @@ export declare function debug(self: Peer): string;
 export declare function eq(a: Peer, b: Peer): boolean;
 export declare function aliases(self: Peer): string[];
 export declare function next(self: Peer, name: string): Peer;
+
+// Pinboard.ts
+import * as rt from "./rt.ts";
+export type Pinboard = rt.Handle<"Pinboard">;
+export declare function debug(self: Pinboard): string;
+export declare function default$(): Pinboard;
+export declare function new$(): Pinboard;
+export declare function post(self: Pinboard, text: string): void;
+export declare function posts(self: Pinboard): string;
+export declare function takePosts(self: Pinboard): string;
+export declare function clear(self: Pinboard): void;
+export { default$ as default, new$ as new };
 
 // Pinned.ts
 import * as rt from "./rt.ts";
@@ -2090,6 +2113,17 @@ export declare function context(self: Waiter): std.Waker;
 export declare function pollFuture(future: Promise<unknown>): std.Call<void>;
 export { new$ as new };
 
+// Walk.ts
+export type Walk = {
+    taken: number;
+    last: string;
+};
+export declare function debug(self: Walk): string;
+export declare function eq(a: Walk, b: Walk): boolean;
+export declare function default$(): Walk;
+export declare function step(self: Walk, n: number, last: string): [Walk, number];
+export { default$ as default };
+
 // Weighted.ts
 import * as std from "@rust2/std";
 import type { Score } from "./Score.ts";
@@ -2212,6 +2246,7 @@ import type { PairNonZeroU16 } from "./PairNonZeroU16.ts";
 import type { PairSizeU8 } from "./PairSizeU8.ts";
 import type { PairU32 } from "./PairU32.ts";
 import type { Parcel } from "./Parcel.ts";
+import type { Pinboard } from "./Pinboard.ts";
 import type { Placement } from "./Placement.ts";
 import type { Platform } from "./Platform.ts";
 import type { Point } from "./Point.ts";
@@ -2636,6 +2671,17 @@ export declare function negated(f: () => std.i64): std.i64;
 export declare function lettered(f: () => number): number;
 export declare function bumped(n: std.Place<number>, f: () => number): number;
 export declare function stretched(stretch: Stretch): std.u64;
+export declare function halve(v: number): std.Result<number, std.UnitError>;
+export declare function sharedPinboard(): Pinboard;
+export declare function isSharedPinboard(pinboard: Pinboard, text: string): boolean;
+export declare function doubledResults(results: (std.Result<number, string>)[]): (std.Result<number, string>)[];
+export declare function results(n: number): (std.Result<number, string>)[];
+export declare function described(results: (std.Result<number, string>)[]): string;
+export declare function given(v: std.Option<number> | undefined): string;
+export declare function sumThree(v: Uint16Array): number;
+export declare function negatedWide(v: std.i128): std.i128;
+export declare function wordCounts(text: string): ([string, number])[];
+export declare function countOf(counts: ([string, number])[], word: string): number;
 export declare function crowded(reading: Reading, a: Stamp, b: Stamp, n0: std.u64, n1: std.u64, n2: std.u64, n3: std.u64, n4: std.u64, n5: std.u64, n6: std.u64, n7: std.u64, n8: std.u64, n9: std.u64, n10: std.u64, n11: std.u64, n12: std.u64, n13: std.u64, n14: std.u64, n15: std.u64, n16: std.u64, n17: std.u64, n18: std.u64, n19: std.u64, n20: std.u64, n21: std.u64, n22: std.u64, n23: std.u64, n24: std.u64, n25: std.u64, n26: std.u64, n27: std.u64, n28: std.u64, n29: std.u64, n30: std.u64, n31: std.u64, n32: std.u64, n33: std.u64, n34: std.u64, n35: std.u64, n36: std.u64, n37: std.u64, n38: std.u64, n39: std.u64, n40: std.u64, n41: std.u64, n42: std.u64, n43: std.u64, n44: std.u64, n45: std.u64, n46: std.u64, n47: std.u64, n48: std.u64, n49: std.u64, n50: std.u64, n51: std.u64, n52: std.u64, n53: std.u64, n54: std.u64, n55: std.u64, n56: std.u64, n57: std.u64, n58: std.u64, n59: std.u64, n60: std.u64, n61: std.u64, n62: std.u64, n63: std.u64, n64: std.u64, n65: std.u64, n66: std.u64, n67: std.u64, n68: std.u64, n69: std.u64, n70: std.u64, n71: std.u64, n72: std.u64, n73: std.u64, n74: std.u64, n75: std.u64, n76: std.u64, n77: std.u64, n78: std.u64, n79: std.u64, n80: std.u64, n81: std.u64, n82: std.u64, n83: std.u64, n84: std.u64, n85: std.u64, n86: std.u64, n87: std.u64, n88: std.u64, n89: std.u64, n90: std.u64, n91: std.u64, n92: std.u64, n93: std.u64, n94: std.u64, n95: std.u64, n96: std.u64, n97: std.u64, n98: std.u64, n99: std.u64, n100: std.u64, n101: std.u64, n102: std.u64, n103: std.u64, n104: std.u64, n105: std.u64, n106: std.u64, n107: std.u64, n108: std.u64, n109: std.u64, n110: std.u64, n111: std.u64, n112: std.u64, n113: std.u64, n114: std.u64, n115: std.u64, n116: std.u64, n117: std.u64, n118: std.u64): std.u64;
 export declare function crammed(a: Moment, b: Moment, n0: std.u64, n1: std.u64, n2: std.u64, n3: std.u64, n4: std.u64, n5: std.u64, n6: std.u64, n7: std.u64, n8: std.u64, n9: std.u64, n10: std.u64, n11: std.u64, n12: std.u64, n13: std.u64, n14: std.u64, n15: std.u64, n16: std.u64, n17: std.u64, n18: std.u64, n19: std.u64, n20: std.u64, n21: std.u64, n22: std.u64, n23: std.u64, n24: std.u64, n25: std.u64, n26: std.u64, n27: std.u64, n28: std.u64, n29: std.u64, n30: std.u64, n31: std.u64, n32: std.u64, n33: std.u64, n34: std.u64, n35: std.u64, n36: std.u64, n37: std.u64, n38: std.u64, n39: std.u64, n40: std.u64, n41: std.u64, n42: std.u64, n43: std.u64, n44: std.u64, n45: std.u64, n46: std.u64, n47: std.u64, n48: std.u64, n49: std.u64, n50: std.u64, n51: std.u64, n52: std.u64, n53: std.u64, n54: std.u64, n55: std.u64, n56: std.u64, n57: std.u64, n58: std.u64, n59: std.u64, n60: std.u64, n61: std.u64, n62: std.u64, n63: std.u64, n64: std.u64, n65: std.u64, n66: std.u64, n67: std.u64, n68: std.u64, n69: std.u64, n70: std.u64, n71: std.u64, n72: std.u64, n73: std.u64, n74: std.u64, n75: std.u64, n76: std.u64, n77: std.u64, n78: std.u64, n79: std.u64, n80: std.u64, n81: std.u64, n82: std.u64, n83: std.u64, n84: std.u64, n85: std.u64, n86: std.u64, n87: std.u64, n88: std.u64, n89: std.u64, n90: std.u64, n91: std.u64, n92: std.u64, n93: std.u64, n94: std.u64, n95: std.u64, n96: std.u64, n97: std.u64, n98: std.u64, n99: std.u64, n100: std.u64, n101: std.u64, n102: std.u64, n103: std.u64, n104: std.u64, n105: std.u64, n106: std.u64, n107: std.u64, n108: std.u64, n109: std.u64, n110: std.u64, n111: std.u64, n112: std.u64, n113: std.u64, n114: std.u64, n115: std.u64, n116: std.u64, n117: std.u64, n118: std.u64, n119: std.u64, n120: std.u64, n121: std.u64, n122: std.u64, n123: std.u64): std.u64;
 export declare function jniOne(): number;

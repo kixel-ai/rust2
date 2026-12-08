@@ -51,6 +51,26 @@ public struct RangeU64: Hashable, Sendable {
 	public var _1: Json
 	@inlinable public init(_ _0: Swift.String, _ _1: consuming Json)
 }
+public struct FixedArray2<Element>: Swift.RandomAccessCollection, Swift.MutableCollection {
+	@inlinable public init(_ items: [Element]) throws
+	@inlinable public var items: [Element] { get }
+	@inlinable public var startIndex: Swift.Int { get }
+	@inlinable public var endIndex: Swift.Int { get }
+	@inlinable public subscript(i: Swift.Int) -> Element { get set }
+}
+extension FixedArray2: Swift.Equatable where Element: Swift.Equatable {}
+extension FixedArray2: Swift.Hashable where Element: Swift.Hashable {}
+extension FixedArray2: Swift.Sendable where Element: Swift.Sendable {}
+public struct FixedArray3<Element>: Swift.RandomAccessCollection, Swift.MutableCollection {
+	@inlinable public init(_ items: [Element]) throws
+	@inlinable public var items: [Element] { get }
+	@inlinable public var startIndex: Swift.Int { get }
+	@inlinable public var endIndex: Swift.Int { get }
+	@inlinable public subscript(i: Swift.Int) -> Element { get set }
+}
+extension FixedArray3: Swift.Equatable where Element: Swift.Equatable {}
+extension FixedArray3: Swift.Hashable where Element: Swift.Hashable {}
+extension FixedArray3: Swift.Sendable where Element: Swift.Sendable {}
 public struct ArrayU8x4: Swift.Hashable, Swift.Sendable, Swift.MutableCollection, Swift.RandomAccessCollection {
 	@inlinable public init?(_ bytes: some Swift.Collection<Swift.UInt8>)
 	@inlinable public var startIndex: Swift.Int { get }
@@ -567,6 +587,15 @@ public struct Dial: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public static func `default`() -> Knob
 	@inlinable public func doubled() -> Swift.UInt64
 }
+public struct Walk: Sendable, CustomDebugStringConvertible, Equatable {
+	public var taken: Swift.UInt32
+	public var last: Swift.String
+	@inlinable public init(taken: Swift.UInt32, last: Swift.String)
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: Walk, b: Walk) -> Swift.Bool
+	@inlinable public static func `default`() -> Walk
+	@inlinable public mutating func step(_ n: Swift.UInt32, _ last: Swift.String) -> Swift.UInt32
+}
 public struct PolarPoint: Sendable, CustomDebugStringConvertible, Equatable {
 	public var turns: Swift.UInt8
 	public var distance: Swift.UInt32
@@ -708,7 +737,7 @@ public enum Shape: Sendable, CustomDebugStringConvertible, Equatable {
 	@inlinable public static func == (a: Shape, b: Shape) -> Swift.Bool
 	@inlinable public static func valueOf(_ name: Swift.String) -> Shape?
 	@inlinable public static var ALL: [Shape] { get }
-	@inlinable public static var BOTH: [Shape] { get }
+	@inlinable public static var BOTH: FixedArray2<Shape> { get }
 }
 public enum Event: Sendable, CustomDebugStringConvertible, Equatable {
 	case moved(Point)
@@ -827,6 +856,13 @@ public enum Tier: Sendable, CustomDebugStringConvertible, Equatable, Comparable 
 	@inlinable public static func <= (a: Tier, b: Tier) -> Swift.Bool
 	@inlinable public static func > (a: Tier, b: Tier) -> Swift.Bool
 	@inlinable public static func >= (a: Tier, b: Tier) -> Swift.Bool
+}
+public enum Lamp: Sendable, CustomDebugStringConvertible, Equatable {
+	case off
+	case on(level: Swift.UInt8)
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func == (a: Lamp, b: Lamp) -> Swift.Bool
+	@inlinable public mutating func toggle() -> Swift.Bool
 }
 public enum ClashCandidate: Sendable, CustomDebugStringConvertible, Equatable {
 	case none
@@ -1478,6 +1514,15 @@ public struct Key: ~Copyable, @unchecked Sendable {
 #if compiler(>=6.4)
 extension Key: Hashable {}
 #endif
+public struct Pinboard: ~Copyable, @unchecked Sendable {
+	@inlinable public var debugDescription: Swift.String { get }
+	@inlinable public static func `default`() -> Pinboard
+	@inlinable public static func new() -> Pinboard
+	@inlinable public func post(_ text: Swift.String) throws
+	@inlinable public func posts() throws -> Swift.String
+	@inlinable public func takePosts() throws -> Swift.String
+	@inlinable public mutating func clear() throws
+}
 public struct ClashSeed: ~Copyable, @unchecked Sendable {
 	@inlinable public static func `default`() -> ClashSeed
 	@inlinable public static func default_() -> ClashSeed
@@ -1961,7 +2006,7 @@ public let WORD: Swift.UInt
 @inlinable public func louder(_ filter: Level?) -> Level?
 @inlinable public func spell(_ filter: Level?) -> Swift.String
 @inlinable public var GREETINGS: [Swift.String] { get }
-@inlinable public var PRIMES: [Swift.UInt32] { get }
+@inlinable public var PRIMES: FixedArray3<Swift.UInt32> { get }
 @inlinable public func numbered(_ names: [Swift.String]) -> UniqueArray<Counter>
 @inlinable public func nexts(_ v4: SocketAddrV4, _ v6: SocketAddrV6) -> (SocketAddrV4, SocketAddrV6)
 @inlinable public func nextIps(_ v4: Ipv4Addr, _ v6: Ipv6Addr) -> (Ipv4Addr, Ipv6Addr)
@@ -2024,6 +2069,17 @@ public let WORD: Swift.UInt
 @inlinable public func lettered(_ f: @Sendable () -> Swift.Unicode.Scalar) -> Swift.Unicode.Scalar
 @inlinable public func bumped(_ n: inout Swift.UInt32, _ f: @Sendable () -> Swift.Unicode.Scalar) -> Swift.Unicode.Scalar
 @inlinable public func stretched(_ stretch: any Stretch) -> Swift.UInt
+@inlinable public func halve(_ v: Swift.UInt32) throws -> Swift.UInt32
+@inlinable public func sharedPinboard() -> Pinboard
+@inlinable public func isSharedPinboard(_ pinboard: borrowing Pinboard, _ text: Swift.String) throws -> Swift.Bool
+@inlinable public func doubledResults(_ results: [RustResult<Swift.UInt32, Swift.String>]) -> [RustResult<Swift.UInt32, Swift.String>]
+@inlinable public func results(_ n: Swift.UInt32) -> [RustResult<Swift.UInt32, Swift.String>]
+@inlinable public func described(_ results: [RustResult<Swift.UInt32, Swift.String>]) -> Swift.String
+@inlinable public func given(_ v: Option<Swift.UInt32>?) -> Swift.String
+@inlinable public func sumThree(_ v: FixedArray3<Swift.UInt16>) -> Swift.UInt32
+@inlinable public func negatedWide(_ v: I128) -> I128
+@inlinable public func wordCounts(_ text: Swift.String) -> [(Swift.String, Swift.UInt32)]
+@inlinable public func countOf(_ counts: [(Swift.String, Swift.UInt32)], _ word: Swift.String) -> Swift.UInt32
 @inlinable public func crowded(_ reading: Reading, _ a: Stamp, _ b: Stamp, _ n0: Swift.UInt64, _ n1: Swift.UInt64, _ n2: Swift.UInt64, _ n3: Swift.UInt64, _ n4: Swift.UInt64, _ n5: Swift.UInt64, _ n6: Swift.UInt64, _ n7: Swift.UInt64, _ n8: Swift.UInt64, _ n9: Swift.UInt64, _ n10: Swift.UInt64, _ n11: Swift.UInt64, _ n12: Swift.UInt64, _ n13: Swift.UInt64, _ n14: Swift.UInt64, _ n15: Swift.UInt64, _ n16: Swift.UInt64, _ n17: Swift.UInt64, _ n18: Swift.UInt64, _ n19: Swift.UInt64, _ n20: Swift.UInt64, _ n21: Swift.UInt64, _ n22: Swift.UInt64, _ n23: Swift.UInt64, _ n24: Swift.UInt64, _ n25: Swift.UInt64, _ n26: Swift.UInt64, _ n27: Swift.UInt64, _ n28: Swift.UInt64, _ n29: Swift.UInt64, _ n30: Swift.UInt64, _ n31: Swift.UInt64, _ n32: Swift.UInt64, _ n33: Swift.UInt64, _ n34: Swift.UInt64, _ n35: Swift.UInt64, _ n36: Swift.UInt64, _ n37: Swift.UInt64, _ n38: Swift.UInt64, _ n39: Swift.UInt64, _ n40: Swift.UInt64, _ n41: Swift.UInt64, _ n42: Swift.UInt64, _ n43: Swift.UInt64, _ n44: Swift.UInt64, _ n45: Swift.UInt64, _ n46: Swift.UInt64, _ n47: Swift.UInt64, _ n48: Swift.UInt64, _ n49: Swift.UInt64, _ n50: Swift.UInt64, _ n51: Swift.UInt64, _ n52: Swift.UInt64, _ n53: Swift.UInt64, _ n54: Swift.UInt64, _ n55: Swift.UInt64, _ n56: Swift.UInt64, _ n57: Swift.UInt64, _ n58: Swift.UInt64, _ n59: Swift.UInt64, _ n60: Swift.UInt64, _ n61: Swift.UInt64, _ n62: Swift.UInt64, _ n63: Swift.UInt64, _ n64: Swift.UInt64, _ n65: Swift.UInt64, _ n66: Swift.UInt64, _ n67: Swift.UInt64, _ n68: Swift.UInt64, _ n69: Swift.UInt64, _ n70: Swift.UInt64, _ n71: Swift.UInt64, _ n72: Swift.UInt64, _ n73: Swift.UInt64, _ n74: Swift.UInt64, _ n75: Swift.UInt64, _ n76: Swift.UInt64, _ n77: Swift.UInt64, _ n78: Swift.UInt64, _ n79: Swift.UInt64, _ n80: Swift.UInt64, _ n81: Swift.UInt64, _ n82: Swift.UInt64, _ n83: Swift.UInt64, _ n84: Swift.UInt64, _ n85: Swift.UInt64, _ n86: Swift.UInt64, _ n87: Swift.UInt64, _ n88: Swift.UInt64, _ n89: Swift.UInt64, _ n90: Swift.UInt64, _ n91: Swift.UInt64, _ n92: Swift.UInt64, _ n93: Swift.UInt64, _ n94: Swift.UInt64, _ n95: Swift.UInt64, _ n96: Swift.UInt64, _ n97: Swift.UInt64, _ n98: Swift.UInt64, _ n99: Swift.UInt64, _ n100: Swift.UInt64, _ n101: Swift.UInt64, _ n102: Swift.UInt64, _ n103: Swift.UInt64, _ n104: Swift.UInt64, _ n105: Swift.UInt64, _ n106: Swift.UInt64, _ n107: Swift.UInt64, _ n108: Swift.UInt64, _ n109: Swift.UInt64, _ n110: Swift.UInt64, _ n111: Swift.UInt64, _ n112: Swift.UInt64, _ n113: Swift.UInt64, _ n114: Swift.UInt64, _ n115: Swift.UInt64, _ n116: Swift.UInt64, _ n117: Swift.UInt64, _ n118: Swift.UInt64) -> Swift.UInt64
 @inlinable public func crammed(_ a: Moment, _ b: Moment, _ n0: Swift.UInt64, _ n1: Swift.UInt64, _ n2: Swift.UInt64, _ n3: Swift.UInt64, _ n4: Swift.UInt64, _ n5: Swift.UInt64, _ n6: Swift.UInt64, _ n7: Swift.UInt64, _ n8: Swift.UInt64, _ n9: Swift.UInt64, _ n10: Swift.UInt64, _ n11: Swift.UInt64, _ n12: Swift.UInt64, _ n13: Swift.UInt64, _ n14: Swift.UInt64, _ n15: Swift.UInt64, _ n16: Swift.UInt64, _ n17: Swift.UInt64, _ n18: Swift.UInt64, _ n19: Swift.UInt64, _ n20: Swift.UInt64, _ n21: Swift.UInt64, _ n22: Swift.UInt64, _ n23: Swift.UInt64, _ n24: Swift.UInt64, _ n25: Swift.UInt64, _ n26: Swift.UInt64, _ n27: Swift.UInt64, _ n28: Swift.UInt64, _ n29: Swift.UInt64, _ n30: Swift.UInt64, _ n31: Swift.UInt64, _ n32: Swift.UInt64, _ n33: Swift.UInt64, _ n34: Swift.UInt64, _ n35: Swift.UInt64, _ n36: Swift.UInt64, _ n37: Swift.UInt64, _ n38: Swift.UInt64, _ n39: Swift.UInt64, _ n40: Swift.UInt64, _ n41: Swift.UInt64, _ n42: Swift.UInt64, _ n43: Swift.UInt64, _ n44: Swift.UInt64, _ n45: Swift.UInt64, _ n46: Swift.UInt64, _ n47: Swift.UInt64, _ n48: Swift.UInt64, _ n49: Swift.UInt64, _ n50: Swift.UInt64, _ n51: Swift.UInt64, _ n52: Swift.UInt64, _ n53: Swift.UInt64, _ n54: Swift.UInt64, _ n55: Swift.UInt64, _ n56: Swift.UInt64, _ n57: Swift.UInt64, _ n58: Swift.UInt64, _ n59: Swift.UInt64, _ n60: Swift.UInt64, _ n61: Swift.UInt64, _ n62: Swift.UInt64, _ n63: Swift.UInt64, _ n64: Swift.UInt64, _ n65: Swift.UInt64, _ n66: Swift.UInt64, _ n67: Swift.UInt64, _ n68: Swift.UInt64, _ n69: Swift.UInt64, _ n70: Swift.UInt64, _ n71: Swift.UInt64, _ n72: Swift.UInt64, _ n73: Swift.UInt64, _ n74: Swift.UInt64, _ n75: Swift.UInt64, _ n76: Swift.UInt64, _ n77: Swift.UInt64, _ n78: Swift.UInt64, _ n79: Swift.UInt64, _ n80: Swift.UInt64, _ n81: Swift.UInt64, _ n82: Swift.UInt64, _ n83: Swift.UInt64, _ n84: Swift.UInt64, _ n85: Swift.UInt64, _ n86: Swift.UInt64, _ n87: Swift.UInt64, _ n88: Swift.UInt64, _ n89: Swift.UInt64, _ n90: Swift.UInt64, _ n91: Swift.UInt64, _ n92: Swift.UInt64, _ n93: Swift.UInt64, _ n94: Swift.UInt64, _ n95: Swift.UInt64, _ n96: Swift.UInt64, _ n97: Swift.UInt64, _ n98: Swift.UInt64, _ n99: Swift.UInt64, _ n100: Swift.UInt64, _ n101: Swift.UInt64, _ n102: Swift.UInt64, _ n103: Swift.UInt64, _ n104: Swift.UInt64, _ n105: Swift.UInt64, _ n106: Swift.UInt64, _ n107: Swift.UInt64, _ n108: Swift.UInt64, _ n109: Swift.UInt64, _ n110: Swift.UInt64, _ n111: Swift.UInt64, _ n112: Swift.UInt64, _ n113: Swift.UInt64, _ n114: Swift.UInt64, _ n115: Swift.UInt64, _ n116: Swift.UInt64, _ n117: Swift.UInt64, _ n118: Swift.UInt64, _ n119: Swift.UInt64, _ n120: Swift.UInt64, _ n121: Swift.UInt64, _ n122: Swift.UInt64, _ n123: Swift.UInt64) -> Swift.UInt64
 @inlinable public func jniOne() -> Swift.UInt32
@@ -2135,19 +2191,55 @@ public struct Bytes: Hashable, Sendable, RandomAccessCollection {
 	@inlinable public static func == (a: Bytes, b: Bytes) -> Swift.Bool
 	@inlinable public func hash(into hasher: inout Swift.Hasher)
 }
-public struct U128: Hashable, Comparable, Sendable, CustomStringConvertible {
+public struct U128: Hashable, Comparable, Sendable, CustomStringConvertible, Swift.ExpressibleByIntegerLiteral {
 	public var high: UInt64
 	public var low: UInt64
 	@inlinable public init(high: UInt64, low: UInt64)
 	@inlinable public init(_ value: UInt64)
+	@inlinable public init(integerLiteral value: UInt64)
 	@inlinable public static func < (a: U128, b: U128) -> Bool
 	@inlinable public var description: Swift.String { get }
 }
-public struct NonZero<T: Swift.FixedWidthInteger & Sendable>: Hashable, Comparable, Sendable, CustomStringConvertible {
+public struct I128: Hashable, Comparable, Sendable, CustomStringConvertible, Swift.ExpressibleByIntegerLiteral {
+	public var high: Int64
+	public var low: UInt64
+	@inlinable public init(high: Int64, low: UInt64)
+	@inlinable public init(_ value: Int64)
+	@inlinable public init(integerLiteral value: Int64)
+	@inlinable public static func < (a: I128, b: I128) -> Bool
+	@inlinable public var description: Swift.String { get }
+}
+public struct NonZero<T: Hashable & Comparable & Sendable & CustomStringConvertible & Swift.ExpressibleByIntegerLiteral>: Hashable, Comparable, Sendable, CustomStringConvertible {
 	public let value: T
 	@unsafe @inlinable public init(unsafeUnchecked value: T)
 	@inlinable public init(_ value: T) throws
 	@inlinable public static func < (a: NonZero, b: NonZero) -> Swift.Bool
+	@inlinable public var description: Swift.String { get }
+}
+public enum Option<Wrapped: ~Copyable>: ~Copyable {
+	case none
+	case some(Wrapped)
+}
+extension Option: Copyable where Wrapped: Copyable {}
+extension Option: Sendable where Wrapped: Sendable & ~Copyable {}
+extension Option: Equatable where Wrapped: Equatable {}
+extension Option: Hashable where Wrapped: Hashable {}
+extension Option where Wrapped: ~Copyable {
+	@inlinable public init(_ optional: consuming Wrapped?)
+}
+extension Option {
+	@inlinable public var optional: Wrapped? { get }
+}
+public enum RustResult<Success: ~Copyable, Failure: ~Copyable>: ~Copyable {
+	case ok(Success)
+	case err(Failure)
+}
+extension RustResult: Copyable where Success: Copyable, Failure: Copyable {}
+extension RustResult: Sendable where Success: Sendable & ~Copyable, Failure: Sendable & ~Copyable {}
+extension RustResult: Equatable where Success: Equatable, Failure: Equatable {}
+extension RustResult: Hashable where Success: Hashable, Failure: Hashable {}
+public struct UnitError: Swift.Error, Hashable, Sendable, CustomStringConvertible {
+	@inlinable public init()
 	@inlinable public var description: Swift.String { get }
 }
 public struct CheckError: Swift.Error, CustomStringConvertible, Sendable {

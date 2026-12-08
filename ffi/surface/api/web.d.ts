@@ -950,6 +950,17 @@ export type Labelled = {
 export declare function debug(self: Labelled): string;
 export declare function eq(a: Labelled, b: Labelled): boolean;
 
+// Lamp.ts
+export type Lamp = {
+    tag: "Off";
+} | {
+    tag: "On";
+    level: number;
+};
+export declare function debug(self: Lamp): string;
+export declare function eq(a: Lamp, b: Lamp): boolean;
+export declare function toggle(self: Lamp): [Lamp, boolean];
+
 // Latch.ts
 import * as rt from "./rt.ts";
 export type Latch = rt.Handle<"Latch">;
@@ -1402,6 +1413,18 @@ export declare function debug(self: Peer): string;
 export declare function eq(a: Peer, b: Peer): boolean;
 export declare function aliases(self: Peer): string[];
 export declare function next(self: Peer, name: string): Peer;
+
+// Pinboard.ts
+import * as rt from "./rt.ts";
+export type Pinboard = rt.Handle<"Pinboard">;
+export declare function debug(self: Pinboard): string;
+export declare function default$(): Pinboard;
+export declare function new$(): Pinboard;
+export declare function post(self: Pinboard, text: string): void;
+export declare function posts(self: Pinboard): string;
+export declare function takePosts(self: Pinboard): string;
+export declare function clear(self: Pinboard): void;
+export { default$ as default, new$ as new };
 
 // Placement.ts
 export type Placement = {
@@ -2013,6 +2036,17 @@ export declare function context(self: Waiter): std.Waker;
 export declare function pollFuture(future: Promise<unknown>): std.Call<void>;
 export { new$ as new };
 
+// Walk.ts
+export type Walk = {
+    taken: number;
+    last: string;
+};
+export declare function debug(self: Walk): string;
+export declare function eq(a: Walk, b: Walk): boolean;
+export declare function default$(): Walk;
+export declare function step(self: Walk, n: number, last: string): [Walk, number];
+export { default$ as default };
+
 // Weighted.ts
 import * as std from "@rust2/std";
 import type { Score } from "./Score.ts";
@@ -2137,6 +2171,7 @@ import type { JvmStatic } from "./JvmStatic.ts";
 import type { Knob } from "./Knob.ts";
 import type { Label } from "./Label.ts";
 import type { Labelled } from "./Labelled.ts";
+import type { Lamp } from "./Lamp.ts";
 import type { LeftRightU8 } from "./LeftRightU8.ts";
 import type { LeftU8 } from "./LeftU8.ts";
 import type { Level } from "./Level.ts";
@@ -2200,6 +2235,7 @@ import type { Token } from "./Token.ts";
 import type { VecClashTone } from "./VecClashTone.ts";
 import type { Version } from "./Version.ts";
 import type { Waiter } from "./Waiter.ts";
+import type { Walk } from "./Walk.ts";
 import type { Weighted } from "./Weighted.ts";
 import type { Wide } from "./Wide.ts";
 import type { Window } from "./Window.ts";
@@ -2286,6 +2322,7 @@ export declare const k_Outer_Inner_u8: rt.Kind;
 export declare const k_Pad_u16: rt.Kind;
 export declare const k_Pad_u8: rt.Kind;
 export declare const k_Pass: rt.Kind;
+export declare const k_Pinboard: rt.Kind;
 export declare const k_Plain: rt.Kind;
 export declare const k_Quantity: rt.Kind;
 export declare const k_Receipt: rt.Kind;
@@ -2404,6 +2441,7 @@ export declare function r_IoErrorKind(p: number, o: boolean): IoErrorKind;
 export declare function r_Knob(p: number, o: boolean): Knob;
 export declare function r_Label(p: number, o: boolean): Label;
 export declare function r_Labelled(p: number, o: boolean): Labelled;
+export declare function r_Lamp(p: number, o: boolean): Lamp;
 export declare function r_Limits_bytes(p: number, o: boolean): LimitsBytes;
 export declare function r_LongArray(p: number, o: boolean): LongArray;
 export declare function r_Loose(p: number, o: boolean): Loose;
@@ -2432,6 +2470,7 @@ export declare function r_Spot(p: number, o: boolean): Spot;
 export declare function r_Stage(p: number, o: boolean): Stage;
 export declare function r_Stamp(p: number, o: boolean): Stamp;
 export declare function r_Ticket(p: number, o: boolean): Ticket;
+export declare function r_Walk(p: number, o: boolean): Walk;
 export declare function r_Wide(p: number, o: boolean): Wide;
 export declare function r_bound_u64(p: number, o: boolean): {
     readonly tag: "Included";
@@ -2495,6 +2534,7 @@ export declare function r_range_u64(p: number, o: boolean): {
     start: std.u64;
     end: std.u64;
 };
+export declare function r_result_u32_string(p: number, o: boolean): std.Result<number, string>;
 export declare function r_tls_policy_Lifetime(p: number, o: boolean): TlsPolicyLifetime;
 export declare function r_tuple_bytes(p: number, o: boolean): [Uint8Array];
 export declare function r_tuple_bytes_u32(p: number, o: boolean): [Uint8Array, number];
@@ -2507,6 +2547,7 @@ export declare function r_tuple_string_Json(p: number, o: boolean): [string, Jso
 export declare function r_tuple_string_Point(p: number, o: boolean): [string, Point];
 export declare function r_tuple_string_Shape_Point(p: number, o: boolean): [string, Shape, Point];
 export declare function r_tuple_string_Ticket(p: number, o: boolean): [string, Ticket];
+export declare function r_tuple_string_u32(p: number, o: boolean): [string, number];
 export declare function r_tuple_u32_u32(p: number, o: boolean): [number, number];
 export declare function r_tuple_u8_i16_u32_u64(p: number, o: boolean): [number, number, number, std.u64];
 export declare function r_tuple_usize_usize(p: number, o: boolean): [number, number];
@@ -2529,6 +2570,7 @@ export declare function r_vec_i32(p: number, o: boolean): Int32Array;
 export declare function r_vec_i64(p: number, o: boolean): BigInt64Array;
 export declare function r_vec_i8(p: number, o: boolean): Int8Array;
 export declare function r_vec_option_path(p: number, o: boolean): (std.PathBuf | undefined)[];
+export declare function r_vec_result_u32_string(p: number, o: boolean): (std.Result<number, string>)[];
 export declare function r_vec_string(p: number, o: boolean): string[];
 export declare function r_vec_string_2(p: number, o: boolean): string[];
 export declare function r_vec_string_3(p: number, o: boolean): string[];
@@ -2540,6 +2582,7 @@ export declare function r_vec_tuple_string_Json_2(p: number, o: boolean): ([stri
 export declare function r_vec_tuple_string_Point(p: number, o: boolean): ([string, Point])[];
 export declare function r_vec_tuple_string_Shape_Point(p: number, o: boolean): ([string, Shape, Point])[];
 export declare function r_vec_tuple_string_Ticket(p: number, o: boolean): ([string, Ticket])[];
+export declare function r_vec_tuple_string_u32(p: number, o: boolean): ([string, number])[];
 export declare function r_vec_u16(p: number, o: boolean): Uint16Array;
 export declare function r_vec_u32(p: number, o: boolean): number[];
 export declare function r_vec_u32_2(p: number, o: boolean): Uint32Array;
@@ -2621,6 +2664,7 @@ export declare function w_JvmStatic(p: number, v: JvmStatic): void;
 export declare function w_Knob(p: number, v: Knob): void;
 export declare function w_Label(p: number, v: Label): void;
 export declare function w_Labelled(p: number, v: Labelled): void;
+export declare function w_Lamp(p: number, v: Lamp): void;
 export declare function w_Left_Right_u8(p: number, v: LeftRightU8): void;
 export declare function w_Left_u8(p: number, v: LeftU8): void;
 export declare function w_Limits_bytes(p: number, v: LimitsBytes): void;
@@ -2666,6 +2710,7 @@ export declare function w_Stamped(p: number, v: Stamped): void;
 export declare function w_StartSeekable(p: number, v: StartSeekable): void;
 export declare function w_Ticket(p: number, v: Ticket): void;
 export declare function w_Version(p: number, v: Version): void;
+export declare function w_Walk(p: number, v: Walk): void;
 export declare function w_Weighted(p: number, v: Weighted): void;
 export declare function w_Wide(p: number, v: Wide): void;
 export declare function w_Window(p: number, v: Window): void;
@@ -2725,6 +2770,7 @@ export declare function w_option_Reading(p: number, v: Reading | undefined): voi
 export declare function w_option_Stamp(p: number, v: Stamp | undefined): void;
 export declare function w_option_duration(p: number, v: std.Duration | undefined): void;
 export declare function w_option_non_zero_u64(p: number, v: std.u64 | undefined): void;
+export declare function w_option_option_u32(p: number, v: std.Option<number> | undefined): void;
 export declare function w_option_tuple_Counter(p: number, v: [Counter] | undefined): void;
 export declare function w_option_tuple_Counter_Refusal(p: number, v: [Counter, Refusal] | undefined): void;
 export declare function w_option_tuple_option_u32(p: number, v: [number | undefined] | undefined): void;
@@ -2742,6 +2788,7 @@ export declare function w_range_u64(p: number, v: {
     start: std.u64;
     end: std.u64;
 }): void;
+export declare function w_result_u32_string(p: number, v: std.Result<number, string>): void;
 export declare function w_tls_policy_Lifetime(p: number, v: TlsPolicyLifetime): void;
 export declare function w_tuple_Counter(p: number, v: [Counter]): void;
 export declare function w_tuple_Counter_Mark_Seat_Choice(p: number, v: [Counter, Mark, Seat, Choice]): void;
@@ -2781,6 +2828,7 @@ export declare function w_vec_i64(p: number, v: BigInt64Array | undefined): void
 export declare function w_vec_i64_2(p: number, v: BigInt64Array | undefined): void;
 export declare function w_vec_i8(p: number, v: Int8Array | undefined): void;
 export declare function w_vec_path(p: number, v: std.PathBuf[] | undefined): void;
+export declare function w_vec_result_u32_string(p: number, v: (std.Result<number, string>)[] | undefined): void;
 export declare function w_vec_socket_addr(p: number, v: std.SocketAddr[] | undefined): void;
 export declare function w_vec_string(p: number, v: string[] | undefined): void;
 export declare function w_vec_string_2(p: number, v: string[] | undefined): void;
@@ -2791,7 +2839,9 @@ export declare function w_vec_tuple_string_Counter(p: number, v: ([string, Count
 export declare function w_vec_tuple_string_Json(p: number, v: ([string, Json])[] | undefined): void;
 export declare function w_vec_tuple_string_Point(p: number, v: ([string, Point])[] | undefined): void;
 export declare function w_vec_tuple_string_Ticket(p: number, v: ([string, Ticket])[] | undefined): void;
+export declare function w_vec_tuple_string_u32(p: number, v: ([string, number])[] | undefined): void;
 export declare function w_vec_u16(p: number, v: Uint16Array | undefined): void;
+export declare function w_vec_u16_2(p: number, v: Uint16Array | undefined): void;
 export declare function w_vec_u32(p: number, v: number[] | undefined): void;
 export declare function w_vec_u32_2(p: number, v: Uint32Array | undefined): void;
 export declare function w_vec_u32_3(p: number, v: Uint32Array | undefined): void;
@@ -2906,6 +2956,7 @@ import type { PairNonZeroU16 } from "./PairNonZeroU16.ts";
 import type { PairSizeU8 } from "./PairSizeU8.ts";
 import type { PairU32 } from "./PairU32.ts";
 import type { Parcel } from "./Parcel.ts";
+import type { Pinboard } from "./Pinboard.ts";
 import type { Placement } from "./Placement.ts";
 import type { Platform } from "./Platform.ts";
 import type { Point } from "./Point.ts";
@@ -3335,6 +3386,17 @@ export declare function negated(f: () => number): number;
 export declare function lettered(f: () => number): number;
 export declare function bumped(n: std.Place<number>, f: () => number): number;
 export declare function stretched(stretch: Stretch): number;
+export declare function halve(v: number): std.Result<number, std.UnitError>;
+export declare function sharedPinboard(): Pinboard;
+export declare function isSharedPinboard(pinboard: Pinboard, text: string): boolean;
+export declare function doubledResults(results: (std.Result<number, string>)[]): (std.Result<number, string>)[];
+export declare function results(n: number): (std.Result<number, string>)[];
+export declare function described(results: (std.Result<number, string>)[]): string;
+export declare function given(v: std.Option<number> | undefined): string;
+export declare function sumThree(v: Uint16Array): number;
+export declare function negatedWide(v: std.i128): std.i128;
+export declare function wordCounts(text: string): ([string, number])[];
+export declare function countOf(counts: ([string, number])[], word: string): number;
 export declare function crowded(reading: Reading, a: Stamp, b: Stamp, n0: std.u64, n1: std.u64, n2: std.u64, n3: std.u64, n4: std.u64, n5: std.u64, n6: std.u64, n7: std.u64, n8: std.u64, n9: std.u64, n10: std.u64, n11: std.u64, n12: std.u64, n13: std.u64, n14: std.u64, n15: std.u64, n16: std.u64, n17: std.u64, n18: std.u64, n19: std.u64, n20: std.u64, n21: std.u64, n22: std.u64, n23: std.u64, n24: std.u64, n25: std.u64, n26: std.u64, n27: std.u64, n28: std.u64, n29: std.u64, n30: std.u64, n31: std.u64, n32: std.u64, n33: std.u64, n34: std.u64, n35: std.u64, n36: std.u64, n37: std.u64, n38: std.u64, n39: std.u64, n40: std.u64, n41: std.u64, n42: std.u64, n43: std.u64, n44: std.u64, n45: std.u64, n46: std.u64, n47: std.u64, n48: std.u64, n49: std.u64, n50: std.u64, n51: std.u64, n52: std.u64, n53: std.u64, n54: std.u64, n55: std.u64, n56: std.u64, n57: std.u64, n58: std.u64, n59: std.u64, n60: std.u64, n61: std.u64, n62: std.u64, n63: std.u64, n64: std.u64, n65: std.u64, n66: std.u64, n67: std.u64, n68: std.u64, n69: std.u64, n70: std.u64, n71: std.u64, n72: std.u64, n73: std.u64, n74: std.u64, n75: std.u64, n76: std.u64, n77: std.u64, n78: std.u64, n79: std.u64, n80: std.u64, n81: std.u64, n82: std.u64, n83: std.u64, n84: std.u64, n85: std.u64, n86: std.u64, n87: std.u64, n88: std.u64, n89: std.u64, n90: std.u64, n91: std.u64, n92: std.u64, n93: std.u64, n94: std.u64, n95: std.u64, n96: std.u64, n97: std.u64, n98: std.u64, n99: std.u64, n100: std.u64, n101: std.u64, n102: std.u64, n103: std.u64, n104: std.u64, n105: std.u64, n106: std.u64, n107: std.u64, n108: std.u64, n109: std.u64, n110: std.u64, n111: std.u64, n112: std.u64, n113: std.u64, n114: std.u64, n115: std.u64, n116: std.u64, n117: std.u64, n118: std.u64): std.u64;
 export declare function crammed(a: Moment, b: Moment, n0: std.u64, n1: std.u64, n2: std.u64, n3: std.u64, n4: std.u64, n5: std.u64, n6: std.u64, n7: std.u64, n8: std.u64, n9: std.u64, n10: std.u64, n11: std.u64, n12: std.u64, n13: std.u64, n14: std.u64, n15: std.u64, n16: std.u64, n17: std.u64, n18: std.u64, n19: std.u64, n20: std.u64, n21: std.u64, n22: std.u64, n23: std.u64, n24: std.u64, n25: std.u64, n26: std.u64, n27: std.u64, n28: std.u64, n29: std.u64, n30: std.u64, n31: std.u64, n32: std.u64, n33: std.u64, n34: std.u64, n35: std.u64, n36: std.u64, n37: std.u64, n38: std.u64, n39: std.u64, n40: std.u64, n41: std.u64, n42: std.u64, n43: std.u64, n44: std.u64, n45: std.u64, n46: std.u64, n47: std.u64, n48: std.u64, n49: std.u64, n50: std.u64, n51: std.u64, n52: std.u64, n53: std.u64, n54: std.u64, n55: std.u64, n56: std.u64, n57: std.u64, n58: std.u64, n59: std.u64, n60: std.u64, n61: std.u64, n62: std.u64, n63: std.u64, n64: std.u64, n65: std.u64, n66: std.u64, n67: std.u64, n68: std.u64, n69: std.u64, n70: std.u64, n71: std.u64, n72: std.u64, n73: std.u64, n74: std.u64, n75: std.u64, n76: std.u64, n77: std.u64, n78: std.u64, n79: std.u64, n80: std.u64, n81: std.u64, n82: std.u64, n83: std.u64, n84: std.u64, n85: std.u64, n86: std.u64, n87: std.u64, n88: std.u64, n89: std.u64, n90: std.u64, n91: std.u64, n92: std.u64, n93: std.u64, n94: std.u64, n95: std.u64, n96: std.u64, n97: std.u64, n98: std.u64, n99: std.u64, n100: std.u64, n101: std.u64, n102: std.u64, n103: std.u64, n104: std.u64, n105: std.u64, n106: std.u64, n107: std.u64, n108: std.u64, n109: std.u64, n110: std.u64, n111: std.u64, n112: std.u64, n113: std.u64, n114: std.u64, n115: std.u64, n116: std.u64, n117: std.u64, n118: std.u64, n119: std.u64, n120: std.u64, n121: std.u64, n122: std.u64, n123: std.u64): std.u64;
 export declare function jniOne(): number;
@@ -3364,7 +3426,7 @@ export declare function clashAudioEncoderFinish_(): number;
 export { URL$ as URL };
 
 // rt.ts
-import { Bytes, type Call, type Duration, type f32, type f64, type i64, type IpAddr, type Ipv4Addr, type Ipv6Addr, type PathBuf, type Reader, type SocketAddr, type SocketAddrV4, type SocketAddrV6, type u128, type u64, type Waker } from "@rust2/std";
+import { Bytes, type Call, type Duration, type f32, type f64, type i64, type i128, type IpAddr, type Ipv4Addr, type Ipv6Addr, type PathBuf, type Reader, type SocketAddr, type SocketAddrV4, type SocketAddrV6, type u128, type u64, type Waker } from "@rust2/std";
 declare const brand: unique symbol;
 export declare function pathFrom(text: string): PathBuf;
 export declare function pathText(path: PathBuf): string;
@@ -3429,6 +3491,8 @@ export declare function u64Put(p: number, v: u64): void;
 export declare function i64Put(p: number, v: i64): void;
 export declare function u128Get(p: number): u128;
 export declare function u128Put(p: number, v: u128): void;
+export declare function i128Get(p: number): i128;
+export declare function i128Put(p: number, v: i128): void;
 export declare function typedBytes(v: unknown, kind: string, size: number): Uint8Array;
 export declare function encoded(text: string): Uint8Array;
 export declare function putStr(dst: number, text: string): void;
