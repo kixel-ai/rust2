@@ -1328,6 +1328,35 @@ def values():
 	raises(TypeError, lambda: api.title(1), "an int is no bool")
 	raises(OverflowError, lambda: api.scaled(2**128, 1), "an int past u128 raises")
 	raises(OverflowError, lambda: api.scaled(-1, 1), "a negative int for a u128 raises")
+	# An i128 is an int of its range, both ends exact.
+	check(api.negated_wide(-(2**127)) == -(2**127), "i128's min negates to itself")
+	check(api.negated_wide(2**64) == -(2**64) and api.negated_wide(-1) == 1, "an i128 crosses its halves")
+	raises(OverflowError, lambda: api.negated_wide(2**127), "an int past i128 raises")
+	raises(OverflowError, lambda: api.negated_wide(-(2**127) - 1), "an int below i128 raises")
+	# An array's length is checked once, where it converts, before Rust runs.
+	raises(ValueError, lambda: api.sum_three(array.array("H", [1, 2])), "two items are no [u16; 3]")
+	raises(ValueError, lambda: api.sum_three(array.array("H", [1, 2, 3, 4])), "four items are no [u16; 3]")
+	# A Result inside a value is rust2_std's Ok or Err, and a `()` error rust2_std's exception.
+	results = api.results(2)
+	check(results == [rust2_std.Ok(0), rust2_std.Err("odd 1")], "a Result inside a list is Ok or Err")
+	check(api.described([rust2_std.Err("x"), rust2_std.Ok(5)]) == "[x] 5", "Ok and Err cross in")
+	raises(TypeError, lambda: api.described([5]), "an int is no Result")
+	try:
+		api.halve(7)
+		check(False, "an odd half raises")
+	except rust2_std.UnitException as e:
+		check(e.error is None and str(e) == "()", "a () error holds None")
+	# An Option inside another is rust2_std's, whose None stays apart from the outer one's.
+	check(api.given(rust2_std.Option(None)) == "null", "Some(None) crosses")
+	raises(TypeError, lambda: api.given(3), "an int is no Option inside an Option")
+	# An Arc is its object's handle: an owned one moves into a new Arc, so it is closed after,
+	# and one sharing an Arc stays open.
+	board = api.Pinboard.new()
+	check(not api.is_shared_pinboard(board, "x"), "an owned pinboard is no shared one")
+	raises(ValueError, lambda: board.posts(), "an owned pinboard moved into its Arc")
+	shared = api.shared_pinboard()
+	check(api.is_shared_pinboard(shared, "y") and "y" in shared.posts().split(","), "a shared pinboard stays open")
+	raises(RuntimeError, lambda: shared.clear(), "an Arc lends its pinboard only shared")
 
 	# An object reclassed in Python is still what Rust made: its methods refuse it.
 	stamp = api.Stamp.from_millis(5)

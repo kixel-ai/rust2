@@ -1229,6 +1229,9 @@ caller imports it with no ignores.
 - **Objects** are classes owning their handle, freed once their last reference goes,
   which the caller's reference keeps through a call, so there is no `close()`. A `self`
   method, or passing the object by value, moves its value out, after which a call raises
+  `ValueError`. An `Arc<T>` of one is its class too: one Rust returns shares the `Arc`,
+  so a `&mut self` method of it raises `RuntimeError`, and one passed in is lent as `&T` is,
+  but an object Python owns moves its value into a new `Arc`, after which a call raises
   `ValueError`. `Clone` is `clone()`, and `PartialEq` is `==`, unhashable unless the type implements `Hash`, which `hash()` hashes it by. `PartialOrd` is `<`, `<=`, `>`, and `>=`, through Rust's `partial_cmp`, each false when the two are unordered. An object, as
   an opaque value and a record, takes weak references (`weakref.ref`). A field is a
   property, `first_get`, and its setter a method, `first_set(value)`, named as the C ones,
@@ -1253,7 +1256,9 @@ caller imports it with no ignores.
   in place, so only Rust makes or reads one: making one raises `TypeError`. It is shared
   by reference, so it never changes: a `&mut self` method, a field's setter included,
   returns the value as the call left it, `x = x.add(o)`, and beside Rust's own return, a
-  `tuple`, with each element of a tuple Rust returns, `x, n = x.take()`.
+  `tuple`, with each element of a tuple Rust returns, `x, n = x.take()`. A record's or an
+  enum's `&mut self` method returns it alike, leaving the caller's as it was:
+  `walk, before = walk.step(2)`.
 - **Bytes** passed in are any buffer, `bytes | bytearray | memoryview`: `bytes` is read in
   place, and others, which Python may change while Rust reads, are copied, under
   `abi3t` inside the exporter's critical section, which a `bytearray`'s writes take. A
@@ -1261,14 +1266,19 @@ caller imports it with no ignores.
   assignment, needs the caller's own lock, as `bytes(x)` does. Bytes Rust
   returns, or a record holds, are a read-only `memoryview` lending Rust's buffer until it
   and its views are released. Those Rust lends a closure or trait method are copied into
-  `bytes`. Strings are `str`, `u128` an `int`, a float a `float`, whose 64 bits hold an
+  `bytes`. Strings are `str`, `u128` and `i128` an `int`, a float a `float`, whose 64 bits hold an
   `f32`'s NaN as `struct` widens one, its payload shifted up and its quiet bit kept, so a
-  signaling one returns exactly where the hardware's conversion would quiet it, `Option<T>` `T | None`, a tuple a `tuple`, `Duration`
+  signaling one returns exactly where the hardware's conversion would quiet it, `Option<T>` `T | None`, and an `Option` inside it
+  `rust2_std.Option[T]`, whose `value` is the `T` or `None`, so `Option<Option<u32>>` is
+  `rust2_std.Option[int] | None` and its `Some(None)` `rust2_std.Option(None)`, a tuple a `tuple`, `Duration`
   the runtime's `Duration`, a `NamedTuple` of `secs` and `nanos` as Rust holds them, which
   raises `OverflowError` or `ValueError` passed in out of their range; its `from_timedelta`
   and `to_timedelta` raise rather than lose anything, as a `timedelta` holds only whole
-  microseconds up to 999,999,999 days. A zero passed for a `NonZero` raises `ValueError`. A `Range` is a `range`, and an `Err` a raised `<E>Exception`
-  holding it in `error`, whose `str` is its `Display`. An enum's, or an object's whose
+  microseconds up to 999,999,999 days. A zero passed for a `NonZero`, of any width, raises `ValueError`. A `Range` is a `range`, and an `Err` a raised `<E>Exception`
+  holding it in `error`, whose `str` is its `Display`; a `()` error raises
+  `rust2_std.UnitException`, whose `error` is `None`. A `Result` inside a value, such as a
+  list's item, is `rust2_std.Result[T, E]`: `rust2_std.Ok(value)` or `rust2_std.Err(error)`,
+  which `match` tells apart. An enum's, or an object's whose
   type is an enum, raises a subclass per variant, `ErrorException.Timeout`, which
   `ErrorException(error)` makes too, so `except ErrorException.Timeout` catches that
   variant alone; one of a variant a `#[non_exhaustive]` enum's crate adds after the export
@@ -1280,10 +1290,15 @@ caller imports it with no ignores.
   `(host, port)` or `(host, port, flowinfo, scope_id)`, of that family for `V4` or `V6`.
   An `IpAddr` is an `ipaddress.IPv4Address` or `IPv6Address`, and an `Ipv4Addr` or
   `Ipv6Addr` the one of its family; one passed in with a scope raises `ValueError`.
-  A `Vec<T>` or `&[T]` Rust returns is a `list`, and passed in is any iterable other than a `str`,
-  annotated `Iterable`, or `Sequence` in a record, which keeps it. Passing a `Vec` by value closes
+  A `Vec<T>`, `&[T]`, `VecDeque<T>`, `BinaryHeap<T>` (in `into_vec`'s order), `SmallVec`, or
+  `[T; N]` Rust returns is a `list`, and passed in is any iterable other than a `str`,
+  annotated `Iterable`, or `Sequence` in a record, which keeps it; a `[T; N]` passed in raises
+  `ValueError` unless it holds exactly `N`, before Rust runs. A `BTreeSet` or `HashSet` is
+  the list of its items, and a `BTreeMap` or `HashMap` of its `(key, value)` tuples, from
+  which Rust builds it, keeping the last of a key; a hash collection's in its iteration
+  order, which varies by run. Passing a `Vec` by value closes
   each object in it.
-  A `Vec<T>`, `&[T]`, or `Box<[T]>` of a fixed-width integer or float, `u8` (bytes), `u128`,
+  Any of those lists of a fixed-width integer or float, `u8` (bytes), `u128`,
   `usize`, and `isize` aside, Rust returns as an `array.array` of its typecode, filled in one copy; the extension
   fails to load where a typecode is not exactly as wide as its Rust type. Passed in, it is
   any buffer of exactly those numbers in native byte order, one dimension and C-contiguous, such as an
@@ -1340,7 +1355,9 @@ caller imports it with no ignores.
   `Waker` too, which wakes through Rust and drops with its last reference. Any export takes
   another's: its node gives `std_waker()`, a capsule of a new `std_waker`, which wakes and
   drops through the library that made it.
-- **Shared types.** `Duration`, `Waker`, `Mut`, `ForeignReader`, and each record's base are
+- **Shared types.** `Duration`, `Waker`, `Mut`, `ForeignReader`, each record's base, and
+  `Option`, `Ok`, `Err`, `Result`, and `UnitException`, which the module names as
+  `rust2_std`'s rather than re-exporting, so no exported name clashes with them, are
   the `rust2_std` package's, the PyPI project `rust2-std`, which every export's module
   imports and re-exports, so two exports in one program agree on them. Its `ABI` is the
   library's std ABI, and each module refuses another at import with an `ImportError`.
