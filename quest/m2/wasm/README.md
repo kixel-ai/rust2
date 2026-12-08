@@ -13,9 +13,10 @@ rust2-wasm, and one report compares the same `pub` API through rust2-wasm, throu
 simplified rust2-ts, and hand-written (`@moq/net`), led by the realistic DOM/Web-API
 boundary pipeline in [dom-boundary-bench](/quest/m1/ts-simplify/dom-boundary-bench.md)
 (with the existing codec routes as supporting measurements, and `bench/ffi`'s model cases
-tracked separately in [routes](/quest/m3/ts-model/routes.md) once `ts-model` lands), on
-end-to-end latency, CPU time, shipped bytes, and startup, in Chrome and Firefox. The
-maintainer decides from it whether translation continues, and for which crates.
+tracked separately in [routes](/quest/m3/ts-model/routes.md) once
+[translate.md](/quest/m3/ts-model/translate.md) lands), on end-to-end latency, CPU time,
+shipped bytes, and startup, in Chrome and Firefox. The maintainer decides from it whether
+translation continues, and for which crates.
 
 ## Plan
 
@@ -41,13 +42,19 @@ Decided with the maintainer on 2026-11-09, in the quest audit:
   [#689](https://github.com/kixel-ai/rust2/pull/689) and
   [#700](https://github.com/kixel-ai/rust2/pull/700). Rejected: all of it in m1; all of it
   in m2.
-- ✅ Until the gate reports, translator work is only what the gate needs: the model's
-  remaining refusals and the benchmark. [m3](/quest/m3/README.md#plan) records what waits.
-  (Exceptions: 2026-12-03 [prebuilt rust2-ts releases and shared driver packaging](/quest/m2/ts-release/README.md)
-  ship in m2 regardless of the gate; 2026-12-04 [ts-simplify](/quest/m1/ts-simplify/README.md) moves to m1
-  so `moq` can evaluate and adopt the simplified `rust2-ts` DOM/orchestration layer first over `@rust2/std`,
-  while `rust2-wasm` remains moq's browser route for compute/`unsafe` crates and the gate baseline.)
-  Rejected: continuing every translator quest in parallel; freezing the model's work too.
+- ✅ Until the gate reports, translator work is only what the gate needs.
+  [m3](/quest/m3/README.md#plan) records what waits. (Originally this kept the model's
+  remaining refusals and `routes.md` inside the gate and rejected freezing the model's work;
+  the 2026-12-07 decision in [ts-model](/quest/m3/ts-model/README.md) supersedes that by
+  moving both `ts-model` and `routes.md` into `m3` behind the gate, so the gate runs on
+  [dom-boundary-bench](/quest/m1/ts-simplify/dom-boundary-bench.md) and the codec routes.
+  Other exceptions: 2026-12-03
+  [prebuilt rust2-ts releases and shared driver packaging](/quest/m2/ts-release/README.md)
+  ship in m2 regardless of the gate; 2026-12-04 [ts-simplify](/quest/m1/ts-simplify/README.md)
+  moves to m1 so `moq` can evaluate and adopt the simplified `rust2-ts` DOM/orchestration
+  layer first over `@rust2/std`, while `rust2-wasm` remains moq's browser route for
+  compute/`unsafe` crates and the gate baseline.)
+  Rejected: continuing every translator quest in parallel.
 
 Decided with the maintainer on 2026-11-12, in the quest audit:
 
@@ -58,10 +65,12 @@ Decided with the maintainer on 2026-11-12, in the quest audit:
   with overflow checks and debug assertions on. So
   [#851](https://github.com/kixel-ai/rust2/pull/851) added a TypeScript column to
   [the binding benchmark](/bench/ffi/README.md), whose cases cross handles, records,
-  objects, reads, and payloads, and [the measurement](/quest/m3/ts-model/routes.md) adds the
-  translation of the same cases, a cold start, and matching build profiles. Rejected:
-  startup and profiles only, with compute-only workloads; rewording the gate to what the
-  benchmark measured.
+  objects, reads, and payloads, and [the supporting model port](/quest/m3/ts-model/routes.md)
+  tracks translating those cases once `translate.md` lands (2026-12-04's
+  [dom-boundary-bench](/quest/m1/ts-simplify/dom-boundary-bench.md) reframe and 2026-12-07's
+  move of `routes.md` into `m3/ts-model/` supersede making `routes.md` a gate prerequisite).
+  Rejected: startup and profiles only, with compute-only workloads; rewording the gate to
+  what the benchmark measured.
 - ✅ One TypeScript API for both routes, the translator's: a module of functions per type,
   called as `Decoder.slice(dec, 4)`, plain objects for records, an object with
   `[Symbol.dispose]` only for what drops, which in wasm is the handle, and a `Promise`
@@ -123,12 +132,11 @@ parsing, and keep `rust2-ts` and `rust2-wasm` strictly as separate binaries shar
 `@rust2/std` at crate boundaries with no automatic WASM fallback (rejected: judging
 `rust2-ts` on integer parsing; adding `--wasm` fallback inside `rust2-ts`).
 
-Decided with the maintainer on 2026-12-07, in `/quest-plan`: ✅ ship `moq-net` (including
-`kio::log`, `frame::Segment`, and `Path`) to browsers WASM-first without sacrificing native
-Rust hot-path performance, and move [routes](/quest/m3/ts-model/routes.md) out of this epic
-into [ts-model](/quest/m3/ts-model/README.md) (in `m3`) so this gate is not blocked on
-translating `moq-net`'s model (rejected: deleting `routes.md`; keeping `routes.md` inside
-`m2/wasm/`).
+Decided with the maintainer on 2026-12-07, in `/quest-plan` (full record in
+[ts-model](/quest/m3/ts-model/README.md)): ✅ ship `moq-net` (`kio::log`, `frame::Segment`,
+`Path`) to browsers WASM-first without sacrificing native hot paths, and move
+[routes](/quest/m3/ts-model/routes.md) into `m3/ts-model/` so this gate does not wait on
+`ts-model`.
 
 ## Required
 

@@ -24,22 +24,31 @@ Decided with the maintainer on 2026-12-07 (`/quest-plan` in `rust2`), after `moq
 deleted `quest/m3/rs2ts-model-subset.md` and `quest/m3/safe-path.md` to protect native Rust
 hot paths:
 
-- ✅ **Keep `ts-model` alive in `m3` via a single-threaded `wasm32` safe backend in `kio`
-  and `moq-net`:** ship `moq-net` to browsers via `rust2-wasm` first, and unblock model
-  translation through standard
+- ✅ **Keep `ts-model` alive in `m3` behind the WASM gate via a single-threaded `wasm32`
+  safe backend in `kio` and `moq-net`:** ship `moq-net` to browsers via `rust2-wasm` first,
+  keep `ts-model` waiting on [the WASM gate](/quest/m2/wasm/README.md) (and therefore on
+  [dom-boundary-bench](/quest/m1/ts-simplify/dom-boundary-bench.md)), and settle the model's
+  translation path now through standard
   `#[cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))]` safe backends for
   `kio::log` and `moq_net::model::frame::Segment`
-  ([moq-dev/moq#11103](https://github.com/moq-dev/moq/issues/11103)), preserving native Rust
-  hot paths and Verus proofs without adding `#[cfg(rust2_ts)]` twins or `moq`-specific
-  intrinsics in `rust2-ts` (rejected: deleting `ts-model`; parking without a path; Cargo
-  feature flag; mapping `kio::log` and `Segment` inside `rust2-ts`; deferring behind
+  ([moq-dev/moq#11103](https://github.com/moq-dev/moq/issues/11103)). Native builds keep the
+  Verus-proved lock-free `kio::log` and raw-pointer `Segment` untouched, `rust2-wasm` drops
+  `crossbeam-epoch` on single-threaded `wasm32`, `moq`'s `wasm32` CI exercises the safe
+  backend, and no `rust2`-specific `#[cfg(rust2_ts)]` flag or `moq`-specific lowering in
+  `rust2-ts` is added. This supersedes the 2026-11-07 no-twins decision for single-threaded
+  `wasm32` targets (a narrow target-boundary exception to `AGENTS.md`'s stock-crate rule,
+  since single-threaded `wasm32` genuinely lacks threads and benefits `rust2-wasm` too) and
+  supersedes the 2026-11-09 rejection of freezing model work behind the gate (rejected:
+  deleting `ts-model`; parking without a path; Cargo feature flag; mapping `kio::log` and
+  `Segment` inside `rust2-ts`; leaving the backend strategy undecided until after
   `dom-boundary-bench`).
-- ✅ **Move `routes.md` here from `m2/wasm/`:** unblocks [the WASM gate](/quest/m2/wasm/README.md)
-  (and `moq-dev/moq`'s `@moq/net` WASM adoption) so the gate evaluates on
-  [dom-boundary-bench](/quest/m1/ts-simplify/dom-boundary-bench.md) and the existing codec
-  routes without waiting on `ts-model`, while keeping the `bench/ffi` model comparison
-  sequenced right after `translate.md` (rejected: deleting `routes.md`; keeping `routes.md`
-  inside `m2/wasm/`).
+- ✅ **Move `routes.md` here from `m2/wasm/`:** unblocks
+  [the WASM gate](/quest/m2/wasm/README.md) (and `moq-dev/moq`'s `@moq/net` WASM adoption)
+  so the gate evaluates on [dom-boundary-bench](/quest/m1/ts-simplify/dom-boundary-bench.md)
+  and the existing codec routes without waiting on `ts-model`, while keeping the `bench/ffi`
+  model comparison sequenced right after [translate.md](/quest/m3/ts-model/translate.md).
+  This supersedes the 2026-11-12 part that made `routes.md` a prerequisite of the gate
+  (rejected: deleting `routes.md`; keeping `routes.md` inside `m2/wasm/`).
 
 ## Required
 

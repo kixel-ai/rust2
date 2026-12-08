@@ -6,17 +6,15 @@
 objects, reads, and payloads, run through `rust2-ts`'s translation of the same `moq` API too,
 beside `rust2-wasm`'s TypeScript column there, in Node, Chromium, and Firefox, each case's
 result matching the export's first. Following the 2026-12-04 reframe in
-[the gate](/quest/m2/wasm/README.md) and the 2026-12-07 move into `m3/ts-model/`, these cases
-serve as supporting measurements once `moq-net`'s model translates, without blocking the
-WASM gate on `ts-model`.
+[the gate](/quest/m2/wasm/README.md) and the 2026-12-07 move into
+[ts-model](/quest/m3/ts-model/README.md), these cases serve as supporting measurements once
+`moq-net`'s model translates, without blocking the WASM gate on `ts-model`.
 
 ## Plan
 
-Decided with the maintainer on 2026-12-07 (`/quest-plan` in `rust2`): ✅ move this quest out
-of `quest/m2/wasm/` into `quest/m3/ts-model/` so [the WASM gate](/quest/m2/wasm/README.md)
-(and `moq-dev/moq`'s `@moq/net` WASM adoption) is not blocked on translating `moq-net`'s
-model, while still running the `bench/ffi` model comparison once `translate.md` lands
-(rejected: deleting `routes.md`; keeping `routes.md` inside `quest/m2/wasm/`).
+Moved here from `quest/m2/wasm/` on 2026-12-07 (see
+[the model epic](/quest/m3/ts-model/README.md) for the full decision record) so
+[the WASM gate](/quest/m2/wasm/README.md) is not blocked on translating `moq-net`'s model.
 
 Decided with the maintainer on 2026-11-17, on
 [#860](https://github.com/kixel-ai/rust2/pull/860#issuecomment-6947175990):
