@@ -1315,11 +1315,15 @@ caller imports it with no ignores.
   A `Vec<T>`, `&[T]`, `VecDeque<T>`, `BinaryHeap<T>` (in `into_vec`'s order), `SmallVec`, or
   `[T; N]` Rust returns is a `list`, and passed in is any iterable other than a `str`,
   annotated `Iterable`, or `Sequence` in a record, which keeps it; a `[T; N]` passed in raises
-  `ValueError` unless it holds exactly `N`, before Rust runs. A `BTreeSet` or `HashSet` is
-  the list of its items, and a `BTreeMap` or `HashMap` of its `(key, value)` tuples, from
-  which Rust builds it, keeping the last of a key; a hash collection's in its iteration
-  order, which varies by run. Passing a `Vec` by value closes
-  each object in it.
+  `ValueError` unless it holds exactly `N`, before Rust runs. A `HashSet` or `HashMap` keyed
+  by a `bool`, an integer, a `char`, or a `String`, whose equality as a `str` or `int` is
+  Rust's `Eq`, is a `set` or `dict` Rust returns, and passed in any iterable of its keys or
+  any mapping, annotated `AbstractSet` or `Mapping`, whose distinct keys Rust takes as they
+  are; a record compares it by content, as Python's own `==` does. Any other `HashSet` or
+  `HashMap`, and every `BTreeSet` or `BTreeMap`, whose order no `dict` keeps, is the list of
+  its items or its `(key, value)` tuples, from which Rust builds it, keeping the last of a
+  key; a hash collection's in its iteration order, which varies by run. Passing a `Vec` by
+  value closes each object in it.
   Any of those lists of a fixed-width integer or float, `u8` (bytes), `u128`,
   `usize`, and `isize` aside, Rust returns as an `array.array` of its typecode, filled in one copy; the extension
   fails to load where a typecode is not exactly as wide as its Rust type. Passed in, it is

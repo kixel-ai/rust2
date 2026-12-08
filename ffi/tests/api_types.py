@@ -96,6 +96,10 @@ for result in results:
 		case rust2_std.Err(message):
 			told: str = message
 described: str = api.described([rust2_std.Ok(1), rust2_std.Err("e")])
+# Covariant, as its payload is read-only.
+widened: rust2_std.Ok[int] = rust2_std.Ok(True)
+counts: dict[str, int] = api.word_counts("a b")
+counted: int = api.count_of(counts, "a")
 given: str = api.given(rust2_std.Option(None))
 wide: int = api.negated_wide(-(2**127))
 summed: int = api.sum_three(array.array("H", [1, 2, 3]))

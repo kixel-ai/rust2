@@ -124,19 +124,39 @@ class Duration(typing.NamedTuple):
 		return datetime.timedelta(seconds=self.secs, microseconds=micros)
 
 
+# `Option`, `Ok`, and `Err` refuse assignment once made, so each keeps its hash as a dict's key
+# and its covariance: each sets its payload through `object.__setattr__`, as the glue does, and
+# reduces to its constructor, so `copy` and `pickle` make one without assigning.
+
+
 @typing.final
 class Option(typing.Generic[_T_co]):
 	"""Rust's `Option<T>` inside another `Option`, whose `None` Python's alone would merge with
 	the outer one's: `value` is the `T`, or `None` for Rust's `None`. So `Option<Option<u32>>`
 	is `Option[int] | None`, and its `Some(None)` is `Option(None)`."""
 
-	__slots__ = ("value",)
 	__match_args__ = ("value",)
 
-	value: _T_co | None
+	# A slot type checkers see as a property, which no assignment type-checks.
+	if typing.TYPE_CHECKING:
+
+		@property
+		def value(self) -> _T_co | None: ...
+
+	else:
+		__slots__ = ("value",)
 
 	def __init__(self, value: _T_co | None) -> None:
-		self.value = value
+		object.__setattr__(self, "value", value)
+
+	def __setattr__(self, name: str, value: object) -> None:
+		raise AttributeError(f"Option's {name} is read-only")
+
+	def __delattr__(self, name: str) -> None:
+		raise AttributeError(f"Option's {name} is read-only")
+
+	def __reduce__(self) -> tuple[object, tuple[object]]:
+		return (Option, (self.value,))
 
 	def __eq__(self, other: object) -> bool:
 		return type(other) is Option and self.value == typing.cast("Option[object]", other).value
@@ -153,13 +173,28 @@ class Ok(typing.Generic[_T_co]):
 	"""A Rust `Result`'s `Ok`, holding its `value`, where the `Result` is a value inside another
 	type rather than what a call returns, which returns or raises."""
 
-	__slots__ = ("value",)
 	__match_args__ = ("value",)
 
-	value: _T_co
+	# A slot type checkers see as a property, which no assignment type-checks.
+	if typing.TYPE_CHECKING:
+
+		@property
+		def value(self) -> _T_co: ...
+
+	else:
+		__slots__ = ("value",)
 
 	def __init__(self, value: _T_co) -> None:
-		self.value = value
+		object.__setattr__(self, "value", value)
+
+	def __setattr__(self, name: str, value: object) -> None:
+		raise AttributeError(f"Ok's {name} is read-only")
+
+	def __delattr__(self, name: str) -> None:
+		raise AttributeError(f"Ok's {name} is read-only")
+
+	def __reduce__(self) -> tuple[object, tuple[object]]:
+		return (Ok, (self.value,))
 
 	def __eq__(self, other: object) -> bool:
 		return type(other) is Ok and self.value == typing.cast("Ok[object]", other).value
@@ -175,13 +210,28 @@ class Ok(typing.Generic[_T_co]):
 class Err(typing.Generic[_E_co]):
 	"""A Rust `Result`'s `Err`, holding its `error`, as `Ok` holds its value."""
 
-	__slots__ = ("error",)
 	__match_args__ = ("error",)
 
-	error: _E_co
+	# A slot type checkers see as a property, which no assignment type-checks.
+	if typing.TYPE_CHECKING:
+
+		@property
+		def error(self) -> _E_co: ...
+
+	else:
+		__slots__ = ("error",)
 
 	def __init__(self, error: _E_co) -> None:
-		self.error = error
+		object.__setattr__(self, "error", error)
+
+	def __setattr__(self, name: str, value: object) -> None:
+		raise AttributeError(f"Err's {name} is read-only")
+
+	def __delattr__(self, name: str) -> None:
+		raise AttributeError(f"Err's {name} is read-only")
+
+	def __reduce__(self) -> tuple[object, tuple[object]]:
+		return (Err, (self.error,))
 
 	def __eq__(self, other: object) -> bool:
 		return type(other) is Err and self.error == typing.cast("Err[object]", other).error

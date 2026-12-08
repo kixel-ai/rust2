@@ -1799,6 +1799,47 @@ pub fn list_out<T: Copy + 'static>(list: rt::List<T>, mut each: impl FnMut(T) ->
 	}
 }
 
+/// The `(key, value)` pairs of any mapping, each read by `each` as a tuple of two, held for
+/// the call: a native `HashMap`, whose keys the mapping holds apart as Rust's `Eq` does.
+pub fn map_in<T: Copy + 'static>(
+	obj: *mut PyObject,
+	s: &mut Scope,
+	each: impl FnMut(*mut PyObject, &mut Scope) -> R<T>,
+) -> R<rt::List<T>> {
+	// SAFETY: the thread is attached, and `obj` is live.
+	unsafe {
+		// A list of pairs has no `items`, which `PyMapping_Items` would raise as an
+		// `AttributeError`, no `TypeError`.
+		if PyDict_Check(obj) == 0 && PyObject_HasAttrString(obj, c"items".as_ptr()) == 0 {
+			return expected_named(obj, "a mapping");
+		}
+		let items = s.keep(Obj::new(PyMapping_Items(obj))?);
+		list_in(items, s, each)
+	}
+}
+
+/// A `dict` of the pairs of an array Rust returned, each made a tuple of two by `each`, as
+/// `list_out` makes them.
+pub fn dict_out<T: Copy + 'static>(list: rt::List<T>, each: impl FnMut(T) -> R<Obj>) -> R<Obj> {
+	let pairs = list_out(list, each)?;
+	// SAFETY: the thread is attached, and `pairs` a list of tuples of two.
+	unsafe {
+		let dict = Obj::new(PyDict_New())?;
+		match PyDict_MergeFromSeq2(dict.ptr(), pairs.ptr(), 1) {
+			0 => Ok(dict),
+			_ => Err(Raised),
+		}
+	}
+}
+
+/// A `set` of the items of an array Rust returned, each made by `each`, as `list_out` makes
+/// them.
+pub fn set_out<T: Copy + 'static>(list: rt::List<T>, each: impl FnMut(T) -> R<Obj>) -> R<Obj> {
+	let items = list_out(list, each)?;
+	// SAFETY: the thread is attached, and `items` a list.
+	unsafe { Obj::new(PySet_New(items.ptr())) }
+}
+
 /// An instance of the class registered at `index` with `fields` set, each made before
 /// any error is returned, so each frees what Rust handed over. Made as `object.__new__`
 /// makes one and set as `object.__setattr__` sets, so no `__init__` runs.
