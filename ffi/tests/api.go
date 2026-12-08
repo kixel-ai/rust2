@@ -1519,11 +1519,10 @@ func checked() {
 	invalid(second(api.SumPairs([][]uint32{{1, 2, 3}})), "a triple for a pair fails the call")
 	invalid(second(api.SumTriples([][]uint32{{1, 2}})), "a pair for a triple fails the call")
 	// A HashMap of String keys is Go's own map, both ways.
-	counts := must(api.WordCounts("a b a"))
-	check(maps.Equal(counts, map[string]uint32{"a": 2, "b": 1}), "a HashMap returns as a map")
-	check(must(api.CountOf(map[string]uint32{"a": 3, "b": 1}, "a")) == 3, "a map passes as a HashMap")
-	check(must(api.CountOf(nil, "a")) == 0, "a nil map passes as an empty HashMap")
-	invalid(second(api.CountOf(map[string]uint32{"\xff": 1}, "a")), "a key that is no UTF-8 fails the call")
+	counts := api.WordCounts(str("a b a"))
+	check(maps.Equal(counts, map[std.Str]uint32{str("a"): 2, str("b"): 1}), "a HashMap returns as a map")
+	check(api.CountOf(map[std.Str]uint32{str("a"): 3, str("b"): 1}, str("a")) == 3, "a map passes as a HashMap")
+	check(api.CountOf(nil, str("a")) == 0, "a nil map passes as an empty HashMap")
 	// A () error is std.ErrUnit.
 	check(errors.Is(second(api.Halve(3)), std.ErrUnit), "Result<T, ()> returns std.ErrUnit")
 

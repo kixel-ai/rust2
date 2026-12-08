@@ -88,18 +88,18 @@ moved: api.Point = dataclasses.replace(api.Point(1, 2), x=3)
 named: tuple[str, ...] = tuple(f.name for f in dataclasses.fields(moved))
 
 # A Result inside a value is rust2_std's Ok or Err, and an Option inside another its Option.
-results: list[rust2_std.Result[int, str]] = api.results(3)
+results: list[rust2_std.Result[int, api.Str]] = api.results(3)
 for result in results:
 	match result:
 		case rust2_std.Ok(value):
 			doubled: int = value * 2
 		case rust2_std.Err(message):
-			told: str = message
-described: str = api.described([rust2_std.Ok(1), rust2_std.Err("e")])
+			told: api.Str = message
+described: str = api.described([rust2_std.Ok(1), rust2_std.Err(api.Str("e"))])
 # Covariant, as its payload is read-only.
 widened: rust2_std.Ok[int] = rust2_std.Ok(True)
-counts: dict[str, int] = api.word_counts("a b")
-counted: int = api.count_of(counts, "a")
+counts: dict[api.Str, int] = api.word_counts(api.Str("a b"))
+counted: int = api.count_of(counts, api.Str("a"))
 given: str = api.given(rust2_std.Option(None))
 wide: int = api.negated_wide(-(2**127))
 summed: int = api.sum_three(array.array("H", [1, 2, 3]))

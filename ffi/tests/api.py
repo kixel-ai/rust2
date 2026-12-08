@@ -1340,7 +1340,7 @@ def values():
 	# A Result inside a value is rust2_std's Ok or Err, and a `()` error rust2_std's exception.
 	results = api.results(2)
 	check(results == [rust2_std.Ok(0), rust2_std.Err("odd 1")], "a Result inside a list is Ok or Err")
-	check(api.described([rust2_std.Err("x"), rust2_std.Ok(5)]) == "[x] 5", "Ok and Err cross in")
+	check(api.described([rust2_std.Err(api.Str("x")), rust2_std.Ok(5)]) == "[x] 5", "Ok and Err cross in")
 	raises(TypeError, lambda: api.described([5]), "an int is no Result")
 	# Their payloads are read-only, so one keeps its hash as a dict's key.
 	key = rust2_std.Ok(1)
@@ -1350,10 +1350,10 @@ def values():
 	check({key: 1}[rust2_std.Ok(1)] == 1 and copy.copy(key) == key, "an Ok hashes and copies by its value")
 	# A HashMap keyed by a str is a dict, compared by content whatever its order, and any
 	# mapping passed in.
-	counts = api.word_counts("a b a c")
+	counts = api.word_counts(api.Str("a b a c"))
 	check(type(counts) is dict and counts == {"c": 1, "b": 1, "a": 2}, "a HashMap<String, u32> is a dict")
-	check(api.count_of(types.MappingProxyType({"a": 3}), "a") == 3, "any mapping is a HashMap")
-	raises(TypeError, lambda: api.count_of([("a", 3)], "a"), "a list of pairs is no mapping")
+	check(api.count_of(types.MappingProxyType({api.Str("a"): 3}), api.Str("a")) == 3, "any mapping is a HashMap")
+	raises(TypeError, lambda: api.count_of([(api.Str("a"), 3)], api.Str("a")), "a list of pairs is no mapping")
 	try:
 		api.halve(7)
 		check(False, "an odd half raises")
@@ -1365,10 +1365,10 @@ def values():
 	# An Arc is its object's handle: an owned one moves into a new Arc, so it is closed after,
 	# and one sharing an Arc stays open.
 	board = api.Pinboard.new()
-	check(not api.is_shared_pinboard(board, "x"), "an owned pinboard is no shared one")
+	check(not api.is_shared_pinboard(board, api.Str("x")), "an owned pinboard is no shared one")
 	raises(ValueError, lambda: board.posts(), "an owned pinboard moved into its Arc")
 	shared = api.shared_pinboard()
-	check(api.is_shared_pinboard(shared, "y") and "y" in shared.posts().split(","), "a shared pinboard stays open")
+	check(api.is_shared_pinboard(shared, api.Str("y")) and "y" in shared.posts().split(","), "a shared pinboard stays open")
 	raises(RuntimeError, lambda: shared.clear(), "an Arc lends its pinboard only shared")
 
 	# An object reclassed in Python is still what Rust made: its methods refuse it.

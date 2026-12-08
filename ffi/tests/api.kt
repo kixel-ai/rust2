@@ -464,7 +464,7 @@ fun checks() {
 	// An `Arc` parameter lends its handle: an owned one's value moves into a new `Arc`, which
 	// spends it, and one sharing an `Arc` refuses `&mut self`.
 	val own = Pinboard.new()
-	check(!isSharedPinboard(own, "d"), "an owned pinboard moves into an Arc of its own")
+	check(!isSharedPinboard(own, Str("d")), "an owned pinboard moves into an Arc of its own")
 	check(runCatching { own.posts() }.exceptionOrNull() is IllegalStateException, "a pinboard moved into an Arc is spent")
 	sharedPinboard().use { shared ->
 		check(runCatching { shared.clear() }.exceptionOrNull() is IllegalStateException, "a shared pinboard refuses &mut self")
@@ -473,8 +473,8 @@ fun checks() {
 	check(runCatching { sumThree(ushortArrayOf(1.toUShort(), 2.toUShort())) }.exceptionOrNull() is IllegalArgumentException, "an array's length is checked")
 	check(runCatching { negatedWide(java.math.BigInteger.ONE.shiftLeft(127)) }.exceptionOrNull() is IllegalArgumentException, "an i128's range is checked")
 	// A `HashMap` of `String` keys is Kotlin's own `Map`, equal whatever order its entries came in.
-	check(wordCounts("b a b") == linkedMapOf("a" to 1u, "b" to 2u), "a HashMap is a Map")
-	check(countOf(linkedMapOf("b" to 2u, "a" to 1u), "b") == 2u, "a Map passes as a HashMap")
+	check(wordCounts(Str("b a b")) == linkedMapOf(Str("a") to 1u, Str("b") to 2u), "a HashMap is a Map")
+	check(countOf(linkedMapOf(Str("b") to 2u, Str("a") to 1u), Str("b")) == 2u, "a Map passes as a HashMap")
 	// A kept closure, called on another thread after the call that took it returned.
 	check(Spawned.new { 7u }.join() == 7u, "a kept closure runs on another thread")
 
