@@ -34,7 +34,7 @@ pub(crate) const LENT_MUT: u64 = 1;
 /// Set while a `RefMut`'s use holds its derived node alone (`refs.rs`).
 pub(crate) const EXCL: u64 = 2;
 /// Set while a use of a referent that is not `Sync` holds a `RefMut`'s derived node, which keeps
-/// such uses on its thread until every use leaves (`refs.rs`).
+/// such uses on its thread until the last of them leaves (`refs.rs`).
 pub(crate) const ONE: u64 = 4;
 /// One use in progress through a borrow lent from the node: through its `&mut` loan, for a
 /// value's own node, which a direct use waits out before it ends the loan.

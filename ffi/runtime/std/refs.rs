@@ -322,7 +322,7 @@ impl Derived {
 
 	/// The state after a shared use joins those holding this node, now `now`. A use that is
 	/// not `sync`, as one of a referent that is not `Sync` is, keeps such uses on its thread
-	/// until the node's last use leaves; a `sync` one, as one of a `Sync` part or a `&mut`
+	/// until the last of them leaves; a `sync` one, as one of a `Sync` part or a `&mut`
 	/// child, runs beside them from any thread.
 	fn shared(&self, now: u64, sync: bool) -> Result<u64, Status> {
 		let one = now & ONE != 0;
