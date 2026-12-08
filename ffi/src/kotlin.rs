@@ -59,16 +59,19 @@ pub(crate) const STD: [(&str, &str); 3] = [
 const STD_NAMES: &[&str] = &[
 	"Bytes",
 	"Duration",
+	"I128",
 	"ISize",
 	"IpAddr",
 	"Ipv4Addr",
 	"Ipv6Addr",
 	"Mut",
+	"NonZeroI128",
 	"NonZeroI16",
 	"NonZeroI32",
 	"NonZeroI64",
 	"NonZeroI8",
 	"NonZeroISize",
+	"NonZeroU128",
 	"NonZeroU16",
 	"NonZeroU32",
 	"NonZeroU64",
@@ -92,12 +95,15 @@ const STD_NAMES: &[&str] = &[
 /// The runtime's checked wrappers, which free functions name by their `_` alias, so every
 /// file imports them so.
 const WRAPPERS: &[&str] = &[
+	"I128",
 	"ISize",
+	"NonZeroI128",
 	"NonZeroI16",
 	"NonZeroI32",
 	"NonZeroI64",
 	"NonZeroI8",
 	"NonZeroISize",
+	"NonZeroU128",
 	"NonZeroU16",
 	"NonZeroU32",
 	"NonZeroU64",
@@ -852,7 +858,9 @@ impl<'a> Gen<'a> {
 			Type::Slice | Type::Vec | Type::Bytes => self.own("Bytes"),
 			Type::Path | Type::PathBuf => self.own("PathBuf"),
 			Type::U128 => "_U128".to_string(),
-			Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 => "java.math.BigInteger".to_string(),
+			Type::I128 => "_I128".to_string(),
+			Type::NonZeroU128 => "_NonZeroU128".to_string(),
+			Type::NonZeroI128 => "_NonZeroI128".to_string(),
 			Type::Duration => self.own("Duration"),
 			Type::SocketAddr(family) => self.own(&format!("SocketAddr{}", family_suffix(*family))),
 			Type::IpAddr(family) => self.own(&format!("Ip{}Addr", family_suffix(*family).to_lowercase())),
@@ -952,8 +960,8 @@ impl<'a> Gen<'a> {
 			Type::Slice | Type::Vec | Type::Bytes => format!("{w}.bytes({e})"),
 			Type::U128 => format!("{w}.u128({e})"),
 			Type::I128 => format!("{w}.i128({e})"),
-			Type::NonZeroU128 => format!("{w}.u128(_Native.__nonZero({e}))"),
-			Type::NonZeroI128 => format!("{w}.i128(_Native.__nonZero({e}))"),
+			Type::NonZeroU128 => format!("{w}.u128({e}.value)"),
+			Type::NonZeroI128 => format!("{w}.i128({e}.value)"),
 			Type::Array(_) => format!("{w}.raw({e}.bytes)"),
 			Type::Duration => format!("{w}.duration({e})"),
 			Type::SocketAddr(family) => format!("{w}.socketAddr{}({e})", family_suffix(*family)),
@@ -1108,8 +1116,10 @@ impl<'a> Gen<'a> {
 			Type::Path | Type::PathBuf => format!("{r}.path()!!"),
 			Type::Slice | Type::Vec | Type::Bytes if owned => format!("{r}.owned()!!"),
 			Type::Slice | Type::Vec | Type::Bytes => format!("{r}.lent()!!"),
-			Type::U128 | Type::NonZeroU128 => format!("{r}.u128()"),
-			Type::I128 | Type::NonZeroI128 => format!("{r}.i128()"),
+			Type::U128 => format!("{r}.u128()"),
+			Type::I128 => format!("{r}.i128()"),
+			Type::NonZeroU128 => format!("_NonZeroU128({r}.u128())"),
+			Type::NonZeroI128 => format!("_NonZeroI128({r}.i128())"),
 			Type::Array(n) => format!("{}({r}.raw({n}))", Abi::array_class(*n)),
 			Type::Duration => format!("{r}.duration()"),
 			Type::SocketAddr(family) => format!("{r}.socketAddr{}()", family_suffix(*family)),
@@ -4698,8 +4708,8 @@ fn zero(native: &str) -> &'static str {
 }
 
 /// A hash map or set Kotlin holds as its own `Map` or `Set`, whose key's `equals` is Rust's
-/// `Eq`: a `bool`, an integer, a `char`, or a `String`, whose UTF-16 is one to one with
-/// its UTF-8.
+/// `Eq`: a `bool`, an integer, a `char` as a `Scalar`, or a `String` as a `Str`, which
+/// compares and hashes its UTF-8 bytes.
 enum Native<'t> {
 	/// A `HashMap`'s key and value.
 	Map(&'t Type, &'t Type),

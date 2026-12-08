@@ -9350,6 +9350,18 @@ class U128(val value: java.math.BigInteger) : kotlin.Comparable<U128> {
 		@RuntimeApi @kotlin.jvm.JvmSynthetic fun of(lo: Long, hi: Long): U128
 	}
 }
+class I128(val value: java.math.BigInteger) : kotlin.Comparable<I128> {
+	constructor(value: Long)
+	override fun compareTo(other: I128): Int
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	override fun toString(): String
+	companion object {
+		@kotlin.jvm.JvmField val MIN: I128
+		@kotlin.jvm.JvmField val MAX: I128
+		@RuntimeApi @kotlin.jvm.JvmSynthetic fun of(lo: Long, hi: Long): I128
+	}
+}
 @kotlin.jvm.JvmInline value class NonZeroU8(val value: UByte) : kotlin.Comparable<NonZeroU8> {
 	override fun compareTo(other: NonZeroU8): Int
 	override fun toString(): String
@@ -9370,6 +9382,12 @@ class U128(val value: java.math.BigInteger) : kotlin.Comparable<U128> {
 	override fun compareTo(other: NonZeroUSize): Int
 	override fun toString(): String
 }
+class NonZeroU128(val value: U128) : kotlin.Comparable<NonZeroU128> {
+	override fun compareTo(other: NonZeroU128): Int
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
+	override fun toString(): String
+}
 @kotlin.jvm.JvmInline value class NonZeroI8(val value: Byte) : kotlin.Comparable<NonZeroI8> {
 	override fun compareTo(other: NonZeroI8): Int
 	override fun toString(): String
@@ -9388,6 +9406,12 @@ class U128(val value: java.math.BigInteger) : kotlin.Comparable<U128> {
 }
 @kotlin.jvm.JvmInline value class NonZeroISize(val value: ISize) : kotlin.Comparable<NonZeroISize> {
 	override fun compareTo(other: NonZeroISize): Int
+	override fun toString(): String
+}
+class NonZeroI128(val value: I128) : kotlin.Comparable<NonZeroI128> {
+	override fun compareTo(other: NonZeroI128): Int
+	override fun equals(other: Any?): Boolean
+	override fun hashCode(): Int
 	override fun toString(): String
 }
 class InvalidValueException(message: String) : kotlin.IllegalArgumentException(message)

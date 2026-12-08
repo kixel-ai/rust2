@@ -1867,7 +1867,14 @@ impl<T> Object<T> {
 	{
 		let lent = Arc::as_ptr(&value).cast_mut();
 		Arc::into_raw(Arc::new(Self {
-			node: Node::make(0, 0, Live { owner: None, lender: None }),
+			node: Node::make(
+				0,
+				0,
+				Live {
+					owner: None,
+					lender: None,
+				},
+			),
 			lent,
 			value: UnsafeCell::new(MaybeUninit::uninit()),
 			lender: None,

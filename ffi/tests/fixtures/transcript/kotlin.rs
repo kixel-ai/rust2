@@ -466,9 +466,14 @@ impl Emitter<'_> {
 			Spec::Display => {}
 		}
 		match ty {
-			Type::Bool | Type::String | Type::Str | Type::Int(_) | Type::U128 | Type::I128 | Type::NonZero(_) | Type::Char => {
-				v.to_string()
-			}
+			Type::Bool
+			| Type::String
+			| Type::Str
+			| Type::Int(_)
+			| Type::U128
+			| Type::I128
+			| Type::NonZero(_)
+			| Type::Char => v.to_string(),
 			Type::Object(_) | Type::Record(_) | Type::Enum(_) => match self.text_of(ty) {
 				Some(text) => format!("{v}.{text}()"),
 				None => v.to_string(),
@@ -1031,7 +1036,7 @@ fn array_of(element: &Type) -> &'static str {
 }
 
 /// An integer literal of `ty`, typed as Kotlin holds it wherever it stands: the runtime's
-/// checked wrapper of a `NonZero`, `usize`, `isize`, or `u128`.
+/// checked wrapper of a `NonZero`, `usize`, `isize`, `u128`, or `i128`.
 fn int(n: Num, ty: &Type) -> String {
 	let int = match ty {
 		Type::Int(int) => *int,
@@ -1039,9 +1044,9 @@ fn int(n: Num, ty: &Type) -> String {
 			return format!("{}({})", wrapper(ty).expect("a NonZero's"), int(n, &Type::Int(*inner)));
 		}
 		Type::U128 => return format!("rust2.std.U128(java.math.BigInteger(\"{n}\"))"),
-		Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 => {
-			return format!("java.math.BigInteger(\"{n}\")");
-		}
+		Type::I128 => return format!("rust2.std.I128(java.math.BigInteger(\"{n}\"))"),
+		Type::NonZeroU128 => return format!("rust2.std.NonZeroU128({})", int(n, &Type::U128)),
+		Type::NonZeroI128 => return format!("rust2.std.NonZeroI128({})", int(n, &Type::I128)),
 		ty => panic!("an integer as {ty:?}"),
 	};
 	match int {
@@ -1071,6 +1076,7 @@ fn wrapper(ty: &Type) -> Option<String> {
 		Type::Int(Int::Usize) => return Some("rust2.std.USize".to_string()),
 		Type::Int(Int::Isize) => return Some("rust2.std.ISize".to_string()),
 		Type::U128 => return Some("rust2.std.U128".to_string()),
+		Type::I128 => return Some("rust2.std.I128".to_string()),
 		Type::NonZero(int) => *int,
 		_ => return None,
 	};
@@ -1086,7 +1092,7 @@ fn wrapper(ty: &Type) -> Option<String> {
 fn plain(v: &str, ty: &Type) -> String {
 	match ty {
 		Type::NonZero(Int::Usize | Int::Isize) => format!("{v}.value.value"),
-		Type::Int(Int::Usize | Int::Isize) | Type::U128 | Type::NonZero(_) => format!("{v}.value"),
+		Type::Int(Int::Usize | Int::Isize) | Type::U128 | Type::I128 | Type::NonZero(_) => format!("{v}.value"),
 		_ => v.to_string(),
 	}
 }

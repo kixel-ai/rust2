@@ -144,7 +144,7 @@ public path names, or an error taken by value, is held by value as an opaque han
 | `poll_x`, when `x` exports as a future | left out: the future is its poll |
 | `bool`, integers but 128-bit, floats, `char` | `bool`, `<stdint.h>` types, `float`, `double`, a `uint32_t` code point |
 | `u128`, `i128` | `std_u128`: its low and high 64 bits, an `i128`'s two's complement |
-| `NonZero<T>` of an integer | `T`, or `std_u128` for a 128-bit one, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++; Go's `std.NonZero[T]`, `std.NonZeroU128`, and `std.NonZeroI128`, Python's `NonZero`, and Kotlin's `NonZeroU8` through `NonZeroISize` hold no zero, checked as they are made, and Kotlin's 128-bit ones and Dart check it first and raise their error. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
+| `NonZero<T>` of an integer | `T`, or `std_u128` for a 128-bit one, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++; Go's `std.NonZero[T]`, `std.NonZeroU128`, and `std.NonZeroI128`, Python's `NonZero`, and Kotlin's `NonZeroU8` through `NonZeroISize`, `NonZeroU128`, and `NonZeroI128` hold no zero, checked as they are made, and Dart checks it first and raises its error. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
 | `[u8; N]` | `<prefix>_array_u8_<N>`: a struct of its `N` bytes, `items`, copied across; an empty one is refused |
 | `[T; N]` of any other `T` | `Vec<T>` of its `N` items; taken, a binding checks its length where it converts, and C's wrong length aborts; of references only returned |
 | `&str`, `String`, `&[u8]`, `Vec<u8>`, `bytes::Bytes` | `std_buf`: an owned buffer returned; passed in, a view, or a buffer Rust returned, which Rust takes back without a copy unless it sits behind a pointer or in an array; `<prefix>_buf_clone` shares one the caller keeps, which a `Vec<u8>`, `String`, or `PathBuf` parameter then copies, since only a sole owner's allocation becomes a `Vec` |
@@ -1082,14 +1082,13 @@ the rest cross encoded.
   point, made of an `Int` or a `Char`; `usize` and `isize` its `USize` and `ISize`, value
   classes of a `ULong` and a `Long` no wider than the process's pointers, as a 32-bit
   Android app's are, a width each library checks is its own as it loads; a `NonZero<T>` its
-  `NonZeroU8` through `NonZeroISize`, a value class of `T`'s Kotlin type; and `u128` its
-  `U128`, a class of a `java.math.BigInteger`, not a value class, which Java would see as the
-  unchecked `BigInteger`. Each throws `InvalidValueException`, an
-  `IllegalArgumentException`, as it is made of what Rust's type cannot hold, so a call
-  checks none; one a closure or trait method throws unwinds Rust to the Kotlin call that
-  reached it, which throws it on, where any other exception aborts. An `i128` is a
-  `java.math.BigInteger`, which throws `IllegalArgumentException` passed in out of its range,
-  and a `NonZero<u128>` or `NonZero<i128>` too, which throws it passed in zero. `Option<T>` is
+  `NonZeroU8` through `NonZeroISize`, a value class of `T`'s Kotlin type; `u128` and `i128`
+  its `U128` and `I128`, classes of a `java.math.BigInteger`, not value classes, which Java
+  would see as the unchecked `BigInteger`; and a `NonZero<u128>` or `NonZero<i128>` its
+  `NonZeroU128` or `NonZeroI128`, a class of a `U128` or `I128`. Each throws
+  `InvalidValueException`, an `IllegalArgumentException`, as it is made of what Rust's type
+  cannot hold, so a call checks none; one a closure or trait method throws unwinds Rust to
+  the Kotlin call that reached it, which throws it on, where any other exception aborts. `Option<T>` is
   `T?`, and `Option<Option<T>>` `rust2.std.Option<T>?`, only its inner option wrapped, as
   `Option.Some(v)` or `Option.None`, since `T??` is `T?`; a tuple `Pair` or
   `Triple`, or else a generated `Tuple<n>`, and also `Tuple2` or `Tuple3` when it holds a
@@ -1136,13 +1135,14 @@ the rest cross encoded.
   `==`, as Rust does: NaN equals nothing, itself included, and -0.0 equals 0.0. Any other of these is
   a `List`, and passing a `Vec` by value closes each object in it once the call returns. A
   `HashSet<K>` or `HashMap<K, V>` of a `bool`, integer, `char`, or `String` key is Kotlin's
-  own read-only `Set<K>` or `Map<K, V>`, whose key `equals` is Rust's `Eq` (a `String`'s
-  UTF-16 is one to one with its UTF-8), so it compares and hashes whatever order its
+  own read-only `Set<K>` or `Map<K, V>`, whose key `equals` is Rust's `Eq` (a `Str`
+  compares and hashes its UTF-8, and a `Scalar` its code point), so it compares and hashes whatever order its
   entries came in, a record's included, its values by contents as above. Of any other key
   it is a `List<K>` or a `List` of its pairs, in no promised order, and a `BTreeSet<K>` or
   `BTreeMap<K, V>` always is, in Rust's order, since no Kotlin collection keeps that order
   or every key's `Eq`. A `[T; N]` passed in of
-  any other number of items throws `IllegalArgumentException` before the call.
+  any other number of items throws `InvalidValueException` before the call, as Kotlin has no
+  array type of a fixed length.
 - **Traits** are interfaces; once Rust drops an implementation, it is closed if
   `AutoCloseable`.
 - **Plain Java** compiling against the same classes reaches what Kotlin does. A
@@ -1162,12 +1162,12 @@ the rest cross encoded.
   a static `of` of its fields, as `Packet.of(seq, payload)`; the runtime's `Duration.of`,
   `Ipv4Addr.of`, `SocketAddrV4.of`, `SocketAddrV6.of`, and each checked value class's `of`, and
   its `Ipv4Addr.bits`, `SocketAddrV4.ip`, each `port`, and each such class's `value`, stand in
-  for what Kotlin mangles of theirs; `Str` and `U128` are classes, which Java makes with `new`. A trait
+  for what Kotlin mangles of theirs; `Str`, `U128`, `I128`, `NonZeroU128`, and `NonZeroI128` are classes, which Java makes with `new`. A trait
   with a method Kotlin mangles, or named as a keyword of Java's, nests an interface `Java`
   of its methods, each unsigned integer the signed one of its bits, an `Ipv4Addr` or
   `SocketAddrV4` its sealed interface, and a checked value class (`Scalar`, a `NonZero`,
-  `USize`, or `ISize`) what it holds, made one as Kotlin gets it back, while `Str` and
-  `U128` cross as their classes. `Log.of(java)` wraps one in the trait, closing
+  `USize`, or `ISize`) what it holds, made one as Kotlin gets it back, while `Str` and the
+  128-bit integers cross as their classes. `Log.of(java)` wraps one in the trait, closing
   it as Rust drops it if it is `AutoCloseable`. A data class's `copy` and `componentN`
   of an inline class, and `Duration`'s conversion to `kotlin.time.Duration`, itself an
   inline class, stay Kotlin's.

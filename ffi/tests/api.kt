@@ -340,6 +340,11 @@ fun checks() {
 	for (v in listOf(two.pow(128), java.math.BigInteger.ONE.negate())) {
 		check(runCatching { U128(v) }.exceptionOrNull() is InvalidValueException, "$v is no u128")
 	}
+	for (v in listOf(two.pow(127), two.pow(127).negate() - java.math.BigInteger.ONE)) {
+		check(runCatching { I128(v) }.exceptionOrNull() is InvalidValueException, "$v is no i128")
+	}
+	check(runCatching { NonZeroU128(U128.MIN) }.exceptionOrNull() is InvalidValueException && runCatching { NonZeroI128(I128(0L)) }.exceptionOrNull() is InvalidValueException, "zero is no wide NonZero")
+	check(I128.MIN.value == two.pow(127).negate() && I128.MAX.value == two.pow(127) - java.math.BigInteger.ONE, "an i128's bounds are Rust's")
 	check(U128.MAX.value == two.pow(128) - java.math.BigInteger.ONE && USize.MAX.value == usizeMax(), "the wrappers' bounds are Rust's on this target")
 	check(ISize.MIN.value == isizeRange().first && ISize.MAX.value == isizeRange().last, "an isize's bounds are the target's")
 	check(runCatching { ArrayU8x4(ByteArray(3)) }.exceptionOrNull() is IllegalArgumentException, "3 bytes are no [u8; 4]")
@@ -469,9 +474,9 @@ fun checks() {
 	sharedPinboard().use { shared ->
 		check(runCatching { shared.clear() }.exceptionOrNull() is IllegalStateException, "a shared pinboard refuses &mut self")
 	}
-	// An array of another length, or an i128 out of range, fails where it converts.
-	check(runCatching { sumThree(ushortArrayOf(1.toUShort(), 2.toUShort())) }.exceptionOrNull() is IllegalArgumentException, "an array's length is checked")
-	check(runCatching { negatedWide(java.math.BigInteger.ONE.shiftLeft(127)) }.exceptionOrNull() is IllegalArgumentException, "an i128's range is checked")
+	// An array of another length fails where it converts, before the call.
+	check(runCatching { sumThree(ushortArrayOf(1.toUShort(), 2.toUShort())) }.exceptionOrNull() is InvalidValueException, "an array's length is checked")
+	check(negatedWide(I128.MIN) == I128.MIN && negatedWide(I128(-1L)) == I128(1L), "an i128 crosses its halves")
 	// A `HashMap` of `String` keys is Kotlin's own `Map`, equal whatever order its entries came in.
 	check(wordCounts(Str("b a b")) == linkedMapOf(Str("a") to 1u, Str("b") to 2u), "a HashMap is a Map")
 	check(countOf(linkedMapOf(Str("b") to 2u, Str("a") to 1u), Str("b")) == 2u, "a Map passes as a HashMap")

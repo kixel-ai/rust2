@@ -211,11 +211,10 @@ class __Writer {
 		i64(v.value.shiftRight(64).toLong())
 	}
 
-	/** An `i128`, from -2^127 through 2^127 - 1, as its two's complement bits. */
-	fun i128(v: java.math.BigInteger) {
-		if (v.bitLength() > 127) throw __Invalid("$v is out of range for Rust's i128")
-		i64(v.toLong())
-		i64(v.shiftRight(64).toLong())
+	/** An `i128`, as its two's complement bits, its low 64 first. */
+	fun i128(v: I128) {
+		i64(v.value.toLong())
+		i64(v.value.shiftRight(64).toLong())
 	}
 
 	fun duration(v: Duration) {
@@ -383,11 +382,9 @@ class __Reader(private val b: java.nio.ByteBuffer) {
 		return U128.of(lo, b.getLong())
 	}
 
-	/** An `i128`, from its two's complement bits. */
-	fun i128(): java.math.BigInteger {
+	fun i128(): I128 {
 		val lo = b.getLong()
-		val hi = b.getLong()
-		return java.math.BigInteger(java.nio.ByteBuffer.allocate(16).putLong(hi).putLong(lo).array())
+		return I128.of(lo, b.getLong())
 	}
 
 	fun duration(): Duration = Duration(b.getLong().toULong(), b.getInt().toUInt())
@@ -475,13 +472,14 @@ private fun __host(): String {
 	}
 }
 
-/** A wide `NonZero`'s integer as JNI passes it, throwing if it is zero, as no `NonZero` is. */
-fun __nonZero(v: java.math.BigInteger): java.math.BigInteger = if (v.signum() != 0) v else throw __Invalid("a NonZero is zero")
-
-/** Throws unless [size] items make an array of [n], as Rust's `[T; n]` holds no other number. */
+/**
+ * Throws unless [size] items make an array of [n], as Rust's `[T; n]` holds no other number:
+ * Kotlin has no array type of a fixed length, so it is checked where it converts.
+ */
 fun __length(size: Int, n: Int) {
-	if (size != n) throw __Invalid("$size items are no array of $n")
+	if (size != n) throw rust2.std.InvalidValueException("$size items are no array of $n")
 }
+
 /**
  * Frees a Rust value once the GC collects its owner, unless freed first: a phantom
  * reference, which one daemon thread takes off one queue, as every JVM and Android level

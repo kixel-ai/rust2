@@ -615,6 +615,42 @@ class U128(val value: java.math.BigInteger) : kotlin.Comparable<U128> {
 	}
 }
 
+/**
+ * A Rust `i128`: a `BigInteger` from -2^127 through 2^127 - 1, which, made out of that range,
+ * throws [InvalidValueException]. A class, as [U128] is.
+ */
+class I128(val value: java.math.BigInteger) : kotlin.Comparable<I128> {
+	init {
+		_valid(value.bitLength() <= 127) { "$value is out of range for Rust's i128" }
+	}
+
+	/** The `i128` of [value]. */
+	constructor(value: Long) : this(java.math.BigInteger.valueOf(value))
+
+	override fun compareTo(other: I128): Int = value.compareTo(other.value)
+
+	override fun equals(other: Any?): Boolean = other is I128 && other.value == value
+
+	override fun hashCode(): Int = value.hashCode()
+
+	override fun toString(): String = value.toString()
+
+	companion object {
+		/** The least, -2^127. */
+		@kotlin.jvm.JvmField
+		val MIN: I128 = I128(java.math.BigInteger.ONE.shiftLeft(127).negate())
+
+		/** The most, 2^127 - 1. */
+		@kotlin.jvm.JvmField
+		val MAX: I128 = I128(java.math.BigInteger.ONE.shiftLeft(127).subtract(java.math.BigInteger.ONE))
+
+		/** The `i128` of its [lo] and [hi] 64 bits, two's complement, as Rust returns one. */
+		@RuntimeApi
+		@kotlin.jvm.JvmSynthetic
+		fun of(lo: Long, hi: Long): I128 = I128(java.math.BigInteger(java.nio.ByteBuffer.allocate(16).putLong(hi).putLong(lo).array()))
+	}
+}
+
 /** A Rust `NonZero<u8>`: a `UByte` that is never zero, which, made, throws `IllegalArgumentException`. */
 @kotlin.jvm.JvmInline
 value class NonZeroU8(val value: UByte) : kotlin.Comparable<NonZeroU8> {
@@ -733,6 +769,24 @@ value class NonZeroUSize(val value: USize) : kotlin.Comparable<NonZeroUSize> {
 		@kotlin.jvm.JvmName("value")
 		fun `value-java`(nonZero: NonZeroUSize?): USize? = nonZero!!.value
 	}
+}
+
+/**
+ * A Rust `NonZero<u128>`: a [U128] that is never zero, which, made, throws [InvalidValueException].
+ * A class, as [U128] is.
+ */
+class NonZeroU128(val value: U128) : kotlin.Comparable<NonZeroU128> {
+	init {
+		_valid(value.value.signum() != 0) { "zero is no NonZero" }
+	}
+
+	override fun compareTo(other: NonZeroU128): Int = value.compareTo(other.value)
+
+	override fun equals(other: Any?): Boolean = other is NonZeroU128 && other.value == value
+
+	override fun hashCode(): Int = value.hashCode()
+
+	override fun toString(): String = value.toString()
 }
 
 /** A Rust `NonZero<i8>`: a `Byte` that is never zero, which, made, throws `IllegalArgumentException`. */
@@ -856,8 +910,26 @@ value class NonZeroISize(val value: ISize) : kotlin.Comparable<NonZeroISize> {
 }
 
 /**
+ * A Rust `NonZero<i128>`: a [I128] that is never zero, which, made, throws [InvalidValueException].
+ * A class, as [I128] is.
+ */
+class NonZeroI128(val value: I128) : kotlin.Comparable<NonZeroI128> {
+	init {
+		_valid(value.value.signum() != 0) { "zero is no NonZero" }
+	}
+
+	override fun compareTo(other: NonZeroI128): Int = value.compareTo(other.value)
+
+	override fun equals(other: Any?): Boolean = other is NonZeroI128 && other.value == value
+
+	override fun hashCode(): Int = value.hashCode()
+
+	override fun toString(): String = value.toString()
+}
+
+/**
  * A value Rust's type cannot hold, refused as the runtime's type of it, such as a [Str],
- * [Scalar], `NonZero`, [USize], [ISize], [U128], or [PathBuf], is made. Thrown out of a closure or trait method
+ * [Scalar], `NonZero`, [USize], [ISize], [U128], [I128], or [PathBuf], is made. Thrown out of a closure or trait method
  * Rust called, it unwinds Rust to the Kotlin call that reached it, which throws it on, as
  * the value had no Rust form to return.
  */
