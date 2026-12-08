@@ -6786,6 +6786,12 @@ impl Pinboard {
 		self.posts.lock().unwrap().join(",")
 	}
 
+	/// Its posts, joined by commas, taken down, so a transcript run again in one process
+	/// finds the shared pinboard as the first run did.
+	pub fn take_posts(&self) -> String {
+		std::mem::take(&mut *self.posts.lock().unwrap()).join(",")
+	}
+
 	/// Take every post down: refused through an `Arc`, which lends it only shared.
 	pub fn clear(&mut self) {
 		self.posts.get_mut().unwrap().clear();

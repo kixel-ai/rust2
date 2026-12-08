@@ -926,33 +926,17 @@ impl Crate<'_> {
 			let web = s.spawn(|| crate::web::generate(rest, facade, contract));
 			let react_native = s.spawn(|| crate::web::react_native(rest, facade, contract));
 			let node = s.spawn(|| crate::web::node(rest, facade, contract));
-			// TODO(value-gaps): `value-gaps-only.txt`, a comma-separated list of languages, makes
-			// every other language's output empty, failed or not, while each binding learns the
-			// new value types; removed before merge.
-			let only = Some(include_str!("../value-gaps-only.txt").trim().to_string());
-			fn pick<T: Default>(
-				only: &Option<String>,
-				language: &str,
-				handle: std::thread::ScopedJoinHandle<'_, Result<T, String>>,
-			) -> Result<T, String> {
-				match only {
-					Some(only) if !only.split(',').any(|l| l == language) => {
-						Ok(handle.join().ok().and_then(Result::ok).unwrap_or_default())
-					}
-					_ => join(handle),
-				}
-			}
 			Ok::<_, String>((
-				pick(&only, "cpp", cpp)?,
-				pick(&only, "kotlin", kotlin)?,
-				pick(&only, "python", python)?,
-				pick(&only, "swift", swift)?,
-				pick(&only, "go", go)?,
-				pick(&only, "dart", dart)?,
-				pick(&only, "csharp", csharp)?,
-				pick(&only, "web", web)?,
-				pick(&only, "react-native", react_native)?,
-				pick(&only, "node", node)?,
+				join(cpp)?,
+				join(kotlin)?,
+				join(python)?,
+				join(swift)?,
+				join(go)?,
+				join(dart)?,
+				join(csharp)?,
+				join(web)?,
+				join(react_native)?,
+				join(node)?,
 			))
 		})?;
 		let mut names: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>> = [

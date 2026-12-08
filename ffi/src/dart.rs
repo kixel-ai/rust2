@@ -121,8 +121,6 @@ const HOOK_PACKAGES: &[&str] = &[
 const LEND: usize = 64 * 1024;
 
 /// What the generator writes: the Dart, and the Rust glue the crate's `dart` feature builds.
-// TODO(value-gaps): `Default` serves `RUST2_FFI_ONLY` alone; removed before merge.
-#[derive(Default)]
 pub(crate) struct Output {
 	pub(crate) names: BTreeMap<String, String>,
 	pub(crate) dart: String,

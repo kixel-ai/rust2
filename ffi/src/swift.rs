@@ -48,8 +48,6 @@ pub(crate) const STD_MODULEMAP: &str = include_str!("../runtime/module.modulemap
 
 /// What the generator writes: the Swift file, the clang module map it imports the C
 /// header through, and the header of atomics that module adds.
-// TODO(value-gaps): `Default` serves `RUST2_FFI_ONLY` alone; removed before merge.
-#[derive(Default)]
 pub(crate) struct Output {
 	pub(crate) names: BTreeMap<String, String>,
 	pub(crate) swift: String,

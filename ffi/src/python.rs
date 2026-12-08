@@ -48,8 +48,6 @@ pub(crate) const GLUE_RUNTIME: &str = include_str!("../runtime/python.rs");
 
 /// What the generator writes: the Python module, and the Rust module of the extension it
 /// loads.
-// TODO(value-gaps): `Default` serves `RUST2_FFI_ONLY` alone; removed before merge.
-#[derive(Default)]
 pub(crate) struct Output {
 	pub(crate) names: BTreeMap<String, String>,
 	pub(crate) python: String,

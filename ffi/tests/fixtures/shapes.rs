@@ -1507,14 +1507,12 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 	// own, and is copied beside a copy of the Python, as the export's directory holds only
 	// what it wrote, which its stamp digests.
 	let glue_python = krate.dir.join("glue-python");
-	let python = krate.dir.join("python");
-	if super::value_gaps_only("python") {
 	build(&glue_python, "python");
 	let lib = super::shared(name);
+	let python = krate.dir.join("python");
 	step::copy(&glue_python.join("debug").join(&lib), &python.join(&lib));
 	super::copy_python(&out, name, &python);
-	}
-	let built = build(&target, &super::value_gaps_features());
+	let built = build(&target, "kotlin,dart");
 	let native = super::native_libs(&built);
 	Built {
 		krate,

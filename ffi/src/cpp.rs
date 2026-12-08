@@ -42,8 +42,6 @@ const PAYLOAD: &str = include_str!("../runtime/payload.hpp");
 const HOLDERS: &str = "\u{1}holders\u{1}";
 
 /// The generated C++ headers and their public names.
-// TODO(value-gaps): `Default` serves `RUST2_FFI_ONLY` alone; removed before merge.
-#[derive(Default)]
 pub(crate) struct Output {
 	/// Each header by its path under `include/`.
 	pub(crate) files: Vec<(String, String)>,

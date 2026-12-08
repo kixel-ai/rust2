@@ -75,8 +75,6 @@ const STD_NAMES: &[&str] = &[
 
 /// What the generator writes: the Kotlin file, the Rust module of JNI functions, and the
 /// R8 and ProGuard rules keeping what that module looks up by name.
-// TODO(value-gaps): `Default` serves `RUST2_FFI_ONLY` alone; removed before merge.
-#[derive(Default)]
 pub(crate) struct Output {
 	pub(crate) names: BTreeMap<String, String>,
 	pub(crate) kotlin: String,

@@ -454,16 +454,6 @@ fn cpp_transcript() -> PathBuf {
 /// and the dev profile its tests build, so its leaves are leaf calls in them.
 const API_CARGO: [&str; 4] = ["--profile", "dev", "--features", "doubled"];
 
-// TODO(value-gaps): skips the glue builds of languages `value-gaps-only.txt` leaves out;
-// removed before merge.
-fn value_gaps_only(language: &str) -> bool {
-	include_str!("../value-gaps-only.txt").trim().split(',').any(|l| l == language)
-}
-
-fn value_gaps_features() -> String {
-	["kotlin", "dart"].into_iter().filter(|l| value_gaps_only(l)).collect::<Vec<_>>().join(",")
-}
-
 fn api() -> &'static Api {
 	static API: OnceLock<Api> = OnceLock::new();
 	step::once(&API, "api", || {
@@ -490,8 +480,6 @@ fn api() -> &'static Api {
 		// Each build has its own target directory, since cargo keeps one fingerprint of a
 		// package across its features, and each build would make the other's stale.
 		let python = scratch().join("api").join("glue-python");
-		let python_dir = scratch().join("api").join("python");
-		if value_gaps_only("python") {
 		build(&python, "python");
 		assert_only_entries(
 			&python.join("debug").join(PYTHON_LIB),
@@ -499,11 +487,11 @@ fn api() -> &'static Api {
 		);
 		// Beside a copy of the binding, as the export's directory holds only what it wrote,
 		// which its step finds as it left it.
+		let python_dir = scratch().join("api").join("python");
 		step::copy(&python.join("debug").join(PYTHON_LIB), &python_dir.join(PYTHON_LIB));
 		copy_python(&out, "api", &python_dir);
-		}
 		// The shared library Kotlin and Dart load.
-		let built = build(&target, &value_gaps_features());
+		let built = build(&target, "kotlin,dart");
 		let native = native_libs(&built);
 		let example = |name: &str| {
 			let ran = run(cargo()

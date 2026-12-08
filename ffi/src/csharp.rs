@@ -30,8 +30,6 @@ use crate::abi::{self, Abi, Sig, Ty, pascal};
 use crate::ir::{Access, Closure, Collection, Family, Function, FutureOutput, Int, Literal, Receiver, Type};
 
 /// What the generator writes: the C# file, and its public names for the API lock.
-// TODO(value-gaps): `Default` serves `RUST2_FFI_ONLY` alone; removed before merge.
-#[derive(Default)]
 pub(crate) struct Output {
 	pub(crate) names: BTreeMap<String, String>,
 	pub(crate) csharp: String,
