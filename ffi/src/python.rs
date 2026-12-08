@@ -117,6 +117,9 @@ const TAKEN: &[&str] = &[
 	"_T",
 	"ForeignReader",
 	"Duration",
+	"NonZero",
+	"Scalar",
+	"Str",
 ];
 
 /// The modules and builtins the generated Python names, each under a `_` alias [`TAKEN`] holds.
@@ -133,7 +136,7 @@ const IMPORTS: &str = "\
 	import weakref as _weakref\n\
 	import rust2_std as _std\n\
 	from rust2_std import Const as _Const\n\
-	from rust2_std import Duration, ForeignReader, Mut, Waker\n\
+	from rust2_std import Duration, ForeignReader, Mut, NonZero, Scalar, Str, Waker\n\
 	from rust2_std import Record as _Record\n\
 	from builtins import AttributeError as _AttributeError\n\
 	from builtins import BaseException as _BaseException\n\
@@ -177,7 +180,8 @@ const V4: &str = "_tuple[_str, _int]";
 const V6: &str = "_tuple[_str, _int, _int, _int]";
 
 /// The registry's first entries, the runtime's: the glue's `T_FUTURE`, `T_DURATION`,
-/// `T_RESUME`, `T_WAKER`, `T_POLLABLE`, `T_IPV4`, `T_IPV6`, and `T_DRAINS`.
+/// `T_RESUME`, `T_WAKER`, `T_POLLABLE`, `T_IPV4`, `T_IPV6`, `T_DRAINS`, `T_STR`, `T_SCALAR`,
+/// and `T_NONZERO`.
 const RUNTIME_TYPES: &[&str] = &[
 	"_Future",
 	"Duration",
@@ -187,6 +191,9 @@ const RUNTIME_TYPES: &[&str] = &[
 	"_ipaddress.IPv4Address",
 	"_ipaddress.IPv6Address",
 	"_drains",
+	"Str",
+	"Scalar",
+	"NonZero",
 ];
 
 /// The Python for `abi`, whose header's contract is `contract`, or the names two items
@@ -278,7 +285,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	let exports: BTreeSet<&str> = (g.names.keys())
 		.map(String::as_str)
 		.filter(|name| !TAKEN.contains(name))
-		.chain(["Duration", "ForeignReader", "Mut", "Waker"])
+		.chain(["Duration", "ForeignReader", "Mut", "NonZero", "Scalar", "Str", "Waker"])
 		.collect();
 	let all: String = exports.iter().map(|name| format!("\t\"{name}\",\n")).collect();
 	let native = indent_by(NATIVE, 1);
@@ -621,9 +628,12 @@ impl<'a> Gen<'a> {
 			Type::Array(n) => Abi::array_class(*n),
 			Type::Unit => "None".to_string(),
 			Type::Bool => "_bool".to_string(),
-			Type::Int(_) | Type::NonZero(_) | Type::U128 => "_int".to_string(),
+			Type::Int(_) | Type::U128 => "_int".to_string(),
+			Type::NonZero(_) => "NonZero".to_string(),
 			Type::F32 | Type::F64 => "_float".to_string(),
-			Type::Char | Type::Str | Type::String | Type::Path | Type::PathBuf => "_str".to_string(),
+			Type::Char => "Scalar".to_string(),
+			Type::Str | Type::String => "Str".to_string(),
+			Type::Path | Type::PathBuf => "_str".to_string(),
 			Type::Slice | Type::Vec | Type::Bytes => "_memoryview".to_string(),
 			Type::Duration => "Duration".to_string(),
 			Type::SocketAddr(family) => match family {
@@ -789,8 +799,10 @@ impl<'a> Gen<'a> {
 			Type::Array(n) => format!("rt::array_out(&{v}.items, {})", self.t(&abi.array(*n))),
 			Type::Unit => "rt::none()".to_string(),
 			Type::Bool => format!("rt::bool_out({v})"),
-			Type::Int(int) | Type::NonZero(int) if signed(*int) => format!("rt::int_out({v} as i64)"),
-			Type::Int(_) | Type::NonZero(_) => format!("rt::uint_out({v} as u64)"),
+			Type::Int(int) if signed(*int) => format!("rt::int_out({v} as i64)"),
+			Type::Int(_) => format!("rt::uint_out({v} as u64)"),
+			Type::NonZero(int) if signed(*int) => format!("rt::nonzero_out(rt::int_out({v} as i64))"),
+			Type::NonZero(_) => format!("rt::nonzero_out(rt::uint_out({v} as u64))"),
 			Type::F32 => format!("rt::f32_out({v})"),
 			Type::F64 => format!("rt::float_out({v})"),
 			Type::Char => format!("rt::char_out({v})"),
@@ -1321,12 +1333,12 @@ impl<'a> Gen<'a> {
 		let shown = self.abi.api.shown(ty);
 		if t.display {
 			crate::lock::trait_member(&mut self.locked, shown, "Display", "__str__");
-			unary(self, "to_string", "__str__", "", "rt::str_out(ret)".to_string());
+			unary(self, "to_string", "__str__", "", "rt::text_out(ret)".to_string());
 			body.native.push("\tdef __str__(self) -> _str: ...\n".to_string());
 		}
 		if t.debug {
 			crate::lock::trait_member(&mut self.locked, shown, "Debug", "__repr__");
-			unary(self, "debug", "__repr__", "", "rt::str_out(ret)".to_string());
+			unary(self, "debug", "__repr__", "", "rt::text_out(ret)".to_string());
 			body.native.push("\tdef __repr__(self) -> _str: ...\n".to_string());
 		}
 		if object && t.clone {

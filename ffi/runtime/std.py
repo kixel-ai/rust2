@@ -11,7 +11,7 @@ import typing
 if typing.TYPE_CHECKING:
 	import dataclasses
 
-__all__ = ["ABI", "Const", "Duration", "ForeignReader", "Mut", "Record", "Waker", "register_node"]
+__all__ = ["ABI", "Const", "Duration", "ForeignReader", "Mut", "NonZero", "Record", "Scalar", "Str", "Waker", "register_node"]
 
 ABI = 2
 """The number of rust2-std's ABI these types are, which each export checks as it loads."""
@@ -80,6 +80,42 @@ class ForeignReader(typing.Protocol):
 	def readinto(self, buffer: memoryview, /) -> int | None: ...
 
 	def seek(self, offset: int, whence: int = 0, /) -> int: ...
+
+
+class Str(str):
+	"""Rust's text: a `str` with no lone surrogate, which UTF-8 has no form of, so a call taking
+	one checks nothing. `Str(text)` raises `UnicodeEncodeError`, a `ValueError`, for one with a
+	lone surrogate; anything else a `str` is, it is, and Rust's text returns as one."""
+
+	__slots__ = ()
+
+	def __new__(cls, text: str = "") -> Str:
+		text.encode()
+		return super().__new__(cls, text)
+
+
+class Scalar(str):
+	"""Rust's `char`: a `str` of one Unicode scalar value, one character that is no surrogate.
+	`Scalar(text)` raises `ValueError` for any other."""
+
+	__slots__ = ()
+
+	def __new__(cls, text: str) -> Scalar:
+		if len(text) != 1 or 0xD800 <= ord(text) <= 0xDFFF:
+			raise ValueError(f"{text!r} is no Rust char, which is one Unicode scalar value")
+		return super().__new__(cls, text)
+
+
+class NonZero(int):
+	"""Rust's `NonZero`: an `int` that is never zero. `NonZero(value)` raises `ValueError` for
+	zero; a call checks it fits the integer Rust's takes, as it checks any `int`."""
+
+	__slots__ = ()
+
+	def __new__(cls, value: typing.SupportsIndex) -> NonZero:
+		if not value.__index__():
+			raise ValueError("a NonZero is zero")
+		return super().__new__(cls, value)
 
 
 class Duration(typing.NamedTuple):

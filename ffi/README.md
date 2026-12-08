@@ -1225,13 +1225,18 @@ caller imports it with no ignores.
   assignment, needs the caller's own lock, as `bytes(x)` does. Bytes Rust
   returns, or a record holds, are a read-only `memoryview` lending Rust's buffer until it
   and its views are released. Those Rust lends a closure or trait method are copied into
-  `bytes`. Strings are `str`, `u128` an `int`, a float a `float`, whose 64 bits hold an
+  `bytes`. Text is the runtime's `Str`, a `str` whose constructor raises `ValueError`
+  (`UnicodeEncodeError`) for a lone surrogate, which UTF-8 cannot hold, so a call takes it
+  unchecked, and raises `TypeError` for a plain `str`; a `char` is its `Scalar`, a `str` of
+  one Unicode scalar value, and a `NonZero<T>` its `NonZero`, an `int` that is not zero, each
+  checked as it is made, so `Str("x")`, `Scalar("é")`, and `NonZero(3)`, and returned as
+  one. `u128` is an `int`, a float a `float`, whose 64 bits hold an
   `f32`'s NaN as `struct` widens one, its payload shifted up and its quiet bit kept, so a
   signaling one returns exactly where the hardware's conversion would quiet it, `Option<T>` `T | None`, a tuple a `tuple`, `Duration`
   the runtime's `Duration`, a `NamedTuple` of `secs` and `nanos` as Rust holds them, which
   raises `OverflowError` or `ValueError` passed in out of their range; its `from_timedelta`
   and `to_timedelta` raise rather than lose anything, as a `timedelta` holds only whole
-  microseconds up to 999,999,999 days. A zero passed for a `NonZero` raises `ValueError`. A `Range` is a `range`, and an `Err` a raised `<E>Exception`
+  microseconds up to 999,999,999 days. A `Range` is a `range`, and an `Err` a raised `<E>Exception`
   holding it in `error`, whose `str` is its `Display`. An enum's, or an object's whose
   type is an enum, raises a subclass per variant, `ErrorException.Timeout`, which
   `ErrorException(error)` makes too, so `except ErrorException.Timeout` catches that
@@ -1260,7 +1265,7 @@ caller imports it with no ignores.
 - **Closures** are any callable, which Rust calls from any thread, one call at a time,
   taking the GIL: one lent for a call only during the call, and one Rust keeps until it
   drops it, when it lets go of its reference. An object it lends is closed once that call
-  of it returns. What it returns Rust owns: a `str` is copied, and an opaque value's
+  of it returns. What it returns Rust owns: a `Str` is copied, and an opaque value's
   bytes, so the caller's stays its own. One returning a `Result`
   fails by raising the exception of its error, such as `StringException(message)`, whose
   `error` Rust takes. Any other exception a closure or trait method raises prints its

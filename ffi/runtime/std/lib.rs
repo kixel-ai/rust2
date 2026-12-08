@@ -531,6 +531,10 @@ pub struct Buf {
 	pub owner: *mut c_void,
 }
 
+/// What a [`Buf::text`] view's `owner` points at: no owner, but the mark that its bytes are
+/// UTF-8, which no C caller can name, as no library exports it.
+static TEXT: u8 = 0;
+
 impl Buf {
 	pub const NONE: Self = Self {
 		ptr: std::ptr::null(),
@@ -540,6 +544,27 @@ impl Buf {
 
 	pub fn is_none(&self) -> bool {
 		self.ptr.is_null()
+	}
+
+	/// A view of `text`, for the call alone, which this library's glue reads as text without
+	/// checking it again: what a binding's own entry points, which no C caller reaches, pass
+	/// for text its runtime checked once, where it was made.
+	pub fn text(text: &str) -> Self {
+		Self {
+			ptr: address(text.as_bytes()),
+			len: text.len(),
+			owner: (&raw const TEXT).cast_mut().cast(),
+		}
+	}
+
+	/// Whether it is a [`Self::text`] view, whose bytes are UTF-8.
+	fn is_text(&self) -> bool {
+		std::ptr::eq(self.owner.cast_const().cast(), &raw const TEXT)
+	}
+
+	/// Whether it has an owner, which a view, [`Self::text`]'s included, has not.
+	fn has_owner(&self) -> bool {
+		!self.owner.is_null() && !self.is_text()
 	}
 
 	/// The bytes a caller passed in, which it keeps, borrowed no longer than the buffer
@@ -563,7 +588,7 @@ impl Buf {
 	/// As [`Self::bytes`], and an owner, where `take`, came from some library's
 	/// [`Self::owned`] and is freed by nothing else.
 	pub unsafe fn bytes_in(self, what: &str, take: bool) -> bytes::Bytes {
-		match take && !self.owner.is_null() {
+		match take && self.has_owner() {
 			// SAFETY: the caller's contract.
 			true => unsafe { self.take(what) },
 			// SAFETY: the caller's contract.
@@ -576,7 +601,7 @@ impl Buf {
 	/// # Safety
 	/// As [`Self::bytes_in`].
 	pub unsafe fn vec_in(self, what: &str, take: bool) -> Vec<u8> {
-		match take && !self.owner.is_null() {
+		match take && self.has_owner() {
 			// SAFETY: the caller's contract.
 			true => Vec::from(unsafe { self.take(what) }),
 			// SAFETY: the caller's contract.
@@ -589,8 +614,14 @@ impl Buf {
 	/// # Safety
 	/// As [`Self::bytes_in`].
 	pub unsafe fn string_in(self, what: &str, take: bool) -> String {
+		let text = self.is_text();
 		// SAFETY: the caller's contract.
-		match String::from_utf8(unsafe { self.vec_in(what, take) }) {
+		let bytes = unsafe { self.vec_in(what, take) };
+		if text {
+			// SAFETY: a text view's bytes are UTF-8.
+			return unsafe { String::from_utf8_unchecked(bytes) };
+		}
+		match String::from_utf8(bytes) {
 			Ok(s) => s,
 			Err(_) => fail(what, "a string is not UTF-8"),
 		}
@@ -636,11 +667,15 @@ impl Buf {
 	/// # Safety
 	/// As [`Self::bytes_in`] taking.
 	pub unsafe fn hold<'a>(self, what: &str) -> Hold<'a> {
-		match self.owner.is_null() {
+		match self.has_owner() {
 			// SAFETY: the caller's contract; a view lives as long as the call.
-			true => Hold::Lent(unsafe { std::slice::from_raw_parts(self.bytes(what).as_ptr(), self.len) }),
+			false if self.is_text() => Hold::Text(unsafe {
+				std::str::from_utf8_unchecked(std::slice::from_raw_parts(self.bytes(what).as_ptr(), self.len))
+			}),
+			// SAFETY: the caller's contract; a view lives as long as the call.
+			false => Hold::Lent(unsafe { std::slice::from_raw_parts(self.bytes(what).as_ptr(), self.len) }),
 			// SAFETY: the caller's contract.
-			false => Hold::Owned(unsafe { self.take(what) }),
+			true => Hold::Owned(unsafe { self.take(what) }),
 		}
 	}
 
@@ -682,7 +717,7 @@ impl Buf {
 	/// # Safety
 	/// `owner` came from some library's [`Self::owned`], and is not yet freed.
 	pub unsafe fn share(self, what: &str) -> Self {
-		if self.owner.is_null() {
+		if !self.has_owner() {
 			fail(what, "a buffer has no owner to share");
 		}
 		// SAFETY: the caller's contract.
@@ -714,7 +749,12 @@ impl Buf {
 	/// As [`Self::bytes`].
 	pub unsafe fn str(&self, what: &str) -> &str {
 		// SAFETY: the caller's contract.
-		match std::str::from_utf8(unsafe { self.bytes(what) }) {
+		let bytes = unsafe { self.bytes(what) };
+		if self.is_text() {
+			// SAFETY: a text view's bytes are UTF-8.
+			return unsafe { std::str::from_utf8_unchecked(bytes) };
+		}
+		match std::str::from_utf8(bytes) {
 			Ok(s) => s,
 			Err(_) => fail(what, "a string is not UTF-8"),
 		}
@@ -780,7 +820,7 @@ impl Buf {
 	/// # Safety
 	/// `owner` is null or came from some library's [`Self::owned`], and is not yet freed.
 	pub unsafe fn take_string(self, what: &str) -> String {
-		if self.owner.is_null() {
+		if !self.has_owner() {
 			fail(what, "a returned buffer is not one buf_copy made");
 		}
 		// SAFETY: the caller's contract.
@@ -793,7 +833,7 @@ impl Buf {
 	/// # Safety
 	/// `owner` is null or came from some library's [`Self::owned`], and is freed once.
 	pub unsafe fn free(self) {
-		if self.owner.is_null() {
+		if !self.has_owner() {
 			return;
 		}
 		// SAFETY: the caller's contract.
@@ -806,9 +846,11 @@ impl Buf {
 	}
 }
 
-/// Bytes passed in for a call: a view borrowed for it, or a buffer Rust took, freed after.
+/// Bytes passed in for a call: a view borrowed for it, a [`Buf::text`] view, or a buffer Rust
+/// took, freed after.
 pub enum Hold<'a> {
 	Lent(&'a [u8]),
+	Text(&'a str),
 	Owned(bytes::Bytes),
 }
 
@@ -816,11 +858,15 @@ impl Hold<'_> {
 	pub fn bytes(&self) -> &[u8] {
 		match self {
 			Self::Lent(bytes) => bytes,
+			Self::Text(text) => text.as_bytes(),
 			Self::Owned(bytes) => bytes,
 		}
 	}
 
 	pub fn str(&self, what: &str) -> &str {
+		if let Self::Text(text) = self {
+			return text;
+		}
 		match std::str::from_utf8(self.bytes()) {
 			Ok(s) => s,
 			Err(_) => fail(what, "a string is not UTF-8"),
