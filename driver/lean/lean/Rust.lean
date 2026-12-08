@@ -424,6 +424,15 @@ def filterM {α : Type} (o : Option α) (f : α → M Bool) : M (Option α) :=
   | some x => do pure (if ← f x then some x else none)
   | none => pure none
 
+/-- What a hand-written `PartialEq`, `Ord`, or `Borrow` returns where Lean needs it pure: in
+the `BEq` and `Ord` instances that maps and derived comparisons call, and a lookup by a borrowed
+key. Such a comparison panics only on a value its type's own invariant rules out, such as
+moq-net's `Path` sliced outside its buffer, so `default` stands in for that panic. -/
+def compared {α : Type} [Inhabited α] (m : M α) : α :=
+  match m.run with
+  | some (.ok v) => v
+  | _ => default
+
 /-- `Option::zip`. -/
 def zip {α β : Type} : Option α → Option β → Option (α × β)
   | some a, some b => some (a, b)
@@ -450,6 +459,22 @@ def slice {α : Type} (s : Array α) (b e : UInt64) : M (Array α) :=
   else if b > e then throw s!"slice index starts at {b} but ends at {e}"
   else pure (s.extract b.toNat e.toNat)
 
+/-- `v[b..e]` of an array, read through the `&mut` that `index_mut` made after checking the
+range. -/
+def rangeAt {α : Type} {n : Nat} (v : Vector α n) (b e : UInt64) : Array α :=
+  v.toArray.extract b.toNat e.toNat
+
+/-- `v` with `w` written from index `b`, as a write through `index_mut`'s `&mut` to `v[b..e]`,
+which holds as many items as `w`. -/
+def setRange {α : Type} [Inhabited α] {n : Nat} (v : Vector α n) (b : UInt64) (w : Array α) : Vector α n :=
+  Vector.ofFn fun i => if b.toNat ≤ i.val ∧ i.val < b.toNat + w.size then w[i.val - b.toNat]! else v[i]
+
+/-- What `slice::copy_from_slice` leaves in `dst`: `src`, panicking as Rust's does when their
+lengths differ. -/
+def copyFromSlice {α : Type} (dst src : Array α) : M (Array α) :=
+  if dst.size = src.size then pure src
+  else throw s!"copy_from_slice: source slice length ({src.size}) does not match destination slice length ({dst.size})"
+
 /-! Strings. A `str` is a Lean `String`, which holds UTF-8 exactly, and Rust's byte indices
 are its byte positions. -/
 
@@ -458,6 +483,11 @@ def strLen (s : String) : UInt64 := s.utf8ByteSize.toUInt64
 
 /-- `str::as_bytes`. -/
 def asBytes (s : String) : Array UInt8 := s.toUTF8.data
+
+/-- `str::from_utf8_unchecked` of bytes the translation showed are UTF-8 wherever they are
+made, so the fallback, which no byte string Rust can make reaches, never panics where Rust has
+undefined behavior. -/
+def strOfUtf8 (b : Array UInt8) : String := (String.fromUTF8? ⟨b⟩).getD ""
 
 /-- Whether byte `i` of `s` begins a character or ends `s`, as `str::is_char_boundary`. -/
 def charBoundary (s : String) (i : Nat) : Bool :=
@@ -1295,6 +1325,18 @@ def isEmpty {κ ν : Type} (m : BTreeMap κ ν) : Bool := m.entries.isEmpty
 def getKeyValue {κ ν : Type} [Ord κ] (m : BTreeMap κ ν) (k : κ) : Option (κ × ν) :=
   m.entries.find? fun e => compare e.1 k == .eq
 
+/-- `get` by a borrowed form of the key, which `f` lends, as `Borrow` does. -/
+def getBy {κ ρ ν : Type} [Ord ρ] (f : κ → ρ) (m : BTreeMap κ ν) (q : ρ) : Option ν :=
+  (m.entries.find? fun e => compare (f e.1) q == .eq).map (·.2)
+
+/-- `get_key_value` by a borrowed form of the key. -/
+def getKeyValueBy {κ ρ ν : Type} [Ord ρ] (f : κ → ρ) (m : BTreeMap κ ν) (q : ρ) : Option (κ × ν) :=
+  m.entries.find? fun e => compare (f e.1) q == .eq
+
+/-- `contains_key` by a borrowed form of the key. -/
+def containsKeyBy {κ ρ ν : Type} [Ord ρ] (f : κ → ρ) (m : BTreeMap κ ν) (q : ρ) : Bool :=
+  m.entries.any fun e => compare (f e.1) q == .eq
+
 /-- `map[&k]`, panicking as Rust's does when `k` is absent. -/
 def index {κ ν : Type} [Ord κ] (m : BTreeMap κ ν) (k : κ) : M ν :=
   expect (m.get k) "no entry found for key"
@@ -1368,6 +1410,11 @@ def range {κ ν : Type} [Ord κ] (m : BTreeMap κ ν) (r : Bound κ × Bound κ
   if m.held then Bound.check "BTreeMap" r
   pure (m.entries.filter fun e => r.1.above e.1 && r.2.below e.1)
 
+/-- `range` by bounds on a borrowed form of the key, which `f` lends. -/
+def rangeBy {κ ρ ν : Type} [Ord ρ] (f : κ → ρ) (m : BTreeMap κ ν) (r : Bound ρ × Bound ρ) : M (List (κ × ν)) := do
+  if m.held then Bound.check "BTreeMap" r
+  pure (m.entries.filter fun e => r.1.above (f e.1) && r.2.below (f e.1))
+
 end BTreeMap
 
 /-- `BTreeSet`: its items in ascending order, each once, and whether it has ever held one, as
@@ -1396,6 +1443,14 @@ def contains {κ : Type} [Ord κ] (s : BTreeSet κ) (k : κ) : Bool :=
 /-- `BTreeSet::get`: the item equal to `k`. -/
 def get {κ : Type} [Ord κ] (s : BTreeSet κ) (k : κ) : Option κ :=
   s.items.find? fun x => compare x k == .eq
+
+/-- `contains` by a borrowed form of the item, which `f` lends, as `Borrow` does. -/
+def containsBy {κ ρ : Type} [Ord ρ] (f : κ → ρ) (s : BTreeSet κ) (q : ρ) : Bool :=
+  s.items.any fun x => compare (f x) q == .eq
+
+/-- `get` by a borrowed form of the item. -/
+def getBy {κ ρ : Type} [Ord ρ] (f : κ → ρ) (s : BTreeSet κ) (q : ρ) : Option κ :=
+  s.items.find? fun x => compare (f x) q == .eq
 
 /-- `BTreeSet::len`. -/
 def len {κ : Type} (s : BTreeSet κ) : UInt64 :=
@@ -1437,6 +1492,11 @@ def clone {κ : Type} (s : BTreeSet κ) : BTreeSet κ := if s.items.isEmpty then
 def range {κ : Type} [Ord κ] (s : BTreeSet κ) (r : Bound κ × Bound κ) : M (List κ) := do
   if s.held then Bound.check "BTreeSet" r
   pure (s.items.filter fun k => r.1.above k && r.2.below k)
+
+/-- `range` by bounds on a borrowed form of the item, as `BTreeMap.rangeBy`. -/
+def rangeBy {κ ρ : Type} [Ord ρ] (f : κ → ρ) (s : BTreeSet κ) (r : Bound ρ × Bound ρ) : M (List κ) := do
+  if s.held then Bound.check "BTreeSet" r
+  pure (s.items.filter fun k => r.1.above (f k) && r.2.below (f k))
 
 end BTreeSet
 
