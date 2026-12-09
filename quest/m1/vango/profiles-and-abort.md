@@ -13,9 +13,15 @@ Grounded in the 2026-12-09 spike's hardware retired-instruction measurements on 
 - **Stable rustc & unwind-lane dependency closure**: stock `rustc` refuses to link `panic=abort` rlibs into an unwinding test binary and refuses `-C panic=abort` test harnesses on stable without `-Z panic-abort-tests`. Therefore:
   - Scope abort test harnesses to nightly (or explicit `RUSTC_BOOTSTRAP` opt-in).
   - Define any unwind lane at the **test-target** granularity (discovered from failing unwind-dependent tests—including `tokio` `JoinError` panic checks inside dependencies—not just local `#[should_panic]` counts), and measure the **combined** retired instructions of the abort graph plus any unwind-lane dependency closure against Cargo before claiming a net win.
-- Host-only crates default to `opt-level = 0` regardless of target `package."*".opt-level`, preventing the ~20% cold CPU regression measured when wildcard target overrides leak into `syn` and proc-macros.
+- **Host-tool vs target profiles (measured 2026-12-09 on `moq.pro#5933`):** resolve host-tool crates independently of target `package."*".opt-level` overrides. Pin heavy one-shot derive crates (`serde_derive`, `thiserror-impl`, `darling_core`, `usage-derive`, `clap_derive`, `strum_macros`, etc.) to `opt-level = 0` (`-15.9%` cold retired instructions on `moq.pro`'s `rs/api`, `+0.18%` warm), while allowing hot macro-expansion engines (`syn`, `quote`, `proc-macro2`, `sqlx-macros`) to stay at `opt-level = 1` where measured net-positive on repeated warm rebuilds (`-1.13G` ins / `-0.25s` per warm `rs/api` rebuild over 363 `sqlx::query*!` calls, breaking even in ~156 warm builds under `mbx`).
+- **Hybrid `3p = LLVM opt-level = 2` + `workspace = Cranelift / LLVM O0` spike (settled 2026-12-09 in `/quest-plan`):** `moq`'s `test-run` burns `281.6 CPU-s` (`774.5G` ins, 43% of warm CI) because almost all 350 third-party dependencies compile at `opt-level = 0`, and earlier Cranelift benchmarks failed because compiling 3p deps (`rind`, SIMD, codecs) with Cranelift slowed `test-run` by `+43.2%` and failed 58 tests. Because `vango` separates host-tool crates from target third-party deps and caches 3p artifacts across the fleet:
+  - Measure compiling cached third-party target deps once with **LLVM `opt-level = 2`** (preserving `panic` strategy and ABI parity) while compiling only workspace crates with **LLVM `opt-level = 0` (`debug = 0` / `line-tables-only`)** and, on nightly, **Cranelift (`-Z codegen-backend=cranelift`)**.
+  - Record combined `test-build`, `test-edit`, and `test-run` retired instructions and pass counts on `moq` in [the build-speed benchmark](/bench/build/README.md) before enabling hybrid 3p optimization or workspace-only Cranelift by default.
 
 ## Required
 
-- [Build Cargo workspaces directly with vango over stock rustc](/quest/m2/vango/graph-and-cache.md) - provides the vango DAG and profile resolver
+- [Build Cargo workspaces directly with vango over stock rustc](/quest/m1/vango/graph-and-cache.md) - provides the vango DAG and profile resolver
+
+## Related
+
 - [Bench panic=abort and -Z panic-abort-tests on moq](/quest/m2/rust-lite/bench-panic-abort.md) - establishes the bare-metal build and test-run baseline

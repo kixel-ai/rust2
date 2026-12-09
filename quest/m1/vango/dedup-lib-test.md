@@ -23,18 +23,19 @@ Grounded in the 2026-12-09 spike across `swole`, `rust2-ffi`/`rust2-ir`, and `mo
   - Compile each eligible workspace `lib` once without `--cfg test`, overriding `providers.queries.reachable_set` to include all local defs so private functions emit external linkage.
   - Synthesize a thin overlay crate containing `#[cfg(test)]` modules, standalone `#[test]` functions, and private `#[cfg(test)]` helper items (rewriting `crate::` → `::<crate>::` with `use ::<crate>::<mod>::*;` per module), compiled with `extern_queries.{visibility, module_children, adt_def}` overrides to unlock private structs, fields, methods, functions, generics, and modules.
   - Validate exact test-listing parity against `cargo test --lib -- --list` in `vango`'s own test suite across corpus crates (covering crate-root `#[test]` items such as `rust2-ir`'s `plain_paths_drop_the_verbatim_prefix`, which the 2026-12-09 spike omitted at 12/13 while cutting `lib` `12.98s` + `lib --test` `8.01s` = `20.99 CPU-s` to `12.12s + 2.40s = 14.52 CPU-s`, **-30.8% total / -70.0% test-only** with `0s` `lib` rebuild). During normal builds, verify collected tests with a lightweight `cfg(test)` expansion-only pass inside `vango`'s driver (no codegen—never compiling `lib --test` just to check parity) and fall back to `lib --test` if expansion discovers uncollected/macro-generated `#[test]` items or an ineligible construct.
-  - Replace the spike's unsafe `adt_def` field-visibility mutation with a sound mechanism (safe `AdtDef` construction or upstreaming a 1-line `rustc_metadata::rmeta::decoder::get_field` lookup through `tcx.visibility(field_did)`).
-- **Strict eligibility check & fallback**: classify each crate upfront from its AST and fall back cleanly to standard `lib --test` / `bin --test` (still linked into the unified binary by [test-consolidation-and-cutoff](/quest/m2/vango/test-consolidation-and-cutoff.md)) whenever:
+  - Replace the spike's unsafe `adt_def` field-visibility mutation with a sound mechanism (safe `AdtDef` construction or upstreaming a 1-line `rustc_metadata::rmeta::decoder::get_field` lookup through `tcx.visibility(field_did)`), and package the `extern_queries.{visibility, module_children, adt_def}` + `reachable_set` overlay engine as a reusable internal module inside `vango` so [elf-splicing](/quest/m1/vango/elf-splicing.md) can reuse the exact same private-visibility overlay machinery for surgical 1-function hot-splicing on large crates.
+- **Strict eligibility check & fallback**: classify each crate upfront from its AST and fall back cleanly to standard `lib --test` / `bin --test` (still linked into the unified binary by [test-linking](/quest/m1/vango/test-linking.md)) whenever:
   - any `test` cfg predicate (`cfg(not(test))`, `cfg_attr(test, ...)`, `cfg(any(test, ...))`, `cfg!(test)`, or `#[cfg(test)]` struct/enum fields) appears anywhere, or `#[cfg(test)]` appears on non-additive items outside `#[cfg(test)] mod`, standalone `#[test]` functions, and private `#[cfg(test)]` helpers (covering `moq-quic`, `moq-tokio`, `moq-relay`, `moq-congestion`, `moq-auth`, `moq-net`, `cargo-swole`);
   - tests contain `#[cfg(test)]` inherent impls or foreign-trait impls on library types (orphan rule); or
   - a macro expands to an uncollected `#[test]` or ineligible construct, or overlay/dual-entry compilation fails.
 
 ## Required
 
-- [Build Cargo workspaces directly with vango over stock rustc](/quest/m2/vango/graph-and-cache.md) - provides the DAG scheduler that replaces Cargo's rigid `lib` + `lib --test` graph
+- [Build Cargo workspaces directly with vango over stock rustc](/quest/m1/vango/graph-and-cache.md) - provides the DAG scheduler that replaces Cargo's rigid `lib` + `lib --test` graph
 
 ## Related
 
-- [Single-binary test linking, pre-linked deps, and early cutoff in vango](/quest/m2/vango/test-consolidation-and-cutoff.md) - links overlay and fallback test objects into grouped unified binaries
-- [Fold swole test into vango test](/quest/m2/vango/test-runner.md) - dispatches dual-entry bins and overlay targets via the launch table
+- [Single-binary test linking, coalescing, and pre-linked deps in vango](/quest/m1/vango/test-linking.md) - links overlay and fallback test objects into grouped unified binaries
+- [ELF CGU and surgical overlay splicing and early cutoff in vango](/quest/m1/vango/elf-splicing.md) - shares the reusable `extern_queries` private-visibility overlay engine for 1-function surgical hot-splicing
+- [Fold swole test into vango test](/quest/m1/vango/test-runner.md) - dispatches dual-entry bins and overlay targets via the launch table
 - [Waiting: a rustc fork](/quest/m4/fork.md) - records why `-Z test-rlib` is rejected for crates whose `cfg(test)` alters behavior

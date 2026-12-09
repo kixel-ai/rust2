@@ -7,9 +7,9 @@
 ## Plan
 
 - The 2026-12-09 spike measured **-17.3%** retired instructions on `moq` workspace rebuilds (`172.57G -> 142.63G`, **-18.4%** with `-C force-unwind-tables=no`) and **-21.4%** (`397.24G -> 312.07G`, `-358 MiB` peak RSS) on `moq-net` + `moq-relay` unit tests.
-- Add the variant to [corpus.toml](/bench/build/corpus.toml) against `nightly` and select `--variant panic-abort` in `.github/workflows/bench.yml` so bare-metal CI produces the reference baseline for [vango profiles](/quest/m2/vango/profiles-and-abort.md) and `moq-dev/moq#11223`.
+- Add the variant to [corpus.toml](/bench/build/corpus.toml) against `nightly` and select `--variant panic-abort` in `.github/workflows/bench.yml` so bare-metal CI produces the reference baseline for [vango profiles](/quest/m1/vango/profiles-and-abort.md) and `moq-dev/moq#11223`.
 - Account for `-Z panic-abort-tests` runtime semantics: `libtest` runs `#[should_panic]` tests in subprocesses so they pass, while tests that depend on unwinding (`catch_unwind`, panics observed as `tokio::task::JoinError`) fail. Report `test-run` instructions beside `test-build` and `test-edit` so any extra subprocess-spawn CPU is weighed against the build savings, and verify failures are limited to unwinding-dependent tests.
 
 ## Related
 
-- [Unified host/target profiles and panic=abort builds in vango](/quest/m2/vango/profiles-and-abort.md) - consumes this benchmark baseline
+- [Unified host/target profiles and panic=abort builds in vango](/quest/m1/vango/profiles-and-abort.md) - consumes this benchmark baseline

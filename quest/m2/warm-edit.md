@@ -42,4 +42,6 @@ The [relink quest](/quest/m3/relink.md) owns testing the upstream flags when the
 
 ## Related
 
+- [Spike DioxusLabs/rustd on moq-relay, kla, and rust2](/quest/m1/vango/rustd-spike.md) - active m1 evaluation of an open-source MIT/Apache-2.0 per-function daemon + binary splicer shipping Linux x86-64 builds while Blaze remains waited on
+- [ELF CGU and surgical overlay splicing and early cutoff in vango](/quest/m1/vango/elf-splicing.md) - active m1 stock-`rustc` CGU and 1-function surgical overlay ELF splicer targeting 60x to 100x edit-to-run on `moq-relay` with full `rustc` parity
 - [mir-vm epic](/quest/m2/mir-vm/README.md) - complementary m2 direct MIR VM and safe no-borrowck tier plugging into `vango` for agentic edit-to-test-verdict CPU on pure/sync crates and hub edits
