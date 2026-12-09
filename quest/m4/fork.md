@@ -55,6 +55,11 @@ Each names what the fork changes, the measured gain on moq, and its source.
 
 ### Not reasons
 
+- **Single-compile `--test --crate-type rlib` (`-Z test-rlib`)**, evaluated 2026-12-09:
+  - Stock `rustc --test` forces `vec![CrateType::Executable]` in `rustc_interface/src/passes.rs::collect_crate_types` (`needs_metadata() == false`), so `--test` cannot emit a linkable `.rlib`.
+  - However, the crates that [vango's private-visibility overlay](/quest/m2/vango/dedup-lib-test.md) cannot cover (`moq-quic`, `moq-tokio`, `moq-relay`, `moq-congestion`) are specifically the crates whose `#[cfg(test)]` / `#[cfg(not(test))]` changes struct layouts or runtime behavior (e.g. `moq-quic` switches from OS-backed randomness in normal builds to a deterministically seeded generator under `cfg(test)`).
+  - Linking a `cfg(test)` `.rlib` into downstream integration tests, binaries, or `vango build` would silently change their behavior (making key generation deterministic in `moq-relay`), while keeping both a normal `.rlib` and a `cfg(test)` `.rlib` eliminates the duplicate-compile savings. It is therefore not a sound reason to fork `rustc`.
+
 - **A drop-in `RUSTC_WRAPPER` cutoff**, declined on 2026-10-25
   ([kixel-ai/rust2#70](https://github.com/kixel-ai/rust2/pull/70)):
   - it is unsound on stock rustc: a skipped dependent keeps its dependency's old
