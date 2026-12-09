@@ -39,3 +39,7 @@ The [relink quest](/quest/m3/relink.md) owns testing the upstream flags when the
 ## Waiting
 
 - indexable-inc/blaze: a release builds moq-relay on x86-64 Linux, the benchmark runner's platform, at the benchmark's moq pin. Check that the newest [release](https://github.com/indexable-inc/blaze/releases) ships an `x86_64-unknown-linux-gnu` archive, then run its `blaze build -p moq-relay` in the pinned moq checkout and see it exit 0.
+
+## Related
+
+- [mir-vm epic](/quest/m2/mir-vm/README.md) - complementary m2 direct MIR VM and safe no-borrowck tier plugging into `vango` for agentic edit-to-test-verdict CPU on pure/sync crates and hub edits
