@@ -32,4 +32,4 @@ Grounded in the 2026-12-09 single-test-binary spike on `swole`, `rust2-ffi`, and
 - [Fold swole test into vango test](/quest/m1/vango/test-runner.md) - consumes the per-target launch table and object/rlib digests
 - [Eliminate duplicate lib and bin test compilation in vango](/quest/m1/vango/dedup-lib-test.md) - pairs single-binary linking with eliminating duplicate `lib`/`bin` compiles
 - [ELF CGU and surgical overlay splicing and early cutoff in vango](/quest/m1/vango/elf-splicing.md) - splices dirty CGUs and surgical overlays directly into the binaries linked here
-- [Affected-test selection and warm resident test-host hot-patching](/quest/m1/vango/affected-tests-and-hotpatch.md) - cuts `test-run` CPU over the unified binaries built here
+- [Per-test affected selection in vango test](/quest/m1/vango/affected-tests.md) - cuts inner-loop `test-run` CPU over the unified binaries built here

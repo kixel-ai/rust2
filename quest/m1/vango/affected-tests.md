@@ -1,0 +1,31 @@
+# [M] Per-test affected selection in vango test
+
+## Goal
+
+Attack the `test-run` half of inner-loop agent CPU (`281.6 CPU-s` / `774.5G` instructions on `moq`, 43% of warm CI) with opt-in per-test function-entry impact selection (`vango test --affected`) over `vango`'s unified test binary, running only the tests reachable from edited functions during an agent's inner loop while keeping the full suite for pre-merge CI and merge gates.
+
+Non-goals: weakening pre-merge CI coverage (the merge queue and final `just ci` always run the full suite); requiring per-repo test config files; maintaining a Linux warm resident `dlopen` host (macOS-only AMFI workaround moved to [vango-macos-warm-host](/quest/m3/vango-macos-warm-host.md)).
+
+## Plan
+
+Decided 2026-12-09 (maintainer, `/quest-plan`): ✅ narrow this `m1` quest to `vango test --affected` using lightweight `sancov-module` / `trace-pc-guard` bitset indexing, and defer the warm resident `fork()` + tiny `.dylib` test-host spike to macOS-only `m3` ([vango-macos-warm-host](/quest/m3/vango-macos-warm-host.md)) since Linux `moq-relay` already reaches edited code in `31 ms` (rejected: keeping a Linux warm resident `dlopen` host in `m1`).
+
+- **Lightweight `sancov-module` / `trace-pc-guard` bitset indexing on `main`:**
+  - Even with a `<100 ms` compile+splice, running all 6,447 `moq` tests burns `281.6 CPU-s`.
+  - Avoid generating 6,447 `.profraw` files. Because `vango test` already controls the unified test binary ([test-linking](/quest/m1/vango/test-linking.md)), build an index pass on `main` using lightweight function-entry instrumentation (`-C passes=sancov-module` with `trace-pc-guard` bitsets) running **one test per worker process** during indexing so multi-threaded `tokio` tests never bleed across per-test bitsets, and serialize a compact `(fn_symbol -> [test_id])` inverted index into `vango`'s cache keyed by base commit.
+  - Also evaluate static CGU/callgraph symbol reachability as a zero-instrumentation fallback for crates or targets where `sancov` indexing is unavailable.
+- **Query and soundness boundary:**
+  - Use `--affected` only for pure function-body edits (from `vango`'s AST diff or dirty CGU symbols): resolve the reverse index from edited function symbols `F` to the subset of tests that hit `F`, plus every newly added or edited `#[test]` item and any test whose traced fixture files changed.
+  - **Conservative fallback:** whenever an edit touches a `const`, `static`, global initializer, trait impl, build script, macro, dependency, fixture outside the trace map, or a symbol absent from the inverted index, fall back conservatively to running the whole owning target (or workspace) and print why.
+- **Verification:**
+  - Measure recall (zero missed regressions across 20 real historical `moq` bugfix/regression commits) and inner-loop `test-run` retired-instruction savings on single-function `moq-net` edits in [the build-speed benchmark](/bench/build/README.md).
+
+## Required
+
+- [Single-binary test linking, coalescing, and pre-linked deps in vango](/quest/m1/vango/test-linking.md) - provides the unified test binaries and per-target launch table
+
+## Related
+
+- [Fold swole test into vango test](/quest/m1/vango/test-runner.md) - executes filtered test batches with timeouts and sandboxing
+- [ELF CGU and surgical overlay splicing and early cutoff in vango](/quest/m1/vango/elf-splicing.md) - supplies dirty symbol sets and fast binary patching that pair with `--affected`
+- [Spike macOS warm test-host fork and tiny dylib hot-patch](/quest/m3/vango-macos-warm-host.md) - deferred macOS-only AMFI launch-overhead follow-up

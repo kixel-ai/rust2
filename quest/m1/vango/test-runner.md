@@ -28,4 +28,4 @@ Decided 2026-12-09 (maintainer, `/quest-plan`): ✅ fold `swole test` into `vang
 ## Related
 
 - [Eliminate duplicate lib and bin test compilation in vango](/quest/m1/vango/dedup-lib-test.md) - runs unit tests from dual-entry binaries and overlay crates through the same launch table
-- [Affected-test selection and warm resident test-host hot-patching](/quest/m1/vango/affected-tests-and-hotpatch.md) - filters inner-loop test runs to affected tests and spikes warm `dlopen` test-host execution
+- [Per-test affected selection in vango test](/quest/m1/vango/affected-tests.md) - filters inner-loop test runs to affected tests using `sancov` bitset indexing

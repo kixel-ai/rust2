@@ -20,7 +20,7 @@ Settled with the maintainer on 2026-12-09 in the post-`#1554` reconciliation `/q
 
 Settled with the maintainer on 2026-12-09 in the post-PR `#1554` to `#1559` consolidation `/quest-plan`:
 
-- ✅ **Add an opt-in hybrid native-deps / MIR-JIT spike (`hybrid-jit-and-native-deps.md`):** evaluate calling pre-compiled native `libdeps_3p.so` symbols from `driver/vm` (explicitly opt-in, preserving default Tier 0/1 static refusal of unshimmed `unsafe`/FFI) and in-process `mir_built` -> `cranelift-jit` emission to break both the manual std-shim ceiling and the 20x to 100x bytecode loop slowdown on heavy test suites (`kla`, proptest, codecs) (rejected: ruling out hybrid native `.so` or MIR JIT without measuring).
+- ✅ **Keep `mir-vm` pure/sync without hybrid native `.so` or MIR-to-Cranelift JIT:** keep `driver/vm`'s generational slot-arena strictly pure/sync and let [vango's ELF splicer](/quest/m1/vango/elf-splicing.md) handle `unsafe`, FFI, `tokio`, and heavy-loop suites natively with zero ABI boundary (rejected: adding an opt-in hybrid `libdeps_3p.so` FFI bridge or in-process `cranelift-jit` inside `driver/vm`).
 
 Spike baseline (2026-12-09, `nightly-2026-11-12`, `perf stat -e instructions:u` + `user+sys` CPU):
 
