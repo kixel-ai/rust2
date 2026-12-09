@@ -2,27 +2,27 @@
 
 ## Goal
 
-Lower reached MIR bodies into a compact flat bytecode representation to cut VM execution CPU by 5 to 10x, expand native std/ecosystem shims so `kla`'s full 33-test suite and `moq-net`'s pure sync codec and route algebra tests pass differentially against native `cargo test`, and add a reproducible `perf stat` CPU and retired-instruction benchmark suite (`bench/mir-vm/`) comparing `rust2-vm`, `cargo test`, and Miri.
+Lower reached MIR bodies into a compact flat bytecode representation to cut VM execution CPU by 5 to 10x, expand native std/ecosystem shims so `kla`'s 31 serial unit tests and `moq-net`'s pure sync codec and route algebra tests pass differentially against native `cargo test`, and add `mir-vm` variants (`--yolo` and checked MIR) to [the build-speed benchmark](/bench/build/README.md) comparing exact same-test edit-to-verdict CPU and retired instructions against `cargo test` and Miri.
 
 ## Plan
 
 - **Flat bytecode VM (`driver/vm`):**
   - The spike's direct `rustc_middle::mir::Body` tree walker ran at ~6M steps/s (`0.53G` instructions for `codec-fixture`'s 1,000-varint loop = 613k steps).
-  - Lower each reached monomorphized `mir::Body` once into a dense flat `Vec<Op>` with integer slot indices, direct jump offsets, pre-resolved builtin/callee IDs, and unboxed scalar fast paths, eliminating `rustc_middle` enum matching, string formatting, and `Val` cloning in the hot loop while keeping the generational `epoch` and container `version` safety checks intact.
-- **Coverage for `kla` and `moq-net` pure logic:**
-  - Add safe native host shims for std and common pure ecosystem types required by `kla` and `moq-net`: `hashbrown::HashMap`/`HashSet`/`HashTable`, `std::collections::{HashMap, BTreeMap, VecDeque, BinaryHeap}`, `siphasher` / `Hasher`, `bytes::{Bytes, BytesMut}`, `Display`/`Debug` formatting, and `#[should_panic(expected = ...)]` message matching.
-  - Prove differential equivalence against native `cargo test` across all 33 unit tests in `kla` and `moq-net`'s pure sync codec and route algebra tests (pinned `moq` revision) under both Tier 0 (`--yolo`) and Tier 1 (checked MIR).
-  - Any test reaching unsupported FFI or `unsafe` continues to fail loud with its exact source span.
-- **Reproducible CPU and instruction benchmark (`bench/mir-vm/`):**
-  - Measure interleaved warm edit-to-test-verdict `user + sys` CPU-seconds and retired `instructions:u` across `cargo test` (incremental and non-incremental), `cargo miri test`, and `rust2-vm test` (`--yolo` and checked via cached args) on:
+  - Lower each reached monomorphized `mir::Body` once into a dense flat `Vec<Op>` with integer slot indices, direct jump offsets, pre-resolved builtin/callee IDs, and unboxed scalar fast paths, eliminating `rustc_middle` enum matching, string formatting, and `Val` cloning in the hot loop while keeping generational `epoch`, per-field move/drop state, container `version` safety checks, and pre-execution static refusal intact.
+- **Coverage for `kla` serial unit tests and `moq-net` pure logic:**
+  - Add safe native host shims for std and common pure ecosystem types required by `kla` and `moq-net`: `hashbrown::HashMap`/`HashSet`/`HashTable`, `std::collections::{HashMap, BTreeMap, VecDeque, BinaryHeap}`, `Rc`/`Cell`/`RefCell`, `siphasher` / `Hasher`, `bytes::{Bytes, BytesMut}`, `Display`/`Debug` formatting, and `#[should_panic(expected = ...)]` message matching.
+  - **Named serial `kla` parity target:** `kla` has 32 unit tests in `kla/src/` (plus 2 integration tests in `kla/tests/trace.rs`); one unit test (`threads_agree_on_a_larger_machine` in `kla/src/lib.rs`) spawns 8 threads via `thread::scope`, `Mutex`, and `catch_unwind`. Prove differential equivalence against native `cargo test` across all **31 serial unit tests** in `kla` (and verify `threads_agree_on_a_larger_machine` is refused before execution with a source span, remaining covered by native `cargo test`), plus `moq-net`'s pure sync codec and route algebra tests at `bench/build/corpus.toml`'s pinned `moq` revision, under both Tier 0 (`--yolo`) and Tier 1 (checked MIR).
+- **Same-test edit-to-verdict benchmark in `bench/build`:**
+  - Add `mir-vm-yolo` and `mir-vm-checked` variants/scenarios to [the build-speed benchmark](/bench/build/README.md) (reusing `bench/build/corpus.toml`'s `moq` pin rather than maintaining a second harness and pin).
+  - Measure interleaved warm edit-to-test-verdict `user + sys` CPU-seconds and retired `instructions:u` by applying the exact same edit and timing the **exact same package and test selection through execution to verdict** on `cargo test` (incremental and non-incremental), `cargo miri test`, and `rust2-vm test` (`--yolo` and checked via cached args) on:
     1. `codec-fixture` (single test and full 8-test suite)
-    2. `kla` (single test and full 33-test suite)
-    3. Pinned `moq-net` hub edit (pure unit tests vs workspace `cargo nextest` rebuild)
-  - Record exact speedup ratios and the remaining cold frontend instruction floor in `bench/mir-vm/README.md` to gate Stage 2.
+    2. `kla` (single test and 31 serial unit tests)
+    3. `moq-net` hub edit (same selected pure unit tests run through verdict on both `cargo test` and `rust2-vm`; keep full workspace `cargo nextest` rebuild as a separate reference row, never as a direct ratio)
+  - Record exact speedup ratios and the remaining cold frontend instruction floor in [the build-speed benchmark report](/bench/build/README.md) to gate Stage 2.
 
 ## Required
 
-- [Build driver/vm crate and safe generational-arena MIR VM](/quest/m2/mir-vm/vm-core.md) - provides the MIR VM core and `codec-fixture` baseline
+- [Build driver/vm crate and safe generational-arena MIR VM](/quest/m2/mir-vm/vm-core.md) - provides the MIR VM core, MIR sysroot plumbing, and `codec-fixture` baseline
 
 ## Related
 
