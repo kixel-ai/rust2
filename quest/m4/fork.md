@@ -46,6 +46,19 @@ Each names what the fork changes, the measured gain on moq, and its source.
   own estimate, upstream's draft hash costs about 3% of a non-incremental build
   and about 25% of an incremental rebuild that changes nothing, and it disables
   upstream monomorphizations instead of checking symbols at link.
+  **Post-poll-first update (2026-12-09, `moq` `ee5ac74371`, `rustc 1.102.0-nightly`)**:
+  replaying 15 recent non-breaking `moq-net` bugfix commits with a header-only `.rmeta`
+  stub (stripping spans, private bodies, private MIR, and non-inline concrete MIR, leaving
+  only publicly reachable generic/inline/coroutine MIR—only 6.8% of `moq-net --no-default-features`
+  MIR statements, 0 public coroutines):
+  - **On `moq-relay`'s current `async`-enabled `moq-net` build**: cutoff holds on **0/15 (0.0%)** stock `.rmeta` and **5/15 (33.3%)** header-only stub. Each hit skips 6 downstream crates in `moq-relay`, saving **56–72%** of edit CPU (**19.5s** of 32.5s CI `build`, **7.5s** of 13.2s CI `check`, **6.3s** of 8.8s dev `build`, minus ~0.3–1.1s final link).
+  - **Core-only (`moq-net --no-default-features`)**: cutoff rises to **3/15 (20.0%)** stock `.rmeta` and **7/15 (46.7%)** header-only stub (**7/9 = 77.8%** of API-preserving commits; the remaining 2/9 changed public generic/inline bodies or shifted `line!()`/`panic!` constants inside public inline MIR, confirming the panic-location side table is still required). Downstream consumers only realize this higher rate once `async` adapters move off `moq-net`'s default feature (`moq-dev/moq#11226`).
+
+- **Split `Options::dep_tracking_hash` for cross-command incremental frontend reuse (`check` → `build`, and opt-level-matched `dev` → `release`).**
+  Added 2026-12-09 from the tiered-pipeline CPU spike on `moq` (`ee5ac74371`, `rustc 1.102.0-nightly`):
+  - Stock `rustc` rejects `query-cache.bin` (0% reuse) on every transition across `--emit=metadata` → `--emit=metadata,link`, `clippy-driver`, `-W`, `-C debuginfo`, and `-C opt-level=0` → `3` because `Options::dep_tracking_hash()` folds all tracked flags into one session header hash.
+  - Separating frontend options from emit/lint/codegen options lets persisted semantic queries (`typeck_root`, `mir_borrowck`—excluding pre-steal `mir_built`, which is not persisted on disk and depends on `overflow-checks`) survive across **separate sequential `vango check` → `vango build` commands** (same `cfg`, `debug-assertions`, and `overflow-checks`, saving ~15G ins / ~5s on `moq-net`, ~15–25% of `dev build` CPU). Reuse into `release` applies only when `incremental` is enabled for frontend queries and `debug-assertions`/`overflow-checks` match (`cfg(debug_assertions)` changes AST/typeck; `overflow-checks` changes MIR). `parse`/`expand`/`resolve`/`lower_to_hir` (~13% of `check`) still reruns to fingerprint HIR, and inline `#[cfg(test)]` still splits ASTs (`moq-dev/moq#11227`).
+  - [vango fused tiers](/quest/m2/vango/fused-tiers.md) eliminates standalone `clippy` and intra-command throwaway checks on stock `rustc`; sequential `check` → `build` and cross-opt-level reuse require this `rustc` change.
 
 - **Dev-mode polymorphic generics / MIR-level erasure inside rustc (ceiling above library-level rust-lite).**
   Added 2026-12-09 from the `rust-lite` CPU spike on `moq` (`ee5ac74371`, `rustc 1.102.0-nightly`):
@@ -69,6 +82,11 @@ Each names what the fork changes, the measured gain on moq, and its source.
   - Proc-macro *expansion* is only **0.3%** of clean `moq-relay` self-time (`0.65s`), while *compilation* of proc-macro crates + `syn`/`quote`/`proc-macro2` is **15.6%** (`29.95 CPU-s`).
   - `mbx 2.0.0` already caches proc-macros 100% locally (418/418 hits on a second fresh target dir); on warm edits of a 25-struct `serde_derive` crate, caching expanded output saves **3.4%** (`4.16G -> 4.02G` ins) because the rest of the crate's typecheck/mono/codegen dominates warm rebuilds.
   - Cold cross-host proc-macro elision belongs in the build orchestrator ([vango proc-macro elision](/quest/m2/vango/proc-macro-elision.md)) and upstream `-Z wasm-proc-macros` (`wasm32-wasip2`), not a `rustc` fork.
+
+- **Tier-1 `yolo` mode (`mir_borrowck` skip) or MIR VM execution**, measured 2026-12-09:
+  - Unconditionally skipping `mir_borrowck` ICEs in `rustc_hir_analysis::collect::type_of::opaque` because `mir_borrowck` resolves `DefinitionSiteHiddenType` for every `async fn` and RPIT opaque.
+  - Smart skipping (keeping only opaque-defining fns: 241 in `moq-net` async = **35.6%** of all borrowck / `1.40s`, or 33 in `--no-default-features` = `46ms`) cuts `check` CPU by only **15.8–20.1%** and **`dev build` CPU by <8%** (swamped by LLVM and monomorphization).
+  - Miri (`rustc_const_eval`) cannot execute OS/QUIC syscalls and is 100–1000× slower at runtime.
 
 Public API: none until the fork has a consumer.
 
@@ -95,7 +113,9 @@ combining `vango` and a `rustc` fork from day one).
 ## Waiting
 
 - Maintainer: once `vango` and `rust-lite` establish the stock-`rustc` ceiling, decide
-  whether the remaining `rustc`-only reasons above (stable `DefIndex`/SVH early cutoff, or
-  dev-mode polymorphic generics for third-party crates) pay for carrying a `rustc` fork.
+  whether the remaining `rustc`-only reasons above (stable `DefIndex`/SVH header-only
+  `.rmeta` early cutoff, split `Options::dep_tracking_hash` for cross-command `check` → `build`
+  and `dev` → `release` frontend reuse, or dev-mode polymorphic generics for third-party crates)
+  pay for carrying a `rustc` fork.
   - Keep stock `rustc` (Recommended) - avoid compiler-fork maintenance unless residual third-party CPU justifies it
   - Fork `rustc` - take on compiler upkeep for MIR-level polymorphic generics and stable `DefIndex`/SVH cutoff
