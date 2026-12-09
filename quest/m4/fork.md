@@ -88,10 +88,13 @@ Each names what the fork changes, the measured gain on moq, and its source.
   - `mbx 2.0.0` already caches proc-macros 100% locally (418/418 hits on a second fresh target dir); on warm edits of a 25-struct `serde_derive` crate, caching expanded output saves **3.4%** (`4.16G -> 4.02G` ins) because the rest of the crate's typecheck/mono/codegen dominates warm rebuilds.
   - Cold cross-host proc-macro elision belongs in the build orchestrator ([vango proc-macro elision](/quest/m2/vango/proc-macro-elision.md)) and upstream `-Z wasm-proc-macros` (`wasm32-wasip2`), not a `rustc` fork.
 
-- **Tier-1 `yolo` mode (`mir_borrowck` skip) or MIR VM execution**, measured 2026-12-09:
-  - Unconditionally skipping `mir_borrowck` ICEs in `rustc_hir_analysis::collect::type_of::opaque` because `mir_borrowck` resolves `DefinitionSiteHiddenType` for every `async fn` and RPIT opaque.
-  - Smart skipping (keeping only opaque-defining fns: 241 in `moq-net` async = **35.6%** of all borrowck / `1.40s`, or 33 in `--no-default-features` = `46ms`) cuts `check` CPU by only **15.8–20.1%** and **`dev build` CPU by <8%** (swamped by LLVM and monomorphization).
-  - Miri (`rustc_const_eval`) cannot execute OS/QUIC syscalls and is 100–1000× slower at runtime.
+- **Forking `rustc` for Tier-0 `yolo` (`mir_borrowck` skip) or MIR VM execution**, measured 2026-12-09:
+  - Unconditionally skipping `mir_borrowck` for native `dev build` ICEs in `rustc_hir_analysis::collect::type_of::opaque` because `mir_borrowck` resolves `DefinitionSiteHiddenType` for every `async fn` and RPIT opaque, and smart skipping (keeping opaque-defining fns: 241 in `moq-net` async = **35.6%** of borrowck / `1.40s`, or 33 in `--no-default-features` = `46ms`) cuts `check` CPU by only **15.8–20.1%** and native `dev build` CPU by `<8%` (swamped by LLVM and monomorphization).
+  - Direct MIR VM execution with opt-in safe Tier-0 `--yolo` (using a generational slot-arena VM instead of Miri's 100-1000x Stacked Borrows interpreter) and monotonic in-process Tier 0 -> Tier 1 `tcx.analysis(())` promotion (`--yolo --prove`, `-36.0% to -36.1%` retired instructions and `-26.5% to -32.1%` CPU on `moq-net` vs separate Tier 0 + stock `rustc` check) both run on **stock nightly `rustc_driver`** in [mir-vm](/quest/m2/mir-vm/README.md), requiring no `rustc` fork.
+
+- **Forking `rustc` for dev-to-release `TypedMIR` / bitcode reuse**, measured 2026-12-09:
+  - Release CPU is overwhelmingly LLVM `-O3` and LTO: `moq-net --no-default-features --release` (`28.93s` / `256.2G`, `lto="fat"`, `cgu=1`) spends ~92% in backend and only ~8% (`2.4s`) in frontend (`moq-net --features async --release`: `48.71s` / `376.9G`); `rust2-ffi` (`opt-level=3`) spends 80% (`22.3s` of `28.5s`) in backend vs 17% (`4.9s`) in frontend.
+  - Dev `opt-level=0` bitcode is semantically incompatible with release `-O3` (`debug_assertions`, `overflow_checks`, MIR opts), and even cross-process pre-opt `TypedMIR` serialization caps release savings at 8 to 17%, which does not justify carrying a `rustc` fork.
 
 Public API: none until the fork has a consumer.
 
@@ -110,11 +113,6 @@ Decided 2026-12-09 (maintainer, `/quest-plan`): ✅ unpark this ledger and narro
 `m2` alongside [rust-lite](/quest/m2/rust-lite/README.md) (rejected: keeping parked;
 combining `vango` and a `rustc` fork from day one).
 
-## Required
-
-- [vango: Cargo replacement over stock rustc](/quest/m2/vango/README.md) - establishes the stock-`rustc` build-orchestrator ceiling
-- [rust-lite: dev-erased primitives and zero-syn reflection](/quest/m2/rust-lite/README.md) - establishes the library-level monomorphization ceiling
-
 ## Waiting
 
 - Maintainer: once `vango` and `rust-lite` establish the stock-`rustc` ceiling, decide
@@ -124,3 +122,12 @@ combining `vango` and a `rustc` fork from day one).
   pay for carrying a `rustc` fork.
   - Keep stock `rustc` (Recommended) - avoid compiler-fork maintenance unless residual third-party CPU justifies it
   - Fork `rustc` - take on compiler upkeep for MIR-level polymorphic generics, stable `DefIndex`/SVH cutoff, and split `Options::dep_tracking_hash` reuse
+
+## Required
+
+- [vango: Cargo replacement over stock rustc](/quest/m2/vango/README.md) - establishes the stock-`rustc` build-orchestrator ceiling
+- [rust-lite: dev-erased primitives and zero-syn reflection](/quest/m2/rust-lite/README.md) - establishes the library-level monomorphization ceiling
+
+## Related
+
+- [mir-vm: direct MIR VM and safe no-borrowck tier for vango](/quest/m2/mir-vm/README.md) - captures safe Tier-0 `--yolo`, `.r2ir` bytecode caching, and monotonic Tier 0 -> Tier 1 `tcx.analysis(())` promotion on stock nightly `rustc_driver` without forking `rustc`

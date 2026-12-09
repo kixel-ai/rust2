@@ -20,3 +20,7 @@ Why a Cargo replacement rather than another `RUSTC_WRAPPER` (like `mbx`) or wait
 Decided 2026-12-09 (maintainer, `/quest-plan`): ✅ fold `swole test` (single-binary workspace test linking, custom-allocator auto-isolation, single-threaded `lld`, cached `libdeps_3p.so`, duplicate `lib`/`bin` elimination, and sandboxed test execution) into `vango` rather than building a standalone Cargo-wrapper driver in `rust2` or duplicating test linking in `swole` (rejected: separate `swole test` + `vango` linking layers; standalone `rust2` Cargo wrapper; deferring duplicate `lib`/`bin` elimination).
 
 This epic completes when all child quests land and `vango` builds and tests `moq-relay` and `rust2` with measurably lower retired instructions than stock Cargo + `mbx` in [the build-speed benchmark](/bench/build/README.md).
+
+## Related
+
+- [mir-vm: direct MIR VM and safe no-borrowck tier for vango](/quest/m2/mir-vm/README.md) - sibling nightly `rustc_private` epic plugging `vango test --yolo` and `vango test --mir` into `vango`'s DAG
