@@ -1,21 +1,22 @@
-# [XL] Waiting: a rustc and cargo fork
+# [XL] Waiting: a rustc fork
 
 ## Goal
 
-Whether rust2 should carry its own rustc and cargo fork, installed as a rustup
-toolchain so moq needs no code changes. This quest is the evidence ledger.
-Later reports append their data points here, and one that adds a reason or a
-measured gain deletes the Parked item.
+Whether rust2 should carry its own `rustc` fork, installed as a rustup
+toolchain so moq needs no code changes. This quest is the evidence ledger for
+`rustc`-only changes; Cargo replacement moved to [vango](/quest/m2/vango/README.md).
+Later reports append their data points here.
 
 ## Plan
 
-- The fork carries its changes itself rather than working through upstream.
-- Measure each reason on moq's edits in the
-  [build-speed benchmark](/bench/build/README.md).
-- Code that follows moq's poll-first and thin-generics rules only gains
-  more; it is never required.
+- The fork carries its `rustc` changes itself rather than working through upstream.
+- Measure each reason on moq's builds and edits in the
+  [build-speed benchmark](/bench/build/README.md) by **retired instructions / CPU time**
+  as well as wall time (fleet-wide agentic CPU caps parallel agents).
+- Code that follows moq's poll-first and [rust-lite](/quest/m2/rust-lite/README.md)
+  rules only gains more; it is never required.
 
-### Reasons to fork
+### Reasons to fork rustc
 
 Each names what the fork changes, the measured gain on moq, and its source.
 
@@ -24,8 +25,8 @@ Each names what the fork changes, the measured gain on moq, and its source.
   (for example, in a side table), keep the SVH and DefIndex stable when the API
   hash holds (as in [rust-lang/rust#158844](https://github.com/rust-lang/rust/issues/158844)),
   check at link that a skipped dependent's undefined symbols still resolve when
-  share-generics exports change, and have cargo skip those dependents, including
-  under pipelining ([rust-lang/cargo#17439](https://github.com/rust-lang/cargo/issues/17439)).
+  share-generics exports change, and pair with [vango](/quest/m2/vango/test-consolidation-and-cutoff.md)
+  to skip those dependents.
   Gain: the replay estimates a cutoff holds on about 65 of 250 non-test moq-net
   edits in dev (26%), up from a sound 18 (7%), but on only 7 of 84 async edits
   ([kixel-ai/rust2#62](https://github.com/kixel-ai/rust2/pull/62)). The
@@ -46,6 +47,12 @@ Each names what the fork changes, the measured gain on moq, and its source.
   and about 25% of an incremental rebuild that changes nothing, and it disables
   upstream monomorphizations instead of checking symbols at link.
 
+- **Dev-mode polymorphic generics / MIR-level erasure inside rustc (ceiling above library-level rust-lite).**
+  Added 2026-12-09 from the `rust-lite` CPU spike on `moq` (`ee5ac74371`, `rustc 1.102.0-nightly`):
+  - `moq_net` instantiates 35,599 mono items (71.8% multi-inst; `alloc::btree` 22.4% + `hashbrown` 6.7%), `moq_relay` 9,807 (68.3% multi-inst; `tokio::spawn` 16.5%), `moq_tokio` 20,534 (60.1% multi-inst), and `moq_auth` spends 46.1% of its LLVM IR in generic `serde`.
+  - Library-level erasure prototypes cut retired compile instructions **-67.8% to -83.3%** (`DevBTreeMap`), **-79.1% to -84.0%** (`spawn_erased`), and **-77.4% to -79.3%** (static `FieldDesc` reflection), and `panic = "abort"` cuts workspace/test builds **-17.3% to -21.4%**.
+  - Library-level [rust-lite](/quest/m2/rust-lite/README.md) captures our own crates without a `rustc` fork, while **third-party crates' internal generics** (`std`/`alloc`/`tokio`/`hyper`/`h2`/`axum`/`serde_json`) remain un-erased unless `rustc` itself supports dev-mode polymorphic codegen (e.g. reviving/extending MIR polymorphization or dictionary-passing generics for `opt-level = 0`). Re-evaluate whether the residual third-party monomorphization justifies a `rustc` fork after [rust-lite](/quest/m2/rust-lite/README.md) and [vango](/quest/m2/vango/README.md) land.
+
 ### Not reasons
 
 - **A drop-in `RUSTC_WRAPPER` cutoff**, declined on 2026-10-25
@@ -53,10 +60,15 @@ Each names what the fork changes, the measured gain on moq, and its source.
   - it is unsound on stock rustc: a skipped dependent keeps its dependency's old
     SVH, so the next crate fails with E0460, and its rmeta encodes the
     dependency's DefIndex raw, which shifts;
-  - caching, GC, and dedup are already in mbx, and cargo's cross-workspace cache
-    goal is in progress;
+  - caching, GC, and dedup are already in mbx, and [vango](/quest/m2/vango/README.md)
+    replaces Cargo directly;
   - its sound cutoff holds on 7% of moq-net edits
     ([kixel-ai/rust2#62](https://github.com/kixel-ai/rust2/pull/62)).
+
+- **Forking `rustc` for a token-stream proc-macro expansion cache**, measured 2026-12-09:
+  - Proc-macro *expansion* is only **0.3%** of clean `moq-relay` self-time (`0.65s`), while *compilation* of proc-macro crates + `syn`/`quote`/`proc-macro2` is **15.6%** (`29.95 CPU-s`).
+  - `mbx 2.0.0` already caches proc-macros 100% locally (418/418 hits on a second fresh target dir); on warm edits, caching expanded `serde_derive` output saves only **3.4%** (`4.16G -> 4.02G` ins) because 96.6% of warm cost is compiling the ~23 KB/struct of generated code.
+  - Cold cross-host proc-macro elision belongs in the build orchestrator ([vango proc-macro elision](/quest/m2/vango/proc-macro-elision.md)) and upstream `-Z wasm-proc-macros` (`wasm32-wasip2`), not a `rustc` fork.
 
 Public API: none until the fork has a consumer.
 
@@ -70,18 +82,16 @@ for a fork; per-function compilation is the lever warm-edit's 100× needs, and u
 public API hash (rust-lang/rust#156940) and cargo early cutoff (rust-lang/cargo#17439)
 remain open. The ledger stays (rejected: fork now; deleting the ledger).
 
+Decided 2026-12-09 (maintainer, `/quest-plan`): ✅ unpark this ledger and narrow it to a
+`rustc`-only fork, splitting Cargo replacement into [vango](/quest/m2/vango/README.md) in
+`m2` alongside [rust-lite](/quest/m2/rust-lite/README.md) (rejected: keeping parked;
+combining `vango` and a `rustc` fork from day one).
+
 ## Waiting
 
-- Maintainer: once a report adds a reason or a measured gain to this ledger after the
-  2026-11-29 decision, decide whether the reasons to fork add up to enough to pay for
-  maintaining one. An agent can only gather the evidence; the cost of carrying a fork is
-  the maintainer's to weigh.
-
-## Parked
-
-- until a report adds a reason or a measured gain - none has since the 2026-11-29
-  decision. The two reports expected to add one wait on outside parties: the
-  [warm edit](/quest/m2/warm-edit.md)'s Blaze variant on a Blaze release that builds
-  moq-relay on x86-64 Linux, and [relink](/quest/m3/relink.md)'s measured cutoff on
-  upstream's flags reaching nightly. Deleting this item puts the decision under
-  Waiting back before the maintainer.
+- Maintainer: decide whether the `rustc`-only reasons above (stable DefIndex/SVH early cutoff
+  for [vango](/quest/m2/vango/test-consolidation-and-cutoff.md), or dev-mode polymorphic
+  generics for third-party crates beyond [rust-lite](/quest/m2/rust-lite/README.md)) pay for
+  carrying a `rustc` fork once `vango` and `rust-lite` establish the stock-`rustc` ceiling.
+  - Wait for `vango` + `rust-lite` baseline measurements before forking `rustc` (Recommended) - captures the Cargo-layer and library-level wins over stock `rustc` first
+  - Start a `rustc` fork spike now (MIR polymorphic generics or stable DefIndex/SVH) - pulls forward compiler-fork upkeep before the stock-`rustc` ceiling is measured
