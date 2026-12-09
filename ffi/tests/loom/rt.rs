@@ -125,10 +125,10 @@ impl Flaw {
 /// none, is missed.
 pub fn flaws_are_caught(caught: &[(Flaw, &[&str])]) {
 	let exe = std::env::current_exe().unwrap();
-	let prefix = std::thread::current()
-		.name()
-		.and_then(|name| name.rsplit_once("::"))
-		.map(|(module, _)| format!("{module}::"))
+	let prefix = module_path!()
+		.strip_suffix("::rt")
+		.and_then(|path| path.split_once("::"))
+		.map(|(_, module)| format!("{module}::"))
 		.unwrap_or_default();
 	let listed = Command::new(&exe).arg("--list").output().unwrap();
 	let listed = String::from_utf8(listed.stdout).unwrap();

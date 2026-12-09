@@ -43,5 +43,9 @@ path = "tests/fixtures.rs"
 name = "runtime"
 path = "tests/runtime.rs"
 
+[[test]]
+name = "loom"
+path = "tests/loom.rs"
+
 [lints]
 workspace = true
