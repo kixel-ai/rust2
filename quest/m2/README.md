@@ -3,8 +3,12 @@
 ## Goal
 
 Research work with a named consumer that is not waiting on it yet: rust2-wasm, moq's
-browser route, the TypeScript translator that has to beat it, and [rust2-lean](/driver/lean/README.md),
-MIR-to-Lean 4 extraction for `moq` and `kixel-ai/kio` (not gated on the browser WASM gate). crabx's quests moved
+browser route, the TypeScript translator that has to beat it, [rust2-lean](/driver/lean/README.md),
+MIR-to-Lean 4 extraction for `moq` and `kixel-ai/kio` (not gated on the browser WASM gate),
+and the build-CPU epics [vango](/quest/m2/vango/README.md) (Cargo replacement over stock `rustc`),
+[mir-vm](/quest/m2/mir-vm/README.md) (direct MIR VM and safe no-borrowck tier for `vango`),
+and [rust-lite](/quest/m2/rust-lite/README.md) (dev-erased primitives, zero-`syn` reflection, and
+boundary linting). crabx's quests moved
 to [kixel-ai/crabx](https://github.com/kixel-ai/crabx).
 
 ## Plan
