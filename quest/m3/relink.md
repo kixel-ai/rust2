@@ -57,7 +57,7 @@ root, whose module span is the whole file, so it always changes the hash.
 `edit-async` is the case the replay says it misses.
 Append any new `rustc`-side evidence to [the rustc fork ledger](/quest/m4/fork.md)'s
 `Reasons to fork rustc`, and route Cargo-side cutoff results to
-[vango's test consolidation and early cutoff quest](/quest/m2/vango/test-consolidation-and-cutoff.md).
+[vango's ELF splicing and early cutoff quest](/quest/m1/vango/elf-splicing.md).
 
 Public API: a benchmark variant.
 
