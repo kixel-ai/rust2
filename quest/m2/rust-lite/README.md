@@ -2,9 +2,9 @@
 
 ## Goal
 
-Ship reusable `rust-lite` dev-mode building blocks in `rust2`—type-erased `BTreeMap`/`HashMap` collections, a zero-`syn` static `FieldDesc` reflection JSON codec, a `rustc_driver` crate-boundary monomorphization linter, and a `panic-abort` build benchmark variant—so `rust2-ffi` and `moq` cut dev/test monomorphization, LLVM codegen, and `serde_derive` CPU without changing release performance or forking `rustc`.
+Ship reusable `rust-lite` building blocks in `rust2`—dev-erased `BTreeMap`/`HashMap` collections, a zero-`syn` static `FieldDesc` reflection JSON codec, a `rustc_driver` crate-boundary monomorphization linter, and a `panic-abort` build benchmark variant—so `rust2-ffi` and `moq` cut monomorphization, LLVM codegen, and `serde_derive` CPU without forking `rustc`.
 
-Non-goals: altering release-profile runtime performance (every erasure switches back to zero-cost `std` types in release) or adding config files to consumers.
+Non-goals: adding config files to consumers, or regressing release hot-path throughput without measurement. Dev-erased collections switch back to zero-cost `std::collections` in release via `cfg(debug_assertions)` (or a `vango` cfg); `reflection-json` and `boundary-lint`'s boxing rules apply in release as well (targeting cold/control-plane boundaries) and gate adoption on `swole` runtime benchmarks.
 
 ## Plan
 

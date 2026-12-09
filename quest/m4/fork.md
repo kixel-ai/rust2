@@ -67,7 +67,7 @@ Each names what the fork changes, the measured gain on moq, and its source.
 
 - **Forking `rustc` for a token-stream proc-macro expansion cache**, measured 2026-12-09:
   - Proc-macro *expansion* is only **0.3%** of clean `moq-relay` self-time (`0.65s`), while *compilation* of proc-macro crates + `syn`/`quote`/`proc-macro2` is **15.6%** (`29.95 CPU-s`).
-  - `mbx 2.0.0` already caches proc-macros 100% locally (418/418 hits on a second fresh target dir); on warm edits, caching expanded `serde_derive` output saves only **3.4%** (`4.16G -> 4.02G` ins) because 96.6% of warm cost is compiling the ~23 KB/struct of generated code.
+  - `mbx 2.0.0` already caches proc-macros 100% locally (418/418 hits on a second fresh target dir); on warm edits of a 25-struct `serde_derive` crate, caching expanded output saves **3.4%** (`4.16G -> 4.02G` ins) because the rest of the crate's typecheck/mono/codegen dominates warm rebuilds.
   - Cold cross-host proc-macro elision belongs in the build orchestrator ([vango proc-macro elision](/quest/m2/vango/proc-macro-elision.md)) and upstream `-Z wasm-proc-macros` (`wasm32-wasip2`), not a `rustc` fork.
 
 Public API: none until the fork has a consumer.
@@ -87,11 +87,15 @@ Decided 2026-12-09 (maintainer, `/quest-plan`): ✅ unpark this ledger and narro
 `m2` alongside [rust-lite](/quest/m2/rust-lite/README.md) (rejected: keeping parked;
 combining `vango` and a `rustc` fork from day one).
 
+## Required
+
+- [vango: Cargo replacement over stock rustc](/quest/m2/vango/README.md) - establishes the stock-`rustc` build-orchestrator ceiling
+- [rust-lite: dev-erased primitives and zero-syn reflection](/quest/m2/rust-lite/README.md) - establishes the library-level monomorphization ceiling
+
 ## Waiting
 
-- Maintainer: decide whether the `rustc`-only reasons above (stable DefIndex/SVH early cutoff
-  for [vango](/quest/m2/vango/test-consolidation-and-cutoff.md), or dev-mode polymorphic
-  generics for third-party crates beyond [rust-lite](/quest/m2/rust-lite/README.md)) pay for
-  carrying a `rustc` fork once `vango` and `rust-lite` establish the stock-`rustc` ceiling.
-  - Wait for `vango` + `rust-lite` baseline measurements before forking `rustc` (Recommended) - captures the Cargo-layer and library-level wins over stock `rustc` first
-  - Start a `rustc` fork spike now (MIR polymorphic generics or stable DefIndex/SVH) - pulls forward compiler-fork upkeep before the stock-`rustc` ceiling is measured
+- Maintainer: once `vango` and `rust-lite` establish the stock-`rustc` ceiling, decide
+  whether the remaining `rustc`-only reasons above (stable `DefIndex`/SVH early cutoff, or
+  dev-mode polymorphic generics for third-party crates) pay for carrying a `rustc` fork.
+  - Keep stock `rustc` (Recommended) - avoid compiler-fork maintenance unless residual third-party CPU justifies it
+  - Fork `rustc` - take on compiler upkeep for MIR-level polymorphic generics and stable `DefIndex`/SVH cutoff

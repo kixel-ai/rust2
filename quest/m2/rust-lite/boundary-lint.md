@@ -6,7 +6,8 @@ Ship a `rustc_driver` linter on `driver/` that checks a workspace crate against 
 
 ## Plan
 
-- Build on `driver/`'s existing `rustc_driver` wrapper so it inspects resolved HIR/MIR/types rather than fragile regexes, reports exact source spans, and honors `#[allow(...)]` with a required reason (matching workspace lint policy).
+- Build on `driver/`'s existing `rustc_driver` wrapper so it inspects resolved HIR/MIR/types rather than regexes and reports exact source spans.
+- **Stable-Cargo suppression compatibility**: under stock `rustc`, an unregistered custom tool lint like `#[allow(rust_lite::unboxed_spawn)]` is a hard error (`E0710`). Register the tool inside the driver under a dedicated driver cfg (e.g. `--cfg rust_lite_lint`) and document `#[cfg_attr(rust_lite_lint, allow(rust_lite::..., reason = "..."))]` (the dylint pattern, with `unexpected_cfgs` check-cfg declared) so normal stable `cargo build` stays warning- and error-free.
 - Rules directly target the 2026-12-09 spike's top measured CPU multipliers:
   - Unboxed `tokio::spawn` (`-79.1%` / `-84.0%` instructions when erased; 106 sites in `moq-relay`, 79 in `moq-tokio`).
   - Unboxed crate-boundary `pub async fn` (causes cross-crate coroutine re-codegen and `recursion_depth_exceeding_limit` warnings).
