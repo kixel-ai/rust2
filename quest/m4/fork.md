@@ -26,9 +26,10 @@ Each names what the fork changes, the measured gain on moq, and its source.
   hash holds (as in [rust-lang/rust#158844](https://github.com/rust-lang/rust/issues/158844)),
   check at link that a skipped dependent's undefined symbols still resolve when
   share-generics exports change, and pair with [vango](/quest/m1/vango/elf-splicing.md)
-  to skip those dependents. (Note 2026-12-09: for non-generic, non-`#[inline]` body edits
-  into already-linked binaries, [vango's ELF CGU and surgical overlay splicer](/quest/m1/vango/elf-splicing.md)
-  bypasses `.rmeta` `DefIndex`/SVH `E0460` entirely at the ELF object level without forking
+  to skip those dependents. (Note 2026-12-09: for non-generic, non-`#[inline]`,
+  non-downstream-instantiated sync body edits into already-linked binaries,
+  [vango's ELF CGU and surgical overlay splicer](/quest/m1/vango/elf-splicing.md)
+  bypasses `.rmeta` `DefIndex`/SVH `E0460` at the ELF object level without forking
   `rustc`, and [canonical-mount seeded incremental](/quest/m1/vango/seeded-incremental.md)
   fixes fresh-worktree first-edit incremental reuse on stock stable `rustc 1.98.1`; re-measure
   how much `.rmeta` early cutoff still matters after both land.)

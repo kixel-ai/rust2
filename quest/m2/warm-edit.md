@@ -23,7 +23,11 @@ and current Blaze builds no moq-relay at all.
 Decided 2026-11-29 by the `/quest-run` coordinator while the maintainer was away, open to
 the maintainer at review: wait on Blaze, the one candidate that compiles only the changed
 functions, with no daemon (rejected: prototyping function-level patching on stock rustc in
-rust2, an XL compiler project; closing the quest at the measured baseline).
+rust2, an XL compiler project; closing the quest at the measured baseline). (Superseded
+2026-12-09 by the maintainer in [vango](/quest/m1/vango/README.md): active `m1` work now
+evaluates open-source [DioxusLabs/rustd](/quest/m1/vango/rustd-spike.md) and prototypes
+stock-`rustc` dirty-CGU and 1-function overlay ELF splicing in
+[elf-splicing](/quest/m1/vango/elf-splicing.md), while this quest remains the Blaze wait.)
 
 Decided 2026-11-29 (maintainer, /quest-run): ✅ file nothing at indexable-inc/blaze for now
 (rejected: file the moq-relay build blockers and the hang; file only the build blockers).
