@@ -44,13 +44,13 @@ jobs:
       # runner's store serves every group without a cache key of ours, and each
       # group warms it for the next. The host's ci-runners.nix supplies the
       # store's environment and job-boundary GC.
+      # The runner provides the agents' mbx on PATH, so the action installs none.
       # 1.31.0 is the floor: older versions mishandle build-script outputs, the ffi
       # export's MIR flags, and nested target directories (jdx/mr-boxington#896,
       # jdx/mr-boxington#1003, jdx/mr-boxington#993).
       - uses: jdx/mr-boxington-action@b3ef673bd77c5426927fe8836c6185cdae04c2dd # v1.7.4
         id: mbx
         with:
-          version: 1.31.0
           backend: local
       # The runner keeps managed targets and learned incremental state across
       # jobs, and Cargo trusts whatever outputs it finds there. State another mbx
