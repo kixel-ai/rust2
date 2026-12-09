@@ -7,6 +7,7 @@ license = "MIT OR Apache-2.0"
 repository = "https://github.com/kixel-ai/rust2"
 # Distributed through the flake: it only builds on the pinned nightly.
 publish = false
+autotests = false
 build = "../driver/rpath.rs"
 
 [package.metadata.rust-analyzer]
@@ -33,6 +34,18 @@ proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
 quote = "1.0.47"
 syn = { version = "3.0.10", default-features = false, features = ["clone-impls", "full", "parsing", "printing"] }
 wasmparser = { version = "0.263.0", default-features = false, features = ["std"] }
+
+[[test]]
+name = "fixtures"
+path = "tests/fixtures.rs"
+
+[[test]]
+name = "runtime"
+path = "tests/runtime.rs"
+
+[[test]]
+name = "loom"
+path = "tests/loom.rs"
 
 [lints]
 workspace = true

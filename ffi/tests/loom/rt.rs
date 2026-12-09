@@ -125,6 +125,11 @@ impl Flaw {
 /// none, is missed.
 pub fn flaws_are_caught(caught: &[(Flaw, &[&str])]) {
 	let exe = std::env::current_exe().unwrap();
+	let prefix = module_path!()
+		.strip_suffix("::rt")
+		.and_then(|path| path.split_once("::"))
+		.map(|(_, module)| format!("{module}::"))
+		.unwrap_or_default();
 	let listed = Command::new(&exe).arg("--list").output().unwrap();
 	let listed = String::from_utf8(listed.stdout).unwrap();
 	for flaw in Flaw::ALL {
@@ -134,9 +139,10 @@ pub fn flaws_are_caught(caught: &[(Flaw, &[&str])]) {
 	}
 	for (flaw, names) in caught {
 		for name in *names {
+			let full = format!("{prefix}{name}");
 			assert!(
-				listed.lines().any(|line| line == format!("{name}: test")),
-				"{flaw:?} names no model {name}"
+				listed.lines().any(|line| line == format!("{full}: test")),
+				"{flaw:?} names no model {full}"
 			);
 		}
 	}
@@ -144,8 +150,9 @@ pub fn flaws_are_caught(caught: &[(Flaw, &[&str])]) {
 		.iter()
 		.flat_map(|(flaw, names)| names.iter().map(move |name| (*flaw, *name)))
 		.map(|(flaw, name)| {
+			let full = format!("{prefix}{name}");
 			let run = Command::new(&exe)
-				.args(["--exact", name])
+				.args(["--exact", &full])
 				.env("RT_FLAW", format!("{flaw:?}"))
 				.stdin(Stdio::null())
 				.stdout(Stdio::null())
