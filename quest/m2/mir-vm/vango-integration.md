@@ -9,13 +9,13 @@ Integrate `driver/vm` into `vango`'s workspace DAG scheduler (planned in [kixel-
 Settled in [mir-vm epic](/quest/m2/mir-vm/README.md): ✅ drop the separate `warm-cargo` wrapper and reuse `vango`'s workspace DAG, manifest/lockfile reader, build-script runner, and content-addressed `.rmeta` cache from `#1554` (rejected: maintaining a parallel Cargo wrapper beside `vango`).
 
 - **In-process execution from `vango`'s DAG:**
-  - When invoked with `vango test --yolo` or `vango test --mir`, point `rustc` at `rust2-driver`'s MIR sysroot, schedule dependency `.rmeta` builds with `-Zalways-encode-mir -Zmir-opt-level=0` in `vango`'s content-addressed cache, and invoke `driver/vm` directly with the target crate's resolved `rustc` arguments and `--extern` graph, skipping LLVM codegen and linking.
+  - When invoked with `vango test --yolo` or `vango test --mir`, point `rustc` at `rust2-driver`'s host-target MIR sysroot, schedule dependency `.rmeta` builds against that sysroot with `-Zalways-encode-mir -Zmir-opt-level=0` in `vango`'s content-addressed cache, and invoke `driver/vm` directly with the target crate's resolved `rustc` arguments and `--extern` graph, skipping LLVM codegen and linking.
   - **Transitive hub-edit metadata refresh (sound on stock `rustc`):** when a selected test crate depends on an edited hub crate directly or through intermediate workspace crates, refresh `.rmeta` (with `-Zalways-encode-mir`) in dependency order for every affected intermediate crate on the dependency paths from the edited hub to the selected test crate (avoiding stock `rustc`'s E0460 SVH mismatch), skipping only crates off those paths and skipping LLVM/linking for all of them.
   - Preserve explicit proof-tier boundaries: pre-execution static refusal rejects unsupported `unsafe`/FFI/threaded constructs with source spans and never silently falls back to native execution behind `--yolo` or `--mir`.
   - Retire `driver/vm`'s temporary `--save-args` / `--args-file` runner once `vango test --yolo` and `vango test --mir` pass, keeping `driver/vm` focused on its library API and single-crate `rustc_driver` CLI.
 - **Verification and benchmark:**
   - Verify automatic cache invalidation across body edits, transitive hub-to-downstream edits, added/removed modules, feature flag changes, `Cargo.toml`/`Cargo.lock` edits, `build.rs` edits, and proc-macro edits.
-  - Extend [the build-speed benchmark](/bench/build/README.md) with end-to-end same-test edit-to-verdict `perf stat` retired instructions and CPU-seconds for `vango test --yolo` and `vango test --mir` vs native `vango test` and `cargo test` on `codec-fixture`, `kla` (31 serial unit tests), and `moq-net` hub edits.
+  - Extend [the build-speed benchmark](/bench/build/README.md) with end-to-end same-test edit-to-verdict `perf stat` retired instructions and CPU-seconds for `vango test --yolo` and `vango test --mir` vs native `vango test` and `cargo test` on `codec-fixture`, `kla` (27 serial unit tests), and `moq-net` hub edits.
 
 ## Waiting
 
