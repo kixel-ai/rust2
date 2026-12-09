@@ -15,8 +15,8 @@ Decided 2026-12-09 (maintainer, `/quest-plan`): ✅ plan the remaining `ts/fixtu
   - modules that share a written type or `std` instance with another module where whole-crate copy/borrow/mutation analyses would change behavior or hide a missed write (the exact reason `share` is kept separate in `ts/README.md:1306-1307`).
 - **Keep per-module snapshots & targeted filtering**: inside any grouped crate, keep per-module `expected/` snapshot outputs and module-scoped test filtering (`just ts test lang::<mod>`) rather than one monolithic shared snapshot so concurrent PRs touching different `lang` modules do not collide in the merge queue. Explicitly review and accept any expected snapshot diff caused by grouping before landing.
 - **Measure**: record before/after `just ts test` CPU seconds and wall time on a warm `rust2-ts` edit, and verify full differential parity.
-- **Issue ownership**: once both open PR `#1557` (`ffi/tests/`) and this quest merge, `#1552` is complete; do not close `#1552` via this quest's PR unless `#1557` has already merged.
+- **Issue ownership**: once both open PR `#1557` (`ffi/tests/`) and this quest merge, `#1552` is complete; keep `#1552` under `## Related` here (moving to `## Closes` only after `#1557` merges) so quest tooling does not close `#1552` prematurely.
 
-## Closes
+## Related
 
-- [#1552](https://github.com/kixel-ai/rust2/issues/1552)
+- [#1552](https://github.com/kixel-ai/rust2/issues/1552) - tracks consolidating both `ffi/tests/` (open PR `#1557`) and `ts/fixtures/lang/*`
