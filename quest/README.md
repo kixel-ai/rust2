@@ -13,7 +13,7 @@ waiting on it now: the exporter moq switches its bindings to,
 [ts-simplify](/quest/m1/ts-simplify/README.md) (promoted from m2 on 2026-12-04 so moq can evaluate the simplified DOM/orchestration translator first over `@rust2/std`),
 [removing CodSpeed](/quest/m1/codspeed/README.md) from moq, rind, and here, and
 [rust2-release](/release/README.md), the fast Rust workspace releaser replacing `release-plz`. m2 is research with a named
-consumer: the [rust2-wasm gate](/quest/m2/wasm/README.md) (moq's browser baseline, `kio-timers`, and caller-sized relinking decision), the TypeScript translator gate that has to beat it, and [rust2-lean](/driver/lean/README.md). m3 holds work that waits on evidence or has no consumer yet:
+consumer: the [rust2-wasm gate](/quest/m2/wasm/README.md) (moq's browser baseline, `kio-timers`, and caller-sized relinking decision), the TypeScript translator gate that has to beat it, [rust2-lean](/driver/lean/README.md), [vango](/quest/m2/vango/README.md) (Cargo replacement over stock `rustc`), and [rust-lite](/quest/m2/rust-lite/README.md) (dev-erased collections, zero-`syn` reflection, and boundary linting). m3 holds work that waits on evidence or has no consumer yet:
 upstream's build-speed levers, which the [build-speed benchmark](/bench/build/README.md)
 measures, the translator's features that wait on [the gate](/quest/m2/wasm/README.md),
 the binding targets planned ahead of a consumer, and what waits on moq. m4 holds long-term
@@ -28,7 +28,11 @@ Speed ranks above API ergonomics, Rust's correctness is kept wherever the target
 it, and what is unsupported fails the export, not the run. The
 [exporter](/ffi/README.md) is the product, WebAssembly its browser
 target, the translator an experiment against that, and build speed a side track that
-keeps only what costs nothing, except for the four performance quests decided below.
+keeps only what costs nothing, except for the four performance quests decided below and
+the 2026-12-09 build-CPU exceptions ([vango](/quest/m2/vango/README.md) and
+[rust-lite](/quest/m2/rust-lite/README.md), added after profiling showed proc-macro
+compilation at 15.6% of clean `moq-relay` CPU and monomorphization/unwinding dominating
+fleet agentic CPU).
 
 Decided with the maintainer on 2026-11-30: rust2 also holds new Rust projects until each
 earns its own repository, as swole and crabx did. The first is [kla](/kla/README.md), moq's

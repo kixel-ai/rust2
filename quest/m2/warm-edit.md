@@ -32,9 +32,8 @@ builds no moq-relay; recheck both once a release does.
 
 What remains, once a Blaze release builds moq-relay on x86-64 Linux: add it as a benchmark
 variant against Cargo on Blaze's own rustc, with the sync and async body edits and their
-exercise, and record the result beside the measurements above. Record evidence for a
-maintained fork in [its ledger](/quest/m4/fork.md), deleting its Parked item only if the
-result adds a reason or a measured gain.
+exercise, and record the result beside the measurements above. Append any new `rustc`-fork
+evidence to [the rustc fork ledger](/quest/m4/fork.md)'s `Reasons to fork rustc`.
 The [relink quest](/quest/m3/relink.md) owns testing the upstream flags when they land.
 
 ## Waiting

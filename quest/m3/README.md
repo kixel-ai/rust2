@@ -72,7 +72,11 @@ Decided with the maintainer on 2026-11-12, in the quest audit:
   positives; a general semver checker, which cargo-semver-checks is taking into cargo; a
   Rust generator over the C ABI as a rebuild firewall; and driver-generated derives,
   since proc macros measured 0.2% of a clean build
-  ([#64](https://github.com/kixel-ai/rust2/pull/64)).
+  ([#64](https://github.com/kixel-ai/rust2/pull/64)). (Amended 2026-12-09: that 0.2%
+  measured macro *expansion* alone; profiling showed proc-macro *compilation* is 15.6%
+  of clean `moq-relay` CPU and generated `serde_derive` code is 46.1% of `moq-auth` IR,
+  opening [vango](/quest/m2/vango/README.md) and [rust-lite](/quest/m2/rust-lite/README.md)
+  in `m2` as exceptions to the "costs nothing" build-speed rule.)
 
 The [dead `pub` spike](https://github.com/kixel-ai/rust2/pull/763) finished on
 2026-11-13 with a go for a compiler-validated audit that preserves original resolved
