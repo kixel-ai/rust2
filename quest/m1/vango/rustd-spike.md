@@ -21,6 +21,10 @@ Non-goals: adopting a toolchain fork permanently before measuring parity and mai
   - Audit `rustd`'s persistent cross-worktree Salsa database + per-function store (`store.rs`, `fragment.rs`, `home.rs`) to inform [mir-vm's persistent frontend spike](/quest/m2/mir-vm/persistent-frontend.md) so we do not duplicate a `ra_ap_*` daemon spike from scratch.
 - **Deliverable:** record all measured numbers, refusal lists, and a concrete adopt / borrow-splicer-only / drop recommendation in [bench/build/README.md](/bench/build/README.md), and update [warm-edit.md](/quest/m2/warm-edit.md) and [elf-splicing.md](/quest/m1/vango/elf-splicing.md) with the verdict.
 
+## Hosts
+
+- linux - `cargo rustd` has never been built or run on Windows, and [the build-speed benchmark](/bench/build/README.md) runs in a Linux Nix dev shell that reads perf counters.
+
 ## Related
 
 - [ELF CGU and surgical overlay splicing and early cutoff in vango](/quest/m1/vango/elf-splicing.md) - primary consumer of `rustd`'s `splice.rs` / `outline.rs` audit
