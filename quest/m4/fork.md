@@ -52,13 +52,13 @@ Each names what the fork changes, the measured gain on moq, and its source.
   only publicly reachable generic/inline/coroutine MIR—only 6.8% of `moq-net --no-default-features`
   MIR statements, 0 public coroutines):
   - **On `moq-relay`'s current `async`-enabled `moq-net` build**: cutoff holds on **0/15 (0.0%)** stock `.rmeta` and **5/15 (33.3%)** header-only stub. Each hit skips 6 downstream crates in `moq-relay`, saving **56–72%** of edit CPU (**19.5s** of 32.5s CI `build`, **7.5s** of 13.2s CI `check`, **6.3s** of 8.8s dev `build`, minus ~0.3–1.1s final link).
-  - **Core-only (`moq-net --no-default-features`)**: cutoff rises to **3/15 (20.0%)** stock `.rmeta` and **7/15 (46.7%)** header-only stub (**7/9 = 77.8%** of API-preserving commits; the remaining 2/9 changed public generic/inline bodies or shifted `line!()`/`panic!` constants inside public inline MIR, confirming the panic-location side table is still required). Downstream consumers only realize this higher rate once `async` adapters move off `moq-net`'s default feature (`moq-dev/moq#11226`).
+  - **Core-only (`moq-net --no-default-features`)**: cutoff rises to **3/15 (20.0%)** stock `.rmeta` and **7/15 (46.7%)** header-only stub (**7/9 = 77.8%** of API-preserving commits; the remaining 2/9 changed public generic/inline bodies or shifted `line!()`/`panic!` constants inside public inline MIR, confirming the panic-location side table is still required). `moq-relay` only realizes this higher rate if `moq-net`'s async sessions (`Server`, `Session`, `Client`) move into a separate downstream adapter crate (`moq-dev/moq#11226`); turning `async` off by default alone still leaves `moq-relay` enabling it.
 
-- **Split `Options::dep_tracking_hash` for cross-command incremental frontend reuse (`check` → `build`, and opt-level-matched `dev` → `release`).**
+- **Split `Options::dep_tracking_hash` for same-profile sequential `check` → `build` incremental frontend reuse.**
   Added 2026-12-09 from the tiered-pipeline CPU spike on `moq` (`ee5ac74371`, `rustc 1.102.0-nightly`):
   - Stock `rustc` rejects `query-cache.bin` (0% reuse) on every transition across `--emit=metadata` → `--emit=metadata,link`, `clippy-driver`, `-W`, `-C debuginfo`, and `-C opt-level=0` → `3` because `Options::dep_tracking_hash()` folds all tracked flags into one session header hash.
-  - Separating frontend options from emit/lint/codegen options lets persisted semantic queries (`typeck_root`, `mir_borrowck`—excluding pre-steal `mir_built`, which is not persisted on disk and depends on `overflow-checks`) survive across **separate sequential `vango check` → `vango build` commands** (same `cfg`, `debug-assertions`, and `overflow-checks`, saving ~15G ins / ~5s on `moq-net`, ~15–25% of `dev build` CPU). Reuse into `release` applies only when `incremental` is enabled for frontend queries and `debug-assertions`/`overflow-checks` match (`cfg(debug_assertions)` changes AST/typeck; `overflow-checks` changes MIR). `parse`/`expand`/`resolve`/`lower_to_hir` (~13% of `check`) still reruns to fingerprint HIR, and inline `#[cfg(test)]` still splits ASTs (`moq-dev/moq#11227`).
-  - [vango fused tiers](/quest/m2/vango/fused-tiers.md) eliminates standalone `clippy` and intra-command throwaway checks on stock `rustc`; sequential `check` → `build` and cross-opt-level reuse require this `rustc` change.
+  - Separating frontend options from `--emit` lets already-persisted `typeck_root` (`7.63G` ins / `26.5%` of `check` on `moq-net` async; `3.15G` / `26.3%` on `--no-default-features`, ~10–14% of `dev build` CPU) survive across **separate sequential `vango check` → `vango build` commands** of the same profile (`cfg`, `debug-assertions`, and `overflow-checks` identical). Neither pre-steal `mir_built` nor `mir_borrowck`'s return value is persisted on disk today (MIR lowering during `build` must recompute them unless the fork also persists them), `parse`/`expand`/`resolve`/`lower_to_hir` (~13% of `check`) still reruns to fingerprint HIR, inline `#[cfg(test)]` still splits ASTs (`moq-dev/moq#11227`), and standard `dev` → `release` cannot reuse frontend state on any current `moq` or `rust2` profile pair because `release` turns off `debug-assertions`, `overflow-checks`, and `incremental`.
+  - Both `moq` and `rust2` already fuse `clippy-driver` into test builds on stock Cargo (`RUSTC_WORKSPACE_WRAPPER=clippy-driver`, carried into [vango](/quest/m2/vango/graph-and-cache.md)), so only sequential `check` → `build` reuse remains a `rustc`-fork lever.
 
 - **Dev-mode polymorphic generics / MIR-level erasure inside rustc (ceiling above library-level rust-lite).**
   Added 2026-12-09 from the `rust-lite` CPU spike on `moq` (`ee5ac74371`, `rustc 1.102.0-nightly`):
@@ -114,8 +114,8 @@ combining `vango` and a `rustc` fork from day one).
 
 - Maintainer: once `vango` and `rust-lite` establish the stock-`rustc` ceiling, decide
   whether the remaining `rustc`-only reasons above (stable `DefIndex`/SVH header-only
-  `.rmeta` early cutoff, split `Options::dep_tracking_hash` for cross-command `check` → `build`
-  and `dev` → `release` frontend reuse, or dev-mode polymorphic generics for third-party crates)
+  `.rmeta` early cutoff, split `Options::dep_tracking_hash` for same-profile sequential
+  `check` → `build` frontend reuse, or dev-mode polymorphic generics for third-party crates)
   pay for carrying a `rustc` fork.
   - Keep stock `rustc` (Recommended) - avoid compiler-fork maintenance unless residual third-party CPU justifies it
-  - Fork `rustc` - take on compiler upkeep for MIR-level polymorphic generics and stable `DefIndex`/SVH cutoff
+  - Fork `rustc` - take on compiler upkeep for MIR-level polymorphic generics, stable `DefIndex`/SVH cutoff, and split `Options::dep_tracking_hash` reuse
