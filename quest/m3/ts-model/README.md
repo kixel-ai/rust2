@@ -27,7 +27,7 @@ hot paths:
 - ✅ **Keep `ts-model` alive in `m3` behind the WASM gate via a single-threaded `wasm32`
   safe backend in `kio` and `moq-net`:** ship `moq-net` to browsers via `rust2-wasm` first,
   keep `ts-model` waiting on [the WASM gate](/quest/m2/wasm/README.md) (and therefore on
-  [dom-boundary-bench](/quest/m1/ts-simplify/dom-boundary-bench.md)), and settle the model's
+  [dom-boundary-bench](/quest/m2/wasm/dom-boundary-bench.md)), and settle the model's
   translation path now through standard
   `#[cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))]` safe backends for
   `kio::log` and `moq_net::model::frame::Segment`
@@ -44,12 +44,14 @@ hot paths:
   `dom-boundary-bench`).
 - ✅ **Move `routes.md` here from `m2/wasm/`:** unblocks
   [the WASM gate](/quest/m2/wasm/README.md) (and `moq-dev/moq`'s `@moq/net` WASM adoption)
-  so the gate evaluates on [dom-boundary-bench](/quest/m1/ts-simplify/dom-boundary-bench.md)
+  so the gate evaluates on [dom-boundary-bench](/quest/m2/wasm/dom-boundary-bench.md)
   and the existing codec routes without waiting on `ts-model`, while keeping the `bench/ffi`
   model comparison sequenced right after [translate.md](/quest/m3/ts-model/translate.md).
   This supersedes the 2026-11-12 part that made `routes.md` a prerequisite of the gate
   (rejected: deleting `routes.md`; keeping `routes.md` inside `m2/wasm/`).
 
-## Required
+Decided 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ keep `ts-model` in `m3` waiting only on `moq-dev/moq#11103` (dropping the retired kill-switch `Required` on [m2/wasm](/quest/m2/wasm/README.md)).
 
-- [rust2-wasm](/quest/m2/wasm/README.md) - its gate evaluates WASM-first browser delivery and DOM/Web-API boundary translation before expanding translation to `moq-net`'s model
+## Related
+
+- [rust2-wasm](/quest/m2/wasm/README.md) - compares DOM/Web-API pipelines and crate-split trade-offs against `rust2-ts`

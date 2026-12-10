@@ -66,7 +66,7 @@ The `mostly-unused` variant enables Cargo's unstable profile hint and sets
 outside the workspace, leaving moq's own crates unchanged.
 It compares against `nightly`; [the bare-metal run](#reference-report-on-bare-metal) measured it slower, so no recommendation follows.
 
-Blaze is no variant: the two that measured its pre-rename commit `d4f6027` (then named ra-jit) were removed on 2026-11-29, and [their results stay as history](#blaze-before-its-rename). [The warm edit quest](/quest/m2/warm-edit.md) adds current Blaze once a release builds moq-relay.
+Blaze is no variant: the two that measured its pre-rename commit `d4f6027` (then named ra-jit) were removed on 2026-11-29, and [their results stay as history](#blaze-before-its-rename). Current Blaze no longer ships Linux x86-64 archives and fails on `moq-relay`; warm-edit evaluation moved to [vango](/quest/m1/vango/rustd-spike.md).
 
 The report shows wall time (trimmed mean, and mean ± standard deviation), CPU time and its change against the base, retired instructions, and peak RSS, all from hyperfine.
 A busy host adds an occasional slow run, which on an edit of a few seconds can move a mean by over 10%, so the change against a base compares trimmed means, which drop each variant's fastest and slowest run; CPU time and instructions are trimmed means too.
@@ -175,7 +175,7 @@ Its measured results are in the [reference report](#reference-report-on-bare-met
 
 ## Edit to run
 
-Measured on 2026-11-29 for the [warm edit quest](/quest/m2/warm-edit.md): how long after a moq-net body edit moq-relay runs the changed code.
+Measured on 2026-11-29 for the edit-to-run baseline: how long after a moq-net body edit moq-relay runs the changed code.
 Rows are the ra-jit job of `just bench` at rust2 `9b3f632`, run on `desktop` (Core Ultra 7 270K Plus, 24 CPUs) while agents loaded it, 5 runs each; a second run of 2 each at `e9ee969` agreed. Cargo here is the `ra-jit-baseline` variant, rustc 1.99.0.
 The run is the [exercise](#scenarios), timed inside the edit's wall time.
 

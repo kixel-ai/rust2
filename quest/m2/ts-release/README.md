@@ -18,7 +18,7 @@ Decided with the maintainer on 2026-12-03 (earlier session and `/quest-plan` in 
 - ✅ **MIR sysroot outside Nix (shared OS user cache from `rust-src`):** auto-build once per `(nightly, target, profile)` into the OS user cache directory via offline `cargo check -Zbuild-std=core,alloc,std,panic_abort`, overridable with `RUST2_SYSROOT` for Nix, verifying cold wall time empirically (rejected: hosting and downloading prebuilt sysroot tarballs from GitHub Releases; keeping per-target-directory `-Zbuild-std` rebuilds).
 - ✅ **Release plumbing and workspace layout:** wait on [rust2-release](/release/README.md), publish `rust2-driver` and `rust2-ts` from the existing unified nightly workspace at the repository root (landed in [PR #1300](https://github.com/kixel-ai/rust2/pull/1300), `go/` since deleted, and stable FFI backends move out in [ffi-split](/quest/m1/ffi-split/README.md)), extend `rust2-release` with `--manifest-path` / multi-workspace support so `rust2` can dogfood it across stable and nightly workspaces, and use `crabx` as is, with `binaries.yml` landed before `0.1.0` so it builds, attests, and publishes archives after each publish ([kixel-ai/crabx#140](https://github.com/kixel-ai/crabx/issues/140)'s pre-publish candidate archives were closed as won't fix on 2026-12-05) (rejected: pre-publish candidate archives; keeping separate nightly workspaces; adding a temporary `kla.yml`-style publish workflow for `rust2-ts`).
 
-Decided with the maintainer on 2026-12-04 (`/quest-plan` in `rust2`): ✅ pause this epic behind [simplify rust2-ts](/quest/m1/ts-simplify/README.md) so prebuilt `rust2-ts` binaries ship the slimmed safe-Rust DOM/Web-API translator over `@rust2/std` rather than locking in the 90k-LOC design (rejected: keeping `ts-release` shipping in parallel during simplification).
+Decided with the maintainer on 2026-12-04 and 2026-12-10 (`/quest-plan` in `rust2`): ✅ keep prebuilt `rust2-ts` publishing behind [simplify rust2-ts](/quest/m1/ts-simplify/README.md) (whose `dom-boundary-bench` moved to `m2/wasm/` so `ts-release` waits only on `rust2-ts` code simplification, not on benchmarking), and extract shared [driver-launcher-sysroot](/quest/m2/driver-launcher-sysroot.md) and [release-multi-workspace](/quest/m2/release-multi-workspace.md) out of this epic so `ts-simplify` does not block them.
 
 ## Required
 
@@ -27,5 +27,5 @@ Decided with the maintainer on 2026-12-04 (`/quest-plan` in `rust2`): ✅ pause 
 ## Related
 
 - [Bump the rustc nightly, on a schedule](/quest/m0/nightly-bump.md) - cuts breaking `0.(MINOR+1).0` releases once `rust2-ts` and `rust2-driver` publish
-- [rust2-ts with no ts.toml](/quest/m3/ts-configless.md) - retires `[bind]` and `--cfg rust2_ts` behind the WASM gate
+- [rust2-ts with no ts.toml](/quest/m3/ts-configless.md) - retires `[bind]` and `--cfg rust2_ts` for safe-Rust crates
 - [type-check in process with tsrs](/quest/m3/ts-tsrs.md) - removes the remaining external `tsc` dependency for `[bind]` users once `tsrs` stabilizes

@@ -26,7 +26,7 @@ Tests: CLI unit tests for `--version`/`-V`, `--flag=value`, optional `--config`,
 
 ## Required
 
-- [Shared driver launcher, setup subcommand, and user-cached MIR sysroot](/quest/m2/ts-release/launcher-and-sysroot.md) - provides the launcher entry point and embedded pinned-nightly metadata that `--version` prints
+- [Shared driver launcher, setup subcommand, and user-cached MIR sysroot](/quest/m2/driver-launcher-sysroot.md) - provides the launcher entry point and embedded pinned-nightly metadata that `--version` prints
 
 ## Related
 

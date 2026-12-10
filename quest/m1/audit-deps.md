@@ -8,6 +8,6 @@ Run the `deps` audit: `quest audit deps` prints what it checks, what each findin
 
 - deps
 
-## Required
+## Scheduled
 
-- [m0](/quest/m0/README.md) - the audit runs after it
+- 2026-12-28 - staggered audit cadence (avoids deadlocking on recurring m0 quests)
