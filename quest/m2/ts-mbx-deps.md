@@ -13,18 +13,20 @@ Split out of [#1232](https://github.com/kixel-ai/rust2/pull/1232#issuecomment-73
    - mbx 2.0's Cargo shim exports no `RUSTC_WRAPPER` to a program `cargo run` starts, and the driver's `cargo` is the toolchain's (`CARGO`), so today every translator's own cargo, Lean's [#1232](https://github.com/kixel-ai/rust2/pull/1232) route included, runs outside mbx; reaching it takes running that cargo through mbx's shim.
    - Under the shim, a preset `RUSTC_WRAPPER` (rust2-ts's `Wrap::All`) makes mbx defer the whole build. Forwarding each unselected, non-incremental compile from rust2-ts back to the session's `mbx-rustc` (with any `--sysroot` the job adds, which mbx keys literally for a Nix-store path) reaches mbx, but the deferred session records no predictions: two cold targets gave 0 lookups for 118 forwarded compiles, against 107 of 112 hits for the same `cargo check` without the wrapper.
    - mbx caches dependencies around a `RUSTC_WORKSPACE_WRAPPER` (`Wrap::Workspace`), but Cargo runs that wrapper only for workspace members (`ws.is_member`), and the browser root's path dependency on the package is not one, so the package compiles through mbx as a plain dependency and is never translated.
-3. Verify against an empty Cargo target on Linux (and the Windows route that logged the bypasses): record hits, bypass reasons, and wall/CPU time; compare generated output and source maps against uncached routing; and verify that changing a dependency body, flag value, or wasm sysroot invalidates affected artifacts.
+   - The deferred-session bypass is not new to 2.0: mbx has bypassed wrapper chaining since 1.31, per [jdx/mr-boxington#1078](https://github.com/jdx/mr-boxington/discussions/1078).
+   - Uncached baseline: a cold moq-net translation on Windows took about 36 s of cargo time (`-Zbuild-std`, no sysroot).
 
 Decided 2026-12-02 (maintainer, /quest-import):
 
 - ✅ Agent files an upstream `jdx/mr-boxington` Discussion with measured repro, then waits for release (rejected: wait passively without filing a Discussion).
 
-## Waiting
+Decided 2026-12-09 (maintainer, [/quest-run](https://github.com/kixel-ai/rust2/pull/1298#issuecomment-7575908499)):
 
-- Maintainer: How should rust2-ts reach mbx 2.0's cache, given a preset `RUSTC_WRAPPER` disables its lookups and its supported `RUSTC_WORKSPACE_WRAPPER` route never runs the translator on the browser root's package (moq-net's case; see step 2)?
-  - Ask mbx upstream (Recommended) - file a `jdx/mr-boxington` Discussion asking that a deferred wrapper's calls back into `mbx-rustc` still look up and record predictions (or for an explicit chaining protocol); rust2-ts then keeps `Wrap::All`, so the callback runs on any selected package, and forwards the rest, as the measured prototype does
-  - Translate in direct calls - take `Wrap::Workspace` and translate the selected package when it reaches rust2-ts as a plain compile, relying on mbx bypassing that compile because it carries incremental state; works today but breaks silently into a hard error whenever mbx's incremental policy caches it (such as `CARGO_INCREMENTAL=0` or shared incremental in CI)
-  - Members only - take `Wrap::Workspace` only when no browser root is needed and keep the root case uncached, which leaves moq-net, the first consumer, cold
+- ✅ Park this quest and stop searching for a route; keep the findings above and [the driver shim follow-up](/quest/m1/driver-mbx-shim.md) (rejected: an upstream mbx Discussion asking that a deferred wrapper's calls back into `mbx-rustc` look up, translating when rust2-ts runs as the compiler (`Wrap::Workspace` relying on mbx bypassing the incremental compile), and a members-only route that leaves moq-net uncached).
+
+## Parked
+
+- until [vango](/quest/m1/vango/README.md) changes how builds run - neither mbx route reaches the browser root's package; once vango drives rustc itself, revisit whether rust2-ts dependencies can share its cache instead, and pick the route and the empty-target verification (hits, byte-identical output and source maps, invalidation on a dependency body, flag value, or wasm sysroot change) from there.
 
 ## Closes
 

@@ -13,4 +13,4 @@ Found 2026-12-09 in [#1298](https://github.com/kixel-ai/rust2/pull/1298) on Wind
 
 ## Related
 
-- [rust2-ts dependencies through mbx](/quest/m2/ts-mbx-deps.md) - needs the same session, plus a route for the browser root's package
+- [rust2-ts dependencies through mbx](/quest/m2/ts-mbx-deps.md) - parked; needs the same session, plus a route for the browser root's package
