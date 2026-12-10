@@ -18,7 +18,8 @@ Implement the iterator design the [Ref and iterator spike](/bench/ffi/refs.md) s
 
 ## Required
 
-- [Ref<T> and RefMut<T>](/quest/m1/ffi-refs/references.md) - provides the runtime-checked `Ref<T>` / `RefMut<T>` wrappers yielded by `next()`
+- [Core std_ref ABI and C references](/quest/m1/ffi-refs/references.md) - provides the runtime-checked `Ref<T>` / `RefMut<T>` core and extractor region rules yielded by `next()`
+- [Split rust2-ffi into stable per-language crates](/quest/m1/ffi-split/README.md) - isolates each language backend before wiring lazy iterator support across bindings
 
 ## Closes
 

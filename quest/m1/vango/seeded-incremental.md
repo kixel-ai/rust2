@@ -1,10 +1,10 @@
-# [M] Canonical-mount seeded incremental across worktrees and Tailscale seed sync
+# [M] Canonical-mount seeded incremental across local worktrees in vango
 
 ## Goal
 
-`vango` executes Linux `rustc` actions inside an unprivileged canonical mount namespace (`CLONE_NEWUSER | CLONE_NEWNS`, binding the checkout to `/vango/ws` and output directory to `/vango/out`) and seeds every fresh agent worktree's `-C incremental` directory via copy-on-write reflink (`cp --reflink=always` / `FICLONE`) from the host's pre-warmed `main` incremental snapshot, eliminating both the fresh-worktree first-edit rebuild cliff (`1,157G -> ~170G` on `moq`) and `env!("CARGO_MANIFEST_DIR")` cross-worktree cache misses (`469G` across 5 `moq` targets) on stock stable `rustc 1.98.1`, plus spiking compressed `main` incremental seed sync across hosts over Tailscale.
+`vango` executes Linux `rustc` actions inside an unprivileged canonical mount namespace (`CLONE_NEWUSER | CLONE_NEWNS`, binding the checkout to `/vango/ws` and output directory to `/vango/out`) and seeds every fresh agent worktree's `-C incremental` directory via copy-on-write reflink (`cp --reflink=always` / `FICLONE`) from the host's pre-warmed `main` incremental snapshot, eliminating both the fresh-worktree first-edit rebuild cliff (`1,157G -> ~170G` on `moq`) and `env!("CARGO_MANIFEST_DIR")` cross-worktree cache misses (`469G` across 5 `moq` targets) on stock stable `rustc 1.98.1`.
 
-Non-goals: forking `rustc`; modifying `mbx` remote action keys for non-incremental artifacts; requiring root privileges or persistent FUSE mounts.
+Non-goals: cross-host Tailscale seed sync (split to [vango-tailscale-seeds](/quest/m2/vango-tailscale-seeds.md)), forking `rustc`, modifying `mbx` remote action keys for non-incremental artifacts, or requiring root privileges or persistent FUSE mounts.
 
 ## Plan
 
@@ -21,13 +21,16 @@ Grounded in the 2026-12-09 live prototype on `kla` (stock stable `rustc 1.98.1`,
   - **Runtime path contract for tests and standalone binaries:** because `env!("CARGO_MANIFEST_DIR")` and `CARGO_TARGET_TMPDIR` embed `/vango/ws/...` inside binaries compiled in the namespace, `vango test` ([test-runner](/quest/m1/vango/test-runner.md)) and `vango run` must execute those binaries (and their child processes, such as Node in `ts/tests/runtime.rs`) inside the matching user+mount namespace binding `<worktree> -> /vango/ws` and the matching `/vango/out/<unit-id>` mounts. For standalone `vango build` / `--release` artifacts intended to execute outside `vango`, retain real host paths (skipping `/vango/ws` canonicalization) so shipped binaries never embed `/vango/ws`.
   - Fall back cleanly (skipping mount canonicalization and seeded incremental) on platforms or restricted containers where unprivileged `CLONE_NEWUSER | CLONE_NEWNS` is unavailable (macOS, Windows, nested sandboxes).
   - Remap diagnostic paths from `/vango/ws/...` back to the caller's real worktree path in stderr and JSON diagnostics before printing so editors and agents receive exact clickable local paths.
-- **Per-base-commit incremental seed store (local CoW + Tailscale sync spike):**
+- **Per-base-commit local incremental seed store (CoW reflink):**
   - Maintain a bounded LRU of pre-warmed incremental seed directories keyed by `(repo, base_commit, toolchain, profile, target, features, emit, driver, tracked_flags, cfg)` under `vango`'s cache root (matching [graph-and-cache](/quest/m1/vango/graph-and-cache.md)'s `(emit, driver)` incremental-dir separation so `vango build` and `vango test` with `clippy-driver` never cross-seed incompatible sessions), refreshed automatically whenever a clean `main` build finishes.
   - On a fresh worktree's first build, detect its `merge-base` against `main` (or the nearest cached seed commit) and clone matching crate incremental dirs into the worktree's private incremental dir via `FICLONE` / reflink (falling back to skipping seeding on non-reflink filesystems if copy cost exceeds threshold).
-  - **Cross-host Tailscale seed sync spike:** cross-host incremental seeds only hit if `CARGO_HOME` and toolchain sysroot paths are also canonicalized inside the mount namespace (or hosts share identical Nix store paths via `quest/nixpkgs`). Measure zstd-compressed size, transfer time over Tailscale (via `mbx-cache` or an object endpoint), and whether cold hosts actually edit often enough to justify multi-GB transfers compared to local `17 ms` `main` reflink seeds; gate remote seed sync on positive end-to-end CPU + wall time savings.
 - **Verification:**
   - Verify bit-for-bit test parity (including `env!("CARGO_MANIFEST_DIR")` fixture tests and child processes like `ts/tests/runtime.rs`) across two distinct worktree paths on stock stable `1.98.1` (`kla` and `moq-net`), plus a separate pinned-nightly verification pass with `-Z incremental-verify-ich` confirming zero incremental hash mismatches.
   - Measure fresh-worktree first-edit retired instructions and CPU seconds on `moq` (`moq-net` body edit) in [the build-speed benchmark](/bench/build/README.md) against stock Cargo + `mbx` (`1,157G` baseline).
+
+## Hosts
+
+- linux - requires Linux unprivileged user/mount namespaces (`CLONE_NEWUSER | CLONE_NEWNS`), XFS/CoW `FICLONE` reflink, and `bench/build` perf counters
 
 ## Required
 
@@ -35,5 +38,5 @@ Grounded in the 2026-12-09 live prototype on `kla` (stock stable `rustc 1.98.1`,
 
 ## Related
 
-- [ELF CGU and surgical overlay splicing and early cutoff in vango](/quest/m1/vango/elf-splicing.md) - pairs seeded incremental on the edited crate with 2 ms ELF splicing to skip downstream crates and linking
+- [ELF CGU and surgical overlay splicing and early cutoff in vango](/quest/m2/vango-elf-splicing.md) - pairs seeded incremental on the edited crate with 2 ms ELF splicing to skip downstream crates and linking
 - [Waiting: a rustc fork](/quest/m4/fork.md) - records stock-`rustc` cross-worktree incremental reuse without a compiler fork

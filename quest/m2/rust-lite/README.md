@@ -1,8 +1,8 @@
-# [L] rust-lite: dev-erased primitives and zero-syn reflection
+# rust-lite: dev-erased primitives and zero-syn reflection
 
 ## Goal
 
-Ship reusable `rust-lite` building blocks in `rust2`—dev-erased `BTreeMap`/`HashMap` collections, a zero-`syn` static `FieldDesc` reflection JSON codec, a `rustc_driver` crate-boundary monomorphization and poll-first (`--deny-async`) linter, and a `panic-abort` build benchmark variant—so `rust2-ffi` and `moq` cut monomorphization, coroutine, LLVM codegen, and `serde_derive` CPU without forking `rustc`.
+Ship reusable `rust-lite` building blocks in `rust2` (dev-erased `BTreeMap`/`HashMap` collections, a zero-`syn` static `FieldDesc` reflection JSON codec, and a `rustc_driver` crate-boundary monomorphization and poll-first `--deny-async` linter; the `panic-abort` benchmark variant moved to [m1/vango](/quest/m1/vango/bench-panic-abort.md)) so `rust2-ffi` and `moq` cut monomorphization, coroutine, LLVM codegen, and `serde_derive` CPU without forking `rustc`.
 
 Non-goals: adding config files to consumers, or regressing release hot-path throughput without measurement. Dev-erased collections switch back to zero-cost `std::collections` in release via `cfg(debug_assertions)` (or a `vango` cfg); `reflection-json` and `boundary-lint`'s boxing rules apply in release as well (targeting cold/control-plane boundaries) and gate adoption on `swole` runtime benchmarks.
 

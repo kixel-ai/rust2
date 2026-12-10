@@ -8,6 +8,6 @@ Run the `docs` audit: `quest audit docs` prints what it checks, what each findin
 
 - docs
 
-## Required
+## Scheduled
 
-- [m0](/quest/m0/README.md) - the audit runs after it
+- 2027-01-18 - staggered audit cadence (avoids deadlocking on recurring m0 quests)

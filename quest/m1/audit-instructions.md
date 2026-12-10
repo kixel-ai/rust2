@@ -8,6 +8,6 @@ Run the `instructions` audit: `quest audit instructions` prints what it checks, 
 
 - instructions
 
-## Required
+## Scheduled
 
-- [m0](/quest/m0/README.md) - the audit runs after it
+- 2027-01-25 - staggered audit cadence (avoids deadlocking on recurring m0 quests)

@@ -13,7 +13,7 @@ Decided 2026-12-08 (maintainer, `/quest-import` on [#1538](https://github.com/ki
 Root cause (from [#1519](https://github.com/kixel-ai/rust2/pull/1519)):
 
 - Since [#1519](https://github.com/kixel-ai/rust2/pull/1519), `HashMap`/`HashSet` with scalar or (outside Swift) `String` keys cross as native maps/sets, while non-native keys (records, enums, tuples) cross as lists of pairs/items in Rust's randomized `RandomState` iteration order.
-- Python (`ffi/src/python.rs:3089-3163`, `record_class`) and Kotlin (`ffi/src/kotlin.rs:773-791, 2189-2192, 2510-2512`, `data class` / `Self::contents`) compare records and data-enum variants in the binding positionally, so two Rust-equal records holding a non-native-key `HashMap`/`HashSet` can compare unequal (and hash differently in Kotlin) when Rust iterates them in different orders.
+- Python (`ffi/src/python.rs:3110-3185`, `record_class`) and Kotlin (`ffi/src/kotlin.rs:801-820`, `data class` / `Self::contents`) compare records and data-enum variants in the binding positionally, so two Rust-equal records holding a non-native-key `HashMap`/`HashSet` can compare unequal (and hash differently in Kotlin) when Rust iterates them in different orders.
 
 Implementation:
 
