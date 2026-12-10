@@ -2,7 +2,7 @@
 
 ## Goal
 
-`rust2-ffi`'s `[profile.dev.package.rust2-ffi]` `opt-level` is whichever of 3, 1 and 0 makes the merge queue's `ffi` test phase cheapest, cold and warm, with `rust2-driver`, `rust2-extract` and `rust2-ir` held at 3, and the table in `bench/ffi/README.md` ("The export's cache") records the measurement behind it.
+The dev `opt-level` of the package that holds `rust2-ffi`'s generators is whichever of 3, 1 and 0 makes the merge queue's `ffi` test phase cheapest, cold and warm, with `rust2-driver`, `rust2-extract` and `rust2-ir` held at 3, and the table in `bench/ffi/README.md` ("The export's cache") records the measurement behind it.
 
 Non-goals: changing the other three packages' levels, the release profile, or how the export is cached.
 
@@ -13,11 +13,20 @@ The root `Cargo.toml` builds `rust2-driver`, `rust2-extract`, `rust2-ffi` and `r
 Decided 2026-12-09 (maintainer, `/quest-import` on [#1550](https://github.com/kixel-ai/rust2/issues/1550)):
 
 - ✅ Measure, then set the cheapest level (rejected: lowering to 1 on the compile-time breakdown alone, which measures building the driver and not running it).
-- ✅ `opt-level` is the only knob: Cargo has no per-package `lto`, and the ThinLTO in the breakdown is rustc's local ThinLTO over the crate's own codegen units, which an optimized build of several units runs by default (rejected: a separate "disable ThinLTO in dev" lever).
+- ✅ `opt-level` is the knob this quest turns: Cargo has no per-package `lto`, and the ThinLTO in the breakdown is rustc's local ThinLTO over the crate's own codegen units, which any optimized build of several units runs (rejected: a separate "disable ThinLTO in dev" lever).
 
-Measure as the existing table does, so its rows compare: the stand-in's export alone, `rust2-ffi`'s build, and the queue's whole `ffi` test phase (`just test` since `origin/main`, through `quest gate`), cold (`ffi/target` removed) and warm (`ffi/src/main.rs` touched, or the file that holds the code if [the drivers' libraries](/quest/m0/driver-lib-cache.md) landed first, so `rust2-ffi` rebuilds and nothing else does). One row per level of `rust2-ffi`, 3, 1 and 0, wall and CPU time, each from the same host and commit, with the host, its load average, the commit and the mbx version beside the table. A gap inside the run-to-run noise picks the lower level, which is the cheaper edit. Check that the export's output is byte-identical across the three levels.
+The tables to vary and, if 0 wins, delete are those of the package that holds the generators: `rust2-ffi` today, or the sibling package [the drivers' libraries](/quest/m0/driver-lib-cache.md) moved them to, if it landed first and chose one.
 
-Then set the level in the root `Cargo.toml`, rewrite its comment and the README's paragraph under the table to the new numbers, and replace the table's rows that the move of collection made stale rather than appending beside them. If 0 wins, delete the `[profile.dev.package.rust2-ffi]` table.
+Measure as the existing table does, so its rows compare: the stand-in's export alone, the generators' build, and the queue's `ffi` test phase, cold and warm. One row per level, 3, 1 and 0, wall and CPU time, each from the same host and commit, with the host, its load average, the commit and the mbx version beside the table.
+
+- Run the phase as `just test --only=ffi` through `quest gate` for every row. `just test` since `origin/main` selects lanes by the diff, and the level's own `Cargo.toml` edit is a diff the control at 3 lacks, so it would time different lanes per row.
+- Cold removes `ffi/target`.
+- Warm is the same small edit to a generator's source at every level, one that changes the compiled code and leaves every export's output as it was, such as a string a refusal prints. A touch is not enough: mbx keys a compile by content, so it would serve the unchanged crate from the cold run's store, and the fixtures key their reuse on the executable's bytes (`ffi/src/reuse.rs`), so an identical binary would skip the generators the row is there to time. Check in each warm run that the generators' crate compiled rather than hit, and that the fixtures regenerated rather than reused.
+- Check that the export's output is byte-identical across the three levels.
+
+A gap inside the run-to-run noise picks the lower level, which is the cheaper edit.
+
+Then set the level in the root `Cargo.toml`, rewrite its comment and the README's paragraph under the table to the new numbers, and replace the table's rows that the move of collection made stale rather than appending beside them. If 0 wins, delete the package's `[profile.dev.package.*]` table.
 
 ## Hosts
 
