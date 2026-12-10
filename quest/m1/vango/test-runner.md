@@ -2,9 +2,9 @@
 
 ## Goal
 
-`vango test` absorbs `swole test`'s configless deterministic test runner over `vango`'s compiled test targets—parallel sharded `--test-threads=1` batches with per-test `--timeout` bounds, fused `clippy-driver` with `warnings = deny`, hermetic Linux sandboxing and deterministic clock/RNG/sleep-abort preload (including native macOS preload checks), Cargo target-runner chaining and `cross --init`, and per-target content-addressed test-result caching—retiring `cargo nextest` and `kixel-ai/swole`'s `quest/m1/test/` epic.
+`vango test` absorbs `swole test`'s configless deterministic test runner over `vango`'s compiled test targets (parallel sharded `--test-threads=1` batches with per-test `--timeout` bounds, fused `clippy-driver` with `warnings = deny`, hermetic Linux sandboxing and deterministic clock/RNG/sleep-abort preload including native macOS preload checks, Cargo target-runner chaining and `cross --init`, and per-target content-addressed test-result caching over `mbx-cache`), retiring `cargo nextest` and `kixel-ai/swole`'s `quest/m1/test/` epic.
 
-Non-goals: moving `swole`'s `sim`/`quick`/`bench` benchmarking harness into `vango`; introducing per-repo test config files (`.config/nextest.toml`, `vango.toml`).
+Non-goals: moving `swole`'s `sim`/`quick`/`bench` benchmarking harness into `vango`; introducing per-repo test config files (`.config/nextest.toml`, `vango.toml`); duplicating `quest test`'s polyglot task orchestration (JS/TS/Bun, Nix, Go, C++, repo lints) inside `vango`.
 
 ## Plan
 
@@ -19,6 +19,9 @@ Decided 2026-12-09 (maintainer, `/quest-plan`): ✅ fold `swole test` into `vang
   - Preserve `swole test`'s startup deadline and reset `--timeout` (default `60s`) for each `libtest` case as it starts (bounding non-`libtest` executables whole), zero retries, and solo-retry on batch failure to isolate shared-state leaks.
   - Keep strict Linux namespace/Landlock sandboxing and deterministic RNG/clock/sleep-abort preload on by default (`--no-sandbox`, `--real-time`, `--no-cache` opt-outs). On native macOS, disable only the Linux sandbox and cache reads/writes while retaining native macOS deterministic clock/RNG/sleep preload checks (`swole`'s `macos-preload` contract); disable preload on foreign target runners (`simctl`, `sde`, `qemu`, `wasmtime`, `adb`, `cross --init`).
   - Keep fused `clippy-driver` + `warnings = deny` (`--no-clippy`, `--allow-warnings` opt-outs) on the stock `rustc` path; when [dedup-lib-test](/quest/m1/vango/dedup-lib-test.md)'s custom `rustc_driver` is active, coordinate linting as specified there so warnings are never silently dropped.
+- **Interface boundary with `quest test` (`quest.toml`)**: `vango test` and `quest test` compose cleanly without duplicating responsibilities while sharing the same tailnet cache (`mbx-cache` / `kixel.quest` task cache):
+  - `vango test` owns Rust-internal compilation, linking, sandboxing, deterministic preload, and per-target Rust ELF/object + traced-fixture test caching over `mbx-cache`. It honors workspace package filters (such as `QUEST_CARGO_PACKAGES` / `-p <pkg>`) and emits standard JUnit XML (and optional Bencher metrics JSON) so outer task runners can consume its results directly.
+  - `quest test` (`quest.toml`) owns polyglot task orchestration and content-addressed task caching for JS/TS/Bun, Nix, Go, C++, repo lints, and cross-language integration tasks over the same tailnet/remote cache, invoking `vango test` as the command inside Rust `[tests.<name>]` tasks without inspecting Rust `.rcgu.o`/ELF segments, linking Rust test binaries, or duplicating per-target Rust test caching.
 - Verify parity across `vango`'s named consumers (`moq` and `rust2`) before retiring `swole test` (`kixel-ai/swole#294`; `rind` adoption follows once `moq` and `rust2` parity holds).
 
 ## Required
