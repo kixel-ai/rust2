@@ -19,17 +19,26 @@ export class Dropper {
 }
 
 export function fmt$fmt_Debug(self: Dropper, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.debugStructFinishNonExhaustive(rs.debugStructField(rs.fmtDebugStruct(f, "Dropper"), "tag", (f: rs.Formatter) => rs.u8Debug(self.tag, f)));
+	const _5: rs.DebugStruct = rs.fmtDebugStruct(f, "Dropper");
+	const _8: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self.tag, f);
+	const _3: rs.DebugStruct = rs.debugStructField(_5, "tag", _8);
+	return rs.debugStructFinishNonExhaustive(_3);
 }
 
 export function fmt$fmt_Display(self: Dropper, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
 	const arg = self.tag;
-	return rs.fmtPad(f, rs.fmtFormat(["n", (f: rs.Formatter) => rs.u8Display(arg, f)]).v);
+	const args3 = [(f: rs.Formatter) => rs.u8Display(arg, f)];
+	const _6: rs.String = rs.fmtFormat(["n", args3[0]]);
+	const _5: rs.String = _6;
+	const _3: string = _5.v;
+	return rs.fmtPad(f, _3);
 }
 
 export function drop$ops_Drop(self: Dropper): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log.value);
-	rs.byteVecPush(_5.value, self.tag);
+	const _6: rs.RefCell<rs.ByteVec> = self.log.value;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_6);
+	const _8: rs.u8 = self.tag;
+	rs.byteVecPush(_5.value, _8);
 	rs.refMutRelease(_5);
 }
 

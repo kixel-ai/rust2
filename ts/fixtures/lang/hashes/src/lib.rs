@@ -26,5 +26,6 @@ fn cases() -> Vec<(&'static str, Case)> {
 		("hashes::maps", |_, data, out| hashes::maps(data, out)),
 		("hashes::equal", |_, data, out| hashes::equal(data, out)),
 		("hashes::defaults", |_, data, out| hashes::defaults(data, out)),
+		("hashes::marked", |_, data, out| hashes::marked(data, out)),
 	]
 }

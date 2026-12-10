@@ -12,8 +12,10 @@ export interface Bare {
 }
 
 export function finish$hash_Hasher(self: Bare): rs.u64 {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(self._0);
-	const _0: rs.u64 = _5.value.length as rs.u64;
+	const _6: rs.RefCell<rs.ByteVec> = self._0;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrow(_6);
+	const _3: rs.ByteVec = _5.value;
+	const _0: rs.u64 = _3.length as rs.u64;
 	rs.refRelease(_5);
 	return _0;
 }
@@ -22,7 +24,8 @@ export function finish$hash_Hasher(self: Bare): rs.u64 {
 export const hasher$hash_Hasher: rs.HasherImpl<Bare> = { write: write$hash_Hasher as (a0: Bare, a1: rs.ByteSlice) => undefined, finish: finish$hash_Hasher };
 
 export function write$hash_Hasher(self: Bare, bytes: rs.ByteSlice): void {
-	record(self._0, 119, bytes);
+	const _4: rs.RefCell<rs.ByteVec> = self._0;
+	record(_4, 119, bytes);
 }
 
 //# sourceMappingURL=hashes.Bare.ts.map

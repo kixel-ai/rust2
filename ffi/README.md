@@ -62,8 +62,10 @@ it was declared (the manifest, cargo's config, `--config`, or the environment), 
 its source's URL.
 A `[replace]` from the source it replaces, which no `[patch]` can carry, is an error.
 Beside the C header, `include/<prefix>.hpp` holds the same API in C++, over a header per crate,
-`kotlin/<prefix>.kt` holds it in Kotlin, over JNI functions the crate builds with
-`--features kotlin`, beside `kotlin/FastNative.kt`, an annotation a build may need with it, and
+`kotlin/<prefix>.kt` holds it in Kotlin, with `kotlin/<prefix>_2.kt` and on for an API too
+large for one file's class, over JNI functions the crate builds with
+`--features kotlin`, beside `kotlin/rust2/std/`, the `rust2.std` package's sources it imports
+and `FastNative.kt`, an annotation a build may need with it, and
 `kotlin/<prefix>.pro` the R8 and ProGuard rules keeping what those functions look up by
 name. `python/<prefix>.py` holds it in Python, over a CPython
 extension the crate builds with `--features python`, `swift/<prefix>.swift` holds it in
@@ -77,7 +79,7 @@ crate builds with `--target wasm32-wasip1 --features web`. When any other target
 and when any 64-bit little-endian target is, `node/` holds it for Node, Bun, and Deno, the
 web's TypeScript over a Node-API addon the crate builds with `--features node`.
 An export again rewrites only the files whose content changed, and removes from
-`include/<prefix>/`, `go/`, `web/`, `node/`, and `react-native/` but its `libs/`, which the app builds
+`include/<prefix>/`, `include/rust2/`, `go/`, `web/`, `node/`, and `react-native/` but its `libs/`, which the app builds
 into, only what it no longer writes, so a build of an unchanged
 export stays fresh. An export whose bindings are generated from what the last one into the
 same directory had, as after an edit inside a function body, which moves only spans, generates
@@ -117,39 +119,43 @@ public path names, or an error taken by value, is held by value as an opaque han
 
 | Rust | C |
 | --- | --- |
-| a struct whose fields are all `pub`, not `#[non_exhaustive]`, which map, with no `Drop` of its own | a record: a struct, copied across |
-| an enum with variants whose fields map, with no `Drop` of its own | a C enum without fields, or a struct of a tag and a union |
-| any other type that is `Copy` and `Send`, with no padding under any order of its fields, such as moq's `stats::Traffic` | an opaque value: a struct of its bytes, copied across, which only Rust makes, reads, or changes; its `pub` fields are a getter and a setter, and a `&mut self` method writes back the caller's copy alone, one returning a future or a `Result` refused, since a language raising the error would lose the change; one no export returns is left out, since C could never make one |
+| a struct whose fields are all `pub`, not `#[non_exhaustive]`, which map, with no `Drop` of its own | a record: a struct, copied across; a `&mut self` method takes a pointer to the caller's copy and writes it back, one in a future or returning a `Result` refused, since a language raising the error would lose the change, one returning a borrow of it refused too, and one of a record holding a handle, whose handle C would hold twice |
+| an enum with variants whose fields map, with no `Drop` of its own | a C enum without fields, or a struct of a tag and a union; a `&mut self` method writes back as a record's does, refused as a record's is |
+| any other type that is `Copy` and `Send`, with no padding under any order of its fields, such as moq's `stats::Traffic` | an opaque value: a struct of its bytes, copied across, which only Rust makes, reads, or changes; its `pub` fields are a getter and a setter, and a `&mut self` method writes back the caller's copy alone, as a record's and an enum's does, one returning a future or a `Result` refused, since a language raising the error would lose the change; one no export returns is left out, since C could never make one |
 | any other type | an object: an opaque handle to an `Arc`, freed with `_free`; one that is `Copy`, such as std's `Instant`, whose padding a `rustc` may place anywhere, is copied out of its handle where Rust takes it by value, and a closure neither takes nor returns one by value; one that is not `Send`, such as kio's `clock::Entered`, stays on the thread that made it, as [the C ABI](#the-c-abi)'s threads say |
 | a type whose only generic parameters are lifetimes, such as `Path<'a>` | an object holding its `'static` form |
 | a generic type, at each instance it infers | that instance as any other type, with each method whose impl and own bounds it meets; any other instance is refused |
 | a `pub` field of an object or opaque value | a getter returning a copy, and a setter assigning in place, as `x.field = value` does; a `repr(packed)` struct's field that may lie unaligned, which rustc lets no reference point at, is copied out if `Copy`, else read unaligned into a `ManuallyDrop`, which the struct still owns and drops, so one that must be lent instead, a field that is not `Clone`, is refused unless aligned within the packing, as is one holding an atomic or `Cell` inline, whose unaligned copy would race a write through `&self` |
 | a `pub` trait | a callback interface: a table of C functions and their data; a trait C cannot implement, such as one with a blanket impl, an associated type, or a supertrait but a marker, is left out, since C never passes one, and a signature taking one from C is refused |
 | a type parameter or `impl` bounded by `Fn`, `FnMut`, or `FnOnce` alone, taking what a callback takes, objects by reference, or opaque values, and returning a scalar, a `String`, an opaque value, an `Option` of one, or a `Result` of one and a `String` | a C function and its `void *` data; one a lifetime bound or the return lets outlive the call, as kio's `clock::drive` and a spawned task's are, adds a `free` Rust calls once it drops it; a closure of any other signature is refused |
-| a type parameter or `impl` taken by value and bounded by `Future` or `IntoFuture`, whose every bound `Pin<Box<dyn Future<Output = ()> + Send>>` meets, as kio's `clock::timeout` takes, or taken as `Pin<&mut F>` by a poll, as kio's `Waiter::poll_future` takes | `<prefix>_foreign_future`: a future of `()` C implements, which Rust takes as that type, or which the future the poll makes owns and pins; a future of another output is refused |
-| a type parameter or `impl` bounded by `Read` and `Seek` alone, behind `&mut`, which no lifetime bound or return lets outlive the call, as moq-mux's `container::mp4::repair` takes | `<prefix>_foreign_reader`: a `read` and a `seek` C implements and their data, lent for the call; any other reader is refused |
+| a type parameter or `impl` taken by value and bounded by `Future` or `IntoFuture`, whose output no bound fixes and nothing but the returned output names, as kio's `clock::timeout` takes | `<prefix>_payload_future`: a future C implements of a `<prefix>_payload`, its own data, the function releasing it, and a tag Rust only carries, which tells its producer's payloads from others' before data is read, which Rust takes as `Pin<Box<dyn Future<Output = Box<dyn Any + Send + Sync>> + Send>>` and hands back where the function returns that output. Every binding carries any output through it as a generic input, its value or its error: TypeScript's through `<prefix>_payload_future_from`, which makes one of a `std_foreign_future` whose own data, once ready, is the payload, tagged with its poll |
+| one whose every bound `Pin<Box<dyn Future<Output = ()> + Send>>` meets otherwise, or taken as `Pin<&mut F>` by a poll, as kio's `Waiter::poll_future` takes | `std_foreign_future`: a future of `()` C implements, which Rust takes as that type, or which the future the poll makes owns and pins; a boxed future of another output is the next row's, but a poll's pinned loan of one is refused |
+| one whose output a bound fixes to a type other than `()`, or `Pin<Box<dyn Future<Output = T> + Send>>`, as `impl Future<Output = Result<Frame, Error>>` | `<prefix>_<output>_future`: a future C implements of that output, named for it as `<prefix>_u32_future` or `<prefix>_result_Point_Error_future`, apart for each Rust type, so `Vec<u8>`'s is `<prefix>_vec_u8_future` and `Bytes`'s `<prefix>_bytes_future`, which Rust takes as that boxed future. Its `poll` is lent a `<prefix>_<output>_slot *`, and sets the output through `<prefix>_<output>_slot_set(slot, value)`, or a `Result`'s error through `<prefix>_<output>_slot_fail(slot, error)`, each taking its value as a parameter taken by value is, so every binding lowers it as it lowers an argument: a `()` value is no parameter, as `<prefix>_result_unit_Error_slot_set(slot)` takes none, and a value holding a handle adds a last `std_status *`, as a function taking one does, where null aborts on a failed check. An output holding a borrow, a future, a callback, a closure, a reader, or another crate's type a handle holds is refused, since C cannot hand it over or the glue cannot name it, as is one that is not `Send`, which the binding's thread makes and the polling thread takes, and such a future a callback's method takes |
+| a type parameter or `impl` bounded by `Read` and `Seek` alone, behind `&mut`, which no lifetime bound or return lets outlive the call, as moq-mux's `container::mp4::repair` takes | `std_foreign_reader`: a `read` and a `seek` C implements and their data, lent for the call; any other reader is refused |
 | `fn` and inherent `pub` methods | functions named through their type |
 | an object's `Deref` to an exported type, followed as far as the chain reaches | the target's `pub` methods and fields, a record's too, on the object, as auto-deref finds them: a method the object or a nearer target has, exported or not, hides a method, and a field a field; a `&mut self` method or a setter only while every `Deref` on the way is a `DerefMut`; and the census names each by the object's path |
 | a `()` parameter of a function, not of a callback's method | nothing: C passes no argument for it |
-| `Result<T, E>` | `bool f(..., T *out, E *err)`; an `E` of another crate that implements `Display`, such as `anyhow::Error`, is `String`, its message, but std's `io::Error`, which crosses whole as `<prefix>_IoError`; a `()` error, as once_cell's `race::OnceBool::set` returns, is refused, having no value to raise |
+| `Result<T, E>` | `bool f(..., T *out, E *err)`; an `E` of another crate that implements `Display`, such as `anyhow::Error`, is `String`, its message, but std's `io::Error`, which crosses whole as `<prefix>_IoError`; a `()` error, as once_cell's `race::OnceBool::set` returns, writes nothing, `bool f(..., T *out)`, and each binding raises or returns its runtime's unit error for it |
+| `Result<T, E>` inside another type, or as a parameter | `<prefix>_result_<T>_<E>`: `ok`, its `value` if ok, else its `error`, the other zeroed; a `()` side is left out; of references only returned |
 | a returned tuple `(A, B)` | one out pointer each: `void f(..., A *out0, B *out1)` |
 | a tuple inside another type, or as a field or parameter | `<prefix>_tuple_<A>_<B>`: a struct of fields `_0`, `_1`, and so on; of references only returned |
 | `async fn`, or a return that implements `Future` | a future: `f` makes it, `f_poll` polls it, `f_future_free` drops it, and `f_start` makes it and polls it once, returning a handle only if it pends; a function that is not `async` runs at the call, as in Rust, and when its future borrows the arguments, the future owns them as an `async fn`'s does, holding each in place until it drops |
 | a function returning `Poll<T>` that polls through a `&Context`, a `&mut Context`, or a reference to an object exactly one associated function makes from a `Waker` alone, of a type with no generic parameters, such as kio's `Waiter`, which may be the method's own `&self`, as `Waiter::poll_future`'s is | a future of `T`, as an `async fn`'s: each poll calls the function again with the poll's context, or with an object made from its waker and kept until the next poll, so what it registers stays registered; each other parameter taken by value must be `Copy`; a method polling through its own `&self` is a function without one |
 | `poll_x`, when `x` exports as a future | left out: the future is its poll |
 | `bool`, integers but 128-bit, floats, `char` | `bool`, `<stdint.h>` types, `float`, `double`, a `uint32_t` code point |
-| `u128` | `<prefix>_u128`: its low and high 64 bits |
-| `NonZero<T>` of an integer but 128-bit | `T`, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++, and Kotlin, Python, Go, and Dart check it first and raise their error. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
+| `u128`, `i128` | `std_u128`: its low and high 64 bits, an `i128`'s two's complement |
+| `NonZero<T>` of an integer | `T`, or `std_u128` for a 128-bit one, in every binding but Swift, whose runtime `NonZero<T>` holds no zero; a zero passed in aborts in C and C++; Go's `std.NonZero[T]`, `std.NonZeroU128`, and `std.NonZeroI128`, Python's `NonZero`, and Kotlin's `NonZeroU8` through `NonZeroISize`, `NonZeroU128`, and `NonZeroI128` hold no zero, checked as they are made, and Dart checks it first and raises its error. Its option and list are its own, `<prefix>_option_non_zero_<T>` beside `T`'s |
 | `[u8; N]` | `<prefix>_array_u8_<N>`: a struct of its `N` bytes, `items`, copied across; an empty one is refused |
-| `[T; N]` of any other `T`, returned or a constant's value | `Vec<T>` of its `N` items; taken, it is refused |
-| `&str`, `String`, `&[u8]`, `Vec<u8>`, `bytes::Bytes` | `<prefix>_buf`: an owned buffer returned; passed in, a view, or a buffer Rust returned, which Rust takes back without a copy unless it sits behind a pointer or in an array; `<prefix>_buf_clone` shares one the caller keeps, which a `Vec<u8>`, `String`, or `PathBuf` parameter then copies, since only a sole owner's allocation becomes a `Vec` |
-| `&Path`, `PathBuf` | `<prefix>_buf` of the path's bytes as the OS holds them: on Unix any, on Windows WTF-8, which holds a name that is not UTF-16, else UTF-8 |
-| `Duration` | `<prefix>_duration`: its seconds and nanoseconds; a billion nanoseconds or more passed in aborts |
-| `SocketAddrV4`, `SocketAddrV6` | `<prefix>_socket_addr_v4`, `<prefix>_socket_addr_v6`: its IP, port, and for IPv6 its flow label and scope, so each holds its family alone |
-| `SocketAddr` | `<prefix>_socket_addr`: `v6`, and a union `addr` of the two |
-| `Ipv4Addr`, `Ipv6Addr` | `<prefix>_ipv4_addr`, `<prefix>_ipv6_addr`: its bytes in network order |
-| `IpAddr` | `<prefix>_ip_addr`: `v6`, and a union `ip` of the two |
+| `[T; N]` of any other `T` | `Vec<T>` of its `N` items; taken, a binding checks its length where it converts, and C's wrong length aborts; of references only returned |
+| `&str`, `String`, `&[u8]`, `Vec<u8>`, `bytes::Bytes` | `std_buf`: an owned buffer returned; passed in, a view, or a buffer Rust returned, which Rust takes back without a copy unless it sits behind a pointer or in an array; `<prefix>_buf_clone` shares one the caller keeps, which a `Vec<u8>`, `String`, or `PathBuf` parameter then copies, since only a sole owner's allocation becomes a `Vec` |
+| `&Path`, `PathBuf` | `std_buf` of the path's bytes as the OS holds them: on Unix any, on Windows WTF-8, which holds a name that is not UTF-16, else UTF-8 |
+| `Duration` | `std_duration`: its seconds and nanoseconds; a billion nanoseconds or more passed in aborts |
+| `SocketAddrV4`, `SocketAddrV6` | `std_socket_addr_v4`, `std_socket_addr_v6`: its IP, port, and for IPv6 its flow label and scope, so each holds its family alone |
+| `SocketAddr` | `std_socket_addr`: `v6`, and a union `addr` of the two |
+| `Ipv4Addr`, `Ipv6Addr` | `std_ipv4_addr`, `std_ipv6_addr`: its bytes in network order |
+| `IpAddr` | `std_ip_addr`: `v6`, and a union `ip` of the two |
 | `url::Url` | an object `<prefix>_Url`, made by `<prefix>_Url_parse`, which fails with the parse error's message, and printed by `_to_string` |
+| `Arc<T>` of an exported `Send` and `Sync` object, as a parameter or a return | the object's handle: returned, a handle sharing the `Arc`, which refuses `&mut self` and moves with a lent status; taken, a lent handle, whose `Arc` Rust clones, or into whose new `Arc` an owned handle's value moves, spending it; inside a value C passes, it is refused |
 | `Arc<T>` of another crate's `Send` and `Sync` type that no other rule maps, such as `Arc<rustls::ServerConfig>`, or `Arc<dyn Trait>` and `&'static dyn Trait` of another crate's trait without generic arguments, whose auto traits are `Send` and `Sync` but those the trait implies, borrowing nothing C lends, as rustls's `Arc<dyn ResolvesServerCert>` | an opaque object named by `T`'s crate and name, such as `<prefix>_rustls_ServerConfig`, with `_clone` and `_free` and none of `T`'s API: it only passes back to Rust |
 | another crate's `Send` and `Sync` type taken or returned by value or lent, with no type parameters, that no other rule maps, that is no iterator or future, and that is not reached by its public path, such as one only a `#[doc(hidden)]` module names, or a standard library type no other rule maps, such as `num::ParseIntError`, named by its full path, `<prefix>_std_num_ParseIntError` | an opaque object named as the `Arc` form is, with `_free` and none of `T`'s API, holding the value: Rust takes it back by value, or borrows it; a type also named behind an `Arc` is that form, and refused by value |
 | a type implementing `PartialEq` and `Hash` | beside `<T>_eq`, `uint64_t <T>_hash`, its `Hash` through std's hasher with its fixed keys, so equal values hash alike in every binding |
@@ -162,14 +168,16 @@ public path names, or an error taken by value, is held by value as an opaque han
 | `serde_json::Value` | an object `<prefix>_Json`, made by `<prefix>_Json_parse` from JSON text, which fails with serde_json's message, and read back by `_to_text`; its contents are the caller's JSON library's to read |
 | `Vec<T>`, `&[T]`, and `Box<[T]>` of any other `T` | `<prefix>_vec_<T>`: an array of `T`'s C values, viewed passed in and owned returned, a slice as a clone; of references only returned; a boxed slice of bytes is refused |
 | `BTreeSet<T>`, `BTreeMap<K, V>`, and `serde_json::Map` | as `Vec<T>`, `Vec<(K, V)>`, and `Vec<(String, serde_json::Value)>`: its items in order, from which Rust builds it, keeping the last of a key |
+| `HashSet<T>` and `HashMap<K, V>` of std's `RandomState`, `VecDeque<T>`, `BinaryHeap<T>`, and smallvec's `SmallVec<[T; N]>` | as `Vec<T>` and `Vec<(K, V)>`: a hash collection's or a heap's items in no promised order; a hash collection of another hasher is refused |
 | a returned iterator, such as `slice::Iter` or an `impl Iterator`, that no other rule maps, outside a future, made of core's and alloc's iterators over a slice, string, `Option`, `Result`, or collection, or serde_json's `map::Iter`, `IntoIter`, `Keys`, or `Values`, through `rev`, `chain`, `flatten`, `fuse`, `enumerate`, `peekable`, `copied`, `cloned`, or `filter`, with no trait object inside; a closure or function inside, such as `filter`'s predicate or `split`'s pattern, must drop nothing, and a `filter` only items whose drop runs nothing | what `collect::<Vec<_>>()` makes of it: every item, taken at the call, so a closure inside runs on every item, not only those a caller stopping early would reach |
 | a returned `impl Trait`, or one a returned future outputs or a collected iterator yields, other than that future or iterator itself, whose hidden type is an object | that object's handle, which keeps the `impl Trait` itself, so every lifetime it captures must be `'static`: one capturing a borrow, as `impl Clone + '_` does, is refused, and `+ use<>` captures none; one hiding any other type, such as an `Option`, is refused, since the glue cannot name it |
-| `Waker`, taken by value | `<prefix>_waker`, as a future's poll takes it |
-| a returned `Waker` or `&Waker`, or a returned `Context`, which is only a waker lent for a call | `<prefix>_waker` of a clone of the waker, or the context's: the caller's, to wake through Rust and drop once |
-| `&Context` or `&mut Context` of a function returning no `Poll` and no future | `<prefix>_waker`, which the context is made of for the call |
-| `Range<T>`, `Bound<T>` of an integer | `<prefix>_range_<T>`, `<prefix>_bound_<T>`: a `<prefix>_bound` kind and a value |
+| `Waker`, taken by value | `std_waker`, as a future's poll takes it |
+| a returned `Waker` or `&Waker`, or a returned `Context`, which is only a waker lent for a call | `std_waker` of a clone of the waker, or the context's: the caller's, to wake through Rust and drop once |
+| `&Context` or `&mut Context` of a function returning no `Poll` and no future | `std_waker`, which the context is made of for the call |
+| `Range<T>`, `Bound<T>` of an integer | `<prefix>_range_<T>`, `<prefix>_bound_<T>`: a `std_bound` kind and a value |
 | `impl RangeBounds<T>` of an integer | `<prefix>_bounds_<T>`: its start and end bounds |
 | `Option<T>` | a null handle or buffer, or `<prefix>_option_<T>` |
+| `Option<Option<T>>` | `<prefix>_option_option_<T>`: the outer option's struct of the inner's, which a binding holds as a nullable of its runtime's `Option<T>`; one holding a reference taken is refused |
 | a `pub const` | a `#define` if a `bool` or integer, else a function returning it |
 | `impl Into<X>`, `impl AsRef<X>`, or a bound implying one, as a supertrait does | `X`, or `&X` and then `String` or `Vec<T>` where `X` is `str` or `[T]` |
 | `impl Into<X>`, where `X` does not map | what a `From` implementation into `X` takes: a source parameter by its bounds as above, so `impl<B: Into<Bytes>> From<B> for Timed<Bytes>` takes `Bytes`, and by each `Into<Y>` whose `Y` does not map, what converts into `Y` in turn, each `Y` once and refusing a chain longer than the crate's recursion limit; any other source as it is, so `impl<'a, V> From<&'a V> for Timed<&'a V>` takes `&V`. Two sources C passes as one buffer, such as `String` and `Vec<u8>`, are refused, unless they are forms of one value, as `&str` and `String` are |
@@ -256,8 +264,8 @@ item that target compiles works exactly, and no other does:
   `CheckError` thrown in Swift, an error matching `errors.ErrUnsupported` returned in Go,
   and `UnsupportedError` in Dart. C and C++ abort with the message. A type's std traits
   are its methods here, and its `Default` a constructor, except where the language's own
-  protocol cannot fail: Swift traps in a `description`, `debugDescription`, or `==` that
-  does not throw, and Go's `String` and `GoString` return the error's text.
+  protocol cannot fail: Swift traps in a member a protocol requires, such as `description`
+  or `==`, and Go's `String` and `GoString` return the error's text.
 - So does a variant only some targets have, when a value holding it crosses into a target
   without it, except that Swift traps and Go panics, as a value's conversion there returns
   no error. A record's fields cross whole, so one whose fields differ between targets is
@@ -333,9 +341,11 @@ API breaks the one in `file`, with an error at each item that names how:
   tag, one added to an enum another crate matches exhaustively, and an enum gaining its
   first variant with fields or losing its last, which changes it between a C enum and a
   struct;
-- whether a type's handle is checked at run time, which gives or takes a status from each
-  call taking it, and makes it throw in Swift: borrowing it exclusively or moving it out in
-  an added method makes it checked;
+- a type's handle no longer checked at run time, which takes away its `_drop`, and,
+  against a baseline exported before every call taking a handle took a `status` (its
+  `api.json` lacks `"rules"`), a type no export checked then, each of whose calls gains one
+  and throws in Swift, and one holding a checked handle with a trait a Swift protocol
+  requires, whose member threw on a failed check then and traps now;
 - the library's name, which every C name starts with;
 - a C name that now names another item: since a name depends on every item exported
   ([The C ABI](#the-c-abi)), adding `audio::encoder_finish` renames `audio_encoder::finish`
@@ -370,7 +380,7 @@ where it was while its file is unchanged.
 The lock compares the API and the names each generator gives it, not the signatures each
 language renders, so a generator change alone, such as a Kotlin type for a Rust one, passes
 it. rust2 locks those too: [`surface/`](surface) holds each binding's API as its language
-renders it, for the api fixture and moq's stand-in, and `just ci` fails where a generator
+renders it, for the api fixture, moq's stand-in, and the std packages, and `just ci` fails where a generator
 renders another. `just ffi surface` rewrites them; a PR changing any binding's API commits
 the diff. Each is the language's own reading where one needs no build: Python's `ast` for
 the `.pyi` a type checker sees, `go doc -all` for Go, `tsc`'s declarations for the web
@@ -394,21 +404,33 @@ in the [generation benchmark](../bench/generation/README.md).
   its handle as it was. A
   value that is not `Sync` is shared on one thread at a time, and held exclusively by a
   future, which may be polled on any thread. A borrow Rust would refuse at compile time,
-  or a moved-out handle, fails the call before any Rust code runs, so it changes nothing,
-  and frees each buffer the caller handed it, as a call that ran would:
-  a function whose handles can fail a check takes a trailing `<prefix>_status *status`,
-  through which it writes the `<PREFIX>_STATUS_*` that failed, returning a zeroed value,
-  and `<prefix>_status_message` names it. A call that passes its checks leaves `*status`
+  or a moved-out handle, fails the call before any Rust code runs, so it changes no value,
+  though a direct use it checked first may have ended a `&mut` borrow lent from one, as any
+  use of the value does in Rust, and frees each buffer the caller handed it, as a call that
+  ran would:
+  a function taking a handle, as its receiver or held in any value it takes, takes a
+  trailing `std_status *status`,
+  through which it writes the `STD_STATUS_*` that failed, returning a zeroed value,
+  and `<prefix>_status_message` names it. After `STD_STATUS_EXCLUSIVE` or
+  `STD_STATUS_BORROWED`, `<prefix>_status_holder` gives the C name of the function whose
+  running call, unfinished future, or returned value holds the borrow the check met, on
+  the thread that made the failed call, or NULL if none is known: a call's shared borrow
+  names none, nor does a lender a future pins through a handle lent from it, and two
+  futures of one function sharing a value leave none once either ends. Each binding's error names the call, and that holder, as its own language
+  names them, such as `Counter.offset`, rather than by C name. A call that passes its checks leaves `*status`
   as it was, so a caller zeroes it before each call it reads it after. A NULL `status` aborts with the message, naming
-  the function, as C++ passes; each other binding raises its language's own error, as
-  below. A null handle aborts. Only a type some export can misuse is checked: one that is
-  not `Sync`, or that an export borrows as `&mut`, moves out, or lends a closure; a call
-  borrowing none of those takes no `status`, and neither does `_free`. A checked type also
+  the function, as a plain C caller may pass; each other binding raises its language's own error, as
+  below. A null handle aborts. Whether a call takes a `status` depends on its signature
+  alone, so an export added elsewhere, such as a `&mut self` method, changes no other
+  call's. Only a type some export can misuse is checked at run time: one that is
+  not `Sync`, or that an export borrows as `&mut`, moves out, or lends a closure; any
+  other's handles are borrowed uncounted, which never fails, though each call taking one
+  still takes a `status`. `_free` takes none. A checked type also
   has `_drop`, which drops the value at once, as a move out would, and leaves the handle to
-  `_free`: a later call fails with `<PREFIX>_STATUS_MOVED`, a second drop does nothing,
+  `_free`: a later call fails with `STD_STATUS_MOVED`, a second drop does nothing,
   and one while a call or future borrows the value fails with
-  `<PREFIX>_STATUS_BORROWED`. A record's or data enum's `_eq`, `_to_string`, and `_debug`
-  take a `status` too when it holds a checked handle. A setter borrows as `&mut T` and takes
+  `STD_STATUS_BORROWED`. An object's `_clone`, `_eq`, `_hash`, `_cmp`, `_partial_cmp`, `_to_string`, and
+  `_debug` take a `status` too, as do a record's or data enum's when it holds a handle. A setter borrows as `&mut T` and takes
   its value as `T`, so it writes the value the handle holds, or the one Rust lent it,
   while a getter's copy is C's own: a nested field is got, set, and set back. A type
   whose C++ copies share one value has `_borrowed`, true while a call or future borrows
@@ -417,25 +439,30 @@ in the [generation benchmark](../bench/generation/README.md).
   made it, which alone borrows, moves, polls, or drops it. A future is such a value if it
   holds one, as a poll function's holds its receiver and parameters, or makes one, as its
   output, which its last poll makes on its thread. A call or poll on another
-  fails with `<PREFIX>_STATUS_NOT_SEND` before any Rust code runs, so such a future's poll
+  fails with `STD_STATUS_NOT_SEND` before any Rust code runs, so such a future's poll
   takes a trailing `status` too. A `_free` or `_drop` elsewhere drops nothing there: it
   queues the drop to the value's thread, which runs it at its next check of one of its
   values or as it exits. A thread running a loop that may call nothing for a while
   passes `<prefix>_thread_wake` a waker, which such a free wakes so the loop schedules
   `<prefix>_thread_drain` there. One freed once its thread exited leaks, printing why, since
-  nothing may drop it. A function that makes such a value, taking none or only in an
-  `Option`, has a twin `<name>_homed` of the same signature, as do its future's start,
-  `<name>_start_homed`, and `Default`'s, `<T>_default_homed`: with no such value passed,
+  nothing may drop it. A function that makes such a value, or hands one to a closure or
+  callback it takes, or to a `&mut` place, from which it may escape the call, taking none or
+  only in an `Option` or a `&mut Option`, has a twin `<name>_homed` of the same signature, as do its future's start,
+  `<name>_start_homed`, and `Default`'s of a type holding one, a record or enum included,
+  `<T>_default_homed`: with no such value passed,
   it runs on a home, a thread Rust owns, which the value then stays on, and each later
   call on it, from any thread, runs there while the caller waits, as does a call on a
-  value that is not `Send` it returns; with one passed, it runs as the function does. The first present of
-  a call's receiver and its parameters that are handles of such values, bare or in an
-  `Option`, sends it to that value's home, if it lives on one; a value made on a thread
-  the caller owns is not sent, so a call on it from another thread fails its check. Values from different homes, or one
-  nested in a list or a record, are not sent: the call runs on the first's home, where
-  any other fails its check with `<PREFIX>_STATUS_NOT_SEND`. A home waiting on a call into
-  Dart, or on another home, runs meanwhile what that call asks of its own values. A
-  binding whose threads move calls the twins: Go and Dart for every such value, Kotlin
+  value that is not `Send` it returns; with one passed, it runs as the function does. The first
+  such value present in a call's receiver and parameters, bare, in an `Option`, or nested in a
+  record, enum, list, or tuple, sends the call to that value's home, if it lives on one, as it
+  does a record's or enum's `_eq`, `_hash`, comparisons, `_to_string`, and `_debug`; a value made on a thread
+  the caller owns is not sent, so a call on it from another thread fails its check. Values from
+  different homes are not sent: the call runs on the first's home, where any other fails its
+  check with `STD_STATUS_NOT_SEND`. An `async fn` handing its callback such a value stays on
+  its home for every poll, as a future that is not `Send` does, since any poll may make one.
+  A home waiting on a call into
+  Dart or JavaScript, or on another home, runs meanwhile what that call asks of its own values. A
+  binding whose threads move calls the twins: Go, Dart, and React Native for every such value, Kotlin
   and Swift for such a future made from none, which a pool's thread then polls.
 - **Opaque values** are `typedef struct <T> { uintN_t opaque[n]; } <T>;`, the bytes of a
   `Copy` type with private fields, in units of its alignment up to 8 bytes: C copies one
@@ -460,19 +487,29 @@ in the [generation benchmark](../bench/generation/README.md).
   which Rust takes as it takes one passed by value, and frees what Rust wrote as a returned
   value. C++ takes a reference, Swift an `inout`, and Go a pointer, each
   assigned what Rust wrote; Kotlin, Python, and Dart take a `Mut` holding the value, whose
-  `value` Rust's write replaces, before any error raises.
+  `value` Rust's write replaces, before any error raises. A record's or enum's `&mut self`
+  receiver is one pointer, in and out at once: Rust reads the caller's copy, then frees the
+  owned buffers and lists it held and writes what the call left in their place, so C keeps
+  a buffer past the call only by holding a second owner, through its vtable's `share`, or
+  by putting an ownerless view of it in the receiver and keeping the owner itself.
 - **Lent handles** borrow from the handle a call lent them from: each use holds that one
-  shared and fails with `<PREFIX>_STATUS_OUTLIVED` once it was since borrowed exclusively,
-  moved out, or freed, which Rust's borrow checker would refuse. Borrowing a lent handle
-  exclusively, or moving it out, fails with `<PREFIX>_STATUS_LENT`, as Rust lent it.
+  shared and fails with `STD_STATUS_OUTLIVED` once it was since borrowed exclusively,
+  moved out, or freed, which Rust's borrow checker would refuse. A `Sync` lent handle
+  pins a lender that is not `Sync` instead, as its uses and futures may run on other
+  threads: any number of them share the pin, while borrowing the lender directly fails with
+  `STD_STATUS_EXCLUSIVE`, and borrowing it exclusively, moving it out, or closing it with
+  `STD_STATUS_BORROWED`. A use of such a handle while a call on the same thread borrows the
+  lender shared, as a callback that call is lent makes, fails with `STD_STATUS_BORROWED`
+  too, though Rust would allow it. Borrowing a lent handle exclusively, or moving it out, fails with
+  `STD_STATUS_LENT`, as Rust lent it.
 - **Exclusive lends**, a `&mut self` method's returned object that borrows its receiver,
   such as a guard, are owned handles that hold the receiver borrowed exclusively until the
   value drops: by `_drop`, by `_free` of the last handle, or by a call it moves into, as
   `commit(self)` does, which gives the borrow back once the call returns. Until then the
-  receiver fails each call with `<PREFIX>_STATUS_EXCLUSIVE` or `<PREFIX>_STATUS_BORROWED`,
+  receiver fails each call with `STD_STATUS_EXCLUSIVE` or `STD_STATUS_BORROWED`,
   and its `_free` leaves the value to the lend. A clone shares the borrow, which the last
   copy gives back. A call that could keep the value past it or carry its borrow out fails
-  with `<PREFIX>_STATUS_LENT`, as does a move into anything but a plain call: one taking an
+  with `STD_STATUS_LENT`, as does a move into anything but a plain call: one taking an
   object whose lifetime is `'static`, or ties it to another argument or the return, itself
   or through the signature's bounds, and a field's getter or setter where the field holds
   what borrows.
@@ -488,14 +525,14 @@ in the [generation benchmark](../bench/generation/README.md).
   an empty array.
 - **Values** are copied in from the caller's memory, which Rust never frees, and lowered
   into memory the caller frees once with the type's `_free`.
-- **Futures** run no runtime: C polls with a `<prefix>_waker` and polls again when woken.
+- **Futures** run no runtime: C polls with a `std_waker` and polls again when woken.
   A poll that finishes writes the result through the poll's own out pointers, so a
   cancelled read never loses a value. The future reuses the last waker when given the same
   one again, and owns what it borrowed: the handle it was called on stays borrowed until
   it finishes or is freed. `_start` is the call and a first poll with no waker in one:
   a future ready at once costs one call and no handle, and one that pends writes its
   handle through its `_future` out pointer, which must not be null: the last parameter, or
-  the one before a checked call's `status`. A null waker wakes nothing
+  the one before a call's `status`. A null waker wakes nothing
   and costs no allocation, and a future is one allocation.
 - **Wakers** move into Rust, which calls `drop` once it lets go of the last clone, so a
   state machine polled with a waker, such as moq's `Driver`s through kio's `Waiter`, runs
@@ -504,10 +541,22 @@ in the [generation benchmark](../bench/generation/README.md).
   thread any number of times, then drop it once, or pass it back into Rust, which wraps
   it as any waker.
 - **Foreign futures** are a `poll`, a `free`, and their `data`. Rust calls `poll` from any
-  thread, one call at a time, with a `<prefix>_waker` of its own each time, which C owns
+  thread, one call at a time, with a `std_waker` of its own each time, which C owns
   and drops once, until it returns true; C wakes the latest waker once the future can
   progress. Rust calls `free` once it drops the future, done or not, which may be before
-  any poll. A null `poll` aborts.
+  any poll. A null `poll` aborts. A payload future's `poll` writes its payload as it
+  returns true. Rust releases a payload it never hands back, once, from any thread; one it
+  hands back is the caller's to release. A payload's `tag`, which Rust only carries, lets
+  its producer tell its own payloads from others' without reading `data`: C++ aborts on one
+  whose tag is not the one its call's module gave its output type, as one Rust kept from
+  another call or producer is, wherever the call's future is polled.
+  A future of a value's `poll` is lent a slot, valid for that call alone, and a ready one
+  sets it once before returning true, through the slot's setter: a value lent as any
+  call's argument is, so a buffer is copied and an object moved out of its handle. A ready
+  poll that set nothing, a pending one that set the output, or a second set aborts. A
+  setter taking a status, as one whose value holds a handle does, writes a failed check to
+  it; a null status aborts instead, naming the setter. Every binding's poll passes null but
+  TypeScript's, whose failed check throws inside the poll, which aborts as any throw there does.
 - **Callbacks** are a struct of a table and its data. Rust calls `free` once it drops the
   implementation, and may call the others from any thread. A callback takes scalars and
   buffers lent for the call, and returns a scalar. Each method is its table's member by
@@ -527,8 +576,8 @@ in the [generation benchmark](../bench/generation/README.md).
   from any thread, one call at a time. `read` writes at most the length it was given,
   `seek` takes `SEEK_SET`, whose offset's bits are a `uint64_t` that may pass
   `INT64_MAX`, `SEEK_CUR`, or `SEEK_END`, and either fails by returning false
-  with a buffer `<prefix>_buf_copy` made, which Rust raises as an `io::Error` of that
-  message. A null function, or a read past the length, aborts.
+  with an owned buffer, such as one `<prefix>_buf_copy` made or one its own `std_vtable`
+  frees, which Rust raises as an `io::Error` of that message. A null function, or a read past the length, aborts.
 - **The contract** is a hash of the header's declarations, its docs included: the header
   defines it as `<PREFIX>_CONTRACT`, and `<prefix>_contract()` returns it from the library
   built with the header. A binding checks the two match before any other call, so a header
@@ -544,6 +593,19 @@ in the [generation benchmark](../bench/generation/README.md).
   So a buffer one library returned passes into another's function as is: the other takes
   it without a copy, after one pointer comparison finds it is not its own, and frees it
   through that vtable once its last `Bytes` drops. A vtable of another number aborts.
+- **rust2-std's C types** are the same in every export's header, whatever its prefix:
+  [`runtime/std.h`](runtime/std.h), which the export writes as `include/rust2/std.h` and
+  each `<prefix>.h` includes as `"rust2/std.h"`, declares `std_buf`, `std_duration`,
+  `std_u128`, the addresses, `std_waker`, `std_foreign_future`, `std_foreign_reader`,
+  `std_poll`, `std_bound`, `std_status` with its `STD_STATUS_*`, an owner's `std_vtable`,
+  and `STD_ABI`, the std ABI's number, which `<prefix>.h` refuses to compile beside another
+  of. So two exports' headers in one translation unit declare each type once, and a
+  `std_buf` one returns passes to the other as is. It declares types alone, as a freestanding
+  C11 compiles them; the functions stay each export's, `<prefix>_buf_free` and the rest,
+  and any library's frees any buffer through its owner. The C and C++ package holds it apart,
+  as [the release builder's std packages](release/README.md#std-packages) say. Beside it the
+  export writes `include/rust2/module.modulemap`, [`runtime/module.modulemap`](runtime/module.modulemap),
+  which makes it the clang module `CRust2Std` that Swift's `Rust2Std` imports.
 - **Panics** abort, as an `extern "C"` function's do.
 - **Must-use returns**: a function returning a handle, a buffer, a waker, a value holding
   any of those or a `Vec`, such as a record with a `String` field, a poll, or a fallible
@@ -554,7 +616,7 @@ in the [generation benchmark](../bench/generation/README.md).
   requires of a 64-bit library from 2027-02-01 and an NDK before r28 does not do itself. A
   panic or a failed check that aborts goes to logcat as `rust2-ffi` and to bionic's abort
   message, which shows in the tombstone, `ApplicationExitInfo`, and Play vitals, since an
-  app's stderr goes nowhere.
+  app's stderr goes nowhere. A C++ build links `log`, which the header's failed check calls.
 - **Apple**: the build script links the library with room in its header for the longest
   install name, as Dart and Flutter rename it to the path they bundle it at.
 - **Names** are the prefix, then the item's path from the facade's root, each segment in
@@ -577,8 +639,8 @@ in the [generation benchmark](../bench/generation/README.md).
   type's `_free`, steps along its name's `x_`, `x_2`, `x_3`, ..., as do the names made from
   it: `audio::encoder_finish` and `audio_encoder::finish` are `moq_audio_encoder_finish` and
   `moq_audio_encoder_finish_`. As `x_` makes the names `x` does, an item whose made name
-  clashed steps on: an enum `Status`, whose variant `Moved` would be the runtime's
-  `MOQ_STATUS_MOVED`, is `moq_Status_2`, with `MOQ_STATUS_2_MOVED`. The runtime's names keep
+  clashed steps on: an enum `Status`, whose variant `Moved` would be `MOQ_STATUS_MOVED`, a
+  name the runtime reserves, is `moq_Status_2`, with `MOQ_STATUS_2_MOVED`. The runtime's names keep
   theirs first, then names made from an item, then items' own as Rust spells them, then
   those a join or a step respelled, each by its kind and Rust path. A name depends on every
   item exported, so one an upstream change adds can lengthen another's.
@@ -613,28 +675,65 @@ in the [generation benchmark](../bench/generation/README.md).
 
 The glue depends on the runtime, [`rust2-std`](runtime/std/lib.rs), from crates.io, so every
 glue crate one library links, such as each of a family's crates', shares one borrow table,
-one set of thread ids, and one future executor. Its version is `0.<ABI>.<patch>`, so Cargo's
-compatible line, the 0.x minor version, is its ABI, `rust2_std::ABI`: a change to the layout
-of a `#[repr(C)]` type it holds, [`Vtable`](runtime/std/lib.rs) among them, or a breaking
-change to its Rust API bumps both, and any other change to the crate the patch version. The
-glue depends on the version the exporter ships, so on any release of that ABI at least as new,
-which cargo unifies across a library's glue crates. Only the glue calls it: a function whose
+one set of thread ids, one pool of lender nodes, and one future executor. A handle's borrow
+state lives in a [node](runtime/std/lend.rs) of that pool, whose memory never returns to the
+allocator: a borrow lent from the handle names the node and its epoch, which moves on as the
+value changes through `&mut`, moves out, or drops, and again before the node holds another
+value, so the borrow fails with `STD_STATUS_OUTLIVED` rather than reading what is gone. A
+node goes free only as its handle's last free, which no use may race. A borrow Rust returns,
+a [`Ref`](runtime/std/refs.rs), names its lender and the state it was lent at: a handle's
+node, or a derived node of a second pool, which a `&mut`, a borrow of more than one lender,
+or a `&T` of a value that is not `Sync` takes, and which names its own lenders in turn. A use
+walks those to the handles' nodes, holds them shared, and then checks each node on the way
+still stands. A use through a `&mut` loan also enters it, counted in the lender's state, and
+a direct use of the lender, which ends the loan, fails while one is in progress. A `&mut`'s
+own node is its lock, held alone for a `&mut` use, so two `&mut`s of one loan, as
+`split_at_mut`'s, are used at once, and one passed twice is refused. A derived node is dead
+once a state it names moves on, which never moves back, so a scan frees dead ones no use holds
+when the pool runs out, and the pool doubles only when a scan frees under half, which keeps it,
+past its first batch, under four times the most ever live.
+
+The runtime's version is
+`0.<ABI>.<patch>`, so Cargo's compatible line, the 0.x minor version, is its ABI,
+`rust2_std::ABI`: a change to what
+[`abi.txt`](runtime/std/abi.txt) holds (the layout of a `#[repr(C)]` type,
+[`Vtable`](runtime/std/lib.rs) among them, an enum's discriminants, or a constant a binding
+may read, an added one too, since a library's runtime and the std packages it shares a process
+with match on the ABI alone), a breaking change to its Rust API, or a non-additive change to what a [std package](release/README.md#std-packages)
+gives exports, such as removing or renaming one of `rust2_std`'s Python names, bumps both, and
+any other change to the crate the patch version. The glue depends on the version the exporter
+ships, so on any release of that ABI at least as new, which cargo unifies across a library's
+glue crates. Only the glue calls it: a function whose
 soundness rests on what the C side gave it, such as a handle or a callback, is `unsafe`, and
 the glue states the contract it upholds beside each call.
+Text the glue reads from a buffer it checks as UTF-8, unless the buffer is a `Buf::text`
+view, which only a binding's own entry points, CPython's and JNI's, make of text its runtime
+checked once, as it was made: the C ABI keeps the check, since any C caller reaches it.
 The runtime's `bytes` is the glue's, at least 1.10.1, whose `Bytes::from_owner` takes a buffer
 another library owns and frees it when the buffer becomes a `Vec`: a facade's `bytes` from a path or git patches crates.io's in the glue's
 manifest, and a facade whose `bytes` is older, or whose resolution then holds two, fails the
 export, as does a facade whose lockfile pins a `rust2-std` the glue cannot use.
+The crate is its own workspace, with its own lockfile, on moq's stable toolchain rather
+than the exporter's nightly, so the build `just ci` lints is the one crates.io's users make.
 
-[`std.yml`](/.github/workflows/std.yml) publishes each version from `main` through crates.io's
-trusted publishing, once [`release/std.py`](release/std.py) finds it new. That script, which
-`just ci` runs too, refuses a version crates.io holds with other contents, a change since the
-merge base under the base's version, which crates.io may not hold yet, and a new one whose
-ABI number crates.io holds with another [`abi.txt`](runtime/std/abi.txt), the `#[repr(C)]`
-items the crate defines, which `tests/abi.rs` checks against its source and its minor
+[`std.yml`](/.github/workflows/std.yml) publishes the `release` branch's version through
+crates.io's trusted publishing, once [`release/std.py`](release/std.py) finds it new, on each
+push to `release`, so `main` gathers changes, a new ABI's among them, under a version
+crates.io lacks until a maintainer cuts a release. That script refuses a version crates.io holds with other contents,
+and a new one whose ABI number crates.io holds with another [`abi.txt`](runtime/std/abi.txt).
+`just ci` asks no registry: [`sh/frozen.py`](/sh/frozen.py) refuses a change to what cargo
+packages under the version the `release` branch holds, or a version older than it, and
+`std.py --release` a changed `abi.txt` within that version's ABI number, and a newer patch on
+that line whose Rust API breaks the crate `release` holds, as `cargo-semver-checks` finds on a
+Unix, a WASI, and a Windows target with each feature set an export's glue may enable there.
+`abi.txt` holds the crate's `#[repr(C)]` and `#[repr(<integer>)]` items, private fields
+included except on the types only their own library reads through a handle, and its `pub`
+constants outside functions, an impl's too, with the private ones a binding hard-codes, which
+`tests/abi.rs` lists in `WIRE`; that test checks it against the source and the crate's minor
 version against `ABI`. rust2's own exports, through `just` and the tests, build with the
 checkout's runtime, which crates.io may not hold yet: `RUST2_STD`, a path to it, patches it
-in. `just ffi run` exports against the published runtime unless its caller sets `RUST2_STD`, since
+in, named relative to the export like any other path, so two checkouts write the same
+manifest. `just ffi run` exports against the published runtime unless its caller sets `RUST2_STD`, since
 its export may build from another checkout.
 
 ## Every binding
@@ -669,16 +768,25 @@ language's spelling, runtime, and tests.
 ## C++
 
 `<prefix>.hpp` is header-only C++ over the C header, for C++17, 20, and 23, with
-exceptions and RTTI on or off: it throws nothing and reads no type information. It
+exceptions and RTTI on or off: it throws nothing of its own, only rethrowing an exception a
+C++ input future raised, and reads no type information. It
 includes a header per crate whose items the facade exports, `<prefix>/<crate>.hpp`, which
 a translation unit may include alone to pay only for that crate and those it names: moq's
 `#include "moq/net.hpp"` parses in under half the memory of `moq.hpp`. A crate's header is
 named as [its Go package](#go) is, so none is the shared `rt`. Each includes the shared
-`<prefix>/rt.hpp`, which holds the runtime and declares every type, so a class declares a
+`<prefix>/rt.hpp`, which includes the runtime and declares every type, so a class declares a
 method that belongs to a later crate, as an instance naming that crate's type does, and
 that crate's header defines it; and the headers of the crates its items name, each before
 it in Cargo's order, so none includes another in a cycle. An item's crate is the one Go's
 packages place it in.
+
+The runtime is rust2-std's, the same for every export: [`runtime/std.hpp`](runtime/std.hpp),
+which the export writes as `include/rust2/std.hpp` beside `std.h`, in the namespace `rs`,
+since C++ reserves `std`. `<prefix>/rt.hpp` brings `rs` into the export's namespace, so
+`moq::buf` is `rs::buf`, as is any other export's: a `buf` one returns passes to another's
+function as is. It names no export's C function: a buffer frees and shares through its
+owner's vtable, a copy C++ hands Rust is owned through a vtable of its own, and each future's
+operations carry what the executor needs of its library's threads.
 
 - **Names** are the C names without the prefix, in a namespace of it, escaped as a name
   is (`class_` for a library `class`), which C claims as the runtime's names, since its
@@ -719,8 +827,16 @@ packages place it in.
   run-time check, since Clang does not track a returned handle class.
   No export keeps a view or reference past its call, so none carries
   `[[clang::lifetime_capture_by]]`; the first that does adds it.
-- **Checks**: a call passes no `status`, so a borrow or move Rust's rules refuse aborts
-  with its message, naming the function, as C's does with a NULL one: so does a use or
+  An `Arc<T>` of an object is its class. One returned owns a handle sharing the `Arc`,
+  which a `&mut self` or `self` call aborts on, as an `Arc` lends its value only shared. One
+  taken is lent as a `const T &`, which the call leaves to its caller: Rust shares the `Arc`
+  of a handle that holds one, and moves an owned handle's value into a new one, after
+  which a call on that handle aborts. An owned handle that another copy of a sharing type
+  holds, or a pending future borrows, lends a clone instead, as moving out of one does, so
+  every copy stays whole; each copy of a handle that holds an `Arc` shares it.
+- **Checks**: a borrow or move Rust's rules refuse aborts with its message, naming the
+  function as C++ calls it, such as `Ledger::published`, and what holds the borrow it met
+  if known, once the call's full expression ends: so does a use or
   poll of a value that is not `Send` on another thread than the one that made it, and
   one destroyed on another drops on its own thread: a job posted to the executor of the
   thread's latest `then` or `via` drops it, while that task lives and if the job runs on
@@ -731,10 +847,10 @@ packages place it in.
   would contend for; borrowed mutably by no export, through `&mut self`, a `&mut`
   parameter, or a closure lent one; and its clone owns no state that changes behind `&`.
   For that last, what a field reaches through an `Arc`, an `Rc`, or a shared reference,
-  the clone shares, and any other field must clone by a derived `Clone` or std's, with no
+  the clone shares, and any other field must clone by a built-in derived `Clone` or std's, with no
   `Drop` of its own, and hold only such values. So a `Mutex`, `OnceLock`, or atomic it
   owns, even behind a `Box`, keeps copies apart, as does a raw pointer, or a `Clone` or
-  `Drop` written by hand, which may count clones. std's `Clone` of a `Copy` type copies
+  `Drop` written by hand or by another macro, even one marked `#[automatically_derived]`, which may count clones. std's `Clone` of a `Copy` type copies
   it. The one difference: every C++ copy of a shared object is one Rust value, so
   `Arc::strong_count`, `Rc::strong_count`, or a weak count of what it holds counts one for
   all of them, where Rust's clones would count one each. Of moq's types, `path`, `timestamp`, and `url`
@@ -744,7 +860,8 @@ packages place it in.
   traits are free functions taking it first. `PartialEq` is `==`, `Display` `to_string()`,
   `Debug` `debug()`, and `Default` `default_()`. An **opaque value** is a trivially
   copyable class holding its C struct, with no public constructor, so only Rust makes one;
-  a `&mut self` method is not `const`, and assigns `*this` what Rust wrote back.
+  a `&mut self` method of it or of a record is not `const`, and assigns `*this` what Rust
+  wrote back; an enum's takes `E &self`, which it assigns likewise.
 - **Bytes** are passed as a `view`, which any contiguous bytes convert to, and returned as
   a `buf`, which owns Rust's buffer without a copy, so it outlives the object it came
   from. From C++20, either converts to `std::span<const std::uint8_t>`. A `view` or span
@@ -752,7 +869,14 @@ packages place it in.
   call; reading one past that is C++'s own undefined behavior, which Clang's `-Wdangling`
   refuses for a view or `str()` of a temporary `buf`, and from Clang 23 `-Wlifetime-safety`
   for one kept past its `buf` across statements: `buf` is a `[[gsl::Owner]]`, and `view`,
-  `slice`, and `items` are `[[gsl::Pointer]]`s. A `Vec<T>` is a `std::vector`. A list
+  `slice`, and `items` are `[[gsl::Pointer]]`s. A `Vec<T>` is a `std::vector`, as are a
+  `VecDeque`, a `SmallVec`, and a `BinaryHeap`, in the order `into_vec` gives, and as a
+  `BTreeSet` and a `BTreeMap` are, of their items or key-value tuples in Rust's order,
+  which no C++ container keeps. A `HashSet` of, or a `HashMap` keyed by, a `bool`, an
+  integer, a `char`, or a `String` is a `std::unordered_set` or `std::unordered_map`, as a
+  parameter takes it too, whose key's `==` and `std::hash` are Rust's `Eq`, as a `buf`'s,
+  of its bytes, is; one of any other key is a `std::vector` of its items or key-value
+  tuples, in no promised order. A list
   parameter of a fixed-width integer other than `u8` (bytes) or `u128` or of a float, as
   `&[f32]` or `Vec<u64>`, is a `slice<T>`, which Rust reads in place and copies only if it
   keeps it: a pointer and a count, or any contiguous range of `T`, such as a
@@ -765,8 +889,17 @@ packages place it in.
   `Copy` object C++ cannot copy. One whose items also move a
   handle is taken as `taken`, a `std::vector` of them moved in as it is, or any other such
   range moved in, each handle moved out of it. A socket address is a `socket_addr`, an IP
-  address an `ip_addr`, and a `u128` a `u128`, each the C struct. `Option<T>` is `std::optional<T>`, a tuple `std::tuple`, and `Result<T, E>` a `result<T, E>`, whose `value()` aborts on an
-  error. A `[u8; N]` is a `std::array<std::uint8_t, N>`. A `result`, `future`, `task`, or
+  address an `ip_addr`, and a `u128` a `u128`, each the C struct. An `i128` is an `i128`,
+  of its low 64 bits `lo` and its signed high 64 `hi`, and a `NonZero<u128>` or
+  `NonZero<i128>` a `non_zero_u128` or `non_zero_i128`, whose constructor aborts for a zero,
+  where it is made rather than in a call. `Option<T>` is `std::optional<T>`, and an `Option`
+  inside one the runtime's `option<T>`, a `std::optional` of its own type, so
+  `Option<Option<T>>` is `std::optional<option<T>>`. A tuple is a `std::tuple`, and
+  `Result<T, E>` a `result<T, E>`, returned or inside another value, whose `value()` aborts
+  on an error, and whose error for `()` is the runtime's empty `unit`. A `[u8; N]` is a
+  `std::array<std::uint8_t, N>`, and a `[T; N]` a `std::array<T, N>`, whose length C++
+  checks as it compiles, but for a parameter whose items hold bytes, taken as `items` or
+  `taken`, which aborts for another length before the call. A `result`, `future`, `task`, or
   `buf` is `[[nodiscard]]`, as Rust's `Result` and futures are `#[must_use]`: dropping
   one unread loses an error, cancels a call, or reads bytes for nothing.
 - **Traits** are abstract classes, passed as a `std::unique_ptr` that Rust deletes.
@@ -796,11 +929,17 @@ packages place it in.
   on the executor. An executor is any callable taking a `void()` job to run once, later, on any
   thread: never inline, since a wake may come from inside Rust. Each wake that lands while
   the future polls polls it again, and a future has one poller at a time, since awaiting
-  it moves it.
-- A **future C++ implements** is any value with `bool poll(const api::waker &)`, such as a
-  binding's `future` of `void`, which Rust takes by value, polls from any thread until it
+  it moves it. A future whose output is its input's, as `within` returns, rethrows an
+  exception the input raised from `poll`, `get`, and `co_await`; when the input's poll may
+  throw, it takes `then(exec, on_value, on_error)`, which calls `on_error` with that
+  exception's `std::exception_ptr` instead, while a Rust error still reaches `on_value`.
+- A **future C++ implements** is any value with `bool poll(const api::waker &)`, or
+  `std::optional<T> poll(const api::waker &)` for a function generic over its output, such
+  as a binding's `future` of `void`, which Rust takes by value, polls from any thread until it
   returns true, and destroys once done with it. One a poll borrows pinned, as
-  `Waiter::poll_future` does, the future that poll makes owns.
+  `Waiter::poll_future` does, the future that poll makes owns. One of a concrete output
+  `T` has `std::optional<T> poll(const api::waker &)`, for a `Result` an `api::result<T, E>`,
+  whose value or error the ready poll lowers and sets on the polling thread; a throw aborts.
 - A **waker** is a shared callable, which Rust may call from any thread. One Rust returns
   wakes through Rust and drops with its last copy.
 - **The contract** is checked when the program loads, before any other call: a header
@@ -830,11 +969,11 @@ Kotlin's Swift export is Alpha in 2.4. A leaf's native method, a primitive field
 `equals` or `hashCode` the export proves waits on nothing and walks no value of a size the
 caller sets ([`Abi::leaf`](src/abi.rs)), takes ART's `@FastNative`, so ART keeps the thread runnable across the call;
 `_Native`'s first call registers each through `RegisterNatives`, since ART binds such a
-method by its name only from Android 12, and the rules keep each. `FastNative.kt`
+method by its name only from Android 12, and the rules keep each. `rust2/std/FastNative.kt`
 declares the annotation for a build whose classpath lacks it: the JVM, or an Android SDK
 below API 34, where it became public. An Android build against SDK 34 or later leaves the
-file out, as android.jar's own class serves, and so does every build after its first of
-two exports in one app, whose two copies D8 refuses as one class defined twice. Each value crosses JNI as a scalar, a handle as a `Long`, bytes passed
+file out, as android.jar's own class serves, and a build from source of two exports in one
+app compiles one copy of `rust2/std/`, as D8 refuses a class defined twice. Each value crosses JNI as a scalar, a handle as a `Long`, bytes passed
 in as a `ByteArray`, bytes returned as their owner, a block of numbers as its primitive
 array, and anything else encoded into a `ByteArray` as its C struct holds it. A record a
 call takes or returns directly, or in an `Option`, crosses as its scalars, a nested
@@ -844,6 +983,17 @@ record's included, and an opaque value as its 64-bit words, as JNI parameters in
 an opaque value of one word returns as that `Long`. Past the 255 slots a JVM method takes,
 the rest cross encoded.
 
+- **Files**: a build compiles each `.kt` file the binding writes in `kotlin/`. A file's
+  top-level functions, codecs, and constants compile into one class, whose constant pool
+  holds at most 65535 entries, so past 512 KiB of them, about 20000 entries, they continue
+  in `<prefix>_2.kt`, `<prefix>_3.kt`, and on, in order, each of whole declarations, while
+  the types and `_Native` stay in `<prefix>.kt`. Each file of a split binding is a part of
+  one `@JvmMultifileClass` named as `<prefix>.kt`'s own class, `<Prefix>Kt`, as `MoqKt`, so
+  Kotlin calls each function by its name in the package, and Java calls every one, whichever
+  part declares it, as a static of that class, as it would in a binding of one file. That
+  class holds a method forwarding to each, about 3.5 entries apiece, so it fits about 18000
+  top-level functions: the shapes nightly's 8000 take 28000. A binding whose top-level
+  declarations fit one file is that file alone, without the annotations.
 - **Names** are in a package of the prefix: types in PascalCase without it, members in
   camelCase without their type's name (`moq.TrackProducer.appendGroup`). Pascal case
   loses where segments split, so two types whose names would match each keep a `_` at
@@ -901,13 +1051,24 @@ the rest cross encoded.
   `toString()`, `Debug` `debug()`, and `Default` a companion's `default()`. An **opaque
   value** is a class with an internal constructor, so only Rust makes one: of no more than
   8 bytes on every target, with no padding, fields of integers, `bool`s, and `char`s alone, nested or not, and a
-  derived or std `PartialEq`, a value class over a `Long`, compared by its bits, which
+  built-in derived or std `PartialEq`, a value class over a `Long`, compared by its bits, which
   allocates nothing unless Kotlin boxes it, as in a `List` or a nullable; otherwise a class of a `Long` for each 64-bit word of its bytes, which allocates
   nothing where the JIT sees it does not escape, whose `==` is Rust's, and whose `hashCode` is Rust's `Hash`, or 0
   without one, since none Kotlin computes agrees with its `==`. Either is shared by reference, so it never changes: a `&mut
   self` method, a field's setter included, returns the value as the call left it,
   `x = x.add(o)`, and beside Rust's own return, a `Pair`, or each element of its tuple,
-  `val (y, n) = x.take()`.
+  `val (y, n) = x.take()`. So does a record's or an enum's `&mut self` method:
+  `walk = walk.step(2u, "b").first`.
+- **Shared types.** `Bytes`, `Waker`, `Mut`, `Unsigned`, and the std values below are the
+  `rust2.std` package's, which every export's file imports, so two exports in one app agree
+  on them: one export takes the `Bytes` another returned. Each export writes its sources
+  under `kotlin/rust2/std/`, and its Maven package requires the published one,
+  `ai.kixel:rust2-std`. `_Native`'s first call registers the native methods a `Bytes` reads
+  Rust's buffer through, alike from every export's library, as each reads through the
+  buffer's owner, and frees a lent one through the library that lent it, whose budget below
+  it counts against. `_Native` refuses to load beside a package of another std ABI, its
+  `rust2.std.ABI`. What only a generated binding uses, such as `Bytes.lent`, is opt-in under
+  `rust2.std.RuntimeApi` and hidden from Java.
 - **Bytes** are a `Bytes`. Passed in, Rust's own are shared with no copy, and Kotlin's,
   which `Bytes(ByteArray)` and `Bytes(ByteBuffer)` hold without a copy, are copied once
   into a buffer Rust takes, at a call's top level or in a record; those Rust lends a
@@ -923,27 +1084,48 @@ the rest cross encoded.
   a `MediaCodec` input's. Up to 1 KiB are copied, which costs less than the GC's cleanup;
   longer ones stay in Rust's buffer, each read a JNI call that passes the buffer's owner,
   which JNI keeps reachable until the call returns, and are freed once the GC finds no
-  `Bytes` reaching them, slices included. The GC sees none of Rust's buffers, so at most
-  64 MiB are lent at once, freed or not; past that, longer ones are copied too, and that
+  `Bytes` reaching them, slices included. The GC sees none of Rust's buffers, so each
+  library lends at most 64 MiB at once, freed or not; past that, longer ones are copied too, and that
   garbage in Kotlin's heap runs the GC, which frees them. On ART, which puts each copy of
   12 KiB or more in its large-object space at several times a lend's cost, Rust asks the
   GC to collect, from a thread of its own, once 32 MiB are lent, and again only after
   frees bring them under 16 MiB, so lent bytes a program keeps never make it collect over
   and over. A `Bytes` equals and hashes by its contents, wherever each keeps them, so a
   record holding bytes does too; Rust's lent ones are copied across in one call to compare.
-  Strings are `String`, passed in as their UTF-16, which Rust encodes once into UTF-8 before
-  the call reads any argument, so one holding a lone surrogate, which no Rust text holds,
-  throws `IllegalArgumentException` before anything moves; a `char` is an `Int`, which
-  throws `IllegalArgumentException` passed in unless it is a Unicode scalar value; `usize`
-  `ULong` and `isize` `Long`, which throw `IllegalArgumentException` passed in past the
-  library's target's range, as a 32-bit one's is, and a `NonZero<T>` `T`'s type, which throws
-  `IllegalArgumentException` passed in zero; `Option<T>` is `T?`, a tuple `Pair` or
+  Text is the runtime's `Str`, its UTF-8, made of a `String` by `Str(text)`, which throws for
+  a lone surrogate, which UTF-8 has no form of, or of bytes by `Str(utf8)`, which copies them
+  and throws unless they are UTF-8, and read by `toString()`: a call copies its UTF-8 out of
+  the JVM, which the JNI glue reads as text unchecked, once for a `&str` and again where Rust
+  takes a `String`, and a `Str` equals, hashes, and orders by its
+  bytes, as Rust's text does. A `char` is the runtime's `Scalar`, a value class of its code
+  point, made of an `Int` or a `Char`; `usize` and `isize` its `USize` and `ISize`, value
+  classes of a `ULong` and a `Long` no wider than the process's pointers, as a 32-bit
+  Android app's are, a width each library checks is its own as it loads; a `NonZero<T>` its
+  `NonZeroU8` through `NonZeroISize`, a value class of `T`'s Kotlin type; `u128` and `i128`
+  its `U128` and `I128`, classes of a `java.math.BigInteger`, not value classes, which Java
+  would see as the unchecked `BigInteger`; and a `NonZero<u128>` or `NonZero<i128>` its
+  `NonZeroU128` or `NonZeroI128`, a class of a `U128` or `I128`. Each throws
+  `InvalidValueException`, an `IllegalArgumentException`, as it is made of what Rust's type
+  cannot hold, so a call checks none; one a closure or trait method throws unwinds Rust to
+  the Kotlin call that reached it, which throws it on, where any other exception aborts. `Option<T>` is
+  `T?`, and `Option<Option<T>>` `rust2.std.Option<T>?`, only its inner option wrapped, as
+  `Option.Some(v)` or `Option.None`, since `T??` is `T?`; a tuple `Pair` or
   `Triple`, or else a generated `Tuple<n>`, and also `Tuple2` or `Tuple3` when it holds a
   numeric array or a float anywhere, records included, since `Pair` and `Triple` cannot
-  compare them as Rust does (so a `BTreeMap<String, f64>` is a `List<Tuple2<String, Double>>`), `u128` `java.math.BigInteger`, which throws `IllegalArgumentException` passed in out of its range, and an `Err` a thrown `<E>Exception`
-  holding it, whose message is its `Display`, a checked `Exception` each function that throws it declares with `@Throws`, so Java can catch it. A `[u8; N]` is a generated `ArrayU8x<N>`,
+  compare them as Rust does (so a `BTreeMap<String, f64>` is a `List<Tuple2<Str, Double>>`), and an `Err` a thrown `<E>Exception`
+  holding it, whose message is its `Display`, a checked `Exception` each function that throws it declares with `@Throws`, so Java can catch it. A `()` error is the runtime's
+  `rust2.std.UnitException`, whose `error` is `Unit`. A `Result` inside another value, as
+  in a `Vec<Result<T, E>>`, is a `rust2.std.Result<T, E>`, `Result.Ok(value)` or
+  `Result.Err(error)`, which a file importing `rust2.std.*` names apart from Kotlin's own
+  as `kotlin.Result`. A `[u8; N]` is a generated `ArrayU8x<N>`,
   which copies the `ByteArray` it is made of and throws `IllegalArgumentException` unless
   it holds exactly `N` bytes.
+- An **`Arc<T>`** of an exported object is the object's class. Returned, it is an owned
+  object sharing the `Arc`, whose `&mut self` methods and moves throw
+  `IllegalStateException`, as an `Arc` lends its value only shared. Passed in, it is lent
+  as a `&T` is, holding the handle for the call: one sharing an `Arc` gives Rust another
+  count of it, and an owned one's value moves into a new `Arc`, so a later use of that
+  object throws `IllegalStateException`, as after a move.
 - **Std values** no Kotlin or Java type holds exactly are the runtime's own, each holding
   every Rust value and made only of valid ones, with conversions to and from the
   idiomatic type that throw `IllegalArgumentException` where the other cannot hold a value
@@ -959,16 +1141,27 @@ the rest cross encoded.
   sealed `SocketAddr` of a `SocketAddrV4`, a value class of its address and port, or a
   `SocketAddrV6`, which keeps its flow label and scope; each prints as Rust does, and
   converts to and from `java.net`'s, which has no unresolved address in Rust, no scope in
-  an `IpAddr`, and no flow label in Java. A `Vec<T>`, `&[T]`, or `Box<[T]>` of a
-  fixed-width integer other than `u8` (bytes) or `u128`, or of a float, is Kotlin's primitive array of it: `ByteArray`,
-  `ShortArray`, `IntArray`, or `LongArray` for `i8` through `i64`, `UShortArray`,
-  `UIntArray`, or `ULongArray` for `u16` through `u64`, which a caller uses under
+  an `IpAddr`, and no flow label in Java. A `Vec<T>`, `&[T]`, `Box<[T]>`, `VecDeque<T>`,
+  `BinaryHeap<T>` (in `into_vec`'s order), `SmallVec<[T; N]>`, or `[T; N]` of a
+  fixed-width integer other than `u128`, or of a float, but for a `Vec<u8>`, `&[u8]`,
+  `Box<[u8]>`, or `[u8; N]`, which are bytes, is Kotlin's primitive array of it: `ByteArray`,
+  `ShortArray`, `IntArray`, or `LongArray` for `i8` through `i64`, `UByteArray`, `UShortArray`,
+  `UIntArray`, or `ULongArray` for `u8` through `u64`, which a caller uses under
   `@OptIn(ExperimentalUnsignedTypes::class)`, and `FloatArray` or `DoubleArray`. It
   crosses whole: passed or returned directly, in one JNI array copy, and inside another
   value, in one bulk copy into or out of its encoding. A record, variant, or tuple holding
   one, or a float anywhere, compares and hashes it by its contents and its floats by IEEE
-  `==`, as Rust does: NaN equals nothing, itself included, and -0.0 equals 0.0. Any other `Vec<T>` or `&[T]` is
-  a `List`, and passing a `Vec` by value closes each object in it once the call returns.
+  `==`, as Rust does: NaN equals nothing, itself included, and -0.0 equals 0.0. Any other of these is
+  a `List`, and passing a `Vec` by value closes each object in it once the call returns. A
+  `HashSet<K>` or `HashMap<K, V>` of a `bool`, integer, `char`, or `String` key is Kotlin's
+  own read-only `Set<K>` or `Map<K, V>`, whose key `equals` is Rust's `Eq` (a `Str`
+  compares and hashes its UTF-8, and a `Scalar` its code point), so it compares and hashes whatever order its
+  entries came in, a record's included, its values by contents as above. Of any other key
+  it is a `List<K>` or a `List` of its pairs, in no promised order, and a `BTreeSet<K>` or
+  `BTreeMap<K, V>` always is, in Rust's order, since no Kotlin collection keeps that order
+  or every key's `Eq`. A `[T; N]` passed in of
+  any other number of items throws `InvalidValueException` before the call, as Kotlin has no
+  array type of a fixed length.
 - **Traits** are interfaces; once Rust drops an implementation, it is closed if
   `AutoCloseable`.
 - **Plain Java** compiling against the same classes reaches what Kotlin does. A
@@ -986,11 +1179,14 @@ the rest cross encoded.
   taking the value first, as `Ticket.number(ticket)`. A record, variant, range, or
   exception holding an inline class, whose constructor Kotlin makes synthetic, is made by
   a static `of` of its fields, as `Packet.of(seq, payload)`; the runtime's `Duration.of`,
-  `Ipv4Addr.of`, `SocketAddrV4.of`, and `SocketAddrV6.of`, and its `Ipv4Addr.bits`,
-  `SocketAddrV4.ip`, and each `port`, stand in for what Kotlin mangles of theirs. A trait
+  `Ipv4Addr.of`, `SocketAddrV4.of`, `SocketAddrV6.of`, and each checked value class's `of`, and
+  its `Ipv4Addr.bits`, `SocketAddrV4.ip`, each `port`, and each such class's `value`, stand in
+  for what Kotlin mangles of theirs; `Str`, `U128`, `I128`, `NonZeroU128`, and `NonZeroI128` are classes, which Java makes with `new`. A trait
   with a method Kotlin mangles, or named as a keyword of Java's, nests an interface `Java`
-  of its methods, each unsigned integer the signed one of its bits and an `Ipv4Addr` or
-  `SocketAddrV4` its sealed interface, and `Log.of(java)` wraps one in the trait, closing
+  of its methods, each unsigned integer the signed one of its bits, an `Ipv4Addr` or
+  `SocketAddrV4` its sealed interface, and a checked value class (`Scalar`, a `NonZero`,
+  `USize`, or `ISize`) what it holds, made one as Kotlin gets it back, while `Str` and the
+  128-bit integers cross as their classes. `Log.of(java)` wraps one in the trait, closing
   it as Rust drops it if it is `AutoCloseable`. A data class's `copy` and `componentN`
   of an inline class, and `Duration`'s conversion to `kotlin.time.Duration`, itself an
   inline class, stay Kotlin's.
@@ -998,7 +1194,7 @@ the rest cross encoded.
   only during the call, and one Rust keeps, as `Spawned.new` does, until it drops it,
   when it deletes its global reference and the GC may collect it. An object it lends is
   closed once the call returns. One returning a `Result` returns its value and fails by
-  throwing the `<E>Exception` a function's `Err` throws, as `StringException("…")`; any
+  throwing the `<E>Exception` a function's `Err` throws, as `StringException(Str("…"))`; any
   other exception aborts, as a callback's does.
 - A **reader** is a `java.nio.channels.SeekableByteChannel`, which a `FileChannel` or
   `Files.newByteChannel` is, and the one standard interface with both reads and absolute
@@ -1024,6 +1220,16 @@ the rest cross encoded.
   starts never runs. Once cancelled, it ends unfinished, so a cancelled call reports the
   cancel even if the lambda returns. One that throws otherwise aborts. A poll borrowing
   one, as `Waiter.pollFuture` does, is a `suspend fun` taking it, whose future owns it.
+  One of a concrete output is a `suspend () -> T`, whose value the ready poll lowers on
+  the polling thread, attached to the JVM; for a `Result`, the lambda fails by throwing the
+  error's exception, as a call throws it, whose error Rust takes, and any other aborts.
+- A function **generic over its input future's output**, as `within` is, takes a
+  `suspend () -> T` and returns `T`: `suspend fun <T> within(polls: UInt, future: suspend
+  () -> T): T`. What the lambda returns, or what it throws, crosses Rust as a payload
+  holding a global reference, which Rust deletes from any thread if it never hands it back.
+  One handed back returns its value, or throws the very exception the lambda threw, with
+  its own stack trace; a payload of another producer aborts before Kotlin reads it. An
+  input whose output Rust only drops, as `both`'s `first`, is a `suspend () -> Any?`.
 - A **waker** is a `Waker`, which Rust may call from any thread. One Rust returns wakes
   through Rust, and the garbage collector drops it.
 - A function taking a **JNI env**, `&mut jni::Env`, exports to Kotlin alone, since no
@@ -1063,9 +1269,9 @@ so Rust may call Python back from any thread meanwhile. A leaf keeps it: a `&sel
 `&mut self` method, or a read or write of a `pub` field, of a `Send` object, taking and
 returning only scalars, whose body and each `Deref`'s on the way the export proves, from
 their MIR, run no code but std's and the glue's in a bounded number of steps, or a
-`PartialEq` or `Hash` derived, or std's, down to primitives. A leaf waits on no lock and
+`PartialEq` or `Hash` of a built-in derive, or std's, down to primitives. A leaf waits on no lock and
 calls no Python, so it cannot deadlock on the GIL (`Abi::leaf` in `src/abi.rs` gives the
-argument, and `src/leaf.rs` the proof). The proof reads the MIR of the profile the export
+argument, and `extract/src/leaf.rs` the proof). The proof reads the MIR of the profile the export
 checks, release by default, with every arithmetic overflow asserted, which a profile may
 turn off but a build script cannot see; a build under another profile releases the GIL
 across a leaf too ([Targets](#targets)). So `demand.start()`, which returns a field, costs
@@ -1091,6 +1297,9 @@ caller imports it with no ignores.
 - **Objects** are classes owning their handle, freed once their last reference goes,
   which the caller's reference keeps through a call, so there is no `close()`. A `self`
   method, or passing the object by value, moves its value out, after which a call raises
+  `ValueError`. An `Arc<T>` of one is its class too: one Rust returns shares the `Arc`,
+  so a `&mut self` method of it raises `RuntimeError`, and one passed in is lent as `&T` is,
+  but an object Python owns moves its value into a new `Arc`, after which a call raises
   `ValueError`. `Clone` is `clone()`, and `PartialEq` is `==`, unhashable unless the type implements `Hash`, which `hash()` hashes it by. `PartialOrd` is `<`, `<=`, `>`, and `>=`, through Rust's `partial_cmp`, each false when the two are unordered. An object, as
   an opaque value and a record, takes weak references (`weakref.ref`). A field is a
   property, `first_get`, and its setter a method, `first_set(value)`, named as the C ones,
@@ -1115,7 +1324,9 @@ caller imports it with no ignores.
   in place, so only Rust makes or reads one: making one raises `TypeError`. It is shared
   by reference, so it never changes: a `&mut self` method, a field's setter included,
   returns the value as the call left it, `x = x.add(o)`, and beside Rust's own return, a
-  `tuple`, with each element of a tuple Rust returns, `x, n = x.take()`.
+  `tuple`, with each element of a tuple Rust returns, `x, n = x.take()`. A record's or an
+  enum's `&mut self` method returns it alike, leaving the caller's as it was:
+  `walk, before = walk.step(2)`.
 - **Bytes** passed in are any buffer, `bytes | bytearray | memoryview`: `bytes` is read in
   place, and others, which Python may change while Rust reads, are copied, under
   `abi3t` inside the exporter's critical section, which a `bytearray`'s writes take. A
@@ -1123,14 +1334,25 @@ caller imports it with no ignores.
   assignment, needs the caller's own lock, as `bytes(x)` does. Bytes Rust
   returns, or a record holds, are a read-only `memoryview` lending Rust's buffer until it
   and its views are released. Those Rust lends a closure or trait method are copied into
-  `bytes`. Strings are `str`, `u128` an `int`, a float a `float`, whose 64 bits hold an
+  `bytes`. Text is the runtime's `Str`, a `str` whose constructor raises `ValueError` for a
+  lone surrogate, which UTF-8 cannot hold, so a call takes it unchecked, and raises
+  `TypeError` for a plain `str`; a `char` is its `Scalar`, a `str` of one Unicode scalar
+  value, and a `NonZero<T>` of any width its `NonZero`, an `int` that is not zero, each
+  checked as it is made, so `Str("x")`, `Scalar("é")`, and `NonZero(3)`, and returned as one.
+  Text Python hands back, as a closure returns or an awaitable produces or raises it, is any
+  `str`, checked as it is copied. `u128` and `i128` are an `int`, a float a `float`, whose 64 bits hold an
   `f32`'s NaN as `struct` widens one, its payload shifted up and its quiet bit kept, so a
-  signaling one returns exactly where the hardware's conversion would quiet it, `Option<T>` `T | None`, a tuple a `tuple`, `Duration`
+  signaling one returns exactly where the hardware's conversion would quiet it, `Option<T>` `T | None`, and an `Option` inside it
+  `rust2_std.Option[T]`, whose `value` is the `T` or `None`, so `Option<Option<u32>>` is
+  `rust2_std.Option[int] | None` and its `Some(None)` `rust2_std.Option(None)`, a tuple a `tuple`, `Duration`
   the runtime's `Duration`, a `NamedTuple` of `secs` and `nanos` as Rust holds them, which
   raises `OverflowError` or `ValueError` passed in out of their range; its `from_timedelta`
   and `to_timedelta` raise rather than lose anything, as a `timedelta` holds only whole
-  microseconds up to 999,999,999 days. A zero passed for a `NonZero` raises `ValueError`. A `Range` is a `range`, and an `Err` a raised `<E>Exception`
-  holding it in `error`, whose `str` is its `Display`. An enum's, or an object's whose
+  microseconds up to 999,999,999 days. A `Range` is a `range`, and an `Err` a raised `<E>Exception`
+  holding it in `error`, whose `str` is its `Display`; a `()` error raises
+  `rust2_std.UnitException`, whose `error` is `None`. A `Result` inside a value, such as a
+  list's item, is `rust2_std.Result[T, E]`: `rust2_std.Ok(value)` or `rust2_std.Err(error)`,
+  which `match` tells apart. An enum's, or an object's whose
   type is an enum, raises a subclass per variant, `ErrorException.Timeout`, which
   `ErrorException(error)` makes too, so `except ErrorException.Timeout` catches that
   variant alone; one of a variant a `#[non_exhaustive]` enum's crate adds after the export
@@ -1142,10 +1364,19 @@ caller imports it with no ignores.
   `(host, port)` or `(host, port, flowinfo, scope_id)`, of that family for `V4` or `V6`.
   An `IpAddr` is an `ipaddress.IPv4Address` or `IPv6Address`, and an `Ipv4Addr` or
   `Ipv6Addr` the one of its family; one passed in with a scope raises `ValueError`.
-  A `Vec<T>` or `&[T]` Rust returns is a `list`, and passed in is any iterable other than a `str`,
-  annotated `Iterable`, or `Sequence` in a record, which keeps it. Passing a `Vec` by value closes
-  each object in it.
-  A `Vec<T>`, `&[T]`, or `Box<[T]>` of a fixed-width integer or float, `u8` (bytes), `u128`,
+  A `Vec<T>`, `&[T]`, `VecDeque<T>`, `BinaryHeap<T>` (in `into_vec`'s order), `SmallVec`, or
+  `[T; N]` Rust returns is a `list`, and passed in is any iterable other than a `str`,
+  annotated `Iterable`, or `Sequence` in a record, which keeps it; a `[T; N]` passed in raises
+  `ValueError` unless it holds exactly `N`, before Rust runs. A `HashSet` or `HashMap` keyed
+  by a `bool`, an integer, a `char`, or a `String`, whose equality as a `str` or `int` is
+  Rust's `Eq`, is a `set` or `dict` Rust returns, and passed in any iterable of its keys or
+  any mapping, annotated `AbstractSet` or `Mapping`, whose distinct keys Rust takes as they
+  are; a record compares it by content, as Python's own `==` does. Any other `HashSet` or
+  `HashMap`, and every `BTreeSet` or `BTreeMap`, whose order no `dict` keeps, is the list of
+  its items or its `(key, value)` tuples, from which Rust builds it, keeping the last of a
+  key; a hash collection's in its iteration order, which varies by run. Passing a `Vec` by
+  value closes each object in it.
+  Any of those lists of a fixed-width integer or float, `u8` (bytes), `u128`,
   `usize`, and `isize` aside, Rust returns as an `array.array` of its typecode, filled in one copy; the extension
   fails to load where a typecode is not exactly as wide as its Rust type. Passed in, it is
   any buffer of exactly those numbers in native byte order, one dimension and C-contiguous, such as an
@@ -1158,7 +1389,7 @@ caller imports it with no ignores.
 - **Closures** are any callable, which Rust calls from any thread, one call at a time,
   taking the GIL: one lent for a call only during the call, and one Rust keeps until it
   drops it, when it lets go of its reference. An object it lends is closed once that call
-  of it returns. What it returns Rust owns: a `str` is copied, and an opaque value's
+  of it returns. What it returns Rust owns: a `Str` is copied, and an opaque value's
   bytes, so the caller's stays its own. One returning a `Result`
   fails by raising the exception of its error, such as `StringException(message)`, whose
   `error` Rust takes. Any other exception a closure or trait method raises prints its
@@ -1175,21 +1406,39 @@ caller imports it with no ignores.
   never inside a wake: a wake from any thread queues the future's token and writes a byte
   to a socket the loop reads, without the GIL, or during a call on the loop's own thread,
   writes nothing and schedules the loop's dispatch once the call returns. Cancelling the task frees the future and
-  loses nothing. The call polls it once before suspending, and a future is awaited once,
+  loses nothing. The call polls it once before suspending, except one generic over its input
+  future's output, whose value may itself be a Rust future. A future is awaited once,
   as a coroutine is. Futures and wakers run on asyncio's event loop alone: an await or a
   `Waker` where none runs, as under trio, raises `RuntimeError` saying so.
 - An **awaitable Python implements** is an `Awaitable[None]`, such as a coroutine, passed
-  on a running event loop, where Rust's first poll runs it as a task. Rust dropping it
-  cancels the task, or closes a coroutine it never started. One that raises, or that
-  anything but Rust cancels, prints its traceback and aborts. A value that is not
+  on a running event loop, where Rust's first poll runs it as a task, or, for a future
+  already done, finishes within that poll. Rust dropping it cancels the task or a supplied
+  future, started or not, or closes a coroutine it never started; a call that fails before
+  Rust takes it closes a coroutine and leaves a supplied future alone. One of nothing that raises,
+  or that anything but Rust cancels, prints its traceback and aborts. A function generic over its
+  input future's output takes an `Awaitable[_T]` and returns `_T`: the awaitable's value,
+  or the exception it raised, a cancel by anyone but Rust included, raised again with its
+  traceback where the returned future is awaited. An input whose output Rust only drops is
+  an `Awaitable[object]`, and Rust releases what it produced. A value that is not
   awaitable, or a future of another loop, raises at the call. A poll lent one pinned,
-  as `Waiter.poll_future`, is an `async def` taking it, whose future owns it.
+  as `Waiter.poll_future`, is an `async def` taking it, whose future owns it. One of a
+  concrete output is an `Awaitable[T]`, whose value the ready poll lowers holding the
+  interpreter; for a `Result`, it fails by raising the error's exception, as a call raises
+  it, whose `error` Rust takes, and any other exception aborts.
 - A **stream** is its own async iterator: `async for item in feed` awaits `next()` once
   per item through `__anext__`, which raises `StopAsyncIteration` at `None` and the
   error of a `Result`'s `Err`.
 - A **waker** is a `Waker(callback)`, which Rust may wake from any thread, calling
   `callback` on its event loop; `wake()` wakes it from any thread. One Rust returns is a
-  `Waker` too, which wakes through Rust and drops with its last reference.
+  `Waker` too, which wakes through Rust and drops with its last reference. Any export takes
+  another's: its node gives `std_waker()`, a capsule of a new `std_waker`, which wakes and
+  drops through the library that made it.
+- **Shared types.** `Duration`, `Waker`, `Mut`, `ForeignReader`, each record's base, and
+  `Option`, `Ok`, `Err`, `Result`, and `UnitException`, which the module names as
+  `rust2_std`'s rather than re-exporting, so no exported name clashes with them, are
+  the `rust2_std` package's, the PyPI project `rust2-std`, which every export's module
+  imports and re-exports, so two exports in one program agree on them. Its `ABI` is the
+  library's std ABI, and each module refuses another at import with an `ImportError`.
 - **The contract** is checked when the module imports, before any other call: a Python
   file and a library from different builds raise `ImportError`.
 
@@ -1200,7 +1449,21 @@ the header as the clang module `<Prefix>FFI`, which `swift/module.modulemap` dec
 beside `swift/<prefix>_atomics.h`, the atomics its runtime needs that Swift's standard
 library has only from macOS 15: a build puts `swift/` on its import path and links the
 static library. It imports swift-collections' `BasicContainers` for `UniqueArray`, which
-`just ffi swift-collections` builds at the version the tests pin, 1.7.5. It needs Swift 6.2
+`just ffi swift-collections` builds at the version the tests pin, 1.7.5, and imports and
+re-exports rust2-std's Swift, the module `Rust2Std` of [`runtime/std.swift`](runtime/std.swift),
+which `just ffi swift-std` builds: the types every export shares, `Bytes`, `RustDuration`,
+`PathBuf`, `U128`, `I128`, `NonZero`, `Option`, `RustResult`, the addresses, `CheckError`,
+`UnitError`, and `SeekableReader`, so two exports'
+modules in one app agree on them, and a `Bytes` one returns passes to the other as is. It
+imports `std.h`'s clang module, `CRust2Std`, whose module map the export writes beside its copy,
+so a build puts `include/rust2/` on its import path too, and the header's `rust2/std.h` is that
+module's. `Rust2Std` names no export's C function: a buffer Rust returned frees and shares
+through its owner's vtable. `_BufOwner`, `Bytes(owner:)`, and the members starting with
+`unsafe` are for bindings alone. The raw ones, which break what Rust relies on if misused, are
+marked `@unsafe` (SE-0458), so a caller building with `-strict-memory-safety` is warned, and
+`Bytes(owner:)` derives its bytes from the owner's buffer, so the two cannot disagree. Every
+member is inlinable, so a call into it compiles as one into the export's own runtime, which
+`@_spi` would forbid. It needs Swift 6.2
 and, for `Swift.Duration`, macOS 13 or iOS 16, and builds in either language mode. Every
 value of a Rust type crosses as one Swift type that holds it exactly, and back unchanged.
 
@@ -1218,16 +1481,19 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   `self` method is `consuming`, a `&mut self` one `mutating`, so its object must be a
   `var`, and a parameter is `consuming` by value, `borrowing` for `&T`, and `inout` for
   `&mut T`. A call on a moved object, or an object lent to a closure kept past its call,
-  fails to compile. A tuple holding one is a generated struct, `TupleStringCounter`, whose
+  fails to compile. An `Arc<T>` of one is its type: returned, an object sharing the `Arc`,
+  which refuses `&mut self` and a move with a `CheckError`; taken, `borrowing`, as Rust
+  shares an `Arc`'s object or moves an owned one's value into a new `Arc` once, after which
+  a call on it throws. A tuple holding one is a generated struct, `TupleStringCounter`, whose
   fields `_0`, `_1`, ... are its elements, and an array of them swift-collections'
   `UniqueArray`. Since an optional holds one only by consuming it, an `Option<&T>` of one
   is an overload with and without it, labelled by its name, as a defaulted argument is:
   `clamped()`, `clamped(low:)`, `clamped(high:)` and `clamped(low:high:)`, up to two per
   function; `Option<&mut T>` is `inout T?`. `Clone` is `clone()`, and `PartialEq` is `==`, which Swift 6.4 makes
-  `Equatable` unless it throws, as below, and `Hashable` with `Hash`, whose `hash(into:)`
-  combines Rust's hash; `PartialOrd` is `<`, `<=`, `>`, and `>=`, through Rust's
-  `partial_cmp`, and with `Ord` makes it `Comparable` unless it throws; `Display` is `description` and `Debug`
-  `debugDescription`, which Swift conforms no noncopyable type to yet. A `Copy` object,
+  `Equatable`, and `Hashable` with `Hash`, whose `hash(into:)` combines Rust's hash;
+  `PartialOrd` is `<`, `<=`, `>`, and `>=`, through Rust's `partial_cmp`, and with `Ord`
+  makes it `Comparable`; `Display` is `description` and `Debug` `debugDescription`, which
+  Swift conforms no noncopyable type to yet. A `Copy` object,
   which Rust copies where it takes one by value, and an object thrown as an error, which
   `Swift.Error` requires be copyable, are final classes instead, whose handle a call
   holds until it returns, and moving its value out closes it, after which a call throws. A
@@ -1238,29 +1504,34 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   noncopyable struct if `Send`, since it only moves. A record, enum, or tuple struct is
   `Sendable` only if each handle it holds is, so Swift's compiler keeps the others on one
   task, and a use on another thread anyway, as after a suspension that resumed elsewhere,
-  throws a `CheckError`. A type thrown as an error is `Sendable` unchecked, since
+  throws a `CheckError`, or traps in a protocol's member, as Checks says. A type thrown as
+  an error is `Sendable` unchecked, since
   `Swift.Error` requires it. A future that is not `Send` made from none lives on a home, so
   any executor awaits it.
 - **Checks**: a borrow or move Rust's rules refuse at run time, such as a borrow of a value
   that is not `Sync` on a second thread, throws a `CheckError`, holding the function and
   the rule, before any Rust code runs, so the call changed nothing, but that a call
   consuming an object took it, as its parameter consumes it whether or not the value moves,
-  and frees it as a scope's end would. So every function whose objects can fail a check `throws`, and a
+  and frees it as a scope's end would. So every function taking an object, as its receiver
+  or held in any value it takes, `throws`, whatever else borrows the object, and a
   field read stays a property whose getter throws, except one of a noncopyable value,
-  whose getter Swift cannot let throw, which is a method, `firstGet()`. Of a type whose
-  checks can fail, or a record or enum holding one, `description` and `debugDescription`
-  are getters that throw, and `clone()`, `==`, and `hash(into:)` throw, so it conforms to
-  none of `CustomStringConvertible`, `CustomDebugStringConvertible`, `Equatable`, and
-  `Hashable`, whose
-  requirements cannot throw. A closed class anywhere in a call's arguments throws too. A
-  copy a closure returns, which has no caller to throw to, traps instead.
+  whose getter Swift cannot let throw, which is a method, `firstGet()`. Of an object, or
+  a record or enum holding one, `clone()` and a partial order's `<` and its kin throw too,
+  but `description`, `debugDescription`, `==`, `hash(into:)`, and a total order's `<` and
+  its kin, which `CustomStringConvertible`, `CustomDebugStringConvertible`, `Equatable`,
+  `Hashable`, and `Comparable` require and cannot let throw, trap on a failed check, as
+  C++'s abort, so every such type keeps those protocols whatever else is exported. A
+  noncopyable type's `description`, `debugDescription`, and `<` and its kin witness no
+  protocol, which Swift does not conform it to yet, so they throw. A closed
+  class anywhere in a call's arguments throws too. A copy a closure returns, which has no
+  caller to throw to, traps instead.
 - **Records** are structs and **enums** Swift enums, with a variant's data as associated
   values, all `Sendable`. `PartialEq` is `==`, through Rust's, and `Hash` `hash(into:)`,
   making it `Hashable`; `Display` is `description`,
-  `Debug` `debugDescription`, each throwing as an object's does when it holds a checked
-  one, and `Default` a static `default()`. An **opaque value** is a struct holding its C
-  struct, with no public initializer, so only Rust makes one; a `&mut self` method is
-  `mutating`, and assigns `self` what Rust wrote back.
+  `Debug` `debugDescription`, each trapping as an object's does when it holds one, and `Default` a static `default()`. An **opaque value** is a struct holding its C
+  struct, with no public initializer, so only Rust makes one. A record's, data enum's, or
+  opaque value's `&mut self` method is `mutating`, and assigns `self` what Rust wrote back
+  once Rust ran.
 - **Bytes** are the runtime's `Bytes`, a `RandomAccessCollection` of `UInt8` whose slices
   are `Bytes` too. Bytes Rust returns lend its buffer until Swift releases the last `Bytes`
   or slice reading it, and pass back to Rust as a second owner of it, with no copy, except
@@ -1278,29 +1549,44 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
   which the compiler keeps from outliving the call. A `span` property on `Bytes` waits on Swift's lifetime dependencies, still
   experimental, and on `Data` keeping short bytes inline.
   Strings are `String`, copied, `char` `Unicode.Scalar`, `usize` `UInt`, `Option<T>` `T?`,
-  a tuple a Swift tuple, though a tuple of one is its element, `u128` a `U128` of its
-  `high` and `low` halves until the deployment target allows `UInt128`, and `Duration` the
+  and an `Option` inside it, at every level, the runtime's `Option<T>` of `.some` and
+  `.none`, which a Swift optional would flatten: `Option<Option<u32>>` is
+  `Option<UInt32>?`, made from a `UInt32?` by `Option(_:)`. A tuple is a Swift tuple, though
+  a tuple of one is its element, `u128` a `U128` of its `high` and `low` halves and `i128`
+  an `I128` of its two's complement bits' signed `high` and `low`, until the deployment
+  target allows `UInt128` and `Int128`, and `Duration` the
   runtime's `RustDuration` of its `secs` and `nanos`, whose initializer throws a
   `CheckError` for a second's nanoseconds or more. `duration` is it as a `Swift.Duration`,
   which holds every one, and `RustDuration(_:)` makes one from a `Swift.Duration`,
   throwing for one negative, past Rust's longest, or with a part below a nanosecond. A
   `NonZero<T>` is the runtime's `NonZero<T>` of `T`'s integer, its `value`, made with
   `try NonZero(3)`, whose initializer throws a `CheckError` for a zero, so no call
-  taking one checks it and a type holding one keeps its protocols. An `Err` is thrown: an exported type as itself, which conforms to
-  `Swift.Error`, and any other in a generated `<T>Error` holding it, whose `init(error:)`
-  makes one for a closure to throw back. A `[u8; N]` is a
+  taking one checks it and a type holding one keeps its protocols; `NonZero<u128>` and
+  `NonZero<i128>` are `NonZero<U128>` and `NonZero<I128>`. An `Err` is thrown: an exported type as itself, which conforms to
+  `Swift.Error`, `()` as the runtime's `UnitError`, and any other in a generated
+  `<T>Error` holding it, whose `init(error:)` makes one for a closure to throw back. A
+  `Result` inside another type is the runtime's `RustResult<T, E>` of `.ok` and `.err`,
+  not `Result`, which would shadow Swift's. A `[u8; N]` is a
   generated `ArrayU8x<N>`, a collection holding its bytes inline in C's struct, made by a
   failable initializer from exactly `N` bytes, until the deployment target allows
-  `InlineArray`.
+  `InlineArray`. Any other `[T; N]` is a generated `FixedArray<N><T>`, a mutable collection
+  of its `items`, or for objects a `UniqueFixedArray<N><T>` of a `UniqueArray`, whose
+  initializer throws a `CheckError` unless it is given exactly `N`, so no call checks it.
 - A **path** is the runtime's `PathBuf` of its `bytes`, a `Bytes` sharing Rust's buffer as
   bytes do, so one that is not UTF-8 keeps them; `PathBuf("a/b")`, or a string literal,
   makes one, and `string` is its text, or nil if it is not UTF-8. Each address type is the
   runtime's of its name, as std's: `Ipv4Addr` and `Ipv6Addr` of their `bits`, as
   `to_bits` gives them, or `octets`, `IpAddr` an enum of `.v4` and `.v6`, `SocketAddrV4`
   and `SocketAddrV6` of their IP, port, and IPv6's flow label and scope, and `SocketAddr`
-  an enum of either. A `Vec<T>`, `&[T]`, or
-  `Box<[T]>` is an array, or a `UniqueArray` of objects; one of a fixed-width integer
+  an enum of either. A `Vec<T>`, `&[T]`, `Box<[T]>`, `VecDeque<T>`, `BinaryHeap<T>`, or
+  `SmallVec<[T; N]>` is an array, or a `UniqueArray` of objects; one of a fixed-width integer
   other than `u8` (bytes) or `u128`, or of a float, is copied across whole, with no call per item.
+  A `HashSet<K>` is a `Set<K>`, and a `HashMap<K, V>` a `[K: V]`, where `K` is a `bool`,
+  an integer, or a `char`, which Swift compares as Rust's `Eq` does, and Swift copies `V`,
+  as a `Dictionary` requires. Any other hash collection, and a `BTreeSet<T>` or
+  `BTreeMap<K, V>`, whose order no Swift collection keeps, is an array of its items or
+  pairs, since a `Set` or `Dictionary` of `String` would merge keys Rust keeps apart, as
+  `é` and `e\u{0301}`; a hash collection's order is not promised.
 - **Traits** are `Sendable` protocols, which Rust releases once it drops an implementation.
 - **Closures** are `@Sendable` function types, which Rust calls from any thread, one call
   at a time. One lent for a call Rust calls only during the call; one Rust keeps is
@@ -1332,7 +1618,15 @@ value of a Rust type crosses as one Swift type that holds it exactly, and back u
 - A **future Swift implements** is an `@escaping @Sendable () async -> Void`, which Rust's
   first poll runs as a task of its own. Rust dropping it cancels the task, and one dropped
   before it starts never runs. A poll lent one, such as `Waiter.pollFuture`, is a static
-  `async throws` function whose future owns it.
+  `async throws` function whose future owns it. Where a type parameter leaves the future's
+  output free, as `within`'s, it is an `@escaping @Sendable () async throws -> T` and the
+  function is generic over `T: Sendable`: the payload holds its value, or the error it
+  threw, under a tag of the module's own, and the call returns that value or throws that
+  error again where Rust hands it back. A payload of another module or type traps before
+  its data is read. An input whose output Rust only drops, as `both`'s first, returns
+  `any Sendable`. One of a concrete output is an `@escaping @Sendable () async -> T`, for a
+  `Result` one that `throws(E)` the error's own type, which the ready poll lowers and sets
+  on the polling thread.
 - A **waker** is a `@Sendable () -> Void`, which Rust may call from any thread. One Rust
   returns wakes through Rust and drops once Swift releases it.
 - **The contract** is checked once, at the first call into the library: a Swift file and a
@@ -1369,19 +1663,39 @@ copy it in, as [the release builder](release/README.md) does, without the LLVM b
 names. A crate's package is its name without the prefix and its
 `_`: moq-mux's is `mux`, and serde_json's `serdejson`, but keeps the prefix where its
 strip leaves no leading letter (`moq_2d` is `moq2d`). One that a Go keyword, `C`, `main`,
-the runtime, or an earlier crate's package takes gains a trailing `_`, as a crate `rt` is
-`rt_`. Cargo keeps crates from depending on each other in a cycle, so their packages
+the runtime, rust2-std's `std`, or an earlier crate's package takes gains a trailing `_`,
+as a crate `rt` is `rt_`. Cargo keeps crates from depending on each other in a cycle, so their packages
 never import each other in one, as Go requires,
 while Rust's modules may, so a package per module could not hold moq. An instance of a
 generic type, or a function naming one, belongs to the last of its own and its arguments'
 crates in Cargo's order, which can name them all: moq's
 `mux::catalog::Producer<hang::catalog::Extra>` is in `mux`. The packages' import path is
 the module of the module `go/` is in, as Go finds it: that of a `go.mod` in `go/` itself,
-which the export keeps as it is, as a release's names its module path, or else of the
-`go.mod` above `--out`, with the path to `go/`, each as `go mod edit -json` reads it; or else
+which the export keeps as it is, as a release's names its module path, but for one in its
+own form, which it brings to its checkout's rust2-std requirement, from an earlier std ABI's
+module path too, and one requiring no
+version of rust2-std's Go module, which gains that requirement; or else of the `go.mod`
+above `--out`, with the path to `go/`, which must require rust2-std's Go module itself
+(`go get rust2.kixel.ai/std/v<ABI>@v<version>`, or `rust2.kixel.ai/std` at std ABI 1, as
+Go's error says), each as `go mod edit -json`
+reads it; or else
 `<prefix>`, the module of the `go.mod` the export writes in `go/`, which a caller requires and
-replaces with that directory. The export needs `go` on PATH whenever it reads a go.mod
-other than one in its own form, `module <path>` and `go 1.24`.
+replaces with that directory, requiring rust2-std's Go module. The export needs `go` on
+PATH whenever it reads a go.mod other than one in its own form, `module <path>` and
+`go 1.24`, perhaps with a requirement of rust2-std's Go module.
+
+What every export shares, whatever its prefix, is rust2-std's package `std`, the pure-Go
+module [`rust2.kixel.ai/std`](runtime/go/std/std.go):
+the errors a call returns, the `Bytes` Rust returns, and Rust's standard types below, so two
+exports in one program agree on `std.Bytes` and the rest. Its major version is the std ABI,
+`v1.<patch>.0` at `rust2.kixel.ai/std` and `vN.<patch>.0` at `rust2.kixel.ai/std/vN` past it,
+as Go's semantic import versioning has it, so no `go get -u` moves a binding onto another
+ABI's, while patch versions within one flow. It makes no cgo call: the runtime of whichever export loads
+first registers what frees and shares a buffer through its owner's vtable, which serves any
+library's alike, and each export keeps its own runtime, `go/rt`, holding its handles and the
+`#cgo` line linking its library. A release's module requires at least the `std` version its
+builder's checkout holds ([std packages](release/README.md#std-packages)); a checkout's tests
+take this one through a `go.work`.
 
 - **Names** are the C names without the prefix and the segments outside the item's crate,
   such as the facade's module re-exporting it, in Pascal case: `moq_track_Producer` is
@@ -1410,7 +1724,7 @@ other than one in its own form, `module <path>` and `go 1.24`.
 - **Objects** are pointers to structs owning their handle, each an `io.Closer`, which
   each call holds until it returns, so the handle is freed only once no call holds it. Of
   a checked type, `Close()` drops the value through Rust's own `_drop`, as Rust's `drop`
-  would, and returns an error matching `rt.ErrBorrowed` instead while a call on another
+  would, and returns an error matching `std.ErrBorrowed` instead while a call on another
   goroutine borrows the value, as Rust refuses that drop, leaving the value to a later
   `Close()`; one no call holds, as soon after its return, drops and frees in one crossing.
   A `Close()` meeting that crossing waits until Rust commits or refuses the drop, then
@@ -1419,7 +1733,7 @@ other than one in its own form, `module <path>` and `go 1.24`.
   commits, so a `Drop` that calls back into Go finds it closed. Only a value's home runs
   other code meanwhile, as it does before any call queued there: so a `Close()` from a
   goroutine the home waits on blocks, as a call on that value from it does. Of any other
-  type, `Close()` frees the handle, and returns an error matching `rt.ErrBorrowed` while a
+  type, `Close()` frees the handle, and returns an error matching `std.ErrBorrowed` while a
   call holds it. A second `Close()` does nothing. A returned object waits
   in a nursery of the last 64 its P returned, where `Close()` frees it without the GC's
   registration (`runtime.AddCleanup` and its `Stop`), which costs more than the rest of a
@@ -1427,14 +1741,14 @@ other than one in its own form, `module <path>` and `go 1.24`.
   with its nursery once the GC drops that from its `sync.Pool`, and freed once the GC
   collects it after. A call that meets
   a closed object, as its receiver or anywhere in its arguments, returns an error matching
-  `rt.ErrClosed`, so every such call returns an `error`; `String()` and `GoString()`,
+  `std.ErrClosed`, so every such call returns an `error`; `String()` and `GoString()`,
   which return none, return the error's text. A `self` method, or passing the object by
   value, moves its value out and closes it once the call returns. `Clone` is `Clone()`, and a `pub` field a getter, `FirstGet()`,
   and a setter, `FirstSet(v)`.
 - **Checks**: a borrow or move Rust's rules refuse returns an error naming the function
-  and the rule, before any Rust code runs, so the call changed nothing: one matching `rt.ErrClosed` for a value moved out, or a lent
-  object that outlived the one it borrows from, and `rt.ErrBorrowed` for any other. So
-  every function whose objects can fail a check returns an `error`. `String()` and
+  and the rule, before any Rust code runs, so the call changed nothing: one matching `std.ErrClosed` for a value moved out, or a lent
+  object that outlived the one it borrows from, and `std.ErrBorrowed` for any other. So
+  every function taking an object returns an `error`. `String()` and
   `GoString()` return a failed check's text, having no error to return; what a closure
   returns has no caller to return one to, so it aborts with the message. A checked call
   goes through a C function of the package's preamble that keeps the status in a C local
@@ -1456,12 +1770,14 @@ other than one in its own form, `module <path>` and `go 1.24`.
   since cgo gives each its own C types: callers use neither. An **opaque value** is a
   struct of its bytes, `Bytes_`, and `Made_`, true once Rust made it: a zero value panics
   where Rust would read it, and `==` does not compile, since bytes alike need not be
-  equal, so `Equal`, if it has one, is Rust's. A `&mut self` method has a pointer
-  receiver, which it assigns what Rust wrote back.
-- **Bytes** a call takes are a `[]byte`, and text a `string`, each read in place: Go's
+  equal, so `Equal`, if it has one, is Rust's. A `&mut self` method of an opaque value or a
+  record has a pointer receiver, which it assigns what Rust wrote back; of a data enum, whose
+  interface's methods cannot change the variant, it is a function of the package taking a
+  pointer to it (`LampToggle(&lamp)`).
+- **Bytes** a call takes are a `[]byte`, and text a `std.Str`, each read in place: Go's
   memory, pinned where C reads it through other memory. Bytes Rust passes a callback are
   copied into a `[]byte`. Bytes anywhere else, such as those Rust returns or a record
-  holds, are an `rt.Bytes`, made from Go's with `rt.NewBytes`. One of 512 B or more from Rust
+  holds, are a `std.Bytes`, made from Go's with `std.NewBytes`. One of 512 B or more from Rust
   reads its buffer in place through `Len`, `At`, `Slice`, `CopyTo`, `Read`, and
   `WriteTo`, and frees it once the GC finds no `Bytes` reaching it, so no Go code holds a
   slice of freed memory; a smaller one is copied, which costs less than lending it. Up to
@@ -1473,40 +1789,67 @@ other than one in its own form, `module <path>` and `go 1.24`.
   thread to reuse, and a goroutine moves between threads, so reading lent bytes at full
   speed can hold up to 64 MiB of RSS per thread the reads ran on. A global allocator that
   returns freed memory, such as [mimalloc](https://crates.io/crates/mimalloc), declared in
-  the exported crate, holds it near what is lent. `Copy()` copies it out. Text Rust returns is copied once into a `string`, and Rust's
+  the exported crate, holds it near what is lent. `Copy()` copies it out. Text Rust returns is copied once into a `std.Str`, and Rust's
   freed at the call. A path is a `string`
   of the OS's bytes, which need not be UTF-8. `Option<T>` is `*T`, or for an object its
-  pointer, nil for `None`. A tuple is `rt.Tuple2[A, B]` and so on, but a tuple of one is its
+  pointer, nil for `None`. `Option<Option<T>>` is a `*std.Option[T]`, nil for the outer
+  `None`, so only the inner level wraps: `std.Some(v)` or `std.None[T]()`, read by `Get()`,
+  whose zero value is `None`. A `Result` inside another type is a `std.Result[T, E]`, `()`
+  either side a `struct{}`: `std.Ok[T, E](v)` or `std.Err[T, E](e)`, read by `Value()` and
+  `Err()`, whose zero value is an error of `E`'s zero. An `Arc<T>` of an exported object is
+  its pointer, as `&T` is: a call taking one holds it, as one borrowing it does, and closes
+  nothing, but Rust moves the value of a handle that owns it into a new `Arc`, so a later
+  call on that handle returns an error matching `std.ErrClosed`; one Rust returns owns a
+  handle sharing the `Arc`, whose `&mut self` methods return an error matching
+  `std.ErrBorrowed`. A tuple is `rt.Tuple2[A, B]` and so on, but a tuple of one is its
   element, and one returned whole is the function's results. A `[u8; N]` is a `[N]byte`.
 - **Lossless types**: each holds every value of its Rust type, so one passed in and
   returned is the same value, and none panics. Where Go's own type does not, the
   runtime's crosses, with conversions to and from Go's that return an error matching
-  `rt.ErrInvalid` for a value the other has no room for. A `u128` is an `rt.U128{Hi, Lo}`,
-  converted by `Big()` and `rt.U128Of(*big.Int)`. A `Duration` is an `rt.Duration`, whose
-  zero value is zero and whose `Secs()` and `Nanos()` are Rust's: `rt.NewDuration(secs,
+  `std.ErrInvalid` for a value the other has no room for. A `u128` is a `std.U128{Hi, Lo}`,
+  converted by `Big()` and `std.U128Of(*big.Int)`, and an `i128` a `std.I128{Hi, Lo}` of its
+  two's complement, `Hi` signed, converted by `Big()` and `std.I128Of(*big.Int)`. A
+  `NonZero<u128>` or `NonZero<i128>` is a `std.NonZeroU128` or `std.NonZeroI128`, made by
+  `std.NonZeroU128Of(std.U128)` or `std.NonZeroI128Of(std.I128)`, which fail on zero, so no
+  call taking one checks it, and read by `Get()`; as C#'s does, it holds one less than its
+  value, so its zero value is one. A `Duration` is a `std.Duration`, whose
+  zero value is zero and whose `Secs()` and `Nanos()` are Rust's: `std.NewDuration(secs,
   nanos)` carries nanoseconds past a second into the seconds, as Rust's `Duration::new`
-  does, `rt.DurationOf(time.Duration)` fails on a negative one, and `Std()` fails past
+  does, `std.DurationOf(time.Duration)` fails on a negative one, and `Std()` fails past
   `time.Duration`'s 292 years. An address is the runtime's mirror of `std::net`'s:
-  `rt.Ipv4Addr` and `rt.Ipv6Addr` their octets, `rt.SocketAddrV4` and `rt.SocketAddrV6`
-  structs of their fields, flow label and scope too, and `rt.IpAddr` and `rt.SocketAddr`
-  one of either family, made by `rt.IpAddrFromV4` and so on and read by `V4()` and `V6()`,
+  `std.Ipv4Addr` and `std.Ipv6Addr` their octets, `std.SocketAddrV4` and `std.SocketAddrV6`
+  structs of their fields, flow label and scope too, and `std.IpAddr` and `std.SocketAddr`
+  one of either family, made by `std.IpAddrFromV4` and so on and read by `V4()` and `V6()`,
   whose zero value is IPv4's `0.0.0.0`, port 0. Each converts to and from `net/netip`'s,
-  `Netip()` and `rt.<Type>Of`, which fail on the wrong family, a zone an `Ipv6Addr` or
+  `Netip()` and `std.<Type>Of`, which fail on the wrong family, a zone an `Ipv6Addr` or
   `IpAddr` has no room for, or a flow label `netip` has none for; a scope is a zone of its
-  number, and a zone converts by its number or its interface's name. Every one compares
-  with `==`. A `string` that is not UTF-8, a `rune` that is not a Unicode scalar value,
-  a path that is not WTF-8 on Windows, or a zero for a `NonZero`, fails the call taking it,
-  anywhere in its arguments, before it is made, with an error matching `rt.ErrInvalid`, so
-  every such call returns an `error`, on every target for a path too, `Equal` of a value
-  holding text too, and `String()` and `GoString()` the error's text; what a closure or
-  trait Go implements returns Rust has no caller to return one to, so it aborts.
+  number, and a zone converts by its number or its interface's name. Text is a `std.Str`,
+  made by `std.StrOf(string)`, which fails unless it is UTF-8, and read by `String()`; a
+  `char` a `std.Scalar`, made by `std.ScalarOf(rune)`, which fails unless it is a Unicode
+  scalar value, and read by `Rune()`; and a `NonZero<T>` a `std.NonZero[T]`, made by
+  `std.NonZeroOf(v)`, which fails on zero, and read by `Get()`. Each is a struct of an
+  unexported field, so no Go value holds what Rust's type does not and a call taking one
+  checks nothing: the zero `Str` is empty, the zero `Scalar` U+0000, and the zero `NonZero`,
+  which holds its integer's complement, T's every bit set. Every one compares with `==`. A
+  path that is not WTF-8 on Windows, or a slice of another length than the `[T; N]` it is
+  passed for, fails the call taking it, anywhere in its arguments, before it is made, with
+  an error matching `std.ErrInvalid`, so every call taking a path or an array returns an
+  `error`, on every target for a path, `Equal` of a value holding one too, and `String()`
+  and `GoString()` the error's text.
 - **Lists**: a `Vec<T>`, `&[T]`, or `Box<[T]>` is a `[]T`; one of a
   fixed-width integer other than `u8` (bytes) or `u128`, or of a float, is lent in place, pinned for the call, as bytes are, and
-  one Rust returns is copied out whole.
+  one Rust returns is copied out whole. A `VecDeque<T>`, a `BinaryHeap<T>` (its items in
+  `into_vec`'s order), a `SmallVec<[T; N]>`, and a `[T; N]` of any `T` but `u8` are a `[]T`
+  too. A `HashMap<K, V>` keyed by a `bool`, an integer, a `char`, or a `String`, whose
+  equality Go's `==` keeps, as it compares a `string` by its bytes, is Go's own `map[K]V`,
+  and a `HashSet<T>` of one a `map[T]struct{}`, nil passing as empty; as with a slice, `==` does
+  not compile on a record holding one, whose `Equal`, Rust's, compares it by content. Any other key's, and a
+  `BTreeSet<T>` or `BTreeMap<K, V>`, whose order no Go map keeps, is a `[]T` or a
+  `[]rt.Tuple2[K, V]`, a hash collection's items in no order Rust promises.
 - **Errors**: a `Result` returns an `error` last. An exported error type is returned as
   itself, implementing `error` with its `Display`, else its `Debug`, and any other in a struct
   `<T>Error{Value}`, such as `rt.StringError`, in the package of the last crate a type
-  in it belongs to, or `rt` for none. Ranges and bounds are `rt` types too
+  in it belongs to, or `rt` for none, but `()`, which is `std.ErrUnit`. Ranges and bounds are `rt` types too
   (`rt.RangeU64`).
 - **Traits** are interfaces. Once Rust drops an implementation, it is closed if it is an
   `io.Closer`.
@@ -1514,16 +1857,16 @@ other than one in its own form, `module <path>` and `go 1.24`.
   during the call, and one Rust keeps, as moq's `clock::drive` does, until Rust drops it,
   which releases it to the GC. An object it lends by reference is closed once the func
   returns. A `Result` returns an `error`
-  last, whose `Error()` crosses as Rust's `String`. What it returns crosses as Rust's: a
-  `string` copied, and an opaque value as its bytes, so the func keeps its own; a zero one
-  panics.
+  last, whose `Error()` crosses as Rust's `String`, aborting where it is not UTF-8, as
+  Rust has no caller to return that to. What it returns crosses as Rust's: a `std.Str`
+  copied, and an opaque value as its bytes, so the func keeps its own; a zero one panics.
 - **Readers**, `Read + Seek` behind `&mut`, are an `io.ReadSeeker`, such as an `*os.File`,
   which Rust reads and seeks only during the call, one call at a time, and never closes.
   A read of bytes and an error hands Rust the bytes, then the error on the next read, as
   Rust's `Read` takes one or the other; `io.EOF` ends it, and a read of nothing and no
   error reads again, giving up with `io.ErrNoProgress` after 100. A seek from the start
   past `math.MaxInt64`, as Rust's `SeekFrom::Start` takes a `uint64`, calls `SeekStart` of
-  a reader that is also an `rt.StartSeeker`, as `io.Copy` uses an `io.WriterTo`, and fails
+  a reader that is also a `std.StartSeeker`, as `io.Copy` uses an `io.WriterTo`, and fails
   in any other. Their errors cross as their messages.
 - **Futures** are calls taking a `context.Context` first, which block until the future is
   ready. The call makes and polls it in one crossing, `_start`, before it waits, and
@@ -1541,9 +1884,20 @@ other than one in its own form, `module <path>` and `go 1.24`.
   a call without one, so it carries the caller's values and deadline, and the caller's
   cancel reaches it; Rust dropping it cancels it too, and one dropped before it starts
   never runs. Once its context is done, it ends unfinished, so a cancelled call reports
-  the cancel even if the function returns. A poll taking one pinned through a waiter's own
-  method, as kio's `Waiter::poll_future` does, is a call of the package taking it
-  (`WaiterPollFuture`), whose future owns it.
+  the cancel even if the function returns. Where a type parameter leaves its output free,
+  as `Within` takes it, it is a `func(context.Context) T` of the function's own type
+  parameter `T`, which Rust hands back as the call's result, or `U` for one whose output
+  Rust only drops; a method, which Go gives no type parameters, takes `any`. A panic in it
+  is recovered as its payload and raised again on the caller's goroutine where Rust hands
+  it back; one in a payload Rust drops instead, as `Both`'s first or a timed-out input's,
+  is dropped with it, as Rust drops that output's own error. A payload Rust hands back that another runtime or type made panics. A poll
+  taking one pinned through a waiter's own method, as kio's `Waiter::poll_future` does, is
+  a call of the package taking it (`WaiterPollFuture`), whose future owns it. One of a
+  concrete output is a `func(context.Context) T`, for a `Result` a `func(context.Context)
+  (T, error)`, or `error` alone for `()`, whose value the ready poll lowers and sets on the
+  polling thread. Its error is the one `errors.As` finds of the Rust error's type, so a
+  wrapped one passes; any other error panics there, ending the program as a panic in the
+  function does, since nothing awaits the poll to raise it in.
 - A **waker** is a `func()`, which Rust may call from any thread. One Rust returns wakes
   through Rust, and the garbage collector drops it.
 - **The contract** is checked when `rt` loads, before any other call: Go packages and a
@@ -1599,7 +1953,11 @@ fails.
   call that meets
   a closed object, as its receiver or anywhere in its arguments, throws a `StateError`
   before Rust sees it. A `self` method, or passing the object by value, moves its value
-  out. `Clone` is `clone()`, and a `pub`
+  out. An `Arc<T>` of an object is its class: one returned owns a handle sharing the
+  `Arc`, whose value a `&mut self` call or a move refuses with a `StateError`, as an
+  `Arc` lends it only shared; one passed is lent, never closed, its handle's `Arc`
+  shared, or an owned handle's value moved into a new one, after which a call through
+  the handle throws a `StateError`. `Clone` is `clone()`, and a `pub`
   field a getter and a setter.
 - **Checks**: a borrow or move Rust's rules refuse throws a `StateError` naming the
   function and the rule, before any Rust code runs, so the call changed nothing.
@@ -1615,7 +1973,9 @@ fails.
   **opaque value** is a final class of its bytes as `int`s, with a private constructor,
   so only Rust makes one. It never changes: a `&mut self` method, a field's setter
   included, returns the value as the call left it, `x = x.add(o)`, and beside Rust's own
-  return, a record, with each element of a tuple Rust returns, `final (y, n) = x.take()`. A plain enum's `==` is Dart's, by its value.
+  return, a record, with each element of a tuple Rust returns, `final (y, n) = x.take()`.
+  A record's or data enum's `&mut self` method returns it so too: `walk.step(2, 'b')` is a
+  `(Walk, int)`. A plain enum's `==` is Dart's, by its value.
 - **Integers** are `int`, but for `u64` and `usize`, which are the runtime's `U64`: an
   extension type on the `int` of its 64 bits, costing nothing over it, which compares
   unsigned and converts, checked, to and from an `int` (`U64(5)`, `toInt()`) or a
@@ -1644,12 +2004,25 @@ fails.
   returns is copied into a `String`. A path is the runtime's `PathBuf` of its bytes,
   crossing as bytes do, so one that is not UTF-8 crosses whole: `PathBuf(String)` makes
   one, and `toFilePath()` is its `String`, throwing a `FormatException` where it is not
-  UTF-8. `Option<T>` is `T?`, a tuple a Dart record, and a `Vec<T>` or `&[T]` a
+  UTF-8. `Option<T>` is `T?`, and an `Option` inside another a nullable of the runtime's
+  `Option<T>`, a sealed class of `Some` and `None`, as Dart has one null, so
+  `Option<Option<int>>` is `Option<int>?`. A `Result` inside a value is the runtime's
+  `Result<T, E>`, a sealed class of `Ok` and `Err`, whose `()` side is `void`, of `null`.
+  A tuple is a Dart record. A `HashMap` or `HashSet` keyed by a `bool`, an integer, a `char`,
+  or a `String` is a Dart `Map` or `Set`, whose key equality is Rust's, as Dart compares a
+  `String` by its UTF-16 code units: a record or enum holding one compares it by content, as
+  its `==` is Rust's, though Dart's own `==` of a `Map` or `Set` is identity. Any other set,
+  a `BTreeSet` included, and a `VecDeque`, `BinaryHeap`, `SmallVec`, or `[T; N]` is a list
+  as a `Vec<T>` is, its items in the order Rust gives, so a `HashSet`'s and a heap's in none
+  Rust promises, and any other map, a `BTreeMap` included, a list of `(K, V)` records
+  likewise, since no Dart map keeps a `BTreeMap`'s order or another key's equality. A `[T; N]` passed in throws an
+  `ArgumentError` unless it holds exactly `N` items. A `Vec<T>` or `&[T]` is a
   `List<T>`, except one of a fixed-width integer other than `u8` (bytes) or `u128` or of a float, or a `Box<[T]>` of one, which
   is the `dart:typed_data` list of its width, such as a `Uint32List` or `Float64List`:
   copied whole into the call's memory passed in, and out of Rust's returned; a `u64`'s is
-  a `List<U64>`, a `Uint64List` read as `U64`s. A `u128` is a `BigInt`, which throws an
-  `ArgumentError` passed in out of its range. A `[u8; N]` is a generated `ArrayU8x<N>`,
+  a `List<U64>`, a `Uint64List` read as `U64`s. A `u128` or `i128` is a `BigInt`, which
+  throws an `ArgumentError` passed in out of its range, as does a zero passed for its
+  `NonZero`. A `[u8; N]` is a generated `ArrayU8x<N>`,
   which copies the list it is made of and throws an `ArgumentError` unless it holds
   exactly `N` bytes. `Duration` is the runtime's `RustDuration`, its `U64` seconds and
   nanoseconds below one, which throws a `RangeError` made of a second's nanoseconds or
@@ -1662,7 +2035,7 @@ fails.
   crosses whole. `IpAddr.from`, `Ipv4Addr.from`, and `Ipv6Addr.from` take a `dart:io`
   `InternetAddress`, throwing an `ArgumentError` for a Unix one, one of the other family,
   or an IPv6 one with a scope, which Rust's has none of; `toInternetAddress()` gives one.
-- **Errors**: a `Result`'s error is thrown. An exported error type is thrown as itself,
+- **Errors**: a `Result`'s error is thrown, a `()` one as the runtime's `UnitException`. An exported error type is thrown as itself,
   implementing `Exception`, and any other in a final class `<T>Exception` holding it as
   `error`, such as `StringException`.
 - **Traits** are abstract classes. Rust calls an implementation's methods on the isolate's
@@ -1698,8 +2071,20 @@ fails.
   nothing ahead. An error is its last event.
 - A **future Dart implements** is any `Future<void>`, already running as Dart's futures
   are, which Rust polls until it completes, or which a poll owns, as
-  `Waiter.pollFuture` does. Rust dropping it cancels it if it is a `Cancelable` still
-  running, and one that fails while Rust holds it aborts.
+  `Waiter.pollFuture` does. A future that hands its result to a later microtask, as the
+  SDK's do even once complete, is still pending at Rust's first poll, so a deadline that
+  poll checks, as `within(0, future)`'s, wins; one whose `then` runs at once, as Flutter's
+  `SynchronousFuture`'s does, can be ready there. Rust dropping it cancels it if it is a
+  `Cancelable` still running, and one that fails while Rust holds it aborts. Where a type parameter leaves its
+  output free, as `within`'s, the function is generic, `Cancelable<T> within<T>(int polls,
+  Future<T> future)`, and takes a `Future<T>` whose value, or the error it completes with,
+  Rust holds as its payload: the returned call completes with that value, or with that
+  error and its stack trace, and a payload Rust drops is released on the isolate's event
+  loop. An input whose output Rust only drops is a `Future<Object?>`. One of a concrete
+  output is a `Future<T>`, which fails, for a `Result`, by completing with the Rust error's
+  own type, and aborts with any other error. Dart lowers a value only on its isolate, so
+  its value sets the future's own slot there as it completes, which the ready poll then
+  moves out on Rust's thread.
 - A **waker** is a `void Function()`, which runs on the isolate's event loop. One Rust
   returns is a `Waker`, an object whose `call()` wakes through Rust and whose `close()`
   drops it; one never closed is dropped once the garbage collector finds it unreachable,
@@ -1709,7 +2094,15 @@ fails.
   Rust holds an implementation, a closure, or a reader of the isolate, each call into Rust, a
   future's poll and `cancel()` included, runs on a thread of its own, acting as the
   caller's for the handles it borrows, while the isolate's thread runs what Rust calls
-  into Dart meanwhile. Any other call runs on the isolate's thread, since nothing it waits
+  into Dart meanwhile, acting as another thread but in a call the worker waits on: a close
+  the worker's drop runs while the worker still runs finds a handle the worker borrows
+  `Thread`-borrowed, and one run after it returns finds it free. A call into Rust that
+  such a call into Dart makes runs on the thread waiting on it, as a Rust callback's would
+  on its caller, so that thread's thread locals and what it made, though not `Send`, are
+  its own; on a worker if that thread is a home, which runs what the call asks of its values
+  as it waits. Once
+  the isolate exits, a call another thread queued for it, or queues later, aborts rather
+  than wait forever. Any other call runs on the isolate's thread, since nothing it waits
   on can call into Dart. A leaf, as Python keeps the GIL across, is a leaf call (`isLeaf`)
   to the C function on the isolate's thread, with no hop and no arena: a field read costs
   13 ns, against 31, and against 2 us while Rust holds a closure, and `demand.start()` 16,
@@ -1733,8 +2126,20 @@ call rather than at load, so a `DllImportResolver` set first finds the library, 
 mismatch throws from every call after. A callback
 Rust calls into C# is an `UnmanagedCallersOnly` method's address on .NET, and under Unity,
 whose IL2CPP has none, a kept delegate's, whose method is `MonoPInvokeCallback`; one that
-throws aborts, naming the call. The runtime every file includes is
-[`runtime/rt.cs`](runtime/rt.cs).
+throws aborts, naming the call. The runtime every file shares, whose namespace `Rust2.Std`
+it imports, is the NuGet package `Rust2.Std`: the assembly of
+[`runtime/std.cs`](runtime/std.cs) for .NET 10 and for .NET Standard 2.1, whose callbacks
+are kept delegates, as Unity's IL2CPP needs, which NuGet also gives .NET 5 to 9, past
+their support, whose `U128` therefore lacks its `UInt128` conversions. It names no
+export's C function, so two exports in one program share its types: a buffer frees and
+shares through its owner's vtable, one the runtime copies for Rust, such as a reader's
+error, is owned by the runtime's own vtable, and what only an export's library can do,
+such as copying what a callback returns into a buffer Rust takes as a `Vec` without
+calling back into C#, or draining a closing handle's calls, the generated file does. What
+the generated file calls of it is the class `Ffi`, hidden from editors, which no other
+code may call. The file's header names the package versions it takes, and `Native`'s
+static constructor checks the package's std ABI as it does the library's
+([release/README.md's std packages](release/README.md#std-packages)).
 
 - **Names** are the C names without the prefix, in Pascal case: `moq_track_Producer` is
   `TrackProducer`, its method `moq_track_Producer_append_group` is
@@ -1749,7 +2154,25 @@ throws aborts, naming the call. The runtime every file includes is
   with `ToString()`, `Duration` as the runtime's `Duration`, with `TimeSpan` conversions,
   each `NonZero` as a struct of its own (`NonZeroU16`), a path as `PathBuf`, an address as the runtime's
   `IpAddr`, `SocketAddr`, and their V4 and V6 forms, `[u8; N]` as a struct `ArrayU8xN`, and a
-  1-tuple as `ValueTuple<T>`. Bytes in are a `ReadOnlySpan<byte>` Rust reads in place,
+  1-tuple as `ValueTuple<T>`. `i128` is the runtime's `I128` beside `U128`, and
+  `NonZero<u128>` and `NonZero<i128>` the structs `NonZeroU128` and `NonZeroI128` over
+  them, whose constructor throws `ArgumentOutOfRangeException` for zero. A list, set, or map
+  is an array, a map's of `(K, V)` tuples, in its order, as no C# map keeps a `BTreeMap`'s,
+  and `VecDeque`, `BinaryHeap`, `SmallVec`, and `[T; N]` too, a heap's in no promised
+  order; one of numbers Rust reads at the call's top level is a `ReadOnlySpan<T>`. A
+  `HashMap<K, V>` or `HashSet<K>` keyed by a `bool`, an integer, a `char`, or a `String` is
+  a `Dictionary<K, V>` or `HashSet<K>`, whose default equality of the key, `Str`'s by its
+  UTF-8, is Rust's `Eq`; a record holding one equals another as Rust's `PartialEq` decides,
+  whatever its order. One of any other key is an array, as a `BTreeMap`'s is, in no promised
+  order. A `[T; N]` passed in of
+  another length throws `ArgumentException` as it converts, before the call.
+  `Option<Option<T>>` is `Option<T>?`: C# has one null, so the inner level is the runtime's
+  `Option<T>`, whose `default` is `None`. A `Result` inside another type, or passed in, is the
+  runtime's `Result<T, E>`, a `()` side a `ValueTuple`, whose `default`, neither `Ok` nor
+  `Err`, throws `InvalidOperationException` as it converts; a call's `Err(())` throws the
+  runtime's `UnitException`. A `&mut self` method of a record writes the caller's copy
+  back, and a data enum's, whose `this` no method assigns, is static, taking it by `ref`.
+  Bytes in are a `ReadOnlySpan<byte>` Rust reads in place,
   pinned for the call. Bytes out, and bytes a value holds, are the runtime's `Bytes`, a
   disposable struct over a `ReadOnlyMemory<byte>`: past 512 bytes, those Rust returns lend
   its buffer in place through a `MemoryManager<byte>` until `Dispose()`, as `using`
@@ -1772,7 +2195,11 @@ throws aborts, naming the call. The runtime every file includes is
   `Dispose()` throws `ObjectDisposedException` naming the type. `Dispose()` of a value Rust
   checks drops it through `_drop_signal`, refused with `InvalidOperationException` while a
   call borrows it, as Rust refuses that drop; of any other, refused while a call holds it.
-  A call taking the receiver or an argument by value disposes it.
+  A call taking the receiver or an argument by value disposes it. An `Arc<T>` of an
+  exported object is that object's class: one passed in is lent as a borrow is, never
+  disposed, as Rust shares the `Arc` a handle holds or moves an owned handle's value into a
+  new one, after which a call on that handle throws `InvalidOperationException`; one
+  returned is a handle sharing it, whose `&mut self` and by-value calls throw so.
 - **Traits** a caller implements are interfaces under their Rust names; a closure is a
   `Func` or `Action`; a reader `ISeekableReader`, which `SeekableStream` makes of any
   `Stream`.
@@ -1780,7 +2207,17 @@ throws aborts, naming the call. The runtime every file includes is
   Rust future and throws `OperationCanceledException`; a token already cancelled cancels one
   that pends, not one ready at once. A wake polls again on the caller's
   `SynchronizationContext`, or the thread pool without one, never inline in Rust's wake. A
-  stream is `IAsyncEnumerable`.
+  stream is `IAsyncEnumerable`. A future the caller implements is a
+  `Func<CancellationToken, Task>`, whose token Rust's drop cancels. Where Rust passes its
+  output through, the call is generic, `Within<TOutput>(..., Func<CancellationToken,
+  Task<TOutput>>)` returning `ValueTask<TOutput>`: the payload holds the finished task, and
+  the call returns its output or rethrows its exception, while the timeout's own error
+  throws as any Rust error does. The type parameter takes a trailing `_` while an exported
+  type or a data enum's variant class has its name. A payload from another binding, or of another output, aborts.
+  One of a concrete output is a `Func<CancellationToken, Task<T>>`, or a `Task` for a
+  `Result` of `()`, whose value the ready poll lowers and sets on the polling thread; for
+  a `Result`, the task fails by throwing the error's exception, as a call throws it, whose
+  `Error` Rust takes, and any other exception aborts.
 - **Threads**: a value that is not `Send` throws when used on another thread than the one
   that made it, as Kotlin's does. A future that is not `Send` made from none lives on a home,
   so a wake on any thread polls it; one a value's method makes stays on that value's thread,
@@ -1788,25 +2225,40 @@ throws aborts, naming the call. The runtime every file includes is
 
 ## IR
 
-[`src/ir.rs`](src/ir.rs) is the API as each generator reads it, with no language decided:
-records, enums, objects, callbacks, functions, and constants of every export, each by
-its Rust path, its span, and its docs. A type is in the exact form Rust takes or returns it
+[`ir/src/ir.rs`](ir/src/ir.rs) is the API as each generator reads it, with no language
+decided: records, enums, objects, callbacks, functions, and constants of every export, each
+by its Rust path, its span, and its docs. It is the crate `rust2-ir`, which builds on stable
+Rust with what the generators share of it: `api.json`'s schema, each span as its file and
+offsets, the merge of several targets' APIs, the docs' canonical Markdown, each refusal's
+help, and the Cargo resolution the glue builds the facade with. Only
+[`extract/`](extract/src/lib.rs), the crate `rust2-extract`, uses rustc's internals (the
+`rust2-ffi` binary links it, so it still builds on the nightly): run as
+cargo's rustc, it collects the API, merges it with the other targets' and checks it against
+the baseline, and hands it to the generators in [`src/export.rs`](src/export.rs), turning
+each error they report into rustc's at its span; it also walks a wasm32 glue crate for what
+its host lacks. A type is in the exact form Rust takes or returns it
 (`&str` apart from `String`, `Box<dyn Trait>` apart from `impl Trait`), so a generator can
 borrow where Rust borrows. [`src/abi.rs`](src/abi.rs) decides the C ABI from it once,
 names and signatures, so [`src/c.rs`](src/c.rs), [`src/cpp.rs`](src/cpp.rs),
 [`src/kotlin.rs`](src/kotlin.rs), [`src/python.rs`](src/python.rs),
 [`src/swift.rs`](src/swift.rs), [`src/go.rs`](src/go.rs), [`src/dart.rs`](src/dart.rs),
 [`src/csharp.rs`](src/csharp.rs), and [`src/glue.rs`](src/glue.rs)
-agree; the runtime crate the glue depends on, `rust2-std`, is [`runtime/std/`](runtime/std/lib.rs), the one the C++
-header includes [`runtime/rt.hpp`](runtime/rt.hpp), the ones Kotlin and its JNI glue
-include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the ones
+agree; the runtime crate the glue depends on, `rust2-std`, is [`runtime/std/`](runtime/std/lib.rs), the ones the C
+and C++ headers include [`runtime/std.h`](runtime/std.h) and [`runtime/std.hpp`](runtime/std.hpp), the ones Kotlin and its JNI glue
+include [`runtime/rt.kt`](runtime/rt.kt) and [`runtime/jni.rs`](runtime/jni.rs), the
+Kotlin importing what every export shares from `rust2.std`, [`runtime/std.kt`](runtime/std.kt),
+[`runtime/types.kt`](runtime/types.kt), and [`runtime/FastNative.kt`](runtime/FastNative.kt), the ones
 Python and its extension include [`runtime/rt.py`](runtime/rt.py),
-[`runtime/native.py`](runtime/native.py), and [`runtime/python.rs`](runtime/python.rs),
-the one the Swift includes [`runtime/rt.swift`](runtime/rt.swift), the ones the Go's
+[`runtime/native.py`](runtime/native.py), and [`runtime/python.rs`](runtime/python.rs), the
+Python importing what every export shares from `rust2_std`, [`runtime/std.py`](runtime/std.py),
+the one the Swift includes [`runtime/rt.swift`](runtime/rt.swift), the Swift importing what every
+export shares from `Rust2Std`, [`runtime/std.swift`](runtime/std.swift), over the clang module
+[`runtime/module.modulemap`](runtime/module.modulemap) declares, the ones the Go's
 runtime package and each crate's include [`runtime/rt.go`](runtime/rt.go) and
 [`runtime/ffi_cgo.go`](runtime/ffi_cgo.go), and the ones the Dart and its glue include
-[`runtime/rt.dart`](runtime/rt.dart) and [`runtime/std/dart.rs`](runtime/std/dart.rs), and the
-one the C# includes [`runtime/rt.cs`](runtime/rt.cs).
+[`runtime/rt.dart`](runtime/rt.dart) and [`runtime/std/dart.rs`](runtime/std/dart.rs), with the package it
+imports, `rust2_std`, [`runtime/rust2_std/`](runtime/rust2_std/rust2_std.dart), and the
+one the C# references, [`runtime/std.cs`](runtime/std.cs).
 
 ## Census
 
@@ -1827,11 +2279,15 @@ and no wasm-bindgen. The binding serves
 `wasm32-wasip1` alone: an item another target has and it lacks is left out, not declared to
 fail. `load(source)` of `index.ts` compiles and instantiates the module, from its bytes, a
 `Response`, a `WebAssembly.Module`, or its URL, before any other call, and checks its
-contract and target there. Without a source it loads `<prefix>.wasm` beside `index.ts`,
-through `new URL("./<prefix>.wasm", import.meta.url)`, which Vite and webpack follow into
-the bundle; a `file:` URL is read through Node's file system, where `process.getBuiltinModule`
-finds one, since Node's `fetch` refuses the scheme. A runtime with source phase imports,
-Node 24 and Deno, may pass `import source module from "<package>/<prefix>.wasm"` instead.
+contract and target there. First, before the module's initializer runs, it checks the glue
+contract, a hash of the C contract with every file the binding generated and the runtime
+sources beside them, which `<space>_contract()` of the module's glue returns, so TypeScript
+and a module of different generations of one C header refuse each other, naming both.
+Without a source it loads `<prefix>.wasm` beside `index.ts`, through
+`new URL("./<prefix>.wasm", import.meta.url)`, which Vite and webpack follow into the bundle;
+a `file:` URL is read through Node's file system, where `process.getBuiltinModule` finds one,
+since Node's `fetch` refuses the scheme. A runtime with source phase imports, Node 24 and
+Deno, may pass `import source module from "<package>/<prefix>.wasm"` instead.
 
 `web/` is an npm package too, since Node strips no type under `node_modules`
 ([nodejs#57215](https://github.com/nodejs/node/issues/57215)): beside each `.ts` the
@@ -1844,6 +2300,32 @@ ships the JavaScript and declarations with the module `cargo build` puts beside 
 [The release builder](release/README.md) packs it for npm and JSR. `tests/fixtures.rs`
 packs the api fixture's with npm, installs it into a project of its own, type-checks
 `tests/api.ts` against the declarations alone, and runs it on Node, Deno, and Bun.
+
+What every export shares is the npm package `@rust2/std`, which each module imports as
+`std`, a JSR package's from npm too, as `npm:@rust2/std@<range>`, and the `package.json` takes as a peer dependency, `^<version>` of the one the export
+was generated with. A peer asks for one copy, but does not guarantee it: npm resolves a
+conflicting peer deep in the tree to the nearest copy, out of range or not, pnpm may give two
+parents' bindings different copies, and Yarn installs no peer at all. As two copies' classes
+reject each other's values, an app adds `@rust2/std` as a dependency of its own, which each
+of them resolves the peer to: Rust's integers past 32 bits and its floats' NaNs, `std.Result`, `std.UnitError`, `std.None`, `std.Option`,
+`std.Duration`, the addresses, `std.Bytes`, `std.Call` and `std.Cancelled`,
+and their helpers, such as `std.u64ToBig`. So two exports in one app agree on each, and a
+value one returns has the type another takes. The web, Node, and React Native bindings
+import the same package, whose source is [`runtime/std.ts`](runtime/std.ts); each keeps
+its own runtime, `rt.ts`, which loads its library and reads and frees the buffers its
+`std.Bytes` lend, so the package names no export's C function. A lent `std.Bytes` passed
+to a call into another export's web or Node library crosses as a copy into that library's
+memory, which on the web cannot read the instance that lent it, and the lender still frees
+its buffer once the bytes are disposed; into the library that lent it, it crosses with no copy.
+Into another export's React Native library it throws, as that library's JSI runtime
+recognizes only the bytes it lent. Its version, `0.<ABI>.<patch>`, is its own, in
+[`release/std.json`](release/std.json), sharing only `0.<ABI>` with the runtime crate; a
+compatible change bumps the patch ([std packages](release/README.md#std-packages)).
+rust2 publishes a version once, from the `release` branch, through
+[`std.yml`](/.github/workflows/std.yml); `rust2-ffi --std <dir>` writes it into
+`<dir>/web` as this rust2-ffi holds it, which rust2's own tests install into each binding's
+`node_modules`, as npm would, and the release builder packs beside a binding for its
+consumers, so neither waits on a registry.
 
 - **The platform** is the web's: the module's std is `wasm32-wasip1`'s, whose imports are a
   detail between the generated module and its binding, which implements each with the web
@@ -1883,26 +2365,37 @@ packs the api fixture's with npm, installs it into a project of its own, type-ch
   apart as Kotlin's are, in any order: functions `erase_` and `erase` are `erase_` and
   `erase`, and fields `new_` and `new`, as no field takes a trailing `_`, are `new2` and `new`.
 - **Values**: a record is a plain object of its fields in camel case, positional ones `_0`,
-  `_1`, and so on; an opaque value an `rt.Opaque`, its bytes, which only Rust makes. A plain
+  `_1`, and so on; an opaque value an `rt.Opaque`, its bytes, which only this export's Rust makes, so no other export's value of the same name passes. A plain
   enum is a union of its variants' names, and an enum with data a union of objects tagged
-  by `tag`. A tuple is an array, `Option<T>` is `T | undefined`, or `T | rt.None` where `T`
-  can already be `undefined`, `Result<T, E>` an `rt.Result`, `{ ok: true, value }` or `{ ok:
-  false, error }`, and an error is that value, never thrown. `u8` through `u32`, `usize`,
+  by `tag`. A tuple is an array, `Option<T>` is `T | undefined`, or `T | std.None` where `T`
+  can already be `undefined`, and an `Option` inside another a `std.Option`, `{ value }` or
+  `std.None`, so `Option<Option<T>>` is `std.Option<T> | undefined`. `Result<T, E>` is a
+  `std.Result`, `{ ok: true, value }` or `{ ok: false, error }`, inside a value as returned,
+  and an error is that value, never thrown; a `()` error is a `std.UnitError`. `u8` through `u32`, `usize`,
   `isize`, and `char` are numbers, each checked as it crosses in. `f32` and `f64` are
-  `rt.f32` and `rt.f64`, a number but for a NaN other than Rust's `NAN`, which `NaN`
+  `std.f32` and `std.f64`, a number but for a NaN other than Rust's `NAN`, which `NaN`
   stands for: that one is its bits, `{ bits }` or `{ hi, lo }`, since an engine quiets or,
   once it optimizes, canonicalizes a NaN in any number it converts. A NaN's form follows
   its bits, which wasm leaves arithmetic to choose by host: Rust's `0.0 / 0.0` is `NaN` on
   ARM, but on x86 it has its sign set, so it is `{ bits: 0xffc00000 }`. A number passed for an
-  `f32` must be one exactly, and `rt.f32Number` or `rt.f64Number` give a plain number,
+  `f32` must be one exactly, and `std.f32Number` or `std.f64Number` give a plain number,
   dropping a NaN's bits. `u64`, `i64`,
-  and `u128` are rust2-ts's `rt.u64` and so on, a number while a safe integer and 32-bit
+  `u128`, and `i128` are rust2-ts's `std.u64` and so on, a number while a safe integer and 32-bit
   limbs past it, converted from the `bigint` a wasm `i64` is at the boundary, which costs a
-  getter 9% over returning that `bigint` as it is. `String` and `&str` are strings, bytes a
-  `Uint8Array`, or an `rt.Bytes` where a call returns them (below), a `Vec` of numbers the
-  typed array holding them exactly, any other `Vec` an array, a path an `rt.PathBuf` of its
-  bytes, and `Duration`, the addresses, and the ranges plain objects. A `&mut` value is an `rt.Place`, whose `v` the call writes back, and a
-  value's `&mut self` method returns it first, as Dart's does.
+  getter 9% over returning that `bigint` as it is. A `NonZero` is its integer's type, and a
+  zero passed in throws a `RangeError`. `String` and `&str` are strings, bytes a
+  `Uint8Array`, or a `std.Bytes` where a call returns them (below), a `Vec` of numbers the
+  typed array holding them exactly, any other `Vec` an array, and a `VecDeque`,
+  `BinaryHeap`, `SmallVec`, or `[T; N]` as a `Vec` is; an array passed of another length
+  than `N` throws a `RangeError` as it converts. A `HashMap` or `HashSet` keyed by a `bool`,
+  a `char`, a `String`, or an integer held as a number is a `Map` or `Set`, whose
+  `SameValueZero` is Rust's `Eq` for that key, comparing strings by their UTF-16 code units.
+  Any other set, a `BTreeSet` too, is an array of its items, and any other map an array of
+  `[key, value]` pairs, from which Rust builds it, keeping the last of a key: no `Map` keeps
+  a `BTreeMap`'s order, and a `std.u64`'s limbs compare by identity. A list passed
+  `undefined` throws a `TypeError`, as only an `Option` is absent. A path is a `std.PathBuf` of its
+  bytes, and `Duration`, the addresses, and the ranges plain objects. A `&mut` value is a `std.Place`, whose `v` the call writes back, and a
+  value's `&mut self` method, a record's or an enum's with data too, returns it first, as Dart's does.
 - **Memory**: each call lowers what it passes onto a stack of the binding's in linear
   memory, which it gives back once the call returns, and reads what Rust returns at the
   layouts C's wasm32 ABI gives the header's structs, passing a struct of one scalar as it,
@@ -1913,8 +2406,8 @@ packs the api fixture's with npm, installs it into a project of its own, type-ch
   Text Rust returns is copied out, and its buffer freed at once, so no view outlives a
   growth of memory, which detaches it; what Rust lends a closure or trait is copied before
   any call it makes can grow memory.
-- **Bytes** a call returns, its own result or inside an `Option`, `rt.Result`, or `rt.Call`,
-  are an `rt.Bytes`, the runtime's own type: `length`, `at(i)`, iteration, and `slice()`,
+- **Bytes** a call returns, its own result or inside an `Option`, `std.Result`, or `std.Call`,
+  are a `std.Bytes`, `@rust2/std`'s: `length`, `at(i)`, iteration, and `slice()`,
   which copies them into the idiomatic `Uint8Array`. Past 64 bytes it lends Rust's buffer
   in place, read through memory as it is at each read, so a growth detaches nothing a
   caller holds; up to 64 it holds a copy, since an engine keeps a typed array that short
@@ -1926,7 +2419,7 @@ packs the api fixture's with npm, installs it into a project of its own, type-ch
   past a quarter of memory lent and not yet freed, or once memory has grown by a third
   since none were, a call copies instead, so bytes nobody disposes grow memory by no more
   than a third, even a slice keeping a larger buffer whole. Held lent bytes therefore
-  turn later returns into copies once memory grows a third, until they are disposed. Passed to a call, an `rt.Bytes` crosses
+  turn later returns into copies once memory grows a third, until they are disposed. Passed to a call, a `std.Bytes` crosses
   in place for one that reads it, as a second owner of Rust's buffer for one that takes a
   `Bytes`, and copied by Rust for one that takes a `Vec`, which owns its bytes alone. Bytes
   inside another value, such as a record's field or a list's item, are copied into a
@@ -1936,7 +2429,9 @@ packs the api fixture's with npm, installs it into a project of its own, type-ch
   payload costs 0.2 µs a call at any length, against a copy's 0.5 µs at 100 B, 1.1 µs at
   1 KiB, and 97 µs at 1 MiB; [the benchmark](../bench/ffi/README.md#lending-returned-bytes)
   has each engine's.
-- **Objects** are an `rt.Handle`, disposed by `[Symbol.dispose]`, as `using` does; where the engine lacks that symbol, as stable Safari does, `rt` defines it as `Symbol.for("Symbol.dispose")`, which esbuild's `using` falls back to too. Of a
+- **Objects** are an `rt.Handle`, disposed by `[Symbol.dispose]`, as `using` does; where the engine lacks that symbol, as stable Safari does, `@rust2/std` defines it as `Symbol.for("Symbol.dispose")`, which esbuild's `using` falls back to too. An `Arc<T>`
+  of an object is its handle, lent to a call it is passed to, as a `&T` is, and owned by
+  the caller where a call returns it. Of a
   checked type, disposing it drops the value through Rust's own `_drop`, which fails while
   a call borrows it; of any other, it throws while a call holds it. The handle is freed once
   disposed and no call holds it, so one disposed while a later argument lowers fails the
@@ -1955,17 +2450,24 @@ packs the api fixture's with npm, installs it into a project of its own, type-ch
   module: `toString`, `debug`, an object's `clone`, `eq`, with `Hash` `hash`, `partialCmp`
   from `PartialOrd`, undefined when unordered, `cmp` from `Ord`, the shape
   `Array.prototype.sort` takes, and `default`.
-- **Futures** are an `rt.Call`, a `Promise` with `cancel()`: the call polls once as it is
+- **Futures** are a `std.Call`, a `Promise` with `cancel()`: the call polls once as it is
   made, and each wake polls again on a microtask, never inside the wake. Cancelling frees
-  the future in Rust, losing nothing, and rejects with `rt.Cancelled`. A future JavaScript
-  implements is any promise, a waker a function, and a reader an `rt.Reader`.
+  the future in Rust, losing nothing, and rejects with `std.Cancelled`. A future JavaScript
+  implements is any promise, a waker a function, and a reader a `std.Reader`. A function
+  generic over its input future's output, as `within<T>(polls, future: Promise<T>):
+  std.Call<std.Result<T, Error_>>` is, keeps what the promise settled to as its payload:
+  handed back, the call resolves with the very value or rejects with the very reason, apart
+  from a Rust `Err`. A payload no promise of this runtime produced aborts. A promise of a
+  concrete output is a `Promise<T>`, for a `Result` a `Promise<std.Result<T, E>>`, since
+  an error is a value, never thrown, which the ready poll lowers and sets as it returns.
+  A promise of `()` or of a concrete output aborts on a rejection while Rust holds it.
 - **Streams** are an `AsyncIterableIterator` from the type's `values(self)`, as a
   `ReadableStream`'s `values()` is, which `for await` takes: of `T` for `Option<T>`, and for
-  `Result<Option<T>, E>` of `rt.Result<T, E>`, whose `Err` comes last, since an error is a
+  `Result<Option<T>, E>` of `std.Result<T, E>`, whose `Err` comes last, since an error is a
   value, never thrown. Calls of `next` never overlap, and `return`, as a loop's `break`
   calls, cancels a pending one in Rust and resolves it as done; one that finished first
   still gives its item.
-- **Failure**: a run-time check that fails throws an `Error` naming the C function and the
+- **Failure**: a run-time check that fails throws an `Error` naming the TypeScript member and the
   check, as each binding raises. Rust's panic aborts the module, as do a throw out of a
   closure, trait, or reader, since Rust has nowhere to unwind to: the message goes to
   `console.error`, and every later call throws, since nothing of Rust's state is sound.
@@ -1993,28 +2495,40 @@ the header's wrappers would, and it needs only `jsi.h`.
   `@<scope>/<crate>-rn`. `load()` installs the module
   through `TurboModuleRegistry`, or from `globalThis.__rust2_<prefix>` where a host
   without React Native installed it, then checks the contract and target as the web's
-  does. The module installs once in a runtime, and checks each value its runtime's helpers
-  return, so no JavaScript that installs it first with a kit of its own reaches memory.
-- **Values** are the web's, but for `usize` and `isize`, which are `rt.u64` and `rt.i64`,
+  does. The module checks the glue contract the kit carries against its own before it
+  installs anything, as the web's checks its module's. The module installs once in a
+  runtime, and checks each value its runtime's helpers return, so no JavaScript that installs it first with a kit of its own reaches memory.
+- **Values** are the web's, but for `usize` and `isize`, which are `std.u64` and `std.i64`,
   since one package serves 64-bit targets as well as 32-bit ones, where a value past 32 bits
-  fails as it crosses in. A constant only some of the package's targets have is a function
-  returning it, which throws on any other, as an `export const` cannot ([Targets](#targets)). An `rt.Bytes` past 4 KiB holds Rust's own
+  fails as it crosses in, so a hash map or set keyed by one is a list. A constant only some of the package's targets have is a function
+  returning it, which throws on any other, as an `export const` cannot ([Targets](#targets)). A `std.Bytes` past 4 KiB holds Rust's own
   buffer, which disposing or the collector frees, and passed back crosses in place, as the
   web's does; up to 4 KiB it holds a copy, which Hermes makes for what a lend's host calls
   cost, as [the benchmark](../bench/ffi/README.md#react-native) measures. JavaScript reads Rust's buffer only through the module, by `at` and `slice`, which check
   it open as they read: no `ArrayBuffer` of it exists, since React Native's Babel preset
-  makes private fields properties any caller can find and keep. A typed array a call takes is copied, as the web's is, since JavaScript on
-  another thread, or a closure the call runs, may write it while Rust reads; text crosses
+  makes private fields properties any caller can find and keep. A typed array a call takes is copied, as the web's is, since a task another
+  thread queues, or a closure the call runs, may write it while Rust reads; text crosses
   through the module, as Hermes has no `TextDecoder`.
-- **Threads**: JavaScript runs on React Native's JS thread alone, while Rust calls a trait,
-  closure, waker, or reader from any. Such a call from another thread posts to the
-  TurboModule's `CallInvoker` and waits; a call into Rust on the JS thread frees the
-  runtime meanwhile, so a callback Rust makes from another thread while that call blocks
-  runs there at once, rather than deadlocking. Such a callback runs on top of the call it
-  took the runtime from, as a nested call does: that call takes the runtime back only once
-  the callback returned, even if the callback waits in a call into Rust of its own. A wake
-  polls on a posted job, never inside the wake, and a drop the collector makes is posted
-  too, so one that calls into JavaScript runs outside the collection. The module keeps what
+- **Threads**: JavaScript runs on React Native's JS thread alone, and the module touches
+  each jsi value there, on that thread's own stack, as JSC's and a debug Hermes's checks of
+  the stack's limit expect, while Rust calls a trait, closure, waker, or reader from any.
+  Such a call from another thread queues a task for the JS thread and waits: the JS thread
+  runs it from its event loop, posted to the TurboModule's `CallInvoker`, or as it waits on
+  a call into Rust. A call into Rust runs on the JS thread while Rust holds no closure,
+  implementation, reader, or promise of JavaScript, as then nothing it waits on can wait on
+  JavaScript; otherwise it runs on a worker thread while the JS thread runs each task queued
+  until it returns, as Node's addon does, both spinning 20 µs for the other before parking.
+  The worker acts as the JS thread for the handles it borrows, and a task acts as the thread
+  waiting on it, so a callback the worker waits on reuses what the worker borrows, as a
+  Rust callback would, while one another thread makes meanwhile is refused it ("a handle is
+  borrowed on another thread"). A call into Rust a task makes runs on the thread waiting on it,
+  as a Rust callback's would, so what that thread made, though not `Send`, is its own; on a
+  worker if that thread is a home, which runs what the call asks of its values as it waits. A value or
+  future that is not `Send` lives on a home, as Node's does; a home waiting on JavaScript runs
+  meanwhile what the JavaScript calls on its values, and a future's free from JavaScript
+  waits for its home to drop it. A wake polls on a posted job, never inside the wake, and a
+  drop the collector makes is posted too, so one that calls into JavaScript runs outside the
+  collection. The module keeps what
   it holds of each runtime apart, so two may be alive at once. What either side still holds
   of a runtime once it is gone is leaked, not freed: there is no JavaScript left to run a
   drop that calls into it.
@@ -2028,7 +2542,9 @@ the header's wrappers would, and it needs only `jsi.h`.
 Bun, and Deno load: the library the crate builds with `--features node`, as
 `node/<prefix>.node`, finds Node-API in the process that loads it rather than linking it,
 so no other language loads it. It serves each 64-bit little-endian
-target but wasm32's, whose layouts its TypeScript reads.
+target but wasm32's, whose layouts its TypeScript reads. `load` checks the glue contract as
+the web's does, and `$protocol`, the version of the natives of the rust2-std the addon
+links, against the runtime's, before `$init` or any other call.
 
 - **Calls**: each C function is a native function of the addon, whose arguments are numbers,
   `boolean`s, handles' ids, and offsets, never a JavaScript object made per call. The
@@ -2039,7 +2555,7 @@ target but wasm32's, whose layouts its TypeScript reads.
   or give Rust a value, reads its handles' ids after that lowering, refusing a closed
   one, and checks its 64-bit integers before it gives Rust anything, so no check the addon
   makes after can fail and leave a value given in vain. A 64-bit
-  integer crosses as a number while it is a safe integer, else as `rt.u64`'s or `rt.i64`'s
+  integer crosses as a number while it is a safe integer, else as `std.u64`'s or `std.i64`'s
   limbs. A compound value lowers into the addon's scratch memory, one reservation as large
   as wasm32's memory, committed as the stack reaches it and viewed by one `ArrayBuffer`, as
   the web's lowers into the module's memory, but at the native C ABI's layouts: a Node-API
@@ -2048,25 +2564,42 @@ target but wasm32's, whose layouts its TypeScript reads.
   it: its slot's index and the slot's generation, which each free bumps, so the addon
   refuses an id read before its handle closed as closed, whatever JavaScript ran before it
   held it, rather than take it for the object in its slot now.
-- **Values** are React Native's: `usize` and `isize` are `rt.u64` and `rt.i64`, and a
+- **Values** are React Native's: `usize` and `isize` are `std.u64` and `std.i64`, and a
   constant only some targets have fails the export. A function only some targets have
-  throws, naming it, on the others. An `rt.Bytes` past 64 bytes is Rust's own buffer,
+  throws, naming it, on the others. A `std.Bytes` past 64 bytes is Rust's own buffer,
   which `at` and `slice` read through the addon, so no view of it reaches JavaScript; the
   addon tells the collector of the bytes lent.
 - **Threads**: JavaScript runs on its own thread alone, while Rust calls a trait, closure,
   waker, or reader from any. Such a call from another thread waits in a queue, as Dart's
   does: the event loop runs it, through a thread-safe function, and so does a call from
   JavaScript waiting in Rust, which runs on a worker thread while JavaScript holds a token
-  Rust may call from another thread. The worker and JavaScript's thread each spin 20 µs
-  for the other before parking, so such a call costs a handoff through shared memory, not
+  Rust may call from another thread. The worker acts as JavaScript's thread for the
+  handles it borrows, and JavaScript's thread acts as another meanwhile but in a call the
+  worker waits on, so no two running threads share an identity. A call into Rust that a
+  call into JavaScript from another thread makes runs on that thread, as a Rust callback's
+  would on its caller, so its thread locals and what it made, though not `Send`, are its
+  own; on a worker if that thread is a home, which runs what the call asks of its values as
+  it waits. The worker and
+  JavaScript's thread each spin 20 µs for the other before parking, so such a call costs a handoff through shared memory, not
   a thread's wake. A wake and a drop from another thread queue the same
   way without waiting. A value or future that is not `Send` lives on a home, as a call may
   run on a worker; what a home's call queues for JavaScript, such as a wake its poll makes,
   runs before the call returns, so a future progresses only as JavaScript awaits, and a
   future's `cancel()` outside its own poll waits for the home to drop it, so what it
-  borrowed is free once it returns, as on the web. A call into Rust that pends keeps the event loop alive. The first
-  environment to load the addon keeps it for the process's life: any other's load, such as
-  a worker's, throws, even once the first has exited.
+  borrowed is free once it returns, as on the web. A call into Rust that pends keeps the event loop alive.
+- **Environments**: each Node environment that loads the addon, such as a `worker_threads`
+  worker's, gets its own scratch memory, handle table, imports, worker threads, and queue,
+  which its exit frees. Its tokens come in blocks of 2^20 the addon hands it, never reused,
+  so a token names its environment: a call or wake through it from any thread reaches that
+  environment's JavaScript thread, and a call once that environment exited fails, while a
+  wake, waker drop, or free reaching it as it exits, such as a terminated worker's, is
+  dropped. Each
+  thread holds one live environment, and a second copy of the binding in one throws. A
+  Rust value or future still in an environment's table drops as Node tears the environment
+  down, as a worker exits or the main thread's event loop ends, on the thread that owns it,
+  once no token reaches the environment: a wake, waker drop, or free its drop makes
+  reaches nothing, and a call into JavaScript its drop makes aborts, as any call into an
+  exited environment does.
 
 ## Tests
 
@@ -2090,7 +2623,7 @@ nix develop .#bench --command just ffi browsers  # api's TypeScript in headless 
 nix develop .#android --command just ffi android  # the Kotlin test, shrunk by R8, under CheckJNI on the Android device adb reaches
 just ffi react-native-host  # api's script and cases through the React Native binding on Hermes off a device, the flake's `hermes`, which nix builds from source on first use
 nix develop .#android --command just ffi react-native-android  # the same through the React Native package in a new app, built for release, on the 64-bit Android device adb reaches
-just ffi react-native-ios  # the same on the booted iOS simulator, on macOS with Xcode and CocoaPods
+nix develop .#ios --command just ffi react-native-ios  # the same on the booted iOS simulator, on macOS with Xcode, CocoaPods, and the simulator's Rust targets
 nix develop .#android --command just ffi bench-android  # the benchmark's Kotlin rows on HotSpot and, shrunk by R8, on ART on the Android device adb reaches
 nix develop .#bench --command just ffi bench  # the binding benchmark: bench/ffi/README.md's cases from Rust, and through the export from C, C++, Kotlin, Python, Swift, Go, Dart, C#, TypeScript on Node over the wasm32 stand-in and over the Node-API addon, and React Native on Hermes
 nix develop .#bench --command just ffi count run  # each single-threaded case's instructions under Valgrind, by [swole](https://github.com/kixel-ai/swole), as the Valgrind workflow counts them; `count compare main` compares with a commit, back to the hooks' cutover bench/ffi/README.md names
@@ -2137,8 +2670,10 @@ API 35, and at API 35 on an image whose kernel pages by 16 KB, and on a 32-bit x
 24, as moq's armv7 build is 32-bit.
 `tests/react-native.ts` runs `tests/api.ts`'s script and its cases through the React Native
 binding on Hermes: `just ffi react-native-host` in `tests/rn_host.cpp`, an event loop of its
-own installing the module as a host does, where the transcript must be native Rust's and
-each contract it breaks must abort with its message; and in a new React Native app
+own installing the module as a host does, where the transcript must be native Rust's,
+each contract it breaks must abort with its message, every call into the runtime must be on
+the JS thread, which a JSI decorator checks, and what the module posted and the host never
+ran is dropped only once the runtime is gone, as a `CallInvoker` may; and in a new React Native app
 depending on the package as `npm pack` makes it, built for release, on an x86_64 emulator
 at API 35 and on an iOS simulator, where the transcript must be native Rust's on that
 device. Nightly runs all three. Nothing in the merge gate runs them, since nixpkgs packages
@@ -2150,7 +2685,8 @@ throw or abort with its message, as the web's must. tsc checks it first, without
 region of `targets`, whose items a binding of native targets lacks. Its `threads` case runs
 what the web's module has none of: a kept and a lent closure called on another thread, a
 send and a wake from one, an implementation called from a thread the call joins and from
-one that calls while JavaScript idles, and a returned waker's wake and close.
+one that calls while JavaScript idles, and a returned waker's wake and close. Its `workers` case runs those calls in 4 workers at
+once beside the main thread, then in a fresh worker once they exit.
 `tests/api.py` runs the script through the Python, in CPython's development mode with
 warnings as errors, checks its futures the same way, what frees an object or bytes nobody
 closed, and the values Python's types bound, and breaks each runtime check, which must raise or
@@ -2175,7 +2711,7 @@ checks that bytes cross both ways, that a `Bytes` keeps Rust's buffer while only
 or a reader reaches it and that the GC frees it once none does, that the GC frees an object
 never closed once 64 later returns push it out of its nursery, that each object of many
 goroutines' returns, closes, and drops is freed once, and that each kind of call meeting a closed object, including one racing
-`Close`, returns `rt.ErrClosed`, and breaks
+`Close`, returns `std.ErrClosed`, and breaks
 each runtime check, which must panic with its message; a runtime package from another
 build must fail its contract check. `tests/api.cs` runs the script through the C# on .NET, built with warnings as errors, then
 compiles the binding again at C# 9 against .NET Standard 2.1 with `UNITY_5_3_OR_NEWER`
@@ -2283,8 +2819,9 @@ staged API from other sources. Nightly stages every target moq ships a binding t
 host on the host with its C toolchain, Android's in the Android shell from the runner's NDK,
 and runs `just ffi moq` on Linux over all of them, so an item two targets define
 differently fails it. `moq/moq.c` publishes and subscribes to a moq-net
-track in one process, polling each read, scopes an origin to moq-pattern's patterns and
-hands it to a client to publish, polls its driver until the origin's last owner drops, reads an OpusHead into hang's catalog through moq-mux,
+track in one process, polling each read and checking the returned `Frame` record's timestamp,
+payload, and creation time. It scopes an origin to a set of path prefixes and hands it to a
+client to publish, polls its driver until the origin's last owner drops, reads an OpusHead into hang's catalog through moq-mux,
 sets and reads a field of the catalog lent to C through `catalog::Producer::mutate`, and
 serves a broadcast from a moq-tokio server bound to port 0 to a client that reads it over
 QUIC, both on moq-tokio's fallback runtime, whose threads wake C's. `moq/moq.cpp` does the

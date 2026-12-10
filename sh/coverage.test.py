@@ -52,6 +52,15 @@ openat(AT_FDCWD</repo/ffi>, "rust-toolchain.toml", O_RDONLY) = 3</repo/ts/rust-t
         self.assertEqual(coverage.resolve({1: evs}, Path("/repo")),
                          {"/repo/ffi/rust-toolchain.toml": True, "/repo/ts/rust-toolchain.toml": True})
 
+    def test_a_failed_open_only_looked_at_its_path(self):
+        evs = traced(r'''
+openat(AT_FDCWD</repo>, "ffi/benches", O_RDONLY|O_NONBLOCK|O_CLOEXEC|O_DIRECTORY) = -1 ENOENT (No such file or directory)
+open("ffi/examples", O_RDONLY) = -1 ENOENT (No such file or directory)
+open("ffi/locked", O_RDONLY) = -1 EACCES (Permission denied)
+''')
+        self.assertEqual(coverage.resolve({1: evs}, Path("/repo")),
+                         {"/repo/ffi/benches": False, "/repo/ffi/examples": False, "/repo/ffi/locked": True})
+
     def test_escaped_paths(self):
         self.assertEqual(coverage.unescape(r'a\"b\\c\x41\101\n'), 'a"b\\cAA\n')
 
@@ -81,7 +90,7 @@ class SourceTests(unittest.TestCase):
                 f"{root}/.git/HEAD": True,
                 "/elsewhere": True,
             }
-            self.assertEqual(coverage.sources(paths, root), {"ffi/release", "ffi/missing"})
+            self.assertEqual(coverage.sources(paths, root), {"ffi/release": True, "ffi/missing": False})
 
 
 class HoleTests(unittest.TestCase):
@@ -90,13 +99,28 @@ class HoleTests(unittest.TestCase):
             root = Path(temp)
             (root / "ffi" / "release").mkdir(parents=True)
             (root / "ffi" / "src.rs").write_text("")
-            # A stand-in map: ffi/release/ selects only `release`, the rest of ffi/ `ffi`.
+            # A stand-in map: ffi/release/ selects only `release`, the rest of ffi/ `ffi`, and
+            # ts/'s files `ts` but for their addition, which reaches `ffi` too.
             def select(change, _root):
-                return {"release"} if change.startswith("ffi/release/") else {"ffi"}
-            found = coverage.holes("ffi", {"ffi/src.rs", "ffi/release", "ffi/release/package.py"}, root, select)
+                status, _, path = change.rpartition("\t")
+                if path.startswith("ffi/release/"):
+                    return {"release"}
+                if path.startswith("ts/"):
+                    return {"ts", "ffi"} if status == "A" else {"ts"}
+                return {"ffi"}
+            paths = {
+                "ffi/src.rs": True,
+                "ffi/release": True,
+                "ffi/release/package.py": True,
+                # Only looked at, as cargo looks for a member's crate root.
+                "ts/lib.rs": False,
+                "ts/opened.rs": True,
+            }
+            found = coverage.holes("ffi", paths, root, select)
             self.assertEqual(found, [
-                ("ffi/release", "ffi/release/coverage-probe"),
+                ("ffi/release", "A\tffi/release/coverage-probe"),
                 ("ffi/release/package.py", "ffi/release/package.py"),
+                ("ts/opened.rs", "ts/opened.rs"),
             ])
 
 

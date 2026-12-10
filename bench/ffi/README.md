@@ -26,14 +26,15 @@ runs a release `cargo check` of moq under its driver), native and for wasm32, be
 own of the same crates, and the generated crate's release build beside moq's own release
 build, each with its peak RSS, through [`measure.py`](measure.py); and each export again
 warm through mbx, from a store of the round's own that one export filled ([the export's
-cache](#the-exports-cache)). Nightly runs it on arm64 Linux into
+cache](#the-exports-cache)). Nightly runs one round of it on arm64 Linux, a smoke test, into
 the run's summary; nothing fails on a number. [Instruction counts](#instruction-counts)
 count each single-threaded case nightly on main for Kixel Quest.
 [rs.* std wrappers](rs.md) times handle-backed standard-library types against today's
 copied values in these programs. [Multi-package exports](multi-package.md) measures
 splitting a monolithic facade into per-crate binding packages over a shared `rs` runtime. [Caller
 size](caller-size.md) measures the web module cut to what one caller names, by metadce and
-by linking its LTO object again.
+by linking its LTO object again. [Ref, RefMut, and lazy iterators](refs.md) models runtime-checked
+borrows and lazy borrowing iterators against today's lent handles and eager collection.
 
 | case | what it times | BoltFFI's nearest |
 |---|---|---|
@@ -45,15 +46,19 @@ by linking its LTO object again.
 | object return | `track.info()`: a new handle, freed | none |
 | field | `info.priority`: an `i8` `pub` field read, which no user code reaches, so a leaf in C, Kotlin, Python, and Dart alone | none |
 | hop call, hop field | Dart's handle call and field read while Rust holds a closure of the isolate | none |
-| write | `group.write_frame(at, frame)` with one `Timestamp` a group and 100 B, copied into Rust | `write_frame` |
+| write | a group of 100 B `Frame` records with one `Timestamp`: `track.append_group` writes the first and `group.write_frame` writes the rest | `write_frame` |
 | stamped write | the same with a new `Timestamp` per frame, as a caller holding a `u64` must | none |
 | ready read | a 100 B frame written, then read through a new future ready at its first poll | `await noop_async()`, plus a write |
-| woken read | a read started before its frame is written, as the language starts work concurrently, so it suspends and the write's wake resumes it | `await yield_once()`, plus a write |
+| woken read | a read started before its frame is written, with `track.append_frame` opening the group before its first payload is written | `await yield_once()`, plus a write |
 | reader loop | one reader and writer live for all groups, including their handoff; Go waits for a real pending poll before writing | none |
 | Swift drained reader | a separate executor diagnostic: one reader drained before each write, without a writer task or permit handoff | none |
-| payload | `frame.payload` of 100 B, handed to the language | none |
-| payload by size | the same from 16 B to 1 MiB, TypeScript only, where it finds where lending beats a copy | none |
-| throughput | groups of 100 frames written and read, each payload's first byte touched, about 64 MiB | throughput |
+| `payload-byte` | read the first byte of the 100 B payload already returned in the `Frame` record | none |
+| `ready-read[size]` | ready reads of the same cached frame through fresh readers, from 16 B to 1 MiB in TypeScript and C# | none |
+| throughput | groups of 100 frames written and read across the binding, each returned payload's first byte touched, about 64 MiB | throughput |
+
+The historical `payload` and `payload[size]` timings below measured a separate getter.
+Returning the payload now contributes to the frame read in the ready, woken, loop, throughput,
+and `ready-read[size]` cases. The per-size timings also include opening and closing the reader.
 
 The four threaded cases start their threads, wait until all are ready, then time each
 making a million calls (Python 100,000), as the single-thread rows do. Wall time is per call
@@ -321,7 +326,7 @@ still pays it.
 ### Leaf bodies
 
 A method's body, and a `Deref`'s on the way to a member, is a leaf when its MIR
-([`leaf.rs`](../../ffi/src/leaf.rs)) calls only bodies proven the same way and core's
+([`leaf.rs`](../../ffi/extract/src/leaf.rs)) calls only bodies proven the same way and core's
 intrinsics that only compute, drops nothing whose drop runs other code, has no loop, no
 recursion, no assertion, and no static. So `demand.start()` and `group::Producer`'s
 `start`, through its `Deref`, are leaves, as are 91 more of the stand-in's methods and
@@ -400,12 +405,12 @@ Marking the handle call and the getter too, by hand, on API 35 (3 rounds), cost 
 take. moq's export has 200 leaves, the api fixture's 17. Registration covers only those:
 registering all of moq's 6,455 native methods would scan the class's methods once each, and
 R8 strips the natives nothing calls, which `RegisterNatives` would then refuse, so the
-generated rules keep each `@FastNative` method instead. `kotlin/FastNative.kt` declares
+generated rules keep each `@FastNative` method instead. `kotlin/rust2/std/FastNative.kt` declares
 the annotation, which Android's SDK makes public only from API 34, for the JVM and older
 SDKs. Compiled as a program class, R8 keeps it on the methods only by the rule naming it;
 against android.jar's own class, R8 keeps it with no rule, so a build against SDK 34 or
-later leaves the file out, as one of two exports in an app must, since D8 refuses a class
-defined twice. Only leaves whose `eq` and `hash` walk no value of a caller's size are
+later leaves the file out, and a build from source of two exports in an app compiles one
+copy, since D8 refuses a class defined twice. Only leaves whose `eq` and `hash` walk no value of a caller's size are
 marked, as Dart's leaf calls are.
 
 `just ffi android` passes, with these rules, on API 24 (Android 7, which ignores the
@@ -565,8 +570,8 @@ already written costs 9 ns more a call than `read_frame` in Rust and 11 in C. A 
 suspends wakes as `read_frame`'s does, which no row here times. The prototype drops each
 frame's `arrived`, which a batch the bindings ship must carry. The export takes both calls
 unchanged, and their tuples cross by value: a C caller passes the batch as an array of
-views and frees what it reads in one call. The decided batch carries moq's `Frame`
-instead, which crosses by value only once item 4's quest lands.
+views and frees what it reads in one call. The chosen batch API carries moq's `Frame`.
+The current moq pin exposes `Frame::created`, so the binding already exports that type by value.
 
 What limits each shape:
 
@@ -589,10 +594,10 @@ What limits each shape:
    each payload of 65 B to 2 KiB into a module-wide 8 KiB slab instead, as Node's own
    `Buffer` pool does, cut Node's batch from 732 to 613 ns in the first rounds, which alternated the two, and a
    100 B copy alone from 218 to 55, in V8 only; one buffer a return is untimed.
-4. **`Frame` is a handle at the pin.** Its private `arrived` keeps it from being a record, and its `Bytes` from being an opaque value, so a `Vec<Frame>` would
-   cross as a handle a frame and pay item 2's ownership in every language; the prototype's
-   tuples cross by value. moq has since made the field a `pub` `created`, so
-   [refreshing the pin](../../quest/m2/ffi-moq-pin.md) makes `Frame` a record.
+4. **`Frame` was a handle at the measured pin.** Its private `arrived` kept it from being a
+   record, and its `Bytes` kept it from being an opaque value. A `Vec<Frame>` would cross as
+   a handle per frame and pay item 2's ownership cost in every language. The prototype's
+   tuples crossed by value.
 
 So no shape reaches 100x end to end: the best, a batch call, is 2.5x in C, 1.9 to 3x in the
 managed languages, and 1.4x in Node, and what remains is item 1, then item 3. The browser
@@ -793,7 +798,7 @@ revision later, on the same host and load (1 and 3 rounds).
 | the npm package's JavaScript and declarations | 5,670 KiB | 1,454 KiB | 1,226 KiB |
 | `export.ts` bundled by esbuild, minified | 23 KiB | 7 KiB | 7 KiB |
 
-The stand-in exports all of moq-net, kio, and moq-pattern, and hang, moq-mux, and
+The stand-in measured here exported moq-net, kio, moq-pattern, hang, moq-mux, and
 moq-tokio's session side, far more than moq-ffi's UniFFI interface, so its sizes do not
 compare with the fork's 653 / 914 / 684 KiB below. "Rust glue" is the generated crate's
 source each binding builds with: the C ABI's `src/lib.rs` and runtime, which every binding
@@ -1271,7 +1276,7 @@ repeated.
 
 ### Lending returned bytes
 
-Bytes a call returns are an [`rt.Bytes`](../../ffi/README.md#typescript-web): up to 64 B a copy, and
+Bytes a call returns are a [`std.Bytes`](../../ffi/README.md#typescript-web): up to 64 B a copy, and
 past that, Rust's own buffer, read through the memory on each access and freed on dispose.
 Measured before and after it on the same host on 2026-11-16, one build each, a round apart
 at a load average of 13 to 30, `frame.payload` in wall ns, copy then lend:
@@ -1296,17 +1301,21 @@ its crossover is near 4 KiB; JavaScriptCore's, measured in Bun 1.4.4, is between
 512 B (a copy of 256 B costs 112 ns against a lend's 123, of 512 B 192 against 126). The
 threshold is one constant for every engine: 64 B costs Firefox about 350 to 400 ns a
 payload from 100 B to 1 KiB, and any higher one would cost V8 more at each length below it.
-The bytes up to it now pay about 50 ns on Node and Firefox for the `rt.Bytes` around their
+The bytes up to it now pay about 50 ns on Node and Firefox for the `std.Bytes` around their
 copy, against a bare `Uint8Array` before. Since [the nursery](#the-nursery), a lend disposed
 skips its `FinalizationRegistry` entry and costs 205 to 255 ns on all three engines (Node 207
 at 100 B against 421, Firefox 246 against 913), so SpiderMonkey's crossover falls from near
 4 KiB to between 64 and 100 B, and the one threshold suits V8 and SpiderMonkey alike;
-JavaScriptCore's was not remeasured.
+JavaScriptCore's was not remeasured. Moving `std.Bytes` into `@rust2/std` gave each lend a
+second object, the `Lender`'s record, which moved Node's `payload[size]` medians for lent
+sizes by +0.6% to +7.4%, about 10 ns on 170, within the 13% the medians varied between
+rounds (fedora, 5 rounds each against rust2 `c34b2116`); the threshold was not
+remeasured.
 
 A lend needs a dispose: the collector cannot see wasm memory, so it never hurries to free
 what it lends. In a probe of a million 100 B lends left to the collector on Node, all
 million were still held at the loop's end, and each cost 628 ns against a disposed lend's
-275. So `rt.Bytes` lends only while lent bytes stay under a quarter of the memory, and
+275. So `std.Bytes` lends only while lent bytes stay under a quarter of the memory, and
 while the memory has grown by no more than a third since none were lent, which bounds
 a returned slice that keeps a larger buffer whole; it copies past either.
 
@@ -1703,6 +1712,17 @@ individual package against its registry cap. [Nightly artifacts](https://github.
 
 The binding and eight Go archive ZIPs total 118.43 MiB. The JSR Wasm module
 uses 11.68 MiB. The npm copy retains the function names for symbolized debugging.
+
+The moq pin refresh in [kixel-ai/rust2#1284](https://github.com/kixel-ai/rust2/pull/1284), 919 moq commits, grew the JSR package to 18.33 MiB (91.63%).
+At rust2 `a704207e3`, packaging the stand-in from the old pin (`1aa86d5e`) and the new one (`ad55afde`) gave:
+
+| moq pin | JSR package | Wasm module | Files |
+|---|---:|---:|---:|
+| `1aa86d5e` | 16.07 MiB (80.37%) | 11.69 MiB | 493 |
+| `ad55afde` | 18.33 MiB (91.63%) | 13.14 MiB | 537 |
+
+The old pin at today's rust2 is within 0.03 MiB of the 16.04 MiB measured above, so rust2's own changes since added almost nothing, and the module still builds at `opt-level = "s"` with symbols stripped, so the growth is moq's.
+The stand-in's nightly alert sits at 95% until [moq-packages](/quest/m1/ffi-rs/moq-packages.md) splits it per crate.
 
 ## BoltFFI comparison
 

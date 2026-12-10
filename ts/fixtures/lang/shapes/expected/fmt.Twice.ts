@@ -8,13 +8,15 @@ export interface Twice {
 }
 
 export function writeStr$fmt_Write(self: Twice, s: string): rs.Result<undefined, rs.FmtError> {
-	const iter: rs.Iter<rs.char> = rs.strChars(s);
+	const _4: rs.Iter<rs.char> = rs.strChars(s);
+	const iter: rs.Iter<rs.char> = _4;
 	while (true) {
 		const _6: rs.char | rs.Done = iter.next();
 		if (_6 === rs.DONE) {
 			break;
 		}
-		rs.stringPush(self._0, _6);
+		const c: rs.char = _6;
+		rs.stringPush(self._0, c);
 	}
 	return rs.OK;
 }

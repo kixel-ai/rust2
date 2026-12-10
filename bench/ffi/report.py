@@ -52,13 +52,14 @@ CALLS = [
 	("field", "`info.priority`, a primitive `pub` field: a leaf"),
 	("hop:call", "Dart only: the handle call while Rust holds a closure, on a worker"),
 	("hop:field", "Dart only: the field then, a leaf call on the isolate's thread"),
-	("write", "`group.write_frame(at, frame)`, 100 B"),
+	("write", "write 100 B `Frame` records with one timestamp per group"),
 	("stamped", "the same, with a new `Timestamp` each"),
 	("ready", "a 100 B frame written and read, ready"),
 	("woken", "the same, read after a wake"),
 	("loop", "one managed reader and writer, including their handoff; Go writes only after the read pends"),
 	("drained", "Swift only: one reader on a drained executor, no writer handoff"),
-	("payload", "`frame.payload`, 100 B"),
+	("payload", "`frame.payload` getter, 100 B"),
+	("payload-byte", "first byte of the returned payload, 100 B"),
 ]
 
 # What a language does in place of a case it cannot run, printed in that case's cell.
@@ -88,6 +89,12 @@ def typescript(path):
 	return path.endswith(".ts") and not path.endswith(".d.ts")
 
 
+def kotlin(path):
+	"""A file of the export's Kotlin, each part of its source and its rules, not the
+	rust2.std package beside them, which an app holds once."""
+	return "/kotlin/rust2/" not in path
+
+
 def written(path):
 	"""A file of React Native's package its generator writes, not the JavaScript and
 	declarations of its TypeScript, which the web's leave out too, or the copy of the C
@@ -99,27 +106,31 @@ def written(path):
 # export depends on: all of it but the Dart and Node runtimes, which those bindings' rows
 # count, and Android's, which neither the desktop nor the wasm build compiles.
 STD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ffi", "runtime", "std")
-RUNTIME = [os.path.join(STD, f) for f in ["lib.rs", "borrow.rs", "thread.rs", "future.rs"]]
+RUNTIME = [os.path.join(STD, f) for f in ["lib.rs", "borrow.rs", "lend.rs", "refs.rs", "thread.rs", "future.rs"]]
+# `@rust2/std`, which every web, Node, and React Native app installs beside its bindings, as
+# C's row counts the std header.
+STD_TS = os.path.join(STD, "..", "std.ts")
 
 # Each binding's generated files, which of them it counts, and its Rust glue in the
 # export's crate, under the export.
 BINDINGS = [
-	("C", ["include/moq.h"], None, ["src/lib.rs", *RUNTIME]),
-	("C++", ["include/moq.hpp", "include/moq"], None, []),
-	("Kotlin", ["kotlin/moq.kt", "kotlin/moq.pro"], None, ["src/jni"]),
+	("C", ["include/moq.h", "include/rust2/std.h"], None, ["src/lib.rs", *RUNTIME]),
+	("C++", ["include/moq.hpp", "include/moq", "include/rust2/std.hpp"], None, []),
+	("Kotlin", ["kotlin"], kotlin, ["src/jni"]),
 	("Python", ["python/moq.py"], None, ["src/python"]),
-	("Swift", ["swift"], None, []),
+	# Its own files and rust2-std's Swift, which every export's imports, as C++'s row counts std.hpp.
+	("Swift", ["swift", os.path.join(STD, "..", "std.swift")], None, []),
 	("Go", ["go"], None, []),
 	("Dart", ["dart/lib/moq.dart"], None, ["src/dart", os.path.join(STD, "dart.rs")]),
 	("C#", ["csharp/moq.cs"], None, []),
 	# Its TypeScript and JSI module, and the TurboModule's package around them.
-	("React Native", ["react-native"], written, []),
+	("React Native", ["react-native", STD_TS], written, []),
 	# Its TypeScript, not the addon moq-export copies beside it, which is libmoq's build.
-	("Node", ["node"], typescript, ["src/node", os.path.join(STD, "node.rs")]),
+	("Node", ["node", STD_TS], typescript, ["src/node", os.path.join(STD, "node.rs")]),
 ]
 
 # The TypeScript, under the wasm32 stand-in's export, and the glue its module builds with.
-WEB_BINDING = ("TypeScript", ["web"], typescript, ["src/lib.rs", *RUNTIME, "src/web"])
+WEB_BINDING = ("TypeScript", ["web", STD_TS], typescript, ["src/lib.rs", *RUNTIME, "src/web"])
 
 # Brotli at its densest, as a host precompresses what it serves; Python's standard library
 # lacks it, so Node's.
@@ -277,8 +288,10 @@ def main(raw_path, build_path=None, export=None, web=None, caller=None):
 		return f"{number(values[i])} ({values[2]:.0f})"
 
 	thru = [(key, name) for key, name in langs if (key, f"mbps:{SIZES[0]}") in median]
-	payloads = sorted({int(case.split(":")[1]) for _, case in median if case.startswith("payload:")})
-	sized = [(key, name) for key, name in langs if any((key, f"payload:{n}") in median for n in payloads)]
+	sized_cases = [
+		("payload", "`frame.payload` getter by size", "call"),
+		("ready-read", "Ready frame read by payload size, including reader setup and close", "read"),
+	]
 	for i, clock, rate in [(1, "CPU", "MB per CPU second"), (0, "wall", "MB/s")]:
 		print(f"### Calls (ns per call, {clock} time; load average)\n")
 		header = ["call"] + [name for _, name in langs]
@@ -290,10 +303,14 @@ def main(raw_path, build_path=None, export=None, web=None, caller=None):
 		rows = [[LABELS[n]] + [cell(lang, f"mbps:{n}", i) for lang, _ in thru] for n in SIZES]
 		print(table(header, rows))
 		print()
-		if sized:
-			print(f"### `frame.payload` by size (ns per call, {clock} time; load average)\n")
+		for prefix, label, unit in sized_cases:
+			payloads = sorted({int(case.split(":")[1]) for _, case in median if case.startswith(f"{prefix}:")})
+			if not payloads:
+				continue
+			sized = [(key, name) for key, name in langs if any((key, f"{prefix}:{n}") in median for n in payloads)]
+			print(f"### {label} (ns per {unit}, {clock} time; load average)\n")
 			header = ["payload"] + [name for _, name in sized]
-			rows = [[LABELS[n]] + [cell(lang, f"payload:{n}", i) for lang, _ in sized] for n in payloads]
+			rows = [[LABELS[n]] + [cell(lang, f"{prefix}:{n}", i) for lang, _ in sized] for n in payloads]
 			print(table(header, rows))
 			print()
 

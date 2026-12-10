@@ -39,12 +39,12 @@ void throws<T extends Object>(void Function() f, String what) {
 }
 
 /// `f` throws the StateError of a closed `type`: Dart's own, for a value whose calls only
-/// borrow it, or else Rust's check of a moved value, naming the function.
-void closed(void Function() f, String type, String what) {
+/// borrow it, or else Rust's check of a moved value, naming the function, which starts `call`.
+void closed(void Function() f, String type, String what, [String? call]) {
   try {
     f();
   } on StateError catch (e) {
-    final moved = e.message.startsWith('api_') && e.message.endsWith(": a handle's value was moved out");
+    final moved = e.message.startsWith(call ?? '$type.') && e.message.endsWith(": a handle's value was moved out");
     check(e.message == '$type is closed' || moved, '$what: $e');
     return;
   }
@@ -355,7 +355,7 @@ Future<void> streamChecks() async {
   // next call's.
   final cancelled = feed.asStream().listen((payload) => got.add(text(payload)));
   await step();
-  borrowed(() => feed.next(), 'api_Feed_next: a handle is already borrowed', 'a stream pends one next');
+  borrowed(() => feed.next(), 'Feed.next: a handle is already borrowed by an unfinished future of Feed.next', 'a stream pends one next');
   await cancelled.cancel();
   channel.send(utf8.encode('after cancel'));
   await step();
@@ -453,7 +453,7 @@ void checks() {
     ledger.published();
     check(false, 'a lent ledger refuses a read');
   } on StateError catch (e) {
-    check(e.message == 'api_Ledger_published: a handle is borrowed exclusively', 'a lent ledger: $e');
+    check(e.message == 'Ledger.published: a handle is borrowed exclusively by the value Ledger.edit returned', 'a lent ledger: $e');
   }
   draft.close();
   // Each counter moves in, so a later call throws.
@@ -464,6 +464,16 @@ void checks() {
   }
   // A kept closure, called on another thread after the call that took it returned.
   check(api.Spawned(() => 7).join() == 7, 'a kept closure runs on another thread');
+  // A call into Rust a closure makes runs on the thread calling the closure, as a Rust
+  // callback's would: it sees that thread's thread locals.
+  check(api.withMark(7, () => api.threadMark()) == 7, 'a closure\'s call into Rust sees its caller\'s thread locals');
+  check(api.threadMark() == 0, 'a call outside the closure sees none');
+  check(
+    api.withMark(1, () => api.withMark(2, () => api.threadMark()) * 10 + api.threadMark()) == 21,
+    'nested closures\' calls run on their callers',
+  );
+  final reentered = api.withLocal((local) => local.bump() * 10 + local.bump());
+  check(reentered == 12, 'a local lent a closure counted $reentered');
   // Names apart from what Dart gives every enum and what a trait gives a type, each
   // reaching its own Rust.
   check(api.ClashLevel.default_() == api.ClashLevel.default__, 'a value named as Default\'s');
@@ -678,8 +688,60 @@ Future<void> futures() async {
   await step();
   dropping.cancel();
   check(dropLog.lines == 1, "a cancel calls into the implementation its future's drop holds");
+
   check(dropLog.closes == 1, 'a cancel closes the implementation its future held');
   await cancelled(dropping, 'a cancelled future that never finishes completes with Cancelled');
+
+  // A call made while Rust holds an implementation runs on a worker acting as the isolate's
+  // thread, which meanwhile acts as another: a close the call queues runs there, so its use
+  // of the tally the call still borrows is refused rather than racing the call.
+  final tally = api.Tally();
+  final barrier = api.Barrier();
+  Object? refused;
+  final closing = ClosingLog(() {
+    try {
+      tally.bump();
+    } on StateError catch (e) {
+      refused = e;
+    }
+    barrier.open();
+  });
+  check(tally.holdDropping(closing, barrier) == 0, 'a tally borrowed while a close it queued runs is untouched');
+  check(closing.closes == 1, 'the implementation was closed during the call');
+  check(
+    '$refused' == 'Bad state: Tally.bump: a handle is borrowed on another thread',
+    'a close using what its call borrows: $refused',
+  );
+  check(tally.bump() == 1, 'the tally is free once the call returns');
+  // A close a callback's call queues lends none of its own calls into Rust to the thread
+  // waiting on the callback, which that call blocks.
+  final opening = api.Barrier();
+  final closer = ClosingLog(opening.open);
+  check(api.withMark(3, () => tally.holdDropping(closer, opening)) == 1, "a close a callback's call queued opened its barrier");
+  opening.close();
+  tally.close();
+  barrier.close();
+
+  // A future whose error is an object, which pends twice before throwing the handle its
+  // poll wrote, whose kind reads where it was caught and which Rust then takes back by
+  // value, closing it.
+  check(await api.foundLater(4) == 8, 'a fallible future returns Ok');
+  api.IoError? missing;
+  try {
+    await api.foundLater(0);
+  } on api.IoError catch (e) {
+    missing = e;
+  }
+  check(missing != null, 'a future fails with an object');
+  try {
+    api.attemptIo(0, '', false);
+    check(false, 'attemptIo fails');
+  } on api.IoError catch (sync) {
+    check(missing!.kind() == sync.kind() && missing.kind().debug() == 'NotFound', "a future's object error reads its kind");
+    sync.close();
+  }
+  check(api.failureKind(missing!) == 'NotFound', "a future's object error goes back to Rust");
+  closed(() => missing!.kind(), 'IoError', "a future's object error moved back is closed");
 
   // A value that is not Send lives on a home, a thread Rust owns, which runs each call on
   // it: the isolate's thread may change between turns of its event loop, and a call runs
@@ -696,8 +758,59 @@ Future<void> futures() async {
   final relayed = api.logOnDrop(relayLog);
   check(local.bump() == 4 && local.onOwnThread(), 'a call through the relay runs on its home');
   check(local.visit(() => local.bump()) == 5, 'a callback on a home calls back into its local');
+  // A call handing its callback a value that is not Send runs on a home, even while the
+  // relay has calls run on a worker, so a value the callback makes from it and keeps stays
+  // usable, and drops, there once the call returns. The lent value is closed past its call.
+  late api.Local lent;
+  late api.Local saved;
+  final counted = api.withLocal((l) {
+    lent = l;
+    saved = l.share();
+    return l.bump();
+  });
+  check(counted == 1, "a callback's lent local counts");
+  check(saved.bump() == 2, 'a local a callback kept counts once its call returned');
+  check(saved.onOwnThread(), 'a local a callback kept stays on its home');
+  closed(lent.bump, 'Local', 'a lent local kept past its callback is closed');
+  final savedBefore = api.localsDropped();
+  saved.close();
+  check(api.localsDropped() == savedBefore + 1, 'a local a callback kept drops on its home');
+  // A record holding a value that is not Send, made in an empty `&mut` place, is made on a
+  // home too, as one made from none is.
+  final slot = api.Mut<api.Badged?>(null);
+  check(api.badgedFill(slot), 'a call filling an empty place runs on its home');
+  // A future lending a value that is not Send after a yield polls on the home it was made
+  // on, so what its callback keeps stays there too.
+  late api.Local later;
+  final laterCounted = await api.withLocalLater((l) {
+    later = l.share();
+    return l.bump();
+  });
+  check(laterCounted == 1 && later.bump() == 2, "a local a future's callback kept counts once it finished");
+  check(later.onOwnThread(), "a local a future's callback kept stays on its home");
+  later.close();
+  // A record's or enum's Default holding a value that is not Send makes it on a home, as a
+  // function returning one does, never on the relay's thread, so its calls still run there
+  // once the relay ends.
+  final badged = api.Badged.default_();
+  final badging = api.Badging.default_();
   relayed.cancel();
   await cancelled(relayed, 'a cancelled future that held a relay completes with Cancelled');
+  check(badged.badge.onOwnThread(), "a record's Default holding a value that is not Send makes it on a home");
+  check(badging is api.BadgingBadge && badging.$0.onOwnThread(), "an enum's Default holding a value that is not Send makes it on a home");
+  // A call taking a record, enum, or list holding such a value runs on its home, as one
+  // taking the value itself does.
+  check(badged.onOwnThread(), 'a call on a record holding a value that is not Send runs on its home');
+  check(badging.onOwnThread(), 'a call on an enum holding a value that is not Send runs on its home');
+  final its = badging.badge()!;
+  check(its.onOwnThread(), "a call on an enum's Default runs on its home");
+  its.close();
+  check(api.badgesOnOwnThread([badged, badged]), 'a call taking a list of records holding a value that is not Send runs on its home');
+  check(badged == api.Badged(badge: badged.badge), "a record's PartialEq holding a value that is not Send runs on its home");
+  badged.badge.close();
+  check(slot.value!.onOwnThread(), 'a record made in an empty place lives on a home');
+  slot.value!.badge.close();
+  (badging as api.BadgingBadge).$0.close();
   final localsBefore = api.localsDropped();
   local.close();
   check(api.localsDropped() == localsBefore + 1, 'a closed local drops on its home');
@@ -760,7 +873,7 @@ Future<void> futures() async {
     other.close();
     check(false, 'a close under an awaiting call throws');
   } on StateError catch (e) {
-    check(e.message == 'api_Channel_drop: a handle is already borrowed', 'a close under an awaiting call: $e');
+    check(e.message == 'Channel.close: a handle is already borrowed by an unfinished future of Channel.recv', 'a close under an awaiting call: $e');
   }
   sender.send(utf8.encode('held'));
   check(text(await within(held, 'a receive the close left')) == 'held', 'the awaiting call ends as it would');
@@ -947,10 +1060,10 @@ void closedObjects() {
   check(second.get() == 2, 'a call that throws moves nothing in');
 
   // An argument, alone, or in a list, beside others the call then moves none of.
-  closed(() => api.bumpBoth(api.Tally(), tally), 'Tally', 'a closed argument');
+  closed(() => api.bumpBoth(api.Tally(), tally), 'Tally', 'a closed argument', 'bumpBoth:');
   final open = api.Counter('open', api.U64(3));
-  closed(() => api.worth([open, c], []), 'Counter', 'a closed object in a list');
-  closed(() => api.worth([open], [c]), 'Counter', 'a closed object in a later list');
+  closed(() => api.worth([open, c], []), 'Counter', 'a closed object in a list', 'worth:');
+  closed(() => api.worth([open], [c]), 'Counter', 'a closed object in a later list', 'worth:');
   closed(() => api.Board([('open', open), ('closed', c)]), 'Counter', 'a closed object in a tuple');
   check(open.get() == 3, 'a call that throws moves none of its other arguments');
 
@@ -962,14 +1075,14 @@ void closedObjects() {
   throws<ArgumentError>(() => api.ArrayU8x4([1, 2, 3]), '3 bytes are no [u8; 4]');
   throws<ArgumentError>(() => api.ArrayU8x4([1, 2, 3, 256]), '256 is no byte');
   throws<RangeError>(() => api.logCounts(spared, 256, open, []), 'an integer out of range after an implementation');
-  closed(() => api.logCounts(spared, 0, c, []), 'Counter', 'a closed object after an implementation');
-  closed(() => api.logCounts(spared, 0, open, [c]), 'Counter', 'a closed object in a list after an implementation');
+  closed(() => api.logCounts(spared, 0, c, []), 'Counter', 'a closed object after an implementation', 'logCounts:');
+  closed(() => api.logCounts(spared, 0, open, [c]), 'Counter', 'a closed object in a list after an implementation', 'logCounts:');
   check(spared.closes == 0, 'a call Dart refuses gives Rust no implementation');
   // Moved out by a call, which only Rust's check sees.
   final gone = api.Counter('g', api.U64(0));
   gone.intoLabel(null);
-  closed(() => api.logCounts(spared, 0, gone, []), 'Counter', 'a moved object after an implementation');
-  closed(() => api.logCounts(spared, 0, open, [gone]), 'Counter', 'a moved object in a list after an implementation');
+  closed(() => api.logCounts(spared, 0, gone, []), 'Counter', 'a moved object after an implementation', 'logCounts:');
+  closed(() => api.logCounts(spared, 0, open, [gone]), 'Counter', 'a moved object in a list after an implementation', 'logCounts:');
   check(spared.closes == 2, 'a call whose check throws drops the implementation it gave Rust');
   check(api.onFirstThread(), "a call after one that threw runs on the isolate's thread");
   check(api.logCounts(spared, 0, open, []) == 1, 'an implementation a call that threw gave none of');
@@ -982,6 +1095,7 @@ void closedObjects() {
     () => api.worth([early], ReadingList(early.close)),
     'Counter',
     'an object closed while its call lowers the rest',
+    'worth:',
   );
   closed(early.get, 'Counter', 'an object closed during a call, after it');
 
@@ -1025,7 +1139,7 @@ void closedObjects() {
   // Rust refuses a drop under a borrow, and changes nothing; closed after, it closes.
   final editing = api.Registry(api.Counter('e', api.U64(4)));
   final edited = editing.edit((counter) {
-    borrowed(editing.close, 'api_Registry_drop: a handle is already borrowed', 'a close in a closure the call lends');
+    borrowed(editing.close, 'Registry.close: a handle is already borrowed by a running call of Registry.edit', 'a close in a closure the call lends');
     return counter.get() == 4;
   });
   check(edited, 'the call whose object a close failed on runs on');
@@ -1132,6 +1246,21 @@ Uint8List carry(Uint8List payload) => api.nextPacket(api.Packet(seq: 1, payload:
 @pragma('vm:never-inline')
 Uint8List subView(int id) => Uint8List.sublistView(api.tokenBytes(id, 65537), 65527);
 
+/// A path that is not UTF-8, which Unix has, crossing both ways as its bytes.
+void strayPaths() {
+  final stray = api.stray();
+  check(api.samePath(stray) == stray && stray.bytes.single == 0xff, 'a path that is not UTF-8');
+  check('$stray' == '\u{fffd}', "a path's display replaces what is not UTF-8");
+  throws<FormatException>(stray.toFilePath, 'a path that is not UTF-8 as a String');
+  api.PathBuf? lent;
+  api.visitStray((path) => lent = path);
+  check(lent == stray, 'a lent path that is not UTF-8');
+  final given = [0xff];
+  final made = api.PathBuf.fromBytes(given);
+  given[0] = 0;
+  check(made == stray && api.samePath(made) == stray, "a caller's bytes make a path, copied");
+}
+
 /// Values at the edges of what Rust takes and returns, and each value Rust's type lacks,
 /// which throws the language's own error rather than reaching Rust.
 void bounds() {
@@ -1153,6 +1282,33 @@ void bounds() {
   throws<ArgumentError>(() => api.PathBuf('\u{dc00}'), 'a path of a lone surrogate');
   throws<ArgumentError>(() => api.nextHop(api.U64(0)), 'a zero NonZero');
   throws<ArgumentError>(() => api.fartherHop(const api.PairNonZeroU16(left: 0, right: 1)), 'a zero NonZero field');
+
+  // An `i128` is a `BigInt` of its range, and a `[T; N]` a list checked for its `N` items.
+  final i128Max = (BigInt.one << 127) - BigInt.one;
+  check(api.negatedWide(-i128Max - BigInt.one) == -i128Max - BigInt.one, 'i128::MIN negated wraps');
+  check(api.negatedWide(i128Max) == -i128Max, 'i128::MAX negated');
+  throws<ArgumentError>(() => api.negatedWide(i128Max + BigInt.one), 'an int past i128');
+  throws<ArgumentError>(() => api.negatedWide(-i128Max - BigInt.two), 'an int before i128');
+  throws<ArgumentError>(() => api.sumThree(Uint16List.fromList([1, 2])), 'two items for a [u16; 3]');
+  throws<ArgumentError>(() => api.sumThree(Uint16List.fromList([1, 2, 3, 4])), 'four items for a [u16; 3]');
+
+  // An `Option` inside another wraps its inner one, and a `Result` inside a value is the
+  // runtime's.
+  check(api.given(const api.Some(0)) == 'value 0', 'Some(Some(0))');
+  final results = api.results(2);
+  check(results[0] == const api.Ok<int, String>(0) && results[1] == const api.Err<int, String>('odd 1'), 'results');
+  check(api.halve(4) == 2, 'an even halved');
+  throws<api.UnitException>(() => api.halve(5), 'an odd halved throws the unit error');
+
+  // An `Arc` taken lends a shared handle, and moves an owned one's value, which a later use
+  // refuses.
+  final board = api.Pinboard();
+  check(!api.isSharedPinboard(board, 'x'), 'a pinboard of its own');
+  closed(() => board.posts(), 'Pinboard', 'a pinboard moved into an Arc', 'Pinboard.posts');
+  final shared = api.sharedPinboard();
+  check(api.isSharedPinboard(shared, 'y') && shared.posts().split(',').last == 'y', 'the shared pinboard lent');
+  throws<StateError>(() => shared.clear(), 'an Arc lends its value only shared');
+  shared.close();
 
   // A `u64` is its bits read unsigned, checked into and out of an `int` or a `BigInt`.
   check(api.U64.max.toBigInt() == (BigInt.one << 64) - BigInt.one, 'u64::MAX as a BigInt');
@@ -1181,23 +1337,17 @@ void bounds() {
   throws<RangeError>(() => api.RustDuration(api.U64(9223372036854), 775808000).toDuration(), 'past the longest Duration');
   check(api.RustDuration(api.U64(1)).compareTo(api.RustDuration(api.U64.max)) < 0, 'a Duration compares unsigned');
 
-  // A path is its bytes, which a String may not hold.
-  final stray = api.stray();
-  check(api.samePath(stray) == stray && stray.bytes.single == 0xff, 'a path that is not UTF-8');
-  check('$stray' == '\u{fffd}', "a path's display replaces what is not UTF-8");
-  throws<FormatException>(stray.toFilePath, 'a path that is not UTF-8 as a String');
-  api.PathBuf? lent;
-  api.visitStray((path) => lent = path);
-  check(lent == stray, 'a lent path that is not UTF-8');
+  // A path is its bytes, which a String may not hold, and on Unix need not be UTF-8: Windows,
+  // whose paths are WTF-8, lacks `stray`.
+  if (Platform.isWindows) {
+    throws<UnsupportedError>(api.stray, 'a path that is not UTF-8 on Windows');
+  } else {
+    strayPaths();
+  }
   check(api.PathBuf('a/é').toFilePath() == 'a/é', 'a UTF-8 path as a String');
-  final given = [0xff];
-  final made = api.PathBuf.fromBytes(given);
-  given[0] = 0;
-  check(made == stray && api.samePath(made) == stray, "a caller's bytes make a path, copied");
   throws<ArgumentError>(() => api.PathBuf.fromBytes([0x100]), '256 is no path byte');
   throws<ArgumentError>(() => api.PathBuf.fromBytes([-1]), '-1 is no path byte');
 
-  // An address is its family's, checked out of an InternetAddress.
   final loopback = InternetAddress('::1');
   check(api.IpAddr.from(loopback).toInternetAddress() == loopback, 'an IPv6 address both ways');
   check(api.IpAddr.from(InternetAddress('10.0.0.1')) is api.Ipv4Addr, 'an IPv4 address');
@@ -1300,8 +1450,27 @@ Future<void> leaf() async {
   print('leaf ok');
 }
 
+/// Hold a log in another isolate, which exits as a thread calls it: the call fails, rather
+/// than wait forever, whether the thread queues it before the exit or after. This isolate
+/// releases the thread, since a call from the isolate holding the log serves that isolate,
+/// so would run a call the thread queues meanwhile; that isolate calls nothing after it says
+/// it holds the log, so never runs it. Its `sleep` only makes the queueing before the exit,
+/// which the exit abandons, the likelier order.
+Future<void> orphan() async {
+  final held = ReceivePort();
+  final port = held.sendPort;
+  final exited = Isolate.run(() {
+    api.logReleased(CountLog(), 'orphaned');
+    port.send(null);
+    sleep(const Duration(milliseconds: 200));
+  });
+  await held.first;
+  api.releaseLogs();
+  await exited;
+}
+
 /// Each breaks a contract, which must fail with a message naming it.
-void broken(String which) {
+Future<void> broken(String which) async {
   if (Platform.isLinux) {
     // Non-dumpable, an expected abort writes no core and never starts the host's crash
     // handler. PR_SET_DUMPABLE is 4.
@@ -1345,9 +1514,104 @@ void broken(String which) {
     // Only an Exception fails a reader.
     case 'reader threw':
       api.tail(Thrower(), api.U64(1));
+    case 'isolate exited':
+      await orphan();
+      await Future<void>.delayed(const Duration(seconds: 60));
+      check(false, 'a call queued for an exited isolate was abandoned');
     default:
       check(false, 'no case $which');
   }
+}
+
+/// What each function taking a future of a concrete output makes of a Dart future of that
+/// output: each line `fixtures/api/examples/outputs.rs` prints natively.
+Future<void> outputs() async {
+  print('widened ${await api.widened(Future<int>.value(21))}');
+  print('quoted ${await api.quoted(Future<String>.value('moved'))}');
+  final home = api.Label(name: 'home', at: api.Point(x: 1, y: -2), ttl: api.RustDuration(api.U64(1), 500000000));
+  print('located ${await api.located(Future<api.Label>.value(home))}');
+  print('located ${await api.located(Future<api.Label>.value(api.Label(name: '', at: null, ttl: null)))}');
+  print('adopted ${await api.adopted(Future<api.Counter>.value(api.Counter('kept', api.U64(41))))}');
+  print('placed ${await api.placed(Future<api.Point>.value(api.Point(x: 3, y: 4)))}');
+  print('placed ${await api.placed(Future<api.Point>.error(api.ErrorUnderflow(by: api.U64(5))))}');
+  // Each made as it is passed: a failed future with no listener yet reports its error.
+  for (final outcome in [Future<void>.value, () => Future<void>.error(api.ErrorOverflow())]) {
+    try {
+      print('verified ok ${await api.verified(outcome())}');
+    } on api.Error catch (e) {
+      print('verified error $e');
+    }
+  }
+  print('framed ${await api.framed(Future<Uint8List>.value(bytes([1, 2, 3])))}');
+  print('chunked ${await api.chunked(Future<Uint8List>.value(bytes([255, 0])))}');
+  print('spanned ${await api.spanned(Future<api.RangeU32>.value(const api.RangeU32(3, 7)))}');
+  print('gauged ${await api.gauged(Future<api.NeedleF32>.value(const api.NeedleF32(level: 3.25)))}');
+  // Cancelled in the turn its value completes, before Dart hears Rust freed it: Rust never
+  // reads the value, so the counter stays Dart's.
+  final kept = api.Counter('kept', api.U64(41));
+  final dropped = api.adopted(Future<api.Counter>.value(kept));
+  dropped.cancel();
+  await cancelled(dropped, 'a value future cancelled in its turn completes with Cancelled');
+  check(kept.get() == 41, "a value future Rust freed first leaves Dart's value its own");
+  kept.close();
+}
+
+/// What `within` and the others generic over their input future's output make of Dart
+/// futures: each line `fixtures/api/examples/payloads.rs` prints natively, but its drops,
+/// which a Dart future cannot observe. Dart completes a future on its own event loop, not on
+/// Rust's poll, so each deadline here leaves room for the polls of the call's start and
+/// first turn, which pend before it, and `late`'s, of none, ends at the first.
+Future<void> payloads() async {
+  String timeout(api.Error error) {
+    check(error is api.ErrorOverflow, 'within fails only by its deadline');
+    return 'timeout';
+  }
+
+  try {
+    print('value ok ${await api.within(3, Future<int>.value(7))}');
+  } on api.Error catch (e) {
+    print('value ${timeout(e)}');
+  }
+  final late = Completer<int>();
+  try {
+    print('late ok ${await api.within(0, late.future)}');
+  } on api.Error catch (e) {
+    print('late ${timeout(e)}');
+  }
+  try {
+    print('text ok ${await api.within(3, Future<String>.value('moved'))}');
+  } on api.Error catch (e) {
+    print('text ${timeout(e)}');
+  }
+  try {
+    await api.within(3, Future<void>.value());
+    print('unit ok');
+  } on api.Error catch (e) {
+    print('unit ${timeout(e)}');
+  }
+  print('awaited ok ${await api.awaited(Future<int>.value(9))}');
+  await api.awaited(Future<void>.value());
+  print('awaited unit ok');
+  print('nested ok ${await api.awaited(api.awaited(Future<int>.value(4)))}');
+  print('sent ok ${await api.awaitedSend(Future<int>.value(6))}');
+  print('both ok ${await api.both(Future<String>.value('dropped'), Future<int>.value(5))}');
+  // An input that fails: its error is thrown again, as it was, with its stack trace.
+  final boom = StateError('boom');
+  final trace = StackTrace.current;
+  for (final name in ['failed', 'got']) {
+    try {
+      print('$name ok ${await api.within(3, Future<int>.error(boom, trace))}');
+    } on api.Error catch (e) {
+      print('$name ${timeout(e)}');
+    } on StateError catch (e, s) {
+      check(identical(e, boom), "an input's error is thrown again as it was");
+      check(s.toString() == trace.toString(), "an input's error keeps its stack trace");
+      print('$name error ${e.message}');
+    }
+  }
+  // Completed once Rust dropped it, the input's value is released with its payload.
+  late.complete(1);
+  await Future<void>.delayed(Duration.zero);
 }
 
 Future<void> main(List<String> args) async {
@@ -1358,6 +1622,10 @@ Future<void> main(List<String> args) async {
       checks();
     case ['futures']:
       await futures();
+    case ['payloads']:
+      await payloads();
+    case ['outputs']:
+      await outputs();
     case ['owned']:
       await owned();
     case ['closed']:
@@ -1369,7 +1637,7 @@ Future<void> main(List<String> args) async {
     case ['leaf']:
       await leaf();
     case [final which]:
-      broken(which);
+      await broken(which);
     default:
       check(false, 'no case ${args.join(' ')}');
   }

@@ -392,6 +392,7 @@ namespace api {
 		RUST2_FFI_CONSUMES ::api::Label into_label(const ::std::optional<::api::Point> &at) &&;
 		RUST2_FFI_CALLABLE void rename(::api::input name);
 		RUST2_FFI_CONSUMES ::std::tuple<::api::Counter, ::api::Counter> split(::std::uint64_t at) &&;
+		RUST2_FFI_CONSUMES ::std::tuple<::api::Counter, ::std::array<::std::uint32_t, 2>> halves() &&;
 		RUST2_FFI_CALLABLE bool is(::api::input name) const;
 		static ::api::Counter seeded_Point(::api::input name, const ::api::Point &from);
 		static ::api::Counter seeded_Counter(::api::input name, const ::api::Counter &from);
@@ -405,6 +406,7 @@ namespace api {
 		static Meter default_();
 		RUST2_FFI_CALLABLE ::std::uint64_t add(::std::uint64_t n) const;
 		RUST2_FFI_CALLABLE ::std::uint64_t count() const;
+		RUST2_FFI_CALLABLE ::api::Meter_sum_later_future sum_later(const ::api::Meter &other) const;
 		RUST2_FFI_CALLABLE void reset();
 	};
 	class RUST2_FFI_CONSUMABLE Meters {
@@ -574,6 +576,7 @@ namespace api {
 		static ::api::Tally new_();
 		RUST2_FFI_CALLABLE ::std::uint32_t bump() const;
 		RUST2_FFI_CALLABLE ::api::Tally_bump_later_future bump_later() const;
+		RUST2_FFI_CALLABLE ::std::uint32_t hold_dropping(::std::unique_ptr<::api::Log> log, const ::api::Barrier &barrier) const;
 	};
 	class RUST2_FFI_CONSUMABLE Tallies {
 		RUST2_FFI_UNCONSUMED Tallies(Tallies &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -581,6 +584,24 @@ namespace api {
 		static Tallies default_();
 		static ::api::Tallies new_();
 		RUST2_FFI_CALLABLE ::api::Tally first() const;
+		RUST2_FFI_CALLABLE ::api::Meters meters() const;
+	};
+	class RUST2_FFI_CONSUMABLE Badge {
+		RUST2_FFI_UNCONSUMED Badge(Badge &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Badge &operator=(Badge &&other) noexcept = default;
+		RUST2_FFI_CALLABLE Badge clone() const;
+		friend bool operator==(const Badge &a_2, const Badge &b_);
+		friend bool operator!=(const Badge &a_2, const Badge &b_);
+		static Badge default_();
+		RUST2_FFI_CALLABLE bool on_own_thread() const;
+	};
+	class RUST2_FFI_CONSUMABLE Fudged {
+		RUST2_FFI_UNCONSUMED Fudged(Fudged &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Fudged &operator=(Fudged &&other) noexcept = default;
+		RUST2_FFI_CALLABLE Fudged clone() const;
+		RUST2_FFI_CALLABLE ::api::buf debug() const;
+		static ::api::Fudged new_(::std::uint64_t n);
+		RUST2_FFI_CALLABLE ::std::uint64_t n() const;
 	};
 	class RUST2_FFI_CONSUMABLE Plain {
 		RUST2_FFI_UNCONSUMED Plain(Plain &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -682,7 +703,7 @@ namespace api {
 		friend bool operator>(const Quantity &a_2, const Quantity &b_);
 		friend bool operator>=(const Quantity &a_2, const Quantity &b_);
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
-		static ::api::Quantity new_(::std::int64_t value, char32_t unit);
+		static ::api::Quantity new_(::std::int64_t value, char32_t unit_);
 	};
 	class RUST2_FFI_CONSUMABLE Pass {
 		RUST2_FFI_UNCONSUMED Pass(Pass &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -708,6 +729,17 @@ namespace api {
 		RUST2_FFI_CALLABLE ::api::buf debug() const;
 		static ::api::Key new_(::api::input name);
 		RUST2_FFI_CALLABLE ::std::uint64_t hash_of() const;
+	};
+	class RUST2_FFI_CONSUMABLE Pinboard {
+		RUST2_FFI_UNCONSUMED Pinboard(Pinboard &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Pinboard &operator=(Pinboard &&other) noexcept = default;
+		RUST2_FFI_CALLABLE ::api::buf debug() const;
+		static Pinboard default_();
+		static ::api::Pinboard new_();
+		RUST2_FFI_CALLABLE void post(::api::input text) const;
+		RUST2_FFI_CALLABLE ::api::buf posts() const;
+		RUST2_FFI_CALLABLE ::api::buf take_posts() const;
+		RUST2_FFI_CALLABLE void clear();
 	};
 	class RUST2_FFI_CONSUMABLE clash_Seed {
 		RUST2_FFI_UNCONSUMED clash_Seed(clash_Seed &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -775,6 +807,11 @@ namespace api {
 		static ::api::LogThread new_(::std::unique_ptr<::api::Log> log, ::api::input line);
 		RUST2_FFI_CONSUMES bool join() &&;
 	};
+	class RUST2_FFI_CONSUMABLE LogKeeper {
+		RUST2_FFI_UNCONSUMED LogKeeper(LogKeeper &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		LogKeeper &operator=(LogKeeper &&other) noexcept = default;
+		static ::api::LogKeeper new_(::std::unique_ptr<::api::Log> log);
+	};
 	class RUST2_FFI_CONSUMABLE Pinned {
 		RUST2_FFI_UNCONSUMED Pinned(Pinned &&other RUST2_FFI_MOVED_FROM) noexcept = default;
 		Pinned &operator=(Pinned &&other) noexcept = default;
@@ -792,6 +829,13 @@ namespace api {
 		RUST2_FFI_CALLABLE ::std::uint64_t count() const;
 		RUST2_FFI_CALLABLE ::std::uint64_t steps() const;
 		RUST2_FFI_CALLABLE ::std::uint32_t locals() const;
+	};
+	class RUST2_FFI_CONSUMABLE Barrier {
+		RUST2_FFI_UNCONSUMED Barrier(Barrier &&other RUST2_FFI_MOVED_FROM) noexcept = default;
+		Barrier &operator=(Barrier &&other) noexcept = default;
+		static Barrier default_();
+		static ::api::Barrier new_();
+		RUST2_FFI_CALLABLE void open() const;
 	};
 	class RUST2_FFI_CONSUMABLE Hooked {
 		RUST2_FFI_UNCONSUMED Hooked(Hooked &&other RUST2_FFI_MOVED_FROM) noexcept = default;
@@ -874,6 +918,9 @@ namespace api {
 	struct Parcel {
 		::api::Mark mark;
 		::api::buf payload;
+	};
+	struct Needle_f32 {
+		float level;
 	};
 	class Score {
 		::api::buf debug() const;
@@ -1101,6 +1148,20 @@ namespace api {
 		static ::api::Extent new_(::std::uint64_t start, ::std::uint64_t len);
 		::std::uint64_t end() const;
 		::std::uint64_t slide(::std::uint64_t by);
+	};
+	struct Badged {
+		::api::Badge badge;
+		friend bool operator==(const Badged &a_2, const Badged &b_);
+		friend bool operator!=(const Badged &a_2, const Badged &b_);
+		static Badged default_();
+		bool on_own_thread() const;
+	};
+	class Loose {
+		friend bool operator==(const Loose &a_2, const Loose &b_);
+		friend bool operator!=(const Loose &a_2, const Loose &b_);
+		::api::buf debug() const;
+		static ::api::Loose new_(::std::uint32_t n, ::std::uint32_t tag);
+		::std::uint32_t tag() const;
 	};
 	struct Pair_Size_u8 {
 		::api::Size left;
@@ -1357,6 +1418,15 @@ namespace api {
 		static Knob default_();
 		::std::uint64_t doubled() const;
 	};
+	struct Walk {
+		::std::uint32_t taken;
+		::api::buf last;
+		friend bool operator==(const Walk &a_2, const Walk &b_);
+		friend bool operator!=(const Walk &a_2, const Walk &b_);
+		::api::buf debug() const;
+		static Walk default_();
+		::std::uint32_t step(::std::uint32_t n, ::api::input last_);
+	};
 	struct polar_Point {
 		::std::uint8_t turns;
 		::std::uint32_t distance;
@@ -1543,6 +1613,11 @@ namespace api {
 	};
 	struct Error_Overflow {
 	};
+	struct Badging_Blank {
+	};
+	struct Badging_Badge {
+		::api::Badge _0;
+	};
 	struct Labelled_Tagged {
 		::std::uint32_t tag;
 	};
@@ -1573,6 +1648,11 @@ namespace api {
 		::std::uint8_t compare_to;
 		::std::uint8_t partial_compare_to;
 	};
+	struct Lamp_Off {
+	};
+	struct Lamp_On {
+		::std::uint8_t level;
+	};
 	struct clash_Candidate_None {
 	};
 	struct clash_Candidate_Match {
@@ -1589,6 +1669,11 @@ namespace api {
 		::std::uint8_t new_2;
 	};
 	struct clash_Change_Clear {
+	};
+	struct clash_Tank_TOutput {
+		::std::uint8_t _0;
+	};
+	struct clash_Tank_Empty {
 	};
 	struct clash_Shift_Up {
 		::std::uint8_t _0;
@@ -1636,6 +1721,8 @@ namespace api {
 	inline bool operator==(const Hits &a_2, const Hits &b_);
 	inline bool operator==(const Regs &a_2, const Regs &b_);
 	inline bool operator==(const Extent &a_2, const Extent &b_);
+	inline bool operator==(const Badged &a_2, const Badged &b_);
+	inline bool operator==(const Loose &a_2, const Loose &b_);
 	inline bool operator==(const Pair_Size_u8 &a_2, const Pair_Size_u8 &b_);
 	inline bool operator==(const Pair_non_zero_u16 &a_2, const Pair_non_zero_u16 &b_);
 	inline bool operator==(const Pair_u32 &a_2, const Pair_u32 &b_);
@@ -1675,6 +1762,7 @@ namespace api {
 	inline bool operator==(const Deprecated &a_2, const Deprecated &b_);
 	inline bool operator==(const Dial &a_2, const Dial &b_);
 	inline bool operator==(const Knob &a_2, const Knob &b_);
+	inline bool operator==(const Walk &a_2, const Walk &b_);
 	inline bool operator==(const polar_Point &a_2, const polar_Point &b_);
 	inline bool operator==(const polar_Turn &a_2, const polar_Turn &b_);
 	inline bool operator==(const macros_Streams &a_2, const macros_Streams &b_);
@@ -1693,7 +1781,7 @@ namespace api {
 	inline ::api::buf Shape_debug(::api::Shape self);
 	inline ::std::optional<::api::Shape> Shape_value_of(::api::input name);
 	inline ::std::vector<::api::Shape> Shape_ALL();
-	inline ::std::vector<::api::Shape> Shape_BOTH();
+	inline ::std::array<::api::Shape, 2> Shape_BOTH();
 	inline bool operator==(const ::api::Event &a_2, const ::api::Event &b_);
 	inline bool operator!=(const ::api::Event &a_2, const ::api::Event &b_);
 	inline ::api::buf Event_debug(const ::api::Event &self);
@@ -1722,6 +1810,9 @@ namespace api {
 	inline bool operator==(::api::Status_2 a_2, ::api::Status_2 b_);
 	inline bool operator!=(::api::Status_2 a_2, ::api::Status_2 b_);
 	inline ::api::buf Status_2_debug(::api::Status_2 self);
+	inline Badging Badging_default();
+	inline ::std::optional<::api::Badge> Badging_badge(const ::api::Badging &self);
+	inline bool Badging_on_own_thread(const ::api::Badging &self);
 	inline bool operator==(const ::api::Labelled &a_2, const ::api::Labelled &b_);
 	inline bool operator!=(const ::api::Labelled &a_2, const ::api::Labelled &b_);
 	inline ::api::buf Labelled_debug(const ::api::Labelled &self);
@@ -1756,6 +1847,10 @@ namespace api {
 	inline ::std::weak_ordering operator<=>(::api::Tier a_2, ::api::Tier b_);
 	#endif
 	inline ::api::buf Tier_debug(::api::Tier self);
+	inline bool operator==(const ::api::Lamp &a_2, const ::api::Lamp &b_);
+	inline bool operator!=(const ::api::Lamp &a_2, const ::api::Lamp &b_);
+	inline ::api::buf Lamp_debug(const ::api::Lamp &self);
+	inline bool Lamp_toggle(::api::Lamp &self);
 	inline bool operator==(const ::api::clash_Candidate &a_2, const ::api::clash_Candidate &b_);
 	inline bool operator!=(const ::api::clash_Candidate &a_2, const ::api::clash_Candidate &b_);
 	inline ::api::buf clash_Candidate_debug(const ::api::clash_Candidate &self);
@@ -1774,6 +1869,10 @@ namespace api {
 	inline bool operator==(const ::api::clash_Change &a_2, const ::api::clash_Change &b_);
 	inline bool operator!=(const ::api::clash_Change &a_2, const ::api::clash_Change &b_);
 	inline ::api::buf clash_Change_debug(const ::api::clash_Change &self);
+	inline bool operator==(const ::api::clash_Tank &a_2, const ::api::clash_Tank &b_);
+	inline bool operator!=(const ::api::clash_Tank &a_2, const ::api::clash_Tank &b_);
+	inline ::api::buf clash_Tank_debug(const ::api::clash_Tank &self);
+	template <class F0> inline ::api::clash_Tank_awaited_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> clash_Tank_awaited(F0 future_);
 	inline bool operator==(const ::api::clash_Shift_ &a_2, const ::api::clash_Shift_ &b_);
 	inline bool operator!=(const ::api::clash_Shift_ &a_2, const ::api::clash_Shift_ &b_);
 	inline ::api::buf clash_Shift_debug(const ::api::clash_Shift_ &self);
@@ -1788,7 +1887,7 @@ namespace api {
 	inline ::std::tuple<::api::Counter> only(::api::Counter counter);
 	inline ::std::tuple<::std::uint8_t, ::std::int16_t, ::std::uint32_t, ::std::uint64_t> widths(::std::uint64_t n);
 	inline ::api::result<::std::tuple<::std::uint64_t, ::std::uint64_t>, ::api::Error> divide(::std::uint64_t a_2, ::std::uint64_t b_);
-	inline ::api::result<::std::tuple<::std::uint32_t, ::std::uint32_t>, ::api::Error> corner(bool unit);
+	inline ::api::result<::std::tuple<::std::uint32_t, ::std::uint32_t>, ::api::Error> corner(bool unit_);
 	inline ::api::corner_later_future corner_later();
 	inline ::std::optional<::std::tuple<::std::uint8_t, ::std::int16_t, ::std::uint32_t, ::std::uint64_t>> spread(::std::uint64_t n);
 	inline ::std::optional<::std::tuple<::std::size_t, ::std::size_t>> find(::api::input haystack, ::api::input needle);
@@ -1822,6 +1921,8 @@ namespace api {
 	inline ::api::fill_4_future fill_4(::api::Batch &batch, ::std::uint32_t v);
 	inline ::api::fill_2_future fill_2(::api::Batch_2 &batch, ::std::uint32_t v);
 	inline ::api::range_u64 widen(const ::api::range_u64 &range, ::std::uint64_t by);
+	inline ::api::range_usize indices(::std::size_t len);
+	inline ::api::bound_isize beyond(::std::ptrdiff_t n);
 	inline ::std::size_t count(const ::api::bounds_u64 &range);
 	inline ::api::bound_u64 end(::std::uint64_t limit);
 	inline ::std::tuple<::api::bound_u64, ::api::bound_u64> ends(::std::uint64_t limit);
@@ -1843,7 +1944,25 @@ namespace api {
 	inline ::api::halved_future halved(::std::uint32_t n);
 	inline ::api::yielded_future yielded(::std::uint32_t value);
 	template <class F0> inline ::api::after_future after(F0 first, ::std::uint32_t value);
-	template <class F0> inline ::api::within_future within(::std::uint32_t polls, F0 future_);
+	template <class F0> inline ::api::awaited_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> awaited(F0 future_);
+	template <class F0> inline ::api::awaited_send_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> awaited_send(F0 future_);
+	template <class F0> inline ::api::widened_future widened(F0 future_);
+	template <class F0> inline ::api::quoted_future quoted(F0 future_);
+	template <class F0> inline ::api::located_future located(F0 future_);
+	template <class F0> inline ::api::adopted_future adopted(F0 future_);
+	template <class F0> inline ::api::placed_future placed(F0 future_);
+	template <class F0> inline ::api::verified_future verified(F0 future_);
+	template <class F0> inline ::api::framed_future framed(F0 future_);
+	template <class F0> inline ::api::chunked_future chunked(F0 future_);
+	template <class F0> inline ::api::spanned_future spanned(F0 future_);
+	template <class F0> inline ::api::gauged_future gauged(F0 future_);
+	template <class F0> inline ::api::started_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> started(F0 future_);
+	inline ::std::uint32_t starts();
+	template <class F0> inline ::api::labeled_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> labeled(::api::input label, F0 future_);
+	template <class F0, class F1> inline ::api::both_future<::api::detail::payload_t<F1>, (::api::detail::payload_throws<F1>)> both(F0 first, F1 second);
+	template <class F0> inline ::api::consume_future consume(F0 future_);
+	template <class F0> inline ::api::within_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> within(::std::uint32_t polls, F0 future_);
+	template <class F0> inline ::api::within_at_future<::api::detail::payload_t<F0>, (::api::detail::payload_throws<F0>)> within_at(const ::api::Stamp &now, const ::api::Stamp &deadline, F0 future_);
 	inline ::api::result<::api::Stamp, ::api::Stamp> past(const ::api::Stamp &at, const ::api::Stamp &deadline);
 	inline ::api::result<::std::uint32_t, ::std::uint32_t> odd(::std::uint32_t n);
 	inline ::api::result<::api::Moment, ::api::buf> moment_at(::std::uint64_t ticks, ::std::uint64_t rate);
@@ -1859,11 +1978,19 @@ namespace api {
 	inline ::std::uint32_t log_counts(::std::unique_ptr<::api::Log> log, ::std::uint8_t level, const ::api::Counter &counter, ::std::vector<::api::Counter> more);
 	inline bool on_first_thread();
 	inline ::std::uint32_t locals_dropped();
+	inline bool badges_on_own_thread(const ::std::vector<::api::Badged> &badges);
+	inline ::std::optional<::std::uint32_t> badges_held(const ::std::optional<::std::vector<::api::Badged>> &badges);
+	inline bool badged_fill(::std::optional<::api::Badged> &slot);
 	inline ::api::Local local_or_new(const ::api::Local *local);
 	inline ::api::local_or_new_later_future local_or_new_later(const ::api::Local *local);
 	inline ::std::uint32_t bump_either(const ::api::Local *first, const ::api::Local &second);
+	template <class F0> inline ::std::uint32_t with_local(F0 &&f);
+	template <class F0> inline ::std::uint32_t with_mark(::std::uint32_t mark, F0 &&f);
+	inline ::std::uint32_t thread_mark();
+	template <class F0> inline ::api::with_local_later_future with_local_later(F0 &&f);
 	inline ::api::local_after_future local_after();
 	inline ::api::local_later_future local_later(::std::uint32_t n);
+	inline ::api::found_later_future found_later(::std::uint32_t n);
 	inline ::api::poll_tripled_future poll_tripled(::std::uint32_t n);
 	template <class F0> inline ::std::uint64_t watch(const ::api::Gauge &gauge, F0 &&watch);
 	inline ::api::buf token_bytes(::std::uint32_t id, ::std::uint32_t len);
@@ -2003,7 +2130,7 @@ namespace api {
 	inline ::std::optional<::api::Level> louder(const ::std::optional<::api::Level> &filter);
 	inline ::api::buf spell(const ::std::optional<::api::Level> &filter);
 	inline ::std::vector<::api::buf> GREETINGS();
-	inline ::std::vector<::std::uint32_t> PRIMES();
+	inline ::std::array<::std::uint32_t, 3> PRIMES();
 	inline ::std::vector<::api::Counter> numbered(const ::api::items<::api::view> &names);
 	inline ::std::tuple<::api::socket_addr_v4, ::api::socket_addr_v6> nexts(::api::socket_addr_v4 v4, ::api::socket_addr_v6 v6);
 	inline ::std::tuple<::api::ipv4_addr, ::api::ipv6_addr> next_ips(::api::ipv4_addr v4, ::api::ipv6_addr v6);
@@ -2066,6 +2193,22 @@ namespace api {
 	template <class F0> inline char32_t lettered(F0 &&f);
 	template <class F0> inline char32_t bumped(::std::uint32_t &n, F0 &&f);
 	inline ::std::size_t stretched(::std::unique_ptr<::api::Stretch> stretch);
+	inline ::api::result<::std::uint32_t, ::api::unit> halve(::std::uint32_t v);
+	inline ::api::Pinboard shared_pinboard();
+	inline bool is_shared_pinboard(const ::api::Pinboard &pinboard, ::api::input text);
+	inline ::api::Gauge shared_gauge();
+	inline bool is_shared_gauge(const ::api::Gauge &gauge, ::std::uint64_t level);
+	inline ::std::vector<::api::result<::std::uint32_t, ::api::buf>> doubled_results(const ::std::vector<::api::result<::std::uint32_t, ::api::buf>> &results);
+	inline ::std::vector<::api::result<::std::uint32_t, ::api::buf>> results(::std::uint32_t n);
+	inline ::api::buf described(const ::std::vector<::api::result<::std::uint32_t, ::api::buf>> &results);
+	inline ::api::buf given(const ::std::optional<::api::option<::std::uint32_t>> &v);
+	inline ::std::optional<::api::option<::api::buf>> spelled(::std::uint32_t n);
+	inline ::std::uint32_t sum_three(const ::std::array<::std::uint16_t, 3> &v);
+	inline ::std::uint64_t sum_pairs(const ::std::vector<::std::array<::std::uint32_t, 2>> &v);
+	inline ::std::uint64_t sum_triples(const ::std::vector<::std::array<::std::uint32_t, 3>> &v);
+	inline ::api::i128 negated_wide(::api::i128 v);
+	inline ::std::unordered_map<::api::buf, ::std::uint32_t> word_counts(::api::input text);
+	inline ::std::uint32_t count_of(const ::std::unordered_map<::api::buf, ::std::uint32_t> &counts, ::api::input word);
 	inline ::std::uint64_t crowded(const ::api::Reading &reading, const ::api::Stamp &a_2, const ::api::Stamp &b_, ::std::uint64_t n0, ::std::uint64_t n1, ::std::uint64_t n2, ::std::uint64_t n3, ::std::uint64_t n4, ::std::uint64_t n5, ::std::uint64_t n6, ::std::uint64_t n7, ::std::uint64_t n8, ::std::uint64_t n9, ::std::uint64_t n10, ::std::uint64_t n11, ::std::uint64_t n12, ::std::uint64_t n13, ::std::uint64_t n14, ::std::uint64_t n15, ::std::uint64_t n16, ::std::uint64_t n17, ::std::uint64_t n18, ::std::uint64_t n19, ::std::uint64_t n20, ::std::uint64_t n21, ::std::uint64_t n22, ::std::uint64_t n23, ::std::uint64_t n24, ::std::uint64_t n25, ::std::uint64_t n26, ::std::uint64_t n27, ::std::uint64_t n28, ::std::uint64_t n29, ::std::uint64_t n30, ::std::uint64_t n31, ::std::uint64_t n32, ::std::uint64_t n33, ::std::uint64_t n34, ::std::uint64_t n35, ::std::uint64_t n36, ::std::uint64_t n37, ::std::uint64_t n38, ::std::uint64_t n39, ::std::uint64_t n40, ::std::uint64_t n41, ::std::uint64_t n42, ::std::uint64_t n43, ::std::uint64_t n44, ::std::uint64_t n45, ::std::uint64_t n46, ::std::uint64_t n47, ::std::uint64_t n48, ::std::uint64_t n49, ::std::uint64_t n50, ::std::uint64_t n51, ::std::uint64_t n52, ::std::uint64_t n53, ::std::uint64_t n54, ::std::uint64_t n55, ::std::uint64_t n56, ::std::uint64_t n57, ::std::uint64_t n58, ::std::uint64_t n59, ::std::uint64_t n60, ::std::uint64_t n61, ::std::uint64_t n62, ::std::uint64_t n63, ::std::uint64_t n64, ::std::uint64_t n65, ::std::uint64_t n66, ::std::uint64_t n67, ::std::uint64_t n68, ::std::uint64_t n69, ::std::uint64_t n70, ::std::uint64_t n71, ::std::uint64_t n72, ::std::uint64_t n73, ::std::uint64_t n74, ::std::uint64_t n75, ::std::uint64_t n76, ::std::uint64_t n77, ::std::uint64_t n78, ::std::uint64_t n79, ::std::uint64_t n80, ::std::uint64_t n81, ::std::uint64_t n82, ::std::uint64_t n83, ::std::uint64_t n84, ::std::uint64_t n85, ::std::uint64_t n86, ::std::uint64_t n87, ::std::uint64_t n88, ::std::uint64_t n89, ::std::uint64_t n90, ::std::uint64_t n91, ::std::uint64_t n92, ::std::uint64_t n93, ::std::uint64_t n94, ::std::uint64_t n95, ::std::uint64_t n96, ::std::uint64_t n97, ::std::uint64_t n98, ::std::uint64_t n99, ::std::uint64_t n100, ::std::uint64_t n101, ::std::uint64_t n102, ::std::uint64_t n103, ::std::uint64_t n104, ::std::uint64_t n105, ::std::uint64_t n106, ::std::uint64_t n107, ::std::uint64_t n108, ::std::uint64_t n109, ::std::uint64_t n110, ::std::uint64_t n111, ::std::uint64_t n112, ::std::uint64_t n113, ::std::uint64_t n114, ::std::uint64_t n115, ::std::uint64_t n116, ::std::uint64_t n117, ::std::uint64_t n118);
 	inline ::std::uint64_t crammed(const ::api::Moment &a_2, const ::api::Moment &b_, ::std::uint64_t n0, ::std::uint64_t n1, ::std::uint64_t n2, ::std::uint64_t n3, ::std::uint64_t n4, ::std::uint64_t n5, ::std::uint64_t n6, ::std::uint64_t n7, ::std::uint64_t n8, ::std::uint64_t n9, ::std::uint64_t n10, ::std::uint64_t n11, ::std::uint64_t n12, ::std::uint64_t n13, ::std::uint64_t n14, ::std::uint64_t n15, ::std::uint64_t n16, ::std::uint64_t n17, ::std::uint64_t n18, ::std::uint64_t n19, ::std::uint64_t n20, ::std::uint64_t n21, ::std::uint64_t n22, ::std::uint64_t n23, ::std::uint64_t n24, ::std::uint64_t n25, ::std::uint64_t n26, ::std::uint64_t n27, ::std::uint64_t n28, ::std::uint64_t n29, ::std::uint64_t n30, ::std::uint64_t n31, ::std::uint64_t n32, ::std::uint64_t n33, ::std::uint64_t n34, ::std::uint64_t n35, ::std::uint64_t n36, ::std::uint64_t n37, ::std::uint64_t n38, ::std::uint64_t n39, ::std::uint64_t n40, ::std::uint64_t n41, ::std::uint64_t n42, ::std::uint64_t n43, ::std::uint64_t n44, ::std::uint64_t n45, ::std::uint64_t n46, ::std::uint64_t n47, ::std::uint64_t n48, ::std::uint64_t n49, ::std::uint64_t n50, ::std::uint64_t n51, ::std::uint64_t n52, ::std::uint64_t n53, ::std::uint64_t n54, ::std::uint64_t n55, ::std::uint64_t n56, ::std::uint64_t n57, ::std::uint64_t n58, ::std::uint64_t n59, ::std::uint64_t n60, ::std::uint64_t n61, ::std::uint64_t n62, ::std::uint64_t n63, ::std::uint64_t n64, ::std::uint64_t n65, ::std::uint64_t n66, ::std::uint64_t n67, ::std::uint64_t n68, ::std::uint64_t n69, ::std::uint64_t n70, ::std::uint64_t n71, ::std::uint64_t n72, ::std::uint64_t n73, ::std::uint64_t n74, ::std::uint64_t n75, ::std::uint64_t n76, ::std::uint64_t n77, ::std::uint64_t n78, ::std::uint64_t n79, ::std::uint64_t n80, ::std::uint64_t n81, ::std::uint64_t n82, ::std::uint64_t n83, ::std::uint64_t n84, ::std::uint64_t n85, ::std::uint64_t n86, ::std::uint64_t n87, ::std::uint64_t n88, ::std::uint64_t n89, ::std::uint64_t n90, ::std::uint64_t n91, ::std::uint64_t n92, ::std::uint64_t n93, ::std::uint64_t n94, ::std::uint64_t n95, ::std::uint64_t n96, ::std::uint64_t n97, ::std::uint64_t n98, ::std::uint64_t n99, ::std::uint64_t n100, ::std::uint64_t n101, ::std::uint64_t n102, ::std::uint64_t n103, ::std::uint64_t n104, ::std::uint64_t n105, ::std::uint64_t n106, ::std::uint64_t n107, ::std::uint64_t n108, ::std::uint64_t n109, ::std::uint64_t n110, ::std::uint64_t n111, ::std::uint64_t n112, ::std::uint64_t n113, ::std::uint64_t n114, ::std::uint64_t n115, ::std::uint64_t n116, ::std::uint64_t n117, ::std::uint64_t n118, ::std::uint64_t n119, ::std::uint64_t n120, ::std::uint64_t n121, ::std::uint64_t n122, ::std::uint64_t n123);
 	inline ::std::uint32_t jni_one();
@@ -2094,7 +2237,10 @@ namespace api {
 	inline ::std::uint8_t clash_audio_encoder_finish_();
 	inline ::std::uint32_t emit_from_thread(::std::unique_ptr<::api::Log> log, ::api::input lines);
 	inline ::api::emit_later_future emit_later(::std::unique_ptr<::api::Log> log, ::api::input lines);
+	inline void log_released(::std::unique_ptr<::api::Log> log, ::api::input line);
+	inline void release_logs();
 	inline ::api::log_on_drop_future log_on_drop(::std::unique_ptr<::api::Log> log);
+	inline ::api::pend_holding_future pend_holding(::api::Token token);
 	inline ::api::waker log_waker(::std::unique_ptr<::api::Log> log);
 	template <class F0> inline void hook(F0 &&f);
 	inline void unhook();
@@ -2236,203 +2382,20 @@ namespace api {
 #pragma warning(disable : 4996)
 #endif
 #include "../api.h"
-#include <array>
-#include <atomic>
-#include <condition_variable>
-#include <cstddef>
-#include <cstdint>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <functional>
-#include <initializer_list>
-#include <ios>
-#include <memory>
-#include <mutex>
-#include <optional>
-#include <string_view>
-#include <thread>
-#include <tuple>
-#include <type_traits>
-#include <utility>
-#include <variant>
-#include <vector>
-#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L && __has_include(<coroutine>)
-#include <coroutine>
-#endif
-#if defined(__cpp_impl_three_way_comparison) && __cpp_impl_three_way_comparison >= 201907L && __has_include(<compare>)
-#include <compare>
+#include "rust2/std.hpp"
+#ifdef __ANDROID__
+#include <android/log.h>
+#include <android/set_abort_message.h>
 #endif
 namespace api {
-	#if defined(__clang__)
-	#define RUST2_FFI_OWNER(T) [[gsl::Owner(T)]]
-	#define RUST2_FFI_POINTER(T) [[gsl::Pointer(T)]]
-	#define RUST2_FFI_LIFETIMEBOUND [[clang::lifetimebound]]
-	#define RUST2_FFI_CONSUMABLE [[clang::consumable(unconsumed)]]
-	#define RUST2_FFI_CALLABLE [[clang::callable_when("unconsumed", "unknown")]]
-	#define RUST2_FFI_CONSUMES [[clang::callable_when("unconsumed", "unknown"), clang::set_typestate(consumed)]]
-	#define RUST2_FFI_UNCONSUMED [[clang::return_typestate(unconsumed)]]
-	#define RUST2_FFI_MOVED_FROM [[clang::return_typestate(consumed)]]
-	#else
-	#define RUST2_FFI_OWNER(T)
-	#define RUST2_FFI_POINTER(T)
-	#define RUST2_FFI_LIFETIMEBOUND
-	#define RUST2_FFI_CONSUMABLE
-	#define RUST2_FFI_CALLABLE
-	#define RUST2_FFI_CONSUMES
-	#define RUST2_FFI_UNCONSUMED
-	#define RUST2_FFI_MOVED_FROM
-	#endif
-	class buf;
-	class input;
-	template <class T> class borrow {
-		explicit borrow(T &object) noexcept : object_(object);
-		borrow(const borrow &) = delete;
-		borrow &operator=(const borrow &) = delete;
-		T *operator->() const noexcept;
-	};
-	class RUST2_FFI_POINTER(::std::uint8_t) view {
-		view() noexcept : data_(detail::bytes(nullptr, 0)), size_(0);
-		view(const void *data, ::std::size_t size) noexcept : data_(detail::bytes(data, size)), size_(size);
-		view(const char *text) noexcept : view(text, ::std::strlen(text));
-		template <class R, class = ::std::enable_if_t<sizeof(*::std::declval<const R &>().data()) == 1 && !::std::is_pointer_v<::std::decay_t<R>>>, class = decltype(::std::declval<const R &>().size())> view(const R &range RUST2_FFI_LIFETIMEBOUND) noexcept : view(range.data(), range.size());
-		const ::std::uint8_t *data() const noexcept;
-		::std::size_t size() const noexcept;
-		bool empty() const noexcept;
-		const ::std::uint8_t *begin() const noexcept;
-		const ::std::uint8_t *end() const noexcept;
-		::std::string_view str() const noexcept;
-	};
-	#if defined(__GNUC__) && !defined(__clang__)
-	#pragma GCC diagnostic push
-	#pragma GCC diagnostic ignored "-Winit-list-lifetime"
-	#endif
-	template <class T> class RUST2_FFI_POINTER(T) slice {
-		slice() noexcept : data_(nullptr), size_(0);
-		slice(const T *data, ::std::size_t size) noexcept : data_(data), size_(size);
-		template <::std::size_t N> slice(const T (&array RUST2_FFI_LIFETIMEBOUND)[N]) noexcept : data_(array), size_(N);
-		slice(::std::initializer_list<T> list RUST2_FFI_LIFETIMEBOUND) noexcept : data_(list.begin()), size_(list.size());
-		template <class R, class = ::std::enable_if_t<::std::is_same_v< ::std::remove_cv_t<::std::remove_pointer_t<decltype(::std::declval<const R &>().data())>>, T>>, class = decltype(::std::declval<const R &>().size())> slice(const R &range RUST2_FFI_LIFETIMEBOUND) noexcept : data_(range.data()), size_(range.size());
-		const T *data() const noexcept;
-		::std::size_t size() const noexcept;
-		bool empty() const noexcept;
-		const T *begin() const noexcept;
-		const T *end() const noexcept;
-	};
-	#if defined(__GNUC__) && !defined(__clang__)
-	#pragma GCC diagnostic pop
-	#endif
-	class [[nodiscard]] RUST2_FFI_OWNER(::std::uint8_t) buf {
-		buf() noexcept;
-		explicit buf(view bytes) : buf();
-		buf(const buf &other) : buf();
-		buf(buf &&other) noexcept : raw_(::std::exchange(other.raw_, detail::c_buf{nullptr, 0, nullptr}));
-		buf &operator=(const buf &other);
-		buf &operator=(buf &&other) noexcept;
-		~buf();
-		const ::std::uint8_t *data() const noexcept RUST2_FFI_LIFETIMEBOUND;
-		::std::size_t size() const noexcept;
-		bool empty() const noexcept;
-		const ::std::uint8_t *begin() const noexcept;
-		const ::std::uint8_t *end() const noexcept;
-		::std::string_view str() const noexcept RUST2_FFI_LIFETIMEBOUND;
-	};
-	class input {
-		input(const char *text) noexcept : input(view(text));
-		template <class R, class = ::std::enable_if_t<::std::is_constructible_v<view, const R &> && !::std::is_pointer_v<::std::decay_t<R>>>> input(const R &range RUST2_FFI_LIFETIMEBOUND) noexcept;
-		input(buf &&bytes) noexcept;
-		input(input &&other) noexcept : raw_(::std::exchange(other.raw_, detail::c_buf{nullptr, 0, nullptr})), held_(::std::move(other.held_));
-		input(const input &) = delete;
-		input &operator=(const input &) = delete;
-		input &operator=(input &&) = delete;
-		~input();
-	};
-	template <class T> class RUST2_FFI_POINTER(T) items {
-		items(const ::std::vector<T> &vector RUST2_FFI_LIFETIMEBOUND) noexcept : data_(vector.data()), size_(vector.size());
-		items(::std::initializer_list<T> list) : converted_(list), data_(converted_.data()), size_(converted_.size());
-		template <class R, class = ::std::enable_if_t<!::std::is_same_v<::std::decay_t<R>, ::std::vector<T>> && !::std::is_same_v<::std::decay_t<R>, items> && detail::lasting<const R, T> && ::std::is_convertible_v<decltype(*::std::begin(::std::declval<const R &>())), T>>> items(const R &range RUST2_FFI_LIFETIMEBOUND);
-		template <class U, class = ::std::enable_if_t<!::std::is_same_v<U, T> && ::std::is_convertible_v<U &&, T>>> items(::std::vector<U> &&vector RUST2_FFI_LIFETIMEBOUND);
-		items(const items &) = delete;
-		items &operator=(const items &) = delete;
-		items(items &&other) noexcept = default;
-		const T *begin() const noexcept;
-		const T *end() const noexcept;
-		::std::size_t size() const noexcept;
-		bool empty() const noexcept;
-	};
-	template <class T> class taken {
-		taken() noexcept = default;
-		taken(::std::vector<T> &&vector) noexcept : items_(::std::move(vector));
-		template <class R, class = ::std::enable_if_t<!::std::is_reference_v<R> && !::std::is_same_v<R, ::std::vector<T>> && !::std::is_same_v<R, taken> && detail::lasting<R, T> && ::std::is_convertible_v<decltype(::std::move(*::std::begin(::std::declval<R &>()))), T>>> taken(R &&range RUST2_FFI_LIFETIMEBOUND);
-		T *begin() noexcept;
-		T *end() noexcept;
-		::std::size_t size() const noexcept;
-		bool empty() const noexcept;
-	};
-	template <class T, class E> class [[nodiscard]] result {
-		static result ok(T value);
-		static result err(E error);
-		bool has_value() const noexcept;
-		explicit operator bool() const noexcept;
-		T &value() &;
-		const T &value() const &;
-		T &&value() &&;
-		T &operator*() &;
-		const T &operator*() const &;
-		T &&operator*() &&;
-		T *operator->();
-		const T *operator->() const;
-		E &error() &;
-		const E &error() const &;
-		E &&error() &&;
-	};
-	template <class E> class [[nodiscard]] result<void, E> {
-		static result ok();
-		static result err(E error);
-		bool has_value() const noexcept;
-		explicit operator bool() const noexcept;
-		void value() const noexcept;
-		E &error() &;
-		const E &error() const &;
-		E &&error() &&;
-	};
-	class waker {
-		template <class F, class = ::std::enable_if_t<!::std::is_same_v<::std::decay_t<F>, waker>>> explicit waker(F f) : node_(new callable<F>(::std::move(f)));
-		waker(const waker &other) noexcept : node_(other.node_);
-		waker &operator=(const waker &other) noexcept;
-		~waker();
-		void wake() const noexcept;
-	};
-	template <class T> using poll_t = ::std::conditional_t<::std::is_void_v<T>, bool, ::std::optional<T>>;
-	class task;
-	class [[nodiscard]] task {
-		task() noexcept = default;
-		task(task &&other) noexcept : node_(::std::exchange(other.node_, nullptr));
-		task &operator=(task &&other) noexcept;
-		~task();
-	};
-	template <class Op> class [[nodiscard]] future {
-		using output = typename Op::output;
-		future(future &&other) noexcept : raw_(::std::exchange(other.raw_, nullptr)), last_(::std::exchange(other.last_, nullptr));
-		future &operator=(future &&other) noexcept;
-		~future();
-		poll_t<output> poll(const waker &w);
-		output get() &&;
-		template <class Exec, class F> task then(Exec exec, F f) &&;
-		template <class Exec> auto via(Exec exec) &&;
-	};
-	using u128 = ::api_u128;
-	using duration = ::api_duration;
-	using socket_addr = ::api_socket_addr;
-	using socket_addr_v4 = ::api_socket_addr_v4;
-	using socket_addr_v6 = ::api_socket_addr_v6;
-	using ip_addr = ::api_ip_addr;
-	using ipv4_addr = ::api_ipv4_addr;
-	using ipv6_addr = ::api_ipv6_addr;
-	using bound = ::api_bound;
+	using namespace ::rs;
+	using bound = ::std_bound;
+	using bound_isize = ::api_bound_isize;
 	using bound_u64 = ::api_bound_u64;
 	using bounds_u64 = ::api_bounds_u64;
+	using range_u32 = ::api_range_u32;
 	using range_u64 = ::api_range_u64;
+	using range_usize = ::api_range_usize;
 	enum class Shape;
 	enum class Status_2;
 	enum class Family;
@@ -2442,6 +2405,7 @@ namespace api {
 	enum class clash_Op;
 	enum class Level;
 	struct Parcel;
+	struct Needle_f32;
 	struct Weighted;
 	struct Stamped;
 	struct CancellationError;
@@ -2471,6 +2435,8 @@ namespace api {
 	class Hits;
 	class Regs;
 	class Extent;
+	struct Badged;
+	class Loose;
 	struct Pair_Size_u8;
 	struct Pair_non_zero_u16;
 	struct Pair_u32;
@@ -2504,6 +2470,7 @@ namespace api {
 	struct Deprecated;
 	struct Dial;
 	struct Knob;
+	struct Walk;
 	struct polar_Point;
 	struct polar_Turn;
 	struct macros_Streams;
@@ -2577,6 +2544,8 @@ namespace api {
 	class Node;
 	class Tally;
 	class Tallies;
+	class Badge;
+	class Fudged;
 	class Plain;
 	class Labeled;
 	class Gauge;
@@ -2589,6 +2558,7 @@ namespace api {
 	class Quantity;
 	class Pass;
 	class Key;
+	class Pinboard;
 	class clash_Seed;
 	class clash_Empty_string;
 	class clash_Store;
@@ -2606,8 +2576,10 @@ namespace api {
 	class tls_Codec;
 	class Spawned;
 	class LogThread;
+	class LogKeeper;
 	class Pinned;
 	class Guarded;
+	class Barrier;
 	class Hooked;
 	class Forged;
 	class Part;
@@ -2660,6 +2632,9 @@ namespace api {
 	struct Error_Underflow;
 	struct Error_Overflow;
 	using Error = ::std::variant<Error_Underflow, Error_Overflow>;
+	struct Badging_Blank;
+	struct Badging_Badge;
+	using Badging = ::std::variant<Badging_Blank, Badging_Badge>;
 	struct Labelled_Tagged;
 	struct Labelled_Bare;
 	using Labelled = ::std::variant<Labelled_Tagged, Labelled_Bare>;
@@ -2674,6 +2649,9 @@ namespace api {
 	struct Rank_Unranked;
 	struct Rank_Ranked;
 	using Rank = ::std::variant<Rank_Unranked, Rank_Ranked>;
+	struct Lamp_Off;
+	struct Lamp_On;
+	using Lamp = ::std::variant<Lamp_Off, Lamp_On>;
 	struct clash_Candidate_None;
 	struct clash_Candidate_Match;
 	using clash_Candidate = ::std::variant<clash_Candidate_None, clash_Candidate_Match>;
@@ -2683,12 +2661,16 @@ namespace api {
 	struct clash_Change_Set;
 	struct clash_Change_Clear;
 	using clash_Change = ::std::variant<clash_Change_Set, clash_Change_Clear>;
+	struct clash_Tank_TOutput;
+	struct clash_Tank_Empty;
+	using clash_Tank = ::std::variant<clash_Tank_TOutput, clash_Tank_Empty>;
 	struct clash_Shift_Up;
 	struct clash_Shift_Down;
 	struct clash_Shift_Tag;
 	using clash_Shift_ = ::std::variant<clash_Shift_Up, clash_Shift_Down, clash_Shift_Tag>;
 	using Clash_after_future = ::api::future<detail::Clash_after_future_op>;
 	using Clash_tagged_future = ::api::future<detail::Clash_tagged_future_op>;
+	template <class T, bool Throws = false> using clash_Tank_awaited_future = ::api::future<detail::clash_Tank_awaited_future_op<T, Throws>>;
 	using Waiter_poll_future_future = ::api::future<detail::Waiter_poll_future_future_op>;
 	using Feed_next_future = ::api::future<detail::Feed_next_future_op>;
 	using Countdown_next_future = ::api::future<detail::Countdown_next_future_op>;
@@ -2698,6 +2680,7 @@ namespace api {
 	using LocalWaiter_poll_ready_future = ::api::future<detail::LocalWaiter_poll_ready_future_op>;
 	using Handle_later_future = ::api::future<detail::Handle_later_future_op>;
 	using Counter_plus_later_future = ::api::future<detail::Counter_plus_later_future_op>;
+	using Meter_sum_later_future = ::api::future<detail::Meter_sum_later_future_op>;
 	using Channel_recv_future = ::api::future<detail::Channel_recv_future_op>;
 	using Channel_send_later_future = ::api::future<detail::Channel_send_later_future_op>;
 	using Channel_tagged_future = ::api::future<detail::Channel_tagged_future_op>;
@@ -2717,12 +2700,31 @@ namespace api {
 	using halved_future = ::api::future<detail::halved_future_op>;
 	using yielded_future = ::api::future<detail::yielded_future_op>;
 	using after_future = ::api::future<detail::after_future_op>;
-	using within_future = ::api::future<detail::within_future_op>;
+	template <class T, bool Throws = false> using awaited_future = ::api::future<detail::awaited_future_op<T, Throws>>;
+	template <class T, bool Throws = false> using awaited_send_future = ::api::future<detail::awaited_send_future_op<T, Throws>>;
+	using widened_future = ::api::future<detail::widened_future_op>;
+	using quoted_future = ::api::future<detail::quoted_future_op>;
+	using located_future = ::api::future<detail::located_future_op>;
+	using adopted_future = ::api::future<detail::adopted_future_op>;
+	using placed_future = ::api::future<detail::placed_future_op>;
+	using verified_future = ::api::future<detail::verified_future_op>;
+	using framed_future = ::api::future<detail::framed_future_op>;
+	using chunked_future = ::api::future<detail::chunked_future_op>;
+	using spanned_future = ::api::future<detail::spanned_future_op>;
+	using gauged_future = ::api::future<detail::gauged_future_op>;
+	template <class T, bool Throws = false> using started_future = ::api::future<detail::started_future_op<T, Throws>>;
+	template <class T, bool Throws = false> using labeled_future = ::api::future<detail::labeled_future_op<T, Throws>>;
+	template <class T, bool Throws = false> using both_future = ::api::future<detail::both_future_op<T, Throws>>;
+	using consume_future = ::api::future<detail::consume_future_op>;
+	template <class T, bool Throws = false> using within_future = ::api::future<detail::within_future_op<T, Throws>>;
+	template <class T, bool Throws = false> using within_at_future = ::api::future<detail::within_at_future_op<T, Throws>>;
 	using counted_future = ::api::future<detail::counted_future_op>;
 	using log_later_future = ::api::future<detail::log_later_future_op>;
 	using local_or_new_later_future = ::api::future<detail::local_or_new_later_future_op>;
+	using with_local_later_future = ::api::future<detail::with_local_later_future_op>;
 	using local_after_future = ::api::future<detail::local_after_future_op>;
 	using local_later_future = ::api::future<detail::local_later_future_op>;
+	using found_later_future = ::api::future<detail::found_later_future_op>;
 	using poll_tripled_future = ::api::future<detail::poll_tripled_future_op>;
 	using byte_len_future = ::api::future<detail::byte_len_future_op>;
 	using parse_later_future = ::api::future<detail::parse_later_future_op>;
@@ -2732,6 +2734,7 @@ namespace api {
 	using level_later_future = ::api::future<detail::level_later_future_op>;
 	using emit_later_future = ::api::future<detail::emit_later_future_op>;
 	using log_on_drop_future = ::api::future<detail::log_on_drop_future_op>;
+	using pend_holding_future = ::api::future<detail::pend_holding_future_op>;
 }
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic pop
@@ -2940,4 +2943,235 @@ namespace std {
 #elif defined(_MSC_VER)
 #pragma warning(pop)
 #endif
+#endif
+
+// rust2/std.hpp
+#ifndef RUST2_STD_HPP_
+#define RUST2_STD_HPP_
+#include "std.h"
+#include <array>
+#include <atomic>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <exception>
+#include <functional>
+#include <initializer_list>
+#include <ios>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string_view>
+#include <thread>
+#include <tuple>
+#include <type_traits>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <variant>
+#include <vector>
+#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L && __has_include(<coroutine>)
+#include <coroutine>
+#endif
+#if defined(__cpp_impl_three_way_comparison) && __cpp_impl_three_way_comparison >= 201907L && __has_include(<compare>)
+#include <compare>
+#endif
+#if defined(__clang__)
+#define RUST2_FFI_OWNER(T) [[gsl::Owner(T)]]
+#define RUST2_FFI_POINTER(T) [[gsl::Pointer(T)]]
+#define RUST2_FFI_LIFETIMEBOUND [[clang::lifetimebound]]
+#define RUST2_FFI_CONSUMABLE [[clang::consumable(unconsumed)]]
+#define RUST2_FFI_CALLABLE [[clang::callable_when("unconsumed", "unknown")]]
+#define RUST2_FFI_CONSUMES [[clang::callable_when("unconsumed", "unknown"), clang::set_typestate(consumed)]]
+#define RUST2_FFI_UNCONSUMED [[clang::return_typestate(unconsumed)]]
+#define RUST2_FFI_MOVED_FROM [[clang::return_typestate(consumed)]]
+#else
+#define RUST2_FFI_OWNER(T)
+#define RUST2_FFI_POINTER(T)
+#define RUST2_FFI_LIFETIMEBOUND
+#define RUST2_FFI_CONSUMABLE
+#define RUST2_FFI_CALLABLE
+#define RUST2_FFI_CONSUMES
+#define RUST2_FFI_UNCONSUMED
+#define RUST2_FFI_MOVED_FROM
+#endif
+namespace rs {
+	using u128 = ::std_u128;
+	using duration = ::std_duration;
+	using ipv4_addr = ::std_ipv4_addr;
+	using ipv6_addr = ::std_ipv6_addr;
+	using ip_addr = ::std_ip_addr;
+	using socket_addr_v4 = ::std_socket_addr_v4;
+	using socket_addr_v6 = ::std_socket_addr_v6;
+	using socket_addr = ::std_socket_addr;
+	struct i128 {
+		::std::uint64_t lo;
+		::std::int64_t hi;
+	};
+	struct unit {
+	};
+	class buf;
+	class input;
+	template <class T> class borrow {
+		explicit borrow(T &object) noexcept : object_(object);
+		borrow(const borrow &) = delete;
+		borrow &operator=(const borrow &) = delete;
+		T *operator->() const noexcept;
+	};
+	class RUST2_FFI_POINTER(::std::uint8_t) view {
+		view() noexcept : data_(detail::bytes(nullptr, 0)), size_(0);
+		view(const void *data, ::std::size_t size) noexcept : data_(detail::bytes(data, size)), size_(size);
+		view(const char *text) noexcept : view(text, ::std::strlen(text));
+		template <class R, class = ::std::enable_if_t<sizeof(*::std::declval<const R &>().data()) == 1 && !::std::is_pointer_v<::std::decay_t<R>>>, class = decltype(::std::declval<const R &>().size())> view(const R &range RUST2_FFI_LIFETIMEBOUND) noexcept : view(range.data(), range.size());
+		const ::std::uint8_t *data() const noexcept;
+		::std::size_t size() const noexcept;
+		bool empty() const noexcept;
+		const ::std::uint8_t *begin() const noexcept;
+		const ::std::uint8_t *end() const noexcept;
+		::std::string_view str() const noexcept;
+	};
+	#if defined(__GNUC__) && !defined(__clang__)
+	#pragma GCC diagnostic push
+	#pragma GCC diagnostic ignored "-Winit-list-lifetime"
+	#endif
+	template <class T> class RUST2_FFI_POINTER(T) slice {
+		slice() noexcept : data_(nullptr), size_(0);
+		slice(const T *data, ::std::size_t size) noexcept : data_(data), size_(size);
+		template <::std::size_t N> slice(const T (&array RUST2_FFI_LIFETIMEBOUND)[N]) noexcept : data_(array), size_(N);
+		slice(::std::initializer_list<T> list RUST2_FFI_LIFETIMEBOUND) noexcept : data_(list.begin()), size_(list.size());
+		template <class R, class = ::std::enable_if_t<::std::is_same_v< ::std::remove_cv_t<::std::remove_pointer_t<decltype(::std::declval<const R &>().data())>>, T>>, class = decltype(::std::declval<const R &>().size())> slice(const R &range RUST2_FFI_LIFETIMEBOUND) noexcept : data_(range.data()), size_(range.size());
+		const T *data() const noexcept;
+		::std::size_t size() const noexcept;
+		bool empty() const noexcept;
+		const T *begin() const noexcept;
+		const T *end() const noexcept;
+	};
+	#if defined(__GNUC__) && !defined(__clang__)
+	#pragma GCC diagnostic pop
+	#endif
+	class [[nodiscard]] RUST2_FFI_OWNER(::std::uint8_t) buf {
+		buf() noexcept;
+		explicit buf(view bytes) : buf();
+		buf(const buf &other) : buf();
+		buf(buf &&other) noexcept : raw_(::std::exchange(other.raw_, detail::c_buf{nullptr, 0, nullptr}));
+		buf &operator=(const buf &other);
+		buf &operator=(buf &&other) noexcept;
+		~buf();
+		const ::std::uint8_t *data() const noexcept RUST2_FFI_LIFETIMEBOUND;
+		::std::size_t size() const noexcept;
+		bool empty() const noexcept;
+		const ::std::uint8_t *begin() const noexcept;
+		const ::std::uint8_t *end() const noexcept;
+		::std::string_view str() const noexcept RUST2_FFI_LIFETIMEBOUND;
+		friend bool operator==(const buf &a, const buf &b) noexcept;
+		friend bool operator!=(const buf &a, const buf &b) noexcept;
+	};
+	class input {
+		input(const char *text) noexcept : input(view(text));
+		template <class R, class = ::std::enable_if_t<::std::is_constructible_v<view, const R &> && !::std::is_pointer_v<::std::decay_t<R>>>> input(const R &range RUST2_FFI_LIFETIMEBOUND) noexcept;
+		input(buf &&bytes) noexcept;
+		input(input &&other) noexcept : raw_(::std::exchange(other.raw_, detail::c_buf{nullptr, 0, nullptr})), held_(::std::move(other.held_));
+		input(const input &) = delete;
+		input &operator=(const input &) = delete;
+		input &operator=(input &&) = delete;
+		~input();
+	};
+	template <class T> class RUST2_FFI_POINTER(T) items {
+		items(const ::std::vector<T> &vector RUST2_FFI_LIFETIMEBOUND) noexcept : data_(vector.data()), size_(vector.size());
+		items(::std::initializer_list<T> list) : converted_(list), data_(converted_.data()), size_(converted_.size());
+		template <class R, class = ::std::enable_if_t<!::std::is_same_v<::std::decay_t<R>, ::std::vector<T>> && !::std::is_same_v<::std::decay_t<R>, items> && detail::lasting<const R, T> && ::std::is_convertible_v<decltype(*::std::begin(::std::declval<const R &>())), T>>> items(const R &range RUST2_FFI_LIFETIMEBOUND);
+		template <class U, class = ::std::enable_if_t<!::std::is_same_v<U, T> && ::std::is_convertible_v<U &&, T>>> items(::std::vector<U> &&vector RUST2_FFI_LIFETIMEBOUND);
+		items(const items &) = delete;
+		items &operator=(const items &) = delete;
+		items(items &&other) noexcept = default;
+		const T *begin() const noexcept;
+		const T *end() const noexcept;
+		::std::size_t size() const noexcept;
+		bool empty() const noexcept;
+	};
+	template <class T> class taken {
+		taken() noexcept = default;
+		taken(::std::vector<T> &&vector) noexcept : items_(::std::move(vector));
+		template <class R, class = ::std::enable_if_t<!::std::is_reference_v<R> && !::std::is_same_v<R, ::std::vector<T>> && !::std::is_same_v<R, taken> && detail::lasting<R, T> && ::std::is_convertible_v<decltype(::std::move(*::std::begin(::std::declval<R &>()))), T>>> taken(R &&range RUST2_FFI_LIFETIMEBOUND);
+		T *begin() noexcept;
+		T *end() noexcept;
+		::std::size_t size() const noexcept;
+		bool empty() const noexcept;
+	};
+	template <class T, class E> class [[nodiscard]] result {
+		static result ok(T value);
+		static result err(E error);
+		bool has_value() const noexcept;
+		explicit operator bool() const noexcept;
+		T &value() &;
+		const T &value() const &;
+		T &&value() &&;
+		T &operator*() &;
+		const T &operator*() const &;
+		T &&operator*() &&;
+		T *operator->();
+		const T *operator->() const;
+		E &error() &;
+		const E &error() const &;
+		E &&error() &&;
+	};
+	template <class E> class [[nodiscard]] result<void, E> {
+		static result ok();
+		static result err(E error);
+		bool has_value() const noexcept;
+		explicit operator bool() const noexcept;
+		void value() const noexcept;
+		E &error() &;
+		const E &error() const &;
+		E &&error() &&;
+	};
+	template <class T> class option : public ::std::optional<T> {
+		using ::std::optional<T>::optional;
+		option() noexcept = default;
+		option(const ::std::optional<T> &value) : ::std::optional<T>(value);
+		option(::std::optional<T> &&value) : ::std::optional<T>(::std::move(value));
+	};
+	class non_zero_u128 {
+		explicit non_zero_u128(u128 value) noexcept : value_(value);
+		u128 get() const noexcept;
+	};
+	class non_zero_i128 {
+		explicit non_zero_i128(i128 value) noexcept : value_(value);
+		i128 get() const noexcept;
+	};
+	class waker {
+		template <class F, class = ::std::enable_if_t<!::std::is_same_v<::std::decay_t<F>, waker>>> explicit waker(F f) : node_(new callable<F>(::std::move(f)));
+		waker(const waker &other) noexcept : node_(other.node_);
+		waker &operator=(const waker &other) noexcept;
+		~waker();
+		void wake() const noexcept;
+	};
+	template <class T> using poll_t = ::std::conditional_t<::std::is_void_v<T>, bool, ::std::optional<T>>;
+	class task;
+	class [[nodiscard]] task {
+		task() noexcept = default;
+		task(task &&other) noexcept : node_(::std::exchange(other.node_, nullptr));
+		task &operator=(task &&other) noexcept;
+		~task();
+	};
+	template <class Op> class [[nodiscard]] future {
+		using output = typename Op::output;
+		future(future &&other) noexcept : raw_(::std::exchange(other.raw_, nullptr)), last_(::std::exchange(other.last_, nullptr));
+		future &operator=(future &&other) noexcept;
+		~future();
+		poll_t<output> poll(const waker &w);
+		output get() &&;
+		template <class Exec, class F> task then(Exec exec, F f) &&;
+		template <class Exec, class F, class E> task then(Exec exec, F f, E on_error) &&;
+		template <class Exec> auto via(Exec exec) &&;
+	};
+}
+namespace std {
+	template <> struct hash<::rs::buf> {
+		size_t operator()(const ::rs::buf &b) const noexcept;
+	};
+}
 #endif

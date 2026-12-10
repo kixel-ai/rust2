@@ -3,13 +3,21 @@
  * waker's wakes and drops once every step ran and the worker exited. The model's
  * transcript must match it line for line. */
 
+/* Windows' C runtime would deprecate fopen and strtok for its own `_s` forms. */
+#define _CRT_SECURE_NO_WARNINGS
+
 #include "api.h"
 
-#include <pthread.h>
+#include "thread.h"
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 #define MAX_SLOTS 4096
 #define MAX_LINE 128
@@ -31,22 +39,22 @@ static void drop_waker(void *data) {
 }
 
 /* One waker for every poll, so a future polled again keeps the one it adopted. */
-static const api_waker waker = {wake, drop_waker, NULL};
+static const std_waker waker = {wake, drop_waker, NULL};
 
-static api_buf view(const char *s) {
-	api_buf buf = {(const uint8_t *)s, strlen(s), NULL};
+static std_buf view(const char *s) {
+	std_buf buf = {(const uint8_t *)s, strlen(s), NULL};
 	return buf;
 }
 
-static const char *status_name(api_status status) {
+static const char *status_name(std_status status) {
 	switch (status) {
-	case API_STATUS_MOVED: return "moved";
-	case API_STATUS_EXCLUSIVE: return "exclusive";
-	case API_STATUS_BORROWED: return "borrowed";
-	case API_STATUS_THREAD: return "thread";
-	case API_STATUS_LENT: return "lent";
-	case API_STATUS_OUTLIVED: return "outlived";
-	case API_STATUS_NOT_SEND: return "not_send";
+	case STD_STATUS_MOVED: return "moved";
+	case STD_STATUS_EXCLUSIVE: return "exclusive";
+	case STD_STATUS_BORROWED: return "borrowed";
+	case STD_STATUS_THREAD: return "thread";
+	case STD_STATUS_LENT: return "lent";
+	case STD_STATUS_OUTLIVED: return "outlived";
+	case STD_STATUS_NOT_SEND: return "not_send";
 	default: return "unknown";
 	}
 }
@@ -74,7 +82,7 @@ static void *at(long long slot) {
 		return; \
 	}
 
-static void release(long long h, int drop, api_status *status) {
+static void release(long long h, int drop, std_status *status) {
 	const char *kind = kinds[h];
 	OBJECT(Counter)
 	OBJECT(Ledger)
@@ -93,10 +101,10 @@ static void release(long long h, int drop, api_status *status) {
 	}
 }
 
-static void poll(struct step *s, api_status *status) {
+static void poll(struct step *s, std_status *status) {
 	long long f = s->args[0];
 	const char *kind = kinds[f];
-	api_poll polled;
+	std_poll polled;
 	uint64_t out = 0;
 	uint32_t out32 = 0;
 	if (strcmp(kind, "Counter_plus_later") == 0) {
@@ -109,13 +117,13 @@ static void poll(struct step *s, api_status *status) {
 		out = out32;
 	}
 	if (*status) return;
-	if (polled == API_POLL_PENDING) snprintf(s->out, sizeof s->out, "pending");
+	if (polled == STD_POLL_PENDING) snprintf(s->out, sizeof s->out, "pending");
 	else VALUE(out);
 }
 
 /* Run one step on this thread, writing what it returned. */
 static void run(struct step *s) {
-	api_status status = 0;
+	std_status status = 0;
 	long long a = s->args[0], b = s->args[1], c = s->args[2];
 	snprintf(s->out, sizeof s->out, "ok");
 	void *made = NULL;
@@ -225,6 +233,13 @@ int main(int argc, char **argv) {
 		fprintf(stderr, "usage: protocol <script>\n");
 		return 2;
 	}
+#ifdef _WIN32
+	/* Windows text mode would turn the model's LF line endings into CRLF. */
+	if (_setmode(_fileno(stdout), _O_BINARY) == -1) {
+		perror("set stdout to binary mode");
+		return 2;
+	}
+#endif
 	FILE *script = fopen(argv[1], "r");
 	if (!script) {
 		perror(argv[1]);

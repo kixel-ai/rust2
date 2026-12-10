@@ -108,7 +108,7 @@ class __Writer {
 		}
 		val owner = v.owner
 		room(20)
-		if (owner != 0L && owner != __DIRECT) {
+		if (owner != 0L && owner != Bytes.DIRECT) {
 			b.putInt(LENT)
 			b.putLong(owner)
 			b.putInt(v.start)
@@ -116,23 +116,24 @@ class __Writer {
 			(kept ?: java.util.ArrayList<Any?>().also { kept = it }).add(v.held)
 			return
 		}
-		b.putInt(if (owner == __DIRECT) DIRECT else KOTLIN)
+		b.putInt(if (owner == Bytes.DIRECT) DIRECT else KOTLIN)
 		b.putInt(ref(v.held))
 		b.putInt(v.start)
 		b.putInt(v.size)
 	}
 
 	/**
-	 * Text as [TEXT], added to [refs], or -1 for none: Rust encodes each in [refs] once,
-	 * before it reads any of the value, so a lone surrogate throws before anything moves.
+	 * Text as [TEXT] and the place in [refs] of its UTF-8, or -1 for none: a `Str` holds only
+	 * UTF-8, which Rust reads as text unchecked.
 	 */
-	fun string(v: String?) {
+	fun str(v: Str?) {
 		if (v == null) {
 			i32(-1)
 			return
 		}
-		i32(TEXT)
-		ref(v)
+		room(8)
+		b.putInt(TEXT)
+		b.putInt(ref(v.bytes))
 	}
 
 	/** A path's bytes as [bytes] encodes Kotlin's, or -1 for none. */
@@ -204,11 +205,16 @@ class __Writer {
 		i64(java.lang.Long.reverseBytes(v.lo))
 	}
 
-	/** A `u128`, from 0 through 2^128 - 1. */
-	fun u128(v: java.math.BigInteger) {
-		if (v.signum() < 0 || v.bitLength() > 128) throw __Invalid("$v is out of range for Rust's u128")
-		i64(v.toLong())
-		i64(v.shiftRight(64).toLong())
+	/** A `u128`, its low 64 bits first. */
+	fun u128(v: U128) {
+		i64(v.value.toLong())
+		i64(v.value.shiftRight(64).toLong())
+	}
+
+	/** An `i128`, as its two's complement bits, its low 64 first. */
+	fun i128(v: I128) {
+		i64(v.value.toLong())
+		i64(v.value.shiftRight(64).toLong())
 	}
 
 	fun duration(v: Duration) {
@@ -261,22 +267,8 @@ class __Writer {
 		held?.forEachIndexed { i, h -> if (i < moves.size && moves[i]) h.abandon() }
 	}
 
-	/**
-	 * The encoding, then where [refs] names any, the place in it of each text, in order, and
-	 * how many, which Rust reads first.
-	 */
-	fun finish(): ByteArray {
-		val objects = objects ?: return b.array().copyOf(b.position())
-		var texts = 0
-		for (at in objects.indices) {
-			if (objects[at] is String) {
-				i32(at)
-				texts++
-			}
-		}
-		i32(texts)
-		return b.array().copyOf(b.position())
-	}
+	/** The encoding. */
+	fun finish(): ByteArray = b.array().copyOf(b.position())
 
 	/** Release the handles encoded, once the call that reads them returns. */
 	fun release() {
@@ -360,19 +352,12 @@ class __Reader(private val b: java.nio.ByteBuffer) {
 	/** Bytes Rust handed over, copied or lent by their owner, or null for none. */
 	fun owned(): Bytes? = when (val n = b.getInt()) {
 		-1 -> null
-		LENT -> Bytes(__Lent(b.getLong()), b.getInt())
+		LENT -> Bytes.lent(b.getLong(), lender, b.getInt())
 		else -> Bytes(ByteArray(n).also { b.get(it) })
 	}
 
-	fun string(): String? {
-		val n = b.getInt()
-		if (n < 0) return null
-		// String's constructor beats Charset.decode 2-5x, direct buffers included, even with the copy.
-		if (!b.hasArray()) return String(ByteArray(n).also { b.get(it) }, kotlin.text.Charsets.UTF_8)
-		val v = String(b.array(), b.arrayOffset() + b.position(), n, kotlin.text.Charsets.UTF_8)
-		b.position(b.position() + n)
-		return v
-	}
+	/** Rust's text, its UTF-8 copied, or null for none. */
+	fun str(): Str? = bytes()?.let { Str.of(it) }
 
 	/** A path, as Rust's bytes of it, or null for none. */
 	fun path(): PathBuf? = bytes()?.let { PathBuf.of(it) }
@@ -390,12 +375,16 @@ class __Reader(private val b: java.nio.ByteBuffer) {
 	/** Its octets, the first highest. */
 	fun ipv4Addr(): Ipv4Addr = Ipv4Addr(java.lang.Integer.reverseBytes(b.getInt()).toUInt())
 
-	fun ipv6Addr(): Ipv6Addr = Ipv6Addr(java.lang.Long.reverseBytes(b.getLong()), java.lang.Long.reverseBytes(b.getLong()))
+	fun ipv6Addr(): Ipv6Addr = Ipv6Addr.of(java.lang.Long.reverseBytes(b.getLong()), java.lang.Long.reverseBytes(b.getLong()))
 
-	fun u128(): java.math.BigInteger {
+	fun u128(): U128 {
 		val lo = b.getLong()
-		val hi = b.getLong()
-		return java.math.BigInteger(1, java.nio.ByteBuffer.allocate(16).putLong(hi).putLong(lo).array())
+		return U128.of(lo, b.getLong())
+	}
+
+	fun i128(): I128 {
+		val lo = b.getLong()
+		return I128.of(lo, b.getLong())
 	}
 
 	fun duration(): Duration = Duration(b.getLong().toULong(), b.getInt().toUInt())
@@ -483,35 +472,12 @@ private fun __host(): String {
 	}
 }
 
-/** The most a `usize` holds on the library's target, whose `isize` holds half. */
-private val USIZE_MAX: ULong = __usize_max().toULong()
-
-/** A `usize` as JNI passes it, throwing past the library's target's, which may be 32-bit. */
-fun __usize(v: ULong): Long {
-	if (v > USIZE_MAX) throw __Invalid("$v is out of range for this target's usize")
-	return v.toLong()
-}
-
-/** An `isize`, throwing past the library's target's, which may be 32-bit. */
-fun __isize(v: Long): Long {
-	val max = (USIZE_MAX shr 1).toLong()
-	if (v > max || v < -max - 1) throw __Invalid("$v is out of range for this target's isize")
-	return v
-}
-
-/** A `NonZero`'s integer as JNI passes it, throwing if it is zero, as no `NonZero` is. */
-fun __nonZero(v: Byte): Byte = if (v != 0.toByte()) v else throw __Invalid("a NonZero is zero")
-
-fun __nonZero(v: Short): Short = if (v != 0.toShort()) v else throw __Invalid("a NonZero is zero")
-
-fun __nonZero(v: Int): Int = if (v != 0) v else throw __Invalid("a NonZero is zero")
-
-fun __nonZero(v: Long): Long = if (v != 0L) v else throw __Invalid("a NonZero is zero")
-
-/** A `char` as JNI passes it, throwing unless [v] is a Unicode scalar value, as every Rust `char` is. */
-fun __char(v: Int): Int {
-	if (v.toUInt() > 0x10ffffu || v ushr 11 == 0x1b) throw __Invalid("$v is no Unicode scalar value, as a Rust char is")
-	return v
+/**
+ * Throws unless [size] items make an array of [n], as Rust's `[T; n]` holds no other number:
+ * Kotlin has no array type of a fixed length, so it is checked where it converts.
+ */
+fun __length(size: Int, n: Int) {
+	if (size != n) throw rust2.std.InvalidValueException("$size items are no array of $n")
 }
 
 /**
@@ -1009,28 +975,6 @@ fun interface __Close {
 	fun close(raw: Long, closing: __Handle?)
 }
 
-/**
- * Rust's buffer, which [owner] holds, freed once the GC collects this. Each read passes it
- * to the JNI function reading the buffer, as JNI keeps an argument reachable until the call
- * returns, on every JVM and Android level.
- */
-class __Lent(internal val owner: Long) {
-	init {
-		__Free(this, owner)
-	}
-}
-
-private class __Free(lent: __Lent, private val owner: Long) : __Cleanup(lent) {
-	init {
-		track()
-	}
-
-	override fun collected() {
-		untrack()
-		__bytes_free(owner)
-	}
-}
-
 /** What precedes a lent buffer's owner and length where an encoded one's length would. */
 const val LENT = -2
 
@@ -1040,23 +984,14 @@ const val KOTLIN = -3
 /** What precedes the place of a direct `ByteBuffer` in a writer's `refs`, where an encoded one's length would. */
 const val DIRECT = -5
 
-/** The owner a direct buffer's bytes cross a call with, which no buffer Rust lends has. */
-const val __DIRECT = -1L
-
-/** [buffer]'s array, shared, or for a read-only one a copy of its bytes from its position. */
-fun __heap(buffer: java.nio.ByteBuffer): ByteArray = when (buffer.hasArray()) {
-	true -> buffer.array()
-	false -> ByteArray(buffer.remaining()).also { buffer.duplicate().get(it) }
-}
-
-/** What marks Kotlin's text, which a writer's `refs` holds, where an encoded one's length would. */
+/** What precedes the place of a `Str`'s UTF-8 in a writer's `refs`, where an encoded one's length would. */
 const val TEXT = -4
 
 /** Bytes a call returned: copied, lent by the owner and length a `LongArray` holds, or null for none. */
 fun owned(given: Any?): Bytes? = when (given) {
 	null -> null
 	is ByteArray -> Bytes(given)
-	else -> (given as kotlin.LongArray).let { Bytes(__Lent(it[0]), it[1].toInt()) }
+	else -> (given as kotlin.LongArray).let { Bytes.lent(it[0], lender, it[1].toInt()) }
 }
 
 /** Run [block] with the raw handle of [handle], or 0 for none, held until it returns. */
@@ -1103,19 +1038,22 @@ class __Signal : java.util.concurrent.atomic.AtomicReference<Any?>(null), Waker 
  * poll launches it in [context], on a job of its own rather than a child of the caller's,
  * since Rust decides when it ends, and never in place, since a poll runs inside Rust. The
  * caller's job cancelling cancels it too. Once it returns, the latest poll's waker is
- * woken; if it throws, the next poll rethrows, which aborts as a callback that throws
- * does. Rust closes it once it drops it, which cancels it. Once cancelled, by the caller
- * or by Rust, it ends unfinished: Rust never sees it done, so a call the caller cancelled
- * reports the caller's cancel.
+ * woken. If it throws, the next poll rethrows, which aborts as a callback that throws
+ * does, unless it [keeps] its outcome: then its poll is ready, and [outcome] holds what it
+ * threw, as it holds what it returned, for Rust to hand back. Rust closes it once it drops
+ * it, which cancels it. Once cancelled, by the caller or by Rust, it ends unfinished: Rust
+ * never sees it done, so a call the caller cancelled reports the caller's cancel.
  */
 class __Pollable(
-	private val body: suspend () -> Unit,
+	private val body: suspend () -> Any?,
 	private val context: kotlin.coroutines.CoroutineContext,
+	private val keeps: Boolean = false,
 ) : AutoCloseable {
 	private var job: kotlinx.coroutines.Job? = null
 	// What passes the caller's cancel on to [job], disposed once it ends or Rust closes it.
 	private var watch: kotlinx.coroutines.DisposableHandle? = null
 	private var done = false
+	private var value: Any? = null
 	private var failure: Throwable? = null
 	// The latest poll's waker, a pointer to Rust's, or 0.
 	private var waker = 0L
@@ -1126,7 +1064,7 @@ class __Pollable(
 	fun poll(given: Long): Boolean {
 		val old: Long
 		synchronized(this) {
-			failure?.let { throw it }
+			if (!keeps) failure?.let { throw it }
 			if (done) {
 				__waker_drop(given)
 				return true
@@ -1158,7 +1096,8 @@ class __Pollable(
 	private suspend fun run() {
 		val self = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]!!
 		try {
-			body()
+			val returned = body()
+			synchronized(this) { value = returned }
 		} catch (e: Throwable) {
 			// Cancelled, it ends unfinished: a throw is how it stopped.
 			if (self.isCancelled) throw e
@@ -1194,6 +1133,26 @@ class __Pollable(
 		watched?.dispose()
 		job?.cancel()
 		if (w != 0L) __waker_drop(w)
+	}
+
+	/** What it ended with, once its poll was ready. */
+	fun outcome(): __Outcome = synchronized(this) { __Outcome(value, failure) }
+}
+
+/**
+ * How a future of a value Kotlin implemented sets what it ended with in [slot], the slot of
+ * Rust's ready poll, through the setter of its output, before the poll returns.
+ */
+fun interface __Setter {
+	fun set(slot: Long)
+}
+
+/** What a future Kotlin implemented ended with, which Rust held as its payload and handed back. */
+class __Outcome(private val value: Any?, private val failure: Throwable?) {
+	/** What it returned, or what it threw, thrown again with its own stack trace. */
+	fun get(): Any? {
+		failure?.let { throw it }
+		return value
 	}
 }
 
@@ -1238,8 +1197,10 @@ suspend fun await(
 object __Eq {
 	/**
 	 * Whether [a] and [b] are equal as Rust's `==` compares them: primitive arrays, lists, and
-	 * tuples by their contents, and floats by IEEE `==`, so NaN equals nothing and -0.0 equals
-	 * 0.0, where `equals` and `contentEquals` compare a float's bits.
+	 * tuples by their contents, maps by their keys' `equals` and their values' contents, and
+	 * floats by IEEE `==`, so NaN equals nothing and -0.0 equals 0.0, where `equals` and
+	 * `contentEquals` compare a float's bits. A set's items are keys, which `equals` compares
+	 * as Rust does.
 	 */
 	fun same(a: Any?, b: Any?): Boolean = when {
 		a is Float && b is Float -> a == b
@@ -1247,12 +1208,17 @@ object __Eq {
 		a is kotlin.collections.List<*> && b is kotlin.collections.List<*> -> a.size == b.size && a.indices.all { same(a[it], b[it]) }
 		a is kotlin.Pair<*, *> && b is kotlin.Pair<*, *> -> same(a.first, b.first) && same(a.second, b.second)
 		a is kotlin.Triple<*, *, *> && b is kotlin.Triple<*, *, *> -> same(a.first, b.first) && same(a.second, b.second) && same(a.third, b.third)
+		a is kotlin.collections.Map<*, *> && b is kotlin.collections.Map<*, *> -> a.size == b.size && a.all { (k, v) -> b.containsKey(k) && same(v, b[k]) }
+		a is rust2.std.Option.Some<*> && b is rust2.std.Option.Some<*> -> same(a.value, b.value)
+		a is rust2.std.Result.Ok<*> && b is rust2.std.Result.Ok<*> -> same(a.value, b.value)
+		a is rust2.std.Result.Err<*> && b is rust2.std.Result.Err<*> -> same(a.error, b.error)
 		a is FloatArray && b is FloatArray -> a.size == b.size && a.indices.all { a[it] == b[it] }
 		a is DoubleArray && b is DoubleArray -> a.size == b.size && a.indices.all { a[it] == b[it] }
 		a is ByteArray && b is ByteArray -> a.contentEquals(b)
 		a is ShortArray && b is ShortArray -> a.contentEquals(b)
 		a is IntArray && b is IntArray -> a.contentEquals(b)
 		a is LongArray && b is LongArray -> a.contentEquals(b)
+		a is UByteArray && b is UByteArray -> a.contentEquals(b)
 		a is UShortArray && b is UShortArray -> a.contentEquals(b)
 		a is UIntArray && b is UIntArray -> a.contentEquals(b)
 		a is ULongArray && b is ULongArray -> a.contentEquals(b)
@@ -1274,12 +1240,18 @@ object __Eq {
 		is kotlin.collections.List<*> -> a.fold(1) { h, v -> 31 * h + hash(v) }
 		is kotlin.Pair<*, *> -> 31 * hash(a.first) + hash(a.second)
 		is kotlin.Triple<*, *, *> -> 31 * (31 * hash(a.first) + hash(a.second)) + hash(a.third)
+		// Of no order, as a map's own hash: the sum of each entry's.
+		is kotlin.collections.Map<*, *> -> a.entries.sumOf { (k, v) -> (k?.hashCode() ?: 0) xor hash(v) }
+		is rust2.std.Option.Some<*> -> 31 + hash(a.value)
+		is rust2.std.Result.Ok<*> -> 31 + hash(a.value)
+		is rust2.std.Result.Err<*> -> 62 + hash(a.error)
 		is FloatArray -> a.fold(1) { h, v -> 31 * h + floatHash(v) }
 		is DoubleArray -> a.fold(1) { h, v -> 31 * h + doubleHash(v) }
 		is ByteArray -> a.contentHashCode()
 		is ShortArray -> a.contentHashCode()
 		is IntArray -> a.contentHashCode()
 		is LongArray -> a.contentHashCode()
+		is UByteArray -> a.contentHashCode()
 		is UShortArray -> a.contentHashCode()
 		is UIntArray -> a.contentHashCode()
 		is ULongArray -> a.contentHashCode()

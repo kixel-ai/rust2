@@ -107,12 +107,76 @@ impl Enc for std::cmp::Ordering {
 	}
 }
 
-/// Its string's length, then its bytes.
-impl Enc for Path {
+/// Its length, then its bytes.
+impl Enc for str {
 	fn enc(&self, w: &mut W) {
 		w.int(self.len() as i128);
-		self.as_str().bytes().for_each(|b| _ = w.int(b.into()));
+		self.bytes().for_each(|b| _ = w.int(b.into()));
 	}
+}
+
+/// What it returns is its string, since its representation is private to `path`.
+impl Enc for Path {
+	fn enc(&self, w: &mut W) {
+		self.as_str().enc(w)
+	}
+}
+
+/// A path and how the case made it, which the replay makes the same way from the translation,
+/// so each representation is reached: `Path::new`'s copy, inline when short and shared when
+/// long, a static literal, or the suffix `slice_from` leaves of a copy, shared from an offset
+/// when long.
+#[derive(Clone)]
+struct Made {
+	path: Path,
+	how: How,
+}
+
+#[derive(Clone)]
+enum How {
+	New(String),
+	Static(String),
+	Suffix(String, usize),
+}
+
+impl Enc for Made {
+	fn enc(&self, w: &mut W) {
+		match &self.how {
+			How::New(s) => w.int(0).put(s.as_str()),
+			How::Static(s) => w.int(1).put(s.as_str()),
+			How::Suffix(s, n) => w.int(2).put(s.as_str()).put(*n),
+		};
+	}
+}
+
+/// A map keyed by made paths: each entry's key as the first insert of it made it, which the
+/// map keeps, and its value.
+struct Keyed<'a>(&'a BTreeMap<Path, u64>, &'a [Made]);
+
+impl Enc for Keyed<'_> {
+	fn enc(&self, w: &mut W) {
+		w.int(self.0.len() as i128);
+		for (k, v) in self.0 {
+			w.put(made_as(k, self.1)).put(*v);
+		}
+	}
+}
+
+/// A set of made paths, as [`Keyed`].
+struct KeyedSet<'a>(&'a BTreeSet<Path>, &'a [Made]);
+
+impl Enc for KeyedSet<'_> {
+	fn enc(&self, w: &mut W) {
+		w.int(self.0.len() as i128);
+		for k in self.0 {
+			w.put(made_as(k, self.1));
+		}
+	}
+}
+
+/// The first of `made` equal to `k`, which made the key a map keeps.
+fn made_as<'a>(k: &Path, made: &'a [Made]) -> &'a Made {
+	made.iter().find(|m| m.path == *k).expect("every key was made")
 }
 
 impl Enc for Duration {
@@ -357,11 +421,54 @@ fn claim(rng: &mut Rng) -> Claim<Gen> {
 }
 
 /// A path of up to four segments, from ones where its order and boundaries turn: escapes,
-/// prefixes of each other, characters of each UTF-8 width, and a combining one.
-fn path(rng: &mut Rng) -> Path {
-	const SEGMENTS: [&str; 9] = ["a", "b", "ab", r"a\/b", r"\\", "é", "日本", "😀", "e\u{301}"];
+/// prefixes of each other, characters of each UTF-8 width, a combining one, and one past the
+/// bytes a path holds inline.
+fn path_str(rng: &mut Rng) -> String {
+	const SEGMENTS: [&str; 10] = [
+		"a",
+		"b",
+		"ab",
+		r"a\/b",
+		r"\\",
+		"é",
+		"日本",
+		"😀",
+		"e\u{301}",
+		"segment-past-the-inline-bytes",
+	];
 	let segments: Vec<&str> = (0..rng.below(5)).map(|_| rng.pick(&SEGMENTS)).collect();
-	Path::new(&segments.join("/")).expect("segments make a valid path")
+	segments.join("/")
+}
+
+/// A path, made each way [`Made`] names.
+fn path(rng: &mut Rng) -> Made {
+	let s = path_str(rng);
+	let new = |s: &str| Path::new(s).expect("segments make a valid path");
+	match rng.below(3) {
+		0 => Made {
+			path: new(&s),
+			how: How::New(s),
+		},
+		1 => Made {
+			path: Path::from_static(Box::leak(s.clone().into_boxed_str())),
+			how: How::Static(s),
+		},
+		_ => {
+			let mut head = path_str(rng);
+			if head.is_empty() {
+				head = "a".into();
+			}
+			let whole = match s.is_empty() {
+				true => head,
+				false => format!("{head}/{s}"),
+			};
+			let n = whole.len() - s.len();
+			Made {
+				path: new(&whole).slice_from(n),
+				how: How::Suffix(whole, n),
+			}
+		}
+	}
 }
 
 /// What `f` returns, `1` then the value, or `0` and its panic's message.
@@ -467,27 +574,39 @@ fn case(rng: &mut Rng) -> W {
 				)
 			});
 		}
-		// `Path`'s model: its order and equality, and the methods that read it.
+		// `Path`'s order and equality, directly and through a derived `PartialEq` and a tuple's
+		// order, and the methods that read its representation.
 		14 => {
 			let (a, b, n) = (path(rng), path(rng), rng.below(6) as usize);
 			w.put(&a).put(&b).put(n);
+			let (a, b) = (a.path, b.path);
 			outcome(&mut w, || {
 				(
-					a.cmp(&b),
-					a == b,
-					a.has_prefix(&b),
-					a.is_empty(),
-					a.head_len(n),
-					a.head(n),
+					(
+						a.cmp(&b),
+						a == b,
+						Role::Scoped(vec![a.clone()]) == Role::Scoped(vec![b.clone()]),
+						(&a, n).cmp(&(&b, n)),
+					),
+					(a.has_prefix(&b), a.is_empty(), a.head_len(n), (a.head(n), a.strip_prefix(&b))),
 				)
 			});
 		}
 		// Lookups by prefix, whose bounds `Descendants` formats from the prefix's `Display`.
 		15 => {
-			let m: BTreeMap<Path, u64> = (0..rng.below(6)).map(|_| (path(rng), rng.below(4))).collect();
-			let s: BTreeSet<Path> = (0..rng.below(6)).map(|_| path(rng)).collect();
+			let keys: Vec<Made> = (0..rng.below(6)).map(|_| path(rng)).collect();
+			let items: Vec<Made> = (0..rng.below(6)).map(|_| path(rng)).collect();
+			let mut m = BTreeMap::new();
+			for k in &keys {
+				m.insert(k.path.clone(), rng.below(4));
+			}
+			let mut s = BTreeSet::new();
+			for k in &items {
+				s.insert(k.path.clone());
+			}
 			let p = path(rng);
-			w.put(&m).put(&s).put(&p);
+			w.put(Keyed(&m, &keys)).put(KeyedSet(&s, &items)).put(&p);
+			let p = p.path;
 			outcome(&mut w, || {
 				(
 					below(&m, &p).map(|(k, v)| (k.clone(), *v)).collect::<Vec<_>>(),

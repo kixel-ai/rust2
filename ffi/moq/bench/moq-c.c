@@ -30,8 +30,9 @@ int main(void) {
 	/* No options: announced at once. */
 	int32_t route = moq_origin_route((uint32_t)origin, "b", 1, NULL);
 	int32_t broadcast = route > 0 ? moq_route_broadcast((uint32_t)route) : route;
-	/* No info: a raw track on a microsecond timescale. */
-	int32_t track = broadcast > 0 ? moq_publish_track((uint32_t)broadcast, "bench", 5, NULL) : broadcast;
+	/* The default microsecond timescale, with the same age policy as the generated bindings. */
+	moq_track_info info = {.max_age_unlimited = true};
+	int32_t track = broadcast > 0 ? moq_publish_track((uint32_t)broadcast, "bench", 5, &info) : broadcast;
 	if (route <= 0 || broadcast <= 0 || track <= 0) {
 		return 1;
 	}
@@ -50,18 +51,20 @@ int main(void) {
 		for (int g = 0; g < GROUPS; g++) {
 			/* Groups are keyed by their start, which only moves forward: each starts at its
 			 * first frame's time. */
-			moq_timestamp first = {.value = micros, .scale = 1000000, .has_scale = true};
-			int32_t group = moq_publish_track_group((uint32_t)track, &first);
+			moq_timestamp first = {.value = micros++, .scale = 1000000, .has_scale = true};
+			int32_t group = moq_publish_track_group((uint32_t)track, payload, sizeof payload, &first);
 			if (group <= 0) {
 				return 2;
 			}
-			for (int f = 0; f < FRAMES; f++) {
+			for (int f = 1; f < FRAMES; f++) {
 				moq_timestamp at = {.value = micros++, .scale = 1000000, .has_scale = true};
 				if (moq_publish_group_frame((uint32_t)group, payload, sizeof payload, &at) < 0) {
 					return 2;
 				}
 			}
-			moq_publish_group_finish((uint32_t)group);
+			if (moq_publish_group_finish((uint32_t)group) < 0) {
+				return 2;
+			}
 		}
 		hooks_stop("stamped");
 		wall = (clock_ns(CLOCK_MONOTONIC) - wall) / (GROUPS * FRAMES);

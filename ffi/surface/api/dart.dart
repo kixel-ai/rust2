@@ -1,104 +1,24 @@
 // api.dart
-extension type const U64.fromBits(int bits) {
-	U64(int value);
-	factory U64.fromBigInt(BigInt value);
-	static const max = U64.fromBits(-1);
-	int toInt();
-	BigInt toBigInt();
-	String toRadixString(int radix);
-	int compareTo(U64 other);
-	bool operator <(U64 other);
-	bool operator <=(U64 other);
-	bool operator >(U64 other);
-	bool operator >=(U64 other);
+export 'package:rust2_std/rust2_std.dart';
+sealed class BoundIsize {
+	const BoundIsize();
 }
-final class RustDuration implements Comparable<RustDuration> {
-	final U64 secs;
-	final int nanos;
-	RustDuration(this.secs, [this.nanos = 0]);
-	static const zero = RustDuration._(U64.fromBits(0), 0);
-	factory RustDuration.from(Duration duration);
-	Duration toDuration();
-	@override bool operator ==(Object other);
-	@override int get hashCode;
-	@override int compareTo(RustDuration other);
-	@override String toString();
-}
-final class PathBuf {
-	PathBuf(String path);
-	PathBuf.fromBytes(List<int> bytes);
-	typed.Uint8List get bytes;
-	String toFilePath();
-	@override bool operator ==(Object other);
-	@override int get hashCode;
-	@override String toString();
-}
-sealed class IpAddr {
-	factory IpAddr.from(io.InternetAddress address);
-	typed.Uint8List get octets;
-	io.InternetAddress toInternetAddress();
-	@override String toString();
-}
-final class Ipv4Addr extends IpAddr {
-	factory Ipv4Addr.fromOctets(List<int> octets);
-	factory Ipv4Addr.from(io.InternetAddress address);
-	@override typed.Uint8List get octets;
+final class BoundIsizeUnbounded extends BoundIsize {
+	const BoundIsizeUnbounded();
 	@override bool operator ==(Object other);
 	@override int get hashCode;
 }
-final class Ipv6Addr extends IpAddr {
-	factory Ipv6Addr.fromOctets(List<int> octets);
-	factory Ipv6Addr.from(io.InternetAddress address);
-	@override typed.Uint8List get octets;
+final class BoundIsizeIncluded extends BoundIsize {
+	final int value;
+	const BoundIsizeIncluded(this.value);
 	@override bool operator ==(Object other);
 	@override int get hashCode;
 }
-sealed class SocketAddr {
-	factory SocketAddr(IpAddr ip, int port);
-	IpAddr get ip;
-	int get port;
-}
-final class SocketAddrV4 extends SocketAddr {
-	@override final Ipv4Addr ip;
-	@override final int port;
-	SocketAddrV4(this.ip, this.port);
+final class BoundIsizeExcluded extends BoundIsize {
+	final int value;
+	const BoundIsizeExcluded(this.value);
 	@override bool operator ==(Object other);
 	@override int get hashCode;
-	@override String toString();
-}
-final class SocketAddrV6 extends SocketAddr {
-	@override final Ipv6Addr ip;
-	@override final int port;
-	final int flowinfo;
-	final int scopeId;
-	SocketAddrV6(this.ip, this.port, {this.flowinfo = 0, this.scopeId = 0});
-	@override bool operator ==(Object other);
-	@override int get hashCode;
-	@override String toString();
-}
-final class Mut<T> {
-	T value;
-	Mut(this.value);
-}
-final class Cancelled implements Exception {
-	const Cancelled();
-	@override String toString();
-}
-extension type Cancelable<T>._(Future<T> _future) implements Future<T> {
-	void cancel();
-}
-enum SeekFrom {
-	start,
-	current,
-	end,
-}
-abstract interface class SeekableReader {
-	factory SeekableReader.file(io.RandomAccessFile file);
-	int readInto(typed.Uint8List buffer);
-	int seek(int offset, SeekFrom from);
-}
-final class Waker extends _Object {
-	void call();
 }
 sealed class BoundU64 {
 	const BoundU64();
@@ -127,6 +47,14 @@ final class BoundsU64 {
 	@override bool operator ==(Object other);
 	@override int get hashCode;
 }
+final class RangeU32 {
+	final int start;
+	final int end;
+	const RangeU32(this.start, this.end);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
 final class RangeU64 {
 	final U64 start;
 	final U64 end;
@@ -135,18 +63,30 @@ final class RangeU64 {
 	@override int get hashCode;
 	@override String toString();
 }
+final class RangeUsize {
+	final U64 start;
+	final U64 end;
+	const RangeUsize(this.start, this.end);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
 final class ArrayU8x4 {
 	ArrayU8x4(List<int> bytes);
 	int operator [](int index);
-	typed.Uint8List toBytes();
+	typed$.Uint8List toBytes();
 	@override bool operator ==(Object other);
 	@override int get hashCode;
 	@override String toString();
 }
 final class Parcel {
 	final Mark mark;
-	final typed.Uint8List payload;
+	final typed$.Uint8List payload;
 	const Parcel({required this.mark, required this.payload});
+}
+final class NeedleF32 {
+	final double level;
+	const NeedleF32({required this.level});
 }
 final class Weighted {
 	final Score score;
@@ -166,7 +106,7 @@ final class CancellationError {
 }
 final class Packet {
 	final int seq;
-	final typed.Uint8List payload;
+	final typed$.Uint8List payload;
 	const Packet({required this.seq, required this.payload});
 }
 final class Hasher {
@@ -403,6 +343,21 @@ final class Extent {
 	U64 end();
 	(Extent, U64) slide(U64 by);
 }
+final class Badged {
+	final Badge badge;
+	const Badged({required this.badge});
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	factory Badged.default_();
+	bool onOwnThread();
+}
+final class Loose {
+	String debug();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	factory Loose(int n, int tag);
+	int tag();
+}
 final class PairSizeU8 {
 	final Size left;
 	final int right;
@@ -524,7 +479,7 @@ final class Peer {
 	Peer next(String name);
 }
 final class Shadowed {
-	final typed.Int32List other;
+	final typed$.Int32List other;
 	final int a;
 	final int b;
 	const Shadowed({required this.other, required this.a, required this.b});
@@ -533,16 +488,16 @@ final class Shadowed {
 	@override int get hashCode;
 }
 final class Numbers {
-	final typed.Uint16List u16s;
-	final typed.Uint32List u32s;
+	final typed$.Uint16List u16s;
+	final typed$.Uint32List u32s;
 	final List<U64> u64s;
-	final typed.Int8List i8s;
-	final typed.Int16List i16s;
-	final typed.Int32List i32s;
-	final typed.Int64List i64s;
-	final typed.Float32List f32s;
-	final typed.Float64List f64s;
-	final typed.Int32List? some;
+	final typed$.Int8List i8s;
+	final typed$.Int16List i16s;
+	final typed$.Int32List i32s;
+	final typed$.Int64List i64s;
+	final typed$.Float32List f32s;
+	final typed$.Float64List f64s;
+	final typed$.Int32List? some;
 	const Numbers({required this.u16s, required this.u32s, required this.u64s, required this.i8s, required this.i16s, required this.i32s, required this.i64s, required this.f32s, required this.f64s, required this.some});
 	String debug();
 	@override bool operator ==(Object other);
@@ -561,8 +516,8 @@ final class Measure {
 	factory Measure.new_(double value, bool negative);
 }
 final class LimitsBytes {
-	final typed.Uint8List low;
-	final typed.Uint8List high;
+	final typed$.Uint8List low;
+	final typed$.Uint8List high;
 	const LimitsBytes({required this.low, required this.high});
 	String debug();
 	@override bool operator ==(Object other);
@@ -692,6 +647,16 @@ final class Dial {
 	@override int get hashCode;
 	factory Knob.default_();
 	U64 doubled();
+}
+final class Walk {
+	final int taken;
+	final String last;
+	const Walk({required this.taken, required this.last});
+	String debug();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	factory Walk.default_();
+	(Walk, int) step(int n, String last);
 }
 final class PolarPoint {
 	final int turns;
@@ -902,11 +867,11 @@ sealed class Clash {
 	@override int get hashCode;
 	Point? point();
 	factory Clash.of(double value);
-	typed.Uint8List bytes();
+	typed$.Uint8List bytes();
 	Reading reading(int kotlin);
-	static List<typed.Uint32List> listed(typed.Uint32List java, Mut<int> kotlin);
+	static List<typed$.Uint32List> listed(typed$.Uint32List java, Mut<int> kotlin);
 	static Cancelable<Clash> after(Future<void> first, double kotlin);
-	typed.Uint8List joined(typed.Uint8List lent, typed.Uint8List owned, typed.Uint8List? maybe);
+	typed$.Uint8List joined(typed$.Uint8List lent, typed$.Uint8List owned, typed$.Uint8List? maybe);
 	Cancelable<String> tagged(String tag);
 	Stamp stamp(U64 kotlin);
 	Moment moment(U64 kotlin);
@@ -950,7 +915,7 @@ final class ClashNative extends Clash {
 	const ClashNative(this.$0);
 }
 final class ClashBytes extends Clash {
-	final typed.Uint8List $0;
+	final typed$.Uint8List $0;
 	const ClashBytes(this.$0);
 }
 final class ClashAny2 extends Clash {
@@ -1011,6 +976,21 @@ enum Status {
 	const Status(this._c);
 	String debug();
 }
+sealed class Badging {
+	const Badging();
+	factory Badging.default_();
+	Badge? badge();
+	bool onOwnThread();
+}
+final class BadgingBlank extends Badging {
+	const BadgingBlank();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+}
+final class BadgingBadge extends Badging {
+	final Badge $0;
+	const BadgingBadge(this.$0);
+}
 sealed class Labelled {
 	const Labelled();
 	String debug();
@@ -1054,7 +1034,7 @@ sealed class Builtin {
 	@override int get hashCode;
 }
 final class BuiltinAny extends Builtin {
-	final typed.Int32List $0;
+	final typed$.Int32List $0;
 	const BuiltinAny(this.$0);
 }
 final class BuiltinBoolean extends Builtin {
@@ -1104,6 +1084,20 @@ enum Tier implements Comparable<Tier> {
 	bool operator >(Tier other);
 	bool operator >=(Tier other);
 	@override int compareTo(Tier other);
+}
+sealed class Lamp {
+	const Lamp();
+	String debug();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	(Lamp, bool) toggle();
+}
+final class LampOff extends Lamp {
+	const LampOff();
+}
+final class LampOn extends Lamp {
+	final int level;
+	const LampOn({required this.level});
 }
 sealed class ClashCandidate {
 	const ClashCandidate();
@@ -1160,6 +1154,20 @@ final class ClashChangeSet extends ClashChange {
 }
 final class ClashChangeClear extends ClashChange {
 	const ClashChangeClear();
+}
+sealed class ClashTank {
+	const ClashTank();
+	String debug();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	static Cancelable<T> awaited<T>(Future<T> future);
+}
+final class ClashTankTOutput extends ClashTank {
+	final int $0;
+	const ClashTankTOutput(this.$0);
+}
+final class ClashTankEmpty extends ClashTank {
+	const ClashTankEmpty();
 }
 sealed class ClashShift {
 	const ClashShift();
@@ -1267,19 +1275,19 @@ final class Waiter extends _Object {
 	static Cancelable<void> pollFuture(Future<void> future);
 }
 final class Feed extends _Object {
-	Cancelable<typed.Uint8List?> next();
-	dasync.Stream<typed.Uint8List> asStream();
+	Cancelable<typed$.Uint8List?> next();
+	dasync$.Stream<typed$.Uint8List> asStream();
 }
 final class Countdown extends _Object {
 	factory Countdown(int from);
 	factory Countdown.told(int from, Log log);
 	Cancelable<int?> next();
-	dasync.Stream<int> asStream();
+	dasync$.Stream<int> asStream();
 }
 final class Retired extends _Object {
 	factory Retired(int from);
 	@Deprecated('count with `Countdown`') Cancelable<int?> next();
-	@Deprecated('count with `Countdown`') dasync.Stream<int> asStream();
+	@Deprecated('count with `Countdown`') dasync$.Stream<int> asStream();
 }
 final class Folio extends _Object {
 	int get pageGet;
@@ -1388,8 +1396,8 @@ final class Codecs extends _Object {
 	int ids();
 }
 final class Der extends _Object {
-	factory Der.fromSlice(typed.Uint8List bytes);
-	typed.Uint8List bytes();
+	factory Der.fromSlice(typed$.Uint8List bytes);
+	typed$.Uint8List bytes();
 }
 final class Verbosity extends _Object {
 	Level get levelGet;
@@ -1409,7 +1417,7 @@ final class Trail extends _Object {
 	List<Point> iter();
 	List<String> names();
 	List<Point> beyond(int x);
-	typed.Uint8List bytes();
+	typed$.Uint8List bytes();
 	List<Label> drain();
 }
 final class Worker extends _Object {
@@ -1458,6 +1466,7 @@ final class Counter extends _Object {
 	Label intoLabel(Point? at);
 	void rename(String name);
 	(Counter, Counter) split(U64 at);
+	(Counter, typed$.Uint32List) halves();
 	bool is_(String name);
 	factory Counter.seededPoint(String name, Point from);
 	factory Counter.seededCounter(String name, Counter from);
@@ -1469,6 +1478,7 @@ final class Meter extends _Object {
 	factory Meter.default_();
 	U64 add(U64 n);
 	U64 count();
+	Cancelable<U64> sumLater(Meter other);
 	void reset();
 }
 final class Meters extends _Object {
@@ -1539,19 +1549,19 @@ final class Channel extends _Object {
 	factory Channel.default_();
 	factory Channel();
 	void clear();
-	void send(typed.Uint8List payload);
-	Cancelable<typed.Uint8List> recv();
+	void send(typed$.Uint8List payload);
+	Cancelable<typed$.Uint8List> recv();
 	void notify(void Function() waker);
-	Cancelable<void> sendLater(typed.Uint8List payload);
+	Cancelable<void> sendLater(typed$.Uint8List payload);
 	Cancelable<String> tagged(String tag);
-	Cancelable<U64> itemized(typed.Uint32List? items);
-	Cancelable<typed.Uint8List> pollTake();
+	Cancelable<U64> itemized(typed$.Uint32List? items);
+	Cancelable<typed$.Uint8List> pollTake();
 	Cancelable<U64> pollMeasure(U64 extra);
 	void listen(void Function() cx);
-	Cancelable<(typed.Uint8List, U64)> recvSized();
-	Cancelable<typed.Uint8List> recvNonempty();
+	Cancelable<(typed$.Uint8List, U64)> recvSized();
+	Cancelable<typed$.Uint8List> recvNonempty();
 	Feed feed();
-	void sendFromThread(typed.Uint8List payload);
+	void sendFromThread(typed$.Uint8List payload);
 }
 final class Gap extends _Object {
 	String debug();
@@ -1585,9 +1595,9 @@ final class Message extends _Object {
 	Message clone();
 	Stamp? get stampGet;
 	void stampSet(Stamp? value);
-	typed.Uint8List get payloadGet;
-	void payloadSet(typed.Uint8List value);
-	factory Message(Stamp? stamp, typed.Uint8List payload);
+	typed$.Uint8List get payloadGet;
+	void payloadSet(typed$.Uint8List value);
+	factory Message(Stamp? stamp, typed$.Uint8List payload);
 	bool sent();
 }
 final class Node extends _Object {
@@ -1608,11 +1618,26 @@ final class Tally extends _Object {
 	factory Tally();
 	int bump();
 	Cancelable<int> bumpLater();
+	int holdDropping(Log log, Barrier barrier);
 }
 final class Tallies extends _Object {
 	factory Tallies.default_();
 	factory Tallies();
 	Tally first();
+	Meters meters();
+}
+final class Badge extends _Object {
+	Badge clone();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	factory Badge.default_();
+	bool onOwnThread();
+}
+final class Fudged extends _Object {
+	String debug();
+	Fudged clone();
+	factory Fudged(U64 n);
+	U64 n();
 }
 final class Plain extends _Object {
 	String debug();
@@ -1715,6 +1740,15 @@ final class Key extends _Object {
 	factory Key(String name);
 	U64 hashOf();
 }
+final class Pinboard extends _Object {
+	String debug();
+	factory Pinboard.default_();
+	factory Pinboard();
+	void post(String text);
+	String posts();
+	String takePosts();
+	void clear();
+}
 final class ClashSeed extends _Object {
 	factory ClashSeed.default_();
 	factory ClashSeed.default2_();
@@ -1738,7 +1772,7 @@ final class ClashStore extends _Object {
 	int open();
 }
 final class ClashReader extends _Object {
-	factory ClashReader(typed.Uint8List bytes);
+	factory ClashReader(typed$.Uint8List bytes);
 	int readByte();
 	void unreadByte();
 	void wait(U64 ms);
@@ -1819,6 +1853,9 @@ final class LogThread extends _Object {
 	factory LogThread(Log log, String line);
 	bool join();
 }
+final class LogKeeper extends _Object {
+	factory LogKeeper(Log log);
+}
 final class Pinned extends _Object {
 	U64 get valueGet;
 	void valueSet(U64 value);
@@ -1832,6 +1869,11 @@ final class Guarded extends _Object {
 	U64 count();
 	U64 steps();
 	int locals();
+}
+final class Barrier extends _Object {
+	factory Barrier.default_();
+	factory Barrier();
+	void open();
 }
 final class Hooked extends _Object {
 	String debug();
@@ -1868,7 +1910,7 @@ abstract class Sensor {
 	void close();
 }
 abstract class Scan {
-	U64 scan(typed.Uint8List payload, typed.Uint8List? rest);
+	U64 scan(typed$.Uint8List payload, typed$.Uint8List? rest);
 	void close();
 }
 abstract class Beat {
@@ -1945,7 +1987,7 @@ Stage advance(Stage stage);
 (int, int) corner(bool unit);
 Cancelable<(int, int)> cornerLater();
 (int, int, int, U64)? spread(U64 n);
-(U64, U64)? find(typed.Uint8List haystack, typed.Uint8List needle);
+(U64, U64)? find(typed$.Uint8List haystack, typed$.Uint8List needle);
 List<(String, Shape, Point)> rows(List<Point> points);
 int port(String text);
 int span(int start, int end);
@@ -1953,8 +1995,8 @@ int span(int start, int end);
 (int?,)? doubled((int?,)? value);
 (String,)? title(bool formal);
 (String,)? named(String name);
-(typed.Uint8List,) lentBack((typed.Uint8List,) value);
-(typed.Uint8List,) boxedTuple(typed.Uint8List bytes);
+(typed$.Uint8List,) lentBack((typed$.Uint8List,) value);
+(typed$.Uint8List,) boxedTuple(typed$.Uint8List bytes);
 (int, String) swapped((String, int) pair);
 bool lasting(Draft draft);
 int stored(Receipt receipt);
@@ -1973,9 +2015,11 @@ U64 capacities44(Batch a, Batch b);
 U64 capacities42(Batch a, Batch2 b);
 U64 capacities24(Batch2 a, Batch b);
 U64 capacities22(Batch2 a, Batch2 b);
-Cancelable<typed.Uint32List> fill4(Batch batch, int v);
-Cancelable<typed.Uint32List> fill2(Batch2 batch, int v);
+Cancelable<typed$.Uint32List> fill4(Batch batch, int v);
+Cancelable<typed$.Uint32List> fill2(Batch2 batch, int v);
 RangeU64 widen(RangeU64 range, U64 by);
+RangeUsize indices(U64 len);
+BoundIsize beyond(int n);
 U64 count(BoundsU64 range);
 BoundU64 end(U64 limit);
 (BoundU64, BoundU64) ends(U64 limit);
@@ -1988,16 +2032,34 @@ Ticket reissueLent(Ticket ticket, Ticket Function(Ticket) swap);
 Seat seat(Mark mark, int row);
 U64 admit((Counter, Mark, Seat, Choice) entry);
 U64 choose(Choice choice);
-U64 heft((Mark, typed.Uint8List) marked, Parcel lent, (Counter, typed.Uint8List) moved);
+U64 heft((Mark, typed$.Uint8List) marked, Parcel lent, (Counter, typed$.Uint8List) moved);
 U64 spend(Counter e, Counter it);
 bool isKept(Status status);
 void attempt(void Function() check);
-(typed.Uint8List, U64) tail(SeekableReader file, U64 len);
+(typed$.Uint8List, U64) tail(SeekableReader file, U64 len);
 U64 seekTo(SeekableReader file, U64 at);
 Cancelable<int?> halved(int n);
 Cancelable<int> yielded(int value);
 Cancelable<int> after(Future<void> first, int value);
-Cancelable<void> within(int polls, Future<void> future);
+Cancelable<T> awaited<T>(Future<T> future);
+Cancelable<T> awaitedSend<T>(Future<T> future);
+Cancelable<U64> widened(Future<int> future);
+Cancelable<String> quoted(Future<String> future);
+Cancelable<String> located(Future<Label> future);
+Cancelable<String> adopted(Future<Counter> future);
+Cancelable<String> placed(Future<Point> future);
+Cancelable<int> verified(Future<void> future);
+Cancelable<String> framed(Future<typed$.Uint8List> future);
+Cancelable<String> chunked(Future<typed$.Uint8List> future);
+Cancelable<String> spanned(Future<RangeU32> future);
+Cancelable<String> gauged(Future<NeedleF32> future);
+Cancelable<T> started<T>(Future<T> future);
+int starts();
+Cancelable<T> labeled<T>(String label, Future<T> future);
+Cancelable<T> both<T>(Future<Object?> first, Future<T> second);
+Cancelable<int> consume(Future<void> future);
+Cancelable<T> within<T>(int polls, Future<T> future);
+Cancelable<T> withinAt<T>(Stamp now, Stamp deadline, Future<T> future);
 Stamp past(Stamp at, Stamp deadline);
 int odd(int n);
 Moment momentAt(U64 ticks, U64 rate);
@@ -2005,23 +2067,31 @@ Stamp stampAt(U64 millis);
 Moment shifted(Moment moment, Moment Function(Moment) shift);
 int jvmSum(JvmField field, JvmStatic method, OptIn opt);
 Clocked clockedAfter(Clocked clocked, U64 ticks);
-int emit(Log log, typed.Uint8List lines);
+int emit(Log log, typed$.Uint8List lines);
 int sensed(Sensor sensor);
 Cancelable<int> counted(int n, void Function(int) count);
-int filter(typed.Uint8List lines, bool Function(int, String) keep);
+int filter(typed$.Uint8List lines, bool Function(int, String) keep);
 Cancelable<bool> logLater(Log log);
 int logCounts(Log log, int level, Counter counter, List<Counter> more);
 bool onFirstThread();
 int localsDropped();
+bool badgesOnOwnThread(List<Badged> badges);
+int? badgesHeld(List<Badged>? badges);
+bool badgedFill(Mut<Badged?> slot);
 Local localOrNew(Local? local);
 Cancelable<Local> localOrNewLater(Local? local);
 int bumpEither(Local? first, Local second);
+int withLocal(int Function(Local) f);
+int withMark(int mark, int Function() f);
+int threadMark();
+Cancelable<int> withLocalLater(int Function(Local) f);
 Cancelable<Local> localAfter();
 Cancelable<int> localLater(int n);
+Cancelable<int> foundLater(int n);
 Cancelable<int> pollTripled(int n);
 U64 watch(Gauge gauge, U64 Function(Gauge) watch);
-typed.Uint8List tokenBytes(int id, int len);
-typed.Uint8List tokenSlice(int id, int len, int of);
+typed$.Uint8List tokenBytes(int id, int len);
+typed$.Uint8List tokenSlice(int id, int len, int of);
 Packet nextPacket(Packet packet);
 ArrayU8x4 fingerprint(String hex);
 int dropped();
@@ -2031,11 +2101,11 @@ int shift(int Function() by, int cBy);
 U64 walk(U64 steps, U64 Function(Cursor) visit);
 int each(int steps, void Function(int) visit);
 int peek(Tally tally, int Function(Tally) peek);
-U64 len(typed.Uint8List payload);
-String hex(typed.Uint8List payload);
-String timedHex(typed.Uint8List payload);
-String sampleHex(typed.Uint8List sample);
-String queuedHex(typed.Uint8List queued);
+U64 len(typed$.Uint8List payload);
+String hex(typed$.Uint8List payload);
+String timedHex(typed$.Uint8List payload);
+String sampleHex(typed$.Uint8List sample);
+String queuedHex(typed$.Uint8List queued);
 String tickName(Label tick);
 String rootedName(Label rooted);
 String storedText(String stored);
@@ -2076,7 +2146,7 @@ Area grow(Area area, int by);
 SlotU32 wide(int value);
 String? host(Url url);
 Url resolve(Url base, String path);
-typed.Uint16List ports(List<SocketAddr> addrs);
+typed$.Uint16List ports(List<SocketAddr> addrs);
 RustDuration doubledTtl(RustDuration ttl);
 PathBuf file(PathBuf dir, String name);
 PathBuf stray();
@@ -2086,19 +2156,19 @@ RustDuration? extended(RustDuration duration, RustDuration by);
 List<PathBuf?> parents(List<PathBuf> paths);
 List<String> words(String text);
 String sentence(List<String>? words);
-void putNumber(int value, Mut<typed.Uint8List> buf);
+void putNumber(int value, Mut<typed$.Uint8List> buf);
 RustDuration secondLater(RustDuration w235);
-int digit(Mut<typed.Uint8List> r);
-int pushCounted(Mut<(typed.Uint8List, int)> entry, int byte);
+int digit(Mut<typed$.Uint8List> r);
+int pushCounted(Mut<(typed$.Uint8List, int)> entry, int byte);
 void nudge(Mut<Point> point, int by);
 void nudgeBy(Mut<Point> point, Refusal refusal);
 TlsConfig secure(String alpn);
 String alpn(TlsConfig config);
 String alpnLent(TlsConfig config);
-TlsCert certify(typed.Uint8List der);
-Cancelable<U64> byteLen(typed.Uint8List bytes);
+TlsCert certify(typed$.Uint8List der);
+Cancelable<U64> byteLen(typed$.Uint8List bytes);
 U64 certLen(TlsCert cert);
-typed.Uint8List certDer(TlsCert cert);
+typed$.Uint8List certDer(TlsCert cert);
 U64 chainLen(List<TlsCert> chain);
 int verify(TlsCert cert);
 int parseCert(String text);
@@ -2116,35 +2186,35 @@ String unparsedMessage(StdNumParseIntError error);
 String unparsedKind(StdNumParseIntError error);
 int sumAll(List<int> items);
 U64 weighAllCounter(List<Counter> items);
-U64 offeredLen(List<typed.Uint8List> alpns);
+U64 offeredLen(List<typed$.Uint8List> alpns);
 String joinWords(List<String> words);
 TlsSession resume(String alpn, int seconds);
 U64 either(String? text);
 Cancelable<U64> eitherLater(String? text);
-typed.Uint8List prefixed(typed.Uint8List payload, typed.Uint8List? prefix);
-int sumLists(typed.Int32List a, typed.Int32List? b, typed.Int32List? c);
+typed$.Uint8List prefixed(typed$.Uint8List payload, typed$.Uint8List? prefix);
+int sumLists(typed$.Int32List a, typed$.Int32List? b, typed$.Int32List? c);
 int coordinates(Point? point);
-List<typed.Uint8List> chunks(typed.Uint8List bytes, U64 size);
+List<typed$.Uint8List> chunks(typed$.Uint8List bytes, U64 size);
 List<Counter> counters(List<String> names);
 U64 worth(List<Counter>? some, List<Counter> boxed);
 U64? heldCount((Counter,)? held);
 Counter? boxedCounter(String? name);
 String? boxedName(Counter? boxed);
 int less(int value, int value2);
-typed.Uint32List sums(List<typed.Uint32List> rows);
+typed$.Uint32List sums(List<typed$.Uint32List> rows);
 List<List<int>> least(List<List<int>> sets);
-(typed.Int32List, int) splitLast(typed.Int32List items);
-U64 sumU32(typed.Uint32List items);
-typed.Int64List doubledI64(typed.Int64List items);
-List<U64> visitChunks(typed.Uint8List payload, U64 size, U64 Function(typed.Uint8List?) visit);
-U64 scanned(Scan scan, typed.Uint8List payload);
-typed.Float64List boxedFloats(typed.Float64List items);
+(typed$.Int32List, int) splitLast(typed$.Int32List items);
+U64 sumU32(typed$.Uint32List items);
+typed$.Int64List doubledI64(typed$.Int64List items);
+List<U64> visitChunks(typed$.Uint8List payload, U64 size, U64 Function(typed$.Uint8List?) visit);
+U64 scanned(Scan scan, typed$.Uint8List payload);
+typed$.Float64List boxedFloats(typed$.Float64List items);
 Point summed(List<Point> points);
 RustDuration breadth(LimitsDuration limits);
-LimitsBytes byteLimits(typed.Uint8List low, typed.Uint8List high);
-typed.Uint8List joined(List<typed.Uint8List> parts);
+LimitsBytes byteLimits(typed$.Uint8List low, typed$.Uint8List high);
+typed$.Uint8List joined(List<typed$.Uint8List> parts);
 String? firstOf(List<String> items);
-U64 readLen(typed.Uint8List reader);
+U64 readLen(typed$.Uint8List reader);
 U64 longest(List<String> words);
 String encode(Json value);
 Json tagged(Json doc, String tag);
@@ -2157,13 +2227,13 @@ bool hasInstant(Instant? at);
 Level? louder(Level? filter);
 String spell(Level? filter);
 List<String> get greetings;
-typed.Uint32List get primes;
+typed$.Uint32List get primes;
 List<Counter> numbered(List<String> names);
 (SocketAddrV4, SocketAddrV6) nexts(SocketAddrV4 v4, SocketAddrV6 v6);
 (Ipv4Addr, Ipv6Addr) nextIps(Ipv4Addr v4, Ipv6Addr v6);
 IpAddr flip(IpAddr ip);
 String reasons(List<(Counter, Refusal)> pairs, (Counter, Refusal)? last);
-U64 excuse(typed.Uint8List note, (typed.Uint8List, Refusal) entry);
+U64 excuse(typed$.Uint8List note, (typed$.Uint8List, Refusal) entry);
 int relay(Log log, List<Refusal> refusals);
 int refuse(String reason);
 int jam(int n);
@@ -2183,7 +2253,7 @@ int same(double a, double b);
 int errno();
 bool assert_(bool holds);
 int offsetof(int field);
-(String, (int, int, int, U64)?, List<typed.Uint8List>) returnValues(Mut<Point> point, bool fail);
+(String, (int, int, int, U64)?, List<typed$.Uint8List>) returnValues(Mut<Point> point, bool fail);
 Counter returnMoved(Counter counter, bool fail);
 NonZeros nonZeros();
 String describeNonZeros(NonZeros nonZeros);
@@ -2205,7 +2275,7 @@ IpAddr sameIpAddr(IpAddr v);
 String unescaped(String text);
 Cancelable<String> unescapedLater(String text);
 Cancelable<String?> unescapedMaybe(String? text);
-typed.Uint8List unzeroed(typed.Uint8List bytes);
+typed$.Uint8List unzeroed(typed$.Uint8List bytes);
 int deprecated(int note);
 int deprecated_(int note);
 int all(int note);
@@ -2220,6 +2290,22 @@ int negated(int Function() f);
 String lettered(String Function() f);
 String bumped(Mut<int> n, String Function() f);
 U64 stretched(Stretch stretch);
+int halve(int v);
+Pinboard sharedPinboard();
+bool isSharedPinboard(Pinboard pinboard, String text);
+Gauge sharedGauge();
+bool isSharedGauge(Gauge gauge, U64 level);
+List<Result<int, String>> doubledResults(List<Result<int, String>> results);
+List<Result<int, String>> results(int n);
+String described(List<Result<int, String>> results);
+String given(Option<int>? v);
+Option<String>? spelled(int n);
+int sumThree(typed$.Uint16List v);
+U64 sumPairs(List<typed$.Uint32List> v);
+U64 sumTriples(List<typed$.Uint32List> v);
+BigInt negatedWide(BigInt v);
+Map<String, int> wordCounts(String text);
+int countOf(Map<String, int> counts, String word);
 U64 crowded(Reading reading, Stamp a, Stamp b, U64 n0, U64 n1, U64 n2, U64 n3, U64 n4, U64 n5, U64 n6, U64 n7, U64 n8, U64 n9, U64 n10, U64 n11, U64 n12, U64 n13, U64 n14, U64 n15, U64 n16, U64 n17, U64 n18, U64 n19, U64 n20, U64 n21, U64 n22, U64 n23, U64 n24, U64 n25, U64 n26, U64 n27, U64 n28, U64 n29, U64 n30, U64 n31, U64 n32, U64 n33, U64 n34, U64 n35, U64 n36, U64 n37, U64 n38, U64 n39, U64 n40, U64 n41, U64 n42, U64 n43, U64 n44, U64 n45, U64 n46, U64 n47, U64 n48, U64 n49, U64 n50, U64 n51, U64 n52, U64 n53, U64 n54, U64 n55, U64 n56, U64 n57, U64 n58, U64 n59, U64 n60, U64 n61, U64 n62, U64 n63, U64 n64, U64 n65, U64 n66, U64 n67, U64 n68, U64 n69, U64 n70, U64 n71, U64 n72, U64 n73, U64 n74, U64 n75, U64 n76, U64 n77, U64 n78, U64 n79, U64 n80, U64 n81, U64 n82, U64 n83, U64 n84, U64 n85, U64 n86, U64 n87, U64 n88, U64 n89, U64 n90, U64 n91, U64 n92, U64 n93, U64 n94, U64 n95, U64 n96, U64 n97, U64 n98, U64 n99, U64 n100, U64 n101, U64 n102, U64 n103, U64 n104, U64 n105, U64 n106, U64 n107, U64 n108, U64 n109, U64 n110, U64 n111, U64 n112, U64 n113, U64 n114, U64 n115, U64 n116, U64 n117, U64 n118);
 U64 crammed(Moment a, Moment b, U64 n0, U64 n1, U64 n2, U64 n3, U64 n4, U64 n5, U64 n6, U64 n7, U64 n8, U64 n9, U64 n10, U64 n11, U64 n12, U64 n13, U64 n14, U64 n15, U64 n16, U64 n17, U64 n18, U64 n19, U64 n20, U64 n21, U64 n22, U64 n23, U64 n24, U64 n25, U64 n26, U64 n27, U64 n28, U64 n29, U64 n30, U64 n31, U64 n32, U64 n33, U64 n34, U64 n35, U64 n36, U64 n37, U64 n38, U64 n39, U64 n40, U64 n41, U64 n42, U64 n43, U64 n44, U64 n45, U64 n46, U64 n47, U64 n48, U64 n49, U64 n50, U64 n51, U64 n52, U64 n53, U64 n54, U64 n55, U64 n56, U64 n57, U64 n58, U64 n59, U64 n60, U64 n61, U64 n62, U64 n63, U64 n64, U64 n65, U64 n66, U64 n67, U64 n68, U64 n69, U64 n70, U64 n71, U64 n72, U64 n73, U64 n74, U64 n75, U64 n76, U64 n77, U64 n78, U64 n79, U64 n80, U64 n81, U64 n82, U64 n83, U64 n84, U64 n85, U64 n86, U64 n87, U64 n88, U64 n89, U64 n90, U64 n91, U64 n92, U64 n93, U64 n94, U64 n95, U64 n96, U64 n97, U64 n98, U64 n99, U64 n100, U64 n101, U64 n102, U64 n103, U64 n104, U64 n105, U64 n106, U64 n107, U64 n108, U64 n109, U64 n110, U64 n111, U64 n112, U64 n113, U64 n114, U64 n115, U64 n116, U64 n117, U64 n118, U64 n119, U64 n120, U64 n121, U64 n122, U64 n123);
 int jniOne();
@@ -2246,9 +2332,235 @@ ClashTone clashAudible(ClashTone tone);
 int clashNested(((int, int), int)? a, ((int, int, int),)? b);
 int clashAudioEncoderFinish();
 int clashAudioEncoderFinish_();
-int emitFromThread(Log log, typed.Uint8List lines);
-Cancelable<int> emitLater(Log log, typed.Uint8List lines);
+int emitFromThread(Log log, typed$.Uint8List lines);
+Cancelable<int> emitLater(Log log, typed$.Uint8List lines);
+void logReleased(Log log, String line);
+void releaseLogs();
 Cancelable<void> logOnDrop(Log log);
+Cancelable<void> pendHolding(Token token);
 Waker logWaker(Log log);
 void hook(void Function() f);
 void unhook();
+
+// rust2_std/std.dart
+const stdAbi = 2;
+extension type const U64.fromBits(int bits) {
+	U64(int value);
+	factory U64.fromBigInt(BigInt value);
+	static const max = U64.fromBits(-1);
+	int toInt();
+	BigInt toBigInt();
+	String toRadixString(int radix);
+	int compareTo(U64 other);
+	bool operator <(U64 other);
+	bool operator <=(U64 other);
+	bool operator >(U64 other);
+	bool operator >=(U64 other);
+}
+final class RustDuration implements Comparable<RustDuration> {
+	final U64 secs;
+	final int nanos;
+	RustDuration(this.secs, [this.nanos = 0]);
+	static const zero = RustDuration._(U64.fromBits(0), 0);
+	factory RustDuration.from(Duration duration);
+	Duration toDuration();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override int compareTo(RustDuration other);
+	@override String toString();
+}
+final class PathBuf {
+	PathBuf(String path);
+	PathBuf.fromBytes(List<int> bytes);
+	typed.Uint8List get bytes;
+	String toFilePath();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+sealed class IpAddr {
+	factory IpAddr.from(io.InternetAddress address);
+	typed.Uint8List get octets;
+	io.InternetAddress toInternetAddress();
+	@override String toString();
+}
+final class Ipv4Addr extends IpAddr {
+	factory Ipv4Addr.fromOctets(List<int> octets);
+	factory Ipv4Addr.from(io.InternetAddress address);
+	@override typed.Uint8List get octets;
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+}
+final class Ipv6Addr extends IpAddr {
+	factory Ipv6Addr.fromOctets(List<int> octets);
+	factory Ipv6Addr.from(io.InternetAddress address);
+	@override typed.Uint8List get octets;
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+}
+sealed class SocketAddr {
+	factory SocketAddr(IpAddr ip, int port);
+	IpAddr get ip;
+	int get port;
+}
+final class SocketAddrV4 extends SocketAddr {
+	@override final Ipv4Addr ip;
+	@override final int port;
+	SocketAddrV4(this.ip, this.port);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+final class SocketAddrV6 extends SocketAddr {
+	@override final Ipv6Addr ip;
+	@override final int port;
+	final int flowinfo;
+	final int scopeId;
+	SocketAddrV6(this.ip, this.port, {this.flowinfo = 0, this.scopeId = 0});
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+final class Mut<T> {
+	T value;
+	Mut(this.value);
+}
+sealed class Option<T> {
+	const Option();
+}
+final class Some<T> extends Option<T> {
+	final T value;
+	const Some(this.value);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+final class None<T> extends Option<T> {
+	const None();
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+sealed class Result<T, E> {
+	const Result();
+}
+final class Ok<T, E> extends Result<T, E> {
+	final T value;
+	const Ok(this.value);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+final class Err<T, E> extends Result<T, E> {
+	final E error;
+	const Err(this.error);
+	@override bool operator ==(Object other);
+	@override int get hashCode;
+	@override String toString();
+}
+final class UnitException implements Exception {
+	const UnitException();
+	@override String toString();
+}
+final class Cancelled implements Exception {
+	const Cancelled();
+	@override String toString();
+}
+final class StdBuf extends ffi.Struct {
+	external ffi.Pointer<ffi.Uint8> ptr;
+	@ffi.Size() external int len;
+	external ffi.Pointer<ffi.Void> owner;
+}
+final class StdU128 extends ffi.Struct {
+	@ffi.Uint64() external int lo;
+	@ffi.Uint64() external int hi;
+}
+final class StdDuration extends ffi.Struct {
+	@ffi.Uint64() external int secs;
+	@ffi.Uint32() external int nanos;
+}
+final class StdIpv4Addr extends ffi.Struct {
+	@ffi.Array(4) external ffi.Array<ffi.Uint8> octets;
+}
+final class StdIpv6Addr extends ffi.Struct {
+	@ffi.Array(16) external ffi.Array<ffi.Uint8> octets;
+}
+final class StdIp extends ffi.Union {
+	external StdIpv4Addr v4;
+	external StdIpv6Addr v6;
+}
+final class StdIpAddr extends ffi.Struct {
+	@ffi.Bool() external bool v6;
+	external StdIp ip;
+}
+final class StdSocketAddrV4 extends ffi.Struct {
+	external StdIpv4Addr ip;
+	@ffi.Uint16() external int port;
+}
+final class StdSocketAddrV6 extends ffi.Struct {
+	external StdIpv6Addr ip;
+	@ffi.Uint16() external int port;
+	@ffi.Uint32() external int flowinfo;
+	@ffi.Uint32() external int scopeId;
+}
+final class StdSocket extends ffi.Union {
+	external StdSocketAddrV4 v4;
+	external StdSocketAddrV6 v6;
+}
+final class StdSocketAddr extends ffi.Struct {
+	@ffi.Bool() external bool v6;
+	external StdSocket addr;
+}
+final class StdWaker extends ffi.Struct {
+	external ffi.Pointer<ffi.Void> wake;
+	external ffi.Pointer<ffi.Void> drop;
+	external ffi.Pointer<ffi.Void> data;
+}
+final class StdForeignFuture extends ffi.Struct {
+	external ffi.Pointer<ffi.Void> poll;
+	external ffi.Pointer<ffi.Void> free;
+	external ffi.Pointer<ffi.Void> data;
+}
+final class StdForeignReader extends ffi.Struct {
+	external ffi.Pointer<ffi.Void> read;
+	external ffi.Pointer<ffi.Void> seek;
+	external ffi.Pointer<ffi.Void> data;
+}
+enum SeekFrom {
+	start,
+	current,
+	end,
+}
+abstract interface class SeekableReader {
+	factory SeekableReader.file(io.RandomAccessFile file);
+	int readInto(typed.Uint8List buffer);
+	int seek(int offset, SeekFrom from);
+}
+extension type Cancelable<T>._(Future<T> _future) implements Future<T> {
+	void cancel();
+}
+Cancelable<T> cancelable<T>(Future<T> future, [void Function()? cancel]);
+void settled(Future<Object?> future) => _cancels[future];
+void cancel(Future<Object?> future);
+abstract interface class Waker {
+	void call();
+	void close();
+}
+RustDuration durationOf(StdDuration c);
+void putDuration(StdDuration c, RustDuration v);
+PathBuf pathOf(typed.Uint8List bytes);
+typed.Uint8List utf8Of(String text);
+IpAddr ipAddrOf(StdIpAddr c);
+Ipv4Addr ipv4AddrOf(StdIpv4Addr c);
+Ipv6Addr ipv6AddrOf(StdIpv6Addr c);
+SocketAddr socketAddrOf(StdSocketAddr c);
+SocketAddrV4 socketAddrV4Of(StdSocketAddrV4 c);
+SocketAddrV6 socketAddrV6Of(StdSocketAddrV6 c);
+void putIpAddr(StdIpAddr c, IpAddr v);
+void putIpv4Addr(StdIpv4Addr c, Ipv4Addr v);
+void putIpv6Addr(StdIpv6Addr c, Ipv6Addr v);
+void putSocketAddr(StdSocketAddr c, SocketAddr v);
+void putSocketAddrV4(StdSocketAddrV4 c, SocketAddrV4 v);
+void putSocketAddrV6(StdSocketAddrV6 c, SocketAddrV6 v);
+typed.Uint8List pathBytes(PathBuf path);
+typed.Uint8List? pathBytesOrNull(PathBuf? path);

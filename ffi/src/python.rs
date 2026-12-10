@@ -10,10 +10,14 @@
 //! reference goes; a record a class written as a dataclass would make it; an enum an
 //! `Enum`, or for one with data a class with such a record per variant; a trait an abstract
 //! class; a closure any callable; a reader a `ForeignReader`; a future an awaitable; an
-//! error an exception, with a subclass per variant of an enum. The runtime they
-//! share, [`runtime/rt.py`](../runtime/rt.py), holds the awaitable and the queue an event
-//! loop reads its wakes from; the glue's, [`runtime/python.rs`](../runtime/python.rs),
-//! the conversions and the types the extension defines.
+//! error an exception, with a subclass per variant of an enum. What every export shares,
+//! `Duration`, `Waker`, `Mut`, `ForeignReader`, a record's base, and the `Option`, `Result`,
+//! and unit error a value nests or a call raises, is the `rust2_std`
+//! package's, [`runtime/std.py`](../runtime/std.py), which the module imports; the runtime
+//! it writes, [`runtime/rt.py`](../runtime/rt.py), holds what binds its own extension: the
+//! awaitable and the queue an event loop reads its wakes from. The glue's,
+//! [`runtime/python.rs`](../runtime/python.rs), holds the conversions and the types the
+//! extension defines.
 //!
 //! The glue converts each Python value to its C value and back itself, so a call is one
 //! crossing: a record crosses as its fields, read and set by name, and bytes returned as a
@@ -25,14 +29,20 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 use std::hash::Hasher;
 
-use rustc_data_structures::stable_hash::StableHasher;
+use rust2_ir::StableHasher;
 
 use crate::abi::{self, Abi, Ty, pascal};
+use crate::c::{deprecation, indent_by, strip_refs};
 use crate::doc;
-use crate::ir::{Access, Family, Function, Int, Literal, On, Order, Param, Receiver, Traits, Type};
-use crate::kotlin::{indent_by, rust_c, strip_refs};
+use crate::ir::{
+	Access, Collection, Family, Function, FutureOutput, Int, Literal, On, Order, Param, Receiver, Traits, Type,
+};
+use crate::kotlin::rust_c;
 
 const RUNTIME: &str = include_str!("../runtime/rt.py");
+/// The `rust2_std` package's module, which the export writes beside its own for rust2's tests,
+/// as its Python package requires the published one.
+pub(crate) const STD: &str = include_str!("../runtime/std.py");
 const NATIVE: &str = include_str!("../runtime/native.py");
 pub(crate) const GLUE_RUNTIME: &str = include_str!("../runtime/python.rs");
 
@@ -58,19 +68,18 @@ const TAKEN: &[&str] = &[
 	"_wakeup",
 	"_resume",
 	"_drains",
+	"_node",
+	"_std",
 	"_Const",
 	"_PENDING",
 	"_consts",
 	"_abc",
 	"_array",
 	"_asyncio",
-	"_dataclasses",
 	"_Record",
-	"_Dataclass",
 	"_NotImplemented",
 	"_RuntimeError",
 	"_StopAsyncIteration",
-	"_getattr",
 	"_same",
 	"_all",
 	"_any",
@@ -83,7 +92,6 @@ const TAKEN: &[&str] = &[
 	"_tuple",
 	"_type",
 	"_zip",
-	"_datetime",
 	"_ipaddress",
 	"_inspect",
 	"_enum",
@@ -108,10 +116,14 @@ const TAKEN: &[&str] = &[
 	"_bytearray",
 	"_object",
 	"_range",
+	"_set",
 	"_deprecated",
 	"_T",
 	"ForeignReader",
 	"Duration",
+	"NonZero",
+	"Scalar",
+	"Str",
 ];
 
 /// The modules and builtins the generated Python names, each under a `_` alias [`TAKEN`] holds.
@@ -119,7 +131,6 @@ const IMPORTS: &str = "\
 	import abc as _abc\n\
 	import array as _array\n\
 	import asyncio as _asyncio\n\
-	import datetime as _datetime\n\
 	import ipaddress as _ipaddress\n\
 	import enum as _enum\n\
 	import inspect as _inspect\n\
@@ -127,6 +138,10 @@ const IMPORTS: &str = "\
 	import sys as _sys\n\
 	import typing as _typing\n\
 	import weakref as _weakref\n\
+	import rust2_std as _std\n\
+	from rust2_std import Const as _Const\n\
+	from rust2_std import Duration, ForeignReader, Mut, NonZero, Scalar, Str, Waker\n\
+	from rust2_std import Record as _Record\n\
 	from builtins import AttributeError as _AttributeError\n\
 	from builtins import BaseException as _BaseException\n\
 	from builtins import Exception as _Exception\n\
@@ -144,7 +159,6 @@ const IMPORTS: &str = "\
 	from builtins import bytes as _bytes\n\
 	from builtins import dict as _dict\n\
 	from builtins import float as _float\n\
-	from builtins import getattr as _getattr\n\
 	from builtins import int as _int\n\
 	from builtins import isinstance as _isinstance\n\
 	from builtins import len as _len\n\
@@ -153,6 +167,7 @@ const IMPORTS: &str = "\
 	from builtins import object as _object\n\
 	from builtins import property as _property\n\
 	from builtins import range as _range\n\
+	from builtins import set as _set\n\
 	from builtins import staticmethod as _staticmethod\n\
 	from builtins import str as _str\n\
 	from builtins import tuple as _tuple\n\
@@ -170,7 +185,8 @@ const V4: &str = "_tuple[_str, _int]";
 const V6: &str = "_tuple[_str, _int, _int, _int]";
 
 /// The registry's first entries, the runtime's: the glue's `T_FUTURE`, `T_DURATION`,
-/// `T_RESUME`, `T_WAKER`, `T_POLLABLE`, `T_IPV4`, `T_IPV6`, and `T_DRAINS`.
+/// `T_RESUME`, `T_WAKER`, `T_POLLABLE`, `T_IPV4`, `T_IPV6`, `T_DRAINS`, `T_STR`, `T_SCALAR`,
+/// and `T_NONZERO`.
 const RUNTIME_TYPES: &[&str] = &[
 	"_Future",
 	"Duration",
@@ -180,6 +196,9 @@ const RUNTIME_TYPES: &[&str] = &[
 	"_ipaddress.IPv4Address",
 	"_ipaddress.IPv6Address",
 	"_drains",
+	"Str",
+	"Scalar",
+	"NonZero",
 ];
 
 /// The Python for `abi`, whose header's contract is `contract`, or the names two items
@@ -205,8 +224,10 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		thrown: HashMap::new(),
 		names: BTreeMap::new(),
 		converters: HashMap::new(),
+		helpers: BTreeSet::new(),
 		errors: Vec::new(),
 		on: On::ALL,
+		holders: BTreeMap::new(),
 	};
 	for name in TAKEN {
 		g.names.insert(name.to_string(), "the runtime".to_string());
@@ -219,6 +240,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	if !g.errors.is_empty() {
 		return Err(g.errors.join("\n"));
 	}
+	g.glue.push_str(&crate::abi::holder_fn(&g.holders));
 	let p = &abi.prefix;
 	let registry: String = g.types.iter().map(|t| format!("\t\t{t},\n")).collect();
 	let consts: String = g
@@ -253,7 +275,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	// What only runs: the registry, and the module's constants, declared above for type
 	// checkers and made by `__getattr__` on each read.
 	let mut body = format!(
-		"{RUNTIME}\n{}{}if _typing.TYPE_CHECKING:\n{declared}else:\n\t_n._register(\n{registry}\t)\n\n\t_consts = {{\n{consts}\t}}\n{gated}\n\tdef __getattr__(name: _str) -> _object:\n\t\t\"\"\"A constant, made anew each time it is read, as Rust makes it.\"\"\"\n\t\tget = _consts.get(name)\n\t\tif get is None:\n\t\t\traise _AttributeError(f\"module {{__name__!r}} has no attribute {{name!r}}\")\n\t\treturn get()\n",
+		"{RUNTIME}\n{}{}if _typing.TYPE_CHECKING:\n{declared}else:\n\t_n._register(\n{registry}\t)\n\t_std.register_node(_node)\n\n\t_consts = {{\n{consts}\t}}\n{gated}\n\tdef __getattr__(name: _str) -> _object:\n\t\t\"\"\"A constant, made anew each time it is read, as Rust makes it.\"\"\"\n\t\tget = _consts.get(name)\n\t\tif get is None:\n\t\t\traise _AttributeError(f\"module {{__name__!r}} has no attribute {{name!r}}\")\n\t\treturn get()\n",
 		g.py, g.top
 	);
 	let mut hasher = StableHasher::new();
@@ -268,7 +290,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 	let exports: BTreeSet<&str> = (g.names.keys())
 		.map(String::as_str)
 		.filter(|name| !TAKEN.contains(name))
-		.chain(["Duration", "ForeignReader", "Mut", "Waker"])
+		.chain(["Duration", "ForeignReader", "Mut", "NonZero", "Scalar", "Str", "Waker"])
 		.collect();
 	let all: String = exports.iter().map(|name| format!("\t\"{name}\",\n")).collect();
 	let native = indent_by(NATIVE, 1);
@@ -278,8 +300,6 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\"\"\"The pub API of {packages}, over the CPython extension built into the library beside this file.\"\"\"\n\n\
 		from __future__ import annotations\n\n\
 		{IMPORTS}__all__ = [\n{all}]\n\n\
-		if _typing.TYPE_CHECKING:\n\
-		\timport dataclasses as _dataclasses\n\n\
 		_T = _typing.TypeVar(\"_T\")\n\n\n\
 		def _get_running_loop() -> _asyncio.AbstractEventLoop:\n\
 		\t\"\"\"The running asyncio event loop, which every future and `Waker` of this module runs on.\"\"\"\n\
@@ -300,7 +320,15 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t\tm = _typing.cast(\"_typing.Mapping[_object, _object]\", a)\n\
 		\t\tn = _typing.cast(\"_typing.Mapping[_object, _object]\", b)\n\
 		\t\treturn m.keys() == n.keys() and _all(_same(v, n[k]) for k, v in m.items())\n\
-		\tif a is None or b is None or _isinstance(a, (_int, _float, _str)):\n\
+		\tif _isinstance(a, (_std.Ok, _std.Option)):\n\
+		\t\tx = _typing.cast(\"_std.Ok[_object] | _std.Option[_object]\", a)\n\
+		\t\ty = _typing.cast(\"_std.Ok[_object] | _std.Option[_object]\", b)\n\
+		\t\treturn _type(x) is _type(y) and _same(x.value, y.value)\n\
+		\tif _isinstance(a, _std.Err):\n\
+		\t\te = _typing.cast(\"_std.Err[_object]\", a)\n\
+		\t\tf = _typing.cast(\"_std.Err[_object]\", b)\n\
+		\t\treturn _isinstance(b, _std.Err) and _same(e.error, f.error)\n\
+		\tif a is None or b is None or _isinstance(a, (_int, _float, _str, _set)):\n\
 		\t\treturn a == b\n\
 		\ttry:\n\
 		\t\t# Any buffer, through a memoryview, which compares numbers as Rust does, where\n\
@@ -343,6 +371,8 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, contract: u64) -> Result<O
 		\t\traise _ImportError(\"{p}.py and the library are from different builds\")\n\
 		\tif _n.std_abi() != {std_abi}:\n\
 		\t\traise _ImportError(\"{p}.py and the library use different std ABIs\")\n\
+		\tif _std.ABI != {std_abi}:\n\
+		\t\traise _ImportError(f\"{p}.py needs rust2_std of std ABI {std_abi}, not {{_std.ABI}}\")\n\
 		_PENDING = _n.PENDING\n\n\n",
 		std_abi = crate::glue::STD_ABI,
 	);
@@ -513,6 +543,9 @@ struct Gen<'a> {
 	abi: &'a Abi<'a>,
 	/// Each exported type's name, by its C name.
 	classes: HashMap<String, String>,
+	/// What holds a borrow each function's call takes past it, as an error names it, by
+	/// the function's C name, which `<prefix>_status_holder` gives.
+	holders: BTreeMap<String, String>,
 	/// The classes, then the module-level functions.
 	py: String,
 	top: String,
@@ -540,9 +573,11 @@ struct Gen<'a> {
 	/// Each module-level Python name, with what claimed it.
 	names: BTreeMap<String, String>,
 	/// The suffix of the glue's `r_` and `w_` of each option, tuple, and list type by
-	/// its C struct and what the struct holds: types of one struct, such as a `Vec` of
-	/// `SocketAddrV4` and one of `SocketAddr`, convert apart.
-	converters: HashMap<(String, Vec<Type>), String>,
+	/// its C struct, what the struct holds, and whether it is a native map or set: types of
+	/// one struct, such as a `Vec` of `SocketAddrV4` and one of `SocketAddr`, convert apart.
+	converters: HashMap<(String, Vec<Type>, bool), String>,
+	/// The glue's helpers defined once, by name.
+	helpers: BTreeSet<String>,
 	errors: Vec<String>,
 	/// The targets of the item being written, whose native functions check theirs.
 	on: On,
@@ -600,14 +635,18 @@ impl<'a> Gen<'a> {
 	fn py_ty(&self, ty: &Type) -> String {
 		let abi = self.abi;
 		match ty {
+			Type::ValueFuture(output) => format!("_typing.Awaitable[{}]", self.py_handed(&output.ok)),
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => Abi::array_class(*n),
 			Type::Unit => "None".to_string(),
 			Type::Bool => "_bool".to_string(),
-			Type::Int(_) | Type::NonZero(_) | Type::U128 => "_int".to_string(),
+			Type::Int(_) | Type::U128 | Type::I128 => "_int".to_string(),
+			Type::NonZero(_) | Type::NonZeroU128 | Type::NonZeroI128 => "NonZero".to_string(),
 			Type::F32 | Type::F64 => "_float".to_string(),
-			Type::Char | Type::Str | Type::String | Type::Path | Type::PathBuf => "_str".to_string(),
+			Type::Char => "Scalar".to_string(),
+			Type::Str | Type::String => "Str".to_string(),
+			Type::Path | Type::PathBuf => "_str".to_string(),
 			Type::Slice | Type::Vec | Type::Bytes => "_memoryview".to_string(),
 			Type::Duration => "Duration".to_string(),
 			Type::SocketAddr(family) => match family {
@@ -618,13 +657,24 @@ impl<'a> Gen<'a> {
 			Type::IpAddr(Family::V4) => "_ipaddress.IPv4Address".to_string(),
 			Type::IpAddr(Family::V6) => "_ipaddress.IPv6Address".to_string(),
 			Type::IpAddr(Family::Any) => "_ipaddress.IPv4Address | _ipaddress.IPv6Address".to_string(),
+			Type::List(Collection::HashMap, pair) if native(ty) => {
+				let (key, value) = pair_of(pair);
+				format!("_dict[{}, {}]", self.py_ty(key), self.py_ty(value))
+			}
+			Type::List(Collection::HashSet, key) if native(ty) => format!("_set[{}]", self.py_ty(key)),
 			Type::List(_, inner) if ty.block().is_some() => format!("_array.array[{}]", self.py_ty(inner)),
 			Type::List(_, inner) => format!("_list[{}]", self.py_ty(inner)),
 			Type::Waker => "Waker".to_string(),
 			Type::Reader => "ForeignReader".to_string(),
 			Type::Future => "_typing.Awaitable[None]".to_string(),
-			Type::Option(inner) => format!("{} | None", self.py_ty(inner)),
-			Type::Box(inner) | Type::Ref(_, inner) => self.py_ty(inner),
+			// A function generic over its input future's output returns what each such input
+			// produces, `_T`; it takes an input whose output Rust only drops as one of anything.
+			Type::PayloadFuture(true) => "_typing.Awaitable[_T]".to_string(),
+			Type::PayloadFuture(false) => "_typing.Awaitable[_object]".to_string(),
+			Type::Payload => "_T".to_string(),
+			Type::Option(inner) => format!("{} | None", self.py_some(inner, &|ty| self.py_ty(ty))),
+			Type::Result(ok, err) => format!("_std.Result[{}, {}]", self.py_ty(ok), self.py_ty(err)),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.py_ty(inner),
 			Type::Record(i) => self.class(&abi.record(*i)),
 			Type::Enum(i) => self.class(&abi.enumeration(*i)),
 			Type::Object(i) => self.class(&abi.object(*i)),
@@ -632,7 +682,7 @@ impl<'a> Gen<'a> {
 			Type::Closure(closure_) => {
 				let (params, ret) = (&closure_.params, &closure_.ok);
 				let params: Vec<String> = params.iter().map(|p| self.py_lent(p)).collect();
-				format!("_typing.Callable[[{}], {}]", params.join(", "), self.py_param(ret))
+				format!("_typing.Callable[[{}], {}]", params.join(", "), self.py_handed(ret))
 			}
 			Type::Range(_) => "_range".to_string(),
 			Type::Bound(_) | Type::Bounds(_) => self.class(&abi.range(ty)),
@@ -643,11 +693,30 @@ impl<'a> Gen<'a> {
 		}
 	}
 
+	/// The Python annotation of `Some` of an `Option<ty>`, each as `py` annotates it: an
+	/// `Option` inside is the runtime's `Option`, which tells its `None` from the outer one's.
+	fn py_some(&self, ty: &Type, py: &dyn Fn(&Type) -> String) -> String {
+		match ty {
+			Type::Box(inner) | Type::Ref(_, inner) => self.py_some(inner, py),
+			Type::Option(inner) => format!("_std.Option[{}]", self.py_some(inner, py)),
+			ty => py(ty),
+		}
+	}
+
 	/// The Python annotation of a parameter of type `ty`, or of what Python returns to Rust:
 	/// its bytes are any buffer, its path any path, and its list any iterable, which
 	/// `rt::list_in` reads once.
 	fn py_param(&self, ty: &Type) -> String {
 		self.py_in(ty, "_typing.Iterable")
+	}
+
+	/// The Python annotation of what Python hands back to Rust, a closure's return or an
+	/// awaitable's output: as a parameter's, but text any `str`.
+	fn py_handed(&self, ty: &Type) -> String {
+		match ty {
+			Type::Str | Type::String => "_str".to_string(),
+			_ => self.py_param(ty),
+		}
 	}
 
 	/// The Python annotation of a record's field of type `ty`: as a parameter's, but its list
@@ -665,11 +734,18 @@ impl<'a> Gen<'a> {
 			Type::Path | Type::PathBuf => "_str".to_string(),
 			// Python's own IPv6 address may leave out its flowinfo and scope_id.
 			Type::SocketAddr(Family::V6) => format!("{V4} | {V6}"),
+			// Covariant in its values, which any mapping's are.
+			Type::List(Collection::HashMap, pair) if native(ty) => {
+				let (key, value) = pair_of(pair);
+				format!("_typing.Mapping[{}, {}]", self.py_ty(key), self.py_in(value, list))
+			}
+			Type::List(Collection::HashSet, key) if native(ty) => format!("_typing.AbstractSet[{}]", self.py_ty(key)),
 			// Any buffer of its numbers, as numpy's arrays are too.
 			Type::List(..) if ty.block().is_some() => format!("{} | _memoryview", self.py_ty(ty)),
 			Type::List(_, inner) => format!("{list}[{}]", self.py_in(inner, list)),
-			Type::Option(inner) => format!("{} | None", self.py_in(inner, list)),
-			Type::Box(inner) | Type::Ref(_, inner) => self.py_in(inner, list),
+			Type::Option(inner) => format!("{} | None", self.py_some(inner, &|ty| self.py_in(ty, list))),
+			Type::Result(ok, err) => format!("_std.Result[{}, {}]", self.py_in(ok, list), self.py_in(err, list)),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.py_in(inner, list),
 			Type::Tuple(elements) => {
 				let elements: Vec<String> = elements.iter().map(|e| self.py_in(e, list)).collect();
 				format!("_tuple[{}]", elements.join(", "))
@@ -685,6 +761,13 @@ impl<'a> Gen<'a> {
 	fn lift(&mut self, ty: &Type, o: &str, t: &str) -> String {
 		let abi = self.abi;
 		match ty {
+			Type::ValueFuture(output) => {
+				let poll = self.value_future(output);
+				format!(
+					"rt::value_future_in({o}, s).map(|f| crate::{} {{ poll: Some({poll}), free: f.free, data: f.data }})",
+					Abi::output_future(&abi.output(output))
+				)
+			}
 			Type::Const(_) => unreachable!("a const argument is no value"),
 			Type::Jni(_) => unreachable!("only Kotlin exports what takes a JNI value"),
 			Type::Array(n) => format!(
@@ -701,10 +784,18 @@ impl<'a> Gen<'a> {
 			Type::Slice | Type::Vec | Type::Bytes => format!("rt::bytes_in({o}, s, {t})"),
 			Type::Path | Type::PathBuf => format!("rt::path_in({o}, s)"),
 			Type::U128 => format!("rt::u128_in({o})"),
+			Type::I128 => format!("rt::i128_in({o})"),
+			Type::NonZeroU128 => format!("rt::nonzero_wide({o}, rt::u128_in)"),
+			Type::NonZeroI128 => format!("rt::nonzero_wide({o}, rt::i128_in)"),
 			Type::Duration => format!("rt::duration_in({o})"),
 			Type::SocketAddr(family) | Type::IpAddr(family) => format!("rt::{}_in({o})", addr_fn(ty, *family)),
+			// Read as a `Vec`'s items, then checked for their count.
+			Type::List(Collection::Array(n), inner) => format!(
+				"rt::sized({}, {n})",
+				self.lift(&Type::List(Collection::Vec, inner.clone()), o, t)
+			),
 			Type::List(_, inner) if ty.block().is_some() => format!("rt::block_in::<{}>({o}, s)", number(inner)),
-			Type::List(..) => format!("r_{}({o}, s, {t})", self.converter(ty)),
+			Type::List(..) | Type::Result(..) => format!("r_{}({o}, s, {t})", self.converter(ty)),
 			Type::Option(inner) => match inner.base() {
 				Type::Object(i) => format!("rt::hold_opt({o}, {}, s)", self.t(&abi.object(*i))),
 				base if Abi::is_buf(base) => {
@@ -717,7 +808,8 @@ impl<'a> Gen<'a> {
 				}
 				_ => format!("r_{}({o}, s, {t})", self.converter(ty)),
 			},
-			Type::Box(inner) => self.lift(inner, o, t),
+			// An `Arc` is its object's handle, whose owned value Rust moves into a new one.
+			Type::Box(inner) | Type::Arc(inner) => self.lift(inner, o, t),
 			Type::Ref(_, inner) => self.lift(inner, o, t),
 			Type::Record(_) => format!("r_{}({o}, s, {t})", self.c_struct(ty)),
 			Type::Enum(i) if abi.api.enums[*i].variants.iter().any(|v| !abi.api.everywhere(v.on)) => {
@@ -743,10 +835,11 @@ impl<'a> Gen<'a> {
 			Type::Waker => format!("rt::waker_in({o}, s)"),
 			Type::Reader => format!("rt::reader_in({o})"),
 			Type::Future => format!("rt::future_in({o}, s)"),
+			Type::PayloadFuture(_) => format!("rt::payload_future_in({o}, s)"),
 			Type::Range(int) => format!("rt::range_in::<{}>({o})", int.rust()),
 			Type::Bound(_) | Type::Bounds(_) => format!("r_{}({o}, s)", abi.range(ty)),
 			Type::Tuple(_) => format!("r_{}({o}, s, {t})", self.converter(ty)),
-			Type::Unit | Type::Closure(..) => unreachable!("{ty:?} is no value Python passes"),
+			Type::Unit | Type::Payload | Type::Closure(..) => unreachable!("{ty:?} is no value Python passes"),
 		}
 	}
 
@@ -760,8 +853,10 @@ impl<'a> Gen<'a> {
 			Type::Array(n) => format!("rt::array_out(&{v}.items, {})", self.t(&abi.array(*n))),
 			Type::Unit => "rt::none()".to_string(),
 			Type::Bool => format!("rt::bool_out({v})"),
-			Type::Int(int) | Type::NonZero(int) if signed(*int) => format!("rt::int_out({v} as i64)"),
-			Type::Int(_) | Type::NonZero(_) => format!("rt::uint_out({v} as u64)"),
+			Type::Int(int) if signed(*int) => format!("rt::int_out({v} as i64)"),
+			Type::Int(_) => format!("rt::uint_out({v} as u64)"),
+			Type::NonZero(int) if signed(*int) => format!("rt::nonzero_out(rt::int_out({v} as i64))"),
+			Type::NonZero(_) => format!("rt::nonzero_out(rt::uint_out({v} as u64))"),
 			Type::F32 => format!("rt::f32_out({v})"),
 			Type::F64 => format!("rt::float_out({v})"),
 			Type::Char => format!("rt::char_out({v})"),
@@ -769,10 +864,13 @@ impl<'a> Gen<'a> {
 			Type::Slice | Type::Vec | Type::Bytes => format!("rt::bytes_out({v})"),
 			Type::Path | Type::PathBuf => format!("rt::path_out({v})"),
 			Type::U128 => format!("rt::u128_out({v})"),
+			Type::I128 => format!("rt::i128_out({v})"),
+			Type::NonZeroU128 => format!("rt::nonzero_out(rt::u128_out({v}))"),
+			Type::NonZeroI128 => format!("rt::nonzero_out(rt::i128_out({v}))"),
 			Type::Duration => format!("rt::duration_out({v})"),
 			Type::SocketAddr(family) | Type::IpAddr(family) => format!("rt::{}_out({v})", addr_fn(ty, *family)),
 			Type::List(_, inner) if ty.block().is_some() => format!("rt::block_out::<{}>({v})", number(inner)),
-			Type::List(..) => format!("w_{}({v})", self.converter(ty)),
+			Type::List(..) | Type::Result(..) => format!("w_{}({v})", self.converter(ty)),
 			Type::Option(inner) => match inner.base() {
 				Type::Object(i) => format!(
 					"rt::object_opt({v}, {}, crate::{})",
@@ -785,7 +883,8 @@ impl<'a> Gen<'a> {
 				}
 				_ => format!("w_{}({v})", self.converter(ty)),
 			},
-			Type::Box(inner) | Type::Ref(_, inner) => self.lower(inner, v),
+			// A returned `Arc` is an owned handle sharing it.
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.lower(inner, v),
 			Type::Record(_) => format!("w_{}({v})", self.c_struct(ty)),
 			Type::Enum(i) => match abi.api.enums[*i].plain() {
 				true => format!("rt::member({}, {v} as i64)", self.t(&abi.enumeration(*i))),
@@ -806,7 +905,14 @@ impl<'a> Gen<'a> {
 			Type::Waker => format!(
 				"/* SAFETY: a waker the C function returned, which this call now owns. */ unsafe {{ rt::waker_out({v}) }}"
 			),
-			Type::Callback(..) | Type::Closure(..) | Type::Future | Type::Reader => {
+			// What one of its awaitables produced, handed back: its value, or its exception raised.
+			Type::Payload => format!("rt::payload_out({v})"),
+			Type::Callback(..)
+			| Type::Closure(..)
+			| Type::Future
+			| Type::PayloadFuture(_)
+			| Type::ValueFuture(_)
+			| Type::Reader => {
 				unreachable!("{ty:?} is no value Rust returns")
 			}
 		}
@@ -831,10 +937,17 @@ impl<'a> Gen<'a> {
 			Type::Option(inner) => (vec![*inner], vec![abi.options[&c].clone()]),
 			Type::List(_, elem) => (vec![*elem], vec![abi.lists[&c].clone()]),
 			Type::Tuple(elements) => (elements, abi.tuples[&c].clone()),
+			Type::Result(ok, err) => {
+				let (made_ok, made_err) = abi.results[&c].clone();
+				(vec![*ok, *err], vec![made_ok, made_err])
+			}
 			other => unreachable!("{other:?} has no converter"),
 		};
 		let held: Vec<Type> = held.iter().map(strip_refs).collect();
-		let key = (c.clone(), held.clone());
+		// A native map or set shares its C struct, and so its pairs or items, with a list of
+		// them, which converts apart.
+		let native = native(&strip_refs(ty));
+		let key = (c.clone(), held.clone(), native);
 		if let Some(name) = self.converters.get(&key) {
 			return name.clone();
 		}
@@ -843,13 +956,14 @@ impl<'a> Gen<'a> {
 			abi.options.contains_key(name)
 				|| abi.lists.contains_key(name)
 				|| abi.tuples.contains_key(name)
+				|| abi.results.contains_key(name)
 				|| abi.ranges.contains_key(name)
 				|| abi.arrays.contains_key(name)
 				|| !abi.types_named(name).is_empty()
 				|| self.converters.values().any(|n| n == name)
 		};
 		let made: Vec<Type> = made.iter().map(strip_refs).collect();
-		let name = match held == made {
+		let name = match held == made && !native {
 			true => c.clone(),
 			false => (self.converters.len() + 2..)
 				.map(|k| format!("{c_}_{k}"))
@@ -859,7 +973,8 @@ impl<'a> Gen<'a> {
 		self.converters.insert(key, name.clone());
 		match strip_refs(ty) {
 			Type::Option(_) => self.option(&name, &c, &held[0]),
-			Type::List(..) => self.list(&name, &c, &held[0]),
+			Type::List(collection, _) => self.list(&name, &c, &held[0], native.then_some(collection)),
+			Type::Result(..) => self.result(&name, &c, &held[0], &held[1]),
 			_ => self.tuple(&name, &c, &held),
 		}
 		name
@@ -1090,7 +1205,7 @@ impl<'a> Gen<'a> {
 			"a[0]",
 			"false",
 		);
-		let (status, arg, check) = match self.abi.traits_status_of(&ty) {
+		let (status, arg, check) = match self.abi.value_status(&ty) {
 			true => (
 				"let mut status = 0;\n\t\t",
 				", &mut status",
@@ -1181,8 +1296,15 @@ impl<'a> Gen<'a> {
 
 	/// The glue of an option struct `c` holding `inner`, as `r_<name>` and `w_<name>`.
 	fn option(&mut self, name: &str, c: &str, inner: &Type) {
-		let read = self.lift(inner, "o", "take");
-		let write = self.lower(inner, "v.value");
+		let mut read = self.lift(inner, "o", "take");
+		let mut write = self.lower(inner, "v.value");
+		// An `Option` inside is the runtime's, holding its `T` or `None`.
+		if let Type::Option(_) = strip_box(inner) {
+			let t = self.register("OPTION", "_std.Option".to_string());
+			let value = self.key("value");
+			read = format!("rt::field(o, {t}, {value}, s).and_then(|o| {read})");
+			write = format!("rt::record({t}, vec![({value}, {write})])");
+		}
 		let _ = write!(
 			self.glue,
 			"fn r_{name}(o: *mut PyObject, s: &mut rt::Scope, take: bool) -> R<crate::{c}> {{\n\tmatch rt::is_none(o) {{\n\t\ttrue => Ok(crate::{c} {{ some: false, value: unsafe {{ std::mem::zeroed() }} }}),\n\t\tfalse => Ok(crate::{c} {{ some: true, value: {}? }}),\n\t}}\n}}\n\nfn w_{name}(v: crate::{c}) -> R<Obj> {{\n\tmatch v.some {{\n\t\ttrue => {write},\n\t\tfalse => rt::none(),\n\t}}\n}}\n\n",
@@ -1211,14 +1333,58 @@ impl<'a> Gen<'a> {
 		);
 	}
 
-	/// The glue of a `Vec`'s array `c`, as `r_<name>` and `w_<name>`.
-	fn list(&mut self, name: &str, c: &str, elem: &Type) {
+	/// The glue of a `Result` struct `c` of `ok` and `err`, as `r_<name>` and `w_<name>`: the
+	/// runtime's `Ok` holding its value, or its `Err` holding its error, of which a `()` is
+	/// `None` and no field of the struct.
+	fn result(&mut self, name: &str, c: &str, ok: &Type, err: &Type) {
+		let t_ok = self.register("OK", "_std.Ok".to_string());
+		let t_err = self.register("ERR", "_std.Err".to_string());
+		// Each side's field of the struct, read from `x`, or zeroed while the other holds.
+		let mut side = |ty: &Type, field: &str| match ty {
+			Type::Unit => (
+				"rt::unit_in(x)?;".to_string(),
+				String::new(),
+				String::new(),
+				"rt::none()".to_string(),
+			),
+			ty => (
+				format!("let {field} = {}?;", self.lift(ty, "x", "take")),
+				format!(", {field}"),
+				format!(", {field}: unsafe {{ std::mem::zeroed() }}"),
+				self.lower(ty, &format!("v.{field}")),
+			),
+		};
+		let (read_value, value, no_value, write_value) = side(ok, "value");
+		let (read_error, error, no_error, write_error) = side(err, "error");
+		let (k_value, k_error) = (self.key("value"), self.key("error"));
+		let read_ok = format!(
+			"let x = rt::attr(o, {k_value}, s)?;\n\t\t{read_value}\n\t\tOk(crate::{c} {{ ok: true{value}{no_error} }})"
+		);
+		let read_err = format!(
+			"let x = rt::attr(o, {k_error}, s)?;\n\t\t{read_error}\n\t\tOk(crate::{c} {{ ok: false{no_value}{error} }})"
+		);
+		let write_ok = format!("rt::record({t_ok}, vec![({k_value}, {write_value})])");
+		let write_err = format!("rt::record({t_err}, vec![({k_error}, {write_error})])");
+		let _ = write!(
+			self.glue,
+			"fn r_{name}(o: *mut PyObject, s: &mut rt::Scope, take: bool) -> R<crate::{c}> {{\n\tlet _ = take;\n\tif rt::is(o, {t_ok}) {{\n\t\t{read_ok}\n\t}} else {{\n\t\trt::check(o, {t_err})?;\n\t\t{read_err}\n\t}}\n}}\n\nfn w_{name}(v: crate::{c}) -> R<Obj> {{\n\tmatch v.ok {{\n\t\ttrue => {write_ok},\n\t\tfalse => {write_err},\n\t}}\n}}\n\n"
+		);
+	}
+
+	/// The glue of a `Vec`'s array `c`, as `r_<name>` and `w_<name>`: a `dict` of its pairs or
+	/// a `set` of its items for the `native` map or set that crosses as one.
+	fn list(&mut self, name: &str, c: &str, elem: &Type, native: Option<Collection>) {
 		// An array's items are behind its pointer, which Rust only reads.
 		let read = self.lift(elem, "o", "false");
 		let write = self.lower(elem, "e");
+		let (read_fn, write_fn) = match native {
+			Some(Collection::HashMap) => ("map_in", "dict_out"),
+			Some(Collection::HashSet) => ("list_in", "set_out"),
+			_ => ("list_in", "list_out"),
+		};
 		let _ = write!(
 			self.glue,
-			"fn r_{name}(o: *mut PyObject, s: &mut rt::Scope, take: bool) -> R<crate::{c}> {{\n\trt::list_in(o, s, |o, s| {read})\n}}\n\nfn w_{name}(v: crate::{c}) -> R<Obj> {{\n\trt::list_out(v, |e| {write})\n}}\n\n"
+			"fn r_{name}(o: *mut PyObject, s: &mut rt::Scope, take: bool) -> R<crate::{c}> {{\n\trt::{read_fn}(o, s, |o, s| {read})\n}}\n\nfn w_{name}(v: crate::{c}) -> R<Obj> {{\n\trt::{write_fn}(v, |e| {write})\n}}\n\n"
 		);
 	}
 
@@ -1245,13 +1411,14 @@ impl<'a> Gen<'a> {
 			false => "&this",
 		};
 		// An object whose run-time checks may fail passes each its status, which raises.
-		let checked = self.abi.traits_status_of(ty);
+		let checked = self.abi.value_status(ty);
 		let (status, arg) = match checked {
 			true => ("let mut status = 0;\n\t\t", ", &mut status"),
 			false => ("", ""),
 		};
-		let check = |suffix: &str| match checked {
-			true => format!("\n\t\ts.status(status, \"{c_}_{suffix}\")?;"),
+		// Each names the call by its Python member.
+		let check = |member: &str| match checked {
+			true => format!("\n\t\ts.status(status, \"{class}.{member}\")?;"),
 			false => String::new(),
 		};
 		// A leaf keeps the GIL, which no part of it can wait on: see `Abi::leaf`.
@@ -1277,19 +1444,19 @@ impl<'a> Gen<'a> {
 				d,
 				&format!(
 					"let this = {this}?;\n\t\t{status}let ret = {call};{}\n\t\ts.done();\n\t\t{lower}",
-					check(suffix)
+					check(member)
 				),
 			);
 		};
 		let shown = self.abi.api.shown(ty);
 		if t.display {
 			crate::lock::trait_member(&mut self.locked, shown, "Display", "__str__");
-			unary(self, "to_string", "__str__", "", "rt::str_out(ret)".to_string());
+			unary(self, "to_string", "__str__", "", "rt::text_out(ret)".to_string());
 			body.native.push("\tdef __str__(self) -> _str: ...\n".to_string());
 		}
 		if t.debug {
 			crate::lock::trait_member(&mut self.locked, shown, "Debug", "__repr__");
-			unary(self, "debug", "__repr__", "", "rt::str_out(ret)".to_string());
+			unary(self, "debug", "__repr__", "", "rt::text_out(ret)".to_string());
 			body.native.push("\tdef __repr__(self) -> _str: ...\n".to_string());
 		}
 		if object && t.clone {
@@ -1323,7 +1490,7 @@ impl<'a> Gen<'a> {
 				2,
 				&format!(
 					"let this = {this}?;\n\t\tlet other = {other}?;\n\t\t{status}let ret = {call};{}\n\t\ts.done();\n\t\trt::bool_out(ret)",
-					check("eq")
+					check("__eq__")
 				),
 			);
 			// Python makes a class that defines `__eq__` alone unhashable, as `Eq` without `Hash` is.
@@ -1909,12 +2076,68 @@ impl<'a> Gen<'a> {
 		);
 	}
 
+	/// The glue's poll of an awaitable of a value of `output`, defined once: once the awaitable
+	/// is done, it sets its value, or for a `Result`, the error of the exception holding it,
+	/// in the poll's slot, through the setter Rust exports, as a call passes a parameter taken
+	/// by value. Any other exception, or a value of another type, aborts, as does a failed
+	/// check, naming the setter.
+	fn value_future(&mut self, output: &FutureOutput) -> String {
+		let abi = self.abi;
+		let stem = abi.output(output);
+		let poll = format!("slot_poll_{}", self.bare(&stem));
+		if !self.helpers.insert(poll.clone()) {
+			return poll;
+		}
+		let set = abi.slot_set(output);
+		let value = match &output.ok {
+			Type::Unit => format!("rt::Outcome::Value(_) => crate::{}(slot),", set.name),
+			ok => format!(
+				"rt::Outcome::Value(v) => {{\n\t\t\t\tlet p = {}?;\n\t\t\t\tcrate::{}({});\n\t\t\t}}",
+				self.handed(ok, "v.ptr()"),
+				set.name,
+				setter_args(&set)
+			),
+		};
+		let raised = match (&output.err, abi.slot_fail(output)) {
+			// A `()` error is no value: the exception alone fails it.
+			(Some(Type::Unit), Some(fail)) => format!(
+				"rt::Outcome::Raised(e) => {{\n\t\t\t\trt::raised_error(e, {})?;\n\t\t\t\tcrate::{}(slot);\n\t\t\t}}",
+				self.exception(&Type::Unit),
+				fail.name,
+			),
+			(Some(err), Some(fail)) => format!(
+				"rt::Outcome::Raised(e) => {{\n\t\t\t\tlet e = rt::raised_error(e, {})?;\n\t\t\t\tlet p = {}?;\n\t\t\t\tcrate::{}({});\n\t\t\t}}",
+				self.exception(err),
+				self.handed(err, "e.ptr()"),
+				fail.name,
+				setter_args(&fail)
+			),
+			_ => "rt::Outcome::Raised(e) => return rt::reraise(e),".to_string(),
+		};
+		let slot = Abi::output_slot(&stem);
+		let _ = write!(
+			self.glue,
+			"unsafe extern \"C\" fn {poll}(data: *mut std::ffi::c_void, w: crate::rt::Waker, slot: *mut crate::{slot}) -> bool {{\n\tunsafe {{\n\t\trt::poll_value(data, w, |outcome| {{\n\t\t\tlet s = &mut rt::Scope::default();\n\t\t\tmatch outcome {{\n\t\t\t\t{value}\n\t\t\t\t{raised}\n\t\t\t}}\n\t\t\ts.done();\n\t\t\tOk(())\n\t\t}})\n\t}}\n}}\n\n"
+		);
+		poll
+	}
+
+	/// The glue's expression, an `R<C>`, of the Python object `o` an awaitable produces or
+	/// raises as the C value of `ty`: text any `str`, which Python hands back rather than
+	/// passing to a call.
+	fn handed(&mut self, ty: &Type, o: &str) -> String {
+		match ty {
+			Type::Str | Type::String => format!("rt::text_in({o})"),
+			_ => self.lift(ty, o, "true"),
+		}
+	}
+
 	/// The glue's expression, an `R<C>`, of the Python object `o` a closure returns as the
 	/// C value of `ty` that Rust then owns: a string copied, as `<prefix>_buf_copy` makes
 	/// one.
 	fn given(&mut self, ty: &Type, o: &str) -> String {
 		match ty {
-			Type::String => format!("rt::str_given({o})"),
+			Type::String => format!("rt::text_given({o})"),
 			_ => self.lift(ty, o, "false"),
 		}
 	}
@@ -1948,12 +2171,7 @@ impl<'a> Gen<'a> {
 	/// The Sphinx role and target a link names for `target`, if Python has it.
 	fn link(&self, target: doc::Target<'_>) -> Option<(&'static str, String)> {
 		let abi = self.abi;
-		let owner = |owner: doc::Owner| match owner {
-			doc::Owner::Record(i) => self.class(&abi.record(i)),
-			doc::Owner::Enum(i) => self.class(&abi.enumeration(i)),
-			doc::Owner::Object(i) => self.class(&abi.object(i)),
-			doc::Owner::Callback(i) => self.class(&abi.callback(i)),
-		};
+		let owner = |owner: doc::Owner| self.class(&abi.owner_c_name(owner));
 		Some(match target {
 			doc::Target::Record(i) => ("class", owner(doc::Owner::Record(i))),
 			doc::Target::Enum(i) => ("class", owner(doc::Owner::Enum(i))),
@@ -2007,12 +2225,21 @@ impl<'a> Gen<'a> {
 
 	/// The registry's index of the exception class an error of type `e` raises.
 	fn exception(&mut self, e: &Type) -> String {
+		// Upper case, as the runtime's `OPTION`, `OK`, and `ERR` are: no C name or `exc_` key of
+		// an export's own is.
+		if *e == Type::Unit {
+			return self.register("UNIT_EXCEPTION", "_std.UnitException".to_string());
+		}
 		let name = self.thrown(e);
 		self.t(&format!("exc_{name}"))
 	}
 
-	/// The name of the exception class an error of type `e` raises, made once per type.
+	/// The name of the exception class an error of type `e` raises, made once per type: a
+	/// `()`'s is the runtime's, which every export shares.
 	fn thrown(&mut self, e: &Type) -> String {
+		if *e == Type::Unit {
+			return "rust2_std.UnitException".to_string();
+		}
 		let py = self.py_ty(e);
 		// Named for Rust's type, as Python's `str` reads as no type of its own.
 		let name = match e {
@@ -2199,6 +2426,14 @@ impl<'a> Gen<'a> {
 		};
 
 		crate::lock::function(&mut self.locked, function, &member);
+		// Its Python name, which a failed check's error names the call by.
+		let host = match &owner_c {
+			Some(c) => format!("{}.{member}", self.class(c)),
+			None => member.clone(),
+		};
+		if export.call.status().is_some() && abi::holds(function) {
+			self.holders.insert(export.held.clone(), abi::holder(function, &host));
+		}
 
 		// The glue: each argument read, the call, and its value lowered.
 		let mut stmts = Vec::new();
@@ -2302,7 +2537,7 @@ impl<'a> Gen<'a> {
 		let (status, check) = match export.call.status() {
 			Some(_) => (
 				"let mut status = 0;\n\t\t".to_string(),
-				format!("\n\t\ts.status(status, \"{c_name}\")?;"),
+				format!("\n\t\ts.status(status, \"{host}\")?;"),
 			),
 			None => (String::new(), String::new()),
 		};
@@ -2320,7 +2555,7 @@ impl<'a> Gen<'a> {
 				.collect();
 			// A poll of a future that is not `Send` on another thread raises.
 			let (ps, ps_check) = match poll.status() {
-				Some(_) => (", &mut ps", format!("\n\t\trt::check_status(ps, \"{}\")?;", poll.name)),
+				Some(_) => (", &mut ps", format!("\n\t\trt::check_status(ps, \"{host}\")?;")),
 				None => ("", String::new()),
 			};
 			let (decl, ptrs, value) = self.outs(
@@ -2338,13 +2573,16 @@ impl<'a> Gen<'a> {
 				ptrs.iter().map(|p| format!(", {p}")).collect::<String>(),
 				free.name,
 			);
+			// A payload's value may itself be a `_Future`, which the wrapper could not tell from
+			// a call that pends, so such a call always returns its future, unpolled.
 			stmts.push(format!(
 				"{status}let f = rt::call(|| crate::{c_name}({}));{check}\n\t\ts.done();\n\t\trt::start(f.cast(), poll_{c_name}, free_{c_name}, s, {})",
 				c_args.iter().chain(&status_arg).cloned().collect::<Vec<_>>().join(", "),
-				function.eager
+				function.eager || function.ok == Type::Payload
 			));
 		} else {
-			let (decl, ptrs, value) = match outs.is_empty() {
+			// A `Result<(), ()>` has no out, but its return says whether it failed.
+			let (decl, ptrs, value) = match outs.is_empty() && exception.is_none() {
 				true => {
 					let value = self.lower(&ok, "ret");
 					(String::new(), Vec::new(), value)
@@ -2394,6 +2632,14 @@ impl<'a> Gen<'a> {
 						"\nTo fail, it raises `{name}`, whose error Rust takes; any other exception aborts."
 					));
 				}
+			}
+			if let Type::ValueFuture(output) = &param.ty
+				&& let Some(err) = &output.err
+			{
+				let thrown = self.thrown(err);
+				text.push_str(&format!(
+					"\n\nTo fail, `{name}` raises `{thrown}`, whose error Rust takes; any other exception aborts."
+				));
 			}
 			if param.ty == Type::Ref(crate::ir::Mutability::Mut, Box::new(Type::Reader)) {
 				text.push_str(&format!(
@@ -2445,6 +2691,16 @@ impl<'a> Gen<'a> {
 		let params = py_params.join(", ");
 		// The glue's own is only declared, for type checkers.
 		let code = match (export.future.is_some(), function.eager) {
+			(true, false) if function.ok == Type::Payload => {
+				if !native_params.is_empty() {
+					native_params.push("/".to_string());
+				}
+				self.natives.push(format!(
+					"@_staticmethod\ndef {bare}({}) -> _Future[{ret}]: ...\n",
+					native_params.join(", ")
+				));
+				format!("async def {member}({params}) -> {ret}:\n{docs}\treturn await {native}")
+			}
 			(true, false) => {
 				if !native_params.is_empty() {
 					native_params.push("/".to_string());
@@ -2519,7 +2775,8 @@ impl<'a> Gen<'a> {
 			ok => vec![ok],
 		};
 		let mut values = Vec::new();
-		let mut error = String::new();
+		// A `()` error is no out: only the return says it.
+		let mut error = "rt::none()".to_string();
 		let mut holds = Vec::new();
 		let back = written.iter().map(|(_, ty)| ty);
 		for (k, ((name, _), ty)) in outs.iter().zip(back.chain(types).chain(err)).enumerate() {
@@ -2549,6 +2806,19 @@ impl<'a> Gen<'a> {
 		};
 		(decl.join("\n\t\t"), ptrs, value)
 	}
+}
+
+/// The arguments of a call of the slot setter `sig` with the slot `slot` and its value `p`,
+/// but for `()`: a failed check aborts, naming the setter.
+fn setter_args(sig: &abi::Sig) -> String {
+	let mut args = vec!["slot"];
+	if sig.params.len() > 1 && !abi::is_status(&sig.params[1].1) {
+		args.push("p");
+	}
+	if sig.status().is_some() {
+		args.push("std::ptr::null_mut()");
+	}
+	args.join(", ")
 }
 
 /// The glue's name for a socket address family.
@@ -2749,17 +3019,6 @@ fn deprecator(deprecated: Option<&str>) -> String {
 	}
 }
 
-/// `docs`, then the note of `deprecated`, where it has one.
-fn deprecation(docs: &str, deprecated: Option<&str>) -> String {
-	match deprecated {
-		Some("") => format!("{docs}\n\nDeprecated."),
-		Some(note) => format!("{docs}\n\nDeprecated: {note}"),
-		None => docs.to_string(),
-	}
-	.trim()
-	.to_string()
-}
-
 /// A Python string literal of `text`.
 fn py_str(text: &str) -> String {
 	let mut out = String::from("\"");
@@ -2808,6 +3067,20 @@ fn number(ty: &Type) -> &'static str {
 		Type::F32 => "f32",
 		Type::F64 => "f64",
 		other => unreachable!("{other:?} is no block's number"),
+	}
+}
+
+/// Whether `ty` is a `HashMap` or `HashSet` that crosses as Python's own `dict` or `set`, as
+/// [`abi::native_key`] says: Python compares a `str` by its code points, as Rust's `Eq` does.
+fn native(ty: &Type) -> bool {
+	matches!(ty, Type::List(collection, inner) if abi::native_key(collection, inner, true).is_some())
+}
+
+/// The key and value of a map's pair.
+fn pair_of(pair: &Type) -> (&Type, &Type) {
+	match pair {
+		Type::Tuple(kv) if kv.len() == 2 => (&kv[0], &kv[1]),
+		other => unreachable!("a map's pair is {other:?}"),
 	}
 }
 
@@ -2918,6 +3191,15 @@ mod tests {
 		for name in aliases.chain(bound) {
 			assert!(TAKEN.contains(&name), "the module's `{name}` is not in TAKEN");
 		}
+	}
+
+	/// `rust2_std`'s ABI is the one the glue's runtime crate is, which each module checks.
+	#[test]
+	fn std_abi_matches() {
+		assert!(
+			super::STD.contains(&format!("\nABI = {}\n", crate::glue::STD_ABI)),
+			"runtime/std.py's ABI is not rust2_std::ABI"
+		);
 	}
 
 	/// Every name the deprecation helper binds is taken, so no export shadows it.

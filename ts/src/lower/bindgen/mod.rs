@@ -236,7 +236,7 @@ pub(crate) fn glue<'tcx>(t: &Translator<'_, 'tcx>, instance: Instance<'tcx>) -> 
 	if of_trait.is_some()
 		&& tcx
 			.trait_impl_of_assoc(did)
-			.is_some_and(|imp| tcx.is_automatically_derived(imp))
+			.is_some_and(|imp| tcx.is_automatically_derived(imp) && from_macro(tcx, imp))
 		&& let sig = t.sig(did, instance.args)
 		&& let [input] = sig.inputs()
 		&& represented(*input)
@@ -255,7 +255,7 @@ pub(crate) fn glue<'tcx>(t: &Translator<'_, 'tcx>, instance: Instance<'tcx>) -> 
 				if is_js_value(tcx, self_ty.peel_refs())
 					|| tcx
 						.trait_impl_of_assoc(did)
-						.is_some_and(|imp| tcx.is_automatically_derived(imp)) =>
+						.is_some_and(|imp| rust2_driver::builtin_derived(tcx, imp)) =>
 			{
 				return Some(Glue::Identity);
 			}

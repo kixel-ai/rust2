@@ -21,9 +21,9 @@ Two callers, in [`ffi/moq/bench/caller`](/ffi/moq/bench/caller):
   show what the stand-in publisher adds.
 
 Every module of a caller runs it cold, on a fresh browser profile, in headless Chromium and
-Firefox, and must print the same lines as the first run, which include every frame's bytes and
-timestamp, the cancelled receive, and the reason each side's session and origin closed. A
-module missing an export the caller reaches fails the run, as the call throws.
+Firefox, and must print the same lines as the first run. These include every frame's bytes,
+its timestamp or unscaled group key as delivered, the cancelled receive, and the reason each
+side's session and origin closed. A call to a missing export fails the run.
 
 ## Results
 

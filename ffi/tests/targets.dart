@@ -37,7 +37,7 @@ final class Log extends api.Log {
 void main() {
   check(api.pointerBits(api.platform()) == 64, "the host's variant crosses");
   check(api.isFamily(api.Family.native), "the host's plain variant crosses");
-  lacks(() => api.wasmOnly(), 'api_wasm_only');
+  lacks(() => api.wasmOnly(), 'wasmOnly');
   lacks(() => api.wasmPage, 'API_WASM_PAGE');
   lacks(() => api.pointerBits(const api.PlatformWasm(bits: 32)), 'api_Platform.Wasm');
   lacks(() => api.isFamily(api.Family.wasm), 'api_Family.Wasm');
@@ -52,7 +52,7 @@ void main() {
   // later calls off the isolate's thread.
   final log = Log();
   check(api.onFirstThread(), 'a call while Rust holds no implementation');
-  lacks(() => api.wasmLog(log), 'api_wasm_log');
+  lacks(() => api.wasmLog(log), 'wasmLog');
   check(api.onFirstThread(), "a call after one this target lacks runs on the isolate's thread");
   check(log.closes == 0, 'a call this target lacks gives Rust no implementation');
   print('targets ok');

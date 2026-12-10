@@ -1,4 +1,4 @@
-# [M] Cross-platform rust2-ts verification, Windows fixes, and crabx dry-run spike
+# [M] Cross-platform rust2-ts verification, Windows launcher, and crabx dry-run spike
 
 ## Goal
 
@@ -10,8 +10,7 @@ Non-goals: publishing to crates.io or pushing release tags (owned by [publish](/
 
 Resolves the cross-platform and `crabx` pipeline unknowns for [prebuilt rust2-ts releases](/quest/m2/ts-release/README.md) (decided 2026-12-03):
 
-- **Fix Windows path handling in `rust2-ts`:**
-  - Normalize path separators in `ts/src/check.rs` (`real_dir`, `../<file>` in generated `tsconfig.json`, and matching `tsc`'s forward-slash diagnostics against `written` keys on Windows) and `ts/src/browser.rs` (`--remap-path-prefix`).
+- **Verify the Windows launcher** (rust2-ts's path fixes landed in [#1444](https://github.com/kixel-ai/rust2/pull/1444), which makes its tests pass on Windows):
   - Verify `ts/src/cli.rs`, `ts/src/driver.rs`, and the `rust2-driver` launcher handle Windows `.exe` sibling lookup, `PATH` DLL loading for `librustc_driver.dll`, and path canonicalization (`\\?\` prefix handling).
 - **Rule out genuinely unsupported targets without breaking native builds:**
   - `crabx` builds all 8 targets (`x86_64`/`aarch64` × `linux-gnu`, `linux-musl`, `apple-darwin`, `pc-windows-msvc`). `musl` cannot link `librustc_driver` dynamically (`crabx`'s pipeline rejects any musl binary with a dynamic interpreter). Gate `rust2-driver` in `ts/Cargo.toml` under `[target.'cfg(not(target_env = "musl"))'.dependencies]` (so Cargo never tries to compile `rust2-driver` on a musl runner lacking `rustc-dev` before reaching `ts/`'s guard) and add a target-gated `compile_error!` inside `ts/` (never in shared `rust2-driver`, so other tools are unaffected) for `target_env = "musl"`, gating out all `rustc_private`-dependent code on musl so `crabx`'s `rules_out` classifier recognizes the skip cleanly without secondary errors.

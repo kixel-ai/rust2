@@ -5,7 +5,7 @@ import { here } from "./located.ts";
 
 /** A default, untracked, of the tracked method. */
 export function via$located_Tracked(self: Inherits): rs.Location {
-	return at$located_Tracked(self, { file: "fixtures/lang/panics/src/located.rs", line: 58, col: 14 });
+	return at$located_Tracked(self, { file: "ts/fixtures/lang/panics/src/located.rs", line: 58, col: 14 });
 }
 
 /** Inherits the trait's `#[track_caller]`. */

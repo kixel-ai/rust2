@@ -10,11 +10,19 @@ export function clone$Clone_String(self: Tagged<rs.String>): Tagged<rs.String> {
 }
 
 export function fmt$fmt_Debug_String(self: Tagged<rs.String>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Tagged n of pin unit", [(f: rs.Formatter) => rs.u8Debug(self.n, f), (f: rs.Formatter) => rs.fmtWriteFmt(f, ["PhantomData<", "alloc::string::String", ">"]), (f: rs.Formatter) => rs.fmtWriteStr(f, "PhantomPinned"), (f: rs.Formatter) => rs.fmtUnit(self.unit, f)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self.n, f);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtWriteFmt(f, ["PhantomData<", "alloc::string::String", ">"]);
+	const _8: rs.Fmt = (f: rs.Formatter) => rs.fmtWriteStr(f, "PhantomPinned");
+	const _10: rs.Fmt = (f: rs.Formatter) => rs.fmtUnit(self.unit, f);
+	return rs.fmtDebugFields(f, "Tagged n of pin unit", [_4, _6, _8, _10]);
 }
 
 export function fmt$fmt_Debug_u8(self: Tagged<rs.u8>, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Tagged n of pin unit", [(f: rs.Formatter) => rs.u8Debug(self.n, f), (f: rs.Formatter) => rs.fmtWriteFmt(f, ["PhantomData<", "u8", ">"]), (f: rs.Formatter) => rs.fmtWriteStr(f, "PhantomPinned"), (f: rs.Formatter) => rs.fmtUnit(self.unit, f)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.u8Debug(self.n, f);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtWriteFmt(f, ["PhantomData<", "u8", ">"]);
+	const _8: rs.Fmt = (f: rs.Formatter) => rs.fmtWriteStr(f, "PhantomPinned");
+	const _10: rs.Fmt = (f: rs.Formatter) => rs.fmtUnit(self.unit, f);
+	return rs.fmtDebugFields(f, "Tagged n of pin unit", [_4, _6, _8, _10]);
 }
 
 export function default$Default_String(): Tagged<rs.String> {

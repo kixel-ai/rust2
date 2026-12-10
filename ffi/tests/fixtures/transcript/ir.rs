@@ -45,8 +45,12 @@ impl Api {
 	pub(crate) fn handles(&self, ty: &Type, out: &mut Vec<usize>, seen: &mut Vec<(bool, usize)>) {
 		match ty {
 			Type::Object(i) => out.push(*i),
-			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => {
+			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) | Type::Arc(inner) => {
 				self.handles(inner, out, seen)
+			}
+			Type::Result(ok, err) => {
+				self.handles(ok, out, seen);
+				self.handles(err, out, seen);
 			}
 			Type::Tuple(elements) => elements.iter().for_each(|ty| self.handles(ty, out, seen)),
 			Type::Record(i) if !seen.contains(&(false, *i)) => {
@@ -122,7 +126,6 @@ pub(crate) struct Object {
 	#[serde(default)]
 	pub(crate) shown: Option<Vec<String>>,
 	pub(crate) args: Vec<Type>,
-	pub(crate) sync: bool,
 	pub(crate) copy: bool,
 	pub(crate) shared: bool,
 	pub(crate) methods: Vec<Function>,
@@ -135,7 +138,6 @@ pub(crate) struct Object {
 pub(crate) struct Callback {
 	pub(crate) path: Vec<String>,
 	pub(crate) home: Home,
-	pub(crate) methods: Vec<Function>,
 }
 
 #[derive(Clone, Copy, Default, serde::Deserialize)]
@@ -167,9 +169,6 @@ pub(crate) struct Function {
 	pub(crate) ok: Type,
 	pub(crate) err: Option<Type>,
 	pub(crate) future: bool,
-	pub(crate) lends: bool,
-	#[serde(default)]
-	pub(crate) lends_mut: bool,
 	pub(crate) access: Access,
 	pub(crate) instance: Option<Instance>,
 }
@@ -218,7 +217,7 @@ pub(crate) enum Literal {
 	Int(Int, i128),
 }
 
-/// The IR's `Type`, and a `Result` besides, which the IR keeps apart as a function's `err`.
+/// The IR's `Type`.
 #[derive(Clone, PartialEq, Eq, Debug, serde::Deserialize)]
 pub(crate) enum Type {
 	Unit,
@@ -226,6 +225,9 @@ pub(crate) enum Type {
 	Int(Int),
 	NonZero(Int),
 	U128,
+	I128,
+	NonZeroU128,
+	NonZeroI128,
 	F32,
 	F64,
 	Char,
@@ -243,9 +245,18 @@ pub(crate) enum Type {
 	List(Collection, Box<Type>),
 	Waker,
 	Future,
+	PayloadFuture(bool),
+	/// A foreign future of a concrete output, which the transcript never passes.
+	ValueFuture(serde_json::Value),
+	Payload,
 	Reader,
 	Jni(serde_json::Value),
 	Option(Box<Type>),
+	/// A value's `Result`, or a call's value or its error, which the IR keeps apart as a
+	/// function's `err`.
+	Result(Box<Type>, Box<Type>),
+	/// An object's `Arc`, which crosses as its handle.
+	Arc(Box<Type>),
 	Box(Box<Type>),
 	Ref(Mutability, Box<Type>),
 	Record(usize),
@@ -258,9 +269,6 @@ pub(crate) enum Type {
 	Bounds(Int),
 	Tuple(Vec<Type>),
 	Const(Literal),
-	/// A call's value or its error: the transcript's own, never the IR's.
-	#[serde(skip)]
-	Result(Box<Type>, Box<Type>),
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, serde::Deserialize)]
@@ -282,6 +290,11 @@ pub(crate) enum Collection {
 	Array(usize),
 	Iter,
 	IterRef,
+	HashSet,
+	HashMap,
+	VecDeque,
+	BinaryHeap,
+	SmallVec(usize),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Deserialize)]
@@ -350,10 +363,10 @@ impl Int {
 }
 
 impl Type {
-	/// The type behind any references and boxes.
+	/// The type behind any references, boxes, and `Arc`s.
 	pub(crate) fn base(&self) -> &Type {
 		match self {
-			Type::Ref(_, inner) | Type::Box(inner) => inner.base(),
+			Type::Ref(_, inner) | Type::Box(inner) | Type::Arc(inner) => inner.base(),
 			ty => ty,
 		}
 	}

@@ -1,185 +1,22 @@
 // api.cs
 #nullable enable
 namespace Api {
-	public abstract unsafe class RustObject : IDisposable {
-		public bool IsClosed { get; }
-		public void Dispose();
-	}
-	public readonly struct Str : IEquatable<Str>, IComparable<Str> {
-		public ReadOnlyMemory<byte> Utf8 { get; }
-		public static Str From(string text);
-		public static Str FromUtf8(ReadOnlySpan<byte> utf8);
-		public static implicit operator Str(string text);
-		public int Length { get; }
-		public override string ToString();
-		public bool Equals(Str other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-		public int CompareTo(Str other);
-		public static bool operator ==(Str a, Str b);
-		public static bool operator !=(Str a, Str b);
-	}
-	public readonly struct PathBuf : IEquatable<PathBuf> {
-		public ReadOnlyMemory<byte> Bytes { get; }
-		public PathBuf(ReadOnlySpan<byte> bytes);
-		public PathBuf(string text);
-		public static implicit operator PathBuf(string text);
-		public string ToText();
-		public override string ToString();
-		public bool Equals(PathBuf other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-	}
-	public readonly struct Bytes : IDisposable, IEquatable<Bytes> {
-		public ReadOnlyMemory<byte> Memory { get; }
-		public Bytes(ReadOnlyMemory<byte> memory);
-		public static implicit operator Bytes(byte[] bytes);
-		public static implicit operator Bytes(ReadOnlyMemory<byte> memory);
-		public int Length { get; }
-		public ReadOnlySpan<byte> Span { get; }
-		public byte[] ToArray();
-		public void Dispose();
-		public bool Equals(Bytes other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-		public static bool operator ==(Bytes a, Bytes b);
-		public static bool operator !=(Bytes a, Bytes b);
-	}
-	public readonly struct Scalar : IEquatable<Scalar>, IComparable<Scalar> {
-		public uint Value { get; }
-		public Scalar(uint value);
-		public static implicit operator Scalar(char c);
-		public override string ToString();
-		public bool Equals(Scalar other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-		public int CompareTo(Scalar other);
-		public static bool operator ==(Scalar a, Scalar b);
-		public static bool operator !=(Scalar a, Scalar b);
-	}
-	public readonly struct U128 : IEquatable<U128>, IComparable<U128> {
-		public ulong High { get; }
-		public ulong Low { get; }
-		public U128(ulong high, ulong low);
-		public static implicit operator U128(ulong v);
-		public System.Numerics.BigInteger ToBigInteger();
-		public static U128 From(System.Numerics.BigInteger v);
-		#if NET7_0_OR_GREATER
-		public static implicit operator UInt128(U128 v);
-		public static implicit operator U128(UInt128 v);
-		#endif
-		public string ToHex(int width = 0);
-		public override string ToString();
-		public bool Equals(U128 other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-		public int CompareTo(U128 other);
-		public static bool operator ==(U128 a, U128 b);
-		public static bool operator !=(U128 a, U128 b);
-	}
-	public readonly struct Duration : IEquatable<Duration>, IComparable<Duration> {
-		public ulong Secs { get; }
-		public uint Nanos { get; }
-		public Duration(ulong secs, uint nanos = 0);
-		public static Duration From(TimeSpan span);
-		public TimeSpan ToTimeSpan();
-		public bool Equals(Duration other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-		public int CompareTo(Duration other);
-		public override string ToString();
-		public static bool operator ==(Duration a, Duration b);
-		public static bool operator !=(Duration a, Duration b);
-	}
-	public readonly struct Ipv4Addr : IEquatable<Ipv4Addr> {
-		public uint Bits { get; }
-		public Ipv4Addr(uint bits);
-		public Ipv4Addr(byte a, byte b, byte c, byte d);
-		public byte[] Octets();
-		public System.Net.IPAddress ToIPAddress();
-		public static Ipv4Addr From(System.Net.IPAddress address);
-		public override string ToString();
-		public bool Equals(Ipv4Addr other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-	}
-	public readonly struct Ipv6Addr : IEquatable<Ipv6Addr> {
-		public Ipv6Addr(ReadOnlySpan<byte> octets);
-		public byte this[int k] { get; }
-		public byte[] Octets();
-		public System.Net.IPAddress ToIPAddress();
-		public static Ipv6Addr From(System.Net.IPAddress address);
-		public override string ToString();
-		public bool Equals(Ipv6Addr other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-	}
-	public readonly struct IpAddr : IEquatable<IpAddr> {
-		public Ipv4Addr? V4 { get; }
-		public Ipv6Addr? V6 { get; }
-		public IpAddr(Ipv4Addr v4);
-		public IpAddr(Ipv6Addr v6);
-		public static implicit operator IpAddr(Ipv4Addr v4);
-		public static implicit operator IpAddr(Ipv6Addr v6);
-		public override string ToString();
-		public bool Equals(IpAddr other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-	}
-	public readonly struct SocketAddrV4 : IEquatable<SocketAddrV4> {
-		public Ipv4Addr Ip { get; }
-		public ushort Port { get; }
-		public SocketAddrV4(Ipv4Addr ip, ushort port);
-		public override string ToString();
-		public bool Equals(SocketAddrV4 other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-	}
-	public readonly struct SocketAddrV6 : IEquatable<SocketAddrV6> {
-		public Ipv6Addr Ip { get; }
-		public ushort Port { get; }
-		public uint FlowInfo { get; }
-		public uint ScopeId { get; }
-		public SocketAddrV6(Ipv6Addr ip, ushort port, uint flowInfo = 0, uint scopeId = 0);
-		public override string ToString();
-		public bool Equals(SocketAddrV6 other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-	}
-	public readonly struct SocketAddr : IEquatable<SocketAddr> {
-		public SocketAddrV4? V4 { get; }
-		public SocketAddrV6? V6 { get; }
-		public SocketAddr(SocketAddrV4 v4);
-		public SocketAddr(SocketAddrV6 v6);
-		public SocketAddr(IpAddr ip, ushort port);
-		public static implicit operator SocketAddr(SocketAddrV4 v4);
-		public static implicit operator SocketAddr(SocketAddrV6 v6);
-		public ushort Port { get; }
-		public override string ToString();
-		public bool Equals(SocketAddr other);
-		public override bool Equals(object? obj);
-		public override int GetHashCode();
-	}
-	public sealed unsafe class Waker : IDisposable {
-		public void Wake();
-		public void Dispose();
-	}
-	public abstract class RustException : Exception {
-		protected RustException(string message);
-	}
-	public interface ISeekableReader {
-		int Read(Span<byte> buffer);
-		ulong Seek(long offset, SeekOrigin origin);
-	}
-	public sealed class SeekableStream : ISeekableReader {
-		public SeekableStream(Stream stream);
-		public int Read(Span<byte> buffer);
-		public ulong Seek(long offset, SeekOrigin origin);
-	}
 	public enum Bound {
 		Unbounded = 0,
 		Included = 1,
 		Excluded = 2,
+	}
+	public struct BoundIsize : IEquatable<BoundIsize> {
+		public Bound Kind;
+		public nint Value;
+		public BoundIsize(Bound kind, nint value = 0);
+		public static BoundIsize Unbounded { get; }
+		public static BoundIsize Included(nint value);
+		public static BoundIsize Excluded(nint value);
+		public bool Equals(BoundIsize other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public override string ToString();
 	}
 	public struct BoundU64 : IEquatable<BoundU64> {
 		public Bound Kind;
@@ -201,11 +38,27 @@ namespace Api {
 		public override bool Equals(object? obj);
 		public override int GetHashCode();
 	}
+	public struct RangeU32 : IEquatable<RangeU32> {
+		public uint Start;
+		public uint End;
+		public RangeU32(uint start, uint end);
+		public bool Equals(RangeU32 other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+	}
 	public struct RangeU64 : IEquatable<RangeU64> {
 		public ulong Start;
 		public ulong End;
 		public RangeU64(ulong start, ulong end);
 		public bool Equals(RangeU64 other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+	}
+	public struct RangeUsize : IEquatable<RangeUsize> {
+		public nuint Start;
+		public nuint End;
+		public RangeUsize(nuint start, nuint end);
+		public bool Equals(RangeUsize other);
 		public override bool Equals(object? obj);
 		public override int GetHashCode();
 	}
@@ -222,6 +75,10 @@ namespace Api {
 		public Mark Mark;
 		public Bytes Payload;
 		public Parcel(Mark mark, Bytes payload);
+	}
+	public unsafe partial struct NeedleF32 {
+		public float Level;
+		public NeedleF32(float level);
 	}
 	public unsafe partial struct Weighted {
 		public Score Score;
@@ -539,6 +396,27 @@ namespace Api {
 		public static Extent New(ulong start, ulong len);
 		public ulong End();
 		public ulong Slide(ulong by);
+	}
+	public unsafe partial struct Badged : IEquatable<Badged> {
+		public Badge Badge;
+		public Badged(Badge badge);
+		public bool Equals(Badged other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(Badged a, Badged b);
+		public static bool operator !=(Badged a, Badged b);
+		public static Badged Default();
+		public bool OnOwnThread();
+	}
+	public unsafe partial struct Loose : IEquatable<Loose> {
+		public bool Equals(Loose other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(Loose a, Loose b);
+		public static bool operator !=(Loose a, Loose b);
+		public string Debug();
+		public static Loose New(uint n, uint tag);
+		public uint Tag();
 	}
 	public unsafe partial struct PairSizeU8 : IEquatable<PairSizeU8> {
 		public Size Left;
@@ -1036,6 +914,19 @@ namespace Api {
 		public static Knob Default();
 		public ulong Doubled();
 	}
+	public unsafe partial struct Walk : IEquatable<Walk> {
+		public uint Taken;
+		public Str Last;
+		public Walk(uint taken, Str last);
+		public bool Equals(Walk other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(Walk a, Walk b);
+		public static bool operator !=(Walk a, Walk b);
+		public string Debug();
+		public static Walk Default();
+		public uint Step(uint n, Str last);
+	}
 	public unsafe partial struct PolarPoint : IEquatable<PolarPoint> {
 		public byte Turns;
 		public uint Distance;
@@ -1392,6 +1283,17 @@ namespace Api {
 	public static unsafe partial class StatusExtensions {
 		public static string Debug(this Status self);
 	}
+	public abstract unsafe partial class Badging {
+		public sealed class Blank : Badging {
+		}
+		public sealed class Badge : Badging {
+			public global::Api.Badge _0;
+			public Badge(global::Api.Badge _0);
+		}
+		public static Badging Default();
+		public global::Api.Badge? Badge_();
+		public bool OnOwnThread();
+	}
 	public abstract unsafe partial class Labelled : IEquatable<Labelled> {
 		public sealed class Tagged : Labelled {
 			public uint Tag;
@@ -1490,6 +1392,21 @@ namespace Api {
 		public static int Cmp(this Tier self, Tier other);
 		public static string Debug(this Tier self);
 	}
+	public abstract unsafe partial class Lamp : IEquatable<Lamp> {
+		public sealed class Off : Lamp {
+		}
+		public sealed class On : Lamp {
+			public byte Level;
+			public On(byte level);
+		}
+		public bool Equals(Lamp? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(Lamp? a, Lamp? b);
+		public static bool operator !=(Lamp? a, Lamp? b);
+		public string Debug();
+		public static bool Toggle(ref Lamp self);
+	}
 	public abstract unsafe partial class ClashCandidate : IEquatable<ClashCandidate> {
 		public sealed class None : ClashCandidate {
 		}
@@ -1551,6 +1468,21 @@ namespace Api {
 		public static bool operator ==(ClashChange? a, ClashChange? b);
 		public static bool operator !=(ClashChange? a, ClashChange? b);
 		public string Debug();
+	}
+	public abstract unsafe partial class ClashTank : IEquatable<ClashTank> {
+		public sealed class TOutput : ClashTank {
+			public byte _0;
+			public TOutput(byte _0);
+		}
+		public sealed class Empty : ClashTank {
+		}
+		public bool Equals(ClashTank? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(ClashTank? a, ClashTank? b);
+		public static bool operator !=(ClashTank? a, ClashTank? b);
+		public string Debug();
+		public static ValueTask<TOutput_> Awaited<TOutput_>(Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
 	}
 	public abstract unsafe partial class ClashShift : IEquatable<ClashShift> {
 		public sealed class Up : ClashShift {
@@ -1832,6 +1764,7 @@ namespace Api {
 		public Label IntoLabel(Point? at);
 		public void Rename(Str name);
 		public (Counter, Counter) Split(ulong at);
+		public (Counter, uint[]) Halves();
 		public bool Is(Str name);
 		public static Counter SeededPoint(Str name, Point from);
 		public static Counter SeededCounter(Str name, Counter from);
@@ -1843,6 +1776,7 @@ namespace Api {
 		public static Meter Default();
 		public ulong Add(ulong n);
 		public ulong Count();
+		public ValueTask<ulong> SumLater(Meter other, CancellationToken cancellationToken = default);
 		public void Reset();
 	}
 	public sealed unsafe partial class Meters : RustObject {
@@ -1984,11 +1918,29 @@ namespace Api {
 		public static Tally New();
 		public uint Bump();
 		public ValueTask<uint> BumpLater(CancellationToken cancellationToken = default);
+		public uint HoldDropping(Log log, Barrier barrier);
 	}
 	public sealed unsafe partial class Tallies : RustObject {
 		public static Tallies Default();
 		public static Tallies New();
 		public Tally First();
+		public Meters Meters();
+	}
+	public sealed unsafe partial class Badge : RustObject, IEquatable<Badge> {
+		public Badge Clone();
+		public bool Equals(Badge? other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(Badge? a, Badge? b);
+		public static bool operator !=(Badge? a, Badge? b);
+		public static Badge Default();
+		public bool OnOwnThread();
+	}
+	public sealed unsafe partial class Fudged : RustObject {
+		public Fudged Clone();
+		public string Debug();
+		public static Fudged New(ulong n);
+		public ulong N();
 	}
 	public sealed unsafe partial class Plain : RustObject, IEquatable<Plain> {
 		public bool Equals(Plain? other);
@@ -2106,6 +2058,15 @@ namespace Api {
 		public static Key New(Str name);
 		public ulong HashOf();
 	}
+	public sealed unsafe partial class Pinboard : RustObject {
+		public string Debug();
+		public static Pinboard Default();
+		public static Pinboard New();
+		public void Post(Str text);
+		public Str Posts();
+		public Str TakePosts();
+		public void Clear();
+	}
 	public sealed unsafe partial class ClashSeed : RustObject {
 		public static ClashSeed Default();
 		public static ClashSeed Default_();
@@ -2219,6 +2180,9 @@ namespace Api {
 		public static LogThread New(Log log, Str line);
 		public bool Join();
 	}
+	public sealed unsafe partial class LogKeeper : RustObject {
+		public static LogKeeper New(Log log);
+	}
 	public sealed unsafe partial class Pinned : RustObject {
 		public ulong Value { get; set; }
 		public static Pinned New(ulong value);
@@ -2231,6 +2195,11 @@ namespace Api {
 		public ulong Count();
 		public ulong Steps();
 		public uint Locals();
+	}
+	public sealed unsafe partial class Barrier : RustObject {
+		public static Barrier Default();
+		public static Barrier New();
+		public void Open();
 	}
 	public sealed unsafe partial class Hooked : RustObject, IEquatable<Hooked> {
 		public bool Equals(Hooked? other);
@@ -2392,6 +2361,8 @@ namespace Api {
 		public static ValueTask<uint[]> Fill4(Batch batch, uint v, CancellationToken cancellationToken = default);
 		public static ValueTask<uint[]> Fill2(Batch2 batch, uint v, CancellationToken cancellationToken = default);
 		public static RangeU64 Widen(RangeU64 range, ulong by);
+		public static RangeUsize Indices(nuint len);
+		public static BoundIsize Beyond(nint n);
 		public static nuint Count(BoundsU64 range);
 		public static BoundU64 End(ulong limit);
 		public static (BoundU64, BoundU64) Ends(ulong limit);
@@ -2413,7 +2384,25 @@ namespace Api {
 		public static ValueTask<uint?> Halved(uint n, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> Yielded(uint value, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> After(Func<CancellationToken, Task> first, uint value, CancellationToken cancellationToken = default);
-		public static ValueTask Within(uint polls, Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> Awaited<TOutput_>(Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> AwaitedSend<TOutput_>(Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<ulong> Widened(Func<CancellationToken, Task<uint>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<Str> Quoted(Func<CancellationToken, Task<Str>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<Str> Located(Func<CancellationToken, Task<Label>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<Str> Adopted(Func<CancellationToken, Task<Counter>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<Str> Placed(Func<CancellationToken, Task<Point>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<uint> Verified(Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
+		public static ValueTask<Str> Framed(Func<CancellationToken, Task<Bytes>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<Str> Chunked(Func<CancellationToken, Task<Bytes>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<Str> Spanned(Func<CancellationToken, Task<RangeU32>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<Str> Gauged(Func<CancellationToken, Task<NeedleF32>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> Started<TOutput_>(Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
+		public static uint Starts();
+		public static ValueTask<TOutput_> Labeled<TOutput_>(Str label, Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> Both<TOutput_>(Func<CancellationToken, Task> first, Func<CancellationToken, Task<TOutput_>> second, CancellationToken cancellationToken = default);
+		public static ValueTask<uint> Consume(Func<CancellationToken, Task> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> Within<TOutput_>(uint polls, Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
+		public static ValueTask<TOutput_> WithinAt<TOutput_>(Stamp now, Stamp deadline, Func<CancellationToken, Task<TOutput_>> future, CancellationToken cancellationToken = default);
 		public static Stamp Past(Stamp at, Stamp deadline);
 		public static uint Odd(uint n);
 		public static Moment MomentAt(ulong ticks, ulong rate);
@@ -2429,11 +2418,19 @@ namespace Api {
 		public static uint LogCounts(Log log, byte level, Counter counter, Counter[] more);
 		public static bool OnFirstThread();
 		public static uint LocalsDropped();
+		public static bool BadgesOnOwnThread(Badged[] badges);
+		public static uint? BadgesHeld(Badged[]? badges);
+		public static bool BadgedFill(ref Badged? slot);
 		public static Local LocalOrNew(Local? local);
 		public static ValueTask<Local> LocalOrNewLater(Local? local, CancellationToken cancellationToken = default);
 		public static uint BumpEither(Local? first, Local second);
+		public static uint WithLocal(Func<Local, uint> f);
+		public static uint WithMark(uint mark, Func<uint> f);
+		public static uint ThreadMark();
+		public static ValueTask<uint> WithLocalLater(Func<Local, uint> f, CancellationToken cancellationToken = default);
 		public static ValueTask<Local> LocalAfter(CancellationToken cancellationToken = default);
 		public static ValueTask<uint> LocalLater(uint n, CancellationToken cancellationToken = default);
+		public static ValueTask<uint> FoundLater(uint n, CancellationToken cancellationToken = default);
 		public static ValueTask<uint> PollTripled(uint n, CancellationToken cancellationToken = default);
 		public static ulong Watch(Gauge gauge, Func<Gauge, ulong> watch);
 		public static Bytes TokenBytes(uint id, uint len);
@@ -2636,6 +2633,22 @@ namespace Api {
 		public static Scalar Lettered(Func<Scalar> f);
 		public static Scalar Bumped(ref uint n, Func<Scalar> f);
 		public static nuint Stretched(Stretch stretch);
+		public static uint Halve(uint v);
+		public static Pinboard SharedPinboard();
+		public static bool IsSharedPinboard(Pinboard pinboard, Str text);
+		public static Gauge SharedGauge();
+		public static bool IsSharedGauge(Gauge gauge, ulong level);
+		public static Result<uint, Str>[] DoubledResults(Result<uint, Str>[] results);
+		public static Result<uint, Str>[] Results(uint n);
+		public static Str Described(Result<uint, Str>[] results);
+		public static Str Given(Option<uint>? v);
+		public static Option<Str>? Spelled(uint n);
+		public static uint SumThree(ReadOnlySpan<ushort> v);
+		public static ulong SumPairs(uint[][] v);
+		public static ulong SumTriples(uint[][] v);
+		public static I128 NegatedWide(I128 v);
+		public static Dictionary<Str, uint> WordCounts(Str text);
+		public static uint CountOf(Dictionary<Str, uint> counts, Str word);
 		public static ulong Crowded(Reading reading, Stamp a, Stamp b, ulong n0, ulong n1, ulong n2, ulong n3, ulong n4, ulong n5, ulong n6, ulong n7, ulong n8, ulong n9, ulong n10, ulong n11, ulong n12, ulong n13, ulong n14, ulong n15, ulong n16, ulong n17, ulong n18, ulong n19, ulong n20, ulong n21, ulong n22, ulong n23, ulong n24, ulong n25, ulong n26, ulong n27, ulong n28, ulong n29, ulong n30, ulong n31, ulong n32, ulong n33, ulong n34, ulong n35, ulong n36, ulong n37, ulong n38, ulong n39, ulong n40, ulong n41, ulong n42, ulong n43, ulong n44, ulong n45, ulong n46, ulong n47, ulong n48, ulong n49, ulong n50, ulong n51, ulong n52, ulong n53, ulong n54, ulong n55, ulong n56, ulong n57, ulong n58, ulong n59, ulong n60, ulong n61, ulong n62, ulong n63, ulong n64, ulong n65, ulong n66, ulong n67, ulong n68, ulong n69, ulong n70, ulong n71, ulong n72, ulong n73, ulong n74, ulong n75, ulong n76, ulong n77, ulong n78, ulong n79, ulong n80, ulong n81, ulong n82, ulong n83, ulong n84, ulong n85, ulong n86, ulong n87, ulong n88, ulong n89, ulong n90, ulong n91, ulong n92, ulong n93, ulong n94, ulong n95, ulong n96, ulong n97, ulong n98, ulong n99, ulong n100, ulong n101, ulong n102, ulong n103, ulong n104, ulong n105, ulong n106, ulong n107, ulong n108, ulong n109, ulong n110, ulong n111, ulong n112, ulong n113, ulong n114, ulong n115, ulong n116, ulong n117, ulong n118);
 		public static ulong Crammed(Moment a, Moment b, ulong n0, ulong n1, ulong n2, ulong n3, ulong n4, ulong n5, ulong n6, ulong n7, ulong n8, ulong n9, ulong n10, ulong n11, ulong n12, ulong n13, ulong n14, ulong n15, ulong n16, ulong n17, ulong n18, ulong n19, ulong n20, ulong n21, ulong n22, ulong n23, ulong n24, ulong n25, ulong n26, ulong n27, ulong n28, ulong n29, ulong n30, ulong n31, ulong n32, ulong n33, ulong n34, ulong n35, ulong n36, ulong n37, ulong n38, ulong n39, ulong n40, ulong n41, ulong n42, ulong n43, ulong n44, ulong n45, ulong n46, ulong n47, ulong n48, ulong n49, ulong n50, ulong n51, ulong n52, ulong n53, ulong n54, ulong n55, ulong n56, ulong n57, ulong n58, ulong n59, ulong n60, ulong n61, ulong n62, ulong n63, ulong n64, ulong n65, ulong n66, ulong n67, ulong n68, ulong n69, ulong n70, ulong n71, ulong n72, ulong n73, ulong n74, ulong n75, ulong n76, ulong n77, ulong n78, ulong n79, ulong n80, ulong n81, ulong n82, ulong n83, ulong n84, ulong n85, ulong n86, ulong n87, ulong n88, ulong n89, ulong n90, ulong n91, ulong n92, ulong n93, ulong n94, ulong n95, ulong n96, ulong n97, ulong n98, ulong n99, ulong n100, ulong n101, ulong n102, ulong n103, ulong n104, ulong n105, ulong n106, ulong n107, ulong n108, ulong n109, ulong n110, ulong n111, ulong n112, ulong n113, ulong n114, ulong n115, ulong n116, ulong n117, ulong n118, ulong n119, ulong n120, ulong n121, ulong n122, ulong n123);
 		public static uint JniOne();
@@ -2664,9 +2677,430 @@ namespace Api {
 		public static byte ClashAudioEncoderFinish_();
 		public static uint EmitFromThread(Log log, ReadOnlySpan<byte> lines);
 		public static ValueTask<uint> EmitLater(Log log, ReadOnlySpan<byte> lines, CancellationToken cancellationToken = default);
+		public static void LogReleased(Log log, Str line);
+		public static void ReleaseLogs();
 		public static ValueTask LogOnDrop(Log log, CancellationToken cancellationToken = default);
+		public static ValueTask PendHolding(Token token, CancellationToken cancellationToken = default);
 		public static Waker LogWaker(Log log);
 		public static void Hook(Action f);
 		public static void Unhook();
 	}
 }
+
+// Rust2.Std
+#nullable enable
+namespace Rust2.Std {
+	[EditorBrowsable(EditorBrowsableState.Never)] public static unsafe partial class Ffi {
+		public static readonly uint Abi;
+		[StructLayout(LayoutKind.Sequential)] public struct Buf {
+			public byte* ptr;
+			public nuint len;
+			public void* owner;
+		}
+		[StructLayout(LayoutKind.Sequential)] public struct CWaker {
+			public IntPtr wake;
+			public IntPtr drop;
+			public void* data;
+		}
+		[StructLayout(LayoutKind.Sequential)] public struct CForeignFuture {
+			public IntPtr poll;
+			public IntPtr free;
+			public void* data;
+		}
+		[StructLayout(LayoutKind.Sequential)] public struct CPayload {
+			public void* data;
+			public IntPtr free;
+			public void* tag;
+		}
+		[StructLayout(LayoutKind.Sequential)] public struct CPayloadFuture {
+			public IntPtr poll;
+			public IntPtr free;
+			public void* data;
+		}
+		[StructLayout(LayoutKind.Sequential)] public struct CValueFuture {
+			public IntPtr poll;
+			public IntPtr free;
+			public void* data;
+		}
+		[StructLayout(LayoutKind.Sequential)] public struct CForeignReader {
+			public IntPtr read;
+			public IntPtr seek;
+			public void* data;
+		}
+		[StructLayout(LayoutKind.Sequential)] public struct CU128 {
+			public ulong lo;
+			public ulong hi;
+		}
+		[StructLayout(LayoutKind.Sequential)] public struct CDuration {
+			public ulong secs;
+			public uint nanos;
+		}
+		[StructLayout(LayoutKind.Sequential)] public struct CIpv4Addr {
+			public fixed byte octets[4];
+		}
+		[StructLayout(LayoutKind.Sequential)] public struct CIpv6Addr {
+			public fixed byte octets[16];
+		}
+		[StructLayout(LayoutKind.Explicit)] public struct CIpUnion {
+			[FieldOffset(0)] public CIpv4Addr v4;
+			[FieldOffset(0)] public CIpv6Addr v6;
+		}
+		[StructLayout(LayoutKind.Sequential)] public struct CIpAddr {
+			public byte v6;
+			public CIpUnion ip;
+		}
+		[StructLayout(LayoutKind.Sequential)] public struct CSocketAddrV4 {
+			public CIpv4Addr ip;
+			public ushort port;
+		}
+		[StructLayout(LayoutKind.Sequential)] public struct CSocketAddrV6 {
+			public CIpv6Addr ip;
+			public ushort port;
+			public uint flowinfo;
+			public uint scope_id;
+		}
+		[StructLayout(LayoutKind.Explicit)] public struct CSocketUnion {
+			[FieldOffset(0)] public CSocketAddrV4 v4;
+			[FieldOffset(0)] public CSocketAddrV6 v6;
+		}
+		[StructLayout(LayoutKind.Sequential)] public struct CSocketAddr {
+			public byte v6;
+			public CSocketUnion addr;
+		}
+		public const int PollPending = 0;
+		public const int PollReady = 1;
+		public const int PollError = 2;
+		public static void Abort(string message, Exception? error = null);
+		public static Buf View(ReadOnlySpan<byte> bytes, byte* pinned);
+		public static Buf View(ReadOnlyMemory<byte> bytes, Arena arena);
+		public static Buf None { get; }
+		public static Bytes TakeBytes(Buf buf);
+		public static void Free(Buf buf);
+		public static byte[] Copy(Buf buf);
+		public static Bytes? OptionBytes(Buf buf);
+		public static Str String(Buf buf);
+		public static Str? OptionString(Buf buf);
+		public static Str CopyString(Buf buf);
+		public static PathBuf Path(Buf buf);
+		public static PathBuf? OptionPath(Buf buf);
+		public static PathBuf CopyPath(Buf buf);
+		public static Scalar Scalar(uint value);
+		public static Waker LiftWaker(CWaker waker);
+		public static CWaker Lower(Waker waker);
+		public static T[] NewArray<T>(int n);
+		public delegate Buf BufCopy(Buf view);
+		public static Buf Owned(ReadOnlySpan<byte> bytes, BufCopy copy);
+		public static Buf OwnedBytes(Bytes bytes, BufCopy copy);
+		public static Buf Message(string text);
+		public static CU128 U128(U128 v);
+		public static U128 U128(CU128 c);
+		public static CU128 I128(I128 v);
+		public static I128 I128(CU128 c);
+		public static T[] Sized<T>(T[] items, int n);
+		public static CDuration Duration(Duration d);
+		public static Duration Duration(CDuration c);
+		public static CIpv4Addr Addr(Ipv4Addr a);
+		public static Ipv4Addr Addr(CIpv4Addr c);
+		public static CIpv6Addr Addr(Ipv6Addr a);
+		public static Ipv6Addr Addr(CIpv6Addr c);
+		public static CIpAddr Addr(IpAddr a);
+		public static IpAddr Addr(CIpAddr c);
+		public static CSocketAddrV4 Addr(SocketAddrV4 a);
+		public static SocketAddrV4 Addr(CSocketAddrV4 c);
+		public static CSocketAddrV6 Addr(SocketAddrV6 a);
+		public static SocketAddrV6 Addr(CSocketAddrV6 c);
+		public static CSocketAddr Addr(SocketAddr a);
+		public static SocketAddr Addr(CSocketAddr c);
+		public static T* Array<T>(int len, Arena arena) where T : unmanaged;
+		public static IntPtr* Handles<T>(T[] items, Arena arena, bool take) where T : RustObject;
+		public static T[] Block<T>(void* ptr, nuint len) where T : unmanaged;
+		public static void* Give(object target);
+		public static T Held<T>(void* data) where T : class;
+		public static void Release(void* data);
+		public static void Wake(CWaker w);
+		public static void Drop(CWaker w);
+		public static CWaker Waker(Action wake);
+		public static CForeignFuture Future(Func<CancellationToken, Task> run);
+		public static CValueFuture ValueFuture(Func<CancellationToken, Task> run, Action<IntPtr, Task> set);
+		public static T Settled<T>(Task task);
+		public static readonly void* PayloadTag;
+		public static CPayloadFuture PayloadFuture(Func<CancellationToken, Task> run);
+		public static int TakePayload<T>(CPayload payload, out T value, out Exception? error);
+		public static ValueTask<T> Payload<T>(CPayload payload);
+		public static CForeignReader Reader(ISeekableReader reader);
+		public static int HashBytes(ReadOnlySpan<byte> bytes);
+		[MethodImpl(MethodImplOptions.AggressiveInlining)] public static IntPtr Enter(RustObject o, out int slot);
+		public static IntPtr EnterOption(RustObject? o, out int slot);
+		[MethodImpl(MethodImplOptions.AggressiveInlining)] public static void Exit(RustObject? o, int slot);
+		public static void Moved(RustObject? o);
+		public static void End(RustObject o);
+		public sealed unsafe class Arena : IDisposable {
+			public IntPtr Hold(RustObject o, bool take);
+			public Buf View(ReadOnlyMemory<byte> bytes);
+			public Buf View(Bytes bytes);
+			public Buf View(Str text);
+			public Buf View(PathBuf path);
+			public bool Take;
+			public bool Ran;
+			public void Dispose();
+		}
+	}
+	public abstract unsafe class RustObject : IDisposable {
+		protected RustObject(IntPtr raw, bool lent = false);
+		protected abstract void free(IntPtr raw);
+		protected virtual bool dropped { get; }
+		protected virtual void drop(IntPtr raw, int* status, IntPtr commit, long* state);
+		protected virtual bool drain(IntPtr raw);
+		protected virtual Exception failure(int status, string what);
+		public bool IsClosed { get; }
+		public void Dispose();
+	}
+	public readonly struct Str : IEquatable<Str>, IComparable<Str> {
+		public ReadOnlyMemory<byte> Utf8 { get; }
+		public static Str From(string text);
+		public static Str FromUtf8(ReadOnlySpan<byte> utf8);
+		public static implicit operator Str(string text);
+		public int Length { get; }
+		public override string ToString();
+		public bool Equals(Str other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public int CompareTo(Str other);
+		public static bool operator ==(Str a, Str b);
+		public static bool operator !=(Str a, Str b);
+	}
+	public readonly struct PathBuf : IEquatable<PathBuf> {
+		public ReadOnlyMemory<byte> Bytes { get; }
+		public PathBuf(ReadOnlySpan<byte> bytes);
+		public PathBuf(string text);
+		public static implicit operator PathBuf(string text);
+		public string ToText();
+		public override string ToString();
+		public bool Equals(PathBuf other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+	}
+	public readonly struct Bytes : IDisposable, IEquatable<Bytes> {
+		public ReadOnlyMemory<byte> Memory { get; }
+		public Bytes(ReadOnlyMemory<byte> memory);
+		public static implicit operator Bytes(byte[] bytes);
+		public static implicit operator Bytes(ReadOnlyMemory<byte> memory);
+		public int Length { get; }
+		public ReadOnlySpan<byte> Span { get; }
+		public byte[] ToArray();
+		public void Dispose();
+		public bool Equals(Bytes other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(Bytes a, Bytes b);
+		public static bool operator !=(Bytes a, Bytes b);
+	}
+	public static unsafe partial class Ffi {
+	}
+	public readonly struct Scalar : IEquatable<Scalar>, IComparable<Scalar> {
+		public uint Value { get; }
+		public Scalar(uint value);
+		public static implicit operator Scalar(char c);
+		public override string ToString();
+		public bool Equals(Scalar other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public int CompareTo(Scalar other);
+		public static bool operator ==(Scalar a, Scalar b);
+		public static bool operator !=(Scalar a, Scalar b);
+	}
+	public readonly struct U128 : IEquatable<U128>, IComparable<U128> {
+		public ulong High { get; }
+		public ulong Low { get; }
+		public U128(ulong high, ulong low);
+		public static implicit operator U128(ulong v);
+		public System.Numerics.BigInteger ToBigInteger();
+		public static U128 From(System.Numerics.BigInteger v);
+		#if NET
+		public static implicit operator UInt128(U128 v);
+		public static implicit operator U128(UInt128 v);
+		#endif
+		public string ToHex(int width = 0);
+		public override string ToString();
+		public bool Equals(U128 other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public int CompareTo(U128 other);
+		public static bool operator ==(U128 a, U128 b);
+		public static bool operator !=(U128 a, U128 b);
+	}
+	public readonly struct I128 : IEquatable<I128>, IComparable<I128> {
+		public long High { get; }
+		public ulong Low { get; }
+		public I128(long high, ulong low);
+		public static implicit operator I128(long v);
+		public System.Numerics.BigInteger ToBigInteger();
+		public static I128 From(System.Numerics.BigInteger v);
+		#if NET
+		public static implicit operator Int128(I128 v);
+		public static implicit operator I128(Int128 v);
+		#endif
+		public override string ToString();
+		public bool Equals(I128 other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public int CompareTo(I128 other);
+		public static bool operator ==(I128 a, I128 b);
+		public static bool operator !=(I128 a, I128 b);
+	}
+	public readonly struct Option<T> : IEquatable<Option<T>> {
+		public bool IsSome { get; }
+		public bool IsNone { get; }
+		public static Option<T> Some(T value);
+		public static Option<T> None { get; }
+		public T Value { get; }
+		public override string ToString();
+		public bool Equals(Option<T> other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(Option<T> a, Option<T> b);
+		public static bool operator !=(Option<T> a, Option<T> b);
+	}
+	public readonly struct Result<T, E> : IEquatable<Result<T, E>> {
+		public static Result<T, E> Ok(T value);
+		public static Result<T, E> Err(E error);
+		public bool IsOk { get; }
+		public bool IsErr { get; }
+		public T Value { get; }
+		public E Error { get; }
+		public override string ToString();
+		public bool Equals(Result<T, E> other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public static bool operator ==(Result<T, E> a, Result<T, E> b);
+		public static bool operator !=(Result<T, E> a, Result<T, E> b);
+	}
+	public readonly struct Duration : IEquatable<Duration>, IComparable<Duration> {
+		public ulong Secs { get; }
+		public uint Nanos { get; }
+		public Duration(ulong secs, uint nanos = 0);
+		public static Duration From(TimeSpan span);
+		public TimeSpan ToTimeSpan();
+		public bool Equals(Duration other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+		public int CompareTo(Duration other);
+		public override string ToString();
+		public static bool operator ==(Duration a, Duration b);
+		public static bool operator !=(Duration a, Duration b);
+	}
+	public readonly struct Ipv4Addr : IEquatable<Ipv4Addr> {
+		public uint Bits { get; }
+		public Ipv4Addr(uint bits);
+		public Ipv4Addr(byte a, byte b, byte c, byte d);
+		public byte[] Octets();
+		public System.Net.IPAddress ToIPAddress();
+		public static Ipv4Addr From(System.Net.IPAddress address);
+		public override string ToString();
+		public bool Equals(Ipv4Addr other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+	}
+	public readonly struct Ipv6Addr : IEquatable<Ipv6Addr> {
+		public Ipv6Addr(ReadOnlySpan<byte> octets);
+		public byte this[int k] { get; }
+		public byte[] Octets();
+		public System.Net.IPAddress ToIPAddress();
+		public static Ipv6Addr From(System.Net.IPAddress address);
+		public override string ToString();
+		public bool Equals(Ipv6Addr other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+	}
+	public readonly struct IpAddr : IEquatable<IpAddr> {
+		public Ipv4Addr? V4 { get; }
+		public Ipv6Addr? V6 { get; }
+		public IpAddr(Ipv4Addr v4);
+		public IpAddr(Ipv6Addr v6);
+		public static implicit operator IpAddr(Ipv4Addr v4);
+		public static implicit operator IpAddr(Ipv6Addr v6);
+		public override string ToString();
+		public bool Equals(IpAddr other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+	}
+	public readonly struct SocketAddrV4 : IEquatable<SocketAddrV4> {
+		public Ipv4Addr Ip { get; }
+		public ushort Port { get; }
+		public SocketAddrV4(Ipv4Addr ip, ushort port);
+		public override string ToString();
+		public bool Equals(SocketAddrV4 other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+	}
+	public readonly struct SocketAddrV6 : IEquatable<SocketAddrV6> {
+		public Ipv6Addr Ip { get; }
+		public ushort Port { get; }
+		public uint FlowInfo { get; }
+		public uint ScopeId { get; }
+		public SocketAddrV6(Ipv6Addr ip, ushort port, uint flowInfo = 0, uint scopeId = 0);
+		public override string ToString();
+		public bool Equals(SocketAddrV6 other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+	}
+	public readonly struct SocketAddr : IEquatable<SocketAddr> {
+		public SocketAddrV4? V4 { get; }
+		public SocketAddrV6? V6 { get; }
+		public SocketAddr(SocketAddrV4 v4);
+		public SocketAddr(SocketAddrV6 v6);
+		public SocketAddr(IpAddr ip, ushort port);
+		public static implicit operator SocketAddr(SocketAddrV4 v4);
+		public static implicit operator SocketAddr(SocketAddrV6 v6);
+		public ushort Port { get; }
+		public override string ToString();
+		public bool Equals(SocketAddr other);
+		public override bool Equals(object? obj);
+		public override int GetHashCode();
+	}
+	public sealed unsafe class Waker : IDisposable {
+		public void Wake();
+		public void Dispose();
+	}
+	public abstract class RustException : Exception {
+		protected RustException(string message);
+	}
+	public sealed class UnitException : RustException {
+		public UnitException();
+	}
+	public interface ISeekableReader {
+		int Read(Span<byte> buffer);
+		ulong Seek(long offset, SeekOrigin origin);
+	}
+	public sealed class SeekableStream : ISeekableReader {
+		public SeekableStream(Stream stream);
+		public int Read(Span<byte> buffer);
+		public ulong Seek(long offset, SeekOrigin origin);
+	}
+	public static partial class Ffi {
+		public static class Streams {
+			public static async IAsyncEnumerator<T> Classes<T>(Func<CancellationToken, ValueTask<T?>> next, CancellationToken token) where T : class;
+			public static async IAsyncEnumerator<T> Structs<T>(Func<CancellationToken, ValueTask<T?>> next, CancellationToken token) where T : struct;
+		}
+	}
+	public static unsafe partial class Ffi {
+		public abstract unsafe class Pending<T> : IValueTaskSource<T>, IValueTaskSource, IWakeable {
+			protected abstract int Poll(IntPtr future, CWaker waker, out T value, out Exception? error);
+			protected abstract void Free(IntPtr future);
+			public ValueTask<T> Start(IntPtr future, CancellationToken token);
+			public ValueTask StartVoid(IntPtr future, CancellationToken token);
+			public void Dropped();
+			public void Wake();
+			public T GetResult(short token);
+			public ValueTaskSourceStatus GetStatus(short token);
+			public void OnCompleted(Action<object?> continuation, object? state, short token, ValueTaskSourceOnCompletedFlags flags);
+		}
+		public static unsafe class Callbacks {
+			public static readonly IntPtr Release;
+		}
+	}
+}
+#if !NET
+namespace AOT {
+}
+#endif

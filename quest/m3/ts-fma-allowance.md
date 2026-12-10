@@ -16,5 +16,5 @@ Then delete `fma.ts` and every use of it: `floats/caller.ts`'s import and
 ## Waiting
 
 - rust-lang/compiler-builtins: [#1358](https://github.com/rust-lang/compiler-builtins/pull/1358)
-  ships in the compiler-builtins that the pinned nightly in `ts/rust-toolchain.toml`
+  ships in the compiler-builtins that the pinned nightly in the root `rust-toolchain.toml`
   builds.

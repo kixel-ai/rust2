@@ -26,15 +26,21 @@ export class ArcReleasing {
 }
 
 export function clone$Clone(self: ArcReleasing): ArcReleasing {
-	const _5: rs.RefCell<rs.Vec<rs.Arc<ArcReleasing>>> = rs.refCellBorrowMut(self.others.value);
+	const _6: rs.RefCell<rs.Vec<rs.Arc<ArcReleasing>>> = self.others.value;
+	const _5: rs.RefCell<rs.Vec<rs.Arc<ArcReleasing>>> = rs.refCellBorrowMut(_6);
 	rs.vecTruncate(_5.value, 0, rs.drop);
 	rs.refMutRelease(_5);
-	return new ArcReleasing(rs.u8WrappingAdd(self.id, 1), rs.arcClone(self.others), rs.arcClone(self.log));
+	const _9: rs.u8 = self.id;
+	const _8: rs.u8 = rs.u8WrappingAdd(_9, 1);
+	const _10: rs.Arc<rs.RefCell<rs.Vec<rs.Arc<ArcReleasing>>>> = rs.arcClone(self.others);
+	return new ArcReleasing(_8, _10, rs.arcClone(self.log));
 }
 
 export function drop$ops_Drop(self: ArcReleasing): void {
-	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(self.log.value);
-	rs.byteVecPush(_5.value, self.id);
+	const _6: rs.RefCell<rs.ByteVec> = self.log.value;
+	const _5: rs.RefCell<rs.ByteVec> = rs.refCellBorrowMut(_6);
+	const _8: rs.u8 = self.id;
+	rs.byteVecPush(_5.value, _8);
 	rs.refMutRelease(_5);
 }
 

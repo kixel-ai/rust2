@@ -1172,3 +1172,27 @@ pub fn sources(kind: u8, data: &[u8], out: &mut Vec<u8>) {
 	}
 	flush(&log, out);
 }
+
+/// A `Copy` type whose `Clone`, written by hand but marked `#[automatically_derived]` as a
+/// procedural macro's may be, changes the value, so a clone of it is not a copy.
+#[derive(Copy)]
+struct Bumped(u8);
+
+#[automatically_derived]
+impl Clone for Bumped {
+	fn clone(&self) -> Self {
+		Self(self.0.wrapping_add(1))
+	}
+}
+
+/// Clones of [`Bumped`] through `Option<&T>::cloned` and `Iterator::cloned`, and of a `Vec`
+/// and an array of them, which call its `Clone` too: std copies in their place only a
+/// `TrivialClone`, which a hand-written `Clone` is not.
+pub fn marked(_: u8, data: &[u8], out: &mut Vec<u8>) {
+	let values: Vec<Bumped> = data.iter().map(|&b| Bumped(b)).collect();
+	out.extend(values.first().cloned().map(|b| b.0));
+	out.extend(values.iter().cloned().map(|b| b.0));
+	out.extend(values.clone().iter().map(|b| b.0));
+	let pair = [Bumped(data.len() as u8); 2];
+	out.extend(pair.clone().map(|b| b.0));
+}

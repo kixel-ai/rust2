@@ -97,6 +97,7 @@ mod rust {
 	use std::pin::pin;
 	use std::task::{Context, Poll, Waker};
 
+	use moq::frame::{Frame, Info};
 	use swole::bench;
 
 	use super::{CALLS, FRAMES, GROUPS, SIZES, resolve};
@@ -122,7 +123,9 @@ mod rust {
 
 	pub fn track() -> Track {
 		let broadcast = moq::broadcast::Info::new().produce();
-		let info = moq::track::Info::default().with_timescale(moq::Timescale::MICRO);
+		let info = moq::track::Info::default()
+			.with_timescale(moq::Timescale::MICRO)
+			.with_max_age(None);
 		let track = broadcast.create_track("bench", info).unwrap();
 		Track { _broadcast: broadcast, track, micros: 0 }
 	}
@@ -136,7 +139,7 @@ mod rust {
 	pub fn appended() -> Appended {
 		let mut track = track();
 		let at = track.at();
-		let demand = track.track.append_group(at).unwrap().demand();
+		let demand = track.track.append_group(Frame::new(at, &[][..])).unwrap().demand();
 		Appended { track, demand }
 	}
 
@@ -213,10 +216,10 @@ mod rust {
 	pub fn stamped(track: &mut Track) {
 		let frame = [0u8; 100];
 		for _ in 0..GROUPS {
-			let start = track.micros;
-			let mut group = track.track.append_group(moq::Timestamp::from_micros(start).unwrap()).unwrap();
-			for _ in 0..FRAMES {
-				group.write_frame(track.at(), frame.as_slice()).unwrap();
+			let at = track.at();
+			let mut group = track.track.append_group(Frame::new(at, frame.as_slice())).unwrap();
+			for _ in 1..FRAMES {
+				group.write_frame(Frame::new(track.at(), frame.as_slice())).unwrap();
 			}
 			group.finish().unwrap();
 		}
@@ -228,9 +231,9 @@ mod rust {
 		let frame = [0u8; 100];
 		for _ in 0..GROUPS {
 			let at = track.at();
-			let mut group = track.track.append_group(at).unwrap();
-			for _ in 0..FRAMES {
-				group.write_frame(at, frame.as_slice()).unwrap();
+			let mut group = track.track.append_group(Frame::new(at, frame.as_slice())).unwrap();
+			for _ in 1..FRAMES {
+				group.write_frame(Frame::new(at, frame.as_slice())).unwrap();
 			}
 			group.finish().unwrap();
 		}
@@ -241,11 +244,15 @@ mod rust {
 	fn ready_one(subscribed: &mut Subscribed) -> Option<moq::frame::Frame> {
 		let frame = [0u8; 100];
 		let at = subscribed.track.at();
-		let mut group = subscribed.track.track.append_group(at).unwrap();
+		let mut group = subscribed
+			.track
+			.track
+			.append_group(Frame::new(at, frame.as_slice()))
+			.unwrap();
 		let mut reader = resolve(subscribed.subscriber.recv_group()).unwrap().unwrap();
-		let mut last = None;
-		for _ in 0..FRAMES {
-			group.write_frame(at, frame.as_slice()).unwrap();
+		let mut last = resolve(reader.read_frame()).unwrap();
+		for _ in 1..FRAMES {
+			group.write_frame(Frame::new(at, frame.as_slice())).unwrap();
 			last = resolve(reader.read_frame()).unwrap();
 		}
 		group.finish().unwrap();
@@ -266,25 +273,46 @@ mod rust {
 		let frame = [0u8; 100];
 		for _ in 0..GROUPS {
 			let at = subscribed.track.at();
-			let mut group = subscribed.track.track.append_group(at).unwrap();
+			let mut first = subscribed
+				.track
+				.track
+				.append_frame(Info {
+					timestamp: at,
+					size: frame.len() as u64,
+				})
+				.unwrap();
 			let mut reader = resolve(subscribed.subscriber.recv_group()).unwrap().unwrap();
-			for _ in 0..FRAMES {
+			let mut cx = Context::from_waker(Waker::noop());
+			let mut group = {
 				let mut reading = pin!(reader.read_frame());
-				let mut cx = Context::from_waker(Waker::noop());
 				assert!(reading.as_mut().poll(&mut cx).is_pending());
-				group.write_frame(at, frame.as_slice()).unwrap();
-				let Poll::Ready(read) = reading.poll(&mut cx) else { panic!("pending") };
+				first.write(frame.as_slice()).unwrap();
+				// Whole-frame reads wait for the streamed frame to commit.
+				let group = first.finish().unwrap();
+				let Poll::Ready(read) = reading.poll(&mut cx) else {
+					panic!("pending")
+				};
+				black_box(read.unwrap());
+				group
+			};
+			for _ in 1..FRAMES {
+				let mut reading = pin!(reader.read_frame());
+				assert!(reading.as_mut().poll(&mut cx).is_pending());
+				group.write_frame(Frame::new(at, frame.as_slice())).unwrap();
+				let Poll::Ready(read) = reading.poll(&mut cx) else {
+					panic!("pending")
+				};
 				black_box(read.unwrap());
 			}
 			group.finish().unwrap();
 		}
 	}
 
-	/// The payload as a binding hands it over: a new owner of the frame's bytes.
+	/// Access bytes already returned with the frame.
 	#[bench(setup = read)]
-	pub fn payload(read: &Read) {
+	pub fn payload_byte(read: &Read) {
 		for _ in 0..CALLS {
-			black_box(black_box(&read.frame).payload.clone());
+			black_box(black_box(&read.frame).payload[0]);
 		}
 	}
 
@@ -295,10 +323,12 @@ mod rust {
 		let mut sum = 0u64;
 		for _ in 0..piped.groups {
 			let at = piped.subscribed.track.at();
-			let mut group = piped.subscribed.track.track.append_group(at).unwrap();
+			let frame = || Frame::new(at, piped.frame.as_slice());
+			let mut group = piped.subscribed.track.track.append_group(frame()).unwrap();
 			let mut reader = resolve(piped.subscribed.subscriber.recv_group()).unwrap().unwrap();
-			for _ in 0..FRAMES {
-				group.write_frame(at, piped.frame.as_slice()).unwrap();
+			sum += resolve(reader.read_frame()).unwrap().unwrap().payload[0] as u64;
+			for _ in 1..FRAMES {
+				group.write_frame(frame()).unwrap();
 				let read = resolve(reader.read_frame()).unwrap().unwrap();
 				sum += read.payload[0] as u64;
 			}
@@ -362,7 +392,7 @@ fn round() -> Vec<(String, (f64, f64))> {
 	drop(subscribed);
 
 	let read = rust::read();
-	out.push(("payload".into(), per_call(|| rust::payload(&read))));
+	out.push(("payload-byte".into(), per_call(|| rust::payload_byte(&read))));
 	drop(read);
 
 	for size in SIZES {

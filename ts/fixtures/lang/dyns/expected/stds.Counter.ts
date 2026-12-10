@@ -8,7 +8,8 @@ export interface Counter {
 }
 
 export function writeStr$fmt_Write(self: Counter, s: string): rs.Result<undefined, rs.FmtError> {
-	const _3: rs.usize = rs.iterCount(rs.strChars(s));
+	const _4: rs.Iter<rs.char> = rs.strChars(s);
+	const _3: rs.usize = rs.iterCount(_4);
 	self._0 = rs.usizeAdd(self._0, _3);
 	return rs.OK;
 }

@@ -7,9 +7,10 @@ pub fn pair(pair: (&str, u8)) -> u8 {
 	pair.1
 }
 
-/// Another crate's type, which has no mapping.
-pub fn map() -> HashMap<u8, u8> {
-	HashMap::new()
+/// A `HashMap` of a hasher other than `RandomState`, which a binding's own map would not
+/// keep.
+pub fn map() -> HashMap<u8, u8, std::hash::BuildHasherDefault<std::collections::hash_map::DefaultHasher>> {
+	HashMap::default()
 }
 
 /// A type parameter no rule picks a type for.
@@ -17,8 +18,9 @@ pub fn generic<T: Copy>(value: T) -> T {
 	value
 }
 
-/// An option inside an option, through a `Box`: C has one `None` per option.
-pub fn nested(value: Option<Box<Option<u32>>>) -> bool {
+/// An option of a borrow inside an option: the inner crosses as a value of its own, which
+/// lends nothing.
+pub fn nested(value: Option<Option<&str>>) -> bool {
 	value.is_some()
 }
 
@@ -1096,9 +1098,42 @@ pub fn wrapped(value: u8) -> Result<u8, Vec<Opaque>> {
 	Err(vec![Opaque(value)])
 }
 
-/// An array of an element other than `u8`, which no export needs yet.
-pub fn sum_pair(pair: [u16; 2]) -> u32 {
-	u32::from(pair[0]) + u32::from(pair[1])
+/// An array of references taken: C lends nothing inside a value.
+pub fn sum_pair(pair: [&u16; 2]) -> u32 {
+	u32::from(*pair[0]) + u32::from(*pair[1])
+}
+
+/// A `Result` of a reference taken: C lends nothing inside a value.
+pub fn either_len(value: Result<&str, u8>) -> usize {
+	value.map_or(0, str::len)
+}
+
+/// An object that is not `Sync`, whose `Arc` a handle would share across threads.
+pub struct Unshared(std::cell::Cell<u8>);
+
+impl Unshared {
+	pub fn new() -> Unshared {
+		Unshared(std::cell::Cell::new(0))
+	}
+}
+
+/// Refused: an `Arc` of an object that is not `Send` and `Sync`.
+pub fn shared_unshared() -> std::sync::Arc<Unshared> {
+	std::sync::Arc::new(Unshared::new())
+}
+
+/// An object whose `Arc`s a list holds.
+pub struct Shared(u8);
+
+impl Shared {
+	pub fn new() -> Shared {
+		Shared(0)
+	}
+}
+
+/// Refused: `Arc`s inside a value taken, which C lends only one by one.
+pub fn count_shared(shared: Vec<std::sync::Arc<Shared>>) -> usize {
+	shared.len()
 }
 
 /// An empty array, which no C struct holds.
@@ -1516,16 +1551,6 @@ impl SlotPeer<'static> {
 	}
 }
 
-/// Refused: a `()` error has no value for a language to raise.
-pub fn unit_error(ok: bool) -> Result<(), ()> {
-	if ok { Ok(()) } else { Err(()) }
-}
-
-/// Refused as `unit_error` is, in a future's output.
-pub async fn unit_error_later(ok: bool) -> Result<u8, ()> {
-	if ok { Ok(1) } else { Err(()) }
-}
-
 /// Either of two values, which `race` resolves to.
 pub enum Either<A, B> {
 	Left(A),
@@ -1563,6 +1588,38 @@ pub struct Parked<F>(pub F);
 /// Refused as `race` is, returning the future C implements inside a type of its own.
 pub fn park<F: Future>(future: F) -> Parked<F> {
 	Parked(future)
+}
+
+/// Refused: a boxed `Any` of its own, which no foreign future produced, as a foreign
+/// future's payload would be.
+pub async fn boxed_any() -> Box<dyn std::any::Any + Send + Sync> {
+	Box::new(1u8)
+}
+
+/// Refused as `boxed_any` is, though it takes a future of `()`.
+pub async fn boxed_after<F: Future<Output = ()>>(future: F) -> Box<dyn std::any::Any + Send + Sync> {
+	future.await;
+	Box::new(1u8)
+}
+
+/// Refused: either future's output, which a bound equates.
+pub async fn either<A: Future, B: Future<Output = A::Output>>(first: A, second: B, pick: bool) -> A::Output {
+	match pick {
+		true => first.await,
+		false => second.await,
+	}
+}
+
+/// Refused: an output a bound fixes as a boxed `Any`, which Rust inspects.
+pub async fn inspect<F: Future<Output = Box<dyn std::any::Any + Send + Sync>>>(future: F) -> bool {
+	future.await.is::<u32>()
+}
+
+/// Refused as `inspect` is: a boxed future whose type spells its boxed `Any` output.
+pub async fn inspect_boxed(
+	future: std::pin::Pin<Box<dyn Future<Output = Box<dyn std::any::Any + Send + Sync>> + Send>>,
+) -> bool {
+	future.await.is::<u32>()
 }
 
 /// Refused at the instance `bits` names, as any union is, as zerovec's `NichedOptionULE`.
@@ -1692,5 +1749,60 @@ pub fn ledger() -> Ledger {
 impl Ledger {
 	pub fn seed(&self) -> u8 {
 		self.seed
+	}
+}
+
+/// Refused: a future of another crate's type a handle holds, which the slot's setter would
+/// have to name.
+pub async fn handed<F: Future<Output = tls::held::Handoff> + Send>(future: F) -> u32 {
+	future.await.id
+}
+
+/// Refused: a future of a borrow, which could not outlive the poll that set it.
+pub async fn lent_text(future: impl Future<Output = &'static str> + Send) -> usize {
+	future.await.len()
+}
+
+/// A callback taking a future of a value, which its foreign implementation gets nothing to
+/// poll.
+pub trait Awaiter: Send + Sync {
+	fn wait(&self, future: std::pin::Pin<Box<dyn Future<Output = u32> + Send>>) -> u32;
+}
+
+/// Takes the callback taking a future of a value.
+pub fn await_with(awaiter: Box<dyn Awaiter>) -> u32 {
+	awaiter.wait(Box::pin(async { 1 }))
+}
+
+/// An object that is not `Send`, which stays on the thread that made it.
+pub struct Homebound(std::rc::Rc<u32>);
+
+impl Homebound {
+	pub fn new() -> Self {
+		Self(std::rc::Rc::new(1))
+	}
+}
+
+impl Default for Homebound {
+	fn default() -> Self {
+		Self::new()
+	}
+}
+
+/// Refused: a future of a value that is not `Send`, which the foreign side makes on its own
+/// thread and Rust takes on the one that polls.
+pub async fn homebound(future: impl Future<Output = Homebound> + Send) -> u32 {
+	*future.await.0
+}
+
+/// A record holding an object, whose handle a written-back copy would hold twice.
+pub struct Wrapper {
+	pub inner: Opaque,
+}
+
+impl Wrapper {
+	/// Refused: a `&mut self` method of a value holding a handle.
+	pub fn bump(&mut self) {
+		self.inner.0 = self.inner.0.wrapping_add(1);
 	}
 }

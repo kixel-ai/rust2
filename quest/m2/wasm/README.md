@@ -10,9 +10,13 @@ Bun, and Deno. It is moq's browser route, and the baseline
 
 What stays here once every child has merged, the gate: moq-net runs in a browser through
 rust2-wasm, and one report compares the same `pub` API through rust2-wasm, through
-rust2-ts's translation, and hand-written (`@moq/net`), on CPU time, shipped bytes, and
-startup, in Chrome and Firefox. The maintainer decides from it whether translation
-continues, and for which crates.
+simplified rust2-ts, and hand-written (`@moq/net`), led by the realistic DOM/Web-API
+boundary pipeline in [dom-boundary-bench](/quest/m1/ts-simplify/dom-boundary-bench.md)
+(with the existing codec routes as supporting measurements, and `bench/ffi`'s model cases
+tracked separately in [routes](/quest/m3/ts-model/routes.md) once
+[translate.md](/quest/m3/ts-model/translate.md) lands), on end-to-end latency, CPU time,
+shipped bytes, and startup, in Chrome and Firefox. The maintainer decides from it whether
+translation continues, and for which crates.
 
 ## Plan
 
@@ -27,7 +31,7 @@ Decided with the maintainer on 2026-11-09, in the quest audit:
   an improvement over WASM", and wasm-bindgen "is kind of annoying to work with". This
   supersedes moq's 2026-10-12 "WASM is transitional and JS-only is the final goal"
   ([moq's quest](https://github.com/moq-dev/moq/blob/main/quest/m5/rs2ts-js.md)) and
-  [the model epic](/quest/m2/ts-model/README.md)'s 2026-11-01 "the translated model is
+  [the model epic](/quest/m3/ts-model/README.md)'s 2026-11-01 "the translated model is
   moq's browser route". Rejected: JS-only staying the goal, with rust2-wasm only a
   baseline; pausing rust2-ts until rust2-wasm is measured.
 - ✅ Web and WASI are separate targets. [The web target](/ffi/README.md#typescript-web) calls
@@ -37,12 +41,24 @@ Decided with the maintainer on 2026-11-09, in the quest audit:
 - ✅ m2, with per-target export in m1, which landed in
   [#689](https://github.com/kixel-ai/rust2/pull/689) and
   [#700](https://github.com/kixel-ai/rust2/pull/700). Rejected: all of it in m1; all of it
-  in m2.
-- ✅ Until the gate reports, translator work is only what the gate needs: the model's
-  remaining refusals and the benchmark. [m3](/quest/m3/README.md#plan) records what waits.
-  (Exception decided 2026-12-03: [prebuilt rust2-ts releases and shared driver packaging](/quest/m2/ts-release/README.md)
-  ship in m2 regardless of the gate; WASM remains moq's browser route.)
-  Rejected: continuing every translator quest in parallel; freezing the model's work too.
+  in m2. (Partially superseded 2026-12-07 by [quest/m1/web](/quest/m1/web/README.md), which
+  places the new web runtime `unload()`, `+simd128`, `@rust2/std` Web Platform ergonomics,
+  DevTools diagnostics, COOP/COEP-free `<pkg>/worker` proxy, and 2026 WASM feature spikes
+  in `m1` while keeping this gate, `kio-timers`, and the caller-sized relinking decision in
+  `m2`.)
+- ✅ Until the gate reports, translator work is only what the gate needs.
+  [m3](/quest/m3/README.md#plan) records what waits. (Originally this kept the model's
+  remaining refusals and `routes.md` inside the gate and rejected freezing the model's work;
+  the 2026-12-07 decision in [ts-model](/quest/m3/ts-model/README.md) supersedes that by
+  moving both `ts-model` and `routes.md` into `m3` behind the gate, so the gate runs on
+  [dom-boundary-bench](/quest/m1/ts-simplify/dom-boundary-bench.md) and the codec routes.
+  Other exceptions: 2026-12-03
+  [prebuilt rust2-ts releases and shared driver packaging](/quest/m2/ts-release/README.md)
+  ship in m2 regardless of the gate; 2026-12-04 [ts-simplify](/quest/m1/ts-simplify/README.md)
+  moves to m1 so `moq` can evaluate and adopt the simplified `rust2-ts` DOM/orchestration
+  layer first over `@rust2/std`, while `rust2-wasm` remains moq's browser route for
+  compute/`unsafe` crates and the gate baseline.)
+  Rejected: continuing every translator quest in parallel.
 
 Decided with the maintainer on 2026-11-12, in the quest audit:
 
@@ -53,10 +69,12 @@ Decided with the maintainer on 2026-11-12, in the quest audit:
   with overflow checks and debug assertions on. So
   [#851](https://github.com/kixel-ai/rust2/pull/851) added a TypeScript column to
   [the binding benchmark](/bench/ffi/README.md), whose cases cross handles, records,
-  objects, reads, and payloads, and [the measurement](/quest/m2/wasm/routes.md) adds the
-  translation of the same cases, a cold start, and matching build profiles. Rejected:
-  startup and profiles only, with compute-only workloads; rewording the gate to what the
-  benchmark measured.
+  objects, reads, and payloads, and [the supporting model port](/quest/m3/ts-model/routes.md)
+  tracks translating those cases once `translate.md` lands (2026-12-04's
+  [dom-boundary-bench](/quest/m1/ts-simplify/dom-boundary-bench.md) reframe and 2026-12-07's
+  move of `routes.md` into `m3/ts-model/` supersede making `routes.md` a gate prerequisite).
+  Rejected: startup and profiles only, with compute-only workloads; rewording the gate to
+  what the benchmark measured.
 - ✅ One TypeScript API for both routes, the translator's: a module of functions per type,
   called as `Decoder.slice(dec, 4)`, plain objects for records, an object with
   `[Symbol.dispose]` only for what drops, which in wasm is the handle, and a `Promise`
@@ -88,10 +106,9 @@ Decided with the maintainer on 2026-11-16, on
   and Firefox nightly through `just ffi browsers`, in the bench shell that carries them.
   Rejected: both browsers in `just ffi test`.
 
-The gate sets no threshold, as the other benchmarks set none: rust2-go's "within 2x of
-cgo" was the maintainer's call from its report too. It compares every workload all routes
-run, the codec's today and the model's once it translates, so it need not wait on moq's
-[model rewrite](https://github.com/moq-dev/moq/blob/main/quest/m5/rs2ts-model-subset.md).
+The gate sets no threshold, as the other benchmarks set none. It compares every workload
+all routes run (the DOM/Web-API boundary pipeline and the codec's today), without waiting
+on [ts-model](/quest/m3/ts-model/README.md).
 
 Why this shape, from the audit's survey of 2026's tools:
 
@@ -104,6 +121,31 @@ Why this shape, from the audit's survey of 2026's tools:
 - This is also how [m3's unsafe policy](/quest/m3/README.md) compiles an `unsafe`-heavy
   crate behind its public API (rule 4).
 
-moq's [`rs2ts-js`](https://github.com/moq-dev/moq/blob/main/quest/m5/rs2ts-js.md) and
-[`rs2ts-wasm2js`](https://github.com/moq-dev/moq/blob/main/quest/m5/rs2ts-wasm2js.md) still
-record the superseded decision; they are moq's tree's to update.
+Decided with the maintainer on 2026-12-04, in /quest-import: ✅ the gate's report shows
+shipped bytes three ways: the stock package, per-crate modules where available, and a
+caller-sized relink exporting only the names a bundle uses
+([caller size](/bench/ffi/caller-size.md): 2,315 KiB of Brotli down to 498 to 1,074 KiB).
+Each uses matched profiles and correct cold starts. The maintainer picks from the report
+whether the relink ships, as an opt-in build mode or otherwise.
+
+Decided with the maintainer on 2026-12-04, in `/quest-plan`: ✅ reframe the gate's primary
+performance comparison around realistic browser DOM/Web-API boundary pipelines
+(WebTransport -> MoQ framing/state machine -> WebCodecs -> WebGPU, tracked in
+[dom-boundary-bench](/quest/m1/ts-simplify/dom-boundary-bench.md)) rather than CPU integer
+parsing, and keep `rust2-ts` and `rust2-wasm` strictly as separate binaries sharing
+`@rust2/std` at crate boundaries with no automatic WASM fallback (rejected: judging
+`rust2-ts` on integer parsing; adding `--wasm` fallback inside `rust2-ts`).
+
+Decided with the maintainer on 2026-12-07, in `/quest-plan` (full record in
+[ts-model](/quest/m3/ts-model/README.md)): ✅ ship `moq-net` (`kio::log`, `frame::Segment`,
+`Path`) to browsers WASM-first without sacrificing native hot paths, and move
+[routes](/quest/m3/ts-model/routes.md) into `m3/ts-model/` so this gate does not wait on
+`ts-model`.
+
+## Required
+
+- [Reframe the rust2-ts vs rust2-wasm gate around DOM and Web-API boundary pipelines](/quest/m1/ts-simplify/dom-boundary-bench.md) - supplies the primary DOM/Web-API boundary measurement the gate evaluates
+
+## Closes
+
+- [#1280](https://github.com/kixel-ai/rust2/issues/1280)

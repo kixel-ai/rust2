@@ -8,9 +8,14 @@ export function fmt$fmt_Debug(self: Shape, f: rs.Formatter): rs.Result<undefined
 		return rs.fmtWriteStr(f, "Dot");
 	}
 	if (self.tag === "Line") {
-		return rs.fmtDebugFields(f, "Line", [(f: rs.Formatter) => Point.fmt$fmt_Debug(self._0, f), (f: rs.Formatter) => Point.fmt$fmt_Debug(self._1, f)]);
+		const _8: rs.Fmt = (f: rs.Formatter) => Point.fmt$fmt_Debug(self._0, f);
+		const _9: rs.Fmt = (f: rs.Formatter) => Point.fmt$fmt_Debug(self._1, f);
+		return rs.fmtDebugFields(f, "Line", [_8, _9]);
 	}
-	return rs.fmtDebugFields(f, "Rect corner width height", [(f: rs.Formatter) => Point.fmt$fmt_Debug(self.corner, f), (f: rs.Formatter) => rs.u16Debug(self.width, f), (f: rs.Formatter) => rs.u16Debug(self.height, f)]);
+	const _15: rs.Fmt = (f: rs.Formatter) => Point.fmt$fmt_Debug(self.corner, f);
+	const _16: rs.Fmt = (f: rs.Formatter) => rs.u16Debug(self.width, f);
+	const _17: rs.Fmt = (f: rs.Formatter) => rs.u16Debug(self.height, f);
+	return rs.fmtDebugFields(f, "Rect corner width height", [_15, _16, _17]);
 }
 
 export function eq$cmp_PartialEq(self: Shape, other: Shape): boolean {
@@ -46,21 +51,9 @@ export type Shape =
 /** A default method, monomorphized for each type. */
 export function describe$shapes_Area(self: Shape, out: rs.ByteVec): void {
 	rs.byteVecPush(out, 4);
-	const dst = out;
-	const word = area$shapes_Area(self);
-	const word2 = rs.intWord(word, 0);
-	const word3 = rs.intWord(word, 32);
-	rs.byteVecReserve(dst, 8 as rs.usize);
-	const pos = dst.length;
-	dst.data[pos + 0] = (word3 >>> 24) & 255;
-	dst.data[pos + 1] = (word3 >>> 16) & 255;
-	dst.data[pos + 2] = (word3 >>> 8) & 255;
-	dst.data[pos + 3] = word3 & 255;
-	dst.data[pos + 4] = (word2 >>> 24) & 255;
-	dst.data[pos + 5] = (word2 >>> 16) & 255;
-	dst.data[pos + 6] = (word2 >>> 8) & 255;
-	dst.data[pos + 7] = word2 & 255;
-	dst.length = dst.length + 8;
+	const _8: rs.u64 = area$shapes_Area(self);
+	const _5: rs.ByteSlice = rs.byteSliceFrom(rs.u64ToBeBytes(_8));
+	rs.byteVecExtendFromSlice(out, _5);
 }
 
 export function area$shapes_Area(self: Shape): rs.u64 {
@@ -70,7 +63,9 @@ export function area$shapes_Area(self: Shape): rs.u64 {
 	if (self.tag === "Line") {
 		return 0;
 	}
-	return rs.u64Mul(self.width as rs.u64, self.height as rs.u64);
+	const width: rs.u16 = self.width;
+	const height: rs.u16 = self.height;
+	return rs.u64Mul(width as rs.u64, height as rs.u64);
 }
 
 //# sourceMappingURL=shapes.Shape.ts.map

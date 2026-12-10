@@ -4,7 +4,7 @@ import * as rs from "../../rs.ts";
 import { panicAdvance } from "../../bytes.ts";
 import type * as TryGetError from "../../bytes.TryGetError.ts";
 import { min$00xoube } from "../../core/cmp.ts";
-import { unwrapOrElse$1fg63zn as result_unwrapOrElse$1fg63zn } from "../../core/result.ts";
+import { unwrapOrElse$1wab55n as result_unwrapOrElse$1wab55n } from "../../core/result.ts";
 
 /**
  * Copies bytes from `self` into `dst`.
@@ -30,7 +30,8 @@ import { unwrapOrElse$1fg63zn as result_unwrapOrElse$1fg63zn } from "../../core/
  * This function panics if `self.remaining() < dst.len()`.
  */
 export function copyToSlice$bytes_Buf_bytes_Bytes(self: Take<rs.ByteSlice>, dst: rs.ByteSlice): void {
-	result_unwrapOrElse$1fg63zn(tryCopyToSlice$bytes_Buf_bytes_Bytes(self, dst), (error: TryGetError.TryGetError): undefined => {
+	const _4: rs.Result<undefined, TryGetError.TryGetError> = tryCopyToSlice$bytes_Buf_bytes_Bytes(self, dst);
+	result_unwrapOrElse$1wab55n(_4, (error: TryGetError.TryGetError): undefined => {
 		panicAdvance(error);
 	});
 }
@@ -69,16 +70,27 @@ export function copyToSlice$bytes_Buf_bytes_Bytes(self: Take<rs.ByteSlice>, dst:
  */
 export function tryCopyToSlice$bytes_Buf_bytes_Bytes(self: Take<rs.ByteSlice>, dst: rs.ByteSlice): rs.Result<undefined, TryGetError.TryGetError> {
 	if (!(remaining$bytes_Buf_bytes_Bytes_mut(self) < dst.length)) {
-		while (!(dst.length === 0)) {
-			const src: rs.ByteSlice = chunk$bytes_Buf_bytes_Bytes_mut(self);
-			const cnt: rs.usize = rs.min(src.length, dst.length);
-			rs.byteSliceCopyFromSlice(rs.byteSliceRange(dst, 0, cnt, { file: "bytes/source/buf/buf_impl.rs", line: 1178, col: 16 }), rs.byteSliceRange(src, 0, cnt, { file: "bytes/source/buf/buf_impl.rs", line: 1178, col: 44 }), { file: "bytes/source/buf/buf_impl.rs", line: 1178, col: 24 });
-			dst = rs.byteSliceRange(dst, cnt, undefined, { file: "bytes/source/buf/buf_impl.rs", line: 1179, col: 27 });
-			advance$bytes_Buf_bytes_Bytes(self, cnt);
+		while (true) {
+			const _14: rs.ByteSlice = dst;
+			if (!(_14.length === 0)) {
+				const src: rs.ByteSlice = chunk$bytes_Buf_bytes_Bytes_mut(self);
+				const _19: rs.usize = dst.length;
+				const cnt: rs.usize = rs.min(src.length, _19);
+				const _23: rs.ByteSlice = dst;
+				const _22: rs.ByteSlice = rs.byteSliceRange(_23, 0, cnt, { file: "bytes/source/buf/buf_impl.rs", line: 1178, col: 16 });
+				const _25: rs.ByteSlice = rs.byteSliceRange(src, 0, cnt, { file: "bytes/source/buf/buf_impl.rs", line: 1178, col: 44 });
+				rs.byteSliceCopyFromSlice(_22, _25, { file: "bytes/source/buf/buf_impl.rs", line: 1178, col: 24 });
+				const _28: rs.ByteSlice = dst;
+				dst = rs.byteSliceRange(_28, cnt, undefined, { file: "bytes/source/buf/buf_impl.rs", line: 1179, col: 27 });
+				advance$bytes_Buf_bytes_Bytes(self, cnt);
+			} else {
+				break;
+			}
 		}
 		return rs.OK;
 	}
-	return rs.Err({ requested: dst.length, available: remaining$bytes_Buf_bytes_Bytes_mut(self) });
+	const _9: rs.usize = dst.length;
+	return rs.Err({ requested: _9, available: remaining$bytes_Buf_bytes_Bytes_mut(self) });
 }
 
 /**
@@ -112,7 +124,8 @@ export function tryCopyToSlice$bytes_Buf_bytes_Bytes(self: Take<rs.ByteSlice>, d
  * return an empty slice.
  */
 export function chunk$bytes_Buf_bytes_Bytes_mut(self: Take<rs.ByteSlice>): rs.ByteSlice {
-	return chunk$bytes_Buf_bytes_Bytes(self);
+	const _3: Take<rs.ByteSlice> = self;
+	return chunk$bytes_Buf_bytes_Bytes(_3);
 }
 
 /**
@@ -143,7 +156,8 @@ export function chunk$bytes_Buf_bytes_Bytes_mut(self: Take<rs.ByteSlice>): rs.By
  * is documented to change the `Buf`'s current position.
  */
 export function remaining$bytes_Buf_bytes_Bytes_mut(self: Take<rs.ByteSlice>): rs.usize {
-	return remaining$bytes_Buf_bytes_Bytes(self);
+	const _3: Take<rs.ByteSlice> = self;
+	return remaining$bytes_Buf_bytes_Bytes(_3);
 }
 
 /**
@@ -190,7 +204,9 @@ export class Take<T> {
  * is documented to change the `Buf`'s current position.
  */
 export function remaining$bytes_Buf_bytes_Bytes(self: Take<rs.ByteSlice>): rs.usize {
-	return min$00xoube(self.inner.length, self.limit);
+	const _2: rs.usize = self.inner.length;
+	const _4: rs.usize = self.limit;
+	return min$00xoube(_2, _4);
 }
 
 /**
@@ -225,7 +241,9 @@ export function remaining$bytes_Buf_bytes_Bytes(self: Take<rs.ByteSlice>): rs.us
  */
 export function chunk$bytes_Buf_bytes_Bytes(self: Take<rs.ByteSlice>): rs.ByteSlice {
 	const bytes: rs.ByteSlice = self.inner;
-	return rs.byteSliceRange(bytes, 0, min$00xoube(bytes.length, self.limit), { file: "bytes/source/buf/take.rs", line: 142, col: 15 });
+	const _7: rs.usize = self.limit;
+	const part = min$00xoube(bytes.length, _7);
+	return rs.byteSliceRange(bytes, 0, part, { file: "bytes/source/buf/take.rs", line: 142, col: 15 });
 }
 
 /**
@@ -295,7 +313,8 @@ export function copyToBytes$bytes_Buf_bytes_Bytes(self: Take<rs.ByteSlice>, len:
 		rs.panicFmt(["`len` greater than remaining"], { file: "bytes/source/buf/take.rs", line: 152, col: 9 });
 	} else {
 		const r: rs.ByteSlice = rs.bytesSplitTo(rs.place(() => self.inner, (value) => self.inner = value), len);
-		self.limit = rs.usizeSub(self.limit, len, { file: "bytes/source/buf/take.rs", line: 155, col: 9 });
+		const _9: rs.usize = rs.usizeSub(self.limit, len, { file: "bytes/source/buf/take.rs", line: 155, col: 9 });
+		self.limit = _9;
 		return r;
 	}
 }

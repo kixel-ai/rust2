@@ -19,7 +19,7 @@ STATUSES = [
 	("a handle is borrowed exclusively", "exclusive"),
 	("a handle is already borrowed", "borrowed"),
 	("a handle is borrowed on another thread", "thread"),
-	("a handle lent from another outlived it", "outlived"),
+	("a handle lent from another is invalid", "outlived"),
 	("a value that is not Send is used on another thread", "not_send"),
 	(" is closed", "moved"),
 ]
@@ -58,7 +58,7 @@ def run(op: str, args: list[str]) -> str:
 	a = int(args[0]) if args and args[0] != "-" else -1
 	match op:
 		case "counter_new":
-			slots[a] = api.Counter.new("c", int(args[1]))
+			slots[a] = api.Counter.new(api.Str("c"), int(args[1]))
 		case "counter_get":
 			return str(at(args[0]).get())
 		case "counter_add":
@@ -85,7 +85,7 @@ def run(op: str, args: list[str]) -> str:
 		case "ledger_receipt":
 			slots[a] = at(args[1]).receipt()
 		case "draft_write":
-			at(args[0]).write("line")
+			at(args[0]).write(api.Str("line"))
 		case "draft_lines":
 			return str(at(args[0]).lines())
 		case "draft_commit":
@@ -156,6 +156,9 @@ def step(op: str, args: list[str]) -> str:
 
 
 def main() -> None:
+	# The transcript's lines end and encode as Rust's do, which Windows' text mode and code
+	# page would turn into CRLF and the locale's encoding.
+	sys.stdout.reconfigure(encoding="utf-8", newline="\n")
 	with open(sys.argv[1]) as script:
 		lines = script.read().splitlines()
 	slots.extend(None for _ in lines[0].split())

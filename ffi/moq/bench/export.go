@@ -18,8 +18,10 @@ import (
 	"time"
 	"unsafe"
 
+	"moq/kio"
 	"moq/net"
-	"moq/rt"
+
+	"rust2.kixel.ai/std/v2"
 )
 
 const (
@@ -98,7 +100,9 @@ var sink int
 // one case's frames at a time instead of every case's, about 2 GB.
 func createTrack(broadcast *net.BroadcastProducer, name string) *net.TrackProducer {
 	micro := net.TimescaleMICRO()
-	return must(broadcast.CreateTrack(name, must(net.TrackInfoDefault().WithTimescale(&micro))))
+	timed := must(net.TrackInfoDefault().WithTimescale(&micro))
+	info := must(timed.WithMaxAge(nil))
+	return must(broadcast.CreateTrack(must(std.StrOf(name)), info))
 }
 
 // subscribe subscribes to track.
@@ -108,12 +112,18 @@ func subscribe(ctx context.Context, track *net.TrackProducer) *net.TrackSubscrib
 	return must(consumer.Subscribe(ctx, nil))
 }
 
+func frameAt(at net.Timestamp, payload std.Bytes) net.FrameFrame {
+	return net.FrameFrame{Timestamp: at, Payload: payload, Created: created}
+}
+
+var created = kio.ClockInstantZERO()
+
 // throughput writes groups of 100 frames of size bytes, reading each back and touching its
 // payload's first byte, in about 64 MiB and at least 300 frames: megabytes a wall and a
 // CPU second. Each group starts at the next of micros, which stamps its frames.
 func throughput(ctx context.Context, broadcast *net.BroadcastProducer, micros *uint64, size int) span {
 	count := min(max((64<<20)/(size*frames), 3), 2000)
-	frame := rt.NewBytes(make([]byte, size))
+	frame := std.NewBytes(make([]byte, size))
 	name := fmt.Sprintf("throughput[%d]", size)
 	track := createTrack(broadcast, name)
 	defer track.Close()
@@ -123,13 +133,15 @@ func throughput(ctx context.Context, broadcast *net.BroadcastProducer, micros *u
 	for range count {
 		at := must(net.TimestampFromMicros(*micros))
 		*micros++
-		group := must(track.AppendGroup(at))
+		value := frameAt(at, frame)
+		group := must(track.AppendGroup(value))
 		reader := must(subscriber.RecvGroup(ctx))
-		for range frames {
-			check(group.WriteFrame(at, frame))
+		for i := range frames {
+			if i != 0 {
+				check(group.WriteFrame(value))
+			}
 			read := must(reader.ReadFrame(ctx))
-			sink += int(must(read.PayloadGet()).At(0))
-			read.Close()
+			sink += int(read.Payload.At(0))
 		}
 		reader.Close()
 		must(group.Finish()).Close()
@@ -143,13 +155,18 @@ func throughput(ctx context.Context, broadcast *net.BroadcastProducer, micros *u
 // race the initial poll. It is never cancelled, so Done still returns nil.
 type pendingContext struct {
 	context.Context
-	parked chan struct{}
-	waits  int
+	parked     chan struct{}
+	permitSent bool
+	waits      int
 }
 
 func (c *pendingContext) Done() <-chan struct{} {
-	c.waits++
-	c.parked <- struct{}{}
+	// Writing the payload can wake the read before the frame is committed.
+	if !c.permitSent {
+		c.parked <- struct{}{}
+		c.permitSent = true
+		c.waits++
+	}
 	return nil
 }
 
@@ -193,7 +210,7 @@ func round(measured bool) []result {
 	var out []result
 	broadcast := must(net.NewBroadcastInfo().Produce())
 	track := createTrack(broadcast, "bench")
-	frame := rt.NewBytes(make([]byte, 100))
+	frame := std.NewBytes(make([]byte, 100))
 
 	start := begin()
 	for range n {
@@ -206,7 +223,7 @@ func round(measured bool) []result {
 	// Groups are keyed by their start, which must rise, so each starts at the next of
 	// micros, the time its frames are stamped at.
 	var micros uint64
-	demanded := must(track.AppendGroup(must(net.TimestampFromMicros(micros))))
+	demanded := must(track.AppendGroup(frameAt(must(net.TimestampFromMicros(micros)), std.NewBytes(nil))))
 	micros++
 	demand := must(demanded.Demand())
 	start = begin()
@@ -271,9 +288,10 @@ func round(measured bool) []result {
 	track = createTrack(broadcast, "stamped")
 	start = begin()
 	for range groups {
-		group := must(track.AppendGroup(must(net.TimestampFromMicros(micros))))
-		for range frames {
-			check(group.WriteFrame(must(net.TimestampFromMicros(micros)), frame))
+		group := must(track.AppendGroup(frameAt(must(net.TimestampFromMicros(micros)), frame)))
+		micros++
+		for i := 1; i < frames; i++ {
+			check(group.WriteFrame(frameAt(must(net.TimestampFromMicros(micros)), frame)))
 			micros++
 		}
 		must(group.Finish()).Close()
@@ -286,9 +304,10 @@ func round(measured bool) []result {
 	for range groups {
 		at := must(net.TimestampFromMicros(micros))
 		micros++
-		group := must(track.AppendGroup(at))
-		for range frames {
-			check(group.WriteFrame(at, frame))
+		value := frameAt(at, frame)
+		group := must(track.AppendGroup(value))
+		for i := 1; i < frames; i++ {
+			check(group.WriteFrame(value))
 		}
 		must(group.Finish()).Close()
 	}
@@ -306,12 +325,12 @@ func round(measured bool) []result {
 	for range groups {
 		at := must(net.TimestampFromMicros(micros))
 		micros++
-		group := must(track.AppendGroup(at))
+		value := frameAt(at, frame)
+		group := must(track.AppendGroup(value))
 		reader := must(subscriber.RecvGroup(ctx))
-		for range frames {
-			check(group.WriteFrame(at, frame))
-			if last != nil {
-				last.Close()
+		for i := range frames {
+			if i != 0 {
+				check(group.WriteFrame(value))
 			}
 			last = must(reader.ReadFrame(ctx))
 		}
@@ -331,13 +350,19 @@ func round(measured bool) []result {
 	for range groups {
 		at := must(net.TimestampFromMicros(micros))
 		micros++
-		group := must(track.AppendGroup(at))
+		first := must(track.AppendFrame(net.FrameInfo{Timestamp: at, Size: uint64(frame.Len())}))
 		reader := must(subscriber.RecvGroup(ctx))
-		for range frames {
+		go func() { read <- must(reader.ReadFrame(ctx)) }()
+		runtime.Gosched()
+		check(first.Write(frame))
+		group := must(first.Finish())
+		<-read
+		value := frameAt(at, frame)
+		for i := 1; i < frames; i++ {
 			go func() { read <- must(reader.ReadFrame(ctx)) }()
 			runtime.Gosched()
-			check(group.WriteFrame(at, frame))
-			(<-read).Close()
+			check(group.WriteFrame(value))
+			<-read
 		}
 		reader.Close()
 		must(group.Finish()).Close()
@@ -359,10 +384,14 @@ func round(measured bool) []result {
 		for range groups {
 			at := must(net.TimestampFromMicros(micros))
 			micros++
-			group := must(track.AppendGroup(at))
-			for range frames {
+			first := must(track.AppendFrame(net.FrameInfo{Timestamp: at, Size: uint64(frame.Len())}))
+			<-permits
+			check(first.Write(frame))
+			group := must(first.Finish())
+			value := frameAt(at, frame)
+			for i := 1; i < frames; i++ {
 				<-permits
-				check(group.WriteFrame(at, frame))
+				check(group.WriteFrame(value))
 			}
 			<-permits // Keep this group until its reader has consumed every frame.
 			must(group.Finish()).Close()
@@ -371,14 +400,15 @@ func round(measured bool) []result {
 	for range groups {
 		reader := must(subscriber.RecvGroup(ctx))
 		for range frames {
-			must(reader.ReadFrame(pending)).Close()
+			pending.permitSent = false
+			must(reader.ReadFrame(pending))
 		}
 		reader.Close()
 		permits <- struct{}{}
 	}
 	<-done
 	if pending.waits != n {
-		panic("each loop read must pend exactly once")
+		panic("each loop read must send one writer permit")
 	}
 	out = append(out, result{"loop", end(start, "loop", n)})
 	subscriber.Close()
@@ -388,13 +418,12 @@ func round(measured bool) []result {
 		out = append(out, result{fmt.Sprintf("mbps:%d", size), throughput(ctx, broadcast, &micros, size)})
 	}
 
-	// The last frame's 100 bytes, as a Bytes, and one of them read.
+	// One byte from the payload already returned with the last frame.
 	start = begin()
 	for range n {
-		sink += int(must(last.PayloadGet()).At(0))
+		sink += int(last.Payload.At(0))
 	}
-	out = append(out, result{"payload", end(start, "payload", n)})
-	last.Close()
+	out = append(out, result{"payload-byte", end(start, "payload-byte", n)})
 	broadcast.Close()
 	return out
 }

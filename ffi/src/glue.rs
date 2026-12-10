@@ -5,27 +5,27 @@
 //! never frees, and lowered into memory the caller frees. A handle is borrowed as the
 //! receiver or parameter is, or moved out of when taken by value.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::fmt::Write;
 use std::hash::Hasher;
 use std::path::{Path, PathBuf};
 
-use rustc_data_structures::stable_hash::StableHasher;
+use rust2_ir::StableHasher;
 
-use crate::abi::{self, Abi, CFG, Ty};
-use crate::config::Package;
+use crate::abi::{self, Abi, CFG, Export, Ty};
 use crate::ir::{
-	Access, Closure, Collection, Family, Function, Held, Jni, Literal, Mutability, On, Opaque, Read, Receiver, Task,
-	TaskKind, Traits, Type,
+	Access, Closure, Collection, Family, Function, FutureOutput, Held, Jni, Literal, Mutability, On, Opaque, Read,
+	Receiver, Task, TaskKind, Traits, Type,
 };
+use rust2_ir::Cargo;
 
 /// The manifest of `rust2-std`, the runtime the glue depends on, published to crates.io.
 const RUNTIME: &str = include_str!("../runtime/std/Cargo.toml");
 
 /// The `key` of `rust2-std`'s `[package]`: its `version`, `0.<ABI>.<patch>`, which the glue
 /// depends on, so any release of the runtime's ABI at least as new; or its `rust-version`.
-fn runtime(key: &str) -> String {
+pub(crate) fn runtime(key: &str) -> String {
 	let manifest: toml::Table = RUNTIME.parse().expect("rust2-std's manifest is TOML");
 	let value = manifest["package"][key].as_str();
 	value
@@ -36,6 +36,13 @@ fn runtime(key: &str) -> String {
 /// `rust2_std::ABI`, read from the runtime's source: what each binding checks its library's
 /// `<prefix>_std_abi()` against as it loads.
 pub(crate) const STD_ABI: u32 = std_abi(include_str!("../runtime/std/lib.rs"));
+
+/// The version `ffi/release/std.json` holds of rust2-std's package for `lang`.
+pub(crate) fn std_version(lang: &str) -> &'static str {
+	let versions: std::collections::HashMap<&str, &str> =
+		serde_json::from_str(include_str!("../release/std.json")).expect("std.json maps each language to its version");
+	versions[lang]
+}
 
 /// The number `source` declares as `pub const ABI: u32`, failing the build without one.
 const fn std_abi(source: &str) -> u32 {
@@ -301,8 +308,24 @@ fn collection(c: Collection) -> String {
 		Collection::Iter | Collection::IterRef => "::std::vec::IntoIter".to_string(),
 		Collection::BTreeSet => "::std::collections::BTreeSet".to_string(),
 		Collection::BTreeMap => "::std::collections::BTreeMap".to_string(),
+		Collection::HashSet => "::std::collections::HashSet".to_string(),
+		Collection::HashMap => "::std::collections::HashMap".to_string(),
+		Collection::VecDeque => "::std::collections::VecDeque".to_string(),
+		Collection::BinaryHeap => "::std::collections::BinaryHeap".to_string(),
+		Collection::SmallVec(_) => "::smallvec::SmallVec".to_string(),
 		Collection::JsonMap => format!("::{}::Map", foreign("serde_json")),
 	}
+}
+
+/// The array of `N` items `items`, a `Vec` of them, whose length a binding checked where it
+/// made it, so C's wrong one aborts.
+fn array(n: usize, items: &str) -> String {
+	format!("<[_; {n}]>::try_from({items}).unwrap_or_else(|_| rt::fail(w, \"an array's length is not {n}\"))")
+}
+
+/// The Rust type of a `Result` of `ok` and `err` as `rust` spells each.
+fn result_type(ok: String, err: String) -> String {
+	format!("::std::result::Result<{ok}, {err}>")
 }
 
 /// The Rust type of a C function taking its data, then `params`, and returning `ret`, of
@@ -477,6 +500,10 @@ pub(crate) fn rs(ty: &Ty) -> String {
 		Ty::Future(_) => "*mut rt::Future".to_string(),
 		Ty::Waker => "rt::Waker".to_string(),
 		Ty::ForeignFuture => "rt::ForeignFuture".to_string(),
+		Ty::PayloadFuture => "PayloadFuture".to_string(),
+		Ty::Payload => "Payload".to_string(),
+		Ty::ValueFuture(name) => name.clone(),
+		Ty::Slot(name) => format!("*mut {name}"),
 		Ty::ForeignReader => "rt::ForeignReader".to_string(),
 		Ty::Out(inner) => format!("*mut {}", rs(inner)),
 		Ty::In(inner) => format!("*const {}", rs(inner)),
@@ -490,14 +517,11 @@ pub(crate) fn rs(ty: &Ty) -> String {
 /// The crate that builds the C ABI.
 pub(crate) struct Crate<'a> {
 	pub(crate) abi: &'a Abi<'a>,
-	/// The facade, a dependency of the crate.
-	pub(crate) facade: &'a Package,
-	/// The `[patch]` table the crate's own workspace resolves the exports with, as the
-	/// check did.
-	pub(crate) patch: &'a str,
-	/// The dependency on each crate the facade builds with, by its crate name, as this
-	/// host resolves it, which a staged API's crates are named by too.
-	pub(crate) crates: &'a std::collections::BTreeMap<String, String>,
+	/// The facade, a dependency of the crate, and how the check resolved it: the `[patch]`
+	/// table the crate's own workspace resolves the exports with, and the dependency on each
+	/// crate the facade builds with, as this host resolves it, which a staged API's crates
+	/// are named by too.
+	pub(crate) cargo: &'a Cargo,
 	/// The Go module the export's packages are in, as [`go_module`] finds it.
 	pub(crate) go: &'a GoModule,
 }
@@ -533,16 +557,22 @@ impl Owned {
 		let manifest = out.join("std/Cargo.toml");
 		let legacy = std::fs::symlink_metadata(&manifest).is_ok_and(|meta| meta.is_file())
 			&& std::fs::read_to_string(&manifest).is_ok_and(|manifest| manifest.starts_with(LEGACY_STD));
+		let mut stale = vec![
+			out.join("include").join(prefix),
+			// rust2-std's headers and module map: a file another rust2-ffi wrote there and this
+			// one does not, such as a module map, would still define a clang module.
+			out.join("include").join("rust2"),
+			out.join("go"),
+			out.join("web"),
+			out.join("src").join("web"),
+			out.join("react-native"),
+			out.join("node"),
+			out.join("src").join("node"),
+		];
+		// A family prefixed `rust2` keeps its own headers in the same directory.
+		stale.dedup();
 		Self {
-			stale: vec![
-				out.join("include").join(prefix),
-				out.join("go"),
-				out.join("web"),
-				out.join("src").join("web"),
-				out.join("react-native"),
-				out.join("node"),
-				out.join("src").join("node"),
-			],
+			stale,
 			spared: vec![
 				out.join("react-native").join("libs"),
 				out.join("node").join(format!("{prefix}.node")),
@@ -550,8 +580,11 @@ impl Owned {
 			// The runtime an export kept in its own crate, in `src/rt/` and then in `std/`,
 			// before it depended on the published `rust2-std`, which a Python source
 			// distribution would still ship. `std/` only while its manifest is still the one
-			// rust2-ffi wrote, since a consumer may put their own crate there since.
+			// rust2-ffi wrote, since a consumer may put their own crate there since. And the
+			// `FastNative` a Kotlin export wrote beside its binding before it moved into the
+			// rust2.std package's directory, which would define it twice in a build of `kotlin/`.
 			obsolete: [
+				"kotlin/FastNative.kt",
 				"src/rt.rs",
 				"src/rt/android.rs",
 				"src/rt/borrow.rs",
@@ -574,7 +607,27 @@ impl Owned {
 				.into_iter()
 				.filter(|_| legacy),
 			)
-			.map(|file| (out.to_path_buf(), PathBuf::from(file)))
+			.map(PathBuf::from)
+			// Each part past the first of a split Kotlin binding, `<prefix>_<n>.kt` from 2 on,
+			// which a build of `kotlin/` would compile again beside an export of fewer. Only
+			// one the exporter wrote goes, by its header, never a file of the app's own.
+			.chain(
+				(std::fs::read_dir(out.join("kotlin")).into_iter().flatten().flatten()).filter_map(|entry| {
+					let name = entry.file_name().into_string().ok()?;
+					let n = name.strip_prefix(prefix)?.strip_prefix('_')?.strip_suffix(".kt")?;
+					let part = n.bytes().all(|b| b.is_ascii_digit()) && !n.starts_with('0');
+					let part = part && n.parse::<usize>().is_ok_and(|n| n >= 2);
+					let written = || {
+						let head = crate::kotlin::HEAD.as_bytes();
+						let mut start = vec![0; head.len()];
+						let read = std::fs::File::open(entry.path())
+							.and_then(|mut f| std::io::Read::read_exact(&mut f, &mut start));
+						read.is_ok() && start == head
+					};
+					(part && written()).then(|| PathBuf::from("kotlin").join(&name))
+				}),
+			)
+			.map(|file| (out.to_path_buf(), file))
 			.collect(),
 		}
 	}
@@ -665,7 +718,7 @@ impl Output {
 		let files: HashSet<&Path> = self.files.iter().map(|(path, _)| path.as_path()).collect();
 		self.owned.prune(&files)?;
 		for (path, text) in &self.files {
-			crate::driver::write(path, text)?;
+			rust2_ir::write(path, text)?;
 		}
 		Ok(self.names)
 	}
@@ -701,7 +754,7 @@ fn prune(dir: &Path, keep: &HashSet<&Path>, spared: &[PathBuf]) -> Result<(), St
 impl Crate<'_> {
 	/// The facade's package name.
 	fn packages(&self) -> String {
-		self.facade.name.clone()
+		self.cargo.facade.name.clone()
 	}
 
 	/// Write the crate into `out`: `Cargo.toml`, `src/`, `include/<prefix>.h`, `.hpp`, and a
@@ -713,13 +766,13 @@ impl Crate<'_> {
 	/// `csharp/<prefix>.cs`.
 	pub(crate) fn generate(&self, out: &Path) -> Result<Output, String> {
 		// Cargo unifies in what the facade enables in its dependencies.
-		let facade = self.facade;
+		let facade = &self.cargo.facade;
 		let paths = Paths::of(out)?;
 		let mut features: Vec<String> = facade.features.iter().map(|f| format!("{f:?}")).collect();
 		features.sort();
 		let dependencies = format!(
 			"{} = {{ package = {:?}, path = {:?}, default-features = false, features = [{}] }}\n",
-			dependency(&facade.root()),
+			dependency(&facade.lib),
 			facade.name,
 			paths.to(&facade.dir)?,
 			features.join(", ")
@@ -766,7 +819,7 @@ impl Crate<'_> {
 				.collect(),
 		});
 		for r in api.reached.iter().chain(&jni) {
-			let Some(keys) = self.crates.get(&r.krate) else {
+			let Some(keys) = self.cargo.crates.get(&r.krate) else {
 				return Err(format!(
 					"the facade builds with no crate `{}` here, which the API names",
 					r.krate
@@ -796,15 +849,14 @@ impl Crate<'_> {
 		let dependencies = format!("{dependencies}{foreign}{every}{own}");
 		// The facade's oldest toolchain is the crate's, which cargo sets as rustc compiles it,
 		// though no older than its runtime needs; cargo checks the value's form.
-		let rust_version = match std::env::var("CARGO_PKG_RUST_VERSION") {
-			Ok(version) if !version.is_empty() => {
+		let rust_version = match self.cargo.rust_version.as_deref() {
+			Some(version) if !version.is_empty() => {
 				let parts =
 					|version: &str| -> Vec<u64> { version.split('.').map(|p| p.parse().unwrap_or(0)).collect() };
 				let floor = runtime("rust-version");
-				let version = if parts(&version) < parts(&floor) {
-					&floor
-				} else {
-					&version
+				let version = match parts(version) < parts(&floor) {
+					true => floor.as_str(),
+					false => version,
 				};
 				format!("rust-version = {version:?}\n")
 			}
@@ -812,8 +864,8 @@ impl Crate<'_> {
 		};
 		// A facade's own `bytes` from a path or git is the runtime's too: rust2-std's, from
 		// crates.io, patched to it, so a buffer the runtime makes holds the facade's `Bytes`.
-		let bytes = (api.reached.iter().any(|r| r.krate == "bytes")).then(|| self.crates["bytes"].as_str());
-		let (patch, exact) = paths.patch(self.patch, bytes)?;
+		let bytes = (api.reached.iter().any(|r| r.krate == "bytes")).then(|| self.cargo.crates["bytes"].as_str());
+		let (patch, exact) = paths.patch(&self.cargo.patch, bytes)?;
 		// Under `RUST2_STD`, which patches it in, exactly the checkout's runtime, which a newer
 		// release on crates.io would otherwise outrank.
 		let requirement = format!("{}{}", if exact { "=" } else { "" }, runtime("version"));
@@ -836,7 +888,7 @@ impl Crate<'_> {
 			rust2-std = \"{runtime}\"\n\
 			jni-sys = {{ version = \"0.4\", optional = true }}\n\
 			pyo3-ffi = {{ version = \"0.30\", optional = true, features = [\"extension-module\"] }}\n\
-			smallvec = {{ version = \"1.16\", optional = true }}\n\
+			smallvec = {{ version = \"1.16\"{smallvec_optional} }}\n\
 			\n\
 			[build-dependencies]\n\
 			pyo3-build-config = {{ version = \"0.30\", optional = true }}\n\
@@ -846,10 +898,10 @@ impl Crate<'_> {
 			kotlin = [\"dep:jni-sys\"]\n\
 			# The CPython extension python/{lib}.py loads, on the stable ABI: every CPython from 3.11\n\
 			# with a GIL loads it. Alone, it exports no C function of the header.\n\
-			python = [\"dep:pyo3-ffi\", \"pyo3-ffi/abi3-py311\", \"dep:pyo3-build-config\", \"dep:smallvec\"]\n\
+			python = [\"dep:pyo3-ffi\", \"pyo3-ffi/abi3-py311\", \"dep:pyo3-build-config\"{smallvec_feature}]\n\
 			# The same extension on abi3t (PEP 803): every CPython from 3.15 loads it, free-threaded or not.\n\
 			# Alone, it exports no C function of the header.\n\
-			python-abi3t = [\"dep:pyo3-ffi\", \"pyo3-ffi/abi3t-py315\", \"dep:pyo3-build-config\", \"dep:smallvec\"]\n\
+			python-abi3t = [\"dep:pyo3-ffi\", \"pyo3-ffi/abi3t-py315\", \"dep:pyo3-build-config\"{smallvec_feature}]\n\
 			# What dart/lib/{lib}.dart calls that `dart:ffi` lacks, beside the C functions it calls, which\n\
 			# the build exports whatever other binding feature is on.\n\
 			dart = [\"rust2-std/dart\"]\n\
@@ -864,6 +916,9 @@ impl Crate<'_> {
 			{patch}",
 				package = facade.name,
 				packages = self.packages(),
+				// Python's extension uses smallvec, which an API taking a `SmallVec` needs always.
+				smallvec_optional = if self.abi.small_vec { "" } else { ", optional = true" },
+				smallvec_feature = if self.abi.small_vec { "" } else { ", \"dep:smallvec\"" },
 				lib = self.abi.prefix,
 				runtime = requirement,
 			)
@@ -873,11 +928,12 @@ impl Crate<'_> {
 		let rest = self.abi.without_jni(&rest);
 		let (header, contract, c) = crate::c::header(&rest, &self.packages());
 		let GoModule { module, go_mod } = self.go;
+		let rest = &rest;
 		// Each language's binding reads only the ABI, so they are generated at once, each on
 		// a thread of its own; the first error in this order fails the export.
 		let packages = self.packages();
-		let (packages, rest, facade) = (&packages, &rest, self.facade);
-		let (cpp, kotlin, python, swift, go, dart, csharp, web, react_native, node, jsi) = std::thread::scope(|s| {
+		let (packages, facade) = (&packages, &self.cargo.facade);
+		let (cpp, kotlin, python, swift, go, dart, csharp, web, react_native, node) = std::thread::scope(|s| {
 			let cpp = s.spawn(|| crate::cpp::headers(rest, packages));
 			let kotlin = s.spawn(|| crate::kotlin::generate(self.abi, packages, contract));
 			let python = s.spawn(|| crate::python::generate(rest, packages, contract));
@@ -888,12 +944,6 @@ impl Crate<'_> {
 			let web = s.spawn(|| crate::web::generate(rest, facade, contract));
 			let react_native = s.spawn(|| crate::web::react_native(rest, facade, contract));
 			let node = s.spawn(|| crate::web::node(rest, facade, contract));
-			let jsi = s.spawn(|| {
-				let mask = crate::web::native_mask(rest.api);
-				(mask != 0)
-					.then(|| crate::jsi::generate(rest, packages, mask))
-					.transpose()
-			});
 			Ok::<_, String>((
 				join(cpp)?,
 				join(kotlin)?,
@@ -905,7 +955,6 @@ impl Crate<'_> {
 				join(web)?,
 				join(react_native)?,
 				join(node)?,
-				join(jsi)?,
 			))
 		})?;
 		let mut names: std::collections::BTreeMap<String, std::collections::BTreeMap<String, String>> = [
@@ -939,9 +988,10 @@ impl Crate<'_> {
 			abi: self.abi,
 			packages: self.packages(),
 			contract,
-			dependency: dependency(&facade.root()),
+			dependency: dependency(&facade.lib),
 			lends: false,
 			holding: Cell::new(false),
+			holder: RefCell::new(None),
 			on: On::ALL,
 			out: String::new(),
 			checking: Cell::new(false),
@@ -965,22 +1015,33 @@ impl Crate<'_> {
 		output.file(&out.join("src/lib.rs"), &unwinding(&generator.out, &generator.unwind));
 		output.file(&out.join("build.rs"), &build(self.abi.api));
 		output.file(&out.join("include").join(format!("{}.h", self.abi.prefix)), &header);
+		// rust2-std's headers, which the C and C++ packages depend on, and every other
+		// package the C header reaches carries beside it.
+		output.file(&out.join("include/rust2/std.h"), crate::c::STD_H);
+		output.file(&out.join("include/rust2/std.hpp"), crate::cpp::RUNTIME);
+		// std.h's clang module, through which the export's Swift shares rust2-std's types.
+		output.file(&out.join("include/rust2/module.modulemap"), crate::swift::STD_MODULEMAP);
 		for (path, header) in &cpp.files {
 			output.file(&out.join("include").join(path), header);
 		}
 		output.file(&out.join("src/jni/mod.rs"), &kotlin.glue);
 		output.file(&out.join("src/jni/rt.rs"), crate::kotlin::GLUE_RUNTIME);
-		output.file(
-			&out.join("kotlin").join(format!("{}.kt", self.abi.prefix)),
-			&kotlin.kotlin,
-		);
+		for (name, source) in &kotlin.kotlin {
+			output.file(&out.join("kotlin").join(name), source);
+		}
 		output.file(
 			&out.join("kotlin").join(format!("{}.pro", self.abi.prefix)),
 			&kotlin.rules,
 		);
-		output.file(&out.join("kotlin").join("FastNative.kt"), crate::kotlin::FAST_NATIVE);
+		// The rust2.std package's sources, which the Kotlin imports, for rust2's tests and a
+		// build from source; the Maven package requires the published one.
+		for (path, source) in crate::kotlin::STD {
+			output.file(&out.join("kotlin").join(path), source);
+		}
 		output.file(&out.join("src/python/mod.rs"), &python.glue);
 		output.file(&out.join("src/python/rt.rs"), crate::python::GLUE_RUNTIME);
+		output.file(&out.join("python/rust2_std/__init__.py"), crate::python::STD);
+		output.file(&out.join("python/rust2_std/py.typed"), "");
 		output.file(
 			&out.join("python").join(format!("{}.py", self.abi.prefix)),
 			&python.python,
@@ -1013,16 +1074,17 @@ impl Crate<'_> {
 				output.file(&out.join("node").join(path), text);
 			}
 		}
-		if let (Some(react_native), Some(jsi)) = (react_native, jsi) {
+		if let Some(react_native) = react_native {
 			let dir = out.join("react-native");
 			for (path, text) in &react_native.files {
 				output.file(&dir.join(path), text);
 			}
-			for (path, text) in &jsi {
+			for (path, text) in &react_native.jsi {
 				output.file(&dir.join(path), text);
 			}
 			// The C header the module calls, which the package's native builds include.
 			output.file(&dir.join("include").join(format!("{}.h", self.abi.prefix)), &header);
+			output.file(&dir.join("include/rust2/std.h"), crate::c::STD_H);
 		}
 		let swift_dir = out.join("swift");
 		output.file(&swift_dir.join(format!("{}.swift", self.abi.prefix)), &swift.swift);
@@ -1041,6 +1103,7 @@ impl Crate<'_> {
 		}
 		// The header the packages include, inside their module, as a module's zip holds it.
 		output.file(&go_dir.join("rt").join(format!("{}.h", self.abi.prefix)), &header);
+		output.file(&go_dir.join("rt/rust2/std.h"), crate::c::STD_H);
 		// Cargo names a path package's units by its name, version, and path in its
 		// workspace, the same for every export of one facade, and judges them fresh by
 		// mtimes, which an unchanged file keeps. So two exports in one target directory
@@ -1069,12 +1132,15 @@ pub(crate) fn join<T>(handle: std::thread::ScopedJoinHandle<'_, T>) -> T {
 	handle.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
 }
 
-/// The path the module directive of the `go.mod` at `path` declares, as the go command reads it.
-fn module_path(path: &Path) -> Result<String, String> {
+/// The path the module directive of the `go.mod` at `path` declares, and the paths of the
+/// modules it requires, as the go command reads them.
+fn module_path(path: &Path) -> Result<(String, Vec<String>), String> {
 	#[derive(serde::Deserialize)]
 	struct GoMod {
 		#[serde(rename = "Module")]
 		module: Option<Module>,
+		#[serde(rename = "Require", default)]
+		require: Option<Vec<Module>>,
 	}
 	#[derive(serde::Deserialize)]
 	struct Module {
@@ -1103,9 +1169,10 @@ fn module_path(path: &Path) -> Result<String, String> {
 	}
 	let go_mod: GoMod = serde_json::from_slice(&output.stdout)
 		.map_err(|err| format!("reading go mod edit -json {}: {err}", path.display()))?;
+	let requires = go_mod.require.into_iter().flatten().map(|module| module.path).collect();
 	go_mod
 		.module
-		.map(|module| module.path)
+		.map(|module| (module.path, requires))
 		.ok_or_else(|| format!("{} declares no module", path.display()))
 }
 
@@ -1121,8 +1188,8 @@ struct Paths {
 
 impl Paths {
 	fn of(out: &Path) -> Result<Self, String> {
-		let physical = plain(&resolve(out)?);
-		let spelled = lexical(&plain(
+		let physical = rust2_ir::plain(&resolve(out)?);
+		let spelled = lexical(&rust2_ir::plain(
 			&std::path::absolute(out).map_err(|err| format!("reading {}: {err}", out.display()))?,
 		));
 		Ok(Self {
@@ -1137,7 +1204,7 @@ impl Paths {
 			return Ok(dir.display().to_string());
 		};
 		let spelled = std::path::absolute(dir).map_err(|err| format!("reading {}: {err}", dir.display()))?;
-		Ok(relative(out, &lexical(&plain(&spelled))).unwrap_or_else(|| dir.display().to_string()))
+		Ok(relative(out, &lexical(&rust2_ir::plain(&spelled))).unwrap_or_else(|| dir.display().to_string()))
 	}
 
 	/// The inline table of the dependency whose keys are `keys`, without default features
@@ -1173,24 +1240,9 @@ impl Paths {
 				into.entry("bytes").or_insert_with(|| dependency.into());
 			}
 		}
-		// The runtime `RUST2_STD` patches in keeps its absolute path: it is the exporter's
-		// checkout's, which lies wherever the exporter does, not beside the export.
-		fn crates_io(table: &mut toml::Table) -> Option<&mut toml::Table> {
-			table
-				.get_mut("patch")?
-				.as_table_mut()?
-				.get_mut("crates-io")?
-				.as_table_mut()
-		}
-		// A facade's own patch of the runtime is relocated like any other path.
-		let runtime = checkout
-			.then(|| crates_io(&mut table).and_then(|t| t.remove("rust2-std")))
-			.flatten();
+		// The runtime `RUST2_STD` patches in is relocated like any other path, so two checkouts
+		// that each patch in their own runtime write the same manifest and version.
 		self.relocate(&mut table)?;
-		if let Some(runtime) = runtime {
-			let into = crates_io(&mut table).expect("the patch the runtime came from");
-			into.insert("rust2-std".to_string(), runtime);
-		}
 		let table = toml::to_string(&table).map_err(|err| format!("writing the patches: {err}"))?;
 		Ok((table, checkout))
 	}
@@ -1205,16 +1257,6 @@ impl Paths {
 			}
 		}
 		Ok(())
-	}
-}
-
-/// `path` without Windows' verbatim prefix, `\\?\C:\...`, which `canonicalize` adds and
-/// a path spelled otherwise lacks.
-fn plain(path: &Path) -> PathBuf {
-	let text = path.to_str().and_then(|p| p.strip_prefix(r"\\?\"));
-	match text.filter(|p| p.as_bytes().get(1) == Some(&b':')) {
-		Some(text) => PathBuf::from(text),
-		None => path.to_path_buf(),
 	}
 }
 
@@ -1268,9 +1310,12 @@ pub(crate) fn resolve(path: &Path) -> Result<PathBuf, String> {
 			out.pop();
 		} else {
 			out.push(component);
-			if out
-				.try_exists()
-				.map_err(|err| format!("reading {}: {err}", out.display()))?
+			// A prefix alone names no directory to resolve: Windows reads the verbatim
+			// `\\?\C:`, which `canonicalize` spells every path with, as the volume's device.
+			if matches!(component, std::path::Component::Normal(_))
+				&& out
+					.try_exists()
+					.map_err(|err| format!("reading {}: {err}", out.display()))?
 			{
 				out = std::fs::canonicalize(&out).map_err(|err| format!("reading {}: {err}", path.display()))?;
 			}
@@ -1289,30 +1334,73 @@ pub(crate) struct GoModule {
 }
 
 /// The import path of `<out>/go`, from the `go.mod` of the module it is in, as Go finds it:
-/// its own, which the export keeps as it is, or one above it; or else the module `prefix`,
-/// with the `go.mod` declaring it there. The `go.mod` to write in `go/` comes with it.
+/// its own, which the export keeps as it is but for one in its own form, which it brings to
+/// this checkout's requirement of rust2-std's Go module, and one requiring no version of it,
+/// which gains that requirement; or one above it, which its caller has require it; or else the
+/// module `prefix`, with the `go.mod` declaring it there and requiring rust2-std's Go module.
+/// The `go.mod` to write in `go/` comes with it.
 pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 	let out = resolve(out)?;
-	let default = format!("module {prefix}\n\ngo 1.24\n");
+	// rust2-std's Go module, which the packages import, at least at this checkout's version.
+	let require = format!("\nrequire {} {}\n", crate::go::std_module(), crate::go::std_version());
+	let default = format!("module {prefix}\n\ngo 1.24\n{require}");
 	let own = out.join("go").join("go.mod");
 	if own.is_file() {
 		let text = std::fs::read_to_string(&own).map_err(|err| format!("reading {}: {err}", own.display()))?;
 		// One in the form the export writes, as the release builder writes it too, needs no
-		// go command to read.
-		let plain = (text.strip_prefix("module "))
+		// go command to read, and requires at least this checkout's std version: a newer patch
+		// on its ABI's line stays, as a caller's pin of a fix. One an earlier std ABI's export
+		// wrote, requiring that ABI's module path, is brought to this one's.
+		let requires = format!("\nrequire {} ", crate::go::std_module());
+		let mut require = require;
+		// The patch of `version`, `v<abi>.<patch>.0`, on std ABI `abi`'s line.
+		let patch = |abi: u32, version: &str| {
+			let rest = version.strip_prefix(&format!("v{abi}."))?.strip_suffix(".0")?;
+			rest.parse::<u64>().ok().filter(|patch| patch.to_string() == rest)
+		};
+		let bare = match text.split_once(&requires) {
+			None => (1..STD_ABI)
+				.find_map(|abi| {
+					let (head, version) = text.split_once(&format!("\nrequire {} ", crate::go::std_module_of(abi)))?;
+					version.strip_suffix('\n').and_then(|v| patch(abi, v)).map(|_| head)
+				})
+				.or(Some(text.as_str())),
+			Some((head, version)) => {
+				let theirs = version.strip_suffix('\n').and_then(|v| patch(STD_ABI, v));
+				let ours =
+					patch(STD_ABI, &crate::go::std_version()).expect("std.json's Go version is on the std ABI's line");
+				if theirs.is_some_and(|theirs| theirs > ours) {
+					require = format!("{requires}{}", version);
+				}
+				theirs.map(|_| head)
+			}
+		};
+		let plain = (bare.and_then(|bare| bare.strip_prefix("module ")))
 			.and_then(|rest| rest.strip_suffix("\n\ngo 1.24\n"))
 			.filter(|path| {
 				!path.is_empty()
 					&& !path.contains("//")
 					&& path.chars().all(|c| c.is_ascii_alphanumeric() || "._~/-".contains(c))
 			});
-		let module = match plain {
-			Some(path) => path.to_string(),
-			None => module_path(&own)?,
-		};
-		return Ok(GoModule {
-			module,
-			go_mod: Some(text),
+		return Ok(match plain {
+			Some(path) => GoModule {
+				module: path.to_string(),
+				go_mod: Some(format!("module {path}\n\ngo 1.24\n{require}")),
+			},
+			// The packages import rust2-std's Go module, which a caller's go.mod requiring no
+			// version of it gains, at this checkout's version.
+			None => {
+				let (module, requires) = module_path(&own)?;
+				let go_mod = if requires.contains(&crate::go::std_module()) {
+					text
+				} else {
+					format!("{}\n{require}", text.trim_end_matches('\n'))
+				};
+				GoModule {
+					module,
+					go_mod: Some(go_mod),
+				}
+			}
 		});
 	}
 	for dir in out.ancestors() {
@@ -1320,7 +1408,7 @@ pub(crate) fn go_module(out: &Path, prefix: &str) -> Result<GoModule, String> {
 		if !path.is_file() {
 			continue;
 		}
-		let module = module_path(&path)?;
+		let (module, _) = module_path(&path)?;
 		let rest = out.join("go");
 		let rest = rest.strip_prefix(dir).expect("an ancestor holds it");
 		let rest: Vec<String> = rest
@@ -1352,6 +1440,9 @@ struct Gen<'a> {
 	/// Whether the value being lowered is what an exclusive lend returns, whose handle
 	/// holds the receiver's borrow `a_self_loan` holds.
 	holding: Cell<bool>,
+	/// The C function whose body this emits, which a borrow its call, future, or returned
+	/// value holds past a shared call names as its holder, or none.
+	holder: RefCell<Option<String>>,
 	/// The targets of the item being written, which compile what names its Rust types.
 	on: On,
 	out: String,
@@ -1444,7 +1535,9 @@ impl Gen<'_> {
 
 	/// Whether lifting a value of `ty` checks a handle that can fail.
 	fn checks(&self, ty: &Type) -> bool {
-		self.abi.value_status(ty)
+		let mut handles = Vec::new();
+		self.abi.api.handles(ty, &mut handles, &mut Vec::new());
+		handles.iter().any(|&i| self.abi.checked[i])
 	}
 
 	/// Whether `ty` moves an object's value out of its handle, as passed by value, held
@@ -1465,7 +1558,11 @@ impl Gen<'_> {
 		let api = self.abi.api;
 		match ty {
 			Type::Object(i) => pick(*i),
-			Type::Option(inner) | Type::Box(inner) | Type::List(_, inner) => self.holds(inner, pick, seen),
+			// An owned handle's value moves into the `Arc`, so it is reserved as a move.
+			Type::Option(inner) | Type::Box(inner) | Type::List(_, inner) | Type::Arc(inner) => {
+				self.holds(inner, pick, seen)
+			}
+			Type::Result(ok, err) => self.holds(ok, pick, seen) || self.holds(err, pick, seen),
 			Type::Tuple(elements) => elements.iter().any(|ty| self.holds(ty, pick, seen)),
 			Type::Record(i) if !seen.contains(&(false, *i)) => {
 				seen.push((false, *i));
@@ -1486,6 +1583,7 @@ impl Gen<'_> {
 		match ty {
 			_ if Abi::is_buf(ty) => true,
 			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) => self.takes_bufs(inner, seen),
+			Type::Result(ok, err) => self.takes_bufs(ok, seen) || self.takes_bufs(err, seen),
 			Type::Tuple(elements) => elements.iter().any(|ty| self.takes_bufs(ty, seen)),
 			Type::Record(i) if !seen.contains(&(false, *i)) => {
 				seen.push((false, *i));
@@ -1510,6 +1608,17 @@ impl Gen<'_> {
 				_ => (self.release(inner, &format!("{e}.value"))).map(|free| format!("if {e}.some {{ {free} }}")),
 			},
 			Type::Box(inner) | Type::Ref(_, inner) => self.release(inner, e),
+			Type::Result(ok, err) => {
+				let ok = self.release(ok, &format!("{e}.value"));
+				let err = self.release(err, &format!("{e}.error"));
+				(ok.is_some() || err.is_some()).then(|| {
+					format!(
+						"if {e}.ok {{ {} }} else {{ {} }}",
+						ok.unwrap_or_default(),
+						err.unwrap_or_default()
+					)
+				})
+			}
 			Type::Tuple(elements) => {
 				let frees: Vec<String> = (elements.iter().enumerate())
 					.filter_map(|(n, ty)| self.release(ty, &format!("{e}._{n}")))
@@ -1567,6 +1676,28 @@ impl Gen<'_> {
 			Type::Enum(i) => self.checked(&format!("reserve_{}(&{e}, takes, w)", self.abi.enumeration(*i))) + ";",
 			// A borrowed record is lifted from its C value as an owned one is.
 			Type::Box(inner) | Type::Ref(_, inner) => self.reserve(inner, e),
+			Type::Arc(inner) => {
+				let Type::Object(i) = **inner else {
+					unreachable!("an Arc is of an object")
+				};
+				self.checked(&format!(
+					"unsafe {{ rt::Object::<{}>::reserve_arc({e}, takes, w) }}",
+					self.object_path(i)
+				)) + ";"
+			}
+			// Only a side that reserves anything, as a tuple's elements: a record or enum
+			// that holds no handle has no reserve of its own.
+			Type::Result(ok, err) => {
+				let side = |ty: &Type, field: &str| match self.reserves(ty) {
+					true => self.reserve(ty, &format!("{e}.{field}")),
+					false => String::new(),
+				};
+				format!(
+					"if {e}.ok {{ {} }} else {{ {} }}",
+					side(ok, "value"),
+					side(err, "error")
+				)
+			}
 			Type::Option(inner) => match inner.base() {
 				Type::Object(_) => format!("if !{e}.is_null() {{ {} }}", self.reserve(inner, e)),
 				base if Abi::nullable(base) => format!("if !{e}.is_none() {{ {} }}", self.reserve(inner, e)),
@@ -1602,8 +1733,9 @@ impl Gen<'_> {
 		}
 	}
 
-	/// The Rust spelling of a type a callback's method takes or returns, or a type
-	/// argument: a type with its instance's arguments, and an object's lifetimes `'static`.
+	/// The Rust spelling of a type a callback's method takes or returns, a type argument, or
+	/// a foreign future's output: a type with its instance's arguments, and an object's
+	/// lifetimes `'static`.
 	fn rust(&self, ty: &Type) -> String {
 		let api = self.abi.api;
 		let generic = |path: &[String], lifetimes: usize, args: &[Type]| {
@@ -1621,6 +1753,9 @@ impl Gen<'_> {
 			Type::Int(int) => int.rust().to_string(),
 			Type::NonZero(int) => format!("::std::num::NonZero<{}>", int.rust()),
 			Type::U128 => "u128".to_string(),
+			Type::I128 => "i128".to_string(),
+			Type::NonZeroU128 => "::std::num::NonZero<u128>".to_string(),
+			Type::NonZeroI128 => "::std::num::NonZero<i128>".to_string(),
 			Type::F32 => "f32".to_string(),
 			Type::F64 => "f64".to_string(),
 			Type::Char => "char".to_string(),
@@ -1641,9 +1776,10 @@ impl Gen<'_> {
 			Type::IpAddr(Family::V6) => "::std::net::Ipv6Addr".to_string(),
 			Type::List(c, inner) => match (c, &**inner) {
 				// A map's items are its key and value.
-				(Collection::BTreeMap | Collection::JsonMap, Type::Tuple(pair)) => {
+				(Collection::BTreeMap | Collection::HashMap | Collection::JsonMap, Type::Tuple(pair)) => {
 					format!("{}<{}, {}>", collection(*c), self.rust(&pair[0]), self.rust(&pair[1]))
 				}
+				(Collection::SmallVec(n), _) => format!("{}<[{}; {n}]>", collection(*c), self.rust(inner)),
 				(Collection::Box, _) => format!("{}<[{}]>", collection(*c), self.rust(inner)),
 				(Collection::Slice, _) => format!("[{}]", self.rust(inner)),
 				(Collection::Array(n), _) => format!("[{}; {n}]", self.rust(inner)),
@@ -1652,6 +1788,8 @@ impl Gen<'_> {
 				_ => format!("{}<{}>", collection(*c), self.rust(inner)),
 			},
 			Type::Option(inner) => format!("Option<{}>", self.rust(inner)),
+			Type::Result(ok, err) => result_type(self.rust(ok), self.rust(err)),
+			Type::Arc(inner) => format!("::std::sync::Arc<{}>", self.rust(inner)),
 			// A trailing comma keeps a tuple of one element a tuple.
 			Type::Tuple(elements) => format!(
 				"({},)",
@@ -1659,6 +1797,10 @@ impl Gen<'_> {
 			),
 			Type::Ref(Mutability::Not, inner) => format!("&{}", self.rust(inner)),
 			Type::Ref(Mutability::Mut, inner) => format!("&mut {}", self.rust(inner)),
+			Type::Box(inner) => format!("::std::boxed::Box<{}>", self.rust(inner)),
+			Type::Range(int) => format!("::std::ops::Range<{}>", int.rust()),
+			Type::Bound(int) => format!("::std::ops::Bound<{}>", int.rust()),
+			Type::Bounds(int) => format!("(::std::ops::Bound<{0}>, ::std::ops::Bound<{0}>)", int.rust()),
 			Type::Record(i) => match &api.records[*i].opaque {
 				Some(opaque) if opaque.foreign => foreign_path(&api.records[*i].path),
 				Some(opaque) => generic(&api.records[*i].path, opaque.lifetimes, &api.records[*i].args),
@@ -1697,6 +1839,14 @@ impl Gen<'_> {
 			Type::Bytes => format!("unsafe {{ {e}.bytes_in(w, {take}) }}"),
 			Type::Path | Type::PathBuf => format!("unsafe {{ {e}.path_in(w, {take}) }}"),
 			Type::U128 => format!("{e}.lift()"),
+			// Its bits, read as signed.
+			Type::I128 => format!("({e}.lift() as i128)"),
+			Type::NonZeroU128 => {
+				format!("::std::num::NonZero::new({e}.lift()).unwrap_or_else(|| rt::fail(w, \"a NonZero is zero\"))")
+			}
+			Type::NonZeroI128 => format!(
+				"::std::num::NonZero::new({e}.lift() as i128).unwrap_or_else(|| rt::fail(w, \"a NonZero is zero\"))"
+			),
 			Type::Array(_) => format!("{e}.items"),
 			Type::Duration => format!("{e}.lift(w)"),
 			Type::SocketAddr(Family::Any) | Type::IpAddr(Family::Any) => format!(
@@ -1709,19 +1859,31 @@ impl Gen<'_> {
 			Type::Future => format!(
 				"/* SAFETY: the header hands the call this future, which it now owns, and its functions may be called from any thread, one at a time. */ unsafe {{ {e}.lift(w) }}"
 			),
+			Type::PayloadFuture(_) => format!(
+				"/* SAFETY: the header hands the call this future, which it now owns, and its functions may be called from any thread, one at a time; a ready poll writes the payload it hands over. */ unsafe {{ rt::ForeignOutput {{ poll: {e}.poll, free: {e}.free, data: {e}.data }}.lift(w, payload_in) }}"
+			),
+			Type::ValueFuture(output) => format!(
+				"/* SAFETY: the header hands the call this future, which it now owns, and its functions may be called from any thread, one at a time; a ready poll sets its slot, of its output, through its setter. */ unsafe {{ rt::ForeignSlot {{ poll: {e}.poll, free: {e}.free, data: {e}.data }}.lift::<{}>(w) }}",
+				self.output_rust(output)
+			),
+			Type::Payload => unreachable!("a payload is only returned"),
 			Type::Reader => format!(
 				"/* SAFETY: the header lends the call this reader, whose functions may be called from any thread, one at a time, until it returns. */ unsafe {{ {e}.lift(w) }}"
 			),
 			Type::Jni(_) => unreachable!("a JNI value is lent by `function`"),
 			// A block is copied out whole.
-			Type::List(c, _) if ty.block().is_some() => format!(
-				"{}::from(unsafe {{ {e}.items(w) }})",
+			Type::List(c, _) if ty.block().is_some() => {
+				let items = format!("unsafe {{ {e}.items(w) }}");
 				match c {
-					Collection::Box => "::std::boxed::Box::<[_]>",
+					Collection::Box => format!("::std::boxed::Box::<[_]>::from({items})"),
+					Collection::Array(n) => array(*n, &format!("::std::vec::Vec::<_>::from({items})")),
+					Collection::VecDeque | Collection::BinaryHeap | Collection::SmallVec(_) => {
+						format!("{}::from(::std::vec::Vec::<_>::from({items}))", collection(*c))
+					}
 					// A slice no call borrows in place is lifted into a `Vec`, lent as one.
-					_ => "::std::vec::Vec::<_>",
+					_ => format!("::std::vec::Vec::<_>::from({items})"),
 				}
-			),
+			}
 			// An iterator iterates the `Vec` of its items.
 			Type::List(Collection::Iter, inner) => format!(
 				"::std::iter::IntoIterator::into_iter({})",
@@ -1730,24 +1892,34 @@ impl Gen<'_> {
 			Type::List(Collection::IterRef, _) => unreachable!("an iterator of borrows is lent by `arg`"),
 			Type::List(c, inner) => {
 				let collected = match c {
-					Collection::BTreeMap | Collection::JsonMap => format!("{}<_, _>", collection(*c)),
-					Collection::Box => format!("{}<[_]>", collection(*c)),
-					Collection::Vec | Collection::Slice => format!("{}<_>", collection(Collection::Vec)),
-					Collection::BTreeSet => format!("{}<_>", collection(*c)),
-					Collection::Array(_) | Collection::Iter | Collection::IterRef => {
-						unreachable!("{c:?} is lifted apart")
+					Collection::BTreeMap | Collection::HashMap | Collection::JsonMap => {
+						format!("{}<_, _>", collection(*c))
 					}
+					Collection::Box => format!("{}<[_]>", collection(*c)),
+					Collection::Vec | Collection::Slice | Collection::Array(_) => {
+						format!("{}<_>", collection(Collection::Vec))
+					}
+					Collection::SmallVec(n) => format!("{}<[_; {n}]>", collection(*c)),
+					Collection::BTreeSet | Collection::HashSet | Collection::VecDeque | Collection::BinaryHeap => {
+						format!("{}<_>", collection(*c))
+					}
+					Collection::Iter | Collection::IterRef => unreachable!("{c:?} is lifted apart"),
+				};
+				// An array is collected into a `Vec`, then checked for its length.
+				let sized = |items: String| match c {
+					Collection::Array(n) => array(*n, &items),
+					_ => items,
 				};
 				// An array's items are behind its pointer, so only read.
 				let lifted = self.lift(inner, "(*c)", "false");
 				// A failed check inside returns from the closure each item lifts in.
 				let fails = !self.reserved.get() && (self.checks(inner) || self.moves(inner));
-				match self.checking.get() && fails {
+				sized(match self.checking.get() && fails {
 					true => format!(
 						"unsafe {{ {e}.items(w) }}.iter().map(|c| -> ::std::result::Result<_, rt::Status> {{ Ok({lifted}) }}).collect::<::std::result::Result<{collected}, rt::Status>>()?"
 					),
 					false => format!("unsafe {{ {e}.items(w) }}.iter().map(|c| {lifted}).collect::<{collected}>()"),
-				}
+				})
 			}
 			// A foreign enum's option converts into its filter, as `tracing::LevelFilter`.
 			Type::Option(inner) if self.filtered(inner) => format!(
@@ -1771,6 +1943,28 @@ impl Gen<'_> {
 				),
 			},
 			Type::Box(inner) => format!("::std::boxed::Box::new({})", self.lift(inner, e, take)),
+			Type::Result(ok, err) => {
+				let side = |ty: &Type, field: &str| match ty {
+					Type::Unit => "()".to_string(),
+					ty => self.lift(ty, &format!("{e}.{field}"), take),
+				};
+				format!(
+					"if {e}.ok {{ Ok({}) }} else {{ Err({}) }}",
+					side(ok, "value"),
+					side(err, "error")
+				)
+			}
+			// The `Arc` the handle shares, or the one its owned value moves into.
+			Type::Arc(inner) => {
+				let Type::Object(i) = **inner else {
+					unreachable!("an Arc is of an object")
+				};
+				let path = self.object_path(i);
+				match self.reserved.get() {
+					true => format!("unsafe {{ rt::Object::<{path}>::taken_arc({e}) }}"),
+					false => self.checked(&format!("unsafe {{ rt::Object::<{path}>::arc_of({e}, w) }}")),
+				}
+			}
 			Type::Ref(_, inner) => self.lift(inner, e, take),
 			// Reserved, its checked copies passed their checks.
 			Type::Record(i) if self.reserved.get() && self.reserves(ty) => {
@@ -1959,11 +2153,19 @@ impl Gen<'_> {
 			Type::Path => format!("rt::Buf::path_buf({e}.to_path_buf())"),
 			Type::PathBuf => format!("rt::Buf::path_buf({e})"),
 			Type::U128 => format!("rt::U128::lower({e})"),
+			Type::I128 => format!("rt::U128::lower({e} as u128)"),
+			Type::NonZeroU128 => format!("rt::U128::lower(({e}).get())"),
+			Type::NonZeroI128 => format!("rt::U128::lower(({e}).get() as u128)"),
 			Type::Duration => format!("rt::Duration::lower({e})"),
 			Type::Array(n) => format!("{} {{ items: {e} }}", self.abi.array(*n)),
 			Type::SocketAddr(_) | Type::IpAddr(_) => format!("{}::lower({e})", rs(&self.abi.ty(ty))),
 			// A block hands over its own allocation.
-			Type::List(Collection::Box | Collection::Array(_), _) if ty.block().is_some() => {
+			Type::List(Collection::SmallVec(_), _) if ty.block().is_some() => {
+				format!("rt::List::owned({e}.into_vec())")
+			}
+			Type::List(Collection::Box | Collection::Array(_) | Collection::VecDeque | Collection::BinaryHeap, _)
+				if ty.block().is_some() =>
+			{
 				format!("rt::List::owned(::std::vec::Vec::from({e}))")
 			}
 			Type::List(..) if ty.block().is_some() => format!("rt::List::owned({e})"),
@@ -1992,6 +2194,27 @@ impl Gen<'_> {
 				format!("match {e} {{ Some(v) => {}, None => {none} }}", self.lower(inner, "v"))
 			}
 			Type::Box(inner) => self.lower(inner, &format!("*{e}")),
+			Type::Result(ok, err) => {
+				let name = self.abi.result(ok, err);
+				let field = |ty: &Type, name: &str, v: Option<&str>| match (ty, v) {
+					(Type::Unit, _) => String::new(),
+					(ty, Some(v)) => format!(", {name}: {}", self.lower(ty, v)),
+					(_, None) => format!(", {name}: unsafe {{ ::std::mem::zeroed() }}"),
+				};
+				format!(
+					"match {e} {{ Ok(v) => {name} {{ ok: true{}{} }}, Err(v) => {name} {{ ok: false{}{} }} }}",
+					field(ok, "value", Some("v")),
+					field(err, "error", None),
+					field(ok, "value", None),
+					field(err, "error", Some("v")),
+				)
+			}
+			Type::Arc(inner) => {
+				let Type::Object(i) = **inner else {
+					unreachable!("an Arc is of an object")
+				};
+				format!("rt::Object::<{}>::of_arc({e})", self.object_path(i))
+			}
 			Type::Ref(_, inner) => match &**inner {
 				Type::Str | Type::Slice | Type::Path => self.lower(inner, e),
 				Type::Object(i) if self.lends => {
@@ -2020,7 +2243,10 @@ impl Gen<'_> {
 			Type::Object(i) => self.new_object(*i, e),
 			Type::Callback(..) | Type::Closure(..) => unreachable!("a callback is never returned"),
 			Type::Waker => format!("rt::Waker::lower({e})"),
-			Type::Future | Type::Reader | Type::Jni(_) => unreachable!("{ty:?} is never returned"),
+			Type::Payload => format!("payload_out({e})"),
+			Type::Future | Type::PayloadFuture(_) | Type::ValueFuture(_) | Type::Reader | Type::Jni(_) => {
+				unreachable!("{ty:?} is never returned")
+			}
 			Type::Range(_) => format!("rt::Range::lower({e})"),
 			Type::Bound(_) => format!("rt::Bound::lower({e})"),
 			Type::Bounds(_) => format!("rt::Bounds::lower({e})"),
@@ -2059,6 +2285,18 @@ impl Gen<'_> {
 					.map(|free| format!("if {e}.some {{ {free} }}")),
 			},
 			Type::Box(inner) => self.free(inner, e),
+			Type::Arc(inner) => self.free(inner, e),
+			Type::Result(ok, err) => {
+				let ok = self.free(ok, &format!("{e}.value"));
+				let err = self.free(err, &format!("{e}.error"));
+				(ok.is_some() || err.is_some()).then(|| {
+					format!(
+						"if {e}.ok {{ {} }} else {{ {} }}",
+						ok.unwrap_or_default(),
+						err.unwrap_or_default()
+					)
+				})
+			}
 			Type::Tuple(elements) => {
 				let frees: Vec<String> = (elements.iter().enumerate())
 					.filter_map(|(n, ty)| self.free(ty, &format!("{e}._{n}")))
@@ -2149,19 +2387,92 @@ impl Gen<'_> {
 			proven.join(", ")
 		));
 		self.line(format!(
-			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_status_message(status: i32) -> *const ::std::ffi::c_char {{\n\trt::Status::text(status).as_ptr()\n}}\n"
+			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_status_message(status: i32) -> *const ::std::ffi::c_char {{\n\trt::Status::text(status).as_ptr()\n}}\n\n#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_status_holder() -> *const ::std::ffi::c_char {{\n\trt::status_holder_ptr()\n}}\n"
 		));
 
 		// Go's, Kotlin's, and C#'s, which the header leaves out, as `_drop_signal`.
 		self.line(format!(
 			"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_close_drain(handle: *const ::std::ffi::c_void) -> bool {{\n\trt::close_drain(handle)\n}}\n"
 		));
+		// React Native's, which the header leaves out: its JSI module runs a call on a worker of
+		// its own, acting as JavaScript's thread, while that thread serves the worker's calls
+		// into JavaScript, or on the thread waiting on that call. Its workers are Rust's threads,
+		// with Rust's stack on every platform.
+		self.line(format!(
+			"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_thread_act(id: usize) -> usize {{\n\t// SAFETY: the binding's contract, which is `rt::act`'s.\n\tunsafe {{ rt::act(id) }}\n}}\n"
+		));
+		self.line(format!(
+			"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_thread_spawn(run: unsafe extern \"C\" fn(*mut ::std::ffi::c_void), data: *mut ::std::ffi::c_void) -> bool {{\n\t// SAFETY: the binding's contract, which is `rt::spawn`'s.\n\tunsafe {{ rt::spawn(run, data) }}\n}}\n"
+		));
 		if api.unsent() {
+			self.line(format!(
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_thread_wait(waiting: unsafe extern \"C\" fn(*mut ::std::ffi::c_void, rt::Waker), done: unsafe extern \"C\" fn(*mut ::std::ffi::c_void) -> bool, data: *mut ::std::ffi::c_void) -> bool {{\n\t// SAFETY: the binding's functions take `data` until `done` holds, which this waits for.\n\trt::wait(|wake| unsafe {{ waiting(data, wake) }}, || unsafe {{ done(data) }})\n}}\n"
+			));
 			self.line(format!(
 				"#[unsafe(no_mangle)]\npub extern \"C\" fn {p}_thread_drain() {{\n\trt::Thread::drain_here()\n}}\n"
 			));
 			self.line(format!(
 				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {p}_thread_wake(wake: rt::Waker) {{\n\t// SAFETY: the binding hands over a waker it no longer uses, whose functions may be called from any thread.\n\tlet wake = unsafe {{ wake.lift() }};\n\trt::Thread::wake_here(::std::sync::Arc::new(move || wake.wake_by_ref()))\n}}\n"
+			));
+		}
+
+		self.line(
+			"/// `<prefix>_payload`: what a future C implements produced, which Rust only holds and hands back.\n#[repr(C)]\n#[derive(Clone, Copy)]\npub struct Payload {\n\tpub data: *mut ::std::ffi::c_void,\n\tpub free: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void)>,\n\tpub tag: *const ::std::ffi::c_void,\n}\n\n/// `<prefix>_payload_future`: a future C implements of a payload.\n#[repr(C)]\n#[derive(Clone, Copy)]\npub struct PayloadFuture {\n\tpub poll: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void, rt::Waker, *mut Payload) -> bool>,\n\tpub free: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void)>,\n\tpub data: *mut ::std::ffi::c_void,\n}\n",
+		);
+		if api.payloads() {
+			self.line(
+				"/// A payload C handed over, with its producer's tag.\nstruct Held {\n\tkept: rt::Kept,\n\ttag: *const ::std::ffi::c_void,\n}\n\n// SAFETY: Rust only hands the tag back, never reading through it.\nunsafe impl Send for Held {}\n// SAFETY: as above.\nunsafe impl Sync for Held {}\n\n/// The payload C handed over, held as the output a type parameter leaves free.\nfn payload_in(payload: Payload) -> ::std::boxed::Box<dyn ::std::any::Any + Send + Sync> {\n\t// SAFETY: C hands over the payload, whose `free` releases its data once, from any thread.\n\tlet kept = unsafe { rt::Kept::new(payload.data, payload.free) };\n\t::std::boxed::Box::new(Held { kept, tag: payload.tag })\n}\n\n\
+				/// The payload handed back to C, which then owns it.\nfn payload_out(payload: ::std::boxed::Box<dyn ::std::any::Any + Send + Sync>) -> Payload {\n\tlet Ok(held) = payload.downcast::<Held>() else {\n\t\tunreachable!(\"only a payload C handed over stands for an output a type parameter leaves free\")\n\t};\n\tlet (data, free) = held.kept.into_parts();\n\tPayload { data, free, tag: held.tag }\n}\n"
+			);
+			let from = format!("{p}_payload_future_from");
+			self.line(format!(
+				r#"// A payload future polling `future`, whose own data becomes the payload once it is ready,
+// released through its free and tagged with its poll: for a binding whose future holds its
+// own outcome, which only the runtime that polls it can read.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
+	/// The future, and whether a ready poll handed its data over as the payload.
+	struct From {{
+		future: rt::ForeignFuture,
+		handed: bool,
+	}}
+	unsafe extern "C" fn poll(data: *mut ::std::ffi::c_void, waker: rt::Waker, out: *mut Payload) -> bool {{
+		// SAFETY: `data` is the boxed future, which Rust polls one poll at a time.
+		let from = unsafe {{ &mut *data.cast::<From>() }};
+		// Its data is the payload's once handed over, which may be released already.
+		if from.handed {{
+			rt::fail({from:?}, "a future polled after it was ready");
+		}}
+		let poll = from.future.poll.unwrap_or_else(|| rt::fail({from:?}, "a future's poll is null"));
+		// SAFETY: the foreign future's contract, which hands the waker to the binding.
+		let ready = unsafe {{ poll(from.future.data, waker) }};
+		if ready {{
+			from.handed = true;
+			let tag = poll as *const ::std::ffi::c_void;
+			// SAFETY: a ready poll writes the payload Rust reads, which now owns the data.
+			unsafe {{ out.write(Payload {{ data: from.future.data, free: from.future.free, tag }}) }};
+		}}
+		ready
+	}}
+	unsafe extern "C" fn free(data: *mut ::std::ffi::c_void) {{
+		// SAFETY: Rust frees the boxed future once.
+		let from = unsafe {{ ::std::boxed::Box::from_raw(data.cast::<From>()) }};
+		// Once handed over, the data is the payload's, which its own release frees.
+		if let (false, Some(free)) = (from.handed, from.future.free) {{
+			// SAFETY: the foreign future's contract: it is freed once.
+			unsafe {{ free(from.future.data) }};
+		}}
+	}}
+	if future.poll.is_none() {{
+		rt::fail({from:?}, "a future's poll is null");
+	}}
+	PayloadFuture {{
+		poll: Some(poll),
+		free: Some(free),
+		data: ::std::boxed::Box::into_raw(::std::boxed::Box::new(From {{ future, handed: false }})).cast(),
+	}}
+}}
+"#
 			));
 		}
 
@@ -2199,10 +2510,32 @@ impl Gen<'_> {
 				"#[repr(C)]\n#[derive(Clone, Copy)]\npub struct {name} {{\n{fields}}}\n"
 			));
 		}
+		for (name, (ok, err)) in &self.abi.results.clone() {
+			let fields: String = [(ok, "value"), (err, "error")]
+				.into_iter()
+				.filter(|(ty, _)| **ty != Type::Unit)
+				.map(|(ty, field)| format!("\tpub {field}: {},\n", rs(&self.abi.ty(ty))))
+				.collect();
+			self.line(format!(
+				"#[repr(C)]\n#[derive(Clone, Copy)]\npub struct {name} {{\n\tpub ok: bool,\n{fields}}}\n"
+			));
+		}
 		for (name, inner) in &self.abi.options.clone() {
 			let value = rs(&self.abi.ty(inner));
 			self.line(format!(
 				"#[repr(C)]\n#[derive(Clone, Copy)]\npub struct {name} {{\n\tpub some: bool,\n\tpub value: {value},\n}}\n"
+			));
+		}
+		// Each future C implements of a value: its slot, opaque, as only its setters, which
+		// name the Rust value, touch it, and the struct C passes.
+		for stem in self.abi.outputs.keys() {
+			let slot = Abi::output_slot(stem);
+			let future = Abi::output_future(stem);
+			self.line(format!(
+				"/// The slot a poll of `{future}` sets its output in: an `rt::Slot`.\n#[repr(C)]\npub struct {slot} {{\n\t_slot: [u8; 0],\n}}\n"
+			));
+			self.line(format!(
+				"#[repr(C)]\n#[derive(Clone, Copy)]\npub struct {future} {{\n\tpub poll: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void, rt::Waker, *mut {slot}) -> bool>,\n\tpub free: Option<unsafe extern \"C\" fn(*mut ::std::ffi::c_void)>,\n\tpub data: *mut ::std::ffi::c_void,\n}}\n"
 			));
 		}
 		for i in 0..api.records.len() {
@@ -2230,11 +2563,7 @@ impl Gen<'_> {
 					true => String::new(),
 					false => {
 						let params = ["this", "status", "commit", "data"].map(String::from);
-						away(
-							&format!("{stem}_drop_signal"),
-							&params,
-							&[(path.clone(), "this".to_string())],
-						)
+						away(&format!("{stem}_drop_signal"), &params, &[owner(&path, "this")])
 					}
 				};
 				self.export(format!(
@@ -2250,16 +2579,17 @@ impl Gen<'_> {
 				));
 			}
 			let borrow = self.shared(i);
-			// Each borrows its handles shared, which fails only as a call can.
-			let status = self.abi.traits_status(i).then_some("status");
-			self.checking.set(status.is_some());
-			let borrowing = |e: &str| match status {
-				Some(_) => self.checked(&format!("unsafe {{ rt::Object::<{path}>::{borrow}({e}, w) }}")),
-				None => format!("unsafe {{ rt::Object::<{path}>::peek({e}, w) }}"),
+			// Each borrows its handles shared, which fails only as a call can, and takes a
+			// `status` for it, as every call taking a handle does. One no export can misuse is
+			// borrowed uncounted, which never fails.
+			self.checking.set(true);
+			let borrowing = |e: &str| match self.abi.checked[i] {
+				true => self.checked(&format!("unsafe {{ rt::Object::<{path}>::{borrow}({e}, w) }}")),
+				false => format!("unsafe {{ rt::Object::<{path}>::peek({e}, w) }}"),
 			};
 			let borrowing: Vec<String> = ["this", "a", "b"].into_iter().map(borrowing).collect();
 			self.checking.set(false);
-			self.traits(i, object.traits, status, &borrowing);
+			self.traits(i, object.traits, &borrowing);
 			let owner = Ty::Handle {
 				name: name.clone(),
 				constant: false,
@@ -2271,17 +2601,121 @@ impl Gen<'_> {
 		for function in &api.functions {
 			self.function(function, None);
 		}
+		for (stem, output) in &self.abi.outputs.clone() {
+			self.setters(output);
+			self.settled(stem, output);
+		}
 		if !self.variants.is_empty() {
-			let variants = crate::kotlin::indent_by(&std::mem::take(&mut self.variants), 1);
+			let variants = crate::c::indent(&std::mem::take(&mut self.variants));
 			self.line(format!(
 				"/// Which variant each object that is an enum holds, for the Python glue, which raises an\n/// error's own subclass by it.\n#[cfg(any(feature = \"python\", feature = \"python-abi3t\"))]\npub(crate) mod variant {{\n\tuse super::*;\n\n{variants}}}\n"
 			));
 		}
 	}
 
+	/// The Rust type a future of `output` produces.
+	fn output_rust(&self, output: &FutureOutput) -> String {
+		match &output.err {
+			Some(err) => format!("::std::result::Result<{}, {}>", self.rust(&output.ok), self.rust(err)),
+			None => self.rust(&output.ok),
+		}
+	}
+
+	/// The setters of the slot of a future of `output`, each lifting what C hands it as a
+	/// function lifts a parameter taken by value, checks and all.
+	fn setters(&mut self, output: &FutureOutput) {
+		let mut setters = vec![(
+			self.abi.slot_set(output),
+			&output.ok,
+			output.err.is_some().then_some("Ok"),
+		)];
+		setters.extend(
+			self.abi
+				.slot_fail(output)
+				.map(|sig| (sig, output.err.as_ref().expect("a failing slot's error"), Some("Err"))),
+		);
+		for (sig, value, wrap) in setters {
+			let mut function = Function::bare(&sig.name);
+			function.on = self.abi.output_on(output);
+			// The value outlives the setter in the call's future, so a handle an exclusive
+			// lend returned fails its check, rather than giving the lend back as it returns.
+			function.ties = true;
+			if *value != Type::Unit {
+				function.params.push(crate::ir::Param {
+					name: sig.params[1].0.clone(),
+					ty: value.clone(),
+					interned: false,
+				});
+			}
+			let on = std::mem::replace(&mut self.on, function.on);
+			let rust = self.output_rust(output);
+			self.function_as(
+				&function,
+				None,
+				Some(Setter {
+					sig,
+					output: rust,
+					wrap,
+				}),
+			);
+			self.on = on;
+		}
+	}
+
+	/// What a binding whose values only its own thread lowers, Dart, makes a future of
+	/// `output` with, as `rt::Slot::settled` says, named by its stem and naming no Rust type,
+	/// so the binding's glue reads alike on each target: one the output is not on aborts.
+	fn settled(&mut self, stem: &str, output: &FutureOutput) {
+		let (slot, future) = (Abi::output_slot(stem), Abi::output_future(stem));
+		let data = "*mut ::std::ffi::c_void";
+		let heads = [
+			(
+				format!(
+					"/// A future of `{future}`'s output whose binding sets its own slot, then completes `inner`.\npub fn {stem}_settled(inner: rt::ForeignFuture, what: &'static str) -> {future}"
+				),
+				format!(
+					"let f = rt::Slot::<{}>::settled::<{slot}>(inner, what);\n\t{future} {{ poll: f.poll, free: f.free, data: f.data }}",
+					self.output_rust(output)
+				),
+			),
+			(
+				format!(
+					"/// The slot of the future of `data`, which `{stem}_settled` made, that its binding sets.\n///\n/// # Safety\n/// As `rt::Slot::held`'s.\npub unsafe fn {stem}_held(data: {data}, freed: impl FnOnce({data}) -> bool) -> *mut {slot}"
+				),
+				format!(
+					"// SAFETY: the caller's contract.\n\tunsafe {{ rt::Slot::<{}>::held(data, freed) }}.cast()",
+					self.output_rust(output)
+				),
+			),
+			(
+				format!(
+					"/// Let go of the binding's half of the future of `data`, which `{stem}_settled` made.\n///\n/// # Safety\n/// As `rt::Slot::settle`'s.\npub unsafe fn {stem}_settle<R>(data: {data}, complete: impl FnOnce({data}) -> R) -> R"
+				),
+				format!(
+					"// SAFETY: the caller's contract.\n\tunsafe {{ rt::Slot::<{}>::settle(data, complete) }}",
+					self.output_rust(output)
+				),
+			),
+		];
+		// Only Dart's glue calls them.
+		let dart = "feature = \"dart\"";
+		let cfg = self.cfg(self.abi.output_on(output));
+		for (head, body) in heads {
+			let Some(cfg) = &cfg else {
+				self.line(format!("#[cfg({dart})]\n{head} {{\n\t{body}\n}}\n"));
+				continue;
+			};
+			self.line(format!("#[cfg(all({dart}, {cfg}))]\n{head} {{\n\t{body}\n}}\n"));
+			self.line(format!(
+				"#[cfg(all({dart}, not({cfg})))]\n#[allow(unused_variables, reason = \"a call fails before reading any\")]\n{head} {{\n\trt::fail(\"{stem}\", \"it is not on this library's target\")\n}}\n"
+			));
+		}
+	}
+
 	/// The functions object `i`'s std traits export, borrowing its handles `this`, `a`,
-	/// and `b` as `borrow` does, which takes `status` if a borrow can fail.
-	fn traits(&mut self, i: usize, traits: Traits, status: Option<&str>, borrow: &[String]) {
+	/// and `b` as `borrow` does, each taking a `status` to write a failed borrow to.
+	fn traits(&mut self, i: usize, traits: Traits, borrow: &[String]) {
+		let status = Some("status");
 		let name = self.abi.object(i);
 		let stem = crate::abi::stem(&name);
 		let holder = self.object_path(i);
@@ -2304,8 +2738,8 @@ impl Gen<'_> {
 			}
 			let mut params: Vec<String> = handles.iter().map(|h| format!("{h}: {handle}")).collect();
 			params.extend(status.map(|s| format!("{s}: *mut i32")));
-			let held: Vec<(String, String)> = handles.iter().map(|h| (holder.clone(), h.to_string())).collect();
-			away(function, &params, &held)
+			let homes: Vec<String> = handles.iter().map(|h| owner(&holder, h)).collect();
+			away(function, &params, &homes)
 		};
 		if traits.clone {
 			let clone = format!("<{path} as ::std::clone::Clone>::clone({deref}this)");
@@ -2418,8 +2852,9 @@ impl Gen<'_> {
 	/// `free`.
 	fn value_traits(&mut self, name: &str, path: &str, ty: &Type, traits: Traits) {
 		let stem = crate::abi::stem(name);
-		// One holding a handle a check of can fail returns the failure through a `status`.
-		let status = self.checks(ty).then_some("status");
+		// One holding a handle takes a `status`, as every call taking one does, which only a
+		// checked handle's lift writes.
+		let status = self.abi.value_status(ty).then_some("status");
 		self.checking.set(status.is_some());
 		let lift = self.lift(ty, "unsafe { *this }", "false");
 		let lift_a = self.lift(ty, "unsafe { *a }", "false");
@@ -2427,26 +2862,45 @@ impl Gen<'_> {
 		self.checking.set(false);
 		let param = status.map(|s| format!(", {s}: *mut i32")).unwrap_or_default();
 		let c = rs(&self.abi.ty(ty));
+		// Each runs on the home of the first value that is not `Send` its values hold, if
+		// that is elsewhere, as any other call taking them does.
+		let home = |h: &str| self.home(ty, &format!("unsafe {{ *{h} }}"));
+		let (this, a, b) = (home("this"), home("a"), home("b"));
+		let away = |function: &str, handles: &[&str]| {
+			let homes: Vec<String> = (handles.iter())
+				.filter_map(|h| match *h {
+					"this" => this.clone(),
+					"a" => a.clone(),
+					_ => b.clone(),
+				})
+				.collect();
+			let mut params: Vec<String> = handles.iter().map(|h| format!("{h}: *const {c}")).collect();
+			params.extend(status.map(|s| format!("{s}: *mut i32")));
+			away(function, &params, &homes)
+		};
 		if traits.eq {
 			let body = wrap(
 				status,
 				"bool",
 				&format!("<{path} as ::std::cmp::PartialEq>::eq(&{lift_a}, &{lift_b})"),
 			);
+			let away = away(&format!("{stem}_eq"), &["a", "b"]);
 			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_eq(a: *const {c}, b: *const {c}{param}) -> bool {{\n\tlet w = \"{stem}_eq\";\n\t{body}\n}}\n"
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_eq(a: *const {c}, b: *const {c}{param}) -> bool {{\n\tlet w = \"{stem}_eq\";\n\t{away}{body}\n}}\n"
 			));
 		}
 		if traits.hash {
 			let body = wrap(status, "u64", &format!("rt::hash::<{path}>(&{lift})"));
+			let away = away(&format!("{stem}_hash"), &["this"]);
 			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_hash(this: *const {c}{param}) -> u64 {{\n\tlet w = \"{stem}_hash\";\n\t{body}\n}}\n"
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_hash(this: *const {c}{param}) -> u64 {{\n\tlet w = \"{stem}_hash\";\n\t{away}{body}\n}}\n"
 			));
 		}
 		for (_, suffix) in crate::c::comparisons(traits.ord) {
 			let body = wrap(status, "i8", &format!("rt::{suffix}::<{path}>(&{lift_a}, &{lift_b})"));
+			let away = away(&format!("{stem}_{suffix}"), &["a", "b"]);
 			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_{suffix}(a: *const {c}, b: *const {c}{param}) -> i8 {{\n\tlet w = \"{stem}_{suffix}\";\n\t{body}\n}}\n"
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_{suffix}(a: *const {c}, b: *const {c}{param}) -> i8 {{\n\tlet w = \"{stem}_{suffix}\";\n\t{away}{body}\n}}\n"
 			));
 		}
 		if traits.display {
@@ -2455,8 +2909,9 @@ impl Gen<'_> {
 				"rt::Buf",
 				&format!("rt::Buf::string(::std::string::ToString::to_string(&{lift}))"),
 			);
+			let away = away(&format!("{stem}_to_string"), &["this"]);
 			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_to_string(this: *const {c}{param}) -> rt::Buf {{\n\tlet w = \"{stem}_to_string\";\n\t{body}\n}}\n"
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_to_string(this: *const {c}{param}) -> rt::Buf {{\n\tlet w = \"{stem}_to_string\";\n\t{away}{body}\n}}\n"
 			));
 		}
 		if traits.debug {
@@ -2465,8 +2920,9 @@ impl Gen<'_> {
 				"rt::Buf",
 				&format!("rt::Buf::string(format!(\"{{:?}}\", &{lift}))"),
 			);
+			let away = away(&format!("{stem}_debug"), &["this"]);
 			self.export(format!(
-				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_debug(this: *const {c}{param}) -> rt::Buf {{\n\tlet w = \"{stem}_debug\";\n\t{body}\n}}\n"
+				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_debug(this: *const {c}{param}) -> rt::Buf {{\n\tlet w = \"{stem}_debug\";\n\t{away}{body}\n}}\n"
 			));
 		}
 		if traits.default {
@@ -2474,6 +2930,9 @@ impl Gen<'_> {
 				"#[unsafe(no_mangle)]\npub unsafe extern \"C\" fn {stem}_default() -> {c} {{\n\t{}\n}}\n",
 				self.lower(ty, &format!("<{path} as ::std::default::Default>::default()"))
 			));
+			if self.abi.unsent(ty) {
+				self.export(homed(&format!("{stem}_default"), &[], &c, &[], &self.unwind));
+			}
 		}
 		// An opaque value is `Copy`, with nothing to free.
 		let opaque = matches!(ty, Type::Record(i) if self.abi.api.records[*i].opaque.is_some());
@@ -2502,7 +2961,7 @@ impl Gen<'_> {
 		self.line(format!(
 			"#[repr(C)]\n#[derive(Clone, Copy)]\npub struct {name} {{\n{fields}}}\n"
 		));
-		// One holding a handle a check of can fail returns the failure.
+		// One holding a handle returns a failed check of it.
 		let checks = self.checks(&ty);
 		self.checking.set(checks);
 		let lifted: Vec<String> = record
@@ -2579,6 +3038,12 @@ impl Gen<'_> {
 				"fn release_{name}(c: &{name}) {{\n\t{}\n}}\n",
 				releases.join("\n\t")
 			));
+		}
+		if self.abi.unsent(&ty) {
+			let homes: Vec<String> = (record.fields.iter().enumerate())
+				.filter_map(|(n, f)| self.home(&f.ty, &format!("c.f{n}")))
+				.collect();
+			self.homes(&name, &first(&homes));
 		}
 		if self.reserves(&ty) {
 			self.checking.set(true);
@@ -2658,7 +3123,7 @@ impl Gen<'_> {
 		let name = self.abi.enumeration(i);
 		let path = self.rust(&Type::Enum(i));
 		let ty = Type::Enum(i);
-		// One holding a handle a check of can fail returns the failure.
+		// One holding a handle returns a failed check of it.
 		let checks = self.checks(&ty);
 		let wildcard = match e.exhaustive {
 			true => "",
@@ -2723,6 +3188,7 @@ impl Gen<'_> {
 			let mut lower = String::new();
 			let mut free = String::new();
 			let mut release = String::new();
+			let mut home = String::new();
 			for (n, variant) in e.variants.iter().enumerate() {
 				let bindings: Vec<String> = (0..variant.fields.len()).map(|k| format!("f{k}")).collect();
 				let pattern = match (variant.fields.is_empty(), variant.tuple) {
@@ -2807,6 +3273,16 @@ impl Gen<'_> {
 						releases.join("\n\t\t\t")
 					);
 				}
+				let homes: Vec<String> = (variant.fields.iter().enumerate())
+					.filter_map(|(k, f)| self.home(&f.ty, &format!("p.f{k}")))
+					.collect();
+				if !homes.is_empty() {
+					let _ = write!(
+						home,
+						"{arm}\n\t\t{n} => {{\n\t\t\tlet p = unsafe {{ c.u.v{n} }};\n\t\t\t{}\n\t\t}}",
+						first(&homes)
+					);
+				}
 				let frees: Vec<String> = variant
 					.fields
 					.iter()
@@ -2840,6 +3316,9 @@ impl Gen<'_> {
 				self.item(format!(
 					"fn release_{name}(c: &{name}) {{\n\tmatch c.tag {{{release}\n\t\t_ => {{}}\n\t}}\n}}\n"
 				));
+			}
+			if self.abi.unsent(&ty) {
+				self.homes(&name, &format!("match c.tag {{{home}\n\t\t_ => None,\n\t}}"));
 			}
 		}
 		if !e.plain() && self.reserves(&ty) {
@@ -2901,6 +3380,15 @@ impl Gen<'_> {
 		for method in &e.methods {
 			self.function(method, Some((&owner, ty.clone())));
 		}
+	}
+
+	/// A record's or data enum's `home_<name>`: the thread the first present value that is
+	/// not `Send` it holds stays on, which `home` reads from its C value `c`, as
+	/// [`Self::home`] reads one.
+	fn homes(&mut self, name: &str, home: &str) {
+		self.item(format!(
+			"fn home_{name}(c: &{name}, w: &str) -> Option<&'static rt::Thread> {{\n\tlet _ = (c, w);\n\t{home}\n}}\n"
+		));
 	}
 
 	/// A record's or data enum's helpers for a moved argument holding one: `reserve_<name>`,
@@ -3004,6 +3492,12 @@ impl Gen<'_> {
 				inner if Abi::is_buf(inner) => format!(
 					"match &{e} {{ Some(v) => {}, None => rt::Buf::NONE }}",
 					self.view(inner, "v")
+				),
+				// An inner option's buffer is lent from the outer's value, which stays put.
+				Type::Option(_) => format!(
+					"match &{e} {{ Some(v) => {name} {{ some: true, value: {} }}, None => {name} {{ some: false, value: unsafe {{ ::std::mem::zeroed() }} }} }}",
+					self.view(inner, "(*v)"),
+					name = self.abi.option(inner)
 				),
 				inner => format!(
 					"match {e} {{ Some(v) => {name} {{ some: true, value: {} }}, None => {name} {{ some: false, value: unsafe {{ ::std::mem::zeroed() }} }} }}",
@@ -3175,10 +3669,16 @@ impl Gen<'_> {
 				format!("unsafe {{ rt::Object::<{}>::peek({c}, w) }}", self.object_path(i)),
 			);
 		}
+		// A borrow that excludes writes past a shared call names the function holding it,
+		// for a check it refuses meanwhile to report.
+		let held = match (exclusive || future, &*self.holder.borrow()) {
+			(true, Some(holder)) => format!(".map(|b| b.held_by(c\"{holder}\"))"),
+			_ => String::new(),
+		};
 		(
 			binding,
 			self.checked(&format!(
-				"unsafe {{ rt::Object::<{}>::{borrow}({c}, w) }}",
+				"unsafe {{ rt::Object::<{}>::{borrow}({c}, w) }}{held}",
 				self.object_path(i)
 			)),
 		)
@@ -3231,6 +3731,10 @@ impl Gen<'_> {
 				Type::Unit => format!("let _ = result;\n\t{ready}"),
 				_ => format!("let v = result;\n\t{write_ok}\n\t{ready}"),
 			},
+			// A `()` error is no value: only the return says it.
+			Some(Type::Unit) => format!(
+				"match result {{\n\t\tOk(v) => {{\n\t\t\tlet _ = &v;\n\t\t\t{write_ok}\n\t\t\t{ready}\n\t\t}}\n\t\tErr(()) => {{\n\t\t\t{error}\n\t\t}}\n\t}}"
+			),
 			Some(err) => {
 				// What an exclusive lend fails with holds no borrow.
 				let holding = self.holding.replace(false);
@@ -3247,12 +3751,26 @@ impl Gen<'_> {
 	/// An exported function, a method of `owner` if it has one: its C type, and its type.
 	fn function(&mut self, function: &Function, owner: Option<(&Ty, Type)>) {
 		let on = std::mem::replace(&mut self.on, function.on);
-		self.function_on(function, owner);
+		let name = self.abi.function_name(function, owner.as_ref().map(|(ty, _)| *ty));
+		*self.holder.borrow_mut() = Some(name);
+		self.function_as(function, owner, None);
+		*self.holder.borrow_mut() = None;
 		self.on = on;
 	}
 
-	fn function_on(&mut self, function: &Function, owner: Option<(&Ty, Type)>) {
-		let export = self.abi.export(function, owner.as_ref().map(|(ty, _)| *ty));
+	/// `function`, or with `setter`, a slot's setter, which lifts what `function` takes into
+	/// the slot it takes first, in place of a call.
+	fn function_as(&mut self, function: &Function, owner: Option<(&Ty, Type)>, setter: Option<Setter<'_>>) {
+		let export = match &setter {
+			Some(setter) => Export {
+				call: setter.sig.clone(),
+				named: setter.sig.name.clone(),
+				future: None,
+				homed: false,
+				held: setter.sig.name.clone(),
+			},
+			None => self.abi.export(function, owner.as_ref().map(|(ty, _)| *ty)),
+		};
 		let name = export.call.name.clone();
 		let status = export.call.status();
 		self.checking.set(status.is_some());
@@ -3285,6 +3803,10 @@ impl Gen<'_> {
 		let mut args = Vec::new();
 		let mut params = Vec::new();
 		let mut c_params = export.call.params.iter();
+		if setter.is_some() {
+			let (_, slot) = c_params.next().expect("a setter takes its slot");
+			params.push(format!("slot: {}", rs(slot)));
+		}
 		let receiver_ty = owner.as_ref().zip(function.receiver);
 		if let Some(((_, owner_type), receiver)) = &receiver_ty {
 			let (_, c_ty) = c_params.next().expect("a method takes self");
@@ -3565,8 +4087,14 @@ impl Gen<'_> {
 		let mut writes: String = match &receiver_ty {
 			Some(((_, value), Receiver::Mut)) if !matches!(value, Type::Object(_)) => {
 				pins += &pin("a_self");
+				// The caller handed over the value's buffers, which Rust copied: they go as
+				// their replacement is written. A view frees nothing.
+				let free = match self.free(value, "old") {
+					Some(free) => format!("\n\tlet old = unsafe {{ this.read() }};\n\t{free}"),
+					None => String::new(),
+				};
 				format!(
-					"\n\tlet a_self = ::std::mem::ManuallyDrop::into_inner(unsafe {{ a_self_at.read() }});\n\tunsafe {{ this.write({}) }};",
+					"\n\tlet a_self = ::std::mem::ManuallyDrop::into_inner(unsafe {{ a_self_at.read() }});{free}\n\tunsafe {{ this.write({}) }};",
 					self.lower(value, "a_self")
 				)
 			}
@@ -3638,6 +4166,21 @@ impl Gen<'_> {
 			),
 			Access::Text => format!("::std::string::ToString::to_string({})", args[0]),
 		};
+		// A setter sets its slot with what it lifted, which a `Result` wraps.
+		let call = match &setter {
+			Some(setter) => {
+				let value = args.first().cloned().unwrap_or_else(|| "()".to_string());
+				let value = match setter.wrap {
+					Some(wrap) => format!("{wrap}({value})"),
+					None => value,
+				};
+				format!(
+					"/* SAFETY: the header lends a setter the slot, of its output, of the poll calling it. */ unsafe {{ rt::Slot::<{}>::set(slot.cast(), {value}, w) }}",
+					setter.output
+				)
+			}
+			None => call,
+		};
 		if function.lends {
 			let Some((_, Type::Object(i))) = &owner else {
 				unreachable!("a lent return is a method of an object's")
@@ -3652,20 +4195,20 @@ impl Gen<'_> {
 			));
 		}
 		let body = stmts.join("\n\t");
-		// The handles it takes of values that is not `Send`, the first present of which
-		// decides the thread it runs on; a JNI env is its thread's, so a call taking one
-		// stays on that thread.
-		let mut unsent: Vec<(String, String)> = Vec::new();
+		// The threads the values that are not `Send` it takes stay on, at its top or nested
+		// in a record, enum, list, or tuple, the first present of which decides the thread
+		// it runs on; a JNI env is its thread's, so a call taking one stays on that thread.
+		let mut unsent: Vec<String> = Vec::new();
 		if !function.jni() {
-			if let Some(((_, Type::Object(i)), _)) = &receiver_ty
-				&& !self.abi.api.objects[*i].send
-			{
-				unsent.push((self.object_path(*i), "this".to_string()));
-			}
+			let receiver = match &receiver_ty {
+				Some(((_, Type::Object(i)), _)) => self.home(&Type::Object(*i), "this"),
+				// Read through a pointer, as its lift does.
+				Some(((_, value), _)) => self.home(value, "unsafe { *this }"),
+				None => None,
+			};
+			unsent.extend(receiver);
 			for (n, param) in function.params.iter().enumerate() {
-				if let Some(i) = self.unsent_object(&param.ty) {
-					unsent.push((self.object_path(i), format!("p{n}")));
-				}
+				unsent.extend(self.home(&param.ty, &format!("p{n}")));
 			}
 		}
 		let away = |name: &str, params: &[String]| away(name, params, &unsent);
@@ -3718,9 +4261,10 @@ impl Gen<'_> {
 			// function C called.
 			let make = format!(
 				"{body}{now}\n\trt::Future::{}(async move {{ {later} }}, move |result, outs: &[*mut ::std::ffi::c_void], err: *mut ::std::ffi::c_void| -> i32 {{\n\t\tlet _ = (outs, err);\n\t\t{bind}{}\n\t}})",
-				match function.send {
-					true => "new",
-					false => "unsent",
+				match (function.send, self.abi.unsent_future(function)) {
+					(false, _) => "unsent",
+					(true, true) => "lending",
+					(true, false) => "new",
 				},
 				self.finish(function, &ok, ("v", "rt::READY", "rt::ERROR"))
 			);
@@ -3743,8 +4287,8 @@ impl Gen<'_> {
 			let outs: Vec<String> = Self::outs(function).iter().map(|out| format!("{out}.cast()")).collect();
 			let outs = outs.join(", ");
 			let err = match function.err {
+				Some(Type::Unit) | None => "::std::ptr::null_mut()",
 				Some(_) => "err.cast()",
-				None => "::std::ptr::null_mut()",
 			};
 			// Only a poll of a future that is not `Send` can fail, on another thread.
 			let poll_status = poll.status().unwrap_or("::std::ptr::null_mut()");
@@ -3867,19 +4411,62 @@ impl Gen<'_> {
 		)) + ";"
 	}
 
-	/// The object that is not `Send` whose handle an argument of `ty` is at its top: by
-	/// value, borrowed, or as `Some` of either.
-	fn unsent_object(&self, ty: &Type) -> Option<usize> {
+	/// The thread the first present value that is not `Send` in the C value `e` of `ty`
+	/// stays on, its own handle or one nested in its records, enums, lists, and tuples, as
+	/// an `Option<&rt::Thread>` read before any lift: nothing if `ty` holds none. A list's
+	/// items are read with `w`, as its lift reads them.
+	fn home(&self, ty: &Type, e: &str) -> Option<String> {
+		if !self.abi.unsent(ty) {
+			return None;
+		}
 		match ty {
-			Type::Object(i) if !self.abi.api.objects[*i].send => Some(*i),
-			Type::Ref(_, inner) | Type::Option(inner) => match &**inner {
-				Type::Object(i) if !self.abi.api.objects[*i].send => Some(*i),
-				Type::Ref(_, inner) => self.unsent_object(inner),
-				_ => None,
+			Type::Object(i) => Some(owner(&self.object_path(*i), e)),
+			// A borrowed or boxed value crosses as the value does.
+			Type::Ref(_, inner) | Type::Box(inner) | Type::Arc(inner) => self.home(inner, e),
+			Type::Result(ok, err) => {
+				let ok = self.home(ok, &format!("{e}.value"));
+				let err = self.home(err, &format!("{e}.error"));
+				(ok.is_some() || err.is_some()).then(|| {
+					format!(
+						"if {e}.ok {{ {} }} else {{ {} }}",
+						ok.unwrap_or_else(|| "None".to_string()),
+						err.unwrap_or_else(|| "None".to_string())
+					)
+				})
+			}
+			Type::Option(inner) => match inner.base() {
+				// A null handle holds none.
+				Type::Object(_) => self.home(inner, e),
+				// An absent list is read as `None` before its length, as its lift reads it.
+				base if Abi::nullable(base) => {
+					(self.home(inner, e)).map(|home| format!("if {e}.is_none() {{ None }} else {{ {home} }}"))
+				}
+				_ => (self.home(inner, &format!("{e}.value")))
+					.map(|home| format!("if {e}.some {{ {home} }} else {{ None }}")),
 			},
+			Type::List(_, inner) => {
+				(self.home(inner, "(*c)")).map(|home| format!("unsafe {{ {e}.items(w) }}.iter().find_map(|c| {home})"))
+			}
+			Type::Tuple(elements) => {
+				let homes: Vec<String> = (elements.iter().enumerate())
+					.filter_map(|(n, ty)| self.home(ty, &format!("{e}._{n}")))
+					.collect();
+				(!homes.is_empty()).then(|| first(&homes))
+			}
+			Type::Record(i) => Some(format!("home_{}(&{e}, w)", self.abi.record(*i))),
+			Type::Enum(i) => Some(format!("home_{}(&{e}, w)", self.abi.enumeration(*i))),
 			_ => None,
 		}
 	}
+}
+
+/// A slot's setter, which [`Gen::function_as`] writes from a function taking what it sets.
+struct Setter<'a> {
+	sig: abi::Sig,
+	/// The Rust type of the output it sets.
+	output: String,
+	/// The `Result` variant the value is, for a future of a `Result`.
+	wrap: Option<&'a str>,
 }
 
 /// The body of a C function returning `ret`, which runs `body`, statements then the value
@@ -3890,8 +4477,7 @@ fn wrap(status: Option<&str>, ret: &str, body: &str) -> String {
 		return body.to_string();
 	};
 	format!(
-		"let checked = (|| -> ::std::result::Result<{ret}, rt::Status> {{\n\t{body_ok}\n\t}})();\n\tmatch checked {{\n\t\tOk(v) => v,\n\t\tErr(s) => unsafe {{ rt::failed({status}, s, w) }},\n\t}}",
-		body_ok = ok_tail(body)
+		"let checked = (|| -> ::std::result::Result<{ret}, rt::Status> {{\n\tOk({{\n\t{body}\n\t}})\n\t}})();\n\tmatch checked {{\n\t\tOk(v) => v,\n\t\tErr(s) => unsafe {{ rt::failed({status}, s, w) }},\n\t}}"
 	)
 }
 
@@ -3903,43 +4489,52 @@ fn names(params: &[String]) -> String {
 	names.join(", ")
 }
 
-/// The value that is not `Send` the first present of `handles`, each an object's holder
-/// and a handle, stays on: its thread's record, if any is present.
-fn owner(handles: &[(String, String)]) -> String {
-	let homes: Vec<String> = (handles.iter())
-		.map(|(holder, handle)| format!("unsafe {{ rt::Object::<{holder}>::owner({handle}) }}"))
-		.collect();
-	(homes.iter().skip(1)).fold(homes[0].clone(), |chain, next| format!("{chain}.or_else(|| {next})"))
+/// The thread the value of object handle `handle`, held as `holder`, stays on, if it is
+/// not null: an `Option<&rt::Thread>`.
+fn owner(holder: &str, handle: &str) -> String {
+	format!("unsafe {{ rt::Object::<{holder}>::owner({handle}) }}")
 }
 
-/// The statement that runs the C function `name` taking `params` on the home that the
-/// value of the first present of `handles` stays on, if that is another thread, calling it
-/// again there and returning what it returns: so a call on a value that is not `Send` from
-/// a binding with no thread that stays put runs on the value's thread. Nothing if it takes
-/// no such handle.
-fn away(name: &str, params: &[String], handles: &[(String, String)]) -> String {
-	if handles.is_empty() {
+/// The first present of `homes`, each an `Option<&rt::Thread>`: `None` if there are none.
+fn first(homes: &[String]) -> String {
+	match homes.split_first() {
+		Some((first, rest)) => rest
+			.iter()
+			.fold(first.clone(), |chain, next| format!("{chain}.or_else(|| {next})")),
+		None => "None".to_string(),
+	}
+}
+
+/// The statement that runs the C function `name` taking `params` on the first present of
+/// `homes`, each the thread a value that is not `Send` it takes stays on, if that is
+/// another thread, calling it again there and returning what it returns: so a call on a
+/// value that is not `Send`, or on a record or enum holding one, from a binding with no
+/// thread that stays put runs on the value's thread. Nothing if it takes no such value.
+fn away(name: &str, params: &[String], homes: &[String]) -> String {
+	if homes.is_empty() {
 		return String::new();
 	}
 	format!(
 		"if let Some(home) = {}.filter(|home| home.away()) {{\n\t\treturn unsafe {{ home.run(move || {name}({})) }};\n\t}}\n\t",
-		owner(handles),
+		first(homes),
 		names(params)
 	)
 }
 
 /// The twin of the C function `name` taking `params` and returning `ret`, which runs it on
 /// a home, a thread Rust owns, which the value that is not `Send` it makes stays on. When
-/// one of `handles`, each optional, is present, it runs where that value stays instead, as
-/// the function itself does, through its body named in `unwind` under `kotlin`, as the JNI
-/// glue calls this one's, so a Kotlin closure's failed check unwinds on to the native method.
-fn homed(name: &str, params: &[String], ret: &str, handles: &[(String, String)], unwind: &str) -> String {
+/// one of `homes`, each an optional handle's, is present, it runs where that value stays
+/// instead, as the function itself does, through its body named in `unwind` under `kotlin`,
+/// as the JNI glue calls this one's, so a Kotlin closure's failed check unwinds on to the
+/// native method.
+fn homed(name: &str, params: &[String], ret: &str, homes: &[String], unwind: &str) -> String {
 	let stem = crate::abi::stem(name);
-	let present = match handles.is_empty() {
+	let present = match homes.is_empty() {
 		true => String::new(),
+		// `w` names the call to a lift of a list or record its homes read.
 		false => format!(
-			"if {}.is_some() {{\n\t\t#[cfg(feature = \"kotlin\")]\n\t\tlet f = {unwind}_{name};\n\t\t#[cfg(not(feature = \"kotlin\"))]\n\t\tlet f = {name};\n\t\treturn unsafe {{ f({}) }};\n\t}}\n\t",
-			owner(handles),
+			"let w = \"{name}\";\n\tlet _ = w;\n\tif {}.is_some() {{\n\t\t#[cfg(feature = \"kotlin\")]\n\t\tlet f = {unwind}_{name};\n\t\t#[cfg(not(feature = \"kotlin\"))]\n\t\tlet f = {name};\n\t\treturn unsafe {{ f({}) }};\n\t}}\n\t",
+			first(homes),
 			names(params)
 		),
 	};
@@ -3948,11 +4543,6 @@ fn homed(name: &str, params: &[String], ret: &str, handles: &[(String, String)],
 		params.join(", "),
 		names(params)
 	)
-}
-
-/// `body`, statements then a value, with the value wrapped in `Ok`.
-fn ok_tail(body: &str) -> String {
-	format!("Ok({{\n\t{body}\n\t}})")
 }
 
 /// What a function returns, owned: each reference or `Cow` at its top, in a returned
@@ -4003,6 +4593,21 @@ fn owned(ok: &Type) -> (Type, Option<String>) {
 	}
 }
 
+/// A path `canonicalize` spelled, verbatim on Windows, resolves to itself, below it a
+/// directory not yet made.
+#[test]
+fn resolves_a_canonical_path() {
+	let root = std::env::current_dir()
+		.unwrap()
+		.join(".tmp")
+		.join(format!("resolve-{}", std::process::id()));
+	std::fs::create_dir_all(&root).unwrap();
+	let canonical = std::fs::canonicalize(&root).unwrap();
+	let resolved = resolve(&canonical.join("out"));
+	let _ = std::fs::remove_dir_all(&root);
+	assert_eq!(resolved, Ok(canonical.join("out")));
+}
+
 #[test]
 fn go_module_resolves_missing_parent() {
 	struct RemoveOnDrop(PathBuf);
@@ -4028,6 +4633,34 @@ fn go_module_resolves_missing_parent() {
 	);
 	assert!(!root.join("new").exists());
 	assert!(!root.join("bind").exists());
+	// One in the export's own form takes this checkout's std requirement, but keeps a newer
+	// patch on its line, as a caller's pin of a fix; one requiring any other version is a
+	// caller's, kept as it is.
+	let std = crate::go::std_module();
+	let ours = format!(
+		"module example.com/bare\n\ngo 1.24\n\nrequire {std} {}\n",
+		crate::go::std_version()
+	);
+	let newer = format!("module example.com/newer\n\ngo 1.24\n\nrequire {std} v{STD_ABI}.999.0\n");
+	let other = format!("module example.com/other\n\ngo 1.24\n\nrequire {std} v{STD_ABI}.0.1\n");
+	// One an export on std ABI 1 wrote moves to this checkout's module path.
+	let earlier = format!(
+		"module example.com/bare\n\ngo 1.24\n\nrequire {} v1.0.0\n",
+		crate::go::std_module_of(1)
+	);
+	for (seed, want) in [
+		("module example.com/bare\n\ngo 1.24\n", &ours),
+		(&earlier, &ours),
+		(&newer, &newer),
+		(&other, &other),
+	] {
+		std::fs::create_dir_all(root.join("own/go")).unwrap();
+		std::fs::write(root.join("own/go/go.mod"), seed).unwrap();
+		assert_eq!(
+			go_module(&root.join("own"), "lock").unwrap().go_mod.as_ref(),
+			Some(want)
+		);
+	}
 	let baseline = root.join("baseline.json");
 	std::fs::write(&baseline, "{}").unwrap();
 	let generated = Output {
@@ -4256,10 +4889,10 @@ fn relative_paths_climb_to_the_shared_directory() {
 	assert_eq!(lexical(Path::new("/w/./a/../export")), Path::new("/w/export"));
 }
 
-/// A facade's own patch of the runtime moves with the export; only `RUST2_STD`'s stays put.
+/// The runtime's patch moves with the export, whether the facade's or `RUST2_STD`'s.
 #[cfg(unix)]
 #[test]
-fn runtime_patches_stay_absolute_only_from_the_checkout() {
+fn runtime_patches_are_relative_to_the_export() {
 	let paths = Paths {
 		out: Some(PathBuf::from("/w/export")),
 	};
@@ -4269,17 +4902,8 @@ fn runtime_patches_stay_absolute_only_from_the_checkout() {
 	assert!(table.contains("path = \"../std\""), "{table}");
 	let (table, checkout) = paths.patch(&format!("checkout-runtime = true\n{patch}"), None).unwrap();
 	assert!(checkout);
-	assert!(table.contains("path = \"/w/std\""), "{table}");
-}
-
-#[test]
-fn plain_paths_drop_the_verbatim_prefix() {
-	assert_eq!(plain(Path::new(r"\\?\C:\w\export")), Path::new(r"C:\w\export"));
-	assert_eq!(
-		plain(Path::new(r"\\?\UNC\host\share")),
-		Path::new(r"\\?\UNC\host\share")
-	);
-	assert_eq!(plain(Path::new("/w/export")), Path::new("/w/export"));
+	assert!(table.contains("path = \"../std\""), "{table}");
+	assert!(!table.contains("checkout-runtime"), "{table}");
 }
 
 #[cfg(windows)]

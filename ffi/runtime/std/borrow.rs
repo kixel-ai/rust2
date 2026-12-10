@@ -66,7 +66,8 @@ impl<'a> Table<'a> {
 /// The borrow state of one handle's value.
 pub struct Borrow {
 	/// The count of shared borrows outside the table, or [`EXCLUSIVE`], [`RESERVED`], or
-	/// [`TAKEN`]. A value that is not `Sync` holds the id of the thread borrowing it instead.
+	/// [`TAKEN`]. A value that is not `Sync` holds instead the id of the thread borrowing it,
+	/// which is even, or an odd `2n - 1` for `n` [pins](Self::pin).
 	pub state: AtomicUsize,
 	/// Set while shared borrows may sit in the table: only by one holding the count, and
 	/// cleared only by one holding the value exclusively, once no slot names it.
@@ -205,10 +206,11 @@ impl Borrow {
 		Ok(())
 	}
 
-	/// Borrow a value that is not `Sync` on the thread whose id is `me`: whether this is
-	/// its first borrow there. No shared borrow of one goes to the table, as only a `Sync`
-	/// value's does.
+	/// Borrow a value that is not `Sync` on the thread whose id, even and nonzero, is `me`:
+	/// whether this is its first borrow there. No shared borrow of one goes to the table, as
+	/// only a `Sync` value's does.
 	pub fn local(&self, me: usize) -> Result<bool, Status> {
+		debug_assert!(me != 0 && me & 1 == 0 && me < REVOKING);
 		let mut spins = 0;
 		loop {
 			return match self.state.compare_exchange(0, me, Acquire, Relaxed) {
@@ -219,9 +221,54 @@ impl Borrow {
 					continue;
 				}
 				Err(TAKEN) => Err(Status::Moved),
-				Err(EXCLUSIVE | RESERVED) => Err(Status::Exclusive),
+				// A pin, or `EXCLUSIVE` or `RESERVED`, which are odd too.
+				Err(state) if state & 1 == 1 => Err(Status::Exclusive),
 				Err(_) => Err(Status::Thread),
 			};
+		}
+	}
+
+	/// Pin a value that is not `Sync` for a `Sync` view lent from it, which any thread may
+	/// use: any number of pins hold it together, from and released on any thread, and keep
+	/// out any local borrow, exclusive borrow, or move meanwhile. `me` gives the id of this
+	/// thread, to tell a local borrow here from one on another thread.
+	pub fn pin(&self, me: impl FnOnce() -> usize) -> Result<(), Status> {
+		let mut spins = 0;
+		let mut state = self.state.load(Relaxed);
+		loop {
+			let next = match state {
+				0 => 1,
+				REVOKING => {
+					relax(&mut spins);
+					state = self.state.load(Relaxed);
+					continue;
+				}
+				TAKEN => return Err(Status::Moved),
+				EXCLUSIVE | RESERVED => return Err(Status::Exclusive),
+				// Each pin is a live borrow in memory, so the count never reaches `REVOKING`.
+				pins if pins & 1 == 1 => pins + 2,
+				owner if owner == me() => return Err(Status::Borrowed),
+				_ => return Err(Status::Thread),
+			};
+			match self.state.compare_exchange(state, next, Acquire, Relaxed) {
+				Ok(_) => return Ok(()),
+				Err(now) => state = now,
+			}
+		}
+	}
+
+	/// End a pin [`Self::pin`] took, on any thread.
+	pub fn unpin(&self) {
+		let mut state = self.state.load(Relaxed);
+		loop {
+			let next = match state {
+				1 => 0,
+				pins => pins - 2,
+			};
+			match self.state.compare_exchange(state, next, Release, Relaxed) {
+				Ok(_) => return,
+				Err(now) => state = now,
+			}
 		}
 	}
 

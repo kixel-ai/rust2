@@ -31,19 +31,31 @@ func bufBytes_(b []byte) cBuf {
 
 // bufTake_ is b as a buffer Rust takes: Rust's own shared without a copy, or Go's memory,
 // which C reads during the call and Rust copies.
-func bufTake_(b rt.Bytes) cBuf {
-	ptr, n, owner := rt.BytesTake_(b)
+func bufTake_(b std.Bytes) cBuf {
+	ptr, n, owner := std.BytesTake_(b)
 	if n == 0 {
 		return cBuf{ptr: (*C.uint8_t)(emptyPtr_())}
 	}
 	return cBuf{ptr: (*C.uint8_t)(ptr), len: C.size_t(n), owner: owner}
 }
 
-func bufTakeOption_(b *rt.Bytes) cBuf {
+func bufTakeOption_(b *std.Bytes) cBuf {
 	if b == nil {
 		return cBuf{}
 	}
 	return bufTake_(*b)
+}
+
+// bufStr_ is Rust's text C reads during the call, without a copy.
+func bufStr_(s std.Str) cBuf {
+	return bufString_(s.String())
+}
+
+func bufStrOption_(s *std.Str) cBuf {
+	if s == nil {
+		return cBuf{}
+	}
+	return bufStr_(*s)
 }
 
 func bufStringOption_(s *string) cBuf {
@@ -84,12 +96,25 @@ func liftStringOption_(buf cBuf) *string {
 	return &s
 }
 
-// liftBytes_ is bytes Rust returned, as the runtime keeps them.
-func liftBytes_(buf cBuf) rt.Bytes {
-	return rt.LiftBytes_(unsafe.Pointer(&buf))
+// liftStr_ is Rust's text Rust returned, copied, then freed.
+func liftStr_(buf cBuf) std.Str {
+	return std.Str_(liftString_(buf))
 }
 
-func liftBytesOption_(buf cBuf) *rt.Bytes {
+func liftStrOption_(buf cBuf) *std.Str {
+	if buf.ptr == nil {
+		return nil
+	}
+	s := liftStr_(buf)
+	return &s
+}
+
+// liftBytes_ is bytes Rust returned, as the std package keeps them.
+func liftBytes_(buf cBuf) std.Bytes {
+	return std.LiftBytes_(unsafe.Pointer(&buf))
+}
+
+func liftBytesOption_(buf cBuf) *std.Bytes {
 	if buf.ptr == nil {
 		return nil
 	}
@@ -110,6 +135,19 @@ func lentStringOption_(buf cBuf) *string {
 	return &s
 }
 
+// lentStr_ is Rust's text C lends a callback for its call, copied.
+func lentStr_(buf cBuf) std.Str {
+	return std.Str_(lentString_(buf))
+}
+
+func lentStrOption_(buf cBuf) *std.Str {
+	if buf.ptr == nil {
+		return nil
+	}
+	s := lentStr_(buf)
+	return &s
+}
+
 // lentBytes_ is bytes C lends a callback for its call, copied.
 func lentBytes_(buf cBuf) []byte {
 	return append([]byte{}, view_(buf)...)
@@ -123,44 +161,53 @@ func lentBytesOption_(buf cBuf) *[]byte {
 	return &b
 }
 
-func lowerU128_(v rt.U128) cU128 {
+func lowerU128_(v std.U128) cU128 {
 	return cU128{lo: C.uint64_t(v.Lo), hi: C.uint64_t(v.Hi)}
 }
 
-func liftU128_(c cU128) rt.U128 {
-	return rt.U128{Hi: uint64(c.hi), Lo: uint64(c.lo)}
+func liftU128_(c cU128) std.U128 {
+	return std.U128{Hi: uint64(c.hi), Lo: uint64(c.lo)}
 }
 
-func lowerDuration_(d rt.Duration) cDuration {
+// lowerI128_ is v's two's complement bits, as C passes an i128.
+func lowerI128_(v std.I128) cU128 {
+	return cU128{lo: C.uint64_t(v.Lo), hi: C.uint64_t(v.Hi)}
+}
+
+func liftI128_(c cU128) std.I128 {
+	return std.I128{Hi: int64(c.hi), Lo: uint64(c.lo)}
+}
+
+func lowerDuration_(d std.Duration) cDuration {
 	return cDuration{secs: C.uint64_t(d.Secs()), nanos: C.uint32_t(d.Nanos())}
 }
 
 // liftDuration_ is a Duration Rust returned, whose nanoseconds are below a second, so it
 // never fails.
-func liftDuration_(c cDuration) rt.Duration {
-	d, _ := rt.NewDuration(uint64(c.secs), uint32(c.nanos))
+func liftDuration_(c cDuration) std.Duration {
+	d, _ := std.NewDuration(uint64(c.secs), uint32(c.nanos))
 	return d
 }
 
 // The addresses, whose C structs hold their octets as Go's arrays do.
 
-func lowerIpv4Addr_(ip rt.Ipv4Addr) cIpv4Addr {
+func lowerIpv4Addr_(ip std.Ipv4Addr) cIpv4Addr {
 	return *(*cIpv4Addr)(unsafe.Pointer(&ip))
 }
 
-func liftIpv4Addr_(c cIpv4Addr) rt.Ipv4Addr {
-	return *(*rt.Ipv4Addr)(unsafe.Pointer(&c))
+func liftIpv4Addr_(c cIpv4Addr) std.Ipv4Addr {
+	return *(*std.Ipv4Addr)(unsafe.Pointer(&c))
 }
 
-func lowerIpv6Addr_(ip rt.Ipv6Addr) cIpv6Addr {
+func lowerIpv6Addr_(ip std.Ipv6Addr) cIpv6Addr {
 	return *(*cIpv6Addr)(unsafe.Pointer(&ip))
 }
 
-func liftIpv6Addr_(c cIpv6Addr) rt.Ipv6Addr {
-	return *(*rt.Ipv6Addr)(unsafe.Pointer(&c))
+func liftIpv6Addr_(c cIpv6Addr) std.Ipv6Addr {
+	return *(*std.Ipv6Addr)(unsafe.Pointer(&c))
 }
 
-func lowerIpAddr_(a rt.IpAddr) cIpAddr {
+func lowerIpAddr_(a std.IpAddr) cIpAddr {
 	var c cIpAddr
 	if v6, ok := a.V6(); ok {
 		c.v6 = true
@@ -172,22 +219,22 @@ func lowerIpAddr_(a rt.IpAddr) cIpAddr {
 	return c
 }
 
-func liftIpAddr_(c cIpAddr) rt.IpAddr {
+func liftIpAddr_(c cIpAddr) std.IpAddr {
 	if c.v6 {
-		return rt.IpAddrFromV6(liftIpv6Addr_(*(*cIpv6Addr)(unsafe.Pointer(&c.ip))))
+		return std.IpAddrFromV6(liftIpv6Addr_(*(*cIpv6Addr)(unsafe.Pointer(&c.ip))))
 	}
-	return rt.IpAddrFromV4(liftIpv4Addr_(*(*cIpv4Addr)(unsafe.Pointer(&c.ip))))
+	return std.IpAddrFromV4(liftIpv4Addr_(*(*cIpv4Addr)(unsafe.Pointer(&c.ip))))
 }
 
-func lowerSocketAddrV4_(a rt.SocketAddrV4) cSocketAddrV4 {
+func lowerSocketAddrV4_(a std.SocketAddrV4) cSocketAddrV4 {
 	return cSocketAddrV4{ip: lowerIpv4Addr_(a.IP), port: C.uint16_t(a.Port)}
 }
 
-func liftSocketAddrV4_(c cSocketAddrV4) rt.SocketAddrV4 {
-	return rt.SocketAddrV4{IP: liftIpv4Addr_(c.ip), Port: uint16(c.port)}
+func liftSocketAddrV4_(c cSocketAddrV4) std.SocketAddrV4 {
+	return std.SocketAddrV4{IP: liftIpv4Addr_(c.ip), Port: uint16(c.port)}
 }
 
-func lowerSocketAddrV6_(a rt.SocketAddrV6) cSocketAddrV6 {
+func lowerSocketAddrV6_(a std.SocketAddrV6) cSocketAddrV6 {
 	return cSocketAddrV6{
 		ip:       lowerIpv6Addr_(a.IP),
 		port:     C.uint16_t(a.Port),
@@ -196,8 +243,8 @@ func lowerSocketAddrV6_(a rt.SocketAddrV6) cSocketAddrV6 {
 	}
 }
 
-func liftSocketAddrV6_(c cSocketAddrV6) rt.SocketAddrV6 {
-	return rt.SocketAddrV6{
+func liftSocketAddrV6_(c cSocketAddrV6) std.SocketAddrV6 {
+	return std.SocketAddrV6{
 		IP:       liftIpv6Addr_(c.ip),
 		Port:     uint16(c.port),
 		FlowInfo: uint32(c.flowinfo),
@@ -205,7 +252,7 @@ func liftSocketAddrV6_(c cSocketAddrV6) rt.SocketAddrV6 {
 	}
 }
 
-func lowerSocketAddr_(a rt.SocketAddr) cSocketAddr {
+func lowerSocketAddr_(a std.SocketAddr) cSocketAddr {
 	var c cSocketAddr
 	if v6, ok := a.V6(); ok {
 		c.v6 = true
@@ -217,20 +264,19 @@ func lowerSocketAddr_(a rt.SocketAddr) cSocketAddr {
 	return c
 }
 
-func liftSocketAddr_(c cSocketAddr) rt.SocketAddr {
+func liftSocketAddr_(c cSocketAddr) std.SocketAddr {
 	if c.v6 {
-		return rt.SocketAddrFromV6(liftSocketAddrV6_(*(*cSocketAddrV6)(unsafe.Pointer(&c.addr))))
+		return std.SocketAddrFromV6(liftSocketAddrV6_(*(*cSocketAddrV6)(unsafe.Pointer(&c.addr))))
 	}
-	return rt.SocketAddrFromV4(liftSocketAddrV4_(*(*cSocketAddrV4)(unsafe.Pointer(&c.addr))))
+	return std.SocketAddrFromV4(liftSocketAddrV4_(*(*cSocketAddrV4)(unsafe.Pointer(&c.addr))))
 }
 
-// What a call returns before it is made once it is given text that is not UTF-8, a rune
-// that is not a Unicode scalar value, or a zero for a NonZero, which Rust's types lack.
+// What a call returns before it is made once it is given a path that is not WTF-8 on
+// Windows, which Rust's path there lacks, or a slice of another length than its array's,
+// which Rust's array lacks.
 var (
-	errText_ = rt.Invalid_("a string is not UTF-8")
-	errRune_ = rt.Invalid_("a rune is not a Unicode scalar value")
-	errPath_ = rt.Invalid_("a path is not WTF-8, as a Windows path is")
-	errNonZero_ = rt.Invalid_("a NonZero is zero")
+	errPath_  = std.Invalid_("a path is not WTF-8, as a Windows path is")
+	errFixed_ = std.Invalid_("a slice is not of its array's length")
 )
 
 // checkPath_ is the error a call given the path s returns, or nil for any on a platform
@@ -258,34 +304,11 @@ func checkPath_(s string) error {
 	return nil
 }
 
-// checkString_ is the error a call given s returns, or nil for UTF-8.
-func checkString_(s string) error {
-	if !utf8.ValidString(s) {
-		return errText_
-	}
-	return nil
-}
-
 func checkPathOption_(s *string) error {
 	if s == nil {
 		return nil
 	}
 	return checkPath_(*s)
-}
-
-func checkStringOption_(s *string) error {
-	if s == nil {
-		return nil
-	}
-	return checkString_(*s)
-}
-
-// checkRune_ is the error a call given r returns, or nil for a Unicode scalar value.
-func checkRune_(r rune) error {
-	if !utf8.ValidRune(r) {
-		return errRune_
-	}
-	return nil
 }
 
 // liftList_ is the array Rust returned, each item lifted by lift, which takes what it
@@ -297,6 +320,20 @@ func liftList_[CT, T any](ptr *CT, n C.size_t, lift func(CT) T) []T {
 	}
 	for i, c := range unsafe.Slice(ptr, int(n)) {
 		out[i] = lift(c)
+	}
+	return out
+}
+
+// liftMap_ is the entries of the array Rust returned as a map, each lifted by lift, which
+// takes what it holds. Rust's keys are distinct, so the map holds every entry.
+func liftMap_[CT any, K comparable, V any](ptr *CT, n C.size_t, lift func(CT) (K, V)) map[K]V {
+	out := make(map[K]V, int(n))
+	if n == 0 {
+		return out
+	}
+	for _, c := range unsafe.Slice(ptr, int(n)) {
+		k, v := lift(c)
+		out[k] = v
 	}
 	return out
 }
@@ -358,12 +395,11 @@ func (a *arena_) pin(p unsafe.Pointer) {
 	}
 }
 
-// bufString is s, which C reads during the call, pinned, failing the call unless UTF-8.
-func (a *arena_) bufString(s string) cBuf {
-	if err := checkString_(s); err != nil {
-		a.fail(err)
-	}
-	return a.bufPath(s)
+// bufStr is s, which C reads during the call, pinned.
+func (a *arena_) bufStr(s std.Str) cBuf {
+	b := bufStr_(s)
+	a.pin(unsafe.Pointer(b.ptr))
+	return b
 }
 
 // bufPath is a path's bytes, which C reads during the call, pinned: any a string holds,
@@ -377,23 +413,13 @@ func (a *arena_) bufPath(s string) cBuf {
 	return b
 }
 
-// char is r, failing the call unless a Unicode scalar value.
-func (a *arena_) char(r rune) C.uint32_t {
-	if err := checkRune_(r); err != nil {
-		a.fail(err)
+// fixed_ is items, an array's, failing the call unless it holds the array's n.
+func fixed_[T any](a *arena_, items []T, n int) []T {
+	if len(items) != n {
+		a.fail(errFixed_)
 	}
-	return C.uint32_t(r)
+	return items
 }
-
-// nonZero_ is v, a NonZero's integer, failing the call if it is zero.
-func nonZero_[T comparable](a *arena_, v T) T {
-	var zero T
-	if v == zero {
-		a.fail(errNonZero_)
-	}
-	return v
-}
-
 // fail fails the call with err before it is made, unless it already failed.
 func (a *arena_) fail(err error) {
 	if a.err == nil {
@@ -403,15 +429,15 @@ func (a *arena_) fail(err error) {
 
 // bufView is the buffer of b, which C reads during the call: Go's memory pinned, and
 // Rust's kept reachable, or where a.take, a second owner of it, which Rust takes.
-func (a *arena_) bufView(b rt.Bytes) cBuf {
+func (a *arena_) bufView(b std.Bytes) cBuf {
 	if a.take && b.Len() != 0 {
-		if ptr, n, owner := rt.BytesTake_(b); owner != nil {
+		if ptr, n, owner := std.BytesTake_(b); owner != nil {
 			buf := cBuf{ptr: (*C.uint8_t)(ptr), len: C.size_t(n), owner: owner}
 			a.taken = append(a.taken, buf)
 			return buf
 		}
 	}
-	ptr, n, owner := rt.BytesBuf_(b)
+	ptr, n, owner := std.BytesBuf_(b)
 	if n == 0 {
 		return cBuf{ptr: (*C.uint8_t)(emptyPtr_())}
 	}
@@ -423,11 +449,11 @@ func (a *arena_) bufView(b rt.Bytes) cBuf {
 	return cBuf{ptr: (*C.uint8_t)(ptr), len: C.size_t(n)}
 }
 
-func (a *arena_) bufStringOption(s *string) cBuf {
+func (a *arena_) bufStrOption(s *std.Str) cBuf {
 	if s == nil {
 		return cBuf{}
 	}
-	return a.bufString(*s)
+	return a.bufStr(*s)
 }
 
 func (a *arena_) bufPathOption(s *string) cBuf {
@@ -437,7 +463,7 @@ func (a *arena_) bufPathOption(s *string) cBuf {
 	return a.bufPath(*s)
 }
 
-func (a *arena_) bufViewOption(b *rt.Bytes) cBuf {
+func (a *arena_) bufViewOption(b *std.Bytes) cBuf {
 	if b == nil {
 		return cBuf{}
 	}
@@ -491,6 +517,24 @@ func list_[T, CT any](a *arena_, items []T, lower func(T) CT) (*CT, C.size_t) {
 	a.take = take
 	a.pins.Pin(&out[0])
 	return &out[0], C.size_t(len(items))
+}
+
+// map_ is m's entries as a C array, each lowered by lower, pinned until the call returns:
+// never null, so an empty one is told apart from a missing one.
+func map_[K comparable, V, CT any](a *arena_, m map[K]V, lower func(K, V) CT) (*CT, C.size_t) {
+	if len(m) == 0 {
+		return (*CT)(emptyPtr_()), 0
+	}
+	out := make([]CT, 0, len(m))
+	// Rust only reads an array's items.
+	take := a.take
+	a.take = false
+	for k, v := range m {
+		out = append(out, lower(k, v))
+	}
+	a.take = take
+	a.pins.Pin(&out[0])
+	return &out[0], C.size_t(len(out))
 }
 
 // give_ is v, kept for Rust in C memory until goRelease releases it.

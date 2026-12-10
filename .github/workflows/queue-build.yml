@@ -1,11 +1,12 @@
 name: Queue build
 
-# The merge queue's build of a group, on the host's self-hosted runner. Only
-# queue.yml calls it, at main: the rust2-queue runner group admits only this
-# workflow at refs/heads/main, so no other workflow can reach the runner, an
-# approved fork run's included, and a PR's edit to this file runs only after it
-# lands. For the same reason it uses no local action: main's copy runs against
-# every group's tree, so a PR that moved or deleted one could not land.
+# The merge queue's build of a group, on the self-hosted `public` runners. Only
+# queue.yml calls it, at main: the `public` runner group admits only allowlisted
+# workflows at refs/heads/main (dotfiles' nixos/modules/ci-public-workflows.nix),
+# so no other workflow can reach the runners, an approved fork run's included,
+# and a PR's edit to this file runs only after it lands. For the same reason it
+# uses no local action: main's copy runs against every group's tree, so a PR
+# that moved or deleted one could not land.
 on:
   workflow_call:
 
@@ -13,14 +14,16 @@ permissions:
   contents: read
 
 jobs:
-  # Its context, `Queue build / Build`, is the one main's ruleset requires.
+  # Its context, `Queue build / Build`, is the one main's and release's rulesets require.
   build:
     name: Build
     # A caller's own event decides this. On a pull request the job skips
     # without a runner, which reports the required context as passed so GitHub
-    # admits the PR to the queue.
-    if: github.event_name == 'merge_group'
-    runs-on: [self-hosted, rust2-queue]
+    # admits the PR to the queue. The `public` group is shared, and GitHub's
+    # workflow restriction matches this called workflow, not its caller, so the
+    # job admits only this repository's merge groups itself.
+    if: github.repository == 'kixel-ai/rust2' && github.event_name == 'merge_group'
+    runs-on: [self-hosted, public]
     # Below the queue's 90-minute response window, so a hung build reports
     # before the group expires.
     timeout-minutes: 60
@@ -31,30 +34,27 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      # Only main's merge queue writes the runner's persistent mbx store: a
-      # maintainer picked each group's PR, so nothing unreviewed writes it. The
-      # job's own condition already admits only merge_group; this also pins the
-      # caller and main's queue, as moq's rust-cache action does.
-      - name: Require main's merge queue
-        if: ${{ !(github.workflow == 'Queue' && startsWith(github.ref, 'refs/heads/gh-readonly-queue/main/')) }}
+      # Only main's and release's merge queues write the runner's persistent
+      # mbx store: a maintainer picked each group's PR, so nothing unreviewed
+      # writes it. The job's own condition already admits only merge_group;
+      # this also pins the caller and those queues, as moq's rust-cache action
+      # does.
+      - name: Require main's or release's merge queue
+        if: ${{ !(github.workflow == 'Queue' && (startsWith(github.ref, 'refs/heads/gh-readonly-queue/main/') || startsWith(github.ref, 'refs/heads/gh-readonly-queue/release/'))) }}
         run: |
-          echo "::error::The persistent mbx store requires Queue on main's merge queue." >&2
+          echo "::error::The persistent mbx store requires Queue on main's or release's merge queue." >&2
           exit 1
       # mbx keys every compilation on its compiler, target, and inputs, so the
       # runner's store serves every group without a cache key of ours, and each
       # group warms it for the next. The host's ci-runners.nix supplies the
       # store's environment and job-boundary GC.
-      # 1.31.0 is the floor: 1.28.0 prints no real paths for files in a build
-      # script's OUT_DIR (jdx/mr-boxington#896); 1.30 bypasses every target crate
-      # the ffi export checks, whose -Zalways-encode-mir, -Zmir-opt-level, and
-      # -Zinline-mir it did not model (jdx/mr-boxington#1003); and before 1.31.0
-      # target seeding recreated a donor's nested target directory, such as
-      # target/rust2-ffi, without the CACHEDIR.TAG `cargo clean --target-dir`
-      # needs (jdx/mr-boxington#993).
+      # 1.31.0 is the floor: older versions mishandle build-script outputs, the ffi
+      # export's MIR flags, and nested target directories (jdx/mr-boxington#896,
+      # jdx/mr-boxington#1003, jdx/mr-boxington#993).
       - uses: jdx/mr-boxington-action@b3ef673bd77c5426927fe8836c6185cdae04c2dd # v1.7.4
         id: mbx
         with:
-          version: 1.31.0
+          version: 2.0.0
           backend: local
       # The runner keeps managed targets and learned incremental state across
       # jobs, and Cargo trusts whatever outputs it finds there. State another mbx
@@ -83,6 +83,14 @@ jobs:
             echo "::error::mbx setup installed no Cargo shim: $(mbx setup --status 2>&1)"
             exit 1
           fi
+      # A promotion lands as exactly the tree it was cut from, which a backport that
+      # reached release after the cut can change. main's copy of the check, since a cut of
+      # an older main commit carries none; see sh/promotion.py.
+      - name: Check a promotion's tree
+        if: ${{ startsWith(github.ref, 'refs/heads/gh-readonly-queue/release/') }}
+        # bash runs with pipefail, so a failed lookup of the script fails the step.
+        shell: bash
+        run: git show origin/main:sh/promotion.py | nix develop --command python3 -I -
       - name: Check and test the merge group
         # Every group waits on this build, so it waits only for memory, never
         # behind the host's agent load. A cancel or timeout signals only the

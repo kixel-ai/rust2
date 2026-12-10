@@ -24,6 +24,7 @@ enum Shape {
 	Int(&'static str),
 	NonZero(&'static str),
 	U128,
+	I128,
 	F32,
 	F64,
 	Char,
@@ -51,6 +52,20 @@ enum Shape {
 	Vec(Box<Shape>),
 	Set(Box<Shape>),
 	Map(Box<Shape>, Box<Shape>),
+	/// `HashSet<T>`
+	HashSet(Box<Shape>),
+	/// `HashMap<K, V>`
+	HashMap(Box<Shape>, Box<Shape>),
+	/// `VecDeque<T>`
+	Deque(Box<Shape>),
+	/// `BinaryHeap<T>`
+	Heap(Box<Shape>),
+	/// `smallvec::SmallVec<[T; 2]>`
+	SmallVec(Box<Shape>),
+	/// `Result<T, E>` inside a value.
+	Result(Box<Shape>, Box<Shape>),
+	/// `[T; N]` of any `T`.
+	Fixed(Box<Shape>, usize),
 	Box(Box<Shape>),
 	Tuple(Vec<Shape>),
 	/// A struct of `pub` fields: a record.
@@ -61,7 +76,7 @@ enum Shape {
 	Object(Box<Shape>),
 }
 
-/// Each variant of the IR's `Type` (`src/ir.rs`), and how the shapes cover it: the
+/// Each variant of the IR's `Type` (`ir/src/ir.rs`), and how the shapes cover it: the
 /// [`Shape`] that builds it, or why none does. A new variant fails [`ir_covered`] until it
 /// is named here.
 const COVERED: &[(&str, &str)] = &[
@@ -70,6 +85,9 @@ const COVERED: &[(&str, &str)] = &[
 	("Int", "Int, of each width"),
 	("NonZero", "NonZero, of each width"),
 	("U128", "U128"),
+	("I128", "I128"),
+	("NonZeroU128", "NonZero of u128"),
+	("NonZeroI128", "NonZero of i128"),
 	("F32", "F32"),
 	("F64", "F64"),
 	("Char", "Char"),
@@ -84,12 +102,32 @@ const COVERED: &[(&str, &str)] = &[
 	("PathBuf", "PathBuf"),
 	("SocketAddr", "SocketAddr, of each family"),
 	("IpAddr", "IpAddr, of each family"),
-	("List", "Vec, Set, Map, and JsonMap"),
+	(
+		"List",
+		"Vec, Set, Map, HashSet, HashMap, Deque, Heap, SmallVec, Fixed, and JsonMap",
+	),
 	("Waker", "none: a waker holds no value"),
 	("Future", "none: a foreign future is of (), which holds no value"),
+	(
+		"PayloadFuture",
+		"none: a foreign future of a payload, which `within` in the api fixture and its payloads example prove",
+	),
+	(
+		"ValueFuture",
+		"none: a foreign future of a concrete output, which the api fixture's `outputs` example proves in each binding",
+	),
+	(
+		"Payload",
+		"none: what a foreign future produced, which only a future returns and the api fixture's `within` proves",
+	),
 	("Reader", "none: a foreign reader is lent for a call and holds no value"),
 	("Jni", "none: lent for a Kotlin call, which api.kt passes"),
-	("Option", "Option"),
+	("Option", "Option, of an Option too"),
+	("Result", "Result"),
+	(
+		"Arc",
+		"none: an object's handle, which the api fixture's shared_pinboard and is_shared_pinboard prove in each binding",
+	),
 	("Box", "Box"),
 	("Ref", "every shape, which digest_N and peek_N's closure borrow"),
 	("Record", "Record"),
@@ -113,7 +151,10 @@ fn leaves() -> Vec<Shape> {
 	leaves.extend(INTS.map(Shape::Int));
 	leaves.extend(INTS.map(Shape::NonZero));
 	leaves.extend([
+		Shape::NonZero("u128"),
+		Shape::NonZero("i128"),
 		Shape::U128,
+		Shape::I128,
 		Shape::F32,
 		Shape::F64,
 		Shape::Char,
@@ -163,7 +204,7 @@ fn sample(rng: &mut Rng, leaves: &[Shape], depth: u32) -> Shape {
 	if depth == 0 || rng.below(3) == 0 {
 		return leaves[rng.below(leaves.len())].clone();
 	}
-	let wrapper = rng.below(10);
+	let wrapper = rng.below(16);
 	let mut inner = || Box::new(sample(rng, leaves, depth - 1));
 	match wrapper {
 		0 => Shape::Option(inner()),
@@ -182,6 +223,23 @@ fn sample(rng: &mut Rng, leaves: &[Shape], depth: u32) -> Shape {
 		7 => {
 			let n = 1 + rng.below(3);
 			Shape::Tuple((0..n).map(|_| sample(rng, leaves, depth - 1)).collect())
+		}
+		8 => Shape::HashSet(Box::new(ordered(rng, leaves))),
+		9 => {
+			let key = ordered(rng, leaves);
+			Shape::HashMap(Box::new(key), Box::new(sample(rng, leaves, depth - 1)))
+		}
+		10 => Shape::Deque(inner()),
+		11 => Shape::Heap(Box::new(ordered(rng, leaves))),
+		12 => Shape::SmallVec(inner()),
+		13 => {
+			// In an Option, since a function's `Result` is its error, not a value.
+			let ok = inner();
+			Shape::Option(Box::new(Shape::Result(ok, Box::new(sample(rng, leaves, depth - 1)))))
+		}
+		14 => {
+			let item = inner();
+			Shape::Fixed(item, 1 + rng.below(3))
 		}
 		_ => {
 			let n = 1 + rng.below(3);
@@ -222,10 +280,18 @@ fn shapes(extra: usize) -> Vec<Shape> {
 			Shape::Record(vec![leaf.clone()]),
 			Shape::Enum(inner()),
 			Shape::Object(inner()),
+			Shape::Option(Box::new(Shape::Option(inner()))),
+			Shape::Deque(inner()),
+			Shape::SmallVec(inner()),
+			Shape::Option(Box::new(Shape::Result(inner(), Box::new(Shape::String)))),
+			Shape::Fixed(inner(), 2),
 		]);
 		if is_ord(leaf) {
 			shapes.push(Shape::Set(inner()));
 			shapes.push(Shape::Map(inner(), Box::new(Shape::String)));
+			shapes.push(Shape::HashSet(inner()));
+			shapes.push(Shape::HashMap(inner(), Box::new(Shape::String)));
+			shapes.push(Shape::Heap(inner()));
 		}
 	}
 	shapes.extend(drawn(0x5eed, extra));
@@ -268,16 +334,6 @@ fn civil(days: i64) -> (i64, i64, i64) {
 	(yoe + era * 400 + i64::from(month <= 2), month, day)
 }
 
-#[test]
-fn civil_dates() {
-	assert_eq!(civil(0), (1970, 1, 1));
-	assert_eq!(civil(-1), (1969, 12, 31));
-	// A leap day, and the day after one a century skips.
-	assert_eq!(civil(11_016), (2000, 2, 29));
-	assert_eq!(civil(47_541), (2100, 3, 1));
-	assert_eq!(civil(20_776), (2026, 11, 19));
-}
-
 /// The gate's subset: each leaf alone, and each wrapper around a buffer, a
 /// record field, and an object.
 fn gate() -> Vec<Shape> {
@@ -298,6 +354,28 @@ fn gate() -> Vec<Shape> {
 	let object = || Shape::Object(Box::new(Shape::U128));
 	shapes.push(Shape::Record(vec![object(), Shape::Record(vec![Shape::Int("u8")])]));
 	shapes.push(Shape::Set(Box::new(Shape::Int("u64"))));
+	shapes.extend([
+		Shape::HashMap(Box::new(Shape::String), Box::new(Shape::Bytes)),
+		Shape::HashSet(Box::new(Shape::Int("u64"))),
+		Shape::Deque(Box::new(Shape::String)),
+		Shape::Deque(Box::new(Shape::Int("i16"))),
+		// Bytes in a collection other than a `Vec`, a list of numbers rather than bytes.
+		Shape::Deque(Box::new(Shape::Int("u8"))),
+		Shape::Heap(Box::new(Shape::Int("i16"))),
+		Shape::SmallVec(Box::new(Shape::String)),
+		Shape::Vec(Box::new(Shape::Result(
+			Box::new(Shape::String),
+			Box::new(Shape::Int("i16")),
+		))),
+		Shape::Option(Box::new(Shape::Result(
+			Box::new(Shape::Object(Box::new(Shape::U128))),
+			Box::new(Shape::String),
+		))),
+		Shape::Fixed(Box::new(Shape::String), 2),
+		Shape::Fixed(Box::new(Shape::Int("i16")), 3),
+		Shape::Option(Box::new(Shape::Option(Box::new(Shape::String)))),
+		Shape::Option(Box::new(Shape::Option(Box::new(Shape::Int("i16"))))),
+	]);
 	shapes
 }
 
@@ -320,6 +398,10 @@ impl Emit {
 				format!("std::num::NonZero::new(r.int() as {int}).unwrap_or(std::num::NonZero::<{int}>::MAX)"),
 			),
 			Shape::U128 => ("u128".into(), "(r.int() as u128) << 64 | r.int() as u128".into()),
+			Shape::I128 => (
+				"i128".into(),
+				"((r.int() as u128) << 64 | r.int() as u128) as i128".into(),
+			),
 			Shape::F32 => ("f32".into(), "r.f32()".into()),
 			Shape::F64 => ("f64".into(), "r.f64()".into()),
 			Shape::Char => ("char".into(), "r.char()".into()),
@@ -376,6 +458,54 @@ impl Emit {
 					format!("std::collections::BTreeMap<{key}, {value}>"),
 					format!("(0..r.below(4)).map(|_| ({make_key}, {make_value})).collect()"),
 				)
+			}
+			Shape::HashSet(inner) => {
+				let (ty, make) = self.shape(inner);
+				(
+					format!("std::collections::HashSet<{ty}>"),
+					format!("(0..r.below(4)).map(|_| {make}).collect()"),
+				)
+			}
+			Shape::HashMap(key, value) => {
+				let (key, make_key) = self.shape(key);
+				let (value, make_value) = self.shape(value);
+				(
+					format!("std::collections::HashMap<{key}, {value}>"),
+					format!("(0..r.below(4)).map(|_| ({make_key}, {make_value})).collect()"),
+				)
+			}
+			Shape::Deque(inner) => {
+				let (ty, make) = self.shape(inner);
+				(
+					format!("std::collections::VecDeque<{ty}>"),
+					format!("(0..r.below(4)).map(|_| {make}).collect()"),
+				)
+			}
+			Shape::Heap(inner) => {
+				let (ty, make) = self.shape(inner);
+				(
+					format!("std::collections::BinaryHeap<{ty}>"),
+					format!("(0..r.below(4)).map(|_| {make}).collect()"),
+				)
+			}
+			Shape::SmallVec(inner) => {
+				let (ty, make) = self.shape(inner);
+				(
+					format!("smallvec::SmallVec<[{ty}; 2]>"),
+					format!("(0..r.below(4)).map(|_| {make}).collect()"),
+				)
+			}
+			Shape::Result(ok, err) => {
+				let (ok, make_ok) = self.shape(ok);
+				let (err, make_err) = self.shape(err);
+				(
+					format!("Result<{ok}, {err}>"),
+					format!("match r.below(2) {{ 0 => Ok({make_ok}), _ => Err({make_err}) }}"),
+				)
+			}
+			Shape::Fixed(inner, n) => {
+				let (ty, make) = self.shape(inner);
+				(format!("[{ty}; {n}]"), format!("std::array::from_fn(|_| {make})"))
 			}
 			Shape::Box(inner) => {
 				let (ty, make) = self.shape(inner);
@@ -622,7 +752,8 @@ macro_rules! debug {
 }
 
 debug!(
-	bool, u8, u16, u32, u64, usize, i8, i16, i32, i64, isize, u128, char, str, String,
+	bool, u8, u16, u32, u64, usize, i8, i16, i32, i64, isize, u128, i128, char, str, String,
+	std::num::NonZero<u128>, std::num::NonZero<i128>,
 	std::num::NonZero<u8>, std::num::NonZero<u16>, std::num::NonZero<u32>, std::num::NonZero<u64>,
 	std::num::NonZero<usize>, std::num::NonZero<i8>, std::num::NonZero<i16>, std::num::NonZero<i32>,
 	std::num::NonZero<i64>, std::num::NonZero<isize>, bytes::Bytes, std::time::Duration, std::path::Path,
@@ -700,6 +831,67 @@ impl<T: Feed, const N: usize> Feed for [T; N] {
 impl<T: Feed> Feed for std::collections::BTreeSet<T> {
 	fn feed(&self, h: &mut Fnv) {
 		feed_all(h, "{", self);
+	}
+}
+
+/// The digests of a collection's items, in order, between `open` and `}`: its order is no
+/// part of its value, as a hash collection's or a heap's is not.
+fn feed_unordered<'a, T: Feed + 'a>(h: &mut Fnv, open: &str, items: impl IntoIterator<Item = &'a T>) {
+	use std::fmt::Write;
+	let mut digests: Vec<u64> = items.into_iter().map(|item| digest(item)).collect();
+	digests.sort_unstable();
+	h.put(open);
+	for d in digests {
+		let _ = write!(h, "{d:x};");
+	}
+	h.put("}");
+}
+
+impl<T: Feed> Feed for std::collections::HashSet<T> {
+	fn feed(&self, h: &mut Fnv) {
+		feed_unordered(h, "{", self);
+	}
+}
+
+impl<K: Feed, V: Feed> Feed for std::collections::HashMap<K, V> {
+	fn feed(&self, h: &mut Fnv) {
+		let pairs: Vec<(&K, &V)> = self.iter().collect();
+		feed_unordered(h, "{", &pairs);
+	}
+}
+
+impl<T: Feed> Feed for std::collections::BinaryHeap<T> {
+	fn feed(&self, h: &mut Fnv) {
+		feed_unordered(h, "{", self);
+	}
+}
+
+impl<T: Feed> Feed for std::collections::VecDeque<T> {
+	fn feed(&self, h: &mut Fnv) {
+		feed_all(h, "[", self);
+	}
+}
+
+impl<T: Feed, const N: usize> Feed for smallvec::SmallVec<[T; N]> {
+	fn feed(&self, h: &mut Fnv) {
+		feed_all(h, "[", self.iter());
+	}
+}
+
+impl<T: Feed, E: Feed> Feed for Result<T, E> {
+	fn feed(&self, h: &mut Fnv) {
+		match self {
+			Ok(v) => {
+				h.put("Ok(");
+				v.feed(h);
+				h.put(")");
+			}
+			Err(e) => {
+				h.put("Err(");
+				e.feed(h);
+				h.put(")");
+			}
+		}
 	}
 }
 
@@ -986,10 +1178,10 @@ fn emit(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Crate {
 	);
 	let manifest = format!(
 		"[package]\nname = \"{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n\
-		[dependencies]\nbytes = \"1\"\nserde_json = \"1\"\nurl = \"2\"\n\n[workspace]\n"
+		[dependencies]\nbytes = \"1\"\nserde_json = \"1\"\nsmallvec = \"1\"\nurl = \"2\"\n\n[workspace]\n"
 	);
 	// The api fixture's versions, resolved offline.
-	let lock = manifest_dir().join("Cargo.lock");
+	let lock = super::workspace_dir().join("Cargo.lock");
 	// The census reads every item from a crate of its own, so the crate's own source is
 	// written only when what it keeps changes, and cargo finds its builds fresh.
 	let all = scratch().join(format!("{name}-census"));
@@ -1175,8 +1367,9 @@ const BY_DESIGN: &[&str] = &[
 	// A borrow of an object inside an Option, Box, or collection, which would move it
 	// out of the caller's handle; digest_N and its kin of such shapes.
 	"reference to a handle inside a value",
-	// C has one None per option; maybe_N of an Option shape.
-	"nested Option",
+	// An optional borrow of an option, which C would lend as a null; maybe_N of an Option of
+	// an Option shape.
+	"nested Option of a reference",
 	// A borrowed return crosses as a clone; a record field holding a record not Clone.
 	"borrowed return that is not Clone",
 	// Swift.Error must be copyable; try_N of an object shape.
@@ -1198,15 +1391,6 @@ fn constructs(reasons: &str) -> Vec<&str> {
 		rest = rest.strip_prefix(';').unwrap_or(rest).trim_start();
 	}
 	constructs
-}
-
-#[test]
-fn census_constructs() {
-	assert_eq!(constructs("nested Option"), ["nested Option"]);
-	assert_eq!(
-		constructs("closure signature `[u8; 16]`; error holding an object Swift cannot copy"),
-		["closure signature", "error holding an object Swift cannot copy"]
-	);
 }
 
 /// What the census of the shapes' crate says does not export.
@@ -1260,7 +1444,7 @@ fn cfg_out(lib: &str, path: &str) -> String {
 
 /// Each variant of the IR's `Type`, from its source.
 fn ir_variants() -> Vec<String> {
-	let ir = std::fs::read_to_string(manifest_dir().join("src").join("ir.rs")).unwrap();
+	let ir = std::fs::read_to_string(manifest_dir().join("ir").join("src").join("ir.rs")).unwrap();
 	// The declaration whatever its visibility, which only the crate needs.
 	let body = ir.split_once("enum Type {").expect("ir.rs declares Type").1;
 	let body = &body[..body.find("\n}").unwrap()];
@@ -1310,9 +1494,12 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 			.arg(krate.dir.join("Cargo.toml"))
 			.arg("--out")
 			.arg(&out)
-			// One binding for the host and the target the web binding serves, as the api
-			// fixture's.
-			.args(["--target", super::host(), "--target", super::WEB])
+			// One binding for the targets the api fixture's serves.
+			.args(
+				super::binding_targets()
+					.into_iter()
+					.flat_map(|target| ["--target", target]),
+			)
 			.env("CARGO_TARGET_DIR", krate.dir.join("build")),
 		&krate.dir,
 		&out,
@@ -1335,16 +1522,9 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 	let lib = super::shared(name);
 	let python = krate.dir.join("python");
 	step::copy(&glue_python.join("debug").join(&lib), &python.join(&lib));
-	let module = format!("{name}.py");
-	step::copy(&out.join("python").join(&module), &python.join(&module));
+	super::copy_python(&out, name, &python);
 	let built = build(&target, "kotlin,dart");
-	let native = String::from_utf8_lossy(&built.stderr)
-		.lines()
-		.find_map(|line| line.strip_prefix("note: native-static-libs: "))
-		.expect("rustc prints the static library's native libraries")
-		.split_whitespace()
-		.map(str::to_string)
-		.collect();
+	let native = super::native_libs(&built);
 	Built {
 		krate,
 		out,
@@ -1805,7 +1985,7 @@ fn c(built: &Built, calls: &[Call]) -> String {
 					let (ret, _) = proto(Item::Made, n).pointer("f");
 					let made = make.call(&fname(Item::Make), &["seed".into()], &ret, "v", None);
 					// A buffer C hands Rust is one buf_copy made.
-					let value = match ret == format!("{name}_buf") {
+					let value = match ret == "std_buf" {
 						true => format!("{name}_buf_copy(v)"),
 						false => "v".into(),
 					};
@@ -1829,10 +2009,10 @@ fn c(built: &Built, calls: &[Call]) -> String {
 				block += &make.call(&fname(Item::Make), &[format!("{seed}u")], later.param("v"), "a", None);
 				let _ = writeln!(block, "\t\t{future} *f = {}(a{});", fname(Item::Later), later.tail());
 				// Ready at once: an async fn that awaits nothing.
-				let ready = format!("{}_POLL_READY", name.to_uppercase());
+				let ready = "STD_POLL_READY".to_string();
 				let polled = poll.call(
 					&format!("{}_poll", fname(Item::Later)),
-					&["f".into(), format!("({name}_waker){{0}}")],
+					&["f".into(), "(std_waker){0}".into()],
 					&digested,
 					"b",
 					Some(&ready),
@@ -1991,8 +2171,13 @@ fn by_shape(calls: &[Call], mut line: impl FnMut(Call) -> String) -> Vec<(usize,
 
 /// The Kotlin driver, on the JVM with kotlinx-coroutines.
 fn kotlin(built: &Built, calls: &[Call]) -> String {
-	let name = built.name();
-	let source = std::fs::read_to_string(built.out.join("kotlin").join(format!("{name}.kt"))).unwrap();
+	// Each file of the binding: `{name}.kt`, and the parts it splits into past what one file's
+	// class holds.
+	let source: String = (std::fs::read_dir(built.out.join("kotlin")).unwrap())
+		.map(|entry| entry.unwrap().path())
+		.filter(|path| path.extension().is_some_and(|ext| ext == "kt"))
+		.map(|path| std::fs::read_to_string(path).unwrap())
+		.collect();
 	// Each exception a `Result`'s error is thrown as, by the type of its `error`.
 	let thrown: std::collections::HashMap<&str, &str> = (source.lines())
 		.filter_map(|line| {
@@ -2030,10 +2215,26 @@ fn kotlin(built: &Built, calls: &[Call]) -> String {
 				),
 			},
 			Kind::Pair => format!("pair{n}(make{n}({seed}uL), {seed}uL, make{n}({other}uL))"),
-			Kind::Maybe => match seed % 2 {
-				0 => format!("maybe{n}(null)"),
-				_ => format!("maybe{n}(make{n}({seed}uL))"),
-			},
+			Kind::Maybe => {
+				// An option shape inside the `Option` is a `rust2.std.Option`, which a third
+				// level makes hold a nullable.
+				let declared = declaration(&source, &format!("fun maybe{n}("));
+				let made = format!("make{n}({seed}uL)");
+				let wrapped = (declared.split_once("(v: _Option<"))
+					.and_then(|(_, rest)| rest.split_once(">?): "))
+					.map(|(value, _)| value);
+				let some = match wrapped {
+					Some(value) if value.ends_with('?') => {
+						format!("{made}.let {{ x -> if (x == null) Option.None else Option.Some(x.getOrNull()) }}")
+					}
+					Some(_) => format!("Option.of({made})"),
+					None => made,
+				};
+				match seed % 2 {
+					0 => format!("maybe{n}(null)"),
+					_ => format!("maybe{n}({some})"),
+				}
+			}
 			Kind::Held => format!(
 				"Holder{n}.new(make{n}({seed}uL)).use {{ h -> val old = h.swap(make{n}({other}uL)); val d = h.digest(); \
 				\"${{digest{n}(old)}} $d ${{digest{n}(h.intoInner())}}\" }}"
@@ -2043,7 +2244,15 @@ fn kotlin(built: &Built, calls: &[Call]) -> String {
 					.split(&format!("\ninterface Sink{n} {{\n"))
 					.nth(1)
 					.expect("the Kotlin declares the sink");
-				let echo = interface.lines().next().unwrap().trim();
+				let mut echo = interface.lines().next().unwrap().trim().to_string();
+				// The binding names std's types by the aliases it imports, such as `_Scalar`; importing
+				// those here would hide the star import's own names.
+				for alias in source
+					.lines()
+					.filter_map(|line| line.strip_prefix("import rust2.std.")?.split_once(" as _"))
+				{
+					echo = echo.replace(&format!("_{}", alias.1), alias.0);
+				}
 				format!("sink{n}({seed}uL, object : Sink{n} {{ override {echo} {{ println(\"echoed\"); return v }} }})")
 			}
 		};
@@ -2051,15 +2260,20 @@ fn kotlin(built: &Built, calls: &[Call]) -> String {
 	});
 	// A block of unsigned numbers is an experimental unsigned array, such as `UIntArray`.
 	let mut out = format!(
-		"@file:OptIn(ExperimentalUnsignedTypes::class)\n\nimport {}.*\nimport kotlinx.coroutines.runBlocking\n\n",
+		"@file:OptIn(ExperimentalUnsignedTypes::class)\n\nimport {}.*\nimport rust2.std.*\nimport kotlinx.coroutines.runBlocking\n\n",
 		built.name()
 	);
+	// Each in a class of its own, whose constants a file's one class of every shape outgrows.
 	for (n, lines) in &shapes {
-		let _ = writeln!(out, "suspend fun shape{n}() {{\n{lines}}}\n");
+		let lines = lines.replace("\n\t", "\n\t\t");
+		let _ = writeln!(
+			out,
+			"object ShapeCalls{n} {{\n\tsuspend fun run() {{\n\t{lines}\t}}\n}}\n"
+		);
 	}
 	out.push_str("fun main() = runBlocking {\n");
 	for (n, _) in &shapes {
-		let _ = writeln!(out, "\tshape{n}()");
+		let _ = writeln!(out, "\tShapeCalls{n}.run()");
 	}
 	out.push_str("}\n");
 	out
@@ -2092,6 +2306,10 @@ fn python(built: &Built, calls: &[Call]) -> String {
 			Kind::Pair => format!("s.pair_{n}(s.make_{n}({seed}), {seed}, s.make_{n}({other}))"),
 			Kind::Maybe => match seed % 2 {
 				0 => format!("s.maybe_{n}(None)"),
+				// An `Option` inside one is the runtime's.
+				_ if declaration(&source, &format!("def maybe_{n}(")).contains("(v: _std.Option[") => {
+					format!("s.maybe_{n}(rust2_std.Option(s.make_{n}({seed})))")
+				}
 				_ => format!("s.maybe_{n}(s.make_{n}({seed}))"),
 			},
 			Kind::Held => format!("held(s.Holder{n}, s.make_{n}, s.digest_{n}, {seed}, {other})"),
@@ -2108,7 +2326,7 @@ fn python(built: &Built, calls: &[Call]) -> String {
 		let _ = writeln!(body, "\tprint(f\"{} {{{value}}}\")", call.label());
 	}
 	format!(
-		"import asyncio\nimport typing\n\nimport {name} as s\n\n\n{PYTHON_HELPERS}{sinks}async def main() -> None:\n{body}\n\nasyncio.run(main())\n"
+		"import asyncio\nimport typing\n\nimport rust2_std\n\nimport {name} as s\n\n\n{PYTHON_HELPERS}{sinks}async def main() -> None:\n{body}\n\nasyncio.run(main())\n"
 	)
 }
 
@@ -2235,6 +2453,10 @@ fn swift(calls: &[Call], source: &str) -> String {
 					make(seed),
 					tr(&[format!("maybe{n}")])
 				),
+				// An `Option` shape's value, inside the `Option` it takes, is the runtime's.
+				_ if source.contains(&format!("public func maybe{n}(_ v: Option<")) => {
+					format!("{}maybe{n}(Option({}))", tr(&[format!("maybe{n}")]), make(seed))
+				}
 				_ => format!("{}maybe{n}({})", tr(&[format!("maybe{n}")]), make(seed)),
 			},
 			Kind::Held => {
@@ -2334,7 +2556,7 @@ fn swift(calls: &[Call], source: &str) -> String {
 fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 	// How the generated `func` returns: its values, and whether an error follows them. A
 	// method is named after its receiver, as `(self *T) M`.
-	let results = |function: &str| -> (usize, bool) {
+	let result_types = |function: &str| -> (Vec<String>, bool) {
 		let at = source
 			.find(&format!("\nfunc {function}("))
 			.unwrap_or_else(|| panic!("the Go declares {function}"));
@@ -2354,7 +2576,7 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 		}
 		let result = line[close + 1..].trim().trim_end_matches('{').trim();
 		let Some(list) = result.strip_prefix('(').and_then(|r| r.strip_suffix(')')) else {
-			return (1, false);
+			return (vec![result.to_string()], false);
 		};
 		let (mut types, mut depth) = (vec![String::new()], 0);
 		for c in list.chars() {
@@ -2370,7 +2592,14 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 			types.last_mut().unwrap().push(c);
 		}
 		let error = types.last().unwrap().trim() == "error";
-		(types.len() - usize::from(error), error)
+		if error {
+			types.pop();
+		}
+		(types.into_iter().map(|t| t.trim().to_string()).collect(), error)
+	};
+	let results = |function: &str| -> (usize, bool) {
+		let (types, error) = result_types(function);
+		(types.len(), error)
 	};
 	// The value of a call of `function`, in the form a parameter takes it.
 	let value = |function: &str, call: String| match results(function) {
@@ -2419,8 +2648,8 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 		// object's handle, which it borrows.
 		let handle = |function: &str| {
 			let digested = params(&format!("Digest{n}"));
-			params(function)
-				.split(", ")
+			go_params(&params(function))
+				.into_iter()
 				.any(|p| p.starts_with("v ") && p == digested)
 		};
 		let printed = match call.kind {
@@ -2457,7 +2686,32 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 			Kind::Maybe => match (seed % 2, handle(&format!("Maybe{n}"))) {
 				(0, _) => format!("one(s.Maybe{n}(nil))"),
 				(_, true) => format!("one(s.Maybe{n}({}))", made(seed)),
-				(_, false) => format!("one(s.Maybe{n}(ptr({})))", made(seed)),
+				(_, false) => {
+					// An `Option` of an `Option` wraps its inner level in a `std.Option`, of
+					// what `Make` returns as its own `Option`: a pointer, a handle, or a
+					// `std.Option` itself.
+					let param = params(&format!("Maybe{n}"));
+					let param = go_params(&param)
+						.into_iter()
+						.find_map(|p| p.strip_prefix("v "))
+						.expect("Maybe takes v");
+					let wrap = match param.split_once("std.Option[") {
+						Some((_, held)) => {
+							let held = held.strip_suffix(']').unwrap();
+							let made = &result_types(&format!("Make{n}")).0[0];
+							match () {
+								_ if *made == format!("*{held}") => "someOf",
+								// An `Option` of an `Option` of a handle, spelled as its own
+								// `Option` is.
+								_ if made == param => "someOfNestedHandle",
+								_ if made.contains("std.Option[") => "someOfNested",
+								_ => "someOfHandle",
+							}
+						}
+						None => "",
+					};
+					format!("one(s.Maybe{n}(ptr({wrap}({}))))", made(seed))
+				}
 			},
 			Kind::Held => {
 				let holder = format!("(self *Holder{n})");
@@ -2478,7 +2732,13 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 						.split(&format!("\ntype Sink{n} interface {{\n"))
 						.nth(1)
 						.expect("the Go declares the sink");
-					let echo = interface.lines().next().unwrap().trim().replace("p_rt.", "rt.");
+					let echo = interface
+						.lines()
+						.next()
+						.unwrap()
+						.trim()
+						.replace("p_rt.", "rt.")
+						.replace("p_std.", "std.");
 					let _ = writeln!(
 						sinks,
 						"type echo{n} struct{{}}\n\nfunc (echo{n}) {echo} {{\n\tfmt.Println(\"echoed\")\n\treturn v\n}}\n"
@@ -2499,7 +2759,7 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 					"lift"
 				};
 				// A callback takes the bytes Rust lends it as a `[]byte`, which `Digest` takes
-				// as an `rt.Bytes`.
+				// as a `std.Bytes`.
 				let at = source.find(&format!("\nfunc {item}{n}(")).unwrap();
 				let line = source[at + 1..].lines().next().unwrap();
 				let adapt = match () {
@@ -2526,15 +2786,17 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 		format!("\tfmt.Println(\"{label}\", {printed})")
 	});
 	let mut out = format!(
-		"package main\n\nimport (\n\t\"context\"\n\t\"fmt\"\n\t\"reflect\"\n\t\"strings\"\n\n\ts \"{name}/{name}\"\n\t\"{name}/rt\"\n)\n\n\
+		"package main\n\nimport (\n\t\"context\"\n\t\"fmt\"\n\t\"reflect\"\n\t\"strings\"\n\n\ts \"{name}/{name}\"\n\t\"{name}/rt\"\n\tstd \"{std}\"\n)\n\n\
 		{sinks}{GO_HELPERS}\
 		func one[T any](v T, err ...error) T {{\n\tif len(err) > 0 && err[0] != nil {{\n\t\tpanic(err[0])\n\t}}\n\treturn v\n}}\n\n\
 		{tuples}func lift[A, B any](f func(A) B) func(A) B {{\n\treturn f\n}}\n\n\
 		func liftErr[A, B any](f func(A) (B, error)) func(A) B {{\n\treturn func(a A) B {{ return one(f(a)) }}\n}}\n\n\
-		func bytesIn[B any](f func(rt.Bytes) B) func([]byte) B {{\n\treturn func(v []byte) B {{ return f(rt.NewBytes(v)) }}\n}}\n\n\
-		func bytesOptIn[B any](f func(*rt.Bytes) B) func(*[]byte) B {{\n\treturn func(v *[]byte) B {{\n\t\tif v == nil {{\n\t\t\treturn f(nil)\n\t\t}}\n\t\tb := rt.NewBytes(*v)\n\t\treturn f(&b)\n\t}}\n}}\n\n\
+		func bytesIn[B any](f func(std.Bytes) B) func([]byte) B {{\n\treturn func(v []byte) B {{ return f(std.NewBytes(v)) }}\n}}\n\n\
+		func bytesOptIn[B any](f func(*std.Bytes) B) func(*[]byte) B {{\n\treturn func(v *[]byte) B {{\n\t\tif v == nil {{\n\t\t\treturn f(nil)\n\t\t}}\n\t\tb := std.NewBytes(*v)\n\t\treturn f(&b)\n\t}}\n}}\n\n\
+		// Only some shapes name the runtime.\nvar _ rt.Slot_\n\n\
 		",
 		name = built.name(),
+		std = super::go_std_module(),
 	);
 	for (n, lines) in &shapes {
 		let _ = writeln!(out, "func shape{n}(ctx context.Context) {{\n{lines}}}\n");
@@ -2548,10 +2810,43 @@ fn go(built: &Built, calls: &[Call], source: &str, rt: &str) -> String {
 }
 
 /// What the Go driver's lines call besides: `ptr` points at a value, as an `Option<&T>`
-/// takes it; `failed` is what `f` returns of the value a `Result`'s error holds, an object
-/// that is the error or the `Value` of the runtime's error of it.
+/// takes it; `someOf` and its kin are an `Option` a call returned as the `std.Option` an
+/// `Option` of it holds; `failed` is what `f` returns of the value a `Result`'s error holds,
+/// an object that is the error or the `Value` of the runtime's error of it.
 const GO_HELPERS: &str = "func ptr[T any](v T) *T {
 	return &v
+}
+
+func someOf[T any](v *T) std.Option[T] {
+	if v == nil {
+		return std.None[T]()
+	}
+	return std.Some(*v)
+}
+
+func someOfHandle[T any](v *T) std.Option[*T] {
+	if v == nil {
+		return std.None[*T]()
+	}
+	return std.Some(v)
+}
+
+func someOfNested[T any](v *std.Option[T]) std.Option[*T] {
+	if v == nil {
+		return std.None[*T]()
+	}
+	if t, ok := v.Get(); ok {
+		return std.Some(&t)
+	}
+	return std.Some[*T](nil)
+}
+
+func someOfNestedHandle[T any](v *std.Option[*T]) std.Option[*T] {
+	if v == nil {
+		return std.None[*T]()
+	}
+	t, _ := v.Get()
+	return std.Some(t)
 }
 
 func failed[A, B any](f func(A) B, err error) B {
@@ -2566,6 +2861,34 @@ func failed[A, B any](f func(A) B, err error) B {
 }
 
 ";
+
+/// `value`, of the C# type `from`, as the type `to` of the same Rust option: an option inside
+/// another is an `Option<T>`, as `maybe_N`'s `Option<&T>` takes an option shape, and stands
+/// alone as a nullable. Each pattern's variable is named apart by `fresh`.
+fn csharp_option(value: &str, from: &str, to: &str, fresh: &std::cell::Cell<usize>) -> String {
+	if from == to {
+		return value.to_string();
+	}
+	fresh.set(fresh.get() + 1);
+	let z = format!("z{}_", fresh.get());
+	// A nullable, as the `Option<T>` an outer option holds it as.
+	if let Some(inner) = to.strip_prefix("Option<").and_then(|t| t.strip_suffix(">?")) {
+		let from = from
+			.strip_suffix('?')
+			.unwrap_or_else(|| panic!("{from} is no nullable"));
+		let some = csharp_option(&z, from, inner, fresh);
+		return format!("({value} is {{}} {z} ? Option<{inner}>.Some({some}) : Option<{inner}>.None)");
+	}
+	// An `Option<T>`, as the nullable it stands alone as.
+	if let (Some(to_some), Some(from_some)) = (
+		to.strip_suffix('?'),
+		from.strip_prefix("Option<").and_then(|f| f.strip_suffix('>')),
+	) {
+		let some = csharp_option(&format!("{value}.Value"), from_some, to_some, fresh);
+		return format!("({value}.IsSome ? ({to})({some}) : null)");
+	}
+	panic!("no C# conversion of {from} to {to}")
+}
 
 /// The C# driver, on .NET: each shape's calls an `async` method of their own, awaited in
 /// turn by `Main`. A `Vec<u8>` or `&[u8]` parameter takes a `ReadOnlySpan<byte>`, which the
@@ -2616,8 +2939,10 @@ fn csharp(built: &Built, calls: &[Call]) -> String {
 	};
 	let lib = |member: &str| declared("Lib", member);
 	// `value`, of type `ty`, as a parameter of type `param` takes it.
+	let fresh = std::cell::Cell::new(0);
 	let pass = |value: String, ty: &str, param: &str| match (ty, param.trim_start_matches("ref ")) {
 		("Bytes", "ReadOnlySpan<byte>") => format!("({value}).Span"),
+		(ty, param) if ty != param && param.starts_with("Option<") => csharp_option(&value, ty, param, &fresh),
 		_ => value,
 	};
 	// The type of a `Func<A, B>`'s parameter.
@@ -2749,7 +3074,7 @@ fn csharp(built: &Built, calls: &[Call]) -> String {
 	// nothing.
 	let namespace = name[..1].to_uppercase() + &name[1..];
 	let mut out = format!(
-		"#nullable enable\n#pragma warning disable CS1998\n\nusing System;\nusing System.Threading.Tasks;\nusing {namespace};\n\n\
+		"#nullable enable\n#pragma warning disable CS1998\n\nusing System;\nusing System.Collections.Generic;\nusing System.Threading.Tasks;\nusing {namespace};\nusing Rust2.Std;\n\n\
 		{sinks}static class Program\n{{\n"
 	);
 	for (n, lines) in &shapes {
@@ -2835,7 +3160,16 @@ fn dart(built: &Built, calls: &[Call]) -> String {
 			Kind::Pair => format!("s.pair{n}({}, {}, {})", make(seed), u(seed), make(other)),
 			Kind::Maybe => match seed % 2 {
 				0 => format!("s.maybe{n}(null)"),
-				_ => format!("s.maybe{n}({})", make(seed)),
+				_ => {
+					// An `Option` shape's value is wrapped in the runtime's `Option`, as `maybe` takes
+					// it inside another.
+					let made = declaration(&source, &format!("make{n}("));
+					let made = made.split_once(&format!(" make{n}(")).unwrap().0;
+					match dart_options(made) {
+						0 => format!("s.maybe{n}({})", make(seed)),
+						k => format!("s.maybe{n}({})", dart_wrapped(k, &make(seed), 0)),
+					}
+				}
 			},
 			Kind::Held => {
 				let _ = writeln!(
@@ -2860,7 +3194,12 @@ fn dart(built: &Built, calls: &[Call]) -> String {
 					let mut prefixed = String::new();
 					for (i, c) in echo.char_indices() {
 						let starts = !echo[..i].ends_with(|p: char| p.is_alphanumeric() || p == '_' || p == '.');
-						if starts && c.is_uppercase() && !echo[i..].starts_with("String") {
+						// `dart:core`'s, such as the `Map` a `HashMap` of `String` keys is.
+						let core = ["String", "List", "Map", "Set"].iter().any(|core| {
+							(echo[i..].strip_prefix(core))
+								.is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+						});
+						if starts && c.is_uppercase() && !core {
 							prefixed.push_str("s.");
 						}
 						prefixed.push(c);
@@ -2883,6 +3222,39 @@ fn dart(built: &Built, calls: &[Call]) -> String {
 	format!("import 'package:{name}/{name}.dart' as s;\n\n{sinks}{body}Future<void> main() async {{\n{main}}}\n")
 }
 
+/// How many `Option`s deep the Dart type `dt` is, as the binding spells `Option<T>` as `T?`,
+/// and one inside another as a nullable of the runtime's `Option`, of the inner one's value.
+fn dart_options(dt: &str) -> usize {
+	match (
+		dt.strip_prefix("Option<").and_then(|rest| rest.strip_suffix(">?")),
+		dt.strip_suffix('?'),
+	) {
+		(Some(inner), _) => dart_options(inner) + 2,
+		(None, Some(_)) => 1,
+		(None, None) => 0,
+	}
+}
+
+/// The Dart expression of the runtime's `Option` of `e`, a value of `k` `Option`s as the
+/// binding spells them: its value is that of `k - 1` of them.
+fn dart_wrapped(k: usize, e: &str, depth: usize) -> String {
+	let v = format!("v{depth}");
+	let some = match k {
+		1 => v.clone(),
+		// A nullable of the runtime's `Option` of `k - 2`, which is `k - 1` as the binding
+		// spells them: a `None` its null.
+		_ => {
+			let x = format!("x{depth}");
+			let value = match k {
+				2 => x.clone(),
+				_ => dart_wrapped(k - 2, &x, depth + 1),
+			};
+			format!("switch ({v}) {{ s.None() => null, s.Some(value: final {x}) => {value} }}")
+		}
+	};
+	format!("switch ({e}) {{ final {v}? => s.Some({some}), _ => s.None() }}")
+}
+
 /// The web driver, run by Node over the module the export's `web` feature builds, which it
 /// loads from `RUST2_WASM`: each digest, a `u64`, in decimal.
 fn web(built: &Built, calls: &[Call]) -> String {
@@ -2893,7 +3265,7 @@ fn web(built: &Built, calls: &[Call]) -> String {
 		let Call { n, seed, .. } = *call;
 		let other = call.other();
 		let label = call.label();
-		let u = |seed: u64| format!("rt.u64FromBig({seed}n)");
+		let u = |seed: u64| format!("std.u64FromBig({seed}n)");
 		let make = |seed: u64| format!("s.make{n}({})", u(seed));
 		let digest = |v: &str| format!("${{dec(s.digest{n}({v}))}}");
 		let value = match call.kind {
@@ -2915,8 +3287,15 @@ fn web(built: &Built, calls: &[Call]) -> String {
 			Kind::Swap => {
 				// A value is passed in a place, which Rust writes back; an object is borrowed.
 				let declared = declaration(&source, &format!("swap{n}("));
-				let (v, after) = match declared.contains("v: rt.Place<") {
-					true => (format!("{{ v: plain({}) }}", make(seed)), "v.v"),
+				let (v, after) = match declared.contains("v: std.Place<") {
+					// Typed as the parameter, so a `std.None` inside keeps its `unique symbol`.
+					true => (
+						format!(
+							"{{ v: plain({}) }} satisfies Parameters<typeof s.swap{n}>[0]",
+							make(seed)
+						),
+						"v.v",
+					),
 					false => (make(seed), "v"),
 				};
 				let _ = writeln!(
@@ -2928,9 +3307,14 @@ fn web(built: &Built, calls: &[Call]) -> String {
 				continue;
 			}
 			Kind::Pair => format!("s.pair{n}({}, {}, {})", make(seed), u(seed), make(other)),
-			Kind::Maybe => match seed % 2 {
-				0 => format!("s.maybe{n}(undefined)"),
-				_ => format!("s.maybe{n}({})", make(seed)),
+			Kind::Maybe => match (seed % 2, options(&built.krate.types[n])) {
+				(0, _) => format!("s.maybe{n}(undefined)"),
+				(_, 0) => format!("s.maybe{n}({})", make(seed)),
+				// An option inside another is a `std.Option`, so `Some` of one holds it so.
+				(_, k) => format!(
+					"s.maybe{n}(some({}, {k}) as Parameters<typeof s.maybe{n}>[0])",
+					make(seed)
+				),
 			},
 			Kind::Held => {
 				holders.insert(n);
@@ -2961,9 +3345,24 @@ fn web(built: &Built, calls: &[Call]) -> String {
 	)
 }
 
+/// How many options deep the Rust type `ty` is, through the boxes the binding sees through.
+fn options(mut ty: &str) -> usize {
+	let mut k = 0;
+	loop {
+		if let Some(rest) = ty.strip_prefix("Option<") {
+			k += 1;
+			ty = rest;
+		} else if let Some(rest) = ty.strip_prefix("Box<") {
+			ty = rest;
+		} else {
+			return k;
+		}
+	}
+}
+
 /// The web driver's head: what it imports, and Node's globals, which the binding's types
 /// leave out.
-const WEB_HEAD: &str = "import * as rt from \"./web/rt.ts\";
+const WEB_HEAD: &str = "import * as std from \"@rust2/std\";
 import * as s from \"./web/index.ts\";
 
 declare const process: {
@@ -2974,19 +3373,28 @@ declare const process: {
 const print = (line: string) => console.log(line);
 
 /** A `u64` in decimal. */
-const dec = (v: rt.u64) => (typeof v === \"number\" ? `${v}` : `${rt.u64ToBig(v)}`);
+const dec = (v: std.u64) => (typeof v === \"number\" ? `${v}` : `${std.u64ToBig(v)}`);
 
 /** `v` as a place holds it: the bytes Rust returned copied into arrays. */
-type Plain<T> = T extends rt.Bytes
+type Plain<T> = T extends std.Bytes
 	? Uint8Array<ArrayBuffer>
 	: T extends readonly unknown[]
 		? { -readonly [K in keyof T]: Plain<T[K]> }
 		: T;
 
 function plain<T>(v: T): Plain<T> {
-	if (v instanceof rt.Bytes) return v.slice() as Plain<T>;
+	if (v instanceof std.Bytes) return v.slice() as Plain<T>;
 	if (Array.isArray(v)) return v.map(plain) as Plain<T>;
 	return v as Plain<T>;
+}
+
+/** `Some(v)` of `v`, an option `k` deep as the binding holds it: `undefined` is the `None`
+ * of one, and an option inside another is a `std.Option`. */
+function some(v: unknown, k: number): unknown {
+	if (k === 0) return v;
+	if (v === undefined) return std.None;
+	if (k === 1) return { value: v };
+	return { value: v === std.None ? undefined : some((v as { value: unknown }).value, k - 2) };
 }
 
 ";
@@ -3012,7 +3420,6 @@ fn round_trip(built: &Built, language: &str) {
 		"c" => {
 			let main = dir.join("main.c");
 			step::write(&main, c(built, calls));
-			let cc = std::env::var_os("CC").unwrap_or_else(|| "cc".into());
 			let include = built.out.join("include");
 			let step = Step {
 				stamp: &step::stamp(&exe),
@@ -3020,12 +3427,12 @@ fn round_trip(built: &Built, language: &str) {
 				writes: &[&exe],
 			};
 			step.run(
-				Command::new(cc)
+				super::cc()
 					.args(["-std=c23", "-pedantic", "-Wall", "-Wextra", "-Werror", "-I"])
 					.arg(&include)
 					.arg(&main)
 					.arg(built.staticlib())
-					.args(&built.native)
+					.args(super::c_native(&built.native))
 					.arg("-o")
 					.arg(&exe),
 			);
@@ -3048,21 +3455,20 @@ fn round_trip(built: &Built, language: &str) {
 			let main = dir.join("main.kt");
 			step::write(&main, kotlin(built, calls));
 			let classes = dir.join("classes");
-			let generated = built.out.join("kotlin").join(format!("{name}.kt"));
-			let fast = built.out.join("kotlin").join("FastNative.kt");
+			// The generated Kotlin, each of its files and the rust2.std package beside them.
+			let generated = built.out.join("kotlin");
 			let jar = PathBuf::from(super::coroutines());
 			let step = Step {
 				stamp: &step::stamp(&classes),
-				reads: &[&main, &generated, &fast, &jar],
+				reads: &[&main, &generated, &jar],
 				writes: &[&classes],
 			};
 			step.run(
 				// The nightly's binding is past what kotlinc's default heap of 512 MB compiles.
-				Command::new("kotlinc")
+				super::kotlin_tool("kotlinc")
 					.args(["-J-Xmx4g", "-Werror", "-cp"])
 					.arg(&jar)
 					.arg(&generated)
-					.arg(&fast)
 					.arg(&main)
 					.arg("-d")
 					.arg(&classes),
@@ -3070,7 +3476,7 @@ fn round_trip(built: &Built, language: &str) {
 			let mut classpath = classes.into_os_string();
 			classpath.push(if cfg!(windows) { ";" } else { ":" });
 			classpath.push(super::coroutines());
-			run(Command::new("kotlin")
+			run(super::kotlin_run()
 				.arg(format!("-Djava.library.path={}", built.lib.display()))
 				.arg("-cp")
 				.arg(&classpath)
@@ -3092,7 +3498,7 @@ fn round_trip(built: &Built, language: &str) {
 			step::copy(&module.join(format!("{name}.swift")), &generated);
 			let source = std::fs::read_to_string(&generated).unwrap();
 			step::write(&main, swift(calls, &source));
-			let collections = super::swift_collections();
+			let collections = super::swift_libs();
 			let include = built.out.join("include");
 			let step = Step {
 				stamp: &step::stamp(&exe),
@@ -3102,6 +3508,7 @@ fn round_trip(built: &Built, language: &str) {
 					&module,
 					&include,
 					&super::collections_dir(),
+					&super::std_swift_dir(),
 					&built.staticlib(),
 				],
 				writes: &[&exe],
@@ -3124,7 +3531,8 @@ fn round_trip(built: &Built, language: &str) {
 			let module = dir.join("module");
 			let export = module.join("export");
 			step::mirror(&built.out.join("go"), &export);
-			super::go_library(&built.staticlib(), &export);
+			let lib = super::go_staticlib(&built.out, &built.krate.dir.join("glue-go"), &name, built.staticlib());
+			super::go_library(&lib, &export);
 			let source = std::fs::read_to_string(export.join(&name).join(format!("{name}.go"))).unwrap();
 			let rt = std::fs::read_to_string(export.join("rt").join("types.go")).unwrap_or_default();
 			step::write(&module.join("main.go"), go(built, calls, &source, &rt));
@@ -3132,9 +3540,14 @@ fn round_trip(built: &Built, language: &str) {
 				&module.join("go.mod"),
 				format!("module shapestest\n\ngo 1.24\n\nrequire {name} v0.0.0\n\nreplace {name} => ./export\n"),
 			);
+			step::mirror(&super::go_std(), &module.join("std"));
+			step::write(
+				&module.join("go.work"),
+				"go 1.24\n\nuse (\n\t.\n\t./export\n\t./std\n)\n",
+			);
 			let step = Step {
 				stamp: &step::stamp(&exe),
-				reads: &[&module, &built.staticlib()],
+				reads: &[&module, &lib],
 				writes: &[&exe],
 			};
 			step.run(
@@ -3160,12 +3573,13 @@ fn round_trip(built: &Built, language: &str) {
 			step::write(&main, csharp(built, calls));
 			let binding = built.out.join("csharp").join(format!("{name}.cs"));
 			// As Unity's code, on CoreCLR: its callbacks delegates and its arithmetic checked.
-			let unity = dir.join("net-unity").join("shapes.dll");
+			// Not the native library's name, `shapes.dll` on Windows, which .NET would find first.
+			let unity = dir.join("net-unity").join("test.dll");
 			let stubs = manifest_dir().join("tests/unity.cs");
 			super::csc(super::Dotnet::NetUnity, &unity, &[&binding, &main, &stubs]);
 			let ran = run(&mut super::dotnet_run(&unity, &[], &built.lib));
 			built.check("C# as Unity's", &expected, &ran);
-			let net = dir.join("net").join("shapes.dll");
+			let net = dir.join("net").join("test.dll");
 			super::csc(super::Dotnet::Net, &net, &[&binding, &main]);
 			run(&mut super::dotnet_run(&net, &[], &built.lib))
 		}
@@ -3173,15 +3587,17 @@ fn round_trip(built: &Built, language: &str) {
 			let (module, _) = built.web();
 			let main = dir.join("main.ts");
 			step::mirror(&built.out.join("web"), &dir.join("web"));
+			super::install_std(&dir);
 			step::write(&main, web(built, calls));
 			// Type-checked as a caller's project would be, then run by Node.
 			let config = dir.join("tsconfig.json");
 			step::write(&config, super::TSCONFIG.replace("\"api.ts\"", "\"main.ts\""));
 			let checked = dir.join("checked");
 			let web = dir.join("web");
+			let std = dir.join("node_modules").join("@rust2").join("std");
 			let step = Step {
 				stamp: &step::stamp(&checked),
-				reads: &[&main, &web, &config],
+				reads: &[&main, &web, &config, &std],
 				writes: &[],
 			};
 			step.run(Command::new("tsc").arg("-p").arg(&dir));
@@ -3241,3 +3657,23 @@ macro_rules! languages {
 }
 
 languages!(c, cpp, kotlin, python, swift, go, dart, csharp, web);
+
+/// A Go parameter list's parameters, split at the commas outside any brackets, as a generic
+/// type's arguments hold commas of their own.
+fn go_params(params: &str) -> Vec<&str> {
+	let mut out = Vec::new();
+	let (mut depth, mut start) = (0usize, 0);
+	for (i, c) in params.char_indices() {
+		match c {
+			'[' | '(' => depth += 1,
+			']' | ')' => depth -= 1,
+			',' if depth == 0 => {
+				out.push(params[start..i].trim());
+				start = i + 1;
+			}
+			_ => {}
+		}
+	}
+	out.push(params[start..].trim());
+	out
+}

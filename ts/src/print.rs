@@ -6,7 +6,7 @@ use std::path::{Component, Path, PathBuf};
 
 use oxc_sourcemap::SourceMapBuilder;
 
-use crate::program::{HEADER, ModPath, Program, SymKind, item_sym, module_file, unique};
+use crate::program::{HEADER, ModPath, Program, SymKind, item_sym, module_file, slashed, unique};
 use crate::ts::{Ctor, Expr, FieldInit, Function, Item, Key, Loc, Param, Stmt, StmtKind, SymId, Type};
 
 pub(crate) struct Printed {
@@ -114,7 +114,7 @@ pub(crate) fn module(program: &Program, module: &ModPath, items: &[&Item], path:
 	let source_names: Vec<String> = program
 		.sources
 		.iter()
-		.map(|source| relative(dir, &source.path).to_string_lossy().into_owned())
+		.map(|source| slashed(&relative(dir, &source.path)))
 		.collect();
 	let mut map = SourceMapBuilder::default();
 	map.set_file(&file_name);

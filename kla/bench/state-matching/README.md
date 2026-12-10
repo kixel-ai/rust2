@@ -1,17 +1,17 @@
 # State matching in kla
 
-This experiment compares `kla::check` and `kla::live` with three ways to identify visited states.
-All three run the same breadth-first search, rules, and liveness analysis.
+This benchmark compares kla's two ways to identify visited states on moq's models, running
+`kla::checker(init).check()` and `.live()` with and without `.exact()`. Both modes run the
+same breadth-first search, rules, and liveness analysis.
 
-| Strategy | Search key | States kept after expansion |
+| Mode | Search key | States kept after expansion |
 | --- | --- | --- |
-| 64-bit | `DefaultHasher` fingerprint, with kla's existing set and map | None |
-| 128-bit | One fixed-key SipHash-1-3 128-bit digest, with both words compared | None |
-| Exact | The same 64-bit hash and an `Eq` comparison in an open-addressed table | One clone per distinct state |
+| 128-bit (default) | One fixed-key SipHash-1-3 128-bit digest, with both words compared | None |
+| Exact | A 64-bit SipHash probe and an `Eq` comparison | One clone per distinct state |
 
 The exact table clones only on insertion. On growth it recomputes every stored state's hash,
 trading extra work for an entry that omits the cached hash. Liveness looks up each edge's
-destination and each replayed hop using the selected strategy.
+destination and each replayed hop using the selected mode.
 
 ## Workloads
 
@@ -26,16 +26,19 @@ destination and each replayed hop using the selected strategy.
   class covers the entire `System` disjunction, as `WF_vars(System)` does in the spec.
   [Rust model and TLC counts](https://github.com/kixel-ai/kio/blob/83330d603dbf330eee226e95672456e012776d57/lab/pure-machine/src/send_credit/world.rs)
   · [TLA+ specification](https://github.com/moq-dev/moq/blob/356509e8afce8f4de05189cb1fc7be85033aec02/rs/moq-net/verify/credit/SendCredit.tla)
+- **Alternating bit**, in [abp.rs](abp.rs), runs two independent links of the alternating bit
+  protocol over lossy FIFO channels of four slots each. Unlike the moq workloads its state graph is
+  cyclic, and its liveness property needs strong fairness: the receiver keeps advancing only
+  because receiving is strongly fair, since losses can disable it infinitely often.
 
-The collision fixture deliberately gives states 1, 2 and 3 the same `Hash` input. Exact matching
-visits both states 1 and 2 and finds both failures. The safety counterexample is `0 → 2 → 3`.
-The liveness counterexample repeats `0 → 2 → 0`. Fingerprint matching merges states 1 and 2
-and reports both checks passing.
+kla's unit tests cover a model whose states 1 and 2 deliberately feed `Hash` the same input. Exact
+matching finds its safety violation and liveness cycle; fingerprint matching merges the two
+states and misses both.
 
 ## Results
 
-Three sequential runs per strategy and checker on Windows x86-64, with Rust 1.98.1 and an Intel
-Core Ultra 7 260K. All 72 runs passed. Each liveness graph contained one edge per generated step.
+Three sequential runs per mode and checker on Linux x86-64, with Rust 1.98.1 and an AMD
+Ryzen 9 5900XT. All 48 runs passed, and both modes agreed on every count.
 
 | Workload | Distinct states | Generated steps | Inline bytes/state |
 | --- | ---: | ---: | ---: |
@@ -44,57 +47,150 @@ Core Ultra 7 260K. All 72 runs passed. Each liveness graph contained one edge pe
 | SendCreditStreams | 296,373 | 897,885 | 54 |
 | SendCreditStreams, four groups | 10,969,374 | 35,233,128 | 56 |
 
-Each cell lists medians in 64-bit / 128-bit / exact order. Peak bytes per state includes the
-whole process. Some SendCredit timings varied substantially across repeats. See the
-individual runs and peak RSS in [results.csv](results.csv).
+Each cell lists medians in 128-bit / exact order. Peak bytes per state includes the whole
+process. See the individual runs and peak RSS in [results.csv](results.csv).
 
 | Workload | Checker | States/s | Peak bytes/state |
 | --- | --- | ---: | ---: |
-| Group spans | Safety | 34,692 / 34,279 / 33,354 | 828.2 / 842.4 / 958.3 |
-| Group spans | Liveness | 35,214 / 34,697 / 33,830 | 860.3 / 854.3 / 1,007.8 |
-| SendCreditLive | Safety | 1,864,551 / 2,554,782 / 1,303,568 | 175.3 / 183.4 / 280.4 |
-| SendCreditLive | Liveness | 1,285,375 / 1,509,219 / 968,257 | 253.1 / 266.8 / 324.9 |
-| SendCreditStreams | Safety | 1,127,115 / 1,217,346 / 537,628 | 91.1 / 102.6 / 194.9 |
-| SendCreditStreams | Liveness | 556,803 / 852,385 / 614,811 | 166.3 / 180.0 / 244.4 |
-| SendCreditStreams, four groups | Safety | 622,734 / 902,658 / 484,436 | 62.4 / 74.7 / 158.7 |
-| SendCreditStreams, four groups | Liveness | 495,173 / 554,254 / 388,982 | 146.1 / 158.3 / 213.3 |
+| Group spans | Safety | 46,146 / 42,506 | 580.3 / 681.8 |
+| Group spans | Liveness | 46,763 / 41,477 | 588.2 / 759.5 |
+| SendCreditLive | Safety | 1,605,654 / 890,185 | 125.5 / 231.9 |
+| SendCreditLive | Liveness | 1,246,250 / 709,254 | 211.0 / 261.5 |
+| SendCreditStreams | Safety | 1,380,455 / 679,628 | 85.0 / 184.4 |
+| SendCreditStreams | Liveness | 904,921 / 518,890 | 167.7 / 252.6 |
+| SendCreditStreams, four groups | Safety | 657,272 / 458,259 | 66.5 / 160.6 |
+| SendCreditStreams, four groups | Liveness | 544,488 / 281,180 | 156.7 / 211.2 |
 
-On the largest workload, the 128-bit strategy used 20% more peak memory for safety and 8% more
-for liveness than the 64-bit baseline. The exact strategy used 2.54× and 1.46× the baseline's
-memory and reached 78% and 79% of its median throughput. The largest model stores all state
+On the largest workload, exact matching used 2.42× and 1.35× the 128-bit memory for safety and
+liveness and reached 70% and 52% of its median throughput. The largest model stores all state
 data inline. Group spans retains heap-backed histories at a smaller scale, and all four
-moq workload graphs are acyclic.
-
-Throughput ranges on the four-group workload, in states/s:
-
-| Checker | 64-bit | 128-bit | Exact |
-| --- | ---: | ---: | ---: |
-| Safety | 502,357–714,932 | 681,808–943,726 | 349,380–560,649 |
-| Liveness | 383,353–514,954 | 462,791–698,659 | 222,441–415,171 |
-
-The fingerprint ranges overlap. The standard library's SipHash and the `siphasher` crate
-can also handle the model's field writes differently, so the timings compare the complete
-strategies. Isolating the throughput effect of fingerprint width would require matching
-hasher implementations.
+moq workload graphs are acyclic. The alternating bit workload came later and is measured
+[below](#cyclic-liveness).
 
 At the scale of moq's 93.8 million-state SubscribeAccounting TLC run, independent uniform
-fingerprints give a probability of at least one collision of about 1 in 4,200 with 64 bits and
-about 1.3 × 10⁻²³ with 128 bits. The measurements cover the four workloads above.
-Widening the fingerprint still merges unequal states with identical `Hash` input.
+fingerprints give a probability of at least one collision of about 1.3 × 10⁻²³ with 128 bits,
+against about 1 in 4,200 with the 64 bits kla used before. Widening the fingerprint still
+merges unequal states with identical `Hash` input.
 
 ## Decision
 
-The maintainer chose 128-bit fingerprints as the default for `kla::check` and `kla::live`,
-with exact `Eq` matching available on request. The choice lowers accidental collision risk with
-the measured memory increases above. Exact matching by default was rejected because it used
-more memory and cut median throughput by about 22% on the largest workload. Keeping the 64-bit
-default was rejected because it leaves a higher accidental collision risk.
-[Maintainer decision](https://github.com/kixel-ai/rust2/pull/1234#issuecomment-7353716093)
+The maintainer chose 128-bit fingerprints as the default, with exact `Eq` matching requested per
+run through the checker builder. Exact matching by default was rejected for its memory and
+throughput cost. Keeping the 64-bit default was rejected because it leaves a higher accidental
+collision risk. [Choice of default](https://github.com/kixel-ai/rust2/pull/1234#issuecomment-7353716093)
+· [Choice of builder](https://github.com/kixel-ai/rust2/pull/1301#issuecomment-7395664897)
+· [64-bit baseline measurement](https://github.com/kixel-ai/rust2/tree/12c8a87e670439699c08c7e3f141cbf9755c1bdc/kla/bench/state-matching)
 
-The [production implementation](https://github.com/kixel-ai/rust2/issues/1249) will make the
-default and API changes. It will account for the adjacent
-[transition-output change](https://github.com/kixel-ai/rust2/pull/1227) to `Explore::transition`
-and `Trace`. This experiment runs on a pinned checker revision.
+## Cyclic liveness
+
+The alternating bit workload reaches 810,000 distinct states through 12,744,000 steps, 112 inline
+bytes each plus up to four channel allocations. Its `Progress` property, that the first link's
+receiver advances each time it waits, holds only after the liveness analysis prunes and
+re-splits components 20 times for a strongly fair class enabled but never taken, and drops 4
+that starve a weakly fair one: 21 Tarjan passes. Promising receives only weak fairness breaks it.
+
+One run each, on a host shared with other work, used peak bytes per state of 64.6 / 309.8
+(128-bit / exact) for safety and 243.1 / 474.8 for liveness. Load made its throughput unreliable.
+
+## Refusals without a clone
+
+The search used to clone a state before offering it each event, even one `step` refused. It now
+keeps one copy across refusals, which [`Machine::step`] must leave unchanged and the search
+asserts did. A copy a step changed is restored before the next event with `clone_from`, which
+reuses allocations where the type's `Clone` implements it, as `Vec` does and `#[derive(Clone)]`
+does not.
+
+Load on the shared host made wall-clock comparisons unreliable, so the table counts millions of
+user-space instructions (`perf stat -e instructions:u`) for one 128-bit run of each binary, built
+against `main`'s kla and this one.
+
+| Workload | Checker | Before | After |
+| --- | --- | ---: | ---: |
+| Group spans | Safety | 1,943 | 1,930 |
+| Group spans | Liveness | 1,950 | 1,940 |
+| SendCreditStreams | Safety | 2,133 | 2,158 |
+| SendCreditStreams | Liveness | 3,050 | 3,005 |
+| Alternating bit | Safety | 22,334 | 19,975 |
+| Alternating bit | Liveness | 26,263 | 23,246 |
+
+The heap-backed alternating bit state, offered mostly refused events, saves 11%. Group spans
+does not change: its cost is its own `step`, which replays the whole history through moq's real
+producers, so cloning was never what made it about 35 times slower per state than the
+send-credit workloads.
+
+The table predates making that assertion run in release builds too, where it compares the copy
+with the state by `Eq` after each refusal. Over three wall-clock runs of each build on one
+Windows host, it cost about 2% on the alternating bit (128-bit safety 2.15 to 2.19 seconds,
+exact 3.12 to 3.23) and 6 to 11% on the smaller SendCreditStreams state (128-bit safety 0.175 to
+0.186, liveness 0.260 to 0.289): a refusal there is cheap to clone, so comparing it costs
+relatively more. A model whose refusal changes its state would otherwise pass in release builds
+with successors that don't exist.
+
+[`Machine::step`]: https://docs.rs/kla/latest/kla/trait.Machine.html#tymethod.step
+
+## Parentless safety search
+
+`check` used to keep every visited state's parent index and the event that reached it, which a
+passing run never reads. It now keeps only the visited set and the frontier. A check that stops
+frees both, then searches again to where it stopped, keeping a parent index and the event's
+position among the parent's events, 8 bytes a state with no event clone, and replays the trace.
+`find` and `live` keep those 8-byte entries from the start.
+
+Medians of three runs per mode on one Windows 11 host with an Intel Core Ultra 7 260K, before and
+after, in 128-bit / exact order. Every run passed with the same counts. See the individual runs in
+[parentless.csv](parentless.csv).
+
+| Workload | Checker | Peak bytes/state before | After | States/s before | After |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Group spans | Safety | 827 / 966 | 783 / 923 | 38,341 / 36,991 | 40,545 / 39,830 |
+| Alternating bit | Safety | 75.9 / 284.6 | 45.4 / 266.4 | 382,650 / 258,039 | 410,461 / 278,715 |
+| Alternating bit | Liveness | 243.9 / 437.2 | 222.2 / 412.8 | 349,967 / 224,332 | 357,261 / 237,358 |
+| SendCreditStreams | Safety | 102.9 / 194.8 | 76.2 / 173.5 | 1,888,474 / 1,034,983 | 1,963,981 / 1,048,298 |
+| SendCreditStreams, four groups | Safety | 74.7 / 158.8 | 50.9 / 142.7 | 1,089,220 / 627,006 | 1,082,655 / 629,616 |
+| SendCreditStreams, four groups | Liveness | 158.3 / 213.4 | 142.3 / 197.3 | 756,707 / 481,656 | 739,955 / 481,400 |
+
+A passing 128-bit safety check now takes 32% less memory on the largest workload and 40% less on
+the alternating bit, whose events are larger, at the same throughput. A check that stops pays
+for the search to that point twice, and its second search keeps less than the first used to.
+
+## Parallel safety search
+
+`check` and `find` run on several threads through `.threads(n)` or `.parallel()`. Every thread
+expands states of the same level, claimed in small batches, and marks the states they reach in
+one visited set split into 1,024 shards, each behind its own lock. One thread runs the same
+sharded set, inserting without locking. A shard grows on its own, so a growing set holds two copies of one
+shard rather than of the whole table, which is what cut one thread's peak memory below. A search
+that stops searches again on one thread, as one-thread `check` does, for the trace.
+
+Medians of three runs per mode on one Windows 11 host with an Intel Core Ultra 7 260K (20 cores),
+shared with other work, before and after, in 128-bit / exact order. Every run passed with the
+same states and steps. `check` is one thread through the serial search; after it, `threads(n)`
+runs the parallel search. See the individual runs in [parallel.csv](parallel.csv).
+
+| Workload | Checker | Seconds | States/s | Peak bytes/state |
+| --- | --- | ---: | ---: | ---: |
+| Alternating bit | `check` before | 2.24 / 3.38 | 361,938 / 239,889 | 45.4 / 266.5 |
+| Alternating bit | `check` after | 2.34 / 3.32 | 346,016 / 243,960 | 41.3 / 236.3 |
+| Alternating bit | 1 thread | 2.35 / 3.59 | 344,732 / 225,772 | 46.7 / 235.1 |
+| Alternating bit | 2 threads | 1.43 / 2.13 | 567,520 / 380,204 | 47.9 / 227.1 |
+| Alternating bit | 4 threads | 0.76 / 1.21 | 1,060,276 / 667,649 | 49.1 / 228.6 |
+| Alternating bit | 8 threads | 0.49 / 0.80 | 1,655,292 / 1,012,669 | 50.4 / 233.1 |
+| SendCreditStreams | `check` before | 0.183 / 0.331 | 1,615,453 / 895,423 | 75.7 / 177.1 |
+| SendCreditStreams | `check` after | 0.185 / 0.324 | 1,598,257 / 915,603 | 74.2 / 143.1 |
+| SendCreditStreams | 8 threads | 0.057 / 0.076 | 5,194,259 / 3,896,748 | 80.9 / 154.0 |
+| SendCreditStreams, four groups | `check` before | 11.23 / 18.51 | 976,460 / 592,735 | 50.9 / 142.7 |
+| SendCreditStreams, four groups | `check` after | 11.82 / 19.03 | 928,384 / 576,495 | 40.3 / 105.1 |
+| SendCreditStreams, four groups | 1 thread | 11.58 / 19.44 | 947,390 / 564,394 | 46.5 / 111.4 |
+| SendCreditStreams, four groups | 2 threads | 6.67 / 10.61 | 1,645,278 / 1,033,650 | 44.1 / 109.3 |
+| SendCreditStreams, four groups | 4 threads | 3.38 / 5.45 | 3,245,558 / 2,012,468 | 43.7 / 108.3 |
+| SendCreditStreams, four groups | 8 threads | 2.08 / 3.09 | 5,262,948 / 3,550,183 | 43.5 / 108.7 |
+
+On the largest workload, 8 threads ran 5.6 / 6.3 times as fast as one, and one-thread `check`
+peaked at 21% / 26% less memory with the sharded set. Its throughput moved within the spread of
+runs on the shared host, where the locking one-thread parallel search ran as fast. The parallel
+search keeps two whole levels at the switch between them, where the serial one queues about one,
+so it peaks a little higher than one-thread `check`, still below `check` before. Larger thread
+counts were left unmeasured to keep the shared host's load down.
 
 ## Reproduce
 
@@ -110,15 +206,15 @@ On Windows with the repository's pinned Rust toolchain and Python 3.12 or later,
 quest gate python kla/bench/state-matching/run.py
 ```
 
-The runner builds one release binary with three statically dispatched strategies. It applies
-[`checker.patch`](checker.patch) to the pinned kla sources in `.tmp/kla-state-matching`, pulls the
-pinned upstream models, and runs the collision fixture before collecting timings. It runs each
-sample in a fresh process and rotates the leading strategy across three sequential repeats.
-`--case` selects an individual workload and `--runs` changes the repeat count.
+The runner builds one release binary against this checkout's kla, in
+`.tmp/kla-state-matching`, after pulling the pinned upstream models. It runs each sample in a
+fresh process and rotates the leading mode across sequential repeats. `--case` selects an
+individual workload, `--runs` changes the repeat count, and `--checker` selects `check`, `live`,
+or `threads-N`, by default `check` and `live`.
 
 Throughput divides distinct states by in-process time for the full search and verdict. Peak RSS
 comes from `VmHWM` in `/proc/self/status` on Linux and the peak working set on Windows. It
 includes the whole benchmark process, including the frontier and liveness graph.
 Peak bytes per state divides that RSS by the distinct-state count. The runner requires counts to
-agree across strategies and between check and live. It also checks liveness edge counts across
-strategies and that each nonempty group-span history has exactly one predecessor.
+agree across modes and between check and live, and that each nonempty group-span history has
+exactly one predecessor.

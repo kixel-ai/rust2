@@ -286,6 +286,24 @@ function pends(pending: boolean): void {
 }
 // #endregion node hooks
 
+// #region node token
+/** How many tokens a block holds, as the addon's `TOKENS` hands them. */
+const TOKENS = 2 ** 20;
+/** The last token of the block the addon handed this environment last. */
+let blockEnd = 0;
+
+/**
+ * A new token: the next of this environment's block, or the first of a new block the addon
+ * hands it, so each token names the environment whose JavaScript Rust calls through it.
+ */
+function fresh(): number {
+	if (token !== blockEnd) return ++token;
+	token = w.$tokens() as number;
+	blockEnd = token + TOKENS - 1;
+	return token;
+}
+// #endregion node token
+
 // #region node natives
 /** The library's target, by its index in the API's targets. */
 let target = 0n;
@@ -333,9 +351,13 @@ export function putList(p: number, at: number, n: number): void {
 	lenPut(p + 2 * WORD, 0);
 }
 
-/** The id of the handle at `p`, which the addon's table holds until it is freed. */
-export function handleAt(p: number): number {
-	return w.$handle(p);
+/**
+ * The id of the handle at `p`, which the addon's table holds until it is freed, or until its
+ * environment's teardown frees it with `free`, its free's index among the addon's, 0 for a
+ * lent one.
+ */
+export function handleAt(p: number, free: number): number {
+	return w.$handle(p, free);
 }
 
 /**
@@ -360,12 +382,18 @@ export function putHandle(p: number, h: Handle | undefined): void {
 // #endregion node natives
 
 // #region node load
-/** What a binding's `load` passes: its C prefix and the glue's namespace, its contract, its std ABI, the targets it serves, and its imports. */
+import { i64Big, u64Big } from "@rust2/std";
+
+/** The Node protocol of rust2-std's natives this runtime calls, as `PROTOCOL` of rust2-std's `node.rs`. */
+const PROTOCOL = 1;
+
+/** What a binding's `load` passes: its C prefix and the glue's namespace, its contract, its glue contract, its std ABI, the targets it serves, and its imports. */
 export type Glue = {
 	readonly prefix: string;
 	readonly space: string;
 	readonly file: string;
 	readonly contract: bigint;
+	readonly glue: bigint;
 	readonly stdAbi: number;
 	readonly targets: readonly number[];
 	readonly imports: Record<string, (...args: never[]) => unknown>;
@@ -380,9 +408,8 @@ type Process = {
 
 /**
  * Load the addon at `path`, a URL or a path from the working directory, checking it is the
- * build `glue` was generated with, for a target it serves, before any call. The first
- * environment to load it keeps it for the process's life: any other's load throws, even
- * once the first has exited.
+ * build `glue` was generated with, for a target it serves, before any call. Each environment,
+ * such as a worker's, loads its own: a second copy of the binding in one throws.
  */
 export async function load(path: string | URL, glue: Glue): Promise<void> {
 	if (loading || loaded) throw new Error(`${glue.file}: the addon is loaded already`);
@@ -406,6 +433,22 @@ function instantiate(path: string | URL, glue: Glue): void {
 	const file =
 		path instanceof URL ? process.getBuiltinModule("node:url").fileURLToPath(path) : process.getBuiltinModule("node:path").resolve(path);
 	const exports = process.getBuiltinModule("node:module").createRequire(import.meta.url)(file) as Exports;
+	// Every file of the binding, hashed, so an addon and TypeScript of different generations of
+	// one C header refuse each other before `$init`.
+	const own = exports[`${glue.space}_contract`]?.() as bigint | undefined;
+	if (own !== BigInt.asIntN(64, glue.glue)) {
+		throw new Error(
+			`${glue.file} and the addon are from different builds: the addon's glue contract is ${hex(own)}, but this binding's is ${hex(glue.glue)}: rebuild one of them`,
+		);
+	}
+	// What the natives of the rust2-std the addon links take and give, which a rust2-std
+	// of the same std ABI may change only with it.
+	const protocol = exports.$protocol?.() as number | undefined;
+	if (protocol !== PROTOCOL) {
+		throw new Error(
+			`${glue.file}: the addon links a rust2-std whose Node protocol is ${protocol ?? "none"}, but this binding's is ${PROTOCOL}: rebuild the addon with the rust2-std this binding was generated with`,
+		);
+	}
 	if (exports[`${glue.prefix}_contract`]() !== BigInt.asIntN(64, glue.contract)) {
 		throw new Error(`${glue.file} and the addon are from different builds`);
 	}
@@ -437,9 +480,9 @@ function instantiate(path: string | URL, glue: Glue): void {
 	w = exports;
 	committed = 0;
 	top = BOTTOM;
-	const p = alloc(6 * WORD, WORD);
+	const p = alloc(7 * WORD, WORD);
 	exports.$fns(p);
-	const names = ["wake", "wakerDrop", "free", "poll", "read", "seek"] as const;
+	const names = ["wake", "wakerDrop", "free", "poll", "read", "seek", "valuePoll"] as const;
 	names.forEach((name, i) => {
 		fn[name] = addrGet(p + WORD * i);
 	});

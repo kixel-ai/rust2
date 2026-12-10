@@ -13,6 +13,8 @@ a cancelled future's partial changes included.
 
 ## Plan
 
+Decided 2026-12-07 (maintainer, `/quest-run`): this quest no longer waits on the std packages' first registry publishes, as for ffi-refs/references, since only those publishes remain there, but still waits on ffi-refs/references (rejected: keeping the std-packages epic as a blocker).
+
 The [rs.* spike](/bench/ffi/rs.md) measured a handle against today's copy and writeback in
 every `just ffi bench` binding: a fill of 100 items costs 1.4 to 7 times less as one handle
 call in every managed binding, and 6 to 7 ns more in C and C++; reading the contents nears
@@ -36,6 +38,10 @@ Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1121](https://github.com/kixel-a
   changing the value, then completes or is dropped; capacity kept across calls; a `&mut [T]`
   write visible in the vector.
 
+Decided 2026-12-04 (maintainer, [kixel-ai/rust2#1322](https://github.com/kixel-ai/rust2/pull/1322#issuecomment-7415673950)):
+
+- ✅ A `&mut` container borrows through [Ref and RefMut](/quest/m1/ffi-refs/references.md)'s rules: a `&mut Vec<T>` parameter takes a `RefMut<Vec<T>>`, which the owned `std.Vec<T>` handle makes with `.as_mut()`, a future holds it exclusively for its life, and a returned `&mut [T]` is a `RefMut<[T]>`; this quest keeps its handle types, per-`T` methods, and by-value rule, and builds no borrow machinery of its own (rejected: separate handle-borrow machinery).
+
 Decided 2026-11-30 (maintainer, /quest-run):
 
 - ✅ Name the runtime crate `rust2-std`, and name its binding packages and namespace after it (`@rust2/std`, `Rust2Std`, `std.Bytes`), so this quest's `rs.*` types are `std.*`, keeping `rs.` only as a short alias where `std` clashes, such as C++'s `std` namespace (rejected: `rust2-code`; keep `rust2-rs`; rename the Rust crate only).
@@ -46,9 +52,10 @@ Decided 2026-11-30 (maintainer, /quest-run):
 
 ## Required
 
-- [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - where the `std.*` container handles live
+- [Ref and RefMut](/quest/m1/ffi-refs/references.md) - a `&mut` container handle borrows through `RefMut<T>`'s rules, as the [Ref and iterator spike](/bench/ffi/refs.md) reconciles them
 
 ## Related
 
+- [Per-language std packages](/quest/m1/ffi-rs/std-packages/README.md) - where the `std.*` container handles live; the packages' code is in the tree, and only the first NuGet publish and the first automated pub.dev publish remain, which this quest does not need
 - [Frame delivery](/quest/m2/frame-delivery.md) - `read_batch` waits on this
 - [Binding package sizes](/bench/ffi/README.md#package-sizes) - the glue budget per-`T` exports spend

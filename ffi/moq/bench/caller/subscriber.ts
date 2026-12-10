@@ -7,6 +7,7 @@ import * as moq from "./web/index.ts";
 import * as BroadcastProducer from "./web/BroadcastProducer.ts";
 import * as Driver from "./web/Driver.ts";
 import * as Error_ from "./web/Error_.ts";
+import * as FrameFrame from "./web/FrameFrame.ts";
 import * as GroupProducer from "./web/GroupProducer.ts";
 import * as OriginProducer from "./web/OriginProducer.ts";
 import * as OriginRoute from "./web/OriginRoute.ts";
@@ -18,7 +19,7 @@ import * as Timestamp from "./web/Timestamp.ts";
 import * as TrackInfo from "./web/TrackInfo.ts";
 import * as TrackProducer from "./web/TrackProducer.ts";
 import * as TransportMemoryConfig from "./web/TransportMemoryConfig.ts";
-import { drive, ok, origin } from "./drive.ts";
+import { drive, ok, origin, some } from "./drive.ts";
 import { subscribe } from "./subscribe.ts";
 
 const GROUPS = 3;
@@ -30,16 +31,17 @@ const payload = (g: number, f: number): Uint8Array => Uint8Array.from({ length: 
 /** What the subscriber read, then what the publisher saw of its close, line by line. */
 export async function run(wasm: Uint8Array, first: (line: string) => void): Promise<string[]> {
 	await moq.load(wasm);
-	const [pubOrigin, originDriving] = origin(1);
+	const [pubOrigin, originDriving] = origin();
 	const route = ok(OriginProducer.route(pubOrigin, "bench", OriginRouteOptions.default$()), "route");
 	const broadcast = OriginRoute.broadcast(route);
 	const info = TrackInfo.withTimescale(TrackInfo.default$(), Timescale.MILLI());
-	const track = ok(BroadcastProducer.createTrack(broadcast, "video", info), "createTrack");
+	const track = some(BroadcastProducer.createTrack(broadcast, "video", info), "createTrack");
 	const write = (g: number): void => {
-		using group = ok(TrackProducer.appendGroup(track, ok(Timestamp.fromMillis(g * 1000), "fromMillis")), "appendGroup");
-		for (let f = 0; f < FRAMES; f++) {
+		const firstTimestamp = ok(Timestamp.fromMillis(g * 1000), "fromMillis");
+		using group = ok(TrackProducer.appendGroup(track, FrameFrame.new$(firstTimestamp, payload(g, 0))), "appendGroup");
+		for (let f = 1; f < FRAMES; f++) {
 			const at = ok(Timestamp.fromMillis(g * 1000 + f * 10), "fromMillis");
-			ok(GroupProducer.writeFrame(group, at, payload(g, f)), "writeFrame");
+			ok(GroupProducer.writeFrame(group, FrameFrame.new$(at, payload(g, f))), "writeFrame");
 		}
 		ok(GroupProducer.finish(group), "finish")[Symbol.dispose]();
 	};

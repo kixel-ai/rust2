@@ -427,6 +427,48 @@ namespace Api
             "}",
         ])
 
+    def test_flavors_split_what_one_symbol_changes(self):
+        # A conditional between an attribute and its member, which the outline alone would
+        # keep as a stray line, and a nested one inside the other's branch.
+        source = """
+namespace Api
+{
+	public static class Hooks
+	{
+#if !NET
+		[MonoPInvokeCallback(typeof(Fn))]
+#else
+		[UnmanagedCallersOnly]
+#endif
+		static void Impl() { }
+		public static readonly IntPtr Release;
+#if NET
+		public static void Fast() { }
+#if !NET
+		public static void Never() { }
+#endif
+#else
+		public static void Slow() { }
+#endif
+	}
+}
+"""
+        self.assertEqual(lines(surface.cs_flavors(source, "NET")), [
+            "namespace Api {",
+            "\tpublic static class Hooks {",
+            "\t\tpublic static readonly IntPtr Release;",
+            "\t\t#if NET",
+            "\t\tpublic static void Fast();",
+            "\t\t#else",
+            "\t\tpublic static void Slow();",
+            "\t\t#endif",
+            "\t}",
+            "}",
+        ])
+        for text in ["#if NET\n", "#endif\n", "#if NET\n#else\n#else\n#endif\n", "#if NET && UNITY\n#endif\n"]:
+            with self.subTest(text=text), self.assertRaises(surface.Malformed):
+                surface.cs_defined(text, {"NET"})
+
 
 class C(unittest.TestCase):
     def test_comments_go_strings_stay(self):

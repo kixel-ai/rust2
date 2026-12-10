@@ -73,12 +73,12 @@ static void tr_fmt(tr_text *t, const char *fmt, ...) {
 	free(big);
 }
 
-static void tr_buf(tr_text *t, PREFIX_buf b) {
+static void tr_buf(tr_text *t, std_buf b) {
 	tr_put(t, (const char *)b.ptr, b.len);
 }
 
 /* A string as Rust's Debug prints it. */
-static void tr_quoted(tr_text *t, PREFIX_buf b) {
+static void tr_quoted(tr_text *t, std_buf b) {
 	tr_str(t, "\"");
 	for (size_t i = 0; i < b.len; i++) {
 		unsigned char c = b.ptr[i];
@@ -138,8 +138,36 @@ static void tr_char(tr_text *t, uint32_t c) {
 	tr_put(t, out, n);
 }
 
+/* An i128, the two's complement bits of a std_u128, in decimal. */
+static void tr_i128(tr_text *t, std_u128 v) {
+	if (v.hi >> 63) {
+		tr_str(t, "-");
+		v.lo = ~v.lo + 1;
+		v.hi = ~v.hi + (v.lo == 0);
+	}
+	char digits[40];
+	int n = 0;
+	do {
+		/* hi:lo divided by 10, 32 bits at a time. */
+		uint64_t parts[4] = {v.hi >> 32, v.hi & 0xffffffffu, v.lo >> 32, v.lo & 0xffffffffu};
+		uint64_t rem = 0;
+		for (int i = 0; i < 4; i++) {
+			uint64_t cur = (rem << 32) | parts[i];
+			parts[i] = cur / 10;
+			rem = cur % 10;
+		}
+		v.hi = parts[0] << 32 | parts[1];
+		v.lo = parts[2] << 32 | parts[3];
+		digits[n++] = (char)('0' + rem);
+	} while (v.hi || v.lo);
+	while (n) {
+		char c[2] = {digits[--n], 0};
+		tr_str(t, c);
+	}
+}
+
 /* A u128 in hex, zero-padded to width digits. */
-static void tr_hex128(tr_text *t, PREFIX_u128 v, int width) {
+static void tr_hex128(tr_text *t, std_u128 v, int width) {
 	char digits[33];
 	if (v.hi) {
 		snprintf(digits, sizeof digits, "%llx%016llx", (unsigned long long)v.hi, (unsigned long long)v.lo);
@@ -160,14 +188,14 @@ static void tr_line(tr_text *t) {
 }
 
 /* The text as a buffer Rust owns, the text freed. */
-static PREFIX_buf tr_done(tr_text *t) {
-	PREFIX_buf b = PREFIX_buf_copy((PREFIX_buf){(const uint8_t *)(t->ptr ? t->ptr : ""), t->len, NULL});
+static std_buf tr_done(tr_text *t) {
+	std_buf b = PREFIX_buf_copy((std_buf){(const uint8_t *)(t->ptr ? t->ptr : ""), t->len, NULL});
 	free(t->ptr);
 	return b;
 }
 
 /* A buffer as a view, which Rust copies rather than takes. */
-static PREFIX_buf tr_view(PREFIX_buf b) {
+static std_buf tr_view(std_buf b) {
 	b.owner = NULL;
 	return b;
 }
@@ -199,8 +227,7 @@ pub(crate) fn emit(t: &Transcript, header: &str) -> String {
 	let prefix = t.named(LANGUAGE, "prefix").to_string();
 	let mut e = Emitter {
 		t,
-		upper: prefix.to_uppercase(),
-		declared: declared(header, &prefix),
+		declared: declared(header),
 		p: prefix,
 		defs: String::new(),
 		out: String::new(),
@@ -224,8 +251,7 @@ pub(crate) fn emit(t: &Transcript, header: &str) -> String {
 
 /// Each function `header` declares, by its name: how many parameters it takes, and
 /// whether its last is a status.
-fn declared(header: &str, prefix: &str) -> HashMap<String, (usize, bool)> {
-	let status = format!("{prefix}_status *");
+fn declared(header: &str) -> HashMap<String, (usize, bool)> {
 	let mut out = HashMap::new();
 	for line in header.lines() {
 		let skip = line.starts_with(|c: char| c.is_whitespace() || c == '#' || c == '/' || c == '*')
@@ -259,7 +285,7 @@ fn declared(header: &str, prefix: &str) -> HashMap<String, (usize, bool)> {
 		}
 		parts.push(params[start..].trim());
 		let count = if parts == ["void"] { 0 } else { parts.len() };
-		let statused = parts.last().is_some_and(|p| p.starts_with(&status));
+		let statused = parts.last().is_some_and(|p| p.starts_with("std_status *"));
 		out.insert(name, (count, statused));
 	}
 	out
@@ -333,7 +359,6 @@ impl Val {
 struct Emitter<'t> {
 	t: &'t Transcript,
 	p: String,
-	upper: String,
 	declared: HashMap<String, (usize, bool)>,
 	/// The closures' functions, before the script that passes them.
 	defs: String,
@@ -481,8 +506,9 @@ impl Emitter<'_> {
 		let api = &self.t.api;
 		match ty {
 			Type::Str | Type::String | Type::Slice | Type::Vec | Type::Bytes | Type::Path | Type::PathBuf => true,
-			Type::List(..) | Type::Object(_) => true,
+			Type::List(..) | Type::Object(_) | Type::Arc(_) => true,
 			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) => self.owns_in(inner, seen),
+			Type::Result(ok, err) => self.owns_in(ok, seen) || self.owns_in(err, seen),
 			Type::Tuple(elements) => elements.iter().any(|e| self.owns_in(e, seen)),
 			Type::Record(i) if !seen.contains(ty) => {
 				seen.push(ty.clone());
@@ -521,8 +547,12 @@ impl Emitter<'_> {
 		let api = &self.t.api;
 		match ty {
 			Type::Object(i) => out.push(*i),
-			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => {
+			Type::Option(inner) | Type::Box(inner) | Type::Arc(inner) | Type::Ref(_, inner) | Type::List(_, inner) => {
 				self.handles(inner, out, seen)
+			}
+			Type::Result(ok, err) => {
+				self.handles(ok, out, seen);
+				self.handles(err, out, seen);
 			}
 			Type::Tuple(elements) => elements.iter().for_each(|e| self.handles(e, out, seen)),
 			Type::Record(i) if !seen.contains(ty) => {
@@ -546,7 +576,7 @@ impl Emitter<'_> {
 		match ty {
 			Type::Object(i) => api.objects[*i].copy,
 			Type::Str | Type::String | Type::Slice | Type::Vec | Type::Bytes | Type::Path | Type::PathBuf => false,
-			Type::List(..) | Type::Callback(..) | Type::Closure(_) => false,
+			Type::List(..) | Type::Callback(..) | Type::Closure(_) | Type::Arc(_) | Type::Result(..) => false,
 			Type::Option(inner) | Type::Box(inner) => self.copy(inner),
 			Type::Ref(..) => true,
 			Type::Tuple(elements) => elements.iter().all(|e| self.copy(e)),
@@ -591,12 +621,14 @@ impl Emitter<'_> {
 			Type::F64 => "double".to_string(),
 			Type::Char => "uint32_t".to_string(),
 			Type::Str | Type::String | Type::Slice | Type::Vec | Type::Bytes | Type::Path | Type::PathBuf => {
-				format!("{p}_buf")
+				"std_buf".to_string()
 			}
-			Type::U128 => format!("{p}_u128"),
-			Type::Duration => format!("{p}_duration"),
+			Type::U128 | Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 => "std_u128".to_string(),
+			Type::Duration => "std_duration".to_string(),
+			Type::Result(ok, err) => format!("{p}_result_{}_{}", self.key(ok), self.key(err)),
+			Type::Arc(inner) => self.cty(inner),
 			Type::Array(n) => format!("{p}_array_u8_{n}"),
-			Type::SocketAddr(_) | Type::IpAddr(_) => format!("{p}_{}", self.key(ty)),
+			Type::SocketAddr(_) | Type::IpAddr(_) => format!("std_{}", self.key(ty)),
 			Type::List(_, inner) => format!("{p}_vec_{}", self.key(inner)),
 			Type::Option(inner) if nullable(inner) => self.cty(inner),
 			Type::Option(inner) => format!("{p}_option_{}", self.key(inner)),
@@ -622,7 +654,7 @@ impl Emitter<'_> {
 			Type::Object(_) => false,
 			Type::Enum(i) => !self.t.api.enums[*i].variants.iter().all(|v| v.fields.is_empty()),
 			Type::Option(inner) if nullable(inner) => self.is_struct(inner),
-			Type::Ref(_, inner) | Type::Box(inner) => self.is_struct(inner),
+			Type::Ref(_, inner) | Type::Box(inner) | Type::Arc(inner) => self.is_struct(inner),
 			_ => true,
 		}
 	}
@@ -640,7 +672,12 @@ impl Emitter<'_> {
 			}
 			Type::List(_, inner) => vec![format!("{p}_vec_{}_free({c});", self.key(inner))],
 			Type::Object(_) => vec![format!("{}({c});", self.t.member(LANGUAGE, ty, "Drop"))],
-			Type::Ref(_, inner) | Type::Box(inner) => self.free(c, inner),
+			Type::Ref(_, inner) | Type::Box(inner) | Type::Arc(inner) => self.free(c, inner),
+			Type::Result(ok, err) if self.owns(ty) => {
+				let ok = self.free(&format!("{c}.value"), ok).join(" ");
+				let err = self.free(&format!("{c}.error"), err).join(" ");
+				vec![format!("if ({c}.ok) {{ {ok} }} else {{ {err} }}")]
+			}
 			Type::Option(inner) if nullable(inner) => self.free(c, inner),
 			Type::Option(inner) if self.owns(inner) => {
 				let inner = self.free(&format!("{c}.value"), inner).join(" ");
@@ -759,7 +796,6 @@ impl Emitter<'_> {
 	/// address of one family as any, an array as bytes, and what Rust would take as a view.
 	fn pass(&mut self, v: Val, want: &Type) -> String {
 		let w = unref(want).base().clone();
-		let p = self.p.clone();
 		match v.form {
 			Form::Tuple(parts) => {
 				let elements = match &w {
@@ -784,16 +820,16 @@ impl Emitter<'_> {
 			(Type::SocketAddr(f), Type::SocketAddr(Family::Any)) if *f != Family::Any => {
 				let six = *f == Family::V6;
 				let member = if six { "v6" } else { "v4" };
-				return format!("({p}_socket_addr){{.v6 = {six}, .addr.{member} = {}}}", v.c);
+				return format!("(std_socket_addr){{.v6 = {six}, .addr.{member} = {}}}", v.c);
 			}
 			(Type::IpAddr(f), Type::IpAddr(Family::Any)) if *f != Family::Any => {
 				let six = *f == Family::V6;
 				let member = if six { "v6" } else { "v4" };
-				return format!("({p}_ip_addr){{.v6 = {six}, .ip.{member} = {}}}", v.c);
+				return format!("(std_ip_addr){{.v6 = {six}, .ip.{member} = {}}}", v.c);
 			}
 			(Type::Array(n), w) if is_buf(w) => {
 				let v = self.place(v);
-				return format!("({p}_buf){{{}.items, {n}, NULL}}", v.c);
+				return format!("(std_buf){{{}.items, {n}, NULL}}", v.c);
 			}
 			_ => {}
 		}
@@ -841,7 +877,7 @@ impl Emitter<'_> {
 				_ => self.bytes(b, want),
 			},
 			Kind::Duration(secs, nanos) => {
-				let cty = format!("{p}_duration");
+				let cty = "std_duration".to_string();
 				Val::new(
 					format!("({cty}){{.secs = {secs}ULL, .nanos = {nanos}u}}"),
 					Type::Duration,
@@ -993,9 +1029,8 @@ impl Emitter<'_> {
 					(BoundKind::Excluded, Some(v)) => ("EXCLUDED", self.arg(v, &Type::Int(int))),
 					_ => unreachable!(),
 				};
-				let upper = self.upper.clone();
 				Val::new(
-					format!("({cty}){{.kind = {upper}_BOUND_{kind}, .value = {v}}}"),
+					format!("({cty}){{.kind = STD_BOUND_{kind}, .value = {v}}}"),
 					base.clone(),
 					cty,
 				)
@@ -1105,9 +1140,9 @@ impl Emitter<'_> {
 			Kind::Format(pieces) => {
 				let text = self.text(pieces);
 				let name = self.fresh("t");
-				self.line(&format!("{p}_buf {name} = tr_done(&{text});"));
+				self.line(&format!("std_buf {name} = tr_done(&{text});"));
 				self.temp(&name, &Type::String);
-				Val::place(name, Type::String, format!("{p}_buf"))
+				Val::place(name, Type::String, "std_buf".to_string())
 			}
 			Kind::Join { items, pat, body, sep } => self.join(items, pat, body, sep),
 			Kind::MapOr {
@@ -1137,7 +1172,6 @@ impl Emitter<'_> {
 	}
 
 	fn int(&self, n: Num, ty: &Type) -> Val {
-		let p = &self.p;
 		match ty {
 			Type::Int(int) | Type::NonZero(int) => {
 				let cty = c_int(*int);
@@ -1150,13 +1184,17 @@ impl Emitter<'_> {
 				};
 				Val::new(c, ty.clone(), cty)
 			}
-			Type::U128 => {
-				let m = n.magnitude;
-				let cty = format!("{p}_u128");
+			Type::U128 | Type::I128 => {
+				// An i128 crosses as its two's complement bits.
+				let m = match n.negative {
+					true => n.magnitude.wrapping_neg(),
+					false => n.magnitude,
+				};
+				let cty = "std_u128".to_string();
 				let c = format!("({cty}){{.lo = {}ULL, .hi = {}ULL}}", m as u64, (m >> 64) as u64);
 				Val {
 					lv: true,
-					..Val::new(c, Type::U128, cty)
+					..Val::new(c, ty.clone(), cty)
 				}
 			}
 			Type::F32 => Val::new(
@@ -1175,8 +1213,7 @@ impl Emitter<'_> {
 
 	/// Bytes, or a string's, as a view of a literal.
 	fn bytes(&self, b: &[u8], want: &Type) -> Val {
-		let p = &self.p;
-		let cty = format!("{p}_buf");
+		let cty = "std_buf".to_string();
 		let ty = match unref(want).base() {
 			ty if is_buf(ty) => ty.clone(),
 			ty => panic!("bytes as {ty:?}"),
@@ -1507,8 +1544,15 @@ impl Emitter<'_> {
 			return ok_val;
 		};
 		let err_ty = owned(&err);
-		let err_val = self.out(&err_ty);
-		args.push(format!("&{}", err_val.c));
+		// A `()` error writes nothing: the call's flag alone says it failed.
+		let err_val = match err_ty {
+			Type::Unit => Val::unit(),
+			_ => {
+				let err_val = self.out(&err_ty);
+				args.push(format!("&{}", err_val.c));
+				err_val
+			}
+		};
 		let flag = self.fresh("ok");
 		let call = self.invoke(name, args);
 		self.line(&format!("bool {flag} = {call};"));
@@ -1696,6 +1740,7 @@ impl Emitter<'_> {
 				self.line(&format!("tr_fmt(&{text}, \"{format}\", ({cast}){});", v.c))
 			}
 			Type::Char => self.line(&format!("tr_char(&{text}, {});", v.c)),
+			Type::I128 => self.line(&format!("tr_i128(&{text}, {});", v.c)),
 			ty if is_buf(ty) => self.line(&format!("tr_buf(&{text}, {});", v.c)),
 			Type::Record(_) | Type::Enum(_) | Type::Object(_) => {
 				let s = match self.text_of(&ty) {
@@ -1800,15 +1845,14 @@ impl Emitter<'_> {
 			}
 			Type::Bound(_) => {
 				let v = self.named(v);
-				let upper = self.upper.clone();
 				for (kind, name) in [("INCLUDED", "Included"), ("EXCLUDED", "Excluded")] {
 					self.line(&format!(
-						"if ({}.kind == {upper}_BOUND_{kind}) tr_fmt(&{text}, \"{name}(%llu)\", (unsigned long long){}.value);",
+						"if ({}.kind == STD_BOUND_{kind}) tr_fmt(&{text}, \"{name}(%llu)\", (unsigned long long){}.value);",
 						v.c, v.c
 					));
 				}
 				self.line(&format!(
-					"if ({}.kind == {upper}_BOUND_UNBOUNDED) tr_str(&{text}, \"Unbounded\");",
+					"if ({}.kind == STD_BOUND_UNBOUNDED) tr_str(&{text}, \"Unbounded\");",
 					v.c
 				));
 			}
@@ -1855,8 +1899,7 @@ impl Emitter<'_> {
 		self.line(&format!("tr_buf(&{text}, {});", b.c));
 		self.close();
 		let name = self.fresh("t");
-		let p = &self.p;
-		let cty = format!("{p}_buf");
+		let cty = "std_buf".to_string();
 		self.line(&format!("{cty} {name} = tr_done(&{text});"));
 		self.temp(&name, &Type::String);
 		Val::place(name, Type::String, cty)

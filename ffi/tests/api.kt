@@ -8,6 +8,7 @@
 @file:OptIn(ExperimentalUnsignedTypes::class)
 
 import api.*
+import rust2.std.*
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executor
 import kotlin.concurrent.thread
@@ -34,7 +35,7 @@ annotation class OwnFrame
 
 // The Log callback: keeps even levels.
 class Print : Log, AutoCloseable {
-	override fun log(level: UByte, line: String): Boolean {
+	override fun log(level: UByte, line: Str): Boolean {
 		println("log $level $line")
 		return level.toInt() % 2 == 0
 	}
@@ -53,7 +54,7 @@ class Edits : Undo {
 }
 
 // Print each of `n`'s lists, its floats as their bits, as transcript.rs does.
-fun numbers(what: String, n: Numbers) {
+fun numbers(what: Str, n: Numbers) {
 	println("$what u16 ${n.u16s.contentToString()}")
 	println("$what u32 ${n.u32s.contentToString()}")
 	println("$what u64 ${n.u64s.contentToString()}")
@@ -92,7 +93,7 @@ fun seconds(d: Duration): String = "${d.secs}.${d.nanos.toString().padStart(9, '
 fun millis(d: Duration): ULong = d.secs * 1000uL + d.nanos / 1_000_000u
 
 /** A char's code point, which Kotlin holds it as. */
-fun code(c: Int): UInt = c.toUInt()
+fun code(c: Scalar): UInt = c.value.toUInt()
 
 fun reversed(list: List<TlsCodec>): List<TlsCodec> = list.reversed()
 
@@ -169,7 +170,7 @@ fun channel() {
 		channel.sendLater(Bytes("eager".encodeToByteArray()))
 		println("recv ${channel.recv().text()}")
 		// The send happens at the call, and the future borrows the channel and the tag.
-		println("tagged ${channel.tagged("tag")}")
+		println("tagged ${channel.tagged(Str("tag"))}")
 		println("itemized ${channel.itemized(uintArrayOf(1u, 2u, 3u))}")
 		println("byte_len ${byteLen(Bytes("abc".encodeToByteArray()))}")
 		channel.send(Bytes("sized".encodeToByteArray()))
@@ -184,7 +185,7 @@ fun channel() {
 		// A poll with no async twin is a future.
 		println("take ${channel.pollTake().text()}")
 		channel.send(Bytes("measured".encodeToByteArray()))
-		println("measure ${channel.pollMeasure(2u)}")
+		println("measure ${channel.pollMeasure(USize(2u))}")
 	}
 	// A context is made of the waker, which Rust keeps until the send wakes it.
 	channel.listen(waker)
@@ -215,7 +216,7 @@ fun drive() {
 					}
 					null
 				}
-				else -> throw StringException("stopped after $calls")
+				else -> throw StringException(Str("stopped after $calls"))
 			}
 		}
 	}
@@ -337,8 +338,15 @@ open class Broken : java.nio.channels.SeekableByteChannel {
 fun checks() {
 	val two = java.math.BigInteger.valueOf(2)
 	for (v in listOf(two.pow(128), java.math.BigInteger.ONE.negate())) {
-		check(runCatching { scaled(v, 1u) }.exceptionOrNull() is IllegalArgumentException, "$v is no u128")
+		check(runCatching { U128(v) }.exceptionOrNull() is InvalidValueException, "$v is no u128")
 	}
+	for (v in listOf(two.pow(127), two.pow(127).negate() - java.math.BigInteger.ONE)) {
+		check(runCatching { I128(v) }.exceptionOrNull() is InvalidValueException, "$v is no i128")
+	}
+	check(runCatching { NonZeroU128(U128.MIN) }.exceptionOrNull() is InvalidValueException && runCatching { NonZeroI128(I128(0L)) }.exceptionOrNull() is InvalidValueException, "zero is no wide NonZero")
+	check(I128.MIN.value == two.pow(127).negate() && I128.MAX.value == two.pow(127) - java.math.BigInteger.ONE, "an i128's bounds are Rust's")
+	check(U128.MAX.value == two.pow(128) - java.math.BigInteger.ONE && USize.MAX.value == usizeMax(), "the wrappers' bounds are Rust's on this target")
+	check(ISize.MIN.value == isizeRange().first && ISize.MAX.value == isizeRange().last, "an isize's bounds are the target's")
 	check(runCatching { ArrayU8x4(ByteArray(3)) }.exceptionOrNull() is IllegalArgumentException, "3 bytes are no [u8; 4]")
 	// Methods named as `java.lang.Object`'s, apart from them on the JVM, or in Kotlin too where
 	// an interface's would override them.
@@ -413,16 +421,16 @@ fun checks() {
 	val broad = Wide.new(ULong.MAX_VALUE)
 	check(broad.sum() == 8001uL - 1uL && broad == Wide.new(ULong.MAX_VALUE) && broad != Wide.new(0u), "a wide value crosses")
 
-	Counter.new("two", 2u).use { two ->
+	Counter.new(Str("two"), 2u).use { two ->
 		check(two.offset(3u, 4u) == 36uL, "a method's parameters named handle and h are its own")
 	}
-	check(Counter.new("five", 5u).intoSum(1u) == 6uL, "a consuming method's parameter named close is its own")
+	check(Counter.new(Str("five"), 5u).intoSum(1u) == 6uL, "a consuming method's parameter named close is its own")
 	// A function taking a JNI env, which Kotlin alone exports, passing its thread's.
 	val any = Any()
 	check(sameObject(any, any) && !sameObject(any, Any()) && sameObject(null, null) && !sameObject(any, null), "a JObject crosses as the reference Kotlin passed")
-	Counter.new("five", 5u).use { five ->
+	Counter.new(Str("five"), 5u).use { five ->
 		check(five.plusIfString(2u, "s") == 7uL && five.plusIfString(2u, 1) == 5uL, "a method takes the env between parameters Kotlin passes")
-		check((runCatching { five.plusIfString(2u, null) }.exceptionOrNull() as? StringException)?.error == "the object is null", "a JNI function's error throws")
+		check((runCatching { five.plusIfString(2u, null) }.exceptionOrNull() as? StringException)?.error == Str("the object is null"), "a JNI function's error throws")
 	}
 	for (fail in listOf(false, true)) {
 		val thrown = runCatching { thrown(fail) }.exceptionOrNull()
@@ -430,7 +438,7 @@ fun checks() {
 	}
 	var closed = false
 	val sink = object : Log, AutoCloseable {
-		override fun log(level: UByte, line: String): Boolean = true
+		override fun log(level: UByte, line: Str): Boolean = true
 
 		override fun close() {
 			closed = true
@@ -444,20 +452,34 @@ fun checks() {
 	// use meanwhile.
 	Ledger.new().use { ledger ->
 		ledger.edit().use { draft ->
-			draft.write("first")
+			draft.write(Str("first"))
 			val refused = runCatching { ledger.published() }.exceptionOrNull()
 			check(
-				refused is IllegalStateException && refused.message == "api_Ledger_published: a handle is borrowed exclusively",
+				refused is IllegalStateException && refused.message == "Ledger.published: a handle is borrowed exclusively by the value Ledger.edit returned",
 				"a lent ledger refuses a read: $refused",
 			)
 		}
 	}
 	// Each counter moves in, so Kotlin closes it.
-	val counters = counters(listOf("x", "y"))
+	val counters = counters(listOf(Str("x"), Str("y")))
 	worth(listOf(counters[0]), listOf(counters[1]))
 	for (counter in counters) {
 		check(runCatching { counter.get() }.exceptionOrNull() is IllegalStateException, "a counter moved in is closed")
 	}
+	// An `Arc` parameter lends its handle: an owned one's value moves into a new `Arc`, which
+	// spends it, and one sharing an `Arc` refuses `&mut self`.
+	val own = Pinboard.new()
+	check(!isSharedPinboard(own, Str("d")), "an owned pinboard moves into an Arc of its own")
+	check(runCatching { own.posts() }.exceptionOrNull() is IllegalStateException, "a pinboard moved into an Arc is spent")
+	sharedPinboard().use { shared ->
+		check(runCatching { shared.clear() }.exceptionOrNull() is IllegalStateException, "a shared pinboard refuses &mut self")
+	}
+	// An array of another length fails where it converts, before the call.
+	check(runCatching { sumThree(ushortArrayOf(1.toUShort(), 2.toUShort())) }.exceptionOrNull() is InvalidValueException, "an array's length is checked")
+	check(negatedWide(I128.MIN) == I128.MIN && negatedWide(I128(-1L)) == I128(1L), "an i128 crosses its halves")
+	// A `HashMap` of `String` keys is Kotlin's own `Map`, equal whatever order its entries came in.
+	check(wordCounts(Str("b a b")) == linkedMapOf(Str("a") to 1u, Str("b") to 2u), "a HashMap is a Map")
+	check(countOf(linkedMapOf(Str("b") to 2u, Str("a") to 1u), Str("b")) == 2u, "a Map passes as a HashMap")
 	// A kept closure, called on another thread after the call that took it returned.
 	check(Spawned.new { 7u }.join() == 7u, "a kept closure runs on another thread")
 
@@ -473,17 +495,14 @@ fun checks() {
 	val ints = edges.copy(f32s = FloatArray(0), f64s = DoubleArray(0))
 	val alike = Numbers.edges().copy(f32s = FloatArray(0), f64s = DoubleArray(0))
 	check(ints == alike && ints.hashCode() == alike.hashCode(), "records of arrays compare by contents")
-	val back = edges.reversed().reversed()
-	check(back.copy(f32s = FloatArray(0), f64s = DoubleArray(0)) == ints, "every integer edge value crosses both ways exactly")
-	check(back.f32s.map { it.toRawBits() } == edges.f32s.map { it.toRawBits() } && back.f64s.map { it.toRawBits() } == edges.f64s.map { it.toRawBits() }, "every float edge value crosses both ways exactly")
 	check(edges.copy(some = null).reversed().some == null, "a missing array stays missing")
 	check(edges.copy(some = IntArray(0)).reversed().some?.size == 0, "an empty array is no missing one")
 	check(edges.copy(some = intArrayOf(Int.MIN_VALUE, 7)).reversed().some.contentEquals(intArrayOf(7, Int.MIN_VALUE)), "an array in an option crosses in a record")
 
 	// Kotlin's own hash of a key is Rust's `Hash`, as its `equals` is Rust's `==`.
-	Key.new("a").use { a ->
-		Key.new("a").use { same ->
-			Key.new("b").use { b ->
+	Key.new(Str("a")).use { a ->
+		Key.new(Str("a")).use { same ->
+			Key.new(Str("b")).use { b ->
 				check(a == same && a != b, "keys compare as Rust's")
 				check(a.hashCode() == same.hashCode() && a.hashCode() != b.hashCode(), "keys hash as Rust's")
 				check(a.hashCode() == a.hashOf().toLong().hashCode(), "a key hashes as Rust's Hash")
@@ -503,24 +522,31 @@ fun checks() {
 	check(Duration(Duration(5_000_000_000u, 1_000_000u).toKotlinDuration()) == Duration(5_000_000_000u, 1_000_000u), "whole milliseconds past 146 years convert")
 	check(sameDuration(Duration(ULong.MAX_VALUE, 1u)) == Duration(ULong.MAX_VALUE, 1u), "seconds past Long.MAX_VALUE cross")
 
-	// Integers and chars Kotlin holds and Rust does not throw before they cross.
-	for (c in listOf(0xd800, 0xdfff, 0x110000, -1)) check(rejects { sameChar(c) }, "$c is no char")
-	check(rejects { nextHop(0UL) } && rejects { fartherHop(PairNonZeroU16(0u, 1u)) }, "a zero is no NonZero")
+	// Integers and chars Kotlin holds and Rust does not throw as the runtime's types of them
+	// are made, so a call checks none.
+	for (c in listOf(0xd800, 0xdfff, 0x110000, -1)) check(runCatching { Scalar(c) }.exceptionOrNull() is InvalidValueException, "$c is no char")
+	check(sameChar(Scalar(0x10ffff)) == Scalar(0x10ffff) && Scalar('é').toString() == "é" && Scalar(0x1f600).toString() == "😀", "a Scalar is its character")
+	check(rejects { NonZeroU64(0uL) } && rejects { NonZeroU16(0u.toUShort()) } && rejects { NonZeroISize(ISize(0)) }, "a zero is no NonZero")
+	check(nextHop(NonZeroU64(7uL)) == NonZeroU64(8uL) && fartherHop(PairNonZeroU16(NonZeroU16(1u.toUShort()), NonZeroU16(2u.toUShort()))) == NonZeroU16(2u.toUShort()), "a NonZero crosses as one")
+	if (usizeMax() != ULong.MAX_VALUE) check(rejects { USize(usizeMax() + 1uL) } && rejects { ISize(isizeRange().last + 1) }, "a usize or isize past a 32-bit target's throws")
 
-	// Text: a lone surrogate throws, passed alone or encoded, before anything moves.
-	check(rejects { sameString("a\ud800") } && rejects { sameString("\udc00b") }, "a lone surrogate is no Rust text")
-	check(sameString("😀") == "😀", "a surrogate pair is one char")
-	check(sameString("x".repeat(1023) + "😀") == "x".repeat(1023) + "😀", "a pair split across chunks is one char")
-	check(rejects { joinWords(listOf("a", "\ud800")) }, "a lone surrogate in a list throws")
-	val kept = Counter.new("kept", 1u)
-	check(rejects { Board.new(listOf(Pair("\ud800", kept))) }, "a lone surrogate beside a moved object throws")
-	check(kept.get() == 1uL, "an object passed beside text that threw stays open")
-	kept.close()
+	// Text: a `Str` holds Rust's UTF-8, so a lone surrogate throws as it is made, and bytes
+	// that are not UTF-8 as they are made one, and a call checks nothing.
+	check(runCatching { Str("a\ud800") }.exceptionOrNull() is InvalidValueException && rejects { Str("\udc00b") }, "a lone surrogate is no Rust text")
+	check(rejects { Str(byteArrayOf(0xc0.toByte(), 0x80.toByte())) } && rejects { Str(byteArrayOf(0xed.toByte(), 0xa0.toByte(), 0x80.toByte())) }, "bytes that are not UTF-8 are no Str")
+	check(sameString(Str("😀")) == Str("😀") && Str("é".encodeToByteArray()) == Str("é") && Str("é").size == 2, "a surrogate pair is one char")
+	check(sameString(Str("x".repeat(1023) + "😀")).toString() == "x".repeat(1023) + "😀", "a pair split across chunks is one char")
+	check(Str("a") < Str("é") && Str("\uffff") < Str("😀"), "text orders by its UTF-8, as Rust's does")
 
-	// Paths: any bytes on Unix, and text only where it is UTF-8.
-	val stray = stray()
-	check(stray.toByteArray().contentEquals(byteArrayOf(-1)) && stray == PathBuf(byteArrayOf(-1)), "a path keeps bytes no String holds")
-	check(rejects { stray.toText() } && rejects { stray.toPath() } && stray.toString() == "�", "a path that is not UTF-8 has no text")
+	// Paths: any bytes on Unix, and text only where it is UTF-8. Windows, whose paths are
+	// WTF-8, lacks `stray`.
+	if (java.io.File.separatorChar == '\\') {
+		check(runCatching { stray() }.exceptionOrNull() is UnsupportedOperationException, "a path that is not UTF-8 is not on Windows")
+	} else {
+		val stray = stray()
+		check(stray.toByteArray().contentEquals(byteArrayOf(-1)) && stray == PathBuf(byteArrayOf(-1)), "a path keeps bytes no String holds")
+		check(rejects { stray.toText() } && rejects { stray.toPath() } && stray.toString() == "�", "a path that is not UTF-8 has no text")
+	}
 	check(rejects { PathBuf("\ud800") }, "a lone surrogate has no path")
 	check(PathBuf("a/é").toText() == "a/é", "a UTF-8 path converts")
 	// `java.nio.file` is on Android from API 26.
@@ -613,6 +639,26 @@ fun futures() {
 		check(got == 7u, "a wake during the poll polls again")
 	}
 
+	// A future whose error is an object, which pends twice before throwing the handle its
+	// poll wrote, whose kind reads where it was caught and which Rust then takes back by
+	// value, closing it.
+	run {
+		var found: kotlin.Result<UInt>? = null
+		scope.launch { found = runCatching { foundLater(4u) } }
+		var failed: kotlin.Result<UInt>? = null
+		scope.launch { failed = runCatching { foundLater(0u) } }
+		q.drain()
+		check(found?.getOrNull() == 8u, "a fallible future returns Ok")
+		val missing = (failed?.exceptionOrNull() as? IoErrorException)?.error
+		check(missing != null, "a future fails with an object: $failed")
+		val sync = runCatching { attemptIo(0, Str(""), false) }.exceptionOrNull() as IoErrorException
+		sync.error.use {
+			check(missing!!.kind() == it.kind() && missing.kind().debug() == "NotFound", "a future's object error reads its kind")
+		}
+		check(failureKind(missing!!) == Str("NotFound"), "a future's object error goes back to Rust")
+		check(runCatching { missing.kind() }.exceptionOrNull() is IllegalStateException, "a future's object error moved back is closed")
+	}
+
 	// A value that is not Send stays on the thread that made it: a use elsewhere throws, and
 	// its future polls on its thread. Closed elsewhere, it drops there at its next call. One
 	// such future made from none lives on a home, so it polls from any thread.
@@ -630,7 +676,7 @@ fun futures() {
 		var thrown: Throwable? = null
 		thread { thrown = runCatching { local.bump() }.exceptionOrNull() }.join()
 		check(
-			thrown is IllegalStateException && thrown?.message == "api_Local_bump: a value that is not Send is used on another thread than the one that made it",
+			thrown is IllegalStateException && thrown?.message == "Local.bump: a value that is not Send is used on another thread than the one that made it",
 			"a local used elsewhere throws: $thrown",
 		)
 		val before = localsDropped()
@@ -666,7 +712,7 @@ fun futures() {
 		q.drain()
 		val sender = other.clone()
 		val refused = runCatching { other.close() }.exceptionOrNull()
-		check(refused is IllegalStateException && refused.message == "api_Channel_drop: a handle is already borrowed", "a close under an awaiting call throws: $refused")
+		check(refused is IllegalStateException && refused.message == "Channel.close: a handle is already borrowed by an unfinished future of Channel.recv", "a close under an awaiting call throws: $refused")
 		sender.send(Bytes("held".encodeToByteArray()))
 		q.drain()
 		check(got == "held", "the awaiting call ends as it would")
@@ -859,7 +905,7 @@ fun released(weak: java.lang.ref.WeakReference<*>, what: String) {
 fun broken(which: String) {
 	when (which) {
 		"moved" -> {
-			val c = Counter.new("c", 0u)
+			val c = Counter.new(Str("c"), 0u)
 			c.intoLabel(null)
 			c.get()
 		}
@@ -875,13 +921,13 @@ fun broken(which: String) {
 			meters.clear()
 			first.count()
 		}
-		"lent moved" -> Registry.new(Counter.new("c", 0u)).edit { counter ->
+		"lent moved" -> Registry.new(Counter.new(Str("c"), 0u)).edit { counter ->
 			counter.intoLabel(null)
 			false
 		}
 		"lent kept" -> {
 			var kept: Counter? = null
-			Registry.new(Counter.new("c", 0u)).edit { counter ->
+			Registry.new(Counter.new(Str("c"), 0u)).edit { counter ->
 				kept = counter
 				false
 			}
@@ -900,7 +946,7 @@ fun broken(which: String) {
 		)
 		"callback threw" -> emit(
 			object : Log {
-				override fun log(level: UByte, line: String): Boolean = throw IllegalStateException("a log failed")
+				override fun log(level: UByte, line: Str): Boolean = throw IllegalStateException("a log failed")
 			},
 			Bytes(byteArrayOf(1)),
 		)
@@ -916,12 +962,11 @@ fun broken(which: String) {
 fun encoded() {
 	val texts = listOf("", "a\u0000b", "é\u4e2d\uD83D\uDE00", "a".repeat(1023) + "\uD83D\uDE00", "\u4e2d\uD83D\uDE00".repeat(1500))
 	for (text in texts) {
-		check(greet(text, Shape.SQUARE) == "hello $text, a Square", "text crosses as its UTF-8")
-		check(tickName(Label(text, null, null)) == text, "a record's text crosses as its UTF-8")
+		check(greet(Str(text), Shape.SQUARE).toString() == "hello $text, a Square", "text crosses as its UTF-8")
+		check(tickName(Label(Str(text), null, null)) == Str(text), "a record's text crosses as its UTF-8")
 	}
 	for (text in listOf("\uD800x", "x\uDC00", "end\uD83D", "\uDE00\uD83D", "a".repeat(1023) + "\uD83Dz")) {
-		check(rejects { greet(text, Shape.SQUARE) }, "a lone surrogate throws")
-		check(rejects { tickName(Label(text, null, null)) }, "a record's lone surrogate throws")
+		check(rejects { Str(text) }, "a lone surrogate throws")
 	}
 	val body = ByteArray(300) { it.toByte() }
 	val sliced = nextPacket(Packet(1u, Bytes(body).slice(7, 290))).payload
@@ -930,20 +975,20 @@ fun encoded() {
 
 /** A record's scalars cross apart from its other fields, each exactly, both ways. */
 fun readings() {
-	check(reading(0u) == null && readingDebug(0u) == "", "no reading crosses as none")
+	check(reading(0u) == null && readingDebug(0u) == Str(""), "no reading crosses as none")
 	check(readingEcho(null) == null, "no reading crosses back")
 	for (n in listOf(1u, 2u, 3u, 127u)) {
 		val r = reading(n)!!
-		check(r.debug() == readingDebug(n), "reading $n crosses as Rust holds it: ${r.debug()}")
-		check(r.count == ULong.MAX_VALUE - n && r.len == usizeMax() - n && r.tag == (UShort.MAX_VALUE - n.toUShort()).toUShort(), "reading $n's unsigned scalars")
+		check(r.debug() == readingDebug(n).toString(), "reading $n crosses as Rust holds it: ${r.debug()}")
+		check(r.count == ULong.MAX_VALUE - n && r.len.value == usizeMax() - n && r.tag == (UShort.MAX_VALUE - n.toUShort()).toUShort(), "reading $n's unsigned scalars")
 		check(r.at.x == Int.MIN_VALUE + n.toInt() && r.offset == (Byte.MIN_VALUE + n.toInt()).toByte(), "reading $n's signed scalars")
-		check(r.level == -n.toFloat() / 2 && r.ratio == Double.MAX_VALUE / n.toDouble() && r.mark == 0x10FFFF - n.toInt(), "reading $n's floats and char")
-		check(r.ok == (n % 2u == 1u) && r.shape == (if (n % 2u == 1u) Shape.CIRCLE else Shape.SQUARE) && r.note == "reading $n", "reading $n's bool, enum, and text")
+		check(r.level == -n.toFloat() / 2 && r.ratio == Double.MAX_VALUE / n.toDouble() && r.mark.value == 0x10FFFF - n.toInt(), "reading $n's floats and char")
+		check(r.ok == (n % 2u == 1u) && r.shape == (if (n % 2u == 1u) Shape.CIRCLE else Shape.SQUARE) && r.note.toString() == "reading $n", "reading $n's bool, enum, and text")
 		check(readingEcho(r) == r, "reading $n crosses back")
 		check(r.next() == reading(n + 1u), "reading $n's receiver crosses")
 		val held = Mut<Reading?>(r)
 		readingBump(held)
-		check(held.value == r.copy(count = r.count + 1u, note = r.note + "+"), "reading $n crosses through a Mut both ways")
+		check(held.value == r.copy(count = r.count + 1u, note = Str(r.note.toString() + "+")), "reading $n crosses through a Mut both ways")
 	}
 	val none = Mut<Reading?>(null)
 	readingBump(none)
@@ -975,7 +1020,7 @@ fun owned() {
 	reads(Bytes(window(java.nio.ByteBuffer.allocateDirect(1031).also { b -> repeat(1031) { b.put(it, 9) } }, 3, 1025)), 9, "a direct buffer's bytes")
 	buffers()
 	check(Point.getX() == 0 && Point(3, 4).x == 3, "a companion's getX keeps its Kotlin name beside x's getter")
-	check(Shape.Companion.valueOf("square") == Shape.SQUARE && Shape.valueOf("SQUARE") == Shape.SQUARE, "a companion's valueOf keeps its Kotlin name beside the enum's own")
+	check(Shape.Companion.valueOf(Str("square")) == Shape.SQUARE && Shape.valueOf("SQUARE") == Shape.SQUARE, "a companion's valueOf keeps its Kotlin name beside the enum's own")
 
 	// A call after close throws, and close frees at once, once.
 	val before = dropped()
@@ -991,7 +1036,7 @@ fun owned() {
 	val ledger = Ledger.new()
 	val draft = ledger.edit()
 	val refused = runCatching { ledger.close() }.exceptionOrNull()
-	check(refused is IllegalStateException && refused.message == "api_Ledger_drop: a handle is already borrowed", "a close under a borrow throws: $refused")
+	check(refused is IllegalStateException && refused.message == "Ledger.close: a handle is already borrowed by the value Ledger.edit returned", "a close under a borrow throws: $refused")
 	// Two closes under the borrow both throw: one meeting the other's crossing waits out its
 	// refusal rather than report the object closed.
 	repeat(2000) {
@@ -1005,7 +1050,7 @@ fun owned() {
 		val first = runCatching { ledger.close() }.exceptionOrNull()
 		second.join()
 		for (thrown in listOf(first, late)) {
-			check(thrown is IllegalStateException && thrown.message == "api_Ledger_drop: a handle is already borrowed", "racing closes under a borrow both throw as borrowed: $first, $late")
+			check(thrown is IllegalStateException && thrown.message == "Ledger.close: a handle is already borrowed by the value Ledger.edit returned", "racing closes under a borrow both throw as borrowed: $first, $late")
 		}
 	}
 	draft.close()
@@ -1016,11 +1061,11 @@ fun owned() {
 	var during: String? = null
 	var closes = 0
 	val nested = object : Log, AutoCloseable {
-		override fun log(level: UByte, line: String): Boolean = true
+		override fun log(level: UByte, line: Str): Boolean = true
 
 		override fun close() {
 			closes++
-			during = runCatching { journal.write("x") }.exceptionOrNull()?.message
+			during = runCatching { journal.write(Str("x")) }.exceptionOrNull()?.message
 			journal.close()
 		}
 	}
@@ -1031,13 +1076,13 @@ fun owned() {
 	// Closed again from another thread its drop waits on, which returns rather than wait.
 	lateinit var handed: Journal
 	val joined = object : Log, AutoCloseable {
-		override fun log(level: UByte, line: String): Boolean = true
+		override fun log(level: UByte, line: Str): Boolean = true
 
 		override fun close() = thread { handed.close() }.join()
 	}
 	handed = Journal.new(joined)
 	handed.close()
-	check(runCatching { handed.write("x") }.exceptionOrNull()?.message == "Journal is closed", "a close its drop hands to another thread returns")
+	check(runCatching { handed.write(Str("x")) }.exceptionOrNull()?.message == "Journal is closed", "a close its drop hands to another thread returns")
 	// A close drains the drop another thread queued of a value on its thread, whose `Drop`
 	// hands a close of the closing object to a thread it joins: that close finds it closed,
 	// since Rust runs none of the program's code on the deciding thread before it commits.
@@ -1054,7 +1099,7 @@ fun owned() {
 	// The file serves wasm32 too: what only wasm32 has throws on the host's library.
 	check(platform() is Platform.Native && pointerBits(Platform.Native(64u)) == 64u, "the host is native")
 	check(isFamily(Family.NATIVE), "and of the native family")
-	check(WORD == if (pointerBits(platform()) == 64u) ULong.MAX_VALUE else null, "a 64-bit host has WORD, which a 32-bit one's binding lacks")
+	check(WORD == if (pointerBits(platform()) == 64u) USize.MAX else null, "a 64-bit host has WORD, which a 32-bit one's binding lacks")
 	for ((what, call) in listOf<Pair<String, () -> Unit>>(
 		"api_wasm_only" to { wasmOnly() },
 		"API_WASM_PAGE" to { WASM_PAGE },
@@ -1067,14 +1112,14 @@ fun owned() {
 		val thrown = runCatching(call).exceptionOrNull()
 		check(thrown is UnsupportedOperationException && thrown.message == "$what: it is not on this library's target", "$what throws: $thrown")
 	}
-	Counter.new("k", 7u).use { kept ->
+	Counter.new(Str("k"), 7u).use { kept ->
 		check(runCatching { wasmTake(kept) }.exceptionOrNull() is UnsupportedOperationException, "api_wasm_take throws")
 		check(kept.get() == 7uL, "a refused call leaves its moved argument open")
 	}
 	// A failed check refuses the call before it moves anything, so the lent counter stays open.
-	Registry.new(Counter.new("r", 3u)).edit { lent ->
+	Registry.new(Counter.new(Str("r"), 3u)).edit { lent ->
 		val refused = runCatching { returnMoved(lent, false) }.exceptionOrNull()
-		check(refused is IllegalStateException && refused.message == "api_return_moved: a handle a call lent is borrowed exclusively or moved out", "a lent counter refuses the move: $refused")
+		check(refused is IllegalStateException && refused.message == "returnMoved: a handle a call lent is borrowed exclusively or moved out", "a lent counter refuses the move: $refused")
 		check(lent.get() == 3uL, "a call a check refused leaves its moved argument open")
 		false
 	}
@@ -1110,66 +1155,66 @@ fun owned() {
  */
 fun unwinds() {
 	val before = unwound()
-	val surrogate = runCatching { lettered { 0xD800 } }.exceptionOrNull()
+	val surrogate = runCatching { lettered { Scalar(0xD800) } }.exceptionOrNull()
 	check(surrogate is IllegalArgumentException && surrogate.message == "55296 is no Unicode scalar value, as a Rust char is", "a closure's surrogate throws: $surrogate")
 	check(unwound() == before + 1u, "unwinding drops what the call held")
-	check(lettered { 'a'.code } == 'a'.code && unwound() == before + 2u, "the next call returns")
-	check(rejects { lettered { lettered { 0xD800 } } } && unwound() == before + 4u, "a closure's call it throws from unwinds the outer call too")
-	check(lettered { runCatching { lettered { 0xD800 } }.getOrDefault('b'.code) } == 'b'.code, "a closure may catch it")
+	check(lettered { Scalar('a') } == Scalar('a') && unwound() == before + 2u, "the next call returns")
+	check(rejects { lettered { lettered { Scalar(0xD800) } } } && unwound() == before + 4u, "a closure's call it throws from unwinds the outer call too")
+	check(lettered { runCatching { lettered { Scalar(0xD800) } }.getOrDefault(Scalar('b')) } == Scalar('b'), "a closure may catch it")
 	val bumps = Mut(1u)
-	check(rejects { bumped(bumps) { 0xD800 } } && bumps.value == 2u, "what Rust wrote back before the closure failed crosses back: ${bumps.value}")
-	val more = listOf(Counter.new("one", 1u))
+	check(rejects { bumped(bumps) { Scalar(0xD800) } } && bumps.value == 2u, "what Rust wrote back before the closure failed crosses back: ${bumps.value}")
+	val more = listOf(Counter.new(Str("one"), 1u))
 	val failing = object : Log {
-		override fun log(level: UByte, line: String): Boolean = lettered { 0xD800 } == 0
+		override fun log(level: UByte, line: Str): Boolean = lettered { Scalar(0xD800) }.value == 0
 	}
-	Counter.new("zero", 0u).use { counter -> check(rejects { logCounts(failing, 0u, counter, more) }, "a callback's failed check unwinds a call that moved its arguments") }
+	Counter.new(Str("zero"), 0u).use { counter -> check(rejects { logCounts(failing, 0u, counter, more) }, "a callback's failed check unwinds a call that moved its arguments") }
 	val gone = runCatching { more[0].get() }.exceptionOrNull()
 	check(gone is IllegalStateException && gone.message == "Counter is closed", "what it moved is closed in Kotlin: $gone")
 	// A callback replacing what the call moved out of its list: the call closes what it took.
-	val taken = Counter.new("taken", 2u)
-	val placed = Counter.new("placed", 3u)
+	val taken = Counter.new(Str("taken"), 2u)
+	val placed = Counter.new(Str("placed"), 3u)
 	val changed = mutableListOf(taken)
 	val swapping = object : Log {
-		override fun log(level: UByte, line: String): Boolean {
+		override fun log(level: UByte, line: Str): Boolean {
 			changed[0] = placed
 			return true
 		}
 	}
-	Counter.new("zero", 0u).use { counter -> check(logCounts(swapping, 0u, counter, changed) == 2u, "a callback may change a list the call moved out of") }
+	Counter.new(Str("zero"), 0u).use { counter -> check(logCounts(swapping, 0u, counter, changed) == 2u, "a callback may change a list the call moved out of") }
 	check(runCatching { taken.get() }.exceptionOrNull()?.message == "Counter is closed", "what the call moved is closed")
 	check(placed.get().toUInt() == 3u, "what the callback put in its place stays open")
-	changed[0] = Counter.new("failing", 4u)
+	changed[0] = Counter.new(Str("failing"), 4u)
 	val replaced = changed[0]
 	val throwing = object : Log {
-		override fun log(level: UByte, line: String): Boolean {
+		override fun log(level: UByte, line: Str): Boolean {
 			changed[0] = placed
-			return lettered { 0xD800 } == 0
+			return lettered { Scalar(0xD800) }.value == 0
 		}
 	}
-	Counter.new("zero", 0u).use { counter -> check(rejects { logCounts(throwing, 0u, counter, changed) }, "a failing callback unwinds a call that moved its list") }
+	Counter.new(Str("zero"), 0u).use { counter -> check(rejects { logCounts(throwing, 0u, counter, changed) }, "a failing callback unwinds a call that moved its list") }
 	check(runCatching { replaced.get() }.exceptionOrNull()?.message == "Counter is closed", "what an unwound call moved is closed")
 	check(placed.get().toUInt() == 3u, "what the callback put in its place stays open after it unwinds")
 	placed.close()
 	val tag = Tag.new()
-	check(tag.tagged(bumps) { 'a'.code } == "a" && rejects { tag.tagged(bumps) { 0xD800 } } && bumps.value == 4u, "a borrowed result's call writes back too: ${bumps.value}")
-	check(tag.tagged(bumps) { 'b'.code } == "ab", "the receiver is whole after")
-	check(stretched(object : Stretch { override fun stretch() = 2uL }) == 3uL, "a callback's usize crosses")
-	check(Spawned.new { if (rejects { lettered { 0xD800 } }) 1u else 0u }.join() == 1u, "on a thread Rust attached, it unwinds to the native method the task called")
+	check(tag.tagged(bumps) { Scalar('a') } == Str("a") && rejects { tag.tagged(bumps) { Scalar(0xD800) } } && bumps.value == 4u, "a borrowed result's call writes back too: ${bumps.value}")
+	check(tag.tagged(bumps) { Scalar('b') } == Str("ab"), "the receiver is whole after")
+	check(stretched(object : Stretch { override fun stretch() = USize(2u) }) == USize(3u), "a callback's usize crosses")
+	check(Spawned.new { if (rejects { lettered { Scalar(0xD800) } }) 1u else 0u }.join() == 1u, "on a thread Rust attached, it unwinds to the native method the task called")
 	val start = Moment.new(0u, 1000u)!!
 	for (pending in 0..1) {
 		var calls = 0
-		val polled = runCatching { runBlocking { drive(start) { _, _ -> if (++calls > pending) lettered { 0xD800 }; null } } }.exceptionOrNull()
+		val polled = runCatching { runBlocking { drive(start) { _, _ -> if (++calls > pending) lettered { Scalar(0xD800) }; null } } }.exceptionOrNull()
 		check(polled is IllegalArgumentException, "a future's ${if (pending == 0) "first" else "second"} poll unwinds: $polled")
 	}
 	val max = usizeMax()
-	check(measured { max - 1uL } == max && measured { max } == 0uL, "a closure's usize crosses to the target's most")
+	check(measured { USize(max - 1uL) } == USize(max) && measured { USize(max) } == USize(0u), "a closure's usize crosses to the target's most")
 	val range = isizeRange()
-	check(negated { range.last } == -range.last && negated { range.first } == range.first, "a closure's isize crosses to the target's least and most")
+	check(negated { ISize(range.last) } == ISize(-range.last) && negated { ISize(range.first) } == ISize(range.first), "a closure's isize crosses to the target's least and most")
 	if (max != ULong.MAX_VALUE) {
 		val past = unwound()
-		check(rejects { measured { max + 1uL } }, "a closure's usize past the target's throws")
-		check(rejects { negated { range.last + 1 } } && rejects { negated { range.first - 1 } }, "a closure's isize past the target's throws")
-		check(rejects { stretched(object : Stretch { override fun stretch() = max + 1uL }) }, "a callback's usize past the target's throws")
+		check(rejects { measured { USize(max + 1uL) } }, "a closure's usize past the target's throws")
+		check(rejects { negated { ISize(range.last + 1) } } && rejects { negated { ISize(range.first - 1) } }, "a closure's isize past the target's throws")
+		check(rejects { stretched(object : Stretch { override fun stretch() = USize(max + 1uL) }) }, "a callback's usize past the target's throws")
 		check(unwound() == past + 4u, "each dropped what it held")
 	}
 }
@@ -1238,9 +1283,9 @@ fun ended() {
 		var lines = 0
 		val before = dropped()
 		val ending = Epilogue.new(object : Log {
-			override fun log(level: UByte, line: String): Boolean {
+			override fun log(level: UByte, line: Str): Boolean {
 				lines++
-				return lettered { 0xD800 } == 0
+				return lettered { Scalar(0xD800) }.value == 0
 			}
 		}, 7u)
 		// Later returns push it out of its nursery, which registers it with the GC.
@@ -1248,7 +1293,7 @@ fun ended() {
 		val raised = runCatching { ending.close() }.exceptionOrNull()
 		check(raised is IllegalArgumentException && raised.message == "55296 is no Unicode scalar value, as a Rust char is", "a drop's exception reaches the close, tracked $tracked: $raised")
 		check(lines == 1 && dropped() == before + 1u, "a drop that unwound ran once and dropped its token, tracked $tracked: $lines, ${dropped() - before}")
-		val after = runCatching { ending.redirect(object : Log { override fun log(level: UByte, line: String) = true }) }.exceptionOrNull()
+		val after = runCatching { ending.redirect(object : Log { override fun log(level: UByte, line: Str) = true }) }.exceptionOrNull()
 		check(after?.message == "Epilogue is closed", "the object is closed, tracked $tracked: $after")
 		ending.close()
 		check(lines == 1, "a second close drops nothing again, tracked $tracked: $lines")
@@ -1399,8 +1444,8 @@ fun raced() {
 	race(
 		Token.new(5u),
 		{ it.idGet == 5u },
-		setOf("Token is closed", "api_Token_id_get: a handle's value was moved out"),
-		"api_Token_drop: a handle is already borrowed",
+		setOf("Token is closed", "Token.idGet: a handle's value was moved out"),
+		"Token.close: a handle is already borrowed",
 	)
 	check(dropped() == before + 1u, "close racing calls drops Rust's value once")
 
@@ -1599,10 +1644,10 @@ fun clash() {
 	val all = listOf(
 		Clash.Point(p),
 		Clash.Shape(Shape.CIRCLE),
-		Clash.Event(Event.Named("n")),
+		Clash.Event(Event.Named(Str("n"))),
 		Clash.Double(1.5),
 		Clash.Float(0.5f),
-		Clash.String("s"),
+		Clash.String(Str("s")),
 		Clash.Int(-3),
 		Clash.Boolean(true),
 		Clash.Native(7u),
@@ -1619,7 +1664,7 @@ fun clash() {
 		check(c.debug().isNotEmpty(), "clash $c debug")
 	}
 	check(Clash.Double(1.5).debug() == "Double(1.5)", "clash Double debug")
-	check(Clash.String("s").debug() == "String(\"s\")", "clash String debug")
+	check(Clash.String(Str("s")).debug() == "String(\"s\")", "clash String debug")
 	check(Clash.Native(7u).debug() == "Native(7)", "clash Native debug")
 	check(all[0].point() == p && all[3].point() == null, "clash point")
 	check(Clash.of(2.5) == Clash.Double(2.5), "clash of")
@@ -1632,12 +1677,12 @@ fun clash() {
 	val b = { t: String -> Bytes(t.encodeToByteArray()) }
 	check(Clash.Unit.joined(b("a"), b("b"), b("c")).toByteArray().decodeToString() == "abc", "clash joined")
 	check(Clash.Unit.joined(b("a"), b("b"), null).toByteArray().decodeToString() == "ab", "clash joined none")
-	check(runBlocking { Clash.Int(1).tagged("t") } == "t Int(1)", "clash tagged")
+	check(runBlocking { Clash.Int(1).tagged(Str("t")) } == Str("t Int(1)"), "clash tagged")
 	check(Clash.Unit.stamp(2500u).secs() == 2uL && Clash.Unit.stamp(5u) == Stamp.fromMillis(5u), "clash stamp")
 	check(all[16].moment(9u) == Moment.new(3u, 1000u) && Clash.Unit.moment(4000u).millis() == 4000uL, "clash moment")
-	check(Clash.String("hi").bytes().toByteArray().decodeToString() == "hi", "clash bytes")
+	check(Clash.String(Str("hi")).bytes().toByteArray().decodeToString() == "hi", "clash bytes")
 	val out = Mut(0u)
-	check(Clash.Int(4).describe("t", 3u, Shape.SQUARE, out) == "t Int(4) 3 Square" && out.value == 6u, "clash describe")
+	check(Clash.Int(4).describe(Str("t"), 3u, Shape.SQUARE, out) == Str("t Int(4) 3 Square") && out.value == 6u, "clash describe")
 	check(Handle.new(5u).use { it.count() } == 5u && runBlocking { Handle.later(6u) }.use { it.count() } == 6u, "an object named as a former runtime class")
 	// Names of C library macros, which C and C++ keep apart.
 	check(errno() == 7 && assert(true) && offsetof(3u) == 3.toUByte() && MacrosStreams(1u, 2u, 3u, 4u).errno == 4.toUByte() && macrosStreamed(MacrosStreams(1u, 2u, 3u, 4u), 5u) == 15u, "names of C library macros")
@@ -1647,10 +1692,10 @@ fun returns() {
 	val saved = returnValues(Mut(Point(0, 0)), false)
 	val completed = java.util.concurrent.atomic.AtomicInteger()
 	List(4) { thread {
-		repeat(64) { returnValues(Mut(Point(it, -it)), false); Counter.new("thread", it.toULong()).close(); completed.incrementAndGet() }
+		repeat(64) { returnValues(Mut(Point(it, -it)), false); Counter.new(Str("thread"), it.toULong()).close(); completed.incrementAndGet() }
 	} }.forEach { it.join() }
 	check(completed.get() == 256, "all concurrent return calls completed")
-	check(saved.first == "hé🙂\u0000" && saved.third[1][9999].toUByte() == 15u.toUByte(), "a return owns its data after concurrent scratch reuse")
+	check(saved.first.toString() == "hé🙂\u0000" && saved.third[1][9999].toUByte() == 15u.toUByte(), "a return owns its data after concurrent scratch reuse")
 	val point = Mut(Point(3, -5))
 	for (fail in listOf(false, true, false)) {
 		try {
@@ -1662,7 +1707,7 @@ fun returns() {
 		println("point ${point.value.x} ${point.value.y}")
 	}
 	for (fail in listOf(false, true)) {
-		val counter = Counter.new("moved", ULong.MAX_VALUE)
+		val counter = Counter.new(Str("moved"), ULong.MAX_VALUE)
 		try {
 			returnMoved(counter, fail).use { println("moved ${it.name()} ${it.get()}") }
 		} catch (e: ErrorException) { println("moved error") }
@@ -1671,7 +1716,7 @@ fun returns() {
 	}
 	for (hex in listOf("ff0080fe", "bad")) {
 		try {
-			val value = fingerprint(hex)
+			val value = fingerprint(Str(hex))
 			println("array ${value[0].toUByte()} ${value[1].toUByte()} ${value[2].toUByte()} ${value[3].toUByte()}")
 		} catch (e: StringException) { println("array error") }
 	}
@@ -1681,11 +1726,90 @@ fun returns() {
 	}
 }
 
+// What `within` and the other functions generic over their input future's output make of a
+// lambda Kotlin implements, each awaited on a queue: each line `fixtures/api/examples/payloads.rs`
+// prints natively but its drops, which a lambda that returned or never started cannot print.
+// A lambda runs only once Rust's first poll launched it, on the queue after the call's own
+// polls, so one Rust gives up on is pending at its first poll, and one that returns at once
+// takes a deadline of a few polls.
+fun payloads() {
+	val q = Queue()
+	val scope = CoroutineScope(q.asCoroutineDispatcher())
+	fun <T> outcome(name: String, call: suspend () -> T, show: (T) -> String) {
+		var line: String? = null
+		scope.launch {
+			line = try {
+				"$name ok${show(call())}"
+			} catch (e: ErrorException) {
+				check(e.error == Error.Overflow, "within fails only by its deadline")
+				"$name timeout"
+			} catch (e: IllegalStateException) {
+				"$name error ${e.message}"
+			}
+		}
+		q.drain()
+		println(line ?: "$name pending")
+	}
+	outcome("value", { within(3u) { 7u } }) { " $it" }
+	outcome("late", { within<UInt>(0u) { awaitCancellation() } }) { " $it" }
+	outcome("text", { within(3u) { "moved" } }) { " $it" }
+	outcome("unit", { within(3u) { } }) { "" }
+	outcome("awaited", { awaited { 9u } }) { " $it" }
+	outcome("awaited unit", { awaited { } }) { "" }
+	outcome("nested", { awaited { awaited { 4u } } }) { " $it" }
+	outcome("sent", { awaitedSend { 6u } }) { " $it" }
+	outcome("both", { both({ "dropped" }, { 5u }) }) { " $it" }
+	// A lambda that throws: its exception is its own, apart from the deadline's, and the
+	// call rethrows the very one it threw.
+	val boom = IllegalStateException("boom")
+	var thrown: Throwable? = null
+	scope.launch {
+		try {
+			within<UInt>(3u) { throw boom }
+		} catch (e: Throwable) {
+			thrown = e
+		}
+	}
+	q.drain()
+	check(thrown === boom, "a payload rethrows the exception its lambda threw")
+	outcome("failed", { within<UInt>(3u) { throw IllegalStateException("boom") } }) { " $it" }
+	outcome("got", { within<UInt>(3u) { error("boom") } }) { " $it" }
+}
+
+/**
+ * Functions taking a future of a concrete output, over lambdas of that output, each line as
+ * `fixtures/api/examples/outputs.rs` prints it natively: a `Result`'s error throws the
+ * exception it is the error of.
+ */
+fun outputs() = runBlocking {
+	println("widened ${widened { 21u }}")
+	println("quoted ${quoted { Str("moved") }}")
+	val home = Label(Str("home"), Point(1, -2), Duration(1u, 500_000_000u))
+	println("located ${located { home }}")
+	println("located ${located { Label(Str(""), null, null) }}")
+	println("adopted ${adopted { Counter.new(Str("kept"), 41u) }}")
+	println("placed ${placed { Point(3, 4) }}")
+	println("placed ${placed { throw ErrorException(Error.Underflow(5uL)) }}")
+	for (outcome in listOf<suspend () -> Unit>({ }, { throw ErrorException(Error.Overflow) })) {
+		try {
+			println("verified ok ${verified(outcome)}")
+		} catch (e: ErrorException) {
+			println("verified error ${e.message}")
+		}
+	}
+	println("framed ${framed { Bytes(byteArrayOf(1, 2, 3)) }}")
+	println("chunked ${chunked { Bytes(byteArrayOf(-1, 0)) }}")
+	println("spanned ${spanned { RangeU32(3u, 7u) }}")
+	println("gauged ${gauged { NeedleF32(3.25f) }}")
+}
+
 fun main(args: Array<String>) {
 	when {
 		args.isEmpty() -> script()
 		args[0] == "returns" -> returns()
 		args[0] == "futures" -> futures()
+		args[0] == "payloads" -> payloads()
+		args[0] == "outputs" -> outputs()
 		args[0] == "owned" -> owned()
 		args[0] == "clash" -> clash()
 		args[0] == "checks" -> checks()

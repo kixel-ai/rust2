@@ -1,5 +1,5 @@
 //! Structured control flow from a control-flow graph, for a language with labeled
-//! `break` and `continue` but no `goto`, or one whose `goto` costs what it saves.
+//! `break` and `continue` but no `goto`.
 //!
 //! A reducible graph, which every function without `.await` has, becomes nested blocks,
 //! loops, and `if`s, left by labeled `break` and `continue`: Ramsey's "Beyond Relooper"
@@ -8,7 +8,7 @@
 //! becomes a loop over a `switch` on the next node, with each chain of nodes that have
 //! one predecessor in one case.
 //!
-//! Each translator structures its own statements, which [`Syntax`] builds and shows.
+//! The translator structures its own statements, which [`Syntax`] builds and shows.
 
 /// How a node leaves.
 pub enum Exit<C> {

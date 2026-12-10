@@ -6,32 +6,27 @@
 //! a hash of each file it wrote beside its check's build. A later export with the same key,
 //! whose files are all still as written, rewrites only its API, with that export's names.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::hash::Hasher;
+use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 
-use rustc_data_structures::stable_hash::StableHasher;
+use rust2_ir::{Cargo, StableHasher, Target};
 
-use crate::config::Package;
 use crate::glue::{GoModule, Owned};
 use crate::lock::Names;
-use crate::merge;
 
 /// What the bindings of an export are generated from, besides the exporter itself.
 #[derive(serde::Serialize)]
 pub(crate) struct Inputs<'a> {
 	/// The API, its spans written as none.
-	pub(crate) target: &'a merge::Target,
-	pub(crate) facade: &'a Package,
-	pub(crate) patch: &'a str,
-	pub(crate) crates: &'a BTreeMap<String, String>,
+	pub(crate) target: &'a Target,
+	pub(crate) cargo: &'a Cargo,
 	/// The output directory, as given and with its links resolved, which the glue's paths
 	/// are relative to.
 	pub(crate) out: &'a Path,
 	pub(crate) resolved: PathBuf,
 	pub(crate) go: &'a GoModule,
-	/// The facade's `rust-version`, which the glue's manifest declares.
-	pub(crate) rust_version: Option<String>,
 }
 
 /// An earlier export's record, which the next export into the same directory reads.
@@ -43,33 +38,67 @@ struct Stamp {
 	files: Vec<(PathBuf, String)>,
 }
 
-/// The record of the export into one directory.
-pub(crate) struct Reuse {
+/// Typestate: reuse stamp has been keyed, not yet checked against the output directory.
+pub(crate) struct Unchecked;
+
+/// Typestate: the earlier stamp has been invalidated, so new files may be written and
+/// recorded once.
+pub(crate) struct Forgotten;
+
+/// Outcome of checking an earlier export's stamp against the output directory.
+pub(crate) enum Checked {
+	/// Every file matched the earlier export; its binding names may be reused as-is.
+	Reused(Names),
+	/// Inputs or files differed; the earlier stamp is forgotten and ready to record after writing.
+	Stale(Reuse<Forgotten>),
+}
+
+/// The record of the export into one directory, parameterized by lifecycle state
+/// ([`Unchecked`] -> [`Forgotten`]).
+pub(crate) struct Reuse<S = Unchecked> {
 	/// Where it is kept.
 	path: PathBuf,
 	key: String,
+	_state: PhantomData<S>,
 }
 
-impl Reuse {
+impl Reuse<Unchecked> {
 	/// The record at `path` for an export of `inputs`.
 	pub(crate) fn new(path: PathBuf, inputs: &Inputs<'_>) -> Result<Self, String> {
 		let exe = std::env::current_exe().map_err(|err| format!("finding this executable: {err}"))?;
 		let exe = std::fs::read(&exe).map_err(|err| format!("reading {}: {err}", exe.display()))?;
 		let mut hasher = Hashing(StableHasher::new());
 		hasher.0.write(&exe);
-		merge::span::blank(|| serde_json::to_writer(&mut hasher, inputs))
+		rust2_ir::span::blank(|| serde_json::to_writer(&mut hasher, inputs))
 			.map_err(|err| format!("keying the export: {err}"))?;
 		Ok(Self {
 			path,
 			key: format!("{:016x}", Hasher::finish(&hasher.0)),
+			_state: PhantomData,
 		})
 	}
 
-	/// The names of the earlier export of the same inputs into `out`, once each file it wrote
-	/// is still as written and what the export no longer writes is pruned, as writing the
-	/// export again would leave them; `None` if there was none, a file differs, or a directory
-	/// holding one within those the export owns is a link, which pruning removes.
-	pub(crate) fn reused(&self, out: &Path, owned: &Owned) -> Result<Option<Names>, String> {
+	/// Check whether the earlier export of the same inputs into `out` is still intact, pruning
+	/// stale owned files on a hit. On a miss, forgets the earlier stamp before returning
+	/// [`Checked::Stale`] so new files cannot be written beside a stale stamp.
+	pub(crate) fn check(self, out: &Path, owned: &Owned) -> Result<Checked, String> {
+		if let Some(names) = self.reused(out, owned)? {
+			return Ok(Checked::Reused(names));
+		}
+		match std::fs::remove_file(&self.path) {
+			Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
+				return Err(format!("removing {}: {err}", self.path.display()));
+			}
+			_ => {}
+		}
+		Ok(Checked::Stale(Reuse {
+			path: self.path,
+			key: self.key,
+			_state: PhantomData,
+		}))
+	}
+
+	fn reused(&self, out: &Path, owned: &Owned) -> Result<Option<Names>, String> {
 		let Ok(json) = std::fs::read(&self.path) else {
 			return Ok(None);
 		};
@@ -89,27 +118,19 @@ impl Reuse {
 		owned.prune(&files.iter().map(PathBuf::as_path).collect::<HashSet<_>>())?;
 		Ok(Some(stamp.names))
 	}
+}
 
-	/// Forget the earlier export, before this one writes any file.
-	pub(crate) fn forget(&self) -> Result<(), String> {
-		match std::fs::remove_file(&self.path) {
-			Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
-				Err(format!("removing {}: {err}", self.path.display()))
-			}
-			_ => Ok(()),
-		}
-	}
-
+impl Reuse<Forgotten> {
 	/// Record the export of `files`, as [`hashed`] hashed them, once each is written, with
 	/// its `names`.
-	pub(crate) fn record(&self, files: Vec<(PathBuf, String)>, names: &Names) -> Result<(), String> {
+	pub(crate) fn record(self, files: Vec<(PathBuf, String)>, names: &Names) -> Result<(), String> {
 		let stamp = Stamp {
-			key: self.key.clone(),
+			key: self.key,
 			names: names.clone(),
 			files,
 		};
 		let json = serde_json::to_string(&stamp).map_err(|err| format!("writing {}: {err}", self.path.display()))?;
-		crate::driver::write(&self.path, &json)
+		rust2_ir::write(&self.path, &json)
 	}
 }
 

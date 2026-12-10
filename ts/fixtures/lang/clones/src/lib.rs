@@ -21,5 +21,6 @@ fn cases() -> Vec<(&'static str, Case)> {
 		("clones::clone_froms", clones::clone_froms),
 		("clones::repeats", clones::repeats),
 		("clones::sources", clones::sources),
+		("clones::marked", clones::marked),
 	]
 }

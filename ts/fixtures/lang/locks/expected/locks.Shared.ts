@@ -20,35 +20,55 @@ export class Shared<T> {
 }
 
 export function new$Option_u8(value: rs.u8 | undefined): Shared<rs.u8 | undefined> {
-	return new Shared(new rs.Arc(new rs.Mutex(value)));
+	const _3: rs.Mutex<rs.u8 | undefined> = new rs.Mutex(value);
+	return new Shared(new rs.Arc(_3));
 }
 
 export function new$String(value: rs.String): Shared<rs.String> {
-	return new Shared(new rs.Arc(new rs.Mutex(value)));
+	const _3: rs.Mutex<rs.String> = new rs.Mutex(value);
+	return new Shared(new rs.Arc(_3));
 }
 
 export function new$Vec_u8(value: rs.ByteVec): Shared<rs.ByteVec> {
-	return new Shared(new rs.Arc(new rs.Mutex(value)));
+	const _3: rs.Mutex<rs.ByteVec> = new rs.Mutex(value);
+	return new Shared(new rs.Arc(_3));
 }
 
 export function new$u32(value: rs.u32): Shared<rs.u32> {
-	return new Shared(new rs.Arc(new rs.Mutex(value)));
+	const _3: rs.Mutex<rs.u32> = new rs.Mutex(value);
+	return new Shared(new rs.Arc(_3));
 }
 
 export function lock$Option_u8(self: Shared<rs.u8 | undefined>): Held.Held<rs.u8 | undefined> {
-	return new Held.Held(rs.mutexLock(self._0.value));
+	const _4: rs.Mutex<rs.u8 | undefined> = self._0.value;
+	const _3: rs.Result<rs.Mutex<rs.u8 | undefined>, rs.Mutex<rs.u8 | undefined>> = rs.Ok(rs.mutexLock(_4));
+	return new Held.Held(rs.resultUnwrapOrElse(_3, (a0: rs.Mutex<rs.u8 | undefined>): rs.Mutex<rs.u8 | undefined> => {
+		return a0;
+	}));
 }
 
 export function lock$String(self: Shared<rs.String>): Held.Held<rs.String> {
-	return new Held.Held(rs.mutexLock(self._0.value));
+	const _4: rs.Mutex<rs.String> = self._0.value;
+	const _3: rs.Result<rs.Mutex<rs.String>, rs.Mutex<rs.String>> = rs.Ok(rs.mutexLock(_4));
+	return new Held.Held(rs.resultUnwrapOrElse(_3, (a0: rs.Mutex<rs.String>): rs.Mutex<rs.String> => {
+		return a0;
+	}));
 }
 
 export function lock$Vec_u8(self: Shared<rs.ByteVec>): Held.Held<rs.ByteVec> {
-	return new Held.Held(rs.mutexLock(self._0.value));
+	const _4: rs.Mutex<rs.ByteVec> = self._0.value;
+	const _3: rs.Result<rs.Mutex<rs.ByteVec>, rs.Mutex<rs.ByteVec>> = rs.Ok(rs.mutexLock(_4));
+	return new Held.Held(rs.resultUnwrapOrElse(_3, (a0: rs.Mutex<rs.ByteVec>): rs.Mutex<rs.ByteVec> => {
+		return a0;
+	}));
 }
 
 export function lock$u32(self: Shared<rs.u32>): Held.Held<rs.u32> {
-	return new Held.Held(rs.mutexLock(self._0.value));
+	const _4: rs.Mutex<rs.u32> = self._0.value;
+	const _3: rs.Result<rs.Mutex<rs.u32>, rs.Mutex<rs.u32>> = rs.Ok(rs.mutexLock(_4));
+	return new Held.Held(rs.resultUnwrapOrElse(_3, (a0: rs.Mutex<rs.u32>): rs.Mutex<rs.u32> => {
+		return a0;
+	}));
 }
 
 //# sourceMappingURL=locks.Shared.ts.map

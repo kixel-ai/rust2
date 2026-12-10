@@ -12,7 +12,8 @@ export function panicAdvance(errorInfo: TryGetError.TryGetError): never {
 }
 
 export function panicDoesNotFit(size: rs.usize, nbytes: rs.usize): never {
-	const args3 = [(f: rs.Formatter) => rs.usizeDisplay(size, f), (f: rs.Formatter) => rs.usizeDisplay(nbytes, f)];
+	const _9: rs.Fmt = (f: rs.Formatter) => rs.usizeDisplay(size, f);
+	const args3 = [_9, (f: rs.Formatter) => rs.usizeDisplay(nbytes, f)];
 	rs.panicFmt(["size too large: the integer type can fit ", args3[0], " bytes, but nbytes is ", args3[1]]);
 }
 

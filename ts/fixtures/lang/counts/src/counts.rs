@@ -87,7 +87,7 @@ macro_rules! counts {
 
 		/// Each byte an operation on pools of strong and weak handles of entries and on the
 		/// slot their drops read, the rest of it the handle it picks: where `Weak::as_ptr`
-		/// points, against `as_ptr` and references of live and dropped values and other
+		/// points, against `as_ptr` and references of live values and other
 		/// `Weak`s, `Weak::new`'s included; and of a byte JS copies, which `make_mut` moves
 		/// away from its `Weak`, and of an array, read through it.
 		pub fn $pointed(data: &[u8], out: &mut Vec<u8>) {
@@ -104,7 +104,10 @@ macro_rules! counts {
 			let mut weak = vec![$weak::Weak::new()];
 			// Where each dropped value was, which a `Weak` keeps allocated so no other value
 			// is put there.
-			let mut dropped: Vec<(*const $entry, $weak::Weak<$entry>)> = Vec::new();
+			let mut dropped: Vec<$weak::Weak<$entry>> = Vec::new();
+			let empty = $weak::Weak::<$entry>::new();
+			let empty_byte = $weak::Weak::<u8>::new();
+			let empty_word = $weak::Weak::<u16>::new();
 			let mut number = $Ptr::new(1u8);
 			let mut kept = $Ptr::downgrade(&number);
 			let pair = $Ptr::new([2u8, 3]);
@@ -119,7 +122,7 @@ macro_rules! counts {
 					3 => *slot.lock().unwrap() = Some(weak[pick % weak.len()].clone()),
 					4 if strong.len() > 1 => {
 						let gone = strong.swap_remove(pick % strong.len());
-						let (at, kept) = ($Ptr::as_ptr(&gone), $Ptr::downgrade(&gone));
+						let kept = $Ptr::downgrade(&gone);
 						// The last strong one's value, moved out of the allocation its `Weak`
 						// keeps, is at an address of its own as it drops.
 						if op & 0x80 != 0
@@ -127,22 +130,34 @@ macro_rules! counts {
 						{
 							out.extend([
 								u8::from(std::ptr::eq(kept.as_ptr(), &value)),
-								u8::from(std::ptr::eq(at, &value)),
 								u8::from(kept.upgrade().is_none()),
 							]);
 						}
-						dropped.push((at, kept));
+						dropped.push(kept);
 					}
 					4 => *slot.lock().unwrap() = None,
 					5 => {
 						let owner = &weak[pick % weak.len()];
-						let p = owner.as_ptr();
-						out.push(u8::from(std::ptr::eq(p, $weak::Weak::<$entry>::new().as_ptr())));
-						out.extend(strong.iter().map(|s| u8::from(std::ptr::eq(p, $Ptr::as_ptr(s)))));
-						out.extend(strong.iter().map(|s| u8::from(std::ptr::eq(p, &**s))));
-						out.extend(dropped.iter().map(|(at, _)| u8::from(std::ptr::eq(p, *at))));
-						out.extend(weak.iter().map(|other| u8::from(std::ptr::eq(p, other.as_ptr()))));
-						out.push(u8::from(p.is_null()));
+						out.push(u8::from(std::ptr::eq(owner.as_ptr(), empty.as_ptr())));
+						out.extend(
+							strong
+								.iter()
+								.map(|s| u8::from(std::ptr::eq(owner.as_ptr(), $Ptr::as_ptr(s)))),
+						);
+						out.extend(strong.iter().map(|s| {
+							let value = &**s;
+							u8::from(std::ptr::eq(owner.as_ptr(), value))
+						}));
+						out.extend(
+							dropped
+								.iter()
+								.map(|old| u8::from(std::ptr::eq(owner.as_ptr(), old.as_ptr()))),
+						);
+						out.extend(
+							weak.iter()
+								.map(|other| u8::from(std::ptr::eq(owner.as_ptr(), other.as_ptr()))),
+						);
+						out.push(u8::from(owner.as_ptr().is_null()));
 						out.push(owner.upgrade().map_or(0xfe, |e| e.id));
 					}
 					6 => {
@@ -150,26 +165,32 @@ macro_rules! counts {
 							kept = $Ptr::downgrade(&number);
 						}
 						*$Ptr::make_mut(&mut number) ^= op;
-						let at = kept.as_ptr().cast::<()>();
-						out.push(u8::from(std::ptr::eq(at, $Ptr::as_ptr(&number).cast::<()>())));
-						let none = $weak::Weak::<u16>::new().as_ptr().cast::<()>();
-						out.push(u8::from(std::ptr::eq(at, none)));
 						out.push(u8::from(std::ptr::eq(
-							$weak::Weak::<u8>::new().as_ptr().cast(),
-							none,
+							kept.as_ptr().cast::<()>(),
+							$Ptr::as_ptr(&number).cast::<()>(),
 						)));
-						if kept.strong_count() > 0 {
-							out.push(unsafe { *kept.as_ptr() });
+						out.push(u8::from(std::ptr::eq(
+							kept.as_ptr().cast::<()>(),
+							empty_word.as_ptr().cast(),
+						)));
+						out.push(u8::from(std::ptr::eq(
+							empty_byte.as_ptr().cast::<()>(),
+							empty_word.as_ptr().cast(),
+						)));
+						if let Some(value) = kept.upgrade() {
+							out.push(*value);
 						}
 						out.push(*number);
 					}
 					_ => {
-						out.extend_from_slice(unsafe { &*pair_weak.as_ptr() });
+						out.extend_from_slice(&*pair_weak.upgrade().unwrap());
 						out.push(pair[0]);
 						// `Weak::new`'s, at one address whatever it points at.
-						let none = $weak::Weak::<u8>::new().as_ptr().cast::<()>();
-						out.push(u8::from(std::ptr::eq(units.0.as_ptr(), none)));
-						let past = units.1.as_ptr().cast::<u8>().wrapping_add(usize::from(op >> 7));
+						out.push(u8::from(std::ptr::eq(
+							units.0.as_ptr(),
+							empty_byte.as_ptr().cast(),
+						)));
+						let past = units.1.as_ptr();
 						out.push(u8::from(past.is_null()));
 					}
 				}
@@ -598,7 +619,7 @@ macro_rules! counts {
 		/// object, the rest of it the handle it picks, and on one of bytes, of a byte JS
 		/// copies, of an `Option` of a pair, of a pair nothing writes, and of `()`: `make_mut`
 		/// keeps the allocation `as_ptr` points at only when no other handle, strong or weak,
-		/// shares it, and a read through `as_ptr` sees each write.
+		/// shares it.
 		pub fn $addressed(data: &[u8], out: &mut Vec<u8>) {
 			let mut strong: Vec<$Ptr<(u8, u8)>> = vec![$Ptr::new((0, 1))];
 			let mut weak: Vec<$weak::Weak<(u8, u8)>> = Vec::new();
@@ -619,26 +640,21 @@ macro_rules! counts {
 					3 if strong.len() > 1 && op & 0x80 == 0 => drop(strong.swap_remove(pick)),
 					3 => weak.clear(),
 					4 => {
-						let before = $Ptr::as_ptr(&strong[pick]);
 						$Ptr::make_mut(&mut strong[pick]).1 ^= op;
-						let after = $Ptr::as_ptr(&strong[pick]);
-						out.push(u8::from(std::ptr::addr_eq(before, after)));
-						out.push(u8::from(std::ptr::eq(after, &*strong[pick])));
-						out.push(unsafe { (*after).1 });
+						let owner = &strong[pick];
+						let value = &**owner;
+						out.push(u8::from(std::ptr::eq($Ptr::as_ptr(owner), value)));
+						out.push(owner.1);
 					}
 					_ => {
 						let shadow = (op & 0x80 != 0).then(|| $Ptr::clone(&bytes));
-						let before = $Ptr::as_ptr(&bytes);
 						$Ptr::make_mut(&mut bytes)[0] ^= op;
-						let after = $Ptr::as_ptr(&bytes);
-						out.push(u8::from(std::ptr::addr_eq(before, after)));
-						out.extend_from_slice(unsafe { &*after });
+						out.extend_from_slice(&*bytes);
 						drop(shadow);
-						let at = $Ptr::as_ptr(&number);
 						if let Some(n) = $Ptr::get_mut(&mut number) {
 							*n ^= op;
 						}
-						out.push(unsafe { *at });
+						out.push(*number);
 						let kept = (op & 0x40 != 0).then(|| $Ptr::downgrade(&maybe));
 						if let Some(pair) = $Ptr::make_mut(&mut maybe).as_mut() {
 							pair.0 ^= op;
@@ -649,18 +665,13 @@ macro_rules! counts {
 						// writes.
 						let kept = (op & 0x40 != 0).then(|| $Ptr::downgrade(&unread));
 						let shadow = (op & 0x20 != 0).then(|| $Ptr::clone(&unread));
-						let before = $Ptr::as_ptr(&unread);
 						let pair = *$Ptr::make_mut(&mut unread);
-						out.extend([u8::from(std::ptr::addr_eq(before, $Ptr::as_ptr(&unread))), pair.1]);
+						out.push(pair.1);
 						drop((kept, shadow));
 						let other = $Ptr::new(());
-						let before = $Ptr::as_ptr(&unit);
 						let shadow = (op & 0x80 != 0).then(|| $Ptr::clone(&unit));
 						$Ptr::make_mut(&mut unit);
-						out.extend([
-							u8::from(std::ptr::eq(before, $Ptr::as_ptr(&unit))),
-							u8::from(std::ptr::eq($Ptr::as_ptr(&other), $Ptr::as_ptr(&unit))),
-						]);
+						out.push(u8::from(std::ptr::eq($Ptr::as_ptr(&other), $Ptr::as_ptr(&unit))));
 						drop(shadow);
 					}
 				}

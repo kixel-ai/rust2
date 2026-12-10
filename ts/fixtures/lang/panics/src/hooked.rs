@@ -55,9 +55,9 @@ fn record(info: &PanicHookInfo<'_>) {
 /// `file`, with std's source under one name. The native build names std's code by the
 /// sysroot's copy of its source where it compiled that code into this crate, as it does a
 /// generic or inlined function, and by `/rustc/<commit>/library/` where std's own build
-/// did, as the translation always does.
+/// did, as the translation always does. Windows' sysroot copy mixes `\` into its path.
 fn std_named(file: &str) -> String {
-	match file.split_once("/library/") {
+	match file.replace('\\', "/").split_once("/library/") {
 		Some((root, rest)) if root.starts_with("/rustc/") || root.ends_with("/lib/rustlib/src/rust") => {
 			format!("<std>/library/{rest}")
 		}
@@ -585,5 +585,17 @@ pub fn tokio_stock(_kind: u8, data: &[u8], out: &mut Vec<u8>) {
 		if let Poll::Ready(Ok(n)) = Pin::new(&mut rx).poll(&mut cx) {
 			out.push(n);
 		}
+	}
+}
+
+/// Fixed-capacity overflow and invalid removals report their respective panic sites.
+pub fn fixed_panics(kind: u8, _: &[u8], out: &mut Vec<u8>) {
+	hook();
+	let mut text = arrayvec::ArrayString::<3>::new();
+	text.push_str("é");
+	match kind % 3 {
+		0 => text.push_str("é"),
+		1 => out.push(text.remove(1) as u8),
+		_ => out.push(text.remove(2) as u8),
 	}
 }

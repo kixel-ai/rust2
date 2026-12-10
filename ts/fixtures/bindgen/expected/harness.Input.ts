@@ -13,16 +13,16 @@ export interface Input {
 }
 
 export function u8(self: Input): rs.u8 {
-	const _6Data: Uint8Array = self._0Data;
-	const _6Start: number = self._0Start;
-	const _6Len: number = self._0Len;
-	if (_6Len === 0) {
+	const _6: rs.ByteSlice = new rs.ByteSlice(self._0Data, self._0Start, self._0Len);
+	const _2: [rs.u8, rs.ByteSlice] | undefined = rs.byteSliceSplitFirst(_6);
+	if (_2 === undefined) {
 		return 0;
 	}
-	const b: rs.u8 = _6Data[_6Start];
-	self._0Data = _6Data;
-	self._0Start = _6Start + 1;
-	self._0Len = _6Len - 1;
+	const b: rs.u8 = _2[0];
+	const slice = _2[1];
+	self._0Data = slice.data;
+	self._0Start = slice.start;
+	self._0Len = slice.length;
 	return b;
 }
 
@@ -38,7 +38,8 @@ export function bytes$16(self: Input): Uint8Array {
 	let iterI: number = _4.start;
 	const iterE: number = _4.start + _4.length;
 	while (iterI < iterE) {
-		iterS[iterI++] = u8(self);
+		const _6: number = iterI++;
+		iterS[_6] = u8(self);
 	}
 	return copy$array_u8(buf);
 }
@@ -50,7 +51,8 @@ export function bytes$4(self: Input): Uint8Array {
 	let iterI: number = _4.start;
 	const iterE: number = _4.start + _4.length;
 	while (iterI < iterE) {
-		iterS[iterI++] = u8(self);
+		const _6: number = iterI++;
+		iterS[_6] = u8(self);
 	}
 	return copy$array_u8(buf);
 }
@@ -62,51 +64,59 @@ export function bytes$8(self: Input): Uint8Array {
 	let iterI: number = _4.start;
 	const iterE: number = _4.start + _4.length;
 	while (iterI < iterE) {
-		iterS[iterI++] = u8(self);
+		const _6: number = iterI++;
+		iterS[_6] = u8(self);
 	}
 	return copy$array_u8(buf);
 }
 
 export function u32(self: Input): rs.u32 {
-	return rs.u32FromBeBytes(bytes$4(self).slice().reverse());
+	const _2: Uint8Array = bytes$4(self);
+	return rs.u32FromBeBytes(_2.slice().reverse());
 }
 
 export function u64(self: Input): rs.u64 {
-	return rs.u64FromBeBytes(bytes$8(self).slice().reverse());
+	const _2: Uint8Array = bytes$8(self);
+	return rs.u64FromBeBytes(_2.slice().reverse());
 }
 
 export function u128(self: Input): rs.u128 {
-	return rs.u128FromBeBytes(bytes$16(self).slice().reverse());
+	const _2: Uint8Array = bytes$16(self);
+	return rs.u128FromBeBytes(_2.slice().reverse());
 }
 
 /** A double: an edge, or one of any bits. */
 export function f64(self: Input): rs.f64 {
-	const _3: rs.f64 | undefined = rs.sliceGet(rs.sliceFrom([0.0, -0.0, 1.5, -2.5, NaN, Infinity, -Infinity, 4294967301.0, 2147483648.0, -2147483649.0, 9007199254740994.0, 1e300, 5e-324, 255.5, -1.0, 65535.5, -128.5, 1.8446744073709552e19]), rs.u8Rem(u8(self), 32) as rs.usize);
+	const _7: rs.u8 = rs.u8Rem(u8(self), 32);
+	const _6: rs.usize = _7 as rs.usize;
+	const _3: rs.f64 | undefined = rs.sliceGet(rs.sliceFrom([0.0, -0.0, 1.5, -2.5, NaN, Infinity, -Infinity, 4294967301.0, 2147483648.0, -2147483649.0, 9007199254740994.0, 1e300, 5e-324, 255.5, -1.0, 65535.5, -128.5, 1.8446744073709552e19]), _6);
 	if (_3 === undefined) {
-		return rs.f64FromBits(u64(self));
+		const _11: rs.u64 = u64(self);
+		return rs.f64FromBits(_11);
 	}
 	return _3;
 }
 
 /** Up to 15 bytes. */
 export function slice(self: Input): rs.ByteSlice {
-	const len: rs.usize = rs.min(rs.u8Rem(u8(self), 16) as rs.usize, self._0Len);
-	const _11Data: Uint8Array = self._0Data;
-	const _11Start: number = self._0Start;
-	const _11Len: number = self._0Len;
-	if (len > _11Len) {
-		rs.panic("mid > len");
-	}
-	const taken: rs.ByteSlice = new rs.ByteSlice(_11Data, _11Start, len);
-	self._0Data = _11Data;
-	self._0Start = _11Start + len;
-	self._0Len = _11Len - len;
-	return taken;
+	const _4: rs.u8 = rs.u8Rem(u8(self), 16);
+	const _3: rs.usize = _4 as rs.usize;
+	const _7: rs.usize = new rs.ByteSlice(self._0Data, self._0Start, self._0Len).length;
+	const len: rs.usize = rs.min(_3, _7);
+	const _11: rs.ByteSlice = new rs.ByteSlice(self._0Data, self._0Start, self._0Len);
+	const _9: [rs.ByteSlice, rs.ByteSlice] = rs.byteSliceSplitAt(_11, len);
+	const slice = _9[1];
+	self._0Data = slice.data;
+	self._0Start = slice.start;
+	self._0Len = slice.length;
+	return _9[0];
 }
 
 /** Text from up to 15 bytes, each malformed sequence as U+FFFD. */
 export function text(self: Input): rs.String {
-	return rs.strCowIntoOwned(rs.stringFromUtf8Lossy(slice(self)));
+	const _3: rs.ByteSlice = slice(self);
+	const _2: rs.StrCow = rs.stringFromUtf8Lossy(_3);
+	return rs.strCowIntoOwned(_2);
 }
 
 /** A JS value of each kind the cases read. */
@@ -125,51 +135,59 @@ export function value(self: Input): rs.JsValue {
 		return false;
 	}
 	if (_2 === 4) {
-		return fromF64$wasm_bindgen_JsValue(f64(self));
+		const _5: rs.f64 = f64(self);
+		return fromF64$wasm_bindgen_JsValue(_5);
 	}
 	if (_2 === 5) {
-		return wasm_bindgen_fromStr$wasm_bindgen_JsValue(text(self).v);
+		const _8: rs.String = text(self);
+		const _6: string = _8.v;
+		return wasm_bindgen_fromStr$wasm_bindgen_JsValue(_6);
 	}
 	if (_2 === 6) {
-		return wasm_bindgen_from$convert_From_i64_wasm_bindgen_JsValue(rs.i64Cast(u64(self)));
+		const _9: rs.i64 = rs.i64Cast(u64(self));
+		return wasm_bindgen_from$convert_From_i64_wasm_bindgen_JsValue(_9);
 	}
 	if (_2 === 7) {
 		const _12: rs.ByteSlice = slice(self);
-		return rs.jsGlobal("Array").from(rs.byteSliceView(_12)) as rs.JsValue;
+		const _11: rs.JsValue = rs.jsGlobal("Array").from(rs.byteSliceView(_12)) as rs.JsValue;
+		return _11;
 	}
 	if (_2 === 8) {
-		return js_sys_from$convert_From_ref_slice_u8_js_sys_Uint8Array(slice(self));
+		const _14: rs.ByteSlice = slice(self);
+		const _13: rs.JsValue = js_sys_from$convert_From_ref_slice_u8_js_sys_Uint8Array(_14);
+		return _13;
 	}
 	if (_2 === 9) {
-		return new (rs.jsGlobal("Object"))() as rs.JsValue;
+		const _15: rs.JsValue = new (rs.jsGlobal("Object"))() as rs.JsValue;
+		return _15;
 	}
 	if (_2 === 10) {
-		return wasm_bindgen_from$convert_From_u32_wasm_bindgen_JsValue(rs.u32Rem(u32(self), 1000));
+		const _16: rs.u32 = rs.u32Rem(u32(self), 1000);
+		return wasm_bindgen_from$convert_From_u32_wasm_bindgen_JsValue(_16);
 	}
-	const _20: rs.Slice<rs.u16> = rs.sliceFrom(units(self).items);
-	return rs.jsSpreadMethod(rs.jsGlobal("String"), "fromCharCode", [], rs.jsTyped(rs.global.Uint16Array, _20, false)) as rs.JsValue;
+	const _22: rs.Vec<rs.u16> = units(self);
+	const _20: rs.Slice<rs.u16> = rs.sliceFrom(_22.items);
+	const _19: rs.JsValue = rs.jsSpreadMethod(rs.jsGlobal("String"), "fromCharCode", [], rs.jsTyped(rs.global.Uint16Array, _20, false)) as rs.JsValue;
+	return _19;
 }
 
 /** UTF-16 code units, lone surrogates among them. */
 export function units(self: Input): rs.Vec<rs.u16> {
-	let start = 0;
-	let end = rs.u8Rem(u8(self), 6);
-	const f = (_2: rs.u8): rs.u16 => {
+	const _6: rs.Range<rs.u8> = new rs.Range(0, rs.u8Rem(u8(self), 6));
+	const _5: rs.Iter<rs.u16> = rs.iterMap(_6, (_2: rs.u8): rs.u16 => {
 		const _32: rs.u8 = rs.u8Rem(u8(self), 4);
 		if (_32 === 0) {
-			return 55296 | u8(self) as rs.u16;
+			const _72: rs.u8 = u8(self);
+			return 55296 | _72 as rs.u16;
 		}
 		if (_32 === 1) {
-			return 56320 | u8(self) as rs.u16;
+			const _9: rs.u8 = u8(self);
+			return 56320 | _9 as rs.u16;
 		}
-		return (u8(self) as rs.u16) | 64;
-	};
-	const v: rs.Vec<rs.u16> = rs.vecWithCapacity(Math.max(end - start, 0), 2);
-	while (!(start >= end)) {
-		const y: rs.u16 = f(start++);
-		v.items.push(y);
-	}
-	return v;
+		const _11: rs.u8 = u8(self);
+		return (_11 as rs.u16) | 64;
+	});
+	return rs.iterToVec(_5, undefined, 2, true);
 }
 
 //# sourceMappingURL=harness.Input.ts.map

@@ -7,7 +7,6 @@ import * as BroadcastConsumer from "./web/BroadcastConsumer.ts";
 import * as Client from "./web/Client.ts";
 import * as Driver from "./web/Driver.ts";
 import * as Error_ from "./web/Error_.ts";
-import * as FrameFrame from "./web/FrameFrame.ts";
 import * as GroupConsumer from "./web/GroupConsumer.ts";
 import * as OriginConsumer from "./web/OriginConsumer.ts";
 import * as OriginProducer from "./web/OriginProducer.ts";
@@ -31,7 +30,7 @@ export async function subscribe(
 	first: (line: string) => void,
 ): Promise<string[]> {
 	const lines: string[] = [];
-	const [subOrigin, originDriving] = origin(2);
+	const [subOrigin, originDriving] = origin();
 	const client = Client.withSubscriber(Client.new$(), OriginProducer.clone(subOrigin));
 	const [session, driver] = ok(await Client.connectSession(client, moq.clockNow(), side), "connectSession");
 	client[Symbol.dispose]();
@@ -47,11 +46,14 @@ export async function subscribe(
 			write(g);
 			using group = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
 			for (;;) {
-				using read = ok(await GroupConsumer.readFrame(group), "readFrame");
+				const read = ok(await GroupConsumer.readFrame(group), "readFrame");
 				if (read === undefined) break;
-				const ms = ok(Timestamp.asMillis(FrameFrame.timestampGet(read)), "asMillis");
-				using payload = FrameFrame.payloadGet(read);
-				const line = `group ${g} frame ${ms} ms ${hex(payload.slice())}`;
+				// A wire without frame timestamps delivers the group's unscaled key.
+				const timestamp =
+					Timestamp.scale(read.timestamp) === undefined
+						? `key ${Timestamp.value(read.timestamp)}`
+						: `${ok(Timestamp.asMillis(read.timestamp), "asMillis")} ms`;
+				const line = `group ${g} frame ${timestamp} ${hex(read.payload)}`;
 				if (lines.length === 0) first(line);
 				lines.push(line);
 			}

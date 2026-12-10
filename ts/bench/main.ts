@@ -16,7 +16,7 @@ import { parseArgs } from "node:util";
 import type { BunPlugin } from "bun";
 
 import { Wasm } from "../tests/wasm.ts";
-import { type Built, build, type Step } from "./build.ts";
+import { type Built, build, type Step, writeStd } from "./build.ts";
 import type { Config } from "./entry.ts";
 import { type Cold, hex, type Timing } from "./time.ts";
 import { handoffs, type Workload, workloads } from "./workloads.ts";
@@ -174,6 +174,16 @@ export function run(input: Uint8Array): Uint8Array {
 // Each fixture's routes, built from its Rust source, each step timed.
 const tools = { ts: arg("rust2-ts"), ffi: arg("rust2-ffi"), root: resolve(import.meta.dir, ".."), out: join(out, "build"), scratch: join(out, "scratch") };
 await mkdir(tools.out, { recursive: true });
+// The `@rust2/std` the bindings import, from the same exporter, as an app installs it: its JavaScript.
+const std = join(out, "std");
+await rm(std, { recursive: true, force: true });
+writeStd(tools.ffi, std);
+const stdPackage: BunPlugin = {
+	name: "@rust2/std",
+	setup(build) {
+		build.onResolve({ filter: /^@rust2\/std$/ }, () => ({ path: join(std, "web", "std.js") }));
+	},
+};
 const codec = await build("codec", join(out, "translated"), tools);
 const task = await build("task", join(out, "task"), tools);
 await rm(tools.scratch, { recursive: true, force: true });
@@ -197,7 +207,7 @@ async function ship(built: Built, prefix: string, hand: string, translated: stri
 		checked: await read(built.checked),
 		lowered: await bundle(built.lowered, [], steps, "wasm2js's bundle"),
 		exported: await read(built.exported),
-		binding: await bundle(await webEntry(built, `${prefix}rust2-wasm.wasm`), [], steps, "rust2-wasm's bundle"),
+		binding: await bundle(await webEntry(built, `${prefix}rust2-wasm.wasm`), [stdPackage], steps, "rust2-wasm's bundle"),
 		hand: await bundle(hand, plugins, steps, "hand-written's bundle"),
 		translation: await bundle(translated, [], steps, "translated's bundle"),
 		steps,

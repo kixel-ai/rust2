@@ -88,7 +88,12 @@ class Run:
         exes = [m["executable"] for m in map(json.loads, built.stdout.splitlines()) if m.get("reason") == "compiler-artifact" and m.get("executable")]
         if len(exes) != 1:
             sys.exit(f"cargo build in {cwd} built {len(exes)} executables, not one")
-        return exes[0]
+        # A copy: mbx collects a managed target directory, executables included, when its
+        # disk runs short, which a run of many minutes can meet.
+        exe = OUT / "bin" / Path(exes[0]).name
+        exe.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(exes[0], exe)
+        return exe
 
     def stage(self, name, *cmd, cwd=ROOT, env=None, capture=False):
         """Run one timed stage of the current row: wall and CPU seconds, and the load."""

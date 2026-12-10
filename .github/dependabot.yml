@@ -10,6 +10,10 @@ updates:
       interval: "weekly"
     cooldown:
       default-days: 7
+    # nixpkgs follows quest's, so it moves only with a quest bump; locking it apart
+    # splits the dev shell and caches from every other repository's.
+    ignore:
+      - dependency-name: "nixpkgs"
     groups:
       nix:
         patterns:

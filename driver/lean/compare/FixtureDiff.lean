@@ -93,6 +93,13 @@ def char : D Char := do
   if n.isValidChar then pure (Char.ofNat n) else throw "not a char"
 def queue (d : D α) : D (Rust.VecDeque α) := do pure ⟨(← arr d).toList⟩
 def held : D cases.calls.Held := do pure { n := ← u8, seen := ← arr u8 }
+/-- A `Short` as native Rust made it: inline when it fits, a shared suffix, joined, or static. -/
+def shortMade : D fixture_dep.short.Short := do
+  let a ← str; let b ← str; let how ← u8
+  if how == 3 then pure ⟨.Static a⟩ else
+  match (cases.short.made a b how).run with
+  | some (.ok x) => pure x
+  | _ => throw "made: Lean failed where Rust returned"
 
 open cases.text cases.adaptors in
 def case : D (List String) := do
@@ -402,6 +409,31 @@ def case : D (List String) := do
     let windowed ← expect "windowed" (cases.formats.windowed m win k)
       (pair (arr u8) (pair u64 (pair (opt u8) (opt u8))))
     pure (shown ++ picky ++ long ++ plain ++ checked ++ labeled ++ spanned ++ named ++ windowed)
+  | 60 =>
+    let x ← shortMade; let y ← shortMade; let n ← u8
+    let compared ← expect "short_compared" (cases.short.compared x y n)
+      (pair (pair ordering boolean) (pair str (pair boolean (pair ordering boolean))))
+    let picked ← expect "short_picked" (cases.short.picked x y)
+      (pair (pair boolean boolean) (pair ordering (pair str str)))
+    let k ← nat
+    let mut keys := #[]
+    for _ in [0:k] do keys := keys.push (← shortMade)
+    let q ← str; let lo ← str; let hi ← str
+    let keyed ← expect "short_keyed" (cases.short.keyed keys q lo hi)
+      (pair (pair (opt u8) boolean) (pair boolean (pair (arr u8) u64)))
+    let v ← arr u8; let k ← u8
+    let mixed ← expect "short_mixed" (cases.short.mixed v k)
+      (pair (pair (arr u8) boolean) (pair boolean (pair boolean (pair ordering u64))))
+    let by' ← u8
+    let keyedMut ← expect "short_keyed_mut" (cases.short.keyed_mut keys q by')
+      (pair (pair (opt u8) (opt u8)) (pair (opt u8) (pair boolean u64)))
+    let gathered ← expect "short_gathered" (cases.short.gathered v k) (pair (arr u8) (pair (arr u8) (arr u8)))
+    let a ← u8; let b ← u8
+    let held ← expect "short_held" (pure (cases.short.held a b)) (pair boolean ordering)
+    let buf ← arr u8; let start ← u8; let s ← arr u8
+    let put ← if h : buf.size = 4 then expect "short_put" (cases.short.put ⟨buf, h⟩ start s) (arr u8)
+      else throw "put: not four bytes"
+    pure (compared ++ picked ++ keyed ++ mixed ++ keyedMut ++ gathered ++ held ++ put)
   | _ => throw "kind"
 
 def main (args : List String) : IO UInt32 := do

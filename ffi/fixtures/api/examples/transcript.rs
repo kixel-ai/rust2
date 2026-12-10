@@ -365,6 +365,18 @@ fn main() {
 	println!("shifted {} {}", shifted.millis(), shifted == moment.after(500));
 	println!("wrapped {} {}", moment.after(u64::MAX).millis(), moment == shifted);
 
+	// A `Clone` or `PartialEq` merely claiming to be derived runs as Rust's: no copy shares a
+	// handle in place of the clone, and no comparison of bytes stands in for the equality.
+	let fudged = api::Fudged::new(1);
+	println!("fudged {} {}", fudged.clone().n(), fudged.n());
+	let loose = api::Loose::new(1, 2);
+	println!(
+		"loose {} {} {}",
+		loose == api::Loose::new(1, 3),
+		loose == api::Loose::new(2, 2),
+		loose.tag()
+	);
+
 	// A value with padding, or bytes that vary, is a handle, as no table says where padding is.
 	let gap = api::Gap::new(7, 3);
 	println!("gap {} {}", gap.sum(), gap == api::Gap::new(7, 3));
@@ -1233,6 +1245,55 @@ fn main() {
 	println!("local fresh {}", api::local_or_new(None).bump());
 	println!("local either {}", api::bump_either(None, &shared));
 	local_later(&local);
+	// A `&mut self` method of a record and of a data enum writes back the caller's copy.
+	let mut walk = api::Walk {
+		taken: 1,
+		last: "a".to_string(),
+	};
+	let before = walk.step(2, "b");
+	println!("walk {before} {} {}", walk.taken, walk.last);
+	let mut lamp = api::Lamp::Off;
+	let on = lamp.toggle();
+	println!("lamp {on} {}", lamp == api::Lamp::On { level: 1 });
+	// A `()` error, which a language raises or returns as its runtime's unit error.
+	match api::halve(6) {
+		Ok(half) => println!("halve 6 {half}"),
+		Err(_) => println!("halve 6 odd"),
+	}
+	match api::halve(7) {
+		Ok(half) => println!("halve 7 {half}"),
+		Err(_) => println!("halve 7 odd"),
+	}
+	// An `Arc` crosses as its object's handle, shared rather than copied, and an owned
+	// handle's value moves into a new one.
+	let pinboard = api::shared_pinboard();
+	pinboard.post("a");
+	println!(
+		"pinboard {} {}",
+		pinboard.take_posts(),
+		api::is_shared_pinboard(pinboard, "b")
+	);
+	println!(
+		"own pinboard {}",
+		api::is_shared_pinboard(Arc::new(api::Pinboard::new()), "c")
+	);
+	println!("shared posts {}", api::shared_pinboard().take_posts());
+	// An `Option` inside another, and an array checked for its length.
+	println!(
+		"given {} {} {}",
+		api::given(None),
+		api::given(Some(None)),
+		api::given(Some(Some(3)))
+	);
+	println!("sum three {}", api::sum_three([1, 2, 3]));
+	// The widest integers, a `Result` inside a list, and a `HashMap` each way.
+	println!(
+		"negated wide {} {}",
+		api::negated_wide(170141183460469231731687303715884105727),
+		api::negated_wide(-5)
+	);
+	println!("results {}", api::described(api::doubled_results(api::results(3))));
+	println!("count of {}", api::count_of(api::word_counts("a b a"), "a"));
 }
 
 struct Count(AtomicUsize);
@@ -1245,6 +1306,7 @@ impl Wake for Count {
 
 /// A channel's futures, polled by hand: what each language says with its own futures.
 fn channel() {
+	timeout_output();
 	let channel = Channel::new();
 	let count = Arc::new(Count(AtomicUsize::new(0)));
 	let waker = Waker::from(count.clone());
@@ -1321,6 +1383,71 @@ fn channel() {
 	waiter.waker().clone().wake();
 	waiter.context().waker().clone().wake();
 	println!("woken {}", count.0.load(Ordering::Relaxed));
+}
+
+/// The native ownership checks for a timeout wrapping a value-producing input.
+fn timeout_output() {
+	use std::future::{pending, ready};
+	use std::sync::mpsc;
+
+	let mut cx = Context::from_waker(Waker::noop());
+	let before = api::dropped();
+	let mut success = Box::pin(api::within(0, ready(api::Token::new(u32::MAX))));
+	let Poll::Ready(Ok(token)) = success.as_mut().poll(&mut cx) else {
+		panic!("a ready input wins at the deadline");
+	};
+	drop(success);
+	assert_eq!(token.id, u32::MAX);
+	assert_eq!(api::dropped(), before);
+	drop(token);
+	assert_eq!(api::dropped(), before + 1);
+
+	let now = Stamp::from_millis(u64::MAX);
+	let past = Stamp::from_millis(1);
+	let mut at = pin!(api::within_at(now, past, ready(u64::MAX)));
+	assert!(matches!(at.as_mut().poll(&mut cx), Poll::Ready(Ok(u64::MAX))));
+	let mut at = pin!(api::within_at(now, past, pending::<u64>()));
+	assert!(matches!(
+		at.as_mut().poll(&mut cx),
+		Poll::Ready(Err(api::Error::Overflow))
+	));
+	let input = ready(Err::<u64, _>(api::Error::Overflow));
+	let mut at = pin!(api::within_at(now, past, input));
+	assert!(matches!(
+		at.as_mut().poll(&mut cx),
+		Poll::Ready(Ok(Err(api::Error::Overflow)))
+	));
+
+	let held = api::Token::new(1);
+	let unpolled = api::within(1, async move {
+		pending::<()>().await;
+		held
+	});
+	drop(unpolled);
+	assert_eq!(api::dropped(), before + 2);
+
+	// A producer that finishes after the timeout still owns the undelivered output.
+	let (send, receive) = mpsc::channel::<api::Token>();
+	let input = std::future::poll_fn(move |_| match receive.try_recv() {
+		Ok(token) => Poll::Ready(token),
+		Err(mpsc::TryRecvError::Empty) => Poll::Pending,
+		Err(mpsc::TryRecvError::Disconnected) => panic!("producer dropped before the timeout"),
+	});
+	let timeout = api::within(0, input);
+	{
+		let mut timeout = pin!(timeout);
+		assert!(matches!(
+			timeout.as_mut().poll(&mut cx),
+			Poll::Ready(Err(api::Error::Overflow))
+		));
+	}
+	let late = send
+		.send(api::Token::new(2))
+		.expect_err("timeout dropped the receiver")
+		.0;
+	assert_eq!(api::dropped(), before + 2);
+	drop(late);
+	assert_eq!(api::dropped(), before + 3);
 }
 
 /// A kept closure: called again at the instant it asks for, then once its waiter wakes.

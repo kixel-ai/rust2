@@ -522,7 +522,10 @@ pub fn check_status(status: i32, what: &str) -> R<()> {
 	if status == 0 {
 		return Ok(());
 	}
-	let message = format!("{what}: {}", rt::Status::text(status).to_string_lossy());
+	let mut message = format!("{what}: {}", rt::Status::text(status).to_string_lossy());
+	if let Some(holder) = super::holder() {
+		message = format!("{message} by {holder}");
+	}
 	// A value moved out or outlived is as a closed one, and any other check is a misuse.
 	// SAFETY: static exception types.
 	let exc = match rt::Status::of(status) {
@@ -550,8 +553,8 @@ impl Drop for Scope {
 				let (mut kind, mut value, mut trace) = (null_mut(), null_mut(), null_mut());
 				PyErr_Fetch(&mut kind, &mut value, &mut trace);
 				while let Some(future) = self.futures.pop() {
-					// An awaitable the call never took.
-					pollable_free(future.data);
+					// An awaitable the call never took, so a supplied future the caller still owns.
+					pollable_discard(future.data);
 				}
 				PyErr_Restore(kind, value, trace);
 			}
@@ -591,8 +594,9 @@ fn registry() -> &'static Registry {
 
 /// The runtime's entries, at the start of the registry: the awaitable a pending future
 /// is, the runtime's `Duration`, `_resume`, which schedules the running loop's dispatch,
-/// `Waker`, `_Pollable`, which runs an awaitable Rust polls, `ipaddress`'s two classes, and
-/// `_drains`, which returns the running loop's queue.
+/// `Waker`, `_Pollable`, which runs an awaitable Rust polls, `ipaddress`'s two classes,
+/// `_drains`, which returns the running loop's queue, and the runtime's `Str`, `Scalar`, and
+/// `NonZero`.
 pub const T_FUTURE: usize = 0;
 const T_DURATION: usize = 1;
 const T_RESUME: usize = 2;
@@ -601,6 +605,9 @@ const T_POLLABLE: usize = 4;
 const T_IPV4: usize = 5;
 const T_IPV6: usize = 6;
 const T_DRAINS: usize = 7;
+const T_STR: usize = 8;
+const T_SCALAR: usize = 9;
+const T_NONZERO: usize = 10;
 
 /// The class registered at `index`.
 pub fn ty(index: usize) -> *mut PyObject {
@@ -779,12 +786,28 @@ pub fn int_in<T: TryFrom<i128>>(obj: *mut PyObject) -> R<T> {
 	T::try_from(value).or_else(|_| overflow_int::<T>())
 }
 
-/// A `NonZero<T>`'s integer, as `int_in`, with a zero raising `ValueError`.
+/// A `NonZero<T>`'s integer, from the runtime's `NonZero`, as `int_in`: one made bypassing
+/// its constructor, which checks it, raises `ValueError` for a zero still.
 pub fn nonzero_in<T: TryFrom<i128> + Default + PartialEq>(obj: *mut PyObject) -> R<T> {
+	if !is(obj, T_NONZERO) {
+		return expected(obj, T_NONZERO);
+	}
 	let value = int_in::<T>(obj)?;
 	match value == T::default() {
 		true => value_error("a NonZero is zero"),
 		false => Ok(value),
+	}
+}
+
+/// The runtime's `NonZero` of a nonzero `int` Rust returned, made by `int`'s own
+/// constructor, which skips `NonZero`'s Python `__new__`, whose check a `NonZero<T>` passes.
+pub fn nonzero_out(int: R<Obj>) -> R<Obj> {
+	let args = tuple(vec![int])?;
+	// SAFETY: the thread is attached; `int`'s `tp_new` takes a subclass and, as `int(x)`
+	// does, its arguments.
+	unsafe {
+		let new: newfunc = std::mem::transmute(PyType_GetSlot(&raw mut PyLong_Type, Py_tp_new));
+		Obj::new(new(ty(T_NONZERO).cast(), args.ptr(), null_mut()))
 	}
 }
 
@@ -836,6 +859,77 @@ pub fn u128_out(value: rt::U128) -> R<Obj> {
 	}
 }
 
+/// An `i128`'s two's complement bits, from any `int` or object with `__index__` in its range.
+pub fn i128_in(obj: *mut PyObject) -> R<rt::U128> {
+	// SAFETY: the thread is attached, and `obj` is live.
+	unsafe {
+		let index = Obj::new(PyNumber_Index(obj))?;
+		let shift = uint_out(64)?;
+		// `>>` floors, so an `i128`'s high half is an `i64`, its sign included.
+		let high = Obj::new(PyNumber_Rshift(index.ptr(), shift.ptr()))?;
+		let mut over = 0;
+		let hi = PyLong_AsLongLongAndOverflow(high.ptr(), &mut over);
+		if over != 0 {
+			return overflow("int out of range for Rust's i128");
+		}
+		if hi == -1 && !PyErr_Occurred().is_null() {
+			return Err(Raised);
+		}
+		// The low 64 bits of its two's complement, which a negative int has too.
+		let lo = PyLong_AsUnsignedLongLongMask(index.ptr());
+		if lo == u64::MAX && !PyErr_Occurred().is_null() {
+			return Err(Raised);
+		}
+		Ok(rt::U128 { lo, hi: hi as u64 })
+	}
+}
+
+/// An `i128` of the two's complement bits `value`.
+pub fn i128_out(value: rt::U128) -> R<Obj> {
+	match value.hi as i64 {
+		0 => uint_out(value.lo),
+		-1 if (value.lo as i64) < 0 => int_out(value.lo as i64),
+		hi => {
+			// SAFETY: the thread is attached, and each operand is live; `|` of a negative
+			// int takes its two's complement, so the low bits are `lo`'s.
+			unsafe {
+				let high = Obj::new(PyNumber_Lshift(int_out(hi)?.ptr(), uint_out(64)?.ptr()))?;
+				Obj::new(PyNumber_Or(high.ptr(), uint_out(value.lo)?.ptr()))
+			}
+		}
+	}
+}
+
+/// A wide `NonZero`'s bits, which `bits` reads of `obj`, raising `TypeError` unless it is the
+/// runtime's `NonZero` and `ValueError` if they are zero.
+pub fn nonzero_wide(obj: *mut PyObject, bits: fn(*mut PyObject) -> R<rt::U128>) -> R<rt::U128> {
+	if !is(obj, T_NONZERO) {
+		return expected(obj, T_NONZERO);
+	}
+	let bits = bits(obj)?;
+	match bits.lo == 0 && bits.hi == 0 {
+		true => value_error("a NonZero is zero"),
+		false => Ok(bits),
+	}
+}
+
+/// A `[T; n]`'s items, which `list` read, raising `ValueError` unless there are `n`.
+pub fn sized<T>(list: R<rt::List<T>>, n: usize) -> R<rt::List<T>> {
+	let list = list?;
+	match list.len == n {
+		true => Ok(list),
+		false => value_error(&format!("expected an array of {n} items, got {}", list.len)),
+	}
+}
+
+/// `()`, which only `None` is.
+pub fn unit_in(obj: *mut PyObject) -> R<()> {
+	match is_none(obj) {
+		true => Ok(()),
+		false => expected_named(obj, "None"),
+	}
+}
+
 pub fn float_in(obj: *mut PyObject) -> R<f64> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	let value = unsafe { PyFloat_AsDouble(obj) };
@@ -879,12 +973,13 @@ pub fn f32_out(value: f32) -> R<Obj> {
 	float_out(f64::from_bits((bits & 1 << 31) << 32 | 0x7ff0_0000_0000_0000 | (bits & 0x7f_ffff) << 29))
 }
 
-/// A `char`, from a `str` of one code point that is a Unicode scalar value.
+/// A `char`, from the runtime's `Scalar`: one made bypassing its constructor, which checks
+/// it, raises still for what is not one Unicode scalar value.
 pub fn char_in(obj: *mut PyObject) -> R<u32> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	unsafe {
-		if PyUnicode_Check(obj) == 0 || PyUnicode_GetLength(obj) != 1 {
-			return expected_named(obj, "a str of one character");
+		if !is(obj, T_SCALAR) || PyUnicode_GetLength(obj) != 1 {
+			return expected(obj, T_SCALAR);
 		}
 		let code = PyUnicode_ReadChar(obj, 0);
 		match char::from_u32(code) {
@@ -896,12 +991,42 @@ pub fn char_in(obj: *mut PyObject) -> R<u32> {
 
 pub fn char_out(code: u32) -> R<Obj> {
 	// SAFETY: the thread is attached.
-	unsafe { Obj::new(PyUnicode_FromOrdinal(code as c_int)) }
+	let text = unsafe { Obj::new(PyUnicode_FromOrdinal(code as c_int)) }?;
+	of_str(text, T_SCALAR)
 }
 
-/// A view of a `str`'s UTF-8, which Python caches in the string, so it lives as long as
-/// `obj`: the caller keeps `obj` for the call.
+/// `text` as the runtime's subclass of `str` registered at `index`, made by `str`'s own
+/// constructor, which skips the subclass's Python `__new__`, whose check Rust's text passes.
+fn of_str(text: Obj, index: usize) -> R<Obj> {
+	let args = tuple(vec![Ok(text)])?;
+	// SAFETY: the thread is attached; `str`'s `tp_new` takes a subclass and, as `str(text)`
+	// does, its arguments.
+	unsafe {
+		let new: newfunc = std::mem::transmute(PyType_GetSlot(&raw mut PyUnicode_Type, Py_tp_new));
+		Obj::new(new(ty(index).cast(), args.ptr(), null_mut()))
+	}
+}
+
+/// A view of the runtime's `Str`'s UTF-8, which Python caches in the string, so it lives as
+/// long as `obj`: the caller keeps `obj` for the call. CPython's UTF-8 of a `str` is UTF-8,
+/// raising for a lone surrogate in one made bypassing `Str`'s constructor, so the glue reads
+/// it as text unchecked.
 pub fn str_in(obj: *mut PyObject) -> R<rt::Buf> {
+	if !is(obj, T_STR) {
+		return expected(obj, T_STR);
+	}
+	Ok(rt::Buf::text(utf8(obj)?))
+}
+
+/// A view of any `str`'s UTF-8, as text an awaitable produces or raises, which Python hands
+/// back rather than passing to a call: the caller keeps `obj` for the view.
+pub fn text_in(obj: *mut PyObject) -> R<rt::Buf> {
+	Ok(rt::Buf::text(utf8(obj)?))
+}
+
+/// A `str`'s UTF-8, of any `str`, as the runtime reads a socket address's host or an
+/// exception's message: it lives as long as `obj`, which the caller keeps.
+fn utf8<'a>(obj: *mut PyObject) -> R<&'a str> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	unsafe {
 		if PyUnicode_Check(obj) == 0 {
@@ -912,16 +1037,26 @@ pub fn str_in(obj: *mut PyObject) -> R<rt::Buf> {
 		if ptr.is_null() {
 			return Err(Raised);
 		}
-		Ok(rt::Buf {
-			ptr: ptr.cast(),
-			len: len as usize,
-			owner: null_mut(),
-		})
+		// SAFETY: CPython's UTF-8 of a `str`, raising above for a lone surrogate, which lives
+		// as long as `obj`.
+		Ok(std::str::from_utf8_unchecked(std::slice::from_raw_parts(ptr.cast::<u8>(), len as usize)))
 	}
 }
 
-/// A `str` of a buffer of UTF-8 Rust returned, freeing it.
+/// The runtime's `Str` of a buffer of UTF-8 Rust returned, freeing it.
 pub fn str_out(buf: rt::Buf) -> R<Obj> {
+	// SAFETY: a buffer Rust returned, freed once copied.
+	let text = unsafe {
+		let text = Obj::new(PyUnicode_FromStringAndSize(buf.ptr.cast(), buf.len as Py_ssize_t));
+		buf.free();
+		text
+	}?;
+	of_str(text, T_STR)
+}
+
+/// A `str` of a buffer of UTF-8 Rust returned, freeing it: text Python reads alone, as an
+/// object's `__str__` and `__repr__` are.
+pub fn text_out(buf: rt::Buf) -> R<Obj> {
 	// SAFETY: a buffer Rust returned, freed once copied.
 	unsafe {
 		let str = Obj::new(PyUnicode_FromStringAndSize(buf.ptr.cast(), buf.len as Py_ssize_t));
@@ -1062,7 +1197,7 @@ macro_rules! number {
 }
 
 number!(
-	u16 => c"H" Unsigned, u32 => c"I" Unsigned, u64 => c"Q" Unsigned,
+	u8 => c"B" Unsigned, u16 => c"H" Unsigned, u32 => c"I" Unsigned, u64 => c"Q" Unsigned,
 	i8 => c"b" Signed, i16 => c"h" Signed, i32 => c"i" Signed, i64 => c"q" Signed,
 	f32 => c"f" Float, f64 => c"d" Float
 );
@@ -1480,9 +1615,7 @@ fn socket_in(obj: *mut PyObject, family: Family) -> R<std::net::SocketAddr> {
 	}
 	// SAFETY: in range.
 	let item = |n| unsafe { PyTuple_GetItem(obj, n) };
-	let host = str_in(item(0))?;
-	// SAFETY: a view of the host's UTF-8, which the tuple keeps.
-	let host = unsafe { host.str("python") };
+	let host = utf8(item(0))?;
 	let Ok(ip) = host.parse::<std::net::IpAddr>() else {
 		return value_error(&format!("{host:?} is no numeric IP address"));
 	};
@@ -1728,6 +1861,47 @@ pub fn list_out<T: Copy + 'static>(list: rt::List<T>, mut each: impl FnMut(T) ->
 	}
 }
 
+/// The `(key, value)` pairs of any mapping, each read by `each` as a tuple of two, held for
+/// the call: a native `HashMap`, whose keys the mapping holds apart as Rust's `Eq` does.
+pub fn map_in<T: Copy + 'static>(
+	obj: *mut PyObject,
+	s: &mut Scope,
+	each: impl FnMut(*mut PyObject, &mut Scope) -> R<T>,
+) -> R<rt::List<T>> {
+	// SAFETY: the thread is attached, and `obj` is live.
+	unsafe {
+		// A list of pairs has no `items`, which `PyMapping_Items` would raise as an
+		// `AttributeError`, no `TypeError`.
+		if PyDict_Check(obj) == 0 && PyObject_HasAttrString(obj, c"items".as_ptr()) == 0 {
+			return expected_named(obj, "a mapping");
+		}
+		let items = s.keep(Obj::new(PyMapping_Items(obj))?);
+		list_in(items, s, each)
+	}
+}
+
+/// A `dict` of the pairs of an array Rust returned, each made a tuple of two by `each`, as
+/// `list_out` makes them.
+pub fn dict_out<T: Copy + 'static>(list: rt::List<T>, each: impl FnMut(T) -> R<Obj>) -> R<Obj> {
+	let pairs = list_out(list, each)?;
+	// SAFETY: the thread is attached, and `pairs` a list of tuples of two.
+	unsafe {
+		let dict = Obj::new(PyDict_New())?;
+		match PyDict_MergeFromSeq2(dict.ptr(), pairs.ptr(), 1) {
+			0 => Ok(dict),
+			_ => Err(Raised),
+		}
+	}
+}
+
+/// A `set` of the items of an array Rust returned, each made by `each`, as `list_out` makes
+/// them.
+pub fn set_out<T: Copy + 'static>(list: rt::List<T>, each: impl FnMut(T) -> R<Obj>) -> R<Obj> {
+	let items = list_out(list, each)?;
+	// SAFETY: the thread is attached, and `items` a list.
+	unsafe { Obj::new(PySet_New(items.ptr())) }
+}
+
 /// An instance of the class registered at `index` with `fields` set, each made before
 /// any error is returned, so each frees what Rust handed over. Made as `object.__new__`
 /// makes one and set as `object.__setattr__` sets, so no `__init__` runs.
@@ -1889,12 +2063,11 @@ pub unsafe extern "C" fn free_closure(data: *mut c_void) {
 	})
 }
 
-/// A copy of the `str` `obj`'s UTF-8 that Rust owns, as `<prefix>_buf_copy` makes one, for
-/// a closure to hand Rust.
-pub fn str_given(obj: *mut PyObject) -> R<rt::Buf> {
-	let view = str_in(obj)?;
-	// SAFETY: a view of `obj`'s UTF-8, which the caller keeps.
-	Ok(rt::Buf::vec(unsafe { view.bytes("str") }.to_vec()))
+/// A copy of any `str`'s UTF-8 that Rust owns, as `<prefix>_buf_copy` makes one: text a
+/// closure returns, or an exception's message. Python hands it back rather than passing it
+/// to a call, so a plain `str` does, its UTF-8 checked as CPython encodes it.
+pub fn text_given(obj: *mut PyObject) -> R<rt::Buf> {
+	Ok(rt::Buf::vec(utf8(obj)?.as_bytes().to_vec()))
 }
 
 static ERROR: Key = Key::new(c"error");
@@ -1914,7 +2087,7 @@ fn caught(class: *mut PyObject, message: impl FnOnce(*mut PyObject) -> R<Obj>) -
 		let _ = (Obj::new(kind), Obj::new(trace));
 		let value = Obj::new(value)?;
 		let message = message(value.ptr())?;
-		str_given(message.ptr())
+		text_given(message.ptr())
 	}
 }
 
@@ -2026,6 +2199,7 @@ fn str_of(obj: *mut PyObject) -> R<Obj> {
 }
 
 static CLOSE: Key = Key::new(c"close");
+static DISCARD: Key = Key::new(c"discard");
 
 /// Let go of a Python implementation of a trait, from any thread: closed first if it has
 /// a `close` method.
@@ -2528,41 +2702,59 @@ impl Queue {
 	}
 }
 
-/// What a waker Rust holds wakes: a future polled on an event loop, or a Python
-/// `Waker`. A token names it to the loop; a `Waker`'s negative token says it is gone.
-pub struct Node {
+/// Wake state of a [`FutureNode`] polling on an event loop.
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NodeState {
+	Idle = 0,
+	Polling = 1,
+	Parked = 2,
+	Woken = 3,
+}
+
+impl NodeState {
+	fn from_raw(raw: u8) -> Self {
+		match raw {
+			0 => Self::Idle,
+			1 => Self::Polling,
+			2 => Self::Parked,
+			3 => Self::Woken,
+			_ => unreachable!("NodeState only stores valid discriminants"),
+		}
+	}
+}
+
+/// What a waker Rust holds wakes for a future polled on an event loop: latches wakes while
+/// polling and queues its token once parked.
+struct FutureNode {
 	state: AtomicU8,
 	token: i64,
 	queue: Arc<Queue>,
-	/// Whether it is a `Waker`'s, whose every wake reaches the loop.
-	waker: bool,
 }
 
-const IDLE: u8 = 0;
-const POLLING: u8 = 1;
-const PARKED: u8 = 2;
-const WOKEN: u8 = 3;
+/// What a waker Rust holds wakes for a Python `Waker`: every wake reaches the loop, and
+/// dropping it queues its negative token so the loop knows it is gone.
+struct WakerNode {
+	token: i64,
+	queue: Arc<Queue>,
+}
 
 static TOKENS: AtomicI64 = AtomicI64::new(1);
 
-impl Node {
-	fn new(queue: Arc<Queue>, waker: bool) -> Arc<Self> {
-		if waker {
-			queue.waits.fetch_add(1, Ordering::Relaxed);
-		}
+impl FutureNode {
+	fn new(token: i64, queue: Arc<Queue>) -> Arc<Self> {
 		Arc::new(Self {
-			state: AtomicU8::new(IDLE),
-			token: TOKENS.fetch_add(1, Ordering::Relaxed),
+			state: AtomicU8::new(NodeState::Idle as u8),
+			token,
 			queue,
-			waker,
 		})
 	}
 
-	/// Move to `state`, returning the state it left: a node that leaves `PARKED` no
+	/// Move to `state`, returning the state it left: a node that leaves `Parked` no
 	/// longer waits.
-	fn enter(&self, state: u8) -> u8 {
-		let left = self.state.swap(state, Ordering::AcqRel);
-		if left == PARKED {
+	fn enter(&self, state: NodeState) -> NodeState {
+		let left = NodeState::from_raw(self.state.swap(state as u8, Ordering::AcqRel));
+		if left == NodeState::Parked {
 			self.queue.waits.fetch_sub(1, Ordering::Relaxed);
 		}
 		left
@@ -2574,7 +2766,12 @@ impl Node {
 		self.queue.waits.fetch_add(1, Ordering::Relaxed);
 		let parked = self
 			.state
-			.compare_exchange(POLLING, PARKED, Ordering::AcqRel, Ordering::Acquire)
+			.compare_exchange(
+				NodeState::Polling as u8,
+				NodeState::Parked as u8,
+				Ordering::AcqRel,
+				Ordering::Acquire,
+			)
 			.is_ok();
 		if !parked {
 			self.queue.waits.fetch_sub(1, Ordering::Relaxed);
@@ -2585,8 +2782,8 @@ impl Node {
 	/// A C waker holding a new reference to the node.
 	fn give(self: &Arc<Self>) -> rt::Waker {
 		rt::Waker {
-			wake: Some(node_wake),
-			drop: Some(node_drop),
+			wake: Some(future_node_wake),
+			drop: Some(future_node_drop),
 			data: Arc::into_raw(self.clone()).cast_mut().cast(),
 		}
 	}
@@ -2594,39 +2791,66 @@ impl Node {
 	/// The C waker [`Self::give`] gave, again: the C ABI reuses the one it holds.
 	fn lend(self: &Arc<Self>) -> rt::Waker {
 		rt::Waker {
-			wake: Some(node_wake),
-			drop: Some(node_drop),
+			wake: Some(future_node_wake),
+			drop: Some(future_node_drop),
 			data: Arc::as_ptr(self).cast_mut().cast(),
 		}
 	}
 }
 
-impl Drop for Node {
+impl WakerNode {
+	fn new(queue: Arc<Queue>) -> Arc<Self> {
+		queue.waits.fetch_add(1, Ordering::Relaxed);
+		Arc::new(Self {
+			token: TOKENS.fetch_add(1, Ordering::Relaxed),
+			queue,
+		})
+	}
+
+	fn wake(&self) {
+		self.queue.push(self.token);
+	}
+
+	/// A C waker holding a new reference to the node.
+	fn give(self: &Arc<Self>) -> rt::Waker {
+		rt::Waker {
+			wake: Some(waker_node_wake),
+			drop: Some(waker_node_drop),
+			data: Arc::into_raw(self.clone()).cast_mut().cast(),
+		}
+	}
+}
+
+impl Drop for WakerNode {
 	fn drop(&mut self) {
-		if self.waker {
-			self.queue.waits.fetch_sub(1, Ordering::Relaxed);
-			self.queue.push(-self.token);
-		}
+		self.queue.waits.fetch_sub(1, Ordering::Relaxed);
+		self.queue.push(-self.token);
 	}
 }
 
-/// A wake, from any thread: a future's is latched while it polls, and queued once parked.
-unsafe extern "C" fn node_wake(data: *mut c_void) {
+/// A wake for a future, from any thread: latched while it polls, and queued once parked.
+unsafe extern "C" fn future_node_wake(data: *mut c_void) {
 	// SAFETY: Rust holds a reference to the node while it may wake it.
-	let node = unsafe { &*data.cast::<Node>() };
-	match node.waker {
-		true => node.queue.push(node.token),
-		false => {
-			if node.enter(WOKEN) == PARKED {
-				node.queue.push(node.token);
-			}
-		}
+	let node = unsafe { &*data.cast::<FutureNode>() };
+	if node.enter(NodeState::Woken) == NodeState::Parked {
+		node.queue.push(node.token);
 	}
 }
 
-unsafe extern "C" fn node_drop(data: *mut c_void) {
-	// SAFETY: a reference `give` made, dropped once.
-	drop(unsafe { Arc::from_raw(data.cast::<Node>()) });
+unsafe extern "C" fn future_node_drop(data: *mut c_void) {
+	// SAFETY: a reference `FutureNode::give` made, dropped once.
+	drop(unsafe { Arc::from_raw(data.cast::<FutureNode>()) });
+}
+
+/// A wake for a Python `Waker`, from any thread: always reaches its loop.
+unsafe extern "C" fn waker_node_wake(data: *mut c_void) {
+	// SAFETY: Rust holds a reference to the node while it may wake it.
+	unsafe { &*data.cast::<WakerNode>() }.wake();
+}
+
+unsafe extern "C" fn waker_node_drop(data: *mut c_void) {
+	// SAFETY: a reference `WakerNode::give` made, dropped once.
+	drop(unsafe { Arc::from_raw(data.cast::<WakerNode>()) });
 }
 
 /// `Queue(loop)`: the queue of one event loop, with its socket's file descriptor to read.
@@ -2723,7 +2947,7 @@ unsafe extern "C" fn queue_signaled(obj: *mut PyObject, _: *mut PyObject) -> *mu
 /// `Node`: a Python `Waker`'s node, made on its loop's queue.
 #[repr(C)]
 struct NodeObj {
-	node: Option<Arc<Node>>,
+	node: Option<Arc<WakerNode>>,
 }
 
 /// The node `obj`, a `Node`, holds until it is deallocated.
@@ -2741,7 +2965,7 @@ unsafe extern "C" fn node_new(class: *mut PyTypeObject, args: *mut PyObject, _: 
 		// SAFETY: the thread is attached, and `class` is `Node`.
 		unsafe {
 			let obj = Obj::new(PyType_GenericAlloc(class, 0))?;
-			std::ptr::write(&raw mut (*node_obj(obj.ptr())).node, Some(Node::new(queue, true)));
+			std::ptr::write(&raw mut (*node_obj(obj.ptr())).node, Some(WakerNode::new(queue)));
 			Ok(obj)
 		}
 	})
@@ -2758,8 +2982,7 @@ unsafe extern "C" fn node_obj_dealloc(obj: *mut PyObject) {
 unsafe extern "C" fn node_wake_py(obj: *mut PyObject, _: *mut PyObject) -> *mut PyObject {
 	// SAFETY: Python calls it on a `Node`.
 	let node = unsafe { (*node_obj(obj)).node.as_ref() }.expect("a live node");
-	// SAFETY: the node is live while its `Node` is.
-	unsafe { node_wake(Arc::as_ptr(node).cast_mut().cast()) };
+	node.wake();
 	none().map_or(null_mut(), Obj::into_ptr)
 }
 
@@ -2783,10 +3006,105 @@ pub fn waker_in(obj: *mut PyObject, s: &mut Scope) -> R<rt::Waker> {
 		// SAFETY: a `Returned`, which holds its waker until deallocated.
 		rt::Waker::lower(unsafe { (*returned_obj(node)).waker.clone() })
 	} else {
-		return expected_named(obj, "Waker");
+		foreign_waker(obj, node)?
 	};
 	s.nodes.push(waker);
 	Ok(waker)
+}
+
+static STD_WAKER_ATTR: Key = Key::new(c"std_waker");
+
+/// The name of the capsule a `Waker`'s node gives from `std_waker()`, which every rust2
+/// export's extension takes: a new C waker of the std ABI they share, which its taker owns.
+const STD_WAKER: &CStr = c"rust2_std.waker";
+
+/// The waker of `node`, another rust2 export's node of the `Waker` `obj`, taken from the
+/// capsule its `std_waker()` gives, so it wakes through that export's library.
+fn foreign_waker(obj: *mut PyObject, node: *mut PyObject) -> R<rt::Waker> {
+	// SAFETY: the thread is attached, and `node` is live.
+	let Ok(method) = (unsafe { Obj::new(PyObject_GetAttr(node, STD_WAKER_ATTR.get()?)) }) else {
+		// SAFETY: the thread is attached, and the lookup raised.
+		if unsafe { PyErr_ExceptionMatches(PyExc_AttributeError) } == 0 {
+			return Err(Raised);
+		}
+		// SAFETY: the thread is attached.
+		unsafe { PyErr_Clear() };
+		return expected_named(obj, "Waker");
+	};
+	let capsule = call_py(method.ptr(), vec![])?;
+	// SAFETY: the thread is attached, and `capsule` is live.
+	let given = unsafe { PyCapsule_GetPointer(capsule.ptr(), STD_WAKER.as_ptr()) }.cast::<rt::Waker>();
+	if given.is_null() {
+		// SAFETY: the thread is attached.
+		unsafe { PyErr_Clear() };
+		return expected_named(obj, "Waker");
+	}
+	// SAFETY: the thread is attached, and `given` is the C waker `capsule` holds.
+	let waker = unsafe { take_std_waker(&capsule, given) };
+	if waker.wake.is_none() {
+		// Taken already: a no-op waker would leave its future pending for good.
+		return expected_named(obj, "Waker");
+	}
+	Ok(waker)
+}
+
+/// The C waker `given` holds, leaving it without functions, so the capsule's destructor
+/// releases nothing. Without a GIL, another thread may take the same capsule at once, so the
+/// take runs inside the capsule's critical section, which every export's take shares.
+///
+/// # Safety
+/// The thread is attached, and `given` is the C waker of the `STD_WAKER` capsule `capsule`.
+unsafe fn take_std_waker(capsule: &Obj, given: *mut rt::Waker) -> rt::Waker {
+	let empty = rt::Waker {
+		wake: None,
+		drop: None,
+		data: null_mut(),
+	};
+	#[cfg(feature = "python-abi3t")]
+	// SAFETY: the caller's contract; the section ends before the thread detaches.
+	unsafe {
+		let mut section = std::mem::MaybeUninit::<PyCriticalSection>::uninit();
+		PyCriticalSection_Begin(section.as_mut_ptr(), capsule.ptr());
+		let waker = given.replace(empty);
+		PyCriticalSection_End(section.as_mut_ptr());
+		waker
+	}
+	#[cfg(not(feature = "python-abi3t"))]
+	// SAFETY: the caller's contract; the GIL keeps every other taker out.
+	unsafe {
+		let _ = capsule;
+		given.replace(empty)
+	}
+}
+
+/// `waker` in a capsule of the name [`STD_WAKER`], which releases it unless another export's
+/// extension takes it first.
+fn std_waker_out(waker: rt::Waker) -> *mut PyObject {
+	let boxed = Box::into_raw(Box::new(waker));
+	// SAFETY: the thread is attached; the capsule owns `boxed`, which its destructor frees.
+	match unsafe { Obj::new(PyCapsule_New(boxed.cast(), STD_WAKER.as_ptr(), Some(std_waker_free))) } {
+		Ok(capsule) => capsule.into_ptr(),
+		Err(Raised) => {
+			// SAFETY: no capsule took it.
+			unsafe { Box::from_raw(boxed).release() };
+			null_mut()
+		}
+	}
+}
+
+unsafe extern "C" fn std_waker_free(capsule: *mut PyObject) {
+	// SAFETY: Python calls it once, on a capsule `std_waker_out` made.
+	unsafe {
+		let boxed = Box::from_raw(PyCapsule_GetPointer(capsule, STD_WAKER.as_ptr()).cast::<rt::Waker>());
+		boxed.release();
+	}
+}
+
+/// `std_waker()`: a new C waker of the node, in a capsule any rust2 export's extension takes.
+unsafe extern "C" fn node_std_waker(obj: *mut PyObject, _: *mut PyObject) -> *mut PyObject {
+	// SAFETY: Python calls it on a `Node`.
+	let node = unsafe { (*node_obj(obj)).node.as_ref() }.expect("a live node");
+	std_waker_out(node.give())
 }
 
 /// What an awaitable Rust polls shares with the callable its task calls once it ends.
@@ -2794,12 +3112,34 @@ struct Ended {
 	done: AtomicBool,
 	/// The latest poll's waker, which the end wakes.
 	waker: Mutex<Option<rt::Waker>>,
+	/// Whether its ready poll takes the awaitable's outcome, a raise included, as a payload's
+	/// or a value's: else its output is nothing, and a raise aborts.
+	kept: bool,
+	/// A kept outcome, set before `done`, which its ready poll takes. Dropped only attached,
+	/// as the capsule and the `Pollable` sharing it are.
+	outcome: Mutex<Option<Outcome>>,
 }
 
-// SAFETY: a waker may be woken and dropped from any thread.
+// SAFETY: a waker may be woken and dropped from any thread, and an outcome is dropped only
+// attached, as the `Ended` holding it is.
 unsafe impl Send for Ended {}
-// SAFETY: as above, and the mutex guards it.
+// SAFETY: as above, and the mutexes guard them.
 unsafe impl Sync for Ended {}
+
+/// What an awaitable whose outcome is kept produced: its value, or the exception it raised,
+/// its traceback on it. A payload carries it through Rust and back.
+pub enum Outcome {
+	Value(Obj),
+	Raised(Obj),
+}
+
+/// What tells this module's payloads from any other producer's, another module's of this
+/// runtime included: its address, of a writable static, which no linker folds into another.
+static PAYLOAD_TAG: AtomicU8 = AtomicU8::new(0);
+
+fn payload_tag() -> *const c_void {
+	(&raw const PAYLOAD_TAG).cast()
+}
 
 impl Ended {
 	/// The latest poll's waker, taken out.
@@ -2820,6 +3160,11 @@ static ENDED_METHODS: Methods<2> = Methods::new([onearg(c"ended", pollable_ended
 /// An awaitable passed by value, as `_Pollable` runs it on the running event loop: Rust
 /// polls it and frees it, or the scope does if the call never happens.
 pub fn future_in(obj: *mut PyObject, s: &mut Scope) -> R<rt::ForeignFuture> {
+	pollable_in(obj, false, s)
+}
+
+/// An awaitable as [`future_in`] takes one, whose outcome its ready poll takes if `kept`.
+fn pollable_in(obj: *mut PyObject, kept: bool, s: &mut Scope) -> R<rt::ForeignFuture> {
 	// SAFETY: the thread is attached, and `obj` is live.
 	let obj = call_py(ty(T_POLLABLE), vec![Ok(unsafe { Obj::borrowed(obj) })])?;
 	let pollable = Box::new(Pollable {
@@ -2827,6 +3172,8 @@ pub fn future_in(obj: *mut PyObject, s: &mut Scope) -> R<rt::ForeignFuture> {
 		ended: Arc::new(Ended {
 			done: AtomicBool::new(false),
 			waker: Mutex::new(None),
+			kept,
+			outcome: Mutex::new(None),
 		}),
 		started: false,
 	});
@@ -2837,6 +3184,143 @@ pub fn future_in(obj: *mut PyObject, s: &mut Scope) -> R<rt::ForeignFuture> {
 	};
 	s.futures.push(future);
 	Ok(future)
+}
+
+/// `obj`, an awaitable, as the future of the payload a function generic over its input
+/// future's output takes: the awaitable's value, or the exception it raised.
+pub fn payload_future_in(obj: *mut PyObject, s: &mut Scope) -> R<crate::PayloadFuture> {
+	let future = pollable_in(obj, true, s)?;
+	Ok(crate::PayloadFuture {
+		poll: Some(pollable_poll_payload),
+		free: future.free,
+		data: future.data,
+	})
+}
+
+/// The outcome of the awaitable of `data`, which a ready poll takes once.
+///
+/// # Safety
+/// `data` is a live `Pollable` whose outcome is kept, which the poll calling this saw done.
+unsafe fn outcome(data: *mut c_void) -> Outcome {
+	// SAFETY: the caller's contract. The poll that saw it done reads the outcome set before
+	// `done`.
+	let pollable = unsafe { &*data.cast::<Pollable>() };
+	let taken = pollable.ended.outcome.lock().unwrap_or_else(|e| e.into_inner()).take();
+	taken.unwrap_or_else(|| rt::fail("poll", "an awaitable ended with no outcome"))
+}
+
+/// `obj`, an awaitable, as the future of a value: the glue's poll, [`poll_value`], sets its
+/// value, or the error of the exception it raised, in the poll's slot.
+pub fn value_future_in(obj: *mut PyObject, s: &mut Scope) -> R<rt::ForeignFuture> {
+	pollable_in(obj, true, s)
+}
+
+/// Poll an awaitable [`value_future_in`] took as [`pollable_poll`] does, and once it is
+/// ready, pass its outcome to `set`, which sets it in the poll's slot, attached, as Python
+/// lets any thread lower a value: an exception `set` raises aborts, as no caller awaits the
+/// poll to raise it in.
+///
+/// # Safety
+/// As [`pollable_poll`]'s.
+pub unsafe fn poll_value(data: *mut c_void, waker: rt::Waker, set: impl FnOnce(Outcome) -> R<()>) -> bool {
+	// SAFETY: the caller's contract.
+	if !unsafe { pollable_poll(data, waker) } {
+		return false;
+	}
+	// SAFETY: as above, whose outcome `value_future_in` kept.
+	let outcome = unsafe { outcome(data) };
+	upcall("poll", || set(outcome));
+	true
+}
+
+/// The error of `exc`, an exception an awaitable of a value raised, if it is an instance of
+/// the class registered at `index`, the one its `Result`'s error raises: else `exc` raised
+/// again, which aborts the poll.
+pub fn raised_error(exc: Obj, index: usize) -> R<Obj> {
+	// SAFETY: the thread is attached, and `exc` and the class are live.
+	match unsafe { PyObject_IsInstance(exc.ptr(), ty(index)) } {
+		1 => {
+			// SAFETY: as above.
+			unsafe { Obj::new(PyObject_GetAttr(exc.ptr(), ERROR.get()?)) }
+		}
+		0 => reraise(exc),
+		_ => Err(Raised),
+	}
+}
+
+/// Raise `exc` again, with its traceback.
+pub fn reraise<T>(exc: Obj) -> R<T> {
+	let exc = exc.into_ptr();
+	// SAFETY: the thread is attached; the restore steals a reference to each.
+	unsafe {
+		let kind = Py_TYPE(exc).cast::<PyObject>();
+		Py_IncRef(kind);
+		PyErr_Restore(kind, exc, PyException_GetTraceback(exc));
+	}
+	Err(Raised)
+}
+
+/// Poll an awaitable as [`pollable_poll`] does, writing its outcome's payload once it is ready.
+unsafe extern "C" fn pollable_poll_payload(data: *mut c_void, waker: rt::Waker, out: *mut crate::Payload) -> bool {
+	// SAFETY: the foreign future's contract, as Rust polls this one.
+	if !unsafe { pollable_poll(data, waker) } {
+		return false;
+	}
+	// SAFETY: as above, a payload's, whose outcome is kept.
+	let outcome = unsafe { outcome(data) };
+	// SAFETY: a ready poll writes the payload Rust reads, which owns the outcome until
+	// `payload_free` or `payload_out` takes it.
+	unsafe {
+		out.write(crate::Payload {
+			data: Box::into_raw(Box::new(outcome)).cast(),
+			free: Some(payload_free),
+			tag: payload_tag(),
+		})
+	};
+	true
+}
+
+/// Release the outcome of a payload Rust drops, from any thread.
+unsafe extern "C" fn payload_free(data: *mut c_void) {
+	upcall("free", || {
+		// SAFETY: an outcome `pollable_poll_payload` boxed, released once.
+		drop(unsafe { Box::from_raw(data.cast::<Outcome>()) });
+		Ok(())
+	})
+}
+
+/// The value of a payload Rust handed back, or its exception, raised again with its
+/// traceback. Any other producer's payload aborts, as no value of it may be read.
+pub fn payload_out(payload: crate::Payload) -> R<Obj> {
+	if payload.tag != payload_tag() || payload.data.is_null() {
+		rt::fail("payload", "a payload another producer made reached Python");
+	}
+	// SAFETY: this module's tag, so an outcome `pollable_poll_payload` boxed, which Rust handed
+	// over.
+	match *unsafe { Box::from_raw(payload.data.cast::<Outcome>()) } {
+		Outcome::Value(value) => Ok(value),
+		Outcome::Raised(exc) => reraise(exc),
+	}
+}
+
+/// The exception raised, cleared, with its traceback on it.
+///
+/// # Safety
+/// The thread is attached, and an exception is set.
+unsafe fn raised() -> Obj {
+	// SAFETY: the caller's contract; the fetch hands over a reference to each.
+	unsafe {
+		let (mut kind, mut value, mut trace) = (null_mut(), null_mut(), null_mut());
+		PyErr_Fetch(&mut kind, &mut value, &mut trace);
+		PyErr_NormalizeException(&mut kind, &mut value, &mut trace);
+		// Before 3.12, the fetched traceback is not yet the exception's own.
+		if !trace.is_null() {
+			PyException_SetTraceback(value, trace);
+			Py_DecRef(trace);
+		}
+		Py_DecRef(kind);
+		Obj(NonNull::new(value).expect("a normalized exception"))
+	}
 }
 
 /// Poll an awaitable from any thread: the first poll starts its task.
@@ -2890,6 +3374,17 @@ unsafe extern "C" fn pollable_free(data: *mut c_void) {
 	});
 }
 
+/// Let go of an awaitable a failed call never handed Rust, which leaves a supplied future alone.
+unsafe fn pollable_discard(data: *mut c_void) {
+	// SAFETY: the scope frees each untaken one once.
+	let pollable = unsafe { Box::from_raw(data.cast::<Pollable>()) };
+	upcall("free", || {
+		call_method(pollable.obj.ptr(), &DISCARD, Vec::new())?;
+		drop(pollable);
+		Ok(())
+	});
+}
+
 unsafe extern "C" fn ended_free(capsule: *mut PyObject) {
 	// SAFETY: the capsule holds what `pollable_poll` boxed.
 	drop(unsafe { Box::from_raw(PyCapsule_GetPointer(capsule, null()).cast::<Arc<Ended>>()) });
@@ -2897,15 +3392,24 @@ unsafe extern "C" fn ended_free(capsule: *mut PyObject) {
 
 static RESULT: Key = Key::new(c"result");
 
-/// `ended(task)`: the awaitable's task finished, on its loop, while Rust held it. One that
-/// raised, or was cancelled by anyone but Rust, aborts, as a callback that raises does.
+/// `ended(task)`: the awaitable's task finished, on its loop, while Rust held it. A payload
+/// awaitable's outcome is its value or the exception it raised, a cancel by anyone but Rust
+/// included. Any other that raised aborts, as a callback that raises does.
 unsafe extern "C" fn pollable_ended(capsule: *mut PyObject, task: *mut PyObject) -> *mut PyObject {
 	// SAFETY: the capsule holds what `pollable_poll` boxed, until it is collected.
 	let ended = unsafe { &*PyCapsule_GetPointer(capsule, null()).cast::<Arc<Ended>>() };
-	if call_method(task, &RESULT, Vec::new()).is_err() {
+	let outcome = match call_method(task, &RESULT, Vec::new()) {
+		Ok(value) => Outcome::Value(value),
 		// SAFETY: the thread is attached, and an exception is set.
-		unsafe { PyErr_Print() };
-		rt::fail("ended", "a future Rust polls raised");
+		Err(Raised) if ended.kept => Outcome::Raised(unsafe { raised() }),
+		Err(Raised) => {
+			// SAFETY: as above.
+			unsafe { PyErr_Print() };
+			rt::fail("ended", "a future Rust polls raised");
+		}
+	};
+	if ended.kept {
+		*ended.outcome.lock().unwrap_or_else(|e| e.into_inner()) = Some(outcome);
 	}
 	ended.done.store(true, Ordering::Release);
 	if let Some(waker) = ended.take() {
@@ -2954,6 +3458,12 @@ pub unsafe fn waker_out(waker: rt::Waker) -> R<Obj> {
 	}
 }
 
+/// `std_waker()`: a new C waker of the waker Rust returned, as [`node_std_waker`] gives.
+unsafe extern "C" fn returned_std_waker(obj: *mut PyObject, _: *mut PyObject) -> *mut PyObject {
+	// SAFETY: Python calls it on a live `Returned`.
+	std_waker_out(rt::Waker::lower(unsafe { (*returned_obj(obj)).waker.clone() }))
+}
+
 unsafe extern "C" fn returned_wake(obj: *mut PyObject, _: *mut PyObject) -> *mut PyObject {
 	// SAFETY: Python calls it on a live `Returned`.
 	unsafe { &(*returned_obj(obj)).waker }.wake_by_ref();
@@ -2980,38 +3490,81 @@ pub struct Future {
 	claimed: AtomicBool,
 	/// What a poll and a close share, which no Python runs under the lock of: a poll runs
 	/// without the GIL, or under none, while another thread may close it.
-	state: Mutex<Polled>,
+	state: Mutex<FutureState>,
 }
 
-/// What a [`Future`]'s poll and close share.
-struct Polled {
+/// Resources owned by a live (not yet ended) [`Future`].
+struct LiveFuture {
 	raw: *mut c_void,
-	poll: Option<Poll>,
-	free: Option<unsafe fn(*mut c_void)>,
-	node: Option<Arc<Node>>,
-	/// Whether a poll runs, so a close waits for it.
-	polling: bool,
-	/// Whether it was closed while it polled, which the poll then does.
-	closing: bool,
+	poll: Poll,
+	free: unsafe fn(*mut c_void),
 	/// The handles the call holds until the future ends.
 	held: Vec<Obj>,
 }
 
+/// Where a [`Future`] is: idle, polled, closed while it polls, which that poll then ends, or
+/// ended, which no poll reaches.
+enum FutureState {
+	Idle(IdleFuture),
+	Polling(ActiveFuture),
+	Closing(ActiveFuture),
+	Ended,
+}
+
+struct IdleFuture {
+	live: LiveFuture,
+	node: Option<Arc<FutureNode>>,
+}
+
+/// A future a poll runs, with the node it wakes.
+struct ActiveFuture {
+	live: LiveFuture,
+	node: Arc<FutureNode>,
+}
+
 /// What a future that ended lets go of, once out of its lock, as each may run Python.
 struct Ending {
-	free: Option<(unsafe fn(*mut c_void), *mut c_void)>,
-	node: Option<Arc<Node>>,
+	free: (unsafe fn(*mut c_void), *mut c_void),
+	node: Option<Arc<FutureNode>>,
 	held: Vec<Obj>,
 }
 
-impl Polled {
-	/// End the future: no poll reaches it after.
-	fn end(&mut self) -> Ending {
-		self.poll = None;
+impl LiveFuture {
+	fn into_ending(self, node: Option<Arc<FutureNode>>) -> Ending {
 		Ending {
-			free: (self.free.take()).map(|free| (free, std::mem::replace(&mut self.raw, null_mut()))),
-			node: self.node.take(),
-			held: std::mem::take(&mut self.held),
+			free: (self.free, self.raw),
+			node,
+			held: self.held,
+		}
+	}
+}
+
+impl IdleFuture {
+	fn start_poll(self, token: i64, queue: Arc<Queue>) -> (ActiveFuture, Poll, *mut c_void, Arc<FutureNode>) {
+		let poll = self.live.poll;
+		let raw = self.live.raw;
+		let node = self.node.unwrap_or_else(|| FutureNode::new(token, queue));
+		let next = ActiveFuture {
+			live: self.live,
+			node: node.clone(),
+		};
+		(next, poll, raw, node)
+	}
+
+	fn end(self) -> Ending {
+		self.live.into_ending(self.node)
+	}
+}
+
+impl ActiveFuture {
+	fn end(self) -> Ending {
+		self.live.into_ending(Some(self.node))
+	}
+
+	fn park(self) -> IdleFuture {
+		IdleFuture {
+			live: self.live,
+			node: Some(self.node),
 		}
 	}
 }
@@ -3021,12 +3574,11 @@ impl Ending {
 	/// makes after queues nothing, and let go of its holds. A parked one is queued, as a
 	/// wake would, so an `await` of it resumes to find it ended.
 	fn finish(self) {
-		if let Some((free, raw)) = self.free {
-			// SAFETY: the future, which ended, is freed once.
-			call(|| unsafe { free(raw) });
-		}
+		let (free, raw) = self.free;
+		// SAFETY: the future, which ended, is freed once.
+		call(|| unsafe { free(raw) });
 		if let Some(node) = self.node
-			&& node.enter(WOKEN) == PARKED
+			&& node.enter(NodeState::Woken) == NodeState::Parked
 		{
 			node.queue.push(node.token);
 		}
@@ -3037,9 +3589,108 @@ impl Ending {
 	}
 }
 
+/// The poll [`Future::begin_poll`] started, which alone moves `future` out of `Polling`, or
+/// out of `Closing` once a close came meanwhile.
+struct ActivePoll<'a> {
+	future: &'a Future,
+	poll: Poll,
+	raw: *mut c_void,
+	node: Arc<FutureNode>,
+}
+
+impl<'a> ActivePoll<'a> {
+	fn drive(self) -> R<Obj> {
+		self.node.queue.here();
+		loop {
+			let first = self.node.enter(NodeState::Polling) == NodeState::Idle;
+			// The first poll with the node gives the C ABI a reference, which it keeps
+			// while it reuses the waker.
+			let waker = match first {
+				true => self.node.give(),
+				false => self.node.lend(),
+			};
+			// SAFETY: the live C future, which no close frees while this poll runs.
+			let done = unsafe { (self.poll)(self.raw, waker) };
+			let mut state = self.future.lock();
+			match std::mem::replace(&mut *state, FutureState::Ended) {
+				FutureState::Closing(closing) => {
+					drop(state);
+					closing.end().finish();
+					// What the poll returned is dropped with the future.
+					return value_error("the future was closed while it polled");
+				}
+				FutureState::Polling(polling) => {
+					if let Some(done) = done.transpose() {
+						drop(state);
+						polling.end().finish();
+						return done;
+					}
+					if self.node.park() {
+						*state = FutureState::Idle(polling.park());
+						drop(state);
+						// SAFETY: a live object.
+						return Ok(unsafe { Obj::borrowed(PENDING.get().expect("loaded").ptr()) });
+					}
+					// Woken while it polled: restore `Polling` and poll again.
+					*state = FutureState::Polling(polling);
+				}
+				FutureState::Idle(_) | FutureState::Ended => {
+					unreachable!("only the poll that started ends its future's poll");
+				}
+			}
+		}
+	}
+}
+
 impl Future {
-	fn lock(&self) -> std::sync::MutexGuard<'_, Polled> {
+	fn lock(&self) -> std::sync::MutexGuard<'_, FutureState> {
 		self.state.lock().unwrap_or_else(|e| e.into_inner())
+	}
+
+	fn begin_poll(&self, queue: Arc<Queue>) -> Result<ActivePoll<'_>, Refused> {
+		let mut state = self.lock();
+		match std::mem::replace(&mut *state, FutureState::Ended) {
+			FutureState::Ended => Err(Refused::Ended),
+			FutureState::Polling(polling) => {
+				*state = FutureState::Polling(polling);
+				Err(Refused::Polling)
+			}
+			FutureState::Closing(closing) => {
+				*state = FutureState::Closing(closing);
+				Err(Refused::Polling)
+			}
+			FutureState::Idle(idle) => {
+				let (polling, poll, raw, node) = idle.start_poll(self.token, queue);
+				*state = FutureState::Polling(polling);
+				Ok(ActivePoll {
+					future: self,
+					poll,
+					raw,
+					node,
+				})
+			}
+		}
+	}
+
+	fn close(&self) {
+		let ending = {
+			let mut state = self.lock();
+			match std::mem::replace(&mut *state, FutureState::Ended) {
+				FutureState::Idle(idle) => Some(idle.end()),
+				FutureState::Polling(polling) => {
+					*state = FutureState::Closing(polling);
+					None
+				}
+				FutureState::Closing(closing) => {
+					*state = FutureState::Closing(closing);
+					None
+				}
+				FutureState::Ended => None,
+			}
+		};
+		if let Some(ending) = ending {
+			ending.finish();
+		}
 	}
 }
 
@@ -3088,33 +3739,19 @@ pub unsafe fn start(raw: *mut c_void, poll: Poll, free: unsafe fn(*mut c_void), 
 		let future = Future {
 			token: TOKENS.fetch_add(1, Ordering::Relaxed),
 			claimed: AtomicBool::new(false),
-			state: Mutex::new(Polled {
-				raw,
-				poll: Some(poll),
-				free: Some(free),
+			state: Mutex::new(FutureState::Idle(IdleFuture {
+				live: LiveFuture {
+					raw,
+					poll,
+					free,
+					held: s.take_held(),
+				},
 				node: None,
-				polling: false,
-				closing: false,
-				held: s.take_held(),
-			}),
+			})),
 		};
 		std::ptr::write(data::<Future>(obj.ptr(), &FUTURE), future);
 		Ok(obj)
 	}
-}
-
-/// Free a future's C future, cancelling it unless it finished, and let go of its holds:
-/// once its poll returns, if one runs.
-fn future_close(future: &Future) {
-	let ending = {
-		let mut state = future.lock();
-		if state.polling {
-			state.closing = true;
-			return;
-		}
-		state.end()
-	};
-	ending.finish();
 }
 
 /// Why a poll cannot start.
@@ -3132,66 +3769,11 @@ unsafe extern "C" fn future_poll(obj: *mut PyObject, args: *mut *mut PyObject, n
 		// SAFETY: Python's call.
 		let args = unsafe { self::args(args, nargs, 1, "poll") }?;
 		let queue = queue_of(args[0])?;
-		let started = {
-			let mut state = future.lock();
-			match (state.poll, state.polling) {
-				(None, _) => Err(Refused::Ended),
-				(Some(_), true) => Err(Refused::Polling),
-				(Some(poll), false) => {
-					let node = (state.node.get_or_insert_with(|| {
-						Arc::new(Node {
-							state: AtomicU8::new(IDLE),
-							token: future.token,
-							queue,
-							waker: false,
-						})
-					}))
-					.clone();
-					state.polling = true;
-					Ok((poll, state.raw, node))
-				}
-			}
-		};
-		let (poll, raw, node) = match started {
-			Ok(started) => started,
-			Err(Refused::Ended) => return value_error("the future ended"),
+		match future.begin_poll(queue) {
+			Ok(active) => active.drive(),
+			Err(Refused::Ended) => value_error("the future ended"),
 			// SAFETY: a static exception type.
-			Err(Refused::Polling) => return raise(unsafe { PyExc_RuntimeError }, "a Rust future is polled already"),
-		};
-		node.queue.here();
-		loop {
-			let first = node.enter(POLLING) == IDLE;
-			// The first poll with the node gives the C ABI a reference, which it keeps
-			// while it reuses the waker.
-			let waker = match first {
-				true => node.give(),
-				false => node.lend(),
-			};
-			// SAFETY: the live C future, which no close frees while this poll runs.
-			let done = unsafe { poll(raw, waker) };
-			let mut state = future.lock();
-			if std::mem::take(&mut state.closing) {
-				state.polling = false;
-				let ending = state.end();
-				drop(state);
-				ending.finish();
-				// What the poll returned is dropped with the future.
-				return value_error("the future was closed while it polled");
-			}
-			if let Some(done) = done.transpose() {
-				state.polling = false;
-				let ending = state.end();
-				drop(state);
-				ending.finish();
-				return done;
-			}
-			if node.park() {
-				state.polling = false;
-				drop(state);
-				// SAFETY: a live object.
-				return Ok(unsafe { Obj::borrowed(PENDING.get().expect("loaded").ptr()) });
-			}
-			// Woken while it polled: the wake is for this poll's registration, so poll again.
+			Err(Refused::Polling) => raise(unsafe { PyExc_RuntimeError }, "a Rust future is polled already"),
 		}
 	})
 }
@@ -3209,14 +3791,14 @@ unsafe extern "C" fn future_claim(obj: *mut PyObject, _: *mut PyObject) -> *mut 
 
 unsafe extern "C" fn future_close_py(obj: *mut PyObject, _: *mut PyObject) -> *mut PyObject {
 	// SAFETY: Python calls it on a `Future`.
-	future_close(unsafe { future_of(obj) });
+	unsafe { future_of(obj) }.close();
 	none().map_or(null_mut(), Obj::into_ptr)
 }
 
 unsafe extern "C" fn future_dealloc(obj: *mut PyObject) {
 	// SAFETY: Python deallocates a `Future` once, which no poll holds.
 	unsafe {
-		future_close(future_of(obj));
+		future_of(obj).close();
 		std::ptr::drop_in_place(data::<Future>(obj, &FUTURE));
 		dealloc(obj);
 	}
@@ -3330,13 +3912,18 @@ static QUEUE_METHODS: Methods<5> = Methods::new([
 	END,
 ]);
 
-static NODE_METHODS: Methods<3> = Methods::new([
+static NODE_METHODS: Methods<4> = Methods::new([
 	noargs(c"token", node_token),
 	noargs(c"wake", node_wake_py),
+	noargs(c"std_waker", node_std_waker),
 	END,
 ]);
 
-static RETURNED_METHODS: Methods<2> = Methods::new([noargs(c"wake", returned_wake), END]);
+static RETURNED_METHODS: Methods<3> = Methods::new([
+	noargs(c"wake", returned_wake),
+	noargs(c"std_waker", returned_std_waker),
+	END,
+]);
 
 static REGISTER: Methods<2> = Methods::new([method(c"_register", register), END]);
 

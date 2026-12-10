@@ -2,24 +2,45 @@
 // the addon the crate's `node` feature builds, which tests/fixtures.rs runs with a copy of
 // api.ts importing it, on Node, Bun, and Deno, from the directory holding node/. With an
 // argument, it runs the case of that name, `threads` among them: what Rust calls from its
-// other threads, which the web's module has none of.
+// other threads, which the web's module has none of; `workers`, several environments
+// each loading the addon at once; and `teardown`, what a worker's environment held as it
+// exited.
 
 import * as api from "./node/index.ts";
 // A second copy of the binding, as its `.js` beside its `.ts` would be.
 import * as copy from "./copy/index.ts";
 import * as check from "./api.ts";
 import * as rt from "./node/rt.ts";
+import * as std from "@rust2/std";
 import * as Channel from "./node/Channel.ts";
 import * as Counter from "./node/Counter.ts";
+import * as Badge from "./node/Badge.ts";
+import * as Badged from "./node/Badged.ts";
+import * as Badging from "./node/Badging.ts";
+import * as Barrier from "./node/Barrier.ts";
 import type { Log } from "./node/Log.ts";
+import * as Local from "./node/Local.ts";
 import * as Logger from "./node/Logger.ts";
+import * as LogKeeper from "./node/LogKeeper.ts";
 import * as LogThread from "./node/LogThread.ts";
 import * as Spawned from "./node/Spawned.ts";
+import * as Tally from "./node/Tally.ts";
+import * as Token from "./node/Token.ts";
+import { cancelSibling } from "./call-cancel.ts";
+
+/** A worker of `node:worker_threads`: what `workers` needs of one. */
+type Worker = {
+	on(event: "exit", listener: (code: number) => void): void;
+	on(event: "error", listener: (error: unknown) => void): void;
+};
 
 declare const process: {
 	readonly argv: string[];
 	exit(code: number): never;
 	readonly stderr: { write(text: string): boolean };
+	getBuiltinModule(id: "node:worker_threads"): {
+		Worker: new (url: URL, options: { argv: string[] }) => Worker;
+	};
 };
 
 function ok(holds: boolean, what: string): void {
@@ -67,7 +88,7 @@ class CountLog implements Log {
 	}
 }
 
-const text = (data: Uint8Array | rt.Bytes) => new TextDecoder().decode(data.slice());
+const text = (data: Uint8Array | std.Bytes) => new TextDecoder().decode(data.slice());
 
 /**
  * What Rust calls from its other threads reaches JavaScript on its own thread: a call the
@@ -121,7 +142,7 @@ async function threads(): Promise<void> {
 		await accepted;
 		ok(false, "a cancelled accepted future completed");
 	} catch (e) {
-		ok(e instanceof rt.Cancelled, "an accepted foreign future cancels");
+		ok(e instanceof std.Cancelled, "an accepted foreign future cancels");
 	}
 	acceptedCounter[Symbol.dispose]();
 	ok(api.onFirstThread(), "cancelling the accepted future releases its token");
@@ -138,14 +159,14 @@ async function threads(): Promise<void> {
 			return 0x200000;
 		},
 		lo: 0,
-	} as unknown as rt.u64;
+	} as unknown as std.u64;
 	let moved = "";
 	try {
 		Counter.offset(victim, limbs, 0);
 	} catch (e) {
 		moved = (e as Error).message;
 	}
-	ok(moved === "api_Counter_offset: a handle's value was moved out", `a receiver disposed while held: ${moved}`);
+	ok(moved === "Counter.offset: a handle's value was moved out", `a receiver disposed while held: ${moved}`);
 	ok(Counter.get(replacement!) === 100, "the object made meanwhile is untouched");
 
 	const conversionLog = Logger.new$(new CountLog());
@@ -159,7 +180,7 @@ async function threads(): Promise<void> {
 				throw conversionError;
 			},
 			lo: 0,
-		} as unknown as rt.u64, 0);
+		} as unknown as std.u64, 0);
 	} catch (e) {
 		caught = e;
 	}
@@ -193,6 +214,128 @@ async function threads(): Promise<void> {
 	ok(stalled === "Counter is closed", `a stale id: ${stalled}`);
 	ok(Counter.get(taker!) === 100, "the object that took its slot is untouched");
 
+	await crossing();
+	ok(api.onFirstThread(), "a call while Rust holds no implementation runs on JavaScript's thread");
+
+	// A call made while Rust holds an implementation runs on a worker acting as JavaScript's
+	// thread, which meanwhile acts as another: a close the call queues runs there, so its use
+	// of the tally the call still borrows is refused rather than racing the call.
+	const tally = Tally.new$();
+	const barrier = Barrier.new$();
+	let overlapped = "";
+	const closing = new (class extends CountLog {
+		override close(): void {
+			super.close();
+			try {
+				Tally.bump(tally);
+			} catch (e) {
+				overlapped = (e as Error).message;
+			}
+			Barrier.open(barrier);
+		}
+	})();
+	ok(Tally.holdDropping(tally, closing, barrier) === 0, "a tally borrowed while a close it queued runs is untouched");
+	ok(closing.closes === 1, "the implementation was closed during the call");
+	ok(overlapped === "Tally.bump: a handle is borrowed on another thread", `a close using what its call borrows: ${overlapped}`);
+	ok(Tally.bump(tally) === 1, "the tally is free once the call returns");
+	// A close a callback's call queues lends none of its own calls into Rust to the thread
+	// waiting on the callback, which that call blocks.
+	const gate = Barrier.new$();
+	const closer = new (class extends CountLog {
+		override close(): void {
+			super.close();
+			Barrier.open(gate);
+		}
+	})();
+	ok(api.withMark(3, () => Tally.holdDropping(tally, closer, gate)) === 1, "a close a callback's call queued opened its barrier");
+	gate[Symbol.dispose]();
+	tally[Symbol.dispose]();
+	barrier[Symbol.dispose]();
+
+	// A record's or enum's Default holding a value that is not Send makes it on a home, as a
+	// function returning one does, never on the worker that runs calls while Rust holds an
+	// implementation, so its calls still run there once Rust drops it.
+	const holding = Logger.new$(new CountLog());
+	const badged = Badged.default();
+	const badging = Badging.default();
+	holding[Symbol.dispose]();
+	ok(Badge.onOwnThread(badged.badge), "a record's Default holding a value that is not Send makes it on a home");
+	ok(badging.tag === "Badge", "an enum's Default makes the variant holding a badge");
+	// A call taking a record, enum, or list holding such a value runs on its home, as one
+	// taking the value itself does.
+	ok(Badged.onOwnThread(badged), "a call on a record holding a value that is not Send runs on its home");
+	ok(Badging.onOwnThread(badging), "a call on an enum holding a value that is not Send runs on its home");
+	const its = Badging.badge(badging);
+	ok(its !== undefined && Badge.onOwnThread(its), "a call on an enum's Default runs on its home");
+	its?.[Symbol.dispose]();
+	ok(api.badgesOnOwnThread([badged, badged]), "a call taking a list of records holding a value that is not Send runs on its home");
+	ok(Badged.eq(badged, { badge: badged.badge }), "a record's PartialEq holding a value that is not Send runs on its home");
+	if (badging.tag === "Badge") {
+		ok(Badge.onOwnThread(badging._0), "an enum's Default holding a value that is not Send makes it on a home");
+		badging._0[Symbol.dispose]();
+	}
+	badged.badge[Symbol.dispose]();
+
+	// A call into Rust a closure makes runs on the thread calling the closure, as a Rust
+	// callback's would: it sees that thread's thread locals.
+	ok(api.withMark(7, () => api.threadMark()) === 7, "a closure's call into Rust sees its caller's thread locals");
+	ok(api.threadMark() === 0, "a call outside the closure sees none");
+	ok(api.withMark(1, () => api.withMark(2, () => api.threadMark()) * 10 + api.threadMark()) === 21, "nested closures' calls run on their callers");
+	const reentered = api.withLocal((local) => Local.bump(local) * 10 + Local.bump(local));
+	ok(reentered === 12, `a local lent a closure counted ${reentered}`);
+
+	// A call handing its callback a value that is not Send runs on a home, even on the worker
+	// that runs calls while Rust holds an implementation, so a value the callback makes from
+	// it and keeps stays usable, and drops, once the call returns.
+	const holder = Logger.new$(new CountLog());
+	let lent: Local.Local | undefined;
+	let saved: Local.Local | undefined;
+	const counted = api.withLocal((local) => {
+		lent = local;
+		saved = Local.share(local);
+		return Local.bump(local);
+	});
+	// A record holding a value that is not Send, made in an empty `&mut` place, is made on a
+	// home too, as one made from none is.
+	const slot: std.Place<Badged.Badged | undefined> = { v: undefined };
+	ok(api.badgedFill(slot), "a call filling an empty place runs on its home");
+	holder[Symbol.dispose]();
+	ok(Badged.onOwnThread(slot.v!), "a record made in an empty place lives on a home");
+	slot.v!.badge[Symbol.dispose]();
+	// A future lending a value that is not Send after a yield polls on the home it was made on,
+	// so what its callback keeps stays there too.
+	let later: Local.Local | undefined;
+	const laterCounted = await within(
+		api.withLocalLater((local) => {
+			later = Local.share(local);
+			return Local.bump(local);
+		}),
+		"a future lending a local",
+	);
+	ok(laterCounted === 1 && Local.bump(later!) === 2, "a local a future's callback kept counts once it finished");
+	ok(Local.onOwnThread(later!), "a local a future's callback kept stays on its home");
+	later![Symbol.dispose]();
+	ok(counted === 1, "a callback's lent local counts");
+	ok(Local.bump(saved!) === 2, "a local a callback kept counts once its call returned");
+	ok(Local.onOwnThread(saved!), "a local a callback kept stays on its home");
+	let ended = "";
+	try {
+		Local.bump(lent!);
+	} catch (e) {
+		ended = (e as Error).message;
+	}
+	ok(ended === "Local is closed", `a lent local kept past its callback: ${ended}`);
+	const kept = api.localsDropped();
+	saved![Symbol.dispose]();
+	ok(api.localsDropped() === kept + 1, "a local a callback kept drops on its home");
+}
+
+/**
+ * The calls, wakes, and drops Rust makes from its other threads into JavaScript: each reaches
+ * this environment's JavaScript thread, as several environments run them at once in
+ * `workers`.
+ */
+async function crossing(): Promise<void> {
 	// A kept closure, called on another thread after the call that took it returned.
 	const spawned = Spawned.new$(() => 7);
 	ok(Spawned.join(spawned) === 7, "a kept closure runs on another thread");
@@ -260,12 +403,77 @@ async function threads(): Promise<void> {
 		await dropping;
 		ok(false, "a cancelled future completed");
 	} catch (e) {
-		ok(e instanceof rt.Cancelled, `a cancelled future rejects with Cancelled: ${e}`);
+		ok(e instanceof std.Cancelled, `a cancelled future rejects with Cancelled: ${e}`);
 	}
-	ok(api.onFirstThread(), "a call while Rust holds no implementation runs on JavaScript's thread");
+}
+
+/** Run this script's case `which` in `n` workers at once, each its own environment, until each exits. */
+function inWorkers(n: number, which: string): Promise<void> {
+	const { Worker } = process.getBuiltinModule("node:worker_threads");
+	const ran = Array.from(
+		{ length: n },
+		() =>
+			new Promise<void>((resolve, reject) => {
+				const worker = new Worker(new URL(import.meta.url), { argv: [which] });
+				worker.on("error", reject);
+				worker.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`a worker's ${which} exited with ${code}`))));
+			}),
+	);
+	return Promise.all(ran).then(() => {});
+}
+
+/**
+ * Several environments load the addon at once, each its own: workers running `crossing`
+ * while this thread runs it too, so a call or wake from Rust's other threads reaching the
+ * wrong environment's JavaScript fails one; then a worker loading it once they exited.
+ */
+async function workers(): Promise<void> {
+	const running = inWorkers(4, "crossing");
+	await crossing();
+	await within(running, "workers running crossing");
+	await within(inWorkers(1, "crossing"), "a worker loading the addon once others exited");
+	await crossing();
+}
+
+/** What `held` keeps from the garbage collector, so only its environment's teardown frees it. */
+const kept: unknown[] = [];
+
+/**
+ * Exit, as a worker, holding what `teardown` counts the drops of: a token it closed, one it
+ * never did, a thread keeping an implementation, and a future pending on a token it took.
+ */
+function held(): void {
+	Token.new(1)[Symbol.dispose]();
+	kept.push(Token.new(2), LogKeeper.new$(new CountLog()), api.pendHolding(Token.new(3)));
+	process.exit(0);
+}
+
+/**
+ * A worker's environment frees each handle it never closed as it is torn down, a future's
+ * and a thread's keeper's included, which stops its thread, and the process goes on: what
+ * it closed itself is not freed again.
+ */
+async function teardown(): Promise<void> {
+	const before = api.dropped();
+	await within(inWorkers(1, "held"), "a worker exiting with handles it never closed");
+	const dropped = api.dropped() - before;
+	ok(dropped === 4, `each token, keeper, and future the worker held dropped once: ${dropped}`);
+	await crossing();
 }
 
 async function main(): Promise<void> {
+	// TypeScript of another generation than the addon's is refused before `$init`, leaving
+	// the next load free to succeed.
+	const stale = await rt
+		.load("node/api.node", { prefix: "api", space: "api_node", file: "stale.ts", contract: 1n, glue: 1n, stdAbi: 0, targets: [], imports: {} })
+		.then(
+			() => "",
+			(e: unknown) => (e instanceof Error ? e.message : String(e)),
+		);
+	ok(
+		/^stale\.ts and the addon are from different builds: the addon's glue contract is 0x[0-9a-f]{16}, but this binding's is 0x0000000000000001: rebuild one of them$/.test(stale),
+		`a stale load: ${stale}`,
+	);
 	// A path from the working directory, not from the binding's modules, as a caller means it.
 	await api.load("node/api.node");
 	const message = await api.load().then(
@@ -284,8 +492,23 @@ async function main(): Promise<void> {
 			return check.script();
 		case "threads":
 			return threads();
-		case "futures":
-			return check.futures();
+		case "crossing":
+			return crossing();
+		case "workers":
+			return workers();
+		case "held":
+			return held();
+		case "teardown":
+			return teardown();
+		case "futures": {
+			await check.futures();
+			await copy.load("sibling.node");
+			using channel = Channel.new();
+			await cancelSibling(Channel.recv(channel), copy.within, () => Channel.send(channel, Uint8Array.of(7)));
+			using kept = await Channel.recv(channel);
+			ok(kept.length === 1 && kept.at(0) === 7, "the sibling's drop leaves the next message for the next receive");
+			return;
+		}
 		case "owned":
 			return check.owned();
 		case "closed":
@@ -296,6 +519,10 @@ async function main(): Promise<void> {
 			return check.bounds();
 		case "checks":
 			return check.checks();
+		case "payloads":
+			return check.payloads();
+		case "outputs":
+			return check.outputs();
 		default:
 			return check.broken(which);
 	}

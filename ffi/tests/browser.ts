@@ -62,7 +62,9 @@ switch (lowering) {
 			"--allowImportingTsExtensions",
 			"false",
 		);
-		await build("esbuild", join(emitted, "api.js"), "--bundle", "--format=esm", "--target=esnext", `--outfile=${bundle}`);
+		// The emit lies outside the script's directory, whose node_modules holds `@rust2/std`.
+		const std = join(resolve(dirArg), "node_modules", "@rust2", "std", "std.js");
+		await build("esbuild", join(emitted, "api.js"), "--bundle", "--format=esm", "--target=esnext", `--alias:@rust2/std=${std}`, `--outfile=${bundle}`);
 		break;
 	}
 	default:

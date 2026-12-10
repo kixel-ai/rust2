@@ -10,12 +10,16 @@ export interface View<T> {
 
 /** Its last element, if any. */
 export function last$array2_u16(self: View<rs.u16[]>): rs.u16[] | undefined {
-	return copy$Option_array2_u16(rs.optionMap(rs.arraySliceLast(self.view as rs.ArraySlice<rs.Slice<rs.u16>>), rs.sliceItems));
+	const _3: rs.ArraySlice<rs.Slice<rs.u16>> = self.view as rs.ArraySlice<rs.Slice<rs.u16>>;
+	const _2: rs.Slice<rs.u16> | undefined = rs.arraySliceLast(_3);
+	return copy$Option_array2_u16(rs.optionMap(_2, rs.sliceItems));
 }
 
 /** Its last element, if any. */
 export function last$array2_u8(self: View<Uint8Array>): Uint8Array | undefined {
-	return copy$Option_array2_u8(rs.optionMap(rs.arraySliceLast(self.view as rs.ArraySlice<rs.ByteSlice>), rs.byteSliceView));
+	const _3: rs.ArraySlice<rs.ByteSlice> = self.view as rs.ArraySlice<rs.ByteSlice>;
+	const _2: rs.ByteSlice | undefined = rs.arraySliceLast(_3);
+	return copy$Option_array2_u8(rs.optionMap(_2, rs.byteSliceView));
 }
 
 //# sourceMappingURL=slices.View.ts.map

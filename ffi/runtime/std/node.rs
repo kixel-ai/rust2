@@ -10,12 +10,16 @@
 //! which a thread-safe function tells of each, or, while it waits in a call from
 //! JavaScript, from that wait. A call waits so only while JavaScript holds a token Rust
 //! may call through from another thread: then it runs on a worker thread, and each side
-//! spins briefly for the other before it parks. The first
-//! environment to load the addon keeps it for the process's life, as the table and the
-//! scratch memory are its: any other's load throws, even once the first has exited.
+//! spins briefly for the other before it parks.
+//!
+//! Each environment that loads the addon, as each worker's does, has a [`Home`] of its own:
+//! its scratch memory, table, imports, workers, and queue, made as it registers the addon
+//! and let go as it is torn down. Each token JavaScript gives Rust is of a block the addon
+//! handed its environment alone, so a call or wake through it, from any thread, reaches that
+//! environment's thread, or nothing once it exited.
 
 use std::cell::{Cell, UnsafeCell};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::ffi::{CStr, c_char, c_void};
 use std::mem::{ManuallyDrop, MaybeUninit};
 use std::panic::AssertUnwindSafe;
@@ -25,6 +29,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate as rt;
+use crate::relay::{ActingGuard, Job, Kind, Outcome, Run};
 
 pub type Env = *mut c_void;
 pub type Value = *mut c_void;
@@ -60,6 +65,7 @@ struct Api {
 		unsafe extern "C" fn(Env, *mut c_void, usize, *const c_void, *mut c_void, *mut Value) -> Status,
 	create_reference: unsafe extern "C" fn(Env, Value, u32, *mut Ref) -> Status,
 	get_reference_value: unsafe extern "C" fn(Env, Ref, *mut Value) -> Status,
+	delete_reference: unsafe extern "C" fn(Env, Ref) -> Status,
 	call_function: unsafe extern "C" fn(Env, Value, Value, usize, *const Value, *mut Value) -> Status,
 	open_handle_scope: unsafe extern "C" fn(Env, *mut *mut c_void) -> Status,
 	close_handle_scope: unsafe extern "C" fn(Env, *mut c_void) -> Status,
@@ -86,6 +92,7 @@ struct Api {
 	call_threadsafe_function: unsafe extern "C" fn(Tsfn, *mut c_void, i32) -> Status,
 	ref_threadsafe_function: unsafe extern "C" fn(Env, Tsfn) -> Status,
 	unref_threadsafe_function: unsafe extern "C" fn(Env, Tsfn) -> Status,
+	add_env_cleanup_hook: unsafe extern "C" fn(Env, unsafe extern "C" fn(*mut c_void), *mut c_void) -> Status,
 }
 
 static API: OnceLock<Api> = OnceLock::new();
@@ -114,6 +121,7 @@ unsafe extern "system" {
 	fn GetModuleHandleW(name: *const u16) -> *mut c_void;
 	fn GetProcAddress(module: *mut c_void, name: *const c_char) -> *mut c_void;
 	fn VirtualAlloc(at: *mut c_void, size: usize, kind: u32, protect: u32) -> *mut c_void;
+	fn VirtualFree(at: *mut c_void, size: usize, kind: u32) -> i32;
 }
 
 /// The process's function of `name`, which Node, Bun, and Deno each export.
@@ -165,6 +173,7 @@ fn resolve() -> Api {
 		create_external_arraybuffer: find!(c"napi_create_external_arraybuffer"),
 		create_reference: find!(c"napi_create_reference"),
 		get_reference_value: find!(c"napi_get_reference_value"),
+		delete_reference: find!(c"napi_delete_reference"),
 		call_function: find!(c"napi_call_function"),
 		open_handle_scope: find!(c"napi_open_handle_scope"),
 		close_handle_scope: find!(c"napi_close_handle_scope"),
@@ -179,6 +188,7 @@ fn resolve() -> Api {
 		call_threadsafe_function: find!(c"napi_call_threadsafe_function"),
 		ref_threadsafe_function: find!(c"napi_ref_threadsafe_function"),
 		unref_threadsafe_function: find!(c"napi_unref_threadsafe_function"),
+		add_env_cleanup_hook: find!(c"napi_add_env_cleanup_hook"),
 	}
 }
 
@@ -216,6 +226,8 @@ struct Js<T>(UnsafeCell<T>);
 
 // SAFETY: only JavaScript's thread reaches its value, as each use says.
 unsafe impl<T> Sync for Js<T> {}
+// SAFETY: as above; the home that holds it drops on any thread, once nothing uses its values.
+unsafe impl<T> Send for Js<T> {}
 
 impl<T> Js<T> {
 	/// # Safety
@@ -227,9 +239,6 @@ impl<T> Js<T> {
 	}
 }
 
-/// The scratch memory's address, set once as the addon registers.
-static BASE: AtomicUsize = AtomicUsize::new(0);
-
 /// The ends of the scratch memory each side has committed, and how far down the calls into
 /// JavaScript have taken it.
 struct Scratch {
@@ -239,17 +248,6 @@ struct Scratch {
 	high: usize,
 	/// Where the calls into JavaScript next take from, down.
 	top: usize,
-}
-
-static SCRATCH_STATE: Js<Scratch> = Js(UnsafeCell::new(Scratch {
-	low: 0,
-	high: SCRATCH,
-	top: SCRATCH,
-}));
-
-#[inline]
-fn base() -> usize {
-	BASE.load(Ordering::Relaxed)
 }
 
 /// Reserve the scratch memory, committing none of it.
@@ -313,12 +311,34 @@ fn reserve() -> usize {
 	}
 }
 
-/// Commit the scratch memory from `from` up to `to`, offsets of it.
-fn commit(from: usize, to: usize) {
+/// Release the scratch memory reserved at `base`.
+///
+/// # Safety
+/// No one reads or writes it again.
+unsafe fn unreserve(base: usize) {
+	#[cfg(unix)]
+	{
+		unsafe extern "C" {
+			fn munmap(at: *mut c_void, len: usize) -> i32;
+		}
+		// SAFETY: the whole reservation, which the caller's contract leaves unused.
+		if unsafe { munmap(base as *mut c_void, SCRATCH) } != 0 {
+			rt::fail("node", "the addon could not release its scratch memory");
+		}
+	}
+	#[cfg(windows)]
+	// SAFETY: as above; `MEM_RELEASE` takes the reservation's base and no size.
+	if unsafe { VirtualFree(base as *mut c_void, 0, 0x8000) } == 0 {
+		rt::fail("node", "the addon could not release its scratch memory");
+	}
+}
+
+/// Commit the scratch memory reserved at `base` from `from` up to `to`, offsets of it.
+fn commit(base: usize, from: usize, to: usize) {
 	if from >= to {
 		return;
 	}
-	let at = (base() + from) as *mut c_void;
+	let at = (base + from) as *mut c_void;
 	#[cfg(unix)]
 	{
 		unsafe extern "C" {
@@ -343,41 +363,17 @@ unsafe extern "C" fn native_commit(env: Env, info: Info) -> Value {
 	unsafe {
 		let cx = Cx::<1>::new(env, info);
 		let end = cx.int(0) as usize;
-		let scratch = SCRATCH_STATE.get();
+		let scratch = cx.home.scratch.get();
 		if end > scratch.high {
 			let message = c"a call's values outgrow the 4 GiB of scratch memory the addon lends";
 			(api().throw_range_error)(env, null(), message.as_ptr());
 			return null_mut();
 		}
 		let to = end.div_ceil(CHUNK).saturating_mul(CHUNK).min(scratch.high);
-		commit(scratch.low, to);
+		commit(cx.home.base, scratch.low, to);
 		scratch.low = to;
 		cx.number(to as f64)
 	}
-}
-
-/// A place of `size` bytes aligned to `align` the calls into JavaScript take, below what
-/// they took: its offset.
-///
-/// # Safety
-/// On JavaScript's thread.
-unsafe fn take(size: usize, align: usize) -> usize {
-	// SAFETY: the caller's contract.
-	let scratch = unsafe { SCRATCH_STATE.get() };
-	let at = (scratch.top.saturating_sub(size)) & !(align - 1);
-	if at < scratch.low + CHUNK {
-		rt::fail(
-			"node",
-			"a call into JavaScript's values outgrow the scratch memory the addon lends",
-		);
-	}
-	if at < scratch.high {
-		let from = (at / CHUNK) * CHUNK;
-		commit(from, scratch.high);
-		scratch.high = from;
-	}
-	scratch.top = at;
-	at
 }
 
 // Handles, by their id, which the TypeScript holds: 0 is null. An id is a slot's index in
@@ -386,18 +382,18 @@ unsafe fn take(size: usize, align: usize) -> usize {
 // between the read and the call. Each slot counts the calls holding it, so one JavaScript
 // closes meanwhile is freed by its last.
 
-/// A handle's slot: its address, its generation, how many calls hold it, and, once
-/// JavaScript closed it while a call held it, the free its last hold makes.
+/// A handle's slot: its address, its generation, how many calls hold it, its free, and
+/// whether JavaScript closed it while a call held it, so its last hold frees it.
 struct Slot {
 	p: *const c_void,
 	generation: u32,
 	holds: u32,
-	/// [`OPEN`], or once closed while held, the free [`close`] takes.
-	closing: u32,
+	/// The free of its handle, as [`close`] takes it: its type's, or 0 for a lent handle's,
+	/// which [`Home::teardown`] makes of one JavaScript never closed, or the free JavaScript
+	/// closed it with while held.
+	free: u32,
+	closing: bool,
 }
-
-/// A slot no one closed.
-const OPEN: u32 = u32::MAX;
 
 /// How many generations a slot has, so an id stays a safe integer, 2^53 at most: a slot freed
 /// in its last is never reused, so no id names two objects.
@@ -408,173 +404,187 @@ struct Table {
 	free: Vec<u32>,
 }
 
-static TABLE: Js<Table> = Js(UnsafeCell::new(Table {
-	slots: Vec::new(),
-	free: Vec::new(),
-}));
-
-/// Each object type's free, which [`close`] takes by its index plus one, 0 being a lent
-/// handle's, which forgets its id alone.
+/// Each object type's and future's free, in the order the glue first uses each, which
+/// [`close`] takes by its index plus one,
+/// 0 being a lent handle's, which forgets its id alone.
 static FREES: OnceLock<&'static [unsafe fn(*const c_void)]> = OnceLock::new();
 
-/// The id of a new slot holding `p`, or 0 for null.
-///
-/// # Safety
-/// On JavaScript's thread.
-#[inline]
-unsafe fn index(p: *const c_void) -> i64 {
-	if p.is_null() {
-		return 0;
+/// The free of index `free` plus one in [`FREES`], or none for 0, a lent handle's.
+fn freer(free: u32) -> Option<unsafe fn(*const c_void)> {
+	if free == 0 {
+		return None;
 	}
-	// SAFETY: the caller's contract.
-	let table = unsafe { TABLE.get() };
-	let i = match table.free.pop() {
-		Some(i) => i,
-		None => {
-			if table.slots.is_empty() {
+	match FREES.get().copied().unwrap_or_default().get(free as usize - 1) {
+		Some(&f) => Some(f),
+		None => rt::fail("node", "a handle's free is not the addon's"),
+	}
+}
+
+impl Home {
+	/// The id of a new slot holding `p`, or 0 for null, which teardown frees with `free`, as
+	/// [`close`] takes it, unless JavaScript closed it first.
+	///
+	/// # Safety
+	/// On JavaScript's thread.
+	#[inline]
+	unsafe fn index(&self, p: *const c_void, free: u32) -> i64 {
+		if p.is_null() {
+			return 0;
+		}
+		// SAFETY: the caller's contract.
+		let table = unsafe { self.table.get() };
+		let i = match table.free.pop() {
+			Some(i) => i,
+			None => {
+				if table.slots.is_empty() {
+					table.slots.push(Slot {
+						p: null(),
+						generation: 0,
+						holds: 0,
+						free: 0,
+						closing: false,
+					});
+				}
 				table.slots.push(Slot {
 					p: null(),
 					generation: 0,
 					holds: 0,
-					closing: OPEN,
+					free: 0,
+					closing: false,
 				});
+				(table.slots.len() - 1) as u32
 			}
-			table.slots.push(Slot {
-				p: null(),
-				generation: 0,
-				holds: 0,
-				closing: OPEN,
-			});
-			(table.slots.len() - 1) as u32
-		}
-	};
-	let slot = &mut table.slots[i as usize];
-	slot.p = p;
-	slot.closing = OPEN;
-	i64::from(slot.generation) << 32 | i64::from(i)
-}
-
-/// The index of the slot `id` names, if it holds that id's handle still: not for a closed
-/// handle's, -1, nor one freed since, nor for any number the addon never gave.
-///
-/// # Safety
-/// On JavaScript's thread.
-#[inline]
-unsafe fn find(id: i64) -> Option<u32> {
-	// A negative id's generation is past every slot's.
-	let (i, generation) = (id as u32, (id >> 32) as u32);
-	// SAFETY: the caller's contract.
-	let table = unsafe { TABLE.get() };
-	match table.slots.get(i as usize) {
-		Some(slot) if slot.generation == generation && !slot.p.is_null() => Some(i),
-		_ => None,
-	}
-}
-
-/// The slot `id` names, which holds its handle, or else the addon aborts: one that a call
-/// holds or no one closed.
-///
-/// # Safety
-/// On JavaScript's thread.
-#[inline]
-unsafe fn slot(id: i64) -> (u32, &'static mut Slot) {
-	// SAFETY: the caller's contract.
-	match unsafe { find(id) } {
-		// SAFETY: as above, and `find` found it.
-		Some(i) => (i, unsafe { &mut TABLE.get().slots[i as usize] }),
-		None => rt::fail("node", "a handle's id is not one the table holds"),
-	}
-}
-
-/// The address of `id`.
-///
-/// # Safety
-/// On JavaScript's thread.
-#[inline]
-unsafe fn address(id: i64) -> *const c_void {
-	if id == 0 {
-		return null();
-	}
-	// SAFETY: the caller's contract.
-	unsafe { slot(id) }.1.p
-}
-
-/// The index and address of `id`, held until [`release`], or `None` for a closed or freed
-/// handle's.
-///
-/// # Safety
-/// On JavaScript's thread.
-#[inline]
-unsafe fn hold(id: i64) -> Option<(u32, *const c_void)> {
-	if id == 0 {
-		return Some((0, null()));
-	}
-	// SAFETY: the caller's contract.
-	let i = unsafe { find(id) }?;
-	// SAFETY: as above.
-	let slot = unsafe { &mut TABLE.get().slots[i as usize] };
-	slot.holds += 1;
-	Some((i, slot.p))
-}
-
-/// Release a hold of the slot of index `i`, freeing it if it was its last of a closed handle.
-///
-/// # Safety
-/// On JavaScript's thread, with no exception pending, as the free may call into it, and `i`
-/// held.
-#[inline]
-unsafe fn release(i: u32) {
-	if i == 0 {
-		return;
-	}
-	// SAFETY: the caller's contract.
-	let slot = unsafe { &mut TABLE.get().slots[i as usize] };
-	slot.holds -= 1;
-	if slot.holds == 0 && slot.closing != OPEN {
-		let free = slot.closing;
-		// SAFETY: as above.
-		unsafe { close(i, free) };
-	}
-}
-
-/// Forget the slot of index `i` and free its handle with `free`, 1 plus its index in
-/// [`FREES`], or forget it alone for 0.
-///
-/// # Safety
-/// On JavaScript's thread, with no call holding `i`, which holds a handle.
-unsafe fn close(i: u32, free: u32) {
-	// SAFETY: the caller's contract.
-	let p = unsafe { forget(i) };
-	if free != 0 {
-		let frees = FREES.get().copied().unwrap_or_default();
-		let Some(&f) = frees.get(free as usize - 1) else {
-			rt::fail("node", "a handle's free is not the addon's");
 		};
-		// SAFETY: a handle of the type the free is of, which no call holds.
-		unsafe { serve(|| f(p)) };
+		let slot = &mut table.slots[i as usize];
+		slot.p = p;
+		slot.free = free;
+		slot.closing = false;
+		i64::from(slot.generation) << 32 | i64::from(i)
 	}
-}
 
-/// Free the slot of index `i`, which holds a handle, returning its address: its next
-/// generation is the slot's, unless this was its last.
-///
-/// # Safety
-/// On JavaScript's thread.
-#[inline]
-unsafe fn forget(i: u32) -> *const c_void {
-	// SAFETY: the caller's contract.
-	let table = unsafe { TABLE.get() };
-	let slot = &mut table.slots[i as usize];
-	let p = std::mem::replace(&mut slot.p, null());
-	slot.generation += 1;
-	if slot.generation < GENERATIONS {
-		table.free.push(i);
+	/// The index of the slot `id` names, if it holds that id's handle still: not for a closed
+	/// handle's, -1, nor one freed since, nor for any number the addon never gave.
+	///
+	/// # Safety
+	/// On JavaScript's thread.
+	#[inline]
+	unsafe fn find(&self, id: i64) -> Option<u32> {
+		// A negative id's generation is past every slot's.
+		let (i, generation) = (id as u32, (id >> 32) as u32);
+		// SAFETY: the caller's contract.
+		let table = unsafe { self.table.get() };
+		match table.slots.get(i as usize) {
+			Some(slot) if slot.generation == generation && !slot.p.is_null() => Some(i),
+			_ => None,
+		}
 	}
-	p
+
+	/// The slot `id` names, which holds its handle, or else the addon aborts: one that a call
+	/// holds or no one closed.
+	///
+	/// # Safety
+	/// On JavaScript's thread.
+	#[inline]
+	#[allow(
+		clippy::mut_from_ref,
+		reason = "on JavaScript's thread, whose borrows of the table don't overlap"
+	)]
+	unsafe fn slot(&self, id: i64) -> (u32, &mut Slot) {
+		// SAFETY: the caller's contract.
+		match unsafe { self.find(id) } {
+			// SAFETY: as above, and `find` found it.
+			Some(i) => (i, unsafe { &mut self.table.get().slots[i as usize] }),
+			None => rt::fail("node", "a handle's id is not one the table holds"),
+		}
+	}
+
+	/// The address of `id`.
+	///
+	/// # Safety
+	/// On JavaScript's thread.
+	#[inline]
+	unsafe fn address(&self, id: i64) -> *const c_void {
+		if id == 0 {
+			return null();
+		}
+		// SAFETY: the caller's contract.
+		unsafe { self.slot(id) }.1.p
+	}
+
+	/// The index and address of `id`, held until [`release`], or `None` for a closed or freed
+	/// handle's.
+	///
+	/// # Safety
+	/// On JavaScript's thread.
+	#[inline]
+	unsafe fn hold(&self, id: i64) -> Option<(u32, *const c_void)> {
+		if id == 0 {
+			return Some((0, null()));
+		}
+		// SAFETY: the caller's contract.
+		let i = unsafe { self.find(id) }?;
+		// SAFETY: as above.
+		let slot = unsafe { &mut self.table.get().slots[i as usize] };
+		slot.holds += 1;
+		Some((i, slot.p))
+	}
+
+	/// Release a hold of the slot of index `i`, freeing it if it was its last of a closed handle.
+	///
+	/// # Safety
+	/// On JavaScript's thread, with no exception pending, as the free may call into it, and `i`
+	/// held.
+	#[inline]
+	unsafe fn release(&'static self, i: u32) {
+		if i == 0 {
+			return;
+		}
+		// SAFETY: the caller's contract.
+		let slot = unsafe { &mut self.table.get().slots[i as usize] };
+		slot.holds -= 1;
+		if slot.holds == 0 && slot.closing {
+			let free = slot.free;
+			// SAFETY: as above.
+			unsafe { self.close(i, free) };
+		}
+	}
+
+	/// Forget the slot of index `i` and free its handle with `free`, 1 plus its index in
+	/// [`FREES`], or forget it alone for 0.
+	///
+	/// # Safety
+	/// On JavaScript's thread, with no call holding `i`, which holds a handle.
+	unsafe fn close(&'static self, i: u32, free: u32) {
+		// SAFETY: the caller's contract.
+		let p = unsafe { self.forget(i) };
+		if let Some(f) = freer(free) {
+			// SAFETY: a handle of the type the free is of, which no call holds.
+			unsafe { self.serve(|| f(p)) };
+		}
+	}
+
+	/// Free the slot of index `i`, which holds a handle, returning its address: its next
+	/// generation is the slot's, unless this was its last.
+	///
+	/// # Safety
+	/// On JavaScript's thread.
+	#[inline]
+	unsafe fn forget(&self, i: u32) -> *const c_void {
+		// SAFETY: the caller's contract.
+		let table = unsafe { self.table.get() };
+		let slot = &mut table.slots[i as usize];
+		let p = std::mem::replace(&mut slot.p, null());
+		slot.generation += 1;
+		if slot.generation < GENERATIONS {
+			table.free.push(i);
+		}
+		p
+	}
 }
 
 /// A handle a call holds, released once it drops.
 pub struct Hold {
+	home: &'static Home,
 	i: u32,
 	p: *const c_void,
 }
@@ -591,7 +601,7 @@ impl Drop for Hold {
 	#[inline]
 	fn drop(&mut self) {
 		// SAFETY: on JavaScript's thread, which a stub drops its holds on before it throws.
-		unsafe { release(self.i) }
+		unsafe { self.home.release(self.i) }
 	}
 }
 
@@ -601,25 +611,30 @@ pub const THROWN: Value = null_mut();
 /// The largest integer a number holds exactly, 2^53 - 1.
 const MAX_SAFE: f64 = 9_007_199_254_740_991.0;
 
-/// A call from JavaScript: its environment and its `N` arguments.
+/// A call from JavaScript: its environment's home, its environment, and its `N` arguments.
 pub struct Cx<const N: usize> {
+	home: &'static Home,
 	env: Env,
 	argv: [Value; N],
 }
 
 impl<const N: usize> Cx<N> {
 	/// # Safety
-	/// A call from JavaScript, of `env` and `info`.
+	/// A call from JavaScript, of `env` and `info`, to a function [`register`] made.
 	#[inline]
 	pub unsafe fn new(env: Env, info: Info) -> Self {
 		let mut argc = N;
 		let mut argv = [null_mut(); N];
+		let mut home = null_mut();
 		// SAFETY: the caller's contract; argv holds `argc`.
 		ok(
-			unsafe { (api().get_cb_info)(env, info, &mut argc, argv.as_mut_ptr(), null_mut(), null_mut()) },
+			unsafe { (api().get_cb_info)(env, info, &mut argc, argv.as_mut_ptr(), null_mut(), &mut home) },
 			"a call's arguments",
 		);
-		Self { env, argv }
+		// SAFETY: `register` made the function with its environment's home, which outlives
+		// each call of it.
+		let home = unsafe { &*home.cast::<Home>() };
+		Self { home, env, argv }
 	}
 
 	/// Argument `n`, a number, as an integer.
@@ -667,7 +682,7 @@ impl<const N: usize> Cx<N> {
 	pub fn at(&self, n: usize) -> *mut u8 {
 		match self.int(n) as usize {
 			0 => null_mut(),
-			at => (base() + at) as *mut u8,
+			at => (self.home.base + at) as *mut u8,
 		}
 	}
 
@@ -679,8 +694,8 @@ impl<const N: usize> Cx<N> {
 	#[inline]
 	pub unsafe fn hold(&self, n: usize, what: &str) -> Result<Hold, ()> {
 		// SAFETY: the caller's contract.
-		match unsafe { hold(self.id(n)) } {
-			Some((i, p)) => Ok(Hold { i, p }),
+		match unsafe { self.home.hold(self.id(n)) } {
+			Some((i, p)) => Ok(Hold { home: self.home, i, p }),
 			None => {
 				self.throw(&format!("{what} is closed"));
 				Err(())
@@ -705,7 +720,7 @@ impl<const N: usize> Cx<N> {
 		}
 	}
 
-	/// Argument `n`, an `rt.u64`: a safe integer, or else what `rt.ts`'s `u64Big` makes of
+	/// Argument `n`, a `std.u64`: a safe integer, or else what `std.ts`'s `u64Big` makes of
 	/// it, which throws for what no `u64` is.
 	#[inline]
 	pub fn u64(&self, n: usize) -> Result<u64, ()> {
@@ -715,7 +730,7 @@ impl<const N: usize> Cx<N> {
 		}
 	}
 
-	/// Argument `n`, an `rt.i64`, as [`Cx::u64`] takes a `u64`.
+	/// Argument `n`, a `std.i64`, as [`Cx::u64`] takes a `u64`.
 	#[inline]
 	pub fn i64(&self, n: usize) -> Result<i64, ()> {
 		match self.safe(n) {
@@ -740,7 +755,7 @@ impl<const N: usize> Cx<N> {
 	fn widened(&self, n: usize, import: usize) -> Result<i64, ()> {
 		// SAFETY: on JavaScript's thread, with the imports `$init` took.
 		unsafe {
-			let Some(&f) = IMPORTS.get().get(import) else {
+			let Some(&f) = self.home.imports.get().get(import) else {
 				rt::fail("node", "a call before the binding's load gave its imports");
 			};
 			let mut function = null_mut();
@@ -748,6 +763,7 @@ impl<const N: usize> Cx<N> {
 			let mut v = null_mut();
 			match (api().call_function)(self.env, self.undefined(), function, 1, &self.argv[n], &mut v) {
 				0 => Ok(Cx {
+					home: self.home,
 					env: self.env,
 					argv: [v],
 				}
@@ -757,7 +773,7 @@ impl<const N: usize> Cx<N> {
 		}
 	}
 
-	/// `v` as an `rt.u64`: a number while a safe integer, and its limbs past that.
+	/// `v` as a `std.u64`: a number while a safe integer, and its limbs past that.
 	#[inline]
 	pub fn u64v(&self, v: u64) -> Value {
 		match v as f64 <= MAX_SAFE {
@@ -766,7 +782,7 @@ impl<const N: usize> Cx<N> {
 		}
 	}
 
-	/// `v` as an `rt.i64`, as [`Cx::u64v`] makes a `u64`'s.
+	/// `v` as a `std.i64`, as [`Cx::u64v`] makes a `u64`'s.
 	#[inline]
 	pub fn i64v(&self, v: i64) -> Value {
 		match (v as f64).abs() <= MAX_SAFE {
@@ -775,7 +791,7 @@ impl<const N: usize> Cx<N> {
 		}
 	}
 
-	/// The limbs `{ hi, lo }` of a 64-bit integer past 2^53, as `rt.ts` makes them.
+	/// The limbs `{ hi, lo }` of a 64-bit integer past 2^53, as `std.ts` makes them.
 	#[cold]
 	fn limbs(&self, hi: Value, lo: u32) -> Value {
 		let mut o = null_mut();
@@ -798,17 +814,6 @@ impl<const N: usize> Cx<N> {
 		// SAFETY: this call's environment.
 		ok(unsafe { (api().get_boolean)(self.env, b, &mut v) }, "a boolean");
 		v
-	}
-
-	/// Throw the error of the C function `what`'s failed check, its status `status`.
-	#[cold]
-	#[inline(never)]
-	pub fn failed(&self, status: i32, what: &str) -> Value {
-		let why = (status as usize)
-			.checked_sub(1)
-			.and_then(|i| rt::Status::ALL.get(i))
-			.map(|s| s.message());
-		self.throw(&format!("{what}: {}", why.unwrap_or("an unknown status")))
 	}
 
 	/// Throw an `Error` of `message`.
@@ -835,7 +840,7 @@ impl<const N: usize> Cx<N> {
 			return null();
 		}
 		// SAFETY: the caller's contract.
-		unsafe { forget(slot(id).0) }
+		unsafe { self.home.forget(self.home.slot(id).0) }
 	}
 
 	#[inline]
@@ -878,15 +883,16 @@ impl<const N: usize> Cx<N> {
 		v
 	}
 
-	/// The id of a new slot of the handle `p`.
+	/// The id of a new slot of the handle `p`, which teardown frees with `free`, as [`close`]
+	/// takes it, unless JavaScript closed it first.
 	///
 	/// # Safety
-	/// On JavaScript's thread, and `p` is a live handle the slot now holds: JavaScript passes
-	/// its id back to calls that use it as one.
+	/// On JavaScript's thread, and `p` is a live handle the slot now holds, of the type `free`
+	/// frees: JavaScript passes its id back to calls that use it as one.
 	#[inline]
-	pub unsafe fn indexed(&self, p: *const c_void) -> Value {
+	pub unsafe fn indexed(&self, p: *const c_void, free: u32) -> Value {
 		// SAFETY: the caller's contract.
-		self.number(unsafe { index(p) } as f64)
+		self.number(unsafe { self.home.index(p, free) } as f64)
 	}
 
 	/// Argument `n`, a typed array: its bytes.
@@ -956,11 +962,8 @@ pub unsafe fn from_bits<T: Copy>(bits: u64) -> T {
 
 // The calls into JavaScript, each run on its thread.
 
-/// What the addon calls of JavaScript, by index: the runtime's, then the glue's.
-static IMPORTS: Js<Vec<Ref>> = Js(UnsafeCell::new(Vec::new()));
-
 /// The runtime's imports, before the glue's `EXTERNS`.
-pub const RUNTIME_IMPORTS: [&CStr; 9] = [
+pub const RUNTIME_IMPORTS: [&CStr; 10] = [
 	c"rust2_wake",
 	c"rust2_waker_drop",
 	c"rust2_free",
@@ -970,29 +973,76 @@ pub const RUNTIME_IMPORTS: [&CStr; 9] = [
 	c"rust2_idle",
 	c"rust2_u64",
 	c"rust2_i64",
+	c"rust2_value_poll",
 ];
 
-/// The index of `rust2_u64`, before `rust2_i64`'s: `rt.ts`'s `u64Big` and `i64Big`, which
+/// The index of `rust2_u64`, before `rust2_i64`'s: `std.ts`'s `u64Big` and `i64Big`, which
 /// make a `bigint` of a 64-bit integer that is no safe one, or throw for what is no integer.
 const WIDE: usize = 7;
 
 /// The index of the glue's first import.
 pub const FIRST: usize = RUNTIME_IMPORTS.len();
 
-/// JavaScript's environment, which only its thread uses.
-static ENV: AtomicPtr<c_void> = AtomicPtr::new(null_mut());
+thread_local!(static HERE: Cell<*const Home> = const { Cell::new(null()) });
 
-thread_local!(static JS: Cell<bool> = const { Cell::new(false) });
-
-/// Whether this is JavaScript's thread.
+/// The home of the environment whose JavaScript runs on this thread, if any.
 #[inline]
-fn on_js() -> bool {
-	JS.get()
+fn here() -> Option<&'static Home> {
+	// SAFETY: set as an environment registers the addon on this thread, and cleared as it is
+	// torn down, before its home is let go.
+	unsafe { HERE.get().as_ref() }
+}
+
+/// Where a call or wake through a token goes.
+enum Route {
+	/// This thread's environment, which runs it at once.
+	Here(&'static Home),
+	/// Another thread's environment, whose queue it waits in.
+	Away(Arc<Home>),
+	/// An environment that exited.
+	Gone,
+}
+
+/// Where a call or wake through `token` goes: to the environment whose block holds it.
+fn route(token: usize) -> Route {
+	let block = token as u64 / TOKENS;
+	if let Some(home) = here() {
+		// SAFETY: on its JavaScript's thread.
+		if unsafe { home.blocks.get() }.binary_search(&block).is_ok() {
+			return Route::Here(home);
+		}
+	}
+	match blocks().owners.get(&block) {
+		Some(home) => Route::Away(home.clone()),
+		None => Route::Gone,
+	}
+}
+
+/// How many tokens a block holds, as `rt.node.ts`'s `TOKENS` takes them.
+const TOKENS: u64 = 1 << 20;
+
+/// The blocks of tokens environments hold, each handed out once, so a token names one
+/// environment for the process's life.
+struct Blocks {
+	/// The block handed out next: 0 is none's, so no token is 0.
+	next: u64,
+	/// The environment that holds each block, until it exits.
+	owners: BTreeMap<u64, Arc<Home>>,
+}
+
+static BLOCKS: Mutex<Blocks> = Mutex::new(Blocks {
+	next: 1,
+	owners: BTreeMap::new(),
+});
+
+fn blocks() -> MutexGuard<'static, Blocks> {
+	BLOCKS.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// A call into JavaScript, on its thread: the values it makes, in a handle scope of their
 /// own, and the places it takes of the scratch memory, both given back once it returns.
 pub struct Out {
+	home: &'static Home,
 	env: Env,
 	scope: *mut c_void,
 	mark: usize,
@@ -1000,19 +1050,21 @@ pub struct Out {
 
 impl Out {
 	/// # Safety
-	/// On JavaScript's thread.
-	unsafe fn new() -> Self {
-		let env = ENV.load(Ordering::Relaxed);
-		let mut scope = null_mut();
+	/// On the JavaScript thread of `home`'s environment.
+	unsafe fn new(home: &'static Home) -> Self {
 		// SAFETY: the caller's contract.
+		let env = unsafe { *home.env.get() };
+		let mut scope = null_mut();
+		// SAFETY: as above.
 		ok(unsafe { (api().open_handle_scope)(env, &mut scope) }, "a handle scope");
 		// SAFETY: as above.
-		let mark = unsafe { SCRATCH_STATE.get() }.top;
-		Self { env, scope, mark }
+		let mark = unsafe { home.scratch.get() }.top;
+		Self { home, env, scope, mark }
 	}
 
 	fn cx(&self) -> Cx<0> {
 		Cx {
+			home: self.home,
 			env: self.env,
 			argv: [],
 		}
@@ -1038,12 +1090,12 @@ impl Out {
 		self.cx().boolean(b)
 	}
 
-	/// `v` as an `rt.u64`.
+	/// `v` as a `std.u64`.
 	pub fn u64v(&self, v: u64) -> Value {
 		self.cx().u64v(v)
 	}
 
-	/// `v` as an `rt.i64`.
+	/// `v` as a `std.i64`.
 	pub fn i64v(&self, v: i64) -> Value {
 		self.cx().i64v(v)
 	}
@@ -1053,13 +1105,13 @@ impl Out {
 		self.number(data as usize as f64)
 	}
 
-	/// The id of a new slot of the handle `p`.
+	/// The id of a new slot of the handle `p`, which teardown frees with `free`.
 	///
 	/// # Safety
-	/// `p` is a live handle the slot now holds, as [`Cx::indexed`] takes one.
-	pub unsafe fn handle(&self, p: *const c_void) -> Value {
+	/// As [`Cx::indexed`] takes `p` and `free`.
+	pub unsafe fn handle(&self, p: *const c_void, free: u32) -> Value {
 		// SAFETY: on JavaScript's thread, as an `Out` is, and the caller's contract.
-		self.number(unsafe { index(p) } as f64)
+		self.number(unsafe { self.home.index(p, free) } as f64)
 	}
 
 	/// The offset of a place for a `T`, holding a copy of what `src` points to where `copy`,
@@ -1072,10 +1124,12 @@ impl Out {
 			return 0;
 		}
 		// SAFETY: on JavaScript's thread.
-		let at = unsafe { take(size_of::<T>().max(1), align_of::<T>()) };
+		let at = unsafe { self.home.take(size_of::<T>().max(1), align_of::<T>()) };
 		if copy {
 			// SAFETY: the caller's contract, and the place is the scratch memory's.
-			unsafe { std::ptr::copy_nonoverlapping(src.cast::<u8>(), (base() + at) as *mut u8, size_of::<T>()) };
+			unsafe {
+				std::ptr::copy_nonoverlapping(src.cast::<u8>(), (self.home.base + at) as *mut u8, size_of::<T>())
+			};
 		}
 		at
 	}
@@ -1083,7 +1137,7 @@ impl Out {
 	/// The offset of a place for a `T` JavaScript writes.
 	pub fn slot<T>(&mut self) -> usize {
 		// SAFETY: on JavaScript's thread, as an `Out` is.
-		unsafe { take(size_of::<T>().max(1), align_of::<T>()) }
+		unsafe { self.home.take(size_of::<T>().max(1), align_of::<T>()) }
 	}
 
 	/// The offset of a place holding a copy of `v`.
@@ -1104,7 +1158,9 @@ impl Out {
 	pub unsafe fn back<T>(&self, dst: *mut T, at: usize) {
 		if !dst.is_null() {
 			// SAFETY: the caller's contract.
-			unsafe { std::ptr::copy_nonoverlapping((base() + at) as *const u8, dst.cast::<u8>(), size_of::<T>()) };
+			unsafe {
+				std::ptr::copy_nonoverlapping((self.home.base + at) as *const u8, dst.cast::<u8>(), size_of::<T>())
+			};
 		}
 	}
 
@@ -1114,7 +1170,7 @@ impl Out {
 	/// It wrote a valid `T` there.
 	pub unsafe fn read<T>(&self, at: usize) -> T {
 		// SAFETY: the caller's contract.
-		unsafe { ((base() + at) as *const T).read() }
+		unsafe { ((self.home.base + at) as *const T).read() }
 	}
 
 	/// Call import `i` with `args`, aborting on what it throws, as Rust has nowhere to
@@ -1142,7 +1198,7 @@ impl Out {
 		// SAFETY: on JavaScript's thread, with the imports `$init` took, and the caller's
 		// contract.
 		unsafe {
-			let imports = IMPORTS.get();
+			let imports = self.home.imports.get();
 			let Some(&f) = imports.get(i) else {
 				rt::fail(
 					"node",
@@ -1159,6 +1215,17 @@ impl Out {
 				status => Err(status),
 			}
 		}
+	}
+
+	/// A call from the event loop's run that JavaScript refused, as its environment is torn
+	/// down, such as a worker terminated meanwhile: clear what the refusal left pending, and
+	/// abandon what is queued, and all queued later, rather than abort the process.
+	#[cold]
+	fn refused(&self) {
+		let mut e = null_mut();
+		// SAFETY: on JavaScript's thread.
+		unsafe { (api().get_and_clear_last_exception)(self.env, &mut e) };
+		self.home.exit();
 	}
 
 	/// What the call into JavaScript that failed threw, with its stack where it has one.
@@ -1195,6 +1262,7 @@ impl Out {
 	/// `v` is a value this `Out` made, or a call into JavaScript returned to it.
 	pub unsafe fn int(&self, v: Value) -> i64 {
 		Cx {
+			home: self.home,
 			env: self.env,
 			argv: [v],
 		}
@@ -1207,18 +1275,20 @@ impl Out {
 	/// `v` is a value this `Out` made, or a call into JavaScript returned to it.
 	pub unsafe fn big(&self, v: Value) -> i64 {
 		Cx {
+			home: self.home,
 			env: self.env,
 			argv: [v],
 		}
 		.big(0)
 	}
 
-	/// What JavaScript returned, an `rt.u64`, aborting on what is none, as on what it throws.
+	/// What JavaScript returned, a `std.u64`, aborting on what is none, as on what it throws.
 	///
 	/// # Safety
 	/// `v` is a value this `Out` made, or a call into JavaScript returned to it.
 	pub unsafe fn u64(&self, v: Value) -> u64 {
 		match (Cx {
+			home: self.home,
 			env: self.env,
 			argv: [v],
 		})
@@ -1232,12 +1302,13 @@ impl Out {
 		}
 	}
 
-	/// What JavaScript returned, an `rt.i64`, as [`Out::u64`] reads a `u64`.
+	/// What JavaScript returned, a `std.i64`, as [`Out::u64`] reads a `u64`.
 	///
 	/// # Safety
 	/// `v` is a value this `Out` made, or a call into JavaScript returned to it.
 	pub unsafe fn i64(&self, v: Value) -> i64 {
 		match (Cx {
+			home: self.home,
 			env: self.env,
 			argv: [v],
 		})
@@ -1259,8 +1330,9 @@ impl Out {
 	pub unsafe fn address(&self, v: Value) -> *const c_void {
 		// SAFETY: on JavaScript's thread.
 		unsafe {
-			address(
+			self.home.address(
 				Cx {
+					home: self.home,
 					env: self.env,
 					argv: [v],
 				}
@@ -1274,7 +1346,7 @@ impl Drop for Out {
 	fn drop(&mut self) {
 		// SAFETY: on JavaScript's thread, giving back what this took, which nothing holds.
 		unsafe {
-			SCRATCH_STATE.get().top = self.mark;
+			self.home.scratch.get().top = self.mark;
 			ok((api().close_handle_scope)(self.env, self.scope), "a handle scope");
 		}
 	}
@@ -1293,7 +1365,29 @@ enum Task {
 	Drain,
 }
 
+/// One environment's addon: what its JavaScript thread alone touches, and the queue other
+/// threads reach that thread through.
 struct Home {
+	/// The environment, which registered the addon.
+	env: Js<Env>,
+	/// The scratch memory's address, reserved as the environment registered the addon.
+	base: usize,
+	scratch: Js<Scratch>,
+	table: Js<Table>,
+	/// What the addon calls of JavaScript, by index: the runtime's, then the glue's.
+	imports: Js<Vec<Ref>>,
+	workers: Js<Workers>,
+	/// The job JavaScript's thread runs whose waiter is no home, if any: a call into Rust it
+	/// makes is lent back to that waiter.
+	waited: Js<*const Job>,
+	/// The blocks of tokens the addon handed the environment, ascending, as it hands them out.
+	blocks: Js<Vec<u64>>,
+	/// Whether a copy of the binding took the addon's imports.
+	initialized: Js<bool>,
+	/// Whether JavaScript's thread gave its thread's record a wake that queues a drain.
+	draining: Js<bool>,
+	/// Whether the environment was torn down, its scratch memory released.
+	gone: Js<bool>,
 	tasks: Mutex<VecDeque<Task>>,
 	ready: Condvar,
 	/// Whether the event loop was told of a task it has yet to run.
@@ -1314,17 +1408,144 @@ struct Home {
 	parked: AtomicBool,
 }
 
-static HOME: Home = Home {
-	tasks: Mutex::new(VecDeque::new()),
-	ready: Condvar::new(),
-	told: AtomicBool::new(false),
-	exited: AtomicBool::new(false),
-	tsfn: AtomicPtr::new(null_mut()),
-	telling: Mutex::new(()),
-	pushed: AtomicUsize::new(0),
-	popped: AtomicUsize::new(0),
-	parked: AtomicBool::new(false),
-};
+impl Home {
+	/// The home of `env`, whose scratch memory is reserved at `base`, its first chunk, which
+	/// holds the relays' count, committed.
+	fn new(env: Env, base: usize) -> Self {
+		Self {
+			env: Js(UnsafeCell::new(env)),
+			base,
+			scratch: Js(UnsafeCell::new(Scratch {
+				low: CHUNK,
+				high: SCRATCH,
+				top: SCRATCH,
+			})),
+			table: Js(UnsafeCell::new(Table {
+				slots: Vec::new(),
+				free: Vec::new(),
+			})),
+			imports: Js(UnsafeCell::new(Vec::new())),
+			workers: Js(UnsafeCell::new(Workers {
+				all: Vec::new(),
+				depth: 0,
+			})),
+			waited: Js(UnsafeCell::new(std::ptr::null())),
+			blocks: Js(UnsafeCell::new(Vec::new())),
+			initialized: Js(UnsafeCell::new(false)),
+			draining: Js(UnsafeCell::new(false)),
+			gone: Js(UnsafeCell::new(false)),
+			tasks: Mutex::new(VecDeque::new()),
+			ready: Condvar::new(),
+			told: AtomicBool::new(false),
+			exited: AtomicBool::new(false),
+			tsfn: AtomicPtr::new(null_mut()),
+			telling: Mutex::new(()),
+			pushed: AtomicUsize::new(0),
+			popped: AtomicUsize::new(0),
+			parked: AtomicBool::new(false),
+		}
+	}
+
+	/// Another hold of this home.
+	///
+	/// # Safety
+	/// `self` is a home an `Arc` holds, as every one [`register`] makes is.
+	unsafe fn arc(&self) -> Arc<Home> {
+		// SAFETY: the caller's contract.
+		unsafe {
+			Arc::increment_strong_count(self);
+			Arc::from_raw(self)
+		}
+	}
+
+	/// A place of `size` bytes aligned to `align` the calls into JavaScript take, below what
+	/// they took: its offset.
+	///
+	/// # Safety
+	/// On JavaScript's thread.
+	unsafe fn take(&self, size: usize, align: usize) -> usize {
+		// SAFETY: the caller's contract.
+		let scratch = unsafe { self.scratch.get() };
+		let at = (scratch.top.saturating_sub(size)) & !(align - 1);
+		if at < scratch.low + CHUNK {
+			rt::fail(
+				"node",
+				"a call into JavaScript's values outgrow the scratch memory the addon lends",
+			);
+		}
+		if at < scratch.high {
+			let from = (at / CHUNK) * CHUNK;
+			commit(self.base, from, scratch.high);
+			scratch.high = from;
+		}
+		scratch.top = at;
+		at
+	}
+
+	/// How many tokens JavaScript holds, which `rt.ts` keeps in the scratch memory's first
+	/// word: what Rust may call into JavaScript through from another thread.
+	///
+	/// # Safety
+	/// On JavaScript's thread.
+	#[inline]
+	unsafe fn relays(&self) -> u32 {
+		// SAFETY: the first word of the scratch memory, which only JavaScript's thread writes,
+		// read on it, before the environment is torn down.
+		unsafe { *(self.base as *const u32) }
+	}
+
+	/// Let go of the environment as it is torn down: what is queued and every token of it
+	/// reach nothing, its workers stop, each handle its table holds is freed, and its scratch
+	/// memory is released.
+	///
+	/// # Safety
+	/// On JavaScript's thread, which calls nothing of the environment after.
+	unsafe fn teardown(&self) {
+		// SAFETY: the caller's contract.
+		unsafe {
+			*self.gone.get() = true;
+			HERE.set(null());
+			let mut blocks = blocks();
+			for block in self.blocks.get().drain(..) {
+				blocks.owners.remove(&block);
+			}
+			drop(blocks);
+			self.exit();
+			// Freed once no token reaches this environment, so a free that wakes, drops, or
+			// frees what JavaScript implements does nothing, and before the workers stop: a
+			// value that is not `Send` drops on the thread that owns it, as a worker's as that
+			// worker exits. One that calls into JavaScript aborts, as any call into an
+			// environment that exited does.
+			let table = std::mem::replace(
+				self.table.get(),
+				Table {
+					slots: Vec::new(),
+					free: Vec::new(),
+				},
+			);
+			for slot in table.slots {
+				if !slot.p.is_null()
+					&& let Some(f) = freer(slot.free)
+				{
+					f(slot.p);
+				}
+			}
+			for (worker, thread) in self.workers.get().all.drain(..) {
+				worker.stop();
+				if thread.join().is_err() {
+					rt::fail("node", "a worker panicked");
+				}
+			}
+			// Node only unlinks a reference the addon made as the environment goes, so each is
+			// deleted here, while the environment is still alive.
+			let env = *self.env.get();
+			for import in self.imports.get().drain(..) {
+				ok((api().delete_reference)(env, import), "an import's reference");
+			}
+			unreserve(self.base);
+		}
+	}
+}
 
 /// How long a worker spins for its next call, and JavaScript's thread for its call's end
 /// or a task, before parking: a handoff between spinning threads costs a tenth of one
@@ -1333,7 +1554,7 @@ const SPIN: Duration = Duration::from_micros(20);
 
 /// Spin while `f` returns none, until [`SPIN`] passed since it began.
 #[inline]
-fn spin<T>(mut f: impl FnMut() -> Option<T>) -> Option<T> {
+pub(crate) fn spin<T>(mut f: impl FnMut() -> Option<T>) -> Option<T> {
 	static PARALLEL: OnceLock<bool> = OnceLock::new();
 	if !*PARALLEL.get_or_init(|| std::thread::available_parallelism().is_ok_and(|n| n.get() > 1)) {
 		return f();
@@ -1416,7 +1637,7 @@ impl Home {
 		};
 		for task in tasks {
 			if let Task::Call(job) = task {
-				job.finish();
+				job.abandon();
 			}
 		}
 	}
@@ -1425,15 +1646,39 @@ impl Home {
 	///
 	/// # Safety
 	/// On JavaScript's thread.
-	unsafe fn run(&self, task: Task) {
+	unsafe fn run(&'static self, task: Task) {
+		// Only a job's own JavaScript lends its calls into Rust to the job's waiter: a task no
+		// thread waits on, run meanwhile, lends to none.
+		let waited = match &task {
+			Task::Call(job) if job.lends() => Arc::as_ptr(job),
+			_ => std::ptr::null(),
+		};
+		// SAFETY: the caller's contract.
+		let was = std::mem::replace(unsafe { self.waited.get() }, waited);
+		// SAFETY: as above.
+		unsafe { self.run_task(task) };
+		// SAFETY: as above.
+		unsafe { *self.waited.get() = was };
+	}
+
+	/// [`Home::run`]'s run of `task`.
+	///
+	/// # Safety
+	/// On JavaScript's thread.
+	unsafe fn run_task(&'static self, task: Task) {
 		match task {
 			Task::Call(job) => job.run(),
 			Task::Token(import, token) => {
 				// SAFETY: the caller's contract.
-				let out = unsafe { Out::new() };
+				let out = unsafe { Out::new(self) };
 				let t = out.token(token as *mut c_void);
+				// A wake, waker drop, or free needs no result: one JavaScript refuses is
+				// abandoned. The binding's imports abort the process rather than throw, as
+				// `rt.ts`'s `out` does, so a failure is a refusal.
 				// SAFETY: `out` made the value.
-				unsafe { out.invoke(import, &[t]) };
+				if unsafe { out.attempt(import, &[t]) }.is_err() {
+					out.refused();
+				}
 			}
 			Task::Drain => rt::Thread::drain_here(),
 		}
@@ -1444,7 +1689,7 @@ impl Home {
 	///
 	/// # Safety
 	/// On JavaScript's thread.
-	unsafe fn run_queued(&self) {
+	unsafe fn run_queued(&'static self) {
 		let queued = self.lock().len();
 		for _ in 0..queued {
 			let Some(task) = self.pop() else { break };
@@ -1453,61 +1698,69 @@ impl Home {
 		}
 	}
 
-	/// Run `f`, which calls into JavaScript, on its thread: at once if called there, or else
-	/// as a job it runs while this thread waits.
-	fn call<R>(&self, what: &str, f: impl FnOnce(&mut Out) -> R) -> R {
-		if on_js() {
-			// SAFETY: on JavaScript's thread.
-			let mut out = unsafe { Out::new() };
-			return f(&mut out);
-		}
+	/// Run `f`, which calls into JavaScript, on its thread, from another, as a job it runs
+	/// while this thread waits.
+	fn wait<R>(&'static self, what: &str, f: impl FnOnce(&mut Out) -> R) -> R {
 		let mut result = MaybeUninit::uninit();
 		let mut run = ManuallyDrop::new(|| {
 			// SAFETY: a job runs on JavaScript's thread.
-			let mut out = unsafe { Out::new() };
+			let mut out = unsafe { Out::new(self) };
 			result.write(f(&mut out));
 		});
-		let job = Arc::new(Job {
-			// SAFETY: this thread waits below until the job ran, so `run` outlives its use.
-			run: Mutex::new(Some(unsafe { Run::new(&mut run) })),
-			thread: rt::thread(),
-			waiter: std::thread::current(),
-			done: Mutex::new(false),
-			ran: Condvar::new(),
-		});
-		if !self.push(Task::Call(job.clone())) {
+		// SAFETY: this thread waits below until the job ran, so `run` outlives its use.
+		let (job, submitted) = Job::submit(unsafe { Run::new(&mut run) }, Kind::Node);
+		if !self.push(Task::Call(job)) {
 			rt::fail(what, "the JavaScript it calls into has exited");
 		}
-		// A home runs meanwhile what the JavaScript it calls asks of the values it holds.
-		if !rt::Thread::serve_until(|| *job.done.lock().unwrap_or_else(|e| e.into_inner())) {
-			let mut done = job.done.lock().unwrap_or_else(|e| e.into_inner());
-			while !*done {
-				done = job.ran.wait(done).unwrap_or_else(|e| e.into_inner());
+		// A home runs meanwhile what the JavaScript it calls asks of the values it holds, and
+		// a waiter that is no home each call into Rust the JavaScript makes, as a Rust
+		// callback's would run on its caller.
+		match submitted.wait() {
+			Outcome::Completed => {
+				// SAFETY: the job is completed only once it ran.
+				unsafe { result.assume_init() }
 			}
+			Outcome::Abandoned => rt::fail(what, "the JavaScript it calls into has exited"),
 		}
-		// A job done with its call still in it was abandoned unrun.
-		if job.run.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
-			rt::fail(what, "the JavaScript it calls into has exited");
-		}
-		// SAFETY: the job is done only once it ran.
-		unsafe { result.assume_init() }
 	}
 
-	/// Lend `run` to a worker, which calls it once, and run each task queued for
-	/// JavaScript's thread until it returns. Not generic, so every call shares this code.
+	/// Lend `run` to the waiter of the job this thread runs, if it is no home, else to a
+	/// worker, which calls it once, and run each task queued for JavaScript's thread until it
+	/// returns. Not generic, so every call shares this code.
 	///
 	/// # Safety
 	/// On JavaScript's thread, and `run` makes only calls through the C ABI.
 	#[inline(never)]
 	unsafe fn serve_relays(&'static self, run: Run) {
 		let done = AtomicUsize::new(0);
+		let holder = rt::Carry::new();
 		let lent = Lent {
 			run,
 			done: &raw const done,
 			acting: rt::thread(),
+			home: self,
+			holder: &raw const holder,
 		};
-		// SAFETY: the caller's contract; this waits below until the worker is done with `lent`.
-		unsafe { Worker::lend(&raw const lent) };
+		// SAFETY: the caller's contract.
+		let waited = unsafe { *self.waited.get() };
+		// The waiter takes it from here, so it lives until the waiter is done with `lent`.
+		let mut perform;
+		match waited.is_null() {
+			// SAFETY: the caller's contract; this waits below until the worker is done with `lent`.
+			true => unsafe { self.lend(&raw const lent) },
+			false => {
+				let call = &raw const lent;
+				// SAFETY: this waits below until the waiter is done with `lent`.
+				perform = ManuallyDrop::new(move || unsafe { Lent::perform(call) });
+				// SAFETY: the job runs, its waiter waiting, until this returns, which waits
+				// below until the waiter is done with `lent`, so `perform` outlives its use.
+				unsafe { (*waited).lend(Run::new(&mut perform)) }
+			}
+		}
+		// The worker is this thread now, so what this one runs meanwhile but a job the worker
+		// waits on, which acts as the worker, acts as another.
+		let stand = rt::Stand::default();
+		let mut acting = Some(ActingGuard::enter(stand.id(), Kind::Node));
 		// Once `run` returns, run only what was queued by then, which `done` counts: such as a
 		// free its call made, which Rust ran before it returned. What is queued later the
 		// event loop was told of, so a steady producer can't hold this thread.
@@ -1516,13 +1769,17 @@ impl Home {
 			let woke = spin(|| (done.load(Ordering::Acquire) != 0 || queued()).then_some(()));
 			let end = done.load(Ordering::Acquire);
 			if end != 0 {
+				drop(acting.take());
 				while self.popped.load(Ordering::Acquire) < end - 1 {
 					let Some(task) = self.pop() else { break };
 					// SAFETY: the caller's contract.
 					unsafe { self.run(task) };
 				}
-				// SAFETY: on JavaScript's thread, whose nested calls each ended by now.
-				unsafe { WORKERS.get().depth -= 1 };
+				if waited.is_null() {
+					// SAFETY: on JavaScript's thread, whose nested calls each ended by now.
+					unsafe { self.workers.get().depth -= 1 };
+				}
+				holder.give();
 				break;
 			}
 			if let Some(task) = self.pop() {
@@ -1544,77 +1801,104 @@ impl Home {
 	}
 }
 
-/// How many tokens JavaScript holds, which `rt.ts` keeps in the scratch memory's first word:
-/// what Rust may call into JavaScript through from another thread.
-#[inline]
-fn relays() -> u32 {
-	// SAFETY: the first word of the scratch memory, which only JavaScript's thread writes,
-	// read on it.
-	unsafe { *(base() as *const u32) }
-}
-
-/// Run `f`, a call from JavaScript, at once if JavaScript holds no token, since then nothing
-/// it waits on can call into JavaScript. Else run it on a [`Worker`] while JavaScript's
-/// thread runs each task queued until `f` returns. The worker acts as this thread does for
-/// the handles `f` borrows, as does this one for each job's.
-///
-/// # Safety
-/// A call from JavaScript, and `f` is a call through the C ABI, which, with what it captures
-/// and returns, may run on a worker while this thread waits; this thread may then receive,
-/// use, and drop what `f` returned. `R` is not bound by `Send` because a C value, such as a
-/// handle's pointer, is not.
-#[inline]
-pub unsafe fn serve<R>(f: impl FnOnce() -> R) -> R {
-	let mut out = MaybeUninit::uninit();
-	let mut run = ManuallyDrop::new(|| {
-		out.write(f());
-	});
-	// SAFETY: the caller's contract, and `serve_run` returns once `run` returned.
-	unsafe { serve_run(Run::new(&mut run)) };
-	// SAFETY: as above.
-	unsafe { out.assume_init() }
-}
-
-/// [`serve`]'s run of `run`, apart from each call, so each stub holds its call once: inlined
-/// into both of its ways to run, each call was there twice, 1.1 MiB of moq's addon.
-///
-/// # Safety
-/// As [`serve`]'s.
-#[inline(never)]
-unsafe fn serve_run(run: Run) {
-	// Only this thread makes a token, so none appears before `run` returns.
-	match relays() {
-		// SAFETY: the caller's contract.
-		0 => unsafe { run.run() },
+impl Home {
+	/// Run `f`, a call from JavaScript, at once if JavaScript holds no token, since then
+	/// nothing it waits on can call into JavaScript, and runs no job whose waiter is no home.
+	/// Else run it on that waiter, as a Rust callback's call would run on its caller, or on a
+	/// [`Worker`], while JavaScript's thread runs each task queued until `f` returns. What runs
+	/// it acts as this thread does for the handles `f` borrows, as does this one for each
+	/// job's.
+	///
+	/// # Safety
+	/// A call from JavaScript of this home's environment, and `f` is a call through the C
+	/// ABI, which, with what it captures and returns, may run on a worker while this thread
+	/// waits; this thread may then receive, use, and drop what `f` returned. `R` is not bound
+	/// by `Send` because a C value, such as a handle's pointer, is not.
+	#[inline]
+	unsafe fn serve<R>(&'static self, f: impl FnOnce() -> R) -> R {
+		let mut out = MaybeUninit::uninit();
+		let mut run = ManuallyDrop::new(|| {
+			out.write(f());
+		});
+		// SAFETY: the caller's contract, and `serve_run` returns once `run` returned.
+		unsafe { self.serve_run(Run::new(&mut run)) };
 		// SAFETY: as above.
-		_ => unsafe { HOME.serve_relays(run) },
+		unsafe { out.assume_init() }
 	}
-	if rt::Thread::made() {
-		drains();
+
+	/// [`Home::serve`]'s run of `run`, apart from each call, so each stub holds its call
+	/// once: inlined into both of its ways to run, each call was there twice, 1.1 MiB of
+	/// moq's addon.
+	///
+	/// # Safety
+	/// As [`Home::serve`]'s.
+	#[inline(never)]
+	unsafe fn serve_run(&'static self, run: Run) {
+		// Only this thread makes a token, so none appears before `run` returns. A job's
+		// waiter that is no home runs the call, whose JavaScript waits on it.
+		// SAFETY: the caller's contract.
+		match unsafe { self.relays() == 0 && self.waited.get().is_null() } {
+			// SAFETY: the caller's contract.
+			true => unsafe { run.run() },
+			// SAFETY: as above.
+			false => unsafe { self.serve_relays(run) },
+		}
+		if rt::Thread::made() {
+			// SAFETY: as above.
+			unsafe { self.drains() };
+		}
+	}
+
+	/// Give JavaScript's thread a wake that queues a drain, once: a value it made that is not
+	/// `Send` is then freed on it, though another thread drops it.
+	///
+	/// # Safety
+	/// On JavaScript's thread.
+	#[cold]
+	unsafe fn drains(&'static self) {
+		// SAFETY: the caller's contract.
+		let draining = unsafe { self.draining.get() };
+		if !std::mem::replace(draining, true) {
+			// SAFETY: a home `register` made.
+			let home = unsafe { self.arc() };
+			rt::Thread::wake_here(Arc::new(move || {
+				home.push(Task::Drain);
+			}));
+		}
+	}
+
+	/// Run `call` on the worker of the depth of the calls JavaScript's thread waits on, or a
+	/// new one.
+	///
+	/// # Safety
+	/// On JavaScript's thread, which waits until `call` is done before it returns.
+	unsafe fn lend(&self, call: *const Lent) {
+		// SAFETY: the caller's contract.
+		let workers = unsafe { self.workers.get() };
+		if workers.depth == workers.all.len() {
+			let worker = Arc::new(Worker {
+				call: AtomicPtr::new(null_mut()),
+				stopped: AtomicBool::new(false),
+				parked: AtomicBool::new(false),
+				lock: Mutex::new(()),
+				ready: Condvar::new(),
+			});
+			let parked = worker.clone();
+			let thread = std::thread::spawn(move || parked.park());
+			workers.all.push((worker, thread));
+		}
+		let worker = &workers.all[workers.depth].0;
+		workers.depth += 1;
+		// Against `next`'s store of `parked` and load of `call`, so one of them sees the other's.
+		worker.call.store(call.cast_mut(), Ordering::SeqCst);
+		worker.wake();
 	}
 }
-
-/// Give JavaScript's thread a wake that queues a drain, once: a value it made that is not
-/// `Send` is then freed on it, though another thread drops it.
-#[cold]
-fn drains() {
-	static WOKEN: AtomicBool = AtomicBool::new(false);
-	if !WOKEN.swap(true, Ordering::Relaxed) {
-		rt::Thread::wake_here(Arc::new(|| {
-			HOME.push(Task::Drain);
-		}));
-	}
-}
-
-/// The workers, one for each depth of the calls JavaScript's thread waits on, which nest:
-/// a spawn per call costs about three times a handoff to one.
-static WORKERS: Js<Workers> = Js(UnsafeCell::new(Workers {
-	all: Vec::new(),
-	depth: 0,
-}));
 
 struct Workers {
-	all: Vec<Arc<Worker>>,
+	/// The workers, one for each depth of the calls JavaScript's thread waits on, which nest:
+	/// a spawn per call costs about three times a handoff to one.
+	all: Vec<(Arc<Worker>, std::thread::JoinHandle<()>)>,
 	/// How many calls JavaScript's thread waits on.
 	depth: usize,
 }
@@ -1623,53 +1907,50 @@ struct Workers {
 struct Worker {
 	/// The call lent to it, which its lender keeps alive until the call's done, or null.
 	call: AtomicPtr<Lent>,
+	/// Whether its environment was torn down, so it ends.
+	stopped: AtomicBool,
 	/// Whether it waits on `ready`, under `lock`: else it spins, and nothing need wake it.
 	parked: AtomicBool,
 	lock: Mutex<()>,
 	ready: Condvar,
 }
 
-/// A call lent to a worker, which acts as `acting` while `run` runs, and tells JavaScript's
-/// thread once `run` returned by setting `done` to 1 more than how many tasks were queued.
+/// A call lent by `home`'s JavaScript thread to a worker, or to the waiter of a job it runs,
+/// which acts as `acting` while `run` runs, and tells it once `run` returned by setting `done`
+/// to 1 more than how many tasks were queued.
 struct Lent {
 	run: Run,
 	done: *const AtomicUsize,
 	acting: usize,
+	home: &'static Home,
+	/// The status holder `run` left, as its status reaches JavaScript's thread.
+	holder: *const rt::Carry,
 }
 
 impl Worker {
-	/// Run `call` on the worker of the depth of the calls JavaScript's thread waits on, or a
-	/// new one.
-	///
-	/// # Safety
-	/// On JavaScript's thread, which waits until `call` is done before it returns.
-	unsafe fn lend(call: *const Lent) {
-		// SAFETY: the caller's contract.
-		let workers = unsafe { WORKERS.get() };
-		if workers.depth == workers.all.len() {
-			let worker = Arc::new(Worker {
-				call: AtomicPtr::new(null_mut()),
-				parked: AtomicBool::new(false),
-				lock: Mutex::new(()),
-				ready: Condvar::new(),
-			});
-			let parked = worker.clone();
-			std::thread::spawn(move || parked.park());
-			workers.all.push(worker);
-		}
-		let worker = &workers.all[workers.depth];
-		workers.depth += 1;
-		// Against `next`'s store of `parked` and load of `call`, so one of them sees the other's.
-		worker.call.store(call.cast_mut(), Ordering::SeqCst);
-		if worker.parked.load(Ordering::SeqCst) {
-			let _lock = worker.lock.lock().unwrap_or_else(|e| e.into_inner());
-			worker.ready.notify_one();
+	/// Wake it if it parked, to take what changed.
+	fn wake(&self) {
+		if self.parked.load(Ordering::SeqCst) {
+			let _lock = self.lock.lock().unwrap_or_else(|e| e.into_inner());
+			self.ready.notify_one();
 		}
 	}
 
-	/// The next call lent, spinning for it a while before parking.
-	fn next(&self) -> *const Lent {
-		let take = || Some(self.call.swap(null_mut(), Ordering::SeqCst)).filter(|call| !call.is_null());
+	/// End it, between calls.
+	fn stop(&self) {
+		self.stopped.store(true, Ordering::SeqCst);
+		self.wake();
+	}
+
+	/// The next call lent, spinning for it a while before parking, or none once stopped.
+	fn next(&self) -> Option<*const Lent> {
+		let take = || {
+			let call = self.call.swap(null_mut(), Ordering::SeqCst);
+			match call.is_null() {
+				false => Some(Some(call.cast_const())),
+				true => self.stopped.load(Ordering::SeqCst).then_some(None),
+			}
+		};
 		if let Some(call) = spin(take) {
 			return call;
 		}
@@ -1684,27 +1965,62 @@ impl Worker {
 		}
 	}
 
-	/// Run each call lent to this worker, idle between them.
+	/// Run each call lent to this worker, idle between them, until it is stopped.
 	fn park(self: Arc<Self>) {
-		loop {
-			// SAFETY: its lender waits until `done`, which this sets last.
-			let Lent { run, done, acting } = unsafe { self.next().read() };
-			ACTING.set(acting);
+		while let Some(call) = self.next() {
+			// SAFETY: its lender waits until it is done.
+			unsafe { Lent::perform(call) };
+		}
+	}
+}
+
+impl Lent {
+	/// Run `call` on this thread, acting as its lender meanwhile, then tell the lender,
+	/// touching nothing of `call` after.
+	///
+	/// # Safety
+	/// Its lender waits until it is done.
+	unsafe fn perform(call: *const Lent) {
+		// SAFETY: its lender waits until `done`, which this sets last.
+		let Lent {
+			run,
+			done,
+			acting,
+			home,
+			holder,
+		} = unsafe { call.read() };
+		{
+			let _acting = ActingGuard::enter(acting, Kind::Node);
 			// A panic here would leave JavaScript's thread waiting forever, so it aborts, as
 			// one through the C ABI would.
 			// SAFETY: the lending thread waits until `done`.
 			if std::panic::catch_unwind(AssertUnwindSafe(|| unsafe { run.run() })).is_err() {
 				rt::fail("node", "a call from JavaScript panicked");
 			}
-			ACTING.set(0);
-			// SAFETY: the lender is alive until this, after which this touches none of it.
-			unsafe { (*done).store(HOME.pushed.load(Ordering::SeqCst) + 1, Ordering::SeqCst) };
-			if HOME.parked.load(Ordering::SeqCst) {
-				// Under the lock its wait holds until it waits, so this wakes it.
-				let _tasks = HOME.lock();
-				HOME.ready.notify_all();
-			}
 		}
+		// SAFETY: the lender is alive until `done`.
+		unsafe { (*holder).keep() };
+		// SAFETY: the lender is alive until this, after which this touches none of it.
+		unsafe { (*done).store(home.pushed.load(Ordering::SeqCst) + 1, Ordering::SeqCst) };
+		if home.parked.load(Ordering::SeqCst) {
+			// Under the lock its wait holds until it waits, so this wakes it.
+			let _tasks = home.lock();
+			home.ready.notify_all();
+		}
+	}
+}
+
+/// Run `f`, a call from JavaScript, as [`Home::serve`] does for the environment whose
+/// JavaScript runs on this thread.
+///
+/// # Safety
+/// As [`Home::serve`]'s.
+#[inline]
+pub unsafe fn serve<R>(f: impl FnOnce() -> R) -> R {
+	match here() {
+		// SAFETY: the caller's contract.
+		Some(home) => unsafe { home.serve(f) },
+		None => rt::fail("node", "a call from JavaScript off JavaScript's thread"),
 	}
 }
 
@@ -1713,124 +2029,74 @@ impl Worker {
 /// JavaScript's own thread does at once, so a future progresses only as JavaScript awaits,
 /// as on the web, rather than when the event loop next serves its queue.
 pub fn waited() {
-	if on_js() && HOME.pushed.load(Ordering::Acquire) != HOME.popped.load(Ordering::Acquire) {
+	if let Some(home) = here()
+		&& home.pushed.load(Ordering::Acquire) != home.popped.load(Ordering::Acquire)
+	{
 		// SAFETY: on JavaScript's thread, in a call from it.
-		unsafe { HOME.run_queued() };
+		unsafe { home.run_queued() };
 	}
 }
 
 /// Whether this thread runs a call from JavaScript: JavaScript's own, or a worker acting for it.
 pub fn from_js() -> bool {
-	on_js() || ACTING.get() != 0
+	here().is_some() || acting().is_some()
 }
-
-thread_local!(static ACTING: Cell<usize> = const { Cell::new(0) });
 
 /// The thread this one acts as for the handles it borrows, if another: one waiting on it.
 pub fn acting() -> Option<usize> {
-	Some(ACTING.get()).filter(|&id| id != 0)
-}
-
-/// A closure another thread calls once, erased to a function and its data rather than a
-/// `dyn FnOnce`, whose vtable would compile an unused shim of every call's closure.
-struct Run {
-	call: unsafe fn(*mut ()),
-	data: *mut (),
-}
-
-// SAFETY: the thread that made it waits until it ran.
-unsafe impl Send for Run {}
-
-impl Run {
-	/// # Safety
-	/// `f` outlives the call, which takes it, and is not otherwise called or dropped.
-	unsafe fn new<F: FnOnce()>(f: &mut ManuallyDrop<F>) -> Self {
-		unsafe fn call<F: FnOnce()>(data: *mut ()) {
-			// SAFETY: `new`'s contract.
-			unsafe { ManuallyDrop::take(&mut *data.cast::<ManuallyDrop<F>>())() }
-		}
-		Run {
-			call: call::<F>,
-			data: std::ptr::from_mut(f).cast(),
-		}
-	}
-
-	/// # Safety
-	/// What made it is still alive, as [`Run::new`] requires.
-	unsafe fn run(self) {
-		// SAFETY: the caller's contract.
-		unsafe { (self.call)(self.data) }
-	}
-}
-
-/// A call into JavaScript another thread waits on.
-struct Job {
-	run: Mutex<Option<Run>>,
-	/// The waiting thread, which JavaScript's acts as while it runs the call.
-	thread: usize,
-	/// The waiting thread, which a home's wait parks.
-	waiter: std::thread::Thread,
-	done: Mutex<bool>,
-	ran: Condvar,
-}
-
-impl Job {
-	fn run(&self) {
-		let run = self.run.lock().unwrap_or_else(|e| e.into_inner()).take();
-		if let Some(run) = run {
-			let was = ACTING.replace(self.thread);
-			// SAFETY: the waiting thread keeps it alive until `done`.
-			unsafe { run.run() };
-			ACTING.set(was);
-		}
-		self.finish();
-	}
-
-	/// Wake the waiting thread: the job ran, or else was abandoned with its call in it.
-	fn finish(&self) {
-		*self.done.lock().unwrap_or_else(|e| e.into_inner()) = true;
-		self.ran.notify_all();
-		self.waiter.unpark();
-	}
+	Kind::Node.acting()
 }
 
 /// The thread-safe function's finalizer, as the environment is torn down and before Node frees
-/// it: no thread calls it after, and what is queued then or later is abandoned.
-unsafe extern "C" fn on_freed(_: Env, _: *mut c_void, _: *mut c_void) {
+/// it: no thread calls it after, and what is queued then or later is abandoned. It lets go of
+/// the hold of its home, `home`, it had.
+unsafe extern "C" fn on_freed(_: Env, home: *mut c_void, _: *mut c_void) {
+	// SAFETY: `register` gave the thread-safe function a hold of the home.
+	let home = unsafe { Arc::from_raw(home.cast_const().cast::<Home>()) };
 	{
-		let _telling = HOME.telling.lock().unwrap_or_else(|e| e.into_inner());
-		HOME.tsfn.store(null_mut(), Ordering::Release);
+		let _telling = home.telling.lock().unwrap_or_else(|e| e.into_inner());
+		home.tsfn.store(null_mut(), Ordering::Release);
 	}
-	HOME.exit();
+	home.exit();
 }
 
-/// The event loop's run of what other threads queued, as the thread-safe function calls it.
-unsafe extern "C" fn on_loop(env: Env, _: Value, _: *mut c_void, _: *mut c_void) {
-	// A null environment is the environment's teardown: what is queued never runs, so each
-	// call waiting on it is told it was abandoned.
+/// The event loop's run of what other threads queued for `home`, as the thread-safe function
+/// calls it.
+unsafe extern "C" fn on_loop(env: Env, _: Value, home: *mut c_void, _: *mut c_void) {
+	// A null environment is Node emptying the queue after the finalizer, which may have let
+	// go of the last hold of the home and already told each waiting call it was abandoned.
 	if env.is_null() {
-		HOME.exit();
 		return;
 	}
-	HOME.told.store(false, Ordering::Release);
+	// SAFETY: the thread-safe function holds its home until its finalizer, before which it
+	// calls this only with an environment.
+	let home = unsafe { &*home.cast_const().cast::<Home>() };
+	// SAFETY: a non-null environment calls on JavaScript's thread.
+	if unsafe { *home.gone.get() } {
+		home.exit();
+		return;
+	}
+	home.told.store(false, Ordering::Release);
 	// SAFETY: on JavaScript's thread, which runs no call from JavaScript meanwhile: what it
 	// runs is counted as one, as `rt.ts` counts a call. Each call passes values `out` made.
+	// The home is its environment's, which is alive, so it outlives the call.
 	unsafe {
-		let out = Out::new();
+		let home: &'static Home = &*std::ptr::from_ref(home);
+		let out = Out::new(home);
 		let entering = out.int32(1);
 		// JavaScript refuses a call while its environment is torn down: what is queued, and
 		// all queued later, is abandoned, and a call waiting on it fails rather than wait on.
 		if out.attempt(6, &[entering]).is_err() {
-			let mut e = null_mut();
-			(api().get_and_clear_last_exception)(env, &mut e);
-			HOME.exit();
+			out.refused();
 			return;
 		}
 		// Only the tasks queued by now: each queued after `told` cleared tells the event loop
 		// again, so a steady producer can't hold this turn.
-		HOME.run_queued();
+		home.run_queued();
 		let leaving = out.int32(-1);
-		out.invoke(6, &[leaving]);
+		if out.attempt(6, &[leaving]).is_err() {
+			out.refused();
+		}
 	}
 }
 
@@ -1848,29 +2114,53 @@ unsafe extern "C" fn rust2_free(data: *mut c_void) {
 	token(2, data);
 }
 
-/// Call import `import` with the token `data` on JavaScript's thread, which nothing waits
-/// on: at once there, or else once it runs what this queues.
+/// Call import `import` with the token `data` on the JavaScript thread of its environment,
+/// which nothing waits on: at once there, or else once it runs what this queues.
 fn token(import: usize, data: *mut c_void) {
-	if on_js() {
-		// SAFETY: on JavaScript's thread.
-		let out = unsafe { Out::new() };
-		let t = out.token(data);
-		// SAFETY: `out` made the value.
-		unsafe { out.invoke(import, &[t]) };
-		return;
+	match route(data as usize) {
+		Route::Here(home) => {
+			// SAFETY: on JavaScript's thread.
+			let out = unsafe { Out::new(home) };
+			let t = out.token(data);
+			// SAFETY: `out` made the value.
+			unsafe { out.invoke(import, &[t]) };
+		}
+		Route::Away(home) => {
+			home.push(Task::Token(import, data as usize));
+		}
+		// One JavaScript has exited has nothing left to wake or close.
+		Route::Gone => {}
 	}
-	// One JavaScript has exited has nothing left to wake or close.
-	HOME.push(Task::Token(import, data as usize));
 }
 
 unsafe extern "C" fn rust2_future_poll(data: *mut c_void, waker: rt::Waker) -> bool {
-	HOME.call("a future's poll", |out| {
-		let t = out.token(data);
-		let at = out.value(&waker);
-		let w = out.offset(at);
-		// SAFETY: `out` made each value, and the call returned the result to it.
-		unsafe { out.int(out.invoke(3, &[t, w])) != 0 }
-	})
+	// SAFETY: the closure captures and returns only C values.
+	unsafe {
+		call(data, "a future's poll", |out| {
+			let t = out.token(data);
+			let at = out.value(&waker);
+			let w = out.offset(at);
+			// SAFETY: `out` made each value, and the call returned the result to it.
+			unsafe { out.int(out.invoke(3, &[t, w])) != 0 }
+		})
+	}
+}
+
+/// Poll a future of a value JavaScript implements, as `rust2_future_poll` does, whose ready
+/// poll sets it in `slot`, of any output's type, through its setter, which JavaScript calls
+/// on its thread while this one waits.
+unsafe extern "C" fn rust2_value_poll(data: *mut c_void, waker: rt::Waker, slot: *mut c_void) -> bool {
+	// SAFETY: the closure captures and returns only C values.
+	unsafe {
+		call(data, "a future's poll", |out| {
+			let t = out.token(data);
+			let at = out.value(&waker);
+			let w = out.offset(at);
+			let s = out.bigint(slot as usize as i64);
+			// SAFETY: as in `rust2_future_poll`.
+			unsafe { out.int(out.invoke(9, &[t, w, s])) != 0 }
+		})
+	}
 }
 
 unsafe extern "C" fn rust2_reader_read(
@@ -1880,24 +2170,27 @@ unsafe extern "C" fn rust2_reader_read(
 	n: *mut usize,
 	err: *mut rt::Buf,
 ) -> bool {
-	HOME.call("a reader's read", |out| {
-		let t = out.token(data);
-		let b = out.bigint(buf as usize as i64);
-		let l = out.number(len as f64);
-		// SAFETY: Rust's reader passes places for each.
-		let (n_at, err_at) = unsafe { (out.place(n, false), out.place(err, false)) };
-		let (np, errp) = (out.offset(n_at), out.offset(err_at));
-		// SAFETY: as in `rust2_future_poll`.
-		let ok = unsafe { out.int(out.invoke(4, &[t, b, l, np, errp])) != 0 };
-		// SAFETY: JavaScript wrote the count, or the error where it failed.
-		unsafe {
-			match ok {
-				true => out.back(n, n_at),
-				false => out.back(err, err_at),
+	// SAFETY: the closure captures and returns only C values.
+	unsafe {
+		call(data, "a reader's read", |out| {
+			let t = out.token(data);
+			let b = out.bigint(buf as usize as i64);
+			let l = out.number(len as f64);
+			// SAFETY: Rust's reader passes places for each.
+			let (n_at, err_at) = unsafe { (out.place(n, false), out.place(err, false)) };
+			let (np, errp) = (out.offset(n_at), out.offset(err_at));
+			// SAFETY: as in `rust2_future_poll`.
+			let ok = unsafe { out.int(out.invoke(4, &[t, b, l, np, errp])) != 0 };
+			// SAFETY: JavaScript wrote the count, or the error where it failed.
+			unsafe {
+				match ok {
+					true => out.back(n, n_at),
+					false => out.back(err, err_at),
+				}
 			}
-		}
-		ok
-	})
+			ok
+		})
+	}
 }
 
 unsafe extern "C" fn rust2_reader_seek(
@@ -1907,24 +2200,27 @@ unsafe extern "C" fn rust2_reader_seek(
 	position: *mut u64,
 	err: *mut rt::Buf,
 ) -> bool {
-	HOME.call("a reader's seek", |out| {
-		let t = out.token(data);
-		let w = out.int32(whence);
-		let o = out.bigint(offset);
-		// SAFETY: Rust's reader passes places for each.
-		let (p_at, err_at) = unsafe { (out.place(position, false), out.place(err, false)) };
-		let (pp, errp) = (out.offset(p_at), out.offset(err_at));
-		// SAFETY: as in `rust2_future_poll`.
-		let ok = unsafe { out.int(out.invoke(5, &[t, w, o, pp, errp])) != 0 };
-		// SAFETY: JavaScript wrote the position, or the error where it failed.
-		unsafe {
-			match ok {
-				true => out.back(position, p_at),
-				false => out.back(err, err_at),
+	// SAFETY: the closure captures and returns only C values.
+	unsafe {
+		call(data, "a reader's seek", |out| {
+			let t = out.token(data);
+			let w = out.int32(whence);
+			let o = out.bigint(offset);
+			// SAFETY: Rust's reader passes places for each.
+			let (p_at, err_at) = unsafe { (out.place(position, false), out.place(err, false)) };
+			let (pp, errp) = (out.offset(p_at), out.offset(err_at));
+			// SAFETY: as in `rust2_future_poll`.
+			let ok = unsafe { out.int(out.invoke(5, &[t, w, o, pp, errp])) != 0 };
+			// SAFETY: JavaScript wrote the position, or the error where it failed.
+			unsafe {
+				match ok {
+					true => out.back(position, p_at),
+					false => out.back(err, err_at),
+				}
 			}
-		}
-		ok
-	})
+			ok
+		})
+	}
 }
 
 /// The C functions every API's values take, as `rt.ts` reads their addresses.
@@ -1936,6 +2232,7 @@ pub struct Fns {
 	future_poll: unsafe extern "C" fn(*mut c_void, rt::Waker) -> bool,
 	reader_read: unsafe extern "C" fn(*mut c_void, *mut u8, usize, *mut usize, *mut rt::Buf) -> bool,
 	reader_seek: unsafe extern "C" fn(*mut c_void, std::ffi::c_int, i64, *mut u64, *mut rt::Buf) -> bool,
+	value_poll: unsafe extern "C" fn(*mut c_void, rt::Waker, *mut c_void) -> bool,
 }
 
 static FNS: Fns = Fns {
@@ -1945,26 +2242,37 @@ static FNS: Fns = Fns {
 	future_poll: rust2_future_poll,
 	reader_read: rust2_reader_read,
 	reader_seek: rust2_reader_seek,
+	value_poll: rust2_value_poll,
 };
 
 /// What a trait's table names for `free`.
 pub const FREE: unsafe extern "C" fn(*mut c_void) = rust2_free;
 
-/// Run `f`, a call into JavaScript on its thread: at once there, or else as a job JavaScript's
-/// thread runs while this one waits.
+/// Run `f`, a call into JavaScript through the token `data`, on the JavaScript thread of the
+/// token's environment: at once there, or else as a job that thread runs while this one
+/// waits. One whose environment exited fails.
 ///
 /// # Safety
 /// What `f` captures, and what it returns, may be used and dropped on JavaScript's thread
 /// while this one waits, and this thread may then receive, use, and drop what `f` returned.
 /// `R` is not bound by `Send` because a C value, such as a handle's pointer, is not.
-pub unsafe fn call<R>(what: &str, f: impl FnOnce(&mut Out) -> R) -> R {
-	HOME.call(what, f)
+pub unsafe fn call<R>(data: *mut c_void, what: &str, f: impl FnOnce(&mut Out) -> R) -> R {
+	match route(data as usize) {
+		Route::Here(home) => {
+			// SAFETY: on JavaScript's thread.
+			let mut out = unsafe { Out::new(home) };
+			f(&mut out)
+		}
+		Route::Away(home) => {
+			// SAFETY: this holds the home until its job ran.
+			let held: &'static Home = unsafe { &*Arc::as_ptr(&home) };
+			held.wait(what, f)
+		}
+		Route::Gone => rt::fail(what, "the JavaScript it calls into has exited"),
+	}
 }
 
 // The natives `rt.ts` calls.
-
-/// Whether a copy of the binding took the addon's imports.
-static INITIALIZED: AtomicBool = AtomicBool::new(false);
 
 /// `$init(imports)`: take the imports, each by its name, and give the scratch memory.
 unsafe extern "C" fn native_init(env: Env, info: Info) -> Value {
@@ -1977,19 +2285,25 @@ unsafe extern "C" fn native_init(env: Env, info: Info) -> Value {
 		// A V8 build with its sandbox, such as Electron's, refuses memory outside its cage: the
 		// load fails before it takes anything, so it throws rather than aborts.
 		let mut memory = null_mut();
-		let status =
-			(api().create_external_arraybuffer)(env, base() as *mut c_void, SCRATCH, null(), null_mut(), &mut memory);
+		let status = (api().create_external_arraybuffer)(
+			env,
+			cx.home.base as *mut c_void,
+			SCRATCH,
+			null(),
+			null_mut(),
+			&mut memory,
+		);
 		if status != 0 {
 			let message = c"the runtime refuses an external ArrayBuffer, as a V8 sandbox does: the addon needs one";
 			(api().throw_error)(env, null(), message.as_ptr());
 			return null_mut();
 		}
-		if INITIALIZED.swap(true, Ordering::AcqRel) {
+		if std::mem::replace(cx.home.initialized.get(), true) {
 			let message = c"the addon is loaded already, by another copy of its binding: import one copy";
 			(api().throw_error)(env, null(), message.as_ptr());
 			return null_mut();
 		}
-		let imports = IMPORTS.get();
+		let imports = cx.home.imports.get();
 		for name in RUNTIME_IMPORTS.iter().chain(EXTERNS.get().copied().unwrap_or_default()) {
 			let mut f = null_mut();
 			ok(
@@ -2009,11 +2323,23 @@ unsafe extern "C" fn native_init(env: Env, info: Info) -> Value {
 	}
 }
 
+/// The protocol of the natives [`register`] makes, which a binding's runtime checks through
+/// `$protocol` before any other: one more on each change to what one takes or gives, which
+/// rt.node.ts's `PROTOCOL` follows.
+const PROTOCOL: u32 = 1;
+
+/// `$protocol()`: [`PROTOCOL`].
+unsafe extern "C" fn native_protocol(env: Env, info: Info) -> Value {
+	// SAFETY: a call from JavaScript.
+	let cx = unsafe { Cx::<0>::new(env, info) };
+	cx.uint32(PROTOCOL)
+}
+
 /// `$base()`: the scratch memory's address.
 unsafe extern "C" fn native_base(env: Env, info: Info) -> Value {
 	// SAFETY: a call from JavaScript.
 	let cx = unsafe { Cx::<0>::new(env, info) };
-	cx.bigint(base() as i64)
+	cx.bigint(cx.home.base as i64)
 }
 
 /// `$fns(at)`: write [`Fns`] at `at`.
@@ -2071,12 +2397,34 @@ unsafe extern "C" fn native_byte(env: Env, info: Info) -> Value {
 	}
 }
 
-/// `$handle(at)`: the id of a new slot of the handle at `at`.
-unsafe extern "C" fn native_handle(env: Env, info: Info) -> Value {
-	// SAFETY: a call from JavaScript, whose place holds a handle.
+/// `$tokens()`: the first token of a new block of them, which names this environment.
+unsafe extern "C" fn native_tokens(env: Env, info: Info) -> Value {
+	// SAFETY: a call from JavaScript, on its thread.
 	unsafe {
-		let cx = Cx::<1>::new(env, info);
-		cx.indexed(*cx.at(0).cast::<*const c_void>())
+		let cx = Cx::<0>::new(env, info);
+		let block = {
+			let mut blocks = blocks();
+			let block = blocks.next;
+			// Past this, a token is no safe integer.
+			if block >= 1 << (53 - TOKENS.trailing_zeros()) {
+				rt::fail("node", "the process's environments took every token a number holds");
+			}
+			blocks.next += 1;
+			blocks.owners.insert(block, cx.home.arc());
+			block
+		};
+		cx.home.blocks.get().push(block);
+		cx.number((block * TOKENS) as f64)
+	}
+}
+
+/// `$handle(at, free)`: the id of a new slot of the handle at `at`, which teardown frees with
+/// `free`, as [`close`] takes it.
+unsafe extern "C" fn native_handle(env: Env, info: Info) -> Value {
+	// SAFETY: a call from JavaScript, whose place holds a handle of the type `free` frees.
+	unsafe {
+		let cx = Cx::<2>::new(env, info);
+		cx.indexed(*cx.at(0).cast::<*const c_void>(), cx.int(1) as u32)
 	}
 }
 
@@ -2086,7 +2434,7 @@ unsafe extern "C" fn native_put(env: Env, info: Info) -> Value {
 	// SAFETY: a call from JavaScript, whose place holds a handle.
 	unsafe {
 		let cx = Cx::<2>::new(env, info);
-		let Some((_, p)) = hold(cx.id(1)) else {
+		let Some((_, p)) = cx.home.hold(cx.id(1)) else {
 			return cx.boolean(false);
 		};
 		*cx.at(0).cast::<*const c_void>() = p;
@@ -2099,7 +2447,7 @@ unsafe extern "C" fn native_release(env: Env, info: Info) -> Value {
 	// SAFETY: a call from JavaScript.
 	unsafe {
 		let cx = Cx::<1>::new(env, info);
-		release(slot(cx.id(0)).0);
+		cx.home.release(cx.home.slot(cx.id(0)).0);
 		cx.undefined()
 	}
 }
@@ -2111,14 +2459,15 @@ unsafe extern "C" fn native_close(env: Env, info: Info) -> Value {
 	// SAFETY: a call from JavaScript.
 	unsafe {
 		let cx = Cx::<3>::new(env, info);
-		let (i, slot) = slot(cx.id(0));
+		let (i, slot) = cx.home.slot(cx.id(0));
 		let free = cx.int(1) as u32;
 		let mut force = false;
 		ok((api().get_value_bool)(env, cx.argv[2], &mut force), "a boolean");
 		if slot.holds == 0 {
-			close(i, free);
+			cx.home.close(i, free);
 		} else if force {
-			slot.closing = free;
+			slot.free = free;
+			slot.closing = true;
 		} else {
 			return cx.boolean(false);
 		}
@@ -2149,7 +2498,7 @@ unsafe extern "C" fn native_pends(env: Env, info: Info) -> Value {
 		let cx = Cx::<1>::new(env, info);
 		let mut pending = false;
 		ok((api().get_value_bool)(env, cx.argv[0], &mut pending), "a boolean");
-		let tsfn = HOME.tsfn.load(Ordering::Acquire);
+		let tsfn = cx.home.tsfn.load(Ordering::Acquire);
 		match pending {
 			true => ok((api().ref_threadsafe_function)(env, tsfn), "a reference"),
 			false => ok((api().unref_threadsafe_function)(env, tsfn), "a reference"),
@@ -2169,7 +2518,7 @@ pub unsafe extern "C" fn native_call(env: Env, info: Info) -> Value {
 		let f: Option<unsafe extern "C" fn(*mut c_void)> = from_bits(cx.big(0) as u64);
 		let data = cx.big(1) as usize as *mut c_void;
 		if let Some(f) = f {
-			serve(|| f(data));
+			cx.home.serve(|| f(data));
 		}
 		cx.undefined()
 	}
@@ -2191,12 +2540,10 @@ pub unsafe extern "C" fn native_abort(env: Env, info: Info) -> Value {
 /// The glue's imports, after the runtime's, by name.
 static EXTERNS: OnceLock<&'static [&'static CStr]> = OnceLock::new();
 
-/// Whether an environment registered the addon.
-static REGISTERED: AtomicBool = AtomicBool::new(false);
-
-/// Register the addon in `env`: the natives and `calls` on `exports`, and the names of the
-/// glue's imports, `externs`. Any later environment, as a worker's, is refused, even
-/// once the first has exited.
+/// Register the addon in `env`: the natives and `calls` on `exports`, each of the home it
+/// makes the environment, and the names of the glue's imports, `externs`. A second
+/// environment on a thread whose first is alive, as a load of the addon past Node's cache
+/// makes, is refused.
 ///
 /// # Safety
 /// Node-API's module registration, on JavaScript's thread.
@@ -2208,27 +2555,27 @@ pub unsafe fn register(
 	frees: &'static [unsafe fn(*const c_void)],
 ) -> Value {
 	let api = API.get_or_init(resolve);
-	if REGISTERED.swap(true, Ordering::AcqRel) {
+	if here().is_some() {
 		// SAFETY: the caller's contract.
 		unsafe {
 			(api.throw_error)(
 				env,
 				null(),
-				c"the addon is loaded in another environment already: the first to load it keeps it for the process's life".as_ptr(),
+				c"the addon is loaded already in an environment on this thread: load it once".as_ptr(),
 			)
 		};
 		return null_mut();
 	}
-	JS.set(true);
-	ENV.store(env, Ordering::Relaxed);
 	let _ = EXTERNS.set(externs);
 	let _ = FREES.set(frees);
-	BASE.store(reserve(), Ordering::Relaxed);
+	let base = reserve();
 	// The word the relays' count is in.
-	commit(0, CHUNK);
-	// SAFETY: on JavaScript's thread, before any call.
-	unsafe { SCRATCH_STATE.get().low = CHUNK };
-	let natives: [(&CStr, Callback); 14] = [
+	commit(base, 0, CHUNK);
+	let home = Arc::new(Home::new(env, base));
+	let at = Arc::as_ptr(&home);
+	HERE.set(at);
+	let natives: [(&CStr, Callback); 16] = [
+		(c"$protocol", native_protocol),
 		(c"$init", native_init),
 		(c"$base", native_base),
 		(c"$fns", native_fns),
@@ -2237,6 +2584,7 @@ pub unsafe fn register(
 		(c"$into", native_into),
 		(c"$write", native_write),
 		(c"$byte", native_byte),
+		(c"$tokens", native_tokens),
 		(c"$handle", native_handle),
 		(c"$put", native_put),
 		(c"$release", native_release),
@@ -2244,12 +2592,18 @@ pub unsafe fn register(
 		(c"$external", native_external),
 		(c"$pends", native_pends),
 	];
-	// SAFETY: the caller's contract.
+	// SAFETY: the caller's contract. The cleanup hook, added before the thread-safe function,
+	// runs after its own, and holds the home until then, as the thread-safe function does
+	// until its finalizer.
 	unsafe {
+		ok(
+			(api.add_env_cleanup_hook)(env, on_teardown, Arc::into_raw(home.clone()).cast_mut().cast()),
+			"the environment's cleanup hook",
+		);
 		for (name, f) in natives.iter().chain(calls) {
 			let mut function = null_mut();
 			ok(
-				(api.create_function)(env, name.as_ptr(), usize::MAX, *f, null_mut(), &mut function),
+				(api.create_function)(env, name.as_ptr(), usize::MAX, *f, at.cast_mut().cast(), &mut function),
 				"a function",
 			);
 			ok(
@@ -2263,6 +2617,7 @@ pub unsafe fn register(
 			(api.create_string_utf8)(env, label.as_ptr(), usize::MAX, &mut name),
 			"a name",
 		);
+		let held = Arc::into_raw(home.clone()).cast_mut().cast();
 		let mut tsfn = null_mut();
 		ok(
 			(api.create_threadsafe_function)(
@@ -2272,9 +2627,9 @@ pub unsafe fn register(
 				name,
 				0,
 				1,
-				null_mut(),
+				held,
 				Some(on_freed),
-				null_mut(),
+				held,
 				Some(on_loop),
 				&mut tsfn,
 			),
@@ -2284,7 +2639,17 @@ pub unsafe fn register(
 			(api.unref_threadsafe_function)(env, tsfn),
 			"the thread-safe function's reference",
 		);
-		HOME.tsfn.store(tsfn, Ordering::Release);
+		home.tsfn.store(tsfn, Ordering::Release);
 	}
 	exports
+}
+
+/// The environment's cleanup hook, as it is torn down: let go of its home, `home`.
+unsafe extern "C" fn on_teardown(home: *mut c_void) {
+	// SAFETY: `register` gave the hook a hold of the home, and Node runs it on JavaScript's
+	// thread once JavaScript can no longer run.
+	unsafe {
+		let home = Arc::from_raw(home.cast_const().cast::<Home>());
+		home.teardown();
+	}
 }

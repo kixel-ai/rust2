@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 
-use super::ir::{Access, Family, Int, Mutability, Receiver, Type};
+use super::ir::{Access, Collection, Family, Int, Mutability, Receiver, Type};
 use super::{Arm, BoundKind, Expr, FnId, Kind, Op, Pat, Piece, Spec, Step, Transcript, each_expr, unref, walk};
 
 const LANGUAGE: &str = "Go";
@@ -149,6 +149,30 @@ func ignore_[T error](err error) {
 	}
 }
 
+// errOfUnit_ is err as Rust's error (), which is std.ErrUnit, or a panic on any other.
+func errOfUnit_(err error) struct{} {
+	if !errors.Is(err, std.ErrUnit) {
+		panic(fmt.Sprintf("an error other than (): %v", err))
+	}
+	return struct{}{}
+}
+
+// isErrUnit_ is whether err is (), as `is_err`, panicking on any other error.
+func isErrUnit_(err error) bool {
+	if err == nil {
+		return false
+	}
+	errOfUnit_(err)
+	return true
+}
+
+// ignoreUnit_ drops the error (), as `let _ =` drops a `Result`, panicking on any other.
+func ignoreUnit_(err error) {
+	if err != nil {
+		errOfUnit_(err)
+	}
+}
+
 // lossy_ is b as text, as `String::from_utf8_lossy`: each longest prefix of a valid
 // sequence that does not complete one is a replacement character.
 func lossy_(b []byte) string {
@@ -192,7 +216,7 @@ func lossy_(b []byte) string {
 }
 
 // hex128_ is v in lowercase hex, zero-padded to width digits.
-func hex128_(v rt.U128, width int) string {
+func hex128_(v std.U128, width int) string {
 	s := v.Big().Text(16)
 	return strings.Repeat("0", max(0, width-len(s))) + s
 }
@@ -272,7 +296,7 @@ pub(crate) fn emit(t: &Transcript) -> String {
 		e.reserved.insert(name.to_string());
 	}
 	for package in [
-		"fmt", "strings", "errors", "unicode", "utf8", "math", "context", "slices", "rt", "io",
+		"fmt", "strings", "errors", "unicode", "utf8", "math", "context", "slices", "rt", "std", "io",
 	] {
 		e.reserved.insert(package.to_string());
 	}
@@ -280,9 +304,16 @@ pub(crate) fn emit(t: &Transcript) -> String {
 		e.imports.insert(package.to_string());
 	}
 	e.rt();
+	e.rs_std();
 	let mut body = String::new();
 	e.steps(&t.steps, &mut body);
-	let imports: String = e.imports.iter().map(|i| format!("\t\"{i}\"\n")).collect();
+	// A path, quoted, or an import already named and quoted.
+	let imports: String = (e.imports.iter())
+		.map(|i| match i.contains('"') {
+			true => format!("\t{i}\n"),
+			false => format!("\t\"{i}\"\n"),
+		})
+		.collect();
 	format!(
 		"// Code generated from fixtures/api/examples/transcript.rs by tests/fixtures/transcript. DO NOT EDIT.\n\npackage main\n\nimport (\n{imports})\n\n// script runs the transcript through the generated Go.\nfunc script() {{\n{body}}}\n{PRELUDE}"
 	)
@@ -453,6 +484,13 @@ impl Emitter<'_> {
 		path.rsplit('/').next().unwrap().to_string()
 	}
 
+	/// rust2-std's package, which holds the types every export shares, imported.
+	fn rs_std(&mut self) -> String {
+		self.imports
+			.insert(format!("std \"{}\"", super::super::go_std_module()));
+		"std".to_string()
+	}
+
 	/// The runtime's package, imported.
 	fn rt(&mut self) -> String {
 		self.imports.insert(format!("{MODULE}/rt"));
@@ -486,8 +524,8 @@ impl Emitter<'_> {
 						panic!("a let binding a Result whole")
 					};
 					let made = self.made(value, Failure::Bind, false, out);
-					let error = self.error_type(err);
-					self.line(out, &format!("ignore_[{error}]({})", made.error.unwrap()));
+					let ignored = self.of_error("ignore", err, &made.error.unwrap());
+					self.line(out, &ignored);
 					return;
 				}
 				let made = self.spread(value, out);
@@ -534,8 +572,8 @@ impl Emitter<'_> {
 	fn discard(&mut self, value: &Expr, out: &mut String) {
 		if let Type::Result(_, err) = &value.ty {
 			let made = self.made(value, Failure::Bind, false, out);
-			let error = self.error_type(err);
-			self.line(out, &format!("ignore_[{error}]({})", made.error.unwrap()));
+			let ignored = self.of_error("ignore", err, &made.error.unwrap());
+			self.line(out, &ignored);
 			return;
 		}
 		match &value.kind {
@@ -631,7 +669,15 @@ impl Emitter<'_> {
 		match pat {
 			Pat::Name(name, _) if self.used.contains(name) => {
 				let name = self.ident(name);
-				self.line(out, &format!("{name} := {v}"));
+				match unref(ty).base() {
+					// Of the enum's interface, not a variant's struct, so a `&mut self` method
+					// may write back another variant.
+					ty @ Type::Enum(i) if !self.t.api.enums[*i].variants.iter().all(|v| v.fields.is_empty()) => {
+						let go = self.go(ty);
+						self.line(out, &format!("var {name} {go} = {v}"));
+					}
+					_ => self.line(out, &format!("{name} := {v}")),
+				}
 			}
 			Pat::Name(..) | Pat::Ignore(_) => self.dropped(v, ty, out),
 			Pat::Tuple(pats) => {
@@ -740,8 +786,20 @@ impl Emitter<'_> {
 		}
 	}
 
+	/// The call of the prelude's `helper` on `error`, a Go error of a call failing with `err`:
+	/// its generic one of the error's type, or for `()`, which is `std.ErrUnit`, its own.
+	fn of_error(&mut self, helper: &str, err: &Type, error: &str) -> String {
+		match unref(err).base() {
+			Type::Unit => format!("{helper}Unit_({error})"),
+			_ => format!("{helper}_[{}]({error})", self.error_type(err)),
+		}
+	}
+
 	/// The Rust value of `error`, a Go error of a call failing with `err`.
 	fn payload(&mut self, error: &str, err: &Type) -> String {
+		if *unref(err).base() == Type::Unit {
+			return format!("errOfUnit_({error})");
+		}
 		let ty = self.error_type(err);
 		match unref(err).base() {
 			Type::Record(_) | Type::Enum(_) | Type::Object(_) => format!("errOf_[{ty}]({error})"),
@@ -782,21 +840,22 @@ impl Emitter<'_> {
 				return match &ty {
 					Type::U128 => format!("hex128_({v}, {})", if width.is_empty() { "0" } else { &width[1..] }),
 					Type::Int(int) | Type::NonZero(int) if int.signed() => {
-						format!("{fmt}.Sprintf(\"%{width}x\", uint{}({v}))", int.bits())
+						format!("{fmt}.Sprintf(\"%{width}x\", uint{}({}))", int.bits(), plain(v, &ty))
 					}
-					Type::Int(_) | Type::NonZero(_) => format!("{fmt}.Sprintf(\"%{width}x\", {v})"),
+					Type::Int(_) | Type::NonZero(_) => format!("{fmt}.Sprintf(\"%{width}x\", {})", plain(v, &ty)),
 					ty => panic!("hex of {ty:?}"),
 				};
 			}
-			Spec::Padded(width) => return format!("{fmt}.Sprintf(\"%0{width}d\", {v})"),
+			Spec::Padded(width) => return format!("{fmt}.Sprintf(\"%0{width}d\", {})", plain(v, &ty)),
 			Spec::Debug => return self.debug(v, &ty),
 			Spec::Display => {}
 		}
 		match &ty {
-			Type::Bool | Type::Int(_) | Type::NonZero(_) => format!("{fmt}.Sprint({v})"),
-			Type::String | Type::Str | Type::Path | Type::PathBuf => v.to_string(),
-			Type::Char => format!("string({v})"),
-			Type::U128 => format!("{v}.Big().String()"),
+			Type::Bool | Type::Int(_) | Type::NonZero(_) => format!("{fmt}.Sprint({})", plain(v, &ty)),
+			Type::String | Type::Str | Type::Char => format!("{}.String()", receiver(v)),
+			Type::Path | Type::PathBuf => v.to_string(),
+			Type::U128 | Type::I128 => format!("{v}.Big().String()"),
+			Type::NonZeroU128 | Type::NonZeroI128 => format!("{v}.Get().Big().String()"),
 			Type::Object(i) if !self.t.api.objects[*i].traits.display => {
 				let index = (self.t.api.objects[*i].methods.iter())
 					.position(|m| m.access == Access::Text)
@@ -806,7 +865,7 @@ impl Emitter<'_> {
 					index,
 				};
 				let made = self.call_with(id, Some(v.to_string()), Vec::new(), Failure::Panic, true, out);
-				made.values[0].clone()
+				format!("{}.String()", made.values[0])
 			}
 			ty @ (Type::Object(_) | Type::Record(_) | Type::Enum(_)) => {
 				format!("{v}.{}()", self.t.member(LANGUAGE, ty, "Display"))
@@ -819,9 +878,11 @@ impl Emitter<'_> {
 	fn debug(&mut self, v: &str, ty: &Type) -> String {
 		let fmt = self.std("fmt");
 		match unref(ty).base() {
-			Type::Bool | Type::Int(_) | Type::NonZero(_) => format!("{fmt}.Sprint({v})"),
-			Type::U128 => format!("{v}.Big().String()"),
-			Type::String | Type::Str | Type::Path | Type::PathBuf => format!("debugString_({v})"),
+			ty @ (Type::Bool | Type::Int(_) | Type::NonZero(_)) => format!("{fmt}.Sprint({})", plain(v, ty)),
+			Type::U128 | Type::I128 => format!("{v}.Big().String()"),
+			Type::NonZeroU128 | Type::NonZeroI128 => format!("{v}.Get().Big().String()"),
+			Type::String | Type::Str => format!("debugString_({}.String())", receiver(v)),
+			Type::Path | Type::PathBuf => format!("debugString_({v})"),
 			Type::Option(inner) => {
 				let x = self.fresh("x");
 				let show = self.debug(&x, inner);
@@ -833,6 +894,9 @@ impl Emitter<'_> {
 			}
 			Type::Vec | Type::Slice | Type::Bytes => format!("debugBytes_({v}.Copy())"),
 			Type::Array(_) => format!("debugBytes_({v}[:])"),
+			ty @ Type::List(..) if native(ty).is_some() => {
+				panic!("Rust's Debug of a hash map or set holds its entries in no order Go's does")
+			}
 			Type::List(_, item) => {
 				let x = self.fresh("x");
 				let show = self.debug(&x, item);
@@ -871,14 +935,35 @@ impl Emitter<'_> {
 			Kind::Bool(b) => b.to_string(),
 			Kind::Int(n) => match &base {
 				Type::U128 => {
-					let rt = self.rt();
+					let std = self.rs_std();
 					let v = n.magnitude;
 					assert!(!n.negative, "a negative u128");
-					format!("{rt}.U128{{Hi: {:#x}, Lo: {:#x}}}", (v >> 64) as u64, v as u64)
+					format!("{std}.U128{{Hi: {:#x}, Lo: {:#x}}}", (v >> 64) as u64, v as u64)
 				}
-				Type::Int(int) | Type::NonZero(int) => format!("{}({n})", go_int(*int)),
+				Type::I128 | Type::NonZeroU128 | Type::NonZeroI128 => {
+					let std = self.rs_std();
+					// Its two's complement bits, as an `I128` holds them.
+					let v = match n.negative {
+						true => n.magnitude.wrapping_neg(),
+						false => n.magnitude,
+					};
+					let (hi, lo) = ((v >> 64) as u64, v as u64);
+					match &base {
+						Type::I128 => format!("{std}.I128{{Hi: {}, Lo: {lo:#x}}}", hi as i64),
+						Type::NonZeroU128 => {
+							format!("must_({std}.NonZeroU128Of({std}.U128{{Hi: {hi:#x}, Lo: {lo:#x}}}))")
+						}
+						_ => format!(
+							"must_({std}.NonZeroI128Of({std}.I128{{Hi: {}, Lo: {lo:#x}}}))",
+							hi as i64
+						),
+					}
+				}
+				Type::Int(int) => format!("{}({n})", go_int(*int)),
+				Type::NonZero(int) => format!("{}.NonZero_({}({n}))", self.rs_std(), go_int(*int)),
 				ty => match unref(&e.ty).base() {
-					Type::Int(int) | Type::NonZero(int) => format!("{}({n})", go_int(*int)),
+					Type::Int(int) => format!("{}({n})", go_int(*int)),
+					Type::NonZero(int) => format!("{}.NonZero_({}({n}))", self.rs_std(), go_int(*int)),
 					_ => panic!("an integer as {ty:?}"),
 				},
 			},
@@ -889,23 +974,29 @@ impl Emitter<'_> {
 					_ => format!("{math}.Float64frombits({:#x})", f.to_bits()),
 				}
 			}
-			Kind::Char(c) => format!("rune({:#x})", *c as u32),
-			Kind::Str(s) => string(s),
+			Kind::Char(c) => format!("{}.Scalar_(rune({:#x}))", self.rs_std(), *c as u32),
+			Kind::Str(s) => match (&base, unref(&e.ty).base()) {
+				(Type::Path | Type::PathBuf, _) => string(s),
+				(Type::Str | Type::String, _) | (_, Type::Str | Type::String) => {
+					format!("{}.Str_({})", self.rs_std(), string(s))
+				}
+				_ => string(s),
+			},
 			Kind::Bytes(b) => match &base {
 				Type::Array(n) => {
 					let items: Vec<String> = b.iter().map(|b| format!("{b:#04x}")).collect();
 					format!("[{n}]byte{{{}}}", items.join(", "))
 				}
 				_ => {
-					let rt = self.rt();
-					format!("{rt}.NewBytes([]byte({}))", bytes(b))
+					let std = self.rs_std();
+					format!("{std}.NewBytes([]byte({}))", bytes(b))
 				}
 			},
 			Kind::Duration(secs, nanos) => {
-				let rt = self.rt();
+				let std = self.rs_std();
 				match (secs, nanos) {
-					(0, 0) => format!("{rt}.Duration{{}}"),
-					_ => format!("must_({rt}.NewDuration({secs}, {nanos}))"),
+					(0, 0) => format!("{std}.Duration{{}}"),
+					_ => format!("must_({std}.NewDuration({secs}, {nanos}))"),
 				}
 			}
 			Kind::Socket(addr) => self.socket(addr, &base),
@@ -925,7 +1016,17 @@ impl Emitter<'_> {
 						ty => panic!("Some as {ty:?}"),
 					},
 				};
-				let v = self.value(inner, &want, out);
+				// The inner level of an `Option` of one is a `std.Option`.
+				let v = match (want.base(), &inner.kind) {
+					(Type::Option(item), Kind::None) => format!("{}.None[{}]()", self.rs_std(), self.go(item)),
+					(Type::Option(item), Kind::Some(x)) => {
+						let item = (**item).clone();
+						let v = self.value(x, &item, out);
+						format!("{}.Some[{}]({v})", self.rs_std(), self.go(&item))
+					}
+					(Type::Option(_), _) => panic!("an Option of an Option of {}", describe(&inner.kind)),
+					_ => self.value(inner, &want, out),
+				};
 				match want.base() {
 					Type::Object(_) => v,
 					_ => format!("ptr_({v})"),
@@ -934,6 +1035,7 @@ impl Emitter<'_> {
 			Kind::Tuple(elements) => self.tuple(e, elements, &base, out),
 			Kind::List(items) => {
 				let item = match &base {
+					ty if native(ty).is_some() => panic!("a list literal as Go's map {ty:?}"),
 					Type::List(_, item) => (**item).clone(),
 					ty => panic!("a list as {ty:?}"),
 				};
@@ -1030,7 +1132,10 @@ impl Emitter<'_> {
 			Kind::Closure(params, steps, value) => self.closure(params, steps, value, &base, out),
 			Kind::Local(..) if e.ty == Type::Unit => panic!("a value of a function returning nothing"),
 			Kind::Local(name, args) if args.is_empty() && name.starts_with(char::is_uppercase) => format!("{name}{{}}"),
-			Kind::Format(pieces) => self.pieces(pieces, out),
+			Kind::Format(pieces) => {
+				let text = self.pieces(pieces, out);
+				format!("{}.Str_({text})", self.rs_std())
+			}
 			_ => {
 				let v = self.computed(e, out);
 				self.coerce(&v, &e.ty, &base)
@@ -1083,6 +1188,7 @@ impl Emitter<'_> {
 						);
 						made.values[0].clone()
 					}
+					ty @ Type::List(..) if native(ty).is_some() => format!("{}.Clone({v})", self.std("maps")),
 					Type::List(..) => format!("{}.Clone({v})", self.std("slices")),
 					_ => v,
 				}
@@ -1124,8 +1230,7 @@ impl Emitter<'_> {
 					panic!("is_err of {:?}", inner.ty)
 				};
 				let made = self.made(inner, Failure::Bind, false, out);
-				let error = self.error_type(err);
-				format!("isErr_[{error}]({})", made.error.unwrap())
+				self.of_error("isErr", err, &made.error.unwrap())
 			}
 			Kind::IsSome(inner) | Kind::IsNone(inner) => {
 				let v = self.expr(inner, out);
@@ -1152,14 +1257,15 @@ impl Emitter<'_> {
 				let outer = std::mem::take(&mut self.drops);
 				self.bind(pat, &x, &item, out);
 				let v = self.expr(body, out);
-				self.line(out, &format!("{parts} = append({parts}, {v})"));
+				self.line(out, &format!("{parts} = append({parts}, {})", plain(&v, &body.ty)));
 				let drops = std::mem::replace(&mut self.drops, outer);
 				for drop in drops.iter().rev() {
 					self.line(out, drop);
 				}
 				self.depth -= 1;
 				self.line(out, "}");
-				format!("{}.Join({parts}, {})", self.std("strings"), string(sep))
+				let joined = format!("{}.Join({parts}, {})", self.std("strings"), string(sep));
+				format!("{}.Str_({joined})", self.rs_std())
 			}
 			Kind::MapOr {
 				option,
@@ -1194,8 +1300,8 @@ impl Emitter<'_> {
 			Kind::Utf8(inner) => {
 				let v = self.expr(inner, out);
 				match unref(&inner.ty).base() {
-					Type::Array(_) => format!("lossy_({v}[:])"),
-					Type::Vec | Type::Slice | Type::Bytes => format!("lossy_({v}.Copy())"),
+					Type::Array(_) => format!("{}.Str_(lossy_({v}[:]))", self.rs_std()),
+					Type::Vec | Type::Slice | Type::Bytes => format!("{}.Str_(lossy_({v}.Copy()))", self.rs_std()),
 					ty => panic!("text of {ty:?}"),
 				}
 			}
@@ -1203,7 +1309,8 @@ impl Emitter<'_> {
 				let v = self.expr(inner, out);
 				match unref(&inner.ty).base() {
 					Type::Vec | Type::Slice | Type::Bytes => format!("uint({v}.Len())"),
-					Type::Array(_) | Type::String | Type::Str | Type::List(..) => format!("uint(len({v}))"),
+					Type::Array(_) | Type::List(..) => format!("uint(len({v}))"),
+					Type::String | Type::Str => format!("uint(len({}.String()))", receiver(&v)),
 					ty => panic!("len of {ty:?}"),
 				}
 			}
@@ -1216,26 +1323,26 @@ impl Emitter<'_> {
 	fn coerce(&mut self, v: &str, have: &Type, want: &Type) -> String {
 		match (unref(have).base(), want) {
 			(Type::SocketAddr(Family::V4), Type::SocketAddr(Family::Any)) => {
-				format!("{}.SocketAddrFromV4({v})", self.rt())
+				format!("{}.SocketAddrFromV4({v})", self.rs_std())
 			}
 			(Type::SocketAddr(Family::V6), Type::SocketAddr(Family::Any)) => {
-				format!("{}.SocketAddrFromV6({v})", self.rt())
+				format!("{}.SocketAddrFromV6({v})", self.rs_std())
 			}
-			(Type::IpAddr(Family::V4), Type::IpAddr(Family::Any)) => format!("{}.IpAddrFromV4({v})", self.rt()),
-			(Type::IpAddr(Family::V6), Type::IpAddr(Family::Any)) => format!("{}.IpAddrFromV6({v})", self.rt()),
-			(Type::Array(_), Type::Slice | Type::Vec | Type::Bytes) => format!("{}.NewBytes({v}[:])", self.rt()),
+			(Type::IpAddr(Family::V4), Type::IpAddr(Family::Any)) => format!("{}.IpAddrFromV4({v})", self.rs_std()),
+			(Type::IpAddr(Family::V6), Type::IpAddr(Family::Any)) => format!("{}.IpAddrFromV6({v})", self.rs_std()),
+			(Type::Array(_), Type::Slice | Type::Vec | Type::Bytes) => format!("{}.NewBytes({v}[:])", self.rs_std()),
 			_ => v.to_string(),
 		}
 	}
 
 	fn socket(&mut self, addr: &std::net::SocketAddr, want: &Type) -> String {
-		let rt = self.rt();
+		let std = self.rs_std();
 		let (value, family) = match addr {
 			std::net::SocketAddr::V4(a) => {
 				let ip: Vec<String> = a.ip().octets().iter().map(|o| o.to_string()).collect();
 				(
 					format!(
-						"{rt}.SocketAddrV4{{IP: {rt}.Ipv4Addr{{{}}}, Port: {}}}",
+						"{std}.SocketAddrV4{{IP: {std}.Ipv4Addr{{{}}}, Port: {}}}",
 						ip.join(", "),
 						a.port()
 					),
@@ -1246,7 +1353,7 @@ impl Emitter<'_> {
 				let ip: Vec<String> = a.ip().octets().iter().map(|o| o.to_string()).collect();
 				(
 					format!(
-						"{rt}.SocketAddrV6{{IP: {rt}.Ipv6Addr{{{}}}, Port: {}, FlowInfo: {}, ScopeID: {}}}",
+						"{std}.SocketAddrV6{{IP: {std}.Ipv6Addr{{{}}}, Port: {}, FlowInfo: {}, ScopeID: {}}}",
 						ip.join(", "),
 						a.port(),
 						a.flowinfo(),
@@ -1257,25 +1364,25 @@ impl Emitter<'_> {
 			}
 		};
 		match want {
-			Type::SocketAddr(Family::Any) => format!("{rt}.SocketAddrFrom{family}({value})"),
+			Type::SocketAddr(Family::Any) => format!("{std}.SocketAddrFrom{family}({value})"),
 			_ => value,
 		}
 	}
 
 	fn ip(&mut self, ip: &std::net::IpAddr, want: &Type) -> String {
-		let rt = self.rt();
+		let std = self.rs_std();
 		let (value, family) = match ip {
 			std::net::IpAddr::V4(ip) => {
 				let o: Vec<String> = ip.octets().iter().map(|o| o.to_string()).collect();
-				(format!("{rt}.Ipv4Addr{{{}}}", o.join(", ")), "V4")
+				(format!("{std}.Ipv4Addr{{{}}}", o.join(", ")), "V4")
 			}
 			std::net::IpAddr::V6(ip) => {
 				let o: Vec<String> = ip.octets().iter().map(|o| o.to_string()).collect();
-				(format!("{rt}.Ipv6Addr{{{}}}", o.join(", ")), "V6")
+				(format!("{std}.Ipv6Addr{{{}}}", o.join(", ")), "V6")
 			}
 		};
 		match want {
-			Type::IpAddr(Family::Any) => format!("{rt}.IpAddrFrom{family}({value})"),
+			Type::IpAddr(Family::Any) => format!("{std}.IpAddrFrom{family}({value})"),
 			_ => value,
 		}
 	}
@@ -1398,10 +1505,10 @@ impl Emitter<'_> {
 				};
 				format!("({} && {} {sym} 0)", made.values[1], made.values[0])
 			}
-			Op::Lt => format!("({x} < {y})"),
-			Op::Le => format!("({x} <= {y})"),
-			Op::Gt => format!("({x} > {y})"),
-			Op::Ge => format!("({x} >= {y})"),
+			Op::Lt => format!("({} < {})", plain(&x, &ty), plain(&y, &ty)),
+			Op::Le => format!("({} <= {})", plain(&x, &ty), plain(&y, &ty)),
+			Op::Gt => format!("({} > {})", plain(&x, &ty), plain(&y, &ty)),
+			Op::Ge => format!("({} >= {})", plain(&x, &ty), plain(&y, &ty)),
 			Op::Cmp => unreachable!("`cmp` of a value of the API"),
 			Op::Add | Op::Sub | Op::Mul | Op::Rem => {
 				let Type::Int(_) = ty else {
@@ -1472,11 +1579,17 @@ impl Emitter<'_> {
 		let Kind::Local(name, args) = &e.kind else {
 			unreachable!()
 		};
-		let args: Vec<String> = args.iter().map(|a| self.expr(a, out)).collect();
-		for a in &args {
+		let values: Vec<String> = args.iter().map(|a| self.expr(a, out)).collect();
+		for a in &values {
 			self.lent(a);
 		}
-		format!("{}({})", local(name), args.join(", "))
+		// The script's own functions take and return Go's own text, runes, and integers.
+		let args: Vec<String> = values.iter().zip(args).map(|(v, a)| plain(v, &a.ty)).collect();
+		let call = format!("{}({})", local(name), args.join(", "));
+		match unref(&e.ty).base() {
+			Type::Str | Type::String => format!("{}.Str_({call})", self.rs_std()),
+			_ => call,
+		}
 	}
 
 	/// The crate a record, enum, or object belongs to.
@@ -1542,7 +1655,14 @@ impl Emitter<'_> {
 			let context = self.std("context");
 			args.insert(0, format!("{context}.Background()"));
 		}
+		// A data enum's `&mut self` method is its package's function taking a pointer to it.
+		let written = f.receiver == Some(Receiver::Mut)
+			&& matches!(self.t.owner(id), Some(Type::Enum(i)) if !self.t.api.enums[i].variants.iter().all(|v| v.fields.is_empty()));
 		let target = match receiver {
+			Some(r) if written => {
+				args.insert(0, format!("&{r}"));
+				self.package(&f.home.krate.clone())
+			}
 			Some(r) => r,
 			None => self.package(&f.home.krate.clone()),
 		};
@@ -1623,22 +1743,35 @@ impl Emitter<'_> {
 	fn go(&mut self, ty: &Type) -> String {
 		match ty {
 			Type::Bool => "bool".to_string(),
-			Type::Int(int) | Type::NonZero(int) => go_int(*int).to_string(),
-			Type::U128 => format!("{}.U128", self.rt()),
+			Type::Int(int) => go_int(*int).to_string(),
+			Type::NonZero(int) => format!("{}.NonZero[{}]", self.rs_std(), go_int(*int)),
+			Type::U128 => format!("{}.U128", self.rs_std()),
+			Type::I128 => format!("{}.I128", self.rs_std()),
+			Type::NonZeroU128 => format!("{}.NonZeroU128", self.rs_std()),
+			Type::NonZeroI128 => format!("{}.NonZeroI128", self.rs_std()),
+			Type::Result(ok, err) => {
+				let held = |g: &mut Self, ty: &Type| match ty {
+					Type::Unit => "struct{}".to_string(),
+					ty => g.go(ty),
+				};
+				let (ok, err) = (held(self, ok), held(self, err));
+				format!("{}.Result[{ok}, {err}]", self.rs_std())
+			}
 			Type::F32 => "float32".to_string(),
 			Type::F64 => "float64".to_string(),
-			Type::Char => "rune".to_string(),
-			Type::Str | Type::String | Type::Path | Type::PathBuf => "string".to_string(),
-			Type::Slice | Type::Vec | Type::Bytes => format!("{}.Bytes", self.rt()),
+			Type::Char => format!("{}.Scalar", self.rs_std()),
+			Type::Str | Type::String => format!("{}.Str", self.rs_std()),
+			Type::Path | Type::PathBuf => "string".to_string(),
+			Type::Slice | Type::Vec | Type::Bytes => format!("{}.Bytes", self.rs_std()),
 			Type::Array(n) => format!("[{n}]byte"),
-			Type::Duration => format!("{}.Duration", self.rt()),
+			Type::Duration => format!("{}.Duration", self.rs_std()),
 			Type::SocketAddr(family) => {
 				let name = match family {
 					Family::Any => "SocketAddr",
 					Family::V4 => "SocketAddrV4",
 					Family::V6 => "SocketAddrV6",
 				};
-				format!("{}.{name}", self.rt())
+				format!("{}.{name}", self.rs_std())
 			}
 			Type::IpAddr(family) => {
 				let name = match family {
@@ -1646,14 +1779,19 @@ impl Emitter<'_> {
 					Family::V4 => "Ipv4Addr",
 					Family::V6 => "Ipv6Addr",
 				};
-				format!("{}.{name}", self.rt())
+				format!("{}.{name}", self.rs_std())
 			}
-			Type::List(_, inner) => format!("[]{}", self.go(inner)),
+			Type::List(_, inner) => match native(ty) {
+				Some((key, Some(value))) => format!("map[{}]{}", self.go(key), self.go(value)),
+				Some((key, None)) => format!("map[{}]struct{{}}", self.go(key)),
+				None => format!("[]{}", self.go(inner)),
+			},
 			Type::Option(inner) => match inner.base() {
 				Type::Object(_) => self.go(inner),
+				Type::Option(item) => format!("*{}.Option[{}]", self.rs_std(), self.go(item)),
 				_ => format!("*{}", self.go(inner)),
 			},
-			Type::Box(inner) | Type::Ref(_, inner) => self.go(inner),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.go(inner),
 			Type::Record(_) | Type::Enum(_) => self.named_type(ty),
 			Type::Object(_) => format!("*{}", self.named_type(ty)),
 			Type::Callback(i, _) => {
@@ -1719,6 +1857,23 @@ fn describe(kind: &Kind) -> String {
 	text
 }
 
+/// The key, and a map's value or `None` for a set, of a hash map or set that crosses as Go's
+/// own `map`, as `src/abi.rs`'s `native_key` has it with strings native.
+fn native(ty: &Type) -> Option<(&Type, Option<&Type>)> {
+	let (key, value) = match ty {
+		Type::List(Collection::HashMap, pair) => match &**pair {
+			Type::Tuple(pair) => (&pair[0], Some(&pair[1])),
+			_ => return None,
+		},
+		Type::List(Collection::HashSet, key) => (&**key, None),
+		_ => return None,
+	};
+	match key {
+		Type::Bool | Type::Int(_) | Type::Char | Type::String => Some((key, value)),
+		_ => None,
+	}
+}
+
 /// Whether a value of `ty` is a handle, or an `Option` of one, which closes once dropped.
 fn holds_handle(ty: &Type) -> bool {
 	match unref(ty).base() {
@@ -1733,7 +1888,10 @@ fn holds(t: &Transcript, ty: &Type) -> bool {
 	let api = &t.api;
 	match ty {
 		Type::Object(_) => true,
-		Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => holds(t, inner),
+		Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) | Type::Arc(inner) => {
+			holds(t, inner)
+		}
+		Type::Result(ok, err) => holds(t, ok) || holds(t, err),
 		Type::Tuple(elements) => elements.iter().any(|e| holds(t, e)),
 		Type::Record(i) => api.records[*i].fields.iter().any(|f| holds(t, &f.ty)),
 		Type::Enum(i) => (api.enums[*i].variants.iter()).any(|v| v.fields.iter().any(|f| holds(t, &f.ty))),
@@ -1742,13 +1900,17 @@ fn holds(t: &Transcript, ty: &Type) -> bool {
 }
 
 /// Whether passing a value of `ty` can fail a Go call before it is made: it holds a
-/// handle, which may be closed, or text, a char, a path, or a `NonZero`, whose Go types
-/// hold values Rust's do not.
+/// handle, which may be closed, or text, a char, a path, a `NonZero`, or an array, whose Go
+/// types hold values Rust's do not.
 fn fails(t: &Transcript, ty: &Type) -> bool {
 	let api = &t.api;
 	match ty {
-		Type::Object(_) | Type::Str | Type::String | Type::Char | Type::Path | Type::PathBuf | Type::NonZero(_) => true,
-		Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => fails(t, inner),
+		Type::Object(_) | Type::Path | Type::PathBuf => true,
+		Type::List(Collection::Array(_), _) => true,
+		Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) | Type::Arc(inner) => {
+			fails(t, inner)
+		}
+		Type::Result(ok, err) => fails(t, ok) || fails(t, err),
 		Type::Tuple(elements) => elements.iter().any(|e| fails(t, e)),
 		Type::Record(i) => api.records[*i].fields.iter().any(|f| fails(t, &f.ty)),
 		Type::Enum(i) => (api.enums[*i].variants.iter()).any(|v| v.fields.iter().any(|f| fails(t, &f.ty))),
@@ -1761,6 +1923,25 @@ fn bound_int(ty: &Type) -> Type {
 	match ty {
 		Type::Bound(int) => Type::Int(*int),
 		ty => panic!("a bound as {ty:?}"),
+	}
+}
+
+/// `v`, a value of `ty`, as Go's own value, which Go's operators take: a `NonZero`'s integer,
+/// a char's rune, or text's string.
+fn plain(v: &str, ty: &Type) -> String {
+	match unref(ty).base() {
+		Type::NonZero(_) => format!("{}.Get()", receiver(v)),
+		Type::Char => format!("{}.Rune()", receiver(v)),
+		Type::Str | Type::String => format!("{}.String()", receiver(v)),
+		_ => v.to_string(),
+	}
+}
+
+/// `v` as a method's receiver: a dereference parenthesized, which the selector would bind first.
+fn receiver(v: &str) -> String {
+	match v.starts_with('*') {
+		true => format!("({v})"),
+		false => v.to_string(),
 	}
 }
 

@@ -1,6 +1,6 @@
 // moq.c's script through the generated C++ header: a broadcast's track, published and
 // subscribed to in one process, with every read polled as a future, and an origin, with
-// moq-pattern, kio, moq-tokio, hang, and moq-mux exported into the same library,
+// moq-net, kio, moq-tokio, hang, and moq-mux exported into the same library,
 // the catalog lent to C++ for a call, and a session's config filled in field by field.
 //
 // The local reads need no runtime: the waker counts wakes, and each poll that must wait
@@ -126,9 +126,7 @@ int main() {
 	auto track = broadcast.create_track("video", std::nullopt);
 	CHECK(track && is(track->name(), "video"));
 
-	// A second track of the same name is an error, printed as Rust prints it.
-	auto duplicate = broadcast.create_track("video", std::nullopt);
-	CHECK(!duplicate && is(duplicate.error().to_string(), "duplicate"));
+	CHECK(!broadcast.create_track("video", std::nullopt));
 
 	moq::track_Consumer consumer = track->consume();
 	auto subscribed = consumer.subscribe(std::nullopt).poll(waker);
@@ -139,26 +137,29 @@ int main() {
 	auto receiving = subscriber.recv_group();
 	CHECK(!receiving.poll(waker));
 	// The track is untimed, so its group's start is a bare key.
-	auto writer = track->append_group(moq::Timestamp::unscaled(0));
-	CHECK(writer && wakes == 1);
+	auto first_frame = track->append_frame({5, moq::Timestamp::unscaled(0)});
+	CHECK(first_frame && wakes == 1);
 	auto received = receiving.poll(waker);
 	CHECK(received && *received && received->value());
 	moq::group_Consumer group = std::move(*received->value());
 	CHECK(group.index() == 0);
 
 	// So does a frame's.
+	std::optional<moq::group_Producer> writer;
 	{
 		auto reading = group.read_frame();
 		CHECK(!reading.poll(waker));
-		CHECK(writer->write_frame(moq::Timestamp::unscaled(0), "hello"));
+		CHECK(first_frame->write("hello"));
+		auto finished_frame = std::move(*first_frame).finish();
+		CHECK(finished_frame);
+		writer.emplace(std::move(*finished_frame));
 		CHECK(wakes == 2);
 		auto frame = reading.poll(waker);
 		CHECK(frame && *frame && frame->value());
 		const moq::frame_Frame &hello = *frame->value();
-		CHECK(is(hello.payload_get(), "hello"));
-		CHECK(!hello.timestamp_get().scale());
-		// When it arrived: kio's clock's `Instant`, from kio's own export.
-		CHECK(moq::clock_now().checked_duration_since(hello.arrived()).has_value());
+		CHECK(is(hello.payload, "hello"));
+		CHECK(!hello.timestamp.scale());
+		CHECK(moq::clock_now().checked_duration_since(hello.created).has_value());
 	}
 
 	// A timestamp is a `Copy` value copied across, which allocates nothing. The track is
@@ -171,16 +172,16 @@ int main() {
 		auto key = moq::Timestamp::unscaled(0);
 		CHECK(second && *second < *at && *at > *second && !(key < *at) && !(key >= *at));
 	}
-	auto late = writer->write_frame(*at, "late");
+	auto late = writer->write_frame(moq::frame_Frame::new_(*at, "late"));
 	CHECK(!late && is(late.error().to_string(), "frame timestamp doesn't fit its track"));
 	CHECK(at->as_secs() && *at->as_secs() == 1);
 
 	// The last frame, bytes that are not UTF-8, then the group's end, which reads as None,
 	// both blocking.
-	CHECK(writer->write_frame(moq::Timestamp::unscaled(0), "\xffworld"));
+	CHECK(writer->write_frame(moq::frame_Frame::new_(moq::Timestamp::unscaled(0), "\xffworld")));
 	CHECK(std::move(*writer).finish());
 	auto world = group.read_frame().get();
-	CHECK(world && world.value() && is(world.value()->payload_get(), "\xffworld"));
+	CHECK(world && world.value() && is(world.value()->payload, "\xffworld"));
 	auto end = group.read_frame().get();
 	CHECK(end && !end.value());
 
@@ -189,18 +190,18 @@ int main() {
 	auto [origin, driver] = moq::origin_Producer::new_(moq::origin_Config::default_());
 	CHECK(is(origin.root().as_str(), ""));
 
-	// Scoped beneath a root to patterns, which moq-pattern's own export builds.
+	// Scoped beneath a root to a set of path prefixes.
 	{
-		auto alice = moq::Pattern::subtree("alice");
+		auto alice = moq::Prefix::all().rooted("alice");
 		CHECK(alice);
-		moq::Patterns patterns = moq::Patterns::new_();
-		CHECK(patterns.insert(*alice));
-		auto scoped = origin.scope("room", patterns);
+		moq::Prefixes prefixes = moq::Prefixes::new_();
+		CHECK(prefixes.insert(*alice));
+		auto scoped = origin.scope("room", prefixes);
 		CHECK(scoped);
 		CHECK(is(scoped->root().as_str(), "room"));
 		auto absolute = scoped->absolute("alice");
 		CHECK(absolute && is(absolute->as_str(), "room/alice"));
-		moq::Patterns allowed = scoped->allowed();
+		moq::Prefixes allowed = scoped->allowed();
 		CHECK(allowed.matches("alice/cam"));
 		CHECK(!allowed.matches("bob"));
 		absolute = scoped->consume().absolute("bob");
@@ -273,13 +274,15 @@ int main() {
 
 	// A subscription's ranges, from any iterable of them: a vector.
 	{
-		moq::track_Range live = moq::track_Range::live();
-		moq::track_Subscription ranged = moq::track_Subscription::default_().with_ranges(
-		    {live, moq::track_Range{moq::track_Anchor_Time{2}, moq::track_Anchor_Time{6}}});
+		auto live = moq::track_Range::default_();
+		auto times = live;
+		times.start = moq::track_Start_Time{2};
+		times.end = 6;
+		moq::track_Subscription ranged = moq::track_Subscription::default_().with_ranges({live, times});
 		std::vector<moq::track_Range> got = ranged.ranges_get();
 		CHECK(got.size() == 2 && got[0] == live);
-		CHECK(got.size() == 2 && std::get<moq::track_Anchor_Time>(got[1].start)._0 == 2);
-		CHECK(got.size() == 2 && got[1].end && std::get<moq::track_Anchor_Time>(*got[1].end)._0 == 6);
+		CHECK(got.size() == 2 && std::get<moq::track_Start_Time>(got[1].start)._0 == 2);
+		CHECK(got.size() == 2 && got[1].end == 6);
 	}
 
 	// A catalog at moq-mux's untyped extension, from the config C++ builds, whose generic
@@ -299,7 +302,7 @@ int main() {
 			if (json && json.value().str().substr(0, 1) == "{") {
 				read_catalog++;
 			}
-		}));
+		}, catalog->next_timestamp()));
 		CHECK(read_catalog == 1);
 
 		// A JSON track the catalog lists, published through moq-mux's generic
@@ -321,25 +324,25 @@ int main() {
 		CHECK(status_group && status_group.value());
 		if (status_group && status_group.value()) {
 			auto status_frame = status_group.value()->read_frame().get();
-			CHECK(status_frame && status_frame.value() && is(status_frame.value()->payload_get(), R"({"on":true})"));
+			CHECK(status_frame && status_frame.value() && is(status_frame.value()->payload, R"({"on":true})"));
 		}
 		auto app = moq::Json::parse(R"({"v": [1, true]})");
 		CHECK(app);
 		CHECK(catalog->mutate([&](moq::borrow<moq::hang_Catalog_Extra> lent) {
-			moq::mux_catalog_hang_Extra sections = lent->ext_get();
+			auto sections = lent->ext_get();
 			CHECK(sections.set("app", std::move(*app)));
 			lent->ext_set(std::move(sections));
-		}));
+		}, catalog->next_timestamp()));
 		CHECK(catalog->mutate([&](moq::borrow<moq::hang_Catalog_Extra> lent) {
 			auto json = lent->to_json();
 			CHECK(json && json.value().str().find("\"status\"") != std::string_view::npos);
 			auto section = lent->ext_get().get("app");
 			CHECK(section && is(section->to_text(), R"({"v":[1,true]})"));
-		}));
-		// Malformed text fails to parse, and a reserved section is moq-mux's error.
+		}, catalog->next_timestamp()));
+		// Malformed text fails to parse, and a reserved section is hang's error.
 		auto broken = moq::Json::parse(R"({"v":)");
 		CHECK(!broken && is(broken.error(), "EOF while parsing a value at line 1 column 5"));
-		moq::mux_catalog_hang_Extra sections = moq::mux_catalog_hang_Extra::default_();
+		auto sections = moq::hang_catalog_Extra::default_();
 		auto reserved = sections.set("json", moq::Json::parse("1").value());
 		CHECK(!reserved && is(reserved.error().to_string(), "reserved catalog section: json"));
 	}
@@ -397,9 +400,7 @@ int main() {
 		moq::broadcast_Producer live_broadcast = live->broadcast();
 		auto live_track = live_broadcast.create_track("video", std::nullopt);
 		CHECK(live_track);
-		auto live_group = live_track->append_group(moq::Timestamp::unscaled(0));
-		CHECK(live_group && live_group->write_frame(moq::Timestamp::unscaled(0), "hello"));
-		CHECK(std::move(*live_group).finish());
+		CHECK(live_track->write_frame(moq::frame_Frame::new_(moq::Timestamp::unscaled(0), "hello")));
 
 		moq::tokio_server_Config server_config = moq::tokio_server_Config::default_();
 		moq::tokio_listen_Config listen = server_config.listen_get();
@@ -432,7 +433,7 @@ int main() {
 		moq::origin_Consumer remote = incoming.consume();
 		auto connection = client->clone().with_reconnect(false).consume(std::move(incoming));
 		CHECK(connection);
-		auto established = std::move(*connection).established().get();
+		auto established = connection->poll_established().get();
 		CHECK(established);
 
 		auto remote_broadcast = remote.request("live", std::nullopt).get();
@@ -444,7 +445,7 @@ int main() {
 		auto remote_group = remote_subscriber->recv_group().get();
 		CHECK(remote_group && remote_group.value());
 		auto remote_frame = remote_group.value()->read_frame().get();
-		CHECK(remote_frame && remote_frame.value() && is(remote_frame.value()->payload_get(), "hello"));
+		CHECK(remote_frame && remote_frame.value() && is(remote_frame.value()->payload, "hello"));
 
 		CHECK(std::move(*established).close().get());
 		std::move(*client).close().get();

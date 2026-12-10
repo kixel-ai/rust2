@@ -3,11 +3,13 @@
 import * as rs from "./rs.ts";
 
 export function fmt$fmt_Debug_4294967291(self: Mod, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Mod", [(f: rs.Formatter) => rs.u32Debug(self._0, f)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.u32Debug(self._0, f);
+	return rs.fmtDebugFields(f, "Mod", [_4]);
 }
 
 export function fmt$fmt_Debug_7(self: Mod, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Mod", [(f: rs.Formatter) => rs.u32Debug(self._0, f)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.u32Debug(self._0, f);
+	return rs.fmtDebugFields(f, "Mod", [_4]);
 }
 
 /** An integer modulo `M`, whose `+` wraps there. */

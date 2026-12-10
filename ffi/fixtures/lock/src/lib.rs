@@ -391,8 +391,9 @@ pub fn failing_meter() -> Result<(), Meter> {
 	Err(Meter::new())
 }
 
-/// A handle `next` borrows exclusively, which checks each call taking it at run time: each
-/// gains a status, and throws in Swift.
+/// A handle `added` borrows exclusively, which changes no other call's signature: each call
+/// taking a handle takes a status, and throws in Swift, whatever else borrows it.
+#[derive(PartialEq, Debug)]
 pub struct Gauge {
 	level: u32,
 }
@@ -406,10 +407,15 @@ impl Gauge {
 		self.level
 	}
 
-	#[cfg(feature = "next")]
+	#[cfg(feature = "added")]
 	pub fn raise(&mut self) {
 		self.level += 1;
 	}
+}
+
+/// A free function borrowing a [`Gauge`].
+pub fn gauge_level(gauge: &Gauge) -> u32 {
+	gauge.level
 }
 
 impl Default for Gauge {

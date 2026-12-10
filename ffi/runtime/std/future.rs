@@ -174,6 +174,18 @@ impl Future {
 		Self::make(future, lower, None)
 	}
 
+	/// A `Send` future that hands a callback values that are not `Send`, which any poll may
+	/// make: made on a home, it stays there, as [`Self::unsent`]'s does, so what the callback
+	/// keeps stays on a thread that lasts; made elsewhere, any thread polls it, as
+	/// [`Self::new`]'s, as a binding whose threads stay put keeps what its callback does.
+	pub fn lending<F, L>(future: F, lower: L) -> *mut Self
+	where
+		F: std::future::Future + Send + 'static,
+		L: Fn(F::Output, &[*mut c_void], *mut c_void) -> i32 + Send + 'static,
+	{
+		Self::make(future, lower, Thread::home_here())
+	}
+
 	/// A future that is not `Send`, which stays on this thread: a poll on another fails,
 	/// unless this is a home, which the poll then runs on, and a free there drops it here.
 	pub fn unsent<F, L>(future: F, lower: L) -> *mut Self
@@ -316,14 +328,18 @@ impl Future {
 		let owner = unsafe { &(*future).owner };
 		// A future that is not `Send` drops on its own thread.
 		if let Some(owner) = owner.as_ref().filter(|owner| !owner.is_here()) {
-			// Node's addon keeps such a future on a home only because a call may run on a
-			// worker, so a free from JavaScript waits for the drop, as it would on its own
-			// thread: what the future borrowed is free again once `cancel()` returns.
+			// Node's addon and React Native's module keep such a future on a home only because
+			// a call may run on a worker, so a free from JavaScript waits for the drop, as it
+			// would on its own thread: what the future borrowed is free again once `cancel()`
+			// returns.
 			#[cfg(feature = "node")]
-			if owner.away() && crate::node::from_js() {
+			let from_js = crate::node::from_js();
+			#[cfg(not(feature = "node"))]
+			let from_js = false;
+			if owner.away() && (from_js || super::acts()) {
 				let owner = owner.clone();
-				// SAFETY: a home, and this thread waits while it drops the future.
-				unsafe { owner.run(|| unsafe { ((*future).drop)(future) }) };
+				// SAFETY: a home, and this thread waits while it drops the future, the caller's to free.
+				unsafe { owner.run(|| ((*future).drop)(future)) };
 				// Let go of the home as a queued drop does, so it sees whether it is idle now.
 				Thread::let_go(owner);
 				return;

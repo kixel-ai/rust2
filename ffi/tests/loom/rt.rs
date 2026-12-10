@@ -125,6 +125,11 @@ impl Flaw {
 /// none, is missed.
 pub fn flaws_are_caught(caught: &[(Flaw, &[&str])]) {
 	let exe = std::env::current_exe().unwrap();
+	let prefix = module_path!()
+		.strip_suffix("::rt")
+		.and_then(|path| path.split_once("::"))
+		.map(|(_, module)| format!("{module}::"))
+		.unwrap_or_default();
 	let listed = Command::new(&exe).arg("--list").output().unwrap();
 	let listed = String::from_utf8(listed.stdout).unwrap();
 	for flaw in Flaw::ALL {
@@ -134,9 +139,10 @@ pub fn flaws_are_caught(caught: &[(Flaw, &[&str])]) {
 	}
 	for (flaw, names) in caught {
 		for name in *names {
+			let full = format!("{prefix}{name}");
 			assert!(
-				listed.lines().any(|line| line == format!("{name}: test")),
-				"{flaw:?} names no model {name}"
+				listed.lines().any(|line| line == format!("{full}: test")),
+				"{flaw:?} names no model {full}"
 			);
 		}
 	}
@@ -144,8 +150,9 @@ pub fn flaws_are_caught(caught: &[(Flaw, &[&str])]) {
 		.iter()
 		.flat_map(|(flaw, names)| names.iter().map(move |name| (*flaw, *name)))
 		.map(|(flaw, name)| {
+			let full = format!("{prefix}{name}");
 			let run = Command::new(&exe)
-				.args(["--exact", name])
+				.args(["--exact", &full])
 				.env("RT_FLAW", format!("{flaw:?}"))
 				.stdin(Stdio::null())
 				.stdout(Stdio::null())
@@ -186,6 +193,31 @@ pub mod thread;
 )]
 pub mod future;
 
+/// The runtime's id of this thread for a handle's borrow, as `std/lib.rs`'s: the one a home
+/// acts as, or else the address of a thread local.
+pub fn thread() -> usize {
+	if let Some(id) = thread::acting() {
+		return id;
+	}
+	loom::thread_local!(static ID: u16 = 0);
+	ID.with(|id| std::ptr::from_ref(id) as usize)
+}
+
+/// A [`thread`] id no thread holds, as `std/lib.rs`'s: the address of this, on its stack.
+#[derive(Default)]
+pub struct Stand(u16);
+
+impl Stand {
+	pub fn id(&self) -> usize {
+		std::ptr::from_ref(&self.0) as usize
+	}
+}
+
+/// Whether this thread acts for a C binding's thread, which no model's does.
+pub fn acts() -> bool {
+	false
+}
+
 /// The runtime's refusals, of which threads and futures return this one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[repr(i32)]
@@ -211,6 +243,20 @@ pub unsafe fn failed<R>(out: *mut i32, status: Status, what: &str) -> R {
 		out.write(status as i32);
 		std::mem::zeroed()
 	}
+}
+
+/// The runtime's hand-back of a lent call's status holder, which no model reads: a check of
+/// a handle's borrow, the only one to name a holder, is not modeled here.
+pub struct Carry;
+
+impl Carry {
+	pub const fn new() -> Self {
+		Self
+	}
+
+	pub fn keep(&self) {}
+
+	pub fn give(&self) {}
 }
 
 loom::lazy_static! {

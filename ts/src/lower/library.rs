@@ -28,6 +28,8 @@ pub(crate) enum Std {
 	Vec,
 	/// A JS string.
 	String,
+	/// A string with a fixed UTF-8 byte capacity.
+	ArrayString,
 	/// What it owns, or an `rs.Borrowed` of what it borrows, or for bytes an `rs.ByteVec`
 	/// or an `rs.ByteSlice`.
 	Cow,
@@ -165,6 +167,10 @@ pub(crate) enum Std {
 	/// `rs.HashMap`, and `rs.HashSet`, a map to `undefined`.
 	HashMap,
 	HashSet,
+	/// hashlink's collections, sharing the runtime's linked map.
+	LinkedHashMap,
+	LinkedHashSet,
+	LruCache,
 	/// `rs.BTreeMap`, and `rs.BTreeSet`, a map to `undefined`.
 	BTreeMap,
 	BTreeSet,
@@ -831,7 +837,7 @@ fn clone_only_copies<'tcx>(t: &super::Translator<'_, 'tcx>, env: TypingEnv<'tcx>
 				.ok()
 				.flatten()
 				.and_then(|instance| tcx.impl_of_assoc(instance.def_id()))
-				.is_some_and(|imp| tcx.is_automatically_derived(imp));
+				.is_some_and(|imp| rust2_driver::builtin_derived(tcx, imp));
 			derived
 				&& adt
 					.all_fields()
@@ -968,7 +974,7 @@ pub(crate) fn may_from_mir(tcx: TyCtxt<'_>, did: DefId) -> bool {
 	// A std error's or a `Utf8Chunk`'s derived `PartialEq`, which compares its fields.
 	if let ty::Adt(adt, _) = self_ty.kind()
 		&& Std::of(tcx, adt.did()).is_some_and(Std::record)
-		&& tcx.is_automatically_derived(imp)
+		&& rust2_driver::builtin_derived(tcx, imp)
 	{
 		return name == rustc_span::sym::eq;
 	}
@@ -1493,6 +1499,21 @@ pub(crate) fn call<'tcx>(
 		return None;
 	}
 	let (owner, name) = key(tcx, call.def_id)?;
+	if matches!(
+		owner.as_str(),
+		"alloc" | "Layout" | "Global" | "Allocator" | "GlobalAlloc"
+	) && std_path(tcx, call.def_id).first().is_some_and(|part| part == "alloc")
+	{
+		let item = if owner == "alloc" {
+			name
+		} else {
+			format!("{owner}::{name}")
+		};
+		return Some(b.err(call.span, format!("`std::alloc::{item}` is not supported")));
+	}
+	if let Some(why) = super::pointer::refusal(&owner, &name) {
+		return Some(b.err(call.span, why));
+	}
 	if !takes_none(&owner, &name)
 		&& let Some(inner) = sentinel_option(b.t, call)
 	{
@@ -1573,10 +1594,6 @@ fn mapping<'tcx>(
 		Ok(e) => return e,
 		Err(args) => args,
 	};
-	let args = match super::alloc::call(b, call, &owner, &name, args) {
-		Ok(e) => return e,
-		Err(args) => args,
-	};
 	let args = match super::time::call(b, call, &owner, &name, args) {
 		Ok(e) => return e,
 		Err(args) => args,
@@ -1591,7 +1608,7 @@ fn mapping<'tcx>(
 	};
 
 	// Methods on integers.
-	if let Some(int) = int_named(&owner) {
+	if let Some(int) = Int::named(&owner) {
 		return int_method(b, call, int, &name, args);
 	}
 	let float = match owner.as_str() {
@@ -3929,25 +3946,6 @@ pub(crate) fn range_step<'tcx>(tcx: TyCtxt<'tcx>, ty: Ty<'tcx>, every: bool) -> 
 		Some(int) => (every || int.big()).then(|| int.func("step")),
 		None => ty.is_char().then(|| Expr::Rs("charStep".into())),
 	}
-}
-
-fn int_named(name: &str) -> Option<Int> {
-	let (signed, bits, pointer) = match name {
-		"u8" => (false, 8, false),
-		"u16" => (false, 16, false),
-		"u32" => (false, 32, false),
-		"u64" => (false, 64, false),
-		"u128" => (false, 128, false),
-		"usize" => (false, 32, true),
-		"i8" => (true, 8, false),
-		"i16" => (true, 16, false),
-		"i32" => (true, 32, false),
-		"i64" => (true, 64, false),
-		"i128" => (true, 128, false),
-		"isize" => (true, 32, true),
-		_ => return None,
-	};
-	Some(Int { bits, signed, pointer })
 }
 
 /// The runtime function of `u8`'s or `char`'s ASCII method `name`, which the two share:

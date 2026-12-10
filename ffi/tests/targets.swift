@@ -48,6 +48,12 @@ func broken(_ which: String) {
 		_ = pointerBits(.wasm(bits: 32))
 	case "plain variant":
 		_ = isFamily(.wasm)
+	// A protocol's member, which cannot throw, of a type holding a handle.
+	case "debug":
+		print(Booth(mark: Mark.of(1)).debugDescription)
+	case "eq":
+		let booth = Booth(mark: Mark.of(1))
+		print(booth == booth)
 	default:
 		check(false, "no case \(which)")
 	}
@@ -58,11 +64,8 @@ struct Targets {
 	static func main() {
 		switch CommandLine.arguments.dropFirst().first {
 		case nil:
-			lacks("api_wasm_only") { _ = try wasmOnly() }
-			lacks("api_Page_default") { _ = try Page.default() }
-			let booth = Booth(mark: Mark.of(1))
-			lacks("api_Booth_debug") { _ = try booth.debugDescription }
-			lacks("api_Booth_eq") { _ = try booth == booth }
+			lacks("wasmOnly") { _ = try wasmOnly() }
+			lacks("Page.default") { _ = try Page.default() }
 			// Unix and WASI have a path that is not UTF-8, Windows does not, so the builder's
 			// export serves it with a throw.
 			let strayPath = stray()

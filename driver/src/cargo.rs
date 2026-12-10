@@ -177,7 +177,7 @@ impl Check<'_> {
 		};
 		let package_dir = (self.dir).unwrap_or_else(|| self.manifest.parent().expect("a manifest path has a parent"));
 		let cargo = |subcommand: &str| {
-			let mut cmd = cargo();
+			let mut cmd = command();
 			// Cargo reads its config from where it runs, so run where the package is.
 			cmd.current_dir(package_dir).envs(self.env.iter().copied());
 			// Cargo sets these for build scripts alone, which a wrapper tells its calls by.
@@ -186,10 +186,16 @@ impl Check<'_> {
 					cmd.env_remove(key);
 				}
 			}
-			// Do not leak a caller's clippy/warning gate into the target package's check.
-			cmd.env_remove("CARGO_BUILD_WARNINGS");
 			match self.wrap {
-				Wrap::All => cmd.env("RUSTC_WRAPPER", &exe).env_remove("RUSTC_WORKSPACE_WRAPPER"),
+				Wrap::All => {
+					// mbx's Cargo shim forces `CARGO_INCREMENTAL=0` and keeps incremental state
+					// itself, for the compiles it caches, which exclude every one an unknown
+					// wrapper runs: without this, an edit recompiles the package from nothing.
+					if std::env::var_os("MBX_INCREMENTAL").is_none() {
+						cmd.env("MBX_INCREMENTAL", "1");
+					}
+					cmd.env("RUSTC_WRAPPER", &exe)
+				}
 				// Only a wrapper in the environment wraps rustc, whatever cargo's config names: a
 				// cache's Cargo shim sets its own, as mbx's does, and inside a cache's session,
 				// such as the tests mbx runs, the session's wrapper stays, since a nested shim
@@ -304,7 +310,10 @@ fn absolute(path: &Path) -> Result<PathBuf, String> {
 	std::path::absolute(path).map_err(|err| format!("resolving {}: {err}", path.display()))
 }
 
-fn cargo() -> Command {
+/// A `cargo` command without the caller's `RUSTC_WORKSPACE_WRAPPER` and
+/// `CARGO_BUILD_WARNINGS`, the clippy and warning gates a check runs under, which would
+/// otherwise fail an analyzed package's own build; the rest of the environment passes through.
+pub fn command() -> Command {
 	let mut cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
 	// Do not leak a caller's clippy/warning gate into an analyzed package's cargo calls.
 	cmd.env_remove("RUSTC_WORKSPACE_WRAPPER")
@@ -363,7 +372,7 @@ pub fn profile(args: &[String]) -> Option<&str> {
 
 /// The directory of the workspace `manifest`, or the current directory, belongs to.
 pub fn workspace_root(manifest: Option<&Path>) -> Result<PathBuf, String> {
-	let mut cmd = cargo();
+	let mut cmd = command();
 	cmd.args(["locate-project", "--workspace", "--message-format", "plain"]);
 	if let Some(manifest) = manifest {
 		cmd.arg("--manifest-path").arg(manifest);

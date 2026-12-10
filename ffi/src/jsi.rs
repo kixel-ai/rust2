@@ -5,8 +5,8 @@
 //! checks and errors of the web binding, so the two bindings share one API. What JavaScript
 //! implements, a trait, a closure, a waker, a future, or a reader, is a C function of the
 //! module whose data holds the JavaScript value, called on the JavaScript thread: from
-//! another, it posts there and waits, unless a call into Rust there frees the runtime for
-//! this thread meanwhile.
+//! another, it queues a task there and waits, which the JavaScript thread runs from its
+//! event loop, or as it serves a call into Rust that runs on a worker meanwhile.
 //!
 //! The module is `cpp/<prefix>_jsi.cpp`, with [`runtime/rt.jsi.hpp`](../runtime/rt.jsi.hpp)
 //! pasted inside its namespace, and needs only `jsi.h`. `cpp/Rust2<Prefix>Module.cpp` is
@@ -19,9 +19,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 
 use crate::abi::{self, Abi, Ty, pascal};
-use crate::ir::{Closure, Family, Function, Int, Type};
-use crate::kotlin::strip_refs;
-use crate::web::{field_names, lends, method_names, undefinable, variant_fields};
+use crate::c::strip_refs;
+use crate::ir::{Closure, Collection, Family, Function, FutureOutput, Int, Type};
+use crate::web::{GLUE, Native, field_names, lends, method_names, native, nested, undefinable, variant_fields};
 
 const RUNTIME: &str = include_str!("../runtime/rt.jsi.hpp");
 
@@ -36,10 +36,19 @@ pub(crate) fn module(prefix: &str) -> String {
 }
 
 /// The module's C++ files, by their names under `cpp/`, serving the targets of `mask`.
-pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(String, String)>, String> {
+/// `hosts` and `holders` are React Native's TypeScript's names for what a failed check
+/// names: see [`crate::web::Output`].
+pub(crate) fn generate(
+	abi: &Abi<'_>,
+	packages: &str,
+	mask: u64,
+	hosts: &HashMap<String, String>,
+	holders: &BTreeMap<String, String>,
+) -> Result<Vec<(String, String)>, String> {
 	let mut g = Gen {
 		abi,
 		mask,
+		hosts,
 		classes: crate::web::classes(abi),
 		protos: Vec::new(),
 		defs: BTreeMap::new(),
@@ -63,6 +72,7 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 	for include in [
 		"array",
 		"atomic",
+		"chrono",
 		"cmath",
 		"condition_variable",
 		"cstdint",
@@ -77,12 +87,24 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 		"optional",
 		"string",
 		"thread",
+		"type_traits",
 		"utility",
 		"vector",
 	] {
 		let _ = writeln!(out, "#include <{include}>");
 	}
 	out.push_str("#if defined(__ANDROID__)\n#include <android/log.h>\n#endif\n\n");
+	// The library's functions for this module alone, which the header leaves out.
+	let _ = writeln!(
+		out,
+		"extern \"C\" ::std::size_t {p}_thread_act(::std::size_t id);\nextern \"C\" bool {p}_thread_spawn(void (*run)(void *), void *data);\n"
+	);
+	if abi.api.unsent() {
+		let _ = writeln!(
+			out,
+			"extern \"C\" bool {p}_thread_wait(void (*waiting)(void *, ::std_waker), bool (*done)(void *), void *data);\n"
+		);
+	}
 	let _ = writeln!(out, "namespace {ns} {{\n");
 	// The C items the runtime names.
 	for t in [
@@ -99,21 +121,35 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 		"foreign_future",
 		"foreign_reader",
 	] {
-		let _ = writeln!(out, "using c_{t} = ::{p}_{t};");
+		let _ = writeln!(out, "using c_{t} = ::std_{t};");
 	}
 	let _ = write!(
 		out,
-		"\ninline void c_buf_free(c_buf b) {{\n\t::{p}_buf_free(b);\n}}\n\ninline c_buf c_buf_copy(c_buf b) {{\n\treturn ::{p}_buf_copy(b);\n}}\n\ninline c_buf c_buf_clone(c_buf b) {{\n\treturn ::{p}_buf_clone(b);\n}}\n\ninline ::std::uint32_t c_target() {{\n\treturn ::{p}_target();\n}}\n\n"
+		"\ninline void c_buf_free(c_buf b) {{\n\t::{p}_buf_free(b);\n}}\n\ninline c_buf c_buf_copy(c_buf b) {{\n\treturn ::{p}_buf_copy(b);\n}}\n\ninline c_buf c_buf_clone(c_buf b) {{\n\treturn ::{p}_buf_clone(b);\n}}\n\ninline ::std::uint32_t c_target() {{\n\treturn ::{p}_target();\n}}\n\ninline ::std::size_t c_thread_act(::std::size_t id) {{\n\treturn ::{p}_thread_act(id);\n}}\n\ninline bool c_thread_spawn(void (*run)(void *), void *data) {{\n\treturn ::{p}_thread_spawn(run, data);\n}}\n\ninline const char *c_status_holder() {{\n\treturn ::{p}_status_holder();\n}}\n\n"
+	);
+	let holder_cases: String = (holders.iter())
+		.map(|(c, holder)| {
+			format!(
+				"\tif (::std::strcmp(c, {}) == 0) {{\n\t\treturn {};\n\t}}\n",
+				lit(c),
+				lit(&format!(" by {holder}"))
+			)
+		})
+		.collect();
+	let _ = write!(
+		out,
+		"// What holds the borrow the check that failed last met, `c` as `{p}_status_holder` named\n// it, as \" by \" and the call JavaScript made, or its C name for one it names no other way;\n// empty for none.\ninline ::std::string c_held(const char *c) {{\n\tif (c == nullptr) {{\n\t\treturn \"\";\n\t}}\n{holder_cases}\treturn ::std::string(\" by \") + c;\n}}\n\n"
 	);
 	match abi.api.unsent() {
 		true => {
 			let _ = write!(
 				out,
-				"inline constexpr bool c_drains = true;\n\ninline void c_thread_wake(c_waker w) {{\n\t::{p}_thread_wake(w);\n}}\n\ninline void c_thread_drain() {{\n\t::{p}_thread_drain();\n}}\n\n"
+				"inline constexpr bool c_drains = true;\n\ninline void c_thread_wake(c_waker w) {{\n\t::{p}_thread_wake(w);\n}}\n\ninline void c_thread_drain() {{\n\t::{p}_thread_drain();\n}}\n\ninline bool c_thread_wait(void (*waiting)(void *, c_waker), bool (*done)(void *), void *data) {{\n\treturn ::{p}_thread_wait(waiting, done, data);\n}}\n\n"
 			);
 		}
+		// With no value that is not `Send`, no thread is a home.
 		false => out.push_str(
-			"inline constexpr bool c_drains = false;\n\ninline void c_thread_wake(c_waker) {}\n\ninline void c_thread_drain() {}\n\n",
+			"inline constexpr bool c_drains = false;\n\ninline void c_thread_wake(c_waker) {}\n\ninline void c_thread_drain() {}\n\ninline bool c_thread_wait(void (*)(void *, c_waker), bool (*)(void *), void *) {\n\treturn false;\n}\n\n",
 		),
 	}
 	out.push_str(RUNTIME);
@@ -135,12 +171,24 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 	let _ = write!(
 		out,
 		"void install(jsi::Runtime &rt, ::std::function<void(::std::function<void(jsi::Runtime &)>)> post, jsi::Object kit) {{\n\
+		\t// A second install is refused before any check, as the first passed them.\n\
+		\tr::once(rt);\n\
 		\t// Checked before the runtime passes the library its first value, a waker.\n\
 		\tif (::{p}_contract() != {upper}_CONTRACT) {{\n\
 		\t\tthrow jsi::JSError(rt, \"the JSI module of {p} and the library are from different builds\");\n\
 		\t}}\n\
 		\tif (::{p}_std_abi() != {upper}_STD_ABI) {{\n\
 		\t\tthrow jsi::JSError(rt, \"the JSI module of {p} and the library use different std ABIs\");\n\
+		\t}}\n\
+		\t// The TypeScript's glue contract, which its kit carries: every file of the binding,\n\
+		\t// hashed, so a module and TypeScript of different generations refuse each other.\n\
+		\tconstexpr ::std::uint64_t glue = 0x{GLUE}ULL;\n\
+		\tjsi::Value theirs = kit.getProperty(rt, \"glue\");\n\
+		\tif (!jsi::Value::strictEquals(rt, theirs, jsi::Value(jsi::BigInt::fromUint64(rt, glue)))) {{\n\
+		\t\tchar own[19];\n\
+		\t\t::std::snprintf(own, sizeof own, \"0x%016llx\", static_cast<unsigned long long>(glue));\n\
+		\t\t::std::string given = theirs.isBigInt() ? \"0x\" + theirs.getBigInt(rt).toString(rt, 16).utf8(rt) : theirs.toString(rt).utf8(rt);\n\
+		\t\tthrow jsi::JSError(rt, ::std::string(\"the JSI module of {p} and its TypeScript are from different builds: the module's glue contract is \") + own + \", but the TypeScript's is \" + given + \": rebuild one of them\");\n\
 		\t}}\n\
 		\tr::install(rt, ::std::move(post), ::std::move(kit));\n\
 		\tjsi::Object n = r::W(rt).kit.getPropertyAsObject(rt, \"natives\");\n\
@@ -279,7 +327,11 @@ pub(crate) fn generate(abi: &Abi<'_>, packages: &str, mask: u64) -> Result<Vec<(
 		\x20 s.authors = package[\"author\"] || \"rust2-ffi\"\n\
 		\x20 s.platforms = {{ :ios => min_ios_version_supported }}\n\
 		\x20 s.source = {{ :git => s.homepage, :tag => s.version.to_s }}\n\
-		\x20 s.source_files = \"cpp/*.{{h,cpp}}\", \"ios/*.mm\", \"include/*.h\"\n\
+		\x20 s.source_files = \"cpp/*.{{h,cpp}}\", \"ios/*.mm\", \"include/*.h\", \"include/rust2/*.h\"\n\
+		\x20 # include/<prefix>.h includes \"rust2/std.h\", which CocoaPods' flattened header links\n\
+		\x20 # lose, so the pod's own include/ is on its search path; install_modules_dependencies\n\
+		\x20 # adds React Native's to it.\n\
+		\x20 s.pod_target_xcconfig = {{ \"HEADER_SEARCH_PATHS\" => \"\\\"$(PODS_TARGET_SRCROOT)/include\\\"\" }}\n\
 		\x20 s.vendored_frameworks = \"libs/ios/{p}.xcframework\"\n\
 		\x20 install_modules_dependencies(s)\n\
 		end\n"
@@ -316,6 +368,9 @@ struct Gen<'a> {
 	/// Each host function, by its name, and how many arguments it takes.
 	fns: Vec<(String, usize)>,
 	errors: Vec<String>,
+	/// The TypeScript member each C function serves, by C name, which a failed check's
+	/// error names the call by.
+	hosts: &'a HashMap<String, String>,
 }
 
 /// Each line of `code` indented one tab more.
@@ -355,6 +410,12 @@ impl<'a> Gen<'a> {
 		&c[self.abi.prefix.len() + 1..]
 	}
 
+	/// What a failed check of a call of the C function `c` names it by: the TypeScript
+	/// member it serves.
+	fn shown(&self, c: &str) -> String {
+		self.hosts.get(c).cloned().unwrap_or_else(|| c.to_string())
+	}
+
 	fn class(&self, c: &str) -> String {
 		self.classes.get(c).cloned().unwrap_or_else(|| pascal(self.bare(c)))
 	}
@@ -386,15 +447,7 @@ impl<'a> Gen<'a> {
 
 	/// A helper's name, `base` and a number apart from every other's.
 	fn helper_name(&mut self, base: &str) -> String {
-		let mut name = base.to_string();
-		for k in 2.. {
-			if !self.defs.contains_key(&name) {
-				break;
-			}
-			name = format!("{base}_{k}");
-		}
-		self.defs.insert(name.clone(), String::new());
-		name
+		abi::fresh_helper_name(&mut self.defs, base)
 	}
 
 	// Values from C.
@@ -415,7 +468,8 @@ impl<'a> Gen<'a> {
 			Type::Int(_) | Type::NonZero(_) | Type::Char => format!("jsi::Value(static_cast<double>({e}))"),
 			Type::F32 => format!("r::of_f32(rt, {e})"),
 			Type::F64 => format!("r::of_f64(rt, {e})"),
-			Type::U128 => format!("r::of_u128(rt, {e})"),
+			Type::U128 | Type::NonZeroU128 => format!("r::of_u128(rt, {e})"),
+			Type::I128 | Type::NonZeroI128 => format!("r::of_i128(rt, {e})"),
 			Type::Str | Type::String => format!("r::str(rt, {e}, {o})"),
 			Type::Slice | Type::Vec | Type::Bytes => format!("r::u8s(rt, {e}, {o})"),
 			Type::Path | Type::PathBuf => format!("r::of_path(rt, {e}, {o})"),
@@ -428,6 +482,8 @@ impl<'a> Gen<'a> {
 			Type::IpAddr(Family::V4) => format!("r::of_ipv4(rt, {e})"),
 			Type::IpAddr(Family::V6) => format!("r::of_ipv6(rt, {e})"),
 			Type::Waker => format!("r::of_waker(rt, {e})"),
+			// What the promise a payload future of this runtime settled to.
+			Type::Payload => format!("r::payload_take(rt, ({e}).data, ({e}).tag)"),
 			Type::Object(i) => {
 				let kind = self.kind(*i);
 				format!("r::made(rt, {e}, {kind}, {o})")
@@ -440,7 +496,7 @@ impl<'a> Gen<'a> {
 				let some = self.lift(inner.base(), e, own);
 				format!("(({e}).ptr == nullptr ? jsi::Value::undefined() : {some})")
 			}
-			Type::Box(inner) | Type::Ref(_, inner) => self.lift(inner, e, own),
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.lift(inner, e, own),
 			Type::Enum(i) if abi.api.enums[*i].plain() => {
 				let lift = self.enum_lift(*i);
 				format!("{lift}(rt, {e})")
@@ -448,6 +504,7 @@ impl<'a> Gen<'a> {
 			Type::Record(_)
 			| Type::Enum(_)
 			| Type::Option(_)
+			| Type::Result(..)
 			| Type::List(..)
 			| Type::Tuple(_)
 			| Type::Range(_)
@@ -457,6 +514,15 @@ impl<'a> Gen<'a> {
 				format!("{r}(rt, {e}, {o})")
 			}
 			other => unreachable!("{other:?} is never lifted"),
+		}
+	}
+
+	/// The error `err` of a failed call, owned in `o_err`: a new `std.UnitError` for `()`,
+	/// which C passes no value of.
+	fn error_lift(&mut self, err: &Type) -> String {
+		match err {
+			Type::Unit => "r::unit_error(rt)".to_string(),
+			err => self.lift(err, "o_err", true),
 		}
 	}
 
@@ -470,7 +536,7 @@ impl<'a> Gen<'a> {
 		}
 	}
 
-	/// The value of type `ty` a call returned as `e`: bytes as an `rt.Bytes`, which may lend
+	/// The value of type `ty` a call returned as `e`: bytes as a `std.Bytes`, which may lend
 	/// Rust's buffer.
 	fn returned(&mut self, ty: &Type, e: &str) -> String {
 		match ty {
@@ -515,7 +581,7 @@ impl<'a> Gen<'a> {
 				format!(
 					"const r::kind {name}{{{}, [](void *p) {{ ::{c_}_free(static_cast<{c} *>(p)); }}, {drop}, {}}};\n\n",
 					lit(&class),
-					lit(&format!("{c_}_drop")),
+					lit(&format!("{class}[Symbol.dispose]")),
 				),
 			);
 		}
@@ -656,12 +722,39 @@ impl<'a> Gen<'a> {
 				)
 			}
 			Type::Option(inner) => {
-				let value = self.lift_o(inner, "v.value");
+				// An option inside is a `std.Option`. Where its `Some` holds a nullable or `()`,
+				// the value its own reader gives tells its `None` apart; else it is read here, as
+				// its reader would give an option it holds in another form.
+				let value = match nested(inner) {
+					Some(some) if Abi::nullable(some) || undefinable(some) => {
+						format!(
+							"r::wrapped(rt, {}, {})",
+							self.lift_o(inner, "v.value"),
+							undefinable(some)
+						)
+					}
+					Some(some) => format!(
+						"(v.value.some ? r::some(rt, {}) : jsi::Value(rt, r::W(rt).none))",
+						self.lift_o(some, "v.value.value")
+					),
+					None => self.lift_o(inner, "v.value"),
+				};
 				let none = match undefinable(inner) {
 					true => "jsi::Value(rt, r::W(rt).none)",
 					false => "jsi::Value::undefined()",
 				};
 				format!("return v.some ? {value} : {none};")
+			}
+			Type::Result(ok, err) => {
+				let value = match **ok {
+					Type::Unit => "jsi::Value::undefined()".to_string(),
+					_ => self.lift_o(ok, "v.value"),
+				};
+				let error = match **err {
+					Type::Unit => "r::unit_error(rt)".to_string(),
+					_ => self.lift_o(err, "v.error"),
+				};
+				format!("if (v.ok) {{\n\treturn r::ok(rt, {value});\n}}\nreturn r::err(rt, {error});")
 			}
 			Type::List(..) if let Some(block) = ty.block() => {
 				let array = crate::web::typed_array(block);
@@ -671,8 +764,13 @@ impl<'a> Gen<'a> {
 			}
 			Type::List(_, elem) => {
 				let item = self.lift_o(elem, "v.ptr[i]");
+				let made = match native(ty, true) {
+					Some(Native::Map) => "r::W(rt).map.call(rt, ::std::move(out))",
+					Some(Native::Set) => "r::W(rt).set.call(rt, ::std::move(out))",
+					None => "out",
+				};
 				format!(
-					"jsi::Array out(rt, v.len);\nfor (::std::size_t i = 0; i < v.len; i++) {{\n\tout.setValueAtIndex(rt, i, {item});\n}}\nif (o) {{\n\t{c} rest = v;\n\trest.len = 0;\n\t::{c_}_free(rest);\n}}\nreturn out;"
+					"jsi::Array out(rt, v.len);\nfor (::std::size_t i = 0; i < v.len; i++) {{\n\tout.setValueAtIndex(rt, i, {item});\n}}\nif (o) {{\n\t{c} rest = v;\n\trest.len = 0;\n\t::{c_}_free(rest);\n}}\nreturn {made};"
 				)
 			}
 			Type::Tuple(elements) => {
@@ -748,6 +846,9 @@ impl<'a> Gen<'a> {
 			Type::F32 => format!("{out} = r::f32(rt, {v});"),
 			Type::F64 => format!("{out} = r::f64(rt, {v});"),
 			Type::U128 => format!("{out} = r::u128(rt, {v});"),
+			Type::NonZeroU128 => format!("{out} = r::nonzero(rt, r::u128(rt, {v}));"),
+			Type::I128 => format!("{out} = r::i128(rt, {v});"),
+			Type::NonZeroI128 => format!("{out} = r::nonzero(rt, r::i128(rt, {v}));"),
 			Type::Str | Type::String => match take {
 				true => format!("{out} = c_buf_copy(f.utf8({v}));"),
 				false => format!("{out} = f.utf8({v});"),
@@ -791,7 +892,8 @@ impl<'a> Gen<'a> {
 					indent(&indent(&some))
 				)
 			}
-			Type::Box(inner) | Type::Ref(_, inner) => self.lower(inner, v, out, take),
+			// An `Arc` is its object's handle, lent as a `&T` is: Rust spends an owned one.
+			Type::Box(inner) | Type::Ref(_, inner) | Type::Arc(inner) => self.lower(inner, v, out, take),
 			Type::Enum(i) if abi.api.enums[*i].plain() => {
 				let lower = self.enum_lower(*i);
 				format!("{out} = {lower}(rt, {v});")
@@ -803,6 +905,7 @@ impl<'a> Gen<'a> {
 			Type::Record(_)
 			| Type::Enum(_)
 			| Type::Option(_)
+			| Type::Result(..)
 			| Type::List(..)
 			| Type::Tuple(_)
 			| Type::Range(_)
@@ -823,6 +926,18 @@ impl<'a> Gen<'a> {
 		match staged {
 			true => format!("{{&{vtable}, f.keep({check})}}"),
 			false => format!("{{&{vtable}, new r::remote(rt, {check})}}"),
+		}
+	}
+
+	/// The check of an array `ty`'s length, `len`, once it is known and before any item is
+	/// written: nothing for any other list.
+	fn length_check(&self, ty: &Type, len: &str) -> String {
+		match ty {
+			Type::List(Collection::Array(n), _) => format!(
+				"\nif ({len} != {n}) {{\n\tr::range(rt, ::std::to_string({len}) + \" items are no {}\");\n}}",
+				self.abi.spell(ty)
+			),
+			_ => String::new(),
 		}
 	}
 
@@ -903,12 +1018,45 @@ impl<'a> Gen<'a> {
 				lines.join("\n")
 			}
 			Type::Option(inner) => {
-				let some = self.lower(inner, "v", "out.value", take);
+				// An option inside is a `std.Option`. Where its `Some` holds a nullable or `()`,
+				// its own writer takes it as that value; else it is written here.
+				let some = match nested(inner) {
+					Some(some) if Abi::nullable(some) || undefinable(some) => {
+						let inner_v = format!("r::unwrapped(rt, v, {})", undefinable(some));
+						self.lower(inner, &inner_v, "out.value", take)
+					}
+					Some(some) => {
+						let lower = indent(&self.lower(some, "s", "out.value.value", take));
+						format!(
+							"if (r::none(rt, v)) {{\n\tout.value.some = false;\n}} else {{\n\tout.value.some = true;\n\tjsi::Value s = r::get(rt, r::obj(rt, v, \"Option\"), \"value\");\n{lower}\n}}"
+						)
+					}
+					None => self.lower(inner, "v", "out.value", take),
+				};
 				let none = match undefinable(inner) {
 					true => "r::none(rt, v)",
 					false => "v.isUndefined()",
 				};
 				format!("if ({none}) {{\n\tout.some = false;\n\treturn;\n}}\nout.some = true;\n{some}")
+			}
+			Type::Result(ok, err) => {
+				let side = |g: &mut Self, ty: &Type, field: &str| match ty {
+					Type::Unit => String::new(),
+					ty => {
+						let lower = g.lower(
+							ty,
+							&format!("o.getProperty(rt, \"{field}\")"),
+							&format!("out.{field}"),
+							take,
+						);
+						format!("\n{}", indent(&lower))
+					}
+				};
+				let value = side(self, ok, "value");
+				let error = side(self, err, "error");
+				format!(
+					"jsi::Object o = r::obj(rt, v, \"Result\");\njsi::Value ok = o.getProperty(rt, \"ok\");\nif (ok.isBool() && ok.getBool()) {{\n\tout.ok = true;{value}\n}} else if (ok.isBool()) {{\n\tout.ok = false;{error}\n}} else {{\n\tr::type(rt, \"a Result is Ok or Err\");\n}}"
+				)
 			}
 			Type::List(..) if take => {
 				self.errors.push(format!(
@@ -919,15 +1067,23 @@ impl<'a> Gen<'a> {
 			}
 			Type::List(..) if let Some(block) = ty.block() => {
 				let array = crate::web::typed_array(block);
+				let check = self.length_check(ty, "out.len");
 				format!(
-					"if (v.isUndefined()) {{\n\tout = {{}};\n\treturn;\n}}\nc_buf b = f.array(v, \"{array}\");\nout.ptr = reinterpret_cast<decltype(out.ptr)>(b.ptr);\nout.len = b.len / sizeof *out.ptr;\nout.owner = nullptr;"
+					"c_buf b = f.array(v, \"{array}\");\nout.ptr = reinterpret_cast<decltype(out.ptr)>(b.ptr);\nout.len = b.len / sizeof *out.ptr;{check}\nout.owner = nullptr;"
 				)
 			}
 			Type::List(_, elem) => {
 				let elem_c = self.decl(&abi.ty(elem), "");
 				let item = self.lower(elem, "x", "p[i]", false);
+				let check = self.length_check(ty, "len");
+				// A `Map`'s or `Set`'s items, as the runtime's check that it is one gives them.
+				let items = match native(ty, true) {
+					Some(Native::Map) => "r::W(rt).items_map.call(rt, v)",
+					Some(Native::Set) => "r::W(rt).items_set.call(rt, v)",
+					None => "v",
+				};
 				format!(
-					"if (v.isUndefined()) {{\n\tout = {{}};\n\treturn;\n}}\njsi::Array a = r::arr(rt, v);\n::std::size_t len = a.size(rt);\nauto *p = f.alloc<{elem_c}>(len);\nfor (::std::size_t i = 0; i < len; i++) {{\n\tjsi::Value x = a.getValueAtIndex(rt, i);\n{}\n}}\nout.ptr = p;\nout.len = len;\nout.owner = nullptr;",
+					"jsi::Array a = r::arr(rt, {items});\n::std::size_t len = a.size(rt);{check}\nauto *p = f.alloc<{elem_c}>(len);\nfor (::std::size_t i = 0; i < len; i++) {{\n\tjsi::Value x = a.getValueAtIndex(rt, i);\n{}\n}}\nout.ptr = p;\nout.len = len;\nout.owner = nullptr;",
 					indent(&item)
 				)
 			}
@@ -1062,9 +1218,15 @@ impl Gen<'_> {
 		if !self.here(function.on) {
 			return;
 		}
-		let export = abi.export(function, owner.map(|(o, _)| o));
+		// Run on a home where a value that is not `Send` may escape it, as Node's addon does,
+		// as a call may run on a worker while the JavaScript thread serves what Rust's other
+		// threads call: named as the plain one, which the TypeScript calls and a failure names.
+		let plain = abi.export(function, owner.map(|(o, _)| o));
+		let c_name = plain.call.name.clone();
+		let start_name = plain.future.as_ref().map(|future| future.start.name.clone());
+		let export = plain.on_home();
 		let handed = owner.and_then(|(o, t)| abi.handed_back(function, o, t)).is_some();
-		let c_name = export.call.name.clone();
+		let c_call = export.call.name.clone();
 		let name = self.bare(&c_name).to_string();
 		let mut call = Call::default();
 		call.lines.push(self.lacks(function.on, &function.path.join("::")));
@@ -1134,9 +1296,27 @@ impl Gen<'_> {
 					call.gives.push(format!("{} = f.future({v});", self.decl(c, &a)));
 					call.args.push(a);
 				}
+				// A promise whose value, once Rust's poll is ready, the module sets in its slot.
+				(Type::ValueFuture(output), c) => {
+					let poll = self.value_future(output);
+					call.gives.push(format!(
+						"c_foreign_future {a}f = f.future({v}, false, true);\n{} = {{&{poll}, {a}f.free, {a}f.data}};",
+						self.decl(c, &a)
+					));
+					call.args.push(a);
+				}
+				// A promise whose value or rejection, kept with its future, becomes the payload.
+				// Made in the call itself, once every argument converted: the frame frees only the
+				// future it staged.
+				(Type::PayloadFuture(_), _) => {
+					let of = abi.rt("payload_future_from");
+					call.gives
+						.push(format!("{} = f.future({v}, true);", self.decl(&Ty::ForeignFuture, &a)));
+					call.args.push(format!("::{of}({a})"));
+				}
 				(ty, c) => {
 					call.lines.push(format!("{}{{}};", self.decl(c, &a)));
-					// Rust takes `Bytes` by value: an `rt.Bytes` passes a second owner of its
+					// Rust takes `Bytes` by value: a `std.Bytes` passes a second owner of its
 					// buffer, once nothing left to lower can throw.
 					let owned =
 						matches!(ty, Type::Bytes) || matches!(ty, Type::Option(inner) if **inner == Type::Bytes);
@@ -1183,9 +1363,7 @@ impl Gen<'_> {
 				Some(_) => format!("r::ok(rt, {ready})"),
 				None => ready,
 			};
-			let failed = err
-				.as_ref()
-				.map(|err| format!("r::err(rt, {})", self.lift(err, "o_err", true)));
+			let failed = err.as_ref().map(|err| format!("r::err(rt, {})", self.error_lift(err)));
 			// The poll, which completes the future.
 			let mut p = vec!["r::frame f(rt);".to_string()];
 			p.extend(outs_decl.iter().cloned());
@@ -1197,12 +1375,12 @@ impl Gen<'_> {
 				pargs.push("&s_".to_string());
 			}
 			p.push(format!(
-				"auto st_ = r::unlocked(rt, [&] {{ return ::{}({}); }});",
+				"auto st_ = r::rust(rt, [&] {{ return ::{}({}); }});",
 				poll.name,
 				pargs.join(", ")
 			));
 			if poll_status {
-				p.push(format!("r::status(rt, s_, {});", lit(&poll.name)));
+				p.push(format!("r::status(rt, s_, {});", lit(&self.shown(&poll.name))));
 			}
 			let mut cases = vec![format!("case 1:\n\tresolve.call(rt, {ready});\n\treturn true;")];
 			if let Some(failed) = &failed {
@@ -1224,14 +1402,23 @@ impl Gen<'_> {
 				call.args.push("&s_".to_string());
 			}
 			lines.push(format!(
-				"auto st_ = r::unlocked(rt, [&] {{ return ::{}({}); }});",
+				"auto st_ = r::rust(rt, [&] {{ return ::{}({}); }});",
 				start.name,
 				call.args.join(", ")
 			));
 			if start.status().is_some() {
-				lines.push(format!("r::status(rt, s_, {});", lit(&start.name)));
+				lines.push(format!(
+					"r::status(rt, s_, {});",
+					lit(&self.shown(start_name.as_ref().unwrap_or(&start.name)))
+				));
 			}
-			let mut cases = vec![format!("case 1:\n\treturn r::ready(rt, {ready});")];
+			// A payload's read throws what its promise rejected with, which the call rejects with.
+			let mut cases = vec![match ok == Type::Payload {
+				true => format!(
+					"case 1:\n\ttry {{\n\t\treturn r::ready(rt, {ready});\n\t}} catch (const jsi::JSError &e) {{\n\t\treturn r::failed(rt, jsi::Value(rt, e.value()));\n\t}}"
+				),
+				false => format!("case 1:\n\treturn r::ready(rt, {ready});"),
+			}];
 			if let Some(failed) = &failed {
 				cases.push(format!("case 2:\n\treturn r::ready(rt, {failed});"));
 			}
@@ -1251,13 +1438,13 @@ impl Gen<'_> {
 				lines.push("::std::int32_t s_ = 0;".to_string());
 				call.args.push("&s_".to_string());
 			}
-			let invoke = format!("::{c_name}({})", call.args.join(", "));
+			let invoke = format!("::{c_call}({})", call.args.join(", "));
 			match export.call.ret {
-				Ty::Void => lines.push(format!("r::unlocked(rt, [&] {{ {invoke}; }});")),
-				_ => lines.push(format!("auto r_ = r::unlocked(rt, [&] {{ return {invoke}; }});")),
+				Ty::Void => lines.push(format!("r::rust(rt, [&] {{ {invoke}; }});")),
+				_ => lines.push(format!("auto r_ = r::rust(rt, [&] {{ return {invoke}; }});")),
 			}
 			if status {
-				lines.push(format!("r::status(rt, s_, {});", lit(&c_name)));
+				lines.push(format!("r::status(rt, s_, {});", lit(&self.shown(&c_name))));
 			}
 			lines.extend(std::mem::take(&mut call.writes));
 			if handed {
@@ -1294,7 +1481,7 @@ impl Gen<'_> {
 							Type::Unit => "jsi::Value::undefined()".to_string(),
 							_ => self.lift_outs(&function.ok, &ok),
 						};
-						let error = self.lift(err, "o_err", true);
+						let error = self.error_lift(err);
 						lines.push(format!(
 							"if (r_) {{\n\treturn r::ok(rt, {value});\n}}\nreturn r::err(rt, {error});"
 						));
@@ -1343,7 +1530,7 @@ impl Gen<'_> {
 		let c_ = crate::abi::stem(c).to_string();
 		let bare = self.bare(&c_).to_string();
 		let object = matches!(ty, Type::Object(_));
-		let status = abi.traits_status_of(ty);
+		let status = abi.value_status(ty);
 		let what = abi.spell(ty);
 		// The statements lowering argument `k` as the receiver `local`.
 		let this = |g: &mut Self, k: usize, local: &str| -> String {
@@ -1375,12 +1562,21 @@ impl Gen<'_> {
 				lines.push("::std::int32_t s_ = 0;".to_string());
 				args.push("&s_".to_string());
 			}
+			// A value that is not `Send`, or a record or enum holding one, is made on a home, as a
+			// function's is.
+			let called = match member == "default" && abi.unsent(ty) {
+				true => "default_homed",
+				false => member,
+			};
 			lines.push(format!(
-				"auto r_ = r::unlocked(rt, [&] {{ return ::{c_}_{member}({}); }});",
+				"auto r_ = r::rust(rt, [&] {{ return ::{c_}_{called}({}); }});",
 				args.join(", ")
 			));
 			if has_status {
-				lines.push(format!("r::status(rt, s_, {});", lit(&format!("{c_}_{member}"))));
+				lines.push(format!(
+					"r::status(rt, s_, {});",
+					lit(&g.shown(&format!("{c_}_{member}")))
+				));
 			}
 			lines.push(format!("return {};", ret(g)));
 			let body: Vec<String> = lines.into_iter().filter(|l| !l.is_empty()).collect();
@@ -1461,6 +1657,67 @@ impl Gen<'_> {
 		let body = self.trampoline(&c_ret, "a closure", &lines.join("\n"));
 		self.define(&name, proto.clone(), format!("{proto} {{\n{}\n}}\n\n", indent(&body)));
 		name
+	}
+
+	/// The poll of a future of a value of `output`, defined once: once its promise resolved,
+	/// it sets the value, or for a `Result`, its `Err`'s error, in the slot of Rust's poll,
+	/// through the setter Rust exports, as a call passes a parameter taken by value, on the
+	/// JavaScript thread. A value Rust cannot hold, or a failed check, aborts, as no caller
+	/// awaits the poll to throw to.
+	fn value_future(&mut self, output: &FutureOutput) -> String {
+		let abi = self.abi;
+		let stem = abi.output(output);
+		let name = format!("v_{}", self.bare(&stem));
+		if self.defs.contains_key(&name) {
+			return name;
+		}
+		let set = abi.slot_set(output);
+		let body = match (&output.err, abi.slot_fail(output)) {
+			(Some(err), Some(fail)) => {
+				let set = self.setter(&set, &output.ok, "res_.getProperty(rt, \"value\")");
+				let fail = self.setter(&fail, err, "res_.getProperty(rt, \"error\")");
+				format!(
+					"jsi::Object res_ = r::obj(rt, v_, \"Result\");\nif (r::bool_(rt, res_.getProperty(rt, \"ok\"))) {{\n{}\n}} else {{\n{}\n}}",
+					indent(&set),
+					indent(&fail)
+				)
+			}
+			_ => self.setter(&set, &output.ok, "v_"),
+		};
+		let proto = format!(
+			"bool {name}(void *data, c_waker w, ::{} *slot)",
+			Abi::output_slot(&stem)
+		);
+		let def = format!(
+			"{proto} {{\n\treturn r::value_poll(data, w, [&](jsi::Runtime &rt, const jsi::Value &v_) {{\n{}\n\t}});\n}}\n\n",
+			indent(&indent(&body))
+		);
+		self.define(&name, proto, def);
+		name
+	}
+
+	/// Statements calling the setter `sig` with `slot` and the JavaScript value `v` of `ty`,
+	/// as a call passes a parameter taken by value, in a frame of their own.
+	fn setter(&mut self, sig: &abi::Sig, ty: &Type, v: &str) -> String {
+		let mut lines = vec!["r::frame f(rt);".to_string()];
+		let mut args = vec!["slot".to_string()];
+		if *ty != Type::Unit {
+			let (_, c) = &sig.params[1];
+			lines.push(format!("const jsi::Value &x_ = {v};\n{}{{}};", self.decl(c, "a_")));
+			lines.push(self.lower(ty, "x_", "a_", false));
+			// Rust takes `Bytes` by value, as a call's parameter.
+			if matches!(ty, Type::Bytes) || matches!(ty, Type::Option(inner) if **inner == Type::Bytes) {
+				lines.push("a_ = f.give(a_);".to_string());
+			}
+			args.push("a_".to_string());
+		}
+		lines.push("f.passed();".to_string());
+		// A failed check aborts, naming the setter.
+		if sig.status().is_some() {
+			args.push("nullptr".to_string());
+		}
+		lines.push(format!("::{}({});", sig.name, args.join(", ")));
+		format!("{{\n{}\n}}", indent(&lines.join("\n")))
 	}
 
 	/// Statements calling the JavaScript function `callee`, as `callee(rt, this, args, n)`

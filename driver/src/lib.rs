@@ -19,3 +19,20 @@ pub mod cargo;
 pub mod cfg;
 mod metadata;
 pub mod rustc;
+
+use rustc_middle::ty::TyCtxt;
+use rustc_span::def_id::DefId;
+use rustc_span::hygiene::{ExpnKind, MacroKind};
+
+/// Whether impl `imp` is one of core's built-in derives, whose body a translator may assume.
+/// `#[automatically_derived]` alone proves nothing: a procedural macro, or a hand-written
+/// impl, can carry it over its own logic. The derive must come from the `core` this compiles
+/// against, found by its `Clone` lang item, since a crate's name can be another's under a
+/// Cargo alias.
+pub fn builtin_derived(tcx: TyCtxt<'_>, imp: DefId) -> bool {
+	let expn = tcx.def_span(imp).ctxt().outer_expn_data();
+	let core = tcx.lang_items().clone_trait().map(|c| c.krate);
+	tcx.is_automatically_derived(imp)
+		&& matches!(expn.kind, ExpnKind::Macro(MacroKind::Derive, _))
+		&& expn.macro_def_id.is_some_and(|m| Some(m.krate) == core)
+}

@@ -14,7 +14,9 @@ rev=512e3d95a54c7c9cb8940ec3d1fc3948b5fa2159
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 driver=$(cd "$here/../.." && pwd)
-work=$driver/target/lean-moq
+# The nightly workspace's target directory, where cargo builds rust2-lean.
+target=$(cd "$driver/.." && pwd)/target
+work=$target/lean-moq
 moq=$work/moq
 net=$moq/rs/moq-net
 mkdir -p "$work"
@@ -38,13 +40,17 @@ timed() {
 }
 
 cargo build --quiet --locked --release --manifest-path "$driver/Cargo.toml" --package rust2-lean
+# Build the clone beside it, as fixture.sh does: an mbx `target` link inside the clone can dangle
+# after reclamation, unrepaired since rust2-lean resolves the clone's path and this script doesn't.
+# rust2-lean gets its own directory, as it would by default, since it cleans the package it checks.
+export CARGO_TARGET_DIR=$work/target
 rm -rf "$work/out"
 # The functions the route algebra's proof binds (moq-net's route/tests/algebra.rs),
-# `debounce`, the reader's time arithmetic, `Path`'s model and the methods that read it, which
-# reach moq-pattern's segment walk, the lookups by prefix, and the clock arithmetic of kio's `Instant`, which
-# translates from kio's own source.
+# `debounce`, the reader's time arithmetic, `Path`'s methods that read its representation, which
+# reach its hand-written comparisons and moq-pattern's segment walk, the lookups by prefix, and the
+# clock arithmetic of kio's `Instant`, which translates from kio's own source.
 instant=kio::clock::instant::Instant
-timed "$driver/target/release/rust2-lean" --out "$work/out" --manifest-path "$net/Cargo.toml" \
+CARGO_TARGET_DIR=$work/target/rust2-lean timed "$target/release/rust2-lean" --out "$work/out" --manifest-path "$net/Cargo.toml" \
 	--start-from 'crate::route::relay::Offer' \
 	--start-from 'crate::route::relay::Here' \
 	--start-from 'crate::route::relay::order' \
@@ -56,6 +62,8 @@ timed "$driver/target/release/rust2-lean" --out "$work/out" --manifest-path "$ne
 	--start-from 'crate::path::Path::head' \
 	--start-from 'crate::path::Path::has_prefix' \
 	--start-from 'crate::path::Path::is_empty' \
+	--start-from 'crate::path::Path::slice_from' \
+	--start-from 'crate::path::Path::strip_prefix' \
 	--start-from 'crate::route::prefix::below' \
 	--start-from 'crate::route::prefix::within_set' \
 	--start-from "$instant::checked_add" \

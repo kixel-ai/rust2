@@ -3,7 +3,10 @@
 import * as rs from "./rs.ts";
 
 export function fmt$fmt_Debug(self: Reading, f: rs.Formatter): rs.Result<undefined, rs.FmtError> {
-	return rs.fmtDebugFields(f, "Reading level peak history", [(f: rs.Formatter) => rs.f64Debug(self.level, f), (f: rs.Formatter) => rs.fmtOption(self.peak, f, rs.f64Debug), (f: rs.Formatter) => rs.fmtList(self.history.items, f, rs.f64Debug)]);
+	const _4: rs.Fmt = (f: rs.Formatter) => rs.f64Debug(self.level, f);
+	const _6: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(self.peak, f, rs.f64Debug);
+	const _8: rs.Fmt = (f: rs.Formatter) => rs.fmtList(self.history.items, f, rs.f64Debug);
+	return rs.fmtDebugFields(f, "Reading level peak history", [_4, _6, _8]);
 }
 
 /** A reading whose derived `Debug` writes each `f64` with the placeholder's options. */

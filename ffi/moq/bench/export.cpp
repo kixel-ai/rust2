@@ -142,7 +142,7 @@ span concurrent(const T *const (&handles)[threads], F call, unsigned &sum) {
 // groups writes them to a track of its own, dropped once it ends: a round holds one case's
 // frames at a time instead of every case's, about 2 GB.
 moq::track_Producer create_track(const moq::broadcast_Producer &broadcast, const std::string &name) {
-	return must(broadcast.create_track(name, moq::track_Info::default_().with_timescale(moq::Timescale::MICRO())), "create_track");
+	return must(broadcast.create_track(name, moq::track_Info::default_().with_timescale(moq::Timescale::MICRO()).with_max_age(std::nullopt)), "create_track");
 }
 
 moq::track_Subscriber subscribe(const moq::track_Producer &track) {
@@ -160,12 +160,15 @@ span throughput(const moq::broadcast_Producer &broadcast, std::uint64_t &micros,
 	auto start = begin();
 	for (std::size_t g = 0; g < count; g++) {
 		auto at = must(moq::Timestamp::from_micros(micros++), "from_micros");
-		auto group = must(track.append_group(at), "append_group");
+		auto frame = moq::frame_Frame::new_(at, payload);
+		auto group = must(track.append_group(frame), "append_group");
 		auto reader = ready(subscriber.recv_group(), "recv_group");
 		for (int f = 0; f < frames; f++) {
-			must(group.write_frame(at, payload), "write_frame");
+			if (f != 0) {
+				must(group.write_frame(frame), "write_frame");
+			}
 			auto read = ready(reader.read_frame(), "read_frame");
-			sum += read.payload_get().data()[0];
+			sum += read.payload.data()[0];
 		}
 		must(std::move(group).finish(), "finish");
 	}
@@ -192,7 +195,8 @@ void round(bool print) {
 	std::uint64_t micros = 0;
 	span getter, shared_call{}, own_call{}, shared_getter{}, own_getter{};
 	{
-		auto demanded = must(track.append_group(must(moq::Timestamp::from_micros(micros++), "from_micros")), "append_group");
+		auto at = must(moq::Timestamp::from_micros(micros++), "from_micros");
+		auto demanded = must(track.append_group(moq::frame_Frame::new_(at, moq::view{})), "append_group");
 		auto demand = demanded.demand();
 		start = begin();
 		for (int i = 0; i < n; i++) {
@@ -246,10 +250,11 @@ void round(bool print) {
 		auto track = create_track(broadcast, "stamped");
 		start = begin();
 		for (int g = 0; g < groups; g++) {
-			auto group = must(track.append_group(must(moq::Timestamp::from_micros(micros), "from_micros")), "append_group");
-			for (int f = 0; f < frames; f++) {
+			auto at = must(moq::Timestamp::from_micros(micros++), "from_micros");
+			auto group = must(track.append_group(moq::frame_Frame::new_(at, frame)), "append_group");
+			for (int f = 1; f < frames; f++) {
 				auto at = must(moq::Timestamp::from_micros(micros++), "from_micros");
-				must(group.write_frame(at, frame), "write_frame");
+				must(group.write_frame(moq::frame_Frame::new_(at, frame)), "write_frame");
 			}
 			must(std::move(group).finish(), "finish");
 		}
@@ -263,9 +268,10 @@ void round(bool print) {
 		start = begin();
 		for (int g = 0; g < groups; g++) {
 			auto at = must(moq::Timestamp::from_micros(micros++), "from_micros");
-			auto group = must(track.append_group(at), "append_group");
-			for (int f = 0; f < frames; f++) {
-				must(group.write_frame(at, frame), "write_frame");
+			auto value = moq::frame_Frame::new_(at, frame);
+			auto group = must(track.append_group(value), "append_group");
+			for (int f = 1; f < frames; f++) {
+				must(group.write_frame(value), "write_frame");
 			}
 			must(std::move(group).finish(), "finish");
 		}
@@ -281,10 +287,13 @@ void round(bool print) {
 		start = begin();
 		for (int g = 0; g < groups; g++) {
 			auto at = must(moq::Timestamp::from_micros(micros++), "from_micros");
-			auto group = must(track.append_group(at), "append_group");
+			auto value = moq::frame_Frame::new_(at, frame);
+			auto group = must(track.append_group(value), "append_group");
 			auto reader = ready(subscriber.recv_group(), "recv_group");
 			for (int f = 0; f < frames; f++) {
-				must(group.write_frame(at, frame), "write_frame");
+				if (f != 0) {
+					must(group.write_frame(value), "write_frame");
+				}
 				last = ready(reader.read_frame(), "read_frame");
 			}
 			must(std::move(group).finish(), "finish");
@@ -300,7 +309,9 @@ void round(bool print) {
 		start = begin();
 		for (int g = 0; g < groups; g++) {
 			auto at = must(moq::Timestamp::from_micros(micros++), "from_micros");
-			auto group = must(track.append_group(at), "append_group");
+			auto first = must(track.append_frame({frame.size(), at}), "append_frame");
+			std::optional<moq::group_Producer> group;
+			auto value = moq::frame_Frame::new_(at, frame);
 			auto reader = ready(subscriber.recv_group(), "recv_group");
 			for (int f = 0; f < frames; f++) {
 				auto reading = reader.read_frame();
@@ -308,20 +319,26 @@ void round(bool print) {
 					std::fprintf(stderr, "bench: woken read_frame ready\n");
 					std::exit(1);
 				}
-				must(group.write_frame(at, frame), "write_frame");
+				if (f == 0) {
+					must(first.write(frame), "write");
+					group.emplace(must(std::move(first).finish(), "finish"));
+				} else {
+					must(group->write_frame(value), "write_frame");
+				}
 				(void)must(must(must(reading.poll(noop()), "woken read_frame"), "woken read_frame"), "woken read_frame");
 			}
-			must(std::move(group).finish(), "finish");
+			must(std::move(*group).finish(), "finish");
 		}
 		woken = end(start, "woken");
 	}
 
-	// The last frame's 100 bytes, owned without a copy, then freed.
+	// Touch a byte of the last frame's payload already returned to C++.
+	const volatile std::uint8_t *last_payload = last->payload.data();
 	start = begin();
 	for (int i = 0; i < n; i++) {
-		sum += last->payload_get().data()[0];
+		sum += last_payload[0];
 	}
-	span payload = end(start, "payload");
+	span payload = end(start, "payload-byte");
 
 	span mbps[std::size(sizes)];
 	for (std::size_t i = 0; i < std::size(sizes); i++) {
@@ -330,7 +347,7 @@ void round(bool print) {
 	sink = sum;
 
 	if (print) {
-		const char *names[] = {"call", "getter", "shared:call", "own:call", "shared:getter", "own:getter", "record", "object", "stamped", "write", "ready", "woken", "payload"};
+		const char *names[] = {"call", "getter", "shared:call", "own:call", "shared:getter", "own:getter", "record", "object", "stamped", "write", "ready", "woken", "payload-byte"};
 		span values[] = {call, getter, shared_call, own_call, shared_getter, own_getter, record, object, stamped, write, read, woken, payload};
 		for (std::size_t i = 0; i < std::size(names); i++) {
 			std::printf("%s\t%f\t%f\n", names[i], values[i].wall, values[i].cpu);

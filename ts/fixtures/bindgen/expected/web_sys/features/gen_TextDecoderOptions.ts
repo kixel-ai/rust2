@@ -9,7 +9,8 @@ import { uncheckedInto$wasm_bindgen_JsCast_js_sys_Object_web_sys_TextDecoderOpti
  * *This API requires the following crate features to be activated: `TextDecoderOptions`*
  */
 export function new_$web_sys_TextDecoderOptions(): rs.JsValue {
-	return uncheckedInto$wasm_bindgen_JsCast_js_sys_Object_web_sys_TextDecoderOptions(new (rs.jsGlobal("Object"))() as rs.JsValue);
+	const _1: rs.JsValue = new (rs.jsGlobal("Object"))() as rs.JsValue;
+	return uncheckedInto$wasm_bindgen_JsCast_js_sys_Object_web_sys_TextDecoderOptions(_1);
 }
 
 //# sourceMappingURL=gen_TextDecoderOptions.ts.map

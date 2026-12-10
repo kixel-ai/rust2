@@ -445,6 +445,13 @@ impl Counter {
 		let below = Counter::new(&self.name, self.value - above);
 		(below, Counter::new(&format!("{}+", self.name), above))
 	}
+
+	/// The counter and its value's low and high halves: a tuple of an object and an array
+	/// of an element other than `u8`.
+	pub fn halves(self) -> (Counter, [u32; 2]) {
+		let halves = [self.value as u32, (self.value >> 32) as u32];
+		(self, halves)
+	}
 }
 
 /// What only Kotlin exports: a method taking the env of the Java thread calling.
@@ -695,6 +702,13 @@ impl Meter {
 
 	pub fn count(&self) -> u64 {
 		self.0.load(std::sync::atomic::Ordering::Relaxed)
+	}
+
+	/// Sums both counts after yielding: a future holding two meters, which one lender may
+	/// have lent.
+	pub async fn sum_later(&self, other: &Meter) -> u64 {
+		yielded(0).await;
+		self.count() + other.count()
 	}
 
 	/// Zeroes the count: through `&mut self`, which a lent handle refuses.
@@ -1300,6 +1314,17 @@ pub fn widen(range: Range<u64>, by: u64) -> Range<u64> {
 	range.start.saturating_sub(by)..range.end + by
 }
 
+/// The indices of a slice of `len`: a range of `usize`, a value class's fields Java reads
+/// through getters.
+pub fn indices(len: usize) -> Range<usize> {
+	0..len
+}
+
+/// The bound just past `n`: a bound of `isize`.
+pub fn beyond(n: isize) -> Bound<isize> {
+	Bound::Excluded(n)
+}
+
 /// How many of `0..10` a range takes, in any of the forms `RangeBounds` takes.
 pub fn count(range: impl RangeBounds<u64>) -> usize {
 	(0..10).filter(|n| range.contains(n)).count()
@@ -1825,20 +1850,159 @@ pub async fn after(first: impl Future<Output = ()> + Send, value: u32) -> u32 {
 	value * 2
 }
 
+/// What `future` produces, awaited: an infallible `async fn` whose output is its input's.
+pub async fn awaited<F: IntoFuture>(future: F) -> F::Output {
+	future.await
+}
+
+/// As `awaited`, with a bound restating what `IntoFuture` holds of the future `future`
+/// becomes, besides that it is `Send`.
+pub async fn awaited_send<F: IntoFuture>(future: F) -> F::Output
+where
+	F::IntoFuture: Future<Output = F::Output> + Send,
+{
+	future.await
+}
+
+/// What `future` counted, widened and doubled: a future of a primitive the caller implements,
+/// whose output Rust reads.
+pub async fn widened(future: impl Future<Output = u32> + Send) -> u64 {
+	u64::from(future.await) * 2
+}
+
+/// The text `future` produces, quoted with its length: a future of a string the caller hands
+/// Rust, through a bound on `IntoFuture`.
+pub async fn quoted<F: IntoFuture<Output = String>>(future: F) -> String {
+	let text = future.await;
+	format!("{text:?} ({})", text.len())
+}
+
+/// Where and for how long the label `future` produces holds: a future of a record that owns
+/// memory.
+pub async fn located(future: impl Future<Output = Label> + Send) -> String {
+	let label = future.await;
+	format!("{} at {:?} for {:?}", label.name, label.at, label.ttl)
+}
+
+/// The name and count of the counter `future` produces: a future of an object, whose handle
+/// the caller moves into Rust.
+pub async fn adopted(future: impl Future<Output = Counter> + Send) -> String {
+	let counter = future.await;
+	format!("{} {}", counter.name(), counter.get())
+}
+
+/// Where `future` placed a point, or why it could not: a future of a `Result`, whose error
+/// Rust reads too.
+pub async fn placed(future: impl Future<Output = Result<Point, Error>> + Send) -> String {
+	match future.await {
+		Ok(point) => format!("({}, {})", point.x, point.y),
+		Err(error) => format!("error {error}"),
+	}
+}
+
+/// One, once `future` succeeded, or its error: a future of a `Result` of `()`, whose error
+/// Rust hands back.
+pub async fn verified(future: impl Future<Output = Result<(), Error>> + Send) -> Result<u32, Error> {
+	future.await?;
+	Ok(1)
+}
+
+/// How many bytes `future` produced and their sum: a future of a byte buffer the caller hands
+/// Rust.
+pub async fn framed(future: impl Future<Output = Vec<u8>> + Send) -> String {
+	let bytes = future.await;
+	format!(
+		"{} bytes summing {}",
+		bytes.len(),
+		bytes.iter().map(|&b| u32::from(b)).sum::<u32>()
+	)
+}
+
+/// The same of `bytes::Bytes`, which C passes as it passes a `Vec<u8>`, yet is a type of its
+/// own.
+pub async fn chunked(future: impl Future<Output = bytes::Bytes> + Send) -> String {
+	let bytes = future.await;
+	format!(
+		"{} bytes summing {}",
+		bytes.len(),
+		bytes.iter().map(|&b| u32::from(b)).sum::<u32>()
+	)
+}
+
+/// The bounds and length of the range `future` produced, boxed: a future of a box, whose
+/// output is a type apart from the range's own.
+pub async fn spanned(future: impl Future<Output = Box<std::ops::Range<u32>>> + Send) -> String {
+	let range = future.await;
+	format!("{}..{} of {}", range.start, range.end, range.len())
+}
+
+/// A needle's level: a generic record whose only instance a future's output names.
+pub struct Needle<T> {
+	pub level: T,
+}
+
+/// Half the level of the needle `future` produced: a future of an instance no other export
+/// names, holding an `f32`.
+pub async fn gauged(future: impl Future<Output = Needle<f32>> + Send) -> String {
+	let needle = future.await;
+	format!("{}", needle.level / 2.0)
+}
+
+static STARTS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// `future`, counted in `starts` as the call is made, before any poll: a function that is
+/// not `async` starting work the caller cannot take back.
+pub fn started<F: IntoFuture>(future: F) -> impl Future<Output = F::Output> {
+	STARTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+	future.into_future()
+}
+
+/// How many calls of `started` were made.
+pub fn starts() -> u32 {
+	STARTS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// What `future` produces, under `label`, which the call lends: an infallible `async fn`
+/// whose output is its input's, beside an argument a binding wraps for the call.
+pub async fn labeled<F: IntoFuture>(label: &str, future: F) -> F::Output {
+	let _ = label.len();
+	future.await
+}
+
+/// What `second` produces, once `first` finished, whose output Rust drops: two inputs of
+/// outputs of their own.
+pub async fn both<A: IntoFuture, B: IntoFuture>(first: A, second: B) -> B::Output {
+	first.await;
+	second.await
+}
+
+/// How many futures ran: one, taking `fallback` of the same output, so the future produces
+/// what Rust also takes from the caller.
+pub async fn consume<F: Future>(future: F, fallback: F::Output) -> u32 {
+	drop(fallback);
+	future.await;
+	1
+}
+
 /// Runs `future` until it pends more than `polls` times, which fails with `Overflow`: a
 /// function that is not `async` returning a future made of the caller's, as kio's
 /// `clock::timeout` is.
 pub fn within<F: IntoFuture>(polls: u32, future: F) -> Within<F::IntoFuture> {
+	within_at(Stamp::from_millis(0), Stamp::from_millis(u64::from(polls)), future)
+}
+
+/// Run the input until the deadline on a test clock that advances one millisecond per pending poll.
+pub fn within_at<F: IntoFuture>(now: Stamp, deadline: Stamp, future: F) -> Within<F::IntoFuture> {
 	Within {
 		future: Box::pin(future.into_future()),
-		left: polls,
+		left: deadline.millis.saturating_sub(now.millis),
 	}
 }
 
 /// The future [`within`] returns.
 pub struct Within<F> {
 	future: std::pin::Pin<Box<F>>,
-	left: u32,
+	left: u64,
 }
 
 impl<F: Future> Future for Within<F> {
@@ -2535,6 +2699,28 @@ impl LogThread {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+/// Whether [`log_released`]'s threads may log, which [`release_logs`] sets.
+static RELEASED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[cfg(not(target_arch = "wasm32"))]
+/// Log `line` to `log` from a thread nothing joins, once [`release_logs`] runs: a call
+/// into the binding that no call from it waits on.
+pub fn log_released(log: Box<dyn Log>, line: String) {
+	std::thread::spawn(move || {
+		while !RELEASED.load(std::sync::atomic::Ordering::Acquire) {
+			std::thread::yield_now();
+		}
+		log.log(0, &line);
+	});
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+/// Let each [`log_released`] thread log.
+pub fn release_logs() {
+	RELEASED.store(true, std::sync::atomic::Ordering::Release);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 /// A future that never finishes, whose drop logs a line to `log` on another thread it
 /// waits on.
 pub fn log_on_drop(log: Box<dyn Log>) -> impl Future<Output = ()> + use<> {
@@ -2543,6 +2729,51 @@ pub fn log_on_drop(log: Box<dyn Log>) -> impl Future<Output = ()> + use<> {
 		let _guard = guard;
 		std::future::pending().await
 	}
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+/// A thread keeping a foreign implementation, which it drops as it stops, until its owner
+/// drops, which stops and joins it and counts in [`dropped`], as a token's drop does.
+pub struct LogKeeper {
+	stop: Arc<std::sync::atomic::AtomicBool>,
+	thread: Option<std::thread::JoinHandle<()>>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl LogKeeper {
+	pub fn new(log: Box<dyn Log>) -> Self {
+		let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+		let stopped = stop.clone();
+		let thread = std::thread::spawn(move || {
+			while !stopped.load(std::sync::atomic::Ordering::Acquire) {
+				std::thread::park();
+			}
+			drop(log);
+		});
+		Self {
+			stop,
+			thread: Some(thread),
+		}
+	}
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Drop for LogKeeper {
+	fn drop(&mut self) {
+		self.stop.store(true, std::sync::atomic::Ordering::Release);
+		if let Some(thread) = self.thread.take() {
+			thread.thread().unpark();
+			thread.join().expect("the thread finishes");
+		}
+		DROPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+	}
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+/// A future that never finishes, holding `token` until it drops.
+pub async fn pend_holding(token: Token) {
+	let _token = token;
+	std::future::pending().await
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -2625,11 +2856,55 @@ impl Tally {
 	}
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+impl Tally {
+	/// Drops `log` while this tally stays borrowed, until `barrier` opens: a binding running
+	/// the call on a thread of its own closes `log` on the caller's meanwhile, which may
+	/// use this tally only as another thread, as the borrow still runs.
+	pub fn hold_dropping(&self, log: Box<dyn Log>, barrier: &Barrier) -> u32 {
+		drop(log);
+		barrier.wait();
+		self.count.get()
+	}
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+/// A barrier one call waits on until another opens it.
+#[derive(Default)]
+pub struct Barrier {
+	open: std::sync::Mutex<bool>,
+	opened: std::sync::Condvar,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Barrier {
+	pub fn new() -> Self {
+		Self::default()
+	}
+
+	/// Let each wait return.
+	pub fn open(&self) {
+		*self.open.lock().unwrap() = true;
+		self.opened.notify_all();
+	}
+
+	/// Wait until opened, failing loud rather than hanging if nothing does.
+	fn wait(&self) {
+		let open = self.open.lock().unwrap();
+		let (open, _) = self
+			.opened
+			.wait_timeout_while(open, std::time::Duration::from_secs(60), |open| !*open)
+			.unwrap();
+		assert!(*open, "the barrier opened");
+	}
+}
+
 /// Owns a tally it lends, and so is not `Sync` either: its handle lends on one thread at a
 /// time.
 #[derive(Default)]
 pub struct Tallies {
 	first: Tally,
+	meters: Meters,
 }
 
 impl Tallies {
@@ -2640,6 +2915,11 @@ impl Tallies {
 	/// The first tally, lent, as [`Meters::first`] lends its meter.
 	pub fn first(&self) -> &Tally {
 		&self.first
+	}
+
+	/// Lends meters, whose own lent meters a `Send` future may hold.
+	pub fn meters(&self) -> &Meters {
+		&self.meters
 	}
 }
 
@@ -2760,6 +3040,93 @@ pub fn locals_dropped() -> u32 {
 	LOCALS.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// A badge of the thread that made it: `Copy`, and not `Send` by its marker, so a record or
+/// enum may hold it.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Badge {
+	thread: std::thread::ThreadId,
+	here: std::marker::PhantomData<*const ()>,
+}
+
+impl Default for Badge {
+	fn default() -> Self {
+		Self {
+			thread: std::thread::current().id(),
+			here: std::marker::PhantomData,
+		}
+	}
+}
+
+impl Badge {
+	/// Whether this runs on the thread that made it, which every use of it must.
+	pub fn on_own_thread(&self) -> bool {
+		std::thread::current().id() == self.thread
+	}
+}
+
+/// A record holding a [`Badge`], whose derived `Default` makes one: on a home, where its
+/// calls then run, rather than on the thread that asked.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct Badged {
+	pub badge: Badge,
+}
+
+impl Badged {
+	/// Whether this runs on its badge's thread, as a call on a record holding it must.
+	pub fn on_own_thread(&self) -> bool {
+		self.badge.on_own_thread()
+	}
+}
+
+/// Whether this runs on the thread of every badge in `badges`, which a call taking them
+/// runs on the first's thread for.
+pub fn badges_on_own_thread(badges: Vec<Badged>) -> bool {
+	badges.iter().all(Badged::on_own_thread)
+}
+
+/// How many `badges` there are, if any: a null list is `None` whatever length a C caller
+/// left beside it, both where the call reads which thread to run on and where it converts.
+pub fn badges_held(badges: Option<Vec<Badged>>) -> Option<u32> {
+	badges.map(|badges| u32::try_from(badges.len()).expect("fewer badges than u32::MAX"))
+}
+
+/// Whether `slot`'s badged record, made now if it holds none, is on its badge's thread: a
+/// new one is made on a home, as a call making one from none is, and a kept one is used where
+/// its badge stays.
+pub fn badged_fill(slot: &mut Option<Badged>) -> bool {
+	slot.get_or_insert_with(Badged::default).on_own_thread()
+}
+
+/// An enum whose `Default` makes the variant holding a [`Badge`], on a home as
+/// [`Badged`]'s: a derived one could select only a unit variant.
+#[derive(Clone, Copy)]
+pub enum Badging {
+	Blank,
+	Badge(Badge),
+}
+
+impl Default for Badging {
+	fn default() -> Self {
+		Self::Badge(Badge::default())
+	}
+}
+
+impl Badging {
+	/// Its badge, if it holds one.
+	pub fn badge(&self) -> Option<Badge> {
+		match self {
+			Self::Blank => None,
+			Self::Badge(badge) => Some(*badge),
+		}
+	}
+
+	/// Whether this runs on its badge's thread, if it holds one, as a call on an enum
+	/// holding it must.
+	pub fn on_own_thread(&self) -> bool {
+		self.badge().is_none_or(|badge| badge.on_own_thread())
+	}
+}
+
 /// What [`Hooked`]'s and [`Forged`]'s `PartialEq` and [`Pinned`]'s drop run, on another thread they wait
 /// for: a call reaching either deadlocks if its binding kept its lock or its thread across
 /// it, as one taken for a leaf call would.
@@ -2856,6 +3223,56 @@ impl PartialEq for Forged {
 impl Forged {
 	pub fn new(n: u64) -> Self {
 		Self { n, pinned: 0 }
+	}
+}
+
+/// A count whose `Clone`, written by hand, claims to be derived and counts one more: what
+/// claims it proves nothing, so copies never share one handle, and a clone runs it.
+#[derive(Debug)]
+pub struct Fudged {
+	n: u64,
+}
+
+#[automatically_derived]
+impl Clone for Fudged {
+	fn clone(&self) -> Self {
+		Self { n: self.n + 1 }
+	}
+}
+
+impl Fudged {
+	pub fn new(n: u64) -> Self {
+		Self { n }
+	}
+
+	pub fn n(&self) -> u64 {
+		self.n
+	}
+}
+
+/// A `Copy` value whose `PartialEq`, written by hand, claims to be derived and ignores its
+/// tag: what claims it proves nothing, so a binding compares it through Rust, never by its
+/// bytes.
+#[derive(Clone, Copy, Debug)]
+pub struct Loose {
+	n: u32,
+	tag: u32,
+}
+
+#[automatically_derived]
+impl PartialEq for Loose {
+	fn eq(&self, other: &Self) -> bool {
+		self.n == other.n
+	}
+}
+
+impl Loose {
+	pub fn new(n: u32, tag: u32) -> Self {
+		Self { n, tag }
+	}
+
+	pub fn tag(&self) -> u32 {
+		self.tag
 	}
 }
 
@@ -3046,6 +3463,35 @@ pub fn bump_either(first: Option<&Local>, second: &Local) -> u32 {
 	first.unwrap_or(second).bump()
 }
 
+/// What `f` returns of a new local lent it, which it may use as the thread that made it
+/// could: a closure Rust calls runs as its caller.
+pub fn with_local(f: impl Fn(&Local) -> u32) -> u32 {
+	f(&Local::new())
+}
+
+thread_local!(static MARK: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
+
+/// What `f` returns while this thread's mark is `mark`: a closure Rust calls runs as its
+/// caller, so a call into Rust it makes sees the mark.
+pub fn with_mark(mark: u32, f: impl Fn() -> u32) -> u32 {
+	let was = MARK.replace(mark);
+	let out = f();
+	MARK.set(was);
+	out
+}
+
+/// This thread's mark: what a [`with_mark`] running on it set, else 0.
+pub fn thread_mark() -> u32 {
+	MARK.get()
+}
+
+/// `with_local` after a yield: the future is `Send`, but the local it lends `f` is made by a
+/// later poll, so the future polls where it was made, which a home keeps.
+pub async fn with_local_later(f: impl Fn(&Local) -> u32 + Send + 'static) -> u32 {
+	yielded(0).await;
+	f(&Local::new())
+}
+
 /// A new local, made after a yield: the future is `Send`, but its output is not, so it is
 /// made where the future is polled.
 pub async fn local_after() -> Local {
@@ -3059,6 +3505,16 @@ pub async fn local_later(n: u32) -> u32 {
 	let n = std::rc::Rc::new(n);
 	yielded(0).await;
 	*n * 2
+}
+
+/// `n` doubled after a yield, or, when `n` is 0, a `NotFound` I/O error: a future whose
+/// error is an object handle, which a poll writes.
+pub async fn found_later(n: u32) -> std::io::Result<u32> {
+	yielded(0).await;
+	match n {
+		0 => Err(std::io::Error::new(std::io::ErrorKind::NotFound, "none")),
+		n => Ok(n * 2),
+	}
 }
 
 /// What a poll registers that is not `Send`, as `Waiter` is but through an `Rc`: a future
@@ -5512,6 +5968,21 @@ pub mod clash {
 		Clear,
 	}
 
+	/// A tank with a variant named as C#'s type parameter of a call generic over its input's
+	/// output, which `awaited`, written inside the enum's class, names apart.
+	#[derive(Clone, Copy, Debug, PartialEq)]
+	pub enum Tank {
+		TOutput(u8),
+		Empty,
+	}
+
+	impl Tank {
+		/// What `future` produces, awaited.
+		pub async fn awaited<F: IntoFuture>(future: F) -> F::Output {
+			future.await
+		}
+	}
+
 	/// `underscored`'s fields as decimal digits, from `new_` up, after `op`'s and `change`'s,
 	/// to show each crossed to its own place.
 	pub fn underscored(underscored: Underscored, op: Op, change: Change) -> u32 {
@@ -6265,4 +6736,197 @@ pub trait Stretch {
 pub fn stretched(stretch: impl Stretch) -> usize {
 	let _held = Unwound;
 	stretch.stretch().wrapping_add(1)
+}
+
+/// A walk a `&mut self` method advances: a record written back to the caller's copy.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Walk {
+	pub taken: u32,
+	pub last: String,
+}
+
+impl Walk {
+	/// `n` steps more, the last named `last`: how many were taken before.
+	pub fn step(&mut self, n: u32, last: &str) -> u32 {
+		let before = self.taken;
+		self.taken += n;
+		self.last = last.to_string();
+		before
+	}
+}
+
+/// A lamp a `&mut self` method switches: a data enum written back to the caller's copy.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Lamp {
+	Off,
+	On { level: u8 },
+}
+
+impl Lamp {
+	/// Switched on at level 1 if off, else off: whether it is on now.
+	pub fn toggle(&mut self) -> bool {
+		*self = match self {
+			Lamp::Off => Lamp::On { level: 1 },
+			Lamp::On { .. } => Lamp::Off,
+		};
+		matches!(self, Lamp::On { .. })
+	}
+}
+
+/// `v` halved, or `()` for an odd `v`: an error with no value.
+#[expect(clippy::result_unit_err, reason = "the error the binding raises for `()`")]
+pub fn halve(v: u32) -> Result<u32, ()> {
+	match v % 2 {
+		0 => Ok(v / 2),
+		_ => Err(()),
+	}
+}
+
+/// A pinboard its holders share through an `Arc`.
+#[derive(Debug, Default)]
+pub struct Pinboard {
+	posts: Mutex<Vec<String>>,
+}
+
+impl Pinboard {
+	/// An empty pinboard of its own.
+	pub fn new() -> Self {
+		Self::default()
+	}
+
+	/// Pin `text` to it.
+	pub fn post(&self, text: &str) {
+		self.posts.lock().unwrap().push(text.to_string());
+	}
+
+	/// Its posts, joined by commas.
+	pub fn posts(&self) -> String {
+		self.posts.lock().unwrap().join(",")
+	}
+
+	/// Its posts, joined by commas, taken down, so a transcript run again in one process
+	/// finds the shared pinboard as the first run did.
+	pub fn take_posts(&self) -> String {
+		std::mem::take(&mut *self.posts.lock().unwrap()).join(",")
+	}
+
+	/// Take every post down: refused through an `Arc`, which lends it only shared.
+	pub fn clear(&mut self) {
+		self.posts.get_mut().unwrap().clear();
+	}
+}
+
+/// The one pinboard `shared_pinboard` shares.
+fn the_pinboard() -> &'static Arc<Pinboard> {
+	static PINBOARD: std::sync::OnceLock<Arc<Pinboard>> = std::sync::OnceLock::new();
+	PINBOARD.get_or_init(Default::default)
+}
+
+/// The pinboard every call shares, which crosses as its `Arc`.
+pub fn shared_pinboard() -> Arc<Pinboard> {
+	Arc::clone(the_pinboard())
+}
+
+/// Whether `pinboard` is `shared_pinboard`'s, the same `Arc` rather than a copy, after pinning
+/// `text` to it.
+pub fn is_shared_pinboard(pinboard: Arc<Pinboard>, text: &str) -> bool {
+	pinboard.post(text);
+	Arc::ptr_eq(&pinboard, the_pinboard())
+}
+
+/// The one gauge `shared_gauge` shares.
+fn the_gauge() -> &'static Arc<Gauge> {
+	static GAUGE: std::sync::OnceLock<Arc<Gauge>> = std::sync::OnceLock::new();
+	GAUGE.get_or_init(|| Arc::new(Gauge::new(0)))
+}
+
+/// The gauge every call shares, which crosses as its `Arc`: an object whose copies may share
+/// one handle, as a pinboard's may not.
+pub fn shared_gauge() -> Arc<Gauge> {
+	Arc::clone(the_gauge())
+}
+
+/// Whether `gauge` is `shared_gauge`'s, the same `Arc` rather than a clone, after setting its
+/// level, which each clone reads, to `level`.
+pub fn is_shared_gauge(gauge: Arc<Gauge>, level: u64) -> bool {
+	gauge.set(level);
+	Arc::ptr_eq(&gauge, the_gauge())
+}
+
+/// Each `Ok` of `results` doubled, each `Err` kept: `Result`s inside a value.
+pub fn doubled_results(results: Vec<Result<u32, String>>) -> Vec<Result<u32, String>> {
+	results.into_iter().map(|r| r.map(|v| v * 2)).collect()
+}
+
+/// `n` results, each even index's its value and each odd one's an error.
+pub fn results(n: u32) -> Vec<Result<u32, String>> {
+	(0..n)
+		.map(|i| if i % 2 == 0 { Ok(i) } else { Err(format!("odd {i}")) })
+		.collect()
+}
+
+/// `results` as text, each `Ok` its value and each `Err` its error in brackets.
+pub fn described(results: Vec<Result<u32, String>>) -> String {
+	let each: Vec<String> = (results.into_iter())
+		.map(|r| match r {
+			Ok(v) => v.to_string(),
+			Err(e) => format!("[{e}]"),
+		})
+		.collect();
+	each.join(" ")
+}
+
+/// Whether `v` was given, and if so, whether it held a value: an `Option` inside another.
+pub fn given(v: Option<Option<u32>>) -> String {
+	match v {
+		None => "absent".to_string(),
+		Some(None) => "null".to_string(),
+		Some(Some(v)) => format!("value {v}"),
+	}
+}
+
+/// The name of `n` up to two, zero's blank: a returned `Option` inside another, of a
+/// borrow, which crosses as its clone.
+pub fn spelled(n: u32) -> Option<Option<&'static str>> {
+	match n {
+		0 => Some(None),
+		1 => Some(Some("one")),
+		2 => Some(Some("two")),
+		_ => None,
+	}
+}
+
+/// The sum of a `[u16; 3]`, whose length the binding checks.
+pub fn sum_three(v: [u16; 3]) -> u32 {
+	v.iter().map(|&n| u32::from(n)).sum()
+}
+
+/// The sum of `v`'s pairs, each a `[u32; 2]` whose length the binding checks apart from
+/// [`sum_triples`]'s, whose lists' C type is alike.
+pub fn sum_pairs(v: Vec<[u32; 2]>) -> u64 {
+	v.iter().flatten().map(|&n| u64::from(n)).sum()
+}
+
+/// The sum of `v`'s triples, each a `[u32; 3]` whose length the binding checks.
+pub fn sum_triples(v: Vec<[u32; 3]>) -> u64 {
+	v.iter().flatten().map(|&n| u64::from(n)).sum()
+}
+
+/// `v` negated, as an `i128`.
+pub fn negated_wide(v: i128) -> i128 {
+	v.wrapping_neg()
+}
+
+/// How many times each word appears in `text`, in a `HashMap`.
+pub fn word_counts(text: &str) -> std::collections::HashMap<String, u32> {
+	let mut counts = std::collections::HashMap::new();
+	for word in text.split_whitespace() {
+		*counts.entry(word.to_string()).or_insert(0) += 1;
+	}
+	counts
+}
+
+/// How many times `word` appears among `counts`, a `HashMap` taken back.
+pub fn count_of(counts: std::collections::HashMap<String, u32>, word: &str) -> u32 {
+	counts.get(word).copied().unwrap_or(0)
 }

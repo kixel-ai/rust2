@@ -5,19 +5,29 @@
 
 import * as api from "./react-native/index.ts";
 import * as check from "./api.ts";
+import * as Badge from "./react-native/Badge.ts";
+import * as Badged from "./react-native/Badged.ts";
+import * as Badging from "./react-native/Badging.ts";
+import * as Barrier from "./react-native/Barrier.ts";
 import * as Channel from "./react-native/Channel.ts";
 import * as Epilogue from "./react-native/Epilogue.ts";
+import * as Local from "./react-native/Local.ts";
+import type { Log } from "./react-native/Log.ts";
+import * as Logger from "./react-native/Logger.ts";
 import * as rt from "./react-native/rt.ts";
+import * as std from "@rust2/std";
 import * as Spawned from "./react-native/Spawned.ts";
+import * as Tally from "./react-native/Tally.ts";
 import { TurboModuleRegistry } from "react-native";
 
 declare const process: { argv: string[]; exit(code: number): never; stderr: { write(text: string): boolean } };
 
 /**
- * A thread that takes the runtime while the JavaScript thread waits in a call into Rust gives
- * it back before that call returns, even while its own JavaScript waits in a call into Rust:
- * two threads' JavaScript never interleaves. The spawned thread's task takes the runtime
- * during one of the JavaScript thread's short calls, then makes a long one of its own.
+ * A call into JavaScript another thread makes while the JavaScript thread waits in a call
+ * into Rust runs as that call serves it, and ends before the call returns, even while it
+ * waits in a call into Rust of its own: two threads' JavaScript never interleaves. The
+ * spawned thread's task runs during one of the JavaScript thread's short calls, then makes a
+ * long one of its own.
  */
 function interleaved(): void {
 	let inside = false;
@@ -34,6 +44,173 @@ function interleaved(): void {
 		if (inside) throw new Error("a call into Rust returned while another thread's JavaScript was in one");
 	}
 	Spawned.join(spawned);
+}
+
+/**
+ * A call made while Rust holds an implementation runs on a worker acting as the JavaScript
+ * thread, which meanwhile acts as another but in a call into JavaScript the worker waits on.
+ * The close the call's drop waits on reuses the tally the call borrows, as Rust's own drop
+ * would on its thread; a call into JavaScript another thread makes meanwhile is refused it,
+ * rather than racing the call.
+ */
+function reentered(): void {
+	const tally = Tally.new$();
+	const barrier = Barrier.new$();
+	let bumped = 0;
+	let overlapped = "";
+	let spawned: Spawned.Spawned | undefined;
+	const closing: Log = {
+		log: () => true,
+		close(): void {
+			bumped = Tally.bump(tally);
+			spawned = Spawned.new(() => {
+				try {
+					Tally.bump(tally);
+				} catch (e) {
+					overlapped = (e as Error).message;
+				}
+				Barrier.open(barrier);
+				return 0;
+			});
+		},
+	};
+	const held = Tally.holdDropping(tally, closing, barrier);
+	Spawned.join(spawned!);
+	if (bumped !== 1 || held !== 1) throw new Error(`a close the call waits on bumped ${bumped}, and the call saw ${held}`);
+	if (overlapped !== "Tally.bump: a handle is borrowed on another thread") {
+		throw new Error(`another thread's use of what the call borrows: ${overlapped || "passed"}`);
+	}
+	if (Tally.bump(tally) !== 2) throw new Error("the tally is not free once the call returns");
+	tally[Symbol.dispose]();
+	barrier[Symbol.dispose]();
+}
+
+/**
+ * A record's or enum's `Default` holding a value that is not `Send` makes it on a home, as a
+ * function returning one does, never on the worker that runs calls while Rust holds an
+ * implementation, so its calls still run there once Rust drops it. A call taking a record,
+ * enum, or list holding such a value runs on its home, as one taking the value itself does.
+ */
+function badged(): void {
+	const ok = (held: boolean, what: string) => {
+		if (!held) throw new Error(what);
+	};
+	const holding = Logger.new$({ log: () => true });
+	const made = Badged.default$();
+	const badging = Badging.default$();
+	holding[Symbol.dispose]();
+	ok(Badge.onOwnThread(made.badge), "a record's Default holding a value that is not Send makes it on a home");
+	ok(badging.tag === "Badge", "an enum's Default makes the variant holding a badge");
+	ok(Badged.onOwnThread(made), "a call on a record holding a value that is not Send runs on its home");
+	ok(Badging.onOwnThread(badging), "a call on an enum holding a value that is not Send runs on its home");
+	const its = Badging.badge(badging);
+	ok(its !== undefined && Badge.onOwnThread(its), "a call on an enum's Default runs on its home");
+	its?.[Symbol.dispose]();
+	ok(api.badgesOnOwnThread([made, made]), "a call taking a list of records holding a value that is not Send runs on its home");
+	ok(Badged.eq(made, { badge: made.badge }), "a record's PartialEq holding a value that is not Send runs on its home");
+	if (badging.tag === "Badge") {
+		ok(Badge.onOwnThread(badging._0), "an enum's Default holding a value that is not Send makes it on a home");
+		badging._0[Symbol.dispose]();
+	}
+	made.badge[Symbol.dispose]();
+}
+
+/**
+ * A value that is not `Send`, lent to a closure, is made on the home the call taking the
+ * closure runs on: the closure's calls into Rust run there, as a Rust callback's would on
+ * its caller's thread, and a value it makes from the lent one and keeps stays usable, and
+ * drops, there once the call returns. The lent value itself is refused past its call.
+ */
+async function lent(): Promise<void> {
+	const bumped = api.withLocal((local) => Local.bump(local) * 10 + Local.bump(local));
+	if (bumped !== 12) throw new Error(`a lent local counted ${bumped}`);
+	let kept: Local.Local | undefined;
+	let saved: Local.Local | undefined;
+	const counted = api.withLocal((local) => {
+		kept = local;
+		saved = Local.share(local);
+		return Local.bump(local);
+	});
+	if (counted !== 1 || Local.bump(saved!) !== 2 || !Local.onOwnThread(saved!)) {
+		throw new Error("a local a callback kept could not be used once its call returned");
+	}
+	let ended = "";
+	try {
+		Local.bump(kept!);
+	} catch (e) {
+		ended = (e as Error).message;
+	}
+	if (ended !== "Local is closed") throw new Error(`a lent local kept past its callback: ${ended}`);
+	const before = api.localsDropped();
+	saved![Symbol.dispose]();
+	if (api.localsDropped() !== before + 1) throw new Error("a local a callback kept did not drop on its home");
+	// A record holding a value that is not Send, made in an empty `&mut` place, is made on a
+	// home too, as one made from none is.
+	const slot: std.Place<Badged.Badged | undefined> = { v: undefined };
+	if (!api.badgedFill(slot) || !Badged.onOwnThread(slot.v!)) throw new Error("a record made in an empty place is off its home");
+	slot.v!.badge[Symbol.dispose]();
+	// A future lending a value that is not Send after a yield polls on the home it was made on,
+	// so what its callback keeps stays there too.
+	let later: Local.Local | undefined;
+	const laterCounted = await api.withLocalLater((local) => {
+		later = Local.share(local);
+		return Local.bump(local);
+	});
+	if (laterCounted !== 1 || Local.bump(later!) !== 2 || !Local.onOwnThread(later!)) {
+		throw new Error("a local a future's callback kept could not be used once it finished");
+	}
+	later![Symbol.dispose]();
+}
+
+/**
+ * A call into Rust made by a callback a home waits on runs on a worker, not on the home, which
+ * stays free to run what other threads ask of its values meanwhile: here a logger's thread
+ * the call joins, bumping the local the home holds.
+ */
+function joined(): void {
+	const local = Local.new$();
+	const logger = Logger.new$({ log: () => Local.bump(local) > 0 });
+	const wrote = Local.visit(local, () => (Logger.writeFromThread(logger, "line") ? 1 : 0));
+	if (wrote !== 1 || Local.bump(local) !== 2) throw new Error("a logger's thread could not reach the waiting home");
+	logger[Symbol.dispose]();
+	local[Symbol.dispose]();
+}
+
+/**
+ * A future that is not `Send`, cancelled by a callback another thread waits on, is dropped
+ * before the cancel returns, as on the JavaScript thread, so what it borrowed is free at once.
+ */
+function uncancelled(): void {
+	const tally = Tally.new$();
+	let bumped = 0;
+	const spawned = Spawned.new(() => {
+		for (let i = 0; i < 100; i++) {
+			const later = Tally.bumpLater(tally);
+			later.catch(() => {});
+			later.cancel();
+			bumped = Tally.bump(tally);
+		}
+		return 0;
+	});
+	Spawned.join(spawned);
+	if (bumped !== 100) throw new Error(`a tally bumped after its futures were cancelled counted ${bumped}`);
+	tally[Symbol.dispose]();
+}
+
+/**
+ * Calls into Rust still pending as the runtime goes, whose polls were posted and never run,
+ * touch nothing of it once the host drops those posts after it is gone, as React Native's
+ * `CallInvoker` may: one never polled, and one woken after its first poll.
+ */
+async function abandoned(): Promise<void> {
+	const woken = Channel.new();
+	const fresh = Channel.new();
+	const first = Channel.recv(woken);
+	await new Promise<void>((resolve) => setTimeout(resolve, 0));
+	Channel.send(woken, Uint8Array.of(1));
+	const never = Channel.recv(fresh);
+	(globalThis as { kept?: unknown }).kept = [woken, fresh, first, never];
+	process.exit(0);
 }
 
 /**
@@ -168,7 +345,7 @@ async function sliced(): Promise<void> {
 function faked(): void {
 	const data = Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8);
 	let at = 0;
-	const reader: rt.Reader = {
+	const reader: std.Reader = {
 		read(chunk: Uint8Array): number {
 			const n = Math.min(chunk.length, data.length - at);
 			chunk.set(data.subarray(at, at + n));
@@ -176,10 +353,10 @@ function faked(): void {
 			Object.defineProperty(chunk, "buffer", { value: new Uint8Array(chunk.length).fill(0xee).buffer });
 			return n;
 		},
-		seek(offset: rt.u64 | rt.i64, from: rt.SeekFrom): rt.u64 {
-			const by = from === "Start" ? rt.u64ToBig(offset as rt.u64) : rt.i64ToBig(offset as rt.i64);
+		seek(offset: std.u64 | std.i64, from: std.SeekFrom): std.u64 {
+			const by = from === "Start" ? std.u64ToBig(offset as std.u64) : std.i64ToBig(offset as std.i64);
 			at = Number((from === "Start" ? 0n : from === "Current" ? BigInt(at) : BigInt(data.length)) + by);
-			return rt.u64FromBig(BigInt(at));
+			return std.u64FromBig(BigInt(at));
 		},
 	};
 	const r = api.tail(reader, 8);
@@ -250,7 +427,7 @@ async function replaced(): Promise<void> {
 			return length.get!.call(this);
 		},
 	});
-	let lent: rt.Bytes;
+	let lent: std.Bytes;
 	try {
 		// Past 4 KiB, Rust's own buffer, lent.
 		lent = await Channel.recv(channel);
@@ -276,7 +453,7 @@ async function cancelled(): Promise<void> {
 	Channel.send(channel, Uint8Array.of(7));
 	const outcome = await recv.then(
 		() => "received",
-		(e: unknown) => (e instanceof rt.Cancelled ? "cancelled" : e),
+		(e: unknown) => (e instanceof std.Cancelled ? "cancelled" : e),
 	);
 	if (outcome !== "cancelled") throw new Error(`a timed-out receive ended ${String(outcome)}`);
 	const got = await Channel.recv(channel);
@@ -291,7 +468,7 @@ async function cancelled(): Promise<void> {
  */
 function woken(): void {
 	const events: string[] = [];
-	let waker: rt.Waker | undefined;
+	let waker: std.Waker | undefined;
 	waker = api.logWaker({
 		log(level: number): boolean {
 			events.push(`log ${level}`);
@@ -437,12 +614,25 @@ function forged(): void {
 	}
 }
 
+/** The module's glue contract, which an install with a kit lacking it refuses, naming it. */
+function glue(): bigint {
+	try {
+		installer().install({ natives: {} });
+	} catch (e) {
+		const named = e instanceof Error ? /the module's glue contract is (0x[0-9a-f]{16}),/.exec(e.message) : null;
+		if (named) return BigInt(named[1]);
+		throw e;
+	}
+	throw new Error("an install with no glue contract passed");
+}
+
 /** A kit of helpers that each return 0, which a forged install overrides. */
 function kit(): Record<string, unknown> {
 	const no = () => 0;
 	return {
+		glue: glue(),
 		...Object.fromEntries(
-			["pending", "bytes", "int", "char", "u64Halves", "i64Halves", "u128Words", "f32Bits", "f64Bits", "typedTag", "bytesCopy", "opaqueMade", "opaqueBytes", "isCancelled", "cancelCall", "cancelled", "ready"].map((k) => [k, no]),
+			["pending", "bytes", "int", "char", "u64Halves", "i64Halves", "u128Words", "i128Words", "f32Bits", "f64Bits", "typedTag", "bytesCopy", "opaqueMade", "opaqueBytes", "isCancelled", "cancelCall", "cancelled", "unitError", "failed", "ready", "itemsMap", "itemsSet", "map", "set"].map((k) => [k, no]),
 		),
 		Uint8Array,
 		typedArrays: {},
@@ -457,12 +647,18 @@ function kit(): Record<string, unknown> {
 
 /** A 64-bit target's `usize` constant crosses whole, as its parameters do. */
 function word(): void {
-	if (rt.u64ToBig(api.WORD) !== 0xffffffffffffffffn) throw new Error(`usize::MAX is ${String(api.WORD)}`);
+	if (std.u64ToBig(api.WORD) !== 0xffffffffffffffffn) throw new Error(`usize::MAX is ${String(api.WORD)}`);
 }
 
 const cases: Record<string, () => void | Promise<void>> = {
 	word,
 	interleaved,
+	reentered,
+	lent,
+	badged,
+	joined,
+	uncancelled,
+	abandoned,
 	foreign,
 	sliced,
 	faked,
@@ -480,6 +676,8 @@ const cases: Record<string, () => void | Promise<void>> = {
 	bytes: check.lent,
 	bounds: check.bounds,
 	checks: check.checks,
+	payloads: check.payloads,
+	outputs: check.outputs,
 };
 
 async function main(): Promise<void> {
@@ -487,6 +685,15 @@ async function main(): Promise<void> {
 	// Before the binding loads, which it then refuses to.
 	if (which === "forged") return forged();
 	if (which === "kept") return kept();
+	// TypeScript of another generation than the module's is refused before the module installs
+	// anything, leaving the next load free to succeed.
+	const stale = await rt.load({ global: "__rust2_api", module: "Rust2Api", file: "stale.ts", contract: 0n, glue: 1n, stdAbi: 0, targets: [] }).then(
+		() => "",
+		(e: unknown) => (e instanceof Error ? e.message : String(e)),
+	);
+	if (!/^the JSI module of api and its TypeScript are from different builds: the module's glue contract is 0x[0-9a-f]{16}, but the TypeScript's is 0x1: rebuild one of them$/.test(stale)) {
+		throw new Error(`a stale load: ${stale}`);
+	}
 	await api.load();
 	if (which === undefined) return check.script();
 	return (cases[which] ?? (() => check.broken(which)))();

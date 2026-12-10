@@ -5,7 +5,7 @@
 //! promises classes of its events weak or strong fairness, as `WF` and `SF` do. A step back
 //! into the same state is a stutter too, so it neither takes a class nor enables one.
 //!
-//! [`live`] records the state graph while it searches, then finds the strongly connected
+//! [`Checker::live`] records the state graph while it searches, then finds the strongly connected
 //! components (Tarjan) of the states a counterexample may stay in. A component where a weakly
 //! fair class is enabled in every state and never taken inside holds no fair cycle, and the
 //! states of a component that enable a strongly fair class never taken inside cannot be on
@@ -13,31 +13,27 @@
 //! or empty. A fair component that breaks the property yields a lasso: a shortest stem into
 //! it and a cycle inside it that takes every class it must, the TLC way.
 
-use std::collections::hash_map::Entry;
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
-use std::hash::{BuildHasherDefault, Hash};
+use std::hash::Hash;
 use std::num::NonZeroU32;
 
-use crate::{Explore, Fingerprint, Node, Record, Search, Stats, Step, Violation, fingerprint, search, trace};
-
-/// A promise about one class of events, as TLA+'s `WF` and `SF` make.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum Fairness<C> {
-	/// A class enabled in every state from some point on is taken infinitely often (`WF`).
-	Weak(C),
-	/// A class enabled infinitely often is taken infinitely often (`SF`).
-	Strong(C),
-}
+use crate::matching::{Exact, Matching, States, Wide};
+use crate::{Bounds, Checker, Error, Explore, Identity, Node, Record, Stats, Trace, Violation, path, search, verdict};
 
 /// A machine whose environment promises some of its events fairness.
 pub trait Fair: Explore {
 	/// Names the class of events one promise covers, such as every step of one stream.
 	type Class: Clone + fmt::Debug + Eq + Hash;
 
-	/// The promise covering `event` offered in `self`, if any. A class is enabled where one of
-	/// its events steps to another state, and taken by such a step.
-	fn fairness(&self, event: &Self::Event) -> Option<Fairness<Self::Class>>;
+	/// The fair class `event` offered in `self` belongs to, if any. A class is enabled where
+	/// one of its events steps to another state, and taken by such a step.
+	fn fairness(&self, event: &Self::Event) -> Option<Self::Class>;
+
+	/// Whether `class` is strongly fair (`SF`: enabled infinitely often, it is taken infinitely
+	/// often) rather than weakly fair (`WF`: enabled in every state from some point on, it is
+	/// taken infinitely often).
+	fn strong(class: &Self::Class) -> bool;
 }
 
 type Predicate<M> = Box<dyn Fn(&M) -> bool>;
@@ -84,6 +80,10 @@ impl<M> Property<M> {
 
 	/// `<>[][A]_vars`: every behavior reaches a point after which `a` holds on every step from
 	/// a state to the next, such as one that leaves a field alone.
+	///
+	/// A step back into the same state is a stutter that `a` never sees, whatever outputs it
+	/// emits, as in TLA+, where outputs are part of the state. A machine whose outputs must
+	/// settle too records what it emits in its state.
 	pub fn steps_settle(name: &'static str, a: impl Fn(&M, &M) -> bool + 'static) -> Self {
 		Self {
 			name,
@@ -92,84 +92,111 @@ impl<M> Property<M> {
 	}
 }
 
-/// Visit every state reachable from `init`, checking every rule as [`check`](crate::check)
-/// does, then check each property over every behavior the machine's fairness allows, and stop
-/// at the first broken one with a lasso: a shortest stem and a cycle it repeats forever.
-///
-/// It keeps the state graph, which a safety check does not: a step costs 8 bytes, and a
-/// state about 100 more than in [`check`](crate::check).
-///
-/// ```
-/// use kla::{Disabled, Explore, Fair, Fairness, Machine, Property};
-///
-/// /// A sender retrying until the peer acknowledges, over a link that may drop each try.
-/// #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-/// struct Link {
-///     sent: bool,
-///     acked: bool,
-///     /// Whether the ack is strongly fair, rather than weakly.
-///     strong: bool,
-/// }
-///
-/// #[derive(Clone, Debug)]
-/// enum Event {
-///     Send,
-///     Drop,
-///     Ack,
-/// }
-///
-/// impl Machine for Link {
-///     type Event = Event;
-///     type Output = ();
-///
-///     fn step(&mut self, event: Event, _: &mut Vec<()>) -> Result<(), Disabled> {
-///         match event {
-///             Event::Send if !self.sent && !self.acked => self.sent = true,
-///             Event::Drop if self.sent && !self.acked => self.sent = false,
-///             Event::Ack if self.sent => self.acked = true,
-///             _ => return Err(Disabled),
-///         }
-///         Ok(())
-///     }
-/// }
-///
-/// impl Explore for Link {
-///     fn events(&self, out: &mut Vec<Event>) {
-///         out.extend([Event::Send, Event::Drop, Event::Ack]);
-///     }
-/// }
-///
-/// impl Fair for Link {
-///     type Class = &'static str;
-///
-///     fn fairness(&self, event: &Event) -> Option<Fairness<&'static str>> {
-///         match event {
-///             Event::Send => Some(Fairness::Weak("send")),
-///             Event::Ack if self.strong => Some(Fairness::Strong("ack")),
-///             Event::Ack => Some(Fairness::Weak("ack")),
-///             // The link promises nothing about drops.
-///             Event::Drop => None,
-///         }
-///     }
-/// }
-///
-/// let acked = || [Property::eventually("Acked", |l: &Link| l.acked)];
-/// let link = |strong| Link { sent: false, acked: false, strong };
-/// kla::live(link(true), &acked()).unwrap();
-///
-/// // A weakly fair ack is enabled only every other step of send, drop, send, drop, ...
-/// let violation = kla::live(link(false), &acked()).unwrap_err();
-/// assert_eq!(violation.rule, "Acked");
-/// assert!(violation.trace.steps.is_empty());
-/// assert_eq!(violation.cycle.unwrap().len(), 2);
-/// ```
-pub fn live<M: Fair>(init: M, properties: &[Property<M>]) -> Result<Stats, Violation<M>> {
-	let mut graph = Graph::new(properties);
-	let (stats, nodes) = match search(init.clone(), true, |_, _| false, &mut graph) {
-		Search::Done(stats, nodes) => (stats, nodes),
-		Search::Broken(violation) => return Err(violation),
-		Search::Found(_) => unreachable!("nothing to find"),
-	};
+impl<M: Fair> Checker<M> {
+	/// Visit every reachable state, checking every rule as [`check`](Checker::check) does,
+	/// then check each property over every behavior the machine's fairness allows, and stop
+	/// at the first broken one with a lasso: a shortest stem and a cycle it repeats forever.
+	///
+	/// It keeps the state graph, which a safety check does not: a step costs 8 bytes, and a
+	/// state about 100 more than in [`check`](Checker::check).
+	///
+	/// # Panics
+	///
+	/// If [`step`](crate::Machine::step) changes a machine it refuses an event in, or if a
+	/// replay ends somewhere else because [`events`](Explore::events) or `step` is not
+	/// deterministic.
+	///
+	/// ```
+	/// use kla::{Disabled, Explore, Fair, Machine, Property};
+	///
+	/// /// A sender retrying until the peer acknowledges, over a link that may drop each try.
+	/// #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+	/// struct Link {
+	///     sent: bool,
+	///     acked: bool,
+	///     /// Whether the ack is strongly fair, rather than weakly.
+	///     strong: bool,
+	/// }
+	///
+	/// #[derive(Clone, Debug)]
+	/// enum Event {
+	///     Send,
+	///     Drop,
+	///     Ack,
+	/// }
+	///
+	/// impl Machine for Link {
+	///     type Event = Event;
+	///     type Output = ();
+	///
+	///     fn step(&mut self, event: Event, _: &mut Vec<()>) -> Result<(), Disabled> {
+	///         match event {
+	///             Event::Send if !self.sent && !self.acked => self.sent = true,
+	///             Event::Drop if self.sent && !self.acked => self.sent = false,
+	///             Event::Ack if self.sent => self.acked = true,
+	///             _ => return Err(Disabled),
+	///         }
+	///         Ok(())
+	///     }
+	/// }
+	///
+	/// impl Explore for Link {
+	///     fn events(&self, out: &mut Vec<Event>) {
+	///         out.extend([Event::Send, Event::Drop, Event::Ack]);
+	///     }
+	/// }
+	///
+	/// #[derive(Clone, Debug, PartialEq, Eq, Hash)]
+	/// enum Class {
+	///     Send,
+	///     WeakAck,
+	///     StrongAck,
+	/// }
+	///
+	/// impl Fair for Link {
+	///     type Class = Class;
+	///
+	///     fn fairness(&self, event: &Event) -> Option<Class> {
+	///         match event {
+	///             Event::Send => Some(Class::Send),
+	///             Event::Ack if self.strong => Some(Class::StrongAck),
+	///             Event::Ack => Some(Class::WeakAck),
+	///             // The link promises nothing about drops.
+	///             Event::Drop => None,
+	///         }
+	///     }
+	///
+	///     fn strong(class: &Class) -> bool {
+	///         matches!(class, Class::StrongAck)
+	///     }
+	/// }
+	///
+	/// let acked = || [Property::eventually("Acked", |l: &Link| l.acked)];
+	/// let link = |strong| Link { sent: false, acked: false, strong };
+	/// kla::checker(link(true)).live(&acked()).unwrap();
+	///
+	/// // A weakly fair ack is enabled only every other step of send, drop, send, drop, ...
+	/// let Err(kla::Error::Violation(violation)) = kla::checker(link(false)).live(&acked()) else {
+	///     panic!("expected a broken property");
+	/// };
+	/// assert_eq!(violation.rule, "Acked");
+	/// assert!(violation.trace.events.is_empty());
+	/// assert_eq!(violation.cycle.unwrap().len(), 2);
+	/// ```
+	pub fn live(self, properties: &[Property<M>]) -> Result<Stats, Error<M>> {
+		if self.exact {
+			live::<M, Exact>(self.init, self.bounds, properties)
+		} else {
+			live::<M, Wide>(self.init, self.bounds, properties)
+		}
+	}
+}
+
+fn live<M: Fair, K: Matching<M>>(init: M, bounds: Bounds, properties: &[Property<M>]) -> Result<Stats, Error<M>> {
+	let mut graph = Graph::<M, K>::new(properties);
+	let mut nodes = Vec::new();
+	let done = search(&init, bounds, true, |_, _| false, &Identity, &mut graph, &mut nodes);
+	let stats = verdict(&init, &nodes, done)?;
 	graph.offsets.push(graph.edges.len());
 
 	// Nodes are in visiting order, so a parent precedes each child.
@@ -179,7 +206,7 @@ pub fn live<M: Fair>(init: M, properties: &[Property<M>]) -> Result<Stats, Viola
 	}
 	for (i, property) in properties.iter().enumerate() {
 		if let Some(lasso) = graph.lasso(i, &property.kind, &depth) {
-			return Err(graph.replay(&init, &nodes, lasso, property.name));
+			return Err(Error::Violation(graph.replay(&init, &nodes, lasso, property.name)));
 		}
 	}
 	Ok(stats)
@@ -205,13 +232,14 @@ struct Edge {
 }
 
 /// The state graph of a liveness search, with what each property reads of it.
-struct Graph<'p, M: Fair> {
+struct Graph<'p, M: Fair, K: Matching<M>> {
 	properties: &'p [Property<M>],
-	index: HashMap<u64, u32, BuildHasherDefault<Fingerprint>>,
+	/// Each visited state's index.
+	index: States<M, K, u32>,
 	/// Each state's first edge, then the end of the last state's.
 	offsets: Vec<usize>,
 	edges: Vec<Edge>,
-	classes: HashMap<Fairness<M::Class>, Class>,
+	classes: HashMap<M::Class, Class>,
 	/// Whether each class is strongly fair.
 	strong: Vec<bool>,
 	/// Per property, per state: bit 0 its first predicate, bit 1 its second.
@@ -220,15 +248,13 @@ struct Graph<'p, M: Fair> {
 	steps: Vec<Vec<bool>>,
 }
 
-impl<M: Fair> Record<M> for Graph<'_, M> {
-	fn visit(&mut self, fingerprint: u64, index: u32) -> bool {
-		match self.index.entry(fingerprint) {
-			Entry::Occupied(_) => false,
-			Entry::Vacant(entry) => {
-				entry.insert(index);
-				true
-			}
-		}
+impl<M: Fair, K: Matching<M>> Record<M, M, K> for Graph<'_, M, K> {
+	fn visit(&mut self, state: &M, probe: K::Probe, index: u32) -> bool {
+		self.index.insert(state, probe, index)
+	}
+
+	fn seen(&self, state: &M, probe: K::Probe) -> bool {
+		self.index.get(state, probe).is_some()
 	}
 
 	fn expand(&mut self, state: &M) {
@@ -242,20 +268,13 @@ impl<M: Fair> Record<M> for Graph<'_, M> {
 		}
 	}
 
-	fn step(&mut self, state: &M, event: &M::Event, next: &M, fingerprint: u64) {
+	fn step(&mut self, state: &M, event: &M::Event, next: &M, probe: K::Probe) {
 		let from = self.offsets.len() - 1;
-		let to = self.index[&fingerprint];
+		let to = *self.index.get(next, probe).expect("a step's target is visited");
 		if to as usize == from {
 			return;
 		}
-		let class = state.fairness(event).map(|fairness| {
-			let strong = matches!(fairness, Fairness::Strong(_));
-			*self.classes.entry(fairness).or_insert_with(|| {
-				self.strong.push(strong);
-				let count = u32::try_from(self.strong.len()).expect("fewer than 2^32 classes");
-				Class(NonZeroU32::new(count).expect("counted one"))
-			})
-		});
+		let class = state.fairness(event).map(|class| self.class(class));
 		self.edges.push(Edge { to, class });
 		for (property, steps) in self.properties.iter().zip(&mut self.steps) {
 			if let Kind::StepsSettle(a) = &property.kind {
@@ -293,11 +312,11 @@ struct Lasso {
 	cycle: Vec<(u32, usize)>,
 }
 
-impl<'p, M: Fair> Graph<'p, M> {
+impl<'p, M: Fair, K: Matching<M>> Graph<'p, M, K> {
 	fn new(properties: &'p [Property<M>]) -> Self {
 		Self {
 			properties,
-			index: HashMap::default(),
+			index: States::default(),
 			offsets: Vec::new(),
 			edges: Vec::new(),
 			classes: HashMap::new(),
@@ -305,6 +324,18 @@ impl<'p, M: Fair> Graph<'p, M> {
 			marks: properties.iter().map(|_| Vec::new()).collect(),
 			steps: properties.iter().map(|_| Vec::new()).collect(),
 		}
+	}
+
+	/// The index of `class`, added on first sight.
+	fn class(&mut self, class: M::Class) -> Class {
+		if let Some(&index) = self.classes.get(&class) {
+			return index;
+		}
+		self.strong.push(M::strong(&class));
+		let count = u32::try_from(self.strong.len()).expect("fewer than 2^32 classes");
+		let index = Class(NonZeroU32::new(count).expect("counted one"));
+		self.classes.insert(class, index);
+		index
 	}
 
 	fn out(&self, state: u32) -> std::ops::Range<usize> {
@@ -548,42 +579,46 @@ impl<'p, M: Fair> Graph<'p, M> {
 	}
 
 	/// Replay a lasso from `init`, finding each hop's event by stepping into its edge's state
-	/// with its edge's class.
-	fn replay(&self, init: &M, nodes: &[Node<M::Event>], lasso: Lasso, rule: &'static str) -> Violation<M> {
-		let mut trace = trace(init, nodes, lasso.start, None);
-		let mut state = trace
-			.steps
-			.last()
-			.map_or_else(|| init.clone(), |step| step.state.clone());
-		let hop = |state: &mut M, e: usize| {
+	/// with its edge's class, so the violation holds the events alone and replays without the
+	/// graph.
+	fn replay(&self, init: &M, nodes: &[Node], lasso: Lasso, rule: &'static str) -> Violation<M> {
+		let (mut events, mut state) = path(init, nodes, lasso.start);
+		assert!(
+			self.index.get(&state, K::probe(&state)) == Some(&lasso.start),
+			"a replayed path reached a different state: `events` or `step` is not deterministic"
+		);
+		let mut offered = Vec::new();
+		let mut outputs = Vec::new();
+		let mut hop = |state: &mut M, e: usize| {
 			let Edge { to, class } = self.edges[e];
-			let mut events = Vec::new();
-			state.events(&mut events);
-			let mut outputs = Vec::new();
-			for event in events {
+			offered.clear();
+			state.events(&mut offered);
+			for event in offered.drain(..) {
 				let mut next = state.clone();
 				outputs.clear();
-				if next.step(event.clone(), &mut outputs).is_err() || self.index.get(&fingerprint(&next)) != Some(&to) {
+				if next.step(event.clone(), &mut outputs).is_err()
+					|| self.index.get(&next, K::probe(&next)) != Some(&to)
+				{
 					continue;
 				}
-				if state.fairness(&event).map(|f| self.classes[&f]) == class {
-					*state = next.clone();
-					return Step {
-						event,
-						state: next,
-						outputs,
-					};
+				let recorded = state.fairness(&event).map(|c| self.classes[&c]);
+				if recorded == class {
+					*state = next;
+					return event;
 				}
 			}
 			unreachable!("a recorded step replays");
 		};
 		for (_, e) in lasso.stem {
-			trace.steps.push(hop(&mut state, e));
+			events.push(hop(&mut state, e));
 		}
 		let cycle = lasso.cycle.into_iter().map(|(_, e)| hop(&mut state, e)).collect();
 		Violation {
 			rule,
-			trace,
+			trace: Trace {
+				init: init.clone(),
+				events,
+			},
 			cycle: Some(cycle),
 		}
 	}
@@ -611,7 +646,7 @@ impl Tally {
 		}
 	}
 
-	fn count<M: Fair>(&mut self, graph: &Graph<'_, M>, scc: &[u32], g: u32, group: &[Option<u32>]) {
+	fn count<M: Fair>(&mut self, graph: &Graph<'_, M, impl Matching<M>>, scc: &[u32], g: u32, group: &[Option<u32>]) {
 		for &s in scc {
 			for e in graph.out(s) {
 				let Edge { to, class: Some(class) } = graph.edges[e] else {
@@ -666,7 +701,7 @@ impl Tarjan {
 	/// their states one after another, and where each ends.
 	fn run<M: Fair>(
 		&mut self,
-		graph: &Graph<'_, M>,
+		graph: &Graph<'_, M, impl Matching<M>>,
 		set: &[u32],
 		id: u32,
 		group: &[Option<u32>],
@@ -719,7 +754,7 @@ impl Tarjan {
 		(states, ends)
 	}
 
-	fn open<M: Fair>(&mut self, v: u32, graph: &Graph<'_, M>) {
+	fn open<M: Fair>(&mut self, v: u32, graph: &Graph<'_, M, impl Matching<M>>) {
 		self.index[v as usize] = Some(self.counter);
 		self.low[v as usize] = self.counter;
 		self.counter += 1;
@@ -734,9 +769,17 @@ mod tests {
 	use std::rc::Rc;
 
 	use super::*;
-	use crate::{Disabled, Machine};
+	use crate::tests::{Colliding, violation};
+	use crate::{Disabled, Machine, checker};
 
-	type WalkStep = (u8, u8, Option<Fairness<u8>>);
+	/// A fair class of [`Walk`] steps, carrying its strength.
+	#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+	enum Promise {
+		Weak(u8),
+		Strong(u8),
+	}
+
+	type WalkStep = (u8, u8, Option<Promise>);
 
 	/// A directed graph whose events are its steps, each with the promise it carries.
 	struct Spec {
@@ -791,13 +834,33 @@ mod tests {
 		fn events(&self, out: &mut Vec<usize>) {
 			out.extend(0..self.spec.steps.len());
 		}
+
+		fn quiet(&self) -> Result<(), &'static str> {
+			Ok(())
+		}
 	}
 
 	impl Fair for Walk {
-		type Class = u8;
+		type Class = Promise;
 
-		fn fairness(&self, step: &usize) -> Option<Fairness<u8>> {
+		fn fairness(&self, step: &usize) -> Option<Promise> {
 			self.spec.steps[*step].2.clone()
+		}
+
+		fn strong(class: &Promise) -> bool {
+			matches!(class, Promise::Strong(_))
+		}
+	}
+
+	impl Fair for Colliding {
+		type Class = ();
+
+		fn fairness(&self, _: &u8) -> Option<()> {
+			Some(())
+		}
+
+		fn strong((): &()) -> bool {
+			false
 		}
 	}
 
@@ -866,13 +929,13 @@ mod tests {
 	}
 
 	/// Whether `class` is owed a step by a behavior visiting `nodes` infinitely often.
-	fn owed(spec: &Spec, class: &Fairness<u8>, nodes: &[u8]) -> bool {
+	fn owed(spec: &Spec, class: &Promise, nodes: &[u8]) -> bool {
 		let mut enabled = nodes
 			.iter()
 			.map(|&s| moves(spec).any(|(a, _, c)| *a == s && c.as_ref() == Some(class)));
 		match class {
-			Fairness::Weak(_) => enabled.all(|e| e),
-			Fairness::Strong(_) => enabled.any(|e| e),
+			Promise::Weak(_) => enabled.all(|e| e),
+			Promise::Strong(_) => enabled.any(|e| e),
 		}
 	}
 
@@ -933,20 +996,17 @@ mod tests {
 		let mut at = init.clone();
 		assert_eq!(violation.trace.init, at);
 		let mut path = vec![at.at];
-		for step in violation.trace.steps.iter().chain(cycle) {
-			let mut outputs = Vec::new();
-			at.step(step.event, &mut outputs).expect("replays");
-			assert_eq!(at, step.state);
-			assert_eq!(outputs, step.outputs);
+		for &event in violation.trace.events.iter().chain(cycle) {
+			at.step(event, &mut Vec::new()).expect("replays");
 			path.push(at.at);
 		}
-		let stem = violation.trace.steps.len();
+		let stem = violation.trace.events.len();
 		assert_eq!(at.at, path[stem], "the cycle closes");
 
 		let looped = &path[stem..];
 		let taken: Vec<&WalkStep> = cycle
 			.iter()
-			.map(|step| &spec.steps[step.event])
+			.map(|&event| &spec.steps[event])
 			.filter(|(a, b, _)| a != b)
 			.collect();
 		for class in moves(spec).filter_map(|(_, _, c)| c.as_ref()) {
@@ -966,19 +1026,30 @@ mod tests {
 		}
 	}
 
-	/// Check `prop` on `init`, validating any lasso, and return its stem and cycle as nodes.
+	/// Check `prop` on `init` with both fingerprint and exact matching, which must agree,
+	/// validating any lasso, and return its stem and cycle as nodes.
 	fn run(init: &Walk, prop: Prop) -> Option<(Vec<u8>, Vec<u8>)> {
-		let violation = live(init.clone(), &[prop.property()]).err()?;
-		validate(init, prop, &violation);
-		let nodes = |steps: &[Step<Walk>]| steps.iter().map(|step| step.state.at).collect();
-		Some((
-			nodes(&violation.trace.steps),
-			nodes(violation.cycle.as_ref().expect("a lasso")),
-		))
+		let fingerprint = lasso(checker(init.clone()), init, prop);
+		let exact = lasso(checker(init.clone()).exact(), init, prop);
+		assert_eq!(exact, fingerprint, "exact matching disagrees on {prop:?}");
+		fingerprint
 	}
 
-	const W: Option<Fairness<u8>> = Some(Fairness::Weak(0));
-	const S: Option<Fairness<u8>> = Some(Fairness::Strong(0));
+	fn lasso(checker: Checker<Walk>, init: &Walk, prop: Prop) -> Option<(Vec<u8>, Vec<u8>)> {
+		let result = checker.live(&[prop.property()]);
+		if result.is_ok() {
+			return None;
+		}
+		let violation = violation(result);
+		validate(init, prop, &violation);
+		// The stem's states, then the cycle's, as one replay through both reaches them.
+		let mut nodes: Vec<u8> = violation.replay().steps().iter().map(|step| step.state.at).collect();
+		let cycle = nodes.split_off(violation.trace.events.len());
+		Some((nodes, cycle))
+	}
+
+	const W: Option<Promise> = Some(Promise::Weak(0));
+	const S: Option<Promise> = Some(Promise::Strong(0));
 
 	#[test]
 	fn weak_fairness_forbids_stopping() {
@@ -991,7 +1062,7 @@ mod tests {
 	#[test]
 	fn strong_fairness_outlasts_flapping_where_weak_starves() {
 		// 0 and 1 flap; only 1 may step to 2, so the step is enabled every other state.
-		let flap = |fair| walk(3, &[(0, 1, Some(Fairness::Weak(1))), (1, 0, None), (1, 2, fair)]);
+		let flap = |fair| walk(3, &[(0, 1, Some(Promise::Weak(1))), (1, 0, None), (1, 2, fair)]);
 		let at_two = Prop::Eventually(0b100);
 		assert_eq!(run(&flap(W), at_two), Some((vec![], vec![1, 0])));
 		assert_eq!(run(&flap(S), at_two), None);
@@ -1007,8 +1078,8 @@ mod tests {
 				(0, 1, None),
 				(1, 0, None),
 				(1, 2, S),
-				(0, 3, Some(Fairness::Weak(1))),
-				(3, 0, Some(Fairness::Weak(1))),
+				(0, 3, Some(Promise::Weak(1))),
+				(3, 0, Some(Promise::Weak(1))),
 			],
 		);
 		assert_eq!(run(&init, Prop::Eventually(0b100)), Some((vec![], vec![3, 0])));
@@ -1018,8 +1089,8 @@ mod tests {
 	fn reports_a_flapping_choice_that_never_settles() {
 		// A relay fed through 0 or 2 keeps switching, unfed at 1 and 3, as WarmSettle's
 		// `Pick` livelock does; both steps are the system's own, so weakly fair.
-		let react = Some(Fairness::Weak(0));
-		let deliver = Some(Fairness::Weak(1));
+		let react = Some(Promise::Weak(0));
+		let deliver = Some(Promise::Weak(1));
 		let flap = walk(
 			4,
 			&[
@@ -1036,7 +1107,7 @@ mod tests {
 		assert_eq!(run(&flap, switch), Some((vec![], vec![1, 2, 3, 0])));
 
 		// Once fed through 2 the relay stays.
-		let settled = walk(4, &[(0, 1, Some(Fairness::Weak(0))), (1, 2, Some(Fairness::Weak(1)))]);
+		let settled = walk(4, &[(0, 1, Some(Promise::Weak(0))), (1, 2, Some(Promise::Weak(1)))]);
 		assert_eq!(run(&settled, fed), None);
 		assert_eq!(run(&settled, switch), None);
 	}
@@ -1044,10 +1115,10 @@ mod tests {
 	#[test]
 	fn leads_to_reports_a_shortest_stem_to_the_trigger() {
 		// 1 and 3 trigger, and 2 answers.
-		let answered = walk(4, &[(0, 1, W), (1, 2, Some(Fairness::Weak(1))), (2, 3, W), (3, 2, W)]);
+		let answered = walk(4, &[(0, 1, W), (1, 2, Some(Promise::Weak(1))), (2, 3, W), (3, 2, W)]);
 		assert_eq!(run(&answered, Prop::LeadsTo(0b1010, 0b100)), None);
 		// An unpromised step to the dead end 3 leaves 1 unanswered; stopping at 1 is unfair.
-		let detour = walk(4, &[(0, 1, W), (1, 2, Some(Fairness::Weak(1))), (1, 3, None)]);
+		let detour = walk(4, &[(0, 1, W), (1, 2, Some(Promise::Weak(1))), (1, 3, None)]);
 		assert_eq!(run(&detour, Prop::LeadsTo(0b10, 0b100)), Some((vec![1, 3], vec![])));
 		// `[]<>Q`, no livelock away from 2: the answer keeps coming back, unless the walk
 		// may stop at 3.
@@ -1083,8 +1154,12 @@ mod tests {
 		impl Fair for Capped {
 			type Class = ();
 
-			fn fairness(&self, (): &()) -> Option<Fairness<()>> {
+			fn fairness(&self, (): &()) -> Option<()> {
 				None
+			}
+
+			fn strong((): &()) -> bool {
+				false
 			}
 		}
 
@@ -1097,9 +1172,40 @@ mod tests {
 			Property::eventually("never", within),
 			Property::steps_settle("still", move |a, b| within(a) || within(b)),
 		];
-		let violation = live(Capped(0), &properties).unwrap_err();
+		let violation = violation(checker(Capped(0)).live(&properties));
 		assert_eq!(violation.rule, "cap");
 		assert!(violation.cycle.is_none());
+	}
+
+	#[test]
+	fn exact_matching_finds_a_cycle_through_a_hash_collision() {
+		let init = Colliding { at: 0, exit: false };
+		let at_one = [Property::eventually("AtOne", |c: &Colliding| c.at == 1)];
+		let violation = violation(checker(init.clone()).exact().live(&at_one));
+		assert_eq!(violation.rule, "AtOne");
+		assert!(violation.trace.events.is_empty());
+		let states = violation
+			.replay()
+			.steps()
+			.iter()
+			.map(|step| step.state.at)
+			.collect::<Vec<_>>();
+		assert_eq!(states, [2, 0]);
+
+		// A fingerprint merges 2 into 1, so the cycle through 2 goes unseen.
+		let stats = checker(init).live(&at_one).unwrap();
+		assert_eq!(stats.distinct, 2);
+	}
+
+	#[test]
+	fn live_stops_at_a_bound() {
+		let ring = walk(3, &[(0, 1, W), (1, 2, W), (2, 0, W)]);
+		let Err(Error::Exceeded(exceeded)) = checker(ring).max_states(2).live(&[Prop::Eventually(0b100).property()])
+		else {
+			panic!("expected the bound exceeded");
+		};
+		assert_eq!(exceeded.bound, crate::Bound::States(2));
+		assert_eq!(exceeded.trace.events.len(), 2);
 	}
 
 	/// Random graphs of up to six nodes, every property kind, against [`oracle`].
@@ -1120,9 +1226,9 @@ mod tests {
 				.map(|_| {
 					let class = match next(5) {
 						0 | 1 => None,
-						2 => Some(Fairness::Weak(next(2) as u8)),
-						3 => Some(Fairness::Strong(next(2) as u8)),
-						_ => Some(Fairness::Weak(9)),
+						2 => Some(Promise::Weak(next(2) as u8)),
+						3 => Some(Promise::Strong(next(2) as u8)),
+						_ => Some(Promise::Weak(9)),
 					};
 					(next(u64::from(nodes)) as u8, next(u64::from(nodes)) as u8, class)
 				})

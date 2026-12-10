@@ -6,15 +6,18 @@ Runs each module's checks and tests, `sh/dispatch.sh ci --only=MODULE`, under st
 records every path of the checkout that the module or anything it starts opens, stats, lists,
 or executes. A diff of any one of them must select the module: dispatch is asked what that
 diff alone selects, and the check fails on each path whose diff leaves the module out. A
-directory stands for a file added to it, which changes what a listing of it reads.
+directory stands for a file added to it, which changes what a listing of it reads, and a file
+the module only looked at, never opened, for its addition or removal, which is all such a look
+reads, as cargo looks for every workspace member's targets.
 
-Ignored paths, such as target directories, are no source a diff touches. The parked go and
-rust2-lean's comparisons, lean, which only their own diff selects by design, have nothing to
-check here. A module's builds must run cold, outside a compilation cache, since a cached build
-reads no source it would compile.
+Ignored paths, such as target directories, are no source a diff touches. rust2-lean's
+comparisons, lean, which only its own diff selects by design, have nothing to check here. A
+module's builds must run cold, outside a compilation cache, since a cached build reads no
+source it would compile.
 """
 
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -22,6 +25,8 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+# strace reports Linux paths, so they are joined with posixpath on any host the tests run on.
 
 # The syscalls that name a path, and those that make a process, whose working directory a
 # relative path in it resolves against.
@@ -72,7 +77,8 @@ def events(lines):
     ("cwd", path) is a working directory strace decoded, ("chdir", path) one the process
     changed to, ("clone", pid) a process it made, and ("path", path, absolute, opened) a path it
     named: `absolute` is whether it resolves without the working directory, and `opened` whether
-    the call opened it, which is how a directory is listed rather than only looked at.
+    a call opened it, which is how a directory is listed rather than only looked at: an open of a path
+    that isn't there, such as cargo's listing of a target directory a member lacks, read only its absence.
     """
     out = []
     for line in lines:
@@ -81,6 +87,8 @@ def events(lines):
             continue
         name, args, result = call.groups()
         ok = not result.startswith("-1")
+        # A path that isn't there, which is all such a call read of it.
+        absent = result.startswith(("-1 ENOENT", "-1 ENOTDIR"))
         if name in ("clone", "clone3", "fork", "vfork"):
             child = CLONED.match(result)
             if ok and child:
@@ -96,7 +104,7 @@ def events(lines):
             base, path = at.group(1), unescape(at.group(2))
             if args.startswith("AT_FDCWD"):
                 out.append(("cwd", base))
-            out.append(("path", os.path.join(base, path), True, name.startswith("open")))
+            out.append(("path", posixpath.join(base, path), True, not absent and name.startswith("open")))
         else:
             string = STRING.search(args)
             if not string:
@@ -106,7 +114,7 @@ def events(lines):
                 if ok:
                     out.append(("chdir", path))
                 continue
-            out.append(("path", path, os.path.isabs(path), name in ("open", "creat")))
+            out.append(("path", path, posixpath.isabs(path), not absent and name in ("open", "creat")))
         opened = OPENED.match(result)
         if opened:
             out.append(("path", opened.group(1), True, True))
@@ -127,7 +135,7 @@ def resolve(traces, root):
     if len(first) != 1:
         raise SystemExit(f"expected one first process in the trace, found {sorted(first)}")
     paths = {}
-    start = {first[0]: str(root)}
+    start = {first[0]: root.as_posix()}
     pending = [first[0]]
     while pending:
         pid = pending.pop()
@@ -136,12 +144,12 @@ def resolve(traces, root):
             if ev[0] == "cwd":
                 cwd = ev[1]
             elif ev[0] == "chdir":
-                cwd = os.path.normpath(os.path.join(cwd, ev[1]))
+                cwd = posixpath.normpath(posixpath.join(cwd, ev[1]))
             elif ev[0] == "clone":
                 start[ev[1]] = cwd
                 pending.append(ev[1])
             else:
-                path = os.path.normpath(ev[1] if ev[2] else os.path.join(cwd, ev[1]))
+                path = posixpath.normpath(ev[1] if ev[2] else posixpath.join(cwd, ev[1]))
                 paths[path] = paths.get(path, False) or ev[3]
     unreached = set(traces) - set(start)
     if unreached:
@@ -157,7 +165,14 @@ def trace(module, root, scratch):
          "sh/dispatch.sh", "ci", f"--only={module}"],
         cwd=root)
     if result.returncode != 0:
-        raise SystemExit(f"{module} failed under strace, so what it reads is unknown")
+        # Each process's trace, named by its pid as strace's own error names it, outlives the
+        # scratch directory, and the nightly uploads it.
+        kept = root / ".tmp" / "coverage" / module
+        shutil.rmtree(kept, ignore_errors=True)
+        kept.mkdir(parents=True)
+        for file in scratch.glob("trace.*"):
+            shutil.move(file, kept / file.name)
+        raise SystemExit(f"{module} failed under strace, so what it reads is unknown; its traces are in {kept}")
     traces = {}
     for file in scratch.glob("trace.*"):
         with open(file, encoding="utf-8", errors="surrogateescape") as lines:
@@ -167,8 +182,8 @@ def trace(module, root, scratch):
 
 
 def sources(paths, root):
-    """The paths of `paths`, each with whether it was opened, within the checkout, relative
-    to it: but the ignored, git's own, and a directory only looked at, whose entries were
+    """The paths of `paths` within the checkout, relative to it, each with whether it was
+    opened: but the ignored, git's own, and a directory only looked at, whose entries were
     not read.
     """
     inside = {}
@@ -181,7 +196,7 @@ def sources(paths, root):
         for base in {str(root), real}:
             if path == base:
                 add(".", opened)
-            elif path.startswith(base + os.sep):
+            elif path.startswith(base + "/"):
                 add(path[len(base) + 1:], opened)
     # A path through a link in the checkout is the link's and its target's, which git names
     # apart: the link itself is what a diff changes.
@@ -202,14 +217,16 @@ def sources(paths, root):
                              capture_output=True, text=True)
     if ignored.returncode not in (0, 1):
         raise SystemExit(f"git check-ignore: {ignored.stderr}")
-    return kept - set(ignored.stdout.splitlines())
+    return {p: inside[p] for p in kept - set(ignored.stdout.splitlines())}
 
 
-def probe(path, root):
-    """The changed path a diff touching `path` lists: a file added to it, for a directory."""
+def probe(path, opened, root):
+    """The change, as `sh/dispatch.sh --paths` takes it, of a diff that changes what reading
+    `path` read: a file added to a directory, the addition of a file only looked at, or a
+    modification of one opened."""
     if (root / path).is_dir():
-        return PROBE if path == "." else f"{path}/{PROBE}"
-    return path
+        return "A\t" + (PROBE if path == "." else f"{path}/{PROBE}")
+    return path if opened else f"A\t{path}"
 
 
 def selects(change, root):
@@ -222,8 +239,9 @@ def selects(change, root):
 
 
 def holes(module, paths, root, select):
-    """Each of `paths` whose diff does not select `module`, with the change it was asked for."""
-    changes = {path: probe(path, root) for path in paths}
+    """Each of `paths`, by whether it was opened, whose diff does not select `module`, with the
+    change it was asked for."""
+    changes = {path: probe(path, opened, root) for path, opened in paths.items()}
     with ThreadPoolExecutor(max_workers=os.cpu_count() or 1) as pool:
         selected = dict(zip(changes, pool.map(lambda change: select(change, root), changes.values())))
     return sorted((path, changes[path]) for path in paths if module not in selected[path])
@@ -231,11 +249,11 @@ def holes(module, paths, root, select):
 
 def main():
     modules = sys.argv[1:]
-    if not modules or any(m.startswith("-") for m in modules):
+    # A module's name also names the directory its failed traces are kept in.
+    if not modules or not all(re.fullmatch(r"[a-z]+", m) for m in modules):
         raise SystemExit(__doc__.split("\n\n")[1])
-    for module in ("go", "lean"):
-        if module in modules:
-            raise SystemExit(f"only {module}'s own diff selects it, by design")
+    if "lean" in modules:
+        raise SystemExit("only lean's own diff selects it, by design")
     if shutil.which("strace") is None:
         raise SystemExit("strace is not on PATH")
     root = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
@@ -248,7 +266,7 @@ def main():
         print(f"{module}: reads {len(paths)} paths of the checkout, {len(found)} of whose diffs skip it")
         for path, change in found:
             failed = True
-            print(f"  {path}" + ("" if path == change else f" (a diff adding {change})"))
+            print(f"  {path}" + ("" if path == change else f" (a diff adding {change.split(chr(9))[1]})"))
     if failed:
         raise SystemExit("a diff can skip a module that reads it: widen that module's pattern in sh/dispatch.sh")
 

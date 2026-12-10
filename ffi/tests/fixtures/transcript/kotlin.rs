@@ -45,9 +45,6 @@ private fun _quoted(s: String): String {
 	return out.append('"').toString()
 }
 
-/** A char, which Kotlin holds as its code point, as text. */
-private fun _char(c: Int): String = String(Character.toChars(c))
-
 private fun _bound(kind: api.Bound, value: Any): String = when (kind) {
 	api.Bound.INCLUDED -> "Included($value)"
 	api.Bound.EXCLUDED -> "Excluded($value)"
@@ -110,7 +107,7 @@ fn mutated(steps: &[Step], t: &Transcript, out: &mut Vec<String>, vars: &mut Vec
 				if let Some(receiver) = receiver
 					&& let Kind::Var(name) = &receiver.kind
 					&& f.receiver == Some(Receiver::Mut)
-					&& matches!(id.owner, Owner::Record(_))
+					&& matches!(id.owner, Owner::Record(_) | Owner::Enum(_))
 					&& !vars.contains(name)
 				{
 					vars.push(name.clone());
@@ -181,7 +178,7 @@ const KEYWORDS: &[&str] = &[
 ];
 
 /// What the script names by its root, which no local may shadow.
-const ROOTS: &[&str] = &["api", "kotlin", "kotlinx", "java", "it", "field", "value"];
+const ROOTS: &[&str] = &["api", "rust2", "kotlin", "kotlinx", "java", "it", "field", "value"];
 
 /// The Kotlin name of a function `transcript.rs` defines, or of a unit struct it does.
 fn local(name: &str) -> String {
@@ -254,7 +251,13 @@ impl Emitter<'_> {
 					}
 					Pat::Name(name, _) if self.mutated.contains(name) => {
 						let name = self.ident(name);
-						self.line(out, &format!("val {name} = api.Mut({v})"))
+						self.line(out, &format!("val {name} = rust2.std.Mut({v})"))
+					}
+					// A variant's class would type the `var` too narrowly for the method's return.
+					Pat::Name(name, _) if self.vars.contains(name) && matches!(unref(&value.ty), Type::Enum(_)) => {
+						let ty = self.t.type_name(LANGUAGE, unref(&value.ty));
+						let name = self.ident(name);
+						self.line(out, &format!("var {name}: api.{ty} = {v}"))
 					}
 					pat => self.bind(pat, &v, out),
 				}
@@ -297,7 +300,7 @@ impl Emitter<'_> {
 			return None;
 		};
 		let f = self.t.function(*id);
-		if f.receiver != Some(Receiver::Mut) || !matches!(id.owner, Owner::Record(_)) {
+		if f.receiver != Some(Receiver::Mut) || !matches!(id.owner, Owner::Record(_) | Owner::Enum(_)) {
 			return None;
 		}
 		let Kind::Var(name) = &receiver.kind else {
@@ -413,7 +416,11 @@ impl Emitter<'_> {
 
 	/// The exception a call failing with `err` throws.
 	fn exception(&self, err: &Type) -> String {
-		format!("api.{}", self.t.error(LANGUAGE, err))
+		match err {
+			// The runtime's, which every export shares.
+			Type::Unit => format!("rust2.std.{}", self.t.error(LANGUAGE, err)),
+			err => format!("api.{}", self.t.error(LANGUAGE, err)),
+		}
 	}
 
 	/// The Kotlin of a format's pieces: a string template.
@@ -442,7 +449,7 @@ impl Emitter<'_> {
 					matches!(ty, Type::Int(int) | Type::NonZero(int) if !int.signed()) || *ty == Type::U128,
 					"hex of {ty:?}"
 				);
-				let hex = format!("{v}.toString(16)");
+				let hex = format!("{}.toString(16)", plain(v, ty));
 				return match width {
 					0 => hex,
 					width => format!("{hex}.padStart({width}, '0')"),
@@ -453,14 +460,20 @@ impl Emitter<'_> {
 					matches!(ty, Type::Int(int) | Type::NonZero(int) if !int.signed()) || *ty == Type::U128,
 					"zero-padded {ty:?}"
 				);
-				return format!("{v}.toString().padStart({width}, '0')");
+				return format!("{}.toString().padStart({width}, '0')", plain(v, ty));
 			}
 			Spec::Debug => return self.debug(v, ty),
 			Spec::Display => {}
 		}
 		match ty {
-			Type::Bool | Type::String | Type::Str | Type::Int(_) | Type::U128 | Type::NonZero(_) => v.to_string(),
-			Type::Char => format!("_char({v})"),
+			Type::Bool
+			| Type::String
+			| Type::Str
+			| Type::Int(_)
+			| Type::U128
+			| Type::I128
+			| Type::NonZero(_)
+			| Type::Char => v.to_string(),
 			Type::Object(_) | Type::Record(_) | Type::Enum(_) => match self.text_of(ty) {
 				Some(text) => format!("{v}.{text}()"),
 				None => v.to_string(),
@@ -486,14 +499,17 @@ impl Emitter<'_> {
 	/// `v` as Rust's `Debug` prints a value of `ty`.
 	fn debug(&mut self, v: &str, ty: &Type) -> String {
 		match unref(ty).base() {
-			Type::Bool | Type::Int(_) | Type::U128 | Type::NonZero(_) => format!("{v}.toString()"),
-			Type::String | Type::Str => format!("_quoted({v})"),
+			Type::Bool | Type::Int(_) | Type::U128 | Type::I128 | Type::NonZero(_) => format!("{v}.toString()"),
+			Type::String | Type::Str => format!("_quoted({v}.toString())"),
 			Type::Option(inner) => {
 				let x = self.fresh("x");
 				let show = self.debug(&x, inner);
 				format!("_option({v}) {{ {x} -> {show} }}")
 			}
 			Type::Vec | Type::Slice | Type::Bytes | Type::Array(_) => format!("_bytes({v}.toByteArray())"),
+			list @ Type::List(..) if native(list).is_some() => {
+				panic!("Debug of {list:?}, whose order Rust leaves open")
+			}
 			Type::List(_, item) => {
 				let x = self.fresh("x");
 				let show = self.debug(&x, item);
@@ -529,7 +545,7 @@ impl Emitter<'_> {
 			Kind::Bool(b) => b.to_string(),
 			Kind::Int(n) => {
 				let ty = match unref(&e.ty).base() {
-					ty @ (Type::Int(_) | Type::NonZero(_) | Type::U128) => ty,
+					ty @ (Type::Int(_) | Type::NonZero(_) | Type::U128 | Type::I128) => ty,
 					_ => unref(want).base(),
 				};
 				int(*n, ty)
@@ -538,25 +554,25 @@ impl Emitter<'_> {
 				Type::F32 => float32(*f as f32),
 				_ => float64(*f),
 			},
-			Kind::Char(c) => format!("0x{:x}", *c as u32),
+			Kind::Char(c) => format!("rust2.std.Scalar(0x{:x})", *c as u32),
 			Kind::Str(s) => match unref(want).base() {
-				Type::Path | Type::PathBuf => format!("api.PathBuf({})", string(s)),
-				_ => string(s),
+				Type::Path | Type::PathBuf => format!("rust2.std.PathBuf({})", string(s)),
+				_ => text(string(s), want),
 			},
 			Kind::Bytes(b) => match unref(want).base() {
 				Type::Array(n) => format!("api.ArrayU8x{n}({})", byte_array(b)),
-				_ => format!("api.Bytes({})", byte_array(b)),
+				_ => format!("rust2.std.Bytes({})", byte_array(b)),
 			},
-			Kind::Duration(secs, nanos) => format!("api.Duration({secs}uL, {nanos}u)"),
+			Kind::Duration(secs, nanos) => format!("rust2.std.Duration({secs}uL, {nanos}u)"),
 			Kind::Socket(std::net::SocketAddr::V4(a)) => {
 				format!(
-					"api.SocketAddrV4({}, {})",
+					"rust2.std.SocketAddrV4({}, {})",
 					ipv4(a.ip()),
 					int(Num::new(a.port().into()), &Type::Int(Int::U16))
 				)
 			}
 			Kind::Socket(std::net::SocketAddr::V6(a)) => format!(
-				"api.SocketAddrV6({}, {}, {}u, {}u)",
+				"rust2.std.SocketAddrV6({}, {}, {}u, {}u)",
 				ipv6(a.ip()),
 				int(Num::new(a.port().into()), &Type::Int(Int::U16)),
 				a.flowinfo(),
@@ -570,7 +586,16 @@ impl Emitter<'_> {
 					Type::Option(inner) => (**inner).clone(),
 					_ => inner.ty.clone(),
 				};
-				self.value(inner, &want, out)
+				// An option inside another is a `rust2.std.Option`, not a nullable.
+				match (unref(&want).base(), &inner.kind) {
+					(Type::Option(_), Kind::None) => "rust2.std.Option.None".to_string(),
+					(Type::Option(value), Kind::Some(v)) => {
+						let value = (**value).clone();
+						format!("rust2.std.Option.Some({})", self.value(v, &value, out))
+					}
+					(Type::Option(_), _) => panic!("an option inside another as anything but a literal"),
+					_ => self.value(inner, &want, out),
+				}
 			}
 			Kind::Tuple(elements) => self.tuple(e, elements, want, out),
 			Kind::List(items) => self.list(items, want, out),
@@ -650,6 +675,10 @@ impl Emitter<'_> {
 				let v = self.expr(inner, out);
 				match unref(&inner.ty).base() {
 					ty @ Type::Object(_) => format!("{v}.{}()", self.t.member(LANGUAGE, ty, "Clone")),
+					list @ Type::List(..) if let Some(map) = native(list) => match map {
+						true => format!("{v}.toMap()"),
+						false => format!("{v}.toSet()"),
+					},
 					Type::List(..) if block(unref(&inner.ty).base()).is_none() => format!("{v}.toList()"),
 					// Records, bytes, and the rest are immutable, so the value is its clone.
 					Type::Record(_) | Type::Enum(_) | Type::Bytes | Type::String | Type::Int(_) | Type::Bool => v,
@@ -716,6 +745,11 @@ impl Emitter<'_> {
 					Op::Rem => "%",
 					Op::And => "&&",
 				};
+				let arithmetic = matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Rem);
+				// The runtime's checked wrappers compute on what they hold, then wrap it again.
+				if arithmetic && let Some(wrap) = wrapper(&ty) {
+					return format!("{wrap}(({} {sym} {}))", plain(&a, &ty), plain(&b, &ty));
+				}
 				let v = format!("({a} {sym} {b})");
 				// Kotlin widens arithmetic on a byte or a short to an `Int`, which Rust keeps.
 				match (op, &ty) {
@@ -729,14 +763,24 @@ impl Emitter<'_> {
 			Kind::Closure(params, steps, value) => self.closure(params, steps, value),
 			Kind::Local(name, args) => {
 				let args: Vec<String> = args.iter().map(|a| self.expr(a, out)).collect();
-				format!("{}({})", local(name), args.join(", "))
+				text(format!("{}({})", local(name), args.join(", ")), want)
 			}
-			Kind::Format(pieces) => self.pieces(pieces, out),
+			Kind::Format(pieces) => {
+				let v = self.pieces(pieces, out);
+				text(v, want)
+			}
 			Kind::Join { items, pat, body, sep } => {
 				let items = self.expr(items, out);
 				let (param, bound) = self.param(pat);
 				let body = self.lambda_body(&bound, body);
-				format!("{items}.joinToString({}) {{ {param} ->{body}}}", string(sep))
+				// Each item's text as Kotlin's, which `joinToString` joins.
+				text(
+					format!(
+						"{items}.joinToString({}) {{ {param} -> run {{{body}}}.toString() }}",
+						string(sep)
+					),
+					want,
+				)
 			}
 			Kind::MapOr {
 				option,
@@ -753,14 +797,8 @@ impl Emitter<'_> {
 				let some = self.expr(some, out);
 				format!("{option}.let {{ {param} -> if ({param} == null) {none} else {some} }}")
 			}
-			Kind::Utf8(inner) => format!("{}.toByteArray().decodeToString()", self.expr(inner, out)),
-			Kind::Len(inner) => {
-				let v = self.expr(inner, out);
-				match unref(&inner.ty).base() {
-					Type::String | Type::Str => format!("{v}.encodeToByteArray().size.toULong()"),
-					_ => format!("{v}.size.toULong()"),
-				}
-			}
+			Kind::Utf8(inner) => format!("rust2.std.Str({}.toByteArray())", self.expr(inner, out)),
+			Kind::Len(inner) => format!("rust2.std.USize({}.size.toULong())", self.expr(inner, out)),
 		}
 	}
 
@@ -827,6 +865,7 @@ impl Emitter<'_> {
 			Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => {
 				self.floats(inner, seen)
 			}
+			Type::Result(ok, err) => self.floats(ok, seen) || self.floats(err, seen),
 			Type::Tuple(elements) => elements.iter().any(|e| self.floats(e, seen)),
 			Type::Record(i) if !seen.contains(&(false, *i)) => {
 				seen.push((false, *i));
@@ -849,9 +888,11 @@ impl Emitter<'_> {
 		};
 		let item = (**item).clone();
 		let parts: Vec<String> = items.iter().map(|e| self.value(e, &item, out)).collect();
-		match block(list) {
-			Some(element) => format!("{}({})", array_of(element), parts.join(", ")),
-			None => format!("listOf({})", parts.join(", ")),
+		match (block(list), native(list)) {
+			(Some(element), _) => format!("{}({})", array_of(element), parts.join(", ")),
+			(None, Some(true)) => format!("listOf({}).associate {{ it.first to it.second }}", parts.join(", ")),
+			(None, Some(false)) => format!("setOf({})", parts.join(", ")),
+			(None, None) => format!("listOf({})", parts.join(", ")),
 		}
 	}
 
@@ -935,22 +976,44 @@ fn holds_block(ty: &Type) -> bool {
 	match ty {
 		_ if block(ty).is_some() => true,
 		Type::Option(inner) | Type::Box(inner) | Type::Ref(_, inner) | Type::List(_, inner) => holds_block(inner),
+		Type::Result(ok, err) => holds_block(ok) || holds_block(err),
 		Type::Tuple(elements) => elements.iter().any(holds_block),
 		_ => false,
 	}
 }
 
+/// Whether `ty` is a hash map (`true`) or set (`false`) Kotlin holds as its own `Map` or `Set`,
+/// as one of a `bool`, integer, `char`, or `String` key is.
+fn native(ty: &Type) -> Option<bool> {
+	let (map, key) = match ty {
+		Type::List(Collection::HashMap, pair) => match &**pair {
+			Type::Tuple(pair) => (true, &pair[0]),
+			_ => return None,
+		},
+		Type::List(Collection::HashSet, key) => (false, &**key),
+		_ => return None,
+	};
+	matches!(key, Type::Bool | Type::Int(_) | Type::Char | Type::String).then_some(map)
+}
+
 /// The element of a list Kotlin holds as a primitive array: a `Vec`, slice, boxed slice,
-/// or array of a fixed-width integer or a float.
+/// array, `VecDeque`, `BinaryHeap`, or `SmallVec` of a fixed-width integer or a float.
 fn block(ty: &Type) -> Option<&Type> {
 	match ty {
-		Type::List(Collection::Vec | Collection::Slice | Collection::Box | Collection::Array(_), inner) => {
-			match &**inner {
-				Type::Int(Int::Usize | Int::Isize) => None,
-				Type::Int(_) | Type::F32 | Type::F64 => Some(inner),
-				_ => None,
-			}
-		}
+		Type::List(
+			Collection::Vec
+			| Collection::Slice
+			| Collection::Box
+			| Collection::Array(_)
+			| Collection::VecDeque
+			| Collection::BinaryHeap
+			| Collection::SmallVec(_),
+			inner,
+		) => match &**inner {
+			Type::Int(Int::Usize | Int::Isize) => None,
+			Type::Int(_) | Type::F32 | Type::F64 => Some(inner),
+			_ => None,
+		},
 		_ => None,
 	}
 }
@@ -972,11 +1035,18 @@ fn array_of(element: &Type) -> &'static str {
 	}
 }
 
-/// An integer literal of `ty`, typed as Kotlin holds it wherever it stands.
+/// An integer literal of `ty`, typed as Kotlin holds it wherever it stands: the runtime's
+/// checked wrapper of a `NonZero`, `usize`, `isize`, `u128`, or `i128`.
 fn int(n: Num, ty: &Type) -> String {
 	let int = match ty {
-		Type::Int(int) | Type::NonZero(int) => *int,
-		Type::U128 => return format!("java.math.BigInteger(\"{n}\")"),
+		Type::Int(int) => *int,
+		Type::NonZero(inner) => {
+			return format!("{}({})", wrapper(ty).expect("a NonZero's"), int(n, &Type::Int(*inner)));
+		}
+		Type::U128 => return format!("rust2.std.U128(java.math.BigInteger(\"{n}\"))"),
+		Type::I128 => return format!("rust2.std.I128(java.math.BigInteger(\"{n}\"))"),
+		Type::NonZeroU128 => return format!("rust2.std.NonZeroU128({})", int(n, &Type::U128)),
+		Type::NonZeroI128 => return format!("rust2.std.NonZeroI128({})", int(n, &Type::I128)),
 		ty => panic!("an integer as {ty:?}"),
 	};
 	match int {
@@ -984,17 +1054,54 @@ fn int(n: Num, ty: &Type) -> String {
 		Int::U16 => format!("{n}.toUShort()"),
 		Int::U32 => format!("{n}u"),
 		// One Kotlin binding serves every target, so a pointer-sized bound, which a 64-bit
-		// host folds to its own, is the library's, which api.kt reads from its pointer width.
-		Int::Usize if n == Num::new(u64::MAX.into()) => "usizeMax()".to_string(),
-		Int::Isize if n == Num::new(i64::MAX.into()) => "isizeRange().last".to_string(),
-		Int::Isize if n == Num::new(i64::MIN.into()) => "isizeRange().first".to_string(),
-		Int::U64 | Int::Usize => format!("{n}uL"),
+		// host folds to its own, is the target's, which the runtime reads from its pointer width.
+		Int::Usize if n == Num::new(u64::MAX.into()) => "rust2.std.USize.MAX".to_string(),
+		Int::Isize if n == Num::new(i64::MAX.into()) => "rust2.std.ISize.MAX".to_string(),
+		Int::Isize if n == Num::new(i64::MIN.into()) => "rust2.std.ISize.MIN".to_string(),
+		Int::Usize => format!("rust2.std.USize({n}uL)"),
+		Int::Isize => format!("rust2.std.ISize({n}L)"),
+		Int::U64 => format!("{n}uL"),
 		Int::I8 => format!("({n}).toByte()"),
 		Int::I16 => format!("({n}).toShort()"),
 		Int::I32 if n == Num::new(i32::MIN.into()) => "Int.MIN_VALUE".to_string(),
 		Int::I32 => format!("({n})"),
-		Int::I64 | Int::Isize if n == Num::new(i64::MIN.into()) => "Long.MIN_VALUE".to_string(),
-		Int::I64 | Int::Isize => format!("({n}L)"),
+		Int::I64 if n == Num::new(i64::MIN.into()) => "Long.MIN_VALUE".to_string(),
+		Int::I64 => format!("({n}L)"),
+	}
+}
+
+/// The runtime's checked wrapper of a value of `ty`, if it has one Kotlin computes through.
+fn wrapper(ty: &Type) -> Option<String> {
+	let int = match ty {
+		Type::Int(Int::Usize) => return Some("rust2.std.USize".to_string()),
+		Type::Int(Int::Isize) => return Some("rust2.std.ISize".to_string()),
+		Type::U128 => return Some("rust2.std.U128".to_string()),
+		Type::I128 => return Some("rust2.std.I128".to_string()),
+		Type::NonZero(int) => *int,
+		_ => return None,
+	};
+	let suffix = match int {
+		Int::Usize => "USize".to_string(),
+		Int::Isize => "ISize".to_string(),
+		int => int.rust().to_uppercase(),
+	};
+	Some(format!("rust2.std.NonZero{suffix}"))
+}
+
+/// What the value `v` of `ty` holds, a Kotlin number, where the runtime wraps it.
+fn plain(v: &str, ty: &Type) -> String {
+	match ty {
+		Type::NonZero(Int::Usize | Int::Isize) => format!("{v}.value.value"),
+		Type::Int(Int::Usize | Int::Isize) | Type::U128 | Type::I128 | Type::NonZero(_) => format!("{v}.value"),
+		_ => v.to_string(),
+	}
+}
+
+/// Kotlin's text `v` as a `Str`, where `want` is Rust's text.
+fn text(v: String, want: &Type) -> String {
+	match unref(want).base() {
+		Type::Str | Type::String => format!("rust2.std.Str({v})"),
+		_ => v,
 	}
 }
 
@@ -1024,11 +1131,11 @@ fn float32(f: f32) -> String {
 }
 
 fn ipv4(ip: &std::net::Ipv4Addr) -> String {
-	format!("api.Ipv4Addr({}u)", u32::from(*ip))
+	format!("rust2.std.Ipv4Addr({}u)", u32::from(*ip))
 }
 
 fn ipv6(ip: &std::net::Ipv6Addr) -> String {
-	format!("api.Ipv6Addr({})", byte_array(&ip.octets()))
+	format!("rust2.std.Ipv6Addr({})", byte_array(&ip.octets()))
 }
 
 /// A snake-case name in camel case: `into_label` is `intoLabel`, and `0` is `_0`.

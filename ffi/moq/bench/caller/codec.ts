@@ -6,9 +6,8 @@
 import * as moq from "./web/index.ts";
 import * as BroadcastInfo from "./web/BroadcastInfo.ts";
 import * as BroadcastProducer from "./web/BroadcastProducer.ts";
-import * as FrameFrame from "./web/FrameFrame.ts";
 import * as GroupConsumer from "./web/GroupConsumer.ts";
-import * as HangCatalogExtra from "./web/HangCatalogExtra.ts";
+import * as HangCatalogExtra from "./web/HangCatalog_Extra.ts";
 import * as MuxCatalogConfig from "./web/MuxCatalogConfig.ts";
 import * as MuxCatalogProducerExtra from "./web/MuxCatalogProducerExtra.ts";
 import * as MuxCatalogReservedExtra from "./web/MuxCatalogReservedExtra.ts";
@@ -48,7 +47,7 @@ export async function run(wasm: Uint8Array, first: (line: string) => void): Prom
 	const extra = MuxCatalogConfig.withCatalogExtra(MuxCatalogConfig.default$(), HangCatalogExtra.default$());
 	using catalog = ok(MuxCatalogProducerExtra.new$(broadcast, extra), "MuxCatalogProducerExtra.new");
 	const reserved = MuxCatalogProducerExtra.reserve(catalog);
-	const track = ok(BroadcastProducer.createTrack(broadcast, "audio", MuxCatalogReservedExtra.trackInfo(reserved, 1)), "createTrack");
+	const track = some(BroadcastProducer.createTrack(broadcast, "audio", MuxCatalogReservedExtra.trackInfo(reserved, 1)), "createTrack");
 	using subscriber = TrackProducer.subscribe(track, undefined);
 	// The importer takes the track.
 	const importer = ok(MuxCodecOpusImport.newExtra(track, reserved, config), "MuxCodecOpusImport.new");
@@ -59,7 +58,7 @@ export async function run(wasm: Uint8Array, first: (line: string) => void): Prom
 			// Less its wall clock's anchor, which differs run to run.
 			const { sync: _, ...rest } = JSON.parse(ok(HangCatalogExtra.toJson(lent), "toJson"));
 			lines.push(`catalog: ${JSON.stringify(rest)}`);
-		}),
+		}, MuxCatalogProducerExtra.nextTimestamp(catalog)),
 		"mutate",
 	);
 
@@ -71,11 +70,10 @@ export async function run(wasm: Uint8Array, first: (line: string) => void): Prom
 		ok(MuxCodecOpusImport.cut(importer, undefined), "cut");
 		using group = some(ok(await TrackSubscriber.recvGroup(subscriber), "recvGroup"), "recvGroup");
 		for (;;) {
-			using read = ok(await GroupConsumer.readFrame(group), "readFrame");
+			const read = ok(await GroupConsumer.readFrame(group), "readFrame");
 			if (read === undefined) break;
-			const us = ok(Timestamp.asMicros(FrameFrame.timestampGet(read)), "asMicros");
-			using payload = FrameFrame.payloadGet(read);
-			const line = `group ${g} frame ${us} us ${hex(payload.slice())}`;
+			const us = ok(Timestamp.asMicros(read.timestamp), "asMicros");
+			const line = `group ${g} frame ${us} us ${hex(read.payload)}`;
 			if (frames++ === 0) first(line);
 			lines.push(line);
 		}
