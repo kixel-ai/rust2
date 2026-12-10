@@ -7,6 +7,7 @@ Reclaim OS-thread-bound derived nodes in `ffi/runtime/std/refs.rs` once their th
 ## Plan
 
 Decided 2026-12-08 (maintainer, `/quest-import` on [#1542](https://github.com/kixel-ai/rust2/issues/1542)): ✅ plan in `m2` as a non-ABI runtime leak fix alongside `m2/ffi-dart-future-exit-leak.md` (rejected: closing as bounded under long-lived thread pools).
+Amended 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ promoted from `m2` to `m1` because it is a small `[S]` fix for an unbounded `refs.rs` node leak worth landing before ABI 2 ships (superseding the 2026-12-08 `m2` placement; rejected: keeping in `m2`).
 
 Root cause (from [#1527](https://github.com/kixel-ai/rust2/pull/1527)):
 

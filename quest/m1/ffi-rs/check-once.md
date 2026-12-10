@@ -36,8 +36,7 @@ Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1121](https://github.com/kixel-a
 - `NonZero<T>` and `char` cross as zero-cost checked wrappers where the language has them:
   a Kotlin value class, a Dart extension type, a Go named struct, and TypeScript and Python
   types checked at construction.
-- A lossless scalar stays the language's own native type (no extra `std.Bool`/`std.U32` aliases required, matching Go, Python, and Kotlin already landed on `main`).
-- For TypeScript on unreleased ABI 2 (`0.2.0`), break `std.char` in place to take a single Unicode scalar string (matching [ffi-native-surfaces/ts.md](/quest/m1/ffi-native-surfaces/ts.md)), rather than keeping ABI-1 numeric `std.char(number)` beside `std.charFrom`.
+- A lossless scalar stays the language's own type, as an alias (`rs.Bool`, `rs.U32`) (amended 2026-12-10 below: no extra `std.Bool`/`std.U32` aliases required, matching Go, Python, and Kotlin already landed on `main`).
 - Amend [AGENTS.md](/AGENTS.md) so dynamically typed bindings (Python, TypeScript, Dart)
   check narrower integer scalars at the call rather than wrapping every integer (rejected:
   wrap every narrower integer in Python, TypeScript, and Dart).
@@ -55,3 +54,7 @@ React Native's JSI glue now encodes each string's UTF-16 to UTF-8 in C++ (`utf8`
 `ffi/runtime/rt.jsi.hpp`), throwing on a lone surrogate. With `std.Str` holding its UTF-8,
 the glue reads a `Str`'s bytes as an `ArrayBuffer` view and passes them to the checked C ABI,
 moving encoding and lone-surrogate checking into `Str`'s constructor so the glue converts nothing.
+
+Amended 2026-12-10 (maintainer, `/quest-plan` backlog audit):
+- ✅ Drop the 2026-11-29 `std.Bool`/`std.U32` primitive alias requirement (matching Go, Python, and Kotlin already landed on `main`).
+- ✅ For TypeScript on unreleased ABI 2 (`0.2.0`), break `std.char` in place to accept a single Unicode scalar string (matching [ffi-native-surfaces/ts.md](/quest/m1/ffi-native-surfaces/ts.md)), rather than keeping ABI-1 numeric `std.char(number)` beside `std.charFrom`.

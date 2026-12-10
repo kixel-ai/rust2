@@ -23,15 +23,14 @@ items, up to 2.4 times at 100), while a call per element costs 10 to 280 ns; and
 
 Decided 2026-11-29 (maintainer, [kixel-ai/rust2#1121](https://github.com/kixel-ai/rust2/pull/1121) pick):
 
-- `&mut` of a container crosses as a reusable `std.Vec<T>` (and `std.String`, `std.Bytes`; `rs.` alias where `std` clashes such as C++)
+- `&mut` of a container crosses as a reusable `rs.Vec<T>` (and `rs.String`, `rs.Bytes`)
   handle in every position and every binding, including C and C++ sync calls (rejected:
   keep C and C++'s copy and writeback in sync calls), with `len`, `get`, `set`, `push`,
-  `clear`, `to_vec`/`toNative`, `copy_into`, and `extend`. This quest is the sole owner of
-  `&mut Vec`/`String`/`Bytes` handles (reconciled 2026-12-10 with [references](/quest/m1/ffi-refs/references.md),
-  which skips parallel value-node handles for mutable containers).
-- A container taken by value or returned stays the language's own native list, string, or bytes
-  (no redundant `std.Bool`/`std.U32` primitive alias mandate; rejected: also accept `std.Vec`
-  as a second signature; return handles everywhere).
+  `clear`, `to_vec`/`toNative`, `copy_into`, and `extend`.
+- A container taken by value or returned stays the language's own list, string, or bytes,
+  exposed behind uniform `rs.*` type aliases across every language (distinct from the `&mut`
+  handle type) so bindings do not randomly mix `rs.*` and bare native types per language
+  (rejected: also accept `rs.Vec` as a second signature; return handles everywhere). (Amended 2026-12-10 below.)
 - Minimal per-`T` exports, emitted only for each `T` some export takes `&mut`; a type-erased
   element vtable only once an export's instances pass the [binding package size](/bench/ffi/README.md#package-sizes) budget.
 - No record holds an `rs.*` handle, so no record needs disposal.
@@ -46,6 +45,9 @@ Decided 2026-12-04 (maintainer, [kixel-ai/rust2#1322](https://github.com/kixel-a
 Decided 2026-11-30 (maintainer, /quest-run):
 
 - ✅ Name the runtime crate `rust2-std`, and name its binding packages and namespace after it (`@rust2/std`, `Rust2Std`, `std.Bytes`), so this quest's `rs.*` types are `std.*`, keeping `rs.` only as a short alias where `std` clashes, such as C++'s `std` namespace (rejected: `rust2-code`; keep `rust2-rs`; rename the Rust crate only).
+
+Amended 2026-12-10 (maintainer, `/quest-plan` backlog audit):
+- ✅ This quest is the sole owner of `&mut Vec`/`String`/`Bytes`/`BytesMut`/`Box<[u8]>` handles (reconciled with [references](/quest/m1/ffi-refs/references.md), which keeps shared `&Vec`/`&[u8]`/`&[T]`/`&Bytes` on strict `.as_ref()` and skips parallel value-node handles for mutable containers), and drops the redundant `std.Bool`/`std.U32` primitive alias mandate (matching Go, Python, and Kotlin already landed on `main`).
 
 ## Required
 

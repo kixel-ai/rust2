@@ -29,7 +29,7 @@ Decided with the maintainer on 2026-12-04, in /quest-import:
   Changes kio itself needs are filed in moq-dev/moq.
 
 Verify with a deterministic clock: an accept's expiry with no handshake traffic and no driver yet, success before expiry, and
-cancellation without a lingering wake. Node and Deno run in the gate, browsers in the
+cancellation without a lingering wake. Node and Deno run in `just ffi test`, browsers in the
 nightly lane.
 
 ## Closes

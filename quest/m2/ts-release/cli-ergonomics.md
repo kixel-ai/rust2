@@ -4,7 +4,7 @@
 
 A user can run `rust2-ts --out <dir>` on a pure-Rust crate with no `ts.toml` and no global `tsc` installed, pass `--flag=value` and `--version` / `-V` to shared driver CLIs, and still get strict `tsc` type-checking whenever `[bind]` is used or `--check` is requested.
 
-Non-goals: removing `[bind]` or `--cfg rust2_ts` (owned by [ts-configless](/quest/m3/ts-configless.md) behind the WASM gate), or embedding `tsrs` in-process (owned by [ts-tsrs](/quest/m3/ts-tsrs.md)).
+Non-goals: removing `[bind]` or `--cfg rust2_ts` (owned by [ts-configless](/quest/m3/ts-configless.md) in `m3`), or embedding `tsrs` in-process (owned by [ts-tsrs](/quest/m3/ts-tsrs.md)).
 
 ## Plan
 
@@ -30,5 +30,5 @@ Tests: CLI unit tests for `--version`/`-V`, `--flag=value`, optional `--config`,
 
 ## Related
 
-- [rust2-ts with no ts.toml](/quest/m3/ts-configless.md) - finishes removing `ts.toml`, `[bind]`, and `--cfg rust2_ts` after the WASM gate
+- [rust2-ts with no ts.toml](/quest/m3/ts-configless.md) - finishes removing `ts.toml`, `[bind]`, and `--cfg rust2_ts` once remaining `--config` callers migrate
 - [type-check in process with tsrs](/quest/m3/ts-tsrs.md) - removes external `tsc` even for `[bind]` and `--check` once `tsrs` stabilizes

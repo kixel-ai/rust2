@@ -4,7 +4,7 @@
 
 Measure WebAssembly `externref` and JS String Builtins on `rust2-wasm` for holding opaque JavaScript objects and callbacks (`WebTransport`, `VideoFrame`, closures) natively without `rt.ts` integer token maps, and passing/reading JS strings across the WASM boundary without redundant UTF-8/UTF-16 linear-memory copies, delivering a measured go/no-go report across Chromium, Firefox, WebKit, Node, Deno, and Bun.
 
-Non-goals: introducing `wasm-bindgen` or a post-build binary rewriter (`quest/m2/wasm/README.md` aims for zero post-processing after `cargo build` on the default build), or adopting WasmGC for Rust heap types.
+Non-goals: introducing `wasm-bindgen` or a post-build binary rewriter ([ffi/README.md](/ffi/README.md#typescript-web) aims for zero post-processing after `cargo build` on the default build), or adopting WasmGC for Rust heap types.
 
 ## Plan
 

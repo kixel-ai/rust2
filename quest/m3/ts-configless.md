@@ -14,8 +14,9 @@ Decided 2026-11-04, 2026-12-03, 2026-12-07, and 2026-12-10 (maintainer, `/quest-
 
 Implementation:
 - Retire remaining `[bind]` config entries across fixtures (`ts/fixtures/crates/dep`, `ts/fixtures/encoder`, and any remaining safe-Rust fixtures) by converting fixtures that name a few roots into crates whose `pub` API is those roots and replacing needed bindings with runtime mappings or `wasm-bindgen` imports ([ts-wasm-bindgen](/quest/m2/ts-wasm-bindgen.md)).
+- Migrate or retire every remaining `--config` caller before removing `ts.toml` parsing: `ts/justfile`'s MoQ canary translation and scheduled census (`ts/moq/*.toml`), `bench/generation/run.py`, and [ts-model](/quest/m3/ts-model/README.md)'s `ts/moq/model.toml` `[bind]` plan (either migrating each onto configless safe-Rust crates or retiring its `--config` invocation).
 - Remove `--cfg=rust2_ts` from `ts/src/profile.toml` (crates use standard single-threaded `wasm32` cfgs instead).
-- Delete `ts.toml` parsing from `rust2-ts` and update CLI/docs.
+- Delete `ts.toml` parsing from `rust2-ts` only after all callers above are migrated or retired, and update CLI/docs.
 
 Public API: the command line, and what a translation exports.
 

@@ -9,6 +9,7 @@ Non-goals: changing `rust2-ts` translation semantics, dropping any fixture case,
 ## Plan
 
 Decided 2026-12-09 (maintainer, `/quest-plan`): ✅ plan the remaining `ts/fixtures/lang/*` half of [kixel-ai/rust2#1552](https://github.com/kixel-ai/rust2/issues/1552) in `m1` alongside [kixel-ai/rust2#1557](https://github.com/kixel-ai/rust2/pull/1557) (`ffi/tests/runtime.rs` and `ffi/tests/loom.rs`, merged in `8e4147bde4`). This supersedes `#474`'s (`quest/m0/checks/fixture-layout.md`, 2026-11-01) one-crate-per-module rule only where per-module snapshots and whole-crate analysis isolation are preserved; keep the trade-off explicit against `#474`'s 43/71 merge-conflict history and targeted `just ts test lang::<mod>` workflow.
+Amended 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ promoted from `m1` to `m0` as a high-leverage CI velocity win (~225s warm CI CPU paid on every `ts/` run).
 
 - **Audit whole-crate analysis and manifest isolation first**: inspect `ts/fixtures/lang/*` and `ts/tests/fixtures.rs` (`snapshotted()` at `ts/tests/fixtures.rs:292-305`) to separate crates that MUST stay standalone:
   - distinct `ts.toml` flags, `Cargo.toml` dependencies/profiles, or deliberate refusal/panic modes;
