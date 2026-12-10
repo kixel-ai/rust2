@@ -23,7 +23,11 @@ and current Blaze builds no moq-relay at all.
 Decided 2026-11-29 by the `/quest-run` coordinator while the maintainer was away, open to
 the maintainer at review: wait on Blaze, the one candidate that compiles only the changed
 functions, with no daemon (rejected: prototyping function-level patching on stock rustc in
-rust2, an XL compiler project; closing the quest at the measured baseline).
+rust2, an XL compiler project; closing the quest at the measured baseline). (Superseded
+2026-12-09 by the maintainer in [vango](/quest/m1/vango/README.md): active `m1` work now
+evaluates open-source [DioxusLabs/rustd](/quest/m1/vango/rustd-spike.md) and prototypes
+stock-`rustc` dirty-CGU and 1-function overlay ELF splicing in
+[elf-splicing](/quest/m1/vango/elf-splicing.md), while this quest remains the Blaze wait.)
 
 Decided 2026-11-29 (maintainer, /quest-run): ✅ file nothing at indexable-inc/blaze for now
 (rejected: file the moq-relay build blockers and the hang; file only the build blockers).
@@ -42,4 +46,6 @@ The [relink quest](/quest/m3/relink.md) owns testing the upstream flags when the
 
 ## Related
 
+- [Spike DioxusLabs/rustd on moq-relay, kla, and rust2](/quest/m1/vango/rustd-spike.md) - active m1 evaluation of an open-source MIT/Apache-2.0 per-function daemon + binary splicer shipping Linux x86-64 builds while Blaze remains waited on
+- [ELF CGU and surgical overlay splicing and early cutoff in vango](/quest/m1/vango/elf-splicing.md) - active m1 stock-`rustc` CGU and 1-function surgical overlay ELF splicer targeting 60x to 100x edit-to-run on `moq-relay` with full `rustc` parity
 - [mir-vm epic](/quest/m2/mir-vm/README.md) - complementary m2 direct MIR VM and safe no-borrowck tier plugging into `vango` for agentic edit-to-test-verdict CPU on pure/sync crates and hub edits

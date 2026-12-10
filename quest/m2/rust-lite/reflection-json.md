@@ -16,4 +16,4 @@ Ship a zero-`syn`, zero-proc-macro static reflection JSON codec crate—using a 
 
 ## Related
 
-- [Elide proc-macro crate builds via portable expansion cache and WASM macros](/quest/m2/vango/proc-macro-elision.md) - handles third-party crates that still depend on `syn`/`serde_derive`
+- [Elide proc-macro crate builds via portable expansion cache and WASM macros](/quest/m1/vango/proc-macro-elision.md) - handles third-party crates that still depend on `syn`/`serde_derive`

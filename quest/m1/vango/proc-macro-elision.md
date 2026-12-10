@@ -16,7 +16,7 @@ Grounded in the 2026-12-09 spike measurements:
 
 ## Required
 
-- [Build Cargo workspaces directly with vango over stock rustc](/quest/m2/vango/graph-and-cache.md) - provides the DAG scheduler that can elide proc-macro nodes on cache hit
+- [Build Cargo workspaces directly with vango over stock rustc](/quest/m1/vango/graph-and-cache.md) - provides the DAG scheduler that can elide proc-macro nodes on cache hit
 
 ## Related
 
