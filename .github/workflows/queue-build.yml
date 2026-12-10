@@ -45,9 +45,11 @@ jobs:
           echo "::error::The persistent mbx store requires Queue on main's or release's merge queue." >&2
           exit 1
       # mbx keys every compilation on its compiler, target, and inputs, so the
-      # runner's store serves every group without a cache key of ours, and each
-      # group warms it for the next. The host's ci-runners.nix supplies the
-      # store's environment and job-boundary GC.
+      # shared remote cache serves every group without a cache key of ours, and
+      # each group warms it for the next. The runner's unit exports the remote
+      # URL, namespace, and token (kixel-ai/dotfiles' ci-slot/), so `remote`
+      # inherits them; `local` would blank MBX_REMOTE_URL and keep each runner
+      # on its own store.
       # 1.31.0 is the floor: older versions mishandle build-script outputs, the ffi
       # export's MIR flags, and nested target directories (jdx/mr-boxington#896,
       # jdx/mr-boxington#1003, jdx/mr-boxington#993).
@@ -55,7 +57,7 @@ jobs:
         id: mbx
         with:
           version: 2.0.0
-          backend: local
+          backend: remote
       # The runner keeps managed targets and learned incremental state across
       # jobs, and Cargo trusts whatever outputs it finds there. State another mbx
       # version left is not trusted, so it goes before the first build on a new
