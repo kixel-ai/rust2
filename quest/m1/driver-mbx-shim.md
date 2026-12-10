@@ -1,15 +1,15 @@
-# [S] Run the translators' own cargo through mbx 2.0's session
+# [S] Run rust2-lean's own cargo through mbx 2.0's session
 
 ## Goal
 
-`rust2-lean` and `rust2-ffi`, run as `just` recipes and tests run them (`cargo run` through mbx's Cargo shim), serve their dependency compiles from mbx's cache again on an empty Cargo target, as [#1232](https://github.com/kixel-ai/rust2/pull/1232) measured with mbx 1.31.
+`just driver lean`, which starts `rust2-lean` through `cargo run`, serves its dependency compiles from mbx's cache again on an empty Cargo target, as [#1232](https://github.com/kixel-ai/rust2/pull/1232) measured with mbx 1.31, while a caller that deliberately runs without mbx (such as the nightly benchmark's uncached rows) still bypasses it.
 
 ## Plan
 
-Found 2026-12-09 in [#1298](https://github.com/kixel-ai/rust2/pull/1298) on Windows with mbx 2.0.0: a program `cargo run` starts through mbx's shim sees no `RUSTC_WRAPPER` (only `CARGO`, the toolchain's own cargo), and `rust2_driver::cargo::Check` runs `CARGO` with `Wrap::Workspace` forwarding to the environment's `RUSTC_WRAPPER` alone, so its cargo runs outside any mbx session. Running the same `cargo check` through the shim gave 107 of 112 hits on a second empty target.
+Found 2026-12-09 in [#1298](https://github.com/kixel-ai/rust2/pull/1298) on Windows with mbx 2.0.0: a program `cargo run` starts through mbx's shim sees no `RUSTC_WRAPPER`, only `CARGO` naming the toolchain's own cargo, and `rust2_driver::cargo::command` runs `CARGO` when set, so the Lean recipe's checks run outside any mbx session. Running the same `cargo check` through the shim gave 107 of 112 hits on a second empty target. The rust2-ffi recipes already avoid this: `ffi/justfile`'s `exporter` builds the binary and runs it with `CARGO` unset, so `command` finds the shim on `PATH`.
 
-1. Run `Check`'s cargo through mbx's Cargo shim when the host set one up (`mbx setup --status` names it), keeping the toolchain `CARGO` picks, and leave `RUSTC_WRAPPER` to the shim; mbx caches the dependencies around the `RUSTC_WORKSPACE_WRAPPER` it then sees.
-2. Verify with two empty targets on Linux: hits, the `workspace-wrapper` bypasses for the translated crates, and byte-identical output.
+1. Give the Lean recipe in `driver/justfile` the same runner pattern as `ffi/justfile`'s `exporter` (build, then run the binary with `CARGO` unset), adding no driver-side shim discovery, so a caller that removes the shim from `PATH` keeps plain cargo.
+2. Verify with two empty targets on Windows and Linux: hits, the `workspace-wrapper` bypasses for the translated crates, and byte-identical output.
 
 ## Related
 
