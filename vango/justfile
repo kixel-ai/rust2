@@ -13,5 +13,6 @@ lint:
     cargo shear
     cargo sort --workspace --check --no-format
 
+[positional-arguments]
 test *args:
-    {{ clippy }} cargo nextest run --locked {{ args }}
+    {{ clippy }} cargo nextest run --locked "$@"

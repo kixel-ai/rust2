@@ -116,6 +116,75 @@ fn cas_path(cache: &Path, digest: Digest) -> PathBuf {
 }
 
 #[tokio::test]
+async fn parallel_lookups_wait_for_live_restores() {
+	let fixture = Fixture::new();
+	let _daemon = fixture.start(CACHE_BYTES);
+	let client = fixture.client();
+	let key = hash("parallel");
+	client.commit(action(key, vec![])).await.unwrap();
+	let mut leases = Vec::new();
+	for _ in 0..8 {
+		leases.push(client.lookup(key).await.unwrap().unwrap());
+	}
+	let mut pending = std::pin::pin!(client.lookup(key));
+	assert!(
+		tokio::time::timeout(Duration::from_millis(100), &mut pending)
+			.await
+			.is_err()
+	);
+	leases.pop().unwrap().finish(false).await.unwrap();
+	assert!(pending.await.unwrap().is_some());
+}
+
+#[test]
+fn opening_an_unrelated_directory_preserves_its_staging_files() {
+	let fixture = Fixture::new();
+	let unrelated = fixture.directory().join("staging/data");
+	fs::create_dir_all(&unrelated).unwrap();
+	#[cfg(unix)]
+	{
+		use std::os::unix::fs::PermissionsExt;
+		fs::set_permissions(fixture.directory(), fs::Permissions::from_mode(0o700)).unwrap();
+	}
+	let file = unrelated.join("keep");
+	fs::write(&file, b"unrelated").unwrap();
+	let result = fixture
+		.command()
+		.args(["serve", "--directory"])
+		.arg(fixture.directory())
+		.stdout(Stdio::piped())
+		.stderr(Stdio::null())
+		.spawn()
+		.unwrap();
+	let mut instance = Instance { child: result };
+	let mut output = String::new();
+	BufReader::new(instance.child.stdout.take().unwrap())
+		.read_line(&mut output)
+		.unwrap();
+	assert_eq!(fs::read(file).unwrap(), b"unrelated");
+	assert!(output.is_empty(), "daemon accepted an unrelated directory");
+	assert!(!instance.child.wait().unwrap().success());
+}
+
+#[tokio::test]
+async fn explicit_gc_reclaims_inline_index_space() {
+	let fixture = Fixture::new();
+	let _daemon = fixture.start(CACHE_BYTES);
+	let client = fixture.client();
+	for index in 0_u8..129 {
+		let inline = artifact("stdout", Mode::Writable, vec![index; 48 * 1024]);
+		client.commit(action(hash([index]), vec![inline])).await.unwrap();
+	}
+	let index = fixture.directory().join("index.sqlite");
+	let before = fs::metadata(&index).unwrap().len();
+	assert!(before > 1024 * 1024);
+	let gc = client.gc(0).await.unwrap();
+	assert_eq!(gc.actions_removed, 129);
+	assert_eq!(gc.bytes_remaining, 0);
+	assert!(fs::metadata(index).unwrap().len() < before / 2);
+}
+
+#[tokio::test]
 async fn lease_keeps_shared_blobs_and_hides_uncommitted_outputs() {
 	let fixture = Fixture::new();
 	let _daemon = fixture.start(CACHE_BYTES);

@@ -80,7 +80,7 @@ impl Client {
 	/// Evict oldest unpinned results until the cache reaches the requested retained size.
 	pub async fn gc(&self, retain: u64) -> Result<Gc> {
 		let mut stream = self.request(Request::Gc { retain }).await?;
-		match reply(&mut stream).await? {
+		match reply_after_wait(&mut stream).await? {
 			Reply::Gc(gc) => Ok(gc),
 			_ => Err(unexpected()),
 		}
@@ -94,7 +94,7 @@ impl Client {
 				key,
 			})
 			.await?;
-		match reply(&mut stream).await? {
+		match reply_after_wait(&mut stream).await? {
 			Reply::Hit(result) if result.key == key => Ok(Some(CacheHit { stream, result })),
 			Reply::Miss => Ok(None),
 			_ => Err(unexpected()),
@@ -278,6 +278,19 @@ async fn ready(stream: &mut Stream) -> Result<()> {
 	match reply(stream).await? {
 		Reply::Ready => Ok(()),
 		_ => Err(unexpected()),
+	}
+}
+
+async fn reply_after_wait(stream: &mut Stream) -> Result<Reply> {
+	match reply(stream).await? {
+		Reply::Waiting => {
+			let first = stream.read_u8().await?;
+			match crate::protocol::receive_started(stream, first).await? {
+				Reply::Refused(reason) => Err(Error::Refused(reason)),
+				result => Ok(result),
+			}
+		}
+		result => Ok(result),
 	}
 }
 

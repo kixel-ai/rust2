@@ -119,6 +119,7 @@ fn hardlink(src: &File, dest: &Path) -> io::Result<()> {
 fn unavailable(error: &io::Error) -> bool {
 	use rustix::io::Errno;
 	[
+		Errno::NOTSUP,
 		Errno::OPNOTSUPP,
 		Errno::NOSYS,
 		Errno::XDEV,

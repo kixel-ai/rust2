@@ -15,6 +15,8 @@ use crate::{
 	protocol::Offer,
 };
 
+const EVICTION_BATCH: u64 = 64;
+
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct Scope {
 	pub namespace: Namespace,
@@ -71,11 +73,15 @@ impl Store {
 		}
 		private_dir(root)?;
 		let root = root.canonicalize()?;
+		let marker = root.join(".vango-cache-v1");
+		if !marker.try_exists()? && fs::read_dir(&root)?.next().transpose()?.is_some() && !marker.try_exists()? {
+			return Err(Error::Invalid("cache directory must be empty or contain a Vango store"));
+		}
 		let lock = OpenOptions::new()
 			.create(true)
 			.truncate(false)
 			.write(true)
-			.open(root.join("lock"))?;
+			.open(marker)?;
 		lock.try_lock().map_err(io::Error::from)?;
 
 		let cas = root.join("cas");
@@ -87,7 +93,8 @@ impl Store {
 
 		let db = Connection::open(root.join("index.sqlite"))?;
 		db.execute_batch(
-			"PRAGMA journal_mode=WAL;
+			"PRAGMA auto_vacuum=INCREMENTAL;
+			 PRAGMA journal_mode=WAL;
 			 PRAGMA synchronous=FULL;
 			 PRAGMA cache_size=-8192;
 			 PRAGMA temp_store=FILE;
@@ -118,6 +125,7 @@ impl Store {
 			   FOREIGN KEY(scope, key) REFERENCES actions(scope, key) ON DELETE CASCADE,
 			   CHECK((data IS NULL) != (digest IS NULL))
 			 ) WITHOUT ROWID;
+			 CREATE INDEX IF NOT EXISTS output_digest ON outputs(digest) WHERE digest IS NOT NULL;
 			 CREATE TABLE IF NOT EXISTS observations (
 			   scope TEXT NOT NULL,
 			   invocation BLOB NOT NULL,
@@ -297,7 +305,8 @@ impl Store {
 		}
 		tx.execute("UPDATE usage SET bytes = bytes + ?1", [added as i64])?;
 		tx.commit()?;
-		self.collect(&mut state, self.limit)?;
+		drop(state);
+		self.collect(self.limit)?;
 		Ok(CommitOutcome::Stored)
 	}
 
@@ -381,19 +390,47 @@ impl Store {
 	}
 
 	pub fn gc(&self, retain: u64) -> Result<Gc> {
-		self.collect(&mut self.state(), retain)
+		let gc = self.collect(retain)?;
+		let pages: u64 = self
+			.state()
+			.db
+			.pragma_query_value(None, "freelist_count", |row| db_size(row, 0))?;
+		for _ in 0..pages.div_ceil(256) {
+			let state = self.state();
+			let mut vacuum = state.db.prepare("PRAGMA incremental_vacuum(256)")?;
+			let mut pages = vacuum.query([])?;
+			while pages.next()?.is_some() {}
+		}
+		self.state().db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")?;
+		Ok(gc)
 	}
 
-	fn collect(&self, state: &mut State, retain: u64) -> Result<Gc> {
+	fn collect(&self, retain: u64) -> Result<Gc> {
+		let mut gc = Gc::default();
+		loop {
+			let batch = self.collect_batch(&mut self.state(), retain)?;
+			gc.actions_removed += batch.actions_removed;
+			gc.blobs_removed += batch.blobs_removed;
+			gc.bytes_remaining = batch.bytes_remaining;
+			if batch.actions_removed < EVICTION_BATCH || gc.bytes_remaining <= retain {
+				return Ok(gc);
+			}
+		}
+	}
+
+	fn collect_batch(&self, state: &mut State, retain: u64) -> Result<Gc> {
 		let mut gc = Gc {
 			bytes_remaining: total(&state.db)?,
 			..Gc::default()
 		};
+		if gc.bytes_remaining <= retain {
+			return Ok(gc);
+		}
+		let tx = state.db.transaction()?;
+		let mut dead = Vec::new();
 		let mut after = 0;
-		while gc.bytes_remaining > retain {
-			let mut stmt = state
-				.db
-				.prepare("SELECT scope, key, used, size FROM actions WHERE used > ?1 ORDER BY used")?;
+		while gc.bytes_remaining > retain && gc.actions_removed < EVICTION_BATCH {
+			let mut stmt = tx.prepare("SELECT scope, key, used, size FROM actions WHERE used > ?1 ORDER BY used")?;
 			let mut rows = stmt.query([after])?;
 			let mut victim = None;
 			while let Some(row) = rows.next()? {
@@ -415,7 +452,6 @@ impl Store {
 			drop(rows);
 			drop(stmt);
 			let Some((name, key, inline)) = victim else { break };
-			let tx = state.db.transaction()?;
 			tx.execute(
 				"UPDATE blobs SET refs = refs - 1 WHERE digest IN (
 				   SELECT digest FROM outputs WHERE scope = ?1 AND key = ?2 AND digest IS NOT NULL)",
@@ -424,7 +460,6 @@ impl Store {
 			tx.execute("DELETE FROM actions WHERE scope = ?1 AND key = ?2", params![name, key])?;
 			let mut stmt = tx.prepare("SELECT digest, size FROM blobs WHERE refs = 0")?;
 			let mut rows = stmt.query([])?;
-			let mut dead = Vec::new();
 			let mut freed = inline;
 			while let Some(row) = rows.next()? {
 				dead.push(decode_digest(&row.get::<_, Vec<u8>>(0)?)?);
@@ -434,16 +469,17 @@ impl Store {
 			drop(stmt);
 			tx.execute("DELETE FROM blobs WHERE refs = 0", [])?;
 			tx.execute("UPDATE usage SET bytes = bytes - ?1", [freed as i64])?;
-			tx.commit()?;
-
-			// SQLite must durably forget the last reference before the file can disappear.
-			for digest in &dead {
-				remove_blob(&self.blob_path(*digest))?;
-			}
 			gc.actions_removed += 1;
-			gc.blobs_removed += dead.len() as u64;
 			gc.bytes_remaining -= freed;
 		}
+		tx.commit()?;
+
+		// Forget the last reference durably before unlinking. Hold the lock so a
+		// commit cannot root one of these paths again between those two steps.
+		for digest in &dead {
+			remove_blob(&self.blob_path(*digest))?;
+		}
+		gc.blobs_removed = dead.len() as u64;
 		Ok(gc)
 	}
 }

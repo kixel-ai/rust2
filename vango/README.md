@@ -4,7 +4,7 @@
 
 ## Run the daemon
 
-With the repository's stable Rust toolchain, run `cargo install --path vango/crates/vangod --locked`. Start a single-user daemon with `vangod serve`. On Linux the owner-only socket defaults to `$XDG_RUNTIME_DIR/vango.sock`. macOS also supports an owner-only socket under its per-user temporary directory. Windows uses a local named pipe restricted to the current user. Use `--socket` to select another endpoint and `serve --directory` to select a cache directory.
+From `vango/`, run `cargo install --path crates/vangod --locked`. Start a single-user daemon with `vangod serve`. On Linux the owner-only socket defaults to `$XDG_RUNTIME_DIR/vango.sock`. macOS also supports an owner-only socket under its per-user temporary directory. Windows uses a local named pipe restricted to the current user. Use `--socket` to select another endpoint and `serve --directory` to select an empty directory or reopen an existing Vango store.
 
 `vangod status` checks the daemon. `vangod stats --json` prints local hits, misses, remote hits, and saved compile CPU nanoseconds since daemon startup. Producers report user plus system CPU time. A hit counts when the client finishes the lease and reports using it. The remote hit counter is reserved for remote cache integration. `vangod gc --retain-bytes 0` evicts all unpinned results. The daemon also collects after commits to its `--max-bytes` budget.
 
@@ -30,6 +30,6 @@ A blob is available only as an output of an action authorized by the connected s
 - Store raw rustc JSON diagnostics as `Artifact::Diagnostics`. Use `DiagnosticPolicy::evaluate` for post-compile warning promotion. Native compiler flags that change results or exit status belong in the action key.
 - Use `Client::claim` on a pre-discovery key for cold non-workspace dependencies. The elected producer publishes its observed inputs and result. A waiter supplies a function that rehashes each input in its own worktree. A missing or changed input means a local compile.
 - Restore files by logical output index to a caller-selected path. The client stages each output beside its destination and then atomically renames it. Immutable, non-executable outputs may share a read-only hardlink when reflinks are unavailable. Mark outputs that consumers edit as writable.
-- Call `CacheHit::finish` after consuming the outputs. Dropping the connection or ending the lease releases the pin. Read and restore helpers renew the lease while they work.
+- Call `CacheHit::finish` after consuming the outputs. Dropping the connection or leaving a lease idle for 30 seconds releases the pin. Read and restore helpers renew the lease while they work.
 
 The SQLite WAL index roots the CAS in committed actions. Outputs under 128 KiB are part of the action record. Larger outputs use immutable BLAKE3 files. Startup checks referenced files and removes abandoned uploads and unpublished blobs. A commit streams file bytes and uses a bounded metadata message. Each invocation retains up to four recent input observations, each sent as a separate message.

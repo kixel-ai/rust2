@@ -212,18 +212,27 @@ impl Server {
 			}
 			Request::Gc { retain } => {
 				access.admin()?;
+				send(stream, &Reply::Waiting).await?;
+				drop(slot);
 				let store = self.store.clone();
 				let result = spawn_blocking(move || store.gc(retain)).await??;
 				send(stream, &Reply::Gc(result)).await
 			}
 			Request::Get { namespace, key } => {
 				let scope = access.scope(namespace, false)?;
-				let _restore = self
-					.restores
-					.clone()
-					.try_acquire_owned()
-					.map_err(|_| Error::Refused("all restore slots are in use".into()))?;
 				drop(slot);
+				let _restore = match self.restores.clone().try_acquire_owned() {
+					Ok(permit) => permit,
+					Err(_) => {
+						send(stream, &Reply::Waiting).await?;
+						tokio::select! {
+							_ = stream.read_u8() => return Ok(()),
+							permit = self.restores.clone().acquire_owned() => {
+								permit.map_err(|_| Error::Corrupt("restore queue closed"))?
+							}
+						}
+					}
+				};
 				let store = self.store.clone();
 				let lease = spawn_blocking(move || store.resolve(scope, key)).await??;
 				match lease {
