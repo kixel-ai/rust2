@@ -1,2 +1,0 @@
-package = "lang-utf8-fixture"
-roots = ["harness::run", "harness::op"]

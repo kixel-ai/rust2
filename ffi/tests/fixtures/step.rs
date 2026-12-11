@@ -18,6 +18,9 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+#[path = "driver.rs"]
+mod driver;
+
 /// A build step: its stamp holds the key it last ran with, what it printed, and a digest of
 /// what it wrote, so a run with the same key replays that output instead of running it.
 pub(crate) struct Step<'a> {
@@ -627,48 +630,12 @@ pub(crate) fn once<'a, T: Serialize + DeserializeOwned>(
 	})
 }
 
-/// The binary of [`DRIVER`](super::DRIVER), the nightly workspace's package these tests run, as
-/// cargo builds it now, so no test runs a stale one: built once a run, as [`once`] shares it, failing every test with
-/// cargo's errors where it does not build. Cargo gives a package's tests no other package's
-/// binary, and an artifact dependency on the driver would be fingerprinted, rebuilding the
-/// tests on every edit to it. It builds in the tests' profile and target directory and in
-/// their environment, wrappers included, so it reuses what another `cargo build --bin` of it
-/// there built, as ffi/justfile's exporter does.
+/// The binary of [`DRIVER`](super::DRIVER), as [`driver::build`] builds it, once a run, as
+/// [`once`] shares it.
 pub(crate) fn driver() -> &'static Path {
 	static DRIVER: OnceLock<PathBuf> = OnceLock::new();
-	let name = super::DRIVER;
 	once(&DRIVER, "driver", || {
-		// The tests' profile, which their debug assertions tell: `dev`, or `release`, as
-		// `just ffi corpus` builds in to time the exporter.
-		let profile = if cfg!(debug_assertions) { "dev" } else { "release" };
-		let target = Path::new(env!("CARGO_TARGET_TMPDIR")).parent().unwrap();
-		let mut cmd = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
-		cmd.args([
-			"build",
-			"--locked",
-			"--quiet",
-			"--message-format=json-render-diagnostics",
-		])
-		.args(["--profile", profile, "--package", name, "--bin", name])
-		.arg("--target-dir")
-		.arg(target)
-		.current_dir(super::manifest_dir());
-		let output = super::output(&mut cmd);
-		assert!(
-			output.status.success(),
-			"{cmd:?} failed with {}:\n{}",
-			output.status,
-			String::from_utf8_lossy(&output.stderr)
-		);
-		let built: Vec<PathBuf> = (output.stdout.split(|&b| b == b'\n'))
-			.filter_map(|line| serde_json::from_slice::<serde_json::Value>(line).ok())
-			.filter(|message| message["reason"] == "compiler-artifact" && message["target"]["name"] == name)
-			.filter_map(|message| message["executable"].as_str().map(PathBuf::from))
-			.collect();
-		match &built[..] {
-			[driver] => driver.clone(),
-			_ => panic!("{cmd:?} built {built:?}, not one {name}"),
-		}
+		driver::build(super::DRIVER, &super::manifest_dir())
 	})
 }
 

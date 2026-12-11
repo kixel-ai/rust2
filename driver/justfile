@@ -17,7 +17,7 @@ own := "packages=$(cargo metadata --no-deps --locked --format-version 1 | jq --b
 default:
     @just --list
 
-# Lint and format-check the driver front end and rust2-pub.
+# Lint and format-check the driver front end and rust2-lite.
 check:
     {{ own }}cargo clippy --locked $packages --all-targets -- -D warnings
     just lint
@@ -26,7 +26,7 @@ check:
 lint:
     {{ own }}cargo fmt --check $packages
 
-# Run the driver front end's and rust2-pub's tests, enforcing clippy from the same compile.
+# Run the driver front end's and rust2-lite's tests, enforcing clippy from the same compile.
 test *args:
     {{ own }}CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER={{ quote(if env("RUST2_TS_TOOLCHAIN", "") == "" { require("clippy-driver") } else { env("RUST2_TS_TOOLCHAIN") / "bin/clippy-driver" }) }} cargo nextest run --locked $packages {{ args }}
 
@@ -38,35 +38,14 @@ build_driver := "cargo build --quiet --locked --release --manifest-path " + quot
 # rustc DLLs from PATH. Keep the caller's chosen cargo ahead of the sysroot's.
 run_driver := (if env("RUST2_TS_TOOLCHAIN", "") == "" { 'sysroot=$(rustc --print sysroot); export RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-${sysroot##*[\\/]}}; ' } else { "" }) + (if os_family() == "windows" { 'cargo_path=$(command -v cargo); sysroot=$(rustc --print sysroot); rust_bin=$(cygpath -u "$sysroot"); export PATH="${cargo_path%/*}:$rust_bin/bin:$PATH"; ' } else { "" })
 
-# Audit which `pub` items another crate needs, from where it is invoked: `just driver pub --help`.
+# Lint a workspace against rust-lite's compile-CPU rules, from where it is invoked: `just driver lite --help`.
 [no-cd, positional-arguments]
-pub *args:
+lite *args:
     #!/usr/bin/env bash
     set -euo pipefail
     unset CARGO
-    exe=$({{ build_driver }} rust2-pub --bin rust2-pub | jq --binary -er '.executable // empty')
+    exe=$({{ build_driver }} rust2-lite --bin rust2-lite | jq --binary -er '.executable // empty')
     {{ run_driver }}"$exe" "$@"
-
-# Translate a crate's pure subset to Lean 4, from where it is invoked: `just driver lean --help`.
-[no-cd, positional-arguments]
-lean *args:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    unset CARGO
-    exe=$({{ build_driver }} rust2-lean --bin rust2-lean | jq --binary -er '.executable // empty')
-    {{ run_driver }}"$exe" "$@"
-
-# Translate kio's pure machines with rust2-lean, prove Ranked.lean, and diff against native Rust; needs `nix develop .#lean`.
-lean-kio *args:
-    lean/compare/kio.sh {{ args }}
-
-# Translate the fixture's cases with rust2-lean, and diff them against native Rust; needs `nix develop .#lean`.
-lean-fixture *args:
-    lean/compare/fixture.sh {{ args }}
-
-# Translate moq-net's route algebra with rust2-lean, prove DeadHop.lean, and diff against native Rust.
-lean-moq *args:
-    lean/compare/moq.sh {{ args }}
 
 # Apply formatters without changing program behavior.
 fix:

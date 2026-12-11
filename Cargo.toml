@@ -5,7 +5,7 @@
 # ts/fixtures, are workspaces of their own on the same nightly, so a fixture's manifest reaches
 # only its module; kla and rust2-std are workspaces of their own on stable.
 [workspace]
-members = ["driver", "driver/lean", "driver/pub", "ffi", "ffi/extract", "ffi/ir", "ffi/tests", "ts", "ts/tests"]
+members = ["driver", "driver/lite", "ffi", "ffi/extract", "ffi/ir", "ffi/tests", "ts", "ts/tests"]
 resolver = "3"
 
 # Mounted by `#[path]` into a copy of an export, which cargo-shear does not follow. Here, as

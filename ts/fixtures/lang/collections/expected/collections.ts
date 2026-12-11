@@ -32,7 +32,7 @@ import * as Wrap from "./collections.Wrap.ts";
 import { thenSome$0quywni } from "./core/bool.ts";
 import { isSomeAnd$1s2u5lz, unwrapOr$1szdyfq as option_unwrapOr$1szdyfq, unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$1pdxnel as option_map$1pdxnel, map$093awy8 as option_map$093awy8, map$0aug5m6 as option_map$0aug5m6, map$16w3l9s as option_map$16w3l9s, map$04qeo49 as option_map$04qeo49, map$12q5ihl as option_map$12q5ihl, mapOr$0p0isgh as option_mapOr$0p0isgh, mapOr$0qcdkvb as option_mapOr$0qcdkvb, mapOr$163t5k8 as option_mapOr$163t5k8, mapOr$01sdt8z as option_mapOr$01sdt8z, mapOr$1bpk4qm as option_mapOr$1bpk4qm, mapOr$1rg5gkk as option_mapOr$1rg5gkk, mapOr$1lwzqm5 as option_mapOr$1lwzqm5, mapOr$0fixmf9 as option_mapOr$0fixmf9, mapOr$0tj0y3q as option_mapOr$0tj0y3q, mapOr$0f7cus0 as option_mapOr$0f7cus0, mapOr$0pgapuk as option_mapOr$0pgapuk, mapOr$0vkblkh as option_mapOr$0vkblkh, mapOr$07jk2xl as option_mapOr$07jk2xl, mapOr$13kt6x8 as option_mapOr$13kt6x8, mapOr$1wei0sy as option_mapOr$1wei0sy, mapOr$031uhqp as option_mapOr$031uhqp, mapOr$18dcmgz as option_mapOr$18dcmgz, mapOr$0vxw5sq as option_mapOr$0vxw5sq, mapOr$1d4bp7c as option_mapOr$1d4bp7c, mapOr$188iunt as option_mapOr$188iunt, mapOr$1o7lw02 as option_mapOr$1o7lw02, mapOr$0z1gspe as option_mapOr$0z1gspe, mapOr$0z5dljc as option_mapOr$0z5dljc, mapOr$0zsdmor as option_mapOr$0zsdmor, mapOr$132l800 as option_mapOr$132l800, mapOr$0l0ox8g as option_mapOr$0l0ox8g, mapOr$0ijpfal as option_mapOr$0ijpfal, mapOr$1cbhbhx as option_mapOr$1cbhbhx, clone$0dg4ec5 as option_clone$0dg4ec5, flatten$0ux6gqw as option_flatten$0ux6gqw } from "./core/option.ts";
 import { eq$1a91ieh as result_eq$1a91ieh, eq$122baxc as result_eq$122baxc } from "./core/result.ts";
-import { put } from "./harness.ts";
+import { put as harness_put } from "./harness.ts";
 
 /** A 64-bit key: small, or past 2^53, where it is no longer a JS number. */
 export function wide(b: rs.u8): rs.u64 {
@@ -8527,7 +8527,7 @@ export function btreeExtracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 		const _58: rs.String = rs.fmtFormat([args26[0], " ", args26[1]]);
 		const _57: rs.String = _58;
 		const _55: string = _57.v;
-		put(out, _55);
+		harness_put(out, _55);
 		const _72: rs.Iter<[rs.u16, rs.u16]> = it;
 		const _74: rs.usize = limit as rs.usize;
 		const _71: rs.Iter<[rs.u16, rs.u16]> = rs.iterTake(rs.iterBorrow(_72), _74);
@@ -8539,7 +8539,7 @@ export function btreeExtracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 		const _79: rs.String = rs.fmtFormat([args27[0], " ", args27[1], " ", args27[2]]);
 		const _78: rs.String = _79;
 		const _76: string = _78.v;
-		put(out, _76);
+		harness_put(out, _76);
 		if (rs.u8Rem(limit, 2) === 0) {
 			const _104: [rs.u16, rs.u16] | undefined = rs.iterToOption(it.next());
 			const _108: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(_104, f, (value: [rs.u16, rs.u16], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u16Debug(value[0], f), (f: rs.Formatter) => rs.u16Debug(value[1], f)], f));
@@ -8547,7 +8547,7 @@ export function btreeExtracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 			const _100: rs.String = rs.fmtFormat([args28[0], " ", rs.fmtSpec({ alternate: true }, args28[1])]);
 			const _99: rs.String = _100;
 			const _97: string = _99.v;
-			put(out, _97);
+			harness_put(out, _97);
 		}
 		const _122: rs.usize = rs.btreeLen(map);
 		const _127: rs.Iter<[rs.u16, rs.u16]> = rs.btreeIter(map);
@@ -8558,7 +8558,7 @@ export function btreeExtracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 		const _118: rs.String = rs.fmtFormat([args29[0], " ", args29[1]]);
 		const _117: rs.String = _118;
 		const _115: string = _117.v;
-		put(out, _115);
+		harness_put(out, _115);
 		const _135: rs.Iter<[rs.u16, rs.u16]> = rs.btreeExtractIfMut(map, undefined, (_217: rs.u16, v3: rs.Place<rs.u16>): boolean => {
 			return rs.u16Rem(v3.v, 3) === 0;
 		});
@@ -8568,7 +8568,7 @@ export function btreeExtracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 		const _141: rs.String = rs.fmtFormat([args30[0], " ", args30[1]]);
 		const _140: rs.String = _141;
 		const _138: string = _140.v;
-		put(out, _138);
+		harness_put(out, _138);
 	} else if (_44 === 1) {
 		const _153: rs.Range<rs.u16> = new rs.Range(0, n);
 		const _154: (a0: rs.u16) => rs.u16 = (k5: rs.u16): rs.u16 => {
@@ -8585,7 +8585,7 @@ export function btreeExtracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 		const _164: rs.String = rs.fmtFormat([args21[0]]);
 		const _163: rs.String = _164;
 		const _161: string = _163.v;
-		put(out, _161);
+		harness_put(out, _161);
 		const _174: rs.Iter<rs.u16> = it2;
 		const _176: rs.usize = limit as rs.usize;
 		const _173: rs.Iter<rs.u16> = rs.iterTake(rs.iterBorrow(_174), _176);
@@ -8597,12 +8597,12 @@ export function btreeExtracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 		const _181: rs.String = rs.fmtFormat([args22[0], " ", args22[1], " ", args22[2]]);
 		const _180: rs.String = _181;
 		const _178: string = _180.v;
-		put(out, _178);
+		harness_put(out, _178);
 		const args23 = [(f: rs.Formatter) => rs.fmtSet(rs.btreeKeys(set), f, rs.u16Debug)];
 		const _201: rs.String = rs.fmtFormat([args23[0]]);
 		const _200: rs.String = _201;
 		const _198: string = _200.v;
-		put(out, _198);
+		harness_put(out, _198);
 		const empty: rs.BTreeSet<rs.u16> = rs.btreeNew(rs.cmp) as rs.BTreeSet<rs.u16>;
 		const part3 = rs.btreeExtractKeysIf(empty, copy$tuple2_ops_Bound_u16_ops_Bound_u16(range), (_212: rs.u16): boolean => {
 			return true;
@@ -8611,7 +8611,7 @@ export function btreeExtracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 		const _214: rs.String = rs.fmtFormat([args24[0]]);
 		const _213: rs.String = _214;
 		const _211: string = _213.v;
-		put(out, _211);
+		harness_put(out, _211);
 		rs.btreeClear(set);
 		const part4 = rs.btreeExtractKeysIf(set, undefined, (_216: rs.u16): boolean => {
 			return true;
@@ -8620,7 +8620,7 @@ export function btreeExtracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 		const _230: rs.String = rs.fmtFormat([args25[0]]);
 		const _229: rs.String = _230;
 		const _227: string = _229.v;
-		put(out, _227);
+		harness_put(out, _227);
 	} else {
 		const _241: rs.Vec<rs.u16> = new rs.Vec();
 		const log: rs.RefCell<rs.Vec<rs.u16>> = new rs.RefCell(_241);

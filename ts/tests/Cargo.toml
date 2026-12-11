@@ -17,6 +17,10 @@ name = "fixtures"
 path = "fixtures.rs"
 
 [[test]]
+name = "metadata"
+path = "metadata.rs"
+
+[[test]]
 name = "runtime"
 path = "runtime.rs"
 

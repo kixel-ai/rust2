@@ -33,7 +33,7 @@ output with clean output and each edited caller's result with native Rust.
 
 Decisions that constrain the remaining work:
 
-- The Lean and TypeScript drivers enable incremental compilation for their own
+- The TypeScript driver enables incremental compilation for its own
   checks unless the caller specifies otherwise. This leaves the host's Cargo
   settings in place. [Driver decision](https://github.com/kixel-ai/rust2/pull/1109)
 - The export check emits metadata with the flags its leaf proofs need. The glue
@@ -43,7 +43,7 @@ Decisions that constrain the remaining work:
 - The maintainer kept API collection and dev glue compilation open after the
   FFI signature-edit gains landed.
   [FFI decision](https://github.com/kixel-ai/rust2/pull/1149#issuecomment-7301812935)
-- Land the measured Lean and C improvements while this quest tracks the default
+- Land the measured C improvements while this quest tracks the default
   mbx metadata failure. Strict verification still covers every exported byte.
   [Scope decision](https://github.com/kixel-ai/rust2/pull/1244#issuecomment-7354558917)
 - Decided with the maintainer on 2026-12-04, in /quest-import: ✅ detecting stale
