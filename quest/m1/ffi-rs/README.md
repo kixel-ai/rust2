@@ -10,6 +10,6 @@ Non-goals: changing [rust2-ts](/ts/README.md)'s JavaScript runtime or bundler mo
 
 ## Plan
 
-Both spike reports landed ([std wrappers](/bench/ffi/rs.md) and [multi-package exports](/bench/ffi/multi-package.md)), `rust2-std` and all eight per-language `std` packages are in the tree, `value-gaps` landed in [PR #1519](https://github.com/kixel-ai/rust2/pull/1519), and Go, Python, and Kotlin check-once types landed in [PR #1518](https://github.com/kixel-ai/rust2/pull/1518) and [PR #1528](https://github.com/kixel-ai/rust2/pull/1528).
+Both spike reports landed ([std wrappers](/bench/ffi/rs.md) and [multi-package exports](/bench/ffi/multi-package.md)), `rust2-std` and all seven per-language `std` packages are in the tree, `value-gaps` landed in [PR #1519](https://github.com/kixel-ai/rust2/pull/1519), and Go, Python, and Kotlin check-once types landed in [PR #1518](https://github.com/kixel-ai/rust2/pull/1518) and [PR #1528](https://github.com/kixel-ai/rust2/pull/1528).
 
 Decided 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ retire the `std-packages` sub-epic (all packages' code is in tree; NuGet OIDC setup moved to a maintainer-only quest, since cleared) so `moq-packages`, `std-two-exports`, `ffi-split`, and `ffi-static-wrappers` are unblocked; and let [mut-containers.md](/quest/m1/ffi-rs/mut-containers.md) own `&mut Vec`/`String`/`Bytes` handles cleanly without duplicate value-node machinery in `references.md`.

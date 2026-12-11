@@ -120,7 +120,7 @@ BINDINGS = [
 	# Its TypeScript and JSI module, and the TurboModule's package around them.
 	("React Native", ["react-native", STD_TS], written, []),
 	# Its TypeScript, not the addon moq-export copies beside it, which is libmoq's build.
-	("Node", ["node", STD_TS], typescript, ["src/node", os.path.join(STD, "node.rs")]),
+	("Node", ["node", STD_TS], typescript, ["src/node", os.path.join(STD, "node.rs"), os.path.join(STD, "relay.rs")]),
 ]
 
 # The TypeScript, under the wasm32 stand-in's export, and the glue its module builds with.

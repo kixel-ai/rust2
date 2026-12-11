@@ -8,6 +8,8 @@ Non-goals: duplicating [check-once](/quest/m1/ffi-rs/check-once.md) or [swift-by
 
 ## Plan
 
+Decided 2026-12-11 (maintainer, [PR #1595](https://github.com/kixel-ai/rust2/pull/1595)): ✅ drop Dart support for now. This supersedes the Dart quest and the Dart bullets the entries below held, which now count seven languages.
+
 Decided 2026-12-04 (maintainer, `/quest-plan` in `rust2`):
 
 - ✅ **All seven languages case-by-case, all in `m1` now, wired directly on the split crates (amended 2026-12-10):** each language's quest in this epic wires `Ref<T>`/`RefMut<T>` directly into its split per-language crate with its settled owned-handle parameter design (skipping throwaway strict `.as_ref()`/`.as_mut()` on owned handles), alongside non-`Ref` native guardrails (TypeScript 7.0 Rank-2 `ScopedRef`+`NoEscape`, literal smart constructors, checked `ReadonlyBytes`, `Result`+`tryRun`/`scoped`, `match`, branded `Ref`/`RefMut`/`Owned`, and the merged TS safety lint; Swift 6.4 sync typed throws and `~Copyable` borrow protocols; C++23 floor, `rs::result` monadic/`std::expected` interop, implicit borrow conversions, and `lifetimebound`; C# `.NET 10` lock-free `ref struct` borrows under `#if NET` preserving Unity C# 9 plus a Roslyn analyzer; Go `iter.Seq2[Item, error]` and `With*` helpers; Python `Loan` context managers; Kotlin `inline`+`contract` and `FooRef`/`FooRefMut` interfaces) before `moq` locks v1. Because `main` is on unreleased ABI 2 (`0.2.0`), break `@rust2/std` / `std` signatures directly in place rather than keeping ABI-1 compatibility overloads (rejected: keeping ABI-1 `std.char(number)` + `std.charFrom`; landing throwaway `.as_ref()` on owned handles first; deferring upgrades to `m2`).

@@ -96,9 +96,8 @@ fn provens(api: &crate::ir::Api) -> Vec<(String, &crate::ir::Profile)> {
 /// item a target compiles would be missing, or one it leaves out left over, and tells the
 /// crate which it builds for, as the `cfg` [`CFG`], and whether its profile is the check's,
 /// as [`PROVEN`]. On Android, it aligns the library to 16 KB pages. On Apple systems, it
-/// leaves room in the library's header for the longest install name a bundler may give it.
-/// On macOS, a CPython extension leaves Python's symbols for the interpreter that loads it
-/// to resolve.
+/// sets the install name a package gives the library. On macOS, a CPython extension leaves
+/// Python's symbols for the interpreter that loads it to resolve.
 fn build(api: &crate::ir::Api) -> String {
 	let targets = &api.targets;
 	let list: Vec<String> = targets.iter().map(|t| format!("{t:?}")).collect();
@@ -181,11 +180,12 @@ fn build(api: &crate::ir::Api) -> String {
 		\tlet opt_level = std::env::var(\"OPT_LEVEL\").expect(\"cargo sets OPT_LEVEL\");\n\
 		\tlet assertions = std::env::var_os(\"CARGO_CFG_DEBUG_ASSERTIONS\").is_some();\n\
 		\tlet debug = std::env::var(\"DEBUG\").expect(\"cargo sets DEBUG\");\n\
-		\t// As cargo sets them, less the crate's features and the debug assertions above.\n\
+		\t// As cargo sets them, less the crate's features, the debug assertions above, and\n\
+		\t// `rust2_ffi_c_abi`, which only marks the glue's exports, never what the check proved.\n\
 		\tlet mut cfgs: Vec<(String, String)> = (std::env::vars_os())\n\
 		\t\t.map(|(name, value)| (name.to_string_lossy().into_owned(), value.to_string_lossy().into_owned()))\n\
 		\t\t.filter_map(|(name, value)| Some((name.strip_prefix(\"CARGO_CFG_\")?.to_string(), value)))\n\
-		\t\t.filter(|(name, _)| name != \"FEATURE\" && name != \"DEBUG_ASSERTIONS\")\n\
+		\t\t.filter(|(name, _)| ![\"FEATURE\", \"DEBUG_ASSERTIONS\", \"RUST2_FFI_C_ABI\"].contains(&name.as_str()))\n\
 		\t\t.collect();\n\
 		\tcfgs.sort();\n\
 		\tlet checked: &[Checked] = &[\n{}\t];\n\
@@ -580,7 +580,6 @@ impl Owned {
 			// rust2-ffi wrote, since a consumer may put their own crate there since. And the
 			// `FastNative` a Kotlin export wrote beside its binding before it moved into the
 			// rust2.std package's directory, which would define it twice in a build of `kotlin/`.
-			// And the Dart package and its glue, which no export writes any more.
 			obsolete: [
 				"kotlin/FastNative.kt",
 				"src/rt.rs",
@@ -589,13 +588,8 @@ impl Owned {
 				"src/rt/thread.rs",
 				"src/rt/future.rs",
 				"src/dart/runtime.rs",
-				"src/dart/mod.rs",
-				"dart/pubspec.yaml",
-				"dart/hook/build.dart",
 			]
 			.into_iter()
-			.map(PathBuf::from)
-			.chain([PathBuf::from("dart/lib").join(format!("{prefix}.dart"))])
 			.chain(
 				[
 					"std/src/lib.rs",
@@ -608,9 +602,9 @@ impl Owned {
 					"std/Cargo.toml",
 				]
 				.into_iter()
-				.filter(|_| legacy)
-				.map(PathBuf::from),
+				.filter(|_| legacy),
 			)
+			.map(PathBuf::from)
 			// Each part past the first of a split Kotlin binding, `<prefix>_<n>.kt` from 2 on,
 			// which a build of `kotlin/` would compile again beside an export of fewer. Only
 			// one the exporter wrote goes, by its header, never a file of the app's own.

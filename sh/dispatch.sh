@@ -70,10 +70,10 @@ declare -A scope=(
     [sh]='^(sh/((dispatch|coverage|cut|check-mise|frozen|promotion)\.test|cut|check-mise|frozen|promotion)\.py|Cargo\.toml$)'
     # The binding release builder's inputs and rust2-std, with the licenses it ships, the std
     # packages' files beside it (`runtime/std.h`, `std.hpp`, `std.py`, `types.kt`, `module.modulemap`,
-    # `rust2_std/`, `go/std/`), whose versions it checks, and the configs cargo, clippy, rustfmt, and
+    # `go/std/`), whose versions it checks, and the configs cargo, clippy, rustfmt, and
     # git look for in rust2-std's directories above it.
     # Its tests check std.yml, which publishes the std packages, and bindings.yml's builds.
-    [package]='^(ffi/(release/|runtime/(std|types\.kt$|module\.modulemap$|go/std|rust2_std/)|(runtime/)?(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.config/nextest-std\.toml$|\.github/workflows/(std|bindings)\.yml$)'
+    [package]='^(ffi/(release/|runtime/(std|types\.kt$|module\.modulemap$|go/std)|(runtime/)?(\.cargo|\.?(clippy|rustfmt)\.toml|\.git(ignore)?|\.ignore|\.jj)(/|$))|LICENSE-|sh/frozen\.py$|\.config/nextest-std\.toml$|\.github/workflows/(std|bindings)\.yml$)'
     # rust2-release, the workspace release planner, on the repo's stable toolchain.
     [release]='^release/'
     # The model checker, on the repo's stable toolchain, and the freeze checker its lane runs.
