@@ -91,15 +91,15 @@ fn deps(out: &Path) -> PathBuf {
 
 /// What translating fixture `name`, or building it natively, reads besides its program,
 /// arguments, and environment: the fixture, the files beside each directory above it up to
-/// `fixtures/`, such as the `lang` fixtures' harness, the workspace's manifests, lockfile, and
-/// toolchain, cargo's config wherever cargo reads it, `inputs`, and the dep-info `deps` with
+/// `fixtures/`, such as the `lang` fixtures' harness and the fixtures' workspace's manifest
+/// and lockfile, cargo's config wherever cargo reads it, `inputs`, and the dep-info `deps` with
 /// each source it lists. Cargo lists every local file the native build compiled, so a file a
 /// `#[path]` reaches outside the fixture is read too, and an edit that reaches a new one
 /// changes a file already read.
 fn fixture_reads(name: &str, deps: &Path, inputs: &[&Path]) -> Vec<PathBuf> {
 	let fixtures = manifest_dir().join("fixtures");
 	let dir = fixture(name);
-	let mut reads = vec![workspace(), deps.to_path_buf()];
+	let mut reads = vec![deps.to_path_buf()];
 	// But for the target directory `just ts lint` builds a fixture that is its own workspace in.
 	for entry in std::fs::read_dir(&dir).unwrap() {
 		let path = entry.unwrap().path();
@@ -115,8 +115,6 @@ fn fixture_reads(name: &str, deps: &Path, inputs: &[&Path]) -> Vec<PathBuf> {
 			}
 		}
 	}
-	let root = manifest_dir().parent().unwrap().to_path_buf();
-	reads.extend(["Cargo.toml", "Cargo.lock", "rust-toolchain.toml"].map(|file| root.join(file)));
 	let home = std::env::var_os("CARGO_HOME")
 		.map(PathBuf::from)
 		.or_else(|| std::env::home_dir().map(|home| home.join(".cargo")));
