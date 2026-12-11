@@ -1,22 +1,22 @@
-# [M] Consolidate ts/fixtures/lang/* without regressing #474 isolation
+# [M] Consolidate ts/fixtures/lang/* into themed multi-module crates
 
 ## Goal
 
-Cut warm `rust2-ts` CI compile/translation CPU across `ts/fixtures/lang/*`'s ~70 separate Cargo workspace crates (~225s / 41 slow `lang::*` tests on `nixos`) by grouping only analysis-independent modules into shared fixture crates while keeping per-module `expected/` snapshots and separate crates where whole-crate analyses interact—partially superseding `#474`'s one-crate-per-module layout without reintroducing its merge-conflict churn or hiding analysis bugs.
+Cut `rust2-ts`'s per-crate translation, `tsc`, and Node floor across `ts/fixtures/lang/*`'s ~74 single-module crates, paid by every `ts/src` edit, by grouping their modules into ~12–15 themed multi-module crates, each with one `Cargo.toml`, `ts.toml`, `expected/` snapshot directory, `caller.ts`, and test, partially superseding `#474`'s one-crate-per-module layout.
 
-Non-goals: changing `rust2-ts` translation semantics, dropping any fixture case, or modifying `ffi/tests/` (already landed in [kixel-ai/rust2#1557](https://github.com/kixel-ai/rust2/pull/1557)).
+Non-goals: changing `rust2-ts` translation semantics, dropping any fixture case (every case still runs and is asserted), or modifying `ffi/tests/` (already landed in [kixel-ai/rust2#1557](https://github.com/kixel-ai/rust2/pull/1557)).
 
 ## Plan
 
-Decided 2026-12-09 (maintainer, `/quest-plan`): ✅ plan the remaining `ts/fixtures/lang/*` half of [kixel-ai/rust2#1552](https://github.com/kixel-ai/rust2/issues/1552) in `m1` alongside [kixel-ai/rust2#1557](https://github.com/kixel-ai/rust2/pull/1557) (`ffi/tests/runtime.rs` and `ffi/tests/loom.rs`, merged in `8e4147bde4`). This supersedes `#474`'s (`quest/m0/checks/fixture-layout.md`, 2026-11-01) one-crate-per-module rule only where per-module snapshots and whole-crate analysis isolation are preserved; keep the trade-off explicit against `#474`'s 43/71 merge-conflict history and targeted `just ts test lang::<mod>` workflow.
-Amended 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ promoted from `m1` to `m0` as a high-leverage CI velocity win (~225s warm CI CPU paid on every `ts/` run).
+Decided 2026-12-09 (maintainer, `/quest-plan`): ✅ plan the remaining `ts/fixtures/lang/*` half of [kixel-ai/rust2#1552](https://github.com/kixel-ai/rust2/issues/1552), superseding `#474`'s one-crate-per-module rule.
+Amended 2026-12-10 (maintainer, `/quest-plan` backlog audit): ✅ promoted from `m1` to `m0` as a high-leverage CI velocity win.
+Decided 2026-12-11 (maintainer, `/quest-advice`): ✅ consolidate into ~12–15 themed multi-module crates, each with one Cargo.toml, ts.toml, expected/ snapshot dir, caller.ts and one test (rejected: per-module snapshots and lang::<mod> filtering inside grouped crates, because rust2-ts's name census walks the whole crate so siblings' snapshots churn, and per-module tests need cross-process step locking).
 
-- **Audit whole-crate analysis and manifest isolation first**: inspect `ts/fixtures/lang/*` and `ts/tests/fixtures.rs` (`snapshotted()`) to separate crates that MUST stay standalone:
-  - distinct `ts.toml` flags, `Cargo.toml` dependencies/profiles, or deliberate refusal/panic modes;
-  - modules where `ts/src/lower/mod.rs:408-455`'s remaining whole-crate passes (`cloned` closure constructors, `hooked` panic hooks, `cyclic`/`weak_pointers`, or `slices`) would interact across merged modules (note: the old whole-crate copy fixpoint in `copy.rs` was already deleted by `cut-opts-and-unsafe`, so `ts/README.md:1306-1307`'s old `share` rationale is stale).
-- **Keep per-module snapshots & targeted filtering**: inside any grouped crate, keep per-module `expected/` snapshot outputs and module-scoped test filtering (`just ts test lang::<mod>`) rather than one monolithic shared snapshot so concurrent PRs touching different `lang` modules do not collide in the merge queue. Explicitly review and accept any expected snapshot diff caused by grouping before landing.
-- **Measure**: record before/after `just ts test` CPU seconds and wall time on a warm `rust2-ts` edit, and verify full differential parity.
-- **Issue ownership**: [kixel-ai/rust2#1557](https://github.com/kixel-ai/rust2/pull/1557) already merged (`8e4147bde4`), so landing this quest completes [kixel-ai/rust2#1552](https://github.com/kixel-ai/rust2/issues/1552).
+- **Isolate what whole-crate analyses couple**: keep `panics` standalone (the crate-wide `hooked` panic-hook pass in `ts/src/lower/mod.rs`'s `settle`, its `hook` feature's dependencies, and its `edition2018` path dependency), and keep `counts`, whose `Weak::as_ptr` the `cyclic`/`weak_pointers` passes check against every `new_cyclic` in the crate, apart from `borrows`, `dyns`, and `locks`, which call `new_cyclic`. `cloned` and `slices` work per `DefId` and per private field, so they need no isolation.
+- **Balance wall time**: don't merge the already-large crates (`shapes`, `dyns`, `collections`, `hashes`, `iters`) or the heavy Node sweeps (`ints`, `ends`) into one straggler; measure each module's translation and Node CPU to place them.
+- **Keep coverage**: merge each group's callers into one `caller.ts`, keep `snapshotted()`'s harness and std-output coverage on the crates holding `boxes`, `iters`, `shapes`, and `collections`, and have `ts/tests/differential.ts` name a failing input's `<mod>::<case>`.
+- **Docs**: update `ts/README.md`'s fixture layout and `ts/fixtures/Cargo.toml`'s members comment.
+- **Measure**: before/after `just ts test` wall and CPU (rerunnable script, through `nix develop --command quest gate`) unchanged, after a 1-line `ts/src` edit (output-preserving and output-changing), and after a 1-module fixture `.rs` edit.
 
 ## Closes
 
