@@ -48,12 +48,7 @@ Decided 2026-11-30 (maintainer, /quest-run):
 Decided 2026-12-07 (maintainer, [kixel-ai/rust2#1518](https://github.com/kixel-ai/rust2/pull/1518)):
 
 - ✅ Split the quest per binding: Go and Python landed in that PR, and this quest keeps Kotlin (with its `USize`/`ISize`/`U128` wrappers and JNI's `Buf::text`), Dart, and TypeScript (web, Node, and React Native, whose JSI glue converts strings in C++, so it needs its own design choice) (rejected: finish all five bindings in one PR). Kotlin landed in [kixel-ai/rust2#1528](https://github.com/kixel-ai/rust2/pull/1528).
-- ✅ Keep the UTF-8 check in the shared C ABI glue, which every C caller reaches and a binding's unchecked constructor relies on: Dart, TypeScript web and Node, and React Native keep it, and only a binding-private entry point (CPython's, and JNI's here) passes `Buf::text` and skips it (rejected: trusted private entry points for every binding).
-
-React Native's JSI glue now encodes each string's UTF-16 to UTF-8 in C++ (`utf8` in
-`ffi/runtime/rt.jsi.hpp`), throwing on a lone surrogate. With `std.Str` holding its UTF-8,
-the glue reads a `Str`'s bytes as an `ArrayBuffer` view and passes them to the checked C ABI,
-moving encoding and lone-surrogate checking into `Str`'s constructor so the glue converts nothing.
+- ✅ Keep the UTF-8 check in the shared C ABI glue, which every C caller reaches and a binding's unchecked constructor relies on: TypeScript web and Node keep it, and only a binding-private entry point (CPython's, and JNI's here) passes `Buf::text` and skips it (rejected: trusted private entry points for every binding).
 
 Amended 2026-12-10 (maintainer, `/quest-plan` backlog and portfolio audits):
 - ✅ Drop the 2026-11-29 `std.Bool`/`std.U32` primitive alias requirement (matching Go, Python, and Kotlin already landed on `main`).

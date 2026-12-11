@@ -4,7 +4,7 @@
 
 Ship a `rustc_driver` crate-boundary monomorphization and poll-first `--deny-async` linter in `rust2` ([boundary-lint](/quest/m2/rust-lite/boundary-lint.md); the `panic-abort` benchmark variant moved to [m1/vango](/quest/m1/vango/bench-panic-abort.md)) so `rust2-ffi` and `moq` catch unboxed `tokio::spawn`, unboxed boundary `pub async fn` RPITs, and leaked `async fn`s without forking `rustc`.
 
-Non-goals: adding config files to consumers, shipping custom dev-erased `BTreeMap`/`HashMap` replacements (`erased-collections`, dropped 2026-12-10), or maintaining a custom `reflect!` JSON codec (`reflection-json`, dropped 2026-12-10).
+Non-goals: adding config files to consumers, regressing release hot-path throughput without measurement (`boundary-lint`'s boxing rules target cold/control-plane boundaries and gate adoption on `swole` runtime benchmarks), shipping custom dev-erased `BTreeMap`/`HashMap` replacements (`erased-collections`, dropped 2026-12-10), or maintaining a custom `reflect!` JSON codec (`reflection-json`, dropped 2026-12-10).
 
 ## Plan
 

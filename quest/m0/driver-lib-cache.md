@@ -21,7 +21,7 @@ Each `src/main.rs` shrinks to the entry point: `#![feature(rustc_private)]`, `ex
 
 `rust2-ffi`'s reuse key hashes the running executable (`ffi/src/reuse.rs`), which still changes whenever the library does, so the fixtures' caches stay correct with no change.
 
-Verify on Linux, where the bypass is: before and after, `mbx analyze` on the driver build (`rust2-ffi`, `rust2-ts`, plus any other driver still in the workspace before [delete-lean-and-pub](/quest/m0/delete-lean-and-pub.md) lands) from an emptied target with a filled store. After, each driver's library is a hit and the only `unmodeled-link-argument` bypasses left are the binaries' links; record both reports and the uncached seconds in the PR. Run each binary directly with `LD_LIBRARY_PATH` unset to show the rpath still serves it.
+Verify on Linux, where the bypass is: before and after, `mbx analyze` on `cargo build -p rust2-ffi -p rust2-ts` from an emptied target with a filled store (leaving `rust2-lean` and `rust2-pub` untouched for [delete-lean-and-pub](/quest/m0/delete-lean-and-pub.md)). After, each kept driver's library is a hit and the only `unmodeled-link-argument` bypasses left are those two binaries' links; record both reports and the uncached seconds in the PR. Run each binary directly with `LD_LIBRARY_PATH` unset to show the rpath still serves it.
 
 ## Hosts
 

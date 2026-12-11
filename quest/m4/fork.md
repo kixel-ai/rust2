@@ -139,7 +139,7 @@ combining `vango` and a `rustc` fork from day one).
 
 - [Benchmark vango-cache parity against mbx 2.0 and file fleet cutover issues](/quest/m0/vango-cache/parity-and-cutover.md) - establishes stock-`rustc` fleet cache hit rates across Linux, macOS, and Windows
 - [vango: Cargo replacement over stock rustc](/quest/m1/vango/README.md) - establishes the stock-`rustc` build-orchestrator ceiling
-- [rust-lite: dev-erased primitives and zero-syn reflection](/quest/m2/rust-lite/README.md) - establishes the library-level monomorphization ceiling
+- [rust-lite: crate-boundary monomorphization and poll-first linting](/quest/m2/rust-lite/README.md) - establishes the crate-boundary monomorphization ceiling
 
 ## Related
 

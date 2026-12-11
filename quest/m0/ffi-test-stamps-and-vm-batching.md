@@ -15,7 +15,7 @@ Decided 2026-12-10 (maintainer `/quest-plan`, tightened in PR review):
 
 Implementation:
 - **Measure first, then narrow any leaky `Step` inputs:**
-  - Instrument `ffi/tests/fixtures/step.rs` on a one-line output-changing edit to `ffi/src/kotlin.rs` (changing `rust2-ffi`'s binary hash and only `out/kotlin/*`) and log which `Step`s miss across the other 9 languages (`api_*` and `shapes::gate::*`) and which specific read path changed.
+  - Instrument `ffi/tests/fixtures/step.rs` on a one-line output-changing edit to `ffi/src/kotlin.rs` (changing `rust2-ffi`'s binary hash and only `out/kotlin/*`) and log which `Step`s miss across the other kept languages (`api_*` and `shapes::gate::*`) and which specific read path changed.
   - Fix any step that misses due to reading the whole `out/` directory, `api.json`, or an unrelated language's files rather than its own emitted subdirectory (`out/<lang>`), glue library artifact, test source, and toolchain version. Leave steps that already hit unchanged.
 - **Batch compatible non-aborting VM/runtime sub-cases:**
   - In `api_kotlin`, `api_python`, `api_web`, and `api_node` (skipping C# and Dart, which [delete-unused-ffi-targets](/quest/m0/delete-unused-ffi-targets.md) removes), add a single-process batch mode to the language test driver (`api.kt`, `api.py`, `api.ts`, `node.ts`) that executes compatible non-aborting suites (`transcript`, `payloads`, `outputs`, `returns`, `checks`, `futures`, `owned`, `shared`, and `Caller` where classpath/library-path match) inside one VM startup, printing delimited sections that Rust asserts against native transcripts identically to today.

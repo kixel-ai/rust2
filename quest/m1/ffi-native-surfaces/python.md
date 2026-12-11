@@ -2,7 +2,7 @@
 
 ## Goal
 
-Wire `Ref[T]` and `RefMut[T]` directly into `rust2-py` (keeping `cp311-abi3` and `cp315-abi3t` floors) with single-signature owned-handle `&T`/`&mut T` parameters (skipping throwaway strict `.as_ref()`/`.as_mut()` on owned handles), two-step `Loan[T]` context managers for resource-holding borrows, and `.pyi` stubs aligned with [check-once](/quest/m1/ffi-rs/check-once.md)'s runtime-checked scalar constructors.
+Wire `Ref[T]` and `RefMut[T]` directly into `rust2-py` (keeping the `cp311-abi3` wheel floor) with single-signature owned-handle `&T`/`&mut T` parameters (skipping throwaway strict `.as_ref()`/`.as_mut()` on owned handles), two-step `Loan[T]` context managers for resource-holding borrows, and `.pyi` stubs aligned with [check-once](/quest/m1/ffi-rs/check-once.md)'s runtime-checked scalar constructors.
 
 Non-goals: wrapping lock-free epoch `Ref[T]` values in mandatory `Loan` context managers when they hold no lock between calls, replacing runtime scalar validation with unchecked `typing.NewType`, or claiming `mypy`/`pyright` catch unused `Loan` objects or raw `__enter__()` calls.
 

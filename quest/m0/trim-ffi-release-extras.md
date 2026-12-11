@@ -2,9 +2,9 @@
 
 ## Goal
 
-Remove `cp315-abi3t` free-threaded Python wheels, CPS (`lib/cps/*.cps`) C/C++ package metadata, and the three extra cross-OS Python sdist rebuild consumer jobs (Alpine musl, Intel macOS, Windows arm64) from `ffi/release/` and `.github/workflows/bindings.yml`, keeping standard `cp311-abi3` wheels, CMake/pkg-config archives, and all 8 kept targets' primary release checks.
+Remove `cp315-abi3t` free-threaded Python wheels, CPS (`lib/cps/*.cps`) C/C++ package metadata, and the three cross-OS Python `python-sdist` CI consumer rebuild jobs (Alpine musl, Intel macOS, Windows arm64) from `ffi/release/` and `.github/workflows/bindings.yml`, while keeping `cp311-abi3` wheels, the published Python sdist (verified by local `ffi/release/test_package.py` checks), CMake/pkg-config archives, and all 8 kept targets' primary release checks.
 
-Non-goals: removing `moq-packages`'s per-crate split or `default`/`all` native variants, removing `cp311-abi3` wheels, or removing CMake and pkg-config support.
+Non-goals: removing `moq-packages`'s per-crate split or `default`/`all` native variants, removing `cp311-abi3` wheels, stopping publication of the Python sdist, or removing CMake and pkg-config support.
 
 ## Plan
 
@@ -14,7 +14,7 @@ Decided 2026-12-10 (maintainer, `/quest-plan` portfolio audit):
 Implementation:
 - **Python wheels (`ffi/release/package.py`, `ffi/release/backend.py`, `.github/workflows/bindings.yml`):**
   - Drop `cp315-abi3t` free-threaded wheel building, tagging, and verification, shipping `cp311-abi3` wheels alone.
-  - Drop the 3 extra `python-sdist` consumer rebuild jobs on Alpine musl, Intel macOS, and Windows arm64 (keeping the sdist artifact or local smoke test only if trivial, otherwise dropping the extra cross-OS sdist consumer matrix).
+  - Keep building and publishing the Python sdist (covered by `ffi/release/test_package.py` archive and rebuild tests), and remove only the three cross-OS `python-sdist` CI consumer rebuild jobs (Alpine musl, Intel macOS, Windows arm64) from `.github/workflows/bindings.yml`.
 - **C and C++ archives (`ffi/release/package.py`, `.github/workflows/bindings.yml`):**
   - Drop `lib/cps/<lib>.cps` generation and CPS consumer verification, keeping CMake (`lib/cmake/<lib>/<lib>-config.cmake`) and `pkg-config` (`lib/pkgconfig/<lib>.pc`).
 - Update `ffi/release/README.md` and `ffi/tests/` for the trimmed matrix and verify `just ci` passes.
