@@ -575,6 +575,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "vango-shim"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "vango-cache",
+]
+
+[[package]]
 name = "vangod"
 version = "0.1.0"
 dependencies = [

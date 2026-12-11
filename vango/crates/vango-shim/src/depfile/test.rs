@@ -1,0 +1,29 @@
+use super::*;
+
+#[test]
+fn rustc_dep_info() {
+	let text = "/t/deps/m-abc.d: src/main.rs src/a\\ b.rs /o/out/gen.rs\n\n/t/deps/m-abc: src/main.rs src/a\\ b.rs /o/out/gen.rs\n\nsrc/main.rs:\nsrc/a\\ b.rs:\n/o/out/gen.rs:\n\n# env-dep:HOME=/home/u\n# env-dep:OPTIONAL\n# env-dep:HOME=/home/u\n";
+	assert_eq!(
+		Make::parse(text),
+		Make {
+			inputs: vec!["src/main.rs".into(), "src/a b.rs".into(), "/o/out/gen.rs".into()],
+			env: vec!["HOME".into(), "OPTIONAL".into()],
+		}
+	);
+}
+
+#[test]
+fn lld_dependency_file() {
+	let text = "out/m: \\\n  /lib/crt1.o \\\n  C:\\lib\\x$$y.a \\\n  /a\\#b.o\n\n/lib/crt1.o:\n";
+	assert_eq!(
+		Make::parse(text).inputs,
+		["/lib/crt1.o", "C:\\lib\\x$y.a", "/a#b.o"]
+	);
+}
+
+#[test]
+fn ld64_dependency_info() {
+	let bytes = b"\x00ld64-951\x00\x10/usr/lib/libSystem.tbd\x00\x11/missing.a\x00\x10/o/a.o\x00\x40/out/bin\x00";
+	assert_eq!(dependency_info(bytes).unwrap(), ["/usr/lib/libSystem.tbd", "/o/a.o"]);
+	assert!(dependency_info(b"\x10/unterminated").is_err());
+}

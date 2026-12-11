@@ -1,0 +1,119 @@
+//! Machine-specific path prefixes rewritten to stable tokens, so keys and stored text match across worktrees.
+
+use std::path::Path;
+
+/// A token marks itself with bytes no path or diagnostic contains, so expanding never touches other text.
+const MARK: u8 = 0x01;
+
+/// One root's raw spelling and its JSON-escaped spelling, which differ only for paths with `\` or `"`.
+struct Root {
+	token: Vec<u8>,
+	raw: Vec<u8>,
+	json_token: Vec<u8>,
+	json: Vec<u8>,
+}
+
+/// The prefixes one invocation rewrites, longest first so a nested root wins over its parent.
+pub struct Roots {
+	roots: Vec<Root>,
+}
+
+/// Text that already holds a token, which a round trip could not restore.
+#[derive(Debug)]
+pub struct Collision;
+
+impl Roots {
+	/// Name each root once. A root that is missing or not UTF-8 rewrites nothing.
+	pub fn new<'a>(roots: impl IntoIterator<Item = (&'static str, Option<&'a Path>)>) -> Self {
+		let mut roots: Vec<Root> = roots
+			.into_iter()
+			.filter_map(|(name, path)| {
+				let raw = path?.to_str()?.trim_end_matches(['/', '\\']);
+				if raw.is_empty() {
+					return None;
+				}
+				let json = serde_json::to_string(raw).expect("a string serializes");
+				Some(Root {
+					token: [&[MARK], name.as_bytes(), &[MARK]].concat(),
+					raw: raw.as_bytes().to_vec(),
+					json_token: [&[MARK], name.as_bytes(), b"/json", &[MARK]].concat(),
+					json: json.as_bytes()[1..json.len() - 1].to_vec(),
+				})
+			})
+			.collect();
+		roots.sort_by_key(|root| std::cmp::Reverse(root.raw.len()));
+		Self { roots }
+	}
+
+	/// Replace each root at a path boundary with its token.
+	pub fn normalize(&self, text: &[u8]) -> Result<Vec<u8>, Collision> {
+		if text.contains(&MARK) {
+			return Err(Collision);
+		}
+		let mut out = Vec::with_capacity(text.len());
+		let mut i = 0;
+		'scan: while i < text.len() {
+			if i == 0 || !path_byte(text[i - 1]) {
+				for root in &self.roots {
+					for (spelling, token) in [(&root.raw, &root.token), (&root.json, &root.json_token)] {
+						let end = i + spelling.len();
+						if text[i..].starts_with(spelling) && text.get(end).is_none_or(|&next| !name_byte(next)) {
+							out.extend_from_slice(token);
+							i = end;
+							continue 'scan;
+						}
+					}
+				}
+			}
+			out.push(text[i]);
+			i += 1;
+		}
+		Ok(out)
+	}
+
+	/// A UTF-8 string's normalized form.
+	pub fn normalize_str(&self, text: &str) -> Result<String, Collision> {
+		Ok(String::from_utf8(self.normalize(text.as_bytes())?).expect("tokens are UTF-8"))
+	}
+
+	/// Replace each token with this invocation's spelling of its root. A token for a root this
+	/// invocation lacks stays, which `Self::resolves` lets a caller refuse first.
+	pub fn expand(&self, text: &[u8]) -> Vec<u8> {
+		let mut out = Vec::with_capacity(text.len());
+		let mut i = 0;
+		'scan: while i < text.len() {
+			if text[i] == MARK {
+				for root in &self.roots {
+					for (token, spelling) in [(&root.token, &root.raw), (&root.json_token, &root.json)] {
+						if text[i..].starts_with(token) {
+							out.extend_from_slice(spelling);
+							i += token.len();
+							continue 'scan;
+						}
+					}
+				}
+			}
+			out.push(text[i]);
+			i += 1;
+		}
+		out
+	}
+
+	/// Whether every token in the text names a root this invocation has.
+	pub fn resolves(&self, text: &[u8]) -> bool {
+		!self.expand(text).contains(&MARK)
+	}
+}
+
+/// A byte that continues a path component, so a root match must not end before it.
+fn name_byte(byte: u8) -> bool {
+	byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.' | b'+' | b'@' | b'~') || byte >= 0x80
+}
+
+/// A byte inside a path, so a root match must not start after it.
+fn path_byte(byte: u8) -> bool {
+	name_byte(byte) || matches!(byte, b'/' | b'\\')
+}
+
+#[cfg(test)]
+mod test;

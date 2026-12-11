@@ -1,0 +1,257 @@
+//! What one rustc invocation compiles, from the arguments Cargo passed its wrapper.
+
+use std::{
+	ffi::OsString,
+	fs,
+	path::PathBuf,
+};
+
+/// Options whose value is the next argument when not joined with `=`.
+const VALUED: &[&str] = &[
+	"--cfg",
+	"--check-cfg",
+	"-L",
+	"-l",
+	"--crate-type",
+	"--crate-name",
+	"--edition",
+	"--emit",
+	"--print",
+	"-o",
+	"--out-dir",
+	"--explain",
+	"--target",
+	"-W",
+	"--warn",
+	"-A",
+	"--allow",
+	"-D",
+	"--deny",
+	"-F",
+	"--forbid",
+	"--force-warn",
+	"--cap-lints",
+	"-C",
+	"--codegen",
+	"-Z",
+	"--error-format",
+	"--json",
+	"--color",
+	"--diagnostic-width",
+	"--remap-path-prefix",
+	"--env-set",
+	"--extern",
+	"--sysroot",
+];
+
+/// Cargo's call: the programs it named, then rustc's own arguments.
+pub struct Call {
+	/// A workspace wrapper, when Cargo chained one, then the compiler.
+	pub programs: Vec<OsString>,
+	/// Rustc's arguments as Cargo passed them, argfiles unread.
+	pub args: Vec<OsString>,
+}
+
+impl Call {
+	/// Split `[shim, program, (program,) args...]`. Cargo puts `RUSTC_WORKSPACE_WRAPPER` before rustc, and
+	/// starts rustc's own arguments with an option, so a second leading non-option is the compiler.
+	pub fn split(mut argv: Vec<OsString>) -> Option<Self> {
+		if argv.len() < 2 {
+			return None;
+		}
+		argv.remove(0);
+		let chained = argv.get(1).is_some_and(|arg| {
+			let arg = arg.to_string_lossy();
+			!arg.starts_with('-') && !arg.starts_with('@') && !arg.ends_with(".rs")
+		});
+		let args = argv.split_off(if chained { 2 } else { 1 });
+		Some(Self { programs: argv, args })
+	}
+
+	/// The compiler, after any workspace wrapper.
+	pub fn compiler(&self) -> &OsString {
+		self.programs.last().expect("a call names a compiler")
+	}
+}
+
+/// A compile the cache can serve.
+#[derive(Debug)]
+pub struct Unit {
+	/// Rustc's arguments with argfiles read, which the key hashes.
+	pub args: Vec<String>,
+	pub out_dir: PathBuf,
+	/// Every output file's name starts with this, after an optional `lib`.
+	pub stem: String,
+	pub target: Option<String>,
+	pub sysroot: Option<PathBuf>,
+	/// The linker rustc would run, when the crate links: `-C linker`'s, or `None` for the target default.
+	pub link: Option<Option<String>>,
+	pub externs: Vec<PathBuf>,
+	/// Static native libraries rustc bundles into an rlib itself.
+	pub statics: Vec<PathBuf>,
+}
+
+impl Unit {
+	/// Read the arguments, or say why the call passes through uncached.
+	pub fn plan(args: &[OsString]) -> Result<Self, String> {
+		let args = expand(args)?;
+		let mut crate_name = None;
+		let mut out_dir = None;
+		let mut extra = String::new();
+		let mut target = None;
+		let mut sysroot = None;
+		let mut crate_types = Vec::new();
+		let mut emits = Vec::new();
+		let mut test = false;
+		let mut linker = None;
+		let mut externs = Vec::new();
+		let mut search = Vec::new();
+		let mut statics = Vec::new();
+		let mut i = 0;
+		while i < args.len() {
+			let arg = args[i].as_str();
+			let (flag, value) = match VALUED.iter().find_map(|flag| split(arg, flag).map(|value| (*flag, value))) {
+				Some((flag, Some(value))) => (flag, value),
+				Some((flag, None)) => {
+					i += 1;
+					(flag, args.get(i).ok_or(format!("{flag} needs a value"))?.as_str())
+				}
+				None => {
+					match arg {
+						"--test" => test = true,
+						"-" => return Err("reads stdin".into()),
+						"-V" | "-vV" | "--version" | "-h" | "--help" => return Err("not a compile".into()),
+						_ => {}
+					}
+					i += 1;
+					continue;
+				}
+			};
+			i += 1;
+			match flag {
+				"--crate-name" => crate_name = Some(value.to_owned()),
+				"--out-dir" => out_dir = Some(PathBuf::from(value)),
+				"--target" => target = Some(value.to_owned()),
+				"--sysroot" => sysroot = Some(PathBuf::from(value)),
+				"--crate-type" => crate_types.extend(value.split(',').map(str::to_owned)),
+				"--emit" => emits.extend(value.split(',').map(str::to_owned)),
+				"--print" | "--explain" => return Err("prints".into()),
+				"-o" => return Err("names its output file".into()),
+				"-C" | "--codegen" => match value.split_once('=') {
+					Some(("extra-filename", value)) => extra = value.to_owned(),
+					Some(("linker", value)) => linker = Some(value.to_owned()),
+					_ => {}
+				},
+				"--extern" => {
+					// `[opts:]name[=path]`; a bare name resolves through `-L` and reads nothing new.
+					if let Some((_, path)) = value.split_once('=') {
+						externs.push(PathBuf::from(path));
+					}
+				}
+				"-L" => {
+					let (kind, dir) = value.split_once('=').unwrap_or(("all", value));
+					if matches!(kind, "native" | "all") {
+						search.push(PathBuf::from(dir));
+					}
+				}
+				"-l" => {
+					let (kind, name) = value.split_once('=').unwrap_or(("dylib", value));
+					let name = name.split_once(':').map_or(name, |(name, _)| name);
+					if kind.split(':').next() == Some("static") {
+						statics.push(name.to_owned());
+					}
+				}
+				_ => {}
+			}
+		}
+		let crate_name = crate_name.ok_or("names no crate")?;
+		if crate_name == "___" {
+			return Err("probes the compiler".into());
+		}
+		let out_dir = out_dir.ok_or("names no output directory")?;
+		if emits.iter().any(|emit| emit.contains('=')) {
+			return Err("emits to a named path".into());
+		}
+		if !emits.iter().any(|emit| emit == "dep-info") {
+			return Err("writes no dep-info".into());
+		}
+		let links = emits.iter().any(|emit| emit == "link")
+			&& (test
+				|| crate_types
+					.iter()
+					.any(|kind| matches!(kind.as_str(), "bin" | "dylib" | "cdylib" | "proc-macro")));
+		let statics = statics
+			.into_iter()
+			.map(|name| find_static(&search, &name))
+			.collect::<Result<_, _>>()?;
+		Ok(Self {
+			args,
+			stem: format!("{crate_name}{extra}"),
+			out_dir,
+			target,
+			sysroot,
+			link: links.then_some(linker),
+			externs,
+			statics,
+		})
+	}
+
+	/// Whether rustc could have written this file in the output directory for this crate.
+	pub fn owns(&self, name: &str) -> bool {
+		let name = name.strip_prefix("lib").filter(|rest| rest.starts_with(&self.stem)).unwrap_or(name);
+		name.strip_prefix(&self.stem).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+	}
+}
+
+/// `--flag value`, `--flag=value`, or for a short flag `-Xvalue`.
+fn split<'a>(arg: &'a str, flag: &str) -> Option<Option<&'a str>> {
+	let rest = arg.strip_prefix(flag)?;
+	if rest.is_empty() {
+		return Some(None);
+	}
+	if let Some(value) = rest.strip_prefix('=') {
+		return Some(Some(value));
+	}
+	(!flag.starts_with("--")).then_some(Some(rest))
+}
+
+/// Read `@path` argfiles, one argument per line, as rustc does.
+fn expand(args: &[OsString]) -> Result<Vec<String>, String> {
+	let mut out = Vec::with_capacity(args.len());
+	for arg in args {
+		let arg = arg.to_str().ok_or("passes a non-UTF-8 argument")?;
+		match arg.strip_prefix('@') {
+			Some(path) if !path.starts_with("shell:") => {
+				let text = fs::read_to_string(path).map_err(|error| format!("reading argfile {path}: {error}"))?;
+				out.extend(text.lines().map(str::to_owned));
+			}
+			Some(_) => return Err("passes a shell argfile".into()),
+			None => out.push(arg.to_owned()),
+		}
+	}
+	Ok(out)
+}
+
+fn find_static(search: &[PathBuf], name: &str) -> Result<PathBuf, String> {
+	search
+		.iter()
+		.flat_map(|dir| [dir.join(format!("lib{name}.a")), dir.join(format!("{name}.lib"))])
+		.find(|path| path.is_file())
+		.ok_or(format!("static library {name} is not in a search path"))
+}
+
+/// The linker rustc runs for a target when no `-C linker` names one.
+pub fn default_linker(target: &str) -> &'static str {
+	if target.contains("-msvc") {
+		"link.exe"
+	} else if target == "wasm32-wasip2" {
+		"wasm-component-ld"
+	} else if target.starts_with("wasm") {
+		"rust-lld"
+	} else {
+		"cc"
+	}
+}
+
+#[cfg(test)]
+mod test;

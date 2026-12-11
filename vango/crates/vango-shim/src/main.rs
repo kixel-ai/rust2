@@ -1,0 +1,95 @@
+//! `vango-shim`: Cargo's `RUSTC_WRAPPER` backed by `vangod`, the linker it interposes, and a `cargo` that
+//! sets itself as the wrapper.
+
+mod cache;
+mod cargo;
+mod compile;
+mod depfile;
+mod link;
+mod roots;
+mod rustc;
+mod state;
+
+use std::{
+	env,
+	ffi::{OsStr, OsString},
+	io,
+	path::{Path, PathBuf},
+	process::{Command, ExitCode, ExitStatus},
+};
+
+fn main() -> ExitCode {
+	let args: Vec<OsString> = env::args_os().collect();
+	if env::var_os(link::LINKER).is_some() {
+		return link::run(args);
+	}
+	let name = args
+		.first()
+		.map(Path::new)
+		.and_then(Path::file_stem)
+		.unwrap_or_default();
+	if name == "cargo" {
+		return cargo::run(args);
+	}
+	match rustc::Call::split(args) {
+		Some(call) => compile::run(call),
+		None => {
+			eprintln!("vango-shim: run as Cargo's RUSTC_WRAPPER, with the compiler and its arguments");
+			ExitCode::FAILURE
+		}
+	}
+}
+
+/// Run a command in place of this process, as if Cargo had run it.
+fn replace(mut command: Command) -> ExitCode {
+	#[cfg(unix)]
+	{
+		use std::os::unix::process::CommandExt;
+		let error = command.exec();
+		eprintln!("vango-shim: running {}: {error}", command.get_program().display());
+		ExitCode::FAILURE
+	}
+	#[cfg(not(unix))]
+	match command.status() {
+		Ok(status) => exit(status),
+		Err(error) => {
+			eprintln!("vango-shim: running {}: {error}", command.get_program().display());
+			ExitCode::FAILURE
+		}
+	}
+}
+
+/// The exit code a child's status maps to. A signal becomes a failure.
+fn exit(status: ExitStatus) -> ExitCode {
+	match status.code().and_then(|code| u8::try_from(code).ok()) {
+		Some(code) => ExitCode::from(code),
+		None => ExitCode::FAILURE,
+	}
+}
+
+/// The file a program name runs: a path as is, or a bare name through `PATH`.
+fn which(program: &OsStr) -> io::Result<PathBuf> {
+	let path = Path::new(program);
+	if path.components().count() > 1 {
+		return Ok(path.to_path_buf());
+	}
+	let exts: Vec<OsString> = if cfg!(windows) && path.extension().is_none() {
+		env::var_os("PATHEXT")
+			.map(|exts| env::split_paths(&exts).map(|ext| ext.into_os_string()).collect())
+			.unwrap_or_else(|| vec![".exe".into()])
+	} else {
+		vec![OsString::new()]
+	};
+	env::var_os("PATH")
+		.iter()
+		.flat_map(env::split_paths)
+		.flat_map(|dir| {
+			exts.iter().map(move |ext| {
+				let mut name = program.to_os_string();
+				name.push(ext);
+				dir.join(name)
+			})
+		})
+		.find(|candidate| candidate.is_file())
+		.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("{} is not on PATH", path.display())))
+}

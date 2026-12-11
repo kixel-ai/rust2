@@ -145,7 +145,7 @@ impl Role {
 	}
 
 	/// The one namespace this role may write.
-	pub(crate) fn writes(self) -> Option<Namespace> {
+	pub fn writes(self) -> Option<Namespace> {
 		match self {
 			Self::Agent => Some(Namespace::Agent),
 			Self::CiPublic => Some(Namespace::Public),
@@ -153,6 +153,19 @@ impl Role {
 			Self::ReleasePublic => Some(Namespace::ReleasePublic),
 			Self::ReleasePrivate => Some(Namespace::ReleasePrivate),
 			Self::Admin | Self::NixPublic | Self::NixPrivate => None,
+		}
+	}
+
+	/// The namespaces this role may read, in the order a client should look them up: its own writes
+	/// first, then the widest shared result.
+	pub fn reads(self) -> &'static [Namespace] {
+		match self {
+			Self::Admin => &[],
+			Self::Agent => &[Namespace::Agent, Namespace::Public, Namespace::ReleasePublic],
+			Self::NixPublic | Self::CiPublic => &[Namespace::Public, Namespace::ReleasePublic],
+			Self::NixPrivate | Self::CiPrivate => &[Namespace::Private, Namespace::ReleasePrivate],
+			Self::ReleasePublic => &[Namespace::ReleasePublic],
+			Self::ReleasePrivate => &[Namespace::ReleasePrivate],
 		}
 	}
 }
@@ -180,15 +193,7 @@ impl Access {
 			Self::Owner if namespace == Namespace::Local => 0,
 			#[cfg(target_os = "linux")]
 			Self::System(role, uid) => {
-				let permitted = role.writes() == Some(namespace)
-					|| !_write
-						&& matches!(
-							(role, namespace),
-							(Role::Agent | Role::NixPublic, Namespace::Public)
-								| (Role::NixPrivate, Namespace::Private)
-								| (Role::Agent | Role::NixPublic | Role::CiPublic, Namespace::ReleasePublic)
-								| (Role::NixPrivate | Role::CiPrivate, Namespace::ReleasePrivate)
-						);
+				let permitted = role.writes() == Some(namespace) || !_write && role.reads().contains(&namespace);
 				if !permitted {
 					return Err(denied());
 				}
