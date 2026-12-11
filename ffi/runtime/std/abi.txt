@@ -7,12 +7,6 @@ abi 2
 borrow.rs: pub const EXCLUSIVE : usize = usize : : MAX ;
 borrow.rs: pub const TAKEN : usize = usize : : MAX - 1 ;
 borrow.rs: pub const RESERVED : usize = usize : : MAX - 2 ;
-dart.rs: const WAKE : i64 = 0 ;
-dart.rs: const DROP : i64 = 1 ;
-dart.rs: const RUN : i64 = 2 ;
-dart.rs: # [ repr ( C ) ] struct Table { major : i32 , minor : i32 , functions : * const Entry , }
-dart.rs: # [ repr ( C ) ] struct Entry { name : * const c_char , function : * const c_void , }
-dart.rs: # [ repr ( C ) ] pub struct Relay { pub f : * const c_void , pub token : * mut c_void , pub home : & ' static Home , }
 future.rs: # [ repr ( C ) ] # [ derive ( Clone , Copy ) ] pub struct Waker { pub wake : Option < unsafe extern "C" fn ( * mut c_void ) > , pub drop : Option < unsafe extern "C" fn ( * mut c_void ) > , pub data : * mut c_void , }
 future.rs: pub const PENDING : i32 = 0 ;
 future.rs: pub const READY : i32 = 1 ;

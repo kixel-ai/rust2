@@ -1,7 +1,7 @@
 // Sends every Gradle build of a job to Google's mirror of Maven Central: repo.maven.apache.org,
 // where the plugin portal also redirects Central's artifacts, blocks some runners' IPs for
 // hours, answering 404 or 429 with a retry-after no retry outlasts. A job installs it in
-// Gradle's init.d, so it reaches the builds a consumer's app includes, such as Flutter's own.
+// Gradle's init.d, so it reaches the builds a consumer's app includes.
 val mirror = uri("https://maven-central.storage-download.googleapis.com/maven2/")
 
 fun RepositoryHandler.mirrorCentral() = withType(MavenArtifactRepository::class.java).configureEach {

@@ -1474,7 +1474,7 @@ struct Built {
 	out: PathBuf,
 	/// The Python module beside its extension.
 	python: PathBuf,
-	/// Where cargo built the static library and the shared one Kotlin and Dart load.
+	/// Where cargo built the static library and the shared one Kotlin loads.
 	lib: PathBuf,
 	/// What a program linking the static library links besides, as rustc prints it.
 	native: Vec<String>,
@@ -1505,25 +1505,25 @@ fn build(name: &str, shapes: &[Shape], drawn: Option<u64>) -> Built {
 		&out,
 	);
 	let target = krate.dir.join("glue");
-	let build = |target: &Path, feature: &str| {
+	let build = |target: &Path, feature: &str, flags: &str| {
 		run(cargo()
 			.args(["build", "--quiet", "--locked", "--manifest-path"])
 			.arg(out.join("Cargo.toml"))
 			.arg("--target-dir")
 			.arg(target)
 			.args(["--features", feature])
-			.env("RUSTFLAGS", "-D warnings --print=native-static-libs"))
+			.env("RUSTFLAGS", format!("-D warnings --print=native-static-libs {flags}")))
 	};
 	// As the api fixture's: the CPython extension builds apart, in a target directory of its
 	// own, and is copied beside a copy of the Python, as the export's directory holds only
 	// what it wrote, which its stamp digests.
 	let glue_python = krate.dir.join("glue-python");
-	build(&glue_python, "python");
+	build(&glue_python, "python", "");
 	let lib = super::shared(name);
 	let python = krate.dir.join("python");
 	step::copy(&glue_python.join("debug").join(&lib), &python.join(&lib));
 	super::copy_python(&out, name, &python);
-	let built = build(&target, "kotlin,dart");
+	let built = build(&target, "kotlin", super::C_ABI);
 	let native = super::native_libs(&built);
 	Built {
 		krate,
@@ -3088,173 +3088,6 @@ fn csharp(built: &Built, calls: &[Call]) -> String {
 	out
 }
 
-/// The Dart driver, which prints each digest, a `U64`, unsigned. Each shape's calls are
-/// a function of their own: in one `main` of the nightly set's 37,000 lines, the VM let
-/// a `try350` exception its `on` clause names go uncaught, which alone it catches.
-fn dart(built: &Built, calls: &[Call]) -> String {
-	let name = built.name();
-	let source = std::fs::read_to_string(built.out.join("dart/lib").join(format!("{name}.dart"))).unwrap();
-	let mut sinks = String::new();
-	// Each sink's class, defined by its first call the driver runs.
-	let mut echoes = std::collections::BTreeSet::new();
-	let mut body = String::new();
-	let mut shapes = Vec::new();
-	for call in calls {
-		if shapes.last() != Some(&call.n) {
-			if !shapes.is_empty() {
-				body.push_str("}\n\n");
-			}
-			let _ = writeln!(body, "Future<void> shape{}() async {{", call.n);
-			shapes.push(call.n);
-		}
-		// A seed as the `int` of its bits.
-		let u = |seed: u64| format!("s.U64.fromBits({})", seed as i64);
-		let Call { n, seed, .. } = *call;
-		let other = call.other();
-		let label = call.label();
-		let make = |seed: u64| format!("s.make{n}({})", u(seed));
-		let digest = |v: &str| format!("${{s.digest{n}({v}).toRadixString(10)}}");
-		let value = match call.kind {
-			Kind::Echo => format!("s.digest{n}(s.echo{n}({}))", make(seed)),
-			Kind::Lent => format!("s.lent{n}({}, s.digest{n})", u(seed)),
-			Kind::Peek => format!("s.peek{n}({}, s.digest{n})", u(seed)),
-			Kind::Made => format!("s.made{n}({}, s.make{n})", u(seed)),
-			Kind::Later => format!("s.digest{n}(await s.later{n}({}))", make(seed)),
-			Kind::Try => {
-				// What it throws: an exception holding the value, or the value, which is one.
-				let declared = declaration(&source, &format!("try{n}("));
-				let ty = declared.split_once(" try").unwrap().0;
-				let at = source.find(declared).unwrap();
-				let body_ = &source[at..at + source[at..].find("\n}\n").unwrap()];
-				let thrown = body_.split_once("throw ").expect("try_N throws").1;
-				let thrown = &thrown[..thrown.find(['(', '.']).unwrap()];
-				let wraps = source.contains(&format!("\nfinal class {thrown} implements Exception {{\n\tfinal "));
-				let (thrown, error) = match wraps {
-					true => (thrown, "e.error"),
-					false => (ty, "e"),
-				};
-				let _ = writeln!(
-					body,
-					"  try {{\n    final v = s.try{n}({});\n    print('{label} ok {}');\n  }} on s.{thrown} catch (e) {{\n    print('{label} err {}');\n  }}",
-					u(seed),
-					digest("v"),
-					digest(error)
-				);
-				continue;
-			}
-			Kind::Swap => {
-				// A value is passed in a `Mut`, which Rust writes back; an object is borrowed.
-				let boxed = declaration(&source, &format!("swap{n}(")).contains("(Mut<");
-				let (v, after) = match boxed {
-					true => (format!("s.Mut({})", make(seed)), "v.value"),
-					false => (make(seed), "v"),
-				};
-				let _ = writeln!(
-					body,
-					"  {{\n    final v = {v};\n    final d = s.swap{n}(v, {});\n    print('{label} ${{d.toRadixString(10)}} {}');\n  }}",
-					u(other),
-					digest(after)
-				);
-				continue;
-			}
-			Kind::Pair => format!("s.pair{n}({}, {}, {})", make(seed), u(seed), make(other)),
-			Kind::Maybe => match seed % 2 {
-				0 => format!("s.maybe{n}(null)"),
-				_ => {
-					// An `Option` shape's value is wrapped in the runtime's `Option`, as `maybe` takes
-					// it inside another.
-					let made = declaration(&source, &format!("make{n}("));
-					let made = made.split_once(&format!(" make{n}(")).unwrap().0;
-					match dart_options(made) {
-						0 => format!("s.maybe{n}({})", make(seed)),
-						k => format!("s.maybe{n}({})", dart_wrapped(k, &make(seed), 0)),
-					}
-				}
-			},
-			Kind::Held => {
-				let _ = writeln!(
-					body,
-					"  {{\n    final h = s.Holder{n}({});\n    final old = h.swap({});\n    final d = h.digest();\n\
-					\x20   final c = h.intoInner();\n    h.close();\n    print('{label} {} ${{d.toRadixString(10)}} {}');\n  }}",
-					make(seed),
-					make(other),
-					digest("old"),
-					digest("c")
-				);
-				continue;
-			}
-			Kind::Sink => {
-				if echoes.insert(n) {
-					let class = source
-						.split(&format!("\nabstract class Sink{n} {{\n"))
-						.nth(1)
-						.expect("the Dart declares the sink");
-					// Its types, the binding's own prefixed.
-					let echo = class.lines().next().unwrap().trim().trim_end_matches(';');
-					let mut prefixed = String::new();
-					for (i, c) in echo.char_indices() {
-						let starts = !echo[..i].ends_with(|p: char| p.is_alphanumeric() || p == '_' || p == '.');
-						// `dart:core`'s, such as the `Map` a `HashMap` of `String` keys is.
-						let core = ["String", "List", "Map", "Set"].iter().any(|core| {
-							(echo[i..].strip_prefix(core))
-								.is_some_and(|rest| !rest.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
-						});
-						if starts && c.is_uppercase() && !core {
-							prefixed.push_str("s.");
-						}
-						prefixed.push(c);
-					}
-					let echo = prefixed;
-					let _ = writeln!(
-						sinks,
-						"final class Echo{n} extends s.Sink{n} {{\n  @override\n  {echo} {{\n    print('echoed');\n    return v;\n  }}\n}}\n"
-					);
-				}
-				format!("s.sink{n}({}, Echo{n}())", u(seed))
-			}
-		};
-		let _ = writeln!(body, "  print('{label} ${{({value}).toRadixString(10)}}');");
-	}
-	if !shapes.is_empty() {
-		body.push_str("}\n\n");
-	}
-	let main: String = shapes.iter().map(|n| format!("  await shape{n}();\n")).collect();
-	format!("import 'package:{name}/{name}.dart' as s;\n\n{sinks}{body}Future<void> main() async {{\n{main}}}\n")
-}
-
-/// How many `Option`s deep the Dart type `dt` is, as the binding spells `Option<T>` as `T?`,
-/// and one inside another as a nullable of the runtime's `Option`, of the inner one's value.
-fn dart_options(dt: &str) -> usize {
-	match (
-		dt.strip_prefix("Option<").and_then(|rest| rest.strip_suffix(">?")),
-		dt.strip_suffix('?'),
-	) {
-		(Some(inner), _) => dart_options(inner) + 2,
-		(None, Some(_)) => 1,
-		(None, None) => 0,
-	}
-}
-
-/// The Dart expression of the runtime's `Option` of `e`, a value of `k` `Option`s as the
-/// binding spells them: its value is that of `k - 1` of them.
-fn dart_wrapped(k: usize, e: &str, depth: usize) -> String {
-	let v = format!("v{depth}");
-	let some = match k {
-		1 => v.clone(),
-		// A nullable of the runtime's `Option` of `k - 2`, which is `k - 1` as the binding
-		// spells them: a `None` its null.
-		_ => {
-			let x = format!("x{depth}");
-			let value = match k {
-				2 => x.clone(),
-				_ => dart_wrapped(k - 2, &x, depth + 1),
-			};
-			format!("switch ({v}) {{ s.None() => null, s.Some(value: final {x}) => {value} }}")
-		}
-	};
-	format!("switch ({e}) {{ final {v}? => s.Some({some}), _ => s.None() }}")
-}
-
 /// The web driver, run by Node over the module the export's `web` feature builds, which it
 /// loads from `RUST2_WASM`: each digest, a `u64`, in decimal.
 fn web(built: &Built, calls: &[Call]) -> String {
@@ -3561,13 +3394,6 @@ fn round_trip(built: &Built, language: &str) {
 			);
 			run(&mut Command::new(&exe))
 		}
-		"dart" => {
-			let main = dir.join("main.dart");
-			step::write(&main, dart(built, calls));
-			let lib = built.lib.join(super::shared(&name));
-			let dill = super::dart_compile(&name, &dir, &built.out.join("dart/lib"), &lib, &main, &[]);
-			run(&mut super::dart_run(&dill, &[]))
-		}
 		"csharp" => {
 			let main = dir.join("main.cs");
 			step::write(&main, csharp(built, calls));
@@ -3656,7 +3482,7 @@ macro_rules! languages {
 	};
 }
 
-languages!(c, cpp, kotlin, python, swift, go, dart, csharp, web);
+languages!(c, cpp, kotlin, python, swift, go, csharp, web);
 
 /// A Go parameter list's parameters, split at the commas outside any brackets, as a generic
 /// type's arguments hold commas of their own.

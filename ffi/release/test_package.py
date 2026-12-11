@@ -36,7 +36,7 @@ def info(root, **overrides):
     base = {
         "name": "moq-ffi", "version": "0.4.12", "description": "Media over QUIC,\n bindings",
         "license": "MIT OR Apache-2.0", "license_file": None, "repository": "https://github.com/moq-dev/moq",
-        "homepage": None, "readme": None, "authors": [], "lib": "moq", "dir": str(root), "workspace": str(root),
+        "homepage": None, "authors": [], "lib": "moq", "dir": str(root), "workspace": str(root),
         "examples": [],
         "epoch": 1_700_000_000, "sbom": b"{}\n", "std": "1.2.0",
     }
@@ -1137,12 +1137,10 @@ class Std(unittest.TestCase):
             root = Path(tmp)
             # std.cs, std.swift, and its module map for the base's builder, which writes every language's package; the C# and Swift packages'
             # own test covers it, so the mocked packages below leave it out.
-            dart = ("rust2_std.dart", "ffi.dart", "src/std.dart")
             for path in ("ffi/release/package.py", "ffi/release/backend.py", "ffi/release/std.json", "ffi/runtime/std.h",
                          "ffi/runtime/std.hpp", "ffi/runtime/std.kt", "ffi/runtime/types.kt", "ffi/runtime/std.py",
                          "ffi/runtime/std.cs", "ffi/runtime/std.swift",
                          "ffi/runtime/module.modulemap", "LICENSE-APACHE", "LICENSE-MIT",
-                         *(f"ffi/runtime/rust2_std/{d}" for d in dart),
                          *(f"{package.STD_GO_DIR}/{name}" for name in package.std_go_files())):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy(package.ROOT / path, root / path)
@@ -1150,8 +1148,7 @@ class Std(unittest.TestCase):
             kotlin, module = root / "ffi/runtime/types.kt", root / "ffi/runtime/std.py"
             version = package.std_version("c")
             abi, patch = package.std_parts("c", version)
-            std_dart = root / "ffi/runtime/rust2_std/src/std.dart"
-            expected = {"c": version, "dart": package.std_version("dart"), "go": package.std_version("go"),
+            expected = {"c": version, "go": package.std_version("go"),
                         "kotlin": package.std_version("kotlin"),
                         "python": package.std_version("python")}
 
@@ -1163,7 +1160,6 @@ class Std(unittest.TestCase):
             git("add", ".")
             git("commit", "-q", "-m", "base")
             files = {"c": {"include/rust2/std.h": header, "include/rust2/std.hpp": root / "ffi/runtime/std.hpp"},
-                     "dart": {f"lib/{d}": root / "ffi/runtime/rust2_std" / d for d in dart},
                      "kotlin": {"rust2/std/std.kt": root / "ffi/runtime/std.kt", "rust2/std/types.kt": kotlin},
                      "python": {"rust2_std/__init__.py": module}}
             # The base's builder writes the same packages each time a commit is checked, so each
@@ -1184,7 +1180,6 @@ class Std(unittest.TestCase):
                 self.assertEqual(package.std_check("HEAD"), expected)
                 # Bytes, so a Windows checkout's line endings stay as they are.
                 for changed, name, language in ((header, "include/rust2/std.h", "c"),
-                                                (std_dart, "lib/src/std.dart", "dart"),
                                                 (kotlin, "rust2/std/types.kt", "kotlin"),
                                                 (module, "rust2_std/__init__.py", "python"),
                                                 (license, "LICENSE-MIT", "c")):
@@ -1200,7 +1195,7 @@ class Std(unittest.TestCase):
                     changed.write_bytes(original)
                     shutil.copy(license, root / package.STD_GO_DIR / "LICENSE-MIT")
                 # A checkout with `core.autocrlf` gives CRLF files, which ship as git holds them.
-                for changed in (license, std_dart, kotlin, module):
+                for changed in (license, kotlin, module):
                     original = changed.read_bytes()
                     changed.write_bytes(original.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
                     self.assertEqual(package.std_check("HEAD"), expected)
@@ -1672,25 +1667,6 @@ class Std(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, f"holds std ABI {abi + 1}, and std.h {abi}"):
                     package.std_csharp(Path(tmp) / "mismatched")
 
-    def test_the_dart_package_is_its_library_and_what_pub_asks_for(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = package.std_dart(Path(tmp))
-            again = package.std_dart(Path(tmp) / "again")
-            self.assertEqual(package.package_files(root, again),
-                             {path: (data, data) for path, (data, _) in package.package_files(root, root).items()})
-            self.assertEqual(set(package.package_files(root, root)),
-                             {"lib/rust2_std.dart", "lib/ffi.dart", "lib/src/std.dart", "pubspec.yaml", "LICENSE", "README.md"})
-            self.assertIn(f"\nversion: {package.std_version('dart')}\n", (root / "pubspec.yaml").read_text(encoding="utf-8"))
-            # Its stdAbi is the line's: a binding checks its library against it.
-            with tempfile.TemporaryDirectory() as other:
-                source = Path(other) / "std.dart"
-                source.write_text(package.STD_FILES["dart"]["lib/src/std.dart"].read_text(encoding="utf-8")
-                                  .replace("\nconst stdAbi = ", "\nconst stdAbi = 9"), encoding="utf-8")
-                files = {**package.STD_FILES, "dart": {**package.STD_FILES["dart"], "lib/src/std.dart": source}}
-                with mock.patch.object(package, "STD_FILES", files), self.assertRaisesRegex(SystemExit, "declares no stdAbi"):
-                    package.std_version("dart")
-
-
     def test_the_swift_package_is_rust2_std_over_std_hs_module(self):
         with tempfile.TemporaryDirectory() as tmp:
             archive = package.std_swift(Path(tmp))
@@ -1914,132 +1890,12 @@ COMDAT group section [   12] `.group' [_ZN4core3fmt5write17h0123E] contains 1 se
             self.assertEqual(made[2], made[3])
 
 
-def dart_export(root, version="0.4.12"):
-    """The Dart package an export writes, as `dart::pubspec` lays out its pubspec."""
-    dart = root / "dart"
-    (dart / "lib").mkdir(parents=True)
-    (dart / "hook").mkdir()
-    (dart / "lib/moq.dart").write_text("library;\n")
-    (dart / "hook/build.dart").write_text("void main() {}\n")
-    (dart / "pubspec.yaml").write_text(
-        "# Generated by rust2-ffi.\nname: moq\ndescription: The pub API of moq-ffi.\n"
-        f"version: {version}\n\nenvironment:\n  sdk: ^3.10.0\n")
-    return root
-
-
-def dart_libs(root, facts, skip=()):
-    """A library of each Dart target, as `build` names it, its bytes its target."""
-    root.mkdir()
-    for target in package.DART_TARGETS:
-        if target not in skip:
-            (root / package.dart_file(facts, target)).write_text(target)
-    return root
-
-
-def dart_privacy(root, found):
-    """Each Apple Dart library's privacy manifest, as `build` writes them, from `found`, its
-    required-reason APIs by target."""
-    root.mkdir()
-    for target in (t for t in package.DART_TARGETS if "apple" in t):
-        (root / f"{target}.xcprivacy").write_bytes(package.privacy_manifest("moq", found.get(target, {})))
-    return root
-
-
-class PubPackage(unittest.TestCase):
-    URL = "https://github.com/moq-dev/moq/releases/download/moq-ffi-v0.4.12/"
-
-    def make(self, facts, libs=None, changes="## API\n\nAdded `moq::Track`.\n", url=URL, privacy=None):
-        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        export = dart_export(tmp / "export")
-        (tmp / "changes.md").write_text(changes)
-        out = tmp / "pub"
-        package.pub_package(facts, export, libs or dart_libs(tmp / "libs", facts), url, tmp / "changes.md",
-                            privacy or dart_privacy(tmp / "privacy", {}), out)
-        return out
-
-    def test_declares_every_apple_librarys_apis(self):
-        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        privacy = dart_privacy(tmp / "privacy", {"aarch64-apple-ios": {"FileTimestamp": {"fstat"}},
-                                                 "x86_64-apple-darwin": {"SystemBootTime": {"mach_absolute_time"},
-                                                                         "FileTimestamp": {"stat"}}})
-        with open(self.make(info(tmp), privacy=privacy) / "PrivacyInfo.xcprivacy", "rb") as f:
-            declared = package.plistlib.load(f)["NSPrivacyAccessedAPITypes"]
-        self.assertEqual(declared, [
-            {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
-             "NSPrivacyAccessedAPITypeReasons": ["C617.1", "3B52.1"]},
-            {"NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime",
-             "NSPrivacyAccessedAPITypeReasons": ["35F9.1"]},
-        ])
-        # An Apple library's manifest missing fails the package.
-        (privacy / "aarch64-apple-ios-sim.xcprivacy").unlink()
-        with self.assertRaises(SystemExit):
-            self.make(info(tmp), privacy=privacy)
-
-    def test_names_each_library_by_size_hash_and_floor(self):
-        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        out = self.make(info(tmp))
-        release = json.loads((out / "hook/release.json").read_text())
-        self.assertEqual(release["url"], self.URL)
-        self.assertEqual(set(release["libraries"]), set(package.DART_TARGETS))
-        android = release["libraries"]["aarch64-linux-android"]
-        self.assertEqual(android, {"file": "moq-ffi-0.4.12-dart-aarch64-linux-android.so", "size": 21,
-                                   "sha256": package.hashlib.sha256(b"aarch64-linux-android").hexdigest(),
-                                   "minimum": "24"})
-        self.assertEqual(release["libraries"]["aarch64-apple-ios-sim"]["file"],
-                         "moq-ffi-0.4.12-dart-aarch64-apple-ios-sim.dylib")
-        self.assertEqual(release["libraries"]["x86_64-pc-windows-msvc"]["file"], "moq-ffi-0.4.12-dart-x86_64-pc-windows-msvc.dll")
-        # Every arm64 Mac runs macOS 11, so no app is too old for its library.
-        self.assertNotIn("minimum", release["libraries"]["aarch64-apple-darwin"])
-        self.assertEqual(release["libraries"]["x86_64-apple-darwin"]["minimum"], "10.15")
-        self.assertTrue((out / "lib/moq.dart").is_file() and (out / "hook/build.dart").is_file())
-
-    def test_states_cargos_facts(self):
-        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        pubspec = (self.make(info(tmp, homepage="https://moq.dev")) / "pubspec.yaml").read_text()
-        self.assertIn('\ndescription: "Media over QUIC, bindings"\nversion: 0.4.12\n'
-                      'repository: "https://github.com/moq-dev/moq"\nhomepage: "https://moq.dev"\n\nenvironment:', pubspec)
-        # Without Cargo's, the export's own description stays.
-        pubspec = (self.make(info(tmp, description=None, repository=None)) / "pubspec.yaml").read_text()
-        self.assertIn("\ndescription: The pub API of moq-ffi.\nversion: 0.4.12\n\n", pubspec)
-
-    def test_license_readme_and_changelog(self):
-        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        (tmp / "LICENSE-MIT").write_text("MIT text\n")
-        (tmp / "LICENSE-APACHE").write_text("Apache text\n")
-        (tmp / "README.md").write_text("# moq\n")
-        out = self.make(info(tmp, readme="README.md"))
-        self.assertEqual((out / "LICENSE").read_text(), "Apache text\n\nMIT text\n")
-        self.assertEqual((out / "README.md").read_text(), "# moq\n")
-        self.assertEqual((out / "CHANGELOG.md").read_text(), "## 0.4.12\n\n### API\n\nAdded `moq::Track`.\n")
-        bare = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        out = self.make(info(bare))
-        self.assertEqual((out / "LICENSE").read_text(), "SPDX-License-Identifier: MIT OR Apache-2.0\n")
-        self.assertEqual((out / "README.md").read_text(),
-                         "# moq\n\nMedia over QUIC, bindings\n\nThe Dart binding of the Rust crate moq-ffi, generated by rust2-ffi.\n")
-        with self.assertRaises(SystemExit):
-            self.make(info(bare, license=None))
-
-    def test_refuses_a_missing_or_stray_library_and_a_bad_url(self):
-        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        facts = info(tmp)
-        with self.assertRaises(SystemExit):
-            self.make(facts, libs=dart_libs(tmp / "some", facts, skip={"x86_64-linux-android"}))
-        stray = dart_libs(tmp / "stray", facts)
-        (stray / "moq-ffi-0.4.11-dart-x86_64-linux-android.so").write_text("old")
-        with self.assertRaises(SystemExit):
-            self.make(facts, libs=stray)
-        with self.assertRaises(SystemExit):
-            self.make(facts, url=self.URL.rstrip("/"))
-        with self.assertRaises(SystemExit):
-            self.make(info(tmp, version="0.4.13"))
-
-
-class FlutterLog(unittest.TestCase):
-    """What the Flutter consumer reads from the device's log, in logcat's brief format."""
+class AppLog(unittest.TestCase):
+    """What the React Native consumer reads from the device's log, in logcat's brief format."""
 
     def log(self, *lines):
         log = object.__new__(package.Logcat)
-        log.lines, log.pid, log.vm_service = queue.Queue(), None, None
+        log.lines, log.pid = queue.Queue(), None
         for line in lines:
             log.lines.put(line)
         log.lines.put(None)
@@ -2049,27 +1905,12 @@ class FlutterLog(unittest.TestCase):
         with mock.patch("sys.stderr"):
             return self.log(*lines).output()
 
-    START = ("--------- beginning of main", "I/flutter ( 4321): engine up", "I/flutter ( 4321): rust2: start")
-    LISTENING = "I/flutter ( 4321): The Dart VM service is listening on http://127.0.0.1:37635/Vfh1w_Ak2ZQ=/"
+    START = ("--------- beginning of main", "I/ReactNativeJS( 4321): Running \"Consumer\"",
+             "I/ReactNativeJS( 4321): rust2: start")
 
     def test_decodes_the_check_output(self):
-        self.assertEqual(self.output(*self.START, "I/flutter ( 4321): rust2: aGk=", "I/flutter ( 4321): rust2: exit 0"), b"hi")
-
-    def test_finds_the_vm_service_before_or_after_the_check(self):
-        url = "http://127.0.0.1:37635/Vfh1w_Ak2ZQ=/"
-        for lines in ((self.LISTENING, *self.START, "I/flutter ( 4321): rust2: exit 0"),
-                      (*self.START, "I/flutter ( 4321): rust2: exit 0", self.LISTENING)):
-            with self.subTest(lines), mock.patch("sys.stderr"):
-                log = self.log(*lines)
-                self.assertEqual(log.output(), b"")
-                self.assertEqual(log.listening(), url)
-
-    def test_fails_on_a_crash_before_the_vm_service(self):
-        with mock.patch("sys.stderr"), self.assertRaisesRegex(SystemExit, "crashed"):
-            log = self.log(*self.START, "I/flutter ( 4321): rust2: exit 0",
-                           "F/libc    ( 4321): Fatal signal 6 (SIGABRT), code -6 in tid 4340 (1.ui)")
-            log.output()
-            log.listening()
+        self.assertEqual(self.output(*self.START, "I/ReactNativeJS( 4321): rust2: aGk=", "I/chromium( 4321): rust2: Ym9vbQ==",
+                                     "I/ReactNativeJS( 4321): rust2: exit 0"), b"hi")
 
     def test_fails_on_the_apps_crash(self):
         for line in ("F/libc    ( 4321): Fatal signal 6 (SIGABRT), code -6 in tid 4340 (1.ui)",
@@ -2083,11 +1924,11 @@ class FlutterLog(unittest.TestCase):
             *self.START, "F/libc    (  777): Fatal signal 11 (SIGSEGV)",
             "F/DEBUG   (  999): pid: 777, tid: 777, name: foo  >>> com.android.phone <<<",
             "E/AndroidRuntime(  777): Process: com.android.phone, PID: 777",
-            "I/flutter ( 4321): rust2: exit 0"), b"")
+            "I/ReactNativeJS( 4321): rust2: exit 0"), b"")
 
     def test_fails_on_a_nonzero_exit(self):
         with self.assertRaisesRegex(SystemExit, "exit 1"):
-            self.output(*self.START, "I/flutter ( 4321): rust2: exit 1")
+            self.output(*self.START, "I/ReactNativeJS( 4321): rust2: exit 1")
 
 
 class Sdist(unittest.TestCase):
@@ -2355,8 +2196,7 @@ class Template(unittest.TestCase):
         self.assertIn("repositories: moq-swift-ffi\n", text)
         self.assertIn("go-module: moq.dev/moq-ffi\n", text)
         self.assertIn("tag: ${{ github.ref_type == 'tag' && github.ref_name || '' }}\n", text)
-        self.assertIn("name: moq-ffi-pub\n", text)
-        self.assertIn('"$XCFRAMEWORK" release/api.json dist/c/* dist/dart/*', text)
+        self.assertIn('"$XCFRAMEWORK" release/api.json dist/c/* symbols/*', text)
         self.assertNotRegex(text, r"@[A-Z_]+@")
 
     def test_refuses_a_movable_pin_or_bad_mirror(self):
@@ -2648,30 +2488,6 @@ class Web(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 package.check_program_in(tmp, ("check.c", "check.cpp"))
 
-    def test_dart_check_lands_whole_beside_its_entry(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp = Path(tmp)
-            check, bin_ = tmp / "check", tmp / "bin"
-            check.mkdir()
-            bin_.mkdir()
-            (check / "transcript.dart").write_text("")
-            with self.assertRaises(SystemExit):
-                package.dart_check("moq", check, bin_)
-            (check / "check.dart").write_text("void main() {}\n")
-            package.dart_check("moq", check, bin_)
-            self.assertEqual(sorted(p.name for p in bin_.iterdir()), ["check.dart", "transcript.dart"])
-            # The entry is the consumer's own.
-            (check / "main.dart").write_text("")
-            with self.assertRaises(SystemExit):
-                package.dart_check("moq", check, tmp / "other")
-
-    def test_dart_without_a_check_calls_the_contract(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            package.dart_check("moq", None, Path(tmp))
-            program = (Path(tmp) / "check.dart").read_text()
-            self.assertIn("symbol: 'moq_contract'", program)
-            self.assertIn("package:moq/moq.dart", program)
-
     def test_python_check_imports_its_modules_alone(self):
         # The check's directory is on the path, and only it: not the working directory, and
         # not PYTHONPATH. The generated script reaches the check's functions as `__main__`.
@@ -2749,18 +2565,6 @@ class ReactNative(unittest.TestCase):
             check.write_text('import * as moq from "./react-native/nested/index.ts";\n')
             with self.assertRaises(SystemExit):
                 package.check_program(check, "@moq/moq-ffi-rn", "react-native")
-
-    def test_reads_the_app_log(self):
-        log = object.__new__(package.Logcat)
-        log.tag, log.what = "ReactNativeJS", "React Native app"
-        log.lines, log.pid, log.vm_service = queue.Queue(), None, None
-        for line in ("I/ReactNativeJS( 4321): Running \"Consumer\"", "I/ReactNativeJS( 4321): rust2: start",
-                     "I/ReactNativeJS( 4321): rust2: aGk=", "I/flutter ( 4321): rust2: Ym9vbQ==",
-                     "I/ReactNativeJS( 4321): rust2: exit 0", None):
-            log.lines.put(line)
-        with mock.patch("sys.stderr"):
-            self.assertEqual(log.output(), b"hi")
-
 
 class SizeReport(unittest.TestCase):
     def test_reports_each_package_and_library_and_their_total(self):
