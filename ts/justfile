@@ -40,7 +40,7 @@ default:
 
 # Lint and format-check the driver, its fixtures, and the bench.
 check:
-    cargo clippy --locked --all-targets -- -D warnings
+    {{ own }}cargo clippy --locked $packages --all-targets -- -D warnings
     just lint
 
 # Everything `check` verifies besides the main workspace clippy compile, which `test` enforces in one pass.
@@ -69,11 +69,11 @@ lint:
 
 # Run the snapshot and differential tests, enforcing clippy from the same compile.
 test *args:
-    CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER={{ quote(clippy_driver) }} cargo nextest run --locked {{ args }}
+    {{ own }}CARGO_BUILD_WARNINGS=deny RUSTC_WORKSPACE_WRAPPER={{ quote(clippy_driver) }} cargo nextest run --locked $packages {{ args }}
 
 # Apply formatters without changing program behavior.
 fix:
-    cargo clippy --locked --fix --allow-staged --allow-dirty --all-targets
+    {{ own }}cargo clippy --locked --fix --allow-staged --allow-dirty $packages --all-targets
     cargo clippy --locked --fix --allow-staged --allow-dirty --all-targets --manifest-path {{ model }}
     cargo clippy --locked --fix --allow-staged --allow-dirty --all-targets --manifest-path {{ bindgen }}
     RUSTFLAGS=--cfg=web_sys_unstable_apis cargo clippy --locked --fix --allow-staged --allow-dirty --all-targets --manifest-path {{ encoder }}

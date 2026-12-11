@@ -22,13 +22,14 @@ const TARGET: &str = "wasm32-unknown-unknown";
 /// The native side's profile, from `Cargo.toml`.
 const PROFILE: &str = "differential";
 
+/// rust2-ts's directory, which holds this package.
 fn manifest_dir() -> PathBuf {
-	PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+	Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
 }
 
 /// The tests' scratch, apart from every other driver's in the workspace's shared target.
 fn scratch() -> PathBuf {
-	let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(env!("CARGO_PKG_NAME"));
+	let dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("rust2-ts");
 	std::fs::create_dir_all(&dir).unwrap();
 	dir
 }
@@ -235,7 +236,7 @@ fn driver_at(manifest: &Path, config: &Path, args: &[&std::ffi::OsStr], build: &
 			});
 		target.push(rel);
 	}
-	let mut command = Command::new(env!("CARGO_BIN_EXE_rust2-ts"));
+	let mut command = Command::new(step::driver("rust2-ts"));
 	command
 		.arg("--config")
 		.arg(config)
@@ -1726,7 +1727,7 @@ fn sysroot() {
 		let dir = scratch().join("sysroot");
 		let _ = std::fs::remove_dir_all(&dir);
 		let checked = |sysroot: &str| {
-			let output = Command::new(env!("CARGO_BIN_EXE_rust2-ts"))
+			let output = Command::new(step::driver("rust2-ts"))
 				.arg("--config")
 				.arg(fixture("census").join("ts.toml"))
 				.arg("--census")
@@ -1768,8 +1769,7 @@ fn unless_passed(test: &str, name: &str, run: impl FnOnce()) {
 	let tests = std::env::current_exe().unwrap();
 	let mut cmd = Command::new(&tests);
 	cmd.arg(test);
-	let driver = PathBuf::from(env!("CARGO_BIN_EXE_rust2-ts"));
-	let reads = fixture_reads(name, &[&driver]);
+	let reads = fixture_reads(name, &[step::driver("rust2-ts")]);
 	Step {
 		stamp: &scratch().join(format!("{test}.stamp")),
 		reads: &refs(&reads),

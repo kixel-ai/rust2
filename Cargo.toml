@@ -1,10 +1,11 @@
 # The nightly workspace: every crate that links rustc's internals, rust2's drivers, on
-# rust-toolchain.toml's nightly. One lockfile, so a change to the driver front end reaches each
-# driver as one graph. Their fixtures, ffi/fixtures and ts/fixtures, are workspaces of their own
+# rust-toolchain.toml's nightly, and the integration tests of rust2-ffi and rust2-ts, which run
+# their driver's binary and so are packages apart from it. One lockfile, so a change to the
+# driver front end reaches each driver as one graph. Their fixtures, ffi/fixtures and ts/fixtures, are workspaces of their own
 # on the same nightly, so a fixture's manifest reaches only its module; kla and rust2-std are
 # workspaces of their own on stable.
 [workspace]
-members = ["driver", "driver/lean", "driver/pub", "ffi", "ffi/extract", "ffi/ir", "ts"]
+members = ["driver", "driver/lean", "driver/pub", "ffi", "ffi/extract", "ffi/ir", "ffi/tests", "ts", "ts/tests"]
 resolver = "3"
 
 [workspace.package]
@@ -32,6 +33,11 @@ opt-level = 3
 opt-level = 3
 
 [profile.dev.package.rust2-ir]
+opt-level = 3
+
+# rust2-ffi's integration tests: the loom models and the runtime's tests run the runtime's code
+# at this level, which their bounds in .config/nextest.toml were measured at.
+[profile.dev.package.rust2-ffi-tests]
 opt-level = 3
 
 # The loom models spend their time in loom's scheduler: optimized, the slowest takes about

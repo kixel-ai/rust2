@@ -1042,14 +1042,24 @@ dependencies = [
 name = "rust2-ffi"
 version = "0.0.0"
 dependencies = [
- "bytes",
- "loom",
  "oxc",
  "proc-macro2",
- "quote",
  "rust2-driver",
  "rust2-extract",
  "rust2-ir",
+ "serde",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
+name = "rust2-ffi-tests"
+version = "0.0.0"
+dependencies = [
+ "bytes",
+ "loom",
+ "proc-macro2",
+ "quote",
  "serde",
  "serde_json",
  "syn 3.0.10",
@@ -1092,8 +1102,16 @@ dependencies = [
  "oxc_sourcemap 9.0.0",
  "rust2-driver",
  "serde",
- "serde_json",
  "toml",
+]
+
+[[package]]
+name = "rust2-ts-tests"
+version = "0.0.0"
+dependencies = [
+ "oxc_sourcemap 9.0.0",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

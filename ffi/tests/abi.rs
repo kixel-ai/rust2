@@ -21,7 +21,7 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 mod rust2_std;
 
 fn runtime() -> PathBuf {
-	Path::new(env!("CARGO_MANIFEST_DIR")).join("runtime").join("std")
+	Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().join("runtime").join("std")
 }
 
 fn sources(dir: &Path, files: &mut Vec<PathBuf>) {
