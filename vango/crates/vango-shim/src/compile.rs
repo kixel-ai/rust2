@@ -581,7 +581,13 @@ struct Stamp {
 /// Every file under the output directory this unit could own, by relative path.
 fn snapshot(dir: &Path, unit: &Unit) -> io::Result<HashMap<String, Stamp>> {
 	let mut files = HashMap::new();
-	for entry in fs::read_dir(dir)? {
+	let entries = match fs::read_dir(dir) {
+		Ok(entries) => entries,
+		// Rustc refuses a missing output directory itself.
+		Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(files),
+		Err(error) => return Err(error),
+	};
+	for entry in entries {
 		let entry = entry?;
 		let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
 			continue;
