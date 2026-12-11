@@ -179,7 +179,7 @@ jobs:
           RUST2: ${{ steps.identity.outputs.workflow_repository }}
           SHA: ${{ steps.identity.outputs.workflow_sha }}
         run: python3 -I rust2/ffi/release/package.py release-pin --repo "https://github.com/$RUST2" --sha "$SHA"
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         if: steps.mode.outputs.fixture == 'true'
         with:
           tool: just
@@ -249,7 +249,7 @@ jobs:
           ref: ${{ needs.facts.outputs.rust2-sha }}
           path: rust2
           persist-credentials: false
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         if: needs.facts.outputs.fixture == 'true'
         with:
           tool: just
@@ -351,7 +351,7 @@ jobs:
           ref: ${{ needs.facts.outputs.rust2-sha }}
           path: rust2
           persist-credentials: false
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         if: needs.facts.outputs.fixture == 'true'
         with:
           tool: just
@@ -587,7 +587,7 @@ jobs:
           ref: ${{ needs.facts.outputs.rust2-sha }}
           path: rust2
           persist-credentials: false
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         if: needs.facts.outputs.fixture == 'true'
         with:
           tool: just
@@ -906,7 +906,7 @@ jobs:
           ref: ${{ needs.facts.outputs.rust2-sha }}
           path: rust2
           persist-credentials: false
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         if: needs.facts.outputs.web-fixture == 'true'
         with:
           tool: just
@@ -930,7 +930,7 @@ jobs:
           name: ${{ inputs.checks-artifact }}
           path: source
       # npm packs, and Node's WASI runs the native example.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       - name: Exporter
@@ -998,7 +998,7 @@ jobs:
         with:
           name: ${{ needs.facts.outputs.name }}-web
           path: web
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
       - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
@@ -1028,7 +1028,7 @@ jobs:
           ref: ${{ needs.facts.outputs.rust2-sha }}
           path: rust2
           persist-credentials: false
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         if: needs.facts.outputs.fixture == 'true'
         with:
           tool: just
@@ -1148,7 +1148,7 @@ jobs:
             ffi/release
             ffi/runtime
           persist-credentials: false
-      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+      - uses: taiki-e/install-action@b581dad4aab2de49d9f6c9a8dfadeeef765c8960 # v2.90.13
         if: needs.facts.outputs.fixture == 'true'
         with:
           tool: just
