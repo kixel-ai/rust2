@@ -1236,14 +1236,16 @@ fn two_exports_share_std_swift() {
 	let out = scratch().join("edge").join("std-swift");
 	export("edge", &out, &[], &[]);
 	// Without its own copy, Edge's header finds the api export's, whose module map holds it,
-	// as an export's package finds the one std package's.
-	let copy = out.join("include").join("rust2");
-	if copy.exists() {
-		std::fs::remove_dir_all(&copy).unwrap();
+	// as an export's package finds the one std package's. Staged apart from the export, which
+	// its step would otherwise find changed and run again.
+	let staged = scratch().join("edge").join("std-swift-staged");
+	for part in ["swift", "include"] {
+		step::mirror(&out.join(part), &staged.join(part));
 	}
-	let dir = out.join("build");
+	step::remove(&staged.join("include").join("rust2"));
+	let dir = staged.join("build");
 	std::fs::create_dir_all(&dir).unwrap();
-	let module = out.join("swift");
+	let module = staged.join("swift");
 	let std_include = api.out.join("include");
 	run(swiftc(&module, 13)
 		.args(["-swift-version", "6", "-parse-as-library", "-module-name", "Edge", "-I"])
@@ -1822,48 +1824,6 @@ fn api_kotlin() {
 	// Each run replays while what the JVM loads of the binding is unchanged.
 	let reads = kotlin_reads(&api.lib, &classes);
 	let reads = reads.each_ref().map(PathBuf::as_path);
-	kotlin(
-		&api.transcript,
-		&|args| java(&[&classes], args),
-		&|cmd, case, success| replayed(&format!("kotlin/{case}"), &reads, cmd, success, true),
-	);
-	// Each output `within` and its kin hand back, as native Rust prints it but for the drops,
-	// which a lambda that returned or never started cannot print.
-	let payloads = replayed(
-		"kotlin/payloads",
-		&reads,
-		&mut java(&[&classes], &["payloads"]),
-		true,
-		true,
-	);
-	jni_checked(&payloads, "payloads");
-	let native = undropped(&api.payloads);
-	assert_eq!(
-		printed(&payloads),
-		native,
-		"the Kotlin payloads differ from the native ones"
-	);
-	let outputs = replayed(
-		"kotlin/outputs",
-		&reads,
-		&mut java(&[&classes], &["outputs"]),
-		true,
-		true,
-	);
-	jni_checked(&outputs, "outputs");
-	assert_eq!(
-		printed(&outputs),
-		api.outputs,
-		"the Kotlin outputs differ from the native ones"
-	);
-	// The protocol scripts, through `tests/protocol.kt`, compiled with the rest.
-	protocol::check_all(
-		&scratch().join("api").join("protocol").join("kotlin"),
-		&protocol::scripts(0, KOTLIN_PROTOCOL_SEEDS, PROTOCOL_STEPS, protocol::Profile::KOTLIN),
-		&kotlin_reads(&api.lib, &classes).each_ref().map(PathBuf::as_path),
-		|| protocol_kotlin(api, &classes),
-	);
-
 	let native_returns = run(cargo()
 		.arg("run")
 		.arg("--quiet")
@@ -1873,6 +1833,26 @@ fn api_kotlin() {
 		.arg("--example")
 		.arg("returns")
 		.current_dir(manifest_dir()));
+	kotlin(
+		&api.transcript,
+		&[
+			// Each output `within` and its kin hand back, as native Rust prints it but for the
+			// drops, which a lambda that returned or never started cannot print.
+			("payloads", &undropped(&api.payloads)),
+			("outputs", &api.outputs),
+			("returns", &printed(&native_returns)),
+		],
+		&|args| java(&[&classes], args),
+		&|cmd, case, success| replayed(&format!("kotlin/{case}"), &reads, cmd, success, true),
+	);
+	// The protocol scripts, through `tests/protocol.kt`, compiled with the rest.
+	protocol::check_all(
+		&scratch().join("api").join("protocol").join("kotlin"),
+		&protocol::scripts(0, KOTLIN_PROTOCOL_SEEDS, PROTOCOL_STEPS, protocol::Profile::KOTLIN),
+		&kotlin_reads(&api.lib, &classes).each_ref().map(PathBuf::as_path),
+		|| protocol_kotlin(api, &classes),
+	);
+
 	// Plain Java calls the same classes: javac refuses a `catch` of an exception no function
 	// declares, and a companion's function called on its class.
 	let callers = scratch().join("api").join("java");
@@ -1900,12 +1880,6 @@ fn api_kotlin() {
 	bundled_library(api, &[callers.as_path(), classes.as_path(), stdlib.as_path()]);
 	jvm_names_exist(api, &classes);
 
-	let kotlin_returns = run(&mut java(&[&classes], &["returns"]));
-	assert_eq!(
-		printed(&kotlin_returns),
-		printed(&native_returns),
-		"Kotlin composite returns differ from native Rust"
-	);
 	let generated = std::fs::read_to_string(api.out.join("kotlin/api.kt")).expect("generated Kotlin");
 	for method in ["divide", "corner", "fingerprint", "return_values"] {
 		let declaration = generated
@@ -2147,7 +2121,7 @@ fn api_android() {
 		cmd
 	};
 	// A device's state is its own, so nothing replays there.
-	kotlin(&native, &art, &|cmd, _, success| match success {
+	kotlin(&native, &[], &art, &|cmd, _, success| match success {
 		true => run(cmd),
 		false => output(cmd),
 	});
@@ -2717,17 +2691,34 @@ fn newest(dir: &Path, path: &str) -> PathBuf {
 }
 
 /// `tests/api.kt`'s script, run by `vm` with each argument list, prints the native
-/// transcript; then its futures, what the GC frees, what only its types bound, and each
-/// contract it fails loud on. `ran` runs each by its case, which must succeed or fail.
-fn kotlin(native: &str, vm: &dyn Fn(&[&str]) -> Command, ran: &dyn Fn(&mut Command, &str, bool) -> Output) {
-	let kt = ran(&mut vm(&[]), "transcript", true);
-	jni_checked(&kt, "the Kotlin transcript");
+/// transcript, and each case of `compared` what it pairs the case with; then its futures,
+/// what the GC frees, what only its types bound, and each contract it fails loud on. `ran`
+/// runs each by its case, which must succeed or fail.
+fn kotlin(
+	native: &str,
+	compared: &[(&str, &str)],
+	vm: &dyn Fn(&[&str]) -> Command,
+	ran: &dyn Fn(&mut Command, &str, bool) -> Output,
+) {
+	let cases: Vec<&str> = std::iter::once("transcript")
+		.chain(compared.iter().map(|(case, _)| *case))
+		.chain(["clash", "checks"])
+		.collect();
+	let output = ran(&mut vm(&batch(&cases)), "batch", true);
+	jni_checked(&output, "the Kotlin batch");
+	let printed = batched("the Kotlin batch", &output, &cases);
 	assert_eq!(
-		printed(&kt),
-		native,
+		printed["transcript"], native,
 		"the Kotlin transcript differs from the native one"
 	);
-	for case in ["futures", "owned", "clash", "checks"] {
+	for (case, expected) in compared {
+		assert_eq!(
+			printed[case], *expected,
+			"the Kotlin {case} differ from the native ones"
+		);
+	}
+	// Each counts what the GC frees, so in a VM of its own.
+	for case in ["futures", "owned"] {
 		jni_checked(&ran(&mut vm(&[case]), case, true), case);
 	}
 	for (case, message) in [
@@ -2982,27 +2973,27 @@ fn python_checks(interpreter: &std::ffi::OsStr, dir: &Path, env: &[(&str, &str)]
 		);
 		replayed(&name, &[dir, &scripts, &script], &mut cmd, success, true)
 	};
-	let py = python(dir, &[], true);
-	assert_eq!(
-		String::from_utf8_lossy(&py.stdout),
-		api.transcript,
-		"the Python transcript differs from the native one"
-	);
-	let payloads = python(dir, &["payloads"], true);
-	assert_eq!(
-		String::from_utf8_lossy(&payloads.stdout),
-		api.payloads,
-		"the Python payloads differ from the native ones"
-	);
-	let outputs = python(dir, &["outputs"], true);
-	assert_eq!(
-		printed(&outputs),
-		api.outputs,
-		"the Python outputs differ from the native ones"
-	);
-	for case in [
-		"futures", "owned", "values", "calls", "checks", "leaf", "idioms", "threads",
+	let cases = [
+		"transcript",
+		"payloads",
+		"outputs",
+		"values",
+		"calls",
+		"checks",
+		"leaf",
+		"idioms",
+		"threads",
+	];
+	let printed = batched("the Python batch", &python(dir, &batch(&cases), true), &cases);
+	for (case, native) in [
+		("transcript", &api.transcript),
+		("payloads", &api.payloads),
+		("outputs", &api.outputs),
 	] {
+		assert_eq!(printed[case], *native, "the Python {case} differs from the native one");
+	}
+	// Each counts what the collector frees, so in an interpreter of its own.
+	for case in ["futures", "owned"] {
 		python(dir, &[case], true);
 	}
 	for (case, message) in [
@@ -3795,6 +3786,40 @@ fn replayed(name: &str, reads: &[&Path], cmd: &mut Command, success: bool, sched
 	}
 }
 
+/// What a test driver prints on stdout before each case of a batch it runs, then the case's
+/// name and a line break: the ASCII record separator, which no case prints.
+const CASE: &str = "\u{1e}case ";
+
+/// The arguments that run `cases` in order in one process of a test driver: `batch` and
+/// their names, `transcript` naming the script the driver runs given none. Only cases that
+/// count no drops across a collection share one, as what an earlier case left the collector
+/// would count; the transcript runs first, so it sees the state a process starts with, then
+/// those whose output is compared, before an uncompared one could print into theirs.
+fn batch<'a>(cases: &[&'a str]) -> Vec<&'a str> {
+	std::iter::once("batch").chain(cases.iter().copied()).collect()
+}
+
+/// What each of `cases` printed on stdout, by its name, in `output`, a run of them that
+/// succeeded as [`batch`] makes. `what` names the run.
+fn batched<'a>(what: &str, output: &Output, cases: &[&'a str]) -> BTreeMap<&'a str, String> {
+	let stdout = printed(output);
+	let mut parts = stdout.split(CASE);
+	assert_eq!(parts.next(), Some(""), "{what} printed before its first case");
+	let ran: Vec<(&str, &str)> = parts.map(|part| part.split_once('\n').unwrap_or((part, ""))).collect();
+	let names: Vec<&str> = ran.iter().map(|(name, _)| *name).collect();
+	assert_eq!(names, cases, "{what} ran other cases than its batch's");
+	cases
+		.iter()
+		.copied()
+		.zip(ran.into_iter().map(|(_, printed)| printed.to_string()))
+		.collect()
+}
+
+/// The cases of `tests/api.ts`, and of `tests/node.ts`, that run in one process of a
+/// runtime, as [`batch`] says: the rest count what the collector or a teardown frees, or,
+/// as Node's `futures` does, load another copy of the binding.
+const SHARED_CASES: [&str; 6] = ["transcript", "payloads", "outputs", "closed", "bounds", "checks"];
+
 /// The cases of `tests/api.ts` that must pass, after its transcript: `owned` and `bytes`
 /// check what the garbage collector frees, so only a runtime exposing it runs them.
 const WEB_CASES: [&str; 7] = ["futures", "owned", "closed", "bytes", "bounds", "grown", "checks"];
@@ -3878,9 +3903,9 @@ fn undropped(payloads: &str) -> String {
 		.collect()
 }
 
-/// `tests/api.ts`'s script on `runtime`, Node, Deno, or Bun, with `case`, from beside the
+/// `tests/api.ts`'s script on `runtime`, Node, Deno, or Bun, with `args`, from beside the
 /// binding.
-fn web_script(runtime: &str, case: Option<&str>) -> Command {
+fn web_script(runtime: &str, args: &[&str]) -> Command {
 	let web = web();
 	let mut cmd = Command::new(runtime);
 	if runtime == "deno" {
@@ -3891,7 +3916,7 @@ fn web_script(runtime: &str, case: Option<&str>) -> Command {
 			.env("NO_COLOR", "1");
 	}
 	cmd.arg("api.ts")
-		.args(case)
+		.args(args)
 		.current_dir(&web.dir)
 		.env("RUST2_WASM", &web.wasm);
 	cmd
@@ -3946,18 +3971,41 @@ fn web_protocol(runtime: &str, name: &str, first: u64, count: u64, steps: usize)
 /// refuses the module, and one of std ABI 1 fails at import.
 #[test]
 fn api_web() {
+	let api = api();
+	let web = web();
 	for runtime in ["node", "deno", "bun"] {
+		// Each run replays while the staged directory and the module are unchanged.
+		let ran = |name: &str, args: &[&str], success: bool| {
+			let name = format!("web/{runtime}-{name}");
+			replayed(
+				&name,
+				&[&web.dir, &web.wasm],
+				&mut web_script(runtime, args),
+				success,
+				true,
+			)
+		};
+		let output = ran("batch", &batch(&SHARED_CASES), true);
+		let mut printed = batched(&format!("{runtime}'s batch"), &output, &SHARED_CASES);
 		web_checks(runtime, &WEB_CASES, &mut |case| {
-			output(&mut web_script(runtime, case)).into()
+			let case = case.unwrap_or("transcript");
+			match printed.remove(case) {
+				Some(stdout) => Ran {
+					ok: true,
+					stdout,
+					stderr: String::new(),
+				},
+				None => ran(case, &[case], !WEB_BROKEN.iter().any(|(broken, _)| *broken == case)).into(),
+			}
 		});
 	}
 
 	// The same binding, with another contract than the module's in place of its own,
-	// refuses it as it loads.
-	let api = api();
-	let web = web();
-	let contract = web.dir.join("contract");
+	// refuses it as it loads. Beside the staged directory, not in it: the steps that read it
+	// would rerun after each change to these.
+	let contract = scratch().join("api").join("web-contract");
 	step::mirror(&api.out.join("web"), &contract.join("web"));
+	install_std(&contract);
 	let index = contract.join("web").join("index.ts");
 	let source = std::fs::read_to_string(api.out.join("web").join("index.ts")).unwrap();
 	let at = source.find("contract: 0x").expect("the binding checks its contract") + "contract: 0x".len();
@@ -3984,7 +4032,7 @@ fn api_web() {
 
 	// A binding of std ABI 1, whose runtime imports `bytesRead`, fails at import against
 	// this `@rust2/std` rather than take another library's copy for its own buffer.
-	let abi1 = web.dir.join("std-abi1");
+	let abi1 = scratch().join("api").join("web-std-abi1");
 	step::mirror(&api.out.join("web"), &abi1.join("web"));
 	install_std(&abi1);
 	let rt = abi1.join("web").join("rt.ts");
@@ -4270,11 +4318,10 @@ fn node_protocol_script() -> String {
 		.replace(load, "await api.load(\"node/api.node\");")
 }
 
-/// The cases of `tests/node.ts` that must pass, after its transcript: `threads`, `workers`,
-/// and `teardown`, then `tests/api.ts`'s but `grown`, as the addon's memory never grows.
-const NODE_CASES: [&str; 9] = [
-	"threads", "workers", "teardown", "futures", "owned", "closed", "bytes", "bounds", "checks",
-];
+/// The cases of `tests/node.ts` that must pass, each in a process of its own, besides
+/// [`SHARED_CASES`]: `threads`, `workers`, and `teardown`, then `tests/api.ts`'s but `grown`,
+/// as the addon's memory never grows.
+const NODE_CASES: [&str; 6] = ["threads", "workers", "teardown", "futures", "owned", "bytes"];
 
 /// The api fixture's Node binding runs `tests/node.ts` on Node, Deno, and Bun, over the
 /// addon the crate's `node` feature builds: it prints what native Rust prints, then passes
@@ -4284,7 +4331,7 @@ fn api_node() {
 	let dir = node_dir();
 	for runtime in ["node", "deno", "bun"] {
 		// Replayed while the staged directory, which holds all they load, is unchanged.
-		let ran = |case: Option<&str>, success: bool| -> Ran {
+		let ran = |name: &str, args: &[&str], success: bool| {
 			let mut cmd = Command::new(runtime);
 			if runtime == "deno" {
 				cmd.args(["run", "--allow-read", "--allow-env", "--allow-ffi"])
@@ -4292,37 +4339,37 @@ fn api_node() {
 					.env("DENO_NO_UPDATE_CHECK", "1")
 					.env("NO_COLOR", "1");
 			}
-			let name = format!("node/{runtime}-{}", case.unwrap_or("transcript"));
+			let name = format!("node/{runtime}-{name}");
 			replayed(
 				&name,
 				&[dir],
-				cmd.arg("node.ts").args(case).current_dir(dir),
+				cmd.arg("node.ts").args(args).current_dir(dir),
 				success,
 				true,
 			)
-			.into()
 		};
-		let transcript = ran(None, true);
+		let output = ran("batch", &batch(&SHARED_CASES), true);
+		let printed = batched(&format!("{runtime}'s batch"), &output, &SHARED_CASES);
 		assert_eq!(
-			transcript.stdout,
+			printed["transcript"],
 			api().transcript,
 			"{runtime}'s transcript differs from native Rust's"
 		);
-		for case in NODE_CASES {
-			ran(Some(case), true);
-		}
 		assert_eq!(
-			ran(Some("payloads"), true).stdout,
+			printed["payloads"],
 			undropped(&api().payloads),
 			"{runtime}'s payloads differ from the native ones"
 		);
 		assert_eq!(
-			ran(Some("outputs"), true).stdout,
+			printed["outputs"],
 			api().outputs,
 			"{runtime}'s outputs differ from the native ones"
 		);
+		for case in NODE_CASES {
+			ran(case, &[case], true);
+		}
 		for (case, message) in WEB_BROKEN {
-			let run = ran(Some(case), false);
+			let run = Ran::from(ran(case, &[case], false));
 			assert!(!run.ok, "{runtime}'s {case} did not fail");
 			assert!(
 				run.stderr.contains(message),
@@ -5205,12 +5252,45 @@ fn api_dart() {
 		"import 'check.dart' as test;\n\nFuture<void> main(List<String> args) => test.main(args);\n",
 	);
 	let exe = dart_compile("api", &dir, &generated, &lib, &main, &[("checks", &checks)]);
-	let dart = run(&mut dart_run(&exe, &[]));
+	// Each run replays while the program and the library it loads are unchanged.
+	let ran = |name: &str, exe: &Path, args: &[&str], success: bool| {
+		replayed(
+			&format!("dart/{name}"),
+			&[exe, &lib],
+			&mut dart_run(exe, args),
+			success,
+			true,
+		)
+	};
+	let cases = [
+		"transcript",
+		"payloads",
+		"outputs",
+		"checks",
+		"closed",
+		"bounds",
+		"leaf",
+	];
+	let printed = batched("the Dart batch", &ran("batch", &exe, &batch(&cases), true), &cases);
 	assert_eq!(
-		printed(&dart),
-		api.transcript,
+		printed["transcript"], api.transcript,
 		"the Dart transcript differs from the native one"
 	);
+	// What `within` and the others make of Dart futures: the native lines, but the drops,
+	// which a Dart future cannot observe.
+	assert_eq!(
+		printed["payloads"],
+		undropped(&api.payloads),
+		"the Dart payloads differ from the native ones"
+	);
+	assert_eq!(
+		printed["outputs"], api.outputs,
+		"the Dart outputs differ from the native ones"
+	);
+	// Each counts what the collector frees, so in a VM of its own.
+	for case in ["futures", "owned", "bytes"] {
+		ran(case, &exe, &[case], true);
+	}
 	// What only wasm32 has, a program of its own, which the test leaves out so that it
 	// compiles against the release builder's export, which has no wasm32.
 	let targets = dart_compile(
@@ -5221,25 +5301,7 @@ fn api_dart() {
 		&manifest_dir().join("tests").join("targets.dart"),
 		&[],
 	);
-	run(&mut dart_run(&targets, &[]));
-	for case in ["checks", "futures", "owned", "closed", "bytes", "bounds", "leaf"] {
-		run(&mut dart_run(&exe, &[case]));
-	}
-	// What `within` and the others make of Dart futures: the native lines, but the drops,
-	// which a Dart future cannot observe.
-	let payloads = run(&mut dart_run(&exe, &["payloads"]));
-	let native = undropped(&api.payloads);
-	assert_eq!(
-		printed(&payloads),
-		native,
-		"the Dart payloads differ from the native ones"
-	);
-	let outputs = run(&mut dart_run(&exe, &["outputs"]));
-	assert_eq!(
-		printed(&outputs),
-		api.outputs,
-		"the Dart outputs differ from the native ones"
-	);
+	ran("targets", &targets, &[], true);
 	// The protocol scripts, through `tests/protocol.dart`.
 	let protocol = protocol_dart(api, &dir);
 	protocol::check_all(
@@ -5268,7 +5330,7 @@ fn api_dart() {
 		("outlived", concat!("Bad state: ", outlived!("Meter.count"))),
 		("isolate exited", "the Dart isolate it calls into has exited"),
 	] {
-		let output = dart_run(&exe, &[case]).output().unwrap();
+		let output = ran(case, &exe, &[case], false);
 		failed(&output, &format!("Dart {case}"));
 		let stderr = String::from_utf8_lossy(&output.stderr);
 		assert!(stderr.contains(message), "Dart {case} printed {stderr}");
@@ -5610,28 +5672,41 @@ fn api_csharp() {
 			&manifest_dir().join("tests/unity.cs"),
 		],
 	);
-	for exe in [&exe, &unity] {
-		let ran = run(&mut csharp_run(exe, &[]));
-		assert_eq!(
-			String::from_utf8_lossy(&ran.stdout),
-			api.transcript,
-			"the C# transcript differs from the native one"
+	// Each run replays while the program, what `csc` put beside it, and the library it loads
+	// are unchanged.
+	let lib = api.lib.join(PYTHON_LIB);
+	let ran = |exe: &Path, args: &[&str], success: bool| {
+		let built = exe.parent().unwrap();
+		let name = format!(
+			"csharp/{}-{}",
+			built.file_name().unwrap().display(),
+			args.first().unwrap_or(&"transcript")
 		);
-		for case in ["checks", "futures"] {
-			run(&mut csharp_run(exe, &[case]));
+		let reads = [
+			exe,
+			&exe.with_extension("runtimeconfig.json"),
+			&built.join("Rust2.Std.dll"),
+			&lib,
+		];
+		let mut cmd = csharp_run(exe, args);
+		if !success {
+			no_core(&mut cmd);
 		}
-		let payloads = run(&mut csharp_run(exe, &["payloads"]));
-		assert_eq!(
-			String::from_utf8_lossy(&payloads.stdout),
-			api.payloads,
-			"the C# payloads differ from the native ones"
-		);
-		let outputs = run(&mut csharp_run(exe, &["outputs"]));
-		assert_eq!(
-			printed(&outputs),
-			api.outputs,
-			"the C# outputs differ from the native ones"
-		);
+		replayed(&name, &reads, &mut cmd, success, true)
+	};
+	for exe in [&exe, &unity] {
+		let cases = ["transcript", "payloads", "outputs", "futures"];
+		let printed = batched("the C# batch", &ran(exe, &batch(&cases), true), &cases);
+		for (case, native) in [
+			("transcript", &api.transcript),
+			("payloads", &api.payloads),
+			("outputs", &api.outputs),
+		] {
+			assert_eq!(printed[case], *native, "the C# {case} differs from the native one");
+		}
+		// It counts what disposing frees, which a finalizer of what an earlier case left
+		// would count too, so in a runtime of its own.
+		ran(exe, &["checks"], true);
 	}
 	for (case, message) in [
 		(
@@ -5651,7 +5726,7 @@ fn api_csharp() {
 		("reader threw", "a reader's seek: a call into C# threw"),
 		("outlived", outlived!("Meter.Count")),
 	] {
-		let output = no_core(&mut csharp_run(&exe, &[case])).output().unwrap();
+		let output = ran(&exe, &[case], false);
 		failed(&output, &format!("C# {case}"));
 		// An exception's message breaks its lines as the platform does.
 		let stderr = String::from_utf8_lossy(&output.stderr).replace("\r\n", "\n");

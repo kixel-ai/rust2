@@ -1618,6 +1618,13 @@ Future<void> main(List<String> args) async {
   switch (args) {
     case []:
       await transcript.script();
+    // Each case named after `batch`, in one VM, each after a line naming it, which the test
+    // splits what they print by.
+    case ['batch', ...final cases]:
+      for (final which in cases) {
+        print('\u001ecase $which');
+        await main(which == 'transcript' ? [] : [which]);
+      }
     case ['checks']:
       checks();
     case ['futures']:

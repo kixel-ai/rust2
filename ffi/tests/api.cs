@@ -117,7 +117,16 @@ static partial class Script
 		Console.OutputEncoding = new UTF8Encoding(false);
 		// Rust's `println!` ends a line with LF alone, on Windows too.
 		Console.Out.NewLine = "\n";
-		return Run(args);
+		if (args.Length == 0 || args[0] != "batch")
+			return Run(args);
+		// Each case named after `batch`, in one runtime, each after a line naming it, which
+		// the test splits what they print by.
+		foreach (var which in args.Skip(1))
+		{
+			Console.WriteLine("\u001ecase " + which);
+			Run(which == "transcript" ? Array.Empty<string>() : new[] { which });
+		}
+		return 0;
 	}
 
 	/// Runs the case `args` names, the transcript for none; a Unity player's `Boot` calls it.

@@ -1967,30 +1967,45 @@ def leaks():
 	check(grown == held, f"five rounds left the references and blocks {before} as {after}")
 
 
+def run_case(which):
+	"""Runs the case `which`, `transcript` naming the script."""
+	match which:
+		case "transcript":
+			script()
+		case "leaks":
+			leaks()
+		case "futures":
+			futures()
+		case "payloads":
+			payloads()
+		case "outputs":
+			outputs()
+		case "owned":
+			owned()
+		case "values":
+			values()
+		case "calls":
+			calls()
+		case "checks":
+			checks()
+		case "leaf":
+			leaf()
+		case "idioms":
+			idioms()
+		case "threads":
+			threads()
+		case _:
+			broken(which)
+
+
 match sys.argv[1:]:
 	case []:
 		script()
-	case ["leaks"]:
-		leaks()
-	case ["futures"]:
-		futures()
-	case ["payloads"]:
-		payloads()
-	case ["outputs"]:
-		outputs()
-	case ["owned"]:
-		owned()
-	case ["values"]:
-		values()
-	case ["calls"]:
-		calls()
-	case ["checks"]:
-		checks()
-	case ["leaf"]:
-		leaf()
-	case ["idioms"]:
-		idioms()
-	case ["threads"]:
-		threads()
+	# Each case named after `batch`, in one interpreter, each after a line naming it, which
+	# the test splits what they print by.
+	case ["batch", *cases]:
+		for which in cases:
+			print(f"\x1ecase {which}")
+			run_case(which)
 	case [which]:
-		broken(which)
+		run_case(which)
