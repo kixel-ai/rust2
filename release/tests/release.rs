@@ -2065,6 +2065,67 @@ fn mixed() -> Fixture {
 }
 
 #[test]
+fn run_checks_once_for_all_ready_units_even_when_current() {
+	let fixture = Fixture::new(
+		r#"
+[workspace.metadata.release]
+check = ["sh", "-eu", "-c", '''
+test "$CARGO_TARGET_DIR" -ef "$RELEASE_TARGET"
+echo check >> "$CHECK_LOG"
+printf '%s\n' '[{"package":"charlie","bump":"minor","additions":["Added a binding"]},{"package":"delta","bump":"major","breaks":["Removed a binding"]}]'
+''']
+post-bump = ["sh", "-eu", "-c", 'test "$CARGO_TARGET_DIR" -ef "$RELEASE_TARGET"']
+"#,
+		&[
+			(
+				"alpha",
+				"version = \"0.1.0\"",
+				"\n[dependencies]\nbeta = { path = \"../beta\", version = \"=0.1.0\" }\n",
+			),
+			("beta", "version = \"0.1.0\"", ""),
+			("charlie", "version = \"0.1.0\"", ""),
+			("delta", "version = \"0.1.0\"", ""),
+		],
+	);
+	fixture.publish_by_hand();
+	// alpha's bumped pin can be satisfied only by beta from the same unit's staged registry.
+	fixture.edit("alpha/src/lib.rs", "pub fn f() { beta::f(); }\n");
+	fixture.edit("beta/src/lib.rs", "pub fn f() { let _ = 1; }\n");
+	fixture.commit("fix: release alpha and beta together (#12)");
+
+	let mock = Mock::start(&fixture);
+	let checks = fixture.root.with_file_name("checks");
+	let target = fixture.root.join("target");
+	std::fs::create_dir_all(&target).unwrap();
+	let env = [
+		("CHECK_LOG", checks.to_str().unwrap()),
+		("RELEASE_TARGET", target.to_str().unwrap()),
+	];
+	let opened = [
+		"open #1 release-pr/main/additive-charlie",
+		"open #2 release-pr/main/breaking-delta",
+		"open #3 release-pr/main/fix",
+		"auto-merge #3 MERGE",
+	];
+	for events in [opened.as_slice(), &[]] {
+		write(&checks, "");
+		write(&fixture.log, "");
+		mock.run(&fixture, &env).unwrap();
+		assert_eq!(std::fs::read_to_string(&checks).unwrap(), "check\n");
+		assert_eq!(fixture.events(), events);
+	}
+	assert!(target.join("package/rust2-release-staged/beta-0.1.1").is_dir());
+	let fix = origin(&fixture, "release-pr/main/fix");
+	assert_eq!(
+		record(&fixture, &fix, "fix"),
+		json!({"flow": "fix", "crates": [
+			{"name": "alpha", "version": "0.1.1", "notes": "- fix: release alpha and beta together (#12)\n"},
+			{"name": "beta", "version": "0.1.1", "notes": "- fix: release alpha and beta together (#12)\n"},
+		]})
+	);
+}
+
+#[test]
 fn run_opens_one_auto_merged_fix_pr_and_a_gated_pr_per_unit_then_publishes_each_merge() {
 	let fixture = mixed();
 	fixture.check_api();

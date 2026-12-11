@@ -1,2 +1,2 @@
-ts/fixtures/crates/dep/src/lib.rs:last+3:11: raw pointer dereference is not supported
-ts/fixtures/crates/dep/src/lib.rs:last+3:27: `ptr::byte_add`: raw pointer arithmetic is not supported
+crates/dep/src/lib.rs:last+3:11: raw pointer dereference is not supported
+crates/dep/src/lib.rs:last+3:27: `ptr::byte_add`: raw pointer arithmetic is not supported

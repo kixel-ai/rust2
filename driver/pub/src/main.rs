@@ -4,7 +4,7 @@
 //! The binary is two programs, as the other drivers are. Run directly, it is the CLI: it
 //! runs cargo on the workspaces with itself as `RUSTC_WRAPPER`. Run by cargo as that
 //! wrapper, it is rustc, which writes each local crate's definitions and references
-//! after type checking.
+//! after type checking, and hands every other crate to a cache in `RUSTC_WRAPPER`.
 
 #![feature(rustc_private)]
 
@@ -31,8 +31,8 @@ use std::process::ExitCode;
 
 fn main() -> ExitCode {
 	let args: Vec<String> = std::env::args().collect();
-	if rust2_driver::rustc::wrapped(&args) {
-		return collect::run(args);
+	if let Some(invocation) = rust2_driver::rustc::Invocation::detect(&args) {
+		return collect::run(invocation, args);
 	}
 	cli::run(&args[1..])
 }
