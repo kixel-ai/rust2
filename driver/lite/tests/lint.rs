@@ -127,6 +127,30 @@ fn mode_reruns_a_fresh_crate() {
 	assert_eq!(reported(&again), ["clean/src/lib.rs:8: async_code"]);
 }
 
+/// A member checked as an unselected dependency is linted once a run selects it, and a
+/// selected one's reports are not replayed once a run no longer selects it. A repeated run
+/// recompiles nothing.
+#[test]
+fn selection_relints() {
+	fresh("selection");
+	let from = |output: &Output, file: &str| reported(output).iter().filter(|r| r.starts_with(file)).count();
+	let app = lite("selection", &["--", "-p", "app"]);
+	assert_eq!((from(&app, "app/"), from(&app, "src/")), (1, 0));
+	let fixture = lite("selection", &["--", "-p", "fixture"]);
+	assert_eq!(from(&fixture, "app/"), 0);
+	assert!(
+		from(&fixture, "src/") > 0,
+		"{}",
+		String::from_utf8_lossy(&fixture.stderr)
+	);
+	let again = lite("selection", &["--", "-p", "app"]);
+	assert_eq!((from(&again, "app/"), from(&again, "src/")), (1, 0));
+	let repeat = lite("selection", &["--", "-p", "app"]);
+	assert_eq!(reported(&repeat), reported(&again));
+	let stderr = String::from_utf8_lossy(&repeat.stderr);
+	assert!(!stderr.contains("Checking"), "{stderr}");
+}
+
 /// Stock rustc, without the `rust_lite` tool, skips every `allow` and warns of nothing.
 #[test]
 fn stock_rustc_reads_the_allows() {

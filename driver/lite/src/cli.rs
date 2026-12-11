@@ -105,13 +105,24 @@ fn try_run(args: &[String]) -> Result<ExitCode, String> {
 	let mut cmd = rust2_driver::cargo::command();
 	Wrap::Workspace.apply(&mut cmd, &exe);
 	// Cargo reruns a crate's lint when the key changes, as the wrapper declares it rustc read
-	// it: a new mode, or a new build of this binary, whose rules may differ.
-	cmd.env(KEY, format!("{}:{:016x}", args.mode.name(), identity(&exe)?))
-		.arg("check")
-		.arg("--target-dir")
-		.arg(&target_dir)
-		// One crate's compile error stops no other crate's lint.
-		.arg("--keep-going");
+	// it: a new mode, a new build of this binary, whose rules may differ, or a new selection,
+	// which decides whether a member is linted at all.
+	let mut selection = DefaultHasher::new();
+	(&args.manifest, &args.cargo).hash(&mut selection);
+	cmd.env(
+		KEY,
+		format!(
+			"{}:{:016x}:{:016x}",
+			args.mode.name(),
+			identity(&exe)?,
+			selection.finish()
+		),
+	)
+	.arg("check")
+	.arg("--target-dir")
+	.arg(&target_dir)
+	// One crate's compile error stops no other crate's lint.
+	.arg("--keep-going");
 	if let Some(manifest) = &args.manifest {
 		cmd.arg("--manifest-path").arg(manifest);
 	}

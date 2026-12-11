@@ -288,9 +288,18 @@ fn erases(tcx: TyCtxt<'_>, def: LocalDefId) -> bool {
 		})
 	};
 	let typeck = tcx.typeck(def);
+	let params = body
+		.params
+		.iter()
+		.filter_map(|p| match p.pat.kind {
+			hir::PatKind::Binding(_, id, ..) => Some(id),
+			_ => None,
+		})
+		.collect();
 	let mut walk = Erasure {
 		typeck,
 		own: &own,
+		params,
 		unsize: false,
 		calls: 0,
 		branches: false,
@@ -299,7 +308,7 @@ fn erases(tcx: TyCtxt<'_>, def: LocalDefId) -> bool {
 	if walk.unsize {
 		return true;
 	}
-	// Conversions of locals, and the forward.
+	// Conversions of arguments, and the forward.
 	if walk.branches || walk.calls > 1 {
 		return false;
 	}
@@ -326,7 +335,9 @@ struct Erasure<'a, 'tcx, F> {
 	own: &'a F,
 	/// Whether a value of a type naming an own parameter is coerced into a `dyn`.
 	unsize: bool,
-	/// Calls other than a method of a local, such as an argument's `.into()`.
+	/// The bindings of the function's arguments.
+	params: Vec<hir::HirId>,
+	/// Calls other than a method of an argument, such as its `.into()`.
 	calls: usize,
 	/// Whether the body branches or loops, or holds a closure.
 	branches: bool,
@@ -348,7 +359,8 @@ impl<'tcx, F: Fn(Ty<'tcx>) -> bool> Visitor<'tcx> for Erasure<'_, 'tcx, F> {
 			hir::ExprKind::MethodCall(_, receiver, ..)
 				if matches!(
 					receiver.kind,
-					hir::ExprKind::Path(hir::QPath::Resolved(None, hir::Path { res: Res::Local(_), .. }))
+					hir::ExprKind::Path(hir::QPath::Resolved(None, hir::Path { res: Res::Local(id), .. }))
+						if self.params.contains(id)
 				) => {}
 			hir::ExprKind::Call(..) | hir::ExprKind::MethodCall(..) => self.calls += 1,
 			hir::ExprKind::If(..) | hir::ExprKind::Match(..) | hir::ExprKind::Loop(..) | hir::ExprKind::Closure(..) => {

@@ -82,6 +82,12 @@ pub fn serializes<T: Debug>(value: T) -> usize { //~ generic_boundary
 	format!("{value:?}").len()
 }
 
+/// One that binds its generic work before its forward.
+pub fn bound<T: Debug>(value: T) -> usize { //~ generic_boundary
+	let text = format!("{value:?}");
+	text.len()
+}
+
 /// A constant in a body has a body of its own.
 pub fn sized() -> usize {
 	[0u8; std::mem::size_of::<u32>()].len()
