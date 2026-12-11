@@ -505,7 +505,6 @@
             # The swift wrapper doesn't copy swiftc's broken flag.
             swift.packages = pkgs.lib.optional (!pkgs.swift.swiftc.meta.broken) pkgs.swift;
             go.packages = [ pkgs.go ];
-            dart.packages = [ pkgs.dart ];
             csharp = {
               packages = with pkgs; [
                 dotnet-sdk_10
@@ -581,7 +580,6 @@
                   pyright
                   swift
                   go
-                  dart
                   lean4
                   ;
                 wasm-bindgen-cli = pkgs.wasm-bindgen-cli_0_2_129;
@@ -668,7 +666,6 @@
           devShells.ffi-c = self.devShells.${system}.driver;
           devShells.ffi-cpp = driverShell [ ffiTools.cpp ];
           devShells.ffi-csharp = driverShell [ ffiTools.csharp ];
-          devShells.ffi-dart = driverShell [ ffiTools.dart ];
           devShells.ffi-go = driverShell [ ffiTools.go ];
           devShells.ffi-kotlin = driverShell [ ffiTools.kotlin ];
           devShells.ffi-node = driverShell [ denoTools ];

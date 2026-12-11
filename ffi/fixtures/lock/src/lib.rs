@@ -289,9 +289,8 @@ pub fn failing_borrowed() -> Result<u32, &'static str> {
 	Err("failure")
 }
 
-/// An error whose key, `vec_u16`, `added` gives a `BTreeSet<u16>` too, which Kotlin,
-/// Python, and Dart hold as another type and so throw as an exception of its own: an
-/// addition. A `Vec<NonZero<u16>>` shares its C type, which Dart holds apart.
+/// An error whose key, `vec_u16`, `added` gives a `BTreeSet<u16>` too, which Kotlin and
+/// Python hold as another type and so throw as an exception of its own: an addition.
 pub fn samples() -> Result<u32, Vec<u16>> {
 	Err(vec![1])
 }

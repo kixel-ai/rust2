@@ -207,10 +207,7 @@ fn build(api: &crate::ir::Api) -> String {
 		\tif std::env::var(\"CARGO_CFG_TARGET_OS\").is_ok_and(|os| os == \"android\") {{\n\
 		\t\tprintln!(\"cargo::rustc-link-arg-cdylib=-Wl,-z,max-page-size=16384\");\n\
 		\t}}\n\
-		\t// Dart and Flutter rename an Apple library to the path they bundle it at, which\n\
-		\t// install_name_tool fits only in the room its load commands leave.\n\
 		\tif std::env::var(\"CARGO_CFG_TARGET_VENDOR\").is_ok_and(|vendor| vendor == \"apple\") {{\n\
-		\t\tprintln!(\"cargo::rustc-link-arg-cdylib=-Wl,-headerpad_max_install_names\");\n\
 		\t\t// The install name a package gives the library, rather than the path the linker\n\
 		\t\t// wrote it to. Cargo passes a build script's link arguments after `RUSTFLAGS`, so it\n\
 		\t\t// wins over any a caller's flags set, and as this crate's alone, it leaves every\n\
@@ -223,10 +220,10 @@ fn build(api: &crate::ir::Api) -> String {
 		\tprintln!(\"cargo::rerun-if-env-changed=RUST2_FFI_INSTALL_NAME\");\n\
 		\t// The C ABI's functions are exported unless every binding built is one that calls\n\
 		\t// none of them by name, such as Kotlin's, Python's, and Node's, which the runtime\n\
-		\t// reaches through its own entry points. Dart and the web call them, so they keep them.\n\
+		\t// reaches through its own entry points. The web calls them, so it keeps them.\n\
 		\tprintln!(\"cargo::rustc-check-cfg=cfg(rust2_ffi_c_abi)\");\n\
 		\tlet inward = cfg!(any(feature = \"kotlin\", feature = \"python\", feature = \"python-abi3t\", feature = \"node\"));\n\
-		\tif !inward || cfg!(any(feature = \"dart\", feature = \"web\")) {{\n\
+		\tif !inward || cfg!(feature = \"web\") {{\n\
 		\t\tprintln!(\"cargo::rustc-cfg=rust2_ffi_c_abi\");\n\
 		\t}}\n\
 		\t// pyo3 targets the ABI of the interpreter it finds, whatever the feature asks for, such\n\
@@ -583,6 +580,7 @@ impl Owned {
 			// rust2-ffi wrote, since a consumer may put their own crate there since. And the
 			// `FastNative` a Kotlin export wrote beside its binding before it moved into the
 			// rust2.std package's directory, which would define it twice in a build of `kotlin/`.
+			// And the Dart package and its glue, which no export writes any more.
 			obsolete: [
 				"kotlin/FastNative.kt",
 				"src/rt.rs",
@@ -591,8 +589,13 @@ impl Owned {
 				"src/rt/thread.rs",
 				"src/rt/future.rs",
 				"src/dart/runtime.rs",
+				"src/dart/mod.rs",
+				"dart/pubspec.yaml",
+				"dart/hook/build.dart",
 			]
 			.into_iter()
+			.map(PathBuf::from)
+			.chain([PathBuf::from("dart/lib").join(format!("{prefix}.dart"))])
 			.chain(
 				[
 					"std/src/lib.rs",
@@ -605,9 +608,9 @@ impl Owned {
 					"std/Cargo.toml",
 				]
 				.into_iter()
-				.filter(|_| legacy),
+				.filter(|_| legacy)
+				.map(PathBuf::from),
 			)
-			.map(PathBuf::from)
 			// Each part past the first of a split Kotlin binding, `<prefix>_<n>.kt` from 2 on,
 			// which a build of `kotlin/` would compile again beside an export of fewer. Only
 			// one the exporter wrote goes, by its header, never a file of the app's own.
@@ -762,8 +765,7 @@ impl Crate<'_> {
 	/// `kotlin/<prefix>.kt`, whose JNI functions the crate's `kotlin` feature builds,
 	/// `python/<prefix>.py`, whose CPython extension its `python` feature builds,
 	/// `swift/<prefix>.swift` with the clang module it imports the header through, and
-	/// `go/<prefix>.go`, the Dart package `dart/`, whose glue its `dart` feature builds, and
-	/// `csharp/<prefix>.cs`.
+	/// `go/<prefix>.go`, and `csharp/<prefix>.cs`.
 	pub(crate) fn generate(&self, out: &Path) -> Result<Output, String> {
 		// Cargo unifies in what the facade enables in its dependencies.
 		let facade = &self.cargo.facade;
@@ -902,9 +904,6 @@ impl Crate<'_> {
 			# The same extension on abi3t (PEP 803): every CPython from 3.15 loads it, free-threaded or not.\n\
 			# Alone, it exports no C function of the header.\n\
 			python-abi3t = [\"dep:pyo3-ffi\", \"pyo3-ffi/abi3t-py315\", \"dep:pyo3-build-config\"{smallvec_feature}]\n\
-			# What dart/lib/{lib}.dart calls that `dart:ffi` lacks, beside the C functions it calls, which\n\
-			# the build exports whatever other binding feature is on.\n\
-			dart = [\"rust2-std/dart\"]\n\
 			# What web/index.ts calls that the C ABI lacks, built for wasm32-wasip1.\n\
 			web = [\"rust2-std/web\"]\n\
 			# The Node-API addon node/index.ts loads, as node/{lib}.node. Alone, it exports no C function of\n\
@@ -933,13 +932,12 @@ impl Crate<'_> {
 		// a thread of its own; the first error in this order fails the export.
 		let packages = self.packages();
 		let (packages, facade) = (&packages, &self.cargo.facade);
-		let (cpp, kotlin, python, swift, go, dart, csharp, web, react_native, node) = std::thread::scope(|s| {
+		let (cpp, kotlin, python, swift, go, csharp, web, react_native, node) = std::thread::scope(|s| {
 			let cpp = s.spawn(|| crate::cpp::headers(rest, packages));
 			let kotlin = s.spawn(|| crate::kotlin::generate(self.abi, packages, contract));
 			let python = s.spawn(|| crate::python::generate(rest, packages, contract));
 			let swift = s.spawn(|| crate::swift::generate(rest, packages, contract));
 			let go = s.spawn(|| crate::go::generate(rest, packages, contract, module));
-			let dart = s.spawn(|| crate::dart::generate(rest, packages, contract));
 			let csharp = s.spawn(|| crate::csharp::generate(rest, packages, contract));
 			let web = s.spawn(|| crate::web::generate(rest, facade, contract));
 			let react_native = s.spawn(|| crate::web::react_native(rest, facade, contract));
@@ -950,7 +948,6 @@ impl Crate<'_> {
 				join(python)?,
 				join(swift)?,
 				join(go)?,
-				join(dart)?,
 				join(csharp)?,
 				join(web)?,
 				join(react_native)?,
@@ -964,7 +961,6 @@ impl Crate<'_> {
 			("Python", python.names),
 			("Swift", swift.names),
 			("Go", go.names),
-			("Dart", dart.names),
 			("C#", csharp.names),
 		]
 		.into_iter()
@@ -1006,7 +1002,6 @@ impl Crate<'_> {
 			(&generator.out, &[]),
 			(&kotlin.glue, &["kotlin"]),
 			(&python.glue, &["python", "python-abi3t"]),
-			(&dart.glue, &["dart"]),
 		];
 		modules.extend(web.as_ref().map(|web| (web.glue.as_str(), &["web"][..])));
 		modules.extend(node.as_ref().map(|node| (node.glue.as_str(), &["node"][..])));
@@ -1046,17 +1041,6 @@ impl Crate<'_> {
 			&out.join("python").join(format!("{}.py", self.abi.prefix)),
 			&python.python,
 		);
-		output.file(&out.join("src/dart/mod.rs"), &dart.glue);
-		let package = out.join("dart");
-		output.file(
-			&package.join("pubspec.yaml"),
-			&crate::dart::pubspec(facade, &self.abi.prefix)?,
-		);
-		output.file(
-			&package.join("lib").join(format!("{}.dart", self.abi.prefix)),
-			&dart.dart,
-		);
-		output.file(&package.join("hook").join("build.dart"), crate::dart::HOOK);
 		output.file(
 			&out.join("csharp").join(format!("{}.cs", self.abi.prefix)),
 			&csharp.csharp,
@@ -2330,7 +2314,6 @@ impl Gen<'_> {
 		self.line("use rust2_std as rt;\n");
 		self.line("#[cfg(feature = \"kotlin\")]\nmod jni;\n");
 		self.line("#[cfg(any(feature = \"python\", feature = \"python-abi3t\"))]\nmod python;\n");
-		self.line("#[cfg(feature = \"dart\")]\nmod dart;\n");
 		if self.web {
 			self.line("#[cfg(all(feature = \"web\", target_arch = \"wasm32\"))]\nmod web;\n");
 		}
@@ -2601,9 +2584,8 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 		for function in &api.functions {
 			self.function(function, None);
 		}
-		for (stem, output) in &self.abi.outputs.clone() {
+		for output in self.abi.outputs.clone().values() {
 			self.setters(output);
-			self.settled(stem, output);
 		}
 		if !self.variants.is_empty() {
 			let variants = crate::c::indent(&std::mem::take(&mut self.variants));
@@ -2659,56 +2641,6 @@ pub unsafe extern "C" fn {from}(future: rt::ForeignFuture) -> PayloadFuture {{
 				}),
 			);
 			self.on = on;
-		}
-	}
-
-	/// What a binding whose values only its own thread lowers, Dart, makes a future of
-	/// `output` with, as `rt::Slot::settled` says, named by its stem and naming no Rust type,
-	/// so the binding's glue reads alike on each target: one the output is not on aborts.
-	fn settled(&mut self, stem: &str, output: &FutureOutput) {
-		let (slot, future) = (Abi::output_slot(stem), Abi::output_future(stem));
-		let data = "*mut ::std::ffi::c_void";
-		let heads = [
-			(
-				format!(
-					"/// A future of `{future}`'s output whose binding sets its own slot, then completes `inner`.\npub fn {stem}_settled(inner: rt::ForeignFuture, what: &'static str) -> {future}"
-				),
-				format!(
-					"let f = rt::Slot::<{}>::settled::<{slot}>(inner, what);\n\t{future} {{ poll: f.poll, free: f.free, data: f.data }}",
-					self.output_rust(output)
-				),
-			),
-			(
-				format!(
-					"/// The slot of the future of `data`, which `{stem}_settled` made, that its binding sets.\n///\n/// # Safety\n/// As `rt::Slot::held`'s.\npub unsafe fn {stem}_held(data: {data}, freed: impl FnOnce({data}) -> bool) -> *mut {slot}"
-				),
-				format!(
-					"// SAFETY: the caller's contract.\n\tunsafe {{ rt::Slot::<{}>::held(data, freed) }}.cast()",
-					self.output_rust(output)
-				),
-			),
-			(
-				format!(
-					"/// Let go of the binding's half of the future of `data`, which `{stem}_settled` made.\n///\n/// # Safety\n/// As `rt::Slot::settle`'s.\npub unsafe fn {stem}_settle<R>(data: {data}, complete: impl FnOnce({data}) -> R) -> R"
-				),
-				format!(
-					"// SAFETY: the caller's contract.\n\tunsafe {{ rt::Slot::<{}>::settle(data, complete) }}",
-					self.output_rust(output)
-				),
-			),
-		];
-		// Only Dart's glue calls them.
-		let dart = "feature = \"dart\"";
-		let cfg = self.cfg(self.abi.output_on(output));
-		for (head, body) in heads {
-			let Some(cfg) = &cfg else {
-				self.line(format!("#[cfg({dart})]\n{head} {{\n\t{body}\n}}\n"));
-				continue;
-			};
-			self.line(format!("#[cfg(all({dart}, {cfg}))]\n{head} {{\n\t{body}\n}}\n"));
-			self.line(format!(
-				"#[cfg(all({dart}, not({cfg})))]\n#[allow(unused_variables, reason = \"a call fails before reading any\")]\n{head} {{\n\trt::fail(\"{stem}\", \"it is not on this library's target\")\n}}\n"
-			));
 		}
 	}
 

@@ -7,7 +7,7 @@ Research with a named consumer and non-blocking post-v1 improvements:
 - [Prebuilt `rust2-ts` releases](/quest/m2/ts-release/README.md), plus shared [driver-launcher-sysroot](/quest/m2/driver-launcher-sysroot.md), [release-multi-workspace](/quest/m2/release-multi-workspace.md), and [release-api-diff](/quest/m2/release-api-diff.md).
 - [rust2-lean](/driver/lean/README.md) (MIR-to-Lean 4 extraction, proof auditor, and differential fuzzer for `moq` and `kio`).
 - [rust-lite](/quest/m2/rust-lite/README.md) (dev-erased collections, zero-`syn` reflection, and boundary/poll-first linting), [mir-vm](/quest/m2/mir-vm/README.md) (direct MIR VM and safe no-borrowck tier for `vango`), nightly/speculative `vango-*` tracks (`vango-elf-splicing`, `vango-surgical-overlay`, `vango-dedup-lib-test`, `vango-proc-macro-elision`, `vango-affected-tests`, `vango-tailscale-seeds`), and [nix-release-bridge](/quest/m2/nix-release-bridge.md).
-- Non-ABI FFI follow-ups (`ffi-callback-borrowed-object`, `ffi-dart-future-exit-leak`, `ffi-disjoint-refmut-threads`, `ffi-hash-collection-eq`, `frame-delivery`, and parked `private-field-value` on draft PR `#1133`).
+- Non-ABI FFI follow-ups (`ffi-callback-borrowed-object`, `ffi-disjoint-refmut-threads`, `ffi-hash-collection-eq`, `frame-delivery`, and parked `private-field-value` on draft PR `#1133`).
 
 ## Plan
 

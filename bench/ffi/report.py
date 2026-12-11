@@ -27,7 +27,6 @@ LANGS = [
 	("python", "Python"),
 	("swift", "Swift"),
 	("go", "Go"),
-	("dart", "Dart"),
 	("csharp", "C#"),
 	("ts-node", "TS (Node)"),
 	("ts-addon", "TS (Node-API)"),
@@ -50,8 +49,6 @@ CALLS = [
 	("object", "`track.info()`, an object return"),
 	("objects", "the same from 4 threads at once, Kotlin only"),
 	("field", "`info.priority`, a primitive `pub` field: a leaf"),
-	("hop:call", "Dart only: the handle call while Rust holds a closure, on a worker"),
-	("hop:field", "Dart only: the field then, a leaf call on the isolate's thread"),
 	("write", "write 100 B `Frame` records with one timestamp per group"),
 	("stamped", "the same, with a new `Timestamp` each"),
 	("ready", "a 100 B frame written and read, ready"),
@@ -64,9 +61,7 @@ CALLS = [
 
 # What a language does in place of a case it cannot run, printed in that case's cell.
 THREADED = ["shared:call", "own:call", "shared:getter", "own:getter"]
-INSTEAD = {("dart", case): "no: an isolate takes no other's object" for case in THREADED} | {
-	(lang, case): "no: one thread" for lang in TS for case in THREADED
-}
+INSTEAD = {(lang, case): "no: one thread" for lang in TS for case in THREADED}
 
 # Each step `just ffi bench-run` times from an emptied target, and what it is.
 BUILDS = [
@@ -75,7 +70,7 @@ BUILDS = [
 	("web", "rust2-ffi's wasm32-wasip1 export, std from the dev shell's MIR sysroot"),
 	("web-warm", "the same through mbx, from a store one export filled"),
 	("check", "moq's own release `cargo check` of the same crates"),
-	("generated", "the generated crate's release build, Kotlin and Dart glue included"),
+	("generated", "the generated crate's release build, Kotlin and Node glue included"),
 	("moq", "moq's own release build of the same crates"),
 ]
 
@@ -103,8 +98,8 @@ def written(path):
 
 
 # The runtime every binding's glue builds, rust2-std, as this checkout holds it, which the
-# export depends on: all of it but the Dart and Node runtimes, which those bindings' rows
-# count, and Android's, which neither the desktop nor the wasm build compiles.
+# export depends on: all of it but the Node runtime, which that binding's row counts, and
+# Android's, which neither the desktop nor the wasm build compiles.
 STD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ffi", "runtime", "std")
 RUNTIME = [os.path.join(STD, f) for f in ["lib.rs", "borrow.rs", "lend.rs", "refs.rs", "thread.rs", "future.rs"]]
 # `@rust2/std`, which every web, Node, and React Native app installs beside its bindings, as
@@ -121,7 +116,6 @@ BINDINGS = [
 	# Its own files and rust2-std's Swift, which every export's imports, as C++'s row counts std.hpp.
 	("Swift", ["swift", os.path.join(STD, "..", "std.swift")], None, []),
 	("Go", ["go"], None, []),
-	("Dart", ["dart/lib/moq.dart"], None, ["src/dart", os.path.join(STD, "dart.rs")]),
 	("C#", ["csharp/moq.cs"], None, []),
 	# Its TypeScript and JSI module, and the TurboModule's package around them.
 	("React Native", ["react-native", STD_TS], written, []),
@@ -146,7 +140,7 @@ SHARED = "dylib" if sys.platform == "darwin" else "so"
 
 LIBRARIES = [
 	("`libmoq.a`, the C ABI that C, C++, Swift, Go, and React Native link", "target/release/libmoq.a"),
-	(f"`libmoq.{SHARED}`, with the Dart glue, which C# loads too", f"target/release/libmoq.{SHARED}"),
+	(f"`libmoq.{SHARED}`, the C ABI, which C# loads", f"target/release/libmoq.{SHARED}"),
 	(f"`kotlin/libmoq.{SHARED}`, the Kotlin glue alone", f"target/kotlin/release/libmoq.{SHARED}"),
 	(f"`node/moq.node`, the Node-API addon", "node/moq.node"),
 	(f"`python/libmoq.{SHARED}`, the CPython extension", f"python/libmoq.{SHARED}"),

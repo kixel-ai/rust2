@@ -10,7 +10,7 @@ Native bindings' imports of `@rust2/std` read the declarations `rust2-ffi --std 
 
 Each comes from the language's own tool where one reads source: Python's `ast` for the
 stub a type checker reads, `go doc -all` for Go, and `tsc` for the declarations of the web
-binding, React Native's, and Node's. C, C++, Kotlin, Swift, Dart, and C# have none that runs
+binding, React Native's, and Node's. C, C++, Kotlin, Swift, and C# have none that runs
 without a build, so an outline of the generated source keeps each public declaration up to its body.
 """
 
@@ -73,7 +73,7 @@ def scan(text, i, lang, code, masked, close):
             blank(code, i, end)
             blank(masked, i, end)
             i = end
-        elif c == '"' or (c == "'" and lang in ("dart", "cpp", "c", "kotlin", "csharp")):
+        elif c == '"' or (c == "'" and lang in ("cpp", "c", "kotlin", "csharp")):
             i = string(text, i, lang, code, masked)
         elif close is not None and c == close and depth == 0:
             return i
@@ -90,7 +90,7 @@ def scan(text, i, lang, code, masked, close):
 
 def block_comment(text, i, lang):
     """The end of the block comment at `i`, nested where the language nests them."""
-    nests = lang in ("kotlin", "swift", "dart")
+    nests = lang in ("kotlin", "swift")
     depth = 0
     while i < len(text):
         if text.startswith("/*", i):
@@ -113,8 +113,7 @@ def string(text, i, lang, code, masked):
     if lang == "csharp" and (text[max(i - 1, 0):i] == "@" or text[max(i - 2, 0):i] == "@$" or text.startswith('"""', i)):
         raise Malformed("a C# verbatim or raw string")
     quote = text[i]
-    raw = lang == "dart" and i > 0 and text[i - 1] == "r"
-    triple = lang in ("kotlin", "swift", "dart") and text.startswith(quote * 3, i)
+    triple = lang in ("kotlin", "swift") and text.startswith(quote * 3, i)
     delim = quote * 3 if triple else quote
     start = i + len(delim)
     i = start
@@ -125,13 +124,13 @@ def string(text, i, lang, code, masked):
         c = text[i]
         if c == "\n" and not triple:
             raise Malformed("a string literal runs past its line")
-        if c == "\\" and not raw and not (lang == "kotlin" and triple):
+        if c == "\\" and not (lang == "kotlin" and triple):
             if lang == "swift" and text.startswith("\\(", i):
                 i = interpolation(text, i + 2, lang, code, masked, ")")
                 continue
             i += 2
             continue
-        if c == "$" and lang in ("kotlin", "dart") and not raw and text.startswith("${", i):
+        if c == "$" and lang == "kotlin" and text.startswith("${", i):
             i = interpolation(text, i + 2, lang, code, masked, "}")
             continue
         i += 1
@@ -201,7 +200,7 @@ def assignment(masked):
         k = m.start()
         if k in top and not re.search(r"\boperator\s*\S*$", masked[:k]):
             return k
-    # Dart's expression body, not C++'s `operator<=>`.
+    # C#'s expression body, not C++'s `operator<=>`.
     for m in re.finditer(r"(?<!<)=>", masked):
         if m.start() in top:
             return m.start()
@@ -221,11 +220,9 @@ def c_header(text):
     return "".join(line.rstrip() + "\n" for line in code.splitlines() if line.strip())
 
 
-# C++ and Dart: declarations end at `;` or a body's `}`, at any indentation.
+# C++ and C#: declarations end at `;` or a body's `}`, at any indentation.
 
 CPP_TYPE = re.compile(r"^(?:template\s*<.*?>\s*)?(class|struct|union|enum|namespace)\b(?!\s*\w+\s*\*)")
-DART_TYPE = re.compile(
-    r"^(?:@\S+\s+)*(?:(?:abstract|sealed|final|base|interface|mixin)\s+)*(class|mixin|enum|extension)\b")
 ACCESS = re.compile(r"^(public|private|protected)$")
 # A C# declaration's modifiers, after its attributes, then a type's keyword.
 CSHARP_MODIFIERS = re.compile(
@@ -353,7 +350,7 @@ class Braced:
             elif depth == 0 and c == "{":
                 j = self.close(i)
                 header, hmask = code[hs:i], masked[hs:i]
-                if assignment(hmask) is not None and not self.initializers(hmask):
+                if assignment(hmask) is not None:
                     # A value, such as a lambda or a set literal, that the `;` ends.
                     i = j + 1
                     continue
@@ -378,11 +375,6 @@ class Braced:
         if masked[hs:end].strip():
             raise Malformed(f"a declaration without its end: {squash(code[hs:end])[:80]}")
 
-    def initializers(self, hmask):
-        """Whether a Dart header is a constructor with an initializer list (`A(x) : _x = x`),
-        whose `{` opens a body rather than a value."""
-        return self.lang == "dart" and re.search(r"\)\s*:[^;]*$", hmask) is not None
-
     def friend(self, hmask):
         """Whether a C++ declaration declares a function as a friend, which a caller finds by
         its arguments whatever access section declares it, unlike a friend type or a function
@@ -399,18 +391,15 @@ class Braced:
         if self.lang == "csharp":
             m = CSHARP_TYPE.match(cs_unmodified(head))
             return m and m.group(1)
-        if self.lang == "cpp":
-            if head.startswith('extern "') or head == "extern _":
-                return "namespace"
-            m = CPP_TYPE.match(head)
-            # A type's attributes, such as `[[nodiscard]]` or a macro's `RUST2_FFI_OWNER(T)`,
-            # hold the only parentheses its header may.
-            bare = ATTRIBUTE.sub(" ", hmask)
-            if m and first(bare, re.compile(r"\(")) is None or (m and m.group(1) == "namespace"):
-                return m.group(1)
-            return None
-        m = DART_TYPE.match(head)
-        return m and m.group(1)
+        if head.startswith('extern "') or head == "extern _":
+            return "namespace"
+        m = CPP_TYPE.match(head)
+        # A type's attributes, such as `[[nodiscard]]` or a macro's `RUST2_FFI_OWNER(T)`,
+        # hold the only parentheses its header may.
+        bare = ATTRIBUTE.sub(" ", hmask)
+        if m and first(bare, re.compile(r"\(")) is None or (m and m.group(1) == "namespace"):
+            return m.group(1)
+        return None
 
     def typed(self, header, hmask, kind, i, j, level):
         head = squash(header)
@@ -418,29 +407,22 @@ class Braced:
             if kind != "namespace" and not cs_visible(squash(hmask)):
                 return
             public = True
-        elif self.lang == "cpp":
+        else:
             if kind == "namespace" and re.search(r"\b(detail|)$", head.split("{")[0]):
                 if re.fullmatch(r"namespace(\s+\w+)*\s+detail|namespace", head):
                     return
             public = kind in ("struct", "union", "namespace", "enum")
-        else:
-            if private_dart(head, hmask):
-                return
-            public = True
         self.emit(level, head + " {")
         start = i + 1
         if kind == "enum":
-            # Its enumerators, up to a Dart enum's members.
-            body = self.masked[start:j]
-            ends = [k for k in depth0(body) if body[k] == ";"]
-            stop = start + ends[0] if ends else j
-            items = self.masked[start:stop]
-            cuts = [start - 1] + [start + k for k in depth0(items) if items[k] == ","] + [stop]
+            # Its enumerators.
+            items = self.masked[start:j]
+            cuts = [start - 1] + [start + k for k in depth0(items) if items[k] == ","] + [j]
             for a, b in zip(cuts, cuts[1:]):
                 if squash(self.code[a + 1:b]):
                     self.emit(level + 1, squash(self.code[a + 1:b]) + ",")
-            start = stop + 1 if ends else j
-        self.scope(start, j, level + 1, kind, public)
+        else:
+            self.scope(start, j, level + 1, kind, public)
         self.emit(level, "};" if self.lang == "cpp" and kind != "namespace" else "}")
 
     def declaration(self, header, hmask, level, kind, body=None):
@@ -479,38 +461,20 @@ class Braced:
                     return
             self.emit(level, line + ";")
             return
-        if self.lang == "cpp":
-            if (friended(hmask) and not self.friend(hmask)) or head.startswith("static_assert"):
-                return
-            if kind == "namespace" and qualified(hmask):
-                return
-            cut = assignment(hmask)
-            # A constant's value, which C's header spells too, and what an alias names.
-            constant = "constexpr" in head and first(hmask, re.compile(r"\(")) is None or \
-                re.match(r"(?:template\s*<.*?>\s*)?using\b", head) is not None
-            if cut is not None and squash(hmask[cut + 1:]) not in ("default", "delete", "0") and not constant:
-                header = header[:cut]
-            elif cut is None:
-                init = initializer(hmask)
-                if init is not None:
-                    header = header[:init]
-        else:
-            if head.startswith("import "):
-                return
-            cut = assignment(hmask)
-            end = len(header) if cut is None else cut
-            init = constructor_initializer(hmask[:end])
+        if (friended(hmask) and not self.friend(hmask)) or head.startswith("static_assert"):
+            return
+        if kind == "namespace" and qualified(hmask):
+            return
+        cut = assignment(hmask)
+        # A constant's value, which C's header spells too, and what an alias names.
+        constant = "constexpr" in head and first(hmask, re.compile(r"\(")) is None or \
+            re.match(r"(?:template\s*<.*?>\s*)?using\b", head) is not None
+        if cut is not None and squash(hmask[cut + 1:]) not in ("default", "delete", "0") and not constant:
+            header = header[:cut]
+        elif cut is None:
+            init = initializer(hmask)
             if init is not None:
-                end = init
-            if private_dart(squash(header[:end]), hmask[:end]):
-                return
-            if cut is not None and end == cut and head.startswith("typedef "):
-                end = len(header)
-            elif cut is not None and end == cut and re.fullmatch(
-                    r"(?:static )?(?:late )?(?:final|const|var) [\w$]+ ?", squash(unannotated(hmask[:cut]))):
-                # A value whose type is inferred: the value is all it declares of its type.
-                end = len(header)
-            header = header[:end]
+                header = header[:init]
         self.emit(level, squash(header) + ";")
 
     def emit(self, level, line):
@@ -579,50 +543,6 @@ def initializer(hmask):
         if m.start() in top and m.start() > close >= 0:
             return m.start()
     return None
-
-
-def constructor_initializer(hmask):
-    """Where a Dart constructor's initializer list starts."""
-    for m in re.finditer(r"\s:\s", hmask):
-        if m.start() in set(depth0(hmask)) and ")" in hmask[:m.start()]:
-            return m.start()
-    return None
-
-
-def private_dart(head, hmask):
-    """Whether a Dart declaration's name is library-private."""
-    hmask = hmask[annotations(hmask):]
-    head = unannotated(head)
-    parens = [k for k in depth0(hmask) if hmask[k] == "("]
-    paren = parens[-1] if parens else None
-    m = DART_TYPE.match(head)
-    if m:
-        name = re.match(r"\s*(?:type\s+)?([\w$]+)?", head[m.end():]).group(1) or ""
-        if m.group(1) == "extension" and name == "on":
-            # An unnamed extension applies only in its own library.
-            return True
-    elif paren is not None:
-        if re.search(r"operator\s*\S+\s*$", hmask[:paren]):
-            return False
-        name = last_name(hmask[:paren])
-    else:
-        cut = assignment(hmask)
-        name = last_name(hmask[:cut] if cut is not None else hmask)
-    return name.startswith("_")
-
-
-def last_name(text):
-    """The identifier `text` ends with, past any type arguments after it."""
-    text = text.rstrip()
-    if text.endswith(">"):
-        depth = 0
-        for k in range(len(text) - 1, -1, -1):
-            depth += {">": 1, "<": -1}.get(text[k], 0)
-            if depth == 0:
-                text = text[:k].rstrip()
-                break
-    m = re.search(r"[\w$]+$", text)
-    return m.group(0) if m else ""
 
 
 # Kotlin and Swift: declarations end at a line, so each is a line and those indented past it.
@@ -1067,17 +987,13 @@ def files(export, std=None):
                                                lambda source: source.relative_to(export / "kotlin").as_posix())
     for lang, glob, name, outline, label in [
         ("swift", "swift/*.swift", "swift.swift", lambda t: indented(t, "swift"), "// {}"),
-        ("dart", "dart/lib/*.dart", "dart.dart", lambda t: braced(t, "dart"), "// {}"),
         ("csharp", "csharp/*.cs", "csharp.cs", lambda t: braced(t, "csharp"), "// {}"),
     ]:
         sources = sorted(export.glob(glob), key=posix)
-        if sources and lang == "dart":
-            # rust2-std's Dart package, which every export's imports and exports, last.
-            sources.append(DART_STD)
         # rust2-std's Swift, Rust2Std, which every export's imports and re-exports, last.
         if sources and lang == "swift":
             sources.append(STD_SWIFT)
-        std_names = {DART_STD: "rust2_std/std.dart", STD_SWIFT: "Rust2Std/std.swift"}
+        std_names = {STD_SWIFT: "Rust2Std/std.swift"}
         if sources:
             surfaces[name] = lambda sources=sources, outline=outline, label=label: joined(
                 sources, outline, label, lambda source: std_names.get(source, source.name))
@@ -1102,10 +1018,6 @@ def files(export, std=None):
     if (export / "node").is_dir():
         surfaces["node.d.ts"] = lambda: web_declarations(export / "node", std)
     return surfaces
-
-
-# rust2-std's Dart package as this checkout holds it, which no export carries.
-DART_STD = Path(__file__).resolve().parents[1] / "runtime" / "rust2_std" / "src" / "std.dart"
 
 
 def joined(sources, outline, label, name=lambda source: source.name):

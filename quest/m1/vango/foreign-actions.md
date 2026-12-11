@@ -2,13 +2,13 @@
 
 ## Goal
 
-Extend `vangod` and `vango` with a foreign-action subsystem that caches non-Rust compiles, links, lints, and test verdicts (`kotlinc`, `javac`, `swiftc`, `csc.dll`, `dart`, `go`, `cc`/`c++`, `tsc`, `esbuild`, `mypy`, `pyright`) in `vangod`'s trust-isolated BLAKE3 CAS across worktrees and CI runners, backed by principal-isolated warm persistent compiler daemons (`kotlin-compiler-daemon`, Roslyn `VBCSCompiler`, Dart analyzer/frontend server, TypeScript/Node workers), promoting worktree-local `Step` stamps in `ffi/tests/fixtures/step.rs` and `ts/tests/fixtures.rs` into fleet-wide CAS hits while keeping local stamps as the offline/unmanaged fallback.
+Extend `vangod` and `vango` with a foreign-action subsystem that caches non-Rust compiles, links, lints, and test verdicts (`kotlinc`, `javac`, `swiftc`, `csc.dll`, `go`, `cc`/`c++`, `tsc`, `esbuild`, `mypy`, `pyright`) in `vangod`'s trust-isolated BLAKE3 CAS across worktrees and CI runners, backed by principal-isolated warm persistent compiler daemons (`kotlin-compiler-daemon`, Roslyn `VBCSCompiler`, TypeScript/Node workers), promoting worktree-local `Step` stamps in `ffi/tests/fixtures/step.rs` and `ts/tests/fixtures.rs` into fleet-wide CAS hits while keeping local stamps as the offline/unmanaged fallback.
 
 Non-goals: building a separate standalone daemon apart from `vangod`, deleting the offline local `Step` fallback when `vangod` is absent, sharing warm workers or action mappings across trust/visibility boundaries, replacing `quest test`'s top-level polyglot workflow orchestration, or caching actions whose runtime inputs cannot be hashed/traced soundly.
 
 ## Plan
 
-Even once `vango-cache` caches Rust compiles cleanly, `rust2-ffi` and `rust2-ts` tests spend hundreds of CPU-seconds per run cold-starting heavy VM compilers (`kotlinc` + 2 GiB JVM heap, `javac`, Roslyn `csc.dll`, Dart analyzer + `gen_kernel_aot`, `swiftc`, `go` cgo, `mypy`/`pyright`) and keeping `Step` stamps private to each worktree's `target/tmp` so fresh worktrees and merge-queue runners rebuild everything from scratch.
+Even once `vango-cache` caches Rust compiles cleanly, `rust2-ffi` and `rust2-ts` tests spend hundreds of CPU-seconds per run cold-starting heavy VM compilers (`kotlinc` + 2 GiB JVM heap, `javac`, Roslyn `csc.dll`, `swiftc`, `go` cgo, `mypy`/`pyright`) and keeping `Step` stamps private to each worktree's `target/tmp` so fresh worktrees and merge-queue runners rebuild everything from scratch.
 
 Decided 2026-12-10 (maintainer `/quest-plan`, tightened in PR review):
 - ✅ Integrate `vango-foreign` directly into `vangod` / `vango` as a foreign-action and warm-compiler subsystem sharing `/run/vango/*.sock`, the refcounted BLAKE3 CAS, remote hub/S3, and `SO_PEERCRED` trust tiers, with warm workers strictly partitioned by submitting principal and trust/visibility namespace (rejected: a separate standalone `polybuild` daemon/crate duplicating IPC, CAS, refcounting, and remote sync; sharing warm compiler/Node workers across callers or letting agent writes reach merge-queue/release namespaces).
@@ -21,7 +21,6 @@ Implementation:
   - Manage idle-evicted, memory-bounded resident workers keyed by `(principal_uid, trust_tier, visibility_namespace, toolchain_identity)` and spawned with the submitting principal's privileges (never reusing a worker across agent, public CI, or private-repo boundaries, especially for checkout-controlled Node/JS harnesses):
     - Kotlin: persistent `kotlin-compiler-daemon` / resident `K2JVMCompiler` JVM (eliminating 10-30s cold JVM + compiler warmup per `kotlinc` call).
     - C#: Roslyn `VBCSCompiler` shared compilation server (`/shared`).
-    - Dart: persistent Dart analyzer / frontend server for `dart analyze` + kernel compilation.
     - TypeScript / JS: persistent worker pool for `tsc` / Node differential harnesses where single-process execution applies.
   - Enforce clean classpaths/temp dirs, deterministic outputs, automatic restart on crash or memory ceiling, and graceful shutdown on daemon stop.
 - **Adopt in `rust2`:**

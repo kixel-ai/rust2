@@ -394,7 +394,6 @@ fn inherited() -> &'static [(OsString, OsString)] {
 		"LANG",
 		"GO",
 		"CGO_",
-		"DART",
 		"SWIFT",
 		"VC",
 		"WINDOWSSDK",
