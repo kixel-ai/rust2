@@ -26,13 +26,13 @@ import * as Quirky from "./collections.Quirky.ts";
 import * as Rank from "./collections.Rank.ts";
 import * as Right from "./collections.Right.ts";
 import * as Tagged from "./collections.Tagged.ts";
-import * as Tally from "./collections.Tally.ts";
+import * as collections_Tally from "./collections.Tally.ts";
 import * as Window from "./collections.Window.ts";
 import * as Wrap from "./collections.Wrap.ts";
 import { thenSome$0quywni } from "./core/bool.ts";
 import { isSomeAnd$1s2u5lz, unwrapOr$1szdyfq as option_unwrapOr$1szdyfq, unwrapOr$1fr498u as option_unwrapOr$1fr498u, map$1pdxnel as option_map$1pdxnel, map$093awy8 as option_map$093awy8, map$0aug5m6 as option_map$0aug5m6, map$16w3l9s as option_map$16w3l9s, map$04qeo49 as option_map$04qeo49, map$12q5ihl as option_map$12q5ihl, mapOr$0p0isgh as option_mapOr$0p0isgh, mapOr$0qcdkvb as option_mapOr$0qcdkvb, mapOr$163t5k8 as option_mapOr$163t5k8, mapOr$01sdt8z as option_mapOr$01sdt8z, mapOr$1bpk4qm as option_mapOr$1bpk4qm, mapOr$1rg5gkk as option_mapOr$1rg5gkk, mapOr$1lwzqm5 as option_mapOr$1lwzqm5, mapOr$0fixmf9 as option_mapOr$0fixmf9, mapOr$0tj0y3q as option_mapOr$0tj0y3q, mapOr$0f7cus0 as option_mapOr$0f7cus0, mapOr$0pgapuk as option_mapOr$0pgapuk, mapOr$0vkblkh as option_mapOr$0vkblkh, mapOr$07jk2xl as option_mapOr$07jk2xl, mapOr$13kt6x8 as option_mapOr$13kt6x8, mapOr$1wei0sy as option_mapOr$1wei0sy, mapOr$031uhqp as option_mapOr$031uhqp, mapOr$18dcmgz as option_mapOr$18dcmgz, mapOr$0vxw5sq as option_mapOr$0vxw5sq, mapOr$1d4bp7c as option_mapOr$1d4bp7c, mapOr$188iunt as option_mapOr$188iunt, mapOr$1o7lw02 as option_mapOr$1o7lw02, mapOr$0z1gspe as option_mapOr$0z1gspe, mapOr$0z5dljc as option_mapOr$0z5dljc, mapOr$0zsdmor as option_mapOr$0zsdmor, mapOr$132l800 as option_mapOr$132l800, mapOr$0l0ox8g as option_mapOr$0l0ox8g, mapOr$0ijpfal as option_mapOr$0ijpfal, mapOr$1cbhbhx as option_mapOr$1cbhbhx, clone$0dg4ec5 as option_clone$0dg4ec5, flatten$0ux6gqw as option_flatten$0ux6gqw } from "./core/option.ts";
 import { eq$1a91ieh as result_eq$1a91ieh, eq$122baxc as result_eq$122baxc } from "./core/result.ts";
-import { put } from "./harness.ts";
+import { put as harness_put } from "./harness.ts";
 
 /** A 64-bit key: small, or past 2^53, where it is no longer a JS number. */
 export function wide(b: rs.u8): rs.u64 {
@@ -211,8 +211,8 @@ export function hashMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		}
 	} else if (_4 === 2) {
 		const map3: rs.HashMap<Nibble.Nibble, rs.u8> = rs.hashNew(rs.hashing(Nibble.hash$Hash_hash_DefaultHasher as (a0: Nibble.Nibble, a1: rs.Hasher) => undefined, Nibble.eq$cmp_PartialEq)) as rs.HashMap<Nibble.Nibble, rs.u8>;
-		const pairs: rs.HashMap<Pair.Pair, Tally.Tally> = rs.hashNew(rs.hashing(Pair.hash$Hash_hash_DefaultHasher as (a0: Pair.Pair, a1: rs.Hasher) => undefined, Pair.eq$cmp_PartialEq)) as rs.HashMap<Pair.Pair, Tally.Tally>;
-		const ranks: rs.HashMap<Rank.Rank, Tally.Tally> = rs.hashNew(rs.hashing(Rank.hash$Hash_hash_DefaultHasher as (a0: Rank.Rank, a1: rs.Hasher) => undefined, Rank.eq$cmp_PartialEq)) as rs.HashMap<Rank.Rank, Tally.Tally>;
+		const pairs: rs.HashMap<Pair.Pair, collections_Tally.Tally> = rs.hashNew(rs.hashing(Pair.hash$Hash_hash_DefaultHasher as (a0: Pair.Pair, a1: rs.Hasher) => undefined, Pair.eq$cmp_PartialEq)) as rs.HashMap<Pair.Pair, collections_Tally.Tally>;
+		const ranks: rs.HashMap<Rank.Rank, collections_Tally.Tally> = rs.hashNew(rs.hashing(Rank.hash$Hash_hash_DefaultHasher as (a0: Rank.Rank, a1: rs.Hasher) => undefined, Rank.eq$cmp_PartialEq)) as rs.HashMap<Rank.Rank, collections_Tally.Tally>;
 		const tuples: rs.HashMap<[rs.u8, string], rs.u8> = rs.hashNew(rs.hashing(rs.hashTuple([rs.hash8, rs.hashStr]), rs.eqTuple([rs.same, rs.same]))) as rs.HashMap<[rs.u8, string], rs.u8>;
 		let iterStart: rs.usize = 1;
 		const iterEnd: rs.usize = data.length;
@@ -229,11 +229,11 @@ export function hashMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 			const _190: rs.u8 = option_unwrapOr$1fr498u(_191, 204);
 			rs.byteVecPush(out, _190);
 			const pair: Pair.Pair = { a: rs.u8Rem(a, 4), b: rs.u16Rem(b3 as rs.u16, 3) };
-			const _201: rs.Entry<Pair.Pair, Tally.Tally> = rs.entry(pairs, copy$collections_Pair(pair));
-			const t: Tally.Tally = rs.entryOrInsertWith(_201, Tally.default$Default);
+			const _201: rs.Entry<Pair.Pair, collections_Tally.Tally> = rs.entry(pairs, copy$collections_Pair(pair));
+			const t: collections_Tally.Tally = rs.entryOrInsertWith(_201, collections_Tally.default$Default);
 			t.n = rs.u16Add(t.n, 1);
 			const r: Rank.Rank = rank(a, b3);
-			const _205: Tally.Tally | undefined = rs.hashGet(ranks, r);
+			const _205: collections_Tally.Tally | undefined = rs.hashGet(ranks, r);
 			if (_205 !== undefined) {
 				_205.n = rs.u16Add(_205.n, 1);
 			} else {
@@ -270,12 +270,12 @@ export function hashMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 			rs.byteVecPush(out, v2);
 		}
 		const key: Pair.Pair = { a: 9, b: 9 };
-		const local: Tally.Tally = { n: 7 };
-		const _254: Tally.Tally = copy$collections_Tally(local);
+		const local: collections_Tally.Tally = { n: 7 };
+		const _254: collections_Tally.Tally = copy$collections_Tally(local);
 		rs.hashInsert(pairs, copy$collections_Pair(key), _254);
 		local.n = 8;
-		const before: Tally.Tally = copy$collections_Tally(rs.hashIndex(pairs, key));
-		const _259: Tally.Tally | undefined = rs.hashGet(pairs, key);
+		const before: collections_Tally.Tally = copy$collections_Tally(rs.hashIndex(pairs, key));
+		const _259: collections_Tally.Tally | undefined = rs.hashGet(pairs, key);
 		if (_259 !== undefined) {
 			_259.n = rs.u16Add(_259.n, 2);
 		}
@@ -285,17 +285,17 @@ export function hashMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		rs.byteVecPush(out, _269);
 		const _272: rs.u8 = rs.hashIndex(pairs, key).n & 0xff;
 		rs.byteVecPush(out, _272);
-		const _279: rs.HashMap<Pair.Pair, Tally.Tally> = pairs;
-		const _278: rs.Iter<[Pair.Pair, Tally.Tally]> = rs.hashIter(_279);
-		const pairs2: rs.BTreeMap<Pair.Pair, Tally.Tally> = rs.btreeExtend(rs.btreeNew(Pair.cmp$cmp_Ord) as rs.BTreeMap<Pair.Pair, Tally.Tally>, _278, true, undefined, undefined, "next", 6);
-		const iter7: rs.Iter<[Pair.Pair, Tally.Tally]> = rs.btreeIter(pairs2);
+		const _279: rs.HashMap<Pair.Pair, collections_Tally.Tally> = pairs;
+		const _278: rs.Iter<[Pair.Pair, collections_Tally.Tally]> = rs.hashIter(_279);
+		const pairs2: rs.BTreeMap<Pair.Pair, collections_Tally.Tally> = rs.btreeExtend(rs.btreeNew(Pair.cmp$cmp_Ord) as rs.BTreeMap<Pair.Pair, collections_Tally.Tally>, _278, true, undefined, undefined, "next", 6);
+		const iter7: rs.Iter<[Pair.Pair, collections_Tally.Tally]> = rs.btreeIter(pairs2);
 		while (true) {
-			const _282: [Pair.Pair, Tally.Tally] | rs.Done = iter7.next();
+			const _282: [Pair.Pair, collections_Tally.Tally] | rs.Done = iter7.next();
 			if (_282 === rs.DONE) {
 				break;
 			}
 			const p: Pair.Pair = copy$collections_Pair(_282[0]);
-			const t3: Tally.Tally = copy$collections_Tally(_282[1]);
+			const t3: collections_Tally.Tally = copy$collections_Tally(_282[1]);
 			const _288: rs.u8 = p.a;
 			rs.byteVecPush(out, _288);
 			const _290: rs.u8 = p.b & 0xff;
@@ -315,62 +315,62 @@ export function hashMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 			const a2: rs.u8 = _306;
 			const b4: rs.u8 = _305[1];
 			const _318: Rank.Rank = copy$collections_Rank(rank(b4, a2));
-			const _316: rs.Entry<Rank.Rank, Tally.Tally> = rs.entry(ranks, _318);
-			const _315: rs.Entry<Rank.Rank, Tally.Tally> = rs.entryAndModify(_316, (t9: Tally.Tally): undefined => {
+			const _316: rs.Entry<Rank.Rank, collections_Tally.Tally> = rs.entry(ranks, _318);
+			const _315: rs.Entry<Rank.Rank, collections_Tally.Tally> = rs.entryAndModify(_316, (t9: collections_Tally.Tally): undefined => {
 				t9.n = t9.n ^ 3;
 			});
-			const _319: () => Tally.Tally = (): Tally.Tally => {
+			const _319: () => collections_Tally.Tally = (): collections_Tally.Tally => {
 				return { n: b4 as rs.u16 };
 			};
-			const t4: Tally.Tally = rs.entryOrInsertWith(_315, _319);
+			const t4: collections_Tally.Tally = rs.entryOrInsertWith(_315, _319);
 			const _322: rs.u16 = t4.n;
 			const _323: rs.u16 = t4.n;
 			t4.n = rs.u16WrappingAdd(_322, _323);
 			rs.idx(data, i4);
 			const _327: rs.u8 = data.data[data.start + i4];
 			const _326: Rank.Rank = copy$collections_Rank(rank(_327, 0));
-			const e: rs.Entry<Rank.Rank, Tally.Tally> = rs.entry(ranks, _326);
+			const e: rs.Entry<Rank.Rank, collections_Tally.Tally> = rs.entry(ranks, _326);
 			const _332: Rank.Rank = rs.entryKey(e);
 			const _331: rs.u8 = rankByte(_332);
 			rs.byteVecPush(out, _331);
-			const _335: rs.u8 = rs.entryOrInsertWith(e, (k9: Rank.Rank): Tally.Tally => {
+			const _335: rs.u8 = rs.entryOrInsertWith(e, (k9: Rank.Rank): collections_Tally.Tally => {
 				return { n: rankByte(k9) as rs.u16 };
 			}).n & 0xff;
 			rs.byteVecPush(out, _335);
 		}
-		const copy: rs.HashMap<Rank.Rank, Tally.Tally> = rs.hashClone(ranks, copy$collections_Rank, copy$collections_Tally);
-		const _340: Tally.Tally | undefined = rs.hashGet(copy, { tag: "Low" } as Rank.Rank);
+		const copy: rs.HashMap<Rank.Rank, collections_Tally.Tally> = rs.hashClone(ranks, copy$collections_Rank, copy$collections_Tally);
+		const _340: collections_Tally.Tally | undefined = rs.hashGet(copy, { tag: "Low" } as Rank.Rank);
 		if (_340 !== undefined) {
 			_340.n = 119;
 		}
-		const _347: Tally.Tally | undefined = rs.hashGet(ranks, { tag: "Low" } as Rank.Rank);
-		const _346: rs.u8 = option_mapOr$07jk2xl(_347, 255, (t10: Tally.Tally): rs.u8 => {
+		const _347: collections_Tally.Tally | undefined = rs.hashGet(ranks, { tag: "Low" } as Rank.Rank);
+		const _346: rs.u8 = option_mapOr$07jk2xl(_347, 255, (t10: collections_Tally.Tally): rs.u8 => {
 			return t10.n & 0xff;
 		});
 		rs.byteVecPush(out, _346);
-		const _352: Tally.Tally | undefined = rs.hashGet(copy, { tag: "Low" } as Rank.Rank);
-		const _351: rs.u8 = option_mapOr$07jk2xl(_352, 255, (t11: Tally.Tally): rs.u8 => {
+		const _352: collections_Tally.Tally | undefined = rs.hashGet(copy, { tag: "Low" } as Rank.Rank);
+		const _351: rs.u8 = option_mapOr$07jk2xl(_352, 255, (t11: collections_Tally.Tally): rs.u8 => {
 			return t11.n & 0xff;
 		});
 		rs.byteVecPush(out, _351);
-		const _357: [Rank.Rank, Tally.Tally] | undefined = rs.hashRemoveEntry(copy, { tag: "Mid", _0: 1 } as Rank.Rank);
-		const _356: rs.u8 = option_mapOr$0z5dljc(_357, 255, (_218: [Rank.Rank, Tally.Tally]): rs.u8 => {
+		const _357: [Rank.Rank, collections_Tally.Tally] | undefined = rs.hashRemoveEntry(copy, { tag: "Mid", _0: 1 } as Rank.Rank);
+		const _356: rs.u8 = option_mapOr$0z5dljc(_357, 255, (_218: [Rank.Rank, collections_Tally.Tally]): rs.u8 => {
 			const k10: Rank.Rank = copy$collections_Rank(_218[0]);
-			const t12: Tally.Tally = copy$collections_Tally(_218[1]);
+			const t12: collections_Tally.Tally = copy$collections_Tally(_218[1]);
 			return rankByte(k10) ^ (t12.n & 0xff);
 		});
 		rs.byteVecPush(out, _356);
 		const _362: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-		const _361: rs.Iter<[rs.u8, Tally.Tally]> = rs.iterMap(_362, (_227: rs.u8): [rs.u8, Tally.Tally] => {
+		const _361: rs.Iter<[rs.u8, collections_Tally.Tally]> = rs.iterMap(_362, (_227: rs.u8): [rs.u8, collections_Tally.Tally] => {
 			const b8: rs.u8 = _227;
-			return [rs.u8Rem(b8, 8), { n: b8 as rs.u16 }] as [rs.u8, Tally.Tally];
+			return [rs.u8Rem(b8, 8), { n: b8 as rs.u16 }] as [rs.u8, collections_Tally.Tally];
 		});
-		const bytes: rs.HashMap<rs.u8, Tally.Tally> = rs.hashExtend(rs.hashNew() as rs.HashMap<rs.u8, Tally.Tally>, _361, undefined, undefined, undefined, 234881024);
-		const copy2: rs.HashMap<rs.u8, Tally.Tally> = rs.hashClone(bytes, undefined, copy$collections_Tally);
-		const _366: rs.Iter<Tally.Tally> = rs.hashValues(copy2);
-		const iter9: rs.Iter<Tally.Tally> = _366;
+		const bytes: rs.HashMap<rs.u8, collections_Tally.Tally> = rs.hashExtend(rs.hashNew() as rs.HashMap<rs.u8, collections_Tally.Tally>, _361, undefined, undefined, undefined, 234881024);
+		const copy2: rs.HashMap<rs.u8, collections_Tally.Tally> = rs.hashClone(bytes, undefined, copy$collections_Tally);
+		const _366: rs.Iter<collections_Tally.Tally> = rs.hashValues(copy2);
+		const iter9: rs.Iter<collections_Tally.Tally> = _366;
 		while (true) {
-			const _369: Tally.Tally | rs.Done = iter9.next();
+			const _369: collections_Tally.Tally | rs.Done = iter9.next();
 			if (_369 === rs.DONE) {
 				break;
 			}
@@ -380,13 +380,13 @@ export function hashMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		const iterEnd3: rs.u8 = 8;
 		while ((_377 = iterStart3++) < iterEnd3) {
 			const k4: rs.u8 = _377;
-			const _383: Tally.Tally | undefined = rs.hashGet(bytes, k4);
-			const _382: rs.u8 = option_mapOr$07jk2xl(_383, 255, (t13: Tally.Tally): rs.u8 => {
+			const _383: collections_Tally.Tally | undefined = rs.hashGet(bytes, k4);
+			const _382: rs.u8 = option_mapOr$07jk2xl(_383, 255, (t13: collections_Tally.Tally): rs.u8 => {
 				return t13.n & 0xff;
 			});
 			rs.byteVecPush(out, _382);
-			const _388: Tally.Tally | undefined = rs.hashGet(copy2, k4);
-			const _387: rs.u8 = option_mapOr$07jk2xl(_388, 255, (t14: Tally.Tally): rs.u8 => {
+			const _388: collections_Tally.Tally | undefined = rs.hashGet(copy2, k4);
+			const _387: rs.u8 = option_mapOr$07jk2xl(_388, 255, (t14: collections_Tally.Tally): rs.u8 => {
 				return t14.n & 0xff;
 			});
 			rs.byteVecPush(out, _387);
@@ -397,19 +397,19 @@ export function hashMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 			const _398: rs.u8 = claim(copy2, _400, b5 as rs.u16);
 			rs.byteVecPush(out, _398);
 		}
-		const stamped: rs.HashMap<rs.u8, Tally.Tally> = rs.hashNew() as rs.HashMap<rs.u8, Tally.Tally>;
-		const _405: rs.HashMap<rs.u8, Tally.Tally> = stamp(stamped);
+		const stamped: rs.HashMap<rs.u8, collections_Tally.Tally> = rs.hashNew() as rs.HashMap<rs.u8, collections_Tally.Tally>;
+		const _405: rs.HashMap<rs.u8, collections_Tally.Tally> = stamp(stamped);
 		rs.hashShrinkTo(_405, 0);
-		const _408: rs.HashMap<rs.u8, Tally.Tally> = stamp(stamped);
+		const _408: rs.HashMap<rs.u8, collections_Tally.Tally> = stamp(stamped);
 		rs.hashReserve(_408, 2, 234881024);
 		const _411: rs.u8 = rs.hashLen(stamped) & 0xff;
 		rs.byteVecPush(out, _411);
-		const extended: rs.HashMap<rs.u8, Tally.Tally> = rs.hashNew() as rs.HashMap<rs.u8, Tally.Tally>;
+		const extended: rs.HashMap<rs.u8, collections_Tally.Tally> = rs.hashNew() as rs.HashMap<rs.u8, collections_Tally.Tally>;
 		rs.hashExtend(extended, rs.iterMap(rs.hashIter(bytes), copy$tuple2_u8_collections_Tally), undefined, undefined, undefined, 234881024);
-		const _419: rs.Iter<Tally.Tally> = rs.hashValues(extended);
-		const iter12: rs.Iter<Tally.Tally> = _419;
+		const _419: rs.Iter<collections_Tally.Tally> = rs.hashValues(extended);
+		const iter12: rs.Iter<collections_Tally.Tally> = _419;
 		while (true) {
-			const _422: Tally.Tally | rs.Done = iter12.next();
+			const _422: collections_Tally.Tally | rs.Done = iter12.next();
 			if (_422 === rs.DONE) {
 				break;
 			}
@@ -419,13 +419,13 @@ export function hashMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		const iterEnd4: rs.u8 = 8;
 		while ((_429 = iterStart4++) < iterEnd4) {
 			const k5: rs.u8 = _429;
-			const _435: Tally.Tally | undefined = rs.hashGet(bytes, k5);
-			const _434: rs.u8 = option_mapOr$07jk2xl(_435, 255, (t15: Tally.Tally): rs.u8 => {
+			const _435: collections_Tally.Tally | undefined = rs.hashGet(bytes, k5);
+			const _434: rs.u8 = option_mapOr$07jk2xl(_435, 255, (t15: collections_Tally.Tally): rs.u8 => {
 				return t15.n & 0xff;
 			});
 			rs.byteVecPush(out, _434);
-			const _440: Tally.Tally | undefined = rs.hashGet(extended, k5);
-			const _439: rs.u8 = option_mapOr$07jk2xl(_440, 255, (t16: Tally.Tally): rs.u8 => {
+			const _440: collections_Tally.Tally | undefined = rs.hashGet(extended, k5);
+			const _439: rs.u8 = option_mapOr$07jk2xl(_440, 255, (t16: collections_Tally.Tally): rs.u8 => {
 				return t16.n & 0xff;
 			});
 			rs.byteVecPush(out, _439);
@@ -442,9 +442,9 @@ export function hashMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		const _454: rs.u64 = _443({ _0: first ^ 240 });
 		const _448: rs.u8 = (typeof _450 === "number" && typeof _454 === "number" ? _450 === _454 : rs.u64Eq(_450, _454)) ? 1 : 0;
 		rs.byteVecPush(out, _448);
-		const _461: [rs.Hasher, Tally.Tally] = [rs.hasher(), { n: first as rs.u16 }];
+		const _461: [rs.Hasher, collections_Tally.Tally] = [rs.hasher(), { n: first as rs.u16 }];
 		const h: rs.Hasher = _461[0];
-		const counted: Tally.Tally = copy$collections_Tally(_461[1]);
+		const counted: collections_Tally.Tally = copy$collections_Tally(_461[1]);
 		const _466: rs.Hasher = countedHasher(h, counted);
 		const _469: rs.u16 = counted.n;
 		rs.hash16(_469, _466);
@@ -455,14 +455,14 @@ export function hashMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		const _481: rs.u64 = rs.hashFinish(want);
 		const _477: rs.u8 = (typeof _479 === "number" && typeof _481 === "number" ? _479 === _481 : rs.u64Eq(_479, _481)) ? 1 : 0;
 		rs.byteVecPush(out, _477);
-		rs.hashRetain(ranks, (r2: Rank.Rank, t17: Tally.Tally): boolean => {
+		rs.hashRetain(ranks, (r2: Rank.Rank, t17: collections_Tally.Tally): boolean => {
 			if (!(rs.u16Rem(t17.n, 2) === 0)) {
 				return Rank.eq$cmp_PartialEq(r2, { tag: "Low" } as Rank.Rank);
 			}
 			return true;
 		});
-		const _487: rs.Iter<[Rank.Rank, Tally.Tally]> = rs.hashIter(ranks);
-		const _486: rs.Iter<[Rank.Rank, rs.u16]> = rs.iterMap(_487, (_230: [Rank.Rank, Tally.Tally]): [Rank.Rank, rs.u16] => {
+		const _487: rs.Iter<[Rank.Rank, collections_Tally.Tally]> = rs.hashIter(ranks);
+		const _486: rs.Iter<[Rank.Rank, rs.u16]> = rs.iterMap(_487, (_230: [Rank.Rank, collections_Tally.Tally]): [Rank.Rank, rs.u16] => {
 			return [copy$collections_Rank(_230[0]), _230[1].n] as [Rank.Rank, rs.u16];
 		});
 		const ranks2: rs.BTreeMap<Rank.Rank, rs.u16> = rs.btreeExtend(rs.btreeNew(Rank.cmp$cmp_Ord) as rs.BTreeMap<Rank.Rank, rs.u16>, _486, true, undefined, undefined, "next", 6);
@@ -525,7 +525,7 @@ export function hashMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		rs.byteVecPush(out, _557);
 		const _559: rs.u8 = rs.hashLen(words) === 0 ? 1 : 0;
 		rs.byteVecPush(out, _559);
-		const clashes: rs.HashMap<Clash.Clash, Tally.Tally> = rs.hashNew(rs.hashing(Clash.hash$Hash_hash_DefaultHasher as (a0: Clash.Clash, a1: rs.Hasher) => undefined, Clash.eq$cmp_PartialEq)) as rs.HashMap<Clash.Clash, Tally.Tally>;
+		const clashes: rs.HashMap<Clash.Clash, collections_Tally.Tally> = rs.hashNew(rs.hashing(Clash.hash$Hash_hash_DefaultHasher as (a0: Clash.Clash, a1: rs.Hasher) => undefined, Clash.eq$cmp_PartialEq)) as rs.HashMap<Clash.Clash, collections_Tally.Tally>;
 		const _565: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
 		const _564: rs.Iter<[rs.usize, rs.u8]> = rs.iterEnumerate(_565);
 		const iter18: rs.Iter<[rs.usize, rs.u8]> = _564;
@@ -539,26 +539,26 @@ export function hashMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 			const k6: Clash.Clash = { _0: rs.u8Rem(b7, 8) };
 			const _576: rs.u8 = rs.u8Rem(rs.u8Div(b7, 8), 4);
 			if (_576 === 0) {
-				const _581: Tally.Tally | undefined = rs.hashRemove(clashes, k6);
-				const _580: rs.u8 = option_mapOr$1bpk4qm(_581, 238, (t7: Tally.Tally): rs.u8 => {
+				const _581: collections_Tally.Tally | undefined = rs.hashRemove(clashes, k6);
+				const _580: rs.u8 = option_mapOr$1bpk4qm(_581, 238, (t7: collections_Tally.Tally): rs.u8 => {
 					return t7.n & 0xff;
 				});
 				rs.byteVecPush(out, _580);
 			} else if (_576 === 1) {
-				const _585: Tally.Tally | undefined = rs.hashGet(clashes, k6);
-				const _584: rs.u8 = option_mapOr$07jk2xl(_585, 221, (t6: Tally.Tally): rs.u8 => {
+				const _585: collections_Tally.Tally | undefined = rs.hashGet(clashes, k6);
+				const _584: rs.u8 = option_mapOr$07jk2xl(_585, 221, (t6: collections_Tally.Tally): rs.u8 => {
 					return t6.n & 0xff;
 				});
 				rs.byteVecPush(out, _584);
 			} else {
-				const _589: Tally.Tally | undefined = rs.hashInsert(clashes, copy$collections_Clash(k6), { n: i5 & 0xffff });
-				const _588: rs.u8 = option_mapOr$1bpk4qm(_589, 204, (t5: Tally.Tally): rs.u8 => {
+				const _589: collections_Tally.Tally | undefined = rs.hashInsert(clashes, copy$collections_Clash(k6), { n: i5 & 0xffff });
+				const _588: rs.u8 = option_mapOr$1bpk4qm(_589, 204, (t5: collections_Tally.Tally): rs.u8 => {
 					return t5.n & 0xff;
 				});
 				rs.byteVecPush(out, _588);
 			}
 		}
-		rs.hashRetain(clashes, (k7: Clash.Clash, t8: Tally.Tally): boolean => {
+		rs.hashRetain(clashes, (k7: Clash.Clash, t8: collections_Tally.Tally): boolean => {
 			if (!(rs.u8Rem(k7._0, 3) !== 0)) {
 				return rs.u16Rem(t8.n, 2) === 0;
 			}
@@ -571,7 +571,7 @@ export function hashMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		const kept: rs.BTreeSet<rs.u8> = rs.btreeExtendKeys(rs.btreeNew(rs.cmp) as rs.BTreeSet<rs.u8>, _596, true, undefined, "next", 1);
 		const _600: rs.Iter<rs.u8> = rs.btreeKeys(kept);
 		rs.iterExtendBytes(out, _600, undefined, true);
-		const copy3: rs.HashMap<Clash.Clash, Tally.Tally> = rs.hashClone(clashes, copy$collections_Clash, copy$collections_Tally);
+		const copy3: rs.HashMap<Clash.Clash, collections_Tally.Tally> = rs.hashClone(clashes, copy$collections_Clash, copy$collections_Tally);
 		const _605: rs.u8 = rs.hashLen(copy3) & 0xff;
 		rs.byteVecPush(out, _605);
 		const _609: rs.u8 = rs.hashContains(copy3, { _0: 1 }) ? 1 : 0;
@@ -583,32 +583,32 @@ export function hashMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
  * Matching on an entry: add to an even tally, take out an odd one, or start one.
  * Counts a write, and gives back the hasher.
  */
-export function countedHasher(h: rs.Hasher, counted: Tally.Tally): rs.Hasher {
+export function countedHasher(h: rs.Hasher, counted: collections_Tally.Tally): rs.Hasher {
 	counted.n = rs.u16Add(counted.n, 1);
 	return h;
 }
 
 /** Inserts a key, and gives back the map. */
-export function stamp(map: rs.HashMap<rs.u8, Tally.Tally>): rs.HashMap<rs.u8, Tally.Tally> {
+export function stamp(map: rs.HashMap<rs.u8, collections_Tally.Tally>): rs.HashMap<rs.u8, collections_Tally.Tally> {
 	const _3: rs.u8 = rs.hashLen(map) & 0xff;
-	const _6: Tally.Tally = copy$collections_Tally(Tally.default$Default());
+	const _6: collections_Tally.Tally = copy$collections_Tally(collections_Tally.default$Default());
 	rs.hashInsert(map, _3, _6);
 	return map;
 }
 
-export function claim(map: rs.HashMap<rs.u8, Tally.Tally>, k: rs.u8, n: rs.u16): rs.u8 {
-	const _4: rs.Entry<rs.u8, Tally.Tally> = rs.entry(map, k);
+export function claim(map: rs.HashMap<rs.u8, collections_Tally.Tally>, k: rs.u8, n: rs.u16): rs.u8 {
+	const _4: rs.Entry<rs.u8, collections_Tally.Tally> = rs.entry(map, k);
 	if (rs.entryOccupied(_4)) {
 		if (!(rs.u16Rem(rs.entryGet(_4).n, 2) === 0)) {
-			const e2: rs.Entry<rs.u8, Tally.Tally> = _4;
+			const e2: rs.Entry<rs.u8, collections_Tally.Tally> = _4;
 			return rs.entryRemove(e2).n & 0xff;
 		}
-		const e: rs.Entry<rs.u8, Tally.Tally> = _4;
-		const t: Tally.Tally = rs.entryGet(e);
+		const e: rs.Entry<rs.u8, collections_Tally.Tally> = _4;
+		const t: collections_Tally.Tally = rs.entryGet(e);
 		t.n = rs.u16Add(t.n, n);
 		return 1;
 	}
-	const e3: rs.Entry<rs.u8, Tally.Tally> = _4;
+	const e3: rs.Entry<rs.u8, collections_Tally.Tally> = _4;
 	rs.entryOrInsert(e3, { n });
 	return 0;
 }
@@ -1027,7 +1027,7 @@ export function btreeMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 		const _176: rs.Iter<rs.u8> = rs.btreeValues(_177);
 		rs.iterExtendBytes(out, _176, undefined, true);
 	} else if (_4 === 1) {
-		const ranks: rs.BTreeMap<Rank.Rank, Tally.Tally> = rs.btreeNew(Rank.cmp$cmp_Ord) as rs.BTreeMap<Rank.Rank, Tally.Tally>;
+		const ranks: rs.BTreeMap<Rank.Rank, collections_Tally.Tally> = rs.btreeNew(Rank.cmp$cmp_Ord) as rs.BTreeMap<Rank.Rank, collections_Tally.Tally>;
 		const pairs: rs.BTreeMap<[rs.u8, rs.u8], rs.u8> = rs.btreeNew(rs.cmpTuple<[rs.u8, rs.u8], rs.Ordering>([rs.cmp, rs.cmp])) as rs.BTreeMap<[rs.u8, rs.u8], rs.u8>;
 		const wides: rs.BTreeMap<rs.u64, rs.u8> = rs.btreeNew(rs.cmp) as rs.BTreeMap<rs.u64, rs.u8>;
 		let iterStart: rs.usize = 1;
@@ -1042,8 +1042,8 @@ export function btreeMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			const a: rs.u8 = _192;
 			const b: rs.u8 = _191[1];
 			const _203: Rank.Rank = copy$collections_Rank(rank(a, b));
-			const _201: rs.Entry<Rank.Rank, Tally.Tally> = rs.entry(ranks, _203);
-			const t: Tally.Tally = rs.entryOrInsertWith(_201, Tally.default$Default);
+			const _201: rs.Entry<Rank.Rank, collections_Tally.Tally> = rs.entry(ranks, _203);
+			const t: collections_Tally.Tally = rs.entryOrInsertWith(_201, collections_Tally.default$Default);
 			const _205: rs.u16 = t.n;
 			t.n = rs.u16WrappingAdd(_205, b as rs.u16);
 			const _209: [rs.u8, rs.u8] = [rs.u8Rem(a, 4), rs.u8Rem(b, 4)];
@@ -1052,7 +1052,7 @@ export function btreeMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			const _215: rs.Entry<rs.u64, rs.u8> = rs.entry(wides, _217);
 			rs.entryOrInsertMut(_215, b);
 		}
-		const _218: Tally.Tally | undefined = rs.btreeGet(ranks, { tag: "Low" } as Rank.Rank);
+		const _218: collections_Tally.Tally | undefined = rs.btreeGet(ranks, { tag: "Low" } as Rank.Rank);
 		if (_218 !== undefined) {
 			_218.n = _218.n ^ 23130;
 		}
@@ -1060,27 +1060,27 @@ export function btreeMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 		for (const b2 of iterS) {
 			const _231: rs.u8 = rs.u8Div(b2, 3);
 			const r: Rank.Rank = rank(b2, _231);
-			const _233: rs.Entry<Rank.Rank, Tally.Tally> = rs.entry(ranks, copy$collections_Rank(r));
+			const _233: rs.Entry<Rank.Rank, collections_Tally.Tally> = rs.entry(ranks, copy$collections_Rank(r));
 			if (!rs.entryOccupied(_233)) {
-				const e: rs.Entry<Rank.Rank, Tally.Tally> = _233;
+				const e: rs.Entry<Rank.Rank, collections_Tally.Tally> = _233;
 				const _239: Rank.Rank = rs.entryKey(e);
 				const _238: rs.u8 = rankByte(_239);
 				rs.byteVecPush(out, _238);
 				rs.entryOrInsert(e, { n: b2 as rs.u16 });
 			} else if (!(rs.entryGet(_233).n > 256)) {
-				const e3: rs.Entry<Rank.Rank, Tally.Tally> = _233;
+				const e3: rs.Entry<Rank.Rank, collections_Tally.Tally> = _233;
 				const _253: rs.u8 = rs.entryInsert(e3, { n: 512 }).n & 0xff;
 				rs.byteVecPush(out, _253);
 			} else {
-				const e2: rs.Entry<Rank.Rank, Tally.Tally> = _233;
-				const _251: [Rank.Rank, Tally.Tally] = rs.entryRemoveEntry(e2);
+				const e2: rs.Entry<Rank.Rank, collections_Tally.Tally> = _233;
+				const _251: [Rank.Rank, collections_Tally.Tally] = rs.entryRemoveEntry(e2);
 				const _249: rs.u8 = rankByte(_251[0]);
 				rs.byteVecPush(out, _249);
 			}
 		}
-		const iter7: rs.Iter<[Rank.Rank, Tally.Tally]> = rs.btreeIter(ranks);
+		const iter7: rs.Iter<[Rank.Rank, collections_Tally.Tally]> = rs.btreeIter(ranks);
 		while (true) {
-			const _261: [Rank.Rank, Tally.Tally] | rs.Done = iter7.next();
+			const _261: [Rank.Rank, collections_Tally.Tally] | rs.Done = iter7.next();
 			if (_261 === rs.DONE) {
 				break;
 			}
@@ -1135,7 +1135,7 @@ export function btreeMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 		}
 	} else {
 		const nibbles: rs.BTreeMap<Nibble.Nibble, rs.u8> = rs.btreeNew(Nibble.cmp$cmp_Ord) as rs.BTreeMap<Nibble.Nibble, rs.u8>;
-		const words: rs.BTreeMap<string, Tally.Tally> = rs.btreeNew(rs.cmpStr) as rs.BTreeMap<string, Tally.Tally>;
+		const words: rs.BTreeMap<string, collections_Tally.Tally> = rs.btreeNew(rs.cmpStr) as rs.BTreeMap<string, collections_Tally.Tally>;
 		const iterS2: Uint8Array = rs.byteSliceView(data);
 		for (const b3 of iterS2) {
 			const _334: rs.u8 | undefined = rs.btreeInsert(nibbles, { _0: b3 }, b3);
@@ -1145,8 +1145,8 @@ export function btreeMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			if (!(_341 < 8)) {
 				rs.panic("index out of bounds: the len is " + 8 + " but the index is " + _341);
 			}
-			const _338: rs.Entry<string, Tally.Tally> = rs.entry(words, ["", "a", "ab", "b", "é", "", "￿", "𐀀"][_341]);
-			const t2: Tally.Tally = rs.entryOrInsertWith(_338, Tally.default$Default);
+			const _338: rs.Entry<string, collections_Tally.Tally> = rs.entry(words, ["", "a", "ab", "b", "é", "", "￿", "𐀀"][_341]);
+			const t2: collections_Tally.Tally = rs.entryOrInsertWith(_338, collections_Tally.default$Default);
 			t2.n = rs.u16Add(t2.n, 1);
 		}
 		const iter12: rs.Iter<[Nibble.Nibble, rs.u8]> = rs.btreeIter(nibbles);
@@ -1233,16 +1233,16 @@ export function btreeMaps(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): voi
 			const _457: rs.u8 = _446[1]._0;
 			rs.byteVecPush(out, _457);
 		}
-		rs.btreeRetain(words, (w: string, t3: Tally.Tally): boolean => {
+		rs.btreeRetain(words, (w: string, t3: collections_Tally.Tally): boolean => {
 			const _72: string = w;
 			if (!(rs.stringLen(_72) > 1)) {
 				return t3.n > 1;
 			}
 			return true;
 		});
-		const iter15: rs.Iter<[string, Tally.Tally]> = rs.btreeIter(words);
+		const iter15: rs.Iter<[string, collections_Tally.Tally]> = rs.btreeIter(words);
 		while (true) {
-			const _463: [string, Tally.Tally] | rs.Done = iter15.next();
+			const _463: [string, collections_Tally.Tally] | rs.Done = iter15.next();
 			if (_463 === rs.DONE) {
 				break;
 			}
@@ -1347,57 +1347,57 @@ export function deques(data: rs.ByteSlice, out: rs.ByteVec): void {
 	const _107: rs.u8 = q.n === 0 ? 1 : 0;
 	rs.byteVecPush(out, _107);
 	const _112: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-	const _111: rs.Iter<Tally.Tally> = rs.iterMap(_112, (_25: rs.u8): Tally.Tally => {
+	const _111: rs.Iter<collections_Tally.Tally> = rs.iterMap(_112, (_25: rs.u8): collections_Tally.Tally => {
 		return { n: _25 as rs.u16 };
 	});
-	const tallies: rs.VecDeque<Tally.Tally> = rs.dequeFromVec(rs.iterToVec(_111, undefined, 2, true), 2) as rs.VecDeque<Tally.Tally>;
-	const copy: rs.VecDeque<Tally.Tally> = rs.dequeClone(tallies, copy$collections_Tally);
-	const _115: Tally.Tally | undefined = rs.dequeEnd(copy);
+	const tallies: rs.VecDeque<collections_Tally.Tally> = rs.dequeFromVec(rs.iterToVec(_111, undefined, 2, true), 2) as rs.VecDeque<collections_Tally.Tally>;
+	const copy: rs.VecDeque<collections_Tally.Tally> = rs.dequeClone(tallies, copy$collections_Tally);
+	const _115: collections_Tally.Tally | undefined = rs.dequeEnd(copy);
 	if (_115 !== undefined) {
 		_115.n = _115.n ^ 255;
 	}
-	const _121: rs.Iter<Tally.Tally> = rs.dequeIter(tallies);
-	const _120: rs.Iter<rs.u8> = rs.iterMap(_121, (t2: Tally.Tally): rs.u8 => {
+	const _121: rs.Iter<collections_Tally.Tally> = rs.dequeIter(tallies);
+	const _120: rs.Iter<rs.u8> = rs.iterMap(_121, (t2: collections_Tally.Tally): rs.u8 => {
 		return t2.n & 0xff;
 	});
 	rs.iterExtendBytes(out, _120, undefined, true);
-	const _125: rs.Iter<Tally.Tally> = rs.dequeIter(copy);
-	const _124: rs.Iter<rs.u8> = rs.iterMap(_125, (t3: Tally.Tally): rs.u8 => {
+	const _125: rs.Iter<collections_Tally.Tally> = rs.dequeIter(copy);
+	const _124: rs.Iter<rs.u8> = rs.iterMap(_125, (t3: collections_Tally.Tally): rs.u8 => {
 		return t3.n & 0xff;
 	});
 	rs.iterExtendBytes(out, _124, undefined, true);
-	const _129: rs.Iter<Tally.Tally> = rs.dequeIter(tallies);
+	const _129: rs.Iter<collections_Tally.Tally> = rs.dequeIter(tallies);
 	rs.dequeExtend(copy, rs.iterMap(_129, copy$collections_Tally), undefined, true);
-	const _131: Tally.Tally | undefined = rs.dequeEnd(copy, true);
+	const _131: collections_Tally.Tally | undefined = rs.dequeEnd(copy, true);
 	if (_131 !== undefined) {
 		_131.n = _131.n ^ 255;
 	}
-	const _137: rs.Iter<Tally.Tally> = rs.dequeIter(tallies);
-	const _136: rs.Iter<rs.u8> = rs.iterMap(_137, (t4: Tally.Tally): rs.u8 => {
+	const _137: rs.Iter<collections_Tally.Tally> = rs.dequeIter(tallies);
+	const _136: rs.Iter<rs.u8> = rs.iterMap(_137, (t4: collections_Tally.Tally): rs.u8 => {
 		return t4.n & 0xff;
 	});
 	rs.iterExtendBytes(out, _136, undefined, true);
-	const _141: rs.Iter<Tally.Tally> = rs.dequeIter(copy);
-	const _140: rs.Iter<rs.u8> = rs.iterMap(_141, (t5: Tally.Tally): rs.u8 => {
+	const _141: rs.Iter<collections_Tally.Tally> = rs.dequeIter(copy);
+	const _140: rs.Iter<rs.u8> = rs.iterMap(_141, (t5: collections_Tally.Tally): rs.u8 => {
 		return t5.n & 0xff;
 	});
 	rs.iterExtendBytes(out, _140, undefined, true);
-	const _145: Tally.Tally | undefined = copy$Option_collections_Tally(rs.dequeSwapRemove(copy, at));
-	const _144: Array<Tally.Tally | undefined> = [_145, copy$Option_collections_Tally(rs.dequeSwapRemove(copy, at, true))];
-	const iter3: rs.Iter<Tally.Tally | undefined> = rs.iterSlice(_144);
+	const _145: collections_Tally.Tally | undefined = copy$Option_collections_Tally(rs.dequeSwapRemove(copy, at));
+	const _144: Array<collections_Tally.Tally | undefined> = [_145, copy$Option_collections_Tally(rs.dequeSwapRemove(copy, at, true))];
+	const iter3: rs.Iter<collections_Tally.Tally | undefined> = rs.iterSlice(_144);
 	while (true) {
-		const _150: Tally.Tally | undefined | rs.Done = iter3.next();
+		const _150: collections_Tally.Tally | undefined | rs.Done = iter3.next();
 		if (_150 === rs.DONE) {
 			break;
 		}
-		const t: Tally.Tally | undefined = copy$Option_collections_Tally(_150);
-		const _155: rs.u8 = option_mapOr$1bpk4qm(t, 230, (t6: Tally.Tally): rs.u8 => {
+		const t: collections_Tally.Tally | undefined = copy$Option_collections_Tally(_150);
+		const _155: rs.u8 = option_mapOr$1bpk4qm(t, 230, (t6: collections_Tally.Tally): rs.u8 => {
 			return t6.n & 0xff;
 		});
 		rs.byteVecPush(out, _155);
 	}
-	const _158: rs.Iter<Tally.Tally> = rs.dequeIter(copy);
-	const _157: rs.Iter<rs.u8> = rs.iterMap(_158, (t7: Tally.Tally): rs.u8 => {
+	const _158: rs.Iter<collections_Tally.Tally> = rs.dequeIter(copy);
+	const _157: rs.Iter<rs.u8> = rs.iterMap(_158, (t7: collections_Tally.Tally): rs.u8 => {
 		return t7.n & 0xff;
 	});
 	rs.iterExtendBytes(out, _157, undefined, true);
@@ -1783,21 +1783,21 @@ export function stores(data: rs.ByteSlice, out: rs.ByteVec): void {
 	rs.iterExtendBytes(out, _47, undefined, true);
 	const _52: rs.ByteSlice = rs.byteSliceFrom(Uint8Array.of(changed[0], changed[1], old[0], old[1]));
 	rs.byteVecExtendFromSlice(out, _52);
-	const tally: Tally.Tally = { n: a as rs.u16 };
-	const q: rs.VecDeque<Tally.Tally> = rs.dequeNew(2) as rs.VecDeque<Tally.Tally>;
+	const tally: collections_Tally.Tally = { n: a as rs.u16 };
+	const q: rs.VecDeque<collections_Tally.Tally> = rs.dequeNew(2) as rs.VecDeque<collections_Tally.Tally>;
 	rs.dequePushBack(q, copy$collections_Tally(tally));
 	rs.dequePushFront(q, copy$collections_Tally(tally));
 	rs.dequeInsert(q, 1, copy$collections_Tally(tally));
-	const _68: Tally.Tally | undefined = rs.dequeEnd(q);
+	const _68: collections_Tally.Tally | undefined = rs.dequeEnd(q);
 	if (_68 !== undefined) {
 		_68.n = _68.n ^ 1;
 	}
-	const _72: Tally.Tally | undefined = rs.dequeEnd(q, true);
+	const _72: collections_Tally.Tally | undefined = rs.dequeEnd(q, true);
 	if (_72 !== undefined) {
 		_72.n = _72.n ^ 2;
 	}
-	const _78: rs.Iter<Tally.Tally> = rs.dequeIter(q);
-	const _77: rs.Iter<rs.u8> = rs.iterMap(_78, (t: Tally.Tally): rs.u8 => {
+	const _78: rs.Iter<collections_Tally.Tally> = rs.dequeIter(q);
+	const _77: rs.Iter<rs.u8> = rs.iterMap(_78, (t: collections_Tally.Tally): rs.u8 => {
 		return t.n & 0xff;
 	});
 	rs.iterExtendBytes(out, _77, undefined, true);
@@ -8370,13 +8370,13 @@ export function extracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		rs.byteVecPush(out, _132);
 	} else {
 		const _141: rs.Iter<rs.u8> = rs.iterSlice(rs.byteSliceView(data));
-		const _140: rs.Iter<[Clash.Clash, Tally.Tally]> = rs.iterMap(_141, (_2: rs.u8): [Clash.Clash, Tally.Tally] => {
+		const _140: rs.Iter<[Clash.Clash, collections_Tally.Tally]> = rs.iterMap(_141, (_2: rs.u8): [Clash.Clash, collections_Tally.Tally] => {
 			const b2: rs.u8 = _2;
 			const _42: Clash.Clash = { _0: rs.u8Rem(b2, 8) };
-			return [_42, { n: b2 as rs.u16 }] as [Clash.Clash, Tally.Tally];
+			return [_42, { n: b2 as rs.u16 }] as [Clash.Clash, collections_Tally.Tally];
 		});
-		const map2: rs.HashMap<Clash.Clash, Tally.Tally> = rs.hashExtend(rs.hashNew(rs.hashing(Clash.hash$Hash_hash_DefaultHasher as (a0: Clash.Clash, a1: rs.Hasher) => undefined, Clash.eq$cmp_PartialEq)) as rs.HashMap<Clash.Clash, Tally.Tally>, _140, undefined, undefined, undefined, 234881024);
-		const _146: (a0: Clash.Clash, a1: Tally.Tally) => boolean = (k2: Clash.Clash, t: Tally.Tally): boolean => {
+		const map2: rs.HashMap<Clash.Clash, collections_Tally.Tally> = rs.hashExtend(rs.hashNew(rs.hashing(Clash.hash$Hash_hash_DefaultHasher as (a0: Clash.Clash, a1: rs.Hasher) => undefined, Clash.eq$cmp_PartialEq)) as rs.HashMap<Clash.Clash, collections_Tally.Tally>, _140, undefined, undefined, undefined, 234881024);
+		const _146: (a0: Clash.Clash, a1: collections_Tally.Tally) => boolean = (k2: Clash.Clash, t: collections_Tally.Tally): boolean => {
 			const _54: rs.u8 = k2._0;
 			const _43: rs.u16 = _54 as rs.u16;
 			t.n = rs.u16Add(t.n, _43);
@@ -8384,15 +8384,15 @@ export function extracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 			const _103: rs.u8 = keep;
 			return rs.u16Rem(_86, _103 as rs.u16) === 0;
 		};
-		const _144: rs.Iter<[Clash.Clash, Tally.Tally]> = rs.hashExtractIf(map2, _146);
-		const _143: rs.Iter<[rs.u8, rs.u16]> = rs.iterMap(_144, (_22: [Clash.Clash, Tally.Tally]): [rs.u8, rs.u16] => {
+		const _144: rs.Iter<[Clash.Clash, collections_Tally.Tally]> = rs.hashExtractIf(map2, _146);
+		const _143: rs.Iter<[rs.u8, rs.u16]> = rs.iterMap(_144, (_22: [Clash.Clash, collections_Tally.Tally]): [rs.u8, rs.u16] => {
 			const k3: Clash.Clash = copy$collections_Clash(_22[0]);
-			const t2: Tally.Tally = copy$collections_Tally(_22[1]);
+			const t2: collections_Tally.Tally = copy$collections_Tally(_22[1]);
 			return [k3._0, t2.n] as [rs.u8, rs.u16];
 		});
 		const taken4: rs.BTreeMap<rs.u8, rs.u16> = rs.btreeExtend(rs.btreeNew(rs.cmp) as rs.BTreeMap<rs.u8, rs.u16>, _143, true, undefined, undefined, "next", 4);
-		const _150: rs.Iter<[Clash.Clash, Tally.Tally]> = rs.hashIter(map2);
-		const _149: rs.Iter<[rs.u8, rs.u16]> = rs.iterMap(_150, (_23: [Clash.Clash, Tally.Tally]): [rs.u8, rs.u16] => {
+		const _150: rs.Iter<[Clash.Clash, collections_Tally.Tally]> = rs.hashIter(map2);
+		const _149: rs.Iter<[rs.u8, rs.u16]> = rs.iterMap(_150, (_23: [Clash.Clash, collections_Tally.Tally]): [rs.u8, rs.u16] => {
 			return [_23[0]._0, _23[1].n] as [rs.u8, rs.u16];
 		});
 		const kept3: rs.BTreeMap<rs.u8, rs.u16> = rs.btreeExtend(rs.btreeNew(rs.cmp) as rs.BTreeMap<rs.u8, rs.u16>, _149, true, undefined, undefined, "next", 4);
@@ -8416,8 +8416,8 @@ export function extracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void
 		const iterEnd: rs.u8 = 8;
 		while ((_176 = iterStart++) < iterEnd) {
 			const _185: Clash.Clash = { _0: _176 };
-			const _182: Tally.Tally | undefined = rs.hashGet(map2, _185);
-			const _181: rs.u8 = option_mapOr$07jk2xl(_182, 238, (t3: Tally.Tally): rs.u8 => {
+			const _182: collections_Tally.Tally | undefined = rs.hashGet(map2, _185);
+			const _181: rs.u8 = option_mapOr$07jk2xl(_182, 238, (t3: collections_Tally.Tally): rs.u8 => {
 				return t3.n & 0xff;
 			});
 			rs.byteVecPush(out, _181);
@@ -8527,7 +8527,7 @@ export function btreeExtracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 		const _58: rs.String = rs.fmtFormat([args26[0], " ", args26[1]]);
 		const _57: rs.String = _58;
 		const _55: string = _57.v;
-		put(out, _55);
+		harness_put(out, _55);
 		const _72: rs.Iter<[rs.u16, rs.u16]> = it;
 		const _74: rs.usize = limit as rs.usize;
 		const _71: rs.Iter<[rs.u16, rs.u16]> = rs.iterTake(rs.iterBorrow(_72), _74);
@@ -8539,7 +8539,7 @@ export function btreeExtracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 		const _79: rs.String = rs.fmtFormat([args27[0], " ", args27[1], " ", args27[2]]);
 		const _78: rs.String = _79;
 		const _76: string = _78.v;
-		put(out, _76);
+		harness_put(out, _76);
 		if (rs.u8Rem(limit, 2) === 0) {
 			const _104: [rs.u16, rs.u16] | undefined = rs.iterToOption(it.next());
 			const _108: rs.Fmt = (f: rs.Formatter) => rs.fmtOption(_104, f, (value: [rs.u16, rs.u16], f: rs.Formatter) => rs.fmtTuple([(f: rs.Formatter) => rs.u16Debug(value[0], f), (f: rs.Formatter) => rs.u16Debug(value[1], f)], f));
@@ -8547,7 +8547,7 @@ export function btreeExtracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 			const _100: rs.String = rs.fmtFormat([args28[0], " ", rs.fmtSpec({ alternate: true }, args28[1])]);
 			const _99: rs.String = _100;
 			const _97: string = _99.v;
-			put(out, _97);
+			harness_put(out, _97);
 		}
 		const _122: rs.usize = rs.btreeLen(map);
 		const _127: rs.Iter<[rs.u16, rs.u16]> = rs.btreeIter(map);
@@ -8558,7 +8558,7 @@ export function btreeExtracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 		const _118: rs.String = rs.fmtFormat([args29[0], " ", args29[1]]);
 		const _117: rs.String = _118;
 		const _115: string = _117.v;
-		put(out, _115);
+		harness_put(out, _115);
 		const _135: rs.Iter<[rs.u16, rs.u16]> = rs.btreeExtractIfMut(map, undefined, (_217: rs.u16, v3: rs.Place<rs.u16>): boolean => {
 			return rs.u16Rem(v3.v, 3) === 0;
 		});
@@ -8568,7 +8568,7 @@ export function btreeExtracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 		const _141: rs.String = rs.fmtFormat([args30[0], " ", args30[1]]);
 		const _140: rs.String = _141;
 		const _138: string = _140.v;
-		put(out, _138);
+		harness_put(out, _138);
 	} else if (_44 === 1) {
 		const _153: rs.Range<rs.u16> = new rs.Range(0, n);
 		const _154: (a0: rs.u16) => rs.u16 = (k5: rs.u16): rs.u16 => {
@@ -8585,7 +8585,7 @@ export function btreeExtracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 		const _164: rs.String = rs.fmtFormat([args21[0]]);
 		const _163: rs.String = _164;
 		const _161: string = _163.v;
-		put(out, _161);
+		harness_put(out, _161);
 		const _174: rs.Iter<rs.u16> = it2;
 		const _176: rs.usize = limit as rs.usize;
 		const _173: rs.Iter<rs.u16> = rs.iterTake(rs.iterBorrow(_174), _176);
@@ -8597,12 +8597,12 @@ export function btreeExtracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 		const _181: rs.String = rs.fmtFormat([args22[0], " ", args22[1], " ", args22[2]]);
 		const _180: rs.String = _181;
 		const _178: string = _180.v;
-		put(out, _178);
+		harness_put(out, _178);
 		const args23 = [(f: rs.Formatter) => rs.fmtSet(rs.btreeKeys(set), f, rs.u16Debug)];
 		const _201: rs.String = rs.fmtFormat([args23[0]]);
 		const _200: rs.String = _201;
 		const _198: string = _200.v;
-		put(out, _198);
+		harness_put(out, _198);
 		const empty: rs.BTreeSet<rs.u16> = rs.btreeNew(rs.cmp) as rs.BTreeSet<rs.u16>;
 		const part3 = rs.btreeExtractKeysIf(empty, copy$tuple2_ops_Bound_u16_ops_Bound_u16(range), (_212: rs.u16): boolean => {
 			return true;
@@ -8611,7 +8611,7 @@ export function btreeExtracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 		const _214: rs.String = rs.fmtFormat([args24[0]]);
 		const _213: rs.String = _214;
 		const _211: string = _213.v;
-		put(out, _211);
+		harness_put(out, _211);
 		rs.btreeClear(set);
 		const part4 = rs.btreeExtractKeysIf(set, undefined, (_216: rs.u16): boolean => {
 			return true;
@@ -8620,7 +8620,7 @@ export function btreeExtracts(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec):
 		const _230: rs.String = rs.fmtFormat([args25[0]]);
 		const _229: rs.String = _230;
 		const _227: string = _229.v;
-		put(out, _227);
+		harness_put(out, _227);
 	} else {
 		const _241: rs.Vec<rs.u16> = new rs.Vec();
 		const log: rs.RefCell<rs.Vec<rs.u16>> = new rs.RefCell(_241);

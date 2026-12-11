@@ -1,2 +1,0 @@
-package = "lang-capacity-fixture"
-roots = ["harness::run", "harness::op"]

@@ -55,6 +55,14 @@ function show(outcome: Outcome): string {
 	return outcome instanceof Uint8Array ? Buffer.from(outcome).toString("hex") : `panic ${JSON.stringify(outcome.panic)}`;
 }
 
+/** The case `input` runs, as `<mod>::<case> `, by the op its first bytes are, for a harness that names its cases. */
+function named(input: Uint8Array): string {
+	for (const [name, op] of (harness.ops ?? new Map()) as Map<string, Uint8Array>) {
+		if (op.length <= input.length && op.every((b, i) => input[i] === b)) return `${name} `;
+	}
+	return "";
+}
+
 /** An outcome to read: as text if it is lines of printable ASCII, as a log is. */
 function display(outcome: Outcome): string {
 	if (outcome instanceof Uint8Array && outcome.every((b) => b === 0x0a || (b >= 0x20 && b < 0x7f))) {
@@ -78,7 +86,7 @@ for (const input of cases) {
 		got = translated(input);
 		gotNote = harness.note?.() ?? "";
 	} catch (err) {
-		console.error(`input ${show(input)}: the translation threw ${err}`);
+		console.error(`input ${named(input)}${show(input)}: the translation threw ${err}`);
 		failures++;
 		continue;
 	}
@@ -89,7 +97,7 @@ for (const input of cases) {
 		failures++;
 		if (failures <= 20) {
 			const note = (note: string) => (note ? `\nnoted\n${note}` : "");
-			console.error(`input  ${show(input)}\nnative ${display(want)}${note(wantNote)}\nts     ${display(got)}${note(gotNote)}\n`);
+			console.error(`input  ${named(input)}${show(input)}\nnative ${display(want)}${note(wantNote)}\nts     ${display(got)}${note(gotNote)}\n`);
 		}
 	}
 }

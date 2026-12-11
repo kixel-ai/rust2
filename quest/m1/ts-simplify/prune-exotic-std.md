@@ -10,7 +10,7 @@ Non-goals: deleting `rs/hook.ts` or `rs/location.ts` while `ts/src/program.rs` a
 
 Decided 2026-12-04 and 2026-12-10 (maintainer, `/quest-plan` in `rust2`): ✅ split exotic-`std` pruning from `@rust2/std` boundary wiring so it lands unblocked before [nightly-bump](/quest/m0/nightly-bump.md) (`2026-12-24`) cuts the 6-week nightly diff tax.
 
-- Delete `LinkedList` lowering and runtime, refusing `LinkedList` loudly at its source span; migrate `LinkedList` test cases out of `ts/fixtures/lang/lists` (keeping non-`LinkedList` list tests intact) into `ts/fixtures/reject` as expected span-refusal tests.
+- Delete `LinkedList` lowering and runtime, refusing `LinkedList` loudly at its source span; migrate `LinkedList` test cases out of `lists` in `ts/fixtures/lang/collections` (keeping non-`LinkedList` list tests intact) into `ts/fixtures/reject` as expected span-refusal tests.
 - Keep live `ts/runtime/rs/hook.ts` and `ts/runtime/rs/location.ts` (embedded by `ts/src/program.rs` and exercised by `ts/fixtures/lang/panics`), pruning only unused dead source-path parsing helpers if verified unreferenced.
 - Delete only the dead `std::alloc` section of `ts/runtime/rs/alloc.ts:108-224` (`Block`, `alloc`, `allocAs`, `allocBytes`, `dealloc`, `realloc`, `handleAllocError`), keeping or relocating `Layout`, `TryReserveError`, `CAPACITY_OVERFLOW`, and `allocError` (`ts/runtime/rs/alloc.ts:13-106`) used by `try_reserve`.
 - Clean up stale whole-crate copy-fixpoint prose in `ts/README.md:25-26,1306-1309` left behind after `cut-opts-and-unsafe` removed `copy.rs`'s fixpoint.

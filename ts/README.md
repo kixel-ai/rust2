@@ -1269,7 +1269,7 @@ just ts census                # census moq-net and kio at the same revision
 ```
 
 Each fixture under `fixtures/` is translated and compared with its `expected/` snapshot,
-then type-checked with `tsc`. Of the `lang` fixtures, only `boxes` snapshots the shared
+then type-checked with `tsc`. Of the `lang` fixtures, only `values` snapshots the shared
 harness, and only `iters`, `shapes`, and `collections` snapshot std's output. A fixture with a `harness::run(&[u8]) -> Vec<u8>` is also
 built natively for wasm32 and run beside its translation on the same inputs by
 `tests/differential.ts`, which fails on any difference in output or panic messages. A
@@ -1294,17 +1294,25 @@ an edit reruns only the steps that read what it changed.
   runs what of the model translates with nothing refused or bound, `Timestamp` and
   `Timescale`: their constructors, conversions, `u128` reads, sums, differences,
   temporal order across scales, `Duration`s, and `Debug`.
-- `lang` is the language, a fixture per module under `fixtures/lang/`, each module's doc
-  saying what it covers; `fmt`, `generics`, and `shapes`, which share types, share
-  `shapes`. Each crate's `cases` names what it runs, which the first two bytes of an input
-  pick through the `harness.rs` they share. Its differential test runs through `lang.ts`,
-  a hand-written caller, which a fixture's own `caller.ts` extends with the inputs its
-  cases name: `ints`' adds every 64- and 128-bit case over each pair of values next to a
+- `lang` is the language, its modules grouped by theme into fixtures under
+  `fixtures/lang/`, each module's doc saying what it covers, so each crate's translation
+  of std is paid once per theme rather than once per module. A fixture is one crate with
+  one snapshot, `caller.ts`, and test, since the translation names items across the whole
+  crate, so one module's change can move a sibling's output. `panics` stands alone, as its
+  hook makes every panic in the crate carry its location, and `counts`, whose `Weak::as_ptr`
+  is refused where the crate's `new_cyclic` makes its type, stays apart from the modules
+  that call `new_cyclic`; `ints` and `ends`, whose differential runs are the longest, stand
+  alone so an edit beside them doesn't wait on theirs. Each crate's `cases` names what it
+  runs, as `<mod>::<case>`, which the first two bytes of an input pick through the
+  `harness.rs` they share, and a difference names the case it ran. Its differential test
+  runs through `lang.ts`, a hand-written caller, which a fixture's own `caller.ts` extends
+  with the inputs its cases name: `ints`' adds every 64- and 128-bit case over each pair of values next to a
   power of two, where the runtime switches between numbers and limbs, and its limbs carry
   and borrow, with products of those values at 128 bits, 128-bit quotients by divisors
   below 2^32, and their halves joined back, and `shapes`' prints a `printable` error
   nothing translated prints. `shapes/brands.ts`, another caller, mixes integer types where
-  `tsc` must refuse them. `just ts test lang::ints` runs one.
+  `tsc` must refuse them. `just ts test lang::ints` runs one fixture, and
+  `ls fixtures/lang/*/src/<mod>.rs` finds the one holding a module.
 - `names` is translated from `run`, then with `added` as its first root, which reaches
   another instance of what `run` reaches one of, each sorting before it: a generic method's,
   a closure's, an impl's of another trait, a std function's that merges with `run`'s, and

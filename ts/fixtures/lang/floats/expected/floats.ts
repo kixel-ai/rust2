@@ -3,8 +3,8 @@
 import * as rs from "./rs.ts";
 import { copy$array_u8 } from "./lib.ts";
 import { unwrapOr$1wlr8ha as option_unwrapOr$1wlr8ha, unwrapOr$1fr498u as option_unwrapOr$1fr498u, mapOr$0p0isgh as option_mapOr$0p0isgh, mapOr$1imzf9s as option_mapOr$1imzf9s } from "./core/option.ts";
-import * as Gauge from "./floats.Gauge.ts";
-import * as Reading from "./floats.Reading.ts";
+import * as floats_Gauge from "./floats.Gauge.ts";
+import * as floats_Reading from "./floats.Reading.ts";
 import { put } from "./harness.ts";
 
 /** An `f64` from the front of `data`, its bits big-endian and zero-padded. */
@@ -407,7 +407,7 @@ export function floats(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		putF64(out, _405);
 		const _409: rs.f64 = 0.0;
 		putF64(out, _409);
-		const g: Gauge.Gauge = { level: a, peak: b };
+		const g: floats_Gauge.Gauge = { level: a, peak: b };
 		raise(rs.place(() => g.level, (value) => g.level = value), b);
 		if (g.peak !== undefined) {
 			const _418: rs.f64 = g.peak;
@@ -420,8 +420,8 @@ export function floats(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void {
 		const _424: rs.f64 | undefined = g.peak;
 		const _423: rs.f64 = option_unwrapOr$1wlr8ha(_424, -1.0);
 		putF64(out, _423);
-		const _430: Gauge.Gauge = Gauge.default$Default();
-		const _426: rs.u8 = Gauge.eq$cmp_PartialEq(g, _430) ? 1 : 0;
+		const _430: floats_Gauge.Gauge = floats_Gauge.default$Default();
+		const _426: rs.u8 = floats_Gauge.eq$cmp_PartialEq(g, _430) ? 1 : 0;
 		rs.byteVecPush(out, _426);
 		const _436: rs.f64 | undefined = b;
 		const _432: rs.u8 = g.peak === _436 ? 1 : 0;
@@ -629,7 +629,7 @@ export function formats(kind: rs.u8, data: rs.ByteSlice, out: rs.ByteVec): void 
 		const _81: rs.f64[] = [a, -0.0, 1e-7, 1e16, NaN];
 		const _80: rs.Vec<rs.f64> = rs.vecFrom(_81);
 		const part = { level: a, peak: _78, history: _80 };
-		const args15 = [(f: rs.Formatter) => Reading.fmt$fmt_Debug(part, f)];
+		const args15 = [(f: rs.Formatter) => floats_Reading.fmt$fmt_Debug(part, f)];
 		const _86: rs.String = rs.fmtFormat([args15[0], "|", rs.fmtSpec({ alternate: true }, args15[0]), "|", rs.fmtSpec({ precision: 2 }, args15[0]), "|", rs.fmtSpec({ plus: true, zero: true, width: 12 }, args15[0])]);
 		const _85: rs.String = _86;
 		const _83: string = _85.v;
